@@ -117,6 +117,25 @@ var _build_jobs: Array = []
 const _skin_shader = preload("res://data/shaders/terrain_splat.gdshader")
 const QualityTierRef = preload("res://core/world/quality_tier.gd")
 var _skin_mat: ShaderMaterial = null
+## THE DETAIL PATCH (the LOD seam): authored regions named by the provider's
+## `detail_anchors()` are drawn at a fine cell size over the coarse ring
+## ladder; the base triangles whose centroid falls in a core rectangle are
+## cut and the patch's margin ring blends from the analytic law to the base
+## mesh surface so no seam shows. Detail tris are NOT counted in the ring
+## ladder's constant triangle count (`detail_triangle_count()` reports them).
+const DETAIL_MIN_RADIUS: float = 1000.0
+const DETAIL_CONFORM_LIFT: float = 0.06
+var _detail: Array = []
+var _detail_meshes: Array = []
+var _detail_tris: int = 0
+## THE SEA LOOK on the detail patch: the world's own ocean material (handed
+## in by set_sea_look) so the patch's sea surface matches the global shell
+## where the coarse shell's chord sag would sink below the shallow bay.
+var _sea_look: Material = null
+var _sea_look_fallback: StandardMaterial3D = null
+## The planet centre in WORLD space (floating-origin shift): the shader's
+## radial up and projections must read planet-relative positions.
+var _planet_center: Vector3 = Vector3.ZERO
 
 ## The standing-water sheet material (surface 1 on a ring/cap mesh) and the
 ## raised road-deck mesh. Both read vertex colours, so the tint/bridge laws
@@ -153,6 +172,7 @@ func configure(p_radius: float, _p_target_edge: float, p_parent: Node3D, p_provi
 		_ring_meshes.append(null)
 		_ring_tris.append(0)
 		_ring_built.append(false)
+	_setup_detail()
 	# THE PROP LAYER (labs/prd-clipmap.md 9): the ground MESH and the flora
 	# are two systems. The clipmap draws the ground; this chunk-addressed
 	# layer streams the trees/rocks/detail around the player, shared with
@@ -166,6 +186,86 @@ func configure(p_radius: float, _p_target_edge: float, p_parent: Node3D, p_provi
 
 func terrain_on_flag() -> bool:
 	return terrain_on
+
+
+## Rebind the shader's planet centre after a floating-origin shift (the
+## world root moved, so the planet-relative frame moved with it).
+func set_planet_center(c: Vector3) -> void:
+	_planet_center = c
+	if _skin_mat != null:
+		_skin_mat.set_shader_parameter("u_planet_center", c)
+
+
+## Hand the clipmap the world's ocean surface look (the material the sea
+## shell draws with) so the detail patch's local sea surface reads the same.
+func set_sea_look(mat: Material) -> void:
+	_sea_look = mat
+	for mi in _detail_meshes:
+		if mi != null and mi.mesh != null and mi.mesh.get_surface_count() > 1:
+			mi.set_surface_override_material(1, _sea_surface_material())
+
+
+func _sea_surface_material() -> Material:
+	if _sea_look != null:
+		return _sea_look
+	if _sea_look_fallback == null:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.12, 0.35, 0.5, 0.62)
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.roughness = 0.15
+		m.metallic = 0.1
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_sea_look_fallback = m
+	return _sea_look_fallback
+
+
+## Normalize the provider's detail anchors into the patch grid (see
+## `detail_anchors()`): axis x is the anchor's east, z its north, both in
+## metres of arc from the anchor direction. Empty on sub-planet worlds.
+func _setup_detail() -> void:
+	_detail.clear()
+	_detail_meshes.clear()
+	_detail_tris = 0
+	if radius < DETAIL_MIN_RADIUS:
+		return
+	var raw: Array = provider.detail_anchors() if provider.has_method("detail_anchors") else []
+	for item in raw:
+		var d: Dictionary = item
+		var dir: Vector3 = (d["dir"] as Vector3).normalized()
+		var east: Vector3 = Vector3(0, 1, 0).cross(dir)
+		if east.length() < 0.001:
+			east = Vector3(0, 0, 1).cross(dir)
+		east = east.normalized()
+		var north: Vector3 = dir.cross(east).normalized()
+		var cell: float = float(d["cell_m"])
+		var half_x: float = float(d["core_x"])
+		var zr: Vector2 = d["core_z"]
+		var m: int = int(d.get("margin_cells", 2))
+		var nx: int = int(round(2.0 * half_x / cell))
+		var nz: int = int(round((zr.y - zr.x) / cell))
+		_detail.append({
+			"dir": dir, "east": east, "north": north, "cell": cell,
+			"half_x": half_x, "z_lo": float(zr.x), "z_hi": float(zr.x) + float(nz) * cell,
+			"margin": float(m) * cell, "m": m, "nx": nx, "nz": nz,
+			"cols": nx + 1 + 2 * m, "rows": nz + 1 + 2 * m,
+		})
+		_detail_meshes.append(null)
+
+
+func detail_anchor_count() -> int:
+	return _detail.size()
+
+
+func detail_patch_count() -> int:
+	var n: int = 0
+	for mi in _detail_meshes:
+		if mi != null:
+			n += 1
+	return n
+
+
+func detail_triangle_count() -> int:
+	return _detail_tris
 
 
 ## Snap/re-centre + budgeted build tick. Returns the retired streamer-shaped dict.
@@ -218,6 +318,8 @@ func build_all() -> int:
 	var jobs: Array = [{"kind": "cap", "level": 0}]
 	for lvl in range(N_LEVELS):
 		jobs.append({"kind": "ring", "level": lvl})
+	for ai in range(_detail.size()):
+		jobs.append({"kind": "detail", "level": ai})
 	var derived: Array = _derive_jobs(jobs)
 	for i in range(jobs.size()):
 		var pair: Array = derived[i]
@@ -298,6 +400,8 @@ func _derive_worker() -> void:
 ## SurfaceTool so it can run on a worker. The incremental tick path
 ## builds the same geometry row-by-row instead (the time budget).
 func _derive_job_arrays(kind: String, level: int) -> Array:
+	if kind == "detail":
+		return _derive_detail_arrays(level)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var stw := SurfaceTool.new()
@@ -310,6 +414,8 @@ func _derive_job_arrays(kind: String, level: int) -> Array:
 			rim.append(_vertex_of(_ring_dir(TAU * float(k) / float(SEG), r0)))
 		for ci in range(SEG):
 			var cj: int = (ci + 1) % SEG
+			if _in_detail_core(center, rim[ci], rim[cj]):
+				continue
 			_tri(st, center, rim[ci], rim[cj])
 			_add_water(stw, center, rim[ci], rim[cj])
 	else:
@@ -339,6 +445,20 @@ func _install_mesh(kind: String, level: int, arrays: Array, water_arrays: Array 
 		has_water = wv != null and wv.size() > 0
 	if has_water:
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, water_arrays)
+	if kind == "detail":
+		var dmi: MeshInstance3D = _detail_meshes[level]
+		if dmi == null:
+			dmi = MeshInstance3D.new()
+			dmi.name = "ClipmapDetail%d" % level
+			_root.add_child(dmi)
+			_detail_meshes[level] = dmi
+		dmi.mesh = mesh
+		dmi.set_surface_override_material(0, _skin_material())
+		if has_water:
+			dmi.set_surface_override_material(1, _sea_surface_material())
+		var dv = arrays[Mesh.ARRAY_VERTEX]
+		_detail_tris = int(dv.size()) / 3 if dv != null else 0
+		return
 	if kind == "cap":
 		if _cap_mesh == null:
 			_cap_mesh = MeshInstance3D.new()
@@ -443,12 +563,15 @@ func deck_quad_count() -> int:
 	return int(_deck_mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size()) / 6
 
 
-## Every ground mesh the clipmap owns (cap + live rings), for reads.
+## Every ground mesh the clipmap owns (cap + live rings + detail patches).
 func _all_ground_meshes() -> Array:
 	var out: Array = []
 	if _cap_mesh != null:
 		out.append(_cap_mesh)
 	for mi in _ring_meshes:
+		if mi != null:
+			out.append(mi)
+	for mi in _detail_meshes:
 		if mi != null:
 			out.append(mi)
 	return out
@@ -564,6 +687,21 @@ func _skin_material() -> ShaderMaterial:
 	# across the whole near field -- the skins smeared into radial striations
 	# and dashed seams. Bind the seat's own tangent frame; the shader
 	# projects the world position onto it in metres.
+	# THE PLANET CENTRE: the shader reads planet-relative positions for its
+	# radial up and ground frame after any floating-origin shift.
+	_skin_mat.set_shader_parameter("u_planet_center", _planet_center)
+	# MID/FAR DETAIL UNIFORMS ride the tier too (one noise field each, so
+	# LOW skips them; HIGH pays full strength).
+	var patch_tone: float = 0.0
+	var crag_strata: float = 0.0
+	if tier == QualityTierRef.HIGH:
+		patch_tone = 0.16
+		crag_strata = 0.6
+	elif tier == QualityTierRef.MEDIUM:
+		patch_tone = 0.10
+		crag_strata = 0.4
+	_skin_mat.set_shader_parameter("u_patch_tone", patch_tone)
+	_skin_mat.set_shader_parameter("u_crag_strata", crag_strata)
 	var up: Vector3 = _spawn_dir()
 	var east: Vector3 = Vector3(0, 1, 0).cross(up)
 	if east.length() < 0.001:
@@ -597,12 +735,14 @@ func _snap_dir(pdir: Vector3) -> Vector3:
 	return (ref + ref_east * uq + ref_north * vq).normalized()
 
 
-## Queue every ring dirty, near-first (the centre cap first).
+## Queue every ring dirty, near-first (the centre cap first; detail last).
 func _queue_all() -> void:
 	_jobs.clear()
 	_jobs.append(_new_job("cap", 0))
 	for lvl in range(N_LEVELS):
 		_jobs.append(_new_job("ring", lvl))
+	for ai in range(_detail.size()):
+		_jobs.append(_new_job("detail", ai))
 
 
 func _new_job(kind: String, level: int) -> Dictionary:
@@ -633,15 +773,19 @@ func _advance_build(budget_ms: float) -> Array:
 func _job_rows(job: Dictionary) -> int:
 	if job["kind"] == "cap":
 		return 1
+	if job["kind"] == "detail":
+		return int(_detail[int(job["level"])]["rows"])
 	return RSUB + 1
 
 
 ## One unit of job progress: the cap advances one angular cell per call;
 ## a ring advances one grid row per call (its verts are emitted when the
-## row above arrives).
+## row above arrives); a detail patch is a ring-like grid over its anchor.
 func _step_job(job: Dictionary, done: Array, deadline: int) -> void:
 	if job["kind"] == "cap":
 		_step_cap(job, done, deadline)
+	elif job["kind"] == "detail":
+		_step_detail(job, done, deadline)
 	else:
 		_step_ring(job, done, deadline)
 
@@ -688,9 +832,10 @@ func _step_cap(job: Dictionary, done: Array, deadline: int) -> void:
 	var wtris: int = int(job.get("wtris", 0))
 	while ci < SEG:
 		var cj: int = (ci + 1) % SEG
-		_tri(st, center, rim[ci], rim[cj])
-		if _add_water(stw, center, rim[ci], rim[cj]):
-			wtris += 1
+		if not _in_detail_core(center, rim[ci], rim[cj]):
+			_tri(st, center, rim[ci], rim[cj])
+			if _add_water(stw, center, rim[ci], rim[cj]):
+				wtris += 1
 		ci += 1
 		if ci < SEG and Time.get_ticks_msec() >= deadline:
 			job["ci"] = ci
@@ -794,8 +939,10 @@ func _emit_quad(st: SurfaceTool, upper: Array, lower: Array, ci: int) -> void:
 	var b: Dictionary = upper[cj]
 	var c: Dictionary = lower[cj]
 	var d: Dictionary = lower[ci]
-	_tri(st, a, b, c)
-	_tri(st, a, c, d)
+	if not _in_detail_core(a, b, c):
+		_tri(st, a, b, c)
+	if not _in_detail_core(a, c, d):
+		_tri(st, a, c, d)
 
 
 ## Emit ONE ground triangle. The corners may be given in any order: the
@@ -819,6 +966,218 @@ func _commit_cap(st: SurfaceTool, stw: SurfaceTool, done: Array) -> void:
 func _commit_ring(level: int, st: SurfaceTool, stw: SurfaceTool, done: Array) -> void:
 	_install_mesh("ring", level, st.commit_to_arrays(), stw.commit_to_arrays())
 	done.append(level)
+
+
+## -- detail patch (the cove shelf LOD) ---------------------------------
+
+## True when the triangle's centroid direction falls inside a detail core
+## rectangle (in the anchor's tangent metres). Base ring/cap triangles are
+## cut there: the patch draws the law instead, and its conforming margin
+## covers the cut edge.
+func _in_detail_core(p: Dictionary, q: Dictionary, r: Dictionary) -> bool:
+	if _detail.is_empty():
+		return false
+	var c: Vector3 = ((p["d"] as Vector3) + (q["d"] as Vector3) + (r["d"] as Vector3)).normalized()
+	for a in _detail:
+		var delta: Vector3 = (c - (a["dir"] as Vector3)) * radius
+		if absf(delta.dot(a["east"])) <= float(a["half_x"]) \
+				and delta.dot(a["north"]) >= float(a["z_lo"]) \
+				and delta.dot(a["north"]) <= float(a["z_hi"]):
+			return true
+	return false
+
+
+## One detail-patch vertex: analytic inside the core, blended across the
+## margin to the base clipmap's own surface height at the same direction
+## (so the patch's outer ring meets the coarse triangles it overlaps).
+func _detail_vertex(a: Dictionary, ix: int, iz: int) -> Dictionary:
+	var cell: float = float(a["cell"])
+	var m: int = int(a["m"])
+	var x: float = -float(a["half_x"]) - float(m) * cell + float(ix) * cell
+	var z: float = float(a["z_lo"]) - float(m) * cell + float(iz) * cell
+	var dir: Vector3 = ((a["dir"] as Vector3) * radius + (a["east"] as Vector3) * x + (a["north"] as Vector3) * z).normalized()
+	var v: Dictionary = _vertex_of(dir)
+	var dx: float = maxf(0.0, absf(x) - float(a["half_x"]))
+	var dz: float = maxf(0.0, maxf(float(a["z_lo"]) - z, z - float(a["z_hi"])))
+	var d_out: float = maxf(dx, dz)
+	if d_out > 0.0:
+		var t: float = clampf(d_out / float(a["margin"]), 0.0, 1.0)
+		t = t * t * (3.0 - 2.0 * t)
+		var base: Dictionary = _detail_base_sample(dir)
+		var gh: float = lerpf(float(v["gh"]), float(base["gh"]) + DETAIL_CONFORM_LIFT, t)
+		v = v.duplicate()
+		v["gh"] = gh
+		v["splat"] = (v["splat"] as Color).lerp(base["splat"], t)
+		v["aux"] = (v["aux"] as Vector2).lerp(base["aux"], t)
+		v["p"] = dir * (radius + draw_lift + gh)
+	return v
+
+
+## Barycentric blend of three lattice vertex samples (height, splat, aux):
+## what the base mesh itself draws inside that base triangle.
+func _detail_lattice_blend(c0: Dictionary, w0: float, c1: Dictionary, w1: float, c2: Dictionary, w2: float) -> Dictionary:
+	var gh: float = w0 * float(c0["gh"]) + w1 * float(c1["gh"]) + w2 * float(c2["gh"])
+	var sp: Color = (c0["splat"] as Color) * w0 + (c1["splat"] as Color) * w1 + (c2["splat"] as Color) * w2
+	var ax: Vector2 = (c0["aux"] as Vector2) * w0 + (c1["aux"] as Vector2) * w1 + (c2["aux"] as Vector2) * w2
+	return {"gh": gh, "splat": sp, "aux": ax}
+
+
+## The base ring/cap mesh sample at a direction: height plus splat and aux,
+## blended over the same lattice the rings draw (level annuli, RSUB radial
+## rows, SEG cells) so the patch margin meets the coarse mesh without a seam.
+func _detail_base_sample(d: Vector3) -> Dictionary:
+	if _center_dir == Vector3.ZERO:
+		var one: Dictionary = _vertex_of(d)
+		return {"gh": float(one["gh"]), "splat": one["splat"], "aux": one["aux"]}
+	var up: Vector3 = _center_dir
+	var east: Vector3 = Vector3(0, 1, 0).cross(up)
+	if east.length() < 0.001:
+		east = Vector3(0, 0, 1).cross(up)
+	east = east.normalized()
+	var north: Vector3 = up.cross(east).normalized()
+	var delta: Vector3 = (d - up) * radius
+	var r: float = delta.length()
+	var r0: float = radius * INNER_R_FRAC
+	var ang: float = atan2(delta.dot(north), delta.dot(east))
+	var fg: float = fposmod(ang / TAU, 1.0) * float(SEG)
+	var ci0: int = int(floor(fg)) % SEG
+	var ci1: int = (ci0 + 1) % SEG
+	var vv: float = clampf(fg - floor(fg), 0.0, 1.0)
+	var a0: float = TAU * float(ci0) / float(SEG)
+	var a1: float = TAU * float(ci1) / float(SEG)
+	if r < r0:
+		var t_cap: float = clampf(r / r0, 0.0, 1.0)
+		var c_v: Dictionary = _vertex_of(up)
+		var r0v: Dictionary = _vertex_of(_ring_dir(a0, r0))
+		var r1v: Dictionary = _vertex_of(_ring_dir(a1, r0))
+		return _detail_lattice_blend(c_v, 1.0 - t_cap, r0v, t_cap * (1.0 - vv), r1v, t_cap * vv)
+	var r_max: float = r0 * pow(2.0, float(N_LEVELS))
+	var rr: float = clampf(r, r0, r_max)
+	var lvl: int = clampi(int(floor(log(rr / r0) / log(2.0))), 0, N_LEVELS - 1)
+	var r_in: float = r0 * pow(2.0, float(lvl))
+	var r_out: float = r_in * 2.0
+	var fr: float = clampf((rr - r_in) / (r_out - r_in), 0.0, 1.0) * float(RSUB)
+	var ri0: int = clampi(int(floor(fr)), 0, RSUB - 1)
+	var u: float = clampf(fr - float(ri0), 0.0, 1.0)
+	var ra: float = r_in + (r_out - r_in) * float(ri0) / float(RSUB)
+	var rb: float = r_in + (r_out - r_in) * float(ri0 + 1) / float(RSUB)
+	var va: Dictionary = _vertex_of(_ring_dir(a0, ra))
+	var vb: Dictionary = _vertex_of(_ring_dir(a1, ra))
+	var vc: Dictionary = _vertex_of(_ring_dir(a1, rb))
+	var vd: Dictionary = _vertex_of(_ring_dir(a0, rb))
+	if vv >= u:
+		return _detail_lattice_blend(va, 1.0 - vv, vb, vv - u, vc, u)
+	return _detail_lattice_blend(va, 1.0 - u, vc, vv, vd, u - vv)
+
+
+## A detail-patch quad (no angular wrap: the grid is a finite rectangle):
+## the ground triangle plus its sea-surface triangle where the patch is
+## under the sea line (the local water sheet that keeps the drawn waterline
+## exactly on the patch's own beach).
+func _emit_detail_quad(st: SurfaceTool, stw: SurfaceTool, upper: Array, lower: Array, ix: int) -> void:
+	_tri(st, upper[ix], upper[ix + 1], lower[ix + 1])
+	_add_detail_water(stw, upper[ix], upper[ix + 1], lower[ix + 1])
+	_tri(st, upper[ix], lower[ix + 1], lower[ix])
+	_add_detail_water(stw, upper[ix], lower[ix + 1], lower[ix])
+
+
+## Emit ONE sea-surface triangle of the detail patch when any corner is at or
+## below the sea line (+0.6 m so the sheet continues under the first dry
+## triangles and the shoreline falls exactly where the mesh crosses the sea
+## plane; the dry parts are hidden under the ground). Returns true when a
+## triangle landed.
+func _add_detail_water(stw: SurfaceTool, p: Dictionary, q: Dictionary, r: Dictionary) -> bool:
+	if not terrain_on:
+		return false
+	var sea: float = provider.sea_level()
+	if float(p["gh"]) > sea + 0.6 and float(q["gh"]) > sea + 0.6 and float(r["gh"]) > sea + 0.6:
+		return false
+	var d_mid: Vector3 = ((p["d"] as Vector3) + (q["d"] as Vector3) + (r["d"] as Vector3)).normalized()
+	var wpos: Array = [_water_vertex(p["d"], sea), _water_vertex(q["d"], sea), _water_vertex(r["d"], sea)]
+	for i in IcosahedralFaces.front_order(wpos[0], wpos[1], wpos[2], d_mid):
+		stw.set_normal(d_mid)
+		stw.set_color(Color(1.0, 1.0, 1.0, 1.0))
+		stw.add_vertex(wpos[i])
+	return true
+
+
+## Cold derive of one detail patch (parallel build path): [ground, sea].
+func _derive_detail_arrays(ai: int) -> Array:
+	var a: Dictionary = _detail[ai]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var stw := SurfaceTool.new()
+	stw.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var cols: int = int(a["cols"])
+	var rows: int = int(a["rows"])
+	var upper: Array = []
+	for iz in range(rows):
+		var lower: Array = []
+		for ix in range(cols):
+			lower.append(_detail_vertex(a, ix, iz))
+		if iz >= 1:
+			for ix in range(cols - 1):
+				_emit_detail_quad(st, stw, upper, lower, ix)
+		upper = lower
+	return [st.commit_to_arrays(), stw.commit_to_arrays()]
+
+
+## Incremental detail-patch job: one grid row + one quad row per step,
+## chunked against `deadline` like a ring (see _step_ring).
+func _step_detail(job: Dictionary, done: Array, deadline: int) -> void:
+	var ai: int = int(job["level"])
+	var a: Dictionary = _detail[ai]
+	var st_v = job["st"]
+	var st: SurfaceTool
+	var stw_v = job["stw"]
+	var stw: SurfaceTool
+	if st_v == null:
+		st = SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		job["st"] = st
+		stw = SurfaceTool.new()
+		stw.begin(Mesh.PRIMITIVE_TRIANGLES)
+		job["stw"] = stw
+	else:
+		st = st_v
+		stw = stw_v
+	var grid: Array = job["grid"]
+	var ri: int = int(job["ri"])
+	var phase: String = str(job["phase"])
+	var cols: int = int(a["cols"])
+	var qcols: int = cols - 1
+	if phase == "row":
+		var row: Array = job["row"]
+		var c: int = row.size()
+		while c < cols:
+			row.append(_detail_vertex(a, c, ri))
+			c += 1
+			if c < cols and Time.get_ticks_msec() >= deadline:
+				job["row"] = row
+				return
+		grid.append(row)
+		job["row"] = []
+		job["grid"] = grid
+		job["phase"] = "quads"
+	if ri >= 1:
+		var upper: Array = grid[ri - 1]
+		var lower: Array = grid[ri]
+		var ci: int = int(job["qci"])
+		while ci < qcols:
+			_emit_detail_quad(st, stw, upper, lower, ci)
+			ci += 1
+			if ci < qcols and Time.get_ticks_msec() >= deadline:
+				job["qci"] = ci
+				return
+		grid[ri - 1] = null
+	job["ri"] = ri + 1
+	job["qci"] = 0
+	job["phase"] = "row"
+	if ri + 1 >= int(a["rows"]):
+		job["ri"] = int(a["rows"])
+		job["ci"] = 0
+		_install_mesh("detail", ai, st.commit_to_arrays(), stw.commit_to_arrays())
+		done.append("detail")
 
 
 ## The planet-relative direction for angular cell `ang` at radius `rr`,

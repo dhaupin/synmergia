@@ -32,9 +32,11 @@ const TEX_DIR: String = "res://data/textures/village/"
 const DUSK_H: float = 18.0
 const DAWN_H: float = 6.0
 
-# The flank beat: the lights stand one south-axis step off their
-# berth dirs (two laws, one beat -- the pans moor flank's tool).
-const BEACON_FLANK_STEP: float = 0.004
+# The flank beat: the lights stand one LATERAL step off their berth dirs
+# (rotated around the radial up, toward increasing bearing; ~15 m at the
+# canon radius), so the pier beacon stands IN THE SHALLOWS beside the pier
+# head instead of 80 m up the strand or out to sea.
+const BEACON_FLANK_STEP: float = 0.00075
 
 # Heights: the beacon column rises so the SUN-lit band is visible
 # from a boat (the lamp sits at ~5.2 m); the guide stone stays low
@@ -55,8 +57,11 @@ const LAMP_ENERGY_LIT: float = 1.8
 ## Route dirs come from the vessel law's ONE derivation (lane_dirs)
 ## so the lights, the boat and the arrival pins share their worlds.
 static func _flank(dir: Vector3, spawn_dir: Vector3, sign: float) -> Vector3:
-	var south_axis: Vector3 = dir.cross(spawn_dir).normalized()
-	return dir.rotated(south_axis, BEACON_FLANK_STEP * sign).normalized()
+	var lateral: Vector3 = spawn_dir.cross(dir)
+	if lateral.length() < 0.001:
+		lateral = Vector3(0, 0, 1).cross(dir)
+	lateral = lateral.normalized()
+	return (dir + lateral * sin(BEACON_FLANK_STEP * sign)).normalized()
 
 
 ## THE PIER BEACON: a stone column beside the pier head. The lamp
@@ -65,7 +70,9 @@ static func _flank(dir: Vector3, spawn_dir: Vector3, sign: float) -> Vector3:
 static func build_pier_beacon(parent: Node3D, planet_radius: float, surface_lift: float,
 		walk_surface_h: Callable, pier_dir: Vector3, sea_level: float) -> Node3D:
 	var spawn_dir: Vector3 = Vector3(0, 1, 0)
-	var dir: Vector3 = _flank(pier_dir.normalized(), spawn_dir, 1.0)
+	# The beacon stands on the pier side of the ferry's berth (the ferry
+	# berths alongside the head one lateral step toward the harbor dock).
+	var dir: Vector3 = _flank(pier_dir.normalized(), spawn_dir, -1.0)
 	var node := Node3D.new()
 	node.name = "PierBeacon"
 	parent.add_child(node)
@@ -83,7 +90,10 @@ static func build_pier_beacon(parent: Node3D, planet_radius: float, surface_lift
 	# THE COLUMN: stone shaft + door void + the caged lamp head --
 	# grey-green stone, a gold finial (the art law: gold = active only,
 	# so the metal CAP glows with the lamp band, never the stone).
-	# Footing step, corner quoins, cornice and iron shaft bands.
+	# Footing step, corner quoins, cornice and iron shaft bands. In the
+	# shallows the base reads max(walk, sea) = sea, so a driven stone
+	# plinth below the footing grounds the column on the seabed.
+	_box(node, Vector3(0, -1.35, 0), Vector3(2.5, 2.7, 2.5), _STONE_DARK)
 	_box(node, Vector3(0, 0.16, 0), Vector3(2.06, 0.32, 2.06), _STONE_DARK)
 	_box(node, Vector3(0, 1.2, 0), Vector3(1.7, 2.4, 1.7), _STONE)
 	for sx in [-1.0, 1.0]:

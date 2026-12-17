@@ -118,6 +118,18 @@ func grass_density(_biome_id: int) -> float:
 	return 0.0
 
 
+## THE DETAIL ANCHORS (the clipmap LOD seam): authored regions the coarse
+## ring ladder must refine. Each entry is a dictionary:
+##   {"dir": Vector3, "cell_m": float, "core_x": float,
+##    "core_z": Vector2(lo, hi), "margin_m": float, "margin_cells": int}
+## The clipmap cuts base triangles whose centroid is inside the core
+## rectangle (metres of arc in the anchor's tangent frame: x east, z north)
+## and draws a patch mesh at `cell_m` over the core plus a conforming
+## margin. Default = none (a world with no authored shelf).
+func detail_anchors() -> Array:
+	return []
+
+
 ## The authored deep-water beds (the Sundered Sea's kelp/pearl gardens): an
 ## array of {dir: Vector3, kind: int, bed: int}. Default = none, so only the
 ## world that authored beds grows them (the retired streamer's DEEP_BEDS, now a

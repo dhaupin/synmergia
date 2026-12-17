@@ -107,18 +107,47 @@ func _run() -> void:
 	var dock_tan: Vector3 = (sp_east * cos(dock_rad) + sp_north * sin(dock_rad)).normalized()
 	var dock_dir: Vector3 = (spawn * cos(dock_reach) + dock_tan * sin(dock_reach)).normalized()
 	var h_dock: float = TGen.terrain_height(dock_dir, seed_b)
-	_check("HarborDock foot is dry above the sea line (h %.2f)" % h_dock, h_dock > sea + 1.0)
+	_check("HarborDock foot is dry on the cove strand (h %.2f, sea %.2f)" % [h_dock, sea], h_dock > sea + 0.4)
 	var dock_m: float = dock_reach * 20000.0
-	_check("HarborDock sits on the apron outside the authored ring (%.0f m)" % dock_m,
-		dock_m > 65.0 and dock_reach < float(TGen.SPAWN_APRON_OUTER_ANG))
+	_check("HarborDock stands on the cove shelf outside the capitol flat (%.0f m)" % dock_m,
+		dock_reach > float(TGen.CAPITOL_FLAT_OUT_ANG) and dock_reach < float(TGen.cove_waterline_ang(sea)))
 	var st_dock: Vector3 = TGen.road_state_at(dock_dir, seed_b)
 	var h_road_dock: float = TGen.road_height_override(dock_dir, seed_b, h_dock)
 	_check("HarborDock foot keeps its ground under the cartway law (w %.2f)" % st_dock.x,
 		absf(h_road_dock - h_dock) < 0.001)
-	var sea_r: float = 0.060
+	var sea_r: float = float(TGen.cove_waterline_ang(sea))
 	var sea_dir: Vector3 = (spawn * cos(sea_r) + dock_tan * sin(sea_r)).normalized()
 	var h_sea: float = TGen.terrain_height(sea_dir, seed_b)
-	_check("HarborDock's bearing reaches the cove sea (h %.2f < sea %.2f at 1200 m)" % [h_sea, sea], h_sea < sea)
+	_check("the cove waterline crosses the harbor bearing at %.0f m (h %.2f ~ sea %.2f)" % [
+		sea_r * 20000.0, h_sea, sea], absf(h_sea - sea) < 0.35)
+	# THE WATERLINE GATE: dry foot, sea under the pier head, waterline inside
+	# the pier's length (the pier is ~29 m long on the canon 20 km radius).
+	var pier_head_r: float = dock_reach + SV.harbor_pier_end_z() / 20000.0
+	var pier_head_dir: Vector3 = (spawn * cos(pier_head_r) + dock_tan * sin(pier_head_r)).normalized()
+	var h_head: float = TGen.terrain_height(pier_head_dir, seed_b)
+	_check("HarborDock pier head stands over open sea (h %.2f < sea %.2f, depth %.2f m)" % [
+		h_head, sea, sea - h_head], h_head < sea - 0.5)
+	_check("the waterline sits between the shed and the pier head (%.0f m along a %.0f m pier)" % [
+		(sea_r - dock_reach) * 20000.0, SV.harbor_pier_end_z()],
+		(sea_r - dock_reach) * 20000.0 > 8.0 and (sea_r - dock_reach) * 20000.0 < SV.harbor_pier_end_z() - 2.0)
+	# THE CAPITOL PIER: same shelf, same waterline -- planks start dry, the
+	# head is over the bay, and the ferry berths alongside it in the water.
+	var c_planks: Array = TGen.pier_plank_dirs()
+	var c_head: Vector3 = TGen.pier_head_dir()
+	var c_berth: Vector3 = TGen.pier_berth_dir()
+	_check("capitol pier starts on the dry strand (h %.2f at %.0f m)" % [
+		TGen.terrain_height(c_planks[0], seed_b), (c_planks[0] as Vector3).angle_to(spawn) * 20000.0],
+		TGen.terrain_height(c_planks[0], seed_b) > sea + 0.4)
+	_check("capitol pier head is over open sea (h %.2f, depth %.2f m)" % [
+		TGen.terrain_height(c_head, seed_b), sea - TGen.terrain_height(c_head, seed_b)],
+		TGen.terrain_height(c_head, seed_b) < sea - 0.8)
+	var berth_gap_m: float = c_berth.angle_to(c_head) * 20000.0
+	_check("the ferry berths ALONGSIDE the pier head (%.1f m off, over sea %.2f)" % [
+		berth_gap_m, sea - TGen.terrain_height(c_berth, seed_b)],
+		berth_gap_m > 3.5 and berth_gap_m < 6.5 and TGen.terrain_height(c_berth, seed_b) < sea - 0.8)
+	_check("the capitol pier spans the waterline within its planks (waterline %.0f m, pier %.0f..%.0f m)" % [
+		sea_r * 20000.0, (c_planks[0] as Vector3).angle_to(spawn) * 20000.0 - 3.3, c_head.angle_to(spawn) * 20000.0 + 2.1],
+		sea_r > (c_planks[0] as Vector3).angle_to(spawn) and sea_r < c_head.angle_to(spawn))
 
 	# SCENE layer: the globe boots the village with colliders.
 	# THE BENCH IS ITS OWN WORLD, and the boot is ONE RECIPE

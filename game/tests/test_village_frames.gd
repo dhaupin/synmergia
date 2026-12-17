@@ -315,6 +315,7 @@ func _run() -> void:
 	_assert(harbor != null, "HarborDock exists")
 	if harbor != null:
 		var SV = load("res://entities/starter_village.gd")
+		var SVG = SV
 		var frame: Dictionary = SV.harbor_frame()
 		var want := float(frame["reach_rad"]) * _radius
 		var got := _arc_m(harbor.position, _spawn, _radius)
@@ -328,6 +329,19 @@ func _run() -> void:
 		var seat_h: Vector3 = (_spawn * cos(reach_h) + tan_h * sin(reach_h)).normalized()
 		_assert(harbor.position.normalized().dot(seat_h) > 0.99999,
 			"HarborDock sits on the authored cove bearing (dot %.6f)" % harbor.position.normalized().dot(seat_h))
+		# THE REAL WATERLINE (cove shelf pass): the landing stands on the dry
+		# cove strand (sea + COVE_STRAND_LIFT), and the waterline lies within
+		# the pier's own length seaward of the shed.
+		var sea_f: float = _provider.sea_level()
+		var h_foot: float = _provider.ground_height(seat_h)
+		_assert(h_foot > sea_f + 0.4 and h_foot < sea_f + 2.5,
+			"HarborDock stands on the dry cove strand (ground %.2f m, sea %.2f m)" % [h_foot, sea_f])
+		var water_m: float = TerrainGenRef.cove_waterline_ang(sea_f) * _radius
+		_assert(water_m > got + 10.0 and water_m < got + 34.0,
+			"the cove waterline lies within the harbor pier length (%.1f m seaward of the shed)" % (water_m - got))
+		var h_head: float = _provider.ground_height(TerrainGenRef.cove_bearing_dir(float(frame["bearing_deg"]), float(frame["reach_rad"]) + SVG.harbor_pier_end_z() / _radius))
+		_assert(h_head < sea_f - 0.5,
+			"the harbor pier head stands over open water (ground %.2f m, sea %.2f m)" % [h_head, sea_f])
 
 	# --- 6. SCALE ----------------------------------------------------------
 	var bench := _build(_bench_radius)

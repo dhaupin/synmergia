@@ -413,8 +413,7 @@ func _run() -> void:
 	# The pier wants the same local law: a world anchor converts ONCE into the
 	# capitol root's own space, so the node stands at the plaza radius and not
 	# one radius further out.
-	var pier_axis: Vector3 = _cap.cross(TerrainGenRef.SPAWN_CENTER).normalized()
-	var pier_dir: Vector3 = _cap.rotated(pier_axis, 0.006 * 3.0).normalized()
+	var pier_dir: Vector3 = TerrainGenRef.pier_head_dir()
 	var plaza_lift4: float = TILE_LIFT_M + plaza_h
 	var pier_world: Vector3 = pier_dir * (_radius + plaza_lift4 + 0.95)
 	var pier_local: Vector3 = CapitolMonolithRef.capitol_local_from_world(
@@ -433,3 +432,16 @@ func _run() -> void:
 	var doubled_arc: float = doubled.normalized().angle_to(pier_dir) * _radius
 	_assert(doubled_arc >= 30.0,
 		"control -- the doubled pier seat is REFUSED by the rebuilt check (%.1f m off the anchor)" % doubled_arc)
+	# THE PIER LAW (cove shelf pass): the pier walks SEAWARD from the dry
+	# strand across the real waterline, not inland onto the dry flat (the
+	# old south-axis rotation walked toward spawn). One owner:
+	# TerrainGen.pier_plank_dirs / pier_head_dir, shared by the ferry lane.
+	var seaside_cap: Vector3 = _cap.cross(TerrainGenRef.SPAWN_CENTER).normalized()
+	var old_pier: Vector3 = _cap.rotated(seaside_cap, 0.006 * 3.0).normalized()
+	var sp_pier: Vector3 = TerrainGenRef.SPAWN_CENTER
+	_assert(pier_dir.angle_to(sp_pier) > _cap.angle_to(sp_pier) + 0.008 and old_pier.angle_to(sp_pier) < _cap.angle_to(sp_pier),
+		"the capitol pier walks SEAWARD past the plaza flat (head %.0f m from spawn, plaza %.0f m; old law walked inland to %.0f m)" % [
+			pier_dir.angle_to(sp_pier) * _radius, _cap.angle_to(sp_pier) * _radius, old_pier.angle_to(sp_pier) * _radius])
+	var planks: Array = TerrainGenRef.pier_plank_dirs()
+	_assert(planks.size() == 6 and (planks[0] as Vector3).angle_to(TerrainGenRef.SPAWN_CENTER) < pier_dir.angle_to(TerrainGenRef.SPAWN_CENTER),
+		"the pier has six seaward planks from the strand to the head")

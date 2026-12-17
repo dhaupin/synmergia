@@ -126,19 +126,25 @@ static func _tree_max_dy(lobes: Array) -> float:
 ## One canopy lobe's colour: the authored tint plus the species' extra,
 ## shaded by the lobe's height in the crown (lower lobes darker, top lobes
 ## lighter) so a clustered crown reads as volume, not a flat ball. Near node
-## and far batch both call this.
+## and far batch both read THIS law: the near crown bakes the same shade and
+## hue shift into vertex colours over `_tree_base_color`, the far batch reads
+## the finished colour directly, so near and far canopies match.
 static func _tree_lobe_color(inst: Dictionary, shape: Dictionary, dy: float, max_dy: float) -> Color:
-	var extra: float = float(shape["tint"])
+	var base: Color = _tree_base_color(inst, shape)
+	var vcol: Color = _tree_lobe_vertex_color(dy, max_dy)
+	return Color(base.r * vcol.r, base.g * vcol.g, base.b * vcol.b)
+
+
+## The crown's per-lobe shade + hue shift (the colour the near crown bakes
+## into its vertex colours). One owner for both render paths.
+static func _tree_lobe_vertex_color(dy: float, max_dy: float) -> Color:
 	var t: float = clampf(dy / maxf(max_dy, 0.001), 0.0, 1.0)
 	var shade: float = 0.78 + 0.30 * t
-	return Color(
-		clampf(float(inst["tint_r"]) + extra, 0.0, 0.6) * shade,
-		clampf(float(inst["gval"]) + extra * 0.5, 0.1, 0.7) * shade,
-		0.16 * (0.86 + 0.22 * t))
+	return Color(shade, shade, 0.86 + 0.22 * t)
 
 
-## The unshaded crown paint of one tree (the far batch bakes the lobe shade
-## into this; the near crown mesh carries the shade as vertex colours).
+## The unshaded crown paint of one tree (the near crown's material albedo;
+## the far batch multiplies the lobe vertex colour into it per lobe).
 static func _tree_base_color(inst: Dictionary, shape: Dictionary) -> Color:
 	var extra: float = float(shape["tint"])
 	return Color(
@@ -2096,9 +2102,7 @@ func _tree_crown_mesh(sp: int, shape: Dictionary, crown: float) -> Mesh:
 		var r: float = cq * wm * float(lobe[3])
 		var hh: float = cq * hm * float(lobe[4])
 		var centre := Vector3(dx * cq * wm, dy * cq * hm, dz * cq * wm)
-		var t: float = clampf(dy / maxf(max_dy, 0.001), 0.0, 1.0)
-		var shade: float = 0.78 + 0.30 * t
-		_add_lobe(st, centre, r, hh, Color(shade, shade, 0.86 + 0.22 * t), 9, 5)
+		_add_lobe(st, centre, r, hh, _tree_lobe_vertex_color(dy, max_dy), 9, 5)
 	_mesh_registry[key] = st.commit()
 	return _mesh_registry[key]
 
