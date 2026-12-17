@@ -209,7 +209,7 @@ func _setup_base_panel() -> PanelContainer:
 ## edge is the only limit, which is the case on a tall window. Measured at
 ## 800x450 before the height law: the sheet ran 12..438 down the left edge and
 ## covered the self frame (322..414) and the chat bar (414..442).
-static func dock_rect(frame: Vector2, wanted: Vector2, map: Rect2, bottom_limit: float = 0.0) -> Rect2:
+static func dock_rect(frame: Vector2, wanted: Vector2, map: Rect2, bottom_limit: float = 0.0, left_inset: float = 0.0) -> Rect2:
 	var width: float = minf(wanted.x, maxf(BAG_MIN_W, frame.x - DOCK_MARGIN * 2.0))
 	var bottom: float = frame.y - DOCK_MARGIN
 	if bottom_limit > 0.0:
@@ -219,7 +219,13 @@ static func dock_rect(frame: Vector2, wanted: Vector2, map: Rect2, bottom_limit:
 	var right := Rect2(Vector2(frame.x - width - DOCK_MARGIN, DOCK_MARGIN), size)
 	if map.size.x <= 0.0 or map.size.y <= 0.0 or not right.intersects(map):
 		return right
-	return Rect2(Vector2(DOCK_MARGIN, DOCK_MARGIN), size)
+	# Mirroring to the left starts to the RIGHT of the menu button in the
+	# top-left corner: at y 12 the sheet used to cover the Menu button. If
+	# that shift would push the sheet off the frame, the edge wins instead.
+	var left_x: float = maxf(DOCK_MARGIN, left_inset)
+	if left_x + width > frame.x - DOCK_MARGIN:
+		left_x = DOCK_MARGIN
+	return Rect2(Vector2(left_x, DOCK_MARGIN), size)
 
 ## THE DOCK LAW. A Control under a CanvasLayer has no parent rect, so the old
 ## `set_anchors_preset(PRESET_CENTER_RIGHT)` plus one `offset_left` computed the
@@ -230,7 +236,7 @@ static func dock_rect(frame: Vector2, wanted: Vector2, map: Rect2, bottom_limit:
 func _dock_panel(panel: PanelContainer) -> void:
 	if panel == null:
 		return
-	var rect: Rect2 = dock_rect(_frame_size(), Vector2(BAG_W, BAG_H), _map_rect(), _bottom_limit())
+	var rect: Rect2 = dock_rect(_frame_size(), Vector2(BAG_W, BAG_H), _map_rect(), _bottom_limit(), _menu_button_edge())
 	_docked_size = rect.size
 	# TOP-LEFT anchors and an explicit rect: the parent is a CanvasLayer, which
 	# hands a Control no parent rect, so a right/bottom anchor resolves against
@@ -301,6 +307,20 @@ func _bottom_limit() -> float:
 		if top <= 0.0 or rect.position.y < top:
 			top = rect.position.y
 	return top
+
+## The right edge of the Menu button plus one margin, or 0 when the bar is
+## absent. A left-mirrored sheet starts there so the button stays reachable.
+func _menu_button_edge() -> float:
+	var bar := _hud_control("MainMenuBar")
+	if bar == null:
+		return 0.0
+	var btn := bar.find_child("menu_button", true, false) as Control
+	if btn == null:
+		return 0.0
+	var rect: Rect2 = btn.get_global_rect()
+	if rect.size.x <= 0.0:
+		return 0.0
+	return rect.position.x + rect.size.x + DOCK_MARGIN
 
 ## A HUD panel by node name. The HUD is a sibling of this panel (a Control
 ## under a CanvasLayer), not a service, so it is found by name.

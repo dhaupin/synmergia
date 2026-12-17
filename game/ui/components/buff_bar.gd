@@ -32,11 +32,14 @@ var _show_only_player_cast: bool = false
 var _filter_category: int = EffectCategory.ALL
 
 ## UI Components
+var _surface: PanelContainer
 var _buff_container: HBoxContainer
 var _debuff_container: HBoxContainer
 var _filter_bar: HBoxContainer
-var _buffs_row: HBoxContainer
-var _debuffs_row: HBoxContainer
+var _buffs_row: PanelContainer
+var _debuffs_row: PanelContainer
+var _buffs_caption: Label
+var _debuffs_caption: Label
 
 signal buff_added(buff_id: String)
 signal buff_removed(buff_id: String)
@@ -114,16 +117,26 @@ func _setup_ui() -> void:
 		set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		offset_left = -380
 		offset_top = 60
-		offset_right = -20
-		offset_bottom = 140
+		offset_right = -200
+		offset_bottom = 188
 
-	# Main container. A plain Control does not size a child, so the vbox kept a
-	# zero rect and every row painted on top of the others; it now fills the
-	# widget's own rect (the HUD pins 180x60, left of the minimap).
+	# A plate behind the rows. The widget used to be a bare Control with a
+	# stylebox "background" set on its HBoxContainers -- and an HBoxContainer
+	# is not a Panel, so it draws no stylebox at all: the buff bar never
+	# painted its background or the green/red row outlines. A PanelContainer
+	# DOES draw its `panel` box; it is sized to its content in _fit_surface()
+	# and hidden while there is nothing to show (the empty law below).
+	_surface = PanelContainer.new()
+	_surface.name = "Surface"
+	add_child(_surface)
+	_surface.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 1, "lg", "sm"))
+
+	# Main container inside the plate.
 	var vbox := VBoxContainer.new()
 	vbox.name = "Box"
-	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(vbox)
+	vbox.add_theme_constant_override("separation", int(UIStyles.space("xs")))
+	_surface.add_child(vbox)
 
 	# Filter bar
 	_filter_bar = HBoxContainer.new()
@@ -177,46 +190,73 @@ func _setup_ui() -> void:
 	category_btn.pressed.connect(func(): category_menu.popup_())
 	add_child(category_menu)
 
-	# Buffs row (green border)
-	var buffs_row := HBoxContainer.new()
+	# Buffs row (green outline). The outline lives on the PanelContainer: an
+	# HBoxContainer is not a Panel and never draws its stylebox.
+	var buffs_row := PanelContainer.new()
 	buffs_row.name = "Buffs Row"
+	buffs_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	buffs_row.add_theme_stylebox_override("panel", UIStyles.create_outline_style(
+		UIStyles.COLORS.success, 1, "sm", "xs"))
 	vbox.add_child(buffs_row)
 	_buffs_row = buffs_row
+	var buffs_inner := HBoxContainer.new()
+	buffs_inner.name = "Row"
+	buffs_inner.add_theme_constant_override("separation", int(UIStyles.space("xs")))
+	buffs_row.add_child(buffs_inner)
 
 	var buffs_label := Label.new()
 	buffs_label.text = "Buffs:"
+	buffs_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	buffs_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	buffs_label.add_theme_color_override("font_color", UIStyles.COLORS.success)
-	buffs_row.add_child(buffs_label)
+	buffs_inner.add_child(buffs_label)
+	_buffs_caption = buffs_label
 
 	_buff_container = HBoxContainer.new()
 	_buff_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	buffs_row.add_child(_buff_container)
+	_buff_container.add_theme_constant_override("separation", int(UIStyles.space("xs")))
+	buffs_inner.add_child(_buff_container)
 
-	# The BORDER carries the meaning (green = buffs, red = debuffs) and the
-	# surface stays transparent, so the icons read against the world.
-	_buff_container.add_theme_stylebox_override("background", UIStyles.create_panel_style(
-		Color.TRANSPARENT, UIStyles.COLORS.success, 1, "sm", "xs"))
-
-	# Debuffs row (red border)
-	var debuffs_row := HBoxContainer.new()
+	# Debuffs row (red outline)
+	var debuffs_row := PanelContainer.new()
 	debuffs_row.name = "Debuffs Row"
+	debuffs_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	debuffs_row.add_theme_stylebox_override("panel", UIStyles.create_outline_style(
+		UIStyles.COLORS.error, 1, "sm", "xs"))
 	vbox.add_child(debuffs_row)
 	_debuffs_row = debuffs_row
+	var debuffs_inner := HBoxContainer.new()
+	debuffs_inner.name = "Row"
+	debuffs_inner.add_theme_constant_override("separation", int(UIStyles.space("xs")))
+	debuffs_row.add_child(debuffs_inner)
 
 	var debuffs_label := Label.new()
 	debuffs_label.text = "Debuffs:"
+	debuffs_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	debuffs_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	debuffs_label.add_theme_color_override("font_color", UIStyles.COLORS.error)
-	debuffs_row.add_child(debuffs_label)
+	debuffs_inner.add_child(debuffs_label)
+	_debuffs_caption = debuffs_label
 
 	_debuff_container = HBoxContainer.new()
 	_debuff_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	debuffs_row.add_child(_debuff_container)
-
-	_debuff_container.add_theme_stylebox_override("background", UIStyles.create_panel_style(
-		Color.TRANSPARENT, UIStyles.COLORS.error, 1, "sm", "xs"))
+	_debuff_container.add_theme_constant_override("separation", int(UIStyles.space("xs")))
+	debuffs_inner.add_child(_debuff_container)
+	resized.connect(_fit_surface)
 	_apply_empty_law()
+
+## The plate is as tall as the rows it carries. The scene reserves a two-row
+## band so the HUD layout keeps the widget clear of the map, but one row must
+## not paint an empty box below itself. Width is the widget's own rect.
+func _fit_surface() -> void:
+	if _surface == null or not is_instance_valid(_surface):
+		return
+	var w: float = size.x
+	if w <= 1.0:
+		w = 180.0
+	var h: float = _surface.get_combined_minimum_size().y
+	_surface.position = Vector2.ZERO
+	_surface.size = Vector2(maxf(w, 1.0), maxf(h, 1.0))
 
 ## NOTHING TO SHOW DRAWS NOTHING (round 78). The filter chips and the
 ## "Buffs:"/"Debuffs:" headers were built once and left visible forever, so a
@@ -230,6 +270,12 @@ func _apply_empty_law() -> void:
 	# The rule is `UIStyles.show_effect_rows`: the target frame draws the same
 	# two headers and follows the same law.
 	UIStyles.show_effect_rows(_buffs_row, _debuffs_row, shown.x, shown.y, _filter_bar)
+	var any: bool = shown.x + shown.y > 0
+	if _surface != null and is_instance_valid(_surface):
+		_surface.visible = any
+		if any:
+			_fit_surface()
+			_fit_surface.call_deferred()
 
 ## The counts the filter actually shows, as one read (x = buffs, y = debuffs).
 func _shown_counts() -> Vector2i:
@@ -314,26 +360,30 @@ func _fill_row(container: HBoxContainer, effects: Array, is_debuff: bool) -> voi
 		_add_overflow_label(container, wanted.slice(shown))
 
 
-## How many 30 px icons fit beside the row's caption and the container's
-## padding, inside the widget's own rect.
+## How many 30 px icons fit beside the row's caption, inside the widget's own
+## rect (minus the plate's padding and the row outline's padding).
 const ICON_SIZE: float = 30.0
 func _row_capacity(container: HBoxContainer, is_debuff: bool) -> int:
 	var bar_w: float = size.x if size.x > 1.0 else 180.0
-	var row: Node = _debuffs_row if is_debuff else _buffs_row
+	var row: Control = _debuffs_row if is_debuff else _buffs_row
+	var caption: Label = _debuffs_caption if is_debuff else _buffs_caption
 	var label_w: float = 44.0
-	if row != null and row.get_child_count() > 0:
-		var caption := row.get_child(0) as Label
-		if caption != null:
-			label_w = caption.get_combined_minimum_size().x
-	var sep: float = 4.0
+	if caption != null and is_instance_valid(caption):
+		label_w = caption.get_combined_minimum_size().x
+	var sep: float = float(UIStyles.space("xs"))
 	var sep_v: int = container.get_theme_constant("separation")
 	if sep_v > 0:
 		sep = float(sep_v)
 	var chrome: float = 0.0
-	var box: StyleBox = container.get_theme_stylebox("background")
-	if box != null:
-		chrome = box.get_minimum_size().x
-	var avail: float = bar_w - label_w - UIStyles.space("xs") - chrome
+	if _surface != null and is_instance_valid(_surface):
+		var surface_box: StyleBox = _surface.get_theme_stylebox("panel")
+		if surface_box != null:
+			chrome += surface_box.get_minimum_size().x
+	if row != null and is_instance_valid(row):
+		var box: StyleBox = row.get_theme_stylebox("panel")
+		if box != null:
+			chrome += box.get_minimum_size().x
+	var avail: float = bar_w - label_w - sep - chrome
 	var pitch: float = ICON_SIZE + sep
 	return maxi(1, int(floor((avail + sep) / pitch)))
 

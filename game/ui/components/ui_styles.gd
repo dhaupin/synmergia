@@ -365,6 +365,24 @@ static func create_solid_style(color: Color, radius_step: String = "sm") -> Styl
 	style.anti_aliasing = true
 	return style
 
+## An outlined row: a transparent plate with a coloured border and NO shadow.
+## A row that carries meaning by its hue (the effects bar's green buff / red
+## debuff strip) draws a PanelContainer wearing this, because an HBoxContainer
+## is not a Panel and never draws a stylebox at all.
+static func create_outline_style(border_color: Color = COLORS.border,
+		border_width: int = 1,
+		radius_step: String = "sm",
+		pad_step: String = "xs") -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color.TRANSPARENT
+	style.border_color = border_color
+	style.set_border_width_all(border_width)
+	style.set_corner_radius_all(_radius_px(radius_step))
+	style.set_content_margin_all(_tokens().space(pad_step))
+	style.anti_aliasing = true
+	style.corner_detail = 8
+	return style
+
 ## A HUD chip drawn ON TOP of the 3D world (a minimap toggle, a menu-bar stop,
 ## a tooltip action, a context row). It is not a themed Button: it needs a
 ## translucent surface so the world reads through, and an accent border so it
@@ -454,6 +472,39 @@ static func _in_round_rect(px: float, py: float, x0: float, y0: float, x1: float
 	var nx := clampf(px, x0 + r, x1 - r)
 	var ny := clampf(py, y0 + r, y1 - r)
 	return Vector2(px - nx, py - ny).length() <= r
+
+## A slider's knob, drawn from the palette like the toggle. Godot draws an
+## HSlider's knob from theme ICONS and its trough from the `slider` stylebox;
+## with neither themed it fell back to the engine's stock grey rod and dot,
+## which read as a disabled control (the Settings Max FPS row and the minimap
+## zoom). One disc with a dark rim, cached per state like the toggle.
+static func make_slider_grabber(state: String = "normal", high_contrast: bool = false) -> ImageTexture:
+	var cols := get_effective_colors(high_contrast)
+	var side: int = _tokens().space("md") + _tokens().space("xs")
+	var fill: Color = cols["accent_gold"]
+	if state == "highlight":
+		fill = fill.lightened(0.25)
+	elif state == "pressed":
+		fill = cols["accent_green"]
+	elif state == "disabled":
+		fill = cols["text_disabled"]
+	var rim: Color = cols["background_dark"]
+	var key := "slider/%s/%s/%d" % [state, high_contrast, side]
+	if _grabber_cache.has(key):
+		return _grabber_cache[key]
+	var img := Image.create(side, side, false, Image.FORMAT_RGBA8)
+	img.fill(Color.TRANSPARENT)
+	var c := float(side) * 0.5
+	for y in side:
+		for x in side:
+			var d := Vector2(float(x) + 0.5 - c, float(y) + 0.5 - c).length()
+			if d <= c - 0.5:
+				img.set_pixel(x, y, rim if d > c - 2.5 else fill)
+	var tex := ImageTexture.create_from_image(img)
+	_grabber_cache[key] = tex
+	return tex
+
+static var _grabber_cache: Dictionary = {}
 
 static func apply_overlay_button(btn: Button, accent: Color = COLORS.accent_gold,
 		border_width: int = 1,

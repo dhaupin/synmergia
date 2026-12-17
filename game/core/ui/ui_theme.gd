@@ -210,6 +210,13 @@ static func build(data: UIThemeData = null) -> Theme:
 	# control, which makes it the single most-seen control in the panel.
 	_install_toggle(theme, data)
 
+	# --- Sliders -----------------------------------------------------------
+	# A slider's trough is a stylebox and its knob is an ICON; with neither
+	# themed the control fell back to the engine's stock grey rod and dot,
+	# which read as a disabled control on the Settings Max FPS row and the
+	# minimap zoom. One dark trough, a gold filled track and a gold knob.
+	_install_slider(theme, data)
+
 	# --- Input -------------------------------------------------------------
 	var field := _flat(surface.darkened(0.24), border.darkened(0.08), 1, radius)
 	field.set_content_margin_all(data.space("sm"))
@@ -310,6 +317,24 @@ static func _install_toggle(theme: Theme, data: UIThemeData) -> void:
 	theme.set_icon("unchecked_disabled", "CheckButton", UIStyles.make_toggle_icon(false, false))
 	theme.set_icon("checked_mirrored", "CheckButton", UIStyles.make_toggle_icon(true))
 	theme.set_icon("unchecked_mirrored", "CheckButton", UIStyles.make_toggle_icon(false))
+
+static func _install_slider(theme: Theme, data: UIThemeData) -> void:
+	var radius := data.radius("sm")
+	var trough := _flat(UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 1, radius)
+	trough.set_content_margin(SIDE_TOP, 4.0)
+	trough.set_content_margin(SIDE_BOTTOM, 4.0)
+	var filled := _flat(UIStyles.COLORS.accent_gold.darkened(0.25), Color.TRANSPARENT, 0, radius)
+	filled.set_content_margin(SIDE_TOP, 4.0)
+	filled.set_content_margin(SIDE_BOTTOM, 4.0)
+	var filled_hi := _flat(UIStyles.COLORS.accent_gold, Color.TRANSPARENT, 0, radius)
+	filled_hi.set_content_margin(SIDE_TOP, 4.0)
+	filled_hi.set_content_margin(SIDE_BOTTOM, 4.0)
+	theme.set_stylebox("slider", "HSlider", trough)
+	theme.set_stylebox("grabber_area", "HSlider", filled)
+	theme.set_stylebox("grabber_area_highlight", "HSlider", filled_hi)
+	theme.set_icon("grabber", "HSlider", UIStyles.make_slider_grabber("normal"))
+	theme.set_icon("grabber_highlight", "HSlider", UIStyles.make_slider_grabber("highlight"))
+	theme.set_icon("grabber_disabled", "HSlider", UIStyles.make_slider_grabber("disabled"))
 
 static func _install_button_variation(theme: Theme, type_name: String, bg: Color,
 		hover_bg: Color, pressed_bg: Color, font_color: Color, data: UIThemeData,
