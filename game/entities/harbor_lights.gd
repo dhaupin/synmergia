@@ -20,6 +20,10 @@
 extends RefCounted
 
 const PropCollider = preload("res://entities/prop_collider.gd")
+const BodyFinish = preload("res://core/world/body_finish.gd")
+
+# Seamless grain tiles (scripts/gen_village_textures.py); read-only here.
+const TEX_DIR: String = "res://data/textures/village/"
 
 # The night band on the Concord day (hours 0..24). The lamp wakes at
 # the dusk boundary itself and sleeps at the dawn one (>= DUSK_H OR
@@ -79,12 +83,24 @@ static func build_pier_beacon(parent: Node3D, planet_radius: float, surface_lift
 	# THE COLUMN: stone shaft + door void + the caged lamp head --
 	# grey-green stone, a gold finial (the art law: gold = active only,
 	# so the metal CAP glows with the lamp band, never the stone).
+	# Footing step, corner quoins, cornice and iron shaft bands.
+	_box(node, Vector3(0, 0.16, 0), Vector3(2.06, 0.32, 2.06), _STONE_DARK)
 	_box(node, Vector3(0, 1.2, 0), Vector3(1.7, 2.4, 1.7), _STONE)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_box(node, Vector3(sx * 0.82, 1.25, sz * 0.82), Vector3(0.22, 2.4, 0.22), _STONE)
+	for y in [2.42, 3.92]:
+		_box(node, Vector3(0, y, 0), Vector3(1.96, 0.14, 1.96), _STONE)
 	_box(node, Vector3(0, 3.2, 0), Vector3(0.55, 1.6, 0.55), _STONE)
+	for y in [2.78, 3.58]:
+		_box(node, Vector3(0, y, 0), Vector3(0.62, 0.1, 0.62), _FINIAL)
 	# THE CAGE: four slim posts + cap plate + the amber lamp under it.
 	for corner in [Vector3(1.0, 4.0, 1.0), Vector3(-1.0, 4.0, 1.0), Vector3(1.0, 4.0, -1.0), Vector3(-1.0, 4.0, -1.0)]:
 		_box(node, corner + Vector3(0, 0.4, 0), Vector3(0.14, 0.8, 0.14), _STONE)
 	_box(node, Vector3(0, 4.85, 0), Vector3(2.3, 0.15, 2.3), _FINIAL)
+	_box(node, Vector3(0, 4.98, 0), Vector3(0.34, 0.2, 0.34), _FINIAL)
+	for e in [Vector3(1.0, 0, 0), Vector3(-1.0, 0, 0), Vector3(0, 0, 1.0), Vector3(0, 0, -1.0)]:
+		_box(node, e * 1.08 + Vector3(0, 4.4, 0), Vector3(0.08 if absf(e.x) < 0.5 else 0.12, 0.08, 0.12 if absf(e.x) < 0.5 else 0.08), _FINIAL)
 	var lamp := _lamp(node, Vector3(0, 4.35, 0), 0.34)
 	node.set_meta("lamp", lamp.material_override)
 	node.set_meta("halo", _halo(node, Vector3(0, 4.35, 0)))
@@ -110,13 +126,18 @@ static func build_moor_guide(parent: Node3D, planet_radius: float, surface_lift:
 	var base_r: float = planet_radius + surface_lift + maxf(walk, sea_level)
 	node.position = dir * base_r
 	_set_tangent_frame(node, dir, spawn_dir)
+	_box(node, Vector3(0, 0.13, 0), Vector3(2.6, 0.26, 1.2), _STONE_DARK)
 	_box(node, Vector3(0, 0.7, 0), Vector3(2.2, 1.4, 0.8), _STONE)
+	for sx in [-1.0, 1.0]:
+		_box(node, Vector3(sx * 1.02, 0.7, 0), Vector3(0.2, 1.4, 0.86), _STONE_DARK)
 	# THE EMBER PANEL: the amber face plate (a stone inset, not a
 	# flame -- the engine-ban dialect keeps wind and water honest).
 	var ember := _lamp(node, Vector3(0, 0.7, 0.45), 0.0)
 	var ember_mat: Material = ember.material_override
 	_box(node, Vector3(0, 0.7, 0.35), Vector3(0.9, 0.8, 0.12), ember_mat)
 	_box(node, Vector3(0, 1.55, -0.1), Vector3(1.2, 0.15, 0.9), _FINIAL)
+	for z in [-0.24, 0.24]:
+		_box(node, Vector3(0, 1.66, z), Vector3(1.5, 0.12, 0.55), _FINIAL)
 	node.set_meta("lamp", ember_mat)
 	node.set_meta("halo", _halo(node, Vector3(0, 0.7, 0.5)))
 	PropCollider.attach(node)
@@ -158,12 +179,17 @@ static func build_strait_buoys(parent: Node3D, planet_radius: float,
 		# (it straddles the line: half above, half below). Below it, a
 		# short mooring shaft anchors the honest way.
 		_box(node, Vector3(0, 0.55, 0), Vector3(1.4, 1.1, 1.4), _STONE)
+		for sx in [-1.0, 1.0]:
+			_box(node, Vector3(sx * 0.74, 0.55, 0), Vector3(0.1, 1.1, 1.52), _STONE_DARK)
+			_box(node, Vector3(0, 0.55, sx * 0.74), Vector3(1.52, 1.1, 0.1), _STONE_DARK)
 		_box(node, Vector3(0, 0.55, 0), Vector3(1.55, 0.22, 1.55), _FINIAL)
 		_box(node, Vector3(0, -0.45, 0), Vector3(0.4, 0.7, 0.4), _STONE)
 		# THE MAST + CAGED LAMP: a slim stick and the amber head, the
 		# pier beacon's proportions shrunk to buoy size (it reads from
 		# the berthed deck, ~2 m at the waterline below).
 		_box(node, Vector3(0, 1.75, 0), Vector3(0.12, 1.4, 0.12), _STONE)
+		_box(node, Vector3(0, 2.32, 0), Vector3(0.34, 0.08, 0.34), _FINIAL)
+		_box(node, Vector3(0, 2.9, 0), Vector3(0.42, 0.08, 0.42), _FINIAL)
 		var lamp := _lamp(node, Vector3(0, 2.62, 0), 0.26)
 		node.set_meta("lamp", lamp.material_override)
 		node.set_meta("halo", _halo(node, Vector3(0, 2.62, 0)))
@@ -219,6 +245,7 @@ static func _box(parent: Node3D, pos: Vector3, size: Vector3, mat: Material) -> 
 	var mesh := BoxMesh.new()
 	mesh.size = size
 	mi.mesh = mesh
+	mi.layers = BodyFinish.BODY_LAYER
 	mi.position = pos
 	if mat != null:
 		mi.material_override = mat
@@ -240,15 +267,25 @@ static func _lamp(parent: Node3D, pos: Vector3, radius: float) -> MeshInstance3D
 
 # The painted night: grey-green stone, gold finial caps, and the amber
 # lamp law the ferry lantern already set.
-static var _STONE: StandardMaterial3D = _make_mat(Color(0.42, 0.48, 0.45), 0.95)
+static var _STONE: StandardMaterial3D = _make_mat(Color(0.42, 0.48, 0.45), 0.95, "stone", 1.6)
+static var _STONE_DARK: StandardMaterial3D = _make_mat(Color(0.32, 0.37, 0.35), 0.95, "stone", 1.4)
 static var _FINIAL: StandardMaterial3D = _make_mat(Color(0.85, 0.70, 0.30), 0.5)
 static var _LAMP: StandardMaterial3D = _make_lamp()
 
 
-static func _make_mat(c: Color, rough: float) -> StandardMaterial3D:
+static func _make_mat(c: Color, rough: float, grain: String = "", tile_m: float = 2.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
 	m.roughness = rough
+	if grain != "":
+		m.albedo_texture = load(TEX_DIR + grain + ".png")
+		m.normal_enabled = true
+		m.normal_texture = load(TEX_DIR + grain + "_n.png")
+		m.normal_scale = 0.85
+		m.uv1_triplanar = true
+		m.uv1_scale = Vector3.ONE * (1.0 / tile_m)
+		m.uv1_triplanar_sharpness = 4.0
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	return m
 
 

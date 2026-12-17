@@ -31,6 +31,10 @@ extends RefCounted
 const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
 const CapitolMonolith = preload("res://entities/capitol_monolith.gd")
 const PropCollider = preload("res://entities/prop_collider.gd")
+const BodyFinish = preload("res://core/world/body_finish.gd")
+
+# Seamless grain tiles (scripts/gen_village_textures.py); read-only here.
+const TEX_DIR: String = "res://data/textures/village/"
 
 # The pier walk mirrors CapitolMonolith's pier law (six seaward steps
 # land the pier head; the boat berths its water face).
@@ -164,7 +168,24 @@ static func build_vessel(parent: Node3D, vessel_name: String,
 	yard.rotation_degrees = Vector3(0.0, 0.0, 35.0)
 	vessel.add_child(yard)
 	_box(yard, Vector3(0, -1.6, 0.0), Vector3(0.12, 7.2, 0.12), _MAST)
-	_box(yard, Vector3(0, -3.2, 0.0), Vector3(0.06, 3.2, 6.4), _CANVAS)
+	# THE SAIL: a raked lateen triangle stitched from gores along the spar
+	# so the cloth tapers to the tack, billows and carries seams instead
+	# of one flat slab.
+	var gores: int = 8
+	for g in range(gores):
+		var t: float = (float(g) + 0.5) / float(gores)
+		var gy: float = -4.7 + 6.3 * t
+		var gd: float = 6.3 / float(gores) + 0.02
+		var gw: float = 0.5 + 4.2 * pow(t, 0.85)
+		var belly: float = 0.16 * sin(PI * t)
+		var gmat: StandardMaterial3D = _CANVAS_SHADE if g % 2 == 1 else _CANVAS
+		_box(yard, Vector3(belly, gy, -gw * 0.5), Vector3(0.06, gd, gw), gmat)
+	# Sail tell-tales (reef points) along the leech.
+	for g in range(3):
+		var tt: float = 0.35 + 0.25 * float(g)
+		var tw: float = 0.5 + 4.2 * pow(tt, 0.85)
+		var ty: float = -4.7 + 6.3 * tt
+		_cyl(yard, Vector3(0.08, ty, -tw - 0.06), 0.03, 0.12, _ROPE, Vector3(PI * 0.5, 0.0, 0.0))
 	# THE STERN LANTERN: the Concord marker light (the crossing is
 	# honest water time; the light is what the beach watches for).
 	var lamp := MeshInstance3D.new()
@@ -173,8 +194,16 @@ static func build_vessel(parent: Node3D, vessel_name: String,
 	lamp_mesh.height = 0.32
 	lamp.mesh = lamp_mesh
 	lamp.material_override = _LANTERN
+	lamp.layers = BodyFinish.BODY_LAYER
 	lamp.position = Vector3(0, 1.7, -5.4)
 	vessel.add_child(lamp)
+	# DECORATIVE DETAIL (siblings of the four collider pieces, so the
+	# piece-collider AABBs and the deck ride law stay exactly as authored).
+	_hull_detail(vessel)
+	_deck_detail(vessel)
+	_tent_detail(vessel)
+	_rig_detail(vessel)
+	_stern_lantern_detail(vessel)
 
 	# THE BERTH COLLIDERS (the piece law): the moored boat is a dock
 	# face walk-up AND a standable deck: the deck panel is the
@@ -316,6 +345,7 @@ static func _box(parent: Node3D, pos: Vector3, size: Vector3, mat: Material) -> 
 	mesh.size = size
 	mi.mesh = mesh
 	mi.material_override = mat
+	mi.layers = BodyFinish.BODY_LAYER
 	mi.position = pos
 	parent.add_child(mi)
 	return mi
@@ -327,24 +357,89 @@ static func _prism(parent: Node3D, pos: Vector3, size: Vector3, mat: Material) -
 	mesh.size = size
 	mi.mesh = mesh
 	mi.material_override = mat
+	mi.layers = BodyFinish.BODY_LAYER
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+
+static func _cyl(parent: Node3D, pos: Vector3, radius: float, height: float, mat: Material, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = height
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.layers = BodyFinish.BODY_LAYER
+	mi.position = pos
+	mi.rotation = rot
+	parent.add_child(mi)
+	return mi
+
+
+## A thin spar/rope stretched between two points of the SAME parent frame.
+static func _strut(parent: Node3D, from: Vector3, to: Vector3, thickness: float, mat: Material) -> MeshInstance3D:
+	var mid: Vector3 = (from + to) * 0.5
+	var span: Vector3 = to - from
+	var length: float = maxf(span.length(), 0.01)
+	var dir: Vector3 = span / length
+	var up_hint: Vector3 = Vector3.UP
+	if absf(dir.dot(up_hint)) > 0.99:
+		up_hint = Vector3.RIGHT
+	var mi := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(thickness, thickness, length)
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.layers = BodyFinish.BODY_LAYER
+	mi.transform = Transform3D(Basis.looking_at(dir, up_hint), mid)
+	parent.add_child(mi)
+	return mi
+
+
+static func _torus(parent: Node3D, pos: Vector3, inner: float, outer: float, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var mesh := TorusMesh.new()
+	mesh.inner_radius = inner
+	mesh.outer_radius = outer
+	mesh.rings = 16
+	mesh.ring_segments = 10
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.layers = BodyFinish.BODY_LAYER
 	mi.position = pos
 	parent.add_child(mi)
 	return mi
 
 
 # The painted runner: dark tar hull, pale deck, weathered canvas,
-# tall timber spars, and the Concord lantern light (emissive).
-static var _HULL: StandardMaterial3D = _make_mat(Color(0.30, 0.20, 0.14), 0.9)
-static var _DECK: StandardMaterial3D = _make_mat(Color(0.55, 0.42, 0.28), 0.85)
+# tall timber spars, and the Concord lantern light (emissive). The
+# timber/deck carry the village wood grain triplanar in local metres.
+static var _HULL: StandardMaterial3D = _make_mat(Color(0.30, 0.20, 0.14), 0.9, "wood", 1.6)
+static var _DECK: StandardMaterial3D = _make_mat(Color(0.55, 0.42, 0.28), 0.85, "wood", 1.1)
 static var _CANVAS: StandardMaterial3D = _make_mat(Color(0.84, 0.80, 0.68), 0.95)
-static var _MAST: StandardMaterial3D = _make_mat(Color(0.42, 0.30, 0.18), 0.85)
+static var _CANVAS_SHADE: StandardMaterial3D = _make_mat(Color(0.74, 0.70, 0.58), 0.95)
+static var _MAST: StandardMaterial3D = _make_mat(Color(0.42, 0.30, 0.18), 0.85, "wood", 0.7)
+static var _DARK: StandardMaterial3D = _make_mat(Color(0.22, 0.16, 0.12), 0.9, "wood", 1.4)
+static var _ROPE: StandardMaterial3D = _make_mat(Color(0.60, 0.52, 0.36), 0.95)
+static var _IRON: StandardMaterial3D = _make_mat(Color(0.24, 0.25, 0.27), 0.55)
 static var _LANTERN: StandardMaterial3D = _make_lantern()
 
 
-static func _make_mat(c: Color, rough: float) -> StandardMaterial3D:
+static func _make_mat(c: Color, rough: float, grain: String = "", tile_m: float = 2.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
 	m.roughness = rough
+	if grain != "":
+		m.albedo_texture = load(TEX_DIR + grain + ".png")
+		m.normal_enabled = true
+		m.normal_texture = load(TEX_DIR + grain + "_n.png")
+		m.normal_scale = 0.85
+		m.uv1_triplanar = true
+		m.uv1_scale = Vector3.ONE * (1.0 / tile_m)
+		m.uv1_triplanar_sharpness = 4.0
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	return m
 
 
@@ -354,3 +449,114 @@ static func _make_lantern() -> StandardMaterial3D:
 	m.emission = Color(1.0, 0.62, 0.20)
 	m.emission_energy_multiplier = 1.6
 	return m
+
+
+## Hull silhouette dress: keel, stem and stern posts, gunwales, wales,
+## outer frames, transom board and a rope rail on stanchions. All in
+## the decorative sibling group, never inside a collider piece.
+static func _hull_detail(vessel: Node3D) -> void:
+	var g := Node3D.new()
+	g.name = "HullDetail"
+	vessel.add_child(g)
+	_box(g, Vector3(0, -0.68, 0), Vector3(0.26, 0.28, 9.0), _DARK)
+	var stem := _box(g, Vector3(0, 0.9, 6.16), Vector3(0.26, 1.7, 0.32), _DARK)
+	stem.rotation.x = -0.24
+	var sternpost := _box(g, Vector3(0, 0.75, -6.12), Vector3(0.26, 1.2, 0.32), _DARK)
+	sternpost.rotation.x = 0.18
+	# Transom board behind the deck.
+	_box(g, Vector3(0, 1.08, -4.86), Vector3(2.9, 0.72, 0.14), _MAST)
+	_box(g, Vector3(0, 1.48, -4.86), Vector3(3.0, 0.1, 0.2), _DARK)
+	for sx in [-1.0, 1.0]:
+		_box(g, Vector3(sx * 1.5, 0.66, -0.1), Vector3(0.16, 0.22, 8.8), _MAST)
+		_box(g, Vector3(sx * 1.64, 0.22, 0), Vector3(0.12, 0.18, 8.8), _DARK)
+		_box(g, Vector3(sx * 1.67, -0.14, 0), Vector3(0.1, 0.14, 8.4), _HULL)
+		for z in [-3.9, -2.6, 2.6, 3.9]:
+			_box(g, Vector3(sx * 1.67, -0.06, z), Vector3(0.14, 0.95, 0.16), _DARK)
+		for z in [-4.2, -3.0, -1.8, -0.6, 0.6, 1.8, 3.0, 4.2]:
+			_box(g, Vector3(sx * 1.44, 0.95, z), Vector3(0.07, 0.4, 0.07), _MAST)
+		_box(g, Vector3(sx * 1.44, 1.12, 0), Vector3(0.035, 0.035, 8.6), _ROPE)
+	# Rudder blade and tiller at the stern.
+	_box(g, Vector3(0.0, -0.15, -6.42), Vector3(0.14, 1.5, 0.62), _DARK)
+	_box(g, Vector3(0.0, 1.05, -5.85), Vector3(0.08, 0.08, 1.1), _MAST)
+
+
+## Deck furniture: hatch coaming and battens, thwarts, plank seams,
+## a shipped barrel, a crate and a coiled mooring rope.
+static func _deck_detail(vessel: Node3D) -> void:
+	var g := Node3D.new()
+	g.name = "DeckDetail"
+	vessel.add_child(g)
+	for x in [-1.0, -0.5, 0.5, 1.0]:
+		_box(g, Vector3(x, 0.947, -0.05), Vector3(0.03, 0.012, 9.4), _DARK)
+	for sx in [-1.0, 1.0]:
+		_box(g, Vector3(sx * 0.72, 1.02, 1.75), Vector3(0.12, 0.16, 1.9), _MAST)
+	_box(g, Vector3(0, 1.02, 0.80), Vector3(1.56, 0.16, 0.12), _MAST)
+	_box(g, Vector3(0, 1.02, 2.70), Vector3(1.56, 0.16, 0.12), _MAST)
+	_box(g, Vector3(0, 1.04, 1.75), Vector3(1.44, 0.06, 1.76), _DECK)
+	for z in [1.03, 1.51, 1.99, 2.47]:
+		_box(g, Vector3(0, 1.09, z), Vector3(1.48, 0.04, 0.1), _DARK)
+	for z in [3.45, -3.85]:
+		_box(g, Vector3(0, 1.02, z), Vector3(2.6, 0.08, 0.42), _DECK)
+		for sx in [-1.0, 1.0]:
+			_box(g, Vector3(sx * 1.1, 0.9, z), Vector3(0.18, 0.26, 0.28), _MAST)
+	# Shipped cargo and the coil of rope by the bow thwart.
+	_cyl(g, Vector3(-0.95, 1.30, 3.05), 0.3, 0.72, _DECK)
+	_cyl(g, Vector3(-0.95, 1.12, 3.05), 0.32, 0.07, _IRON)
+	_cyl(g, Vector3(-0.95, 1.48, 3.05), 0.32, 0.07, _IRON)
+	_box(g, Vector3(0.84, 1.25, 2.95), Vector3(0.66, 0.62, 0.66), _DECK)
+	_box(g, Vector3(0.84, 1.14, 2.95), Vector3(0.7, 0.06, 0.7), _DARK)
+	_box(g, Vector3(0.84, 1.36, 2.95), Vector3(0.7, 0.06, 0.7), _DARK)
+	_torus(g, Vector3(0.55, 1.0, 4.1), 0.14, 0.3, _ROPE)
+	_torus(g, Vector3(0.58, 1.04, 4.12), 0.13, 0.26, _ROPE)
+
+
+## The hold tent dress: ridge cap, corner poles and tie-down lines.
+static func _tent_detail(vessel: Node3D) -> void:
+	var g := Node3D.new()
+	g.name = "TentDetail"
+	vessel.add_child(g)
+	_box(g, Vector3(0, 2.62, -1.6), Vector3(0.08, 0.08, 3.7), _MAST)
+	_prism(g, Vector3(0, 2.62, -1.6), Vector3(2.62, 0.62, 3.44), _CANVAS)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_box(g, Vector3(sx * 1.33, 1.83, -1.6 + sz * 1.72), Vector3(0.07, 1.55, 0.07), _MAST)
+	_strut(g, Vector3(0, 2.86, 0.12), Vector3(0, 0.97, 0.78), 0.03, _ROPE)
+	_strut(g, Vector3(0, 2.86, -3.32), Vector3(0, 0.97, -4.02), 0.03, _ROPE)
+
+
+## Mast fittings, stays, shrouds and sheets. The yard ends are computed
+## from the authored yard transform (35 deg cant, 7.2 m spar).
+static func _rig_detail(vessel: Node3D) -> void:
+	var g := Node3D.new()
+	g.name = "RigDetail"
+	vessel.add_child(g)
+	for y in [1.7, 3.1, 4.6, 6.2]:
+		_cyl(g, Vector3(0, y, 0.4), 0.115, 0.14, _IRON)
+	_cyl(g, Vector3(0, 6.25, 0.4), 0.26, 0.1, _MAST)
+	_cyl(g, Vector3(0, 7.08, 0.4), 0.1, 0.16, _IRON)
+	# Stays: masthead to stem head and to the transom cap.
+	_strut(g, Vector3(0, 6.72, 0.4), Vector3(0, 1.62, 6.1), 0.045, _ROPE)
+	_strut(g, Vector3(0, 6.72, 0.4), Vector3(0, 1.5, -4.86), 0.04, _ROPE)
+	# Shrouds: two per side, down to the rope rail.
+	for sx in [-1.0, 1.0]:
+		_strut(g, Vector3(0, 5.9, 0.4), Vector3(sx * 1.44, 0.8, 0.55), 0.035, _ROPE)
+		_strut(g, Vector3(0, 5.9, 0.4), Vector3(sx * 1.44, 0.8, -1.7), 0.035, _ROPE)
+	# Halyard and sheets off the canted yard.
+	_strut(g, Vector3(0, 6.86, 0.4), Vector3(-1.15, 7.15, 0.4), 0.035, _ROPE)
+	_strut(g, Vector3(2.98, 1.36, 0.4), Vector3(1.35, 0.97, -3.55), 0.035, _ROPE)
+	_strut(g, Vector3(2.98, 1.36, 0.4), Vector3(1.35, 0.97, 3.5), 0.035, _ROPE)
+
+
+## The lantern's davit and cage so the stern light reads as a lamp
+## hung on a bracket instead of a glowing ball in the air.
+static func _stern_lantern_detail(vessel: Node3D) -> void:
+	var g := Node3D.new()
+	g.name = "LanternDetail"
+	vessel.add_child(g)
+	_box(g, Vector3(0, 1.55, -4.9), Vector3(0.12, 0.8, 0.12), _MAST)
+	_box(g, Vector3(0, 1.95, -5.25), Vector3(0.1, 0.1, 0.8), _MAST)
+	_box(g, Vector3(0, 1.93, -5.4), Vector3(0.34, 0.06, 0.34), _IRON)
+	_box(g, Vector3(0, 1.49, -5.4), Vector3(0.28, 0.05, 0.28), _IRON)
+	for sx in [-1.0, 1.0]:
+		_box(g, Vector3(sx * 0.15, 1.71, -5.4), Vector3(0.03, 0.4, 0.03), _IRON)
+		_box(g, Vector3(0, 1.71, -5.4 + sx * 0.15), Vector3(0.03, 0.4, 0.03), _IRON)

@@ -20,6 +20,10 @@ extends RefCounted
 const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
 const PropCollider = preload("res://entities/prop_collider.gd")
 const CapitolQuarterData = preload("res://core/schemas/capitol_quarter_data.gd")
+const BodyFinish = preload("res://core/world/body_finish.gd")
+
+# Seamless grain tiles (scripts/gen_village_textures.py); read-only here.
+const TEX_DIR: String = "res://data/textures/village/"
 
 
 static func build(parent: Node3D, planet_radius: float, surface_lift: float,
@@ -37,15 +41,16 @@ static func build(parent: Node3D, planet_radius: float, surface_lift: float,
 	capitol.basis = capitol_basis(dir)
 
 	## THE PLINTH: a broad stone step, the plaza's grazing bench.
-	_box(capitol, Vector3(0, 0.35, 0), Vector3(7.0, 0.7, 7.0), _STONE)
+	var plinth := _box(capitol, Vector3(0, 0.35, 0), Vector3(7.0, 0.7, 7.0), _STONE)
 	## THE SHAFT: the monolith itself -- a tall seamed block rising
 	## 14 m off the plaza, its faces reading the carved band rows.
-	_box(capitol, Vector3(0, 6.8, 0), Vector3(2.6, 12.6, 2.6), _MONO)
+	var shaft := _box(capitol, Vector3(0, 6.8, 0), Vector3(2.6, 12.6, 2.6), _MONO)
 	for row in range(3):
 		_box(capitol, Vector3(0, 2.4 + 3.4 * float(row), 0), \
 			Vector3(2.7, 0.22, 2.7), _BRONZE)
 	## THE CAPSTONE: a low prism crowning the shaft.
-	_prism(capitol, Vector3(0, 13.9, 0), Vector3(3.4, 1.5, 3.4), _STONE)
+	var capstone := _prism(capitol, Vector3(0, 13.9, 0), Vector3(3.4, 1.5, 3.4), _STONE)
+	_monolith_detail(plinth, shaft, capstone)
 	## THE PENNANT POLES: two flanking masts (the cart approach arcs
 	## between them), each a slim pole with a small banner.
 	for side in [-1.0, 1.0]:
@@ -241,6 +246,7 @@ static func _box(parent: Node3D, pos: Vector3, size: Vector3, mat: Material) -> 
 	mesh.size = size
 	mi.mesh = mesh
 	mi.material_override = mat
+	mi.layers = BodyFinish.BODY_LAYER
 	mi.position = pos
 	parent.add_child(mi)
 	return mi
@@ -252,6 +258,36 @@ static func _prism(parent: Node3D, pos: Vector3, size: Vector3, mat: Material) -
 	mesh.size = size
 	mi.mesh = mesh
 	mi.material_override = mat
+	mi.layers = BodyFinish.BODY_LAYER
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+
+static func _cyl(parent: Node3D, pos: Vector3, radius: float, height: float, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = height
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.layers = BodyFinish.BODY_LAYER
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+
+static func _torus(parent: Node3D, pos: Vector3, inner: float, outer: float, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var mesh := TorusMesh.new()
+	mesh.inner_radius = inner
+	mesh.outer_radius = outer
+	mesh.rings = 16
+	mesh.ring_segments = 10
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.layers = BodyFinish.BODY_LAYER
 	mi.position = pos
 	parent.add_child(mi)
 	return mi
@@ -265,6 +301,7 @@ static func _pole(parent: Node3D, pos: Vector3) -> void:
 	mesh.height = 4.2
 	mi.mesh = mesh
 	mi.material_override = _TIMBER
+	mi.layers = BodyFinish.BODY_LAYER
 	mi.position = pos
 	parent.add_child(mi)
 
@@ -292,9 +329,61 @@ static func _quarter(capitol: Node3D, anchor: Vector3, dir: Vector3,
 	var up: Vector3 = dir
 	var z_axis: Vector3 = east.cross(up).normalized()
 	b.basis = Basis(east, up, z_axis)
+	# Shell: stone plinth + textured walls + the bronze-tile roof (kept
+	# inside the authored 6.2 x 5.6 m roof footprint).
+	_box(b, Vector3(0, 0.17, 0), Vector3(5.56, 0.34, 4.96), _STONE)
 	_box(b, Vector3(0, 1.7, 0), Vector3(5.2, 3.4, 4.6), _STONE)
-	_prism(b, Vector3(0, 4.3, 0), Vector3(6.2, 2.0, 5.6), _BRONZE)
+	_prism(b, Vector3(0, 4.3, 0), Vector3(6.2, 2.0, 5.6), _ROOF)
+	# Timber frame: corner posts, sill beam, top plate, side studs.
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_box(b, Vector3(sx * 2.5, 1.86, sz * 2.2), Vector3(0.22, 3.1, 0.22), _TIMBER)
+		_box(b, Vector3(sx * 2.58, 1.9, 0), Vector3(0.12, 2.9, 0.16), _TIMBER)
+		_box(b, Vector3(sx * 2.58, 1.9, 1.05), Vector3(0.1, 2.9, 0.14), _TIMBER)
+		_box(b, Vector3(sx * 2.58, 1.9, -1.05), Vector3(0.1, 2.9, 0.14), _TIMBER)
+	_box(b, Vector3(0, 0.4, 0), Vector3(5.46, 0.16, 4.86), _TIMBER)
+	_box(b, Vector3(0, 3.27, 0), Vector3(5.5, 0.18, 4.9), _TIMBER)
+	# Roof dress: bargeboards, ridge beam, ridge cresting.
+	for sz in [-1.0, 1.0]:
+		for sx in [-1.0, 1.0]:
+			var bb := _box(b, Vector3(sx * 1.55, 4.31, sz * 2.84), Vector3(3.3, 0.15, 0.1), _TIMBER)
+			bb.rotation.z = -sx * 0.312
+		var attic_frame := _box(b, Vector3(0, 3.95, sz * 2.81), Vector3(0.72, 0.72, 0.08), _TIMBER)
+		attic_frame.name = "AtticFrame"
+		_box(b, Vector3(0, 3.95, sz * 2.83), Vector3(0.54, 0.54, 0.08), _WINDOW)
+	_box(b, Vector3(0, 5.35, 0), Vector3(0.24, 0.16, 5.7), _TIMBER)
+	for z in [-1.6, 0.0, 1.6]:
+		_box(b, Vector3(0, 5.47, z), Vector3(0.16, 0.2, 0.24), _BRONZE)
+	_box(b, Vector3(1.75, 5.35, -1.05), Vector3(0.5, 1.5, 0.5), _STONE)
+	_box(b, Vector3(1.75, 6.16, -1.05), Vector3(0.62, 0.14, 0.62), _STONE)
+	# Front door keep + frame, plank seams, hinges, handle and stone step.
 	_box(b, Vector3(0, 1.1, 2.4), Vector3(1.3, 2.2, 0.3), _TIMBER)
+	for sx in [-1.0, 1.0]:
+		_box(b, Vector3(sx * 0.74, 1.21, 2.38), Vector3(0.18, 2.4, 0.24), _TIMBER)
+	_box(b, Vector3(0, 2.42, 2.38), Vector3(1.9, 0.18, 0.28), _TIMBER)
+	for x in [-0.42, -0.14, 0.14, 0.42]:
+		_box(b, Vector3(x, 1.1, 2.56), Vector3(0.03, 1.9, 0.03), _DARK)
+	for y in [0.62, 1.55]:
+		_box(b, Vector3(-0.28, y, 2.57), Vector3(0.52, 0.08, 0.04), _IRON)
+	_box(b, Vector3(0.42, 1.15, 2.58), Vector3(0.08, 0.2, 0.06), _IRON)
+	_box(b, Vector3(0, 0.09, 2.7), Vector3(1.9, 0.18, 0.5), _STONE)
+	# Warm-lit windows: front pair with shutters and sills, one per side.
+	for sx in [-1.0, 1.0]:
+		_box(b, Vector3(sx * 1.65, 1.85, 2.34), Vector3(0.98, 1.2, 0.1), _TIMBER)
+		_box(b, Vector3(sx * 1.65, 1.85, 2.36), Vector3(0.78, 1.0, 0.08), _WINDOW)
+		_box(b, Vector3(sx * 1.65, 1.85, 2.39), Vector3(0.07, 1.0, 0.06), _TIMBER)
+		_box(b, Vector3(sx * 1.65, 1.85, 2.39), Vector3(0.78, 0.07, 0.06), _TIMBER)
+		_box(b, Vector3(sx * 2.32, 1.85, 2.36), Vector3(0.32, 1.14, 0.07), _SHUTTER)
+		_box(b, Vector3(sx * 1.65, 1.21, 2.4), Vector3(1.08, 0.1, 0.18), _STONE)
+		# Wall lantern beside the door.
+		_box(b, Vector3(sx * 1.08, 2.52, 2.42), Vector3(0.06, 0.06, 0.3), _IRON)
+		_box(b, Vector3(sx * 1.08, 2.32, 2.56), Vector3(0.16, 0.24, 0.16), _LAMP)
+		_box(b, Vector3(sx * 1.08, 2.46, 2.56), Vector3(0.24, 0.05, 0.24), _IRON)
+		# Side windows.
+		_box(b, Vector3(sx * 2.62, 1.95, 0), Vector3(0.1, 1.1, 1.0), _TIMBER)
+		_box(b, Vector3(sx * 2.64, 1.95, 0), Vector3(0.08, 0.9, 0.8), _WINDOW)
+		_box(b, Vector3(sx * 2.67, 1.95, 0), Vector3(0.06, 0.07, 0.8), _TIMBER)
+		_box(b, Vector3(sx * 2.67, 1.95, 0), Vector3(0.06, 0.9, 0.07), _TIMBER)
 	# THE IN-TREE COLLIDER LAW: PropCollider.attach reads
 	# get_global_transform (an in-tree read); attach the body AFTER
 	# the whole structure is inside the tree (deferred aliases into
@@ -316,6 +405,7 @@ static func _pier_plank(capitol: Node3D, anchor: Vector3, dir: Vector3,
 	mesh.size = Vector3(2.2, 0.18, 3.6)
 	plank.mesh = mesh
 	plank.material_override = _TIMBER
+	plank.layers = BodyFinish.BODY_LAYER
 	plank.position = anchor
 	# Radial-up frame so the board lies flat on the bay; the basis is LOCAL to
 	# the capitol root, so the board's world up is still the radial it was
@@ -326,6 +416,16 @@ static func _pier_plank(capitol: Node3D, anchor: Vector3, dir: Vector3,
 	var local_basis: Basis = capitol.basis.inverse() * Basis(east, up, z_axis)
 	plank.basis = local_basis
 	capitol.add_child(plank)
+	# Board dress (children of the plank, so the planks keep their count
+	# directly under the capitol root): edge stringers, caulk seams and
+	# iron nail plates.
+	_box(plank, Vector3(-1.04, 0.0, 0), Vector3(0.12, 0.19, 3.62), _DARK)
+	_box(plank, Vector3(1.04, 0.0, 0), Vector3(0.12, 0.19, 3.62), _DARK)
+	for z in [-0.9, 0.0, 0.9]:
+		_box(plank, Vector3(0, 0.092, z), Vector3(2.16, 0.02, 0.035), _DARK)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.4, 1.4]:
+			_box(plank, Vector3(sx * 0.96, 0.092, sz), Vector3(0.14, 0.025, 0.14), _IRON)
 	# Bracing: two legs tick down into the water band (local offsets).
 	for side in [-1.0, 1.0]:
 		var leg := MeshInstance3D.new()
@@ -333,6 +433,7 @@ static func _pier_plank(capitol: Node3D, anchor: Vector3, dir: Vector3,
 		leg_mesh.size = Vector3(0.18, 2.4, 0.18)
 		leg.mesh = leg_mesh
 		leg.material_override = _TIMBER
+		leg.layers = BodyFinish.BODY_LAYER
 		# Legs hang DOWN-radial from the deck.
 		leg.position = plank.position + local_basis * Vector3(side, -1.45, 0)
 		leg.basis = local_basis
@@ -350,7 +451,15 @@ static func _pier_head(capitol: Node3D, anchor: Vector3, dir: Vector3) -> void:
 	var z_axis: Vector3 = east.cross(up).normalized()
 	head.basis = capitol.basis.inverse() * Basis(east, up, z_axis)
 	_box(head, Vector3(0, 0.15, 0), Vector3(3.4, 0.25, 4.2), _TIMBER)
-	# Mooring posts.
+	# Deck dress: caulk seams, edge beams and corner bollards.
+	for z in [-1.4, -0.7, 0.0, 0.7, 1.4]:
+		_box(head, Vector3(0.22, 0.281, z), Vector3(2.9, 0.02, 0.035), _DARK)
+	for side in [-1.0, 1.0]:
+		_box(head, Vector3(side * 1.7, 0.12, 0), Vector3(0.16, 0.32, 4.2), _DARK)
+		_box(head, Vector3(0, 0.12, side * 2.1), Vector3(3.4, 0.32, 0.16), _DARK)
+		_box(head, Vector3(side * 1.4, 0.75, -1.6), Vector3(0.26, 0.9, 0.26), _DARK)
+		_cyl(head, Vector3(side * 1.4, 1.28, -1.6), 0.19, 0.1, _IRON)
+	# Mooring posts (the ferry's lines run here) with iron caps.
 	for side in [-1.0, 1.0]:
 		var post := MeshInstance3D.new()
 		var post_mesh := CylinderMesh.new()
@@ -359,28 +468,124 @@ static func _pier_head(capitol: Node3D, anchor: Vector3, dir: Vector3) -> void:
 		post_mesh.height = 1.6
 		post.mesh = post_mesh
 		post.material_override = _TIMBER
+		post.layers = BodyFinish.BODY_LAYER
 		post.position = Vector3(side * 1.4, 1.05, 1.6)
 		head.add_child(post)
+		_cyl(head, Vector3(side * 1.4, 1.9, 1.6), 0.13, 0.09, _IRON)
+		# Rope wraps round each post.
+		_torus(head, Vector3(side * 1.4, 1.42, 1.6), 0.1, 0.18, _ROPE)
+		_torus(head, Vector3(side * 1.4, 1.52, 1.6), 0.1, 0.18, _ROPE)
+	# Cargo and coiled line on the landing.
+	_box(head, Vector3(-0.85, 0.58, -1.05), Vector3(0.7, 0.6, 0.7), _TIMBER)
+	_box(head, Vector3(-0.82, 0.47, -1.05), Vector3(0.74, 0.06, 0.74), _DARK)
+	_box(head, Vector3(-0.82, 0.7, -1.05), Vector3(0.74, 0.06, 0.74), _DARK)
+	_box(head, Vector3(-0.78, 1.16, -1.0), Vector3(0.58, 0.56, 0.58), _TIMBER)
+	_box(head, Vector3(-0.78, 1.0, -1.0), Vector3(0.62, 0.06, 0.62), _DARK)
+	_cyl(head, Vector3(0.8, 0.64, -1.3), 0.3, 0.72, _TIMBER)
+	_cyl(head, Vector3(0.8, 0.46, -1.3), 0.32, 0.07, _IRON)
+	_cyl(head, Vector3(0.8, 0.82, -1.3), 0.32, 0.07, _IRON)
+	_torus(head, Vector3(0.75, 0.32, 0.75), 0.16, 0.34, _ROPE)
+	_torus(head, Vector3(0.78, 0.37, 0.78), 0.15, 0.3, _ROPE)
+	# Warm dock lamp on the seaward post: caged amber globe.
+	var lamp_post := _box(head, Vector3(0, 2.12, 2.0), Vector3(0.1, 0.14, 0.1), _IRON)
+	lamp_post.name = "PierLampBracket"
+	_box(head, Vector3(0, 2.28, 2.0), Vector3(0.24, 0.24, 0.24), _LAMP)
+	_box(head, Vector3(0, 2.44, 2.0), Vector3(0.32, 0.05, 0.32), _IRON)
+	for sx in [-1.0, 1.0]:
+		_box(head, Vector3(sx * 0.1, 2.28, 2.0), Vector3(0.025, 0.24, 0.025), _IRON)
+		_box(head, Vector3(0, 2.28, 2.0 + sx * 0.1), Vector3(0.025, 0.24, 0.025), _IRON)
 	# THE IN-TREE COLLIDER LAW (the quarters' same law): attach after
 	# the deferred add lands, never while the capitol root is detached.
 	capitol.add_child.call_deferred(head)
 	_attach_collider.call_deferred(head)
 
 
+## Monolith dress: plinth footing and trim, shaft pilasters, base and
+## cap collars, bronze inlay rings, carved ember rune slits and a
+## bronze finial on the capstone. Every piece is a child of the existing
+## plinth/shaft/capstone node, so the capitol root's child roster and
+## collider footprint stay as authored.
+static func _monolith_detail(plinth: Node3D, shaft: Node3D, capstone: Node3D) -> void:
+	_box(plinth, Vector3(0, -0.27, 0), Vector3(7.3, 0.16, 7.3), _STONE)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_box(plinth, Vector3(sx * 3.3, 0.0, sz * 3.3), Vector3(0.5, 0.74, 0.5), _STONE)
+	for sz in [-1.0, 1.0]:
+		_box(plinth, Vector3(0, 0.3, sz * 3.46), Vector3(7.08, 0.12, 0.16), _STONE)
+	for sx in [-1.0, 1.0]:
+		_box(plinth, Vector3(sx * 3.46, 0.3, 0), Vector3(0.16, 0.12, 7.08), _STONE)
+	# Shaft: stone pilasters, base collar, cap collar, bronze inlays.
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_box(shaft, Vector3(sx * 1.28, 0, sz * 1.28), Vector3(0.26, 12.4, 0.26), _STONE)
+	_box(shaft, Vector3(0, -6.1, 0), Vector3(3.0, 0.4, 3.0), _STONE)
+	_box(shaft, Vector3(0, 5.95, 0), Vector3(2.9, 0.3, 2.9), _STONE)
+	for ly in [-5.6, -2.7, 0.7, 4.1, 5.6]:
+		_box(shaft, Vector3(0, ly, 0), Vector3(2.68, 0.08, 2.68), _BRONZE)
+	# Ember rune slits on all four faces (warm low glow).
+	for sz in [-1.0, 1.0]:
+		for ly in [-2.1, 0.6]:
+			_box(shaft, Vector3(0, ly, sz * 1.325), Vector3(0.14, 1.5, 0.05), _GLOW)
+			for sx in [-1.0, 1.0]:
+				_box(shaft, Vector3(sx * 0.46, ly, sz * 1.325), Vector3(0.07, 0.8, 0.05), _GLOW)
+	for sx in [-1.0, 1.0]:
+		for ly in [-2.1, 0.6]:
+			_box(shaft, Vector3(sx * 1.325, ly, 0), Vector3(0.05, 1.5, 0.14), _GLOW)
+	# Capstone finial: bronze orb on a short stem.
+	var orb := MeshInstance3D.new()
+	var orb_mesh := SphereMesh.new()
+	orb_mesh.radius = 0.22
+	orb_mesh.height = 0.44
+	orb.mesh = orb_mesh
+	orb.material_override = _BRONZE
+	orb.layers = BodyFinish.BODY_LAYER
+	orb.position = Vector3(0, 1.0, 0)
+	capstone.add_child(orb)
+	_box(capstone, Vector3(0, 0.72, 0), Vector3(0.16, 0.26, 0.16), _BRONZE)
+
+
 ## The capitol palette: deep mountain stone, a dark seam-cut monolith
-## face, bronze banding (the Concord's marker metal -- the same tint
-## family the signs read). Plain colors; the terrain laws own the
-## view budget.
+## face, bronze banding and tile roof (the Concord's marker metal -- the
+## same tint family the signs read). Stone and timber carry the village
+## grain tiles triplanar in local metres.
 ## The city beat constants: the pier steps ~120 m each seaward.
 const CAPITOL_FLAT_OUT_STEP: float = 0.006
-static var _STONE: StandardMaterial3D = _make_mat(Color(0.58, 0.56, 0.52))
-static var _MONO: StandardMaterial3D = _make_mat(Color(0.34, 0.35, 0.38))
+static var _STONE: StandardMaterial3D = _make_mat(Color(0.58, 0.56, 0.52), "stone", 2.4)
+static var _MONO: StandardMaterial3D = _make_mat(Color(0.34, 0.35, 0.38), "stone", 2.8)
 static var _BRONZE: StandardMaterial3D = _make_mat(Color(0.60, 0.42, 0.22))
-static var _TIMBER: StandardMaterial3D = _make_mat(Color(0.40, 0.27, 0.16))
+static var _TIMBER: StandardMaterial3D = _make_mat(Color(0.40, 0.27, 0.16), "wood", 0.9)
+static var _DARK: StandardMaterial3D = _make_mat(Color(0.24, 0.18, 0.13), "wood", 1.2)
+static var _ROOF: StandardMaterial3D = _make_mat(Color(0.50, 0.36, 0.24), "roof", 1.7)
+static var _SHUTTER: StandardMaterial3D = _make_mat(Color(0.28, 0.36, 0.33), "wood", 0.8)
+static var _IRON: StandardMaterial3D = _make_mat(Color(0.24, 0.25, 0.27))
+static var _ROPE: StandardMaterial3D = _make_mat(Color(0.60, 0.52, 0.36))
+## Warm-lit opening panes, dock lantern and the shaft's ember rune slits.
+static var _WINDOW: StandardMaterial3D = _make_glow(Color(0.95, 0.80, 0.50), Color(1.0, 0.72, 0.35), 0.7)
+static var _LAMP: StandardMaterial3D = _make_glow(Color(1.0, 0.86, 0.55), Color(1.0, 0.8, 0.45), 1.1)
+static var _GLOW: StandardMaterial3D = _make_glow(Color(0.92, 0.60, 0.24), Color(1.0, 0.58, 0.22), 0.8)
 
 
-static func _make_mat(c: Color) -> StandardMaterial3D:
+static func _make_mat(c: Color, grain: String = "", tile_m: float = 2.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
 	m.roughness = 0.85
+	if grain != "":
+		m.albedo_texture = load(TEX_DIR + grain + ".png")
+		m.normal_enabled = true
+		m.normal_texture = load(TEX_DIR + grain + "_n.png")
+		m.normal_scale = 0.9
+		m.uv1_triplanar = true
+		m.uv1_scale = Vector3.ONE * (1.0 / tile_m)
+		m.uv1_triplanar_sharpness = 4.0
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return m
+
+
+static func _make_glow(c: Color, emission: Color, energy: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = 0.6
+	m.emission_enabled = true
+	m.emission = emission
+	m.emission_energy_multiplier = energy
 	return m

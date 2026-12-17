@@ -1,4 +1,4 @@
-// THE TERRAIN SKIN SHADER (the spike round's splat law):
+// THE TERRAIN SKIN SHADER (the spike round's splat law, pass 3):
 // five tileable texture skins blended by the mesh's per-vertex
 // splat weights -- COLOR = (grass, dirt, rock, sand), UV2 = (snow, bright).
 // The weights derive from the SAME law the vertex colors read
@@ -12,6 +12,16 @@
 // seams (measured 2026-12-11, artifacts/play/world/04-walk-800.png). The
 // clipmap binds the frame's east/north from the provider's spawn direction;
 // the two uniforms default to a plain XZ frame for a caller that binds none.
+//
+// PASS 3 (terrain/biome pass): the old cliff factor read the MODEL vertex
+// normal's Y (1 - NORMAL.y). The clipmap carries a RADIAL vertex normal on
+// every vertex, so NORMAL.y is latitude, not slope: at the boot seat (the
+// planet's +X axis) flat ground read 100% "cliff" and 65% of the grass/dirt/
+// sand blend came from a world-axis side projection that is degenerate there
+// -- the visible mowed stripes and blotches. The fragment stage now derives
+// the real facet tilt from the screen-space derivatives of the view-space
+// position, and every wall projection uses an orthonormal tangent frame
+// (east/north of the ground plane), so no world axis is ever degenerate.
 // License note: textures are original procedural spike stand-ins;
 // Quixel scans slot into these five slots when claimed.
 shader_type spatial;
@@ -32,16 +42,25 @@ uniform float u_tile_meters : hint_range(0.5, 64.0) = 6.0;
 // Cliff ambience: how much the side projection blends in on steep
 // faces (the rock layer reads triplanar, the soft layers stay top).
 uniform float u_cliff_mix : hint_range(0.0, 1.0) = 0.65;
-// MACRO VARIATION: a second, much larger tile broken in at this weight so
-// the 6 m repeat never reads as a grid. The stand-in skins are mottled but
-// NOT seamlessly tileable, so one scale shows a hard lattice edge every
-// u_tile_meters; blending a 3.7x scale (offset, swizzled to another axis)
-// moves those edges off each other.
-uniform float u_macro_mix : hint_range(0.0, 0.8) = 0.45;
+// MACRO VARIATION: a second, rotated, much larger tile broken in at this
+// weight so the 6 m repeat never reads as a grid. The stand-in skins are
+// mottled but NOT seamlessly tileable, so one scale shows a hard lattice
+// edge every u_tile_meters; the second phase (90 degrees, 3.7x scale,
+// offset) moves those edges off each other, and the blend WEIGHT is itself
+// a slow noise field, so the two phases trade dominance in irregular
+// patches instead of meeting along a fixed lattice.
+uniform float u_macro_mix : hint_range(0.0, 0.8) = 0.5;
 uniform float u_macro_scale : hint_range(1.5, 8.0) = 3.7;
 // Low-frequency brightness drift (0 = flat): neighbouring patches of the
 // same biome read as different ground instead of one painted sheet.
 uniform float u_macro_tone : hint_range(0.0, 0.5) = 0.18;
+// MID-SCALE DRY/LUSH DRIFT: a second, smaller slow field shifts colour
+// temperature (sun-bleached yellow-green against deep cool green), so a
+// uniform biome gets natural wet/dry patches at ~30 m instead of one hue.
+uniform float u_patch_tone : hint_range(0.0, 0.4) = 0.16;
+// CRAG STRATA: ledge shading on steep rock faces (dark crevices, pale
+// ledges) from a slow banded field, so cliffs read as layered stone.
+uniform float u_crag_strata : hint_range(0.0, 1.0) = 0.6;
 // GROUND GAIN: the five skins are authored dark (grass averages 83,123,63
 // sRGB), so a slope in shade read as a near-black wall. One gain lifts the
 // whole skin without touching the splat law or the palette.
@@ -73,9 +92,9 @@ uniform vec3 u_frame_east = vec3(0.0, 0.0, 1.0);
 uniform vec3 u_frame_north = vec3(0.0, 1.0, 0.0);
 
 varying vec3 v_world_pos;
-// Model-space up-ness (1.0 - normal.y): computed in the vertex stage,
-// because the fragment-stage NORMAL is view-space and a view-dependent
-// cliff factor would wobble with the camera.
+// Model-space up-ness (1.0 - normal.y), kept as the authored model-up
+// varying. The clipmap's vertex normal is radial, so this is latitude, not
+// slope; the fragment stage's `slope` below is the real tilt law.
 varying float v_steep;
 
 void vertex() {
@@ -83,16 +102,7 @@ void vertex() {
 	v_steep = clamp(1.0 - NORMAL.y, 0.0, 1.0);
 }
 
-// One layer at two scales: the near tile plus a swizzled, offset large
-// tile. u_macro_mix is the break weight (see the uniform comment).
-vec4 _layer(sampler2D tex, vec2 uv) {
-	vec4 base = texture(tex, uv);
-	vec4 wide = texture(tex, uv.yx / u_macro_scale + vec2(0.31, 0.17));
-	return mix(base, wide, u_macro_mix);
-}
-
-
-// A cheap value-noise field for the macro tone: smooth, no extra fetches.
+// A cheap value-noise field for the slow fields: smooth, no extra fetches.
 float _hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 }
@@ -110,10 +120,26 @@ float _macro_tone(vec2 p) {
 }
 
 
-vec4 _tri(sampler2D tex, vec3 pos, float oxy) {
-	vec2 top = pos.xz / u_tile_meters;
-	vec2 side = mix(pos.xy, pos.yz, step(pos.z, pos.y)) / u_tile_meters;
-	return mix(texture(tex, top), texture(tex, side), clamp(oxy, 0.0, 1.0));
+// One layer at two phases: the near tile plus a 90-degree-rotated, scaled
+// wide tile. u_macro_mix is the break weight, and a slow noise field varies
+// it across the ground so the two phases trade dominance in irregular
+// patches -- the 6 m lattice never lines up into a visible grid.
+vec4 _layer(sampler2D tex, vec2 uv) {
+	vec4 base = texture(tex, uv);
+	vec4 wide = texture(tex, vec2(-uv.y, uv.x) / u_macro_scale + vec2(0.31, 0.17));
+	float phase = _macro_tone(uv * 0.29 + vec2(4.3, 1.9));
+	float wmix = clamp(u_macro_mix * (0.4 + 0.9 * phase), 0.0, 0.85);
+	return mix(base, wide, wmix);
+}
+
+
+// Rock triplanar: top rides the frame ground plane, walls ride the two
+// vertical planes of the tangent frame (tn/un and bn/un), blended by the
+// facet's own wall direction. No world axis is ever degenerate.
+vec4 _tri(sampler2D tex, vec2 ground, vec2 wall_a, vec2 wall_b, float wall_mix, float oxy) {
+	vec4 top = _layer(tex, ground / u_tile_meters);
+	vec4 wall = mix(texture(tex, wall_a / u_tile_meters), texture(tex, wall_b / u_tile_meters), clamp(wall_mix, 0.0, 1.0));
+	return mix(top, wall, clamp(oxy, 0.0, 1.0));
 }
 
 void fragment() {
@@ -128,14 +154,42 @@ void fragment() {
 	// projection below reads `ground` instead of pos.xz, so neither axis is
 	// degenerate at the spawn (the spawn IS the frame's boolean origin).
 	vec2 ground = vec2(dot(pos, u_frame_east), dot(pos, u_frame_north));
+	// THE TANGENT FRAME: radial up plus the ground plane's east/north
+	// projected onto the horizon (orthonormal, so the wall projections vary
+	// on both axes wherever the face is).
+	vec3 wup = normalize(pos);
+	vec3 wt = u_frame_east - wup * dot(u_frame_east, wup);
+	if (dot(wt, wt) < 0.000001) {
+		wt = u_frame_north - wup * dot(u_frame_north, wup);
+	}
+	wt = normalize(wt);
+	vec3 wb = cross(wup, wt);
+	// THE REAL SLOPE: the view-space facet normal from the derivatives of
+	// the view-space position, measured against the radial up (both carried
+	// into view space) -- 0 on level ground, 1 on a vertical wall.
+	vec3 up_view = normalize((VIEW_MATRIX * vec4(wup, 0.0)).xyz);
+	vec3 fn_view = cross(dFdx(vpos), dFdy(vpos));
+	float fn_len = length(fn_view);
+	vec3 n_view = fn_len > 0.000000001 ? fn_view / fn_len : up_view;
+	float slope = clamp(1.0 - abs(dot(n_view, up_view)), 0.0, 1.0);
+	// Which wall plane the facet faces (for the triplanar wall projection).
+	vec3 wt_view = normalize((VIEW_MATRIX * vec4(wt, 0.0)).xyz);
+	vec3 wb_view = normalize((VIEW_MATRIX * vec4(wb, 0.0)).xyz);
+	float wall_x = abs(dot(n_view, wt_view));
+	float wall_y = abs(dot(n_view, wb_view));
+	float wall_mix = wall_y / max(wall_x + wall_y, 0.0001);
+	// Wall-plane coordinates in metres (tn = side, un = up along the radial).
+	vec2 wall_a = vec2(dot(pos, wt), dot(pos, wup));
+	vec2 wall_b = vec2(dot(pos, wb), dot(pos, wup));
+	vec2 wall_uv = mix(wall_a, wall_b, step(0.5, wall_mix));
 	// Steep faces read the side projection (cliff ambience); the rest
 	// samples the top plane so grass mowing stripes stay lawful.
-	float cliff = v_steep * u_cliff_mix;
-	vec4 grass = mix(_layer(tex_grass, ground / u_tile_meters), _layer(tex_grass, pos.xy / u_tile_meters), cliff);
-	vec4 dirt = mix(_layer(tex_dirt, ground / u_tile_meters), _layer(tex_dirt, pos.yz / u_tile_meters), cliff);
-	vec4 sand = mix(_layer(tex_sand, ground / u_tile_meters), _layer(tex_sand, pos.yz / u_tile_meters), cliff);
+	float cliff = slope * u_cliff_mix;
+	vec4 grass = mix(_layer(tex_grass, ground / u_tile_meters), _layer(tex_grass, wall_uv / u_tile_meters), cliff);
+	vec4 dirt = mix(_layer(tex_dirt, ground / u_tile_meters), _layer(tex_dirt, wall_uv / u_tile_meters), cliff);
+	vec4 sand = mix(_layer(tex_sand, ground / u_tile_meters), _layer(tex_sand, wall_uv / u_tile_meters), cliff);
 	vec4 snow = _layer(tex_snow, ground / (u_tile_meters * 2.0));
-	vec4 rock = _tri(tex_rock, pos, cliff * 0.5);
+	vec4 rock = _tri(tex_rock, ground, wall_a, wall_b, wall_mix, cliff);
 	vec4 albedo = w.r * grass + w.g * dirt + w.b * rock + w.a * sand;
 	// THE SNOW LAW RIDES: UV2.x is the vertex's snowline weight, same
 	// factor the color law lerps toward the snow palette.
@@ -149,6 +203,19 @@ void fragment() {
 	// differ instead of reading as one flat sheet.
 	float tone = _macro_tone(ground / (u_tile_meters * 15.0));
 	albedo.rgb *= 1.0 - u_macro_tone + u_macro_tone * 2.0 * tone;
+	// THE DRY/LUSH DRIFT: a mid-scale field shifts colour temperature
+	// between sun-bleached yellow-green and deep cool green, so grassland
+	// has natural wet/dry patches at ~30 m instead of one painted hue.
+	float patch = _macro_tone(ground / (u_tile_meters * 5.5) + vec2(11.3, 5.7));
+	albedo.rgb *= mix(vec3(1.0), mix(vec3(0.93, 0.98, 1.05), vec3(1.07, 1.02, 0.93), patch), u_patch_tone * 2.0);
+	// THE CRAG STRATA: steep rock faces get ledge shading from a banded
+	// slow field -- dark crevices and pale ledges -- so cliffs read as
+	// layered stone instead of a stretched noise sheet.
+	float crag = clamp(slope * 1.4, 0.0, 1.0) * clamp(w.b * 1.3, 0.0, 1.0) * u_crag_strata;
+	if (crag > 0.001) {
+		float ledge = _macro_tone(vec2(ground.x * 0.055 + ground.y * 0.012, ground.y * 0.024) + vec2(1.7, 4.2));
+		albedo.rgb *= mix(vec3(1.0), vec3(0.80 + 0.42 * ledge), crag);
+	}
 	// THE SKIN SATURATION: lift the low-contrast stand-in tiles so grass,
 	// dirt and rock separate by hue instead of reading as one pale wash.
 	float luma = dot(albedo.rgb, vec3(0.299, 0.587, 0.114));
@@ -172,15 +239,8 @@ void fragment() {
 	if (u_detail_normal > 0.001) {
 		vec2 duv = ground / (u_tile_meters * 0.35);
 		vec3 dn = texture(tex_detail_n, duv).xyz * 2.0 - 1.0;
-		vec3 wn = normalize(pos);
-		vec3 wt = u_frame_east - wn * dot(u_frame_east, wn);
-		if (dot(wt, wt) < 0.000001) {
-			wt = u_frame_north - wn * dot(u_frame_north, wn);
-		}
-		wt = normalize(wt);
-		vec3 wb = cross(wn, wt);
-		float dfade = near_fade * (1.0 - v_steep * 0.7);
-		vec3 wn2 = normalize(wn + (wt * dn.x + wb * dn.y) * u_detail_normal * dfade);
+		float dfade = near_fade * (1.0 - slope * 0.7);
+		vec3 wn2 = normalize(wup + (wt * dn.x + wb * dn.y) * u_detail_normal * dfade);
 		NORMAL = normalize((VIEW_MATRIX * vec4(wn2, 0.0)).xyz);
 	}
 	// THE DETAIL RELIEF: bump the view-space normal by the screen-space gradient

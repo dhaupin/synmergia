@@ -314,10 +314,20 @@ func _run() -> void:
 	var harbor: Node3D = village.get_node_or_null("HarborDock")
 	_assert(harbor != null, "HarborDock exists")
 	if harbor != null:
-		var want := float(TerrainGenRef.SPAWN_APRON_OUTER_ANG) * _radius
+		var SV = load("res://entities/starter_village.gd")
+		var frame: Dictionary = SV.harbor_frame()
+		var want := float(frame["reach_rad"]) * _radius
 		var got := _arc_m(harbor.position, _spawn, _radius)
 		_assert(absf(got - want) <= ARC_TOL_M,
-			"HarborDock rides the apron's outer ring (%.1f m ~ %.1f m)" % [got, want])
+			"HarborDock rides the cove shore reach (%.1f m ~ %.1f m)" % [got, want])
+		var east_h: Vector3 = Vector3(0, 1, 0).cross(_spawn).normalized()
+		var north_h: Vector3 = _spawn.cross(east_h).normalized()
+		var b_rad: float = deg_to_rad(float(frame["bearing_deg"]))
+		var tan_h: Vector3 = (east_h * cos(b_rad) + north_h * sin(b_rad)).normalized()
+		var reach_h: float = float(frame["reach_rad"])
+		var seat_h: Vector3 = (_spawn * cos(reach_h) + tan_h * sin(reach_h)).normalized()
+		_assert(harbor.position.normalized().dot(seat_h) > 0.99999,
+			"HarborDock sits on the authored cove bearing (dot %.6f)" % harbor.position.normalized().dot(seat_h))
 
 	# --- 6. SCALE ----------------------------------------------------------
 	var bench := _build(_bench_radius)

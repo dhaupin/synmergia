@@ -55,6 +55,14 @@ func _init() -> void:
 	_ok = _check("shader does not re-decide biomes (weights only from COLOR/UV2)",
 		shader_src.contains("vec4 w = COLOR;") and shader_src.contains("UV2.x") and shader_src.contains("UV2.y"))
 	_ok = _check("shader reads steep from the model-space vertex normal", shader_src.contains("v_steep = clamp(1.0 - NORMAL.y"))
+	# PASS 3: that varying is latitude on the radial-normal clipmap, so the
+	# shader derives the real slope from the view-space facet, and wall
+	# projections ride the tangent frame instead of world-axis planes.
+	_ok = _check("shader derives the real slope from the view-space facet (the vertex normal is radial)",
+		shader_src.contains("cross(dFdx(vpos), dFdy(vpos))") \
+			and shader_src.contains("float slope = clamp(1.0 - abs(dot(n_view, up_view))"))
+	_ok = _check("shader wall projections ride the tangent frame (no degenerate world-axis side)",
+		not shader_src.contains("pos.xy / u_tile_meters") and not shader_src.contains("pos.yz / u_tile_meters"))
 	# THE DETAIL RELIEF (the world-reads-as-paper fix): the ground's normal
 	# is bumped from the blended albedo's own gradient, so the pebbles and
 	# tufts the skins DRAW finally catch light.
