@@ -174,6 +174,24 @@ func _run() -> void:
 	_check(wall_mat != null, "the hall's wall is the authored stucco colour")
 	_check(wall_mat != null and absf(float(wall_mat.roughness) - 0.9) < 0.0001,
 		"the authored roughness is the one applied (%.2f)" % (wall_mat.roughness if wall_mat else -1.0))
+	# 4b ARCHITECTURE: the structures carry warm-lit openings and the store's
+	# striped awning, so a pass that flattens them back to plain boxes fails.
+	var glow: int = 0
+	for mat in seen.keys():
+		var sm := mat as StandardMaterial3D
+		if sm.emission_enabled and sm.emission_energy_multiplier > 0.0:
+			glow += 1
+	_check(glow >= 2, "the structures carry warm-lit openings (%d emissive materials)" % glow)
+	var store: Node3D = village.get_node_or_null("GeneralStore") as Node3D
+	var stripes: Dictionary = {}
+	if store != null:
+		for mi in store.find_children("*", "MeshInstance3D", true, false):
+			var m = (mi as MeshInstance3D).material_override
+			if m is StandardMaterial3D:
+				var c: Color = (m as StandardMaterial3D).albedo_color
+				if c.is_equal_approx(Color(0.82, 0.80, 0.74)) or c.is_equal_approx(Color(0.62, 0.30, 0.22)):
+					stripes[m] = true
+	_check(stripes.size() == 2, "the store's awning carries both canvas stripes (%d)" % stripes.size())
 
 	# 5 REFUSAL
 	schema.uninstall()

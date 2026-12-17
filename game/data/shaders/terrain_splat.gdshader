@@ -21,6 +21,12 @@ uniform sampler2D tex_dirt : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D tex_rock : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D tex_sand : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D tex_snow : source_color, filter_linear_mipmap, repeat_enable;
+// NEAR-FIELD DETAIL NORMAL: a real tangent-space normal map of fine ground
+// relief (pebbles, grit, strata ripples) sampled on the ground plane at a
+// ~2 m tile and faded out with distance. The albedo-gradient bump below
+// follows colour only; this gives every stone its own light response.
+uniform sampler2D tex_detail_n : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform float u_detail_normal : hint_range(0.0, 1.0) = 0.6;
 // Meters per texture tile at ground level.
 uniform float u_tile_meters : hint_range(0.5, 64.0) = 6.0;
 // Cliff ambience: how much the side projection blends in on steep
@@ -158,6 +164,25 @@ void fragment() {
 	// THE GROUND GAIN (cairn): the day-light lift the sky law's tuning rides.
 	albedo.rgb *= u_ground_gain;
 	ALBEDO = clamp(albedo.rgb, 0.0, 1.0);
+	// THE DETAIL NORMAL: a real tangent-space normal map of fine ground
+	// relief (pebbles, grit, ripples) on the ground plane, faded out with
+	// distance. The surface normal on the globe is the radial (pos), so the
+	// world tangent frame is the frame's east projected onto the horizon;
+	// the perturbed world normal is then carried back to view space.
+	if (u_detail_normal > 0.001) {
+		vec2 duv = ground / (u_tile_meters * 0.35);
+		vec3 dn = texture(tex_detail_n, duv).xyz * 2.0 - 1.0;
+		vec3 wn = normalize(pos);
+		vec3 wt = u_frame_east - wn * dot(u_frame_east, wn);
+		if (dot(wt, wt) < 0.000001) {
+			wt = u_frame_north - wn * dot(u_frame_north, wn);
+		}
+		wt = normalize(wt);
+		vec3 wb = cross(wn, wt);
+		float dfade = near_fade * (1.0 - v_steep * 0.7);
+		vec3 wn2 = normalize(wn + (wt * dn.x + wb * dn.y) * u_detail_normal * dfade);
+		NORMAL = normalize((VIEW_MATRIX * vec4(wn2, 0.0)).xyz);
+	}
 	// THE DETAIL RELIEF: bump the view-space normal by the screen-space gradient
 	// of the blended albedo, faded by distance. Standard screen-space bump: the
 	// derivatives of the view-space position give the surface frame, the

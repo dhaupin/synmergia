@@ -406,42 +406,161 @@ static func _structure(village: Node3D, dir: Vector3, planet_radius: float,
 	PropCollider.attach(root)
 
 
+## The authored structures. Every part stays inside the row's authored
+## footprint (village_frames.tres) and inside the same palette family, so the
+## seat, footprint and collider laws are unchanged while each building reads
+## as architecture instead of a box: plinths, timber frames, framed doors,
+## warm-lit windows, overhanging eaves, chimneys, striped canvas and goods.
 static func _build_parts(root: Node3D, prop_name: String) -> void:
 	match prop_name:
 		"VillageHall":
-			_box(root, Vector3(0, 1.6, 0), Vector3(6.0, 3.2, 5.0), _STUCCO)
-			_prism(root, Vector3(0, 4.0, 0), Vector3(7.0, 2.4, 6.0), _TIMBER)
-			_box(root, Vector3(0, 1.0, 2.55), Vector3(1.2, 2.0, 0.3), _TIMBER)
+			_build_hall(root)
 		"ForgeStall":
-			_box(root, Vector3(0, 1.2, 0), Vector3(3.5, 2.4, 3.0), _STONE)
-			_prism(root, Vector3(0, 3.0, 0), Vector3(4.2, 1.6, 3.6), _TIMBER)
-			_anvil(root)
+			_build_forge(root)
 		"WaySignpost":
-			_pole(root)
-			_box(root, Vector3(0.25, 1.9, 0), Vector3(0.9, 0.22, 0.06), _TIMBER)
-			_box(root, Vector3(-0.2, 1.5, 0), Vector3(0.9, 0.22, 0.06), _TIMBER)
+			_build_signpost(root)
 		"GeneralStore":
-			# The merchant's shop: a broad-boarded store with a
-			# striped awning over the counter and a crate stack.
-			_box(root, Vector3(0, 1.7, 0), Vector3(5.6, 3.4, 4.4), _STUCCO)
-			_prism(root, Vector3(0, 4.2, 0), Vector3(6.6, 2.2, 5.4), _TERRA)
-			_box(root, Vector3(0, 1.1, 2.3), Vector3(3.6, 2.2, 0.5), _TIMBER)  # counter
-			_awning(root)
-			_crate(root, Vector3(2.1, 0.4, 1.7))
-			_crate(root, Vector3(2.1, 1.1, 1.5))
+			_build_store(root)
 		"HarborDock":
-			# The ferry terminal: a timber pier walking into the water
-			# band (foot on dry land, deck reaching past the sea line), a
-			# mooring post pair, and a low goods shed. The pier is a
-			# slope-safe read of the authored strait; the moat law does
-			# not touch this ring.
-			_pier(root)
-			_box(root, Vector3(0, 1.5, -1.6), Vector3(3.2, 3.0, 2.6), _TIMBER)  # shed
-			_prism(root, Vector3(0, 3.4, -1.6), Vector3(3.8, 1.6, 3.0), _TERRA)  # shed roof
-			_pole_at(root, Vector3(-1.4, 0.9, 1.8))
-			_pole_at(root, Vector3(0.6, 0.9, 2.4))
+			_build_harbor_dock(root)
 		_:
 			pass
+
+
+## The elder's hall: stone plinth, timber-framed stucco walls, a framed door
+## with a stone step, warm-lit windows, a gabled roof with overhanging eaves
+## and a ridge beam, and a stone chimney.
+static func _build_hall(root: Node3D) -> void:
+	_box(root, Vector3(0, 0.15, 0), Vector3(6.4, 0.3, 5.4), _STONE)
+	_box(root, Vector3(0, 1.75, 0), Vector3(6.0, 3.0, 5.0), _STUCCO)
+	# Timber frame: corner posts, sill beam and belt beam.
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_box(root, Vector3(sx * 2.95, 1.75, sz * 2.45), Vector3(0.22, 3.0, 0.22), _TIMBER)
+	_box(root, Vector3(0, 3.22, 0), Vector3(6.2, 0.18, 5.2), _TIMBER)
+	_box(root, Vector3(0, 1.62, 0), Vector3(6.06, 0.12, 5.06), _TIMBER)
+	# Gabled roof with overhanging eaves and a ridge beam.
+	_box(root, Vector3(0, 3.36, 0), Vector3(7.2, 0.14, 6.2), _TIMBER)
+	_prism(root, Vector3(0, 4.2, 0), Vector3(7.2, 2.2, 6.2), _TIMBER)
+	_box(root, Vector3(0, 5.28, 0), Vector3(0.24, 0.18, 6.3), _TIMBER)
+	# Stone chimney.
+	_box(root, Vector3(1.9, 5.0, -1.2), Vector3(0.6, 1.6, 0.6), _STONE)
+	_box(root, Vector3(1.9, 5.86, -1.2), Vector3(0.76, 0.16, 0.76), _STONE)
+	# Front door: slab, jambs, lintel and a stone step.
+	_box(root, Vector3(0, 1.25, 2.53), Vector3(1.1, 1.9, 0.14), _TIMBER)
+	for sx in [-1.0, 1.0]:
+		_box(root, Vector3(sx * 0.68, 1.3, 2.56), Vector3(0.16, 2.1, 0.2), _TIMBER)
+	_box(root, Vector3(0, 2.38, 2.56), Vector3(1.52, 0.18, 0.22), _TIMBER)
+	_box(root, Vector3(0, 0.1, 2.95), Vector3(1.8, 0.2, 0.6), _STONE)
+	# Warm-lit windows: two on the front, one on each side.
+	_window(root, Vector3(-1.9, 1.95, 2.52), Vector3(1.1, 1.2, 0.1), Vector3(0, 0, 1))
+	_window(root, Vector3(1.9, 1.95, 2.52), Vector3(1.1, 1.2, 0.1), Vector3(0, 0, 1))
+	_window(root, Vector3(-3.02, 1.95, 0), Vector3(0.1, 1.1, 1.1), Vector3(-1, 0, 0))
+	_window(root, Vector3(3.02, 1.95, 0), Vector3(0.1, 1.1, 1.1), Vector3(1, 0, 0))
+
+
+## The forge: stone plinth and body, timber posts, a gabled roof with eaves,
+## a stone chimney/hood, an iron-framed ember mouth with grate bars, and the
+## anvil on its stump plus a quench barrel out front.
+static func _build_forge(root: Node3D) -> void:
+	_box(root, Vector3(0, 0.12, 0), Vector3(3.7, 0.24, 3.2), _STONE)
+	_box(root, Vector3(0, 1.25, 0), Vector3(3.5, 2.3, 3.0), _STONE)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_box(root, Vector3(sx * 1.66, 1.3, sz * 1.41), Vector3(0.18, 2.4, 0.18), _TIMBER)
+	_box(root, Vector3(0, 2.46, 0), Vector3(4.3, 0.12, 3.7), _TIMBER)
+	_prism(root, Vector3(0, 3.0, 0), Vector3(4.2, 1.6, 3.6), _TIMBER)
+	_box(root, Vector3(0, 3.82, 0), Vector3(0.2, 0.14, 3.7), _TIMBER)
+	# Stone chimney/hood over the forge fire.
+	_box(root, Vector3(0.9, 3.4, -0.8), Vector3(0.7, 2.0, 0.7), _STONE)
+	_box(root, Vector3(0.9, 4.46, -0.8), Vector3(0.86, 0.14, 0.86), _STONE)
+	# Ember mouth: iron frame, glowing coals and two grate bars.
+	_box(root, Vector3(0, 1.0, 1.52), Vector3(1.4, 1.1, 0.1), _IRON)
+	_box(root, Vector3(0, 1.0, 1.56), Vector3(1.1, 0.8, 0.08), _EMBER)
+	_box(root, Vector3(0, 1.24, 1.62), Vector3(1.1, 0.06, 0.05), _IRON)
+	_box(root, Vector3(0, 0.84, 1.62), Vector3(1.1, 0.06, 0.05), _IRON)
+	# Anvil on a stump and a quench barrel out front.
+	_box(root, Vector3(-0.6, 0.2, 1.78), Vector3(0.6, 0.4, 0.8), _TIMBER)
+	_anvil(root, Vector3(-0.6, 0.55, 1.78))
+	_barrel(root, Vector3(1.05, 0.35, 1.78), 0.28, 0.7)
+
+
+## The way signpost: stone base, timber pole with a cap, two boards and a
+## third angled board.
+static func _build_signpost(root: Node3D) -> void:
+	_box(root, Vector3(0, 0.1, 0), Vector3(0.5, 0.2, 0.5), _STONE)
+	_pole(root)
+	_box(root, Vector3(0, 2.44, 0), Vector3(0.24, 0.08, 0.24), _TIMBER)
+	_box(root, Vector3(0.25, 1.9, 0), Vector3(0.9, 0.22, 0.06), _TIMBER)
+	_box(root, Vector3(-0.2, 1.5, 0), Vector3(0.9, 0.22, 0.06), _TIMBER)
+	var board := _box(root, Vector3(-0.05, 2.15, 0), Vector3(0.8, 0.2, 0.06), _TIMBER)
+	board.rotation.y = 0.32
+
+
+## The merchant's shop: stone plinth, timber-framed stucco walls, a gabled
+## terracotta roof with overhanging eaves, a counter with goods, a striped
+## awning on two posts, a door, a warm window, a hanging sign, crates and a
+## barrel.
+static func _build_store(root: Node3D) -> void:
+	_box(root, Vector3(0, 0.12, 0), Vector3(5.8, 0.24, 4.6), _STONE)
+	_box(root, Vector3(0, 1.75, 0), Vector3(5.6, 3.3, 4.4), _STUCCO)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_box(root, Vector3(sx * 2.74, 1.75, sz * 2.14), Vector3(0.2, 3.3, 0.2), _TIMBER)
+	_box(root, Vector3(0, 3.36, 0), Vector3(5.8, 0.16, 4.6), _TIMBER)
+	_box(root, Vector3(0, 3.46, 0), Vector3(6.8, 0.14, 5.6), _TERRA)
+	_prism(root, Vector3(0, 4.3, 0), Vector3(6.6, 2.2, 5.4), _TERRA)
+	_box(root, Vector3(0, 5.38, 0), Vector3(0.22, 0.16, 5.5), _TERRA)
+	# Counter and its top.
+	_box(root, Vector3(0, 1.1, 2.3), Vector3(3.6, 2.2, 0.5), _TIMBER)
+	_box(root, Vector3(0, 2.24, 2.3), Vector3(3.8, 0.12, 0.62), _CRATE)
+	# Goods on the counter.
+	_box(root, Vector3(-1.25, 2.45, 2.3), Vector3(0.34, 0.3, 0.34), _CRATE)
+	_box(root, Vector3(-0.8, 2.42, 2.36), Vector3(0.26, 0.24, 0.26), _CANVAS)
+	_box(root, Vector3(0.9, 2.44, 2.3), Vector3(0.3, 0.28, 0.3), _CRATE)
+	# Striped awning on two posts.
+	_striped_awning(root)
+	# Door on the left, warm window on the right.
+	_box(root, Vector3(-2.25, 1.1, 2.22), Vector3(0.8, 1.9, 0.1), _TIMBER)
+	_box(root, Vector3(-2.25, 2.12, 2.24), Vector3(1.0, 0.14, 0.16), _TIMBER)
+	_window(root, Vector3(1.9, 1.95, 2.22), Vector3(1.0, 1.0, 0.1), Vector3(0, 0, 1))
+	# Hanging sign on a bracket.
+	_box(root, Vector3(2.4, 3.05, 2.26), Vector3(0.9, 0.08, 0.08), _TIMBER)
+	_box(root, Vector3(2.76, 2.9, 2.08), Vector3(0.03, 0.2, 0.03), _IRON)
+	_box(root, Vector3(2.76, 2.9, 2.44), Vector3(0.03, 0.2, 0.03), _IRON)
+	_box(root, Vector3(2.76, 2.62, 2.26), Vector3(0.06, 0.5, 0.7), _TIMBER)
+	# Crates and a barrel beside the counter.
+	_crate(root, Vector3(2.1, 0.4, 1.7))
+	_crate(root, Vector3(2.1, 1.1, 1.5))
+	_barrel(root, Vector3(-2.2, 0.4, 1.9), 0.3, 0.8)
+
+
+## The ferry terminal: a timber pier walking into the water band (foot on dry
+## land, deck reaching past the sea line), a goods shed with a stone plinth,
+## overhanging roof and door, mooring posts, bollards and a lantern post with
+## a warm lamp. The pier is a slope-safe read of the authored strait; the moat
+## law does not touch this ring.
+static func _build_harbor_dock(root: Node3D) -> void:
+	_pier(root)
+	_box(root, Vector3(0, 0.12, -1.6), Vector3(3.4, 0.24, 2.8), _STONE)
+	_box(root, Vector3(0, 1.5, -1.6), Vector3(3.2, 3.0, 2.6), _TIMBER)  # shed
+	_box(root, Vector3(0, 2.96, -1.6), Vector3(4.0, 0.12, 3.2), _TERRA)
+	_prism(root, Vector3(0, 3.4, -1.6), Vector3(3.8, 1.6, 3.0), _TERRA)  # shed roof
+	_box(root, Vector3(0, 4.22, -1.6), Vector3(0.2, 0.14, 3.1), _TERRA)
+	_box(root, Vector3(0, 1.1, -0.26), Vector3(0.9, 1.8, 0.1), _TIMBER)  # shed door
+	_box(root, Vector3(0, 2.06, -0.24), Vector3(1.1, 0.14, 0.16), _TIMBER)
+	# Mooring posts and bollards along the pier.
+	_pole_at(root, Vector3(-1.4, 0.9, 1.8))
+	_pole_at(root, Vector3(0.6, 0.9, 2.4))
+	_bollard(root, Vector3(-0.75, 1.05, 1.3))
+	_bollard(root, Vector3(0.75, 1.05, 1.3))
+	_bollard(root, Vector3(-0.75, 1.05, 5.3))
+	_bollard(root, Vector3(0.75, 1.05, 5.3))
+	# Lantern post at the pier head: timber post, arm and a warm lamp.
+	_pole_at(root, Vector3(1.5, 0.95, 1.6))
+	_box(root, Vector3(1.5, 1.95, 1.6), Vector3(0.5, 0.06, 0.06), _TIMBER)
+	_box(root, Vector3(1.72, 1.82, 1.6), Vector3(0.18, 0.24, 0.18), _LAMP)
+	_box(root, Vector3(1.72, 1.96, 1.6), Vector3(0.26, 0.05, 0.26), _IRON)
 
 
 static func _box(parent: Node3D, pos: Vector3, size: Vector3, mat: Material) -> MeshInstance3D:
@@ -466,16 +585,96 @@ static func _prism(parent: Node3D, pos: Vector3, size: Vector3, mat: Material) -
 	return mi
 
 
-static func _anvil(parent: Node3D) -> void:
-	_box(parent, Vector3(-0.6, 0.55, 1.0), Vector3(0.5, 0.3, 0.9), _IRON)
+## A framed window: timber frame, warm-lit pane and a cross mullion. `out` is
+## the outward unit axis of the wall the window sits on.
+static func _window(parent: Node3D, pos: Vector3, size: Vector3, out: Vector3) -> void:
+	_box(parent, pos, size, _TIMBER)
+	var pane := size
+	var bar := size
+	if absf(out.x) > 0.5:
+		pane.x = 0.06
+		pane.y -= 0.2
+		pane.z -= 0.2
+		bar = pane
+		bar.x = 0.08
+		bar.y = 0.06
+		_box(parent, pos + out * 0.03, pane, _WINDOW)
+		_box(parent, pos + out * 0.06, bar, _TIMBER)
+		bar = pane
+		bar.x = 0.08
+		bar.z = 0.06
+		_box(parent, pos + out * 0.06, bar, _TIMBER)
+	else:
+		pane.z = 0.06
+		pane.x -= 0.2
+		pane.y -= 0.2
+		bar = pane
+		bar.z = 0.08
+		bar.y = 0.06
+		_box(parent, pos + out * 0.03, pane, _WINDOW)
+		_box(parent, pos + out * 0.06, bar, _TIMBER)
+		bar = pane
+		bar.z = 0.08
+		bar.x = 0.06
+		_box(parent, pos + out * 0.06, bar, _TIMBER)
 
 
-static func _awning(parent: Node3D) -> void:
-	_box(parent, Vector3(0, 2.8, 2.6), Vector3(4.6, 0.16, 1.4), _CANVAS)
+static func _anvil(parent: Node3D, pos: Vector3) -> void:
+	_box(parent, pos, Vector3(0.5, 0.3, 0.9), _IRON)
+
+
+## A striped canvas awning over the store counter, with a front valance and
+## two timber posts.
+static func _striped_awning(parent: Node3D) -> void:
+	var stripes: int = 7
+	var width: float = 0.6
+	var x0: float = -float(stripes - 1) * width * 0.5
+	for i in stripes:
+		var mat: Material = _CANVAS if i % 2 == 0 else _CANVAS_STRIPE
+		_box(parent, Vector3(x0 + float(i) * width, 2.8, 2.6), Vector3(width - 0.02, 0.14, 1.4), mat)
+	_box(parent, Vector3(0, 2.66, 3.28), Vector3(float(stripes) * width, 0.16, 0.06), _CANVAS_STRIPE)
+	for sx in [-1.0, 1.0]:
+		_box(parent, Vector3(sx * 2.0, 1.4, 3.2), Vector3(0.1, 2.8, 0.1), _TIMBER)
 
 
 static func _crate(parent: Node3D, pos: Vector3) -> void:
 	_box(parent, pos, Vector3(0.7, 0.7, 0.7), _CRATE)
+
+
+## A timber barrel with two iron hoops.
+static func _barrel(parent: Node3D, pos: Vector3, radius: float, height: float) -> void:
+	var mi := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius * 0.9
+	mesh.bottom_radius = radius * 0.9
+	mesh.height = height
+	mi.mesh = mesh
+	mi.material_override = _CRATE
+	mi.position = pos
+	parent.add_child(mi)
+	for hy in [-0.28, 0.28]:
+		var hoop := MeshInstance3D.new()
+		var hm := CylinderMesh.new()
+		hm.top_radius = radius * 0.94
+		hm.bottom_radius = radius * 0.94
+		hm.height = 0.06
+		hoop.mesh = hm
+		hoop.material_override = _IRON
+		hoop.position = pos + Vector3(0, hy * height, 0)
+		parent.add_child(hoop)
+
+
+## A short timber mooring bollard.
+static func _bollard(parent: Node3D, pos: Vector3) -> void:
+	var mi := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.11
+	mesh.bottom_radius = 0.13
+	mesh.height = 0.5
+	mi.mesh = mesh
+	mi.material_override = _TIMBER
+	mi.position = pos
+	parent.add_child(mi)
 
 
 static func _pier(parent: Node3D) -> void:
@@ -528,10 +727,28 @@ static var _IRON: StandardMaterial3D = _make_mat(Color(0.30, 0.31, 0.34))
 static var _TERRA: StandardMaterial3D = _make_mat(Color(0.66, 0.36, 0.24))
 static var _CANVAS: StandardMaterial3D = _make_mat(Color(0.82, 0.80, 0.74))
 static var _CRATE: StandardMaterial3D = _make_mat(Color(0.55, 0.38, 0.22))
+## The awning's second stripe: a muted brick red in the canvas family.
+static var _CANVAS_STRIPE: StandardMaterial3D = _make_mat(Color(0.62, 0.30, 0.22))
+## Warm-lit window panes: low emission so they read at dusk, never a lamp.
+static var _WINDOW: StandardMaterial3D = _make_glow(Color(0.95, 0.78, 0.45), Color(1.0, 0.72, 0.35), 0.55)
+## The forge's ember mouth: a deeper orange glow.
+static var _EMBER: StandardMaterial3D = _make_glow(Color(0.85, 0.38, 0.14), Color(1.0, 0.42, 0.12), 0.8)
+## The harbor lantern: a small warm lamp.
+static var _LAMP: StandardMaterial3D = _make_glow(Color(1.0, 0.86, 0.55), Color(1.0, 0.8, 0.45), 1.0)
 
 
 static func _make_mat(c: Color) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
 	m.roughness = 0.9
+	return m
+
+
+static func _make_glow(c: Color, emission: Color, energy: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = 0.6
+	m.emission_enabled = true
+	m.emission = emission
+	m.emission_energy_multiplier = energy
 	return m

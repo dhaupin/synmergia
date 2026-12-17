@@ -72,6 +72,19 @@ func _run() -> void:
 	_ok("U2c the clipmap binds the seat's own tangent frame",
 		clip.contains("u_frame_east") and clip.contains("u_frame_north")
 		and clip.contains("_spawn_dir()"))
+	# U3: the near-field detail normal (pebbles/grit relief) is declared, bound
+	# and shipped, and it fades with distance so the far ring stays calm.
+	_ok("U3a the shader declares the detail normal tile and strength",
+		shader.contains("uniform sampler2D tex_detail_n") and shader.contains("uniform float u_detail_normal"))
+	_ok("U3b the detail normal perturbs NORMAL and fades with distance",
+		shader.contains("texture(tex_detail_n, duv)") and shader.contains("u_detail_normal * dfade")
+		and shader.contains("near_fade"))
+	_ok("U3c the clipmap binds the detail tile and its tier strength",
+		clip.contains("tex_detail_n") and clip.contains("u_detail_normal")
+		and clip.contains("detail_n.png"))
+	var detail_tex: Texture2D = load("res://data/textures/terrain/detail_n.png")
+	_ok("U3d the detail normal tile loads at 256px",
+		detail_tex != null and detail_tex.get_size() == Vector2(256, 256))
 	print("probe_terrain_uv_frame: %s" % ("PASS" if _fails == 0 else "FAIL (%d)" % _fails))
 	quit(0 if _fails == 0 else 1)
 
