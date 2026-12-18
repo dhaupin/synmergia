@@ -2023,6 +2023,99 @@ static func _skin_from(weights: Dictionary) -> Color:
 	return out
 
 
+## THE SIX-LAYER SKIN (terrain AAA pass): litter (forest-floor duff) and
+## scree (broken stone) join the four base classes. Each biome carries a
+## share of the weight budget for the two extra layers; the share is taken
+## out of the four base layers so the six weights still sum to one. Water
+## beds, grassland, savanna, desert and shore carry no litter share, so the
+## spawn apron and the ocean bed stay exactly what they were.
+const LITTER_SHARE: Dictionary = {
+	BiomeId.FOREST: 0.70,
+	BiomeId.TAIGA: 0.62,
+	BiomeId.JUNGLE: 0.68,
+	BiomeId.SWAMP: 0.50,
+}
+const SCREE_SHARE: Dictionary = {
+	BiomeId.ALPINE: 0.75,
+	BiomeId.BADLANDS: 0.55,
+	BiomeId.TUNDRA: 0.40,
+	BiomeId.STEPPE: 0.35,
+	BiomeId.ALPINE_MEADOW: 0.20,
+}
+## The most the two extra layers may take together (the soft layers always
+## keep at least 15% of the six-way budget).
+const LAYER_EXTRA_MAX: float = 0.85
+## The biome tint clamp band (multiplicative rgb around 1.0).
+const TINT_MIN: float = 0.60
+const TINT_MAX: float = 1.35
+
+
+## The extra-layer shares at one biome mix (litter, scree), 0..LAYER_EXTRA_MAX
+## together. Scree grows on steep ground; the pair is scaled down together
+## when their sum would pass the cap.
+static func _extra_layer_shares(weights: Dictionary, steep: float) -> Vector2:
+	var l_share: float = 0.0
+	var s_share: float = 0.0
+	for id in weights:
+		var bw: float = float(weights[id])
+		# A neighbour PINCH (the weights law's 0.12 edge blend) is a colour
+		# hint, not real ground: only a biome that owns a real share (its
+		# weight clears the gate) contributes its duff or broken stone.
+		var own: float = bw * smoothstep(0.25, 0.60, bw)
+		l_share += own * float(LITTER_SHARE.get(int(id), 0.0))
+		s_share += own * float(SCREE_SHARE.get(int(id), 0.0))
+	l_share = clampf(l_share, 0.0, LAYER_EXTRA_MAX)
+	# Broken ground: steep scree slopes shed more loose stone.
+	s_share *= 1.0 + 0.35 * smoothstep(0.3, 0.8, clampf(steep, 0.0, 1.0))
+	s_share = clampf(s_share, 0.0, LAYER_EXTRA_MAX)
+	var total: float = l_share + s_share
+	if total > LAYER_EXTRA_MAX:
+		var sc: float = LAYER_EXTRA_MAX / total
+		l_share *= sc
+		s_share *= sc
+	return Vector2(l_share, s_share)
+
+
+## THE BIOME TINT: the authored biome ground palette as a multiplicative
+## tint around 1.0 (rgb, luma-normalised, clamped to TINT_MIN..TINT_MAX),
+## blended by the biome weights and wobbled by the crag field so
+## neighbouring tiles differ. Alpha carries the wetness (0..1) from the
+## moisture field, running water, standing water and the shore band.
+static func biome_tint_from(gs: GroundSample, lift: float, f_rock: float, scree: float, snow: float) -> Color:
+	var base_c := Color(0.0, 0.0, 0.0)
+	for id in gs.biome_weights:
+		var bc: Color = biome_base_color(int(id))
+		var bw: float = float(gs.biome_weights[id])
+		base_c = Color(base_c.r + bc.r * bw, base_c.g + bc.g * bw, base_c.b + bc.b * bw)
+	var luma: float = maxf(0.299 * base_c.r + 0.587 * base_c.g + 0.114 * base_c.b, 0.05)
+	var tint := Color(
+		clampf(base_c.r / luma, TINT_MIN, TINT_MAX),
+		clampf(base_c.g / luma, TINT_MIN, TINT_MAX),
+		clampf(base_c.b / luma, TINT_MIN, TINT_MAX))
+	# Crag wobble: gentle warm/cool drift so neighbouring tiles differ.
+	var wob: float = (gs.crag.x - 0.5) * 0.10
+	tint = Color(
+		clampf(tint.r * (1.0 + wob), TINT_MIN, TINT_MAX),
+		clampf(tint.g * (1.0 + wob * 0.5), TINT_MIN, TINT_MAX),
+		clampf(tint.b * (1.0 - wob), TINT_MIN, TINT_MAX))
+	# Rock and scree faces read neutral stone; snow bleaches toward white.
+	var f_stone: float = clampf(scree * 0.6 + f_rock * 0.5, 0.0, 0.8)
+	tint = tint.lerp(Color(1.0, 0.99, 0.97), f_stone)
+	if snow > 0.0:
+		tint = tint.lerp(Color(1.04, 1.04, 1.06), clampf(snow, 0.0, 1.0))
+	# WETNESS: moisture field + running water + standing water + shore band.
+	var sea: float = gs.sea
+	var wet: float = 0.08 + 0.50 * clampf(gs.moisture, 0.0, 1.0) + 0.45 * clampf(gs.river_channel, 0.0, 1.0)
+	var under_g: float = gs.water_surface - gs.height
+	if under_g > 0.0:
+		wet = maxf(wet, 0.55 + 0.45 * clampf(under_g / 1.5, 0.0, 1.0))
+	if lift < sea + 0.8:
+		wet = maxf(wet, 0.55 + 0.45 * (1.0 - clampf((lift - sea) / 0.8, 0.0, 1.0)))
+	if lift < sea - 0.2:
+		wet = 1.0
+	return Color(tint.r, tint.g, tint.b, clampf(wet, 0.0, 1.0))
+
+
 static func splat_skin(d: Vector3, world_seed: PackedByteArray, lift: float, steep: float) -> Dictionary:
 	return splat_skin_from(ground_sample(d.normalized(), world_seed), world_seed, lift, steep)
 
@@ -2031,6 +2124,12 @@ static func splat_skin(d: Vector3, world_seed: PackedByteArray, lift: float, ste
 ## sample's fields + world_seed (the waterfall seam) -- no laws, no memo.
 ## The clipmap reads this from its fused sample so one ground_sample per
 ## vertex serves BOTH the height and the colour.
+## Returns:
+##   "splat"  Color(grass, dirt, rock, sand)  -- COLOR channel
+##   "aux"    Vector2(snow, bright)           -- UV2 channel
+##   "splat2" Vector2(litter, scree)          -- UV channel (the AAA pass)
+##   "tint"   Color(r, g, b, wetness)         -- CUSTOM0 channel: the
+##            multiplicative biome tint around 1.0 plus the wetness 0..1
 static func splat_skin_from(gs: GroundSample, world_seed: PackedByteArray, lift: float, steep: float) -> Dictionary:
 	var d: Vector3 = gs.dir
 	var cls: Color = gs.skin
@@ -2066,6 +2165,12 @@ static func splat_skin_from(gs: GroundSample, world_seed: PackedByteArray, lift:
 	var seam: float = waterfall_seam_at(d, world_seed)
 	if seam > 0.01:
 		aux.x = clampf(aux.x + seam * (0.55 + 0.4 * smoothstep(0.4, 0.8, cn.w)), 0.0, 1.0)
+	# THE EXTRA LAYERS (litter, scree): shares of the same weight budget,
+	# taken out of the four base layers at the end so the six sum to one.
+	var extra: Vector2 = _extra_layer_shares(gs.biome_weights, steep)
+	var keep: float = 1.0 - extra.x - extra.y
+	# THE BIOME TINT + WETNESS: read once from the sample fields (pure).
+	var tint: Color = biome_tint_from(gs, lift, f_rock, extra.y, aux.x)
 	# THE ROAD LAW TINT: the cartway reads packed earth (dirt skin).
 	var road_state: Vector3 = gs.road_state
 	if road_state.x > 0.0 and d.angle_to(SPAWN_CENTER) >= SPAWN_APRON_OUTER_ANG:
@@ -2086,9 +2191,15 @@ static func splat_skin_from(gs: GroundSample, world_seed: PackedByteArray, lift:
 	var bluff2 := smoothstep(0.5, 0.8, steep) * (1.0 - smoothstep(sea + 0.5, sea + 9.0, lift))
 	if lift < sea + 9.0 and bluff2 > 0.01:
 		aux.y *= 1.0 - bluff2 * 0.5 * (1.0 - smoothstep(sea - 0.4, sea + 1.6, lift))
+	w_grass *= keep
+	w_dirt *= keep
+	w_rock *= keep
+	w_sand *= keep
 	return {
 		"splat": Color(w_grass, w_dirt, w_rock, w_sand),
 		"aux": aux,
+		"splat2": extra,
+		"tint": tint,
 	}
 
 

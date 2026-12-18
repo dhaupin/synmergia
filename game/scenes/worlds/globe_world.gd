@@ -128,6 +128,11 @@ const WATER_ON: bool = true
 const SEA_SHELL_SEGMENTS: int = 384
 const SEA_SHELL_RINGS: int = 192
 var water_body: MeshInstance3D = null
+## THE LIVE SEA SUN (labs/prd-terrain-aaa.md 3.7): the shell material and the
+## last sun direction pushed into it, so _push_sea_sun only writes when the
+## day clock actually moved the sun.
+var _sea_mat: ShaderMaterial = null
+var _sea_sun_last: Vector3 = Vector3.ZERO
 
 ## The active ground renderer (GlobeClipmap); untyped -- preload-by-path
 ## pattern. Exposes update/build_all/ground_meshes/pending_jobs etc.
@@ -994,7 +999,10 @@ func _build_water() -> void:
 	# planet, BELOW the cove's -8 m bay floor, so the sea vanished from the
 	# cove. 256x128 keeps the sag at ~1.5 m (well above the floor); the
 	# clipmap's detail patch carries the exact local waterline on top.
-	var shell_style: Dictionary = {"name": "WaterShell",
+	# THE SEA SHADER FLAG (terrain/biomes AAA pass): the shell asks WaterKit
+	# for the shared sea_water.gdshader material (ripples, Fresnel, glint,
+	# foam); a missing shader falls back to the StandardMaterial look.
+	var shell_style: Dictionary = {"name": "WaterShell", "shader": true,
 		"radial_segments": SEA_SHELL_SEGMENTS, "rings": SEA_SHELL_RINGS}
 	if vol != null:
 		water_body = wk.build_sea_shell(world_root, sea_radius, vol, shell_style)
@@ -1003,12 +1011,52 @@ func _build_water() -> void:
 		# sea still paints (schema defaults carry the shipped look).
 		var OceanVolumeScript = load("res://core/schemas/ocean_volume.gd")
 		water_body = wk.build_sea_shell(world_root, sea_radius, OceanVolumeScript.new(), shell_style)
-	if water_body != null and clipmap != null and clipmap.has_method("set_sea_look"):
-		var sea_mat: Material = water_body.mesh.surface_get_material(0)
+	var sea_mat: Material = null
+	if water_body != null:
+		sea_mat = water_body.mesh.surface_get_material(0)
 		if sea_mat == null:
 			sea_mat = water_body.material_override
+	_sea_mat = sea_mat as ShaderMaterial if sea_mat is ShaderMaterial else null
+	_sea_sun_last = Vector3.ZERO
+	if water_body != null and clipmap != null and clipmap.has_method("set_sea_look"):
 		if sea_mat != null:
 			clipmap.set_sea_look(sea_mat)
+	# The live sun direction (world space) from SkySun; the shader keeps its
+	# default when no sun node is reachable yet, and _process pushes it as the
+	# day clock moves (the local sea sheets follow through the look refresh).
+	if _sea_mat != null:
+		_push_sea_sun()
+
+
+## Push the live sun direction into the sea shell material and the clipmap's
+## existing local sea-sheet material in place when it moved. One helper for
+## build and _process; returns true when the sun was applied. The direction
+## cache (WaterKit.sea_sun_changed) keeps a still sky from touching any
+## material, and no material is ever copied here.
+func _push_sea_sun() -> bool:
+	if _sea_mat == null or not is_instance_valid(_sea_mat):
+		return false
+	var sd: Vector3 = _sea_sun_dir()
+	var applied: Vector3 = WaterKit.push_sea_sun([_sea_mat], sd, _sea_sun_last)
+	if applied == Vector3.ZERO:
+		return false
+	_sea_sun_last = applied
+	if clipmap != null and clipmap.has_method("push_sea_sun"):
+		clipmap.push_sea_sun(applied)
+	return true
+
+
+## The sun direction (unit vector, world space) for the sea shader, read
+## from the live SkySun node; Vector3.ZERO when none is reachable.
+func _sea_sun_dir() -> Vector3:
+	var sun := get_node_or_null("SkySun")
+	if sun == null and player != null:
+		sun = player.get_node_or_null("SkySun")
+	if sun != null and sun.has_method("sun_direction"):
+		var d: Vector3 = sun.sun_direction()
+		if d.length_squared() > 0.000001:
+			return d.normalized()
+	return Vector3.ZERO
 
 
 ## Play-day feedback #8: the visible sun on the globe too (the clock
@@ -1505,6 +1553,7 @@ func _process(_delta: float) -> void:
 	var phase: float = _sky_phase()
 	_push_village_fill(phase)
 	_push_body_fill(phase)
+	_push_sea_sun()
 	if _env == null:
 		return
 	SkyLaw.apply(_env, phase)

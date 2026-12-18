@@ -255,9 +255,18 @@ func _run() -> void:
 		if osvc != null and osvc.has_method("get_volume"):
 			decl = osvc.get_volume("ocean_sundered_sea")
 		if decl != null:
-			var wmat: StandardMaterial3D = (_globe.water_body.mesh as SphereMesh).material
-			ok = _check("water: shell paints the declaration's surface look", \
-				wmat != null and wmat.albedo_color.is_equal_approx(decl.surface_color)) and ok
+			var wmat: Material = (_globe.water_body.mesh as SphereMesh).material
+			var paints_look: bool = false
+			if wmat is StandardMaterial3D:
+				paints_look = (wmat as StandardMaterial3D).albedo_color.is_equal_approx(decl.surface_color)
+			elif wmat is ShaderMaterial:
+				var smat := wmat as ShaderMaterial
+				var sdeep = smat.get_shader_parameter("deep_color")
+				var sshal = smat.get_shader_parameter("shallow_color")
+				var salpha = smat.get_shader_parameter("u_alpha")
+				paints_look = smat.shader != null and sdeep is Color and sshal is Color and salpha != null \
+					and absf(float(salpha) - clampf(decl.surface_color.a, 0.0, 1.0)) < 0.001
+			ok = _check("water: shell paints the declaration's surface look", wmat != null and paints_look) and ok
 			# The drawn shell and the swimmable sea share ONE waterline: the
 			# physics radius (OceanService.sea_surface_radius) plus the tile lift.
 			if osvc.has_method("sea_surface_radius"):

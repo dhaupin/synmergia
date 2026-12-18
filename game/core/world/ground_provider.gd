@@ -66,11 +66,19 @@ func road_spec():
 
 
 ## The vertex surface sample the renderer draws: a fused read returning the
-## draw height + splat colour + aux, so a renderer makes ONE provider call
-## per vertex (the ground_sample pattern). The default is a flat, unskinned
-## shell so a provider that has no colour law still draws.
+## draw height + splat weights + aux, so a renderer makes ONE provider call
+## per vertex (the ground_sample pattern). Keys (labs/prd-terrain-aaa.md 3.1):
+##   "height"  float                -- draw height above the base sphere
+##   "splat"   Color(g, d, r, s)    -- grass, dirt, rock, sand weights
+##   "aux"     Vector2(snow, bright)
+##   "splat2"  Vector2(litter, scree)  -- optional; default (0, 0)
+##   "tint"    Color(r, g, b, wet)     -- optional; multiplicative biome
+##             tint around 1.0, alpha = wetness 0..1 (default 1, 1, 1, 0)
+## The default is a flat, unskinned shell so a provider that has no colour
+## law still draws.
 func surface_sample(dir: Vector3) -> Dictionary:
-	return {"height": ground_height(dir), "splat": Color(0.42, 0.55, 0.30), "aux": Vector2(0.0, 1.0)}
+	return {"height": ground_height(dir), "splat": Color(0.42, 0.55, 0.30), "aux": Vector2(0.0, 1.0),
+		"splat2": Vector2.ZERO, "tint": Color(1.0, 1.0, 1.0, 0.0)}
 
 
 ## The world's authored spawn/seat direction (the renderer's boot fallback

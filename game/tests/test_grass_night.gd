@@ -60,7 +60,7 @@ func _run() -> void:
 	print("--- GRASS NIGHT TEST ---")
 	_layer = PropLayer.new()
 	var mesh: Mesh = _layer._shared_grass_mesh()
-	var mat: StandardMaterial3D = _layer._grass_material()
+	var mat: Material = _layer._grass_material()
 
 	_test_the_blade_carries_a_normal(mesh)
 	_test_the_blade_takes_the_grounds_normal(mesh)
@@ -117,14 +117,28 @@ func _test_the_blade_takes_the_grounds_normal(mesh: Mesh) -> void:
 ## authored vertex gradient is still the colour. This leg is GREEN on the
 ## defect: the material was never the cause, and a fix that dims the grass by
 ## disabling its lighting would trade one wrong look for another.
-func _test_the_material_is_lit(mat: StandardMaterial3D) -> void:
-	_check("B1 the grass material is LIT, not unshaded (shading_mode %d)" % mat.shading_mode,
-		mat.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED)
-	_check("B2 the grass has no emission of its own (enabled=%s)" % str(mat.emission_enabled),
-		not mat.emission_enabled)
+func _test_the_material_is_lit(mat: Material) -> void:
+	# The AAA pass moved the grass material to the foliage wind shader: a
+	# spatial shader (lit by default), no unshaded render mode, no emission,
+	# and the albedo is the authored vertex gradient (COLOR.rgb * tint).
+	if mat is ShaderMaterial:
+		var sm := mat as ShaderMaterial
+		var src: String = sm.shader.code if sm.shader != null else ""
+		_check("B1 the grass material is LIT, not unshaded (wind shader, no unshaded mode)",
+			sm.shader != null and not src.contains("unshaded"))
+		_check("B2 the grass has no emission of its own (wind shader source)",
+			sm.shader != null and not src.contains("EMISSION"))
+		_check("B3 the authored vertex gradient still drives the albedo (COLOR.rgb * tint)",
+			src.contains("COLOR.rgb") and sm.get_shader_parameter("tint") != null)
+		return
+	var smat := mat as StandardMaterial3D
+	_check("B1 the grass material is LIT, not unshaded (shading_mode %d)" % smat.shading_mode,
+		smat.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED)
+	_check("B2 the grass has no emission of its own (enabled=%s)" % str(smat.emission_enabled),
+		not smat.emission_enabled)
 	_check("B3 the authored vertex gradient still drives the albedo (albedo %s, vertex=%s)" % [
-		str(mat.albedo_color), str(mat.vertex_color_use_as_albedo)],
-		mat.vertex_color_use_as_albedo and mat.albedo_color.is_equal_approx(Color.WHITE))
+		str(smat.albedo_color), str(smat.vertex_color_use_as_albedo)],
+		smat.vertex_color_use_as_albedo and smat.albedo_color.is_equal_approx(Color.WHITE))
 
 
 ## C1: one light law. The grass normal and the ground normal answer the SAME
