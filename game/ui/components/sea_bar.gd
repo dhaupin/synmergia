@@ -18,6 +18,18 @@ extends Control
 const UIStyles = preload("res://ui/components/ui_styles.gd")
 
 const POLL_S: float = 0.15
+const SEA_W: float = 300.0
+const SEA_H: float = 88.0
+## The storm chip (360x64) sits at y 192..256 in the same centre-top column,
+## so the breath chip starts one gap (8) under it. Both widgets used to share
+## y 192 and the sea chip painted straight over the storm phase chip whenever
+## a swimmer was caught in a royale fog wall.
+const STORM_CLEAR_Y: float = 264.0
+## Palette keys for the three inks, never raw Color(...) literals.
+const INK_BAND: String = "info"
+const INK_DROWN: String = "error"
+const INK_BREATH: String = "text_primary"
+const INK_PRESSURE: String = "warning"
 
 var _title_label: Label
 var _band_label: Label
@@ -30,7 +42,27 @@ var _drown_flash: bool = false
 
 func _ready() -> void:
 	_setup_ui()
+	_setup_accessibility()
 	visible = false
+
+func _setup_accessibility() -> void:
+	UIStyles.apply_accessibility(self, "Sea state", "Your breath, depth band and pressure while swimming.")
+
+func _set_ink(label: Label, key: String) -> void:
+	if label != null and is_instance_valid(label):
+		label.add_theme_color_override("font_color", UIStyles.COLORS[key])
+
+## One spoken sentence for the wet state. The numbers a swimmer needs before
+## the dark (band, seconds of breath, pressure) travel with the visible text.
+func _spoken_state(band_name: String, drown: bool, pressure: float) -> String:
+	var parts: Array = [_title_label.text, band_name]
+	if drown:
+		parts.append("Drowning - surface now")
+	else:
+		parts.append(_breath_label.text)
+	if pressure > 0.05:
+		parts.append("Pressure %.1f" % pressure)
+	return ". ".join(parts)
 
 ## ---------------------------------------------------------------------------
 ## Driving
@@ -52,6 +84,7 @@ func update_from_body(body: Node) -> void:
 		return
 	if body == null or not is_instance_valid(body) or not bool(_v_s(body, "_sea_wet", false)):
 		visible = false
+		set("accessibility_name", "Sea state")
 		return
 	var band: int = int(_v_s(body, "_sea_band", 0))
 	var names: Array = ["DRY", "WADING", "SUBMERGED", "SQUEEZE", "CRUSH"]
@@ -60,7 +93,7 @@ func update_from_body(body: Node) -> void:
 		band_name = "SURFACE SWIM"  # the top-meter breath law (the hand at the surface)
 	_title_label.text = "THE SEA HOLDS YOU"
 	_band_label.text = band_name
-	_band_label.modulate = Color(0.55, 0.83, 0.9)
+	_set_ink(_band_label, INK_BAND)
 	var bmax: float = maxf(float(_v_s(body, "_sea_breath_max", 45.0)), 1.0)
 	var breath_s: float = maxf(float(_v_s(body, "_sea_breath_s", 0.0)), 0.0)
 	var br: float = clampf(breath_s / bmax, 0.0, 1.0)
@@ -70,15 +103,16 @@ func update_from_body(body: Node) -> void:
 	_drown_flash = float(_v_s(body, "_sea_drowning_s", 0.0)) > 0.0
 	if _drown_flash:
 		_breath_label.text = "DROWNING - surface now"
-		_breath_label.modulate = Color(1.0, 0.35, 0.3)
+		_set_ink(_breath_label, INK_DROWN)
 	else:
-		_breath_label.modulate = Color(0.85, 0.9, 0.85)
+		_set_ink(_breath_label, INK_BREATH)
 	var pres: float = float(_v_s(body, "_sea_pressure", 0.0))
 	if pres > 0.05:
 		_pressure_label.text = "Pressure %.1f" % pres
-		_pressure_label.modulate = Color(1.0, 0.72, 0.5)
+		_set_ink(_pressure_label, INK_PRESSURE)
 	else:
 		_pressure_label.text = ""
+	set("accessibility_name", _spoken_state(band_name, _drown_flash, pres))
 	visible = true
 
 ## -------------------------------------------------------------
@@ -103,42 +137,62 @@ func _process(delta: float) -> void:
 ## ---------------------------------------------------------------------------
 
 func _setup_ui() -> void:
-	# THE SEAM: right of the horde bar's slot (top-center), under the
-	# storm chip -- a swimmer looks at their breath, not the weather.
+	# THE SEAM: the centre-top column, one gap UNDER the storm chip -- a
+	# swimmer looks at their breath, not the weather, and the two chips must
+	# never share a pixel.
+	# Anchors carry the centring: offsets are written against the anchor, so
+	# the chip is centred at ANY canvas width (a raw `position` after the
+	# preset put it at x -150, half off a 1280 canvas, in a bare frame).
 	set_anchors_preset(Control.PRESET_CENTER_TOP)
-	custom_minimum_size = Vector2(300, 88)
-	position = Vector2(-150, 192)
+	custom_minimum_size = Vector2(SEA_W, SEA_H)
+	offset_left = -SEA_W * 0.5
+	offset_right = SEA_W * 0.5
+	offset_top = STORM_CLEAR_Y
+	offset_bottom = STORM_CLEAR_Y + SEA_H
 
+	# Plate: the one panel factory, caption padding so the rows fit the 88 px
+	# chip (the theme's default PanelContainer padding overflowed it).
 	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	panel.name = "Plate"
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		UIStyles.COLORS.background, UIStyles.COLORS.info, 1, "md", "sm"))
 	add_child(panel)
 
 	var vbox := VBoxContainer.new()
+	vbox.name = "Body"
+	vbox.add_theme_constant_override("separation", UIStyles.space("xs"))
 	panel.add_child(vbox)
 
 	_title_label = Label.new()
+	_title_label.name = "SeaTitle"
 	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title_label.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	vbox.add_child(_title_label)
 
 	_band_label = Label.new()
+	_band_label.name = "BandLabel"
 	_band_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_band_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	vbox.add_child(_band_label)
 
 	_breath_bar = ProgressBar.new()
+	_breath_bar.name = "BreathBar"
 	_breath_bar.min_value = 0.0
 	_breath_bar.max_value = 1.0
 	_breath_bar.show_percentage = false
+	_breath_bar.custom_minimum_size.y = float(UIStyles.space("sm") + UIStyles.space("xs"))
 	vbox.add_child(_breath_bar)
 	UIStyles.apply_bar_styles(_breath_bar, UIStyles.COLORS.info)
 
 	_breath_label = Label.new()
+	_breath_label.name = "BreathLabel"
 	_breath_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_breath_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	vbox.add_child(_breath_label)
 
 	_pressure_label = Label.new()
+	_pressure_label.name = "PressureLabel"
 	_pressure_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pressure_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	vbox.add_child(_pressure_label)

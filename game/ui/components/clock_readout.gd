@@ -31,14 +31,25 @@ static func from_minutes(total_minutes: int) -> String:
 	return words((m / 60) % 24, m % 60)
 
 ## True when `text` names a real 24-hour time. The UNSET placeholder is not one.
+## The four digits must be ASCII digits: `is_valid_int` accepts a sign and
+## whitespace, so " 1:00", "+1:00" and "-1:30" used to pass as real readings.
 static func is_time(text: String) -> bool:
 	if text.length() != 5 or text.substr(2, 1) != ":":
 		return false
 	var hh: String = text.substr(0, 2)
 	var mm: String = text.substr(3, 2)
-	if not hh.is_valid_int() or not mm.is_valid_int():
+	if not _two_digits(hh) or not _two_digits(mm):
 		return false
 	return int(hh) <= 23 and int(mm) <= 59
+
+static func _two_digits(text: String) -> bool:
+	if text.length() != 2:
+		return false
+	for i in 2:
+		var c: int = text.unicode_at(i)
+		if c < 48 or c > 57:
+			return false
+	return true
 
 
 ## The phase word the world's own clock uses, for a caller that wants a caption
