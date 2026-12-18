@@ -17,28 +17,61 @@
 ## visible (it never calls open()), so a lazily-built panel must build when
 ## it becomes visible -- _notification handles that, and _on_open covers the
 ## toggle/open() path.
+##
+## Round 10 polish: the pane seats and centres its board, wears live caption
+## variants for the count line and the hint, the rows sit in ONE DragScroll
+## body as CardPanel cards (handle, state word, one tap-floor Re-enable verb
+## with its own spoken name), the empty state is the shared centred card, and
+## Re-enable all is a themed GoldButton that disables when there is nothing
+## to bring back.
 
 extends "res://ui/components/ui_panel.gd"
 
 class_name AgentRosterUI
 
 const NotifKindScript = preload("res://core/notifications/notification_kind.gd")
+const DragScroll = preload("res://ui/components/drag_scroll.gd")
 
 ## Fires whenever the panel re-renders its rows (receipt/HUD logging).
 signal roster_shown(count: int)
 
+## One authored board: wide enough for the longest handle beside its state
+## word and verb, tall enough for a short list at the 1280x720 clamp. The
+## rows ride a DragScroll, so the base viewport clamp shrinks the board to the
+## 92% box on 800x450 while the rows scroll.
+const PANEL_W: float = 440.0
+const PANEL_H: float = 500.0
+## One verb column: every Re-enable button shares this width.
+const _ROW_VERB_MIN_X: float = 104.0
+const EMPTY_TITLE: String = "No agents attached"
+const EMPTY_HINT: String = "Attach an agent to this account\nto bring its body into the world."
+const UNAVAILABLE_TITLE: String = "Roster unavailable"
+const UNAVAILABLE_HINT: String = "No agent service is running."
+const HINT_TEXT: String = "Agents do not respawn on their own. Re-enable one to send its body back into the world."
+
 ## Build-once content refs (inside the base Panel/Main shell).
 var _status_label: Label
 var _rows_box: VBoxContainer
+var _rows_scroll: ScrollContainer
 var _hint_label: Label
+var _all_button: Button
+var _empty_card: CenterContainer
+var _empty_title: Label
+var _empty_hint: Label
 
 ## Guard against double-connections (the shell can re-_ready the same
 ## instance when the funnel re-opens it).
 var _signals_bound: bool = false
 
 func _setup_panel() -> void:
-	set_panel_size(Vector2(440, 500))
 	set_title("Agent Roster")
+	set_panel_size(Vector2(PANEL_W, PANEL_H))
+
+## THE ONE SEAT: the pane takes a full-canvas box so the base seat law can
+## centre the board in it (the ChannelSettingsUI / IgnoreBookUI law).
+func _seat_in_canvas() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	seat_board(Vector2(PANEL_W, PANEL_H))
 
 ## The static MenuManager.open_menu() facade only flips visible; it never
 ## calls open(). Build + refresh the moment the panel becomes visible so a
@@ -56,43 +89,114 @@ func _ensure_content() -> void:
 	if not has_node("Panel/Main"):
 		_setup_base_panel()
 	var main := get_node("Panel/Main") as VBoxContainer
-	if main.get_node_or_null("AgentRows") == null:
+	# Find by NAME: the rows ride inside the DragScroll body, so their path is
+	# Panel/Main/RowsScroll/AgentRows, not a direct child of Main.
+	var existing := main.find_child("AgentRows", true, false) as VBoxContainer
+	if existing == null:
 		_build_ui(main)
 	else:
-		_status_label = main.get_node_or_null("Status") as Label
-		_rows_box = main.get_node_or_null("AgentRows") as VBoxContainer
-		_hint_label = main.get_node_or_null("Hint") as Label
+		_rows_box = existing
+		_rows_scroll = main.find_child("RowsScroll", true, false) as ScrollContainer
+		_status_label = main.find_child("Status", true, false) as Label
+		_hint_label = main.find_child("Hint", true, false) as Label
+		_all_button = main.find_child("ReEnableAllButton", true, false) as Button
+		_empty_card = main.find_child("EmptyState", true, false) as CenterContainer
+		_empty_title = main.find_child("EmptyTitle", true, false) as Label
+		_empty_hint = main.find_child("EmptyHint", true, false) as Label
 	_bind_roster_signals()
 
 func _build_ui(shell: VBoxContainer) -> void:
+	shell.add_theme_constant_override("separation", UIStyles.space("sm"))
+
+	# The count line: one neutral caption sentence, a polite live region so a
+	# change of the roster is spoken.
 	_status_label = Label.new()
 	_status_label.name = "Status"
-	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	# Pin the text column: a wrapped label measured at width 0 reports one
-	# word per line of minimum height, which stretched this 440x500 panel
-	# past the bottom of the frame.
-	_status_label.custom_minimum_size.x = 380.0
+	_status_label.theme_type_variation = "CaptionLabel"
+	_status_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	UIStyles.set_live_region(_status_label)
 	shell.add_child(_status_label)
+
+	# The rows ride ONE drag-scroll body (the shared law), so a small canvas
+	# scrolls them instead of growing the board past the viewport clamp.
+	_rows_scroll = DragScroll.new()
+	_rows_scroll.name = "RowsScroll"
+	_rows_scroll.custom_minimum_size.y = float(UIStyles.space("xl") * 3)
+	shell.add_child(_rows_scroll)
 
 	_rows_box = VBoxContainer.new()
 	_rows_box.name = "AgentRows"
-	_rows_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	shell.add_child(_rows_box)
+	_rows_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_rows_box.add_theme_constant_override("separation", UIStyles.space("xs"))
+	_rows_scroll.set_content(_rows_box)
 
+	# Empty state: the shared centred card (gold title, caption hint). Two
+	# authored hint lines (not autowrap): a wrapped label measures one word
+	# per line at width 0 and that minimum size grew the board before layout.
+	_empty_card = CenterContainer.new()
+	_empty_card.name = "EmptyState"
+	_empty_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_empty_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_empty_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var card := PanelContainer.new()
+	card.name = "EmptyCard"
+	card.theme_type_variation = "CardPanel"
+	card.custom_minimum_size.x = 300.0
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_empty_card.add_child(card)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", UIStyles.space("xs"))
+	card.add_child(box)
+	_empty_title = Label.new()
+	_empty_title.name = "EmptyTitle"
+	_empty_title.text = EMPTY_TITLE
+	_empty_title.tooltip_text = EMPTY_TITLE
+	UIStyles.apply_panel_title(_empty_title)
+	_empty_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_empty_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	box.add_child(_empty_title)
+	_empty_hint = Label.new()
+	_empty_hint.name = "EmptyHint"
+	_empty_hint.text = EMPTY_HINT
+	_empty_hint.tooltip_text = "Attach an agent to this account to bring its body into the world."
+	_empty_hint.theme_type_variation = "CaptionLabel"
+	_empty_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_empty_hint)
+	_empty_card.visible = false
+	shell.add_child(_empty_card)
+
+	# Footer verb row: the bulk action sits at the trailing edge as the themed
+	# forward verb (GoldButton), named for the screen reader.
 	var all_row := HBoxContainer.new()
 	all_row.name = "AllRow"
+	all_row.add_theme_constant_override("separation", UIStyles.space("xs"))
 	shell.add_child(all_row)
-	var all_btn := Button.new()
-	all_btn.name = "ReEnableAllButton"
-	all_btn.text = "Re-enable all"
-	all_btn.pressed.connect(_on_re_enable_all_pressed)
-	all_row.add_child(all_btn)
+	var spacer := Control.new()
+	spacer.name = "Spacer"
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	all_row.add_child(spacer)
+	_all_button = create_accessible_button("Re-enable all",
+		"Bring every attached agent's body back into the world.")
+	_all_button.name = "ReEnableAllButton"
+	_all_button.theme_type_variation = "GoldButton"
+	_all_button.custom_minimum_size = Vector2(
+		_ROW_VERB_MIN_X + float(UIStyles.space("lg")),
+		maxf(36.0, UIStyles.tap_floor()))
+	_all_button.pressed.connect(_on_re_enable_all_pressed)
+	all_row.add_child(_all_button)
 
+	# The hint is metadata: the CaptionLabel variation owns its size and muted
+	# ink, and it stays one ellipsis-trimmed line with the full sentence in its
+	# tooltip (a wrapped hint grew the plate past the clamp).
 	_hint_label = Label.new()
 	_hint_label.name = "Hint"
-	_hint_label.text = "Agents do not respawn on their own. Re-enable one to send its body back into the world."
-	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_hint_label.custom_minimum_size.x = 380.0
+	_hint_label.text = HINT_TEXT
+	_hint_label.theme_type_variation = "CaptionLabel"
+	_hint_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_hint_label.clip_text = true
+	_hint_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hint_label.tooltip_text = HINT_TEXT
 	shell.add_child(_hint_label)
 
 ## Refresh rides the roster's own state signals (no private polling re-read).
@@ -114,6 +218,7 @@ func _on_roster_changed(_a = null, _b = null, _c = null) -> void:
 ## UIPanel open path (menu_manager's _open_panel calls open(pid)).
 func _on_open() -> void:
 	_ensure_content()
+	_seat_in_canvas()
 	_refresh()
 
 func _refresh() -> void:
@@ -132,6 +237,9 @@ func _refresh() -> void:
 	if roster == null or not roster.has_method("board"):
 		if _status_label:
 			_status_label.text = "The roster is closed (service unavailable)."
+		_show_empty(true, UNAVAILABLE_TITLE, UNAVAILABLE_HINT)
+		if _all_button != null:
+			_all_button.disabled = true
 		return
 
 	var account := _account_id()
@@ -143,66 +251,79 @@ func _refresh() -> void:
 			int(board.get("effective_slots", 0)),
 			int(board.get("available_slots", 0)),
 		]
+	if _all_button != null:
+		_all_button.disabled = agents.is_empty()
 	if agents.is_empty():
 		# A centered empty card, the same shape Guild and Party use, instead
 		# of a lone line at the top of a blank panel.
-		var center := CenterContainer.new()
-		center.name = "EmptyLabel"
-		center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		center.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_rows_box.add_child(center)
-		var card := PanelContainer.new()
-		card.theme_type_variation = "CardPanel"
-		card.custom_minimum_size.x = 280.0
-		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		center.add_child(card)
-		var box := VBoxContainer.new()
-		box.add_theme_constant_override("separation", int(UIStyles.space("xs")))
-		card.add_child(box)
-		var empty := Label.new()
-		empty.name = "EmptyTitle"
-		empty.text = "No agents attached"
-		UIStyles.apply_panel_title(empty)
-		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		box.add_child(empty)
-		var hint := Label.new()
-		hint.name = "EmptyHint"
-		# Two authored lines, not autowrap: a wrapped label measures one word
-		# per line at width 0 and that minimum size grew the 440x500 panel past
-		# the frame before its first layout pass.
-		hint.text = "Attach an agent to this account\nto bring its body into the world."
-		hint.theme_type_variation = "CaptionLabel"
-		hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		hint.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-		box.add_child(hint)
+		_show_empty(true, EMPTY_TITLE, EMPTY_HINT)
 		roster_shown.emit(0)
 		return
+	_show_empty(false, EMPTY_TITLE, EMPTY_HINT)
+	if _rows_scroll != null and is_instance_valid(_rows_scroll):
+		_rows_scroll.scroll_vertical = 0
 	for handle in agents:
 		_add_row(String(handle))
 	roster_shown.emit(agents.size())
 
+## One face at a time: the empty card takes the scroll body's place when there
+## is nothing to list.
+func _show_empty(empty: bool, title: String, hint: String) -> void:
+	if _rows_scroll != null and is_instance_valid(_rows_scroll):
+		_rows_scroll.visible = not empty
+	if _empty_card != null and is_instance_valid(_empty_card):
+		_empty_card.visible = empty
+	if _empty_title != null:
+		_empty_title.text = title
+		_empty_title.tooltip_text = title
+	if _empty_hint != null:
+		_empty_hint.text = hint
+		_empty_hint.tooltip_text = hint.replace("\n", " ")
+
+## One attached agent as a row card: the handle (one line, ellipsized, full
+## name on hover), its live state word in the semantic ink, and one tap-floor
+## GhostButton verb with its own spoken name.
 func _add_row(handle: String) -> void:
 	var state := _row_state(handle)
+	var state_text := String(state.get("label", "no body"))
+	var card := PanelContainer.new()
+	card.name = "Row_%s" % handle
+	card.theme_type_variation = "CardPanel"
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_rows_box.add_child(card)
+
 	var row := HBoxContainer.new()
-	row.name = "Row_%s" % handle
-	_rows_box.add_child(row)
+	row.name = "RowBody"
+	row.add_theme_constant_override("separation", UIStyles.space("sm"))
+	card.add_child(row)
 
 	var name_label := Label.new()
 	name_label.name = "RowHandle"
 	name_label.text = handle
+	name_label.tooltip_text = handle
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	name_label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
+	name_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	row.add_child(name_label)
 
 	var state_label := Label.new()
 	state_label.name = "RowState"
-	state_label.text = String(state.get("label", "no body"))
-	state_label.add_theme_color_override("font_color", _state_color(String(state.get("label", ""))))
+	state_label.text = state_text
+	state_label.theme_type_variation = "CaptionLabel"
+	state_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	state_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	state_label.add_theme_color_override("font_color", _state_color(state_text))
 	row.add_child(state_label)
 
-	var re_btn := Button.new()
+	var re_btn := create_accessible_button("Re-enable",
+		"Send this agent's body back into the world.")
 	re_btn.name = "RowButton"
-	re_btn.text = "Re-enable"
+	re_btn.theme_type_variation = "GhostButton"
+	re_btn.custom_minimum_size = Vector2(_ROW_VERB_MIN_X, maxf(36.0, UIStyles.tap_floor()))
+	UIStyles.apply_accessibility(re_btn, "Re-enable %s" % handle,
+		"Sends this agent's body back into the world.")
 	re_btn.pressed.connect(_on_re_enable_pressed.bind(handle))
 	row.add_child(re_btn)
 
@@ -243,26 +364,28 @@ func shows_entry(handle: String) -> bool:
 
 ## Receipt convenience: the freshest row's state text for a handle, or "".
 func row_state_for(handle: String) -> String:
-	if _rows_box == null:
+	var row := _freshest_row(handle)
+	if row == null:
 		return ""
-	var children := _rows_box.get_children()
-	for i in range(children.size() - 1, -1, -1):
-		var row := children[i]
-		if row is HBoxContainer and str(row.name) == "Row_%s" % handle:
-			var st := row.get_node_or_null("RowState") as Label
-			if st != null:
-				return str(st.text)
-	return ""
+	var st := row.find_child("RowState", true, false) as Label
+	return str(st.text) if st != null else ""
 
 ## Receipt convenience: the freshest row's Re-enable button for a handle.
 func button_for(handle: String) -> Button:
+	var row := _freshest_row(handle)
+	if row == null:
+		return null
+	return row.find_child("RowButton", true, false) as Button
+
+## The freshest row whose node name is Row_<handle> (the row card).
+func _freshest_row(handle: String) -> Node:
 	if _rows_box == null:
 		return null
 	var children := _rows_box.get_children()
+	var want := "Row_%s" % handle
 	for i in range(children.size() - 1, -1, -1):
-		var row := children[i]
-		if row is HBoxContainer and str(row.name) == "Row_%s" % handle:
-			return row.get_node_or_null("RowButton") as Button
+		if str(children[i].name) == want:
+			return children[i]
 	return null
 
 func _on_re_enable_pressed(handle: String) -> void:
@@ -318,7 +441,7 @@ func _agent_entity(handle: String) -> String:
 func _account_id() -> String:
 	var ls := _svc("LoginService")
 	if ls != null and ls.has_method("get_current_account_id"):
-		return str(ls.get_current_account_id())
+		return str(ls.call("get_current_account_id"))
 	return ""
 
 func _roster() -> Node:

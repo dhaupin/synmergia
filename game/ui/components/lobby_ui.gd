@@ -9,6 +9,16 @@
 ##           first class here: grinding crews, horde raids, dungeon
 ##           delves, hunting parties -- a post is how a party fills
 ##           before it ever walks out of town.
+##   PEOPLE - friends with ambient presence and one-click actions.
+##
+## Pass 10 (AAA polish): the board seats itself through the base's one seat
+## (centred on 1280x720, clamped to the 92% box on 800x450), each tab is ONE
+## DragScroll body (the shared drag law) so a long queue, rival book, LFG board
+## or friend list scrolls inside the authored plate instead of growing it past
+## the viewport clamp, and every action is a themed button family at the tap
+## floor (PrimaryButton forward, GhostButton secondary, GoldButton join) with
+## words on screen and in the accessibility tree. A list with nothing in it
+## says so in a caption line instead of drawing an empty hole.
 ##
 ## Bindings are read straight from LobbyService on refresh(); signals
 ## trigger re-reads while open. Registered in MenuManager as "lobby"
@@ -18,6 +28,11 @@ extends "res://ui/components/ui_panel.gd"
 class_name LobbyUI
 
 const Contract = preload("res://core/schemas/instance_contract.gd")
+const DragScroll = preload("res://ui/components/drag_scroll.gd")
+
+## The authored board: wide enough for a mode row (label + selector) and a
+## caption line, tall enough for each tab's list inside its scroll body.
+const BOARD_SIZE: Vector2 = Vector2(560.0, 540.0)
 
 ## Queuable bout zones: (zone_id, label). All three authored arenas
 ## are live; the labels carry the mode so the selector is legible.
@@ -59,7 +74,10 @@ var _local_id: String = ""
 func _ready() -> void:
 	super._ready()
 	set_title("The Lobby")
-	set_panel_size(Vector2(560, 540))
+	set_panel_size(BOARD_SIZE)
+	# The base seat centres the board in the full canvas box; without it the
+	# pane sat at the top-left corner of the HUD layer.
+	_seat_in_canvas()
 	_setup_bouts_tab()
 	_setup_duels_tab()
 	_setup_lfg_tab()
@@ -69,6 +87,12 @@ func _ready() -> void:
 	# Re-pull service truth every time the panel opens (ChronicleUI
 	# convention); _player_id is set by MenuManager's open path.
 	panel_opened.connect(_on_panel_opened)
+
+
+## Centre the board in the canvas through the base's one seat.
+func _seat_in_canvas() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	seat_board(BOARD_SIZE)
 
 
 func _resolve_local_id() -> String:
@@ -95,6 +119,26 @@ func _hook_signals() -> void:
 		svc.lfg_closed.connect(func(_p: String): refresh())
 
 
+# ---- Tab pages ----------------------------------------------------------
+
+## One tab page: a DragScroll body (the shared drag law) under the tab bar.
+## The floor is rung-based, so the board keeps its authored 560x540 on 1280x720
+## and the base clamp can shrink it to the 92% box on 800x450: a long queue or
+## rival book scrolls inside the page instead of pushing the plate past it.
+func _make_tab_page(tab_index: int, title: String, page_name: String) -> VBoxContainer:
+	var scroll := DragScroll.new()
+	scroll.name = "%sScroll" % page_name
+	scroll.custom_minimum_size.y = float(UIStyles.space("xl") * 5)
+	_tabs.add_child(scroll)
+	_tabs.set_tab_title(tab_index, title)
+	var body := VBoxContainer.new()
+	body.name = "%sBody" % page_name
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", UIStyles.space("sm"))
+	scroll.set_content(body)
+	return body
+
+
 # ---- Tab 1: Bouts -------------------------------------------------------
 
 func _setup_bouts_tab() -> void:
@@ -105,61 +149,57 @@ func _setup_bouts_tab() -> void:
 	if not main:
 		return
 	_tabs = TabContainer.new()
+	_tabs.name = "Tabs"
 	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	main.add_child(_tabs)
 
-	var bouts := VBoxContainer.new()
-	bouts.add_theme_constant_override("separation", UIStyles.space("sm"))
-	_tabs.add_child(bouts)
-	_tabs.set_tab_title(0, " Bouts ")
-
-	var head := Label.new()
-	head.text = "Matchmaking -- queue at any stone, the bout teleports you in and back."
-	head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	head.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	bouts.add_child(head)
+	var bouts := _make_tab_page(0, " Bouts ", "Bouts")
+	bouts.add_child(_hint_label("Matchmaking -- queue at any stone, the bout teleports you in and back.", "BoutsHint"))
 
 	var row := HBoxContainer.new()
+	row.name = "ModeRow"
 	row.add_theme_constant_override("separation", UIStyles.space("sm"))
 	bouts.add_child(row)
-	var mode_lbl := Label.new()
-	mode_lbl.text = "Mode:"
-	row.add_child(mode_lbl)
+	row.add_child(_field_label("Mode", "ModeLabel"))
 	_queue_zone = OptionButton.new()
+	_queue_zone.name = "ZoneSelect"
+	_queue_zone.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for entry in BOUT_ZONES:
 		_queue_zone.add_item(str(entry[1]))
+	UIStyles.apply_accessibility(_queue_zone, "Bout mode", "Choose the arena to queue for")
 	row.add_child(_queue_zone)
 
-	_mode_blurb = Label.new()
-	_mode_blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_mode_blurb.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	_mode_blurb = _wrapped_caption("ModeBlurb", float(UIStyles.space("xl") * 14))
 	bouts.add_child(_mode_blurb)
 	_queue_zone.item_selected.connect(func(_index: int): _refresh_mode_blurb())
 
 	_queue_fill = CheckButton.new()
+	_queue_fill.name = "FillToggle"
 	_queue_fill.text = "Allow fill-to-parity"
 	_queue_fill.button_pressed = true
 	_queue_fill.tooltip_text = "Matchmaking may add solo players to complete even teams."
-	row.add_child(_queue_fill)
+	_queue_fill.focus_mode = Control.FOCUS_ALL
+	UIStyles.apply_accessibility(_queue_fill, "Allow fill-to-parity",
+		"Matchmaking may add solo players to complete even teams.")
+	bouts.add_child(_queue_fill)
 
-	var queue_btn := Button.new()
-	queue_btn.text = "Queue Up"
-	queue_btn.pressed.connect(_on_queue_pressed)
-	bouts.add_child(queue_btn)
+	var actions := HBoxContainer.new()
+	actions.name = "BoutsActions"
+	actions.add_theme_constant_override("separation", UIStyles.space("sm"))
+	bouts.add_child(actions)
+	actions.add_child(_action_button("Queue Up", "QueueButton", "PrimaryButton",
+		_on_queue_pressed, "Join the queue for the chosen mode", true))
+	actions.add_child(_action_button("Leave Queue", "LeaveQueueButton", "GhostButton",
+		_on_leave_queue_pressed, "Leave the matchmaking queue", true))
 
-	var leave_btn := Button.new()
-	leave_btn.text = "Leave Queue"
-	leave_btn.pressed.connect(_on_leave_queue_pressed)
-	bouts.add_child(leave_btn)
-
-	_queue_status = Label.new()
-	_queue_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_queue_status = _status_label("QueueStatus")
 	bouts.add_child(_queue_status)
 
 	bouts.add_child(HSeparator.new())
-	bouts.add_child(_section_label("Queued now"))
+	bouts.add_child(_section_label("Queued now", "QueuedHeader"))
 	_queue_feed = VBoxContainer.new()
+	_queue_feed.name = "QueueFeed"
 	_queue_feed.add_theme_constant_override("separation", UIStyles.space("xs"))
 	bouts.add_child(_queue_feed)
 
@@ -167,81 +207,79 @@ func _setup_bouts_tab() -> void:
 func _on_queue_pressed() -> void:
 	var svc = _lobby_service()
 	if svc == null or _local_id == "":
-		_queue_status.text = "The lobby hears nothing yet (no local player)."
+		_say(_queue_status, "The lobby hears nothing yet (no local player).", false)
 		return
 	var zone_entry: Array = BOUT_ZONES[_queue_zone.selected]
 	if svc.leave_queue(_local_id):
 		pass  # re-queue below with the new settings
 	if svc.join_queue(_local_id, _local_level(), str(zone_entry[0]), _queue_fill.button_pressed):
-		_queue_status.text = "Queued for %s. Watch the stone." % str(zone_entry[1])
+		_say(_queue_status, "Queued for %s. Watch the stone." % str(zone_entry[1]), true)
 	else:
-		_queue_status.text = "Already queued -- leave first, then re-queue."
+		_say(_queue_status, "Already queued -- leave first, then re-queue.", false)
 
 
 func _on_leave_queue_pressed() -> void:
 	var svc = _lobby_service()
 	if svc != null and svc.leave_queue(_local_id):
-		_queue_status.text = "Left the queue."
+		_say(_queue_status, "Left the queue.", true)
 	else:
-		_queue_status.text = "You were not queued."
+		_say(_queue_status, "You were not queued.", false)
 
 
 # ---- Tab 2: Duels -------------------------------------------------------
 
 func _setup_duels_tab() -> void:
-	var duels := VBoxContainer.new()
-	duels.add_theme_constant_override("separation", UIStyles.space("sm"))
-	_tabs.add_child(duels)
-	_tabs.set_tab_title(1, " Duels ")
-
-	var head := Label.new()
-	head.text = "Challenge one player. Both must accept within 60 s."
-	head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	head.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	duels.add_child(head)
+	var duels := _make_tab_page(1, " Duels ", "Duels")
+	duels.add_child(_hint_label("Challenge one player. Both must accept within 60 s.", "DuelsHint"))
 
 	var row := HBoxContainer.new()
+	row.name = "ChallengeRow"
 	row.add_theme_constant_override("separation", UIStyles.space("sm"))
 	duels.add_child(row)
-	row.add_child(_mk_label("Player:"))
+	row.add_child(_field_label("Player", "PlayerLabel"))
 	_duel_target = LineEdit.new()
+	_duel_target.name = "DuelTarget"
 	_duel_target.placeholder_text = "player id"
-	_duel_target.custom_minimum_size = Vector2(180, 0)
+	_duel_target.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_duel_target.custom_minimum_size = Vector2(float(UIStyles.space("xl") * 6), 0.0)
+	_duel_target.focus_mode = Control.FOCUS_ALL
+	_duel_target.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
+	UIStyles.apply_accessibility(_duel_target, "Duel opponent", "Type the id of the player to challenge")
 	row.add_child(_duel_target)
-	row.add_child(_mk_label("Where:"))
+	row.add_child(_field_label("Where", "WhereLabel"))
 	_duel_zone = OptionButton.new()
+	_duel_zone.name = "DuelZoneSelect"
+	_duel_zone.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for entry in BOUT_ZONES:
 		_duel_zone.add_item(str(entry[1]))
+	UIStyles.apply_accessibility(_duel_zone, "Duel arena", "Choose where the duel takes place")
 	row.add_child(_duel_zone)
 
-	var challenge_btn := Button.new()
-	challenge_btn.text = "Send Challenge"
-	challenge_btn.pressed.connect(_on_challenge_pressed)
-	duels.add_child(challenge_btn)
+	duels.add_child(_action_button("Send Challenge", "ChallengeButton", "PrimaryButton",
+		_on_challenge_pressed, "Send a duel challenge to that player"))
 
-	_duel_status = Label.new()
-	_duel_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_duel_status = _status_label("DuelStatus")
 	duels.add_child(_duel_status)
 
 	duels.add_child(HSeparator.new())
-	duels.add_child(_section_label("Incoming challenge"))
+	duels.add_child(_section_label("Incoming challenge", "IncomingHeader"))
 	_duel_pending = VBoxContainer.new()
+	_duel_pending.name = "DuelPending"
 	_duel_pending.add_theme_constant_override("separation", UIStyles.space("sm"))
 	duels.add_child(_duel_pending)
 
 	duels.add_child(HSeparator.new())
-	duels.add_child(_section_label("Recent rivals"))
-	var recent_hint := Label.new()
-	recent_hint.text = "The rival list remembers who shared your bouts. One click to a rematch."
-	recent_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	recent_hint.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	duels.add_child(recent_hint)
+	duels.add_child(_section_label("Recent rivals", "RivalsHeader"))
+	duels.add_child(_hint_label("The rival list remembers who shared your bouts. One click to a rematch.", "RivalsHint"))
 	_recent_hidden = CheckButton.new()
+	_recent_hidden.name = "HiddenToggle"
 	_recent_hidden.text = "Hide me from other players' rival lists"
 	_recent_hidden.tooltip_text = "Other players will not see you in their recent-rival book. You still keep your own record."
+	_recent_hidden.focus_mode = Control.FOCUS_ALL
 	_recent_hidden.toggled.connect(_on_recent_hidden_toggled)
 	duels.add_child(_recent_hidden)
 	_recent_list = VBoxContainer.new()
+	_recent_list.name = "RecentList"
 	_recent_list.add_theme_constant_override("separation", UIStyles.space("sm"))
 	duels.add_child(_recent_list)
 
@@ -249,65 +287,67 @@ func _setup_duels_tab() -> void:
 func _on_challenge_pressed() -> void:
 	var svc = _lobby_service()
 	if svc == null or _local_id == "":
-		_duel_status.text = "The lobby hears nothing yet (no local player)."
+		_say(_duel_status, "The lobby hears nothing yet (no local player).", false)
 		return
 	var target: String = _duel_target.text.strip_edges()
 	if target == "":
-		_duel_status.text = "Name a player first."
+		_say(_duel_status, "Name a player first.", false)
 		return
 	var zone_entry: Array = BOUT_ZONES[_duel_zone.selected]
 	var cid: String = svc.challenge_duel(_local_id, target, str(zone_entry[0]))
-	_duel_status.text = "Challenge sent." if cid != "" else "Challenge blocked (one pending duel per player)."
+	if cid != "":
+		_say(_duel_status, "Challenge sent.", true)
+	else:
+		_say(_duel_status, "Challenge blocked (one pending duel per player).", false)
 
 
 # ---- Tab 3: LFG / LFM ---------------------------------------------------
 
 func _setup_lfg_tab() -> void:
-	var lfg := VBoxContainer.new()
-	lfg.add_theme_constant_override("separation", UIStyles.space("sm"))
-	_tabs.add_child(lfg)
-	_tabs.set_tab_title(2, " LFG ")
-
-	var head := Label.new()
-	head.text = "Looking for group, looking for more -- open-world crews included: grinding, hordes, dungeons, hunts."
-	head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	head.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	lfg.add_child(head)
+	var lfg := _make_tab_page(2, " LFG ", "Lfg")
+	lfg.add_child(_hint_label("Looking for group, looking for more -- open-world crews included: grinding, hordes, dungeons, hunts.", "LfgHint"))
 
 	var row := HBoxContainer.new()
+	row.name = "AdRow"
 	row.add_theme_constant_override("separation", UIStyles.space("sm"))
 	lfg.add_child(row)
-	row.add_child(_mk_label("Ad:"))
+	row.add_child(_field_label("Ad", "AdLabel"))
 	_lfg_note = LineEdit.new()
+	_lfg_note.name = "AdInput"
 	_lfg_note.placeholder_text = "Need 2 for the wolf hollow, lvl 10+"
-	_lfg_note.custom_minimum_size = Vector2(240, 0)
+	_lfg_note.custom_minimum_size = Vector2(float(UIStyles.space("xl") * 6), 0.0)
 	_lfg_note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_lfg_note.focus_mode = Control.FOCUS_ALL
+	_lfg_note.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
+	UIStyles.apply_accessibility(_lfg_note, "Group ad", "Say who you need and where")
 	row.add_child(_lfg_note)
-	row.add_child(_mk_label("Lvl"))
+	row.add_child(_field_label("Lvl", "LfgMinLabel"))
 	_lfg_min = SpinBox.new()
+	_lfg_min.name = "LfgMin"
 	_lfg_min.min_value = 1
 	_lfg_min.max_value = 999
 	_lfg_min.value = 1
+	UIStyles.apply_accessibility(_lfg_min, "Minimum level", "Lowest level you will take")
 	row.add_child(_lfg_min)
-	row.add_child(_mk_label("to"))
+	row.add_child(_field_label("to", "LfgMaxLabel"))
 	_lfg_max = SpinBox.new()
+	_lfg_max.name = "LfgMax"
 	_lfg_max.min_value = 1
 	_lfg_max.max_value = 999
 	_lfg_max.value = 999
+	UIStyles.apply_accessibility(_lfg_max, "Maximum level", "Highest level you will take")
 	row.add_child(_lfg_max)
 
-	var post_btn := Button.new()
-	post_btn.text = "Post / Update"
-	post_btn.pressed.connect(_on_post_pressed)
-	lfg.add_child(post_btn)
+	lfg.add_child(_action_button("Post / Update", "PostButton", "PrimaryButton",
+		_on_post_pressed, "Post or update your group ad"))
 
-	_lfg_status = Label.new()
-	_lfg_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_lfg_status = _status_label("LfgStatus")
 	lfg.add_child(_lfg_status)
 
 	lfg.add_child(HSeparator.new())
-	lfg.add_child(_section_label("Open posts"))
+	lfg.add_child(_section_label("Open posts", "PostsHeader"))
 	_lfg_list = VBoxContainer.new()
+	_lfg_list.name = "LfgList"
 	_lfg_list.add_theme_constant_override("separation", UIStyles.space("sm"))
 	lfg.add_child(_lfg_list)
 
@@ -318,18 +358,11 @@ func _setup_lfg_tab() -> void:
 
 ## Tab 4: People (friends + presence + actions).
 func _setup_people_tab() -> void:
-	var people := VBoxContainer.new()
-	people.add_theme_constant_override("separation", UIStyles.space("sm"))
-	_tabs.add_child(people)
-	_tabs.set_tab_title(3, " People ")
-
-	var head := Label.new()
-	head.text = "Your people, ambient: queued, in a bout, or out in the party wilds. Actions ride the consent paths."
-	head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	head.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	people.add_child(head)
+	var people := _make_tab_page(3, " People ", "People")
+	people.add_child(_hint_label("Your people, ambient: queued, in a bout, or out in the party wilds. Actions ride the consent paths.", "PeopleHint"))
 
 	_friends_list = VBoxContainer.new()
+	_friends_list.name = "FriendsList"
 	_friends_list.add_theme_constant_override("separation", UIStyles.space("sm"))
 	people.add_child(_friends_list)
 
@@ -340,25 +373,24 @@ func _refresh_people() -> void:
 	_clear_children(_friends_list)
 	var svc = _lobby_service()
 	if svc == null or not svc.has_method("get_friend_presence") or _local_id == "":
+		_friends_list.add_child(_empty_note("No friends yet -- rivals met in bouts can be found in the Duels tab."))
 		return
 	var rows: Array = svc.get_friend_presence(_local_id)
 	if rows.is_empty():
-		var idle := Label.new()
-		idle.text = "No friends yet -- rivals met in bouts can be found in the Duels tab."
-		idle.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-		_friends_list.add_child(idle)
+		_friends_list.add_child(_empty_note("No friends yet -- rivals met in bouts can be found in the Duels tab."))
 		return
 	for row_data in rows:
 		_friends_list.add_child(_build_presence_row(svc, row_data))
 
 
-func _build_presence_row(svc, p: Dictionary) -> Control:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", UIStyles.space("sm"))
+func _build_presence_row(_svc, p: Dictionary) -> Control:
+	var row := _card_row()
 	var lbl := Label.new()
+	lbl.name = "PersonLabel"
 	lbl.text = "%s%s" % [str(p.get("player_name", "")), _presence_text(p)]
 	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.custom_minimum_size.x = float(UIStyles.space("xl") * 7)
 	if not bool(p.get("online", false)):
 		lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	row.add_child(lbl)
@@ -366,22 +398,20 @@ func _build_presence_row(svc, p: Dictionary) -> Control:
 	var party_id: String = str(p.get("party_id", ""))
 	var queue_zone: String = str(p.get("queue_zone", ""))
 	if queue_zone != "":
-		var jq := Button.new()
-		jq.text = "Join queue"
-		jq.pressed.connect(_on_join_queue_with.bind(fid, queue_zone))
-		row.add_child(jq)
+		row.add_child(_action_button("Join queue", "JoinQueueButton", "GoldButton",
+			_on_join_queue_with.bind(fid, queue_zone),
+			"Join the same queue as %s" % str(p.get("player_name", ""))))
 	elif party_id != "":
-		var pj := Button.new()
-		pj.text = "Ask to join"
-		pj.pressed.connect(_on_petition_party.bind(party_id))
-		row.add_child(pj)
+		row.add_child(_action_button("Ask to join", "AskJoinButton", "GoldButton",
+			_on_petition_party.bind(party_id),
+			"Ask to join %s's party" % str(p.get("player_name", ""))))
 	elif str(p.get("bout_instance_id", "")) != "":
-		var spec := Button.new()
-		spec.text = "Spectate"
+		var spec := _action_button("Spectate", "SpectateButton", "GhostButton", Callable(),
+			"Spectating arrives with the scene swap")
 		spec.disabled = true
 		spec.tooltip_text = "Spectating arrives with the scene swap."
 		row.add_child(spec)
-	return row
+	return row.get_parent() as Control
 
 
 func _presence_text(p: Dictionary) -> String:
@@ -414,11 +444,14 @@ func _on_petition_party(party_id: String) -> void:
 func _on_post_pressed() -> void:
 	var svc = _lobby_service()
 	if svc == null or _local_id == "":
-		_lfg_status.text = "The lobby hears nothing yet (no local player)."
+		_say(_lfg_status, "The lobby hears nothing yet (no local player).", false)
 		return
 	var party_id: String = _local_party_id()
 	var post_id: String = svc.post_lfg(party_id, _local_id, _lfg_note.text.strip_edges(), int(_lfg_min.value), int(_lfg_max.value))
-	_lfg_status.text = "Ad posted (%s)." % post_id if post_id != "" else "Post blocked."
+	if post_id != "":
+		_say(_lfg_status, "Ad posted (%s)." % post_id, true)
+	else:
+		_say(_lfg_status, "Post blocked.", false)
 
 
 # ---- Refresh (rebuild feeds from service truth) --------------------------
@@ -440,21 +473,31 @@ func _refresh_bouts(svc) -> void:
 	_refresh_mode_blurb()
 	var mine: String = svc.queue_for(_local_id)
 	if mine != "":
-		_queue_status.text = "Queued (%s)." % _zone_label(mine)
+		_say(_queue_status, "Queued (%s)." % _zone_label(mine), true)
 	elif _queue_status.text.begins_with("Queued"):
 		_queue_status.text = ""
 	_clear_children(_queue_feed)
-	for entry in svc.queue_snapshot(zone_id):
-		var row := Label.new()
-		row.text = "%s  (x%d, lvl %d, waited %ds%s)" % [
+	var entries: Array = svc.queue_snapshot(zone_id)
+	if entries.is_empty():
+		_queue_feed.add_child(_empty_note("Nobody is queued for this mode yet. Queue up and be first."))
+		return
+	for entry in entries:
+		var row := _card_row()
+		var lbl := Label.new()
+		lbl.name = "QueueEntry"
+		lbl.text = "%s  (x%d, lvl %d, waited %ds%s)" % [
 			_short_id(str(entry.get("leader", ""))),
 			int(entry.get("size", 1)),
 			int(entry.get("level", 1)),
 			int(entry.get("waited_seconds", 0.0)),
 			", fill ok" if bool(entry.get("consent_fill", true)) else "",
 		]
-		row.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-		_queue_feed.add_child(row)
+		lbl.theme_type_variation = "CaptionLabel"
+		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lbl.custom_minimum_size.x = float(UIStyles.space("xl") * 10)
+		row.add_child(lbl)
+		_queue_feed.add_child(row.get_parent() as Control)
 
 
 func _selected_zone_id() -> String:
@@ -495,30 +538,24 @@ func _refresh_duels(svc) -> void:
 	_refresh_recent(svc)
 	var pending: Dictionary = svc.pending_duel_for(_local_id) if _local_id != "" else {}
 	if pending.is_empty():
-		var idle := Label.new()
-		idle.text = "No pending duels."
-		idle.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-		_duel_pending.add_child(idle)
+		_duel_pending.add_child(_empty_note("No pending duels. Send a challenge above."))
 		return
 	var incoming: bool = str(pending.get("to_id", "")) == _local_id
+	var card := _card_row()
 	var info := Label.new()
+	info.name = "PendingText"
 	info.text = "%s challenges you (%s)!" % [_short_id(str(pending.get("from_id", ""))), _zone_label(str(pending.get("zone_id", "")))] if incoming else "Waiting on %s..." % _short_id(str(pending.get("to_id", "")))
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_duel_pending.add_child(info)
-	if not incoming:
-		return
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", UIStyles.space("sm"))
-	var accept := Button.new()
-	accept.text = "Accept"
-	var cid: String = str(pending.get("challenge_id", ""))
-	accept.pressed.connect(_on_duel_accept.bind(cid))
-	row.add_child(accept)
-	var decline := Button.new()
-	decline.text = "Decline"
-	decline.pressed.connect(_on_duel_decline.bind(cid))
-	row.add_child(decline)
-	_duel_pending.add_child(row)
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.custom_minimum_size.x = float(UIStyles.space("xl") * 8)
+	card.add_child(info)
+	if incoming:
+		var cid: String = str(pending.get("challenge_id", ""))
+		card.add_child(_action_button("Accept", "AcceptButton", "PrimaryButton",
+			_on_duel_accept.bind(cid), "Accept the duel challenge"))
+		card.add_child(_action_button("Decline", "DeclineButton", "GhostButton",
+			_on_duel_decline.bind(cid), "Decline the duel challenge"))
+	_duel_pending.add_child(card.get_parent() as Control)
 
 
 ## The rival book: who shared your last bouts, one-click rematch.
@@ -530,25 +567,23 @@ func _refresh_recent(_svc) -> void:
 	if recent == null or _local_id == "":
 		if _recent_hidden != null:
 			_recent_hidden.disabled = true
+		_recent_list.add_child(_empty_note("No rivals yet. Finish a bout and they will be remembered."))
 		return
 	if _recent_hidden != null:
 		_recent_hidden.disabled = false
 		_recent_hidden.set_pressed_no_signal(recent.is_recent_hidden(_local_id))
 	var entries: Array = recent.list_recent(_local_id, 5)
 	if entries.is_empty():
-		var idle := Label.new()
-		idle.text = "No rivals yet. Finish a bout and they will be remembered."
-		idle.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-		_recent_list.add_child(idle)
+		_recent_list.add_child(_empty_note("No rivals yet. Finish a bout and they will be remembered."))
 		return
 	for i in range(entries.size()):
 		var entry: Dictionary = entries[i]
 		var fighters: Array = entry.get("fighters", [])
 		if fighters.is_empty():
 			continue
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", UIStyles.space("sm"))
+		var row := _card_row()
 		var lbl := Label.new()
+		lbl.name = "RivalLabel"
 		lbl.text = "%s -- %s (%s)" % [
 			_short_id(str(fighters[0])),
 			_zone_label(str(entry.get("zone_id", ""))),
@@ -556,12 +591,11 @@ func _refresh_recent(_svc) -> void:
 		]
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lbl.custom_minimum_size.x = float(UIStyles.space("xl") * 8)
 		row.add_child(lbl)
-		var rematch := Button.new()
-		rematch.text = "Rematch"
-		rematch.pressed.connect(_on_rematch.bind(i))
-		row.add_child(rematch)
-		_recent_list.add_child(row)
+		row.add_child(_action_button("Rematch", "RematchButton", "GhostButton",
+			_on_rematch.bind(i), "Challenge the same rival again"))
+		_recent_list.add_child(row.get_parent() as Control)
 
 
 func _on_rematch(entry_index: int) -> void:
@@ -569,7 +603,10 @@ func _on_rematch(entry_index: int) -> void:
 	if recent == null or _local_id == "":
 		return
 	var cid: String = str(recent.rematch_last(_local_id, entry_index))
-	_duel_status.text = "Rematch sent." if cid != "" else "Rematch blocked (pending duel or throttle)."
+	if cid != "":
+		_say(_duel_status, "Rematch sent.", true)
+	else:
+		_say(_duel_status, "Rematch blocked (pending duel or throttle).", false)
 
 
 func _on_recent_hidden_toggled(hidden: bool) -> void:
@@ -580,22 +617,19 @@ func _on_recent_hidden_toggled(hidden: bool) -> void:
 	var message: String = "You are hidden from other players' rival lists."
 	if not hidden:
 		message = "You are visible in other players' rival lists."
-	_duel_status.text = message
+	_say(_duel_status, message, true)
 
 
 func _refresh_lfg(svc) -> void:
 	_clear_children(_lfg_list)
 	var posts: Array = svc.list_lfg()
 	if posts.is_empty():
-		var idle := Label.new()
-		idle.text = "No open posts. The wilds wait."
-		idle.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-		_lfg_list.add_child(idle)
+		_lfg_list.add_child(_empty_note("No open posts. The wilds wait -- post an ad above."))
 		return
 	for post in posts:
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", UIStyles.space("sm"))
+		var row := _card_row()
 		var lbl := Label.new()
+		lbl.name = "PostLabel"
 		lbl.text = "%s -- %s [lvl %d-%d, %d seats]" % [
 			_short_id(str(post.get("leader_id", ""))),
 			str(post.get("note", "")),
@@ -605,16 +639,16 @@ func _refresh_lfg(svc) -> void:
 		]
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lbl.custom_minimum_size.x = float(UIStyles.space("xl") * 8)
 		row.add_child(lbl)
-		var join := Button.new()
-		join.text = "Ask to Join"
 		var pid: String = str(post.get("post_id", ""))
-		join.pressed.connect(_on_petition.bind(pid))
-		row.add_child(join)
-		_lfg_list.add_child(row)
+		row.add_child(_action_button("Ask to Join", "AskJoinButton", "GoldButton",
+			_on_petition.bind(pid), "Ask to join this group"))
+		_lfg_list.add_child(row.get_parent() as Control)
 
 
 func _on_panel_opened() -> void:
+	_seat_in_canvas()
 	_local_id = _player_id if _player_id != "" else _resolve_local_id()
 	refresh()
 
@@ -669,9 +703,104 @@ func _local_player_node():
 	return local
 
 
-func _section_label(text: String) -> Label:
+## A wrapped caption with an authored wrap width: a wrapped Label at width 0
+## reports one character per line as its minimum height, which would inflate
+## the board past the viewport clamp.
+func _wrapped_caption(node_name: String, min_width: float) -> Label:
+	var lbl := Label.new()
+	lbl.name = node_name
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl.theme_type_variation = "CaptionLabel"
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.custom_minimum_size.x = min_width
+	lbl.text = ""
+	return lbl
+
+
+## The one intro line under a tab title: the shared caption variation.
+func _hint_label(text: String, node_name: String) -> Label:
+	var lbl := Label.new()
+	lbl.name = node_name
+	lbl.text = text
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl.theme_type_variation = "CaptionLabel"
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return lbl
+
+
+func _field_label(text: String, node_name: String) -> Label:
+	var lbl := Label.new()
+	lbl.name = node_name
+	lbl.text = text
+	lbl.theme_type_variation = "CaptionLabel"
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	return lbl
+
+
+## One status line per tab: a polite live region. `_say` writes the ink word,
+## so a refusal reads in the error colour and a success in the success ink.
+func _status_label(node_name: String) -> Label:
+	var lbl := _wrapped_caption(node_name, float(UIStyles.space("xl") * 14))
+	UIStyles.set_live_region(lbl)
+	return lbl
+
+
+func _say(label: Label, text: String, ok: bool = true) -> void:
+	if label == null or not is_instance_valid(label):
+		return
+	label.text = text
+	label.add_theme_color_override("font_color",
+		UIStyles.COLORS.success if ok else UIStyles.COLORS.error)
+
+
+## A caption line for a list with nothing in it (never an empty hole).
+func _empty_note(text: String) -> Label:
+	var lbl := Label.new()
+	lbl.name = "EmptyNote"
+	lbl.text = text
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl.theme_type_variation = "CaptionLabel"
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.custom_minimum_size.x = float(UIStyles.space("xl") * 12)
+	return lbl
+
+
+## One CardPanel row: an HBox (the card's only child) for a label + actions.
+## Callers add children to the returned HBox and mount `row.get_parent()`.
+func _card_row() -> HBoxContainer:
+	var card := PanelContainer.new()
+	card.name = "RowCard"
+	card.theme_type_variation = "CardPanel"
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var row := HBoxContainer.new()
+	row.name = "RowBody"
+	row.add_theme_constant_override("separation", UIStyles.space("sm"))
+	card.add_child(row)
+	return row
+
+
+## A themed action button at the tap floor: the variation owns the paint, the
+## accessible name says what the press does.
+func _action_button(text: String, node_name: String, variation: String,
+		on_press: Callable, spoken: String = "", expand: bool = false) -> Button:
+	var btn := Button.new()
+	btn.name = node_name
+	btn.text = text
+	btn.theme_type_variation = variation
+	btn.focus_mode = Control.FOCUS_ALL
+	btn.custom_minimum_size.y = maxf(36.0, UIStyles.tap_floor())
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL if expand else Control.SIZE_SHRINK_END
+	UIStyles.apply_accessibility(btn, text, spoken if spoken != "" else text)
+	if on_press.is_valid():
+		btn.pressed.connect(on_press)
+	return btn
+
+
+func _section_label(text: String, node_name: String = "SectionHeader") -> Label:
 	var l := Label.new()
+	l.name = node_name
 	l.text = text
+	UIStyles.apply_font_rung(l, "label")
 	l.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	return l
 
@@ -697,4 +826,7 @@ func _zone_label(zone_id: String) -> String:
 
 func _clear_children(node: Node) -> void:
 	for child in node.get_children():
+		# Leave the box NOW, then free: queue_free alone left the old rows in
+		# the tree for a frame, so the fresh twin was renamed RowCard2.
+		node.remove_child(child)
 		child.queue_free()

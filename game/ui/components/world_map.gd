@@ -22,6 +22,7 @@ extends Control
 class_name WorldMap
 
 const UIStyles = preload("res://ui/components/ui_styles.gd")
+const DragScroll = preload("res://ui/components/drag_scroll.gd")
 const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
 const WorldChart = preload("res://ui/components/world_chart.gd")
 const Spherical = preload("res://core/frame/math/spherical.gd")
@@ -86,6 +87,16 @@ const MARKER_SKY: int = 19
 const MARKER_PARTY: int = 20
 const MARKER_GUILD: int = 21
 const MINIMAP_SIZE: Vector2 = Vector2(150, 150)
+## The waypoint panel's authored place (top-left, under the title block).
+## Its bottom edge is re-clamped on resize (see _fit_waypoint_panel) so the
+## panel never runs under the bottom control bar on a short canvas.
+const WAYPOINT_PANEL_LEFT: float = 16.0
+const WAYPOINT_PANEL_TOP: float = 96.0
+const WAYPOINT_PANEL_RIGHT: float = 372.0
+const WAYPOINT_PANEL_BOTTOM: float = 364.0
+const WAYPOINT_PANEL_MIN_H: float = 176.0
+## Clearance kept between the waypoint panel and the top of the bottom bar.
+const BAR_CLEARANCE: float = 8.0
 
 ## --- chart state (names kept for the pack-freshness probes) ----------
 var _canvas_image: Image = null
@@ -234,7 +245,7 @@ func _setup_ui() -> void:
 
 	var backdrop := ColorRect.new()
 	backdrop.name = "MapBackdrop"
-	backdrop.color = Color(0.04, 0.07, 0.10)
+	backdrop.color = UIStyles.COLORS.background_dark
 	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	container.add_child(backdrop)
@@ -315,12 +326,13 @@ func _setup_map_bar() -> void:
 	title_lbl.add_theme_constant_override("outline_size", 4)
 	_controls.add_child(title_lbl)
 
+	# The helper line is metadata: the CaptionLabel variation owns its rung
+	# and muted ink. The shadow outline stays so it reads over bright terrain.
 	var hint_lbl := Label.new()
 	hint_lbl.name = "MapHint"
 	hint_lbl.text = "Drag to spin - wheel / +- to zoom - click to drop a waypoint - M or Esc closes"
 	hint_lbl.position = Vector2(16, 40)
-	hint_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
-	hint_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	hint_lbl.theme_type_variation = "CaptionLabel"
 	hint_lbl.add_theme_color_override("font_outline_color", UIStyles.COLORS.shadow)
 	hint_lbl.add_theme_constant_override("outline_size", 3)
 	_controls.add_child(hint_lbl)
@@ -329,8 +341,7 @@ func _setup_map_bar() -> void:
 	_chart_label.name = "ChartStatus"
 	_chart_label.text = ""
 	_chart_label.position = Vector2(16, 64)
-	_chart_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
-	_chart_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	_chart_label.theme_type_variation = "CaptionLabel"
 	_chart_label.add_theme_color_override("font_outline_color", UIStyles.COLORS.shadow)
 	_chart_label.add_theme_constant_override("outline_size", 3)
 	_chart_label.visible = false
@@ -363,8 +374,7 @@ func _setup_map_bar() -> void:
 	_zoom_label.custom_minimum_size = Vector2(48, 0)
 	_zoom_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_zoom_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_zoom_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
-	_zoom_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
+	_zoom_label.theme_type_variation = "CaptionLabel"
 	_zoom_label.add_theme_color_override("font_outline_color", UIStyles.COLORS.shadow)
 	_zoom_label.add_theme_constant_override("outline_size", 3)
 	bar.add_child(_zoom_label)
@@ -399,15 +409,19 @@ func _setup_map_bar() -> void:
 	_sky_btn.pressed.connect(toggle_sky)
 	bar.add_child(_sky_btn)
 
-	# Close: below the web shell's EDIT chip so it is always tappable.
+	# Close: below the web shell's EDIT chip so it is always tappable. The
+	# stop wears the bar's overlay chip family at the finger floor (44 px),
+	# not the stock button box it used to draw.
 	var close_btn := Button.new()
 	close_btn.name = "CloseButton"
 	close_btn.text = "X"
+	close_btn.focus_mode = Control.FOCUS_ALL
 	close_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	close_btn.offset_left = -56
-	close_btn.offset_top = 64
+	close_btn.offset_top = 62
 	close_btn.offset_right = -10
 	close_btn.offset_bottom = 106
+	UIStyles.apply_overlay_button(close_btn, UIStyles.COLORS.border, 1, "sm", "xs")
 	close_btn.pressed.connect(_on_close_pressed)
 	UIStyles.apply_accessibility(close_btn, "Close world map", "Returns to the game")
 	_controls.add_child(close_btn)
@@ -419,6 +433,9 @@ func _bar_chip(tooltip: String, text: String, accent: Color, toggle: bool = fals
 	btn.tooltip_text = tooltip
 	btn.focus_mode = Control.FOCUS_ALL
 	btn.toggle_mode = toggle
+	# Every chip meets the finger floor (44 px at 1280x720): the 48 px bar
+	# was authored around exactly that height.
+	btn.custom_minimum_size.y = maxf(36.0, UIStyles.tap_floor())
 	UIStyles.apply_overlay_button(btn, accent, 1, "sm", "md")
 	# A glyph stop ("+", "-") cannot announce itself: the accessible
 	# name is the tooltip's words, not the glyph (panel-a11y gate).
@@ -433,10 +450,10 @@ func _setup_waypoint_panel() -> void:
 	# 356 px wide and 268 px tall: the old 256 px plate could not hold a
 	# waypoint row (measured at 1280x720: the rows were 281-371 px wide and
 	# drew their Track and X stops outside the panel, over the map).
-	_waypoint_panel.offset_left = 16
-	_waypoint_panel.offset_top = 96
-	_waypoint_panel.offset_right = 372
-	_waypoint_panel.offset_bottom = 364
+	_waypoint_panel.offset_left = WAYPOINT_PANEL_LEFT
+	_waypoint_panel.offset_top = WAYPOINT_PANEL_TOP
+	_waypoint_panel.offset_right = WAYPOINT_PANEL_RIGHT
+	_waypoint_panel.offset_bottom = WAYPOINT_PANEL_BOTTOM
 	_waypoint_panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
 		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 1, "md", "md"))
 	_controls.add_child(_waypoint_panel)
@@ -447,29 +464,30 @@ func _setup_waypoint_panel() -> void:
 	_waypoint_panel.add_child(vbox)
 
 	_waypoint_count = Label.new()
+	_waypoint_count.name = "WaypointTitle"
 	_waypoint_count.text = "Waypoints"
 	UIStyles.apply_panel_title(_waypoint_count)
 	vbox.add_child(_waypoint_count)
 
-	var scroll := ScrollContainer.new()
+	# The rows ride ONE drag-scroll body (the shared law), so a long list
+	# scrolls by wheel, finger or pointer drag instead of growing the panel.
+	var scroll: ScrollContainer = DragScroll.new()
 	scroll.name = "Scroll"
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size.y = float(UIStyles.space("xl") * 4)
 	vbox.add_child(scroll)
 
 	_waypoint_list = VBoxContainer.new()
 	_waypoint_list.name = "WaypointList"
 	_waypoint_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_waypoint_list.add_theme_constant_override("separation", UIStyles.space("xs"))
-	scroll.add_child(_waypoint_list)
+	scroll.set_content(_waypoint_list)
 
 	var hint := Label.new()
 	hint.name = "WaypointHint"
 	hint.text = "Click the map to drop a waypoint here."
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
-	hint.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hint.theme_type_variation = "CaptionLabel"
 	vbox.add_child(hint)
 	# The panel exists now, so the toggle chip can show its real state.
 	if _waypoint_btn != null:
@@ -1420,7 +1438,19 @@ func _apply_marker_visibility(marker: Panel, marker_type: int, in_view: bool) ->
 
 
 func _on_resized() -> void:
+	_fit_waypoint_panel()
 	_refresh_views()
+
+
+## Keep the waypoint panel inside the map and clear of the bottom bar: the
+## authored 364 px bottom fits 1280x720, and on a short canvas (800x450 the
+## bar's top sits at 362 px) the panel ends above the bar and its rows scroll.
+func _fit_waypoint_panel() -> void:
+	if _waypoint_panel == null or _minimap_mode or size.y <= 0.0:
+		return
+	var room: float = size.y - BAR_FOOT_OFFSET - BAR_CLEARANCE
+	var bottom: float = clampf(room, WAYPOINT_PANEL_TOP + WAYPOINT_PANEL_MIN_H, WAYPOINT_PANEL_BOTTOM)
+	_waypoint_panel.offset_bottom = bottom
 
 
 func _update_zoom_label() -> void:
@@ -1861,9 +1891,11 @@ func _refresh_waypoint_list() -> void:
 		_waypoint_count.text = "Waypoints (%d)" % list.size()
 	if list.is_empty():
 		var empty := Label.new()
+		empty.name = "WaypointEmpty"
 		empty.text = "No waypoints yet."
-		empty.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
-		empty.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		empty.theme_type_variation = "CaptionLabel"
 		_waypoint_list.add_child(empty)
 		return
 	for wp in list:
@@ -1889,6 +1921,8 @@ func _waypoint_row(wp: Dictionary, active_id: String, here: Vector3) -> Control:
 	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(icon)
 
+	var row_floor: float = maxf(36.0, UIStyles.tap_floor())
+
 	var name_btn := Button.new()
 	var label := str(wp.get("name", "Waypoint"))
 	if wp_id == active_id:
@@ -1897,6 +1931,7 @@ func _waypoint_row(wp: Dictionary, active_id: String, here: Vector3) -> Control:
 	name_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	name_btn.tooltip_text = "Centre the map on this waypoint"
+	name_btn.custom_minimum_size.y = row_floor
 	# A long waypoint name must not widen the row past the panel: clip it
 	# with an ellipsis and give the name the row's free width.
 	name_btn.clip_text = true
@@ -1906,18 +1941,21 @@ func _waypoint_row(wp: Dictionary, active_id: String, here: Vector3) -> Control:
 	name_btn.pressed.connect(func() -> void: _look_at_world(_waypoint_world_pos(wp)))
 	row.add_child(name_btn)
 
+	# The distance is metadata: CaptionLabel owns its rung and muted ink.
 	var dist := here.distance_to(_waypoint_world_pos(wp))
 	var dist_lbl := Label.new()
+	dist_lbl.name = "WaypointDistance"
 	dist_lbl.text = "%.1f km" % (dist / 1000.0) if dist >= 1000.0 else "%d m" % int(dist)
 	dist_lbl.custom_minimum_size = Vector2(54, 0)
 	dist_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	dist_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
-	dist_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	dist_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	dist_lbl.theme_type_variation = "CaptionLabel"
 	row.add_child(dist_lbl)
 
 	var track := Button.new()
 	track.text = "Track"
 	track.tooltip_text = "Activate this waypoint (beacon + compass)"
+	track.custom_minimum_size.y = row_floor
 	UIStyles.apply_overlay_button(track, UIStyles.COLORS.accent_gold, 1, "sm", "xs")
 	UIStyles.apply_accessibility(track, "Track waypoint", "Activates this waypoint for the compass and beacon")
 	track.pressed.connect(func() -> void: _activate_waypoint(wp_id))
@@ -1927,6 +1965,9 @@ func _waypoint_row(wp: Dictionary, active_id: String, here: Vector3) -> Control:
 		var del := Button.new()
 		del.text = "X"
 		del.tooltip_text = "Delete this waypoint"
+		# A bare glyph chip needs the finger floor on both edges (it was 18 px
+		# wide before: a one-glyph stop is a tiny target).
+		del.custom_minimum_size = Vector2(row_floor, row_floor)
 		UIStyles.apply_overlay_button(del, UIStyles.COLORS.error, 1, "sm", "xs")
 		# A lone glyph is not a spoken name: the screen reader says what X does.
 		UIStyles.apply_accessibility(del, "Delete waypoint", "Removes this waypoint from the map and list")
