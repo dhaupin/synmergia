@@ -45,6 +45,10 @@ const DISK_METERS: float = 512.0
 const BAKE_PX: int = 128
 const BAKE_ROWS_PER_FRAME: int = 8
 const BAKE_COVERAGE: float = 1.5
+## The radar's land colour (climate biome + snow) is sampled on a coarse grid
+## and blended per pixel: a full per-pixel climate read tripled the bake cost,
+## while biome fields are broad and the per-pixel height still draws the shore.
+const RADAR_TINT_CELL: int = 8
 
 ## The widget is a disk PLUS a plaque under it (name, readout, zoom,
 ## layer chips). Cramming those into a 180 px circle was the cheesy
@@ -138,6 +142,18 @@ var _bake_span: float = DISK_METERS * BAKE_COVERAGE
 var _bake_busy: bool = false
 var _bake_ready: bool = false
 var _bake_gen: int = 0
+## The planet frame the current bake was painted in (up, shell radius, centre).
+## A floating-origin rebase or a teleport moves the BODY's up and radius while
+## the body's world position stays near the origin, so the old position-only
+## rebake test never fired and the disk kept the last region's paint (measured:
+## the Sun Pans showed the Haven bake -- a flat mountain-grey disk).
+var _bake_radius: float = 0.0
+var _bake_center: Vector3 = Vector3.ZERO
+var _bake_frame_valid: bool = false
+## Coarse land-tint grid for the bake in flight (see _ensure_radar_tint).
+var _radar_tint: PackedColorArray = PackedColorArray()
+var _radar_tint_n: int = 0
+var _radar_tint_rows: int = 0
 ## The CPU-side bake. Kept for the same reason world_map keeps
 ## _canvas_image: ImageTexture.get_image() has no rasterizer read-back
 ## under --headless, so a probe could not verify the face otherwise.
@@ -1308,8 +1324,6 @@ func _update_marker_positions() -> void:
 ## and at the poles, where the old (x, z) difference maths collapsed
 ## to a dot that never moved.
 func _ensure_view_basis() -> void:
-	if _view_basis_ready and _view_basis_pos.distance_squared_to(_player_position) < 0.0625:
-		return
 	var body: Node = PlayerManager.local_player if PlayerManager != null else null
 	var up := Vector3.UP
 	if body != null and is_instance_valid(body) and body.has_method("planet_up"):
@@ -1318,6 +1332,11 @@ func _ensure_view_basis() -> void:
 			up = body_up.normalized()
 	elif _player_position.length_squared() > 0.000001:
 		up = _player_position.normalized()
+	# Same position is not the same seat after a rebase: re-derive when the
+	# body's up moved too, not only when its world position did.
+	if _view_basis_ready and _view_basis_pos.distance_squared_to(_player_position) < 0.0625 \
+			and _view_up.dot(up) > 0.9998:
+		return
 	_view_up = up
 	# One tangent-basis law for the arrow, the markers, the click inverse
 	# and the compass strip (see Spherical.tangent_east_north).
@@ -1343,6 +1362,17 @@ func _planet_radius() -> float:
 	var l := _player_position.length()
 	return l if l > 1.0 else SphereMath.PLANET_RADIUS_METERS
 
+
+## The body's planet centre (world-space), else the origin. Paired with
+## `_planet_radius` so a rebase that moves the centre is seen as a frame move.
+func _body_planet_center() -> Vector3:
+	var body: Node = PlayerManager.local_player if PlayerManager != null else null
+	if body != null and is_instance_valid(body) and "planet_center" in body:
+		var c: Variant = body.get("planet_center")
+		if c is Vector3:
+			return c as Vector3
+	return Vector3.ZERO
+
 ## Paint the real terrain law around the player. The span follows the
 ## zoom so the source/destination ratio stays ~3 px, and the rows are
 ## spread across frames (~3 ms each) so the bake never hitches a walk.
@@ -1356,6 +1386,9 @@ func _start_radar_bake() -> void:
 	_bake_up = _view_up
 	_bake_east = _view_east
 	_bake_north = _view_north
+	_bake_radius = _planet_radius()
+	_bake_center = _body_planet_center()
+	_bake_frame_valid = true
 	_bake_busy = true
 	_map_texture.stretch_mode = TextureRect.STRETCH_SCALE
 	_bake_radar(_bake_gen)
@@ -1366,11 +1399,21 @@ func _bake_radar(gen: int) -> void:
 	var sea: float = TerrainGen.sea_level(seed_b) if has_law else 0.0
 	var radius := _planet_radius()
 	var img := Image.create(BAKE_PX, BAKE_PX, false, Image.FORMAT_RGBA8)
+	var tint_n: int = int(ceil(float(BAKE_PX) / float(RADAR_TINT_CELL))) + 2
+	_radar_tint = PackedColorArray()
+	_radar_tint.resize(tint_n * tint_n)
+	_radar_tint_n = tint_n
+	_radar_tint_rows = 0
 	var row := 0
 	while row < BAKE_PX:
 		var last: int = mini(row + BAKE_ROWS_PER_FRAME, BAKE_PX)
+		if has_law:
+			_ensure_radar_tint(int(ceil(float(last) / float(RADAR_TINT_CELL))) + 1, radius, seed_b, sea)
 		for py in range(row, last):
 			var oy: float = (0.5 - (float(py) + 0.5) / float(BAKE_PX)) * _bake_span
+			var fcy: float = (float(py) + 0.5) / float(RADAR_TINT_CELL) - 0.5
+			var iy: int = clampi(int(floor(fcy)), 0, _radar_tint_n - 2)
+			var ty: float = clampf(fcy - float(iy), 0.0, 1.0)
 			for px in range(BAKE_PX):
 				if not has_law:
 					# No seed law: a flat water face beats a noise field.
@@ -1378,7 +1421,17 @@ func _bake_radar(gen: int) -> void:
 					continue
 				var ox: float = ((float(px) + 0.5) / float(BAKE_PX) - 0.5) * _bake_span
 				var d: Vector3 = (_bake_up * radius + _bake_east * ox + _bake_north * oy).normalized()
-				img.set_pixel(px, py, TerrainGen.map_color(TerrainGen.terrain_height(d, seed_b), sea))
+				var h: float = TerrainGen.terrain_height(d, seed_b)
+				if h < sea + 1.5:
+					img.set_pixel(px, py, TerrainGen.map_color(h, sea))
+					continue
+				var fcx: float = (float(px) + 0.5) / float(RADAR_TINT_CELL) - 0.5
+				var ix: int = clampi(int(floor(fcx)), 0, _radar_tint_n - 2)
+				var tx: float = clampf(fcx - float(ix), 0.0, 1.0)
+				var i00: int = iy * _radar_tint_n + ix
+				var c0: Color = _radar_tint[i00].lerp(_radar_tint[i00 + 1], tx)
+				var c1: Color = _radar_tint[i00 + _radar_tint_n].lerp(_radar_tint[i00 + _radar_tint_n + 1], tx)
+				img.set_pixel(px, py, c0.lerp(c1, ty))
 		row = last
 		# Paint the partial bake: the disk fills in live instead of
 		# holding a blank face for a second.
@@ -1394,6 +1447,20 @@ func _bake_radar(gen: int) -> void:
 	_map_texture.texture = ImageTexture.create_from_image(img)
 	_layout_radar_texture()
 	_bake_busy = false
+
+## Fill the coarse land-tint grid up to `rows` rows (one `land_map_color` per
+## RADAR_TINT_CELL-pixel cell, spread across bake frames).
+func _ensure_radar_tint(rows: int, radius: float, seed_b: PackedByteArray, sea: float) -> void:
+	while _radar_tint_rows < rows and _radar_tint_rows < _radar_tint_n:
+		var cy: int = _radar_tint_rows
+		var cell: float = float(RADAR_TINT_CELL)
+		var oy: float = (0.5 - (float(cy) * cell + cell * 0.5) / float(BAKE_PX)) * _bake_span
+		for cx in range(_radar_tint_n):
+			var ox: float = ((float(cx) * cell + cell * 0.5) / float(BAKE_PX) - 0.5) * _bake_span
+			var d: Vector3 = (_bake_up * radius + _bake_east * ox + _bake_north * oy).normalized()
+			_radar_tint[cy * _radar_tint_n + cx] = TerrainGen.land_map_color(d, seed_b, sea)
+		_radar_tint_rows += 1
+
 
 ## Place the baked square so its center sits on the bake origin and the
 ## world scrolls under the player (north-up: -north on screen y).
@@ -1453,9 +1520,23 @@ func set_player_position(position: Vector3) -> void:
 	# quarter of the baked window (always keeps a half-disk of margin).
 	if not _bake_ready and not _bake_busy:
 		_start_radar_bake()
-	elif _bake_ready and not _bake_busy \
-			and _bake_origin.distance_to(_player_position) > _bake_span * 0.25:
+		return
+	if _bake_busy:
+		return
+	if _radar_frame_moved() or _bake_origin.distance_to(_player_position) > _bake_span * 0.25:
 		_start_radar_bake()
+
+
+## True when the body's planet frame moved since the bake in flight: a rebase
+## or teleport changes up, shell radius or centre while the local position
+## stays near the origin (that is a seat move, not a walk).
+func _radar_frame_moved() -> bool:
+	_ensure_view_basis()
+	if not _bake_frame_valid:
+		return false
+	return _bake_up.angle_to(_view_up) > deg_to_rad(2.0) \
+		or absf(_planet_radius() - _bake_radius) > 1.0 \
+		or _body_planet_center().distance_to(_bake_center) > 0.5
 
 ## Feed the body's facing as a WORLD-SPACE vector (get_look_direction). The
 ## component along `up` is projection noise on a globe, so it is dropped here

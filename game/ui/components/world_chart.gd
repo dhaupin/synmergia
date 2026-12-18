@@ -39,6 +39,9 @@ const ROWS_PER_CHUNK: int = 12
 const BAKED_DIR: String = "res://data/maps"
 const CACHE_DIR: String = "user://map_cache"
 const FILE_PREFIX: String = "world_chart_"
+## Deep ocean: the fill a partial runtime bake starts from, and the colour a
+## sample of a missing chart answers. One constant, so the two cannot drift.
+const OCEAN_COLOR: Color = Color(0.07, 0.20, 0.30)
 
 
 ## Stable 32-bit FNV-1a over the seed bytes. NOT `hash()`: the chart
@@ -127,7 +130,7 @@ static func build(tree: SceneTree, seed_bytes: PackedByteArray, size: int = SIZE
 		img = Image.create(size, size, false, Image.FORMAT_RGB8)
 		# RGB8 zeroes are opaque black: start from deep ocean so a partial
 		# runtime bake can never show a black region.
-		img.fill(Color(0.07, 0.20, 0.30))
+		img.fill(OCEAN_COLOR)
 	var sea: float = TerrainGen.sea_level(seed_bytes)
 	var row: int = 0
 	while row < size:
@@ -155,7 +158,7 @@ static func build(tree: SceneTree, seed_bytes: PackedByteArray, size: int = SIZE
 ## a 512 px disk off a 1024 px chart does not alias into blocky steps.
 static func sample(img: Image, u: float, v: float) -> Color:
 	if img == null or img.is_empty():
-		return Color(0.07, 0.20, 0.30)
+		return OCEAN_COLOR
 	var w: int = img.get_width()
 	var h: int = img.get_height()
 	var fx: float = clampf(u, 0.0, 0.9999999) * float(w) - 0.5

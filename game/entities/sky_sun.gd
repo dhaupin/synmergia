@@ -29,6 +29,9 @@ const SkyLaw = preload("res://core/world/sky_law.gd")
 # ~6x the real sun, the same honesty trade the moon disc already
 # declared). Emission already saturates the disc at midday.
 const SUN_RADIUS: float = 14.0
+## Round 10 halo: a soft additive corona billboard around the disc (about 2.6x
+## the disc radius) so the sun reads as a light source, not a painted coin.
+const SUN_HALO_RADIUS: float = 36.0
 ## Arc tilt: degrees the sun's daily plane tips south of zenith.
 const ARC_TILT_DEG: float = 28.0
 ## Ambient floor at deep night (never pure black; the Concord sky
@@ -45,6 +48,8 @@ const BOUNCE_COLOR: Color = Color(1.0, 0.84, 0.66)
 
 var _disc: MeshInstance3D = null
 var _disc_mat: StandardMaterial3D = null
+var _halo: MeshInstance3D = null
+var _halo_mat: StandardMaterial3D = null
 var _light: DirectionalLight3D = null
 var _bounce: DirectionalLight3D = null
 var _sun_dir: Vector3 = Vector3(0, 1, 0)
@@ -79,7 +84,20 @@ func _process(_delta: float) -> void:
 		# ground). Fade the disc out as the arc dips below the horizon
 		# plane (y <= -0.06: dawn/dusk ramps keep the rise/set visible).
 		_disc.visible = _sun_dir.y > -0.06
+		# Round 10 paint: day gold warms to amber through the dusk band (the
+		# same dusk weight the sky dome's horizon wash reads).
+		var dusk: float = SkyLaw.dusk_factor(day)
+		var paint: Color = SkyLaw.SUN_PAINT_DAY.lerp(SkyLaw.SUN_PAINT_DUSK, dusk * 0.9)
+		_disc_mat.albedo_color = paint
+		_disc_mat.emission = paint
 		_disc_mat.emission_energy_multiplier = 0.4 + 3.2 * day
+		if _halo != null and _halo_mat != null:
+			_halo.visible = _disc.visible
+			var hcol: Color = paint.lerp(SkyLaw.SUN_PAINT_DUSK, 0.30)
+			_halo_mat.albedo_color = Color(hcol.r, hcol.g, hcol.b,
+				clampf(0.42 + 0.22 * day + 0.26 * dusk, 0.0, 0.95))
+			var hs: float = 1.0 + 0.35 * dusk
+			_halo.scale = Vector3(hs, hs, hs)
 	if _light != null:
 		_light.position = global_position + _sun_dir * SUN_DISTANCE
 		_light.look_at_from_position(_light.position, global_position, Vector3.UP)
@@ -138,6 +156,46 @@ func _build_disc() -> void:
 	_disc.mesh = mesh
 	_disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_disc)
+	_build_halo()
+
+
+## The halo: a radial-falloff billboard in additive blend, parented to the
+## disc so it rides the same celestial anchor and hides with the night ghost.
+func _build_halo() -> void:
+	if _disc == null or _disc.get_node_or_null("SunHalo") != null:
+		return
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.16, 0.42, 0.72, 1.0])
+	grad.colors = PackedColorArray([
+		Color(1.0, 1.0, 1.0, 1.0), Color(1.0, 0.97, 0.90, 0.70),
+		Color(1.0, 0.90, 0.74, 0.34), Color(1.0, 0.82, 0.60, 0.12),
+		Color(1.0, 0.78, 0.55, 0.0)])
+	var tex := GradientTexture2D.new()
+	tex.gradient = grad
+	tex.width = 128
+	tex.height = 128
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.0, 0.5)
+	_halo_mat = StandardMaterial3D.new()
+	_halo_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_halo_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_halo_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_halo_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	_halo_mat.billboard_keep_scale = true
+	_halo_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_halo_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	_halo_mat.disable_receive_shadows = true
+	_halo_mat.albedo_texture = tex
+	_halo_mat.albedo_color = Color(1.0, 0.86, 0.62, 0.55)
+	var quad := QuadMesh.new()
+	quad.size = Vector2(SUN_HALO_RADIUS * 2.0, SUN_HALO_RADIUS * 2.0)
+	quad.material = _halo_mat
+	_halo = MeshInstance3D.new()
+	_halo.name = "SunHalo"
+	_halo.mesh = quad
+	_halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_disc.add_child(_halo)
 
 
 func _build_light() -> void:

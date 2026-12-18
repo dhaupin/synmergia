@@ -66,6 +66,21 @@ const EMPTY_LIST_HINT: String = "The board fills in as dungeons are armed."
 func _scroll_lane() -> float:
 	return float(UIStyles.SCROLLBAR_WIDTH) + float(UIStyles.space("xs"))
 
+## The measured height a room button takes. The stock theme plate drew 39 px
+## at 1280x720, under the 44 px finger floor (the same defect the stable and
+## the plot board fixed), and the room verbs were the last ones still raw.
+func _verb_height() -> float:
+	return maxf(36.0, UIStyles.tap_floor())
+
+## A room verb that cannot be pressed still has to LOOK like a control. The
+## disabled plate is the palette's own panel factory over the dim rung, and
+## the label takes the disabled ink (the plot board's locked Buy does the same).
+func _dress_locked_button(btn: Button) -> void:
+	btn.add_theme_stylebox_override("disabled",
+		UIStyles.create_panel_style(UIStyles.COLORS.background_dark,
+			UIStyles.COLORS.border, 1, "sm", "xs"))
+	btn.add_theme_color_override("font_disabled_color", UIStyles.COLORS.text_disabled)
+
 
 ## A spacer of the scroll lane's width, at the end of a row line.
 func _lane_spacer(node_name: String, width: float) -> Control:
@@ -178,6 +193,7 @@ func _setup_content() -> void:
 	_leave_btn = create_accessible_button("Leave room", "Leave the room you are standing in")
 	_leave_btn.name = "LeaveRoomButton"
 	_leave_btn.theme_type_variation = "DangerButton"
+	_leave_btn.custom_minimum_size = Vector2(0.0, _verb_height())
 	_leave_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_leave_btn.pressed.connect(_on_leave_room)
 	_self_box.add_child(_leave_btn)
@@ -230,6 +246,9 @@ func _setup_content() -> void:
 	_status.text = STATUS_DEFAULT
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status.custom_minimum_size.x = WRAP_FLOOR
+	# A Join or Leave answer lands here, so a blind player hears it when the
+	# press returns instead of only on a walk back to the label.
+	UIStyles.set_live_region(_status, UIStyles.LIVE_ASSERTIVE)
 	main.add_child(_status)
 
 
@@ -353,11 +372,13 @@ func _build_row(r: Dictionary) -> Control:
 	var btn := create_accessible_button("Enter", "Join %s" % str(r.get("name", zone_id)))
 	btn.name = "JoinButton"
 	btn.size_flags_horizontal = Control.SIZE_SHRINK_END
+	btn.custom_minimum_size = Vector2(0.0, _verb_height())
 	var refusal: String = str(r.get("refusal", ""))
 	var in_room: bool = bool(r.get("in_room", false))
 	if in_room:
 		btn.text = "You are here"
 		btn.disabled = true
+		_dress_locked_button(btn)
 		UIStyles.apply_accessibility(btn, "You are here: %s" % str(r.get("name", zone_id)),
 			"You are standing in this room", Control.FOCUS_ALL)
 	elif refusal != "":
@@ -368,9 +389,13 @@ func _build_row(r: Dictionary) -> Control:
 		# in a live session). The room name and the refusal go with it.
 		btn.text = "Locked"
 		btn.disabled = true
+		_dress_locked_button(btn)
 		UIStyles.apply_accessibility(btn, "Locked: %s" % str(r.get("name", zone_id)),
 			refusal, Control.FOCUS_ALL)
 	else:
+		# The live forward verb wears the theme's PrimaryButton plate, the same
+		# one Ride and Buy wear (a raw Button read as a form field beside it).
+		btn.theme_type_variation = "PrimaryButton"
 		btn.pressed.connect(_on_join.bind(zone_id))
 	head.add_child(btn)
 	# The lane at the head's end keeps the button clear of the scroll bar.

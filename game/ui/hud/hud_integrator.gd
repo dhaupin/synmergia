@@ -17,6 +17,8 @@ const NotifKind = preload("res://core/notifications/notification_kind.gd").Notif
 const QuestMapPins = preload("res://core/world/quest_map_pins.gd")
 ## The places you own (house plot), read by both surfaces.
 const WorldAnchorPins = preload("res://core/world/world_anchor_pins.gd")
+## The party column's row shape + role rungs (one owner: party_frames.gd).
+const PartyFramesScript = preload("res://ui/components/party_frames.gd")
 ## Sky roads (updraft columns + ancient launchers) -> pins, shared by both
 ## surfaces.
 const SkyRoadPins = preload("res://core/world/sky_road_pins.gd")
@@ -37,6 +39,9 @@ var _mm: Node  # MenuManager
 var _action_bar: Node
 var _quick_access_bar: Node
 var _buff_bar: Node
+## The party column: rows come from PartyService + the members' live bodies.
+var _party_frames: Node
+var _party_accum: float = 0.0
 var _combat_log: Node
 var _target_frame: Node
 var _boss_health_bar: Node
@@ -99,6 +104,7 @@ func bind(hud: CanvasLayer) -> void:
 	_action_bar = _find("ActionBar")
 	_quick_access_bar = _find("QuickAccessBar")
 	_buff_bar = _find("BuffBar")
+	_party_frames = _find("PartyFrames")
 	_combat_log = _find("CombatLog")
 	_target_frame = _find("TargetFrame")
 	_boss_health_bar = _find("BossHealthBar")
@@ -188,6 +194,10 @@ func _connect_all() -> void:
 	# Buff/Debuff signals from the local player's AuraComponent.
 	# Use a call_deferred so PlayerManager.local_player is settled.
 	_bind_aura_signals()
+
+	# Party membership -> PartyFrames. PartyService owns who is in the party;
+	# nothing pushed its members into the HUD before this.
+	_bind_party_signals()
 
 	# ActionMenu -> handle trade, follow, inspect, etc.
 	if _action_menu and _action_menu.has_signal("action_selected") \
@@ -861,6 +871,12 @@ func _process(delta: float) -> void:
 		_refresh_region_pins()
 		# Arrival closes the loop the compass opened.
 		_check_tracked_arrival()
+	# The party column's live numbers (health, mana, distance) move without a
+	# signal, so it gets the same-ish clock as the roster markers: 2 Hz.
+	_party_accum += delta
+	if _party_accum >= PARTY_REFRESH_SEC:
+		_party_accum = 0.0
+		_refresh_party_frames()
 	# Feed the minimap (and the expanded map) with the local player position.
 	if _minimap == null or not _minimap.has_method("set_player_position"):
 		return
@@ -1375,6 +1391,110 @@ func _on_debuff_removed(debuff) -> void:
 	var id: String = str(debuff.effect_id) if debuff != null and "effect_id" in debuff else ""
 	if id != "":
 		_buff_bar.remove_buff(id)
+
+
+# == Party frames =========================================================
+
+## PartyFrames.update_party() had NO runtime caller: only tests pushed rows, so
+## a real party never drew a card and the combat log never docked. PartyService
+## owns membership; EntityService owns each member's live body. This binds the
+## party signals and rebuilds the rows on them, plus a 2 Hz refresh for the
+## numbers that change without a signal (health, mana, distance).
+const PARTY_REFRESH_SEC: float = 0.5
+
+func _bind_party_signals() -> void:
+	var ps := get_node_or_null("/root/PartyService")
+	if ps == null or _party_frames == null or not _party_frames.has_method("update_party"):
+		return
+	for sig_name in ["party_created", "party_disbanded", "player_joined_party",
+			"player_left_party", "party_member_updated", "leader_changed"]:
+		if ps.has_signal(sig_name) and not ps.get(sig_name).is_connected(_on_party_changed):
+			ps.get(sig_name).connect(_on_party_changed)
+	_refresh_party_frames()
+
+
+func _on_party_changed(_a = null, _b = null, _c = null) -> void:
+	_refresh_party_frames()
+
+
+## One member row in the shape PartyFrames renders. PartyService's own details
+## resolve the name, class and leader flag; the live numbers come from the
+## member's body in the world. A member with no body is shown offline rather
+## than hidden, so a disconnected friend still reads on the column.
+func _party_member_row(member_id: String, detail: Dictionary, party: Dictionary, me: Node) -> Dictionary:
+	var row := {
+		"player_id": member_id,
+		"name": str(detail.get("name", member_id)),
+		"class": str(detail.get("class", "Adventurer")),
+		"level": 1,
+		"health": 0,
+		"max_health": 0,
+		"mana": 0,
+		"max_mana": 0,
+		"role": int(PartyFramesScript.Role.DPS),
+		"distance": 0.0,
+		"is_leader": str(party.get("leader_id", "")) == member_id,
+		"online": false,
+	}
+	var es := get_node_or_null("/root/EntityService")
+	var ent = es.get_entity(member_id) if es != null and es.has_method("get_entity") else null
+	if ent == null or not is_instance_valid(ent):
+		return row
+	row["online"] = true
+	if "level" in ent:
+		row["level"] = int(ent.get("level"))
+	if "current_health" in ent:
+		row["health"] = int(ent.get("current_health"))
+	if "max_health" in ent:
+		row["max_health"] = int(ent.get("max_health"))
+	if "current_mana" in ent:
+		row["mana"] = int(ent.get("current_mana"))
+	if "max_mana" in ent:
+		row["max_mana"] = int(ent.get("max_mana"))
+	# Role comes from the member's class record through GameTier's one
+	# vocabulary, never a second table: TANK -> tank, HEALER -> healer, the
+	# rest -> DPS (the three rungs PartyFrames draws icons for).
+	var class_id := ""
+	if ent.has_method("_get_character_data"):
+		var cd = ent.call("_get_character_data")
+		if cd != null and "class_id" in cd:
+			class_id = str(cd.get("class_id"))
+	if class_id == "" and "character_class" in ent:
+		class_id = str(ent.get("character_class"))
+	if class_id != "":
+		var ds := get_node_or_null("/root/DataService")
+		var cls = ds.get_character_class(class_id) if ds != null and ds.has_method("get_character_class") else null
+		if cls != null and "role" in cls:
+			var raw_role: int = int(cls.get("role"))
+			if raw_role == 1:
+				row["role"] = int(PartyFramesScript.Role.TANK)
+			elif raw_role == 6:
+				row["role"] = int(PartyFramesScript.Role.HEALER)
+	if ent is Node3D and me is Node3D and ent != me:
+		row["distance"] = (ent as Node3D).global_position.distance_to((me as Node3D).global_position)
+	return row
+
+
+func _refresh_party_frames() -> void:
+	if _party_frames == null or not is_instance_valid(_party_frames) or not _party_frames.has_method("update_party"):
+		return
+	var rows: Array = []
+	var ps := get_node_or_null("/root/PartyService")
+	var my_id := _local_player_id()
+	if ps != null and my_id != "" and ps.has_method("get_player_party"):
+		var party: Dictionary = ps.get_player_party(my_id)
+		var members: Array = party.get("members", [])
+		if not members.is_empty():
+			var by_id := {}
+			if ps.has_method("get_party_member_details"):
+				for d in ps.get_party_member_details(str(party.get("id", ""))):
+					if d is Dictionary:
+						by_id[str(d.get("id", ""))] = d
+			var me := _local_player_ref()
+			for member_id in members:
+				var mid := str(member_id)
+				rows.append(_party_member_row(mid, by_id.get(mid, {}), party, me))
+	_party_frames.update_party(rows)
 
 
 # == Helpers ==============================================================

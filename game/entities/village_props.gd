@@ -27,6 +27,7 @@ extends RefCounted
 
 const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
 const PropCollider = preload("res://entities/prop_collider.gd")
+const BodyFinish = preload("res://core/world/body_finish.gd")
 
 ## The bout stone roster: (name, zone id, tint). zone ids are the
 ## data/zones .tres ids (the gateway law's target_lookup path).
@@ -287,6 +288,10 @@ static func _moongate(pname: String, pos: Vector3, dir: Vector3) -> Node3D:
 	gate.set("target_world", "moon")
 	gate.position = pos
 	_align_radial(gate, dir)
+	# Round 10: the gate's stone approach -- a low paving dais and two
+	# rune pylons flanking the slab (visual only; the gate law owns the
+	# slab, glow and blocking body).
+	_gate_approach(gate)
 	return gate
 
 
@@ -323,6 +328,10 @@ static func _stone_arch(gateway: Node3D, tint: Color) -> void:
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.albedo_color = tint.lerp(Color(0.52, 0.50, 0.47), 0.55)
 	mat.roughness = 0.85
+	var cap_mat: StandardMaterial3D = StandardMaterial3D.new()
+	cap_mat.albedo_color = (tint.lerp(Color(0.52, 0.50, 0.47), 0.55)).darkened(0.18)
+	cap_mat.roughness = 0.9
+	var rune_mat: StandardMaterial3D = _rune_mat(tint)
 	for side in [-1.0, 1.0]:
 		var leg: MeshInstance3D = MeshInstance3D.new()
 		var leg_mesh: BoxMesh = BoxMesh.new()
@@ -331,6 +340,15 @@ static func _stone_arch(gateway: Node3D, tint: Color) -> void:
 		leg.material_override = mat
 		leg.position = Vector3(side * 1.05, 1.6, 0.0)
 		gateway.add_child(leg)
+		# Round 10: stepped plinth, two banding courses and a capital.
+		_box(gateway, Vector3(side * 1.05, 0.13, 0.0), Vector3(0.9, 0.26, 0.9), cap_mat)
+		_box(gateway, Vector3(side * 1.05, 0.34, 0.0), Vector3(0.62, 0.16, 0.62), cap_mat)
+		_box(gateway, Vector3(side * 1.05, 1.55, 0.0), Vector3(0.52, 0.12, 0.52), cap_mat)
+		_box(gateway, Vector3(side * 1.05, 2.62, 0.0), Vector3(0.52, 0.12, 0.52), cap_mat)
+		_box(gateway, Vector3(side * 1.05, 2.94, 0.0), Vector3(0.64, 0.22, 0.64), cap_mat)
+		# Carved rune strip on the outer face of each leg.
+		_box(gateway, Vector3(side * 1.05, 1.3, 0.235), Vector3(0.14, 1.5, 0.03), rune_mat)
+		_box(gateway, Vector3(side * 1.05, 1.3, -0.235), Vector3(0.14, 1.5, 0.03), rune_mat)
 	var lintel: MeshInstance3D = MeshInstance3D.new()
 	var lintel_mesh: BoxMesh = BoxMesh.new()
 	lintel_mesh.size = Vector3(2.55, 0.5, 0.55)
@@ -338,6 +356,19 @@ static func _stone_arch(gateway: Node3D, tint: Color) -> void:
 	lintel.material_override = mat
 	lintel.position = Vector3(0.0, 3.35, 0.0)
 	gateway.add_child(lintel)
+	# Round 10: lintel capstone, keystone, tinted sigil plate and a flanking
+	# rune stele behind the arch.
+	_box(gateway, Vector3(0.0, 3.68, 0.0), Vector3(2.95, 0.22, 0.75), cap_mat)
+	_box(gateway, Vector3(0.0, 3.88, 0.0), Vector3(1.15, 0.2, 0.6), cap_mat)
+	var key := _box(gateway, Vector3(0.0, 3.5, 0.29), Vector3(0.48, 0.48, 0.06), rune_mat)
+	key.rotation.z = PI * 0.25
+	var key_back := _box(gateway, Vector3(0.0, 3.5, -0.29), Vector3(0.48, 0.48, 0.06), rune_mat)
+	key_back.rotation.z = PI * 0.25
+	_box(gateway, Vector3(-0.78, 3.38, 0.29), Vector3(0.56, 0.1, 0.03), rune_mat)
+	_box(gateway, Vector3(0.78, 3.38, 0.29), Vector3(0.56, 0.1, 0.03), rune_mat)
+	_box(gateway, Vector3(1.34, 0.62, -0.62), Vector3(0.42, 1.24, 0.32), mat)
+	_box(gateway, Vector3(1.34, 1.3, -0.62), Vector3(0.54, 0.14, 0.42), cap_mat)
+	_box(gateway, Vector3(1.34, 0.86, -0.44), Vector3(0.16, 0.6, 0.03), rune_mat)
 
 
 # ---- THE CONCORD SINK SHRINE (the Sigil Vault's home) ------------------
@@ -390,6 +421,60 @@ static func _concord_shrine(pname: String, pos: Vector3, dir: Vector3) -> Node3D
 	band.material_override = band_mat
 	band.position = Vector3(0, 4.9, 0)
 	shrine.add_child(band)
+	# Round 10: a stepped outer dais, four standing-stone ribs with cyan
+	# rune strips, and a bronze collar beneath the sigil band.
+	var step_mesh: MeshInstance3D = MeshInstance3D.new()
+	var sm: CylinderMesh = CylinderMesh.new()
+	sm.top_radius = 3.05
+	sm.bottom_radius = 3.3
+	sm.height = 0.22
+	step_mesh.mesh = sm
+	step_mesh.material_override = stone
+	step_mesh.position = Vector3(0, 0.11, 0)
+	shrine.add_child(step_mesh)
+	var rune_mat: StandardMaterial3D = StandardMaterial3D.new()
+	rune_mat.albedo_color = Color(0.42, 0.74, 0.82)
+	rune_mat.roughness = 0.6
+	rune_mat.emission_enabled = true
+	rune_mat.emission = Color(0.55, 0.85, 0.9)
+	rune_mat.emission_energy_multiplier = 0.9
+	for k in range(4):
+		var a: float = TAU * float(k) / 4.0 + PI * 0.25
+		var rx: float = cos(a) * 1.95
+		var rz: float = sin(a) * 1.95
+		var rib: MeshInstance3D = MeshInstance3D.new()
+		var rm: BoxMesh = BoxMesh.new()
+		rm.size = Vector3(0.34, 1.1, 0.26)
+		rib.mesh = rm
+		rib.material_override = stone
+		rib.position = Vector3(rx, 0.95, rz)
+		rib.rotation.y = -a + PI * 0.5
+		shrine.add_child(rib)
+		var plate: MeshInstance3D = MeshInstance3D.new()
+		var pm: BoxMesh = BoxMesh.new()
+		pm.size = Vector3(0.14, 0.74, 0.03)
+		plate.mesh = pm
+		plate.material_override = rune_mat
+		plate.position = Vector3(rx + cos(a) * 0.14, 0.98, rz + sin(a) * 0.14)
+		plate.rotation.y = -a + PI * 0.5
+		shrine.add_child(plate)
+	var collar: MeshInstance3D = MeshInstance3D.new()
+	var cm: TorusMesh = TorusMesh.new()
+	cm.inner_radius = 0.56
+	cm.outer_radius = 0.78
+	collar.mesh = cm
+	collar.material_override = stone
+	collar.position = Vector3(0, 4.42, 0)
+	shrine.add_child(collar)
+	for k in range(6):
+		var fa: float = TAU * float(k) / 6.0
+		var flute: MeshInstance3D = MeshInstance3D.new()
+		var fm: BoxMesh = BoxMesh.new()
+		fm.size = Vector3(0.09, 3.6, 0.09)
+		flute.mesh = fm
+		flute.material_override = stone
+		flute.position = Vector3(cos(fa) * 0.57, 2.6, sin(fa) * 0.57)
+		shrine.add_child(flute)
 	# The capstone: a low bronze lid over the band's base ring.
 	var cap: MeshInstance3D = MeshInstance3D.new()
 	var cap_mesh: CylinderMesh = CylinderMesh.new()
@@ -421,6 +506,53 @@ static func _concord_shrine(pname: String, pos: Vector3, dir: Vector3) -> Node3D
 
 # ---- SHARED HELPERS -----------------------------------------------------
 
+## Round 10: an emissive rune/sigil material derived from a prop's own tint.
+static func _rune_mat(tint: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = tint.lerp(Color(0.92, 0.9, 0.82), 0.35)
+	m.roughness = 0.55
+	m.emission_enabled = true
+	m.emission = tint
+	m.emission_energy_multiplier = 0.75
+	return m
+
+
+## Round 10: a plain box mesh at a local position (visual dress helper).
+static func _box(parent: Node3D, pos: Vector3, size: Vector3, mat: Material) -> MeshInstance3D:
+	var mi: MeshInstance3D = MeshInstance3D.new()
+	var mesh: BoxMesh = BoxMesh.new()
+	mesh.size = size
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.layers = BodyFinish.BODY_LAYER
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+
+## Round 10: the Moon Gate's stone approach: a low paving dais and two
+## flanking rune pylons. Added before the gate's own body exists, so the
+## gate's blocking slab and glow law are untouched.
+static func _gate_approach(gate: Node3D) -> void:
+	var stone := StandardMaterial3D.new()
+	stone.albedo_color = Color(0.58, 0.60, 0.62)
+	stone.roughness = 0.88
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.46, 0.48, 0.52)
+	dark.roughness = 0.9
+	var rune := _rune_mat(Color(0.72, 0.8, 0.98))
+	_box(gate, Vector3(0, 0.07, 0.55), Vector3(2.5, 0.14, 1.2), dark)
+	_box(gate, Vector3(0, 0.19, 0.42), Vector3(1.8, 0.12, 0.5), stone)
+	_box(gate, Vector3(0, 0.29, 0.3), Vector3(1.2, 0.1, 0.3), stone)
+	for sx in [-1.0, 1.0]:
+		_box(gate, Vector3(sx * 1.62, 0.12, 0.5), Vector3(0.72, 0.24, 0.72), dark)
+		_box(gate, Vector3(sx * 1.62, 0.86, 0.5), Vector3(0.42, 1.3, 0.42), stone)
+		_box(gate, Vector3(sx * 1.62, 1.54, 0.5), Vector3(0.56, 0.18, 0.56), dark)
+		var gem := _box(gate, Vector3(sx * 1.62, 1.78, 0.5), Vector3(0.3, 0.3, 0.3), rune)
+		gem.rotation.z = PI * 0.25
+		_box(gate, Vector3(sx * 1.62, 0.9, 0.72), Vector3(0.14, 0.72, 0.03), rune)
+		_box(gate, Vector3(sx * 1.62, 0.9, 0.28), Vector3(0.14, 0.72, 0.03), rune)
+	_box(gate, Vector3(0, 0.2, 1.08), Vector3(0.16, 0.06, 0.9), rune)
 ## Lay the node's basis radial-up at `dir`: up = the radial (the same
 ## tangent frame every authored install rides, matching
 ## starter_village._structure's basis law).
@@ -449,3 +581,34 @@ static func _glow_column(parent: Node3D, tint: Color) -> void:
 	ped.material_override = mat
 	ped.position = Vector3(0, 0.25, 0)
 	parent.add_child(ped)
+	# Round 10: broad footing step, gold collar ring and four rune blocks.
+	var stone := StandardMaterial3D.new()
+	stone.albedo_color = Color(0.58, 0.56, 0.52)
+	stone.roughness = 0.9
+	var step: MeshInstance3D = MeshInstance3D.new()
+	var step_mesh: CylinderMesh = CylinderMesh.new()
+	step_mesh.top_radius = 0.82
+	step_mesh.bottom_radius = 0.98
+	step_mesh.height = 0.18
+	step.mesh = step_mesh
+	step.material_override = stone
+	step.position = Vector3(0, 0.09, 0)
+	parent.add_child(step)
+	var ring: MeshInstance3D = MeshInstance3D.new()
+	var ring_mesh: TorusMesh = TorusMesh.new()
+	ring_mesh.inner_radius = 0.4
+	ring_mesh.outer_radius = 0.58
+	ring.mesh = ring_mesh
+	ring.material_override = _rune_mat(tint)
+	ring.position = Vector3(0, 0.53, 0)
+	parent.add_child(ring)
+	for k in range(4):
+		var a: float = TAU * float(k) / 4.0 + PI * 0.25
+		var blk: MeshInstance3D = MeshInstance3D.new()
+		var bm: BoxMesh = BoxMesh.new()
+		bm.size = Vector3(0.26, 0.22, 0.2)
+		blk.mesh = bm
+		blk.material_override = _rune_mat(tint)
+		blk.position = Vector3(cos(a) * 0.78, 0.3, sin(a) * 0.78)
+		blk.rotation.y = -a + PI * 0.5
+		parent.add_child(blk)

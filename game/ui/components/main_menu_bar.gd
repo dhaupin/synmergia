@@ -204,9 +204,27 @@ func _apply_frame_law() -> void:
 	var row_node: Control = get_node_or_null("MainMenuBar") as Control
 	if row_node != null:
 		var row_box: Rect2 = row_seat(inset, get_viewport_rect().size.x, chip)
+		# The minimap is a keep-out: its disk starts 4 px below the bar, so a
+		# full-width row parked the Setup chip on the disk's top-right rim
+		# (live 1280x720 frame). When the minimap is on screen, the row stops
+		# one gap left of it and the Setup chip sits clear of the widget.
+		var keepout: float = _minimap_keepout()
+		if keepout > row_box.position.x + 280.0:
+			row_box.size.x = minf(row_box.size.x, keepout - row_box.position.x)
 		row_node.position = row_box.position
 		row_node.size = row_box.size
 	_applying_frame = false
+
+## The right keep-out edge the sibling minimap needs, or 0 when no minimap is
+## on screen. Measured in viewport (canvas) pixels.
+func _minimap_keepout() -> float:
+	var host: Node = get_parent()
+	if host == null:
+		return 0.0
+	var map := host.get_node_or_null("Minimap") as Control
+	if map == null or not map.visible or map.size.x <= 1.0:
+		return 0.0
+	return map.get_global_rect().position.x - UIStyles.space("sm")
 
 func _setup_accessibility() -> void:
 	# Enable focus for keyboard navigation

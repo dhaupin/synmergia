@@ -20,6 +20,10 @@ const TAB_MIN: float = 36.0
 
 var _sections: VBoxContainer
 var _scroll: DragScroll
+## The mystery answer fields and Speak buttons, rebuilt with every refresh.
+## Their height is the LIVE finger floor, so they are re-read on every refresh
+## and on every window resize (the bank's law).
+var _floor_controls: Array = []
 
 
 func _ready() -> void:
@@ -54,6 +58,24 @@ func _setup_content() -> void:
 	_sections.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_sections.add_theme_constant_override("separation", UIStyles.space("sm"))
 	gutter.add_child(_sections)
+	# A pane built at boot on a small glass baked that glass's larger floor into
+	# its controls; back at 1280x720 they stayed overgrown. Re-read on resize.
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_refresh_floor):
+		vp.size_changed.connect(_refresh_floor)
+	if not resized.is_connected(_refresh_floor):
+		resized.connect(_refresh_floor)
+
+
+## Re-read the control floor from the live glass. Only a real change is
+## written, so the resize it asks for settles instead of looping.
+func _refresh_floor() -> void:
+	var floor_h: float = maxf(TAB_MIN, UIStyles.tap_floor())
+	for ctrl in _floor_controls:
+		if ctrl == null or not is_instance_valid(ctrl):
+			continue
+		if absf((ctrl as Control).custom_minimum_size.y - floor_h) > 0.5:
+			(ctrl as Control).custom_minimum_size.y = floor_h
 
 
 ## Rebuild every section from service truth. The Chronicle withholds
@@ -68,9 +90,11 @@ func refresh() -> void:
 		# the opened signal) used to leave two children with one name.
 		_sections.remove_child(child)
 		child.queue_free()
+	_floor_controls.clear()
 	_add_acts_section()
 	_add_mysteries_section()
 	_add_concord_hint()
+	_refresh_floor()
 
 
 ## ONE SECTION HEADING (the Sky Almanac's law): the gold accent on the label
@@ -191,7 +215,11 @@ func _add_mystery_card(mid: String, m) -> void:
 	input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	UIStyles.apply_accessibility(input, "Mystery answer",
 		"Type the answer to the riddle, then press Speak.")
+	# Enter in the answer field speaks the answer: the field used to ignore
+	# Enter, so a player who typed the answer and pressed Return saw nothing.
+	input.text_submitted.connect(_on_mystery_answer_entered.bind(mid, input))
 	row.add_child(input)
+	_floor_controls.append(input)
 
 	var btn := UIStyles.create_accessible_button("Speak", "Speak your answer",
 		"Submit your answer to this mystery.")
@@ -200,6 +228,7 @@ func _add_mystery_card(mid: String, m) -> void:
 	btn.custom_minimum_size.y = floor_h
 	btn.pressed.connect(_on_mystery_submit.bind(mid, input))
 	row.add_child(btn)
+	_floor_controls.append(btn)
 
 	_sections.add_child(HSeparator.new())
 
@@ -215,6 +244,11 @@ func _observer_id() -> String:
 			if not eid.is_empty():
 				return eid
 	return "chronicle_reader"
+
+
+## Enter in the answer field is the same door as the Speak button.
+func _on_mystery_answer_entered(_text: String, mystery_id: String, input: LineEdit) -> void:
+	_on_mystery_submit(mystery_id, input)
 
 
 ## An attempt was spoken: route through ActsService truth, then

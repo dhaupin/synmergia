@@ -236,6 +236,8 @@ func _create_timer() -> void:
 
 func _create_mechanic_icon(mechanic_type: String, tooltip: String) -> TextureRect:
 	var icon := TextureRect.new()
+	icon.name = "MechanicIcon_%s" % mechanic_type.to_lower()
+	UIStyles.apply_accessibility(icon, tooltip, "Boss mechanic")
 	var icon_px: int = int(UIStyles.space("xl"))
 	icon.custom_minimum_size = Vector2(icon_px, icon_px)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -244,15 +246,21 @@ func _create_mechanic_icon(mechanic_type: String, tooltip: String) -> TextureRec
 	icon.focus_mode = Control.FOCUS_ALL
 	icon.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 
-	# Use IconResolver to get appropriate icon
+	# Ask only for a texture that ships. The mechanics folder is not authored, so
+	# a blind IconResolver.get_icon_for_path() logged a missing-resource error on
+	# every icon AND answered its grey fallback, which made the meaning-colour
+	# square below dead code: SPREAD, STACK, INTERRUPT and DODGE all drew the
+	# same grey. Now a missing texture takes the palette's meaning colour.
 	var icon_path := "res://ui/textures/mechanics/%s.png" % mechanic_type.to_lower()
-	var texture := IconResolver.get_icon_for_path(icon_path)
-	if texture:
+	var texture: Texture2D = null
+	if ResourceLoader.exists(icon_path):
+		texture = IconResolver.get_icon_for_path(icon_path)
+	if texture != null:
 		icon.texture = texture
 	else:
 		# Fallback: a square in the palette's MEANING colour for the mechanic.
 		var tint: Color = UIStyles.COLORS.text_secondary
-		match mechanic_type:
+		match mechanic_type.to_upper():
 			"SPREAD":
 				tint = UIStyles.COLORS.success
 			"STACK":

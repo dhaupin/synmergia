@@ -197,6 +197,18 @@ func _run() -> void:
 				if c.is_equal_approx(Color(0.82, 0.80, 0.74)) or c.is_equal_approx(Color(0.62, 0.30, 0.22)):
 					stripes[m] = true
 	_check(stripes.size() == 2, "the store's awning carries both canvas stripes (%d)" % stripes.size())
+	# 4c HARBOR DRESS: the pier carries the rope rails, piling caps, coils and
+	# the head davit, so a pass that strips the harbor back to bare planks fails.
+	var harbor: Node3D = village.get_node_or_null("HarborDock") as Node3D
+	var harbor_meshes: int = harbor.find_children("*", "MeshInstance3D", true, false).size() if harbor != null else 0
+	_check(harbor != null and harbor_meshes >= 270,
+		"the harbor carries its pier dress (rail posts, ropes, coils, davit: %d meshes)" % harbor_meshes)
+	var coils: int = 0
+	if harbor != null:
+		for mi in harbor.find_children("*", "MeshInstance3D", true, false):
+			if (mi as MeshInstance3D).mesh is TorusMesh:
+				coils += 1
+	_check(coils >= 4, "the pier carries coiled rope rings and the davit sheave (%d tori)" % coils)
 
 	# 5 REFUSAL
 	schema.uninstall()

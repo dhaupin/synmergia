@@ -7,10 +7,12 @@
 // 1 = 2 m deep and beyond). The global shell has no vertex colour, and
 // u_local_sheet = 0 makes it read deep everywhere.
 //
-// Look: two TIME-scrolling ripple fields perturb the world normal;
-// Fresnel mixes shallow_color -> deep_color towards sky_color at grazing;
-// a sun glint from sun_dir/sun_color; a broken foam band where the local
-// depth crosses the shore; ALPHA from u_alpha (foam is more opaque).
+// Look: three TIME-scrolling ripple trains plus a near-field detail wave
+// perturb the world normal; Fresnel mixes shallow_color -> deep_color
+// towards sky_color at grazing, with a subtle shallow shimmer; a sharp sun
+// glint (and a fine sparkle) from sun_dir/sun_color; a broken foam band
+// where the local depth crosses the shore that pulses in and out like a
+// swash line (u_foam_pulse); ALPHA from u_alpha (foam is more opaque).
 shader_type spatial;
 render_mode blend_mix, cull_back, depth_draw_never, specular_schlick_ggx;
 
@@ -24,6 +26,8 @@ uniform float u_alpha : hint_range(0.0, 1.0) = 0.62;
 uniform float u_local_sheet : hint_range(0.0, 1.0) = 0.0;
 uniform float u_wave_scale : hint_range(0.05, 8.0) = 1.0;
 uniform float u_foam_width : hint_range(0.0, 1.0) = 0.18;
+uniform float u_foam_pulse : hint_range(0.0, 1.0) = 0.35;
+uniform float u_wave_detail : hint_range(0.0, 1.5) = 0.6;
 
 varying vec3 v_ppos;
 varying vec3 v_wn;
@@ -46,14 +50,15 @@ float _vnoise(vec2 p) {
 	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 
-// The ripple height field: two crossing wave trains and two noise octaves,
+// The ripple height field: three crossing wave trains and one noise octave,
 // all drifting with TIME (a sum of sines plus value noise stays GPU cheap
 // and needs no texture).
 float _ripple(vec2 p, float t) {
 	float a = sin(p.x * 1.0 + p.y * 0.35 + t * 1.3) * 0.50;
 	float b = sin(p.x * -0.45 + p.y * 1.1 - t * 1.0) * 0.35;
-	float c = _vnoise(p * 1.7 + vec2(t * 0.25, -t * 0.18)) * 0.75;
-	return a + b + c;
+	float c = sin(p.x * 1.85 - p.y * 1.45 + t * 1.9) * 0.22;
+	float d = _vnoise(p * 1.7 + vec2(t * 0.25, -t * 0.18)) * 0.75;
+	return a + b + c + d;
 }
 
 void vertex() {
@@ -98,7 +103,13 @@ void fragment() {
 	// and never aliases into streaked white noise.
 	float rfade = 1.0 - smoothstep(120.0, 900.0, v_vdist);
 	vec2 g = vec2(hx - h0, hz - h0) / e * (0.075 * calm) * mix(0.18, 1.0, rfade);
-	wn = normalize(wn - tx * g.x - tz * g.y);
+	// Near-field detail wave: a cheap analytic pair of high-frequency sines
+	// breaks up the broad ripple at close range and fades out by 260 m.
+	float dfade = 1.0 - smoothstep(40.0, 260.0, v_vdist);
+	float ddx = cos(p.x * 3.1 + p.y * 1.7 + t * 2.6);
+	float ddz = cos(p.y * 3.4 - p.x * 0.9 - t * 2.1);
+	vec2 gd = vec2(ddx, ddz) * (0.028 * clamp(u_wave_detail, 0.0, 1.5) * dfade * calm);
+	wn = normalize(wn - tx * (g.x + gd.x) - tz * (g.y + gd.y));
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 	vec3 V = normalize(VIEW);
 	float ndv = clamp(dot(NORMAL, V), 0.0, 1.0);
@@ -106,6 +117,10 @@ void fragment() {
 	float d = clamp(v_depth, 0.0, 1.0);
 	// Depth colour: shallow turquoise near the shore, deep blue beyond.
 	vec3 body = mix(shallow_color.rgb, deep_color.rgb, smoothstep(0.05, 0.85, d));
+	// Shallow shimmer: the ripple height nudges the turquoise near the shore
+	// so the shallows breathe without another texture fetch.
+	float shimmer = clamp(h0 * 0.10, -0.05, 0.05) * (1.0 - smoothstep(0.0, 0.5, d));
+	body += shallow_color.rgb * shimmer;
 	// Fresnel sky tint at grazing angles: kept as a sheen over the water body
 	// so the sea keeps its blue in a far, low-eye view.
 	vec3 col = mix(body, sky_color.rgb, clamp(0.03 + fres * 0.42, 0.0, 0.50));
@@ -113,12 +128,19 @@ void fragment() {
 	vec3 sv = normalize((VIEW_MATRIX * vec4(normalize(sun_dir), 0.0)).xyz);
 	float sd = max(dot(sv, NORMAL), 0.0);
 	float spec = pow(max(dot(reflect(-sv, NORMAL), V), 0.0), 170.0);
-	col += sun_color.rgb * (spec * 1.1 + pow(sd, 6.0) * 0.03);
-	// Shoreline foam: a broken band where the local depth is near zero.
-	float band = 1.0 - smoothstep(0.0, max(u_foam_width, 0.001), d);
-	float fn = _vnoise(p * 4.0 + vec2(t * 0.45, t * 0.20));
+	float spec2 = pow(max(dot(reflect(-sv, NORMAL), V), 0.0), 420.0);
+	col += sun_color.rgb * (spec * 1.1 + spec2 * 0.55 + pow(sd, 6.0) * 0.03);
+	// Shoreline foam: a broken band where the local depth is near zero. The
+	// band width pulses in and out like a swash line, with a thin foam lip
+	// riding its outer edge.
+	float pulse = 0.5 + 0.5 * sin(t * 0.85 + wuv.x * 0.18 + wuv.y * 0.14);
+	float reach = max(u_foam_width * (0.85 + 0.55 * pulse * clamp(u_foam_pulse, 0.0, 1.0)), 0.001);
+	float band = 1.0 - smoothstep(0.0, reach, d);
+	float fn = _vnoise(p * 4.0 + vec2(t * 0.45 + pulse * 0.35, t * 0.20));
 	float fn2 = _vnoise(p * 9.5 - vec2(t * 0.60, -t * 0.30));
 	float foam = clamp(band * (0.45 + 0.85 * fn * (0.6 + 0.4 * fn2)), 0.0, 1.0);
+	float lip = smoothstep(reach * 0.55, reach * 0.85, d) * (1.0 - smoothstep(reach * 0.85, reach * 1.06, d));
+	foam = clamp(foam + lip * 0.30 * clamp(u_foam_pulse, 0.0, 1.0) * (0.5 + 0.5 * fn2) * (1.0 - smoothstep(0.85, 1.0, d)), 0.0, 1.0);
 	col = mix(col, foam_color.rgb, foam * 0.9);
 	ALBEDO = col;
 	ROUGHNESS = mix(0.08, 0.55, foam);

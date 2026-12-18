@@ -67,6 +67,15 @@ func _init() -> void:
 		shader_src.contains("uniform float u_biome_tint") and shader_src.contains("uniform float u_wet_darken")
 		and shader_src.contains("albedo.rgb *= mix(vec3(1.0), tint_rgb, u_biome_tint);")
 		and shader_src.contains("albedo.rgb *= 1.0 - u_wet_darken * wet;"))
+	_check("shader: crag strata adds warm/cool mineral banding (u_strata_tint)",
+		shader_src.contains("uniform float u_strata_tint") and shader_src.contains("vec3 strata_tone = mix(vec3(0.93, 0.98, 1.07), vec3(1.09, 1.01, 0.91), band);")
+		and shader_src.contains("albedo.rgb *= mix(vec3(1.0), strata_tone, crag * u_strata_tint);"))
+	_check("shader: snow sparkle is noise-based and distance-faded (u_snow_sparkle)",
+		shader_src.contains("uniform float u_snow_sparkle") and shader_src.contains("float sparkle = smoothstep(0.62, 0.92, sparkle_a * 0.6 + sparkle_b * 0.4);")
+		and shader_src.contains("albedo.rgb *= 1.0 + sparkle * snow_amt * u_snow_sparkle * snow_fade * 0.35;"))
+	_check("shader: snow cover varies roughness and wetness lifts a soft sheen",
+		shader_src.contains("uniform float u_wet_sheen") and shader_src.contains("float snow_rough = mix(0.88, 0.72, snow_amt)")
+		and shader_src.contains("SPECULAR = clamp(0.2 + wet * u_wet_sheen * 0.45, 0.0, 0.75);"))
 	_check("shader: layer normals are gated by u_layer_normals (HIGH tier only)",
 		shader_src.contains("uniform float u_layer_normals") and shader_src.contains("if (u_layer_normals > 0.001"))
 	_check("shader: WebGL2 safe (no depth/screen textures, no sampler arrays)",
@@ -112,6 +121,8 @@ func _init() -> void:
 	# THE AAA SKIN CONTRACT (labs/prd-terrain-aaa.md 3.1/3.4): the clipmap
 	# binds the new layer textures, the skin tier uniforms, and writes the
 	# litter/scree weights (UV) and the biome tint (CUSTOM0).
+	_check("shader: parses and exposes the strata/snow/wet polish uniforms",
+		uniform_names.has("u_strata_tint") and uniform_names.has("u_snow_sparkle") and uniform_names.has("u_wet_sheen"))
 	_check("shader: parses and exposes the AAA skin uniforms",
 		uniform_names.has("u_layer_normals") and uniform_names.has("u_biome_tint")
 		and uniform_names.has("u_wet_darken") and uniform_names.has("u_height_blend")

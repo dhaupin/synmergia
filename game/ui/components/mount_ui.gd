@@ -184,6 +184,9 @@ func _setup_content() -> void:
 	_status_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_status_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	_status_label.visible = false
+	# The stable's answer to Ride or Buy lands here, so a blind player hears a
+	# refusal (or a purchase) when it arrives, not only on a walk back to it.
+	UIStyles.set_live_region(_status_label, UIStyles.LIVE_ASSERTIVE)
 	main.add_child(_status_label)
 
 	refresh()
@@ -267,7 +270,9 @@ func _row_button(btn_name: String, text: String, variation: String) -> Button:
 	btn.theme_type_variation = variation
 	btn.size_flags_horizontal = Control.SIZE_SHRINK_END
 	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	btn.custom_minimum_size = Vector2(ACTION_BTN_W, UIStyles.tap_floor())
+	# The finger floor, with the 36 px canvas minimum every other pane uses:
+	# on a window much larger than the canvas the raw floor drops under it.
+	btn.custom_minimum_size = Vector2(ACTION_BTN_W, maxf(36.0, UIStyles.tap_floor()))
 	return btn
 
 

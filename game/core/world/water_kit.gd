@@ -219,7 +219,8 @@ func build_corridor(parent: Node3D, volume, style: Dictionary = {}) -> MeshInsta
 ## same uniform set. Returns null when the shader is missing (callers keep
 ## the StandardMaterial look). `style` keys: albedo (the volume look),
 ## deep_color, shallow_color, sky_color, foam_color, sun_color, sun_dir,
-## alpha, u_wave_scale, u_foam_width, u_local_sheet.
+## alpha, u_wave_scale, u_foam_width, u_foam_pulse, u_wave_detail,
+## u_local_sheet.
 const SEA_SHADER_PATH := "res://data/shaders/sea_water.gdshader"
 
 static func sea_shader_material(style: Dictionary = {}) -> ShaderMaterial:
@@ -245,6 +246,8 @@ static func sea_shader_material(style: Dictionary = {}) -> ShaderMaterial:
 	mat.set_shader_parameter("u_local_sheet", clampf(float(style.get("u_local_sheet", 0.0)), 0.0, 1.0))
 	mat.set_shader_parameter("u_wave_scale", float(style.get("u_wave_scale", 1.0)))
 	mat.set_shader_parameter("u_foam_width", clampf(float(style.get("u_foam_width", 0.18)), 0.0, 1.0))
+	mat.set_shader_parameter("u_foam_pulse", clampf(float(style.get("u_foam_pulse", 0.35)), 0.0, 1.0))
+	mat.set_shader_parameter("u_wave_detail", clampf(float(style.get("u_wave_detail", 0.6)), 0.0, 1.5))
 	return mat
 
 

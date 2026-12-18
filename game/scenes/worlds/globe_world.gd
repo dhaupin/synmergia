@@ -219,6 +219,7 @@ var _boot_start_ms: int = 0
 func _bt(label: String) -> void:
 	if OS.get_environment("BOOT_TRACE") == "1":
 		print("[boottrace] %s @ %d ms" % [label, Time.get_ticks_msec() - _boot_start_ms])
+
 ## The truth line itself (built into the playable HUD CanvasLayer).
 var _truth_label: Label = null
 
@@ -477,6 +478,19 @@ func _world_data():
 ## origin (small float32 magnitude) while the planet geometry is
 ## unchanged. The player's planet_center reference is re-read from the
 ## moved world_root; nothing else needs to know.
+## ONE push for the planet frame: the clipmap's shader and the ocean's radial
+## volumes (the moon crater pool, the Sundered sea, the river corridors) read
+## the same centre. A rebase that moves the world root must move BOTH, or the
+## stale origin lets the moon pool claim the cove (measured: a body 981 m
+## from the origin read 206 m deep in `ocean_lunar_crater` and floated up).
+func _push_planet_center() -> void:
+	if clipmap != null and clipmap.has_method("set_planet_center"):
+		clipmap.set_planet_center(planet_center)
+	var os = get_node_or_null("/root/OceanService")
+	if os != null and os.has_method("set_planet_center"):
+		os.set_planet_center(planet_center)
+
+
 func _maybe_shift_world() -> void:
 	if player == null:
 		return
@@ -487,8 +501,7 @@ func _maybe_shift_world() -> void:
 	# the world origin...
 	world_root.position -= offset
 	planet_center = world_root.position
-	if clipmap != null and clipmap.has_method("set_planet_center"):
-		clipmap.set_planet_center(planet_center)
+	_push_planet_center()
 	# ...and move the player body by the SAME delta. The body's own
 	# transform is exactly what floating origin fixes (measured: at
 	# |r| ~20 km the body's float32 integration stalls locomotion even
@@ -568,6 +581,9 @@ func _exit_tree() -> void:
 	var clipmap = get("clipmap")
 	if clipmap != null and clipmap.has_method("async_shutdown"):
 		clipmap.async_shutdown()
+	var os = get_node_or_null("/root/OceanService")
+	if os != null and os.has_method("set_planet_center"):
+		os.set_planet_center(Vector3.ZERO)
 
 func _setup_clipmap() -> void:
 	if not stream_terrain:
@@ -586,8 +602,7 @@ func _setup_clipmap() -> void:
 	clipmap = load("res://scenes/worlds/globe_clipmap.gd").new()
 	clipmap.configure(planet_radius, 7.0, world_root)
 	clipmap.terrain_on = true
-	if clipmap.has_method("set_planet_center"):
-		clipmap.set_planet_center(planet_center)
+	_push_planet_center()
 	clipmap.update(_spawn_dir() * planet_radius)
 	clipmap.build_all()
 	# SPAWN MESH GATE (round 10): the boot must be able to SEE its own

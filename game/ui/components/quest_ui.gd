@@ -90,6 +90,28 @@ var _tab_buttons: Array = []
 ## Before this a click filled the detail column but every row looked the
 ## same -- the list gave no sign of which quest was on the right.
 var _quest_group: ButtonGroup = null
+## The detail column's action buttons (Accept / Turn In / Abandon). They are
+## rebuilt with every detail repaint, so they are tracked here and re-read the
+## live tap floor on every open and window resize.
+var _action_buttons: Array = []
+
+## One action button for the quest detail: the theme variation paints it, the
+## focus ring is the shared one, and its height is the live finger floor. The
+## buttons used to lean on the theme's 36 px minimum and sat under the 44 px
+## floor on a 1280x720 glass.
+func _action_floor() -> float:
+	return maxf(TAB_MIN, UIStyles.tap_floor())
+
+func _make_action_button(text: String, variation: String, on_pressed: Callable) -> Button:
+	var btn := Button.new()
+	btn.text = text
+	btn.theme_type_variation = variation
+	btn.focus_mode = Control.FOCUS_ALL
+	btn.custom_minimum_size.y = _action_floor()
+	btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
+	btn.pressed.connect(on_pressed)
+	_action_buttons.append(btn)
+	return btn
 
 func _ready() -> void:
 	if mode == Mode.TRACKER:
@@ -460,6 +482,11 @@ func _refresh_floor_sizes() -> void:
 		for child in _quest_list.get_children():
 			if child is Button and is_instance_valid(child):
 				(child as Button).custom_minimum_size.y = row_h
+	var action_h: float = _action_floor()
+	for btn in _action_buttons:
+		if btn != null and is_instance_valid(btn):
+			if absf((btn as Button).custom_minimum_size.y - action_h) > 0.5:
+				(btn as Button).custom_minimum_size.y = action_h
 
 
 func _on_open() -> void:
@@ -811,6 +838,7 @@ func _mark_selected_row() -> void:
 
 func _show_quest_detail(quest_id: String) -> void:
 	_clear_children(_quest_detail)
+	_action_buttons.clear()
 
 	var pmq := _pm()
 	var local_id: String = str(pmq.local_player.entity_id) if pmq and pmq.local_player else ""
@@ -897,9 +925,11 @@ func _show_quest_detail(quest_id: String) -> void:
 		UIStyles.apply_accessibility(rewards_row, "Reward", reward_text, Control.FOCUS_NONE)
 		_quest_detail.add_child(rewards_row)
 
-	# State-specific actions
+	# State-specific actions. The row takes the live finger floor (it carried a
+	# hard-coded 40 px literal), and every button in it is built at that floor.
 	var action_container := HBoxContainer.new()
-	action_container.custom_minimum_size.y = 40
+	action_container.name = "QuestActions"
+	action_container.custom_minimum_size.y = _action_floor()
 	_quest_detail.add_child(action_container)
 
 	# What the journal may do, from ONE law (journal_action): a quest with an
@@ -908,12 +938,8 @@ func _show_quest_detail(quest_id: String) -> void:
 	# granted by the world, so the journal keeps its button.
 	var action := journal_action(data, state)
 	if action == "accept":
-		var accept_btn := Button.new()
-		accept_btn.text = "Accept Quest"
-		accept_btn.theme_type_variation = "PrimaryButton"
-		accept_btn.focus_mode = Control.FOCUS_ALL
-		accept_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
-		accept_btn.pressed.connect(_on_accept_quest.bind(quest_id))
+		var accept_btn := _make_action_button("Accept Quest", "PrimaryButton",
+			_on_accept_quest.bind(quest_id))
 		action_container.add_child(accept_btn)
 	elif action.begins_with("giver:"):
 		var giver_row := Label.new()
@@ -930,12 +956,8 @@ func _show_quest_detail(quest_id: String) -> void:
 		UIStyles.apply_accessibility(giver_row, "Quest giver", giver_row.text, Control.FOCUS_NONE)
 		action_container.add_child(giver_row)
 	elif action == "turn_in":
-		var turn_in_btn := Button.new()
-		turn_in_btn.text = "Turn In"
-		turn_in_btn.theme_type_variation = "GoldButton"
-		turn_in_btn.focus_mode = Control.FOCUS_ALL
-		turn_in_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
-		turn_in_btn.pressed.connect(_on_turn_in_quest.bind(quest_id))
+		var turn_in_btn := _make_action_button("Turn In", "GoldButton",
+			_on_turn_in_quest.bind(quest_id))
 		action_container.add_child(turn_in_btn)
 	elif action.begins_with("turn_in:"):
 		var where_row := Label.new()
@@ -948,12 +970,8 @@ func _show_quest_detail(quest_id: String) -> void:
 		UIStyles.apply_accessibility(where_row, "Turn in to", where_row.text, Control.FOCUS_NONE)
 		action_container.add_child(where_row)
 	elif state == QuestData.QuestState.IN_PROGRESS:
-		var abandon_btn := Button.new()
-		abandon_btn.text = "Abandon"
-		abandon_btn.theme_type_variation = "DangerButton"
-		abandon_btn.focus_mode = Control.FOCUS_ALL
-		abandon_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
-		abandon_btn.pressed.connect(_on_abandon_quest.bind(quest_id))
+		var abandon_btn := _make_action_button("Abandon", "DangerButton",
+			_on_abandon_quest.bind(quest_id))
 		action_container.add_child(abandon_btn)
 
 ## The reward row states what the TURN-IN PAYS.
@@ -1063,6 +1081,7 @@ func reward_lines(data: QuestData) -> Array[String]:
 
 func _show_empty_detail() -> void:
 	_clear_children(_quest_detail)
+	_action_buttons.clear()
 
 	_quest_detail.add_child(_make_empty_state("Select a quest",
 		"Pick a quest on the left to see its objectives, rewards and actions.",

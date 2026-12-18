@@ -192,6 +192,9 @@ func _build_terrain() -> void:
 	_clipmap = ClipmapScript.new()
 	_clipmap.configure(planet_radius, 7.0, world_root, _provider, TILE_LIFT)
 	_clipmap.set_planet_center(planet_center)
+	var os = get_node_or_null("/root/OceanService")
+	if os != null and os.has_method("set_planet_center"):
+		os.set_planet_center(planet_center)
 	_clipmap.terrain_on = true
 	_clipmap.build_all()
 	_pad = SurfacePadScript.new()
