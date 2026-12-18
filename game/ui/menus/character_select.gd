@@ -1,5 +1,14 @@
 ## CharacterSelect - Species and class selection screen
 ## Uses UIStyles for consistent theming
+##
+## Pass 10 (AAA polish): both step headers wear the shared TitleLabel variation
+## (gold title rung, no per-call font/colour overrides), the species cards are
+## PrimaryButton CTAs at the tap floor while class cards stay GhostButton until
+## picked, the picked class card draws a gold-bordered sheet and its button
+## reads "Selected", the bottom bar carries a "Change Species" GhostButton once
+## a species is chosen (the only way back to the species strip before was to
+## leave the screen), and the selection summary is a live region that speaks
+## the exact species + class Enter World will create.
 extends Control
 const UIStyles = preload("res://ui/components/ui_styles.gd")
 const PersistenceStore = preload("res://adapters/persistence/persistence_store.gd")
@@ -41,6 +50,9 @@ var _class_header: Label = null
 ## nothing on screen except the far-away Enter World button, so a player (and a
 ## reviewer reading a frame) could not tell what was selected.
 var _selection_summary: Label = null
+## The way back to the species strip from a class pick: shown only while the
+## class cards are on screen (bottom bar, beside Back).
+var _change_species_btn: Button = null
 
 signal character_confirmed(data: CharacterData)
 
@@ -81,7 +93,12 @@ func _ready() -> void:
 	if UIStyles:
 		UIStyles.apply_accessibility(back_button, "Back to lobby", "Returns to the character lobby without creating")
 		UIStyles.apply_accessibility(play_button, "Enter World", "Creates the chosen character and enters the world immediately")
+	# The step header owns the shared gold title variation instead of the scene's
+	# 16 px muted override.
+	if has_node("SpeciesLabel"):
+		UIStyles.apply_panel_title($SpeciesLabel)
 	_ensure_selection_summary()
+	_ensure_change_species_button()
 	_load_species()
 
 
@@ -109,7 +126,49 @@ func _ensure_selection_summary() -> void:
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(label)
 	_selection_summary = label
+	# A polite live region: the choice is spoken as it changes.
+	UIStyles.set_live_region(_selection_summary)
 	_refresh_selection_summary()
+
+
+## The bottom-bar door back to the species strip. Shown only while a species
+## is chosen and the class cards are on screen (slots beside Back, same band).
+func _ensure_change_species_button() -> void:
+	if _change_species_btn != null and is_instance_valid(_change_species_btn):
+		return
+	var btn := Button.new()
+	btn.name = "ChangeSpeciesButton"
+	btn.text = "Change Species"
+	btn.theme_type_variation = "GhostButton"
+	btn.anchor_left = 0.0
+	btn.anchor_right = 0.0
+	btn.anchor_top = 1.0
+	btn.anchor_bottom = 1.0
+	btn.offset_left = 220.0
+	btn.offset_right = 400.0
+	btn.offset_top = -76.0
+	btn.offset_bottom = -12.0
+	btn.custom_minimum_size = Vector2(180.0, 64.0)
+	btn.focus_mode = Control.FOCUS_ALL
+	UIStyles.apply_font_rung(btn, "label")
+	UIStyles.apply_accessibility(btn, "Change Species", "Go back to the species list")
+	btn.pressed.connect(_on_change_species_pressed)
+	btn.visible = false
+	add_child(btn)
+	_change_species_btn = btn
+
+
+## Back to the species strip: the species and class picks both reset, so Enter
+## World cannot send a class that belongs to a species no longer shown.
+func _on_change_species_pressed() -> void:
+	selected_species_id = ""
+	selected_species = null
+	selected_class_id = ""
+	selected_class = null
+	selected_body_type = "male"
+	play_button.disabled = true
+	_refresh_selection_summary()
+	_load_species()
 
 
 ## The summary reads the SELECTION state, never a second copy of it.
@@ -135,9 +194,16 @@ func _refresh_selection_summary() -> void:
 func _load_species() -> void:
 	for child in species_container.get_children():
 		child.queue_free()
-	# The static SPECIES header belongs to this view only.
+	# The class step owns its header label and body picker; the species step
+	# frees both so a return draws no stale class header or body tabs.
 	if _class_header != null and is_instance_valid(_class_header):
-		_class_header.visible = false
+		_class_header.queue_free()
+	_class_header = null
+	if _presentation_row != null and is_instance_valid(_presentation_row):
+		_presentation_row.queue_free()
+	_presentation_row = null
+	if _change_species_btn != null and is_instance_valid(_change_species_btn):
+		_change_species_btn.visible = false
 	if has_node("SpeciesLabel"):
 		$SpeciesLabel.visible = true
 
@@ -156,6 +222,25 @@ func _load_species() -> void:
 		species_container.add_child(card)
 		card.species_selected.connect(_on_species_card_selected)
 		card.setup(sp)
+		_dress_species_card(card)
+
+
+## The species card's action is the card's whole CTA: PrimaryButton at the tap
+## floor (the scene authored a GhostButton for both card kinds).
+func _dress_species_card(card: Control) -> void:
+	var btn := card.get_node_or_null("Margin/VBox/SelectBtn") as Button
+	if btn != null:
+		btn.theme_type_variation = "PrimaryButton"
+		btn.custom_minimum_size.y = maxf(36.0, UIStyles.tap_floor())
+
+
+## The class card's action is the secondary "Select" stop until picked; the
+## picked one is promoted by _on_class_selected.
+func _dress_class_card(card: Control) -> void:
+	var btn := card.get_node_or_null("Margin/VBox/SelectBtn") as Button
+	if btn != null:
+		btn.theme_type_variation = "GhostButton"
+		btn.custom_minimum_size.y = maxf(36.0, UIStyles.tap_floor())
 
 
 func _on_species_card_selected(species_id: String) -> void:
@@ -188,11 +273,13 @@ func _show_class_selection() -> void:
 		_class_header.queue_free()
 
 	var label := Label.new()
-	label.text = "CHOOSE A CLASS  ·  " + selected_species.display_name.to_upper()
+	label.name = "ClassHeader"
+	label.text = "CHOOSE A CLASS  -  " + selected_species.display_name.to_upper()
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
-	label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+	UIStyles.apply_panel_title(label)
 	_class_header = label
+	if _change_species_btn != null and is_instance_valid(_change_species_btn):
+		_change_species_btn.visible = true
 	list_container.add_child(label)
 	# The list starts with a flexible spacer, so the header and cards sit
 	# after it and the whole group stays centred when it fits.
@@ -213,6 +300,7 @@ func _show_class_selection() -> void:
 		species_container.add_child(card)
 		card.class_selected.connect(_on_class_selected)
 		card.setup(cls, selected_species)
+		_dress_class_card(card)
 
 	_prefit_class_strip()
 	_strip_generation += 1
@@ -484,13 +572,16 @@ func _announce_class_overflow() -> void:
 		hint = Label.new()
 		hint.name = "ClassOverflowHint"
 		hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		hint.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
+		hint.theme_type_variation = "CaptionLabel"
 		hint.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 		hint.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 		hint.offset_left = -340
 		hint.offset_right = 340
-		hint.offset_top = -104
-		hint.offset_bottom = -80
+		# Sits ABOVE the selection summary line (-112..-84) so the notice and
+		# the confirmation never draw over each other.
+		hint.offset_top = -134
+		hint.offset_bottom = -110
+		UIStyles.set_live_region(hint)
 		add_child(hint)
 
 	# What can be READ is what the scroll actually shows: a card counts only
@@ -579,6 +670,15 @@ func _on_class_selected(class_id: String) -> void:
 		var button := btn as Button
 		button.text = "Selected" if chosen else "Select"
 		button.theme_type_variation = "PrimaryButton" if chosen else "GhostButton"
+		# One painted answer on the sheet itself: the picked card wears a
+		# gold-bordered plate (the theme factory, never a raw StyleBoxFlat),
+		# every other card keeps the CardPanel variation.
+		if chosen:
+			card.add_theme_stylebox_override("panel",
+				UIStyles.create_panel_style(UIStyles.COLORS.background_dark,
+					UIStyles.COLORS.accent_gold, 2, "lg", "lg"))
+		else:
+			card.remove_theme_stylebox_override("panel")
 	_refresh_selection_summary()
 
 

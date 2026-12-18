@@ -5,9 +5,22 @@
 ## remaining. Hidden when no horde is running. Wire-only: driven by
 ## HordeEventService signals via set_horde_state() (tests can drive it
 ## without the service).
+##
+## LAYOUT LAW: bottom-centre, directly above the skill bar's two rows and
+## directly under the boss health bar. The old authored centre-top rect
+## (460..820, 120..184) sat on the target frame (440..840, 108..308); and the
+## plate carried the theme's 16 px card padding, so 76 px of rows spilled out
+## of a 64 px box and the progress bar drew 4 px tall. Anchored to the bottom
+## edge this 380x88 board is inside both a 1280x720 and an 800x450 canvas.
 extends Control
 
 const UIStyles = preload("res://ui/components/ui_styles.gd")
+
+const PANEL_W: float = 380.0
+const PANEL_H: float = 88.0
+## Skill bar bottom inset (44) + two skill rows (116) + gap (8) = 168.
+## 720 - 168 = 552 bottom edge; 88 tall -> top 464, 8 px under the boss bar.
+const BOTTOM_INSET: float = 168.0
 
 var _title_label: Label
 var _wave_label: Label
@@ -90,6 +103,7 @@ func _refresh() -> void:
 	if _title_label == null:
 		return
 	_title_label.text = "HORDE - %s" % (_zone_name() if _zone_id != "" else "INCOMING")
+	_title_label.tooltip_text = _title_label.text
 	_wave_label.text = "Wave %d / %d" % [_wave_number, _total_waves] if _total_waves > 0 else "Incoming..."
 	if _remaining >= 0:
 		_remaining_bar.visible = true
@@ -100,6 +114,17 @@ func _refresh() -> void:
 	else:
 		_remaining_bar.visible = false
 		_remaining_label.visible = false
+	# The spoken state travels with the visible one: a screen reader hears the
+	# zone, the wave and the count, not just "Horde".
+	set("accessibility_name", _spoken_state())
+
+## One spoken sentence for the current encounter (name = what changed).
+func _spoken_state() -> String:
+	var parts: Array = [_title_label.text]
+	parts.append(_wave_label.text)
+	if _remaining >= 0:
+		parts.append("%d remaining" % _remaining)
+	return ". ".join(parts)
 
 ## The zone's own NAME, never the raw id. A live bar read "HORDE - INSTANCE_0"
 ## because it upper-cased the record id; a player reads places, not ids. One
@@ -114,46 +139,71 @@ func _zone_name() -> String:
 
 
 func _setup_ui() -> void:
-	# CENTRED BY ITS ANCHORS. `position = Vector2(-180, 120)` on a CENTER_TOP
-	# preset puts the 360 px bar's left edge at -180 in the parent's space, so
-	# half of the player's one live encounter widget hung off the screen edge
-	# (a pixel frame showed "ISTANCE_0 / 95% / 1 / 3"). Anchors + offsets centre
-	# it at any window width.
+	# Anchored to the bottom edge: the offsets centre the 380 px board at any
+	# canvas width and keep it above the skill bar at any canvas height.
 	anchor_left = 0.5
 	anchor_right = 0.5
-	anchor_top = 0.0
-	anchor_bottom = 0.0
-	offset_left = -180.0
-	offset_right = 180.0
-	offset_top = 120.0
-	offset_bottom = 184.0
-	custom_minimum_size = Vector2(360, 64)
+	anchor_top = 1.0
+	anchor_bottom = 1.0
+	offset_left = -PANEL_W * 0.5
+	offset_right = PANEL_W * 0.5
+	offset_bottom = -BOTTOM_INSET
+	offset_top = -BOTTOM_INSET - PANEL_H
+	custom_minimum_size = Vector2(PANEL_W, PANEL_H)
 
+	# Plate: the one panel factory with caption padding (the theme's default
+	# PanelContainer padding is two rungs larger and overflowed the board).
 	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	panel.name = "Plate"
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		UIStyles.COLORS.background, UIStyles.COLORS.error, 1, "md", "sm"))
 	add_child(panel)
 
 	var vbox := VBoxContainer.new()
+	vbox.name = "Body"
+	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vbox.add_theme_constant_override("separation", UIStyles.space("xs"))
 	panel.add_child(vbox)
 
+	# Title row: the encounter's name (the shared gold heading) and the wave
+	# count on the right. One line each; a long zone name trims with an
+	# ellipsis and keeps the full words on hover.
+	var top_row := HBoxContainer.new()
+	top_row.name = "TopRow"
+	top_row.add_theme_constant_override("separation", UIStyles.space("sm"))
+	vbox.add_child(top_row)
+
 	_title_label = Label.new()
-	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title_label.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
-	vbox.add_child(_title_label)
+	_title_label.name = "HordeTitle"
+	_title_label.text = ""
+	UIStyles.apply_panel_title(_title_label)
+	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_title_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top_row.add_child(_title_label)
 
 	_wave_label = Label.new()
-	_wave_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_wave_label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
-	vbox.add_child(_wave_label)
+	_wave_label.name = "WaveLabel"
+	_wave_label.theme_type_variation = "CaptionLabel"
+	_wave_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_wave_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top_row.add_child(_wave_label)
 
+	# Remaining-enemies bar: a real height from the rung table (8 + 4 = 12 px),
+	# the pool-bar law's red fill.
 	_remaining_bar = ProgressBar.new()
+	_remaining_bar.name = "RemainingBar"
 	_remaining_bar.min_value = 0.0
 	_remaining_bar.max_value = 100.0
 	_remaining_bar.show_percentage = false
+	_remaining_bar.custom_minimum_size.y = float(UIStyles.space("sm") + UIStyles.space("xs"))
 	vbox.add_child(_remaining_bar)
 	UIStyles.apply_bar_styles(_remaining_bar, UIStyles.COLORS.error)
 
 	_remaining_label = Label.new()
-	_remaining_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_remaining_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
+	_remaining_label.name = "RemainingLabel"
+	_remaining_label.theme_type_variation = "CaptionLabel"
+	_remaining_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	vbox.add_child(_remaining_label)

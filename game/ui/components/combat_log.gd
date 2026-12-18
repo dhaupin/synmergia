@@ -15,12 +15,25 @@
 ##      content and the ScrollContainer is the ONE scroller, so the follow law
 ##      pushes the container -- and only while the player is already at the
 ##      bottom, so reading history is never yanked.
+##   4. THE PANEL IS ON SCREEN. The root used to anchor BOTTOM_LEFT with
+##      POSITIVE top offsets, which put the whole log at (10, 730) on a
+##      720 px canvas -- 10 px below the frame, invisible in every live frame.
+##      It now sits in the top-left HUD column, inside the canvas at both
+##      1280x720 and 800x450, clear of the compass strip, the target frame
+##      (x 440..840), the right-hand map column and the bottom-centre bars.
 extends Control
 class_name CombatLog
 const UIStyles = preload("res://ui/components/ui_styles.gd")
 
 ## The line a log with nothing in it draws. A blank panel reads as broken.
 const PLACEHOLDER_TEXT := "Nothing yet. F8 hides this log."
+## The hint when entries exist but the filters or the search hide them all:
+## the old empty state claimed the log was empty while history sat behind it.
+const NO_MATCH_TEXT := "No line matches this filter. Change a chip or clear the search."
+## Top-left HUD column: under the Menu chip and clear of the compass strip
+## (y 70..97), the party column, the target frame and the bottom-centre bars.
+const PANEL_POS: Vector2 = Vector2(10.0, 108.0)
+const PANEL_SIZE: Vector2 = Vector2(340.0, 340.0)
 
 
 ## Entry types
@@ -89,7 +102,8 @@ func toggle_open() -> void:
 
 
 func _setup_accessibility() -> void:
-	focus_mode = Control.FOCUS_ALL
+	UIStyles.apply_accessibility(self, "Combat log",
+		"Recent combat, loot and system lines. F8 hides this log.")
 	# The newest line is the one a blind player must hear while fighting, so
 	# the log text is an ASSERTIVE live region and its accessible name is
 	# rewritten to the newest entry on every add (the visible text is the
@@ -97,6 +111,10 @@ func _setup_accessibility() -> void:
 	# cannot speak, which is exactly why F8 announces the toggle itself.
 	if _rich_label != null:
 		UIStyles.set_live_region(_rich_label, UIStyles.LIVE_ASSERTIVE)
+
+## The tap floor for the one control row: a 44 px finger on a 1280x720 glass.
+func _tap_floor() -> float:
+	return maxf(36.0, UIStyles.tap_floor())
 func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
 	# The caller's scale is the law when it is a real number; the global setting
 	# is only the fallback. The parameter used to be ignored entirely, so the
@@ -115,8 +133,9 @@ func update_accessibility_settings(high_contrast: bool, text_scale: float, reduc
 
 	# Update rich text label. Cached lines are the PREVIOUS scale, so they are
 	# re-shaped: a bigger font in an un-invalidated cache draws at the old size.
+	# `normal_font_size` is the RichTextLabel theme key that actually paints.
 	if _rich_label:
-		_apply_scaled_font(_rich_label, "default_font_size", scale)
+		_apply_scaled_font(_rich_label, "normal_font_size", scale)
 
 
 ## Base size x scale, always. The base is captured on the first pass and never
@@ -133,47 +152,89 @@ func _apply_scaled_font(node: Control, key: String, scale: float) -> void:
 
 func _setup_ui() -> void:
 	name = "CombatLog"
-	set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	offset_left = 10
-	offset_top = 10
-	offset_right = 450
-	offset_bottom = 350
-	custom_minimum_size = Vector2(440, 340)
+	# Top-left HUD column. Anchors are top-left so the rect is the numbers for
+	# any canvas the HUD runs on: (10, 108)-(350, 448) at both 1280x720 and
+	# 800x450.
+	set_anchors_preset(Control.PRESET_TOP_LEFT)
+	offset_left = PANEL_POS.x
+	offset_top = PANEL_POS.y
+	offset_right = PANEL_POS.x + PANEL_SIZE.x
+	offset_bottom = PANEL_POS.y + PANEL_SIZE.y
+	custom_minimum_size = PANEL_SIZE
+
+	var pad: float = float(UIStyles.space("sm"))
+
+	# One translucent plate under the whole panel: the HUD draws over a 3D
+	# world, and the log lines used to float straight on the terrain.
+	var plate := Panel.new()
+	plate.name = "Plate"
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	plate.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		UIStyles.COLORS.background, UIStyles.COLORS.border, 1, "md", "sm"))
+	add_child(plate)
 
 	# Container. A plain Control does NOT lay out its children, so this box sat
 	# at its minimum size in the corner: the scroll body measured 0 px tall and
-	# no line could ever be "on screen". Full-rect anchors are what make the
-	# panel's own rect the box's rect.
+	# no line could ever be "on screen". Full-rect anchors + the plate's inset
+	# make the panel's own rect the box's rect.
 	var vbox := VBoxContainer.new()
 	vbox.name = "Body"
 	add_child(vbox)
 	vbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	vbox.offset_left = pad
+	vbox.offset_top = pad
+	vbox.offset_right = -pad
+	vbox.offset_bottom = -pad
+	vbox.add_theme_constant_override("separation", UIStyles.space("sm"))
 
-	# Header with title and controls
+	var tap: float = _tap_floor()
+
+	# Header: the shared gold heading, then the two controls at the tap floor.
 	var header := HBoxContainer.new()
-	header.custom_minimum_size.y = 30
+	header.name = "Header"
+	header.custom_minimum_size.y = tap
+	header.add_theme_constant_override("separation", UIStyles.space("sm"))
 	vbox.add_child(header)
 
 	var title := Label.new()
+	title.name = "Title"
 	title.text = "Combat Log"
-	title.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+	UIStyles.apply_panel_title(title)
+	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(title)
 
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(spacer)
 
-	# Search box
+	# Search box: its own clear X (LineEdit's built-in chip) sits in the field,
+	# so an empty search is one click away and the hint returns with it.
 	_search_box = LineEdit.new()
-	_search_box.placeholder_text = "Search..."
-	_search_box.custom_minimum_size = Vector2(150, 24)
+	_search_box.name = "SearchBox"
+	_search_box.placeholder_text = "Search log..."
+	_search_box.custom_minimum_size = Vector2(float(UIStyles.space("xl") * 4), tap)
+	_search_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_search_box.clear_button_enabled = true
+	_search_box.tooltip_text = "Filter the log lines by text"
+	_search_box.focus_mode = Control.FOCUS_ALL
+	_search_box.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
+	UIStyles.apply_accessibility(_search_box, "Search combat log",
+		"Filter the log lines by text", Control.FOCUS_ALL)
 	_search_box.text_changed.connect(_on_search_changed)
 	header.add_child(_search_box)
 
-	# Clear button
+	# Clear chip: the shared overlay-chip factory, caption rung, tap floor.
 	var clear_btn := Button.new()
+	clear_btn.name = "ClearButton"
 	clear_btn.text = "Clear"
-	clear_btn.custom_minimum_size = Vector2(60, 24)
+	clear_btn.tooltip_text = "Remove every line from the log"
+	clear_btn.custom_minimum_size = Vector2(float(UIStyles.space("xl") * 2 + UIStyles.space("sm")), tap)
+	clear_btn.focus_mode = Control.FOCUS_ALL
+	clear_btn.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
+	UIStyles.apply_overlay_button(clear_btn, UIStyles.COLORS.border, 1, "sm", "xs")
+	UIStyles.apply_accessibility(clear_btn, "Clear combat log",
+		"Remove every line from the log", Control.FOCUS_ALL)
 	clear_btn.pressed.connect(clear)
 	header.add_child(clear_btn)
 
@@ -181,14 +242,16 @@ func _setup_ui() -> void:
 	# 440 px panel, so the last three drew outside the log's own rect, over the
 	# HUD. HFlowContainer wraps them: the bar is legal at any width.
 	_filter_bar = HFlowContainer.new()
-	_filter_bar.custom_minimum_size.y = 28
+	_filter_bar.name = "FilterBar"
 	_filter_bar.add_theme_constant_override("h_separation", UIStyles.space("sm"))
+	_filter_bar.add_theme_constant_override("v_separation", UIStyles.space("xs"))
 	vbox.add_child(_filter_bar)
 
 	var filter_label := Label.new()
+	filter_label.name = "FiltersLabel"
 	filter_label.text = "Filters:"
-	filter_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
-	filter_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	filter_label.theme_type_variation = "CaptionLabel"
+	filter_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_filter_bar.add_child(filter_label)
 
 	for spec in _filter_specs():
@@ -196,6 +259,7 @@ func _setup_ui() -> void:
 
 	# Scroll + RichTextLabel
 	_scroll = preload("res://ui/components/drag_scroll.gd").new()
+	_scroll.name = "LogScroll"
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vbox.add_child(_scroll)
 
@@ -210,12 +274,32 @@ func _setup_ui() -> void:
 	_rich_label.fit_content = true
 	_rich_label.scroll_active = false
 	_rich_label.add_theme_color_override("default_color", UIStyles.COLORS.text_primary)
+	_rich_label.add_theme_font_size_override("normal_font_size", UIStyles.font_rung("body"))
+	# Row spacing from the rung table: 60 lines packed touch-to-touch read as
+	# one block of ink.
+	_rich_label.add_theme_constant_override("line_separation", UIStyles.space("xs"))
 	_scroll.add_child(_rich_label)
 	_draw_placeholder()
 
 ## Escape BBCode brackets in user-supplied content.
 static func _esc(text: String) -> String:
 	return text.replace("[", "[lb]")
+
+
+## The searchable words of a line: the BBCode colour tags removed, the rest
+## kept. Searching "color" or "ff" used to match every coloured line because
+## the raw hex tag sat inside entry.text.
+static func _searchable(text: String) -> String:
+	var out := text
+	while true:
+		var a := out.find("[color=")
+		if a < 0:
+			break
+		var b := out.find("]", a)
+		if b < 0:
+			break
+		out = out.substr(0, a) + out.substr(b + 1)
+	return out.replace("[/color]", "").to_lower()
 
 
 ## The SPOKEN form of a log line: BBCode tags removed, text kept. This is the
@@ -267,9 +351,16 @@ func _create_filter_button(label_text: String, entry_type: int, color: Color) ->
 	btn.text = label_text
 	btn.toggle_mode = true
 	btn.button_pressed = true
-	btn.custom_minimum_size = Vector2(0, 24)
+	btn.custom_minimum_size = Vector2(0, _tap_floor())
 	btn.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
+	# The chip's own colour is its kind's row colour; ON fills the plate with
+	# the same colour, so a chip that hides its kind reads as a dim chip and
+	# a chip that shows it as a lit one.
+	UIStyles.apply_overlay_button(btn, color, 1, "sm", "xs")
 	btn.add_theme_color_override("font_color", color)
+	btn.add_theme_color_override("font_hover_color", UIStyles.COLORS.text_primary)
+	btn.add_theme_color_override("font_pressed_color", UIStyles.COLORS.text_primary)
+	btn.add_theme_color_override("font_hover_pressed_color", UIStyles.COLORS.text_primary)
 	# Two "Guild" / two "Trade" controls can be on screen at once (the chat
 	# channel selector owns the same two words), so the chip says what it does.
 	var spoken := "Show %s messages" % label_text.to_lower()
@@ -532,11 +623,17 @@ func _refresh_display() -> void:
 		_draw_placeholder()
 
 
+## What the empty state says: the fresh-log line when the history is empty,
+## and a "no match" hint when entries exist but a filter or the search hides
+## them all. Pure state, so the incremental path and a full rebuild agree.
+func _placeholder_text() -> String:
+	return PLACEHOLDER_TEXT if _entries.is_empty() else NO_MATCH_TEXT
+
 ## The empty state. It is not an entry: it never enters the history, it never
 ## counts in get_message_count(), and a filter cannot hide it.
 func _draw_placeholder() -> void:
 	var color: String = UIStyles.COLORS.text_secondary.to_html()
-	_rich_label.append_text("[color=%s]%s[/color]\n" % [color, PLACEHOLDER_TEXT])
+	_rich_label.append_text("[color=%s]%s[/color]\n" % [color, _placeholder_text()])
 	_placeholder_drawn = true
 
 
@@ -621,8 +718,8 @@ func _entry_shown(entry: Dictionary) -> bool:
 	if not show:
 		return false
 
-	# Filter by search text
-	if _search_filter != "" and _search_filter not in entry.text.to_lower():
+	# Filter by search text, against the words a player reads (no BBCode tags).
+	if _search_filter != "" and _search_filter not in _searchable(str(entry.text)):
 		return false
 	return true
 
@@ -631,7 +728,9 @@ func _append_display(entry: Dictionary) -> void:
 	if not _entry_shown(entry):
 		return
 	var timestamp := _get_timestamp_for(entry.time)
-	var text := "[%s] %s" % [timestamp, entry.text]
+	# The stamp is metadata: muted ink, so the line's own row colour leads.
+	var stamp_color: String = UIStyles.COLORS.text_secondary.to_html()
+	var text := "[color=%s][%s][/color] %s" % [stamp_color, timestamp, entry.text]
 	var before := _rich_label.get_paragraph_count()
 	_rich_label.append_text(text + "\n")
 	entry["paras"] = _rich_label.get_paragraph_count() - before
