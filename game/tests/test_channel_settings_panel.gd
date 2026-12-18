@@ -78,7 +78,7 @@ func _frames(n: int) -> void:
 
 func _rows() -> Array:
 	var rows: Array = []
-	var box: Node = _ui.get_node_or_null("Panel/Main/ChannelRows")
+	var box: Node = _ui.find_child("ChannelRows", true, false)
 	if box == null:
 		return rows
 	for child in box.get_children():

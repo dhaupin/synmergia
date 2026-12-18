@@ -121,13 +121,28 @@ class Vote:
 		subject_id = p_subject
 		question = p_question
 		description = p_description
-		options = p_options
+		options = _normalize_options(p_options)
 		status = VoteStatus.OPEN
 		created_by = p_creator
 		created_at = Time.get_unix_time_from_system()
 		expires_at = created_at + (p_duration_hours * 3600)
 		min_participation = 5
 		vote_counts = {}
+
+	## A vote option is a {id, text} record. `create_vote` callers may pass bare
+	## strings ("Yes", "No"); get_results() read `option.id` / `option.text` on
+	## a String and raised a script error. Normalise once, at the door, with the
+	## same 1..N ids the Voting pane already assigns to bare strings.
+	static func _normalize_options(raw: Array) -> Array:
+		var out: Array = []
+		for i in range(raw.size()):
+			var option = raw[i]
+			if option is Dictionary:
+				var oid = option.get("id", i + 1)
+				out.append({"id": oid, "text": str(option.get("text", str(oid)))})
+			else:
+				out.append({"id": i + 1, "text": str(option)})
+		return out
 
 	func has_voted(voter_id: String) -> bool:
 		return vote_counts.has(voter_id)
@@ -275,11 +290,16 @@ func cast_vote(vote_id: String, voter_id: String, option_id) -> Dictionary:
 
 	return {"success": true, "message": "Vote cast"}
 
-func get_vote(vote_id: String) -> Dictionary:
+## The one caller's view of a vote. `voter_id` is the viewer who is asking:
+## `user_voted` used to read `_current_voter`, which nothing ever set, so the
+## flag was false for every caller. Silent when the argument is omitted, the
+## old one-argument form still answers the service's current voter.
+func get_vote(vote_id: String, voter_id: String = "") -> Dictionary:
 	if not _votes.has(vote_id):
 		return {}
 
 	var vote: Vote = _votes[vote_id]
+	var viewer: String = voter_id if voter_id != "" else _current_voter
 
 	return {
 		"id": vote.id,
@@ -294,8 +314,16 @@ func get_vote(vote_id: String) -> Dictionary:
 		"expires_at": vote.expires_at,
 		"total_votes": vote.get_total_votes(),
 		"results": vote.get_results(),
-		"user_voted": vote.has_voted(_current_voter)
+		"user_voted": vote.has_voted(viewer)
 	}
+
+## The viewer the one-argument get_vote() answers for. The Voting pane passes
+## its voter to get_vote() directly; this setter is for any other caller.
+func set_current_voter(voter_id: String) -> void:
+	_current_voter = voter_id
+
+func get_current_voter() -> String:
+	return _current_voter
 
 func get_votes_by_type(type: VoteType, status_filter: VoteStatus = VoteStatus.OPEN) -> Array:
 	var results: Array = []
