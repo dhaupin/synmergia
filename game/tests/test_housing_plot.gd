@@ -30,6 +30,17 @@
 ##      zone words are `ZoneLabelLaw`'s id-made-readable answer; a running game
 ##      prefers the record's own display name through the same law.)
 ##
+##   J. THE SKIN VOCABULARY (2026-12-18 AAA pass). The pane spoke two visual
+##      languages: the hint, the world-plot note and the row metadata wore a
+##      private secondary-ink override at body size next to primary-ink plot
+##      names, the Buy button was a raw default Button drawn 39 px tall (under
+##      the 44 px tap floor) and not the theme's PrimaryButton, the idle status
+##      hint sat in primary ink like content and a reopen kept last visit's
+##      green sentence, and the status line was not a live region. Now: hints
+##      and metadata wear MutedLabel, Buy is PrimaryButton at the tap floor,
+##      every open resets the status line to its muted hint, and the status
+##      line is an assertive live region.
+##
 ##   I. THE THIRD FRAME (round 105). Three defects in the pane's SKIN:
 ##      (a) the hint broke a word -- line 1 ended `... on it with /` and line 2
 ##      began `buildhouse.`, because a WORD_SMART wrap may split at punctuation;
@@ -66,6 +77,7 @@ const CATALOG_PATH := "res://data/balance/housing_catalog.tres"
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
 const KeybindLaw = preload("res://core/input/keybind_law.gd")
 const ZoneLabelLaw = preload("res://core/world/zone_label_law.gd")
+const UITheme = preload("res://core/ui/ui_theme.gd")
 const MIN_CHECKS: int = 40
 
 var _pass: int = 0
@@ -525,6 +537,67 @@ func _run() -> void:
 			"skin -- the pane draws the theme's own panel surface",
 			"fill=%s theme=%s alpha=%.2f" % [str(fill), str(UIStyles.COLORS.background),
 				fill.a])
+
+		# --- J. the AAA pass (2026-12-18): the skin vocabulary ----------------
+		# The game's window theme, so a variation name resolves to the theme's
+		# own box and ink (the earlier legs only needed the panel's own stylebox).
+		UITheme.apply_root(root)
+		frame_panel.open("housing_frame_poor")
+		await process_frame
+		await process_frame
+
+		# J1: a fresh open shows the idle hint, in muted ink (not content ink).
+		_check(frame_panel.status_line() == "Choose a plot and press Buy."
+				and frame_panel._status.get_theme_color("font_color") == UIStyles.COLORS.text_secondary,
+			"vocab -- a fresh open shows the idle status hint in muted ink",
+			"status='%s' ink=%s" % [frame_panel.status_line(),
+				str(frame_panel._status.get_theme_color("font_color"))])
+		# J2: a refused Buy turns the line to the error ink, and a reopen clears
+		# the old sentence back to the muted hint.
+		frame_panel._on_buy_pressed(third_id)
+		await process_frame
+		_check(frame_panel.status_line().contains(wanted_refusal)
+				and frame_panel._status.get_theme_color("font_color") == UIStyles.COLORS.error,
+			"vocab -- a refused Buy turns the status line to the error ink",
+			"status='%s' ink=%s" % [frame_panel.status_line(),
+				str(frame_panel._status.get_theme_color("font_color"))])
+		frame_panel.close()
+		await process_frame
+		frame_panel.open("housing_frame_poor")
+		await process_frame
+		await process_frame
+		_check(frame_panel.status_line() == "Choose a plot and press Buy."
+				and frame_panel._status.get_theme_color("font_color") == UIStyles.COLORS.text_secondary,
+			"vocab -- reopening the board clears last visit's sentence",
+			"status='%s' ink=%s" % [frame_panel.status_line(),
+				str(frame_panel._status.get_theme_color("font_color"))])
+		_check(int(frame_panel._status.get("accessibility_live")) == UIStyles.LIVE_ASSERTIVE,
+			"vocab -- the status line is an assertive live region",
+			"live=%s" % str(frame_panel._status.get("accessibility_live")))
+
+		# J3: hints and metadata wear the MutedLabel vocabulary.
+		var j_hint: Label = frame_panel.hint_label()
+		var j_sub: Label = frame_panel.row_sub_label(third_id)
+		_check(j_hint != null and j_hint.theme_type_variation == "MutedLabel"
+				and j_sub != null and j_sub.theme_type_variation == "MutedLabel"
+				and frame_panel._note.theme_type_variation == "MutedLabel",
+			"vocab -- the hint, the note and the row metadata wear MutedLabel",
+			"hint=%s sub=%s note=%s" % [str(j_hint.theme_type_variation if j_hint != null else "n/a"),
+				str(j_sub.theme_type_variation if j_sub != null else "n/a"),
+				str(frame_panel._note.theme_type_variation)])
+
+		# J4: an affordable Buy is the theme's PrimaryButton and reaches the tap
+		# floor (the default plate drew 39 px tall).
+		frame_panel.set_player_body(rich)
+		frame_panel.refresh()
+		await process_frame
+		await process_frame
+		var j_buy = frame_panel.buy_button(third_id)
+		_check(j_buy != null and j_buy.theme_type_variation == "PrimaryButton"
+				and not j_buy.disabled and j_buy.size.y >= UIStyles.tap_floor() - 0.01,
+			"vocab -- an affordable Buy wears PrimaryButton and reaches the tap floor",
+			"var=%s h=%.1f floor=%.1f" % [str(j_buy.theme_type_variation if j_buy != null else "n/a"),
+				j_buy.size.y if j_buy != null else -1.0, UIStyles.tap_floor()])
 		frame_panel.queue_free()
 
 	# --- F. the door -------------------------------------------------------

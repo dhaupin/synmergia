@@ -51,9 +51,17 @@ var _sacrifice_pick: OptionButton
 var _ore_pick: OptionButton
 var _forge_btn: Button
 var _forge_answer: Label
+## The missing-materials line under "The Forge" heading: an empty picker is a
+## blank box, so the board says in words what the bag lacks.
+var _forge_hint: Label
 ## The last answer the forge service gave, so a gate (and a support report)
 ## can read it back instead of scraping the label.
 var _last_forge: Dictionary = {}
+
+## Repair row columns: one right edge for durability and one for cost across
+## every row, so the numbers read as a column and not a ragged edge.
+const DUR_COL_W: float = 52.0
+const COST_COL_W: float = 56.0
 
 func _setup_panel() -> void:
 	set_title("The Smithy")
@@ -115,35 +123,19 @@ func _setup_accessibility() -> void:
 		UIStyles.apply_accessibility(_forge_answer, "Forge answer",
 			"The forge's own answer to your last attempt.",
 			_forge_answer.focus_mode)
+	if _forge_hint != null:
+		UIStyles.apply_accessibility(_forge_hint, "Forge materials",
+			"What the forge still needs from your bag.", Control.FOCUS_NONE)
 
+## THE SETTINGS REACH THE SMITHY. UIPanel's body takes the three flags and
+## repaints the panel (high contrast, text scale); the old override restyled
+## focus on three buttons and walked a list of PanelContainer rows carrying
+## ItemName / Durability / Cost labels this panel never built (a repair row is
+## an HBox of labels), then never called the base -- so high contrast and the
+## text-scale slider left this board unchanged. The theme's focus style
+## already follows every button, so the base body is the whole law here.
 func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
-	# Update focus styles for buttons and item list
-	for btn in [_repair_btn, _close_btn, _forge_btn]:
-		if btn and is_instance_valid(btn):
-			btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
-
-	# Update item list focus styles
-	if _item_list:
-		for child in _item_list.get_children():
-			if child is PanelContainer:
-				child.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
-				var style: StyleBoxFlat = child.get_theme_stylebox("panel")
-				if style:
-					if high_contrast:
-						style.bg_color = UIStyles.HIGH_CONTRAST_COLORS.background
-						style.border_color = UIStyles.HIGH_CONTRAST_COLORS.border
-					else:
-						style.bg_color = UIStyles.COLORS.background_dark
-						style.border_color = UIStyles.COLORS.border
-
-			# Update text sizes
-			var scale = UIStyles.get_text_scale()
-			for label_name in ["ItemName", "Durability", "Cost"]:
-				var label: Label = child.get_node_or_null(label_name)
-				if label:
-					var current_size := label.get_theme_font_size("font_size")
-					if current_size > 0:
-						label.add_theme_font_size_override("font_size", int(current_size * scale))
+	super.update_accessibility_settings(high_contrast, text_scale, reduce_motion)
 
 
 func _setup_content() -> void:
@@ -155,16 +147,19 @@ func _setup_content() -> void:
 		return
 
 	var gold_row := HBoxContainer.new()
+	gold_row.name = "GoldRow"
 	gold_row.custom_minimum_size.y = 32
 	main.add_child(gold_row)
 
 	var gold_title := Label.new()
 	gold_title.text = "Your Gold: "
+	gold_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	gold_title.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	gold_row.add_child(gold_title)
 
 	_gold_label = Label.new()
 	_gold_label.text = "0"
+	_gold_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_gold_label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	gold_row.add_child(_gold_label)
 
@@ -173,59 +168,110 @@ func _setup_content() -> void:
 	gold_row.add_child(spacer)
 
 	var discount_badge := Label.new()
+	discount_badge.name = "DiscountBadge"
+	discount_badge.theme_type_variation = "CaptionLabel"
+	discount_badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	discount_badge.text = "10% OFF!" if _offers_discount else ""
 	discount_badge.add_theme_color_override("font_color", UIStyles.COLORS.success)
 	gold_row.add_child(discount_badge)
 
-	# The repair list is bounded, not a 340 px hole: an empty list (every item
-	# repaired) used to leave a third of the board blank and push the Forge
-	# button past the 720 px frame.
+	# The repair list is the ONLY row that takes the board's free height, so an
+	# empty list is a stated state that fills its box -- the old fixed 160 px
+	# scroll held a 140 px card that drew 160 px wide at the left edge, with a
+	# blank band under it before "Total".
 	var scroll := preload("res://ui/components/drag_scroll.gd").new()
-	scroll.custom_minimum_size.y = 160
+	scroll.name = "RepairScroll"
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.custom_minimum_size.y = 140
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	main.add_child(scroll)
 
 	_item_list = VBoxContainer.new()
-	_item_list.custom_minimum_size.y = 140
+	_item_list.name = "RepairList"
+	_item_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_item_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_item_list.add_theme_constant_override("separation", int(UIStyles.space("sm")))
 	scroll.add_child(_item_list)
 
 	var summary_row := HBoxContainer.new()
+	summary_row.name = "SummaryRow"
 	summary_row.custom_minimum_size.y = 36
 	main.add_child(summary_row)
 
 	var summary_title := Label.new()
 	summary_title.text = "Total: "
+	summary_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	summary_title.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	summary_row.add_child(summary_title)
 
 	_total_label = Label.new()
-	_total_label.text = "0"
+	_total_label.text = "0 g"
+	_total_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_total_label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	summary_row.add_child(_total_label)
 
+	# The action row: the forward verb is the board's one green button and
+	# Close a ghost chip, the Bank's own Deposit / Close family so the two
+	# boards read alike. Both are tap targets.
+	var row_h: float = maxf(44.0, UIStyles.tap_floor())
 	var btn_row := HBoxContainer.new()
-	btn_row.custom_minimum_size.y = 44
+	btn_row.name = "Actions"
+	btn_row.custom_minimum_size.y = row_h
+	btn_row.add_theme_constant_override("separation", int(UIStyles.space("sm")))
 	main.add_child(btn_row)
 
 	_repair_btn = Button.new()
+	_repair_btn.name = "RepairAllButton"
 	_repair_btn.text = "Repair All"
+	_repair_btn.theme_type_variation = "PrimaryButton"
 	_repair_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_repair_btn.custom_minimum_size.y = row_h
 	_repair_btn.pressed.connect(_on_repair_all_pressed)
 	btn_row.add_child(_repair_btn)
 
 	_close_btn = Button.new()
+	_close_btn.name = "CloseFooterButton"
 	_close_btn.text = "Close"
+	_close_btn.theme_type_variation = "GhostButton"
 	_close_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_close_btn.custom_minimum_size.y = row_h
 	_close_btn.pressed.connect(close)
 	btn_row.add_child(_close_btn)
 
+	# The forge is a second section, so it opens on a rule under the same gold
+	# section heading Market's three sections use.
+	var forge_rule := HSeparator.new()
+	forge_rule.name = "ForgeRule"
+	main.add_child(forge_rule)
+
 	var forge_title := Label.new()
+	forge_title.name = "ForgeTitle"
 	forge_title.text = "The Forge"
-	forge_title.add_theme_font_size_override("font_size", int(UIStyles.font_rung("label")))
+	_style_section_heading(forge_title)
 	main.add_child(forge_title)
 
+	# The missing-materials line: an empty picker draws a blank box, so the
+	# board names what the bag lacks and hides the line once all three are
+	# ready (nothing to show draws nothing).
+	# ONE line with an ellipsis, never autowrap: an autowrap Label reports its
+	# minimum height for its CURRENT width, and a fresh/hidden label is 0 wide,
+	# so "No ore in your bag." was measured 777 px tall and the whole board
+	# grew to 1316 before the first layout pass.
+	_forge_hint = Label.new()
+	_forge_hint.name = "ForgeHint"
+	_forge_hint.theme_type_variation = "CaptionLabel"
+	_forge_hint.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	_forge_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_forge_hint.clip_text = true
+	_forge_hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_forge_hint.visible = false
+	main.add_child(_forge_hint)
+
 	var forge_grid := GridContainer.new()
+	forge_grid.name = "ForgeGrid"
 	forge_grid.columns = 2
+	forge_grid.add_theme_constant_override("h_separation", int(UIStyles.space("sm")))
+	forge_grid.add_theme_constant_override("v_separation", int(UIStyles.space("xs")))
 	main.add_child(forge_grid)
 
 	_target_pick = _forge_picker("ForgeTarget")
@@ -241,7 +287,9 @@ func _setup_content() -> void:
 	_forge_btn = Button.new()
 	_forge_btn.name = "ForgeButton"
 	_forge_btn.text = "Forge"
+	_forge_btn.theme_type_variation = "GoldButton"
 	_forge_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_forge_btn.custom_minimum_size.y = row_h
 	_forge_btn.pressed.connect(_on_forge_pressed)
 	main.add_child(_forge_btn)
 
@@ -250,6 +298,12 @@ func _setup_content() -> void:
 	_forge_answer.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_forge_answer.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	main.add_child(_forge_answer)
+
+## One section heading style for The Forge, the gold label rung Market's three
+## market sections share.
+func _style_section_heading(label: Label) -> void:
+	label.add_theme_font_size_override("font_size", int(UIStyles.font_rung("label")))
+	label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 
 func _process(_delta: float) -> void:
 	if not _proximity_enabled or _npc_position == Vector3.ZERO:
@@ -365,6 +419,7 @@ func _forge_picker(row_name: String) -> OptionButton:
 func _picker_label(text: String) -> Label:
 	var lbl := Label.new()
 	lbl.text = text
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	return lbl
 
@@ -382,6 +437,40 @@ func _refresh_forge_picks() -> void:
 		for item in _bag_items_by(4):  # ItemCategory.RESOURCE
 			_ore_pick.add_item(str(item.display_name))
 			_ore_pick.set_item_metadata(_ore_pick.item_count - 1, item)
+	_apply_forge_gate()
+
+## What the bag lacks for a forge attempt, as words. An empty OptionButton
+## draws a blank box, so the board names the missing stock and disables the
+## pickers and the Forge button, and the gate is visible before the press
+## (the Trade board's law). The pickers keep their real item counts: a bag
+## with gear lists the gear, never a placeholder row.
+func _forge_gate_reason() -> String:
+	if _inventory == null:
+		return "Your bag cannot be read right now."
+	var needs_gear: bool = _target_pick == null or _target_pick.item_count == 0
+	var needs_ore: bool = _ore_pick == null or _ore_pick.item_count == 0
+	if needs_gear and needs_ore:
+		return "No weapon, armor or ore in your bag."
+	if needs_gear:
+		return "No weapon or armor in your bag."
+	if needs_ore:
+		return "No ore in your bag."
+	return ""
+
+## Push the gate onto the three pickers, the hint line and the Forge button.
+func _apply_forge_gate() -> void:
+	var reason := _forge_gate_reason()
+	for pick in [_target_pick, _sacrifice_pick, _ore_pick]:
+		if pick == null:
+			continue
+		pick.disabled = pick.item_count == 0
+		pick.tooltip_text = reason if pick.item_count == 0 else ""
+	if _forge_hint != null:
+		_forge_hint.text = reason
+		_forge_hint.visible = reason != ""
+	if _forge_btn != null:
+		_forge_btn.disabled = reason != ""
+		_forge_btn.tooltip_text = reason
 
 func _picked(pick: OptionButton):
 	if pick == null or pick.selected < 0 or pick.item_count == 0:
@@ -445,54 +534,114 @@ func _refresh_items() -> void:
 	if not _item_list:
 		return
 	_refresh_forge_picks()
+	# Leave the tree AND queue: a bare queue_free() leaves the old rows as
+	# children until the end of the frame, so the refreshes that land in one
+	# frame (set_inventory, open, _on_open) collided on the same node names
+	# (the new RepairEmpty was renamed "@PanelContainer@..." by the engine).
 	for child in _item_list.get_children():
+		_item_list.remove_child(child)
 		child.queue_free()
 	if _gold_label and _inventory != null:
 		_gold_label.text = str(_inventory.get_gold())
 	var preview := _repair_preview()
 	var items: Array = preview.get("items", [])
+	var total_cost: int = int(preview.get("total_cost", 0))
+	var priced: bool = total_cost >= 0
+	_total_label.text = ("%d g" % total_cost) if priced else "--"
 	if items.is_empty():
 		_item_list.add_child(_make_empty_repair_card())
-		_total_label.text = "0"
+		_set_repair_gate("Nothing needs repair right now." if priced
+			else "The smithy cannot price a repair right now.")
 		return
+	_set_repair_gate("" if priced else "The smithy cannot price a repair right now.")
+	var index := 0
 	for entry in items:
-		var row := HBoxContainer.new()
-		row.custom_minimum_size.y = 32
-		_item_list.add_child(row)
-		var name_lbl := Label.new()
-		name_lbl.text = String(entry.get("item_name", "Unknown"))
-		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(name_lbl)
-		var dur_label := Label.new()
-		dur_label.text = "%d/%d" % [int(entry.get("current_durability", 0)), int(entry.get("max_durability", 0))]
-		dur_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-		row.add_child(dur_label)
-		var cost_label := Label.new()
-		cost_label.text = "%d g" % int(entry.get("cost", 0))
-		cost_label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-		row.add_child(cost_label)
-	_total_label.text = "%d g" % int(preview.get("total_cost", 0))
+		_item_list.add_child(_make_repair_row(entry, index))
+		index += 1
 
-## An empty repair list reads as a card in the same card language as the other
-## panels, centered in the list's 140 px box, so the space above "Total" is a
-## stated state and not a blank hole between two lines of text.
+## Repair All stays green while there is a priced repair to buy and disables
+## with the reason on its tooltip otherwise -- the Trade and Bank boards' law,
+## so an empty list no longer answers a press with a red error toast.
+func _set_repair_gate(reason: String) -> void:
+	if _repair_btn == null:
+		return
+	_repair_btn.disabled = reason != ""
+	_repair_btn.tooltip_text = reason
+
+## One repairable item: the name takes the row's spare width and cuts with an
+## ellipsis, durability and cost keep one right edge each. A broken piece's
+## durability is inked in the palette's error red (0/100 is not a grey fact).
+func _make_repair_row(entry: Dictionary, index: int) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.name = "RepairRow%d" % index
+	row.custom_minimum_size.y = 32
+	row.add_theme_constant_override("separation", int(UIStyles.space("sm")))
+	var broken := bool(entry.get("is_broken", false))
+	var name_lbl := Label.new()
+	name_lbl.name = "ItemName"
+	name_lbl.text = String(entry.get("item_name", "Unknown"))
+	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	name_lbl.clip_text = true
+	name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	row.add_child(name_lbl)
+	var dur_label := Label.new()
+	dur_label.name = "Durability"
+	dur_label.text = "%d/%d" % [int(entry.get("current_durability", 0)), int(entry.get("max_durability", 0))]
+	dur_label.custom_minimum_size.x = DUR_COL_W
+	dur_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	dur_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	dur_label.add_theme_color_override("font_color",
+		UIStyles.COLORS.error if broken else UIStyles.COLORS.text_secondary)
+	row.add_child(dur_label)
+	var cost_label := Label.new()
+	cost_label.name = "Cost"
+	cost_label.text = "%d g" % int(entry.get("cost", 0))
+	cost_label.custom_minimum_size.x = COST_COL_W
+	cost_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	cost_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	cost_label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+	row.add_child(cost_label)
+	return row
+
+## The empty repair list: the same two-line card Market, Guild and Party use
+## for an empty list -- a title naming the state and a caption naming the next
+## step -- filling the list box so the space above "Total" is a stated state
+## and not a narrow card with a blank band under it.
 func _make_empty_repair_card() -> PanelContainer:
 	var card := PanelContainer.new()
 	card.name = "RepairEmpty"
 	card.theme_type_variation = "CardPanel"
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	card.custom_minimum_size.y = 140.0
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var box := VBoxContainer.new()
+	box.name = "RepairEmptyBox"
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", int(UIStyles.space("xs")))
+	card.add_child(box)
+	# Single lines with an ellipsis, never autowrap: a fresh Label is 0 wide, so
+	# an autowrap card measured 1844 px tall inside the list before the first
+	# layout pass.
 	var lbl := Label.new()
 	lbl.name = "RepairEmptyLabel"
 	lbl.text = "All items are fully repaired"
-	lbl.theme_type_variation = "CaptionLabel"
+	UIStyles.apply_panel_title(lbl)
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	lbl.clip_text = true
+	lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.add_child(lbl)
+	box.add_child(lbl)
+	var hint := Label.new()
+	hint.name = "RepairEmptyHint"
+	hint.theme_type_variation = "CaptionLabel"
+	hint.text = "Worn gear shows here. Repair All restores it for gold."
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.clip_text = true
+	hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	hint.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(hint)
 	return card
 
 func _on_repair_completed(_p: String, _i: int, _c: int) -> void:
