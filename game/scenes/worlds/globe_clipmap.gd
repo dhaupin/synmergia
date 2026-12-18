@@ -127,13 +127,27 @@ var _skin_mat: ShaderMaterial = null
 const DETAIL_MIN_RADIUS: float = 1000.0
 const DETAIL_CONFORM_LIFT: float = 0.06
 ## THE NEAR-FIELD DETAIL PATCH (auto anchor, labs/prd-terrain-aaa.md 3.6): a
-## fine 3 m patch centred on the clipmap's snapped `_center_dir`, sampled
+## fine patch centred on the clipmap's snapped `_center_dir`, sampled
 ## EXACTLY (SectorCache bypass) inside the core so the ground under the
 ## player is the analytic law with no 10 m sector quantization. Its margin
 ## blends height, splat, splat2, aux and tint into the base lattice sample.
-const NEAR_LOD_CELL_M: float = 3.0
-const NEAR_LOD_HALF_M: float = 60.0
-const NEAR_LOD_MARGIN_M: float = 12.0
+## ONE TIER TABLE: cell / half / margin per quality tier (keys are the
+## QualityTier ids). MEDIUM is the shipped 3 m / 60 m / 12 m law (49x49
+## grid); HIGH buys a finer, wider patch; LOW a cheaper one. The anchor grid
+## is derived from this table in `_refresh_near_anchor`, so no consumer
+## carries its own copy.
+const NEAR_LOD_TIERS: Dictionary = {
+	"high": {"cell_m": 2.5, "half_m": 70.0, "margin_m": 10.0},
+	"medium": {"cell_m": 3.0, "half_m": 60.0, "margin_m": 12.0},
+	"low": {"cell_m": 4.0, "half_m": 48.0, "margin_m": 12.0},
+}
+
+
+## The near-patch grid config for a quality tier id (empty = installed
+## tier). An unknown tier falls back to the MEDIUM law.
+static func near_lod_config(tier_id: String = "") -> Dictionary:
+	var key: String = tier_id if not tier_id.is_empty() else QualityTierRef.id()
+	return NEAR_LOD_TIERS.get(key, NEAR_LOD_TIERS["medium"])
 ## THE POLAR CAP GRID: the centre cap is a polar sub-grid (radial rows at
 ## these fractions of r0, SEG angular cells) instead of a one-ring fan, so
 ## the near field under the player has real mesh resolution and the near
@@ -314,12 +328,16 @@ func _make_detail_anchor(d: Dictionary, exact: bool, cut_pad_m: float) -> Dictio
 func _refresh_near_anchor() -> void:
 	if radius < DETAIL_MIN_RADIUS or _center_dir == Vector3.ZERO:
 		return
-	var near_margin_cells: int = int(ceil(NEAR_LOD_MARGIN_M / NEAR_LOD_CELL_M))
+	var cfg: Dictionary = near_lod_config()
+	var cell_m: float = float(cfg["cell_m"])
+	var half_m: float = float(cfg["half_m"])
+	var margin_m: float = float(cfg["margin_m"])
+	var near_margin_cells: int = int(ceil(margin_m / cell_m))
 	var a: Dictionary = _make_detail_anchor({
-		"dir": _center_dir, "cell_m": NEAR_LOD_CELL_M, "core_x": NEAR_LOD_HALF_M,
-		"core_z": Vector2(-NEAR_LOD_HALF_M, NEAR_LOD_HALF_M),
+		"dir": _center_dir, "cell_m": cell_m, "core_x": half_m,
+		"core_z": Vector2(-half_m, half_m),
 		"margin_cells": near_margin_cells,
-	}, true, NEAR_LOD_MARGIN_M)
+	}, true, margin_m)
 	if _near_index < 0:
 		_near_index = _detail.size()
 		_detail.append(a)

@@ -13,16 +13,28 @@
 ##       (non-vacuous: 10 m sector quantization is really gone); its sea
 ##       sheet carries the depth channel (alpha 0 shallow .. 1 deep).
 ##   G11 after a re-centre the near patch tracks the new snap centre.
-##   G12 SectorCache bypass nests, skips reads/writes, and restores after pop.
+##   G12 SectorCache bypass nests, keeps a fine per-thread sampler memo (not
+##       the coarse LRU), keys by cache instance and seed, and restores after pop.
+##   G13 the near patch scales by QualityTier: MEDIUM is the shipped 3 m /
+##       60 m / 12 m law, HIGH is finer and wider, LOW is cheaper, and the
+##       near anchor built for each installed tier matches its table.
 ## Headless: godot --headless --path game --script res://tests/probe_clipmap.gd
 extends SceneTree
 
 const GLOBE_SCENE := "res://scenes/worlds/globe_world.tscn"
 const Faces = preload("res://core/frame/math/icosahedral_faces.gd")
 const SectorCache = preload("res://core/frame/kv/sector_cache.gd")
+const QualityTierRef = preload("res://core/world/quality_tier.gd")
 
 var _okay := true
 var _globe: Node = null
+
+func _tier_snapshot() -> Dictionary:
+	return {"id": QualityTierRef._id, "mult": QualityTierRef._mult.duplicate(), "reason": QualityTierRef._reason}
+
+func _tier_restore(s: Dictionary) -> void:
+	var m: Variant = s.get("mult", {})
+	QualityTierRef.install(str(s.get("id", QualityTierRef.HIGH)), m if m is Dictionary else {}, str(s.get("reason", "restored")))
 
 func _check(label: String, cond: bool) -> void:
 	if cond:
@@ -182,28 +194,49 @@ func _initialize() -> void:
 	_check("G9c cove shelf drawn-vs-law < 1.0 m at the strand and waterline (worst %.2f)" % cove_worst, cove_worst < 1.0)
 
 	# G12: THE SECTOR-CACHE BYPASS (labs/prd-terrain-aaa.md 3.5): nesting is
-	# counted, get_value/has answer null/false and set_value writes nothing
-	# while active on this thread, and the cached value returns after pop.
+	# counted, the coarse quantized LRU is bypassed while a per-thread FINE
+	# sampler memo serves exact repeats (keyed by cache instance + seed),
+	# writes never reach the coarse LRU, and the original returns after pop.
 	var sc := SectorCache.new()
+	var sc2 := SectorCache.new()
+	var seed_b2: PackedByteArray = seed_b.duplicate()
+	seed_b2[0] = (int(seed_b2[0]) + 1) % 256
 	var dtest: Vector3 = Vector3(0.31, 0.47, 0.83).normalized()
 	sc.set_value(dtest, seed_b, 1.25)
 	_check("G12a bypass off: cached value reads back", sc.get_value(dtest, seed_b) != null and absf(float(sc.get_value(dtest, seed_b)) - 1.25) < 0.0001)
 	SectorCache.push_bypass()
 	SectorCache.push_bypass()
 	_check("G12b bypass active: nested push stays active", SectorCache.bypass_active())
-	_check("G12c bypass active: get_value null and has false", sc.get_value(dtest, seed_b) == null and not sc.has(dtest, seed_b))
+	_check("G12c bypass active: the coarse LRU is not served", sc.get_value(dtest, seed_b) == null and not sc.has(dtest, seed_b))
 	var wrote: bool = sc.set_value(dtest, seed_b, 9.5)
-	_check("G12d bypass active: set_value swallows the write", wrote and sc.get_value(dtest, seed_b) == null)
+	_check("G12d bypass active: a write lands in the fine memo, not the LRU", wrote and sc.get_value(dtest, seed_b) != null and absf(float(sc.get_value(dtest, seed_b)) - 9.5) < 0.0001)
+	var dnext: Vector3 = Vector3(0.311, 0.471, 0.831).normalized()
+	_check("G12e fine memo keys on the exact fine direction (a different direction misses)", sc.get_value(dnext, seed_b) == null)
+	_check("G12f fine memo is keyed by cache instance (a sibling cache does not see it)", sc2.get_value(dtest, seed_b) == null)
+	_check("G12g fine memo is keyed by seed (a new seed starts an empty map)", sc.get_value(dtest, seed_b2) == null)
+	_check("G12h seed switch dropped the old fine map", sc.get_value(dtest, seed_b) == null)
+	sc.set_value(dtest, seed_b2, 7.0)
+	_check("G12i the new seed's fine memo serves its own write", sc.get_value(dtest, seed_b2) != null and absf(float(sc.get_value(dtest, seed_b2)) - 7.0) < 0.0001)
 	SectorCache.pop_bypass()
-	_check("G12e bypass: one pop keeps the nested counter active", SectorCache.bypass_active())
+	_check("G12j bypass: one pop keeps the nested counter active", SectorCache.bypass_active())
 	SectorCache.pop_bypass()
-	_check("G12f bypass off after pop: the original value returns", not SectorCache.bypass_active() and absf(float(sc.get_value(dtest, seed_b)) - 1.25) < 0.0001)
+	_check("G12k bypass off after pop: the coarse LRU is back and the bypass write never reached it", not SectorCache.bypass_active() and absf(float(sc.get_value(dtest, seed_b)) - 1.25) < 0.0001)
+	SectorCache.push_bypass()
+	_check("G12l pop drops the fine memo (a fresh bypass window starts empty)", sc.get_value(dtest, seed_b2) == null)
+	SectorCache.pop_bypass()
 
 	# G10: THE NEAR-FIELD DETAIL PATCH (auto anchor at the snap centre, exact
 	# sampling). Move the lattice onto the cove strand (real relief: the base
 	# ring lattice there is 78 m cells and the sector cache quantizes heights
 	# to ~10 m), drain the budgeted build, then compare the near mesh's own
 	# vertices against the EXACT law and against the cached (quantized) sample.
+	# G10/G11 PIN THE SHIPPED MEDIUM LAW: the near patch now scales by
+	# QualityTier (G13) and this probe boots on the headless HIGH tier, so the
+	# shipped 3 m / 60 m / 12 m grid is installed for the build and its checks
+	# and the previous tier state is restored after G11. G13 then exercises
+	# the table and the anchor for all three tiers.
+	var tier_saved: Dictionary = _tier_snapshot()
+	QualityTierRef.install(QualityTierRef.MEDIUM, {}, "probe_clipmap G10")
 	var probe_dir: Vector3 = Gen.cove_bearing_dir(Gen.COVE_BEARING_DEG, 0.0592)
 	var probe_pos: Vector3 = probe_dir * R
 	st.update(probe_pos)
@@ -348,6 +381,52 @@ func _initialize() -> void:
 		cen = ((cen / float(maxi(1, tv.size()))) - pc).normalized()
 		track_arc = cen.angle_to(st._center_dir) * R
 	_check("G11 near patch tracks the new snap centre after re-centre (mesh centroid %.1f m of centre)" % track_arc, track_ok and track_arc < 10.0)
+
+	# G13: THE NEAR PATCH SCALES BY QUALITY TIER (one table in globe_clipmap).
+	# MEDIUM stays the shipped 3 m / 60 m / 12 m law; HIGH is finer and wider;
+	# LOW is coarser and cheaper. The anchor built for each installed tier
+	# matches its table row (cell, half, margin cells, exact flag, grid size).
+	var cfg_m: Dictionary = st.near_lod_config(QualityTierRef.MEDIUM)
+	var cfg_h: Dictionary = st.near_lod_config(QualityTierRef.HIGH)
+	var cfg_l: Dictionary = st.near_lod_config(QualityTierRef.LOW)
+	_check("G13a table: MEDIUM is the shipped 3 m / 60 m / 12 m law",
+		is_equal_approx(float(cfg_m.get("cell_m", -1.0)), 3.0)
+		and is_equal_approx(float(cfg_m.get("half_m", -1.0)), 60.0)
+		and is_equal_approx(float(cfg_m.get("margin_m", -1.0)), 12.0))
+	_check("G13b HIGH is finer and wider than MEDIUM (cell %.2f m, half %.0f m)" % [float(cfg_h.get("cell_m", 99.0)), float(cfg_h.get("half_m", 0.0))],
+		float(cfg_h.get("cell_m", 99.0)) <= 2.5
+		and float(cfg_h.get("half_m", 0.0)) >= 60.0
+		and float(cfg_h.get("margin_m", 0.0)) > 0.0)
+	_check("G13c LOW is coarser and cheaper than MEDIUM (cell %.2f m, half %.0f m)" % [float(cfg_l.get("cell_m", 0.0)), float(cfg_l.get("half_m", 99.0))],
+		float(cfg_l.get("cell_m", 0.0)) > 3.0
+		and float(cfg_l.get("half_m", 99.0)) <= 60.0
+		and float(cfg_l.get("half_m", 0.0)) > 0.0
+		and float(cfg_l.get("margin_m", 0.0)) > 0.0)
+	var tier_anchor_ok: bool = true
+	for tier_id in [QualityTierRef.HIGH, QualityTierRef.MEDIUM, QualityTierRef.LOW]:
+		QualityTierRef.install(str(tier_id), {}, "probe_clipmap G13")
+		st._refresh_near_anchor()
+		var cfg: Dictionary = st.near_lod_config(str(tier_id))
+		var na: Dictionary = st._detail[st._near_index] if st._near_index >= 0 else {}
+		var cell: float = float(cfg["cell_m"])
+		var mc: int = int(ceil(float(cfg["margin_m"]) / cell))
+		var nx: int = int(round(2.0 * float(cfg["half_m"]) / cell))
+		var expect_cols: int = nx + 1 + 2 * mc
+		var ok: bool = not na.is_empty() \
+			and is_equal_approx(float(na["cell"]), cell) \
+			and is_equal_approx(float(na["half_x"]), float(cfg["half_m"])) \
+			and int(na["m"]) == mc \
+			and is_equal_approx(float(na["margin"]), float(mc) * cell) \
+			and bool(na["exact"]) \
+			and int(na["cols"]) == expect_cols and int(na["rows"]) == expect_cols
+		print("  G13 tier=%s cell=%.2f half=%.0f margin=%.0f grid=%dx%d exact=%s" % [
+			str(tier_id), cell, float(cfg["half_m"]), float(cfg["margin_m"]),
+			int(na.get("cols", 0)), int(na.get("rows", 0)), str(na.get("exact", false))])
+		if not ok:
+			tier_anchor_ok = false
+	_check("G13d the near anchor built for each installed tier matches its table (exact, margin, grid)", tier_anchor_ok)
+	_tier_restore(tier_saved)
+	st._refresh_near_anchor()
 
 	# G3: ring stitching -- level L's outermost ring and level L+1's innermost
 	# ring share the SAME angular directions (both use SEG cells and the

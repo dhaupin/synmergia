@@ -128,6 +128,11 @@ const WATER_ON: bool = true
 const SEA_SHELL_SEGMENTS: int = 384
 const SEA_SHELL_RINGS: int = 192
 var water_body: MeshInstance3D = null
+## THE LIVE SEA SUN (labs/prd-terrain-aaa.md 3.7): the shell material and the
+## last sun direction pushed into it, so _push_sea_sun only writes when the
+## day clock actually moved the sun.
+var _sea_mat: ShaderMaterial = null
+var _sea_sun_last: Vector3 = Vector3.ZERO
 
 ## The active ground renderer (GlobeClipmap); untyped -- preload-by-path
 ## pattern. Exposes update/build_all/ground_meshes/pending_jobs etc.
@@ -1011,15 +1016,37 @@ func _build_water() -> void:
 		sea_mat = water_body.mesh.surface_get_material(0)
 		if sea_mat == null:
 			sea_mat = water_body.material_override
-	if sea_mat is ShaderMaterial:
-		# The live sun direction (world space) from SkySun; the shader keeps
-		# its default when no sun node is reachable yet.
-		var sd: Vector3 = _sea_sun_dir()
-		if sd.length_squared() > 0.000001:
-			(sea_mat as ShaderMaterial).set_shader_parameter("sun_dir", sd)
+	_sea_mat = sea_mat as ShaderMaterial if sea_mat is ShaderMaterial else null
+	_sea_sun_last = Vector3.ZERO
 	if water_body != null and clipmap != null and clipmap.has_method("set_sea_look"):
 		if sea_mat != null:
 			clipmap.set_sea_look(sea_mat)
+	# The live sun direction (world space) from SkySun; the shader keeps its
+	# default when no sun node is reachable yet, and _process pushes it as the
+	# day clock moves (the local sea sheets follow through the look refresh).
+	if _sea_mat != null:
+		_push_sea_sun()
+
+
+## Push the live sun direction into the sea shell material and refresh the
+## clipmap's local sea-sheet look when it moved. One helper for build and
+## _process; returns true when the sun was applied. The direction cache
+## (WaterKit.sea_sun_changed) keeps a still sky from touching any material.
+func _push_sea_sun() -> bool:
+	if _sea_mat == null or not is_instance_valid(_sea_mat):
+		return false
+	var sd: Vector3 = _sea_sun_dir()
+	var applied: Vector3 = WaterKit.push_sea_sun([_sea_mat], sd, _sea_sun_last)
+	if applied == Vector3.ZERO:
+		return false
+	_sea_sun_last = applied
+	if clipmap != null and clipmap.has_method("set_sea_look"):
+		# The clipmap copies the look's uniforms when handed a NEW material;
+		# a fresh copy is the seam that carries the moved sun to local sheets.
+		var look: ShaderMaterial = WaterKit.copy_sea_material(_sea_mat)
+		if look != null:
+			clipmap.set_sea_look(look)
+	return true
 
 
 ## The sun direction (unit vector, world space) for the sea shader, read
@@ -1529,6 +1556,7 @@ func _process(_delta: float) -> void:
 	var phase: float = _sky_phase()
 	_push_village_fill(phase)
 	_push_body_fill(phase)
+	_push_sea_sun()
 	if _env == null:
 		return
 	SkyLaw.apply(_env, phase)

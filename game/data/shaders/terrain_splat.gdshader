@@ -50,8 +50,11 @@ uniform float u_tile_meters : hint_range(0.5, 64.0) = 6.0;
 // Cliff ambience: how much the side projection blends in on steep
 // faces (the rock layer reads triplanar, the soft layers stay top).
 uniform float u_cliff_mix : hint_range(0.0, 1.0) = 0.65;
-// MACRO VARIATION: a second, rotated, much larger tile broken in at this
-// weight so the 6 m repeat never reads as a grid.
+// MACRO VARIATION: a second, larger tile broken in at this weight so the
+// 6 m repeat never reads as a grid. The second sample is rotated off the
+// lattice axes and offset per layer (see the ROT_* constants), and the
+// weight stays near u_macro_mix everywhere (no noisy base/wide switching,
+// which read as mid-distance blotches).
 uniform float u_macro_mix : hint_range(0.0, 0.8) = 0.5;
 uniform float u_macro_scale : hint_range(1.5, 8.0) = 3.7;
 // Low-frequency brightness drift (0 = flat): neighbouring patches of the
@@ -141,42 +144,58 @@ float _macro_tone(vec2 p) {
 }
 
 
-// One layer at two phases: the near tile plus a 90-degree-rotated, scaled
-// wide tile. u_macro_mix is the break weight, and a slow noise field varies
-// it across the ground so the two phases trade dominance in irregular
-// patches -- the 6 m lattice never lines up into a visible grid. The sample's
-// alpha is the layer height (0..1) for the height-aware blend.
-vec4 _layer(sampler2D tex, vec2 uv, float phase) {
+// ANTI-TILING ROTATIONS: a 90-degree rotation is lattice-preserving, so the
+// old vec2(-uv.y, uv.x) macro sample was still aligned with the 6 m grid.
+// Each layer now breaks its tile with a rotation off the lattice axes, its
+// own offset and its own scale multiple, so no two layers' macro lattices
+// line up. No extra sampler fetch: every layer still samples its tile
+// exactly twice (base + wide).
+const mat2 ROT_GRASS = mat2(vec2(0.8, -0.6), vec2(0.6, 0.8));
+const mat2 ROT_DIRT = mat2(vec2(0.9239, -0.3827), vec2(0.3827, 0.9239));
+const mat2 ROT_SAND = mat2(vec2(0.6, -0.8), vec2(0.8, 0.6));
+const mat2 ROT_LITTER = mat2(vec2(0.986, -0.165), vec2(0.165, 0.986));
+const mat2 ROT_SCREE = mat2(vec2(0.866, -0.5), vec2(0.5, 0.866));
+const mat2 ROT_SNOW = mat2(vec2(0.7071, 0.7071), vec2(-0.7071, 0.7071));
+const mat2 ROT_ROCK = mat2(vec2(0.8192, -0.5736), vec2(0.5736, 0.8192));
+// The slow colour fields ride their own rotated frame and non-integer tile
+// multiples, so their cell edges never line up with the tile grid either.
+const mat2 ROT_FIELD = mat2(vec2(0.866, -0.5), vec2(0.5, 0.866));
+
+
+// One layer, two samples: the near tile plus a wide tile rotated off the
+// lattice by `rot`, scaled by u_macro_scale * scale_mul and shifted by
+// `off`. `wphase` is a per-layer constant nudge (not noise) so the macro
+// weight stays near u_macro_mix across the whole ground -- a noisy weight
+// switched whole regions base->wide and read as mid-distance blotches. The
+// sample's alpha is the layer height (0..1) for the height-aware blend.
+vec4 _layer(sampler2D tex, vec2 uv, mat2 rot, vec2 off, float scale_mul, float wphase) {
 	vec4 base = texture(tex, uv);
-	vec4 wide = texture(tex, vec2(-uv.y, uv.x) / u_macro_scale + vec2(0.31, 0.17));
-	float wmix = clamp(u_macro_mix * (0.4 + 0.9 * phase), 0.0, 0.85);
+	vec2 wuv = rot * uv / (u_macro_scale * scale_mul) + off;
+	vec4 wide = texture(tex, wuv);
+	float wmix = clamp(u_macro_mix * (0.82 + 0.2 * wphase), 0.0, 0.85);
 	return mix(base, wide, wmix);
-}
-
-
-float _layer_phase(vec2 uv) {
-	return _macro_tone(uv * 0.29 + vec2(4.3, 1.9));
 }
 
 
 // ONE WALL LAW: a soft layer blends its top plane into the facet's wall
 // plane by the same wall-mix the rock uses (two wall planes blended by
 // wall_mix), so grass, dirt, sand, litter, scree and rock never switch
-// projection at different thresholds. `pg`/`pw` are the precomputed macro
-// phases of the ground and wall UVs.
-vec4 _soft(sampler2D tex, vec2 ground_uv, vec2 wall_a, vec2 wall_b, float wall_mix, float cliff, float pg, float pw) {
-	vec4 top = _layer(tex, ground_uv, pg);
-	vec4 wall = mix(_layer(tex, wall_a / u_tile_meters, pw), _layer(tex, wall_b / u_tile_meters, pw), clamp(wall_mix, 0.0, 1.0));
+// projection at different thresholds. Top and wall both ride the layer's
+// anti-tiling frame.
+vec4 _soft(sampler2D tex, vec2 ground_uv, vec2 wall_a, vec2 wall_b, float wall_mix, float cliff, mat2 rot, vec2 off, float scale_mul, float wphase) {
+	vec4 top = _layer(tex, ground_uv, rot, off, scale_mul, wphase);
+	vec4 wall = mix(_layer(tex, wall_a / u_tile_meters, rot, off + vec2(0.13, 0.29), scale_mul, wphase), _layer(tex, wall_b / u_tile_meters, rot, off + vec2(0.47, 0.61), scale_mul, wphase), clamp(wall_mix, 0.0, 1.0));
 	return mix(top, wall, clamp(cliff, 0.0, 1.0));
 }
 
 
 // Rock triplanar: top rides the frame ground plane, walls ride the two
 // vertical planes of the tangent frame (tn/un and bn/un), blended by the
-// facet's own wall direction. No world axis is ever degenerate.
-vec4 _tri(sampler2D tex, vec2 ground, vec2 wall_a, vec2 wall_b, float wall_mix, float oxy, float pg) {
-	vec4 top = _layer(tex, ground / u_tile_meters, pg);
-	vec4 wall = mix(texture(tex, wall_a / u_tile_meters), texture(tex, wall_b / u_tile_meters), clamp(wall_mix, 0.0, 1.0));
+// facet's own wall direction. Walls get the same anti-tiling break as the
+// soft layers (no raw single-phase wall fetch). No world axis is degenerate.
+vec4 _tri(sampler2D tex, vec2 ground, vec2 wall_a, vec2 wall_b, float wall_mix, float oxy, mat2 rot, vec2 off, float scale_mul, float wphase) {
+	vec4 top = _layer(tex, ground / u_tile_meters, rot, off, scale_mul, wphase);
+	vec4 wall = mix(_layer(tex, wall_a / u_tile_meters, rot, off + vec2(0.13, 0.29), scale_mul, wphase), _layer(tex, wall_b / u_tile_meters, rot, off + vec2(0.47, 0.61), scale_mul, wphase), clamp(wall_mix, 0.0, 1.0));
 	return mix(top, wall, clamp(oxy, 0.0, 1.0));
 }
 
@@ -234,17 +253,15 @@ void fragment() {
 	// Steep faces read the side projection (cliff ambience); the rest
 	// samples the top plane so grass mowing stripes stay lawful.
 	float cliff = slope * u_cliff_mix;
-	// The macro phases are computed once per UV set, not once per layer.
-	float pg = _layer_phase(ground / u_tile_meters);
-	float pw = _layer_phase(wall_a / u_tile_meters);
-	float ps = _layer_phase(ground / (u_tile_meters * 2.0));
-	vec4 grass = _soft(tex_grass, ground / u_tile_meters, wall_a, wall_b, wall_mix, cliff, pg, pw);
-	vec4 dirt = _soft(tex_dirt, ground / u_tile_meters, wall_a, wall_b, wall_mix, cliff, pg, pw);
-	vec4 sand = _soft(tex_sand, ground / u_tile_meters, wall_a, wall_b, wall_mix, cliff, pg, pw);
-	vec4 litter = _soft(tex_litter, ground / u_tile_meters, wall_a, wall_b, wall_mix, cliff, pg, pw);
-	vec4 scree = _soft(tex_scree, ground / u_tile_meters, wall_a, wall_b, wall_mix, cliff, pg, pw);
-	vec4 snow = _layer(tex_snow, ground / (u_tile_meters * 2.0), ps);
-	vec4 rock = _tri(tex_rock, ground, wall_a, wall_b, wall_mix, cliff, pg);
+	// Each layer rides its own anti-tiling rotation, offset and scale
+	// multiple so the 6 m lattice never aligns across layers.
+	vec4 grass = _soft(tex_grass, ground / u_tile_meters, wall_a, wall_b, wall_mix, cliff, ROT_GRASS, vec2(0.31, 0.17), 0.83, 0.31);
+	vec4 dirt = _soft(tex_dirt, ground / u_tile_meters, wall_a, wall_b, wall_mix, cliff, ROT_DIRT, vec2(0.73, 0.11), 1.13, 0.72);
+	vec4 sand = _soft(tex_sand, ground / u_tile_meters, wall_a, wall_b, wall_mix, cliff, ROT_SAND, vec2(0.19, 0.67), 0.91, 0.19);
+	vec4 litter = _soft(tex_litter, ground / u_tile_meters, wall_a, wall_b, wall_mix, cliff, ROT_LITTER, vec2(0.57, 0.43), 1.27, 0.58);
+	vec4 scree = _soft(tex_scree, ground / u_tile_meters, wall_a, wall_b, wall_mix, cliff, ROT_SCREE, vec2(0.07, 0.83), 1.07, 0.87);
+	vec4 snow = _layer(tex_snow, ground / (u_tile_meters * 2.0), ROT_SNOW, vec2(0.47, 0.29), 1.19, 0.44);
+	vec4 rock = _tri(tex_rock, ground, wall_a, wall_b, wall_mix, cliff, ROT_ROCK, vec2(0.23, 0.59), 1.0, 0.63);
 	// HEIGHT-AWARE BLEND: a layer's weight is scaled by its own height so
 	// raised features (stones, cracks, ripples) claim the seam.
 	float hg = _hw(w.r, grass);
@@ -266,15 +283,18 @@ void fragment() {
 	// ~1.0) shifts the blended layers toward the biome's own colour.
 	vec3 tint_rgb = clamp(v_tint.rgb, vec3(0.3), vec3(2.0));
 	albedo.rgb *= mix(vec3(1.0), tint_rgb, u_biome_tint);
-	// THE MACRO TONE: one slow field over the whole ground (a ~90 m cell at
+	// THE MACRO TONE: one slow field over the whole ground (~82 m cell at
 	// the shipped tile scale), so neighbouring patches of the same biome
-	// differ instead of reading as one flat sheet.
-	float tone = _macro_tone(ground / (u_tile_meters * 15.0));
+	// differ instead of reading as one flat sheet. The field is rotated off
+	// the ground axes and scaled by a non-integer tile multiple so its cell
+	// edges never line up with the 6 m tile lattice.
+	vec2 field_p = ROT_FIELD * ground;
+	float tone = _macro_tone(field_p / (u_tile_meters * 13.7) + vec2(3.1, 8.7));
 	albedo.rgb *= 1.0 - u_macro_tone + u_macro_tone * 2.0 * tone;
 	// THE DRY/LUSH DRIFT: a mid-scale field shifts colour temperature
 	// between sun-bleached yellow-green and deep cool green, so grassland
-	// has natural wet/dry patches at ~30 m instead of one painted hue.
-	float patch = _macro_tone(ground / (u_tile_meters * 5.5) + vec2(11.3, 5.7));
+	// has natural wet/dry patches at ~26 m instead of one painted hue.
+	float patch = _macro_tone(field_p / (u_tile_meters * 4.3) + vec2(11.3, 5.7));
 	albedo.rgb *= mix(vec3(1.0), mix(vec3(0.93, 0.98, 1.05), vec3(1.07, 1.02, 0.93), patch), u_patch_tone * 2.0);
 	// THE CRAG STRATA: steep rock faces get ledge shading from a banded
 	// slow field -- dark crevices and pale ledges -- so cliffs read as

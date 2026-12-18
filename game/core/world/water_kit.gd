@@ -248,6 +248,68 @@ static func sea_shader_material(style: Dictionary = {}) -> ShaderMaterial:
 	return mat
 
 
+## THE LIVE SEA SUN (labs/prd-terrain-aaa.md 3.7): the sun glint follows the
+## day clock. The shell material and every local sea-sheet material read one
+## `sun_dir`; these helpers are the ONE push law, shared by the world and the
+## tests. The angle cache keeps a still sky from re-setting shader parameters
+## (and from refreshing the clipmap's copied sheet look) every frame.
+const SEA_SUN_EPS_RAD: float = 0.001
+
+
+## True when `sun_dir` is a usable direction and moved from `last_dir` by at
+## least SEA_SUN_EPS_RAD (a zero `last_dir` always counts as changed).
+static func sea_sun_changed(sun_dir: Vector3, last_dir: Vector3) -> bool:
+	if sun_dir.length_squared() < 0.000001:
+		return false
+	var dn: Vector3 = sun_dir.normalized()
+	if last_dir.length_squared() < 0.000001:
+		return true
+	return last_dir.normalized().angle_to(dn) >= SEA_SUN_EPS_RAD
+
+
+## Push `sun_dir` into ONE sea ShaderMaterial (shell or local sheet).
+## Refuses a non-ShaderMaterial or a zero direction. Returns true when set.
+static func set_sea_sun(mat: Material, sun_dir: Vector3) -> bool:
+	if not (mat is ShaderMaterial) or sun_dir.length_squared() < 0.000001:
+		return false
+	var sm := mat as ShaderMaterial
+	if sm.shader == null:
+		return false
+	sm.set_shader_parameter("sun_dir", sun_dir.normalized())
+	return true
+
+
+## Push `sun_dir` into every sea material in `mats` when it changed from
+## `last_dir`. Returns the applied unit direction, or Vector3.ZERO when no
+## push happened (absent sun, or the direction is unchanged).
+static func push_sea_sun(mats: Array, sun_dir: Vector3, last_dir: Vector3) -> Vector3:
+	if not sea_sun_changed(sun_dir, last_dir):
+		return Vector3.ZERO
+	var dn: Vector3 = sun_dir.normalized()
+	var any: bool = false
+	for m in mats:
+		if set_sea_sun(m as Material, dn):
+			any = true
+	return dn if any else Vector3.ZERO
+
+
+## A fresh sea look material carrying ALL of `src`'s current uniforms. The
+## clipmap's `set_sea_look` copies uniforms when it is handed a DIFFERENT
+## material object; this is how a moved sun reaches the local sea sheets
+## through that existing seam without clipmap edits.
+static func copy_sea_material(src: ShaderMaterial) -> ShaderMaterial:
+	if src == null or src.shader == null:
+		return null
+	var out := ShaderMaterial.new()
+	out.shader = src.shader
+	for u in src.shader.get_shader_uniform_list():
+		var uname: String = str(u["name"])
+		var val: Variant = src.get_shader_parameter(uname)
+		if val != null:
+			out.set_shader_parameter(uname, val)
+	return out
+
+
 func build_sea_shell(parent: Node3D, sea_radius: float, volume,
 		style: Dictionary = {}) -> MeshInstance3D:
 	if parent == null or volume == null or sea_radius <= 0.0:

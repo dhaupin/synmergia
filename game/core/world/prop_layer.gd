@@ -394,11 +394,24 @@ func _build_chunk(key: int, viewer_dir: Vector3) -> void:
 	var near: bool = center.angle_to(viewer_dir) * radius_m <= NEAR_RADIUS_M
 	_near_flags[key] = near
 	if near:
+		# DETAILS ARE BATCHED NEAR TOO (the batch law): a detail prop has no
+		# collider, and its harvest side is the node-free service registration
+		# keyed on site_id + position, so a near chunk paints its flower /
+		# mushroom / bush / fern / cattail family as one MultiMesh per kind (or
+		# per body part) instead of 1-7 MeshInstance3D per site. Trees stay
+		# near NODES because they carry trunk colliders (PropCollider); rocks
+		# already ride the chunk's rock batch below.
+		var near_details: Array = []
 		for inst in data.get("instances", []):
-			if int(inst.get("family", -1)) == FAMILY_ROCK:
+			var fam_n: int = int(inst.get("family", -1))
+			if fam_n == FAMILY_ROCK:
 				rocks.append(inst)
+			elif fam_n == FAMILY_DETAIL:
+				near_details.append(inst)
 			else:
 				_build_instance(inst, node, true)
+		if not near_details.is_empty():
+			_build_detail_batch(near_details, node)
 	else:
 		# A far chunk paints as BATCHES: trees as two MultiMeshes (trunk +
 		# canopy), details as one proxy MultiMesh per big kind, rocks as one
@@ -1106,7 +1119,300 @@ func _build_instance(inst: Dictionary, node: Node3D, near: bool) -> void:
 			_build_deep_bed(inst, node, near)
 
 
+## The detail seat radial: the drawn surface (radius + ground_lift) plus the
+## site height and an authored vertical offset. One owner for the formula, so
+## the batch builder and the receipts cannot drift apart.
+func detail_seat_radial(h: float, offset: float = 0.0) -> float:
+	return radius_m + ground_lift + h + offset
+
+
+## The detail batch's plain paint: albedo comes from the MultiMesh instance
+## colour (one shared material for flower, mushroom, bush, shell, wrack,
+## cattail, cactus and fern parts instead of one StandardMaterial3D per node).
+func _detail_plain_material() -> StandardMaterial3D:
+	var key: String = "detail_plain_mat"
+	if _mesh_registry.has(key):
+		return _mesh_registry[key]
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color.WHITE
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 1.0
+	_mesh_registry[key] = mat
+	return mat
+
+
+## Ore batch paint: metallic dark stone (the same look the ore node carried).
+func _detail_ore_material() -> StandardMaterial3D:
+	var key: String = "detail_ore_mat"
+	if _mesh_registry.has(key):
+		return _mesh_registry[key]
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.28, 0.26, 0.30)
+	mat.metallic = 0.7
+	mat.roughness = 0.4
+	_mesh_registry[key] = mat
+	return mat
+
+
+## Mycelium batch paint: per-instance colour plus the soft glow the node had.
+func _detail_mycelium_material() -> StandardMaterial3D:
+	var key: String = "detail_mycelium_mat"
+	if _mesh_registry.has(key):
+		return _mesh_registry[key]
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color.WHITE
+	mat.vertex_color_use_as_albedo = true
+	mat.emission_enabled = true
+	mat.emission = Color(0.30, 0.45, 0.75)
+	mat.emission_energy_multiplier = 1.2
+	_mesh_registry[key] = mat
+	return mat
+
+
+## A unit disc (r=1, h=1, 10 sides): the mycelium batch scales it per site.
+func _detail_unit_disc() -> Mesh:
+	var key: String = "detail_disc"
+	if _mesh_registry.has(key):
+		return _mesh_registry[key]
+	var cm := CylinderMesh.new()
+	cm.top_radius = 1.0
+	cm.bottom_radius = 1.0
+	cm.height = 1.0
+	cm.radial_segments = 10
+	cm.rings = 1
+	_mesh_registry[key] = cm
+	return cm
+
+
+## One MultiMeshInstance3D from parallel transform/colour lists. Empty
+## `colors` leaves the batch uncoloured (the material's own albedo paints it).
+func _batch_mmi(name: String, mesh: Mesh, mat: Material, xforms: Array, colors: Array, node: Node3D) -> MultiMeshInstance3D:
+	if xforms.is_empty():
+		return null
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = not colors.is_empty()
+	mm.mesh = mesh
+	mm.instance_count = xforms.size()
+	for i in range(xforms.size()):
+		mm.set_instance_transform(i, xforms[i] as Transform3D)
+		if mm.use_colors:
+			mm.set_instance_color(i, colors[i] as Color)
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = name
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	node.add_child(mmi)
+	return mmi
+
+
+## DETAIL FAMILY BATCH (near path): every non-tuft detail kind as one
+## MultiMesh per body part per chunk. Grouping by kind keeps each kind's
+## authored look (flower stem + head, fern fronds, cactus trunk + arms) while
+## making the chunk's detail cost 1-2 draws per kind instead of one node per
+## site. Harvest registration still runs here (node-free service book).
+func _build_detail_batch(details: Array, node: Node3D) -> void:
+	if details.is_empty():
+		return
+	var groups: Dictionary = {}
+	for d in details:
+		_register_land_harvest(d)
+		var k: int = int(d.get("kind", -1))
+		if k < 0:
+			continue
+		if not groups.has(k):
+			groups[k] = []
+		(groups[k] as Array).append(d)
+	for k in groups.keys():
+		var list: Array = groups[k]
+		match int(k):
+			KIND_FLOWER:
+				_batch_flower_details(list, node)
+			KIND_MUSHROOM:
+				_batch_mushroom_details(list, node)
+			KIND_MYCELIUM:
+				_batch_mycelium_details(list, node)
+			KIND_SHELL:
+				_batch_ball_details("Shell", list, node, 0.7, 0.35, Color(0.92, 0.90, 0.84))
+			KIND_WRACK:
+				_batch_wrack_details(list, node)
+			KIND_CATTAIL:
+				_batch_cattail_details(list, node)
+			KIND_BUSH:
+				_batch_bush_details(list, node)
+			KIND_ORE:
+				_batch_ore_details(list, node)
+			KIND_CACTUS:
+				_batch_cactus_details(list, node)
+			KIND_FERN:
+				_batch_fern_details(list, node)
+
+
+## Ball-shaped detail kinds (shell, wrack, bush): unit sphere scaled per site.
+## Vertical radius = horizontal radius * `aspect_y` (the node's sphere aspect
+## times its own y scale); origin offset = radius * `lift_k` along the radial.
+func _batch_ball_details(bname: String, list: Array, node: Node3D, aspect_y: float, lift_k: float, fixed_col, bush_col: bool = false) -> void:
+	var xf: Array = []
+	var cols: Array = []
+	for d in list:
+		var up: Vector3 = d["dir"]
+		var r: float = float(d.get("r_s", d.get("r_b", 0.1)))
+		var frame: Basis = _tangent_basis(up, 0.0)
+		var origin: Vector3 = up * detail_seat_radial(float(d["h"]), r * lift_k)
+		xf.append(Transform3D(frame.scaled(Vector3(r, r * aspect_y, r)), origin))
+		cols.append(_detail_bush_col(d) if bush_col else (fixed_col as Color))
+	_batch_mmi(bname, _shared_stone_mesh(), _detail_plain_material(), xf, cols, node)
+
+
+func _detail_bush_col(d: Dictionary) -> Color:
+	return Color(float(d.get("tint_r", 0.25)), float(d.get("tint_g", 0.45)), 0.22)
+
+
+func _batch_bush_details(list: Array, node: Node3D) -> void:
+	_batch_ball_details("Bush", list, node, 1.12, 0.25, Color.WHITE, true)
+
+
+func _batch_wrack_details(list: Array, node: Node3D) -> void:
+	var xf: Array = []
+	var cols: Array = []
+	for d in list:
+		var up: Vector3 = d["dir"]
+		var r: float = float(d["r_w"])
+		var frame: Basis = _tangent_basis(up, 0.0)
+		var origin: Vector3 = up * detail_seat_radial(float(d["h"]), r * 0.25)
+		xf.append(Transform3D(frame.scaled(Vector3(r, r * 1.05, r)), origin))
+		cols.append(Color(0.42, 0.32, 0.18).lerp(Color(0.30, 0.24, 0.14), float(d["tint"])))
+	_batch_mmi("Wrack", _shared_stone_mesh(), _detail_plain_material(), xf, cols, node)
+
+
+func _batch_ore_details(list: Array, node: Node3D) -> void:
+	var xf: Array = []
+	for d in list:
+		var up: Vector3 = d["dir"]
+		var r: float = float(d["r_o"])
+		var frame: Basis = _tangent_basis(up, 0.0)
+		var origin: Vector3 = up * detail_seat_radial(float(d["h"]), r * 0.2)
+		xf.append(Transform3D(frame.scaled(Vector3(r, r * 1.2, r)), origin))
+	_batch_mmi("Ore", _shared_stone_mesh(), _detail_ore_material(), xf, [], node)
+
+
+func _batch_mycelium_details(list: Array, node: Node3D) -> void:
+	var xf: Array = []
+	var cols: Array = []
+	for d in list:
+		var up: Vector3 = d["dir"]
+		var r: float = float(d["patch_r"])
+		var frame: Basis = _tangent_basis(up, 0.0)
+		var origin: Vector3 = up * detail_seat_radial(float(d["h"]), 0.03)
+		xf.append(Transform3D(frame.scaled(Vector3(r, 0.03, r)), origin))
+		var hue: float = float(d["hue"])
+		cols.append(Color(0.35 + 0.2 * hue, 0.30, 0.55 + 0.2 * (1.0 - hue)))
+	_batch_mmi("Mycelium", _detail_unit_disc(), _detail_mycelium_material(), xf, cols, node)
+
+
+func _batch_flower_details(list: Array, node: Node3D) -> void:
+	var stem_xf: Array = []
+	var stem_col: Array = []
+	var head_xf: Array = []
+	var head_col: Array = []
+	var pal: Array = _bloom_palette()
+	for d in list:
+		var up: Vector3 = d["dir"]
+		var stem_h: float = float(d["stem_h"])
+		var r_h: float = float(d["r_h"])
+		var frame: Basis = _tangent_basis(up, 0.0)
+		var base: Vector3 = up * detail_seat_radial(float(d["h"]))
+		stem_xf.append(Transform3D(frame.scaled(Vector3(0.022, stem_h, 0.022)), base + up * (stem_h * 0.5)))
+		stem_col.append(Color(0.25, 0.40, 0.18))
+		head_xf.append(Transform3D(frame.scaled(Vector3(r_h, r_h * 1.3, r_h)), base + up * stem_h))
+		head_col.append(pal[int(d["pal"]) % pal.size()])
+	_batch_mmi("FlowerStem", _unit_cyl(), _detail_plain_material(), stem_xf, stem_col, node)
+	_batch_mmi("Flower", _shared_stone_mesh(), _detail_plain_material(), head_xf, head_col, node)
+
+
+func _batch_mushroom_details(list: Array, node: Node3D) -> void:
+	var stem_xf: Array = []
+	var stem_col: Array = []
+	var cap_xf: Array = []
+	var cap_col: Array = []
+	var caps: Array = [Color(0.75, 0.30, 0.25), Color(0.55, 0.35, 0.70), Color(0.85, 0.70, 0.30), Color(0.35, 0.55, 0.45)]
+	for d in list:
+		var up: Vector3 = d["dir"]
+		var stem_h: float = float(d["stem_h"])
+		var cap_r: float = float(d["cap_r"])
+		var frame: Basis = _tangent_basis(up, 0.0)
+		var base: Vector3 = up * detail_seat_radial(float(d["h"]))
+		stem_xf.append(Transform3D(frame.scaled(Vector3(0.04, stem_h, 0.04)), base + up * (stem_h * 0.5)))
+		stem_col.append(Color(0.85, 0.82, 0.72))
+		cap_xf.append(Transform3D(frame.scaled(Vector3(cap_r, cap_r * 0.9, cap_r)), base + up * (stem_h + cap_r * 0.2)))
+		cap_col.append(caps[int(d["pal"]) % 4])
+	_batch_mmi("MushroomStem", _unit_cyl(), _detail_plain_material(), stem_xf, stem_col, node)
+	_batch_mmi("Mushroom", _shared_stone_mesh(), _detail_plain_material(), cap_xf, cap_col, node)
+
+
+func _batch_cattail_details(list: Array, node: Node3D) -> void:
+	var stalk_xf: Array = []
+	var stalk_col: Array = []
+	var head_xf: Array = []
+	var head_col: Array = []
+	for d in list:
+		var up: Vector3 = d["dir"]
+		var h: float = float(d["h_stalk"])
+		var frame: Basis = _tangent_basis(up, 0.0)
+		var base: Vector3 = up * detail_seat_radial(float(d["h"]), 0.05)
+		stalk_xf.append(Transform3D(frame.scaled(Vector3(0.02, h, 0.02)), base + up * (h * 0.5)))
+		stalk_col.append(Color(0.35, 0.45, 0.25))
+		head_xf.append(Transform3D(frame.scaled(Vector3(0.05, 0.22, 0.05)), base + up * (h - 0.1)))
+		head_col.append(Color(0.42, 0.30, 0.16))
+	_batch_mmi("CattailStalk", _unit_cyl(), _detail_plain_material(), stalk_xf, stalk_col, node)
+	_batch_mmi("Cattail", _unit_cyl(), _detail_plain_material(), head_xf, head_col, node)
+
+
+func _batch_cactus_details(list: Array, node: Node3D) -> void:
+	var trunk_xf: Array = []
+	var trunk_col: Array = []
+	var arm_xf: Array = []
+	var arm_col: Array = []
+	for d in list:
+		var up: Vector3 = d["dir"]
+		var h: float = float(d["h_c"])
+		var frame: Basis = _tangent_basis(up, 0.0)
+		var base: Vector3 = up * detail_seat_radial(float(d["h"]))
+		trunk_xf.append(Transform3D(frame.scaled(Vector3(0.175, h, 0.175)), base + up * (h * 0.5)))
+		trunk_col.append(Color(0.26, 0.42, 0.24))
+		for a in range(int(d.get("arms", 0))):
+			var arm_h: float = h * (0.35 + 0.15 * float(a))
+			var side: float = 1.0 if a % 2 == 0 else -1.0
+			var local: Basis = Basis(Vector3(0, 0, 1), side * deg_to_rad(70.0)).scaled(Vector3(0.105, arm_h * 0.5, 0.105))
+			var origin: Vector3 = base + up * arm_h + frame.x * (side * 0.16)
+			arm_xf.append(Transform3D(frame * local, origin))
+			arm_col.append(Color(0.26, 0.42, 0.24))
+	_batch_mmi("Cactus", _unit_cyl(), _detail_plain_material(), trunk_xf, trunk_col, node)
+	_batch_mmi("CactusArm", _unit_cyl(), _detail_plain_material(), arm_xf, arm_col, node)
+
+
+func _batch_fern_details(list: Array, node: Node3D) -> void:
+	var xf: Array = []
+	var cols: Array = []
+	var tilt: float = deg_to_rad(48.0)
+	for d in list:
+		var up: Vector3 = d["dir"]
+		var frond_h: float = float(d["frond_h"])
+		var n: int = int(d.get("fronds", 5))
+		var frame: Basis = _tangent_basis(up, 0.0)
+		var base: Vector3 = up * detail_seat_radial(float(d["h"]))
+		for k in range(n):
+			var fa: float = TAU * float(k) / float(n)
+			var local: Basis = Basis.from_euler(Vector3(sin(fa) * tilt, 0.0, -cos(fa) * tilt)).scaled(Vector3(0.0225, frond_h, 0.0225))
+			var origin: Vector3 = base + up * (frond_h * 0.42) + frame.x * (cos(fa) * 0.05) + frame.z * (sin(fa) * 0.05)
+			xf.append(Transform3D(frame * local, origin))
+			cols.append(Color(0.22, 0.40, 0.20))
+	_batch_mmi("Fern", _unit_cyl(), _detail_plain_material(), xf, cols, node)
+
+
 ## Detail prop build: tufts go to the batch (below); the rest are small nodes.
+## `_build_chunk` routes the near detail family through `_build_detail_batch`;
+## this per-instance path stays for a direct `_build_instance` caller.
 func _build_detail(inst: Dictionary, node: Node3D) -> void:
 	_register_land_harvest(inst)
 	match int(inst.get("kind", -1)):

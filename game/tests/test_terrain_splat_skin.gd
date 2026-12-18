@@ -120,6 +120,35 @@ func _init() -> void:
 		src.contains('"litter"') and src.contains('"scree"') and src.contains('"_n"'))
 	_check("clipmap: binds the skin tier uniforms (u_layer_normals, u_biome_tint)",
 		src.contains('set_shader_parameter("u_layer_normals"') and src.contains('set_shader_parameter("u_biome_tint"'))
+	# ANTI-TILING (the mid-distance mottling fix): a 90-degree rotation is
+	# lattice-preserving, so every layer now breaks its tile with a rotation
+	# off the lattice axes, its own offset and scale multiple, rock walls ride
+	# the same break (no raw single-phase wall fetch), and the slow colour
+	# fields ride a rotated non-integer tile multiple. No new sampler slots.
+	_check("shader: anti-tiling second sample is rotated off the lattice (no 90-degree-only break)",
+		not shader_src.contains("texture(tex, vec2(-uv.y, uv.x) / u_macro_scale")
+		and shader_src.contains("const mat2 ROT_GRASS") and shader_src.contains("const mat2 ROT_ROCK")
+		and shader_src.contains("vec2 wuv = rot * uv / (u_macro_scale * scale_mul) + off;"))
+	_check("shader: every layer uses its own anti-tiling frame (distinct rotations and offsets)",
+		shader_src.contains("ROT_GRASS, vec2(") and shader_src.contains("ROT_DIRT, vec2(")
+		and shader_src.contains("ROT_SAND, vec2(") and shader_src.contains("ROT_LITTER, vec2(")
+		and shader_src.contains("ROT_SCREE, vec2(") and shader_src.contains("ROT_SNOW, vec2(")
+		and shader_src.contains("ROT_ROCK, vec2("))
+	_check("shader: rock walls ride the anti-tiling break too (no raw wall sample)",
+		not shader_src.contains("mix(texture(tex, wall_a / u_tile_meters), texture(tex, wall_b / u_tile_meters)")
+		and shader_src.contains("vec4 _tri(sampler2D tex, vec2 ground, vec2 wall_a, vec2 wall_b, float wall_mix, float oxy, mat2 rot, vec2 off, float scale_mul, float wphase)"))
+	_check("shader: macro weight is a near-constant weight, not a noisy base/wide switch",
+		shader_src.contains("float wmix = clamp(u_macro_mix * (0.82 + 0.2 * wphase), 0.0, 0.85);")
+		and not shader_src.contains("_layer_phase"))
+	_check("shader: slow colour fields ride a rotated frame and non-integer tile multiples",
+		shader_src.contains("const mat2 ROT_FIELD") and shader_src.contains("vec2 field_p = ROT_FIELD * ground;")
+		and shader_src.contains("u_tile_meters * 13.7") and shader_src.contains("u_tile_meters * 4.3")
+		and not shader_src.contains("u_tile_meters * 15.0") and not shader_src.contains("u_tile_meters * 5.5"))
+	_check("shader: anti-tiling uniforms stay live (u_macro_mix, u_macro_scale, u_macro_tone, u_patch_tone)",
+		uniform_names.has("u_macro_mix") and uniform_names.has("u_macro_scale")
+		and uniform_names.has("u_macro_tone") and uniform_names.has("u_patch_tone"))
+	_check("shader: anti-tiling adds no sampler slots (WebGL2 bounded)",
+		not shader_src.contains("sampler2D tex_grass[") and not shader_src.contains("sampler2D tex_wide"))
 	_check("clipmap: writes litter/scree weights in UV and the biome tint in CUSTOM0",
 		src.contains("set_uv(Vector2(") and src.contains("set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)")
 		and src.contains("set_custom(0, "))
