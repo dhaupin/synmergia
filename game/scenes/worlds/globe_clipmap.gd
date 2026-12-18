@@ -40,6 +40,7 @@ const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
 const PropLayer = preload("res://core/world/prop_layer.gd")
 const TerrainProvider = preload("res://scenes/worlds/terrain_provider.gd")
 const SectorCache = preload("res://core/frame/kv/sector_cache.gd")
+const WaterKit = preload("res://core/world/water_kit.gd")
 
 signal face_changed(old_face: int, new_face: int)
 signal patch_loaded(face: int)
@@ -234,6 +235,15 @@ func set_sea_look(mat: Material) -> void:
 	for mi in _detail_meshes:
 		if mi != null and mi.mesh != null and mi.mesh.get_surface_count() > 1:
 			mi.set_surface_override_material(1, _sea_surface_material())
+
+
+## Push a moved sun direction into the EXISTING local sea-sheet material in
+## place (no fresh material copy). The world updates the shell material at its
+## source; this keeps the sheets the detail patches already draw in step.
+func push_sea_sun(sun_dir: Vector3) -> bool:
+	if _sea_sheet_mat == null:
+		return false
+	return WaterKit.set_sea_sun(_sea_sheet_mat, sun_dir)
 
 
 ## The sea shader (the water lane's file): when the shell look is a

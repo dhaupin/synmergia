@@ -178,10 +178,10 @@ push/pop bypass.
   detail sea sheet writes `COLOR = (1, 1, 1, clamp(depth_m / 2.0, 0, 1))`
   and uses the same shader with `u_local_sheet = 1`.
 - Live sun: `WaterKit.push_sea_sun` pushes the SkySun direction into the
-  shell material AND (through `copy_sea_material` + `set_sea_look`) the
-  clipmap's local sea sheets; `GlobeWorld._process` calls
-  `_push_sea_sun` every frame and only copies when the direction moved
-  by >= `SEA_SUN_EPS_RAD` (0.001 rad).
+  shell material, and `GlobeWorld._process` calls `clipmap.push_sea_sun`
+  to write the SAME `sun_dir` into the clipmap's existing local sea-sheet
+  material in place. No material is copied on a sun move; a push happens
+  only when the direction moved by >= `SEA_SUN_EPS_RAD` (0.001 rad).
 - `<slot>_n` files are optional: a missing one leaves the layer plain.
 
 ### 3.8 Flora wind (`prop_layer.gd`)
@@ -209,7 +209,7 @@ push/pop bypass.
 | **skins** | `scripts/gen_terrain_skins.py`, `game/data/textures/terrain/*`, `game/data/shaders/terrain_splat.gdshader`, `game/tests/test_terrain_splat_skin.gd` | `globe_clipmap.gd`, `terrain_gen.gd`, `terrain_provider.gd` |
 | **biome law** | `game/scenes/worlds/terrain_gen.gd`, `game/scenes/worlds/terrain_provider.gd`, `game/core/world/ground_provider.gd`, new `game/tests/probe_biome_skin.gd` | clipmap, shader, textures, `test_terrain_splat_skin.gd` |
 | **LOD engine** | `game/scenes/worlds/globe_clipmap.gd`, `game/core/frame/kv/sector_cache.gd`, `game/tests/probe_clipmap.gd` | terrain_gen, shader, water, prop_layer |
-| **water** | new `game/data/shaders/sea_water.gdshader`, `game/core/world/water_kit.gd`, `game/scenes/worlds/globe_world.gd` (`_build_water` only), new `game/tests/test_sea_water.gd` | clipmap, terrain_gen, shader `terrain_splat` |
+| **water** | new `game/data/shaders/sea_water.gdshader`, `game/core/world/water_kit.gd`, `game/scenes/worlds/globe_world.gd` (water slice: `_build_water`, `_push_sea_sun`, `_sea_sun_dir`), new `game/tests/test_sea_water.gd` | clipmap (except the `push_sea_sun` seam), terrain_gen, shader `terrain_splat` |
 | **flora** | `game/core/world/prop_layer.gd`, new `game/data/shaders/foliage_wind.gdshader`, new `game/tests/test_foliage_look.gd`, new `game/tests/test_prop_batch.gd` | world content data, clipmap, terrain_gen |
 | **parent** | `labs/prd-terrain-aaa.md`, `labs/prd-clipmap.md`, integration, preview captures, commit and push | lane files unless a merge fix is needed |
 
@@ -224,7 +224,7 @@ push/pop bypass.
   `test_village_look`, `test_capitol_reach`, `probe_prop_layer`,
   `test_prop_ground_agreement`, `test_grass_night`, `test_quality_tier`,
   `probe_ground_sample`, `test_biome_reachability`.
-- **Preview**: `SYN_VIEW_FRAME=... /tmp/b2start.sh 0.25 <label>` at
-  1280x720, noon; capture to `game/captures/agent/see_<label>_001.png`.
+- **Preview**: boot the 1280x720 noon rig (`SYN_SKY_PHASE=0.25`) and capture
+  through the agent door `see` to `game/captures/agent/see_<label>_001.png`.
 - **PR flow**: one draft PR for the program; lanes push to the same
   branch as their files land; parent integrates, runs gates, captures.

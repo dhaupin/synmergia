@@ -252,7 +252,7 @@ static func sea_shader_material(style: Dictionary = {}) -> ShaderMaterial:
 ## day clock. The shell material and every local sea-sheet material read one
 ## `sun_dir`; these helpers are the ONE push law, shared by the world and the
 ## tests. The angle cache keeps a still sky from re-setting shader parameters
-## (and from refreshing the clipmap's copied sheet look) every frame.
+## every frame, and every push writes the EXISTING materials in place.
 const SEA_SUN_EPS_RAD: float = 0.001
 
 
@@ -291,23 +291,6 @@ static func push_sea_sun(mats: Array, sun_dir: Vector3, last_dir: Vector3) -> Ve
 		if set_sea_sun(m as Material, dn):
 			any = true
 	return dn if any else Vector3.ZERO
-
-
-## A fresh sea look material carrying ALL of `src`'s current uniforms. The
-## clipmap's `set_sea_look` copies uniforms when it is handed a DIFFERENT
-## material object; this is how a moved sun reaches the local sea sheets
-## through that existing seam without clipmap edits.
-static func copy_sea_material(src: ShaderMaterial) -> ShaderMaterial:
-	if src == null or src.shader == null:
-		return null
-	var out := ShaderMaterial.new()
-	out.shader = src.shader
-	for u in src.shader.get_shader_uniform_list():
-		var uname: String = str(u["name"])
-		var val: Variant = src.get_shader_parameter(uname)
-		if val != null:
-			out.set_shader_parameter(uname, val)
-	return out
 
 
 func build_sea_shell(parent: Node3D, sea_radius: float, volume,

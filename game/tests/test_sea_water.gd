@@ -12,9 +12,10 @@
 ##   5 a local-sheet material (u_local_sheet == 1) and a sun_dir override
 ##     bind through sea_shader_material;
 ##   6 THE LIVE SEA SUN: WaterKit.push_sea_sun updates the shell AND a local
-##     sheet when the sun moved, does nothing when it did not (cache), a
-##     copied look material carries the new sun, and globe_world wires the
-##     push into _process before the env early-return.
+##     sheet when the sun moved, does nothing when it did not (cache), the
+##     clipmap writes its existing sheet material in place (no material copy),
+##     and globe_world wires the push into _process before the env
+##     early-return.
 extends SceneTree
 
 const SHADER_PATH := "res://data/shaders/sea_water.gdshader"
@@ -144,24 +145,24 @@ func _run() -> void:
 			and she_b is Vector3 and (she_b as Vector3).is_equal_approx(dir_b))
 		_check("push_sea_sun refuses a zero sun direction",
 			WaterKitRef.push_sea_sun([shell_mat, sheet_mat], Vector3.ZERO, dir_b) == Vector3.ZERO)
-		# The copy seam: a fresh look material carries every uniform including
-		# the moved sun, and a sheet built from it reads the new direction.
-		var look_copy: ShaderMaterial = WaterKitRef.copy_sea_material(shell_mat)
-		_check("copy_sea_material builds a distinct material with the same shader",
-			look_copy != null and look_copy != shell_mat and look_copy.shader == shell_mat.shader)
-		if look_copy != null:
-			var lsd = look_copy.get_shader_parameter("sun_dir")
-			_check("the copied look carries the moved sun_dir", lsd is Vector3 and (lsd as Vector3).is_equal_approx(dir_b))
-			_check("the copied look carries the volume colours", look_copy.get_shader_parameter("deep_color") is Color
-				and look_copy.get_shader_parameter("shallow_color") is Color)
-			var sheet_from_copy: ShaderMaterial = WaterKitRef.sea_shader_material({
-				"u_local_sheet": 1.0, "albedo": volume.surface_color,
-				"sun_dir": look_copy.get_shader_parameter("sun_dir")})
-			var sfc = sheet_from_copy.get_shader_parameter("sun_dir")
-			_check("a local sheet rebuilt from the copied look sees the moved sun", sfc is Vector3 and (sfc as Vector3).is_equal_approx(dir_b))
+		# The in-place seam: the clipmap writes the sun into its existing sheet
+		# material. No fresh material is built on a sun change.
+		var clip_script = load("res://scenes/worlds/globe_clipmap.gd")
+		var clip = clip_script.new() if clip_script != null else null
+		_check("globe_clipmap script loads for the in-place sheet test", clip != null)
+		if clip != null:
+			sheet_mat.set_shader_parameter("sun_dir", Vector3(0, 1, 0))
+			var sheet_id: int = sheet_mat.get_instance_id()
+			clip.set("_sea_sheet_mat", sheet_mat)
+			var pushed: bool = clip.push_sea_sun(dir_b)
+			_check("clipmap.push_sea_sun writes sun_dir into the existing sheet", pushed)
+			var sheet_now = sheet_mat.get_shader_parameter("sun_dir")
+			_check("the sheet keeps the same material object (no fresh copy)",
+				sheet_mat.get_instance_id() == sheet_id and sheet_now is Vector3 and (sheet_now as Vector3).is_equal_approx(dir_b))
+			_check("clipmap.push_sea_sun refuses a zero direction", not clip.push_sea_sun(Vector3.ZERO))
 
 	# 6b. The world wiring: _process pushes the live sun before its _env
-	# early-return, and the push hands the clipmap a refreshed look copy.
+	# early-return, and the push updates the shell and existing sheets in place.
 	var gw_src: String = FileAccess.get_file_as_string("res://scenes/worlds/globe_world.gd")
 	_check("globe_world defines _push_sea_sun", gw_src.contains("func _push_sea_sun"))
 	var p_idx: int = gw_src.find("func _process(")
@@ -170,9 +171,17 @@ func _run() -> void:
 	var call_idx: int = p_body.find("_push_sea_sun()")
 	var env_idx: int = p_body.find("if _env == null")
 	_check("_process calls _push_sea_sun before the _env early-return", call_idx >= 0 and (env_idx < 0 or call_idx < env_idx))
-	_check("_push_sea_sun uses the shared push/copy helpers and refreshes the clipmap look",
-		gw_src.contains("WaterKit.push_sea_sun") and gw_src.contains("WaterKit.copy_sea_material")
-		and gw_src.contains("clipmap.set_sea_look(look)"))
+	var cs_idx: int = gw_src.find("func _push_sea_sun(")
+	var cs_end: int = gw_src.find("\nfunc ", cs_idx + 1)
+	var cs_body: String = gw_src.substr(cs_idx, (cs_end - cs_idx) if cs_end > cs_idx else -1)
+	_check("_push_sea_sun updates the shell and existing clipmap sheet in place (no copy)",
+		cs_body.contains("WaterKit.push_sea_sun") and cs_body.contains("clipmap.push_sea_sun(applied)")
+		and not cs_body.contains("copy_sea_material") and not cs_body.contains("set_sea_look("))
+	var clip_src: String = FileAccess.get_file_as_string("res://scenes/worlds/globe_clipmap.gd")
+	_check("globe_clipmap defines push_sea_sun and writes the existing sheet material",
+		clip_src.contains("func push_sea_sun") and clip_src.contains("WaterKit.set_sea_sun(_sea_sheet_mat"))
+	var wk_src: String = FileAccess.get_file_as_string("res://core/world/water_kit.gd")
+	_check("WaterKit has no material-copy helper (one in-place push law)", not wk_src.contains("copy_sea_material"))
 
 	print("SEA WATER: %d checks, %d failed" % [_checks, _fails])
 	quit(0 if _fails == 0 else 1)

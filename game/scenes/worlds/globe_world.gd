@@ -1028,10 +1028,11 @@ func _build_water() -> void:
 		_push_sea_sun()
 
 
-## Push the live sun direction into the sea shell material and refresh the
-## clipmap's local sea-sheet look when it moved. One helper for build and
-## _process; returns true when the sun was applied. The direction cache
-## (WaterKit.sea_sun_changed) keeps a still sky from touching any material.
+## Push the live sun direction into the sea shell material and the clipmap's
+## existing local sea-sheet material in place when it moved. One helper for
+## build and _process; returns true when the sun was applied. The direction
+## cache (WaterKit.sea_sun_changed) keeps a still sky from touching any
+## material, and no material is ever copied here.
 func _push_sea_sun() -> bool:
 	if _sea_mat == null or not is_instance_valid(_sea_mat):
 		return false
@@ -1040,12 +1041,8 @@ func _push_sea_sun() -> bool:
 	if applied == Vector3.ZERO:
 		return false
 	_sea_sun_last = applied
-	if clipmap != null and clipmap.has_method("set_sea_look"):
-		# The clipmap copies the look's uniforms when handed a NEW material;
-		# a fresh copy is the seam that carries the moved sun to local sheets.
-		var look: ShaderMaterial = WaterKit.copy_sea_material(_sea_mat)
-		if look != null:
-			clipmap.set_sea_look(look)
+	if clipmap != null and clipmap.has_method("push_sea_sun"):
+		clipmap.push_sea_sun(applied)
 	return true
 
 
