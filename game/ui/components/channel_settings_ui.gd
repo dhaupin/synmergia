@@ -16,11 +16,14 @@ extends "res://ui/components/ui_panel.gd"
 
 class_name ChannelSettingsUI
 
+const DragScroll = preload("res://ui/components/drag_scroll.gd")
+
 signal settings_changed()
 
 ## One authored board: wide enough for the longest channel name beside its
-## state word and verb, tall enough for every channel row (eleven toggles plus
-## the protected System line) at the tap floor inside the 1280x720 clamp.
+## state word and verb. The rows sit in a DragScroll, so the board takes its
+## authored 656 px on 1280x720 and the base viewport clamp shrinks it to the
+## 92% box on 800x450 (the rows scroll instead of forcing the board taller).
 const PANEL_W: float = 460.0
 const PANEL_H: float = 656.0
 ## One verb column: every Mute/Unmute button shares this width.
@@ -32,6 +35,7 @@ const HINT_TEXT: String = "Mute hides a channel's lines in your view only. /mute
 
 ## Build-once content refs (inside the base Panel/Main shell).
 var _rows_box: VBoxContainer
+var _rows_scroll: ScrollContainer
 var _hint_label: Label
 
 ## The row's state word: same column, right-aligned, on the CaptionLabel
@@ -79,11 +83,15 @@ func _ensure_content() -> void:
 	if not has_node("Panel/Main"):
 		_setup_base_panel()
 	var main := get_node("Panel/Main") as VBoxContainer
-	if main.get_node_or_null("ChannelRows") == null:
+	# Find by NAME: the rows ride inside the DragScroll body, so their path is
+	# Panel/Main/RowsScroll/ChannelRows, not a direct child of Main.
+	var existing := main.find_child("ChannelRows", true, false) as VBoxContainer
+	if existing == null:
 		_build_ui(main)
 	else:
-		_rows_box = main.get_node_or_null("ChannelRows") as VBoxContainer
-		_hint_label = main.get_node_or_null("Hint") as Label
+		_rows_box = existing
+		_rows_scroll = main.find_child("RowsScroll", true, false) as ScrollContainer
+		_hint_label = main.find_child("Hint", true, false) as Label
 	_bind_service_signals()
 
 func _build_ui(shell: VBoxContainer) -> void:
@@ -92,7 +100,13 @@ func _build_ui(shell: VBoxContainer) -> void:
 	_rows_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_rows_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_rows_box.add_theme_constant_override("separation", UIStyles.space("xs"))
-	shell.add_child(_rows_box)
+	# The rows ride ONE drag-scroll body (the shared law), so a small canvas
+	# scrolls them instead of growing the board past the viewport clamp.
+	_rows_scroll = DragScroll.new()
+	_rows_scroll.name = "RowsScroll"
+	_rows_scroll.custom_minimum_size.y = float(UIStyles.space("xl") * 5)
+	_rows_scroll.set_content(_rows_box)
+	shell.add_child(_rows_scroll)
 
 	# The hint is metadata: the CaptionLabel variation owns its size and muted
 	# ink, and it stays one ellipsis-trimmed line with the full sentence in its
@@ -128,6 +142,8 @@ func _on_open() -> void:
 	var vp := get_viewport()
 	if vp != null and not vp.size_changed.is_connected(_on_viewport_resized):
 		vp.size_changed.connect(_on_viewport_resized)
+	if _rows_scroll != null:
+		_rows_scroll.scroll_vertical = 0
 	_refresh_floor_sizes()
 	_refresh()
 

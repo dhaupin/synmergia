@@ -93,7 +93,9 @@ func _run() -> void:
 	_check(str(panel.get_node("PanelContainer/VBox/Title").text) == "YOU HAVE DIED", "the screen says YOU HAVE DIED")
 	var opts: Array = panel.get("_options")
 	_check(opts.size() >= 1, "the screen offers at least one respawn option", str(opts.size()))
-	var rows: Node = panel.get_node("PanelContainer/VBox/Options")
+	# Options now rides inside its DragScroll body (long lists scroll, the board
+	# fits 800x450); find it by name, every other node path is unchanged.
+	var rows: Node = panel.find_child("Options", true, false)
 	_check(rows.get_child_count() == opts.size(), "one row per option (no queued row left behind)", "%d rows / %d options" % [rows.get_child_count(), opts.size()])
 	var skip: Button = panel.get_node("PanelContainer/VBox/SkipButton")
 	_check(skip.visible, "the skip button is offered")

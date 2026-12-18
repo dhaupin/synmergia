@@ -434,11 +434,10 @@ static func _option_rows(raw: Array) -> Array:
 
 ## Has THIS voter already cast on this vote, and for which option?
 ##
-## The service's get_vote() answers `user_voted` from its own `_current_voter`,
-## which the panel cannot set, so that flag was always false here and the choice
-## buttons stayed on screen after a cast (pressing one answered "You have
-## already voted"). The history rows carry the cast option per vote, so the
-## panel asks THAT: -1 means this voter has not voted.
+## The service's get_vote(vote_id, voter_id) answers `user_voted` for the
+## voter the pane passes, and its history rows carry the cast option per vote.
+## The pane asks the history for WHICH option this voter picked (so the results
+## can mark "Your pick"); -1 means this voter has not voted.
 func _pick_from_history(vote_id: String) -> int:
 	if vote_id == "" or _current_voter == "" or not cg():
 		return -1
@@ -477,7 +476,7 @@ func _show_vote_detail(vote_id: String) -> void:
 	if not cg():
 		return
 
-	var vote_data: Dictionary = cg().get_vote(vote_id)
+	var vote_data: Dictionary = cg().get_vote(vote_id, _current_voter)
 	if vote_data.is_empty():
 		# A vote that is gone releases the selection: a refresh must not keep
 		# hunting for it.
@@ -667,7 +666,7 @@ func _refresh_my_votes() -> void:
 ## TEXT, not its raw id) and the leader or winner.
 func _history_card(r: Dictionary) -> PanelContainer:
 	var vote_id := str(r.get("id", ""))
-	var detail: Dictionary = cg().get_vote(vote_id) if vote_id != "" else {}
+	var detail: Dictionary = cg().get_vote(vote_id, _current_voter) if vote_id != "" else {}
 	var labels: Dictionary = {}
 	for opt in _option_rows(detail.get("options", [])):
 		labels[int(opt.get("id", 0))] = str(opt.get("text", ""))
