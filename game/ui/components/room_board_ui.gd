@@ -20,7 +20,9 @@ class_name RoomBoardUI
 var _list: VBoxContainer
 var _scroll: ScrollContainer
 var _status: Label
+var _empty_box: VBoxContainer
 var _empty: Label
+var _empty_hint: Label
 var _rows: Array = []
 ## The peer's OWN room, rendered from `InstanceService.view_for_peer`. The
 ## section is hidden when the peer stands in no room, so a lobby peer never
@@ -51,6 +53,27 @@ var _standings: Label
 ## screen). Pin their text column to the content width, leaving room for the
 ## scrollbar, so the minimum height is the real wrapped height.
 const WRAP_FLOOR: float = 460.0
+## The status line before any room is chosen (and again when the list comes
+## back after an empty read).
+const STATUS_DEFAULT: String = "Choose a room."
+const STATUS_EMPTY_HINT: String = "Start a world session to read the rooms."
+const EMPTY_LIST_HINT: String = "The board fills in as dungeons are armed."
+
+
+## The lane the scroll bar takes on the right of the room list: the bar's
+## authored width plus the xs rung. Every row line stops before it, so a
+## button or caption never draws under the bar.
+func _scroll_lane() -> float:
+	return float(UIStyles.SCROLLBAR_WIDTH) + float(UIStyles.space("xs"))
+
+
+## A spacer of the scroll lane's width, at the end of a row line.
+func _lane_spacer(node_name: String, width: float) -> Control:
+	var lane := Control.new()
+	lane.name = node_name
+	lane.custom_minimum_size.x = width
+	lane.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return lane
 
 
 func _bout_service() -> Node:
@@ -109,6 +132,7 @@ func _setup_content() -> void:
 	var hint := Label.new()
 	hint.name = "BoardHint"
 	hint.text = "A room is opened for whoever walks in. Cleared rooms do not re-arm."
+	hint.theme_type_variation = "CaptionLabel"
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.custom_minimum_size.x = WRAP_FLOOR
 	main.add_child(hint)
@@ -117,9 +141,9 @@ func _setup_content() -> void:
 	# numbers, this row only words them.
 	_standings = Label.new()
 	_standings.name = "BoutStandings"
+	_standings.theme_type_variation = "CaptionLabel"
 	_standings.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_standings.custom_minimum_size.x = WRAP_FLOOR
-	_standings.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	main.add_child(_standings)
 
 	# The room the local peer stands in. Above the list because it is about
@@ -127,11 +151,14 @@ func _setup_content() -> void:
 	_self_box = VBoxContainer.new()
 	_self_box.name = "SelfRoom"
 	_self_box.visible = false
+	_self_box.add_theme_constant_override("separation", UIStyles.space("xs"))
 	main.add_child(_self_box)
 	_self_head = Label.new()
 	_self_head.name = "SelfRoomHead"
 	_self_head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_self_head.custom_minimum_size.x = WRAP_FLOOR
+	# A section heading, the same gold and rung as the board's other headings.
+	_self_head.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	_self_head.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	_self_box.add_child(_self_head)
 	_self_members = VBoxContainer.new()
@@ -141,26 +168,52 @@ func _setup_content() -> void:
 	_self_loot = Label.new()
 	_self_loot.name = "SelfRoomLoot"
 	_self_loot.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_self_loot.theme_type_variation = "CaptionLabel"
 	_self_loot.custom_minimum_size.x = WRAP_FLOOR
 	_self_loot.visible = false
-	_self_loot.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	_self_box.add_child(_self_loot)
+	# Leaving a room is a destructive verb: the theme's DangerButton family,
+	# not the neutral default button, and a chip at the section's end rather
+	# than a full-width bar.
 	_leave_btn = create_accessible_button("Leave room", "Leave the room you are standing in")
 	_leave_btn.name = "LeaveRoomButton"
+	_leave_btn.theme_type_variation = "DangerButton"
+	_leave_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_leave_btn.pressed.connect(_on_leave_room)
 	_self_box.add_child(_leave_btn)
 	main.add_child(HSeparator.new())
 
+	# The empty state is a centred pair: a title that names it and a muted
+	# hint that says what to do next. The board used to draw one body line
+	# alone, or an empty 260 px scroll plate with "Choose a room." under it.
+	_empty_box = VBoxContainer.new()
+	_empty_box.name = "EmptyBox"
+	_empty_box.visible = false
+	_empty_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_empty_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_empty_box.add_theme_constant_override("separation", UIStyles.space("xs"))
+	main.add_child(_empty_box)
+
 	_empty = Label.new()
 	_empty.name = "EmptyRow"
 	_empty.text = "No instanced zone is authored in this world."
+	UIStyles.apply_panel_title(_empty)
 	_empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_empty.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_empty.visible = false
-	main.add_child(_empty)
+	_empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_empty_box.add_child(_empty)
 
-	_scroll = ScrollContainer.new()
+	_empty_hint = Label.new()
+	_empty_hint.name = "EmptyHint"
+	_empty_hint.theme_type_variation = "CaptionLabel"
+	_empty_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_empty_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_empty_box.add_child(_empty_hint)
+
+	# The list rides the shared DragScroll body: it dresses the palette
+	# scrollbar and answers a mouse drag and a finger, where a bare
+	# ScrollContainer drew the stock bar, ignored drags and let rows run
+	# under the bar.
+	_scroll = preload("res://ui/components/drag_scroll.gd").new()
 	_scroll.name = "RoomScroll"
 	_scroll.custom_minimum_size = Vector2(0, 260)
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -168,11 +221,13 @@ func _setup_content() -> void:
 	_list = VBoxContainer.new()
 	_list.name = "RoomList"
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_list.add_theme_constant_override("separation", UIStyles.space("sm"))
 	_scroll.add_child(_list)
 
 	_status = Label.new()
 	_status.name = "StatusRow"
-	_status.text = "Choose a room."
+	_status.theme_type_variation = "CaptionLabel"
+	_status.text = STATUS_DEFAULT
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status.custom_minimum_size.x = WRAP_FLOOR
 	main.add_child(_status)
@@ -206,16 +261,19 @@ func refresh() -> void:
 	var svc := _svc()
 	_refresh_self_room(svc)
 	if svc == null or not svc.has_method("list_rooms"):
-		_show_empty("No instance service, so no rooms can be listed.")
+		_show_empty("No instance service, so no rooms can be listed.", STATUS_EMPTY_HINT)
 		return
 	var body := _player_body(_player_id)
 	var rows: Array = svc.list_rooms(body)
 	if rows.is_empty():
-		_show_empty("No instanced zone is authored in this world.")
+		_show_empty("No instanced zone is authored in this world.", EMPTY_LIST_HINT)
 		return
-	_empty.visible = false
+	_empty_box.visible = false
 	if _scroll != null:
 		_scroll.visible = true
+	# The list is back after an empty read: say the default hint again.
+	if _status != null and _status.text == "":
+		_status.text = STATUS_DEFAULT
 	for row in rows:
 		var r: Dictionary = row
 		_rows.append(r)
@@ -248,10 +306,12 @@ func standings_line() -> String:
 ## empty row and again in the status row, with a 260 px blank scroll plate
 ## between them reading as a broken list. The empty row owns the message; the
 ## scroll plate and the status row make room for it.
-func _show_empty(text: String) -> void:
+func _show_empty(text: String, hint: String = "") -> void:
 	_rows = []
 	_empty.text = text
-	_empty.visible = true
+	_empty_hint.text = hint
+	_empty_hint.visible = hint != ""
+	_empty_box.visible = true
 	if _scroll != null:
 		_scroll.visible = false
 	if _status != null:
@@ -274,6 +334,7 @@ func _build_row(r: Dictionary) -> Control:
 	box.name = "RoomRow_%s" % zone_id
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.add_theme_constant_override("separation", UIStyles.space("xs"))
+	var lane: float = _scroll_lane()
 	var head := HBoxContainer.new()
 	head.name = "RoomHead"
 	head.add_theme_constant_override("separation", UIStyles.space("sm"))
@@ -312,6 +373,8 @@ func _build_row(r: Dictionary) -> Control:
 	else:
 		btn.pressed.connect(_on_join.bind(zone_id))
 	head.add_child(btn)
+	# The lane at the head's end keeps the button clear of the scroll bar.
+	head.add_child(_lane_spacer("ScrollLane", lane))
 
 	# The room's own state, on its own caption line: the state and the seat
 	# count are what a player weighs before pressing, so they are read here
@@ -330,16 +393,31 @@ func _build_row(r: Dictionary) -> Control:
 	if capacity > 0:
 		state_text += " -- %d/%d here" % [int(r.get("occupied", 0)), capacity]
 	state.text = state_text
-	box.add_child(state)
+	state.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# The caption line rides its own row with the scroll lane at the end, so
+	# the ellipsis lands before the bar instead of under it.
+	var state_row := HBoxContainer.new()
+	state_row.name = "RoomStateRow"
+	state_row.add_theme_constant_override("separation", UIStyles.space("xs"))
+	state_row.add_child(state)
+	state_row.add_child(_lane_spacer("ScrollLane", lane))
+	box.add_child(state_row)
 
 	if refusal != "" and not in_room:
 		var why := Label.new()
 		why.name = "RoomRefusal"
 		why.text = refusal
 		why.theme_type_variation = "CaptionLabel"
+		# A refusal is a gate, not a footnote: the warning ink says so.
+		why.add_theme_color_override("font_color", UIStyles.COLORS.warning)
 		why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		why.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		box.add_child(why)
+		var why_row := HBoxContainer.new()
+		why_row.name = "RoomRefusalRow"
+		why_row.add_theme_constant_override("separation", UIStyles.space("xs"))
+		why_row.add_child(why)
+		why_row.add_child(_lane_spacer("ScrollLane", lane))
+		box.add_child(why_row)
 	return box
 
 
@@ -395,7 +473,7 @@ func _refresh_self_room(svc) -> void:
 		_room_ids.append(str(m))
 	_room_ids.sort()
 	var cleared: bool = bool(view.get("cleared", false))
-	_room_header = "IN THIS ROOM: %s -- %d/%d here%s" % [
+	_room_header = "In this room: %s -- %d/%d here%s" % [
 		str(view.get("zone_name", "")), members.size(), int(view.get("capacity", 0)),
 		" (cleared)" if cleared else ""]
 	_self_head.text = _room_header

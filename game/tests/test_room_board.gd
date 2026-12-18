@@ -36,6 +36,7 @@ const VAULT: String = "zone_dungeon_sunken_vault"
 const MENU_MANAGER := "res://ui/components/menu_manager.gd"
 const HUD_SCENE := "res://ui/hud/hud_layer.tscn"
 const KeybindLaw = preload("res://core/input/keybind_law.gd")
+const UIStyles = preload("res://ui/components/ui_styles.gd")
 
 var _pass: int = 0
 var _fail: int = 0
@@ -312,6 +313,73 @@ func _run() -> void:
 		"and the body stands outside the room", zm.get_entity_zone_id(hero))
 	_check(not panel.room_section_visible(),
 		"the section disappears once the peer is in the lobby")
+
+	# --- 9. the board wears the panel families ------------------------------
+	# A review at 1280x720 found the board outside the shared UI law: a bare
+	# ScrollContainer (stock bar, no drag), body-coloured hint and status
+	# lines, a neutral Leave button for a destructive verb, an empty state
+	# that was one body line, and row buttons that drew under the scroll bar.
+	# These legs pin the families and the lane.
+	pm.set_local_player(hero)
+	panel.open_board("")
+	await process_frame
+	var scroll: ScrollContainer = panel.get_node_or_null("Panel/Main/RoomScroll")
+	_check(scroll != null and scroll.get_script() == load("res://ui/components/drag_scroll.gd"),
+		"the room list rides the shared DragScroll body")
+	if scroll != null:
+		var vbar: VScrollBar = scroll.get_v_scroll_bar()
+		_check(vbar != null and vbar.has_theme_stylebox_override("grabber")
+				and vbar.custom_minimum_size.x >= float(UIStyles.SCROLLBAR_WIDTH),
+			"and its bar is the dressed palette bar",
+			"width=%s" % (str(vbar.custom_minimum_size.x) if vbar != null else "no bar"))
+	var hint: Label = panel.get_node_or_null("Panel/Main/BoardHint")
+	_check(hint != null and hint.theme_type_variation == "CaptionLabel",
+		"the board hint is a muted caption",
+		str(hint.theme_type_variation) if hint != null else "no hint")
+	var status_lbl: Label = panel.get_node_or_null("Panel/Main/StatusRow")
+	_check(status_lbl != null and status_lbl.theme_type_variation == "CaptionLabel",
+		"the status line is a muted caption",
+		str(status_lbl.theme_type_variation) if status_lbl != null else "no status")
+	var standings_lbl: Label = panel.get_node_or_null("Panel/Main/BoutStandings")
+	_check(standings_lbl != null and standings_lbl.theme_type_variation == "CaptionLabel",
+		"the bout ladder line is a muted caption too",
+		str(standings_lbl.theme_type_variation) if standings_lbl != null else "no standings")
+	var head_box: Node = panel.get_node_or_null("Panel/Main/RoomScroll/RoomList/RoomRow_%s/RoomHead" % DEPTHS)
+	var lane: Control = head_box.get_node_or_null("ScrollLane") if head_box != null else null
+	_check(lane != null and lane.custom_minimum_size.x >= float(UIStyles.SCROLLBAR_WIDTH),
+		"the row head reserves the scroll lane beside its button",
+		"lane=%s" % (str(lane.custom_minimum_size.x) if lane != null else "none"))
+	var state_row: Node = panel.get_node_or_null("Panel/Main/RoomScroll/RoomList/RoomRow_%s/RoomStateRow" % DEPTHS)
+	_check(state_row != null and state_row.get_child_count() == 2
+			and state_row.get_node_or_null("ScrollLane") != null,
+		"and the state caption ends in the same lane")
+	var leave: Button = panel.get_node_or_null("Panel/Main/SelfRoom/LeaveRoomButton")
+	_check(leave != null and leave.theme_type_variation == "DangerButton",
+		"Leave room wears the DangerButton family",
+		str(leave.theme_type_variation) if leave != null else "no leave button")
+	# The empty state: a gold title with a muted next-step hint, and the list
+	# returning hides both and restores the default status hint.
+	var saved_zones: Dictionary = svc._arena_zones.duplicate()
+	svc._arena_zones.clear()
+	panel.refresh()
+	await process_frame
+	var empty_title: Label = panel.get_node_or_null("Panel/Main/EmptyBox/EmptyRow")
+	var empty_hint: Label = panel.get_node_or_null("Panel/Main/EmptyBox/EmptyHint")
+	_check(empty_title != null and empty_title.is_visible_in_tree()
+			and empty_title.theme_type_variation == "TitleLabel"
+			and empty_hint != null and empty_hint.is_visible_in_tree()
+			and empty_hint.theme_type_variation == "CaptionLabel" and empty_hint.text != "",
+		"the empty state is a gold title with a muted next-step hint",
+		"title=%s hint='%s'" % [str(empty_title.theme_type_variation) if empty_title != null else "none",
+			str(empty_hint.text) if empty_hint != null else "none"])
+	svc._arena_zones = saved_zones
+	panel.refresh()
+	await process_frame
+	_check(empty_title != null and not empty_title.is_visible_in_tree()
+			and panel.get_node("Panel/Main/RoomScroll").visible
+			and panel.status_line() == "Choose a room.",
+		"and the list returning hides the empty pair and restores the hint",
+		"status='%s'" % panel.status_line())
 
 	_finish()
 
