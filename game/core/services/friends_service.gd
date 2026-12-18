@@ -37,14 +37,21 @@ class FriendRequest:
 	var from_player_id: String
 	var from_player_name: String
 	var to_player_id: String
+	## The recipient's name when the sender knew it. The accepter's own list
+	## entry is named from the sender's name; the sender's entry for the
+	## accepter is named from this, else from presence, else stays blank (the
+	## Friends row then falls back to the id). It used to be stored blank on the
+	## accepter's side and labelled with the SENDER's name on the sender's side.
+	var to_player_name: String
 	var created_at: float
 	var expires_at: float
 
-	func _init(p_from_id: String, p_from_name: String, p_to_id: String):
+	func _init(p_from_id: String, p_from_name: String, p_to_id: String, p_to_name: String = ""):
 		id = "fr_%s_%s" % [p_from_id, Time.get_ticks_msec()]
 		from_player_id = p_from_id
 		from_player_name = p_from_name
 		to_player_id = p_to_id
+		to_player_name = p_to_name
 		created_at = Time.get_unix_time_from_system()
 		expires_at = created_at + (7 * 24 * 3600)  # 7 days
 
@@ -240,7 +247,7 @@ func _process(delta: float) -> void:
 ## FRIEND REQUESTS
 ## ============================================================================
 
-func send_friend_request(from_id: String, from_name: String, to_id: String) -> Dictionary:
+func send_friend_request(from_id: String, from_name: String, to_id: String, to_name: String = "") -> Dictionary:
 	if from_id == to_id:
 		return {"success": false, "message": "Cannot send friend request to yourself"}
 
@@ -272,7 +279,7 @@ func send_friend_request(from_id: String, from_name: String, to_id: String) -> D
 	if existing:
 		return {"success": false, "message": "Request already pending"}
 
-	var request := FriendRequest.new(from_id, from_name, to_id)
+	var request := FriendRequest.new(from_id, from_name, to_id, to_name)
 	_pending_requests[request.id] = request
 
 	if not _player_requests		.has(from_id):
@@ -303,8 +310,16 @@ func accept_friend_request(to_id: String, request_id: String) -> Dictionary:
 		_expire_request(request)
 		return {"success": false, "message": "Request has expired"}
 
-	_add_friend(request.from_player_id, request.from_player_name, request.to_player_id)
-	_add_friend(request.to_player_id, "", request.from_player_id)  # Name resolved on next login
+	# BOTH lists get the OTHER player's name. The accepter always knows the
+	# sender's name from the request. The sender's entry for the accepter uses
+	# the name the sender gave, else the accepter's presence name, else a blank
+	# (the Friends row then shows the id rather than an empty name).
+	var accepter_name: String = request.to_player_name
+	if accepter_name.is_empty() and _online_players.has(request.to_player_id):
+		var presence: Dictionary = _online_players[request.to_player_id]
+		accepter_name = str(presence.get("name", ""))
+	_add_friend(request.from_player_id, accepter_name, request.to_player_id)
+	_add_friend(request.to_player_id, request.from_player_name, request.from_player_id)
 
 	_cancel_request(request)
 

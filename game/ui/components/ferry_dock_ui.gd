@@ -115,6 +115,7 @@ func open_for_player(player_id: String) -> void:
 ## rows built at _ready predate the caller's pin/vehicle assignment
 ## (the probe caught a stale wake-warp row on the fresh-open path).
 func _on_open() -> void:
+	_show_status("", true)
 	refresh()
 
 
@@ -164,15 +165,64 @@ func _on_cycle_pressed() -> void:
 
 ## A dock sentence that wraps inside the authored board. Unwrapped, the route
 ## line and the long boarding button pushed the panel to 648 px (measured at
-## 1280x720) instead of its authored width.
-func _dock_label(node_name: String, text: String) -> Label:
+## 1280x720) instead of its authored width. A variation dresses the muted
+## lines (the wake ledger is a caption) without a private colour override.
+func _dock_label(node_name: String, text: String, variation: String = "") -> Label:
 	var label := Label.new()
 	label.name = node_name
 	label.text = text
+	if variation != "":
+		label.theme_type_variation = variation
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.custom_minimum_size.x = PANEL_W - UIStyles.space("lg") * 4.0
 	return label
+
+## A dock button: full width, at the tap floor, in a registered panel family
+## (the four raw Buttons all wore the plain form-field plate and drew under
+## the floor), and elided with an ellipsis so a long verb never widens the
+## board -- the whole words stay in its tooltip and spoken name.
+func _dock_button(node_name: String, text: String, variation: String, tooltip: String = "") -> Button:
+	var btn := create_accessible_button(text, tooltip if tooltip != "" else text)
+	btn.name = node_name
+	btn.theme_type_variation = variation
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn.custom_minimum_size = Vector2(0.0, maxf(44.0, UIStyles.tap_floor()))
+	btn.clip_text = true
+	btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	return btn
+
+## A button whose words changed on refresh keeps its tooltip and its spoken
+## name in step with the text it now draws.
+func _retitle(btn: Button, text: String, tooltip: String = "") -> void:
+	if btn == null:
+		return
+	btn.text = text
+	var tip: String = tooltip if tooltip != "" else text
+	btn.tooltip_text = tip
+	UIStyles.apply_accessibility(btn, text, tip)
+
+## The clock line: primary ink for a plain countdown, the accent gold while
+## the gates are open, the muted ink for an empty dock.
+func _tint_clock(color: Color) -> void:
+	if _clock_row != null:
+		_clock_row.add_theme_color_override("font_color", color)
+
+## No line to read: one honest sentence, a muted next line, and EVERY action
+## row hidden. The old early return left the warp row and the wake row as
+## the previous vessel had drawn them.
+func _show_empty(route_text: String, clock_text: String) -> void:
+	_route_row.text = route_text
+	_route_row.tooltip_text = route_text
+	_clock_row.text = clock_text
+	_clock_row.tooltip_text = clock_text
+	_tint_clock(UIStyles.COLORS.text_secondary)
+	if _wake_row != null:
+		_wake_row.visible = false
+	for btn in [_board_btn, _skiff_btn, _cycle_btn, _warp_btn]:
+		if btn != null:
+			btn.visible = false
+	_reseat_to_content.call_deferred()
 
 func _setup_content() -> void:
 	var panel := get_panel()
@@ -181,33 +231,44 @@ func _setup_content() -> void:
 	var main: VBoxContainer = panel.get_node_or_null("Main")
 	if main == null:
 		return
+	main.add_theme_constant_override("separation", UIStyles.space("sm"))
 	_route_row = _dock_label("RouteRow", "The tide table is blank.")
 	main.add_child(_route_row)
 	_clock_row = _dock_label("ClockRow", "The dock is dark.")
 	main.add_child(_clock_row)
-	_wake_row = _dock_label("WakeRow", "The sea keeps count of your crossings.")
+	_wake_row = _dock_label("WakeRow", "The sea keeps count of your crossings.", "CaptionLabel")
 	main.add_child(_wake_row)
-	_board_btn = Button.new()
-	_board_btn.name = "BoardButton"
-	_board_btn.text = "Board the Ferry"
+	# One family per verb: boarding now is the forward green, the priced skiff
+	# charter is the gold purchase, and the line switch and wake warp are the
+	# quiet ghost stops.
+	_board_btn = _dock_button("BoardButton", "Board the Ferry", "PrimaryButton",
+		"Step aboard while the gates are open.")
 	_board_btn.pressed.connect(_on_board_pressed)
 	main.add_child(_board_btn)
-	_cycle_btn = Button.new()
-	_cycle_btn.name = "CycleButton"
-	_cycle_btn.text = "Also calling here"
-	_cycle_btn.pressed.connect(_on_cycle_pressed)
-	main.add_child(_cycle_btn)
-	_skiff_btn = Button.new()
-	_skiff_btn.name = "SkiffButton"
-	_skiff_btn.text = "Charter the Skiff"
+	_skiff_btn = _dock_button("SkiffButton", "Charter the Skiff", "GoldButton",
+		"Charter the skiff for a ticket, or gold when you carry none.")
 	_skiff_btn.pressed.connect(_on_skiff_pressed)
 	main.add_child(_skiff_btn)
-	_warp_btn = Button.new()
-	_warp_btn.name = "WakeWarpButton"
-	_warp_btn.text = "Wake Warp"
+	_cycle_btn = _dock_button("CycleButton", "Also calling here", "GhostButton",
+		"Switch to the other line calling at this dock.")
+	_cycle_btn.pressed.connect(_on_cycle_pressed)
+	main.add_child(_cycle_btn)
+	_warp_btn = _dock_button("WakeWarpButton", "Wake Warp", "GhostButton",
+		"Ride this line to learn the wake, then warp across it.")
 	_warp_btn.pressed.connect(_on_warp_pressed)
 	main.add_child(_warp_btn)
-	_status_label = _dock_label("StatusRow", "")
+	# One answer line: empty and hidden until a press, clipped with an ellipsis
+	# (a wrapping status label measured narrow reports a many-line height and
+	# grows the board), and spoken to screen readers.
+	_status_label = Label.new()
+	_status_label.name = "StatusRow"
+	_status_label.text = ""
+	_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_status_label.clip_text = true
+	_status_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_status_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	_status_label.visible = false
+	UIStyles.set_live_region(_status_label)
 	main.add_child(_status_label)
 	refresh()
 
@@ -217,23 +278,12 @@ func refresh() -> void:
 	_ferry_service = _ferry_svc()
 	var player_id: String = _player_id if not _player_id.is_empty() else _local_player_id()
 	if _ferry_service == null:
-		_route_row.text = "No ferry runs this shore."
-		_clock_row.text = ""
-		if _board_btn != null:
-			_board_btn.visible = false
-		if _skiff_btn != null:
-			_skiff_btn.visible = false
+		_show_empty("No ferry runs this shore.", "The dock is dark.")
 		return
 	var ferries: Dictionary = _ferry_service._ferries
 	var vessel_ids: Array = ferries.keys()
 	if vessel_ids.is_empty():
-		_route_row.text = "No scheduled vessel calls at this dock."
-		if _board_btn != null:
-			_board_btn.visible = false
-		if _skiff_btn != null:
-			_skiff_btn.visible = false
-		if _cycle_btn != null:
-			_cycle_btn.visible = false
+		_show_empty("No scheduled vessel calls at this dock.", "Check back when a line is posted.")
 		return
 	# The dock fronts its data-truth vessel (see _active_vid). The
 	# cycle button fronts the shared-harbor lines (a pin with more
@@ -247,7 +297,8 @@ func refresh() -> void:
 			var nxt: String = str(callers[(_picked_caller + 1) % callers.size()])
 			var nv = ferries.get(nxt)
 			if nv != null:
-				_cycle_btn.text = "Also calling: %s -- switch line" % str(nv.display_name)
+				_retitle(_cycle_btn, "Also calling: %s -- switch line" % str(nv.display_name),
+					"Switch to %s, the other line calling at this dock." % str(nv.display_name))
 				_cycle_btn.visible = true
 			else:
 				_cycle_btn.visible = false
@@ -257,22 +308,28 @@ func refresh() -> void:
 	var legs: Array = []
 	for gid in v.route_gateways:
 		legs.append(_port_name(str(gid)))
-	_route_row.text = "%s: %s (%d cast-offs a day)" % [
+	var route_text: String = "%s: %s (%d cast-offs a day)" % [
 		str(v.display_name), " -> ".join(legs), int(v.ferries_per_day)]
+	_route_row.text = route_text
+	_route_row.tooltip_text = route_text
 	var st: Dictionary = _ferry_service.route_status(vid)
 	var wake: int = _ferry_service.rides_recorded(player_id, vid) if _ferry_service.has_method("rides_recorded") else 0
 	if _wake_row != null:
+		_wake_row.visible = true
 		_wake_row.text = "Your crossings: %d" % wake
 	match str(st.get("status", "in_port")):
 		"boarding":
 			if _clock_row != null:
 				_clock_row.text = "The gates are open -- casting off now."
+				_tint_clock(UIStyles.COLORS.accent_gold)
 			if _board_btn != null:
 				_board_btn.visible = true
-				_board_btn.text = "Board the %s (free)" % str(v.display_name)
+				_retitle(_board_btn, "Board the %s (free)" % str(v.display_name),
+					"Step aboard the %s -- the gate is open now." % str(v.display_name))
 		"at_sea":
 			if _clock_row != null:
 				_clock_row.text = "She is at sea. The skiff can run."
+				_tint_clock(UIStyles.COLORS.text_primary)
 			if _board_btn != null:
 				_board_btn.visible = false
 		_:
@@ -280,11 +337,13 @@ func refresh() -> void:
 				var dep: Dictionary = st.get("dep", {})
 				var in_h: float = float(dep.get("in_h", 0.0))
 				_clock_row.text = "Next cast-off in %.1f h." % in_h
+				_tint_clock(UIStyles.COLORS.text_primary)
 			if _board_btn != null:
 				_board_btn.visible = false
 	if _skiff_btn != null:
 		_skiff_btn.visible = true
-		_skiff_btn.text = "Charter the Skiff (ticket, else %d gold)" % int(_ferry_service.DEFAULT_SKIFF_TICKET)
+		_retitle(_skiff_btn, "Charter the Skiff (ticket, else %d gold)" % int(_ferry_service.DEFAULT_SKIFF_TICKET),
+			"Charter the skiff for a ticket, or gold when you carry none.")
 	_refresh_warp_row(player_id, vid, v)
 	# A later refresh can show or hide a button (the boarding window opens, a
 	# caller appears), so the seat is re-read after the rows settle.
@@ -358,12 +417,14 @@ func _refresh_warp_row(player_id: String, vid: String, v) -> void:
 	if bool(_ferry_service.wake_is_known(player_id, vid)):
 		_warp_btn.visible = true
 		_warp_btn.disabled = false
-		_warp_btn.text = "Wake Warp to %s (the sea keeps count)" % _port_name(target)
+		_retitle(_warp_btn, "Wake Warp to %s (the sea keeps count)" % _port_name(target),
+			"Warp across to %s on this line's own wake." % _port_name(target))
 	else:
 		var rides_n: int = _ferry_service.rides_recorded(player_id, vid)
 		_warp_btn.visible = true
 		_warp_btn.disabled = true
-		_warp_btn.text = "Wake Warp (%d/%d crossings -- not yet)" % [rides_n, int(_ferry_service.WAKE_KNOWN_RIDES)]
+		_retitle(_warp_btn, "Wake Warp (%d/%d crossings -- not yet)" % [rides_n, int(_ferry_service.WAKE_KNOWN_RIDES)],
+			"Ride this line %d times to learn the wake." % int(_ferry_service.WAKE_KNOWN_RIDES))
 
 func _on_warp_pressed() -> void:
 	_ferry_service = _ferry_svc()
@@ -396,15 +457,29 @@ func _on_warp_pressed() -> void:
 	refresh()
 
 func _speak_ok(msg: String) -> void:
-	if _status_label != null:
-		_status_label.text = msg
+	_show_status(msg, true)
 	var gl := _glog()
 	if gl:
 		gl.info("FerryDockUI: %s" % msg)
 
 func _speak_refusal(reason: String) -> void:
-	if _status_label != null:
-		_status_label.text = reason
+	_show_status(reason, false)
 	var gl := _glog()
 	if gl:
 		gl.info("FerryDockUI: refused -- %s" % reason)
+
+## One answer line. Empty text hides it (a quiet dock stays quiet); a success
+## takes the success ink and a refusal the error ink -- the same pair every
+## pane's status line uses (Bank, Trade, Housing, Mounts).
+func _show_status(text: String, ok: bool) -> void:
+	if _status_label == null:
+		return
+	_status_label.text = text
+	_status_label.tooltip_text = text
+	_status_label.visible = text != ""
+	_status_label.add_theme_color_override("font_color",
+		UIStyles.COLORS.success if ok else UIStyles.COLORS.error)
+
+## The status line's words, or "" when no answer is showing (the pane's read).
+func status_line() -> String:
+	return _status_label.text if _status_label != null and _status_label.visible else ""
