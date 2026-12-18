@@ -902,16 +902,24 @@ func _spawn_dir() -> Vector3:
 ## offsets are measured against a FIXED world frame (spawn east/north), so
 ## the lattice is global -- a player-relative lattice would slide.
 func _snap_dir(pdir: Vector3) -> Vector3:
-	var ref: Vector3 = _spawn_dir()
+	var d: Vector3 = pdir.normalized()
+	var ref: Vector3 = _spawn_dir().normalized()
 	var ref_east: Vector3 = Vector3(0, 1, 0).cross(ref)
 	if ref_east.length() < 0.001:
 		ref_east = Vector3(0, 0, 1).cross(ref)
 	ref_east = ref_east.normalized()
 	var ref_north: Vector3 = ref.cross(ref_east).normalized()
 	var arc: float = maxf(CENTER_SNAP_M / maxf(radius, 1.0), 0.0000001)
-	var uq: float = roundf(pdir.dot(ref_east) / arc) * arc
-	var vq: float = roundf(pdir.dot(ref_north) / arc) * arc
-	return (ref + ref_east * uq + ref_north * vq).normalized()
+	# GLOBAL SPHERE LATTICE: azimuth and latitude about the fixed spawn frame,
+	# rounded to `arc` and reconstructed on the sphere. The old tangent fold
+	# (ref + east*(d.east) + north*(d.north)) only reconstructs d NEAR the
+	# spawn: at the Sun Pans it landed 86 deg away, so every frame re-centred
+	# and the atoll rendered no ground at all.
+	var lon: float = atan2(d.dot(ref_east), d.dot(ref))
+	var lat: float = asin(clampf(d.dot(ref_north), -1.0, 1.0))
+	var lon_q: float = roundf(lon / arc) * arc
+	var lat_q: float = roundf(lat / arc) * arc
+	return (ref * cos(lat_q) * cos(lon_q) + ref_east * cos(lat_q) * sin(lon_q) + ref_north * sin(lat_q)).normalized()
 
 
 ## Queue every ring dirty, near-first (the centre cap first; detail last).

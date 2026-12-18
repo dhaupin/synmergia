@@ -228,6 +228,56 @@ push/pop bypass.
   `game/captures/agent/see_b2_p9_cove_dusk_001.png` shows the live sun
   glint on the west side of the view (noon capture puts it east), so the
   in-place sun update follows the day clock.
+- Round 10 preview fixes (found while capturing the round-9 views):
+  - Ocean frame after a floating-origin rebase: `ocean_service.gd` now owns
+    `_planet_center` / `set_planet_center()`, pushed by `globe_world.gd`
+    (`_push_planet_center()`) and by the moon/underworld globes, so the
+    player far from the origin is no longer claimed by the lunar crater
+    ocean band and floated upward; gate `test_ocean_rebase_frame`.
+  - Global clipmap lattice: `globe_clipmap.gd` `_snap_dir` uses a global
+    azimuth/latitude lattice about the fixed spawn frame (still 4 m arc
+    cell and idempotent, near-spawn behaviour unchanged), so far targets
+    such as the Sun Pans keep their terrain drawn; gate
+    `test_clipmap_global_lattice`; `probe_clipmap` G10c 0.004 m, G11 pass.
+- Round 10 AAA lanes (six parallel subagents, all in this tree):
+  - **sky**: `sky_dome.gdshader` limpidity/haze pass, `sky_law.gd`,
+    `sky_sun.gd`/`sky_moon.gd`/`parent_sky.gd`; gate `test_sky_look_aaa`
+    (41 checks) plus `probe_sky_crate`, `probe_world_atmosphere`,
+    `test_sky_witness`, `test_night_visibility`, `test_sky_almanac_panel`.
+  - **npc dress**: `body_finish.gd` optional dress layer (`is_dress_cloth`
+    / `dress_albedo`, `finish()` untouched) and `npc_entity.gd` dress
+    family/accent; gate `test_npc_dress_aaa` (28).
+  - **flora**: `prop_layer.gd` new decorative kinds `KIND_BERRY` (14) and
+    `KIND_TALLGRASS` (15) with batched `BerryBush`/`Berries` and
+    `TallGrass`/`SeedHeads` parts, per-tree crown variants (0..3), species
+    bark/trunk/crown multipliers, grass/tuft tone-with-dry paint, moss
+    colour variety; `foliage_wind.gdshader` second gust swell + blade
+    shimmer; gates `test_prop_flora_round10` (22), `test_prop_flora_aaa`,
+    `test_prop_batch`, `probe_prop_layer`, `test_foliage_look`.
+  - **village**: `starter_village.gd` and `village_props.gd` look pass;
+    gates `test_village_look_round10` (29), `test_village_look`,
+    `test_village_frames` (106), `probe_starter_village`.
+  - **monuments**: `capitol_monolith.gd` (banners, lamp standards,
+    apron, keep dress, cupola) and `pans_monolith.gd` (glyph registers,
+    bands, discs, brazier plinth); gate `test_capitol_pans_look` (39) plus
+    `test_capitol_reach` (107).
+  - **harbor/vessels**: `ferry_vessel.gd` detail groups (`HullDetail`,
+    `DeckDetail`, `TentDetail`, `RigDetail`, `LanternDetail`, `SailDetail`,
+    `BowDetail`, `HelmDetail`, variant `RunnerDetail`/`BarqueDetail`;
+    anchor assembly, panes uniquely named because Godot auto-renames
+    duplicate sibling names) and `harbor_lights.gd` (`BeaconDetail`,
+    `GuideDetail`, `BuoyDetail`); gate `test_harbor_vessel_round10` (49)
+    plus `test_sundered_ferry_barque` (37), `probe_ferry` (34).
+  - Round 10 preview captures (1280x720, noon `SYN_SKY_PHASE=0.25`, viewed):
+    `see_b2_r10_boot_001.png` (sky, tall-grass meadow, village edge, NPCs),
+    `see_b2_r10_capitol_001.png` (capitol monolith with lamp standards,
+    hanging banners, dressed townsfolk), `see_b2_r10_pans_001.png` (Sun
+    Pans obelisk on rippled sand with glyphs and braziers),
+    `see_b2_r10_beacon_001.png` (pier beacon with coursed stone, amber lamp
+    panes, crown pinnacles and vane; Pans Runner at berth). Observed and
+    not new to round 10: the pale flat horizon band (coarse far ocean /
+    capitol bench chord), the Sun Pans minimap staying blank at the atoll,
+    and the "Entered: The Sun Pans" zone banner during teleport boots.
 
 ## 4. Lane ownership (no lane edits another lane's files)
 

@@ -501,6 +501,59 @@ static func _build_hall(root: Node3D) -> void:
 			_box(root, Vector3(sx * 1.9 + k * 0.32, 1.47, 2.68), Vector3(0.12, 0.12, 0.12), _BLOOM)
 	_window(root, Vector3(-3.02, 1.95, 0), Vector3(0.1, 1.1, 1.1), Vector3(-1, 0, 0))
 	_window(root, Vector3(3.02, 1.95, 0), Vector3(0.1, 1.1, 1.1), Vector3(1, 0, 0))
+	# ---- Round 10 architectural dress (visual only; inside the existing body) -
+	# Alternating stone quoins up the four wall corners.
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			for k in range(4):
+				var qw: float = 0.46 if k % 2 == 0 else 0.3
+				_box(root, Vector3(sx * 3.0, 0.56 + float(k) * 0.62, sz * 2.5),
+					Vector3(qw, 0.34, 0.26), _STONE)
+	# Shingle courses, ridge cresting and eave rafter tails on the roof.
+	_shingle_rows(root, 0.0, 0.0, 5.3, 3.12, 3.6, 3.08, 0.5486, 6, _ROOF, _ROOF_TRIM)
+	_ridge_tiles(root, 0.0, 5.39, 0.0, [-2.4, -1.2, 0.0, 1.2, 2.4], _ROOF_TRIM)
+	for sx in [-1.0, 1.0]:
+		for z in [-2.3, -1.15, 0.0, 1.15, 2.3]:
+			_box(root, Vector3(sx * 3.26, 3.24, z), Vector3(0.6, 0.1, 0.14), _TIMBER)
+	# Gable tie beams and diagonal braces on both ends (rear gets its own attic
+	# window so the hall reads dressed from the plaza ring and the back lane).
+	for gz in [-3.11, 3.13]:
+		_box(root, Vector3(0, 3.55, gz), Vector3(5.9, 0.14, 0.09), _TIMBER)
+		for sx in [-1.0, 1.0]:
+			_span(root, Vector3(sx * 2.35, 3.58, gz), Vector3(sx * 0.56, 4.88, gz), 0.085, _TIMBER)
+	_window(root, Vector3(0, 4.25, -3.11), Vector3(0.72, 0.72, 0.1), Vector3(0, 0, -1))
+	# Chimney courses, soot band and flue mouth.
+	_box(root, Vector3(1.9, 4.42, -1.2), Vector3(0.72, 0.1, 0.72), _STONE)
+	_box(root, Vector3(1.9, 5.12, -1.2), Vector3(0.68, 0.12, 0.68), _SOOT)
+	_box(root, Vector3(1.9, 5.91, -1.2), Vector3(0.36, 0.06, 0.36), _COAL)
+	# Front door ironwork (plank seams, hinge straps, ring pull) and threshold.
+	_door_ironwork(root, 0.0, 1.25, 2.53, 1.1, 1.9, 0.09)
+	# Bronze hall emblem over the lintel.
+	_box(root, Vector3(0, 2.72, 2.62), Vector3(0.52, 0.36, 0.06), _TIMBER)
+	_prism(root, Vector3(0, 2.72, 2.66), Vector3(0.24, 0.26, 0.05), _BRONZE)
+	# Matching lantern on the right of the door.
+	_box(root, Vector3(1.0, 2.42, 2.66), Vector3(0.06, 0.06, 0.3), _IRON)
+	_box(root, Vector3(1.0, 2.22, 2.84), Vector3(0.16, 0.24, 0.16), _LAMP)
+	_box(root, Vector3(1.0, 2.36, 2.84), Vector3(0.24, 0.05, 0.24), _IRON)
+	# Side-window shutters and sill boxes.
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 0.0, 1.0]:
+			if sz != 0.0:
+				_box(root, Vector3(sx * 3.06, 1.95, sz * 0.78), Vector3(0.08, 1.26, 0.32), _SHUTTER)
+		_box(root, Vector3(sx * 3.1, 1.32, 0), Vector3(0.22, 0.16, 1.14), _TIMBER)
+		_box(root, Vector3(sx * 3.1, 1.44, 0), Vector3(0.18, 0.12, 1.06), _LEAF)
+		for zz in [-0.34, 0.0, 0.34]:
+			_box(root, Vector3(sx * 3.1, 1.53, zz), Vector3(0.14, 0.12, 0.14), _BLOOM)
+	# A bench under the right-hand window, with a rain barrel and planter left.
+	_box(root, Vector3(2.45, 0.52, 2.74), Vector3(1.15, 0.1, 0.4), _TIMBER)
+	for sx in [-1.0, 1.0]:
+		_box(root, Vector3(2.45 + sx * 0.45, 0.26, 2.74), Vector3(0.12, 0.52, 0.34), _TIMBER)
+	_box(root, Vector3(2.45, 0.86, 2.92), Vector3(1.15, 0.28, 0.06), _TIMBER)
+	_barrel(root, Vector3(-2.62, 0.34, 2.7), 0.24, 0.68)
+	_pot(root, Vector3(-2.2, 0.16, 2.72), 0.2, 0.32)
+	_box(root, Vector3(-2.2, 0.4, 2.72), Vector3(0.28, 0.16, 0.28), _LEAF)
+	_box(root, Vector3(-2.14, 0.51, 2.68), Vector3(0.1, 0.1, 0.1), _BLOOM)
+	_box(root, Vector3(-2.26, 0.5, 2.76), Vector3(0.09, 0.09, 0.09), _BLOOM)
 
 
 ## The forge: stone plinth and body, timber posts, a gabled roof with eaves,
@@ -555,6 +608,57 @@ static func _build_forge(root: Node3D) -> void:
 	_log(root, Vector3(-2.0, 0.18, 0.25), 0.14, 0.7)
 	_log(root, Vector3(-2.0, 0.18, 0.6), 0.14, 0.7)
 	_log(root, Vector3(-2.0, 0.44, 0.42), 0.14, 0.7)
+	# ---- Round 10 forge dress (visual only; inside the existing body) --------
+	# Shingle courses and ridge cresting on the forge roof.
+	_shingle_rows(root, 0.0, 0.0, 3.8, 2.23, 2.1, 1.78, 0.651, 4, _ROOF, _ROOF_TRIM)
+	_ridge_tiles(root, 0.0, 3.86, 0.0, [-1.1, 0.0, 1.1], _ROOF_TRIM)
+	# Timber knee braces under the eaves at the four posts.
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_span(root, Vector3(sx * 1.62, 1.78, sz * 1.46),
+				Vector3(sx * 1.16, 2.4, sz * 1.46), 0.08, _TIMBER)
+	# Chimney bands and flue mouth.
+	_box(root, Vector3(0.9, 3.22, -0.8), Vector3(0.78, 0.11, 0.78), _SOOT)
+	_box(root, Vector3(0.9, 3.95, -0.8), Vector3(0.78, 0.11, 0.78), _STONE)
+	_box(root, Vector3(0.9, 4.5, -0.8), Vector3(0.44, 0.06, 0.44), _COAL)
+	# Bronze crest over the ember arch.
+	_box(root, Vector3(0, 2.12, 1.53), Vector3(0.4, 0.26, 0.06), _TIMBER)
+	_prism(root, Vector3(0, 2.12, 1.57), Vector3(0.2, 0.2, 0.04), _BRONZE)
+	# Side-wall tool rail with three hanging iron rings.
+	_box(root, Vector3(1.78, 1.78, 0.2), Vector3(0.06, 0.08, 1.2), _TIMBER)
+	for rz in [-0.25, 0.2, 0.65]:
+		_iron_ring(root, Vector3(1.84, 1.62, rz), 0.12, Vector3(1, 0, 0))
+	# Quench trough with its water sheet, and a bellows by the ember mouth.
+	_box(root, Vector3(1.76, 0.08, 1.86), Vector3(0.68, 0.12, 0.46), _STONE)
+	_box(root, Vector3(1.76, 0.24, 1.86), Vector3(0.62, 0.44, 0.4), _TIMBER)
+	_box(root, Vector3(1.76, 0.47, 1.86), Vector3(0.5, 0.04, 0.3), _TROUGH)
+	_box(root, Vector3(-1.25, 0.32, 1.28), Vector3(0.5, 0.16, 0.72), _TIMBER)
+	var bel := _box(root, Vector3(-1.25, 0.5, 1.28), Vector3(0.5, 0.08, 0.72), _TIMBER)
+	bel.rotation.x = -0.22
+	_box(root, Vector3(-1.5, 0.42, 1.28), Vector3(0.06, 0.26, 0.68), _TIMBER)
+	_box(root, Vector3(-1.0, 0.42, 1.28), Vector3(0.06, 0.26, 0.68), _TIMBER)
+	_box(root, Vector3(-0.88, 0.4, 1.54), Vector3(0.3, 0.07, 0.08), _IRON)
+	# Coal heap at the forge front and a grindstone on its timber stand.
+	for c in [[1.42, 0.11, 1.62, 0.3], [1.66, 0.09, 1.44, -0.35], [1.5, 0.24, 1.46, 0.7]]:
+		var coal := _box(root, Vector3(float(c[0]), float(c[1]), float(c[2])),
+			Vector3(0.28, 0.2, 0.26), _COAL)
+		coal.rotation.y = float(c[3])
+	var gsw := MeshInstance3D.new()
+	var gsm := CylinderMesh.new()
+	gsm.top_radius = 0.34
+	gsm.bottom_radius = 0.34
+	gsm.height = 0.14
+	gsw.mesh = gsm
+	gsw.material_override = _STONE
+	gsw.layers = BodyFinish.BODY_LAYER
+	gsw.position = Vector3(1.86, 0.64, 0.32)
+	gsw.rotation.z = PI * 0.5
+	root.add_child(gsw)
+	_box(root, Vector3(1.86, 0.2, 0.32), Vector3(0.44, 0.4, 0.44), _TIMBER)
+	_box(root, Vector3(1.86, 0.68, 0.7), Vector3(0.05, 0.05, 0.22), _IRON)
+	# Iron bands on the anvil stump.
+	_box(root, Vector3(-0.6, 0.08, 1.86), Vector3(0.63, 0.06, 0.83), _IRON)
+	_box(root, Vector3(-0.6, 0.32, 1.86), Vector3(0.63, 0.06, 0.83), _IRON)
 
 
 ## The way signpost: stone base, timber pole with a cap, two boards and a
@@ -567,6 +671,25 @@ static func _build_signpost(root: Node3D) -> void:
 	_box(root, Vector3(-0.2, 1.5, 0), Vector3(0.9, 0.22, 0.06), _TIMBER)
 	var board := _box(root, Vector3(-0.05, 2.15, 0), Vector3(0.8, 0.2, 0.06), _TIMBER)
 	board.rotation.y = 0.32
+	# ---- Round 10 signpost dress --------------------------------------------
+	_box(root, Vector3(0, 0.06, 0), Vector3(0.74, 0.12, 0.74), _STONE)
+	_box(root, Vector3(0, 0.5, 0), Vector3(0.19, 0.08, 0.19), _IRON)
+	_box(root, Vector3(0, 1.05, 0), Vector3(0.18, 0.08, 0.18), _IRON)
+	# Bronze arrowheads and carved plaque strips on the boards.
+	for bd in [[0.25, 1.9, 1.0], [-0.2, 1.5, -1.0]]:
+		var bx: float = float(bd[0])
+		var by: float = float(bd[1])
+		var tip := _box(root, Vector3(bx + float(bd[2]) * 0.48, by, 0), Vector3(0.13, 0.13, 0.07), _BRONZE)
+		tip.rotation.y = PI * 0.25
+		_box(root, Vector3(bx, by, 0.035), Vector3(0.52, 0.07, 0.02), _BRONZE)
+		_box(root, Vector3(bx, by, -0.035), Vector3(0.52, 0.07, 0.02), _BRONZE)
+	var plaque := _box(root, Vector3(-0.05, 2.15, 0), Vector3(0.44, 0.07, 0.08), _BRONZE)
+	plaque.rotation.y = 0.32
+	# Small lantern hanging off the cap arm.
+	_span(root, Vector3(0, 2.5, 0), Vector3(0.34, 2.5, 0), 0.05, _IRON)
+	_box(root, Vector3(0.32, 2.4, 0), Vector3(0.03, 0.16, 0.03), _IRON)
+	_box(root, Vector3(0.32, 2.27, 0), Vector3(0.14, 0.2, 0.14), _LAMP)
+	_box(root, Vector3(0.32, 2.39, 0), Vector3(0.2, 0.04, 0.2), _IRON)
 
 
 ## The merchant's shop: stone plinth, timber-framed stucco walls, a gabled
@@ -619,6 +742,49 @@ static func _build_store(root: Node3D) -> void:
 	_crate(root, Vector3(2.25, 0.4, 1.7))
 	_crate(root, Vector3(2.25, 1.1, 1.5))
 	_barrel(root, Vector3(-2.2, 0.4, 1.9), 0.3, 0.8)
+	# ---- Round 10 store dress (visual only; inside the existing body) --------
+	_shingle_rows(root, 0.0, 0.0, 5.4, 3.3, 3.3, 2.68, 0.588, 5, _ROOF, _ROOF_TRIM)
+	_ridge_tiles(root, 0.0, 5.43, 0.0, [-1.8, 0.0, 1.8], _ROOF_TRIM)
+	_box(root, Vector3(0, 5.44, 2.68), Vector3(0.18, 0.14, 0.2), _BRONZE)
+	for gz in [-2.71, 2.71]:
+		_box(root, Vector3(0, 3.62, gz), Vector3(4.6, 0.13, 0.08), _TIMBER)
+		for sx in [-1.0, 1.0]:
+			_span(root, Vector3(sx * 1.9, 3.66, gz), Vector3(sx * 0.5, 4.86, gz), 0.08, _TIMBER)
+	# Scalloped awning valance drops in the two canvas stripes.
+	for i in range(9):
+		var vx: float = -1.65 + float(i) * 0.49
+		var vmat: Material = _CANVAS_STRIPE if i % 2 == 0 else _CANVAS
+		var dropm := _prism(root, Vector3(vx, 2.42, 3.6), Vector3(0.36, 0.26, 0.05), vmat)
+		dropm.rotation.z = PI
+	# More counter goods: folded cloth, a second jug and a ledger box.
+	_box(root, Vector3(1.12, 1.28, 2.58), Vector3(0.34, 0.1, 0.38), _CANVAS_STRIPE)
+	_box(root, Vector3(1.12, 1.37, 2.58), Vector3(0.32, 0.08, 0.36), _SHUTTER)
+	_box(root, Vector3(0.36, 1.32, 2.58), Vector3(0.28, 0.09, 0.28), _LEAF)
+	_pot(root, Vector3(0.36, 1.4, 2.58), 0.1, 0.16)
+	_box(root, Vector3(0.86, 1.3, 2.6), Vector3(0.2, 0.28, 0.26), _TIMBER)
+	_box(root, Vector3(0.86, 1.45, 2.6), Vector3(0.16, 0.03, 0.22), _CANVAS)
+	# Door dress: seams, hinges, ring pull and a lantern by the jamb.
+	_door_ironwork(root, -2.25, 1.1, 2.22, 0.8, 1.9, 0.07)
+	_box(root, Vector3(-1.56, 2.34, 2.32), Vector3(0.05, 0.05, 0.26), _IRON)
+	_box(root, Vector3(-1.56, 2.16, 2.44), Vector3(0.14, 0.2, 0.14), _LAMP)
+	_box(root, Vector3(-1.56, 2.28, 2.44), Vector3(0.2, 0.04, 0.2), _IRON)
+	# Bronze emblem and iron curl on the hanging sign.
+	_box(root, Vector3(2.74, 2.9, 2.26), Vector3(0.08, 0.08, 0.08), _BRONZE)
+	_prism(root, Vector3(2.68, 2.58, 2.26), Vector3(0.04, 0.3, 0.3), _BRONZE)
+	# Side display rack on the right wall with hanging wares.
+	for sz in [-1.0, 1.0]:
+		_box(root, Vector3(3.1, 1.2, sz * 1.0), Vector3(0.1, 2.4, 0.1), _TIMBER)
+	_box(root, Vector3(3.1, 2.38, 0), Vector3(0.12, 0.1, 2.2), _TIMBER)
+	for sz in [-0.62, -0.2, 0.22, 0.64]:
+		_box(root, Vector3(3.1, 2.12, sz), Vector3(0.04, 0.24, 0.04), _ROPE)
+		_box(root, Vector3(3.1, 1.92, sz), Vector3(0.2, 0.26, 0.2), _SACK if sz < 0.0 else _CRATE)
+	_box(root, Vector3(3.12, 1.26, 0.0), Vector3(0.34, 0.12, 1.9), _TIMBER)
+	_pot(root, Vector3(3.14, 1.44, -0.55), 0.15, 0.26)
+	_pot(root, Vector3(3.14, 1.42, 0.05), 0.13, 0.22)
+	_box(root, Vector3(3.14, 1.4, 0.62), Vector3(0.26, 0.18, 0.3), _CRATE)
+	# Sacks stacked between the crates and the flower-box window.
+	_sack(root, Vector3(2.62, 0.0, 2.3), 1.0)
+	_sack(root, Vector3(2.72, 0.0, 1.95), 0.9)
 
 
 ## The harbor dock: a goods shed on the dry strand and a timber pier walking
@@ -720,6 +886,47 @@ static func _build_harbor_dock(root: Node3D) -> void:
 	_span(root, Vector3(-2.32, 2.82, 36.38), Vector3(-2.32, 1.08, 36.38), 0.035, _ROPE)
 	_box(root, Vector3(-2.32, 1.0, 36.38), Vector3(0.12, 0.08, 0.12), _IRON)
 	_crate(root, Vector3(-2.32, 0.6, 36.38))
+	# ---- Round 10 harbor dress (visual only; pier walk and deck stay clear) ---
+	# Goods shed: shingle courses, ridge cresting, gable braces and a wall lamp.
+	_shingle_rows(root, 0.0, sz0, 4.4, 2.83, 1.9, 1.48, 0.7, 4, _ROOF, _ROOF_TRIM)
+	_ridge_tiles(root, 0.0, 4.46, sz0, [-0.6, 0.6], _ROOF_TRIM)
+	for gz in [sz0 - 1.52, sz0 + 1.52]:
+		_box(root, Vector3(0, 2.88, gz), Vector3(2.9, 0.11, 0.08), _TIMBER)
+		for sx in [-1.0, 1.0]:
+			_span(root, Vector3(sx * 1.16, 2.92, gz), Vector3(sx * 0.32, 3.86, gz), 0.075, _TIMBER)
+	_box(root, Vector3(0.62, 2.1, sz0 + 1.32), Vector3(0.06, 0.06, 0.26), _IRON)
+	_box(root, Vector3(0.62, 1.92, sz0 + 1.43), Vector3(0.14, 0.2, 0.14), _LAMP)
+	_box(root, Vector3(0.62, 2.04, sz0 + 1.43), Vector3(0.2, 0.04, 0.2), _IRON)
+	_box(root, Vector3(0, 2.44, sz0 + 1.33), Vector3(1.06, 0.1, 0.12), _TIMBER)
+	# Drying rack beside the shed: two posts, a crossbar, hanging net lines
+	# and three drying boards (inside the harbor's existing footprint).
+	for rz in [0.15, 1.45]:
+		_box(root, Vector3(-2.35, 0.95, rz), Vector3(0.1, 1.9, 0.1), _TIMBER)
+		_box(root, Vector3(-2.35, 1.88, rz), Vector3(0.16, 0.06, 0.16), _TIMBER)
+	_span(root, Vector3(-2.35, 1.84, 0.15), Vector3(-2.35, 1.84, 1.45), 0.07, _TIMBER)
+	for rz in [0.4, 0.8, 1.2]:
+		_span(root, Vector3(-2.35, 1.82, rz), Vector3(-2.3, 1.44, rz + 0.06), 0.03, _ROPE)
+		var board := _box(root, Vector3(-2.3, 1.28, rz + 0.06), Vector3(0.07, 0.34, 0.26), _CRATE)
+		board.rotation.x = 0.08
+	# Sacks and a crate on the wharf landing, clear of the pier mouth.
+	_sack(root, Vector3(0.98, 0.3, 3.0), 0.95)
+	_sack(root, Vector3(0.94, 0.3, 3.32), 0.9)
+	_sack(root, Vector3(0.96, 0.86, 3.14), 0.88)
+	_crate(root, Vector3(-1.05, 0.65, 3.32))
+	# Rope wraps around the wharf bollards and the pier-head bollards.
+	_rope_coil(root, Vector3(-0.62, 0.58, 3.35), 0.2)
+	_rope_coil(root, Vector3(0.62, 0.58, 3.35), 0.2)
+	_rope_coil(root, Vector3(-0.62, 0.58, 8.6), 0.19)
+	_rope_coil(root, Vector3(0.62, 0.58, 8.6), 0.19)
+	# Fish crates and sacks at the pier head, and a pennant on the head pole.
+	_sack(root, Vector3(1.16, 0.32, 35.35), 0.95)
+	_sack(root, Vector3(1.08, 0.32, 35.68), 0.9)
+	_sack(root, Vector3(1.12, 0.88, 35.5), 0.86)
+	_box(root, Vector3(-0.9, 1.34, 35.9), Vector3(0.46, 0.3, 0.34), _CRATE)
+	_box(root, Vector3(-0.9, 1.52, 35.9), Vector3(0.5, 0.05, 0.38), _IRON)
+	_box(root, Vector3(1.2, 2.46, 36.2), Vector3(0.05, 0.52, 0.05), _TIMBER)
+	_box(root, Vector3(1.45, 2.62, 36.2), Vector3(0.44, 0.26, 0.03), _CANVAS_STRIPE)
+	_box(root, Vector3(1.45, 2.62, 36.2), Vector3(0.44, 0.07, 0.035), _CANVAS)
 
 
 static func _box(parent: Node3D, pos: Vector3, size: Vector3, mat: Material) -> MeshInstance3D:
@@ -859,6 +1066,76 @@ static func _rope_coil(parent: Node3D, pos: Vector3, radius: float = 0.28) -> vo
 		mi.position = pos + Vector3(0.0, float(i) * 0.045, 0.0)
 		mi.scale = Vector3.ONE * (1.0 - float(i) * 0.12)
 		parent.add_child(mi)
+
+
+## Round 10: overlapping shingle-course strips laid on a gabled roof's two
+## slopes -- visual relief over the existing roof prism (no collider change:
+## the strips stay inside the roof's own envelope).
+static func _shingle_rows(parent: Node3D, cx: float, cz: float, ridge_y: float,
+		eaves_y: float, half_w: float, half_d: float, slope_rot: float,
+		rows: int, mat_a: Material, mat_b: Material) -> void:
+	for sx in [-1.0, 1.0]:
+		for k in range(rows):
+			var t: float = (float(k) + 0.5) / float(rows)
+			var mat: Material = mat_a if k % 2 == 0 else mat_b
+			var strip := _box(parent,
+				Vector3(cx + sx * half_w * t, eaves_y + (ridge_y - eaves_y) * (1.0 - t) + 0.03, cz),
+				Vector3(0.52, 0.055, half_d * 2.0 + 0.06), mat)
+			strip.rotation.z = -sx * slope_rot
+
+
+## Round 10: ridge cresting tiles along the roof's ridge beam.
+static func _ridge_tiles(parent: Node3D, cx: float, ridge_y: float, cz: float,
+		offsets: Array, mat: Material) -> void:
+	for o in offsets:
+		_box(parent, Vector3(cx, ridge_y, cz + float(o)), Vector3(0.3, 0.1, 0.46), mat)
+
+
+## Round 10: a burlap sack with tied neck.
+static func _sack(parent: Node3D, pos: Vector3, s: float = 1.0) -> void:
+	var mi := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.17 * s
+	mesh.bottom_radius = 0.27 * s
+	mesh.height = 0.6 * s
+	mi.mesh = mesh
+	mi.material_override = _SACK
+	mi.layers = BodyFinish.BODY_LAYER
+	mi.position = pos + Vector3(0, 0.3 * s, 0)
+	parent.add_child(mi)
+	_box(parent, pos + Vector3(0, 0.62 * s, 0), Vector3(0.2 * s, 0.08 * s, 0.2 * s), _ROPE)
+	_box(parent, pos + Vector3(0, 0.68 * s, 0), Vector3(0.12 * s, 0.08 * s, 0.12 * s), _SACK)
+
+
+## Round 10: a small iron ring (door pull, horse ring) facing `facing`.
+static func _iron_ring(parent: Node3D, pos: Vector3, radius: float,
+		facing: Vector3 = Vector3(0, 0, 1)) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var mesh := TorusMesh.new()
+	mesh.inner_radius = radius - 0.03
+	mesh.outer_radius = radius
+	mesh.rings = 12
+	mesh.ring_segments = 8
+	mi.mesh = mesh
+	mi.material_override = _IRON
+	mi.layers = BodyFinish.BODY_LAYER
+	mi.position = pos
+	if absf(facing.x) > 0.5:
+		mi.rotation.z = PI * 0.5
+	elif absf(facing.z) > 0.5:
+		mi.rotation.x = PI * 0.5
+	parent.add_child(mi)
+	return mi
+
+
+## Round 10: a plank door's ironwork: seams, hinge straps and a ring pull.
+static func _door_ironwork(parent: Node3D, x: float, y: float, z: float,
+		width: float, height: float, out_z: float) -> void:
+	for sx in [-1.0, 1.0]:
+		_box(parent, Vector3(x + sx * width * 0.2, y, z + out_z), Vector3(0.03, height * 0.86, 0.03), _SOOT)
+	_box(parent, Vector3(x + width * 0.16, y - height * 0.26, z + out_z), Vector3(width * 0.42, 0.07, 0.04), _IRON)
+	_box(parent, Vector3(x + width * 0.16, y + height * 0.24, z + out_z), Vector3(width * 0.42, 0.07, 0.04), _IRON)
+	_iron_ring(parent, Vector3(x + width * 0.3, y - 0.02, z + out_z + 0.03), 0.09, Vector3(0, 0, 1))
 
 
 ## A timber barrel with two iron hoops.
@@ -1041,6 +1318,14 @@ static var _EMBER: StandardMaterial3D = _make_glow(Color(0.85, 0.38, 0.14), Colo
 static var _LAMP: StandardMaterial3D = _make_glow(Color(1.0, 0.86, 0.55), Color(1.0, 0.8, 0.45), 1.0)
 ## Tarred mooring rope: tan hemp, never a painted stripe.
 static var _ROPE: StandardMaterial3D = _make_mat(Color(0.58, 0.50, 0.35), "wood", 0.6, 0.6)
+## Round 10 architectural dress: roof course trim, burlap sacks, bronze
+## emblems, coal, trough water and plaza paving stone.
+static var _ROOF_TRIM: StandardMaterial3D = _make_mat(Color(0.58, 0.36, 0.25), "roof", 1.5, 1.0)
+static var _SACK: StandardMaterial3D = _make_mat(Color(0.66, 0.58, 0.42), "plaster", 0.6, 0.6)
+static var _BRONZE: StandardMaterial3D = _make_mat(Color(0.64, 0.47, 0.20))
+static var _COAL: StandardMaterial3D = _make_mat(Color(0.17, 0.16, 0.16), "stone", 0.7, 0.8)
+static var _TROUGH: StandardMaterial3D = _make_mat(Color(0.26, 0.40, 0.46))
+static var _PAVING: StandardMaterial3D = _make_mat(Color(0.64, 0.62, 0.58), "stone", 1.6, 0.9)
 
 
 static func _make_mat(c: Color, grain: String = "", tile_m: float = 2.0, normal_scale: float = 0.9) -> StandardMaterial3D:

@@ -196,6 +196,10 @@ static func build_vessel(parent: Node3D, vessel_name: String,
 	_tent_detail(vessel)
 	_rig_detail(vessel)
 	_stern_lantern_detail(vessel)
+	_sail_detail(yard)
+	_bow_detail(vessel)
+	_helm_detail(vessel)
+	_variant_detail(vessel, vessel_name)
 
 	# THE BERTH COLLIDERS (the piece law): the moored boat is a dock
 	# face walk-up AND a standable deck: the deck panel is the
@@ -390,13 +394,31 @@ static func _strut(parent: Node3D, from: Vector3, to: Vector3, thickness: float,
 	return mi
 
 
-static func _torus(parent: Node3D, pos: Vector3, inner: float, outer: float, mat: Material) -> MeshInstance3D:
+static func _torus(parent: Node3D, pos: Vector3, inner: float, outer: float, mat: Material, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var mesh := TorusMesh.new()
 	mesh.inner_radius = inner
 	mesh.outer_radius = outer
 	mesh.rings = 16
 	mesh.ring_segments = 10
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.layers = BodyFinish.BODY_LAYER
+	mi.position = pos
+	mi.rotation = rot
+	parent.add_child(mi)
+	return mi
+
+
+## A tapered round cap (lantern roofs, crown pips, finials).
+static func _cone(parent: Node3D, pos: Vector3, top_r: float, bot_r: float, height: float, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = top_r
+	mesh.bottom_radius = bot_r
+	mesh.height = height
+	mesh.radial_segments = 12
+	mesh.rings = 1
 	mi.mesh = mesh
 	mi.material_override = mat
 	mi.layers = BodyFinish.BODY_LAYER
@@ -420,6 +442,21 @@ static var _IRON: StandardMaterial3D = _make_mat(Color(0.24, 0.25, 0.27), 0.55)
 static var _PATCH: StandardMaterial3D = _make_mat(Color(0.64, 0.50, 0.34), 0.95)
 static var _PENNANT: StandardMaterial3D = _make_mat(Color(0.66, 0.28, 0.22), 0.95)
 static var _LANTERN: StandardMaterial3D = _make_lantern()
+## Round-10 dress: warm brass fittings, pale painted trim, amber glass that
+## stays DARK to the sun (the night law owns the lamp sphere's emission),
+## a tarpaulin blue, and the barque's crimson.
+static var _BRASS: StandardMaterial3D = _make_metal(Color(0.74, 0.58, 0.28), 0.38)
+static var _TRIM: StandardMaterial3D = _make_mat(Color(0.80, 0.74, 0.60), 0.9)
+static var _GLASS: StandardMaterial3D = _make_mat(Color(0.95, 0.82, 0.55), 0.15)
+static var _TARP: StandardMaterial3D = _make_mat(Color(0.36, 0.44, 0.50), 0.95)
+static var _CRIMSON: StandardMaterial3D = _make_mat(Color(0.52, 0.13, 0.12), 0.92)
+
+
+static func _make_metal(c: Color, rough: float) -> StandardMaterial3D:
+	var m := _make_mat(c, rough)
+	m.metallic = 0.6
+	m.metallic_specular = 0.55
+	return m
 
 
 static func _make_mat(c: Color, rough: float, grain: String = "", tile_m: float = 2.0) -> StandardMaterial3D:
@@ -479,6 +516,34 @@ static func _hull_detail(vessel: Node3D) -> void:
 		for z in [-2.4, 0.6, 3.0]:
 			_cyl(g, Vector3(sx * 1.57, 0.42, z), 0.11, 0.5, _ROPE)
 			_box(g, Vector3(sx * 1.5, 0.8, z), Vector3(0.05, 0.26, 0.05), _ROPE)
+	# Round-10 hull dress: strake relief, a wider cap rail, extra outer frames,
+	# chain plates with deadeyes, belaying pins, rudder straps, stern
+	# pilasters and the painted name board on the transom.
+	for sx in [-1.0, 1.0]:
+		for band in [-0.36, -0.04, 0.28, 0.46]:
+			var bm: Material = _DARK if band < -0.2 else _HULL
+			_box(g, Vector3(sx * 1.61, band, 0.0), Vector3(0.05, 0.09, 8.86), bm)
+		_box(g, Vector3(sx * 1.50, 0.80, 0.0), Vector3(0.22, 0.08, 8.9), _MAST)
+		for ez in [-4.42, 4.42]:
+			_box(g, Vector3(sx * 1.50, 0.86, ez), Vector3(0.26, 0.12, 0.2), _DARK)
+		for fz in [-1.3, 1.3]:
+			_box(g, Vector3(sx * 1.66, -0.08, fz), Vector3(0.12, 0.88, 0.14), _MAST)
+		for cz in [-1.2, 0.3]:
+			_box(g, Vector3(sx * 1.63, 0.62, cz), Vector3(0.07, 0.42, 0.12), _IRON)
+			_torus(g, Vector3(sx * 1.69, 0.85, cz), 0.05, 0.09, _DARK, Vector3(0.0, 0.0, PI * 0.5))
+		for pz in [-3.2, -1.8, 1.2, 2.4]:
+			_box(g, Vector3(sx * 1.39, 0.86, pz), Vector3(0.05, 0.13, 0.05), _MAST)
+	for ry in [0.36, -0.06]:
+		_box(g, Vector3(0.0, ry, -6.42), Vector3(0.19, 0.08, 0.68), _IRON)
+	for sx in [-1.0, 1.0]:
+		_box(g, Vector3(sx * 1.34, 1.12, -4.9), Vector3(0.16, 0.86, 0.16), _MAST)
+		_box(g, Vector3(sx * 1.34, 1.58, -4.9), Vector3(0.2, 0.1, 0.2), _BRASS)
+	var nb := _box(g, Vector3(0.0, 1.24, -4.95), Vector3(1.7, 0.34, 0.06), _TRIM)
+	nb.name = "NameBoard"
+	_box(g, Vector3(0.0, 1.24, -4.985), Vector3(1.26, 0.13, 0.035), _BRASS)
+	for sx in [-1.0, 1.0]:
+		for sy in [-1.0, 1.0]:
+			_box(g, Vector3(sx * 0.74, 1.24 + sy * 0.11, -4.985), Vector3(0.07, 0.07, 0.04), _BRASS)
 
 
 ## Deck furniture: hatch coaming and battens, thwarts, plank seams,
@@ -519,6 +584,24 @@ static func _deck_detail(vessel: Node3D) -> void:
 		_box(g, Vector3(sx * 1.35, 1.48, 0.16), Vector3(0.05, 0.16, 0.62), _DARK)
 		for z in [-1.9, -0.6]:
 			_box(g, Vector3(sx * 1.36, 1.48, z), Vector3(0.07, 0.12, 0.08), _ROPE)
+	# Round-10 deck dress: a second cask, a stacked crate, a fish trunk, a
+	# stern locker with brass catches and two more rope coils.
+	var cask := _cyl(g, Vector3(-1.0, 1.26, 1.02), 0.25, 0.58, _DECK)
+	cask.name = "DeckCask"
+	for hy in [1.12, 1.4]:
+		_cyl(g, Vector3(-1.0, hy, 1.02), 0.27, 0.06, _IRON)
+	var topcrate := _box(g, Vector3(0.82, 1.62, 2.95), Vector3(0.48, 0.4, 0.48), _MAST)
+	topcrate.name = "CrateTop"
+	_box(g, Vector3(0.82, 1.62, 2.95), Vector3(0.52, 0.05, 0.52), _IRON)
+	_box(g, Vector3(-0.62, 1.12, 3.72), Vector3(0.44, 0.34, 0.38), _TARP)
+	_box(g, Vector3(-0.62, 1.3, 3.72), Vector3(0.48, 0.05, 0.42), _DARK)
+	var locker := _box(g, Vector3(0.0, 1.06, -4.46), Vector3(1.8, 0.24, 0.44), _MAST)
+	locker.name = "SternLocker"
+	_box(g, Vector3(0.0, 1.2, -4.46), Vector3(1.84, 0.05, 0.48), _DARK)
+	for sx in [-1.0, 1.0]:
+		_box(g, Vector3(sx * 0.88, 1.09, -4.46), Vector3(0.06, 0.08, 0.08), _BRASS)
+	_torus(g, Vector3(-0.9, 1.0, -4.16), 0.1, 0.22, _ROPE)
+	_torus(g, Vector3(-0.94, 1.06, -4.14), 0.09, 0.19, _ROPE)
 
 
 ## The hold tent dress: ridge cap, corner poles and tie-down lines.
@@ -537,6 +620,17 @@ static func _tent_detail(vessel: Node3D) -> void:
 	for sx in [-1.0, 1.0]:
 		_box(g, Vector3(sx * 1.31, 1.55, -1.6), Vector3(0.03, 0.06, 3.44), _ROPE)
 		_box(g, Vector3(0, 1.55, -1.6 + sx * 1.72), Vector3(2.62, 0.06, 0.03), _ROPE)
+	# Round-10 tent dress: ridge roll, a lashed bedroll, brass grommets and two
+	# sewn canvas patches on the side walls.
+	_box(g, Vector3(0.0, 2.92, -1.6), Vector3(0.2, 0.12, 3.5), _CANVAS_SHADE)
+	var roll := _cyl(g, Vector3(0.0, 3.02, -1.1), 0.13, 0.95, _TARP, Vector3(0.0, 0.0, PI * 0.5))
+	roll.name = "Bedroll"
+	for bx in [-0.28, 0.28]:
+		_cyl(g, Vector3(bx, 3.02, -1.1), 0.145, 0.05, _ROPE, Vector3(0.0, 0.0, PI * 0.5))
+	for sx in [-1.0, 1.0]:
+		for gz in [-2.9, -1.6, -0.3]:
+			_torus(g, Vector3(sx * 1.34, 1.58, gz), 0.045, 0.085, _BRASS, Vector3(0.0, 0.0, PI * 0.5))
+		_box(g, Vector3(sx * 1.32, 2.0, -1.6), Vector3(0.03, 0.5, 0.72), _CANVAS_SHADE)
 
 
 ## Mast fittings, stays, shrouds and sheets. The yard ends are computed
@@ -564,6 +658,32 @@ static func _rig_detail(vessel: Node3D) -> void:
 	_box(g, Vector3(0, 7.12, 0.15), Vector3(0.035, 0.3, 0.5), _PENNANT)
 	_box(g, Vector3(0, 7.08, -0.32), Vector3(0.035, 0.22, 0.44), _PENNANT)
 	_box(g, Vector3(0, 7.03, -0.7), Vector3(0.035, 0.14, 0.32), _PENNANT)
+	# Round-10 rig dress: crosstrees, yard bands, ratlines, braces, a topping
+	# lift, mast partners and a pin rail at the mast foot.
+	_box(g, Vector3(0.0, 5.86, 0.4), Vector3(1.5, 0.08, 0.16), _MAST)
+	_box(g, Vector3(0.0, 5.92, 0.4), Vector3(0.2, 0.08, 1.3), _MAST)
+	for sx in [-1.0, 1.0]:
+		_box(g, Vector3(sx * 0.72, 5.82, 0.4), Vector3(0.07, 0.2, 0.07), _IRON)
+		_box(g, Vector3(sx * 0.26, 1.06, 0.4), Vector3(0.16, 0.14, 0.34), _DARK)
+	_box(g, Vector3(0.0, 1.06, -0.08), Vector3(0.72, 0.1, 0.12), _MAST)
+	for px in [-0.24, -0.08, 0.08, 0.24]:
+		_cyl(g, Vector3(px, 1.1, -0.08), 0.025, 0.22, _MAST)
+	var yard: Node3D = vessel.get_node_or_null("LateenYard")
+	if yard != null:
+		for yy in [-3.2, 0.2, 3.3]:
+			_torus(yard, Vector3(0.0, yy, 0.0), 0.085, 0.12, _IRON)
+		var high_end: Vector3 = yard.transform * Vector3(0.0, 3.3, 0.0)
+		var low_end: Vector3 = yard.transform * Vector3(0.0, -3.3, 0.0)
+		_strut(g, high_end, Vector3(0.0, 7.0, 0.4), 0.03, _ROPE)
+		_strut(g, high_end, Vector3(-1.34, 0.94, -4.3), 0.028, _ROPE)
+		_strut(g, low_end, Vector3(1.34, 0.94, -4.3), 0.028, _ROPE)
+		_strut(g, low_end, Vector3(1.34, 0.98, 3.6), 0.028, _ROPE)
+	var mast_pt := Vector3(0.0, 5.9, 0.4)
+	for sx in [-1.0, 1.0]:
+		var aft_de := Vector3(sx * 1.44, 0.8, 0.55)
+		var fwd_de := Vector3(sx * 1.44, 0.8, -1.7)
+		for s in [0.18, 0.36, 0.54, 0.72]:
+			_strut(g, mast_pt.lerp(aft_de, float(s)), mast_pt.lerp(fwd_de, float(s)), 0.022, _ROPE)
 
 
 ## The lantern's davit and cage so the stern light reads as a lamp
@@ -579,3 +699,153 @@ static func _stern_lantern_detail(vessel: Node3D) -> void:
 	for sx in [-1.0, 1.0]:
 		_box(g, Vector3(sx * 0.15, 1.71, -5.4), Vector3(0.03, 0.4, 0.03), _IRON)
 		_box(g, Vector3(0, 1.71, -5.4 + sx * 0.15), Vector3(0.03, 0.4, 0.03), _IRON)
+	# Round-10 lantern dress: amber panes (dark glass to the sun), a brass
+	# cap and a three-link hanging chain from the davit arm.
+	var pane_i: int = 0
+	for sx in [-1.0, 1.0]:
+		var px := _box(g, Vector3(sx * 0.155, 1.71, -5.4), Vector3(0.02, 0.38, 0.31), _GLASS)
+		px.name = "LanternGlass%d" % pane_i
+		pane_i += 1
+		var pz := _box(g, Vector3(0.0, 1.71, -5.4 + sx * 0.155), Vector3(0.31, 0.38, 0.02), _GLASS)
+		pz.name = "LanternGlass%d" % pane_i
+		pane_i += 1
+	var cap := _cone(g, Vector3(0.0, 2.02, -5.4), 0.04, 0.3, 0.18, _BRASS)
+	cap.name = "LanternCap"
+	for ch in range(3):
+		_torus(g, Vector3(0.0, 1.95 + float(ch) * 0.045, -5.32 + float(ch) * 0.03), 0.035, 0.06, _IRON, Vector3(PI * 0.5, 0.0, 0.0))
+
+
+## ROUND-10 SAIL DRESS: reef bands across the lateen canvas, a bolt rope
+## along the leech, a clew outhaul and three more mended patches. Lives
+## under the canted yard so the cloth follows the spar's own frame.
+static func _sail_detail(yard: Node3D) -> void:
+	if yard == null:
+		return
+	var g := Node3D.new()
+	g.name = "SailDetail"
+	yard.add_child(g)
+	for k in range(3):
+		var tt: float = 0.30 + 0.25 * float(k)
+		var tw: float = 0.5 + 4.2 * pow(tt, 0.85)
+		var ty: float = -4.7 + 6.3 * tt
+		var bx: float = 0.16 * sin(PI * tt) + 0.045
+		var band := _box(g, Vector3(bx, ty, -tw * 0.5), Vector3(0.03, 0.05, tw * 0.94), _CANVAS_SHADE)
+		band.name = "ReefBand%d" % k
+		for rz in [0.25, 0.75]:
+			_cyl(g, Vector3(bx + 0.02, ty, -tw * rz), 0.022, 0.14, _ROPE, Vector3(PI * 0.5, 0.0, 0.0))
+	_strut(g, Vector3(0.0, -4.72, -0.5), Vector3(0.0, 1.62, -4.72), 0.035, _ROPE)
+	_strut(g, Vector3(0.04, -4.7, -0.52), Vector3(0.0, -4.92, 0.12), 0.03, _ROPE)
+	var p1 := _box(g, Vector3(0.18, -0.79, -2.1), Vector3(0.03, 0.5, 0.6), _PATCH)
+	p1.name = "SailPatch2"
+	var p2 := _box(g, Vector3(0.13, 0.34, -2.5), Vector3(0.03, 0.4, 0.46), _PATCH)
+	p2.name = "SailPatch3"
+	var p3 := _box(g, Vector3(0.18, -2.31, -1.35), Vector3(0.03, 0.38, 0.42), _PATCH)
+	p3.name = "SailPatch4"
+
+
+## ROUND-10 BOW DRESS: bowsprit with gammoning and stays, a furled jib
+## lashed along it, a figurehead scroll, the anchor on a cathead with a
+## hawse ring and a low bow rail of posts and rope. All decorative.
+static func _bow_detail(vessel: Node3D) -> void:
+	var g := Node3D.new()
+	g.name = "BowDetail"
+	vessel.add_child(g)
+	var spar := _strut(g, Vector3(0.0, 0.92, 5.55), Vector3(0.0, 1.52, 8.6), 0.13, _MAST)
+	spar.name = "Bowsprit"
+	_box(g, Vector3(0.0, 1.04, 6.02), Vector3(0.3, 0.3, 0.36), _DARK)
+	_box(g, Vector3(0.0, 1.2, 6.28), Vector3(0.36, 0.08, 0.12), _IRON)
+	_strut(g, Vector3(0.0, 1.5, 8.52), Vector3(0.0, 0.48, 6.12), 0.035, _ROPE)
+	_strut(g, Vector3(0.0, 1.52, 8.48), Vector3(0.0, 6.62, 0.4), 0.04, _ROPE)
+	_cyl(g, Vector3(0.0, 1.54, 8.55), 0.17, 0.16, _BRASS, Vector3(PI * 0.5, 0.0, 0.0))
+	var jib := _box(g, Vector3(0.0, 1.6, 7.72), Vector3(0.18, 0.16, 1.3), _CANVAS)
+	jib.name = "FurledJib"
+	for gz in [7.25, 7.6, 7.95, 8.25]:
+		_box(g, Vector3(0.0, 1.6, gz), Vector3(0.22, 0.2, 0.05), _ROPE)
+	var fh := _prism(g, Vector3(0.0, 0.62, 6.36), Vector3(0.34, 0.5, 0.4), _TRIM)
+	fh.name = "Figurehead"
+	_box(g, Vector3(0.0, 0.85, 6.5), Vector3(0.2, 0.14, 0.2), _BRASS)
+	var ank := Node3D.new()
+	ank.name = "Anchor"
+	ank.position = Vector3(1.62, 0.0, 5.3)
+	g.add_child(ank)
+	_box(ank, Vector3(0.0, 0.34, 0.0), Vector3(0.09, 1.2, 0.11), _IRON)
+	_box(ank, Vector3(0.0, 0.8, 0.0), Vector3(0.66, 0.08, 0.13), _DARK)
+	_torus(ank, Vector3(0.0, 0.98, 0.0), 0.06, 0.11, _IRON, Vector3(PI * 0.5, 0.0, 0.0))
+	for sx in [-1.0, 1.0]:
+		var arm := _box(ank, Vector3(sx * 0.19, -0.26, 0.0), Vector3(0.44, 0.1, 0.15), _IRON)
+		arm.rotation.z = sx * 0.55
+		var fluke := _prism(ank, Vector3(sx * 0.36, -0.12, 0.0), Vector3(0.24, 0.26, 0.2), _IRON)
+		fluke.rotation.z = sx * PI
+	_box(g, Vector3(1.56, 0.78, 5.46), Vector3(0.44, 0.14, 0.16), _MAST)
+	_box(g, Vector3(1.6, 0.5, 5.9), Vector3(0.06, 0.28, 0.28), _DARK)
+	_torus(g, Vector3(1.64, 0.5, 5.9), 0.08, 0.14, _BRASS, Vector3(0.0, 0.0, PI * 0.5))
+	for sx in [-1.0, 1.0]:
+		var prev := Vector3(sx * 1.44, 1.16, 3.9)
+		for bp in [Vector3(sx * 1.34, 0.98, 4.6), Vector3(sx * 1.12, 0.98, 5.25), Vector3(sx * 0.78, 0.98, 5.78)]:
+			_box(g, bp, Vector3(0.08, 0.46, 0.08), _MAST)
+			var cur: Vector3 = bp + Vector3(0.0, 0.2, 0.0)
+			_strut(g, prev, cur, 0.03, _ROPE)
+			prev = cur
+
+
+## ROUND-10 HELM DRESS: a brass ship's wheel on a timber pedestal, a
+## compass binnacle with a glass face, and radial handles on the rim.
+static func _helm_detail(vessel: Node3D) -> void:
+	var g := Node3D.new()
+	g.name = "HelmDetail"
+	vessel.add_child(g)
+	_box(g, Vector3(0.0, 1.08, -3.62), Vector3(0.36, 0.48, 0.3), _MAST)
+	_box(g, Vector3(0.0, 1.34, -3.62), Vector3(0.44, 0.08, 0.36), _DARK)
+	var wheel := _torus(g, Vector3(0.0, 1.72, -3.7), 0.3, 0.37, _BRASS, Vector3(PI * 0.5, 0.0, 0.0))
+	wheel.name = "HelmWheel"
+	for k in range(4):
+		var spoke := _box(g, Vector3(0.0, 1.72, -3.7), Vector3(0.05, 0.66, 0.05), _MAST)
+		spoke.rotation.z = PI * 0.25 * float(k)
+	_box(g, Vector3(0.0, 1.72, -3.72), Vector3(0.13, 0.13, 0.16), _BRASS)
+	for k in range(8):
+		var ang: float = TAU * float(k) / 8.0
+		_cyl(g, Vector3(cos(ang) * 0.4, 1.72 + sin(ang) * 0.4, -3.7), 0.035, 0.12, _MAST, Vector3(0.0, 0.0, ang - PI * 0.5))
+	_box(g, Vector3(0.0, 1.13, -3.38), Vector3(0.36, 0.4, 0.26), _MAST)
+	_box(g, Vector3(0.0, 1.36, -3.38), Vector3(0.3, 0.06, 0.26), _BRASS)
+	_box(g, Vector3(0.0, 1.41, -3.38), Vector3(0.22, 0.03, 0.18), _GLASS)
+
+
+## ROUND-10 VARIANT DRESS: the merchant runner gets a striped cargo awning,
+## extra crates, a rope garland with brass tags; the Strait barque gets a
+## crimson stern hood, lashed boat hooks and a crimson masthead jack.
+static func _variant_detail(vessel: Node3D, vessel_name: String) -> void:
+	var runner: bool = vessel_name == "PansRunner"
+	var g := Node3D.new()
+	g.name = "RunnerDetail" if runner else "BarqueDetail"
+	vessel.add_child(g)
+	if runner:
+		var cov := _prism(g, Vector3(0.0, 1.62, 3.32), Vector3(2.0, 0.5, 1.5), _CANVAS)
+		cov.name = "RunnerAwning"
+		for az in [2.72, 3.32, 3.92]:
+			_box(g, Vector3(0.0, 1.41, az), Vector3(2.02, 0.07, 0.12), _PENNANT)
+		for sx in [-1.0, 1.0]:
+			_cyl(g, Vector3(sx * 0.98, 1.28, 3.9), 0.04, 1.1, _MAST)
+		_box(g, Vector3(0.82, 1.74, 2.95), Vector3(0.46, 0.4, 0.46), _MAST)
+		_box(g, Vector3(0.82, 1.94, 2.95), Vector3(0.5, 0.05, 0.5), _IRON)
+		_box(g, Vector3(-0.62, 1.12, 3.72), Vector3(0.42, 0.34, 0.36), _TARP)
+		_box(g, Vector3(-0.62, 1.3, 3.72), Vector3(0.46, 0.05, 0.4), _DARK)
+		_strut(g, Vector3(-1.42, 1.15, 3.6), Vector3(-1.42, 1.15, -3.2), 0.03, _ROPE)
+		for z in [2.4, 0.8, -0.8, -2.4]:
+			_box(g, Vector3(-1.42, 1.04, z), Vector3(0.07, 0.2, 0.07), _BRASS)
+		_torus(g, Vector3(0.62, 1.02, 4.24), 0.12, 0.24, _ROPE)
+	else:
+		var hood := _box(g, Vector3(0.0, 1.62, -4.42), Vector3(2.3, 0.34, 0.72), _DARK)
+		hood.name = "BarqueHood"
+		_prism(g, Vector3(0.0, 1.93, -4.42), Vector3(2.5, 0.5, 0.8), _CRIMSON)
+		_box(g, Vector3(0.0, 2.19, -4.42), Vector3(0.14, 0.1, 0.86), _BRASS)
+		for sx in [-1.0, 1.0]:
+			_box(g, Vector3(sx * 1.18, 1.7, -4.42), Vector3(0.08, 0.56, 0.78), _MAST)
+			_box(g, Vector3(sx * 1.02, 1.03, -4.3), Vector3(0.3, 0.16, 0.3), _DARK)
+		for hk in [Vector3(-1.46, 1.3, -0.6), Vector3(-1.46, 1.3, 0.9)]:
+			_cyl(g, hk, 0.03, 2.4, _MAST, Vector3(PI * 0.5, 0.0, 0.0))
+			_box(g, hk + Vector3(0.0, 0.12, 0.95), Vector3(0.06, 0.28, 0.08), _IRON)
+			_box(g, hk + Vector3(0.0, -0.02, 1.05), Vector3(0.06, 0.08, 0.26), _IRON)
+			_box(g, hk, Vector3(0.08, 0.1, 0.1), _ROPE)
+		_box(g, Vector3(0.0, 6.95, 0.4), Vector3(0.035, 0.42, 0.72), _CRIMSON)
+		_box(g, Vector3(0.0, 6.95, 0.78), Vector3(0.04, 0.12, 0.12), _BRASS)
+		_torus(g, Vector3(0.0, 1.06, -4.3), 0.14, 0.28, _ROPE)

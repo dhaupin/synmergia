@@ -62,6 +62,14 @@ static func build(parent: Node3D, planet_radius: float, surface_lift: float,
 		_box(banner, Vector3(0, 0.28, 0), Vector3(0.94, 0.06, 0.07), _BRONZE)
 		for bz in [-1.0, 1.0]:
 			_rot_cyl(banner, Vector3(0, 0.02, bz * 0.04), 0.15, 0.03, _STONE, Vector3(PI / 2.0, 0, 0))
+		# Round 10: gilt collars, finial spike and a banner tassel.
+		_torus(pole, Vector3(0, 1.55, 0), 0.09, 0.17, _GOLD)
+		_torus(pole, Vector3(0, 1.04, 0), 0.09, 0.17, _GOLD)
+		_cyl(pole, Vector3(0, 2.42, 0), 0.02, 0.44, _GOLD)
+		_sphere(pole, Vector3(0, 2.68, 0), 0.06, _GOLD)
+		_box(banner, Vector3(0, -0.44, 0), Vector3(0.05, 0.24, 0.05), _GOLD)
+		_sphere(banner, Vector3(0, -0.62, 0), 0.07, _GOLD)
+		_rot_cyl(banner, Vector3(0, 0.0, 0), 0.10, 0.035, _GLOW, Vector3(PI / 2.0, 0, 0))
 	## THE BENCH RING: four plaza stools facing the monolith (the
 	## concord audience) -- small blocks at the plinth's edge.
 	for k in range(4):
@@ -347,10 +355,11 @@ static func _attach_collider(node: Node) -> void:
 	PropCollider.attach(node)
 
 
-## One capitol quarter: a plain authored building at a LOCAL origin under the
+## One capitol quarter: an authored building at a LOCAL origin under the
 ## capitol root (computed by `quarter_local_origin` from its own dir + walk
-## lift). Stone walls, timber roof, a door -- same placeholder dialect the
-## starter village carries.
+## lift). Stone walls, shingled timber roof, a framed door, quilted-lit
+## windows, cut-stone quoins and flower planters; ConcordHall adds the hall
+## cupola and pennant. Kept inside the authored 6.2 x 5.6 m roof footprint.
 static func _quarter(capitol: Node3D, anchor: Vector3, dir: Vector3,
 		qname: String, _planet_radius: float) -> void:
 	var b := Node3D.new()
@@ -416,6 +425,72 @@ static func _quarter(capitol: Node3D, anchor: Vector3, dir: Vector3,
 		_box(b, Vector3(sx * 2.64, 1.95, 0), Vector3(0.08, 0.9, 0.8), _WINDOW)
 		_box(b, Vector3(sx * 2.67, 1.95, 0), Vector3(0.06, 0.07, 0.8), _TIMBER)
 		_box(b, Vector3(sx * 2.67, 1.95, 0), Vector3(0.06, 0.9, 0.07), _TIMBER)
+	# --- ROUND 10 DRESS: quoins, shingle rows, planters, door crest, cupola ---
+	# Cut-stone quoins at the four corners (clear of the roof overhang).
+	var qy: float = 0.75
+	var qi: int = 0
+	while qy < 3.1:
+		var qc: int = 0
+		for sx in [-1.0, 1.0]:
+			for sz in [-1.0, 1.0]:
+				var qw: float = 0.3 if (qi % 2) == 0 else 0.22
+				var qb := _box(b, Vector3(sx * 2.52, qy, sz * 2.24), Vector3(qw, 0.3, qw), _QUOIN)
+				qb.name = "Quoin%d_%d" % [qi, qc]
+				qc += 1
+		qy += 0.62
+		qi += 1
+	# Roof shingle courses on the two slopes, eave fascia and ridge caps.
+	var slope_ang: float = atan2(1.0, 3.1)
+	for sx in [-1.0, 1.0]:
+		for k in range(5):
+			var t: float = 0.16 + 0.175 * float(k)
+			var sc := _box(b, Vector3(sx * 3.1 * t, 5.3 - t + 0.035, 0), Vector3(0.2, 0.06, 5.52), _SHINGLE)
+			sc.rotation.z = -sx * slope_ang
+			sc.name = "ShingleCourse%d_%d" % [0 if sx < 0.0 else 1, k]
+		_box(b, Vector3(sx * 3.12, 3.27, 0), Vector3(0.1, 0.14, 5.66), _DARK)
+	for gz in [-2.3, -0.8, 0.8, 2.3]:
+		_box(b, Vector3(0, 5.34, gz), Vector3(0.34, 0.1, 0.5), _SHINGLE)
+	# Timber corbels under the eaves on both side walls.
+	for sx in [-1.0, 1.0]:
+		for bz in [-1.45, -0.5, 0.5, 1.45]:
+			var br := _box(b, Vector3(sx * 2.72, 3.16, bz), Vector3(0.34, 0.12, 0.14), _TIMBER)
+			br.name = "EaveBracket%d_%d" % [0 if sx < 0.0 else 1, int(round((bz + 1.45) / 0.05))]
+	# Gable finials on the ridge beam ends.
+	for sz in [-1.0, 1.0]:
+		_sphere(b, Vector3(0, 5.42, sz * 2.92), 0.09, _GOLD)
+	# Flower planters under the front windows, with three bloom inks.
+	var bloom_mats: Array = [_BLOOM_R, _BLOOM_Y, _BLOOM_V]
+	for sx in [-1.0, 1.0]:
+		var box_x: float = sx * 1.65
+		var pbox := _box(b, Vector3(box_x, 1.02, 2.56), Vector3(1.04, 0.22, 0.24), _TIMBER)
+		pbox.name = "FlowerBox%d" % (0 if sx < 0.0 else 1)
+		_box(b, Vector3(box_x, 1.14, 2.56), Vector3(1.08, 0.04, 0.28), _DARK)
+		_box(b, Vector3(box_x, 1.19, 2.56), Vector3(0.94, 0.12, 0.16), _LEAF)
+		for bi in range(4):
+			var bx: float = float(bi) * 0.25 - 0.375
+			var bloom: Material = bloom_mats[(bi + (0 if sx < 0.0 else 1)) % 3]
+			_sphere(b, Vector3(box_x + bx, 1.28 + 0.02 * float(bi % 2), 2.57), 0.07, bloom)
+	# Gilt sun crest over the front door lintel.
+	_rot_cyl(b, Vector3(0, 2.76, 2.56), 0.24, 0.07, _BRONZE, Vector3(PI / 2.0, 0, 0))
+	_rot_cyl(b, Vector3(0, 2.76, 2.605), 0.11, 0.03, _GLOW, Vector3(PI / 2.0, 0, 0))
+	# ConcordHall alone carries the ridge cupola and its teal pennant.
+	if qname == "ConcordHall":
+		var cup := _box(b, Vector3(0, 5.8, 0), Vector3(0.95, 0.62, 0.95), _STONE)
+		cup.name = "HallCupola"
+		_box(b, Vector3(0, 5.54, 0), Vector3(1.08, 0.12, 1.08), _TIMBER)
+		for sx in [-1.0, 1.0]:
+			for sz in [-1.0, 1.0]:
+				_box(b, Vector3(sx * 0.42, 5.84, sz * 0.42), Vector3(0.1, 0.52, 0.1), _TIMBER)
+			_box(b, Vector3(sx * 0.485, 5.84, 0), Vector3(0.04, 0.34, 0.46), _WINDOW)
+			_box(b, Vector3(sx * 0.497, 5.84, 0), Vector3(0.05, 0.36, 0.07), _TIMBER)
+		for sz in [-1.0, 1.0]:
+			_box(b, Vector3(0, 5.84, sz * 0.485), Vector3(0.46, 0.34, 0.04), _WINDOW)
+			_box(b, Vector3(0, 5.84, sz * 0.497), Vector3(0.07, 0.36, 0.05), _TIMBER)
+		_prism(b, Vector3(0, 6.42, 0), Vector3(1.34, 0.62, 1.34), _ROOF)
+		_sphere(b, Vector3(0, 6.82, 0), 0.12, _GOLD)
+		_cyl(b, Vector3(0, 7.3, 0), 0.035, 1.0, _IRON)
+		_box(b, Vector3(0.3, 7.58, 0), Vector3(0.6, 0.3, 0.03), _BANNER)
+		_sphere(b, Vector3(0, 7.82, 0), 0.07, _GOLD)
 	# THE IN-TREE COLLIDER LAW: PropCollider.attach reads
 	# get_global_transform (an in-tree read); attach the body AFTER
 	# the whole structure is inside the tree (deferred aliases into
@@ -621,6 +696,110 @@ static func _monolith_detail(plinth: Node3D, shaft: Node3D, capstone: Node3D) ->
 	_sphere(capstone, Vector3(0, 1.0, 0), 0.22, _BRONZE)
 	_torus(capstone, Vector3(0, 1.0, 0), 0.28, 0.40, _BRONZE)
 	_box(capstone, Vector3(0, 0.72, 0), Vector3(0.16, 0.26, 0.16), _BRONZE)
+	# --- ROUND 10 DRESS: processional apron, lamp standards, hanging banners,
+	# --- relief tablets, crown vents, sunburst halo, crown medallions -------
+	# The lower apron is a broad step under the plinth skirt: paving joints, a
+	# bronze inlay ring and corner curbs (plinth local y = root y - 0.35).
+	_box(plinth, Vector3(0, -0.39, 0), Vector3(9.4, 0.1, 9.4), _STONE)
+	for dj in [-2.7, 2.7]:
+		_box(plinth, Vector3(0, -0.334, dj), Vector3(9.2, 0.012, 0.045), _DARK)
+		_box(plinth, Vector3(dj, -0.334, 0), Vector3(0.045, 0.012, 9.2), _DARK)
+	for sz in [-1.0, 1.0]:
+		_box(plinth, Vector3(0, -0.326, sz * 4.12), Vector3(8.3, 0.014, 0.07), _BRONZE)
+	for sx in [-1.0, 1.0]:
+		_box(plinth, Vector3(sx * 4.12, -0.326, 0), Vector3(0.07, 0.014, 8.3), _BRONZE)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_box(plinth, Vector3(sx * 4.5, -0.26, sz * 4.5), Vector3(0.6, 0.22, 0.6), _STONE)
+			_box(plinth, Vector3(sx * 4.5, -0.13, sz * 4.5), Vector3(0.68, 0.05, 0.68), _BRONZE)
+	# Four plaza lamp standards flank the processional steps on the apron.
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var lx: float = sx * 3.95
+			var lz: float = sz * 1.7
+			var gy: float = -0.35
+			var lamp_base := _box(plinth, Vector3(lx, gy + 0.24, lz), Vector3(0.5, 0.48, 0.5), _STONE)
+			lamp_base.name = "LampStandard%d" % ((0 if sx < 0.0 else 2) + (0 if sz < 0.0 else 1))
+			_box(plinth, Vector3(lx, gy + 0.5, lz), Vector3(0.58, 0.08, 0.58), _BRONZE)
+			_box(plinth, Vector3(lx, gy + 0.86, lz), Vector3(0.18, 0.68, 0.18), _STONE)
+			_cyl(plinth, Vector3(lx, gy + 1.3, lz), 0.065, 0.5, _IRON)
+			_cyl(plinth, Vector3(lx, gy + 1.55, lz), 0.12, 0.06, _BRONZE)
+			_cyl(plinth, Vector3(lx, gy + 1.71, lz), 0.21, 0.08, _IRON)
+			_box(plinth, Vector3(lx, gy + 1.96, lz), Vector3(0.3, 0.4, 0.3), _WINDOW)
+			for cx in [-1.0, 1.0]:
+				for cz in [-1.0, 1.0]:
+					_box(plinth, Vector3(lx + cx * 0.15, gy + 1.96, lz + cz * 0.15), Vector3(0.045, 0.44, 0.045), _IRON)
+				for cz2 in [-1.0, 1.0]:
+					_box(plinth, Vector3(lx + cx * 0.16, gy + 1.96, lz + cz2 * 0.16), Vector3(0.03, 0.42, 0.03), _IRON)
+			_prism(plinth, Vector3(lx, gy + 2.27, lz), Vector3(0.42, 0.22, 0.42), _BRONZE)
+			_sphere(plinth, Vector3(lx, gy + 2.4, lz), 0.07, _GOLD)
+	# Concord teal banners hang on the approach faces of the shaft, between the
+	# sun-wheel medallion and the upper band (shaft local y = root y - 6.8).
+	for sz in [-1.0, 1.0]:
+		var hang := _box(shaft, Vector3(0, 3.5, sz * 1.36), Vector3(0.9, 1.16, 0.05), _BANNER)
+		hang.name = "HangingBanner%d" % (0 if sz < 0.0 else 1)
+		_box(shaft, Vector3(0, 4.11, sz * 1.375), Vector3(0.98, 0.07, 0.06), _GOLD)
+		_box(shaft, Vector3(0, 2.9, sz * 1.375), Vector3(0.94, 0.07, 0.06), _GOLD)
+		_rot_cyl(shaft, Vector3(0, 3.48, sz * 1.392), 0.23, 0.035, _GOLD, Vector3(PI / 2.0, 0, 0))
+		_rot_cyl(shaft, Vector3(0, 3.48, sz * 1.407), 0.11, 0.025, _GLOW, Vector3(PI / 2.0, 0, 0))
+		for sx in [-1.0, 1.0]:
+			_box(shaft, Vector3(sx * 0.36, 3.48, sz * 1.392), Vector3(0.028, 1.05, 0.02), _GOLD)
+		var pendant := _prism(shaft, Vector3(0, 2.7, sz * 1.365), Vector3(0.9, 0.3, 0.05), _BANNER)
+		pendant.rotation.z = PI
+		_sphere(shaft, Vector3(0, 2.53, sz * 1.37), 0.055, _GOLD)
+	# Gilt wreaths on the side faces at the same height.
+	for sx in [-1.0, 1.0]:
+		var wreath := _torus(shaft, Vector3(sx * 1.39, 3.5, 0), 0.24, 0.34, _GOLD)
+		wreath.name = "ShaftWreath%d" % (0 if sx < 0.0 else 1)
+		wreath.rotation.z = PI / 2.0
+		_rot_cyl(shaft, Vector3(sx * 1.4, 3.5, 0), 0.14, 0.03, _MONO, Vector3(0, 0, PI / 2.0))
+		_sphere(shaft, Vector3(sx * 1.42, 3.5, 0), 0.085, _GLOW)
+	# Carved relief tablets on the lower shaft, above the base collar.
+	var tab_i: int = 0
+	for sz in [-1.0, 1.0]:
+		var tab := _box(shaft, Vector3(0, -4.2, sz * 1.345), Vector3(1.66, 0.86, 0.06), _STONE)
+		tab.name = "ReliefTablet%d" % tab_i
+		tab_i += 1
+		_box(shaft, Vector3(0, -4.2, sz * 1.378), Vector3(1.4, 0.6, 0.03), _MONO)
+		_box(shaft, Vector3(0, -4.05, sz * 1.397), Vector3(0.9, 0.07, 0.025), _GOLD)
+		_box(shaft, Vector3(0, -4.33, sz * 1.397), Vector3(0.6, 0.05, 0.025), _GOLD)
+		for gx in [-0.45, 0.0, 0.45]:
+			_box(shaft, Vector3(gx, -4.2, sz * 1.398), Vector3(0.07, 0.38, 0.025), _GLOW)
+	for sx in [-1.0, 1.0]:
+		var tabx := _box(shaft, Vector3(sx * 1.345, -4.2, 0), Vector3(0.06, 0.86, 1.66), _STONE)
+		tabx.name = "ReliefTablet%d" % tab_i
+		tab_i += 1
+		_box(shaft, Vector3(sx * 1.378, -4.2, 0), Vector3(0.03, 0.6, 1.4), _MONO)
+		_box(shaft, Vector3(sx * 1.397, -4.05, 0), Vector3(0.025, 0.07, 0.9), _GOLD)
+		_box(shaft, Vector3(sx * 1.397, -4.33, 0), Vector3(0.025, 0.05, 0.6), _GOLD)
+		for gz in [-0.45, 0.0, 0.45]:
+			_box(shaft, Vector3(sx * 1.398, -4.2, gz), Vector3(0.025, 0.38, 0.07), _GLOW)
+	# Crown vents (three ember slits per face) under the top collar.
+	for sz in [-1.0, 1.0]:
+		for gx in [-0.5, 0.0, 0.5]:
+			_box(shaft, Vector3(gx, 4.85, sz * 1.345), Vector3(0.09, 0.48, 0.05), _GLOW)
+	for sx in [-1.0, 1.0]:
+		for gz in [-0.5, 0.0, 0.5]:
+			_box(shaft, Vector3(sx * 1.345, 4.85, gz), Vector3(0.05, 0.48, 0.09), _GLOW)
+	# Gilt corner edge bands running the shaft's four arrises.
+	var edge_i: int = 0
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			for ey in [-4.9, -1.2, 2.4, 5.0]:
+				var edge := _box(shaft, Vector3(sx * 1.405, ey, sz * 1.405), Vector3(0.07, 1.7, 0.07), _GOLD)
+				edge.name = "EdgeBand%d" % edge_i
+				edge_i += 1
+	# Gilt sunburst halo around the finial orb and gable medallions.
+	for k in range(8):
+		var ra: float = TAU * float(k) / 8.0
+		var rd: Vector2 = Vector2(cos(ra), sin(ra))
+		var ray := _box(capstone, Vector3(rd.x * 0.54, 1.0, rd.y * 0.54), Vector3(0.36, 0.05, 0.075), _GOLD)
+		ray.rotation.y = -ra
+		ray.name = "SunRayFin%d" % k
+	for sz in [-1.0, 1.0]:
+		var cm := _rot_cyl(capstone, Vector3(0, -0.06, sz * 1.715), 0.26, 0.08, _BRONZE, Vector3(PI / 2.0, 0, 0))
+		cm.name = "CrownMedallion%d" % (0 if sz < 0.0 else 1)
+		_rot_cyl(capstone, Vector3(0, -0.06, sz * 1.762), 0.12, 0.03, _GOLD, Vector3(PI / 2.0, 0, 0))
 
 
 ## The capitol palette: deep mountain stone, a dark seam-cut monolith
@@ -640,6 +819,16 @@ static var _ROPE: StandardMaterial3D = _make_mat(Color(0.60, 0.52, 0.36))
 static var _WINDOW: StandardMaterial3D = _make_glow(Color(0.95, 0.80, 0.50), Color(1.0, 0.72, 0.35), 0.7)
 static var _LAMP: StandardMaterial3D = _make_glow(Color(1.0, 0.86, 0.55), Color(1.0, 0.8, 0.45), 1.1)
 static var _GLOW: StandardMaterial3D = _make_glow(Color(0.92, 0.60, 0.24), Color(1.0, 0.58, 0.22), 0.8)
+## Round 10 dress: gilt accents, Concord teal banners, cut-stone quoins, roof
+## shingle courses, planter leaves and three bloom inks.
+static var _GOLD: StandardMaterial3D = _make_mat(Color(0.80, 0.64, 0.30))
+static var _BANNER: StandardMaterial3D = _make_mat(Color(0.14, 0.27, 0.34), "wood", 0.7)
+static var _QUOIN: StandardMaterial3D = _make_mat(Color(0.68, 0.65, 0.58), "stone", 1.8)
+static var _SHINGLE: StandardMaterial3D = _make_mat(Color(0.40, 0.29, 0.19), "roof", 1.0)
+static var _LEAF: StandardMaterial3D = _make_mat(Color(0.22, 0.35, 0.19))
+static var _BLOOM_R: StandardMaterial3D = _make_mat(Color(0.74, 0.22, 0.20))
+static var _BLOOM_Y: StandardMaterial3D = _make_mat(Color(0.86, 0.69, 0.24))
+static var _BLOOM_V: StandardMaterial3D = _make_mat(Color(0.50, 0.32, 0.62))
 
 
 static func _make_mat(c: Color, grain: String = "", tile_m: float = 2.0) -> StandardMaterial3D:

@@ -52,6 +52,11 @@ const KIND_FERN: int = 10
 const KIND_LOG: int = 11
 const KIND_REED: int = 12
 const KIND_STUMP: int = 13
+## Round-10 decorative understory (paint only, never harvested): a leafy berry
+## shrub and a tall seed-head grass clump. Appended so every old kind keeps
+## its id and the harvest law (mushroom/ore/bush only) is untouched.
+const KIND_BERRY: int = 14
+const KIND_TALLGRASS: int = 15
 
 ## The DEEP family (the Sundered Sea's kelp/pearl gardens): a per-bed
 ## cluster, not a scattered point. Owned by the world's provider
@@ -89,27 +94,47 @@ const GRASS_PER_CHUNK_CAP: int = 16000
 ## trunk standing clear under the crown), r_mul scales the lobe radius and
 ## h_mul its half-height. The near node and the far batch both read this
 ## table, so a species' silhouette is the same at any distance.
+## Round 10: each species also owns its bark paint, a trunk-height and a
+## crown-width multiplier (read by _derive_trees, so the shape stays one
+## table), and a richer lobe cluster: a 5-tier fir, a 9-frond palm, a flat
+## umbrella acacia, a fuller broadleaf, a tall-topped baobab and a rounded
+## mangrove. The same table still drives the near crown mesh and the far
+## canopy batch.
 const TREE_SHAPE := {
-	TerrainGen.TreeSpecies.BROADLEAF: {"trunk_w": 1.0, "canopy_h": 1.05, "canopy_w": 1.15, "tint": 0.0, "bare": false,
+	TerrainGen.TreeSpecies.BROADLEAF: {"trunk_w": 1.0, "canopy_h": 1.05, "canopy_w": 1.18, "tint": 0.0, "bare": false,
+		"bark": Color(0.36, 0.26, 0.17), "trunk_mul": 1.0, "crown_mul": 1.0,
 		"lobes": [[0.0, 0.95, 0.0, 0.95, 0.95], [0.62, 0.58, 0.26, 0.68, 0.74],
-			[-0.58, 0.62, -0.32, 0.72, 0.78], [0.08, 0.52, -0.62, 0.60, 0.70]]},
-	TerrainGen.TreeSpecies.CONIFER: {"trunk_w": 1.0, "canopy_h": 2.0, "canopy_w": 0.62, "tint": -0.06, "bare": false,
-		"lobes": [[0.0, 1.12, 0.0, 0.46, 0.62], [0.0, 0.82, 0.0, 0.78, 0.60],
-			[0.0, 0.52, 0.0, 1.0, 0.58]]},
-	TerrainGen.TreeSpecies.ACACIA: {"trunk_w": 1.0, "canopy_h": 0.9, "canopy_w": 1.55, "tint": 0.05, "bare": false,
-		"lobes": [[0.0, 0.95, 0.0, 0.85, 0.72], [0.72, 0.82, 0.18, 0.60, 0.56],
-			[-0.66, 0.84, -0.28, 0.64, 0.58], [0.08, 1.0, -0.55, 0.52, 0.52]]},
-	TerrainGen.TreeSpecies.PALM: {"trunk_w": 0.5, "canopy_h": 0.55, "canopy_w": 0.85, "tint": 0.12, "bare": false,
-		"lobes": [[0.0, 0.9, 0.0, 0.50, 0.85], [0.82, 0.62, 0.0, 0.46, 0.50],
-			[-0.82, 0.62, 0.0, 0.46, 0.50], [0.0, 0.62, 0.82, 0.46, 0.50],
-			[0.0, 0.62, -0.82, 0.46, 0.50]]},
-	TerrainGen.TreeSpecies.MANGROVE: {"trunk_w": 1.0, "canopy_h": 1.1, "canopy_w": 1.25, "tint": -0.08, "bare": false,
+			[-0.58, 0.62, -0.32, 0.72, 0.78], [0.08, 0.52, -0.62, 0.60, 0.70],
+			[-0.10, 1.26, 0.14, 0.56, 0.60], [0.36, 1.02, -0.30, 0.48, 0.56]]},
+	TerrainGen.TreeSpecies.CONIFER: {"trunk_w": 1.0, "canopy_h": 2.0, "canopy_w": 0.66, "tint": -0.06, "bare": false,
+		"bark": Color(0.30, 0.22, 0.15), "trunk_mul": 1.15, "crown_mul": 0.95,
+		"lobes": [[0.0, 0.44, 0.0, 1.04, 0.46], [0.0, 0.78, 0.0, 0.80, 0.42],
+			[0.0, 1.08, 0.0, 0.58, 0.38], [0.0, 1.34, 0.0, 0.36, 0.32],
+			[0.0, 1.54, 0.0, 0.20, 0.24]]},
+	TerrainGen.TreeSpecies.ACACIA: {"trunk_w": 1.0, "canopy_h": 0.72, "canopy_w": 1.66, "tint": 0.05, "bare": false,
+		"bark": Color(0.42, 0.34, 0.25), "trunk_mul": 0.95, "crown_mul": 1.05,
+		"lobes": [[0.0, 0.86, 0.0, 0.92, 0.52], [0.86, 0.78, 0.16, 0.60, 0.42],
+			[-0.82, 0.80, -0.24, 0.62, 0.44], [0.10, 0.90, -0.68, 0.52, 0.40],
+			[-0.14, 0.88, 0.64, 0.50, 0.38]]},
+	TerrainGen.TreeSpecies.PALM: {"trunk_w": 0.5, "canopy_h": 0.55, "canopy_w": 0.98, "tint": 0.12, "bare": false,
+		"bark": Color(0.50, 0.43, 0.31), "trunk_mul": 1.25, "crown_mul": 1.0,
+		"lobes": [[0.0, 0.95, 0.0, 0.42, 0.72], [0.88, 0.66, 0.0, 0.40, 0.32],
+			[-0.88, 0.66, 0.0, 0.40, 0.32], [0.0, 0.66, 0.88, 0.40, 0.32],
+			[0.0, 0.66, -0.88, 0.40, 0.32], [0.62, 0.64, 0.62, 0.38, 0.30],
+			[-0.62, 0.64, -0.62, 0.38, 0.30], [0.62, 0.64, -0.62, 0.38, 0.30],
+			[-0.62, 0.64, 0.62, 0.38, 0.30]]},
+	TerrainGen.TreeSpecies.MANGROVE: {"trunk_w": 1.0, "canopy_h": 1.1, "canopy_w": 1.28, "tint": -0.08, "bare": false,
+		"bark": Color(0.27, 0.23, 0.19), "trunk_mul": 0.85, "crown_mul": 1.0,
 		"lobes": [[0.0, 0.88, 0.0, 0.90, 0.85], [0.68, 0.55, 0.24, 0.66, 0.66],
-			[-0.62, 0.58, -0.34, 0.70, 0.68], [0.05, 0.50, -0.66, 0.60, 0.62]]},
-	TerrainGen.TreeSpecies.DEAD_SNAG: {"trunk_w": 1.0, "canopy_h": 1.8, "canopy_w": 1.0, "tint": 0.0, "bare": true},
-	TerrainGen.TreeSpecies.BAOBAB: {"trunk_w": 2.6, "canopy_h": 1.8, "canopy_w": 1.35, "tint": 0.04, "bare": false,
-		"lobes": [[0.0, 0.92, 0.0, 0.90, 0.78], [0.70, 0.60, 0.22, 0.62, 0.58],
-			[-0.62, 0.62, -0.28, 0.66, 0.60]]},
+			[-0.62, 0.58, -0.34, 0.70, 0.68], [0.05, 0.50, -0.66, 0.60, 0.62],
+			[0.30, 1.24, 0.22, 0.46, 0.48]]},
+	TerrainGen.TreeSpecies.DEAD_SNAG: {"trunk_w": 1.0, "canopy_h": 1.8, "canopy_w": 1.0, "tint": 0.0, "bare": true,
+		"bark": Color(0.44, 0.40, 0.35), "trunk_mul": 1.05, "crown_mul": 1.0},
+	TerrainGen.TreeSpecies.BAOBAB: {"trunk_w": 2.6, "canopy_h": 1.8, "canopy_w": 1.38, "tint": 0.04, "bare": false,
+		"bark": Color(0.42, 0.33, 0.24), "trunk_mul": 0.72, "crown_mul": 1.05,
+		"lobes": [[0.0, 0.90, 0.0, 0.90, 0.78], [0.70, 0.58, 0.22, 0.62, 0.58],
+			[-0.62, 0.60, -0.28, 0.66, 0.60], [0.16, 1.02, -0.22, 0.44, 0.44],
+			[-0.20, 0.98, 0.30, 0.40, 0.40]]},
 }
 
 ## The lobes a species' crown carries. A shape without a lobe table falls
@@ -127,6 +152,32 @@ static func _tree_max_dy(lobes: Array) -> float:
 	for lobe in lobes:
 		top = maxf(top, float(lobe[1]))
 	return top
+
+
+## Per-tree crown variant (0..3): a seeded twist + width/height change of the
+## lobe cluster, so two trees of one species do not read as copies. Both the
+## near crown mesh and the far canopy batch read THIS ONE law.
+static func _tree_variant(inst: Dictionary) -> int:
+	return int(fposmod(float(inst.get("yaw", 0.0)) * 1.618 + float(inst.get("tint_r", 0.2)) * 11.0, 4.0))
+
+
+## The shape's lobes for one variant. Variant 0 is the authored cluster.
+static func _tree_variant_lobes(shape: Dictionary, variant: int) -> Array:
+	var base: Array = _tree_lobes(shape)
+	var v: int = posmod(variant, 4)
+	if v == 0:
+		return base
+	var ang: float = 0.62 * float(v)
+	var wx: float = 1.0 + (0.09 if v % 2 == 1 else -0.05)
+	var hy: float = 1.0 - 0.045 * float(v % 3)
+	var c: float = cos(ang)
+	var s: float = sin(ang)
+	var out: Array = []
+	for lobe in base:
+		var dx: float = float(lobe[0]) * c - float(lobe[2]) * s
+		var dz: float = float(lobe[0]) * s + float(lobe[2]) * c
+		out.append([dx, float(lobe[1]) * hy, dz, float(lobe[3]) * wx, float(lobe[4]) * hy])
+	return out
 
 
 ## One canopy lobe's colour: the authored tint plus the species' extra,
@@ -551,7 +602,7 @@ func _grass_advance(budget_ms: float) -> void:
 			# so a split derive stays byte-identical to one pass.
 			var tone_v: float = fposmod(sin(dir.x * 131.7 + dir.z * 71.3 + yaw_v * 3.1) * 43758.5453, 1.0)
 			blades.append({"dir": dir, "h": h,
-				"scale": rng.randf_range(0.6, 1.5), "yaw": yaw_v, "tone": tone_v})
+				"scale": rng.randf_range(0.55, 1.65), "yaw": yaw_v, "tone": tone_v})
 		var done: bool = blades.size() >= target or int(job["attempts"]) >= target * 2
 		# Install a partial carpet once it is thick enough to read, so a
 		# cold-cache derive still puts grass on the ground while it finishes;
@@ -789,6 +840,7 @@ func _derive_trees(key: int, count: int, out: Dictionary, blockers: Array) -> vo
 		if _blocked_by_rock(dir, blockers, TREE_CLEAR_M):
 			continue
 		var sp: int = provider.species_at(dir)
+		var shape: Dictionary = TREE_SHAPE.get(sp, TREE_SHAPE[TerrainGen.TreeSpecies.CONIFER])
 		# THE VINE LAW (v7): wood-creeper threads hang from the wet bands'
 		# canopies -- JUNGLE dense (2..4), FOREST sparse (0..2), SWAMP mossy
 		# (1..3). Pure paint (no collider, no harvest); a dead snag bears none.
@@ -803,8 +855,8 @@ func _derive_trees(key: int, count: int, out: Dictionary, blockers: Array) -> vo
 					vine_n = 1 + (rng.randi() % 3)
 		out["instances"].append({
 			"family": FAMILY_TREE, "dir": dir, "h": h, "species": sp,
-			"trunk_h": rng.randf_range(1.8, 3.2),
-			"crown": rng.randf_range(1.1, 2.0),
+			"trunk_h": rng.randf_range(1.8, 3.2) * float(shape.get("trunk_mul", 1.0)),
+			"crown": rng.randf_range(1.1, 2.0) * float(shape.get("crown_mul", 1.0)),
 			"gval": 0.3 + 0.14 * rng.randf(),
 			"tint_r": 0.18 + 0.06 * rng.randf(),
 			"yaw": rng.randf_range(0.0, TAU),
@@ -856,7 +908,7 @@ func _derive_details(key: int, count: int, out: Dictionary, blockers: Array) -> 
 		if kind == KIND_TUFT:
 			# The tuft field is one MultiMesh per chunk (the batch law).
 			out["tufts"].append({"dir": dir, "h": h,
-					"scale": tuft_rng.randf_range(0.6, 1.25), "yaw": tuft_rng.randf_range(0.0, TAU)})
+					"scale": tuft_rng.randf_range(0.55, 1.4), "yaw": tuft_rng.randf_range(0.0, TAU)})
 			placed += 1
 			continue
 		# The stable per-site id (chunk-keyed): the paint and the harvest
@@ -867,13 +919,15 @@ func _derive_details(key: int, count: int, out: Dictionary, blockers: Array) -> 
 				"bid": bid, "site_id": site_id}
 		match kind:
 			KIND_FLOWER:
-				rec["stem_h"] = rng.randf_range(0.20, 0.38)
-				rec["r_h"] = rng.randf_range(0.055, 0.105)
+				rec["stem_h"] = rng.randf_range(0.18, 0.42)
+				rec["r_h"] = rng.randf_range(0.05, 0.125)
 				rec["pal"] = rng.randi() % 5
+				rec["hue"] = rng.randf()
 			KIND_MUSHROOM:
-				rec["cap_r"] = rng.randf_range(0.10, 0.30)
-				rec["stem_h"] = rng.randf_range(0.18, 0.55)
+				rec["cap_r"] = rng.randf_range(0.08, 0.32)
+				rec["stem_h"] = rng.randf_range(0.16, 0.58)
 				rec["pal"] = rng.randi() % 4
+				rec["hue"] = rng.randf()
 			KIND_MYCELIUM:
 				rec["patch_r"] = rng.randf_range(0.5, 1.3)
 				rec["hue"] = rng.randf()
@@ -885,17 +939,21 @@ func _derive_details(key: int, count: int, out: Dictionary, blockers: Array) -> 
 			KIND_CATTAIL:
 				rec["h_stalk"] = rng.randf_range(0.9, 1.4)
 			KIND_BUSH:
-				rec["r_b"] = rng.randf_range(0.4, 0.9)
-				rec["tint_r"] = 0.22 + 0.1 * rng.randf()
-				rec["tint_g"] = 0.42 + 0.1 * rng.randf()
+				rec["r_b"] = rng.randf_range(0.38, 0.95)
+				rec["tint_r"] = 0.18 + 0.16 * rng.randf()
+				rec["tint_g"] = 0.36 + 0.18 * rng.randf()
+				rec["asp"] = rng.randf_range(0.85, 1.38)
 			KIND_ORE:
 				rec["r_o"] = rng.randf_range(0.35, 0.7)
 			KIND_CACTUS:
 				rec["h_c"] = rng.randf_range(1.0, 2.2)
 				rec["arms"] = rng.randi() % 3
+				rec["tint"] = rng.randf()
 			KIND_FERN:
 				rec["fronds"] = 5 + rng.randi() % 3
 				rec["frond_h"] = rng.randf_range(0.4, 0.9)
+				rec["tint"] = rng.randf()
+				rec["tilt"] = rng.randf_range(40.0, 58.0)
 			KIND_LOG:
 				rec["r_l"] = rng.randf_range(0.14, 0.24)
 				rec["len"] = rng.randf_range(1.2, 2.6)
@@ -911,6 +969,17 @@ func _derive_details(key: int, count: int, out: Dictionary, blockers: Array) -> 
 				rec["stump_h"] = rng.randf_range(0.35, 0.70)
 				rec["yaw"] = rng.randf_range(0.0, TAU)
 				rec["tint"] = rng.randf()
+			KIND_BERRY:
+				rec["r_b"] = rng.randf_range(0.32, 0.62)
+				rec["h_b"] = rng.randf_range(0.55, 1.05)
+				rec["tint"] = rng.randf()
+				rec["berry_n"] = 5 + rng.randi() % 5
+				rec["yaw"] = rng.randf_range(0.0, TAU)
+			KIND_TALLGRASS:
+				rec["h_t"] = rng.randf_range(0.65, 1.25)
+				rec["n"] = 5 + rng.randi() % 4
+				rec["tint"] = rng.randf()
+				rec["yaw"] = rng.randf_range(0.0, TAU)
 			_:
 				rec["scale"] = rng.randf_range(0.7, 1.6)
 				rec["yaw"] = rng.randf_range(0.0, TAU)
@@ -955,16 +1024,20 @@ func _detail_kind(bid: int, rng: RandomNumberGenerator) -> int:
 				return KIND_MUSHROOM
 			if ff < 0.19:
 				return KIND_MYCELIUM
-			if ff < 0.30:
+			if ff < 0.29:
 				return KIND_BUSH
-			if ff < 0.40:
+			if ff < 0.38:
 				return KIND_FERN
-			if ff < 0.47:
+			if ff < 0.44:
 				return KIND_LOG
-			if ff < 0.54:
+			if ff < 0.50:
 				return KIND_FLOWER
-			if ff < 0.60:
+			if ff < 0.55:
 				return KIND_STUMP
+			if ff < 0.61:
+				return KIND_BERRY
+			if ff < 0.67:
+				return KIND_TALLGRASS
 			return KIND_TUFT
 		TerrainGen.BiomeId.DESERT, TerrainGen.BiomeId.BADLANDS:
 			var fd: float = rng.randf()
@@ -974,17 +1047,24 @@ func _detail_kind(bid: int, rng: RandomNumberGenerator) -> int:
 				return KIND_TUFT
 			return KIND_ORE
 		TerrainGen.BiomeId.TUNDRA, TerrainGen.BiomeId.STEPPE, TerrainGen.BiomeId.ALPINE:
-			if rng.randf() < 0.55:
+			var ft: float = rng.randf()
+			if ft < 0.55:
 				return KIND_TUFT
+			if ft < 0.70:
+				return KIND_TALLGRASS
 			return KIND_ORE
 		TerrainGen.BiomeId.GRASSLAND:
 			var fg: float = rng.randf()
 			if fg < 0.035:
 				return KIND_LOG
-			if fg < 0.11:
+			if fg < 0.10:
 				return KIND_FLOWER
-			if fg < 0.14:
+			if fg < 0.13:
 				return KIND_STUMP
+			if fg < 0.16:
+				return KIND_BERRY
+			if fg < 0.22:
+				return KIND_TALLGRASS
 			if fg > 0.86:
 				return KIND_BUSH
 			return KIND_TUFT
@@ -994,6 +1074,10 @@ func _detail_kind(bid: int, rng: RandomNumberGenerator) -> int:
 				return KIND_FLOWER
 			if fv < 0.09:
 				return KIND_STUMP
+			if fv < 0.12:
+				return KIND_BERRY
+			if fv < 0.19:
+				return KIND_TALLGRASS
 			if fv > 0.86:
 				return KIND_BUSH
 			return KIND_TUFT
@@ -1286,6 +1370,10 @@ func _build_detail_batch(details: Array, node: Node3D) -> void:
 				_batch_reed_details(list, node)
 			KIND_STUMP:
 				_batch_stump_details(list, node)
+			KIND_BERRY:
+				_batch_berry_details(list, node)
+			KIND_TALLGRASS:
+				_batch_tallgrass_details(list, node)
 
 
 ## Ball-shaped detail kinds (shell, wrack, bush): unit sphere scaled per site.
@@ -1297,15 +1385,22 @@ func _batch_ball_details(bname: String, list: Array, node: Node3D, aspect_y: flo
 	for d in list:
 		var up: Vector3 = d["dir"]
 		var r: float = float(d.get("r_s", d.get("r_b", 0.1)))
+		# A shrub may author its own squat/tall aspect; a ball kind keeps 1.0.
+		var asp: float = float(d.get("asp", aspect_y))
 		var frame: Basis = _tangent_basis(up, 0.0)
 		var origin: Vector3 = up * detail_seat_radial(float(d["h"]), r * lift_k)
-		xf.append(Transform3D(frame.scaled(Vector3(r, r * aspect_y, r)), origin))
+		xf.append(Transform3D(frame.scaled(Vector3(r, r * asp, r)), origin))
 		cols.append(_detail_bush_col(d) if bush_col else (fixed_col as Color))
 	_batch_mmi(bname, _shared_stone_mesh(), _detail_plain_material(), xf, cols, node)
 
 
+## One owner for the shrub paint (near batch + far proxy read it): the site's
+## own green plus a blue lean from its red channel so olive, moss and deep
+## pine bushes read as different plants.
 func _detail_bush_col(d: Dictionary) -> Color:
-	return Color(float(d.get("tint_r", 0.25)), float(d.get("tint_g", 0.45)), 0.22)
+	var tr: float = float(d.get("tint_r", 0.25))
+	var tg: float = float(d.get("tint_g", 0.45))
+	return Color(tr, tg, 0.16 + 0.22 * (0.55 - tr) + 0.10 * tg)
 
 
 func _batch_bush_details(list: Array, node: Node3D) -> void:
@@ -1360,12 +1455,18 @@ func _batch_flower_details(list: Array, node: Node3D) -> void:
 		var up: Vector3 = d["dir"]
 		var stem_h: float = float(d["stem_h"])
 		var r_h: float = float(d["r_h"])
+		var hue: float = float(d.get("hue", 0.5))
 		var frame: Basis = _tangent_basis(up, 0.0)
 		var base: Vector3 = up * detail_seat_radial(float(d["h"]))
 		stem_xf.append(Transform3D(frame.scaled(Vector3(0.022, stem_h, 0.022)), base + up * (stem_h * 0.5)))
-		stem_col.append(Color(0.25, 0.40, 0.18))
+		stem_col.append(Color(0.22 + 0.06 * hue, 0.36 + 0.08 * hue, 0.16))
 		head_xf.append(Transform3D(frame.scaled(Vector3(r_h, r_h * 1.3, r_h)), base + up * stem_h))
-		head_col.append(pal[int(d["pal"]) % pal.size()])
+		var bloom: Color = pal[int(d["pal"]) % pal.size()]
+		# Per-site bloom drift: a meadow of one palette still reads as many
+		# blooms (value 0.88..1.10, saturation 0.86..1.14 around the stop).
+		head_col.append(Color.from_hsv(fposmod(bloom.h + (hue - 0.5) * 0.045, 1.0),
+			clampf(bloom.s * (0.86 + 0.28 * hue), 0.0, 1.0),
+			clampf(bloom.v * (0.88 + 0.22 * (1.0 - hue)), 0.0, 1.0)))
 	_batch_mmi("FlowerStem", _unit_cyl(), _detail_plain_material(), stem_xf, stem_col, node)
 	_batch_mmi("Flower", _shared_stone_mesh(), _detail_plain_material(), head_xf, head_col, node)
 
@@ -1385,7 +1486,9 @@ func _batch_mushroom_details(list: Array, node: Node3D) -> void:
 		stem_xf.append(Transform3D(frame.scaled(Vector3(0.04, stem_h, 0.04)), base + up * (stem_h * 0.5)))
 		stem_col.append(Color(0.85, 0.82, 0.72))
 		cap_xf.append(Transform3D(frame.scaled(Vector3(cap_r, cap_r * 0.9, cap_r)), base + up * (stem_h + cap_r * 0.2)))
-		cap_col.append(caps[int(d["pal"]) % 4])
+		var cap: Color = caps[int(d["pal"]) % 4]
+		var mh: float = float(d.get("hue", 0.5))
+		cap_col.append(cap.lerp(Color(0.92, 0.80, 0.58), 0.22 * mh))
 	_batch_mmi("MushroomStem", _unit_cyl(), _detail_plain_material(), stem_xf, stem_col, node)
 	_batch_mmi("Mushroom", _shared_stone_mesh(), _detail_plain_material(), cap_xf, cap_col, node)
 
@@ -1416,17 +1519,19 @@ func _batch_cactus_details(list: Array, node: Node3D) -> void:
 	for d in list:
 		var up: Vector3 = d["dir"]
 		var h: float = float(d["h_c"])
+		var tint: float = float(d.get("tint", 0.5))
+		var skin: Color = Color(0.20 + 0.10 * tint, 0.40 + 0.10 * (1.0 - tint), 0.24 + 0.08 * tint)
 		var frame: Basis = _tangent_basis(up, 0.0)
 		var base: Vector3 = up * detail_seat_radial(float(d["h"]))
 		trunk_xf.append(Transform3D(frame.scaled(Vector3(0.175, h, 0.175)), base + up * (h * 0.5)))
-		trunk_col.append(Color(0.26, 0.42, 0.24))
+		trunk_col.append(skin)
 		for a in range(int(d.get("arms", 0))):
 			var arm_h: float = h * (0.35 + 0.15 * float(a))
 			var side: float = 1.0 if a % 2 == 0 else -1.0
 			var local: Basis = Basis(Vector3(0, 0, 1), side * deg_to_rad(70.0)).scaled(Vector3(0.105, arm_h * 0.5, 0.105))
 			var origin: Vector3 = base + up * arm_h + frame.x * (side * 0.16)
 			arm_xf.append(Transform3D(frame * local, origin))
-			arm_col.append(Color(0.26, 0.42, 0.24))
+			arm_col.append(skin)
 	_batch_mmi("Cactus", _unit_cyl(), _detail_plain_material(), trunk_xf, trunk_col, node)
 	_batch_mmi("CactusArm", _unit_cyl(), _detail_plain_material(), arm_xf, arm_col, node)
 
@@ -1434,19 +1539,22 @@ func _batch_cactus_details(list: Array, node: Node3D) -> void:
 func _batch_fern_details(list: Array, node: Node3D) -> void:
 	var xf: Array = []
 	var cols: Array = []
-	var tilt: float = deg_to_rad(48.0)
 	for d in list:
 		var up: Vector3 = d["dir"]
 		var frond_h: float = float(d["frond_h"])
 		var n: int = int(d.get("fronds", 5))
+		var tint: float = float(d.get("tint", 0.3))
+		var tilt: float = deg_to_rad(float(d.get("tilt", 48.0)))
 		var frame: Basis = _tangent_basis(up, 0.0)
 		var base: Vector3 = up * detail_seat_radial(float(d["h"]))
 		for k in range(n):
 			var fa: float = TAU * float(k) / float(n)
-			var local: Basis = Basis.from_euler(Vector3(sin(fa) * tilt, 0.0, -cos(fa) * tilt)).scaled(Vector3(0.0225, frond_h, 0.0225))
-			var origin: Vector3 = base + up * (frond_h * 0.42) + frame.x * (cos(fa) * 0.05) + frame.z * (sin(fa) * 0.05)
+			var fh: float = frond_h * (0.80 + 0.24 * fposmod(float(k) * 0.37 + tint, 1.0))
+			var local: Basis = Basis.from_euler(Vector3(sin(fa) * tilt, 0.0, -cos(fa) * tilt)).scaled(Vector3(0.0225, fh, 0.0225))
+			var origin: Vector3 = base + up * (fh * 0.42) + frame.x * (cos(fa) * 0.05) + frame.z * (sin(fa) * 0.05)
 			xf.append(Transform3D(frame * local, origin))
-			cols.append(Color(0.22, 0.40, 0.20))
+			var frond_tone: float = fposmod(float(k) * 0.41 + tint, 1.0)
+			cols.append(Color(0.15 + 0.11 * frond_tone, 0.34 + 0.12 * tint, 0.15 + 0.06 * (1.0 - frond_tone)))
 	_batch_mmi("Fern", _unit_cyl(), _detail_plain_material(), xf, cols, node)
 
 
@@ -1518,6 +1626,68 @@ func _batch_stump_details(list: Array, node: Node3D) -> void:
 	_batch_mmi("StumpTop", _unit_cyl(), _detail_plain_material(), top_xf, top_col, node)
 
 
+## Berry shrub (round 10): one leafy ellipsoid per site ("BerryBush") plus
+## "Berries" dots on its outer shell (red to blue-violet per site). Paint only:
+## never harvested, and the part names sit outside the old detail roster.
+func _batch_berry_details(list: Array, node: Node3D) -> void:
+	var bush_xf: Array = []
+	var bush_col: Array = []
+	var berry_xf: Array = []
+	var berry_col: Array = []
+	for d in list:
+		var up: Vector3 = d["dir"]
+		var rb: float = float(d["r_b"])
+		var hb: float = float(d["h_b"])
+		var tint: float = float(d["tint"])
+		var frame: Basis = _tangent_basis(up, float(d["yaw"]))
+		var base: Vector3 = up * detail_seat_radial(float(d["h"]))
+		bush_xf.append(Transform3D(frame.scaled(Vector3(rb, hb * 0.62, rb)), base + up * (hb * 0.48)))
+		bush_col.append(Color(0.14 + 0.10 * tint, 0.32 + 0.14 * tint, 0.15 + 0.05 * (1.0 - tint)))
+		var bn: int = int(d.get("berry_n", 6))
+		for k in range(bn):
+			var a: float = TAU * float(k) / float(bn) + tint * 5.0
+			var elev: float = 0.20 + 0.60 * fposmod(float(k) * 0.618 + tint, 1.0)
+			var rad: float = rb * (0.80 + 0.10 * cos(float(k) * 2.1))
+			var off: Vector3 = frame.x * (cos(a) * rad) + frame.z * (sin(a) * rad)
+			var centre: Vector3 = base + up * (hb * (0.30 + 0.60 * elev)) + off
+			berry_xf.append(Transform3D(frame.scaled(Vector3(0.055, 0.055, 0.055)), centre))
+			var tone: float = fposmod(float(k) * 0.37 + tint * 3.1, 1.0)
+			berry_col.append(Color(0.72, 0.14, 0.16).lerp(Color(0.24, 0.26, 0.66), tone))
+	_batch_mmi("BerryBush", _shared_stone_mesh(), _detail_plain_material(), bush_xf, bush_col, node)
+	_batch_mmi("Berries", _shared_stone_mesh(), _detail_plain_material(), berry_xf, berry_col, node)
+
+
+## Tall seed-head grass clump (round 10): "TallGrass" stalks fanned from one
+## root, each leaning a little, plus a pale "SeedHeads" plume at each tip.
+## Paint only; the clump is taller than the meadow tuft field so it breaks
+## the grass line in the far view of a plain.
+func _batch_tallgrass_details(list: Array, node: Node3D) -> void:
+	var stalk_xf: Array = []
+	var stalk_col: Array = []
+	var head_xf: Array = []
+	var head_col: Array = []
+	for d in list:
+		var up: Vector3 = d["dir"]
+		var ht: float = float(d["h_t"])
+		var n: int = int(d.get("n", 6))
+		var tint: float = float(d["tint"])
+		var frame: Basis = _tangent_basis(up, float(d["yaw"]))
+		var base: Vector3 = up * detail_seat_radial(float(d["h"]), 0.02)
+		for k in range(n):
+			var fa: float = TAU * float(k) / float(n) + tint * 0.8
+			var off: Vector3 = frame.x * (cos(fa) * 0.13) + frame.z * (sin(fa) * 0.13)
+			var lean: Vector3 = (up + off.normalized() * (0.10 + 0.08 * fposmod(float(k) * 0.37 + tint, 1.0))).normalized()
+			var sh: float = ht * (0.70 + 0.30 * fposmod(float(k) * 0.53 + tint, 1.0))
+			var foot: Vector3 = base + off
+			var dry: float = fposmod(float(k) * 0.31 + tint * 2.3, 1.0)
+			stalk_xf.append(Transform3D(_y_scaled_basis(lean, 0.024, sh, 0.024), foot + lean * (sh * 0.5)))
+			stalk_col.append(Color(0.24 + 0.16 * dry, 0.38 + 0.10 * tint, 0.16 + 0.03 * dry))
+			head_xf.append(Transform3D(_y_scaled_basis(lean, 0.050, 0.20 + 0.12 * dry, 0.050), foot + lean * (sh - 0.06)))
+			head_col.append(Color(0.60 + 0.16 * dry, 0.52 + 0.10 * tint, 0.28 + 0.14 * (1.0 - dry)))
+	_batch_mmi("TallGrass", _unit_cyl(), _detail_plain_material(), stalk_xf, stalk_col, node)
+	_batch_mmi("SeedHeads", _unit_cyl(), _detail_plain_material(), head_xf, head_col, node)
+
+
 ## Detail prop build: tufts go to the batch (below); the rest are small nodes.
 ## `_build_chunk` routes the near detail family through `_build_detail_batch`;
 ## this per-instance path stays for a direct `_build_instance` caller.
@@ -1550,6 +1720,35 @@ func _build_detail(inst: Dictionary, node: Node3D) -> void:
 			_build_reed(inst, node)
 		KIND_STUMP:
 			_build_stump(inst, node)
+		KIND_BERRY:
+			_build_berry(inst, node)
+		KIND_TALLGRASS:
+			_build_tallgrass(inst, node)
+
+
+## Round-10 clump paint: two laws shared by the grass carpet and the tuft
+## field. `tone` (0..1) is the lush/deep-grass gradient; `dry` (0..1) above
+## 0.72 drifts that clump toward sun-cured gold, so a meadow reads as wet green
+## hollows and dry golden rises instead of one flat sheet. Pure and static so
+## a headless test can pin the colour law.
+static func _grass_tone_color(tone: float, dry: float) -> Color:
+	var t: float = clampf(tone, 0.0, 1.0)
+	var lush := Color(0.74 + 0.26 * t, 0.90 + 0.14 * t, 0.72 + 0.22 * (1.0 - t))
+	var sun := Color(0.96 + 0.10 * t, 0.90 + 0.10 * (1.0 - t), 0.62 + 0.16 * t)
+	return lush.lerp(sun, clampf((clampf(dry, 0.0, 1.0) - 0.72) / 0.28, 0.0, 1.0) * 0.65)
+
+
+static func _tuft_tone_color(tone: float, dry: float) -> Color:
+	var t: float = clampf(tone, 0.0, 1.0)
+	var lush := Color(0.80 + 0.22 * t, 0.86 + 0.16 * t, 0.72 + 0.14 * t)
+	var sun := Color(0.96 + 0.10 * t, 0.88 + 0.12 * (1.0 - t), 0.60 + 0.14 * t)
+	return lush.lerp(sun, clampf((clampf(dry, 0.0, 1.0) - 0.70) / 0.30, 0.0, 1.0) * 0.55)
+
+
+## A per-site dry-clump factor, derived from the site itself (no extra RNG
+## draw, so a split derive stays byte-identical to one pass).
+static func _clump_dry(dir: Vector3, yaw: float) -> float:
+	return fposmod(sin(dir.x * 57.1 + dir.z * 113.9 + yaw * 1.7) * 43758.5453, 1.0)
 
 
 ## The tuft field: one MultiMesh per chunk (a node per blade would flood
@@ -1572,7 +1771,7 @@ func _build_tuft_batch(tufts: Array, node: Node3D) -> void:
 		var b := Basis(east, up, east.cross(up)).rotated(up, yaw).scaled(Vector3.ONE * float(t["scale"]))
 		mm.set_instance_transform(i, Transform3D(b, dir * (radius_m + ground_lift + float(t["h"]))))
 		var tone: float = fposmod(sin(dir.x * 97.3 + dir.z * 53.1 + yaw * 2.7) * 43758.5453, 1.0)
-		mm.set_instance_color(i, Color(0.80 + 0.22 * tone, 0.86 + 0.16 * tone, 0.72 + 0.14 * tone))
+		mm.set_instance_color(i, _tuft_tone_color(tone, _clump_dry(dir, yaw)))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = "Tufts"
 	mmi.multimesh = mm
@@ -1695,7 +1894,7 @@ func _build_far_tree_batch(trees: Array, node: Node3D) -> void:
 		var crown2: float = float(t2["crown"])
 		var hm: float = float(shape2["canopy_h"])
 		var wm: float = float(shape2["canopy_w"])
-		var lobes2: Array = _tree_lobes(shape2)
+		var lobes2: Array = _tree_variant_lobes(shape2, _tree_variant(t2))
 		var max_dy2: float = _tree_max_dy(lobes2)
 		for lobe in lobes2:
 			var dx: float = float(lobe[0])
@@ -1754,7 +1953,7 @@ func _build_far_detail_batch(details: Array, node: Node3D) -> void:
 					var rb: float = float(d2["r_b"])
 					mm.set_instance_transform(i, Transform3D(
 						frame.scaled(Vector3(rb, rb * 0.8, rb)), seat + up * (rb * 0.25)))
-					mm.set_instance_color(i, Color(float(d2["tint_r"]), float(d2["tint_g"]), 0.22))
+					mm.set_instance_color(i, _detail_bush_col(d2))
 				KIND_ORE:
 					var ro: float = float(d2["r_o"])
 					mm.set_instance_transform(i, Transform3D(
@@ -1790,9 +1989,11 @@ func _build_grass_batch(blades: Array, node: Node3D) -> void:
 		var basis := Basis(east, up, east.cross(up)).rotated(up, float(b["yaw"])).scaled(Vector3.ONE * float(b["scale"]))
 		mm.set_instance_transform(i, Transform3D(basis, dir * (radius_m + ground_lift + float(b["h"]))))
 		# One clump tint per site: a meadow reads as many greens, never one flat
-		# sheet. `tone` is absent on callers that hand-place a blade -> 0.5.
+		# sheet. `tone` is absent on callers that hand-place a blade -> 0.5;
+		# the dry factor is derived from the site when absent.
 		var tone: float = float(b.get("tone", 0.5))
-		mm.set_instance_color(i, Color(0.86 + 0.22 * tone, 0.90 + 0.16 * tone, 0.80 + 0.16 * tone))
+		var dry: float = float(b.get("dry", _clump_dry(dir, float(b["yaw"]))))
+		mm.set_instance_color(i, _grass_tone_color(tone, dry))
 	var old = node.get_node_or_null("Grass")
 	if old != null:
 		# Detach before freeing: a queued node keeps its name until the frame
@@ -1906,7 +2107,7 @@ func _foliage_material(key: String, tint: Color, strength: float, root_y: float,
 ## apply to a prop). COLOR carries the clump gradient times the per-instance
 ## tint, so a meadow still reads as many greens.
 func _grass_material() -> ShaderMaterial:
-	return _foliage_material("grass_mat", Color.WHITE, 0.10, 0.0, 0.55, 0.35, 1.7)
+	return _foliage_material("grass_mat", Color.WHITE, 0.115, 0.0, 0.55, 0.38, 1.75)
 
 
 ## A tuft: a small vertex-graded blade clump (rooted at the ground, model +Y
@@ -2011,12 +2212,20 @@ func _bark_material() -> StandardMaterial3D:
 	return mat
 
 
+## Species bark paint (round 10): the near trunk, flare and limbs read the
+## species' own bark colour from TREE_SHAPE through the quantised material
+## bucket, so a stand of birches, firs and baobabs is not one brown.
+func _bark_material_for(shape: Dictionary) -> StandardMaterial3D:
+	var col: Color = shape.get("bark", Color(0.36, 0.26, 0.17))
+	return _mat_bucket(col, 1.0)
+
+
 ## Foliage: albedo comes from the batch's per-instance colour (the canopy
 ## tint), so the batch and the near node paint the same green. The crown rides
 ## the foliage wind shader with a small tip sway (world metres): the far lobes
 ## are unit spheres (local y -1..1), so the sway band is the whole sphere.
 func _canopy_material() -> ShaderMaterial:
-	return _foliage_material("canopy_mat", Color.WHITE, 0.06, -1.0, 2.0, 0.25, 1.1)
+	return _foliage_material("canopy_mat", Color.WHITE, 0.065, -1.0, 2.0, 0.28, 1.15)
 
 
 ## The far proxy mesh for a detail kind: the kinds big enough to read at
@@ -2079,7 +2288,7 @@ func _stone_material() -> StandardMaterial3D:
 ## the shader: a tuft is seen from every side, so there is no front to pick
 ## and no winding to get wrong). A shorter, softer sway than the grass carpet.
 func _tuft_material() -> ShaderMaterial:
-	return _foliage_material("tuft_mat", Color.WHITE, 0.055, 0.0, 0.36, 0.25, 1.5)
+	return _foliage_material("tuft_mat", Color.WHITE, 0.060, 0.0, 0.36, 0.28, 1.55)
 
 
 func _build_flower(inst: Dictionary, node: Node3D) -> void:
@@ -2310,6 +2519,20 @@ func _build_stump(inst: Dictionary, node: Node3D) -> void:
 	_batch_stump_details([inst], g)
 
 
+func _build_berry(inst: Dictionary, node: Node3D) -> void:
+	var g := Node3D.new()
+	g.name = "Berry%d" % node.get_child_count()
+	node.add_child(g)
+	_batch_berry_details([inst], g)
+
+
+func _build_tallgrass(inst: Dictionary, node: Node3D) -> void:
+	var g := Node3D.new()
+	g.name = "TallGrass%d" % node.get_child_count()
+	node.add_child(g)
+	_batch_tallgrass_details([inst], g)
+
+
 ## The rock's biome color law (ported from the retired streamer: alpine/tundra gray,
 ## badlands rust, desert sandstone, swamp mossy, default weathered).
 func _rock_color(dir: Vector3) -> Color:
@@ -2461,6 +2684,28 @@ func _moss_material() -> StandardMaterial3D:
 	return mat
 
 
+## Round-10 moss variety: a damp boulder's cap drifts between deep moss and
+## sunlit lichen green from its own direction (pure, deterministic).
+func _moss_color_for(dir: Vector3) -> Color:
+	var t: float = fposmod(sin(dir.x * 41.7 + dir.y * 27.3 + dir.z * 63.1) * 43758.5453, 1.0)
+	return Color(0.17 + 0.10 * t, 0.31 + 0.12 * t, 0.12 + 0.05 * (1.0 - t))
+
+
+## The moss cap's material for one boulder: the textured moss material with a
+## quantised per-direction albedo, cached in the shared registry.
+func _moss_material_for(dir: Vector3) -> StandardMaterial3D:
+	var col: Color = _moss_color_for(dir)
+	var qr: int = int(round(col.r * 16.0))
+	var qg: int = int(round(col.g * 16.0))
+	var key: String = "moss_mat:%d:%d" % [qr, qg]
+	if _mesh_registry.has(key):
+		return _mesh_registry[key]
+	var mat: StandardMaterial3D = _moss_material().duplicate() as StandardMaterial3D
+	mat.albedo_color = Color(float(qr) / 16.0, float(qg) / 16.0, col.b)
+	_mesh_registry[key] = mat
+	return mat
+
+
 ## True when a boulder in this biome wears a moss cap (deterministic from
 ## the boulder's own direction; no RNG sequence change).
 func _boulder_moss_on(dir: Vector3) -> bool:
@@ -2539,7 +2784,7 @@ func _build_boulder(inst: Dictionary, node: Node3D) -> void:
 		moss.mesh = _rock_mesh(1.0, 0.42, 11)
 		moss.scale = Vector3(0.66, 0.28, 0.62)
 		moss.position = Vector3(0.04, 1.58, -0.03)
-		moss.material_override = _moss_material()
+		moss.material_override = _moss_material_for(dir)
 		bmi.add_child(moss)
 	# The rim collar (v7): 1-2 small decorative rocks at the base.
 	for rim in inst.get("collar", []):
@@ -2567,15 +2812,16 @@ func _build_tree(inst: Dictionary, node: Node3D, near: bool) -> void:
 	var canopy_h_mult: float = float(shape["canopy_h"])
 	var canopy_w_mult: float = float(shape["canopy_w"])
 	var bare: bool = bool(shape["bare"])
+	var bark_mat: StandardMaterial3D = _bark_material_for(shape)
 	var trunk := MeshInstance3D.new()
 	trunk.mesh = _shared_cyl(0.14 * trunk_w_mult, 0.22 * trunk_w_mult, trunk_h)
-	trunk.material_override = _bark_material()
+	trunk.material_override = bark_mat
 	trunk.position = Vector3(0, trunk_h * 0.5, 0)
 	tree.add_child(trunk)
 	# Root flare: a short wider collar so the trunk meets the ground, not a pin.
 	var flare := MeshInstance3D.new()
 	flare.mesh = _shared_cyl(0.20 * trunk_w_mult, 0.34 * trunk_w_mult, 0.36)
-	flare.material_override = _bark_material()
+	flare.material_override = bark_mat
 	flare.position = Vector3(0, 0.14, 0)
 	tree.add_child(flare)
 	if sp != TerrainGen.TreeSpecies.PALM:
@@ -2584,7 +2830,7 @@ func _build_tree(inst: Dictionary, node: Node3D, near: bool) -> void:
 		var limbs := MeshInstance3D.new()
 		limbs.name = "Limbs"
 		limbs.mesh = _tree_limbs_mesh(sp, shape, trunk_h, crown)
-		limbs.material_override = _bark_material()
+		limbs.material_override = bark_mat
 		tree.add_child(limbs)
 	if not bare:
 		# The crown: ONE mesh carrying the species' lobe cluster (TREE_SHAPE),
@@ -2593,7 +2839,7 @@ func _build_tree(inst: Dictionary, node: Node3D, near: bool) -> void:
 		# crown's height shade rides its vertex colours, so a near tree keeps
 		# the same per-tree material bucket it had before (no per-lobe nodes).
 		var canopy := MeshInstance3D.new()
-		canopy.mesh = _tree_crown_mesh(sp, shape, crown)
+		canopy.mesh = _tree_crown_mesh(sp, shape, crown, _tree_variant(inst))
 		canopy.material_override = _canopy_tint_material(_tree_base_color(inst, shape))
 		canopy.position = Vector3(0, trunk_h, 0)
 		tree.add_child(canopy)
@@ -2624,16 +2870,17 @@ func _build_tree(inst: Dictionary, node: Node3D, near: bool) -> void:
 ## baked as a low-poly sphere at its lobe seat, with the crown's height shade
 ## in the vertex colours (multiplied by the tree's own tint material). Cached
 ## per (species, quantised crown), so trees of a size class share one mesh.
-func _tree_crown_mesh(sp: int, shape: Dictionary, crown: float) -> Mesh:
-	var q: int = int(round(crown * 32.0))
-	var key: String = "crown@%d@%d" % [sp, q]
+func _tree_crown_mesh(sp: int, shape: Dictionary, crown: float, variant: int = 0) -> Mesh:
+	var v: int = posmod(variant, 4)
+	var q: int = int(round(crown * 16.0))
+	var key: String = "crown@%d@%d@%d" % [sp, q, v]
 	var hit = _mesh_registry.get(key)
 	if hit != null:
 		return hit
-	var cq: float = float(q) / 32.0
+	var cq: float = float(q) / 16.0
 	var hm: float = float(shape["canopy_h"])
 	var wm: float = float(shape["canopy_w"])
-	var lobes: Array = _tree_lobes(shape)
+	var lobes: Array = _tree_variant_lobes(shape, v)
 	var max_dy: float = _tree_max_dy(lobes)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -2664,10 +2911,15 @@ func _tree_limbs_mesh(sp: int, shape: Dictionary, trunk_h: float, crown: float) 
 	var bare: bool = bool(shape.get("bare", false))
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var root_len: float = clampf(0.42 + 0.22 * tw, 0.45, 0.95)
-	for k in range(4):
-		var ra: float = TAU * float(k) / 4.0 + 0.35
-		var rdir: Vector3 = Vector3(cos(ra), -0.32, sin(ra)).normalized()
+	# A mangrove (round 10) grows SIX long arched stilt roots instead of four
+	# short buttresses, so its trunk reads as standing on legs at the tide line.
+	var stilt: bool = sp == TerrainGen.TreeSpecies.MANGROVE
+	var root_n: int = 6 if stilt else 4
+	var root_len: float = 1.15 if stilt else clampf(0.42 + 0.22 * tw, 0.45, 0.95)
+	var root_drop: float = -0.55 if stilt else -0.32
+	for k in range(root_n):
+		var ra: float = TAU * float(k) / float(root_n) + 0.35
+		var rdir: Vector3 = Vector3(cos(ra), root_drop, sin(ra)).normalized()
 		var rstart := Vector3(cos(ra) * 0.06 * tw, 0.20, sin(ra) * 0.06 * tw)
 		_append_limb(st, rstart, rdir, root_len, 0.13 * tw, 0.035 * tw)
 	var branch_n: int = 3 if bare else 2
@@ -2747,7 +2999,7 @@ func _canopy_tint_material(col: Color) -> ShaderMaterial:
 	var qb: int = int(round(clampf(col.b, 0.0, 1.0) * 16.0))
 	var key: String = "ctm:%d:%d:%d" % [qr, qg, qb]
 	return _foliage_material(key, Color(float(qr) / 16.0, float(qg) / 16.0, float(qb) / 16.0),
-		0.05, -1.0, 2.0, 0.22, 1.1)
+		0.055, -1.0, 2.0, 0.25, 1.15)
 
 
 func _shared_cyl(top_r: float, bottom_r: float, height: float) -> CylinderMesh:

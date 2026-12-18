@@ -104,6 +104,83 @@ func _apply_hitbox_profile() -> void:
 	shape_node.position = Vector3(0.0, float(dims["offset"]), 0.0)
 
 
+## ============================================================================
+## NPC DRESS (round 10): the deterministic garment accent.
+##
+## The GLB bodies are shared builder families whose authored cloth materials
+## sit near grey, so a street of villagers read as the same pale mannequin
+## repeated. The accent is a pure function of the NPC's own id and model:
+## three family palettes (village earthy, capitol navy/crimson, travel
+## indigo/terracotta/forest) plus a small deterministic hue/sat/value jitter.
+## `BodyFinish.dress` applies it to the cloth family only.
+## ============================================================================
+const DRESS_FAMILY_VILLAGE: String = "village"
+const DRESS_FAMILY_CAPITOL: String = "capitol"
+const DRESS_FAMILY_TRAVEL: String = "travel"
+
+## HSV triples (hue, saturation, value) per family.
+const DRESS_PALETTES: Dictionary = {
+	"village": [
+		Vector3(0.27, 0.44, 0.52),   # moss green
+		Vector3(0.06, 0.46, 0.50),   # russet
+		Vector3(0.20, 0.30, 0.56),   # sage
+		Vector3(0.58, 0.34, 0.48),   # slate blue
+		Vector3(0.11, 0.48, 0.56),   # ochre
+		Vector3(0.33, 0.38, 0.46),   # fern
+	],
+	"capitol": [
+		Vector3(0.62, 0.52, 0.42),   # royal navy
+		Vector3(0.99, 0.52, 0.46),   # crimson
+		Vector3(0.93, 0.45, 0.40),   # wine
+		Vector3(0.50, 0.46, 0.42),   # deep teal
+		Vector3(0.75, 0.42, 0.42),   # royal purple
+		Vector3(0.10, 0.46, 0.52),   # antique gold-brown
+	],
+	"travel": [
+		Vector3(0.64, 0.42, 0.44),   # indigo
+		Vector3(0.03, 0.46, 0.50),   # terracotta
+		Vector3(0.36, 0.40, 0.42),   # forest
+		Vector3(0.55, 0.42, 0.48),   # sea blue
+		Vector3(0.09, 0.34, 0.54),   # sand
+		Vector3(0.80, 0.36, 0.42),   # aubergine
+	],
+}
+
+
+## Which palette family an NPC belongs to, read off its own id first (the
+## blacksmith/herbalist/trainer models are shared between the village and the
+## capitol, so the id is the truth), then its model id.
+static func dress_family(npc_id: String, model_id: String) -> String:
+	var idn: String = npc_id.to_lower()
+	if idn.contains("capital"):
+		return DRESS_FAMILY_CAPITOL
+	if idn.contains("village") or idn.contains("fenwick"):
+		return DRESS_FAMILY_VILLAGE
+	var mid: String = model_id.to_lower()
+	if mid.contains("capital"):
+		return DRESS_FAMILY_CAPITOL
+	if mid.contains("village") or mid.contains("fenwick"):
+		return DRESS_FAMILY_VILLAGE
+	return DRESS_FAMILY_TRAVEL
+
+
+## The deterministic accent colour for one NPC (alpha 1.0). Same id + model
+## always answers the same colour; a different id picks a different palette
+## stop and a small bounded hue/sat/value jitter.
+static func dress_accent(npc_id: String, model_id: String) -> Color:
+	var fam: String = dress_family(npc_id, model_id)
+	var pal: Array = DRESS_PALETTES.get(fam, DRESS_PALETTES["travel"])
+	var key: String = npc_id + "|" + model_id
+	var h: int = key.hash()
+	var base: Vector3 = pal[absi(h) % pal.size()]
+	var j1: float = float((h >> 8) & 0xFF) / 255.0
+	var j2: float = float((h >> 16) & 0xFF) / 255.0
+	var hue: float = fposmod(base.x + (j1 - 0.5) * 0.05, 1.0)
+	var sat: float = clampf(base.y * (0.9 + 0.22 * j2), 0.15, 0.9)
+	var val: float = clampf(base.z * (0.92 + 0.16 * j1), 0.2, 0.85)
+	return Color.from_hsv(hue, sat, val, 1.0)
+
+
 ## Mount the NPC's ModelData body. A scene without a model_id keeps its
 ## authored composition; a bad id is a data error, never a path fallback.
 func _mount_model() -> void:
@@ -133,6 +210,11 @@ func _mount_model() -> void:
 	# THE BODY FINISH: albedo lift + fresnel rim + the body light layer, so a
 	# villager seen against the sun reads as a figure, not a black box.
 	BodyFinish.finish(inst)
+	# THE NPC DRESS (round 10): the garment cloth takes a deterministic accent
+	# from the NPC's own id + model, so a street reads as dressed individuals.
+	# Geometry, scale, facing and animation are untouched.
+	var accent: Color = dress_accent(str(npc_data.id), str(npc_data.model_id))
+	BodyFinish.dress(inst, accent)
 	root.scale = Vector3.ONE * model.scale
 	# Face travel -Z like every other entity. The GLBs are authored with the
 	# face on +Z (the JSON/glTF axis flip of Blender's -Y front), so both other
