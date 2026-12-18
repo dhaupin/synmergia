@@ -44,6 +44,9 @@ var _rows_box: VBoxContainer
 var _scroll: ScrollContainer
 ## The count line above the list ("12 / 100 slots used").
 var _summary_label: Label
+## The capacity meter under the count line. Hidden when the store has no fixed
+## capacity (a loot bag), so the bar never implies a limit that is not there.
+var _fill_bar: ProgressBar
 
 ## Idempotent synchronous content build (on the standard Panel/Main
 ## shell when present). The fallback constructs the base's own
@@ -78,6 +81,7 @@ func _ensure_content() -> void:
 	else:
 		_scroll = main.find_child("ContainerScroll", true, false) as ScrollContainer
 		_summary_label = main.find_child("Summary", true, false) as Label
+		_fill_bar = main.find_child("FillBar", true, false) as ProgressBar
 
 ## Build the content into the given VBox (base "Main" or the fallback). The
 ## title is NOT built here: `Panel/Main/Header` already carries one, and adding
@@ -86,7 +90,23 @@ func _build_ui(shell: VBoxContainer) -> void:
 	_summary_label = Label.new()
 	_summary_label.name = "Summary"
 	_summary_label.theme_type_variation = "CaptionLabel"
+	_summary_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_summary_label.clip_text = true
+	_summary_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	shell.add_child(_summary_label)
+
+	# The capacity meter: one pool bar under the count line, so "nearly full"
+	# reads at a glance and not only from the numbers. The trough is the shared
+	# pool-bar law, never a grey of its own.
+	_fill_bar = ProgressBar.new()
+	_fill_bar.name = "FillBar"
+	_fill_bar.show_percentage = false
+	_fill_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fill_bar.focus_mode = Control.FOCUS_NONE
+	_fill_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_fill_bar.custom_minimum_size.y = float(UIStyles.space("xs") * 2)
+	_fill_bar.visible = false
+	shell.add_child(_fill_bar)
 
 	_scroll = preload("res://ui/components/drag_scroll.gd").new()
 	_scroll.name = "ContainerScroll"
@@ -98,6 +118,10 @@ func _build_ui(shell: VBoxContainer) -> void:
 	_rows_box = VBoxContainer.new()
 	_rows_box.name = "Rows"
 	_rows_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# Vertical expand makes the box fill the scroll viewport when its rows are
+	# shorter than it (so the empty card centres), and keeps its own taller
+	# minimum when a full store scrolls.
+	_rows_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_rows_box.add_theme_constant_override("separation", int(UIStyles.space("xs")))
 	_scroll.add_child(_rows_box)
 
@@ -118,6 +142,10 @@ func show_container(key: String, container_type: int = -1) -> void:
 	set_title(_friendly_title(key))
 	_apply_container_mark(container_type)
 	_refresh()
+	# A newly opened store starts at its first row, not wherever the last one
+	# was scrolled to.
+	if _scroll != null and is_instance_valid(_scroll):
+		_scroll.scroll_vertical = 0
 	container_shown.emit(key)
 
 ## The container's own mark in the header: opening the bank shows the bank, not
@@ -158,10 +186,14 @@ func _refresh() -> void:
 		child.queue_free()
 	if _container_key == "":
 		_set_summary("")
+		_set_fill(0, 0)
+		_add_empty_state("No container open",
+			"Open a chest, vault door, or storage to see what it holds.")
 		return
 	var slot_script: GDScript = load("res://core/services/slot_service.gd")
 	if slot_script == null or not slot_script.can_instantiate():
 		_set_summary("")
+		_set_fill(0, 0)
 		_add_empty_state("Storage unavailable",
 			"The store service is not running. Close this panel and try again.")
 		return
@@ -170,9 +202,14 @@ func _refresh() -> void:
 	var items: Array = svc.get_all_items(_container_key)
 	var used: int = items.size()
 	if capacity > 0:
-		_set_summary("%d / %d slots used" % [used, capacity])
+		var full: bool = used >= capacity
+		var text: String = "%d / %d slots used" % [used, capacity]
+		if full:
+			text += " - full"
+		_set_summary(text, full)
 	else:
 		_set_summary("%d %s" % [used, "item" if used == 1 else "items"])
+	_set_fill(used, capacity)
 	if used == 0:
 		_add_empty_state("This container is empty",
 			"Items stored here will appear in this list.")
@@ -182,24 +219,69 @@ func _refresh() -> void:
 			continue
 		var qty: int = int(item.stack_size) if "stack_size" in item else 1
 		var item_name: String = str(item.display_name) if "display_name" in item else str(item.id)
-		_add_item_row(item_name, maxi(qty, 1))
+		_add_item_row(item_name, maxi(qty, 1), item)
 
 ## The count line above the list. Hidden when the panel has no store yet, so an
 ## unopened panel does not show a stray "0 / 0 slots used".
-func _set_summary(text: String) -> void:
+func _set_summary(text: String, full: bool = false) -> void:
 	if _summary_label == null or not is_instance_valid(_summary_label):
 		return
 	_summary_label.text = text
 	_summary_label.visible = text != ""
+	# A full store says so in the caution ink; the CaptionLabel default returns
+	# for every other state.
+	if full:
+		_summary_label.add_theme_color_override("font_color", UIStyles.COLORS.caution)
+	else:
+		_summary_label.remove_theme_color_override("font_color")
 
-## One stored item: the name takes the row and ellipsises when it is long, the
-## count is a fixed right-hand column in the gold text token, the same shape
-## the market rows use.
-func _add_item_row(item_name: String, qty: int) -> void:
+## The capacity meter. Painted through the one pool-bar law; the fill turns
+## caution when the store is full. A store with no capacity hides the bar and
+## leaves the count line to state the item total.
+func _set_fill(used: int, capacity: int) -> void:
+	if _fill_bar == null or not is_instance_valid(_fill_bar):
+		return
+	var has_meter: bool = capacity > 0
+	_fill_bar.visible = has_meter
+	if not has_meter:
+		return
+	_fill_bar.max_value = float(capacity)
+	_fill_bar.value = float(clampi(used, 0, capacity))
+	var fill_color: Color = UIStyles.COLORS.caution if used >= capacity else UIStyles.COLORS.accent_gold
+	UIStyles.apply_pool_bar(_fill_bar, fill_color, UIStyles.COLORS.background)
+
+## One stored item: an icon cell framed in the item's rarity colour, the name
+## taking the row and ellipsising when it is long, the count a fixed right-hand
+## column in the gold text token (shown only when the stack holds more than
+## one). The whole row carries the full name as its tooltip.
+func _add_item_row(item_name: String, qty: int, item = null) -> void:
 	var row := HBoxContainer.new()
 	row.name = "ItemRow"
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_theme_constant_override("separation", UIStyles.space("sm"))
+	row.tooltip_text = item_name if qty <= 1 else "%s x%d" % [item_name, qty]
+
+	if item is Resource:
+		var cell: float = float(UIStyles.space("xl") + UIStyles.space("xs"))
+		row.custom_minimum_size.y = cell
+		var rarity_color: Color = UIStyles.COLORS.border
+		if "rarity" in item and item.has_method("get_rarity_color"):
+			rarity_color = item.get_rarity_color()
+		var frame := PanelContainer.new()
+		frame.name = "ItemIconFrame"
+		frame.custom_minimum_size = Vector2(cell, cell)
+		frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		frame.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+			UIStyles.COLORS.background_dark, rarity_color, 1, "sm", "xs"))
+		var icon := TextureRect.new()
+		icon.name = "ItemIcon"
+		icon.texture = IconResolver.get_item_icon(item)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		frame.add_child(icon)
+		row.add_child(frame)
+
 	var name_label := Label.new()
 	name_label.name = "ItemName"
 	name_label.text = item_name
@@ -211,6 +293,7 @@ func _add_item_row(item_name: String, qty: int) -> void:
 	var qty_label := Label.new()
 	qty_label.name = "ItemQty"
 	qty_label.text = "x%d" % qty
+	qty_label.visible = qty > 1
 	qty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	qty_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	qty_label.add_theme_color_override("font_color", UIStyles.COLORS.text_gold)
@@ -221,25 +304,32 @@ func _add_item_row(item_name: String, qty: int) -> void:
 ## same shape the market and guild lists use. Before this the panel drew a bare
 ## parenthesised note in the body font.
 func _add_empty_state(title_text: String, hint_text: String) -> void:
+	var center := CenterContainer.new()
+	center.name = "EmptyState"
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var card := PanelContainer.new()
-	card.name = "EmptyState"
+	card.name = "EmptyCard"
 	card.theme_type_variation = "CardPanel"
-	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.custom_minimum_size.x = float(UIStyles.space("xl") * 12)
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.add_child(card)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", int(UIStyles.space("xs")))
 	card.add_child(box)
 	var title := Label.new()
+	title.name = "EmptyTitle"
 	title.text = title_text
 	UIStyles.apply_panel_title(title)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(title)
 	var hint := Label.new()
+	hint.name = "EmptyHint"
 	hint.text = hint_text
 	hint.theme_type_variation = "CaptionLabel"
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	box.add_child(hint)
-	_rows_box.add_child(card)
+	_rows_box.add_child(center)

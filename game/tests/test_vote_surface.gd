@@ -52,6 +52,7 @@ func _run() -> void:
 	_test_no_quorum()
 	await _test_panel()
 	await _test_vote_row_shape()
+	_test_string_options()
 
 	print("vote_surface: %d passed, %d failed" % [_pass, _fail])
 	if _pass == 0:
@@ -268,6 +269,38 @@ func _test_panel() -> void:
 	panel.queue_free()
 	await process_frame
 
+
+## 11: bare string options. `create_vote` accepts `["Yes", "No"]`, but
+## Vote.get_results() read `option.id` / `option.text` on a String and raised a
+## script error. Options are normalised at the door now ({id, text}, ids 1..N),
+## and get_vote(vote_id, voter_id) answers `user_voted` for the asking voter.
+func _test_string_options() -> void:
+	var made: Dictionary = _cg.create_vote(_cg.VoteType.COMMUNITY_POLL, "probe_subject_strings",
+		"String options?", "A poll with bare string options.", ["Yes", "No"], "probe_creator")
+	_check(bool(made.get("success", false)), "a poll with bare string options is created",
+		str(made.get("message", "")))
+	if not bool(made.get("success", false)):
+		return
+	var vote_id := str(made.get("vote_id", ""))
+	var detail: Dictionary = _cg.get_vote(vote_id, "probe_juror_strings")
+	var results: Array = detail.get("results", [])
+	_check(results.size() == 2 and str(results[0].get("text", "")) in ["Yes", "No"],
+		"get_vote answers results for string options without a script error",
+		"%d rows" % results.size())
+	_check(bool(detail.get("user_voted", false)) == false,
+		"user_voted is false for a voter who has not cast")
+	var cast: Dictionary = _cg.cast_vote(vote_id, "probe_juror_strings", 1)
+	_check(bool(cast.get("success", false)), "the voter casts on the string-option poll",
+		str(cast.get("message", "")))
+	var after: Dictionary = _cg.get_vote(vote_id, "probe_juror_strings")
+	_check(bool(after.get("user_voted", false)) == true,
+		"user_voted is true for the voter who cast, when get_vote is asked for that voter")
+	_check(bool(_cg.get_vote(vote_id).get("user_voted", true)) == false,
+		"and it is still false for a get_vote call with no voter (the old default)")
+	_cg.set_current_voter("probe_juror_strings")
+	_check(bool(_cg.get_vote(vote_id).get("user_voted", false)) == true,
+		"set_current_voter makes the one-argument get_vote answer for that voter")
+	_cg.set_current_voter("")
 
 ## 10: a row is ONE line. An ItemList row is single-line, so the old
 ## "question\n  N votes" dropped the count, and a long question was clipped

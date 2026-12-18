@@ -99,7 +99,7 @@ func _run() -> void:
 	var book = load("res://ui/components/ignore_book_ui.gd").new()
 	root.add_child(book)
 	book._ensure_content()
-	if not book.has_node("Panel/Main/IgnoreRows"):
+	if book.find_child("IgnoreRows", true, false) == null:
 		push_error("FAIL: IgnoreBookUI did not build its standard shell")
 		quit(1)
 		return
