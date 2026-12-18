@@ -109,6 +109,14 @@ The dictionary keeps the old keys and adds two:
 default to `splat2 = Vector2(0, 0)`, `tint = Color(1, 1, 1, 0)` so a
 provider with an old law still draws.
 
+Round 9 visual-only biome law additions: altitude rock exposure above
+`ROCKLINE_H_MIN` (190 m) through `ROCKLINE_H_FULL` (300 m) with seeded
+outcrop patches pulling grass/dirt/sand toward rock and adding scree
+(spawn apron and ocean bed exempt); low-frequency macro tint patches
+warm/cool and dry/wet the biome tint inside the existing clamp band.
+Walk-law values and the single `snow_cover` law are unchanged; gate
+`probe_biome_skin` pins the new behavior.
+
 ### 3.4 Shader (terrain_splat.gdshader)
 
 - Reads the channels above; layers: grass, dirt, rock, sand, litter,
@@ -125,6 +133,10 @@ provider with an old law still draws.
   near-constant (no region-wide phase switching), rock walls use the
   same break, and the slow colour fields ride a rotated frame with
   non-integer tile multiples, so the 6 m lattice never reads as a grid.
+- Round 9 procedural polish (no new samplers): `u_strata_tint` warm/cool
+  mineral banding on steep rock, `u_snow_sparkle` noise-based snow glints
+  and roughness variation, `u_wet_sheen` soft wet-ground specular lift
+  driven by `v_tint.a`.
 - Layer normals (`<slot>_n.png`) are sampled only when
   `u_layer_normals > 0.001` (HIGH tier), faded with `u_detail_fade_m`.
 - Uniforms are bound in `GlobeClipmap._skin_material()`; tier values:
@@ -167,12 +179,16 @@ push/pop bypass.
 - One spatial shader for the global shell and the clipmap's local sea
   sheets. Compatibility/WebGL2 safe: no depth or screen textures.
 - Vertex: gentle swell on local sheets only (`u_local_sheet > 0.5`).
-- Fragment: two scrolling ripple normal fields in planet-relative
-  meters; Fresnel mix of `shallow_color` and `deep_color`; sky tint
-  toward `sky_color` at grazing angles; sun glint from `sun_dir` and
-  `sun_color`; depth from vertex `COLOR.a` (0 = shore, 1 = deep: 2 m
-  saturates); a foam band where depth is near 0, broken by a noise
-  field and the TIME-driven wave; alpha from `u_alpha` (authored look).
+- Fragment: round 9 adds a third TIME-scrolled ripple train, a
+  distance-faded near-field detail wave, shallow-water shimmer, finer
+  sun-glint sparkle, and a pulsing swash foam band with a moving lip
+  (`u_foam_pulse`, `u_wave_detail`, bound by `WaterKit` and inherited by
+  the local sea sheets through `SEA_LOOK_UNIFORMS`). Fresnel mix of
+  `shallow_color` and `deep_color`; sky tint toward `sky_color` at
+  grazing angles; sun glint from `sun_dir` and `sun_color`; depth from
+  vertex `COLOR.a` (0 = shore, 1 = deep: 2 m saturates); a foam band
+  where depth is near 0, broken by a noise field and the TIME-driven
+  wave; alpha from `u_alpha` (authored look).
 - The global shell (`WaterKit.build_sea_shell`, style `"shader": true`)
   uses it with vertex COLOR absent (reads white = deep). The clipmap's
   detail sea sheet writes `COLOR = (1, 1, 1, clamp(depth_m / 2.0, 0, 1))`
@@ -201,6 +217,109 @@ push/pop bypass.
   counts, seat law and near/far promotion.
 - Gate: `test_foliage_look` pins the wind shader source and the blade
   mesh vertex count.
+- Round 9 flora/prop additions: decorative `KIND_LOG`, `KIND_REED` and
+  `KIND_STUMP` batched detail kinds (non-harvestable), near-tree root
+  buttresses and branch forks, per-tree canopy hue variation, seeded
+  rock tilt/non-uniform scale and moist-biome moss caps on boulders;
+  gate `test_prop_flora_aaa` plus the existing batch/ground gates.
+- Round 9 models/water preview pass: harbor pier rope rails/davit/cargo,
+  stone-and-timber pier beacon, ferry hull/rig dress, and capitol/pans
+  monolith architectural detail; cove dusk capture
+  `game/captures/agent/see_b2_p9_cove_dusk_001.png` shows the live sun
+  glint on the west side of the view (noon capture puts it east), so the
+  in-place sun update follows the day clock.
+- Round 10 preview fixes (found while capturing the round-9 views):
+  - Ocean frame after a floating-origin rebase: `ocean_service.gd` now owns
+    `_planet_center` / `set_planet_center()`, pushed by `globe_world.gd`
+    (`_push_planet_center()`) and by the moon/underworld globes, so the
+    player far from the origin is no longer claimed by the lunar crater
+    ocean band and floated upward; gate `test_ocean_rebase_frame`.
+  - Global clipmap lattice: `globe_clipmap.gd` `_snap_dir` uses a global
+    azimuth/latitude lattice about the fixed spawn frame (still 4 m arc
+    cell and idempotent, near-spawn behaviour unchanged), so far targets
+    such as the Sun Pans keep their terrain drawn; gate
+    `test_clipmap_global_lattice`; `probe_clipmap` G10c 0.004 m, G11 pass.
+- Round 10 AAA lanes (six parallel subagents, all in this tree):
+  - **sky**: `sky_dome.gdshader` limpidity/haze pass, `sky_law.gd`,
+    `sky_sun.gd`/`sky_moon.gd`/`parent_sky.gd`; gate `test_sky_look_aaa`
+    (41 checks) plus `probe_sky_crate`, `probe_world_atmosphere`,
+    `test_sky_witness`, `test_night_visibility`, `test_sky_almanac_panel`.
+  - **npc dress**: `body_finish.gd` optional dress layer (`is_dress_cloth`
+    / `dress_albedo`, `finish()` untouched) and `npc_entity.gd` dress
+    family/accent; gate `test_npc_dress_aaa` (28).
+  - **flora**: `prop_layer.gd` new decorative kinds `KIND_BERRY` (14) and
+    `KIND_TALLGRASS` (15) with batched `BerryBush`/`Berries` and
+    `TallGrass`/`SeedHeads` parts, per-tree crown variants (0..3), species
+    bark/trunk/crown multipliers, grass/tuft tone-with-dry paint, moss
+    colour variety; `foliage_wind.gdshader` second gust swell + blade
+    shimmer; gates `test_prop_flora_round10` (22), `test_prop_flora_aaa`,
+    `test_prop_batch`, `probe_prop_layer`, `test_foliage_look`.
+  - **village**: `starter_village.gd` and `village_props.gd` look pass;
+    gates `test_village_look_round10` (29), `test_village_look`,
+    `test_village_frames` (106), `probe_starter_village`.
+  - **monuments**: `capitol_monolith.gd` (banners, lamp standards,
+    apron, keep dress, cupola) and `pans_monolith.gd` (glyph registers,
+    bands, discs, brazier plinth); gate `test_capitol_pans_look` (39) plus
+    `test_capitol_reach` (107).
+  - **harbor/vessels**: `ferry_vessel.gd` detail groups (`HullDetail`,
+    `DeckDetail`, `TentDetail`, `RigDetail`, `LanternDetail`, `SailDetail`,
+    `BowDetail`, `HelmDetail`, variant `RunnerDetail`/`BarqueDetail`;
+    anchor assembly, panes uniquely named because Godot auto-renames
+    duplicate sibling names) and `harbor_lights.gd` (`BeaconDetail`,
+    `GuideDetail`, `BuoyDetail`); gate `test_harbor_vessel_round10` (49)
+    plus `test_sundered_ferry_barque` (37), `probe_ferry` (34).
+  - Round 10 preview captures (1280x720, noon `SYN_SKY_PHASE=0.25`, viewed):
+    `see_b2_r10_boot_001.png` (sky, tall-grass meadow, village edge, NPCs),
+    `see_b2_r10_capitol_001.png` (capitol monolith with lamp standards,
+    hanging banners, dressed townsfolk), `see_b2_r10_pans_001.png` (Sun
+    Pans obelisk on rippled sand with glyphs and braziers),
+    `see_b2_r10_beacon_001.png` (pier beacon with coursed stone, amber lamp
+    panes, crown pinnacles and vane; Pans Runner at berth). Observed and
+    not new to round 10: the pale flat horizon band (coarse far ocean /
+    capitol bench chord), the Sun Pans minimap staying blank at the atoll,
+    and the "Entered: The Sun Pans" zone banner during teleport boots.
+
+### Round 11 - the three 1280x720 preview bugs (all real, all fixed)
+
+- **Pale flat horizon band**: the road ribbon (`globe_clipmap.gd` `_build_deck`)
+  drew one sheet per road segment at the centreline bed height, so the 128 m
+  wide deck stood up to 40 m above / 26 m below the terrain over the coarse
+  rings, and the reach cull kept every segment inside the whole clipmap
+  (~5.4 km). Each corner now sits on its own `walk_surface_h(a0)` + `DECK_LIFT`,
+  and a segment is culled when any corner is beyond `DECK_REACH_ANG`
+  (1.2 km: covers the plaza-to-harbor road at spawn, `probe_clipmap` G7).
+  Gates `test_road_deck_conform`, `probe_clipmap` (G7/G7b/G10c); preview
+  boot clean.
+- **Blank Sun Pans minimap**: the radar rebaked only on a position delta, so
+  a teleport/rebase (new body up/radius/centre, local position near the origin)
+  left the stale Haven bake on screen; and height-only `map_color` called the
+  Haven benches "mountain" (uniform grey) and the Sun Pans plateau "snow"
+  (white). `minimap.gd` now records the bake radius/centre, rebakes on a frame
+  move, and tints land from a bilinear coarse grid of `TerrainGen.land_map_color`
+  (biome base + snow); water still comes from per-pixel height. The Sun Pans
+  zone record's `zone_seat_dir` now states `TerrainGen.sun_pans_dir()` (the
+  atoll), so the banner, the plaque and the zone agree there ("Entered: The
+  Sun Pans", zone `zone_sun_pans`, sand radar). Gates
+  `test_minimap_radar_frame`, `test_zone_rebase_frame` (S1), preview Pans.
+- **Zone banner after teleporting**: after `GlobeWorld._maybe_shift_world()`
+  the planet centre is no longer the origin, so the arc/shell/seat laws read
+  the wrong frame (a capitol body measured 981 m from every seat and adopted
+  `zone_sun_pans`). `seat_law.gd` adds `planet_center_of`; `ZoneData.contains_surface`
+  is centre-aware; `ZoneManager` measures the body shell, containment, gap
+  fallback (ground arc to `zone_seat_dir`) and the "here" check in the body
+  frame. Gates `test_zone_rebase_frame` (18), `test_zone_containment_arc` (115),
+  `test_zone_seam` (23), `test_zone_geometry` (16), `test_zone_stand_points` (28),
+  `test_seat_frame` (10), `test_gateway_enter_law` (47), `test_first_hour` (9);
+  preview capitol and Pans banners/plaques/zone reads clean.
+- Round 11 preview captures (1280x720, noon `SYN_SKY_PHASE=0.25`, viewed):
+  `see_b2_r11_boot_001.png`, `see_b2_r11_boot2_001.png` (Haven spawn,
+  green radar, no pale band),
+  `see_b2_r11_fix_capitol_001.png` (capitol, Nexus Central banner + radar),
+  `see_b2_r11_pans_long_001.png` (Sun Pans obelisk on rippled sand, sand
+  radar "The Sun Pans", banner "Entered: The Sun Pans").
+- Remaining observed nit (not fixed here): after a rebase the minimap gate
+  pins still report their old planet-frame distance in the focus line (the
+  Pans plaque showed "Haven Shore 5 m").
 
 ## 4. Lane ownership (no lane edits another lane's files)
 

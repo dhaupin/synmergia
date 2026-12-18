@@ -105,3 +105,107 @@ static func lift_albedo(c: Color) -> Color:
 static func _key_for(src: StandardMaterial3D) -> String:
 	return "%s|%s|%s|%.3f|%.3f" % [src.resource_path, src.resource_name,
 		str(src.albedo_color), src.metallic, src.roughness]
+
+
+## ============================================================================
+## NPC DRESS ACCENT (round 10): dye ONE mounted body's CLOTH family from the
+## NPC's own deterministic palette accent, so a town reads as dressed people
+## instead of one pale mannequin repeated.
+##
+## Generic `finish()` is untouched: it mints and SHARES the lifted copy.
+## `dress()` builds ONE extra copy per (finished copy, cloth name, accent) pair
+## in its OWN cache, so two NPCs with the same accent share a material and two
+## with different accents never do. Skin, hair, leather, metal, wood and
+## props keep the plain finished copy.
+## ============================================================================
+## Garment material-name stems the NPC builders author. A name containing any
+## of these is clothing; skin/hair/beard/leather are always refused.
+const DRESS_NAME_KEYS: Array[String] = ["cloth", "robe", "jerkin", "coat", "tabard",
+	"linen", "wool", "canvas", "cloak", "trouser", "hood"]
+## `_dark` garments keep a deeper value of the same dye so the suit reads as
+## two tones of one cloth rather than two unrelated colours.
+const DRESS_DARK_GAIN: float = 0.72
+
+## One dressed copy per (finished material, garment name, accent).
+static var _dress_by_key: Dictionary = {}
+
+
+## Is this authored material part of the garment cloth family?
+static func is_dress_cloth(src: StandardMaterial3D) -> bool:
+	if src == null:
+		return false
+	var n: String = src.resource_name.to_lower()
+	if n.contains("leather") or n.contains("skin") or n.contains("hair") or n.contains("beard"):
+		return false
+	for k in DRESS_NAME_KEYS:
+		if n.contains(k):
+			return true
+	return false
+
+
+## The dyed cloth albedo: the accent owns hue and saturation (modulated by the
+## garment's own saturation), while the finished garment's value keeps the
+## cloth's light/dark character. `_dark` pieces sit a step lower.
+static func dress_albedo(finished_col: Color, accent: Color, dark: bool) -> Color:
+	var s: float = clampf(accent.s * (0.80 + 0.35 * finished_col.s), 0.12, 0.9)
+	var v: float = clampf(finished_col.v * (0.50 + 0.85 * accent.v) * (DRESS_DARK_GAIN if dark else 1.0), 0.06, 0.95)
+	return Color.from_hsv(accent.h, s, v, finished_col.a)
+
+
+## Dress every cloth surface under `root` (a mounted body already finished by
+## `finish()`). Returns the number of surfaces recoloured. `accent` alpha <= 0
+## is a no-op.
+static func dress(root: Node, accent: Color) -> int:
+	if root == null or accent.a <= 0.0:
+		return 0
+	return _dress_walk(root, accent)
+
+
+static func _dress_walk(node: Node, accent: Color) -> int:
+	var count: int = 0
+	if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
+		count += dress_mesh(node as MeshInstance3D, accent)
+	for c in node.get_children():
+		count += _dress_walk(c, accent)
+	return count
+
+
+## Dress one MeshInstance3D: the cloth surfaces take the accent, every other
+## surface keeps the material it already wears.
+static func dress_mesh(mi: MeshInstance3D, accent: Color) -> int:
+	if mi == null or mi.mesh == null or accent.a <= 0.0:
+		return 0
+	var changed: int = 0
+	var mesh: Mesh = mi.mesh
+	for i in range(mesh.get_surface_count()):
+		var orig: Material = mesh.surface_get_material(i)
+		if orig == null:
+			orig = mi.get_active_material(i)
+		if not (orig is StandardMaterial3D):
+			continue
+		var orig_mat: StandardMaterial3D = orig as StandardMaterial3D
+		if not is_dress_cloth(orig_mat):
+			continue
+		var base: Material = mi.get_active_material(i)
+		if not (base is StandardMaterial3D):
+			continue
+		var mat: StandardMaterial3D = _dressed(base as StandardMaterial3D, orig_mat.resource_name, accent)
+		if mat != null:
+			mi.set_surface_override_material(i, mat)
+			changed += 1
+	return changed
+
+
+## The dressed copy of one finished material for one garment name + accent.
+static func _dressed(fin: StandardMaterial3D, orig_name: String, accent: Color) -> StandardMaterial3D:
+	var dark: bool = orig_name.to_lower().contains("dark")
+	var key: String = "dress|%s|%s|%.3f|%.3f|%.3f|%s" % [orig_name, str(fin.albedo_color),
+		fin.metallic, fin.roughness, fin.rim, str(accent)]
+	if _dress_by_key.has(key):
+		return _dress_by_key[key]
+	var mat: StandardMaterial3D = fin.duplicate() as StandardMaterial3D
+	if mat == null:
+		return null
+	mat.albedo_color = dress_albedo(fin.albedo_color, accent, dark)
+	_dress_by_key[key] = mat
+	return mat

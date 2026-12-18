@@ -67,6 +67,9 @@ uniform float u_patch_tone : hint_range(0.0, 0.4) = 0.16;
 // CRAG STRATA: ledge shading on steep rock faces (dark crevices, pale
 // ledges) from a slow banded field, so cliffs read as layered stone.
 uniform float u_crag_strata : hint_range(0.0, 1.0) = 0.6;
+// STRATA TINT: warm/cool banding on top of the ledge shading, so layered
+// cliffs separate by mineral tone instead of only by brightness.
+uniform float u_strata_tint : hint_range(0.0, 0.5) = 0.22;
 // GROUND GAIN: the skins are authored dark so a slope in shade read as a
 // near-black wall. One gain lifts the whole skin without touching the
 // splat law or the palette.
@@ -78,6 +81,11 @@ uniform float u_biome_tint : hint_range(0.0, 1.0) = 0.75;
 // WETNESS: CUSTOM0.a darkens the surface and tightens its rough response
 // (rain-soaked river banks, tidal rock).
 uniform float u_wet_darken : hint_range(0.0, 1.0) = 0.35;
+// WET SHEEN: a soft specular lift on wet ground (CUSTOM0.a) beside the darken.
+uniform float u_wet_sheen : hint_range(0.0, 1.0) = 0.45;
+// SNOW SPARKLE: fine glints and roughness breaks on snow-covered ground
+// (no extra texture fetch; fades out with distance).
+uniform float u_snow_sparkle : hint_range(0.0, 1.0) = 0.35;
 // HEIGHT-AWARE BLEND: each layer sample contributes its alpha height to
 // the blend weight, so stones, cracks and ripples win at layer seams
 // instead of a flat lerp. 0 = plain linear blend.
@@ -274,7 +282,8 @@ void fragment() {
 	vec4 albedo = (grass * hg + dirt * hd + rock * hr + sand * hs + litter * hl + scree * hc) / hsum;
 	// THE SNOW LAW RIDES: UV2.x is the vertex's snowline weight, same
 	// factor the color law lerps toward the snow palette.
-	albedo.rgb = mix(albedo.rgb, snow.rgb, clamp(UV2.x, 0.0, 1.0));
+	float snow_amt = clamp(UV2.x, 0.0, 1.0);
+	albedo.rgb = mix(albedo.rgb, snow.rgb, snow_amt);
 	// THE BRIGHT LAW RIDES: UV2.y carries every per-vertex dimming the
 	// color law applies after the biome blend (wet dim, foam wash,
 	// waterfall seam, bluff shading) as one faithful multiplier.
@@ -303,6 +312,10 @@ void fragment() {
 	if (crag > 0.001) {
 		float ledge = _macro_tone(vec2(ground.x * 0.055 + ground.y * 0.012, ground.y * 0.024) + vec2(1.7, 4.2));
 		albedo.rgb *= mix(vec3(1.0), vec3(0.80 + 0.42 * ledge), crag);
+		// Warm/cool mineral banding on the same steep faces (planet positions).
+		float band = _macro_tone(vec2(ground.x * 0.031 - ground.y * 0.019, ground.y * 0.043) + vec2(6.3, 2.9));
+		vec3 strata_tone = mix(vec3(0.93, 0.98, 1.07), vec3(1.09, 1.01, 0.91), band);
+		albedo.rgb *= mix(vec3(1.0), strata_tone, crag * u_strata_tint);
 	}
 	// THE SKIN SATURATION: lift the low-contrast tiles so grass, dirt and
 	// rock separate by hue instead of reading as one pale wash.
@@ -321,6 +334,13 @@ void fragment() {
 	// THE WETNESS: rain-soaked banks and tidal rock darken and tighten.
 	float wet = clamp(v_tint.a, 0.0, 1.0);
 	albedo.rgb *= 1.0 - u_wet_darken * wet;
+	// SNOW SPARKLE: two fine noise fields make a sparse glint field on the
+	// snow cover, faded with distance so the far ring stays calm.
+	float snow_fade = 1.0 - smoothstep(u_detail_fade_m * 0.6, u_detail_fade_m * 2.0, length(vpos));
+	float sparkle_a = _macro_tone(ground * 9.7 + vec2(4.3, 8.1));
+	float sparkle_b = _macro_tone(ground * 23.0 + vec2(1.9, 6.2));
+	float sparkle = smoothstep(0.62, 0.92, sparkle_a * 0.6 + sparkle_b * 0.4);
+	albedo.rgb *= 1.0 + sparkle * snow_amt * u_snow_sparkle * snow_fade * 0.35;
 	ALBEDO = clamp(albedo.rgb, 0.0, 1.0);
 	// THE WORLD NORMAL: perturb the radial up by the layer normals (HIGH
 	// tier) and the shared near-field detail normal, then hand it to Godot
@@ -363,6 +383,8 @@ void fragment() {
 		float fade = 1.0 - smoothstep(u_detail_fade_m * 0.5, u_detail_fade_m, length(vpos));
 		NORMAL = normalize(abs(det) * NORMAL - u_detail_bump * fade * grad);
 	}
-	ROUGHNESS = mix(0.95, 0.45, wet * 0.8);
-	SPECULAR = 0.2;
+	float snow_rough = mix(0.88, 0.72, snow_amt) + (sparkle - 0.5) * snow_amt * u_snow_sparkle * 0.18;
+	float wet_rough = mix(0.95, 0.42, wet * 0.8);
+	ROUGHNESS = mix(mix(wet_rough, clamp(snow_rough, 0.35, 1.0), snow_amt), wet_rough, wet * 0.35);
+	SPECULAR = clamp(0.2 + wet * u_wet_sheen * 0.45, 0.0, 0.75);
 }
