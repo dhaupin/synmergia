@@ -120,6 +120,11 @@ provider with an old law still draws.
 - Biome tint: `albedo.rgb *= mix(vec3(1.0), v_tint.rgb, u_biome_tint)`;
   wetness `v_tint.a` darkens and tightens the surface
   (`u_wet_darken`, roughness lerp).
+- Anti-tiling: each layer's wide sample uses its OWN rotation, scale and
+  offset (never a 90-degree lattice copy), the macro break weight is
+  near-constant (no region-wide phase switching), rock walls use the
+  same break, and the slow colour fields ride a rotated frame with
+  non-integer tile multiples, so the 6 m lattice never reads as a grid.
 - Layer normals (`<slot>_n.png`) are sampled only when
   `u_layer_normals > 0.001` (HIGH tier), faded with `u_detail_fade_m`.
 - Uniforms are bound in `GlobeClipmap._skin_material()`; tier values:
@@ -129,19 +134,26 @@ provider with an old law still draws.
 ### 3.5 Exact near sampling (SectorCache bypass)
 
 `SectorCache` gains a static bypass counter (`push_bypass`,
-`pop_bypass`, `bypass_active`). While the counter is above zero,
-`get_value` returns null and `set_value` writes nothing, so every law
-wrapped by the caches recomputes from its raw body at the exact
-direction. The law is pure, so an exact sample equals the cached
-sample's law value at that direction; only the quantization is gone.
-The clipmap's near detail patch wraps its vertex loop in
+`pop_bypass`, `bypass_active`), keyed by the calling thread. While it
+is above zero on that thread, the coarse quantized LRU is skipped and
+replaced by a per-thread FINE sampler memo keyed by cache instance,
+seed and `FINE_SECTORS_PER_AXIS` (2^21, ~0.01 m at 20 km). The fine
+memo lives only between the outermost push and pop and is dropped on
+pop. It removes the coarse 10 m sector quantization AND the repeated
+sub-law re-entry for the same vertex (the fused sample used to redo
+its noise chain uncached; ~3.2 s cold for one near patch). The law
+stays pure: an exact sample is the same function value at that
+direction. The clipmap's near detail patch wraps its vertex loop in
 push/pop bypass.
 
 ### 3.6 Near detail patch (clipmap)
 
 - Automatic anchor centred on `_center_dir` (the same snapped lattice
   centre as the rings, so it is rigid between re-centres).
-- Cell 3 m, half-extent 60 m on both axes, 2-cell margin (12 m).
+- Grid scales with `QualityTier` through ONE table
+  (`GlobeClipmap.NEAR_LOD_TIERS`): HIGH 2.5 m cell / 70 m half / 10 m
+  margin (65x65), MEDIUM 3 m / 60 m / 12 m (49x49, the shipped preview
+  law), LOW 4 m / 48 m / 12 m (31x31).
 - Drawn through the existing detail patch path: base triangles inside
   the core rectangle are cut, the margin blends height, splat, aux and
   tint into the base lattice sample, so the seam matches the coarse
@@ -165,6 +177,11 @@ push/pop bypass.
   uses it with vertex COLOR absent (reads white = deep). The clipmap's
   detail sea sheet writes `COLOR = (1, 1, 1, clamp(depth_m / 2.0, 0, 1))`
   and uses the same shader with `u_local_sheet = 1`.
+- Live sun: `WaterKit.push_sea_sun` pushes the SkySun direction into the
+  shell material, and `GlobeWorld._process` calls `clipmap.push_sea_sun`
+  to write the SAME `sun_dir` into the clipmap's existing local sea-sheet
+  material in place. No material is copied on a sun move; a push happens
+  only when the direction moved by >= `SEA_SUN_EPS_RAD` (0.001 rad).
 - `<slot>_n` files are optional: a missing one leaves the layer plain.
 
 ### 3.8 Flora wind (`prop_layer.gd`)
@@ -176,6 +193,12 @@ push/pop bypass.
   work, `vertex_color_use_as_albedo` kept.
 - Grass mesh: a clump of 5-7 tapered blades with base-to-tip colour
   gradient (darker roots, lighter tips), two crossed planes per blade.
+- Near detail families are batched per chunk: one `MultiMesh` per body
+  part per chunk with shared materials and per-instance colour, all
+  seated through one `detail_seat_radial(h, offset)` owner; harvest
+  registration runs once from the batch builder. Near trees stay nodes
+  (they carry a trunk collider). Gate: `test_prop_batch` pins the batch
+  counts, seat law and near/far promotion.
 - Gate: `test_foliage_look` pins the wind shader source and the blade
   mesh vertex count.
 
@@ -186,8 +209,8 @@ push/pop bypass.
 | **skins** | `scripts/gen_terrain_skins.py`, `game/data/textures/terrain/*`, `game/data/shaders/terrain_splat.gdshader`, `game/tests/test_terrain_splat_skin.gd` | `globe_clipmap.gd`, `terrain_gen.gd`, `terrain_provider.gd` |
 | **biome law** | `game/scenes/worlds/terrain_gen.gd`, `game/scenes/worlds/terrain_provider.gd`, `game/core/world/ground_provider.gd`, new `game/tests/probe_biome_skin.gd` | clipmap, shader, textures, `test_terrain_splat_skin.gd` |
 | **LOD engine** | `game/scenes/worlds/globe_clipmap.gd`, `game/core/frame/kv/sector_cache.gd`, `game/tests/probe_clipmap.gd` | terrain_gen, shader, water, prop_layer |
-| **water** | new `game/data/shaders/sea_water.gdshader`, `game/core/world/water_kit.gd`, `game/scenes/worlds/globe_world.gd` (`_build_water` only), new `game/tests/test_sea_water.gd` | clipmap, terrain_gen, shader `terrain_splat` |
-| **flora** | `game/core/world/prop_layer.gd`, new `game/data/shaders/foliage_wind.gdshader`, new `game/tests/test_foliage_look.gd` | world content data, clipmap, terrain_gen |
+| **water** | new `game/data/shaders/sea_water.gdshader`, `game/core/world/water_kit.gd`, `game/scenes/worlds/globe_world.gd` (water slice: `_build_water`, `_push_sea_sun`, `_sea_sun_dir`), new `game/tests/test_sea_water.gd` | clipmap (except the `push_sea_sun` seam), terrain_gen, shader `terrain_splat` |
+| **flora** | `game/core/world/prop_layer.gd`, new `game/data/shaders/foliage_wind.gdshader`, new `game/tests/test_foliage_look.gd`, new `game/tests/test_prop_batch.gd` | world content data, clipmap, terrain_gen |
 | **parent** | `labs/prd-terrain-aaa.md`, `labs/prd-clipmap.md`, integration, preview captures, commit and push | lane files unless a merge fix is needed |
 
 ## 5. Workflows
@@ -195,12 +218,13 @@ push/pop bypass.
 - **Assets**: `python3 scripts/gen_terrain_skins.py` (and `--check`).
 - **Focus checks** (direct):
   `cd game && /tmp/godot --headless --path . --script res://tests/<name>.gd`
-- **Gates**: `probe_clipmap`, `test_terrain_splat_skin`, `probe_biome_skin`,
-  `test_sea_water`, `test_foliage_look`, plus the existing world gates:
-  `probe_starter_village`, `test_village_frames`, `test_village_look`,
-  `test_capitol_reach`, `probe_prop_layer`, `test_quality_tier`,
+- **Gates**: `probe_clipmap`, `probe_perf_budget`, `test_terrain_splat_skin`,
+  `probe_biome_skin`, `test_sea_water`, `test_foliage_look`, `test_prop_batch`,
+  plus the existing world gates: `probe_starter_village`, `test_village_frames`,
+  `test_village_look`, `test_capitol_reach`, `probe_prop_layer`,
+  `test_prop_ground_agreement`, `test_grass_night`, `test_quality_tier`,
   `probe_ground_sample`, `test_biome_reachability`.
-- **Preview**: `SYN_VIEW_FRAME=... /tmp/b2start.sh 0.25 <label>` at
-  1280x720, noon; capture to `game/captures/agent/see_<label>_001.png`.
+- **Preview**: boot the 1280x720 noon rig (`SYN_SKY_PHASE=0.25`) and capture
+  through the agent door `see` to `game/captures/agent/see_<label>_001.png`.
 - **PR flow**: one draft PR for the program; lanes push to the same
   branch as their files land; parent integrates, runs gates, captures.

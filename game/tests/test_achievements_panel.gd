@@ -261,8 +261,21 @@ func _leg_labels_and_rewards(defs: Array) -> void:
 				title_lbl = l
 			elif l.text.ends_with(" XP"):
 				xp_lbl = l
+		# The reward names the title as the Titles pane does, not its raw id
+		# ("Bloodletter", not "first_blood"); a title this host cannot resolve
+		# falls back to the id with underscores turned into spaces.
+		var expected_title: String = str(titled.title_reward).replace("_", " ")
+		var ts_root: Node = root.get_node_or_null("TitleService")
+		if ts_root != null and ts_root.has_method("get_title"):
+			var titledef = ts_root.get_title(str(titled.title_reward))
+			if titledef != null and str(titledef.get("display_name")) != "":
+				expected_title = str(titledef.get("display_name"))
+		_check("the title reward names the title, not its raw id",
+			title_lbl != null and title_lbl.text == "Title: %s" % expected_title
+				and not title_lbl.text.contains("_"),
+			title_lbl.text if title_lbl != null else "<none>")
 		_check("the title reward carries its full name in a tooltip",
-			title_lbl != null and title_lbl.tooltip_text == "Title: %s" % str(titled.title_reward),
+			title_lbl != null and title_lbl.tooltip_text == "Title: %s" % expected_title,
 			title_lbl.tooltip_text if title_lbl != null else "<none>")
 		_check("a long title reward clips with an ellipsis",
 			title_lbl != null and title_lbl.clip_text
