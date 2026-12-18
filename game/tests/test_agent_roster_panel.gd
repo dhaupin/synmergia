@@ -96,7 +96,7 @@ func _run() -> void:
 	if _panel == null:
 		return _finish()
 	_assert(_panel.visible, "open_menu showed the roster panel")
-	_assert(_panel.has_node("Panel/Main/AgentRows"), "the panel built its content shell on open (no empty panel)")
+	_assert(_panel.find_child("AgentRows", true, false) != null, "the panel built its content shell on open (no empty panel)")
 
 	# Attach an agent; the row appears through the roster's own signal.
 	var handle := "rook_%d" % Time.get_ticks_msec()
