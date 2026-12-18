@@ -35,6 +35,9 @@ func _gm() -> Node:
 
 
 const CharacterData := preload("res://core/schemas/character_data.gd")
+## The combat log's authored rect (its own constants) for the left column law:
+## the law must read the authored rect, never the one it placed last time.
+const CombatLogScript := preload("res://ui/components/combat_log.gd")
 
 const LAYER_HUD: int = 10
 
@@ -136,6 +139,12 @@ func _ready() -> void:
 	var vp := get_viewport()
 	if vp != null and not vp.size_changed.is_connected(_apply_hud_layout):
 		vp.size_changed.connect(_apply_hud_layout)
+	# The party frames column comes and goes with the party: the combat log
+	# docks under it while it is on screen and returns to the top-left slot
+	# when it leaves. The re-solve rides the column's one law.
+	var party := _find("PartyFrames") as Control
+	if party != null and not party.visibility_changed.is_connected(_apply_hud_layout):
+		party.visibility_changed.connect(_apply_hud_layout)
 	_sync_hotbar_yield()
 
 
@@ -201,6 +210,18 @@ func _apply_hud_layout() -> void:
 	_place(minimap, solved["minimap"])
 	_place(tracker, solved["tracker"])
 	_place(buff, solved["buff"])
+	# Left column: the party frames column and the combat log want the same
+	# slot (both 340 px tall in a 480 px column), so with a party on screen
+	# the log docks under the party frames, above the self frame.
+	var log_widget := _find("CombatLog") as Control
+	var party := _find("PartyFrames") as Control
+	var self_frame := _find("SelfFrame") as Control
+	if log_widget != null and party != null and self_frame != null:
+		var authored := Rect2(CombatLogScript.PANEL_POS, CombatLogScript.PANEL_SIZE)
+		var log_rect: Rect2 = HudLayout.solve_left_column(
+			party.get_global_rect(), party.visible, authored,
+			self_frame.get_global_rect())
+		_place(log_widget, log_rect)
 
 
 ## Apply one answered rect. Anchors become top-left so the law's numbers ARE
