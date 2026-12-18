@@ -25,6 +25,8 @@ var _guard_ai = null    # GuardAI child (also reachable via _ai on Enemy)
 var _guard_downed := false      # True between 0 HP and the post respawn.
 ## Handle on the respawn clock's pending return (see _schedule_post_respawn).
 var _guard_respawn_handle: int = -1
+## Signature of the watch gear currently attached (see ensure_watch_gear).
+var _watch_gear_sig: String = ""
 
 
 func _ready() -> void:
@@ -43,6 +45,9 @@ func _ready() -> void:
 	# guard that still has none says WHY, once, instead of looking finished.
 	if _model_data_cache == null:
 		GameLog.warn("Guard: %s keeps its placeholder body (%s)" % [display_name, _model_refusal()])
+	# THE WATCH DRESS (round 12): the guard's own procedural gear, mounted on
+	# the body root after Enemy._ready has finished the model mount and scale.
+	ensure_watch_gear()
 
 
 ## The guard's model record comes from GuardData, not EnemyData.
@@ -72,6 +77,289 @@ func _model_refusal() -> String:
 	return "model record '%s' is missing" % String(guard_data.model_id)
 
 
+## ============================================================================
+## THE WATCH DRESS (round 12): the town guard's procedural gear.
+##
+## The shared village-watch body (scripts/gen_guard_model.py) carries the bare
+## iron plate, one olive tabard and a round shield on the back. Every town
+## watch, house guard and gate watch looked the same. The gear below dresses
+## that silhouette as distinct worn parts -- pauldrons with rim trim, a layered
+## tabard and cloak with the watch's own faction stripe, a belt kit (buckle,
+## pouch, lantern on its hook), a kite shield (rim, face, point, heraldic
+## stripe, boss) and a polearm (spear or halberd, seeded per guard, with a
+## steel collar and ferrule).
+##
+## The law is pure and deterministic: `watch_seed` folds the guard's identity
+## into one integer, `watch_palette` maps the watch group to its colours,
+## `watch_polearm` picks the weapon, `watch_gear_plan` is the whole part list,
+## and `build_watch_gear` turns the plan into named MeshInstance3D children
+## under one `WatchGear` parent (materials shared per colour, no colliders, no
+## lights, no scale/facing change to the body).
+## ============================================================================
+
+const WATCH_GEAR_NAME: String = "WatchGear"
+const WATCH_BODY_HEIGHT_M: float = 1.72
+const WATCH_MAX_MESHES: int = 30
+
+const WATCH_IRON: Color = Color(0.20, 0.205, 0.215, 1.0)
+const WATCH_STEEL: Color = Color(0.36, 0.365, 0.38, 1.0)
+const WATCH_BRASS: Color = Color(0.72, 0.60, 0.30, 1.0)
+const WATCH_LEATHER: Color = Color(0.13, 0.11, 0.085, 1.0)
+const WATCH_LEATHER_DARK: Color = Color(0.075, 0.068, 0.060, 1.0)
+const WATCH_WOOD: Color = Color(0.19, 0.14, 0.095, 1.0)
+const WATCH_LAMP: Color = Color(1.0, 0.72, 0.34, 1.0)
+
+## Faction swatches: [stripe, trim] per watch family.
+const WATCH_PALETTES: Dictionary = {
+	"haven": [Color(0.20, 0.42, 0.24), Color(0.78, 0.63, 0.26)],
+	"capitol": [Color(0.62, 0.14, 0.18), Color(0.82, 0.68, 0.34)],
+	"gate": [Color(0.18, 0.30, 0.48), Color(0.72, 0.64, 0.42)],
+	"house": [Color(0.42, 0.16, 0.26), Color(0.70, 0.56, 0.36)],
+	"arena": [Color(0.55, 0.36, 0.12), Color(0.70, 0.20, 0.16)],
+}
+const WATCH_PALETTE_ORDER: Array[String] = ["haven", "capitol", "gate", "house", "arena"]
+
+
+## Which faction palette a watch group wears; "" when the group is unknown.
+static func watch_family(watch_group: String) -> String:
+	var g: String = watch_group.to_lower()
+	if g.contains("capitol") or g.contains("capital") or g.contains("nexus"):
+		return "capitol"
+	if g.contains("gate"):
+		return "gate"
+	if g.contains("house") or g.contains("owner") or g.contains("personal"):
+		return "house"
+	if g.contains("arena"):
+		return "arena"
+	if g.contains("haven") or g.contains("village"):
+		return "haven"
+	return ""
+
+
+## Deterministic integer seed for one guard identity.
+static func watch_seed(entity_id: String, display_name: String, watch_group: String) -> int:
+	var key: String = "%s|%s|%s" % [entity_id, display_name, watch_group]
+	return absi(key.hash())
+
+
+## The polearm a seed carries: "spear" or "halberd".
+static func watch_polearm(seed: int) -> String:
+	return "halberd" if ((absi(seed) >> 3) & 1) == 1 else "spear"
+
+
+static func _watch_cloth(stripe: Color) -> Color:
+	return Color.from_hsv(stripe.h, clampf(stripe.s * 0.68, 0.12, 0.82), clampf(stripe.v * 0.58, 0.12, 0.62), 1.0)
+
+
+## The colours one watch wears. Known groups keep a fixed faction swatch;
+## an unknown group picks a swatch deterministically from the seed+group.
+static func watch_palette(watch_group: String, seed: int) -> Dictionary:
+	var fam: String = watch_family(watch_group)
+	var base: Array = []
+	if fam != "":
+		base = WATCH_PALETTES[fam]
+	else:
+		var h: int = absi(seed + watch_group.hash())
+		base = WATCH_PALETTES[WATCH_PALETTE_ORDER[h % WATCH_PALETTE_ORDER.size()]]
+	var stripe: Color = base[0]
+	var trim: Color = base[1]
+	var cloth: Color = _watch_cloth(stripe)
+	var cloth_dark: Color = Color.from_hsv(cloth.h, cloth.s, clampf(cloth.v * 0.72, 0.08, 0.75), 1.0)
+	return {"family": fam, "stripe": stripe, "trim": trim, "cloth": cloth, "cloth_dark": cloth_dark}
+
+
+static func _gear_box(name: String, size: Vector3, pos: Vector3, colour: Color, rot: Vector3 = Vector3.ZERO, metallic: float = 0.0, roughness: float = 0.85, emission: float = 0.0) -> Dictionary:
+	return {"name": name, "shape": "box", "size": size, "pos": pos, "rot": rot, "colour": colour, "metallic": metallic, "roughness": roughness, "emission": emission}
+
+
+static func _gear_cyl(name: String, radius: float, height: float, pos: Vector3, colour: Color, top_radius: float = -1.0, rot: Vector3 = Vector3.ZERO, metallic: float = 0.0, roughness: float = 0.85) -> Dictionary:
+	return {"name": name, "shape": "cyl", "size": Vector3(radius, height, top_radius), "pos": pos, "rot": rot, "colour": colour, "metallic": metallic, "roughness": roughness, "emission": 0.0}
+
+
+static func _gear_sphere(name: String, radius: float, pos: Vector3, colour: Color, metallic: float = 0.0, roughness: float = 0.85) -> Dictionary:
+	return {"name": name, "shape": "sphere", "size": Vector3(radius, radius * 1.6, 0.0), "pos": pos, "rot": Vector3.ZERO, "colour": colour, "metallic": metallic, "roughness": roughness, "emission": 0.0}
+
+
+## The whole watch gear part plan. Coordinates are ModelRoot-local metres:
+## +X is the guard's right, +Y is up from the soles, +Z is the guard's own
+## forward (ModelRoot carries the half turn that faces the entity -Z).
+## Every part name is unique under the WatchGear parent.
+static func watch_gear_plan(seed: int, watch_group: String) -> Array:
+	var pal: Dictionary = watch_palette(watch_group, seed)
+	var stripe: Color = pal["stripe"]
+	var trim: Color = pal["trim"]
+	var cloth: Color = pal["cloth"]
+	var cloth_dark: Color = pal["cloth_dark"]
+	var parts: Array = []
+
+	# --- pauldrons with rim trim (layered over the body's bare iron caps) ---
+	parts.append(_gear_box("PauldronL", Vector3(0.21, 0.11, 0.27), Vector3(-0.325, 1.315, 0.0), WATCH_IRON, Vector3(0.0, 0.0, 0.20), 0.35, 0.55))
+	parts.append(_gear_box("PauldronR", Vector3(0.21, 0.11, 0.27), Vector3(0.325, 1.315, 0.0), WATCH_IRON, Vector3(0.0, 0.0, -0.20), 0.35, 0.55))
+	parts.append(_gear_box("PauldronRimL", Vector3(0.235, 0.035, 0.29), Vector3(-0.345, 1.255, 0.0), trim, Vector3(0.0, 0.0, 0.20), 0.55, 0.38))
+	parts.append(_gear_box("PauldronRimR", Vector3(0.235, 0.035, 0.29), Vector3(0.345, 1.255, 0.0), trim, Vector3(0.0, 0.0, -0.20), 0.55, 0.38))
+
+	# --- tabard and cloak with the faction stripe ---
+	parts.append(_gear_box("Tabard", Vector3(0.31, 0.62, 0.022), Vector3(0.0, 0.94, 0.168), cloth, Vector3.ZERO, 0.0, 0.92))
+	parts.append(_gear_box("TabardStripe", Vector3(0.07, 0.60, 0.012), Vector3(0.0, 0.94, 0.184), stripe, Vector3.ZERO, 0.0, 0.88))
+	parts.append(_gear_box("Cloak", Vector3(0.46, 0.74, 0.035), Vector3(0.0, 0.87, -0.185), cloth_dark, Vector3(0.06, 0.0, 0.0), 0.0, 0.94))
+	parts.append(_gear_box("CloakStripe", Vector3(0.075, 0.70, 0.014), Vector3(0.0, 0.86, -0.208), stripe, Vector3(0.06, 0.0, 0.0), 0.0, 0.90))
+	parts.append(_gear_box("CloakHem", Vector3(0.47, 0.055, 0.042), Vector3(0.0, 0.515, -0.226), trim, Vector3(0.06, 0.0, 0.0), 0.25, 0.65))
+
+	# --- belt kit: outer belt, buckle, pouch, lantern hook + lantern ---
+	parts.append(_gear_box("Belt", Vector3(0.42, 0.075, 0.28), Vector3(0.0, 0.715, 0.0), WATCH_LEATHER_DARK, Vector3.ZERO, 0.0, 0.88))
+	parts.append(_gear_box("BeltBuckle", Vector3(0.085, 0.06, 0.025), Vector3(0.0, 0.715, 0.148), WATCH_BRASS, Vector3.ZERO, 0.7, 0.32))
+	parts.append(_gear_box("BeltPouch", Vector3(0.11, 0.14, 0.10), Vector3(-0.225, 0.66, 0.03), WATCH_LEATHER, Vector3.ZERO, 0.0, 0.90))
+	parts.append(_gear_box("LanternHook", Vector3(0.16, 0.028, 0.028), Vector3(0.29, 0.725, 0.05), WATCH_BRASS, Vector3.ZERO, 0.7, 0.35))
+	parts.append(_gear_cyl("LanternChain", 0.009, 0.06, Vector3(0.365, 0.685, 0.05), WATCH_STEEL, -1.0, Vector3.ZERO, 0.6, 0.40))
+	parts.append(_gear_box("LanternCap", Vector3(0.095, 0.025, 0.095), Vector3(0.365, 0.647, 0.05), WATCH_IRON, Vector3.ZERO, 0.4, 0.50))
+	parts.append(_gear_box("LanternGlow", Vector3(0.068, 0.075, 0.068), Vector3(0.365, 0.597, 0.05), WATCH_LAMP, Vector3.ZERO, 0.0, 0.40, 1.4))
+	parts.append(_gear_box("LanternBase", Vector3(0.088, 0.022, 0.088), Vector3(0.365, 0.548, 0.05), WATCH_IRON, Vector3.ZERO, 0.4, 0.50))
+
+	# --- kite shield carried on the left arm (rim, face, point, stripe, boss) ---
+	var shield_z: float = 0.20
+	parts.append(_gear_box("ShieldRim", Vector3(0.48, 0.48, 0.022), Vector3(-0.44, 1.02, shield_z - 0.014), WATCH_IRON, Vector3.ZERO, 0.45, 0.50))
+	parts.append(_gear_box("ShieldRimPoint", Vector3(0.355, 0.355, 0.022), Vector3(-0.44, 0.79, shield_z - 0.016), WATCH_IRON, Vector3(0.0, 0.0, PI * 0.25), 0.45, 0.50))
+	parts.append(_gear_box("ShieldFace", Vector3(0.44, 0.44, 0.026), Vector3(-0.44, 1.02, shield_z + 0.004), WATCH_WOOD, Vector3.ZERO, 0.0, 0.80))
+	parts.append(_gear_box("ShieldPoint", Vector3(0.315, 0.315, 0.026), Vector3(-0.44, 0.795, shield_z + 0.002), WATCH_WOOD, Vector3(0.0, 0.0, PI * 0.25), 0.0, 0.80))
+	parts.append(_gear_box("ShieldStripe", Vector3(0.07, 0.56, 0.014), Vector3(-0.44, 0.87, shield_z + 0.024), stripe, Vector3.ZERO, 0.0, 0.85))
+	parts.append(_gear_sphere("ShieldBoss", 0.06, Vector3(-0.44, 1.02, shield_z + 0.03), WATCH_STEEL, 0.7, 0.30))
+
+	# --- polearm in the right hand: seeded spear or halberd, steel collar +
+	# ferrule on either; set outboard of the body's own spear so the two never
+	# z-fight.
+	if watch_polearm(seed) == "halberd":
+		parts.append(_gear_cyl("HalberdShaft", 0.024, 2.00, Vector3(0.41, 1.01, 0.12), WATCH_WOOD, -1.0, Vector3.ZERO, 0.0, 0.80))
+		parts.append(_gear_cyl("HalberdCollar", 0.038, 0.065, Vector3(0.41, 2.015, 0.12), WATCH_STEEL, -1.0, Vector3.ZERO, 0.7, 0.35))
+		parts.append(_gear_box("HalberdBlade", Vector3(0.19, 0.27, 0.045), Vector3(0.505, 2.02, 0.12), WATCH_STEEL, Vector3(0.0, 0.0, 0.18), 0.7, 0.32))
+		parts.append(_gear_box("HalberdBeak", Vector3(0.14, 0.055, 0.045), Vector3(0.335, 2.06, 0.12), WATCH_STEEL, Vector3(0.0, 0.0, -0.30), 0.7, 0.35))
+		parts.append(_gear_cyl("HalberdSpike", 0.032, 0.20, Vector3(0.41, 2.13, 0.12), WATCH_STEEL, 0.0, Vector3.ZERO, 0.7, 0.30))
+		parts.append(_gear_cyl("HalberdFerrule", 0.032, 0.085, Vector3(0.41, 0.048, 0.12), WATCH_STEEL, 0.022, Vector3.ZERO, 0.7, 0.35))
+	else:
+		parts.append(_gear_cyl("SpearShaft", 0.024, 1.98, Vector3(0.41, 1.00, 0.12), WATCH_WOOD, -1.0, Vector3.ZERO, 0.0, 0.80))
+		parts.append(_gear_cyl("SpearCollar", 0.038, 0.065, Vector3(0.41, 1.985, 0.12), WATCH_STEEL, -1.0, Vector3.ZERO, 0.7, 0.35))
+		parts.append(_gear_cyl("SpearHead", 0.06, 0.24, Vector3(0.41, 2.135, 0.12), WATCH_STEEL, 0.0, Vector3.ZERO, 0.7, 0.30))
+		parts.append(_gear_cyl("SpearFerrule", 0.032, 0.085, Vector3(0.41, 0.048, 0.12), WATCH_STEEL, 0.022, Vector3.ZERO, 0.7, 0.35))
+	return parts
+
+
+static func _watch_mesh(d: Dictionary) -> PrimitiveMesh:
+	var shape: String = str(d["shape"])
+	var s: Vector3 = d["size"]
+	if shape == "box":
+		var b := BoxMesh.new()
+		b.size = s
+		return b
+	if shape == "cyl":
+		var c := CylinderMesh.new()
+		c.bottom_radius = s.x
+		c.height = s.y
+		c.top_radius = s.x if s.z < 0.0 else s.z
+		c.radial_segments = 10
+		c.rings = 1
+		return c
+	if shape == "sphere":
+		var sp := SphereMesh.new()
+		sp.radius = s.x
+		sp.height = s.y
+		sp.radial_segments = 10
+		sp.rings = 5
+		return sp
+	return null
+
+
+static func _watch_material(col: Color, metallic: float, roughness: float, emission: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.resource_name = "watch_%s" % col.to_html(false)
+	m.albedo_color = col
+	m.metallic = metallic
+	m.roughness = roughness
+	m.rim_enabled = true
+	m.rim = 0.5
+	m.rim_tint = 0.45
+	if emission > 0.0:
+		m.emission_enabled = true
+		m.emission = col
+		m.emission_energy_multiplier = emission
+	return m
+
+
+## Build one guard's watch gear under a single `WatchGear` Node3D. Pure and
+## deterministic; materials are shared per colour+finish across the parts.
+static func build_watch_gear(seed: int, watch_group: String) -> Node3D:
+	var root := Node3D.new()
+	root.name = WATCH_GEAR_NAME
+	var kind: String = watch_polearm(seed)
+	var pal: Dictionary = watch_palette(watch_group, seed)
+	root.set_meta("watch_seed", seed)
+	root.set_meta("watch_polearm", kind)
+	root.set_meta("watch_family", pal["family"])
+	root.set_meta("watch_stripe", pal["stripe"])
+	root.set_meta("watch_trim", pal["trim"])
+	var mats: Dictionary = {}
+	for spec in watch_gear_plan(seed, watch_group):
+		if not (spec is Dictionary):
+			continue
+		var d: Dictionary = spec
+		var mi := MeshInstance3D.new()
+		mi.name = str(d["name"])
+		mi.mesh = _watch_mesh(d)
+		if mi.mesh == null:
+			mi.free()
+			continue
+		var col: Color = d["colour"]
+		var metallic: float = float(d["metallic"])
+		var roughness: float = float(d["roughness"])
+		var emission: float = float(d["emission"])
+		var key: String = "%s|%.2f|%.2f|%.2f" % [str(col), metallic, roughness, emission]
+		if not mats.has(key):
+			mats[key] = _watch_material(col, metallic, roughness, emission)
+		mi.material_override = mats[key]
+		mi.position = d["pos"]
+		mi.rotation = d["rot"]
+		mi.layers = mi.layers | BodyFinish.BODY_LAYER
+		mi.set_meta("watch_gear", true)
+		root.add_child(mi)
+	return root
+
+
+func _watch_group_id() -> String:
+	if guard_data != null and "watch_group" in guard_data:
+		return str(guard_data.watch_group)
+	return ""
+
+
+func watch_gear_signature() -> String:
+	return "%s|%s|%s" % [str(entity_id), str(display_name), _watch_group_id()]
+
+
+## Create-or-refresh this guard's watch gear under ModelRoot (or under the
+## guard itself when no model mounted). Idempotent for an unchanged identity.
+func ensure_watch_gear() -> Node3D:
+	var host: Node3D = get_node_or_null("ModelRoot") as Node3D
+	if host == null:
+		host = self
+	var sig: String = watch_gear_signature()
+	var existing: Node = host.get_node_or_null(WATCH_GEAR_NAME)
+	if existing != null and existing is Node3D and _watch_gear_sig == sig:
+		return existing as Node3D
+	if existing != null:
+		host.remove_child(existing)
+		existing.queue_free()
+	var gear: Node3D = build_watch_gear(watch_seed(str(entity_id), str(display_name), _watch_group_id()), _watch_group_id())
+	gear.name = WATCH_GEAR_NAME
+	host.add_child(gear)
+	_watch_gear_sig = sig
+	return gear
+
+
+## This guard's attached watch gear, or null before the first install.
+func watch_gear() -> Node3D:
+	var host: Node3D = get_node_or_null("ModelRoot") as Node3D
+	if host == null:
+		host = self
+	return host.get_node_or_null(WATCH_GEAR_NAME) as Node3D
+
+
 ## Attach a GuardAI configured from this guard's GuardData.
 func attach_guard_ai(data = null) -> void:
 	if data != null:
@@ -99,6 +387,8 @@ func _apply_guard_data() -> void:
 		health_component.current_health = current_health
 	if "attack_power" in guard_data and int(guard_data.attack_power) > 0:
 		stats["strength"] = max(1, int(guard_data.attack_power) / 2)
+	# A changed watch group re-dyes and re-arms the gear (signature check).
+	ensure_watch_gear()
 
 
 ## Guard-flavored report_offense passthrough (null-safe).

@@ -28,6 +28,13 @@ uniform float wind_speed : hint_range(0.0, 8.0) = 1.6;
 uniform vec2 wind_dir = vec2(1.0, 0.25);
 // Gust depth: 0 = a steady travelling wave, 1 = full gust bands.
 uniform float gust : hint_range(0.0, 1.0) = 0.55;
+// Round 12: the slow gust-swell travel direction in the seat's tangent frame
+// (x = east, y = north), independent of the blade wind_dir, so rolling gust
+// patches sweep across a field at their own bearing instead of along the lean.
+uniform vec2 wind_gust_dir = vec2(0.35, -0.85);
+// Round 12: per-batch phase offset (radians-ish), so neighbouring batches of
+// one kind (pan scrub, lichen, marisco, wildflower) never tick in step.
+uniform float wind_phase = 0.0;
 // Tip backlight lift and the transmission colour scale.
 uniform float translucency : hint_range(0.0, 1.0) = 0.35;
 uniform float roughness : hint_range(0.0, 1.0) = 1.0;
@@ -58,12 +65,15 @@ void vertex() {
 	vec3 north = cross(up, east);
 	vec3 wdir = normalize(east * wind_dir.x + north * wind_dir.y);
 	float t = TIME * wind_speed;
-	// Phase from the seat so neighbouring clumps ripple in bands, plus two
-	// slow travelling gust swells (one broad, one crossing) so the whole field
-	// breathes in rolling patches instead of ticking in step.
-	float phase = origin.x * 0.21 + origin.z * 0.17;
-	float gust_a = sin(t * 0.37 + origin.x * 0.045 + origin.z * 0.06);
-	float gust_b = sin(t * 0.23 + origin.x * 0.031 - origin.z * 0.047 + 1.7);
+	// Round 12: the slow gust swells travel along their own gust bearing (the
+	// world position projected on the gust direction) and every batch carries
+	// its own phase offset, so the field breathes in rolling patches instead
+	// of ticking in step.
+	vec3 gdir = normalize(east * wind_gust_dir.x + north * wind_gust_dir.y);
+	float gpos = dot(origin, gdir);
+	float phase = origin.x * 0.21 + origin.z * 0.17 + wind_phase;
+	float gust_a = sin(t * 0.37 + gpos * 0.075 + wind_phase * 0.5);
+	float gust_b = sin(t * 0.23 - gpos * 0.062 + 1.7 + wind_phase);
 	float gust_w = 1.0 - gust * 0.5 + gust * 0.5 * (0.72 * gust_a + 0.28 * gust_b);
 	// Three harmonics: a steady lean, a quick second sway and a light ripple.
 	float sway = 0.62 * sin(t + phase) + 0.26 * sin(t * 1.9 + phase * 1.7 + 1.3) + 0.12 * sin(t * 3.3 + phase * 2.3 + 0.6);

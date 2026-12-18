@@ -124,6 +124,10 @@ static func build(parent: Node3D, planet_radius: float, surface_lift: float,
 		_box(moor, Vector3(bsx * 0.76, 0.715, 0.1), Vector3(0.09, 0.03, 1.7), _BRONZE)
 	_box(moor, Vector3(0, 0.715, 0.8), Vector3(1.7, 0.03, 0.09), _BRONZE)
 
+	## ROUND 12: the atoll dress around the apron -- salt crystals, a broken
+	## colonnade, wind stakes, dry reeds, glyph plaques and brazier points.
+	_atoll_dress(pans)
+
 	PropCollider.attach(pans)
 	return pans
 
@@ -310,6 +314,244 @@ static func _pans_detail(plinth: Node3D, shaft: Node3D, capstone: Node3D) -> voi
 		_rot_cyl(capstone, Vector3(0, -0.1, sz * 1.555), 0.12, 0.03, _GILT, Vector3(PI / 2.0, 0, 0))
 
 
+## --- ROUND 12: the Sun Pans atoll dress -----------------------------------
+## Every piece stands on the pan ring OUTSIDE the apron slab (local XZ
+## radius 6.2 m and out), clear of the plinth steps, waystones and guide
+## cairns. The ring is authored from the index alone (golden-angle scatter,
+## no RNG state), so two builds mint the same names, positions and meshes.
+const DRESS_CRYSTALS: int = 12
+const DRESS_PILLARS: int = 6
+const DRESS_DRUMS: int = 5
+const DRESS_STAKES: int = 8
+const DRESS_REEDS: int = 10
+const DRESS_REED_BLADES: int = 6
+const DRESS_PLAQUES: int = 8
+const DRESS_BRAZIERS: int = 3
+
+
+static func _dress_node(parent: Node3D, node_name: String) -> Node3D:
+	var n := Node3D.new()
+	n.name = node_name
+	parent.add_child(n)
+	return n
+
+
+static func _atoll_dress(pans: Node3D) -> void:
+	var dress := _dress_node(pans, "PansAtollDress")
+
+	# --- SALT-PAN CRYSTALS: faceted glassy clusters on the pan ring --------
+	var crystals := _dress_node(dress, "SaltCrystals")
+	var shard_i: int = 0
+	for k in range(DRESS_CRYSTALS):
+		var ang: float = 0.62 + float(k) * 2.399963
+		var rad: float = 7.4 + 1.1 * float(k % 3) + 0.25 * float(k % 2)
+		var cluster := _dress_node(crystals, "SaltCrystal%02d" % k)
+		cluster.position = Vector3(cos(ang) * rad, 0.0, sin(ang) * rad)
+		cluster.rotation.y = ang * 0.7 + float(k) * 0.31
+		var shard_n: int = 4 + (k % 3)
+		var main_h: float = 0.98 + 0.13 * float(k % 4)
+		for s in range(shard_n):
+			var h: float = main_h
+			var sr: float = 0.23
+			var sx: float = 0.0
+			var sz: float = 0.0
+			var lean: float = 0.05
+			var lean_a: float = 0.0
+			if s > 0:
+				lean_a = TAU * float(s - 1) / float(shard_n - 1) + float(k) * 0.37
+				var off: float = 0.34 + 0.07 * float(s % 2)
+				sx = cos(lean_a) * off
+				sz = sin(lean_a) * off
+				h = 0.40 + 0.11 * float((s + k) % 3)
+				sr = 0.12 + 0.03 * float((s + k) % 2)
+				lean = 0.22 + 0.06 * float(s % 2)
+			var mat: StandardMaterial3D = _CRYSTAL_MINT if ((k + s) % 3 != 1) else _CRYSTAL_AMBER
+			var shard := _crystal_shard(cluster, "Shard%d" % s, Vector3(sx, 0.0, sz),
+				sr, h, 5 + (shard_i % 2), mat)
+			if s > 0:
+				shard.rotation = Vector3(lean * sin(lean_a), 0.0, -lean * cos(lean_a))
+			shard_i += 1
+
+	# --- COLONNADE RUINS: broken sandstone pillars on the approach arc -----
+	var col := _dress_node(dress, "ColonnadeRuins")
+	var pillar_ang: Array = [-2.72, -2.46, -2.14, -1.00, -0.68, -0.42]
+	var pillar_h: Array = [4.8, 4.8, 2.6, 3.8, 1.9, 3.4]
+	var pillar_r: float = 9.8
+	for k in range(DRESS_PILLARS):
+		var ang: float = float(pillar_ang[k])
+		var h: float = float(pillar_h[k])
+		var pillar := _dress_node(col, "BrokenPillar%02d" % k)
+		pillar.position = Vector3(cos(ang) * pillar_r, 0.0, sin(ang) * pillar_r)
+		pillar.rotation.y = -ang + 0.15 * float(k % 3)
+		var base := _box(pillar, Vector3(0, 0.05, 0), Vector3(1.16, 0.4, 1.16), _SANDCUT)
+		base.name = "PillarBase"
+		_box(pillar, Vector3(0, 0.28, 0), Vector3(0.98, 0.1, 0.98), _SAND).name = "PillarStep"
+		var full_drums: int = int(floor((h - 0.33) / 0.86))
+		var y: float = 0.33
+		for di in range(full_drums):
+			var drum := _cyl(pillar, Vector3(0, y + 0.43, 0), 0.42 - 0.015 * float(di % 2), 0.86, _SAND)
+			drum.name = "PillarDrum%d" % di
+			y += 0.86
+		if h >= 4.5:
+			_box(pillar, Vector3(0, y + 0.12, 0), Vector3(1.12, 0.24, 1.12), _SANDCUT).name = "PillarCapital"
+			_box(pillar, Vector3(0, y + 0.3, 0), Vector3(1.3, 0.12, 1.3), _SAND).name = "PillarAbacus"
+		else:
+			var rem: float = maxf(h - y - 0.05, 0.16)
+			var breach := _box(pillar, Vector3(0.08, y + rem * 0.5, -0.05), Vector3(0.66, rem, 0.72), _SANDCUT)
+			breach.name = "PillarBreach"
+			breach.rotation = Vector3(0.12 * float(k % 2), 0.2 * float(k), 0.16 * float(k % 3))
+	# Fallen drums lie on the pan beside the pillar arc.
+	var drum_ang: Array = [-2.31, -1.86, -0.98, -0.56, -0.16]
+	var drum_rad: Array = [8.3, 8.6, 8.4, 8.9, 8.2]
+	for k in range(DRESS_DRUMS):
+		var ang: float = float(drum_ang[k])
+		var rad: float = float(drum_rad[k])
+		var drum := _cyl(col, Vector3(cos(ang) * rad, 0.4, sin(ang) * rad), 0.42, 0.86, _SAND)
+		drum.name = "FallenDrum%02d" % k
+		drum.rotation = Vector3(PI * 0.5, ang * 1.3 + 0.2 * float(k), 0.0)
+	# Lintel fragments: one still spans two intact pillars, one lies fallen.
+	var lint0 := _box(col, Vector3(cos(-2.59) * pillar_r, 5.38, sin(-2.59) * pillar_r),
+		Vector3(0.62, 0.42, 2.72), _SANDCUT)
+	lint0.name = "LintelFragment0"
+	lint0.rotation = Vector3(0.0, 2.59, 0.0)
+	_box(lint0, Vector3(0, 0.0, 0.0), Vector3(0.68, 0.06, 2.2), _SCORCH).name = "LintelInlay"
+	var lint1 := _box(col, Vector3(cos(-0.56) * 8.5, 0.24, sin(-0.56) * 8.5),
+		Vector3(0.58, 0.36, 1.7), _SANDCUT)
+	lint1.name = "LintelFragment1"
+	lint1.rotation = Vector3(0.2, -0.56, 0.12)
+
+	# --- WIND-WORN BOUNDARY STAKES with tattered banners --------------------
+	var stakes := _dress_node(dress, "WindStakes")
+	for k in range(DRESS_STAKES):
+		var ang: float = 0.35 + float(k) * TAU / float(DRESS_STAKES)
+		var stake := _dress_node(stakes, "BoundaryStake%02d" % k)
+		stake.position = Vector3(cos(ang) * 12.8, 0.0, sin(ang) * 12.8)
+		stake.rotation.y = -ang + TAU * 0.25
+		_box(stake, Vector3(0, 1.08, 0), Vector3(0.14, 2.36, 0.14), _TIMBER).name = "StakePost"
+		_box(stake, Vector3(0, 0.02, 0), Vector3(0.42, 0.22, 0.42), _SANDCUT).name = "StakeBase"
+		_box(stake, Vector3(0, 2.28, 0), Vector3(0.22, 0.09, 0.22), _BRONZE).name = "StakeCap"
+		_torus(stake, Vector3(0, 1.72, 0), 0.09, 0.17, _BRONZE).name = "StakeCollar"
+		var banner := _dress_node(stake, "TatteredBanner")
+		banner.position = Vector3(0.36, 1.98, 0.0)
+		_box(banner, Vector3(0, 0.16, 0), Vector3(0.94, 0.05, 0.05), _TIMBER).name = "BannerRod"
+		var strip_len: Array = [0.46, 0.34, 0.28]
+		var strip_y: Array = [0.0, 0.06, 0.09]
+		var strip_x: Array = [0.14, 0.39, 0.61]
+		for s in range(3):
+			var strip := _box(banner, Vector3(float(strip_x[s]), float(strip_y[s]) - float(strip_len[s]) * 0.5, 0.0),
+				Vector3(0.22 if s == 0 else (0.19 if s == 1 else 0.12), float(strip_len[s]), 0.03),
+				_SCORCH if s != 1 else _TIMBER)
+			strip.name = "Streamer%d" % s
+			strip.rotation.z = 0.07 * float(s) - 0.05
+
+	# --- DRY REED CLUMPS on the pan ---------------------------------------
+	var reeds := _dress_node(dress, "DryReeds")
+	for k in range(DRESS_REEDS):
+		var ang: float = 0.55 + float(k) * TAU / float(DRESS_REEDS)
+		var rad: float = 6.6 + 0.6 * float(k % 4)
+		var clump := _dress_node(reeds, "ReedClump%02d" % k)
+		clump.position = Vector3(cos(ang) * rad, 0.0, sin(ang) * rad)
+		clump.rotation.y = ang
+		for b in range(DRESS_REED_BLADES):
+			var ba: float = TAU * float(b) / float(DRESS_REED_BLADES) + float(k) * 0.29
+			var br: float = 0.1 + 0.04 * float((b + k) % 3)
+			var bh: float = 0.72 + 0.17 * float((b * 2 + k) % 4)
+			var blade := _cyl(clump, Vector3(cos(ba) * br, bh * 0.5 - 0.06, sin(ba) * br),
+				0.028, bh, _REED)
+			blade.name = "Reed%d" % b
+			blade.mesh = _blade_mesh(0.03, 0.012, bh)
+			blade.rotation = Vector3(sin(ba) * 0.24, 0.0, -cos(ba) * 0.24)
+
+	# --- GLYPH PLAQUES: two rows of four flanking the processional way ----
+	var plaques := _dress_node(dress, "GlyphPlaques")
+	var bar_w: Array = [0.46, 0.34, 0.42, 0.26]
+	var bar_x: Array = [-0.02, 0.02, -0.01, 0.05]
+	for k in range(DRESS_PLAQUES):
+		var side: float = -1.0 if k < 4 else 1.0
+		var row: int = k % 4
+		var plaque := _dress_node(plaques, "GlyphPlaque%02d" % k)
+		plaque.position = Vector3(side * 2.7, 0.0, -6.0 - 1.15 * float(row))
+		plaque.rotation.y = side * -0.16
+		_box(plaque, Vector3(0, 0.04, 0), Vector3(1.08, 0.2, 0.54), _SAND).name = "PlaqueStep"
+		_box(plaque, Vector3(0, 0.48, 0), Vector3(0.9, 0.72, 0.34), _SANDCUT).name = "PlaqueStand"
+		_box(plaque, Vector3(0, 1.1, 0.13), Vector3(0.82, 0.64, 0.1), _GILT).name = "PlaqueFrame"
+		_box(plaque, Vector3(0, 1.1, 0.16), Vector3(0.7, 0.52, 0.08), _BRONZE).name = "PlaqueFace"
+		_box(plaque, Vector3(0, 1.44, 0.15), Vector3(0.94, 0.08, 0.22), _SAND).name = "PlaqueCap"
+		for b in range(4):
+			var bar := _box(plaque, Vector3(float(bar_x[b]), 1.25 - 0.09 * float(b), 0.205),
+				Vector3(float(bar_w[b]), 0.055, 0.03), _GLOW)
+			bar.name = "GlyphBar%d" % b
+
+	# --- BRAZIER GLOW POINTS around the pan ring ---------------------------
+	var braziers := _dress_node(dress, "BrazierPoints")
+	for k in range(DRESS_BRAZIERS):
+		var ang: float = PI / 3.0 + float(k) * TAU / float(DRESS_BRAZIERS)
+		var braz := _dress_node(braziers, "BrazierPoint%d" % k)
+		braz.position = Vector3(cos(ang) * 7.8, 0.0, sin(ang) * 7.8)
+		_cyl(braz, Vector3(0, 0.06, 0), 0.44, 0.34, _SANDCUT).name = "BrazierBase"
+		_cyl(braz, Vector3(0, 0.62, 0), 0.2, 0.86, _SANDCUT).name = "BrazierColumn"
+		_cyl(braz, Vector3(0, 1.14, 0), 0.46, 0.24, _BRONZE).name = "BrazierBowl"
+		_torus(braz, Vector3(0, 1.27, 0), 0.42, 0.54, _GILT).name = "BrazierRim"
+		_sphere(braz, Vector3(0, 1.27, 0), 0.2, _GLOW).name = "BrazierEmber"
+		for p in range(3):
+			var pa: float = TAU * float(p) / 3.0 + float(k) * 0.4
+			var prong := _box(braz, Vector3(cos(pa) * 0.34, 1.3, sin(pa) * 0.34), Vector3(0.05, 0.34, 0.05), _IRON)
+			prong.name = "BrazierProng%d" % p
+			prong.rotation = Vector3(sin(pa) * 0.3, 0.0, -cos(pa) * 0.3)
+
+
+## One faceted salt shard: a pointed prism with flat-shaded faces and a
+## sunk base, so it sits in the pan without a gap.
+static func _crystal_shard(parent: Node3D, node_name: String, pos: Vector3,
+		radius: float, height: float, sides: int, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	mi.mesh = _shard_mesh(radius, height, sides)
+	mi.material_override = mat
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+
+static func _shard_mesh(radius: float, height: float, sides: int) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var base_y: float = -0.16
+	var tip := Vector3(0.0, height, 0.0)
+	var center := Vector3(0.0, base_y, 0.0)
+	var ring: Array = []
+	for i in range(sides):
+		var a: float = TAU * float(i) / float(sides)
+		ring.append(Vector3(cos(a) * radius, base_y, sin(a) * radius))
+	for i in range(sides):
+		var j: int = (i + 1) % sides
+		_tri(st, tip, ring[i], ring[j])
+		_tri(st, ring[j], ring[i], center)
+	st.index()
+	return st.commit()
+
+
+## A tapered reed blade mesh (thin at the tip, wider at the root).
+static func _blade_mesh(bottom_r: float, top_r: float, height: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var sides: int = 5
+	var y0: float = -height * 0.5
+	var y1: float = height * 0.5
+	var low: Array = []
+	var high: Array = []
+	for i in range(sides):
+		var a: float = TAU * float(i) / float(sides)
+		low.append(Vector3(cos(a) * bottom_r, y0, sin(a) * bottom_r))
+		high.append(Vector3(cos(a) * top_r, y1, sin(a) * top_r))
+	for i in range(sides):
+		var j: int = (i + 1) % sides
+		_tri(st, high[i], low[i], low[j])
+		_tri(st, high[i], low[j], high[j])
+	st.index()
+	return st.commit()
+
+
 static func _box(parent: Node3D, pos: Vector3, size: Vector3, mat: Material) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
@@ -453,6 +695,10 @@ static var _GLOW: StandardMaterial3D = _make_glow(Color(0.95, 0.72, 0.36), Color
 ## Round 10 dress: gilt rays and studs on the obelisk, dark iron ring.
 static var _GILT: StandardMaterial3D = _make_mat(Color(0.80, 0.62, 0.28))
 static var _IRON: StandardMaterial3D = _make_mat(Color(0.24, 0.25, 0.27))
+## Round 12 atoll dress: pale mint / amber glassy salt crystals and dry reeds.
+static var _CRYSTAL_MINT: StandardMaterial3D = _make_crystal(Color(0.66, 0.88, 0.80), Color(0.34, 0.56, 0.48), 0.22)
+static var _CRYSTAL_AMBER: StandardMaterial3D = _make_crystal(Color(0.90, 0.74, 0.42), Color(0.60, 0.42, 0.18), 0.28)
+static var _REED: StandardMaterial3D = _make_mat(Color(0.68, 0.58, 0.36))
 
 
 static func _make_mat(c: Color) -> StandardMaterial3D:
@@ -466,6 +712,18 @@ static func _make_glow(c: Color, emission: Color, energy: float) -> StandardMate
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
 	m.roughness = 0.6
+	m.emission_enabled = true
+	m.emission = emission
+	m.emission_energy_multiplier = energy
+	return m
+
+
+## Glassy salt crystal: low roughness, a faint inner glow in its own tint.
+static func _make_crystal(c: Color, emission: Color, energy: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = 0.22
+	m.metallic = 0.08
 	m.emission_enabled = true
 	m.emission = emission
 	m.emission_energy_multiplier = energy
