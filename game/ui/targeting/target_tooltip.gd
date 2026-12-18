@@ -118,6 +118,10 @@ func _on_target_acquired(target: TargetingScript.TargetInfo) -> void:
 	# Render on acquisition: without this the card showed the build-time
 	# placeholders ("Target" / "Lv.1") until the next target_updated.
 	_refresh_tooltip()
+	# The HUD's own target frame owns the readout in every world that mounts
+	# the HUD; this legacy card would draw on top of it at the same slot.
+	if _hud_target_frame_present():
+		return
 	show()
 	tooltip_opened.emit()
 
@@ -607,10 +611,22 @@ func close_tooltip() -> void:
 	hide()
 	tooltip_closed.emit()
 
+## True when the HUD layer with its own TargetFrame is mounted. That frame is
+## the target readout; the legacy card stays hidden so two target plates never
+## draw over each other at the top-centre slot (measured live at 1280x720).
+func _hud_target_frame_present() -> bool:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return false
+	var hud := tree.root.find_child("HudLayer", true, false)
+	return hud != null and hud.find_child("TargetFrame", true, false) != null
+
 ## Pin the panel open. This used to append a SECOND copy of the whole header,
 ## info row, status row and action grid to the body on every call; the panel
 ## was already built once in _setup_ui, so pinning only refreshes it.
 func open_sticky() -> void:
+	if _hud_target_frame_present():
+		return
 	_is_sticky = true
 	show()
 	if _targetingmanager() != null:

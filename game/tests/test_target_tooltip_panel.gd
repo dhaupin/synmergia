@@ -408,6 +408,33 @@ func _leg_target_tooltip_card() -> void:
 		vp.queue_free()
 		await process_frame
 
+	# The HUD target frame owns the readout: with a HudLayer/TargetFrame in the
+	# tree the legacy card stays hidden (the two target plates used to draw
+	# over each other at the top-centre slot in the live 1280x720 frame).
+	var vp2 := _stage(Vector2(1280, 720))
+	var card2: Control = card_script.new()
+	card2.name = "TargetTooltip"
+	vp2.add_child(card2)
+	await _frames(3)
+	_check(not bool(card2.call("_hud_target_frame_present")),
+		"1280x720: a bare tree has no HUD target frame")
+	var hud_stub := Node.new()
+	hud_stub.name = "HudLayer"
+	var frame_stub := Control.new()
+	frame_stub.name = "TargetFrame"
+	hud_stub.add_child(frame_stub)
+	root.add_child(hud_stub)
+	await _frames(1)
+	_check(bool(card2.call("_hud_target_frame_present")),
+		"1280x720: a mounted HudLayer with a TargetFrame is detected")
+	card2.call("open_sticky")
+	await _frames(2)
+	_check(not card2.visible,
+		"1280x720: the legacy card stays hidden while the HUD target frame is mounted")
+	hud_stub.queue_free()
+	vp2.queue_free()
+	await _frames(2)
+
 
 ## ---------------------------------------------------------------------------
 ## Source laws: no raw colour / stylebox literals in the three files
@@ -434,6 +461,8 @@ func _leg_source_laws() -> void:
 	var acq_body := card_src.substr(acq_at, card_src.find("func _on_target_cleared", acq_at) - acq_at) if acq_at >= 0 else ""
 	_check(acq_body != "" and acq_body.contains("_refresh_tooltip()"),
 		"the tooltip refreshes its labels when a target is acquired", acq_body.strip_edges().substr(0, 60))
+	_check(acq_body.contains("_hud_target_frame_present()"),
+		"acquisition yields to the HUD target frame when it is mounted")
 	# UIManager must not show the card at game start: with no target it painted
 	# an empty card with the build-time placeholders over the HUD.
 	var um_src := FileAccess.get_file_as_string("res://core/ui/ui_manager.gd")
