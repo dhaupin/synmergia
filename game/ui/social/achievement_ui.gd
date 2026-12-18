@@ -439,9 +439,10 @@ func _create_achievement_row(ach: AchievementData, progress: Dictionary) -> Cont
 			rewards_vbox.add_child(xp_lbl)
 
 		if ach.title_reward != "":
+			var title_text := _title_reward_name(ach.title_reward)
 			var title_lbl := Label.new()
-			title_lbl.text = "Title: %s" % ach.title_reward
-			title_lbl.tooltip_text = "Title: %s" % ach.title_reward
+			title_lbl.text = "Title: %s" % title_text
+			title_lbl.tooltip_text = "Title: %s" % title_text
 			title_lbl.custom_minimum_size.x = reward_w
 			title_lbl.clip_text = true
 			title_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -450,6 +451,20 @@ func _create_achievement_row(ach: AchievementData, progress: Dictionary) -> Cont
 			rewards_vbox.add_child(title_lbl)
 
 	return panel
+
+## A title reward is shown by the name the Titles pane uses ("Bloodletter"),
+## not its raw id ("first_blood"). The saved id is the lookup key; a title this
+## host cannot resolve falls back to the id with underscores turned into spaces
+## so the row still reads as words.
+func _title_reward_name(title_id: String) -> String:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree != null and tree.root != null:
+		var ts: Node = tree.root.get_node_or_null("TitleService")
+		if ts != null and ts.has_method("get_title"):
+			var data = ts.get_title(title_id)
+			if data != null and str(data.get("display_name")) != "":
+				return str(data.get("display_name"))
+	return title_id.replace("_", " ")
 
 func _update_stats(unlocked: int, total: int, shown: int = -1) -> void:
 	var stats: Label = get_node_or_null("Panel/Main/Stats")
