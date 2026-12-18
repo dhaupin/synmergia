@@ -19,6 +19,12 @@ const WorldRegistry = preload("res://core/frame/srv/world_registry.gd")
 const FerrySchedule = preload("res://core/frame/srv/ferry_schedule.gd")
 
 const WINDOW_HOURS: Array[String] = ["00-06", "06-12", "12-18", "18-24"]
+## The first column of a window row: one fixed width, so the four ranges
+## line up whether the row carries the gold "Now" marker or not.
+const HOURS_COLUMN_W: float = 76.0
+## The shared drag-scroll body (touch + mouse drag, the palette scrollbar):
+## the page carried a bare ScrollContainer, the one body that did not wear it.
+const DragScroll = preload("res://ui/components/drag_scroll.gd")
 
 var _day_label: Label
 var _rows: VBoxContainer
@@ -63,11 +69,9 @@ func _setup_content() -> void:
 	# The almanac is a long page (four windows, lore, moon, sailing, acts,
 	# three actions). One scroll body keeps the 520x620 board inside the
 	# 1280x720 frame instead of growing past its bottom edge.
-	var page := ScrollContainer.new()
+	var page := DragScroll.new()
 	page.name = "AlmanacScroll"
 	page.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	page.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	UIStyles.dress_scrollbar(page)
 	main.add_child(page)
 	# Reserve the scrollbar's lane so long rows do not clip under the bar.
 	var gutter := MarginContainer.new()
@@ -81,32 +85,35 @@ func _setup_content() -> void:
 	body.add_theme_constant_override("separation", UIStyles.space("sm"))
 	gutter.add_child(body)
 
+	# The first page carries the same heading as the other three: the day
+	# line alone under the title read as a caption with no section.
+	body.add_child(_section_heading("The Windows", "WindowsHeading"))
 	_day_label = Label.new()
-	_day_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	_day_label.name = "DayLabel"
+	_day_label.theme_type_variation = "CaptionLabel"
 	body.add_child(_day_label)
 
-	body.add_child(HSeparator.new())
-
 	_rows = VBoxContainer.new()
+	_rows.name = "WindowRows"
 	_rows.add_theme_constant_override("separation", UIStyles.space("sm"))
 	body.add_child(_rows)
 
 	body.add_child(HSeparator.new())
 
-	_lore_label = Label.new()
-	_lore_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_lore_label.custom_minimum_size.y = 84
-	_lore_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	# The lore wraps and takes only the height it needs: the old 84 px floor
+	# left a blank block under a one-line "The sky is quiet.".
+	_lore_label = _line("", UIStyles.COLORS.text_secondary)
+	_lore_label.name = "LoreLabel"
 	body.add_child(_lore_label)
 
 	body.add_child(HSeparator.new())
 
-	_door_label = Label.new()
-	_door_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_door_label = _line("", UIStyles.COLORS.text_primary)
+	_door_label.name = "DoorLabel"
 	body.add_child(_door_label)
 
-	_blessed_label = Label.new()
-	_blessed_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_blessed_label = _line("", UIStyles.COLORS.text_primary)
+	_blessed_label.name = "BlessedLabel"
 	body.add_child(_blessed_label)
 
 	body.add_child(HSeparator.new())
@@ -115,9 +122,7 @@ func _setup_content() -> void:
 	# page that has been blank since forever". It reads the lattice
 	# live at open/refresh -- where the moon is, how the sky aligns,
 	# when the next window opens.
-	_moon_title = Label.new()
-	_moon_title.text = "-- The Moon Page --"
-	_moon_title.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	_moon_title = _section_heading("The Moon Page", "MoonHeading")
 	body.add_child(_moon_title)
 
 	_moon_rows = VBoxContainer.new()
@@ -130,9 +135,7 @@ func _setup_content() -> void:
 	# sailing page"): the ferry's own declaration, read live -- when
 	# the next boat casts off and how long the crossing takes. Closed
 	# form off the Concord day, like the moon: chart and dock agree.
-	var sail_title := Label.new()
-	sail_title.text = "-- The Sailing Page --"
-	sail_title.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	var sail_title := _section_heading("The Sailing Page", "SailingHeading")
 	body.add_child(sail_title)
 
 	_sail_rows = VBoxContainer.new()
@@ -142,21 +145,17 @@ func _setup_content() -> void:
 	body.add_child(HSeparator.new())
 
 	# Concord Chronicle (labs/prd-psy.md section 5): the acts and
-	# chapters the tribe has recorded. Scrollable so long acts do not
-	# push the buttons off the panel.
-	var acts_label := Label.new()
-	acts_label.text = "-- The Concord Chronicle --"
-	acts_label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+	# chapters the tribe has recorded. The whole page already scrolls, so
+	# the list sits straight in the body: it used to ride a second, 118 px
+	# scroll box nested inside the page scroll (two scroll laws for one page).
+	var acts_label := _section_heading("The Concord Chronicle", "ChronicleHeading")
 	body.add_child(acts_label)
 
-	var acts_scroll := preload("res://ui/components/drag_scroll.gd").new()
-	acts_scroll.custom_minimum_size = Vector2(0, 118)
-	acts_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	body.add_child(acts_scroll)
 	_acts_rows = VBoxContainer.new()
+	_acts_rows.name = "ActsRows"
 	_acts_rows.add_theme_constant_override("separation", UIStyles.space("xs"))
 	_acts_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	acts_scroll.add_child(_acts_rows)
+	body.add_child(_acts_rows)
 
 	body.add_child(HSeparator.new())
 
@@ -164,22 +163,60 @@ func _setup_content() -> void:
 	# window from anywhere (the almanac is your far-gaze). This is the
 	# same truth the Concord Stone records -- remote players pay the
 	# same tribal price (one gaze per window).
-	_watch_btn = Button.new()
-	_watch_btn.text = "Watch the sky"
-	_watch_btn.tooltip_text = "Record your observation of the current window (works wherever the almanac opens)"
+	# The three actions share one footer row in the panel's button families:
+	# the forward verb is the green PrimaryButton, the Chronicle shelf the
+	# gold GoldButton and Refresh the quiet GhostButton. They were three bare
+	# stock Buttons stacked full-width down the page.
+	var actions := HBoxContainer.new()
+	actions.name = "AlmanacActions"
+	actions.add_theme_constant_override("separation", UIStyles.space("sm"))
+	body.add_child(actions)
+
+	_watch_btn = create_accessible_button("Watch the sky",
+		"Record your observation of the current window (works wherever the almanac opens)")
+	_watch_btn.name = "WatchButton"
+	_watch_btn.theme_type_variation = "PrimaryButton"
 	_watch_btn.pressed.connect(_on_watch_pressed)
-	body.add_child(_watch_btn)
+	actions.add_child(_watch_btn)
 
-	_chronicle_btn = Button.new()
-	_chronicle_btn.text = "Open the Chronicle"
-	_chronicle_btn.tooltip_text = "Read the acts and chapters the tribe has recorded (J)"
+	_chronicle_btn = create_accessible_button("Open the Chronicle",
+		"Read the acts and chapters the tribe has recorded (J)")
+	_chronicle_btn.name = "ChronicleButton"
+	_chronicle_btn.theme_type_variation = "GoldButton"
 	_chronicle_btn.pressed.connect(_on_chronicle_pressed)
-	body.add_child(_chronicle_btn)
+	actions.add_child(_chronicle_btn)
 
-	_refresh_btn = Button.new()
-	_refresh_btn.text = "Watch the sky again"
+	_refresh_btn = create_accessible_button("Refresh",
+		"Re-read the windows, the moon page and the sailing page")
+	_refresh_btn.name = "RefreshButton"
+	_refresh_btn.theme_type_variation = "GhostButton"
 	_refresh_btn.pressed.connect(refresh)
-	body.add_child(_refresh_btn)
+	actions.add_child(_refresh_btn)
+
+
+## One section heading for the almanac's four pages: the same gold and the same
+## rung on every one. The Moon and Sailing pages were muted body text wrapped
+## in "--" dashes while the Chronicle was gold, so one page carried three
+## heading styles.
+func _section_heading(text: String, node_name: String) -> Label:
+	var label := Label.new()
+	label.name = node_name
+	label.text = text
+	label.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
+	label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+	return label
+
+
+## A wrapped body line. The window, moon and sailing rows were plain Labels
+## with no wrap, so a long sign name or route drew past its column to the
+## panel edge and under the scroll bar. Every dynamic line wraps to the page.
+func _line(text: String, color: Color) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.add_theme_color_override("font_color", color)
+	return label
 
 
 ## Hand off to the dedicated Chronicle reader (J): the almanac block
@@ -244,27 +281,52 @@ func refresh() -> void:
 	_day_label.text = "Day %d -- the Concord watches four windows" % day
 
 	for child in _rows.get_children():
+		_rows.remove_child(child)
 		child.queue_free()
 
 	for i in SignService.WINDOWS_PER_DAY:
 		var row := HBoxContainer.new()
+		row.name = "WindowRow_%d" % i
+		row.add_theme_constant_override("separation", UIStyles.space("sm"))
 		var hours := Label.new()
-		hours.custom_minimum_size.x = 76
+		# A caption column: the range is a label, not body copy competing
+		# with the sign sentence for the same weight.
+		hours.name = "WindowHours"
+		hours.theme_type_variation = "CaptionLabel"
+		hours.custom_minimum_size.x = HOURS_COLUMN_W
 		hours.text = WINDOW_HOURS[i] if i < WINDOW_HOURS.size() else "??"
-		var marker := "  <- now" if i == cur_win else ""
 		var sign_name := _sign_name_for(day, i)
 		var glyph_text: String = str(glyphs[i]) if i < glyphs.size() else "?"
 		var glyph_label := Label.new()
+		glyph_label.name = "WindowGlyph"
+		# The sentence wraps in its own column. It used to be one unwrapped
+		# Label with the marker appended: the longest row ("The Wandering
+		# Grove ... <- now") ran from the hours column to the panel edge and
+		# drew over the scroll bar (1280x720 frame).
+		glyph_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		glyph_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		if glyph_text == "?":
 			# Rumor: count without revealing.
 			var obs := _observer_count_for(day, i)
-			glyph_label.text = "sign of %s -- glyph unknown (%d watching)%s" % [sign_name, obs, marker]
+			glyph_label.text = "sign of %s -- glyph unknown (%d watching)" % [sign_name, obs]
 			glyph_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 		else:
-			glyph_label.text = "%s -- glyph '%s'%s" % [sign_name, glyph_text, marker]
+			glyph_label.text = "%s -- glyph '%s'" % [sign_name, glyph_text]
 			glyph_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 		row.add_child(hours)
 		row.add_child(glyph_label)
+		if i == cur_win:
+			# The current window is a gold caption chip at the row's end.
+			# Inside the sentence it sat after the wrap point, so it was the
+			# first thing lost when the row ran out of room.
+			var now_label := Label.new()
+			now_label.name = "NowMarker"
+			now_label.text = "Now"
+			now_label.theme_type_variation = "CaptionLabel"
+			now_label.size_flags_horizontal = Control.SIZE_SHRINK_END
+			now_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			now_label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+			row.add_child(now_label)
 		_rows.add_child(row)
 
 	# Lore block: current window's Sign (only what's already public).
@@ -339,25 +401,18 @@ func refresh() -> void:
 				continue
 			var recorded: int = ActsService.get_recorded_chapters(str(aid)).size()
 			var total: int = act.get_chapter_count()
-			var act_line := Label.new()
 			if recorded >= total and total > 0:
-				act_line.text = "%s -- complete" % str(act.display_name)
-				act_line.add_theme_color_override("font_color", UIStyles.COLORS.success)
+				_acts_rows.add_child(_line("%s -- complete" % str(act.display_name), UIStyles.COLORS.success))
 			else:
-				act_line.text = act.get_summary(recorded)
-				act_line.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
-			act_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			_acts_rows.add_child(act_line)
+				_acts_rows.add_child(_line(act.get_summary(recorded), UIStyles.COLORS.text_primary))
 			for view in ActsService.get_act_chapter_views(str(aid)):
-				var ch_line := Label.new()
-				ch_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				if view.recorded:
-					ch_line.text = view.get_record_line()
-					ch_line.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+					_acts_rows.add_child(_line(view.get_record_line(), UIStyles.COLORS.text_secondary))
 				else:
-					ch_line.text = "%d. [not yet recorded]" % int(view.index)
-					ch_line.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-				_acts_rows.add_child(ch_line)
+					_acts_rows.add_child(_line("%d. [not yet recorded]" % int(view.index), UIStyles.COLORS.text_secondary))
+	# An empty shelf says so instead of leaving a heading over blank space.
+	if _acts_rows.get_child_count() == 0:
+		_acts_rows.add_child(_line("No act is recorded yet. Watch the sky to open the first chapter.", UIStyles.COLORS.text_secondary))
 
 
 ## The moon page rows (S16.5). The moon's declaration carries its own
@@ -374,61 +429,50 @@ func _refresh_moon_page(day: int) -> void:
 	var reg = _moon_registry()
 	var moon = reg.get_world("moon") if reg != null else null
 	if reg == null or moon == null:
-		var missing := Label.new()
-		missing.text = "The moon is not on any chart."
-		missing.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-		_moon_rows.add_child(missing)
+		_moon_rows.add_child(_line("The moon is not on any chart.", UIStyles.COLORS.text_secondary))
 		return
 	var main_w = reg.get_world("main")
 	var epoch: float = _moon_epoch_days()
 
 	# Where is it: closed-form orbit position (meters, world frame).
 	var pos: Vector3 = WorldRegistry.orbit_position(moon, epoch)
-	var pos_row := Label.new()
-	if pos == Vector3.ZERO:
-		pos_row.text = "The pale stone does not move."
-	else:
-		pos_row.text = "The pale stone stands %.0f km out, on its %.1f-day walk." % [pos.length() / 1000.0, float(moon.orbit_period_days)]
-	pos_row.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
-	_moon_rows.add_child(pos_row)
+	var pos_text := "The pale stone does not move."
+	if pos != Vector3.ZERO:
+		pos_text = "The pale stone stands %.0f km out, on its %.1f-day walk." % [pos.length() / 1000.0, float(moon.orbit_period_days)]
+	_moon_rows.add_child(_line(pos_text, UIStyles.COLORS.text_primary))
 
 	# The sky alignment (the Gate's window law reads the same number).
 	var fav: float = WorldRegistry.window_favorability(main_w, moon, epoch)
-	var fav_row := Label.new()
+	var fav_text := ""
+	var fav_color: Color = UIStyles.COLORS.text_secondary
 	if fav <= 0.25:
-		fav_row.text = "The sky aligns (%.0f%%) -- the gate will take you." % [(1.0 - fav) * 100.0]
-		fav_row.add_theme_color_override("font_color", UIStyles.COLORS.success)
+		fav_text = "The sky aligns (%.0f%%) -- the gate will take you." % [(1.0 - fav) * 100.0]
+		fav_color = UIStyles.COLORS.success
 	elif fav >= 0.75:
-		fav_row.text = "The sky is against it (%.0f%% aligned)." % [(1.0 - fav) * 100.0]
-		fav_row.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+		fav_text = "The sky is against it (%.0f%% aligned)." % [(1.0 - fav) * 100.0]
+		fav_color = UIStyles.COLORS.text_secondary
 	else:
-		fav_row.text = "The sky leans your way (%.0f%% aligned) -- soon." % [(1.0 - fav) * 100.0]
-		fav_row.add_theme_color_override("font_color", UIStyles.COLORS.warning)
-	_moon_rows.add_child(fav_row)
+		fav_text = "The sky leans your way (%.0f%% aligned) -- soon." % [(1.0 - fav) * 100.0]
+		fav_color = UIStyles.COLORS.warning
+	_moon_rows.add_child(_line(fav_text, fav_color))
 
 	# The next window (same search the Gate's refusal message uses).
 	var next_e: float = WorldRegistry.next_transfer_window(main_w, moon, epoch, 0.25)
-	var next_row := Label.new()
+	var next_text := "No window opens within the chart's horizon."
+	var next_color: Color = UIStyles.COLORS.text_secondary
 	if next_e >= 0.0:
 		var days_ahead: float = maxf(next_e - epoch, 0.0)
 		var day_of: int = day + int(ceil(days_ahead))
-		next_row.text = "Next favorable window: Day %d (%.1f days out)." % [day_of, days_ahead]
-		next_row.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	else:
-		next_row.text = "No window opens within the chart's horizon."
-		next_row.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	_moon_rows.add_child(next_row)
+		next_text = "Next favorable window: Day %d (%.1f days out)." % [day_of, days_ahead]
+		next_color = UIStyles.COLORS.accent_gold
+	_moon_rows.add_child(_line(next_text, next_color))
 
 	# The mystery hook (prd-multiworld sec 4): the page has been blank
 	# since forever; the lore is the moon's own declaration. One day
 	# someone fills it -- the chart already tells them when to go.
 	var lore := str(moon.lore).strip_edges()
 	if lore != "":
-		var lore_row := Label.new()
-		lore_row.text = lore
-		lore_row.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		lore_row.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-		_moon_rows.add_child(lore_row)
+		_moon_rows.add_child(_line(lore, UIStyles.COLORS.text_secondary))
 
 
 ## The moon page's registry: lazy, per-panel, frame primitive.
@@ -460,37 +504,20 @@ func _refresh_sailing_page(day: int) -> void:
 		child.queue_free()
 	var ferries := _sail_ferries()
 	if ferries.is_empty():
-		var none := Label.new()
-		none.text = "The tide table is blank. No ferry runs a schedule yet."
-		none.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-		_sail_rows.add_child(none)
+		_sail_rows.add_child(_line("The tide table is blank. No ferry runs a schedule yet.", UIStyles.COLORS.text_secondary))
 		return
 	# EVERY scheduled vessel gets its own block (the Pans Runner
 	# taught the page its lesson: one row per ferry, the scan order
 	# never decides which run exists for the chart).
 	for ferry in ferries:
-		var route_row := Label.new()
-		route_row.text = "%s: %s (%d cast-offs a day)" % [str(ferry["name"]), str(ferry["route"]), int(ferry["per_day"])]
-		route_row.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
-		_sail_rows.add_child(route_row)
-		var cross_row := Label.new()
-		cross_row.text = "The crossing takes %.0f minutes -- the current does the rowing." % [float(ferry["cross_h"]) * 60.0]
-		cross_row.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-		_sail_rows.add_child(cross_row)
+		_sail_rows.add_child(_line("%s: %s (%d cast-offs a day)" % [str(ferry["name"]), str(ferry["route"]), int(ferry["per_day"])], UIStyles.COLORS.text_primary))
+		_sail_rows.add_child(_line("The crossing takes %.0f minutes -- the current does the rowing." % [float(ferry["cross_h"]) * 60.0], UIStyles.COLORS.text_secondary))
 		var dep: Dictionary = ferry["dep"]
-		var dep_row := Label.new()
 		if bool(dep.get("departing", false)):
-			dep_row.text = "CASTING OFF NOW -- be on the dock."
-			dep_row.add_theme_color_override("font_color", UIStyles.COLORS.success)
+			_sail_rows.add_child(_line("CASTING OFF NOW -- be on the dock.", UIStyles.COLORS.success))
 		else:
-			dep_row.text = "Next cast-off: Day %d, %.2f h into the day (%.1f h from now)." % [day + int(dep.get("day_offset", 0)), float(dep.get("hour", 0.0)), float(dep.get("in_h", 0.0))]
-			dep_row.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-		_sail_rows.add_child(dep_row)
-	var law_row := Label.new()
-	law_row.text = "The first ride always takes the water. After that, the wake remembers you."
-	law_row.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	law_row.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	_sail_rows.add_child(law_row)
+			_sail_rows.add_child(_line("Next cast-off: Day %d, %.2f h into the day (%.1f h from now)." % [day + int(dep.get("day_offset", 0)), float(dep.get("hour", 0.0)), float(dep.get("in_h", 0.0))], UIStyles.COLORS.accent_gold))
+	_sail_rows.add_child(_line("The first ride always takes the water. After that, the wake remembers you.", UIStyles.COLORS.text_secondary))
 
 
 ## The scheduled ferries: every vehicle that declares a route + a

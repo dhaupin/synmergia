@@ -222,6 +222,13 @@ static func build(data: UIThemeData = null) -> Theme:
 	# minimap zoom. One dark trough, a gold filled track and a gold knob.
 	_install_slider(theme, data)
 
+	# --- Scrollbars ---------------------------------------------------------
+	# ScrollContainer and ScrollBar had NO theme entries: every list that
+	# overflows (the Settings form, the vault grid, the expanded menu) drew
+	# Godot's stock pale pill beside our dark panels (live 1280x720 frames,
+	# 2026-12-17). One thin dark trough and a palette grabber on both bars.
+	_install_scrollbars(theme, data)
+
 	# --- Input -------------------------------------------------------------
 	var field := _flat(surface.darkened(0.24), border.darkened(0.08), 1, radius)
 	field.set_content_margin_all(data.space("sm"))
@@ -340,6 +347,28 @@ static func _install_slider(theme: Theme, data: UIThemeData) -> void:
 	theme.set_icon("grabber", "HSlider", UIStyles.make_slider_grabber("normal"))
 	theme.set_icon("grabber_highlight", "HSlider", UIStyles.make_slider_grabber("highlight"))
 	theme.set_icon("grabber_disabled", "HSlider", UIStyles.make_slider_grabber("disabled"))
+
+## A scrollbar is a trough plus a grabber. The trough's content margins ARE
+## the bar's thickness (xs each side = 8 px), so the thumb stays slim beside
+## a panel; the thumb is the palette slate, lighter on hover and gold while
+## pressed -- the one accent a grabbed control carries everywhere else.
+static func _install_scrollbars(theme: Theme, data: UIThemeData) -> void:
+	var radius := data.radius("sm")
+	var thin := float(data.space("xs"))
+	var trough := _flat(UIStyles.COLORS.background.darkened(0.25), Color.TRANSPARENT, 0, radius)
+	trough.content_margin_left = thin
+	trough.content_margin_right = thin
+	trough.content_margin_top = thin
+	trough.content_margin_bottom = thin
+	var grabber := _flat(UIStyles.COLORS.border.darkened(0.05), Color.TRANSPARENT, 0, radius)
+	var grabber_hi := _flat(UIStyles.COLORS.border.lightened(0.12), Color.TRANSPARENT, 0, radius)
+	var grabber_down := _flat(UIStyles.COLORS.accent_gold, Color.TRANSPARENT, 0, radius)
+	for type_name in ["VScrollBar", "HScrollBar"]:
+		theme.set_stylebox("scroll", type_name, trough)
+		theme.set_stylebox("scroll_focus", type_name, trough)
+		theme.set_stylebox("grabber", type_name, grabber)
+		theme.set_stylebox("grabber_highlight", type_name, grabber_hi)
+		theme.set_stylebox("grabber_pressed", type_name, grabber_down)
 
 static func _install_button_variation(theme: Theme, type_name: String, bg: Color,
 		hover_bg: Color, pressed_bg: Color, font_color: Color, data: UIThemeData,

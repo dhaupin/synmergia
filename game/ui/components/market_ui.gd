@@ -23,8 +23,21 @@ func _market() -> Node:
 
 
 ## The board's authored box. Named, because the SEAT below is graded against it.
+## 560 (was 540): the SellHint gate line adds one caption row to the empty
+## board, which pushed the proceeds row 7 px past the body and opened a
+## scrollbar on a board that fits. The extra 20 px keeps the empty state whole.
 const PANEL_W: float = 620.0
-const PANEL_H: float = 540.0
+const PANEL_H: float = 560.0
+
+## The sell gate (pass-6 law: a gold action that cannot work is disabled and
+## says why, instead of answering the press with a red refusal). One reason
+## per cause, shown on the hint line and the button's tooltip.
+const SELL_EMPTY_REASON: String = "Your bag is empty. Nothing to list."
+const SELL_BOUND_REASON: String = "Bound items cannot be sold."
+const COLLECT_EMPTY_REASON: String = "No gold is waiting for you yet."
+const STATUS_DEFAULT: String = "Choose something to buy, or list a spare."
+const LIST_ACCESSIBLE: String = "Offer the chosen item at this price"
+const COLLECT_ACCESSIBLE: String = "Take the gold your sales have earned"
 
 
 func _ready() -> void:
@@ -72,6 +85,8 @@ var _results_head: Label
 var _mine_head: Label
 var _proceeds: Label
 var _collect_btn: Button
+var _list_btn: Button
+var _sell_hint: Label
 
 
 func _setup_content() -> void:
@@ -159,9 +174,12 @@ func _setup_content() -> void:
 
 	_status = Label.new()
 	_status.name = "MarketStatus"
-	_status.text = "Choose something to buy, or list a spare."
+	_status.text = STATUS_DEFAULT
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	# The status line IS the result sentence (bought, listed, refused): mark it
+	# a polite live region so a screen reader hears what the service answered.
+	UIStyles.set_live_region(_status, UIStyles.LIVE_POLITE)
 	page.add_child(_status)
 
 	page.add_child(HSeparator.new())
@@ -194,18 +212,31 @@ func _setup_content() -> void:
 	_bag_pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	UIStyles.apply_accessibility(_bag_pick, "Item to sell",
 		"The bag item you are offering at your price.")
+	_bag_pick.item_selected.connect(_on_bag_selected)
 	sell_row.add_child(_bag_pick)
 	_qty = _spin(1, 999, 1, "Quantity")
+	_qty.name = "QtySpin"
 	sell_row.add_child(_labeled_spin("Qty", _qty))
 	# The price ceiling is seven digits (1,000,000): the 72 px box cut the high
 	# prices off, so the price box asks for the extra width.
 	_price = _spin(1, 1000000, 25, "Price in gold", 96.0)
+	_price.name = "PriceSpin"
 	sell_row.add_child(_labeled_spin("Price (g)", _price))
-	var list_btn := create_accessible_button("List it", "Offer the chosen item at this price")
-	list_btn.name = "ListButton"
-	list_btn.theme_type_variation = "GoldButton"
-	list_btn.pressed.connect(_on_list_pressed)
-	sell_row.add_child(list_btn)
+	_list_btn = create_accessible_button("List it", LIST_ACCESSIBLE)
+	_list_btn.name = "ListButton"
+	_list_btn.theme_type_variation = "GoldButton"
+	_list_btn.pressed.connect(_on_list_pressed)
+	sell_row.add_child(_list_btn)
+	# The gate's sentence: visible only while the sell form cannot work, so the
+	# disabled gold button always has a reason on screen (a tooltip alone is a
+	# mouse-only answer, and a touch player never sees one).
+	_sell_hint = Label.new()
+	_sell_hint.name = "SellHint"
+	_sell_hint.theme_type_variation = "CaptionLabel"
+	_sell_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_sell_hint.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	_sell_hint.visible = false
+	page.add_child(_sell_hint)
 
 	# --- your listings ----------------------------------------------------
 	_mine_head = Label.new()
@@ -245,9 +276,9 @@ func _style_section_heading(label: Label) -> void:
 
 ## A compact centered card for an empty list. The title names the state and
 ## the hint gives the next step, the same shape Guild and Party use.
-func _make_empty_card(title_text: String, hint_text: String) -> PanelContainer:
+func _make_empty_card(title_text: String, hint_text: String, node_name: String = "EmptyState") -> PanelContainer:
 	var card := PanelContainer.new()
-	card.name = "EmptyState"
+	card.name = node_name
 	card.theme_type_variation = "CardPanel"
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -302,6 +333,7 @@ func _on_open() -> void:
 	# theme's boxless controls.
 	_inherit_window_theme()
 	_seat_in_canvas()
+	_reset_status()
 	refresh()
 	# The refreshed rows decide the body's minimum height, so the board is re-seated
 	# once the content exists (a deferred seat, the shape the list panes use).
@@ -337,10 +369,10 @@ func refresh() -> void:
 		var search_text := query.strip_edges()
 		if search_text.is_empty():
 			_results.add_child(_make_empty_card("No listings yet",
-				"List a spare item below to open the market."))
+				"List a spare item below to open the market.", "ResultsEmpty"))
 		else:
 			_results.add_child(_make_empty_card("No matches",
-				"Nothing for sale matches \"%s\". Try another name." % search_text))
+				"Nothing for sale matches \"%s\". Try another name." % search_text, "ResultsEmpty"))
 	for row in rows:
 		_results.add_child(_listing_row(row))
 	var mine: Array = svc.my_posts(_player_id)
@@ -350,8 +382,10 @@ func refresh() -> void:
 		else:
 			_mine_head.text = "Your listings (%d)" % mine.size()
 	if mine.is_empty():
-		_my_posts.add_child(_make_empty_card("No listings yet",
-			"Use the sell form above to offer a spare item for sale."))
+		# A different title from the buy list's card: two identical "No listings
+		# yet" cards stacked read as one state repeated, not two empty lists.
+		_my_posts.add_child(_make_empty_card("You have no listings",
+			"Use the sell form above to offer a spare item for sale.", "MineEmpty"))
 	for row in mine:
 		_my_posts.add_child(_mine_row(row))
 	var owed: int = int(svc.proceeds_for(_player_id))
@@ -364,6 +398,11 @@ func refresh() -> void:
 			_proceeds.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	if _collect_btn != null:
 		_collect_btn.disabled = owed <= 0
+		# A disabled Collect says why on hover and to a screen reader: the empty
+		# purse is a state, not a press that failed.
+		var collect_reason: String = "" if owed > 0 else COLLECT_EMPTY_REASON
+		_collect_btn.tooltip_text = collect_reason
+		UIStyles.apply_accessibility(_collect_btn, COLLECT_ACCESSIBLE, collect_reason, _collect_btn.focus_mode)
 	_refresh_bag(svc)
 
 
@@ -375,12 +414,56 @@ func _refresh_bag(svc: Node) -> void:
 	if _bag_rows.is_empty():
 		_bag_pick.add_item("Your bag is empty")
 		_bag_pick.set_item_disabled(0, true)
+		_bag_pick.select(0)
+		_apply_sell_gate()
 		return
-	for row in _bag_rows:
+	# The picker opens on the first item you CAN list: a bound item at index 0
+	# used to be the default selection, so the form offered it and the press
+	# answered with a bound refusal.
+	var first_listable: int = -1
+	for i in range(_bag_rows.size()):
+		var row: Dictionary = _bag_rows[i]
 		var label_text := "%s x%d" % [str(row["name"]), int(row["held"])]
 		_bag_pick.add_item(label_text)
-		if bool(row["bound"]):
-			_bag_pick.set_item_disabled(_bag_pick.item_count - 1, true)
+		if bool(row.get("bound", false)):
+			_bag_pick.set_item_disabled(i, true)
+		elif first_listable < 0:
+			first_listable = i
+	if first_listable >= 0:
+		_bag_pick.select(first_listable)
+		# select() does not emit item_selected, so the ceiling is set here too.
+		_on_bag_selected(first_listable)
+	else:
+		_apply_sell_gate()
+
+
+## A picked bag row sets the quantity ceiling to what you HOLD: the box used to
+## stay at 999 whatever the stack was, so the only feedback was a refusal.
+func _on_bag_selected(index: int) -> void:
+	if _qty != null and index >= 0 and index < _bag_rows.size():
+		var held: int = maxi(1, int(_bag_rows[index].get("held", 1)))
+		_qty.max_value = held
+		_qty.value = clampf(_qty.value, 1.0, float(held))
+	_apply_sell_gate()
+
+
+## The one reader of the sell gate. A disabled gold action always carries its
+## reason in the hint line (on screen), the tooltip and the spoken description.
+func _apply_sell_gate() -> void:
+	var reason: String = ""
+	if _bag_rows.is_empty():
+		reason = SELL_EMPTY_REASON
+	else:
+		var index: int = _bag_pick.selected if _bag_pick != null else -1
+		if index < 0 or index >= _bag_rows.size() or bool(_bag_rows[index].get("bound", false)):
+			reason = SELL_BOUND_REASON
+	if _list_btn != null:
+		_list_btn.disabled = reason != ""
+		_list_btn.tooltip_text = reason
+		UIStyles.apply_accessibility(_list_btn, LIST_ACCESSIBLE, reason, _list_btn.focus_mode)
+	if _sell_hint != null:
+		_sell_hint.text = reason
+		_sell_hint.visible = reason != ""
 
 
 ## One BUY row: name, quantity, price, seller, and a button that buys.
@@ -409,12 +492,16 @@ func _listing_row(row: Dictionary) -> Control:
 	line.add_child(price)
 
 	var seller := Label.new()
-	seller.text = str(row["seller_name"])
+	seller.text = "by %s" % str(row["seller_name"])
 	seller.clip_text = true
 	seller.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	seller.custom_minimum_size.x = 72.0
 	seller.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	seller.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	# A bare name beside a price read as a second item column; "by" names the
+	# column, and the tooltip carries the full name the 72 px box may clip.
+	seller.mouse_filter = Control.MOUSE_FILTER_PASS
+	seller.tooltip_text = "Sold by %s" % str(row["seller_name"])
 	line.add_child(seller)
 
 	var buy_btn := create_accessible_button("Buy", "Buy %s for %d gold" % [str(row["item_name"]), int(row["price"])])
@@ -453,13 +540,6 @@ func _mine_row(row: Dictionary) -> Control:
 	cancel_btn.pressed.connect(_on_cancel_pressed.bind(str(row["id"])))
 	line.add_child(cancel_btn)
 	return line
-
-
-func _muted(text: String) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	return label
 
 
 func _clear(box: Node) -> void:
@@ -522,6 +602,16 @@ func _show(answer: Dictionary) -> void:
 	var ok := bool(answer.get("ok", false))
 	_status.add_theme_color_override("font_color",
 		UIStyles.COLORS.success if ok else UIStyles.COLORS.error)
+
+
+## A fresh open starts on the neutral sentence and the muted ink: the last
+## action's green or red sentence used to survive a close and greet the next
+## open as if it had just happened.
+func _reset_status() -> void:
+	if _status == null:
+		return
+	_status.text = STATUS_DEFAULT
+	_status.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 
 
 ## The test's read path: the row count the panel currently shows.

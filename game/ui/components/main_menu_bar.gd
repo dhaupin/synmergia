@@ -50,6 +50,11 @@ var _base_chip_font: int = 0
 var _base_row_font: int = 0
 ## Guards `_apply_frame_law` against the RESIZED notification it causes itself.
 var _applying_frame: bool = false
+## The open/close tween of the expanded panel. One owner: a second open or
+## close (M, then Escape inside 0.15 s) kills the old tween first, or the stale
+## open tween keeps writing `offset_top` after the close and the panel rests on
+## the open seat while closed.
+var _panel_tween: Tween = null
 
 ## A row is one 48 px touch target (the same floor the bar's chips use).
 ##
@@ -159,6 +164,15 @@ static func panel_seat(inset: Vector4, chip: float) -> Vector2:
 	var offsets: Vector4 = bar_offsets(inset, chip)
 	return Vector2(PANEL_INSET + inset.x, offsets.w + PANEL_GAP)
 
+## The bar's inner row seat: inset on BOTH sides by the display's safe area, so
+## the Setup chip never sits under a landscape notch. The old expression
+## `view - left + right - 16` started at a flat 8 and ADDED the right inset to
+## the width (a 10 px side notch pushed the row 10 px past the safe edge).
+static func row_seat(inset: Vector4, view_w: float, chip: float) -> Rect2:
+	var x: float = PANEL_INSET + inset.x
+	var w: float = maxf(280.0, view_w - inset.x - inset.z - PANEL_INSET * 2.0)
+	return Rect2(x, 0.0, w, chip)
+
 ## Apply the two laws to this bar: the safe inset on every side and the tap
 ## floor on every chip and row. Idempotent, and a no-op before the tree.
 func _apply_frame_law() -> void:
@@ -189,8 +203,9 @@ func _apply_frame_law() -> void:
 	# of reaching the right edge. Seating it here keeps it true on every resize.
 	var row_node: Control = get_node_or_null("MainMenuBar") as Control
 	if row_node != null:
-		row_node.position = Vector2(8.0, 0.0)
-		row_node.size = Vector2(maxf(280.0, get_viewport_rect().size.x - inset.x + inset.z - 16.0), chip)
+		var row_box: Rect2 = row_seat(inset, get_viewport_rect().size.x, chip)
+		row_node.position = row_box.position
+		row_node.size = row_box.size
 	_applying_frame = false
 
 func _setup_accessibility() -> void:
@@ -294,14 +309,78 @@ static func menu_cap(viewport_h: float, top: float, row_h: float = ROW_HEIGHT) -
 	var below: float = maxf(one_row, viewport_h - top - UIStyles.space("md"))
 	return maxf(one_row, minf(viewport_h * MENU_CANVAS_SHARE, below))
 
-## A list's height, snapped DOWN to whole rows when it has to scroll. A
-## content shorter than the cap keeps its own height (no invented gap).
-static func list_height(content_h: float, row_h: float, cap: float) -> float:
+## Where the expanded panel REALLY sits: the seat law above, never the live
+## `offset_top` (which the open/close tween is moving). The list cap read the
+## live offset: the closed seat is 8 px higher, so a notched display solved a
+## different list height closed than open.
+func _panel_seat_y() -> float:
+	return panel_seat(UIStyles.safe_insets(), chip_size()).y
+
+## The row buttons the list DRAWS. A hidden row (Admin/Debug for a normal
+## player) is not a child the container lays out, so it must not widen the
+## panel or count toward the list's height.
+func _visible_rows() -> Array:
+	var rows: Array = []
+	if _menu_items == null or not is_instance_valid(_menu_items):
+		return rows
+	for child in _menu_items.get_children():
+		if child is Button and (child as Button).visible:
+			rows.append(child)
+	return rows
+
+## The heights, in order, of every child the list draws (rows AND separators).
+func _visible_child_heights() -> Array:
+	var heights: Array = []
+	if _menu_items == null or not is_instance_valid(_menu_items):
+		return heights
+	for child in _menu_items.get_children():
+		if child is Control and (child as Control).visible:
+			heights.append((child as Control).get_combined_minimum_size().y)
+	return heights
+
+## The full drawn height of the list's visible children, gaps included.
+func _list_content_height() -> float:
+	var heights: Array = _visible_child_heights()
+	var total: float = 0.0
+	for h in heights:
+		total += float(h)
+	if heights.size() > 1:
+		total += float(heights.size() - 1) * UIStyles.space("xs")
+	return total
+
+## A scrolling list's height: the bottom edge of the last child that fits
+## ENTIRELY under the cap, plus the gap below it while more children wait.
+## `heights` are the VISIBLE children's own heights in order. The old law
+## snapped to whole multiples of the row height: with the rows' 4 px xs
+## separation, a 1024x600 canvas cut 12 px into the ninth row and drew a sliver
+## of the next control at the list's bottom edge. Walking the real heights ends
+## the cut in a gap or on the exact bottom edge of a row, never inside one.
+## A list shorter than the cap keeps its own height (no invented gap); a first
+## child taller than the cap is clipped to the cap, so one card still shows.
+static func list_height_for(heights: Array, gap: float, cap: float) -> float:
 	var limit: float = maxf(0.0, cap)
-	if content_h <= limit or row_h <= 0.0:
-		return maxf(0.0, minf(content_h, limit))
-	var rows: int = maxi(1, int(floor(limit / row_h)))
-	return minf(float(rows) * row_h, limit)
+	if heights.is_empty():
+		return 0.0
+	var gap_v: float = maxf(0.0, gap)
+	var y: float = 0.0
+	var bottom: float = 0.0
+	var more: bool = false
+	for i in heights.size():
+		var h: float = maxf(0.0, float(heights[i]))
+		if i > 0:
+			y += gap_v
+		if y + h <= limit + 0.001:
+			bottom = y + h
+			y = bottom
+			more = i + 1 < heights.size()
+		else:
+			more = true
+			break
+	if bottom <= 0.0:
+		return minf(maxf(0.0, float(heights[0])), limit)
+	if more:
+		bottom = minf(bottom + gap_v, limit)
+	return bottom
 
 ## Re-size every built row and the panel from their own labels.
 func _refit_rows() -> void:
@@ -315,7 +394,8 @@ func _refit_rows() -> void:
 			var fit: float = row_fit_width(btn)
 			btn.custom_minimum_size = Vector2(fit, height)
 			btn.clip_text = false
-			rows.append(btn)
+			if btn.visible:
+				rows.append(btn)
 	var w: float = panel_width_for(rows)
 	if _expanded_panel != null and is_instance_valid(_expanded_panel):
 		_expanded_panel.custom_minimum_size = Vector2(w, _expanded_panel.custom_minimum_size.y)
@@ -334,14 +414,9 @@ func _apply_list_cap() -> void:
 		return
 	if not is_inside_tree():
 		return
-	var height: float = row_height()
-	var content_h: float = 0.0
-	for child in _menu_items.get_children():
-		if child is Control:
-			content_h += child.get_combined_minimum_size().y
-	content_h += maxf(0.0, _menu_items.get_child_count() - 1) * UIStyles.space("xs")
-	var cap: float = menu_cap(get_viewport_rect().size.y, _expanded_panel.offset_top, height)
-	_expanded_scroll.custom_minimum_size.y = list_height(content_h, height, cap)
+	var cap: float = menu_cap(get_viewport_rect().size.y, _panel_seat_y(), row_height())
+	_expanded_scroll.custom_minimum_size.y = list_height_for(
+		_visible_child_heights(), UIStyles.space("xs"), cap)
 
 func _check_permissions() -> void:
 	if GameManager and GameManager.selected_character_data:
@@ -361,6 +436,9 @@ func _refresh_admin_debug_visibility() -> void:
 	for child in _menu_items.get_children():
 		if child.name.begins_with("menu_item_admin") or child.name.begins_with("menu_item_debug"):
 			child.visible = _is_admin_or_mod if child.name.begins_with("menu_item_admin") else _is_dev_mode
+	# The rows that just hid or appeared change the drawn height AND the widest
+	# drawn row: re-fit so the cap and the panel follow the real list.
+	_refit_rows()
 
 func _setup_ui() -> void:
 	var bar := HBoxContainer.new()
@@ -528,6 +606,11 @@ func _create_expanded_panel() -> void:
 	# exist (see `_refit_rows`); this floor is only what an empty menu needs.
 	_expanded_panel.custom_minimum_size = Vector2(MIN_MENU_W, 0)
 	_expanded_panel.focus_mode = Control.FOCUS_ALL
+	# Starts CLOSED and transparent: the panel used to be born visible at
+	# alpha 1 and `_ready` faded it out over 0.1 s, so the whole menu flashed on
+	# screen at world entry before its first frame settled.
+	_expanded_panel.visible = false
+	_expanded_panel.modulate.a = 0.0
 	_expanded_panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
 		_get_color("background_dark", Color(0.08, 0.08, 0.12, 0.98)),
 		_get_color("border_highlight", UIStyles.COLORS.border_highlight), 2, "lg", "xs"))
@@ -646,22 +729,19 @@ func _create_expanded_panel() -> void:
 	# the frame's own bottom edge) so it always fits under the bar; the frame's
 	# arrows appear only when the items actually overflow (short menus stay
 	# clean).
-	var item_heights := 0.0
-	for child in _menu_items.get_children():
-		if child is Control:
-			item_heights += child.get_combined_minimum_size().y
-	item_heights += maxf(0.0, _menu_items.get_child_count() - 1) * UIStyles.space("xs")
-	# The cap takes the canvas share AND the frame's own bottom edge, then
-	# snaps to whole rows: a list that ends on a half row cuts a glyph
-	# (round 77 pixel frame, the row under Bank/Vault).
-	var view_h: float = get_viewport_rect().size.y
+	# The cap takes the canvas share AND the frame's own bottom edge, measured
+	# from the SEAT law, then ends the cut on the bottom edge of the last whole
+	# child: a half row cuts a glyph (round 77 pixel frame, the row under
+	# Bank/Vault) and the old whole-48 snap cut 12 px into a row once the rows'
+	# xs separation was counted (1024x600).
+	var heights: Array = _visible_child_heights()
 	var row_h: float = row_height()
-	var max_menu_h: float = menu_cap(view_h, _expanded_panel.offset_top, row_h)
+	var max_menu_h: float = menu_cap(get_viewport_rect().size.y, _panel_seat_y(), row_h)
 	var scroll_frame: VBoxContainer = ScrollFrame.new()
 	scroll_frame.name = "MenuScroll"
 	scroll_frame.custom_minimum_size = Vector2(
-		scroll_width_for(_menu_items.get_children()),
-		list_height(item_heights, row_h, max_menu_h))
+		scroll_width_for(_visible_rows()),
+		list_height_for(heights, UIStyles.space("xs"), max_menu_h))
 	scroll_frame.set_content(_menu_items)
 	_expanded_panel.add_child(scroll_frame)
 	_expanded_scroll = scroll_frame
@@ -892,11 +972,23 @@ func _scroll_row_into_view(row: Control) -> void:
 		return
 	scroll.ensure_control_visible(row)
 
+## Kill the panel's running open/close tween so one animation owns it at a time.
+func _kill_panel_tween() -> void:
+	if _panel_tween != null and _panel_tween.is_valid():
+		_panel_tween.kill()
+	_panel_tween = null
+
 func show_expanded() -> void:
 	_is_expanded = true
 	# A rebind made since the menu was built must be true the next time the
 	# player looks at it.
 	refresh_hotkeys()
+	_kill_panel_tween()
+	# The seat comes from the law, never a literal: a notched display seats the
+	# panel lower than 76, and the old literal tween pulled it up over the notch.
+	var seat_y: float = _panel_seat_y()
+	_expanded_panel.offset_top = seat_y - PANEL_GAP
+	_expanded_panel.modulate.a = 0.0
 	_expanded_panel.visible = true
 	_menu_button.text = "X"
 	_menu_button.tooltip_text = "Close Main Menu (M)"
@@ -905,8 +997,9 @@ func show_expanded() -> void:
 
 	# Animate in
 	var tween := UIStyles.create_accessible_tween(self, 0.15)
+	_panel_tween = tween
 	tween.tween_property(_expanded_panel, "modulate:a", 1.0, 0.15)
-	tween.tween_property(_expanded_panel, "offset_top", 76, 0.15).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_property(_expanded_panel, "offset_top", seat_y, 0.15).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 func _focus_first_menu_item() -> void:
 	if not _menu_items or not _is_expanded:
@@ -923,16 +1016,24 @@ func _focus_first_menu_item() -> void:
 			break
 
 func hide_expanded() -> void:
+	# `_ready` calls this to seat a CLOSED menu. Without this guard the panel
+	# faded from alpha 1 for 0.1 s at boot (a flash of the whole menu) and the
+	# deferred focus grab took the keyboard from the world.
+	if not _is_expanded and not _expanded_panel.visible:
+		return
 	_is_expanded = false
 	_menu_button.text = "Menu"
 	_menu_button.tooltip_text = "Open Main Menu (M)"
 	# Return focus to menu button
 	call_deferred("_return_focus_to_menu_button")
 
+	_kill_panel_tween()
+	var closed_y: float = _panel_seat_y() - PANEL_GAP
 	var tween := UIStyles.create_accessible_tween(self, 0.1)
+	_panel_tween = tween
 	tween.tween_property(_expanded_panel, "modulate:a", 0.0, 0.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tween.tween_callback(func(): _expanded_panel.visible = false)
-	tween.tween_property(_expanded_panel, "offset_top", 68, 0.1)
+	tween.tween_property(_expanded_panel, "offset_top", closed_y, 0.1)
 
 func _return_focus_to_menu_button() -> void:
 	_menu_button.grab_focus()

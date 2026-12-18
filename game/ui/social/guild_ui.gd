@@ -26,6 +26,11 @@ var _pending_list: ItemList
 var _members_empty: CenterContainer
 var _members_info: Label
 var _pending_empty: CenterContainer
+var _invite_hint: Label
+var _guild_card: PanelContainer
+var _guild_title: Label
+var _guild_detail: Label
+var _guild_motd: Label
 var _invite_btn: Button
 var _create_btn: Button
 var _leave_btn: Button
@@ -181,9 +186,14 @@ func _on_open() -> void:
 ## final size, so the tap floor baked into the tab row can be larger than the
 ## glass needs. Re-read it on every open and resize (the bank's law).
 func _refresh_floor_sizes() -> void:
-	if _tab_row == null or not is_instance_valid(_tab_row):
-		return
-	_tab_row.custom_minimum_size.y = maxf(TAB_MIN, UIStyles.tap_floor())
+	var floor_h: float = maxf(TAB_MIN, UIStyles.tap_floor())
+	if _tab_row != null and is_instance_valid(_tab_row):
+		_tab_row.custom_minimum_size.y = floor_h
+	# Every action is a tap target: the button itself carries the floor (the
+	# theme's button pad alone draws a ~36 unit control).
+	for btn in [_invite_btn, _create_btn, _leave_btn]:
+		if btn != null and is_instance_valid(btn):
+			(btn as Button).custom_minimum_size.y = floor_h
 
 func _on_viewport_resized() -> void:
 	if not visible:
@@ -191,6 +201,8 @@ func _on_viewport_resized() -> void:
 	_refresh_floor_sizes()
 
 ## A centered empty card instead of a lone line at the top of a blank list.
+## `_set_empty_copy` rewrites the two lines when the same card must speak for
+## two different states (the Invites tab with and without a guild).
 func _make_empty_state(title_text: String, hint_text: String) -> CenterContainer:
 	var center := CenterContainer.new()
 	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -205,18 +217,56 @@ func _make_empty_state(title_text: String, hint_text: String) -> CenterContainer
 	box.add_theme_constant_override("separation", int(UIStyles.space("xs")))
 	card.add_child(box)
 	var title := Label.new()
+	title.name = "EmptyTitle"
 	title.text = title_text
 	UIStyles.apply_panel_title(title)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
 	var hint := Label.new()
+	hint.name = "EmptyHint"
 	hint.text = hint_text
 	hint.theme_type_variation = "CaptionLabel"
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	box.add_child(hint)
 	return center
+
+## One empty card, two states: rewrite its title and hint in place.
+func _set_empty_copy(center: CenterContainer, title_text: String, hint_text: String) -> void:
+	if center == null:
+		return
+	var title := center.find_child("EmptyTitle", true, false) as Label
+	var hint := center.find_child("EmptyHint", true, false) as Label
+	if title != null:
+		title.text = title_text
+	if hint != null:
+		hint.text = hint_text
+
+## THE ONE SECTION HEADING (the Settings pane's law): the gold accent at the
+## body rung. The Invites and Settings tabs used a muted label at the default
+## body size, so a section title read like a caption above its own list.
+func _add_section_heading(parent: VBoxContainer, text: String) -> Label:
+	var section := Label.new()
+	section.text = text
+	section.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+	section.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
+	parent.add_child(section)
+	return section
+
+## THE ONE STATUS LINE (the Bank pane's VaultStatus): a muted body-rung line
+## under a list, one sentence for the state, ellipsis-trimmed with the full
+## words in its tooltip.
+func _make_status_line(line_name: String) -> Label:
+	var label := Label.new()
+	label.name = line_name
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
+	label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	label.custom_minimum_size.y = 20.0
+	return label
 
 func _setup_members_tab() -> void:
 	var tab := Control.new()
@@ -239,10 +289,13 @@ func _setup_members_tab() -> void:
 	_members_empty.visible = false
 	vbox.add_child(_members_empty)
 
+	# The count under the roster is metadata: the CaptionLabel variation owns
+	# its size and muted colour, so no private font colour is painted here.
 	_members_info = Label.new()
+	_members_info.name = "MembersCount"
+	_members_info.theme_type_variation = "CaptionLabel"
 	_members_info.text = ""
 	_members_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_members_info.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	vbox.add_child(_members_info)
 
 func _setup_invites_tab() -> void:
@@ -253,13 +306,11 @@ func _setup_invites_tab() -> void:
 	_page_boxes.append(tab)
 
 	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", int(UIStyles.space("sm")))
 	tab.add_child(vbox)
 	vbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	var label := Label.new()
-	label.text = "Pending Invites"
-	label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	vbox.add_child(label)
+	_add_section_heading(vbox, "Pending Invites")
 
 	_pending_list = ItemList.new()
 	_pending_list.custom_minimum_size.y = 150
@@ -272,6 +323,9 @@ func _setup_invites_tab() -> void:
 	_pending_empty.visible = false
 	vbox.add_child(_pending_empty)
 
+	_invite_hint = _make_status_line("InviteHint")
+	vbox.add_child(_invite_hint)
+
 	var btn_row := HBoxContainer.new()
 	vbox.add_child(btn_row)
 
@@ -282,6 +336,10 @@ func _setup_invites_tab() -> void:
 	_invite_btn.pressed.connect(_on_invite_player)
 	btn_row.add_child(_invite_btn)
 
+## The Settings tab used to be a heading over two buttons: an officer could not
+## see the guild's name, tag, leader or message of the day anywhere in the pane.
+## A summary card above the actions shows the guild you are in, and says what to
+## do instead when you are in none.
 func _setup_settings_tab() -> void:
 	var tab := Control.new()
 	tab.name = "Settings"
@@ -290,23 +348,48 @@ func _setup_settings_tab() -> void:
 	_page_boxes.append(tab)
 
 	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", int(UIStyles.space("sm")))
 	tab.add_child(vbox)
 	vbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	var label := Label.new()
-	label.text = "Guild settings"
-	label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	vbox.add_child(label)
+	_add_section_heading(vbox, "Guild settings")
+
+	_guild_card = PanelContainer.new()
+	_guild_card.name = "GuildSummary"
+	_guild_card.theme_type_variation = "CardPanel"
+	_guild_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vbox.add_child(_guild_card)
+	var card_box := VBoxContainer.new()
+	card_box.add_theme_constant_override("separation", int(UIStyles.space("xs")))
+	_guild_card.add_child(card_box)
+	_guild_title = Label.new()
+	_guild_title.name = "GuildName"
+	_guild_title.text = "Not in a guild"
+	UIStyles.apply_panel_title(_guild_title)
+	_guild_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	card_box.add_child(_guild_title)
+	_guild_detail = Label.new()
+	_guild_detail.name = "GuildDetail"
+	_guild_detail.theme_type_variation = "CaptionLabel"
+	_guild_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	card_box.add_child(_guild_detail)
+	_guild_motd = Label.new()
+	_guild_motd.name = "GuildMotd"
+	_guild_motd.theme_type_variation = "CaptionLabel"
+	_guild_motd.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	card_box.add_child(_guild_motd)
 
 	_create_btn = Button.new()
 	_create_btn.text = "Create Guild"
 	_create_btn.theme_type_variation = "PrimaryButton"
+	_create_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_create_btn.pressed.connect(_on_create_guild)
 	vbox.add_child(_create_btn)
 
 	_leave_btn = Button.new()
 	_leave_btn.text = "Leave Guild"
 	_leave_btn.theme_type_variation = "DangerButton"
+	_leave_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_leave_btn.pressed.connect(_on_leave_guild)
 	vbox.add_child(_leave_btn)
 
@@ -319,6 +402,7 @@ func _in_guild() -> bool:
 func _refresh_all() -> void:
 	_refresh_members()
 	_refresh_invites()
+	_refresh_summary()
 	var in_guild: bool = _in_guild()
 	if _create_btn:
 		_create_btn.disabled = in_guild
@@ -361,8 +445,13 @@ func _refresh_invites() -> void:
 		return
 	_pending_list.clear()
 	if not _in_guild():
+		# The same card, narrated for a player in no guild: the old copy told
+		# them to invite someone to "this guild" while Invite was locked.
 		_pending_list.visible = false
 		_pending_empty.visible = true
+		_set_empty_copy(_pending_empty, "No guild yet",
+			"Join or create a guild before inviting players.")
+		_set_hint(_invite_hint, "")
 		return
 
 	var guild_data: Dictionary = _guild_svc().get_player_guild(_player_id)
@@ -374,6 +463,50 @@ func _refresh_invites() -> void:
 		_pending_list.add_item("Invite: %s" % player_name)
 	_pending_list.visible = not invites.is_empty()
 	_pending_empty.visible = invites.is_empty()
+	_set_empty_copy(_pending_empty, "No pending invites",
+		"Invite a player to this guild to see them here.")
+	_set_hint(_invite_hint, "" if invites.is_empty()
+		else "Invited players stay listed here until they answer.")
+
+## One status line, one sentence: the words and the tooltip never disagree.
+func _set_hint(label: Label, text: String) -> void:
+	if label == null:
+		return
+	label.text = text
+	label.tooltip_text = text
+
+## The Settings tab's summary card: who the guild is when you are in one, and
+## what to do when you are in none.
+func _refresh_summary() -> void:
+	if _guild_title == null or _guild_card == null:
+		return
+	if not _in_guild():
+		_guild_title.text = "Not in a guild"
+		_guild_detail.text = "Create a guild to lead your own, or ask a leader for an invite."
+		_guild_motd.text = ""
+		_guild_motd.visible = false
+		return
+	var guild_data: Dictionary = _guild_svc().get_player_guild(_player_id)
+	var guild_name: String = str(guild_data.get("name", "Guild"))
+	var guild_tag: String = str(guild_data.get("tag", ""))
+	var members: Array = _guild_svc().get_guild_members(str(guild_data.get("id", "")))
+	var leader := ""
+	for member in members:
+		var member_data: Dictionary = member
+		if str(member_data.get("rank", "")) == "Guildmaster":
+			leader = str(member_data.get("name", ""))
+			break
+	var shown_name: String = guild_name
+	if guild_tag != "":
+		shown_name = "%s [%s]" % [guild_name, guild_tag]
+	_guild_title.text = shown_name
+	var detail := "%d member%s" % [members.size(), "" if members.size() == 1 else "s"]
+	if leader != "":
+		detail += " - Leader: %s" % leader
+	_guild_detail.text = detail
+	_guild_motd.visible = true
+	var motd: String = str(guild_data.get("motd", ""))
+	_guild_motd.text = ("Message of the day: %s" % motd) if motd != "" else "No message of the day set."
 
 ## Name and tag in one modal: the panel had no way to start a guild at all,
 ## so a new player saw a locked Invite button and an empty roster.
