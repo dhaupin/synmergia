@@ -372,6 +372,14 @@ func _leg_target_tooltip_card() -> void:
 		var pr: Rect2 = panel.get_global_rect()
 		_check(pr.size.x > 0.0 and pr.size.y > 0.0, "%s: the card draws a real panel" % label, str(pr))
 		_check(_inside(pr, canvas), "%s: the pinned card stays inside the canvas (it used to end at y 860)" % label, str(pr))
+		# The card lives in the top-centre target slot: under the compass strip
+		# and clear of the minimap column (top-right). A top-right anchor put it
+		# straight over the minimap in the 1280x720 live frame.
+		_check(pr.position.y >= 100.0,
+			"%s: the card starts below the compass strip (top %.1f)" % [label, pr.position.y])
+		var map_column := Rect2(canvas.size.x - 220.0, 0.0, 220.0, 300.0)
+		_check(not pr.intersects(map_column),
+			"%s: the card clears the minimap column (card %s, map %s)" % [label, str(pr), str(map_column)])
 		var body := card.get("_vbox") as Control
 		var headers := 0
 		if body != null:

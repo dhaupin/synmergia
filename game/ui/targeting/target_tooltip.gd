@@ -178,13 +178,17 @@ func _apply_panel_style(border: Color) -> void:
 func _setup_ui() -> void:
 	_panel = PanelContainer.new()
 	_panel.name = "Panel"
-	# Anchored to the TOP-RIGHT corner and growing down from a fixed top edge:
-	# the old centre-right anchor with a +500 bottom offset ran the panel to
-	# y 860 on a 720 px canvas -- off the screen by its whole lower half.
-	_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_panel.offset_left = -320
+	# TOP CENTRE, growing down from a fixed top edge: the slot the HUD's target
+	# frame owns (x 440..840, y 108..308 at 1280x720, the compass strip ends at
+	# y 100). The old centre-right anchor with a +500 bottom offset ran the
+	# panel off the screen (y 860 on 720 px); the top-RIGHT corner put the card
+	# straight over the minimap column, measured in the 1280x720 live frame.
+	_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_panel.grow_vertical = Control.GROW_DIRECTION_END
+	_panel.offset_left = -155
+	_panel.offset_right = 155
 	_panel.offset_top = 108
-	_panel.offset_right = -10
 	_panel.offset_bottom = 108
 	_panel.z_index = 1000
 	_panel.modulate = Color.WHITE
