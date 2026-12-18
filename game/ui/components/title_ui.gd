@@ -4,6 +4,14 @@ class_name TitleUI
 
 const TitleData = preload("res://core/schemas/title_data.gd")
 
+## The empty state, one title and one next step (the same words the character
+## sheet's Titles tab uses, split the way every other empty card is).
+const EMPTY_TITLES_TITLE := "No titles unlocked yet"
+const EMPTY_TITLES_HINT := "Earn titles through deeds and achievements."
+## The one status line's neutral sentences.
+const STATUS_PICK := "Select Equip on a title to wear it as a prefix or a suffix."
+const STATUS_NO_TITLES := "Titles you earn show up here."
+
 ## Runtime autoload lookups (script-mode-safe; the bare identifiers
 ## fail compile when autoloads are absent -- script mode has no autoloads).
 func _titleservice() -> Node:
@@ -39,16 +47,32 @@ var _suffix_color_btn: Button
 ## equipped the button used to stay enabled and toast "Prefix title unequipped".
 var _prefix_unequip_btn: Button
 var _suffix_unequip_btn: Button
-var _titles_list: ItemList
+## The unlocked titles are row buttons inside one DragScroll body. They used to
+## be an ItemList wrapped in a DragScroll: an inner list that owns its own
+## scrollbar inside a scroll body is a nested scroller (the character sheet's
+## Titles tab named the same defect), and an ItemList row cannot carry the
+## caption or the tap-floor Equip button the other panes' rows carry.
+var _titles_rows: VBoxContainer
 var _titles_scroll: Control
 var _titles_empty: CenterContainer
 var _preview_label: Label
+var _status_label: Label
 
 func _ready() -> void:
 	super._ready()
 	set_title("Titles")
-	set_panel_size(Vector2(500, 450))
+	set_panel_size(Vector2(520, 500))
 	_refresh()
+
+## The one section heading (the Market and Blacksmith law): the accent gold at
+## the label rung. "Preview" and "Unlocked Titles" used to paint the gold on a
+## bare default-size label, so a section title read at body size.
+func _heading(text: String) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
+	label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+	return label
 
 func _setup_content() -> void:
 	var panel := get_panel()
@@ -58,6 +82,7 @@ func _setup_content() -> void:
 	var main: VBoxContainer = panel.get_node_or_null("Main")
 	if not main:
 		return
+	main.add_theme_constant_override("separation", UIStyles.space("sm"))
 
 	# Preview section
 	var preview_section := _create_preview_section()
@@ -76,136 +101,267 @@ func _setup_content() -> void:
 	var list_section := _create_titles_list_section()
 	main.add_child(list_section)
 
+	# The status line (the Market / Bank / Housing law): one sentence that says
+	# what to do, what just happened, or why it did not. A toast was the only
+	# answer before, and a toast is gone before a slow reader sees it.
+	_status_label = _make_status_line()
+	main.add_child(_status_label)
+	_set_status(STATUS_NO_TITLES)
+
 func _create_preview_section() -> VBoxContainer:
 	var section := VBoxContainer.new()
 	section.name = "PreviewSection"
+	section.add_theme_constant_override("separation", UIStyles.space("xs"))
+	section.add_child(_heading("Preview"))
 
-	var title := Label.new()
-	title.text = "Preview"
-	title.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	section.add_child(title)
+	# The sample name rides a CardPanel: the same raised plate the empty cards
+	# and the Market rows sit on, so the preview reads as a nameplate sample
+	# rather than a loose line of text.
+	var card := PanelContainer.new()
+	card.name = "PreviewCard"
+	card.theme_type_variation = "CardPanel"
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	section.add_child(card)
 
 	_preview_label = Label.new()
 	_preview_label.name = "PreviewLabel"
 	_preview_label.text = UIStyles.PREVIEW_BASE_NAME
+	_preview_label.tooltip_text = UIStyles.PREVIEW_BASE_NAME
 	_preview_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	# A long prefix+suffix name wraps inside the pane instead of running past
-	# the board's right edge.
+	_preview_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	# One line, ellipsized, full name on hover. An autowrap label measures its
+	# height at width 0 before the first layout pass (the Blacksmith board's
+	# 777 px first-paint blowup); a nameplate sample must never grow the board.
 	_preview_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_preview_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_preview_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_preview_label.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
-	section.add_child(_preview_label)
+	card.add_child(_preview_label)
 
 	return section
 
 func _create_equipped_section() -> HBoxContainer:
 	var section := HBoxContainer.new()
 	section.name = "EquippedSection"
-
-	# Prefix slot
-	var prefix_box := VBoxContainer.new()
-	prefix_box.name = "PrefixBox"
-	var prefix_title := Label.new()
-	prefix_title.text = "Prefix"
-	prefix_title.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	prefix_box.add_child(prefix_title)
-
-	_equipped_prefix_label = Label.new()
-	_equipped_prefix_label.name = "PrefixLabel"
-	_equipped_prefix_label.text = UIStyles.EMPTY_TEXT
-	_equipped_prefix_label.add_theme_color_override("font_color", UIStyles.COLORS.text_disabled)
-	prefix_box.add_child(_equipped_prefix_label)
-
-	_prefix_color_btn = Button.new()
-	_prefix_color_btn.text = "Color"
-	_prefix_color_btn.pressed.connect(_on_prefix_color_clicked)
-	prefix_box.add_child(_prefix_color_btn)
-
-	_prefix_unequip_btn = Button.new()
-	_prefix_unequip_btn.text = "Unequip"
-	_prefix_unequip_btn.disabled = true
-	_prefix_unequip_btn.pressed.connect(_on_unequip_prefix)
-	prefix_box.add_child(_prefix_unequip_btn)
-
-	section.add_child(prefix_box)
-
-	# Spacer
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	section.add_child(spacer)
-
-	# Suffix slot
-	var suffix_box := VBoxContainer.new()
-	suffix_box.name = "SuffixBox"
-	var suffix_title := Label.new()
-	suffix_title.text = "Suffix"
-	suffix_title.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	suffix_box.add_child(suffix_title)
-
-	_equipped_suffix_label = Label.new()
-	_equipped_suffix_label.name = "SuffixLabel"
-	_equipped_suffix_label.text = UIStyles.EMPTY_TEXT
-	_equipped_suffix_label.add_theme_color_override("font_color", UIStyles.COLORS.text_disabled)
-	suffix_box.add_child(_equipped_suffix_label)
-
-	_suffix_color_btn = Button.new()
-	_suffix_color_btn.text = "Color"
-	_suffix_color_btn.pressed.connect(_on_suffix_color_clicked)
-	suffix_box.add_child(_suffix_color_btn)
-
-	_suffix_unequip_btn = Button.new()
-	_suffix_unequip_btn.text = "Unequip"
-	_suffix_unequip_btn.disabled = true
-	_suffix_unequip_btn.pressed.connect(_on_unequip_suffix)
-	suffix_box.add_child(_suffix_unequip_btn)
-
-	section.add_child(suffix_box)
-
+	section.add_theme_constant_override("separation", UIStyles.space("md"))
+	section.add_child(_create_slot_box("prefix"))
+	section.add_child(_create_slot_box("suffix"))
 	return section
+
+## One worn-title slot: a caption, the equipped value (or the one empty word)
+## and the two buttons in one tap-floor row. The buttons used to be bare
+## `Button.new()` in the default style, one above the other; now they are the
+## ghost family from the theme, each with an own accessible name and tooltip.
+func _create_slot_box(slot: String) -> VBoxContainer:
+	var is_prefix: bool = slot == "prefix"
+	var cap_text: String = "Prefix" if is_prefix else "Suffix"
+	var box := VBoxContainer.new()
+	box.name = "PrefixBox" if is_prefix else "SuffixBox"
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", UIStyles.space("xs"))
+
+	var caption := Label.new()
+	caption.text = cap_text
+	caption.theme_type_variation = "CaptionLabel"
+	box.add_child(caption)
+
+	var value := Label.new()
+	value.name = "PrefixLabel" if is_prefix else "SuffixLabel"
+	value.text = UIStyles.EMPTY_TEXT
+	value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	value.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	value.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
+	value.add_theme_color_override("font_color", UIStyles.COLORS.text_disabled)
+	box.add_child(value)
+
+	var row := HBoxContainer.new()
+	row.name = "PrefixActions" if is_prefix else "SuffixActions"
+	row.add_theme_constant_override("separation", UIStyles.space("xs"))
+	box.add_child(row)
+
+	var color_btn := create_accessible_button("Color", "Pick the colour your title shows in.")
+	color_btn.name = "PrefixColorBtn" if is_prefix else "SuffixColorBtn"
+	color_btn.theme_type_variation = "GhostButton"
+	color_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	color_btn.custom_minimum_size.y = UIStyles.tap_floor()
+	UIStyles.apply_accessibility(color_btn, "%s title colour" % cap_text,
+		"Pick the colour your title shows in.")
+	if is_prefix:
+		color_btn.pressed.connect(_on_prefix_color_clicked)
+	else:
+		color_btn.pressed.connect(_on_suffix_color_clicked)
+	row.add_child(color_btn)
+
+	var unequip_btn := create_accessible_button("Unequip", "No %s title is equipped." % slot)
+	unequip_btn.name = "PrefixUnequipBtn" if is_prefix else "SuffixUnequipBtn"
+	unequip_btn.theme_type_variation = "GhostButton"
+	unequip_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	unequip_btn.custom_minimum_size.y = UIStyles.tap_floor()
+	unequip_btn.disabled = true
+	if is_prefix:
+		unequip_btn.pressed.connect(_on_unequip_prefix)
+	else:
+		unequip_btn.pressed.connect(_on_unequip_suffix)
+	row.add_child(unequip_btn)
+
+	if is_prefix:
+		_equipped_prefix_label = value
+		_prefix_color_btn = color_btn
+		_prefix_unequip_btn = unequip_btn
+	else:
+		_equipped_suffix_label = value
+		_suffix_color_btn = color_btn
+		_suffix_unequip_btn = unequip_btn
+	return box
 
 func _create_titles_list_section() -> VBoxContainer:
 	var section := VBoxContainer.new()
 	section.name = "TitlesListSection"
 	section.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	section.add_theme_constant_override("separation", UIStyles.space("xs"))
 
-	var list_title := Label.new()
-	list_title.text = "Unlocked Titles"
-	list_title.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	section.add_child(list_title)
+	section.add_child(_heading("Unlocked Titles"))
 
 	var scroll := preload("res://ui/components/drag_scroll.gd").new()
+	scroll.name = "TitlesScroll"
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.custom_minimum_size.y = 72.0
 	section.add_child(scroll)
 	_titles_scroll = scroll
 
-	_titles_list = ItemList.new()
-	_titles_list.name = "TitlesList"
-	_titles_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_titles_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_titles_list.item_selected.connect(_on_title_selected)
-	scroll.add_child(_titles_list)
+	_titles_rows = VBoxContainer.new()
+	_titles_rows.name = "TitlesList"
+	_titles_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_titles_rows.add_theme_constant_override("separation", UIStyles.space("xs"))
+	scroll.set_content(_titles_rows)
 
-	# An empty roster says so instead of leaving a blank dark list; the hint
-	# tells a new hero how titles are earned.
+	# An empty roster says so in a centred card instead of leaving a blank dark
+	# list; the hint tells a new hero how titles are earned.
 	_titles_empty = CenterContainer.new()
 	_titles_empty.name = "TitlesEmpty"
 	_titles_empty.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_titles_empty.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_titles_empty.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var empty_lbl := Label.new()
-	empty_lbl.text = "No titles unlocked yet. Earn titles through deeds and achievements."
-	empty_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	# A wrapped label with width 0 collapses to one glyph per line inside a
-	# CenterContainer; give it the section's real text width.
-	empty_lbl.custom_minimum_size.x = 360.0
-	empty_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	empty_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
-	empty_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	_titles_empty.add_child(empty_lbl)
+	var empty_card := PanelContainer.new()
+	empty_card.name = "EmptyCard"
+	empty_card.theme_type_variation = "CardPanel"
+	empty_card.custom_minimum_size.x = 380.0
+	empty_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_titles_empty.add_child(empty_card)
+	var empty_box := VBoxContainer.new()
+	empty_box.add_theme_constant_override("separation", int(UIStyles.space("xs")))
+	empty_card.add_child(empty_box)
+	# Single-line labels (ellipsis + tooltip): an autowrap label measures its
+	# height at width 0 before the first layout and seats the board at the 92%
+	# cap instead of its authored size.
+	var empty_title := Label.new()
+	empty_title.name = "EmptyTitle"
+	empty_title.text = EMPTY_TITLES_TITLE
+	empty_title.tooltip_text = EMPTY_TITLES_TITLE
+	UIStyles.apply_panel_title(empty_title)
+	empty_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	empty_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	empty_box.add_child(empty_title)
+	var empty_hint := Label.new()
+	empty_hint.name = "EmptyHint"
+	empty_hint.text = EMPTY_TITLES_HINT
+	empty_hint.tooltip_text = EMPTY_TITLES_HINT
+	empty_hint.theme_type_variation = "CaptionLabel"
+	empty_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	empty_hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	empty_box.add_child(empty_hint)
 	_titles_empty.visible = false
 	section.add_child(_titles_empty)
 
 	return section
+
+## The one status line (the Bank pane's VaultStatus): a muted body-rung line
+## under the list, one sentence for the state, ellipsis-trimmed with the full
+## words in its tooltip, announced politely to screen readers.
+func _make_status_line() -> Label:
+	var label := Label.new()
+	label.name = "TitlesStatus"
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
+	label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	UIStyles.set_live_region(label, UIStyles.LIVE_POLITE)
+	return label
+
+func _set_status(text: String, tone: String = "neutral") -> void:
+	if _status_label == null or not is_instance_valid(_status_label):
+		return
+	_status_label.text = text
+	_status_label.tooltip_text = text
+	var ink: Color = UIStyles.COLORS.text_secondary
+	if tone == "ok":
+		ink = UIStyles.COLORS.success
+	elif tone == "error":
+		ink = UIStyles.COLORS.error
+	_status_label.add_theme_color_override("font_color", ink)
+
+## One unlocked title as a row: the name and what form it can wear on the left,
+## an Equip button at the tap floor on the right (the Housing and Mounts row
+## shape). The button opens the equip dialog; a title with no form at all is
+## disabled and says why.
+func _make_title_row(title: TitleData) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.name = "TitleRow_%s" % title.id
+	row.add_theme_constant_override("separation", UIStyles.space("sm"))
+
+	var forms: Array[String] = []
+	if title.has_prefix():
+		forms.append("prefix")
+	if title.has_suffix():
+		forms.append("suffix")
+
+	var text_col := VBoxContainer.new()
+	text_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text_col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	text_col.add_theme_constant_override("separation", 0)
+	row.add_child(text_col)
+
+	var name_label := Label.new()
+	name_label.name = "TitleName"
+	name_label.text = title.display_name
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	name_label.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
+	text_col.add_child(name_label)
+
+	var hint := Label.new()
+	hint.name = "TitleForms"
+	hint.theme_type_variation = "CaptionLabel"
+	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	hint.text = _forms_caption(forms)
+	hint.tooltip_text = title.description if title.description != "" else hint.text
+	text_col.add_child(hint)
+
+	var equip_btn := UIStyles.create_accessible_button("Equip",
+		"Equip %s" % title.display_name,
+		title.description if title.description != "" else "Choose this title as a prefix or a suffix.")
+	equip_btn.name = "Equip_%s" % title.id
+	equip_btn.theme_type_variation = "PrimaryButton"
+	equip_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	equip_btn.custom_minimum_size.y = UIStyles.tap_floor()
+	if forms.is_empty():
+		equip_btn.disabled = true
+		equip_btn.tooltip_text = "This title has no prefix or suffix form."
+		UIStyles.apply_accessibility(equip_btn, "Equip %s" % title.display_name, equip_btn.tooltip_text)
+	equip_btn.pressed.connect(_on_title_row_pressed.bind(title))
+	row.add_child(equip_btn)
+	return row
+
+func _forms_caption(forms: Array[String]) -> String:
+	if forms.is_empty():
+		return "No prefix or suffix form."
+	if forms.size() == 2:
+		return "Prefix and suffix title"
+	return "Prefix title" if forms[0] == "prefix" else "Suffix title"
 
 ## ============================================================================
 ## PUBLIC API
@@ -223,60 +379,64 @@ func _on_open() -> void:
 	_refresh()
 
 func _refresh() -> void:
-	if _player_id.is_empty():
-		_player_id = _titleservice().get_local_player_id()
+	var svc := _titleservice()
+	if _player_id.is_empty() and svc != null:
+		_player_id = svc.get_local_player_id()
 
-	if _player_id.is_empty():
+	if _player_id.is_empty() or svc == null:
 		return
 	# _setup_content bails early when the panel is not ready yet; the refresh
 	# helpers below dereference its nodes, so they must be guarded too.
-	if _titles_list == null or _preview_label == null:
+	if _titles_rows == null or _preview_label == null:
 		return
 
 	# Load unlocked titles
-	_unlocked_titles = _titleservice().get_unlocked_titles(_player_id)
+	_unlocked_titles = svc.get_unlocked_titles(_player_id)
 
 	# Update UI
 	_update_equipped_display()
 	_update_titles_list()
 	_update_preview()
+	_set_status(STATUS_PICK if not _unlocked_titles.is_empty() else STATUS_NO_TITLES)
 
 func _update_equipped_display() -> void:
 	# Labels are built lazily; this can run before they exist.
 	if _equipped_prefix_label == null or _equipped_suffix_label == null:
 		return
-	var prefix: TitleData = _titleservice().get_equipped_prefix(_player_id)
-	var suffix: TitleData = _titleservice().get_equipped_suffix(_player_id)
+	var svc := _titleservice()
+	if svc == null:
+		return
+	var prefix: TitleData = svc.get_equipped_prefix(_player_id)
+	var suffix: TitleData = svc.get_equipped_suffix(_player_id)
+	_show_slot(_equipped_prefix_label, _prefix_unequip_btn, prefix, "prefix")
+	_show_slot(_equipped_suffix_label, _suffix_unequip_btn, suffix, "suffix")
 
-	if prefix != null:
-		_equipped_prefix_label.text = "[%s]" % prefix.prefix_form
-		_equipped_prefix_label.add_theme_color_override("font_color", _ink())
-	else:
-		_equipped_prefix_label.text = UIStyles.EMPTY_TEXT
-		_equipped_prefix_label.add_theme_color_override("font_color", UIStyles.COLORS.text_disabled)
-
-	if suffix != null:
-		_equipped_suffix_label.text = suffix.suffix_form
-		_equipped_suffix_label.add_theme_color_override("font_color", _ink())
-	else:
-		_equipped_suffix_label.text = UIStyles.EMPTY_TEXT
-		_equipped_suffix_label.add_theme_color_override("font_color", UIStyles.COLORS.text_disabled)
-
-	if _prefix_unequip_btn != null and is_instance_valid(_prefix_unequip_btn):
-		_prefix_unequip_btn.disabled = prefix == null
-	if _suffix_unequip_btn != null and is_instance_valid(_suffix_unequip_btn):
-		_suffix_unequip_btn.disabled = suffix == null
+## One slot's readout, its ink (the saved title colour) and the Unequip gate:
+## the button is disabled while the slot is empty and its tooltip says why.
+func _show_slot(value: Label, unequip: Button, title: TitleData, slot: String) -> void:
+	var worn: bool = title != null
+	var shown: String = UIStyles.EMPTY_TEXT
+	if title != null:
+		shown = ("[%s]" % title.prefix_form) if slot == "prefix" else title.suffix_form
+	value.text = shown
+	value.tooltip_text = shown if worn else ""
+	value.add_theme_color_override("font_color", _ink() if worn else UIStyles.COLORS.text_disabled)
+	if unequip == null or not is_instance_valid(unequip):
+		return
+	unequip.disabled = not worn
+	var why: String = ("Clear the equipped %s title." % slot) if worn else ("No %s title is equipped." % slot)
+	unequip.tooltip_text = why
+	UIStyles.apply_accessibility(unequip, "Unequip %s title" % slot, why)
 
 func _update_titles_list() -> void:
-	_titles_list.clear()
+	if _titles_rows == null or not is_instance_valid(_titles_rows):
+		return
+	for child in _titles_rows.get_children():
+		_titles_rows.remove_child(child)
+		child.queue_free()
 
 	for title: TitleData in _unlocked_titles:
-		var display := title.display_name
-		if title.has_prefix():
-			display += " (Prefix)"
-		if title.has_suffix():
-			display += " (Suffix)"
-		_titles_list.add_item(display)
+		_titles_rows.add_child(_make_title_row(title))
 
 	var has_titles: bool = not _unlocked_titles.is_empty()
 	if _titles_empty != null and is_instance_valid(_titles_empty):
@@ -285,77 +445,109 @@ func _update_titles_list() -> void:
 		_titles_scroll.visible = has_titles
 
 func _update_preview() -> void:
+	if _preview_label == null:
+		return
+	var svc := _titleservice()
 	var base_name := UIStyles.PREVIEW_BASE_NAME
-	var prefix: TitleData = _titleservice().get_equipped_prefix(_player_id)
-	var suffix: TitleData = _titleservice().get_equipped_suffix(_player_id)
-
 	var full_name := base_name
-	if prefix != null:
-		full_name = "[%s] %s" % [prefix.prefix_form, full_name]
-	if suffix != null:
-		full_name = "%s, %s" % [full_name, suffix.suffix_form]
+	if svc != null:
+		var prefix: TitleData = svc.get_equipped_prefix(_player_id)
+		var suffix: TitleData = svc.get_equipped_suffix(_player_id)
+		if prefix != null:
+			full_name = "[%s] %s" % [prefix.prefix_form, full_name]
+		if suffix != null:
+			full_name = "%s, %s" % [full_name, suffix.suffix_form]
 
 	_preview_label.text = full_name
+	_preview_label.tooltip_text = full_name
 	_preview_label.add_theme_color_override("font_color", _ink())
 
 ## ============================================================================
 ## EVENT HANDLERS
 ## ============================================================================
 
-func _on_title_selected(index: int) -> void:
-	if index < 0 or index >= _unlocked_titles.size():
+func _on_title_row_pressed(title: TitleData) -> void:
+	if title == null:
 		return
-
-	var title: TitleData = _unlocked_titles[index]
 	_show_equip_dialog(title)
 
 func _show_equip_dialog(title: TitleData) -> void:
+	if title == null:
+		return
 	InteractionModal.show_content(self, title.display_name, title.description,
-		func(content: VBoxContainer, modal: Control) -> void:
-			var equip_hbox := HBoxContainer.new()
-			content.add_child(equip_hbox)
-			if title.has_prefix():
-				var prefix_btn := Button.new()
-				prefix_btn.text = "Equip as Prefix"
-				prefix_btn.custom_minimum_size = Vector2(0, 44)
-				prefix_btn.pressed.connect(func() -> void:
-					modal.close_modal()
-					_equip_title(title.id, "prefix")
-				)
-				equip_hbox.add_child(prefix_btn)
-			if title.has_suffix():
-				var suffix_btn := Button.new()
-				suffix_btn.text = "Equip as Suffix"
-				suffix_btn.custom_minimum_size = Vector2(0, 44)
-				suffix_btn.pressed.connect(func() -> void:
-					modal.close_modal()
-					_equip_title(title.id, "suffix")
-				)
-				equip_hbox.add_child(suffix_btn),
-		"", false)
+		_build_equip_dialog.bind(title), "", false)
+
+## The equip dialog's rows: one button per form the title can wear (green for
+## the prefix, gold for the suffix -- both in the theme's CTA families and at
+## the tap floor) or a caption saying the title wears no form at all.
+func _build_equip_dialog(content: VBoxContainer, modal: Control, title: TitleData) -> void:
+	var equip_hbox := HBoxContainer.new()
+	equip_hbox.name = "EquipActions"
+	equip_hbox.add_theme_constant_override("separation", UIStyles.space("sm"))
+	content.add_child(equip_hbox)
+	if title.has_prefix():
+		var prefix_btn := UIStyles.create_accessible_button("Equip as Prefix",
+			"Equip %s as your prefix title" % title.display_name,
+			"Your name shows as [%s] %s." % [title.prefix_form, UIStyles.PREVIEW_BASE_NAME])
+		prefix_btn.theme_type_variation = "PrimaryButton"
+		prefix_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		prefix_btn.custom_minimum_size.y = UIStyles.tap_floor()
+		prefix_btn.pressed.connect(func() -> void:
+			modal.close_modal()
+			_equip_title(title.id, "prefix")
+		)
+		equip_hbox.add_child(prefix_btn)
+	if title.has_suffix():
+		var suffix_btn := UIStyles.create_accessible_button("Equip as Suffix",
+			"Equip %s as your suffix title" % title.display_name,
+			"Your name shows as %s, %s." % [UIStyles.PREVIEW_BASE_NAME, title.suffix_form])
+		suffix_btn.theme_type_variation = "GoldButton"
+		suffix_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		suffix_btn.custom_minimum_size.y = UIStyles.tap_floor()
+		suffix_btn.pressed.connect(func() -> void:
+			modal.close_modal()
+			_equip_title(title.id, "suffix")
+		)
+		equip_hbox.add_child(suffix_btn)
+	if not title.has_prefix() and not title.has_suffix():
+		var no_forms := Label.new()
+		no_forms.name = "NoForms"
+		no_forms.text = "This title has no prefix or suffix form to equip."
+		no_forms.theme_type_variation = "CaptionLabel"
+		no_forms.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		equip_hbox.add_child(no_forms)
 
 func _equip_title(title_id: String, slot: String) -> void:
-	if _titleservice().equip(_player_id, title_id, slot):
-		show_notification("Title equipped!")
-		_refresh()
-	else:
+	var svc := _titleservice()
+	if svc == null or not svc.equip(_player_id, title_id, slot):
 		show_notification("Failed to equip title", false)
+		_set_status("Could not equip that title.", "error")
+		return
+	var title: TitleData = svc.get_title(title_id)
+	var shown: String = title.display_name if title != null else title_id
+	show_notification("Title equipped!")
+	_refresh()
+	_set_status("Equipped %s as your %s title." % [shown, slot], "ok")
 
 func _on_unequip_prefix() -> void:
 	# Only a slot that wears a title can clear it; the button is disabled while
 	# empty and this guard covers a stale press too.
-	if _titleservice().get_equipped_prefix(_player_id) == null:
+	var svc := _titleservice()
+	if svc == null or svc.get_equipped_prefix(_player_id) == null:
 		return
-	_titleservice().unequip(_player_id, "prefix")
+	svc.unequip(_player_id, "prefix")
 	show_notification("Prefix title unequipped")
 	_refresh()
+	_set_status("Prefix title unequipped.", "ok")
 
 func _on_unequip_suffix() -> void:
-	if _titleservice().get_equipped_suffix(_player_id) == null:
+	var svc := _titleservice()
+	if svc == null or svc.get_equipped_suffix(_player_id) == null:
 		return
-	_titleservice().unequip(_player_id, "suffix")
+	svc.unequip(_player_id, "suffix")
 	show_notification("Suffix title unequipped")
 	_refresh()
+	_set_status("Suffix title unequipped.", "ok")
 
 func _on_prefix_color_clicked() -> void:
 	_show_color_picker("prefix")
@@ -385,9 +577,12 @@ func _apply_color_key(key: String) -> void:
 	var svc := _titleservice()
 	if svc == null or not svc.has_method("set_title_color_key"):
 		show_notification("Could not save the title colour", false)
+		_set_status("Could not save the title colour.", "error")
 		return
 	if not bool(svc.call("set_title_color_key", _player_id, key)):
 		show_notification("Could not save the title colour", false)
+		_set_status("Could not save the title colour.", "error")
 		return
 	show_notification("Title colour saved")
 	_refresh()
+	_set_status("Title colour saved.", "ok")
