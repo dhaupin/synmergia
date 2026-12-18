@@ -229,6 +229,17 @@ static func build(data: UIThemeData = null) -> Theme:
 	# 2026-12-17). One thin dark trough and a palette grabber on both bars.
 	_install_scrollbars(theme, data)
 
+	# --- Numeric fields ------------------------------------------------------
+	# A SpinBox's arrows were the engine's stock pale glyphs on the dark field
+	# (the Market sell row, live 1280x720). The arrows tint from the palette and
+	# each half gets its own box in the field's family.
+	_install_spinbox(theme, data)
+
+	# --- Popup menus ---------------------------------------------------------
+	# A PopupMenu (the buff bar's category menu) drew the stock grey plate and
+	# white text beside our dark cards. One palette panel and one hover row.
+	_install_popup_menu(theme, data)
+
 	# --- Input -------------------------------------------------------------
 	var field := _flat(surface.darkened(0.24), border.darkened(0.08), 1, radius)
 	field.set_content_margin_all(data.space("sm"))
@@ -369,6 +380,72 @@ static func _install_scrollbars(theme: Theme, data: UIThemeData) -> void:
 		theme.set_stylebox("grabber", type_name, grabber)
 		theme.set_stylebox("grabber_highlight", type_name, grabber_hi)
 		theme.set_stylebox("grabber_pressed", type_name, grabber_down)
+
+## A SpinBox is a field plus two arrow buttons. The engine tints its arrows
+## from these colours and draws each half with these boxes, so the stock pale
+## glyphs are replaced by the palette's secondary ink, gold while pressed.
+static func _install_spinbox(theme: Theme, data: UIThemeData) -> void:
+	var colors := UIStyles.COLORS
+	var surface: Color = colors.background
+	var radius := data.radius("sm")
+	var idle := _flat(surface.darkened(0.24), colors.border.darkened(0.08), 1, radius)
+	var hover := _flat(surface.lightened(0.12), colors.border_highlight, 1, radius)
+	var down := _flat(surface.darkened(0.16), colors.border, 1, radius)
+	var off := _flat(surface.darkened(0.1), colors.border.darkened(0.3), 1, radius)
+	for box in [idle, hover, down, off]:
+		(box as StyleBoxFlat).set_content_margin_all(data.space("xs"))
+	for half in ["up", "down"]:
+		theme.set_stylebox("%s_background" % half, "SpinBox", idle)
+		theme.set_stylebox("%s_background_hovered" % half, "SpinBox", hover)
+		theme.set_stylebox("%s_background_pressed" % half, "SpinBox", down)
+		theme.set_stylebox("%s_background_disabled" % half, "SpinBox", off)
+		theme.set_color("%s_icon_modulate" % half, "SpinBox", colors.text_secondary)
+		theme.set_color("%s_hover_icon_modulate" % half, "SpinBox", colors.text_primary)
+		theme.set_color("%s_pressed_icon_modulate" % half, "SpinBox", colors.accent_gold)
+		theme.set_color("%s_disabled_icon_modulate" % half, "SpinBox", colors.text_disabled)
+	# No stock hairlines between the field and the buttons: each half carries
+	# its own box, like every other control in the theme.
+	theme.set_stylebox("field_and_buttons_separator", "SpinBox", StyleBoxEmpty.new())
+	theme.set_stylebox("up_down_buttons_separator", "SpinBox", StyleBoxEmpty.new())
+	theme.set_constant("buttons_width", "SpinBox", data.space("xl"))
+	theme.set_constant("field_and_buttons_separation", "SpinBox", data.space("xs"))
+	theme.set_constant("buttons_vertical_separation", "SpinBox", data.space("xs"))
+
+## A PopupMenu (the buff bar's category menu): one palette panel with the
+## card's lift, one hover row in the palette's highlight, gold section
+## headings and the body rung for rows. The stock grey plate is gone.
+static func _install_popup_menu(theme: Theme, data: UIThemeData) -> void:
+	var colors := UIStyles.COLORS
+	var surface: Color = colors.background
+	var panel := _flat(surface.lightened(0.03), colors.border, 1, data.radius("lg"))
+	panel.set_content_margin_all(data.space("xs"))
+	_lift(panel, 0.5, 14, 6)
+	var hover := _flat(surface.lightened(0.12), colors.border_highlight, 1, data.radius("sm"))
+	hover.set_content_margin_all(data.space("xs"))
+	var rule := StyleBoxLine.new()
+	rule.color = colors.border.darkened(0.12)
+	rule.thickness = 1
+	theme.set_stylebox("panel", "PopupMenu", panel)
+	theme.set_stylebox("hover", "PopupMenu", hover)
+	theme.set_stylebox("separator", "PopupMenu", rule)
+	theme.set_stylebox("labeled_separator_left", "PopupMenu", rule)
+	theme.set_stylebox("labeled_separator_right", "PopupMenu", rule)
+	theme.set_color("font_color", "PopupMenu", colors.text_primary)
+	theme.set_color("font_hover_color", "PopupMenu", colors.accent_gold)
+	theme.set_color("font_disabled_color", "PopupMenu", colors.text_disabled)
+	theme.set_color("font_accelerator_color", "PopupMenu", colors.text_secondary)
+	theme.set_color("font_separator_color", "PopupMenu", colors.accent_gold)
+	theme.set_color("font_outline_color", "PopupMenu", Color.TRANSPARENT)
+	theme.set_color("font_separator_outline_color", "PopupMenu", Color.TRANSPARENT)
+	theme.set_font_size("font_size", "PopupMenu", data.font_size("body"))
+	theme.set_font_size("font_separator_size", "PopupMenu", data.font_size("caption"))
+	theme.set_constant("v_separation", "PopupMenu", data.space("xs"))
+	theme.set_constant("h_separation", "PopupMenu", data.space("sm"))
+	theme.set_constant("indent", "PopupMenu", data.space("md"))
+	theme.set_constant("item_start_padding", "PopupMenu", data.space("sm"))
+	theme.set_constant("item_end_padding", "PopupMenu", data.space("sm"))
+	theme.set_constant("outline_size", "PopupMenu", 0)
+	theme.set_constant("separator_outline_size", "PopupMenu", 0)
 
 static func _install_button_variation(theme: Theme, type_name: String, bg: Color,
 		hover_bg: Color, pressed_bg: Color, font_color: Color, data: UIThemeData,

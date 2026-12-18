@@ -293,20 +293,26 @@ func bag_list(player_id: String) -> Array:
 	var inv = _inventory_of(player_id)
 	if inv == null:
 		return []
-	var seen: Dictionary = {}
+	# ONE ROW PER ITEM, and `held` is the WHOLE bag's count. An item that sits
+	# in two slots (a split stack) used to add the second slot's units to
+	# `seen` and never to the row, so the sell form capped Qty at the first
+	# stack's size.
+	var row_of: Dictionary = {}  # item id -> index in `out`
 	var out: Array = []
 	for item in inv.get_all_items():
 		if item == null:
 			continue
 		var key := str(item.id)
-		if seen.has(key):
-			seen[key] = int(seen[key]) + maxi(1, int(item.current_stack))
+		var stack: int = maxi(1, int(item.current_stack))
+		if row_of.has(key):
+			var idx: int = int(row_of[key])
+			out[idx]["held"] = int(out[idx]["held"]) + stack
 			continue
-		seen[key] = maxi(1, int(item.current_stack))
+		row_of[key] = out.size()
 		out.append({
 			"item_id": key,
 			"name": str(item.display_name),
-			"held": maxi(1, int(item.current_stack)),
+			"held": stack,
 			"sell_price": int(item.sell_price),
 			"bound": bool(item.soulbound) or bool(item.is_bound),
 		})

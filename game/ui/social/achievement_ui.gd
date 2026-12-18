@@ -11,6 +11,8 @@ const TAB_MIN: float = 44.0
 var _achievement_defs = {}  # Array of AchievementData (untyped: service may return Array)
 var _current_category: int = -1  # -1 = all categories
 var _tab_row: HBoxContainer
+var _scroll: ScrollContainer
+var _empty: CenterContainer
 
 func _ready() -> void:
 	super._ready()
@@ -66,10 +68,13 @@ func _setup_content() -> void:
 		panel.add_child(main)
 	main.add_theme_constant_override("separation", UIStyles.space("sm"))
 
-	# Stats
+	# Stats: the player's standing, in the caption ink the other panels use for
+	# a summary line, and a polite live region so a filter change is spoken.
 	var stats := Label.new()
 	stats.name = "Stats"
 	stats.text = "Unlocked: 0 / 0"
+	stats.theme_type_variation = "CaptionLabel"
+	UIStyles.set_live_region(stats)
 	main.add_child(stats)
 
 	# Category filter buttons
@@ -88,9 +93,12 @@ func _setup_content() -> void:
 	# One tab row. This bar used to leave every pressed tab lit: the handler
 	# only refreshed the list and nothing un-pressed the previous category.
 	_tab_row = UIStyles.create_tab_row(categories, _on_category_selected)
+	# A stop's floor width comes from the spacing rungs (24 + 24 + 12 = 60),
+	# so a short category name never draws a narrower tab than its neighbour.
+	var stop_w := float(UIStyles.space("xl") * 2 + UIStyles.space("md"))
 	for child in _tab_row.get_children():
 		if child is Button:
-			child.custom_minimum_size.x = 60
+			child.custom_minimum_size.x = stop_w
 	filter_hbox.add_child(_tab_row)
 	_refresh_floor_sizes()
 
@@ -101,12 +109,67 @@ func _setup_content() -> void:
 	scroll.focus_mode = Control.FOCUS_ALL
 	scroll.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 	main.add_child(scroll)
+	_scroll = scroll
 
 	var list := VBoxContainer.new()
 	list.name = "AchievementList"
 	list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", UIStyles.space("sm"))
 	scroll.add_child(list)
+
+	# Empty state: a blank scroll under the filter bar read as a broken board.
+	# One card under the scroll speaks for both cases -- no definitions loaded,
+	# or a category with nothing in it.
+	_empty = _make_empty_state("No achievements yet",
+		"Achievements appear here as you play the world.")
+	_empty.name = "AchievementEmpty"
+	_empty.visible = false
+	main.add_child(_empty)
+
+## A centered empty card, the same shape the Guild and Friends panes use: the
+## gold TitleLabel over a muted CaptionLabel hint inside a CardPanel.
+func _make_empty_state(title_text: String, hint_text: String) -> CenterContainer:
+	var center := CenterContainer.new()
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var card := PanelContainer.new()
+	card.theme_type_variation = "CardPanel"
+	card.custom_minimum_size.x = float(UIStyles.space("xl") * 11 + UIStyles.space("lg"))
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.add_child(card)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", UIStyles.space("xs"))
+	card.add_child(box)
+	var title := Label.new()
+	title.name = "EmptyTitle"
+	title.text = title_text
+	UIStyles.apply_panel_title(title)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(title)
+	var hint := Label.new()
+	hint.name = "EmptyHint"
+	hint.text = hint_text
+	hint.theme_type_variation = "CaptionLabel"
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# A width of its own, so the wrap is measured against the card and not
+	# against a zero-width first layout pass.
+	hint.custom_minimum_size.x = float(UIStyles.space("xl") * 10)
+	box.add_child(hint)
+	return center
+
+## One empty card, two states: rewrite its title and hint in place.
+func _set_empty_copy(center: CenterContainer, title_text: String, hint_text: String) -> void:
+	if center == null:
+		return
+	var title := center.find_child("EmptyTitle", true, false) as Label
+	var hint := center.find_child("EmptyHint", true, false) as Label
+	if title != null:
+		title.text = title_text
+	if hint != null:
+		hint.text = hint_text
 
 func _on_category_selected(category: int) -> void:
 	_current_category = category
@@ -189,7 +252,11 @@ func _refresh_achievements() -> void:
 	if not list:
 		return
 
+	# Leave the tree before queueing the free: two refreshes in one frame (an
+	# unlock and a progress event) used to leave the old rows as children for
+	# the rest of the frame, so the list drew both sets.
 	for child in list.get_children():
+		list.remove_child(child)
 		child.queue_free()
 
 	var all_achievements: Array = _get_achievement_list()
@@ -210,6 +277,19 @@ func _refresh_achievements() -> void:
 	for pair in visible:
 		list.add_child(_create_achievement_row(pair[0], pair[1]))
 
+	# The empty card stands in for the scroll: no rows, no blank frame.
+	if _scroll != null and is_instance_valid(_scroll):
+		_scroll.visible = not visible.is_empty()
+	if _empty != null and is_instance_valid(_empty):
+		_empty.visible = visible.is_empty()
+		if visible.is_empty():
+			if all_achievements.is_empty():
+				_set_empty_copy(_empty, "No achievements yet",
+					"Achievements appear here as you play the world.")
+			else:
+				_set_empty_copy(_empty, "Nothing in this category",
+					"Pick All to see every achievement.")
+
 	_update_stats(unlocked_count, all_achievements.size(), visible.size())
 
 ## What the row says under the name. A hidden, locked achievement shows the
@@ -224,8 +304,24 @@ func _describe(ach: AchievementData, is_unlocked: bool) -> String:
 	return hint if hint != "" else "???"
 
 
+## The state a player reads for a row, in WORDS: unlocked, locked, or how far
+## along a countable achievement is. The bar alone was colour and a fill; the
+## row carried no number, so a progress achievement read the same at 1 / 10 as
+## at 0 / 10, and a screen reader got no sentence at all.
+func _state_text(ach: AchievementData, progress: Dictionary, is_unlocked: bool) -> String:
+	if is_unlocked:
+		return "Unlocked"
+	if ach.achievement_type == AchievementData.AchievementType.GLOBAL:
+		return "Locked"
+	var current: int = int(progress.get("progress", 0))
+	if ach.target > 0:
+		return "Progress: %d / %d" % [mini(current, ach.target), ach.target]
+	return "Progress: %d%%" % int(round(ach.get_progress_percentage(current) * 100.0))
+
+
 func _create_achievement_row(ach: AchievementData, progress: Dictionary) -> Control:
 	var panel := PanelContainer.new()
+	panel.name = "Row_%s" % ach.id
 	panel.custom_minimum_size.y = 80
 	panel.focus_mode = Control.FOCUS_ALL
 	panel.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
@@ -234,38 +330,54 @@ func _create_achievement_row(ach: AchievementData, progress: Dictionary) -> Cont
 		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 1, "sm", "xs"))
 
 	var hbox := HBoxContainer.new()
+	hbox.add_theme_constant_override("separation", UIStyles.space("sm"))
 	panel.add_child(hbox)
 
 	var is_unlocked: bool = progress.get("unlocked", false)
+	var desc_text: String = _describe(ach, is_unlocked)
+	var state_text: String = _state_text(ach, progress, is_unlocked)
+	# The row speaks for itself: the name and the state are its accessible
+	# name, the description its detail.
+	UIStyles.apply_accessibility(panel, "%s - %s" % [ach.display_name, state_text], desc_text)
 
-	# Icon: plain-text glyph (no UTF-8 per code standards).
+	# Icon: plain-text glyph (no UTF-8 per code standards), caption rung, gold
+	# when unlocked and the disabled ink while locked.
 	var icon := Label.new()
+	icon.name = "Icon"
 	icon.text = "OK" if is_unlocked else "--"
+	icon.theme_type_variation = "CaptionLabel"
 	icon.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold if is_unlocked else UIStyles.COLORS.text_disabled)
-	icon.custom_minimum_size.x = 30
+	icon.custom_minimum_size.x = float(UIStyles.space("xl") + UIStyles.space("xs"))
+	icon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hbox.add_child(icon)
 
 	# Info section
 	var info_vbox := VBoxContainer.new()
 	info_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info_vbox.add_theme_constant_override("separation", UIStyles.space("xs"))
 	hbox.add_child(info_vbox)
 
-	# Name
+	# Name: the primary ink is the theme's Label default; a locked row dims to
+	# the secondary ink beside its "--" icon and "Locked" state line.
 	var name_lbl := Label.new()
+	name_lbl.name = "NameLabel"
 	name_lbl.text = ach.display_name
 	name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_primary if is_unlocked else UIStyles.COLORS.text_secondary)
+	if not is_unlocked:
+		name_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	info_vbox.add_child(name_lbl)
 
 	# Description: wrap inside the info column so a long line never runs
-	# under the rewards column or past the panel border.
+	# under the rewards column or past the panel border. The caption variation
+	# carries the rung and the muted ink (the two overrides this label used to
+	# carry by hand).
 	var desc_lbl := Label.new()
-	desc_lbl.text = _describe(ach, is_unlocked)
+	desc_lbl.name = "DescLabel"
+	desc_lbl.text = desc_text
+	desc_lbl.theme_type_variation = "CaptionLabel"
 	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	desc_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
-	desc_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	info_vbox.add_child(desc_lbl)
 
 	# Progress bar (for non-GLOBAL achievements)
@@ -286,39 +398,56 @@ func _create_achievement_row(ach: AchievementData, progress: Dictionary) -> Cont
 		var percentage: float = ach.get_progress_percentage(int(progress_val))
 		progress_bar.value = percentage * 100
 
-		progress_bar.custom_minimum_size.y = 8
+		progress_bar.custom_minimum_size.y = float(UIStyles.space("sm"))
+		progress_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		UIStyles.apply_accessibility(progress_bar, "Progress", state_text, Control.FOCUS_NONE)
 		info_vbox.add_child(progress_bar)
 
-	# Rewards section (right side)
-	var rewards_vbox := VBoxContainer.new()
-	rewards_vbox.name = "Rewards"
+	# State in words under the bar: "Unlocked" / "Locked" / "Progress: 4 / 10".
+	var state_lbl := Label.new()
+	state_lbl.name = "StateLabel"
+	state_lbl.text = state_text
+	state_lbl.theme_type_variation = "CaptionLabel"
+	if is_unlocked:
+		state_lbl.add_theme_color_override("font_color", UIStyles.COLORS.success)
+	elif ach.achievement_type != AchievementData.AchievementType.GLOBAL and int(progress.get("progress", 0)) > 0:
+		state_lbl.add_theme_color_override("font_color", UIStyles.COLORS.info)
+	info_vbox.add_child(state_lbl)
+
+	# Rewards section (right side), only when the achievement pays something.
 	# Wide enough for "Title: <name>" so the row never grows wider than the
 	# scroll body and gets clipped by its right edge.
-	rewards_vbox.custom_minimum_size.x = 128
-	hbox.add_child(rewards_vbox)
+	var reward_w := float(UIStyles.space("xl") * 5 + UIStyles.space("sm"))
+	if ach.gold_reward > 0 or ach.xp_reward > 0 or ach.title_reward != "":
+		var rewards_vbox := VBoxContainer.new()
+		rewards_vbox.name = "Rewards"
+		rewards_vbox.add_theme_constant_override("separation", UIStyles.space("xs"))
+		rewards_vbox.custom_minimum_size.x = reward_w
+		hbox.add_child(rewards_vbox)
 
-	if ach.gold_reward > 0:
-		var gold_lbl := Label.new()
-		gold_lbl.text = "Gold: %d" % ach.gold_reward
-		gold_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
-		gold_lbl.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-		rewards_vbox.add_child(gold_lbl)
+		if ach.gold_reward > 0:
+			var gold_lbl := Label.new()
+			gold_lbl.text = "Gold: %d" % ach.gold_reward
+			gold_lbl.theme_type_variation = "CaptionLabel"
+			gold_lbl.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+			rewards_vbox.add_child(gold_lbl)
 
-	if ach.xp_reward > 0:
-		var xp_lbl := Label.new()
-		xp_lbl.text = "%d XP" % ach.xp_reward
-		xp_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
-		rewards_vbox.add_child(xp_lbl)
+		if ach.xp_reward > 0:
+			var xp_lbl := Label.new()
+			xp_lbl.text = "%d XP" % ach.xp_reward
+			xp_lbl.theme_type_variation = "CaptionLabel"
+			rewards_vbox.add_child(xp_lbl)
 
-	if ach.title_reward != "":
-		var title_lbl := Label.new()
-		title_lbl.text = "Title: %s" % ach.title_reward
-		title_lbl.custom_minimum_size.x = 128
-		title_lbl.clip_text = true
-		title_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		title_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
-		title_lbl.add_theme_color_override("font_color", UIStyles.COLORS.warning)
-		rewards_vbox.add_child(title_lbl)
+		if ach.title_reward != "":
+			var title_lbl := Label.new()
+			title_lbl.text = "Title: %s" % ach.title_reward
+			title_lbl.tooltip_text = "Title: %s" % ach.title_reward
+			title_lbl.custom_minimum_size.x = reward_w
+			title_lbl.clip_text = true
+			title_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			title_lbl.theme_type_variation = "CaptionLabel"
+			title_lbl.add_theme_color_override("font_color", UIStyles.COLORS.warning)
+			rewards_vbox.add_child(title_lbl)
 
 	return panel
 
