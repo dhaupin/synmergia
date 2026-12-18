@@ -227,6 +227,7 @@ func _setup_ui() -> void:
 	_buffs_caption = buffs_label
 
 	_buff_container = HBoxContainer.new()
+	_buff_container.name = "BuffIcons"
 	_buff_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_buff_container.add_theme_constant_override("separation", int(UIStyles.space("xs")))
 	buffs_inner.add_child(_buff_container)
@@ -254,10 +255,20 @@ func _setup_ui() -> void:
 	_debuffs_caption = debuffs_label
 
 	_debuff_container = HBoxContainer.new()
+	_debuff_container.name = "DebuffIcons"
 	_debuff_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_debuff_container.add_theme_constant_override("separation", int(UIStyles.space("xs")))
 	debuffs_inner.add_child(_debuff_container)
 	resized.connect(_fit_surface)
+	# The chip floor is the LIVE glass's floor, so it moves when the window or
+	# canvas scale changes. Measured live on a 500x648 portrait window: the
+	# 1280x720 canvas drew at 0.39x, the 44 px finger floor became 113 canvas px
+	# and the Mine/All chips baked it; back at 1280x720 the row stayed 113 tall
+	# and pushed the buff icon row down past the plate. Re-read on both signals.
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_fit_surface):
+		vp.size_changed.connect(_fit_surface)
+	_fit_surface.call_deferred()
 	_apply_empty_law()
 
 ## The plate is as tall as the rows it carries. The scene reserves a two-row
@@ -619,7 +630,10 @@ static func _compact_remaining(seconds: float) -> String:
 
 func _add_effect_icon(container: HBoxContainer, effect: Dictionary, is_debuff: bool) -> void:
 	var icon := TextureRect.new()
-	icon.name = "EffectIcon"
+	# Named by the effect, not a bare "EffectIcon": the second icon of a row
+	# was auto-renamed @TextureRect@5158, so its spoken handle changed with
+	# the order effects arrived in.
+	icon.name = ("EffectIcon_%s" % str(effect.get("id", "effect"))).validate_node_name()
 	icon.set_meta("effect_id", str(effect.get("id", "")))
 	icon.custom_minimum_size = Vector2(30, 30)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE

@@ -85,6 +85,7 @@ func _run() -> void:
 	await _leg_door_budget()
 	await _leg_door_wire()
 	_leg_level_seam()
+	_leg_party_seam()
 
 	_finish()
 
@@ -616,6 +617,50 @@ func _leg_level_seam() -> void:
 	var over: Dictionary = _driver.act("level_to", {"level": LevelCurve.max_level() + 1})
 	_assert(not bool(over.get("ok", true)) and String(over.get("reason", "")).contains("cap"), "a level above the curve's cap is refused by name")
 	print("    [level seam] %d -> %d (gate authored at %d)" % [before, int(_player.level), need])
+
+
+## 12. THE PARTY HUD'S LIVE SEAM. PartyFrames.update_party() had no runtime
+## caller and no verb could open a party, so a single-client preview could
+## never draw a party card. `party_add` opens the local player's party and
+## seats ONE live body through PartyService's leader-gated add_member door;
+## refusals are by name, and leave cleans up.
+func _leg_party_seam() -> void:
+	var ps = root.get_node_or_null("PartyService")
+	_assert(ps != null, "PartyService present for the party seam leg")
+	if ps == null:
+		return
+	var es = root.get_node_or_null("EntityService")
+	var me: String = String(_player.get("entity_id"))
+	var member_id := ""
+	for r in _driver.observe().get("actions", []):
+		var rid := String((r as Dictionary).get("id", ""))
+		if rid.begins_with("world:"):
+			var eid := rid.substr(6)
+			if eid != me and es != null and es.get_entity(eid) != null:
+				member_id = eid
+				break
+	_assert(member_id != "", "a live world body exists to seat in the party")
+	if member_id == "":
+		return
+	var bare: Dictionary = _driver.act("party_add", {})
+	_assert(not bool(bare.get("ok", true)) and String(bare.get("reason", "")).contains("member id"), "party_add without a member is refused by name")
+	var ghost: Dictionary = _driver.act("party_add", {"member": "entity_nope_xyz"})
+	_assert(not bool(ghost.get("ok", true)) and String(ghost.get("reason", "")).contains("no live body"), "party_add with an unknown body is refused by name")
+	var self_seat: Dictionary = _driver.act("party_add", {"member": me})
+	_assert(not bool(self_seat.get("ok", true)), "party_add refuses seating the local player as its own party member")
+	var added: Dictionary = _driver.act("party_add", {"member": member_id})
+	_assert(bool(added.get("ok", false)), "party_add opens the party and seats %s" % member_id)
+	var pid := String(added.get("party_id", ""))
+	_assert(pid != "" and String(ps.get_player_party(me).get("id", "")) == pid, "the local player leads the party PartyService holds")
+	_assert(ps.get_party_members(pid).has(member_id) and ps.get_party_members(pid).size() == 2, "the party holds the hero and the seated member")
+	var seen_party = _driver.observe().get("party")
+	_assert(seen_party is Dictionary and String(seen_party.get("party_id", "")) == pid and (seen_party.get("members", []) as Array).size() == 2, "observe() reports the open party by its real id and members")
+	var again: Dictionary = _driver.act("party_add", {"member": member_id})
+	_assert(not bool(again.get("ok", true)) and String(again.get("reason", "")).contains("already in a party"), "a second party_add for the same member is refused by name")
+	_driver.act("party_leave", {})
+	_assert(not ps.is_in_party(me), "party_leave empties the local player's party")
+	_assert(_driver.observe().get("party") == null, "observe() reports no party after leaving")
+	print("    [party seam] seated %s in %s" % [member_id, pid])
 
 
 func _assert(cond: bool, label: String) -> void:

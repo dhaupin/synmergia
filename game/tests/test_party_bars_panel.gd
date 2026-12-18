@@ -183,6 +183,19 @@ func _leg_buff_bar() -> void:
 	_check(filter_bar.get_global_rect().end.x <= surface.get_global_rect().end.x + 0.5,
 		"the filter chips stay inside the surface width",
 		"%s vs %s" % [str(filter_bar.get_global_rect().end.x), str(surface.get_global_rect().end.x)])
+	# The chip floor is re-read on a window resize: a 500x648 boot baked 113 px
+	# chips into the plate, and back at 1280x720 they stayed 113 tall.
+	var bar_vp := bar.get_viewport()
+	_check(bar_vp != null and bar_vp.size_changed.is_connected(Callable(bar, "_fit_surface")),
+		"the effect plate listens for the window's resize to re-read its chip floor")
+	if mine != null and category != null:
+		mine.custom_minimum_size.y = 112.6
+		category.custom_minimum_size.y = 112.6
+		bar.resized.emit()
+		await _frames(1)
+		_check(absf(mine.custom_minimum_size.y - floor_h) <= 0.5 and absf(category.custom_minimum_size.y - floor_h) <= 0.5,
+			"a stale 113 px floor returns to the live chip floor on resize",
+			"mine=%s category=%s floor=%s" % [str(mine.custom_minimum_size.y), str(category.custom_minimum_size.y), str(floor_h)])
 
 	# --- player-only filter still filters ------------------------------------
 	bar.add_buff("buff_aura", null, 30.0, 1, false, false)
