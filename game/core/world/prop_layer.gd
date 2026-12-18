@@ -57,6 +57,15 @@ const KIND_STUMP: int = 13
 ## its id and the harvest law (mushroom/ore/bush only) is untouched.
 const KIND_BERRY: int = 14
 const KIND_TALLGRASS: int = 15
+## Round-12 biome flora (decorative, paint only, never harvested): dry desert
+## pan scrub with glassy crystal tips, alpine/tundra lichen and stonecrop
+## tufts, salt-coast marisco reeds with pale seed heads, and grassland
+## wildflower patches in four petal colours. Appended after round 10 so every
+## old kind keeps its id and the harvest law (mushroom/ore/bush only) holds.
+const KIND_PANSCRUB: int = 16
+const KIND_LICHEN: int = 17
+const KIND_MARISCO: int = 18
+const KIND_WILDFLOWER: int = 19
 
 ## The DEEP family (the Sundered Sea's kelp/pearl gardens): a per-bed
 ## cluster, not a scattered point. Owned by the world's provider
@@ -980,6 +989,29 @@ func _derive_details(key: int, count: int, out: Dictionary, blockers: Array) -> 
 				rec["n"] = 5 + rng.randi() % 4
 				rec["tint"] = rng.randf()
 				rec["yaw"] = rng.randf_range(0.0, TAU)
+			KIND_PANSCRUB:
+				rec["r_b"] = rng.randf_range(0.30, 0.62)
+				rec["h_b"] = rng.randf_range(0.45, 0.85)
+				rec["tint"] = rng.randf()
+				rec["tip_n"] = 4 + rng.randi() % 5
+				rec["yaw"] = rng.randf_range(0.0, TAU)
+			KIND_LICHEN:
+				rec["r_l"] = rng.randf_range(0.14, 0.32)
+				rec["tint"] = rng.randf()
+				rec["n"] = 4 + rng.randi() % 4
+				rec["yaw"] = rng.randf_range(0.0, TAU)
+			KIND_MARISCO:
+				rec["h_m"] = rng.randf_range(0.85, 1.50)
+				rec["tint"] = rng.randf()
+				rec["n"] = 4 + rng.randi() % 4
+				rec["yaw"] = rng.randf_range(0.0, TAU)
+			KIND_WILDFLOWER:
+				rec["patch_r"] = rng.randf_range(0.18, 0.36)
+				rec["stem_h"] = rng.randf_range(0.16, 0.36)
+				rec["bloom_n"] = 3 + rng.randi() % 3
+				rec["pal"] = rng.randi() % 4
+				rec["hue"] = rng.randf()
+				rec["yaw"] = rng.randf_range(0.0, TAU)
 			_:
 				rec["scale"] = rng.randf_range(0.7, 1.6)
 				rec["yaw"] = rng.randf_range(0.0, TAU)
@@ -998,12 +1030,14 @@ func _detail_kind(bid: int, rng: RandomNumberGenerator) -> int:
 	match bid:
 		TerrainGen.BiomeId.SHORE:
 			var r: float = rng.randf()
-			if r < 0.54:
+			if r < 0.44:
 				return KIND_SHELL
-			if r < 0.69:
+			if r < 0.57:
 				return KIND_WRACK
-			if r < 0.86:
+			if r < 0.68:
 				return KIND_REED
+			if r < 0.86:
+				return KIND_MARISCO
 			return -1  # bare sand
 		TerrainGen.BiomeId.SWAMP:
 			var fs: float = rng.randf()
@@ -1041,16 +1075,20 @@ func _detail_kind(bid: int, rng: RandomNumberGenerator) -> int:
 			return KIND_TUFT
 		TerrainGen.BiomeId.DESERT, TerrainGen.BiomeId.BADLANDS:
 			var fd: float = rng.randf()
-			if fd < 0.30:
+			if fd < 0.26:
 				return KIND_CACTUS
-			if fd < 0.62:
+			if fd < 0.46:
+				return KIND_PANSCRUB
+			if fd < 0.68:
 				return KIND_TUFT
 			return KIND_ORE
 		TerrainGen.BiomeId.TUNDRA, TerrainGen.BiomeId.STEPPE, TerrainGen.BiomeId.ALPINE:
 			var ft: float = rng.randf()
-			if ft < 0.55:
+			if ft < 0.42:
 				return KIND_TUFT
-			if ft < 0.70:
+			if ft < 0.62:
+				return KIND_LICHEN
+			if ft < 0.74:
 				return KIND_TALLGRASS
 			return KIND_ORE
 		TerrainGen.BiomeId.GRASSLAND:
@@ -1059,11 +1097,13 @@ func _detail_kind(bid: int, rng: RandomNumberGenerator) -> int:
 				return KIND_LOG
 			if fg < 0.10:
 				return KIND_FLOWER
-			if fg < 0.13:
+			if fg < 0.18:
+				return KIND_WILDFLOWER
+			if fg < 0.21:
 				return KIND_STUMP
-			if fg < 0.16:
+			if fg < 0.24:
 				return KIND_BERRY
-			if fg < 0.22:
+			if fg < 0.30:
 				return KIND_TALLGRASS
 			if fg > 0.86:
 				return KIND_BUSH
@@ -1072,11 +1112,13 @@ func _detail_kind(bid: int, rng: RandomNumberGenerator) -> int:
 			var fv: float = rng.randf()
 			if fv < 0.06:
 				return KIND_FLOWER
-			if fv < 0.09:
+			if fv < 0.14:
+				return KIND_WILDFLOWER
+			if fv < 0.17:
 				return KIND_STUMP
-			if fv < 0.12:
+			if fv < 0.20:
 				return KIND_BERRY
-			if fv < 0.19:
+			if fv < 0.27:
 				return KIND_TALLGRASS
 			if fv > 0.86:
 				return KIND_BUSH
@@ -1374,6 +1416,14 @@ func _build_detail_batch(details: Array, node: Node3D) -> void:
 				_batch_berry_details(list, node)
 			KIND_TALLGRASS:
 				_batch_tallgrass_details(list, node)
+			KIND_PANSCRUB:
+				_batch_panscrub_details(list, node)
+			KIND_LICHEN:
+				_batch_lichen_details(list, node)
+			KIND_MARISCO:
+				_batch_marisco_details(list, node)
+			KIND_WILDFLOWER:
+				_batch_wildflower_details(list, node)
 
 
 ## Ball-shaped detail kinds (shell, wrack, bush): unit sphere scaled per site.
@@ -1688,6 +1738,127 @@ func _batch_tallgrass_details(list: Array, node: Node3D) -> void:
 	_batch_mmi("SeedHeads", _unit_cyl(), _detail_plain_material(), head_xf, head_col, node)
 
 
+## Pan scrub (round 12): one dry sage/saltbush ellipsoid per site ("PanScrub")
+## with a few glassy crystal tips ("PanCrystal") standing out of its crown.
+## Paint only; never harvested.
+func _batch_panscrub_details(list: Array, node: Node3D) -> void:
+	var bush_xf: Array = []
+	var bush_col: Array = []
+	var tip_xf: Array = []
+	var tip_col: Array = []
+	for d in list:
+		var up: Vector3 = d["dir"]
+		var rb: float = float(d["r_b"])
+		var hb: float = float(d["h_b"])
+		var tint: float = float(d.get("tint", 0.5))
+		var frame: Basis = _tangent_basis(up, float(d.get("yaw", 0.0)))
+		var base: Vector3 = up * detail_seat_radial(float(d["h"]), rb * 0.18)
+		bush_xf.append(Transform3D(frame.scaled(Vector3(rb, hb * 0.55, rb)), base + up * (hb * 0.42)))
+		bush_col.append(_panscrub_col(d))
+		var tn: int = int(d.get("tip_n", 5))
+		for k in range(tn):
+			var a: float = TAU * float(k) / float(tn) + tint * 4.0
+			var rad: float = rb * (0.45 + 0.35 * fposmod(float(k) * 0.618, 1.0))
+			var tw: float = hb * (0.22 + 0.20 * fposmod(float(k) * 0.41 + tint, 1.0))
+			var foot: Vector3 = base + frame.x * (cos(a) * rad) + frame.z * (sin(a) * rad) + up * (hb * 0.55)
+			tip_xf.append(Transform3D(_y_scaled_basis(up, 0.035, tw, 0.035), foot + up * (tw * 0.5)))
+			var glassy: float = fposmod(float(k) * 0.37 + tint, 1.0)
+			tip_col.append(Color(0.70 + 0.12 * glassy, 0.86 + 0.08 * glassy, 0.90))
+	_batch_mmi("PanScrub", _shared_stone_mesh(), _panscrub_material(), bush_xf, bush_col, node)
+	_batch_mmi("PanCrystal", _unit_cyl(), _panscrub_material(), tip_xf, tip_col, node)
+
+
+## Lichen / stonecrop (round 12): low crusty pads ("Lichen") rings around the
+## site plus small upright stonecrop crests ("LichenCrest") on each pad.
+## Paint only; never harvested.
+func _batch_lichen_details(list: Array, node: Node3D) -> void:
+	var pad_xf: Array = []
+	var pad_col: Array = []
+	var crest_xf: Array = []
+	var crest_col: Array = []
+	for d in list:
+		var up: Vector3 = d["dir"]
+		var rl: float = float(d["r_l"])
+		var tint: float = float(d.get("tint", 0.5))
+		var n: int = int(d.get("n", 5))
+		var frame: Basis = _tangent_basis(up, float(d.get("yaw", 0.0)))
+		var base: Vector3 = up * detail_seat_radial(float(d["h"]), 0.02)
+		for k in range(n):
+			var a: float = TAU * float(k) / float(n) + tint * 3.0
+			var rad: float = rl * (0.35 + 0.55 * fposmod(float(k) * 0.618, 1.0))
+			var pad_r: float = rl * (0.55 + 0.25 * fposmod(float(k) * 0.29 + tint, 1.0))
+			var centre: Vector3 = base + frame.x * (cos(a) * rad) + frame.z * (sin(a) * rad)
+			pad_xf.append(Transform3D(frame.scaled(Vector3(pad_r, pad_r * 0.30, pad_r)), centre + up * (pad_r * 0.10)))
+			var tone: float = fposmod(float(k) * 0.43 + tint, 1.0)
+			pad_col.append(_lichen_col(d).lerp(Color(0.68, 0.60, 0.38), tone * 0.5))
+			var cw: float = rl * (0.28 + 0.20 * tone)
+			crest_xf.append(Transform3D(_y_scaled_basis(up, rl * 0.14, cw, rl * 0.14), centre + up * (pad_r * 0.18 + cw * 0.5)))
+			crest_col.append(Color(0.50, 0.56, 0.34).lerp(Color(0.80, 0.74, 0.48), tone))
+	_batch_mmi("Lichen", _shared_stone_mesh(), _lichen_material(), pad_xf, pad_col, node)
+	_batch_mmi("LichenCrest", _unit_cyl(), _lichen_material(), crest_xf, crest_col, node)
+
+
+## Marisco reeds (round 12): salt-coast reed clumps ("Marisco" stalks) with a
+## pale drift-seed plume ("MariscoHead") on each tip. Paint only.
+func _batch_marisco_details(list: Array, node: Node3D) -> void:
+	var stalk_xf: Array = []
+	var stalk_col: Array = []
+	var head_xf: Array = []
+	var head_col: Array = []
+	for d in list:
+		var up: Vector3 = d["dir"]
+		var hm: float = float(d["h_m"])
+		var n: int = int(d.get("n", 5))
+		var tint: float = float(d.get("tint", 0.5))
+		var frame: Basis = _tangent_basis(up, float(d.get("yaw", 0.0)))
+		var base: Vector3 = up * detail_seat_radial(float(d["h"]), 0.02)
+		for k in range(n):
+			var fa: float = TAU * float(k) / float(n) + tint * 0.8
+			var off: Vector3 = frame.x * (cos(fa) * 0.12) + frame.z * (sin(fa) * 0.12)
+			var lean: Vector3 = (up + off.normalized() * (0.14 + 0.08 * fposmod(float(k) * 0.41 + tint, 1.0))).normalized()
+			var sh: float = hm * (0.72 + 0.28 * fposmod(float(k) * 0.53 + tint, 1.0))
+			var foot: Vector3 = base + off
+			var dry: float = fposmod(float(k) * 0.31 + tint * 2.3, 1.0)
+			stalk_xf.append(Transform3D(_y_scaled_basis(lean, 0.020, sh, 0.020), foot + lean * (sh * 0.5)))
+			stalk_col.append(Color(0.44 + 0.16 * dry, 0.46 + 0.10 * tint, 0.24 + 0.04 * dry))
+			head_xf.append(Transform3D(_y_scaled_basis(lean, 0.060, 0.26 + 0.12 * dry, 0.060), foot + lean * (sh - 0.10)))
+			head_col.append(Color(0.86 + 0.10 * dry, 0.80 + 0.08 * tint, 0.58 + 0.12 * (1.0 - dry)))
+	_batch_mmi("Marisco", _unit_cyl(), _marisco_material(), stalk_xf, stalk_col, node)
+	_batch_mmi("MariscoHead", _unit_cyl(), _marisco_material(), head_xf, head_col, node)
+
+
+## Wildflower patch (round 12): "WildflowerStem" stalks fanned over a low
+## patch and "Wildflower" petal heads in one of the four palette stops, drifted
+## per bloom by the site's hue. Paint only; never harvested.
+func _batch_wildflower_details(list: Array, node: Node3D) -> void:
+	var stem_xf: Array = []
+	var stem_col: Array = []
+	var head_xf: Array = []
+	var head_col: Array = []
+	for d in list:
+		var up: Vector3 = d["dir"]
+		var rp: float = float(d["patch_r"])
+		var stem_h: float = float(d["stem_h"])
+		var hue: float = float(d.get("hue", 0.5))
+		var bn: int = int(d.get("bloom_n", 4))
+		var frame: Basis = _tangent_basis(up, float(d.get("yaw", 0.0)))
+		var base: Vector3 = up * detail_seat_radial(float(d["h"]), 0.02)
+		var petal: Color = _wildflower_bloom_col(int(d.get("pal", 0)), hue)
+		for k in range(bn):
+			var a: float = TAU * float(k) / float(bn) + hue * 2.0
+			var rad: float = rp * (0.25 + 0.65 * fposmod(float(k) * 0.618, 1.0))
+			var off: Vector3 = frame.x * (cos(a) * rad) + frame.z * (sin(a) * rad)
+			var sh: float = stem_h * (0.72 + 0.36 * fposmod(float(k) * 0.37 + hue, 1.0))
+			var foot: Vector3 = base + off
+			stem_xf.append(Transform3D(_y_scaled_basis(up, 0.014, sh, 0.014), foot + up * (sh * 0.5)))
+			stem_col.append(Color(0.20 + 0.06 * hue, 0.36 + 0.08 * hue, 0.16))
+			var hr: float = 0.055 + 0.035 * fposmod(float(k) * 0.47 + hue, 1.0)
+			head_xf.append(Transform3D(frame.scaled(Vector3(hr, hr * 1.15, hr)), foot + up * (sh + hr * 0.4)))
+			head_col.append(petal.lerp(Color(0.98, 0.94, 0.72), 0.18 * fposmod(float(k) * 0.29, 1.0)))
+	_batch_mmi("WildflowerStem", _unit_cyl(), _wildflower_material(), stem_xf, stem_col, node)
+	_batch_mmi("Wildflower", _shared_stone_mesh(), _wildflower_material(), head_xf, head_col, node)
+
+
 ## Detail prop build: tufts go to the batch (below); the rest are small nodes.
 ## `_build_chunk` routes the near detail family through `_build_detail_batch`;
 ## this per-instance path stays for a direct `_build_instance` caller.
@@ -1724,9 +1895,49 @@ func _build_detail(inst: Dictionary, node: Node3D) -> void:
 			_build_berry(inst, node)
 		KIND_TALLGRASS:
 			_build_tallgrass(inst, node)
+		KIND_PANSCRUB:
+			_build_panscrub(inst, node)
+		KIND_LICHEN:
+			_build_lichen(inst, node)
+		KIND_MARISCO:
+			_build_marisco(inst, node)
+		KIND_WILDFLOWER:
+			_build_wildflower(inst, node)
 
 
-## Round-10 clump paint: two laws shared by the grass carpet and the tuft
+## Round-12 biome flora paint (near batch + far proxy read the same owners).
+## Pan scrub: dry sage/saltbush with a jaundiced sun-bleached lean per site.
+func _panscrub_col(d: Dictionary) -> Color:
+	var tint: float = float(d.get("tint", 0.5))
+	return Color(0.42 + 0.16 * tint, 0.44 + 0.12 * tint, 0.28 + 0.10 * (1.0 - tint))
+
+
+## Lichen: crusty pale sage drifting toward warm ochre stonecrop.
+func _lichen_col(d: Dictionary) -> Color:
+	var tint: float = float(d.get("tint", 0.5))
+	return Color(0.56 + 0.14 * tint, 0.58 + 0.10 * (1.0 - tint), 0.40 + 0.10 * tint)
+
+
+## The four wildflower petal stops (sun gold, dusk violet, ember red, snow
+## white). Four distinct hues so a patch reads as a mixed meadow, not one
+## repeated stamp; the site's hue drifts value and saturation around its stop.
+func _wildflower_palette() -> Array:
+	return [Color(0.96, 0.82, 0.30), Color(0.66, 0.48, 0.88),
+			Color(0.90, 0.36, 0.34), Color(0.94, 0.94, 0.90)]
+
+
+## The wildflower bloom paint (pure, static so a headless test can pin it):
+## the site's palette stop drifted in value/saturation by the site hue.
+static func _wildflower_bloom_col(pal_idx: int, hue: float) -> Color:
+	var pal: Array = [Color(0.96, 0.82, 0.30), Color(0.66, 0.48, 0.88),
+			Color(0.90, 0.36, 0.34), Color(0.94, 0.94, 0.90)]
+	var bloom: Color = pal[posmod(pal_idx, pal.size())]
+	return Color.from_hsv(fposmod(bloom.h + (hue - 0.5) * 0.05, 1.0),
+		clampf(bloom.s * (0.85 + 0.30 * hue), 0.0, 1.0),
+		clampf(bloom.v * (0.86 + 0.24 * (1.0 - hue)), 0.0, 1.0))
+
+
+## Round-12 clump paint: two laws shared by the grass carpet and the tuft
 ## field. `tone` (0..1) is the lush/deep-grass gradient; `dry` (0..1) above
 ## 0.72 drifts that clump toward sun-cured gold, so a meadow reads as wet green
 ## hollows and dry golden rises instead of one flat sheet. Pure and static so
@@ -1932,7 +2143,7 @@ func _build_far_detail_batch(details: Array, node: Node3D) -> void:
 	var groups: Dictionary = {}
 	for d in details:
 		var k: int = int(d.get("kind", -1))
-		if k == KIND_BUSH or k == KIND_ORE or k == KIND_CACTUS:
+		if k == KIND_BUSH or k == KIND_ORE or k == KIND_CACTUS or k == KIND_PANSCRUB:
 			if not groups.has(k):
 				groups[k] = []
 			groups[k].append(d)
@@ -1940,7 +2151,7 @@ func _build_far_detail_batch(details: Array, node: Node3D) -> void:
 		var list: Array = groups[k]
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_colors = int(k) == KIND_BUSH
+		mm.use_colors = int(k) == KIND_BUSH or int(k) == KIND_PANSCRUB
 		mm.mesh = _far_detail_mesh(int(k))
 		mm.instance_count = list.size()
 		for i in range(list.size()):
@@ -1954,6 +2165,12 @@ func _build_far_detail_batch(details: Array, node: Node3D) -> void:
 					mm.set_instance_transform(i, Transform3D(
 						frame.scaled(Vector3(rb, rb * 0.8, rb)), seat + up * (rb * 0.25)))
 					mm.set_instance_color(i, _detail_bush_col(d2))
+				KIND_PANSCRUB:
+					var rp: float = float(d2["r_b"])
+					var hp: float = float(d2["h_b"])
+					mm.set_instance_transform(i, Transform3D(
+						frame.scaled(Vector3(rp, hp * 0.55, rp)), seat + up * (hp * 0.42)))
+					mm.set_instance_color(i, _panscrub_col(d2))
 				KIND_ORE:
 					var ro: float = float(d2["r_o"])
 					mm.set_instance_transform(i, Transform3D(
@@ -2083,7 +2300,7 @@ func _shared_grass_mesh() -> Mesh:
 ## The shader is LIT (no unshaded, no emission) and paints ALBEDO from
 ## COLOR * tint, the same law as StandardMaterial3D.vertex_color_use_as_albedo.
 func _foliage_material(key: String, tint: Color, strength: float, root_y: float,
-		span: float, translucency: float, speed: float = 1.6) -> ShaderMaterial:
+		span: float, translucency: float, speed: float = 1.6, phase: float = 0.0) -> ShaderMaterial:
 	if _mesh_registry.has(key):
 		return _mesh_registry[key]
 	var mat := ShaderMaterial.new()
@@ -2094,12 +2311,33 @@ func _foliage_material(key: String, tint: Color, strength: float, root_y: float,
 	mat.set_shader_parameter("wind_height", span)
 	mat.set_shader_parameter("wind_speed", speed)
 	mat.set_shader_parameter("wind_dir", Vector2(1.0, 0.25))
+	mat.set_shader_parameter("wind_gust_dir", Vector2(0.35, -0.85))
+	mat.set_shader_parameter("wind_phase", phase)
 	mat.set_shader_parameter("gust", 0.55)
 	mat.set_shader_parameter("translucency", translucency)
 	mat.set_shader_parameter("roughness", 1.0)
 	mat.set_shader_parameter("specular", 0.1)
 	_mesh_registry[key] = mat
 	return mat
+
+
+## Round-12 biome-flora wind materials: one cached wind material per kind, each
+## with its own phase offset and sway band so the four new batches never tick
+## in step with each other or with the meadow carpet.
+func _panscrub_material() -> ShaderMaterial:
+	return _foliage_material("panscrub_mat", Color.WHITE, 0.030, 0.0, 0.85, 0.16, 1.05, 1.7)
+
+
+func _lichen_material() -> ShaderMaterial:
+	return _foliage_material("lichen_mat", Color.WHITE, 0.012, 0.0, 0.25, 0.10, 0.90, 2.6)
+
+
+func _marisco_material() -> ShaderMaterial:
+	return _foliage_material("marisco_mat", Color.WHITE, 0.075, 0.0, 1.50, 0.24, 1.45, 3.4)
+
+
+func _wildflower_material() -> ShaderMaterial:
+	return _foliage_material("wildflower_mat", Color.WHITE, 0.045, 0.0, 0.45, 0.26, 1.65, 5.1)
 
 
 ## The grass carpet's material: the foliage wind shader (cull_disabled lives
@@ -2250,6 +2488,9 @@ func _far_detail_material(kind: int) -> StandardMaterial3D:
 			mat.albedo_color = Color(0.28, 0.26, 0.30)
 			mat.metallic = 0.7
 			mat.roughness = 0.4
+		KIND_PANSCRUB:
+			mat.albedo_color = Color.WHITE
+			mat.vertex_color_use_as_albedo = true
 		_:
 			mat.albedo_color = Color(0.26, 0.42, 0.24)
 	_mesh_registry[key] = mat
@@ -2531,6 +2772,34 @@ func _build_tallgrass(inst: Dictionary, node: Node3D) -> void:
 	g.name = "TallGrass%d" % node.get_child_count()
 	node.add_child(g)
 	_batch_tallgrass_details([inst], g)
+
+
+func _build_panscrub(inst: Dictionary, node: Node3D) -> void:
+	var g := Node3D.new()
+	g.name = "PanScrub%d" % node.get_child_count()
+	node.add_child(g)
+	_batch_panscrub_details([inst], g)
+
+
+func _build_lichen(inst: Dictionary, node: Node3D) -> void:
+	var g := Node3D.new()
+	g.name = "Lichen%d" % node.get_child_count()
+	node.add_child(g)
+	_batch_lichen_details([inst], g)
+
+
+func _build_marisco(inst: Dictionary, node: Node3D) -> void:
+	var g := Node3D.new()
+	g.name = "Marisco%d" % node.get_child_count()
+	node.add_child(g)
+	_batch_marisco_details([inst], g)
+
+
+func _build_wildflower(inst: Dictionary, node: Node3D) -> void:
+	var g := Node3D.new()
+	g.name = "Wildflower%d" % node.get_child_count()
+	node.add_child(g)
+	_batch_wildflower_details([inst], g)
 
 
 ## The rock's biome color law (ported from the retired streamer: alpine/tundra gray,

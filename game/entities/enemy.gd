@@ -118,6 +118,9 @@ func _ready() -> void:
 	# Skinned .glb models mount here (wolf was the first; the box
 	# placeholders stay for everything else until models exist).
 	_mount_model()
+	# Round 12: the placeholder path is a species-shaped procedural body
+	# (no-op when a ModelRoot mounted or no template is set).
+	_build_procedural_body()
 	# Hitbox Profile System: apply the data-driven collision shape and
 	# the matching model scale AFTER _mount_model so the visual and the
 	# collider always agree (both read the same EnemyData.scale).
@@ -269,6 +272,7 @@ func _physics_process(delta: float) -> void:
 	# never gets a steer (a training dummy never does).
 	_stand_at_rest()
 	_apply_model_lod()
+	_tick_procedural_idle(delta)
 
 	# EnemyAI (when attached) steers via move_direction; also apply
 	# basic separation-free movement for a wandering feel.
@@ -916,3 +920,528 @@ func _loot_credit_player_id() -> String:
 				and not ("loot_table_id" in owner):
 			return str(owner.entity_id)
 	return ""
+
+## --- ROUND 12: SPECIES-SHAPED PROCEDURAL BODIES ---------------------------
+## The template's ModelData (.glb) is still the one visual when a record
+## resolves; this is the PLACEHOLDER path for a body with no mountable model
+## (empty or missing model_id, or a model that fails to load). Before this
+## every such body drew one generic silhouette. A template now picks a species
+## profile from its id (animation_set only as fallback), builds a body of
+## named primitive parts (snout, beak, wings, claws, crystals, ...) in a
+## per-species palette, and takes a deterministic idle pose from its own id.
+## The parts are authored facing +Z (the entity's visual forward), feet at
+## y = 0, normalised around 1 m so _body_scale() places them like a model.
+##
+## Every part name is unique under its parent; the mesh count is bounded
+## (<= 20 parts per profile) and the build is deterministic: the same
+## template id always yields the same names, transforms and colours.
+
+const SPECIES_PROFILES: Array[String] = [
+	"hound", "strider", "flyer", "crustacean", "elemental",
+	"humanoid", "colossus", "blob", "construct",
+]
+
+## Template-id keyword rules, in priority order. The id is the authored
+## identity; animation_set only answers a template whose id names no shape.
+const SPECIES_ID_RULES: Array = [
+	["flyer", ["moth", "owl", "gull", "pecker", "wisp", "wing", "bird"]],
+	["crustacean", ["crab", "spider", "scorpion", "crust", "arachnid"]],
+	["blob", ["slime", "polyp", "ooze", "gel"]],
+	["elemental", ["void", "tidebound", "elemental", "crystal", "trench"]],
+	["construct", ["construct", "clockwork", "saint", "vault_warden", "dummy", "golem", "statue"]],
+	["colossus", ["troll", "rootmaw", "matriarch", "brute", "titan"]],
+	["humanoid", ["bandit", "human", "wretch", "diver", "custodian", "herald", "warden", "acolyte"]],
+	["hound", ["wolf", "hound", "boar", "lizard", "thornhide", "stalker", "tusker", "lynx"]],
+	["strider", ["hopper", "runner", "strider", "walker"]],
+]
+
+const SPECIES_ANIM_FALLBACK: Dictionary = {
+	"wolf": "hound",
+	"humanoid": "humanoid",
+	"troll": "colossus",
+	"slime": "blob",
+	"void": "elemental",
+}
+
+## Per-species palette: primary hide/stone, secondary underside/armour,
+## accent trim, eye glow colour, glow energy.
+const PROFILE_PALETTES: Dictionary = {
+	"hound": {
+		"primary": Color(0.80, 0.70, 0.50), "secondary": Color(0.48, 0.38, 0.26),
+		"accent": Color(0.90, 0.60, 0.22), "eye": Color(1.0, 0.72, 0.25), "glow": 2.2,
+	},
+	"strider": {
+		"primary": Color(0.78, 0.60, 0.32), "secondary": Color(0.34, 0.46, 0.44),
+		"accent": Color(0.22, 0.68, 0.66), "eye": Color(0.55, 1.0, 0.92), "glow": 1.8,
+	},
+	"flyer": {
+		"primary": Color(0.90, 0.90, 0.86), "secondary": Color(0.44, 0.50, 0.56),
+		"accent": Color(0.82, 0.58, 0.20), "eye": Color(1.0, 0.80, 0.30), "glow": 1.6,
+	},
+	"crustacean": {
+		"primary": Color(0.58, 0.26, 0.16), "secondary": Color(0.30, 0.52, 0.44),
+		"accent": Color(0.86, 0.48, 0.22), "eye": Color(1.0, 0.45, 0.25), "glow": 1.4,
+	},
+	"elemental": {
+		"primary": Color(0.22, 0.20, 0.44), "secondary": Color(0.36, 0.26, 0.56),
+		"accent": Color(0.42, 0.86, 1.0), "eye": Color(0.55, 0.95, 1.0), "glow": 3.0,
+	},
+	"humanoid": {
+		"primary": Color(0.40, 0.32, 0.26), "secondary": Color(0.52, 0.55, 0.60),
+		"accent": Color(0.62, 0.20, 0.18), "eye": Color(1.0, 0.86, 0.55), "glow": 0.8,
+	},
+	"colossus": {
+		"primary": Color(0.36, 0.42, 0.24), "secondary": Color(0.26, 0.28, 0.20),
+		"accent": Color(0.58, 0.64, 0.34), "eye": Color(0.85, 1.0, 0.45), "glow": 1.5,
+	},
+	"blob": {
+		"primary": Color(0.30, 0.58, 0.36), "secondary": Color(0.20, 0.42, 0.30),
+		"accent": Color(0.68, 0.92, 0.48), "eye": Color(0.85, 1.0, 0.50), "glow": 1.6,
+	},
+	"construct": {
+		"primary": Color(0.58, 0.58, 0.55), "secondary": Color(0.36, 0.36, 0.34),
+		"accent": Color(0.74, 0.56, 0.26), "eye": Color(1.0, 0.72, 0.25), "glow": 1.2,
+	},
+}
+
+## Runtime sway: only these parts move in _tick_procedural_idle.
+const SPECIES_SWAY_PARTS: Array[String] = [
+	"Head", "Tail", "WingL", "WingR", "SpireA", "SpireB", "PseudopodA", "PseudopodB",
+]
+
+var _procedural_body: Node3D = null
+var _procedural_profile: String = ""
+var _procedural_phase: float = 0.0
+var _procedural_time: float = 0.0
+var _procedural_sway: Dictionary = {}
+
+
+## Pick the species profile for a template. Accepts an EnemyData record (or
+## any object exposing id/animation_set through `in`), never null-safe fail.
+static func species_profile_for(enemy_data) -> String:
+	var eid: String = ""
+	var anim: String = ""
+	if enemy_data != null:
+		if "id" in enemy_data and enemy_data.id != null:
+			eid = str(enemy_data.id).to_lower()
+		if "animation_set" in enemy_data and enemy_data.animation_set != null:
+			anim = str(enemy_data.animation_set).to_lower()
+	for rule in SPECIES_ID_RULES:
+		for keyword in rule[1]:
+			if eid.find(str(keyword)) >= 0:
+				return str(rule[0])
+	if SPECIES_ANIM_FALLBACK.has(anim):
+		return str(SPECIES_ANIM_FALLBACK[anim])
+	return "construct"
+
+
+## Deterministic checksum of a template id (no engine hash: stable across
+## runs and platforms, used for palette tone and idle pose only).
+static func id_checksum(seed_id: String) -> int:
+	var total: int = 0
+	var weight: int = 1
+	for i in range(seed_id.length()):
+		total = (total + weight * (seed_id.unicode_at(i) % 97)) % 1000003
+		weight = (weight * 31) % 997
+	return total
+
+
+## The palette for a profile, toned by the template id so two creatures of one
+## species read as relatives, not clones. Copies are returned: callers may
+## edit freely without touching PROFILE_PALETTES.
+static func species_palette(profile: String, seed_id: String = "") -> Dictionary:
+	var p: String = profile if PROFILE_PALETTES.has(profile) else "construct"
+	var base: Dictionary = PROFILE_PALETTES[p]
+	var shift: float = 0.0
+	if seed_id != "":
+		shift = (float(id_checksum(seed_id) % 9) - 4.0) * 0.012
+	var out: Dictionary = {"profile": p}
+	for key in ["primary", "secondary"]:
+		var c: Color = base[key]
+		out[key] = Color(clampf(c.r + shift, 0.0, 1.0), clampf(c.g + shift, 0.0, 1.0), clampf(c.b + shift, 0.0, 1.0), 1.0)
+	out["accent"] = base["accent"]
+	out["eye"] = base["eye"]
+	out["glow"] = float(base["glow"])
+	return out
+
+
+static func _species_phase(seed_id: String) -> float:
+	return float(id_checksum(seed_id) % 628) * 0.01
+
+
+static func _species_material(color: Color, glow: float = 0.0, roughness: float = 0.72, metallic: float = 0.0) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = roughness
+	mat.metallic = metallic
+	if glow > 0.0:
+		mat.emission_enabled = true
+		mat.emission = color
+		mat.emission_energy_multiplier = glow
+	return mat
+
+
+static func _species_mesh(kind: String, size: Vector3) -> PrimitiveMesh:
+	match kind:
+		"sphere":
+			var sm := SphereMesh.new()
+			sm.radius = maxf(size.x, 0.01) * 0.5
+			sm.height = maxf(size.y, 0.02)
+			sm.radial_segments = 12
+			sm.rings = 6
+			return sm
+		"capsule":
+			var cm := CapsuleMesh.new()
+			cm.radius = maxf(size.x, 0.01) * 0.5
+			cm.height = maxf(size.y, cm.radius * 2.0 + 0.02)
+			cm.radial_segments = 10
+			cm.rings = 4
+			return cm
+		"cylinder":
+			var cy := CylinderMesh.new()
+			cy.top_radius = maxf(size.x, 0.01) * 0.5
+			cy.bottom_radius = maxf(size.z, 0.01) * 0.5
+			cy.height = maxf(size.y, 0.02)
+			cy.radial_segments = 10
+			return cy
+		"prism":
+			var pm := PrismMesh.new()
+			pm.size = Vector3(maxf(size.x, 0.01), maxf(size.y, 0.01), maxf(size.z, 0.01))
+			return pm
+		"torus":
+			var tm := TorusMesh.new()
+			tm.inner_radius = maxf(size.x, 0.01)
+			tm.outer_radius = maxf(size.y, 0.02)
+			tm.rings = 12
+			tm.ring_segments = 6
+			return tm
+	var bm := BoxMesh.new()
+	bm.size = Vector3(maxf(size.x, 0.01), maxf(size.y, 0.01), maxf(size.z, 0.01))
+	return bm
+
+
+## One named part. A repeated base name gets a counted suffix, so sibling
+## names are unique under every parent by construction.
+static func _species_part(parent: Node3D, part_name: String, kind: String, size: Vector3, pos: Vector3, rot: Vector3, color: Color, glow: float = 0.0, roughness: float = 0.72, metallic: float = 0.0) -> MeshInstance3D:
+	var unique_name: String = part_name
+	var suffix: int = 1
+	while parent.has_node(NodePath(unique_name)):
+		suffix += 1
+		unique_name = "%s%d" % [part_name, suffix]
+	var mi := MeshInstance3D.new()
+	mi.name = unique_name
+	mi.mesh = _species_mesh(kind, size)
+	mi.position = pos
+	mi.rotation = rot
+	mi.material_override = _species_material(color, glow, roughness, metallic)
+	parent.add_child(mi)
+	return mi
+
+
+## Build a species body for a profile and palette. Pure + deterministic: the
+## returned Node3D ("ProceduralBody", meta profile + seed_id) carries named
+## MeshInstance3D parts (forward +Z, feet on y = 0, ~1-2.2 m tall) with the
+## idle pose already applied. Never null.
+static func build_species_body(profile: String, palette: Dictionary, seed_id: String = "") -> Node3D:
+	var body := Node3D.new()
+	body.name = "ProceduralBody"
+	var p: String = profile if SPECIES_PROFILES.has(profile) else "construct"
+	body.set_meta("profile", p)
+	body.set_meta("seed_id", seed_id)
+	var primary: Color = palette.get("primary", Color(0.6, 0.6, 0.6))
+	var secondary: Color = palette.get("secondary", Color(0.4, 0.4, 0.4))
+	var accent: Color = palette.get("accent", Color(0.8, 0.6, 0.3))
+	var eye: Color = palette.get("eye", Color(1.0, 0.8, 0.3))
+	var glow: float = float(palette.get("glow", 1.5))
+	match p:
+		"hound": _species_hound(body, primary, secondary, accent, eye, glow)
+		"strider": _species_strider(body, primary, secondary, accent, eye, glow)
+		"flyer": _species_flyer(body, primary, secondary, accent, eye, glow)
+		"crustacean": _species_crustacean(body, primary, secondary, accent, eye, glow)
+		"elemental": _species_elemental(body, primary, secondary, accent, eye, glow)
+		"humanoid": _species_humanoid(body, primary, secondary, accent, eye, glow)
+		"colossus": _species_colossus(body, primary, secondary, accent, eye, glow)
+		"blob": _species_blob(body, primary, secondary, accent, eye, glow)
+		_: _species_construct(body, primary, secondary, accent, eye, glow)
+	apply_idle_pose(body, p, seed_id)
+	return body
+
+
+static func _species_hound(body: Node3D, primary: Color, secondary: Color, accent: Color, eye: Color, glow: float) -> void:
+	_species_part(body, "Torso", "capsule", Vector3(0.40, 0.86, 0.40), Vector3(0.0, 0.56, 0.02), Vector3(1.45, 0.0, 0.0), primary)
+	_species_part(body, "Chest", "box", Vector3(0.44, 0.46, 0.42), Vector3(0.0, 0.60, 0.28), Vector3.ZERO, primary)
+	_species_part(body, "Neck", "capsule", Vector3(0.22, 0.36, 0.22), Vector3(0.0, 0.74, 0.46), Vector3(0.5, 0.0, 0.0), secondary)
+	_species_part(body, "Head", "box", Vector3(0.30, 0.28, 0.32), Vector3(0.0, 0.88, 0.62), Vector3.ZERO, primary)
+	_species_part(body, "Snout", "box", Vector3(0.16, 0.13, 0.26), Vector3(0.0, 0.83, 0.86), Vector3.ZERO, secondary)
+	_species_part(body, "Nose", "sphere", Vector3(0.09, 0.09, 0.09), Vector3(0.0, 0.84, 1.00), Vector3.ZERO, accent)
+	_species_part(body, "EarL", "prism", Vector3(0.10, 0.18, 0.07), Vector3(0.10, 1.06, 0.60), Vector3(0.0, 0.0, -0.18), secondary)
+	_species_part(body, "EarR", "prism", Vector3(0.10, 0.18, 0.07), Vector3(-0.10, 1.06, 0.60), Vector3(0.0, 0.0, 0.18), secondary)
+	_species_part(body, "EyeL", "sphere", Vector3(0.055, 0.055, 0.055), Vector3(0.11, 0.92, 0.75), Vector3.ZERO, eye, glow)
+	_species_part(body, "EyeR", "sphere", Vector3(0.055, 0.055, 0.055), Vector3(-0.11, 0.92, 0.75), Vector3.ZERO, eye, glow)
+	_species_part(body, "Collar", "cylinder", Vector3(0.30, 0.07, 0.32), Vector3(0.0, 0.70, 0.50), Vector3(0.5, 0.0, 0.0), accent)
+	_species_part(body, "Tail", "capsule", Vector3(0.10, 0.54, 0.10), Vector3(0.0, 0.66, -0.48), Vector3(-0.9, 0.0, 0.0), primary)
+	_species_part(body, "LegFL", "capsule", Vector3(0.11, 0.46, 0.11), Vector3(0.15, 0.23, 0.30), Vector3.ZERO, primary)
+	_species_part(body, "LegFR", "capsule", Vector3(0.11, 0.46, 0.11), Vector3(-0.15, 0.23, 0.30), Vector3.ZERO, primary)
+	_species_part(body, "LegBL", "capsule", Vector3(0.11, 0.46, 0.11), Vector3(0.16, 0.23, -0.26), Vector3.ZERO, primary)
+	_species_part(body, "LegBR", "capsule", Vector3(0.11, 0.46, 0.11), Vector3(-0.16, 0.23, -0.26), Vector3.ZERO, primary)
+	_species_part(body, "PawFL", "box", Vector3(0.13, 0.06, 0.18), Vector3(0.15, 0.03, 0.34), Vector3.ZERO, secondary)
+	_species_part(body, "PawFR", "box", Vector3(0.13, 0.06, 0.18), Vector3(-0.15, 0.03, 0.34), Vector3.ZERO, secondary)
+	_species_part(body, "PawBL", "box", Vector3(0.13, 0.06, 0.18), Vector3(0.16, 0.03, -0.22), Vector3.ZERO, secondary)
+	_species_part(body, "PawBR", "box", Vector3(0.13, 0.06, 0.18), Vector3(-0.16, 0.03, -0.22), Vector3.ZERO, secondary)
+
+
+static func _species_strider(body: Node3D, primary: Color, secondary: Color, accent: Color, eye: Color, glow: float) -> void:
+	_species_part(body, "Hip", "sphere", Vector3(0.34, 0.30, 0.34), Vector3(0.0, 0.78, -0.06), Vector3.ZERO, secondary)
+	_species_part(body, "Torso", "capsule", Vector3(0.30, 0.60, 0.30), Vector3(0.0, 0.98, 0.06), Vector3(-0.35, 0.0, 0.0), primary)
+	_species_part(body, "Neck", "capsule", Vector3(0.14, 0.36, 0.14), Vector3(0.0, 1.24, 0.22), Vector3(0.35, 0.0, 0.0), primary)
+	_species_part(body, "Head", "sphere", Vector3(0.24, 0.22, 0.26), Vector3(0.0, 1.40, 0.32), Vector3.ZERO, primary)
+	_species_part(body, "Beak", "prism", Vector3(0.12, 0.30, 0.12), Vector3(0.0, 1.38, 0.54), Vector3(PI * 0.5, 0.0, 0.0), accent)
+	_species_part(body, "Crest", "prism", Vector3(0.06, 0.22, 0.16), Vector3(0.0, 1.56, 0.24), Vector3(-0.3, 0.0, 0.0), accent)
+	_species_part(body, "EyeL", "sphere", Vector3(0.055, 0.055, 0.055), Vector3(0.10, 1.44, 0.40), Vector3.ZERO, eye, glow)
+	_species_part(body, "EyeR", "sphere", Vector3(0.055, 0.055, 0.055), Vector3(-0.10, 1.44, 0.40), Vector3.ZERO, eye, glow)
+	_species_part(body, "Tail", "capsule", Vector3(0.12, 0.56, 0.12), Vector3(0.0, 0.82, -0.42), Vector3(-1.0, 0.0, 0.0), secondary)
+	_species_part(body, "ArmL", "capsule", Vector3(0.07, 0.32, 0.07), Vector3(0.18, 1.02, 0.22), Vector3(-0.6, 0.0, 0.0), secondary)
+	_species_part(body, "ArmR", "capsule", Vector3(0.07, 0.32, 0.07), Vector3(-0.18, 1.02, 0.22), Vector3(-0.6, 0.0, 0.0), secondary)
+	_species_part(body, "LegL", "capsule", Vector3(0.10, 0.64, 0.10), Vector3(0.12, 0.38, -0.02), Vector3(0.15, 0.0, 0.0), primary)
+	_species_part(body, "LegR", "capsule", Vector3(0.10, 0.64, 0.10), Vector3(-0.12, 0.38, -0.02), Vector3(0.15, 0.0, 0.0), primary)
+	_species_part(body, "ShinL", "capsule", Vector3(0.07, 0.32, 0.07), Vector3(0.12, 0.15, 0.06), Vector3(-0.4, 0.0, 0.0), secondary)
+	_species_part(body, "ShinR", "capsule", Vector3(0.07, 0.32, 0.07), Vector3(-0.12, 0.15, 0.06), Vector3(-0.4, 0.0, 0.0), secondary)
+	_species_part(body, "FootL", "box", Vector3(0.14, 0.05, 0.28), Vector3(0.12, 0.03, 0.14), Vector3.ZERO, accent)
+	_species_part(body, "FootR", "box", Vector3(0.14, 0.05, 0.28), Vector3(-0.12, 0.03, 0.14), Vector3.ZERO, accent)
+
+
+static func _species_flyer(body: Node3D, primary: Color, secondary: Color, accent: Color, eye: Color, glow: float) -> void:
+	_species_part(body, "Torso", "sphere", Vector3(0.34, 0.42, 0.50), Vector3(0.0, 0.52, 0.0), Vector3.ZERO, primary)
+	_species_part(body, "Chest", "sphere", Vector3(0.30, 0.26, 0.32), Vector3(0.0, 0.44, 0.16), Vector3.ZERO, secondary)
+	_species_part(body, "Head", "sphere", Vector3(0.24, 0.24, 0.24), Vector3(0.0, 0.78, 0.16), Vector3.ZERO, primary)
+	_species_part(body, "Beak", "prism", Vector3(0.10, 0.22, 0.10), Vector3(0.0, 0.76, 0.34), Vector3(PI * 0.5, 0.0, 0.0), accent)
+	_species_part(body, "Crest", "prism", Vector3(0.06, 0.16, 0.12), Vector3(0.0, 0.92, 0.10), Vector3(-0.25, 0.0, 0.0), accent)
+	_species_part(body, "EyeL", "sphere", Vector3(0.05, 0.05, 0.05), Vector3(0.10, 0.82, 0.26), Vector3.ZERO, eye, glow)
+	_species_part(body, "EyeR", "sphere", Vector3(0.05, 0.05, 0.05), Vector3(-0.10, 0.82, 0.26), Vector3.ZERO, eye, glow)
+	_species_part(body, "WingL", "box", Vector3(0.52, 0.05, 0.34), Vector3(0.42, 0.60, -0.04), Vector3(0.0, -0.2, 0.35), secondary)
+	_species_part(body, "WingR", "box", Vector3(0.52, 0.05, 0.34), Vector3(-0.42, 0.60, -0.04), Vector3(0.0, 0.2, -0.35), secondary)
+	_species_part(body, "WingTipL", "prism", Vector3(0.34, 0.04, 0.22), Vector3(0.82, 0.72, -0.10), Vector3(0.0, -0.2, 0.55), primary)
+	_species_part(body, "WingTipR", "prism", Vector3(0.34, 0.04, 0.22), Vector3(-0.82, 0.72, -0.10), Vector3(0.0, 0.2, -0.55), primary)
+	_species_part(body, "Tail", "prism", Vector3(0.26, 0.06, 0.28), Vector3(0.0, 0.46, -0.34), Vector3(0.2, 0.0, 0.0), secondary)
+	_species_part(body, "TalonL", "capsule", Vector3(0.06, 0.24, 0.06), Vector3(0.10, 0.20, 0.06), Vector3.ZERO, accent)
+	_species_part(body, "TalonR", "capsule", Vector3(0.06, 0.24, 0.06), Vector3(-0.10, 0.20, 0.06), Vector3.ZERO, accent)
+	_species_part(body, "FootL", "box", Vector3(0.10, 0.04, 0.16), Vector3(0.10, 0.03, 0.10), Vector3.ZERO, accent)
+	_species_part(body, "FootR", "box", Vector3(0.10, 0.04, 0.16), Vector3(-0.10, 0.03, 0.10), Vector3.ZERO, accent)
+
+
+static func _species_crustacean(body: Node3D, primary: Color, secondary: Color, accent: Color, eye: Color, glow: float) -> void:
+	_species_part(body, "Carapace", "sphere", Vector3(0.62, 0.36, 0.54), Vector3(0.0, 0.40, 0.0), Vector3.ZERO, primary)
+	_species_part(body, "ShellPlate", "sphere", Vector3(0.48, 0.26, 0.40), Vector3(0.0, 0.50, 0.04), Vector3.ZERO, secondary)
+	_species_part(body, "Head", "box", Vector3(0.26, 0.18, 0.20), Vector3(0.0, 0.44, 0.30), Vector3.ZERO, primary)
+	_species_part(body, "StalkL", "capsule", Vector3(0.04, 0.18, 0.04), Vector3(0.10, 0.60, 0.34), Vector3.ZERO, secondary)
+	_species_part(body, "StalkR", "capsule", Vector3(0.04, 0.18, 0.04), Vector3(-0.10, 0.60, 0.34), Vector3.ZERO, secondary)
+	_species_part(body, "EyeL", "sphere", Vector3(0.07, 0.07, 0.07), Vector3(0.10, 0.71, 0.36), Vector3.ZERO, eye, glow)
+	_species_part(body, "EyeR", "sphere", Vector3(0.07, 0.07, 0.07), Vector3(-0.10, 0.71, 0.36), Vector3.ZERO, eye, glow)
+	_species_part(body, "ArmL", "capsule", Vector3(0.09, 0.34, 0.09), Vector3(0.34, 0.36, 0.24), Vector3(0.4, 0.0, -0.9), secondary)
+	_species_part(body, "ArmR", "capsule", Vector3(0.09, 0.34, 0.09), Vector3(-0.34, 0.36, 0.24), Vector3(0.4, 0.0, 0.9), secondary)
+	_species_part(body, "ClawL", "sphere", Vector3(0.28, 0.22, 0.30), Vector3(0.44, 0.36, 0.34), Vector3.ZERO, accent)
+	_species_part(body, "ClawR", "sphere", Vector3(0.28, 0.22, 0.30), Vector3(-0.44, 0.36, 0.34), Vector3.ZERO, accent)
+	_species_part(body, "PincerL", "prism", Vector3(0.14, 0.26, 0.10), Vector3(0.62, 0.40, 0.42), Vector3(0.0, 0.0, -0.5), accent)
+	_species_part(body, "PincerR", "prism", Vector3(0.14, 0.26, 0.10), Vector3(-0.62, 0.40, 0.42), Vector3(0.0, 0.0, 0.5), accent)
+	_species_part(body, "TailPlate", "prism", Vector3(0.24, 0.14, 0.22), Vector3(0.0, 0.32, -0.34), Vector3(0.3, 0.0, 0.0), secondary)
+	_species_part(body, "LegL1", "capsule", Vector3(0.08, 0.42, 0.08), Vector3(0.36, 0.18, 0.08), Vector3(0.0, 0.0, -0.9), secondary)
+	_species_part(body, "LegL2", "capsule", Vector3(0.08, 0.42, 0.08), Vector3(0.38, 0.18, -0.08), Vector3(0.0, 0.0, -1.0), secondary)
+	_species_part(body, "LegL3", "capsule", Vector3(0.08, 0.40, 0.08), Vector3(0.34, 0.18, -0.24), Vector3(0.0, 0.0, -0.85), secondary)
+	_species_part(body, "LegR1", "capsule", Vector3(0.08, 0.42, 0.08), Vector3(-0.36, 0.18, 0.08), Vector3(0.0, 0.0, 0.9), secondary)
+	_species_part(body, "LegR2", "capsule", Vector3(0.08, 0.42, 0.08), Vector3(-0.38, 0.18, -0.08), Vector3(0.0, 0.0, 1.0), secondary)
+	_species_part(body, "LegR3", "capsule", Vector3(0.08, 0.40, 0.08), Vector3(-0.34, 0.18, -0.24), Vector3(0.0, 0.0, 0.85), secondary)
+
+
+static func _species_elemental(body: Node3D, primary: Color, secondary: Color, accent: Color, eye: Color, glow: float) -> void:
+	_species_part(body, "Base", "cylinder", Vector3(0.56, 0.12, 0.68), Vector3(0.0, 0.06, 0.0), Vector3.ZERO, secondary)
+	_species_part(body, "Torso", "prism", Vector3(0.52, 1.00, 0.34), Vector3(0.0, 0.74, 0.0), Vector3.ZERO, primary)
+	_species_part(body, "Core", "sphere", Vector3(0.24, 0.24, 0.24), Vector3(0.0, 0.86, 0.14), Vector3.ZERO, accent, glow)
+	_species_part(body, "Head", "prism", Vector3(0.26, 0.36, 0.24), Vector3(0.0, 1.46, 0.02), Vector3.ZERO, primary)
+	_species_part(body, "Visor", "box", Vector3(0.20, 0.06, 0.06), Vector3(0.0, 1.50, 0.14), Vector3.ZERO, eye, glow)
+	_species_part(body, "EyeL", "sphere", Vector3(0.045, 0.045, 0.045), Vector3(0.08, 1.52, 0.14), Vector3.ZERO, eye, glow)
+	_species_part(body, "EyeR", "sphere", Vector3(0.045, 0.045, 0.045), Vector3(-0.08, 1.52, 0.14), Vector3.ZERO, eye, glow)
+	_species_part(body, "SpireA", "prism", Vector3(0.16, 0.62, 0.16), Vector3(0.26, 1.12, -0.06), Vector3(0.0, 0.0, -0.35), accent, glow * 0.35)
+	_species_part(body, "SpireB", "prism", Vector3(0.14, 0.52, 0.14), Vector3(-0.28, 1.06, -0.02), Vector3(0.0, 0.0, 0.42), accent, 0.6)
+	_species_part(body, "SpireC", "prism", Vector3(0.10, 0.34, 0.10), Vector3(0.10, 1.56, -0.22), Vector3(-0.5, 0.0, -0.25), accent)
+	_species_part(body, "SpireD", "prism", Vector3(0.10, 0.30, 0.10), Vector3(-0.12, 1.54, -0.24), Vector3(-0.5, 0.0, 0.3), secondary)
+	_species_part(body, "ArmL", "prism", Vector3(0.16, 0.72, 0.16), Vector3(0.40, 0.90, 0.06), Vector3(0.0, 0.0, -0.18), primary)
+	_species_part(body, "ArmR", "prism", Vector3(0.16, 0.72, 0.16), Vector3(-0.40, 0.90, 0.06), Vector3(0.0, 0.0, 0.18), primary)
+	_species_part(body, "ShardL", "prism", Vector3(0.10, 0.28, 0.10), Vector3(0.52, 0.52, 0.10), Vector3(0.0, 0.0, -0.5), accent, 0.6)
+	_species_part(body, "ShardR", "prism", Vector3(0.10, 0.28, 0.10), Vector3(-0.52, 0.52, 0.10), Vector3(0.0, 0.0, 0.5), secondary)
+
+
+static func _species_humanoid(body: Node3D, primary: Color, secondary: Color, accent: Color, eye: Color, glow: float) -> void:
+	_species_part(body, "Torso", "box", Vector3(0.44, 0.54, 0.26), Vector3(0.0, 1.15, 0.0), Vector3.ZERO, primary)
+	_species_part(body, "Hips", "box", Vector3(0.36, 0.18, 0.24), Vector3(0.0, 0.86, 0.0), Vector3.ZERO, secondary)
+	_species_part(body, "Belt", "box", Vector3(0.40, 0.07, 0.27), Vector3(0.0, 0.94, 0.0), Vector3.ZERO, accent)
+	_species_part(body, "Head", "sphere", Vector3(0.26, 0.30, 0.26), Vector3(0.0, 1.58, 0.0), Vector3.ZERO, primary)
+	_species_part(body, "Hood", "prism", Vector3(0.32, 0.26, 0.30), Vector3(0.0, 1.68, -0.04), Vector3(-0.15, 0.0, 0.0), secondary)
+	_species_part(body, "EyeL", "sphere", Vector3(0.045, 0.045, 0.045), Vector3(0.07, 1.60, 0.125), Vector3.ZERO, eye, glow)
+	_species_part(body, "EyeR", "sphere", Vector3(0.045, 0.045, 0.045), Vector3(-0.07, 1.60, 0.125), Vector3.ZERO, eye, glow)
+	_species_part(body, "ShoulderL", "sphere", Vector3(0.20, 0.16, 0.20), Vector3(0.27, 1.36, 0.0), Vector3.ZERO, accent)
+	_species_part(body, "ShoulderR", "sphere", Vector3(0.20, 0.16, 0.20), Vector3(-0.27, 1.36, 0.0), Vector3.ZERO, accent)
+	_species_part(body, "ArmL", "capsule", Vector3(0.10, 0.52, 0.10), Vector3(0.29, 1.08, 0.02), Vector3(0.0, 0.0, -0.10), primary)
+	_species_part(body, "ArmR", "capsule", Vector3(0.10, 0.52, 0.10), Vector3(-0.29, 1.08, 0.02), Vector3(0.0, 0.0, 0.10), primary)
+	_species_part(body, "ForearmL", "capsule", Vector3(0.08, 0.40, 0.08), Vector3(0.31, 0.72, 0.08), Vector3(-0.35, 0.0, 0.0), secondary)
+	_species_part(body, "ForearmR", "capsule", Vector3(0.08, 0.40, 0.08), Vector3(-0.31, 0.72, 0.08), Vector3(-0.35, 0.0, 0.0), secondary)
+	_species_part(body, "LegL", "capsule", Vector3(0.13, 0.76, 0.13), Vector3(0.12, 0.42, 0.0), Vector3.ZERO, primary)
+	_species_part(body, "LegR", "capsule", Vector3(0.13, 0.76, 0.13), Vector3(-0.12, 0.42, 0.0), Vector3.ZERO, primary)
+	_species_part(body, "FootL", "box", Vector3(0.13, 0.08, 0.26), Vector3(0.12, 0.04, 0.05), Vector3.ZERO, secondary)
+	_species_part(body, "FootR", "box", Vector3(0.13, 0.08, 0.26), Vector3(-0.12, 0.04, 0.05), Vector3.ZERO, secondary)
+
+
+static func _species_colossus(body: Node3D, primary: Color, secondary: Color, accent: Color, eye: Color, glow: float) -> void:
+	_species_part(body, "Torso", "box", Vector3(0.86, 0.84, 0.52), Vector3(0.0, 1.34, 0.0), Vector3.ZERO, primary)
+	_species_part(body, "Chest", "sphere", Vector3(0.72, 0.52, 0.50), Vector3(0.0, 1.52, 0.14), Vector3.ZERO, secondary)
+	_species_part(body, "Belly", "sphere", Vector3(0.62, 0.46, 0.48), Vector3(0.0, 1.06, 0.12), Vector3.ZERO, secondary)
+	_species_part(body, "Head", "sphere", Vector3(0.36, 0.34, 0.36), Vector3(0.0, 1.98, 0.08), Vector3.ZERO, primary)
+	_species_part(body, "Jaw", "box", Vector3(0.26, 0.14, 0.20), Vector3(0.0, 1.86, 0.24), Vector3.ZERO, primary)
+	_species_part(body, "TuskL", "prism", Vector3(0.05, 0.16, 0.05), Vector3(0.10, 1.90, 0.32), Vector3(-0.3, 0.0, 0.0), accent)
+	_species_part(body, "TuskR", "prism", Vector3(0.05, 0.16, 0.05), Vector3(-0.10, 1.90, 0.32), Vector3(-0.3, 0.0, 0.0), accent)
+	_species_part(body, "EyeL", "sphere", Vector3(0.055, 0.055, 0.055), Vector3(0.11, 2.03, 0.22), Vector3.ZERO, eye, glow)
+	_species_part(body, "EyeR", "sphere", Vector3(0.055, 0.055, 0.055), Vector3(-0.11, 2.03, 0.22), Vector3.ZERO, eye, glow)
+	_species_part(body, "ShoulderL", "sphere", Vector3(0.36, 0.30, 0.36), Vector3(0.56, 1.68, 0.0), Vector3.ZERO, primary)
+	_species_part(body, "ShoulderR", "sphere", Vector3(0.36, 0.30, 0.36), Vector3(-0.56, 1.68, 0.0), Vector3.ZERO, primary)
+	_species_part(body, "ArmL", "capsule", Vector3(0.22, 0.96, 0.22), Vector3(0.64, 1.16, 0.04), Vector3(0.0, 0.0, -0.14), primary)
+	_species_part(body, "ArmR", "capsule", Vector3(0.22, 0.96, 0.22), Vector3(-0.64, 1.16, 0.04), Vector3(0.0, 0.0, 0.14), primary)
+	_species_part(body, "FistL", "sphere", Vector3(0.30, 0.28, 0.30), Vector3(0.66, 0.58, 0.10), Vector3.ZERO, secondary)
+	_species_part(body, "FistR", "sphere", Vector3(0.30, 0.28, 0.30), Vector3(-0.66, 0.58, 0.10), Vector3.ZERO, secondary)
+	_species_part(body, "LegL", "capsule", Vector3(0.24, 0.72, 0.24), Vector3(0.24, 0.40, 0.0), Vector3.ZERO, primary)
+	_species_part(body, "LegR", "capsule", Vector3(0.24, 0.72, 0.24), Vector3(-0.24, 0.40, 0.0), Vector3.ZERO, primary)
+	_species_part(body, "FootL", "box", Vector3(0.28, 0.12, 0.46), Vector3(0.24, 0.06, 0.08), Vector3.ZERO, secondary)
+	_species_part(body, "FootR", "box", Vector3(0.28, 0.12, 0.46), Vector3(-0.24, 0.06, 0.08), Vector3.ZERO, secondary)
+	_species_part(body, "BackSpines", "prism", Vector3(0.26, 0.44, 0.18), Vector3(0.0, 1.92, -0.24), Vector3(-0.5, 0.0, 0.0), accent)
+
+
+static func _species_blob(body: Node3D, primary: Color, secondary: Color, accent: Color, eye: Color, glow: float) -> void:
+	_species_part(body, "Body", "sphere", Vector3(0.80, 0.62, 0.78), Vector3(0.0, 0.34, 0.0), Vector3.ZERO, primary)
+	_species_part(body, "Membrane", "sphere", Vector3(0.68, 0.46, 0.62), Vector3(0.0, 0.40, -0.04), Vector3.ZERO, secondary)
+	_species_part(body, "Core", "sphere", Vector3(0.36, 0.30, 0.36), Vector3(0.0, 0.38, 0.02), Vector3.ZERO, accent, glow)
+	_species_part(body, "PseudopodA", "capsule", Vector3(0.16, 0.40, 0.16), Vector3(0.34, 0.14, 0.18), Vector3(0.6, 0.0, -0.9), primary)
+	_species_part(body, "PseudopodB", "capsule", Vector3(0.16, 0.38, 0.16), Vector3(-0.34, 0.14, 0.16), Vector3(0.6, 0.0, 0.9), primary)
+	_species_part(body, "PseudopodC", "capsule", Vector3(0.15, 0.36, 0.15), Vector3(0.20, 0.12, -0.30), Vector3(-0.9, 0.0, 0.0), primary)
+	_species_part(body, "PseudopodD", "capsule", Vector3(0.15, 0.32, 0.15), Vector3(-0.22, 0.11, -0.28), Vector3(-0.9, 0.0, 0.4), primary)
+	_species_part(body, "EyeL", "sphere", Vector3(0.10, 0.10, 0.08), Vector3(0.15, 0.48, 0.34), Vector3.ZERO, eye, glow)
+	_species_part(body, "EyeR", "sphere", Vector3(0.10, 0.10, 0.08), Vector3(-0.15, 0.48, 0.34), Vector3.ZERO, eye, glow)
+	_species_part(body, "BubbleA", "sphere", Vector3(0.09, 0.09, 0.09), Vector3(0.16, 0.58, 0.02), Vector3.ZERO, accent, glow * 0.5)
+	_species_part(body, "BubbleB", "sphere", Vector3(0.07, 0.07, 0.07), Vector3(-0.20, 0.52, -0.10), Vector3.ZERO, accent, glow * 0.5)
+
+
+static func _species_construct(body: Node3D, primary: Color, secondary: Color, accent: Color, eye: Color, glow: float) -> void:
+	_species_part(body, "Plinth", "cylinder", Vector3(0.64, 0.14, 0.72), Vector3(0.0, 0.07, 0.0), Vector3.ZERO, secondary)
+	_species_part(body, "Post", "cylinder", Vector3(0.14, 1.10, 0.16), Vector3(0.0, 0.69, 0.0), Vector3.ZERO, secondary)
+	_species_part(body, "Torso", "box", Vector3(0.56, 0.62, 0.40), Vector3(0.0, 1.24, 0.0), Vector3.ZERO, primary)
+	_species_part(body, "ChestPlate", "box", Vector3(0.44, 0.30, 0.08), Vector3(0.0, 1.32, 0.21), Vector3.ZERO, accent)
+	_species_part(body, "RuneBand", "box", Vector3(0.36, 0.06, 0.05), Vector3(0.0, 1.12, 0.21), Vector3.ZERO, accent)
+	_species_part(body, "ShoulderL", "box", Vector3(0.22, 0.18, 0.26), Vector3(0.38, 1.48, 0.0), Vector3.ZERO, accent)
+	_species_part(body, "ShoulderR", "box", Vector3(0.22, 0.18, 0.26), Vector3(-0.38, 1.48, 0.0), Vector3.ZERO, accent)
+	_species_part(body, "ArmL", "capsule", Vector3(0.12, 0.66, 0.12), Vector3(0.48, 1.10, 0.02), Vector3(0.0, 0.0, -0.08), secondary)
+	_species_part(body, "ArmR", "capsule", Vector3(0.12, 0.66, 0.12), Vector3(-0.48, 1.10, 0.02), Vector3(0.0, 0.0, 0.08), secondary)
+	_species_part(body, "Head", "box", Vector3(0.30, 0.30, 0.30), Vector3(0.0, 1.74, 0.0), Vector3.ZERO, primary)
+	_species_part(body, "Visor", "box", Vector3(0.22, 0.08, 0.05), Vector3(0.0, 1.76, 0.16), Vector3.ZERO, eye, glow)
+	_species_part(body, "LegL", "capsule", Vector3(0.16, 0.62, 0.16), Vector3(0.16, 0.42, 0.0), Vector3.ZERO, primary)
+	_species_part(body, "LegR", "capsule", Vector3(0.16, 0.62, 0.16), Vector3(-0.16, 0.42, 0.0), Vector3.ZERO, primary)
+	_species_part(body, "FootL", "box", Vector3(0.18, 0.09, 0.34), Vector3(0.16, 0.045, 0.06), Vector3.ZERO, secondary)
+	_species_part(body, "FootR", "box", Vector3(0.18, 0.09, 0.34), Vector3(-0.16, 0.045, 0.06), Vector3.ZERO, secondary)
+	_species_part(body, "Halo", "torus", Vector3(0.26, 0.32, 0.0), Vector3(0.0, 1.96, -0.18), Vector3(PI * 0.5, 0.0, 0.0), accent, glow * 0.4)
+
+
+## Deterministic idle pose: head tilt, tail sweep and wing fold seeded by the
+## template id. Applied once at build so even a body with no physics tick
+## (frozen / far LOD) carries its species rest pose; _tick_procedural_idle
+## adds the slow sway on top from the same phase.
+static func apply_idle_pose(body: Node3D, profile: String, seed_id: String) -> void:
+	if body == null:
+		return
+	var ph: float = _species_phase(seed_id)
+	body.set_meta("idle_phase", ph)
+	var amp: float = 0.08 if profile != "blob" else 0.12
+	var head: Node3D = body.get_node_or_null("Head") as Node3D
+	if head != null:
+		head.rotation.y += sin(ph) * amp
+		head.rotation.x += cos(ph * 1.7) * amp * 0.5
+	var tail: Node3D = body.get_node_or_null("Tail") as Node3D
+	if tail != null:
+		tail.rotation.y += sin(ph * 1.3 + 0.7) * amp * 1.6
+		tail.rotation.x += cos(ph * 0.9) * amp * 0.8
+	var wl: Node3D = body.get_node_or_null("WingL") as Node3D
+	if wl != null:
+		wl.rotation.z += sin(ph * 1.1) * 0.10
+		wl.rotation.x += cos(ph * 0.8) * 0.06
+	var wr: Node3D = body.get_node_or_null("WingR") as Node3D
+	if wr != null:
+		wr.rotation.z -= sin(ph * 1.1) * 0.10
+		wr.rotation.x += cos(ph * 0.8) * 0.06
+	for ear_name in ["EarL", "EarR"]:
+		var ear: Node3D = body.get_node_or_null(ear_name) as Node3D
+		if ear != null:
+			ear.rotation.x += sin(ph * 1.9 + (0.4 if ear_name == "EarR" else 0.0)) * 0.12
+
+
+## Build the species body for this enemy's template when no ModelRoot mounted
+## (the placeholder path). Hides the scene-authored generic placeholder mesh.
+func _build_procedural_body() -> void:
+	if enemy_data == null or _procedural_body != null or get_node_or_null("ModelRoot") != null:
+		return
+	var profile: String = species_profile_for(enemy_data)
+	var seed_id: String = display_name
+	if "id" in enemy_data and enemy_data.id != null and str(enemy_data.id) != "":
+		seed_id = str(enemy_data.id)
+	var palette: Dictionary = species_palette(profile, seed_id)
+	var body: Node3D = build_species_body(profile, palette, seed_id)
+	var sc: float = clampf(_body_scale(), 0.25, 4.0)
+	if not is_equal_approx(sc, 1.0):
+		body.scale = Vector3(sc, sc, sc)
+	for c in get_children():
+		if c is MeshInstance3D:
+			c.visible = false
+	add_child(body)
+	_procedural_body = body
+	_procedural_profile = profile
+	_procedural_phase = _species_phase(seed_id)
+	_procedural_time = 0.0
+	_procedural_sway.clear()
+	for part_name in SPECIES_SWAY_PARTS:
+		var part: Node3D = body.get_node_or_null(part_name) as Node3D
+		if part != null:
+			_procedural_sway[part_name] = [part, part.rotation, part.position]
+
+
+## Which procedural species profile this body built ("" when a real model
+## mounted or no template was set).
+func procedural_profile() -> String:
+	return _procedural_profile
+
+
+## Slow idle sway on top of the built rest pose. Runs on the same physics
+## tick that animates a mounted model; cheap (<= 8 parts) and inert for every
+## modeled body.
+func _tick_procedural_idle(delta: float) -> void:
+	if _procedural_body == null or not is_instance_valid(_procedural_body) or _procedural_sway.is_empty():
+		return
+	_procedural_time += delta
+	var t: float = _procedural_time * 1.6 + _procedural_phase
+	for key in _procedural_sway.keys():
+		var entry: Array = _procedural_sway[key]
+		var part: Node3D = entry[0]
+		if part == null or not is_instance_valid(part):
+			continue
+		var base_rot: Vector3 = entry[1]
+		var base_pos: Vector3 = entry[2]
+		match str(key):
+			"Head":
+				part.rotation = base_rot + Vector3(cos(t * 0.7) * 0.03, sin(t) * 0.08, 0.0)
+			"Tail":
+				part.rotation = base_rot + Vector3(0.0, sin(t * 1.2 + 0.6) * 0.15, 0.0)
+			"WingL":
+				part.rotation = base_rot + Vector3(sin(t * 2.1) * 0.05, 0.0, sin(t * 2.1) * 0.10)
+			"WingR":
+				part.rotation = base_rot + Vector3(sin(t * 2.1) * 0.05, 0.0, -sin(t * 2.1) * 0.10)
+			"SpireA", "SpireB":
+				part.position = base_pos + Vector3(0.0, sin(t * 1.3 + base_pos.x * 3.0) * 0.035, 0.0)
+			"PseudopodA":
+				part.rotation = base_rot + Vector3(0.0, 0.0, sin(t * 1.5) * 0.10)
+			"PseudopodB":
+				part.rotation = base_rot + Vector3(0.0, 0.0, -sin(t * 1.5) * 0.10)
+			_:
+				pass

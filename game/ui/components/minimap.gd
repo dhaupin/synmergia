@@ -24,6 +24,10 @@ const ZoneLabels = preload("res://core/world/zone_label_law.gd")
 ## The ONE law for the plaque's clock words (see clock_readout.gd): 24-hour,
 ## unambiguous, and never a fabricated default.
 const ClockReadout = preload("res://ui/components/clock_readout.gd")
+## The one planar->globe placement law: a static pin is authored in the PLANET
+## frame (zone-planar metres from the zone's seat, or a shell point), and this
+## turns it into the body's frame when the planet centre is not the origin.
+const ZoneSpawner = preload("res://core/world/zone_spawner.gd")
 
 ## Discrete zoom levels
 const ZOOM_LEVELS: Array[float] = [0.5, 1.0, 2.0, 4.0]
@@ -197,6 +201,31 @@ const MARKER_SKY: int = 16
 ## replace exactly this set without touching live entity markers.
 var _static_landmarks: Array[String] = []
 
+## Static pins are authored in the PLANET frame, not the body frame. A
+## floating-origin rebase moves the world origin off the planet centre, so a
+## pin kept in the origin frame ended up standing next to the rebased body
+## (measured round 12 preview at the Sun Pans: the Haven town pin at (0,0,5)
+## sat 5 m from the body near the origin and the plaque read "Haven Shore
+## 5 m"). The pins are re-seated about the current planet centre whenever the
+## centre or shell radius moves.
+var _pin_frame_valid: bool = false
+var _pin_frame_center: Vector3 = Vector3.ZERO
+var _pin_frame_radius: float = 0.0
+## A static pin this close to the body is the ground underfoot, not a place
+## ahead: the focus line yields it to a live (quest / entity) marker.
+const PIN_NEAR_EPS_M: float = 3.0
+
+## Current zone ring (set by set_zone_id): the zone's seat direction and
+## radius, drawn as a thin accent ring in the body frame and clipped to the
+## disk. The north tick rides the same overlay.
+var _zone_id: String = ""
+var _zone_seat_dir: Vector3 = Vector3.ZERO
+var _zone_radius_m: float = 0.0
+const RING_INSET_PX: float = 4.0
+const ZONE_RING_WIDTH: float = 1.5
+const NORTH_TICK_LEN: float = 5.0
+const NORTH_TICK_HALF_W: float = 4.0
+
 signal waypoint_set(position: Vector3)
 signal ping_sent(position: Vector3)
 signal quest_track_requested(quest_id: String)
@@ -338,6 +367,10 @@ func _setup_ui() -> void:
 	_marker_container.name = "MarkerContainer"
 	_marker_container.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_marker_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# The overlay (north tick + zone boundary ring) draws on the container's
+	# own draw pass: above the radar face, below the markers and the arrow,
+	# and clipped by the circular ClipMask like everything else on the disk.
+	_marker_container.draw.connect(_draw_radar_overlay)
 	_clip_mask.add_child(_marker_container)
 
 	# Player marker (arrow with heading)
@@ -920,7 +953,7 @@ func _sync_static_landmarks(_zone_data) -> void:
 			if seen.has(key):
 				continue
 			seen[key] = true
-			add_marker(key, bind, MARKER_TOWN, tm_name)
+			_add_static_pin(key, bind, zid, MARKER_TOWN, tm_name)
 			_static_landmarks.append(key)
 
 	# Gates: the ONE gateway book (WorldAnchorPins.gateway_pins) -- the
@@ -939,7 +972,7 @@ func _sync_static_landmarks(_zone_data) -> void:
 		if gkey == "" or not (gpos is Vector3) or seen.has(gkey):
 			continue
 		seen[gkey] = true
-		add_marker(gkey, gpos, MARKER_GATE, str(gate_pin.get("label", "")))
+		_add_static_pin(gkey, gpos, str(gate_pin.get("zone_id", "")), MARKER_GATE, str(gate_pin.get("label", "")))
 		_static_landmarks.append(gkey)
 
 	# Ankhs: live respawn anchors in the running scene.
@@ -952,7 +985,7 @@ func _sync_static_landmarks(_zone_data) -> void:
 		if seen.has(akey):
 			continue
 		seen[akey] = true
-		add_marker(akey, ankh.global_position, MARKER_ANKH, ak_name)
+		_add_static_pin(akey, ankh.global_position, "", MARKER_ANKH, ak_name, ankh)
 		_static_landmarks.append(akey)
 
 	# The active waypoint rides the waypoint layer, BotW-style.
@@ -1028,6 +1061,11 @@ func _apply_zone_backdrop(zone_data) -> void:
 		for lid in _static_landmarks:
 			remove_marker(lid)
 		_static_landmarks.clear()
+		_zone_id = ""
+		_zone_seat_dir = Vector3.ZERO
+		_zone_radius_m = 0.0
+		if _marker_container != null and is_instance_valid(_marker_container):
+			_marker_container.queue_redraw()
 		return
 	# A zone that ships a real minimap texture (the planar maps) keeps
 	# it; the globe zones ship none, so the radar paints the terrain
@@ -1190,6 +1228,9 @@ func _update_player_marker() -> void:
 		if not is_equal_approx(_player_marker.rotation, next_rot):
 			_player_marker.rotation = next_rot
 	_layout_radar_texture()
+	# The zone ring is anchored to the body frame, so it scrolls with the player.
+	if _marker_container != null and is_instance_valid(_marker_container) and _zone_radius_m > 0.0:
+		_marker_container.queue_redraw()
 
 ## The disk's world-to-pixel scale (player-centered view law).
 func _disk_scale() -> float:
@@ -1268,6 +1309,7 @@ func _update_marker_positions() -> void:
 	if not _marker_container:
 		return
 	_ensure_view_basis()
+	_refresh_static_pin_frames()
 	var center := _minimap_size / 2.0
 	var map_scale := _disk_scale()
 	var rim := _minimap_size.x / 2.0 - 6.0
@@ -1469,9 +1511,12 @@ func _update_focus_label() -> void:
 	if _focus_label == null:
 		return
 	_ensure_view_basis()
+	_refresh_static_pin_frames()
 	var range_m := DISK_METERS * _zoom_level * 0.5
-	var best_name := ""
-	var best_d := INF
+	var live_name := ""
+	var live_d := INF
+	var pin_name := ""
+	var pin_d := INF
 	for entity_id in _entity_markers:
 		var data: Dictionary = _entity_markers[entity_id]
 		var marker: Control = data.get("marker")
@@ -1479,10 +1524,35 @@ func _update_focus_label() -> void:
 		if label == "" or marker == null or not is_instance_valid(marker) or not marker.visible:
 			continue
 		var world: Vector3 = data.get("position", Vector3.ZERO)
+		# Body-frame range: a static pin resolved about the planet centre,
+		# a live marker already in the body's world frame.
 		var d := world.distance_to(_player_position)
-		if d < best_d and d <= range_m:
-			best_d = d
-			best_name = label
+		if d > range_m:
+			continue
+		if bool(data.get("static", false)):
+			if d < pin_d:
+				pin_d = d
+				pin_name = label
+		elif d < live_d:
+			live_d = d
+			live_name = label
+	# FOCUS-LINE SANITY: a live quest/entity marker always wins over a static
+	# pin the body is standing on (within PIN_NEAR_EPS_M): a gate or town pin
+	# at your feet is the ground you stand on, not the place the plaque
+	# should send you toward. With no live marker in range, the pin still
+	# reads -- standing at the Haven gate still names it.
+	var best_name := ""
+	var best_d := INF
+	if live_name != "":
+		if pin_name == "" or pin_d < PIN_NEAR_EPS_M or live_d <= pin_d:
+			best_name = live_name
+			best_d = live_d
+		else:
+			best_name = pin_name
+			best_d = pin_d
+	elif pin_name != "":
+		best_name = pin_name
+		best_d = pin_d
 	if best_name != "":
 		_focus_full = "%s  %d m" % [best_name, int(round(best_d))]
 		_focus_label.text = _focus_full
@@ -1535,14 +1605,179 @@ func set_player_look(look: Vector3) -> void:
 func set_zone_id(zone_id: String) -> void:
 	var clean := zone_id.strip_edges()
 	var display := ""
+	var next_seat := Vector3.ZERO
+	var next_radius := 0.0
 	if not clean.is_empty():
-		var tree := Engine.get_main_loop() as SceneTree
-		var zm = tree.root.get_node_or_null(NodePath("ZoneManager")) if tree and tree.root else null
-		if zm != null and zm.has_method("get_zone"):
-			var zone = zm.get_zone(clean)
-			if zone != null and "display_name" in zone:
+		var zone = _zone_record(clean)
+		if zone != null:
+			if "display_name" in zone:
 				display = str(zone.display_name)
+			if "zone_seat_dir" in zone:
+				var sd: Variant = zone.get("zone_seat_dir")
+				if sd is Vector3 and (sd as Vector3).length_squared() >= 0.25:
+					next_seat = (sd as Vector3).normalized()
+			if "zone_radius" in zone:
+				next_radius = maxf(float(zone.get("zone_radius")), 0.0)
+	if clean != _zone_id or next_seat != _zone_seat_dir or next_radius != _zone_radius_m:
+		_zone_id = clean
+		_zone_seat_dir = next_seat
+		_zone_radius_m = next_radius
+		if _marker_container != null and is_instance_valid(_marker_container):
+			_marker_container.queue_redraw()
 	set_zone_name(ZoneLabels.text(clean, display))
+
+
+## A zone record through its runtime owner, else the data book. Duck-typed:
+## a probe may run without either service.
+func _zone_record(zone_id: String):
+	if zone_id == "":
+		return null
+	var tree := Engine.get_main_loop() as SceneTree
+	var zm = tree.root.get_node_or_null(NodePath("ZoneManager")) if tree and tree.root else null
+	if zm != null and zm.has_method("get_zone"):
+		var zone = zm.call("get_zone", zone_id)
+		if zone != null:
+			return zone
+	if DataService != null and DataService.has_method("get_zone"):
+		return DataService.call("get_zone", zone_id)
+	return null
+
+
+## Register a static pin (town, gate, ankh) whose authored position is in the
+## PLANET frame. The live body-frame world position is resolved now and again
+## whenever the planet centre or shell radius moves (see
+## `_refresh_static_pin_frames`). `anchor_node`, when given, is a live scene
+## node whose global_position already follows the world shift (an ankh).
+func _add_static_pin(entity_id: String, authored: Vector3, zone_id: String,
+		marker_type: int, label: String, anchor_node: Node = null) -> void:
+	var world: Vector3 = _static_pin_world(authored, zone_id, _body_planet_center())
+	if anchor_node != null and is_instance_valid(anchor_node) and anchor_node is Node3D:
+		world = (anchor_node as Node3D).global_position
+	add_marker(entity_id, world, marker_type, label)
+	var data: Dictionary = _entity_markers.get(entity_id, {})
+	if data.is_empty():
+		return
+	data["static"] = true
+	data["authored"] = authored
+	data["zone_id"] = zone_id
+	if anchor_node != null:
+		data["anchor_node"] = anchor_node
+	_pin_frame_valid = false
+
+
+## Authored static pin (PLANET frame) -> body-frame world position.
+## A zone-planar offset (metres from the zone's own seat) runs the one
+## placement law `ZoneSpawner.planar_to_surface` on the world's own planet
+## radius (NOT the body's shell radius: the law adds the terrain height to
+## the radius it is handed, so a shell radius would lift the pin by a second
+## height); a full shell point (a few old gates author one) stays as
+## authored; both are translated by the current planet centre so a
+## floating-origin rebase carries them with the world. A zone with no globe
+## seat (a planar room, legacy metres) keeps the authored metres raw,
+## exactly as before.
+func _static_pin_world(authored: Vector3, zone_id: String, center: Vector3) -> Vector3:
+	if authored.is_zero_approx():
+		return center
+	var seat_dir := Vector3.ZERO
+	var zone = _zone_record(zone_id)
+	if zone != null and "zone_seat_dir" in zone:
+		var sd: Variant = zone.get("zone_seat_dir")
+		if sd is Vector3:
+			seat_dir = sd as Vector3
+	var base_r: float = maxf(float(ZoneSpawner.world_radius()), 1.0)
+	var on_shell: bool = authored.length() > base_r * 0.5
+	if seat_dir.length_squared() >= 0.25:
+		if on_shell:
+			return center + authored
+		return center + ZoneSpawner.planar_to_surface(authored, seat_dir.normalized() * base_r, base_r)
+	return (center + authored) if on_shell else authored
+
+
+## Re-seat every static pin when the body's planet frame moved. Cache key is
+## the planet centre (a walk leaves it put; a teleport or a floating-origin
+## rebase moves it) and the world's planet radius.
+func _refresh_static_pin_frames() -> void:
+	var center: Vector3 = _body_planet_center()
+	var base_r: float = maxf(float(ZoneSpawner.world_radius()), 1.0)
+	if _pin_frame_valid and _pin_frame_center.distance_squared_to(center) < 0.0001 \
+			and absf(_pin_frame_radius - base_r) < 0.01:
+		return
+	_pin_frame_valid = true
+	_pin_frame_center = center
+	_pin_frame_radius = base_r
+	for entity_id in _entity_markers:
+		var data: Dictionary = _entity_markers[entity_id]
+		if not bool(data.get("static", false)):
+			continue
+		var node: Variant = data.get("anchor_node")
+		if node != null and is_instance_valid(node) and node is Node3D:
+			data["position"] = (node as Node3D).global_position
+			continue
+		var authored: Vector3 = data.get("authored", Vector3.ZERO)
+		data["position"] = _static_pin_world(authored, str(data.get("zone_id", "")), center)
+
+
+## The zone boundary ring in disk pixels, in the body frame. The ring is
+## anchored to the zone's SEAT (its tangent-plane offset from the body), not
+## to the disk centre, and its radius is the zone radius at the disk's
+## metres-per-pixel scale. It is clipped to the disk: a ring wholly outside
+## the disk, or one whose interior already contains the whole disk (the body
+## stands deep inside its zone), is not visible; a radius wider than the disk
+## is reported clipped and clamped to the rim for any reader that draws
+## inside the face.
+func _zone_ring_px(seat_world: Vector3, zone_radius_m: float) -> Dictionary:
+	var mid: Vector2 = _minimap_size * 0.5
+	var rim: float = _minimap_size.x * 0.5 - RING_INSET_PX
+	if zone_radius_m <= 0.0 or seat_world.length_squared() <= 0.000001:
+		return {"center": mid, "radius": 0.0, "clip_radius": 0.0, "visible": false, "clipped": false}
+	var scale: float = _disk_scale()
+	var rel: Vector2 = _local_meters(seat_world)
+	var c_px: Vector2 = mid + Vector2(rel.x, -rel.y) * scale
+	var r_px: float = zone_radius_m * scale
+	var dist: float = c_px.distance_to(mid)
+	var visible: bool = r_px > 0.0 and (r_px - dist) < rim and (dist - r_px) <= rim
+	return {
+		"center": c_px,
+		"radius": r_px,
+		"clip_radius": clampf(r_px, 0.0, rim),
+		"visible": visible,
+		"clipped": r_px > rim,
+	}
+
+
+## The ring for the zone the plaque names: seat world position = planet centre
+## + zone_seat_dir * shell radius (the body frame, not the origin frame).
+func _zone_ring_for_current() -> Dictionary:
+	if _zone_id == "" or _zone_radius_m <= 0.0 or _zone_seat_dir.length_squared() < 0.25:
+		return {"center": _minimap_size * 0.5, "radius": 0.0, "clip_radius": 0.0, "visible": false, "clipped": false}
+	_ensure_view_basis()
+	var radius: float = _planet_radius()
+	var seat_world: Vector3 = _body_planet_center() + _zone_seat_dir * radius
+	return _zone_ring_px(seat_world, _zone_radius_m)
+
+
+## Overlay ink on the disk: a subtle gold North tick under the N, and the
+## current zone's boundary ring (both clipped by the circular ClipMask).
+func _draw_radar_overlay() -> void:
+	if _marker_container == null or not is_instance_valid(_marker_container):
+		return
+	var cx: float = _minimap_size.x * 0.5
+	var accent: Color = UIStyles.COLORS.accent_gold
+	var tick := Color(accent.r, accent.g, accent.b, 0.8)
+	_marker_container.draw_line(Vector2(cx, 1.0), Vector2(cx, 1.0 + NORTH_TICK_LEN), tick, 2.0, true)
+	_marker_container.draw_line(Vector2(cx - NORTH_TICK_HALF_W, 3.0), Vector2(cx + NORTH_TICK_HALF_W, 3.0),
+		Color(accent.r, accent.g, accent.b, 0.45), 1.0, true)
+	# A zone's own plate (a room) has no world zone ring.
+	if _zone_texture != null:
+		return
+	var ring: Dictionary = _zone_ring_for_current()
+	if not bool(ring.get("visible", false)):
+		return
+	var r: float = float(ring.get("radius", 0.0))
+	if r <= 0.0:
+		return
+	var cc: Vector2 = ring.get("center", _minimap_size * 0.5)
+	_marker_container.draw_arc(cc, r, 0.0, TAU, 72, Color(accent.r, accent.g, accent.b, 0.55), ZONE_RING_WIDTH, true)
 
 
 ## The words the plaque shows, so a gate reads the same door the label does.
