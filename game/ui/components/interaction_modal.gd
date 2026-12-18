@@ -52,6 +52,7 @@ var _has_content := false
 var _closing := false
 ## The build refs the height fit reads (see _fit_body_scroll).
 var _margin: MarginContainer = null
+var _box: PanelContainer = null
 var _layout: VBoxContainer = null
 var _header: HBoxContainer = null
 var _buttons: HBoxContainer = null
@@ -158,6 +159,7 @@ func _build(title_text: String, body_text: String, confirm_text: String,
 	box.name = "DialogBox"
 	box.theme_type_variation = "CardPanel"
 	box.custom_minimum_size = Vector2(520, 0)
+	_box = box
 	var margin := MarginContainer.new()
 	margin.name = "DialogMargin"
 	margin.add_theme_constant_override("margin_left", UIStyles.space("xl"))
@@ -362,6 +364,13 @@ func _fit_body_scroll(view_height: float = 0.0) -> void:
 ## between the visible parts of the layout.
 func _chrome_height() -> float:
 	var total: float = float(_pad_top + _pad_bottom)
+	# The card variation's own plate padding (CardPanel: lg top and bottom)
+	# sits OUTSIDE the margin and the layout boxes, so the clamp must count
+	# it too: without it a long picker drew a 446 px card on the 450 px glass.
+	if _box != null and is_instance_valid(_box):
+		var plate: StyleBox = _box.get_theme_stylebox("panel")
+		if plate != null:
+			total += plate.content_margin_top + plate.content_margin_bottom
 	var visible_parts: int = 0
 	for part in [_header, _body_scroll, _buttons]:
 		var c := part as Control

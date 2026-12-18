@@ -1,7 +1,8 @@
-[gd_scene load_steps=2 format=3 uid="uid://dl1login1abc1"]
+[gd_scene load_steps=4 format=3 uid="uid://dl1login1abc1"]
 
 [ext_resource type="Script" path="res://ui/menus/login.gd" id="1_login"]
 [ext_resource type="Script" path="res://ui/menus/menu_backdrop.gd" id="2_backdrop"]
+[ext_resource type="Script" path="res://ui/menus/menu_center.gd" id="3_center"]
 
 [node name="Login" type="Control"]
 layout_mode = 3
@@ -17,7 +18,6 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-color = Color(0.08, 0.07, 0.1, 1)
 
 [node name="Backdrop" type="Control" parent="."]
 layout_mode = 1
@@ -29,15 +29,21 @@ grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("2_backdrop")
 
-[node name="Center" type="CenterContainer" parent="."]
+[node name="Center" type="ScrollContainer" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("3_center")
 
 [node name="Panel" type="PanelContainer" parent="Center"]
 custom_minimum_size = Vector2(620, 0)
 layout_mode = 2
+size_flags_horizontal = 4
+size_flags_vertical = 4
+theme_type_variation = "CardPanel"
 
 [node name="Form" type="VBoxContainer" parent="Center/Panel"]
 layout_mode = 2
@@ -46,14 +52,12 @@ theme_override_constants/separation = 8
 [node name="Title" type="Label" parent="Center/Panel/Form"]
 layout_mode = 2
 theme_type_variation = "DisplayLabel"
-theme_override_font_sizes/font_size = 24
 text = "SYNMERGIA"
 horizontal_alignment = 1
 
 [node name="Subtitle" type="Label" parent="Center/Panel/Form"]
 layout_mode = 2
 theme_type_variation = "MutedLabel"
-theme_override_font_sizes/font_size = 16
 text = "Sign in to continue"
 horizontal_alignment = 1
 
@@ -62,7 +66,7 @@ layout_mode = 2
 
 [node name="UsernameLabel" type="Label" parent="Center/Panel/Form"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 14
+theme_type_variation = "MutedLabel"
 text = "Username"
 
 [node name="UsernameField" type="LineEdit" parent="Center/Panel/Form"]
@@ -75,7 +79,7 @@ accessibility_description = "Enter your username or email"
 
 [node name="PasswordLabel" type="Label" parent="Center/Panel/Form"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 14
+theme_type_variation = "MutedLabel"
 text = "Password"
 
 [node name="PasswordField" type="LineEdit" parent="Center/Panel/Form"]
@@ -88,8 +92,9 @@ accessibility_name = "Password input field"
 accessibility_description = "Enter your password"
 
 [node name="DisplayNameLabel" type="Label" parent="Center/Panel/Form"]
+visible = false
 layout_mode = 2
-theme_override_font_sizes/font_size = 14
+theme_type_variation = "MutedLabel"
 text = "Display Name (optional)"
 
 [node name="DisplayNameField" type="LineEdit" parent="Center/Panel/Form"]
@@ -100,10 +105,11 @@ focus_mode = 2
 placeholder_text = "How others see you"
 accessibility_name = "Display name input field"
 accessibility_description = "Optional: how others will see you in game"
+
 [node name="EmailLabel" type="Label" parent="Center/Panel/Form"]
 visible = false
 layout_mode = 2
-theme_override_font_sizes/font_size = 14
+theme_type_variation = "MutedLabel"
 text = "Email (required)"
 
 [node name="EmailField" type="LineEdit" parent="Center/Panel/Form"]
@@ -115,12 +121,10 @@ placeholder_text = "you@example.com"
 accessibility_name = "Email input field"
 accessibility_description = "Required: the email bound to your account"
 
-
 [node name="ErrorLabel" type="Label" parent="Center/Panel/Form"]
 visible = false
 layout_mode = 2
 text = ""
-theme_override_colors/font_color = Color(0.95, 0.4, 0.4, 1)
 horizontal_alignment = 1
 autowrap_mode = 2
 
@@ -132,8 +136,8 @@ theme_override_constants/separation = 8
 custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
 focus_mode = 2
-theme_type_variation = "PrimaryButton"
 theme_override_font_sizes/font_size = 18
+theme_type_variation = "PrimaryButton"
 text = "Login"
 accessibility_name = "Login"
 accessibility_description = "Sign in to your account"
@@ -142,8 +146,8 @@ accessibility_description = "Sign in to your account"
 custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
 focus_mode = 2
-theme_type_variation = "GhostButton"
 theme_override_font_sizes/font_size = 18
+theme_type_variation = "GoldButton"
 text = "Create Account"
 accessibility_name = "Create Account"
 accessibility_description = "Create a new account"
@@ -152,23 +156,23 @@ accessibility_description = "Create a new account"
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 focus_mode = 2
-theme_type_variation = "GhostButton"
 theme_override_font_sizes/font_size = 16
+theme_type_variation = "GhostButton"
 text = "Continue offline"
 accessibility_name = "Continue offline"
 accessibility_description = "Play a local profile on this machine: no account, no email, nothing leaves your device"
 
 [node name="OfflineNote" type="Label" parent="Center/Panel/Form"]
 layout_mode = 2
-theme_type_variation = "CaptionLabel"
 theme_override_font_sizes/font_size = 12
+theme_type_variation = "CaptionLabel"
 text = "Offline profile: saved on this machine only. No account, no email. Add an account later."
 horizontal_alignment = 1
 autowrap_mode = 2
 
 [node name="Footer" type="Label" parent="Center/Panel/Form"]
 layout_mode = 2
+theme_override_font_sizes/font_size = 12
 theme_type_variation = "CaptionLabel"
-theme_override_font_sizes/font_size = 14
 text = "v0.0.1 - Single-machine mode"
 horizontal_alignment = 1

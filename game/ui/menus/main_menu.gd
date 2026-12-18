@@ -36,6 +36,14 @@ func _debugoverlay() -> Node:
 ## button, one flow, no dead paths (play-test round 6, item 6).
 
 
+## The title screen's layout numbers. The banner share and the fallback title
+## band are the screen's own design sizes; every gap, inset and font size
+## comes from a UIStyles rung.
+const BANNER_SHARE: float = 0.30
+const BANNER_MIN_H: float = 96.0
+const BANNER_MAX_H: float = 220.0
+const FALLBACK_TITLE_TOP: float = 150.0
+
 @onready var start_button: Button = $MenuButtons/StartButton
 @onready var quit_button: Button = $MenuButtons/QuitButton
 
@@ -46,6 +54,9 @@ func _ready() -> void:
 	UITheme.apply_root(get_tree().root)
 	_apply_styles()
 	_apply_branding()
+	_fit_layout()
+	if not resized.is_connected(_fit_layout):
+		resized.connect(_fit_layout)
 
 	# Hide quit button on mobile/web
 	if DisplayServer.get_name() == "Android" or OS.has_feature("web"):
@@ -68,15 +79,60 @@ func _apply_branding() -> void:
 	banner.texture = logo
 	banner.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	banner.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	banner.custom_minimum_size = Vector2(0, 220)
 	banner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	# The logo, tagline and Start button are ONE centred column. The old
 	# banner was pinned to the top of the screen, which left a large empty
-	# gap between the wordmark and the only action.
+	# gap between the wordmark and the only action. Its height is answered by
+	# _fit_layout() so a short window keeps the column clear of the version line.
 	var menu := $MenuButtons as VBoxContainer
 	if menu != null:
 		menu.add_child(banner)
 		menu.move_child(banner, 0)
+
+## Fit the title screen to the window it is drawn in.
+##
+## At 800x450 the button column used to centre in the whole window, so its
+## last row (Quit) drew over the version line in the bottom-right corner, and
+## the fallback text title (no logo pack) collided with the buttons. The
+## column now centres in the area ABOVE the version line, the banner takes a
+## share of the window height, and the text fallback keeps a fixed top band.
+func _fit_layout() -> void:
+	var h: float = size.y
+	if h <= 1.0:
+		return
+	var menu := $MenuButtons as VBoxContainer
+	var version := $Version as Control
+	if menu == null or version == null:
+		return
+	var band: float = version.get_combined_minimum_size().y + float(UIStyles.space("sm"))
+	version.offset_right = -float(UIStyles.space("md"))
+	menu.anchor_top = 0.0
+	menu.anchor_bottom = 1.0
+	menu.offset_top = 0.0
+	menu.offset_bottom = -band
+	var banner := menu.get_node_or_null("LogoBanner") as Control
+	var tagline := menu.get_node_or_null("Tagline") as Control
+	if banner != null:
+		banner.custom_minimum_size = Vector2(0.0, clampf(floorf(h * BANNER_SHARE), BANNER_MIN_H, BANNER_MAX_H))
+		if tagline != null:
+			tagline.visible = true
+		return
+	# No logo pack: the text wordmark is the hero and the tagline under the
+	# buttons hides so the subtitle is not said twice.
+	if tagline != null:
+		tagline.visible = false
+	var title := $Title as Control
+	var subtitle := $Subtitle as Control
+	var top: float = FALLBACK_TITLE_TOP if h >= BANNER_MAX_H * 3.0 else float(UIStyles.space("xl")) * 2.0
+	var title_h: float = float(UIStyles.font_rung("display")) * 4.0
+	if title != null:
+		title.offset_top = top
+		title.offset_bottom = top + title_h
+	var sub_top: float = top + title_h + float(UIStyles.space("sm"))
+	if subtitle != null:
+		subtitle.offset_top = sub_top
+		subtitle.offset_bottom = sub_top + float(UIStyles.space("xl"))
+	menu.offset_top = sub_top + float(UIStyles.space("xl")) + float(UIStyles.space("sm"))
 
 func _apply_styles() -> void:
 	# Start is THE primary action (play-test round 8, item 2): it used
@@ -92,14 +148,8 @@ func _apply_styles() -> void:
 	quit_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	UIStyles.ensure_theme(quit_button)
 	quit_button.theme_type_variation = "GhostButton"
-
-	var title: Label = $Title
-	if title:
-		title.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-
-	var subtitle: Label = $Subtitle
-	if subtitle:
-		subtitle.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	# The Title/Subtitle/Version labels wear the shared theme variations
+	# (DisplayLabel, MutedLabel), so their ink is the palette's, not a literal.
 
 func _on_start_pressed() -> void:
 	if _debugoverlay():

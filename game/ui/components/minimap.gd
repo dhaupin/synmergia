@@ -68,6 +68,19 @@ const CHIP_ICON_PX: int = 12
 ## to its rect -- the square radar texture and the marker layer used to
 ## show their corners in the world behind the rim.
 const DISK_FACE: Color = Color(0.04, 0.05, 0.07, 1.0)
+## The marker hues the ONE palette does not carry (the map's own inks). The
+## toggle chip and the dot for a layer read the SAME constant, so a chip and
+## its dot can never drift apart; palette entries are used wherever the
+## palette has one (party, npcs, enemies, quests, pois, waypoints).
+const TINT_VENDOR: Color = Color(0.8, 1.0, 0.4)
+const TINT_GATE: Color = Color(0.65, 0.85, 1.0)
+const TINT_ANKH: Color = Color(0.85, 0.7, 1.0)
+const TINT_TOWN: Color = Color(0.95, 0.85, 0.5)
+const TINT_HOME: Color = Color(1.0, 0.78, 0.55)
+const TINT_SKY: Color = Color(0.55, 0.9, 0.95)
+const TINT_PING: Color = Color(0.3, 1.0, 0.5)
+const TINT_PLAYER: Color = Color(0.9, 0.95, 1.0)
+const TINT_GUILD: Color = Color(0.62, 0.95, 0.78)
 ## The plaque's honest empty state. The zone row used to be fed a made-up
 ## place name when no zone resolved, so a player read a place that does not
 ## exist. A row with no zone says so. The words are OWNED by ZoneLabelLaw;
@@ -274,8 +287,15 @@ func _setup_ui() -> void:
 	# nothing (the reported "dark shape eating screen"). The panel still
 	# exists because it stretches MapContainer, but it draws no ink: the
 	# disk owns the face, the plaque rows keep their own outlines and chips.
-	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
-		Color.TRANSPARENT, Color.TRANSPARENT, 0, "none", "none"))
+	# The factory reads pad step "none" as the token fallback (space_md = 12),
+	# NOT zero: the invisible plate pushed every plaque row 12 px down and
+	# right, hung the disk 7 px past the widget's right edge and painted the
+	# layer strip's second row 6 px BELOW the minimap's own rect. The panel
+	# stretches MapContainer and draws no ink, so its margins are zero.
+	var plate: StyleBoxFlat = UIStyles.create_panel_style(
+		Color.TRANSPARENT, Color.TRANSPARENT, 0, "none", "none")
+	plate.set_content_margin_all(0)
+	panel.add_theme_stylebox_override("panel", plate)
 
 	# Layout: PanelContainer stretches its direct child to the full
 	# rect, so MapContainer (a plain Control) owns the whole widget and
@@ -353,7 +373,7 @@ func _setup_ui() -> void:
 	_compass_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	_compass_label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	_compass_label.add_theme_constant_override("outline_size", 2)
-	_compass_label.add_theme_color_override("outline_color", Color.BLACK)
+	_compass_label.add_theme_color_override("outline_color", UIStyles.COLORS.shadow)
 	_disk.add_child(_compass_label)
 
 	# Zone name (plaque row 1)
@@ -372,7 +392,7 @@ func _setup_ui() -> void:
 	_zone_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	_zone_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	_zone_label.add_theme_constant_override("outline_size", 1)
-	_zone_label.add_theme_color_override("outline_color", Color.BLACK)
+	_zone_label.add_theme_color_override("outline_color", UIStyles.COLORS.shadow)
 	# Parented to MapContainer (a plain Control), never to the
 	# PanelContainer: a container stretches every direct child to its
 	# own rect, which is what buried the old rows over each other.
@@ -396,7 +416,7 @@ func _setup_ui() -> void:
 	_focus_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	_focus_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	_focus_label.add_theme_constant_override("outline_size", 1)
-	_focus_label.add_theme_color_override("outline_color", Color.BLACK)
+	_focus_label.add_theme_color_override("outline_color", UIStyles.COLORS.shadow)
 	map_container.add_child(_focus_label)
 
 	# Time of day indicator (plaque row 2, right)
@@ -416,7 +436,7 @@ func _setup_ui() -> void:
 	_time_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	_time_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	_time_label.add_theme_constant_override("outline_size", 1)
-	_time_label.add_theme_color_override("outline_color", Color.BLACK)
+	_time_label.add_theme_color_override("outline_color", UIStyles.COLORS.shadow)
 	map_container.add_child(_time_label)
 
 	# Layer toggle buttons row. MUST live inside the map container (a
@@ -553,7 +573,7 @@ func _create_player_arrow() -> Control:
 	outline.name = "Outline"
 	var outline_points = PackedVector2Array([Vector2(0, -9), Vector2(6, 5), Vector2(0, 3), Vector2(-6, 5)])
 	outline.polygon = outline_points
-	outline.color = Color.BLACK
+	outline.color = UIStyles.COLORS.shadow
 	container.add_child(outline)
 	outline.z_index = -1
 
@@ -566,13 +586,13 @@ func _build_layer_toggles() -> void:
 		{"key": "enemies", "tooltip": "Enemies", "color": UIStyles.COLORS.error, "default": true},
 		{"key": "quests", "tooltip": "Quest Objectives", "color": UIStyles.COLORS.warning, "default": true},
 		{"key": "pois", "tooltip": "Points of Interest", "color": UIStyles.COLORS.accent_gold, "default": true},
-		{"key": "vendors", "tooltip": "Vendors", "color": Color(0.8, 1.0, 0.4), "default": true},
+		{"key": "vendors", "tooltip": "Vendors", "color": TINT_VENDOR, "default": true},
 		{"key": "waypoints", "tooltip": "Waypoints", "color": UIStyles.COLORS.accent_gold, "default": true},
-		{"key": "gates", "tooltip": "Gates & Stones", "color": Color(0.65, 0.85, 1.0), "default": true},
-		{"key": "ankhs", "tooltip": "Ankhs", "color": Color(0.85, 0.7, 1.0), "default": true},
-		{"key": "towns", "tooltip": "Towns", "color": Color(0.95, 0.85, 0.5), "default": true},
-		{"key": "home", "tooltip": "Your House", "color": Color(1.0, 0.78, 0.55), "default": true},
-		{"key": "sky", "tooltip": "Sky Roads", "color": Color(0.55, 0.9, 0.95), "default": true},
+		{"key": "gates", "tooltip": "Gates & Stones", "color": TINT_GATE, "default": true},
+		{"key": "ankhs", "tooltip": "Ankhs", "color": TINT_ANKH, "default": true},
+		{"key": "towns", "tooltip": "Towns", "color": TINT_TOWN, "default": true},
+		{"key": "home", "tooltip": "Your House", "color": TINT_HOME, "default": true},
+		{"key": "sky", "tooltip": "Sky Roads", "color": TINT_SKY, "default": true},
 	]
 
 	for layer in layers:
@@ -984,7 +1004,7 @@ func _is_room_record(zone_data) -> bool:
 func _paint_room_plate(zone_data) -> void:
 	if _map_texture == null:
 		return
-	var ink: Color = Color(0.10, 0.12, 0.11)
+	var ink: Color = UIStyles.COLORS.background_dark
 	if zone_data != null and "ambient_light_color" in zone_data:
 		ink = (zone_data.ambient_light_color as Color).lightened(0.20).darkened(0.35)
 	var px: int = 64
@@ -1554,7 +1574,7 @@ func _create_marker(marker_type: int, label: String, color_override: Color = Col
 			shape = "star"
 		MARKER_VENDOR:
 			size = Vector2(10, 10)
-			color = Color(0.8, 1.0, 0.4)
+			color = TINT_VENDOR
 			shape = "coin"
 		MARKER_WAYPOINT:
 			size = Vector2(12, 12)
@@ -1562,7 +1582,7 @@ func _create_marker(marker_type: int, label: String, color_override: Color = Col
 			shape = "flag"
 		MARKER_PING:
 			size = Vector2(16, 16)
-			color = Color(0.3, 1.0, 0.5)
+			color = TINT_PING
 			shape = "pulse"
 		MARKER_LOOT:
 			size = Vector2(8, 8)
@@ -1570,30 +1590,30 @@ func _create_marker(marker_type: int, label: String, color_override: Color = Col
 			shape = "loot"
 		MARKER_GATE:
 			size = Vector2(10, 10)
-			color = Color(0.65, 0.85, 1.0)
+			color = TINT_GATE
 			shape = "gate"
 		MARKER_ANKH:
 			size = Vector2(10, 10)
-			color = Color(0.85, 0.7, 1.0)
+			color = TINT_ANKH
 			shape = "ankh"
 		MARKER_TOWN:
 			size = Vector2(12, 12)
-			color = Color(0.95, 0.85, 0.5)
+			color = TINT_TOWN
 			shape = "town"
 		MARKER_PLAYER:
 			size = Vector2(8, 8)
-			color = Color(0.9, 0.95, 1.0)
+			color = TINT_PLAYER
 		MARKER_GUILD:
 			size = Vector2(10, 10)
-			color = Color(0.62, 0.95, 0.78)
+			color = TINT_GUILD
 			shape = "shield"
 		MARKER_HOUSE:
 			size = Vector2(12, 12)
-			color = Color(1.0, 0.78, 0.55)
+			color = TINT_HOME
 			shape = "town"
 		MARKER_SKY:
 			size = Vector2(10, 10)
-			color = Color(0.55, 0.9, 0.95)
+			color = TINT_SKY
 			shape = "updraft"
 		_:
 			size = Vector2(8, 8)
@@ -1650,7 +1670,7 @@ func _create_marker_visual(shape: String, size: Vector2, color: Color, label: St
 			exclaim.add_theme_font_size_override("font_size", int(size.y * 0.8))
 			exclaim.add_theme_color_override("font_color", color)
 			exclaim.add_theme_constant_override("outline_size", 2)
-			exclaim.add_theme_color_override("outline_color", Color.BLACK)
+			exclaim.add_theme_color_override("outline_color", UIStyles.COLORS.shadow)
 			exclaim.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			vbox.add_child(exclaim)
 			container.add_child(vbox)
@@ -1688,7 +1708,7 @@ func _create_marker_visual(shape: String, size: Vector2, color: Color, label: St
 			dollar.text = "$"
 			dollar.custom_minimum_size = size
 			dollar.add_theme_font_size_override("font_size", int(size.y * 0.7))
-			dollar.add_theme_color_override("font_color", Color(0.1, 0.1, 0.1))
+			dollar.add_theme_color_override("font_color", UIStyles.COLORS.background)
 			dollar.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			dollar.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			container.add_child(dollar)
@@ -1702,7 +1722,7 @@ func _create_marker_visual(shape: String, size: Vector2, color: Color, label: St
 			flag.add_theme_font_size_override("font_size", int(size.y * 0.9))
 			flag.add_theme_color_override("font_color", color)
 			flag.add_theme_constant_override("outline_size", 2)
-			flag.add_theme_color_override("outline_color", Color.BLACK)
+			flag.add_theme_color_override("outline_color", UIStyles.COLORS.shadow)
 			flag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			vbox.add_child(flag)
 			container.add_child(vbox)

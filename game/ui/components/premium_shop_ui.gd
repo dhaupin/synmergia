@@ -216,13 +216,18 @@ func _wrapped_label(node_name: String, text: String, variation: String = "") -> 
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return label
 
+## The house tap floor held against the authored 44 px minimum: `tap_floor()`
+## alone drops below 36 canvas px on a window wider than the 1280 canvas.
+func _tap_floor() -> float:
+	return maxf(UIStyles.TAP_FLOOR_PX, UIStyles.tap_floor())
+
 ## A row verb: the tap floor, centred on the row, named for a screen reader.
 func _row_button(text: String, node_name: String, accessible_name: String, detail: String, variation: String) -> Button:
 	var btn := create_accessible_button(text, detail)
 	btn.name = node_name
 	btn.theme_type_variation = variation
 	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	btn.custom_minimum_size = Vector2(0.0, UIStyles.tap_floor())
+	btn.custom_minimum_size = Vector2(0.0, _tap_floor())
 	UIStyles.apply_accessibility(btn, accessible_name, detail)
 	return btn
 
@@ -491,7 +496,7 @@ func _add_sink_row(sinks, player_id: String, sink: Dictionary) -> void:
 		done.theme_type_variation = "GhostButton"
 		done.disabled = true
 		done.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		done.custom_minimum_size = Vector2(0.0, UIStyles.tap_floor())
+		done.custom_minimum_size = Vector2(0.0, _tap_floor())
 		UIStyles.apply_accessibility(done, "%s is already owned" % display_name)
 		hbox.add_child(done)
 	else:

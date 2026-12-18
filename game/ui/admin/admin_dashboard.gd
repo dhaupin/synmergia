@@ -21,6 +21,7 @@ func glog() -> Node:
 	return tree.root.get_node_or_null(NodePath("GameLog")) if tree and tree.root else null
 const AdminShell = preload("res://core/admin/admin_shell.gd")
 const AdminCatalogScript = preload("res://core/admin/admin_catalog.gd")
+const DragScroll = preload("res://ui/components/drag_scroll.gd")
 
 ## The toolbar's F12 toggle listens for this; the call site connected it
 ## long before the signal existed, so every open errored.
@@ -44,6 +45,25 @@ var _admin_id: String = ""
 ## Escape [ and ] for BBCode safety
 static func _esc(text: String) -> String:
 	return text.replace("[", "[lb]")
+
+
+## One palette ink for a BBCode tag: the hex of the UIStyles.COLORS entry.
+static func _ink(key: String) -> String:
+	return UIStyles.COLORS[key].to_html()
+
+
+## The tap floor of the live glass: every button, field and toggle takes it.
+func _floor() -> float:
+	return maxf(36.0, UIStyles.tap_floor())
+
+
+## One admin action: the base factory's accessible button, a theme variation
+## and the tap floor, so no tab builds a bare engine-styled Button.
+func _action_button(text: String, variation: String, tooltip: String) -> Button:
+	var btn := create_accessible_button(text, tooltip)
+	btn.theme_type_variation = variation
+	btn.custom_minimum_size.y = _floor()
+	return btn
 
 
 func _ready() -> void:
@@ -97,43 +117,57 @@ func _setup_content() -> void:
 
 	# Status bar
 	var status_bar := HBoxContainer.new()
-	status_bar.custom_minimum_size.y = 24
+	status_bar.name = "StatusBar"
+	status_bar.custom_minimum_size.y = float(UIStyles.space("xl"))
 	var status := Label.new()
-	status.text = " Admin Shell Ready"
-	status.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	status.name = "StatusLabel"
+	status.text = "Admin Shell Ready"
+	status.theme_type_variation = "CaptionLabel"
 	status_bar.add_child(status)
 	main.add_child(status_bar)
 
 func _create_shell_tab() -> void:
 	var tab := VBoxContainer.new()
+	tab.name = "Shell"
 	_tab_container.add_child(tab)
 	_tab_container.set_tab_title(_tab_container.get_child_count() - 1, " Shell")
 
 	# Terminal output
 	_terminal_output = RichTextLabel.new()
+	_terminal_output.name = "TerminalOutput"
 	_terminal_output.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_terminal_output.bbcode_enabled = true
 	_terminal_output.scroll_following = true
-	_terminal_output.add_theme_color_override("default_color", Color(0.9, 0.9, 0.9))
-	_terminal_output.add_theme_color_override("selection_color", Color(0.3, 0.5, 0.7))
-	_terminal_output.add_theme_constant_override("line_separation", 2)
+	_terminal_output.add_theme_color_override("default_color", UIStyles.COLORS.text_primary)
+	_terminal_output.add_theme_color_override("selection_color", UIStyles.COLORS.accent_green_deep)
+	_terminal_output.add_theme_constant_override("line_separation", UIStyles.space("xs"))
+	UIStyles.apply_accessibility(_terminal_output, "Admin terminal",
+		"Output of the admin commands. Type help for the command list.", Control.FOCUS_NONE)
 	tab.add_child(_terminal_output)
 
 	# Initial message
-	_terminal_output.append_text("[color=cyan]Welcome to Admin Shell[/color]\n")
-	_terminal_output.append_text("[color=gray]Type 'help' for commands, 'toggles' for settings[/color]\n\n")
+	_terminal_output.append_text("[color=%s]Welcome to Admin Shell[/color]\n" % _ink("info"))
+	_terminal_output.append_text("[color=%s]Type 'help' for commands, 'toggles' for settings[/color]\n\n" % _ink("text_secondary"))
 
 	# Command input
 	var input_container := HBoxContainer.new()
-	input_container.custom_minimum_size.y = 32
+	input_container.name = "InputRow"
+	input_container.custom_minimum_size.y = _floor()
 
 	var prompt := Label.new()
+	prompt.name = "Prompt"
 	prompt.text = "> "
-	prompt.add_theme_color_override("font_color", Color(0.4, 0.9, 0.4))
+	prompt.add_theme_color_override("font_color", UIStyles.COLORS.success)
 	input_container.add_child(prompt)
 
 	_command_input = LineEdit.new()
+	_command_input.name = "CommandInput"
+	_command_input.placeholder_text = "Type a command..."
 	_command_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_command_input.custom_minimum_size.y = _floor()
+	_command_input.tooltip_text = "Type an admin command and press Enter"
+	UIStyles.apply_accessibility(_command_input, "Admin command",
+		"Type an admin command and press Enter", Control.FOCUS_ALL)
 	_command_input.text_submitted.connect(_on_command_submitted)
 	_command_input.gui_input.connect(_on_input_gui_input)
 	input_container.add_child(_command_input)
@@ -145,6 +179,7 @@ func _create_shell_tab() -> void:
 ## SkillAcademyService). The panel is the AdminCatalog Control.
 func _create_catalog_tab() -> void:
 	var tab := VBoxContainer.new()
+	tab.name = "Catalog"
 	_tab_container.add_child(tab)
 	_tab_container.set_tab_title(_tab_container.get_child_count() - 1, " Catalog")
 	var catalog = AdminCatalogScript.new()
@@ -155,53 +190,66 @@ func _create_catalog_tab() -> void:
 
 func _create_players_tab() -> void:
 	var tab := VBoxContainer.new()
+	tab.name = "Players"
 	_tab_container.add_child(tab)
 	_tab_container.set_tab_title(_tab_container.get_child_count() - 1, " Players")
 
 	# Toolbar
 	var toolbar := HBoxContainer.new()
-	toolbar.custom_minimum_size.y = 36
+	toolbar.name = "PlayersToolbar"
+	toolbar.custom_minimum_size.y = _floor()
+	toolbar.add_theme_constant_override("separation", UIStyles.space("sm"))
 
-	var refresh_btn := Button.new()
-	refresh_btn.text = "Refresh"
+	var refresh_btn := _action_button("Refresh", "GhostButton", "Reload the player list")
+	refresh_btn.name = "RefreshPlayers"
 	refresh_btn.pressed.connect(_refresh_player_list)
 	toolbar.add_child(refresh_btn)
 
 	var search_input := LineEdit.new()
+	search_input.name = "PlayerSearch"
 	search_input.placeholder_text = "Search players..."
+	search_input.custom_minimum_size.y = _floor()
+	search_input.tooltip_text = "Filter the player list by name"
+	UIStyles.apply_accessibility(search_input, "Search players",
+		"Filter the player list by name", Control.FOCUS_ALL)
 	search_input.text_changed.connect(_on_player_search)
-	toolbar.add_child(search_input)
 	search_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	toolbar.add_child(search_input)
 
 	tab.add_child(toolbar)
 
 	# Player list
 	_player_list = ItemList.new()
+	_player_list.name = "PlayerList"
 	_player_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	UIStyles.apply_accessibility(_player_list, "Players",
+		"Select a player, then use the action buttons below", Control.FOCUS_ALL)
 	_player_list.item_selected.connect(_on_player_selected)
 	tab.add_child(_player_list)
 
 	# Actions for selected player
 	var actions := HBoxContainer.new()
-	actions.custom_minimum_size.y = 40
+	actions.name = "PlayerActions"
+	actions.custom_minimum_size.y = _floor()
+	actions.add_theme_constant_override("separation", UIStyles.space("sm"))
 
-	var lookup_btn := Button.new()
-	lookup_btn.text = "Lookup"
+	var lookup_btn := _action_button("Lookup", "GhostButton", "Show the selected player's records in the shell")
+	lookup_btn.name = "LookupButton"
 	lookup_btn.pressed.connect(_lookup_selected_player)
 	actions.add_child(lookup_btn)
 
-	var mute_btn := Button.new()
-	mute_btn.text = "Mute"
+	var mute_btn := _action_button("Mute", "GhostButton", "Mute the selected player for 5 minutes")
+	mute_btn.name = "MuteButton"
 	mute_btn.pressed.connect(_mute_selected_player)
 	actions.add_child(mute_btn)
 
-	var kick_btn := Button.new()
-	kick_btn.text = "Kick"
+	var kick_btn := _action_button("Kick", "DangerButton", "Kick the selected player")
+	kick_btn.name = "KickButton"
 	kick_btn.pressed.connect(_kick_selected_player)
 	actions.add_child(kick_btn)
 
-	var restrict_btn := Button.new()
-	restrict_btn.text = "Restrict"
+	var restrict_btn := _action_button("Restrict", "DangerButton", "Restrict the selected player for 10 minutes")
+	restrict_btn.name = "RestrictButton"
 	restrict_btn.pressed.connect(_restrict_selected_player)
 	actions.add_child(restrict_btn)
 
@@ -209,15 +257,17 @@ func _create_players_tab() -> void:
 
 func _create_restrictions_tab() -> void:
 	var tab := VBoxContainer.new()
+	tab.name = "Restrictions"
 	_tab_container.add_child(tab)
 	_tab_container.set_tab_title(_tab_container.get_child_count() - 1, " Restrictions")
 
 	# Toolbar
 	var toolbar := HBoxContainer.new()
-	toolbar.custom_minimum_size.y = 36
+	toolbar.name = "RestrictionsToolbar"
+	toolbar.custom_minimum_size.y = _floor()
 
-	var view_all_btn := Button.new()
-	view_all_btn.text = "View All Restrictions"
+	var view_all_btn := _action_button("View All Restrictions", "GhostButton", "Run the restrictions report in the shell")
+	view_all_btn.name = "ViewAllRestrictions"
 	view_all_btn.pressed.connect(func(): _shell.execute("restrictions", _admin_id))
 	toolbar.add_child(view_all_btn)
 
@@ -229,16 +279,19 @@ func _create_restrictions_tab() -> void:
 	var restrictions_output := RichTextLabel.new()
 	restrictions_output.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	restrictions_output.bbcode_enabled = true
-	restrictions_output.add_theme_color_override("default_color", Color(0.9, 0.9, 0.9))
+	restrictions_output.add_theme_color_override("default_color", UIStyles.COLORS.text_primary)
 	restrictions_output.name = "RestrictionsOutput"
+	UIStyles.apply_accessibility(restrictions_output, "Restrictions report",
+		"Muted and restricted players", Control.FOCUS_NONE)
 	tab.add_child(restrictions_output)
 
 	# Quick actions
 	var quick_actions := HBoxContainer.new()
-	quick_actions.custom_minimum_size.y = 40
+	quick_actions.name = "RestrictionsActions"
+	quick_actions.custom_minimum_size.y = _floor()
 
-	var unmute_all_btn := Button.new()
-	unmute_all_btn.text = "Unmute All"
+	var unmute_all_btn := _action_button("Unmute All", "GhostButton", "Unmute every muted player")
+	unmute_all_btn.name = "UnmuteAllButton"
 	unmute_all_btn.pressed.connect(_unmute_all_players)
 	quick_actions.add_child(unmute_all_btn)
 
@@ -246,6 +299,7 @@ func _create_restrictions_tab() -> void:
 
 func _create_stats_tab() -> void:
 	var tab := VBoxContainer.new()
+	tab.name = "Stats"
 	_tab_container.add_child(tab)
 	_tab_container.set_tab_title(_tab_container.get_child_count() - 1, " Stats")
 
@@ -253,65 +307,75 @@ func _create_stats_tab() -> void:
 	var stats_output := RichTextLabel.new()
 	stats_output.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	stats_output.bbcode_enabled = true
-	stats_output.add_theme_color_override("default_color", Color(0.9, 0.9, 0.9))
+	stats_output.add_theme_color_override("default_color", UIStyles.COLORS.text_primary)
 	stats_output.name = "StatsOutput"
+	UIStyles.apply_accessibility(stats_output, "Server stats report",
+		"Live server statistics", Control.FOCUS_NONE)
 	tab.add_child(stats_output)
 
 	# Refresh button
-	var refresh_btn := Button.new()
-	refresh_btn.text = "Refresh Stats"
+	var refresh_btn := _action_button("Refresh Stats", "GhostButton", "Run the stats report in the shell")
+	refresh_btn.name = "RefreshStats"
 	refresh_btn.pressed.connect(func(): _shell.execute("stats", _admin_id))
-	refresh_btn.custom_minimum_size.y = 32
 	tab.add_child(refresh_btn)
 
 func _create_settings_tab() -> void:
-	var tab := preload("res://ui/components/drag_scroll.gd").new()
+	var tab: ScrollContainer = DragScroll.new()
+	tab.name = "Settings"
 	_tab_container.add_child(tab)
 	_tab_container.set_tab_title(_tab_container.get_child_count() - 1, " Settings")
 
 	var content := VBoxContainer.new()
-	content.custom_minimum_size.x = 400
-	tab.add_child(content)
+	content.name = "SettingsBody"
+	content.add_theme_constant_override("separation", UIStyles.space("sm"))
+	tab.set_content(content)
 
 	# Section: Security Alerts
 	var section1 := _create_settings_section("Security/QoS Alerts")
+	section1.name = "SecuritySection"
 	content.add_child(section1)
 
-	var alerts_on := CheckBox.new()
-	alerts_on.button_pressed = GameConfig.Security.ENABLE_SECURITY_ALERTS
-	alerts_on.text = "Enable Security Alerts to Players"
+	var alerts_on := _settings_checkbox("AlertsToggle", "Enable Security Alerts to Players",
+		GameConfig.Security.ENABLE_SECURITY_ALERTS, "Tell players when a security alert fires")
 	section1.add_child(alerts_on)
 
-	var rate_alerts := CheckBox.new()
-	rate_alerts.button_pressed = GameConfig.Security.ALERT_ON_RATE_LIMIT
-	rate_alerts.text = "Alert on Rate Limit"
+	var rate_alerts := _settings_checkbox("RateLimitToggle", "Alert on Rate Limit",
+		GameConfig.Security.ALERT_ON_RATE_LIMIT, "Tell players when they hit a rate limit")
 	section1.add_child(rate_alerts)
 
-	var restrict_alerts := CheckBox.new()
-	restrict_alerts.button_pressed = GameConfig.Security.ALERT_ON_RESTRICTION
-	restrict_alerts.text = "Alert on Restriction"
+	var restrict_alerts := _settings_checkbox("RestrictionAlertToggle", "Alert on Restriction",
+		GameConfig.Security.ALERT_ON_RESTRICTION, "Tell players when a restriction lands")
 	section1.add_child(restrict_alerts)
 
-	var exploit_alerts := CheckBox.new()
-	exploit_alerts.button_pressed = GameConfig.Security.ALERT_ON_EXPLOIT_DETECTED
-	exploit_alerts.text = "Alert on Exploit Detected (NOT RECOMMENDED)"
+	var exploit_alerts := _settings_checkbox("ExploitAlertToggle", "Alert on Exploit Detected (NOT RECOMMENDED)",
+		GameConfig.Security.ALERT_ON_EXPLOIT_DETECTED, "Tell players when an exploit is detected")
 	section1.add_child(exploit_alerts)
 
 	# Section: Debug
 	var section2 := _create_settings_section("Debug")
+	section2.name = "DebugSection"
 	content.add_child(section2)
 
-	var debug_logging := CheckBox.new()
-	debug_logging.button_pressed = GameConfig.Debug.ENABLE_DEBUG_LOGGING
-	debug_logging.text = "Enable Debug Logging"
+	var debug_logging := _settings_checkbox("DebugLoggingToggle", "Enable Debug Logging",
+		GameConfig.Debug.ENABLE_DEBUG_LOGGING, "Turn verbose debug logging on or off")
 	section2.add_child(debug_logging)
+
+## One admin settings switch: the tap floor, the label as the spoken name.
+func _settings_checkbox(node_name: String, label: String, pressed: bool, spoken: String) -> CheckBox:
+	var box := CheckBox.new()
+	box.name = node_name
+	box.text = label
+	box.button_pressed = pressed
+	box.custom_minimum_size.y = _floor()
+	UIStyles.apply_accessibility(box, label, spoken, Control.FOCUS_ALL)
+	return box
 
 func _create_settings_section(title: String) -> VBoxContainer:
 	var section := VBoxContainer.new()
-
 	var label := Label.new()
 	label.text = title
-	label.add_theme_color_override("font_color", Color(0.9, 0.7, 0.3))
+	label.theme_type_variation = "CaptionLabel"
+	label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	section.add_child(label)
 
 	var separator := HSeparator.new()
@@ -327,7 +391,7 @@ func _on_command_submitted(text: String) -> void:
 	if text.strip_edges() == "":
 		return
 
-	_terminal_output.append_text("[color=green]>[/color] %s\n" % _esc(text))
+	_terminal_output.append_text("[color=%s]>[/color] %s\n" % [_ink("success"), _esc(text)])
 	_command_input.clear()
 
 	var result := _shell.execute(text, _admin_id)
@@ -335,7 +399,7 @@ func _on_command_submitted(text: String) -> void:
 	if result.output != "":
 		_terminal_output.append_text(_esc(result.output) + "\n")
 	if result.error != "":
-		_terminal_output.append_text("[color=red]Error:[/color] %s\n" % _esc(result.error))
+		_terminal_output.append_text("[color=%s]Error:[/color] %s\n" % [_ink("error"), _esc(result.error)])
 	if result.success:
 		_terminal_output.append_text("\n")
 
@@ -400,13 +464,13 @@ func _on_auto_response_action(player_id: String, action: int, exploit_type: Stri
 		return
 	var action_names := ["WARN", "MUTE", "RESTRICT", "KICK", "BAN"]
 	var action_name: String = action_names[action] if action < action_names.size() else "UNKNOWN"
-	_terminal_output.append_text("[color=red]>[/color] Auto-action: %s %s (reason: %s)\n" % [action_name, _esc(player_id), _esc(exploit_type)])
+	_terminal_output.append_text("[color=%s]>[/color] Auto-action: %s %s (reason: %s)\n" % [_ink("error"), action_name, _esc(player_id), _esc(exploit_type)])
 
 
 func _on_auto_response_warn(player_id: String, exploit_type: String, message: String) -> void:
 	if not _terminal_output:
 		return
-	_terminal_output.append_text("[color=yellow]>[/color] Auto-warn: %s -- %s\n" % [_esc(player_id), _esc(exploit_type)])
+	_terminal_output.append_text("[color=%s]>[/color] Auto-warn: %s -- %s\n" % [_ink("caution"), _esc(player_id), _esc(exploit_type)])
 
 
 func _refresh_player_list(filter: String = "") -> void:
@@ -428,8 +492,13 @@ func _lookup_selected_player() -> void:
 	if _selected_player == "":
 		return
 	_tab_container.current_tab = 0  # Switch to shell tab
-	_shell.execute("lookup " + _selected_player, _admin_id)
-	_terminal_output.append_text(_shell.execute("lookup " + _selected_player, _admin_id).output + "\n")
+	# ONE execution: the lookup ran twice (once for nothing, once for the
+	# text), and the second call's output was appended without escaping.
+	var result := _shell.execute("lookup " + _selected_player, _admin_id)
+	if result.output != "":
+		_terminal_output.append_text(_esc(result.output) + "\n")
+	if result.error != "":
+		_terminal_output.append_text("[color=%s]Error:[/color] %s\n" % [_ink("error"), _esc(result.error)])
 
 func _mute_selected_player() -> void:
 	if _selected_player == "":
@@ -484,7 +553,7 @@ func _autocomplete() -> void:
 		_command_input.text = suggestions[0] + " "
 		_command_input.caret_position = _command_input.text.length()
 	elif suggestions.size() > 1:
-		_terminal_output.append_text("[color=cyan]Completions:[/color] " + ", ".join(suggestions) + "\n")
+		_terminal_output.append_text("[color=%s]Completions:[/color] " % _ink("info") + ", ".join(suggestions) + "\n")
 
 ## ============================================================================
 ## PUBLIC API
@@ -508,8 +577,9 @@ func set_admin_id(admin_id: String) -> void:
 	if gl2:
 		gl2.info("AdminDashboard: Admin %s connected" % admin_id)
 
-	# Connect to pmgr() signals for real-time updates
-	if pmgr():
+	# Connect to pmgr() signals for real-time updates (once: a second
+	# set_admin_id call must not double-log every action)
+	if pmgr() and not pmgr().admin_action.is_connected(_on_admin_action):
 		pmgr().admin_action.connect(_on_admin_action)
 
 func execute_command(cmd: String) -> void:
@@ -517,7 +587,7 @@ func execute_command(cmd: String) -> void:
 
 func _show_permission_warning() -> void:
 	if _terminal_output:
-		_terminal_output.append_text("\n[color=yellow] WARNING: MOD-LEVEL ACCESS[/color]\n")
+		_terminal_output.append_text("\n[color=%s]WARNING: MOD-LEVEL ACCESS[/color]\n" % _ink("caution"))
 		_terminal_output.append_text("Some features are restricted. ADMIN level required for:\n")
 		_terminal_output.append_text("  - ban, restrict (non-chat), config changes\n")
 		_terminal_output.append_text("  - View audit log\n\n")
@@ -525,7 +595,7 @@ func _show_permission_warning() -> void:
 func _on_admin_action(entry) -> void:
 	# Log admin actions in real-time
 	if _terminal_output and entry.admin_id == _admin_id:
-		_terminal_output.append_text("[color=cyan]>[/color] Your action: %s\n" % entry.action)
+		_terminal_output.append_text("[color=%s]>[/color] Your action: %s\n" % [_ink("info"), _esc(str(entry.action))])
 
 ## Check if user has permission level
 func has_permission(required_level: int) -> bool:
