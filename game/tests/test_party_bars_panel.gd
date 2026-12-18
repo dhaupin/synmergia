@@ -228,6 +228,12 @@ func _leg_buff_bar() -> void:
 	_check(surface_rect.size.y <= float(UIStyles.space("xl") * 6),
 		"the tallest plate (filter chips at the tap floor + two rows) stays under 6 xl rungs tall",
 		"h=%d" % int(surface_rect.size.y))
+	# The HUD band the scene reserves for the widget is the widget's own rect
+	# (two icon rows + the tap-floor chips). The plate used to paint 8 px BELOW
+	# it because the panel style added its own 4 px top and bottom padding.
+	var band_rect: Rect2 = bar.get_global_rect()
+	_check(surface_rect.position.y >= band_rect.position.y - 0.5 and surface_rect.end.y <= band_rect.end.y + 0.5,
+		"the tallest plate stays inside the widget's two-row HUD band (plate %s, band %s)" % [str(surface_rect), str(band_rect)])
 
 	# --- 800x450: the right-anchored widget and its plate stay on screen ----
 	stage.size = Vector2(800, 450)

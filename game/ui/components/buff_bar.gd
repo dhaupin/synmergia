@@ -134,10 +134,16 @@ func _setup_ui() -> void:
 	_surface = PanelContainer.new()
 	_surface.name = "Surface"
 	add_child(_surface)
-	# Tight `xs` padding: the filter chips now take the tap floor (44 px at
-	# 1280x720), and the plate must stay close to the scene's two-row band.
-	_surface.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
-		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 1, "lg", "xs"))
+	# Side inset only: the scene reserves a 128 px two-row band for this widget
+	# (tap-floor filter chips + two icon rows = 128), and the plate's 4 px top
+	# and bottom padding pushed the tallest state 8 px BELOW that band. The xs
+	# inset stays on the left and right; the top and bottom spend no height, so
+	# the plate ends where its band ends.
+	var plate_style: StyleBoxFlat = UIStyles.create_panel_style(
+		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 1, "lg", "xs")
+	plate_style.content_margin_top = 0
+	plate_style.content_margin_bottom = 0
+	_surface.add_theme_stylebox_override("panel", plate_style)
 
 	# Main container inside the plate.
 	var vbox := VBoxContainer.new()

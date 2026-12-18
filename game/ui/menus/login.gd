@@ -52,9 +52,11 @@ func _ready() -> void:
 func _apply_styles() -> void:
 	if not UIStyles:
 		return
-	UIStyles.ensure_theme(_login_btn)
-	UIStyles.ensure_theme(_register_btn)
-	UIStyles.ensure_theme(_offline_btn)
+	UIStyles.ensure_theme(self)
+	# The screen fill is a palette token, never a literal in the scene file.
+	var background := get_node_or_null("Background") as ColorRect
+	if background != null:
+		background.color = UIStyles.COLORS.background_dark
 	# One clear hierarchy: sign in is the green primary; creating an account is
 	# the gold alternate door; the local profile is a quiet ghost door.
 	_login_btn.theme_type_variation = "PrimaryButton"

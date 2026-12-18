@@ -35,6 +35,8 @@ const PANEL_H: float = 460.0
 ## only live session in the game, so it arms the gate on host/join and
 ## disarms it wherever the session stops being live.
 const SkillIntentGate = preload("res://core/net/skill_intent_gate.gd")
+## The seat list scrolls like every other body: the shared drag law.
+const DragScroll = preload("res://ui/components/drag_scroll.gd")
 
 var _session: NetSession = null
 var _port_edit: LineEdit
@@ -85,12 +87,13 @@ func _setup_content() -> void:
 	var hint := Label.new()
 	hint.name = "LobbyHint"
 	hint.text = "Host a session or join one on this machine. Offline play needs neither."
+	hint.theme_type_variation = "CaptionLabel"
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	# A wrapping Label's own minimum width is 1 px, so a PanelContainer's first
 	# min-size pass wrapped this hint into a 1500 px column and stretched the
 	# board to 2193 px tall. A real floor keeps the first pass sane; the Label
 	# still fills the panel's width once laid out.
-	hint.custom_minimum_size.x = 240
+	hint.custom_minimum_size.x = float(UIStyles.space("xl") * 10)
 	main.add_child(hint)
 
 	var port_row := HBoxContainer.new()
@@ -99,11 +102,18 @@ func _setup_content() -> void:
 	var port_label := Label.new()
 	port_label.name = "PortLabel"
 	port_label.text = "Port"
+	port_label.theme_type_variation = "CaptionLabel"
+	port_label.custom_minimum_size.y = _floor()
+	port_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	port_row.add_child(port_label)
 	_port_edit = LineEdit.new()
 	_port_edit.name = "PortEdit"
 	_port_edit.text = str(NetSession.DEFAULT_PORT)
 	_port_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_port_edit.custom_minimum_size.y = _floor()
+	_port_edit.tooltip_text = "Port number 1-65535 for host or join"
+	UIStyles.apply_accessibility(_port_edit, "Session port",
+		"Port number 1 to 65535 for host or join", Control.FOCUS_ALL)
 	port_row.add_child(_port_edit)
 	main.add_child(port_row)
 
@@ -113,11 +123,18 @@ func _setup_content() -> void:
 	var address_label := Label.new()
 	address_label.name = "AddressLabel"
 	address_label.text = "Host"
+	address_label.theme_type_variation = "CaptionLabel"
+	address_label.custom_minimum_size.y = _floor()
+	address_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	address_row.add_child(address_label)
 	_address_edit = LineEdit.new()
 	_address_edit.name = "AddressEdit"
 	_address_edit.text = DEFAULT_ADDRESS
 	_address_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_address_edit.custom_minimum_size.y = _floor()
+	_address_edit.tooltip_text = "Address of the host to join"
+	UIStyles.apply_accessibility(_address_edit, "Host address",
+		"Address of the host to join", Control.FOCUS_ALL)
 	address_row.add_child(_address_edit)
 	main.add_child(address_row)
 
@@ -126,14 +143,20 @@ func _setup_content() -> void:
 	buttons.add_theme_constant_override("separation", UIStyles.space("sm"))
 	_host_button = create_accessible_button("Host", "Host a session on the port above")
 	_host_button.name = "HostButton"
+	_host_button.theme_type_variation = "PrimaryButton"
+	_host_button.custom_minimum_size.y = _floor()
 	_host_button.pressed.connect(_on_host_pressed)
 	buttons.add_child(_host_button)
 	_join_button = create_accessible_button("Join", "Join the host at the address and port above")
 	_join_button.name = "JoinButton"
+	_join_button.theme_type_variation = "GoldButton"
+	_join_button.custom_minimum_size.y = _floor()
 	_join_button.pressed.connect(_on_join_pressed)
 	buttons.add_child(_join_button)
 	_leave_button = create_accessible_button("Leave", "Close this session")
 	_leave_button.name = "LeaveButton"
+	_leave_button.theme_type_variation = "GhostButton"
+	_leave_button.custom_minimum_size.y = _floor()
 	_leave_button.pressed.connect(_on_leave_pressed)
 	buttons.add_child(_leave_button)
 	main.add_child(buttons)
@@ -146,21 +169,23 @@ func _setup_content() -> void:
 	var seat_head := Label.new()
 	seat_head.name = "SeatHead"
 	seat_head.text = "In this session"
+	seat_head.theme_type_variation = "CaptionLabel"
+	seat_head.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	main.add_child(seat_head)
 
-	var scroll := ScrollContainer.new()
+	var scroll: ScrollContainer = DragScroll.new()
 	scroll.name = "SeatScroll"
-	scroll.custom_minimum_size = Vector2(0, 80)
+	scroll.custom_minimum_size = Vector2(0, float(UIStyles.space("xl") * 3))
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	main.add_child(scroll)
 	_seat_list = VBoxContainer.new()
 	_seat_list.name = "SeatList"
-	_seat_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(_seat_list)
+	_seat_list.add_theme_constant_override("separation", UIStyles.space("xs"))
+	scroll.set_content(_seat_list)
 	_seat_empty = Label.new()
 	_seat_empty.name = "SeatEmpty"
 	_seat_empty.text = "Nobody has joined."
+	_seat_empty.theme_type_variation = "CaptionLabel"
 	_seat_empty.visible = false
 	main.add_child(_seat_empty)
 
@@ -168,8 +193,16 @@ func _setup_content() -> void:
 	_status.name = "StatusRow"
 	_status.text = "Session offline."
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status.custom_minimum_size.x = 240
+	_status.custom_minimum_size.x = float(UIStyles.space("xl") * 10)
 	main.add_child(_status)
+	# A refusal or a state change is heard: the status line is the one place
+	# the session answers the player.
+	UIStyles.set_live_region(_status, UIStyles.LIVE_POLITE)
+
+
+## The tap floor of the live glass (44 px at 1280x720): fields and actions take it.
+func _floor() -> float:
+	return maxf(36.0, UIStyles.tap_floor())
 
 
 ## A live session is serviced here: the host must keep answering, and a client
@@ -359,7 +392,12 @@ func refresh() -> void:
 	# The count is the SEATS on screen, host included: the roster is the session's
 	# membership now, so counting the host out of it would undercount the room.
 	if _status != null:
-		_status.text = _notice if _notice != "" else _state_line(role, _seat_rows.size())
+		if _notice != "":
+			_status.text = _notice
+			_status.add_theme_color_override("font_color", UIStyles.COLORS.error)
+		else:
+			_status.text = _state_line(role, _seat_rows.size())
+			_status.remove_theme_color_override("font_color")
 
 
 func _seat_label(text: String) -> Label:

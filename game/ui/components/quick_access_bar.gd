@@ -31,15 +31,23 @@ signal slot_cleared(index: int)
 func _ready() -> void:
 	super._ready()
 	set_title("Quick Access")
-	set_panel_size(Vector2(360, 80))
+	# The built plate: six 50 px consumable slots in one row, inside the
+	# panel's own padding and header.
+	set_panel_size(Vector2(360, 130))
 	_build_keybinds()
 	_setup_accessibility()
 
 func _setup_accessibility() -> void:
 	focus_mode = Control.FOCUS_ALL
+	UIStyles.apply_accessibility(self, "Quick access bar",
+		"Consumable slots. F1 to F6 use the matching slot.")
 
 func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
 	_qa_high_contrast = high_contrast
+	# The caller's scale is the law when it is a real number; the saved setting
+	# is only the fallback. Text sizes always read the rung base x scale, so a
+	# second 2x pass cannot compound.
+	var scale: float = float(text_scale) if float(text_scale) > 0.0 else float(UIStyles.get_text_scale())
 	# Update focus styles for all slots
 	for slot in _slots:
 		if slot and is_instance_valid(slot):
@@ -57,13 +65,12 @@ func update_accessibility_settings(high_contrast: bool, text_scale: float, reduc
 			var keybind: Label = slot.get_node_or_null("Keybind")
 			var stack: Label = slot.get_node_or_null("StackCount")
 			var cooldown_text: Label = slot.get_node_or_null("CooldownText")
-			var scale = UIStyles.get_text_scale()
 			if keybind:
-				keybind.add_theme_font_size_override("font_size", int(UIStyles.font_rung("caption") * scale))
+				keybind.add_theme_font_size_override("font_size", int(round(UIStyles.font_rung("caption") * scale)))
 			if stack:
-				stack.add_theme_font_size_override("font_size", int(UIStyles.font_rung("small") * scale))
+				stack.add_theme_font_size_override("font_size", int(round(UIStyles.font_rung("small") * scale)))
 			if cooldown_text:
-				cooldown_text.add_theme_font_size_override("font_size", int(UIStyles.font_rung("small") * scale))
+				cooldown_text.add_theme_font_size_override("font_size", int(round(UIStyles.font_rung("small") * scale)))
 
 func _build_keybinds() -> void:
 	_keybinds = [KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5, KEY_F6]
@@ -95,6 +102,19 @@ func _create_slot(index: int) -> Control:
 
 	slot.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
 		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 2, "md", "xs"))
+
+	# Low-stock tint: sits UNDER the icon and labels, so the warning reads
+	# through the slot without painting a 0.8-alpha block over the item art
+	# and its stack count (the old full-rect fill hid both).
+	var low_stack_warning := ColorRect.new()
+	low_stack_warning.name = "LowStackWarning"
+	low_stack_warning.visible = false
+	var warn_tint: Color = UIStyles.COLORS.warning
+	warn_tint.a = 0.22
+	low_stack_warning.color = warn_tint
+	low_stack_warning.set_anchors_preset(Control.PRESET_FULL_RECT)
+	low_stack_warning.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slot.add_child(low_stack_warning)
 
 	var vbox := VBoxContainer.new()
 	vbox.name = "VBox"
@@ -133,7 +153,7 @@ func _create_slot(index: int) -> Control:
 	cooldown_text.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	cooldown_text.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	cooldown_text.add_theme_constant_override("outline_size", 2)
-	cooldown_text.add_theme_color_override("outline_color", Color.BLACK)
+	cooldown_text.add_theme_color_override("outline_color", UIStyles.COLORS.shadow)
 	slot.add_child(cooldown_text)
 
 	var keybind := Label.new()
@@ -149,7 +169,7 @@ func _create_slot(index: int) -> Control:
 	keybind.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	keybind.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	keybind.add_theme_constant_override("outline_size", 1)
-	keybind.add_theme_color_override("outline_color", Color.BLACK)
+	keybind.add_theme_color_override("outline_color", UIStyles.COLORS.shadow)
 	slot.add_child(keybind)
 
 	var stack_label := Label.new()
@@ -165,22 +185,17 @@ func _create_slot(index: int) -> Control:
 	stack_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	stack_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	stack_label.add_theme_constant_override("outline_size", 2)
-	stack_label.add_theme_color_override("outline_color", Color.BLACK)
+	stack_label.add_theme_color_override("outline_color", UIStyles.COLORS.shadow)
 	slot.add_child(stack_label)
-
-	var low_stack_warning := ColorRect.new()
-	low_stack_warning.name = "LowStackWarning"
-	low_stack_warning.visible = false
-	low_stack_warning.color = Color(1, 0.8, 0.2, 0.8)
-	low_stack_warning.set_anchors_preset(Control.PRESET_FULL_RECT)
-	slot.add_child(low_stack_warning)
 
 	slot.gui_input.connect(_on_slot_gui_input.bind(index))
 	return slot
 
 func _create_spiral_under() -> Texture2D:
+	var under_tint: Color = UIStyles.COLORS.background_dark
+	under_tint.a = 0.8
 	var img := Image.create(46, 46, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0.1, 0.1, 0.15, 0.8))
+	img.fill(under_tint)
 	return ImageTexture.create_from_image(img)
 
 func _create_spiral_progress() -> Texture2D:
@@ -197,7 +212,9 @@ func _create_spiral_progress() -> Texture2D:
 				if deg < 0:
 					deg += 360
 				var alpha: float = 0.6 * (1.0 - (dist - (radius - 3)) / 3.0)
-				img.set_pixel(x, y, Color(0.3, 1.0, 0.5, alpha))
+				var rim: Color = UIStyles.COLORS.success
+				rim.a = alpha
+				img.set_pixel(x, y, rim)
 			else:
 				img.set_pixel(x, y, Color.TRANSPARENT)
 	return ImageTexture.create_from_image(img)

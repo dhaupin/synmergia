@@ -34,6 +34,11 @@ const NO_MATCH_TEXT := "No line matches this filter. Change a chip or clear the 
 ## (y 70..97), the party column, the target frame and the bottom-centre bars.
 const PANEL_POS: Vector2 = Vector2(10.0, 108.0)
 const PANEL_SIZE: Vector2 = Vector2(340.0, 340.0)
+## Below this height the log is a docked strip (the HUD docks it under the
+## party frames column): the search field and the two chip rows together left
+## no transcript, so the strip hides the search and folds the chips behind the
+## Filter chip until it grows back.
+const COMPACT_HEIGHT: float = 240.0
 
 
 ## Entry types
@@ -47,7 +52,10 @@ var _rich_label: RichTextLabel
 var _scroll: ScrollContainer
 var _filter_bar: HFlowContainer
 var _search_box: LineEdit
+var _filters_btn: Button
 var _filter_buttons: Dictionary = {}
+## True while the log draws as the short docked strip (see COMPACT_HEIGHT).
+var _compact: bool = false
 var _max_entries: int = 200
 var _entries: Array = []
 ## True while the "nothing yet" line is the only paragraph drawn.
@@ -125,7 +133,10 @@ func update_accessibility_settings(high_contrast: bool, text_scale: float, reduc
 		_search_box.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 		_apply_scaled_font(_search_box, "font_size", scale)
 
-	# Update filter buttons
+	# Update the Filter chip and the filter buttons
+	if _filters_btn:
+		_filters_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
+		_apply_scaled_font(_filters_btn, "font_size", scale)
 	for btn in _filter_buttons.values():
 		if btn and is_instance_valid(btn):
 			btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
@@ -160,7 +171,9 @@ func _setup_ui() -> void:
 	offset_top = PANEL_POS.y
 	offset_right = PANEL_POS.x + PANEL_SIZE.x
 	offset_bottom = PANEL_POS.y + PANEL_SIZE.y
-	custom_minimum_size = PANEL_SIZE
+	# Width is the authored column width; height is the HUD layout's answer
+	# (the authored 340, or less when docked under the party frames).
+	custom_minimum_size = Vector2(PANEL_SIZE.x, 0.0)
 
 	var pad: float = float(UIStyles.space("sm"))
 
@@ -207,6 +220,23 @@ func _setup_ui() -> void:
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(spacer)
+
+	# Filter toggle: the docked strip's one door to the chips (hidden when the
+	# log has its full height and the chips draw in their own rows).
+	_filters_btn = Button.new()
+	_filters_btn.name = "FiltersButton"
+	_filters_btn.text = "Filter"
+	_filters_btn.toggle_mode = true
+	_filters_btn.custom_minimum_size = Vector2(float(UIStyles.space("xl") * 2 + UIStyles.space("sm")), tap)
+	_filters_btn.focus_mode = Control.FOCUS_ALL
+	_filters_btn.visible = false
+	_filters_btn.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
+	_filters_btn.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
+	UIStyles.apply_overlay_button(_filters_btn, UIStyles.COLORS.border, 1, "sm", "xs")
+	UIStyles.apply_accessibility(_filters_btn, "Filter combat log",
+		"Show or hide the log filter chips", Control.FOCUS_ALL)
+	_filters_btn.toggled.connect(_on_filters_toggled)
+	header.add_child(_filters_btn)
 
 	# Search box: its own clear X (LineEdit's built-in chip) sits in the field,
 	# so an empty search is one click away and the hint returns with it.
@@ -280,6 +310,33 @@ func _setup_ui() -> void:
 	_rich_label.add_theme_constant_override("line_separation", UIStyles.space("xs"))
 	_scroll.add_child(_rich_label)
 	_draw_placeholder()
+	resized.connect(_apply_compact)
+
+
+## The chip rows open from the Filter chip of the docked strip.
+func _on_filters_toggled(pressed: bool) -> void:
+	if _compact and _filter_bar != null and is_instance_valid(_filter_bar):
+		_filter_bar.visible = pressed
+
+
+## One read of the height law: a strip shorter than COMPACT_HEIGHT draws the
+## docked composition (title, Filter, Clear, transcript). A full-height log
+## draws the authored one (title, search, Clear, two chip rows).
+func _apply_compact() -> void:
+	set_compact(size.y < COMPACT_HEIGHT)
+
+func set_compact(on: bool) -> void:
+	if _compact == on:
+		return
+	_compact = on
+	if _search_box != null and is_instance_valid(_search_box):
+		_search_box.visible = not on
+	if _filters_btn != null and is_instance_valid(_filters_btn):
+		_filters_btn.visible = on
+		if not on:
+			_filters_btn.set_pressed_no_signal(false)
+	if _filter_bar != null and is_instance_valid(_filter_bar):
+		_filter_bar.visible = not on
 
 ## Escape BBCode brackets in user-supplied content.
 static func _esc(text: String) -> String:

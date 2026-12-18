@@ -431,7 +431,7 @@ func _add_action(control: Control) -> void:
 	var btn := Button.new()
 	btn.name = "TooltipAction"
 	btn.text = String(action.get("label", "Action"))
-	btn.custom_minimum_size = Vector2(0, 44)
+	btn.custom_minimum_size = Vector2(0, maxf(36.0, UIStyles.tap_floor()))
 	btn.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	UIStyles.apply_accessibility(btn, btn.text)
 	btn.pressed.connect(func() -> void:
@@ -529,7 +529,7 @@ func show_toast(text: String, color: Color = UIStyles.COLORS.text_primary, durat
 			oldest.queue_free()
 
 	var panel := PanelContainer.new()
-	panel.modulate = Color(1, 1, 1, 0)
+	panel.modulate.a = 0.0
 	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
 		UIStyles.COLORS.background_dark, color, 2, "sm", "sm"))
 	_toast_root.add_child(panel)
@@ -595,9 +595,10 @@ func _add_line(text: String, color: Color = UIStyles.COLORS.text_secondary) -> v
 		_content.add_child(label)
 
 
-func _add_spacer(height: int = 5) -> void:
+func _add_spacer(height: int = -1) -> void:
 	var spacer := Control.new()
-	spacer.custom_minimum_size.y = height
+	# A rung, never a raw pixel gap: the default is the `xs` step.
+	spacer.custom_minimum_size.y = float(height if height > 0 else UIStyles.space("xs"))
 	if _content:
 		_content.add_child(spacer)
 
@@ -626,7 +627,7 @@ func _populate_item_tooltip() -> void:
 
 	var required_level: int = _data.get("required_level", 0)
 	if required_level > 1:
-		_add_line("Requires Level %d" % required_level, Color(1, 0.55, 0.35))
+		_add_line("Requires Level %d" % required_level, UIStyles.COLORS.caution)
 
 	_add_spacer()
 
@@ -676,7 +677,7 @@ func _populate_ability_tooltip() -> void:
 	# Cooldown
 	var cooldown: float = _data.get("cooldown", 0.0)
 	if cooldown > 0:
-		_add_line("Cooldown: %.1fs" % cooldown, Color(1, 0.7, 0.2))
+		_add_line("Cooldown: %.1fs" % cooldown, UIStyles.COLORS.caution)
 
 	_add_spacer()
 
@@ -755,7 +756,7 @@ func _populate_player_tooltip() -> void:
 
 	# PvP status
 	if _data.get("pvp_enabled", false):
-		_add_line("PvP Enabled", Color(1, 0.7, 0.2))
+		_add_line("PvP Enabled", UIStyles.COLORS.caution)
 
 
 func _populate_quest_tooltip() -> void:

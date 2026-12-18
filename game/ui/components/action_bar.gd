@@ -55,7 +55,9 @@ signal slot_cleared(index: int)
 func _ready() -> void:
 	super._ready()
 	set_title("Action Bar")
-	set_panel_size(Vector2(720, 100))
+	# The built plate: a tap-floor paging row over the 52 px slot row (twelve
+	# numbered slots plus the signature slot), inside the panel's own padding.
+	set_panel_size(Vector2(756, 180))
 	_connect_signals()
 	_build_keybinds()
 	_setup_accessibility()
@@ -64,12 +66,30 @@ func _ready() -> void:
 
 func _setup_accessibility() -> void:
 	focus_mode = Control.FOCUS_ALL
+	UIStyles.apply_accessibility(self, "Action bar",
+		"Skill slots for the current bar. Number keys cast; the last slot casts your signature skill.")
 	# Apply default accessibility settings via the settings updater.
-	update_accessibility_settings(false, 1.0, false)
+	update_accessibility_settings(false, UIStyles.get_text_scale(), false)
+
+## The tap floor of the live glass: a paging chip a finger cannot hit is not a
+## control. Same law as every HUD chip (max of the 36 px floor and the glass).
+func _tap_floor() -> float:
+	return maxf(36.0, UIStyles.tap_floor())
+
+## The rung a text label draws at. Scaled text is always base rung x scale:
+## reading the CURRENT override and multiplying it again compounded 2x passes.
+const LABEL_RUNGS := {
+	"CooldownText": "body",
+	"Keybind": "caption",
+	"StackCount": "small",
+	"ManaCost": "caption",
+}
+
 func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
 	# Update focus styles for all slots (_slots is a flat array of slot
 	# controls for the visible bar, not per-bar sub-arrays). The ultimate
 	# slot sits outside that ring, so it joins the list here.
+	var scale: float = float(text_scale) if float(text_scale) > 0.0 else float(UIStyles.get_text_scale())
 	var all_slots: Array = _slots.duplicate()
 	if _ultimate_slot != null and is_instance_valid(_ultimate_slot):
 		all_slots.append(_ultimate_slot)
@@ -85,14 +105,12 @@ func update_accessibility_settings(high_contrast: bool, text_scale: float, reduc
 					style.bg_color = UIStyles.COLORS.background_dark
 					style.border_color = UIStyles.COLORS.border
 
-			# Update text sizes
-			var scale = UIStyles.get_text_scale()
-			for label_name in ["Keybind", "StackCount", "CooldownText"]:
+			# Update text sizes from the rung base, once per scale
+			for label_name in LABEL_RUNGS:
 				var label: Label = slot.get_node_or_null(label_name)
 				if label:
-					var current_size := label.get_theme_font_size("font_size")
-					if current_size > 0:
-						label.add_theme_font_size_override("font_size", int(current_size * scale))
+					label.add_theme_font_size_override("font_size",
+						int(round(float(UIStyles.font_rung(LABEL_RUNGS[label_name])) * scale)))
 
 func _build_keybinds() -> void:
 	_keybinds = []
@@ -169,7 +187,7 @@ func _setup_content() -> void:
 	_page_container = HBoxContainer.new()
 	_page_container.name = "PageContainer"
 	_page_container.alignment = BoxContainer.ALIGNMENT_CENTER
-	_page_container.custom_minimum_size.y = 24
+	_page_container.custom_minimum_size.y = _tap_floor()
 	main.add_child(_page_container)
 
 	for bar_idx in range(BAR_COUNT):
@@ -178,9 +196,15 @@ func _setup_content() -> void:
 		btn.text = "Bar %d" % (bar_idx + 1)
 		btn.toggle_mode = true
 		btn.button_pressed = (bar_idx == 0)
-		btn.custom_minimum_size = Vector2(80, 20)
+		# Overlay chip at the tap floor: the paging row was three stock Godot
+		# buttons 80x20 (under the 44 px finger floor, and dressed in the engine
+		# default box beside the styled slots).
+		btn.custom_minimum_size = Vector2(float(UIStyles.space("xl") * 3 + UIStyles.space("sm")), _tap_floor())
+		btn.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
+		btn.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
+		btn.add_theme_color_override("font_focus_color", UIStyles.COLORS.accent_gold)
+		UIStyles.apply_overlay_button(btn, UIStyles.COLORS.border, 1, "sm", "xs")
 		btn.focus_mode = Control.FOCUS_ALL
-		btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style(4, false))
 		btn.pressed.connect(_on_page_button_pressed.bind(bar_idx))
 		UIStyles.apply_accessibility(
 			btn,
@@ -265,7 +289,7 @@ func _create_slot(index: int, slot_name: String = "", interactive: bool = true) 
 	cooldown_text.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	cooldown_text.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	cooldown_text.add_theme_constant_override("outline_size", 2)
-	cooldown_text.add_theme_color_override("outline_color", Color.BLACK)
+	cooldown_text.add_theme_color_override("outline_color", UIStyles.COLORS.shadow)
 	slot.add_child(cooldown_text)
 
 	var keybind := Label.new()
@@ -280,7 +304,7 @@ func _create_slot(index: int, slot_name: String = "", interactive: bool = true) 
 	keybind.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	keybind.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	keybind.add_theme_constant_override("outline_size", 1)
-	keybind.add_theme_color_override("outline_color", Color.BLACK)
+	keybind.add_theme_color_override("outline_color", UIStyles.COLORS.shadow)
 	slot.add_child(keybind)
 
 	var stack_label := Label.new()
@@ -296,7 +320,7 @@ func _create_slot(index: int, slot_name: String = "", interactive: bool = true) 
 	stack_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	stack_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	stack_label.add_theme_constant_override("outline_size", 2)
-	stack_label.add_theme_color_override("outline_color", Color.BLACK)
+	stack_label.add_theme_color_override("outline_color", UIStyles.COLORS.shadow)
 	slot.add_child(stack_label)
 
 	var mana := Label.new()
@@ -312,20 +336,24 @@ func _create_slot(index: int, slot_name: String = "", interactive: bool = true) 
 	mana.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	mana.add_theme_color_override("font_color", UIStyles.COLORS.info)
 	mana.add_theme_constant_override("outline_size", 1)
-	mana.add_theme_color_override("outline_color", Color.BLACK)
+	mana.add_theme_color_override("outline_color", UIStyles.COLORS.shadow)
 	slot.add_child(mana)
 
 	var range_overlay := ColorRect.new()
 	range_overlay.name = "RangeOverlay"
 	range_overlay.visible = false
-	range_overlay.color = Color(1, 0.2, 0.2, 0.4)
+	var range_tint: Color = UIStyles.COLORS.error
+	range_tint.a = 0.4
+	range_overlay.color = range_tint
 	range_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	slot.add_child(range_overlay)
 
 	var glow_overlay := ColorRect.new()
 	glow_overlay.name = "GlowOverlay"
 	glow_overlay.visible = false
-	glow_overlay.color = Color(1, 0.8, 0.2, 0)
+	var glow_tint: Color = UIStyles.COLORS.accent_gold
+	glow_tint.a = 0.0
+	glow_overlay.color = glow_tint
 	glow_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	slot.add_child(glow_overlay)
 
@@ -334,8 +362,10 @@ func _create_slot(index: int, slot_name: String = "", interactive: bool = true) 
 	return slot
 
 func _create_spiral_under() -> Texture2D:
+	var under_tint: Color = UIStyles.COLORS.background_dark
+	under_tint.a = 0.8
 	var img := Image.create(48, 48, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0.1, 0.1, 0.15, 0.8))
+	img.fill(under_tint)
 	return ImageTexture.create_from_image(img)
 
 func _create_spiral_progress() -> Texture2D:
@@ -352,7 +382,9 @@ func _create_spiral_progress() -> Texture2D:
 				if deg < 0:
 					deg += 360
 				var alpha: float = 0.6 * (1.0 - (dist - (radius - 3)) / 3.0)
-				img.set_pixel(x, y, Color(1, 0.8, 0.2, alpha))
+				var rim: Color = UIStyles.COLORS.accent_gold
+				rim.a = alpha
+				img.set_pixel(x, y, rim)
 			else:
 				img.set_pixel(x, y, Color.TRANSPARENT)
 	return ImageTexture.create_from_image(img)
@@ -794,7 +826,6 @@ func update_slot(local_index: int, skill_data: Dictionary) -> void:
 		# A11y: empty slots announce themselves as empty so the snapshot
 		# explains the bar instead of showing mystery boxes.
 		UIStyles.apply_accessibility(slot, "Empty skill slot %d" % (local_index + 1), "Drag a skill here to bind it")
-		slot.disabled = false
 		return
 
 	if icon:

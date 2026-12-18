@@ -166,7 +166,7 @@ func _setup_ui() -> void:
 	center_marker = Panel.new()
 	center_marker.name = "CenterMarker"
 	center_marker.add_theme_stylebox_override("panel",
-		UIStyles.create_solid_style(Color(1, 1, 1, 0.9), "sm"))
+		UIStyles.create_solid_style(UIStyles.COLORS.text_primary, "sm"))
 	center_marker.custom_minimum_size = Vector2(4, 20)
 	center_marker.size = Vector2(4, 20)
 	center_marker.set_anchors_preset(Control.PRESET_CENTER)
@@ -523,7 +523,14 @@ func _update_tape() -> void:
 ## change moves them together instead of needing a second set of offsets.
 func _layout_band() -> void:
 	var tape_w: float = _tape_width()
-	var rect: Rect2 = CompassTape.band_rect(tape_w, TAPE_ROW_TOP, CompassTape.BAND_HEIGHT, HEADING_LEAD)
+	# The lead cell stands LEFT of the tape. On a narrow strip (800x450: the
+	# tape is 640 wide in an 800 px bar, so 80 px stand on each side) the full
+	# HEADING_LEAD hung the band 20 px and the readout 14 px OFF the canvas.
+	# The lead never grows past the gutter the strip gives it, so the band and
+	# the readout always sit inside the compass rect.
+	var gutter: float = maxf((size.x - tape_w) * 0.5, 0.0)
+	var lead: float = minf(HEADING_LEAD, gutter)
+	var rect: Rect2 = CompassTape.band_rect(tape_w, TAPE_ROW_TOP, CompassTape.BAND_HEIGHT, lead)
 	if _band != null:
 		_band.size = rect.size
 		# Both layers carry the identity transform (like the HUD's), so the
@@ -532,8 +539,8 @@ func _layout_band() -> void:
 			global_position.y + rect.position.y)
 	if _heading != null:
 		# INSIDE the band's own lead cell, in this control's local frame: the
-		# band's local left is `(size.x - tape_w) * 0.5 - HEADING_LEAD`.
-		var left: float = (size.x - tape_w) * 0.5 - HEADING_LEAD + 6.0
+		# band's local left is `(size.x - tape_w) * 0.5 - lead`.
+		var left: float = gutter - lead + 6.0
 		_heading.position = Vector2(left, TAPE_ROW_TOP - 2.0)
 
 

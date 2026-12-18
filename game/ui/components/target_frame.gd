@@ -175,10 +175,29 @@ func _setup_ui() -> void:
 	offset_right = 200
 	offset_bottom = 308
 
+	# Plate behind the readout: the HUD draws over a 3D world, and the name
+	# ink alone on terrain was hard to read over bright ground. A top-wide
+	# PanelContainer with a zero bottom offset takes its own minimum height,
+	# so the plate hugs the rows and the frame's authored (440, 108) 400x200
+	# rect stays exactly what the HUD layout pins.
+	var plate := PanelContainer.new()
+	plate.name = "Plate"
+	plate.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	plate.offset_left = 0.0
+	plate.offset_top = 0.0
+	plate.offset_right = 0.0
+	plate.offset_bottom = 0.0
+	plate.mouse_filter = Control.MOUSE_FILTER_PASS
+	plate.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 1, "lg", "sm"))
+	add_child(plate)
+
 	# Main container
 	var vbox := VBoxContainer.new()
+	vbox.name = "Body"
 	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	add_child(vbox)
+	vbox.add_theme_constant_override("separation", UIStyles.space("xs"))
+	plate.add_child(vbox)
 
 	# Name and level row
 	var name_row := HBoxContainer.new()
@@ -197,6 +216,10 @@ func _setup_ui() -> void:
 	_name_label.text = "No Target"
 	_name_label.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	_name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# A long name trims with an ellipsis instead of pushing the level out of
+	# the 400 px frame (labels report a wide minimum that no HBox can shrink).
+	_name_label.clip_text = true
+	_name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name_row.add_child(_name_label)
 
 	_level_label = Label.new()
@@ -223,6 +246,9 @@ func _setup_ui() -> void:
 	_guild_label.text = ""
 	_guild_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	_guild_label.add_theme_color_override("font_color", UIStyles.COLORS.info)
+	_guild_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_guild_label.clip_text = true
+	_guild_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	info_row.add_child(_guild_label)
 
 	# Health bar
@@ -267,8 +293,10 @@ func _setup_ui() -> void:
 	hp_row.add_child(mp_label)
 	_mp_label = mp_label
 
-	# Cast bar (hidden by default)
-	_cast_container = Control.new()
+	# Cast bar (hidden by default). A VBoxContainer, not a plain Control: a
+	# plain Control reports 0 minimum height, so the cast rows drew on top of
+	# the buff rows below them while a cast ran.
+	_cast_container = VBoxContainer.new()
 	_cast_container.name = "CastContainer"
 	_cast_container.visible = false
 	vbox.add_child(_cast_container)
@@ -284,6 +312,9 @@ func _setup_ui() -> void:
 	_cast_label.text = ""
 	_cast_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	_cast_label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+	_cast_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_cast_label.clip_text = true
+	_cast_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	cast_header.add_child(_cast_label)
 
 	# Interruptible indicator
@@ -829,14 +860,16 @@ func start_cast(skill_name: String, cast_time: float, interruptible: bool = true
 	_cast_bar.max_value = cast_time
 	_cast_bar.value = 0
 
-	# Update interruptible indicator
+	# Update interruptible indicator. `add_theme_color_override("modulate")`
+	# wrote into a theme key nothing reads; `modulate` is the property that
+	# actually colours the texture.
 	if _interruptible_indicator:
 		_interruptible_indicator.visible = interruptible
 		if interruptible:
 			_interruptible_indicator.texture = IconResolver.get_icon_for_path("res://ui/textures/icons/interruptible.png")
-			_interruptible_indicator.add_theme_color_override("modulate", UIStyles.COLORS.warning)
+			_interruptible_indicator.modulate = UIStyles.COLORS.warning
 		else:
-			_interruptible_indicator.add_theme_color_override("modulate", UIStyles.COLORS.text_disabled)
+			_interruptible_indicator.modulate = UIStyles.COLORS.text_disabled
 
 func update_cast(delta: float) -> void:
 	if not _cast_container.visible:
@@ -859,10 +892,13 @@ func stop_cast() -> void:
 
 func interrupt_cast() -> void:
 	_cast_label.text = "Interrupted"
-	_cast_bar.add_theme_color_override("fill", UIStyles.COLORS.error)
+	# The cast bar IS a STYLEBOX, so the old `add_theme_color_override("fill")`
+	# was inert (the same dead key the health bar used to carry). Repaint the
+	# bar through the one bar law instead.
+	UIStyles.apply_bar_styles(_cast_bar, UIStyles.COLORS.error, UIStyles.COLORS.background_dark)
 	await get_tree().create_timer(0.5).timeout
 	stop_cast()
-	_cast_bar.add_theme_color_override("fill", UIStyles.COLORS.accent_gold)
+	UIStyles.apply_bar_styles(_cast_bar, UIStyles.COLORS.accent_gold, UIStyles.COLORS.background_dark)
 
 
 ## == Effect Timer Updates =================================================

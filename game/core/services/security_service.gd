@@ -769,7 +769,7 @@ func get_all_restrictions() -> Dictionary:
 ## Get service statistics for admin dashboard
 func get_statistics() -> Dictionary:
 	var stats: Dictionary = {
-		"blocks": _blocks,
+		"blocks": _blocks.size(),
 		"restrictions": _player_restrictions.keys().size(),
 		"suspicious_players": _suspicious_activity.keys().size(),
 		"recent_actions": _action_tracker.keys().size()
