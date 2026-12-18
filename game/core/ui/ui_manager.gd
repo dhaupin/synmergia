@@ -83,9 +83,10 @@ func _initialize_ui() -> void:
 func _show_game_ui() -> void:
 	if not _initialized:
 		_initialize_ui()
-
-	if _tooltip:
-		_tooltip.show()
+	# The target card is NOT shown here. It shows itself when TargetingManager
+	# acquires a target (and hides when the target clears); showing it at game
+	# start painted an empty card with its build-time placeholders ("Target",
+	# "Lv.1") over the HUD in the 1280x720 live frame.
 
 ## Hide game UI elements
 func _hide_game_ui() -> void:

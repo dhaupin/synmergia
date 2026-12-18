@@ -95,12 +95,16 @@ func _run() -> void:
 		_fail("tooltip node name wrong")
 
 	# --- 3. game_state_changed handler drives show/hide ---
+	# Pass 11: PLAYING no longer forces the card visible. With no target it
+	# painted an empty plate with its build-time placeholders ("Target",
+	# "Lv.1") over the HUD; the card shows itself when TargetingManager
+	# acquires a target and hides when the target clears.
 	um._tooltip.hide()
 	um._on_game_state_changed(gm.GameState.PLAYING)
-	if um._tooltip != null and um._tooltip.visible:
-		_ok("PLAYING state shows the tooltip")
+	if um._tooltip != null and not um._tooltip.visible:
+		_ok("PLAYING state leaves the target card hidden until a target exists")
 	else:
-		_fail("PLAYING state did not show the tooltip")
+		_fail("PLAYING state painted an empty target card with no target")
 	um._on_game_state_changed(gm.GameState.MAIN_MENU)
 	if um._tooltip != null and not um._tooltip.visible:
 		_ok("MAIN_MENU state hides the tooltip")

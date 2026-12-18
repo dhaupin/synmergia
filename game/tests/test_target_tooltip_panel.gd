@@ -434,3 +434,10 @@ func _leg_source_laws() -> void:
 	var acq_body := card_src.substr(acq_at, card_src.find("func _on_target_cleared", acq_at) - acq_at) if acq_at >= 0 else ""
 	_check(acq_body != "" and acq_body.contains("_refresh_tooltip()"),
 		"the tooltip refreshes its labels when a target is acquired", acq_body.strip_edges().substr(0, 60))
+	# UIManager must not show the card at game start: with no target it painted
+	# an empty card with the build-time placeholders over the HUD.
+	var um_src := FileAccess.get_file_as_string("res://core/ui/ui_manager.gd")
+	var show_at := um_src.find("func _show_game_ui")
+	var show_body := um_src.substr(show_at, um_src.find("func _hide_game_ui", show_at) - show_at) if show_at >= 0 else ""
+	_check(show_body != "" and not show_body.contains("_tooltip.show()"),
+		"UIManager does not show the target card before a target exists")
