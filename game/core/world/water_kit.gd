@@ -214,6 +214,85 @@ func build_corridor(parent: Node3D, volume, style: Dictionary = {}) -> MeshInsta
 ## never a per-direction sheet. `style` may override the look (unused keys fall
 ## back to the declaration). Returns the MeshInstance3D, or null when the volume
 ## or radius is unusable.
+## THE SEA SHADER (labs/prd-terrain-aaa.md 3.7): ONE material builder for
+## the global shell and the clipmap's local sea sheets, so both read the
+## same uniform set. Returns null when the shader is missing (callers keep
+## the StandardMaterial look). `style` keys: albedo (the volume look),
+## deep_color, shallow_color, sky_color, foam_color, sun_color, sun_dir,
+## alpha, u_wave_scale, u_foam_width, u_local_sheet.
+const SEA_SHADER_PATH := "res://data/shaders/sea_water.gdshader"
+
+static func sea_shader_material(style: Dictionary = {}) -> ShaderMaterial:
+	if not ResourceLoader.exists(SEA_SHADER_PATH):
+		return null
+	var shader_res: Shader = load(SEA_SHADER_PATH)
+	if shader_res == null:
+		return null
+	var col: Color = style.get("albedo", Color(0.12, 0.35, 0.5, 0.62))
+	var deep: Color = style.get("deep_color", Color(col.r * 0.45, col.g * 0.62, col.b * 0.78, 1.0))
+	var shallow: Color = style.get("shallow_color", Color(
+		minf(1.0, col.r * 1.35 + 0.10), minf(1.0, col.g * 1.15 + 0.16), minf(1.0, col.b + 0.12), 1.0))
+	var mat := ShaderMaterial.new()
+	mat.shader = shader_res
+	mat.set_shader_parameter("shallow_color", shallow)
+	mat.set_shader_parameter("deep_color", deep)
+	mat.set_shader_parameter("sky_color", style.get("sky_color", Color(0.62, 0.76, 0.86)))
+	mat.set_shader_parameter("foam_color", style.get("foam_color", Color(0.92, 0.96, 0.98)))
+	mat.set_shader_parameter("sun_color", style.get("sun_color", Color(1.0, 0.94, 0.80)))
+	var sd: Vector3 = style.get("sun_dir", Vector3(0.3, 0.8, 0.4))
+	mat.set_shader_parameter("sun_dir", sd.normalized() if sd.length_squared() > 0.000001 else Vector3(0.3, 0.8, 0.4).normalized())
+	mat.set_shader_parameter("u_alpha", clampf(float(style.get("alpha", col.a)), 0.0, 1.0))
+	mat.set_shader_parameter("u_local_sheet", clampf(float(style.get("u_local_sheet", 0.0)), 0.0, 1.0))
+	mat.set_shader_parameter("u_wave_scale", float(style.get("u_wave_scale", 1.0)))
+	mat.set_shader_parameter("u_foam_width", clampf(float(style.get("u_foam_width", 0.18)), 0.0, 1.0))
+	return mat
+
+
+## THE LIVE SEA SUN (labs/prd-terrain-aaa.md 3.7): the sun glint follows the
+## day clock. The shell material and every local sea-sheet material read one
+## `sun_dir`; these helpers are the ONE push law, shared by the world and the
+## tests. The angle cache keeps a still sky from re-setting shader parameters
+## every frame, and every push writes the EXISTING materials in place.
+const SEA_SUN_EPS_RAD: float = 0.001
+
+
+## True when `sun_dir` is a usable direction and moved from `last_dir` by at
+## least SEA_SUN_EPS_RAD (a zero `last_dir` always counts as changed).
+static func sea_sun_changed(sun_dir: Vector3, last_dir: Vector3) -> bool:
+	if sun_dir.length_squared() < 0.000001:
+		return false
+	var dn: Vector3 = sun_dir.normalized()
+	if last_dir.length_squared() < 0.000001:
+		return true
+	return last_dir.normalized().angle_to(dn) >= SEA_SUN_EPS_RAD
+
+
+## Push `sun_dir` into ONE sea ShaderMaterial (shell or local sheet).
+## Refuses a non-ShaderMaterial or a zero direction. Returns true when set.
+static func set_sea_sun(mat: Material, sun_dir: Vector3) -> bool:
+	if not (mat is ShaderMaterial) or sun_dir.length_squared() < 0.000001:
+		return false
+	var sm := mat as ShaderMaterial
+	if sm.shader == null:
+		return false
+	sm.set_shader_parameter("sun_dir", sun_dir.normalized())
+	return true
+
+
+## Push `sun_dir` into every sea material in `mats` when it changed from
+## `last_dir`. Returns the applied unit direction, or Vector3.ZERO when no
+## push happened (absent sun, or the direction is unchanged).
+static func push_sea_sun(mats: Array, sun_dir: Vector3, last_dir: Vector3) -> Vector3:
+	if not sea_sun_changed(sun_dir, last_dir):
+		return Vector3.ZERO
+	var dn: Vector3 = sun_dir.normalized()
+	var any: bool = false
+	for m in mats:
+		if set_sea_sun(m as Material, dn):
+			any = true
+	return dn if any else Vector3.ZERO
+
+
 func build_sea_shell(parent: Node3D, sea_radius: float, volume,
 		style: Dictionary = {}) -> MeshInstance3D:
 	if parent == null or volume == null or sea_radius <= 0.0:
@@ -225,13 +304,21 @@ func build_sea_shell(parent: Node3D, sea_radius: float, volume,
 	sph.height = sea_radius * 2.0
 	sph.radial_segments = int(style.get("radial_segments", 96))
 	sph.rings = int(style.get("rings", 48))
-	var mat := StandardMaterial3D.new()
 	var col: Color = style.get("albedo", volume.surface_color)
-	if col.a < 1.0:
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = col
-	mat.roughness = float(style.get("roughness", volume.surface_roughness))
-	mat.metallic = float(style.get("metallic", volume.surface_metallic))
+	var mat: Material = null
+	if bool(style.get("shader", false)):
+		var sea_style: Dictionary = style.duplicate()
+		sea_style["albedo"] = col
+		sea_style["u_local_sheet"] = 0.0
+		mat = sea_shader_material(sea_style)
+	if mat == null:
+		var std := StandardMaterial3D.new()
+		if col.a < 1.0:
+			std.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		std.albedo_color = col
+		std.roughness = float(style.get("roughness", volume.surface_roughness))
+		std.metallic = float(style.get("metallic", volume.surface_metallic))
+		mat = std
 	sph.material = mat
 	mi.mesh = sph
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

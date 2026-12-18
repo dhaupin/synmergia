@@ -61,14 +61,21 @@ func _run() -> void:
 		"%.3f / %.3f m" % [new_a, new_b])
 	var shader: String = _read(SHADER_PATH)
 	var clip: String = _read(CLIPMAP_PATH)
-	_ok("U2a the shader builds the ground plane from the frame uniforms",
+	_ok("U2a the shader builds the ground plane from the frame uniforms (planet-relative ppos)",
 		shader.contains("u_frame_east") and shader.contains("u_frame_north")
-		and shader.contains("vec2 ground = vec2(dot(pos, u_frame_east), dot(pos, u_frame_north))"))
+		and shader.contains("vec3 ppos = pos - u_planet_center")
+		and shader.contains("vec2 ground = vec2(dot(ppos, u_frame_east), dot(ppos, u_frame_north))"))
 	_ok("U2b every top projection reads the plane, never pos.xz",
-		shader.contains("_layer(tex_grass, ground / u_tile_meters)")
+		shader.contains("_soft(tex_grass, ground / u_tile_meters")
+		and shader.contains("_soft(tex_dirt, ground / u_tile_meters")
+		and shader.contains("_soft(tex_sand, ground / u_tile_meters")
+		and shader.contains("_soft(tex_litter, ground / u_tile_meters")
+		and shader.contains("_soft(tex_scree, ground / u_tile_meters")
 		and shader.contains("_layer(tex_snow, ground /")
+		and shader.contains("_tri(tex_rock, ground,")
 		and not shader.contains("_layer(tex_grass, pos.xz")
-		and not shader.contains("_macro_tone(pos.xz"))
+		and not shader.contains("_macro_tone(pos.xz")
+		and not shader.contains("pos.xz /"))
 	_ok("U2c the clipmap binds the seat's own tangent frame",
 		clip.contains("u_frame_east") and clip.contains("u_frame_north")
 		and clip.contains("_spawn_dir()"))

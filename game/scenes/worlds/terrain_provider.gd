@@ -199,11 +199,14 @@ func road_specs() -> Array:
 
 
 ## The fused draw sample (one call per clipmap vertex): the ground_sample
-## memo + the splat skin, exactly what the clipmap used to inline.
+## memo + the splat skin, exactly what the clipmap used to inline. Carries
+## the six-layer skin weights ("splat" + "splat2") and the biome tint
+## ("tint") the terrain shader reads (labs/prd-terrain-aaa.md 3.1/3.3).
 func surface_sample(dir: Vector3) -> Dictionary:
 	var gs = TerrainGen.ground_sample(dir, _seed)
 	var skin: Dictionary = TerrainGen.splat_skin_from(gs, _seed, gs.height, 0.2)
-	return {"height": gs.height, "splat": skin["splat"], "aux": skin["aux"]}
+	return {"height": gs.height, "splat": skin["splat"], "aux": skin["aux"],
+		"splat2": skin.get("splat2", Vector2.ZERO), "tint": skin.get("tint", Color(1, 1, 1, 0))}
 
 
 func spawn_dir() -> Vector3:
