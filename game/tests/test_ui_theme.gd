@@ -25,6 +25,7 @@ func _init() -> void:
 	_test_toggle_states()
 	_test_variations_exist()
 	_test_scrollbar_theme()
+	_test_spinbox_and_popup_theme()
 	_test_text_resolves()
 	_test_factories_read_the_tokens()
 	_test_token_lookup_does_not_allocate()
@@ -297,6 +298,59 @@ func _test_scrollbar_theme() -> void:
 			pressed != null and pressed.bg_color == UIStyles.COLORS.accent_gold)
 		_check("a bare Theme has no %s grabber (it was the stock pill)" % type_name,
 			not bare.has_stylebox("grabber", type_name))
+
+## SpinBox and PopupMenu were the last two stock controls. A SpinBox's arrows
+## were the engine's pale glyphs on the dark field (Market sell row); a
+## PopupMenu drew the stock grey plate and white text (buff bar categories).
+func _test_spinbox_and_popup_theme() -> void:
+	var theme: Theme = UITheme.build(UIThemeData.new())
+	var data = UIThemeData.new()
+	var bare := Theme.new()
+	for half in ["up", "down"]:
+		for state in ["", "_hovered", "_pressed", "_disabled"]:
+			var key := "%s_background%s" % [half, state]
+			_check("SpinBox.%s is a palette box" % key,
+				theme.has_stylebox(key, "SpinBox") and theme.get_stylebox(key, "SpinBox") is StyleBoxFlat)
+		_check("SpinBox %s arrows idle in the secondary ink" % half,
+			theme.get_color("%s_icon_modulate" % half, "SpinBox") == UIStyles.COLORS.text_secondary)
+		_check("SpinBox %s arrows hover in the primary ink" % half,
+			theme.get_color("%s_hover_icon_modulate" % half, "SpinBox") == UIStyles.COLORS.text_primary)
+		_check("SpinBox %s arrows press in the accent gold" % half,
+			theme.get_color("%s_pressed_icon_modulate" % half, "SpinBox") == UIStyles.COLORS.accent_gold)
+		_check("SpinBox %s arrows disable to the disabled ink" % half,
+			theme.get_color("%s_disabled_icon_modulate" % half, "SpinBox") == UIStyles.COLORS.text_disabled)
+	_check("SpinBox arrow buttons take the xl width rung",
+		theme.get_constant("buttons_width", "SpinBox") == data.space("xl"))
+	_check("SpinBox gaps take the xs rung",
+		theme.get_constant("field_and_buttons_separation", "SpinBox") == data.space("xs")
+			and theme.get_constant("buttons_vertical_separation", "SpinBox") == data.space("xs"))
+	_check("SpinBox drops the stock hairlines between field and buttons",
+		theme.get_stylebox("field_and_buttons_separator", "SpinBox") is StyleBoxEmpty
+			and theme.get_stylebox("up_down_buttons_separator", "SpinBox") is StyleBoxEmpty)
+	_check("a bare Theme has no SpinBox arrow boxes (they were the stock glyphs)",
+		not bare.has_stylebox("up_background", "SpinBox"))
+
+	var panel := theme.get_stylebox("panel", "PopupMenu") as StyleBoxFlat
+	_check("PopupMenu ships a palette panel",
+		panel != null and panel.bg_color == UIStyles.COLORS.background.lightened(0.03))
+	var hover := theme.get_stylebox("hover", "PopupMenu") as StyleBoxFlat
+	_check("PopupMenu's hover row is a palette box with the highlight border",
+		hover != null and hover.bg_color == UIStyles.COLORS.background.lightened(0.12)
+			and hover.border_color == UIStyles.COLORS.border_highlight)
+	_check("PopupMenu rows paint the primary ink, hover the accent gold, disabled the disabled ink",
+		theme.get_color("font_color", "PopupMenu") == UIStyles.COLORS.text_primary
+			and theme.get_color("font_hover_color", "PopupMenu") == UIStyles.COLORS.accent_gold
+			and theme.get_color("font_disabled_color", "PopupMenu") == UIStyles.COLORS.text_disabled)
+	_check("PopupMenu headings paint the accent gold",
+		theme.get_color("font_separator_color", "PopupMenu") == UIStyles.COLORS.accent_gold)
+	_check("PopupMenu rows take the body font rung",
+		theme.get_font_size("font_size", "PopupMenu") == data.font_size("body"))
+	_check("PopupMenu row spacing takes the xs rung",
+		theme.get_constant("v_separation", "PopupMenu") == data.space("xs"))
+	_check("PopupMenu separator is a palette rule",
+		theme.get_stylebox("separator", "PopupMenu") is StyleBoxLine)
+	_check("a bare Theme has no PopupMenu panel (it was the stock grey plate)",
+		not bare.has_stylebox("panel", "PopupMenu"))
 
 func _test_text_resolves() -> void:
 	var theme: Theme = UITheme.build(UIThemeData.new())

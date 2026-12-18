@@ -79,13 +79,13 @@ func _run() -> void:
 
 
 func _cleanup() -> void:
-	for pair in [[ME, BOB], [ME, CARA], [BOB, ME], [CARA, ME]]:
+	for pair in [[ME, BOB], [ME, CARA], [BOB, ME], [CARA, ME], [ME, "fpanel_unknown"], [ME, "fpanel_target"], ["fpanel_target", ME]]:
 		_fs.remove_friend(pair[0], pair[1])
 	if _fs.is_blocked(ME, DAN):
 		_fs.unblock_player(ME, DAN)
 	for rid in _fs._pending_requests.keys():
 		var req = _fs._pending_requests[rid]
-		if req.from_player_id in [ME, BOB, CARA, DAN] or req.to_player_id in [ME, BOB, CARA, DAN]:
+		if req.from_player_id in [ME, BOB, CARA, DAN, "fpanel_unknown", "fpanel_target"] or req.to_player_id in [ME, BOB, CARA, DAN, "fpanel_unknown", "fpanel_target"]:
 			_fs._cancel_request(req)
 
 
@@ -279,14 +279,51 @@ func _leg_requests() -> void:
 		_ui._requests_empty.visible and _ui._accept_btn.disabled and _ui._decline_btn.disabled
 			and _ui._requests_status.text == "",
 		_ui._requests_status.text)
-	# The service stores the accepting side's new friend with a BLANK name until
-	# the friend's next login, so the row must fall back to the player id rather
-	# than draw " - Offline".
+	# The accepter's list names the sender from the request, so the row reads
+	# Cara's name at once (the service used to store it blank until her next
+	# login).
 	_check("Friends: Cara is now on the friends list, offline and named",
 		_ui._friends_list.item_count == 1
-			and _ui._friends_list.get_item_text(0) == "%s - Offline" % CARA,
+			and _ui._friends_list.get_item_text(0) == "Cara - Offline",
 		_ui._friends_list.get_item_text(0) if _ui._friends_list.item_count > 0 else "<no rows>")
 	_fs.remove_friend(ME, CARA)
+
+	# A sender with no name in the request must still not draw " - Offline":
+	# the row falls back to the player id.
+	var unknown := "fpanel_unknown"
+	_fs.send_friend_request(unknown, "", ME)
+	var anon_id := ""
+	for req in _fs.get_pending_requests_received(ME):
+		if str(req.get("from_player_id", "")) == unknown:
+			anon_id = str(req.get("id", ""))
+	if anon_id != "":
+		_fs.accept_friend_request(ME, anon_id)
+	_ui._refresh_all()
+	await _frames(2)
+	var anon_row := ""
+	for i in range(_ui._friends_list.item_count):
+		if _ui._friends_list.get_item_text(i).begins_with(unknown):
+			anon_row = _ui._friends_list.get_item_text(i)
+	_check("Friends: a nameless sender falls back to the player id",
+		anon_row == "%s - Offline" % unknown,
+		anon_row if anon_row != "" else "<no row>")
+	_fs.remove_friend(ME, unknown)
+
+	# The requester's side: the accepted friend is named from the request's
+	# recipient name, not the requester's own name (the old bug).
+	var other := "fpanel_target"
+	var sent_out: Dictionary = _fs.send_friend_request(ME, "Me", other, "Target")
+	var out_id := str(sent_out.get("request_id", ""))
+	if out_id != "":
+		_fs.accept_friend_request(other, out_id)
+	var target_name := ""
+	for row in _fs.get_friends(ME):
+		if str(row.get("player_id", "")) == other:
+			target_name = str(row.get("player_name", ""))
+	_check("Friends: the requester's entry names the accepter, not themselves",
+		target_name == "Target", "name='%s'" % target_name)
+	_fs.remove_friend(ME, other)
+	_fs.remove_friend(other, ME)
 
 
 func _leg_blocked() -> void:

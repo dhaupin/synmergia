@@ -199,6 +199,21 @@ func _run() -> void:
 	_check(_gold("seller") == gold_before_cancel, "cancel -- no gold moved",
 		"gold=%d" % _gold("seller"))
 
+	# --- E2. split stacks --------------------------------------------------
+	# A bag can hold the same item in two slots. The bag list must sum both
+	# stacks into `held`; it used to return only the first stack, so the sell
+	# form capped Qty at the first stack's size.
+	var split_bag = _bag("split", 0, 0)
+	var limited = load(ITEM_PATH).duplicate()
+	limited.stack_size = 2
+	split_bag.add_item(limited, 2)
+	split_bag.add_item(limited, 2)
+	var split_rows: Array = _market.bag_list("split")
+	var split_held: int = int(split_rows[0].get("held", 0)) if split_rows.size() > 0 else -1
+	_check(split_rows.size() == 1 and split_held == _units("split") and split_held == 4,
+		"bag_list -- two stacks of the same item are one row with the bag's whole count",
+		"rows=%d held=%d bag=%d" % [split_rows.size(), split_held, _units("split")])
+
 	# --- F. the refusals --------------------------------------------------
 	var own: Dictionary = _market.post("seller", "item_brass_fitting", 1, 10)
 	var own_id := str(own.get("post_id", ""))
