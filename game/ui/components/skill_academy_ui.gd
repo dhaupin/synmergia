@@ -3,6 +3,7 @@ extends "res://ui/components/ui_panel.gd"
 class_name SkillAcademyUI
 
 const GameTier = preload("res://core/schemas/game_tier.gd")
+const DragScroll = preload("res://ui/components/drag_scroll.gd")
 
 func _r_gm() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
@@ -61,10 +62,17 @@ const InventoryComponent = preload("res://core/components/inventory_component.gd
 
 enum Tab { SKILLS, BOOKS, UPGRADE, SIGNATURE, STATS, RESPEC }
 
+## One authored board: 640x580 on 1280x720, clamped to the 92% box on 800x450
+## (every tab's body scrolls, so the clamp never has to fight the content).
+const PANEL_W: float = 640.0
+const PANEL_H: float = 580.0
 const HEADER_HEIGHT: int = 50
 const TAB_BAR_HEIGHT: int = 44
 const FOOTER_HEIGHT: int = 50
 const SLOT_SIZE: int = 50
+## One authored row width for wrapped text: a Label at width 0 measures its
+## longest line and grows the board, so every wrapping label carries this floor.
+const TEXT_MIN_W: float = 180.0
 
 var _tab_buttons: Array[Button] = []
 var _tab_contents: Array[Control] = []
@@ -86,8 +94,13 @@ var _upgrade_button: Button
 # Stats tab
 var _stat_rows: Dictionary = {}  # stat_name -> {container, value_label, plus_btn, minus_btn}
 var _stat_points_label: Label
+var _stat_focal_label: Label
 var _stat_respec_button: Button
 var _stat_warnings_label: Label
+
+# Signature tab
+var _signature_list: VBoxContainer
+var _signature_info: Label
 
 const _TIER_THRESHOLDS: Dictionary = GameTier.TIER_STAT_THRESHOLD
 
@@ -180,10 +193,106 @@ func _on_respec_completed(_player_id: String, points_refunded: int) -> void:
 
 func _setup_panel() -> void:
 	set_title("Skill Academy")
-	set_panel_size(Vector2(640, 580))
+	set_panel_size(Vector2(PANEL_W, PANEL_H))
+
+## THE ONE SEAT: the pane takes a full-canvas box so the base seat law can
+## centre the board in it (without this the board drew at the glass corner).
+func _seat_in_canvas() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	seat_board(Vector2(PANEL_W, PANEL_H))
+
+## The tap floor for a row verb (44 px live at 1280x720).
+func _row_floor() -> float:
+	return maxf(36.0, UIStyles.tap_floor())
+
+## One heading style for a tab's group (the gold label rung the other boards
+## use for a section).
+func _section_heading(text: String, node_name: String) -> Label:
+	var lbl := Label.new()
+	lbl.name = node_name
+	lbl.text = text
+	lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
+	lbl.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+	return lbl
+
+## The shared empty card: gold title over a caption hint, centred where the
+## list would sit (never a lone muted sentence).
+func _empty_card(title_text: String, hint_text: String, node_name: String = "EmptyState") -> CenterContainer:
+	var center := CenterContainer.new()
+	center.name = node_name
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var card := PanelContainer.new()
+	card.name = "EmptyCard"
+	card.theme_type_variation = "CardPanel"
+	card.custom_minimum_size.x = TEXT_MIN_W
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.add_child(card)
+	var box := VBoxContainer.new()
+	box.name = "EmptyBody"
+	box.add_theme_constant_override("separation", int(UIStyles.space("xs")))
+	card.add_child(box)
+	var title := Label.new()
+	title.name = "EmptyTitle"
+	title.text = title_text
+	UIStyles.apply_panel_title(title)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(title)
+	var hint := Label.new()
+	hint.name = "EmptyHint"
+	hint.text = hint_text
+	hint.theme_type_variation = "CaptionLabel"
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(hint)
+	return center
+
+## One DragScroll body with the scrollbar's lane reserved: the bar draws at the
+## scroll's right edge, so full-width rows had their verbs clipped under it.
+## Returns [scroll, wrapper] -- add content to the wrapper.
+func _scroll_body(scroll_name: String) -> Array:
+	var sc := DragScroll.new()
+	sc.name = scroll_name
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var gutter := MarginContainer.new()
+	gutter.name = "Gutter"
+	gutter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gutter.add_theme_constant_override("margin_right", int(UIStyles.SCROLLBAR_WIDTH) + int(UIStyles.space("xs")))
+	sc.add_child(gutter)
+	var wrapper := VBoxContainer.new()
+	wrapper.name = "Wrapper"
+	wrapper.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	wrapper.add_theme_constant_override("separation", int(UIStyles.space("xs")))
+	gutter.add_child(wrapper)
+	return [sc, wrapper]
+
+## Leave the box NOW, then free: queue_free alone left the old rows in the tree
+## for a frame, so a same-frame refresh stacked a second copy of every row.
+func _clear_box(box: Node) -> void:
+	if box == null or not is_instance_valid(box):
+		return
+	for child in box.get_children():
+		box.remove_child(child)
+		child.queue_free()
+
+## A wrapping caption line: the muted rung, word-wrapped at the authored floor.
+func _caption(text: String, node_name: String = "") -> Label:
+	var lbl := Label.new()
+	if node_name != "":
+		lbl.name = node_name
+	lbl.text = text
+	lbl.theme_type_variation = "CaptionLabel"
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl.custom_minimum_size.x = TEXT_MIN_W
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return lbl
 
 func _setup_content() -> void:
 	var main := add_content_to_panel(get_panel())
+	main.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var header := main.get_node_or_null("Header") as Control
 	if header:
 		header.custom_minimum_size.y = HEADER_HEIGHT
@@ -192,7 +301,7 @@ func _setup_content() -> void:
 	var tab_bar := _build_tab_bar()
 	main.add_child(tab_bar)
 
-	# Content (4 tabs stacked, show only active)
+	# Content (6 tabs stacked, show only active)
 	var content_stack := _build_tab_contents()
 	main.add_child(content_stack)
 
@@ -239,79 +348,57 @@ func _build_tab_contents() -> Control:
 	return stack
 
 func _build_skills_tab() -> Control:
-	var sc := preload("res://ui/components/drag_scroll.gd").new()
-	sc.name = "SkillsTab"
-	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-
-	# Reserve the scrollbar's lane: the bar draws at the scroll's right edge,
-	# so full-width rows had their Select buttons clipped under it.
-	var gutter := MarginContainer.new()
-	gutter.name = "Gutter"
-	gutter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	gutter.add_theme_constant_override("margin_right", int(UIStyles.SCROLLBAR_WIDTH) + int(UIStyles.space("xs")))
-	sc.add_child(gutter)
-
-	var wrapper := VBoxContainer.new()
-	wrapper.name = "Wrapper"
-	wrapper.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	gutter.add_child(wrapper)
+	var parts := _scroll_body("SkillsTab")
+	var sc: ScrollContainer = parts[0]
+	var wrapper: VBoxContainer = parts[1]
 
 	var header_row := HBoxContainer.new()
-	header_row.custom_minimum_size.y = 30
-	var name_h := Label.new(); name_h.text = "Skill"; name_h.size_flags_horizontal = Control.SIZE_EXPAND_FILL; header_row.add_child(name_h)
-	var level_h := Label.new(); level_h.text = "Level"; level_h.custom_minimum_size.x = 80; header_row.add_child(level_h)
-	var tier_h := Label.new(); tier_h.text = "Next Tier"; tier_h.custom_minimum_size.x = 100; header_row.add_child(tier_h)
+	header_row.name = "ColumnHeaders"
+	header_row.custom_minimum_size.y = 24
+	header_row.add_theme_constant_override("separation", int(UIStyles.space("xs")))
+	var name_h := Label.new(); name_h.name = "SkillHeader"; name_h.text = "Skill"; name_h.theme_type_variation = "CaptionLabel"; name_h.size_flags_horizontal = Control.SIZE_EXPAND_FILL; name_h.clip_text = true; header_row.add_child(name_h)
+	var level_h := Label.new(); level_h.name = "LevelHeader"; level_h.text = "Level"; level_h.theme_type_variation = "CaptionLabel"; level_h.custom_minimum_size.x = 80; header_row.add_child(level_h)
+	var tier_h := Label.new(); tier_h.name = "TierHeader"; tier_h.text = "Next Tier"; tier_h.theme_type_variation = "CaptionLabel"; tier_h.custom_minimum_size.x = 100; header_row.add_child(tier_h)
 	# The action column keeps the header on the same grid as the rows.
-	var pick_h := Label.new(); pick_h.text = ""; pick_h.custom_minimum_size.x = 84; header_row.add_child(pick_h)
+	var pick_h := Label.new(); pick_h.name = "ActionHeader"; pick_h.text = "Action"; pick_h.theme_type_variation = "CaptionLabel"; pick_h.custom_minimum_size.x = 84; pick_h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; header_row.add_child(pick_h)
 	wrapper.add_child(header_row)
 
 	_skill_list = VBoxContainer.new()
 	_skill_list.name = "SkillList"
 	_skill_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_skill_list.add_theme_constant_override("separation", int(UIStyles.space("xs")))
 	wrapper.add_child(_skill_list)
 
 	return sc
 
 func _build_books_tab() -> Control:
-	var sc := preload("res://ui/components/drag_scroll.gd").new()
-	sc.name = "BooksTab"
-	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var parts := _scroll_body("BooksTab")
+	var sc: ScrollContainer = parts[0]
+	var wrapper: VBoxContainer = parts[1]
 
-	# Reserve the scrollbar's lane, the same gutter the skills tab uses, so a
-	# long book list never draws a row under the bar.
-	var gutter := MarginContainer.new()
-	gutter.name = "Gutter"
-	gutter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	gutter.add_theme_constant_override("margin_right", int(UIStyles.SCROLLBAR_WIDTH) + int(UIStyles.space("xs")))
-	sc.add_child(gutter)
-
-	var wrapper := VBoxContainer.new()
-	wrapper.name = "Wrapper"
-	wrapper.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	gutter.add_child(wrapper)
-
-	var info := Label.new()
-	info.name = "Info"
-	info.text = "Skill books in your inventory. Higher tier books drop from bosses and rare spawns."
+	var info := _caption("Skill books in your inventory. Higher tier books drop from bosses and rare spawns.", "Info")
 	wrapper.add_child(info)
 
 	_books_list = VBoxContainer.new()
 	_books_list.name = "BooksList"
 	_books_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_books_list.add_theme_constant_override("separation", int(UIStyles.space("xs")))
 	wrapper.add_child(_books_list)
 
 	var divider := HSeparator.new()
 	divider.name = "Divider"
 	wrapper.add_child(divider)
 
-	var buy_label := Label.new()
-	buy_label.name = "BuyLabel"
-	buy_label.text = "Buy Common Skill Book (%d gold)" % _skillacademyservice().get_common_book_price()
+	var svc = _skillacademyservice()
+	var buy_text: String = "Buy Common Skill Book"
+	if svc != null:
+		buy_text = "Buy Common Skill Book (%d gold)" % svc.get_common_book_price()
+	var buy_label := _section_heading(buy_text, "BuyLabel")
 	wrapper.add_child(buy_label)
 
 	var buy_row := HBoxContainer.new()
 	buy_row.name = "BuyRow"
+	buy_row.add_theme_constant_override("separation", int(UIStyles.space("xs")))
 	wrapper.add_child(buy_row)
 
 	_buy_skill_picker = OptionButton.new()
@@ -323,12 +410,18 @@ func _build_books_tab() -> Control:
 	_buy_button = Button.new()
 	_buy_button.name = "BuyButton"
 	_buy_button.text = "Buy"
+	_buy_button.theme_type_variation = "PrimaryButton"
+	_buy_button.custom_minimum_size = Vector2(84, _row_floor())
+	UIStyles.apply_accessibility(_buy_button, "Buy book", "Buys one common skill book for the selected skill.")
 	_buy_button.pressed.connect(_on_buy_book_pressed)
 	buy_row.add_child(_buy_button)
 
 	_buy_result_label = Label.new()
 	_buy_result_label.name = "BuyResult"
-	_buy_result_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	_buy_result_label.theme_type_variation = "CaptionLabel"
+	_buy_result_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_buy_result_label.custom_minimum_size.x = TEXT_MIN_W
+	_buy_result_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	wrapper.add_child(_buy_result_label)
 
 	return sc
@@ -337,41 +430,47 @@ func _build_upgrade_tab() -> Control:
 	var root := VBoxContainer.new()
 	root.name = "UpgradeTab"
 	root.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root.add_theme_constant_override("separation", int(UIStyles.space("xs")))
 
-	var info := Label.new()
-	info.name = "Info"
-	info.text = "Select a skill from the Skills tab, then upgrade here using 4 matching-tier books."
-	info.autowrap_mode = TextServer.AUTOWRAP_WORD
-	root.add_child(info)
+	# The info and the preview ride one drag-scroll body; the verb stays pinned
+	# under it, so a long preview never pushes Upgrade off the board.
+	var parts := _scroll_body("UpgradeScroll")
+	var sc: ScrollContainer = parts[0]
+	var wrapper: VBoxContainer = parts[1]
+	root.add_child(sc)
+
+	var info := _caption("Select a skill from the Skills tab, then upgrade here using 4 matching-tier books.", "Info")
+	wrapper.add_child(info)
 
 	var divider := HSeparator.new()
 	divider.name = "Divider"
-	root.add_child(divider)
+	wrapper.add_child(divider)
 
 	var selected_box := VBoxContainer.new()
 	selected_box.name = "SelectedBox"
-	root.add_child(selected_box)
+	selected_box.add_theme_constant_override("separation", int(UIStyles.space("xs")))
+	wrapper.add_child(selected_box)
 
 	var skill_lbl := Label.new()
 	skill_lbl.name = "SkillLabel"
-	skill_lbl.text = "No skill selected -- go to the Skills tab and click one."
+	skill_lbl.text = "No skill selected"
+	UIStyles.apply_panel_title(skill_lbl)
+	skill_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	skill_lbl.custom_minimum_size.x = TEXT_MIN_W
+	skill_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	selected_box.add_child(skill_lbl)
 	_upgrade_skill_label = skill_lbl
 
-	var preview_lbl := Label.new()
-	preview_lbl.name = "PreviewLabel"
-	preview_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
-	preview_lbl.text = ""
+	var preview_lbl := _caption("", "PreviewLabel")
 	selected_box.add_child(preview_lbl)
 	_upgrade_preview_label = preview_lbl
-
-	var spacer := Control.new()
-	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	root.add_child(spacer)
 
 	var btn := Button.new()
 	btn.name = "UpgradeButton"
 	btn.text = "Upgrade (requires 4 books + 1 skill point)"
+	btn.theme_type_variation = "PrimaryButton"
+	btn.custom_minimum_size.y = _row_floor()
+	UIStyles.apply_accessibility(btn, "Upgrade skill", "Spends 4 matching-tier books and 1 skill point on the selected skill.")
 	btn.pressed.connect(_on_upgrade_pressed)
 	btn.disabled = true
 	root.add_child(btn)
@@ -382,6 +481,8 @@ func _build_upgrade_tab() -> Control:
 func _build_signature_tab() -> Control:
 	var root := VBoxContainer.new()
 	root.name = "SignatureTab"
+	root.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root.add_theme_constant_override("separation", int(UIStyles.space("xs")))
 
 	var header := Label.new()
 	header.name = "Header"
@@ -389,63 +490,71 @@ func _build_signature_tab() -> Control:
 	UIStyles.apply_panel_title(header)
 	root.add_child(header)
 
-	var info := Label.new()
-	info.name = "Info"
-	info.autowrap_mode = TextServer.AUTOWRAP_WORD
-	info.text = "Your signature is a defining ability unique to your class. Choose one of three variants at level 10. The first selection is FREE. Subsequent changes cost %d gold." % CharacterData.new().signature_change_cost
+	var info := _caption("Your signature is a defining ability unique to your class. Choose one of three variants at level 10. The first selection is FREE. Subsequent changes cost %d gold." % CharacterData.new().signature_change_cost, "Info")
 	root.add_child(info)
+	_signature_info = info
 
 	var divider := HSeparator.new()
 	divider.name = "Divider"
 	root.add_child(divider)
 
+	# Three signature cards scroll inside the tab, so the board keeps its size
+	# and the 800x450 clamp never has to fight the cards.
+	var parts := _scroll_body("SignatureScroll")
+	var sc: ScrollContainer = parts[0]
+	var wrapper: VBoxContainer = parts[1]
+	root.add_child(sc)
+
 	var sig_list := VBoxContainer.new()
 	sig_list.name = "SignatureList"
+	sig_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sig_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	root.add_child(sig_list)
+	sig_list.add_theme_constant_override("separation", int(UIStyles.space("xs")))
+	wrapper.add_child(sig_list)
+	_signature_list = sig_list
 
 	return root
 
 func _build_stats_tab() -> Control:
 	var root := VBoxContainer.new()
 	root.name = "StatsTab"
+	root.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root.add_theme_constant_override("separation", int(UIStyles.space("xs")))
 
 	# Points available row (a tab's summary strip, not the panel header)
 	var header := HBoxContainer.new()
 	header.name = "PointsRow"
+	header.add_theme_constant_override("separation", int(UIStyles.space("xs")))
 
 	var pts_lbl := Label.new()
 	pts_lbl.name = "PointsLabel"
 	pts_lbl.text = "Available Points: --"
+	pts_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pts_lbl.add_theme_color_override("font_color", UIStyles.COLORS.points_available)
 	header.add_child(pts_lbl)
 	_stat_points_label = pts_lbl
 
 	var focal_lbl := Label.new()
 	focal_lbl.name = "FocalLabel"
+	focal_lbl.theme_type_variation = "CaptionLabel"
 	focal_lbl.text = ""
 	focal_lbl.add_theme_color_override("font_color", UIStyles.COLORS.stat_focal)
 	header.add_child(focal_lbl)
+	_stat_focal_label = focal_lbl
 
 	root.add_child(header)
 
 	# Stats list
-	var stats_scroll := preload("res://ui/components/drag_scroll.gd").new()
-	stats_scroll.name = "StatsScroll"
-	stats_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var parts := _scroll_body("StatsScroll")
+	var stats_scroll: ScrollContainer = parts[0]
+	var stats_wrapper: VBoxContainer = parts[1]
 	root.add_child(stats_scroll)
-
-	# Reserve the bar's lane so the +/- buttons stay clear of it.
-	var stats_gutter := MarginContainer.new()
-	stats_gutter.name = "Gutter"
-	stats_gutter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stats_gutter.add_theme_constant_override("margin_right", int(UIStyles.SCROLLBAR_WIDTH) + int(UIStyles.space("xs")))
-	stats_scroll.add_child(stats_gutter)
 
 	var stats_list := VBoxContainer.new()
 	stats_list.name = "StatsList"
 	stats_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stats_gutter.add_child(stats_list)
+	stats_list.add_theme_constant_override("separation", int(UIStyles.space("xs")))
+	stats_wrapper.add_child(stats_list)
 
 	var stats := ["strength", "agility", "intelligence", "vitality", "endurance", "wisdom"]
 	for stat in stats:
@@ -455,22 +564,31 @@ func _build_stats_tab() -> Control:
 	# Warnings section
 	_stat_warnings_label = Label.new()
 	_stat_warnings_label.name = "Warnings"
+	_stat_warnings_label.theme_type_variation = "CaptionLabel"
 	_stat_warnings_label.add_theme_color_override("font_color", UIStyles.COLORS.caution)
-	_stat_warnings_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	_stat_warnings_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_stat_warnings_label.custom_minimum_size.x = TEXT_MIN_W
+	_stat_warnings_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	root.add_child(_stat_warnings_label)
 
 	# Respec button
 	var respec_box := HBoxContainer.new()
 	respec_box.name = "RespecBox"
 	respec_box.alignment = BoxContainer.ALIGNMENT_END
+	respec_box.add_theme_constant_override("separation", int(UIStyles.space("xs")))
 
 	var respec_lbl := Label.new()
-	respec_lbl.text = "Reset all points: "
+	respec_lbl.name = "ResetLabel"
+	respec_lbl.theme_type_variation = "CaptionLabel"
+	respec_lbl.text = "Reset all points:"
 	respec_box.add_child(respec_lbl)
 
 	_stat_respec_button = Button.new()
 	_stat_respec_button.name = "StatRespecButton"
 	_stat_respec_button.text = "Respec Stats (-- gold)"
+	_stat_respec_button.theme_type_variation = "GhostButton"
+	_stat_respec_button.custom_minimum_size.y = _row_floor()
+	UIStyles.apply_accessibility(_stat_respec_button, "Respec stat points", "Resets all allocated stat points for the listed gold.")
 	_stat_respec_button.pressed.connect(_on_stat_respec_pressed)
 	respec_box.add_child(_stat_respec_button)
 
@@ -479,30 +597,38 @@ func _build_stats_tab() -> Control:
 	return root
 
 func _build_stat_row(stat_name: String) -> HBoxContainer:
+	var floor_h: float = _row_floor()
 	var row := HBoxContainer.new()
 	row.name = stat_name.capitalize() + "Row"
-	row.custom_minimum_size.y = 36
+	row.custom_minimum_size.y = maxf(SLOT_SIZE, floor_h)
+	row.add_theme_constant_override("separation", int(UIStyles.space("xs")))
 
-	# Stat name
+	# Stat name (takes the rest and trims with an ellipsis, vertical centre)
 	var name_lbl := Label.new()
 	name_lbl.name = "Name"
 	name_lbl.text = stat_name.capitalize()
-	name_lbl.custom_minimum_size.x = 100
+	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_lbl.custom_minimum_size.x = 0
+	name_lbl.clip_text = true
+	name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(name_lbl)
 
-	# Value display
+	# Value display (right-aligned in a fixed column)
 	var value_lbl := Label.new()
 	value_lbl.name = "Value"
 	value_lbl.text = "--"
-	value_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	value_lbl.custom_minimum_size.x = 60
+	value_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	value_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	value_lbl.custom_minimum_size.x = 88
 	row.add_child(value_lbl)
 
 	# Minus button
 	var minus_btn := Button.new()
 	minus_btn.name = "Minus"
 	minus_btn.text = "-"
-	minus_btn.custom_minimum_size.x = 36
+	minus_btn.theme_type_variation = "GhostButton"
+	minus_btn.custom_minimum_size = Vector2(maxf(40.0, floor_h), floor_h)
 	UIStyles.apply_accessibility(minus_btn, "Decrease %s" % stat_name.capitalize(), "Takes a point out of %s" % stat_name)
 	minus_btn.pressed.connect(func(): _on_stat_minus(stat_name))
 	row.add_child(minus_btn)
@@ -511,7 +637,8 @@ func _build_stat_row(stat_name: String) -> HBoxContainer:
 	var plus_btn := Button.new()
 	plus_btn.name = "Plus"
 	plus_btn.text = "+"
-	plus_btn.custom_minimum_size.x = 36
+	plus_btn.theme_type_variation = "GhostButton"
+	plus_btn.custom_minimum_size = Vector2(maxf(40.0, floor_h), floor_h)
 	UIStyles.apply_accessibility(plus_btn, "Increase %s" % stat_name.capitalize(), "Puts a point into %s" % stat_name)
 	plus_btn.pressed.connect(func(): _on_stat_plus(stat_name))
 	row.add_child(plus_btn)
@@ -519,16 +646,22 @@ func _build_stat_row(stat_name: String) -> HBoxContainer:
 	# Tier indicator
 	var tier_lbl := Label.new()
 	tier_lbl.name = "TierIndicator"
+	tier_lbl.theme_type_variation = "CaptionLabel"
 	tier_lbl.text = "[C]"
 	tier_lbl.add_theme_color_override("font_color", UIStyles.COLORS.tier_label)
 	tier_lbl.custom_minimum_size.x = 35
+	tier_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tier_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(tier_lbl)
 
-	# Focal indicator
+	# Focal indicator (the class focal stats carry a star)
 	var focal_lbl := Label.new()
 	focal_lbl.name = "FocalIndicator"
 	focal_lbl.text = ""
 	focal_lbl.add_theme_color_override("font_color", UIStyles.COLORS.stat_focal)
+	focal_lbl.custom_minimum_size.x = 16
+	focal_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	focal_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(focal_lbl)
 
 	_stat_rows[stat_name] = {
@@ -550,10 +683,17 @@ func _refresh_stats_tab() -> void:
 	var focal1 := cls.focal_stat_1 if cls else ""
 	var focal2 := cls.focal_stat_2 if cls else ""
 
-	# Update focal indicator label
-	var focal_lbl := self.get_node_or_null("Header/FocalLabel") as Label
-	if focal_lbl:
-		focal_lbl.text = "Focal: %s + %s" % [focal1.capitalize(), focal2.capitalize()]
+	# Update focal indicator label (the stored node: the old
+	# "Header/FocalLabel" path never resolved, so this line stayed blank).
+	if _stat_focal_label != null and is_instance_valid(_stat_focal_label):
+		if focal1 == "" and focal2 == "":
+			_stat_focal_label.text = "Focal: none"
+		elif focal2 == "":
+			_stat_focal_label.text = "Focal: %s" % focal1.capitalize()
+		elif focal1 == "":
+			_stat_focal_label.text = "Focal: %s" % focal2.capitalize()
+		else:
+			_stat_focal_label.text = "Focal: %s + %s" % [focal1.capitalize(), focal2.capitalize()]
 
 	# Update available points
 	var available := _skill_data.get_available_stat_points()
@@ -600,7 +740,8 @@ func _refresh_stats_tab() -> void:
 
 	# Update respec cost
 	var total_allocated := _skill_data.get_total_allocated_points()
-	var respec_cost: int = _skillacademyservice().get_stat_respec_cost(total_allocated)
+	var svc = _skillacademyservice()
+	var respec_cost: int = svc.get_stat_respec_cost(total_allocated) if svc != null else 0
 	_stat_respec_button.text = "Respec Stats (%d gold)" % respec_cost
 	_stat_respec_button.disabled = total_allocated <= 0
 
@@ -646,35 +787,45 @@ func _notify_stat_changed() -> void:
 func _build_respec_tab() -> Control:
 	var root := VBoxContainer.new()
 	root.name = "RespecTab"
+	root.size_flags_vertical = Control.SIZE_EXPAND_FILL
 
-	var warning := Label.new()
-	warning.name = "Warning"
+	var parts := _scroll_body("RespecScroll")
+	var sc: ScrollContainer = parts[0]
+	var wrapper: VBoxContainer = parts[1]
+	root.add_child(sc)
+
+	var warning := _caption("WARNING: Respeccing will RESET ALL skill upgrades.\nYour consumed books will NOT be returned.\nYou will get all spent skill points back.", "Warning")
 	warning.add_theme_color_override("font_color", UIStyles.COLORS.caution)
-	warning.text = "WARNING: Respeccing will RESET ALL skill upgrades.\nYour consumed books will NOT be returned.\nYou will get all spent skill points back."
-	warning.autowrap_mode = TextServer.AUTOWRAP_WORD
-	root.add_child(warning)
+	wrapper.add_child(warning)
 
-	var spacer := Control.new()
-	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	root.add_child(spacer)
+	var divider := HSeparator.new()
+	divider.name = "Divider"
+	wrapper.add_child(divider)
 
 	var confirm_box := VBoxContainer.new()
 	confirm_box.name = "ConfirmBox"
-	root.add_child(confirm_box)
+	confirm_box.add_theme_constant_override("separation", int(UIStyles.space("xs")))
+	wrapper.add_child(confirm_box)
 
 	_respec_label = Label.new()
 	_respec_label.name = "RespecLabel"
+	_respec_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_respec_label.custom_minimum_size.x = TEXT_MIN_W
+	_respec_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	confirm_box.add_child(_respec_label)
 
 	_respec_cost_label = Label.new()
 	_respec_cost_label.name = "RespecCostLabel"
+	_respec_cost_label.theme_type_variation = "CaptionLabel"
 	_respec_cost_label.add_theme_color_override("font_color", UIStyles.COLORS.text_gold)
 	confirm_box.add_child(_respec_cost_label)
 
 	_respec_button = Button.new()
 	_respec_button.name = "RespecButton"
 	_respec_button.text = "Confirm Respec"
-	_respec_button.add_theme_color_override("font_color", UIStyles.COLORS.error)
+	_respec_button.theme_type_variation = "DangerButton"
+	_respec_button.custom_minimum_size.y = _row_floor()
+	UIStyles.apply_accessibility(_respec_button, "Confirm respec", "Resets every skill upgrade and refunds the spent skill points. Books are not returned.")
 	_respec_button.pressed.connect(_on_respec_pressed)
 	confirm_box.add_child(_respec_button)
 
@@ -684,10 +835,16 @@ func _build_footer() -> Control:
 	var f := HBoxContainer.new()
 	f.custom_minimum_size.y = FOOTER_HEIGHT
 	f.name = "Footer"
+	f.alignment = BoxContainer.ALIGNMENT_BEGIN
 
 	var pts_lbl := Label.new()
 	pts_lbl.name = "PointsLabel"
+	pts_lbl.theme_type_variation = "CaptionLabel"
+	pts_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	pts_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pts_lbl.text = "Skill Points: --"
+	pts_lbl.clip_text = true
+	pts_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	f.add_child(pts_lbl)
 
 	return f
@@ -719,97 +876,98 @@ func _refresh_active_tab() -> void:
 			_refresh_respec_tab()
 
 func _refresh_skills_tab() -> void:
-	for btn in _skill_buttons:
-		if is_instance_valid(btn):
-			btn.queue_free()
 	_skill_buttons.clear()
-	# Clear the old rows too: freeing only the buttons left the rows behind, so
-	# every refresh stacked a second copy of the list.
-	if _skill_list != null and is_instance_valid(_skill_list):
-		for child in _skill_list.get_children():
-			child.queue_free()
+	if _skill_list == null or not is_instance_valid(_skill_list):
+		return
+	# Leave the old rows NOW, then free: queue_free alone kept them in the tree
+	# for a frame, so a same-frame refresh stacked a second copy of the list.
+	_clear_box(_skill_list)
 
 	if not is_instance_valid(_skill_data):
-		_add_skills_empty_state()
+		_skill_list.add_child(_empty_card("No skills to train yet",
+			"Open the academy with a character to see its skills."))
 		return
 
-	var catalog_ids: Array = _skillacademyservice().get_catalog_skill_ids()
+	var svc = _skillacademyservice()
+	if svc == null:
+		_skill_list.add_child(_empty_card("Academy unavailable",
+			"The skill academy service is not running."))
+		return
+
+	var floor_h: float = _row_floor()
+	var catalog_ids: Array = svc.get_catalog_skill_ids()
 	for skill_id in catalog_ids:
-		var schema: SkillSchema = _skillacademyservice().get_skill_schema(skill_id)
+		var schema: SkillSchema = svc.get_skill_schema(skill_id)
 		if schema == null:
 			continue
 
 		var current_level: int = _skill_data.get_skill_upgrade_level(skill_id)
 		var maxed: bool = current_level >= 5
-		var next_tier: String = _skillacademyservice().get_next_tier_name(skill_id, current_level)
+		var next_tier: String = svc.get_next_tier_name(skill_id, current_level)
 
 		var row := HBoxContainer.new()
-		row.custom_minimum_size.y = SLOT_SIZE
+		row.name = "SkillRow"
+		row.custom_minimum_size.y = maxf(SLOT_SIZE, floor_h)
+		row.add_theme_constant_override("separation", int(UIStyles.space("xs")))
 
 		var name_lbl := Label.new()
+		name_lbl.name = "SkillName"
 		name_lbl.text = schema.display_name
 		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_lbl.custom_minimum_size.x = 0
+		name_lbl.clip_text = true
+		name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		name_lbl.tooltip_text = schema.display_name
+		name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		row.add_child(name_lbl)
 
 		var level_lbl := Label.new()
+		level_lbl.name = "Level"
 		level_lbl.text = "%d / 5" % current_level
 		level_lbl.custom_minimum_size.x = 80
+		level_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		row.add_child(level_lbl)
 
 		var tier_lbl := Label.new()
+		tier_lbl.name = "NextTier"
 		if maxed:
 			tier_lbl.text = "MAX"
 			tier_lbl.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 		else:
 			tier_lbl.text = next_tier.capitalize()
 		tier_lbl.custom_minimum_size.x = 100
+		tier_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		row.add_child(tier_lbl)
 
 		var select_btn := Button.new()
+		select_btn.name = "SelectButton"
 		select_btn.text = "Select"
-		select_btn.custom_minimum_size.x = 84
+		select_btn.theme_type_variation = "GhostButton"
+		select_btn.custom_minimum_size = Vector2(84, floor_h)
+		UIStyles.apply_accessibility(select_btn, "Select %s" % schema.display_name,
+			"Shows the upgrade for %s on the Upgrade tab." % schema.display_name)
 		select_btn.pressed.connect(func(): _select_skill_for_upgrade(skill_id))
 		row.add_child(select_btn)
 		_skill_buttons.append(select_btn)
 
 		_skill_list.add_child(row)
 	if _skill_list.get_child_count() == 0:
-		_add_skills_empty_state()
-
-## The Skills tab used to show the column headers over a blank body when there
-## was nothing to train (no skill data or an empty catalog). Say so in the same
-## card language the other panels use.
-func _add_skills_empty_state() -> void:
-	if _skill_list == null or not is_instance_valid(_skill_list):
-		return
-	var card := PanelContainer.new()
-	card.name = "SkillsEmpty"
-	card.theme_type_variation = "CardPanel"
-	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	card.custom_minimum_size.y = 120.0
-	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var lbl := Label.new()
-	lbl.name = "SkillsEmptyLabel"
-	lbl.text = "No skills to train yet"
-	lbl.theme_type_variation = "CaptionLabel"
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.add_child(lbl)
-	_skill_list.add_child(card)
+		_skill_list.add_child(_empty_card("No skills to train yet",
+			"The academy has no upgradable skills for this character."))
 
 func _refresh_books_tab() -> void:
-	for child in _books_list.get_children():
-		child.queue_free()
+	if _books_list == null or not is_instance_valid(_books_list):
+		return
+	_clear_box(_books_list)
+
+	var svc = _skillacademyservice()
 
 	# Rebuild buy-picker with current catalog
 	if _buy_skill_picker:
 		_buy_skill_picker.clear()
-		var skill_ids: Array = _skillacademyservice().get_catalog_skill_ids()
+		var skill_ids: Array = svc.get_catalog_skill_ids() if svc != null else []
 		for sid in skill_ids:
-			var schema: SkillSchema = _skillacademyservice().get_skill_schema(sid)
+			var schema: SkillSchema = svc.get_skill_schema(sid)
 			var label: String = schema.display_name if schema else sid
 			_buy_skill_picker.add_item(label)
 
@@ -823,11 +981,11 @@ func _refresh_books_tab() -> void:
 			book_counts[key]["count"] += 1
 
 	if book_counts.is_empty():
-		var empty := Label.new()
-		empty.text = "No skill books in inventory."
-		_books_list.add_child(empty)
+		_books_list.add_child(_empty_card("No skill books",
+			"Buy a common book below, or find higher tier books from bosses and rare spawns."))
 		return
 
+	var floor_h: float = _row_floor()
 	for key in book_counts:
 		var parts: PackedStringArray = key.split(":")
 		var skill_id: String = parts[0]
@@ -837,22 +995,37 @@ func _refresh_books_tab() -> void:
 		var book: Item = info["book"]
 
 		var row := HBoxContainer.new()
-		row.custom_minimum_size.y = 30
+		row.name = "BookRow"
+		row.custom_minimum_size.y = maxf(SLOT_SIZE, floor_h)
+		row.add_theme_constant_override("separation", int(UIStyles.space("xs")))
 
 		var name_lbl := Label.new()
+		name_lbl.name = "BookName"
 		name_lbl.text = book.display_name
 		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_lbl.custom_minimum_size.x = 0
+		name_lbl.clip_text = true
+		name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		name_lbl.tooltip_text = book.display_name
+		name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		row.add_child(name_lbl)
 
 		var tier_lbl := Label.new()
+		tier_lbl.name = "Tier"
+		tier_lbl.theme_type_variation = "CaptionLabel"
 		tier_lbl.text = GameTier.display(level - 1)
 		tier_lbl.add_theme_color_override("font_color", book.get_rarity_color())
 		tier_lbl.custom_minimum_size.x = 80
+		tier_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		row.add_child(tier_lbl)
 
 		var count_lbl := Label.new()
+		count_lbl.name = "Count"
+		count_lbl.theme_type_variation = "CaptionLabel"
 		count_lbl.text = "x%d / 4 needed" % count
 		count_lbl.custom_minimum_size.x = 120
+		count_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		count_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		row.add_child(count_lbl)
 
 		_books_list.add_child(row)
@@ -864,16 +1037,19 @@ func _select_skill_for_upgrade(skill_id: String) -> void:
 func _refresh_upgrade_tab() -> void:
 	if _upgrade_skill_label == null:
 		return
+	var svc = _skillacademyservice()
 
 	if _selected_skill_id == "":
-		_upgrade_skill_label.text = "No skill selected -- go to the Skills tab and click one."
-		_upgrade_preview_label.text = ""
+		_upgrade_skill_label.text = "No skill selected"
+		_upgrade_preview_label.text = "Go to the Skills tab and click a skill to upgrade it."
 		_upgrade_button.disabled = true
 		return
 
-	var schema: SkillSchema = _skillacademyservice().get_skill_schema(_selected_skill_id)
+	var schema: SkillSchema = svc.get_skill_schema(_selected_skill_id) if svc != null else null
 	if schema == null:
-		_upgrade_skill_label.text = "Unknown skill."
+		_upgrade_skill_label.text = "Unknown skill"
+		_upgrade_preview_label.text = "This skill is not in the academy catalog."
+		_upgrade_button.disabled = true
 		return
 
 	var current_level: int = 0
@@ -888,7 +1064,7 @@ func _refresh_upgrade_tab() -> void:
 
 	_upgrade_skill_label.text = "%s -- Level %d / 5" % [schema.display_name, current_level]
 
-	var preview: Dictionary = _skillacademyservice().get_upgrade_preview(_selected_skill_id, current_level)
+	var preview: Dictionary = svc.get_upgrade_preview(_selected_skill_id, current_level)
 	if preview.is_empty() or preview.get("maxed", false):
 		_upgrade_preview_label.text = "No more upgrade tiers."
 		_upgrade_button.disabled = true
@@ -898,13 +1074,15 @@ func _refresh_upgrade_tab() -> void:
 	var books_req: int = preview.get("books_required", 4)
 	var cumulative: Dictionary = preview.get("cumulative", {})
 
-	var preview_text := "Next upgrade: %s tier (%d books needed)\\n" % [tier, books_req]
-	preview_text += "Effect at level %d:\\n" % preview.get("next_level", 0)
+	# Real newlines: the old strings held an escaped backslash, so the preview
+	# printed a literal backslash-n between its lines.
+	var preview_text := "Next upgrade: %s tier (%d books needed)\n" % [tier, books_req]
+	preview_text += "Effect at level %d:\n" % preview.get("next_level", 0)
 	for key in cumulative:
 		var pct: float = (cumulative[key] - 1.0) * 100.0
 		var sign: String = "+" if pct >= 0 else ""
-		preview_text += "  %s: %s%.1f%%\\n" % [key, sign, pct]
-	preview_text += "\\nSkill points available: "
+		preview_text += "  %s: %s%.1f%%\n" % [key, sign, pct]
+	preview_text += "\nSkill points available: "
 	if is_instance_valid(_skill_data):
 		preview_text += "%d" % _skill_data.get_available_skill_points()
 	else:
@@ -929,20 +1107,23 @@ func _on_upgrade_pressed() -> void:
 		show_notification("Upgrade failed: %s" % result.get("reason", "Unknown error"), false)
 
 func _refresh_signature_tab() -> void:
+	if _signature_list == null or not is_instance_valid(_signature_list):
+		return
+	_clear_box(_signature_list)
+
 	if not is_instance_valid(_skill_data):
+		if _signature_info != null and is_instance_valid(_signature_info):
+			_signature_info.remove_theme_color_override("font_color")
+			_signature_info.text = "Character data unavailable."
+		_signature_list.add_child(_empty_card("No signatures to show",
+			"Open the academy with a character to see its signature abilities."))
 		return
 
-	var panel: PanelContainer = get_panel()
-	if not panel:
+	var svc = _skillacademyservice()
+	if svc == null:
+		_signature_list.add_child(_empty_card("Academy unavailable",
+			"The skill academy service is not running."))
 		return
-	var sig_list: VBoxContainer = panel.get_node_or_null("Main/ContentStack/SignatureTab/SignatureList")
-	if not sig_list:
-		return
-
-	# Clear existing
-	for child in sig_list.get_children():
-		sig_list.remove_child(child)
-		child.queue_free()
 
 	# Get player level from entity
 	var player_level: int = 1
@@ -950,26 +1131,32 @@ func _refresh_signature_tab() -> void:
 	if player and "level" in player:
 		player_level = player.level
 
-	var info: Dictionary = _skillacademyservice().get_signature_info(_skill_data, player_level)
+	var info: Dictionary = svc.get_signature_info(_skill_data, player_level)
 
-	# Update info text based on state
-	var info_lbl: Label = panel.get_node_or_null("Main/ContentStack/SignatureTab/Info")
-	if info_lbl:
+	# Update info text based on state. The colour override is cleared first:
+	# the success ink used to stay on the line after the state changed.
+	if _signature_info != null and is_instance_valid(_signature_info):
+		_signature_info.remove_theme_color_override("font_color")
 		if info.get("must_select", false):
-			info_lbl.text = "You reached level 10! Choose your signature ability. First selection is FREE."
-			info_lbl.add_theme_color_override("font_color", UIStyles.COLORS.success)
+			_signature_info.text = "You reached level 10! Choose your signature ability. First selection is FREE."
+			_signature_info.add_theme_color_override("font_color", UIStyles.COLORS.success)
 		elif info.get("can_change", false):
 			var cost: int = info.get("change_cost", 1000)
 			var free_text: String = " (FREE)" if info.get("is_free", false) else " (%d gold)" % cost
-			info_lbl.text = "Your signature: %s. Click another to change it.%s" % [
+			_signature_info.text = "Your signature: %s. Click another to change it.%s" % [
 				info.get("active_signature", "None"),
 				free_text
 			]
 		else:
-			info_lbl.text = "Reach level 10 to unlock signature selection."
+			_signature_info.text = "Reach level 10 to unlock signature selection."
 
 	# Populate signature list
 	var available_sigs: Array = info.get("available_signatures", [])
+	if available_sigs.is_empty():
+		_signature_list.add_child(_empty_card("No signatures available",
+			"This class has no signature abilities yet."))
+		return
+	var floor_h: float = _row_floor()
 	for sig_info in available_sigs:
 		var sig_id: String = sig_info.get("skill_id", "")
 		var display_name: String = sig_info.get("display_name", sig_id)
@@ -978,67 +1165,103 @@ func _refresh_signature_tab() -> void:
 		var is_locked: bool = sig_info.get("is_locked", true)
 
 		var card := PanelContainer.new()
-		card.custom_minimum_size.y = 80
-		card.add_theme_stylebox_override("panel", UIStyles.create_panel_style(UIStyles.COLORS.background, UIStyles.COLORS.border, 2, "md", "sm"))
-		if is_active:
-			card.add_theme_color_override("border_color", UIStyles.COLORS.success)
+		card.name = "SignatureCard"
+		card.theme_type_variation = "CardPanel"
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 		var card_inner := VBoxContainer.new()
+		card_inner.name = "Body"
+		card_inner.add_theme_constant_override("separation", int(UIStyles.space("xs")))
 		card.add_child(card_inner)
 
 		var name_row := HBoxContainer.new()
+		name_row.name = "NameRow"
+		name_row.add_theme_constant_override("separation", int(UIStyles.space("xs")))
 		card_inner.add_child(name_row)
 
 		var name_lbl := Label.new()
+		name_lbl.name = "Name"
 		name_lbl.text = display_name
 		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_lbl.custom_minimum_size.x = 0
+		name_lbl.clip_text = true
+		name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		name_lbl.tooltip_text = display_name
 		if is_active:
 			name_lbl.add_theme_color_override("font_color", UIStyles.COLORS.success)
 		name_row.add_child(name_lbl)
 
+		# The state word reads as a caption column, not a bracketed tag.
+		var state_lbl := Label.new()
+		state_lbl.name = "StateLabel"
+		state_lbl.theme_type_variation = "CaptionLabel"
+		state_lbl.text = "Active" if is_active else ("Locked" if is_locked else "Available")
+		state_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		if is_active:
-			var active_lbl := Label.new()
-			active_lbl.text = " [ACTIVE]"
-			active_lbl.add_theme_color_override("font_color", UIStyles.COLORS.success)
-			name_row.add_child(active_lbl)
+			state_lbl.add_theme_color_override("font_color", UIStyles.COLORS.success)
+		elif is_locked:
+			state_lbl.add_theme_color_override("font_color", UIStyles.COLORS.warning)
+		name_row.add_child(state_lbl)
 
 		var desc_lbl := Label.new()
+		desc_lbl.name = "Description"
 		desc_lbl.text = desc
-		desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
+		desc_lbl.theme_type_variation = "CaptionLabel"
+		desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		desc_lbl.custom_minimum_size.x = TEXT_MIN_W
 		desc_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card_inner.add_child(desc_lbl)
 
 		if is_locked:
 			var locked_lbl := Label.new()
+			locked_lbl.name = "LockedLabel"
+			locked_lbl.theme_type_variation = "CaptionLabel"
 			locked_lbl.text = "Unlock at level 10"
 			locked_lbl.add_theme_color_override("font_color", UIStyles.COLORS.warning)
 			card_inner.add_child(locked_lbl)
 		else:
 			var select_btn := Button.new()
+			select_btn.name = "SelectButton"
+			select_btn.custom_minimum_size.y = floor_h
 			if is_active:
 				select_btn.text = "Active"
+				select_btn.theme_type_variation = "GhostButton"
 				select_btn.disabled = true
+			elif info.get("is_free", false):
+				select_btn.text = "Select (FREE)"
+				select_btn.theme_type_variation = "PrimaryButton"
 			else:
-				select_btn.text = "Select" if info.get("is_free", false) else "Select (1000g)"
+				select_btn.text = "Select (%d gold)" % int(info.get("change_cost", 1000))
+				select_btn.theme_type_variation = "GoldButton"
+			UIStyles.apply_accessibility(select_btn, "Select %s" % display_name,
+				"Makes %s your signature ability." % display_name)
 			select_btn.pressed.connect(func(): _on_signature_selected(sig_id))
 			card_inner.add_child(select_btn)
 
-		sig_list.add_child(card)
+		_signature_list.add_child(card)
 
 func _refresh_respec_tab() -> void:
+	if _respec_label == null or _respec_button == null:
+		return
 	if not is_instance_valid(_skill_data):
 		_respec_label.text = "Character data unavailable."
+		if _respec_cost_label != null:
+			_respec_cost_label.text = ""
 		_respec_button.disabled = true
 		return
 
 	var total_spent: int = _skill_data.spent_skill_points
 	if total_spent == 0:
 		_respec_label.text = "No skill points spent. Nothing to reset."
+		if _respec_cost_label != null:
+			_respec_cost_label.text = ""
 		_respec_button.disabled = true
 	else:
-		var cost: int = _skillacademyservice().get_respec_cost(total_spent)
+		var svc = _skillacademyservice()
+		var cost: int = svc.get_respec_cost(total_spent) if svc != null else 0
 		_respec_label.text = "You have spent %d skill points on %d upgrade levels." % [total_spent, _skill_data.get_total_upgrade_levels()]
-		_respec_cost_label.text = "Respec cost: %d gold" % cost
+		if _respec_cost_label != null:
+			_respec_cost_label.text = "Respec cost: %d gold" % cost
 		_respec_button.disabled = false
 
 func _on_signature_selected(sig_id: String) -> void:
@@ -1137,11 +1360,17 @@ func _refresh_footer() -> void:
 	if not footer:
 		return
 	var pts_lbl: Label = footer.get_node_or_null("PointsLabel")
-	if pts_lbl and is_instance_valid(_skill_data):
+	if pts_lbl == null:
+		return
+	if is_instance_valid(_skill_data):
 		var earned: int = _skill_data.get_earned_skill_points()
 		var spent: int = _skill_data.spent_skill_points
 		var available: int = _skill_data.get_available_skill_points()
 		pts_lbl.text = "Skill Points: %d earned | %d spent | %d available" % [earned, spent, available]
+		pts_lbl.tooltip_text = pts_lbl.text
+	else:
+		pts_lbl.text = "Skill Points: --"
+		pts_lbl.tooltip_text = ""
 
 func _process(_delta: float) -> void:
 	if not _proximity_enabled or _npc_position == Vector3.ZERO:
@@ -1169,6 +1398,7 @@ func _get_local_player() -> Node:
 
 
 func _on_open() -> void:
+	_seat_in_canvas()
 	# MenuManager opens panels through open(player_id) and does NOT call
 	# load_player_context(); the globe body's own door calls
 	# open_with_context(). Resolve the live sheet on the menu door too, or

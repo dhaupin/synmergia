@@ -71,6 +71,7 @@ const CHAT_WIDTH: int = 400
 const CHAT_HEIGHT: int = 250
 const INPUT_HEIGHT: int = 30
 const TABS_HEIGHT: int = 28
+const HEADER_HEIGHT: int = 32
 const VBOX_GAP: int = 4
 
 ## Local player info
@@ -354,6 +355,11 @@ func _setup_ui() -> void:
 	add_child(vbox)
 	_panel_root = vbox
 
+	# Player info header: the speaker line and the two chat doors ([Ignore]
+	# and [Channels]). The builder existed but nothing called it, so the live
+	# chat never showed either button.
+	_add_player_info_row(vbox)
+
 	# Channel tabs
 	_tabs = HBoxContainer.new()
 	_tabs.custom_minimum_size.y = TABS_HEIGHT
@@ -486,7 +492,7 @@ func _apply_dock_state(animate: bool) -> void:
 	# above and below the VBox (top offset 4, bottom -(DOCK_HEIGHT + 4)).
 	var body_height: int = int(ceil(_panel_root.get_combined_minimum_size().y))
 	if body_height <= 0:
-		body_height = CHAT_HEIGHT + INPUT_HEIGHT + TABS_HEIGHT + 2 * VBOX_GAP
+		body_height = CHAT_HEIGHT + INPUT_HEIGHT + TABS_HEIGHT + HEADER_HEIGHT + 3 * VBOX_GAP
 	var height: int = DOCK_HEIGHT if collapsed else body_height + DOCK_HEIGHT + 8
 	offset_left = DOCK_MARGIN
 	offset_right = DOCK_MARGIN + CHAT_WIDTH
@@ -955,7 +961,8 @@ func _trim_history() -> void:
 func _add_player_info_row(vbox: VBoxContainer) -> void:
 	# Player info header
 	var player_header := HBoxContainer.new()
-	player_header.custom_minimum_size.y = 24
+	player_header.name = "PlayerHeader"
+	player_header.custom_minimum_size.y = HEADER_HEIGHT
 	_add_player_info_header(player_header)
 	vbox.add_child(player_header)
 
@@ -989,19 +996,30 @@ func _add_player_info_header(header: HBoxContainer) -> void:
 	header.add_child(spacer)
 
 	# Ignore-book button: a real panel behind the funnel -- /ignore
-	# and this button write the same persisted list.
+	# and this button write the same persisted list. Both doors wear the HUD
+	# overlay chip (the send chip's law): border ink, caption rung, focus stop.
 	var ignore_btn := Button.new()
+	ignore_btn.name = "IgnoreButton"
 	ignore_btn.text = "[Ignore]"
-	ignore_btn.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	ignore_btn.focus_mode = Control.FOCUS_ALL
+	ignore_btn.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
+	UIStyles.apply_overlay_button(ignore_btn, UIStyles.COLORS.border, 1, "sm", "xs")
+	UIStyles.apply_accessibility(ignore_btn, "Ignore list",
+		"Open the ignore list: hide lines from chosen players", Control.FOCUS_ALL)
+	ignore_btn.tooltip_text = "Ignore list"
 	ignore_btn.pressed.connect(_open_ignore_book)
 	header.add_child(ignore_btn)
 
 	# Channel-settings button: the mute knob for incoming lines.
 	var channels_btn := Button.new()
+	channels_btn.name = "ChannelsButton"
 	channels_btn.text = "[Channels]"
-	channels_btn.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	channels_btn.focus_mode = Control.FOCUS_ALL
+	channels_btn.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
+	UIStyles.apply_overlay_button(channels_btn, UIStyles.COLORS.border, 1, "sm", "xs")
+	UIStyles.apply_accessibility(channels_btn, "Channel settings",
+		"Hide or show chat channels in your view", Control.FOCUS_ALL)
+	channels_btn.tooltip_text = "Channel settings"
 	channels_btn.pressed.connect(_open_channel_settings)
 	header.add_child(channels_btn)
 

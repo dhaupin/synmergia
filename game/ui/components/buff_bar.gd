@@ -22,6 +22,11 @@ enum EffectCategory {
 ## Max visible buffs/debuffs per row
 const MAX_BUFFS: int = 16
 const MAX_DEBUFFS: int = 16
+## The filter chips are HUD chips: the tap floor of the live glass, never a
+## 20 px strip a finger cannot hit.
+const CHIP_FLOOR_MIN: float = 36.0
+## Floor width from the spacing rungs (`xl * 3` = 72 px): "Physical" fits.
+const CHIP_WIDTH_STEPS: int = 3
 
 var _buffs: Array = []
 var _debuffs: Array = []
@@ -129,8 +134,10 @@ func _setup_ui() -> void:
 	_surface = PanelContainer.new()
 	_surface.name = "Surface"
 	add_child(_surface)
+	# Tight `xs` padding: the filter chips now take the tap floor (44 px at
+	# 1280x720), and the plate must stay close to the scene's two-row band.
 	_surface.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
-		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 1, "lg", "sm"))
+		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 1, "lg", "xs"))
 
 	# Main container inside the plate.
 	var vbox := VBoxContainer.new()
@@ -150,7 +157,7 @@ func _setup_ui() -> void:
 	player_only_btn.text = "Mine"
 	player_only_btn.toggle_mode = true
 	player_only_btn.button_pressed = _show_only_player_cast
-	player_only_btn.custom_minimum_size = Vector2(60, 20)
+	player_only_btn.custom_minimum_size = Vector2(_chip_width(), _chip_floor())
 	player_only_btn.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	player_only_btn.tooltip_text = "Show only player-cast effects"
 	UIStyles.apply_accessibility(player_only_btn, "Only my buffs", "Show only effects you cast", Control.FOCUS_ALL)
@@ -168,7 +175,7 @@ func _setup_ui() -> void:
 	var category_btn := Button.new()
 	category_btn.name = "CategoryBtn"
 	category_btn.text = "All"
-	category_btn.custom_minimum_size = Vector2(80, 20)
+	category_btn.custom_minimum_size = Vector2(_chip_width(), _chip_floor())
 	category_btn.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	category_btn.tooltip_text = "Filter by effect type"
 	UIStyles.apply_accessibility(category_btn, "Buff category filter", "Filter buffs by effect type", Control.FOCUS_ALL)
@@ -205,9 +212,10 @@ func _setup_ui() -> void:
 	buffs_row.add_child(buffs_inner)
 
 	var buffs_label := Label.new()
-	buffs_label.text = "Buffs:"
+	buffs_label.name = "BuffsCaption"
+	buffs_label.text = "Buffs"
+	buffs_label.theme_type_variation = "CaptionLabel"
 	buffs_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	buffs_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	buffs_label.add_theme_color_override("font_color", UIStyles.COLORS.success)
 	buffs_inner.add_child(buffs_label)
 	_buffs_caption = buffs_label
@@ -231,9 +239,10 @@ func _setup_ui() -> void:
 	debuffs_row.add_child(debuffs_inner)
 
 	var debuffs_label := Label.new()
-	debuffs_label.text = "Debuffs:"
+	debuffs_label.name = "DebuffsCaption"
+	debuffs_label.text = "Debuffs"
+	debuffs_label.theme_type_variation = "CaptionLabel"
 	debuffs_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	debuffs_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	debuffs_label.add_theme_color_override("font_color", UIStyles.COLORS.error)
 	debuffs_inner.add_child(debuffs_label)
 	_debuffs_caption = debuffs_label
@@ -248,9 +257,29 @@ func _setup_ui() -> void:
 ## The plate is as tall as the rows it carries. The scene reserves a two-row
 ## band so the HUD layout keeps the widget clear of the map, but one row must
 ## not paint an empty box below itself. Width is the widget's own rect.
+## The filter chips sit on the live glass's tap floor.
+func _chip_floor() -> float:
+	return maxf(CHIP_FLOOR_MIN, UIStyles.tap_floor())
+
+func _chip_width() -> float:
+	return float(UIStyles.space("xl") * CHIP_WIDTH_STEPS)
+
+## Re-read the floor on resize/rescale: the button box alone draws under the
+## 44 px finger floor at 1280x720. Only a real change is written, so the
+## resize this triggers settles on the next pass instead of looping.
+func _refresh_chip_floor() -> void:
+	if _filter_bar == null or not is_instance_valid(_filter_bar):
+		return
+	var floor_h: float = _chip_floor()
+	for btn_name in ["PlayerOnlyBtn", "CategoryBtn"]:
+		var btn := _filter_bar.get_node_or_null(btn_name) as Button
+		if btn != null and absf(btn.custom_minimum_size.y - floor_h) > 0.5:
+			btn.custom_minimum_size.y = floor_h
+
 func _fit_surface() -> void:
 	if _surface == null or not is_instance_valid(_surface):
 		return
+	_refresh_chip_floor()
 	var w: float = size.x
 	if w <= 1.0:
 		w = 180.0
@@ -398,7 +427,7 @@ func _add_overflow_label(container: HBoxContainer, hidden: Array) -> void:
 	more.mouse_filter = Control.MOUSE_FILTER_PASS
 	var names: Array[String] = []
 	for effect in hidden:
-		names.append(str(effect.get("name", effect.get("id", "Unknown Effect"))))
+		names.append(_effect_display_name(effect))
 	more.tooltip_text = "\n".join(names)
 	UIStyles.apply_accessibility(more, "%d more effects" % hidden.size(),
 		"\n".join(names), Control.FOCUS_NONE)
@@ -463,20 +492,26 @@ func update_buff_duration(buff_id: String, remaining: float) -> void:
 			return
 
 func _update_icon_timer(effect: Dictionary, remaining: float) -> void:
-	# Find the icon in the container and update its timer
-	var container := _debuff_container if effect.is_debuff else _buff_container
+	# Match the icon by the effect id it was built for. The old match compared
+	# the tooltip's [b] name with effect["name"] -- a key add_buff() never set --
+	# so no icon ever matched its effect and every countdown stayed frozen at
+	# its first number for the whole duration.
+	var container := _debuff_container if bool(effect.get("is_debuff", false)) else _buff_container
+	if container == null or not is_instance_valid(container):
+		return
+	var wanted_id: String = str(effect.get("id", ""))
 	for child in container.get_children():
-		if child is TextureRect:
+		if child is TextureRect and str(child.get_meta("effect_id", "")) == wanted_id:
 			var timer: Label = child.get_node_or_null("Timer")
-			if timer:
-				# Match by tooltip name
-				var tooltip_name: String = str(child.tooltip_text).get_slice("[b]", 1).get_slice("[/b]", 0)
-				if tooltip_name == effect.get("name", ""):
-					timer.text = UIStyles.format_time_remaining(remaining)
-					# Pulse if <5s remaining
-					if remaining > 0 and remaining <= 5.0:
-						_pulse_timer(timer)
-					break
+			if timer != null:
+				timer.text = _compact_remaining(remaining)
+				timer.tooltip_text = "Time left: %s" % UIStyles.format_time_remaining(remaining)
+			UIStyles.apply_accessibility(child, _effect_accessibility_name(effect),
+				_effect_accessibility_description(effect), Control.FOCUS_ALL)
+			# Pulse if <5s remaining
+			if remaining > 0 and remaining <= 5.0 and timer != null:
+				_pulse_timer(timer)
+			break
 
 func _pulse_timer(timer: Label) -> void:
 	if timer.has_meta("pulsing"):
@@ -520,8 +555,66 @@ func _clear_effects(container: HBoxContainer) -> void:
 		container.remove_child(child)
 		child.queue_free()
 
+## The name a player reads for an effect: an explicit "name" when a caller
+## gave one, else the id in words ("buff_fury" -> "Fury"). add_buff() only
+## takes an id, so the old tooltip said "Unknown Effect" for every effect.
+func _effect_display_name(effect: Dictionary) -> String:
+	var given: String = str(effect.get("name", "")).strip_edges()
+	if given != "":
+		return given
+	var raw: String = str(effect.get("id", "")).strip_edges()
+	for prefix in ["debuff_", "buff_", "effect_", "status_"]:
+		if raw.begins_with(prefix):
+			raw = raw.substr(prefix.length())
+			break
+	var words: PackedStringArray = raw.replace("-", "_").split("_", false)
+	var out: PackedStringArray = PackedStringArray()
+	for w in words:
+		out.append(w.substr(0, 1).to_upper() + w.substr(1).to_lower())
+	if out.is_empty():
+		return "Unknown Effect"
+	return " ".join(out)
+
+func _effect_accessibility_name(effect: Dictionary) -> String:
+	var kind: String = "debuff" if bool(effect.get("is_debuff", false)) else "buff"
+	return "%s, %s" % [_effect_display_name(effect), kind]
+
+func _effect_accessibility_description(effect: Dictionary) -> String:
+	var parts: Array[String] = []
+	var remaining: float = float(effect.get("remaining", 0.0))
+	if remaining > 0.0:
+		parts.append("%s left" % UIStyles.format_time_remaining(remaining))
+	var stack: int = int(effect.get("stack", 1))
+	if stack > 1:
+		parts.append("stack of %d" % stack)
+	if bool(effect.get("is_player_cast", false)):
+		parts.append("cast by you")
+	var desc: String = str(effect.get("description", ""))
+	if desc != "":
+		parts.append(desc)
+	return ". ".join(parts)
+
+## The countdown under a 30 px icon: "45s", "1:30", "2h". The old
+## UIStyles.format_time_remaining words ("1m 30s") are wider than the icon and
+## spilled over the next one; the full words stay in the tooltip and the
+## spoken description.
+static func _compact_remaining(seconds: float) -> String:
+	if seconds <= 0.0:
+		return "0s"
+	var total: int = int(ceil(seconds))
+	var hours: int = int(total / 3600)
+	var mins: int = int((total % 3600) / 60)
+	var secs: int = total % 60
+	if hours > 0:
+		return "%dh" % hours
+	if mins > 0:
+		return "%d:%02d" % [mins, secs]
+	return "%ds" % secs
+
 func _add_effect_icon(container: HBoxContainer, effect: Dictionary, is_debuff: bool) -> void:
 	var icon := TextureRect.new()
+	icon.name = "EffectIcon"
+	icon.set_meta("effect_id", str(effect.get("id", "")))
 	icon.custom_minimum_size = Vector2(30, 30)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -536,18 +629,28 @@ func _add_effect_icon(container: HBoxContainer, effect: Dictionary, is_debuff: b
 	icon.tooltip_text = _build_effect_tooltip(effect)
 	icon.mouse_filter = Control.MOUSE_FILTER_PASS
 	icon.add_theme_stylebox_override("focus", UIStyles.create_focus_style(4, false))
+	# A focusable icon that announces nothing was a silent stop on the keyboard
+	# ring; it now speaks its name, kind and time left.
+	UIStyles.apply_accessibility(icon, _effect_accessibility_name(effect),
+		_effect_accessibility_description(effect), Control.FOCUS_ALL)
 	container.add_child(icon)
 
-	# Timer label
+	# Timer label: compact countdown in the caption rung, outlined in the shadow
+	# ink so it reads over any icon art (the action bar's cooldown law).
 	var timer := Label.new()
 	timer.custom_minimum_size = Vector2(30, 14)
 	timer.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	timer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	timer.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	timer.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
+	timer.add_theme_color_override("outline_color", UIStyles.COLORS.shadow)
+	timer.add_theme_constant_override("outline_size", 2)
+	timer.clip_text = true
+	timer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	timer.name = "Timer"
 	var remaining: float = effect.get("remaining", 0)
-	timer.text = UIStyles.format_time_remaining(remaining)
+	timer.text = _compact_remaining(remaining)
+	timer.tooltip_text = "Time left: %s" % UIStyles.format_time_remaining(remaining)
 	icon.add_child(timer)
 
 	# Stack count label
@@ -559,6 +662,9 @@ func _add_effect_icon(container: HBoxContainer, effect: Dictionary, is_debuff: b
 		stack_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		stack_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 		stack_label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+		stack_label.add_theme_color_override("outline_color", UIStyles.COLORS.shadow)
+		stack_label.add_theme_constant_override("outline_size", 2)
+		stack_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		stack_label.text = "x%d" % effect.stack
 		icon.add_child(stack_label)
 
@@ -573,11 +679,11 @@ func _add_effect_icon(container: HBoxContainer, effect: Dictionary, is_debuff: b
 
 func _flash_new_effect(icon: TextureRect) -> void:
 	var tween := UIStyles.create_accessible_tween(icon, 0.3)
-	tween.tween_property(icon, "modulate", Color(1, 1, 0.5, 1), 0.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(icon, "modulate", UIStyles.COLORS.accent_gold, 0.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tween.tween_property(icon, "modulate", Color.WHITE, 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 
 func _build_effect_tooltip(effect: Dictionary) -> String:
-	var name: String = effect.get("name", "Unknown Effect")
+	var name: String = _effect_display_name(effect)
 	var desc: String = effect.get("description", "")
 	var remaining: float = effect.get("remaining", 0)
 	var stack: int = effect.get("stack", 1)
