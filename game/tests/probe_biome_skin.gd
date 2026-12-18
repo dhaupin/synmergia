@@ -228,5 +228,78 @@ func _run() -> void:
 	_check("provider sample exposes splat2 and tint keys",
 		ss_spawn.has("splat2") and ss_spawn["splat2"] is Vector2 and ss_spawn.has("tint") and ss_spawn["tint"] is Color)
 
+	# --- 6. altitude rock exposure and macro ground patches ----------------
+	var sea_l: float = Gen.sea_level(seed_b)
+	var alt_n: int = 0
+	var low_rock: float = 0.0
+	var high_rock: float = 0.0
+	var tint_r_min: float = 99.0
+	var tint_r_max: float = -99.0
+	var turf_n: int = 0
+	var low_turf_scree: float = 0.0
+	var high_turf_scree: float = 0.0
+	for i in range(600):
+		var d: Vector3 = _fib(i, 1200)
+		if d.angle_to(Gen.SPAWN_CENTER) <= Gen.SPAWN_APRON_OUTER_ANG:
+			continue
+		var gs = Gen.ground_sample(d, seed_b)
+		if gs.height <= gs.sea + 5.0:
+			continue
+		var lo: Dictionary = Gen.splat_skin_from(gs, seed_b, gs.sea + 10.0, 0.0)
+		var hi: Dictionary = Gen.splat_skin_from(gs, seed_b, gs.sea + Gen.ROCKLINE_H_FULL, 0.0)
+		if hi["splat"].r + hi["splat"].g + hi["splat"].b + hi["splat"].a > 1.001:
+			continue
+		alt_n += 1
+		low_rock += lo["splat"].b
+		high_rock += hi["splat"].b
+		if lo["splat2"].y < 0.05:
+			turf_n += 1
+			low_turf_scree += lo["splat2"].y
+			high_turf_scree += hi["splat2"].y
+		var tn: Color = Gen.splat_skin_from(gs, seed_b, gs.height, 0.2)["tint"]
+		tint_r_min = minf(tint_r_min, tn.r)
+		tint_r_max = maxf(tint_r_max, tn.r)
+	_check("altitude rock sweep hit land directions (n=%d)" % alt_n, alt_n >= 20)
+	if alt_n > 0:
+		var nf: float = float(alt_n)
+		_check("high altitude exposes more rock (%.3f -> %.3f)" % [low_rock / nf, high_rock / nf],
+			high_rock / nf > low_rock / nf + 0.05)
+	if turf_n > 0:
+		var nt: float = float(turf_n)
+		_check("high altitude carries more scree on turf (%.3f -> %.3f, n=%d)" % [
+			low_turf_scree / nt, high_turf_scree / nt, turf_n],
+			high_turf_scree / nt > low_turf_scree / nt + 0.05)
+	_check("land tint varies across directions (red spread=%.3f)" % (tint_r_max - tint_r_min),
+		tint_r_max - tint_r_min > 0.03)
+	var apron_hi: Dictionary = Gen.splat_skin(spawn, seed_b, sea_l + Gen.ROCKLINE_H_FULL, 0.0)
+	_check("spawn apron stays dry-green at altitude (grass=%.3f rock=%.3f scree=%.3f)" % [
+		apron_hi["splat"].r, apron_hi["splat"].b, apron_hi["splat2"].y],
+		apron_hi["splat"].r > 0.6 and apron_hi["splat"].b < 0.05
+		and apron_hi["splat2"].x < 0.01 and apron_hi["splat2"].y < 0.01)
+	var sea_hi: Dictionary = Gen.splat_skin((-spawn).normalized(), seed_b, sea_l + Gen.ROCKLINE_H_FULL, 0.0)
+	_check("ocean bed carries no rock exposure or scree at altitude (rock=%.3f scree=%.3f)" % [
+		sea_hi["splat"].b, sea_hi["splat2"].y],
+		sea_hi["splat"].b < 0.01 and sea_hi["splat2"].y < 0.01)
+	var base_gs = Gen.ground_sample(spawn, seed_b)
+	var gsp1 = Gen.GroundSample.new()
+	var gsp2 = Gen.GroundSample.new()
+	for g in [gsp1, gsp2]:
+		g.dir = base_gs.dir
+		g.sea = base_gs.sea
+		g.height = base_gs.height
+		g.water_surface = base_gs.water_surface
+		g.moisture = base_gs.moisture
+		g.river_channel = base_gs.river_channel
+		g.biome_weights = base_gs.biome_weights.duplicate()
+	gsp1.crag = Vector4(0.5, 0.5, 0.05, 0.5)
+	gsp2.crag = Vector4(0.5, 0.5, 0.95, 0.5)
+	var tp1: Color = Gen.biome_tint_from(gsp1, 10.0, 0.0, 0.0, 0.0)
+	var tp2: Color = Gen.biome_tint_from(gsp2, 10.0, 0.0, 0.0, 0.0)
+	_check("macro ground patches warm/cool the tint (r %.3f -> %.3f, b %.3f -> %.3f)" % [
+		tp1.r, tp2.r, tp1.b, tp2.b],
+		absf(tp2.r - tp1.r) > 0.06 and absf(tp2.b - tp1.b) > 0.04
+		and tp1.r >= Gen.TINT_MIN and tp1.r <= Gen.TINT_MAX
+		and tp2.r >= Gen.TINT_MIN and tp2.r <= Gen.TINT_MAX)
+
 	print("probe_biome_skin: %d checks, %s" % [_checks, "ALL PASS" if _ok else "FAILED"])
 	quit(0 if _ok else 1)

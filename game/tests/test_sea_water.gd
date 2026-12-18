@@ -3,7 +3,8 @@
 ## Holds:
 ##   1 the shader parses and exposes the uniform set the clipmap lane binds
 ##     (shallow_color, deep_color, sky_color, foam_color, sun_color, sun_dir,
-##     u_alpha, u_local_sheet, u_wave_scale, u_foam_width);
+##     u_alpha, u_local_sheet, u_wave_scale, u_foam_width, u_foam_pulse,
+##     u_wave_detail);
 ##   2 the WebGL2 gate: no depth/screen texture, no bound texture, one pass;
 ##   3 WaterKit.build_sea_shell with the shader flag returns a MeshInstance3D
 ##     whose surface material is a ShaderMaterial with the volume colours
@@ -23,7 +24,8 @@ const VOLUME_PATH := "res://data/oceans/ocean_sundered_sea.tres"
 const WaterKitRef = preload("res://core/world/water_kit.gd")
 
 const WANT_UNIFORMS: Array = ["shallow_color", "deep_color", "sky_color", "foam_color",
-	"sun_color", "sun_dir", "u_alpha", "u_local_sheet", "u_wave_scale", "u_foam_width"]
+	"sun_color", "sun_dir", "u_alpha", "u_local_sheet", "u_wave_scale", "u_foam_width",
+	"u_foam_pulse", "u_wave_detail"]
 
 var _checks: int = 0
 var _fails: int = 0
@@ -60,6 +62,11 @@ func _run() -> void:
 		and src.contains("foam_color") and src.contains("sun_color") and src.contains("sun_dir"))
 	_check("shader has a local-sheet swell branch bounded to centimetres",
 		src.contains("u_local_sheet > 0.5") and src.contains("0.018"))
+	_check("shader animates a swash foam pulse and near-field detail wave",
+		src.contains("u_foam_pulse") and src.contains("u_wave_detail")
+		and src.contains("float reach =") and src.contains("float dfade ="))
+	_check("shader adds a shallow shimmer and sharp glint sparkle",
+		src.contains("shimmer") and src.contains("spec2"))
 
 	# 2. WebGL2 / Compatibility gate: no depth texture, no screen texture,
 	# no bound sampler, no extra pass.
@@ -67,6 +74,8 @@ func _run() -> void:
 	_check("no screen texture (WebGL2 safe)", not src.contains("screen_texture"))
 	_check("no bound sampler at all", not src.contains("sampler2D") and not src.contains("samplerCube"))
 	_check("single pass (no next_pass / light() custom pass)", not src.contains("void light("))
+	_check("no per-pixel loops (cheap WebGL2 path)",
+		not src.contains("for (") and not src.contains("for(") and not src.contains("while ("))
 
 	# 3. The shell in the shader path.
 	var volume = load(VOLUME_PATH)
@@ -93,6 +102,9 @@ func _run() -> void:
 		_check("shell sun_dir is a unit vector", sd is Vector3 and absf((sd as Vector3).length() - 1.0) < 0.001)
 		_check("shallow is lighter than deep",
 			(sm.get_shader_parameter("shallow_color") as Color).get_luminance() > (sm.get_shader_parameter("deep_color") as Color).get_luminance())
+		_check("shell binds u_foam_pulse and u_wave_detail defaults",
+			absf(float(sm.get_shader_parameter("u_foam_pulse")) - 0.35) < 0.001
+			and absf(float(sm.get_shader_parameter("u_wave_detail")) - 0.6) < 0.001)
 
 	# 4. The fallback path keeps the StandardMaterial look.
 	var plain: MeshInstance3D = wk.build_sea_shell(parent, 20005.0, volume,
@@ -105,12 +117,21 @@ func _run() -> void:
 		_check("fallback turns on alpha transparency for an alpha look", volume.surface_color.a >= 1.0 or pstd.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA)
 
 	# 5. The local-sheet material (what the clipmap binds) and the sun override.
-	var sheet: ShaderMaterial = WaterKitRef.sea_shader_material({"u_local_sheet": 1.0, "sun_dir": Vector3(0, 2, 0)})
+	var sheet: ShaderMaterial = WaterKitRef.sea_shader_material({"u_local_sheet": 1.0,
+		"sun_dir": Vector3(0, 2, 0), "u_foam_pulse": 0.8, "u_wave_detail": 1.2})
 	_check("sea_shader_material builds a local-sheet material", sheet != null and sheet.shader != null)
 	if sheet != null:
 		_check("local sheet sets u_local_sheet == 1", is_equal_approx(float(sheet.get_shader_parameter("u_local_sheet")), 1.0))
 		var ssd = sheet.get_shader_parameter("sun_dir")
 		_check("sun_dir override is normalized", ssd is Vector3 and (ssd as Vector3).is_equal_approx(Vector3(0, 1, 0)))
+		_check("local sheet takes u_foam_pulse and u_wave_detail overrides",
+			absf(float(sheet.get_shader_parameter("u_foam_pulse")) - 0.8) < 0.001
+			and absf(float(sheet.get_shader_parameter("u_wave_detail")) - 1.2) < 0.001)
+	var clamped: ShaderMaterial = WaterKitRef.sea_shader_material({"u_foam_pulse": 9.0, "u_wave_detail": -2.0})
+	if clamped != null:
+		_check("u_foam_pulse and u_wave_detail clamp to their hint ranges",
+			absf(float(clamped.get_shader_parameter("u_foam_pulse")) - 1.0) < 0.001
+			and absf(float(clamped.get_shader_parameter("u_wave_detail")) - 0.0) < 0.001)
 
 	# 6. THE LIVE SEA SUN: the glint follows the day clock.
 	var shell_mat: ShaderMaterial = mat as ShaderMaterial if mat is ShaderMaterial else null
@@ -180,6 +201,8 @@ func _run() -> void:
 	var clip_src: String = FileAccess.get_file_as_string("res://scenes/worlds/globe_clipmap.gd")
 	_check("globe_clipmap defines push_sea_sun and writes the existing sheet material",
 		clip_src.contains("func push_sea_sun") and clip_src.contains("WaterKit.set_sea_sun(_sea_sheet_mat"))
+	_check("globe_clipmap copies the new wave/foam uniforms into the local sheet",
+		clip_src.contains("u_foam_pulse") and clip_src.contains("u_wave_detail"))
 	var wk_src: String = FileAccess.get_file_as_string("res://core/world/water_kit.gd")
 	_check("WaterKit has no material-copy helper (one in-place push law)", not wk_src.contains("copy_sea_material"))
 

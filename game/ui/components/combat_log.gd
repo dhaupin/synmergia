@@ -53,6 +53,8 @@ var _scroll: ScrollContainer
 var _filter_bar: HFlowContainer
 var _search_box: LineEdit
 var _filters_btn: Button
+var _clear_btn: Button
+var _header: HBoxContainer
 var _filter_buttons: Dictionary = {}
 ## True while the log draws as the short docked strip (see COMPACT_HEIGHT).
 var _compact: bool = false
@@ -133,6 +135,8 @@ func update_accessibility_settings(high_contrast: bool, text_scale: float, reduc
 		_search_box.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 		_apply_scaled_font(_search_box, "font_size", scale)
 
+	_refresh_floor()
+
 	# Update the Filter chip and the filter buttons
 	if _filters_btn:
 		_filters_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
@@ -207,6 +211,7 @@ func _setup_ui() -> void:
 	var header := HBoxContainer.new()
 	header.name = "Header"
 	header.custom_minimum_size.y = tap
+	_header = header
 	header.add_theme_constant_override("separation", UIStyles.space("sm"))
 	vbox.add_child(header)
 
@@ -256,6 +261,7 @@ func _setup_ui() -> void:
 
 	# Clear chip: the shared overlay-chip factory, caption rung, tap floor.
 	var clear_btn := Button.new()
+	_clear_btn = clear_btn
 	clear_btn.name = "ClearButton"
 	clear_btn.text = "Clear"
 	clear_btn.tooltip_text = "Remove every line from the log"
@@ -311,9 +317,35 @@ func _setup_ui() -> void:
 	_scroll.add_child(_rich_label)
 	_draw_placeholder()
 	resized.connect(_apply_compact)
+	# The tap floor is a property of the LIVE glass, so it moves when the window
+	# or canvas scale changes. Read once at build time, a portrait-size window
+	# baked a 112 px finger floor into the chips and the search field; after a
+	# resize to 1280x720 the log kept those tall controls, the header and the
+	# chip rows took the whole 340 px panel and the transcript got nothing.
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_refresh_floor):
+		vp.size_changed.connect(_refresh_floor)
+	if not resized.is_connected(_refresh_floor):
+		resized.connect(_refresh_floor)
+	_refresh_floor.call_deferred()
 
 
-## The chip rows open from the Filter chip of the docked strip.
+## Re-read the control row's height from the live tap floor. Only a real
+## change is written, so the resize it asks for settles instead of looping.
+func _refresh_floor() -> void:
+	var tap: float = _tap_floor()
+	# The header row carries the same floor: left at the boot value it stretched
+	# the search field and Clear chip to 113 px after a resize even once their
+	# own minimums were back at 44.
+	if _header != null and is_instance_valid(_header) and absf(_header.custom_minimum_size.y - tap) > 0.5:
+		_header.custom_minimum_size.y = tap
+	var controls: Array = [_filters_btn, _search_box, _clear_btn]
+	controls.append_array(_filter_buttons.values())
+	for ctrl in controls:
+		if ctrl == null or not is_instance_valid(ctrl):
+			continue
+		if absf((ctrl as Control).custom_minimum_size.y - tap) > 0.5:
+			(ctrl as Control).custom_minimum_size.y = tap
 func _on_filters_toggled(pressed: bool) -> void:
 	if _compact and _filter_bar != null and is_instance_valid(_filter_bar):
 		_filter_bar.visible = pressed

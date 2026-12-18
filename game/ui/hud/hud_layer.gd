@@ -145,6 +145,10 @@ func _ready() -> void:
 	var party := _find("PartyFrames") as Control
 	if party != null and not party.visibility_changed.is_connected(_apply_hud_layout):
 		party.visibility_changed.connect(_apply_hud_layout)
+	# The column is content-tall, so a member joining or leaving moves its
+	# bottom edge without a visibility change: the dock follows the resize.
+	if party != null and not party.resized.is_connected(_apply_hud_layout):
+		party.resized.connect(_apply_hud_layout)
 	_sync_hotbar_yield()
 
 

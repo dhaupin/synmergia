@@ -94,6 +94,27 @@ func _inside(rect: Rect2, canvas: Rect2) -> bool:
 		and rect.end.y <= canvas.end.y + 0.5
 
 
+## Member rows in the shape the HUD integrator pushes to PartyFrames.
+func _party_rows(n: int) -> Array:
+	var rows: Array = []
+	for i in range(n):
+		rows.append({
+			"player_id": "party_member_%d" % i,
+			"name": "Hero %d" % (i + 1),
+			"class": "warrior",
+			"level": i + 1,
+			"health": 100,
+			"max_health": 100,
+			"mana": 80,
+			"max_mana": 100,
+			"role": 2,
+			"distance": 0.0 if i == 0 else 12.0 * float(i),
+			"is_leader": i == 0,
+			"online": true,
+		})
+	return rows
+
+
 func _run() -> void:
 	var us: GDScript = load("res://ui/components/ui_styles.gd")
 	await _leg_combat_log(us)
@@ -531,26 +552,48 @@ func _leg_hud_scene() -> void:
 		"the combat log stays clear of the minimap, buffs, tracker, target frame, chat dock and chrome (%s)" % str(collisions))
 
 	# --- the party frames column: the log docks under it -------------------
-	# The party column (20, 60) 260x340 is written over the log's own slot, and
-	# the log used to paint straight across the party cards. With a party on
-	# screen the log now docks under the column, above the self frame.
+	# The party column is written over the log's own slot, and the log used to
+	# paint straight across the party cards. With a party on screen the log now
+	# docks under the column, above the self frame. The rows are pushed through
+	# PartyFrames.update_party -- the shape HudIntegrator feeds from
+	# PartyService -- and the column is only as tall as the rows it shows, so the
+	# dock sits right under the cards (a fixed 5-row height left a hole between
+	# a two-member party and its log).
 	var party := hud.find_child("PartyFrames", true, false) as Control
 	var self_frame := hud.find_child("SelfFrame", true, false) as Control
 	_check(party != null and self_frame != null, "the HUD carries the party column and the self frame")
 	if party != null and self_frame != null:
-		party.visible = true
+		party.call("update_party", _party_rows(2))
 		await _frames(3)
 		var dr: Rect2 = log.get_global_rect()
 		var pr: Rect2 = party.get_global_rect()
 		var sr: Rect2 = self_frame.get_global_rect()
+		_check(party.visible, "a pushed party makes the party column visible")
+		_check(pr.end.y < 60.0 + 340.0 - 0.5,
+			"the party column is only as tall as its rows (bottom %.1f)" % pr.end.y)
 		_check(not dr.intersects(pr),
 			"with a party on screen the combat log clears the party frames (log %s, party %s)" % [str(dr), str(pr)])
-		_check(dr.position.y >= pr.end.y - 0.5,
-			"the log docks under the party column (log top %.1f, party bottom %.1f)" % [dr.position.y, pr.end.y])
+		_check(absf(dr.position.y - (pr.end.y + 8.0)) <= 1.0,
+			"the log docks right under the party cards (log top %.1f, party bottom %.1f)" % [dr.position.y, pr.end.y])
 		_check(dr.end.y <= sr.position.y - 7.5,
 			"the docked log clears the self frame's top edge (log bottom %.1f, frame top %.1f)" % [dr.end.y, sr.position.y])
 		_check(_inside(dr, CANVAS_720), "the docked log stays inside the 1280x720 canvas", str(dr))
-		_check(dr.size.y >= 120.0, "the docked strip keeps a usable height", str(dr.size))
+		_check(absf(dr.size.y - 340.0) <= 0.5,
+			"a two-member party leaves room for the full-height log under it (height %.1f)" % dr.size.y)
+		# Five members fill the column: the room above the self frame is less
+		# than the authored height, so the log becomes the compact strip.
+		party.call("update_party", _party_rows(5))
+		await _frames(3)
+		dr = log.get_global_rect()
+		pr = party.get_global_rect()
+		_check(pr.end.y > 60.0 + 250.0, "five member rows grow the column (bottom %.1f)" % pr.end.y)
+		_check(not dr.intersects(pr) and absf(dr.position.y - (pr.end.y + 8.0)) <= 1.0,
+			"the log follows the taller column (log top %.1f, party bottom %.1f)" % [dr.position.y, pr.end.y])
+		_check(dr.end.y <= sr.position.y - 7.5,
+			"the docked log clears the self frame's top edge (log bottom %.1f, frame top %.1f)" % [dr.end.y, sr.position.y])
+		_check(_inside(dr, CANVAS_720), "the docked log stays inside the 1280x720 canvas", str(dr))
+		_check(dr.size.y >= 120.0 and dr.size.y < 240.0,
+			"the docked strip keeps a usable compact height (%.1f)" % dr.size.y)
 		var compact_search := log.find_child("SearchBox", true, false) as Control
 		var compact_bar := log.find_child("FilterBar", true, false) as Control
 		var filters_btn := log.find_child("FiltersButton", true, false) as Button
@@ -572,8 +615,9 @@ func _leg_hud_scene() -> void:
 				"the opened chip rows sit inside the docked log")
 			filters_btn.button_pressed = false
 			await _frames(1)
-		party.visible = false
+		party.call("update_party", [])
 		await _frames(3)
+		_check(not party.visible, "an empty party hides the party column")
 		var restored: Rect2 = log.get_global_rect()
 		_check(absf(restored.position.y - 108.0) <= 0.5 and absf(restored.size.y - 340.0) <= 0.5,
 			"with the party gone the log returns to its authored slot (10, 108) 340x340", str(restored))
@@ -619,6 +663,53 @@ func _leg_hud_scene() -> void:
 		str(target.get_global_rect()) if target != null else "<none>")
 	_check(br.end.y <= SKILL_BAR_TOP and hr.end.y <= SKILL_BAR_TOP,
 		"both bars stay above the skill bar's rows (y 560)", "%s / %s" % [str(br), str(hr)])
+
+	# --- the tap floor follows the live glass -----------------------------
+	# Measured live on a 500x648 portrait window: the 1280x720 canvas drew at
+	# 0.39x, so the finger floor was 112 canvas px and the log baked that into
+	# its search, clear and filter chips. Back at 1280x720 the tall controls
+	# kept the whole panel (header 113 px, chips 113 px each) and the transcript
+	# got 0 px. Headless reports a 1:1 glass, so the receipt writes the measured
+	# portrait numbers and asserts the resize law restores the 44 px floor.
+	var search_box := log.find_child("SearchBox", true, false) as Control
+	var clear_btn := log.find_child("ClearButton", true, false) as Control
+	var filter_damage := log.find_child("FilterDamage", true, false) as Control
+	_check(search_box != null and clear_btn != null and filter_damage != null,
+		"the log carries its search, clear and filter controls")
+	var header_row := log.find_child("Header", true, false) as Control
+	for ctrl in [search_box, clear_btn, filter_damage, header_row]:
+		if ctrl != null:
+			(ctrl as Control).custom_minimum_size.y = 112.6
+	await _frames(2)
+	var log_scroll_stale := log.get("_scroll") as Control
+	_check(log_scroll_stale != null and log_scroll_stale.get_global_rect().size.y < 48.0,
+		"a stale 112 px floor pushes the transcript out of the panel (the live defect)",
+		str(log_scroll_stale.get_global_rect().size) if log_scroll_stale != null else "<none>")
+	var vp := log.get_viewport()
+	_check(vp != null and vp.size_changed.is_connected(Callable(log, "_refresh_floor")),
+		"the log listens for the window's resize to re-read its floor")
+	_check(log.resized.is_connected(Callable(log, "_refresh_floor")),
+		"the log re-reads its floor on its own resize")
+	log.size = Vector2(340.0, 341.0)
+	await _frames(3)
+	_check(search_box != null and absf(search_box.custom_minimum_size.y - 44.0) <= 0.5,
+		"the search field returns to the 44 px floor", str(search_box.custom_minimum_size) if search_box != null else "<none>")
+	_check(clear_btn != null and absf(clear_btn.custom_minimum_size.y - 44.0) <= 0.5,
+		"the clear chip returns to the 44 px floor")
+	_check(filter_damage != null and absf(filter_damage.custom_minimum_size.y - 44.0) <= 0.5,
+		"the filter chips return to the 44 px floor")
+	var log_scroll_full := log.get("_scroll") as Control
+	_check(log_scroll_full != null and log_scroll_full.get_global_rect().size.y >= 120.0,
+		"the full log keeps its transcript after the floor refresh",
+		str(log_scroll_full.get_global_rect().size) if log_scroll_full != null else "<none>")
+	_check(header_row != null and absf(header_row.get_global_rect().size.y - 44.0) <= 0.5,
+		"the log header is one tap-floor row tall after the floor refresh",
+		str(header_row.get_global_rect().size) if header_row != null else "<none>")
+	_check(search_box != null and absf(search_box.get_global_rect().size.y - 44.0) <= 0.5,
+		"the search field draws 44 px tall, not only its minimum",
+		str(search_box.get_global_rect().size) if search_box != null else "<none>")
+	log.size = Vector2(340.0, 340.0)
+	await _frames(2)
 	hud.queue_free()
 	await _frames(2)
 

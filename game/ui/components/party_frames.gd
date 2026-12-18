@@ -372,6 +372,18 @@ func _on_update_timer() -> void:
 		return
 	_update_all_frames()
 
+## The column is only as tall as the rows it shows. HudLayout docks the combat
+## log under this rect, so a column fixed at the 5-row height left a two-member
+## party with a 200 px hole between its cards and the docked log. The title
+## row keeps the tap floor as its floor so an empty column is still a band.
+func _fit_column() -> void:
+	var box := get_node_or_null("PartyContainer") as Control
+	if box == null:
+		return
+	var h: float = maxf(box.get_combined_minimum_size().y, _ready_floor())
+	if absf(size.y - h) > 0.5:
+		size = Vector2(size.x, h)
+
 func _update_all_frames() -> void:
 	for i in range(_member_containers.size()):
 		if i < _member_data.size():
@@ -382,6 +394,7 @@ func _update_all_frames() -> void:
 	# actually visible. Before the rows, a freshly pushed member was counted
 	# only on the next 0.5 s tick (the title read 0/5 while three rows showed).
 	_speak_state()
+	_fit_column()
 
 func _update_member_frame(index: int, data: Dictionary) -> void:
 	var frame := _member_containers[index]
@@ -454,9 +467,14 @@ func _update_member_frame(index: int, data: Dictionary) -> void:
 
 	# Class icon
 	if class_icon:
-		var class_name_str: String = str(data.get("class", "")).to_lower()
+		var class_name_str: String = str(data.get("class", "")).to_lower().replace(" ", "_")
 		if class_name_str != "":
 			var icon_path := "res://ui/textures/classes/%s.png" % class_name_str
+			# Only ask for a texture that ships: the class list is authored data
+			# and most classes share the default badge, so a blind load logged a
+			# missing-resource error on every row. The fallback badge draws.
+			if not ResourceLoader.exists(icon_path):
+				icon_path = "res://ui/textures/classes/default.png"
 			var texture := IconResolver.get_icon_for_path(icon_path)
 			class_icon.texture = texture
 		else:

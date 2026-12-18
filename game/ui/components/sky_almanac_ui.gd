@@ -207,6 +207,18 @@ func _section_heading(text: String, node_name: String) -> Label:
 	return label
 
 
+## One clear law for every rebuilt list on the page. queue_free() alone leaves the
+## old rows IN the container until the end of the frame, so a second refresh in
+## the same frame (panel_opened plus a Watch press) appended a duplicate set
+## behind them and a row count read twice what the page draws.
+func _clear_box(box: Node) -> void:
+	if box == null:
+		return
+	for child in box.get_children():
+		box.remove_child(child)
+		child.queue_free()
+
+
 ## A wrapped body line. The window, moon and sailing rows were plain Labels
 ## with no wrap, so a long sign name or route drew past its column to the
 ## panel edge and under the scroll bar. Every dynamic line wraps to the page.
@@ -280,9 +292,7 @@ func refresh() -> void:
 
 	_day_label.text = "Day %d -- the Concord watches four windows" % day
 
-	for child in _rows.get_children():
-		_rows.remove_child(child)
-		child.queue_free()
+	_clear_box(_rows)
 
 	for i in SignService.WINDOWS_PER_DAY:
 		var row := HBoxContainer.new()
@@ -389,8 +399,7 @@ func refresh() -> void:
 	# for, same honesty as the tribal glyph rule.
 	if _acts_rows == null:
 		return
-	for child in _acts_rows.get_children():
-		child.queue_free()
+	_clear_box(_acts_rows)
 	if ActsService != null:
 		ActsService.ensure_initialized()
 		var act_ids: Array = ActsService.get_acts().keys()
@@ -424,8 +433,7 @@ func refresh() -> void:
 func _refresh_moon_page(day: int) -> void:
 	if _moon_rows == null:
 		return
-	for child in _moon_rows.get_children():
-		child.queue_free()
+	_clear_box(_moon_rows)
 	var reg = _moon_registry()
 	var moon = reg.get_world("moon") if reg != null else null
 	if reg == null or moon == null:
@@ -500,8 +508,7 @@ func _moon_epoch_days() -> float:
 func _refresh_sailing_page(day: int) -> void:
 	if _sail_rows == null:
 		return
-	for child in _sail_rows.get_children():
-		child.queue_free()
+	_clear_box(_sail_rows)
 	var ferries := _sail_ferries()
 	if ferries.is_empty():
 		_sail_rows.add_child(_line("The tide table is blank. No ferry runs a schedule yet.", UIStyles.COLORS.text_secondary))

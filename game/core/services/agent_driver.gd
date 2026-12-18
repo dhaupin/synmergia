@@ -421,10 +421,13 @@ func _party_block(player: Node) -> Variant:
 	var party: Dictionary = ps.get_player_party(String(player.entity_id))
 	if party.is_empty():
 		return null
+	# PartyService stores the id under "id". Reading only "party_id" answered
+	# party_id "" with an empty member list while the HUD drew the real party.
+	var pid: String = String(party.get("id", party.get("party_id", "")))
 	var members: Array = []
-	if ps.has_method("get_party_members"):
-		members = ps.get_party_members(String(party.get("party_id", "")))
-	return {"party_id": String(party.get("party_id", "")), "leader_id": String(party.get("leader_id", "")), "members": members}
+	if ps.has_method("get_party_members") and pid != "":
+		members = ps.get_party_members(pid)
+	return {"party_id": pid, "leader_id": String(party.get("leader_id", "")), "members": members}
 
 ## The actionable list, each carrying a STABLE id (ui:<path> / world:<id>).
 func _actions(principal: String = "") -> Array:
@@ -819,6 +822,8 @@ func _act_verb(verb: String, args: Dictionary, principal: String = "") -> Dictio
 			return _verb_party_invite(player, args)
 		"party_leave":
 			return _verb_party_leave(player)
+		"party_add":
+			return _verb_party_add(player, args)
 		"interact":
 			return _verb_interact(player)
 		"walk_to":
@@ -1784,6 +1789,43 @@ func _verb_party_leave(player: Node) -> Dictionary:
 		return {"ok": false, "reason": "party service missing"}
 	var ok: bool = ps.leave_party(String(player.entity_id))
 	return {"ok": ok}
+
+## party_add -- the look lane's party seam, the sibling of `grant` and
+## `level_to`. A single-client preview cannot invite a second account, so the
+## party HUD could never be seen live. This opens the local player's party (if
+## there is none) through PartyService.create_party and seats ONE named member
+## through the leader-gated PartyService.add_member door the agent roster also
+## uses. Args: {member: "<entity_id>"}. The member must be a live body in the
+## world; an unknown id is refused by name, never seated as a ghost. Answers
+## {ok, party_id, leader, members}.
+func _verb_party_add(player: Node, args: Dictionary) -> Dictionary:
+	if player == null or not "entity_id" in player:
+		return {"ok": false, "reason": "no local player"}
+	var member_id: String = String(args.get("member", args.get("target", ""))).strip_edges()
+	if member_id == "":
+		return {"ok": false, "reason": "party_add needs a member id ('{\"member\": \"entity_42\"}')"}
+	var ps := get_node_or_null("/root/PartyService")
+	if ps == null or not ps.has_method("create_party") or not ps.has_method("add_member"):
+		return {"ok": false, "reason": "party service missing"}
+	var leader_id: String = String(player.entity_id)
+	if member_id == leader_id:
+		return {"ok": false, "reason": "party_add needs another member, not the local player"}
+	var es := get_node_or_null("/root/EntityService")
+	var body = es.get_entity(member_id) if es != null and es.has_method("get_entity") else null
+	if body == null or not is_instance_valid(body):
+		return {"ok": false, "reason": "no live body '%s' to seat" % member_id}
+	var party_id := ""
+	if ps.has_method("get_player_party"):
+		party_id = String((ps.get_player_party(leader_id) as Dictionary).get("id", ""))
+	if party_id == "":
+		party_id = String(ps.create_party(leader_id))
+		if party_id == "":
+			return {"ok": false, "reason": "the party could not be opened for %s" % leader_id}
+	var added: Dictionary = ps.add_member(party_id, member_id, leader_id)
+	if not bool(added.get("ok", false)):
+		return {"ok": false, "reason": String(added.get("reason", "the party refused the member"))}
+	var members: Array = ps.get_party_members(party_id) if ps.has_method("get_party_members") else []
+	return {"ok": true, "reason": "", "party_id": party_id, "leader": leader_id, "members": members}
 
 func _verb_interact(player: Node) -> Dictionary:
 	if player == null:

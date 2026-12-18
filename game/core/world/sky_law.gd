@@ -138,6 +138,17 @@ const CLOUD_DUSK: Color = Color(1.0, 0.66, 0.44)
 const CLOUD_NIGHT: Color = Color(0.13, 0.17, 0.26)
 const CLOUD_SHADE_DAY: Color = Color(0.60, 0.67, 0.79)
 const CLOUD_SHADE_NIGHT: Color = Color(0.05, 0.07, 0.12)
+## Round 10 sky look: the dome's sun paint warms toward amber at the dusk band,
+## the cloud drift speed is per tier (LOW paints none), and the dusk weight is
+## pushed to the shader so the sun-side horizon wash and haze follow the clock.
+const SUN_PAINT_DAY: Color = Color(1.0, 0.94, 0.80)
+const SUN_PAINT_DUSK: Color = Color(1.0, 0.62, 0.32)
+const CLOUD_SPEED: Dictionary = {
+	QualityTierRef.LOW: 0.0,
+	QualityTierRef.MEDIUM: 0.005,
+	QualityTierRef.HIGH: 0.006,
+}
+const SKY_HAZE: float = 0.30
 
 ## Aerial perspective. Density is per METRE of view distance (exponential), so
 ## the value is tuned for a 20 km planet: at 1 km ~45% of the colour survives,
@@ -447,6 +458,8 @@ static func apply(e: Environment, phase: float) -> void:
 		mat.set_shader_parameter("u_night", night_factor(phase))
 		mat.set_shader_parameter("u_cloud_color", cloud_color(phase))
 		mat.set_shader_parameter("u_cloud_shade", cloud_shade_color(phase))
+		mat.set_shader_parameter("u_sun_color", sun_paint_color(phase))
+		mat.set_shader_parameter("u_dusk", dusk_factor(day_factor(phase)))
 	elif mat is ProceduralSkyMaterial:
 		mat.sky_top_color = zenith_color(phase)
 		mat.sky_horizon_color = horizon
@@ -470,6 +483,18 @@ static func cloud_shade_color(phase: float) -> Color:
 	return CLOUD_SHADE_DAY.lerp(CLOUD_SHADE_NIGHT, night_factor(phase) * (1.0 - dusk))
 
 
+## The dome's sun paint at a phase: day gold warms toward amber as the dusk
+## band fires (the disc itself is tinted by SkySun from the same dusk weight).
+static func sun_paint_color(phase: float) -> Color:
+	return SUN_PAINT_DAY.lerp(SUN_PAINT_DUSK, dusk_factor(day_factor(phase)) * 0.85)
+
+
+## Cloud drift speed for a quality tier (LOW paints no clouds so it pays none).
+static func cloud_speed(tier: String = "") -> float:
+	var t: String = tier if not tier.is_empty() else QualityTierRef.id()
+	return float(CLOUD_SPEED.get(t, CLOUD_SPEED[QualityTierRef.HIGH]))
+
+
 ## The sky dome: SkyLaw's own shader (gradient, sun disc + halo, drifting
 ## clouds, stars). The tier decides whether clouds exist at all; radiance is
 ## 256 because Godot's realtime sky path only supports that size.
@@ -479,7 +504,10 @@ static func _build_sky(tier: String = "") -> Sky:
 	var mat := ShaderMaterial.new()
 	mat.shader = SKY_SHADER
 	mat.set_shader_parameter("u_clouds", float(CLOUD_COVERAGE.get(t, CLOUD_COVERAGE[QualityTierRef.HIGH])))
-	mat.set_shader_parameter("u_sun_color", Color(1.0, 0.94, 0.80))
+	mat.set_shader_parameter("u_cloud_speed", cloud_speed(t))
+	mat.set_shader_parameter("u_sun_color", SUN_PAINT_DAY)
+	mat.set_shader_parameter("u_dusk", 0.0)
+	mat.set_shader_parameter("u_haze", SKY_HAZE)
 	sky.sky_material = mat
 	sky.process_mode = Sky.PROCESS_MODE_REALTIME
 	sky.radiance_size = Sky.RADIANCE_SIZE_256

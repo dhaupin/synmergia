@@ -320,6 +320,21 @@ func _leg_no_collision() -> void:
 						% [bearing.get_global_rect(), chip.name, chip.get_global_rect()])
 	_check(bar_chips >= 2, "the menu bar's chips are present (%d)" % bar_chips)
 	_check(bar_hits == 0, "no bearing chip meets a menu-bar chip (%d hits)" % bar_hits)
+	# The minimap is a keep-out for the bar: the Setup chip sat on the disk's
+	# top-right rim at 1280x720, so the row now stops one gap left of the map.
+	var minimap := hud.get_node_or_null("Minimap") as Control
+	var map_hits := 0
+	var map_detail := ""
+	if bar != null and minimap != null and minimap.visible and minimap.size.x > 1.0:
+		for child in bar.find_children("*", "Button", true, false):
+			var chip := child as Control
+			if chip == null or not chip.visible:
+				continue
+			if chip.get_global_rect().intersects(minimap.get_global_rect()):
+				map_hits += 1
+				map_detail += "%s at %s vs map %s; " % [chip.name, str(chip.get_global_rect()), str(minimap.get_global_rect())]
+	_check(minimap == null or not minimap.visible or map_hits == 0,
+		"no menu-bar chip sits on the minimap widget (%d hits: %s)" % [map_hits, map_detail])
 	_check(found >= 3, "the three HUD surfaces the chips must avoid are present (%d/3)" % found)
 	hud.queue_free()
 	await process_frame

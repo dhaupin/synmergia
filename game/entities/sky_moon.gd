@@ -212,6 +212,10 @@ func _build_disc() -> void:
 	_terminator_mat.set_shader_parameter("sun_dir", Vector3(1, 0, 0))
 	_terminator_mat.set_shader_parameter("night_floor", 0.12)
 	_terminator_mat.set_shader_parameter("lit_gain", 1.75)
+	_terminator_mat.set_shader_parameter("regolith_strength", 0.55)
+	_terminator_mat.set_shader_parameter("limb_darken", 0.36)
+	_terminator_mat.set_shader_parameter("rim_strength", 0.20)
+	_terminator_mat.set_shader_parameter("terminator_warmth", 0.22)
 	mesh.material = _terminator_mat
 	_disc = MeshInstance3D.new()
 	_disc.name = "MoonDisc"
@@ -222,11 +226,11 @@ func _build_disc() -> void:
 
 ## The terminator GLSL: unshaded (scene light never touches the disc
 ## -- the SUN directions the shader), cull disabled (the disc faces
-## inward at the anchor; both arcs render). The WORLD normal is taken
-## in the vertex shader (MODEL_MATRIX transform) and soft-terminated
-## in fragment: smoothstep over a small band so the line reads as the
-## regolith dusk, not an aliasing knife-edge. Emission = albedo x
-## (floor + gain x lit): the dark side keeps a hair of earthshine.
+## inward at the anchor; both arcs render). WORLD normal and position are
+## taken in the vertex shader so the sun term, limb darkening and rim all
+## live in world space. Round 10 look: procedural maria basins on the
+## sphere, limb darkening, a cool rim and a warm terminator band, with the
+## old `night_floor` / `lit_gain` dials kept as the brightness owners.
 const _TERMINATOR_GLSL: String = "
 shader_type spatial;
 render_mode unshaded, cull_disabled;
@@ -234,17 +238,41 @@ uniform vec3 sun_dir = vec3(1.0, 0.0, 0.0);
 uniform vec4 moon_albedo : source_color = vec4(0.62, 0.66, 0.74, 1.0);
 uniform float night_floor = 0.12;
 uniform float lit_gain = 1.75;
+uniform float regolith_strength = 0.55;
+uniform float limb_darken = 0.36;
+uniform float rim_strength = 0.20;
+uniform float terminator_warmth = 0.22;
 varying vec3 world_normal;
+varying vec3 world_pos;
+varying vec3 obj_n;
 void vertex() {
 \tworld_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+\tworld_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+\tobj_n = normalize(NORMAL);
+}
+float _maria(vec3 p) {
+\treturn 0.5 + 0.5 * sin(p.x * 3.1 + sin(p.y * 2.7) * 1.3) * cos(p.z * 2.9 + p.y * 1.9);
 }
 void fragment() {
-\tfloat d = dot(normalize(world_normal), normalize(sun_dir));
+\tvec3 n = normalize(world_normal);
+\tfloat d = dot(n, normalize(sun_dir));
 \tfloat lit = smoothstep(-0.10, 0.18, d);
+\tfloat basins = mix(1.0 - regolith_strength * 0.45, 1.0 + regolith_strength * 0.18, _maria(obj_n));
+\tvec3 albedo = moon_albedo.rgb * basins;
+\tvec3 vdir = normalize(CAMERA_POSITION_WORLD - world_pos);
+\tfloat mu = clamp(dot(n, vdir), 0.0, 1.0);
+\tfloat limb = mix(1.0 - limb_darken, 1.0, pow(mu, 0.45));
+\tfloat rim = pow(1.0 - mu, 3.0);
+\tfloat term = lit * (1.0 - smoothstep(0.08, 0.55, d));
 \tfloat glow = night_floor + lit_gain * pow(lit, 1.2);
-\tALBEDO = moon_albedo.rgb;
-\tEMISSION = moon_albedo.rgb * glow;
-}\n"
+\tALBEDO = albedo * limb;
+\tvec3 emission = albedo * glow * limb;
+\temission += moon_albedo.rgb * vec3(1.0, 0.82, 0.62) * term * terminator_warmth;
+\temission += vec3(0.42, 0.54, 0.76) * rim * (night_floor * 0.6 + lit * 0.5) * rim_strength;
+\tEMISSION = emission;
+}
+"
+
 
 ## Feed the shader the sun's CURRENT arc direction (sky_sun.gd's own
 ## convention: dawn east at day phase 0, tilted 28 deg south).

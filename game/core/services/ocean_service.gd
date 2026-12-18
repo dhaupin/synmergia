@@ -281,7 +281,8 @@ func current_at(pos: Vector3) -> Vector3:
 func _volume_current(pos: Vector3, v) -> Vector3:
 	var out: Vector3 = v.current_vector()
 	if v.terrain_currents and bool(v.floor_is_radial):
-		var d: Vector3 = (pos - v.floor_center).normalized()
+		var center: Vector3 = v.floor_center if v.floor_center != Vector3.ZERO else _default_center()
+		var d: Vector3 = (pos - center).normalized()
 		var seed_b: PackedByteArray = TerrainGen.world_seed_bytes()
 		out += TerrainGen.river_flow_at(d, seed_b) * TerrainGen.river_flow_speed(d, seed_b)
 		out += TerrainGen.water_drift_at(d, seed_b)
@@ -412,5 +413,18 @@ func breather_for(player_id: String) -> Dictionary:
 	return out
 
 
+## THE WORLD FRAME (floating origin): the planet's centre in WORLD space.
+## The radial volumes (the moon crater pool, the Sundered sea, the river
+## corridors) read their geometry from this centre. A world that rebases its
+## world origin (GlobeWorld._maybe_shift_world) pushes the new centre here;
+## a planar/script host leaves it at the origin, which is what the dishes
+## were authored against.
+var _planet_center: Vector3 = Vector3.ZERO
+
+
+func set_planet_center(c: Vector3) -> void:
+	_planet_center = c
+
+
 func _default_center() -> Vector3:
-	return Vector3.ZERO
+	return _planet_center

@@ -296,6 +296,15 @@ func _plot_row(plot: Dictionary, gold: int) -> Control:
 	var title := Label.new()
 	title.name = "Name"
 	title.text = _plot_name(plot)
+	# CLIP, do not widen: an unwrapped Label's minimum width is its whole text,
+	# so a long plot name asked for more width than the scroll's viewport, which
+	# has horizontal scrolling disabled -- the words would shear off mid-glyph.
+	# The metadata line below already wraps; the title ellipsises and keeps the
+	# whole name in its tooltip.
+	title.clip_text = true
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.tooltip_text = title.text
 	words.add_child(title)
 	var sub := Label.new()
 	sub.name = "Sub"
@@ -336,7 +345,9 @@ func _plot_row(plot: Dictionary, gold: int) -> Control:
 		# row height drew a tall narrow slab beside the price. The height is the
 		# tap floor: the default plate drew 39 px on the 1280x720 canvas.
 		buy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		buy.custom_minimum_size = Vector2(72.0, UIStyles.tap_floor())
+		# The finger floor, with the 36 px canvas minimum every other pane uses:
+		# on a window much larger than the canvas the raw floor drops under it.
+		buy.custom_minimum_size = Vector2(72.0, maxf(36.0, UIStyles.tap_floor()))
 		buy.pressed.connect(_on_buy_pressed.bind(plot_id))
 		# Known-short purse: the button says so before a press, in the service's
 		# own words (no second copy of the sentence).
@@ -450,6 +461,9 @@ func _muted(text: String) -> Label:
 	label.text = text
 	label.theme_type_variation = "MutedLabel"
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	# An authored column width: a wrapped Label measured at width 0 reports one
+	# word per line as its minimum height and can grow the board.
+	label.custom_minimum_size.x = PANEL_W - UIStyles.space("lg") * 4.0
 	return label
 
 

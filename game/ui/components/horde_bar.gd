@@ -35,6 +35,7 @@ var _remaining: int = -1
 
 func _ready() -> void:
 	_setup_ui()
+	UIStyles.apply_accessibility(self, "Horde", "Wave progress and living enemies remaining.")
 	visible = false
 
 ## ---------------------------------------------------------------------------
@@ -43,7 +44,10 @@ func _ready() -> void:
 
 func set_horde_state(state: Dictionary) -> void:
 	if state.is_empty():
-		hide()
+		# An empty state ends the encounter: hide through the same door as
+		# hide_horde so active_horde_id() does not keep answering the old id
+		# for a bar no player can see.
+		hide_horde()
 		return
 	_horde_id = str(state.get("horde_id", _horde_id))
 	_zone_id = str(state.get("zone_id", _zone_id))
