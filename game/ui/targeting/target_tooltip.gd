@@ -115,6 +115,9 @@ func _on_target_acquired(target: TargetingScript.TargetInfo) -> void:
 	_current_target_id = target.id
 	_current_entity_type = target.entity_type
 
+	# Render on acquisition: without this the card showed the build-time
+	# placeholders ("Target" / "Lv.1") until the next target_updated.
+	_refresh_tooltip()
 	show()
 	tooltip_opened.emit()
 

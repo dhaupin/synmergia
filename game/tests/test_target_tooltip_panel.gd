@@ -427,3 +427,10 @@ func _leg_source_laws() -> void:
 		_check(not code.contains("Color("), "%s: no raw Color(...) literal" % path.get_file())
 		_check(not code.contains("add_theme_color_override(\"fill\"") and not code.contains("add_theme_color_override(\"modulate\""),
 			"%s: no inert progress-bar fill or modulate override" % path.get_file())
+	# The card renders on acquisition: without this it showed the build-time
+	# placeholders ("Target" / "Lv.1") until a target_update arrived.
+	var card_src := FileAccess.get_file_as_string(CARD_PATH)
+	var acq_at := card_src.find("func _on_target_acquired")
+	var acq_body := card_src.substr(acq_at, card_src.find("func _on_target_cleared", acq_at) - acq_at) if acq_at >= 0 else ""
+	_check(acq_body != "" and acq_body.contains("_refresh_tooltip()"),
+		"the tooltip refreshes its labels when a target is acquired", acq_body.strip_edges().substr(0, 60))
