@@ -54,14 +54,21 @@ static func build(parent: Node3D, planet_radius: float, surface_lift: float,
 	## THE PENNANT POLES: two flanking masts (the cart approach arcs
 	## between them), each a slim pole with a small banner.
 	for side in [-1.0, 1.0]:
-		_pole(capitol, Vector3(side * 4.6, 2.0, 2.2))
-		_box(capitol, Vector3(side * 4.6, 3.2, 2.2), Vector3(0.9, 0.7, 0.05), _BRONZE)
+		var pole := _pole(capitol, Vector3(side * 4.6, 2.0, 2.2))
+		_sphere(pole, Vector3(0, 2.18, 0), 0.14, _BRONZE)
+		_cyl(pole, Vector3(0, 1.72, 0), 0.11, 0.08, _BRONZE)
+		var banner := _box(capitol, Vector3(side * 4.6, 3.2, 2.2), Vector3(0.9, 0.7, 0.05), _BRONZE)
+		_box(banner, Vector3(0, -0.28, 0), Vector3(0.94, 0.09, 0.07), _DARK)
+		_box(banner, Vector3(0, 0.28, 0), Vector3(0.94, 0.06, 0.07), _BRONZE)
+		for bz in [-1.0, 1.0]:
+			_rot_cyl(banner, Vector3(0, 0.02, bz * 0.04), 0.15, 0.03, _STONE, Vector3(PI / 2.0, 0, 0))
 	## THE BENCH RING: four plaza stools facing the monolith (the
 	## concord audience) -- small blocks at the plinth's edge.
 	for k in range(4):
 		var ang: float = TAU * float(k) / 4.0 + PI / 4.0
-		_box(capitol, Vector3(cos(ang) * 4.4, 0.6, sin(ang) * 4.4),
+		var bench := _box(capitol, Vector3(cos(ang) * 4.4, 0.6, sin(ang) * 4.4),
 			Vector3(0.9, 0.55, 0.9), _STONE)
+		_box(bench, Vector3(0, 0.31, 0), Vector3(1.0, 0.08, 1.0), _BRONZE)
 
 	## THE CITY QUARTERS (the authored frame): four houses ringing the plaza.
 	## Their bearings and metres come from `data/balance/capitol_quarters.tres`
@@ -295,7 +302,7 @@ static func _torus(parent: Node3D, pos: Vector3, inner: float, outer: float, mat
 	return mi
 
 
-static func _pole(parent: Node3D, pos: Vector3) -> void:
+static func _pole(parent: Node3D, pos: Vector3) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var mesh := CylinderMesh.new()
 	mesh.top_radius = 0.07
@@ -306,6 +313,29 @@ static func _pole(parent: Node3D, pos: Vector3) -> void:
 	mi.layers = BodyFinish.BODY_LAYER
 	mi.position = pos
 	parent.add_child(mi)
+	return mi
+
+
+static func _sphere(parent: Node3D, pos: Vector3, radius: float, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius * 2.0
+	mesh.radial_segments = 12
+	mesh.rings = 6
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.layers = BodyFinish.BODY_LAYER
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+
+static func _rot_cyl(parent: Node3D, pos: Vector3, radius: float, height: float,
+		mat: Material, rot: Vector3) -> MeshInstance3D:
+	var mi := _cyl(parent, pos, radius, height, mat)
+	mi.rotation = rot
+	return mi
 
 
 ## Deferred in-tree attach: PropCollider only reads transforms
@@ -514,41 +544,82 @@ static func _pier_head(capitol: Node3D, anchor: Vector3, dir: Vector3) -> void:
 ## plinth/shaft/capstone node, so the capitol root's child roster and
 ## collider footprint stay as authored.
 static func _monolith_detail(plinth: Node3D, shaft: Node3D, capstone: Node3D) -> void:
+	# --- PLINTH: skirt, stepped top, rim trim, processional steps, braziers ---
 	_box(plinth, Vector3(0, -0.27, 0), Vector3(7.3, 0.16, 7.3), _STONE)
+	_box(plinth, Vector3(0, 0.43, 0), Vector3(5.2, 0.16, 5.2), _STONE)
+	for sz in [-1.0, 1.0]:
+		_box(plinth, Vector3(0, 0.525, sz * 2.48), Vector3(4.9, 0.03, 0.08), _BRONZE)
+	for sx in [-1.0, 1.0]:
+		_box(plinth, Vector3(sx * 2.48, 0.525, 0), Vector3(0.08, 0.03, 4.9), _BRONZE)
+	for sz in [-1.0, 1.0]:
+		_box(plinth, Vector3(0, 0.3, sz * 3.46), Vector3(7.08, 0.12, 0.16), _STONE)
+		_box(plinth, Vector3(0, 0.37, sz * 3.44), Vector3(2.6, 0.025, 0.045), _GLOW)
+	for sx in [-1.0, 1.0]:
+		_box(plinth, Vector3(sx * 3.46, 0.3, 0), Vector3(0.16, 0.12, 7.08), _STONE)
+		_box(plinth, Vector3(sx * 3.44, 0.37, 0), Vector3(0.045, 0.025, 2.6), _GLOW)
+	# Processional steps on both faces along the Z approach axis.
+	for sz in [-1.0, 1.0]:
+		_box(plinth, Vector3(0, 0.22, sz * 3.78), Vector3(3.4, 0.16, 0.56), _STONE)
+		_box(plinth, Vector3(0, 0.06, sz * 4.08), Vector3(3.9, 0.16, 0.60), _STONE)
+		_box(plinth, Vector3(0, 0.145, sz * 4.36), Vector3(3.9, 0.03, 0.04), _BRONZE)
+	# Corner blocks with bronze collar, pedestal and ember braziers.
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
 			_box(plinth, Vector3(sx * 3.3, 0.0, sz * 3.3), Vector3(0.5, 0.74, 0.5), _STONE)
-	for sz in [-1.0, 1.0]:
-		_box(plinth, Vector3(0, 0.3, sz * 3.46), Vector3(7.08, 0.12, 0.16), _STONE)
-	for sx in [-1.0, 1.0]:
-		_box(plinth, Vector3(sx * 3.46, 0.3, 0), Vector3(0.16, 0.12, 7.08), _STONE)
-	# Shaft: stone pilasters, base collar, cap collar, bronze inlays.
+			_box(plinth, Vector3(sx * 3.3, 0.40, sz * 3.3), Vector3(0.56, 0.10, 0.56), _BRONZE)
+			_box(plinth, Vector3(sx * 3.3, 0.53, sz * 3.3), Vector3(0.34, 0.22, 0.34), _STONE)
+			_cyl(plinth, Vector3(sx * 3.3, 0.69, sz * 3.3), 0.25, 0.12, _BRONZE)
+			_sphere(plinth, Vector3(sx * 3.3, 0.79, sz * 3.3), 0.16, _GLOW)
+	# --- SHAFT: pilasters, collars, bronze ribs, bands, runes, medallions ---
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
 			_box(shaft, Vector3(sx * 1.28, 0, sz * 1.28), Vector3(0.26, 12.4, 0.26), _STONE)
+			_box(shaft, Vector3(sx * 1.41, 0, sz * 1.41), Vector3(0.09, 11.6, 0.09), _BRONZE)
 	_box(shaft, Vector3(0, -6.1, 0), Vector3(3.0, 0.4, 3.0), _STONE)
+	_box(shaft, Vector3(0, -5.92, 0), Vector3(3.16, 0.12, 3.16), _BRONZE)
 	_box(shaft, Vector3(0, 5.95, 0), Vector3(2.9, 0.3, 2.9), _STONE)
+	_box(shaft, Vector3(0, 6.05, 0), Vector3(3.35, 0.16, 3.35), _BRONZE)
+	_box(shaft, Vector3(0, 6.18, 0), Vector3(3.5, 0.16, 3.5), _STONE)
 	for ly in [-5.6, -2.7, 0.7, 4.1, 5.6]:
 		_box(shaft, Vector3(0, ly, 0), Vector3(2.68, 0.08, 2.68), _BRONZE)
-	# Ember rune slits on all four faces (warm low glow).
+	# Gilded vertical ribs on every face.
+	for sz in [-1.0, 1.0]:
+		for sx in [-1.0, 1.0]:
+			_box(shaft, Vector3(sx * 0.88, 0, sz * 1.335), Vector3(0.08, 11.4, 0.06), _BRONZE)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_box(shaft, Vector3(sx * 1.335, 0, sz * 0.88), Vector3(0.06, 11.4, 0.08), _BRONZE)
+	# Ember rune glyphs (two registers) on all four faces.
 	for sz in [-1.0, 1.0]:
 		for ly in [-2.1, 0.6]:
-			_box(shaft, Vector3(0, ly, sz * 1.325), Vector3(0.14, 1.5, 0.05), _GLOW)
+			_box(shaft, Vector3(0, ly, sz * 1.35), Vector3(0.14, 1.5, 0.05), _GLOW)
 			for sx in [-1.0, 1.0]:
-				_box(shaft, Vector3(sx * 0.46, ly, sz * 1.325), Vector3(0.07, 0.8, 0.05), _GLOW)
+				_box(shaft, Vector3(sx * 0.46, ly, sz * 1.35), Vector3(0.07, 0.8, 0.05), _GLOW)
+				_box(shaft, Vector3(sx * 0.46, ly + 0.48, sz * 1.35), Vector3(0.26, 0.06, 0.05), _GLOW)
+				_box(shaft, Vector3(sx * 0.46, ly - 0.48, sz * 1.35), Vector3(0.26, 0.06, 0.05), _GLOW)
 	for sx in [-1.0, 1.0]:
 		for ly in [-2.1, 0.6]:
-			_box(shaft, Vector3(sx * 1.325, ly, 0), Vector3(0.05, 1.5, 0.14), _GLOW)
-	# Capstone finial: bronze orb on a short stem.
-	var orb := MeshInstance3D.new()
-	var orb_mesh := SphereMesh.new()
-	orb_mesh.radius = 0.22
-	orb_mesh.height = 0.44
-	orb.mesh = orb_mesh
-	orb.material_override = _BRONZE
-	orb.layers = BodyFinish.BODY_LAYER
-	orb.position = Vector3(0, 1.0, 0)
-	capstone.add_child(orb)
+			_box(shaft, Vector3(sx * 1.35, ly, 0), Vector3(0.05, 1.5, 0.14), _GLOW)
+			for sz in [-1.0, 1.0]:
+				_box(shaft, Vector3(sx * 1.35, ly, sz * 0.46), Vector3(0.05, 0.8, 0.07), _GLOW)
+				_box(shaft, Vector3(sx * 1.35, ly + 0.48, sz * 0.46), Vector3(0.05, 0.06, 0.26), _GLOW)
+				_box(shaft, Vector3(sx * 1.35, ly - 0.48, sz * 0.46), Vector3(0.05, 0.06, 0.26), _GLOW)
+	# Bronze sun-wheel medallions on all four faces.
+	for sz in [-1.0, 1.0]:
+		_rot_cyl(shaft, Vector3(0, 2.45, sz * 1.36), 0.42, 0.10, _BRONZE, Vector3(PI / 2.0, 0, 0))
+		_rot_cyl(shaft, Vector3(0, 2.45, sz * 1.415), 0.20, 0.04, _GLOW, Vector3(PI / 2.0, 0, 0))
+	for sx in [-1.0, 1.0]:
+		_rot_cyl(shaft, Vector3(sx * 1.36, 2.45, 0), 0.42, 0.10, _BRONZE, Vector3(0, 0, PI / 2.0))
+		_rot_cyl(shaft, Vector3(sx * 1.415, 2.45, 0), 0.20, 0.04, _GLOW, Vector3(0, 0, PI / 2.0))
+	# --- CAPSTONE: base band, ridge beam, corner turrets, haloed finial ---
+	_box(capstone, Vector3(0, -0.68, 0), Vector3(3.56, 0.16, 3.56), _BRONZE)
+	_box(capstone, Vector3(0, 0.78, 0), Vector3(0.20, 0.14, 3.3), _BRONZE)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_box(capstone, Vector3(sx * 1.30, -0.42, sz * 1.30), Vector3(0.28, 0.56, 0.28), _STONE)
+			_prism(capstone, Vector3(sx * 1.30, -0.02, sz * 1.30), Vector3(0.36, 0.34, 0.36), _BRONZE)
+	_sphere(capstone, Vector3(0, 1.0, 0), 0.22, _BRONZE)
+	_torus(capstone, Vector3(0, 1.0, 0), 0.28, 0.40, _BRONZE)
 	_box(capstone, Vector3(0, 0.72, 0), Vector3(0.16, 0.26, 0.16), _BRONZE)
 
 

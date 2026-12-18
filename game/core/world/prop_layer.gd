@@ -49,6 +49,9 @@ const KIND_BUSH: int = 7
 const KIND_ORE: int = 8
 const KIND_CACTUS: int = 9
 const KIND_FERN: int = 10
+const KIND_LOG: int = 11
+const KIND_REED: int = 12
+const KIND_STUMP: int = 13
 
 ## The DEEP family (the Sundered Sea's kelp/pearl gardens): a per-bed
 ## cluster, not a scattered point. Owned by the world's provider
@@ -150,9 +153,11 @@ static func _tree_lobe_vertex_color(dy: float, max_dy: float) -> Color:
 ## the far batch multiplies the lobe vertex colour into it per lobe).
 static func _tree_base_color(inst: Dictionary, shape: Dictionary) -> Color:
 	var extra: float = float(shape["tint"])
+	var hue: float = fposmod(float(inst.get("yaw", 0.0)) * 1.618 + float(inst.get("tint_r", 0.2)) * 7.3, 1.0)
 	return Color(
 		clampf(float(inst["tint_r"]) + extra, 0.0, 0.6),
-		clampf(float(inst["gval"]) + extra * 0.5, 0.1, 0.7), 0.16)
+		clampf(float(inst["gval"]) + extra * 0.5, 0.1, 0.7),
+		clampf(0.13 + 0.07 * hue, 0.12, 0.21))
 
 
 const NEAR_RADIUS_M: float = 220.0
@@ -891,6 +896,21 @@ func _derive_details(key: int, count: int, out: Dictionary, blockers: Array) -> 
 			KIND_FERN:
 				rec["fronds"] = 5 + rng.randi() % 3
 				rec["frond_h"] = rng.randf_range(0.4, 0.9)
+			KIND_LOG:
+				rec["r_l"] = rng.randf_range(0.14, 0.24)
+				rec["len"] = rng.randf_range(1.2, 2.6)
+				rec["yaw"] = rng.randf_range(0.0, TAU)
+				rec["tint"] = rng.randf()
+			KIND_REED:
+				rec["h_r"] = rng.randf_range(0.7, 1.35)
+				rec["n"] = 3 + rng.randi() % 3
+				rec["yaw"] = rng.randf_range(0.0, TAU)
+				rec["tint"] = rng.randf()
+			KIND_STUMP:
+				rec["stump_r"] = rng.randf_range(0.20, 0.36)
+				rec["stump_h"] = rng.randf_range(0.35, 0.70)
+				rec["yaw"] = rng.randf_range(0.0, TAU)
+				rec["tint"] = rng.randf()
 			_:
 				rec["scale"] = rng.randf_range(0.7, 1.6)
 				rec["yaw"] = rng.randf_range(0.0, TAU)
@@ -909,34 +929,42 @@ func _detail_kind(bid: int, rng: RandomNumberGenerator) -> int:
 	match bid:
 		TerrainGen.BiomeId.SHORE:
 			var r: float = rng.randf()
-			if r < 0.60:
+			if r < 0.54:
 				return KIND_SHELL
-			if r < 0.77:
+			if r < 0.69:
 				return KIND_WRACK
+			if r < 0.86:
+				return KIND_REED
 			return -1  # bare sand
 		TerrainGen.BiomeId.SWAMP:
 			var fs: float = rng.randf()
-			if fs < 0.14:
+			if fs < 0.13:
 				return KIND_MUSHROOM
-			if fs < 0.22:
+			if fs < 0.21:
 				return KIND_MYCELIUM
-			if fs < 0.35:
+			if fs < 0.33:
 				return KIND_CATTAIL
-			if fs < 0.55:
+			if fs < 0.45:
+				return KIND_REED
+			if fs < 0.62:
 				return KIND_BUSH
 			return KIND_TUFT
 		TerrainGen.BiomeId.FOREST, TerrainGen.BiomeId.JUNGLE, TerrainGen.BiomeId.TAIGA:
 			var ff: float = rng.randf()
-			if ff < 0.13:
+			if ff < 0.12:
 				return KIND_MUSHROOM
-			if ff < 0.20:
+			if ff < 0.19:
 				return KIND_MYCELIUM
-			if ff < 0.32:
+			if ff < 0.30:
 				return KIND_BUSH
-			if ff < 0.42:
+			if ff < 0.40:
 				return KIND_FERN
-			if ff < 0.52:
+			if ff < 0.47:
+				return KIND_LOG
+			if ff < 0.54:
 				return KIND_FLOWER
+			if ff < 0.60:
+				return KIND_STUMP
 			return KIND_TUFT
 		TerrainGen.BiomeId.DESERT, TerrainGen.BiomeId.BADLANDS:
 			var fd: float = rng.randf()
@@ -951,15 +979,21 @@ func _detail_kind(bid: int, rng: RandomNumberGenerator) -> int:
 			return KIND_ORE
 		TerrainGen.BiomeId.GRASSLAND:
 			var fg: float = rng.randf()
-			if fg < 0.10:
+			if fg < 0.035:
+				return KIND_LOG
+			if fg < 0.11:
 				return KIND_FLOWER
-			if fg > 0.82:
+			if fg < 0.14:
+				return KIND_STUMP
+			if fg > 0.86:
 				return KIND_BUSH
 			return KIND_TUFT
 		TerrainGen.BiomeId.SAVANNA, TerrainGen.BiomeId.ALPINE_MEADOW:
 			var fv: float = rng.randf()
 			if fv < 0.06:
 				return KIND_FLOWER
+			if fv < 0.09:
+				return KIND_STUMP
 			if fv > 0.86:
 				return KIND_BUSH
 			return KIND_TUFT
@@ -1246,6 +1280,12 @@ func _build_detail_batch(details: Array, node: Node3D) -> void:
 				_batch_cactus_details(list, node)
 			KIND_FERN:
 				_batch_fern_details(list, node)
+			KIND_LOG:
+				_batch_log_details(list, node)
+			KIND_REED:
+				_batch_reed_details(list, node)
+			KIND_STUMP:
+				_batch_stump_details(list, node)
 
 
 ## Ball-shaped detail kinds (shell, wrack, bush): unit sphere scaled per site.
@@ -1410,6 +1450,74 @@ func _batch_fern_details(list: Array, node: Node3D) -> void:
 	_batch_mmi("Fern", _unit_cyl(), _detail_plain_material(), xf, cols, node)
 
 
+func _batch_log_details(list: Array, node: Node3D) -> void:
+	var log_xf: Array = []
+	var log_col: Array = []
+	var moss_xf: Array = []
+	var moss_col: Array = []
+	for d in list:
+		var up: Vector3 = d["dir"]
+		var r: float = float(d["r_l"])
+		var length: float = float(d["len"])
+		var tint: float = float(d["tint"])
+		var frame: Basis = _tangent_basis(up, float(d["yaw"]))
+		var base: Vector3 = up * detail_seat_radial(float(d["h"]), r * 0.82)
+		var axis: Vector3 = frame.x
+		log_xf.append(Transform3D(_y_scaled_basis(axis, r, length, r), base))
+		log_col.append(Color(0.30 + 0.08 * tint, 0.22 + 0.05 * tint, 0.14 + 0.03 * tint))
+		var mb: Basis = Basis(frame.x * (length * 0.34), frame.y * (r * 0.30), frame.z * (r * 1.15))
+		moss_xf.append(Transform3D(mb, base + up * (r * 0.86) - axis * (length * 0.06)))
+		moss_col.append(Color(0.22 + 0.10 * tint, 0.34 + 0.10 * tint, 0.15 + 0.03 * tint))
+	_batch_mmi("Log", _unit_cyl(), _detail_plain_material(), log_xf, log_col, node)
+	_batch_mmi("LogMoss", _shared_stone_mesh(), _detail_plain_material(), moss_xf, moss_col, node)
+
+
+func _batch_reed_details(list: Array, node: Node3D) -> void:
+	var stalk_xf: Array = []
+	var stalk_col: Array = []
+	var head_xf: Array = []
+	var head_col: Array = []
+	for d in list:
+		var up: Vector3 = d["dir"]
+		var h_r: float = float(d["h_r"])
+		var n: int = int(d["n"])
+		var tint: float = float(d["tint"])
+		var frame: Basis = _tangent_basis(up, float(d["yaw"]))
+		var base: Vector3 = up * detail_seat_radial(float(d["h"]), 0.02)
+		for k in range(n):
+			var fa: float = TAU * float(k) / float(n)
+			var off: Vector3 = frame.x * (cos(fa) * 0.10) + frame.z * (sin(fa) * 0.10)
+			var lean: Vector3 = (up + off.normalized() * 0.11).normalized()
+			var sh: float = h_r * (0.78 + 0.22 * fposmod(float(k) * 0.37 + tint, 1.0))
+			var foot: Vector3 = base + off
+			stalk_xf.append(Transform3D(_y_scaled_basis(lean, 0.022, sh, 0.022), foot + lean * (sh * 0.5)))
+			stalk_col.append(Color(0.23 + 0.10 * tint, 0.38 + 0.08 * tint, 0.16))
+			head_xf.append(Transform3D(_y_scaled_basis(lean, 0.055, 0.22, 0.055), foot + lean * (sh - 0.08)))
+			head_col.append(Color(0.40, 0.28, 0.14))
+	_batch_mmi("Reed", _unit_cyl(), _detail_plain_material(), stalk_xf, stalk_col, node)
+	_batch_mmi("ReedHead", _unit_cyl(), _detail_plain_material(), head_xf, head_col, node)
+
+
+func _batch_stump_details(list: Array, node: Node3D) -> void:
+	var stump_xf: Array = []
+	var stump_col: Array = []
+	var top_xf: Array = []
+	var top_col: Array = []
+	for d in list:
+		var up: Vector3 = d["dir"]
+		var r: float = float(d["stump_r"])
+		var h: float = float(d["stump_h"])
+		var tint: float = float(d["tint"])
+		var frame: Basis = _tangent_basis(up, float(d["yaw"]))
+		var base: Vector3 = up * detail_seat_radial(float(d["h"]), 0.01)
+		stump_xf.append(Transform3D(Basis(frame.x * r, frame.y * h, frame.z * r), base + up * (h * 0.5)))
+		stump_col.append(Color(0.30 + 0.07 * tint, 0.22 + 0.05 * tint, 0.14))
+		top_xf.append(Transform3D(Basis(frame.x * (r * 0.94), frame.y * 0.035, frame.z * (r * 0.94)), base + up * (h + 0.012)))
+		top_col.append(Color(0.58 + 0.08 * tint, 0.46 + 0.06 * tint, 0.30))
+	_batch_mmi("Stump", _unit_cyl(), _detail_plain_material(), stump_xf, stump_col, node)
+	_batch_mmi("StumpTop", _unit_cyl(), _detail_plain_material(), top_xf, top_col, node)
+
+
 ## Detail prop build: tufts go to the batch (below); the rest are small nodes.
 ## `_build_chunk` routes the near detail family through `_build_detail_batch`;
 ## this per-instance path stays for a direct `_build_instance` caller.
@@ -1436,6 +1544,12 @@ func _build_detail(inst: Dictionary, node: Node3D) -> void:
 			_build_cactus(inst, node)
 		KIND_FERN:
 			_build_fern(inst, node)
+		KIND_LOG:
+			_build_log(inst, node)
+		KIND_REED:
+			_build_reed(inst, node)
+		KIND_STUMP:
+			_build_stump(inst, node)
 
 
 ## The tuft field: one MultiMesh per chunk (a node per blade would flood
@@ -1515,6 +1629,27 @@ func _tangent_basis(up: Vector3, yaw: float) -> Basis:
 		hint = Vector3(1, 0, 0)
 	var east: Vector3 = (hint - up * hint.dot(up)).normalized()
 	return Basis(east, up, east.cross(up)).rotated(up, yaw)
+
+
+## A right-handed basis whose +Y axis points along `axis`: the limb and
+## detail transforms rotate a unit cylinder's height axis onto a lean/root/
+## branch direction without a quaternion.
+static func _basis_y(axis: Vector3) -> Basis:
+	var y: Vector3 = axis.normalized()
+	if y.length_squared() < 0.000001:
+		y = Vector3.UP
+	var hint := Vector3(0, 0, 1)
+	if absf(y.dot(hint)) > 0.95:
+		hint = Vector3(1, 0, 0)
+	var x: Vector3 = hint.cross(y).normalized()
+	return Basis(x, y, x.cross(y))
+
+
+## `_basis_y(axis)` with the three basis columns scaled (sx, sy, sz) -- the
+## cylinder's local Y (height) runs `sy` metres along `axis`.
+static func _y_scaled_basis(axis: Vector3, sx: float, sy: float, sz: float) -> Basis:
+	var b: Basis = _basis_y(axis)
+	return Basis(b.x * sx, b.y * sy, b.z * sz)
 
 
 ## FAR trees: two MultiMeshes per chunk (all trunks, all canopies) instead of
@@ -2154,6 +2289,27 @@ func _build_fern(inst: Dictionary, node: Node3D) -> void:
 	node.add_child(g)
 
 
+func _build_log(inst: Dictionary, node: Node3D) -> void:
+	var g := Node3D.new()
+	g.name = "Log%d" % node.get_child_count()
+	node.add_child(g)
+	_batch_log_details([inst], g)
+
+
+func _build_reed(inst: Dictionary, node: Node3D) -> void:
+	var g := Node3D.new()
+	g.name = "Reed%d" % node.get_child_count()
+	node.add_child(g)
+	_batch_reed_details([inst], g)
+
+
+func _build_stump(inst: Dictionary, node: Node3D) -> void:
+	var g := Node3D.new()
+	g.name = "Stump%d" % node.get_child_count()
+	node.add_child(g)
+	_batch_stump_details([inst], g)
+
+
 ## The rock's biome color law (ported from the retired streamer: alpine/tundra gray,
 ## badlands rust, desert sandstone, swamp mossy, default weathered).
 func _rock_color(dir: Vector3) -> Color:
@@ -2177,6 +2333,16 @@ func _rock_color(dir: Vector3) -> Color:
 ## single source of nodes and materials in a built chunk (probe_world_perf).
 ## The tint the per-rock material carried now rides the instance colour, so the
 ## field keeps its variety at one draw call.
+## The rock field's per-instance transform: yaw + a small seeded tilt and
+## non-uniform scale from the rock's own direction, so one MultiMesh reads as
+## varied stone instead of clones. Pure, so a test can drive it headless.
+func _rock_batch_basis(dir: Vector3, yaw: float, r: float) -> Basis:
+	var vh: float = fposmod(dir.x * 131.3 + dir.y * 47.1 + dir.z * 71.7, 1.0)
+	var vs: float = fposmod(dir.x * 53.1 + dir.z * 97.9 + 0.37, 1.0)
+	var rb: Basis = Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, (vh - 0.5) * 0.30) * Basis(Vector3.FORWARD, (vs - 0.5) * 0.30)
+	return Basis(rb.x * (r * (0.86 + 0.26 * vs)), rb.y * (r * (0.88 + 0.28 * vh)), rb.z * (r * (0.86 + 0.24 * (1.0 - vs))))
+
+
 func _build_rock_batch(rocks: Array, node: Node3D) -> void:
 	var total: int = 0
 	for inst in rocks:
@@ -2195,8 +2361,7 @@ func _build_rock_batch(rocks: Array, node: Node3D) -> void:
 		var dir: Vector3 = inst["dir"]
 		var seat: float = radius_m + ground_lift + float(inst["h"])
 		var r: float = TerrainGen.ROCK_RADIUS * float(inst["scale"])
-		mm.set_instance_transform(i, Transform3D(
-			Basis(Vector3.UP, float(inst["yaw"])).scaled(Vector3(r, r, r)),
+		mm.set_instance_transform(i, Transform3D(_rock_batch_basis(dir, float(inst["yaw"]), r),
 			dir * (seat + TerrainGen.ROCK_EMBED)))
 		mm.set_instance_color(i, _rock_color(dir))
 		i += 1
@@ -2264,8 +2429,9 @@ func _rock_mesh(r: float, aspect: float, seed_val: int) -> ArrayMesh:
 	for i in range(verts.size()):
 		var v: Vector3 = verts[i]
 		var d: Vector3 = v.normalized()
-		var lump: float = 0.14 * sin(d.x * 3.1 + ph) * cos(d.z * 2.7 + ph * 0.7) \
-			+ 0.09 * sin(d.y * 4.3 + ph * 1.3) + 0.05 * sin(d.x * 7.1 + d.z * 5.3 + ph)
+		var lump: float = 0.17 * sin(d.x * 3.1 + ph) * cos(d.z * 2.7 + ph * 0.7) \
+			+ 0.11 * sin(d.y * 4.3 + ph * 1.3) + 0.06 * sin(d.x * 7.1 + d.z * 5.3 + ph) \
+			+ 0.035 * sin(d.x * 9.7 + d.y * 6.9 + d.z * 8.3 + ph * 0.5)
 		verts[i] = v * (1.0 + lump)
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	var st := SurfaceTool.new()
@@ -2274,6 +2440,37 @@ func _rock_mesh(r: float, aspect: float, seed_val: int) -> ArrayMesh:
 	var mesh: ArrayMesh = st.commit()
 	_mesh_registry[key] = mesh
 	return mesh
+
+
+## The boulder moss cap: damp green growth on the wet biome boulders.
+func _moss_material() -> StandardMaterial3D:
+	var key: String = "moss_mat"
+	if _mesh_registry.has(key):
+		return _mesh_registry[key]
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.23, 0.35, 0.16)
+	mat.albedo_texture = _rock_noise_texture(13, 0.05, false)
+	mat.normal_enabled = true
+	mat.normal_texture = _rock_noise_texture(17, 0.07, true)
+	mat.normal_scale = 0.5
+	mat.uv1_triplanar = true
+	mat.uv1_world_triplanar = true
+	mat.uv1_scale = Vector3(0.6, 0.6, 0.6)
+	mat.roughness = 1.0
+	_mesh_registry[key] = mat
+	return mat
+
+
+## True when a boulder in this biome wears a moss cap (deterministic from
+## the boulder's own direction; no RNG sequence change).
+func _boulder_moss_on(dir: Vector3) -> bool:
+	var bid: int = provider.biome_id(dir)
+	var moist: bool = bid == TerrainGen.BiomeId.FOREST or bid == TerrainGen.BiomeId.JUNGLE \
+			or bid == TerrainGen.BiomeId.TAIGA or bid == TerrainGen.BiomeId.SWAMP \
+			or bid == TerrainGen.BiomeId.GRASSLAND or bid == TerrainGen.BiomeId.ALPINE_MEADOW
+	if not moist:
+		return false
+	return fposmod(dir.x * 37.7 + dir.y * 61.3 + dir.z * 83.9, 1.0) > 0.30
 
 
 ## The boulder material: warm grey stone with the procedural grain and normal.
@@ -2333,9 +2530,17 @@ func _build_boulder(inst: Dictionary, node: Node3D) -> void:
 		hint = Vector3(0, 0, -1)
 	var east: Vector3 = (hint - up * hint.dot(up)).normalized()
 	var north: Vector3 = east.cross(up)
-	bmi.basis = Basis(east, up, north)
+	bmi.basis = Basis(east, up, north).rotated(up, float(inst.get("yaw", 0.0)))
 	node.add_child(bmi)
 	PropCollider.attach(bmi)
+	if _boulder_moss_on(dir):
+		var moss := MeshInstance3D.new()
+		moss.name = "MossCap"
+		moss.mesh = _rock_mesh(1.0, 0.42, 11)
+		moss.scale = Vector3(0.66, 0.28, 0.62)
+		moss.position = Vector3(0.04, 1.58, -0.03)
+		moss.material_override = _moss_material()
+		bmi.add_child(moss)
 	# The rim collar (v7): 1-2 small decorative rocks at the base.
 	for rim in inst.get("collar", []):
 		var rdir: Vector3 = rim["dir"]
@@ -2373,6 +2578,14 @@ func _build_tree(inst: Dictionary, node: Node3D, near: bool) -> void:
 	flare.material_override = _bark_material()
 	flare.position = Vector3(0, 0.14, 0)
 	tree.add_child(flare)
+	if sp != TerrainGen.TreeSpecies.PALM:
+		# Limbs: root buttresses + branch forks merged into one bark mesh,
+		# so the richer near tree costs one draw call instead of six.
+		var limbs := MeshInstance3D.new()
+		limbs.name = "Limbs"
+		limbs.mesh = _tree_limbs_mesh(sp, shape, trunk_h, crown)
+		limbs.material_override = _bark_material()
+		tree.add_child(limbs)
 	if not bare:
 		# The crown: ONE mesh carrying the species' lobe cluster (TREE_SHAPE),
 		# positioned at the trunk top so the bark stays visible under the
@@ -2434,6 +2647,58 @@ func _tree_crown_mesh(sp: int, shape: Dictionary, crown: float) -> Mesh:
 		_add_lobe(st, centre, r, hh, _tree_lobe_vertex_color(dy, max_dy), 9, 5)
 	_mesh_registry[key] = st.commit()
 	return _mesh_registry[key]
+
+
+## The near tree's limbs mesh: four root buttresses plus two branch forks
+## (three with a secondary twig on a bare snag), baked as one SurfaceTool
+## ArrayMesh and cached per (species, quantised trunk_h, quantised crown).
+func _tree_limbs_mesh(sp: int, shape: Dictionary, trunk_h: float, crown: float) -> Mesh:
+	var qh: int = int(round(trunk_h * 16.0))
+	var qc: int = int(round(crown * 16.0))
+	var key: String = "limbs@%d@%d@%d" % [sp, qh, qc]
+	if _mesh_registry.has(key):
+		return _mesh_registry[key]
+	var th: float = float(qh) / 16.0
+	var cr: float = float(qc) / 16.0
+	var tw: float = clampf(float(shape["trunk_w"]), 0.8, 1.7)
+	var bare: bool = bool(shape.get("bare", false))
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var root_len: float = clampf(0.42 + 0.22 * tw, 0.45, 0.95)
+	for k in range(4):
+		var ra: float = TAU * float(k) / 4.0 + 0.35
+		var rdir: Vector3 = Vector3(cos(ra), -0.32, sin(ra)).normalized()
+		var rstart := Vector3(cos(ra) * 0.06 * tw, 0.20, sin(ra) * 0.06 * tw)
+		_append_limb(st, rstart, rdir, root_len, 0.13 * tw, 0.035 * tw)
+	var branch_n: int = 3 if bare else 2
+	var reach: float = clampf(cr * 0.62, 0.55, 1.45)
+	for k in range(branch_n):
+		var frac: float = 0.46 + 0.32 * float(k) / maxf(float(branch_n - 1), 1.0)
+		if not bare:
+			frac = minf(frac, 0.66)
+		var ba: float = 0.8 + float(k) * 2.35
+		var bdir: Vector3 = Vector3(cos(ba), 0.48 + 0.12 * float(k % 2), sin(ba)).normalized()
+		var bstart := Vector3(cos(ba) * 0.08 * tw, th * frac, sin(ba) * 0.08 * tw)
+		var blen: float = reach * (0.90 + 0.15 * float(k))
+		_append_limb(st, bstart, bdir, blen, 0.085 * tw, 0.028 * tw)
+		if bare or k == 0:
+			var tip: Vector3 = bstart + bdir * (blen * 0.62)
+			var tdir: Vector3 = (bdir + Vector3(-sin(ba) * 0.55, 0.35, cos(ba) * 0.55)).normalized()
+			_append_limb(st, tip, tdir, blen * 0.50, 0.045 * tw, 0.018 * tw)
+	var mesh: ArrayMesh = st.commit()
+	_mesh_registry[key] = mesh
+	return mesh
+
+
+## Append one tapered cylinder segment (a root or branch) to a SurfaceTool.
+func _append_limb(st: SurfaceTool, start: Vector3, dir: Vector3, length: float, bottom_r: float, top_r: float) -> void:
+	var cm := CylinderMesh.new()
+	cm.top_radius = top_r
+	cm.bottom_radius = bottom_r
+	cm.height = length
+	cm.radial_segments = 8
+	cm.rings = 1
+	st.append_from(cm, 0, Transform3D(_basis_y(dir), start + dir * (length * 0.5)))
 
 
 ## One point on a lobe ellipsoid: theta from the top pole, phi around.

@@ -104,6 +104,46 @@ static func build_pier_beacon(parent: Node3D, planet_radius: float, surface_lift
 	_box(node, Vector3(0, 3.2, 0), Vector3(0.55, 1.6, 0.55), _STONE)
 	for y in [2.78, 3.58]:
 		_box(node, Vector3(0, y, 0), Vector3(0.62, 0.1, 0.62), _FINIAL)
+	# THE LANDWARD DOOR: plank slab, stone jambs and lintel, iron straps and
+	# a worn stone step -- the keeper's way in from the pier side.
+	_box(node, Vector3(0, 0.98, 0.87), Vector3(0.62, 1.28, 0.06), _TIMBER)
+	for sx in [-1.0, 1.0]:
+		_box(node, Vector3(sx * 0.41, 1.0, 0.89), Vector3(0.14, 1.46, 0.13), _STONE_DARK)
+		_box(node, Vector3(sx * 0.2, 1.02, 0.91), Vector3(0.05, 1.1, 0.04), _IRON)
+	_box(node, Vector3(0, 1.74, 0.89), Vector3(1.08, 0.16, 0.15), _STONE_DARK)
+	_box(node, Vector3(0, 1.88, 0.9), Vector3(0.32, 0.14, 0.17), _FINIAL)
+	for y in [0.68, 1.3]:
+		_box(node, Vector3(0, y, 0.91), Vector3(0.56, 0.06, 0.05), _IRON)
+	_box(node, Vector3(0, 0.34, 1.04), Vector3(1.04, 0.14, 0.36), _STONE_DARK)
+	# SLIT WINDOWS: recessed dark openings with stone sills on both flanks.
+	for sx in [-1.0, 1.0]:
+		_box(node, Vector3(sx * 0.865, 1.68, 0), Vector3(0.06, 0.72, 0.32), _IRON)
+		_sill(node, sx, 2.08)
+		_sill(node, sx, 1.28, true)
+		for sz in [-1.0, 1.0]:
+			_box(node, Vector3(sx * 0.875, 1.68, sz * 0.22), Vector3(0.08, 0.82, 0.08), _STONE_DARK)
+	# KEEPER'S LADDER: iron rails and rungs up the seaward back face.
+	for sx in [0.26, 0.66]:
+		_box(node, Vector3(sx, 2.25, -0.9), Vector3(0.05, 3.3, 0.05), _IRON)
+	for i in range(9):
+		_box(node, Vector3(0.46, 0.76 + float(i) * 0.36, -0.9), Vector3(0.44, 0.045, 0.06), _IRON)
+	# THE GALLERY: a timber deck on four stone corbels with a low post-and-
+	# rail balustrade around the lantern room.
+	_box(node, Vector3(0, 3.96, 0), Vector3(2.72, 0.14, 2.72), _TIMBER)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_box(node, Vector3(sx * 1.06, 3.78, sz * 1.06), Vector3(0.28, 0.3, 0.28), _STONE_DARK)
+	var rail_pts: Array = [
+		Vector3(1.3, 0, 1.3), Vector3(-1.3, 0, 1.3), Vector3(1.3, 0, -1.3), Vector3(-1.3, 0, -1.3),
+		Vector3(1.3, 0, 0), Vector3(-1.3, 0, 0), Vector3(0, 0, 1.3), Vector3(0, 0, -1.3)]
+	for p in rail_pts:
+		_box(node, p + Vector3(0, 4.28, 0), Vector3(0.075, 0.5, 0.075), _TIMBER)
+		_box(node, p + Vector3(0, 4.56, 0), Vector3(0.13, 0.06, 0.13), _TIMBER)
+	for sx in [-1.0, 1.0]:
+		_box(node, Vector3(0, 4.5, sx * 1.3), Vector3(2.63, 0.065, 0.075), _TIMBER)
+		_box(node, Vector3(sx * 1.3, 4.5, 0), Vector3(0.075, 0.065, 2.63), _TIMBER)
+		_box(node, Vector3(0, 4.26, sx * 1.3), Vector3(2.63, 0.05, 0.06), _TIMBER)
+		_box(node, Vector3(sx * 1.3, 4.26, 0), Vector3(0.06, 0.05, 2.63), _TIMBER)
 	# THE CAGE: four slim posts + cap plate + the amber lamp under it.
 	for corner in [Vector3(1.0, 4.0, 1.0), Vector3(-1.0, 4.0, 1.0), Vector3(1.0, 4.0, -1.0), Vector3(-1.0, 4.0, -1.0)]:
 		_box(node, corner + Vector3(0, 0.4, 0), Vector3(0.14, 0.8, 0.14), _STONE)
@@ -111,6 +151,14 @@ static func build_pier_beacon(parent: Node3D, planet_radius: float, surface_lift
 	_box(node, Vector3(0, 4.98, 0), Vector3(0.34, 0.2, 0.34), _FINIAL)
 	for e in [Vector3(1.0, 0, 0), Vector3(-1.0, 0, 0), Vector3(0, 0, 1.0), Vector3(0, 0, -1.0)]:
 		_box(node, e * 1.08 + Vector3(0, 4.4, 0), Vector3(0.08 if absf(e.x) < 0.5 else 0.12, 0.08, 0.12 if absf(e.x) < 0.5 else 0.08), _FINIAL)
+	# THE CROWN: stepped stone spire over the gold cap, topped with a slim
+	# finial rod and ball (top stays inside BEACON_TOTAL_H).
+	_box(node, Vector3(0, 5.1, 0), Vector3(2.08, 0.16, 2.08), _STONE_DARK)
+	_box(node, Vector3(0, 5.26, 0), Vector3(1.5, 0.14, 1.5), _STONE_DARK)
+	_box(node, Vector3(0, 5.4, 0), Vector3(0.95, 0.14, 0.95), _STONE)
+	_box(node, Vector3(0, 5.52, 0), Vector3(0.5, 0.14, 0.5), _STONE)
+	_box(node, Vector3(0, 5.78, 0), Vector3(0.12, 0.42, 0.12), _FINIAL)
+	_box(node, Vector3(0, 6.02, 0), Vector3(0.22, 0.22, 0.22), _FINIAL)
 	var lamp := _lamp(node, Vector3(0, 4.35, 0), 0.34)
 	node.set_meta("lamp", lamp.material_override)
 	node.set_meta("halo", _halo(node, Vector3(0, 4.35, 0)))
@@ -263,6 +311,13 @@ static func _box(parent: Node3D, pos: Vector3, size: Vector3, mat: Material) -> 
 	return mi
 
 
+## The stone sill/lintel pair around a flank slit window.
+static func _sill(parent: Node3D, sx: float, y: float, lower: bool = false) -> void:
+	_box(parent, Vector3(sx * 0.885, y, 0), Vector3(0.1, 0.1, 0.5), _STONE_DARK)
+	if not lower:
+		_box(parent, Vector3(sx * 0.895, y + 0.06, 0), Vector3(0.13, 0.06, 0.58), _STONE)
+
+
 static func _lamp(parent: Node3D, pos: Vector3, radius: float) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var mesh := SphereMesh.new()
@@ -279,6 +334,8 @@ static func _lamp(parent: Node3D, pos: Vector3, radius: float) -> MeshInstance3D
 # lamp law the ferry lantern already set.
 static var _STONE: StandardMaterial3D = _make_mat(Color(0.42, 0.48, 0.45), 0.95, "stone", 1.6)
 static var _STONE_DARK: StandardMaterial3D = _make_mat(Color(0.32, 0.37, 0.35), 0.95, "stone", 1.4)
+static var _TIMBER: StandardMaterial3D = _make_mat(Color(0.38, 0.27, 0.17), 0.9, "wood", 0.9)
+static var _IRON: StandardMaterial3D = _make_mat(Color(0.24, 0.25, 0.27), 0.55)
 static var _FINIAL: StandardMaterial3D = _make_mat(Color(0.85, 0.70, 0.30), 0.5)
 static var _LAMP: StandardMaterial3D = _make_lamp()
 

@@ -109,6 +109,14 @@ The dictionary keeps the old keys and adds two:
 default to `splat2 = Vector2(0, 0)`, `tint = Color(1, 1, 1, 0)` so a
 provider with an old law still draws.
 
+Round 9 visual-only biome law additions: altitude rock exposure above
+`ROCKLINE_H_MIN` (190 m) through `ROCKLINE_H_FULL` (300 m) with seeded
+outcrop patches pulling grass/dirt/sand toward rock and adding scree
+(spawn apron and ocean bed exempt); low-frequency macro tint patches
+warm/cool and dry/wet the biome tint inside the existing clamp band.
+Walk-law values and the single `snow_cover` law are unchanged; gate
+`probe_biome_skin` pins the new behavior.
+
 ### 3.4 Shader (terrain_splat.gdshader)
 
 - Reads the channels above; layers: grass, dirt, rock, sand, litter,
@@ -125,6 +133,10 @@ provider with an old law still draws.
   near-constant (no region-wide phase switching), rock walls use the
   same break, and the slow colour fields ride a rotated frame with
   non-integer tile multiples, so the 6 m lattice never reads as a grid.
+- Round 9 procedural polish (no new samplers): `u_strata_tint` warm/cool
+  mineral banding on steep rock, `u_snow_sparkle` noise-based snow glints
+  and roughness variation, `u_wet_sheen` soft wet-ground specular lift
+  driven by `v_tint.a`.
 - Layer normals (`<slot>_n.png`) are sampled only when
   `u_layer_normals > 0.001` (HIGH tier), faded with `u_detail_fade_m`.
 - Uniforms are bound in `GlobeClipmap._skin_material()`; tier values:
@@ -167,12 +179,16 @@ push/pop bypass.
 - One spatial shader for the global shell and the clipmap's local sea
   sheets. Compatibility/WebGL2 safe: no depth or screen textures.
 - Vertex: gentle swell on local sheets only (`u_local_sheet > 0.5`).
-- Fragment: two scrolling ripple normal fields in planet-relative
-  meters; Fresnel mix of `shallow_color` and `deep_color`; sky tint
-  toward `sky_color` at grazing angles; sun glint from `sun_dir` and
-  `sun_color`; depth from vertex `COLOR.a` (0 = shore, 1 = deep: 2 m
-  saturates); a foam band where depth is near 0, broken by a noise
-  field and the TIME-driven wave; alpha from `u_alpha` (authored look).
+- Fragment: round 9 adds a third TIME-scrolled ripple train, a
+  distance-faded near-field detail wave, shallow-water shimmer, finer
+  sun-glint sparkle, and a pulsing swash foam band with a moving lip
+  (`u_foam_pulse`, `u_wave_detail`, bound by `WaterKit` and inherited by
+  the local sea sheets through `SEA_LOOK_UNIFORMS`). Fresnel mix of
+  `shallow_color` and `deep_color`; sky tint toward `sky_color` at
+  grazing angles; sun glint from `sun_dir` and `sun_color`; depth from
+  vertex `COLOR.a` (0 = shore, 1 = deep: 2 m saturates); a foam band
+  where depth is near 0, broken by a noise field and the TIME-driven
+  wave; alpha from `u_alpha` (authored look).
 - The global shell (`WaterKit.build_sea_shell`, style `"shader": true`)
   uses it with vertex COLOR absent (reads white = deep). The clipmap's
   detail sea sheet writes `COLOR = (1, 1, 1, clamp(depth_m / 2.0, 0, 1))`
@@ -201,6 +217,17 @@ push/pop bypass.
   counts, seat law and near/far promotion.
 - Gate: `test_foliage_look` pins the wind shader source and the blade
   mesh vertex count.
+- Round 9 flora/prop additions: decorative `KIND_LOG`, `KIND_REED` and
+  `KIND_STUMP` batched detail kinds (non-harvestable), near-tree root
+  buttresses and branch forks, per-tree canopy hue variation, seeded
+  rock tilt/non-uniform scale and moist-biome moss caps on boulders;
+  gate `test_prop_flora_aaa` plus the existing batch/ground gates.
+- Round 9 models/water preview pass: harbor pier rope rails/davit/cargo,
+  stone-and-timber pier beacon, ferry hull/rig dress, and capitol/pans
+  monolith architectural detail; cove dusk capture
+  `game/captures/agent/see_b2_p9_cove_dusk_001.png` shows the live sun
+  glint on the west side of the view (noon capture puts it east), so the
+  in-place sun update follows the day clock.
 
 ## 4. Lane ownership (no lane edits another lane's files)
 

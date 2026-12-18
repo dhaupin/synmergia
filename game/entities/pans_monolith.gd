@@ -7,7 +7,7 @@
 ##     bearing on its outer bank), lifted by the SAME frame every
 ##     authored install rides (planet_radius + tile lift +
 ##     walk_surface_h);
-##   - the obelisk is plain authored boxes/prisms in a SUNBAKED
+##   - the obelisk is plain authored boxes/prisms/frustums in a SUNBAKED
 ##     palette (pale sandstone + scorched bronze), the desert's
 ##     honest dialect;
 ##   - two mooring posts on the seaward flank mark the berth the
@@ -25,6 +25,14 @@ const PropCollider = preload("res://entities/prop_collider.gd")
 # obelisk's bank (small rotations around the south axis read the
 # same tangent dialect the capitol pier steps use).
 const PAN_MOOR_STEP: float = 0.004
+
+# The tapered shaft envelope: base sits in the pedestal, crown meets
+# the bronze capstone. One owner for the taper so bands, glyphs and the
+# collider all read the same silhouette.
+const SHAFT_BASE_Y: float = 1.35
+const SHAFT_TOP_Y: float = 14.9
+const SHAFT_BASE_W: float = 2.6
+const SHAFT_TOP_W: float = 1.6
 
 
 static func build(parent: Node3D, planet_radius: float, surface_lift: float,
@@ -47,21 +55,32 @@ static func build(parent: Node3D, planet_radius: float, surface_lift: float,
 
 	## THE PLINTH: a broad sun-baked step, half-sunk in the pan (the
 	## climbing bank's first hold).
-	_box(pans, Vector3(0, 0.5, 0), Vector3(6.4, 1.0, 6.4), _SAND)
-	## THE OBELISK: the desert's own marker -- a tall tapered shaft,
-	## 15 m, its band rows carved with the salt-wind cuts.
-	_box(pans, Vector3(0, 8.2, 0), Vector3(2.2, 13.4, 2.2), _SANDCUT)
-	for row in range(4):
-		_box(pans, Vector3(0, 2.6 + 3.1 * float(row), 0), \
-			Vector3(2.3, 0.20, 2.3), _SCORCH)
-	## THE CAPSTONE: a low prism crowning the shaft (Concord capsule).
-	_prism(pans, Vector3(0, 15.2, 0), Vector3(3.0, 1.3, 3.0), _BRONZE)
+	var plinth := _box(pans, Vector3(0, 0.5, 0), Vector3(6.4, 1.0, 6.4), _SAND)
+	## THE OBELISK: the desert's own marker -- a tapered shaft, 13.55 m
+	## tall, its band rows carved with the salt-wind cuts.
+	var shaft := _frustum(pans, Vector3(0, (SHAFT_BASE_Y + SHAFT_TOP_Y) * 0.5, 0),
+		SHAFT_TOP_Y - SHAFT_BASE_Y, SHAFT_BASE_W, SHAFT_TOP_W, _SANDCUT)
+	## THE CAPSTONE: a low bronze prism crowning the shaft (Concord capsule).
+	var capstone := _prism(pans, Vector3(0, 15.2, 0), Vector3(3.0, 1.3, 3.0), _BRONZE)
+	_pans_detail(plinth, shaft, capstone)
 	## THE GUIDESTONES: two squat cairns flanking the approach arc
 	## (the cartway's dyslexic cousins -- the pans is far country).
 	for side in [-1.0, 1.0]:
-		_box(pans, Vector3(side * 4.2, 0.75, 3.0), Vector3(1.1, 1.5, 1.1), _SAND)
-		_pole(pans, Vector3(side * 4.2, 2.2, 3.0), 2.4)
-		_box(pans, Vector3(side * 4.2, 2.9, 3.0), Vector3(0.7, 0.5, 0.05), _SCORCH)
+		var guide := _box(pans, Vector3(side * 4.2, 0.75, 3.0), Vector3(1.1, 1.5, 1.1), _SAND)
+		_box(guide, Vector3(0, -0.66, 0), Vector3(1.28, 0.18, 1.28), _SANDCUT)
+		_box(guide, Vector3(0, 0.77, 0), Vector3(1.2, 0.14, 1.2), _SANDCUT)
+		for gs in [-1.0, 1.0]:
+			_box(guide, Vector3(gs * 0.56, 0.10, 0), Vector3(0.04, 0.46, 0.32), _SCORCH)
+			_box(guide, Vector3(gs * 0.56, 0.40, 0), Vector3(0.04, 0.08, 0.46), _GLOW)
+			_box(guide, Vector3(0, 0.10, gs * 0.56), Vector3(0.32, 0.46, 0.04), _SCORCH)
+			_box(guide, Vector3(0, 0.40, gs * 0.56), Vector3(0.46, 0.08, 0.04), _GLOW)
+		var pole := _pole(pans, Vector3(side * 4.2, 2.2, 3.0), 2.4)
+		_sphere(pole, Vector3(0, 1.31, 0), 0.13, _BRONZE)
+		_cyl(pole, Vector3(0, 0.98, 0), 0.11, 0.08, _BRONZE)
+		var banner := _box(pans, Vector3(side * 4.2, 2.9, 3.0), Vector3(0.7, 0.5, 0.05), _SCORCH)
+		_box(banner, Vector3(0, -0.19, 0), Vector3(0.74, 0.07, 0.07), _BRONZE)
+		for bz in [-1.0, 1.0]:
+			_rot_cyl(banner, Vector3(0, 0.02, bz * 0.04), 0.12, 0.03, _BRONZE, Vector3(PI / 2.0, 0, 0))
 	## THE MOORING FLANK: two heavy posts + a stone bitt on the
 	## seaward side -- the Pans Runner's lines. The berthing dir is
 	## the obelisk's bearing rotated a step seaward (PAN_MOOR_STEP)
@@ -76,11 +95,101 @@ static func build(parent: Node3D, planet_radius: float, surface_lift: float,
 	moor.basis = Basis(med, moor_dir, med.cross(moor_dir).normalized())
 	pans.add_child(moor)
 	for side in [-1.0, 1.0]:
-		_pole(moor, Vector3(side * 1.3, 1.0, 0), 2.6)
+		var moor_pole := _pole(moor, Vector3(side * 1.3, 1.0, 0), 2.6)
+		_sphere(moor_pole, Vector3(0, 1.42, 0), 0.14, _BRONZE)
+		_torus(moor_pole, Vector3(0, 0.22, 0), 0.1, 0.2, _ROPE)
+		_torus(moor_pole, Vector3(0, 0.33, 0), 0.1, 0.19, _ROPE)
 	_box(moor, Vector3(0, 0.4, 0), Vector3(2.0, 0.5, 2.0), _SAND)
+	_box(moor, Vector3(0, 0.66, 0), Vector3(2.08, 0.08, 2.08), _SCORCH)
 
 	PropCollider.attach(pans)
 	return pans
+
+
+## The obelisk's half-width at a world height: the one taper read by the
+## bands, the carved glyph registers and the sun discs.
+static func _shaft_half_world(y: float) -> float:
+	var f: float = clampf((y - SHAFT_BASE_Y) / (SHAFT_TOP_Y - SHAFT_BASE_Y), 0.0, 1.0)
+	return lerpf(SHAFT_BASE_W, SHAFT_TOP_W, f) * 0.5
+
+
+## The obelisk dress: stepped plinth with braziers and sun inlays, tapered
+## base pedestal and band rows, ember glyph registers, bronze sun discs,
+## and the capped crown with a glowing sun orb. Every piece is a child of
+## the existing plinth/shaft/capstone node, so the pans root's child roster
+## stays as authored.
+static func _pans_detail(plinth: Node3D, shaft: Node3D, capstone: Node3D) -> void:
+	# --- PLINTH: lower skirt, crown step, sun inlay, processional steps ---
+	_box(plinth, Vector3(0, -0.34, 0), Vector3(7.2, 0.32, 7.2), _SANDCUT)
+	_box(plinth, Vector3(0, 0.61, 0), Vector3(4.4, 0.22, 4.4), _SANDCUT)
+	for sz in [-1.0, 1.0]:
+		_box(plinth, Vector3(0, 0.30, sz * 3.22), Vector3(3.9, 0.12, 0.06), _SCORCH)
+		_box(plinth, Vector3(0, 0.30, sz * 3.255), Vector3(3.0, 0.05, 0.035), _GLOW)
+	for sx in [-1.0, 1.0]:
+		_box(plinth, Vector3(sx * 3.22, 0.30, 0), Vector3(0.06, 0.12, 3.9), _SCORCH)
+		_box(plinth, Vector3(sx * 3.255, 0.30, 0), Vector3(0.035, 0.05, 3.0), _GLOW)
+	for sz in [-1.0, 1.0]:
+		_box(plinth, Vector3(0, -0.08, sz * 3.55), Vector3(3.2, 0.18, 0.62), _SANDCUT)
+		_box(plinth, Vector3(0, -0.24, sz * 3.85), Vector3(3.8, 0.18, 0.62), _SANDCUT)
+		_box(plinth, Vector3(0, -0.15, sz * 4.14), Vector3(3.8, 0.03, 0.04), _BRONZE)
+	# Base pedestal: fills the shaft foot and seats it on the plinth.
+	_box(plinth, Vector3(0, 0.90, 0), Vector3(3.2, 0.48, 3.2), _SANDCUT)
+	_box(plinth, Vector3(0, 1.08, 0), Vector3(3.28, 0.12, 3.28), _BRONZE)
+	for sz in [-1.0, 1.0]:
+		_box(plinth, Vector3(0, 0.90, sz * 1.615), Vector3(1.5, 0.08, 0.04), _GLOW)
+	for sx in [-1.0, 1.0]:
+		_box(plinth, Vector3(sx * 1.615, 0.90, 0), Vector3(0.04, 0.08, 1.5), _GLOW)
+	# Corner braziers on the plinth crown.
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_box(plinth, Vector3(sx * 2.75, 0.75, sz * 2.75), Vector3(0.5, 0.5, 0.5), _SANDCUT)
+			_box(plinth, Vector3(sx * 2.75, 0.82, sz * 2.75), Vector3(0.56, 0.1, 0.56), _BRONZE)
+			_cyl(plinth, Vector3(sx * 2.75, 1.05, sz * 2.75), 0.28, 0.12, _BRONZE)
+			_sphere(plinth, Vector3(sx * 2.75, 1.15, sz * 2.75), 0.17, _GLOW)
+	# --- SHAFT: band rows, ember glyph registers, bronze sun discs ---
+	for y in [2.6, 5.7, 8.8, 11.9]:
+		var hw: float = _shaft_half_world(y)
+		_box(shaft, Vector3(0, y - 8.125, 0), Vector3(hw * 2.0 + 0.12, 0.20, hw * 2.0 + 0.12), _SCORCH)
+	for y in [1.78, 14.44]:
+		var hb: float = _shaft_half_world(y)
+		_box(shaft, Vector3(0, y - 8.125, 0), Vector3(hb * 2.0 + 0.12, 0.12, hb * 2.0 + 0.12), _BRONZE)
+	for sz in [-1.0, 1.0]:
+		for y in [4.15, 7.25, 13.0]:
+			var ly: float = y - 8.125
+			var off: float = _shaft_half_world(y) + 0.025
+			_box(shaft, Vector3(0, ly, sz * off), Vector3(0.14, 1.2, 0.06), _GLOW)
+			for sx in [-1.0, 1.0]:
+				_box(shaft, Vector3(sx * 0.36, ly, sz * off), Vector3(0.07, 0.7, 0.06), _GLOW)
+				_box(shaft, Vector3(sx * 0.36, ly + 0.42, sz * off), Vector3(0.22, 0.06, 0.06), _GLOW)
+				_box(shaft, Vector3(sx * 0.36, ly - 0.42, sz * off), Vector3(0.22, 0.06, 0.06), _GLOW)
+	for sx in [-1.0, 1.0]:
+		for y in [4.15, 7.25, 13.0]:
+			var ly2: float = y - 8.125
+			var off2: float = _shaft_half_world(y) + 0.025
+			_box(shaft, Vector3(sx * off2, ly2, 0), Vector3(0.06, 1.2, 0.14), _GLOW)
+			for sz in [-1.0, 1.0]:
+				_box(shaft, Vector3(sx * off2, ly2, sz * 0.36), Vector3(0.06, 0.7, 0.07), _GLOW)
+				_box(shaft, Vector3(sx * off2, ly2 + 0.42, sz * 0.36), Vector3(0.06, 0.06, 0.22), _GLOW)
+				_box(shaft, Vector3(sx * off2, ly2 - 0.42, sz * 0.36), Vector3(0.06, 0.06, 0.22), _GLOW)
+	# Bronze sun discs set into the third register on all four faces.
+	for sz in [-1.0, 1.0]:
+		var d_off: float = _shaft_half_world(10.2) + 0.04
+		_rot_cyl(shaft, Vector3(0, 10.2 - 8.125, sz * d_off), 0.34, 0.10, _BRONZE, Vector3(PI / 2.0, 0, 0))
+		_rot_cyl(shaft, Vector3(0, 10.2 - 8.125, sz * (d_off + 0.055)), 0.17, 0.04, _GLOW, Vector3(PI / 2.0, 0, 0))
+	for sx in [-1.0, 1.0]:
+		var d_off2: float = _shaft_half_world(10.2) + 0.04
+		_rot_cyl(shaft, Vector3(sx * d_off2, 10.2 - 8.125, 0), 0.34, 0.10, _BRONZE, Vector3(0, 0, PI / 2.0))
+		_rot_cyl(shaft, Vector3(sx * (d_off2 + 0.055), 10.2 - 8.125, 0), 0.17, 0.04, _GLOW, Vector3(0, 0, PI / 2.0))
+	# --- CAPSTONE: stone collar, ridge, corner spires, sun orb and halo ---
+	_box(capstone, Vector3(0, -0.60, 0), Vector3(3.2, 0.16, 3.2), _SANDCUT)
+	_box(capstone, Vector3(0, 0.68, 0), Vector3(0.18, 0.12, 2.9), _SCORCH)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_box(capstone, Vector3(sx * 1.16, -0.44, sz * 1.16), Vector3(0.24, 0.5, 0.24), _SANDCUT)
+			_prism(capstone, Vector3(sx * 1.16, -0.09, sz * 1.16), Vector3(0.30, 0.30, 0.30), _BRONZE)
+	_box(capstone, Vector3(0, 0.78, 0), Vector3(0.16, 0.26, 0.16), _SCORCH)
+	_sphere(capstone, Vector3(0, 1.05, 0), 0.24, _GLOW)
+	_torus(capstone, Vector3(0, 1.05, 0), 0.30, 0.42, _BRONZE)
 
 
 static func _box(parent: Node3D, pos: Vector3, size: Vector3, mat: Material) -> MeshInstance3D:
@@ -105,7 +214,101 @@ static func _prism(parent: Node3D, pos: Vector3, size: Vector3, mat: Material) -
 	return mi
 
 
-static func _pole(parent: Node3D, pos: Vector3, height: float) -> void:
+## A four-sided tapered obelisk shaft: a truncated square pyramid with
+## flat-shaded faces (no smooth normals, no diagonal shading seam).
+static func _frustum(parent: Node3D, pos: Vector3, height: float,
+		bottom_w: float, top_w: float, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = _frustum_mesh(height, bottom_w, top_w)
+	mi.material_override = mat
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+
+static func _frustum_mesh(height: float, bottom_w: float, top_w: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var y0: float = -height * 0.5
+	var y1: float = height * 0.5
+	var b: float = bottom_w * 0.5
+	var t: float = top_w * 0.5
+	var tc: Array = [
+		Vector3(-t, y1, t), Vector3(t, y1, t),
+		Vector3(t, y1, -t), Vector3(-t, y1, -t),
+	]
+	var bc: Array = [
+		Vector3(-b, y0, b), Vector3(b, y0, b),
+		Vector3(b, y0, -b), Vector3(-b, y0, -b),
+	]
+	for i in range(4):
+		var j: int = (i + 1) % 4
+		_tri(st, tc[i], bc[j], bc[i])
+		_tri(st, tc[i], tc[j], bc[j])
+	var top_c := Vector3(0, y1, 0)
+	for i in range(4):
+		var j2: int = (i + 1) % 4
+		_tri(st, top_c, tc[j2], tc[i])
+	st.index()
+	return st.commit()
+
+
+static func _tri(st: SurfaceTool, p0: Vector3, p1: Vector3, p2: Vector3) -> void:
+	var n: Vector3 = (p2 - p0).cross(p1 - p0).normalized()
+	for p in [p0, p1, p2]:
+		st.set_normal(n)
+		st.add_vertex(p)
+
+
+static func _cyl(parent: Node3D, pos: Vector3, radius: float, height: float, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = height
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+
+static func _rot_cyl(parent: Node3D, pos: Vector3, radius: float, height: float,
+		mat: Material, rot: Vector3) -> MeshInstance3D:
+	var mi := _cyl(parent, pos, radius, height, mat)
+	mi.rotation = rot
+	return mi
+
+
+static func _sphere(parent: Node3D, pos: Vector3, radius: float, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius * 2.0
+	mesh.radial_segments = 12
+	mesh.rings = 6
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+
+static func _torus(parent: Node3D, pos: Vector3, inner: float, outer: float, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var mesh := TorusMesh.new()
+	mesh.inner_radius = inner
+	mesh.outer_radius = outer
+	mesh.rings = 16
+	mesh.ring_segments = 10
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+
+static func _pole(parent: Node3D, pos: Vector3, height: float) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var mesh := CylinderMesh.new()
 	mesh.top_radius = 0.08
@@ -115,20 +318,34 @@ static func _pole(parent: Node3D, pos: Vector3, height: float) -> void:
 	mi.material_override = _TIMBER
 	mi.position = pos
 	parent.add_child(mi)
+	return mi
 
 
 ## The sunbaked palette: pale bank sand, a wind-cut obelisk face,
-## scorched banding, dry timber, and flake bronze (the Concord's
-## marker metal -- the same tint family the capitol bands read).
+## scorched banding, dry timber, rope, flake bronze (the Concord's
+## marker metal -- the same tint family the capitol bands read), and
+## the warm ember glow of the sun discs and braziers.
 static var _SAND: StandardMaterial3D = _make_mat(Color(0.78, 0.70, 0.52))
 static var _SANDCUT: StandardMaterial3D = _make_mat(Color(0.72, 0.62, 0.44))
 static var _SCORCH: StandardMaterial3D = _make_mat(Color(0.42, 0.34, 0.30))
 static var _BRONZE: StandardMaterial3D = _make_mat(Color(0.60, 0.42, 0.22))
 static var _TIMBER: StandardMaterial3D = _make_mat(Color(0.40, 0.27, 0.16))
+static var _ROPE: StandardMaterial3D = _make_mat(Color(0.58, 0.50, 0.34))
+static var _GLOW: StandardMaterial3D = _make_glow(Color(0.95, 0.72, 0.36), Color(1.0, 0.62, 0.24), 0.9)
 
 
 static func _make_mat(c: Color) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
 	m.roughness = 0.9
+	return m
+
+
+static func _make_glow(c: Color, emission: Color, energy: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = 0.6
+	m.emission_enabled = true
+	m.emission = emission
+	m.emission_energy_multiplier = energy
 	return m

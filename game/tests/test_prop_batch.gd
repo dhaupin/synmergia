@@ -29,7 +29,7 @@ const RADIUS: float = 20000.0
 const LIFT: float = 0.52
 
 const DETAIL_PREFIXES: Array = ["Flower", "Mushroom", "Mycelium", "Shell", "Wrack",
-	"Cattail", "Bush", "Ore", "Cactus", "Fern"]
+	"Cattail", "Bush", "Ore", "Cactus", "Fern", "Log", "Reed", "Stump"]
 
 var _fails: int = 0
 
@@ -223,6 +223,16 @@ func _expected_parts(data: Dictionary) -> Dictionary:
 					want["CactusArm"] = int(want.get("CactusArm", 0)) + arms
 			PropLayer.KIND_FERN:
 				want["Fern"] = int(want.get("Fern", 0)) + int(rec.get("fronds", 5))
+			PropLayer.KIND_LOG:
+				want["Log"] = int(want.get("Log", 0)) + 1
+				want["LogMoss"] = int(want.get("LogMoss", 0)) + 1
+			PropLayer.KIND_REED:
+				var reed_n: int = int(rec.get("n", 3))
+				want["Reed"] = int(want.get("Reed", 0)) + reed_n
+				want["ReedHead"] = int(want.get("ReedHead", 0)) + reed_n
+			PropLayer.KIND_STUMP:
+				want["Stump"] = int(want.get("Stump", 0)) + 1
+				want["StumpTop"] = int(want.get("StumpTop", 0)) + 1
 	return want
 
 

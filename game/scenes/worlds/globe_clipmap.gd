@@ -253,7 +253,8 @@ func push_sea_sun(sun_dir: Vector3) -> bool:
 ## shell look (or no shader file) falls back to the look as handed in.
 const SEA_WATER_SHADER_PATH := "res://data/shaders/sea_water.gdshader"
 const SEA_LOOK_UNIFORMS: Array = ["shallow_color", "deep_color", "sky_color", "foam_color",
-	"sun_color", "sun_dir", "u_alpha", "u_wave_scale", "u_foam_width", "u_wave_strength"]
+	"sun_color", "sun_dir", "u_alpha", "u_wave_scale", "u_foam_width", "u_foam_pulse",
+	"u_wave_detail", "u_wave_strength"]
 var _sea_sheet_mat: ShaderMaterial = null
 var _sea_sheet_look: Material = null
 

@@ -647,6 +647,17 @@ static func _build_harbor_dock(root: Node3D) -> void:
 	_box(root, Vector3(0, 2.16, sz0 + 1.35), Vector3(1.1, 0.14, 0.16), _TIMBER)
 	_box(root, Vector3(0.32, 1.15, sz0 + 1.4), Vector3(0.06, 0.18, 0.05), _IRON)
 	_window(root, Vector3(-0.95, 1.85, sz0 + 1.31), Vector3(0.72, 0.72, 0.1), Vector3(0, 0, 1))
+	# Hanging harbor sign over the goods-shed door: iron bracket, two chains
+	# and a plank board (the goods shed's mark, readable from the pier).
+	_box(root, Vector3(0, 2.96, sz0 + 1.56), Vector3(0.06, 0.06, 0.62), _IRON)
+	_box(root, Vector3(0, 2.82, sz0 + 1.27), Vector3(0.06, 0.34, 0.06), _IRON)
+	for sx in [-1.0, 1.0]:
+		_box(root, Vector3(sx * 0.3, 2.78, sz0 + 1.68), Vector3(0.035, 0.26, 0.035), _IRON)
+	_box(root, Vector3(0, 2.46, sz0 + 1.68), Vector3(0.86, 0.42, 0.07), _CRATE)
+	_box(root, Vector3(0, 2.69, sz0 + 1.7), Vector3(0.92, 0.055, 0.09), _IRON)
+	_box(root, Vector3(0, 2.23, sz0 + 1.7), Vector3(0.92, 0.055, 0.09), _IRON)
+	for sx in [-1.0, 1.0]:
+		_box(root, Vector3(sx * 0.45, 2.46, sz0 + 1.7), Vector3(0.05, 0.42, 0.09), _IRON)
 	# Mooring posts and bollards along the pier.
 	_pole_at(root, Vector3(-1.2, 0.55, 4.6))
 	_pole_at(root, Vector3(1.1, 0.55, 6.9))
@@ -690,6 +701,25 @@ static func _build_harbor_dock(root: Node3D) -> void:
 	head_lamp.shadow_enabled = false
 	head_lamp.position = Vector3(1.0, 2.0, 36.2)
 	root.add_child(head_lamp)
+	# Pier-head cargo and coiled lines: the landing reads as a working quay,
+	# with the cargo stacked against the outboard corners clear of the walk.
+	_crate(root, Vector3(-1.02, 0.67, 36.05))
+	_crate(root, Vector3(-0.96, 1.32, 36.02))
+	_barrel(root, Vector3(0.86, 0.64, 34.05), 0.28, 0.68)
+	_rope_coil(root, Vector3(0.9, 0.34, 35.86), 0.26)
+	_rope_coil(root, Vector3(-0.95, 0.34, 33.98), 0.22)
+	_rope_coil(root, Vector3(-0.64, 0.34, 3.68), 0.2)
+	# A small timber davit at the head's seaward corner: post, canted boom,
+	# iron sheave and a rope lowering a crate over the water.
+	_box(root, Vector3(-1.4, 1.56, 36.18), Vector3(0.16, 2.5, 0.16), _TIMBER)
+	_box(root, Vector3(-1.4, 0.38, 36.18), Vector3(0.36, 0.12, 0.36), _IRON)
+	_box(root, Vector3(-1.4, 2.68, 36.18), Vector3(0.26, 0.14, 0.26), _IRON)
+	_span(root, Vector3(-1.4, 2.72, 36.18), Vector3(-2.32, 2.98, 36.38), 0.11, _TIMBER)
+	_span(root, Vector3(-1.4, 1.86, 36.18), Vector3(-1.98, 2.78, 36.3), 0.075, _TIMBER)
+	_wheel(root, Vector3(-2.3, 2.92, 36.38), 0.15, _IRON)
+	_span(root, Vector3(-2.32, 2.82, 36.38), Vector3(-2.32, 1.08, 36.38), 0.035, _ROPE)
+	_box(root, Vector3(-2.32, 1.0, 36.38), Vector3(0.12, 0.08, 0.12), _IRON)
+	_crate(root, Vector3(-2.32, 0.6, 36.38))
 
 
 static func _box(parent: Node3D, pos: Vector3, size: Vector3, mat: Material) -> MeshInstance3D:
@@ -778,6 +808,59 @@ static func _crate(parent: Node3D, pos: Vector3) -> void:
 	_box(parent, pos, Vector3(0.7, 0.7, 0.7), _CRATE)
 
 
+## A thin timber/rope span between two points of the same parent frame.
+static func _span(parent: Node3D, from: Vector3, to: Vector3, thickness: float, mat: Material) -> MeshInstance3D:
+	var mid: Vector3 = (from + to) * 0.5
+	var delta: Vector3 = to - from
+	var length: float = maxf(delta.length(), 0.01)
+	var dir: Vector3 = delta / length
+	var hint: Vector3 = Vector3.UP
+	if absf(dir.dot(hint)) > 0.99:
+		hint = Vector3.RIGHT
+	var mi := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(thickness, thickness, length)
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.layers = BodyFinish.BODY_LAYER
+	mi.transform = Transform3D(Basis.looking_at(dir, hint), mid)
+	parent.add_child(mi)
+	return mi
+
+
+## A flat iron pulley wheel lying in the vertical plane (crane sheave).
+static func _wheel(parent: Node3D, pos: Vector3, radius: float, mat: Material) -> void:
+	var mi := MeshInstance3D.new()
+	var mesh := TorusMesh.new()
+	mesh.inner_radius = radius - 0.045
+	mesh.outer_radius = radius
+	mesh.rings = 14
+	mesh.ring_segments = 8
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.layers = BodyFinish.BODY_LAYER
+	mi.position = pos
+	mi.rotation.y = PI * 0.5
+	parent.add_child(mi)
+
+
+## A horizontal rope ring (coiled mooring line) on a deck.
+static func _rope_coil(parent: Node3D, pos: Vector3, radius: float = 0.28) -> void:
+	for i in range(3):
+		var mi := MeshInstance3D.new()
+		var mesh := TorusMesh.new()
+		mesh.inner_radius = radius - 0.06
+		mesh.outer_radius = radius
+		mesh.rings = 14
+		mesh.ring_segments = 8
+		mi.mesh = mesh
+		mi.material_override = _ROPE
+		mi.layers = BodyFinish.BODY_LAYER
+		mi.position = pos + Vector3(0.0, float(i) * 0.045, 0.0)
+		mi.scale = Vector3.ONE * (1.0 - float(i) * 0.12)
+		parent.add_child(mi)
+
+
 ## A timber barrel with two iron hoops.
 static func _barrel(parent: Node3D, pos: Vector3, radius: float, height: float) -> void:
 	var mi := MeshInstance3D.new()
@@ -840,11 +923,34 @@ static func _pier(parent: Node3D) -> void:
 		for sz in [-1.0, 1.0]:
 			_box(parent, Vector3(sx * 1.35, 0.6, 35.1 + sz * 1.25), Vector3(0.16, 0.7, 0.16), _TIMBER)
 	# Pier posts sink into the water every fourth plank, down to the seabed.
+	# Each piling carries a weather cap above the deck and an iron band at
+	# the waterline so the walk reads as a built pier, not floating timber.
 	z = 8
 	while z <= 64:
 		_box(parent, Vector3(-0.62, -1.2, float(z) * 0.54), Vector3(0.16, 3.6, 0.16), _TIMBER)
 		_box(parent, Vector3(0.62, -1.2, float(z) * 0.54), Vector3(0.16, 3.6, 0.16), _TIMBER)
+		for sx in [-1.0, 1.0]:
+			_box(parent, Vector3(sx * 0.62, 0.67, float(z) * 0.54), Vector3(0.24, 0.12, 0.24), _TIMBER)
+			_box(parent, Vector3(sx * 0.62, 0.38, float(z) * 0.54), Vector3(0.2, 0.07, 0.2), _IRON)
 		z += 4
+	# Rope rails along both sides of the walk: slim posts every 3.5 m with
+	# two sagging hemp lines (decorative only -- the deck wide stays clear).
+	var rail_z0: float = 5.5
+	var rail_z1: float = 33.5
+	for sx in [-1.0, 1.0]:
+		var zp: float = rail_z0
+		while zp <= rail_z1 + 0.01:
+			_box(parent, Vector3(sx * 0.84, 0.68, zp), Vector3(0.07, 0.78, 0.07), _TIMBER)
+			_box(parent, Vector3(sx * 0.84, 1.08, zp), Vector3(0.12, 0.06, 0.12), _TIMBER)
+			zp += 3.5
+		_span(parent, Vector3(sx * 0.84, 0.98, rail_z0), Vector3(sx * 0.84, 0.98, rail_z1), 0.035, _ROPE)
+		_span(parent, Vector3(sx * 0.84, 0.72, rail_z0), Vector3(sx * 0.84, 0.72, rail_z1), 0.035, _ROPE)
+	# Rope fenders along the head landing's outboard faces (the ferry's
+	# rub rail). Thin, so they never hide the deck edge.
+	for sx in [-1.0, 1.0]:
+		_box(parent, Vector3(sx * 1.62, 0.34, 35.1), Vector3(0.08, 0.08, 2.8), _ROPE)
+		for sz in [-1.0, 1.0]:
+			_box(parent, Vector3(sx * 1.62, 0.46, 35.1 + sz * 1.05), Vector3(0.05, 0.28, 0.05), _ROPE)
 	# Head posts: driven from the deck to below the seabed (~2.0 m below
 	# the root at the head) so the landing never floats.
 	for sx in [-1.0, 1.0]:
@@ -933,6 +1039,8 @@ static var _WINDOW: StandardMaterial3D = _make_glow(Color(0.95, 0.78, 0.45), Col
 static var _EMBER: StandardMaterial3D = _make_glow(Color(0.85, 0.38, 0.14), Color(1.0, 0.42, 0.12), 0.8)
 ## The harbor lantern: a small warm lamp.
 static var _LAMP: StandardMaterial3D = _make_glow(Color(1.0, 0.86, 0.55), Color(1.0, 0.8, 0.45), 1.0)
+## Tarred mooring rope: tan hemp, never a painted stripe.
+static var _ROPE: StandardMaterial3D = _make_mat(Color(0.58, 0.50, 0.35), "wood", 0.6, 0.6)
 
 
 static func _make_mat(c: Color, grain: String = "", tile_m: float = 2.0, normal_scale: float = 0.9) -> StandardMaterial3D:

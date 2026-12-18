@@ -29,7 +29,8 @@ const KIND_NAMES := {
 	PropLayer.KIND_SHELL: "shell", PropLayer.KIND_WRACK: "wrack",
 	PropLayer.KIND_CATTAIL: "cattail", PropLayer.KIND_BUSH: "bush",
 	PropLayer.KIND_ORE: "ore", PropLayer.KIND_CACTUS: "cactus",
-	PropLayer.KIND_FERN: "fern",
+	PropLayer.KIND_FERN: "fern", PropLayer.KIND_LOG: "log",
+	PropLayer.KIND_REED: "reed", PropLayer.KIND_STUMP: "stump",
 }
 const FacePatches = preload("res://core/frame/math/icosahedral_faces.gd")
 const PropChunk = preload("res://core/frame/geometry/prop_chunk.gd")

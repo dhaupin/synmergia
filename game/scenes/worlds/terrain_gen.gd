@@ -2048,12 +2048,17 @@ const LAYER_EXTRA_MAX: float = 0.85
 ## The biome tint clamp band (multiplicative rgb around 1.0).
 const TINT_MIN: float = 0.60
 const TINT_MAX: float = 1.35
+## THE ALTITUDE ROCK LINE: the ground sheds turf in seeded outcrop patches
+## above this height above the sea (m), and reads stone at the cap. The
+## spawn apron stays dry-green at any height (the dry boot law).
+const ROCKLINE_H_MIN: float = 190.0
+const ROCKLINE_H_FULL: float = 300.0
 
 
 ## The extra-layer shares at one biome mix (litter, scree), 0..LAYER_EXTRA_MAX
-## together. Scree grows on steep ground; the pair is scaled down together
-## when their sum would pass the cap.
-static func _extra_layer_shares(weights: Dictionary, steep: float) -> Vector2:
+## together. Scree grows on steep ground and high-altitude rock exposure;
+## the pair is scaled down together when their sum would pass the cap.
+static func _extra_layer_shares(weights: Dictionary, steep: float, altitude: float = 0.0) -> Vector2:
 	var l_share: float = 0.0
 	var s_share: float = 0.0
 	for id in weights:
@@ -2065,8 +2070,10 @@ static func _extra_layer_shares(weights: Dictionary, steep: float) -> Vector2:
 		l_share += own * float(LITTER_SHARE.get(int(id), 0.0))
 		s_share += own * float(SCREE_SHARE.get(int(id), 0.0))
 	l_share = clampf(l_share, 0.0, LAYER_EXTRA_MAX)
-	# Broken ground: steep scree slopes shed more loose stone.
+	# Broken ground: steep scree slopes shed more loose stone, and the high
+	# outcrop patches carry broken stone even over turf biomes.
 	s_share *= 1.0 + 0.35 * smoothstep(0.3, 0.8, clampf(steep, 0.0, 1.0))
+	s_share = maxf(s_share, clampf(altitude, 0.0, 1.0) * 0.65)
 	s_share = clampf(s_share, 0.0, LAYER_EXTRA_MAX)
 	var total: float = l_share + s_share
 	if total > LAYER_EXTRA_MAX:
@@ -2094,10 +2101,13 @@ static func biome_tint_from(gs: GroundSample, lift: float, f_rock: float, scree:
 		clampf(base_c.b / luma, TINT_MIN, TINT_MAX))
 	# Crag wobble: gentle warm/cool drift so neighbouring tiles differ.
 	var wob: float = (gs.crag.x - 0.5) * 0.10
+	# Macro patches: the low-frequency crag fields carry broad warm/cool and
+	# dry/wet drift (~30 m) so a large field does not read as one flat hue.
+	var patch: float = (gs.crag.z - 0.5) * 0.20 + (gs.crag.y - 0.5) * 0.05
 	tint = Color(
-		clampf(tint.r * (1.0 + wob), TINT_MIN, TINT_MAX),
-		clampf(tint.g * (1.0 + wob * 0.5), TINT_MIN, TINT_MAX),
-		clampf(tint.b * (1.0 - wob), TINT_MIN, TINT_MAX))
+		clampf(tint.r * (1.0 + wob + patch), TINT_MIN, TINT_MAX),
+		clampf(tint.g * (1.0 + wob * 0.5 + patch * 0.45), TINT_MIN, TINT_MAX),
+		clampf(tint.b * (1.0 - wob - patch * 0.70), TINT_MIN, TINT_MAX))
 	# Rock and scree faces read neutral stone; snow bleaches toward white.
 	var f_stone: float = clampf(scree * 0.6 + f_rock * 0.5, 0.0, 0.8)
 	tint = tint.lerp(Color(1.0, 0.99, 0.97), f_stone)
@@ -2144,6 +2154,19 @@ static func splat_skin_from(gs: GroundSample, world_seed: PackedByteArray, lift:
 	w_dirt *= 1.0 - f_rock
 	w_sand *= 1.0 - f_rock
 	w_rock = w_rock + (1.0 - w_rock) * f_rock
+	# THE ALTITUDE ROCK EXPOSURE: above the rock line the turf gives way to
+	# seeded outcrop patches (the spawn apron is exempt -- dry-green boot).
+	var alt_h: float = maxf(lift - sea, 0.0)
+	var f_alt_rock: float = 0.0
+	if alt_h > ROCKLINE_H_MIN and gs.height > sea - 0.5 and d.angle_to(SPAWN_CENTER) > SPAWN_APRON_OUTER_ANG:
+		var f_alt: float = smoothstep(ROCKLINE_H_MIN, ROCKLINE_H_FULL, alt_h)
+		var outcrop: float = smoothstep(0.48, 0.78, _vnoise(d, _seed_salt(world_seed, "rock_outcrop"), 9.0))
+		f_alt_rock = clampf(f_alt * (0.30 + 0.70 * outcrop), 0.0, 1.0)
+		var keep_alt: float = 1.0 - f_alt_rock * 0.85
+		w_grass *= keep_alt
+		w_dirt *= keep_alt
+		w_sand *= keep_alt
+		w_rock = w_rock + (1.0 - w_rock) * f_alt_rock * 0.85
 	var aux: Vector2 = Vector2(0.0, 1.0)
 	# THE SNOWLINE (same law: temperature, spawn apron dry-green).
 	aux.x = snow_cover(d, gs.temperature) * 0.85
@@ -2167,10 +2190,10 @@ static func splat_skin_from(gs: GroundSample, world_seed: PackedByteArray, lift:
 		aux.x = clampf(aux.x + seam * (0.55 + 0.4 * smoothstep(0.4, 0.8, cn.w)), 0.0, 1.0)
 	# THE EXTRA LAYERS (litter, scree): shares of the same weight budget,
 	# taken out of the four base layers at the end so the six sum to one.
-	var extra: Vector2 = _extra_layer_shares(gs.biome_weights, steep)
+	var extra: Vector2 = _extra_layer_shares(gs.biome_weights, steep, f_alt_rock)
 	var keep: float = 1.0 - extra.x - extra.y
 	# THE BIOME TINT + WETNESS: read once from the sample fields (pure).
-	var tint: Color = biome_tint_from(gs, lift, f_rock, extra.y, aux.x)
+	var tint: Color = biome_tint_from(gs, lift, maxf(f_rock, f_alt_rock * 0.85), extra.y, aux.x)
 	# THE ROAD LAW TINT: the cartway reads packed earth (dirt skin).
 	var road_state: Vector3 = gs.road_state
 	if road_state.x > 0.0 and d.angle_to(SPAWN_CENTER) >= SPAWN_APRON_OUTER_ANG:

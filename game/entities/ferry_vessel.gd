@@ -174,6 +174,10 @@ static func build_vessel(parent: Node3D, vessel_name: String,
 		var tw: float = 0.5 + 4.2 * pow(tt, 0.85)
 		var ty: float = -4.7 + 6.3 * tt
 		_cyl(yard, Vector3(0.08, ty, -tw - 0.06), 0.03, 0.12, _ROPE, Vector3(PI * 0.5, 0.0, 0.0))
+	# Two stitched canvas repair patches on the leech gores -- the sail reads
+	# as mended cloth from the shore, never a fresh single sheet.
+	_box(yard, Vector3(0.17, -0.37, -1.62), Vector3(0.03, 0.62, 0.72), _PATCH)
+	_box(yard, Vector3(0.145, -1.7, -1.92), Vector3(0.03, 0.44, 0.5), _PATCH)
 	# THE STERN LANTERN: the Concord marker light (the crossing is
 	# honest water time; the light is what the beach watches for).
 	var lamp := MeshInstance3D.new()
@@ -412,6 +416,9 @@ static var _MAST: StandardMaterial3D = _make_mat(Color(0.42, 0.30, 0.18), 0.85, 
 static var _DARK: StandardMaterial3D = _make_mat(Color(0.22, 0.16, 0.12), 0.9, "wood", 1.4)
 static var _ROPE: StandardMaterial3D = _make_mat(Color(0.60, 0.52, 0.36), 0.95)
 static var _IRON: StandardMaterial3D = _make_mat(Color(0.24, 0.25, 0.27), 0.55)
+## Mended sail canvas and the masthead pennant: sun-faded ochre.
+static var _PATCH: StandardMaterial3D = _make_mat(Color(0.64, 0.50, 0.34), 0.95)
+static var _PENNANT: StandardMaterial3D = _make_mat(Color(0.66, 0.28, 0.22), 0.95)
 static var _LANTERN: StandardMaterial3D = _make_lantern()
 
 
@@ -466,6 +473,12 @@ static func _hull_detail(vessel: Node3D) -> void:
 	# Rudder blade and tiller at the stern.
 	_box(g, Vector3(0.0, 0.08, -6.42), Vector3(0.14, 1.1, 0.62), _DARK)
 	_box(g, Vector3(0.0, 1.05, -5.85), Vector3(0.08, 0.08, 1.1), _MAST)
+	# Hemp rope fenders hung from the gunwale on both sides -- the rub rail
+	# that keeps the tar hull off the pier.
+	for sx in [-1.0, 1.0]:
+		for z in [-2.4, 0.6, 3.0]:
+			_cyl(g, Vector3(sx * 1.57, 0.42, z), 0.11, 0.5, _ROPE)
+			_box(g, Vector3(sx * 1.5, 0.8, z), Vector3(0.05, 0.26, 0.05), _ROPE)
 
 
 ## Deck furniture: hatch coaming and battens, thwarts, plank seams,
@@ -496,6 +509,16 @@ static func _deck_detail(vessel: Node3D) -> void:
 	_box(g, Vector3(0.84, 1.36, 2.95), Vector3(0.7, 0.06, 0.7), _DARK)
 	_torus(g, Vector3(0.55, 1.0, 4.1), 0.14, 0.3, _ROPE)
 	_torus(g, Vector3(0.58, 1.04, 4.12), 0.13, 0.26, _ROPE)
+	# Provision sacks, a slop bucket and two oars lashed along the hold sides.
+	_box(g, Vector3(0.95, 1.08, 3.75), Vector3(0.48, 0.28, 0.36), _CANVAS_SHADE)
+	_box(g, Vector3(1.02, 1.34, 3.72), Vector3(0.4, 0.24, 0.3), _CANVAS)
+	_cyl(g, Vector3(-0.35, 1.1, 4.25), 0.16, 0.28, _DECK)
+	_cyl(g, Vector3(-0.35, 1.21, 4.25), 0.17, 0.04, _IRON)
+	for sx in [-1.0, 1.0]:
+		_cyl(g, Vector3(sx * 1.35, 1.48, -1.4), 0.035, 2.9, _MAST, Vector3(PI * 0.5, 0.0, 0.0))
+		_box(g, Vector3(sx * 1.35, 1.48, 0.16), Vector3(0.05, 0.16, 0.62), _DARK)
+		for z in [-1.9, -0.6]:
+			_box(g, Vector3(sx * 1.36, 1.48, z), Vector3(0.07, 0.12, 0.08), _ROPE)
 
 
 ## The hold tent dress: ridge cap, corner poles and tie-down lines.
@@ -510,6 +533,10 @@ static func _tent_detail(vessel: Node3D) -> void:
 			_box(g, Vector3(sx * 1.33, 1.83, -1.6 + sz * 1.72), Vector3(0.07, 1.55, 0.07), _MAST)
 	_strut(g, Vector3(0, 2.86, 0.12), Vector3(0, 0.97, 0.78), 0.03, _ROPE)
 	_strut(g, Vector3(0, 2.86, -3.32), Vector3(0, 0.97, -4.02), 0.03, _ROPE)
+	# Lashing rope band around the tent walls at waist height.
+	for sx in [-1.0, 1.0]:
+		_box(g, Vector3(sx * 1.31, 1.55, -1.6), Vector3(0.03, 0.06, 3.44), _ROPE)
+		_box(g, Vector3(0, 1.55, -1.6 + sx * 1.72), Vector3(2.62, 0.06, 0.03), _ROPE)
 
 
 ## Mast fittings, stays, shrouds and sheets. The yard ends are computed
@@ -533,6 +560,10 @@ static func _rig_detail(vessel: Node3D) -> void:
 	_strut(g, Vector3(0, 6.86, 0.4), Vector3(-1.15, 7.15, 0.4), 0.035, _ROPE)
 	_strut(g, Vector3(2.98, 1.36, 0.4), Vector3(1.35, 0.97, -3.55), 0.035, _ROPE)
 	_strut(g, Vector3(2.98, 1.36, 0.4), Vector3(1.35, 0.97, 3.5), 0.035, _ROPE)
+	# Masthead pennant: three tapering streamers trailing aft from the truck.
+	_box(g, Vector3(0, 7.12, 0.15), Vector3(0.035, 0.3, 0.5), _PENNANT)
+	_box(g, Vector3(0, 7.08, -0.32), Vector3(0.035, 0.22, 0.44), _PENNANT)
+	_box(g, Vector3(0, 7.03, -0.7), Vector3(0.035, 0.14, 0.32), _PENNANT)
 
 
 ## The lantern's davit and cage so the stern light reads as a lamp
