@@ -509,6 +509,7 @@ func _on_panel_closed(panel_name: String) -> void:
 	var was_open: bool = _open_panels.has(panel_name)
 	if was_open:
 		_open_panels.erase(panel_name)
+	_panel_seq.erase(panel_name)
 	_restack_panels()
 	# Play-day feedback #7: the panel's own close (X) button routes
 	# through panel_closed -- not _close_panel -- so without this the
@@ -778,6 +779,7 @@ func _open_menu_internal(menu_name: String, npc_pos: Vector3 = Vector3.ZERO) -> 
 
 	if not _open_panels.has(menu_name):
 		_open_panels.append(menu_name)
+		_note_panel_opened(menu_name)
 	_is_menu_open = true
 	# Same funnel sweep as _open_panel: the static open_menu() entry
 	# (scripts, hotkeys) must yield the touch HUD too, or a panel opened
@@ -807,6 +809,7 @@ func _close_menu_internal(menu_name: String) -> void:
 func _close_panel(menu_name: String, panel: Control) -> void:
 	if _open_panels.has(menu_name):
 		_open_panels.erase(menu_name)
+	_panel_seq.erase(menu_name)
 	_restack_panels()
 	if _open_panels.is_empty():
 		_is_menu_open = false
@@ -841,6 +844,7 @@ func _open_panel(menu_name: String, panel: Control) -> void:
 		return
 	if not _open_panels.has(menu_name):
 		_open_panels.append(menu_name)
+		_note_panel_opened(menu_name)
 	_is_menu_open = true
 	# Play-day feedback #3: the touch HUD must not capture input or
 	# draw over panels. One funnel call covers every panel opener.
@@ -1042,15 +1046,35 @@ var _interactions: Array = []
 ## with "exit fullscreen" (browser-owned), so an always-present,
 ## always-tappable back lives on the HUD itself.
 var _back_button: Button = null
+## Layer order: each surface takes the next sequence number when it registers
+## (a panel opens, an interaction is pushed), so the manager knows which one
+## is TOPMOST. `_back_target_exists` used to ask only whether ANY interaction
+## was up, so the Back chip drew over the Ignore Book and the Channel Settings
+## opened from the expanded chat, and over the Dialogue bar's own X.
+var _surface_seq: int = 0
+var _panel_seq: Dictionary = {}
+var _interaction_seq: Dictionary = {}
 
 func push_interaction(node: Node) -> void:
+	if node == null or not is_instance_valid(node):
+		return
 	if not _interactions.has(node):
 		_interactions.append(node)
+	_surface_seq += 1
+	_interaction_seq[node.get_instance_id()] = _surface_seq
 	_update_back_button()
 
 func pop_interaction(node: Node) -> void:
 	_interactions.erase(node)
+	if node != null and is_instance_valid(node):
+		_interaction_seq.erase(node.get_instance_id())
 	_update_back_button()
+
+## A menu panel that joins `_open_panels` takes the newest layer number, so a
+## panel opened over the expanded chat is the topmost surface, not the chat.
+func _note_panel_opened(menu_name: String) -> void:
+	_surface_seq += 1
+	_panel_seq[menu_name] = _surface_seq
 
 func _ensure_back_button() -> void:
 	if _back_button != null and is_instance_valid(_back_button):
@@ -1115,16 +1139,62 @@ func _prune_stale(stack: Array) -> void:
 	stack.assign(keep)
 
 
+## The TOPMOST registered surface: the one with the newest layer number. A
+## panel is a candidate only while `_open_panels` holds it; an interaction only
+## while it is alive on `_interactions`. Returns {kind, node} (kind "" = none).
+func _topmost_surface() -> Dictionary:
+	_prune_stale(_open_panels)
+	_prune_stale(_interactions)
+	var best_kind: String = ""
+	var best_node: Node = null
+	var best_seq: int = -1
+	for entry in _open_panels:
+		var panel_name := String(entry)
+		var seq: int = int(_panel_seq.get(panel_name, 0))
+		if seq >= best_seq:
+			best_kind = "panel"
+			best_node = _get_panel(panel_name)
+			best_seq = seq
+	for node in _interactions:
+		if not (node is Node):
+			continue
+		var seq: int = int(_interaction_seq.get((node as Node).get_instance_id(), 0))
+		if seq >= best_seq:
+			best_kind = "interaction"
+			best_node = node as Node
+			best_seq = seq
+	return {"kind": best_kind, "node": best_node}
+
+## True when the surface carries its own visible, enabled close door: the X a
+## panel, the Dialogue bar and the interaction modal all name CloseButton. The
+## Back chip on that surface was a second door drawn over the first.
+func _owns_close_door(node: Node) -> bool:
+	if node == null or not is_instance_valid(node):
+		return false
+	if node is CanvasItem and not (node as CanvasItem).is_visible_in_tree():
+		return false
+	for child in node.find_children("CloseButton", "Button", true, false):
+		var btn := child as Button
+		if btn != null and btn.is_visible_in_tree() and not btn.disabled:
+			return true
+	return false
+
 ## The Back chip is for NESTED UI (round 78). With ONE panel open its own X is
 ## the door, and a lone `< Back` stood in the middle of the world with nothing
 ## behind it (seen in the round-77 pixel pass). It shows when the back gesture
-## has something BEHIND the topmost thing -- a second panel on the stack, or any
-## live interaction (a modal or the world map carries no X of its own on touch,
-## so Back is its only door). A single panel keeps its own close button.
+## has something BEHIND the topmost thing -- a second panel on the stack, or an
+## interaction on TOP that carries no X of its own on touch (the expanded chat
+## dock), so Back is its only door. The surface UNDER the topmost one never
+## raises the chip: a panel opened from the expanded chat (the Ignore Book, the
+## Channel Settings) is closed by its own X, and the Dialogue bar owns its X.
 func _back_target_exists() -> bool:
-	_prune_stale(_open_panels)
-	_prune_stale(_interactions)
-	return not _interactions.is_empty() or _open_panels.size() >= 2
+	var top := _topmost_surface()
+	var kind := String(top.get("kind", ""))
+	if kind == "panel":
+		return _open_panels.size() >= 2
+	if kind == "interaction":
+		return not _owns_close_door(top.get("node"))
+	return false
 
 ## The full-screen world map carries its own X close stop and its own bottom
 ## bar; the Back chip is a MenuManager layer-20 control that would draw over

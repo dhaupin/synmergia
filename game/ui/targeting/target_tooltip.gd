@@ -72,6 +72,11 @@ signal tooltip_closed()
 signal tooltip_opened()
 
 func _ready() -> void:
+	# The root MUST span the viewport: it is parented to the window root as a
+	# plain Control (0x0 at 0,0), so the panel's right/top anchors resolved
+	# against an empty rect and the card landed at x -320 -- off the screen.
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_setup_ui()
 	_connect_signals()
 	hide()
@@ -110,6 +115,13 @@ func _on_target_acquired(target: TargetingScript.TargetInfo) -> void:
 	_current_target_id = target.id
 	_current_entity_type = target.entity_type
 
+	# Render on acquisition: without this the card showed the build-time
+	# placeholders ("Target" / "Lv.1") until the next target_updated.
+	_refresh_tooltip()
+	# The HUD's own target frame owns the readout in every world that mounts
+	# the HUD; this legacy card would draw on top of it at the same slot.
+	if _hud_target_frame_present():
+		return
 	show()
 	tooltip_opened.emit()
 
@@ -161,26 +173,33 @@ func _on_interaction_tap(position: Vector2) -> void:
 ## UI SETUP
 ## ============================================================================
 
+## The panel's one stylebox, through the one factory (radius and padding are
+## rungs). Restyling a flash replaces the stylebox instead of mutating the
+## shared one.
+func _apply_panel_style(border: Color) -> void:
+	if _panel == null or not is_instance_valid(_panel):
+		return
+	_panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		UIStyles.COLORS.background_dark, border, 2, "lg", "md"))
+
 func _setup_ui() -> void:
 	_panel = PanelContainer.new()
-	_panel.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
-	_panel.anchor_left = 1.0
-	_panel.anchor_right = 1.0
-	_panel.anchor_bottom = 0.5
-	_panel.offset_left = -320
-	_panel.offset_top = 10
-	_panel.offset_right = -10
-	_panel.offset_bottom = 500
+	_panel.name = "Panel"
+	# TOP CENTRE, growing down from a fixed top edge: the slot the HUD's target
+	# frame owns (x 440..840, y 108..308 at 1280x720, the compass strip ends at
+	# y 100). The old centre-right anchor with a +500 bottom offset ran the
+	# panel off the screen (y 860 on 720 px); the top-RIGHT corner put the card
+	# straight over the minimap column, measured in the 1280x720 live frame.
+	_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_panel.grow_vertical = Control.GROW_DIRECTION_END
+	_panel.offset_left = -155
+	_panel.offset_right = 155
+	_panel.offset_top = 108
+	_panel.offset_bottom = 108
 	_panel.z_index = 1000
 	_panel.modulate = Color.WHITE
-
-	var style := UIStyles.create_panel_style(
-		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 2, "lg", "md")
-	style.content_margin_left = 12
-	style.content_margin_top = 12
-	style.content_margin_right = 12
-	style.content_margin_bottom = 12
-	_panel.add_theme_stylebox_override("panel", style)
+	_apply_panel_style(UIStyles.COLORS.accent_gold)
 
 	_panel.gui_input.connect(_on_panel_input)
 	add_child(_panel)
@@ -206,17 +225,26 @@ func _setup_ui() -> void:
 	_level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	header.add_child(_level_label)
 
+	var tap: float = maxf(36.0, UIStyles.tap_floor())
 	_close_btn = Button.new()
-	_close_btn.text = ""
-	UIStyles.apply_accessibility(_close_btn, "Close target details", "", Control.FOCUS_ALL)
-	_close_btn.custom_minimum_size = Vector2(32, 32)
+	_close_btn.name = "CloseButton"
+	_close_btn.text = "X"
+	UIStyles.apply_accessibility(_close_btn, "Close target details", "Close this target panel", Control.FOCUS_ALL)
+	_close_btn.custom_minimum_size = Vector2(tap, tap)
+	_close_btn.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
+	_close_btn.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
+	UIStyles.apply_overlay_button(_close_btn, UIStyles.COLORS.border, 1, "sm", "xs")
 	_close_btn.pressed.connect(close_tooltip)
 	header.add_child(_close_btn)
 
 	_pin_btn = Button.new()
-	_pin_btn.text = ""
+	_pin_btn.name = "PinButton"
+	_pin_btn.text = "Pin"
 	UIStyles.apply_accessibility(_pin_btn, "Pin target details", "Keep this panel open", Control.FOCUS_ALL)
-	_pin_btn.custom_minimum_size = Vector2(32, 32)
+	_pin_btn.custom_minimum_size = Vector2(tap, tap)
+	_pin_btn.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
+	_pin_btn.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
+	UIStyles.apply_overlay_button(_pin_btn, UIStyles.COLORS.border, 1, "sm", "xs")
 	_pin_btn.pressed.connect(_toggle_sticky)
 	header.add_child(_pin_btn)
 
@@ -293,8 +321,8 @@ func _get_name_color(entity_type: int, is_gm: bool = false) -> Color:
 		Entity.EntityType.PLAYER: return UIStyles.COLORS.info
 		Entity.EntityType.ENEMY: return UIStyles.COLORS.error
 		Entity.EntityType.NPC: return UIStyles.COLORS.success
-		Entity.EntityType.LOOT: return Color(1.0, 0.8, 0.3)     # Gold
-		Entity.EntityType.TELEPORT: return Color(0.6, 0.3, 1.0) # Purple
+		Entity.EntityType.LOOT: return UIStyles.COLORS.text_gold
+		Entity.EntityType.TELEPORT: return UIStyles.COLORS.info
 		_: return UIStyles.COLORS.text_primary
 
 func _get_status_text(target: TargetingScript.TargetInfo, is_gm: bool = false) -> String:
@@ -515,12 +543,9 @@ func _on_action_button_pressed(action_id: String, target_id: String) -> void:
 		_show_action_failed(action_id)
 
 func _flash_rate_limit_warning() -> void:
-	var original_color: Color = _panel.get_theme_stylebox("panel").bg_color
-	var style := _panel.get_theme_stylebox("panel") as StyleBoxFlat
-	if style:
-		style.bg_color = Color(0.8, 0.2, 0.2)
-		await get_tree().create_timer(0.3).timeout
-		style.bg_color = original_color
+	_apply_panel_style(UIStyles.COLORS.error)
+	await get_tree().create_timer(0.3).timeout
+	_apply_panel_style(UIStyles.COLORS.accent_gold)
 
 func _show_permission_denied(action_id: String) -> void:
 	_status_label.text = " Permission denied"
@@ -528,7 +553,7 @@ func _show_permission_denied(action_id: String) -> void:
 
 func _show_action_failed(action_id: String) -> void:
 	_status_label.text = " Action failed"
-	_status_label.add_theme_color_override("font_color", Color(1.0, 0.5, 0.3))
+	_status_label.add_theme_color_override("font_color", UIStyles.COLORS.caution)
 
 ## ============================================================================
 ## UI INTERACTION
@@ -536,11 +561,11 @@ func _show_action_failed(action_id: String) -> void:
 
 func _toggle_sticky() -> void:
 	_is_sticky = not _is_sticky
-	_pin_btn.text = "" if _is_sticky else ""
+	_pin_btn.text = "Pinned" if _is_sticky else "Pin"
 
 	var tween := UIStyles.create_accessible_tween(self, 0.2)
 	if _is_sticky:
-		tween.tween_property(_panel, "modulate", Color(1, 1, 0.8, 1), 0.2)
+		tween.tween_property(_panel, "modulate", UIStyles.COLORS.accent_gold.lerp(Color.WHITE, 0.7), 0.2)
 	else:
 		tween.tween_property(_panel, "modulate", Color.WHITE, 0.2)
 
@@ -568,8 +593,8 @@ func _fade_in() -> void:
 	if _fade_tween:
 		_fade_tween.kill()
 	_fade_tween = UIStyles.create_accessible_tween(self, 0.15)
-	_panel.modulate = Color.WHITE.lerp(Color(1, 1, 1, 0), 1.0)
-	_panel.modulate = Color(1, 1, 1, 0)
+	_panel.modulate = Color.WHITE
+	_panel.modulate.a = 0.0
 	_fade_tween.tween_property(_panel, "modulate:a", 1.0, 0.15)
 
 func _fade_out() -> void:
@@ -580,56 +605,29 @@ func _fade_out() -> void:
 
 func close_tooltip() -> void:
 	_is_sticky = false
-	_pin_btn.text = ""
-	_targetingmanager().clear_target()
+	var tm := _targetingmanager()
+	if tm != null:
+		tm.clear_target()
 	hide()
 	tooltip_closed.emit()
 
+## True when the HUD layer with its own TargetFrame is mounted. That frame is
+## the target readout; the legacy card stays hidden so two target plates never
+## draw over each other at the top-centre slot (measured live at 1280x720).
+func _hud_target_frame_present() -> bool:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return false
+	var hud := tree.root.find_child("HudLayer", true, false)
+	return hud != null and hud.find_child("TargetFrame", true, false) != null
+
+## Pin the panel open. This used to append a SECOND copy of the whole header,
+## info row, status row and action grid to the body on every call; the panel
+## was already built once in _setup_ui, so pinning only refreshes it.
 func open_sticky() -> void:
+	if _hud_target_frame_present():
+		return
 	_is_sticky = true
-	_pin_btn.text = ""
 	show()
-
-	var header := HBoxContainer.new()
-	_vbox.add_child(header)
-
-	_header_label = Label.new()
-	_header_label.text = "Target"
-	UIStyles.apply_panel_title(_header_label)
-	header.add_child(_header_label)
-
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(spacer)
-
-	_close_btn = Button.new()
-	_close_btn.text = ""
-	UIStyles.apply_accessibility(_close_btn, "Close target details", "", Control.FOCUS_ALL)
-	_close_btn.custom_minimum_size = Vector2(40, 40)
-	_close_btn.pressed.connect(close_tooltip)
-	header.add_child(_close_btn)
-
-	_pin_btn = Button.new()
-	_pin_btn.text = ""
-	UIStyles.apply_accessibility(_pin_btn, "Pin target details", "Keep this panel open", Control.FOCUS_ALL)
-	_pin_btn.custom_minimum_size = Vector2(40, 40)
-	_pin_btn.pressed.connect(_toggle_sticky)
-	header.add_child(_pin_btn)
-
-	_info_label = Label.new()
-	_info_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	_info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_vbox.add_child(_info_label)
-
-	_status_label = Label.new()
-	_status_label.add_theme_color_override("font_color", UIStyles.COLORS.success)
-	_vbox.add_child(_status_label)
-
-	var sep := Label.new()
-	sep.custom_minimum_size.y = 8
-	_vbox.add_child(sep)
-
-	_actions_container = GridContainer.new()
-	_actions_container.columns = 2
-	_actions_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_vbox.add_child(_actions_container)
+	if _targetingmanager() != null:
+		_refresh_tooltip()

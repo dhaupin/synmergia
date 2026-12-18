@@ -16,29 +16,46 @@ const UIStyles = preload("res://ui/components/ui_styles.gd")
 var _dashboard_instance: Control
 var _toggle_btn: Button
 
+## The tap floor of the live glass: the chip takes it, never a 40 px strip.
+func _floor() -> float:
+	return maxf(36.0, UIStyles.tap_floor())
+
 func _setup_widget() -> void:
 	# Default hidden until F12 toggles it. UIWidget defaults to
 	# always_visible=true; flip it for this widget.
 	set_always_visible(false)
 	# Add a hotkey for F12.
 	set_hotkey(KEY_F12)
+	# Top-right strip, one tap floor tall: the chip inside is the same height,
+	# so it never draws outside the strip the scene seats. Anchors and offsets
+	# are written out: `set_anchors_preset` alone keeps the old rect (which on
+	# a fresh Control is a zero-width box at the left edge).
+	anchor_left = 1.0
+	anchor_right = 1.0
+	anchor_top = 0.0
+	anchor_bottom = 0.0
+	offset_left = -float(UIStyles.space("xl") * 5)
+	offset_right = 0.0
+	offset_top = float(UIStyles.space("md"))
+	offset_bottom = offset_top + _floor()
 	_build_toolbar()
 
 func _build_toolbar() -> void:
-	# Anchor the toolbar to the top-right corner of the screen.
 	var hbox := HBoxContainer.new()
 	hbox.name = "Layout"
-	hbox.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	hbox.anchor_left = 1.0
-	hbox.anchor_bottom = 0.0
-	hbox.offset_left = -120
-	hbox.offset_bottom = 40
-	hbox.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	hbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(hbox)
 
 	_toggle_btn = Button.new()
-	_toggle_btn.text = " Admin"
-	_toggle_btn.custom_minimum_size.x = 100
+	_toggle_btn.name = "AdminToggle"
+	_toggle_btn.text = "Admin"
+	_toggle_btn.toggle_mode = true
+	_toggle_btn.focus_mode = Control.FOCUS_ALL
+	_toggle_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_toggle_btn.custom_minimum_size = Vector2(float(UIStyles.space("xl") * 4 + UIStyles.space("sm")), _floor())
+	_toggle_btn.tooltip_text = "Open or close the admin dashboard (F12)"
+	UIStyles.apply_accessibility(_toggle_btn, "Admin dashboard",
+		"Open or close the admin dashboard. F12 does the same.", Control.FOCUS_ALL)
 	_toggle_btn.pressed.connect(_toggle_dashboard)
 	hbox.add_child(_toggle_btn)
 
@@ -51,6 +68,8 @@ func _toggle_dashboard() -> void:
 		_open_dashboard()
 
 func _open_dashboard() -> void:
+	if _toggle_btn != null and is_instance_valid(_toggle_btn):
+		_toggle_btn.set_pressed_no_signal(true)
 	var scene_path := "res://ui/admin/admin_dashboard.tscn"
 	var packed_scene := load(scene_path)
 	if packed_scene:
@@ -58,13 +77,13 @@ func _open_dashboard() -> void:
 		_dashboard_instance.closed.connect(_on_dashboard_closed)
 		_dashboard_instance.set_admin_id(_get_admin_id())
 		get_tree().root.add_child(_dashboard_instance)
-		_toggle_btn.text = " Admin"
 
 func _close_dashboard() -> void:
 	if _dashboard_instance and is_instance_valid(_dashboard_instance):
 		_dashboard_instance.queue_free()
 		_dashboard_instance = null
-	_toggle_btn.text = " Admin"
+	if _toggle_btn != null and is_instance_valid(_toggle_btn):
+		_toggle_btn.set_pressed_no_signal(false)
 
 func _on_dashboard_closed() -> void:
 	_close_dashboard()

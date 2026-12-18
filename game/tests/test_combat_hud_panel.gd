@@ -501,6 +501,10 @@ func _leg_hud_scene() -> void:
 	var hud: Node = packed.instantiate()
 	hud.name = "HudLayer"
 	root.add_child(hud)
+	# The scene boots hidden (the world shows it), and a hidden HUD's
+	# containers do not sort their children: show it before measuring inner
+	# layout such as the docked combat log's header and transcript.
+	(hud as CanvasLayer).show()
 	await _frames(6)
 	if hud.has_method("_apply_hud_layout"):
 		hud.call("_apply_hud_layout")
@@ -525,6 +529,76 @@ func _leg_hud_scene() -> void:
 			collisions.append("%s %s" % [nm, str(n.get_global_rect())])
 	_check(collisions.is_empty(),
 		"the combat log stays clear of the minimap, buffs, tracker, target frame, chat dock and chrome (%s)" % str(collisions))
+
+	# --- the party frames column: the log docks under it -------------------
+	# The party column (20, 60) 260x340 is written over the log's own slot, and
+	# the log used to paint straight across the party cards. With a party on
+	# screen the log now docks under the column, above the self frame.
+	var party := hud.find_child("PartyFrames", true, false) as Control
+	var self_frame := hud.find_child("SelfFrame", true, false) as Control
+	_check(party != null and self_frame != null, "the HUD carries the party column and the self frame")
+	if party != null and self_frame != null:
+		party.visible = true
+		await _frames(3)
+		var dr: Rect2 = log.get_global_rect()
+		var pr: Rect2 = party.get_global_rect()
+		var sr: Rect2 = self_frame.get_global_rect()
+		_check(not dr.intersects(pr),
+			"with a party on screen the combat log clears the party frames (log %s, party %s)" % [str(dr), str(pr)])
+		_check(dr.position.y >= pr.end.y - 0.5,
+			"the log docks under the party column (log top %.1f, party bottom %.1f)" % [dr.position.y, pr.end.y])
+		_check(dr.end.y <= sr.position.y - 7.5,
+			"the docked log clears the self frame's top edge (log bottom %.1f, frame top %.1f)" % [dr.end.y, sr.position.y])
+		_check(_inside(dr, CANVAS_720), "the docked log stays inside the 1280x720 canvas", str(dr))
+		_check(dr.size.y >= 120.0, "the docked strip keeps a usable height", str(dr.size))
+		var compact_search := log.find_child("SearchBox", true, false) as Control
+		var compact_bar := log.find_child("FilterBar", true, false) as Control
+		var filters_btn := log.find_child("FiltersButton", true, false) as Button
+		_check(compact_search != null and not compact_search.visible,
+			"the docked strip folds away the search field")
+		_check(compact_bar != null and not compact_bar.visible,
+			"the docked strip folds away the chip rows")
+		_check(filters_btn != null and filters_btn.visible,
+			"the docked strip offers its Filter chip")
+		var log_scroll := log.get("_scroll") as Control
+		_check(log_scroll != null and log_scroll.get_global_rect().size.y >= 48.0,
+			"the docked strip keeps a transcript (>= 2 xl rungs)",
+			str(log_scroll.get_global_rect().size) if log_scroll != null else "<none>")
+		if filters_btn != null:
+			filters_btn.button_pressed = true
+			await _frames(2)
+			_check(compact_bar != null and compact_bar.visible, "the Filter chip opens the chip rows")
+			_check(compact_bar != null and dr.grow(0.5).encloses(compact_bar.get_global_rect()),
+				"the opened chip rows sit inside the docked log")
+			filters_btn.button_pressed = false
+			await _frames(1)
+		party.visible = false
+		await _frames(3)
+		var restored: Rect2 = log.get_global_rect()
+		_check(absf(restored.position.y - 108.0) <= 0.5 and absf(restored.size.y - 340.0) <= 0.5,
+			"with the party gone the log returns to its authored slot (10, 108) 340x340", str(restored))
+		_check(compact_search != null and compact_search.visible
+				and compact_bar != null and compact_bar.visible,
+			"the full-height log brings back the search field and the chip rows")
+
+	# --- the effects plate stays inside its HUD band ----------------------
+	var hud_buffs := hud.find_child("BuffBar", true, false) as Control
+	if hud_buffs != null:
+		hud_buffs.call("add_buff", "buff_hud_check", null, 60.0, 1, false, true)
+		hud_buffs.call("add_buff", "debuff_hud_check", null, 10.0, 1, true, false)
+		await _frames(2)
+		var plate := hud_buffs.find_child("Surface", true, false) as Control
+		var band: Rect2 = hud_buffs.get_global_rect()
+		_check(plate != null and plate.visible,
+			"the effects bar draws its plate with buffs and debuffs up")
+		if plate != null:
+			var plate_rect: Rect2 = plate.get_global_rect()
+			_check(plate_rect.position.y >= band.position.y - 0.5 and plate_rect.end.y <= band.end.y + 0.5,
+				"the tallest effects plate stays inside the HUD BuffBar band (plate %s, band %s)"
+					% [str(plate_rect), str(band)])
+		hud_buffs.call("remove_buff", "buff_hud_check")
+		hud_buffs.call("remove_buff", "debuff_hud_check")
+		await _frames(1)
 
 	boss.call("set_boss", "hud_boss", "The Clockwork Saint", 5000, 120.0, 3)
 	horde.call("show_horde_started", "hud_horde", "", 3)
