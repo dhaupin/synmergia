@@ -99,6 +99,23 @@ static func has_planet_frame(node: Node) -> bool:
 	return planet_owner(node) != null
 
 
+## The world-space centre of the planet frame `node` stands in (the world's
+## `planet_center`, kept in sync with the floating-origin rebase), or
+## Vector3.ZERO when no frame owns it. A caller that judges a globe point by
+## direction must subtract THIS centre, never the world origin: after a rebase
+## the origin is metres from the body while the centre is a whole radius away.
+static func planet_center_of(node: Node) -> Vector3:
+	if node == null:
+		return Vector3.ZERO
+	var owner: Node = planet_owner(node)
+	if owner == null:
+		return Vector3.ZERO
+	var c: Variant = owner.get("planet_center")
+	if c is Vector3:
+		return c as Vector3
+	return Vector3.ZERO
+
+
 ## The up this body stands on: the radial from its planet frame's centre, or
 ## world +Y when no ancestor owns a frame. A body exactly AT the centre has no
 ## radial and keeps world +Y.

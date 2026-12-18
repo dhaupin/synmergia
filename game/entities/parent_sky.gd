@@ -30,7 +30,9 @@ const WorldRegistry = preload("res://core/frame/srv/world_registry.gd")
 @export var sky_distance: float = 8000.0
 
 var _disc: MeshInstance3D = null
+var _disc_mat: ShaderMaterial = null
 var _logged: bool = false
+var _sun_logged: bool = false
 
 
 func _ready() -> void:
@@ -51,6 +53,7 @@ func _process(_delta: float) -> void:
 	_disc.visible = true
 	_disc.position = dir * sky_distance
 	_disc.look_at_from_position(_disc.position, Vector3.ZERO, Vector3.UP)
+	_update_terminator(epoch)
 	if not _logged:
 		_logged = true
 		var beat: float = WorldRegistry.parent_beat_period_days(child)
@@ -103,13 +106,20 @@ func _build_disc() -> void:
 	mesh.height = disc_r * 2.0
 	mesh.radial_segments = 48
 	mesh.rings = 24
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.36, 0.52, 0.78, 1.0)
-	mat.emission_enabled = true
-	mat.emission = Color(0.22, 0.34, 0.55, 1.0)
-	mat.emission_energy_multiplier = 1.1
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.disable_receive_shadows = true
+	var mat := ShaderMaterial.new()
+	var shader := Shader.new()
+	shader.code = _PLANET_GLSL
+	mat.shader = shader
+	mat.set_shader_parameter("ocean_color", Color(0.12, 0.30, 0.58, 1.0))
+	mat.set_shader_parameter("land_color", Color(0.24, 0.44, 0.27, 1.0))
+	mat.set_shader_parameter("dry_color", Color(0.62, 0.52, 0.34, 1.0))
+	mat.set_shader_parameter("cloud_color", Color(0.93, 0.96, 1.0, 1.0))
+	mat.set_shader_parameter("atmo_color", Color(0.42, 0.66, 1.0, 1.0))
+	mat.set_shader_parameter("cloud_cover", 0.48)
+	mat.set_shader_parameter("atmo_strength", 0.85)
+	mat.set_shader_parameter("night_floor", 0.16)
+	mat.set_shader_parameter("sun_dir", Vector3(1.0, 0.0, 0.0))
+	_disc_mat = mat
 	mesh.material = mat
 	_disc = MeshInstance3D.new()
 	_disc.name = "ParentDisc"
@@ -118,3 +128,78 @@ func _build_disc() -> void:
 	_disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_disc)
 	_disc.visible = false
+
+
+## Feed the planet shader the sky clock's sun arc (dawn east at phase 0,
+## tilted 28 deg south -- the same convention SkySun and SkyMoon use), so the
+## parent's terminator follows the child's day.
+func _update_terminator(epoch: float) -> void:
+	if _disc_mat == null:
+		return
+	var ang: float = TAU * fposmod(epoch, 1.0)
+	var dir := Vector3(cos(ang), sin(ang), 0.0)
+	var tilt := Basis(Vector3(0, 0, 1), deg_to_rad(-28.0))
+	_disc_mat.set_shader_parameter("sun_dir", (tilt * dir).normalized())
+
+
+## The parent planet's surface: procedural oceans, continents, dry uplands and
+## drifting cloud bands from object-space normals (no textures, no samplers),
+## shaded by the sun arc with a limb-darkened terminator and an atmospheric rim.
+const _PLANET_GLSL: String = "
+shader_type spatial;
+render_mode unshaded, cull_disabled;
+uniform vec3 sun_dir = vec3(1.0, 0.0, 0.0);
+uniform vec4 ocean_color : source_color = vec4(0.12, 0.30, 0.58, 1.0);
+uniform vec4 land_color : source_color = vec4(0.24, 0.44, 0.27, 1.0);
+uniform vec4 dry_color : source_color = vec4(0.62, 0.52, 0.34, 1.0);
+uniform vec4 cloud_color : source_color = vec4(0.93, 0.96, 1.0, 1.0);
+uniform vec4 atmo_color : source_color = vec4(0.42, 0.66, 1.0, 1.0);
+uniform float cloud_cover = 0.48;
+uniform float atmo_strength = 0.85;
+uniform float night_floor = 0.16;
+varying vec3 world_normal;
+varying vec3 world_pos;
+varying vec3 obj_n;
+float _h3(vec3 p) {
+\treturn fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453);
+}
+float _n3(vec3 p) {
+\tvec3 i = floor(p);
+\tvec3 f = fract(p);
+\tf = f * f * (3.0 - 2.0 * f);
+\tfloat a = _h3(i);
+\tfloat b = _h3(i + vec3(1.0, 0.0, 0.0));
+\tfloat c = _h3(i + vec3(0.0, 1.0, 0.0));
+\tfloat d = _h3(i + vec3(1.0, 1.0, 0.0));
+\tfloat e = _h3(i + vec3(0.0, 0.0, 1.0));
+\tfloat g = _h3(i + vec3(1.0, 0.0, 1.0));
+\tfloat h = _h3(i + vec3(0.0, 1.0, 1.0));
+\tfloat k = _h3(i + vec3(1.0, 1.0, 1.0));
+\treturn mix(mix(mix(a, b, f.x), mix(c, d, f.x), f.y), mix(mix(e, g, f.x), mix(h, k, f.x), f.y), f.z);
+}
+void vertex() {
+\tworld_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+\tworld_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+\tobj_n = normalize(NORMAL);
+}
+void fragment() {
+\tvec3 n = normalize(obj_n);
+\tfloat cont = _n3(n * 2.4 + vec3(1.7, 4.2, 0.6)) * 0.62 + _n3(n * 5.3 + vec3(8.1, 2.3, 5.9)) * 0.38;
+\tfloat land = smoothstep(0.52, 0.60, cont);
+\tfloat dry = smoothstep(0.62, 0.78, cont);
+\tvec3 surf = mix(ocean_color.rgb, land_color.rgb, land);
+\tsurf = mix(surf, dry_color.rgb, dry * 0.7);
+\tfloat cl = _n3(n * 4.0 + vec3(TIME * 0.004, 2.0, 7.0));
+\tfloat cloud = smoothstep(0.55 - cloud_cover * 0.10, 0.74, cl);
+\tsurf = mix(surf, cloud_color.rgb, cloud * 0.72);
+\tvec3 wn = normalize(world_normal);
+\tvec3 vdir = normalize(CAMERA_POSITION_WORLD - world_pos);
+\tfloat mu = clamp(dot(wn, vdir), 0.0, 1.0);
+\tfloat limb = pow(1.0 - mu, 2.2);
+\tfloat day = clamp(dot(wn, normalize(sun_dir)) * 0.5 + 0.55, 0.0, 1.0);
+\tvec3 col = surf * (night_floor + (1.0 - night_floor) * day);
+\tcol *= mix(0.72, 1.0, pow(mu, 0.5));
+\tcol += atmo_color.rgb * limb * atmo_strength * (0.28 + 0.72 * day);
+\tALBEDO = col;
+}
+"

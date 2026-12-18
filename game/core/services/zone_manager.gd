@@ -26,6 +26,7 @@ const DefinitionTreeScript = preload("res://core/frame/kv/definition_tree.gd")
 # The one source of the play radius (`synmergia/world/planet_radius`), so the
 # globe containment law never carries its own copy of 20000 (round 75).
 const ZoneShell = preload("res://core/world/zone_spawner.gd")
+const SeatFrame = preload("res://core/world/seat_law.gd")
 
 # Spatial quantization: world units collapsed into a single address cell.
 # A quantum of 500 means coordinates within the same 500-unit cube share
@@ -1705,7 +1706,9 @@ func check_seamless_transition(entity, sweep = null) -> ZoneData:
 	# speaks only when the candidate seat is NEARER than the zone the body is in
 	# -- then "nearest" really is nearer, which is what a gap means.
 	if gap["zone"] != null and current_zone != null:
-		var here: float = entity_pos.distance_to(zone_seat(current_zone))
+		var center: Vector3 = _entity_planet_center(entity)
+		var here: float = _seat_distance(current_zone, entity_pos, center,
+			_body_shell_radius(entity_pos, center))
 		if float(gap["distance"]) >= here:
 			gap = {
 				"zone": null,
@@ -1778,12 +1781,21 @@ const SHELL_BAND_MIN_M: float = 200.0
 const SHELL_BAND_FRACTION: float = 0.05
 
 
-func _body_shell_radius(pos: Vector3) -> float:
+func _body_shell_radius(pos: Vector3, center: Vector3 = Vector3.ZERO) -> float:
 	var radius: float = ZoneShell.world_radius()
 	var band: float = maxf(SHELL_BAND_MIN_M, radius * SHELL_BAND_FRACTION)
-	if absf(pos.length() - radius) <= band:
+	if absf((pos - center).length() - radius) <= band:
 		return radius
 	return 0.0
+
+
+## The planet centre a body's frame declares. A planar room or bare fixture
+## declares none (SeatLaw answers null) and keeps the origin frame, since its
+## coordinates are metres on a flat plane, not a shell.
+func _entity_planet_center(entity) -> Vector3:
+	if not (entity is Node) or not is_instance_valid(entity):
+		return Vector3.ZERO
+	return SeatFrame.planet_center_of(entity as Node)
 
 
 ## Does `zone` hold this body? The ONE containment question every claim path
@@ -1791,15 +1803,36 @@ func _body_shell_radius(pos: Vector3) -> float:
 ##
 ## PUBLIC read for a caller outside the manager (the gateway landing warning in
 ## `WorldService`): it resolves the shell from the POSITION, so the caller never
-## needs to know a radius and never carries a second copy of the band law.
+## needs to know a radius and never carries a second copy of the band law. Its
+## position is authored in the planet frame (the door's landing point), so the
+## centre stays the origin there; a live body passes its own centre instead.
 func holds_position(zone: ZoneData, pos: Vector3) -> bool:
-	return _zone_holds(zone, pos, null)
-
-
-func _zone_holds(zone: ZoneData, pos: Vector3, _entity) -> bool:
 	if zone == null:
 		return false
-	return zone.contains_surface(pos, _body_shell_radius(pos))
+	var shell: float = _body_shell_radius(pos)
+	return zone.contains_surface(pos, shell)
+
+
+func _zone_holds(zone: ZoneData, pos: Vector3, entity) -> bool:
+	if zone == null:
+		return false
+	var center: Vector3 = _entity_planet_center(entity)
+	var shell: float = _body_shell_radius(pos, center)
+	return zone.contains_surface(pos, shell, center)
+
+
+## Distance from `pos` to a zone's seat, in ground metres on a globe and in
+## world metres on a plane. A globe zone's seat is its `zone_seat_dir` (an
+## arc); its `bind_point` lives in the planet frame's tangent plane and is not
+## a world position after a rebase, so the old Euclidean distance measured the
+## world origin instead of the seat (measured: every seat read ~981 m away at
+## the capitol, so the hero was adopted by the Sun Pans).
+func _seat_distance(zone: ZoneData, pos: Vector3, center: Vector3, shell: float) -> float:
+	if zone != null and shell > 0.0 and zone.zone_seat_dir.length_squared() > 0.25:
+		var rel: Vector3 = pos - center
+		if rel.length_squared() > 0.000001:
+			return rel.normalized().angle_to(zone.zone_seat_dir.normalized()) * shell
+	return pos.distance_to(zone_seat(zone))
 
 
 ## The point a zone's fallback authority radiates from: its BIND POINT (the
@@ -1858,10 +1891,12 @@ func _record_seam_gap(entity, zone, distance: float, refusal: String) -> void:
 func _resolve_gap_claim(entity, pos: Vector3, claimants: Array) -> Dictionary:
 	var best: ZoneData = null
 	var best_distance: float = INF
+	var center: Vector3 = _entity_planet_center(entity)
+	var shell: float = _body_shell_radius(pos, center)
 	for zone in claimants:
 		if zone == null or zone.is_instanced or not _zone_is_planar(zone):
 			continue
-		var dist: float = pos.distance_to(zone_seat(zone))
+		var dist: float = _seat_distance(zone, pos, center, shell)
 		if dist < best_distance:
 			best_distance = dist
 			best = zone

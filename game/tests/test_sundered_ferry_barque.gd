@@ -94,6 +94,15 @@ func _run() -> void:
 	var lane_b: Vector3 = barque.get_meta("lane_b")
 	_check_line("the lane IS the two pins", lane_a.angle_to(moor) < 0.001
 		and lane_b.angle_to(seaward) < 0.001)
+	# THE MODEL DRESS: the detail groups are siblings of the four collider
+	# pieces (never inside them) and the hull stays richly dressed.
+	var dress_bad: Array = []
+	for dn in ["HullDetail", "DeckDetail", "TentDetail", "RigDetail", "LanternDetail"]:
+		if barque.get_node_or_null(dn) == null:
+			dress_bad.append(dn)
+	_check_line("the barque carries its decorative dress groups (%s missing)" % str(dress_bad), dress_bad.is_empty())
+	var dress_n: int = barque.find_children("*", "MeshInstance3D", true, false).size()
+	_check_line("the barque's dress stays rich (fenders, oars, patches, pennant: %d meshes)" % dress_n, dress_n >= 140)
 
 	# --- 3. THE SEA LAW (the runner's law, second lane) --------------------
 	# Mid-lane the hull floats ON the waterline: the radius sits between
@@ -143,6 +152,18 @@ func _run() -> void:
 		_check_line("the buoy lamp is lit at dusk", lamp_mat.emission_enabled)
 		HLB.place_night(buoys[0], 0.30)  # dawn (7.2 h)
 		_check_line("the buoy lamp sleeps to the sun", not lamp_mat.emission_enabled)
+	# THE PIER BEACON DRESS: gallery, door, ladder, crown and its night flip.
+	var beacon: Node3D = HLB.build_pier_beacon(sim_root, RADIUS, 0.52, walk, seaward, sea)
+	var b_meshes: int = beacon.find_children("*", "MeshInstance3D", true, false).size() if beacon != null else 0
+	_check_line("the pier beacon carries its door, gallery, ladder and crown (%d meshes)" % b_meshes, b_meshes >= 85)
+	var b_lamp: Material = beacon.get_meta("lamp") if beacon != null and beacon.has_meta("lamp") else null
+	if b_lamp is StandardMaterial3D:
+		HLB.place_night(beacon, 0.77)
+		var lit_ok: bool = (b_lamp as StandardMaterial3D).emission_enabled
+		HLB.place_night(beacon, 0.30)
+		_check_line("the pier beacon lamp rides the same night law", lit_ok and not (b_lamp as StandardMaterial3D).emission_enabled)
+	else:
+		_check_line("the pier beacon carries its lamp material", false)
 
 	# --- 5. THE DOCK-WARP TIER (S14.7.4) ------------------------------------
 	var sailor := "probe_wake_sailor"

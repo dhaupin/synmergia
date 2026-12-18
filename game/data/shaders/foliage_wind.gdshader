@@ -58,19 +58,25 @@ void vertex() {
 	vec3 north = cross(up, east);
 	vec3 wdir = normalize(east * wind_dir.x + north * wind_dir.y);
 	float t = TIME * wind_speed;
-	// Phase from the seat so neighbouring clumps ripple in bands, plus a
-	// slow travelling gust so the whole field breathes instead of ticking.
+	// Phase from the seat so neighbouring clumps ripple in bands, plus two
+	// slow travelling gust swells (one broad, one crossing) so the whole field
+	// breathes in rolling patches instead of ticking in step.
 	float phase = origin.x * 0.21 + origin.z * 0.17;
-	float gust_w = 1.0 - gust * 0.5 + gust * 0.5 * sin(t * 0.37 + origin.x * 0.045 + origin.z * 0.06);
-	float sway = 0.68 * sin(t + phase) + 0.32 * sin(t * 1.9 + phase * 1.7 + 1.3);
+	float gust_a = sin(t * 0.37 + origin.x * 0.045 + origin.z * 0.06);
+	float gust_b = sin(t * 0.23 + origin.x * 0.031 - origin.z * 0.047 + 1.7);
+	float gust_w = 1.0 - gust * 0.5 + gust * 0.5 * (0.72 * gust_a + 0.28 * gust_b);
+	// Three harmonics: a steady lean, a quick second sway and a light ripple.
+	float sway = 0.62 * sin(t + phase) + 0.26 * sin(t * 1.9 + phase * 1.7 + 1.3) + 0.12 * sin(t * 3.3 + phase * 2.3 + 0.6);
 	float amount = wind_strength * h * h * sway * gust_w;
-	// A slight cross-wind flutter so the clump never moves as one card.
+	// Cross-wind flutter keyed on the blade's own local position so a clump
+	// shimmers blade by blade, never as one rigid card, and grows to the tip.
 	float flutter = 0.30 * sin(t * 2.7 + phase * 3.1 + VERTEX.x * 6.0 + VERTEX.z * 5.0) * h * wind_strength;
+	float shimmer = 0.10 * sin(t * 4.1 + VERTEX.y * 9.0 + phase * 4.3) * h * h * wind_strength;
 	vec3 woff = wdir * amount + up * abs(amount) * 0.12;
 	// World-metre offset carried into model space along the instance's own
 	// axes (world = R * S * local, so local = R^T * world / S per axis).
 	vec3 loff = vec3(dot(woff, ax) / sx, dot(woff, ay) / sy, dot(woff, az) / sz);
-	VERTEX += loff + vec3(flutter, 0.0, flutter * 0.4) / sx;
+	VERTEX += loff + vec3(flutter, abs(shimmer) * 0.6, flutter * 0.4 + shimmer) / sx;
 }
 
 void fragment() {
