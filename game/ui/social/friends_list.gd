@@ -580,7 +580,10 @@ func _on_add_friend() -> void:
 				# carry `_player_id` as the sender's NAME too, so the recipient's
 				# Requests tab read "From: <entity id>" and the accepted friend stayed
 				# named by that id. The local character's display name is the sender.
-				var result: Dictionary = _friendsservice().send_friend_request(_player_id, _local_display_name(), player_name)
+				# The typed name is the recipient as the sender knows them, so the
+				# accepted entry on the sender's own list carries that name (it
+				# used to be labelled with the sender's own display name).
+				var result: Dictionary = _friendsservice().send_friend_request(_player_id, _local_display_name(), player_name, player_name)
 				show_notification(result.get("message", "Request sent"), bool(result.get("success", true))))
 
 ## The local character's display name (what the request shows as its sender),

@@ -28,6 +28,9 @@ extends Control
 class_name InteractionModal
 
 const UIStyles = preload("res://ui/components/ui_styles.gd")
+## The modal's flexible middle rides the one drag-scroll law (wheel, drag and
+## finger), so a long picker scrolls like every panel body.
+const DragScroll = preload("res://ui/components/drag_scroll.gd")
 ## NOTE: menu_manager.gd is resolved with RUNTIME load(), never
 ## preload(): menu_manager load-time-preloads the social panels, so a
 ## preload here would close a menu_manager -> friends_list -> here ->
@@ -47,6 +50,16 @@ var _focus_return: Control = null
 var _has_content := false
 ## close_modal can be reached twice (OK then a queued back gesture); one door.
 var _closing := false
+## The build refs the height fit reads (see _fit_body_scroll).
+var _margin: MarginContainer = null
+var _layout: VBoxContainer = null
+var _header: HBoxContainer = null
+var _buttons: HBoxContainer = null
+var _body_scroll: ScrollContainer = null
+var _body_area: VBoxContainer = null
+var _pad_top: int = 0
+var _pad_bottom: int = 0
+var _v_sep: int = 0
 
 
 ## Show a modal. host = the node whose CanvasLayer the modal joins
@@ -139,32 +152,49 @@ func _build(title_text: String, body_text: String, confirm_text: String,
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dim.add_child(center)
 
+	# The surface is the theme's card (raised plate, hairline border, radius,
+	# shadow): the themed PanelContainer box was the same plate, now named.
 	var box := PanelContainer.new()
 	box.name = "DialogBox"
+	box.theme_type_variation = "CardPanel"
 	box.custom_minimum_size = Vector2(520, 0)
 	var margin := MarginContainer.new()
+	margin.name = "DialogMargin"
 	margin.add_theme_constant_override("margin_left", UIStyles.space("xl"))
 	margin.add_theme_constant_override("margin_top", UIStyles.space("lg"))
 	margin.add_theme_constant_override("margin_right", UIStyles.space("xl"))
 	margin.add_theme_constant_override("margin_bottom", UIStyles.space("xl"))
+	_margin = margin
+	_pad_top = UIStyles.space("lg")
+	_pad_bottom = UIStyles.space("xl")
 	var v := VBoxContainer.new()
+	v.name = "DialogLayout"
 	v.add_theme_constant_override("separation", UIStyles.space("lg"))
+	_layout = v
+	_v_sep = UIStyles.space("lg")
 
 	var header := HBoxContainer.new()
+	header.name = "DialogHeader"
+	header.add_theme_constant_override("separation", UIStyles.space("sm"))
+	_header = header
 	var title := Label.new()
+	title.name = "DialogTitle"
 	title.text = title_text
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	# A long title wraps inside its column instead of squeezing the X off.
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title.custom_minimum_size.x = 0
-	title.add_theme_font_size_override("font_size", UIStyles.font_rung("display"))
-	title.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
+	# The heading variation owns the size and the ink (title rung, gold).
+	UIStyles.apply_panel_title(title)
+	var chip: float = maxf(UIStyles.TAP_FLOOR_PX, UIStyles.tap_floor())
 	var x_btn := Button.new()
 	x_btn.name = "CloseButton"
 	x_btn.text = "X"
-	x_btn.custom_minimum_size = Vector2(56, 48)
-	x_btn.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
+	x_btn.theme_type_variation = "GhostButton"
+	x_btn.custom_minimum_size = Vector2(chip, chip)
+	x_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	# Focusable, not decorative: round 9 made the X touchable, and leaving it
 	# FOCUS_NONE made the ONLY way out of the dialog unreachable by keyboard.
 	# Its name is spelled out because a reader would say "ex".
@@ -172,66 +202,92 @@ func _build(title_text: String, body_text: String, confirm_text: String,
 	x_btn.pressed.connect(close_modal)
 	header.add_child(title)
 	header.add_child(x_btn)
+	v.add_child(header)
+
+	# The flexible middle (the text, the content rows, the input field) rides
+	# ONE drag-scroll body. _fit_body_scroll() sizes it to its own content up
+	# to the viewport's 92% clamp, so a picker with thirty rows scrolls inside
+	# the card instead of pushing the card past an 800x450 glass.
+	_body_scroll = DragScroll.new()
+	_body_scroll.name = "BodyScroll"
+	# The scroll body itself is not a focus stop: the rows ARE the dialog.
+	_body_scroll.focus_mode = Control.FOCUS_NONE
+	v.add_child(_body_scroll)
+
+	var area := VBoxContainer.new()
+	area.name = "BodyArea"
+	area.add_theme_constant_override("separation", UIStyles.space("sm"))
+	_body_area = area
+	_body_scroll.set_content(area)
 
 	var body := Label.new()
+	body.name = "DialogBody"
 	body.text = body_text
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.custom_minimum_size = Vector2(440, 0)
-	body.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
-
-	v.add_child(header)
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	# An info dialog's text IS the body; a menu's body may be empty (its rows
 	# say it), and an empty Label is still a gap in the layout.
 	body.visible = body_text.strip_edges() != ""
-	v.add_child(body)
+	area.add_child(body)
 
 	_has_content = body_builder.is_valid()
 	if _has_content:
 		var content := VBoxContainer.new()
 		content.name = "Content"
 		content.add_theme_constant_override("separation", UIStyles.space("sm"))
-		v.add_child(content)
+		area.add_child(content)
 		body_builder.call(content, self)
 
 	if show_input:
 		_input_field = LineEdit.new()
+		_input_field.name = "InputField"
 		_input_field.placeholder_text = "player name"
-		_input_field.custom_minimum_size = Vector2(0, 52)
-		_input_field.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
+		_input_field.custom_minimum_size = Vector2(0, chip)
+		_input_field.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 		# A placeholder is a hint, not a label: it disappears on the first
 		# keystroke, so the field carries its own name.
 		UIStyles.apply_accessibility(_input_field, "Player name")
 		# Enter performs the modal's own action: a single-field dialog that
 		# ignored Return made the player reach for the mouse.
 		_input_field.text_submitted.connect(func(_text: String) -> void: _confirm())
-		v.add_child(_input_field)
+		area.add_child(_input_field)
+
+	# Nothing in the middle, nothing in the tree: an empty scroll body would
+	# still be a gap between the heading and the doors.
+	_body_scroll.visible = body.visible or _has_content or show_input
 
 	var buttons := HBoxContainer.new()
+	buttons.name = "DialogActions"
 	buttons.alignment = BoxContainer.ALIGNMENT_END
 	buttons.add_theme_constant_override("separation", UIStyles.space("lg"))
+	_buttons = buttons
+	# One door width from the spacing ladder (6 x xl = 144) and the tap floor
+	# for height, so a two-word verb never shrinks its twin.
+	var door_size := Vector2(float(UIStyles.space("xl") * 6), chip)
 	if with_cancel:
 		var cancel := Button.new()
+		cancel.name = "CancelButton"
 		# A secondary verb: the ghost variation, not a plain Button.
 		cancel.theme_type_variation = "GhostButton"
 		cancel.text = "Cancel"
-		cancel.custom_minimum_size = Vector2(140, 54)
-		cancel.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
+		cancel.custom_minimum_size = door_size
 		UIStyles.apply_accessibility(cancel, "Cancel")
 		cancel.pressed.connect(close_modal)
 		buttons.add_child(cancel)
 	if confirm_text != "":
 		var ok := Button.new()
+		ok.name = "ConfirmButton"
 		# The door says what the verb does: destroying is the danger variation.
 		ok.theme_type_variation = "DangerButton" if destructive else "PrimaryButton"
 		ok.text = confirm_text
-		ok.custom_minimum_size = Vector2(140, 54)
-		ok.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
+		ok.custom_minimum_size = door_size
 		UIStyles.apply_accessibility(ok, confirm_text)
 		ok.pressed.connect(_confirm)
 		_confirm_btn = ok
 		buttons.add_child(ok)
-	if buttons.get_child_count() > 0:
-		v.add_child(buttons)
+	buttons.visible = buttons.get_child_count() > 0
+	v.add_child(buttons)
 
 	margin.add_child(v)
 	box.add_child(margin)
@@ -248,8 +304,16 @@ func _register() -> void:
 	# there is one, else the first row of the content, else the primary
 	# action), and give focus back on close.
 	_announce_open()
+	# A long middle is capped to the viewport's 92% box and scrolls inside.
+	# The content's own height is only known after a layout pass, so the fit
+	# runs deferred and again whenever the content or the viewport changes.
+	if _body_area != null and not _body_area.minimum_size_changed.is_connected(_on_body_min_size_changed):
+		_body_area.minimum_size_changed.connect(_on_body_min_size_changed)
+	_fit_body_scroll.call_deferred()
 	var vp := get_viewport()
 	if vp != null:
+		if not vp.size_changed.is_connected(_on_viewport_resized):
+			vp.size_changed.connect(_on_viewport_resized)
 		_focus_return = vp.gui_get_focus_owner()
 	var target: Control = _input_field
 	if target == null and _has_content:
@@ -258,6 +322,57 @@ func _register() -> void:
 		target = _confirm_btn
 	if target != null:
 		target.call_deferred("grab_focus")
+
+
+func _on_body_min_size_changed() -> void:
+	_fit_body_scroll()
+
+
+func _on_viewport_resized() -> void:
+	_fit_body_scroll()
+
+
+## Cap the middle at the viewport's 92% box (the same clamp UIPanel uses) and
+## let the drag-scroll body take the overflow. A short dialog stays as tall
+## as its words; a long one scrolls inside the card.
+## `view_height` lets a probe ask what the card needs on a shorter glass
+## (800x450); 0 reads the live viewport.
+func _fit_body_scroll(view_height: float = 0.0) -> void:
+	if _body_scroll == null or _body_area == null:
+		return
+	if not _body_scroll.visible:
+		_body_scroll.custom_minimum_size.y = 0.0
+		return
+	var view_h: float = view_height
+	if view_h <= 0.0:
+		if not is_inside_tree():
+			return
+		view_h = get_viewport_rect().size.y
+	if view_h <= 0.0:
+		return
+	var budget: float = maxf(float(_v_sep), view_h * 0.92 - _chrome_height())
+	var want: float = _body_area.get_combined_minimum_size().y
+	var capped: float = minf(want, budget)
+	if absf(_body_scroll.custom_minimum_size.y - capped) > 0.5:
+		_body_scroll.custom_minimum_size.y = capped
+
+
+## The height the card spends on everything that is not the scroll body: the
+## two vertical paddings, the heading row, the doors row and the gaps
+## between the visible parts of the layout.
+func _chrome_height() -> float:
+	var total: float = float(_pad_top + _pad_bottom)
+	var visible_parts: int = 0
+	for part in [_header, _body_scroll, _buttons]:
+		var c := part as Control
+		if c == null or not c.visible:
+			continue
+		visible_parts += 1
+		if c != _body_scroll:
+			total += c.get_combined_minimum_size().y
+	if visible_parts > 1:
+		total += float(_v_sep * (visible_parts - 1))
+	return total
 
 
 ## Depth-first first focus stop, skipping this modal's own X (it is reachable

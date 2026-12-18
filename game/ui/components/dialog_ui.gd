@@ -4,6 +4,8 @@
 extends "res://ui/components/ui_panel.gd"
 class_name DialogUI
 
+const DragScroll = preload("res://ui/components/drag_scroll.gd")
+
 # NOTE: DialogService is an autoload; reference it directly.
 
 ## Dialog state
@@ -24,7 +26,8 @@ var _speaker_label: Label
 var _text_rich_label: RichTextLabel
 var _choice_buttons: VBoxContainer
 var _continue_btn: Button
-var _portrait: TextureRect
+var _body_scroll: ScrollContainer
+var _portrait_initial: Label
 
 ## A HUD holds TWO DialogUI nodes: the one `hud_layer.tscn` places and the one
 ## `MenuManager` builds in its own `_ready`. Both bound the same service
@@ -190,11 +193,14 @@ func _get_npc_position(npc_id: String) -> Vector3:
 
 ## The dialogue sits above the bottom HUD band (action bar, self frame, chat
 ## dock, Back chip). It used to end at -20, so at 500 px it covered the chat
-## dock and clipped the lower reply rows; 290 px holds the portrait, text and
+## dock and clipped the lower reply rows; 290 px holds the badge, text and
 ## all three authored replies without clipping.
 const DIALOG_SIDE_MARGIN: float = 50.0
 const DIALOG_HEIGHT: float = 320.0
 const DIALOG_BOTTOM_GAP: float = 160.0
+## The floor a reply row and the Continue door take: the same tap law every
+## other panel uses.
+const ACTION_FLOOR: float = UIStyles.TAP_FLOOR_PX
 
 func _setup_panel() -> void:
 	# Bottom-anchored positioning (unlike center UIPanel default)
@@ -213,70 +219,109 @@ func _setup_panel() -> void:
 	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
 		UIStyles.COLORS.background, UIStyles.COLORS.accent_gold, 2, "lg", "md"))
 
-	var vbox := VBoxContainer.new()
-	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
-	panel.add_child(vbox)
+	# NOT named "Main": the base class mounts its standard title row and X on
+	# any child box called Main, and this dialogue owns its own header.
+	var layout := VBoxContainer.new()
+	layout.name = "Layout"
+	layout.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layout.add_theme_constant_override("separation", UIStyles.space("sm"))
+	panel.add_child(layout)
 
-	# Portrait row
-	var portrait_row := HBoxContainer.new()
-	portrait_row.custom_minimum_size.y = 60
-	vbox.add_child(portrait_row)
+	# Speaker row. No NPC portrait art is authored, so the old empty 60x60
+	# TextureRect was a blank square at the left of every line; a monogram
+	# badge (the speaker's first letter on a card) takes its place.
+	var speaker_row := HBoxContainer.new()
+	speaker_row.name = "SpeakerRow"
+	speaker_row.add_theme_constant_override("separation", UIStyles.space("sm"))
+	layout.add_child(speaker_row)
 
-	_portrait = TextureRect.new()
-	_portrait.name = "Portrait"
-	_portrait.custom_minimum_size = Vector2(60, 60)
-	_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	portrait_row.add_child(_portrait)
+	# The monogram badge beside the speaker's name: two xl steps plus one xs
+	# (48 + 4 = 52 canvas units), the same square at every glass.
+	var badge_side: float = float(UIStyles.space("xl") * 2 + UIStyles.space("xs"))
+	var badge := PanelContainer.new()
+	badge.name = "PortraitBadge"
+	badge.theme_type_variation = "CardPanel"
+	badge.custom_minimum_size = Vector2(badge_side, badge_side)
+	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	speaker_row.add_child(badge)
 
-	var portrait_spacer := Control.new()
-	portrait_spacer.custom_minimum_size.x = UIStyles.space("sm")
-	portrait_row.add_child(portrait_spacer)
+	_portrait_initial = Label.new()
+	_portrait_initial.name = "PortraitInitial"
+	_portrait_initial.text = "?"
+	_portrait_initial.theme_type_variation = "TitleLabel"
+	_portrait_initial.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_portrait_initial.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_portrait_initial.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.add_child(_portrait_initial)
 
 	_speaker_label = Label.new()
 	_speaker_label.name = "Speaker"
-	_speaker_label.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
-	_speaker_label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+	# The theme's heading variation owns the size and the gold ink: the label
+	# used to paint its own size and colour.
+	UIStyles.apply_panel_title(_speaker_label)
+	_speaker_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	# A long speaker name takes the free width and trims with an ellipsis so it
 	# can never push the close button off the row.
 	_speaker_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_speaker_label.clip_text = true
 	_speaker_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	portrait_row.add_child(_speaker_label)
+	speaker_row.add_child(_speaker_label)
 
 	# The way out with the mouse: every other panel carries the themed X, and
-	# this one closes on Escape or a reply only. It sits on the header row so
+	# this one closes on Escape or a reply only. It sits on the speaker row so
 	# the conversation keeps its whole 320 px height.
 	var close_btn := create_close_button()
 	close_btn.name = "CloseButton"
 	close_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	portrait_row.add_child(close_btn)
+	speaker_row.add_child(close_btn)
 
-	# Dialog text
+	# The line and the replies ride ONE drag-scroll body: long NPC text or
+	# more replies than fit scroll here instead of pushing the footer (or the
+	# panel) past the viewport clamp.
+	_body_scroll = DragScroll.new()
+	_body_scroll.name = "BodyScroll"
+	_body_scroll.custom_minimum_size.y = float(UIStyles.space("xl") * 4)
+	_body_scroll.focus_mode = Control.FOCUS_NONE
+	layout.add_child(_body_scroll)
+
+	var body := VBoxContainer.new()
+	body.name = "Body"
+	body.add_theme_constant_override("separation", UIStyles.space("xs"))
+	_body_scroll.set_content(body)
+
+	# Dialog text: fit to its own words, so the scroll body (not the label)
+	# is what moves when a line is long. The label used to clip its overflow
+	# with no visible way to reach the rest of the sentence.
 	_text_rich_label = RichTextLabel.new()
 	_text_rich_label.name = "DialogText"
 	_text_rich_label.bbcode_enabled = true
-	_text_rich_label.custom_minimum_size.y = 48
-	_text_rich_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_text_rich_label.fit_content = true
+	_text_rich_label.scroll_active = false
+	_text_rich_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_text_rich_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_text_rich_label.add_theme_color_override("default_color", UIStyles.COLORS.text_primary)
-	vbox.add_child(_text_rich_label)
+	body.add_child(_text_rich_label)
 
 	# Choices container
 	_choice_buttons = VBoxContainer.new()
 	_choice_buttons.name = "Choices"
-	vbox.add_child(_choice_buttons)
+	_choice_buttons.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_choice_buttons.add_theme_constant_override("separation", UIStyles.space("xs"))
+	body.add_child(_choice_buttons)
 
-	# Continue button
+	# Continue button: the one primary door of the bar, under the scroll body
+	# so it stays in reach while a long line scrolls.
 	_continue_btn = Button.new()
 	_continue_btn.name = "Continue"
 	_continue_btn.text = "Continue..."
 	_continue_btn.theme_type_variation = "PrimaryButton"
-	_continue_btn.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_continue_btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_continue_btn.custom_minimum_size = Vector2(0.0, maxf(ACTION_FLOOR, UIStyles.tap_floor()))
 	_continue_btn.pressed.connect(_on_continue_pressed)
 	# A11y: reader hears the verb and its consequence, not just text.
-	var A11yStyles = load("res://ui/components/ui_styles.gd")
-	if A11yStyles:
-		A11yStyles.apply_accessibility(_continue_btn, "Continue dialog", "Advances the conversation to the next line")
-	vbox.add_child(_continue_btn)
+	UIStyles.apply_accessibility(_continue_btn, "Continue dialog", "Advances the conversation to the next line")
+	layout.add_child(_continue_btn)
 
 func show_dialog(npc_id: String, dialogue_id: String) -> void:
 	_current_npc = npc_id
@@ -307,13 +352,29 @@ func show_dialog(npc_id: String, dialogue_id: String) -> void:
 func _show_unavailable(why: String) -> void:
 	_current_node = 0
 	_speaker_label.text = "Dialogue"
+	_set_badge("Dialogue")
 	_text_rich_label.clear()
 	_text_rich_label.append_text(why)
-	for child in _choice_buttons.get_children():
-		child.queue_free()
+	_clear_choices()
 	_choices.clear()
 	_continue_btn.visible = false
 	_refuse_dialogue(why)
+
+## Leave the box NOW, then free: queue_free alone keeps an old row in the
+## tree for the rest of the frame, so a second refresh in the same frame
+## (or a screen reader) saw every reply twice.
+func _clear_choices() -> void:
+	for child in _choice_buttons.get_children():
+		_choice_buttons.remove_child(child)
+		child.queue_free()
+
+## The badge shows the speaker's first letter. An empty name is still a name
+## slot: it shows ? rather than nothing.
+func _set_badge(speaker: String) -> void:
+	if _portrait_initial == null:
+		return
+	var trimmed := speaker.strip_edges()
+	_portrait_initial.text = trimmed.substr(0, 1).to_upper() if trimmed != "" else "?"
 
 func _on_dialogue_started(npc_id: String, dialogue_id: String) -> void:
 	_current_npc_id = npc_id
@@ -340,26 +401,31 @@ func _show_node_data(node: Dictionary) -> void:
 	if speaker == "":
 		speaker = _npc_display_name(_current_npc_id if _current_npc_id != "" else _current_npc)
 	_speaker_label.text = speaker
+	_set_badge(speaker)
 	_text_rich_label.clear()
 	var text: String = node.get("text", "")
 	_text_rich_label.append_text("[color=%s]%s[/color]" % [UIStyles.COLORS.text_primary.to_html(), _esc(text)])
 
-	for child in _choice_buttons.get_children():
-		child.queue_free()
+	_clear_choices()
 	_choices.clear()
+	if _body_scroll != null:
+		_body_scroll.scroll_vertical = 0
 
 	var choices: Array = node.get("choices", [])
 	if not choices.is_empty():
+		var reply_floor: float = maxf(ACTION_FLOOR, UIStyles.tap_floor())
 		for i in range(choices.size()):
 			var choice: Dictionary = choices[i]
 			var btn := Button.new()
 			btn.text = str(choice.get("text", ""))
 			btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			# A reply is a row you read and pick, not a centred caption: left
+			# aligned on the theme's button plate, at the tap floor.
+			btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			btn.custom_minimum_size.y = reply_floor
 			# A screen reader hears the REPLY, not "Button 2".
-			var A11yStyles = load("res://ui/components/ui_styles.gd")
-			if A11yStyles:
-				A11yStyles.apply_accessibility(btn, "Say: %s" % btn.text, "Replies to the NPC with this choice")
+			UIStyles.apply_accessibility(btn, "Say: %s" % btn.text, "Replies to the NPC with this choice")
 			btn.pressed.connect(_on_choice_selected.bind(i))
 			_choice_buttons.add_child(btn)
 			_continue_btn.visible = false

@@ -137,7 +137,7 @@ func _run() -> void:
 	var book = load("res://ui/components/channel_settings_ui.gd").new()
 	root.add_child(book)
 	book._ensure_content()
-	if not book.has_node("Panel/Main/ChannelRows"):
+	if book.find_child("ChannelRows", true, false) == null:
 		push_error("FAIL: ChannelSettingsUI did not build its standard shell")
 		quit(1)
 		return
@@ -161,7 +161,7 @@ func _run() -> void:
 	# and Godot renames the fresh twin, so read truth through the rows
 	# (latest added wins), never through a flat node path.
 	var row_state: Label = null
-	for child in book.get_node("Panel/Main/ChannelRows").get_children():
+	for child in book.find_child("ChannelRows", true, false).get_children():
 		if child is HBoxContainer:
 			var nm: Label = null
 			var st: Label = null

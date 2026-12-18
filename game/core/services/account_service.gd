@@ -304,13 +304,20 @@ func update_last_login(account_id: String) -> void:
 func get_online_account_characters(account_id: String) -> Array:
 	var char_ids: Array = _account_characters.get(account_id, [])
 	var online: Array = []
+	# Presence lives in PlayerManager (a spawned body is online). The old
+	# lookup asked Engine.has_singleton("PlayerService"), which never existed:
+	# autoloads are scene-tree nodes, not engine singletons, so every
+	# same-account transfer target list was empty. A registered singleton is
+	# still honoured first for embedders.
+	var pm: Node = get_node_or_null("/root/PlayerManager")
 
 	for char_id in char_ids:
-		# PlayerService may not be registered; guard the lookup
 		if Engine.has_singleton("PlayerService"):
 			var player_svc: Object = Engine.get_singleton("PlayerService")
 			if player_svc and player_svc.has_method("is_online") and player_svc.call("is_online", char_id):
 				online.append(char_id)
+		elif pm != null and pm.has_method("is_player_online") and bool(pm.call("is_player_online", char_id)):
+			online.append(char_id)
 
 	return online
 
