@@ -43,6 +43,9 @@ const LIST_MAX_H: float = 260.0
 ## The tallest the pane may stand. A panel sized by its CONTENT is a board; a
 ## panel stretched to the canvas is a slab with 250 px of dead space under it.
 const PANEL_MAX_H: float = 620.0
+## The idle sentence the status line shows before any press (and again on
+## every fresh open): muted ink, a hint -- never last visit's answer.
+const STATUS_HINT: String = "Choose a plot and press Buy."
 
 
 ## The service this pane reads. Injected by a gate (`set_housing_service`), else
@@ -127,6 +130,9 @@ func _setup_content() -> void:
 	# split a word, and every extra word is one more chance to.
 	var hint := _wrapped("HousingHint",
 		"A deed is yours to keep. Buy a plot, then type /buildhouse on it.")
+	# The hint is guidance, not content: the theme's MutedLabel vocabulary
+	# (body rung, secondary ink) instead of the primary ink a plot name wears.
+	hint.theme_type_variation = "MutedLabel"
 	main.add_child(hint)
 
 	var scroll := preload("res://ui/components/drag_scroll.gd").new()
@@ -149,13 +155,18 @@ func _setup_content() -> void:
 
 	_note = _wrapped("WorldPlotNote", "")
 	_note.visible = false
-	_note.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	_note.theme_type_variation = "MutedLabel"
 	main.add_child(_note)
 
 	_owned_line = _wrapped("OwnedLine", "You hold no deed.")
 	main.add_child(_owned_line)
 
-	_status = _wrapped("HousingStatus", "Choose a plot and press Buy.")
+	_status = _wrapped("HousingStatus", STATUS_HINT)
+	_status.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	# A status line that answers a press is a live region: a blind player hears
+	# the service's refusal or deed sentence when it lands, not only when they
+	# navigate back to the label.
+	UIStyles.set_live_region(_status, UIStyles.LIVE_ASSERTIVE)
 	main.add_child(_status)
 
 
@@ -215,9 +226,20 @@ func _fit_list_height() -> void:
 	_scroll.custom_minimum_size = Vector2(0, clampf(need, LIST_MIN_H, LIST_MAX_H))
 
 
-## UIPanel's open funnel lands here; the catalog is data, so it re-reads.
+## UIPanel's open funnel lands here; the catalog is data, so it re-reads. A
+## fresh visit starts at the idle hint in muted ink, never last visit's green
+## "yours" sentence left on the line.
 func _on_open() -> void:
+	_reset_status()
 	refresh()
+
+
+## Back to the idle hint: the sentence before any press, in secondary ink.
+func _reset_status() -> void:
+	if _status == null:
+		return
+	_status.text = STATUS_HINT
+	_status.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 
 
 func refresh() -> void:
@@ -283,7 +305,9 @@ func _plot_row(plot: Dictionary, gold: int) -> Control:
 		state = "Yours" if owner == _player_id else "Owned"
 	sub.text = "%s | %s | upkeep %d gold" % [_zone_words(str(plot.get("zone_id", ""))), state,
 		int(plot.get("upkeep_gold", 0))]
-	sub.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	# Metadata line: the theme's MutedLabel vocabulary (body rung, secondary
+	# ink), not a private colour override beside the primary-ink title.
+	sub.theme_type_variation = "MutedLabel"
 	# WRAP: an unwrapped Label's minimum width is its whole line, so a long
 	# zone + state + upkeep row was wider than the scroll's viewport, which has
 	# horizontal scrolling disabled -- the frame showed the words sheared off
@@ -304,10 +328,15 @@ func _plot_row(plot: Dictionary, gold: int) -> Control:
 		var buy := create_accessible_button("Buy",
 			"Buy %s for %d gold" % [_plot_name(plot), price])
 		buy.name = "Buy_%s" % plot_id
+		# The row's forward verb wears the theme's PrimaryButton plate, the same
+		# one Market's Buy and Shop's Buy wear (a raw default Button read as a
+		# form field beside the gold price).
+		buy.theme_type_variation = "PrimaryButton"
 		# A compact button centred on the row: stretching it to the three-line
-		# row height drew a tall narrow slab beside the price.
+		# row height drew a tall narrow slab beside the price. The height is the
+		# tap floor: the default plate drew 39 px on the 1280x720 canvas.
 		buy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		buy.custom_minimum_size.x = 72.0
+		buy.custom_minimum_size = Vector2(72.0, UIStyles.tap_floor())
 		buy.pressed.connect(_on_buy_pressed.bind(plot_id))
 		# Known-short purse: the button says so before a press, in the service's
 		# own words (no second copy of the sentence).
@@ -419,7 +448,7 @@ func _player_body() -> Node:
 func _muted(text: String) -> Label:
 	var label := Label.new()
 	label.text = text
-	label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	label.theme_type_variation = "MutedLabel"
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	return label
 
@@ -486,11 +515,16 @@ func row_title_text(plot_id: String) -> String:
 
 
 func row_sub_text(plot_id: String) -> String:
+	var label := row_sub_label(plot_id)
+	return label.text if label != null else ""
+
+
+## The row's metadata Label itself, so a gate can read the vocabulary it wears.
+func row_sub_label(plot_id: String) -> Label:
 	var row := _row_node(plot_id)
 	if row == null:
-		return ""
-	var label := _first_label(row, "Sub")
-	return label.text if label != null else ""
+		return null
+	return _first_label(row, "Sub")
 
 
 func row_price_text(plot_id: String) -> String:
