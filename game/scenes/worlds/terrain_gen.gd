@@ -2733,6 +2733,24 @@ static func map_color(h: float, sea: float) -> Color:
 	return Color(0.88, 0.90, 0.92)  # snow cap
 
 
+## The LAND colour for a low-resolution map (the minimap radar): the drawn
+## ground palette (climate biome base + snow cover), with water and shore on
+## `map_color`'s depth bands. `map_color` alone reads absolute height, so the
+## Haven plain (28-35 m, all grass) painted as one flat mountain-grey disk and
+## the 122 m Sun Pans desert painted as snow. This reads the SAME climate
+## biome law the drawn ground paints.
+static func land_map_color(d: Vector3, world_seed: PackedByteArray, sea: float) -> Color:
+	var dn: Vector3 = d.normalized()
+	var gs: GroundSample = ground_sample(dn, world_seed)
+	if gs.height < sea + 1.5:
+		return map_color(gs.height, sea)
+	var c: Color = biome_base_color(gs.biome_id)
+	var snow: float = snow_cover(dn, gs.temperature)
+	if snow > 0.0:
+		c = c.lerp(Color(0.88, 0.90, 0.93), clampf(snow, 0.0, 1.0) * 0.85)
+	return c
+
+
 ## A river's spec: one carved polyline per spring.
 class RiverSpec:
 	var spring: Vector3

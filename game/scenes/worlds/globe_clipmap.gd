@@ -183,6 +183,11 @@ const WATER_BEACH_MIN: float = 0.35
 ## that carves the road also decides how much ground the deck occupies (the
 ## scatter layer refuses to plant on it). One constant, two readers.
 const DECK_RIBBON_HALF: float = TerrainGen.ROAD_RIBBON_HALF_ANG
+## The cartway ribbon draws inside this arc of the snapped centre (~1.2 km at
+## 20 km): far enough to include the plaza-to-harbor road at spawn (its first
+## node is ~980 m out; `probe_clipmap` G7), near enough to stay off the
+## coarse rings where a ribbon over the terrain mesh would show daylight.
+const DECK_REACH_ANG: float = 0.06
 ## The deck sits this far above the graded bed so the surface reads over the road
 ## tint the ground skin already lays down (and never z-fight it).
 const DECK_LIFT: float = 0.15
@@ -1638,10 +1643,14 @@ func _deck_material() -> StandardMaterial3D:
 	return m
 
 
-## Build the raised cartway ribbon: a plank quad per road node, sitting at
-## the bed/deck height the walk law already answers (so feet and planks
-## agree). The deck is world-space (not tile-addressed), so it is rebuilt
-## whole on each cold build. Returns an ArrayMesh or null.
+## Build the raised cartway ribbon: a plank quad per road segment, its four
+## corners seated on the walk law's own surface at each CORNER direction
+## (so the ribbon conforms across the hillside under it and feet, planks and
+## ground agree). The old build gave all four corners the CENTRELINE bed
+## height, so on a cross-slope the 128 m ribbon floated up to 40 m above the
+## ground (and cut 26 m into it): from the capitol it read as a giant pale
+## flat sheet across the sky. The deck is world-space (not tile-addressed),
+## so it is rebuilt whole whenever the clipmap re-centres.
 func _build_deck() -> MeshInstance3D:
 	if not terrain_on:
 		return null
@@ -1658,16 +1667,19 @@ func _build_deck() -> MeshInstance3D:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var quads: int = 0
-	# The clipmap draws fine ground only out to the outermost ring; a deck
-	# segment past that would float over the coarse horizon. Cull to the
-	# covered reach (the retired streamer's per-face reach cull, made radial).
-	var reach: float = INNER_R_FRAC * pow(2.0, float(N_LEVELS)) + 0.02
+	# The clipmap's rings beyond ring1 have 30-245 m cells, coarser than the
+	# 128 m ribbon: a ribbon built on the analytic walk law there cannot follow
+	# the coarse triangles and reads as a pale floating band on the horizon.
+	# Draw the ribbon only inside DECK_REACH_ANG of the snapped centre; the
+	# terrain's own road tint keeps the cartway painted out to the horizon.
+	# Re-centred every RE_CENTER_M (150 m), so the ribbon always covers the
+	# near field and the road while the player walks it.
+	var reach: float = DECK_REACH_ANG
 	var c: Vector3 = _center_dir if _center_dir != Vector3.ZERO else _spawn_dir()
 	for spec in specs:
 		if spec == null or not ("path" in spec):
 			continue
 		var path: PackedVector3Array = spec.path
-		var beds: PackedFloat32Array = spec.beds
 		var bridges: PackedFloat32Array = spec.bridges
 		if path.size() < 2:
 			continue
@@ -1675,10 +1687,6 @@ func _build_deck() -> MeshInstance3D:
 		for i in range(path.size() - 1):
 			var p0: Vector3 = path[i]
 			var p1: Vector3 = path[i + 1]
-			if p0.angle_to(c) > reach and p1.angle_to(c) > reach:
-				continue
-			var h0: float = beds[i]
-			var h1: float = beds[i + 1]
 			var is_bridge: bool = bridges[i] > 0.4 or bridges[i + 1] > 0.4
 			var seg: Vector3 = p0.cross(p1).normalized()
 			if seg.length() < 0.001:
@@ -1688,10 +1696,16 @@ func _build_deck() -> MeshInstance3D:
 			var b0: Vector3 = p0.rotated(seg, -half).normalized()
 			var a1: Vector3 = p1.rotated(seg, half).normalized()
 			var b1: Vector3 = p1.rotated(seg, -half).normalized()
-			var va0: Vector3 = a0 * (radius + draw_lift + h0 + DECK_LIFT)
-			var vb0: Vector3 = b0 * (radius + draw_lift + h0 + DECK_LIFT)
-			var va1: Vector3 = a1 * (radius + draw_lift + h1 + DECK_LIFT)
-			var vb1: Vector3 = b1 * (radius + draw_lift + h1 + DECK_LIFT)
+			# Cull by the quad's OWN corners: a segment whose centreline is
+			# inside the reach can still throw a 64 m-wide edge past it, so a
+			# quad is kept only when ALL FOUR corners sit inside the fine reach.
+			if a0.angle_to(c) > reach or b0.angle_to(c) > reach \
+					or a1.angle_to(c) > reach or b1.angle_to(c) > reach:
+				continue
+			var va0: Vector3 = a0 * (radius + draw_lift + walk_surface_h(a0) + DECK_LIFT)
+			var vb0: Vector3 = b0 * (radius + draw_lift + walk_surface_h(b0) + DECK_LIFT)
+			var va1: Vector3 = a1 * (radius + draw_lift + walk_surface_h(a1) + DECK_LIFT)
+			var vb1: Vector3 = b1 * (radius + draw_lift + walk_surface_h(b1) + DECK_LIFT)
 			var mid: Vector3 = ((a0 + b0 + a1 + b1) * 0.25).normalized()
 			var col: Color = TerrainGen.road_tint(kind, 1.0 if is_bridge else 0.0)
 			if is_bridge:

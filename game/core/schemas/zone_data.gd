@@ -42,7 +42,9 @@ enum PvPZoneMode {
 ## planar law below stays in charge. Every main-world zone authors one;
 ## `tools/gen_zone_seats.gd` derives the number from the record's own seat
 ## (bind_point, else zone_center) through the plaza tangent frame, so it cannot
-## drift from `ZoneSpawner.planar_to_surface`.
+## drift from `ZoneSpawner.planar_to_surface`. A zone whose landmark stands
+## off the plaza states the terrain law's own direction instead (the capitol
+## strand for `zone_nexus_central`, the atoll for `zone_sun_pans`).
 @export var zone_seat_dir: Vector3 = Vector3.ZERO
 
 ## THE HARVEST-ZONE LAW: which biomes this zone's ground IS.
@@ -266,14 +268,22 @@ func contains_position(position: Vector3) -> bool:
 ## zone's seat direction, times the planet radius. `planet_radius` is the
 ## caller's statement that this position is on a globe (the shell it stands
 ## on); 0 keeps the planar law, and a zone with no seat direction keeps it too.
-func contains_surface(position: Vector3, planet_radius: float) -> bool:
+##
+## The globe's centre is a parameter, not the world origin: the floating-origin
+## rebase moves the planet to `planet_center` while the body stands near the
+## world origin, so `position.normalized()` is no longer the body's seat
+## direction (measured: after a rebase every globe body read as outside every
+## zone region, and the seat fallback re-homed the hero to the wrong zone).
+func contains_surface(position: Vector3, planet_radius: float,
+		planet_center: Vector3 = Vector3.ZERO) -> bool:
 	if planet_radius <= 0.0 or zone_seat_dir.length_squared() < 0.25:
 		return contains_position(position)
 	if zone_radius <= 0.0:
 		return bounds.has_point(position)
-	if position.length_squared() < 0.000001:
+	var rel: Vector3 = position - planet_center
+	if rel.length_squared() < 0.000001:
 		return false
-	var arc_m: float = position.normalized().angle_to(zone_seat_dir.normalized()) * planet_radius
+	var arc_m: float = rel.normalized().angle_to(zone_seat_dir.normalized()) * planet_radius
 	return arc_m <= zone_radius
 
 ## Does this zone own the ground of `biome_id`? The one read of `biome_ids`,

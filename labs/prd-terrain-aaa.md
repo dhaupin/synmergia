@@ -279,6 +279,48 @@ push/pop bypass.
     capitol bench chord), the Sun Pans minimap staying blank at the atoll,
     and the "Entered: The Sun Pans" zone banner during teleport boots.
 
+### Round 11 - the three 1280x720 preview bugs (all real, all fixed)
+
+- **Pale flat horizon band**: the road ribbon (`globe_clipmap.gd` `_build_deck`)
+  drew one sheet per road segment at the centreline bed height, so the 128 m
+  wide deck stood up to 40 m above / 26 m below the terrain over the coarse
+  rings, and the reach cull kept every segment inside the whole clipmap
+  (~5.4 km). Each corner now sits on its own `walk_surface_h(a0)` + `DECK_LIFT`,
+  and a segment is culled when any corner is beyond `DECK_REACH_ANG`
+  (1.2 km: covers the plaza-to-harbor road at spawn, `probe_clipmap` G7).
+  Gates `test_road_deck_conform`, `probe_clipmap` (G7/G7b/G10c); preview
+  boot clean.
+- **Blank Sun Pans minimap**: the radar rebaked only on a position delta, so
+  a teleport/rebase (new body up/radius/centre, local position near the origin)
+  left the stale Haven bake on screen; and height-only `map_color` called the
+  Haven benches "mountain" (uniform grey) and the Sun Pans plateau "snow"
+  (white). `minimap.gd` now records the bake radius/centre, rebakes on a frame
+  move, and tints land from a bilinear coarse grid of `TerrainGen.land_map_color`
+  (biome base + snow); water still comes from per-pixel height. The Sun Pans
+  zone record's `zone_seat_dir` now states `TerrainGen.sun_pans_dir()` (the
+  atoll), so the banner, the plaque and the zone agree there ("Entered: The
+  Sun Pans", zone `zone_sun_pans`, sand radar). Gates
+  `test_minimap_radar_frame`, `test_zone_rebase_frame` (S1), preview Pans.
+- **Zone banner after teleporting**: after `GlobeWorld._maybe_shift_world()`
+  the planet centre is no longer the origin, so the arc/shell/seat laws read
+  the wrong frame (a capitol body measured 981 m from every seat and adopted
+  `zone_sun_pans`). `seat_law.gd` adds `planet_center_of`; `ZoneData.contains_surface`
+  is centre-aware; `ZoneManager` measures the body shell, containment, gap
+  fallback (ground arc to `zone_seat_dir`) and the "here" check in the body
+  frame. Gates `test_zone_rebase_frame` (18), `test_zone_containment_arc` (115),
+  `test_zone_seam` (23), `test_zone_geometry` (16), `test_zone_stand_points` (28),
+  `test_seat_frame` (10), `test_gateway_enter_law` (47), `test_first_hour` (9);
+  preview capitol and Pans banners/plaques/zone reads clean.
+- Round 11 preview captures (1280x720, noon `SYN_SKY_PHASE=0.25`, viewed):
+  `see_b2_r11_boot_001.png`, `see_b2_r11_boot2_001.png` (Haven spawn,
+  green radar, no pale band),
+  `see_b2_r11_fix_capitol_001.png` (capitol, Nexus Central banner + radar),
+  `see_b2_r11_pans_long_001.png` (Sun Pans obelisk on rippled sand, sand
+  radar "The Sun Pans", banner "Entered: The Sun Pans").
+- Remaining observed nit (not fixed here): after a rebase the minimap gate
+  pins still report their old planet-frame distance in the focus line (the
+  Pans plaque showed "Haven Shore 5 m").
+
 ## 4. Lane ownership (no lane edits another lane's files)
 
 | lane | owns | does not touch |
