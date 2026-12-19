@@ -103,15 +103,17 @@ sh ./scripts/godot_test_runner.sh test_a11y_service
 sh ./scripts/godot_test_runner.sh test_a11y_contrast
 ```
 
-The web probe rig boots the real export and consumes the `[A11Y]` stream:
+The agent play rig boots the real export and reads the same accessibility
+tree a screen reader reads:
 
 ```bash
 sh scripts/pack_web.sh
-xvfb-run -a node scripts/web_probe/probe_boot.js
-xvfb-run -a node scripts/web_probe/probe_a11y.js
+node scripts/agent_play/play.mjs start
+node scripts/agent_play/play.mjs read
 ```
 
-Read `scripts/web_probe/README.md` first. The login flow changed when guest play retired, so a probe's journey may need the current account path.
+Read `scripts/agent_play/README.md` first. `scripts/web_probe/probe_agent_wire.js`
+is the CI end-to-end oracle that drives the same export by stable handle.
 
 ## Verification status
 

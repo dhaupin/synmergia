@@ -87,7 +87,7 @@ const MIME = {
 };
 
 // The threaded Godot build only boots when the page is cross-origin isolated,
-// so the local server sends the same headers scripts/serve_web.py sends.
+// so the local server sends the COOP/COEP headers the threaded build needs.
 function staticServer(dir) {
 	return http.createServer((req, res) => {
 		const url = decodeURIComponent((req.url || '/').split('?')[0]);
