@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="LandmarkData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/landmark_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "landmark_biome_jungle_shrine"
+display_name = "The Verdant Shrine"
+description = "A vine-wrapped shrine half-swallowed by the warm rainforest belt, where the canopy closes overhead and the air hangs wet."
+kind = 7
+dir = Vector3(0.95526, 0.254763, 0.150249)
+world_id = "main"
+zone_id = "zone_biome_jungle_shrine"
+map_icon = "site"
+discover = 0
+gateway_id = ""
+codex_ref = ""

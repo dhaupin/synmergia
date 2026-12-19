@@ -1,0 +1,25 @@
+{
+  "jobs": [
+    {
+      "kind": "text",
+      "name": "enemy_wolf",
+      "prompt": "a lean grey wolf standing in profile, full body, plain light grey studio background, game concept art, clean silhouette, no text",
+      "seed": 11,
+      "width": 1024,
+      "height": 1024
+    },
+    {
+      "kind": "image",
+      "suite": "triposr",
+      "image": "game/data/art/src/enemy_wolf.png",
+      "name": "enemy_wolf",
+      "height": 1.2
+    },
+    {
+      "kind": "normalize",
+      "mesh": "game/data/art/out/enemy_wolf_raw.glb",
+      "name": "enemy_wolf_alt",
+      "height": 1.2
+    }
+  ]
+}

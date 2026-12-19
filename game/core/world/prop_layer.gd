@@ -66,6 +66,14 @@ const KIND_PANSCRUB: int = 16
 const KIND_LICHEN: int = 17
 const KIND_MARISCO: int = 18
 const KIND_WILDFLOWER: int = 19
+## Round-15 biome-flora dress (decorative, paint only, never harvested): dry
+## golden bunch-grass for savanna/steppe/badlands, a tall broadleaf understory
+## rosette for jungle/swamp, and a snow-dusted dwarf conifer sapling for taiga.
+## Appended after round 14 so every old kind keeps its id and the harvest law
+## (mushroom/ore/bush only) is untouched.
+const KIND_DRYGRASS: int = 20
+const KIND_BROADLEAF: int = 21
+const KIND_PINESAPLING: int = 22
 
 ## Round-14 lichen and wildflower DRIFT tuning (sites per km2). The detail
 ## ladder gives these two kinds about one site per depth-6 chunk, and a
@@ -75,6 +83,12 @@ const KIND_WILDFLOWER: int = 19
 ## per kind per chunk; decorative only, never harvested).
 const LICHEN_DRIFT_KM2: float = 5500.0
 const WILDFLOWER_DRIFT_KM2: float = 8500.0
+## Round-15 drift rates (sites per km2). Same readable-scale law as round 14:
+## a dry-grass clump 0.6-1.1 m, a broadleaf rosette 0.7-1.3 m and a conifer
+## sapling 0.8-1.4 m, scattered as seeded drifts on their biomes.
+const DRYGRASS_DRIFT_KM2: float = 6500.0
+const BROADLEAF_DRIFT_KM2: float = 4200.0
+const PINESAPLING_DRIFT_KM2: float = 3200.0
 
 ## The drift pass samples terrain per colony (~0.2 ms each; ~100 ms for a
 ## full chunk), so the streaming build derives it in TIME SLICES inside the
@@ -1094,6 +1108,8 @@ func _derive_details(key: int, count: int, out: Dictionary, blockers: Array) -> 
 				rec["yaw"] = rng.randf_range(0.0, TAU)
 			KIND_WILDFLOWER:
 				_append_flora_record(kind, rng, rec)
+			KIND_DRYGRASS, KIND_BROADLEAF, KIND_PINESAPLING:
+				_append_flora_record(kind, rng, rec)
 			_:
 				rec["scale"] = rng.randf_range(0.7, 1.6)
 				rec["yaw"] = rng.randf_range(0.0, TAU)
@@ -1119,16 +1135,61 @@ func _append_flora_record(kind: int, rng: RandomNumberGenerator, rec: Dictionary
 		rec["pal"] = rng.randi() % 4
 		rec["hue"] = rng.randf()
 		rec["yaw"] = rng.randf_range(0.0, TAU)
+	elif kind == KIND_DRYGRASS:
+		rec["h_d"] = rng.randf_range(0.60, 1.10)
+		rec["n"] = 5 + rng.randi() % 4
+		rec["tint"] = rng.randf()
+		rec["yaw"] = rng.randf_range(0.0, TAU)
+	elif kind == KIND_BROADLEAF:
+		rec["h_bl"] = rng.randf_range(0.70, 1.30)
+		rec["leaf_n"] = 6 + rng.randi() % 4
+		rec["tint"] = rng.randf()
+		rec["yaw"] = rng.randf_range(0.0, TAU)
+	elif kind == KIND_PINESAPLING:
+		rec["h_p"] = rng.randf_range(0.80, 1.40)
+		rec["tier_n"] = 4 + rng.randi() % 3
+		rec["tint"] = rng.randf()
+		rec["yaw"] = rng.randf_range(0.0, TAU)
 
 
-## Which drift kind (if any) a biome grows, and its sites per km2.
-func _drift_kind_for(bid: int) -> int:
+## Round-15 drift palette: which drift kinds (and sites per km2 of each) a
+## biome grows. The list order is the primary-first order; a biome with one
+## entry keeps the round-14 behaviour (no extra draw, one kind), while a
+## two-kind biome (steppe, savanna) picks by density weight at each site.
+func _drift_kinds(bid: int) -> Array:
 	match bid:
-		TerrainGen.BiomeId.TUNDRA, TerrainGen.BiomeId.STEPPE, TerrainGen.BiomeId.ALPINE:
-			return KIND_LICHEN
-		TerrainGen.BiomeId.GRASSLAND, TerrainGen.BiomeId.SAVANNA, TerrainGen.BiomeId.ALPINE_MEADOW:
-			return KIND_WILDFLOWER
-	return -1
+		TerrainGen.BiomeId.TUNDRA, TerrainGen.BiomeId.ALPINE:
+			return [[KIND_LICHEN, LICHEN_DRIFT_KM2]]
+		TerrainGen.BiomeId.STEPPE:
+			return [[KIND_LICHEN, LICHEN_DRIFT_KM2], [KIND_DRYGRASS, DRYGRASS_DRIFT_KM2]]
+		TerrainGen.BiomeId.BADLANDS:
+			return [[KIND_DRYGRASS, DRYGRASS_DRIFT_KM2]]
+		TerrainGen.BiomeId.GRASSLAND, TerrainGen.BiomeId.ALPINE_MEADOW:
+			return [[KIND_WILDFLOWER, WILDFLOWER_DRIFT_KM2]]
+		TerrainGen.BiomeId.SAVANNA:
+			return [[KIND_WILDFLOWER, WILDFLOWER_DRIFT_KM2], [KIND_DRYGRASS, DRYGRASS_DRIFT_KM2]]
+		TerrainGen.BiomeId.JUNGLE, TerrainGen.BiomeId.SWAMP:
+			return [[KIND_BROADLEAF, BROADLEAF_DRIFT_KM2]]
+		TerrainGen.BiomeId.TAIGA:
+			return [[KIND_PINESAPLING, PINESAPLING_DRIFT_KM2]]
+	return []
+
+
+## The primary drift kind for a biome (compat read; the palette above is the
+## owner). -1 when the biome grows no drift.
+func _drift_kind_for(bid: int) -> int:
+	var kinds: Array = _drift_kinds(bid)
+	if kinds.is_empty():
+		return -1
+	return int((kinds[0] as Array)[0])
+
+
+## The biome's total drift density (sites per km2 across its palette).
+func _drift_total_km2(bid: int) -> float:
+	var total: float = 0.0
+	for entry in _drift_kinds(bid):
+		total += float((entry as Array)[1])
+	return total
 
 
 func _drift_density_km2(kind: int) -> float:
@@ -1136,7 +1197,34 @@ func _drift_density_km2(kind: int) -> float:
 		return LICHEN_DRIFT_KM2
 	if kind == KIND_WILDFLOWER:
 		return WILDFLOWER_DRIFT_KM2
+	if kind == KIND_DRYGRASS:
+		return DRYGRASS_DRIFT_KM2
+	if kind == KIND_BROADLEAF:
+		return BROADLEAF_DRIFT_KM2
+	if kind == KIND_PINESAPLING:
+		return PINESAPLING_DRIFT_KM2
 	return 0.0
+
+
+## Pick the drift kind for one site from the biome's palette. A one-entry
+## palette returns WITHOUT an rng draw, so single-kind biomes keep the exact
+## round-14 record stream; a multi-kind palette draws once and picks by
+## density weight.
+func _pick_drift_kind(kinds: Array, rng: RandomNumberGenerator) -> int:
+	if kinds.is_empty():
+		return -1
+	if kinds.size() == 1:
+		return int((kinds[0] as Array)[0])
+	var total: float = 0.0
+	for entry in kinds:
+		total += float((entry as Array)[1])
+	var roll: float = rng.randf() * total
+	var acc: float = 0.0
+	for entry in kinds:
+		acc += float((entry as Array)[1])
+		if roll <= acc:
+			return int((entry as Array)[0])
+	return int((kinds[kinds.size() - 1] as Array)[0])
 
 
 ## Round 14: the lichen / wildflower DRIFT pass. Decorative colonies at a
@@ -1183,9 +1271,7 @@ func _drift_advance(st: Dictionary, deadline_us: int) -> bool:
 			PropChunk.cell_point(key, 0.75, 0.75, chunk_depth)]
 		var per_km2: float = 0.0
 		for probe in probes:
-			var pk: int = _drift_kind_for(provider.biome_id(probe))
-			if pk >= 0:
-				per_km2 = maxf(per_km2, _drift_density_km2(pk))
+			per_km2 = maxf(per_km2, _drift_total_km2(provider.biome_id(probe)))
 		var want: int = 0
 		if per_km2 > 0.0:
 			var area_km2: float = PropChunk.chunk_area_km2(radius_m, chunk_depth)
@@ -1206,7 +1292,10 @@ func _drift_advance(st: Dictionary, deadline_us: int) -> bool:
 			attempts += 1
 			var dir: Vector3 = PropChunk.cell_point(key, rng.randf(), rng.randf(), chunk_depth)
 			var bid: int = provider.biome_id(dir)
-			var kind: int = _drift_kind_for(bid)
+			var kinds: Array = _drift_kinds(bid)
+			if kinds.is_empty():
+				continue
+			var kind: int = _pick_drift_kind(kinds, rng)
 			if kind < 0:
 				continue
 			var h: float = provider.ground_height(dir)
@@ -1339,10 +1428,12 @@ func _detail_kind(bid: int, rng: RandomNumberGenerator) -> int:
 				return KIND_CATTAIL
 			if fs < 0.45:
 				return KIND_REED
-			if fs < 0.62:
+			if fs < 0.60:
+				return KIND_BROADLEAF
+			if fs < 0.72:
 				return KIND_BUSH
 			return KIND_TUFT
-		TerrainGen.BiomeId.FOREST, TerrainGen.BiomeId.JUNGLE, TerrainGen.BiomeId.TAIGA:
+		TerrainGen.BiomeId.FOREST:
 			var ff: float = rng.randf()
 			if ff < 0.12:
 				return KIND_MUSHROOM
@@ -1363,7 +1454,53 @@ func _detail_kind(bid: int, rng: RandomNumberGenerator) -> int:
 			if ff < 0.67:
 				return KIND_TALLGRASS
 			return KIND_TUFT
-		TerrainGen.BiomeId.DESERT, TerrainGen.BiomeId.BADLANDS:
+		TerrainGen.BiomeId.JUNGLE:
+			var fj: float = rng.randf()
+			if fj < 0.10:
+				return KIND_MUSHROOM
+			if fj < 0.16:
+				return KIND_MYCELIUM
+			if fj < 0.24:
+				return KIND_BUSH
+			if fj < 0.32:
+				return KIND_FERN
+			if fj < 0.37:
+				return KIND_LOG
+			if fj < 0.42:
+				return KIND_FLOWER
+			if fj < 0.46:
+				return KIND_STUMP
+			if fj < 0.51:
+				return KIND_BERRY
+			if fj < 0.56:
+				return KIND_TALLGRASS
+			if fj < 0.78:
+				return KIND_BROADLEAF
+			return KIND_TUFT
+		TerrainGen.BiomeId.TAIGA:
+			var fg: float = rng.randf()
+			if fg < 0.09:
+				return KIND_MUSHROOM
+			if fg < 0.15:
+				return KIND_MYCELIUM
+			if fg < 0.22:
+				return KIND_BUSH
+			if fg < 0.28:
+				return KIND_FERN
+			if fg < 0.33:
+				return KIND_LOG
+			if fg < 0.37:
+				return KIND_FLOWER
+			if fg < 0.41:
+				return KIND_STUMP
+			if fg < 0.46:
+				return KIND_BERRY
+			if fg < 0.52:
+				return KIND_TALLGRASS
+			if fg < 0.74:
+				return KIND_PINESAPLING
+			return KIND_TUFT
+		TerrainGen.BiomeId.DESERT:
 			var fd: float = rng.randf()
 			if fd < 0.26:
 				return KIND_CACTUS
@@ -1372,7 +1509,18 @@ func _detail_kind(bid: int, rng: RandomNumberGenerator) -> int:
 			if fd < 0.68:
 				return KIND_TUFT
 			return KIND_ORE
-		TerrainGen.BiomeId.TUNDRA, TerrainGen.BiomeId.STEPPE, TerrainGen.BiomeId.ALPINE:
+		TerrainGen.BiomeId.BADLANDS:
+			var fb: float = rng.randf()
+			if fb < 0.18:
+				return KIND_CACTUS
+			if fb < 0.40:
+				return KIND_PANSCRUB
+			if fb < 0.56:
+				return KIND_TUFT
+			if fb < 0.70:
+				return KIND_DRYGRASS
+			return KIND_ORE
+		TerrainGen.BiomeId.TUNDRA, TerrainGen.BiomeId.ALPINE:
 			var ft: float = rng.randf()
 			if ft < 0.36:
 				return KIND_TUFT
@@ -1381,24 +1529,52 @@ func _detail_kind(bid: int, rng: RandomNumberGenerator) -> int:
 			if ft < 0.80:
 				return KIND_TALLGRASS
 			return KIND_ORE
-		TerrainGen.BiomeId.GRASSLAND:
-			var fg: float = rng.randf()
-			if fg < 0.035:
-				return KIND_LOG
-			if fg < 0.09:
-				return KIND_FLOWER
-			if fg < 0.22:
-				return KIND_WILDFLOWER
-			if fg < 0.25:
-				return KIND_STUMP
-			if fg < 0.28:
-				return KIND_BERRY
-			if fg < 0.36:
+		TerrainGen.BiomeId.STEPPE:
+			var fsp: float = rng.randf()
+			if fsp < 0.30:
+				return KIND_TUFT
+			if fsp < 0.60:
+				return KIND_LICHEN
+			if fsp < 0.72:
 				return KIND_TALLGRASS
-			if fg > 0.86:
+			if fsp < 0.86:
+				return KIND_DRYGRASS
+			return KIND_ORE
+		TerrainGen.BiomeId.GRASSLAND:
+			var fg2: float = rng.randf()
+			if fg2 < 0.035:
+				return KIND_LOG
+			if fg2 < 0.09:
+				return KIND_FLOWER
+			if fg2 < 0.22:
+				return KIND_WILDFLOWER
+			if fg2 < 0.25:
+				return KIND_STUMP
+			if fg2 < 0.28:
+				return KIND_BERRY
+			if fg2 < 0.36:
+				return KIND_TALLGRASS
+			if fg2 > 0.86:
 				return KIND_BUSH
 			return KIND_TUFT
-		TerrainGen.BiomeId.SAVANNA, TerrainGen.BiomeId.ALPINE_MEADOW:
+		TerrainGen.BiomeId.SAVANNA:
+			var fsv: float = rng.randf()
+			if fsv < 0.05:
+				return KIND_FLOWER
+			if fsv < 0.25:
+				return KIND_WILDFLOWER
+			if fsv < 0.47:
+				return KIND_DRYGRASS
+			if fsv < 0.50:
+				return KIND_STUMP
+			if fsv < 0.53:
+				return KIND_BERRY
+			if fsv < 0.62:
+				return KIND_TALLGRASS
+			if fsv > 0.86:
+				return KIND_BUSH
+			return KIND_TUFT
+		TerrainGen.BiomeId.ALPINE_MEADOW:
 			var fv: float = rng.randf()
 			if fv < 0.06:
 				return KIND_FLOWER
@@ -1714,6 +1890,12 @@ func _build_detail_batch(details: Array, node: Node3D) -> void:
 				_batch_marisco_details(list, node)
 			KIND_WILDFLOWER:
 				_batch_wildflower_details(list, node)
+			KIND_DRYGRASS:
+				_batch_drygrass_details(list, node)
+			KIND_BROADLEAF:
+				_batch_broadleaf_details(list, node)
+			KIND_PINESAPLING:
+				_batch_pinesapling_details(list, node)
 
 
 ## Ball-shaped detail kinds (shell, wrack, bush): unit sphere scaled per site.
@@ -2151,6 +2333,106 @@ func _batch_wildflower_details(list: Array, node: Node3D) -> void:
 	_batch_mmi("Wildflower", _shared_stone_mesh(), _wildflower_material(), head_xf, head_col, node)
 
 
+## Dry bunch-grass (round 15): warm golden straw clumps ("DryGrass" stalks)
+## with pale seed-head plumes ("DryGrassPlume") on each tip. The h_d record
+## (0.60-1.10 m) and the pure height/paint laws keep the clump readable above
+## the savanna/steppe grass line. Paint only; never harvested.
+func _batch_drygrass_details(list: Array, node: Node3D) -> void:
+	var stalk_xf: Array = []
+	var stalk_col: Array = []
+	var plume_xf: Array = []
+	var plume_col: Array = []
+	for d in list:
+		var up: Vector3 = d["dir"]
+		var hd: float = float(d["h_d"])
+		var n: int = int(d.get("n", 6))
+		var tint: float = float(d.get("tint", 0.5))
+		var frame: Basis = _tangent_basis(up, float(d.get("yaw", 0.0)))
+		var base: Vector3 = up * detail_seat_radial(float(d["h"]), 0.02)
+		for k in range(n):
+			var fa: float = TAU * float(k) / float(n) + tint * 0.9
+			var off: Vector3 = frame.x * (cos(fa) * 0.14) + frame.z * (sin(fa) * 0.14)
+			var lean_k: float = 0.12 + 0.10 * fposmod(float(k) * 0.41 + tint, 1.0)
+			var lean: Vector3 = (up + off.normalized() * lean_k).normalized()
+			var tone: float = fposmod(float(k) * 0.53 + tint, 1.0)
+			var sh: float = drygrass_stalk_height(hd, tone)
+			var foot: Vector3 = base + off
+			stalk_xf.append(Transform3D(_y_scaled_basis(lean, 0.022, sh, 0.022), foot + lean * (sh * 0.5)))
+			stalk_col.append(drygrass_stalk_col(tone))
+			var plume_h: float = 0.16 + 0.12 * tone
+			var plume_r: float = 0.075 + 0.025 * tone
+			plume_xf.append(Transform3D(_y_scaled_basis(lean, plume_r, plume_h, plume_r), foot + lean * (sh + plume_h * 0.25)))
+			plume_col.append(drygrass_plume_col(tone))
+	_batch_mmi("DryGrass", _unit_cyl(), _drygrass_material(), stalk_xf, stalk_col, node)
+	_batch_mmi("DryGrassPlume", _shared_stone_mesh(), _drygrass_material(), plume_xf, plume_col, node)
+
+
+## Broadleaf understory (round 15): a tall rosette of big paddle leaves
+## ("Broadleaf") fanned around a pale stem ("BroadleafStem"). The h_bl record
+## (0.70-1.30 m) and leaf length law keep the plant above the understory.
+## Paint only; never harvested.
+func _batch_broadleaf_details(list: Array, node: Node3D) -> void:
+	var leaf_xf: Array = []
+	var leaf_col: Array = []
+	var stem_xf: Array = []
+	var stem_col: Array = []
+	for d in list:
+		var up: Vector3 = d["dir"]
+		var hbl: float = float(d["h_bl"])
+		var ln: int = int(d.get("leaf_n", 7))
+		var tint: float = float(d.get("tint", 0.5))
+		var frame: Basis = _tangent_basis(up, float(d.get("yaw", 0.0)))
+		var base: Vector3 = up * detail_seat_radial(float(d["h"]), 0.02)
+		var stem_h: float = hbl * 0.42
+		stem_xf.append(Transform3D(_y_scaled_basis(up, 0.035, stem_h, 0.035), base + up * (stem_h * 0.5)))
+		stem_col.append(broadleaf_stem_col(tint))
+		for k in range(ln):
+			var fa: float = TAU * float(k) / float(ln) + tint * 1.3
+			var tone: float = fposmod(float(k) * 0.37 + tint, 1.0)
+			var length: float = broadleaf_leaf_len(hbl, tone)
+			var dirv: Vector3 = (up + frame.x * (cos(fa) * 0.72) + frame.z * (sin(fa) * 0.72)).normalized()
+			var foot: Vector3 = base + up * (stem_h * 0.72) + frame.x * (cos(fa) * 0.05) + frame.z * (sin(fa) * 0.05)
+			var width: float = length * 0.34
+			leaf_xf.append(Transform3D(_y_scaled_basis(dirv, width, length * 0.5, width * 0.22), foot + dirv * (length * 0.45)))
+			leaf_col.append(broadleaf_leaf_col(tint, tone))
+	_batch_mmi("BroadleafStem", _unit_cyl(), _broadleaf_material(), stem_xf, stem_col, node)
+	_batch_mmi("Broadleaf", _shared_stone_mesh(), _broadleaf_material(), leaf_xf, leaf_col, node)
+
+
+## Dwarf conifer sapling (round 15): a stack of dark blue-green needle tiers
+## ("PineSapling") narrowing to a frosted leader, with pale frost caps
+## ("PineFrost") on each tier. The h_p record (0.80-1.40 m) and the tier
+## radius law shape the fir cone. Paint only; never harvested.
+func _batch_pinesapling_details(list: Array, node: Node3D) -> void:
+	var tier_xf: Array = []
+	var tier_col: Array = []
+	var frost_xf: Array = []
+	var frost_col: Array = []
+	for d in list:
+		var up: Vector3 = d["dir"]
+		var hp: float = float(d["h_p"])
+		var tn: int = int(d.get("tier_n", 5))
+		var tint: float = float(d.get("tint", 0.5))
+		var frame: Basis = _tangent_basis(up, float(d.get("yaw", 0.0)))
+		var base: Vector3 = up * detail_seat_radial(float(d["h"]), 0.02)
+		for k in range(tn):
+			var tier: float = float(k) / float(maxi(tn - 1, 1))
+			var tone: float = fposmod(float(k) * 0.31 + tint, 1.0)
+			var r: float = pinesapling_tier_radius(hp, tier)
+			var tier_h: float = hp * (0.26 - 0.06 * tier)
+			var centre: Vector3 = base + up * (hp * (0.20 + 0.68 * tier))
+			tier_xf.append(Transform3D(frame.scaled(Vector3(r, tier_h, r)), centre))
+			tier_col.append(pinesapling_needle_col(tint, tone))
+			var fr: float = r * 0.58
+			frost_xf.append(Transform3D(frame.scaled(Vector3(fr, tier_h * 0.34, fr)), centre + up * (tier_h * 0.52)))
+			frost_col.append(pinesapling_frost_col(tone))
+		var top_h: float = hp * 0.16
+		frost_xf.append(Transform3D(frame.scaled(Vector3(hp * 0.055, top_h, hp * 0.055)), base + up * (hp + top_h * 0.35)))
+		frost_col.append(pinesapling_frost_col(1.0))
+	_batch_mmi("PineSapling", _shared_stone_mesh(), _pinesapling_material(), tier_xf, tier_col, node)
+	_batch_mmi("PineFrost", _shared_stone_mesh(), _pinesapling_material(), frost_xf, frost_col, node)
+
+
 ## Detail prop build: tufts go to the batch (below); the rest are small nodes.
 ## `_build_chunk` routes the near detail family through `_build_detail_batch`;
 ## this per-instance path stays for a direct `_build_instance` caller.
@@ -2195,6 +2477,12 @@ func _build_detail(inst: Dictionary, node: Node3D) -> void:
 			_build_marisco(inst, node)
 		KIND_WILDFLOWER:
 			_build_wildflower(inst, node)
+		KIND_DRYGRASS:
+			_build_drygrass(inst, node)
+		KIND_BROADLEAF:
+			_build_broadleaf(inst, node)
+		KIND_PINESAPLING:
+			_build_pinesapling(inst, node)
 
 
 ## Round-12 biome flora paint (near batch + far proxy read the same owners).
@@ -2252,6 +2540,54 @@ static func _wildflower_bloom_col(pal_idx: int, hue: float) -> Color:
 	return Color.from_hsv(fposmod(bloom.h + (hue - 0.5) * 0.05, 1.0),
 		clampf(bloom.s * (0.85 + 0.30 * hue), 0.0, 1.0),
 		clampf(bloom.v * (0.86 + 0.24 * (1.0 - hue)), 0.0, 1.0))
+
+
+## Round-15 biome-flora paint and size laws (pure, static so a headless test
+## pins them; the near batch and the far proxy read the same colour owners).
+## Dry bunch-grass: golden straw stalks whose height rides h_d (0.60-1.10 m).
+static func drygrass_stalk_height(h_d: float, tone: float) -> float:
+	return h_d * (0.72 + 0.26 * clampf(tone, 0.0, 1.0))
+
+
+static func drygrass_stalk_col(tone: float) -> Color:
+	return Color(0.92, 0.76, 0.34).lerp(Color(0.99, 0.84, 0.42), clampf(tone, 0.0, 1.0))
+
+
+static func drygrass_plume_col(tone: float) -> Color:
+	return Color(0.98, 0.93, 0.74).lerp(Color(0.99, 0.86, 0.48), clampf(tone, 0.0, 1.0))
+
+
+## Broadleaf understory: a paddle leaf whose length rides h_bl (0.70-1.30 m),
+## painted bright deep green against the jungle floor.
+static func broadleaf_leaf_len(h_bl: float, tone: float) -> float:
+	return h_bl * (0.58 + 0.32 * clampf(tone, 0.0, 1.0))
+
+
+static func broadleaf_leaf_col(tint: float, tone: float) -> Color:
+	var t: float = clampf(tone, 0.0, 1.0)
+	var k: float = clampf(tint, 0.0, 1.0)
+	return Color(0.26 + 0.10 * k, 0.82 + 0.08 * t, 0.32 + 0.06 * (1.0 - k))
+
+
+static func broadleaf_stem_col(tint: float) -> Color:
+	var k: float = clampf(tint, 0.0, 1.0)
+	return Color(0.58 + 0.06 * k, 0.82 + 0.06 * (1.0 - k), 0.40 + 0.04 * k)
+
+
+## Dwarf conifer sapling: the needle tier radius narrows with tier height
+## (tier 0 = skirt, 1 = leader), so a 0.80-1.40 m sapling reads as a fir cone.
+static func pinesapling_tier_radius(h_p: float, tier: float) -> float:
+	return h_p * (0.34 - 0.20 * clampf(tier, 0.0, 1.0))
+
+
+static func pinesapling_needle_col(tint: float, tone: float) -> Color:
+	var k: float = clampf(tint, 0.0, 1.0)
+	var t: float = clampf(tone, 0.0, 1.0)
+	return Color(0.04 + 0.04 * k, 0.09 + 0.07 * t, 0.20 + 0.08 * (1.0 - k))
+
+
+static func pinesapling_frost_col(tone: float) -> Color:
+	return Color(0.80, 0.92, 0.96).lerp(Color(0.90, 0.97, 1.0), clampf(tone, 0.0, 1.0))
 
 
 ## Round-12 clump paint: two laws shared by the grass carpet and the tuft
@@ -2460,7 +2796,8 @@ func _build_far_detail_batch(details: Array, node: Node3D) -> void:
 	var groups: Dictionary = {}
 	for d in details:
 		var k: int = int(d.get("kind", -1))
-		if k == KIND_BUSH or k == KIND_ORE or k == KIND_CACTUS or k == KIND_PANSCRUB:
+		if k == KIND_BUSH or k == KIND_ORE or k == KIND_CACTUS or k == KIND_PANSCRUB \
+				or k == KIND_DRYGRASS or k == KIND_BROADLEAF or k == KIND_PINESAPLING:
 			if not groups.has(k):
 				groups[k] = []
 			groups[k].append(d)
@@ -2468,7 +2805,8 @@ func _build_far_detail_batch(details: Array, node: Node3D) -> void:
 		var list: Array = groups[k]
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_colors = int(k) == KIND_BUSH or int(k) == KIND_PANSCRUB
+		mm.use_colors = int(k) == KIND_BUSH or int(k) == KIND_PANSCRUB \
+				or int(k) == KIND_DRYGRASS or int(k) == KIND_BROADLEAF or int(k) == KIND_PINESAPLING
 		mm.mesh = _far_detail_mesh(int(k))
 		mm.instance_count = list.size()
 		for i in range(list.size()):
@@ -2496,6 +2834,21 @@ func _build_far_detail_batch(details: Array, node: Node3D) -> void:
 					var hc: float = float(d2["h_c"])
 					mm.set_instance_transform(i, Transform3D(
 						frame.scaled(Vector3(0.18, hc, 0.18)), seat + up * (hc * 0.5)))
+				KIND_DRYGRASS:
+					var hd2: float = float(d2.get("h_d", 0.8))
+					mm.set_instance_transform(i, Transform3D(
+						frame.scaled(Vector3(0.30, hd2, 0.30)), seat + up * (hd2 * 0.5)))
+					mm.set_instance_color(i, drygrass_stalk_col(float(d2.get("tint", 0.5))))
+				KIND_BROADLEAF:
+					var hbl2: float = float(d2.get("h_bl", 1.0))
+					mm.set_instance_transform(i, Transform3D(
+						frame.scaled(Vector3(hbl2 * 0.50, hbl2 * 0.42, hbl2 * 0.50)), seat + up * (hbl2 * 0.36)))
+					mm.set_instance_color(i, broadleaf_leaf_col(float(d2.get("tint", 0.5)), 0.5))
+				KIND_PINESAPLING:
+					var hp2: float = float(d2.get("h_p", 1.0))
+					mm.set_instance_transform(i, Transform3D(
+						frame.scaled(Vector3(hp2 * 0.32, hp2, hp2 * 0.32)), seat + up * (hp2 * 0.5)))
+					mm.set_instance_color(i, pinesapling_needle_col(float(d2.get("tint", 0.5)), 0.5))
 		var mmi := MultiMeshInstance3D.new()
 		mmi.name = "FarDetail%d" % int(k)
 		mmi.multimesh = mm
@@ -2657,6 +3010,20 @@ func _wildflower_material() -> ShaderMaterial:
 	return _foliage_material("wildflower_mat", Color.WHITE, 0.060, 0.0, 0.85, 0.34, 1.65, 5.1)
 
 
+## Round-15 biome-flora wind materials: one cached material per kind, each
+## with its own phase so the three new drifts never sway in step.
+func _drygrass_material() -> ShaderMaterial:
+	return _foliage_material("drygrass_mat", Color.WHITE, 0.085, 0.0, 1.10, 0.22, 1.35, 6.3)
+
+
+func _broadleaf_material() -> ShaderMaterial:
+	return _foliage_material("broadleaf_mat", Color.WHITE, 0.050, 0.0, 1.30, 0.20, 1.05, 7.7)
+
+
+func _pinesapling_material() -> ShaderMaterial:
+	return _foliage_material("pinesapling_mat", Color.WHITE, 0.030, 0.0, 1.40, 0.14, 0.80, 8.9)
+
+
 ## The grass carpet's material: the foliage wind shader (cull_disabled lives
 ## in the shader -- blades are two-sided cards; the ground convention does not
 ## apply to a prop). COLOR carries the clump gradient times the per-instance
@@ -2786,7 +3153,7 @@ func _canopy_material() -> ShaderMaterial:
 ## The far proxy mesh for a detail kind: the kinds big enough to read at
 ## NEAR_RADIUS_M are a blob (bush/ore) or a column (cactus).
 func _far_detail_mesh(kind: int) -> Mesh:
-	if kind == KIND_CACTUS:
+	if kind == KIND_CACTUS or kind == KIND_PINESAPLING:
 		return _unit_cyl()
 	return _shared_stone_mesh()
 
@@ -2805,7 +3172,7 @@ func _far_detail_material(kind: int) -> StandardMaterial3D:
 			mat.albedo_color = Color(0.28, 0.26, 0.30)
 			mat.metallic = 0.7
 			mat.roughness = 0.4
-		KIND_PANSCRUB:
+		KIND_PANSCRUB, KIND_DRYGRASS, KIND_BROADLEAF, KIND_PINESAPLING:
 			mat.albedo_color = Color.WHITE
 			mat.vertex_color_use_as_albedo = true
 		_:
@@ -3117,6 +3484,27 @@ func _build_wildflower(inst: Dictionary, node: Node3D) -> void:
 	g.name = "Wildflower%d" % node.get_child_count()
 	node.add_child(g)
 	_batch_wildflower_details([inst], g)
+
+
+func _build_drygrass(inst: Dictionary, node: Node3D) -> void:
+	var g := Node3D.new()
+	g.name = "DryGrass%d" % node.get_child_count()
+	node.add_child(g)
+	_batch_drygrass_details([inst], g)
+
+
+func _build_broadleaf(inst: Dictionary, node: Node3D) -> void:
+	var g := Node3D.new()
+	g.name = "Broadleaf%d" % node.get_child_count()
+	node.add_child(g)
+	_batch_broadleaf_details([inst], g)
+
+
+func _build_pinesapling(inst: Dictionary, node: Node3D) -> void:
+	var g := Node3D.new()
+	g.name = "PineSapling%d" % node.get_child_count()
+	node.add_child(g)
+	_batch_pinesapling_details([inst], g)
 
 
 ## The rock's biome color law (ported from the retired streamer: alpine/tundra gray,

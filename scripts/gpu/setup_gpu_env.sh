@@ -14,21 +14,26 @@
 #
 # Usage:
 #   sh ./scripts/gpu/setup_gpu_env.sh                  # torch check + blender + base deps
-#   sh ./scripts/gpu/setup_gpu_env.sh --with-trellis   # + TRELLIS (image-to-3D)
-#   sh ./scripts/gpu/setup_gpu_env.sh --with-hunyuan   # + Hunyuan3D-2
-#   sh ./scripts/gpu/setup_gpu_env.sh --with-diffusion # + SDXL/Flux (textures)
-#   sh ./scripts/gpu/setup_gpu_env.sh --all            # all three suites
+#   sh ./scripts/gpu/setup_gpu_env.sh --with-triposr   # + TripoSR (image-to-3D, ~6-8 GB VRAM)
+#   sh ./scripts/gpu/setup_gpu_env.sh --with-trellis   # + TRELLIS (image-to-3D, ~16 GB VRAM)
+#   sh ./scripts/gpu/setup_gpu_env.sh --with-hunyuan   # + Hunyuan3D-2 (~16-24 GB VRAM)
+#   sh ./scripts/gpu/setup_gpu_env.sh --with-diffusion # + diffusers (SD-Turbo / SDXL text-to-image)
+#   sh ./scripts/gpu/setup_gpu_env.sh --all            # all four suites
 #   sh ./scripts/gpu/setup_gpu_env.sh --smoke-only     # just the GPU + Blender smoke check
 #   sh ./scripts/gpu/setup_gpu_env.sh --dry-run        # print the plan, install nothing
 #
 # Needs no sudo on Colab (everything is user-level pip / conda).
+# TripoSR is cloned to ${SYN_TRIPOSR_DIR:-$HOME/.cache/synmergia/TripoSR}
+# because the upstream repo ships no setup.py; gen_from_image.py puts that
+# directory on sys.path.
 
-# ── Bash re-exec ───────────────────────────────────────────────────────────
+# -- Bash re-exec -----------------------------------------------------------
 if [ -z "${BASH_VERSION:-}" ]; then
     exec bash "$0" "$@"
 fi
 
-# ── Args ───────────────────────────────────────────────────────────────────
+# -- Args -------------------------------------------------------------------
+WITH_TRIPOSR=0
 WITH_TRELLIS=0
 WITH_HUNYUAN=0
 WITH_DIFFUSION=0
@@ -39,10 +44,11 @@ usage() { awk 'NR>1 && /^#/ { sub(/^# ?/, ""); print; next } NR>1 { exit }' "$0"
 
 while [ $# -gt 0 ]; do
     case "$1" in
+        --with-triposr)   WITH_TRIPOSR=1 ;;
         --with-trellis)   WITH_TRELLIS=1 ;;
         --with-hunyuan)   WITH_HUNYUAN=1 ;;
         --with-diffusion) WITH_DIFFUSION=1 ;;
-        --all)            WITH_TRELLIS=1; WITH_HUNYUAN=1; WITH_DIFFUSION=1 ;;
+        --all)            WITH_TRIPOSR=1; WITH_TRELLIS=1; WITH_HUNYUAN=1; WITH_DIFFUSION=1 ;;
         --smoke-only)     SMOKE_ONLY=1 ;;
         --dry-run)        DRY_RUN=1 ;;
         -h|--help)        usage ;;
@@ -51,13 +57,21 @@ while [ $# -gt 0 ]; do
     shift
 done
 
-# ── Paths ──────────────────────────────────────────────────────────────────
+# -- Paths ------------------------------------------------------------------
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
+TRIPOSR_DIR="${SYN_TRIPOSR_DIR:-${HOME}/.cache/synmergia/TripoSR}"
 
-# ── Helpers ────────────────────────────────────────────────────────────────
+# -- Helpers ----------------------------------------------------------------
 log() { printf '[gpu] %s\n' "$*"; }
 have() { command -v "$1" >/dev/null 2>&1; }
+
+PY_BIN=""
+if have python; then
+    PY_BIN="python"
+elif have python3; then
+    PY_BIN="python3"
+fi
 
 run() {
     if [ "${DRY_RUN}" -eq 1 ]; then
@@ -68,24 +82,28 @@ run() {
 }
 
 pip_install() {
+    if [ -z "${PY_BIN}" ]; then
+        log "no python interpreter found -- cannot pip install $*"
+        return 1
+    fi
     if [ "${DRY_RUN}" -eq 1 ]; then
-        printf '[dry-run] pip install %s\n' "$*"
+        printf '[dry-run] %s -m pip install %s\n' "${PY_BIN}" "$*"
         return 0
     fi
-    python -m pip install --quiet "$@" || python -m pip install "$@"
+    "${PY_BIN}" -m pip install --quiet "$@" || "${PY_BIN}" -m pip install "$@"
 }
 
-# ── CUDA / PyTorch check ───────────────────────────────────────────────────
+# -- CUDA / PyTorch check ---------------------------------------------------
 check_cuda() {
-    if ! have python; then
+    if [ -z "${PY_BIN}" ]; then
         log "python not found -- install python3 first (Colab ships it)"
         return 1
     fi
     if [ "${DRY_RUN}" -eq 1 ]; then
-        printf '[dry-run] python -c "import torch; print(torch.cuda.is_available())"\n'
+        printf '[dry-run] %s -c "import torch; print(torch.cuda.is_available())"\n' "${PY_BIN}"
         return 0
     fi
-    python - <<'PY'
+    "${PY_BIN}" - <<'PY'
 import sys
 try:
     import torch
@@ -101,7 +119,7 @@ else:
 PY
 }
 
-# ── Blender (headless, for rig/export + smoke) ─────────────────────────────
+# -- Blender (headless, for rig/export + smoke) -----------------------------
 install_blender() {
     if have blender; then
         log "blender already present: $(blender --version 2>/dev/null | head -1)"
@@ -119,10 +137,27 @@ install_blender() {
     fi
 }
 
-# ── Modeling suites (each opt-in; heavy) ───────────────────────────────────
+# -- Modeling suites (each opt-in; heavy) -----------------------------------
 install_base_deps() {
     log "installing base python deps (numpy, pillow, trimesh, huggingface_hub)"
     pip_install numpy pillow trimesh huggingface_hub
+}
+
+install_triposr() {
+    log "installing TripoSR (image-to-3D, ~6-8 GB VRAM): clone + runtime deps"
+    log "  clone dir: ${TRIPOSR_DIR}"
+    if [ -d "${TRIPOSR_DIR}/.git" ]; then
+        log "  TripoSR already cloned -- updating"
+        run git -C "${TRIPOSR_DIR}" pull --ff-only || log "  update failed; using existing clone"
+    else
+        run mkdir -p "$(dirname "${TRIPOSR_DIR}")"
+        run git clone --depth 1 https://github.com/VAST-AI-Research/TripoSR.git "${TRIPOSR_DIR}" || \
+            log "TripoSR clone failed -- check network access, then re-run"
+    fi
+    pip_install omegaconf trimesh einops transformers pillow huggingface_hub imageio rembg onnxruntime || \
+        log "TripoSR core deps install failed -- check pip output"
+    pip_install "git+https://github.com/tatsy/torchmcubes.git" || \
+        log "torchmcubes install failed -- needs a CUDA-matched compiler; check the README troubleshooting"
 }
 
 install_trellis() {
@@ -138,28 +173,28 @@ install_hunyuan() {
 }
 
 install_diffusion() {
-    log "installing diffusion stack (SDXL / Flux for textures + concept art)"
+    log "installing diffusion stack (diffusers for SD-Turbo / SDXL reference images)"
     pip_install diffusers transformers accelerate safetensors
 }
 
-# ── Smoke ──────────────────────────────────────────────────────────────────
+# -- Smoke ------------------------------------------------------------------
 run_smoke() {
     if [ "${DRY_RUN}" -eq 1 ]; then
-        printf '[dry-run] sh %s\n' "${SCRIPT_DIR}/gpu_smoke_test.sh"
+        printf '[dry-run] bash %s\n' "${SCRIPT_DIR}/gpu_smoke_test.sh"
         return 0
     fi
     log "running the GPU smoke test"
-    sh "${SCRIPT_DIR}/gpu_smoke_test.sh"
+    bash "${SCRIPT_DIR}/gpu_smoke_test.sh"
 }
 
-# ── The artifact contract (printed so nobody forgets where output goes) ─────
+# -- The artifact contract (printed so nobody forgets where output goes) ----
 print_contract() {
     cat <<'EOF'
 
 ---------------------------- ARTIFACT CONTRACT ----------------------------
   source:  game/data/art/src/        (.blend, reference images)   -- versioned
   scratch: game/data/art/out/        (.glb + textures from GPU)   -- may be pruned
-  land:    game/data/models/<data_id>.glb                    -- filename == data id
+  land:    game/data/models/<family>/<data_id>.glb           -- filename == data id
   law:     origin at base, +Y up, 1 unit = 1 meter
   verify:  sh ./scripts/blender_smoke_test.sh  (CPU) + naming lint + probe
   NEVER:   commit a .blend into game/, or point a .tres at a phantom .glb
@@ -168,9 +203,10 @@ print_contract() {
 EOF
 }
 
-# ── Run ────────────────────────────────────────────────────────────────────
+# -- Run --------------------------------------------------------------------
 log "Synmergia GPU environment bootstrap (repo: ${REPO_ROOT})"
 [ "${DRY_RUN}" -eq 1 ] && log "DRY RUN -- nothing will be installed"
+[ -n "${PY_BIN}" ] && log "python: ${PY_BIN} ($(${PY_BIN} --version 2>&1 | head -1))"
 
 check_cuda
 if [ "${SMOKE_ONLY}" -eq 1 ]; then
@@ -181,22 +217,24 @@ fi
 
 install_base_deps
 install_blender
+[ "${WITH_TRIPOSR}" -eq 1 ]   && install_triposr
 [ "${WITH_TRELLIS}" -eq 1 ]   && install_trellis
 [ "${WITH_HUNYUAN}" -eq 1 ]   && install_hunyuan
 [ "${WITH_DIFFUSION}" -eq 1 ] && install_diffusion
 
-# ── Summary ────────────────────────────────────────────────────────────────
+# -- Summary ----------------------------------------------------------------
 echo
 log "toolchain summary"
-for tool in python blender; do
+for tool in python python3 blender; do
     if have "$tool"; then
-        printf '  %-8s %s\n' "$tool:" "$("$tool" --version 2>&1 | head -1)"
-    else
-        printf '  %-8s (not installed)\n' "$tool:"
+        printf '  %-8s %s\n' "${tool}:" "$("$tool" --version 2>&1 | head -1)"
     fi
 done
-printf '  %-8s trellis=%s hunyuan=%s diffusion=%s\n' \
-    "suites:" "${WITH_TRELLIS}" "${WITH_HUNYUAN}" "${WITH_DIFFUSION}"
+printf '  %-8s triposr=%s trellis=%s hunyuan=%s diffusion=%s\n' \
+    "suites:" "${WITH_TRIPOSR}" "${WITH_TRELLIS}" "${WITH_HUNYUAN}" "${WITH_DIFFUSION}"
+if [ "${WITH_TRIPOSR}" -eq 1 ] && [ "${DRY_RUN}" -eq 0 ]; then
+    printf '  %-8s %s (gen_from_image.py adds it to sys.path)\n' "tsr dir:" "${TRIPOSR_DIR}"
+fi
 
 run_smoke
 print_contract

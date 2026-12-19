@@ -1,8 +1,10 @@
 # PRD -- Lane D: Asset / Art Pipeline (modeling, textures, GPU generation)
 
-> **Status:** SCOPED 2026-11-06. The provisioning + contract are shipped
-> (`DEPLOY-GPU.md`, `scripts/gpu/`); the suite adapters are honest hooks
-> that need their per-suite bodies filled on a real GPU box.
+> **Status:** SCOPED 2026-11-06; round 15 (2026-12-19) wired the Colab rig:
+> the TripoSR image-to-3D adapter, the diffusers text-to-image helper, the
+> batch job runner, the Colab notebook and the CPU selftest are implemented.
+> Still GPU-unproven: no weights have been run from the sandbox (no GPU).
+> TRELLIS / Hunyuan3D-2 / InstantMesh stay honest hooks that raise.
 >
 > **Current model state:** the seven GLBs under `game/data/models/` each have
 > a `ModelData` record and resolve through `DataService`. The route through
@@ -57,22 +59,49 @@ iterate; TRELLIS/Hunyuan3D for hero assets.
 
 SHIPPED (works today, no GPU needed to verify):
 - `DEPLOY-GPU.md` -- the provider-agnostic guide (Colab worked path).
+- `scripts/gpu/README.md` -- the human steps, per-file status and
+  troubleshooting.
 - `scripts/gpu/setup_gpu_env.sh` -- provisioning (flags, dry-run,
-  idempotent; mirrors `setup-dev.sh`). `bash -n` clean; dry-run verified.
+  idempotent; mirrors `setup-dev.sh`). Round 15 added `--with-triposr`
+  (TripoSR has no setup.py, so it clones to
+  `${SYN_TRIPOSR_DIR:-$HOME/.cache/synmergia/TripoSR}` and installs its
+  runtime deps). `bash -n` clean; dry-run verified.
 - `scripts/gpu/gpu_smoke_test.sh` -- the box-ready proof.
-- `scripts/gpu/gen_from_image.py` -- the generation helper. **The
-  `--normalize` path is fully implemented and verified**: it scales a
+- `scripts/gpu/gen_from_image.py` -- the image-to-3D helper. **The
+  `--normalize` path is CPU-only and needs only trimesh**: it scales a
   mesh to a target height, drops it to base-at-origin, centers X/Z, and
-  writes `game/data/models/<name>.glb`; move it into its family directory
-  before committing. (Verified: a 3 m mesh floating at
-  Y=5, off-center -> exactly 1.2 m tall, base at 0, centered.)
+  writes `game/data/models/<name>.glb` (or `--out`); move it into its
+  family directory before committing. Imports are lazy, so `--help` works
+  without torch/trimesh. **`--suite triposr` is wired end to end** against
+  TripoSR's real API (`TSR.from_pretrained` -> background removal ->
+  `model([image])` -> `extract_mesh`), with an actionable error when the
+  suite or CUDA is missing. Scratch default fixed to
+  `game/data/art/out/` (was `art/out/`, which nothing ignored).
+- `scripts/gpu/gen_from_text.py` -- text-to-image reference generator
+  (diffusers `AutoPipelineForText2Image`; SD-Turbo default: 1 step,
+  guidance 0.0; SDXL via `--model`); writes a PNG into the tracked
+  `game/data/art/src/<name>.png`.
+- `scripts/gpu/run_jobs.py` + `scripts/gpu/jobs.example.json` -- batch
+  job runner (kinds `text`, `image`, `normalize`) with schema validation,
+  `--validate-only`, `--dry-run`, and a `manifest.json` row per job;
+  exit non-zero on any failed job.
+- `scripts/gpu/synmergia_colab.ipynb` -- nbformat 4 Colab notebook:
+  secrets via `google.colab.userdata`, clone/update the repo, provision
+  `--with-triposr --with-diffusion`, smoke test, run the jobs file, zip
+  `synmergia_out.zip` + `google.colab.files.download` (Drive copy when
+  mounted) and the CPU landing/verification steps.
+- `scripts/gpu/selftest.py` -- CPU-only selftest of the rig (lazy imports,
+  notebook structure, job schema, missing-suite error messages, shell
+  syntax, provisioning dry-run): 42 checks, all passing in the sandbox.
 - `game/data/art/src/` (tracked) + `game/data/art/out/` (gitignored).
 
 HOOKS (need a real GPU box to fill in):
-- The suite adapters in `gen_from_image.py` (`_suite_triposr` etc.) call
-  the suite's own API. Each raises an actionable install message when the
-  suite is absent -- **never a silent fake**. Filling one in is the first
-  GPU-box task.
+- `_suite_trellis`, `_suite_hunyuan` and `_suite_instantmesh` in
+  `gen_from_image.py` still raise an actionable install message -- **never
+  a silent fake**. Filling them in is a GPU-box task.
+- GPU-unproven (code written to the documented model APIs, no weights run
+  here): the TripoSR adapter, `gen_from_text.py`, and the Colab notebook
+  cells. The first Colab run is the proof.
 
 ## 6. The receipt
 
@@ -86,9 +115,10 @@ An asset is DONE when, on CPU:
 
 ## 7. Next steps
 
-1. On a Colab box: `sh ./scripts/gpu/setup_gpu_env.sh --smoke-only`, then
-   fill in ONE adapter (TripoSR is the cheapest) end-to-end on a real
-   reference, and land a test `.glb`.
-2. Add `scripts/gpu/README.md` once a suite is proven (the per-suite
-   quirks belong there, next to the code).
-3. Decide the first real asset to generate (a mount? a dungeon boss?).
+1. On a Colab box: open `scripts/gpu/synmergia_colab.ipynb` (T4 GPU), run
+   the cells, and land the first real TripoSR `.glb` from
+   `jobs.example.json`; move any per-suite quirk into
+   `scripts/gpu/README.md`.
+2. Wire TRELLIS / Hunyuan3D-2 when a T4 is too small for the hero assets.
+3. Decide the first real asset to generate with the rig (a mount? a
+   biome landmark?).

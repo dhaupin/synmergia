@@ -459,6 +459,81 @@ Changes:
   (lilac/white/gold flower drifts), alpine
   `see_see_b2_r15d_alpine_ENE_view_011` / `_close_012` (gold lichen on snow).
 
+## Round 15 - world build and biome round (five parallel lanes)
+
+One branch, five parallel lanes, integrated on one tree (`feat/aaa-world-round15`).
+
+- **swamp biome law** (`game/scenes/worlds/terrain_gen.gd`, `test_biome_reachability.gd`,
+  new `test_swamp_biome.gd`): SWAMP was a dead band (0/24000; the old
+  `climate_swamp_wetness` needed a water table under dry ground, which the
+  hydrology never makes). It now has a real lowland wet-hollow law:
+  `marsh_hollow(dir, seed)` (independent `"marsh"` seed noise, freq 8,
+  band 0.30..0.55) times `marsh_slope` (rise/run from two tangent samples,
+  full <= 0.05, fade 0.16) times a low band above the sea line
+  (`MARSH_LOW_FULL_M` 6 m .. `MARSH_LOW_FADE_M` 18 m), only inside
+  `m > SWAMP_T`, outside `HOMELAND_PLAINS_ANG`, and under the bridge deck.
+  Terrain height, hydrology, sculpt and every other field are unchanged.
+  Measured: 11/6000 on the diag sweep, 17/12000 on the Fibonacci sweep,
+  two coherent marsh districts (largest cluster 9 hits within 0.10 rad;
+  sample `(0.905, 0.408, -0.118)` rel 6.75 m, t 0.829, m 0.693, slope
+  0.0057). SWAMP is removed from `ALLOWED_DEAD` (the allowlist is empty).
+- **biome flora dress** (`game/core/world/prop_layer.gd`, new
+  `test_prop_biome_dress.gd`): three new readable decorative kinds using the
+  round-14 law (deterministic seeds, drift pass inside the budgeted stage,
+  near MultiMesh + far proxy, paint contrast >= 0.25, snow/road refusals
+  unchanged): `KIND_DRYGRASS` (20, golden straw clumps 0.60-1.10 m;
+  SAVANNA 22% / STEPPE 14% / BADLANDS 14%; drift 6500/km2), `KIND_BROADLEAF`
+  (21, tall paddle-leaf rosette 0.70-1.30 m; JUNGLE 22% / SWAMP 15%; drift
+  4200/km2), `KIND_PINESAPLING` (22, snow-dusted tiered fir cone 0.80-1.40 m;
+  TAIGA 22%; drift 3200/km2). `_drift_kinds(bid)` is the palette owner
+  (single-kind biomes keep the old record stream verbatim).
+- **world sites** (`game/data/landmarks/landmark_biome_*.tres`,
+  `game/data/zones/zone_biome_*.tres`, new `test_biome_sites.gd`): five
+  named sites grounded on real biome samples -- `landmark_biome_badlands_arch`
+  (Emberreach Arch, BADLANDS, 87.2 m above sea), `landmark_biome_jungle_shrine`
+  (Verdant Shrine, JUNGLE, 84.6 m), `landmark_biome_taiga_stela`
+  (Frostpine Stela, TAIGA, 338.3 m), `landmark_biome_savanna_totem`
+  (Golden Veldt Totem, SAVANNA, 15.7 m), `landmark_biome_tundra_cairn`
+  (Pale Cairn, TUNDRA, 555.4 m). Each has a matching `zone_biome_<slug>`
+  record seated at the site dir (biome_ids left empty so the one-harvest-owner
+  zone law stays intact); pairwise 3.3-13.0 km apart, 6.0-7.9 km from spawn.
+  `src/data/godot_data.json` re-synced (landmarks 9 -> 14, zones 14 -> 19).
+- **biome landmark models** (`game/entities/biome_landmark.gd`, new
+  `probe_biome_landmark.gd`, `globe_world.gd` slice): procedural Godot
+  models built at each `landmark_biome_*` dir (id suffix = kind):
+  `badlands_arch` (26 parts, 11.5 m), `jungle_shrine` (38 parts, 11.4 m),
+  `taiga_stela` (41 parts, 11.7 m), `savanna_totem` (40 parts, 12.8 m),
+  `tundra_cairn` (28 parts, 7.5 m); origin at base, +Y radial, authored
+  StandardMaterial3D palettes, deterministic, placed by
+  `BiomeLandmark.place_landmarks` through the `biome_landmark` family in
+  `CONTENT_MANIFEST`. No Blender is installed in the sandbox; the models are
+  verified headless (geometry, seat tilt 0.000 deg, determinism, wiring).
+- **pre-existing probe fix** (`game/tests/probe_prop_layer.gd`): A3 drove a
+  fixed 40 `update()` ticks; round 14's 4 ms drift slice made that a host
+  speed race (spawn chunk ~117 ms drift + stones). The probe now finishes
+  the FRONT queued chunk's stage through the documented `_drift_step`
+  probe seam and ticks until a near chunk, a far chunk and a grass carpet
+  exist; A11/A13/A15 pass again deterministically.
+- **gates**: `test_swamp_biome`, `test_biome_reachability`, `test_biome_sites`,
+  `test_prop_biome_dress`, `probe_biome_landmark`, `probe_prop_layer`,
+  `probe_biome_skin`, `probe_terrain_climate`, `probe_ground_sample`,
+  `probe_polar_caps`, `test_prop_flora_read`, `test_prop_flora_round12`,
+  `test_prop_batch`, `test_chunk_prefetch`, `test_prop_chunk_near`,
+  `test_prop_ground_agreement`, `test_landmark_catalog`,
+  `test_map_landmark_wiring`, `test_zone_geometry`, `test_capitol_pans_look`,
+  `test_world_orientation`, `test_world_content_builder`, `test_data_naming_lint`,
+  `test_content_ref_integrity`, `test_resource_scan_colour`, `test_parse_check`
+  (1364 compiled, 1 baselined, 0 BROKEN); `probe_clipmap: ALL PASS`
+  (G10c worst 0.004 m, G5 trials [29, 37, 35] ms).
+- **not verified here**: 1280x720 pixel captures (no render rig in this
+  sandbox); the new flora, swamp districts and landmark models are verified
+  numerically and by boot/probe only.
+- **GPU flow** (Lane D): `scripts/gpu/` now carries a real TripoSR adapter,
+  a text-to-image reference generator, a batch job runner, a Colab notebook
+  (`scripts/gpu/synmergia_colab.ipynb`), a CPU selftest and a human-step
+  README; `DEPLOY-GPU.md` and `labs/prd-art-pipeline.md` are updated. The
+  GPU calls themselves are unproven (no GPU in the sandbox).
+
 ## 4. Lane ownership (no lane edits another lane's files)
 
 | lane | owns | does not touch |
