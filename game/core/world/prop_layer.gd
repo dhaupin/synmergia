@@ -76,6 +76,17 @@ const KIND_WILDFLOWER: int = 19
 const LICHEN_DRIFT_KM2: float = 5500.0
 const WILDFLOWER_DRIFT_KM2: float = 8500.0
 
+## The drift pass samples terrain per colony (~0.2 ms each; ~100 ms for a
+## full chunk), so the streaming build derives it in TIME SLICES inside the
+## frame budget instead of inside one `_build_chunk` (probe_clipmap G5: a
+## per-tick hitch under 40 ms). The candidate loop is the same one-owner loop
+## either way; a slice saves the RNG object state, so the records are
+## identical to the synchronous pass.
+const DRIFT_SLICE_MS: int = 4
+const PREFETCH_DRIFT_MS: int = 2
+const _DRIFT_READY_CAP: int = 64
+const _DRIFT_STAGE_CAP: int = 4
+
 ## The DEEP family (the Sundered Sea's kelp/pearl gardens): a per-bed
 ## cluster, not a scattered point. Owned by the world's provider
 ## (`deep_beds()`), grown here so the RENDERER no longer owns the garden.
@@ -313,6 +324,12 @@ var _prefetch_viewer_id: String = ""
 var _prefetched: Dictionary = {}   # diagnostic: cells warmed this session (bounded)
 const _PREFETCH_LOG_CAP: int = 512
 
+# Staged flora drift (round 14): `_drift_stage[key]` is a drift pass paused
+# mid-loop inside the frame budget, `_drift_ready[key]` is its finished
+# record list waiting for `_derive_chunk` to consume it.
+var _drift_stage: Dictionary = {}
+var _drift_ready: Dictionary = {}
+
 
 func configure(p_provider, p_radius: float, p_parent: Node3D, p_depth: int = PropChunk.DEFAULT_DEPTH) -> void:
 	provider = p_provider
@@ -354,7 +371,10 @@ func current_chunk_key() -> int:
 
 ## One prefetch step: observe the viewer's cell, then derive (cache) the
 ## top predicted cell so the build queue has nothing to do on arrival.
-func _prefetch_step(viewer_dir: Vector3) -> void:
+## `budget_ms` bounds the staged drift work spent warming the target this
+## tick; the streaming path passes PREFETCH_DRIFT_MS (the warm completes on
+## a later step), a probe/test passes a large budget to warm in one call.
+func _prefetch_step(viewer_dir: Vector3, budget_ms: float = float(PREFETCH_DRIFT_MS)) -> void:
 	var key: int = PropChunk.chunk_for_dir(viewer_dir, chunk_depth)
 	_markov.observe(_prefetch_viewer_id, key, chunk_depth)
 	var preds: Array = _markov.predict_next(_prefetch_viewer_id)
@@ -369,6 +389,10 @@ func _prefetch_step(viewer_dir: Vector3) -> void:
 	if PropChunk.chunk_center_dir(target, chunk_depth).angle_to(viewer_dir) > ang_load:
 		return
 	if not _cache.has(target):
+		# Stage the drift inside the budget; warm the cell only when ready.
+		if not _drift_ready.has(target):
+			if not _drift_step(target, Time.get_ticks_usec() + int(budget_ms * 1000.0)):
+				return
 		_derive_chunk(target)          # pure: fills the LRU, no scene nodes
 		_prefetched[target] = true
 		# Keep the diagnostic log bounded; drop the oldest entry.
@@ -416,9 +440,13 @@ func update(viewer_pos: Vector3) -> void:
 	_update_grass_band(dir)
 
 
-## Build queued chunks within the frame budget, near first.
+## Build queued chunks within the frame budget, near first. Round 14: the
+## front chunk's flora DRIFT is derived in slices inside the same budget
+## (DRIFT_SLICE_MS) before the chunk is built, so a chunk derive never
+## lands its ~100 ms drift scan in one tick.
 func _advance_build(viewer_dir: Vector3) -> void:
 	var t0: int = Time.get_ticks_msec()
+	var deadline_us: int = Time.get_ticks_usec() + DRIFT_SLICE_MS * 1000
 	var guard: int = 0
 	# Promotions come FIRST: the chunk under the player's feet must carry its
 	# colliders before a chunk 800 m out is emitted. A far chunk has no trunk
@@ -431,12 +459,21 @@ func _advance_build(viewer_dir: Vector3) -> void:
 		_unload_chunk(pk)
 		_build_chunk(pk, viewer_dir)
 
-	while not _build_queue.is_empty() and Time.get_ticks_msec() - t0 < BUILD_BUDGET_MS and guard < 64:
+	while not _build_queue.is_empty() and guard < 64:
 		guard += 1
-		var k: int = _build_queue.pop_front()
+		var k: int = _build_queue[0]
 		if _built.has(k):
+			_build_queue.pop_front()
 			continue
+		if not _drift_ready.has(k):
+			if Time.get_ticks_usec() >= deadline_us:
+				break
+			if not _drift_step(k, deadline_us):
+				break
+		_build_queue.pop_front()
 		_build_chunk(k, viewer_dir)
+		if Time.get_ticks_usec() >= deadline_us:
+			break
 
 
 ## A chunk built while far is a silhouette batch: no trunk colliders, no
@@ -642,7 +679,7 @@ func _grass_advance(budget_ms: float) -> void:
 
 ## DERIVE one chunk: pure, deterministic, off-thread-safe. Returns
 ## { "instances": [ {family, dir, ...}, ... ] }.
-func _derive_chunk(key: int) -> Dictionary:
+func _derive_chunk(key: int, allow_stage: bool = true) -> Dictionary:
 	var cached = _cache.get(key)
 	if cached != null:
 		return cached
@@ -703,13 +740,42 @@ func _derive_chunk(key: int) -> Dictionary:
 	if detail_n > 0:
 		_derive_details(key, detail_n, out, blockers)
 	# Round 14: lichen / wildflower drifts (decorative colonies, batched).
-	_derive_flora_drift(key, out, blockers)
+	# A staged prep (drift + loose stones, derived in time slices inside the
+	# build budget) is consumed here; a direct derive (tests, derive_fresh)
+	# runs the same one-owner passes synchronously.
+	var staged: Dictionary = {}
+	if allow_stage and _drift_ready.has(key):
+		staged = _drift_ready[key]
+		_drift_ready.erase(key)
+		_drift_stage.erase(key)
+	else:
+		_drift_stage.erase(key)
+	if not staged.is_empty():
+		for rec in staged.get("drift", []):
+			# The staged pass runs WITHOUT the rock-blocker list (building it
+			# costs a face bucket); the occupancy law is applied here, where
+			# the chunk's blockers are already in hand.
+			if _blocked_by_rock(rec["dir"], blockers, DETAIL_CLEAR_M):
+				continue
+			out["instances"].append(rec)
+	else:
+		_derive_flora_drift(key, out, blockers)
 	# Loose stones (batched: one MultiMesh per chunk, so density is cheap).
 	if provider.has_method("stone_density"):
-		var stone_density: float = provider.stone_density(bid) * Quality.mult("stone")
-		var stone_n: int = _stochastic_count(stone_density * area_km2, _chunk_rng(key, "scount"))
-		if stone_n > 0:
-			_derive_stones(key, stone_n, out, blockers)
+		if not staged.is_empty():
+			# Staged stones are filtered against the rocks AND the trees derived
+			# above (the sync loop sees the same blockers when it runs).
+			var sb: Array = blockers.duplicate()
+			_append_tree_blockers(out, sb)
+			for rec in staged.get("stones", []):
+				if _blocked_by_rock(rec["dir"], sb, STONE_CLEAR_M):
+					continue
+				out["stones"].append(rec)
+		else:
+			var stone_density: float = provider.stone_density(bid) * Quality.mult("stone")
+			var stone_n: int = _stochastic_count(stone_density * area_km2, _chunk_rng(key, "scount"))
+			if stone_n > 0:
+				_derive_stones(key, stone_n, out, blockers)
 	# Cache (LRU).
 	_cache[key] = out
 	_cache_order.append(key)
@@ -1078,53 +1144,169 @@ func _drift_density_km2(kind: int) -> float:
 ## colony is a normal detail record of KIND_LICHEN or KIND_WILDFLOWER, so the
 ## near batch paints it with the same builder as the ladder sites. A cell
 ## that straddles a biome border places each colony by its OWN biome.
+## Synchronous drift pass (tests, `derive_fresh`, direct callers): runs the
+## one-owner stage to completion and appends its records.
 func _derive_flora_drift(key: int, out: Dictionary, blockers: Array) -> void:
-	# A cell can straddle a biome border: the round-14 steppe sample stood in a
-	# cell whose centre is badlands, so a centre-only gate skipped the whole
-	# cell's drift. Probe the centre plus the four quadrants instead.
-	var probes: Array = [PropChunk.chunk_center_dir(key, chunk_depth),
-		PropChunk.cell_point(key, 0.25, 0.25, chunk_depth),
-		PropChunk.cell_point(key, 0.75, 0.25, chunk_depth),
-		PropChunk.cell_point(key, 0.25, 0.75, chunk_depth),
-		PropChunk.cell_point(key, 0.75, 0.75, chunk_depth)]
-	var per_km2: float = 0.0
-	for probe in probes:
-		var pk: int = _drift_kind_for(provider.biome_id(probe))
-		if pk >= 0:
-			per_km2 = maxf(per_km2, _drift_density_km2(pk))
-	if per_km2 <= 0.0:
-		return
-	var area_km2: float = PropChunk.chunk_area_km2(radius_m, chunk_depth)
-	var want: int = _stochastic_count(per_km2 * area_km2 * Quality.mult("detail"),
-			_chunk_rng(key, "flora_drift_count", false))
-	if want <= 0:
-		return
-	var rng: RandomNumberGenerator = _chunk_rng(key, "flora_drift", false)
-	var sea: float = provider.sea_level()
-	var placed: int = 0
-	var attempts: int = 0
-	while placed < want and attempts < want * 4:
-		attempts += 1
-		var dir: Vector3 = PropChunk.cell_point(key, rng.randf(), rng.randf(), chunk_depth)
-		var bid: int = provider.biome_id(dir)
-		var kind: int = _drift_kind_for(bid)
-		if kind < 0:
-			continue
-		var h: float = provider.ground_height(dir)
-		if h < sea - 0.6:
-			continue
-		var refusal: String = _scatter_refused(dir, "detail")
-		if refusal != "" and not (kind == KIND_LICHEN and refusal == "snow"):
-			continue
-		if _blocked_by_rock(dir, blockers, DETAIL_CLEAR_M):
-			continue
-		if _in_standing_water(dir, h):
-			continue
-		var rec: Dictionary = {"family": FAMILY_DETAIL, "kind": kind, "dir": dir, "h": h,
-				"bid": bid, "site_id": "fd_%d_%d" % [key, placed]}
-		_append_flora_record(kind, rng, rec)
+	var st: Dictionary = _drift_begin(key, blockers, false)
+	_drift_advance(st, 0)
+	for rec in st["drift"]:
 		out["instances"].append(rec)
-		placed += 1
+
+
+## Fresh staged-prep state for one chunk (RNGs seeded, nothing sampled yet):
+## the flora drift records plus the loose-stone batch (skipped when
+## `want_stones` is false, the drift-only test caller).
+func _drift_begin(key: int, blockers: Array, want_stones: bool = true) -> Dictionary:
+	return {"key": key, "blockers": blockers, "rng": _chunk_rng(key, "flora_drift", false),
+		"probed": false, "want": 0, "placed": 0, "attempts": 0,
+		"drift": [], "stones": [] if want_stones else null,
+		"stone_rng": _chunk_rng(key, "stone"), "stone_probed": not want_stones,
+		"stone_want": 0, "stone_placed": 0, "stone_attempts": 0,
+		"sea": provider.sea_level()}
+
+
+## The drift pass loop, resumable: advances until `deadline_us`
+## (Time.get_ticks_usec(); <= 0 = run to completion). TRUE when complete.
+## The RNG OBJECT carries its state between slices, so a sliced run emits
+## the identical record list as the synchronous run.
+func _drift_advance(st: Dictionary, deadline_us: int) -> bool:
+	var key: int = int(st["key"])
+	if not bool(st["probed"]):
+		st["probed"] = true
+		# A cell can straddle a biome border: the round-14 steppe sample stood
+		# in a cell whose centre is badlands, so a centre-only gate skipped the
+		# whole cell's drift. Probe the centre plus the four quadrants instead.
+		var probes: Array = [PropChunk.chunk_center_dir(key, chunk_depth),
+			PropChunk.cell_point(key, 0.25, 0.25, chunk_depth),
+			PropChunk.cell_point(key, 0.75, 0.25, chunk_depth),
+			PropChunk.cell_point(key, 0.25, 0.75, chunk_depth),
+			PropChunk.cell_point(key, 0.75, 0.75, chunk_depth)]
+		var per_km2: float = 0.0
+		for probe in probes:
+			var pk: int = _drift_kind_for(provider.biome_id(probe))
+			if pk >= 0:
+				per_km2 = maxf(per_km2, _drift_density_km2(pk))
+		var want: int = 0
+		if per_km2 > 0.0:
+			var area_km2: float = PropChunk.chunk_area_km2(radius_m, chunk_depth)
+			want = _stochastic_count(per_km2 * area_km2 * Quality.mult("detail"),
+				_chunk_rng(key, "flora_drift_count", false))
+		st["want"] = want
+	if int(st["placed"]) < int(st["want"]) and int(st["attempts"]) < int(st["want"]) * 4:
+		var rng: RandomNumberGenerator = st["rng"]
+		var blockers: Array = st["blockers"]
+		var want: int = int(st["want"])
+		var sea: float = float(st["sea"])
+		var placed: int = int(st["placed"])
+		var attempts: int = int(st["attempts"])
+		var drift: Array = st["drift"]
+		while placed < want and attempts < want * 4:
+			if deadline_us > 0 and Time.get_ticks_usec() >= deadline_us:
+				break
+			attempts += 1
+			var dir: Vector3 = PropChunk.cell_point(key, rng.randf(), rng.randf(), chunk_depth)
+			var bid: int = provider.biome_id(dir)
+			var kind: int = _drift_kind_for(bid)
+			if kind < 0:
+				continue
+			var h: float = provider.ground_height(dir)
+			if h < sea - 0.6:
+				continue
+			var refusal: String = _scatter_refused(dir, "detail")
+			if refusal != "" and not (kind == KIND_LICHEN and refusal == "snow"):
+				continue
+			if _blocked_by_rock(dir, blockers, DETAIL_CLEAR_M):
+				continue
+			if _in_standing_water(dir, h):
+				continue
+			var rec: Dictionary = {"family": FAMILY_DETAIL, "kind": kind, "dir": dir, "h": h,
+					"bid": bid, "site_id": "fd_%d_%d" % [key, placed]}
+			_append_flora_record(kind, rng, rec)
+			drift.append(rec)
+			placed += 1
+		st["placed"] = placed
+		st["attempts"] = attempts
+		if placed < want and attempts < want * 4:
+			return false
+	if st["stones"] == null:
+		return true
+	# Loose stones: the same one-owner loop as `_derive_stones`, sliced inside
+	# the same budget (a spawn chunk has ~140 stones -> ~30 ms). The staged
+	# loop runs without the rock list; rocks and trees are filtered at consume.
+	if not bool(st["stone_probed"]):
+		st["stone_probed"] = true
+		var sw: int = 0
+		if provider.has_method("stone_density"):
+			var cbid: int = provider.biome_id(PropChunk.chunk_center_dir(key, chunk_depth))
+			var area_s: float = PropChunk.chunk_area_km2(radius_m, chunk_depth)
+			sw = _stochastic_count(provider.stone_density(cbid) * Quality.mult("stone") * area_s,
+				_chunk_rng(key, "scount"))
+		st["stone_want"] = sw
+	var swant: int = int(st["stone_want"])
+	if swant > 0:
+		var srng: RandomNumberGenerator = st["stone_rng"]
+		var ssea: float = float(st["sea"])
+		var sblock: Array = st["blockers"]
+		var splaced: int = int(st["stone_placed"])
+		var sattempts: int = int(st["stone_attempts"])
+		var stones: Array = st["stones"]
+		while splaced < swant and sattempts < swant * 2:
+			if deadline_us > 0 and Time.get_ticks_usec() >= deadline_us:
+				break
+			sattempts += 1
+			var dir: Vector3 = PropChunk.cell_point(key, srng.randf(), srng.randf(), chunk_depth)
+			if provider.stone_density(provider.biome_id(dir)) <= 0.0:
+				continue
+			var h: float = provider.ground_height(dir)
+			if h < ssea - 0.4:
+				continue
+			if _in_standing_water(dir, h):
+				continue
+			if _scatter_refused(dir, "stone") != "":
+				continue
+			if _blocked_by_rock(dir, sblock, STONE_CLEAR_M):
+				continue
+			splaced += 1
+			stones.append({
+				"dir": dir, "h": h,
+				"scale": srng.randf_range(0.10, 0.34),
+				"flat": srng.randf_range(0.45, 0.75),
+				"yaw": srng.randf_range(0.0, TAU),
+				"shade": 0.30 + 0.16 * srng.randf(),
+				"warm": 0.06 * srng.randf(),
+			})
+		st["stone_placed"] = splaced
+		st["stone_attempts"] = sattempts
+		return splaced >= swant or sattempts >= swant * 2
+	return true
+
+
+## Advance the staged drift for `key` inside the caller's deadline. TRUE
+## when the chunk's drift records are ready in `_drift_ready` (the staged
+## state moves there and `_derive_chunk` consumes it, or an empty list when
+## the cell grows no drift).
+func _drift_step(key: int, deadline_us: int) -> bool:
+	if _drift_ready.has(key):
+		return true
+	var st: Dictionary = _drift_stage.get(key, {})
+	if st.is_empty():
+		if _drift_stage.size() >= _DRIFT_STAGE_CAP:
+			# Evict an abandoned stage (a stale prefetch target), never the
+			# chunk the build queue is waiting on.
+			var protected: int = int(_build_queue[0]) if not _build_queue.is_empty() else -1
+			for sk in _drift_stage.keys():
+				if int(sk) != protected:
+					_drift_stage.erase(sk)
+					break
+		st = _drift_begin(key, [])
+		_drift_stage[key] = st
+	if not _drift_advance(st, deadline_us):
+		return false
+	_drift_stage.erase(key)
+	_drift_ready[key] = {"drift": st["drift"], "stones": st["stones"] if st["stones"] != null else []}
+	if _drift_ready.size() > _DRIFT_READY_CAP:
+		_drift_ready.erase(_drift_ready.keys()[0])
+	return true
 
 
 ## The detail kind for a biome (mirrors the retired streamer's tier ladder).
@@ -3454,7 +3636,7 @@ func derive_fresh(key: int) -> Dictionary:
 	var saved: Dictionary = _cache
 	_cache = {}
 	_cache_order = []
-	var out: Dictionary = _derive_chunk(key)
+	var out: Dictionary = _derive_chunk(key, false)
 	_cache = saved
 	return out
 

@@ -430,8 +430,26 @@ Changes:
   and every other detail (including wildflowers) stays buried.
 - **ladder shares**: tundra/steppe/alpine lichen 20% -> 30% of detail sites;
   grassland wildflower 8% -> 13%; savanna/alpine meadow 8% -> 14%.
-- **gates**: new `test_prop_flora_read` (20 checks: scales, paint contrast,
-  drift counts/legality/determinism, border cell, snow law, ladder shares);
+- **budget law**: the drift pass and the loose-stone batch sample terrain per
+  site (~0.2 ms each; drift ~13-124 ms and stones ~26-36 ms for a full
+  chunk), so running them inside `_build_chunk` made every streaming tick
+  ~150 ms and failed `probe_clipmap` G5. Both are now one resumable prep
+  stage (`_drift_advance`): `_advance_build` steps the front chunk's stage
+  inside `DRIFT_SLICE_MS` (4 ms) per tick and builds when ready,
+  `_prefetch_step` steps its target inside `PREFETCH_DRIFT_MS` (2 ms), and
+  `_derive_chunk` consumes the staged records (drift and stones filtered by
+  the rock + tree occupancy law there). The RNG objects carry state between
+  slices, so staged drift records are identical to the synchronous
+  `_derive_flora_drift` call (tests, `derive_fresh`).
+- **probe G5 driver**: the live world's `_physics_process` also drove the
+  clipmap from the player at spawn, and a spawn reset between trials is a
+  2.4 km jump; the round-13 teleport cold build (`TELEPORT_BUILD_M` 600 m)
+  fired inside the timed ticks (~1.8 s). G5 now pauses the world driver for
+  its trials and runs three windows of one continuous 40 m/tick walk.
+  Measured: trials [26, 32, 49] ms; `probe_clipmap: ALL PASS` (37 PASS).
+- **gates**: new `test_prop_flora_read` (25 checks: scales, paint contrast,
+  drift counts/legality/determinism, border cell, snow law, ladder shares,
+  sliced-stage equivalence and prefetch staging);
   `test_prop_flora_round12` record ranges updated; `diag_detail_kinds`
   names the round-12 kinds.
 - **1280x720 captures** (`game/captures/agent/`, third-person, engine `see`):

@@ -19,7 +19,10 @@
 ##       per 350 m chunk);
 ##   F6  snow law: lichen is the ONE detail allowed on full snow cover (alpine
 ##       is snow-covered everywhere), so alpine lichen layers; wildflowers and
-##       other details stay buried; road/settlement refusals still hold.
+##       other details stay buried; road/settlement refusals still hold;
+##   F7  budget law: the drift pass is time-sliced (`_drift_step`), slices
+##       resume to the IDENTICAL records as the synchronous pass, and
+##       `_derive_chunk` consumes the staged records within the build budget.
 ## Run: godot --headless --path game --script res://tests/test_prop_flora_read.gd
 extends SceneTree
 
@@ -358,6 +361,89 @@ func _run() -> void:
 	sl._derive_details(dkey, 120, out_road, [])
 	_check("F6d a road refusal still refuses lichen drift and ladder sites (%d records)" % out_road["instances"].size(),
 		out_road["instances"].is_empty())
+
+	# --- F7: the drift pass is time-sliced (budget law) ------------------
+	# Slicing a stage with a 1 ms deadline per call must resume to the exact
+	# same record list as the synchronous pass (same owner loop, RNG object
+	# carries its state between slices).
+	pin.bi = TerrainGen.BiomeId.TUNDRA
+	var stg = PropLayer.new()
+	var stg_parent := Node3D.new()
+	root.add_child(stg_parent)
+	stg.configure(pin, RADIUS, stg_parent, 6)
+	stg.ground_lift = LIFT
+	var slices: int = 0
+	var done: bool = false
+	while slices < 5000 and not done:
+		slices += 1
+		done = stg._drift_step(dkey, Time.get_ticks_usec() + 1000)
+	var staged_b: Dictionary = stg._drift_ready.get(dkey, {})
+	var staged: Array = staged_b.get("drift", [])
+	var same: bool = staged.size() == out_l["instances"].size() and done
+	if same:
+		for i in range(staged.size()):
+			var a: Dictionary = staged[i]
+			var b: Dictionary = out_l["instances"][i]
+			if a["kind"] != b["kind"] or a["bid"] != b["bid"] or a["site_id"] != b["site_id"] \
+					or a["dir"] != b["dir"] or a.get("r_l") != b.get("r_l") or a.get("tint") != b.get("tint"):
+				same = false
+				break
+	_check("F7a a sliced drift stage (%d slices of <= 1 ms) resumes to the identical %d records" % [slices, staged.size()],
+		same and slices > 1)
+	# The streaming path: the real provider's spawn chunk stages under 1 ms
+	# slices, then `_derive_chunk` consumes the staged records (the pass is
+	# not run synchronously inside the build) and the result matches a fresh
+	# derive within the occupancy-law filter.
+	var rl = PropLayer.new()
+	var rl_parent := Node3D.new()
+	root.add_child(rl_parent)
+	rl.configure(Provider.new(), RADIUS, rl_parent, 6)
+	rl.ground_lift = LIFT
+	var rkey: int = PropChunk.chunk_for_dir(spawn, 6)
+	var r_slices: int = 0
+	var r_done: bool = false
+	while r_slices < 5000 and not r_done:
+		r_slices += 1
+		r_done = rl._drift_step(rkey, Time.get_ticks_usec() + 1000)
+	var r_ready: Dictionary = rl._drift_ready.get(rkey, {})
+	var r_ready_n: int = (r_ready.get("drift", []) as Array).size()
+	var r_ready_stones: int = (r_ready.get("stones", []) as Array).size()
+	var fresh: Dictionary = rl.derive_fresh(rkey)
+	var chunk_out: Dictionary = rl._derive_chunk(rkey, true)
+	var fresh_drift: int = 0
+	for rec in fresh.get("instances", []):
+		if str(rec.get("site_id", "")).begins_with("fd_"):
+			fresh_drift += 1
+	var chunk_drift: int = 0
+	for rec in chunk_out.get("instances", []):
+		if str(rec.get("site_id", "")).begins_with("fd_"):
+			chunk_drift += 1
+	var min_ok: int = int(floor(float(fresh_drift) * 0.9)) - 1
+	var fresh_stones: int = (fresh.get("stones", []) as Array).size()
+	var chunk_stones: int = (chunk_out.get("stones", []) as Array).size()
+	_check("F7b spawn chunk stages in %d slices, _derive_chunk consumes them (drift %d/%d, stones %d/%d) and clears the ready slot" % [r_slices, chunk_drift, fresh_drift, chunk_stones, fresh_stones],
+		r_done and r_ready_n > 0 and r_ready_stones > 0 and chunk_drift >= min_ok and chunk_drift <= fresh_drift
+		and chunk_stones >= int(floor(float(fresh_stones) * 0.9)) and chunk_stones <= fresh_stones
+		and not rl._drift_ready.has(rkey))
+	# Prefetch stages inside its budget too: a 2 ms step is not enough to warm
+	# the LG chunk in one call; a full budget warms it and clears the stage.
+	var pf = PropLayer.new()
+	var pf_parent := Node3D.new()
+	root.add_child(pf_parent)
+	pf.configure(Provider.new(), RADIUS, pf_parent, 6)
+	pf.ground_lift = LIFT
+	pf.enable_prefetch("f7")
+	var pkey: int = PropChunk.chunk_for_dir(spawn, 6)
+	var pf_done: bool = pf._drift_step(pkey, Time.get_ticks_usec() + 2000)
+	_check("F7c a 2 ms drift slice does not finish a full chunk's drift in one call (stage continues)",
+		not pf_done and pf._drift_stage.has(pkey) and pf._drift_ready.is_empty())
+	var pf_finish: bool = pf._drift_step(pkey, 0)
+	_check("F7d an unbounded slice finishes the stage into _drift_ready",
+		pf_finish and pf._drift_ready.has(pkey) and not pf._drift_stage.has(pkey))
+	# One owner: the streaming build calls the staged step, not the sync pass.
+	_check("F7e _advance_build steps the drift stage inside DRIFT_SLICE_MS and _derive_chunk consumes staged records",
+		src.contains("_drift_step(k, deadline_us)") and src.contains("if allow_stage and _drift_ready.has(key)")
+		and src.contains("if _blocked_by_rock(rec[\"dir\"], blockers, DETAIL_CLEAR_M):"))
 
 	print("test_prop_flora_read: %d passed, %d failed" % [_pass, _fail])
 	quit(0 if _fail == 0 else 1)

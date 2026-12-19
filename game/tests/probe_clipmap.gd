@@ -485,16 +485,31 @@ func _initialize() -> void:
 	# independent trials of worst-of-60, and the best trial must meet the budget.
 	# Every trial is printed so a genuine slowdown stays visible, and a hitch
 	# that costs even the best window 40 ms still reds.
+	# ONE DRIVER, ONE WALK: the live world's own _physics_process also drives
+	# the clipmap, from the player standing at spawn. G5's synthetic viewer
+	# walks north, so the two callers disagree by more than the round-13
+	# TELEPORT_BUILD_M (600 m) and the teleport cold build fires on every
+	# tick (measured ~1.8 s per tick, all trials). The trial's viewer IS the
+	# probe, so the world driver is paused, and the three trials are three
+	# windows of ONE continuous walk (resetting to spawn between trials is a
+	# 2.4 km jump, which is a teleport by that same law).
+	var world_phys: bool = _globe.is_physics_processing()
+	_globe.set_physics_process(false)
+	# Untimed setup: put the lattice on the walk's first position (no teleport
+	# inside a timed window even if the boot centre drifted).
+	st.update(((Gen.SPAWN_CENTER * R)).normalized() * R)
 	var trial_worsts: Array[int] = []
 	for trial in range(3):
 		var worst_ms: int = 0
 		for i in range(60):
+			var step: int = trial * 60 + i
 			var t0: int = Time.get_ticks_msec()
-			st.update(((Gen.SPAWN_CENTER * R) + Vector3(0, 0, 1) * float(i) * 40.0).normalized() * R)
+			st.update(((Gen.SPAWN_CENTER * R) + Vector3(0, 0, 1) * float(step) * 40.0).normalized() * R)
 			var dt: int = Time.get_ticks_msec() - t0
 			worst_ms = maxi(worst_ms, dt)
 			await process_frame
 		trial_worsts.append(worst_ms)
+	_globe.set_physics_process(world_phys)
 	var best_ms: int = trial_worsts.min()
 	_check("G5 budgeted tick < 40 ms incl. re-centre (trials %s ms)" % str(trial_worsts), best_ms < 40)
 
