@@ -90,6 +90,8 @@ var _setting_keys: Array = []
 ## write ONE authored dictionary (`channel_toggles`), so they are tracked here
 ## instead of in `_setting_controls` (which is keyed by one setting per row).
 var _channel_controls: Dictionary = {}
+## The On/Off readout beside each channel toggle, keyed by channel.
+var _channel_value_labels: Dictionary = {}
 
 ## Keybind remapping state
 var _keybind_actions: Dictionary = {}
@@ -259,10 +261,17 @@ func _setup_content() -> void:
 
 	# One tab row: TabButton stops in one ButtonGroup, first category on.
 	var row := UIStyles.create_tab_row(categories, _on_category_clicked)
+	var tab_index: int = 0
 	for child in row.get_children():
 		if child is Button:
 			child.custom_minimum_size = Vector2(84, setting_row_height())
+			var cat_name: String = str(categories[tab_index]["name"]) if tab_index < categories.size() else ""
+			if cat_name != "":
+				child.tooltip_text = "Show %s settings." % cat_name
+				UIStyles.apply_accessibility(child as Control, cat_name,
+					"Show the %s settings tab." % cat_name)
 			_floor_tab_buttons.append(child)
+			tab_index += 1
 	tab_bar.add_child(row)
 
 	## Content stack (one container per category). Wrapped in a
@@ -415,9 +424,35 @@ func _create_toggle_row(setting_key: String, label_text: String, default_val: bo
 	toggle.toggled.connect(_on_toggle_changed.bind(setting_key))
 	_name_setting_control(toggle, label_text, tooltip)
 	row.add_child(toggle)
-	_setting_controls[setting_key] = {"type": "toggle", "control": toggle}
+	# A switch's knob position is not a word. Every toggle row ends with the
+	# same right-aligned On/Off readout the sliders and dropdowns give their
+	# value, so a row reads "Bloom Effects ... On" at a glance.
+	var state_label := _make_toggle_value()
+	_paint_toggle_value(state_label, toggle.button_pressed)
+	row.add_child(state_label)
+	_setting_controls[setting_key] = {"type": "toggle", "control": toggle, "value_label": state_label}
 	_setting_keys.append(setting_key)
 	return row
+
+## The right-hand value column for a toggle row: the same caption size and the
+## same right edge every other row's value column shares.
+func _make_toggle_value() -> Label:
+	var state_label := Label.new()
+	state_label.name = "ToggleValue"
+	state_label.custom_minimum_size.x = float(UIStyles.space("xl") * 2)
+	state_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	state_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
+	return state_label
+
+## One painter for the readout: the on state takes the success ink, the off
+## state the muted ink, and the spoken description carries the same word.
+func _paint_toggle_value(state_label: Label, on: bool) -> void:
+	if state_label == null or not is_instance_valid(state_label):
+		return
+	state_label.text = "On" if on else "Off"
+	state_label.tooltip_text = state_label.text
+	state_label.add_theme_color_override("font_color",
+		UIStyles.COLORS.success if on else UIStyles.COLORS.text_secondary)
 
 ## A dropdown whose option list is the graphics preset record's. An unresolved
 ## record REFUSES the row by name instead of rendering an empty OptionButton
@@ -461,7 +496,11 @@ func _create_channel_toggle_row(channel: String, label_text: String, default_val
 	toggle.toggled.connect(_on_channel_toggle_changed.bind(channel))
 	_name_setting_control(toggle, label_text)
 	row.add_child(toggle)
+	var state_label := _make_toggle_value()
+	_paint_toggle_value(state_label, toggle.button_pressed)
+	row.add_child(state_label)
 	_channel_controls[channel] = toggle
+	_channel_value_labels[channel] = state_label
 	return row
 
 func _channel_toggles() -> Dictionary:
@@ -473,6 +512,7 @@ func _channel_toggles() -> Dictionary:
 ## One dictionary, one write: the toggle is a channel INSIDE the record, so it
 ## is re-read as a whole rather than stored as its own setting.
 func _on_channel_toggle_changed(value: bool, channel: String) -> void:
+	_paint_toggle_value(_channel_value_labels.get(channel), value)
 	if _player_config() == null:
 		return
 	var toggles := _channel_toggles()
@@ -486,7 +526,9 @@ func _load_channel_toggles() -> void:
 	for channel in _channel_controls:
 		var toggle = _channel_controls[channel]
 		if toggle is CheckButton:
-			(toggle as CheckButton).button_pressed = bool(toggles.get(channel, true))
+			var on: bool = bool(toggles.get(channel, true))
+			(toggle as CheckButton).button_pressed = on
+			_paint_toggle_value(_channel_value_labels.get(channel), on)
 
 func _create_preset_refusal_row(label_text: String, list_name: String) -> HBoxContainer:
 	var row := _create_setting_row(label_text)
@@ -789,6 +831,7 @@ func _load_from_config() -> void:
 			"toggle":
 				if ctrl is CheckButton:
 					ctrl.button_pressed = val
+					_paint_toggle_value(info.get("value_label"), bool(val))
 			"dropdown":
 				if ctrl is OptionButton:
 					# Saved values can be an int index (the panel always stores
@@ -864,6 +907,8 @@ func _on_slider_changed(value: float, key: String) -> void:
 	# `ui_scale` needs no branch: GraphicsService listens to setting_changed.
 
 func _on_toggle_changed(value: bool, key: String) -> void:
+	var info: Dictionary = _setting_controls.get(key, {})
+	_paint_toggle_value(info.get("value_label"), value)
 	if _player_config():
 		_player_config().set_account_setting(key, value, false)
 
@@ -948,14 +993,16 @@ func _make_category_content(parent: VBoxContainer) -> VBoxContainer:
 	parent.add_child(content)
 	return content
 
-## One section heading for every tab: the same gold and the same body rung.
-## The Controls tab used to paint "Touch Controls" and "Keybinds" in `info`
-## blue, so one pane carried two heading colours.
+## One section heading for every tab: the same gold at the label rung the
+## Market and Blacksmith section headings use. The Controls tab used to paint
+## "Touch Controls" and "Keybinds" in `info` blue, so one pane carried two
+## heading colours. It sat at the body rung, so a section title read as one
+## more row label.
 func _add_section_heading(content: VBoxContainer, text: String) -> void:
 	var section := Label.new()
 	section.text = text
 	section.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	section.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
+	section.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	content.add_child(section)
 
 ## A sub-heading inside a long tab (Movement, Combat, UI & Menus).

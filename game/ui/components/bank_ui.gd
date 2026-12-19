@@ -95,6 +95,15 @@ const TAB_MIN: float = 36.0
 ## The grid body's floor before the whole-row cut: two rows stay reachable on
 ## the shortest frame the board fits in.
 const SCROLL_FLOOR: float = 60.0
+## The spoken sentences and disabled-gate reasons on the vault's actions.
+## A disabled Withdraw or Guild tab says WHY, on hover and to a reader, instead
+## of leaving a dead control with no explanation.
+const DEPOSIT_DESC: String = "Opens your bag to choose items to store in this vault."
+const WITHDRAW_DESC: String = "Takes the selected item out of the vault into your bag."
+const WITHDRAW_GATE_REASON: String = "Select a filled vault slot to withdraw."
+const EXPAND_DESC: String = "Adds ten slots to this vault for gold."
+const GUILD_TAB_DESC: String = "Store items shared with your guild."
+const GUILD_TAB_REASON: String = "Join a guild to open the guild vault."
 
 ## One cell, measured on the glass (the bag's law).
 static func cell_size() -> float:
@@ -184,9 +193,12 @@ func _setup_content() -> void:
 	# ghost chip, not a second filled button: the vault's forward verbs are the
 	# green Deposit and the gold Withdraw at the foot of the board.
 	var expand_btn := Button.new()
+	expand_btn.name = "ExpandButton"
 	expand_btn.text = "Expand"
 	expand_btn.theme_type_variation = "GhostButton"
 	expand_btn.custom_minimum_size.y = UIStyles.tap_floor()
+	expand_btn.tooltip_text = EXPAND_DESC
+	UIStyles.apply_accessibility(expand_btn, "Expand vault", EXPAND_DESC, expand_btn.focus_mode)
 	expand_btn.pressed.connect(_on_expand)
 	gold_row.add_child(expand_btn)
 
@@ -232,6 +244,12 @@ func _setup_content() -> void:
 	_status_label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	_status_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	_status_label.custom_minimum_size.y = 20.0
+	# The one line under the grid changes with every pick: mark it a polite
+	# live region so a screen reader hears the selected item and the empty
+	# state instead of only seeing a silent label.
+	UIStyles.set_live_region(_status_label, UIStyles.LIVE_POLITE)
+	UIStyles.apply_accessibility(_status_label, "Vault status",
+		"The vault's state, your picked slot, or what to do next.", Control.FOCUS_NONE)
 	main.add_child(_status_label)
 
 	# Action buttons. The row is a row of tap targets: the floor wins.
@@ -243,6 +261,8 @@ func _setup_content() -> void:
 	_deposit_btn = Button.new()
 	_deposit_btn.text = "Deposit"
 	_deposit_btn.theme_type_variation = "PrimaryButton"
+	_deposit_btn.tooltip_text = DEPOSIT_DESC
+	UIStyles.apply_accessibility(_deposit_btn, "Deposit", DEPOSIT_DESC, _deposit_btn.focus_mode)
 	_deposit_btn.pressed.connect(_on_deposit)
 	action_row.add_child(_deposit_btn)
 
@@ -253,6 +273,7 @@ func _setup_content() -> void:
 	_withdraw_btn = Button.new()
 	_withdraw_btn.text = "Withdraw"
 	_withdraw_btn.theme_type_variation = "GoldButton"
+	UIStyles.apply_accessibility(_withdraw_btn, "Withdraw", WITHDRAW_DESC, _withdraw_btn.focus_mode)
 	_withdraw_btn.pressed.connect(_on_withdraw)
 	action_row.add_child(_withdraw_btn)
 
@@ -287,7 +308,11 @@ func _update_tabs(active_index: int) -> void:
 	# Update buttons based on vault type
 	var can_access_guild := _can_access_guild_vault()
 	if _tab_buttons.size() > VaultTab.GUILD:
-		_tab_buttons[VaultTab.GUILD].disabled = not can_access_guild
+		var guild_tab: Button = _tab_buttons[VaultTab.GUILD]
+		guild_tab.disabled = not can_access_guild
+		guild_tab.tooltip_text = "" if can_access_guild else GUILD_TAB_REASON
+		UIStyles.apply_accessibility(guild_tab, "Guild",
+			GUILD_TAB_DESC if can_access_guild else GUILD_TAB_REASON, guild_tab.focus_mode)
 
 func _can_access_guild_vault() -> bool:
 	var player_id := str(_pm().get_local_player_id()) if _pm() else ""
@@ -326,6 +351,12 @@ func _refresh_floor_sizes() -> void:
 	var actions := panel.find_child("Actions", true, false) as HBoxContainer
 	if actions != null:
 		actions.custom_minimum_size.y = row_h
+	for btn in [_deposit_btn, _withdraw_btn]:
+		if btn != null and is_instance_valid(btn):
+			(btn as Control).custom_minimum_size.y = row_h
+	var expand_btn := panel.find_child("ExpandButton", true, false) as Button
+	if expand_btn != null:
+		expand_btn.custom_minimum_size.y = maxf(30.0, UIStyles.tap_floor())
 	var gold_row := panel.find_child("GoldRow", true, false) as HBoxContainer
 	if gold_row != null:
 		gold_row.custom_minimum_size.y = maxf(30.0, UIStyles.tap_floor())
@@ -494,9 +525,9 @@ func _update_status() -> void:
 func _empty_vault_text() -> String:
 	match _current_tab:
 		VaultTab.GUILD:
-			return "The guild vault is empty."
+			return "The guild vault is empty. Use Deposit to store items from your bag."
 		VaultTab.ACCOUNT:
-			return "The account vault is empty."
+			return "The account vault is empty. Use Deposit to store items from your bag."
 		_:
 			return "Your vault is empty. Use Deposit to store items from your bag."
 
@@ -505,7 +536,13 @@ func _empty_vault_text() -> String:
 func _update_actions() -> void:
 	if _withdraw_btn == null:
 		return
-	_withdraw_btn.disabled = _selected_slot < 0 or not _slot_data.has(_selected_slot)
+	var can_withdraw: bool = _selected_slot >= 0 and _slot_data.has(_selected_slot)
+	_withdraw_btn.disabled = not can_withdraw
+	# Disabled says WHY on hover and to a reader; enabled gets the action
+	# sentence back so a stale reason can never stick to a live button.
+	_withdraw_btn.tooltip_text = "" if can_withdraw else WITHDRAW_GATE_REASON
+	UIStyles.apply_accessibility(_withdraw_btn, "Withdraw",
+		WITHDRAW_DESC if can_withdraw else WITHDRAW_GATE_REASON, _withdraw_btn.focus_mode)
 
 ## Grow the grid to the vault's advertised size (never fewer than one
 ## boardful). The bag's `_ensure_grid_slots` is the same shape.

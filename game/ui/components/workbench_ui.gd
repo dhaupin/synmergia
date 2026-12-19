@@ -70,6 +70,10 @@ const STATION_TITLES: Dictionary = {
 ## inside the authored 460 px board (the old 300 px floor widened the board).
 const ACTION_COL_W: float = 132.0
 const DESC_MIN_W: float = 236.0
+## The craft button's action sentence, read to a screen reader. A gated row
+## leads with the missing-bill reason instead, so the description can never
+## say the craft is ready while the button is disabled.
+const CRAFT_DESC: String = "Runs the craft through the crafting gate. The bill leaves your bag when it runs."
 
 var inventory: InventoryComponent = null
 var station: RecipeData.Station = RecipeData.Station.NONE
@@ -80,6 +84,9 @@ var _status_label: Label
 var _close_btn: Button
 ## The bag whose signals the bench is bound to (one bag at a time).
 var _wired_inventory = null
+## The Craft buttons of the rows currently drawn, so the resize pass can
+## re-read the live tap floor without searching the list.
+var _craft_buttons: Array = []
 
 
 func open_for_player(player_id: String, at_station: int = RecipeData.Station.NONE) -> void:
@@ -195,6 +202,7 @@ func _setup_content() -> void:
 	_close_btn.theme_type_variation = "GhostButton"
 	_close_btn.custom_minimum_size.y = row_h
 	_close_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_close_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style(8, _high_contrast))
 	_close_btn.pressed.connect(close)
 	btn_row.add_child(_close_btn)
 	UIStyles.apply_accessibility(_close_btn, "Close the workbench",
@@ -216,6 +224,29 @@ func _on_open() -> void:
 	_wire_inventory(inventory)
 	refresh_purse()
 	_refresh_recipes()
+	# The bench may have been built on a small boot glass: re-read the live
+	# tap floor now and on every resize (the pass-12 law).
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_refresh_floor_sizes):
+		vp.size_changed.connect(_refresh_floor_sizes)
+	_refresh_floor_sizes()
+
+
+## Re-read the live tap floor on the bench's buttons: a small boot glass baked
+## a >44 canvas floor into them, and it must return when the window grows back
+## to 1280x720 (the pass-12 law).
+func _refresh_floor_sizes() -> void:
+	var floor_h: float = maxf(44.0, UIStyles.tap_floor())
+	if _close_btn != null and is_instance_valid(_close_btn):
+		_close_btn.custom_minimum_size.y = floor_h
+	var panel := get_panel()
+	if panel != null:
+		var actions := panel.get_node_or_null("Main/Actions") as Control
+		if actions != null:
+			actions.custom_minimum_size.y = floor_h
+	for btn in _craft_buttons:
+		if btn != null and is_instance_valid(btn):
+			(btn as Control).custom_minimum_size = Vector2(0.0, floor_h)
 
 
 ## The station names the board.
@@ -299,6 +330,7 @@ func _refresh_recipes() -> void:
 	for child in _recipe_list.get_children():
 		_recipe_list.remove_child(child)
 		child.queue_free()
+	_craft_buttons.clear()
 
 	var cs = get_node_or_null("/root/CraftingService")
 	if cs == null or not cs.has_method("get_recipe"):
@@ -438,7 +470,7 @@ func _add_recipe_row(recipe, ds) -> void:		# The typed-Resource get law (see _re
 	name_lbl.clip_text = true
 	name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
-	name_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
+	name_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	name_row.add_child(name_lbl)
 
 	# The station badge marks the odd row: a hand-craft recipe listed at a
@@ -552,11 +584,15 @@ func _add_recipe_row(recipe, ds) -> void:		# The typed-Resource get law (see _re
 	craft_btn.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	craft_btn.disabled = missing_any
 	craft_btn.tooltip_text = reason_bill if missing_any else ""
-	UIStyles.apply_accessibility(craft_btn, "Craft %s" % recipe_name,
-		"Runs the craft through the crafting gate. The bill leaves your bag when it runs.",
+	craft_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style(8, _high_contrast))
+	# A gated button reads its reason first, so the spoken description can never
+	# say the craft is ready while the press is refused.
+	var craft_desc: String = "%s %s" % [reason_bill, CRAFT_DESC] if missing_any else CRAFT_DESC
+	UIStyles.apply_accessibility(craft_btn, "Craft %s" % recipe_name, craft_desc,
 		craft_btn.focus_mode)
 	craft_btn.pressed.connect(_on_craft_pressed.bind(recipe_id))
 	action_col.add_child(craft_btn)
+	_craft_buttons.append(craft_btn)
 
 
 func _on_craft_pressed(recipe_id: String) -> void:

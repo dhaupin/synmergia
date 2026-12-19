@@ -57,12 +57,38 @@ var _titles_scroll: Control
 var _titles_empty: CenterContainer
 var _preview_label: Label
 var _status_label: Label
+## The unlocked-count caption beside the list heading.
+var _titles_count: Label = null
+
+## The live tap floor, never below the 36 px minimum the inputs law names.
+func _floor_h() -> float:
+	return maxf(36.0, UIStyles.tap_floor())
 
 func _ready() -> void:
 	super._ready()
 	set_title("Titles")
 	set_panel_size(Vector2(520, 500))
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_refresh_floor_sizes):
+		vp.size_changed.connect(_refresh_floor_sizes)
 	_refresh()
+	_refresh_floor_sizes()
+
+## Re-read the live tap floor on the slot buttons and the list rows. Built
+## once at boot, the four slot buttons kept the boot glass's floor (a small
+## portrait window left 113 px buttons on a 1280x720 canvas; the combat HUD
+## and Journal had the same stale-floor defect).
+func _refresh_floor_sizes() -> void:
+	var h: float = _floor_h()
+	for btn in [_prefix_color_btn, _suffix_color_btn, _prefix_unequip_btn, _suffix_unequip_btn]:
+		if btn != null and is_instance_valid(btn):
+			btn.custom_minimum_size.y = h
+	if _titles_rows != null and is_instance_valid(_titles_rows):
+		for child in _titles_rows.get_children():
+			for node in child.find_children("Equip_*", "Button", true, false):
+				var equip := node as Button
+				if equip != null:
+					equip.custom_minimum_size.y = h
 
 ## The one section heading (the Market and Blacksmith law): the accent gold at
 ## the label rung. "Preview" and "Unlocked Titles" used to paint the gold on a
@@ -183,7 +209,7 @@ func _create_slot_box(slot: String) -> VBoxContainer:
 	color_btn.name = "PrefixColorBtn" if is_prefix else "SuffixColorBtn"
 	color_btn.theme_type_variation = "GhostButton"
 	color_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	color_btn.custom_minimum_size.y = UIStyles.tap_floor()
+	color_btn.custom_minimum_size.y = _floor_h()
 	UIStyles.apply_accessibility(color_btn, "%s title colour" % cap_text,
 		"Pick the colour your title shows in.")
 	if is_prefix:
@@ -196,7 +222,7 @@ func _create_slot_box(slot: String) -> VBoxContainer:
 	unequip_btn.name = "PrefixUnequipBtn" if is_prefix else "SuffixUnequipBtn"
 	unequip_btn.theme_type_variation = "GhostButton"
 	unequip_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	unequip_btn.custom_minimum_size.y = UIStyles.tap_floor()
+	unequip_btn.custom_minimum_size.y = _floor_h()
 	unequip_btn.disabled = true
 	if is_prefix:
 		unequip_btn.pressed.connect(_on_unequip_prefix)
@@ -220,7 +246,21 @@ func _create_titles_list_section() -> VBoxContainer:
 	section.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	section.add_theme_constant_override("separation", UIStyles.space("xs"))
 
-	section.add_child(_heading("Unlocked Titles"))
+	# The heading and the count share one row: the heading keeps the same gold
+	# label rung, the count reads how much of the catalog is earned.
+	var head_row := HBoxContainer.new()
+	head_row.name = "TitlesListHeader"
+	head_row.add_theme_constant_override("separation", UIStyles.space("sm"))
+	head_row.add_child(_heading("Unlocked Titles"))
+	_titles_count = Label.new()
+	_titles_count.name = "TitlesCount"
+	_titles_count.theme_type_variation = "CaptionLabel"
+	_titles_count.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_titles_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_titles_count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_titles_count.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	head_row.add_child(_titles_count)
+	section.add_child(head_row)
 
 	var scroll := preload("res://ui/components/drag_scroll.gd").new()
 	scroll.name = "TitlesScroll"
@@ -304,10 +344,10 @@ func _set_status(text: String, tone: String = "neutral") -> void:
 	_status_label.add_theme_color_override("font_color", ink)
 
 ## One unlocked title as a row: the name and what form it can wear on the left,
-## an Equip button at the tap floor on the right (the Housing and Mounts row
-## shape). The button opens the equip dialog; a title with no form at all is
-## disabled and says why.
-func _make_title_row(title: TitleData) -> HBoxContainer:
+## a Worn badge when the title is equipped right now, and an Equip button at
+## the tap floor on the right (the Housing and Mounts row shape). The button
+## opens the equip dialog; a title with no form at all is disabled and says why.
+func _make_title_row(title: TitleData, worn_text: String = "") -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.name = "TitleRow_%s" % title.id
 	row.add_theme_constant_override("separation", UIStyles.space("sm"))
@@ -341,13 +381,27 @@ func _make_title_row(title: TitleData) -> HBoxContainer:
 	hint.tooltip_text = title.description if title.description != "" else hint.text
 	text_col.add_child(hint)
 
+	# Which slot wears this title right now, in the success ink. The list used
+	# to look identical whether a title was worn or not; a player had to read
+	# the two slot boxes above to learn it.
+	var worn_badge := Label.new()
+	worn_badge.name = "WornBadge"
+	worn_badge.theme_type_variation = "CaptionLabel"
+	worn_badge.text = worn_text
+	worn_badge.visible = worn_text != ""
+	worn_badge.tooltip_text = worn_text
+	worn_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	worn_badge.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	worn_badge.add_theme_color_override("font_color", UIStyles.COLORS.success)
+	row.add_child(worn_badge)
+
 	var equip_btn := UIStyles.create_accessible_button("Equip",
 		"Equip %s" % title.display_name,
 		title.description if title.description != "" else "Choose this title as a prefix or a suffix.")
 	equip_btn.name = "Equip_%s" % title.id
 	equip_btn.theme_type_variation = "PrimaryButton"
 	equip_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	equip_btn.custom_minimum_size.y = UIStyles.tap_floor()
+	equip_btn.custom_minimum_size.y = _floor_h()
 	if forms.is_empty():
 		equip_btn.disabled = true
 		equip_btn.tooltip_text = "This title has no prefix or suffix form."
@@ -362,6 +416,21 @@ func _forms_caption(forms: Array[String]) -> String:
 	if forms.size() == 2:
 		return "Prefix and suffix title"
 	return "Prefix title" if forms[0] == "prefix" else "Suffix title"
+
+## The worn line for one title row, or "" when the title is not worn. One
+## owner for the two slots so the badge can never disagree with the boxes.
+static func _worn_caption(title: TitleData, prefix: TitleData, suffix: TitleData) -> String:
+	if title == null:
+		return ""
+	var wears_prefix: bool = prefix != null and prefix.id == title.id
+	var wears_suffix: bool = suffix != null and suffix.id == title.id
+	if wears_prefix and wears_suffix:
+		return "Worn as prefix and suffix"
+	if wears_prefix:
+		return "Worn as prefix"
+	if wears_suffix:
+		return "Worn as suffix"
+	return ""
 
 ## ============================================================================
 ## PUBLIC API
@@ -435,8 +504,22 @@ func _update_titles_list() -> void:
 		_titles_rows.remove_child(child)
 		child.queue_free()
 
+	var svc := _titleservice()
+	var prefix: TitleData = svc.get_equipped_prefix(_player_id) if svc != null else null
+	var suffix: TitleData = svc.get_equipped_suffix(_player_id) if svc != null else null
 	for title: TitleData in _unlocked_titles:
-		_titles_rows.add_child(_make_title_row(title))
+		_titles_rows.add_child(_make_title_row(title, _worn_caption(title, prefix, suffix)))
+
+	if _titles_count != null and is_instance_valid(_titles_count):
+		var total: int = 0
+		if svc != null and svc.has_method("get_all_titles"):
+			var catalog: Variant = svc.call("get_all_titles")
+			if catalog is Array:
+				total = (catalog as Array).size()
+		var counted: String = "%d of %d unlocked" % [_unlocked_titles.size(), total] if total > 0 \
+			else "%d unlocked" % _unlocked_titles.size()
+		_titles_count.text = counted
+		_titles_count.tooltip_text = counted
 
 	var has_titles: bool = not _unlocked_titles.is_empty()
 	if _titles_empty != null and is_instance_valid(_titles_empty):
@@ -461,6 +544,7 @@ func _update_preview() -> void:
 	_preview_label.text = full_name
 	_preview_label.tooltip_text = full_name
 	_preview_label.add_theme_color_override("font_color", _ink())
+	_refresh_floor_sizes()
 
 ## ============================================================================
 ## EVENT HANDLERS

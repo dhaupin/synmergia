@@ -106,6 +106,7 @@ func _run() -> void:
 	print("=== CAST DOOR HONESTY: a refused press is not a cast ===")
 	await _leg_bar_does_not_offer_a_refused_skill()
 	await _leg_verb_answers_what_happened()
+	await _leg_slot_act_answers_the_cast()
 	print("=== %d passed, %d failed ===" % [_pass, _fail])
 	quit(0 if _fail == 0 else 1)
 
@@ -270,3 +271,65 @@ func _leg_verb_answers_what_happened() -> void:
 
 	driver.queue_free()
 	body.queue_free()
+
+
+# == Leg C: the skill-slot act =============================================
+
+## The agent door's `act` on a HUD skill slot is a CAST: a body that refuses
+## the press (the GCD gate's "You cannot cast right now.") must answer ok:false
+## with that sentence, never ok:true (round 125 live: Rally and Regen).
+func _leg_slot_act_answers_the_cast() -> void:
+	var a11y = root.get_node_or_null("A11yService")
+	_check(a11y != null and a11y.has_method("snapshot"), "A11yService present for the slot-act leg")
+	if a11y == null or not a11y.has_method("snapshot"):
+		return
+	var stage := _stage()
+	var body := Body.new()
+	body.name = "SlotActBody"
+	body.add_to_group("players")
+	stage.add_child(body)
+	var script: Script = load(BAR_SCRIPT)
+	_check(script != null, "skill_bar.gd loads for the slot-act leg")
+	if script == null:
+		stage.queue_free()
+		return
+	var bar: Control = script.new()
+	bar.name = "SkillBar"
+	stage.add_child(bar)
+	await process_frame
+	body.skillbar = [ReadySkill.new()]
+	bar.set("_body", body)
+	bar.call("_refresh")
+	await process_frame
+	bar.call("_update_readouts", body)
+	await process_frame
+	var driver = load(DRIVER_SCRIPT).new()
+	root.add_child(driver)
+	await process_frame
+	var slot_id := ""
+	for row in a11y.snapshot(body):
+		if row is Dictionary and String(row.get("id", "")).ends_with("SkillSlot_0"):
+			slot_id = String(row.get("id", ""))
+			break
+	_check(slot_id != "", "the skill slot publishes a ui: handle", slot_id)
+	if slot_id == "":
+		driver.queue_free()
+		stage.queue_free()
+		return
+	# A refused press (the GCD gate): the cast did not start.
+	body.answer = "You cannot cast right now."
+	body.last_slot = -1
+	var refused: Dictionary = driver._act_handle(slot_id, "activate", null, body)
+	_check(not bool(refused.get("ok", true)), "a refused slot act is NOT ok:true", str(refused))
+	_check(String(refused.get("reason", "")) == "You cannot cast right now.",
+		"the slot act carries the body's own refusal sentence", String(refused.get("reason", "")))
+	_check(body.last_slot == 0, "the refused act still pressed the slot (the bar's press path ran)",
+		str(body.last_slot))
+	# A ready press: the cast started and the act answers ok:true.
+	body.answer = null
+	body.last_slot = -1
+	var ready: Dictionary = driver._act_handle(slot_id, "activate", null, body)
+	_check(bool(ready.get("ok", false)), "a ready slot act answers ok:true", str(ready))
+	_check(body.last_slot == 0, "the ready act pressed slot 0", str(body.last_slot))
+	driver.queue_free()
+	stage.queue_free()
