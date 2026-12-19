@@ -611,6 +611,8 @@ func _handle_command(sender_id: String, channel: Channel, command: String, targe
 			return _cmd_claim(sender_id, args)
 		"war":
 			return _cmd_war(sender_id, args)
+		"tp", "teleport":
+			return _cmd_teleport(sender_id, args)
 
 	# Fallback layer: the player command shell owns the per-player
 	# customization surface (/alias, /macro, /settings, /stats, /whois,
@@ -738,6 +740,21 @@ func _cmd_war(sender_id: String, args: Array) -> bool:
 
 ## Admin gate for spawn-side commands. Sends the denial line; true when
 ## the sender may proceed.
+## Command: /tp <x> <y> <z> OR /tp <player_id>   (admin / GM character)
+## Delegates to the ONE admin teleport handler (`AdminCommands`) so the
+## permission gate, audit log and wording stay one copy. A GM-class player
+## has ADMIN level through PermissionManager, so the same gate opens for both.
+func _cmd_teleport(sender_id: String, args: Array) -> bool:
+	if not _require_admin(sender_id, "tp"):
+		return true
+	var ac := get_node_or_null(NodePath("/root/AdminCommands"))
+	if ac == null or not ac.has_method("execute_command"):
+		_send_system_message(sender_id, "Teleport service unavailable.")
+		return true
+	var res: Dictionary = ac.execute_command("tp", args, sender_id)
+	_send_system_message(sender_id, str(res.get("message", "Teleport failed.")))
+	return true
+
 func _require_admin(sender_id: String, command: String) -> bool:
 	var perm = get_node_or_null(NodePath("/root/PermissionManager"))
 	if perm == null or not perm.has_method("is_admin") or not perm.is_admin(sender_id):

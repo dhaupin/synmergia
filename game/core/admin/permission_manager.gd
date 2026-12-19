@@ -3,6 +3,7 @@
 extends Node
 
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
+const CharacterDataScript = preload("res://core/schemas/character_data.gd")
 
 ## Generic gate lookup. PermissionManager runs in script-mode receipts where
 ## the autoload may be absent, so a missing service fails open.
@@ -253,6 +254,47 @@ func is_admin(player_id: String) -> bool:
 ## Check if player is OWNER level
 func is_owner(player_id: String) -> bool:
 	return has_permission(player_id, Level.OWNER)
+
+## True when the player's character class is a Game Master class (Role.GM).
+## The class record is the one class-truth path (`CharacterData.is_gm_class`);
+## this looks the class up on the local seat's selected character, the live
+## body's own class, else the account book's saved character row. Never
+## invents GM: an unknown player or class answers false.
+func is_gm(player_id: String) -> bool:
+	if player_id == null or player_id.strip_edges() == "":
+		return false
+	var class_id := _character_class_id(player_id)
+	if class_id == "":
+		return false
+	return CharacterDataScript.is_gm_class(class_id)
+
+## The class id behind a player id, from the one source that holds it.
+func _character_class_id(player_id: String) -> String:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return ""
+	var pm: Node = tree.root.get_node_or_null(NodePath("PlayerManager"))
+	if pm != null and pm.has_method("get_local_player_id") \
+			and str(pm.get_local_player_id()) == player_id:
+		var gm: Node = tree.root.get_node_or_null(NodePath("GameManager"))
+		if gm != null and "selected_character_data" in gm:
+			var cd = gm.get("selected_character_data")
+			if cd != null and "class_id" in cd and str(cd.get("class_id")) != "":
+				return str(cd.get("class_id"))
+	var es: Node = tree.root.get_node_or_null(NodePath("EntityService"))
+	if es != null and es.has_method("get_entity"):
+		var ent = es.get_entity(player_id)
+		if ent != null and is_instance_valid(ent):
+			if "character_class" in ent and str(ent.get("character_class")) != "":
+				return str(ent.get("character_class"))
+			if "class_id" in ent and str(ent.get("class_id")) != "":
+				return str(ent.get("class_id"))
+	var acc: Node = tree.root.get_node_or_null(NodePath("AccountService"))
+	if acc != null and acc.has_method("get_character"):
+		var row = acc.get_character(player_id)
+		if row is Dictionary and str((row as Dictionary).get("class_id", "")) != "":
+			return str((row as Dictionary).get("class_id"))
+	return ""
 
 ## Get player's permission level
 func get_player_level(player_id: String) -> int:
@@ -587,12 +629,15 @@ func get_audit_log_string(limit: int = 50) -> String:
 ## ============================================================================
 
 func _get_player_level_internal(player_id: String) -> int:
+	var level: int = GameConfig.Security.PLAYER_LEVEL
 	# Check SecurityService first
 	if SecurityService:
-		return SecurityService.get_player_permission_level(player_id)
-
-	# Fallback to config defaults
-	return GameConfig.Security.PLAYER_LEVEL
+		level = SecurityService.get_player_permission_level(player_id)
+	# A GM-class character carries admin rights: the class record is Role.GM,
+	# reserved for admins and guarded at login (`CharacterData.play_accepted`).
+	if level < Level.ADMIN and is_gm(player_id):
+		level = Level.ADMIN
+	return level
 
 func _get_cached_level(player_id: String) -> int:
 	if _validation_cache.has(player_id):

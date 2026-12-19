@@ -142,6 +142,46 @@ static func chunk_center_dir(key: int, depth: int = DEFAULT_DEPTH) -> Vector3:
 	return dir
 
 
+## The distance in metres from `dir` to the NEAREST POINT of the chunk's
+## cell (0 when `dir` lies inside the cell). The near/far split must measure
+## the gap to the cell BOUNDS, not to its centre: at depth 6 a cell is ~350 m
+## wide on a 20 km world, so its centre can sit ~250 m from a point inside
+## it. A centre-radius test then calls the chunk under the player's feet
+## "far" whenever the player stands near a cell corner, and that chunk's
+## flowers, lichen, reeds and trunk colliders are dropped at the feet.
+## A cell is the cell-local square (0,0)-(1,0)-(1,1)-(0,1) clipped by the
+## face edge (cells whose corner crosses the face diagonal are triangles or
+## clipped quads). Its gnomonic image on the tangent plane at the chunk centre
+## is that same convex quad, so the 2D distance to the 4 edges gives the gap.
+static func chunk_edge_dist_m(dir: Vector3, key: int, radius_m: float, depth: int = DEFAULT_DEPTH) -> float:
+	var d: Vector3 = dir.normalized()
+	var c: Vector3 = chunk_center_dir(key, depth)
+	var dc: float = d.dot(c)
+	if dc <= 0.05:
+		return radius_m * PI
+	var ref: Vector3 = Vector3.UP if absf(c.y) < 0.9 else Vector3.RIGHT
+	var ex: Vector3 = ref.cross(c).normalized()
+	var ey: Vector3 = c.cross(ex)
+	var pd: Vector2 = Vector2(d.dot(ex), d.dot(ey)) / dc
+	var q0: Vector2 = _cell_gnomonic(key, 0.0, 0.0, c, ex, ey, depth)
+	var q1: Vector2 = _cell_gnomonic(key, 1.0, 0.0, c, ex, ey, depth)
+	var q2: Vector2 = _cell_gnomonic(key, 1.0, 1.0, c, ex, ey, depth)
+	var q3: Vector2 = _cell_gnomonic(key, 0.0, 1.0, c, ex, ey, depth)
+	if Geometry2D.is_point_in_polygon(pd, PackedVector2Array([q0, q1, q2, q3])):
+		return 0.0
+	var best: float = pd.distance_to(Geometry2D.get_closest_point_to_segment(pd, q0, q1))
+	best = minf(best, pd.distance_to(Geometry2D.get_closest_point_to_segment(pd, q1, q2)))
+	best = minf(best, pd.distance_to(Geometry2D.get_closest_point_to_segment(pd, q2, q3)))
+	best = minf(best, pd.distance_to(Geometry2D.get_closest_point_to_segment(pd, q3, q0)))
+	return atan(best) * radius_m
+
+
+static func _cell_gnomonic(key: int, u: float, v: float, c: Vector3, ex: Vector3, ey: Vector3, depth: int) -> Vector2:
+	var p: Vector3 = cell_point(key, u, v, depth)
+	var pc: float = p.dot(c)
+	return Vector2(p.dot(ex), p.dot(ey)) / maxf(pc, 0.05)
+
+
 ## The angular radius of a chunk cell (radians): the max great-circle
 ## distance from the cell center to its corners. Used by radius queries.
 static func chunk_angular_radius(depth: int = DEFAULT_DEPTH) -> float:
