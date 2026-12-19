@@ -320,6 +320,7 @@ const CONTENT_MANIFEST: Array = [
 	"starter_village",
 	"capitol_monolith",
 	"pans_monolith",
+	"biome_landmark",
 	"pans_ferry",
 	"sundered_barque",
 	"garden_binder",
@@ -359,6 +360,7 @@ func _boot_waves() -> void:
 	builder.add_family("starter_village", _build_starter_village)
 	builder.add_family("capitol_monolith", _build_capitol_monolith)
 	builder.add_family("pans_monolith", _build_pans_monolith)
+	builder.add_family("biome_landmark", _build_biome_landmarks)
 	builder.add_family("pans_ferry", _build_pans_ferry)
 	builder.add_family("sundered_barque", _build_sundered_barque)
 	builder.add_family("garden_binder", _install_garden_binder)
@@ -1735,6 +1737,9 @@ var _village_fill: OmniLight3D = null
 var _village_law: GDScript = null
 var capitol_monolith: Node3D = null
 var pans_monolith: Node3D = null
+## Round 15: the procedural biome landmarks built at their atlas rows,
+## keyed by landmark id (e.g. "landmark_biome_badlands_arch").
+var biome_landmarks: Dictionary = {}
 var pans_ferry_vessel: Node3D = null
 var pier_beacon: Node3D = null
 var moor_guide: Node3D = null
@@ -1753,6 +1758,27 @@ func _build_pans_monolith() -> void:
 	var PM: GDScript = load("res://entities/pans_monolith.gd")
 	pans_monolith = PM.build(world_root, planet_radius, TILE_LIFT, \
 		Callable(clipmap, "walk_surface_h"))
+
+
+## BIOME LANDMARKS (round 15): every atlas row whose id starts
+## `landmark_biome_` and names a known kind stands its own procedural
+## structure at the landmark's dir, on the same drawn-surface seat the
+## monoliths ride. The placement door lives in entities/biome_landmark.gd;
+## this wave is only the world's hand-off (atlas rows + surface lift).
+func _build_biome_landmarks() -> bool:
+	var DS = get_node_or_null("/root/DataService")
+	if DS == null or not DS.has_method("get_all_landmarks"):
+		return true
+	var BL: GDScript = load("res://entities/biome_landmark.gd")
+	var ground_h: Callable
+	if clipmap != null:
+		ground_h = Callable(clipmap, "walk_surface_h")
+	else:
+		ground_h = func(d: Vector3) -> float:
+			return TerrainGenRef.terrain_height(d, TerrainGenRef.world_seed_bytes())
+	biome_landmarks = BL.place_landmarks(world_root, DS.get_all_landmarks(),
+		planet_radius, TILE_LIFT, ground_h)
+	return true
 
 
 ## THE PANS RUNNER (S14.5's boat): the vessel physically rides the

@@ -10066,3 +10066,37 @@ All edits below are UNCOMMITTED on `cairn` (working tree on top of `d859ce0b`);
    not part of this commit.
 5. **NOT RE-RUN LIVE.** The AFK return was measured in headless gates only;
    the live client was not re-run for this fix.
+
+## 2026-12-19 -- round 15: world build and biome round (five parallel lanes)
+
+1. **SWAMP IS REAL.** `terrain_gen.gd` gained a lowland wet-hollow law
+   (`marsh_hollow` x `marsh_slope` x a sea-relative low band, gated by
+   `SWAMP_T`, outside the homeland belt and under the road deck): 17/12000 on
+   the Fibonacci sweep, two coherent marsh districts. `test_biome_reachability`
+   now REQUIRES SWAMP (allowlist empty). New gate `test_swamp_biome` (20).
+2. **BIOME FLORA DRESS.** `prop_layer.gd` gained `KIND_DRYGRASS` (20, savanna /
+   steppe / badlands), `KIND_BROADLEAF` (21, jungle / swamp) and
+   `KIND_PINESAPLING` (22, taiga), each with readable scale, paint contrast
+   >= 0.25, deterministic drift in the round-14 staged budget, near MultiMesh
+   and far proxy. New gate `test_prop_biome_dress` (31).
+3. **FIVE NAMED BIOME SITES.** `game/data/landmarks/landmark_biome_{badlands_arch,
+   jungle_shrine,taiga_stela,savanna_totem,tundra_cairn}.tres` plus matching
+   `zone_biome_*.tres`, each dir proved on a real biome sample (new gate
+   `test_biome_sites`, 80). `src/data/godot_data.json` re-synced.
+4. **FIVE PROCEDURAL LANDMARK MODELS.** `game/entities/biome_landmark.gd`
+   builds one structure per kind (26-41 parts, 7.5-12.8 m, +Y radial, palette,
+   deterministic) and `globe_world.gd` places them from the landmark rows
+   (`biome_landmark` family). New gate `probe_biome_landmark` (79).
+5. **PROBE FIX.** `probe_prop_layer.gd` A3 no longer races the 4 ms drift
+   slice; it finishes the front chunk's stage through `_drift_step` and ticks
+   until near/far/grass exist. `probe_prop_layer: ALL PASS`.
+6. **GPU / COLAB RIG.** `scripts/gpu/` now has a real TripoSR adapter
+   (`gen_from_image.py`), a text-to-image helper (`gen_from_text.py`), a batch
+   job runner (`run_jobs.py` + `jobs.example.json`), `synmergia_colab.ipynb`,
+   `selftest.py` (42 passed) and `README.md` with the human steps;
+   `DEPLOY-GPU.md` and `labs/prd-art-pipeline.md` updated. GPU calls remain
+   unproven (no GPU here).
+7. **GATES.** `probe_clipmap: ALL PASS` (38 PASS; G10c worst 0.004 m; G5
+   trials [29, 37, 35] ms); `test_parse_check` 1364 compiled, 1 baselined,
+   0 BROKEN; `--lint-sets` OK; biome/flora/data/model probes all green. No
+   1280x720 captures (no render rig in this sandbox).

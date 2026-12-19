@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="LandmarkData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/landmark_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "landmark_biome_tundra_cairn"
+display_name = "The Pale Cairn"
+description = "A stacked stone cairn on the high frozen tundra plateau above the treeline, a waymark for travellers at the edge of the snows."
+kind = 8
+dir = Vector3(0.930886, 0.175637, -0.320316)
+world_id = "main"
+zone_id = "zone_biome_tundra_cairn"
+map_icon = "site"
+discover = 0
+gateway_id = ""
+codex_ref = ""
