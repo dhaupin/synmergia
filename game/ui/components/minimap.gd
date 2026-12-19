@@ -234,6 +234,17 @@ const PIN_NEAR_EPS_M: float = 3.0
 var _zone_id: String = ""
 var _zone_seat_dir: Vector3 = Vector3.ZERO
 var _zone_radius_m: float = 0.0
+## The player/view frame the radar plate was last laid out for. A stationary
+## body with an unchanged view, zoom and disk needs neither a layout solve nor
+## a zone-ring redraw; the marker arrow still follows the look above it.
+var _marker_frame_valid: bool = false
+var _marker_frame_pos: Vector3 = Vector3.ZERO
+var _marker_frame_east: Vector3 = Vector3.ZERO
+var _marker_frame_north: Vector3 = Vector3.ZERO
+var _marker_frame_zoom: float = -1.0
+var _marker_frame_size: Vector2 = Vector2.ZERO
+var _marker_frame_center: Vector3 = Vector3.ZERO
+var _marker_frame_radius: float = -1.0
 const RING_INSET_PX: float = 4.0
 const ZONE_RING_WIDTH: float = 1.5
 const NORTH_TICK_LEN: float = 5.0
@@ -1247,6 +1258,26 @@ func _update_player_marker() -> void:
 		var next_rot: float = atan2(east_m, north_m)
 		if not is_equal_approx(_player_marker.rotation, next_rot):
 			_player_marker.rotation = next_rot
+	var frame_center := _body_planet_center()
+	var frame_radius := _planet_radius()
+	var frame_changed: bool = not _marker_frame_valid \
+		or _marker_frame_pos != _player_position \
+		or _marker_frame_east != _view_east \
+		or _marker_frame_north != _view_north \
+		or _marker_frame_zoom != _zoom_level \
+		or _marker_frame_size != _minimap_size \
+		or _marker_frame_center != frame_center \
+		or not is_equal_approx(_marker_frame_radius, frame_radius)
+	if not frame_changed:
+		return
+	_marker_frame_valid = true
+	_marker_frame_pos = _player_position
+	_marker_frame_east = _view_east
+	_marker_frame_north = _view_north
+	_marker_frame_zoom = _zoom_level
+	_marker_frame_size = _minimap_size
+	_marker_frame_center = frame_center
+	_marker_frame_radius = frame_radius
 	_layout_radar_texture()
 	# The zone ring is anchored to the body frame, so it scrolls with the player.
 	if _marker_container != null and is_instance_valid(_marker_container) and _zone_radius_m > 0.0:

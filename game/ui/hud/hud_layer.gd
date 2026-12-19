@@ -101,6 +101,9 @@ static func ensure_installed(scene_root: Node) -> void:
 ## widget's law and is never forced on without a body.
 var _skill_bar_yielded: bool = false
 var _skill_bar_saved_mode: int = Node.PROCESS_MODE_INHERIT
+## Resolved once from the installed node: the per-frame yield check reads this
+## reference instead of walking the scene path every frame.
+var _skill_bar_cached: Control = null
 
 
 func _ready() -> void:
@@ -165,7 +168,7 @@ func _overlay_owns_screen() -> bool:
 	var mm: Node = _menu_manager if _menu_manager != null and is_instance_valid(_menu_manager) else _find("MenuManager")
 	if mm != null and mm.has_method("any_ui_open") and bool(mm.call("any_ui_open")):
 		return true
-	var wm: Node = _find("WorldMap")
+	var wm: Node = _world_map if _world_map != null and is_instance_valid(_world_map) else _find("WorldMap")
 	if wm != null and is_instance_valid(wm) and wm is CanvasItem and (wm as CanvasItem).visible:
 		if wm.has_method("is_minimap") and not bool(wm.call("is_minimap")):
 			return true
@@ -173,9 +176,12 @@ func _overlay_owns_screen() -> bool:
 
 
 func _sync_hotbar_yield() -> void:
-	var bar := _find("SkillBar") as Control
-	if bar == null or not is_instance_valid(bar):
-		return
+	var bar: Control = _skill_bar_cached if _skill_bar_cached != null and is_instance_valid(_skill_bar_cached) else null
+	if bar == null:
+		bar = _find("SkillBar") as Control
+		if bar == null:
+			return
+		_skill_bar_cached = bar
 	var yield_now := _overlay_owns_screen()
 	if yield_now == _skill_bar_yielded:
 		return
@@ -419,12 +425,14 @@ func _install_self_frame() -> void:
 ## menu -- so it was never a play-time surface; this one is.
 func _install_skill_bar() -> void:
 	if _find("SkillBar") != null:
+		_skill_bar_cached = _find("SkillBar") as Control
 		return
 	var SkillBarScript := load("res://ui/hud/skill_bar.gd")
 	if not SkillBarScript:
 		return
 	var bar: Control = SkillBarScript.new()
 	bar.name = "SkillBar"
+	_skill_bar_cached = bar
 	add_child(bar)
 
 

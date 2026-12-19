@@ -47,12 +47,26 @@ func _init() -> void:
 func _ready() -> void:
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	# Track scroll position so the up-arrow disappears at the top.
+	# Track scroll position so the up-arrow disappears at the top. Signals
+	# drive the two hint arrows: there is no per-frame poll.
 	var vbar := _scroll.get_v_scroll_bar()
 	if vbar != null:
-		vbar.value_changed.connect(func(_v: float) -> void: _update_arrows())
+		if not vbar.value_changed.is_connected(_on_scroll_value_changed):
+			vbar.value_changed.connect(_on_scroll_value_changed)
+		if not vbar.changed.is_connected(_update_arrows):
+			vbar.changed.connect(_update_arrows)
+	if not resized.is_connected(_update_arrows):
+		resized.connect(_update_arrows)
+	if not _scroll.resized.is_connected(_update_arrows):
+		_scroll.resized.connect(_update_arrows)
+	if not sort_children.is_connected(_update_arrows):
+		sort_children.connect(_update_arrows)
+	if not visibility_changed.is_connected(_update_arrows):
+		visibility_changed.connect(_update_arrows)
+	_update_arrows.call_deferred()
 
-func _process(_delta: float) -> void:
+
+func _on_scroll_value_changed(_value: float) -> void:
 	_update_arrows()
 
 ## The hint is a small CHIP, centred under (or over) the body. A full-width
@@ -86,6 +100,7 @@ func set_content(content: Control) -> void:
 	if content != null:
 		content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_scroll.add_child(content)
+	_update_arrows.call_deferred()
 
 ## Append without clearing (convenience for list builders).
 func add_scroll_child(child: Control) -> void:
@@ -95,6 +110,7 @@ func add_scroll_child(child: Control) -> void:
 		_scroll.add_child(wrap)
 	var wrap2 := _scroll.get_child(0)
 	wrap2.add_child(child)
+	_update_arrows.call_deferred()
 
 func _page_up() -> void:
 	_scroll.scroll_vertical -= int(_scroll.size.y * 0.8)
@@ -103,12 +119,16 @@ func _page_down() -> void:
 	_scroll.scroll_vertical += int(_scroll.size.y * 0.8)
 
 func _update_arrows() -> void:
-	if _scroll == null:
+	if _scroll == null or _up_btn == null or _down_btn == null:
 		return
 	var vbar := _scroll.get_v_scroll_bar()
 	if vbar == null:
 		return
 	var overflow: float = vbar.max_value - _scroll.size.y
-	_up_btn.visible = _scroll.scroll_vertical > 1.0
-	_down_btn.visible = overflow > 1.0 \
+	var show_up: bool = _scroll.scroll_vertical > 1.0
+	var show_down: bool = overflow > 1.0 \
 		and _scroll.scroll_vertical < vbar.max_value - _scroll.size.y - 1.0
+	if _up_btn.visible != show_up:
+		_up_btn.visible = show_up
+	if _down_btn.visible != show_down:
+		_down_btn.visible = show_down

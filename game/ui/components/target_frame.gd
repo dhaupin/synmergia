@@ -915,6 +915,17 @@ func _process(delta: float) -> void:
 	_update_effect_timers(delta)
 
 func _update_effect_timers(delta: float) -> void:
+	if _target_effects.is_empty():
+		return
+	# A permanent effect has no timer to tick: skip the icon scan entirely.
+	var any_timed: bool = false
+	for eid in _target_effects:
+		var probe: Dictionary = _target_effects[eid]
+		if probe.has("remaining"):
+			any_timed = true
+			break
+	if not any_timed:
+		return
 	for container in [_buff_container, _debuff_container]:
 		for child in container.get_children():
 			if child is TextureRect:
@@ -936,5 +947,7 @@ func _update_effect_timers(delta: float) -> void:
 								_target_effects.erase(eid)
 								_refresh_effects()
 								break
-							timer.text = UIStyles.format_time_remaining(remaining)
+							var timer_words := UIStyles.format_time_remaining(remaining)
+							if timer.text != timer_words:
+								timer.text = timer_words
 							break

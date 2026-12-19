@@ -133,6 +133,7 @@ func _ready() -> void:
 	super._ready()
 	_setup_accessibility()
 	_bind_service_signals()
+	set_process(false)
 
 
 ## The panel's own accessibility pass, run after UIPanel._ready built the six
@@ -1374,11 +1375,13 @@ func _refresh_footer() -> void:
 
 func _process(_delta: float) -> void:
 	if not _proximity_enabled or _npc_position == Vector3.ZERO:
+		set_process(false)
 		return
 	if not visible:
 		# Shut by any route: the arm belonged to that visit (see
 		# BlacksmithUI._process -- left armed, it re-closed every frame).
 		_proximity_enabled = false
+		set_process(false)
 		return
 	var player := _get_local_player()
 	if player == null:
@@ -1432,6 +1435,7 @@ func _resolve_context_player_id() -> String:
 func set_npc_proximity(pos: Vector3) -> void:
 	_npc_position = pos
 	_proximity_enabled = true
+	set_process(true)
 
 
 func open_with_context(player_id: String, skill_data: CharacterData, inventory_books: Array) -> void:

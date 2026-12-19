@@ -65,6 +65,9 @@ var _retry_box: HBoxContainer
 var _retry_button: Button
 var _retry_callable: Callable
 var _last_announced: String = ""
+## The state whose ink the status line was last painted in: a repeated
+## `_update_display` for the same state writes nothing.
+var _display_ink_state: int = -1
 
 
 func _ready() -> void:
@@ -77,6 +80,7 @@ func _ready() -> void:
 		vp.size_changed.connect(_on_viewport_size_changed)
 	hide()
 	visible = false
+	set_process(false)
 
 
 ## The static `instance` points into whatever scene owns this HUD node.
@@ -560,28 +564,34 @@ func _process(delta: float) -> void:
 		if _shimmer:
 			_shimmer.queue_redraw()
 
-	_update_display()
 
-
+## Paint the state only when a setter asks: the animation loop above never
+## touches a label or a theme colour. It used to call this every frame, which
+## re-wrote three theme overrides on the status label sixty times a second
+## while a load was merely spinning.
 func _update_display() -> void:
-	if _progress_bar:
+	if _progress_bar and not is_equal_approx(_progress_bar.value, _progress):
 		_progress_bar.value = _progress
 
 	if _status_label:
-		_status_label.text = _status_text
-		if _current_state == LoadingState.ERROR and UIStyles:
-			_status_label.add_theme_color_override("font_color", UIStyles.COLORS.error)
-		elif _current_state == LoadingState.SUCCESS and UIStyles:
-			_status_label.add_theme_color_override("font_color", UIStyles.COLORS.success)
-		elif UIStyles:
-			_status_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
+		if _status_label.text != _status_text:
+			_status_label.text = _status_text
+		if _display_ink_state != int(_current_state) and UIStyles:
+			_display_ink_state = int(_current_state)
+			if _current_state == LoadingState.ERROR:
+				_status_label.add_theme_color_override("font_color", UIStyles.COLORS.error)
+			elif _current_state == LoadingState.SUCCESS:
+				_status_label.add_theme_color_override("font_color", UIStyles.COLORS.success)
+			else:
+				_status_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 
-	if _sub_label:
+	if _sub_label and _sub_label.text != _sub_text:
 		_sub_label.text = _sub_text
 
 	if _percent_label:
 		var show_pct: bool = _current_state == LoadingState.PROGRESS
-		_percent_label.visible = show_pct
+		if _percent_label.visible != show_pct:
+			_percent_label.visible = show_pct
 		if show_pct:
 			var pct_text := "%d%% complete" % int(round(_progress))
 			if _percent_label.text != pct_text:
@@ -590,12 +600,13 @@ func _update_display() -> void:
 					"Percent of the load that is complete.", Control.FOCUS_NONE)
 
 	if _footer:
+		var footer_text := "PLEASE WAIT"
 		if _current_state == LoadingState.ERROR:
-			_footer.text = "LOAD FAILED"
+			footer_text = "LOAD FAILED"
 		elif _current_state == LoadingState.SUCCESS:
-			_footer.text = "READY"
-		else:
-			_footer.text = "PLEASE WAIT"
+			footer_text = "READY"
+		if _footer.text != footer_text:
+			_footer.text = footer_text
 
 	if _spinner:
 		_spinner.queue_redraw()
@@ -631,6 +642,7 @@ func show_loading(message: String = "Loading...", sub_message: String = "") -> v
 	_retry_callable = Callable()
 
 	show()
+	set_process(true)
 	_update_display()
 	_announce(message, UIStyles.LIVE_POLITE, "loading")
 
@@ -657,6 +669,7 @@ func show_progress(progress: float, message: String = "", sub_message: String = 
 	_retry_callable = Callable()
 
 	show()
+	set_process(true)
 	_update_display()
 	# One key for the whole load: a progress line replaces the previous one
 	# instead of queueing forty "Loading... 40%" announcements behind it.
@@ -677,6 +690,7 @@ func show_success(message: String = "Complete!", sub_message: String = "") -> vo
 		_retry_box.visible = false
 	_retry_callable = Callable()
 	show()
+	set_process(false)
 	_update_display()
 	_announce(message, UIStyles.LIVE_POLITE, "loading")
 
@@ -702,6 +716,7 @@ func show_error(message: String = "Something went wrong.", retry: Callable = Cal
 	if _retry_box:
 		_retry_box.visible = retry.is_valid()
 	show()
+	set_process(false)
 	_update_display()
 	# The retry is the only action an error screen offers: put keyboard focus
 	# on it so Enter retries without hunting for the tab stop.
@@ -718,6 +733,7 @@ func hide_loading() -> void:
 	if _retry_box:
 		_retry_box.visible = false
 	hide()
+	set_process(false)
 	# Also stop blocking the pointer: the full-rect backdrop is built
 	# MOUSE_FILTER_STOP for genuine loading modal duty, but a hidden
 	# control must never win pointer hit-tests -- a stale pick from an
@@ -729,16 +745,17 @@ func hide_loading() -> void:
 
 func set_status(message: String) -> void:
 	_status_text = message
+	_update_display()
 
 
 func set_sub_status(message: String) -> void:
 	_sub_text = message
+	_update_display()
 
 
 func set_progress(value: float) -> void:
 	_progress = clampf(value, 0, 100)
-	if _progress_bar:
-		_progress_bar.value = _progress
+	_update_display()
 
 
 func is_loading() -> bool:

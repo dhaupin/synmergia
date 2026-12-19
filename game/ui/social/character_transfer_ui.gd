@@ -16,6 +16,7 @@ extends "res://ui/components/ui_panel.gd"
 class_name CharacterTransferUI
 
 const DragScroll = preload("res://ui/components/drag_scroll.gd")
+const QuantityStepper = preload("res://ui/components/quantity_stepper.gd")
 
 ## The authored board: wide enough for the gold field and the daily limit line.
 const BOARD_SIZE: Vector2 = Vector2(380.0, 460.0)
@@ -40,7 +41,7 @@ var _targets_list: ItemList
 var _targets_empty: CenterContainer
 var _empty_title: Label
 var _empty_hint: Label
-var _gold_input: SpinBox
+var _gold_input: QuantityStepper
 var _transfer_btn: Button
 var _cooldown_label: Label
 var _limits_label: Label
@@ -181,17 +182,20 @@ func _setup_content() -> void:
 	gold_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	gold_row.add_child(gold_label)
 
-	_gold_input = SpinBox.new()
+	_gold_input = QuantityStepper.new()
 	_gold_input.name = "GoldInput"
 	_gold_input.min_value = 0
 	_gold_input.max_value = 999999999
 	_gold_input.step = 100
+	_gold_input.configure_spoken("Gold to send",
+		"Amount of gold the target character receives.",
+		"Less gold", "Send 100 fewer gold",
+		"More gold", "Send 100 more gold")
 	_gold_input.value = 0
-	# Fill the rest of the row: at its natural width the field showed about
-	# four digits of a nine-digit allowance.
+	# Fill the rest of the row: the sheet's one number takes the spare width.
 	_gold_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	UIStyles.apply_accessibility(_gold_input, "Gold to send",
-		"Amount of gold the target character receives.", Control.FOCUS_ALL)
+		"Amount of gold the target character receives.")
 	gold_row.add_child(_gold_input)
 
 	_cooldown_label = Label.new()
@@ -415,7 +419,7 @@ func _on_transfer() -> void:
 
 	var target = targets[idx]
 	var target_id: String = str(target.get("id", "")) if target is Dictionary else str(target)
-	var gold: int = int(_gold_input.value)
+	var gold: int = _gold_input.value
 
 	var result: Dictionary = _sameaccounttransferservice().transfer(_player_id, target_id, gold, [])
 

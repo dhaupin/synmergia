@@ -22,6 +22,18 @@ signal value_changed(value: int)
 
 var min_value: int = 1
 var max_value: int = 999
+## How far one press moves the number: one for a count, 100 for a gold send.
+var step: int = 1
+
+## Spoken wording. The control is a stepper first (the shop's quantity) and a
+## level picker on the lobby's LFG form: the unit word and the three labels
+## are configurable so one widget answers both jobs with the right words.
+var subject: String = "Quantity"
+var value_hint: String = "How many to trade"
+var fewer_name: String = "Fewer"
+var fewer_hint: String = "One less of this ware"
+var more_name: String = "More"
+var more_hint: String = "One more of this ware"
 
 ## Backing field: the setter clamps, so no caller can put the control out of
 ## its own range (a stale max after a tab change was the SpinBox's one clamp).
@@ -57,7 +69,7 @@ func _build() -> void:
 	_fewer.text = "-"
 	_fewer.custom_minimum_size = Vector2(tap, tap)
 	_fewer.pressed.connect(_on_step.bind(-1))
-	UIStyles.apply_accessibility(_fewer, "Fewer", "One less of this ware")
+	UIStyles.apply_accessibility(_fewer, fewer_name, fewer_hint)
 	add_child(_fewer)
 
 	_value_label = Label.new()
@@ -80,14 +92,33 @@ func _build() -> void:
 	_more.text = "+"
 	_more.custom_minimum_size = Vector2(tap, tap)
 	_more.pressed.connect(_on_step.bind(1))
-	UIStyles.apply_accessibility(_more, "More", "One more of this ware")
+	UIStyles.apply_accessibility(_more, more_name, more_hint)
 	add_child(_more)
 
 	_apply(_value)
 
 
 func _on_step(delta: int) -> void:
-	_apply(_value + delta)
+	_apply(_value + delta * maxi(1, step))
+
+
+## Re-word a built stepper (a level picker instead of a quantity): the value
+## label and both stops carry the caller's own words from then on.
+func configure_spoken(new_subject: String, new_value_hint: String,
+		new_fewer_name: String, new_fewer_hint: String,
+		new_more_name: String, new_more_hint: String) -> void:
+	subject = new_subject
+	value_hint = new_value_hint
+	fewer_name = new_fewer_name
+	fewer_hint = new_fewer_hint
+	more_name = new_more_name
+	more_hint = new_more_hint
+	if _fewer != null:
+		UIStyles.apply_accessibility(_fewer, fewer_name, fewer_hint)
+	if _more != null:
+		UIStyles.apply_accessibility(_more, more_name, more_hint)
+	if _value_label != null:
+		UIStyles.apply_accessibility(_value_label, "%s: %d" % [subject, _value], value_hint)
 
 
 ## Set the number, clamp it, and say it -- once, from one place.
@@ -96,6 +127,6 @@ func _apply(raw: int) -> void:
 	_value = clampi(raw, min_value, max_value)
 	if _value_label != null:
 		_value_label.text = str(_value)
-		UIStyles.apply_accessibility(_value_label, "Quantity: %d" % _value, "How many to trade")
+		UIStyles.apply_accessibility(_value_label, "%s: %d" % [subject, _value], value_hint)
 	if _value != before:
 		value_changed.emit(_value)

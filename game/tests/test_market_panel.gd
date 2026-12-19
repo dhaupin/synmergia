@@ -33,6 +33,7 @@ const PANEL_PATH := "res://ui/components/market_ui.gd"
 const SERVICE_PATH := "res://core/services/market_service.gd"
 const INV_PATH := "res://core/services/inventory_service.gd"
 const UIStyle = preload("res://ui/components/ui_styles.gd")
+const QuantityStepper = preload("res://ui/components/quantity_stepper.gd")
 const MIN_CHECKS: int = 20
 
 const EMPTY_REASON: String = "Your bag is empty. Nothing to list."
@@ -183,8 +184,8 @@ func _run() -> void:
 	var list_btn: Button = _node(panel, "ListButton") as Button
 	var hint: Label = _node(panel, "SellHint") as Label
 	var pick: OptionButton = _node(panel, "BagPick") as OptionButton
-	var qty: SpinBox = _node(panel, "QtySpin") as SpinBox
-	var price: SpinBox = _node(panel, "PriceSpin") as SpinBox
+	var qty: QuantityStepper = _node(panel, "QtyStepper") as QuantityStepper
+	var price: QuantityStepper = _node(panel, "PriceStepper") as QuantityStepper
 	var status: Label = _node(panel, "MarketStatus") as Label
 	var collect: Button = _node(panel, "CollectButton") as Button
 	_check(list_btn != null and pick != null and hint != null and qty != null and price != null
@@ -294,8 +295,8 @@ func _run() -> void:
 	list_btn = _node(panel, "ListButton") as Button
 	hint = _node(panel, "SellHint") as Label
 	pick = _node(panel, "BagPick") as OptionButton
-	qty = _node(panel, "QtySpin") as SpinBox
-	price = _node(panel, "PriceSpin") as SpinBox
+	qty = _node(panel, "QtyStepper") as QuantityStepper
+	price = _node(panel, "PriceStepper") as QuantityStepper
 	status = _node(panel, "MarketStatus") as Label
 	_check(pick != null and pick.item_count == 2 and pick.is_item_disabled(0) and not pick.is_item_disabled(1),
 		"picker -- lists the bound coin (disabled) and the free tokens (enabled)",
@@ -310,15 +311,15 @@ func _run() -> void:
 	_check(hint != null and not hint.visible,
 		"gate -- the hint line hides while the form can work",
 		"visible=%s" % str(hint.visible if hint else "?"))
-	_check(qty != null and int(qty.max_value) == 3,
-		"qty -- the box's ceiling is the three tokens the bag holds",
-		"max=%.0f" % (qty.max_value if qty else -1.0))
+	_check(qty != null and qty.max_value == 3,
+		"qty -- the stepper's ceiling is the three tokens the bag holds",
+		"max=%d" % (qty.max_value if qty else -1))
 	# Picking the bound coin closes the gate and lowers the ceiling to its stack.
 	if pick != null and qty != null:
 		pick.select(0)
 		pick.item_selected.emit(0)
 		await process_frame
-		qty.value = 5.0
+		qty.value = 5
 		await process_frame
 		_check(list_btn != null and list_btn.disabled and list_btn.tooltip_text == BOUND_REASON
 				and hint != null and hint.visible and hint.text == BOUND_REASON,
@@ -326,21 +327,21 @@ func _run() -> void:
 			"disabled=%s tooltip='%s' hint='%s'" % [str(list_btn.disabled) if list_btn else "?",
 				list_btn.tooltip_text if list_btn else "", hint.text if hint else ""])
 		var held_bound: int = int(_market.bag_list("trader")[0].get("held", 0))
-		_check(held_bound >= 1 and int(qty.max_value) == held_bound and qty.value <= float(held_bound),
+		_check(held_bound >= 1 and qty.max_value == held_bound and qty.value <= held_bound,
 			"qty -- a different pick lowers the ceiling to that stack and clamps the value",
-			"held=%d max=%.0f value=%.0f" % [held_bound, qty.max_value, qty.value])
+			"held=%d max=%d value=%d" % [held_bound, qty.max_value, qty.value])
 		pick.select(1)
 		pick.item_selected.emit(1)
 		await process_frame
-		_check(list_btn != null and not list_btn.disabled and not hint.visible and int(qty.max_value) == 3,
+		_check(list_btn != null and not list_btn.disabled and not hint.visible and qty.max_value == 3,
 			"gate -- picking the free row re-opens the gate and restores the three-unit ceiling",
-			"disabled=%s hint_visible=%s max=%.0f" % [str(list_btn.disabled) if list_btn else "?",
+			"disabled=%s hint_visible=%s max=%d" % [str(list_btn.disabled) if list_btn else "?",
 				str(hint.visible) if hint else "?", qty.max_value])
 
 	# --- F2. list through the button ------------------------------------------
 	if list_btn != null and price != null:
-		qty.value = 3.0
-		price.value = 25.0
+		qty.value = 3
+		price.value = 25
 		list_btn.pressed.emit()
 		await process_frame
 		await process_frame

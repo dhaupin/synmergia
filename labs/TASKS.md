@@ -10066,3 +10066,52 @@ All edits below are UNCOMMITTED on `cairn` (working tree on top of `d859ce0b`);
    not part of this commit.
 5. **NOT RE-RUN LIVE.** The AFK return was measured in headless gates only;
    the live client was not re-run for this fix.
+
+## 2026-12-19 -- AAA UI pass 14: the last stock controls, and idle surfaces sleep
+
+1. **THE LAST STOCK CONTROLS ARE GONE.** The lobby's `TabContainer` became the
+   shared `TabBar` (`UIStyles.create_tab_row`, `TabButton` stops, one
+   `ButtonGroup`) over a four-page `Pages` host, and its LFG level range uses
+   two `QuantityStepper`s with level words and a min<=max clamp. The Market
+   quantity/price, Transfer gold (step 100) and Admin Catalog quantity use the
+   same stepper (`step`, `configure_spoken`). The Admin Dashboard and the
+   Manager debug panel mount shared tab rows over page hosts. No
+   `SpinBox.new()` or `TabContainer.new()` remains under `ui/` or
+   `core/admin/`.
+2. **IDLE SURFACES STOP PROCESSING.** LoadingUI, FollowManager (hidden),
+   TooltipManager, Bank/Blacksmith/SkillAcademy/Shop/Dialog proximity
+   watchdogs, ReportDialog cooldown, MenuCenter, ScrollFrame, SkyTotem and
+   RespawnUI run `_process` only while their work is live. LoadingUI paints
+   only from its setters (no per-frame theme override), FollowManager writes
+   only a changed distance/cue, ReportDialog paints one second at a time,
+   MenuCenter and ScrollFrame re-solve from layout/scroll signals, Minimap
+   skips the radar layout/zone redraw when the frame is unchanged, TargetFrame
+   skips the effect scan with no timed effect, and HudLayer caches its SkillBar
+   reference.
+3. **GATES.** New `test_ui_runtime_pass14` (63/0) pins the shared controls,
+   idle-process gates and source laws; registered under `[ui]` (770 names,
+   `--lint-sets` OK) and fleet packs refreshed. Updated
+   `test_lobby_select_panel`, `test_market_panel`, `test_crafting_trade_pass13`,
+   `test_transfer_panel` and `test_net_lobby_admin_panel` for the new controls.
+   Headless legs green: `test_ui_runtime_pass14`,
+   `test_lobby_select_panel`, `test_net_lobby_admin_panel` (146/0),
+   `test_admin_catalog` (14/0), `test_market_panel`, `test_market_ui`,
+   `test_crafting_trade_pass13`, `test_transfer_panel`, `test_ui_loading`,
+   `test_follow_cue`, `test_follow_status_ui`, `test_tooltip_placement`,
+   `test_tooltip_surface`, `test_ui_buttons`, `test_panel_a11y`,
+   `test_panel_contract`, `test_panel_reseat`, `test_ui_theme`,
+   `test_ui_motion`, `test_ui_type_scale`, `test_touch_targets`,
+   `test_a11y_surface_rows`, `test_a11y_click_point`, `test_shop_pane`,
+   `test_bank_pane`, `test_blacksmith_panel`, `test_skill_academy_panel`,
+   `test_dialog_modal_panel`, `test_minimap_compass_panel`,
+   `test_respawn_ignore_panel`, `test_modal_respawn_premium_panel`,
+   `test_death_respawn_loop`, `test_weather_events`, `test_sky_clock_pass12`,
+   `test_hud_widgets`, `test_hud_integration`, `test_minimap_clock_tick`,
+   `test_login_main_menu_panel`, `test_settings_panel_options`,
+   `test_menu_feedback_pass13`, `test_settings_title_ferry_pass13`,
+   `test_character_select_fit`, `test_character_panel_tab_nav`,
+   `test_world_map_panel`, `test_combat_hud_panel`, `test_party_bars_panel`,
+   `test_hud_layout`, `test_hud_self_skill_layout`, `test_target_tooltip_panel`,
+   `probe_round2_ui`, `test_menu_bar_fit`.
+4. **NOT SEEN LIVE.** The pass was verified in headless gates only; the live
+   client was not re-run and the UI was not visually reviewed.

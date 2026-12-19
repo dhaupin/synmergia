@@ -20,6 +20,12 @@ var _is_following: bool = false
 ## The last position the service reported for the leader. Vector3.INF means
 ## "none yet", the same sentinel FollowService.get_target_position answers.
 var _last_target_position: Vector3 = Vector3.INF
+## What the strip last wrote: the distance line holds a text and an ink alarm,
+## and the cue holds its words. The per-frame read below writes only a changed
+## value, so a settled strip costs one read and no theme mutation.
+var _distance_words: String = ""
+var _distance_warning: int = -1
+var _cue_words_shown: String = ""
 
 ## The eight compass points, clockwise from north (0 = north, positive =
 ## east). One table, read by `compass_point`, so the strip cannot drift from
@@ -43,6 +49,7 @@ func _ready() -> void:
 	_ensure_cue_row()
 	_style_rows()
 	_fit_strip()
+	set_process(false)
 	if cancel_btn != null and not cancel_btn.pressed.is_connected(_on_cancel_pressed):
 		cancel_btn.pressed.connect(_on_cancel_pressed)
 	var vp := get_viewport()
@@ -190,26 +197,30 @@ func _notification(what: int) -> void:
 			if FollowService.follow_target_moved.is_connected(_on_target_moved):
 				FollowService.follow_target_moved.disconnect(_on_target_moved)
 
-func _process(delta: float) -> void:
+func _process(_delta: float) -> void:
 	if not _is_visible:
 		return
 
 	# Update distance display
-	if FollowService and PlayerManager:
+	if FollowService and PlayerManager and distance_label != null:
 		var my_id := str(PlayerManager.get_local_player_id())
 		var distance := FollowService.get_distance_to_target(my_id)
 		var range_limit := FollowService.DEFAULT_FOLLOW_RANGE
+		var next_words := "Distance: --"
+		var warning := -1
 
 		if distance >= 0:
-			distance_label.text = "Distance: %.1f / %.1f" % [distance, range_limit]
-
+			next_words = "Distance: %.1f / %.1f" % [distance, range_limit]
 			# Warning color if getting close to limit
-			if distance > range_limit * 0.8:
-				distance_label.add_theme_color_override("font_color", UIStyles.COLORS.warning)
-			else:
-				distance_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-		else:
-			distance_label.text = "Distance: --"
+			warning = 1 if distance > range_limit * 0.8 else 0
+
+		if next_words != _distance_words:
+			_distance_words = next_words
+			distance_label.text = next_words
+		if warning >= 0 and warning != _distance_warning:
+			_distance_warning = warning
+			distance_label.add_theme_color_override("font_color",
+				UIStyles.COLORS.warning if warning == 1 else UIStyles.COLORS.text_secondary)
 
 		# WHICH WAY the leader is. The service reports a moved target and the
 		# cue repaints on that frame; this per-frame read keeps the bearing
@@ -233,9 +244,13 @@ func _on_follow_started(follower_id: String, target_id: String) -> void:
 		Control.FOCUS_NONE)
 	_update_state_label(FollowService.FollowState.IDLE)
 	_fit_strip()
+	_distance_words = ""
+	_distance_warning = -1
+	_cue_words_shown = ""
 	visible = true
 	_is_visible = true
 	_is_following = true
+	set_process(true)
 
 
 ## The leader's display name from the entity registry, else the id itself (a
@@ -264,6 +279,7 @@ func _on_follow_cancelled(follower_id: String, target_id: String, reason: String
 	visible = false
 	_is_visible = false
 	_is_following = false
+	set_process(false)
 
 	# Show notification
 	if NotificationService:
@@ -316,6 +332,9 @@ func _paint_cue(target_pos: Vector3) -> void:
 	if body == null or not is_instance_valid(body) or not ("global_position" in body):
 		return
 	var words: String = cue_words(body.global_position, target_pos, _up_of(body))
+	if words == _cue_words_shown:
+		return
+	_cue_words_shown = words
 	cue_label.text = "Direction: %s" % words
 	# The cue is READ by a screen reader, not only seen: same words, so the
 	# eye and the ear cannot disagree about which way the leader stands.
