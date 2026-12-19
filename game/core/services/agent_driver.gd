@@ -330,6 +330,11 @@ func _player_block(player: Node) -> Variant:
 		"max_health": hp_max,
 		"is_dead": dead,
 	}
+	# The planet centre the body's radial laws read (globe bodies carry it; a
+	# planet-space teleport needs it to place a body on another bearing).
+	if "planet_center" in player:
+		var pc: Vector3 = player.get("planet_center")
+		block["planet_center"] = {"x": pc.x, "y": pc.y, "z": pc.z}
 	# Locomotion state: a client must be able to tell "I am moving" from "the
 	# world moved under me" without measuring distances over wall-clock time
 	# (fps-dependent). Speed is the TANGENTIAL component on the body's own up
