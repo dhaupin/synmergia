@@ -26,7 +26,7 @@ top (91 entries, 2026-10-28 .. 2026-11-16) now live verbatim in
 behind a subsystem; [`labs/TASKS.md`](./labs/TASKS.md) carries the current
 session board.
 
-Six facts from that log that still shape every round:
+Facts from that log that still shape every round:
 
 - **Godot 4.7.2 is pinned.** A freshly pulled tree or a new worktree has NO
   `.godot` class cache -- run `godot --headless --path game --import` once
@@ -35,35 +35,6 @@ Six facts from that log that still shape every round:
 - **One test runner:** `scripts/godot_test_runner.sh` (`-j N`, `--set NAME`,
   `--all`, `--resume`). Bare = `smoke` (<=90 s). The sets are data in
   `scripts/testsets.conf`; `scripts/test_select.sh` picks them from a diff.
-  Timing-sensitive movement/terrain probes are pinned to a serial phase
-  ahead of the parallel swarm.
-- **A pinned tool is a claim, so test the claim.** `TRESRIDGE_VERSION` pins the
-  linter, but a pin can point at a build that passes everything: the lane
-  looked green while the pin reported "0 edges inferred, exit 0" over a root it
-  could not judge. The `Pin canary` step in `tres-ci.yml` now asserts the
-  pinned linter still refuses a wrong root before any verdict is trusted. When
-  you add a pinned external tool, pin it AND assert one behaviour that must
-  fail.
-- **A pinned lane must not need a secret.** `tresridge` is public on npm, so the pin
-  is fetched anonymously and a fork's PR runs the same lane as `main`. A gate
-  behind a secret silently skips on every fork. (When tresridge was private the
-  lane needed a PAT; the `x-access-token:<token>@` URL shape rejects a
-  fine-grained PAT, so the bare `https://<token>@github.com/...` form was the
-  only one that worked.)
-- **tresridge is on npm (`1.2.0`), and npm IS the pin.** CI installs
-  `tresridge@1.2.0` exactly (no `^`, no `~`) and runs `bin/cli.mjs` from
-  `node_modules`, so the gate judges the tree with the same artifact any host
-  installs -- with provenance, from a tag, not from a bare SHA. Locally,
-  `TRESRIDGE=node_modules/tresridge/bin/cli.mjs scripts/gen-relations.mjs`
-  reproduces the whole relation gate. The pin moved off a commit (`0057c57`)
-  once the standard was published; the version pin is strictly stronger,
-  because a published tarball is immutable and its tag names the release.
-  Two traps: `gen-relations.mjs` exits 0 and writes nothing when `TRESRIDGE`
-  is unset, so an un-exported run looks like a clean reproducibility check
-  while having done nothing (always confirm the CLI path is set and the output
-  file is non-empty); and `/tmp` does not survive between sessions, so a `/tmp`
-  install is gone on the next round -- reinstall rather than assuming a stale
-  path still resolves.
 - **The clipmap is the sole terrain renderer.** `LODManager` and the legacy
   `globe_terrain_streamer` are retired; the one idea that survived (Markov
   prefetch) is `PropLayer.enable_prefetch`.
@@ -127,49 +98,10 @@ BODY's own `facing_yaw`, holds the body's own stick, and ANSWERS ON ARRIVAL --
 inside a bounded budget. Every ending releases the stick AND restores the input
 source, so a human body reads its keyboard again.
 
-Round 110 found THREE copies of that law -- the door, `test_walk_stall`'s own
-`_steered_walk`, and `session.mjs`'s `approach` -- and they had already drifted
-(the flat-sample count was 6, 3 and 2). Both copies are gone: the gate drives
-the door through `submit`/`poll`, and `approach` asks the door for a walk
-(`walk_to` with the target's handle) before it casts. Three things the fold
-measured in the owner, so keep them:
-
-- **A stall is the ABSENCE OF NEW GROUND, not a small change of gap.** A body
-  pressed into a wall bounces (0 -> 2.87 -> 0 -> 1.4 m/s), so the gap jitters
-  past a flat threshold and no stall is ever seen. `WALK_PROGRESS_M` (0.05)
-  must be BEATEN within `WALK_STALL_MS` (900) or a side-step starts.
-- **A side-step ends on DISTANCE, not a clock** (`WALK_DETOUR_M` 2.5): at 12 fps
-a 600 ms hold was 0.7 m of travel, which cannot clear anything.
-- **The side is COMMITTED once per walk** (`job["detour_side"]`). Alternating
-  +/-55 deg walks out and back to the same stall.
-- **The stall clock is PAUSED while a side-step is armed.** A side-step does not
-  close the gap on purpose, so counting it as a stall RESTARTED the leg every
-  `WALK_STALL_MS` from wherever the body had got to: the folded gate spent 10 of
-  its 10 allowed side-steps on one 12 m wall. A leg now runs to its own 2.5 m
-  and the stall clock restarts when the walk re-aims -- the same wall takes 3.
-  `test_walk_stall` asserts the HEADROOM (`DETOUR_HEADROOM`), so a walk that is
-  back on the ceiling fails the gate instead of flaking on a slower host.
-- **Past about two legs of clear ground the bound is the CLOCK, not the count.**
-  Round 113 measured the 12 m wall on the gate's own flat line (same seat, same
-  6 m of ground, only the width changed), twice: 4-5 side-steps of the 10
-  allowed, ~25 s of the 25 s ceiling, the gap 6.0 -> 4.4 m and ~1.1 m of lateral
-  travel per side-step, ending `timed out`. The numbers move a little per host;
-  the SHAPE does not. The 3 m wall on the same line takes 3 side-steps and
-  arrives. Two
-  experiments failed and were reverted: a FIXED heading (the side-step becomes a
-  straight line and the body leaves the mark -- the 3 m wall stopped arriving)
-  and 90 deg (full slide, no inward pressure: the gap only grew). So the honest
-  bound is "a wall whose half-width is ~2 side-steps of clear ground"; wider
-  ends by name. A `timed out` answer now carries `samples`/`detours` -- without
-  them a timeout cannot say whether the law stalled once or spent its budget.
-  `test_walk_stall`'s E stage stages the 12 m wall and pins the SHAPE of that
-  answer (in budget, by name, within the bound, never through the wall), not a
-  verdict, so a law that clears it still passes.
-
-`test_agent_walk_to` (the verb's own legs) and `test_walk_stall` (the negative
-control plus arrival round a staged wall) are the gates. The browser client
-reaches the same verb through `SynmergiaAgent.submit`/`poll`/`drop`, so it grows
-no homing loop of its own.
+The old walking gates (`test_walk_stall`, `test_agent_walk_to`) were removed
+before the world reseed. Walking is not a CI gate: a test should place the body
+on the mark instead of walking it across the world. The browser client reaches
+the same `walk_to` verb through `SynmergiaAgent.submit`/`poll`/`drop`.
 
 **1. Headless -- fast, honest, blind.**
 
@@ -1813,29 +1745,12 @@ on PATH, so a host that followed the docs got "godot not on PATH".
 
 **CI fans out only the full sweep.** The workflow has a `plan` job that
 resolves the selection and emits `--groups 4` (`godot_test_runner.sh
---groups N` prints a JSON matrix); a `test` matrix job then runs one group
-per runner. The split is LPT over the cost that actually ADDS:
-`scripts/test_timings.txt` holds measured wall seconds per test, and a group's
-wall is `serial_sum + parallel_sum / JOBS` -- serial probes run alone, so
-their seconds are additive while the rest overlap. `--groups` places the
-heaviest first on whichever group stays cheapest under that model, and emits
-`est` in the plan JSON; the job passes it back with `--est` so every log
-prints predicted against actual. `scripts/test_groups_plan.py` pins the plan
-itself (partition, shape, balance, edges) because a dropped or duplicated
-test would otherwise be a GREEN, shorter gate. Unknown names weigh 6 s, so a stale entry only
-costs balance. Refresh the table with `--record`, which writes it at the end
-of a run -- locally, or on a real runner with the **Godot Timings** workflow
-(`workflow_dispatch` or monthly), which measures the full sweep in the same
-4-way shape and publishes the merged table as the `test-timings` artifact.
-A laptop table mis-predicts CI (the 20 km probes are several times slower
-there), so adopt the artifact over `scripts/test_timings.txt` when the split
-starts to look lopsided. The workflow does not commit: a job that pushed to
-staging would trigger the very gate it tunes. Each matrix job restores `game/.godot` and the Godot binary itself from
-`actions/cache`, so neither the ~60-76 s warm import nor the engine download
-is paid four times. `smoke` + one area stays a SINGLE job -- setup
-(checkout, Godot download, warm import) is ~90 s per job, so splitting a
-2-minute run costs more than it saves. `workflow_dispatch` takes `sets` and
-`groups` inputs for a manual full or partial run.
+--groups N` prints a JSON matrix, split round-robin); a `test` matrix job
+then runs one group per runner. There is no timing table and no cost model.
+`smoke` + one area stays a SINGLE job -- setup (checkout, Godot download,
+warm import) is ~90 s per job, so splitting a short run costs more than it
+saves. `workflow_dispatch` takes `sets` and `groups` inputs for a manual
+full or partial run.
 
 ```bash
 scripts/test_select.sh                    # sets for this branch vs origin/staging
@@ -1933,27 +1848,12 @@ test in `game/tests/adapters/` that:
 Do not test against the live database in unit tests; spin up a
 test container or use the memory backend as the oracle.
 
-### The playthrough slices (real-play seams, one boot each)
+### The playthrough slices
 
-`playthrough_{core,shop,progress,social}` are the "does it work when actually
-played" receipts: each boots the real globe, drives the game's own input
-actions and UI panels, and asserts on LIVE node state. They share
-`tests/support/playthrough_harness.gd` (boot + the common receipts + the play
-helpers) and `tests/support/playthrough_entry.gd` (the SceneTree entry that
-spawns `<slice>_runner.gd`; the runner must be a Node, because a SceneTree
-script's awaits are stranded by StarterKitService's deferred grant timer).
-
-| slice | proves |
-|---|---|
-| `playthrough_core` | target -> attack -> kill -> XP -> loot -> equip -> repair -> die -> respawn |
-| `playthrough_shop` | NPC action menu -> shop buy/sell -> vault round-trip -> banker menu |
-| `playthrough_progress` | dialogue -> quest accept -> turn-in -> rewards -> journal -> waypoint/compass |
-| `playthrough_social` | friend request/accept/block -> chat channels -> ignore book |
-
-A slice costs 20-35 s, of which **~13 s is the world boot** -- so a new leg goes
-in the slice that owns it, never into a fifth boot. Each slice re-asserts the
-boot receipts, so a broken boot shows up in all four; that is deliberate, since
-it is not a per-area fact.
+The `playthrough_{core,shop,progress,social}` slices and their harness were
+removed before the world reseed. They booted the real globe and drove live
+input, which cost 20-35 s each and depended on the old spawn content. Cover
+the same laws with focused tests that do not walk the world.
 
 ### Adapter layer overview
 
