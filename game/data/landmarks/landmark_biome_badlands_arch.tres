@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="LandmarkData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/landmark_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "landmark_biome_badlands_arch"
+display_name = "The Emberreach Arch"
+description = "A wind-cut sandstone arch ringed by hoodoo spines in the broken red country beyond the ring range -- the badlands erosion gate's own landmark."
+kind = 7
+dir = Vector3(0.923262, 0.311513, -0.224825)
+world_id = "main"
+zone_id = "zone_biome_badlands_arch"
+map_icon = "site"
+discover = 0
+gateway_id = ""
+codex_ref = ""

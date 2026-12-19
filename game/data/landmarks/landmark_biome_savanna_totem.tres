@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="LandmarkData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/landmark_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "landmark_biome_savanna_totem"
+display_name = "The Golden Veldt Totem"
+description = "A carved totem pole standing in the open golden grass of the hot dry-mid veldt, where the savanna holds between the jungle and the desert."
+kind = 4
+dir = Vector3(0.952556, -0.214713, -0.215722)
+world_id = "main"
+zone_id = "zone_biome_savanna_totem"
+map_icon = "site"
+discover = 0
+gateway_id = ""
+codex_ref = ""

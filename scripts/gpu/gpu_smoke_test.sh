@@ -9,13 +9,19 @@
 # Exit 0 = the box is ready for Lane D work.
 set -e
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 OUT_GLB="/tmp/synmergia_gpu_smoke.glb"
 FAILED=0
 
-echo "[gpu-smoke] 1/3 checking CUDA + torch..."
+PY_BIN=""
 if command -v python >/dev/null 2>&1; then
-    python - <<'PY' || FAILED=1
+    PY_BIN="python"
+elif command -v python3 >/dev/null 2>&1; then
+    PY_BIN="python3"
+fi
+
+echo "[gpu-smoke] 1/3 checking CUDA + torch..."
+if [ -n "${PY_BIN}" ]; then
+    "${PY_BIN}" - <<'PY' || FAILED=1
 import sys
 try:
     import torch
@@ -54,7 +60,7 @@ echo "[gpu-smoke] 3/3 artifact contract:"
 cat <<'EOF'
   source:  game/data/art/src/        (.blend, reference images)   -- versioned
   scratch: game/data/art/out/        (.glb + textures from GPU)   -- may be pruned
-  land:    game/data/models/<data_id>.glb                    -- filename == data id
+  land:    game/data/models/<family>/<data_id>.glb           -- filename == data id
   verify:  sh ./scripts/blender_smoke_test.sh  (CPU) + naming lint + probe
 EOF
 

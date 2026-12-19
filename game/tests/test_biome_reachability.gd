@@ -7,17 +7,21 @@
 ## before this gate existed: OCEAN_SHELF (its 4.5 m line sat 0.4 mm below
 ## the shallowest ocean sample), TAIGA (its `else` needed t <= ALPINE_T,
 ## but the freeze ladder had already returned every t < ALPINE_T) and SWAMP
-## (the hydrology never puts a table under dry ground -- see the note on
-## climate_swamp_wetness).
+## (the hydrology never put a table under dry ground).
+##
+## Round 15 gave SWAMP its reachable body: the lowland marsh law in
+## climate_swamp_wetness (low + wet + gentle seeded coveys, its own
+## "marsh" salt, homeland belt exempt). SWAMP left the allowlist and is
+## required like any other band; test_swamp_biome pins its shape.
 ##
 ## This test resolves every BiomeId over a Fibonacci sweep and:
-##   1. requires each band to appear MIN_HITS times, except the two that
-##      are known-dead / feature-borne (below);
+##   1. requires each band to appear MIN_HITS times, except the
+##      feature-borne ones (below);
 ##   2. checks DESERT on its authored feature (the Sun Pans atoll) -- the
 ##      seed rolls no desert bands (labs/prd-terrain.md);
-##   3. checks SWAMP is STILL dead. That is the canary: the day someone
-##      gives the marsh real terrain this leg fails, and the fix is to drop
-##      SWAMP from the allowlist and require it like any other band;
+##   3. checks any band still on the allowlist is STILL dead (the canary:
+##      the list is empty today -- a new dead band must be named here with
+##      its measured blocker, and a band that revives must leave the list);
 ##   4. checks the weights law sums to 1.0 +- 0.03 (its own contract).
 extends SceneTree
 
@@ -25,8 +29,10 @@ const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
 const SAMPLES := 12000
 const MIN_HITS := 3
 ## Known dead, with the reason. Keep this list EMPTY unless a band has an
-## authored owner elsewhere or a measured blocker.
-const ALLOWED_DEAD := {TerrainGen.BiomeId.SWAMP: "no water table below dry ground (hydrology)"}
+## authored owner elsewhere or a measured blocker. SWAMP left the list in
+## round 15 (lowland marsh law in climate_swamp_wetness); the canary leg
+## below still runs over whatever the list holds.
+const ALLOWED_DEAD := {}
 ## Carried by an authored feature, not by the climate ladder.
 const FEATURE_BORNE := {TerrainGen.BiomeId.DESERT: "sun_pans_dir"}
 
