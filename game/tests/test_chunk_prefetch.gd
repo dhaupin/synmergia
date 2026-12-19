@@ -84,7 +84,7 @@ func _test_prefetch_warms_next_cell() -> void:
 	layer.enable_prefetch("receipt")
 	var dirs := _walk_dirs(10)
 	for d in dirs:
-		layer._prefetch_step(d)
+		layer._prefetch_step(d, 1000.0)
 	# After the first move the predictor has a transition + momentum; the
 	# predicted next cell must have been derived into the cache.
 	if not layer._prefetched.is_empty():
@@ -150,7 +150,7 @@ func _test_warmed_cell_deterministic() -> void:
 	layer.enable_prefetch("receipt_det")
 	var dirs := _walk_dirs(10)
 	for d in dirs:
-		layer._prefetch_step(d)
+		layer._prefetch_step(d, 1000.0)
 	if layer._prefetched.is_empty():
 		_fail("determinism: nothing was prefetched to check")
 		return
