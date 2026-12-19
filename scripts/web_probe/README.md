@@ -15,9 +15,9 @@ same ground with fewer copies.
 
 | File | What it does |
 |------|--------------|
-| `probe_agent_wire.js` | The CI end-to-end oracle: drives the real wasm export through `window.SynmergiaAgent` by stable handle (menu -> register -> lobby -> species -> class -> world, then a world verb), and proves locomotion by state transition. Gated in `web-ci.yml` (`probe-agent-wire`). |
+| `probe_agent_wire.js` | The end-to-end oracle: drives the real wasm export through `window.SynmergiaAgent` by stable handle (menu -> register -> lobby -> species -> class -> world, then a world verb), and proves locomotion by state transition. Run it by hand; it is not a push CI job. |
 | `a11y_pass.mjs` | Website a11y pass: fetches the live surfaces and holds the structural invariants (`npm run a11y:pass`). |
-| `a11y_tree.mjs` | Website a11y tree: drives Chromium over CDP and asserts the computed accessibility tree (`npm run a11y:tree`; `--self-test` runs in `web-ci.yml`). |
+| `a11y_tree.mjs` | Website a11y tree: drives Chromium over CDP and asserts the computed accessibility tree (`npm run a11y:tree`; `--self-test` proves the gate can fail). |
 | `test_*.mjs` | Node unit tests for the shell, R2 functions, embedded bundle, gate and Vite route. |
 
 ## Setup
@@ -39,8 +39,8 @@ down). Set `PROBE_HEADED=1` to watch a run in a real window.
     sh scripts/pack_web.sh                           # refresh web/game.pck
     node scripts/web_probe/probe_agent_wire.js
 
-`probe_agent_wire.js` is gated in CI (`web-ci.yml`, job `probe-agent-wire`)
-against the wasm bundle the export job produces, and takes ~3 min.
+`probe_agent_wire.js` runs against the local `web/` export and takes ~3 min.
+It is not part of the push CI jobs.
 
 To drive the export by label instead, use `node scripts/agent_play/play.mjs`
 (`start`, `look`, `read`, `act "<label>"`, `shot`).

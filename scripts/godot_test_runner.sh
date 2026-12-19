@@ -17,15 +17,12 @@
 # --lint-sets is the coverage gate: every runnable test on disk must be in a
 # set or pinned in [untriaged], and every name a set declares must resolve.
 #
-# It runs them CONCURRENTLY when that helps and SERIALLY when that is
-# faster, so there is ONE runner to remember, not two:
+# It runs them CONCURRENTLY, so there is ONE runner to remember, not two:
 #   * one test, or JOBS=1 -> a single boot, no warm-import tax
 #   * many tests          -> the .godot import is warmed ONCE, single-
 #     threaded (a cold cache hit by N importers at once is the "abort only
 #     under concurrent load" boot-noise class), then the boots run
-#     JOBS-at-a-time. The timing-sensitive movement/terrain probes run
-#     ALONE (JOBS=1) FIRST so CPU contention can never fake a movement
-#     regression.
+#     JOBS-at-a-time.
 #
 # Usage:
 #   sh ./scripts/godot_test_runner.sh                          # smoke set
@@ -34,7 +31,6 @@
 #   sh ./scripts/godot_test_runner.sh --set ui --dry-run        # resolve only
 #   sh ./scripts/godot_test_runner.sh --lint-sets               # coverage gate
 #   sh ./scripts/godot_test_runner.sh --groups 4 --set all      # matrix plan
-#   sh ./scripts/godot_test_runner.sh --set all --record        # weigh tests
 #   sh ./scripts/godot_test_runner.sh test_movement_profiles   # named tests
 #   sh ./scripts/godot_test_runner.sh --all                    # every test_*.gd
 #   GODOT_BIN=PATH   the engine binary (default: `godot` on PATH)
@@ -115,8 +111,6 @@ want_sets=""
 dry_run=0
 lint_sets=0
 groups_n=0
-timings_out=""
-est_n=0
 while [ $# -gt 0 ]; do
 case "$1" in
 -j)
@@ -169,18 +163,6 @@ shift
 lint_sets=1
 shift
 ;;
---est)
-# The plan's estimate for this group, printed beside the measured wall so
-# drift shows up in the job log instead of in an archaeology session.
-est_n="${2:-0}"
-shift 2
-;;
---record)
-# Write each test's wall time to scripts/test_timings.txt so --groups can
-# balance by cost instead of by count.
-timings_out="${ROOT_DIR}/scripts/test_timings.txt"
-shift
-;;
 --groups)
 # Plan only: split the selection into N round-robin groups and print a JSON
 # array for a GitHub Actions matrix. Needs no Godot (the plan job has none).
@@ -225,49 +207,6 @@ JOBS="${MEM_MAX}"
 fi
 fi
 
-# ------------------------------------------------- timing-sensitive set
-# A movement/terrain probe measures walked distance against a WALL-CLOCK or
-# FRAME budget. Under CPU contention the measured frame rate drops and the
-# budget expires early, so the probe fails even though the engine is fine.
-# Verified: probe_planet_control_100m passes solo and at JOBS=1, but fails
-# at JOBS>=2 with an identical "100 m walk reaches ~30 m (got 9.8)" -- the
-# walk simply did not get its frames. These run ALONE (JOBS=1) ahead of the
-# swarm so a timing artifact never reads as a regression. The heavy
-# continent shards are NOT listed: their long boots dominate, and they are
-# re-run by name when they flake.
-SERIAL_SET="
-probe_planet_control_100m
-probe_stream_flow_100m
-probe_globe_world
-probe_planet_walk_20km
-probe_planet_rebase_20km
-probe_riding
-probe_climb
-probe_glider
-probe_thermals
-test_ui_alive
-test_splash_to_play
-test_interaction_pipeline
-test_full_boot_live
-playthrough_core
-"
-
-# The last two are the LIVE-SIM class, added after they flaked in the 4-way
-# swarm while passing solo: test_full_boot_live ended its open-world horde
-# "swept=false" on two consecutive PR runs (237 s under load, 160 s alone) and
-# playthrough_core held attack presses for 150 physics frames and never landed
-# the retry kill (170 s under load, 21 s alone, "1 kills, 0 drops live"). Both
-# drive real-time frames rather than assertions about a data shape, so a
-# starved runner reads as a regression. They are 3-4 minutes of the serial
-# phase, which is cheaper than a red that looks like a branch defect.
-
-# The last three are here for MEMORY, not timing: each drives `live_journey`,
-# a real main_menu -> login -> lobby -> character_select -> world boot, which
-# is several GiB of world on its own -- far past the 1.5 GiB MEM_PER_JOB_MB
-# estimate the swarm budget uses. Four of them at once is how a sandbox dies
-# with "no longer available" instead of a test failure.
-
-
 # ------------------------------------------------------- resolve tests
 # No named tests and no --set -> 'smoke'. A bare run must be CHEAP: a default
 # that costs 30 minutes is a default people route around, and a routed-around
@@ -286,68 +225,26 @@ fi
 tests_named="$(printf '%s\n' ${tests_named} | awk 'NF && !seen[$0]++')"
 
 if [ "${groups_n}" -gt 0 ]; then
-# Balance the cost that actually ADDS, not the weighted sum.
-#
-# A group's wall is serial_sum + parallel_sum/JOBS: the serial probes run
-# alone, so their seconds are additive, while the rest overlap JOBS ways.
-# LPT assigns the heaviest test first to whichever group would end up
-# cheapest under that model, and the plan carries the estimate so every job
-# log can show predicted against actual.
-weights="${ROOT_DIR}/scripts/test_timings.txt"
-printf '%s\n' "${tests_named}" | awk -v N="${groups_n}" -v wf="${weights}" -v DEF=6 -v serial="${SERIAL_SET}" -v J="${JOBS}" '
-BEGIN {
-nser = split(serial, sl, /[ \t\n]+/)
-for (i = 1; i <= nser; i++) if (sl[i] != "") S[sl[i]] = 1
-if (wf != "") {
-while ((getline line < wf) > 0) {
-sub(/#.*/, "", line)
-gsub(/^[ \t]+|[ \t]+$/, "", line)
-if (line == "") continue
-split(line, a, /[ \t]+/)
-if (a[1] != "" && a[2] != "") w[a[1]] = a[2] + 0
-}
-}
-}
-NF { n++; t[n] = $0; wt[n] = ($0 in w) ? w[$0] : DEF }
+printf '%s\n' "${tests_named}" | awk -v N="${groups_n}" '
+NF { n++; t[n] = $0 }
 END {
 if (n == 0) { print "[]"; exit }
 if (N > n) N = n
-# heaviest first, so the additive phase is placed before the filler
-for (i = 2; i <= n; i++) {
-key = wt[i]; kn = t[i]; j = i - 1
-while (j >= 1 && (wt[j] < key || (wt[j] == key && t[j] > kn))) {
-wt[j + 1] = wt[j]; t[j + 1] = t[j]; j--
-}
-wt[j + 1] = key; t[j + 1] = kn
-}
-for (i = 1; i <= n; i++) {
-is_ser = (t[i] in S)
-delta = is_ser ? wt[i] : wt[i] / J
-best = 1; bestc = cost[1] + delta
-for (k = 2; k <= N; k++) {
-c = cost[k] + delta
-if (c < bestc) { best = k; bestc = c }
-}
-if (is_ser) ser[best] += wt[i]; else par[best] += wt[i]
-cost[best] = ser[best] + par[best] / J
-grp[i] = best
-}
+for (i = 1; i <= n; i++) g[i] = ((i - 1) % N) + 1
 json = "["
 for (k = 1; k <= N; k++) {
 s = ""
-for (i = 1; i <= n; i++) if (grp[i] == k) s = s (s == "" ? "" : " ") t[i]
-if (s != "") json = json "{\"name\":\"g" k "\",\"tests\":\"" s "\",\"est\":" int(cost[k] + 0.5) "},"
+for (i = 1; i <= n; i++) if (g[i] == k) s = s (s == "" ? "" : " ") t[i]
+if (s != "") json = json "{\"name\":\"g" k "\",\"tests\":\"" s "\"},"
 }
 sub(/,$/, "", json)
 print json "]"
 }'
 exit 0
 fi
-
 # ------------------------------------------------------- set coverage lint
-# A runnable test is a SceneTree script: `extends SceneTree`, or the
-# playthrough entry seam (tests/support/playthrough_entry.gd extends it, so
-# playthrough_core.gd is runnable while its _runner.gd holds the body).
+# A runnable test is a SceneTree script: `extends SceneTree` or a slice
+# (`tests/support/slice_harness.gd`).
 if [ "${lint_sets}" = "1" ]; then
 tmp_decl="$(mktemp)"
 tmp_disk="$(mktemp)"
@@ -372,7 +269,7 @@ mv "${tmp_decl}.n" "${tmp_decl}"
 (cd "${GAME_DIR}" && find tests core/frame -name '*.gd' -not -path '*/.*' \
 -not -path 'tests/support/*' -not -path 'tests/fixtures/*' \
 | while IFS= read -r f; do
-grep -qE 'extends SceneTree|slice_harness\.gd|playthrough_entry\.gd' "${f}" 2>/dev/null || continue
+grep -qE 'extends SceneTree|slice_harness\.gd' "${f}" 2>/dev/null || continue
 printf '%s\n' "${f}"
 done) | sed -e 's#^tests/##' -e 's#^core/frame/##' -e 's#\.gd$##' | sort -u >"${tmp_disk}"
 
@@ -494,7 +391,6 @@ fi
 status_dir="$(mktemp -d /tmp/syn_par.XXXXXX)"
 trap 'rm -rf "${status_dir}"' EXIT INT TERM
 export status_dir GAME_DIR ROOT_DIR
-run_t0=$(date +%s)
 
 run_one() {
 t="$1"
@@ -508,24 +404,7 @@ echo "[runner] ?? ${t}: no such test (game/tests/${t}.gd)"
 echo "missing" >"${status_dir}/$(printf '%s' "${t}" | tr '/' '_')"
 return
 fi
-# LONG-TIMEOUT SET: the continent shards cost minutes (20 km boots
-# ~76 s + streamed faces ~50 s each), and the live boot sim drives three
-# horde waves whose inter-wave breaks are SIMULATED seconds: on a loaded
-# host the authored 6 s break took 27-38 s of wall clock, and the whole
-# test measured 211 s -- 29 s under the default kill, i.e. the gate would
-# decide by host speed rather than by the world. Everything else keeps
-# 240 s.
 PER_TIMEOUT=240
-case "${t}" in
-probe_stream_continent_a|probe_stream_continent_b|probe_stream_continent_c|probe_stream_continent_d) PER_TIMEOUT=600 ;;
-test_full_boot_live) PER_TIMEOUT=600 ;;
-# probe_globe_world walks 250 m of real physics on a booted globe. Its own
-# budget is FRAMES (dt = 1/60 per physics frame, capped at 4.2x the authored
-# walk), so it is wall-clock independent -- but the kill above is wall clock:
-# measured 186 s on two cores against a 240 s kill, i.e. the gate would decide
-# by host speed. It is already pinned to the serial phase for the same reason.
-probe_globe_world) PER_TIMEOUT=600 ;;
-esac
 slug="$(printf '%s' "${t}" | tr '/' '_')"
 # A SLICE prints its own footer from tests/support/slice_harness.gd, so a stage
 # that died on a script error still ended with "N/N beats passed" and the helper
@@ -535,61 +414,33 @@ STRICT_ARGS=""
 if [ -f "${GAME_DIR}/tests/${t}.gd" ] && grep -q "slice_harness\.gd" "${GAME_DIR}/tests/${t}.gd" 2>/dev/null; then
 STRICT_ARGS="--strict-errors"
 fi
-t0=$(date +%s)
 if (cd "${GAME_DIR}" && timeout "${PER_TIMEOUT}" "${GODOT_BIN}" --headless --path . --script "${RES_PATH}" >"/tmp/syn_${slug}.log" 2>&1); then
-dur=$(( $(date +%s) - t0 ))
 # A zero exit is not a verdict: the process can exit 0 having run nothing (a
 # parse error in the file under test once reported PASS in 7 s). The rule
 # lives in ONE place -- scripts/vacuous_check.sh -- and is proven by
 # test_vacuous_guard, so the runner, the gate and the shared receipt helper
 # cannot drift apart.
 if ! vacuous_out=$(sh "${ROOT_DIR}/scripts/vacuous_check.sh" "/tmp/syn_${slug}.log" "${t}" ${STRICT_ARGS} 2>&1); then
-echo "[runner]    FAIL ${t} (${dur}s, ${vacuous_out}; log: /tmp/syn_${slug}.log)"
+echo "[runner]    FAIL ${t} (${vacuous_out}; log: /tmp/syn_${slug}.log)"
 echo "vacuous" >"${status_dir}/${slug}"
 else
-echo "[runner]    PASS ${t} (${dur}s)"
-if [ -n "${TIMINGS_OUT:-}" ]; then
-printf '%s\t%s\n' "${t}" "${dur}" >>"${TIMINGS_OUT}"
-fi
+echo "[runner]    PASS ${t}"
 echo "pass" >"${status_dir}/${slug}"
 echo "${t}" >>"${RESUME_APPEND}"
 fi
 else
-echo "[runner]    FAIL ${t} ($(( $(date +%s) - t0 ))s, log: /tmp/syn_${slug}.log)"
+echo "[runner]    FAIL ${t} (log: /tmp/syn_${slug}.log)"
 grep -E "FAIL|SCRIPT ERROR|Parse Error" "/tmp/syn_${slug}.log" 2>/dev/null | head -3
 echo "fail" >"${status_dir}/${slug}"
 fi
 }
 export -f run_one
-if [ -n "${timings_out}" ]; then
-TIMINGS_OUT="${timings_out}"
-export TIMINGS_OUT
-: >"${TIMINGS_OUT}"
-fi
 RESUME_APPEND="${status_dir}/passes"
 export RESUME_APPEND
 
-# ------------------------------------------------- phase split
-# Timing-sensitive probes run ALONE first (JOBS=1) so CPU contention cannot
-# fake a movement regression; the rest run as the swarm.
-serial_names=""
-par_names=""
-for t in ${tests_named}; do
-if printf '%s\n' "${SERIAL_SET}" | grep -qx "${t}"; then
-serial_names="${serial_names} ${t}"
-else
-par_names="${par_names} ${t}"
-fi
-done
-
-if [ -n "${serial_names// /}" ]; then
-n_serial=$(printf '%s\n' ${serial_names} | grep -c .)
-echo "[runner] serial phase: ${n_serial} timing-sensitive probes, JOBS=1"
-printf '%s\n' ${serial_names} | xargs -P 1 -I{} -n1 bash -c 'run_one "$1"' _ {} | cat
-fi
-
-if [ -n "${par_names// /}" ]; then
-printf '%s\n' ${par_names} | xargs -P "${JOBS}" -I{} -n1 bash -c 'run_one "$1"' _ {} | cat
+if [ -n "${tests_named// /}" ]; then
+printf '%s
+' ${tests_named} | xargs -P "${JOBS}" -I{} -n1 bash -c 'run_one "$1"' _ {} | cat
 fi
 
 # ------------------------------------------------------------ tally
@@ -622,17 +473,4 @@ fi
 rm -rf "${status_dir}"
 
 echo "[runner] ${pass} passed, ${fail} failed${failed_names:+ [${failed_names}]}${missing:+ (${missing} unresolvable names)}"
-wall=$(( $(date +%s) - run_t0 ))
-echo "[runner] wall time: ${wall}s (${JOBS} jobs)"
-if [ "${est_n}" != "0" ] && [ -n "${est_n}" ]; then
-echo "[runner] plan est: ${est_n}s, actual: ${wall}s ($(( wall - est_n ))s off)"
-fi
-if [ -n "${timings_out}" ] && [ -s "${timings_out}" ]; then
-{
-echo "# Wall seconds per test, measured by --record. --groups balances by these"
-echo "# and treats an unknown name as 6 s, so a stale entry is only a hint."
-sort -k1,1 "${timings_out}"
-} >"${timings_out}.tmp" && mv "${timings_out}.tmp" "${timings_out}"
-echo "[runner] timings: $(grep -c . "${timings_out}") lines -> ${timings_out}"
-fi
 [ "${fail}" -eq 0 ] && [ "${missing}" -eq 0 ]
