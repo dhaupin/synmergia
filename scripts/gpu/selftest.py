@@ -16,6 +16,7 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -23,6 +24,7 @@ REPO_ROOT = HERE.parents[1]
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
+import colab_poll  # noqa: E402
 import gen_from_image  # noqa: E402
 import gen_from_text  # noqa: E402
 import run_jobs  # noqa: E402
@@ -57,7 +59,8 @@ def main() -> int:
     py = sys.executable
 
     # --- 1. CLI --help proves lazy imports --------------------------------
-    for script in ("gen_from_image.py", "gen_from_text.py", "run_jobs.py"):
+    for script in ("gen_from_image.py", "gen_from_text.py", "run_jobs.py",
+                   "colab_poll.py", "queue_submit.py"):
         r = run([py, str(HERE / script), "--help"])
         check(f"{script} --help exits 0", r.returncode == 0, r.stderr.strip()[:200])
         check(f"{script} --help prints usage", "usage:" in (r.stdout or "").lower())
@@ -99,6 +102,14 @@ def main() -> int:
           "synmergia_out.zip" in code_src and "files.download" in code_src)
     check("markdown explains the CPU landing steps",
           "game/data/models" in md_src and ("verify" in md_src.lower() or "blender_smoke_test" in md_src))
+    check("secrets cell also reads GITHUB_TOKEN",
+          "GITHUB_TOKEN" in code_src and "userdata.get(" in code_src)
+    check("queue worker cell runs colab_poll.py on the gpu-jobs branch",
+          "colab_poll.py" in code_src and "gpu-jobs" in code_src
+          and "--queue-dir" in code_src and "--poll-seconds" in code_src)
+    check("markdown documents the queue layout",
+          "queue/inbox" in md_src and "queue/outbox" in md_src
+          and "queue/artifacts" in md_src)
 
     # --- 3. Job schema -----------------------------------------------------
     example_path = HERE / "jobs.example.json"
@@ -191,8 +202,188 @@ def main() -> int:
     r = run(["bash", str(HERE / "setup_gpu_env.sh"), "--help"])
     check("setup --help documents --with-triposr", "--with-triposr" in r.stdout, r.stderr[:120])
 
+    # --- 8. Queue protocol (branch gpu-jobs) on CPU -------------------------
+    _queue_checks(py)
+
     print(f"\ngpu rig selftest: {PASSED} passed, {FAILED} failed")
     return 0 if FAILED == 0 else 1
+
+
+def _queue_checks(py: str) -> None:
+    """Prove submit -> poll -> push on a local bare git remote (no GPU)."""
+    with tempfile.TemporaryDirectory(prefix="syn_gpu_queue_test_") as td_str:
+        td = Path(td_str)
+        remote = td / "remote.git"
+        init = subprocess.run(["git", "init", "--bare", "-q", str(remote)],
+                              capture_output=True, text=True)
+        check("queue: bare test remote created", init.returncode == 0,
+              init.stderr.strip()[:120])
+        root = td / "repo"
+        (root / "game" / "data" / "art" / "src").mkdir(parents=True)
+        (root / "game" / "data" / "art" / "out").mkdir(parents=True)
+
+        batch_one = td / "first_batch.json"
+        batch_one.write_text(json.dumps({"jobs": [{
+            "kind": "text",
+            "name": "enemy_wolf",
+            "prompt": "a lean grey wolf, full body, plain background",
+        }]}), encoding="utf-8")
+
+        # Submit a valid batch (creates the gpu-jobs branch on the bare remote).
+        r = run([py, str(HERE / "queue_submit.py"), "--jobs", str(batch_one),
+                 "--batch", "first_batch", "--remote", str(remote)])
+        check("queue_submit pushes a valid batch", r.returncode == 0,
+              (r.stderr or r.stdout).strip()[-200:])
+        r = run(["git", "--git-dir", str(remote), "show",
+                 "gpu-jobs:queue/inbox/first_batch.json"])
+        check("submitted job lands at gpu-jobs:queue/inbox/<batch>.json",
+              r.returncode == 0 and "enemy_wolf" in r.stdout, r.stderr.strip()[:160])
+
+        r = run([py, str(HERE / "queue_submit.py"), "--jobs", str(batch_one),
+                 "--batch", "first_batch", "--remote", str(remote)])
+        check("duplicate batch id is refused",
+              r.returncode == 1 and "already exists" in (r.stderr + r.stdout),
+              (r.stderr + r.stdout)[-160:])
+
+        bad = td / "bad_jobs.json"
+        bad.write_text(json.dumps({"jobs": [{"kind": "teleport", "name": "x"}]}),
+                       encoding="utf-8")
+        r = run([py, str(HERE / "queue_submit.py"), "--jobs", str(bad),
+                 "--batch", "bad_batch", "--remote", str(remote)])
+        check("invalid job file is refused before it reaches the queue",
+              r.returncode == 2 and "unknown kind" in (r.stderr + r.stdout),
+              (r.stderr + r.stdout)[-160:])
+
+        queue_dir = td / "queue"
+        poll_base = [py, str(HERE / "colab_poll.py"), "--remote", str(remote),
+                     "--branch", "gpu-jobs", "--queue-dir", str(queue_dir),
+                     "--root", str(root), "--once"]
+
+        # On CPU the text job fails cleanly (no torch/diffusers) and is recorded.
+        r = run(poll_base)
+        check("colab_poll --once exits 1 when a job fails", r.returncode == 1,
+              f"rc={r.returncode} out={r.stdout[-160:]} err={r.stderr[-160:]}")
+        show = run(["git", "--git-dir", str(remote), "show",
+                    "gpu-jobs:queue/outbox/first_batch.json"])
+        outbox = {}
+        try:
+            outbox = json.loads(show.stdout) if show.returncode == 0 else {}
+        except json.JSONDecodeError:
+            outbox = {}
+        check("poller writes outbox status failed with the job error",
+              outbox.get("status") == "failed" and outbox.get("failed") == 1
+              and any("diffusers" in str(j.get("error") or "")
+                      for j in outbox.get("jobs", [])),
+              str(outbox)[:200])
+        r = run(["git", "--git-dir", str(remote), "show",
+                 "gpu-jobs:queue/done/first_batch.json"])
+        check("finished batch moves inbox -> done", r.returncode == 0)
+        r = run(["git", "--git-dir", str(remote), "cat-file", "-e",
+                 "gpu-jobs:queue/inbox/first_batch.json"])
+        check("processed batch is removed from inbox", r.returncode != 0)
+        r = run(["git", "--git-dir", str(remote), "cat-file", "-e",
+                 "gpu-jobs:queue/artifacts/first_batch/out/manifest_first_batch.json"])
+        check("poller stores the manifest artifact", r.returncode == 0)
+        url = run(["git", "-C", str(queue_dir), "remote", "get-url", "origin"])
+        check("queue clone remote URL carries no token",
+              url.returncode == 0 and "@" not in url.stdout.strip()
+              and url.stdout.strip() == str(remote))
+        helper = colab_poll.write_askpass(queue_dir)
+        helper_text = helper.read_text(encoding="ascii")
+        env = colab_poll.git_env("probe-token-xyz", helper)
+        check("askpass helper reads the token from env, never from the script",
+              "probe-token-xyz" not in helper_text
+              and "$SYN_GIT_TOKEN" in helper_text
+              and env.get("SYN_GIT_TOKEN") == "probe-token-xyz")
+        check("askpass helper is owner-only executable",
+              (helper.stat().st_mode & 0o777) == 0o700,
+              oct(helper.stat().st_mode & 0o777))
+
+        # A schema-invalid file that was pushed by hand is recorded, not fatal.
+        askpass = colab_poll.write_askpass(queue_dir)
+        bad_on_queue = queue_dir / colab_poll.INBOX / "bad_on_queue.json"
+        bad_on_queue.parent.mkdir(parents=True, exist_ok=True)
+        bad_on_queue.write_text(json.dumps({"jobs": [{"kind": "teleport", "name": "x"}]}),
+                                encoding="utf-8")
+        colab_poll.commit_and_push(queue_dir, "gpu-jobs", None, askpass,
+                                   "test: invalid batch", log=lambda *a, **k: None)
+        r = run(poll_base)
+        show = run(["git", "--git-dir", str(remote), "show",
+                    "gpu-jobs:queue/outbox/bad_on_queue.json"])
+        bad_out = {}
+        try:
+            bad_out = json.loads(show.stdout) if show.returncode == 0 else {}
+        except json.JSONDecodeError:
+            bad_out = {}
+        check("invalid batch pushed by hand is recorded as invalid and moved to done",
+              r.returncode == 1 and bad_out.get("status") == "invalid"
+              and any("unknown kind" in e for e in bad_out.get("errors", []))
+              and run(["git", "--git-dir", str(remote), "cat-file", "-e",
+                       "gpu-jobs:queue/done/bad_on_queue.json"]).returncode == 0,
+              str(bad_out)[:200])
+
+        # Success path with a fake runner (no trimesh/torch in the sandbox).
+        batch_two = td / "second_batch.json"
+        batch_two.write_text(json.dumps({"jobs": [{
+            "kind": "normalize", "mesh": "raw.glb", "name": "fake_prop", "height": 1.0,
+        }]}), encoding="utf-8")
+        r = run([py, str(HERE / "queue_submit.py"), "--jobs", str(batch_two),
+                 "--batch", "second_batch", "--remote", str(remote)])
+        check("second batch submits to the existing queue branch", r.returncode == 0,
+              (r.stderr or r.stdout).strip()[-160:])
+
+        orig_run = colab_poll.run_jobs.run_jobs
+
+        def _fake_run_jobs(jobs, run_root, manifest_path=None):
+            run_root = Path(run_root)
+            out = run_root / "game" / "data" / "art" / "out" / "fake_prop.glb"
+            src = run_root / "game" / "data" / "art" / "src" / "fake_prop.png"
+            out.write_bytes(b"glb-bytes")
+            src.write_bytes(b"png-bytes")
+            manifest = {
+                "total": len(jobs), "ok": len(jobs), "failed": 0,
+                "jobs": [{
+                    "index": i, "kind": j.get("kind"), "name": j.get("name"),
+                    "status": "ok", "result": str(out), "error": None,
+                } for i, j in enumerate(jobs)],
+            }
+            if manifest_path is not None:
+                Path(manifest_path).write_text(json.dumps(manifest), encoding="utf-8")
+            return manifest
+
+        colab_poll.run_jobs.run_jobs = _fake_run_jobs
+        try:
+            results = colab_poll.process_sweep(queue_dir, root, "gpu-jobs", None,
+                                               askpass, log=lambda *a, **k: None)
+        finally:
+            colab_poll.run_jobs.run_jobs = orig_run
+        ok_status = results[0] if results else {}
+        check("successful batch reports status ok",
+              ok_status.get("status") == "ok" and ok_status.get("ok") == 1,
+              str(ok_status)[:200])
+        check("successful batch copies artifacts into queue/artifacts/<batch>/",
+              {"out/fake_prop.glb", "src/fake_prop.png",
+               "out/manifest_second_batch.json"}.issubset(set(ok_status.get("artifacts", []))),
+              str(ok_status.get("artifacts"))[:200])
+        check("artifacts are pushed back to the queue branch",
+              run(["git", "--git-dir", str(remote), "cat-file", "-e",
+                   "gpu-jobs:queue/artifacts/second_batch/out/fake_prop.glb"]).returncode == 0
+              and run(["git", "--git-dir", str(remote), "cat-file", "-e",
+                       "gpu-jobs:queue/done/second_batch.json"]).returncode == 0)
+        show = run(["git", "--git-dir", str(remote), "show",
+                    "gpu-jobs:queue/outbox/second_batch.json"])
+        ok_outbox = {}
+        try:
+            ok_outbox = json.loads(show.stdout) if show.returncode == 0 else {}
+        except json.JSONDecodeError:
+            ok_outbox = {}
+        check("outbox on the remote is ok with the artifact list",
+              ok_outbox.get("status") == "ok"
+              and "out/fake_prop.glb" in ok_outbox.get("artifacts", []),
+              str(ok_outbox)[:200])
+        results = colab_poll.process_sweep(queue_dir, root, "gpu-jobs", None,
+                                           askpass, log=lambda *a, **k: None)
+        check("empty inbox sweep does nothing", results == [], str(results)[:120])
 
 
 if __name__ == "__main__":

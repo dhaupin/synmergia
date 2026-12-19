@@ -10148,3 +10148,29 @@ All edits below are UNCOMMITTED on `cairn` (working tree on top of `d859ce0b`);
    trials [29, 37, 35] ms); `test_parse_check` 1364 compiled, 1 baselined,
    0 BROKEN; `--lint-sets` OK; biome/flora/data/model probes all green. No
    1280x720 captures (no render rig in this sandbox).
+
+## 2026-12-19 -- GPU queue: Colab polls branch gpu-jobs for jobs
+
+1. **PUSH-A-JOB QUEUE (OPTION 1).** New branch `gpu-jobs` (never merged to
+   `cairn`): CPU side drops `queue/inbox/<batch>.json`; the Colab worker
+   runs it, then commits `queue/done/<batch>.json`,
+   `queue/outbox/<batch>.json` (status ok/failed/invalid, per-job rows,
+   errors, artifacts, GPU name) and `queue/artifacts/<batch>/src|out/...`,
+   and pushes back. One batch chains image -> 3D (`text` then `image`).
+2. **WORKER + SUBMIT HELPER.** `scripts/gpu/colab_poll.py` polls every
+   20 s (`--once` one sweep; `--jobs FILE` local one-shot;
+   `--max-minutes` bound; rebase-retry push; GITHUB_TOKEN passed only via
+   `GIT_ASKPASS` reading `SYN_GIT_TOKEN`, never in a URL/log).
+   `scripts/gpu/queue_submit.py` validates, refuses duplicate batch ids,
+   and pushes the inbox file from a throwaway clone. Invalid hand-pushed
+   batches are recorded `invalid` and moved to done, not looped.
+3. **NOTEBOOK + DOCS.** `synmergia_colab.ipynb` reads `HF_TOKEN` and
+   `GITHUB_TOKEN` from Colab Secrets, then Option A queue worker (do not
+   Run all) / Option B manual one-shot + zip; `scripts/gpu/README.md`,
+   `DEPLOY-GPU.md` sec 3/5 and this PRD updated.
+4. **CPU PROOF.** `python3 scripts/gpu/selftest.py`: 69 passed, 0 failed
+   (42 old + 27 new queue checks against a temporary local bare git
+   remote: submit, duplicate refusal, invalid refusal, failing job
+   recorded, invalid hand-pushed file, fake-runner success with artifact
+   copy/push, empty sweep, token hygiene). GPU calls still unproven: the
+   first real Colab run is the proof.

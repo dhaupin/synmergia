@@ -3,8 +3,10 @@
 > **Status:** SCOPED 2026-11-06; round 15 (2026-12-19) wired the Colab rig:
 > the TripoSR image-to-3D adapter, the diffusers text-to-image helper, the
 > batch job runner, the Colab notebook and the CPU selftest are implemented.
-> Still GPU-unproven: no weights have been run from the sandbox (no GPU).
-> TRELLIS / Hunyuan3D-2 / InstantMesh stay honest hooks that raise.
+> Follow-up (2026-12-19) added the push-a-job queue (`colab_poll.py` on the
+> `gpu-jobs` branch + `queue_submit.py`), CPU-tested against a local bare
+> remote. Still GPU-unproven: no weights have been run from the sandbox
+> (no GPU). TRELLIS / Hunyuan3D-2 / InstantMesh stay honest hooks that raise.
 >
 > **Current model state:** the seven GLBs under `game/data/models/` each have
 > a `ModelData` record and resolve through `DataService`. The route through
@@ -85,14 +87,28 @@ SHIPPED (works today, no GPU needed to verify):
   job runner (kinds `text`, `image`, `normalize`) with schema validation,
   `--validate-only`, `--dry-run`, and a `manifest.json` row per job;
   exit non-zero on any failed job.
+- `scripts/gpu/colab_poll.py` -- Colab-side queue worker. Polls branch
+  `gpu-jobs` every 20 s, runs `queue/inbox/<batch>.json` through
+  `run_jobs.py` (text -> PNG, image -> TripoSR -> normalized GLB,
+  normalize), commits `queue/done/`, `queue/outbox/<batch>.json` (status,
+  per-job rows, errors, artifacts, GPU name) and
+  `queue/artifacts/<batch>/...`, and pushes back with retry/rebase.
+  `--once` = one sweep; `--jobs FILE` = local one-shot; `--max-minutes`
+  bounds a session. The GitHub token reaches git only through a
+  `GIT_ASKPASS` helper (`SYN_GIT_TOKEN` env), never a remote URL or log.
+- `scripts/gpu/queue_submit.py` -- CPU-side submit helper: validates a job
+  file, writes `queue/inbox/<batch>.json` on `gpu-jobs`, commits and
+  pushes from a throwaway queue clone; refuses duplicate batch ids.
 - `scripts/gpu/synmergia_colab.ipynb` -- nbformat 4 Colab notebook:
-  secrets via `google.colab.userdata`, clone/update the repo, provision
-  `--with-triposr --with-diffusion`, smoke test, run the jobs file, zip
-  `synmergia_out.zip` + `google.colab.files.download` (Drive copy when
-  mounted) and the CPU landing/verification steps.
+  secrets via `google.colab.userdata` (`HF_TOKEN`, `GITHUB_TOKEN`),
+  clone/update the repo, provision `--with-triposr --with-diffusion`, smoke
+  test, queue worker cell (Option A, long-running), manual one-shot +
+  zip/download (Option B, Drive copy when mounted), and the CPU
+  landing/verification steps.
 - `scripts/gpu/selftest.py` -- CPU-only selftest of the rig (lazy imports,
   notebook structure, job schema, missing-suite error messages, shell
-  syntax, provisioning dry-run): 42 checks, all passing in the sandbox.
+  syntax, provisioning dry-run, queue protocol against a temporary local
+  bare git remote): 69 checks, all passing in the sandbox.
 - `game/data/art/src/` (tracked) + `game/data/art/out/` (gitignored).
 
 HOOKS (need a real GPU box to fill in):
@@ -115,10 +131,11 @@ An asset is DONE when, on CPU:
 
 ## 7. Next steps
 
-1. On a Colab box: open `scripts/gpu/synmergia_colab.ipynb` (T4 GPU), run
-   the cells, and land the first real TripoSR `.glb` from
-   `jobs.example.json`; move any per-suite quirk into
-   `scripts/gpu/README.md`.
+1. On a Colab box: open `scripts/gpu/synmergia_colab.ipynb` (T4 GPU), add
+   the `HF_TOKEN` and `GITHUB_TOKEN` Colab Secrets, run cells 1-5, start
+   the queue worker cell, then submit a first batch with
+   `queue_submit.py` and land the first real reference PNG + TripoSR `.glb`;
+   move any per-suite quirk into `scripts/gpu/README.md`.
 2. Wire TRELLIS / Hunyuan3D-2 when a T4 is too small for the hero assets.
 3. Decide the first real asset to generate with the rig (a mount? a
    biome landmark?).
