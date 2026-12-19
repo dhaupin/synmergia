@@ -109,7 +109,7 @@ def main() -> int:
           and "--queue-dir" in code_src and "--poll-seconds" in code_src)
     check("markdown documents the queue layout",
           "queue/inbox" in md_src and "queue/outbox" in md_src
-          and "queue/artifacts" in md_src)
+          and "queue/artifacts" in md_src and "queue/inputs" in md_src)
 
     # --- 3. Job schema -----------------------------------------------------
     example_path = HERE / "jobs.example.json"
@@ -322,31 +322,85 @@ def _queue_checks(py: str) -> None:
                        "gpu-jobs:queue/done/bad_on_queue.json"]).returncode == 0,
               str(bad_out)[:200])
 
+        # Reference PNG uploads: queue/inputs/<name>.png travels with the batch.
+        png_bytes = b"\x89PNG\r\n\x1a\n" + b"fake-body"
+        ref_png = td / "wolf_ref.png"
+        ref_png.write_bytes(png_bytes)
+
+        missing_batch = td / "missing_input.json"
+        missing_batch.write_text(json.dumps({"jobs": [{
+            "kind": "image", "suite": "triposr", "name": "ref_wolf",
+            "image": "queue/inputs/not_there.png", "height": 1.0,
+        }]}), encoding="utf-8")
+        r = run([py, str(HERE / "queue_submit.py"), "--jobs", str(missing_batch),
+                 "--batch", "missing_input", "--remote", str(remote)])
+        check("missing queue reference input is refused before push",
+              r.returncode == 2 and "not uploaded" in (r.stderr + r.stdout),
+              (r.stderr + r.stdout)[-200:])
+
+        fake_png = td / "not_a_png.png"
+        fake_png.write_bytes(b"plain text, not a png")
+        r = run([py, str(HERE / "queue_submit.py"), "--jobs", str(batch_one),
+                 "--batch", "bad_png", "--image", str(fake_png),
+                 "--remote", str(remote)])
+        check("non-PNG reference image is refused",
+              r.returncode == 2 and "not a PNG" in (r.stderr + r.stdout),
+              (r.stderr + r.stdout)[-160:])
+
         # Success path with a fake runner (no trimesh/torch in the sandbox).
         batch_two = td / "second_batch.json"
-        batch_two.write_text(json.dumps({"jobs": [{
-            "kind": "normalize", "mesh": "raw.glb", "name": "fake_prop", "height": 1.0,
-        }]}), encoding="utf-8")
+        batch_two.write_text(json.dumps({"jobs": [
+            {"kind": "image", "suite": "triposr", "name": "ref_wolf",
+             "image": "queue/inputs/wolf_ref.png", "height": 1.0},
+            {"kind": "normalize", "mesh": "raw.glb", "name": "fake_prop",
+             "height": 1.0},
+        ]}), encoding="utf-8")
         r = run([py, str(HERE / "queue_submit.py"), "--jobs", str(batch_two),
-                 "--batch", "second_batch", "--remote", str(remote)])
-        check("second batch submits to the existing queue branch", r.returncode == 0,
-              (r.stderr or r.stdout).strip()[-160:])
+                 "--batch", "second_batch", "--image", str(ref_png),
+                 "--remote", str(remote)])
+        check("batch with a reference PNG submits to the existing queue branch",
+              r.returncode == 0, (r.stderr or r.stdout).strip()[-200:])
+        r = run(["git", "--git-dir", str(remote), "cat-file", "-e",
+                 "gpu-jobs:queue/inputs/wolf_ref.png"])
+        size = run(["git", "--git-dir", str(remote), "cat-file", "-s",
+                    "gpu-jobs:queue/inputs/wolf_ref.png"])
+        check("reference PNG lands at gpu-jobs:queue/inputs/<name>.png",
+              r.returncode == 0 and size.stdout.strip() == str(len(png_bytes)),
+              f"rc={r.returncode} size={size.stdout.strip()}")
+
+        alt_dir = td / "alt"
+        alt_dir.mkdir()
+        alt_ref = alt_dir / "wolf_ref.png"
+        alt_ref.write_bytes(png_bytes + b"different")
+        r = run([py, str(HERE / "queue_submit.py"), "--jobs", str(batch_two),
+                 "--batch", "dupe_input", "--image", str(alt_ref),
+                 "--remote", str(remote)])
+        check("queue input with different content under the same name is refused",
+              r.returncode == 1 and "different content" in (r.stderr + r.stdout),
+              (r.stderr + r.stdout)[-160:])
 
         orig_run = colab_poll.run_jobs.run_jobs
+        staged_seen: list[str] = []
 
         def _fake_run_jobs(jobs, run_root, manifest_path=None):
             run_root = Path(run_root)
-            out = run_root / "game" / "data" / "art" / "out" / "fake_prop.glb"
-            src = run_root / "game" / "data" / "art" / "src" / "fake_prop.png"
-            out.write_bytes(b"glb-bytes")
-            src.write_bytes(b"png-bytes")
-            manifest = {
-                "total": len(jobs), "ok": len(jobs), "failed": 0,
-                "jobs": [{
-                    "index": i, "kind": j.get("kind"), "name": j.get("name"),
+            rows = []
+            for i, j in enumerate(jobs):
+                name = str(j.get("name"))
+                image_ref = str(j.get("image", ""))
+                if image_ref.startswith(colab_poll.INPUTS + "/"):
+                    staged_path = run_root / image_ref
+                    if staged_path.is_file() and staged_path.read_bytes() == png_bytes:
+                        staged_seen.append(image_ref)
+                out = run_root / "game" / "data" / "art" / "out" / f"{name}.glb"
+                out.parent.mkdir(parents=True, exist_ok=True)
+                out.write_bytes(b"glb-bytes-" + name.encode("ascii"))
+                rows.append({
+                    "index": i, "kind": j.get("kind"), "name": name,
                     "status": "ok", "result": str(out), "error": None,
-                } for i, j in enumerate(jobs)],
-            }
+                })
+            manifest = {"total": len(jobs), "ok": len(jobs), "failed": 0,
+                        "jobs": rows}
             if manifest_path is not None:
                 Path(manifest_path).write_text(json.dumps(manifest), encoding="utf-8")
             return manifest
@@ -359,15 +413,23 @@ def _queue_checks(py: str) -> None:
             colab_poll.run_jobs.run_jobs = orig_run
         ok_status = results[0] if results else {}
         check("successful batch reports status ok",
-              ok_status.get("status") == "ok" and ok_status.get("ok") == 1,
+              ok_status.get("status") == "ok" and ok_status.get("ok") == 2,
               str(ok_status)[:200])
+        check("queue reference PNG is staged into the checkout for the job",
+              staged_seen == ["queue/inputs/wolf_ref.png"]
+              and ok_status.get("inputs") == ["queue/inputs/wolf_ref.png"],
+              f"seen={staged_seen} inputs={ok_status.get('inputs')}")
         check("successful batch copies artifacts into queue/artifacts/<batch>/",
-              {"out/fake_prop.glb", "src/fake_prop.png",
+              {"out/ref_wolf.glb", "out/fake_prop.glb",
                "out/manifest_second_batch.json"}.issubset(set(ok_status.get("artifacts", []))),
+              str(ok_status.get("artifacts"))[:200])
+        check("staged reference inputs are not copied back as artifacts",
+              not any(str(a).startswith("queue/inputs") or str(a).startswith("inputs/")
+                      for a in ok_status.get("artifacts", [])),
               str(ok_status.get("artifacts"))[:200])
         check("artifacts are pushed back to the queue branch",
               run(["git", "--git-dir", str(remote), "cat-file", "-e",
-                   "gpu-jobs:queue/artifacts/second_batch/out/fake_prop.glb"]).returncode == 0
+                   "gpu-jobs:queue/artifacts/second_batch/out/ref_wolf.glb"]).returncode == 0
               and run(["git", "--git-dir", str(remote), "cat-file", "-e",
                        "gpu-jobs:queue/done/second_batch.json"]).returncode == 0)
         show = run(["git", "--git-dir", str(remote), "show",
@@ -379,7 +441,7 @@ def _queue_checks(py: str) -> None:
             ok_outbox = {}
         check("outbox on the remote is ok with the artifact list",
               ok_outbox.get("status") == "ok"
-              and "out/fake_prop.glb" in ok_outbox.get("artifacts", []),
+              and "out/ref_wolf.glb" in ok_outbox.get("artifacts", []),
               str(ok_outbox)[:200])
         results = colab_poll.process_sweep(queue_dir, root, "gpu-jobs", None,
                                            askpass, log=lambda *a, **k: None)

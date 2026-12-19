@@ -88,17 +88,23 @@ SHIPPED (works today, no GPU needed to verify):
   `--validate-only`, `--dry-run`, and a `manifest.json` row per job;
   exit non-zero on any failed job.
 - `scripts/gpu/colab_poll.py` -- Colab-side queue worker. Polls branch
-  `gpu-jobs` every 20 s, runs `queue/inbox/<batch>.json` through
-  `run_jobs.py` (text -> PNG, image -> TripoSR -> normalized GLB,
-  normalize), commits `queue/done/`, `queue/outbox/<batch>.json` (status,
-  per-job rows, errors, artifacts, GPU name) and
-  `queue/artifacts/<batch>/...`, and pushes back with retry/rebase.
-  `--once` = one sweep; `--jobs FILE` = local one-shot; `--max-minutes`
-  bounds a session. The GitHub token reaches git only through a
-  `GIT_ASKPASS` helper (`SYN_GIT_TOKEN` env), never a remote URL or log.
+  `gpu-jobs` every 20 s, stages `queue/inputs/` (reference PNGs uploaded
+  with the batch) into the checkout so image jobs can use
+  `"image": "queue/inputs/<name>.png"` without committing them to `cairn`,
+  runs `queue/inbox/<batch>.json` through `run_jobs.py` (text -> PNG,
+  image -> TripoSR -> normalized GLB, normalize), commits `queue/done/`,
+  `queue/outbox/<batch>.json` (status, per-job rows, errors, staged
+  inputs, artifacts, GPU name) and `queue/artifacts/<batch>/...`, and
+  pushes back with retry/rebase. `--once` = one sweep; `--jobs FILE` =
+  local one-shot; `--max-minutes` bounds a session. The GitHub token
+  reaches git only through a `GIT_ASKPASS` helper (`SYN_GIT_TOKEN` env),
+  never a remote URL or log.
 - `scripts/gpu/queue_submit.py` -- CPU-side submit helper: validates a job
-  file, writes `queue/inbox/<batch>.json` on `gpu-jobs`, commits and
-  pushes from a throwaway queue clone; refuses duplicate batch ids.
+  file, uploads `--image <path>` reference PNGs to `queue/inputs/<name>.png`
+  (PNG magic + slug checked), writes `queue/inbox/<batch>.json` on
+  `gpu-jobs`, commits and pushes from a throwaway queue clone; refuses
+  duplicate batch ids, missing referenced inputs and conflicting input
+  content.
 - `scripts/gpu/synmergia_colab.ipynb` -- nbformat 4 Colab notebook:
   secrets via `google.colab.userdata` (`HF_TOKEN`, `GITHUB_TOKEN`),
   clone/update the repo, provision `--with-triposr --with-diffusion`, smoke
@@ -108,7 +114,8 @@ SHIPPED (works today, no GPU needed to verify):
 - `scripts/gpu/selftest.py` -- CPU-only selftest of the rig (lazy imports,
   notebook structure, job schema, missing-suite error messages, shell
   syntax, provisioning dry-run, queue protocol against a temporary local
-  bare git remote): 69 checks, all passing in the sandbox.
+  bare git remote, including reference PNG upload to `queue/inputs/`):
+  75 checks, all passing in the sandbox.
 - `game/data/art/src/` (tracked) + `game/data/art/out/` (gitignored).
 
 HOOKS (need a real GPU box to fill in):

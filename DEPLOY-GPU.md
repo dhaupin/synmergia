@@ -209,32 +209,43 @@ The queue lives on a dedicated git branch `gpu-jobs` (never merged into
 
 - `queue/inbox/<batch>.json` -- job list (`run_jobs.py` schema: `text`
   prompt->PNG, `image` PNG->TripoSR->normalized GLB, `normalize` mesh->GLB);
+- `queue/inputs/<name>.png` -- your own reference PNGs, uploaded with the
+  batch by `queue_submit.py --image <path>`;
 - `queue/done/<batch>.json` -- the same file after the worker ran it;
 - `queue/outbox/<batch>.json` -- status `ok` / `failed` / `invalid`, per-job
-  rows, errors, artifact list, GPU name;
+  rows, errors, staged input list, artifact list, GPU name;
 - `queue/artifacts/<batch>/src/<name>.png`, `.../out/<name>.glb`,
   `.../out/manifest_<batch>.json` -- the generated files.
 
 One batch can chain image generation into 3D: a `text` job writes
-`game/data/art/src/<name>.png`, and the next `image` job reads that PNG.
+`game/data/art/src/<name>.png`, and the next `image` job reads that PNG. An
+`image` job can also use your own art with `"image":
+"queue/inputs/<name>.png"`; the worker copies `queue/inputs/` into the main
+checkout before running the batch, so reference PNGs never have to be
+committed to `cairn`. Inputs staged that way are not copied back as
+artifacts.
 
 CPU side: `python3 scripts/gpu/queue_submit.py --jobs <file.json> --batch
-<id>` validates the file, commits `queue/inbox/<id>.json` to `gpu-jobs`,
+<id> [--image <ref.png> ...]` validates the file, commits
+`queue/inbox/<id>.json` (and any `queue/inputs/<name>.png`) to `gpu-jobs`,
 and pushes it (a hand-pushed file works too; duplicate/invalid batches are
-refused or recorded `invalid` and moved to `done`). Colab side:
-`colab_poll.py` polls every 20 s (`--poll-seconds`), runs each pending
-batch through `run_jobs.py`, commits the outbox + artifacts, and pushes
-back with retry/rebase (`--once` = one sweep; `--jobs <file>` = local
-one-shot; `--max-minutes 600` default safety stop). Fetch results on the
-CPU box with `git fetch origin gpu-jobs` and `git show
-gpu-jobs:queue/artifacts/<batch>/... > <dest>`. Prune landed batches from
-`gpu-jobs` so the branch stays light.
+refused or recorded `invalid` and moved to `done`; a missing referenced
+input, a non-PNG file, or an input whose bytes differ under an existing
+name is refused before the push). Colab side: `colab_poll.py` polls every
+20 s (`--poll-seconds`), runs each pending batch through `run_jobs.py`,
+commits the outbox + artifacts, and pushes back with retry/rebase (`--once`
+= one sweep; `--jobs <file>` = local one-shot; `--max-minutes 600` default
+safety stop). Fetch results on the CPU box with `git fetch origin gpu-jobs`
+and `git show gpu-jobs:queue/artifacts/<batch>/... > <dest>`. Prune landed
+batches from `gpu-jobs` so the branch stays light.
 
 `colab_poll.py` and `queue_submit.py` are proven on CPU in `selftest.py`
-against a temporary local bare git remote (submit -> poll -> artifacts and
-status pushed back, failed and invalid batches recorded, duplicate batch
-refused, token kept out of the remote URL and the helper script). The GPU
-half (weights, TripoSR, diffusers) still needs the first real Colab run.
+against a temporary local bare git remote (submit with and without
+reference PNGs -> poll -> artifacts and status pushed back, inputs staged
+for the job and not echoed as artifacts, failed and invalid batches
+recorded, duplicate batch/input refused, token kept out of the remote URL
+and the helper script). The GPU half (weights, TripoSR, diffusers) still
+needs the first real Colab run.
 
 Human steps in order (also in `scripts/gpu/README.md`):
 
@@ -256,7 +267,7 @@ Human steps in order (also in `scripts/gpu/README.md`):
 ### 3.6 CPU-side checks (no GPU needed)
 
 ```bash
-python3 scripts/gpu/selftest.py        # the rig's own CPU selftest (69 checks)
+python3 scripts/gpu/selftest.py        # the rig's own CPU selftest (75 checks)
 python3 scripts/gpu/run_jobs.py --jobs scripts/gpu/jobs.example.json --validate-only
 python3 scripts/gpu/queue_submit.py --jobs scripts/gpu/jobs.example.json --batch demo --dry-run
 bash scripts/gpu/setup_gpu_env.sh --with-triposr --dry-run
@@ -271,9 +282,10 @@ and rejects unknown kinds/suites/empty prompts, a missing reference
 image exits non-zero, the missing-suite adapters raise actionable
 RuntimeErrors, the provisioning dry-run prints the TripoSR clone +
 pip plan, and the queue protocol works end to end on a temporary local
-bare git remote (submit, poll, outbox/manifest/artifacts pushed back,
-failed and invalid batches recorded, duplicate batch refused, token
-kept out of the remote URL and helper script).
+bare git remote (submit with and without reference PNGs, inputs staged
+for the job and not echoed as artifacts, outbox/manifest/artifacts pushed
+back, failed and invalid batches recorded, duplicate batch/input refused,
+token kept out of the remote URL and helper script).
 
 ## 4. Other providers (drop in later -- same contract)
 

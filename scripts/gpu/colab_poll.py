@@ -6,9 +6,16 @@ so the CPU side adds work by pushing ONE small JSON file and the Colab
 session pushes the results back:
 
     queue/inbox/<batch>.json     job list dropped by the CPU side
+    queue/inputs/<name>.png      reference images uploaded with the batch
     queue/done/<batch>.json      the same file after the batch ran
     queue/outbox/<batch>.json    status: ok | failed | invalid + job rows
     queue/artifacts/<batch>/     generated files: src/<name>.png, out/<name>.glb, ...
+
+An image job can point at a reference committed to cairn
+(game/data/art/src/<name>.png), at a text job's output in the same batch, or
+at a reference uploaded to the queue branch (queue/inputs/<name>.png). Before
+a batch runs, queue/inputs/ is copied into the main checkout so those paths
+resolve without committing the reference to cairn.
 
 Colab cell (leave it running):
 
@@ -52,6 +59,7 @@ REPO_ROOT = HERE.parents[1]
 DEFAULT_REMOTE = "https://github.com/dhaupin/synmergia.git"
 DEFAULT_BRANCH = "gpu-jobs"
 INBOX = "queue/inbox"
+INPUTS = "queue/inputs"
 DONE = "queue/done"
 OUTBOX = "queue/outbox"
 ARTIFACTS = "queue/artifacts"
@@ -221,6 +229,30 @@ def _changed_files(root: Path, before: dict, after: dict) -> list[str]:
     return sorted(k for k, v in after.items() if before.get(k) != v)
 
 
+def stage_inputs(queue_dir: Path, root: Path) -> list[str]:
+    """Copy queue/inputs/ from the queue branch into the main checkout.
+
+    Image jobs that use their own reference art point at
+    queue/inputs/<file>.png; staging keeps that path valid for run_jobs.py
+    without committing the reference image to cairn.
+    """
+    src = Path(queue_dir) / INPUTS
+    if not src.is_dir():
+        return []
+    dest = Path(root) / INPUTS
+    dest.mkdir(parents=True, exist_ok=True)
+    staged: list[str] = []
+    for item in sorted(src.rglob("*")):
+        if not item.is_file():
+            continue
+        rel = item.relative_to(src)
+        target = dest / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(item, target)
+        staged.append(f"{INPUTS}/{rel.as_posix()}")
+    return staged
+
+
 def process_batch(queue_dir: Path, root: Path, batch_file: Path,
                   token: str | None = None, askpass: Path | None = None,
                   branch: str = DEFAULT_BRANCH, log=print) -> dict:
@@ -240,6 +272,7 @@ def process_batch(queue_dir: Path, root: Path, batch_file: Path,
         "errors": [],
         "jobs": [],
         "manifest": None,
+        "inputs": [],
         "artifacts": [],
     }
     art_dir = q / ARTIFACTS / batch
@@ -260,6 +293,7 @@ def process_batch(queue_dir: Path, root: Path, batch_file: Path,
             status["total"] = len(jobs) if isinstance(jobs, list) else 0
         else:
             status["total"] = len(jobs)
+            status["inputs"] = stage_inputs(q, root)
             before = _snapshot(root)
             manifest_path = root / "game" / "data" / "art" / "out" / f"manifest_{batch}.json"
             try:

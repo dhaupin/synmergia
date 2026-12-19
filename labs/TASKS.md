@@ -10174,3 +10174,20 @@ All edits below are UNCOMMITTED on `cairn` (working tree on top of `d859ce0b`);
    recorded, invalid hand-pushed file, fake-runner success with artifact
    copy/push, empty sweep, token hygiene). GPU calls still unproven: the
    first real Colab run is the proof.
+
+### Queue reference PNGs (same PR #323)
+
+1. **REFERENCE INPUTS RIDE THE QUEUE.** `queue_submit.py --image PATH`
+   (repeatable) uploads a PNG to `queue/inputs/<name>.png` on `gpu-jobs`
+   with the batch, so own reference art never joins `cairn`. Checks before
+   push: real PNG magic, slug name, no two files share a name, an `image`
+   job pointing at `queue/inputs/<name>` must have it uploaded or already
+   on the branch, existing name with different bytes is refused.
+2. **WORKER STAGES INPUTS.** `colab_poll.py` copies `queue/inputs/` into
+   the checkout before a batch runs, so `"image": "queue/inputs/x.png"`
+   resolves in `run_jobs.py`; outbox lists staged `inputs`; staged inputs
+   are not echoed back as artifacts.
+3. **CPU PROOF.** `selftest.py`: 75 passed, 0 failed (6 new input checks:
+   missing input refused, non-PNG refused, input lands on the branch,
+   conflicting content refused, staged file seen by the runner, input not
+   copied back as artifact). Notebook queue markdown updated.

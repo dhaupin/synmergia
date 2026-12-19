@@ -20,7 +20,7 @@ artifact contract is locked.
 | Queue worker: poll branch `gpu-jobs`, run, push results back | `colab_poll.py` | CPU-tested against a local bare git remote, GPU-unproven |
 | Queue submit helper (CPU side) | `queue_submit.py` | CPU-tested |
 | Google Colab notebook (queue worker + manual one-shot) | `synmergia_colab.ipynb` | SHIPPED, GPU-unproven |
-| CPU-only selftest of the rig | `selftest.py` | PROVEN: `python3 scripts/gpu/selftest.py` (69 checks) |
+| CPU-only selftest of the rig | `selftest.py` | PROVEN: `python3 scripts/gpu/selftest.py` (75 checks) |
 
 "GPU-unproven" means the code calls the real documented model APIs
 (TripoSR `TSR.from_pretrained` -> `model([image])` -> `extract_mesh`; diffusers
@@ -47,16 +47,22 @@ Layout on branch `gpu-jobs`:
 | Path | Meaning |
 |---|---|
 | `queue/inbox/<batch>.json` | job file waiting to run (`run_jobs.py` schema) |
+| `queue/inputs/<name>.png` | your own reference PNGs, uploaded with the batch |
 | `queue/done/<batch>.json` | the same file after the batch ran (never runs twice) |
 | `queue/outbox/<batch>.json` | status `ok` / `failed` / `invalid`, per-job rows, error text, artifact list, GPU name |
 | `queue/artifacts/<batch>/src/<name>.png` | generated reference image |
 | `queue/artifacts/<batch>/out/<name>.glb` | normalized mesh (base at origin, +Y up, 1 m) |
 | `queue/artifacts/<batch>/out/manifest_<batch>.json` | the run manifest |
+| `queue/inputs/<name>.png` | your own reference PNG shipped with the batch |
 
 A batch is one JSON job list. It can mix image generation and 3D generation:
 a `text` job writes `game/data/art/src/<name>.png` and the next `image` job
-(`suite: "triposr"`) turns that PNG into a normalized GLB. Example
-(`scripts/gpu/jobs.example.json` shows all three kinds):
+(`suite: "triposr"`) turns that PNG into a normalized GLB. You can also bring
+your own reference PNG: upload it with the batch (`--image`) and point the
+`image` job at `queue/inputs/<name>.png`. The worker copies `queue/inputs/`
+into the Colab checkout before the batch runs, so the reference never has to
+be committed to `cairn`. Example (`scripts/gpu/jobs.example.json` shows all
+three kinds):
 
 ```json
 {
@@ -71,12 +77,29 @@ a `text` job writes `game/data/art/src/<name>.png` and the next `image` job
 
 CPU side:
 
+Own reference PNG batch (`--image` uploads it to `queue/inputs/`):
+
+```json
+{
+  "jobs": [
+    {"kind": "image", "suite": "triposr", "name": "enemy_wolf",
+     "image": "queue/inputs/wolf_ref.png", "height": 1.2}
+  ]
+}
+```
+
+CPU side:
+
 ```bash
 # validate first (no GPU, no git needed)
 python3 scripts/gpu/queue_submit.py --jobs my_batch.json --batch wolf_01 --dry-run
 
 # push the batch to branch gpu-jobs (uses your git credentials / GITHUB_TOKEN)
 python3 scripts/gpu/queue_submit.py --jobs my_batch.json --batch wolf_01
+
+# push a batch with your own reference PNG (repeat --image per file)
+python3 scripts/gpu/queue_submit.py --jobs wolf_ref.json --batch wolf_ref_01 \
+  --image art/wolf_ref.png
 
 # read the result back (batch id wolf_01)
 git fetch origin gpu-jobs
@@ -89,8 +112,12 @@ Batch ids are slugs and are unique: the helper refuses an id that is already
 in `queue/inbox/` or `queue/done/`. A file pushed by hand to
 `queue/inbox/<id>.json` works too; the worker records an invalid file as
 status `invalid` in the outbox and moves it to `queue/done/` instead of
-looping on it. After you land the artifacts on `cairn`, delete the batch's
-files from `gpu-jobs` to keep the branch light.
+looping on it. Reference uploads are checked before anything is pushed: the
+file must be a real PNG, an `image` job that points at `queue/inputs/<name>`
+must have that file uploaded (or already on the branch), and an existing
+input with different bytes under the same name is refused (rename the file).
+After you land the artifacts on `cairn`, delete the batch's files from
+`gpu-jobs` to keep the branch light.
 
 ## Human steps: one-time Colab setup, then start the worker
 
@@ -164,8 +191,9 @@ python3 scripts/gpu/colab_poll.py --remote https://github.com/dhaupin/synmergia.
 python3 scripts/gpu/colab_poll.py --once
 python3 scripts/gpu/colab_poll.py --jobs scripts/gpu/jobs.example.json
 
-# CPU side: submit a batch / validate only
+# CPU side: submit a batch / with a reference PNG / validate only
 python3 scripts/gpu/queue_submit.py --jobs scripts/gpu/jobs.example.json --batch wolf_01
+python3 scripts/gpu/queue_submit.py --jobs wolf_ref.json --batch wolf_ref_01 --image art/wolf_ref.png
 python3 scripts/gpu/queue_submit.py --jobs scripts/gpu/jobs.example.json --batch wolf_01 --dry-run
 
 # one prompt -> reference PNG
@@ -224,6 +252,8 @@ python3 scripts/gpu/selftest.py
 | `401` / gated model | missing HF token | add `HF_TOKEN` in Colab Secrets (key icon), never in a cell |
 | `WARNING: GITHUB_TOKEN is not set` / push `403` / `could not read Username` | missing or read-only GitHub PAT | add `GITHUB_TOKEN` in Colab Secrets with Contents read/write on `dhaupin/synmergia`; restart the worker cell |
 | batch never runs | worker cell not started, or batch json pushed to `cairn` instead of `gpu-jobs` | start the queue worker cell; check `git show origin/gpu-jobs:queue/inbox/<id>.json` |
+| job error `reference image not found: .../queue/inputs/<name>.png` | the `image` job points at a queue input that was not uploaded | submit the batch with `--image <path/to/name.png>` (or fix the job path) and use a new batch id |
+| `queue/inputs/<name>.png already exists ... different content` | the same file name is already on `gpu-jobs` with other bytes | rename your PNG and update the job's `image` path |
 | batch status `failed` / `invalid` | inspect `queue/outbox/<id>.json` | each job row has `error`; invalid schema errors are in `errors`; fix the job file and submit with a new batch id |
 | lost session after restart | Colab VM is ephemeral | re-run from the clone + provisioning cells, then start the queue worker again; finished batches already sit on `gpu-jobs` |
 | `.glb` wrong scale/pivot | raw mesh not normalized | run `gen_from_image.py --normalize RAW --name <id> --height <m>`; law is origin at base, +Y up, 1 m |
