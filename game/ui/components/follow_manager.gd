@@ -25,13 +25,29 @@ var _last_target_position: Vector3 = Vector3.INF
 ## east). One table, read by `compass_point`, so the strip cannot drift from
 ## the instrument.
 const COMPASS_POINTS: Array[String] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+## The strip's own box: a narrow column centred near the top of the screen. It
+## clamps to the live canvas so a long leader name cannot push the box past a
+## phone edge, and the Stop button takes the live tap floor (round 125).
+const STRIP_W: float = 300.0
+const STRIP_TOP: float = 120.0
+const BUTTON_MIN_H: float = 36.0
 
 func _ready() -> void:
 	visible = false
+	# A full-rect overlay must never eat a click aimed at the HUD: the panel
+	# and the button inside it still receive their own input.
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if get_parent() is Control or get_parent() is Window:
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_ensure_rows()
 	_ensure_cue_row()
-	if cancel_btn != null:
+	_style_rows()
+	_fit_strip()
+	if cancel_btn != null and not cancel_btn.pressed.is_connected(_on_cancel_pressed):
 		cancel_btn.pressed.connect(_on_cancel_pressed)
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_on_viewport_size_changed):
+		vp.size_changed.connect(_on_viewport_size_changed)
 
 	# Connect to FollowService signals
 	if FollowService:
@@ -39,6 +55,69 @@ func _ready() -> void:
 		FollowService.follow_cancelled.connect(_on_follow_cancelled)
 		FollowService.follow_state_changed.connect(_on_follow_state_changed)
 		FollowService.follow_target_moved.connect(_on_target_moved)
+
+
+func _on_viewport_size_changed() -> void:
+	_fit_strip()
+
+
+## Type rungs, palette ink and spoken names for every row the strip owns, and
+## the button's variation, focus ring and live tap floor. Styling lives here
+## so a scene-supplied row and a built row look the same.
+func _style_rows() -> void:
+	var panel_style := UIStyles.create_panel_style(
+		UIStyles.COLORS.background_dark, UIStyles.COLORS.border_highlight, 1, "md", "md")
+	var panel: Control = container.get_parent() as Control if container != null else null
+	if panel is PanelContainer:
+		(panel as PanelContainer).add_theme_stylebox_override("panel", panel_style)
+		panel.offset_top = STRIP_TOP
+	if target_label != null:
+		UIStyles.apply_font_rung(target_label, "body")
+		target_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
+		target_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		target_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		UIStyles.apply_accessibility(target_label, "Following",
+			"Who you are following. The distance, direction and status rows update as you walk.",
+			Control.FOCUS_NONE)
+	if distance_label != null:
+		UIStyles.apply_font_rung(distance_label, "small")
+		distance_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+		UIStyles.apply_accessibility(distance_label, "Distance to leader",
+			"How far you are from the leader, out of the follow range.", Control.FOCUS_NONE)
+	if cue_label != null:
+		UIStyles.apply_font_rung(cue_label, "small")
+		cue_label.add_theme_color_override("font_color", UIStyles.COLORS.text_gold)
+	if state_label != null:
+		UIStyles.apply_font_rung(state_label, "small")
+		state_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+		UIStyles.apply_accessibility(state_label, "Follow status",
+			"Your follow status: following, catching up, or not following.", Control.FOCUS_NONE)
+	if cancel_btn != null:
+		if cancel_btn.theme_type_variation == "":
+			cancel_btn.theme_type_variation = "GhostButton"
+		cancel_btn.focus_mode = Control.FOCUS_ALL
+		cancel_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
+		UIStyles.apply_accessibility(cancel_btn, "Stop Following",
+			"End the follow and walk on your own again.")
+
+
+## Clamp the strip to the live canvas and re-read the finger floor for the
+## Stop button. A strip built on a small boot glass kept a giant button after
+## the window grew back to 1280x720.
+func _fit_strip() -> void:
+	if container == null or not is_instance_valid(container):
+		return
+	var panel := container.get_parent() as Control
+	if panel == null:
+		return
+	var vp_size := get_viewport_rect().size
+	if vp_size.x < 1.0 or vp_size.y < 1.0:
+		return
+	var gap: float = float(UIStyles.space("md"))
+	panel.offset_top = STRIP_TOP
+	panel.custom_minimum_size.x = clampf(vp_size.x - 2.0 * gap, 160.0, STRIP_W)
+	if cancel_btn != null and is_instance_valid(cancel_btn):
+		cancel_btn.custom_minimum_size.y = maxf(BUTTON_MIN_H, UIStyles.tap_floor())
 
 ## hud_layer.tscn places this node bare -- the script and no children -- so
 ## every row the @onready reads above resolved to null: follow_started raised
@@ -145,12 +224,33 @@ func _on_follow_started(follower_id: String, target_id: String) -> void:
 	if follower_id != my_id:
 		return
 
-	# Show UI
-	target_label.text = "Following: %s" % target_id
+	# Show UI. The name comes from the entity's own display name when it has
+	# one; the raw id is only a fallback for a body with no name registered.
+	var who := _leader_name(target_id)
+	target_label.text = "Following: %s" % who
+	UIStyles.apply_accessibility(target_label, "Following %s" % who,
+		"You are following this leader. Distance and direction update as you walk.",
+		Control.FOCUS_NONE)
 	_update_state_label(FollowService.FollowState.IDLE)
+	_fit_strip()
 	visible = true
 	_is_visible = true
 	_is_following = true
+
+
+## The leader's display name from the entity registry, else the id itself (a
+## probe or a body the registry has no name for). Never invents a name.
+func _leader_name(target_id: String) -> String:
+	var tree := get_tree()
+	if tree != null:
+		var es := tree.root.get_node_or_null("EntityService")
+		if es != null and es.has_method("get_entity"):
+			var e = es.call("get_entity", target_id)
+			if e != null and is_instance_valid(e) and "display_name" in e:
+				var words := str(e.get("display_name")).strip_edges()
+				if words != "":
+					return words
+	return target_id
 
 func _on_follow_cancelled(follower_id: String, target_id: String, reason: String) -> void:
 	if not PlayerManager:
@@ -227,8 +327,11 @@ func _paint_cue(target_pos: Vector3) -> void:
 func _update_state_label(state: int) -> void:
 	if state_label == null:
 		return
-	state_label.text = _state_words(state)
+	var words: String = _state_words(state)
+	state_label.text = words
 	state_label.add_theme_color_override("font_color", _state_color(state))
+	UIStyles.apply_accessibility(state_label, words,
+		"Your follow status: following, catching up, or not following.", Control.FOCUS_NONE)
 
 ## EVERY state the follow service can answer, named. A state this build has
 ## never met still quotes the service's own word, never a placeholder: a strip

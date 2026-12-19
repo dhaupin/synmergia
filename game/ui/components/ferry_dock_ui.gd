@@ -23,6 +23,9 @@ class_name FerryDockUI
 ## height (~3131 px here), and the PanelContainer grows to fit it. That is
 ## the same trap HousingUI's `_wrapped` documents.
 const PANEL_W: float = 440.0
+## The smallest height a dock button is allowed to draw (the tap law's 44 px
+## floor); the live glass can ask for more, never less.
+const TAP_FLOOR_MIN: float = 44.0
 
 ## Runtime autoload lookups (script-mode-safe; the bare identifier
 ## fails compile when autoloads are absent -- script mode has no autoloads).
@@ -68,6 +71,7 @@ func _local_player_id() -> String:
 	return ""
 
 var _status_label: Label
+var _board_heading: Label
 var _route_row: Label
 var _clock_row: Label
 var _wake_row: Label
@@ -90,6 +94,12 @@ var _picked_caller: int = 0
 var _pin_last: String = ""
 
 var _ferry_service = null
+## Every dock action button, so the live tap floor can be re-read on resize.
+var _floor_buttons: Array = []
+
+## The live button floor: never under TAP_FLOOR_MIN.
+func _floor_h() -> float:
+	return maxf(TAP_FLOOR_MIN, UIStyles.tap_floor())
 
 func _ready() -> void:
 	# Resolve BEFORE super._ready(): the base chain calls _setup_content().
@@ -103,8 +113,23 @@ func _ready() -> void:
 	# (boarding, a second caller, a known wake) grows the seat through the
 	# panel's own `_reseat_to_content`, capped at 92% of the viewport.
 	set_panel_size(Vector2(PANEL_W, 250))
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_refresh_floor_sizes):
+		vp.size_changed.connect(_refresh_floor_sizes)
+	_refresh_floor_sizes()
+
+## Re-read the live tap floor on the four dock buttons. Built once at boot,
+## they kept the boot glass's floor: a small portrait window left 113 px
+## buttons on a 1280x720 canvas (the same stale-floor defect the combat HUD
+## and Journal closed).
+func _refresh_floor_sizes() -> void:
+	var h: float = _floor_h()
+	for btn in _floor_buttons:
+		if btn is Button and is_instance_valid(btn):
+			btn.custom_minimum_size.y = h
 
 func open_for_player(player_id: String) -> void:
+	_refresh_floor_sizes()
 	if not _is_open:
 		open(player_id)
 	else:
@@ -187,9 +212,10 @@ func _dock_button(node_name: String, text: String, variation: String, tooltip: S
 	btn.name = node_name
 	btn.theme_type_variation = variation
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn.custom_minimum_size = Vector2(0.0, maxf(44.0, UIStyles.tap_floor()))
+	btn.custom_minimum_size = Vector2(0.0, _floor_h())
 	btn.clip_text = true
 	btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_floor_buttons.append(btn)
 	return btn
 
 ## A button whose words changed on refresh keeps its tooltip and its spoken
@@ -214,6 +240,8 @@ func _tint_clock(color: Color) -> void:
 func _show_empty(route_text: String, clock_text: String) -> void:
 	_route_row.text = route_text
 	_route_row.tooltip_text = route_text
+	if _board_heading != null:
+		_board_heading.tooltip_text = route_text
 	_clock_row.text = clock_text
 	_clock_row.tooltip_text = clock_text
 	_tint_clock(UIStyles.COLORS.text_secondary)
@@ -231,7 +259,20 @@ func _setup_content() -> void:
 	var main: VBoxContainer = panel.get_node_or_null("Main")
 	if main == null:
 		return
-	main.add_theme_constant_override("separation", UIStyles.space("sm"))
+	# Dense xs gaps: the full boarding state (heading, route, clock, wake, four
+	# buttons and an answer line) stays inside the 800x450 floor's 92% height
+	# budget with the heading added; at sm it ran 8 px over.
+	main.add_theme_constant_override("separation", UIStyles.space("xs"))
+	# A gold label-rung heading, the same section chrome the Market, Titles and
+	# Blacksmith boards open with, so the line and its tide do not read as two
+	# loose sentences under the header.
+	var heading := Label.new()
+	heading.name = "BoardHeading"
+	heading.text = "Sailing Board"
+	heading.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+	heading.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
+	main.add_child(heading)
+	_board_heading = heading
 	_route_row = _dock_label("RouteRow", "The tide table is blank.")
 	main.add_child(_route_row)
 	_clock_row = _dock_label("ClockRow", "The dock is dark.")
@@ -312,11 +353,14 @@ func refresh() -> void:
 		str(v.display_name), " -> ".join(legs), int(v.ferries_per_day)]
 	_route_row.text = route_text
 	_route_row.tooltip_text = route_text
+	if _board_heading != null:
+		_board_heading.tooltip_text = route_text
 	var st: Dictionary = _ferry_service.route_status(vid)
 	var wake: int = _ferry_service.rides_recorded(player_id, vid) if _ferry_service.has_method("rides_recorded") else 0
 	if _wake_row != null:
 		_wake_row.visible = true
 		_wake_row.text = "Your crossings: %d" % wake
+		_wake_row.tooltip_text = _wake_row.text
 	match str(st.get("status", "in_port")):
 		"boarding":
 			if _clock_row != null:
@@ -344,6 +388,10 @@ func refresh() -> void:
 		_skiff_btn.visible = true
 		_retitle(_skiff_btn, "Charter the Skiff (ticket, else %d gold)" % int(_ferry_service.DEFAULT_SKIFF_TICKET),
 			"Charter the skiff for a ticket, or gold when you carry none.")
+	if _clock_row != null:
+		_clock_row.tooltip_text = _clock_row.text
+	if _route_row != null:
+		_route_row.tooltip_text = _route_row.text
 	_refresh_warp_row(player_id, vid, v)
 	# A later refresh can show or hide a button (the boarding window opens, a
 	# caller appears), so the seat is re-read after the rows settle.

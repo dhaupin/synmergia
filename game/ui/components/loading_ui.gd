@@ -47,6 +47,14 @@ var _status_label: Label
 var _sub_label: Label
 var _kicker: Label
 var _footer: Label
+## The percent readout beside the progress bar. PROGRESS used to draw a bar
+## with `show_percentage = false` and no number anywhere, so a long load never
+## said how far along it was (round 125).
+var _percent_label: Label
+## The progress bar itself, named for a screen reader (`Loading progress`).
+const LOCKUP_W: float = 440.0
+const BAR_W: float = 320.0
+const RETRY_MIN_H: float = 48.0
 
 ## Animation
 var _spinner_rotation: float = 0.0
@@ -63,6 +71,10 @@ func _ready() -> void:
 	super._ready()
 	instance = self
 	_setup_ui()
+	_fit_lockup()
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_on_viewport_size_changed):
+		vp.size_changed.connect(_on_viewport_size_changed)
 	hide()
 	visible = false
 
@@ -163,6 +175,43 @@ func _setup_ui() -> void:
 	_build_status(stack)
 	_build_track(stack)
 	_build_footer()
+	UIStyles.apply_accessibility(self, "Loading",
+		"The game is loading. The status line says what is happening and the retry button appears if it fails.")
+
+
+## Fit the lockup and the progress track to the live canvas. The fixed 440 px
+## block overflowed a narrow phone canvas, and the retry button kept its boot
+## height after the window grew back to 1280x720.
+func _on_viewport_size_changed() -> void:
+	_fit_lockup()
+
+
+func _fit_lockup(canvas: Vector2 = Vector2.ZERO) -> void:
+	if not is_inside_tree() and canvas == Vector2.ZERO:
+		return
+	var vp_size: Vector2 = canvas if canvas.x >= 1.0 and canvas.y >= 1.0 else get_viewport_rect().size
+	if vp_size.x < 1.0 or vp_size.y < 1.0:
+		return
+	var pad: float = float(UIStyles.space("xl")) * 2.0
+	var w: float = clampf(vp_size.x - pad, 200.0, LOCKUP_W)
+	if _kicker != null:
+		_kicker.custom_minimum_size.x = w
+	if _status_label != null:
+		_status_label.custom_minimum_size.x = w
+	if _sub_label != null:
+		_sub_label.custom_minimum_size.x = w
+	var bar_w: float = clampf(w - 2.0 * float(UIStyles.space("sm")), 140.0, BAR_W)
+	if _shimmer != null:
+		_shimmer.custom_minimum_size.x = bar_w
+	if _progress_bar != null:
+		_progress_bar.custom_minimum_size.x = bar_w
+	if _percent_label != null:
+		_percent_label.custom_minimum_size.x = bar_w
+	if _retry_button != null:
+		_retry_button.custom_minimum_size.y = maxf(RETRY_MIN_H, UIStyles.tap_floor())
+	if _footer != null:
+		_footer.offset_left = -w * 0.5
+		_footer.offset_right = w * 0.5
 
 
 func _size_backdrop() -> void:
@@ -315,9 +364,27 @@ func _build_track(stack: VBoxContainer) -> void:
 	_progress_bar.custom_minimum_size = Vector2(320, 10)
 	_progress_bar.show_percentage = false
 	UIStyles.apply_pool_bar(_progress_bar, UIStyles.COLORS.accent_gold)
+	UIStyles.apply_accessibility(_progress_bar, "Loading progress",
+		"How much of the load is complete.", Control.FOCUS_NONE)
 	_progress_bar.visible = false
 	_progress_bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	stack.add_child(_progress_bar)
+
+	# The number the bar draws but never said: PROGRESS used to show a bar with
+	# no percentage anywhere on screen.
+	_percent_label = Label.new()
+	_percent_label.name = "Percent"
+	_percent_label.text = ""
+	_percent_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_percent_label.custom_minimum_size.x = 320.0
+	_percent_label.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_percent_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
+	_percent_label.add_theme_color_override("font_color", UIStyles.COLORS.text_gold)
+	_percent_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_percent_label.visible = false
+	UIStyles.apply_accessibility(_percent_label, "Loading progress",
+		"Percent of the load that is complete.", Control.FOCUS_NONE)
+	stack.add_child(_percent_label)
 
 	# The way out of a failed load. Hidden unless show_error() arms it: an error
 	# screen with no action is a dead end, and the only thing worse than a dead
@@ -512,6 +579,16 @@ func _update_display() -> void:
 	if _sub_label:
 		_sub_label.text = _sub_text
 
+	if _percent_label:
+		var show_pct: bool = _current_state == LoadingState.PROGRESS
+		_percent_label.visible = show_pct
+		if show_pct:
+			var pct_text := "%d%% complete" % int(round(_progress))
+			if _percent_label.text != pct_text:
+				_percent_label.text = pct_text
+				UIStyles.apply_accessibility(_percent_label, pct_text,
+					"Percent of the load that is complete.", Control.FOCUS_NONE)
+
 	if _footer:
 		if _current_state == LoadingState.ERROR:
 			_footer.text = "LOAD FAILED"
@@ -563,6 +640,11 @@ func show_progress(progress: float, message: String = "", sub_message: String = 
 	_progress = clampf(progress, 0, 100)
 	_status_text = message if not message.is_empty() else "Loading..."
 	_sub_text = sub_message
+	# Same modal guard as show_loading(): a progress call on its own must still
+	# block the pointer and stop the shimmer.
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	if _backdrop:
+		_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
 
 	if _progress_bar:
 		_progress_bar.visible = true
@@ -621,6 +703,10 @@ func show_error(message: String = "Something went wrong.", retry: Callable = Cal
 		_retry_box.visible = retry.is_valid()
 	show()
 	_update_display()
+	# The retry is the only action an error screen offers: put keyboard focus
+	# on it so Enter retries without hunting for the tab stop.
+	if retry.is_valid() and _retry_button != null:
+		_retry_button.call_deferred("grab_focus")
 	# ASSERTIVE: the user's action was supposed to change the screen and did
 	# not, so this interrupts rather than waits.
 	_announce(message, UIStyles.LIVE_ASSERTIVE, "loading")

@@ -218,10 +218,71 @@ func build_corridor(parent: Node3D, volume, style: Dictionary = {}) -> MeshInsta
 ## the global shell and the clipmap's local sea sheets, so both read the
 ## same uniform set. Returns null when the shader is missing (callers keep
 ## the StandardMaterial look). `style` keys: albedo (the volume look),
-## deep_color, shallow_color, sky_color, foam_color, sun_color, sun_dir,
-## alpha, u_wave_scale, u_foam_width, u_foam_pulse, u_wave_detail,
-## u_local_sheet.
+## deep_color, shallow_color, shoal_color, sky_color, foam_color, sun_color,
+## sun_dir, alpha, u_wave_scale, u_wave_amp, u_wave_freq, u_wave_dir,
+## u_foam_width, u_foam_pulse, u_wave_detail, u_shoal_mix, u_breaker_bands,
+## u_breaker_gap, u_breaker_speed, u_whitecap, u_local_sheet.
 const SEA_SHADER_PATH := "res://data/shaders/sea_water.gdshader"
+
+## THE WATER LOOK (round 12): the default values for the sea shader's
+## uniforms, in ONE table. The shell and the local sheets read the same
+## table, so the coast read (shoal band, breaker rings, wind heading,
+## whitecaps) cannot drift between the two water bodies.
+const WATER_LOOK: Dictionary = {
+	"shallow_color": Color(0.26, 0.56, 0.62),
+	"deep_color": Color(0.05, 0.22, 0.39),
+	"sky_color": Color(0.62, 0.76, 0.86),
+	"foam_color": Color(0.92, 0.96, 0.98),
+	"sun_color": Color(1.0, 0.94, 0.80),
+	"sun_dir": Vector3(0.3, 0.8, 0.4),
+	"u_alpha": 0.62,
+	"u_wave_scale": 1.0,
+	"u_wave_amp": 0.8,
+	"u_wave_freq": 1.0,
+	"u_wave_dir": Vector3(1.0, 0.0, 0.35),
+	"u_foam_width": 0.18,
+	"u_foam_pulse": 0.35,
+	"u_wave_detail": 0.6,
+	"u_shoal_mix": 0.6,
+	"u_breaker_bands": 2.0,
+	"u_breaker_gap": 0.14,
+	"u_breaker_speed": 0.8,
+	"u_whitecap": 0.35,
+	"u_local_sheet": 0.0,
+}
+
+## Every uniform sea_shader_material binds on the sea shader: the original
+## round-9 set plus the round-12 coast set (shoal band, breaker rings, wind
+## heading, whitecaps). One list, so a new uniform cannot be added to the
+## shader and forgotten on the shell or the sheets.
+const SEA_LOOK_UNIFORMS: Array = ["shallow_color", "deep_color", "sky_color", "foam_color",
+	"sun_color", "sun_dir", "u_alpha", "u_local_sheet", "u_wave_scale", "u_foam_width",
+	"u_foam_pulse", "u_wave_detail", "shoal_color", "u_shoal_mix", "u_wave_dir",
+	"u_wave_amp", "u_wave_freq", "u_breaker_bands", "u_breaker_gap", "u_breaker_speed",
+	"u_whitecap"]
+
+## The wave heading uniform normalised, with the WATER_LOOK fallback for a
+## zero or unusable direction. Flat y = 0: the heading lives in the surface
+## tangent plane, the shader projects it per pixel.
+static func sea_wave_heading(dir: Vector3) -> Vector3:
+	if dir.length_squared() < 0.000001:
+		var fb: Vector3 = WATER_LOOK["u_wave_dir"]
+		return Vector3(fb.x, 0.0, fb.z).normalized()
+	var d: Vector3 = Vector3(dir.x, 0.0, dir.z)
+	if d.length_squared() < 0.000001:
+		var fb2: Vector3 = WATER_LOOK["u_wave_dir"]
+		return Vector3(fb2.x, 0.0, fb2.z).normalized()
+	return d.normalized()
+
+
+## Clamp one sea tier scalar to its hint range, falling back to WATER_LOOK
+## when the value is not a usable number.
+static func _sea_tier(style: Dictionary, key: String, lo: float, hi: float) -> float:
+	var raw: Variant = style.get(key, WATER_LOOK.get(key, lo))
+	var v: float = float(raw) if (raw is float or raw is int) else float(WATER_LOOK.get(key, lo))
+	if is_nan(v):
+		v = float(WATER_LOOK.get(key, lo))
+	return clampf(v, lo, hi)
 
 static func sea_shader_material(style: Dictionary = {}) -> ShaderMaterial:
 	if not ResourceLoader.exists(SEA_SHADER_PATH):
@@ -248,6 +309,20 @@ static func sea_shader_material(style: Dictionary = {}) -> ShaderMaterial:
 	mat.set_shader_parameter("u_foam_width", clampf(float(style.get("u_foam_width", 0.18)), 0.0, 1.0))
 	mat.set_shader_parameter("u_foam_pulse", clampf(float(style.get("u_foam_pulse", 0.35)), 0.0, 1.0))
 	mat.set_shader_parameter("u_wave_detail", clampf(float(style.get("u_wave_detail", 0.6)), 0.0, 1.5))
+	# Round 12 coast set: shoal band, wind heading, swell tiers, breaker rings
+	# and whitecaps. All bounded so the Compatibility/WebGL2 path stays cheap.
+	var shoal: Color = style.get("shoal_color", Color(
+		minf(1.0, shallow.r * 0.85 + 0.08), minf(1.0, shallow.g * 1.10 + 0.16),
+		minf(1.0, shallow.b * 1.08 + 0.12), 1.0))
+	mat.set_shader_parameter("shoal_color", shoal)
+	mat.set_shader_parameter("u_shoal_mix", _sea_tier(style, "u_shoal_mix", 0.0, 1.0))
+	mat.set_shader_parameter("u_wave_dir", sea_wave_heading(style.get("u_wave_dir", WATER_LOOK["u_wave_dir"])))
+	mat.set_shader_parameter("u_wave_amp", _sea_tier(style, "u_wave_amp", 0.0, 1.5))
+	mat.set_shader_parameter("u_wave_freq", _sea_tier(style, "u_wave_freq", 0.4, 2.0))
+	mat.set_shader_parameter("u_breaker_bands", _sea_tier(style, "u_breaker_bands", 1.0, 3.0))
+	mat.set_shader_parameter("u_breaker_gap", _sea_tier(style, "u_breaker_gap", 0.05, 0.40))
+	mat.set_shader_parameter("u_breaker_speed", _sea_tier(style, "u_breaker_speed", 0.2, 2.0))
+	mat.set_shader_parameter("u_whitecap", _sea_tier(style, "u_whitecap", 0.0, 1.0))
 	return mat
 
 

@@ -321,6 +321,49 @@ push/pop bypass.
   pins still report their old planet-frame distance in the focus line (the
   Pans plaque showed "Haven Shore 5 m").
 
+### Round 12 - coastal/atoll AAA pass (six parallel lanes, all in this tree)
+
+- **pans atoll dress**: `pans_monolith.gd` `_atoll_dress()` under a
+  `PansAtollDress` child: 12 salt-crystal clusters (60 faceted shards), 6
+  broken colonnade pillars + 5 fallen drums + 2 lintels, 8 wind stakes with
+  tattered banners, 10 dry reed clumps, 2 rows of 4 glyph plaques and 3
+  braziers; index-authored (no RNG), unique names; gate
+  `test_pans_atoll_round12` (32) plus `test_capitol_pans_look` (39),
+  `test_capitol_reach` (107).
+- **sea water**: `sea_water.gdshader` + `water_kit.gd` add shoal/turquoise
+  depth grade (`shoal_color`/`u_shoal_mix`), three breaker foam rings
+  (`u_breaker_bands`/`u_breaker_gap`/`u_breaker_speed`), wind-aligned swell
+  (`u_wave_dir`, `u_wave_amp`, `u_wave_freq`), local-sheet whitecaps
+  (`u_whitecap`) and a glint fringe; `WATER_LOOK` + `SEA_LOOK_UNIFORMS`
+  carry all 21 uniforms to shell, local sheets, `globe_clipmap.gd` copy
+  list (except `u_local_sheet`, which the sheet pins to 1) and live sun push; WebGL2 safe (no loops, no screen/depth textures);
+  gate `test_sea_water_round12` (66) + `test_sea_water` (64).
+- **flora**: `prop_layer.gd` new decorative kinds `KIND_PANSCRUB` (16, desert
+  saltbush + crystal tips + far proxy), `KIND_LICHEN` (17, tundra/steppe/
+  alpine pads + stonecrop), `KIND_MARISCO` (18, shore reeds + seed-head
+  plumes), `KIND_WILDFLOWER` (19, four petal palettes with hue drift);
+  `foliage_wind.gdshader` gains `wind_gust_dir` + per-batch `wind_phase`;
+  decorative only (harvest law untouched); gate `test_prop_flora_round12`
+  (35) plus `test_prop_flora_round10` (22), `test_prop_batch`,
+  `test_foliage_look` (26), `test_prop_flora_aaa` (16), `probe_prop_layer`.
+- **radar**: `minimap.gd` static pins (towns, gates, ankhs) now resolve in
+  the body frame and re-seat when the planet centre/radius moves (the Sun
+  Pans plaque no longer reads "Haven Shore 5 m"); live markers win over a
+  static pin within 3 m; subtle gold North tick + seat-anchored zone ring
+  clipped by the disk mask; gate `test_minimap_round12` (29) plus
+  `test_minimap_radar_frame` (11), `test_minimap_vendor_marker`,
+  `test_minimap_waypoints` (13), `test_minimap_clock_tick` (14).
+- **town watch**: `guard.gd` `WatchGear` under `ModelRoot`: pauldrons with
+  rims, tabard/cloak with faction stripes, belt + pouch + lantern hook,
+  kite shield (rim, face, stripe, boss) and a seeded spear/halberd with
+  ferrule; 27-29 parts, 19 shared materials, deterministic per watch group;
+  gate `test_town_watch_round12` (30) plus `test_guard_system` (40),
+  `test_globe_gates_guards` (27).
+- **wildlife**: `enemy.gd` species body profiles (hound, runner, flyer,
+  crustacean, elemental) with unique named parts, per-species palettes and
+  idle pose offsets while keeping the gameplay API; gate
+  `test_wildlife_round12` (103).
+
 ## 4. Lane ownership (no lane edits another lane's files)
 
 | lane | owns | does not touch |

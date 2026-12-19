@@ -7,6 +7,18 @@ class_name BlacksmithUI
 
 const UIPanel = preload("res://ui/components/ui_panel.gd")
 const InventoryComponent = preload("res://core/components/inventory_component.gd")
+const RepairBalanceData = preload("res://core/schemas/repair_balance_data.gd")
+
+## The forge pickers' own spoken sentences. A picker disabled for a missing
+## ingredient reads the gate's reason instead, so the description never
+## invites a choice the board has already closed.
+const PICKER_DESC: Dictionary = {
+	"ForgeTarget": "The weapon or armor you want to forge. It stays; only the sacrifice burns.",
+	"ForgeSacrifice": "A piece of the same tier with a stronger primary stat. It burns either way.",
+	"ForgeOre": "Raw stock from your bag. The ore's grade bends the odds.",
+}
+const REPAIR_BTN_DESC: String = "Repairs every listed item you can pay for, and takes the gold."
+const FORGE_BTN_DESC: String = "Burns the chosen sacrifice and one ore and tries to raise the target a level."
 
 var _inventory: InventoryComponent = null
 var _offers_discount: bool = true
@@ -54,6 +66,9 @@ var _forge_answer: Label
 ## The missing-materials line under "The Forge" heading: an empty picker is a
 ## blank box, so the board says in words what the bag lacks.
 var _forge_hint: Label
+## The bulk-discount badge: its words follow the live preview and the repair
+## pricing record, never a fixed "10% OFF!" built once at setup.
+var _discount_badge: Label = null
 ## The last answer the forge service gave, so a gate (and a support report)
 ## can read it back instead of scraping the label.
 var _last_forge: Dictionary = {}
@@ -97,32 +112,30 @@ func _setup_accessibility() -> void:
 			_item_list.focus_mode)
 	if _repair_btn != null:
 		UIStyles.apply_accessibility(_repair_btn, "Repair all",
-			"Repairs every listed item you can pay for, and takes the gold.",
-			_repair_btn.focus_mode)
+			REPAIR_BTN_DESC, _repair_btn.focus_mode)
 	if _close_btn != null:
 		UIStyles.apply_accessibility(_close_btn, "Close the smithy",
 			"Closes this panel. Walking away from the smith closes it too.",
 			_close_btn.focus_mode)
 	if _target_pick != null:
 		UIStyles.apply_accessibility(_target_pick, "Forge target",
-			"The weapon or armor you want to forge. It stays; only the sacrifice burns.",
-			_target_pick.focus_mode)
+			str(PICKER_DESC["ForgeTarget"]), _target_pick.focus_mode)
 	if _sacrifice_pick != null:
 		UIStyles.apply_accessibility(_sacrifice_pick, "Forge sacrifice",
-			"A piece of the same tier with a stronger primary stat. It burns either way.",
-			_sacrifice_pick.focus_mode)
+			str(PICKER_DESC["ForgeSacrifice"]), _sacrifice_pick.focus_mode)
 	if _ore_pick != null:
 		UIStyles.apply_accessibility(_ore_pick, "Forge ore",
-			"Raw stock from your bag. The ore's grade bends the odds.",
-			_ore_pick.focus_mode)
+			str(PICKER_DESC["ForgeOre"]), _ore_pick.focus_mode)
 	if _forge_btn != null:
 		UIStyles.apply_accessibility(_forge_btn, "Forge",
-			"Burns the chosen sacrifice and one ore and tries to raise the target a level.",
-			_forge_btn.focus_mode)
+			FORGE_BTN_DESC, _forge_btn.focus_mode)
 	if _forge_answer != null:
 		UIStyles.apply_accessibility(_forge_answer, "Forge answer",
 			"The forge's own answer to your last attempt.",
 			_forge_answer.focus_mode)
+		# The answer is the result the player waits for: mark it a polite live
+		# region so a screen reader speaks the forge's verdict unprompted.
+		UIStyles.set_live_region(_forge_answer, UIStyles.LIVE_POLITE)
 	if _forge_hint != null:
 		UIStyles.apply_accessibility(_forge_hint, "Forge materials",
 			"What the forge still needs from your bag.", Control.FOCUS_NONE)
@@ -167,13 +180,15 @@ func _setup_content() -> void:
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gold_row.add_child(spacer)
 
-	var discount_badge := Label.new()
-	discount_badge.name = "DiscountBadge"
-	discount_badge.theme_type_variation = "CaptionLabel"
-	discount_badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	discount_badge.text = "10% OFF!" if _offers_discount else ""
-	discount_badge.add_theme_color_override("font_color", UIStyles.COLORS.success)
-	gold_row.add_child(discount_badge)
+	_discount_badge = Label.new()
+	_discount_badge.name = "DiscountBadge"
+	_discount_badge.theme_type_variation = "CaptionLabel"
+	_discount_badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_discount_badge.text = ""
+	_discount_badge.visible = false
+	_discount_badge.add_theme_color_override("font_color", UIStyles.COLORS.success)
+	gold_row.add_child(_discount_badge)
+	_update_discount_badge({})
 
 	# The repair list is the ONLY row that takes the board's free height, so an
 	# empty list is a stated state that fills its box -- the old fixed 160 px
@@ -330,6 +345,12 @@ func _process(_delta: float) -> void:
 
 
 func _on_open() -> void:
+	# A small boot glass bakes a larger canvas tap floor into the buttons and
+	# pickers: re-read the live floor on open and on every resize.
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_refresh_floor_sizes):
+		vp.size_changed.connect(_refresh_floor_sizes)
+	_refresh_floor_sizes()
 	_refresh_items()
 
 	var bs = get_node_or_null("/root/BlacksmithService")
@@ -364,6 +385,25 @@ func set_npc_proximity(pos: Vector3) -> void:
 func open_for_player(player_id: String) -> void:
 	open(player_id)
 	_refresh_items()
+
+
+## Re-read the live tap floor on the smithy's buttons and forge pickers. The
+## pickers drew 23 px at 1280x720 (under the 44 px finger floor); the floor
+## returns on resize the same way the header X does.
+func _refresh_floor_sizes() -> void:
+	var row_h: float = maxf(44.0, UIStyles.tap_floor())
+	for btn in [_repair_btn, _close_btn, _forge_btn]:
+		if btn != null and is_instance_valid(btn):
+			(btn as Control).custom_minimum_size.y = row_h
+	var pick_h: float = maxf(36.0, UIStyles.tap_floor())
+	for pick in [_target_pick, _sacrifice_pick, _ore_pick]:
+		if pick != null and is_instance_valid(pick):
+			(pick as Control).custom_minimum_size.y = pick_h
+	var panel := get_panel()
+	if panel != null:
+		var actions := panel.get_node_or_null("Main/Actions") as Control
+		if actions != null:
+			actions.custom_minimum_size.y = row_h
 
 func toggle_for_player(player_id: String) -> void:
 	toggle(player_id)
@@ -414,6 +454,9 @@ func _forge_picker(row_name: String) -> OptionButton:
 	var pick := OptionButton.new()
 	pick.name = row_name
 	pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pick.focus_mode = Control.FOCUS_ALL
+	pick.custom_minimum_size.y = maxf(36.0, UIStyles.tap_floor())
+	pick.add_theme_stylebox_override("focus", UIStyles.create_focus_style(4, _high_contrast))
 	return pick
 
 func _picker_label(text: String) -> Label:
@@ -465,12 +508,18 @@ func _apply_forge_gate() -> void:
 			continue
 		pick.disabled = pick.item_count == 0
 		pick.tooltip_text = reason if pick.item_count == 0 else ""
+		var base: String = str(PICKER_DESC.get(String(pick.name), ""))
+		var pick_desc: String = reason if pick.disabled else base
+		if pick_desc != "":
+			UIStyles.apply_accessibility(pick, str(pick.get("accessibility_name")), pick_desc, pick.focus_mode)
 	if _forge_hint != null:
 		_forge_hint.text = reason
 		_forge_hint.visible = reason != ""
 	if _forge_btn != null:
 		_forge_btn.disabled = reason != ""
 		_forge_btn.tooltip_text = reason
+		UIStyles.apply_accessibility(_forge_btn, "Forge",
+			reason if reason != "" else FORGE_BTN_DESC, _forge_btn.focus_mode)
 
 func _picked(pick: OptionButton):
 	if pick == null or pick.selected < 0 or pick.item_count == 0:
@@ -544,6 +593,7 @@ func _refresh_items() -> void:
 	if _gold_label and _inventory != null:
 		_gold_label.text = str(_inventory.get_gold())
 	var preview := _repair_preview()
+	_update_discount_badge(preview)
 	var items: Array = preview.get("items", [])
 	var total_cost: int = int(preview.get("total_cost", 0))
 	var priced: bool = total_cost >= 0
@@ -567,6 +617,36 @@ func _set_repair_gate(reason: String) -> void:
 		return
 	_repair_btn.disabled = reason != ""
 	_repair_btn.tooltip_text = reason
+	UIStyles.apply_accessibility(_repair_btn, "Repair all",
+		reason if reason != "" else REPAIR_BTN_DESC, _repair_btn.focus_mode)
+
+
+## The bulk-discount badge reads the REPAIR PRICING RECORD and the live
+## preview: the old badge was a fixed "10% OFF!" built once at setup, so a
+## smithy with one worn piece advertised a discount that applies only at the
+## record's threshold (5 items), and a smithy that offers no discount still
+## claimed ten percent. It now names the real offer and whether it applied.
+func _update_discount_badge(preview: Dictionary) -> void:
+	if _discount_badge == null or not is_instance_valid(_discount_badge):
+		return
+	if not _offers_discount:
+		_discount_badge.text = ""
+		_discount_badge.visible = false
+		return
+	var record = RepairBalanceData.current()
+	var need: int = int(record.bulk_threshold) if record != null else 0
+	var pct: int = int(round(float(record.bulk_discount) * 100.0)) if record != null else 0
+	if pct <= 0 or need <= 0:
+		_discount_badge.text = ""
+		_discount_badge.visible = false
+		return
+	if bool(preview.get("discount_applied", false)):
+		_discount_badge.text = "%d%% OFF applied" % pct
+		_discount_badge.add_theme_color_override("font_color", UIStyles.COLORS.success)
+	else:
+		_discount_badge.text = "%d%% OFF %d+ items" % [pct, need]
+		_discount_badge.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	_discount_badge.visible = true
 
 ## One repairable item: the name takes the row's spare width and cuts with an
 ## ellipsis, durability and cost keep one right edge each. A broken piece's

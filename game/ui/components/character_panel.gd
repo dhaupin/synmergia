@@ -75,6 +75,14 @@ var _selected_equip_slot: int = -1
 ## Tab buttons
 var _tab_buttons: Array = []
 var _char_data: CharacterData = null
+## Buttons that take the live tap floor (bag Sort/Organize, Titles Change).
+## Built once, re-read on open and on every canvas resize like the tab row.
+var _floor_buttons: Array = []
+## The bag tab's action row, whose height follows the floor too.
+var _bag_actions: HBoxContainer = null
+## The authored font size per control, captured ONCE so a settings pass scales
+## from the rung instead of squaring the previous override (2x twice was 4x).
+var _base_fonts: Dictionary = {}
 
 ## The sheet's authored board. On a tall canvas (the 500-wide web preview) a
 ## fixed 600x550 board scales down to a postage stamp and pushes Max Mana
@@ -163,30 +171,57 @@ func _on_canvas_resized() -> void:
 		_apply_equip_row_height()
 
 func _refresh_tab_floor() -> void:
+	var floor_h: float = maxf(40.0, UIStyles.tap_floor())
 	if _tab_bar != null and is_instance_valid(_tab_bar):
-		_tab_bar.custom_minimum_size.y = maxf(40.0, UIStyles.tap_floor())
+		_tab_bar.custom_minimum_size.y = floor_h
+	if _bag_actions != null and is_instance_valid(_bag_actions):
+		_bag_actions.custom_minimum_size.y = floor_h
+	for btn in _floor_buttons:
+		if btn != null and is_instance_valid(btn):
+			(btn as Control).custom_minimum_size.y = floor_h
 
 
 func _setup_accessibility() -> void:
 	focus_mode = Control.FOCUS_ALL
 	# Apply default accessibility settings via the settings updater.
 	update_accessibility_settings(false, 1.0, false)
-func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
-	# Update tab buttons
-	if _tab_buttons:
-		for btn in _tab_buttons:
-			if btn and is_instance_valid(btn):
-				btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
-				var scale = UIStyles.get_text_scale()
-				var current_size: int = btn.get_theme_font_size("font_size")
-				if current_size > 0:
-					btn.add_theme_font_size_override("font_size", int(current_size * scale))
+## Scale one control's text from its authored size. The base is captured the
+## first time the control is seen, so repeated settings broadcasts land on
+## `base * scale` and can never compound (2x twice used to be 4x, and the old
+## code read `UIStyles.get_text_scale()` instead of the argument it was given).
+func _apply_text_scale(ctrl: Control, scale: float) -> void:
+	if ctrl == null or not is_instance_valid(ctrl):
+		return
+	var key: int = ctrl.get_instance_id()
+	if not _base_fonts.has(key):
+		var current: int = ctrl.get_theme_font_size("font_size")
+		if current <= 0:
+			current = UIStyles.font_rung("body")
+		_base_fonts[key] = current
+	ctrl.add_theme_font_size_override("font_size", maxi(1, int(round(float(_base_fonts[key]) * scale))))
 
-	# Update equipment slots
-	for slot_id in _equipped_items:
-		var slot := get_node("Panel/Main/Content/EquipSlots/SlotContainer/Slot_%d" % slot_id)
-		if slot and is_instance_valid(slot):
-			slot.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
+func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
+	var scale: float = text_scale if text_scale > 0.0 else 1.0
+	# Update tab buttons
+	for btn in _tab_buttons:
+		if btn and is_instance_valid(btn):
+			btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
+			_apply_text_scale(btn, scale)
+	# The floor-tracked action buttons (Sort/Organize, Titles Change)
+	for btn in _floor_buttons:
+		if btn and is_instance_valid(btn):
+			btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
+			_apply_text_scale(btn, scale)
+
+	# Update equipment slot buttons through the row cache (the old path named a
+	# node layout this sheet no longer builds, so the loop never ran).
+	for row in _equip_row_cache.values():
+		if row == null or not is_instance_valid(row):
+			continue
+		var slot_btn: Button = (row as Node).get_node_or_null("SlotButton") as Button
+		if slot_btn != null:
+			slot_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
+			_apply_text_scale(slot_btn, scale)
 
 	# Update content panels
 	if _tab_contents:
@@ -195,10 +230,7 @@ func update_accessibility_settings(high_contrast: bool, text_scale: float, reduc
 				for child in content.get_children():
 					if child is Button:
 						child.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
-						var scale = UIStyles.get_text_scale()
-						var current_size: int = child.get_theme_font_size("font_size")
-						if current_size > 0:
-							child.add_theme_font_size_override("font_size", int(current_size * scale))
+						_apply_text_scale(child, scale)
 					elif child is PanelContainer:
 						child.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 						var style: StyleBoxFlat = child.get_theme_stylebox("panel")
@@ -268,6 +300,8 @@ func _setup_tabs() -> void:
 	_setup_stats_tab()
 	_setup_skills_tab()
 	_setup_titles_tab()
+	# Every floor-tracked button now exists: stamp the row and the actions.
+	_refresh_tab_floor()
 
 func _on_tab_clicked(tab_id: int) -> void:
 	_show_tab(tab_id)
@@ -494,7 +528,10 @@ func _setup_inventory_tab() -> void:
 	gold_label.text = "Gold: 0"
 	gold_label.name = "GoldLabel"
 	gold_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gold_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	gold_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	gold_label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+	gold_label.tooltip_text = "Gold carried"
 	gold_row.add_child(gold_label)
 
 	# Stats summary, aligned to the far edge so the row reads as two columns.
@@ -502,7 +539,10 @@ func _setup_inventory_tab() -> void:
 	stats_label.text = "Weight: 0/100"
 	stats_label.name = "WeightLabel"
 	stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	stats_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	stats_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	stats_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	stats_label.tooltip_text = "Weight carried out of capacity"
 	gold_row.add_child(stats_label)
 
 	# The actions anchor to the foot of the sheet so the lower half of the bag
@@ -511,22 +551,38 @@ func _setup_inventory_tab() -> void:
 	push.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vbox.add_child(push)
 
-	# Quick actions
+	# Quick actions. Both are real touch targets at the LIVE tap floor (they were
+	# bare GhostButtons at the theme's 36 px minimum) and share the row.
 	var actions := HBoxContainer.new()
-	actions.custom_minimum_size.y = 40
+	actions.name = "BagActions"
+	actions.custom_minimum_size.y = maxf(40.0, UIStyles.tap_floor())
+	actions.add_theme_constant_override("separation", UIStyles.space("sm"))
 	vbox.add_child(actions)
+	_bag_actions = actions
 
 	var sort_btn := Button.new()
+	sort_btn.name = "SortButton"
 	sort_btn.text = "Sort"
 	sort_btn.theme_type_variation = "GhostButton"
+	sort_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sort_btn.custom_minimum_size.y = maxf(40.0, UIStyles.tap_floor())
+	sort_btn.tooltip_text = "Sort items A to Z"
+	sort_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 	sort_btn.pressed.connect(_on_sort_inventory)
 	actions.add_child(sort_btn)
+	_floor_buttons.append(sort_btn)
 
 	var organize_btn := Button.new()
+	organize_btn.name = "OrganizeButton"
 	organize_btn.text = "Organize"
 	organize_btn.theme_type_variation = "GhostButton"
+	organize_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	organize_btn.custom_minimum_size.y = maxf(40.0, UIStyles.tap_floor())
+	organize_btn.tooltip_text = "Group items by category"
+	organize_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 	organize_btn.pressed.connect(_on_organize_inventory)
 	actions.add_child(organize_btn)
+	_floor_buttons.append(organize_btn)
 
 func _create_inventory_slot(index: int) -> PanelContainer:
 	var slot := PanelContainer.new()
@@ -652,7 +708,9 @@ func _setup_equip_tab() -> void:
 	hbox.add_child(stats_area)
 
 	var stats_title := Label.new()
+	stats_title.name = "EquipStatsTitle"
 	stats_title.text = "Equipment Stats"
+	stats_title.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	stats_title.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	stats_area.add_child(stats_title)
 
@@ -808,11 +866,16 @@ func _create_equip_stat_row(key: String) -> HBoxContainer:
 	name_lbl.name = "Name"
 	name_lbl.text = key.replace("_", " ").capitalize() + ":"
 	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	name_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
+	name_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	row.add_child(name_lbl)
 	var val_lbl := Label.new()
 	val_lbl.name = "Value"
 	val_lbl.text = "+0"
 	val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	val_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	val_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	val_lbl.add_theme_color_override("font_color", UIStyles.COLORS.success)
 	row.add_child(val_lbl)
 	_equip_stat_rows[key] = {"row": row, "value": val_lbl}
@@ -1170,13 +1233,19 @@ func _create_stat_card(stat: Dictionary) -> PanelContainer:
 	hbox.add_child(info)
 
 	var name_lbl := Label.new()
+	name_lbl.name = "Name"
 	name_lbl.text = stat.name
-	name_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
+	name_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
+	name_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	info.add_child(name_lbl)
 
+	# The value reads at `small`: the full "50 (+5 pts, +3 gear)" breakdown fits
+	# the 3-card column at that rung, where the body rung clipped its tail.
 	var val_lbl := Label.new()
 	val_lbl.text = "10"
 	val_lbl.name = "Value"
+	val_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	val_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	val_lbl.add_theme_color_override("font_color", UIStyles.COLORS.success)
 	info.add_child(val_lbl)
 
@@ -1196,12 +1265,24 @@ func _setup_skills_tab() -> void:
 	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	container.add_child(vbox)
 
+	# Skill points lead the tab: it is the number a player opens this page to
+	# read, and it used to sit under four placeholder grids (below the fold on
+	# a short glass). The refresh still finds it by name.
+	var points_label := Label.new()
+	points_label.text = "Available Skill Points: 0"
+	points_label.name = "SkillPoints"
+	points_label.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
+	points_label.add_theme_color_override("font_color", UIStyles.COLORS.info)
+	vbox.add_child(points_label)
+	vbox.add_child(HSeparator.new())
+
 	# Skill categories
 	var categories := ["Combat", "Magic", "Utility", "Crafting"]
 
 	for cat in categories:
 		var cat_label := Label.new()
 		cat_label.text = cat
+		cat_label.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 		cat_label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 		vbox.add_child(cat_label)
 
@@ -1218,13 +1299,6 @@ func _setup_skills_tab() -> void:
 			var skill_slot := _create_skill_slot(i, cat)
 			skill_grid.add_child(skill_slot)
 
-	# Skill points
-	var points_label := Label.new()
-	points_label.text = "Available Skill Points: 0"
-	points_label.name = "SkillPoints"
-	points_label.add_theme_color_override("font_color", UIStyles.COLORS.info)
-	vbox.add_child(points_label)
-
 func _create_skill_slot(index: int, category: String) -> PanelContainer:
 	var slot := PanelContainer.new()
 	slot.custom_minimum_size = Vector2(50, 64)
@@ -1234,12 +1308,18 @@ func _create_skill_slot(index: int, category: String) -> PanelContainer:
 	slot.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
 		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 0, "sm", "xs"))
 
+	# The sheet says its ONE empty word here too, not a bare "+" glyph that a
+	# reader cannot interpret. The cell is announced with its category and index.
 	var label := Label.new()
-	label.text = "+"
+	label.name = "SlotState"
+	label.text = EMPTY_TEXT
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
+	label.add_theme_color_override("font_color", UIStyles.COLORS.text_disabled)
 	slot.add_child(label)
+	UIStyles.apply_accessibility(slot, "%s skill slot %d" % [category, index + 1],
+		"No skill assigned. Spend skill points at the Skill Academy.", Control.FOCUS_NONE)
 
 	return slot
 
@@ -1341,6 +1421,11 @@ func _refresh_inventory_grid() -> void:
 		grid_w = GRID_MEASURE_WIDTH
 	grid.columns = columns_for(grid_w, box.x, sep)
 
+	# One cell per bag slot the bag can hold, never fewer than the authored 20.
+	# Twenty was a fixed ceiling: a 24/30-slot bag silently hid every item past
+	# the twentieth on this sheet while the standalone bag showed them all.
+	_ensure_inventory_slots(grid, maxi(20, items.size()))
+
 	var shown := 0
 	for slot in grid.get_children():
 		var idx := int(String(slot.name).trim_prefix("Slot_"))
@@ -1373,6 +1458,8 @@ func _refresh_inventory_grid() -> void:
 			lbl.text = ""
 			lbl.visible = false
 			slot.tooltip_text = ""
+			slot.remove_meta(TooltipManager.META_PROVIDER)
+			slot.accessibility_name = "Slot %d: %s" % [idx + 1, EMPTY_TEXT]
 
 	var gold_lbl: Label = container.find_child("GoldLabel", true, false) as Label
 	if gold_lbl:
@@ -1390,8 +1477,10 @@ func _refresh_inventory_grid() -> void:
 			hint.text = "Inventory is empty. Items you pick up appear here."
 			hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			hint.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
+			hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			hint.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 			hint.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+			UIStyles.set_live_region(hint, UIStyles.LIVE_POLITE)
 			var vbox := grid.get_parent() as VBoxContainer
 			if vbox != null:
 				vbox.add_child(hint)
@@ -1406,6 +1495,13 @@ func _refresh_inventory_grid() -> void:
 		if stale_hint != null:
 			stale_hint.get_parent().remove_child(stale_hint)
 			stale_hint.queue_free()
+
+## Grow the bag grid to hold `count` cells; every new cell is the same measured
+## slot the first twenty are.
+func _ensure_inventory_slots(grid: GridContainer, count: int) -> void:
+	while grid.get_child_count() < count:
+		var next_slot := _create_inventory_slot(grid.get_child_count())
+		grid.add_child(next_slot)
 
 ## Resolve the player's live inventory component. Tries the typed
 ## _inv_service() path first, then a defensive InventoryComponent
@@ -1709,10 +1805,17 @@ func _setup_titles_tab() -> void:
 	prefix_val.text = EMPTY_TEXT
 	prefix_box.add_child(prefix_val)
 	var prefix_btn := Button.new()
+	prefix_btn.name = "PrefixChangeButton"
 	prefix_btn.text = "Change"
 	prefix_btn.theme_type_variation = "GhostButton"
+	prefix_btn.custom_minimum_size.y = maxf(40.0, UIStyles.tap_floor())
+	prefix_btn.tooltip_text = "Choose the title shown before your name"
+	prefix_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
+	UIStyles.apply_accessibility(prefix_btn, "Change prefix title",
+		"Choose the title shown before your name.", Control.FOCUS_ALL)
 	prefix_btn.pressed.connect(_on_change_prefix_title)
 	prefix_box.add_child(prefix_btn)
+	_floor_buttons.append(prefix_btn)
 	equipped_box.add_child(prefix_box)
 
 	# Spacer
@@ -1732,10 +1835,17 @@ func _setup_titles_tab() -> void:
 	suffix_val.text = EMPTY_TEXT
 	suffix_box.add_child(suffix_val)
 	var suffix_btn := Button.new()
+	suffix_btn.name = "SuffixChangeButton"
 	suffix_btn.text = "Change"
 	suffix_btn.theme_type_variation = "GhostButton"
+	suffix_btn.custom_minimum_size.y = maxf(40.0, UIStyles.tap_floor())
+	suffix_btn.tooltip_text = "Choose the title shown after your name"
+	suffix_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
+	UIStyles.apply_accessibility(suffix_btn, "Change suffix title",
+		"Choose the title shown after your name.", Control.FOCUS_ALL)
 	suffix_btn.pressed.connect(_on_change_suffix_title)
 	suffix_box.add_child(suffix_btn)
+	_floor_buttons.append(suffix_btn)
 	equipped_box.add_child(suffix_box)
 
 	# Color section. Round 115: a free `ColorPickerButton` was a lie in three
@@ -1767,6 +1877,8 @@ func _setup_titles_tab() -> void:
 	titles_list.custom_minimum_size.y = 160
 	titles_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	titles_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	UIStyles.apply_accessibility(titles_list, "Unlocked titles",
+		"Pick a title to equip it in the prefix or suffix slot.", Control.FOCUS_ALL)
 	titles_list.item_selected.connect(_on_title_item_selected)
 	vbox.add_child(titles_list)
 

@@ -55,6 +55,14 @@ var _npc_data: NPCData = null
 var _item_buttons: Array = []
 ## The ids of the rows built by the last open (the gate reads this).
 var _last_action_ids: Array = []
+## The empty-state row when the target offers nothing: a box with no rows read
+## as a broken menu; it now says there is nothing to choose (round 125).
+var _empty_label: Label = null
+## The row height floor in canvas units. A menu row is a tap target: on a small
+## boot glass the live floor is larger than 36 px, and a hard-coded 36 left the
+## rows under the finger floor. Re-read on open and on every viewport resize.
+const ROW_MIN_H: float = 36.0
+const ROW_MIN_W: float = 180.0
 
 signal action_selected(action_id: String, target_id: String)
 signal menu_closed()
@@ -139,6 +147,7 @@ func show_menu(position: Vector2, target_id: String, target_type: int, npc_data:
 		return
 
 	_populate_menu()
+	_refresh_row_floor()
 	# Place the PANEL, not its row box: `_menu_items` sits in a Container, which
 	# sorts its child every layout pass, so the old write to
 	# `_menu_panel.global_position` was overridden and every menu drew at the
@@ -161,11 +170,27 @@ func show_menu(position: Vector2, target_id: String, target_type: int, npc_data:
 	if vp != null and not vp.size_changed.is_connected(_on_viewport_size_changed):
 		vp.size_changed.connect(_on_viewport_size_changed)
 
+## The live row floor: a finger needs max(36, UIStyles.tap_floor()) canvas px.
+static func row_floor() -> float:
+	return maxf(ROW_MIN_H, UIStyles.tap_floor())
+
+## Re-read the live floor into every drawn row. A menu built on a small glass
+## kept its baked 36 px row height after the window grew back to 1280x720.
+func _refresh_row_floor() -> void:
+	var h: float = row_floor()
+	for btn in _item_buttons:
+		if btn is Button and is_instance_valid(btn):
+			(btn as Button).custom_minimum_size.y = h
+	if _empty_label != null and is_instance_valid(_empty_label):
+		_empty_label.custom_minimum_size.y = h
+
 ## The canvas changed size while this menu was open (a rotated phone, a
 ## resized window): a pointer-placed menu clamped to the OLD canvas hung off
 ## the new frame (measured in the browser at 1280x720 after the canvas grew and
-## shrank while a Town Guard menu sat open). Place it again from the pointer.
+## shrank while a Town Guard menu sat open). Place it again from the pointer,
+## and re-read the live row floor for the new glass.
 func _on_viewport_size_changed() -> void:
+	_refresh_row_floor()
 	if not visible or not is_inside_tree():
 		return
 	_place_panel_at.call_deferred(_opened_at)
@@ -302,6 +327,10 @@ func _apply_menu_title(title: String) -> void:
 	var label := get_node_or_null("Panel/Main/Header/Title") as Label
 	if label != null:
 		label.text = title
+		# A long target name must not push the close chip off the box: the
+		# title clips and the full words stay on the hover surface.
+		label.clip_text = true
+		label.tooltip_text = title
 	var x := get_node_or_null("Panel/Main/Header/CloseButton") as Button
 	if x != null:
 		UIStyles.apply_accessibility(x, _close_label(), "Closes this menu. Escape does the same.")
@@ -503,9 +532,16 @@ func _populate_menu() -> void:
 	# Clear existing items
 	for btn in _item_buttons:
 		if is_instance_valid(btn):
+			if btn.get_parent() != null:
+				btn.get_parent().remove_child(btn)
 			btn.queue_free()
 	_item_buttons.clear()
 	_last_action_ids.clear()
+	if _empty_label != null and is_instance_valid(_empty_label):
+		if _empty_label.get_parent() != null:
+			_empty_label.get_parent().remove_child(_empty_label)
+		_empty_label.queue_free()
+	_empty_label = null
 
 	var actions := _get_menu_actions()
 
@@ -518,6 +554,21 @@ func _populate_menu() -> void:
 		_menu_items.add_child(btn)
 		_item_buttons.append(btn)
 		_last_action_ids.append(str(action.get("id", "")))
+
+	# An empty menu read as a broken box. Say there is nothing to choose.
+	if actions.is_empty():
+		_empty_label = Label.new()
+		_empty_label.name = "EmptyLabel"
+		_empty_label.text = "No actions available."
+		_empty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_empty_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_empty_label.custom_minimum_size = Vector2(ROW_MIN_W, row_floor())
+		_empty_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
+		_empty_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+		_empty_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		UIStyles.apply_accessibility(_empty_label, "No actions available",
+			"This target offers no action you can take right now.", Control.FOCUS_NONE)
+		_menu_items.add_child(_empty_label)
 
 ## The ids of the rows the last open built (in order). A gate reads this.
 func menu_action_ids() -> Array:
@@ -596,17 +647,32 @@ func _published_action_ids(schema_id: String) -> Array:
 
 func _create_menu_item(action: Dictionary) -> Button:
 	var btn := Button.new()
-	btn.custom_minimum_size.y = 36
+	btn.custom_minimum_size = Vector2(ROW_MIN_W, row_floor())
+	# A long action label wraps inside the row instead of widening the menu
+	# past the frame edge; the text stays left-aligned so the rows read as a
+	# list, not as centred chips.
+	btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 
 	var icon := str(action.get("icon", ""))
 	var words := str(action.get("text", ""))
 	btn.text = (icon + " " + words) if icon != "" else words
+	btn.tooltip_text = words
 
 	# A context row is a secondary action: GhostButton owns flat / filled /
 	# focus. Danger is a COLOUR, not a second stylebox.
 	btn.theme_type_variation = "GhostButton"
 	if action.get("danger", false):
 		btn.add_theme_color_override("font_color", UIStyles.COLORS.error)
+	btn.focus_mode = Control.FOCUS_ALL
+	btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
+	# The row SPEAKS the action it runs, in the same words it paints; the
+	# description names the target in words (never an internal id).
+	var who := _target_words()
+	var desc := "Run this action." if who == "" else "Run this action on %s." % who
+	if action.get("danger", false):
+		desc += " This action is destructive."
+	UIStyles.apply_accessibility(btn, words, desc)
 
 	btn.pressed.connect(func(): _on_action_selected(action.get("id", "")))
 

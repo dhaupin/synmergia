@@ -27,7 +27,10 @@ func _market() -> Node:
 ## board, which pushed the proceeds row 7 px past the body and opened a
 ## scrollbar on a board that fits. The extra 20 px keeps the empty state whole.
 const PANEL_W: float = 620.0
-const PANEL_H: float = 560.0
+## 560 -> 600 when pass 13 raised the board's controls to the 44 px tap floor:
+## the empty board must still show its gate hint and proceeds row with no
+## scrollbar (test_market_panel's fit leg).
+const PANEL_H: float = 600.0
 
 ## The sell gate (pass-6 law: a gold action that cannot work is disabled and
 ## says why, instead of answering the press with a red refusal). One reason
@@ -38,6 +41,11 @@ const COLLECT_EMPTY_REASON: String = "No gold is waiting for you yet."
 const STATUS_DEFAULT: String = "Choose something to buy, or list a spare."
 const LIST_ACCESSIBLE: String = "Offer the chosen item at this price"
 const COLLECT_ACCESSIBLE: String = "Take the gold your sales have earned"
+const LIST_READY_DESC: String = "Lists the picked item at the chosen price."
+const COLLECT_READY_DESC: String = "Takes the gold your sales have earned."
+## A control the market builds takes the live tap floor. The meta marks it so
+## the resize pass re-reads the floor without touching unrelated controls.
+const TAP_TARGET_META: String = "market_tap_target"
 
 
 func _ready() -> void:
@@ -87,6 +95,7 @@ var _proceeds: Label
 var _collect_btn: Button
 var _list_btn: Button
 var _sell_hint: Label
+var _search_btn: Button
 
 
 func _setup_content() -> void:
@@ -147,16 +156,18 @@ func _setup_content() -> void:
 	_search_edit = LineEdit.new()
 	_search_edit.name = "SearchEdit"
 	_search_edit.placeholder_text = "Search by item name"
-	_search_edit.custom_minimum_size.x = 120
+	_search_edit.custom_minimum_size = Vector2(120, maxf(36.0, UIStyles.tap_floor()))
 	_search_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_fit_tap_target(_search_edit)
 	UIStyles.apply_accessibility(_search_edit, "Search items",
 		"Type part of an item name, then press Search.")
 	_search_edit.text_submitted.connect(_on_search_submitted)
 	search_row.add_child(_search_edit)
-	var search_btn := create_accessible_button("Search", "List every market listing that matches")
-	search_btn.name = "SearchButton"
-	search_btn.pressed.connect(refresh)
-	search_row.add_child(search_btn)
+	_search_btn = create_accessible_button("Search", "List every market listing that matches")
+	_search_btn.name = "SearchButton"
+	_fit_tap_target(_search_btn)
+	_search_btn.pressed.connect(refresh)
+	search_row.add_child(_search_btn)
 
 	# The results list is a plain column INSIDE the one body scroll. It used to
 	# be a second scroll of its own, which is both the blowout above and a drag
@@ -180,6 +191,8 @@ func _setup_content() -> void:
 	# The status line IS the result sentence (bought, listed, refused): mark it
 	# a polite live region so a screen reader hears what the service answered.
 	UIStyles.set_live_region(_status, UIStyles.LIVE_POLITE)
+	UIStyles.apply_accessibility(_status, "Market status",
+		"The market's answer to your search, listing, sale or collection.", Control.FOCUS_NONE)
 	page.add_child(_status)
 
 	page.add_child(HSeparator.new())
@@ -213,18 +226,22 @@ func _setup_content() -> void:
 	UIStyles.apply_accessibility(_bag_pick, "Item to sell",
 		"The bag item you are offering at your price.")
 	_bag_pick.item_selected.connect(_on_bag_selected)
+	_fit_tap_target(_bag_pick)
 	sell_row.add_child(_bag_pick)
-	_qty = _spin(1, 999, 1, "Quantity")
+	_qty = _spin(1, 999, 1, "Quantity", 72.0,
+		"How many of the picked item you are offering.")
 	_qty.name = "QtySpin"
 	sell_row.add_child(_labeled_spin("Qty", _qty))
 	# The price ceiling is seven digits (1,000,000): the 72 px box cut the high
 	# prices off, so the price box asks for the extra width.
-	_price = _spin(1, 1000000, 25, "Price in gold", 96.0)
+	_price = _spin(1, 1000000, 25, "Price in gold", 96.0,
+		"Price in gold for the whole listing.")
 	_price.name = "PriceSpin"
 	sell_row.add_child(_labeled_spin("Price (g)", _price))
 	_list_btn = create_accessible_button("List it", LIST_ACCESSIBLE)
 	_list_btn.name = "ListButton"
 	_list_btn.theme_type_variation = "GoldButton"
+	_fit_tap_target(_list_btn)
 	_list_btn.pressed.connect(_on_list_pressed)
 	sell_row.add_child(_list_btn)
 	# The gate's sentence: visible only while the sell form cannot work, so the
@@ -239,6 +256,9 @@ func _setup_content() -> void:
 	page.add_child(_sell_hint)
 
 	# --- your listings ----------------------------------------------------
+	var mine_rule := HSeparator.new()
+	mine_rule.name = "MineRule"
+	page.add_child(mine_rule)
 	_mine_head = Label.new()
 	_mine_head.name = "MineHead"
 	_mine_head.text = "Your listings"
@@ -261,9 +281,10 @@ func _setup_content() -> void:
 	_proceeds.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_proceeds.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	proceeds_row.add_child(_proceeds)
-	_collect_btn = create_accessible_button("Collect", "Take the gold your sales have earned")
+	_collect_btn = create_accessible_button("Collect", COLLECT_ACCESSIBLE)
 	_collect_btn.name = "CollectButton"
 	_collect_btn.theme_type_variation = "GoldButton"
+	_fit_tap_target(_collect_btn)
 	_collect_btn.pressed.connect(_on_collect_pressed)
 	proceeds_row.add_child(_collect_btn)
 
@@ -275,7 +296,11 @@ func _style_section_heading(label: Label) -> void:
 
 
 ## A compact centered card for an empty list. The title names the state and
-## the hint gives the next step, the same shape Guild and Party use.
+## the hint gives the next step, the same shape Guild and Party use. Both
+## lines clip with an ellipsis, never autowrap: a fresh autowrap Label is 0
+## wide and reports its minimum height for that width, so "No listings yet"
+## measured hundreds of px tall inside the scrolling page before the first
+## layout pass (the smithy and workbench empty cards carry the same law).
 func _make_empty_card(title_text: String, hint_text: String, node_name: String = "EmptyState") -> PanelContainer:
 	var card := PanelContainer.new()
 	card.name = node_name
@@ -289,14 +314,18 @@ func _make_empty_card(title_text: String, hint_text: String, node_name: String =
 	title.text = title_text
 	UIStyles.apply_panel_title(title)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title.clip_text = true
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(title)
 	var hint := Label.new()
 	hint.text = hint_text
 	hint.theme_type_variation = "CaptionLabel"
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.clip_text = true
+	hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	hint.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(hint)
 	return card
 
@@ -316,14 +345,37 @@ func _labeled_spin(text: String, box: SpinBox) -> HBoxContainer:
 	return row
 
 
-func _spin(low: int, high: int, value: int, what: String, width: float = 72.0) -> SpinBox:
+func _spin(low: int, high: int, value: int, what: String, width: float = 72.0,
+		description: String = "") -> SpinBox:
 	var box := SpinBox.new()
 	box.min_value = low
 	box.max_value = high
 	box.value = value
 	box.custom_minimum_size = Vector2(width, 0)
-	UIStyles.apply_accessibility(box, what, what)
+	_fit_tap_target(box)
+	# A real sentence as the description: the old name == description gave a
+	# reader "Quantity. Quantity." and said nothing about what the box counts.
+	UIStyles.apply_accessibility(box, what, description if description != "" else what)
 	return box
+
+
+## Mark a control the market builds as one that takes the live tap floor.
+func _fit_tap_target(ctrl: Control) -> void:
+	if ctrl == null:
+		return
+	ctrl.set_meta(TAP_TARGET_META, true)
+	ctrl.custom_minimum_size.y = maxf(36.0, UIStyles.tap_floor())
+
+
+## Re-read the live tap floor on every control the market owns. They drew
+## 31 px at 1280x720 (Search, List it, Collect, Buy, Take down): under the
+## 44 px finger floor, and a small boot glass would bake even more.
+func _refresh_floor_sizes() -> void:
+	var floor_h: float = maxf(36.0, UIStyles.tap_floor())
+	for child in find_children("*", "Control", true, false):
+		var ctrl := child as Control
+		if ctrl != null and ctrl.has_meta(TAP_TARGET_META):
+			ctrl.custom_minimum_size.y = floor_h
 
 
 ## UIPanel's open funnel lands here; the board is live, so it re-reads.
@@ -333,8 +385,12 @@ func _on_open() -> void:
 	# theme's boxless controls.
 	_inherit_window_theme()
 	_seat_in_canvas()
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_refresh_floor_sizes):
+		vp.size_changed.connect(_refresh_floor_sizes)
 	_reset_status()
 	refresh()
+	_refresh_floor_sizes()
 	# The refreshed rows decide the body's minimum height, so the board is re-seated
 	# once the content exists (a deferred seat, the shape the list panes use).
 	seat_board.call_deferred(Vector2(PANEL_W, PANEL_H))
@@ -402,7 +458,11 @@ func refresh() -> void:
 		# purse is a state, not a press that failed.
 		var collect_reason: String = "" if owed > 0 else COLLECT_EMPTY_REASON
 		_collect_btn.tooltip_text = collect_reason
-		UIStyles.apply_accessibility(_collect_btn, COLLECT_ACCESSIBLE, collect_reason, _collect_btn.focus_mode)
+		# A disabled Collect reads the reason; an enabled one gets its action
+		# sentence back, never the stale reason from the last disabled pass.
+		UIStyles.apply_accessibility(_collect_btn, COLLECT_ACCESSIBLE,
+			collect_reason if collect_reason != "" else COLLECT_READY_DESC,
+			_collect_btn.focus_mode)
 	_refresh_bag(svc)
 
 
@@ -460,7 +520,8 @@ func _apply_sell_gate() -> void:
 	if _list_btn != null:
 		_list_btn.disabled = reason != ""
 		_list_btn.tooltip_text = reason
-		UIStyles.apply_accessibility(_list_btn, LIST_ACCESSIBLE, reason, _list_btn.focus_mode)
+		UIStyles.apply_accessibility(_list_btn, LIST_ACCESSIBLE,
+			reason if reason != "" else LIST_READY_DESC, _list_btn.focus_mode)
 	if _sell_hint != null:
 		_sell_hint.text = reason
 		_sell_hint.visible = reason != ""
@@ -507,6 +568,7 @@ func _listing_row(row: Dictionary) -> Control:
 	var buy_btn := create_accessible_button("Buy", "Buy %s for %d gold" % [str(row["item_name"]), int(row["price"])])
 	buy_btn.name = "Buy_%s" % str(row["id"])
 	buy_btn.theme_type_variation = "PrimaryButton"
+	_fit_tap_target(buy_btn)
 	buy_btn.pressed.connect(_on_buy_pressed.bind(str(row["id"])))
 	line.add_child(buy_btn)
 	return line
@@ -537,6 +599,7 @@ func _mine_row(row: Dictionary) -> Control:
 	var cancel_btn := create_accessible_button("Take down", "Return %s to your bag" % str(row["item_name"]))
 	cancel_btn.name = "Cancel_%s" % str(row["id"])
 	cancel_btn.theme_type_variation = "GhostButton"
+	_fit_tap_target(cancel_btn)
 	cancel_btn.pressed.connect(_on_cancel_pressed.bind(str(row["id"])))
 	line.add_child(cancel_btn)
 	return line

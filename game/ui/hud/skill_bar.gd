@@ -64,6 +64,11 @@ const MAX_SLOTS: int = 8
 ## 12 is the widest today). Past this the bar would need a page, and a page
 ## must move the keys too -- that is a body-order change, not a drawn one.
 const MAX_DRAWN: int = MAX_SLOTS * 2
+## The sentence a refused press answered, written onto the slot button so the
+## agent door can report the refusal instead of ok:true (round 125: a Rally or
+## Regen act answered ok:true while the game log said "You cannot cast right
+## now."). Cleared at the start of every press; empty means the cast started.
+const CAST_REFUSAL_META: String = "last_cast_refusal"
 
 var _body: Node = null
 var _stack: VBoxContainer = null
@@ -485,6 +490,9 @@ func _skill_detail(skill: Variant) -> String:
 ## A click casts through the body's own entry point -- the same call a number
 ## key makes -- so the bar is a surface, not a second combat path.
 func _on_slot_pressed(index: int) -> void:
+	var btn: Control = _slots[index] if index >= 0 and index < _slots.size() else null
+	if btn != null:
+		btn.remove_meta(CAST_REFUSAL_META)
 	var body := _local_body()
 	if body == null or not body.has_method("use_skill"):
 		return
@@ -499,6 +507,15 @@ func _on_slot_pressed(index: int) -> void:
 	# Ask the same sentence the slot paints, so the fall-through press is never
 	# a silent no-op: the bar is a surface, and it does not forward a cast it
 	# has just told the player is impossible.
-	if live is Array and _refusal_words((live as Array)[index], body) != "":
-		return
-	body.use_skill(index)
+	if live is Array:
+		var words: String = _refusal_words((live as Array)[index], body)
+		if words != "":
+			if btn != null:
+				btn.set_meta(CAST_REFUSAL_META, words)
+			return
+	# `use_skill` answers "" when the cast started and the refusal sentence
+	# when it did not (the GCD gate, no mana, a dead body). Keep it on the
+	# slot so the agent door can answer what happened.
+	var answer: Variant = body.use_skill(index)
+	if btn != null and answer is String and str(answer) != "":
+		btn.set_meta(CAST_REFUSAL_META, str(answer))
