@@ -113,7 +113,7 @@ node scripts/agent_play/play.mjs read
 ```
 
 Read `scripts/agent_play/README.md` first. `scripts/web_probe/probe_agent_wire.js`
-is the CI end-to-end oracle that drives the same export by stable handle.
+is the end-to-end oracle that drives the same export by stable handle.
 
 ## Verification status
 

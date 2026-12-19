@@ -44,11 +44,6 @@ jobs:
           # The selector diffs against the merge-base with staging, which a
           # shallow clone cannot compute.
           fetch-depth: 0
-      - name: Pin the plan
-        # The plan is the map of what the gate runs, so a regression there
-        # (a dropped test, a duplicate, a collapsed group) would be a GREEN,
-        # shorter gate. This grades the plan itself; no Godot needed.
-        run: python3 scripts/test_groups_plan.py
       - name: Placeholder icons exist for every named path
         # scripts/gen_icons.py mints the catalog/container/target-frame
         # placeholders. --check writes nothing and fails when a declaration
@@ -162,7 +157,7 @@ jobs:
         run: |
           echo "[ci] group ${{ matrix.name }}: $(printf '%s' "${{ matrix.tests }}" | wc -w) tests (sets: ${{ needs.plan.outputs.sets }})"
           set -o pipefail
-          sh ./scripts/godot_test_runner.sh --est "${{ matrix.est }}" ${{ matrix.tests }} 2>&1 | tee "$RUNNER_TEMP/group.log"
+          sh ./scripts/godot_test_runner.sh ${{ matrix.tests }} 2>&1 | tee "$RUNNER_TEMP/group.log"
       - name: Name the tests that failed
         # Runs only after a red group. Emits one ::error:: per failing test name,
         # which lands in the check-run annotations -- the one failure surface

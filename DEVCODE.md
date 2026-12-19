@@ -154,7 +154,7 @@ Absent an override every shard runs the uniform curve.
 sh ./scripts/godot_test_runner.sh
 # the areas a diff actually touches (mirrors what CI selects)
 sh scripts/test_select.sh --explain
-sh ./scripts/godot_test_runner.sh probe_crafting probe_stream_flow_100m  # named
+sh ./scripts/godot_test_runner.sh probe_crafting probe_clipmap  # named
 sh ./scripts/godot_test_runner.sh --set world --set combat   # named sets
 sh ./scripts/godot_test_runner.sh --all      # every test_*.gd (tests/ + core/frame/), parallel
 sh ./scripts/godot_test_runner.sh --all -j 8 # more workers (capped at 2x cores / RAM)

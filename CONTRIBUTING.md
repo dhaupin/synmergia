@@ -185,13 +185,13 @@ long-form style guide. The short version:
 5. **Be patient and kind.** This is a small crew; reviews may take a bit.
 
 CI runs the website build and lint, the Godot sets that
-`scripts/test_select.sh` picks from your diff, the Tres relation gate, the
-web-data-mirror check and the relative-Markdown link gate. Game-side changes are still verified by the probe
-suite; run it locally before pushing so CI is not your first signal.
+`scripts/test_select.sh` picks from your diff, the web PCK build and the
+relative-Markdown link gate. Game-side changes are still verified by the
+probe suite; run it locally before pushing so CI is not your first signal.
 
 **A note for automation-opened PRs.** GitHub suppresses workflow runs for events
 caused by the default `GITHUB_TOKEN`, so a PR opened by a bot or an agent can
-show only `Cloudflare Pages` -- no `Godot Tests`, no `Tres Relation Gate`. A
+show only `Cloudflare Pages` -- no `Godot Tests`. A
 green tick on such a PR is not a verified PR: run the affected tests locally and
 say which ones in the description (see issue #198).
 
@@ -220,11 +220,10 @@ The short version, so nobody has to guess:
   could not run on your PR (the `GITHUB_TOKEN` caveat above), run the affected
   tests locally and name them.
 - **The gates.** `Godot Tests` (the runner sets in `scripts/testsets.conf`,
-  picked per diff by `scripts/test_select.sh`), `Tres Relation Gate` (the
-  pinned `tresridge` relation regeneration), `Docs Link Gate` (relative
-  Markdown links), the CI *plan*, the web PCK build, the Play smoke on wasm,
-  the agent-wire probe, and `Cloudflare Pages`. A green tick on one of them is
-  not a green PR.
+  picked per diff by `scripts/test_select.sh`), `Docs Link Gate` (relative
+  Markdown links), the web PCK build, the lockfile guard and `Cloudflare
+  Pages`. The slow wasm browser probes are local tools now, not CI jobs. A
+  green tick on one gate is not a green PR.
 - **Data and code have different owners.** Values, ids, prices, spawn tables
   and catalogs belong in `game/data/`; schemas, services and behaviour belong
   in `game/core/`. A PR that edits a value in a service will be asked to move
