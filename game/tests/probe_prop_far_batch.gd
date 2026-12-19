@@ -40,7 +40,7 @@ func _run() -> void:
 	var near_keys: Array = []
 	var far_keys: Array = []
 	for k in ring:
-		var dist: float = PropChunk.chunk_center_dir(k, DEPTH).angle_to(viewer) * RADIUS
+		var dist: float = PropChunk.chunk_edge_dist_m(viewer, k, RADIUS, DEPTH)
 		if dist <= PropLayer.NEAR_RADIUS_M:
 			near_keys.append(k)
 		else:

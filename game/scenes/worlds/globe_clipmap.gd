@@ -63,6 +63,11 @@ const INNER_R_FRAC: float = 0.0078
 ## Re-centre hysteresis: the lattice re-snaps only when the player is this
 ## far (metres of ground arc) from its centre -- a rebuild is rare (L1).
 const RE_CENTER_M: float = 150.0
+## A recentre this far from the last centre is a teleport/world shift, not a
+## walk: build the whole lattice with the parallel cold build in that frame
+## (a few seconds) instead of streaming the cap and rings over many 4 ms
+## frames, so a teleported player lands on terrain, never on the void.
+const TELEPORT_BUILD_M: float = 600.0
 
 ## Per-frame rebuild budget (L3). The incremental builder advances until
 ## this many ms have elapsed, so a re-centre spreads over many frames.
@@ -394,18 +399,23 @@ func update(player_pos: Vector3) -> Dictionary:
 	current_face = FacePatches.face_for_direction(pdir)
 
 	# Re-centre only past the hysteresis ring (L1).
-	var recenter: bool = _center_dir == Vector3.ZERO
-	if not recenter and _center_dir.angle_to(pdir) * radius >= RE_CENTER_M:
-		recenter = true
+	var jump_m: float = 0.0
+	if _center_dir != Vector3.ZERO:
+		jump_m = _center_dir.angle_to(pdir) * radius
+	var recenter: bool = _center_dir == Vector3.ZERO or jump_m >= RE_CENTER_M
+	var cold_built: bool = false
 	if recenter:
 		_center_dir = _snap_dir(pdir)
 		_refresh_near_anchor()
 		_queue_all()
+		if jump_m > TELEPORT_BUILD_M:
+			build_all()
+			cold_built = true
 
 	# Rebuild the deck whenever the lattice re-centres: its reach cull
 	# follows the drawn ground, so a moving player keeps planks on real
 	# terrain (the deck is cheap -- one quad per road node).
-	if recenter and terrain_on:
+	if recenter and terrain_on and not cold_built:
 		_install_deck()
 	var built: Array = _advance_build(BUDGET_MS)
 
@@ -1214,42 +1224,64 @@ func _commit_ring(level: int, st: SurfaceTool, stw: SurfaceTool, done: Array) ->
 
 ## -- detail patch (the cove shelf LOD) ---------------------------------
 
-## True when the triangle's centroid direction falls inside a detail core
+## True when ALL THREE corners of the triangle fall inside a detail core
 ## rectangle (in the anchor's tangent metres). Base ring/cap triangles are
 ## cut there: the patch draws the law instead, and its conforming margin
-## covers the cut edge.
+## covers the cut edge. The test is on the corners, not the centroid: a
+## centroid test cuts triangles that reach past the patch's covered square
+## and leaves a hole between the patch edge and the next base rows (round 13:
+## sky showed through in blue slivers 72..100 m from the player). A triangle
+## that straddles the edge is NOT cut; it stays drawn, and the margin (lifted
+## DETAIL_CONFORM_LIFT above the same base sample) hides the part under it.
 func _in_detail_core(p: Dictionary, q: Dictionary, r: Dictionary) -> bool:
 	if _detail.is_empty():
 		return false
-	var c: Vector3 = ((p["d"] as Vector3) + (q["d"] as Vector3) + (r["d"] as Vector3)).normalized()
 	for a in _detail:
-		var delta: Vector3 = (c - (a["dir"] as Vector3)) * radius
 		# `cut_pad` widens the cut past the core: the near patch replaces the
 		# base over its whole covered square (core + conform margin), so the
 		# coarse rows it would otherwise poke through are cut with it.
 		var px: float = float(a["half_x"]) + float(a.get("cut_pad", 0.0))
 		var pz: float = float(a.get("cut_pad", 0.0))
-		if absf(delta.dot(a["east"])) <= px \
-				and delta.dot(a["north"]) >= float(a["z_lo"]) - pz \
-				and delta.dot(a["north"]) <= float(a["z_hi"]) + pz:
+		var z0: float = float(a["z_lo"]) - pz
+		var z1: float = float(a["z_hi"]) + pz
+		var adir: Vector3 = a["dir"]
+		var aeast: Vector3 = a["east"]
+		var anorth: Vector3 = a["north"]
+		var all_in: bool = true
+		for v in [p, q, r]:
+			var delta: Vector3 = ((v["d"] as Vector3) - adir) * radius
+			var x: float = delta.dot(aeast)
+			var z: float = delta.dot(anorth)
+			if absf(x) > px or z < z0 or z > z1:
+				all_in = false
+				break
+		if all_in:
 			return true
 	return false
 
 
-## True when a triangle of an AUTHORED detail patch's centroid falls inside
-## the near patch's covered square: the exact near patch owns its square
-## (the cove patch would otherwise double-draw under the player with its
-## coarser quantized samples).
+## True when ALL THREE corners of an AUTHORED detail patch's triangle fall
+## inside the near patch's covered square: the exact near patch owns its
+## square (the cove patch would otherwise double-draw under the player with
+## its coarser quantized samples). Corner test for the same reason as
+## `_in_detail_core`: never skip a triangle the near patch does not cover.
 func _in_near_cover(p: Dictionary, q: Dictionary, r: Dictionary, self_ai: int) -> bool:
 	if _near_index < 0 or self_ai == _near_index:
 		return false
 	var a: Dictionary = _detail[_near_index]
-	var c: Vector3 = ((p["d"] as Vector3) + (q["d"] as Vector3) + (r["d"] as Vector3)).normalized()
-	var delta: Vector3 = (c - (a["dir"] as Vector3)) * radius
 	var px: float = float(a["half_x"]) + float(a.get("cut_pad", 0.0))
-	return absf(delta.dot(a["east"])) <= px \
-		and delta.dot(a["north"]) >= float(a["z_lo"]) - px \
-		and delta.dot(a["north"]) <= float(a["z_hi"]) + px
+	var z0: float = float(a["z_lo"]) - px
+	var z1: float = float(a["z_hi"]) + px
+	var adir: Vector3 = a["dir"]
+	var aeast: Vector3 = a["east"]
+	var anorth: Vector3 = a["north"]
+	for v in [p, q, r]:
+		var delta: Vector3 = ((v["d"] as Vector3) - adir) * radius
+		var x: float = delta.dot(aeast)
+		var z: float = delta.dot(anorth)
+		if absf(x) > px or z < z0 or z > z1:
+			return false
+	return true
 
 
 ## One detail-patch vertex: analytic inside the core, blended across the

@@ -7,7 +7,6 @@ on:
       - 'game/**'
       - 'scripts/agent_play/**'
       - 'scripts/web_probe/**'
-      - 'scripts/serve_web.py'
       - 'scripts/check_web_shell.py'
       - 'scripts/test_web_shell_runtime.mjs'
       # A shell change IS a deploy change: the site build copies web/ from the
@@ -22,7 +21,6 @@ on:
       - 'game/**'
       - 'scripts/agent_play/**'
       - 'scripts/web_probe/**'
-      - 'scripts/serve_web.py'
       - 'scripts/check_web_shell.py'
       - 'scripts/test_web_shell_runtime.mjs'
       # A shell change IS a deploy change: the site build copies web/ from the
