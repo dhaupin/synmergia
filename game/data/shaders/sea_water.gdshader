@@ -239,5 +239,11 @@ void fragment() {
 	ALBEDO = col;
 	ROUGHNESS = mix(0.08, 0.55, foam);
 	SPECULAR = 0.55;
-	ALPHA = clamp(mix(u_alpha, 1.0, foam * 0.6), 0.0, 1.0);
+	// Shoreline alpha fade on the local sheets: a nearly flat beach leaves
+	// the sheet's grid triangles standing in 0..15 cm of water, and an
+	// opaque sheet shows them as hard blue shards on the sand. Fading the
+	// sheet to transparent at the very shallow end turns the waterline into
+	// a soft wet edge and lets the foam band sit just seaward of it.
+	float shore_fade = u_local_sheet > 0.5 ? smoothstep(0.0, 0.08, d) : 1.0;
+	ALPHA = clamp(mix(u_alpha, 1.0, foam * 0.6) * shore_fade, 0.0, 1.0);
 }

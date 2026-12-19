@@ -103,5 +103,26 @@ func _run() -> void:
 	_check("L5 the cove still snaps within one cell (%.2f m)" % (sc.angle_to(cove) * R),
 		sc.angle_to(cove) * R <= arc_m * 1.5)
 
+	# L6: a teleport (jump far past the hysteresis ring) lands on built
+	# terrain in the SAME update: the parallel cold build runs, so the cap
+	# and detail patches are installed and no budgeted job is left queued.
+	var far: Vector3 = Vector3(-0.6, 0.5, 0.62).normalized()
+	cm.update(far * (R + 500.0))
+	var cj: Vector3 = cm._center_dir
+	var cap_err_j: float = 99999.0
+	if cap != null and cap.mesh != null and cap.mesh.get_surface_count() > 0:
+		var arrj: Array = cap.mesh.surface_get_arrays(0)
+		var vj: PackedVector3Array = arrj[Mesh.ARRAY_VERTEX]
+		var mj := Vector3.ZERO
+		for p in vj:
+			mj += p
+		if vj.size() > 0:
+			mj /= float(vj.size())
+			cap_err_j = mj.normalized().angle_to(far) * R
+	_check("L6 a teleport re-centres on the far direction (%.1f m)" % (cj.angle_to(far) * R),
+		cj.angle_to(far) * R <= arc_m * 1.5)
+	_check("L6 the teleport builds the cap and detail patches in that update (cap %.0f m off, %d detail patches, %d jobs left)" % [cap_err_j, cm.detail_patch_count(), cm._jobs.size()],
+		cap_err_j < 1500.0 and cm.detail_patch_count() >= 1 and cm._jobs.is_empty())
+
 	print("test_clipmap_global_lattice: %d passed, %d failed" % [_pass, _fail])
 	quit(0 if _fail == 0 else 1)

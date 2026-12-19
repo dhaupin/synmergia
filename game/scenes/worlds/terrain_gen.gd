@@ -1694,6 +1694,7 @@ static func hydro_water_surface(d: Vector3, world_seed: PackedByteArray) -> floa
 	# surface reports NO water, so the marsh ring fires only inside
 	# real basin support (same law, right direction).
 	var dry: float = maxf(gates.y, 1.0 - gates.x)
+	var sea_line: float = sea_level(world_seed)
 	if dry < 0.995:
 		var table: float = water_table_raw(d, world_seed)
 		# THE PRE-ROAD DISCIPLINE (the stack cycle the perf-budget probe
@@ -1705,9 +1706,17 @@ static func hydro_water_surface(d: Vector3, world_seed: PackedByteArray) -> floa
 		# pre-road field (the same _noroad mode the river pathing law
 		# already uses).
 		var h: float = terrain_height_carved(d, world_seed, "_noroad")
-		var window: float = smoothstep(0.0, Hydro.LAKE_CARVE_MAX, h - (table - Hydro.LAKE_BEDDROP))
-		var surface: float = lerpf(table, h, window)
-		out = maxf(lerpf(surface, h, dry), h)  # gate fades it into the ground;
+		# THE SEA GATE (round 13): the sea surface owns everything at or below
+		# the sea line. In the open ocean the wet-climate water table rises up
+		# to ~19 m ABOVE the sea, so this law used to report a standing-water
+		# surface at ~15.6 m over submerged ground, and the clipmap drew a
+		# flat sheet 11 m above the ocean around the atolls -- seen from the
+		# Sun Pans rim as a pale "picket fence" band at the horizon. A sheet
+		# over submerged ground is never standing water: report none.
+		if h > sea_line:
+			var window: float = smoothstep(0.0, Hydro.LAKE_CARVE_MAX, h - (table - Hydro.LAKE_BEDDROP))
+			var surface: float = lerpf(table, h, window)
+			out = maxf(lerpf(surface, h, dry), h)  # gate fades it into the ground;
 	# never under it: a buried plane is invisible water
 	_water_surface_cache.set_value(d, world_seed, out)  # bounds evict, never clear
 	return out

@@ -364,6 +364,41 @@ push/pop bypass.
   idle pose offsets while keeping the gameplay API; gate
   `test_wildlife_round12` (103).
 
+### Round 13 - 1280x720 visual QA pass (Sun Pans, sea, flora, GM teleport)
+
+Visual QA ran in the real 1280x720 preview through the GM path: the GM class
+holds `ADMIN` in `PermissionManager`, and `/tp` / `/teleport` in `ChatService`
+delegate to `AdminCommands` (`game/tests/test_gm_teleport.gd`). Findings and
+fixes:
+- **shore seam**: local detail sea sheets drew as hard-edged wedges over the
+  beach. `sea_water.gdshader` now fades a local sheet's alpha to 0 at the
+  shoreline (`shore_fade = smoothstep(0, 0.08, depth)`), so sand, wet sand,
+  foam, shallow turquoise and deep sea blend (`test_sea_water_round12`).
+- **teleport void**: a far `/tp` left the player over an unbuilt clipmap.
+  `globe_clipmap.update` now cold-builds the lattice (`build_all`) when a
+  recentre jump exceeds `TELEPORT_BUILD_M` (600 m) and skips the deck
+  install (`test_clipmap_global_lattice` L6). Terrain appears within the
+  teleport frame.
+- **near-patch holes**: the clipmap cut base triangles by CENTROID, so a cut
+  triangle could leave a blue sky sliver 72..100 m from the player. Both
+  cut tests (`_in_detail_core`, `_in_near_cover`) now require ALL THREE
+  corners inside the covered square (`test_clipmap_near_cover`).
+- **hydro sea gate**: `hydro_water_surface` returned a standing sheet at
+  ~15.6 m above submerged ring ground (a blue-grey picket band on the Pans
+  rim). It now returns `-1e9` for any sample at or below `sea_level`
+  (`test_hydro_sea_gate`).
+- **new flora dropped in the chunk under the player**: the near/far split
+  measured the distance to the chunk CENTRE (220 m). A depth-6 cell is
+  ~350 m wide, so a chunk whose centre sat 250 m away was emitted far
+  (silhouette batches only) and its lichen, wildflowers, marisco and pan
+  scrub vanished at the player's feet. `PropChunk.chunk_edge_dist_m`
+  measures the gap to the cell quad (0 inside); `PropLayer._chunk_is_near`
+  uses it for the build and promotion tests (`test_prop_chunk_near`).
+- **captures viewed**: Pans atoll dress, rim, monolith and scrub; coastal
+  sea (shore fade, shallow bay, sun glint); 10-biome wide tour; close-ups of
+  marisco (shore), pan scrub (Pans), wildflower (grassland; the chunk's
+  centre was 256 m away and the fix made it render), lichen (tundra).
+
 ## 4. Lane ownership (no lane edits another lane's files)
 
 | lane | owns | does not touch |
