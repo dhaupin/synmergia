@@ -1813,6 +1813,34 @@ func holds_position(zone: ZoneData, pos: Vector3) -> bool:
 	return zone.contains_surface(pos, shell)
 
 
+## The world zone that HOLDS a point, or null when no zone does. The ONE read
+## of "where is this point" for a travel verb that places a body without
+## walking: it asks the same containment and claim order the seamless
+## transition uses (level gate first, then the smaller region), and falls back
+## to the nearest seat within the gap reach. Instanced rooms and subworld zones
+## never claim a world point.
+func zone_at_position(pos: Vector3, entity = null) -> ZoneData:
+	if pos.is_zero_approx():
+		return null
+	var best: ZoneData = null
+	for zone in _zones.values():
+		if zone == null or zone.is_instanced or not _zone_is_planar(zone):
+			continue
+		if not _zone_holds(zone, pos, entity):
+			continue
+		if entity != null and not zone.can_enter(entity):
+			continue
+		if best == null or _zone_claims_better(zone, best):
+			best = zone
+	if best != null:
+		return best
+	var gap: Dictionary = _resolve_gap_claim(entity, pos, _seamless_claimants())
+	var adopted = gap.get("zone", null)
+	if adopted is ZoneData:
+		return adopted as ZoneData
+	return null
+
+
 func _zone_holds(zone: ZoneData, pos: Vector3, entity) -> bool:
 	if zone == null:
 		return false

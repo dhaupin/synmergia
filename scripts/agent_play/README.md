@@ -56,6 +56,7 @@ command is the only slow one. `play quit` stops it.
 | `act "<label>" --verb set_value --value X` | write a field (same verbs as the native door) |
 | `act --id ui:Path/To/Button` | act on a stable handle when you already have one |
 | `wait in_world` / `scene:Login` / `label:"Create New"` / `gone:"Play"` / `moving` / `still` | poll the observation until the predicate holds |
+| `goto <kind> <value>` | place the body on a mark without walking: `gateway waypoint_village_center`, `zone zone_nexus_central`, `room <id>`, `waypoint "Camp"`, `npc npc_merchant_general`, `handle world:<id>`, `mark <name>` or `at x,y,z` (`--stand M` stands off an NPC/entity) |
 | `move forward\|back\|left\|right` | hold a movement input |
 | `halt` / `move halt\|stop\|stand\|wait` | release it. Every stopping word is ONE command: the CLI sends the door's `stop` verb |
 | any command + `--plan` | print the wire payload and exit: no session boots, so a typo costs no wait |

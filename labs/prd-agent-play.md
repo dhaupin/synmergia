@@ -107,6 +107,15 @@ refused only when the handle cannot activate.
 `party_invite {target}`, `party_leave`, `interact`. These cover the
 continuous things handles cannot express; everything discrete is a handle.
 
+Two travel verbs share the mark vocabulary in `core/world/waypoint_marks.gd`:
+`walk_to` steers the body to a mark, and `go_to` places the body on it at once.
+A mark is `at {x,y,z}`, `gateway <GatewayData id>` (a `waypoint_*` pin), `zone`,
+`room` (live room id), `waypoint` (saved WaypointService waypoint by name/id),
+`npc`, `handle` (`world:` id) or `mark <name>` (tries gateway, zone, room,
+waypoint, NPC, entity). `go_to` seats the body on the mark's ground, syncs its
+zone and cancels any walk/follow; tests use it instead of walking unless the
+test is about movement.
+
 ## 3. The two transports (one protocol)
 
 ```
