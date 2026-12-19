@@ -671,12 +671,43 @@ func _act_handle(action_id: String, verb: String, value, body: Node = null, fold
 		return {"ok": true, "reason": "", "handle": action_id, "verb": "set_value"}
 	if not a11y.has_method("activate_by_id"):
 		return {"ok": false, "reason": "a11y service missing"}
+	# A SKILL SLOT IS A CAST, not a plain button. Its press handler calls
+	# `use_skill`, which answers the refusal sentence for a cast it dropped
+	# (the GCD gate: "You cannot cast right now."). The slot writes that
+	# answer onto the button; read it back so the act does not answer ok:true
+	# for a cast that never started (round 125 live: Rally and Regen answered
+	# ok:true while the game log said "You cannot cast right now.").
+	var slot_ctrl: Node = _skill_slot_control(snap[idx])
+	if slot_ctrl != null:
+		slot_ctrl.remove_meta("last_cast_refusal")
 	# By ID, never by the index above: that index came from THIS snapshot and
 	# activate() takes its own. Between the two, world entities stream in and
 	# out, and the same position can be a different row.
 	if not a11y.activate_by_id(action_id, body):
 		return {"ok": false, "reason": "no actionable '%s' (gone or disabled)" % action_id}
+	if slot_ctrl != null and slot_ctrl.has_meta("last_cast_refusal"):
+		var refusal: String = String(slot_ctrl.get_meta("last_cast_refusal"))
+		if refusal != "":
+			return {"ok": false, "reason": refusal, "handle": action_id, "verb": "activate"}
 	return {"ok": true, "reason": "", "handle": action_id}
+
+
+## The skill-slot button a snapshot row names, or null for any other control.
+## Resolved through the row's own path, so the driver needs no second map of
+## the HUD; a slot that is not a `SkillSlot_N` button is never treated as a cast.
+func _skill_slot_control(entry: Dictionary) -> Node:
+	var rel: String = String(entry.get("path", ""))
+	if rel == "":
+		return null
+	var tree := get_tree()
+	if tree == null or tree.root == null:
+		return null
+	var node: Node = tree.root.get_node_or_null(rel)
+	if node == null or not (node is BaseButton):
+		return null
+	if not String(node.name).begins_with("SkillSlot_"):
+		return null
+	return node
 
 ## Act on a world body by its stable `world:<entity_id>` handle.
 ##

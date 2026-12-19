@@ -66,6 +66,7 @@ var _dock_queued: bool = false
 var _gold_label: Label
 var _ledger_label: Label
 var _status_label: Label
+var _hint_label: Label
 var _empty_label: Label
 var _btn_row: HBoxContainer
 var _use_btn: Button
@@ -150,7 +151,7 @@ func update_accessibility_settings(high_contrast: bool, text_scale: float, reduc
 	# labels it used to look for -- ItemName / StackCount / Equipped -- were
 	# never built by this panel.
 	var scale: float = text_scale if text_scale > 0.0 else 1.0
-	var owned := {"ItemInfo": _info_label, "BagStatus": _status_label, "EmptyState": _empty_label}
+	var owned := {"ItemInfo": _info_label, "BagStatus": _status_label, "EmptyState": _empty_label, "ControlsHint": _hint_label}
 	for key in owned:
 		var label: Label = owned[key]
 		if label == null or not is_instance_valid(label) or not _base_fonts.has(key):
@@ -463,6 +464,7 @@ func _setup_content() -> void:
 	_info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_info_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_info_label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
+	UIStyles.set_live_region(_info_label, UIStyles.LIVE_POLITE)
 	info_panel.add_child(_info_label)
 	_base_fonts["ItemInfo"] = UIStyles.font_rung("body")
 
@@ -486,14 +488,34 @@ func _setup_content() -> void:
 	# How full the bag is. Without this line a player cannot see that one
 	# more drop will be refused. Centred under the state line, so the count
 	# belongs to the bag instead of floating at the sheet's right edge.
+	# The fill line and the key hint share ONE row: the bag has taken arrow keys
+	# and Enter since round 111 and had no visible way to learn them. One row
+	# keeps the sheet's height unchanged on a short glass.
+	var status_row := HBoxContainer.new()
+	status_row.name = "StatusRow"
+	status_row.add_theme_constant_override("separation", UIStyles.space("sm"))
+	main.add_child(status_row)
+
 	_status_label = Label.new()
 	_status_label.name = "BagStatus"
 	_status_label.text = ""
-	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	_status_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	main.add_child(_status_label)
+	status_row.add_child(_status_label)
 	_base_fonts["BagStatus"] = UIStyles.font_rung("small")
+
+	_hint_label = Label.new()
+	_hint_label.name = "ControlsHint"
+	_hint_label.text = "Arrows move. Enter selects. Drag to swap."
+	_hint_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_hint_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
+	_hint_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	_hint_label.tooltip_text = "Arrow keys move the selection. Enter selects the cell. Drag an item onto another cell to swap them."
+	status_row.add_child(_hint_label)
+	_base_fonts["ControlsHint"] = UIStyles.font_rung("small")
 
 	var btn_row := HBoxContainer.new()
 	# The action row is the sheet's biggest target and it drew 29 PHYSICAL px
@@ -510,6 +532,7 @@ func _setup_content() -> void:
 	use_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	use_btn.focus_mode = Control.FOCUS_ALL
 	use_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
+	use_btn.tooltip_text = "Use the selected item"
 	use_btn.pressed.connect(_on_use_item)
 	btn_row.add_child(use_btn)
 	_use_btn = use_btn
@@ -521,6 +544,7 @@ func _setup_content() -> void:
 	equip_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	equip_btn.focus_mode = Control.FOCUS_ALL
 	equip_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
+	equip_btn.tooltip_text = "Equip the selected item"
 	equip_btn.pressed.connect(_on_equip_item)
 	btn_row.add_child(equip_btn)
 	_equip_btn = equip_btn
@@ -532,9 +556,14 @@ func _setup_content() -> void:
 	drop_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	drop_btn.focus_mode = Control.FOCUS_ALL
 	drop_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
+	drop_btn.tooltip_text = "Drop the selected item"
 	drop_btn.pressed.connect(_on_drop_item)
 	btn_row.add_child(drop_btn)
 	_drop_btn = drop_btn
+	# Nothing is selected on an open bag, so the three verbs start disabled and
+	# wake only for a cell that holds an item. A live button that silently did
+	# nothing was the old read.
+	_refresh_action_state()
 
 ## The purse rides the standard header row: the base builds it (title, spacer,
 ## close X) and this appends the gold and ledger labels, keeping the X last.
@@ -551,14 +580,22 @@ func _setup_standard_header() -> void:
 	_gold_label = Label.new()
 	_gold_label.text = "Gold: 0"
 	_gold_label.name = "GoldLabel"
+	_gold_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_gold_label.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	_gold_label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+	_gold_label.tooltip_text = "Gold carried"
 	header.add_child(_gold_label)
 
 	# The ledger strip: every non-gold currency the purse holds, live
-	# (scrip, favor, sigils). Gold keeps its own label above.
+	# (scrip, favor, sigils). Gold keeps its own label above. It clips rather
+	# than pushes the close chip off the header on a narrow glass.
 	_ledger_label = Label.new()
 	_ledger_label.text = ""
 	_ledger_label.name = "LedgerLabel"
+	_ledger_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_ledger_label.clip_text = true
+	_ledger_label.visible = false
+	_ledger_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	_ledger_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	header.add_child(_ledger_label)
 
@@ -641,6 +678,7 @@ func _refresh_inventory() -> void:
 			_info_label.text = "Select an item"
 		_info_label.visible = not idle_empty
 	_refresh_ledger_line()
+	_refresh_action_state()
 	_refreshing = false
 
 ## A bag that changes while the panel is open must repaint: the panel used to
@@ -699,6 +737,8 @@ func _refresh_ledger_line() -> void:
 				label = str(cd.display_name)
 		parts.append("%s %d" % [label, amount])
 	_ledger_label.text = " - ".join(parts)
+	_ledger_label.visible = not parts.is_empty()
+	_ledger_label.tooltip_text = _ledger_label.text
 
 func _get_inventory_component() -> InventoryComponent:
 	var svc := _inv_svc()
@@ -731,10 +771,12 @@ func _create_slot(index: int) -> PanelContainer:
 
 	var count := Label.new()
 	count.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	count.offset_left = -25
-	count.offset_right = -5
+	# Wide enough for a three-digit stack at the small rung instead of clipping
+	# the leading digit at -25.
+	count.offset_left = -36
+	count.offset_right = -4
 	count.offset_top = -20
-	count.offset_bottom = -5
+	count.offset_bottom = -4
 	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	count.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	count.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
@@ -946,9 +988,18 @@ func _select_slot(index: int) -> void:
 	var sel_item: Item = comp.get_item(index) if _is_bag_slot(comp, index) else null
 	item_selected.emit(index, sel_item.id if sel_item else "")
 
-	if not _info_label:
-		return
-	_info_label.text = sel_item.display_name if sel_item else "Empty slot"
+	if _info_label:
+		_info_label.text = sel_item.display_name if sel_item else "Empty slot"
+	_refresh_action_state()
+
+## Use/Equip/Drop act on the SELECTED cell, so they are live only while that
+## cell holds an item. On an empty selection a press was a silent no-op.
+func _refresh_action_state() -> void:
+	var comp: InventoryComponent = _get_inventory_component()
+	var has_item: bool = comp != null and _is_bag_slot(comp, _selected_slot) and comp.get_item(_selected_slot) != null
+	for btn in [_use_btn, _equip_btn, _drop_btn]:
+		if btn != null and is_instance_valid(btn):
+			(btn as Button).disabled = not has_item
 
 ## Keyboard stepping: move focus AND the selection by `step` cells, clamped to
 ## the bag, and keep the cell in view. Focus and selection move together because
@@ -1029,8 +1080,11 @@ func _on_drop_item() -> void:
 	if _is_bag_slot(comp, _selected_slot):
 		var item: Item = comp.get_item(_selected_slot)
 		# Soulbound items have no ground copy. The tablet is protected here
-		# as well as in death/vendor/trade paths.
+		# as well as in death/vendor/trade paths -- and the refusal is spoken
+		# instead of leaving Drop a silent no-op.
 		if item != null and item.is_loss_protected():
+			if _info_label:
+				_info_label.text = "%s cannot be dropped." % item.display_name
 			return
 		if item and comp.remove_item(_selected_slot) != null:
 			item_dropped.emit(_selected_slot, item.id)

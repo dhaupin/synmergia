@@ -23,8 +23,8 @@ const TOAST_COLORS: Dictionary = {
 	ToastType.WARNING: UIStyles.COLORS.warning,
 	ToastType.ERROR: UIStyles.COLORS.error,
 	ToastType.SUCCESS: UIStyles.COLORS.success,
-	ToastType.LOOT: Color(1.0, 0.85, 0.1),
-	ToastType.ACHIEVEMENT: Color(0.8, 0.3, 1.0)
+	ToastType.LOOT: UIStyles.COLORS.text_gold,
+	ToastType.ACHIEVEMENT: UIStyles.COLORS.school_magical
 }
 
 const TOAST_ICONS: Dictionary = {
@@ -160,6 +160,8 @@ func _ready() -> void:
 
 func _on_viewport_resized() -> void:
 	_size_override = Vector2.ZERO
+	_fit_center()
+	_refresh_chip_floors()
 	_reflow()
 
 func _setup_accessibility() -> void:
@@ -248,19 +250,18 @@ func _setup_ui() -> void:
 	_notification_center = _create_notification_center()
 	_notification_center.visible = false
 	add_child(_notification_center)
+	_fit_center()
 
 func _create_notification_center() -> Control:
 	var panel := PanelContainer.new()
 	panel.name = "NotificationCenter"
 	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.offset_left = -250
-	panel.offset_top = -200
-	panel.offset_right = 250
-	panel.offset_bottom = 200
 	panel.focus_mode = Control.FOCUS_ALL
 	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
 		UIStyles.COLORS.background_dark, UIStyles.COLORS.accent_gold, 2, "lg", "md"))
 	panel.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
+	UIStyles.apply_accessibility(panel, "Notification Center",
+		"Your recent announcements. Press N or Escape to close.")
 
 	var vbox := VBoxContainer.new()
 	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -269,33 +270,37 @@ func _create_notification_center() -> Control:
 
 	# Header
 	var header := HBoxContainer.new()
-	header.custom_minimum_size.y = 40
+	header.add_theme_constant_override("separation", UIStyles.space("sm"))
 	vbox.add_child(header)
 
 	var title := Label.new()
 	title.text = "Notification Center"
-	title.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
-	title.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+	UIStyles.apply_panel_title(title)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
 
-	var close_btn := Button.new()
-	close_btn.text = "[X]"
-	close_btn.custom_minimum_size = Vector2(30, 30)
-	close_btn.focus_mode = Control.FOCUS_ALL
-	close_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
+	# The glyph keeps its short label ([X], pinned by test_notification_center);
+	# its spoken NAME says what it closes, at the live finger floor.
+	var close_btn := _make_chip("[X]", "Close notifications",
+		"Close the notification center. Press N to open it again.", true)
 	close_btn.pressed.connect(_close_notification_center)
 	header.add_child(close_btn)
 
-	var clear_all_btn := Button.new()
-	clear_all_btn.text = "Clear All"
-	clear_all_btn.custom_minimum_size = Vector2(80, 30)
-	clear_all_btn.focus_mode = Control.FOCUS_ALL
-	clear_all_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
+	var clear_all_btn := _make_chip("Clear All", "Clear all notifications",
+		"Remove every announcement from the list.")
 	# Clear All clears; the [X] only closes (it used to be wired to both,
 	# so closing the center wiped the history and Clear All did nothing).
 	clear_all_btn.pressed.connect(_clear_all_notifications)
 	header.add_child(clear_all_btn)
+
+	var hint := Label.new()
+	hint.name = "Hint"
+	hint.text = "Press N or Escape to close. Announcements stay here until you clear them."
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
+	hint.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	UIStyles.apply_accessibility(hint, "Notification center help", hint.text, Control.FOCUS_NONE)
+	vbox.add_child(hint)
 
 	# History list
 	var scroll := preload("res://ui/components/drag_scroll.gd").new()
@@ -324,6 +329,11 @@ func _connect_input() -> void:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
+		# Escape is the way out of every panel; the center had no key but N.
+		if event.keycode == KEY_ESCAPE and _center_visible:
+			_close_notification_center()
+			get_viewport().set_input_as_handled()
+			return
 		if event.keycode == KEY_N and not event.ctrl_pressed and not event.shift_pressed and not event.alt_pressed:
 			# _input runs ahead of the GUI: an "n" typed into chat is text,
 			# not the hotkey. Toggling here also grabbed focus for the center,
@@ -337,9 +347,66 @@ func _toggle_notification_center() -> void:
 	_center_visible = not _center_visible
 	_notification_center.visible = _center_visible
 	if _center_visible:
+		_fit_center()
+		_refresh_chip_floors()
 		_refresh_history_list()
 		_notification_center.grab_focus()
 	notification_center_toggled.emit(_center_visible)
+
+
+## The live finger floor for a center chip: max(36, UIStyles.tap_floor()) canvas
+## px. Re-read on open and on every viewport resize so a chip built on a small
+## boot glass shrinks back on a 1280x720 board.
+func _chip_floor() -> float:
+	return maxf(36.0, UIStyles.tap_floor())
+
+
+## One center chip: a GhostButton variation at the live floor, with its own
+## spoken name (a glyph is never the name) and a focus ring. `square` chips
+## (the close [X]) take the floor on both axes.
+func _make_chip(text: String, accessible_name: String, description: String = "", square: bool = false) -> Button:
+	var btn := Button.new()
+	btn.text = text
+	btn.theme_type_variation = "GhostButton"
+	btn.focus_mode = Control.FOCUS_ALL
+	btn.set_meta("chip_floor", square)
+	var h: float = _chip_floor()
+	btn.custom_minimum_size = Vector2(h, h) if square else Vector2(0.0, h)
+	btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
+	UIStyles.apply_accessibility(btn, accessible_name, description)
+	return btn
+
+
+## Re-read the live floor into every center chip (the header and each history
+## row's Read and Remove buttons).
+func _refresh_chip_floors() -> void:
+	if _notification_center == null or not is_instance_valid(_notification_center):
+		return
+	var h: float = _chip_floor()
+	for child in _notification_center.find_children("*", "Button", true, false):
+		var btn := child as Button
+		if btn == null or not btn.has_meta("chip_floor"):
+			continue
+		var square: bool = bool(btn.get_meta("chip_floor"))
+		btn.custom_minimum_size = Vector2(h, h) if square else Vector2(0.0, h)
+
+
+## Keep the center inside the live canvas: the fixed 500x400 offsets hung off
+## a narrow phone canvas and could not be reached.
+func _fit_center() -> void:
+	if _notification_center == null or not is_instance_valid(_notification_center):
+		return
+	var vp_size := _viewport_size()
+	if vp_size.x < 1.0 or vp_size.y < 1.0:
+		return
+	var gap: float = float(UIStyles.space("md"))
+	var w: float = clampf(vp_size.x - 2.0 * gap, 240.0, 500.0)
+	var h: float = clampf(vp_size.y - 2.0 * gap, 200.0, 400.0)
+	_notification_center.custom_minimum_size = Vector2(w, h)
+	_notification_center.offset_left = -w * 0.5
+	_notification_center.offset_right = w * 0.5
+	_notification_center.offset_top = -h * 0.5
+	_notification_center.offset_bottom = h * 0.5
 
 func _close_notification_center() -> void:
 	_center_visible = false
@@ -357,7 +424,25 @@ func _refresh_history_list() -> void:
 		return
 
 	for child in container.get_children():
+		# Remove first: a queued-for-deletion child stays in the tree for a
+		# frame and its name would force the new empty-state label to be
+		# auto-renamed.
+		container.remove_child(child)
 		child.queue_free()
+
+	if _notification_history.is_empty():
+		# An empty list read as a broken panel; say there is nothing yet.
+		var empty := Label.new()
+		empty.name = "EmptyHistory"
+		empty.text = "No notifications yet."
+		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
+		empty.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+		UIStyles.apply_accessibility(empty, "No notifications yet",
+			"Announcements you receive will be listed here.", Control.FOCUS_NONE)
+		container.add_child(empty)
+		return
 
 	for i in range(_notification_history.size() - 1, -1, -1):
 		var entry = _notification_history[i]
@@ -371,8 +456,13 @@ func _create_history_item(entry: Dictionary, index: int) -> Control:
 	item.focus_mode = Control.FOCUS_ALL
 	item.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 
+	# One palette: the row used a private hard-coded background literal.
 	item.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
-		Color(0.1, 0.1, 0.15, 0.8), UIStyles.COLORS.border, 1, "sm", "xs"))
+		UIStyles.COLORS.surface_raised, UIStyles.COLORS.border, 1, "sm", "xs"))
+	var entry_title: String = str(entry.get("title", "Notification"))
+	var entry_message: String = str(entry.get("message", ""))
+	UIStyles.apply_accessibility(item, "Notification: %s" % entry_title,
+		entry_message if entry_message != "" else entry_title)
 
 	var hbox := HBoxContainer.new()
 	hbox.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -426,21 +516,17 @@ func _create_history_item(entry: Dictionary, index: int) -> Control:
 	time_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_disabled)
 	hbox.add_child(time_lbl)
 
-	var read_btn := Button.new()
-	read_btn.text = "Read" if entry.get("read", false) else "Mark Read"
-	read_btn.custom_minimum_size = Vector2(70, 24)
-	read_btn.disabled = entry.get("read", false)
-	read_btn.focus_mode = Control.FOCUS_ALL
-	read_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
+	var read_state: bool = bool(entry.get("read", false))
+	var read_btn := _make_chip("Read" if read_state else "Mark Read",
+		"Notification already read" if read_state else "Mark %s as read" % entry_title,
+		"Mark this announcement as read.")
+	read_btn.disabled = read_state
 	read_btn.pressed.connect(func(): _mark_history_read(index))
 	hbox.add_child(read_btn)
 
-	var delete_btn := Button.new()
-	delete_btn.text = "[X]"
-	delete_btn.custom_minimum_size = Vector2(24, 24)
+	var delete_btn := _make_chip("X", "Remove %s" % entry_title,
+		"Remove this announcement from the list.", true)
 	delete_btn.add_theme_color_override("font_color", UIStyles.COLORS.error)
-	delete_btn.focus_mode = Control.FOCUS_ALL
-	delete_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 	delete_btn.pressed.connect(func(): _remove_history_item(index))
 	hbox.add_child(delete_btn)
 
@@ -448,9 +534,15 @@ func _create_history_item(entry: Dictionary, index: int) -> Control:
 	return item
 
 func _on_history_item_click(event: InputEvent, entry: Dictionary) -> void:
+	var activate := false
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		if entry.has("action") and entry.action != "":
-			toast_clicked.emit(entry)
+		activate = true
+	elif event is InputEventKey and event.pressed and not event.echo \
+			and (event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER or event.keycode == KEY_SPACE):
+		# A focused history row was a dead tab stop for a keyboard user.
+		activate = true
+	if activate and entry.has("action") and entry.action != "":
+		toast_clicked.emit(entry)
 
 func _mark_history_read(index: int) -> void:
 	var actual_index = _notification_history.size() - 1 - index
@@ -766,6 +858,8 @@ func _find_panel(panel_name: String) -> Control:
 ## real size; a headless gate calls it with the size it wants to judge.
 func apply_viewport_size(viewport: Vector2) -> void:
 	_size_override = viewport
+	_fit_center()
+	_refresh_chip_floors()
 	_reflow()
 
 
@@ -1160,7 +1254,15 @@ func _fit_panel_to_band(panel: Control) -> void:
 
 
 func _on_toast_click(event: InputEvent, panel: Control) -> void:
+	var activate := false
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		activate = true
+	elif event is InputEventKey and event.pressed and not event.echo \
+			and (event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER or event.keycode == KEY_SPACE):
+		# The card is a tab stop with a focus ring; Enter or Space now runs its
+		# click action instead of doing nothing.
+		activate = true
+	if activate:
 		var data: Dictionary = panel.get_meta("toast_data", {})
 		if data.has("action") and data.action != "":
 			toast_clicked.emit(data)
