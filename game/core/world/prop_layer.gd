@@ -67,6 +67,15 @@ const KIND_LICHEN: int = 17
 const KIND_MARISCO: int = 18
 const KIND_WILDFLOWER: int = 19
 
+## Round-14 lichen and wildflower DRIFT tuning (sites per km2). The detail
+## ladder gives these two kinds about one site per depth-6 chunk, and a
+## round-12 site was ~0.6 m across -- 2-3 px from the third-person camera.
+## The drift pass scatters larger colonies at a field density so a tundra,
+## steppe, alpine or meadow drift reads at gameplay distance (one MultiMesh
+## per kind per chunk; decorative only, never harvested).
+const LICHEN_DRIFT_KM2: float = 5500.0
+const WILDFLOWER_DRIFT_KM2: float = 8500.0
+
 ## The DEEP family (the Sundered Sea's kelp/pearl gardens): a per-bed
 ## cluster, not a scattered point. Owned by the world's provider
 ## (`deep_beds()`), grown here so the RENDERER no longer owns the garden.
@@ -693,6 +702,8 @@ func _derive_chunk(key: int) -> Dictionary:
 	var detail_n: int = _stochastic_count(detail_density * area_km2, _chunk_rng(key, "dcount", false))
 	if detail_n > 0:
 		_derive_details(key, detail_n, out, blockers)
+	# Round 14: lichen / wildflower drifts (decorative colonies, batched).
+	_derive_flora_drift(key, out, blockers)
 	# Loose stones (batched: one MultiMesh per chunk, so density is cheap).
 	if provider.has_method("stone_density"):
 		var stone_density: float = provider.stone_density(bid) * Quality.mult("stone")
@@ -908,12 +919,18 @@ func _derive_details(key: int, count: int, out: Dictionary, blockers: Array) -> 
 		var h: float = provider.ground_height(dir)
 		if h < sea - 0.6:
 			continue
-		if _scatter_refused(dir, "detail") != "":
-			continue
-		if _blocked_by_rock(dir, blockers, DETAIL_CLEAR_M):
-			continue
+		var refusal: String = _scatter_refused(dir, "detail")
 		var kind: int = _detail_kind(bid, rng)
 		if kind < 0:
+			continue
+		# Round 14: alpine is fully snow-covered (snow_cover >= SNOW_COVER_MAX
+		# on every alpine point), so the snow-buried refusal killed every
+		# alpine detail -- lichen and stonecrop included. Lichen crusts rock,
+		# so it is the ONE detail allowed on snow; road, settlement and
+		# structure refusals still hold for it.
+		if refusal != "" and not (kind == KIND_LICHEN and refusal == "snow"):
+			continue
+		if _blocked_by_rock(dir, blockers, DETAIL_CLEAR_M):
 			continue
 		# THE SHALLOW LAW: standing water drowns a land plant. The marsh's own
 		# cattail and the wet bands' mycelium are the plants that BELONG in the
@@ -1003,25 +1020,109 @@ func _derive_details(key: int, count: int, out: Dictionary, blockers: Array) -> 
 				rec["tip_n"] = 4 + rng.randi() % 5
 				rec["yaw"] = rng.randf_range(0.0, TAU)
 			KIND_LICHEN:
-				rec["r_l"] = rng.randf_range(0.14, 0.32)
-				rec["tint"] = rng.randf()
-				rec["n"] = 4 + rng.randi() % 4
-				rec["yaw"] = rng.randf_range(0.0, TAU)
+				_append_flora_record(kind, rng, rec)
 			KIND_MARISCO:
 				rec["h_m"] = rng.randf_range(0.85, 1.50)
 				rec["tint"] = rng.randf()
 				rec["n"] = 4 + rng.randi() % 4
 				rec["yaw"] = rng.randf_range(0.0, TAU)
 			KIND_WILDFLOWER:
-				rec["patch_r"] = rng.randf_range(0.18, 0.36)
-				rec["stem_h"] = rng.randf_range(0.16, 0.36)
-				rec["bloom_n"] = 3 + rng.randi() % 3
-				rec["pal"] = rng.randi() % 4
-				rec["hue"] = rng.randf()
-				rec["yaw"] = rng.randf_range(0.0, TAU)
+				_append_flora_record(kind, rng, rec)
 			_:
 				rec["scale"] = rng.randf_range(0.7, 1.6)
 				rec["yaw"] = rng.randf_range(0.0, TAU)
+		out["instances"].append(rec)
+		placed += 1
+
+
+## Round-14 flora params (one owner for the ladder record AND the drift
+## record): a lichen colony 1.1-2.1 m across with upright stonecrop crests up
+## to ~0.9 m, and a wildflower patch 1.1-2.2 m across with 5-8 blooms on
+## stems 0.45-0.9 m -- tall enough to clear the grass carpet so the petals
+## read from the third-person camera.
+func _append_flora_record(kind: int, rng: RandomNumberGenerator, rec: Dictionary) -> void:
+	if kind == KIND_LICHEN:
+		rec["r_l"] = rng.randf_range(0.55, 1.05)
+		rec["tint"] = rng.randf()
+		rec["n"] = 5 + rng.randi() % 4
+		rec["yaw"] = rng.randf_range(0.0, TAU)
+	elif kind == KIND_WILDFLOWER:
+		rec["patch_r"] = rng.randf_range(0.65, 1.25)
+		rec["stem_h"] = rng.randf_range(0.55, 1.05)
+		rec["bloom_n"] = 6 + rng.randi() % 4
+		rec["pal"] = rng.randi() % 4
+		rec["hue"] = rng.randf()
+		rec["yaw"] = rng.randf_range(0.0, TAU)
+
+
+## Which drift kind (if any) a biome grows, and its sites per km2.
+func _drift_kind_for(bid: int) -> int:
+	match bid:
+		TerrainGen.BiomeId.TUNDRA, TerrainGen.BiomeId.STEPPE, TerrainGen.BiomeId.ALPINE:
+			return KIND_LICHEN
+		TerrainGen.BiomeId.GRASSLAND, TerrainGen.BiomeId.SAVANNA, TerrainGen.BiomeId.ALPINE_MEADOW:
+			return KIND_WILDFLOWER
+	return -1
+
+
+func _drift_density_km2(kind: int) -> float:
+	if kind == KIND_LICHEN:
+		return LICHEN_DRIFT_KM2
+	if kind == KIND_WILDFLOWER:
+		return WILDFLOWER_DRIFT_KM2
+	return 0.0
+
+
+## Round 14: the lichen / wildflower DRIFT pass. Decorative colonies at a
+## field density, seeded per chunk (world seed only, deterministic). Every
+## colony is a normal detail record of KIND_LICHEN or KIND_WILDFLOWER, so the
+## near batch paints it with the same builder as the ladder sites. A cell
+## that straddles a biome border places each colony by its OWN biome.
+func _derive_flora_drift(key: int, out: Dictionary, blockers: Array) -> void:
+	# A cell can straddle a biome border: the round-14 steppe sample stood in a
+	# cell whose centre is badlands, so a centre-only gate skipped the whole
+	# cell's drift. Probe the centre plus the four quadrants instead.
+	var probes: Array = [PropChunk.chunk_center_dir(key, chunk_depth),
+		PropChunk.cell_point(key, 0.25, 0.25, chunk_depth),
+		PropChunk.cell_point(key, 0.75, 0.25, chunk_depth),
+		PropChunk.cell_point(key, 0.25, 0.75, chunk_depth),
+		PropChunk.cell_point(key, 0.75, 0.75, chunk_depth)]
+	var per_km2: float = 0.0
+	for probe in probes:
+		var pk: int = _drift_kind_for(provider.biome_id(probe))
+		if pk >= 0:
+			per_km2 = maxf(per_km2, _drift_density_km2(pk))
+	if per_km2 <= 0.0:
+		return
+	var area_km2: float = PropChunk.chunk_area_km2(radius_m, chunk_depth)
+	var want: int = _stochastic_count(per_km2 * area_km2 * Quality.mult("detail"),
+			_chunk_rng(key, "flora_drift_count", false))
+	if want <= 0:
+		return
+	var rng: RandomNumberGenerator = _chunk_rng(key, "flora_drift", false)
+	var sea: float = provider.sea_level()
+	var placed: int = 0
+	var attempts: int = 0
+	while placed < want and attempts < want * 4:
+		attempts += 1
+		var dir: Vector3 = PropChunk.cell_point(key, rng.randf(), rng.randf(), chunk_depth)
+		var bid: int = provider.biome_id(dir)
+		var kind: int = _drift_kind_for(bid)
+		if kind < 0:
+			continue
+		var h: float = provider.ground_height(dir)
+		if h < sea - 0.6:
+			continue
+		var refusal: String = _scatter_refused(dir, "detail")
+		if refusal != "" and not (kind == KIND_LICHEN and refusal == "snow"):
+			continue
+		if _blocked_by_rock(dir, blockers, DETAIL_CLEAR_M):
+			continue
+		if _in_standing_water(dir, h):
+			continue
+		var rec: Dictionary = {"family": FAMILY_DETAIL, "kind": kind, "dir": dir, "h": h,
+				"bid": bid, "site_id": "fd_%d_%d" % [key, placed]}
+		_append_flora_record(kind, rng, rec)
 		out["instances"].append(rec)
 		placed += 1
 
@@ -1091,26 +1192,26 @@ func _detail_kind(bid: int, rng: RandomNumberGenerator) -> int:
 			return KIND_ORE
 		TerrainGen.BiomeId.TUNDRA, TerrainGen.BiomeId.STEPPE, TerrainGen.BiomeId.ALPINE:
 			var ft: float = rng.randf()
-			if ft < 0.42:
+			if ft < 0.36:
 				return KIND_TUFT
-			if ft < 0.62:
+			if ft < 0.66:
 				return KIND_LICHEN
-			if ft < 0.74:
+			if ft < 0.80:
 				return KIND_TALLGRASS
 			return KIND_ORE
 		TerrainGen.BiomeId.GRASSLAND:
 			var fg: float = rng.randf()
 			if fg < 0.035:
 				return KIND_LOG
-			if fg < 0.10:
+			if fg < 0.09:
 				return KIND_FLOWER
-			if fg < 0.18:
+			if fg < 0.22:
 				return KIND_WILDFLOWER
-			if fg < 0.21:
+			if fg < 0.25:
 				return KIND_STUMP
-			if fg < 0.24:
+			if fg < 0.28:
 				return KIND_BERRY
-			if fg < 0.30:
+			if fg < 0.36:
 				return KIND_TALLGRASS
 			if fg > 0.86:
 				return KIND_BUSH
@@ -1119,13 +1220,13 @@ func _detail_kind(bid: int, rng: RandomNumberGenerator) -> int:
 			var fv: float = rng.randf()
 			if fv < 0.06:
 				return KIND_FLOWER
-			if fv < 0.14:
-				return KIND_WILDFLOWER
-			if fv < 0.17:
-				return KIND_STUMP
 			if fv < 0.20:
+				return KIND_WILDFLOWER
+			if fv < 0.23:
+				return KIND_STUMP
+			if fv < 0.26:
 				return KIND_BERRY
-			if fv < 0.27:
+			if fv < 0.34:
 				return KIND_TALLGRASS
 			if fv > 0.86:
 				return KIND_BUSH
@@ -1775,9 +1876,9 @@ func _batch_panscrub_details(list: Array, node: Node3D) -> void:
 	_batch_mmi("PanCrystal", _unit_cyl(), _panscrub_material(), tip_xf, tip_col, node)
 
 
-## Lichen / stonecrop (round 12): low crusty pads ("Lichen") rings around the
-## site plus small upright stonecrop crests ("LichenCrest") on each pad.
-## Paint only; never harvested.
+## Lichen / stonecrop (round 12, scaled for reading in round 14): crusty pads
+## ("Lichen") ringing the site plus upright golden stonecrop crests
+## ("LichenCrest") on each pad. Paint only; never harvested.
 func _batch_lichen_details(list: Array, node: Node3D) -> void:
 	var pad_xf: Array = []
 	var pad_col: Array = []
@@ -1793,14 +1894,14 @@ func _batch_lichen_details(list: Array, node: Node3D) -> void:
 		for k in range(n):
 			var a: float = TAU * float(k) / float(n) + tint * 3.0
 			var rad: float = rl * (0.35 + 0.55 * fposmod(float(k) * 0.618, 1.0))
-			var pad_r: float = rl * (0.55 + 0.25 * fposmod(float(k) * 0.29 + tint, 1.0))
+			var pad_r: float = rl * (0.42 + 0.22 * fposmod(float(k) * 0.29 + tint, 1.0))
 			var centre: Vector3 = base + frame.x * (cos(a) * rad) + frame.z * (sin(a) * rad)
-			pad_xf.append(Transform3D(frame.scaled(Vector3(pad_r, pad_r * 0.30, pad_r)), centre + up * (pad_r * 0.10)))
+			pad_xf.append(Transform3D(frame.scaled(Vector3(pad_r, pad_r * 0.34, pad_r)), centre + up * (pad_r * 0.12)))
 			var tone: float = fposmod(float(k) * 0.43 + tint, 1.0)
-			pad_col.append(_lichen_col(d).lerp(Color(0.68, 0.60, 0.38), tone * 0.5))
-			var cw: float = rl * (0.28 + 0.20 * tone)
-			crest_xf.append(Transform3D(_y_scaled_basis(up, rl * 0.14, cw, rl * 0.14), centre + up * (pad_r * 0.18 + cw * 0.5)))
-			crest_col.append(Color(0.50, 0.56, 0.34).lerp(Color(0.80, 0.74, 0.48), tone))
+			pad_col.append(lichen_pad_col(tint, tone))
+			var cw: float = lichen_crest_height(rl, tone)
+			crest_xf.append(Transform3D(_y_scaled_basis(up, rl * 0.20, cw, rl * 0.20), centre + up * (pad_r * 0.22 + cw * 0.5)))
+			crest_col.append(lichen_crest_col(tone))
 	_batch_mmi("Lichen", _shared_stone_mesh(), _lichen_material(), pad_xf, pad_col, node)
 	_batch_mmi("LichenCrest", _unit_cyl(), _lichen_material(), crest_xf, crest_col, node)
 
@@ -1834,9 +1935,11 @@ func _batch_marisco_details(list: Array, node: Node3D) -> void:
 	_batch_mmi("MariscoHead", _unit_cyl(), _marisco_material(), head_xf, head_col, node)
 
 
-## Wildflower patch (round 12): "WildflowerStem" stalks fanned over a low
-## patch and "Wildflower" petal heads in one of the four palette stops, drifted
-## per bloom by the site's hue. Paint only; never harvested.
+## Wildflower patch (round 12, scaled for reading in round 14):
+## "WildflowerStem" stalks fanned over a low patch and "Wildflower" bloom
+## discs in one of the four palette stops, drifted per bloom by the site's
+## hue. Stems clear the grass carpet and the bloom disc is 22-36 cm wide, so
+## a patch reads from the third-person camera. Paint only; never harvested.
 func _batch_wildflower_details(list: Array, node: Node3D) -> void:
 	var stem_xf: Array = []
 	var stem_col: Array = []
@@ -1857,11 +1960,11 @@ func _batch_wildflower_details(list: Array, node: Node3D) -> void:
 			var off: Vector3 = frame.x * (cos(a) * rad) + frame.z * (sin(a) * rad)
 			var sh: float = stem_h * (0.72 + 0.36 * fposmod(float(k) * 0.37 + hue, 1.0))
 			var foot: Vector3 = base + off
-			stem_xf.append(Transform3D(_y_scaled_basis(up, 0.014, sh, 0.014), foot + up * (sh * 0.5)))
+			stem_xf.append(Transform3D(_y_scaled_basis(up, 0.022, sh, 0.022), foot + up * (sh * 0.5)))
 			stem_col.append(Color(0.20 + 0.06 * hue, 0.36 + 0.08 * hue, 0.16))
-			var hr: float = 0.055 + 0.035 * fposmod(float(k) * 0.47 + hue, 1.0)
-			head_xf.append(Transform3D(frame.scaled(Vector3(hr, hr * 1.15, hr)), foot + up * (sh + hr * 0.4)))
-			head_col.append(petal.lerp(Color(0.98, 0.94, 0.72), 0.18 * fposmod(float(k) * 0.29, 1.0)))
+			var hr: float = wildflower_head_radius(fposmod(float(k) * 0.47 + hue, 1.0))
+			head_xf.append(Transform3D(frame.scaled(Vector3(hr, hr * 0.72, hr)), foot + up * (sh + hr * 0.30)))
+			head_col.append(petal.lerp(Color(1.0, 0.97, 0.80), 0.18 * fposmod(float(k) * 0.29, 1.0)))
 	_batch_mmi("WildflowerStem", _unit_cyl(), _wildflower_material(), stem_xf, stem_col, node)
 	_batch_mmi("Wildflower", _shared_stone_mesh(), _wildflower_material(), head_xf, head_col, node)
 
@@ -1919,25 +2022,50 @@ func _panscrub_col(d: Dictionary) -> Color:
 	return Color(0.42 + 0.16 * tint, 0.44 + 0.12 * tint, 0.28 + 0.10 * (1.0 - tint))
 
 
-## Lichen: crusty pale sage drifting toward warm ochre stonecrop.
+## Lichen (round 14): crusty pale sage drifting toward warm ochre stonecrop.
 func _lichen_col(d: Dictionary) -> Color:
 	var tint: float = float(d.get("tint", 0.5))
-	return Color(0.56 + 0.14 * tint, 0.58 + 0.10 * (1.0 - tint), 0.40 + 0.10 * tint)
+	return Color(0.66 + 0.16 * tint, 0.68 + 0.10 * (1.0 - tint), 0.40 + 0.12 * tint)
+
+
+## The lichen pad paint (pure, static so a headless test can pin it): the
+## site's sage-gold crust leaning toward warm ochre by the pad's own tone.
+static func lichen_pad_col(tint: float, tone: float) -> Color:
+	var sage := Color(0.66 + 0.16 * tint, 0.68 + 0.10 * (1.0 - tint), 0.40 + 0.12 * tint)
+	return sage.lerp(Color(0.88, 0.74, 0.30), 0.25 + 0.35 * clampf(tone, 0.0, 1.0))
+
+
+## The lichen crest paint (pure, static): pale ivory-yellow to bright amber
+## ochre, so the upright stonecrop separates from grass, soil and snow alike.
+static func lichen_crest_col(tone: float) -> Color:
+	return Color(0.90, 0.88, 0.62).lerp(Color(0.95, 0.62, 0.18), clampf(tone, 0.0, 1.0))
+
+
+## The lichen crest height in metres (pure, static): r_l 0.55-1.05 with tone
+## 0..1 gives 0.28-0.89 m -- taller than the 0.55 m grass sway band top.
+static func lichen_crest_height(rl: float, tone: float) -> float:
+	return rl * (0.50 + 0.35 * clampf(tone, 0.0, 1.0))
 
 
 ## The four wildflower petal stops (sun gold, dusk violet, ember red, snow
 ## white). Four distinct hues so a patch reads as a mixed meadow, not one
 ## repeated stamp; the site's hue drifts value and saturation around its stop.
 func _wildflower_palette() -> Array:
-	return [Color(0.96, 0.82, 0.30), Color(0.66, 0.48, 0.88),
-			Color(0.90, 0.36, 0.34), Color(0.94, 0.94, 0.90)]
+	return [Color(1.0, 0.82, 0.20), Color(0.68, 0.42, 0.96),
+			Color(0.96, 0.30, 0.28), Color(0.98, 0.97, 0.92)]
+
+
+## Bloom-disc radius in metres (pure, static): 0.14-0.22 m, a 28-44 cm disc
+## that reads from the third-person camera.
+static func wildflower_head_radius(hue_k: float) -> float:
+	return 0.14 + 0.08 * clampf(hue_k, 0.0, 1.0)
 
 
 ## The wildflower bloom paint (pure, static so a headless test can pin it):
 ## the site's palette stop drifted in value/saturation by the site hue.
 static func _wildflower_bloom_col(pal_idx: int, hue: float) -> Color:
-	var pal: Array = [Color(0.96, 0.82, 0.30), Color(0.66, 0.48, 0.88),
-			Color(0.90, 0.36, 0.34), Color(0.94, 0.94, 0.90)]
+	var pal: Array = [Color(1.0, 0.82, 0.20), Color(0.68, 0.42, 0.96),
+			Color(0.96, 0.30, 0.28), Color(0.98, 0.97, 0.92)]
 	var bloom: Color = pal[posmod(pal_idx, pal.size())]
 	return Color.from_hsv(fposmod(bloom.h + (hue - 0.5) * 0.05, 1.0),
 		clampf(bloom.s * (0.85 + 0.30 * hue), 0.0, 1.0),
@@ -2336,7 +2464,7 @@ func _panscrub_material() -> ShaderMaterial:
 
 
 func _lichen_material() -> ShaderMaterial:
-	return _foliage_material("lichen_mat", Color.WHITE, 0.012, 0.0, 0.25, 0.10, 0.90, 2.6)
+	return _foliage_material("lichen_mat", Color.WHITE, 0.020, 0.0, 0.65, 0.14, 0.90, 2.6)
 
 
 func _marisco_material() -> ShaderMaterial:
@@ -2344,7 +2472,7 @@ func _marisco_material() -> ShaderMaterial:
 
 
 func _wildflower_material() -> ShaderMaterial:
-	return _foliage_material("wildflower_mat", Color.WHITE, 0.045, 0.0, 0.45, 0.26, 1.65, 5.1)
+	return _foliage_material("wildflower_mat", Color.WHITE, 0.060, 0.0, 0.85, 0.34, 1.65, 5.1)
 
 
 ## The grass carpet's material: the foliage wind shader (cull_disabled lives

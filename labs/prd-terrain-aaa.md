@@ -399,6 +399,48 @@ fixes:
   marisco (shore), pan scrub (Pans), wildflower (grassland; the chunk's
   centre was 256 m away and the fix made it render), lichen (tundra).
 
+## Round 14 - lichen and wildflower read at third-person distance
+
+Round 13's lichen and wildflowers rendered but barely read from the
+gameplay camera in the 1280x720 preview: the detail ladder gave each of
+these two kinds about one site per depth-6 chunk (~350 m cell), and a
+round-12 site was ~0.6 m across (lichen pads 0.08-0.26 m, blooms 0.055-0.09 m).
+Changes:
+- **scale**: lichen colony `r_l` 0.55-1.05 m with 5-8 pads (pad radius
+  0.23-0.67 m) and upright stonecrop crests `lichen_crest_height(rl, tone)`
+  = rl * (0.50 + 0.35 * tone) -> 0.28-0.89 m tall; wildflower patch
+  `patch_r` 0.65-1.25 m, `stem_h` 0.55-1.05 m (clears the 0.55 m grass
+  band), 6-9 blooms, head radius `wildflower_head_radius` 0.14-0.22 m
+  (28-44 cm discs). `_append_flora_record` is the one owner for the ladder
+  and drift record params.
+- **paint**: lichen crests run pale ivory-yellow to bright amber ochre
+  (`lichen_crest_col`), pads sage-gold toward ochre (`lichen_pad_col`);
+  wildflower stops are brighter (`_wildflower_bloom_col`). Both stay >= 0.25
+  separated (luminance or channel delta) from grass, tundra soil and snow.
+- **drift pass**: `_derive_flora_drift` scatters 5500 lichen colonies/km2
+  (tundra, steppe, alpine) and 8500 wildflower patches/km2 (grassland,
+  savanna, alpine meadow), seeded per chunk (world seed only), batched in the
+  near chunk's existing MultiMesh per kind. The gate probes the cell centre
+  plus four quadrants, so a border cell whose centre is another biome keeps
+  its drift.
+- **snow law**: alpine is snow-covered everywhere (`snow_cover >= 0.5`), so
+  the snow-buried refusal for the detail family refused EVERY alpine detail
+  -- lichen included. Lichen is now the one detail allowed to stand on snow
+  (`refusal == "snow"`); road, settlement and structure refusals still hold
+  and every other detail (including wildflowers) stays buried.
+- **ladder shares**: tundra/steppe/alpine lichen 20% -> 30% of detail sites;
+  grassland wildflower 8% -> 13%; savanna/alpine meadow 8% -> 14%.
+- **gates**: new `test_prop_flora_read` (20 checks: scales, paint contrast,
+  drift counts/legality/determinism, border cell, snow law, ladder shares);
+  `test_prop_flora_round12` record ranges updated; `diag_detail_kinds`
+  names the round-12 kinds.
+- **1280x720 captures** (`game/captures/agent/`, third-person, engine `see`):
+  tundra `see_see_b2_r15e_tundraHi_SE_view_017` / `_close_018` (pale gold
+  lichen across the plain), steppe `see_see_b2_r15b_steppe_view_003` /
+  `_down_004`, meadow `see_see_b2_r15d_meadow_S_view_001` / `_close_002`
+  (lilac/white/gold flower drifts), alpine
+  `see_see_b2_r15d_alpine_ENE_view_011` / `_close_012` (gold lichen on snow).
+
 ## 4. Lane ownership (no lane edits another lane's files)
 
 | lane | owns | does not touch |
