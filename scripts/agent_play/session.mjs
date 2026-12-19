@@ -500,6 +500,7 @@ async function command(cmd) {
 		const res = await act('look', { yaw: deg * Math.PI / 180 * 1000, pitch: 0 });
 		return { ...res, deg };
 	}
+	if (t === 'goto' || t === 'go_to') return act('go_to', cmd.args && typeof cmd.args === 'object' ? cmd.args : {});
 	if (t === 'approach') return approach(cmd);
 	if (t === 'move') {
 		const dir = cmd.dir || 'forward';

@@ -27,6 +27,9 @@
 //                                                answer says where it landed, so
 //                                                "already at the end" is not a
 //                                                silent no-op.
+//   play goto <kind> <value> [--stand M] [--player ID]
+//                                                place the body on a mark without walking
+//                                                (kind: at|gateway|zone|room|waypoint|npc|handle|mark)
 //   play approach <label> [--slot N] [--reach M]  walk until skill N is in reach,
 //                                                reading the game's own refusal
 //                                                for the distance. N is the
@@ -85,7 +88,7 @@ const DIR_WORDS = {
 	right: 'right', strafe_right: 'right',
 };
 const COMMANDS = ['start', 'look', 'observe', 'read', 'status', 'events', 'wait', 'act',
-	'click', 'scroll', 'fps', 'move', 'halt', 'turn', 'approach', 'shot', 'quit', 'stop', 'help'];
+	'click', 'scroll', 'fps', 'move', 'halt', 'turn', 'goto', 'approach', 'shot', 'quit', 'stop', 'help'];
 
 // The stopping words first: that is the command a caller gets wrong.
 const MOVE_HELP = HALT_WORDS.concat(Object.keys(DIR_WORDS)).join(', ');
@@ -133,6 +136,32 @@ function planFor(name, pos) {
 			return { refusal: `turn needs a non-zero angle in degrees (got '${pos[0] === undefined ? '' : pos[0]}')` };
 		}
 		return { payload: { cmd: 'turn', deg } };
+	}
+	if (name === 'goto' || name === 'go_to') {
+		const kind = (pos[0] || '').toLowerCase();
+		const value = pos.slice(1).join(' ');
+		const kinds = ['at', 'gateway', 'zone', 'room', 'waypoint', 'npc', 'handle', 'mark'];
+		if (!kinds.includes(kind)) {
+			return { refusal: `goto needs a mark kind (${kinds.join(', ')}) and a value (got '${pos[0] || ''}')` };
+		}
+		if (!value) return { refusal: `goto ${kind} needs a value` };
+		let markValue = value;
+		if (kind === 'at') {
+			const parts = value.split(',').map((n) => Number(n.trim()));
+			if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) {
+				return { refusal: `goto at needs x,y,z in metres (got '${value}')` };
+			}
+			markValue = { x: parts[0], y: parts[1], z: parts[2] };
+		}
+		const args = { [kind]: markValue };
+		const stand = flag('stand', null);
+		if (stand !== null) {
+			if (!Number.isFinite(Number(stand)) || Number(stand) < 0) return { refusal: `goto --stand needs a non-negative number (got '${stand}')` };
+			args.stand = Number(stand);
+		}
+		const player = flag('player', null);
+		if (player !== null) args.player = player;
+		return { payload: { cmd: 'goto', args } };
 	}
 	if (name === 'approach') {
 		return { payload: {
@@ -313,6 +342,13 @@ function printLook(s) {
 	if (shown === 'halt' && res.ok && !JSON_OUT) { console.log('yes: stopped'); return; }
 	if (shown === 'turn' && res.ok && !JSON_OUT) {
 		console.log(`yes: turned ${res.deg} deg (the door applied ${Number(res.yaw_deg || 0).toFixed(2)} deg)`);
+		return;
+	}
+	if ((shown === 'goto' || shown === 'go_to') && !JSON_OUT) {
+		if (res.ok !== true) { print(res); return; }
+		const p = res.position || {};
+		const xyz = [p.x, p.y, p.z].map((n) => Number(n || 0).toFixed(2)).join(', ');
+		console.log(`yes: placed at ${xyz} (${res.zone_id || 'no zone'}) [${res.kind || 'mark'}: ${res.target || ''}]`);
 		return;
 	}
 	if (shown === 'approach' && !JSON_OUT) {

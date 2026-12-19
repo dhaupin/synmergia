@@ -31,6 +31,10 @@ extends Node
 ## The gate list lives on the coordinator (ONE implementation, two callers):
 ## a verb gated for the queue is gated for the act path (N35).
 const AgentCoordinatorScript := preload("res://core/services/agent_coordinator.gd")
+## The one mark resolver: walk_to aims at it and go_to places a body on it, so
+## both verbs know the same gates, zones, rooms, waypoints, NPCs and points.
+const WaypointMarks = preload("res://core/world/waypoint_marks.gd")
+const SeatLawRef = preload("res://core/world/seat_law.gd")
 
 const RING_MAX := 200
 const DEFAULT_WAIT_MS := 8000
@@ -797,7 +801,7 @@ func _target_identity() -> Array:
 ## dungeon: `walk_to {handle: "world:entity_45"}` answered "unknown principal
 ## 'world:entity_45' (no live agent body)", so the one walk verb could never
 ## aim at a body the caller named by handle.
-const VERB_OWNED_ARGS := {"walk_to": ["handle"]}
+const VERB_OWNED_ARGS := {"walk_to": ["handle"], "go_to": ["handle"]}
 
 ## The principal a call is for: an explicit `principal`/`handle`/`body` arg,
 ## else "". "" means the LOCAL seat -- the human's own body -- which is what
@@ -864,6 +868,8 @@ func _act_verb(verb: String, args: Dictionary, principal: String = "") -> Dictio
 			return _verb_interact(player)
 		"walk_to":
 			return _verb_walk_to(args, player)
+		"go_to":
+			return _verb_go_to(args, player)
 		"level_to":
 			return _verb_level_to(args, player)
 		"grant":
@@ -1122,69 +1128,14 @@ func _verb_walk_to(args: Dictionary, body: Node) -> Dictionary:
 	_walks.append(job)
 	return {"__parked": true}
 
-## Where to walk, from one of three named things -- never a guess. `npc` is an
+## Where to walk, from one of the named marks -- never a guess. `npc` is an
 ## NPCData id (the same id a quest targets); `handle` is a `world:` handle; `at`
-## is a point. An unknown id is a REFUSAL by name, because a walk to nothing
-## would time out and blame the world.
+## is a point; `gateway`, `zone`, `room`, `waypoint` and `mark` resolve through
+## WaypointMarks, the SAME vocabulary `go_to` places a body on. An unknown id
+## is a REFUSAL by name, because a walk to nothing would time out and blame
+## the world.
 func _walk_point(args: Dictionary, body: Node) -> Dictionary:
-	if args.has("at"):
-		var raw = args["at"]
-		if raw is Vector3:
-			return {"ok": true, "point": raw, "label": "the point %.1f, %.1f, %.1f" % [raw.x, raw.y, raw.z]}
-		if raw is Dictionary and raw.has("x") and raw.has("y") and raw.has("z"):
-			var p := Vector3(float(raw["x"]), float(raw["y"]), float(raw["z"]))
-			return {"ok": true, "point": p, "label": "the point %.1f, %.1f, %.1f" % [p.x, p.y, p.z]}
-		return {"ok": false, "reason": "'at' must be {x, y, z} (or a Vector3): got %s" % str(raw)}
-	var want: String = ""
-	var by_npc: bool = false
-	if args.has("npc"):
-		want = String(args["npc"]).strip_edges()
-		by_npc = true
-	elif args.has("handle"):
-		want = String(args["handle"]).strip_edges().trim_prefix("world:")
-	if want == "":
-		return {"ok": false, "reason": "walk_to needs one of 'npc' (an NPCData id), 'handle' (a world: handle) or 'at' ({x, y, z})"}
-	var es := get_node_or_null("/root/EntityService")
-	if es == null:
-		return {"ok": false, "reason": "no EntityService: there are no bodies to walk to"}
-	var here: Vector3 = (body as Node3D).global_position
-	var best: Node3D = null
-	var best_d: float = INF
-	if not by_npc:
-		var one = es.get_entity(want) if es.has_method("get_entity") else null
-		if one is Node3D:
-			best = one as Node3D
-	else:
-		var roster: Array = es.get_all_npcs() if es.has_method("get_all_npcs") else []
-		for e in roster:
-			if not (e is Node3D) or not is_instance_valid(e):
-				continue
-			if not _is_npc_id(e, want):
-				continue
-			var d: float = (e as Node3D).global_position.distance_to(here)
-			if d < best_d:
-				best_d = d
-				best = e as Node3D
-	if best == null:
-		var what: String = "NPC '%s'" % want if by_npc else "world handle '%s'" % want
-		return {"ok": false, "reason": "no live body answers %s, so walk_to has nothing to aim at" % what}
-	return {"ok": true, "point": best.global_position, "label": want}
-
-## An NPC body answers to its NPCData id, its entity id and its display name --
-## the three ids the rest of the game calls it by. One place, so the walk and
-## the wire never disagree about who a body is.
-func _is_npc_id(npc: Node, want: String) -> bool:
-	if "entity_id" in npc and String(npc.entity_id) == want:
-		return true
-	if "npc_id" in npc and String(npc.npc_id) == want:
-		return true
-	if "npc_data" in npc and npc.npc_data != null:
-		var data = npc.npc_data
-		if "id" in data and String(data.id) == want:
-			return true
-		if "display_name" in data and String(data.display_name).to_lower() == want.to_lower():
-			return true
-	return false
+	return WaypointMarks.resolve(args, body)
 
 ## A held walk, ticked on the render clock like `wait_for`. One step is: aim
 ## (the body's own bearing, or the bounded side-step while a detour is armed),
@@ -1329,6 +1280,143 @@ func _walk_end(job: Dictionary) -> void:
 		body.set_virtual_input(Vector2.ZERO, false)
 	if not bool(job.get("was_virtual", false)) and body.has_method("clear_virtual_input"):
 		body.clear_virtual_input()
+
+## A walk that is still running for a body `go_to` places is superseded: release
+## the stick and answer the parked caller, so nobody waits for an arrival the
+## body will never walk to.
+func _cancel_walks_for(body: Node) -> void:
+	if _walks.is_empty():
+		return
+	var keep: Array = []
+	for job in _walks:
+		if job.get("body") == body:
+			_walk_end(job)
+			_respond(int(job["id"]), {
+				"ok": false, "arrived": false, "target": job.get("label", ""),
+				"reason": "walk_to was replaced by go_to (the body was placed at a mark)",
+			})
+		else:
+			keep.append(job)
+	_walks = keep
+
+
+# -- go_to ------------------------------------------------------------------
+
+## GO-TO: place a body on a mark without walking it there.
+##
+## Tests and runners do not need to walk the world to a gate, a zone or a
+## banker; only a walking/running/jumping/sliding/following/party test does.
+## `go_to` takes the SAME mark vocabulary `walk_to` aims at (WaypointMarks: at,
+## gateway, zone, room, waypoint, npc, handle, mark), moves the body there once,
+## seats it on the ground it lands on (SeatLaw), stands it in the destination
+## zone through the ZoneManager door, and answers where the body really landed.
+## An unknown mark, a closed zone gate or a dead room is refused BY NAME.
+func _verb_go_to(args: Dictionary, body: Node) -> Dictionary:
+	if body == null or not is_instance_valid(body) or not (body is Node3D):
+		return {"ok": false, "reason": "go_to needs a live body (none in this seat)"}
+	var found: Dictionary = WaypointMarks.resolve(args, body)
+	if not bool(found.get("ok", false)):
+		return found
+	var kind: String = str(found.get("kind", ""))
+	var mark_point: Vector3 = found["point"]
+	var default_stand: float = WaypointMarks.STAND_M if kind in ["npc", "entity"] else 0.0
+	var stand: float = maxf(0.0, float(args.get("stand", default_stand)))
+	var point: Vector3 = mark_point
+	if stand > 0.0:
+		point = WaypointMarks.stand_off_point(mark_point, body as Node3D, stand)
+	var zm := get_node_or_null("/root/ZoneManager")
+	var room_id: String = str(found.get("room_id", ""))
+	var zone_id: String = str(found.get("zone_id", ""))
+	if room_id == "" and zone_id != "" and zm != null and zm.has_method("is_room_id") \
+			and bool(zm.call("is_room_id", zone_id)):
+		room_id = zone_id
+		zone_id = ""
+	var zone = null
+	if room_id == "":
+		if zone_id == "" and zm != null and zm.has_method("zone_at_position"):
+			var guessed = zm.call("zone_at_position", point, body)
+			if guessed != null and "id" in guessed:
+				zone_id = str(guessed.id)
+		if zone_id != "":
+			if zm == null:
+				return {"ok": false, "reason": "go_to cannot sync zone '%s': no ZoneManager" % zone_id}
+			zone = zm.get_zone(zone_id)
+			if zone == null and zm.has_method("load_zones"):
+				zm.load_zones()
+				zone = zm.get_zone(zone_id)
+			if zone == null:
+				return {"ok": false, "reason": "go_to: zone '%s' is not loaded" % zone_id}
+			if zone.has_method("can_enter") and not bool(zone.can_enter(body)):
+				return {"ok": false, "reason": "go_to refused: zone '%s' does not allow this body to enter (its entry gate says no)" % zone_id}
+	else:
+		if zm == null or not zm.has_method("seat_in_instance"):
+			return {"ok": false, "reason": "go_to cannot enter room '%s': no ZoneManager seat door" % room_id}
+		if not bool(zm.call("is_room_id", room_id)):
+			return {"ok": false, "reason": "go_to: room '%s' is not live" % room_id}
+	# Stop any walk and movement on the body before it is placed.
+	_cancel_walks_for(body)
+	if body.has_method("has_virtual_input") and bool(body.has_virtual_input()) and body.has_method("set_virtual_input"):
+		body.set_virtual_input(Vector2.ZERO, false)
+	else:
+		_release_moves()
+	if "velocity" in body:
+		body.set("velocity", Vector3.ZERO)
+	var pid: String = str(body.entity_id) if "entity_id" in body else ""
+	if pid != "":
+		var locks := get_node_or_null("/root/PlayerLockService")
+		if locks != null and locks.has_method("cancel_on_teleport"):
+			locks.cancel_on_teleport(pid)
+		var follow := get_node_or_null("/root/FollowService")
+		if follow != null and follow.has_method("cancel_all_for_player"):
+			follow.cancel_all_for_player(pid)
+	var from: Vector3 = (body as Node3D).global_position
+	if room_id != "":
+		var seated: bool = bool(zm.call("seat_in_instance", body, room_id, point))
+		if not seated:
+			return {"ok": false, "reason": "go_to: room '%s' refused to seat the body" % room_id}
+		if "up_direction" in body:
+			body.set("up_direction", Vector3.UP)
+		if not SeatLawRef.stand(body as Node3D, Vector3.UP):
+			SeatLawRef.face(body as Node3D, Vector3.FORWARD, Vector3.UP)
+	else:
+		(body as Node3D).global_position = point
+		var up: Vector3 = SeatLawRef.planet_up(body as Node3D) if SeatLawRef.planet_owner(body) != null else Vector3.UP
+		if "up_direction" in body:
+			body.set("up_direction", up)
+		if not SeatLawRef.stand(body as Node3D, up):
+			SeatLawRef.face(body as Node3D, Vector3.FORWARD, up)
+		if zone != null and zm != null and str(zm.call("get_entity_zone_id", body)) != zone_id:
+			if not bool(zm.call("entity_enter_zone", body, zone)):
+				return {
+					"ok": false,
+					"reason": "go_to refused by zone '%s' after placement" % zone_id,
+					"position": _vec_block((body as Node3D).global_position),
+				}
+	# A body placed in front of a live NPC or entity faces it, so a test can
+	# interact without a separate look turn.
+	if kind in ["npc", "entity"] and body.has_method("facing_yaw") and "look_yaw" in body:
+		var toward: Vector3 = mark_point - (body as Node3D).global_position
+		if toward.length_squared() > 0.0001:
+			var aim_up: Vector3 = Vector3.UP
+			if body.has_method("planet_up"):
+				aim_up = body.call("planet_up")
+			elif "up_direction" in body:
+				aim_up = body.get("up_direction")
+			body.set("look_yaw", float(body.facing_yaw(aim_up, toward)))
+	var to: Vector3 = (body as Node3D).global_position
+	var now_zone: String = zone_id
+	if zm != null and zm.has_method("get_entity_zone_id"):
+		now_zone = str(zm.call("get_entity_zone_id", body))
+	return {
+		"ok": true, "reason": "", "kind": kind, "target": str(found.get("label", "")),
+		"from": _vec_block(from), "position": _vec_block(to),
+		"distance_m": snappedf(from.distance_to(to), 0.01),
+		"zone_id": now_zone, "room_id": room_id,
+	}
+
+
+func _vec_block(v: Vector3) -> Dictionary:
+	return {"x": v.x, "y": v.y, "z": v.z}
 
 ## One-shot actions (jump / crouch / dodge / dismount). An agent body owns
 ## its own queue, so its jump cannot leak into the human body through the

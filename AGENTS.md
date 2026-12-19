@@ -98,10 +98,23 @@ BODY's own `facing_yaw`, holds the body's own stick, and ANSWERS ON ARRIVAL --
 inside a bounded budget. Every ending releases the stick AND restores the input
 source, so a human body reads its keyboard again.
 
-The old walking gates (`test_walk_stall`, `test_agent_walk_to`) were removed
-before the world reseed. Walking is not a CI gate: a test should place the body
-on the mark instead of walking it across the world. The browser client reaches
-the same `walk_to` verb through `SynmergiaAgent.submit`/`poll`/`drop`.
+**A test PLACES a body with `go_to` -- walking is only for movement tests.**
+`go_to` answers at once and takes the SAME mark vocabulary as `walk_to`
+(`core/world/waypoint_marks.gd`): `at` `{x,y,z}`, `gateway` (a `waypoint_*`
+gate pin), `zone`, `room` (a live room id), `waypoint` (a saved
+WaypointService waypoint by name/id), `npc`, `handle` (`world:` id), or `mark`
+(a name tried as gateway, zone, room, waypoint, NPC, entity). It places the
+body on the mark's own ground through the spawn law, seats it upright on its
+radial (`SeatLaw`), stands it in the destination zone through `ZoneManager`,
+and cancels any walk or follow first. A walking/running/jumping/sliding/
+following/party test still moves the body for real; every other test calls
+`go_to` (or `WaypointMarks.resolve`) instead of walking the world.
+`test_agent_go_to.gd` pins the mark law (zone, gateway, point, NPC, saved
+waypoint and named refusals).
+
+Walking is not a CI gate: a test places the body on the mark instead of walking
+it across the world. The browser client reaches `walk_to` and `go_to` through
+`SynmergiaAgent.submit`/`poll`/`drop` (or `play goto` on the rig).
 
 **1. Headless -- fast, honest, blind.**
 

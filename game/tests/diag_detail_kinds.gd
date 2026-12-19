@@ -32,6 +32,8 @@ const KIND_NAMES := {
 	PropLayer.KIND_FERN: "fern", PropLayer.KIND_LOG: "log",
 	PropLayer.KIND_REED: "reed", PropLayer.KIND_STUMP: "stump",
 	PropLayer.KIND_BERRY: "berry", PropLayer.KIND_TALLGRASS: "tallgrass",
+	PropLayer.KIND_PANSCRUB: "panscrub", PropLayer.KIND_LICHEN: "lichen",
+	PropLayer.KIND_MARISCO: "marisco", PropLayer.KIND_WILDFLOWER: "wildflower",
 }
 const FacePatches = preload("res://core/frame/math/icosahedral_faces.gd")
 const PropChunk = preload("res://core/frame/geometry/prop_chunk.gd")
@@ -100,7 +102,9 @@ func _run() -> void:
 ## are never materialized" and was only a census blind spot.
 	var holder_prefixes := ["Flower", "Bush", "Mushroom", "Cattail", "Ore", "Mycelium", "Tufts",
 		"Stones", "Grass", "FarDetail", "FarTrunks", "FarCanopies", "Rocks", "Boulder", "Tree",
-		"BerryBush", "Berries", "TallGrass", "SeedHeads"]
+		"BerryBush", "Berries", "TallGrass", "SeedHeads",
+		"PanScrub", "PanCrystal", "Lichen", "LichenCrest", "Marisco", "MariscoHead",
+		"Wildflower", "WildflowerStem"]
 	var audit := {"checked": 0, "worst_below": -9999.0, "worst_above": -9999.0, "bad": 0}
 	# --- 1) built chunks: fresh-derive kinds + built-node census -------
 	var built: Array = pl._built.keys() if pl != null else []
