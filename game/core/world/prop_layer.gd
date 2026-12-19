@@ -436,11 +436,10 @@ func _advance_build(viewer_dir: Vector3) -> void:
 ## ground loses its flowers. Queued (not rebuilt inline) so the emission stays
 ## inside the build budget.
 func _queue_promotions(viewer_dir: Vector3) -> void:
-	var ang_near: float = NEAR_RADIUS_M / maxf(radius_m, 1.0)
 	for k in _built.keys():
 		if bool(_near_flags.get(k, true)) or _promote_queue.has(k):
 			continue
-		if PropChunk.chunk_center_dir(k, chunk_depth).angle_to(viewer_dir) <= ang_near:
+		if _chunk_is_near(k, viewer_dir):
 			_promote_queue.append(k)
 	# Nearest first, like the build queue: the chunk under the player's feet
 	# is the one whose colliders matter this second.
@@ -449,6 +448,14 @@ func _queue_promotions(viewer_dir: Vector3) -> void:
 
 
 ## Build one chunk's scene node (near nodes or far batch) and cache it.
+## True when the viewer stands within NEAR_RADIUS_M of the chunk's BOUNDS
+## (0 inside the cell). Measured to the cell edge, never its centre: a
+## depth-6 cell is ~350 m wide, so a centre test drops near-field cover
+## (flowers, lichen, reeds, trunk colliders) in the chunk the player is in.
+func _chunk_is_near(key: int, viewer_dir: Vector3) -> bool:
+	return PropChunk.chunk_edge_dist_m(viewer_dir, key, radius_m, chunk_depth) <= NEAR_RADIUS_M
+
+
 func _build_chunk(key: int, viewer_dir: Vector3) -> void:
 	var data: Dictionary = _derive_chunk(key)
 	var rocks: Array = []
@@ -456,7 +463,7 @@ func _build_chunk(key: int, viewer_dir: Vector3) -> void:
 	node.name = "PropChunk_%d" % key
 	_root.add_child(node)
 	var center: Vector3 = PropChunk.chunk_center_dir(key, chunk_depth)
-	var near: bool = center.angle_to(viewer_dir) * radius_m <= NEAR_RADIUS_M
+	var near: bool = _chunk_is_near(key, viewer_dir)
 	_near_flags[key] = near
 	if near:
 		# DETAILS ARE BATCHED NEAR TOO (the batch law): a detail prop has no

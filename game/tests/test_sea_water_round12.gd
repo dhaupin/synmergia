@@ -84,6 +84,9 @@ func _run() -> void:
 		src.contains("varying float v_crest;") and src.contains("u_whitecap")
 		and src.contains("smoothstep(0.32, 0.88, v_crest)")
 		and src.contains("u_local_sheet > 0.5 ? 1.0 : 0.0"))
+	_check("local sheets fade at the very shallow end (soft shoreline)",
+		src.contains("float shore_fade = u_local_sheet > 0.5 ? smoothstep(0.0, 0.08, d) : 1.0;")
+		and src.contains("mix(u_alpha, 1.0, foam * 0.6) * shore_fade"))
 	_check("glint carries a warm colour fringe",
 		src.contains("float fringe =") and src.contains("mix(shoal_color.rgb, sun_color.rgb"))
 	_check("swell and ripples share the wind heading u_wave_dir",

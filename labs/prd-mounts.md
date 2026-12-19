@@ -398,7 +398,7 @@ production caller).
   ([U]) beside the hotkey -- R46 bound U but keyboardless players
   had no door at all. MainMenuBar -> MenuManager "mounts" -> the
   stable panel, the same funnel every panel rides.
-- **The journey probe** (probe_mount_journey.js): guest -> world ->
+- **The journey probe** (probe_mount_journey.js, retired -- the label journey now runs through `scripts/agent_play/play.mjs`): guest -> world ->
   menu -> stable -> BUY the starter -> summon -> gallop -> air-tap
   demount, acting ONLY through the a11y stream and verified by
   RideService's NEW audit trio (mount purchased/summoned/dismissed

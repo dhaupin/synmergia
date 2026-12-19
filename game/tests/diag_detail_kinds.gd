@@ -134,8 +134,7 @@ func _run() -> void:
 		if chunk == null or not is_instance_valid(chunk):
 			continue
 		# Audit only the near chunks (real nodes): the interior the player stands on.
-		var center: Vector3 = PropChunk.chunk_center_dir(k, depth)
-		if center.angle_to(viewer_dir) * r > pl.NEAR_RADIUS_M:
+		if PropChunk.chunk_edge_dist_m(viewer_dir, k, r, depth) > pl.NEAR_RADIUS_M:
 			continue
 		for ch in chunk.get_children():
 			var nm: String = String(ch.name)
