@@ -67,6 +67,26 @@ const KIND_LICHEN: int = 17
 const KIND_MARISCO: int = 18
 const KIND_WILDFLOWER: int = 19
 
+## Round-14 lichen and wildflower DRIFT tuning (sites per km2). The detail
+## ladder gives these two kinds about one site per depth-6 chunk, and a
+## round-12 site was ~0.6 m across -- 2-3 px from the third-person camera.
+## The drift pass scatters larger colonies at a field density so a tundra,
+## steppe, alpine or meadow drift reads at gameplay distance (one MultiMesh
+## per kind per chunk; decorative only, never harvested).
+const LICHEN_DRIFT_KM2: float = 5500.0
+const WILDFLOWER_DRIFT_KM2: float = 8500.0
+
+## The drift pass samples terrain per colony (~0.2 ms each; ~100 ms for a
+## full chunk), so the streaming build derives it in TIME SLICES inside the
+## frame budget instead of inside one `_build_chunk` (probe_clipmap G5: a
+## per-tick hitch under 40 ms). The candidate loop is the same one-owner loop
+## either way; a slice saves the RNG object state, so the records are
+## identical to the synchronous pass.
+const DRIFT_SLICE_MS: int = 4
+const PREFETCH_DRIFT_MS: int = 2
+const _DRIFT_READY_CAP: int = 64
+const _DRIFT_STAGE_CAP: int = 4
+
 ## The DEEP family (the Sundered Sea's kelp/pearl gardens): a per-bed
 ## cluster, not a scattered point. Owned by the world's provider
 ## (`deep_beds()`), grown here so the RENDERER no longer owns the garden.
@@ -304,6 +324,12 @@ var _prefetch_viewer_id: String = ""
 var _prefetched: Dictionary = {}   # diagnostic: cells warmed this session (bounded)
 const _PREFETCH_LOG_CAP: int = 512
 
+# Staged flora drift (round 14): `_drift_stage[key]` is a drift pass paused
+# mid-loop inside the frame budget, `_drift_ready[key]` is its finished
+# record list waiting for `_derive_chunk` to consume it.
+var _drift_stage: Dictionary = {}
+var _drift_ready: Dictionary = {}
+
 
 func configure(p_provider, p_radius: float, p_parent: Node3D, p_depth: int = PropChunk.DEFAULT_DEPTH) -> void:
 	provider = p_provider
@@ -345,7 +371,10 @@ func current_chunk_key() -> int:
 
 ## One prefetch step: observe the viewer's cell, then derive (cache) the
 ## top predicted cell so the build queue has nothing to do on arrival.
-func _prefetch_step(viewer_dir: Vector3) -> void:
+## `budget_ms` bounds the staged drift work spent warming the target this
+## tick; the streaming path passes PREFETCH_DRIFT_MS (the warm completes on
+## a later step), a probe/test passes a large budget to warm in one call.
+func _prefetch_step(viewer_dir: Vector3, budget_ms: float = float(PREFETCH_DRIFT_MS)) -> void:
 	var key: int = PropChunk.chunk_for_dir(viewer_dir, chunk_depth)
 	_markov.observe(_prefetch_viewer_id, key, chunk_depth)
 	var preds: Array = _markov.predict_next(_prefetch_viewer_id)
@@ -360,6 +389,10 @@ func _prefetch_step(viewer_dir: Vector3) -> void:
 	if PropChunk.chunk_center_dir(target, chunk_depth).angle_to(viewer_dir) > ang_load:
 		return
 	if not _cache.has(target):
+		# Stage the drift inside the budget; warm the cell only when ready.
+		if not _drift_ready.has(target):
+			if not _drift_step(target, Time.get_ticks_usec() + int(budget_ms * 1000.0)):
+				return
 		_derive_chunk(target)          # pure: fills the LRU, no scene nodes
 		_prefetched[target] = true
 		# Keep the diagnostic log bounded; drop the oldest entry.
@@ -407,9 +440,13 @@ func update(viewer_pos: Vector3) -> void:
 	_update_grass_band(dir)
 
 
-## Build queued chunks within the frame budget, near first.
+## Build queued chunks within the frame budget, near first. Round 14: the
+## front chunk's flora DRIFT is derived in slices inside the same budget
+## (DRIFT_SLICE_MS) before the chunk is built, so a chunk derive never
+## lands its ~100 ms drift scan in one tick.
 func _advance_build(viewer_dir: Vector3) -> void:
 	var t0: int = Time.get_ticks_msec()
+	var deadline_us: int = Time.get_ticks_usec() + DRIFT_SLICE_MS * 1000
 	var guard: int = 0
 	# Promotions come FIRST: the chunk under the player's feet must carry its
 	# colliders before a chunk 800 m out is emitted. A far chunk has no trunk
@@ -422,12 +459,21 @@ func _advance_build(viewer_dir: Vector3) -> void:
 		_unload_chunk(pk)
 		_build_chunk(pk, viewer_dir)
 
-	while not _build_queue.is_empty() and Time.get_ticks_msec() - t0 < BUILD_BUDGET_MS and guard < 64:
+	while not _build_queue.is_empty() and guard < 64:
 		guard += 1
-		var k: int = _build_queue.pop_front()
+		var k: int = _build_queue[0]
 		if _built.has(k):
+			_build_queue.pop_front()
 			continue
+		if not _drift_ready.has(k):
+			if Time.get_ticks_usec() >= deadline_us:
+				break
+			if not _drift_step(k, deadline_us):
+				break
+		_build_queue.pop_front()
 		_build_chunk(k, viewer_dir)
+		if Time.get_ticks_usec() >= deadline_us:
+			break
 
 
 ## A chunk built while far is a silhouette batch: no trunk colliders, no
@@ -633,7 +679,7 @@ func _grass_advance(budget_ms: float) -> void:
 
 ## DERIVE one chunk: pure, deterministic, off-thread-safe. Returns
 ## { "instances": [ {family, dir, ...}, ... ] }.
-func _derive_chunk(key: int) -> Dictionary:
+func _derive_chunk(key: int, allow_stage: bool = true) -> Dictionary:
 	var cached = _cache.get(key)
 	if cached != null:
 		return cached
@@ -693,12 +739,43 @@ func _derive_chunk(key: int) -> Dictionary:
 	var detail_n: int = _stochastic_count(detail_density * area_km2, _chunk_rng(key, "dcount", false))
 	if detail_n > 0:
 		_derive_details(key, detail_n, out, blockers)
+	# Round 14: lichen / wildflower drifts (decorative colonies, batched).
+	# A staged prep (drift + loose stones, derived in time slices inside the
+	# build budget) is consumed here; a direct derive (tests, derive_fresh)
+	# runs the same one-owner passes synchronously.
+	var staged: Dictionary = {}
+	if allow_stage and _drift_ready.has(key):
+		staged = _drift_ready[key]
+		_drift_ready.erase(key)
+		_drift_stage.erase(key)
+	else:
+		_drift_stage.erase(key)
+	if not staged.is_empty():
+		for rec in staged.get("drift", []):
+			# The staged pass runs WITHOUT the rock-blocker list (building it
+			# costs a face bucket); the occupancy law is applied here, where
+			# the chunk's blockers are already in hand.
+			if _blocked_by_rock(rec["dir"], blockers, DETAIL_CLEAR_M):
+				continue
+			out["instances"].append(rec)
+	else:
+		_derive_flora_drift(key, out, blockers)
 	# Loose stones (batched: one MultiMesh per chunk, so density is cheap).
 	if provider.has_method("stone_density"):
-		var stone_density: float = provider.stone_density(bid) * Quality.mult("stone")
-		var stone_n: int = _stochastic_count(stone_density * area_km2, _chunk_rng(key, "scount"))
-		if stone_n > 0:
-			_derive_stones(key, stone_n, out, blockers)
+		if not staged.is_empty():
+			# Staged stones are filtered against the rocks AND the trees derived
+			# above (the sync loop sees the same blockers when it runs).
+			var sb: Array = blockers.duplicate()
+			_append_tree_blockers(out, sb)
+			for rec in staged.get("stones", []):
+				if _blocked_by_rock(rec["dir"], sb, STONE_CLEAR_M):
+					continue
+				out["stones"].append(rec)
+		else:
+			var stone_density: float = provider.stone_density(bid) * Quality.mult("stone")
+			var stone_n: int = _stochastic_count(stone_density * area_km2, _chunk_rng(key, "scount"))
+			if stone_n > 0:
+				_derive_stones(key, stone_n, out, blockers)
 	# Cache (LRU).
 	_cache[key] = out
 	_cache_order.append(key)
@@ -908,12 +985,18 @@ func _derive_details(key: int, count: int, out: Dictionary, blockers: Array) -> 
 		var h: float = provider.ground_height(dir)
 		if h < sea - 0.6:
 			continue
-		if _scatter_refused(dir, "detail") != "":
-			continue
-		if _blocked_by_rock(dir, blockers, DETAIL_CLEAR_M):
-			continue
+		var refusal: String = _scatter_refused(dir, "detail")
 		var kind: int = _detail_kind(bid, rng)
 		if kind < 0:
+			continue
+		# Round 14: alpine is fully snow-covered (snow_cover >= SNOW_COVER_MAX
+		# on every alpine point), so the snow-buried refusal killed every
+		# alpine detail -- lichen and stonecrop included. Lichen crusts rock,
+		# so it is the ONE detail allowed on snow; road, settlement and
+		# structure refusals still hold for it.
+		if refusal != "" and not (kind == KIND_LICHEN and refusal == "snow"):
+			continue
+		if _blocked_by_rock(dir, blockers, DETAIL_CLEAR_M):
 			continue
 		# THE SHALLOW LAW: standing water drowns a land plant. The marsh's own
 		# cattail and the wet bands' mycelium are the plants that BELONG in the
@@ -1003,27 +1086,227 @@ func _derive_details(key: int, count: int, out: Dictionary, blockers: Array) -> 
 				rec["tip_n"] = 4 + rng.randi() % 5
 				rec["yaw"] = rng.randf_range(0.0, TAU)
 			KIND_LICHEN:
-				rec["r_l"] = rng.randf_range(0.14, 0.32)
-				rec["tint"] = rng.randf()
-				rec["n"] = 4 + rng.randi() % 4
-				rec["yaw"] = rng.randf_range(0.0, TAU)
+				_append_flora_record(kind, rng, rec)
 			KIND_MARISCO:
 				rec["h_m"] = rng.randf_range(0.85, 1.50)
 				rec["tint"] = rng.randf()
 				rec["n"] = 4 + rng.randi() % 4
 				rec["yaw"] = rng.randf_range(0.0, TAU)
 			KIND_WILDFLOWER:
-				rec["patch_r"] = rng.randf_range(0.18, 0.36)
-				rec["stem_h"] = rng.randf_range(0.16, 0.36)
-				rec["bloom_n"] = 3 + rng.randi() % 3
-				rec["pal"] = rng.randi() % 4
-				rec["hue"] = rng.randf()
-				rec["yaw"] = rng.randf_range(0.0, TAU)
+				_append_flora_record(kind, rng, rec)
 			_:
 				rec["scale"] = rng.randf_range(0.7, 1.6)
 				rec["yaw"] = rng.randf_range(0.0, TAU)
 		out["instances"].append(rec)
 		placed += 1
+
+
+## Round-14 flora params (one owner for the ladder record AND the drift
+## record): a lichen colony 1.1-2.1 m across with upright stonecrop crests up
+## to ~0.9 m, and a wildflower patch 1.1-2.2 m across with 5-8 blooms on
+## stems 0.45-0.9 m -- tall enough to clear the grass carpet so the petals
+## read from the third-person camera.
+func _append_flora_record(kind: int, rng: RandomNumberGenerator, rec: Dictionary) -> void:
+	if kind == KIND_LICHEN:
+		rec["r_l"] = rng.randf_range(0.55, 1.05)
+		rec["tint"] = rng.randf()
+		rec["n"] = 5 + rng.randi() % 4
+		rec["yaw"] = rng.randf_range(0.0, TAU)
+	elif kind == KIND_WILDFLOWER:
+		rec["patch_r"] = rng.randf_range(0.65, 1.25)
+		rec["stem_h"] = rng.randf_range(0.55, 1.05)
+		rec["bloom_n"] = 6 + rng.randi() % 4
+		rec["pal"] = rng.randi() % 4
+		rec["hue"] = rng.randf()
+		rec["yaw"] = rng.randf_range(0.0, TAU)
+
+
+## Which drift kind (if any) a biome grows, and its sites per km2.
+func _drift_kind_for(bid: int) -> int:
+	match bid:
+		TerrainGen.BiomeId.TUNDRA, TerrainGen.BiomeId.STEPPE, TerrainGen.BiomeId.ALPINE:
+			return KIND_LICHEN
+		TerrainGen.BiomeId.GRASSLAND, TerrainGen.BiomeId.SAVANNA, TerrainGen.BiomeId.ALPINE_MEADOW:
+			return KIND_WILDFLOWER
+	return -1
+
+
+func _drift_density_km2(kind: int) -> float:
+	if kind == KIND_LICHEN:
+		return LICHEN_DRIFT_KM2
+	if kind == KIND_WILDFLOWER:
+		return WILDFLOWER_DRIFT_KM2
+	return 0.0
+
+
+## Round 14: the lichen / wildflower DRIFT pass. Decorative colonies at a
+## field density, seeded per chunk (world seed only, deterministic). Every
+## colony is a normal detail record of KIND_LICHEN or KIND_WILDFLOWER, so the
+## near batch paints it with the same builder as the ladder sites. A cell
+## that straddles a biome border places each colony by its OWN biome.
+## Synchronous drift pass (tests, `derive_fresh`, direct callers): runs the
+## one-owner stage to completion and appends its records.
+func _derive_flora_drift(key: int, out: Dictionary, blockers: Array) -> void:
+	var st: Dictionary = _drift_begin(key, blockers, false)
+	_drift_advance(st, 0)
+	for rec in st["drift"]:
+		out["instances"].append(rec)
+
+
+## Fresh staged-prep state for one chunk (RNGs seeded, nothing sampled yet):
+## the flora drift records plus the loose-stone batch (skipped when
+## `want_stones` is false, the drift-only test caller).
+func _drift_begin(key: int, blockers: Array, want_stones: bool = true) -> Dictionary:
+	return {"key": key, "blockers": blockers, "rng": _chunk_rng(key, "flora_drift", false),
+		"probed": false, "want": 0, "placed": 0, "attempts": 0,
+		"drift": [], "stones": [] if want_stones else null,
+		"stone_rng": _chunk_rng(key, "stone"), "stone_probed": not want_stones,
+		"stone_want": 0, "stone_placed": 0, "stone_attempts": 0,
+		"sea": provider.sea_level()}
+
+
+## The drift pass loop, resumable: advances until `deadline_us`
+## (Time.get_ticks_usec(); <= 0 = run to completion). TRUE when complete.
+## The RNG OBJECT carries its state between slices, so a sliced run emits
+## the identical record list as the synchronous run.
+func _drift_advance(st: Dictionary, deadline_us: int) -> bool:
+	var key: int = int(st["key"])
+	if not bool(st["probed"]):
+		st["probed"] = true
+		# A cell can straddle a biome border: the round-14 steppe sample stood
+		# in a cell whose centre is badlands, so a centre-only gate skipped the
+		# whole cell's drift. Probe the centre plus the four quadrants instead.
+		var probes: Array = [PropChunk.chunk_center_dir(key, chunk_depth),
+			PropChunk.cell_point(key, 0.25, 0.25, chunk_depth),
+			PropChunk.cell_point(key, 0.75, 0.25, chunk_depth),
+			PropChunk.cell_point(key, 0.25, 0.75, chunk_depth),
+			PropChunk.cell_point(key, 0.75, 0.75, chunk_depth)]
+		var per_km2: float = 0.0
+		for probe in probes:
+			var pk: int = _drift_kind_for(provider.biome_id(probe))
+			if pk >= 0:
+				per_km2 = maxf(per_km2, _drift_density_km2(pk))
+		var want: int = 0
+		if per_km2 > 0.0:
+			var area_km2: float = PropChunk.chunk_area_km2(radius_m, chunk_depth)
+			want = _stochastic_count(per_km2 * area_km2 * Quality.mult("detail"),
+				_chunk_rng(key, "flora_drift_count", false))
+		st["want"] = want
+	if int(st["placed"]) < int(st["want"]) and int(st["attempts"]) < int(st["want"]) * 4:
+		var rng: RandomNumberGenerator = st["rng"]
+		var blockers: Array = st["blockers"]
+		var want: int = int(st["want"])
+		var sea: float = float(st["sea"])
+		var placed: int = int(st["placed"])
+		var attempts: int = int(st["attempts"])
+		var drift: Array = st["drift"]
+		while placed < want and attempts < want * 4:
+			if deadline_us > 0 and Time.get_ticks_usec() >= deadline_us:
+				break
+			attempts += 1
+			var dir: Vector3 = PropChunk.cell_point(key, rng.randf(), rng.randf(), chunk_depth)
+			var bid: int = provider.biome_id(dir)
+			var kind: int = _drift_kind_for(bid)
+			if kind < 0:
+				continue
+			var h: float = provider.ground_height(dir)
+			if h < sea - 0.6:
+				continue
+			var refusal: String = _scatter_refused(dir, "detail")
+			if refusal != "" and not (kind == KIND_LICHEN and refusal == "snow"):
+				continue
+			if _blocked_by_rock(dir, blockers, DETAIL_CLEAR_M):
+				continue
+			if _in_standing_water(dir, h):
+				continue
+			var rec: Dictionary = {"family": FAMILY_DETAIL, "kind": kind, "dir": dir, "h": h,
+					"bid": bid, "site_id": "fd_%d_%d" % [key, placed]}
+			_append_flora_record(kind, rng, rec)
+			drift.append(rec)
+			placed += 1
+		st["placed"] = placed
+		st["attempts"] = attempts
+		if placed < want and attempts < want * 4:
+			return false
+	if st["stones"] == null:
+		return true
+	# Loose stones: the same one-owner loop as `_derive_stones`, sliced inside
+	# the same budget (a spawn chunk has ~140 stones -> ~30 ms). The staged
+	# loop runs without the rock list; rocks and trees are filtered at consume.
+	if not bool(st["stone_probed"]):
+		st["stone_probed"] = true
+		var sw: int = 0
+		if provider.has_method("stone_density"):
+			var cbid: int = provider.biome_id(PropChunk.chunk_center_dir(key, chunk_depth))
+			var area_s: float = PropChunk.chunk_area_km2(radius_m, chunk_depth)
+			sw = _stochastic_count(provider.stone_density(cbid) * Quality.mult("stone") * area_s,
+				_chunk_rng(key, "scount"))
+		st["stone_want"] = sw
+	var swant: int = int(st["stone_want"])
+	if swant > 0:
+		var srng: RandomNumberGenerator = st["stone_rng"]
+		var ssea: float = float(st["sea"])
+		var sblock: Array = st["blockers"]
+		var splaced: int = int(st["stone_placed"])
+		var sattempts: int = int(st["stone_attempts"])
+		var stones: Array = st["stones"]
+		while splaced < swant and sattempts < swant * 2:
+			if deadline_us > 0 and Time.get_ticks_usec() >= deadline_us:
+				break
+			sattempts += 1
+			var dir: Vector3 = PropChunk.cell_point(key, srng.randf(), srng.randf(), chunk_depth)
+			if provider.stone_density(provider.biome_id(dir)) <= 0.0:
+				continue
+			var h: float = provider.ground_height(dir)
+			if h < ssea - 0.4:
+				continue
+			if _in_standing_water(dir, h):
+				continue
+			if _scatter_refused(dir, "stone") != "":
+				continue
+			if _blocked_by_rock(dir, sblock, STONE_CLEAR_M):
+				continue
+			splaced += 1
+			stones.append({
+				"dir": dir, "h": h,
+				"scale": srng.randf_range(0.10, 0.34),
+				"flat": srng.randf_range(0.45, 0.75),
+				"yaw": srng.randf_range(0.0, TAU),
+				"shade": 0.30 + 0.16 * srng.randf(),
+				"warm": 0.06 * srng.randf(),
+			})
+		st["stone_placed"] = splaced
+		st["stone_attempts"] = sattempts
+		return splaced >= swant or sattempts >= swant * 2
+	return true
+
+
+## Advance the staged drift for `key` inside the caller's deadline. TRUE
+## when the chunk's drift records are ready in `_drift_ready` (the staged
+## state moves there and `_derive_chunk` consumes it, or an empty list when
+## the cell grows no drift).
+func _drift_step(key: int, deadline_us: int) -> bool:
+	if _drift_ready.has(key):
+		return true
+	var st: Dictionary = _drift_stage.get(key, {})
+	if st.is_empty():
+		if _drift_stage.size() >= _DRIFT_STAGE_CAP:
+			# Evict an abandoned stage (a stale prefetch target), never the
+			# chunk the build queue is waiting on.
+			var protected: int = int(_build_queue[0]) if not _build_queue.is_empty() else -1
+			for sk in _drift_stage.keys():
+				if int(sk) != protected:
+					_drift_stage.erase(sk)
+					break
+		st = _drift_begin(key, [])
+		_drift_stage[key] = st
+	if not _drift_advance(st, deadline_us):
+		return false
+	_drift_stage.erase(key)
+	_drift_ready[key] = {"drift": st["drift"], "stones": st["stones"] if st["stones"] != null else []}
+	if _drift_ready.size() > _DRIFT_READY_CAP:
+		_drift_ready.erase(_drift_ready.keys()[0])
+	return true
 
 
 ## The detail kind for a biome (mirrors the retired streamer's tier ladder).
@@ -1091,26 +1374,26 @@ func _detail_kind(bid: int, rng: RandomNumberGenerator) -> int:
 			return KIND_ORE
 		TerrainGen.BiomeId.TUNDRA, TerrainGen.BiomeId.STEPPE, TerrainGen.BiomeId.ALPINE:
 			var ft: float = rng.randf()
-			if ft < 0.42:
+			if ft < 0.36:
 				return KIND_TUFT
-			if ft < 0.62:
+			if ft < 0.66:
 				return KIND_LICHEN
-			if ft < 0.74:
+			if ft < 0.80:
 				return KIND_TALLGRASS
 			return KIND_ORE
 		TerrainGen.BiomeId.GRASSLAND:
 			var fg: float = rng.randf()
 			if fg < 0.035:
 				return KIND_LOG
-			if fg < 0.10:
+			if fg < 0.09:
 				return KIND_FLOWER
-			if fg < 0.18:
+			if fg < 0.22:
 				return KIND_WILDFLOWER
-			if fg < 0.21:
+			if fg < 0.25:
 				return KIND_STUMP
-			if fg < 0.24:
+			if fg < 0.28:
 				return KIND_BERRY
-			if fg < 0.30:
+			if fg < 0.36:
 				return KIND_TALLGRASS
 			if fg > 0.86:
 				return KIND_BUSH
@@ -1119,13 +1402,13 @@ func _detail_kind(bid: int, rng: RandomNumberGenerator) -> int:
 			var fv: float = rng.randf()
 			if fv < 0.06:
 				return KIND_FLOWER
-			if fv < 0.14:
-				return KIND_WILDFLOWER
-			if fv < 0.17:
-				return KIND_STUMP
 			if fv < 0.20:
+				return KIND_WILDFLOWER
+			if fv < 0.23:
+				return KIND_STUMP
+			if fv < 0.26:
 				return KIND_BERRY
-			if fv < 0.27:
+			if fv < 0.34:
 				return KIND_TALLGRASS
 			if fv > 0.86:
 				return KIND_BUSH
@@ -1775,9 +2058,9 @@ func _batch_panscrub_details(list: Array, node: Node3D) -> void:
 	_batch_mmi("PanCrystal", _unit_cyl(), _panscrub_material(), tip_xf, tip_col, node)
 
 
-## Lichen / stonecrop (round 12): low crusty pads ("Lichen") rings around the
-## site plus small upright stonecrop crests ("LichenCrest") on each pad.
-## Paint only; never harvested.
+## Lichen / stonecrop (round 12, scaled for reading in round 14): crusty pads
+## ("Lichen") ringing the site plus upright golden stonecrop crests
+## ("LichenCrest") on each pad. Paint only; never harvested.
 func _batch_lichen_details(list: Array, node: Node3D) -> void:
 	var pad_xf: Array = []
 	var pad_col: Array = []
@@ -1793,14 +2076,14 @@ func _batch_lichen_details(list: Array, node: Node3D) -> void:
 		for k in range(n):
 			var a: float = TAU * float(k) / float(n) + tint * 3.0
 			var rad: float = rl * (0.35 + 0.55 * fposmod(float(k) * 0.618, 1.0))
-			var pad_r: float = rl * (0.55 + 0.25 * fposmod(float(k) * 0.29 + tint, 1.0))
+			var pad_r: float = rl * (0.42 + 0.22 * fposmod(float(k) * 0.29 + tint, 1.0))
 			var centre: Vector3 = base + frame.x * (cos(a) * rad) + frame.z * (sin(a) * rad)
-			pad_xf.append(Transform3D(frame.scaled(Vector3(pad_r, pad_r * 0.30, pad_r)), centre + up * (pad_r * 0.10)))
+			pad_xf.append(Transform3D(frame.scaled(Vector3(pad_r, pad_r * 0.34, pad_r)), centre + up * (pad_r * 0.12)))
 			var tone: float = fposmod(float(k) * 0.43 + tint, 1.0)
-			pad_col.append(_lichen_col(d).lerp(Color(0.68, 0.60, 0.38), tone * 0.5))
-			var cw: float = rl * (0.28 + 0.20 * tone)
-			crest_xf.append(Transform3D(_y_scaled_basis(up, rl * 0.14, cw, rl * 0.14), centre + up * (pad_r * 0.18 + cw * 0.5)))
-			crest_col.append(Color(0.50, 0.56, 0.34).lerp(Color(0.80, 0.74, 0.48), tone))
+			pad_col.append(lichen_pad_col(tint, tone))
+			var cw: float = lichen_crest_height(rl, tone)
+			crest_xf.append(Transform3D(_y_scaled_basis(up, rl * 0.20, cw, rl * 0.20), centre + up * (pad_r * 0.22 + cw * 0.5)))
+			crest_col.append(lichen_crest_col(tone))
 	_batch_mmi("Lichen", _shared_stone_mesh(), _lichen_material(), pad_xf, pad_col, node)
 	_batch_mmi("LichenCrest", _unit_cyl(), _lichen_material(), crest_xf, crest_col, node)
 
@@ -1834,9 +2117,11 @@ func _batch_marisco_details(list: Array, node: Node3D) -> void:
 	_batch_mmi("MariscoHead", _unit_cyl(), _marisco_material(), head_xf, head_col, node)
 
 
-## Wildflower patch (round 12): "WildflowerStem" stalks fanned over a low
-## patch and "Wildflower" petal heads in one of the four palette stops, drifted
-## per bloom by the site's hue. Paint only; never harvested.
+## Wildflower patch (round 12, scaled for reading in round 14):
+## "WildflowerStem" stalks fanned over a low patch and "Wildflower" bloom
+## discs in one of the four palette stops, drifted per bloom by the site's
+## hue. Stems clear the grass carpet and the bloom disc is 22-36 cm wide, so
+## a patch reads from the third-person camera. Paint only; never harvested.
 func _batch_wildflower_details(list: Array, node: Node3D) -> void:
 	var stem_xf: Array = []
 	var stem_col: Array = []
@@ -1857,11 +2142,11 @@ func _batch_wildflower_details(list: Array, node: Node3D) -> void:
 			var off: Vector3 = frame.x * (cos(a) * rad) + frame.z * (sin(a) * rad)
 			var sh: float = stem_h * (0.72 + 0.36 * fposmod(float(k) * 0.37 + hue, 1.0))
 			var foot: Vector3 = base + off
-			stem_xf.append(Transform3D(_y_scaled_basis(up, 0.014, sh, 0.014), foot + up * (sh * 0.5)))
+			stem_xf.append(Transform3D(_y_scaled_basis(up, 0.022, sh, 0.022), foot + up * (sh * 0.5)))
 			stem_col.append(Color(0.20 + 0.06 * hue, 0.36 + 0.08 * hue, 0.16))
-			var hr: float = 0.055 + 0.035 * fposmod(float(k) * 0.47 + hue, 1.0)
-			head_xf.append(Transform3D(frame.scaled(Vector3(hr, hr * 1.15, hr)), foot + up * (sh + hr * 0.4)))
-			head_col.append(petal.lerp(Color(0.98, 0.94, 0.72), 0.18 * fposmod(float(k) * 0.29, 1.0)))
+			var hr: float = wildflower_head_radius(fposmod(float(k) * 0.47 + hue, 1.0))
+			head_xf.append(Transform3D(frame.scaled(Vector3(hr, hr * 0.72, hr)), foot + up * (sh + hr * 0.30)))
+			head_col.append(petal.lerp(Color(1.0, 0.97, 0.80), 0.18 * fposmod(float(k) * 0.29, 1.0)))
 	_batch_mmi("WildflowerStem", _unit_cyl(), _wildflower_material(), stem_xf, stem_col, node)
 	_batch_mmi("Wildflower", _shared_stone_mesh(), _wildflower_material(), head_xf, head_col, node)
 
@@ -1919,25 +2204,50 @@ func _panscrub_col(d: Dictionary) -> Color:
 	return Color(0.42 + 0.16 * tint, 0.44 + 0.12 * tint, 0.28 + 0.10 * (1.0 - tint))
 
 
-## Lichen: crusty pale sage drifting toward warm ochre stonecrop.
+## Lichen (round 14): crusty pale sage drifting toward warm ochre stonecrop.
 func _lichen_col(d: Dictionary) -> Color:
 	var tint: float = float(d.get("tint", 0.5))
-	return Color(0.56 + 0.14 * tint, 0.58 + 0.10 * (1.0 - tint), 0.40 + 0.10 * tint)
+	return Color(0.66 + 0.16 * tint, 0.68 + 0.10 * (1.0 - tint), 0.40 + 0.12 * tint)
+
+
+## The lichen pad paint (pure, static so a headless test can pin it): the
+## site's sage-gold crust leaning toward warm ochre by the pad's own tone.
+static func lichen_pad_col(tint: float, tone: float) -> Color:
+	var sage := Color(0.66 + 0.16 * tint, 0.68 + 0.10 * (1.0 - tint), 0.40 + 0.12 * tint)
+	return sage.lerp(Color(0.88, 0.74, 0.30), 0.25 + 0.35 * clampf(tone, 0.0, 1.0))
+
+
+## The lichen crest paint (pure, static): pale ivory-yellow to bright amber
+## ochre, so the upright stonecrop separates from grass, soil and snow alike.
+static func lichen_crest_col(tone: float) -> Color:
+	return Color(0.90, 0.88, 0.62).lerp(Color(0.95, 0.62, 0.18), clampf(tone, 0.0, 1.0))
+
+
+## The lichen crest height in metres (pure, static): r_l 0.55-1.05 with tone
+## 0..1 gives 0.28-0.89 m -- taller than the 0.55 m grass sway band top.
+static func lichen_crest_height(rl: float, tone: float) -> float:
+	return rl * (0.50 + 0.35 * clampf(tone, 0.0, 1.0))
 
 
 ## The four wildflower petal stops (sun gold, dusk violet, ember red, snow
 ## white). Four distinct hues so a patch reads as a mixed meadow, not one
 ## repeated stamp; the site's hue drifts value and saturation around its stop.
 func _wildflower_palette() -> Array:
-	return [Color(0.96, 0.82, 0.30), Color(0.66, 0.48, 0.88),
-			Color(0.90, 0.36, 0.34), Color(0.94, 0.94, 0.90)]
+	return [Color(1.0, 0.82, 0.20), Color(0.68, 0.42, 0.96),
+			Color(0.96, 0.30, 0.28), Color(0.98, 0.97, 0.92)]
+
+
+## Bloom-disc radius in metres (pure, static): 0.14-0.22 m, a 28-44 cm disc
+## that reads from the third-person camera.
+static func wildflower_head_radius(hue_k: float) -> float:
+	return 0.14 + 0.08 * clampf(hue_k, 0.0, 1.0)
 
 
 ## The wildflower bloom paint (pure, static so a headless test can pin it):
 ## the site's palette stop drifted in value/saturation by the site hue.
 static func _wildflower_bloom_col(pal_idx: int, hue: float) -> Color:
-	var pal: Array = [Color(0.96, 0.82, 0.30), Color(0.66, 0.48, 0.88),
-			Color(0.90, 0.36, 0.34), Color(0.94, 0.94, 0.90)]
+	var pal: Array = [Color(1.0, 0.82, 0.20), Color(0.68, 0.42, 0.96),
+			Color(0.96, 0.30, 0.28), Color(0.98, 0.97, 0.92)]
 	var bloom: Color = pal[posmod(pal_idx, pal.size())]
 	return Color.from_hsv(fposmod(bloom.h + (hue - 0.5) * 0.05, 1.0),
 		clampf(bloom.s * (0.85 + 0.30 * hue), 0.0, 1.0),
@@ -2336,7 +2646,7 @@ func _panscrub_material() -> ShaderMaterial:
 
 
 func _lichen_material() -> ShaderMaterial:
-	return _foliage_material("lichen_mat", Color.WHITE, 0.012, 0.0, 0.25, 0.10, 0.90, 2.6)
+	return _foliage_material("lichen_mat", Color.WHITE, 0.020, 0.0, 0.65, 0.14, 0.90, 2.6)
 
 
 func _marisco_material() -> ShaderMaterial:
@@ -2344,7 +2654,7 @@ func _marisco_material() -> ShaderMaterial:
 
 
 func _wildflower_material() -> ShaderMaterial:
-	return _foliage_material("wildflower_mat", Color.WHITE, 0.045, 0.0, 0.45, 0.26, 1.65, 5.1)
+	return _foliage_material("wildflower_mat", Color.WHITE, 0.060, 0.0, 0.85, 0.34, 1.65, 5.1)
 
 
 ## The grass carpet's material: the foliage wind shader (cull_disabled lives
@@ -3326,7 +3636,7 @@ func derive_fresh(key: int) -> Dictionary:
 	var saved: Dictionary = _cache
 	_cache = {}
 	_cache_order = []
-	var out: Dictionary = _derive_chunk(key)
+	var out: Dictionary = _derive_chunk(key, false)
 	_cache = saved
 	return out
 

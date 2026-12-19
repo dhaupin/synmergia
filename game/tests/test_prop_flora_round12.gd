@@ -220,7 +220,7 @@ func _run() -> void:
 			elif kd == PropLayer.KIND_LICHEN:
 				if not rec.has("r_l") or not rec.has("tint") or not rec.has("n") or not rec.has("yaw"):
 					bad_params.append("lichen missing key")
-				elif float(rec["r_l"]) < 0.14 or float(rec["r_l"]) > 0.32 or int(rec["n"]) < 4 or int(rec["n"]) > 7:
+				elif float(rec["r_l"]) < 0.55 or float(rec["r_l"]) > 1.05 or int(rec["n"]) < 5 or int(rec["n"]) > 8:
 					bad_params.append("lichen range")
 			elif kd == PropLayer.KIND_MARISCO:
 				if not rec.has("h_m") or not rec.has("tint") or not rec.has("n") or not rec.has("yaw"):
@@ -231,8 +231,9 @@ func _run() -> void:
 				if not rec.has("patch_r") or not rec.has("stem_h") or not rec.has("bloom_n") \
 						or not rec.has("pal") or not rec.has("hue") or not rec.has("yaw"):
 					bad_params.append("wildflower missing key")
-				elif float(rec["patch_r"]) < 0.18 or float(rec["patch_r"]) > 0.36 \
-						or int(rec["bloom_n"]) < 3 or int(rec["bloom_n"]) > 5 \
+				elif float(rec["patch_r"]) < 0.65 or float(rec["patch_r"]) > 1.25 \
+						or float(rec["stem_h"]) < 0.55 or float(rec["stem_h"]) > 1.05 \
+						or int(rec["bloom_n"]) < 6 or int(rec["bloom_n"]) > 9 \
 						or int(rec["pal"]) < 0 or int(rec["pal"]) > 3:
 					bad_params.append("wildflower range")
 	_check("R3a derived records for all four new kinds were observed (%s)" % str(seen_kinds),
