@@ -63,9 +63,17 @@ func _run() -> void:
 	print("  [info] chunk derive WARM: %.2f ms/chunk (same %d keys, re-derived)" % [warm_ms, samples])
 
 	# P2: build one chunk and count what it puts in the tree.
-	for _i in range(40):
+	# The streaming build is time-sliced (`DRIFT_SLICE_MS`), so a fixed number
+	# of updates is a wall-clock race: a loaded runner built 0 chunks in 40
+	# updates while a quiet one built 2. P2 only asks that the stream DOES
+	# build, so pump until the first chunk lands (bounded) instead of timing
+	# the absence of one.
+	var pumps: int = 0
+	while pumps < 1200 and layer.built_count() == 0:
 		layer.update(TerrainGen.SPAWN_CENTER * 20000.0)
+		pumps += 1
 	var built: int = layer.built_count()
+	print("  [info] P2 built the first chunk after %d update(s)" % pumps)
 	_check("P2 streaming built chunks near the viewer (%d)" % built, built > 0)
 
 	var acc: Dictionary = {"nodes": 0, "meshes": 0, "mm": 0, "mmi": 0, "mats": {}}

@@ -125,10 +125,15 @@ func _run() -> void:
 	# --- C. THE GATHER ----------------------------------------------------
 	# The layer's own derive path registers the beds' plants (the gather half
 	# of the one placement law) -- the same seam the live stream drives.
+	# The stream build is time-sliced (`DRIFT_SLICE_MS`), so a fixed update
+	# count is a host-speed race (a slow runner had built 2 of the 3 shelf
+	# beds at update 90). Pump each bed's stream until its queue drains.
+	var shelf_total: int = _count_kind(beds, 1)
+	var trench_total: int = _count_kind(beds, 2)
 	for bed in beds:
-		layer.update(bed["dir"] * 20000.0)
-	for _i in range(90):
-		layer.update(shelf_bed["dir"] * 20000.0)
+		var view: Vector3 = (bed["dir"] as Vector3) * 20000.0
+		layer.update(view)
+		_drain_layer(layer, view)
 	var kelp_ids: Array = []
 	var pearl_ids: Array = []
 	for nid in hs.node_ids():
@@ -136,8 +141,8 @@ func _run() -> void:
 			kelp_ids.append(str(nid))
 		elif str(nid).begins_with("deep_pearl"):
 			pearl_ids.append(str(nid))
-	_check("the layer registers kelp nodes (three per shelf bed)", kelp_ids.size() >= 3 * shelf_kind)
-	_check("the layer registers pearl nodes (three per trench bed)", pearl_ids.size() >= 3 * trench_kind)
+	_check("the layer registers kelp nodes (three per shelf bed)", kelp_ids.size() >= 3 * shelf_total)
+	_check("the layer registers pearl nodes (three per trench bed)", pearl_ids.size() >= 3 * trench_total)
 	var kelp_ok := true
 	for nid in kelp_ids:
 		var node: Dictionary = hs._nodes.get(nid, {})
@@ -323,6 +328,17 @@ func _run() -> void:
 			and _grove_named(bind_grove, "Stump", false) == 3)
 
 	_finish("SUNDERED SEA SWIM RECEIPT")
+
+
+## Pump the layer's time-sliced build queue at one viewer point until it is
+## empty (or the cap is reached). A fixed update count would depend on host
+## speed, because the build budget is wall-clock based.
+func _drain_layer(layer, view: Vector3, cap: int = 1200) -> int:
+	var pumps: int = 0
+	while pumps < cap and (not layer._build_queue.is_empty() or not layer._promote_queue.is_empty()):
+		layer.update(view)
+		pumps += 1
+	return pumps
 
 
 func _count_kind(beds: Array, kind: int) -> int:

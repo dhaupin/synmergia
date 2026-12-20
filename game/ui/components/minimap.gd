@@ -1688,11 +1688,11 @@ func _zone_record(zone_id: String):
 	var tree := Engine.get_main_loop() as SceneTree
 	var zm = tree.root.get_node_or_null(NodePath("ZoneManager")) if tree and tree.root else null
 	if zm != null and zm.has_method("get_zone"):
-		var zone = zm.call("get_zone", zone_id)
+		var zone = zm.get_zone(zone_id)
 		if zone != null:
 			return zone
 	if DataService != null and DataService.has_method("get_zone"):
-		return DataService.call("get_zone", zone_id)
+		return DataService.get_zone(zone_id)
 	return null
 
 

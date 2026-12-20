@@ -45,7 +45,6 @@ scenes/worlds/globe_underworld.gd	_build_camp_zone	ZONE_ID	zone-only	a compiled-
 scenes/worlds/globe_underworld.gd	_credit_arrival	ZONE_ID	zone-only	a compiled-in zone constant
 scenes/worlds/globe_world.gd	_spawn_globe_enemy	"zone_village_center"	zone-only	a literal zone id
 scenes/worlds/globe_world.gd	_register_player	"zone_village_center"	zone-only	a literal zone id
-ui/components/minimap.gd	set_zone_id	clean	display-only	the plaque resolves a TRACKED zone id for its words; an unknown or room id answers a label, never a seat
 ui/components/housing_ui.gd	_zone_words	zone_id	display-only	the plot row's stored zone id, read only for its display name through ZoneLabelLaw; an unknown or room id answers a readable label, never a seat
 ui/menus/character_select.gd	_boot_zone	id	zone-only	the catalog check that follows ZoneManager.boot_zone_id
 ui/menus/lobby.gd	_zone_name	zone_id	display-only	the lobby row's TRACKED zone id, read only for its display name and falling back to the id itself
@@ -56,3 +55,5 @@ core/services/instance_service.gd	view_for_peer	zone_id	zone-only	is_room_id(zon
 core/services/instance_service.gd	_seat_bout_party	zone_id	zone-only	the BOUT door's authored base zone (join_bout resolved it before routing); a room id never reaches here
 core/services/instance_service.gd	_restore_room_home	zone_id	zone-only	a body's remembered WORLD home zone: `_world_home` refuses a room, so a home record never names one
 ui/components/horde_bar.gd	_zone_name	_zone_id	display-only	the horde banner's label; a room id answers its own duplicate record's display name, and the id is the last resort
+ui/components/minimap.gd	_zone_record	zone_id	display-only	the plaque resolves a TRACKED zone id for its words; an unknown or room id answers a label, never a seat
+core/services/agent_driver.gd	_verb_go_to	zone_id	zone-only	go_to resolves the mark's BASE zone; a room id is split into room_id before this lookup, and a missing zone refuses by name
