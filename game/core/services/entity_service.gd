@@ -414,7 +414,9 @@ func get_all_npcs() -> Array:
 
 ## Get entities in radius (3D sphere)
 func get_entities_in_radius(origin: Vector3, radius: float, entity_type: Entity.EntityType = Entity.EntityType.NPC) -> Array:
-	_prune_freed()
+	# The scan below skips an invalid body itself, so the per-call registry
+	# prune was a second O(n) pass on every query; the get_all_* sweep still
+	# cleans the dicts.
 	var results: Array = []
 	var target_dict: Dictionary
 

@@ -11002,3 +11002,20 @@ Task key: T038-SYN-0K1ZT
    copy of the batch flora law with one test caller.
 3. **THE ISSUE.** Filed as #341 on the terrain lane with the 23 names, the routing
    evidence, and the other dead/unfinished terrain/UX code found this round.
+
+## 2026-12-20 -- T039-SYN-W664Z: the radius query stops paying a second registry scan
+
+Task key: T039-SYN-W664Z
+
+1. **THE BILL.** `get_entities_in_radius` began with `_prune_freed()` -- a full
+   O(n) registry walk -- and then walked the family dict again. The a11y
+   `_collect_entities` calls it once per family (enemies, NPCs, players), so one
+   `observe()` paid three prunes plus three scans. Measured on 400 bodies:
+   **53 us/call** (empty family) vs **0.5 us/call** with the prune removed.
+2. **THE FIX.** The scan already skips `not is_instance_valid(entity)`, so the
+   per-call prune was a second copy of the same filter. Removed it from the
+   radius path only; the `get_all_*` sweep keeps the prune as its corpse
+   filter (20+ consumers rely on it).
+3. **THE GUARD.** `test_a11y_surface_rows` and `test_entity_autoload` pass;
+   smoke 19/0.
+
