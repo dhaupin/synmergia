@@ -90,6 +90,7 @@ func receive_visitor(body: Node) -> void:
 		body.set("planet_center", planet_center)
 	if "planet_radius" in body:
 		body.set("planet_radius", planet_radius)
+	_seat_visitor_ground_law(body)
 	# Land at the site: one radius up from the center, tilted toward
 	# the meridian the locked sky promises (home frames the view).
 	var dir: Vector3 = _provider.landing_dir() if _provider != null else Vector3(0, 1, 0)
@@ -103,8 +104,9 @@ func receive_visitor(body: Node) -> void:
 ## while it is watched (and re-derives identically on the next
 ## transit -- the seed never forgot).
 func release_visitor(body: Node) -> void:
-	if body == null:
+	if body == null or not is_instance_valid(body):
 		return
+	_restore_visitor_ground_law(body)
 	var pid: String = str(body.get("entity_id"))
 	if pid != "":
 		_visitors.erase(pid)
@@ -113,6 +115,43 @@ func release_visitor(body: Node) -> void:
 		if _clipmap != null and _clipmap.has_method("async_shutdown"):
 			_clipmap.async_shutdown()
 		queue_free()
+
+
+## THE GROUND SEAT LAW (moon half): the clipmap draws the regolith at
+## radius + TILE_LIFT + ground_height, and the pad collider follows it, so
+## the visitor's radial snap must ride the SAME drawn surface. Without this
+## wiring the snap target was the bare shell (radius + SKIN): after physics
+## settled the feet hung above the regolith (measured +6.8 cm at the landing
+## flat) or sank into it. The body's previous law is saved so leaving the
+## moon restores it (the main world's walk provider must survive return).
+func _seat_visitor_ground_law(body: Node) -> void:
+	if "ground_offset" in body:
+		if not body.has_meta("moon_prev_ground_offset"):
+			body.set_meta("moon_prev_ground_offset", body.get("ground_offset"))
+		body.set("ground_offset", TILE_LIFT)
+	if "snap_height_provider" in body:
+		if not body.has_meta("moon_prev_snap_height_provider"):
+			body.set_meta("moon_prev_snap_height_provider", body.get("snap_height_provider"))
+		var wr_ref: Node3D = world_root
+		var prov_ref = _provider
+		body.set("snap_height_provider", func(wpos: Vector3) -> float:
+			if prov_ref == null or wr_ref == null or not is_instance_valid(wr_ref):
+				return 0.0
+			var d: Vector3 = (wpos - wr_ref.global_position).normalized()
+			return float(prov_ref.walk_height(d)))
+
+
+func _restore_visitor_ground_law(body: Node) -> void:
+	if not is_instance_valid(body):
+		return
+	if body.has_meta("moon_prev_ground_offset"):
+		if "ground_offset" in body:
+			body.set("ground_offset", body.get_meta("moon_prev_ground_offset"))
+		body.remove_meta("moon_prev_ground_offset")
+	if body.has_meta("moon_prev_snap_height_provider"):
+		if "snap_height_provider" in body:
+			body.set("snap_height_provider", body.get_meta("moon_prev_snap_height_provider"))
+		body.remove_meta("moon_prev_snap_height_provider")
 
 
 func _track_visitor(body: Node) -> void:

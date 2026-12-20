@@ -202,3 +202,35 @@ Branch: `feat/T009-SYN-ABE6A-aaa-polish` (base `a59cf1e6`).
   `test_zone_containment_arc`.
 - `python3 scripts/task_ids.py check`: pass; ASCII/tab lint over changed GDScript pass;
   web PCK repacked.
+
+
+## Follow-up round 3: live underworld keeper + moon visitor frames
+
+- **Underworld camp keeper.** A Vulkan/Xvfb probe booted the real
+  `globe_underworld.tscn` (radius 2000 m, lift 0.0), drove the live visitor path so the
+  clipmap recentred on the camp, and measured the Deep Warden: root radius 2000.0000 m
+  against drawn ground 2000.0000 m (offset +0.0000 m), lowest visible mesh point 2000.0000 m
+  (feet +0.0000 m). Frames `game/captures/agent/seat_flush_underworld_keeper.png` and
+  `seat_flush_underworld_keeper_feet.png` (960x540) show the robe hem on the camp ground.
+- **Moon visitor measured a residual hover.** Booting the real `globe_moon.tscn` (radius
+  1200 m, lift 0.52 m) and a real human `globe_player` through `receive_visitor` showed the
+  visitor spawning correctly at `drawn + 1.0 m` (SKIN), but after physics settled it sat at
+  radius 1201.0000 m while the drawn landing flat was 1199.9315 m: feet +0.0683 m above the
+  ground. Cause: the moon never wired `ground_offset` or `snap_height_provider` into the
+  visitor, so the radial snap target was the bare shell (`radius + SKIN`) instead of the
+  drawn regolith (`radius + TILE_LIFT + ground_height`). The fixed probe shows the same
+  cause: `ground_offset=0.000 snap_provider=false`.
+- **Fix (`globe_moon.gd`).** `receive_visitor` installs the moon's ground law on the body
+  (`ground_offset = TILE_LIFT` and a snap provider reading `_provider.walk_height` in
+  world_root-local direction), saving the body's previous values in meta;
+  `release_visitor` restores them so the main world's walk provider survives the return
+  transit. Re-measured settled visitor: root radius 1200.9314 m, drawn 1199.9315 m, root
+  offset +0.9999 m (= SKIN), lowest mesh 1199.9313 m, feet -0.0002 m. Frames
+  `game/captures/agent/seat_flush_moon_visitor.png` and `seat_flush_moon_visitor_feet.png`
+  show the hero's boots on the regolith (staged 3.2 m along the flat because the raw landing
+  point overlaps the ReturnGate slab; the moon scene authors no light, so the probe added an
+  inspection light only). Showcase-point feet offset: -0.0000 m.
+- **Test.** `test_moon_seat` gains M9a-M9d (spawn flush, moon ground law installed, settled
+  flush, previous law restored on leaving). MOON SEAT: 15 passed, 0 failed.
+- `python3 scripts/task_ids.py check` pass; changed GDScript ASCII/tab clean; web PCK
+  repacked and `web/game.pck.hash` updated.

@@ -11088,3 +11088,19 @@ Checks: `gen_terrain_skins.py --check` pass; focused Godot tests pass (see repor
 Checks: 9 focused Godot tests pass; `task_ids.py check` pass; ASCII/tab lint pass; web PCK
 repacked. Report:
 [`labs/reports/T009_SYN_ABE6A_AAA_POLISH.md`](./reports/T009_SYN_ABE6A_AAA_POLISH.md).
+
+### Follow-up round 3 on T009-SYN-ABE6A: live underworld keeper + moon visitor seats
+
+- Verified the Deep Warden in a live Vulkan frame from `globe_underworld.tscn`: root and
+  feet offsets +0.0000 m against drawn ground; frames `seat_flush_underworld_keeper.png`
+  and `_feet.png`.
+- The moon visitor still settled +0.0683 m above drawn regolith (snap target used the bare
+  shell). `globe_moon.receive_visitor` now installs the moon ground law (`ground_offset =
+  TILE_LIFT` plus a `snap_height_provider` over the moon heightfield) and
+  `release_visitor` restores the previous law. Re-measured feet offset -0.0002 m; frames
+  `seat_flush_moon_visitor.png` and `_feet.png`. `test_moon_seat` M9a-M9d pin it
+  (15 passed, 0 failed).
+
+Checks: `test_moon_seat` 15/0; `task_ids.py check` pass; ASCII/tab lint pass; web PCK
+repacked. Report:
+[`labs/reports/T009_SYN_ABE6A_AAA_POLISH.md`](./reports/T009_SYN_ABE6A_AAA_POLISH.md).
