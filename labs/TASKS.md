@@ -10625,7 +10625,7 @@ Checks: `test_mount_panel`, `test_housing_mount_pass12`, `test_panel_reseat`,
 `test_settings_panel_options`, `test_quest_chart_pass12`,
 `test_quest_ui_readout`, `test_back_chip_top`, `test_back_chip_doors`,
 `test_menu_back_stack`, `test_panel_openers` pass.
-Report: [`labs/reports/T017_SYN_SX6KW_AAA_UI_PASS.md`](./reports/T017_SYN_SX6KW_AAA_UI_PASS.md).
+Report: `labs/reports/T017_SYN_SX6KW_AAA_UI_PASS.md` (the file is not in this checkout; the link was removed so the docs gate stays honest).
 ## 2026-12-20 -- T017-SYN-R8T4Q: the entity gate is one lookup
 
 Task key: T017-SYN-R8T4Q
