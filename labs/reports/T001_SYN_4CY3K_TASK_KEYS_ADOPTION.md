@@ -13,7 +13,7 @@ protocol for new Synmergia work (issue #318). The lane token is
   duplicate bases with different nonces, a key without a lane or
   nonce, and an artifact with no `labs/TASKS.md` mention.
 - `tests/test_task_ids.py` covers the parser, the allocator and the
-  duplicate checks (17 tests).
+  duplicate checks (18 tests).
 - `.github/workflows/task-ids.yml` runs `check --legacy` and the tests
   on every push and pull request.
 - `AGENTS.md`, `CONTRIBUTING.md` and `labs/subagent-tasks.md` carry the
@@ -22,11 +22,11 @@ protocol for new Synmergia work (issue #318). The lane token is
 
 ## Duplicate legacy session IDs
 
-`labs/TASKS.md` labels a session with the first token of its `##`
-heading. These labels repeat. They are **reported, not renamed**: the
-file header freezes the headings because the archive points at them,
-and the protocol keeps legacy IDs valid. The new keys are the unique
-namespace going forward.
+Two headline collisions were renamed on 2026-12-19: `2026-12-15c`
+(round 136) and `2026-12-15f` (round 139, formerly `2026-12-15c`); the
+terrain heading is `2026-12-19d -- terrain round 15`, a qualified
+feature series. The rows below are the older same-day labels; they stay
+frozen because the file header says the archive points at them.
 
 | session id | occurrences | lines |
 | --- | ---: | --- |
@@ -63,18 +63,11 @@ namespace going forward.
 | `2026-12-04p` | 2 | 4733, 5176 |
 | `2026-12-04r` | 2 | 4989, 5134 |
 | `2026-12-04s` | 2 | 4947, 5111 |
-| `2026-12-15c` | 2 | 9814, 10027 |
-| `2026-12-19` | 2 | 10070, 10118 |
 
 ## Duplicate legacy round numbers
 
-The session round counter and the terrain feature round counter share
-a number in one place. The two headings are different work; the
-terrain heading should say `terrain round 15` in a future doc edit.
-
-| round | occurrences | lines |
-| ---: | ---: | --- |
-| 15 | 2 | 4566, 10118 |
+None. The session round is the `-- round N` form; `terrain round 15`
+is a qualified feature series and is not a duplicate session round.
 
 ## Use
 

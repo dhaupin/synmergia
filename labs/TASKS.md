@@ -10024,7 +10024,7 @@ All edits below are UNCOMMITTED on `cairn` (working tree on top of `d859ce0b`);
    remove the member from `_dungeon_sessions`, so a later AFK sweep can return
    a body that already left (reported by the slice lane, not changed).
 
-## 2026-12-15c -- round 139: the AFK clock hears movement and blows; an emptied room closes
+## 2026-12-15f -- round 139: the AFK clock hears movement and blows; an emptied room closes
 
 1. **THE AFK CLOCK HEARS THE FIGHT.** `InstanceService.note_instance_activity`
    had no production caller, so the sweep returned a hero that had walked and
@@ -10115,7 +10115,7 @@ All edits below are UNCOMMITTED on `cairn` (working tree on top of `d859ce0b`);
    `probe_round2_ui`, `test_menu_bar_fit`.
 4. **NOT SEEN LIVE.** The pass was verified in headless gates only; the live
    client was not re-run and the UI was not visually reviewed.
-## 2026-12-19 -- round 15: world build and biome round (five parallel lanes)
+## 2026-12-19d -- terrain round 15: world build and biome round (five parallel lanes)
 
 1. **SWAMP IS REAL.** `terrain_gen.gd` gained a lowland wet-hollow law
    (`marsh_hollow` x `marsh_slope` x a sea-relative low band, gated by
@@ -10162,21 +10162,24 @@ Task key: T001-SYN-4CY3K
 2. **THE GATE IS LOCAL AND IN CI.** `scripts/task_ids.py check` rejects
    duplicate full keys, duplicate bases with different nonces, a key without
    a lane or nonce, and an artifact with no `labs/TASKS.md` mention.
-   `--legacy` reports duplicate session IDs and round numbers; those IDs stay
-   frozen (the header above says the archive points at them).
+   `--legacy` reports duplicate session IDs and SESSION round numbers (the
+   `-- round N` form); the historical same-day labels stay frozen, and a
+   qualified series such as `terrain round 15` is not a session round.
    `.github/workflows/task-ids.yml` runs `check --legacy` and
-   `tests/test_task_ids.py` (17 tests) on every push and PR.
-3. **THE DUPLICATE AUDIT.** The check found 35 duplicate legacy session IDs
-   and one duplicate round number. The two headline cases:
-   - `2026-12-15c` twice (lines 9814 and 10027; round 136 and round 139);
-   - `round 15` twice (lines 4566 and 10118; the session round and the
-     terrain feature round).
-   The rest are same-day labels (`2026-12-03k` x4, `2026-11-04` x10, ...).
-   Full table: `labs/reports/T001_SYN_4CY3K_TASK_KEYS_ADOPTION.md`.
-4. **NOT RENAMED.** The file header freezes the legacy headings, and the
-   protocol keeps legacy IDs valid. The new key namespace is unique going
-   forward; a future doc edit can label the terrain heading `terrain round
-   15` without touching the session labels.
+   `tests/test_task_ids.py` (18 tests) on every push and PR.
+3. **THE DUPLICATE AUDIT, AND THE HEADLINE RENAMES.** The check found 35
+   duplicate legacy session IDs and one round collision. On 2026-12-19 the
+   two headline cases were renamed:
+   - `2026-12-15c` (round 136) stays; round 139 is now `2026-12-15f`
+     (the `d` label was already round 137, so the next free letter was `f`);
+   - the terrain heading is now `2026-12-19d -- terrain round 15`, a
+     qualified feature series, so the session round 15 is unique.
+   The 33 older same-day labels (`2026-12-03k` x4, `2026-11-04` x10, ...)
+   remain frozen. Full table: `labs/reports/T001_SYN_4CY3K_TASK_KEYS_ADOPTION.md`.
+4. **THE REST STAY FROZEN.** The file header freezes the historical
+   headings because the archive points at them, and the protocol keeps
+   legacy IDs valid. The two renamed headings are newer than the archive and
+   had no inbound link; the new key namespace is unique going forward.
 5. **NEXT KEY.** The next allocation is the next free `T###-SYN-<nonce>`;
    the allocator scans this file, `artifacts/` and `labs/reports/` (and open
    PRs when GitHub auth is available). Do not write a future key here -- the
@@ -10202,3 +10205,21 @@ Task key: T002-SYN-QTS8Z
    `test_parse_check` compiles the changed UI; `probe_lobby_service`,
    `test_ui_theme`, `test_ui_service_calls`, `test_a11y_service` and
    `test_a11y_surface_rows` are green.
+
+## 2026-12-19e -- T003-SYN-4EWHA: the headline task collisions are renamed
+
+Task key: T003-SYN-4EWHA
+
+1. **THE 2026-12-15c PAIR IS SPLIT.** Round 136 keeps `2026-12-15c`; round
+   139 is `2026-12-15f` (the `d` label was already round 137, `e` was round
+   138).
+2. **THE ROUND 15 PAIR IS SPLIT BY SERIES.** The terrain heading is now
+   `2026-12-19d -- terrain round 15`, a qualified feature series. The legacy
+   scan counts only the session form (`## <date> -- round N`), so the session
+   round 15 is unique; a qualified series is not a duplicate session round.
+3. **THE REST STAYS FROZEN.** The 33 older same-day labels remain because
+   the file header freezes historical headings (the archive points at them).
+   `check --legacy` reports them as warnings, not errors.
+4. **REPORT.** `labs/reports/T001_SYN_4CY3K_TASK_KEYS_ADOPTION.md` is
+   regenerated (33 session rows, zero round rows); `tests/test_task_ids.py`
+   is 18 tests, including the qualified-terrain leg.

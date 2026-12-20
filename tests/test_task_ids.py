@@ -171,6 +171,15 @@ def test_legacy_duplicates_reports_sessions_and_rounds():
     ]
 
 
+def test_qualified_terrain_round_is_not_a_session_round():
+    text = (
+        "## 2026-12-05y -- round 15: the session\n"
+        "## 2026-12-19d -- terrain round 15: the feature series\n"
+    )
+
+    assert legacy_duplicates(text) == []
+
+
 def test_legacy_duplicates_are_a_report_not_a_check_error():
     state = LocalState(
         tasks_text="## 2026-12-15c -- round 136: a\n"

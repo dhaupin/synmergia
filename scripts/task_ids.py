@@ -173,7 +173,10 @@ def legacy_duplicates(text: str) -> list[LegacyDuplicate]:
         token = body.split()[0] if body else ""
         if re.match(r"^\d{4}-\d{2}-\d{2}", token):
             sessions.setdefault(token, []).append(line_number)
-        match = re.search(r"\bround\s+(\d+)\b", line, re.IGNORECASE)
+        # Only the session form (``## <date> -- round N``) shares the round
+        # namespace. A qualified series such as ``-- terrain round 15`` is a
+        # different counter and is not a duplicate session round.
+        match = re.search(r"--\s*round\s+(\d+)\b", line, re.IGNORECASE)
         if match:
             rounds.setdefault(int(match.group(1)), []).append(line_number)
     found: list[LegacyDuplicate] = []
