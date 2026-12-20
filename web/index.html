@@ -28,10 +28,14 @@
 			background: linear-gradient(90deg, #b98a2f, #e8b64c);
 			transition: width 0.15s linear;
 		}
+		/* Seat the web fullscreen chip above the bottom HUD row. At bottom 12px
+		 * it covered the character-select Enter World button and crowded the
+		 * portrait skill bar. 92px clears both the 720 canvas bottom bar and the
+		 * tall-portrait HUD; the safe-area insets keep it off notches/home bars. */
 		#fullscreen-btn {
 			position: fixed;
-			right: 12px;
-			bottom: 12px;
+			right: calc(12px + env(safe-area-inset-right, 0px));
+			bottom: calc(92px + env(safe-area-inset-bottom, 0px));
 			z-index: 20;
 			padding: 8px 14px;
 			border: 1px solid #2a3245;
@@ -40,6 +44,16 @@
 			color: #d7dce8;
 			font-size: 13px;
 			cursor: pointer;
+		}
+		@media (max-width: 600px), (max-aspect-ratio: 3/4) {
+			#fullscreen-btn {
+				right: calc(10px + env(safe-area-inset-right, 0px));
+				bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+				padding: 6px 10px;
+				border-radius: 6px;
+				font-size: 12px;
+				opacity: 0.92;
+			}
 		}
 		#fullscreen-btn:focus-visible,
 		.skip-link:focus-visible {

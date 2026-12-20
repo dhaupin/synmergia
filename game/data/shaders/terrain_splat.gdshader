@@ -124,12 +124,28 @@ uniform vec3 u_frame_north = vec3(0.0, 1.0, 0.0);
 // whole world root, so the radial up and every projection must read the
 // position relative to the planet centre -- not the shifted world origin.
 uniform vec3 u_planet_center = vec3(0.0, 0.0, 0.0);
+// How much the lit normal follows the real surface facet instead of the
+// radial up. 1 = full slope shading; 0 = radial only (flat far hills).
+uniform float u_facet_normal : hint_range(0.0, 1.0) = 1.0;
+// Far rings carry gentle slopes; lift their lit tangential slope with
+// distance so far ridges keep readable sun/shade faces instead of one flat
+// horizon band. 1 = true slope; 2 = far hillshade exaggeration.
+uniform float u_far_relief : hint_range(0.0, 4.0) = 2.8;
 
 varying vec3 v_world_pos;
+varying vec3 v_view_pos;
+varying vec3 v_world_normal;
 varying vec4 v_tint;
 
 void vertex() {
 	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	// Camera-relative view position built from MODELVIEW_MATRIX (translation
+	// applied on the CPU in double precision): derivatives of v_world_pos
+	// quantize at 20 km planet coordinates and stipple the detail bump.
+	v_view_pos = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	// The clipmap bakes smooth area-weighted slope normals into NORMAL; the
+	// shader lights hills with them (no screen-space derivative noise).
+	v_world_normal = normalize(mat3(MODEL_MATRIX) * NORMAL);
 	// CUSTOM0 = biome tint rgb + wetness. A mesh that carries no custom
 	// channel reads zero: fall back to a neutral tint, never black.
 	v_tint = CUSTOM0;
@@ -230,7 +246,7 @@ void fragment() {
 	w2 /= wsum;
 	vec3 pos = v_world_pos;
 	vec3 ppos = pos - u_planet_center;
-	vec3 vpos = (VIEW_MATRIX * vec4(pos, 1.0)).xyz;
+	vec3 vpos = v_view_pos;
 	// THE GROUND PLANE: the boot seat's tangent frame, in metres. Every top
 	// projection below reads `ground` instead of pos.xz, so neither axis is
 	// degenerate at the spawn (the spawn IS the frame's boolean origin).
@@ -245,14 +261,22 @@ void fragment() {
 	}
 	wt = normalize(wt);
 	vec3 wb = cross(wup, wt);
-	// THE REAL SLOPE: the view-space facet normal from the derivatives of
-	// the view-space position, measured against the radial up (both carried
-	// into view space) -- 0 on level ground, 1 on a vertical wall.
+	// THE SLOPE NORMAL (lit hills): the clipmap's smooth vertex normal is the
+	// real terrain surface normal; orient it outward, then carry it into view
+	// space. Measured against radial up: 0 on level ground, 1 on a wall.
+	vec3 face_w = normalize(v_world_normal);
+	if (dot(face_w, wup) < 0.0) {
+		face_w = -face_w;
+	}
+	// Far hillshade: the far rings' true slope averages only a few degrees,
+	// so lift the tangential normal with distance for lighting only. `slope`
+	// below still measures the real normal for snow breaks and rock walls.
+	float far_mix = smoothstep(u_detail_fade_m * 0.5, u_detail_fade_m * 4.0, length(vpos));
+	float far_lift = mix(1.0, u_far_relief, far_mix);
+	vec3 face_lit = normalize(wup * dot(face_w, wup) + (face_w - wup * dot(face_w, wup)) * far_lift);
+	vec3 n_view = normalize((VIEW_MATRIX * vec4(face_w, 0.0)).xyz);
 	vec3 up_view = normalize((VIEW_MATRIX * vec4(wup, 0.0)).xyz);
-	vec3 fn_view = cross(dFdx(vpos), dFdy(vpos));
-	float fn_len = length(fn_view);
-	vec3 n_view = fn_len > 0.000000001 ? fn_view / fn_len : up_view;
-	float slope = clamp(1.0 - abs(dot(n_view, up_view)), 0.0, 1.0);
+	float slope = clamp(1.0 - dot(n_view, up_view), 0.0, 1.0);
 	// Which wall plane the facet faces (for the triplanar wall projection).
 	vec3 wt_view = normalize((VIEW_MATRIX * vec4(wt, 0.0)).xyz);
 	vec3 wb_view = normalize((VIEW_MATRIX * vec4(wb, 0.0)).xyz);
@@ -289,22 +313,34 @@ void fragment() {
 	// thinned on steep faces so rock ledges break through wind-scoured snow
 	// instead of a white sheet painting over cliffs (the weight law stays
 	// UV2.x; this is shading only).
-	float snow_amt = clamp(UV2.x, 0.0, 1.0);
-	float snow_visual = snow_amt * (1.0 - 0.42 * clamp(slope * 1.5, 0.0, 1.0));
+	// UV2.x carries snow_cover * 0.85 (the colour law's snow cap), so a fully
+	// snowed vertex tops out at 0.85. Remap that ceiling back to 1.0: at full
+	// cover nothing of the noisy rock/scree tiles underneath may speckle
+	// through, while partial snow still fades linearly with cover.
+	float snow_raw = clamp(UV2.x, 0.0, 1.0);
+	float snow_amt = clamp(snow_raw / 0.85, 0.0, 1.0);
+	vec2 snow_p = ROT_FIELD * ground;
+	// Wind-scoured rock shows only on truly steep faces and only in broad,
+	// slow breaks -- per-pixel thinning mixed noisy scree into the snow and
+	// turned slopes into blue-white confetti at any distance.
+	float snow_steep = smoothstep(0.45, 0.95, slope);
+	float snow_wind = smoothstep(0.52, 0.72, _macro_tone(snow_p / (u_tile_meters * 4.3) + vec2(9.1, 3.4)));
+	float snow_break = snow_steep * snow_wind;
+	float snow_visual = snow_amt * (1.0 - 0.60 * snow_break);
 	// SNOW SHADING (the whiteout fix): snow is a surface, not a flat white
 	// blend. The tile's height channel carries drift ridges/troughs; lift
 	// crests warm and sink hollows into cool blue, plus one slow drift field
 	// so broad snowfields vary between sun and shade. Tones stay below 1.0
 	// so the day sun, macro tone and sparkle cannot clip the field to paper.
-	vec2 snow_p = ROT_FIELD * ground;
 	float snow_drift = _macro_tone(snow_p / (u_tile_meters * 2.9) + vec2(21.3, 7.9));
-	float snow_relief = clamp(snow.a * 0.62 + snow_drift * 0.55 - 0.14, 0.0, 1.0);
-	vec3 snow_lit = snow.rgb * mix(vec3(0.76, 0.83, 0.96), vec3(1.03, 1.015, 0.985), snow_relief);
+	float snow_relief = clamp(0.5 + (snow.a - 0.5) * 0.9 + (snow_drift - 0.5) * 0.75, 0.0, 1.0);
+	vec3 snow_lit = snow.rgb * mix(vec3(0.80, 0.86, 0.96), vec3(1.03, 1.02, 0.99), snow_relief);
 	// Snowline breakup: where the cover is partial, a slow noise nibbles the
 	// edges so snow fingers over rock and turf instead of ending on a contour.
 	float snow_edge = smoothstep(0.42, 0.64, _macro_tone(snow_p / (u_tile_meters * 5.1) + vec2(4.7, 12.3)));
 	snow_visual *= mix(1.0, 0.62 + 0.38 * snow_edge, clamp(1.0 - snow_amt, 0.0, 1.0));
-	albedo.rgb = mix(albedo.rgb, snow_lit, clamp(snow_visual, 0.0, 1.0));
+	float snow_cover_w = clamp(snow_visual, 0.0, 1.0);
+	albedo.rgb = mix(albedo.rgb, snow_lit, snow_cover_w);
 	// THE BRIGHT LAW RIDES: UV2.y carries every per-vertex dimming the
 	// color law applies after the biome blend (wet dim, foam wash,
 	// waterfall seam, bluff shading) as one faithful multiplier.
@@ -344,12 +380,20 @@ void fragment() {
 	albedo.rgb = mix(vec3(luma), albedo.rgb, u_skin_saturation);
 	// THE NEAR GRAIN: two fine noise octaves, faded out with distance so the
 	// far ring stays calm and never shimmers.
-	float near_fade = 1.0 - smoothstep(u_detail_fade_m * 0.2, u_detail_fade_m * 0.8, length(vpos));
+	// Snow fields stay calm: the unfiltered procedural grain/warm patches
+	// alias into blue-white stipple on a white surface at mid distance.
+	float near_fade = (1.0 - smoothstep(u_detail_fade_m * 0.2, u_detail_fade_m * 0.8, length(vpos)))
+		* (1.0 - 0.92 * snow_cover_w);
 	float grain_a = _macro_tone(ground * 1.7);
 	float grain_b = _macro_tone(ground * 5.3 + vec2(7.1, 3.4));
 	float grain = grain_a * 0.55 + grain_b * 0.45;
 	albedo.rgb *= 1.0 + (grain - 0.5) * u_grain * near_fade;
 	albedo.rgb *= mix(vec3(1.0), vec3(1.10, 1.04, 0.78), max(grain_a - 0.5, 0.0) * u_warm_patch * near_fade);
+	// FAR HILL FORM: lifted far slopes fall into soft self-shade, so ridge
+	// faces and folds still read as modelled hills through the aerial haze
+	// instead of one pale cutout band.
+	float hill_form = clamp((1.0 - dot(face_lit, wup)) * 4.5, 0.0, 1.0);
+	albedo.rgb *= mix(1.0, 1.0 - 0.42 * hill_form, far_mix);
 	// THE GROUND GAIN: the day-light lift the sky law's tuning rides.
 	albedo.rgb *= u_ground_gain;
 	// THE WETNESS: rain-soaked banks and tidal rock darken and tighten.
@@ -360,13 +404,13 @@ void fragment() {
 	float snow_fade = 1.0 - smoothstep(u_detail_fade_m * 0.6, u_detail_fade_m * 2.0, length(vpos));
 	float sparkle_a = _macro_tone(ground * 9.7 + vec2(4.3, 8.1));
 	float sparkle_b = _macro_tone(ground * 23.0 + vec2(1.9, 6.2));
-	float sparkle = smoothstep(0.62, 0.92, sparkle_a * 0.6 + sparkle_b * 0.4);
-	albedo.rgb *= 1.0 + sparkle * snow_amt * u_snow_sparkle * snow_fade * 0.35;
+	float sparkle = smoothstep(0.78, 0.97, sparkle_a * 0.6 + sparkle_b * 0.4);
+	albedo.rgb *= 1.0 + sparkle * snow_amt * u_snow_sparkle * snow_fade * 0.18;
 	ALBEDO = clamp(albedo.rgb, 0.0, 1.0);
 	// THE WORLD NORMAL: perturb the radial up by the layer normals (HIGH
 	// tier) and the shared near-field detail normal, then hand it to Godot
 	// in view space.
-	vec3 wn = wup;
+	vec3 wn = normalize(mix(wup, face_lit, u_facet_normal));
 	float lnfade = 1.0 - smoothstep(u_detail_fade_m * 0.4, u_detail_fade_m, length(vpos));
 	if (u_layer_normals > 0.001 && lnfade > 0.001) {
 		vec2 luv = ground / u_tile_meters;
@@ -375,10 +419,11 @@ void fragment() {
 			+ (texture(tex_layers_n, vec3(luv, L_ROCK)).xy * 2.0 - 1.0) * w.b
 			+ (texture(tex_layers_n, vec3(luv, L_SAND)).xy * 2.0 - 1.0) * w.a
 			+ (texture(tex_layers_n, vec3(luv, L_LITTER)).xy * 2.0 - 1.0) * w2.x
-			+ (texture(tex_layers_n, vec3(luv, L_SCREE)).xy * 2.0 - 1.0) * w2.y
-			// Snow samples at the same half tile frequency as its albedo, so
-			// drift ridges and dimples catch the light instead of reading flat.
-			+ (texture(tex_layers_n, vec3(luv * 0.5, L_SNOW)).xy * 2.0 - 1.0) * snow_visual * 0.9;
+			+ (texture(tex_layers_n, vec3(luv, L_SCREE)).xy * 2.0 - 1.0) * w2.y;
+		// Under full snow the rock/scree normal grain must not speckle through;
+		// the snow normal carries the drift relief on its own.
+		ln *= 1.0 - 0.90 * snow_cover_w;
+		ln += (texture(tex_layers_n, vec3(luv * 0.5, L_SNOW)).xy * 2.0 - 1.0) * snow_cover_w * 1.05;
 		wn = normalize(wn + (wt * ln.x + wb * ln.y) * u_layer_normals * lnfade * 0.85);
 	}
 	// THE DETAIL NORMAL: the shared near-field relief tile on the ground
@@ -387,7 +432,8 @@ void fragment() {
 	if (u_detail_normal > 0.001) {
 		vec2 duv = ground / (u_tile_meters * 0.35);
 		vec3 dn = texture(tex_detail_n, duv).xyz * 2.0 - 1.0;
-		float dfade = near_fade * (1.0 - slope * 0.7);
+		// Snow keeps its own drift normals, not the pebble/grit tile.
+		float dfade = near_fade * (1.0 - slope * 0.7) * (1.0 - 0.85 * clamp(snow_visual, 0.0, 1.0));
 		wn = normalize(wn + (wt * dn.x + wb * dn.y) * u_detail_normal * dfade);
 	}
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
@@ -405,9 +451,12 @@ void fragment() {
 		float det = dot(dpx, r1);
 		vec3 grad = sign(det) * (dFdx(lum) * r1 + dFdy(lum) * r2);
 		float fade = 1.0 - smoothstep(u_detail_fade_m * 0.5, u_detail_fade_m, length(vpos));
-		NORMAL = normalize(abs(det) * NORMAL - u_detail_bump * fade * grad);
+		// Snow's own relief rides the layer normals; the albedo-gradient bump
+		// would re-amplify tile grain, so fade it out under snow cover.
+		float bump_fade = fade * (1.0 - 0.92 * clamp(snow_visual, 0.0, 1.0));
+		NORMAL = normalize(abs(det) * NORMAL - u_detail_bump * bump_fade * grad);
 	}
-	float snow_rough = mix(0.88, 0.72, snow_amt) + (sparkle - 0.5) * snow_amt * u_snow_sparkle * 0.18;
+	float snow_rough = mix(0.88, 0.72, snow_amt) + (sparkle - 0.12) * snow_amt * u_snow_sparkle * 0.18;
 	// Shaded hollows read matte; sunlit crests keep the tight snow sheen.
 	snow_rough = clamp(snow_rough + (1.0 - snow_relief) * snow_amt * 0.10, 0.35, 1.0);
 	float wet_rough = mix(0.95, 0.42, wet * 0.8);

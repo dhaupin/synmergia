@@ -96,8 +96,8 @@ func _init() -> void:
 		shader_src.contains("uniform float u_strata_tint") and shader_src.contains("vec3 strata_tone = mix(vec3(0.93, 0.98, 1.07), vec3(1.09, 1.01, 0.91), band);")
 		and shader_src.contains("albedo.rgb *= mix(vec3(1.0), strata_tone, crag * u_strata_tint);"))
 	_check("shader: snow sparkle is noise-based and distance-faded (u_snow_sparkle)",
-		shader_src.contains("uniform float u_snow_sparkle") and shader_src.contains("float sparkle = smoothstep(0.62, 0.92, sparkle_a * 0.6 + sparkle_b * 0.4);")
-		and shader_src.contains("albedo.rgb *= 1.0 + sparkle * snow_amt * u_snow_sparkle * snow_fade * 0.35;"))
+		shader_src.contains("uniform float u_snow_sparkle") and shader_src.contains("float sparkle = smoothstep(0.78, 0.97, sparkle_a * 0.6 + sparkle_b * 0.4);")
+		and shader_src.contains("albedo.rgb *= 1.0 + sparkle * snow_amt * u_snow_sparkle * snow_fade * 0.18;"))
 	_check("shader: snow cover varies roughness and wetness lifts a soft sheen",
 		shader_src.contains("uniform float u_wet_sheen") and shader_src.contains("float snow_rough = mix(0.88, 0.72, snow_amt)")
 		and shader_src.contains("SPECULAR = clamp(0.2 + wet * u_wet_sheen * 0.45, 0.0, 0.75);"))
@@ -115,9 +115,30 @@ func _init() -> void:
 	# PASS 3: that varying is latitude on the radial-normal clipmap, so the
 	# shader derives the real slope from the view-space facet, and wall
 	# projections ride the tangent frame instead of world-axis planes.
-	_check("shader derives the real slope from the view-space facet (the vertex normal is radial)",
-		shader_src.contains("cross(dFdx(vpos), dFdy(vpos))") \
-			and shader_src.contains("float slope = clamp(1.0 - abs(dot(n_view, up_view))"))
+	_check("shader derives the real slope from the smooth vertex normal (no derivative noise)",
+		shader_src.contains("varying vec3 v_world_normal;") \
+			and shader_src.contains("v_world_normal = normalize(mat3(MODEL_MATRIX) * NORMAL);") \
+			and shader_src.contains("vec3 n_view = normalize((VIEW_MATRIX * vec4(face_w, 0.0)).xyz);") \
+			and not shader_src.contains("cross(dFdx(vpos), dFdy(vpos))"))
+	_check("shader lights hills with the smooth slope normal instead of the radial up",
+		shader_src.contains("vec3 face_w = normalize(v_world_normal);")
+			and shader_src.contains("if (dot(face_w, wup) < 0.0)")
+			and shader_src.contains("vec3 wn = normalize(mix(wup, face_lit, u_facet_normal));") && shader_src.contains("uniform float u_facet_normal"))
+	_check("shader lifts far hill relief with distance for lighting (flat horizon band fix)",
+		shader_src.contains("uniform float u_far_relief") \
+			and shader_src.contains("float far_mix = smoothstep(u_detail_fade_m * 0.5, u_detail_fade_m * 4.0, length(vpos));") \
+			and shader_src.contains("float far_lift = mix(1.0, u_far_relief, far_mix);") \
+			and shader_src.contains("vec3 face_lit = normalize(wup * dot(face_w, wup) + (face_w - wup * dot(face_w, wup)) * far_lift);"))
+	_check("shader self-shades far hill faces so ridges read through haze",
+		shader_src.contains("float hill_form = clamp((1.0 - dot(face_lit, wup)) * 4.5, 0.0, 1.0);") \
+			and shader_src.contains("albedo.rgb *= mix(1.0, 1.0 - 0.42 * hill_form, far_mix);"))
+	_check("shader builds the view position camera-relative (no 20 km derivative stipple)",
+		shader_src.contains("varying vec3 v_view_pos;") \
+			and shader_src.contains("v_view_pos = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;") \
+			and shader_src.contains("vec3 vpos = v_view_pos;") \
+			and not shader_src.contains("vec3 vpos = (VIEW_MATRIX * vec4(pos, 1.0)).xyz;"))
+	_check("clipmap bakes smooth area-weighted terrain normals in _install_mesh",
+		src.contains("func _smooth_terrain_normals") and src.contains("var ga: Array = _smooth_terrain_normals(arrays)"))
 	_check("shader wall projections ride the tangent frame (no degenerate world-axis side)",
 		not shader_src.contains("pos.xy / u_tile_meters") and not shader_src.contains("pos.yz / u_tile_meters"))
 	# THE DETAIL RELIEF (the world-reads-as-paper fix): the ground's normal

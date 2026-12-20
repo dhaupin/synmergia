@@ -179,6 +179,25 @@ func _run() -> void:
 		and not r12_src.contains("Color(0.50, 0.56, 0.34)"))
 	_check("F2d lichen pad radius at the min colony (rl 0.55) is >= 0.20 m",
 		0.55 * 0.42 >= 0.20)
+	# F2e: mid-field blossom fade -- near flowers stay rich, distant patches melt
+	# into the meadow instead of reading as confetti dots.
+	var wf_mat = layer._wildflower_material()
+	var fl_mat = layer._flower_material()
+	var wind_src: String = FileAccess.get_file_as_string("res://data/shaders/foliage_wind.gdshader")
+	var wf_start: float = float(wf_mat.get_shader_parameter("far_fade_start"))
+	var wf_end: float = float(wf_mat.get_shader_parameter("far_fade_end"))
+	var fl_start: float = float(fl_mat.get_shader_parameter("far_fade_start"))
+	var fl_end: float = float(fl_mat.get_shader_parameter("far_fade_end"))
+	_check("F2e blossom materials fade with camera distance and the shader shrinks+fades far blooms (wf %.0f-%.0f m, flower %.0f-%.0f m)" % [
+		wf_start, wf_end, fl_start, fl_end],
+		wf_start > 10.0 and wf_end > wf_start and fl_start > 5.0 and fl_end > fl_start
+		and wind_src.contains("far_fade_start") and wind_src.contains("MODELVIEW_MATRIX")
+		and wind_src.contains("v_far_fade") and wind_src.contains("far_fade_tint"))
+	var grass_mat = layer._grass_material()
+	_check("F2f non-flower foliage keeps the fade disabled (grass %.0f-%.0f m)" % [
+		float(grass_mat.get_shader_parameter("far_fade_start")),
+		float(grass_mat.get_shader_parameter("far_fade_end"))],
+		float(grass_mat.get_shader_parameter("far_fade_end")) <= float(grass_mat.get_shader_parameter("far_fade_start")))
 
 	# --- F3: paint contrast against the biomes' ground colours ----------
 	var grass := Color(0.38, 0.52, 0.28)

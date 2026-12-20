@@ -406,6 +406,7 @@ func update(player_pos: Vector3) -> Dictionary:
 	var cold_built: bool = false
 	if recenter:
 		_center_dir = _snap_dir(pdir)
+		_push_ground_frame(_center_dir)
 		_refresh_near_anchor()
 		_queue_all()
 		if jump_m > TELEPORT_BUILD_M:
@@ -436,6 +437,7 @@ func build_all() -> int:
 	if _center_dir == Vector3.ZERO:
 		var seed_dir: Vector3 = _last_player_dir if _last_player_dir != Vector3.ZERO else _spawn_dir()
 		_center_dir = _snap_dir(seed_dir)
+	_push_ground_frame(_center_dir)
 	_refresh_near_anchor()
 	_jobs.clear()
 	# S6 (labs/prd-clipmap.md): the cap + each ring is an INDEPENDENT
@@ -573,14 +575,63 @@ func _derive_job_arrays(kind: String, level: int) -> Array:
 ## Install a derived job's arrays as a mesh on the MAIN thread (the
 ## MeshInstance3D + material live in the scene tree). Shared by the
 ## parallel build and the incremental commit.
+## Replace the radial vertex normals with area-weighted smooth surface
+## normals from the emitted triangles, shared across duplicate corner
+## vertices. The terrain shader lights hills with these real slope normals
+## instead of radial up (flat far hills) or screen-space derivatives (which
+## quantize to stipple at 20 km planet coordinates). Radial normals stay on
+## the water/deck surfaces and as the outward orientation reference.
+func _smooth_terrain_normals(arrays: Array) -> Array:
+	if arrays == null or arrays.size() <= Mesh.ARRAY_NORMAL:
+		return arrays
+	var verts = arrays[Mesh.ARRAY_VERTEX]
+	var nrm = arrays[Mesh.ARRAY_NORMAL]
+	if verts == null or nrm == null or verts.is_empty() or verts.size() != nrm.size():
+		return arrays
+	var n: int = verts.size()
+	var keys: Array = []
+	keys.resize(n)
+	var acc: Dictionary = {}
+	for i in range(n):
+		var p: Vector3 = verts[i]
+		var key := Vector3i(roundi(p.x * 100.0), roundi(p.y * 100.0), roundi(p.z * 100.0))
+		keys[i] = key
+	for t in range(n / 3):
+		var i0: int = t * 3
+		var fn: Vector3 = ((verts[i0 + 1] as Vector3) - (verts[i0] as Vector3)).cross((verts[i0 + 2] as Vector3) - (verts[i0] as Vector3))
+		if fn.length_squared() <= 1.0e-12:
+			continue
+		for j in range(3):
+			var k = keys[i0 + j]
+			if acc.has(k):
+				acc[k] = (acc[k] as Vector3) + fn
+			else:
+				acc[k] = fn
+	var out := PackedVector3Array()
+	out.resize(n)
+	for i in range(n):
+		var sn: Vector3 = acc.get(keys[i], Vector3.ZERO)
+		if sn.length_squared() <= 1.0e-14:
+			out[i] = nrm[i]
+			continue
+		sn = sn.normalized()
+		if sn.dot(nrm[i]) < 0.0:
+			sn = -sn
+		out[i] = sn
+	var shaped: Array = arrays.duplicate()
+	shaped[Mesh.ARRAY_NORMAL] = out
+	return shaped
+
+
 func _install_mesh(kind: String, level: int, arrays: Array, water_arrays: Array = []) -> void:
 	var mesh := ArrayMesh.new()
+	# Smooth lit normals from the drawn triangles (see _smooth_terrain_normals).
 	# THE CUSTOM CHANNEL (CUSTOM0 = biome tint + wetness): SurfaceTool
 	# commit_to_arrays() hands the floats back as a plain Array, while
 	# add_surface_from_arrays() wants PackedFloat32Array plus the format
 	# flag (ARRAY_CUSTOM_RGBA_FLOAT in the CUSTOM0 slot). Convert once here
 	# so every derive path (parallel, incremental, serial) shares it.
-	var ga: Array = arrays
+	var ga: Array = _smooth_terrain_normals(arrays)
 	var flags: int = 0
 	if ga.size() > Mesh.ARRAY_CUSTOM0 and ga[Mesh.ARRAY_CUSTOM0] != null:
 		if not (ga[Mesh.ARRAY_CUSTOM0] is PackedFloat32Array):
@@ -848,8 +899,10 @@ func _skin_material() -> ShaderMaterial:
 	# THE GROUND PLANE (round 61): the shader's top projection used pos.xz,
 	# and the boot seat is the planet's +X axis, so one UV axis was constant
 	# across the whole near field -- the skins smeared into radial striations
-	# and dashed seams. Bind the seat's own tangent frame; the shader
-	# projects the world position onto it in metres.
+	# and dashed seams. Bind the CLIPMAP CENTRE's own tangent frame (spawn
+	# fallback at boot); every re-centre re-pushes it, so a player who walks
+	# or teleports far from spawn still sees a square, unstretched ground
+	# plane instead of a projection pinned to the old seat.
 	# THE PLANET CENTRE: the shader reads planet-relative positions for its
 	# radial up and ground frame after any floating-origin shift.
 	_skin_mat.set_shader_parameter("u_planet_center", _planet_center)
@@ -877,7 +930,18 @@ func _skin_material() -> ShaderMaterial:
 		biome_tint = 0.75
 	_skin_mat.set_shader_parameter("u_layer_normals", layer_normals)
 	_skin_mat.set_shader_parameter("u_biome_tint", biome_tint)
-	var up: Vector3 = _spawn_dir()
+	_push_ground_frame(_center_dir if _center_dir != Vector3.ZERO else _spawn_dir())
+	return _skin_mat
+
+
+## Bind the terrain shader's ground tangent frame to the clipmap's current
+## centre (spawn fallback before the first centre snap). Without the per-
+## recentre push the plane stays at the spawn seat, so ground far away is
+## projected nearly edge-on and stretches into aliased stripes.
+func _push_ground_frame(up_in: Vector3) -> void:
+	if _skin_mat == null:
+		return
+	var up: Vector3 = up_in.normalized() if up_in.length() > 0.001 else _spawn_dir()
 	var east: Vector3 = Vector3(0, 1, 0).cross(up)
 	if east.length() < 0.001:
 		east = Vector3(0, 0, 1).cross(up)
@@ -885,7 +949,6 @@ func _skin_material() -> ShaderMaterial:
 	var north: Vector3 = up.cross(east).normalized()
 	_skin_mat.set_shader_parameter("u_frame_east", east)
 	_skin_mat.set_shader_parameter("u_frame_north", north)
-	return _skin_mat
 
 
 ## The names of the uniforms the installed skin shader declares (cached):
@@ -1183,7 +1246,11 @@ func _step_ring(job: Dictionary, done: Array, deadline: int) -> void:
 		while ci < SEG:
 			_emit_quad(st, upper, lower, ci)
 			var cj: int = (ci + 1) % SEG
-			if _add_water(stw, upper[ci], lower[cj], upper[cj]) or _add_water(stw, upper[ci], lower[ci], lower[cj]):
+			# Do not short-circuit: when both triangles of the quad are wet,
+			# BOTH must land or the sheet draws as an alternating checkerboard.
+			var wa: bool = _add_water(stw, upper[ci], lower[cj], upper[cj])
+			var wb: bool = _add_water(stw, upper[ci], lower[ci], lower[cj])
+			if wa or wb:
 				wtris += 1
 			ci += 1
 			if ci < SEG and Time.get_ticks_msec() >= deadline:
@@ -1614,10 +1681,15 @@ func _add_water(st_w: SurfaceTool, a: Dictionary, b: Dictionary, c: Dictionary) 
 	# opaque shell merely hid it).
 	if t_h <= _sea + 0.05:
 		return false
+	# Every corner rides its OWN water-table height (not the triangle's
+	# average): a flat averaged sheet dipped under the terrain on one half of
+	# a coarse quad, so the lake drew as an alternating wet/dry checkerboard
+	# of triangles. Per-vertex heights make water and ground the same linear
+	# surface over the triangle, so the 0.35 m clearance holds everywhere.
 	var d_mid: Vector3 = ((a["d"] + b["d"] + c["d"]) / 3.0).normalized()
 	var g_mid: float = (float(a["gh"]) + float(b["gh"]) + float(c["gh"])) / 3.0
 	var tint: Color = provider.water_tint(d_mid, t_h - g_mid)
-	var wpos: Array = [_water_vertex(a["d"], t_h), _water_vertex(b["d"], t_h), _water_vertex(c["d"], t_h)]
+	var wpos: Array = [_water_vertex(a["d"], float(a["ws"])), _water_vertex(b["d"], float(b["ws"])), _water_vertex(c["d"], float(c["ws"]))]
 	for i in IcosahedralFaces.front_order(wpos[0], wpos[1], wpos[2], d_mid):
 		st_w.set_normal(d_mid)
 		st_w.set_color(tint)

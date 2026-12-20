@@ -2022,8 +2022,8 @@ func _batch_flower_details(list: Array, node: Node3D) -> void:
 		head_col.append(Color.from_hsv(fposmod(bloom.h + (hue - 0.5) * 0.045, 1.0),
 			clampf(bloom.s * (0.86 + 0.28 * hue), 0.0, 1.0),
 			clampf(bloom.v * (0.88 + 0.22 * (1.0 - hue)), 0.0, 1.0)))
-	_batch_mmi("FlowerStem", _unit_cyl(), _detail_plain_material(), stem_xf, stem_col, node)
-	_batch_mmi("Flower", _shared_stone_mesh(), _detail_plain_material(), head_xf, head_col, node)
+	_batch_mmi("FlowerStem", _unit_cyl(), _flower_material(), stem_xf, stem_col, node)
+	_batch_mmi("Flower", _shared_stone_mesh(), _flower_material(), head_xf, head_col, node)
 
 
 func _batch_mushroom_details(list: Array, node: Node3D) -> void:
@@ -3062,11 +3062,14 @@ func _shared_grass_mesh() -> Mesh:
 
 ## One cached foliage wind material (the shader above, quantised params):
 ## `tint` is the material paint, `strength` the tip sway in world metres,
-## `root_y`/`span` the local-space sway band, `translucency` the tip lift.
+## `root_y`/`span` the local-space sway band, `translucency` the tip lift,
+## `far_start`/`far_end` the optional camera-distance fade band for blossoms
+## (0/0 leaves the batch at full range, the default for grass and trees).
 ## The shader is LIT (no unshaded, no emission) and paints ALBEDO from
 ## COLOR * tint, the same law as StandardMaterial3D.vertex_color_use_as_albedo.
 func _foliage_material(key: String, tint: Color, strength: float, root_y: float,
-		span: float, translucency: float, speed: float = 1.6, phase: float = 0.0) -> ShaderMaterial:
+		span: float, translucency: float, speed: float = 1.6, phase: float = 0.0,
+		far_start: float = 0.0, far_end: float = 0.0) -> ShaderMaterial:
 	if _mesh_registry.has(key):
 		return _mesh_registry[key]
 	var mat := ShaderMaterial.new()
@@ -3083,8 +3086,18 @@ func _foliage_material(key: String, tint: Color, strength: float, root_y: float,
 	mat.set_shader_parameter("translucency", translucency)
 	mat.set_shader_parameter("roughness", 1.0)
 	mat.set_shader_parameter("specular", 0.1)
+	mat.set_shader_parameter("far_fade_start", far_start)
+	mat.set_shader_parameter("far_fade_end", far_end)
 	_mesh_registry[key] = mat
 	return mat
+
+
+## Single meadow flowers (KIND_FLOWER): the same paint as the plain detail
+## material, with the blossom fade so a field of 10 cm heads turns back into
+## meadow past ~45 m instead of sparkling as confetti. Sway is disabled here:
+## each stem and head is its own instance, so they must stay locked together.
+func _flower_material() -> ShaderMaterial:
+	return _foliage_material("flower_mat", Color.WHITE, 0.0, 0.0, 0.42, 0.16, 1.4, 0.9, 16.0, 48.0)
 
 
 ## Round-12 biome-flora wind materials: one cached wind material per kind, each
@@ -3103,7 +3116,9 @@ func _marisco_material() -> ShaderMaterial:
 
 
 func _wildflower_material() -> ShaderMaterial:
-	return _foliage_material("wildflower_mat", Color.WHITE, 0.060, 0.0, 0.85, 0.34, 1.65, 5.1)
+	# The drift patch stays rich at gameplay range and melts into the meadow
+	# from 26 m to 84 m, so distant drifts stop reading as confetti dots.
+	return _foliage_material("wildflower_mat", Color.WHITE, 0.060, 0.0, 0.85, 0.34, 1.65, 5.1, 26.0, 84.0)
 
 
 ## Round-15 biome-flora wind materials: one cached material per kind, each

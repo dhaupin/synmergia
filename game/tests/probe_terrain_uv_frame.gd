@@ -76,9 +76,10 @@ func _run() -> void:
 		and not shader.contains("_layer(tex_layers, L_GRASS, pos.xz")
 		and not shader.contains("_macro_tone(pos.xz")
 		and not shader.contains("pos.xz /"))
-	_ok("U2c the clipmap binds the seat's own tangent frame",
+	_ok("U2c the clipmap binds the clipmap centre's own tangent frame (spawn fallback)",
 		clip.contains("u_frame_east") and clip.contains("u_frame_north")
-		and clip.contains("_spawn_dir()"))
+		and clip.contains("_spawn_dir()") and clip.contains("func _push_ground_frame")
+		and clip.contains("_push_ground_frame(_center_dir)"))
 	# U3: the near-field detail normal (pebbles/grit relief) is declared, bound
 	# and shipped, and it fades with distance so the far ring stays calm.
 	_ok("U3a the shader declares the detail normal tile and strength",

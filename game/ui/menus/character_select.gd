@@ -85,6 +85,9 @@ func _ready() -> void:
 	var scroll_box := get_node_or_null("SpeciesScroll") as Control
 	if scroll_box != null and not scroll_box.resized.is_connected(_on_strip_resized):
 		scroll_box.resized.connect(_on_strip_resized)
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_apply_portrait_layout):
+		vp.size_changed.connect(_apply_portrait_layout)
 	back_button.pressed.connect(_on_back_pressed)
 	play_button.pressed.connect(_on_play_pressed)
 	play_button.disabled = true
@@ -103,7 +106,29 @@ func _ready() -> void:
 		UIStyles.apply_panel_title($SpeciesLabel)
 	_ensure_selection_summary()
 	_ensure_change_species_button()
+	_apply_portrait_layout()
 	_load_species()
+
+
+## Portrait/tall viewports (the expand stretch keeps the 1280 px width and
+## grows the height): the header and cards belong under the title, not floating
+## in the middle of a 2000 px scroll body. Landscape keeps the authored
+## vertically centred strip with both spacers expanding.
+func _apply_portrait_layout() -> void:
+	var tall: bool = Responsive.is_portrait()
+	var top_spacer := get_node_or_null("SpeciesScroll/List/TopSpacer") as Control
+	var bottom_spacer := get_node_or_null("SpeciesScroll/List/BottomSpacer") as Control
+	if top_spacer != null:
+		var top_flag: int = Control.SIZE_SHRINK_BEGIN if tall else Control.SIZE_EXPAND_FILL
+		if top_spacer.size_flags_vertical != top_flag:
+			top_spacer.size_flags_vertical = top_flag
+		var top_min: float = 8.0 if tall else 0.0
+		if not is_equal_approx(top_spacer.custom_minimum_size.y, top_min):
+			top_spacer.custom_minimum_size.y = top_min
+	if bottom_spacer != null:
+		var bottom_flag: int = Control.SIZE_EXPAND_FILL
+		if bottom_spacer.size_flags_vertical != bottom_flag:
+			bottom_spacer.size_flags_vertical = bottom_flag
 
 
 ## One line in the bottom bar between Back and Enter World: the exact

@@ -40,6 +40,10 @@ const CharacterData := preload("res://core/schemas/character_data.gd")
 const CombatLogScript := preload("res://ui/components/combat_log.gd")
 
 const LAYER_HUD: int = 10
+## Authored compass strip (hud_layer.tscn y 60..100). Landscape keeps it; a
+## portrait stack moves it under the tap-floor top bar and restores it later.
+const COMPASS_TOP: float = 60.0
+const COMPASS_HEIGHT: float = 40.0
 
 static var instance: CanvasLayer = null
 
@@ -104,6 +108,9 @@ var _skill_bar_saved_mode: int = Node.PROCESS_MODE_INHERIT
 ## Resolved once from the installed node: the per-frame yield check reads this
 ## reference instead of walking the scene path every frame.
 var _skill_bar_cached: Control = null
+## Re-entry guard for `_apply_hud_layout`: placing a Control can emit `resized`
+## and that signal is connected to the same layout pass for the party column.
+var _layout_busy: bool = false
 
 
 func _ready() -> void:
@@ -202,6 +209,8 @@ func _sync_hotbar_yield() -> void:
 ## frame at 800 px wide (see hud_layout.gd). Sizes stay the scene's; only the
 ## positions are the law's answer.
 func _apply_hud_layout() -> void:
+	if _layout_busy:
+		return
 	var vp := get_viewport()
 	if vp == null or not is_inside_tree():
 		return
@@ -214,24 +223,80 @@ func _apply_hud_layout() -> void:
 	var target := _find("TargetFrame") as Control
 	if minimap == null or tracker == null or buff == null or target == null:
 		return
-	var solved: Dictionary = HudLayout.solve(size, minimap.get_global_rect(),
-		tracker.get_global_rect(), buff.get_global_rect(), target.get_global_rect(),
-		minimap.visible)
-	_place(minimap, solved["minimap"])
-	_place(tracker, solved["tracker"])
-	_place(buff, solved["buff"])
-	# Left column: the party frames column and the combat log want the same
-	# slot (both 340 px tall in a 480 px column), so with a party on screen
-	# the log docks under the party frames, above the self frame.
+	_layout_busy = true
+	var compass := _find("Compass") as Control
+	var main_bar := _find("MainMenuBar") as Control
 	var log_widget := _find("CombatLog") as Control
 	var party := _find("PartyFrames") as Control
 	var self_frame := _find("SelfFrame") as Control
+	var portrait: bool = HudLayout.is_portrait(size)
+	var stack: Dictionary = {}
+	if compass != null:
+		if portrait and main_bar != null and main_bar.get_global_rect().size.y > 0.01:
+			stack = HudLayout.solve_portrait_stack(size,
+				main_bar.get_global_rect().end.y, compass.offset_top,
+				COMPASS_HEIGHT, target.get_global_rect(),
+				Rect2(CombatLogScript.PANEL_POS, CombatLogScript.PANEL_SIZE),
+				buff.get_global_rect())
+			compass.offset_top = float(stack["compass_top"])
+			compass.offset_bottom = float(stack["compass_bottom"])
+			# The live tap floor grows the log's header on small glass; give the
+			# strip room for its control row plus a real transcript.
+			var portrait_log: Rect2 = stack["log"]
+			var want_log_h: float = maxf(portrait_log.size.y, UIStyles.tap_floor() * 2.0 + 36.0)
+			portrait_log.size.y = minf(want_log_h, size.y - portrait_log.position.y - HudLayout.PORTRAIT_GAP)
+			stack["log"] = portrait_log
+			_place_if_changed(target, stack["target"] as Rect2)
+			if party != null and party.visible:
+				var party_rect: Rect2 = party.get_global_rect()
+				party_rect.position.y = maxf(party_rect.position.y, float(stack["content_top"]))
+				_place_if_changed(party, party_rect)
+		elif not portrait and (not is_equal_approx(compass.offset_top, COMPASS_TOP)
+				or not is_equal_approx(compass.offset_bottom, COMPASS_TOP + COMPASS_HEIGHT)):
+			compass.offset_top = COMPASS_TOP
+			compass.offset_bottom = COMPASS_TOP + COMPASS_HEIGHT
+	var solved: Dictionary = HudLayout.solve(size, minimap.get_global_rect(),
+		tracker.get_global_rect(), buff.get_global_rect(), target.get_global_rect(),
+		minimap.visible)
+	var solved_buff: Rect2 = solved["buff"]
+	var solved_tracker: Rect2 = solved["tracker"]
+	if portrait and not stack.is_empty():
+		solved_buff.position.y = float(stack["buff_top"])
+		var tracker_floor: float = solved_buff.end.y + HudLayout.GAP
+		if solved_tracker.position.y < tracker_floor:
+			solved_tracker.position.y = tracker_floor
+	_place(minimap, solved["minimap"])
+	_place(tracker, solved_tracker)
+	_place(buff, solved_buff)
+	# Left column: the party frames column and the combat log want the same
+	# slot (both 340 px tall in a 480 px column), so with a party on screen
+	# the log docks under the party frames, above the self frame.
 	if log_widget != null and party != null and self_frame != null:
 		var authored := Rect2(CombatLogScript.PANEL_POS, CombatLogScript.PANEL_SIZE)
+		if portrait and not stack.is_empty():
+			authored = stack["log"]
 		var log_rect: Rect2 = HudLayout.solve_left_column(
 			party.get_global_rect(), party.visible, authored,
 			self_frame.get_global_rect())
-		_place(log_widget, log_rect)
+		_place_if_changed(log_widget, log_rect)
+		if log_widget.has_method("set_compact"):
+			log_widget.call("set_compact", portrait
+				or log_rect.size.y < float(CombatLogScript.COMPACT_HEIGHT))
+	_layout_busy = false
+
+
+## Apply one answered rect only when it moves or resizes the node. Protects
+## the party column's own `resized -> _apply_hud_layout` edge from re-placing
+## itself on every pass.
+func _place_if_changed(node: Control, rect: Rect2) -> void:
+	if node == null or not is_instance_valid(node):
+		return
+	var on_top_left: bool = node.anchor_left == 0.0 and node.anchor_top == 0.0 \
+		and node.anchor_right == 0.0 and node.anchor_bottom == 0.0
+	if on_top_left and node.position.distance_to(rect.position) < 0.01 \
+			and node.size.distance_to(rect.size) < 0.01:
+		return
+	_place(node, rect)
 
 
 ## Apply one answered rect. Anchors become top-left so the law's numbers ARE

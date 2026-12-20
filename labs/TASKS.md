@@ -11044,3 +11044,29 @@ Task key: T009-SYN-ABE6A
 
 Checks: `gen_terrain_skins.py --check` pass; 13 focused Godot tests pass; `task_ids.py check`
 pass. Report: [`labs/reports/T009_SYN_ABE6A_AAA_POLISH.md`](./reports/T009_SYN_ABE6A_AAA_POLISH.md).
+
+### Follow-up round on T009-SYN-ABE6A: live snow, far hills, flowers, portrait HUD
+
+1. **LIVE SNOW, NO TELEPORT.** A one-off clipmap probe rendered the real
+   `globe_clipmap.gd` at R=20000 for alpine, polar and flat snowfield sites (no full world boot,
+   no 20 km teleport); saved 960x540 Vulkan frames under `game/captures/agent/snow_*_live.png`.
+   Snow tile rebuilt smooth (no speckles, normal strength 2.2); shader remaps snow cover so full
+   cover is 100% snow, thins only on broad steep breaks and suppresses detail normal/bump/grain
+   under snow. Stipple cause found: lighting normals and albedo bump came from screen
+   derivatives of 20 km positions; `_smooth_terrain_normals()` now bakes smooth area-weighted
+   vertex normals in `_install_mesh`, and the shader builds its view position from
+   `MODELVIEW_MATRIX`. Standing water emits per-vertex heights and both triangles per cell.
+2. **FAR HILLS.** Shader lights with the smooth slope normal (`face_w`), exaggerates tangential
+   slope with distance (`u_far_relief`), and self-shades far hill faces (`hill_form`) so ridges
+   read through haze. Spawn frame shows shaded forms across the horizon.
+3. **FLOWERS.** `foliage_wind.gdshader` gains a distance fade band (shrink + blend to meadow
+   green); `_flower_material` fades 16-48 m and `_wildflower_material` 26-84 m; grass/trees stay
+   unfaded. Tests F2e/F2f pin it.
+4. **PORTRAIT HUD.** `hud_layout.gd` adds the portrait stack; `hud_layer.gd` re-lays compass,
+   log, buffs, party and tracker; character select cards fit portrait width; web Fullscreen chip
+   sits at bottom 92 px (88 px narrow) with safe-area insets. Verified in the cloud browser at
+   368x648: menu, lobby, character select and live world HUD render without overlap.
+
+Checks: `gen_terrain_skins.py --check` pass; focused Godot tests pass (see report);
+`task_ids.py check` pass; ASCII/tab lint pass; web PCK repacked. Report:
+[`labs/reports/T009_SYN_ABE6A_AAA_POLISH.md`](./reports/T009_SYN_ABE6A_AAA_POLISH.md).

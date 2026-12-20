@@ -69,10 +69,97 @@ Branch: `feat/T009-SYN-ABE6A-aaa-polish` (base `a59cf1e6`).
   `game.wasm`): in-world frame confirms textured green ground and carved Ancient Door; the
   white-ground defect no longer reproduces.
 
+## Follow-up round: live snow, far hills, flowers, portrait HUD
+
+1. **Live snow verification without the 20 km teleport.**
+   - A one-off clipmap probe built the REAL `globe_clipmap.gd` at R=20000 for chosen planet
+     directions under the `SkyLaw` environment and sun, then saved 960x540 Vulkan frames. It
+     never boots the full world and never teleports 20 km, so peak memory stays flat and each
+     frame takes about 12 s even on lavapipe.
+   - Sites verified: alpine `(0.85825, 0.40342, 0.31727)` h=441.9, snow=1.00; polar
+     `(0.25509, 0.96675, 0.01804)` h=333.2, snow=1.00; flat snowfield
+     `(0.9150, 0.3448, 0.2094)` h=560; spawn `(1, 0, 0)`. Frames in
+     `game/captures/agent/`: `snow_alpine_40_live.png`, `snow_alpine_180_live.png`,
+     `snow_flat_200_live.png`, `snow_polar_135_live.png`, `snow_spawn_270_live.png`.
+   - Snow tile rebuilt smooth: `make_snow()` now draws low-frequency drifts and multi-texel
+     blobs with no single-pixel speckles (tile mean RGB 192.9/204.7/221.2, R std 6.52,
+     vertical-diff std 0.46; normal strength 4.0 -> 2.2). `snow.png` / `snow_n.png` regenerated
+     and reimported.
+   - `terrain_splat.gdshader`: `snow_amt = UV2.x / 0.85` so full cover is 100% snow; snow thins
+     only on broad steep breaks (`snow_steep = smoothstep(0.45, 0.95, slope)` times a slow wind
+     field); detail normal, albedo bump, grain and warm patches are suppressed under snow; snow
+     layer normals replace the rock/scree grain; sparkle is sparse and distance-faded.
+   - `globe_clipmap.gd`: standing water now emits per-vertex heights (fixes lake checkerboard /
+     poke-through) and emits both water triangles per cell (`or` short-circuit removed).
+   - Discovered and fixed the real stipple cause: lighting normals and the albedo bump were
+     derived from screen derivatives of 20 km world/view positions, which quantize to noise.
+     `_smooth_terrain_normals()` now bakes area-weighted smooth vertex normals from the drawn
+     triangles in `_install_mesh`; the shader passes them as `v_world_normal` and builds its
+     view position from `MODELVIEW_MATRIX` (`v_view_pos`, camera-relative). Live snow frames are
+     now clean: no blue-white stipple on flat, steep or far snow.
+
+2. **Flat far hills.**
+   - The shader lights hills with the smooth slope normal (`face_w`) instead of radial up, and
+     lifts the tangential normal with distance (`u_far_relief = 2.8`, `far_mix` ramp from
+     0.5x to 4x `u_detail_fade_m`). True `slope` still drives snow breaks and rock walls.
+   - Far hill faces also get a soft self-shade (`hill_form`, up to 42% darkening on steep far
+     faces) so ridges and folds read through aerial haze. Spawn frame
+     `snow_spawn_270_live.png` now shows shaded ridge faces across the horizon instead of one
+     flat pale band; near ground is unchanged.
+
+3. **Confetti-like flowers.**
+   - `foliage_wind.gdshader`: optional `far_fade_start/end` distance band shrinks the plant
+     toward its root (down to 6%) and blends albedo to a meadow tone (`far_fade_tint`), so
+     distant blossoms stop reading as bright dots. Disabled when `far_fade_end <=
+     far_fade_start`.
+   - `prop_layer.gd`: `_flower_material()` (single stems/heads, wind off, fade 16-48 m) and
+     `_wildflower_material()` (drifts, fade 26-84 m); grass and trees keep the fade off.
+   - `test_prop_flora_read.gd` F2e/F2f pin the fade bands and the disabled non-flower default.
+
+4. **Portrait HUD overlaps.**
+   - Root cause: the project's `expand` stretch turns a 368x648 portrait window into a
+     1280x2253 logical canvas; the fixed landscape top-bar chips were taller than the authored
+     compass at y=60.
+   - `hud_layout.gd` adds `is_portrait` / `solve_portrait_stack`; `hud_layer.gd`
+     `_apply_hud_layout` stacks compass, target, combat log (compact 220 px), buffs, party and
+     tracker in portrait and restores the landscape layout on resize; `responsive.gd` adds the
+     portrait helpers; `character_select.gd` `_apply_portrait_layout` moves species/class cards
+     so all cards fit inside the portrait width; `web/index.html` seats the Fullscreen chip at
+     `bottom: 92px` (88 px narrow) with safe-area insets, clear of the card row and bottom HUD.
+   - `test_hud_layout.gd` `_leg_portrait_stack` (38 passed, 0 failed) and
+     `test_character_select_fit` (13 passed, 0 failed) pin the new layout.
+
+## Checks
+
+- `python3 scripts/gen_terrain_skins.py --check`: pass (`terrain skins match the generator`).
+- `/tmp/godot --headless --path game --import`: pass.
+- Focused tests after this round, all PASS: `test_terrain_splat_skin`, `probe_terrain_uv_frame`,
+  `probe_clipmap`, `probe_biome_skin`, `test_prop_flora_read`, `test_chrome_no_overlap`,
+  `test_parse_check`; `test_hud_layout` (38/0) and `test_character_select_fit` (13/0) also pass
+  when run directly (the parallel runner could not overwrite stale `/tmp/syn_*.log` files owned
+  by an earlier sandbox uid). Earlier focused runs on this branch also passed
+  `test_combat_hud_panel`, `test_minimap_compass_panel`, `test_hud_edges`,
+  `test_lobby_select_panel`, `test_login_main_menu_panel`, `test_prop_batch`,
+  `test_foliage_look` and `probe_prop_layer`.
+- `python3 scripts/task_ids.py check`: pass (9 rows, max T009).
+- ASCII/tab lint over changed GDScript files: pass.
+- Web PCK repacked (`web/game.pck` + `web/game.pck.hash`) and served on port 3001.
+- Freebuff cloud browser, 368x648 portrait viewport: main menu, character lobby, character
+  select (species and class cards all inside the width, Back / Change Species / Enter World
+  clear at the bottom), and the live world HUD all render without overlap. Frames:
+  `web_portrait_initial.png`, `web_portrait_charselect.png`, `web_portrait_classes.png`,
+  `web_portrait_world.png`. In the live world frame the compass and top bar do not collide, the
+  minimap and buffs stay inside the right edge, the combat log sits below the compass, the
+  bottom-left character panel clears the centered skill bar, and the Fullscreen chip clears the
+  bottom HUD.
+
 ## Not verified here
 
-- New snow shading in a live alpine/tundra frame: a 20 km teleport in the software-rendered
-  live rig exhausted memory before a capture; the snow work is covered by the generator check
-  and terrain tests, not by a live snow screenshot.
-- The cloud browser tab's default 368x648 portrait viewport overlaps some HUD/login buttons; the
-  1280x720 landscape checks used the native rig. Portrait HUD layout was not changed.
+- Flower fade was NOT visually confirmed in a live frame: the portrait browser world frame at
+  spawn shows grass and distant grass tufts but no flower cluster close enough to compare near
+  vs far. The fade is covered by shader code and F2e/F2f tests only.
+- The cloud browser tab was too slow under software WebGL to drive further camera movement
+  after entering the world, so only the spawn view was captured.
+- The 20 km clipmap probe is a one-off render probe (deleted after use), not a registered test.
+  Snow, far-hill and water fixes are covered by `test_terrain_splat_skin`, `probe_clipmap` and
+  the saved live frames.

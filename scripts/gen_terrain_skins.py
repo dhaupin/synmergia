@@ -401,38 +401,43 @@ def make_scree():
 
 
 def make_snow():
-	"""Snowfield: sunlit drift ridges over cool, blue-shadowed hollows."""
+	"""Snowfield: soft wind-packed drifts over broad, cool-shadowed hollows.
+
+	The tile is built from low-frequency fields and multi-texel dabs only. A
+	first pass used single-pixel blue speckles and fine grain; up close that
+	read as blue-white confetti instead of snow. The shader layers the slow
+	drift field over this tile, so the tile itself stays calm and smooth.
+	"""
 	rng = random.Random(5505)
 	# Shaded snow albedo (NOT paper white): the shader multiplies by the biome
 	# tint, macro tone and sun, so a 0.9+ tile clipped every ridge to one sheet.
 	mean = (196.0, 207.0, 222.0)
-	drift = fbm(rng, [(4, 1.0), (11, 0.8), (30, 0.55)])
-	ripple = fbm(rng, [(18, 1.0), (42, 0.65)])
-	fine = fbm(rng, [(64, 1.0)])
+	drift = fbm(rng, [(3, 1.0), (7, 0.75), (15, 0.45)])
+	ripple = fbm(rng, [(10, 1.0), (22, 0.5)])
+	fine = fbm(rng, [(36, 1.0)])
 	px = []
 	hgt = []
 	for i in range(N):
 		d = (drift[i] - 0.5) * 2.0
 		r = (ripple[i] - 0.5) * 2.0
 		# Wind-scoured troughs (cool blue) against wind-packed crests (warm).
-		hollow = max(0.0, -d * 0.75 - r * 0.45)
-		crest = max(0.0, d * 0.65 + r * 0.35)
-		t = 1.0 + d * 0.085 + r * 0.055 + (fine[i] - 0.5) * 0.045
-		rr = mean[0] * t + crest * 14.0 - hollow * 36.0
-		gg = mean[1] * t + crest * 11.0 - hollow * 22.0
-		bb = mean[2] * t + crest * 5.0 + hollow * 2.0
+		hollow = max(0.0, -d * 0.75 - r * 0.40)
+		crest = max(0.0, d * 0.65 + r * 0.30)
+		t = 1.0 + d * 0.060 + r * 0.032 + (fine[i] - 0.5) * 0.010
+		rr = mean[0] * t + crest * 7.0 - hollow * 20.0
+		gg = mean[1] * t + crest * 5.5 - hollow * 13.0
+		bb = mean[2] * t + crest * 2.0 + hollow * 1.0
 		px.append((rr, gg, bb))
-		hgt.append(max(0.0, min(1.0, 0.46 + d * 0.34 + r * 0.22 + (fine[i] - 0.5) * 0.16)))
-	# Ice crystals glint on the crests; blue dimples sit in the hollows.
-	speckle(px, rng, 1400, [(240, 242, 246)], 0.35, 0.75)
-	speckle(px, rng, 1400, [(142, 164, 200)], 0.2, 0.45)
-	for _ in range(520):
+		hgt.append(max(0.0, min(1.0, 0.48 + d * 0.30 + r * 0.16 + (fine[i] - 0.5) * 0.020)))
+	# Broad soft dimples and crest lifts (5..15 px, never single-pixel): the
+	# shader reads drift relief from the height plus its own slow field.
+	for _ in range(90):
 		cx = rng.uniform(0.0, SIZE)
 		cy = rng.uniform(0.0, SIZE)
-		r = rng.uniform(1.2, 3.4)
-		blob(px, cx, cy, r, (136, 158, 196), 0.35)
-		blob(px, cx - r * 0.35, cy - r * 0.35, r * 0.55, (232, 236, 244), 0.25)
-		hblob(hgt, cx, cy, r, 0.16, 0.55)
+		r = rng.uniform(5.0, 15.0)
+		blob(px, cx, cy, r, (176, 194, 218), 0.12)
+		blob(px, cx - r * 0.3, cy - r * 0.3, r * 0.6, (226, 231, 239), 0.10)
+		hblob(hgt, cx, cy, r, 0.14, 0.30)
 	return px, hgt
 
 
@@ -444,7 +449,7 @@ TILES = {
 	"sand": (make_sand, 3.2),
 	"litter": (make_litter, 4.2),
 	"scree": (make_scree, 8.0),
-	"snow": (make_snow, 4.0),
+	"snow": (make_snow, 2.2),
 }
 
 

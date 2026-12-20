@@ -23,9 +23,12 @@
 extends RefCounted
 
 ## Breakpoints in LOGICAL design pixels (the canvas is 1280x720 base
-## and letterboxes; a portrait phone shows ~720 wide of logical space).
+## and expands; a portrait window keeps the 1280 px width and grows taller).
 const NARROW_X: float = 820.0
 const COMPACT_X: float = 1100.0
+## Aspect threshold for a portrait/tall viewport. Under aspect `expand` a
+## 368x648 window measures 1280x2253 logical, so width checks never fire.
+const PORTRAIT_ASPECT: float = 1.2
 
 
 static func viewport() -> Vector2:
@@ -44,6 +47,14 @@ static func is_narrow() -> bool:
 
 static func is_compact() -> bool:
 	return viewport().x < COMPACT_X
+
+
+static func is_portrait_view(size: Vector2) -> bool:
+	return size.y > size.x * PORTRAIT_ASPECT
+
+
+static func is_portrait() -> bool:
+	return is_portrait_view(viewport())
 
 
 ## Card minimum width that adapts to the viewport class: full base on
