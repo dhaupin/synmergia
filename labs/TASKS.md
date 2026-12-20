@@ -10181,3 +10181,24 @@ Task key: T001-SYN-4CY3K
    the allocator scans this file, `artifacts/` and `labs/reports/` (and open
    PRs when GitHub auth is available). Do not write a future key here -- the
    scan counts it as used.
+
+## 2026-12-19c -- T002-SYN-QTS8Z: one display name per roster
+
+Task key: T002-SYN-QTS8Z
+
+1. **THE OFFLINE LOBBY HAD SEVEN "Hero" SAVES.** `character_select.gd` never
+   asked for a name (`player_name = "Hero"`), so every creation appended the
+   same display name and gamestruct's N30 duplicate audit refused the list.
+2. **ONE LAW, TWO CALLERS.** `CharacterData.unique_display_name(base, taken)`
+   keeps the base for the first holder and appends " 2", " 3", ... for a
+   duplicate (case-insensitive, trimmed). `_lobby_save_character` applies it
+   before the blob is stored and before the account link records the name;
+   the lobby's load dedupes a legacy roster and saves the cleaned names once,
+   so the seven "Hero" saves become Hero .. Hero 7. A clean roster saves
+   nothing (idempotent).
+3. **GATE.** `test_character_name_law` (10 checks) pins the law: free,
+   duplicate, suffix climb, case, empty, trim, used suffix, suffixed base,
+   reused lower suffix, and a five-creation roster. It is in the `[ui]` set.
+   `test_parse_check` compiles the changed UI; `probe_lobby_service`,
+   `test_ui_theme`, `test_ui_service_calls`, `test_a11y_service` and
+   `test_a11y_surface_rows` are green.

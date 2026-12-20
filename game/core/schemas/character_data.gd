@@ -71,6 +71,28 @@ func _init(p_species: String = "human", p_class: String = "human_warrior", p_nam
 	display_name = p_name
 	character_id = str(Time.get_unix_time_from_system()) + "_" + species_id
 
+## A display name is unique within one account's roster. The FIRST holder
+## keeps the name; a later duplicate keeps the base and appends " 2", " 3",
+## ... (case-insensitive, trimmed). The save boundary calls this before the
+## blob is stored, and the lobby calls it when it loads a legacy roster, so
+## two characters can never be saved under one name (the lobby list and
+## gamestruct's N30 duplicate audit both read the saved blobs).
+static func unique_display_name(base: String, taken: Array) -> String:
+	var name := base.strip_edges()
+	if name.is_empty():
+		name = "Hero"
+	var used := {}
+	for value in taken:
+		var token := str(value).strip_edges().to_lower()
+		if token != "":
+			used[token] = true
+	if not used.has(name.to_lower()):
+		return name
+	var suffix := 2
+	while used.has(("%s %d" % [name, suffix]).to_lower()):
+		suffix += 1
+	return "%s %d" % [name, suffix]
+
 ## Script-mode-safe DataService resolution: a bare autoload identifier
 ## aborts --script-mode compilation (parse-time autoload edge), which
 ## took the whole CharacterData class down in test harnesses. Same

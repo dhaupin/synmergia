@@ -114,14 +114,29 @@ func _refresh_character_list() -> void:
 		var cd := _blob_to_character_data(blob)
 		if cd:
 			_characters.append(cd)
-			# A player reads NAMES, never ids: round 59's fold heard
-			# "Hero Lv 1 human human_warrior". Every name resolves from the
-			# hydrated record's own display_name, never a prefix trim.
-			var label := "%s   ·   Lv %d   ·   %s %s" % [
-				cd.display_name, cd.level,
-				_species_name(cd), _class_name(cd)
-			]
-			_char_list.add_item(label)
+	# A legacy roster can hold several "Hero" saves. The first keeps the name;
+	# the rest get " 2", " 3", ... and the cleaned roster is saved once, so the
+	# lobby list (and the N30 duplicate audit) is unique. A clean roster saves
+	# nothing (idempotent).
+	var seen_names: Array = []
+	var renamed := false
+	for cd in _characters:
+		var unique := CharacterData.unique_display_name(cd.display_name, seen_names)
+		if unique != cd.display_name:
+			cd.display_name = unique
+			renamed = true
+		seen_names.append(unique)
+	if renamed:
+		_save_all_characters()
+	for cd in _characters:
+		# A player reads NAMES, never ids: round 59's fold heard
+		# "Hero Lv 1 human human_warrior". Every name resolves from the
+		# hydrated record's own display_name, never a prefix trim.
+		var label := "%s   ·   Lv %d   ·   %s %s" % [
+			cd.display_name, cd.level,
+			_species_name(cd), _class_name(cd)
+		]
+		_char_list.add_item(label)
 
 	if _characters.is_empty():
 		_char_list.visible = false
