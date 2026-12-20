@@ -10911,3 +10911,24 @@ Task key: T034-SYN-2JRB4
    by the three `entity.stats.get(...)` reads plus the per-body heal/mana
    writes, so a cut needs a stats read that is cached on the body, not a
    different accumulator home.
+
+## 2026-12-20 -- T035-SYN-59A2M: data sync + issue hygiene + probe filing
+
+Task key: T035-SYN-59A2M
+
+1. **DATA SYNC.** `npx tsx scripts/sync_godot_data.ts` regenerated
+   `src/data/godot_data.json` after the 72-GLB re-pack: only the `models`
+   category moved (the new sizes), 72 records, every other category
+   unchanged. Committed 5c2f1f6.
+2. **ISSUE HYGIENE.** #335 (gltfpack 1.3 blocked the lane) is CLOSED: the
+   `gltf-transform` lane replaced it, 75.5% saved, import clean. #336 (the
+   web bill) carries the new model measurement and the honest note that the
+   local 24.40 MB pck is not the CI 12.2 MB number.
+3. **PROBE FILED.** `probe_tick_phase2_profile` was an ORPHAN in the set lint
+   after the phase-3/4 legs landed; it is now in `[world]` beside every
+   other `probe_*`, and `gen_fleet_packs` was regenerated. The lint is OK.
+4. **COMBAT GATES** all green: `test_skill_tier_parity`, `test_crit_system`,
+   `test_control_flags`, `test_damage_ranges`, `test_scope_bands`.
+5. **THE NEXT CUT** named in T011's plan: the near chunk's 12 individual
+   `MeshInstance3D` (Limbs / `@MeshInstance3D@`) are the only unbatched
+   draw family; a batch or family LOD is the first candidate.
