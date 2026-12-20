@@ -10586,3 +10586,17 @@ Task key: T015-SYN-CE3C0
 
 Checks: `test_net_lobby_admin_panel` and `test_admin_catalog` pass.
 Report: [`labs/reports/T015_SYN_CE3C0_ADMIN_TABS_REVIEW.md`](./reports/T015_SYN_CE3C0_ADMIN_TABS_REVIEW.md).
+
+## 2026-12-20 -- T016-SYN-AJR2E: one entity list per tick
+
+Task key: T016-SYN-AJR2E
+
+1. **THE TICK ASKED FOR THE SAME ARRAY THREE TIMES.** `_phase2_world_step`
+   fetched `EntityService.get_all_entities()` for the AI step, and
+   `_decay_effects` / `_regen_entities` each fetched it again. The list is now
+   fetched ONCE and handed to both passes; the default keeps the old behaviour
+   for a direct caller.
+2. **THE MEASUREMENT.** `test_tick_phase2_systems` and
+   `test_tick_n017_cleanup` pass; `test_parse_check` passes.
+3. **THE NEXT.** The content boot wave (the 41.9 s model-record wait) and the
+   pck/wasm bill (12.2 MB pck, 38.8 MB wasm).
