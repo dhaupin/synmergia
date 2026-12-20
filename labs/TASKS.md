@@ -10763,3 +10763,21 @@ Task key: T027-SYN-RGK9N
    cache (T026) cut the warm tick 8x; this regen bitmask cut regen ~19%.
 3. **THE NEXT.** `str(entity.entity_id)` + the 3 `stats.get` per body are
    the remaining regen reads; then the A11yService memo.
+
+## 2026-12-20 -- T028-SYN-8MP0J: regen reads are direct, and the a11y surface is a one-frame memo
+
+Task key: T028-SYN-8MP0J
+
+1. **THE REGEN READS.** `str(entity.entity_id)` is a no-op on a String; the
+   property is taken directly. `_regen_rates(in_combat)` rebuilt the same
+   two dicts for every body every tick; they are now built once per balance
+   record and cached by state. Warm: 1.46 ms / 400 bodies (3.7 us/entity),
+   regen 1.02 ms (from 1.18).
+2. **THE A11Y MEMO.** `surface_rows()` is polled at 25 ms by the in-page
+   `wait_for` and walks 54 us. It now reuses the walk inside ONE frame; the
+   mutation hook still invalidates, and a `visible` flip (which fires no tree
+   signal) is covered by the frame boundary. The regression pins valid ->
+   repeated poll -> mutation invalid -> re-walk.
+3. **THE MEASUREMENT.** `probe_tick_phase2_profile`, `test_tick_phase2_systems`,
+   `test_a11y_surface_rows` and `test_parse_check` pass.
+4. **THE NEXT.** The GLB compression lane (#335) with `@gltf-transform/cli`.

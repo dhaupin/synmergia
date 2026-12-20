@@ -705,13 +705,29 @@ func _combat_balance_record() -> CombatBalanceData:
 	_combat_balance = CombatBalanceData.new()
 	return _combat_balance
 
+## The two rate shapes are the same for every body in a tick and only change
+## when the balance record is replaced, so they are built once per record.
+var _regen_rates_cache: Dictionary = {}
+var _regen_rates_src = null
+
+
 func _regen_rates(in_combat: bool) -> Dictionary:
 	var balance := _combat_balance_record()
-	return {
-		"health_pct": balance.health_regen_combat_pct_per_sec if in_combat else balance.health_regen_pct_per_sec,
-		"mana_pct": balance.mana_regen_combat_pct_per_sec if in_combat else balance.mana_regen_pct_per_sec,
-		"stamina_pct": balance.stamina_regen_combat_pct_per_sec if in_combat else balance.stamina_regen_pct_per_sec,
-	}
+	if _regen_rates_src != balance:
+		_regen_rates_src = balance
+		_regen_rates_cache = {
+			"rest": {
+				"health_pct": balance.health_regen_pct_per_sec,
+				"mana_pct": balance.mana_regen_pct_per_sec,
+				"stamina_pct": balance.stamina_regen_pct_per_sec,
+			},
+			"combat": {
+				"health_pct": balance.health_regen_combat_pct_per_sec,
+				"mana_pct": balance.mana_regen_combat_pct_per_sec,
+				"stamina_pct": balance.stamina_regen_combat_pct_per_sec,
+			},
+		}
+	return _regen_rates_cache["combat" if in_combat else "rest"]
 
 ## The regen capability bits: a body class either has the surface or it does
 ## not, so the answer is cached on the node (see _regen_entities).
@@ -762,7 +778,7 @@ func _regen_entities(entities: Array = []) -> void:
 		# state (no is_alive() method), Entities/Enemies have it.
 		if (flags & REGEN_ALIVE) and not entity.is_alive():
 			continue
-		var eid: String = str(entity.entity_id)
+		var eid: String = entity.entity_id
 		if eid == "":
 			continue
 		# The health surface is optional: a live Entity exposes

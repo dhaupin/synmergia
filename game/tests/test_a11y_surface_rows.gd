@@ -262,6 +262,19 @@ func _run() -> void:
 			missing.append(id)
 	_check(missing.is_empty(), "every ui: snapshot handle is a surface row (missing %s)" % [missing])
 	_check(rows_list.size() == rows.size(), "no handle is listed twice (%d rows)" % rows_list.size())
+
+	# THE MEMO. A repeated poll must not re-walk (the in-page wait_for polls at
+	# 25 ms), and a tree mutation must invalidate it. The flag is the receipt:
+	# valid after a walk, cleared by the mutation hook, valid again after one.
+	var first: Array = a11y.surface_rows()
+	_check(bool(a11y.get("_surface_valid")), "the walk marks the surface cache valid")
+	var second: Array = a11y.surface_rows()
+	_check(first == second, "a repeated poll answers the same surface")
+	a11y._on_tree_mutated(null)
+	_check(not bool(a11y.get("_surface_valid")), "a tree mutation invalidates the surface cache")
+	var third: Array = a11y.surface_rows()
+	_check(bool(a11y.get("_surface_valid")), "the next poll re-walks and revalidates")
+	_check(first == third, "the re-walk answers the same surface when nothing changed")
 	var roleless: Array = []
 	for r in rows_list:
 		if String(r.get("role", "")) == "":
