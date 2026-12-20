@@ -11209,3 +11209,15 @@ Task key: T044-SYN-JFSJK
    `synmergia-client/terrain/` on push to main, beside the pck/wasm puts.
 3. The CLIENT half (the clipmap's async skin load) is the terrain lane's
    renderer, so it stays in #342 -- this half is self-contained and safe.
+
+## 2026-12-20 -- T045-SYN-G8HSN: compress_models.sh gets a size guard
+
+Task key: T045-SYN-G8HSN
+
+1. A blind `--all` run grew the pack 5.7 MB -> 7.3 MB: `--texture-compress webp`
+   re-encodes the small, already-optimized gear textures LARGER, and the
+   lossless weld finds nothing to cut on them.
+2. `compress_one` now runs a lossless pass AND a lossless+webp pass, keeps
+   whichever is smallest, and leaves the original untouched when neither wins.
+3. Re-run: pack stays 5.7 MB (no growth); 5 files shrank (slime 59.0->56.2 KB,
+   dummy 29.8->28.7 KB, 3 markers ~0.7 KB each) -- the safe wins, nothing lost.

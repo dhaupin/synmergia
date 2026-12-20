@@ -28,16 +28,36 @@ compress_one() {
 	fi
 	# optimize() writes ONE self-contained GLB: buffer AND textures embedded.
 	# No gltf-pipeline pass: re-embedding a self-contained GLB is what produced
-	# valid=false in Godot's import (the blacksmith's optimize-only output
-	# imports clean, .scn 22847; the player's optimize-only output imports
-	# clean too, .scn 55200, 797.96 -> 161.28 KB).
-	tmp="${file%.glb}.opt.glb"
+	# valid=false in Godot's import.
+	#
+	# SIZE GUARD: --texture-compress webp only helps a texture-heavy model; on
+	# the gear props (small, already-optimized textures) it RE-ENCODES them
+	# larger, so a blind --all run grew the pack 5.7 MB -> 7.3 MB. Run a
+	# lossless pass and a lossless+webp pass, keep whichever is smallest, and
+	# never replace the original when neither wins.
 	before=$(wc -c < "$file")
-	$CLI optimize "$file" "$tmp" --compress false --texture-compress webp >/dev/null
-	after=$(wc -c < "$tmp")
-	mv "$tmp" "$file"
-	rm -f "${file%.glb}.opt.bin" "$file.meshopt.bin"
-	printf '%s: %s -> %s bytes\n' "$file" "$before" "$after"
+	best="$file"
+	best_size="$before"
+	base="${file%.glb}"
+	lossless="${base}.lossless.glb"
+	webp="${base}.webp.glb"
+	$CLI optimize "$file" "$lossless" --compress false >/dev/null 2>&1 || true
+	if [ -f "$lossless" ]; then
+		s=$(wc -c < "$lossless")
+		if [ "$s" -lt "$best_size" ]; then best="$lossless"; best_size="$s"; fi
+	fi
+	$CLI optimize "$file" "$webp" --compress false --texture-compress webp >/dev/null 2>&1 || true
+	if [ -f "$webp" ]; then
+		s=$(wc -c < "$webp")
+		if [ "$s" -lt "$best_size" ]; then best="$webp"; best_size="$s"; fi
+	fi
+	if [ "$best" != "$file" ]; then
+		mv "$best" "$file"
+		printf '%s: %s -> %s bytes\n' "$file" "$before" "$best_size"
+	else
+		echo "keep (no pass beat it): $file ($before bytes)"
+	fi
+	rm -f "$lossless" "$webp" "${base}.opt.bin" "$file.meshopt.bin"
 }
 
 if [ "${1:-}" = "--all" ]; then
