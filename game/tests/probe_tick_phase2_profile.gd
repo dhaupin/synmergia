@@ -64,5 +64,20 @@ func _run() -> void:
 			float(sec.get("decay_us", 0)) / 1000.0,
 			float(sec.get("regen_us", 0)) / 1000.0])
 	print("  steady-state: %.1f us/entity" % (float(last_us) / float(maxi(ENTITY_N, 1))))
+	# Phase 3 (re-root + diff) and phase 4 (AOI diff + LOD + flatten +
+	# send) are measured separately so the tick budget is read whole.
+	var p3_us: int = 0
+	var p4_us: int = 0
+	for i in range(3):
+		var t3: int = Time.get_ticks_usec()
+		var r3: Dictionary = tick._phase3_reroot_and_diff()
+		p3_us = Time.get_ticks_usec() - t3
+		_check("phase3_returns", r3 is Dictionary)
+		var t4: int = Time.get_ticks_usec()
+		var r4: Dictionary = tick._phase4_diff_emit()
+		p4_us = Time.get_ticks_usec() - t4
+		_check("phase4_returns", r4 is Dictionary)
+	print("  phase3 (re-root+diff): %.2f ms" % (float(p3_us) / 1000.0))
+	print("  phase4 (aoi+lod+emit): %.2f ms" % (float(p4_us) / 1000.0))
 	print("--- RESULTS: %d checks, %d failed ---" % [_checks, _fails])
 	quit(0 if _fails == 0 else 1)
