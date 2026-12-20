@@ -10386,3 +10386,38 @@ Task key: T006-SYN-91QHM
 4. **THE FIXES ARE ON `cairn`.** The `minimap.gd` static calls and the
    `zone_call_sites.txt` rows are the code fix; the world content and the perf
    probe are filed for the other lanes.
+
+## 2026-12-20b -- T007-SYN-PSR1K: fix the round-15 world CI gates
+
+Task key: T007-SYN-PSR1K
+
+1. **FIVE BIOME ZONES AUTHOR A SEAT.** `zone_biome_badlands_arch`,
+   `zone_biome_jungle_shrine`, `zone_biome_savanna_totem`,
+   `zone_biome_taiga_stela` and `zone_biome_tundra_cairn` wrote the default
+   `bind_point = Vector3(0, 0, 0)` and `spawn_points = []`, so
+   `test_zone_stand_points` named all five placeless. Each now authors
+   `bind_point = Vector3(0, 0, 8)` and spawn points `(12, 0, 8)` / `(-12, 0, 8)`
+   in the zone's own tangent frame; `src/data/godot_data.json` carries the
+   same five records. The gate reads 28 passed, 0 failed (was 25/3).
+2. **THE HORDE XP LEG COUNTED LEVEL-UPS WRONG.** `add_experience` subtracts
+   each level's cost, so the boss payout that levelled the test hero 3 -> 6
+   left `player.experience` 687 below its pre-kill value even though 10000 XP
+   landed. `test_horde_configs` now counts the cleared level costs back in and
+   asserts the payout landed (total +10000, reward 10000); the game code was
+   already correct. 72 passed, 0 failed (was 71/1).
+3. **THE SEA RE-STREAM LEG PUMPED A FIXED COUNT.** The stream build is
+   time-sliced by `DRIFT_SLICE_MS`; at update 90 a slow runner had built 2 of
+   the 3 shelf beds, so the second loop discovered the third bed's kelp nodes.
+   `test_sundered_sea_swim` now drains each bed's stream and checks 3 plants
+   per shelf/trench bed across the catalog: 57 checks, 0 failed.
+4. **THE PERF PROBE TIMED THE ABSENCE OF A CHUNK.** `probe_world_perf` P2
+   ran 40 updates and got 0 chunks / 0 batches on the loaded CI runner. P2
+   now pumps (bounded 1200 updates) until the first chunk lands (32 updates
+   locally); wall-clock numbers stay `[info]`. All checks pass. The CI `--all`
+   split (T006) is untouched.
+
+Checks: the four gates above, plus `test_biome_sites`,
+`test_biome_reachability`, `test_zone_geometry`, `test_first_hour`,
+`test_content_ref_integrity`, `test_data_naming_lint`, `test_region_pins`
+and `probe_prop_layer` (8 passed, 0 failed). `python3 scripts/task_ids.py check`
+ok. Report: [`labs/reports/T007_SYN_PSR1K_CAIRN_CI_WORLD_FIXES.md`](./reports/T007_SYN_PSR1K_CAIRN_CI_WORLD_FIXES.md).

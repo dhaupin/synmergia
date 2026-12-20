@@ -24,6 +24,8 @@
 ## Exit 0 = all pass.
 extends SceneTree
 
+const LevelCurveScript = preload("res://core/progression/level_curve.gd")
+
 var _pass := 0
 var _fail := 0
 
@@ -288,6 +290,7 @@ func _run() -> void:
 		hub.kill_rewarded.connect(func(e, k, r): kr_fired.append([r.get("player_id", ""), int(r.get("xp", 0)), int(r.get("gold", 0))]))
 		var gold_before := int(player.gold)
 		var xp_before := int(player.experience)
+		var level_before := int(player.level)
 		boss2.take_damage(999999, player)
 		await process_frame
 		await process_frame
@@ -296,7 +299,17 @@ func _run() -> void:
 			_assert(str(kr_fired[0][0]) == "cfg_char", "boss kill credited to the killer")
 			_assert(int(kr_fired[0][1]) > 0 and int(kr_fired[0][2]) > 0,
 					"boss kill pays XP and gold from EnemyData")
-		_assert(int(player.experience) - xp_before > 0, "boss XP landed on the player")
+		# add_experience subtracts each level's cost and banks the remainder, so
+		# a payout that levels the hero can leave `experience` LOWER than
+		# xp_before. Count the cleared level costs back in: the XP that landed
+		# is the banked delta plus every level cost the payout consumed.
+		var xp_landed: int = int(player.experience) - xp_before
+		for lvl in range(level_before, int(player.level)):
+			xp_landed += int(LevelCurveScript.level_cost(lvl))
+		var boss_xp: int = int(kr_fired[0][1]) if not kr_fired.is_empty() else 0
+		_assert(xp_landed >= boss_xp and boss_xp > 0,
+				"boss XP landed on the player (level %d -> %d, banked delta %+d, total %+d, reward %d)" % [
+					level_before, int(player.level), int(player.experience) - xp_before, xp_landed, boss_xp])
 		_assert(int(player.gold) - gold_before > 0, "boss gold landed on the player")
 	await process_frame
 
