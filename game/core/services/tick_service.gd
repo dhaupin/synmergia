@@ -487,20 +487,21 @@ func _phase2_world_step() -> Dictionary:
 			else:
 				overflow.append({"type": "input", "player_id": player_id, "data": input_data})
 
-	# Step 2: Step mob AI for entities with AI decisions
-	if EntityService:
-		var entities = EntityService.get_all_entities()
-		for entity in entities:
-			if _should_step_entity(entity):
-				var result = _step_entity(entity)
-				if result.has("overflow") and result["overflow"]:
-					overflow.append_array(result["overflow"])
-				entity_count += 1
+	# Step 2: Step mob AI for entities with AI decisions. The entity list is
+	# fetched ONCE per tick and handed to the decay/regen passes: the old code
+	# asked EntityService for the same array three times per tick.
+	var tick_entities: Array = EntityService.get_all_entities() if EntityService else []
+	for entity in tick_entities:
+		if _should_step_entity(entity):
+			var result = _step_entity(entity)
+			if result.has("overflow") and result["overflow"]:
+				overflow.append_array(result["overflow"])
+			entity_count += 1
 
 	# Step 3: Decay effects (buffs, dots, regen)
-	_decay_effects()
+	_decay_effects(tick_entities)
 	# Step 4: Regen (health, mana, stamina)
-	_regen_entities()
+	_regen_entities(tick_entities)
 
 	# Step 5: Pull coordinator HLC events (cross-shard)
 	if ShardManager:
@@ -616,13 +617,14 @@ func _phase2_mutate() -> Dictionary:
 ## inactive, or freed out of each entity's status_effects array.
 const StatusEffectScript = preload("res://core/entities/status_effect.gd")
 
-func _decay_effects() -> Dictionary:
+func _decay_effects(entities: Array = []) -> Dictionary:
 	var swept: int = 0
 	var advanced: int = 0
 	if EntityService == null:
 		return {"swept": swept, "advanced": advanced}
 	var dt: float = _tick_interval / 1000.0
-	var entities = EntityService.get_all_entities()
+	if entities.is_empty():
+		entities = EntityService.get_all_entities()
 	for entity in entities:
 		if entity == null or not is_instance_valid(entity):
 			continue
@@ -686,11 +688,12 @@ func _regen_rates(in_combat: bool) -> Dictionary:
 		"stamina_pct": balance.stamina_regen_combat_pct_per_sec if in_combat else balance.stamina_regen_pct_per_sec,
 	}
 
-func _regen_entities() -> void:
+func _regen_entities(entities: Array = []) -> void:
 	if EntityService == null:
 		return
 	var dt: float = _tick_interval / 1000.0
-	var entities = EntityService.get_all_entities()
+	if entities.is_empty():
+		entities = EntityService.get_all_entities()
 	for entity in entities:
 		if entity == null or not is_instance_valid(entity):
 			continue
