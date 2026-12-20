@@ -10488,3 +10488,22 @@ Task key: T011-SYN-5KYFQ
 3. **THE NEXT PERFORMANCE WORK.** The 12 unbatched MeshInstance3D per near
    chunk (Limbs / `@MeshInstance3D@`) are the first draw-bill candidate; then
    the web boot, the server tick and the room saturation (#325).
+
+## 2026-12-20 -- T012-SYN-QCXP6: near trees batch (the 16 MeshInstance3D per near chunk -> 0)
+
+Task key: T012-SYN-QCXP6
+
+1. **THE NEAR TREES ARE BATCHED.** `_build_near_tree_batch` paints a near
+   chunk's trees as four MultiMeshes (trunk, flare, limbs, crown) instead of
+   four `MeshInstance3D` per tree. The trunk collider stays PER TREE (an
+   invisible `TreeBody`), so a batched tree is still solid; the limbs and
+   crowns are grouped by their shared mesh key, so species/size variants still
+   share one batch each.
+2. **THE MEASUREMENT.** `probe_world_perf`, 1 streamed chunk:
+   - before: 41 nodes, **16 MeshInstance3D**, 11 MultiMesh (7092 instances),
+     8 materials; 41.0 nodes/chunk;
+   - after: 35 nodes, **0 MeshInstance3D**, 21 MultiMesh (7108 instances),
+     8 materials; 35.0 nodes/chunk; P8 the individual-mesh bill is 0.
+   The probe passes (P3/P5/P8), and the trees still carry their colliders.
+3. **THE TESTS.** `test_parse_check`, `test_room_render_scope`,
+   `test_prop_ground_agreement` pass.
