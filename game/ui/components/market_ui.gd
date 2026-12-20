@@ -32,7 +32,7 @@ const PANEL_W: float = 620.0
 ## 560 -> 600 when pass 13 raised the board's controls to the 44 px tap floor:
 ## the empty board must still show its gate hint and proceeds row with no
 ## scrollbar (test_market_panel's fit leg).
-const PANEL_H: float = 600.0
+const PANEL_H: float = 650.0
 
 ## The sell gate (pass-6 law: a gold action that cannot work is disabled and
 ## says why, instead of answering the press with a red refusal). One reason
@@ -206,47 +206,51 @@ func _setup_content() -> void:
 	_style_section_heading(sell_head)
 	page.add_child(sell_head)
 
-	# A FLOW row, not a plain HBox: the bag picker's width follows the LONGEST
-	# item name a hero carries, so four children on one line can demand more
-	# width than the pane has. Measured on the 800x450 frame (round 104b): with a
-	# real bag the pane's border sat at x=0, y=0 -- flush into the canvas corner,
-	# because the row's minimum width had grown past the pane's authored 580 and a
-	# centred panel that is wider than the canvas pins to the corner. A flow row
-	# wraps instead, so the pane keeps its authored box at any item name (the
-	# same law `combat_log.gd` uses for its filter bar). HFlowContainer reads
-	# `h_separation`/`v_separation`, never the one `separation` key.
-	var sell_row := HFlowContainer.new()
+	# The sell form is TWO rows, never one four-child line: the bag picker owns
+	# the first row beside the forward action, and the two steppers own the
+	# second. Measured at 1280x720, one row left the picker ~115 px wide and
+	# clipped its item name; this keeps the picker readable at every bag name
+	# and still fits the 800x450 board without wrapping mid-form.
+	var sell_row := VBoxContainer.new()
 	sell_row.name = "SellRow"
-	sell_row.add_theme_constant_override("h_separation", UIStyles.space("sm"))
-	sell_row.add_theme_constant_override("v_separation", UIStyles.space("xs"))
+	sell_row.add_theme_constant_override("separation", UIStyles.space("sm"))
 	page.add_child(sell_row)
+	var sell_item_row := HBoxContainer.new()
+	sell_item_row.name = "SellItemRow"
+	sell_item_row.add_theme_constant_override("separation", UIStyles.space("sm"))
+	sell_row.add_child(sell_item_row)
 	_bag_pick = OptionButton.new()
 	_bag_pick.name = "BagPick"
 	_bag_pick.fit_to_longest_item = false
 	_bag_pick.clip_text = true
 	_bag_pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_bag_pick.tooltip_text = "The bag item you are offering at your price."
 	UIStyles.apply_accessibility(_bag_pick, "Item to sell",
 		"The bag item you are offering at your price.")
 	_bag_pick.item_selected.connect(_on_bag_selected)
 	_fit_tap_target(_bag_pick)
-	sell_row.add_child(_bag_pick)
-	_qty = _stepper(1, 999, 1, "Quantity",
-		"How many of the picked item you are offering.",
-		"Fewer", "Offer one fewer item", "More", "Offer one more item")
-	_qty.name = "QtyStepper"
-	sell_row.add_child(_labeled_stepper("Qty", _qty))
-	_price = _stepper(1, 1000000, 25, "Price in gold",
-		"Price in gold for the whole listing.",
-		"Lower price", "Lower the price by one gold",
-		"Raise price", "Raise the price by one gold")
-	_price.name = "PriceStepper"
-	sell_row.add_child(_labeled_stepper("Price (g)", _price))
+	sell_item_row.add_child(_bag_pick)
 	_list_btn = create_accessible_button("List it", LIST_ACCESSIBLE)
 	_list_btn.name = "ListButton"
 	_list_btn.theme_type_variation = "GoldButton"
 	_fit_tap_target(_list_btn)
 	_list_btn.pressed.connect(_on_list_pressed)
-	sell_row.add_child(_list_btn)
+	sell_item_row.add_child(_list_btn)
+	var sell_value_row := HBoxContainer.new()
+	sell_value_row.name = "SellValueRow"
+	sell_value_row.add_theme_constant_override("separation", UIStyles.space("lg"))
+	sell_row.add_child(sell_value_row)
+	_qty = _stepper(1, 999, 1, "Quantity",
+		"How many of the picked item you are offering.",
+		"Fewer", "Offer one fewer item", "More", "Offer one more item")
+	_qty.name = "QtyStepper"
+	sell_value_row.add_child(_labeled_stepper("Qty", _qty))
+	_price = _stepper(1, 1000000, 25, "Price in gold",
+		"Price in gold for the whole listing.",
+		"Lower price", "Lower the price by one gold",
+		"Raise price", "Raise the price by one gold")
+	_price.name = "PriceStepper"
+	sell_value_row.add_child(_labeled_stepper("Price (g)", _price))
 	# The gate's sentence: visible only while the sell form cannot work, so the
 	# disabled gold button always has a reason on screen (a tooltip alone is a
 	# mouse-only answer, and a touch player never sees one).
@@ -342,6 +346,8 @@ func _labeled_stepper(text: String, box: Control) -> HBoxContainer:
 	var label := Label.new()
 	label.text = text
 	label.theme_type_variation = "CaptionLabel"
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	row.add_child(label)
 	row.add_child(box)
@@ -478,6 +484,7 @@ func _refresh_bag(svc: Node) -> void:
 		_bag_pick.add_item("Your bag is empty")
 		_bag_pick.set_item_disabled(0, true)
 		_bag_pick.select(0)
+		_bag_pick.tooltip_text = "Your bag is empty."
 		_apply_sell_gate()
 		return
 	# The picker opens on the first item you CAN list: a bound item at index 0
@@ -497,6 +504,7 @@ func _refresh_bag(svc: Node) -> void:
 		# select() does not emit item_selected, so the ceiling is set here too.
 		_on_bag_selected(first_listable)
 	else:
+		_bag_pick.tooltip_text = "No listable items in your bag."
 		_apply_sell_gate()
 
 
@@ -507,6 +515,9 @@ func _on_bag_selected(index: int) -> void:
 		var held: int = maxi(1, int(_bag_rows[index].get("held", 1)))
 		_qty.max_value = held
 		_qty.value = clampi(_qty.value, 1, held)
+	if _bag_pick != null and index >= 0 and index < _bag_rows.size():
+		_bag_pick.tooltip_text = "Sell %s x%d" % [str(_bag_rows[index].get("name", "item")),
+			maxi(1, int(_bag_rows[index].get("held", 1)))]
 	_apply_sell_gate()
 
 

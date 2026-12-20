@@ -295,7 +295,9 @@ func _spawn_number(target: Node3D, text: String, color: Color, is_crit: bool, nu
 		var outline := Label.new()
 		outline.text = text
 		outline.add_theme_font_size_override("font_size", _crit_font_size())
-		outline.add_theme_color_override("font_color", Color(0, 0, 0, 0.8))
+		var outline_ink: Color = UIStyles.COLORS.shadow
+		outline_ink.a = 0.8
+		outline.add_theme_color_override("font_color", outline_ink)
 		outline.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		outline.z_index = -1
 		outline.global_position = label.global_position + Vector2(2, 2)

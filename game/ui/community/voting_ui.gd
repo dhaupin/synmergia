@@ -313,6 +313,7 @@ func _setup_my_votes_tab() -> void:
 	_my_votes_status.theme_type_variation = "CaptionLabel"
 	_my_votes_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_my_votes_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UIStyles.set_live_region(_my_votes_status, UIStyles.LIVE_POLITE)
 	body.add_child(_my_votes_status)
 
 	_my_votes_scroll = DragScroll.new()
@@ -619,6 +620,7 @@ func _result_row(result_id: int, text: String, votes: int, pct: float, is_pick: 
 	bar.custom_minimum_size.y = 8
 	bar.value = pct
 	bar.tooltip_text = "%s: %d %s (%.1f%%)" % [text, votes, "vote" if votes == 1 else "votes", pct]
+	UIStyles.apply_accessibility(bar, "%s share" % text, bar.tooltip_text, Control.FOCUS_NONE)
 	row.add_child(bar)
 	return row
 

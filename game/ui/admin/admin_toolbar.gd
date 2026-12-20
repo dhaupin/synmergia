@@ -70,13 +70,24 @@ func _toggle_dashboard() -> void:
 func _open_dashboard() -> void:
 	if _toggle_btn != null and is_instance_valid(_toggle_btn):
 		_toggle_btn.set_pressed_no_signal(true)
-	var scene_path := "res://ui/admin/admin_dashboard.tscn"
-	var packed_scene := load(scene_path)
-	if packed_scene:
-		_dashboard_instance = packed_scene.instantiate()
+	# Build the same script-built UIPanel the MenuManager and the gates use.
+	# The old .tscn root was a full-rect PanelContainer, so the dashboard drew
+	# under the HUD and ignored the base panel seat. Mount it on the HUD layer
+	# beside its toolbar so it paints above the HUD, then open it through the
+	# panel's own lifecycle (UIPanel boots hidden).
+	var dash_script := load("res://ui/admin/admin_dashboard.gd") as Script
+	if dash_script != null:
+		_dashboard_instance = dash_script.new()
+		_dashboard_instance.name = "AdminDashboard"
+		_dashboard_instance.z_index = 600
 		_dashboard_instance.closed.connect(_on_dashboard_closed)
 		_dashboard_instance.set_admin_id(_get_admin_id())
-		get_tree().root.add_child(_dashboard_instance)
+		var host: Node = get_parent()
+		if host == null:
+			host = get_tree().root
+		host.add_child(_dashboard_instance)
+		if _dashboard_instance.has_method("open"):
+			_dashboard_instance.open(_get_admin_id())
 
 func _close_dashboard() -> void:
 	if _dashboard_instance and is_instance_valid(_dashboard_instance):

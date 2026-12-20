@@ -20,8 +20,14 @@ const UIStyles = preload("res://ui/components/ui_styles.gd")
 
 signal value_changed(value: int)
 
-var min_value: int = 1
-var max_value: int = 999
+var min_value: int = 1:
+	set(v):
+		min_value = v
+		_apply(_value)
+var max_value: int = 999:
+	set(v):
+		max_value = v
+		_apply(_value)
 ## How far one press moves the number: one for a count, 100 for a gold send.
 var step: int = 1
 
@@ -56,6 +62,28 @@ func _init() -> void:
 	_build()
 
 
+func _ready() -> void:
+	refresh_floor()
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(refresh_floor):
+		vp.size_changed.connect(refresh_floor)
+
+
+## Re-read the live glass floor after a resize or canvas zoom. The parts are
+## built at `_init` time before a window has a size, so a pane built on one
+## glass kept that floor after the window changed.
+func refresh_floor() -> void:
+	var tap: float = UIStyles.tap_floor()
+	custom_minimum_size.y = tap
+	if _fewer != null:
+		_fewer.custom_minimum_size = Vector2(tap, tap)
+	if _more != null:
+		_more.custom_minimum_size = Vector2(tap, tap)
+	if _value_label != null:
+		_value_label.custom_minimum_size = Vector2(_value_column_width(), tap)
+	_apply(_value)
+
+
 ## The parts exist from construction, so `value` and the annotations can be set
 ## before the control enters the tree (the pane configures it that way).
 func _build() -> void:
@@ -77,12 +105,11 @@ func _build() -> void:
 	_value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_value_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	# The number keeps its own width so a press cannot move the stops, and the
-	# label is tall enough to read as part of the row. It does NOT expand: the
-	# three parts of one control belong together, so a parent that stretches the
-	# row would leave the stops at its ends. Measured on the round-110 frame: the
-	# three stops are 3 x 44 px apart, packed left after `Qty`.
-	_value_label.custom_minimum_size = Vector2(tap, tap)
-	_value_label.size_flags_horizontal = Control.SIZE_FILL
+	# label is tall enough to read as part of the row. It expands inside its
+	# own row: a pane that stretches the stepper (the Transfer gold field)
+	# wants the three parts to fill the row, not pack left with dead space.
+	_value_label.custom_minimum_size = Vector2(_value_column_width(), tap)
+	_value_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_value_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_value_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	add_child(_value_label)
@@ -96,6 +123,16 @@ func _build() -> void:
 	add_child(_more)
 
 	_apply(_value)
+
+
+## The value column is wide enough for the range's longest number, so the `+`
+## stop does not slide when a count grows past a few digits. A short range
+## (1..999) still holds the tap floor's width.
+func _value_column_width() -> float:
+	var digits: int = maxi(1, str(absi(max_value)).length())
+	var digit_px: float = float(UIStyles.font_rung("body")) * 0.62
+	var needed: float = ceilf(float(digits) * digit_px) + float(UIStyles.space("xs")) * 2.0
+	return maxf(UIStyles.tap_floor(), needed)
 
 
 func _on_step(delta: int) -> void:
@@ -121,12 +158,19 @@ func configure_spoken(new_subject: String, new_value_hint: String,
 		UIStyles.apply_accessibility(_value_label, "%s: %d" % [subject, _value], value_hint)
 
 
-## Set the number, clamp it, and say it -- once, from one place.
+## Set the number, clamp it, and say it -- once, from one place. A stop at the
+## end of its range is disabled so it stops looking pressable when it can do
+## nothing.
 func _apply(raw: int) -> void:
 	var before: int = _value
 	_value = clampi(raw, min_value, max_value)
 	if _value_label != null:
 		_value_label.text = str(_value)
+		_value_label.custom_minimum_size.x = _value_column_width()
 		UIStyles.apply_accessibility(_value_label, "%s: %d" % [subject, _value], value_hint)
+	if _fewer != null:
+		_fewer.disabled = _value <= min_value
+	if _more != null:
+		_more.disabled = _value >= max_value
 	if _value != before:
 		value_changed.emit(_value)

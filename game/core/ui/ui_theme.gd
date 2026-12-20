@@ -72,7 +72,7 @@ static func build(data: UIThemeData = null) -> Theme:
 	theme.set_color("font_disabled_color", "Button", colors.text_disabled)
 	theme.set_constant("h_separation", "Button", data.space("sm"))
 
-	# Primary: forward and confirm. Emerald fill with near-black text for
+	# Primary: forward and confirm. Grass-green fill with near-black text for
 	# contrast. A DISABLED button is one look for every variation -- the neutral
 	# surface, not a darker version of the accent. Round 59's frame showed the
 	# disabled "Enter World" CTA still painting green (bg.darkened(0.35)), so the

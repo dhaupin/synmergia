@@ -83,9 +83,9 @@ const MIN_MENU_W: float = 220.0
 const SCROLLBAR_ALLOWANCE: float = 16.0
 ## The share of the canvas the list may use before the whole-row snap. At
 ## 1280x720 this is 626 px: thirteen whole rows, which puts Bank/Vault inside
-## the first view instead of below the fold (the ScrollFrame arrows take 26 px
-## each, so twelve rows still read at the top). The frame's own bottom edge
-## still bounds the cap on shorter canvases.
+## the first view instead of below the fold (the ScrollFrame arrows take the
+## tap floor each, so ten rows still read at the top). The frame's own bottom
+## edge still bounds the cap on shorter canvases.
 const MENU_CANVAS_SHARE: float = 0.87
 
 signal panel_requested(panel_id: String)
@@ -630,7 +630,7 @@ func _create_expanded_panel() -> void:
 	_expanded_panel.visible = false
 	_expanded_panel.modulate.a = 0.0
 	_expanded_panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
-		_get_color("background_dark", Color(0.08, 0.08, 0.12, 0.98)),
+		_get_color("background_dark", UIStyles.COLORS.background_dark),
 		_get_color("border_highlight", UIStyles.COLORS.border_highlight), 2, "lg", "xs"))
 	# Z-STACK LAW (see menu_manager._initialize_panels): the expanded
 	# MENU (350) covers chat (300) and the raw HUD widgets (100); the

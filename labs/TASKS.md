@@ -10422,6 +10422,45 @@ Checks: the four gates above, plus `test_biome_sites`,
 and `probe_prop_layer` (8 passed, 0 failed). `python3 scripts/task_ids.py check`
 ok. Report: [`labs/reports/T007_SYN_PSR1K_CAIRN_CI_WORLD_FIXES.md`](./reports/T007_SYN_PSR1K_CAIRN_CI_WORLD_FIXES.md).
 
+## 2026-12-20c -- T014-SYN-CGZ8E: AAA UI pass -- grass-green CTA, steppers, Market, Transfer, Admin, tabs
+
+Task key: T014-SYN-CGZ8E
+
+1. **THE PRIMARY CTA IS GRASS GREEN.** `ui_styles.gd` replaces the mint/emerald
+   `accent_green` / `accent_green_dark` / `accent_green_deep` with the darker
+   grass family (0.32, 0.68, 0.20 / 0.24, 0.52, 0.14 / 0.13, 0.29, 0.08). Every
+   pane reads the one palette; contrast and UI theme gates pass.
+2. **TABS AT THE TAP FLOOR.** `create_tab_button` sets its minimum size to
+   100 px wide and the live tap floor tall, so shared tab rows stop drawing as
+   short strips.
+3. **STEPPERS AND THE MARKET SELL FORM.** `quantity_stepper.gd` widens the
+   value with its digit count, disables minus/more at the bounds and refreshes
+   the floor on resize. `market_ui.gd` splits the sell form into an item row
+   and a value row, centres captions, names the bag picker and raises
+   `PANEL_H` to 650 so the empty board and proceeds row fit with no scroll.
+4. **LOBBY, CATALOG, AND THE ADMIN DASHBOARD FIX.** Lobby "Send Challenge"
+   and "Post / Update" expand. Admin Catalog gets the shared panel title, a Qty
+   label and an empty-state caption. The admin toolbar now builds the real
+   script-built dashboard on the HUD layer and calls `open()`; the old `.tscn`
+   root was a full-rect PanelContainer and UIPanel boots hidden, so the toolbar
+   left the dashboard in the tree and never drew it. The preview 1280x720
+   capture caught it and the fixed toolbar draws the Shell and Catalog tabs.
+5. **PARALLEL AAA PASSES.** Menus, panels, social/community and shared chrome
+   get palette tokens, accessible names/live regions and tap-floor controls
+   (`character_panel`, `bank_ui`, `chat_ui`, `damage_numbers`,
+   `combat_feedback_bridge`, `friends_list`, `guild_ui`, `trade_ui`,
+   `voting_ui`, `main_menu_bar`, `scroll_frame`, menu scenes).
+
+Preview: captured and checked at 1280x720 in the Freebuff preview -- Lobby
+Bouts, Lobby LFG, Market, Transfer, Admin Shell and Admin Catalog all fit and
+use the grass-green CTA (local untracked `artifacts/ui_pass_round121/`).
+
+Checks: 26 UI/panel tests pass; 9 more UI gates pass through the runner and 2
+(`test_chrome_no_overlap`, `test_combat_hud_panel`) pass directly (123/128
+checks) because the shared `/tmp/syn_*.log` belongs to another user.
+`python3 scripts/task_ids.py check` ok. Report:
+[`labs/reports/T014_SYN_CGZ8E_AAA_UI_PASS.md`](./reports/T014_SYN_CGZ8E_AAA_UI_PASS.md).
+
 ## 2026-12-20c -- T008-SYN-NTYW4: deterministic data sync ordering
 
 Task key: T008-SYN-NTYW4

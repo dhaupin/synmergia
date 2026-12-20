@@ -232,6 +232,12 @@ func _update_confirm_button() -> void:
 		else:
 			label = "Accept Trade"
 	_confirm_btn.text = label
+	# The spoken name follows the visible label; a fixed name would announce
+	# "Accept Trade" while the button reads "Confirmed".
+	var spoken_desc: String = _gate_reason()
+	if spoken_desc == "":
+		spoken_desc = PROPOSING_HINT if not _has_live_trade() else "Confirm the offers to finish the trade."
+	UIStyles.apply_accessibility(_confirm_btn, label, spoken_desc, _confirm_btn.focus_mode)
 	# The confirmed state is a button VARIATION, never an in-place edit of the
 	# theme box: `get_theme_stylebox("normal")` returns the shared theme box, so
 	# mutating it would restyle every default Button in the game.
@@ -360,10 +366,17 @@ func _setup_base_panel() -> PanelContainer:
 		UIStyles.create_panel_style(UIStyles.COLORS.background_dark))
 	return panel
 
+## The tap floor for every action (the forward stop, Cancel and the two offer
+## stops): the theme box alone draws below the 44 px finger floor.
+func _action_floor() -> float:
+	return maxf(36.0, UIStyles.tap_floor())
+
+
 func _setup_content() -> void:
 	var main := HBoxContainer.new()
 	main.name = "TradeBody"
 	main.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	main.add_theme_constant_override("separation", UIStyles.space("md"))
 	add_content_to_panel(get_panel()).add_child(main)
 
 	var left_vbox := VBoxContainer.new()
@@ -381,9 +394,12 @@ func _setup_content() -> void:
 	left_vbox.add_child(_your_empty)
 
 	_initiator_items = ItemList.new()
+	_initiator_items.name = "YourOfferList"
 	_initiator_items.custom_minimum_size.y = 180
 	_initiator_items.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_initiator_items.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UIStyles.apply_accessibility(_initiator_items, "Your offer items",
+		"Items you have put into this trade.", _initiator_items.focus_mode)
 	left_vbox.add_child(_initiator_items)
 
 	_gold_label = Label.new()
@@ -396,7 +412,7 @@ func _setup_content() -> void:
 	# same strip: both offer lists then end on one line and the two Gold
 	# labels stay level (before, the right list and its Gold line ran 50 px
 	# lower than the left column's).
-	var action_h: float = maxf(36.0, UIStyles.tap_floor())
+	var action_h: float = _action_floor()
 	left_btns.custom_minimum_size.y = action_h
 	left_btns.add_theme_constant_override("separation", int(UIStyles.space("xs")))
 	left_vbox.add_child(left_btns)
@@ -404,16 +420,22 @@ func _setup_content() -> void:
 	var add_item_btn := Button.new()
 	add_item_btn.text = "+ Item"
 	add_item_btn.theme_type_variation = "GhostButton"
+	add_item_btn.custom_minimum_size.y = action_h
 	add_item_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_item_btn.pressed.connect(_on_add_item)
+	UIStyles.apply_accessibility(add_item_btn, "Add item",
+		"Add an item from your bag to your offer.")
 	left_btns.add_child(add_item_btn)
 	_add_item_btn = add_item_btn
 
 	var add_gold_btn := Button.new()
 	add_gold_btn.text = "+ Gold"
 	add_gold_btn.theme_type_variation = "GhostButton"
+	add_gold_btn.custom_minimum_size.y = action_h
 	add_gold_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_gold_btn.pressed.connect(_on_add_gold)
+	UIStyles.apply_accessibility(add_gold_btn, "Add gold",
+		"Offer gold to the trade.")
 	left_btns.add_child(add_gold_btn)
 	_add_gold_btn = add_gold_btn
 
@@ -438,6 +460,7 @@ func _setup_content() -> void:
 	_status_value.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status_value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status_value.name = "StatusValue"
+	UIStyles.set_live_region(_status_value, UIStyles.LIVE_POLITE)
 	center.add_child(_status_value)
 
 	_hint_label = Label.new()
@@ -456,15 +479,19 @@ func _setup_content() -> void:
 	var accept_btn := Button.new()
 	accept_btn.text = "Accept Trade"
 	accept_btn.theme_type_variation = "PrimaryButton"
-	accept_btn.custom_minimum_size.y = 40
+	accept_btn.custom_minimum_size.y = action_h
 	accept_btn.pressed.connect(_on_accept)
+	UIStyles.apply_accessibility(accept_btn, "Accept Trade", "No trade in progress.")
 	center.add_child(accept_btn)
 	_confirm_btn = accept_btn
 
 	var cancel_btn := Button.new()
 	cancel_btn.text = "Cancel"
 	cancel_btn.theme_type_variation = "GhostButton"
+	cancel_btn.custom_minimum_size.y = action_h
 	cancel_btn.pressed.connect(_on_cancel)
+	UIStyles.apply_accessibility(cancel_btn, "Cancel",
+		"Close the trade sheet or cancel the trade.")
 	center.add_child(cancel_btn)
 	_cancel_btn = cancel_btn
 
@@ -483,9 +510,12 @@ func _setup_content() -> void:
 	right_vbox.add_child(_their_empty)
 
 	_target_items = ItemList.new()
+	_target_items.name = "TheirOfferList"
 	_target_items.custom_minimum_size.y = 180
 	_target_items.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_target_items.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UIStyles.apply_accessibility(_target_items, "Their offer items",
+		"Items the other player has put into this trade.", _target_items.focus_mode)
 	right_vbox.add_child(_target_items)
 
 	_their_gold_label = Label.new()
@@ -500,6 +530,7 @@ func _setup_content() -> void:
 	right_vbox.add_child(right_spacer)
 	# The sheet is born with no trade: gate its stops before the first open.
 	_apply_trade_gate()
+	_refresh_floor_sizes()
 
 ## A compact centered card for an offer column with no rows, the same shape
 ## Market, Container and Party use. It takes the list's place while empty.
@@ -543,9 +574,26 @@ func _show_offer_empty(list: ItemList, empty: CenterContainer, is_empty: bool) -
 		empty.visible = is_empty
 
 
+func _refresh_floor_sizes() -> void:
+	var floor_h: float = _action_floor()
+	for btn in [_add_item_btn, _add_gold_btn, _confirm_btn, _cancel_btn]:
+		if btn != null and is_instance_valid(btn):
+			(btn as Button).custom_minimum_size.y = floor_h
+
+
+func _on_viewport_resized() -> void:
+	if not visible:
+		return
+	_refresh_floor_sizes()
+
+
 func _on_open() -> void:
 	# Re-seat at open time: the canvas may have changed since ready.
 	_seat_in_canvas()
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_on_viewport_resized):
+		vp.size_changed.connect(_on_viewport_resized)
+	_refresh_floor_sizes()
 	# Resuming an active trade. The id the panel was OPENED for wins over
 	# PlayerManager's idea of "local" (a server-side or pre-ready client has
 	# none), and the record's key is "id" -- reading "trade_id" left _trade_id

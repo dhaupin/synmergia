@@ -960,11 +960,18 @@ func _show_equipped_item_menu(item: Item, slot_id: int) -> void:
 
 
 ## A full-width row for a content modal: the row IS the action, so it must be
-## a big touch target and a focus stop.
-func _modal_action(text: String) -> Button:
+## a themed, named, focusable touch target at the live tap floor. Callers
+## pass a CTA variation when the action is a forward verb (equipping a title);
+## list rows and secondary verbs stay the GhostButton family.
+func _modal_action(text: String, variation: String = "GhostButton",
+		spoken: String = "", description: String = "") -> Button:
 	var btn := Button.new()
 	btn.text = text
-	btn.custom_minimum_size = Vector2(0, 44)
+	btn.theme_type_variation = variation
+	btn.focus_mode = Control.FOCUS_ALL
+	btn.custom_minimum_size = Vector2(0, maxf(44.0, UIStyles.tap_floor()))
+	UIStyles.apply_accessibility(btn, spoken if spoken != "" else text,
+		description if description != "" else "Runs this action in this dialog.", btn.focus_mode)
 	return btn
 
 func _show_empty_slot_menu(slot_id: int) -> void:
@@ -1012,9 +1019,10 @@ func _show_equip_item_picker(slot_id: int) -> void:
 			var item_list := VBoxContainer.new()
 			item_list.name = "ItemList"
 			scroll.add_child(item_list)
+			var floor_h: float = maxf(44.0, UIStyles.tap_floor())
 			for item: Item in equippable:
 				var row := HBoxContainer.new()
-				row.custom_minimum_size.y = 40
+				row.custom_minimum_size.y = floor_h
 				var icon := TextureRect.new()
 				icon.custom_minimum_size = Vector2(32, 32)
 				icon.texture = IconResolver.get_item_icon(item)
@@ -1026,6 +1034,11 @@ func _show_equip_item_picker(slot_id: int) -> void:
 				var equip_btn := Button.new()
 				equip_btn.text = "Equip"
 				equip_btn.theme_type_variation = "PrimaryButton"
+				equip_btn.focus_mode = Control.FOCUS_ALL
+				equip_btn.custom_minimum_size.y = floor_h
+				equip_btn.tooltip_text = "Equip %s" % name_lbl.text
+				UIStyles.apply_accessibility(equip_btn, "Equip %s" % name_lbl.text,
+					"Equips %s in the %s slot." % [name_lbl.text, slot_name], Control.FOCUS_ALL)
 				equip_btn.pressed.connect(func() -> void:
 					modal.close_modal()
 					_equip_item_from_picker(inv, item, slot_id)
@@ -2009,14 +2022,18 @@ func _show_title_equip_dialog(title, player_id: String, title_service: Node) -> 
 	InteractionModal.show_content(self, str(title.display_name), str(title.description),
 		func(content: VBoxContainer, modal: Control) -> void:
 			if title.has_prefix():
-				var prefix_btn := _modal_action("Equip as Prefix")
+				var prefix_btn := _modal_action("Equip as Prefix", "PrimaryButton",
+					"Equip %s as your prefix title" % title.display_name,
+					"Your name shows as [%s] %s." % [title.prefix_form, UIStyles.PREVIEW_BASE_NAME])
 				prefix_btn.pressed.connect(func() -> void:
 					modal.close_modal()
 					_equip_title_from_sheet(title, player_id, title_service, "prefix")
 				)
 				content.add_child(prefix_btn)
 			if title.has_suffix():
-				var suffix_btn := _modal_action("Equip as Suffix")
+				var suffix_btn := _modal_action("Equip as Suffix", "GoldButton",
+					"Equip %s as your suffix title" % title.display_name,
+					"Your name shows as %s, %s." % [title.suffix_form, UIStyles.PREVIEW_BASE_NAME])
 				suffix_btn.pressed.connect(func() -> void:
 					modal.close_modal()
 					_equip_title_from_sheet(title, player_id, title_service, "suffix")
