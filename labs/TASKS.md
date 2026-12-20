@@ -11177,3 +11177,12 @@ Task key: T041-SYN-Y746E
    pass. The other five generators keep filter 0 (opt-in).
 4. **NEXT.** The remaining 6.7 MB needs either 512->256 (a quality dial, the
    terrain lane's call) or R2 streaming (#336 option 2).
+
+## 2026-12-20 -- T042-SYN-62WAD: the stone grain pair shrinks lossless too
+
+Task key: T042-SYN-62WAD
+
+1. The stone grain pair (stone_grain.png + stone_grain_n.png) wrote PNG filter 0;
+   `gen_stone_grain.py` now passes `adaptive=True`. 212K -> 180K, same pixels.
+2. `gen_icons.py` keeps the shared `write_png` where the adaptive filter lives;
+   its own icon call is unchanged (icons regenerate via --mint, not per run).

@@ -134,14 +134,14 @@ def main():
         for path, px in targets:
             with tempfile.TemporaryDirectory() as td:
                 tmp = Path(td) / path.name
-                write_png(tmp, SIZE, SIZE, px)
+                write_png(tmp, SIZE, SIZE, px, adaptive=True)
                 if not path.exists() or path.read_bytes() != tmp.read_bytes():
                     print(f"DIFF {path.relative_to(GAME)}")
                     bad += 1
         print("stone grain: %s" % ("ok" if bad == 0 else "FAIL (%d)" % bad))
         sys.exit(0 if bad == 0 else 1)
     for path, px in targets:
-        write_png(path, SIZE, SIZE, px)
+        write_png(path, SIZE, SIZE, px, adaptive=True)
         print(f"wrote {path.relative_to(GAME)}")
 
 
