@@ -10421,3 +10421,24 @@ Checks: the four gates above, plus `test_biome_sites`,
 `test_content_ref_integrity`, `test_data_naming_lint`, `test_region_pins`
 and `probe_prop_layer` (8 passed, 0 failed). `python3 scripts/task_ids.py check`
 ok. Report: [`labs/reports/T007_SYN_PSR1K_CAIRN_CI_WORLD_FIXES.md`](./reports/T007_SYN_PSR1K_CAIRN_CI_WORLD_FIXES.md).
+
+## 2026-12-20c -- T008-SYN-NTYW4: deterministic data sync ordering
+
+Task key: T008-SYN-NTYW4
+
+1. **THE DATA SYNC CHECK WAS FILESYSTEM-ORDER DEPENDENT.** `bun
+   scripts/sync_godot_data.ts --check` failed on a clean `cairn` tree with 54
+   categories of ordering-only drift: `fs.readdirSync` returns entries in
+   filesystem order while `src/data/godot_data.json` stores records and vocab
+   in insertion order. `buildVocab()` now sorts the schema files and
+   `scanDir()` sorts directory entries before walking them, so every machine
+   produces the same mirror bytes.
+2. **NO MIRROR CONTENT CHANGED.** After the sort, the regenerated mirror is
+   byte-identical to the checked-in file except `lastSyncedAt` (ignored by the
+   check), so `src/data/godot_data.json` stays at HEAD. The check now exits 0:
+   `the web mirror is current (58 categories)`.
+3. **PROOF OF ORDER INDEPENDENCE.** Running the sync in two temporary trees
+   with `fs.readdirSync` returning normal and reversed entry order produced
+   byte-identical JSON except `lastSyncedAt`.
+
+Report: [`labs/reports/T008_SYN_NTYW4_DETERMINISTIC_DATA_SYNC.md`](./reports/T008_SYN_NTYW4_DETERMINISTIC_DATA_SYNC.md).
