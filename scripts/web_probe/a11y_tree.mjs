@@ -251,7 +251,14 @@ async function keyboardPass(url, send, sessionId, stops = 25) {
   // normal wrap, not a defect. A drop is only a drop if the walk comes back
   // somewhere ELSE, i.e. focus vanished mid-document and resumed past it.
   const firstStop = seen.find((v) => v !== null) ?? null;
-  const drops = seen.filter((v, i) => v === null && seen.slice(i + 1).some((w) => w !== null && w !== firstStop));
+  // Only the NEXT non-null matters: a null followed by the first stop is the
+  // normal wrap. The old `.some` scanned the whole tail, so any page with more
+  // than one stop counted every end-of-document press as a drop.
+  const drops = seen.filter((v, i) => {
+    if (v !== null) return false;
+    const next = seen.slice(i + 1).find((w) => w !== null);
+    return next != null && next !== firstStop;
+  });
   const unique = new Set(seen.filter(Boolean));
   check(url, 'Tab reaches real focus stops', unique.size >= 3, `${unique.size} distinct stops in ${stops} presses`);
   check(url, 'focus is never dropped to <body> mid-walk', drops.length === 0,

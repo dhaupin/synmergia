@@ -19,6 +19,11 @@ followed. Task 10 is the one open item, opened by the refresh below.
 - **Ground rule:** every task names its output file under `labs/` or the exact
   `game/data/` / `game/core/` file it changes. Content tasks produce data;
   bug tasks produce code + a gate.
+- **Task key:** the main thread allocates `T###-SYN-<nonce>` with
+  `python3 scripts/task_ids.py next --lane SYN` and puts it in the launch
+  prompt. A worker that has no key stops and asks for one; it never picks its
+  own. The full key goes in the branch slug, PR title, commit subject, report
+  filename and the `Task key:` line of the session section.
 - **Grounding:** read the referenced files before writing. The world has laws
   (see `labs/prd-story.md`, `labs/data-authoring-baseline.md`,
   `labs/story-dialogue-creative-voice.md`) -- extend them, never contradict.

@@ -167,6 +167,7 @@ func _ready() -> void:
 	_setup_grid()
 	_setup_footer()
 	_reset_scroll_body()
+	set_process(false)
 
 
 ## Build the base "Panel" node. UIPanel's default _setup_panel() is a
@@ -1146,6 +1147,7 @@ func _on_open() -> void:
 	_refresh_tabs()
 	_refresh_grid()
 	_refresh_info()
+	set_process(_proximity_enabled)
 
 
 func _on_close() -> void:
@@ -1156,6 +1158,7 @@ func _on_close() -> void:
 			if svc:
 				svc.restock(_offering)
 	_proximity_enabled = false
+	set_process(false)
 	_offering = null
 	_npc_data = null
 	_player_id = ""
@@ -1173,7 +1176,14 @@ func _on_close() -> void:
 ## ============================================================================
 
 func _process(_delta: float) -> void:
-	if not _proximity_enabled or _npc_position == Vector3.ZERO:
+	if not _proximity_enabled:
+		set_process(false)
+		return
+	if not visible:
+		_proximity_enabled = false
+		set_process(false)
+		return
+	if _npc_position == Vector3.ZERO:
 		return
 	var player := _get_local_player()
 	if player == null:

@@ -1,0 +1,34 @@
+[gd_resource type="Resource" script_class="ZoneData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/zone_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "zone_biome_jungle_shrine"
+display_name = "The Verdant Shrine"
+description = "The dense warm rainforest belt around the Verdant Shrine, where the canopy closes overhead. The harvest zone law stays with the Meadowhaven plains, so this zone claims no biome of its own."
+pvp_mode = 0
+level_requirement = 1
+max_level = 999
+allowed_factions = []
+blocked_species = []
+respawn_at_bind = true
+respawn_timer = 6.0
+bounds = null
+zone_center = Vector3(0, 0, 0)
+zone_radius = 300.0
+zone_seat_dir = Vector3(0.95526, 0.254763, 0.150249)
+ambient_light_color = Color(0.5, 0.66, 0.48, 1)
+ambient_light_energy = 1.0
+environment_path = "res://environments/day_01.tres"
+music = "synmergia_theme"
+has_weather = false
+weather_type = "clear"
+spawn_points = []
+bind_point = Vector3(0, 0, 0)
+npcs = []
+loot_multiplier = 1.0
+xp_multiplier = 1.0
+is_instanced = false
+instance_capacity = 0
+world_id = "main"

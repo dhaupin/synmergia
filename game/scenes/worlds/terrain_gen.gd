@@ -1426,6 +1426,22 @@ const SNOW_COVER_MAX: float = 0.5
 const ALPINE_T: float = 0.34     # freeze-adjacent stone band
 const DRY_T: float = 0.32        # moisture below this in warmth = desert
 const SWAMP_T: float = 0.68      # moisture above this + low = swamp
+## THE LOWLAND MARSH LAW (round 15): the reachable body of SWAMP. The
+## basin-ring wetness (climate_swamp_wetness) needs a gated water table
+## under a bank, and the hydrology never puts one under dry ground -- so
+## SWAMP fired 0/24000. The marsh now also stands on its OWN stream:
+## wet lowland that is LOW, WET and GENTLE, arriving in seeded coveys
+## (its own "marsh" salt, so no other field reshuffles). The moisture
+## gate (SWAMP_T) still outranks it in the biome law, and the homeland
+## plains belt is exempt so the spawn stays dry.
+const MARSH_LOW_FULL_M: float = 6.0    # rel height above sea: full lowland weight
+const MARSH_LOW_FADE_M: float = 18.0   # rel height above sea: lowland fades out
+const MARSH_SLOPE_FULL: float = 0.05   # rise/run: gentle ground -> full weight
+const MARSH_SLOPE_FADE: float = 0.16   # rise/run: steep ground -> no marsh
+const MARSH_HOLLOW_FREQ: float = 8.0   # covey cell (wavelength ~ 0.125 rad)
+const MARSH_HOLLOW_LO: float = 0.30    # noise below this: no covey
+const MARSH_HOLLOW_HI: float = 0.55    # noise above this: full covey
+const MARSH_STEP_ANG: float = 0.002    # slope probe step (~40 m on 20 km)
 ## THE VARIETY LAW bands (every threshold MEASURED on the live seed;
 ## each new band pins its OWN axis - the probe membership law
 ## re-states these so a threshold move that leaks into the wrong band
@@ -1637,27 +1653,62 @@ static func climate_biome_at(d: Vector3, world_seed: PackedByteArray, height: fl
 	return warm_id
 
 
-## THE SWAMP WETNESS law: the marsh RING around gated water (a band
-## of waterlogged ground straddling the surface line, at ANY height,
-## where the basin gate stands). Pure; the probe pins its rim law.
-##
-## KNOWN DEAD BAND (measured 2026-12-03, 24k-sample scan): this fires
-## 0/24000. It is not the threshold -- it is the hydrology. Of 306
-## wet+warm land samples with a real standing-water surface, only 2 have
-## the table BELOW the ground; the other 304 are flooded (the LAKE band
-## owns them). hydro_water_surface fades the surface into the ground at
-## the basin rim (`lerp(surface, h, dry)` then `max(..., h)`), so a
-## "waterlogged bank" taller than ~1.5 m does not exist in the field at
-## all. Giving the marsh a body means changing the water-table law (the
-## same field the lake carve and the water mesh read), so it is left as a
-## documented decision rather than a drive-by edit.
-## test_biome_reachability allowlists SWAMP and asserts it is STILL dead,
-## so the day someone gives it terrain the gate fails and forces the fix.
+## THE LOWLAND MARSH HOLLOW GATE (0..1): an independent-seed covey mask
+## on its own "marsh" salt, so the marsh reads as patches, not a belt,
+## and adding it reshuffles no other field. Pure of (dir, seed).
+static func marsh_hollow(d: Vector3, world_seed: PackedByteArray) -> float:
+	var salt: int = _seed_salt(world_seed, "marsh")
+	return smoothstep(MARSH_HOLLOW_LO, MARSH_HOLLOW_HI, _vnoise(d.normalized(), salt, MARSH_HOLLOW_FREQ))
+
+
+## Terrain slope (rise/run) at a direction, read from the SAME ground law
+## the walk uses: two tangent samples (east/north) at MARSH_STEP_ANG; the
+## steeper gradient wins. Pure; the height sector cache answers the reads.
+## ROCK_FIELD_RADIUS is the 20 km planet radius this file already scales
+## metre lengths by.
+static func marsh_slope(d: Vector3, world_seed: PackedByteArray, height: float) -> float:
+	d = d.normalized()
+	var east: Vector3 = Vector3(0.0, 1.0, 0.0).cross(d)
+	if east.length() < 0.001:
+		east = Vector3(1.0, 0.0, 0.0)
+	east = east.normalized()
+	var north: Vector3 = d.cross(east).normalized()
+	var run: float = MARSH_STEP_ANG * ROCK_FIELD_RADIUS
+	var he: float = terrain_height((d + east * MARSH_STEP_ANG).normalized(), world_seed)
+	var hn: float = terrain_height((d + north * MARSH_STEP_ANG).normalized(), world_seed)
+	return maxf(absf(he - height), absf(hn - height)) / run
+
+
+## THE SWAMP WETNESS law: two bodies, one reading. (1) The basin RING
+## around gated water (a band of waterlogged ground straddling the
+## surface line, at ANY height, where the basin gate stands). (2) THE
+## LOWLAND MARSH (round 15): low, gentle, wet-warm land in seeded coveys
+## -- the reachable body. The basin ring alone fired 0/24000 because the
+## hydrology never puts a water table below dry ground (hydro_water_surface
+## fades the surface into the ground at the basin rim), so the marsh now
+## also stands on its own hollow/low/slope law with no water table
+## needed. The biome law still gates it on moisture > SWAMP_T, a bridge
+## deck still outranks it, and the homeland plains belt is exempt (the
+## spawn stays dry). Pure; test_swamp_biome pins it.
 static func climate_swamp_wetness(d: Vector3, world_seed: PackedByteArray, height: float, surface: float) -> float:
-	if surface < -1e8:
-		return 0.0  # no basin support here: bone dry swampwise
-	var near_shore: float = clampf(1.0 - absf(surface - height) / 1.5, 0.0, 1.0)
-	return near_shore * clampf(1.0 - (height - sea_level(world_seed)) / 12.0, 0.0, 1.0)
+	d = d.normalized()
+	var sea: float = sea_level(world_seed)
+	var out: float = 0.0
+	# (1) the basin ring: waterlogged bank around gated standing water.
+	if surface > -1e8:
+		var near_shore: float = clampf(1.0 - absf(surface - height) / 1.5, 0.0, 1.0)
+		out = near_shore * clampf(1.0 - (height - sea) / 12.0, 0.0, 1.0)
+	# (2) the lowland marsh: low + gentle + wet covey, outside the homeland.
+	var rel: float = height - sea
+	if rel > 1.0 and rel < MARSH_LOW_FADE_M \
+			and d.angle_to(SPAWN_CENTER) > HOMELAND_PLAINS_ANG:
+		var low: float = 1.0 - smoothstep(MARSH_LOW_FULL_M, MARSH_LOW_FADE_M, rel)
+		if low > 0.0:
+			var hollow: float = marsh_hollow(d, world_seed)
+			if hollow > 0.0:
+				var gentle: float = 1.0 - smoothstep(MARSH_SLOPE_FULL, MARSH_SLOPE_FADE, marsh_slope(d, world_seed, height))
+				out = maxf(out, low * hollow * gentle)
+	return out
 
 
 ## Convenience: the discrete biome at one direction (the plain path).

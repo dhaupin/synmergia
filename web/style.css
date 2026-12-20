@@ -125,3 +125,36 @@ animation: spin 1s linear infinite;
 	pointer-events: none;
 }
 
+
+/* Accessibility: the heading and help text live in the accessibility tree
+ * without occupying the game's canvas. */
+.sr-only {
+position: absolute;
+width: 1px;
+height: 1px;
+padding: 0;
+margin: -1px;
+overflow: hidden;
+clip: rect(0 0 0 0);
+white-space: nowrap;
+border: 0;
+}
+
+/* The first Tab stop: hidden until focused, then a real skip link. */
+.skip-link {
+position: absolute;
+top: 8px;
+left: 8px;
+z-index: 30;
+padding: 8px 14px;
+background: #141926;
+color: #e8b64c;
+border: 1px solid #e8b64c;
+border-radius: 6px;
+text-decoration: none;
+transform: translateY(-200%);
+}
+
+.skip-link:focus {
+transform: translateY(0);
+}

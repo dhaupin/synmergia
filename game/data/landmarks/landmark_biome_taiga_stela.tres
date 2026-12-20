@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="LandmarkData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/landmark_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "landmark_biome_taiga_stela"
+display_name = "The Frostpine Stela"
+description = "A carved standing stone on the cold blue-green taiga shoulder of the ring range, where the pines grow thin against the snowline."
+kind = 4
+dir = Vector3(0.95402, 0.026338, 0.298582)
+world_id = "main"
+zone_id = "zone_biome_taiga_stela"
+map_icon = "site"
+discover = 0
+gateway_id = ""
+codex_ref = ""

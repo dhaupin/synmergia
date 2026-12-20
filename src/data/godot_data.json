@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-14T04:07:36.457Z",
+  "lastSyncedAt": "2026-12-20T05:28:13.109Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -26,7 +26,7 @@
     "hordes": 7,
     "houses": 3,
     "items": 29,
-    "landmarks": 9,
+    "landmarks": 14,
     "loot_tables": 23,
     "models": 72,
     "mounts": 11,
@@ -58,7 +58,7 @@
     "world_bosses": 5,
     "world_content": 5,
     "worlds": 4,
-    "zones": 14
+    "zones": 19
   },
   "vocab": {
     "enums": {
@@ -12016,11 +12016,11 @@
       "display_name": "Forest Depths Entrance",
       "description": "A dark portal leading into the depths of the forest.",
       "gateway_type": 2,
-      "source_zone_id": "zone_forest_meadow",
+      "source_zone_id": "zone_village_center",
       "source_position": {
-        "x": 100,
-        "y": 1,
-        "z": 80
+        "x": -0.601562,
+        "y": 1.047381,
+        "z": 11.97162
       },
       "destination_zone_id": "zone_dungeon_forest_depths",
       "destination_position": {
@@ -12051,7 +12051,7 @@
       "display_name": "Sunken Vault Stair",
       "description": "A stair down through the sea wall, its treads still dry above the waterline.",
       "gateway_type": 2,
-      "source_zone_id": "zone_starter_plains",
+      "source_zone_id": "zone_village_center",
       "source_position": {
         "x": 12,
         "y": 1,
@@ -13885,6 +13885,116 @@
     }
   },
   "landmarks": {
+    "landmark_biome_badlands_arch": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "landmark_biome_badlands_arch",
+      "display_name": "The Emberreach Arch",
+      "description": "A wind-cut sandstone arch ringed by hoodoo spines in the broken red country beyond the ring range -- the badlands erosion gate's own landmark.",
+      "kind": 7,
+      "dir": {
+        "x": 0.923262,
+        "y": 0.311513,
+        "z": -0.224825
+      },
+      "world_id": "main",
+      "zone_id": "zone_biome_badlands_arch",
+      "map_icon": "site",
+      "discover": 0,
+      "gateway_id": "",
+      "codex_ref": "",
+      "_sourceFile": "game/data/landmarks/landmark_biome_badlands_arch.tres",
+      "_scriptClass": "LandmarkData"
+    },
+    "landmark_biome_jungle_shrine": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "landmark_biome_jungle_shrine",
+      "display_name": "The Verdant Shrine",
+      "description": "A vine-wrapped shrine half-swallowed by the warm rainforest belt, where the canopy closes overhead and the air hangs wet.",
+      "kind": 7,
+      "dir": {
+        "x": 0.95526,
+        "y": 0.254763,
+        "z": 0.150249
+      },
+      "world_id": "main",
+      "zone_id": "zone_biome_jungle_shrine",
+      "map_icon": "site",
+      "discover": 0,
+      "gateway_id": "",
+      "codex_ref": "",
+      "_sourceFile": "game/data/landmarks/landmark_biome_jungle_shrine.tres",
+      "_scriptClass": "LandmarkData"
+    },
+    "landmark_biome_savanna_totem": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "landmark_biome_savanna_totem",
+      "display_name": "The Golden Veldt Totem",
+      "description": "A carved totem pole standing in the open golden grass of the hot dry-mid veldt, where the savanna holds between the jungle and the desert.",
+      "kind": 4,
+      "dir": {
+        "x": 0.952556,
+        "y": -0.214713,
+        "z": -0.215722
+      },
+      "world_id": "main",
+      "zone_id": "zone_biome_savanna_totem",
+      "map_icon": "site",
+      "discover": 0,
+      "gateway_id": "",
+      "codex_ref": "",
+      "_sourceFile": "game/data/landmarks/landmark_biome_savanna_totem.tres",
+      "_scriptClass": "LandmarkData"
+    },
+    "landmark_biome_taiga_stela": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "landmark_biome_taiga_stela",
+      "display_name": "The Frostpine Stela",
+      "description": "A carved standing stone on the cold blue-green taiga shoulder of the ring range, where the pines grow thin against the snowline.",
+      "kind": 4,
+      "dir": {
+        "x": 0.95402,
+        "y": 0.026338,
+        "z": 0.298582
+      },
+      "world_id": "main",
+      "zone_id": "zone_biome_taiga_stela",
+      "map_icon": "site",
+      "discover": 0,
+      "gateway_id": "",
+      "codex_ref": "",
+      "_sourceFile": "game/data/landmarks/landmark_biome_taiga_stela.tres",
+      "_scriptClass": "LandmarkData"
+    },
+    "landmark_biome_tundra_cairn": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "landmark_biome_tundra_cairn",
+      "display_name": "The Pale Cairn",
+      "description": "A stacked stone cairn on the high frozen tundra plateau above the treeline, a waymark for travellers at the edge of the snows.",
+      "kind": 8,
+      "dir": {
+        "x": 0.930886,
+        "y": 0.175637,
+        "z": -0.320316
+      },
+      "world_id": "main",
+      "zone_id": "zone_biome_tundra_cairn",
+      "map_icon": "site",
+      "discover": 0,
+      "gateway_id": "",
+      "codex_ref": "",
+      "_sourceFile": "game/data/landmarks/landmark_biome_tundra_cairn.tres",
+      "_scriptClass": "LandmarkData"
+    },
     "landmark_deep_root": {
       "script": {
         "_extResource": "1"
@@ -14026,8 +14136,8 @@
       "description": "The dormant machine capital on the cove strand; the Concord monolith and the Skill Academy crown it.",
       "kind": 0,
       "dir": {
-        "x": 0.9988,
-        "y": 0.0489,
+        "x": 0.99879974,
+        "y": 0.04898039,
         "z": 0
       },
       "world_id": "main",
@@ -15285,7 +15395,7 @@
       },
       "id": "marker_ancient_door",
       "display_name": "Ancient Door",
-      "description": "The sealed monolith slab of an Ancient Door. Terrain-generated box body, 1.6 x 2.8 x 0.5 m, pivot at the base centre.",
+      "description": "The sealed monolith slab of an Ancient Door. Terrain-generated box body, 1.6 x 2.8 x 0.5 m, pivot at the body centre (the marker's seat lifts it half its height, so the base lands on the marker's origin).",
       "kind": 1,
       "asset_path": "res://data/models/markers/marker_ancient_door.glb",
       "scale": 1,
@@ -15301,7 +15411,7 @@
       },
       "id": "marker_concord_stone",
       "display_name": "Concord Stone",
-      "description": "The standing monolith a Concord Stone is read at. Terrain-generated box body, 0.7 x 2.2 x 0.7 m, pivot at the base centre.",
+      "description": "The standing monolith a Concord Stone is read at. Terrain-generated box body, 0.7 x 2.2 x 0.7 m, pivot at the body centre (the marker's seat lifts it half its height, so the base lands on the marker's origin).",
       "kind": 1,
       "asset_path": "res://data/models/markers/marker_concord_stone.glb",
       "scale": 1,
@@ -15317,7 +15427,7 @@
       },
       "id": "marker_moon_gate",
       "display_name": "Moon Gate",
-      "description": "The between-worlds monolith slab of a Moon Gate. Terrain-generated box body, 2.2 x 4.4 x 0.6 m, pivot at the base centre.",
+      "description": "The between-worlds monolith slab of a Moon Gate. Terrain-generated box body, 2.2 x 4.4 x 0.6 m, pivot at the body centre (the marker's seat lifts it half its height, so the base lands on the marker's origin).",
       "kind": 1,
       "asset_path": "res://data/models/markers/marker_moon_gate.glb",
       "scale": 1,
@@ -39057,6 +39167,266 @@
       "_sourceFile": "game/data/zones/zone_arena_sandpit.tres",
       "_scriptClass": "ZoneData"
     },
+    "zone_biome_badlands_arch": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "zone_biome_badlands_arch",
+      "display_name": "The Emberreach Arch",
+      "description": "The broken red badlands around the Emberreach Arch, a wind-cut sandstone span beyond the ring range. The harvest zone law stays with the Sun Pans, so this zone claims no biome of its own.",
+      "pvp_mode": 0,
+      "level_requirement": 1,
+      "max_level": 999,
+      "allowed_factions": [],
+      "blocked_species": [],
+      "respawn_at_bind": true,
+      "respawn_timer": 6,
+      "bounds": null,
+      "zone_center": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "zone_radius": 300,
+      "zone_seat_dir": {
+        "x": 0.923262,
+        "y": 0.311513,
+        "z": -0.224825
+      },
+      "ambient_light_color": {
+        "r": 0.78,
+        "g": 0.62,
+        "b": 0.46,
+        "a": 1
+      },
+      "ambient_light_energy": 1,
+      "environment_path": "res://environments/day_01.tres",
+      "music": "synmergia_theme",
+      "has_weather": false,
+      "weather_type": "clear",
+      "spawn_points": [],
+      "bind_point": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "npcs": [],
+      "loot_multiplier": 1,
+      "xp_multiplier": 1,
+      "is_instanced": false,
+      "instance_capacity": 0,
+      "world_id": "main",
+      "_sourceFile": "game/data/zones/zone_biome_badlands_arch.tres",
+      "_scriptClass": "ZoneData"
+    },
+    "zone_biome_jungle_shrine": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "zone_biome_jungle_shrine",
+      "display_name": "The Verdant Shrine",
+      "description": "The dense warm rainforest belt around the Verdant Shrine, where the canopy closes overhead. The harvest zone law stays with the Meadowhaven plains, so this zone claims no biome of its own.",
+      "pvp_mode": 0,
+      "level_requirement": 1,
+      "max_level": 999,
+      "allowed_factions": [],
+      "blocked_species": [],
+      "respawn_at_bind": true,
+      "respawn_timer": 6,
+      "bounds": null,
+      "zone_center": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "zone_radius": 300,
+      "zone_seat_dir": {
+        "x": 0.95526,
+        "y": 0.254763,
+        "z": 0.150249
+      },
+      "ambient_light_color": {
+        "r": 0.5,
+        "g": 0.66,
+        "b": 0.48,
+        "a": 1
+      },
+      "ambient_light_energy": 1,
+      "environment_path": "res://environments/day_01.tres",
+      "music": "synmergia_theme",
+      "has_weather": false,
+      "weather_type": "clear",
+      "spawn_points": [],
+      "bind_point": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "npcs": [],
+      "loot_multiplier": 1,
+      "xp_multiplier": 1,
+      "is_instanced": false,
+      "instance_capacity": 0,
+      "world_id": "main",
+      "_sourceFile": "game/data/zones/zone_biome_jungle_shrine.tres",
+      "_scriptClass": "ZoneData"
+    },
+    "zone_biome_savanna_totem": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "zone_biome_savanna_totem",
+      "display_name": "The Golden Veldt Totem",
+      "description": "The open golden savanna around the Golden Veldt Totem, between the jungle and the desert. The harvest zone law stays with the Meadowhaven plains, so this zone claims no biome of its own.",
+      "pvp_mode": 0,
+      "level_requirement": 1,
+      "max_level": 999,
+      "allowed_factions": [],
+      "blocked_species": [],
+      "respawn_at_bind": true,
+      "respawn_timer": 6,
+      "bounds": null,
+      "zone_center": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "zone_radius": 300,
+      "zone_seat_dir": {
+        "x": 0.952556,
+        "y": -0.214713,
+        "z": -0.215722
+      },
+      "ambient_light_color": {
+        "r": 0.82,
+        "g": 0.72,
+        "b": 0.46,
+        "a": 1
+      },
+      "ambient_light_energy": 1,
+      "environment_path": "res://environments/day_01.tres",
+      "music": "synmergia_theme",
+      "has_weather": false,
+      "weather_type": "clear",
+      "spawn_points": [],
+      "bind_point": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "npcs": [],
+      "loot_multiplier": 1,
+      "xp_multiplier": 1,
+      "is_instanced": false,
+      "instance_capacity": 0,
+      "world_id": "main",
+      "_sourceFile": "game/data/zones/zone_biome_savanna_totem.tres",
+      "_scriptClass": "ZoneData"
+    },
+    "zone_biome_taiga_stela": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "zone_biome_taiga_stela",
+      "display_name": "The Frostpine Stela",
+      "description": "The cold blue-green taiga shoulder around the Frostpine Stela, high on the ring range. The harvest zone law stays with the Meadowhaven plains, so this zone claims no biome of its own.",
+      "pvp_mode": 0,
+      "level_requirement": 1,
+      "max_level": 999,
+      "allowed_factions": [],
+      "blocked_species": [],
+      "respawn_at_bind": true,
+      "respawn_timer": 6,
+      "bounds": null,
+      "zone_center": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "zone_radius": 300,
+      "zone_seat_dir": {
+        "x": 0.95402,
+        "y": 0.026338,
+        "z": 0.298582
+      },
+      "ambient_light_color": {
+        "r": 0.52,
+        "g": 0.62,
+        "b": 0.68,
+        "a": 1
+      },
+      "ambient_light_energy": 1,
+      "environment_path": "res://environments/day_01.tres",
+      "music": "synmergia_theme",
+      "has_weather": false,
+      "weather_type": "clear",
+      "spawn_points": [],
+      "bind_point": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "npcs": [],
+      "loot_multiplier": 1,
+      "xp_multiplier": 1,
+      "is_instanced": false,
+      "instance_capacity": 0,
+      "world_id": "main",
+      "_sourceFile": "game/data/zones/zone_biome_taiga_stela.tres",
+      "_scriptClass": "ZoneData"
+    },
+    "zone_biome_tundra_cairn": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "zone_biome_tundra_cairn",
+      "display_name": "The Pale Cairn",
+      "description": "The high frozen tundra plateau around the Pale Cairn, above the treeline at the edge of the snows. The harvest zone law stays with the Dark Highlands, so this zone claims no biome of its own.",
+      "pvp_mode": 0,
+      "level_requirement": 1,
+      "max_level": 999,
+      "allowed_factions": [],
+      "blocked_species": [],
+      "respawn_at_bind": true,
+      "respawn_timer": 6,
+      "bounds": null,
+      "zone_center": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "zone_radius": 300,
+      "zone_seat_dir": {
+        "x": 0.930886,
+        "y": 0.175637,
+        "z": -0.320316
+      },
+      "ambient_light_color": {
+        "r": 0.66,
+        "g": 0.72,
+        "b": 0.78,
+        "a": 1
+      },
+      "ambient_light_energy": 1,
+      "environment_path": "res://environments/day_01.tres",
+      "music": "synmergia_theme",
+      "has_weather": false,
+      "weather_type": "clear",
+      "spawn_points": [],
+      "bind_point": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "npcs": [],
+      "loot_multiplier": 1,
+      "xp_multiplier": 1,
+      "is_instanced": false,
+      "instance_capacity": 0,
+      "world_id": "main",
+      "_sourceFile": "game/data/zones/zone_biome_tundra_cairn.tres",
+      "_scriptClass": "ZoneData"
+    },
     "zone_dark_highlands": {
       "script": {
         "_extResource": "1"
@@ -39232,6 +39602,7 @@
       "xp_multiplier": 2,
       "is_instanced": true,
       "instance_capacity": 5,
+      "instance_room_depth": 120,
       "instance_time_limit": 3600,
       "horde_config_id": "vault_seal",
       "_sourceFile": "game/data/zones/zone_dungeon_forest_depths.tres",
@@ -39288,6 +39659,7 @@
       "xp_multiplier": 2.5,
       "is_instanced": true,
       "instance_capacity": 5,
+      "instance_room_depth": 120,
       "instance_time_limit": 3600,
       "horde_config_id": "boss_gauntlet",
       "_sourceFile": "game/data/zones/zone_dungeon_sunken_vault.tres",
@@ -39455,8 +39827,8 @@
       },
       "zone_radius": 250,
       "zone_seat_dir": {
-        "x": 0.998801708,
-        "y": 0.048941284,
+        "x": 0.99879974,
+        "y": 0.04898039,
         "z": 0
       },
       "ambient_light_color": {
@@ -39675,9 +40047,9 @@
       "zone_radius": 300,
       "biome_ids": "Array[int]([5, 16])",
       "zone_seat_dir": {
-        "x": 0.999999404,
-        "y": -0.000448254,
-        "z": 0.000961284
+        "x": -0.577350318,
+        "y": 0.577350318,
+        "z": -0.577350318
       },
       "ambient_light_color": {
         "r": 0.78,

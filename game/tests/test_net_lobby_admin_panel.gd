@@ -101,7 +101,7 @@ func _overflows(box: Control, canvas: Vector2) -> Array:
 		var par := c.get_parent() as Control
 		var pr: Rect2 = par.get_global_rect()
 		if r.end.y > pr.end.y + 1.0 or r.end.x > pr.end.x + 1.0 or r.position.x < pr.position.x - 1.0:
-			out.append("%s in %s" % [c.name, par.name])
+			out.append("%s %s in %s %s" % [c.name, str(r), par.name, str(pr)])
 	return out
 
 
@@ -266,18 +266,36 @@ func _leg_dashboard() -> void:
 		var spills := _overflows(box, size)
 		_check(spills.is_empty(), "%s: no dashboard control spills out of the board or canvas (%s)" % [label, str(spills.slice(0, 6))])
 
-		# Tabs: named pages, so `_on_tab_changed` can match them.
-		var tabs := dash.find_child("Tabs", true, false) as TabContainer
-		_check(tabs != null, "%s: the dashboard carries its tab container" % label)
-		if tabs != null:
-			var names: Array = []
-			for i in range(tabs.get_tab_count()):
-				names.append(String(tabs.get_child(i).name))
-			_check(names == ["Shell", "Catalog", "Players", "Restrictions", "Stats", "Settings"],
-				"%s: the six tabs are named pages (Shell..Settings)" % label, str(names))
-			_check(tabs.get_tab_title(0) == " Shell" and tabs.get_tab_title(tabs.get_tab_count() - 1) == " Settings",
-				"%s: tab titles keep their labels" % label,
-				"%s / %s" % [tabs.get_tab_title(0), tabs.get_tab_title(tabs.get_tab_count() - 1)])
+		# Tabs: the shared TabButton row over a page host (no stock TabContainer).
+		var tabs_host := dash.find_child("Tabs", true, false) as Control
+		var tab_bar := tabs_host.find_child("TabBar", true, false) as HBoxContainer if tabs_host != null else null
+		var pages := tabs_host.find_child("Pages", true, false) as VBoxContainer if tabs_host != null else null
+		_check(tabs_host != null and not (tabs_host is TabContainer) and tab_bar != null
+				and tab_bar.get_child_count() == 6 and pages != null and pages.get_child_count() == 6,
+			"%s: the dashboard carries its shared tab row and six-page host" % label,
+			"host=%s bar=%s pages=%s" % [str(tabs_host != null), str(tab_bar != null), str(pages != null)])
+		if tabs_host != null and tab_bar != null and pages != null:
+			var page_names: Array = []
+			for i in range(pages.get_child_count()):
+				page_names.append(String(pages.get_child(i).name))
+			_check(page_names == ["Shell", "Catalog", "Players", "Restrictions", "Stats", "Settings"],
+				"%s: the six pages are named (Shell..Settings)" % label, str(page_names))
+			var stops_ok := true
+			var stop_group: ButtonGroup = null
+			for i in range(tab_bar.get_child_count()):
+				var stop := tab_bar.get_child(i) as Button
+				if stop == null or String(stop.theme_type_variation) != "TabButton" or not stop.toggle_mode:
+					stops_ok = false
+					continue
+				if stop_group == null:
+					stop_group = stop.button_group
+				elif stop.button_group != stop_group:
+					stops_ok = false
+			_check(stops_ok and stop_group != null and not stop_group.allow_unpress,
+				"%s: six exclusive TabButton stops share one ButtonGroup" % label)
+			_check((tab_bar.get_child(0) as Button).text == "Shell"
+					and (tab_bar.get_child(5) as Button).text == "Settings",
+				"%s: the stops label Shell..Settings" % label)
 
 		# The shell tab: terminal colours from the palette, command input at floor.
 		var terminal := dash.find_child("TerminalOutput", true, false) as RichTextLabel
@@ -301,20 +319,29 @@ func _leg_dashboard() -> void:
 		var unnamed: Array = []
 		var floor_h := _floor()
 		for tab_name in ["Shell", "Catalog", "Players", "Restrictions", "Settings"]:
-			if tabs == null:
+			if tab_bar == null or pages == null:
 				break
-			for i in range(tabs.get_tab_count()):
-				if String(tabs.get_child(i).name) == tab_name:
-					tabs.current_tab = i
+			var page: Control = null
+			for i in range(pages.get_child_count()):
+				if String(pages.get_child(i).name) == tab_name:
+					page = pages.get_child(i) as Control
+					(tab_bar.get_child(i) as Button).pressed.emit()
 					break
 			await _frames(2)
 			var tab_spills := _overflows(box, size)
 			_check(tab_spills.is_empty(), "%s/%s: the %s tab stays inside the board (%s)" % [label, tab_name, tab_name, str(tab_spills.slice(0, 5))])
-			for node in tabs.get_child(tabs.current_tab).find_children("*", "Button", true, false):
+			if page == null:
+				continue
+			for node in page.find_children("*", "Button", true, false):
 				var btn := node as Button
 				if not btn.is_visible_in_tree() or btn is CheckBox:
 					continue
 				if btn.get_parent() is TabBar or String(btn.name).begins_with("@"):
+					continue
+				# The shared QuantityStepper owns its two stops (the shop/lobby law).
+				var btn_parent: Node = btn.get_parent()
+				var parent_script: Script = btn_parent.get_script() as Script if btn_parent != null else null
+				if parent_script != null and String(parent_script.resource_path).ends_with("quantity_stepper.gd"):
 					continue
 				if String(btn.theme_type_variation) == "":
 					unvaried.append("%s/%s" % [tab_name, btn.name])
@@ -353,8 +380,8 @@ func _leg_dashboard() -> void:
 			status_lbl.text if status_lbl != null else "<none>")
 
 		# A shell command runs and answers in the terminal.
-		if tabs != null and terminal != null:
-			tabs.current_tab = 0
+		if tab_bar != null and pages != null and terminal != null:
+			(tab_bar.get_child(0) as Button).pressed.emit()
 			await _frames(2)
 			dash.call("execute_command", "help")
 			await _frames(2)

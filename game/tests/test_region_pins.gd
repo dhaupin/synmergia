@@ -83,6 +83,17 @@ func _load_dir(path: String) -> Array:
 	return out
 
 
+## The shipped atlas entry for a zone, read from the data it ships in. A
+## hardcoded literal here was a second copy of the atlas and drifted from it.
+func _landmark_dir(landmarks: Array, landmark_id: String) -> Vector3:
+	for lm in landmarks:
+		if lm != null and str(lm.get("id")) == landmark_id:
+			var d: Variant = lm.get("dir")
+			if d is Vector3 and (d as Vector3).length_squared() > 0.25:
+				return (d as Vector3).normalized()
+	return Vector3.ZERO
+
+
 func _run() -> void:
 	_pins = load("res://core/world/region_pins.gd")
 	if _pins == null:
@@ -120,14 +131,15 @@ func _run() -> void:
 	_check("its place IS the authored capitol strand",
 		nexus.get("position") is Vector3
 			and ((nexus.get("position") as Vector3).distance_to(capitol) < 1.0))
-	var atlas := Vector3(0.9988, 0.0489, 0.0).normalized()
+	var atlas := _landmark_dir(landmarks, "landmark_nexus_central")
+	_check("the capitol's shipped atlas entry loads", atlas.length_squared() > 0.25)
 	_check("the shipped atlas literal still agrees with the law",
 		TerrainGen.capitol_plaza_dir().distance_to(atlas) < 0.002)
 	var starter_pos: Variant = starter.get("position")
 	_check("its place is on the planet sphere, not at the origin",
 		starter_pos is Vector3 and absf((starter_pos as Vector3).length() - Spherical.PLANET_RADIUS_METERS) < 0.5)
 	# The atlas entry for zone_starter_plains is landmark_novo_concord.
-	var concord := Vector3(0.9988, 0.0488, 0.0).normalized() * Spherical.PLANET_RADIUS_METERS
+	var concord := _landmark_dir(landmarks, "landmark_novo_concord") * Spherical.PLANET_RADIUS_METERS
 	_check("the place IS its zone's landmark direction x planet radius",
 		starter_pos is Vector3 and (starter_pos as Vector3).distance_to(concord) < 0.5)
 	_check("the label is the display name, never a schema id (%s)" % str(starter.get("label", "")),

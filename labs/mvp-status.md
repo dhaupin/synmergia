@@ -296,10 +296,12 @@ re-run here. The commands this revision ran itself are in the first section.
 | **Rounds 124-133.** A dungeon room gets its own floor and door; the board speaks its state; live level-10 room entry | a room body fell through the world; a locked row spoke "Enter" | `test_dungeon_seat` 56/0, `test_instance_join`, `test_room_board` 44/44; live Gloamwood join at level 10 (round 133) |
 | **Rounds 134-137.** The room landing clears the boss; a room respawn offers no ankh; AFK returns home; a room's own horde enters; the boss shoulders the hero; the world hides under a room | the landing sat at the boss's reach; respawn went to the village ankh and dropped the body at y -337.98; slimes were refused by the player level gate | `test_dungeon_seat` P8d/P8e; `test_room_horde_entry` 6/0 (6 slimes + boss = 7 enemies, floor error 0.000 m, flat 16.00 of 20.0 m); `test_room_boss_contact` 5/0; `test_room_render_scope`; `test_room_hud_state` 9/0 |
 
-Open after round 137 (carried): a quest tracker in a room (design call); a
-level-55 boss with `difficulty_modifier 2.5` in a level-10 zone one-shots a
-level-10 hero (data call); the room frames `see_rv137_001.png` and
-`see_rv137w_003.png` predate the horde-entry and ankh-row edits.
+Resolved after round 137: the Clockwork Saint is level 10 for a level-10
+party (`be205e3`); the AFK return's activity ledger and the emptied-room
+teardown are closed (round 139, `test_room_render_scope` 13/0). Still open: a
+quest tracker in a room (design call); the room frames `see_rv137_001.png` and
+`see_rv137w_003.png` predate the horde-entry and ankh-row edits (historical
+receipts, not current state).
 
 ## Measured on 2026-12-15 (round 138 -- live Gloamwood and the loop fixes)
 
@@ -317,14 +319,13 @@ level-10 hero (data call); the room frames `see_rv137_001.png` and
   now` -- **no ankh row** (the only `Ankhs` row is the minimap layer toggle).
   The room respawn put the hero back at the seat with 190/190. **(verified
   here, live observe + frame)**
-- **The hero does NOT survive the boss at level 10.** One 190-damage hit kills
-  a full-health level-10 hero; after the TIMED respawn the same hit killed it
-  again 19 s later (04:19:10) while standing in reach. In a first run where
-  the boss pushed the hero away, the light hits were 9-11 damage and the hero
-  survived at 172-190/190 for ~70 s until the AFK return
-  (`_sweep_dungeon_sessions`) sent it home 99 s after the join. The level-55
-  boss with `difficulty_modifier 2.5` in a level-10 zone is the open data
-  call.
+- **The hero did NOT survive the boss at level 10 (then level 55).** One
+  190-damage hit killed a full-health level-10 hero; after the TIMED respawn
+  the same hit killed it again 19 s later (04:19:10) while standing in reach.
+  In a first run where the boss pushed the hero away, the light hits were 9-11
+  damage and the hero survived at 172-190/190 for ~70 s until the AFK return
+  (`_sweep_dungeon_sessions`) sent it home 99 s after the join. **Resolved:**
+  `be205e3` retuned the Clockwork Saint to level 10 for a level-10 party.
 - **AFK return and reuse (live findings).** The AFK sweep returned the hero
   home even though it had walked and been hit during the visit (activity was
   not refreshed), at ~90-100 s after the join. In the return frame
@@ -333,8 +334,10 @@ level-10 hero (data call); the room frames `see_rv137_001.png` and
   Depths` banner stays up. A re-join reuses the live `instance_0` (same boss
   and slimes); the boss then did not attack until the hero was within 3 m and
   had set the target, and the next return repeated the same home spot. These
-  are open defects (room geometry/horde teardown on return; AFK activity
-  ledger).
+  were open defects; round 139 closed both (activity refresh on movement and
+  landed blows; an emptied room stops its horde and is destroyed, so a rejoin
+  opens fresh). The round-139 proof is headless (`test_room_render_scope`
+  13/0), not a live re-run.
 - **Gate repairs (round 138, uncommitted):** `play_vertical_slice` 43/43;
   `play_world_loop` 10/10; `test_rig_animator` 29/0; `test_world_labels` 47/0;
   `test_target_ring` 56/0; `test_world_orientation` 21/0; `test_panel_reseat`

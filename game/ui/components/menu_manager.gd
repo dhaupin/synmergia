@@ -1585,17 +1585,47 @@ func _debug_build_panel_ui(panel: Control, menu_manager: MenuManager) -> void:
 	vbox.add_theme_constant_override("separation", UIStyles.space("sm"))
 	panel_container.add_child(vbox)
 
-	# Tab container for different debug sections
-	var tabs := TabContainer.new()
-	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vbox.add_child(tabs)
+	# ONE TAB LAW: the shared TabButton row over a page host (no stock TabContainer).
+	var tab_holder := VBoxContainer.new()
+	tab_holder.name = "Tabs"
+	tab_holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tab_holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tab_holder.add_theme_constant_override("separation", UIStyles.space("sm"))
+	vbox.add_child(tab_holder)
+
+	var pages := VBoxContainer.new()
+	pages.name = "Pages"
+	pages.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var show_page := func(index: int) -> void:
+		for i in range(pages.get_child_count()):
+			(pages.get_child(i) as Control).visible = i == index
+
+	var tab_row := UIStyles.create_tab_row([
+		{"id": 0, "name": "System"},
+		{"id": 1, "name": "Network"},
+		{"id": 2, "name": "Performance"},
+		{"id": 3, "name": "Entities"},
+	], show_page)
+	tab_row.custom_minimum_size.y = maxf(36.0, UIStyles.tap_floor())
+	tab_holder.add_child(tab_row)
+	tab_holder.add_child(pages)
+
+	var floor_h: float = maxf(36.0, UIStyles.tap_floor())
+	var make_refresh := func(text: String, spoken_name: String, action: Callable) -> Button:
+		var btn := Button.new()
+		btn.text = text
+		btn.theme_type_variation = "GhostButton"
+		btn.custom_minimum_size.y = floor_h
+		btn.focus_mode = Control.FOCUS_ALL
+		btn.pressed.connect(action)
+		UIStyles.apply_accessibility(btn, spoken_name, spoken_name)
+		return btn
 
 	# System Info tab
 	var sys_tab := VBoxContainer.new()
+	sys_tab.name = "System"
 	sys_tab.add_theme_constant_override("separation", UIStyles.space("sm"))
-	tabs.add_child(sys_tab)
-	tabs.set_tab_title(tabs.get_child_count() - 1, " System")
+	pages.add_child(sys_tab)
 
 	var sys_info := Label.new()
 	sys_info.name = "sys_info_label"
@@ -1606,20 +1636,15 @@ func _debug_build_panel_ui(panel: Control, menu_manager: MenuManager) -> void:
 	sys_info.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sys_tab.add_child(sys_info)
 
-	# Add refresh button for system info
-	var refresh_btn := Button.new()
-	refresh_btn.text = "Refresh System Info"
-	refresh_btn.custom_minimum_size.y = 36
-	refresh_btn.pressed.connect(func(): menu_manager._update_debug_sys_info(sys_info))
-	refresh_btn.focus_mode = Control.FOCUS_ALL
-	refresh_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
+	var refresh_btn: Button = make_refresh.call("Refresh System Info", "Refresh system information",
+		func(): menu_manager._update_debug_sys_info(sys_info))
 	sys_tab.add_child(refresh_btn)
 
 	# Network tab
 	var net_tab := VBoxContainer.new()
+	net_tab.name = "Network"
 	net_tab.add_theme_constant_override("separation", UIStyles.space("sm"))
-	tabs.add_child(net_tab)
-	tabs.set_tab_title(tabs.get_child_count() - 1, " Network")
+	pages.add_child(net_tab)
 
 	var net_info := Label.new()
 	net_info.name = "net_info_label"
@@ -1630,19 +1655,15 @@ func _debug_build_panel_ui(panel: Control, menu_manager: MenuManager) -> void:
 	net_info.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	net_tab.add_child(net_info)
 
-	var net_refresh_btn := Button.new()
-	net_refresh_btn.text = "Refresh Network Info"
-	net_refresh_btn.custom_minimum_size.y = 36
-	net_refresh_btn.pressed.connect(func(): menu_manager._update_debug_net_info(net_info))
-	net_refresh_btn.focus_mode = Control.FOCUS_ALL
-	net_refresh_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
+	var net_refresh_btn: Button = make_refresh.call("Refresh Network Info", "Refresh network information",
+		func(): menu_manager._update_debug_net_info(net_info))
 	net_tab.add_child(net_refresh_btn)
 
 	# Performance tab
 	var perf_tab := VBoxContainer.new()
+	perf_tab.name = "Performance"
 	perf_tab.add_theme_constant_override("separation", UIStyles.space("sm"))
-	tabs.add_child(perf_tab)
-	tabs.set_tab_title(tabs.get_child_count() - 1, " Performance")
+	pages.add_child(perf_tab)
 
 	var perf_info := Label.new()
 	perf_info.name = "perf_info_label"
@@ -1653,19 +1674,15 @@ func _debug_build_panel_ui(panel: Control, menu_manager: MenuManager) -> void:
 	perf_info.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	perf_tab.add_child(perf_info)
 
-	var perf_refresh_btn := Button.new()
-	perf_refresh_btn.text = "Refresh Performance"
-	perf_refresh_btn.custom_minimum_size.y = 36
-	perf_refresh_btn.pressed.connect(func(): menu_manager._update_debug_perf_info(perf_info))
-	perf_refresh_btn.focus_mode = Control.FOCUS_ALL
-	perf_refresh_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
+	var perf_refresh_btn: Button = make_refresh.call("Refresh Performance", "Refresh performance information",
+		func(): menu_manager._update_debug_perf_info(perf_info))
 	perf_tab.add_child(perf_refresh_btn)
 
 	# Entity Debug tab
 	var entity_tab := VBoxContainer.new()
+	entity_tab.name = "Entities"
 	entity_tab.add_theme_constant_override("separation", UIStyles.space("sm"))
-	tabs.add_child(entity_tab)
-	tabs.set_tab_title(tabs.get_child_count() - 1, " Entities")
+	pages.add_child(entity_tab)
 
 	var entity_info := Label.new()
 	entity_info.name = "entity_info_label"
@@ -1676,13 +1693,11 @@ func _debug_build_panel_ui(panel: Control, menu_manager: MenuManager) -> void:
 	entity_info.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	entity_tab.add_child(entity_info)
 
-	var entity_refresh_btn := Button.new()
-	entity_refresh_btn.text = "Refresh Entity Info"
-	entity_refresh_btn.custom_minimum_size.y = 36
-	entity_refresh_btn.pressed.connect(func(): menu_manager._update_debug_entity_info(entity_info))
-	entity_refresh_btn.focus_mode = Control.FOCUS_ALL
-	entity_refresh_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
+	var entity_refresh_btn: Button = make_refresh.call("Refresh Entity Info", "Refresh entity information",
+		func(): menu_manager._update_debug_entity_info(entity_info))
 	entity_tab.add_child(entity_refresh_btn)
+
+	show_page.call(0)
 
 func _update_debug_sys_info(label: Label) -> void:
 	var fps: float = Performance.get_monitor(Performance.TIME_FPS)

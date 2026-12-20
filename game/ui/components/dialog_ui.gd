@@ -44,6 +44,7 @@ func _ready() -> void:
 	set_panel_title("Dialog")
 	_bind_signals()
 	panel_closed.connect(_on_panel_closed)
+	set_process(false)
 	# Deferred: both copies must be in the tree before they can be counted.
 	call_deferred("_settle_copies")
 
@@ -93,6 +94,7 @@ func _stand_down() -> void:
 	_armed = false
 	visible = false
 	_is_open = false
+	set_process(false)
 	_unbind_signals()
 
 ## The speaker's words for a node that authored none. The id in `_current_npc`
@@ -148,17 +150,20 @@ func _on_panel_closed() -> void:
 	_current_npc = ""
 	_dialogue_id = ""
 	_npc_position = Vector3.ZERO
+	set_process(false)
 
 ## The ONE back gesture (ESC / Android back / web back) closes the dialog.
 ## The panel is a live INTERACTION, not a menu panel: unregistered, Escape
 ## walked past it to the exit question while the conversation stayed up
 ## (round 74, measured: exit_modal=true, dialog visible=true).
 func _on_open() -> void:
+	set_process(_npc_position != Vector3.ZERO)
 	var mm := _menu_manager()
 	if mm != null and mm.has_method("push_interaction"):
 		mm.push_interaction(self)
 
 func _on_close() -> void:
+	set_process(false)
 	if not _armed:
 		return
 	var mm := _menu_manager()
@@ -176,11 +181,14 @@ func close_modal() -> void:
 	close()
 
 func _process(_delta: float) -> void:
-	# Canonical distance check for dialog auto-close
-	if _is_open and _npc_position != Vector3.ZERO:
-		var player := _get_local_player()
-		if player != null:
-			check_interact_distance(player.global_position, _npc_position)
+	# Canonical distance check for dialog auto-close. The walk-away watchdog
+	# runs only while a conversation with a live NPC position is open.
+	if not _is_open or _npc_position == Vector3.ZERO:
+		set_process(false)
+		return
+	var player := _get_local_player()
+	if player != null:
+		check_interact_distance(player.global_position, _npc_position)
 
 func _get_npc_position(npc_id: String) -> Vector3:
 	# Look up NPC position via EntityService at runtime.

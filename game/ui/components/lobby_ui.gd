@@ -29,6 +29,7 @@ class_name LobbyUI
 
 const Contract = preload("res://core/schemas/instance_contract.gd")
 const DragScroll = preload("res://ui/components/drag_scroll.gd")
+const QuantityStepper = preload("res://ui/components/quantity_stepper.gd")
 
 ## The authored board: wide enough for a mode row (label + selector) and a
 ## caption line, tall enough for each tab's list inside its scroll body.
@@ -50,7 +51,13 @@ const MODE_BLURBS := {
 	"zone_royale_valley": "Royale - sky drop, closing storm, last team standing. 1v1 to 15v15.",
 }
 
-var _tabs: TabContainer
+## The tabs are the shared TabBar row and one page host, never a stock
+## TabContainer: the row paints the TabButton variation, one ButtonGroup owns
+## the lit stop, and only one DragScroll page is visible at a time.
+var _tab_row: HBoxContainer
+var _pages: VBoxContainer
+var _tab_pages: Array[Control] = []
+var _current_tab: int = 0
 var _queue_zone: OptionButton
 var _queue_fill: CheckButton
 var _mode_blurb: Label
@@ -63,8 +70,8 @@ var _duel_pending: VBoxContainer
 var _recent_list: VBoxContainer
 var _recent_hidden: CheckButton
 var _lfg_note: LineEdit
-var _lfg_min: SpinBox
-var _lfg_max: SpinBox
+var _lfg_min: QuantityStepper
+var _lfg_max: QuantityStepper
 var _lfg_status: Label
 var _lfg_list: VBoxContainer
 var _friends_list: VBoxContainer
@@ -125,18 +132,39 @@ func _hook_signals() -> void:
 ## The floor is rung-based, so the board keeps its authored 560x540 on 1280x720
 ## and the base clamp can shrink it to the 92% box on 800x450: a long queue or
 ## rival book scrolls inside the page instead of pushing the plate past it.
-func _make_tab_page(tab_index: int, title: String, page_name: String) -> VBoxContainer:
+func _make_tab_page(tab_index: int, page_name: String) -> VBoxContainer:
 	var scroll := DragScroll.new()
 	scroll.name = "%sScroll" % page_name
 	scroll.custom_minimum_size.y = float(UIStyles.space("xl") * 5)
-	_tabs.add_child(scroll)
-	_tabs.set_tab_title(tab_index, title)
+	scroll.visible = tab_index == _current_tab
+	_pages.add_child(scroll)
+	while _tab_pages.size() <= tab_index:
+		_tab_pages.append(null)
+	_tab_pages[tab_index] = scroll
 	var body := VBoxContainer.new()
 	body.name = "%sBody" % page_name
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", UIStyles.space("sm"))
 	scroll.set_content(body)
 	return body
+
+
+## One page is on screen; the rest keep their state but take no space.
+func _show_tab(tab_index: int) -> void:
+	_current_tab = clampi(tab_index, 0, maxi(0, _tab_pages.size() - 1))
+	for i in range(_tab_pages.size()):
+		var page: Control = _tab_pages[i]
+		if page != null and is_instance_valid(page):
+			page.visible = i == _current_tab
+	if _tab_row != null:
+		for i in range(_tab_row.get_child_count()):
+			var stop := _tab_row.get_child(i) as Button
+			if stop != null:
+				stop.set_pressed_no_signal(i == _current_tab)
+
+
+func _on_tab_selected(tab_id: Variant) -> void:
+	_show_tab(int(tab_id))
 
 
 # ---- Tab 1: Bouts -------------------------------------------------------
@@ -148,13 +176,22 @@ func _setup_bouts_tab() -> void:
 	var main: VBoxContainer = panel.get_node_or_null("Main")
 	if not main:
 		return
-	_tabs = TabContainer.new()
-	_tabs.name = "Tabs"
-	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	main.add_child(_tabs)
+	var tab_specs: Array = [
+		{"id": 0, "name": "Bouts"},
+		{"id": 1, "name": "Duels"},
+		{"id": 2, "name": "LFG"},
+		{"id": 3, "name": "People"},
+	]
+	_tab_row = UIStyles.create_tab_row(tab_specs, _on_tab_selected)
+	_tab_row.name = "TabBar"
+	main.add_child(_tab_row)
+	_pages = VBoxContainer.new()
+	_pages.name = "Pages"
+	_pages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pages.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	main.add_child(_pages)
 
-	var bouts := _make_tab_page(0, " Bouts ", "Bouts")
+	var bouts := _make_tab_page(0, "Bouts")
 	bouts.add_child(_hint_label("Matchmaking -- queue at any stone, the bout teleports you in and back.", "BoutsHint"))
 
 	var row := HBoxContainer.new()
@@ -229,7 +266,7 @@ func _on_leave_queue_pressed() -> void:
 # ---- Tab 2: Duels -------------------------------------------------------
 
 func _setup_duels_tab() -> void:
-	var duels := _make_tab_page(1, " Duels ", "Duels")
+	var duels := _make_tab_page(1, "Duels")
 	duels.add_child(_hint_label("Challenge one player. Both must accept within 60 s.", "DuelsHint"))
 
 	var row := HBoxContainer.new()
@@ -304,9 +341,12 @@ func _on_challenge_pressed() -> void:
 # ---- Tab 3: LFG / LFM ---------------------------------------------------
 
 func _setup_lfg_tab() -> void:
-	var lfg := _make_tab_page(2, " LFG ", "Lfg")
+	var lfg := _make_tab_page(2, "Lfg")
 	lfg.add_child(_hint_label("Looking for group, looking for more -- open-world crews included: grinding, hordes, dungeons, hunts.", "LfgHint"))
 
+	# The ad owns its row and the two level pickers share the next: the one
+	# shared stepper (three tap-floor parts each) would not fit beside a
+	# growing LineEdit inside the 560-unit board.
 	var row := HBoxContainer.new()
 	row.name = "AdRow"
 	row.add_theme_constant_override("separation", UIStyles.space("sm"))
@@ -318,25 +358,35 @@ func _setup_lfg_tab() -> void:
 	_lfg_note.custom_minimum_size = Vector2(float(UIStyles.space("xl") * 6), 0.0)
 	_lfg_note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_lfg_note.focus_mode = Control.FOCUS_ALL
-	_lfg_note.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 	UIStyles.apply_accessibility(_lfg_note, "Group ad", "Say who you need and where")
 	row.add_child(_lfg_note)
-	row.add_child(_field_label("Lvl", "LfgMinLabel"))
-	_lfg_min = SpinBox.new()
+
+	var level_row := HBoxContainer.new()
+	level_row.name = "LevelRow"
+	level_row.add_theme_constant_override("separation", UIStyles.space("sm"))
+	lfg.add_child(level_row)
+	level_row.add_child(_field_label("Lvl", "LfgMinLabel"))
+	_lfg_min = QuantityStepper.new()
 	_lfg_min.name = "LfgMin"
+	_lfg_min.configure_spoken("Minimum level", "Lowest level you will take",
+		"Lower minimum level", "Take one level off the minimum",
+		"Raise minimum level", "Add one level to the minimum")
 	_lfg_min.min_value = 1
 	_lfg_min.max_value = 999
 	_lfg_min.value = 1
-	UIStyles.apply_accessibility(_lfg_min, "Minimum level", "Lowest level you will take")
-	row.add_child(_lfg_min)
-	row.add_child(_field_label("to", "LfgMaxLabel"))
-	_lfg_max = SpinBox.new()
+	_lfg_min.value_changed.connect(_on_lfg_min_changed)
+	level_row.add_child(_lfg_min)
+	level_row.add_child(_field_label("to", "LfgMaxLabel"))
+	_lfg_max = QuantityStepper.new()
 	_lfg_max.name = "LfgMax"
+	_lfg_max.configure_spoken("Maximum level", "Highest level you will take",
+		"Lower maximum level", "Take one level off the maximum",
+		"Raise maximum level", "Add one level to the maximum")
 	_lfg_max.min_value = 1
 	_lfg_max.max_value = 999
 	_lfg_max.value = 999
-	UIStyles.apply_accessibility(_lfg_max, "Maximum level", "Highest level you will take")
-	row.add_child(_lfg_max)
+	_lfg_max.value_changed.connect(_on_lfg_max_changed)
+	level_row.add_child(_lfg_max)
 
 	lfg.add_child(_action_button("Post / Update", "PostButton", "PrimaryButton",
 		_on_post_pressed, "Post or update your group ad"))
@@ -358,13 +408,25 @@ func _setup_lfg_tab() -> void:
 
 ## Tab 4: People (friends + presence + actions).
 func _setup_people_tab() -> void:
-	var people := _make_tab_page(3, " People ", "People")
+	var people := _make_tab_page(3, "People")
 	people.add_child(_hint_label("Your people, ambient: queued, in a bout, or out in the party wilds. Actions ride the consent paths.", "PeopleHint"))
 
 	_friends_list = VBoxContainer.new()
 	_friends_list.name = "FriendsList"
 	_friends_list.add_theme_constant_override("separation", UIStyles.space("sm"))
 	people.add_child(_friends_list)
+
+
+func _on_lfg_min_changed(value: int) -> void:
+	# A minimum above the maximum is no range: the ceiling follows it up.
+	if _lfg_max != null and _lfg_max.value < value:
+		_lfg_max.value = value
+
+
+func _on_lfg_max_changed(value: int) -> void:
+	# A maximum below the minimum is no range: the floor follows it down.
+	if _lfg_min != null and _lfg_min.value > value:
+		_lfg_min.value = value
 
 
 func _refresh_people() -> void:
@@ -458,7 +520,7 @@ func _on_post_pressed() -> void:
 
 func refresh() -> void:
 	var svc = _lobby_service()
-	if svc == null or _tabs == null:
+	if svc == null or _pages == null:
 		return
 	if _local_id == "":
 		_local_id = _resolve_local_id()
@@ -521,12 +583,12 @@ func _refresh_mode_blurb() -> void:
 ## Gate entry: focus the Bouts tab on one stone's zone. Returns false for
 ## an unknown zone, letting the caller keep the generic lobby panel.
 func focus_zone(zone_id: String) -> bool:
-	if _tabs == null or _queue_zone == null:
+	if _tab_row == null or _queue_zone == null:
 		return false
 	for i in range(BOUT_ZONES.size()):
 		if str(BOUT_ZONES[i][0]) == zone_id:
 			_queue_zone.select(i)
-			_tabs.current_tab = 0
+			_show_tab(0)
 			_refresh_mode_blurb()
 			refresh()
 			return true

@@ -72,16 +72,19 @@ func _run() -> void:
 
 
 ## Every visible Button in the tree must wear a theme variation; OptionButton,
-## CheckButton and the engine's own TabBar stops are other widgets.
+## CheckButton and shared widget stops are other owners.
 func _unvaried_buttons(node: Node, out: Array) -> void:
 	for child in node.get_children():
 		if child is Button and not (child is OptionButton) and not (child is CheckButton):
 			var btn := child as Button
 			var parent := btn.get_parent()
 			# CloseButton is the base UIPanel header chip (its own law, not the
-			# lobby's); TabBar stops and SpinBox arrows are engine-drawn.
+			# lobby's); the shared QuantityStepper owns its two stops through the
+			# default Button variation, so they are not lobby buttons.
+			var parent_script := str(parent.get_script().resource_path) if parent != null and parent.get_script() != null else ""
+			var shared_owned: bool = parent_script.ends_with("quantity_stepper.gd")
 			var engine_owned: bool = String(btn.name).begins_with("@") or parent is TabBar \
-				or String(btn.name) == "CloseButton"
+				or String(btn.name) == "CloseButton" or shared_owned
 			if not engine_owned and String(btn.theme_type_variation) == "":
 				out.append(String(btn.name))
 		_unvaried_buttons(child, out)
@@ -146,21 +149,41 @@ func _test_lobby() -> void:
 		"the header carries the named close chip",
 		String(close_btn.get("accessibility_name")) if close_btn != null else "<none>")
 
-	# --- Four tab pages, each one DragScroll body ---
-	var tabs := ui.get_node_or_null("Panel/Main/Tabs") as TabContainer
-	_check(tabs != null, "the panel carries the Tabs container")
-	if tabs == null:
+	# --- Four tab pages, each one DragScroll body, under the shared TabBar ---
+	var tab_bar := ui.get_node_or_null("Panel/Main/TabBar") as HBoxContainer
+	_check(tab_bar != null, "the panel carries the shared TabBar row")
+	if tab_bar == null:
 		ui.queue_free()
 		return
-	_check(tabs.get_tab_count() == 4, "the lobby keeps its four tabs", str(tabs.get_tab_count()))
+	_check(tab_bar.get_child_count() == 4, "the lobby keeps its four tabs", str(tab_bar.get_child_count()))
 	var want_titles: Array = ["Bouts", "Duels", "LFG", "People"]
 	var want_scrolls: Array = ["BoutsScroll", "DuelsScroll", "LfgScroll", "PeopleScroll"]
+	var tabs_ok := true
+	var tabs_group: ButtonGroup = null
+	for i in range(mini(tab_bar.get_child_count(), 4)):
+		var stop := tab_bar.get_child(i) as Button
+		_check(stop != null and stop.text.strip_edges() == str(want_titles[i]),
+			"tab %d is titled %s" % [i, str(want_titles[i])], stop.text if stop != null else "<no stop>")
+		if stop == null or String(stop.theme_type_variation) != "TabButton" or not stop.toggle_mode:
+			tabs_ok = false
+		elif tabs_group == null:
+			tabs_group = stop.button_group
+		elif stop.button_group != tabs_group:
+			tabs_ok = false
+	_check(tabs_ok and tabs_group != null and not tabs_group.allow_unpress,
+		"every lobby tab is one exclusive TabButton stop in a shared ButtonGroup")
+	_check(tab_bar.get_child_count() > 0 and (tab_bar.get_child(0) as Button).button_pressed,
+		"the first tab starts lit")
+	var pages_host := ui.get_node_or_null("Panel/Main/Pages") as VBoxContainer
+	_check(pages_host != null, "the lobby mounts one page host beside the tab row")
+	if pages_host == null:
+		ui.queue_free()
+		return
+	_check(pages_host.get_child_count() == 4, "the page host holds four pages", str(pages_host.get_child_count()))
 	var all_scroll := true
 	var all_named := true
-	for i in range(mini(tabs.get_tab_count(), 4)):
-		_check(tabs.get_tab_title(i).strip_edges() == str(want_titles[i]),
-			"tab %d is titled %s" % [i, str(want_titles[i])], tabs.get_tab_title(i))
-		var page := tabs.get_child(i)
+	for i in range(mini(pages_host.get_child_count(), 4)):
+		var page := pages_host.get_child(i)
 		if not (page is ScrollContainer) or String(page.name) != str(want_scrolls[i]):
 			all_scroll = false
 		# The page's content box is the tab's named body.
@@ -169,11 +192,26 @@ func _test_lobby() -> void:
 	_check(all_scroll, "each tab page is one DragScroll body (the shared drag law)")
 	_check(all_named, "each tab page mounts its named Body content box")
 	var scroll_bar_ok := true
-	for i in range(mini(tabs.get_tab_count(), 4)):
-		var page := tabs.get_child(i) as ScrollContainer
+	for i in range(mini(pages_host.get_child_count(), 4)):
+		var page := pages_host.get_child(i) as ScrollContainer
 		if page == null or page.horizontal_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED:
 			scroll_bar_ok = false
 	_check(scroll_bar_ok, "the tab bodies lock horizontal scroll and scroll vertically")
+	var visible_pages := 0
+	for i in range(pages_host.get_child_count()):
+		if (pages_host.get_child(i) as Control).visible:
+			visible_pages += 1
+	_check(visible_pages == 1 and (pages_host.get_child(0) as Control).visible,
+		"only the first page is visible at open", "visible=%d" % visible_pages)
+	if tab_bar.get_child_count() > 1:
+		(tab_bar.get_child(1) as Button).pressed.emit()
+		await _frames(1)
+		_check((pages_host.get_child(1) as Control).visible
+				and not (pages_host.get_child(0) as Control).visible
+				and (tab_bar.get_child(1) as Button).button_pressed,
+			"a tab press shows its own page and lights its own stop")
+		(tab_bar.get_child(0) as Button).pressed.emit()
+		await _frames(1)
 
 	# --- Actions are themed buttons at the tap floor, named for a reader ---
 	var queue_btn := _lobby_btn(ui, "QueueButton")
@@ -260,8 +298,10 @@ func _test_lobby() -> void:
 		_check(_find_by_name(queue_feed, "EmptyNote").size() == 1,
 			"the empty note returns when the queue empties again")
 		# focus_zone is the gate entry: a real zone focuses Bouts, a bogus one refuses.
-		tabs.current_tab = 2
-		_check(ui.focus_zone("zone_arena_sandpit") and tabs.current_tab == 0,
+		(tab_bar.get_child(2) as Button).pressed.emit()
+		await _frames(1)
+		_check(ui.focus_zone("zone_arena_sandpit") and (pages_host.get_child(0) as Control).visible
+				and (tab_bar.get_child(0) as Button).button_pressed,
 			"focus_zone focuses the Bouts tab for a real zone")
 		_check(not ui.focus_zone("zone_never_authored"),
 			"focus_zone refuses an unknown zone")
@@ -300,9 +340,9 @@ func _test_lobby() -> void:
 	_check(srect.size.x <= 736.5, "at 800x450 the board clamps its width too", "w=%.1f" % srect.size.x)
 	_check(absf(srect.get_center().x - 400.0) <= 2.0 and absf(srect.get_center().y - 225.0) <= 2.0,
 		"at 800x450 the board is centred", "centre=%s" % str(srect.get_center()))
-	_check(srect.grow(1.0).encloses(tabs.get_global_rect()),
+	_check(srect.grow(1.0).encloses(pages_host.get_global_rect()),
 		"the tab pages stay inside the clamped board",
-		"tabs=%s board=%s" % [str(tabs.get_global_rect()), str(srect)])
+		"tabs=%s board=%s" % [str(pages_host.get_global_rect()), str(srect)])
 	_check(panel.get_combined_minimum_size().y <= 414.5,
 		"the board's content minimum fits the 800x450 clamp (no forced overflow)",
 		"min=%.1f" % panel.get_combined_minimum_size().y)

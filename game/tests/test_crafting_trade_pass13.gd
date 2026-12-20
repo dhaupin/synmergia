@@ -47,6 +47,7 @@ const WorkbenchUI := preload("res://ui/components/workbench_ui.gd")
 const BlacksmithUI := preload("res://ui/components/blacksmith_ui.gd")
 const MarketUI := preload("res://ui/components/market_ui.gd")
 const BankUI := preload("res://ui/components/bank_ui.gd")
+const QuantityStepper := preload("res://ui/components/quantity_stepper.gd")
 
 const STALE_FLOOR: float = 112.6
 const FITTING_PATH: String = "res://data/items/item_brass_fitting.tres"
@@ -425,8 +426,8 @@ func _leg_market() -> void:
 	var search_edit := panel.find_child("SearchEdit", true, false) as LineEdit
 	var list_btn := panel.find_child("ListButton", true, false) as Button
 	var collect_btn := panel.find_child("CollectButton", true, false) as Button
-	var qty_spin := panel.find_child("QtySpin", true, false) as SpinBox
-	var price_spin := panel.find_child("PriceSpin", true, false) as SpinBox
+	var qty_spin := panel.find_child("QtyStepper", true, false) as QuantityStepper
+	var price_spin := panel.find_child("PriceStepper", true, false) as QuantityStepper
 	var status := panel.find_child("MarketStatus", true, false) as Label
 	_check("market: the search, sell and collect controls draw",
 		search_btn != null and search_edit != null and list_btn != null and collect_btn != null
@@ -496,7 +497,7 @@ func _leg_market() -> void:
 		int(status.get("accessibility_live")) == UIStyles.LIVE_POLITE
 			and _name_of(status) == "Market status" and _desc(status) != "",
 		"name='%s' live=%s" % [_name_of(status), str(status.get("accessibility_live"))])
-	_check("market: the spin boxes describe what they count",
+	_check("market: the steppers describe what they count",
 		_desc(qty_spin) == "How many of the picked item you are offering."
 			and _desc(price_spin) == "Price in gold for the whole listing.",
 		"%s / %s" % [_desc(qty_spin), _desc(price_spin)])

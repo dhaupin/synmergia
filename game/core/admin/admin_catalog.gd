@@ -12,6 +12,7 @@ extends Control
 class_name AdminCatalog
 
 const UIStyles = preload("res://ui/components/ui_styles.gd")
+const QuantityStepper = preload("res://ui/components/quantity_stepper.gd")
 
 signal entity_spawned(entity_id: String, success: bool)
 signal item_spawned(item_id: String, success: bool)
@@ -32,7 +33,7 @@ var _category_tabs: HBoxContainer
 var _search_input: LineEdit
 var _item_list: ItemList
 var _spawn_button: Button
-var _quantity_spin: SpinBox
+var _quantity_stepper: QuantityStepper
 
 ## Current state
 var _current_category: Category = Category.ALL
@@ -82,8 +83,10 @@ func _append_entries(ds: Node, getter: String, type_str: String) -> void:
 
 
 func _setup_ui() -> void:
+	var floor_h: float = maxf(36.0, UIStyles.tap_floor())
 	var vbox := VBoxContainer.new()
 	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vbox.add_theme_constant_override("separation", UIStyles.space("sm"))
 	add_child(vbox)
 
 	var title := Label.new()
@@ -92,41 +95,79 @@ func _setup_ui() -> void:
 	vbox.add_child(title)
 
 	_search_input = LineEdit.new()
+	_search_input.name = "SearchInput"
 	_search_input.placeholder_text = "Search by ID or name..."
+	_search_input.custom_minimum_size.y = floor_h
 	_search_input.text_submitted.connect(_on_search_changed)
+	UIStyles.apply_accessibility(_search_input, "Search catalog",
+		"Filter the catalog by id or name.", Control.FOCUS_ALL)
 	vbox.add_child(_search_input)
 
-	_category_tabs = HBoxContainer.new()
-	var categories := ["All", "Enemies", "NPCs", "Items", "Zones", "Quests", "Skills"]
-	for i in range(categories.size()):
-		var btn := Button.new()
-		btn.text = categories[i]
-		btn.pressed.connect(_on_category_selected.bind(i))
-		_category_tabs.add_child(btn)
+	# ONE TAB LAW: the shared TabButton row in one ButtonGroup.
+	_category_tabs = UIStyles.create_tab_row([
+		{"id": Category.ALL, "name": "All"},
+		{"id": Category.ENEMIES, "name": "Enemies"},
+		{"id": Category.NPCS, "name": "NPCs"},
+		{"id": Category.ITEMS, "name": "Items"},
+		{"id": Category.ZONES, "name": "Zones"},
+		{"id": Category.QUESTS, "name": "Quests"},
+		{"id": Category.SKILLS, "name": "Skills"},
+	], _on_category_selected)
+	_category_tabs.name = "CategoryTabs"
+	_category_tabs.custom_minimum_size.y = floor_h
+	# Seven 100 px stops at zero gap are 700 px: the 800x450 board's inner
+	# width is 704 px, so the row fits the narrow glass without a scroll.
+	_category_tabs.add_theme_constant_override("separation", 0)
+	for child in _category_tabs.get_children():
+		var stop := child as Button
+		if stop != null:
+			stop.custom_minimum_size.y = floor_h
+			UIStyles.apply_accessibility(stop, stop.text,
+				"Show %s entries." % stop.text.to_lower(), Control.FOCUS_ALL)
 	vbox.add_child(_category_tabs)
 
 	_item_list = ItemList.new()
+	_item_list.name = "CatalogResults"
 	_item_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_item_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	UIStyles.apply_accessibility(_item_list, "Catalog results",
+		"Pick an entry to spawn or manage.", Control.FOCUS_ALL)
 	vbox.add_child(_item_list)
 
 	var bottom_hbox := HBoxContainer.new()
+	bottom_hbox.name = "CatalogActions"
+	bottom_hbox.custom_minimum_size.y = floor_h
+	bottom_hbox.add_theme_constant_override("separation", UIStyles.space("sm"))
 
-	_quantity_spin = SpinBox.new()
-	_quantity_spin.min_value = 1
-	_quantity_spin.max_value = 100
-	_quantity_spin.value = 1
-	_quantity_spin.prefix = "Qty: "
-	bottom_hbox.add_child(_quantity_spin)
+	_quantity_stepper = QuantityStepper.new()
+	_quantity_stepper.name = "SpawnQuantity"
+	_quantity_stepper.min_value = 1
+	_quantity_stepper.max_value = 100
+	_quantity_stepper.configure_spoken("Quantity", "How many to spawn",
+		"Fewer", "Spawn one fewer", "More", "Spawn one more")
+	_quantity_stepper.value = 1
+	bottom_hbox.add_child(_quantity_stepper)
 
 	_spawn_button = Button.new()
+	_spawn_button.name = "SpawnButton"
 	_spawn_button.text = "Spawn"
+	_spawn_button.theme_type_variation = "PrimaryButton"
+	_spawn_button.custom_minimum_size.y = floor_h
+	_spawn_button.focus_mode = Control.FOCUS_ALL
 	_spawn_button.pressed.connect(_on_spawn_pressed)
+	UIStyles.apply_accessibility(_spawn_button, "Spawn",
+		"Spawn the selected catalog entry.", Control.FOCUS_ALL)
 	bottom_hbox.add_child(_spawn_button)
 
 	var refresh_btn := Button.new()
+	refresh_btn.name = "RefreshButton"
 	refresh_btn.text = "Refresh"
+	refresh_btn.theme_type_variation = "GhostButton"
+	refresh_btn.custom_minimum_size.y = floor_h
+	refresh_btn.focus_mode = Control.FOCUS_ALL
 	refresh_btn.pressed.connect(_refresh_list)
+	UIStyles.apply_accessibility(refresh_btn, "Refresh",
+		"Reload the catalog list.", Control.FOCUS_ALL)
 	bottom_hbox.add_child(refresh_btn)
 
 	vbox.add_child(bottom_hbox)
@@ -185,7 +226,7 @@ func _on_spawn_pressed() -> void:
 	if result == null:
 		return
 	var template_id: String = result.get_string(1)
-	var quantity: int = int(_quantity_spin.value)
+	var quantity: int = _quantity_stepper.value
 	if _spawn_by_id(template_id, quantity):
 		GameLog.info("AdminCatalog: Spawned %d x %s" % [quantity, template_id])
 	else:
