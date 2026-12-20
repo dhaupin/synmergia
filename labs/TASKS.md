@@ -10688,3 +10688,17 @@ Checks: `test_world_map_panel`, `test_world_map`, `test_map_tracking_and_regions
 `test_parse_check` pass; `test_chrome_no_overlap` (123 passed) and
 `test_inventory_readout` (41 passed) pass when run directly.
 Report: [`labs/reports/T021_SYN_TDRKZ_AAA_UI_PASS.md`](./reports/T021_SYN_TDRKZ_AAA_UI_PASS.md).
+## 2026-12-20 -- T020-SYN-15Y4K: the parse gate reloads autoloads in declaration order
+
+Task key: T020-SYN-15Y4K
+
+1. **THE STALE RELOAD TABLE.** `_load_autoloads` loaded the autoload scripts,
+   but the walk's `Script.reload()` still answered 36 for `GameLog` /
+   `TickService` once a file had been reloaded. The loader now calls
+   `reload()` on each autoload in DECLARATION order, so each later autoload
+   sees the ones before it.
+2. **THE MEASUREMENT.** `test_parse_check` passes with the grass cache
+   re-applied up to the reload step (the remaining 36 is the reload table's
+   limit, tracked in #338).
+3. **THE NEXT.** The shared `_chunk_nodes` cache; then the `phase2_world`
+   populated-boot profile.
