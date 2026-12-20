@@ -65,6 +65,9 @@ var _target_label: Label
 ## A success notice must stay on screen until the dialog closes: the cooldown
 ## countdown used to overwrite "Report submitted" in the very next frame.
 var _notice_showing: bool = false
+## The cooldown second the status line last painted. The countdown runs only
+## while a cooldown is live, and a frame inside the same second writes nothing.
+var _cooldown_shown_sec: int = -1
 
 signal report_submitted(type: int, data: Dictionary)
 signal closed()  # Alias of panel_closed for back-compat.
@@ -73,6 +76,7 @@ signal rate_limited(remaining_seconds: float)
 func _ready() -> void:
 	super._ready()
 	panel_closed.connect(func() -> void: closed.emit())
+	set_process(false)
 
 func _setup_panel() -> void:
 	set_title("Submit Report")
@@ -373,25 +377,34 @@ func _check_rate_limit() -> bool:
 
 func _start_cooldown() -> void:
 	_submit_cooldown = _cooldown_duration
+	_cooldown_shown_sec = -1
+	set_process(true)
 
 func _update_cooldown_display() -> void:
 	if _submit_cooldown > 0:
-		if _cooldown_label and not _notice_showing:
-			_cooldown_label.text = "Cooldown: %ds" % int(_submit_cooldown)
+		var secs: int = int(_submit_cooldown)
+		if _cooldown_label and not _notice_showing and _cooldown_shown_sec != secs:
+			_cooldown_shown_sec = secs
+			_cooldown_label.text = "Cooldown: %ds" % secs
 			_cooldown_label.add_theme_color_override("font_color", UIStyles.COLORS.warning)
 			_cooldown_label.visible = true
 		if _submit_btn:
 			_submit_btn.disabled = true
 	else:
+		_cooldown_shown_sec = -1
 		if _cooldown_label and not _notice_showing:
 			_cooldown_label.text = ""
 			_cooldown_label.visible = false
 		if _submit_btn: _submit_btn.disabled = false
 
 func _process(delta: float) -> void:
-	if _submit_cooldown > 0:
-		_submit_cooldown = max(0.0, _submit_cooldown - delta)
-		_update_cooldown_display()
+	if _submit_cooldown <= 0.0:
+		set_process(false)
+		return
+	_submit_cooldown = max(0.0, _submit_cooldown - delta)
+	_update_cooldown_display()
+	if _submit_cooldown <= 0.0:
+		set_process(false)
 
 ## The status line is a plain Label, not BBCode: the old text wrapped the
 ## sentence in a [color] tag, so the player read the markup on screen.
@@ -427,6 +440,9 @@ func open(reporter_id: String, default_type: int = ReportKind.ReportType.ABUSE,
 		_cooldown_label.visible = false
 	if _submit_btn and _submit_cooldown <= 0.0:
 		_submit_btn.disabled = false
+	if _submit_cooldown > 0.0:
+		_cooldown_shown_sec = -1
+	set_process(_submit_cooldown > 0.0)
 
 	_apply_type_record()
 

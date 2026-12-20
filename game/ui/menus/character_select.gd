@@ -706,15 +706,17 @@ func _on_play_pressed() -> void:
 	var creating_for: String = GameManager.get_meta("creating_for_account", "") if GameManager else ""
 	if creating_for != "" and AccountService:
 		data.character_id = "%s_%d" % [creating_for, Time.get_ticks_msec()]
+		# Save to local characters.json first: the save boundary assigns
+		# the unique roster name, and the account link records the SAME
+		# name (a second "Hero" becomes "Hero 2" in both).
+		_lobby_save_character(data, creating_for)
 		AccountService.link_character(data.character_id, creating_for, {
 			"name": data.display_name,
 			"species_id": data.species_id,
 			"class_id": data.class_id,
 			"zone_id": data.zone_id,
 		})
-		GameLog.info("CharacterSelect: Linked new character %s to account %s" % [data.character_id, creating_for])
-		# Save to local characters.json
-		_lobby_save_character(data, creating_for)
+		GameLog.info("CharacterSelect: Linked new character %s (%s) to account %s" % [data.character_id, data.display_name, creating_for])
 		# Signal Lobby._ready() to auto-select and play this character
 		GameManager.set_meta("last_character_id", data.character_id)
 		GameManager.set_meta("creating_for_account", "")
@@ -802,6 +804,14 @@ func _lobby_save_character(data: CharacterData, _account_id: String) -> void:
 				by_account = parsed
 
 	var list: Array = by_account.get(_account_id, [])
+	# A display name is unique within the roster. The first holder keeps the
+	# base; a duplicate keeps the base and appends " 2", " 3", ... The
+	# account link records the SAME name (this runs before it).
+	var existing_names: Array = []
+	for blob in list:
+		if blob is Dictionary:
+			existing_names.append(str(blob.get("display_name", "")))
+	data.display_name = CharacterData.unique_display_name(data.display_name, existing_names)
 	list.append(data.to_dict())
 	by_account[_account_id] = list
 

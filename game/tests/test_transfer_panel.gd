@@ -21,6 +21,7 @@ extends SceneTree
 
 const TRANSFER_UI := "res://ui/social/character_transfer_ui.gd"
 const UIStyles := preload("res://ui/components/ui_styles.gd")
+const QuantityStepper := preload("res://ui/components/quantity_stepper.gd")
 
 const PROBE_ACCOUNT := "xfer_panel_acct"
 const PROBE_MAIN := "xfer_panel_main"
@@ -210,8 +211,8 @@ func _leg_fit(panel: PanelContainer) -> void:
 	_check("the target list speaks a name of its own",
 		list != null and str(list.get("accessibility_name")) == "Target characters",
 		str(list.get("accessibility_name")) if list != null else "<no list>")
-	var gold := _ui.find_child("GoldInput", true, false) as SpinBox
-	_check("the gold field speaks a name of its own",
+	var gold := _ui.find_child("GoldInput", true, false) as QuantityStepper
+	_check("the gold field is the shared stepper and speaks a name of its own",
 		gold != null and str(gold.get("accessibility_name")) == "Gold to send",
 		str(gold.get("accessibility_name")) if gold != null else "<no field>")
 

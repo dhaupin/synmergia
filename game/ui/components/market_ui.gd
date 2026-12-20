@@ -15,6 +15,8 @@ extends "res://ui/components/ui_panel.gd"
 
 class_name MarketUI
 
+const QuantityStepper = preload("res://ui/components/quantity_stepper.gd")
+
 ## Runtime lookups only: a bare autoload identifier does not compile in a
 ## `--script` run (the house rule every panel here follows).
 func _market() -> Node:
@@ -85,8 +87,8 @@ var _search_edit: LineEdit
 var _results: VBoxContainer
 var _status: Label
 var _bag_pick: OptionButton
-var _qty: SpinBox
-var _price: SpinBox
+var _qty: QuantityStepper
+var _price: QuantityStepper
 var _bag_rows: Array = []
 var _my_posts: VBoxContainer
 var _results_head: Label
@@ -228,16 +230,17 @@ func _setup_content() -> void:
 	_bag_pick.item_selected.connect(_on_bag_selected)
 	_fit_tap_target(_bag_pick)
 	sell_row.add_child(_bag_pick)
-	_qty = _spin(1, 999, 1, "Quantity", 72.0,
-		"How many of the picked item you are offering.")
-	_qty.name = "QtySpin"
-	sell_row.add_child(_labeled_spin("Qty", _qty))
-	# The price ceiling is seven digits (1,000,000): the 72 px box cut the high
-	# prices off, so the price box asks for the extra width.
-	_price = _spin(1, 1000000, 25, "Price in gold", 96.0,
-		"Price in gold for the whole listing.")
-	_price.name = "PriceSpin"
-	sell_row.add_child(_labeled_spin("Price (g)", _price))
+	_qty = _stepper(1, 999, 1, "Quantity",
+		"How many of the picked item you are offering.",
+		"Fewer", "Offer one fewer item", "More", "Offer one more item")
+	_qty.name = "QtyStepper"
+	sell_row.add_child(_labeled_stepper("Qty", _qty))
+	_price = _stepper(1, 1000000, 25, "Price in gold",
+		"Price in gold for the whole listing.",
+		"Lower price", "Lower the price by one gold",
+		"Raise price", "Raise the price by one gold")
+	_price.name = "PriceStepper"
+	sell_row.add_child(_labeled_stepper("Price (g)", _price))
 	_list_btn = create_accessible_button("List it", LIST_ACCESSIBLE)
 	_list_btn.name = "ListButton"
 	_list_btn.theme_type_variation = "GoldButton"
@@ -330,9 +333,9 @@ func _make_empty_card(title_text: String, hint_text: String, node_name: String =
 	return card
 
 
-## A spin box with a visible caption. Without one the player sees two bare
+## A stepper with a visible caption. Without one the player sees two bare
 ## numbers and cannot tell quantity from price.
-func _labeled_spin(text: String, box: SpinBox) -> HBoxContainer:
+func _labeled_stepper(text: String, box: Control) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.name = "%sField" % text.replace(" ", "").replace("(", "").replace(")", "")
 	row.add_theme_constant_override("separation", UIStyles.space("xs"))
@@ -345,17 +348,17 @@ func _labeled_spin(text: String, box: SpinBox) -> HBoxContainer:
 	return row
 
 
-func _spin(low: int, high: int, value: int, what: String, width: float = 72.0,
-		description: String = "") -> SpinBox:
-	var box := SpinBox.new()
+func _stepper(low: int, high: int, value: int, subject: String, value_hint: String,
+		fewer_name: String, fewer_hint: String,
+		more_name: String, more_hint: String) -> QuantityStepper:
+	var box := QuantityStepper.new()
 	box.min_value = low
 	box.max_value = high
+	box.configure_spoken(subject, value_hint, fewer_name, fewer_hint, more_name, more_hint)
 	box.value = value
-	box.custom_minimum_size = Vector2(width, 0)
 	_fit_tap_target(box)
-	# A real sentence as the description: the old name == description gave a
-	# reader "Quantity. Quantity." and said nothing about what the box counts.
-	UIStyles.apply_accessibility(box, what, description if description != "" else what)
+	# The row itself speaks the whole control too, the contract the old box had.
+	UIStyles.apply_accessibility(box, subject, value_hint)
 	return box
 
 
@@ -503,7 +506,7 @@ func _on_bag_selected(index: int) -> void:
 	if _qty != null and index >= 0 and index < _bag_rows.size():
 		var held: int = maxi(1, int(_bag_rows[index].get("held", 1)))
 		_qty.max_value = held
-		_qty.value = clampf(_qty.value, 1.0, float(held))
+		_qty.value = clampi(_qty.value, 1, held)
 	_apply_sell_gate()
 
 
@@ -644,8 +647,8 @@ func _on_list_pressed() -> void:
 		_show({"ok": false, "message": "Choose an item from your bag first."})
 		return
 	var row: Dictionary = _bag_rows[index]
-	var units: int = int(_qty.value) if _qty != null else 1
-	var price: int = int(_price.value) if _price != null else 1
+	var units: int = _qty.value if _qty != null else 1
+	var price: int = _price.value if _price != null else 1
 	_show(svc.post(_player_id, str(row["item_id"]), units, price))
 	refresh()
 

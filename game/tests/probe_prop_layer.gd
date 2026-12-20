@@ -34,9 +34,23 @@ func _run() -> void:
 	var spawn_density: float = layer.provider.tree_density(layer.provider.biome_id(TerrainGen.SPAWN_CENTER))
 	_check("A2 spawn biome grows trees (density > 0)", spawn_density > 0.0)
 
-	# A3: streaming builds chunks around the viewer (several budgeted ticks).
-	for _i in range(40):
-		layer.update(TerrainGen.SPAWN_CENTER * 20000.0)
+	# A3: streaming builds chunks around the viewer (budgeted ticks). Round 14
+	# stages each chunk's flora drift inside a 4 ms slice, so the plain ticks
+	# only queue the set; the probe then finishes the FRONT queued chunk's
+	# stage with a probe-sized _drift_step budget (the same seam the prefetch
+	# test uses) and ticks on until a near chunk and a far chunk exist. That
+	# makes the result a law, not a measure of the host's speed.
+	var spawn_dir: Vector3 = TerrainGen.SPAWN_CENTER
+	for _i in range(8):
+		layer.update(spawn_dir * 20000.0)
+	for _i in range(400):
+		if layer.built_count() > 0 and _pick_far_key(layer) != -1 and _count_grass_blades(layer) > 0:
+			break
+		if not layer._build_queue.is_empty():
+			var front_key: int = int(layer._build_queue[0])
+			if not layer._built.has(front_key):
+				layer._drift_step(front_key, Time.get_ticks_usec() + 10000000)
+		layer.update(spawn_dir * 20000.0)
 	var built: int = layer.built_count()
 	_check("A3 streaming builds chunks near the viewer", built > 0)
 

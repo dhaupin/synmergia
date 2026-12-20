@@ -92,6 +92,7 @@ func _setup_base_panel() -> PanelContainer:
 func _ready() -> void:
 	super._ready()
 	_setup_accessibility()
+	set_process(false)
 
 
 ## ============================================================================
@@ -322,6 +323,7 @@ func _style_section_heading(label: Label) -> void:
 
 func _process(_delta: float) -> void:
 	if not _proximity_enabled or _npc_position == Vector3.ZERO:
+		set_process(false)
 		return
 	if not visible:
 		# Shut by any route (Close, X, walk-away, MenuManager hiding it):
@@ -329,6 +331,7 @@ func _process(_delta: float) -> void:
 		# the shut panel every frame and the next open elsewhere (the home
 		# station) was shut on its first frame.
 		_proximity_enabled = false
+		set_process(false)
 		return
 	var player := _get_local_player()
 	if player == null:
@@ -380,6 +383,7 @@ func _on_open() -> void:
 func set_npc_proximity(pos: Vector3) -> void:
 	_npc_position = pos
 	_proximity_enabled = true
+	set_process(true)
 
 
 func open_for_player(player_id: String) -> void:

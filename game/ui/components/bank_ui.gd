@@ -57,12 +57,14 @@ var _proximity_enabled: bool = false
 
 func _process(_delta: float) -> void:
 	if not _proximity_enabled or _npc_position == Vector3.ZERO:
+		set_process(false)
 		return
 	if not visible:
 		# Shut by any route (X, ESC/hotkey through MenuManager, walk-away):
 		# the arm belonged to that visit (see BlacksmithUI._process -- left
 		# armed, it re-closed the shut vault every frame).
 		_proximity_enabled = false
+		set_process(false)
 		return
 	var pm: Node = _pm()
 	if pm == null:
@@ -81,6 +83,7 @@ func _process(_delta: float) -> void:
 func set_npc_proximity(pos: Vector3) -> void:
 	_npc_position = pos
 	_proximity_enabled = true
+	set_process(true)
 
 const GRID_COLS: int = 5
 const GRID_ROWS: int = 10
@@ -119,6 +122,7 @@ func _ready() -> void:
 	set_title("Bank")
 	set_panel_size(Vector2(PANEL_W, PANEL_H))
 	_connect_signals()
+	set_process(false)
 
 ## THE ONE SEAT (round 109). The board drew FLUSH at the glass corner: its
 ## left border on column 0 and its top border on row 0, because a plain

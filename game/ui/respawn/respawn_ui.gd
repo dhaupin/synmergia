@@ -47,6 +47,7 @@ var _options_scroll: ScrollContainer
 func _ready() -> void:
 	visible = false
 	_is_visible = false
+	set_process(false)
 	# The death screen is modal: the whole canvas takes the pointer, so a
 	# click behind the board never reaches the world.
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -191,6 +192,7 @@ func show_respawn_options(options: Array[Dictionary]) -> void:
 
 	visible = true
 	_is_visible = true
+	set_process(true)
 	_fit_board()
 	_fit_board.call_deferred()
 	_update_selection()
@@ -309,7 +311,9 @@ func _process(delta: float) -> void:
 	# Auto-respawn countdown
 	if auto_respawn_timeout > 0 and _timer > 0:
 		_timer -= delta
-		_timer_label.text = "Auto-respawn in: %.0f" % max(0, _timer)
+		var timer_words := "Auto-respawn in: %.0f" % max(0, _timer)
+		if _timer_label.text != timer_words:
+			_timer_label.text = timer_words
 		if _timer <= 0:
 			_on_skip_pressed()
 
@@ -338,3 +342,4 @@ func _hide() -> void:
 	_show_token += 1
 	visible = false
 	_is_visible = false
+	set_process(false)

@@ -29,15 +29,22 @@
 			transition: width 0.15s linear;
 		}
 		#fullscreen-btn {
-			display: block;
-			margin: 16px auto 0;
-			padding: 10px 22px;
+			position: fixed;
+			right: 12px;
+			bottom: 12px;
+			z-index: 20;
+			padding: 8px 14px;
 			border: 1px solid #2a3245;
 			border-radius: 8px;
 			background: #141926;
 			color: #d7dce8;
-			font-size: 14px;
+			font-size: 13px;
 			cursor: pointer;
+		}
+		#fullscreen-btn:focus-visible,
+		.skip-link:focus-visible {
+			outline: 2px solid #e8b64c;
+			outline-offset: 2px;
 		}
 		#fullscreen-btn:hover {
 			border-color: #e8b64c;
@@ -46,20 +53,25 @@
 	</style>
 </head>
 <body>
-	<div id="game-container">
-		<canvas id="game-canvas" tabindex="1"></canvas>
+	<a class="skip-link" href="#game-canvas">Skip to game</a>
+	<main id="game-main" aria-label="Synmergia game">
+		<h1 class="sr-only">Synmergia - open world MMORPG</h1>
+		<p class="sr-only" id="game-help-text">Use WASD to move, the mouse to look, 1 through 8 to cast, Tab to target, Enter to chat and Escape to close panels.</p>
+		<div id="game-container">
+		<canvas id="game-canvas" tabindex="0" role="application" aria-label="Synmergia game world" aria-describedby="game-help-text"></canvas>
 		<div id="loading-screen">
 			<div class="spinner"></div>
 			<p id="loading-text">Loading Synmergia...</p>
 			<div id="loading-bar"><div id="loading-bar-fill"></div></div>
-			<button id="fullscreen-btn">Fullscreen</button>
 		</div>
 		<div id="error-screen" class="hidden">
 			<h2>Failed to load</h2>
 			<p id="error-text">Please try again or contact support.</p>
 			<button onclick="location.reload()">Retry</button>
 		</div>
-	</div>
+		</div>
+		<button id="fullscreen-btn" type="button" aria-label="Toggle fullscreen">Fullscreen</button>
+	</main>
 	<script src="config.js"></script>
 	<!-- SynmergiaInput capture layer (optional). The Godot web runtime
 	     delivers mouse/touch/keyboard natively, so this page does NOT
@@ -100,6 +112,12 @@
 			if (el.requestFullscreen) {
 				el.requestFullscreen().catch(function () {});
 			}
+		});
+		document.addEventListener("fullscreenchange", function () {
+			var btn = document.getElementById("fullscreen-btn");
+			var on = !!document.fullscreenElement;
+			btn.textContent = on ? "Exit fullscreen" : "Fullscreen";
+			btn.setAttribute("aria-label", on ? "Exit fullscreen" : "Toggle fullscreen");
 		});
 
 		function fail(message) {

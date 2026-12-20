@@ -184,6 +184,12 @@ long-form style guide. The short version:
    gameplay or balance change, say what a player will notice.
 5. **Be patient and kind.** This is a small crew; reviews may take a bit.
 
+**New work carries a task key.** Allocate `T###-SYN-<nonce>` with
+`python3 scripts/task_ids.py next --lane SYN` before branching, and put it in
+the branch slug, PR title, commit subject, report or receipt filename, and the
+`Task key:` line of the `labs/TASKS.md` session. `python3
+scripts/task_ids.py check` runs in CI (`.github/workflows/task-ids.yml`).
+
 CI runs the website build and lint, the Godot sets that
 `scripts/test_select.sh` picks from your diff, the web PCK build and the
 relative-Markdown link gate. Game-side changes are still verified by the

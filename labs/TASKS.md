@@ -10024,7 +10024,7 @@ All edits below are UNCOMMITTED on `cairn` (working tree on top of `d859ce0b`);
    remove the member from `_dungeon_sessions`, so a later AFK sweep can return
    a body that already left (reported by the slice lane, not changed).
 
-## 2026-12-15c -- round 139: the AFK clock hears movement and blows; an emptied room closes
+## 2026-12-15f -- round 139: the AFK clock hears movement and blows; an emptied room closes
 
 1. **THE AFK CLOCK HEARS THE FIGHT.** `InstanceService.note_instance_activity`
    had no production caller, so the sweep returned a hero that had walked and
@@ -10066,3 +10066,290 @@ All edits below are UNCOMMITTED on `cairn` (working tree on top of `d859ce0b`);
    not part of this commit.
 5. **NOT RE-RUN LIVE.** The AFK return was measured in headless gates only;
    the live client was not re-run for this fix.
+
+## 2026-12-19 -- AAA UI pass 14: the last stock controls, and idle surfaces sleep
+
+1. **THE LAST STOCK CONTROLS ARE GONE.** The lobby's `TabContainer` became the
+   shared `TabBar` (`UIStyles.create_tab_row`, `TabButton` stops, one
+   `ButtonGroup`) over a four-page `Pages` host, and its LFG level range uses
+   two `QuantityStepper`s with level words and a min<=max clamp. The Market
+   quantity/price, Transfer gold (step 100) and Admin Catalog quantity use the
+   same stepper (`step`, `configure_spoken`). The Admin Dashboard and the
+   Manager debug panel mount shared tab rows over page hosts. No
+   `SpinBox.new()` or `TabContainer.new()` remains under `ui/` or
+   `core/admin/`.
+2. **IDLE SURFACES STOP PROCESSING.** LoadingUI, FollowManager (hidden),
+   TooltipManager, Bank/Blacksmith/SkillAcademy/Shop/Dialog proximity
+   watchdogs, ReportDialog cooldown, MenuCenter, ScrollFrame, SkyTotem and
+   RespawnUI run `_process` only while their work is live. LoadingUI paints
+   only from its setters (no per-frame theme override), FollowManager writes
+   only a changed distance/cue, ReportDialog paints one second at a time,
+   MenuCenter and ScrollFrame re-solve from layout/scroll signals, Minimap
+   skips the radar layout/zone redraw when the frame is unchanged, TargetFrame
+   skips the effect scan with no timed effect, and HudLayer caches its SkillBar
+   reference.
+3. **GATES.** New `test_ui_runtime_pass14` (63/0) pins the shared controls,
+   idle-process gates and source laws; registered under `[ui]` (770 names,
+   `--lint-sets` OK) and fleet packs refreshed. Updated
+   `test_lobby_select_panel`, `test_market_panel`, `test_crafting_trade_pass13`,
+   `test_transfer_panel` and `test_net_lobby_admin_panel` for the new controls.
+   Headless legs green: `test_ui_runtime_pass14`,
+   `test_lobby_select_panel`, `test_net_lobby_admin_panel` (146/0),
+   `test_admin_catalog` (14/0), `test_market_panel`, `test_market_ui`,
+   `test_crafting_trade_pass13`, `test_transfer_panel`, `test_ui_loading`,
+   `test_follow_cue`, `test_follow_status_ui`, `test_tooltip_placement`,
+   `test_tooltip_surface`, `test_ui_buttons`, `test_panel_a11y`,
+   `test_panel_contract`, `test_panel_reseat`, `test_ui_theme`,
+   `test_ui_motion`, `test_ui_type_scale`, `test_touch_targets`,
+   `test_a11y_surface_rows`, `test_a11y_click_point`, `test_shop_pane`,
+   `test_bank_pane`, `test_blacksmith_panel`, `test_skill_academy_panel`,
+   `test_dialog_modal_panel`, `test_minimap_compass_panel`,
+   `test_respawn_ignore_panel`, `test_modal_respawn_premium_panel`,
+   `test_death_respawn_loop`, `test_weather_events`, `test_sky_clock_pass12`,
+   `test_hud_widgets`, `test_hud_integration`, `test_minimap_clock_tick`,
+   `test_login_main_menu_panel`, `test_settings_panel_options`,
+   `test_menu_feedback_pass13`, `test_settings_title_ferry_pass13`,
+   `test_character_select_fit`, `test_character_panel_tab_nav`,
+   `test_world_map_panel`, `test_combat_hud_panel`, `test_party_bars_panel`,
+   `test_hud_layout`, `test_hud_self_skill_layout`, `test_target_tooltip_panel`,
+   `probe_round2_ui`, `test_menu_bar_fit`.
+4. **NOT SEEN LIVE.** The pass was verified in headless gates only; the live
+   client was not re-run and the UI was not visually reviewed.
+## 2026-12-19d -- terrain round 15: world build and biome round (five parallel lanes)
+
+1. **SWAMP IS REAL.** `terrain_gen.gd` gained a lowland wet-hollow law
+   (`marsh_hollow` x `marsh_slope` x a sea-relative low band, gated by
+   `SWAMP_T`, outside the homeland belt and under the road deck): 17/12000 on
+   the Fibonacci sweep, two coherent marsh districts. `test_biome_reachability`
+   now REQUIRES SWAMP (allowlist empty). New gate `test_swamp_biome` (20).
+2. **BIOME FLORA DRESS.** `prop_layer.gd` gained `KIND_DRYGRASS` (20, savanna /
+   steppe / badlands), `KIND_BROADLEAF` (21, jungle / swamp) and
+   `KIND_PINESAPLING` (22, taiga), each with readable scale, paint contrast
+   >= 0.25, deterministic drift in the round-14 staged budget, near MultiMesh
+   and far proxy. New gate `test_prop_biome_dress` (31).
+3. **FIVE NAMED BIOME SITES.** `game/data/landmarks/landmark_biome_{badlands_arch,
+   jungle_shrine,taiga_stela,savanna_totem,tundra_cairn}.tres` plus matching
+   `zone_biome_*.tres`, each dir proved on a real biome sample (new gate
+   `test_biome_sites`, 80). `src/data/godot_data.json` re-synced.
+4. **FIVE PROCEDURAL LANDMARK MODELS.** `game/entities/biome_landmark.gd`
+   builds one structure per kind (26-41 parts, 7.5-12.8 m, +Y radial, palette,
+   deterministic) and `globe_world.gd` places them from the landmark rows
+   (`biome_landmark` family). New gate `probe_biome_landmark` (79).
+5. **PROBE FIX.** `probe_prop_layer.gd` A3 no longer races the 4 ms drift
+   slice; it finishes the front chunk's stage through `_drift_step` and ticks
+   until near/far/grass exist. `probe_prop_layer: ALL PASS`.
+6. **GPU / COLAB RIG.** `scripts/gpu/` now has a real TripoSR adapter
+   (`gen_from_image.py`), a text-to-image helper (`gen_from_text.py`), a batch
+   job runner (`run_jobs.py` + `jobs.example.json`), `synmergia_colab.ipynb`,
+   `selftest.py` (42 passed) and `README.md` with the human steps;
+   `DEPLOY-GPU.md` and `labs/prd-art-pipeline.md` updated. GPU calls remain
+   unproven (no GPU here).
+7. **GATES.** `probe_clipmap: ALL PASS` (38 PASS; G10c worst 0.004 m; G5
+   trials [29, 37, 35] ms); `test_parse_check` 1364 compiled, 1 baselined,
+   0 BROKEN; `--lint-sets` OK; biome/flora/data/model probes all green. No
+   1280x720 captures (no render rig in this sandbox).
+
+## 2026-12-19b -- task keys: T001-SYN-4CY3K, and the legacy duplicate audit
+
+Task key: T001-SYN-4CY3K
+
+1. **THE PROTOCOL IS ADOPTED.** New work uses `T<number>-SYN-<nonce>` (five
+   Crockford Base32 characters). The main thread allocates with
+   `python3 scripts/task_ids.py next --lane SYN` before a branch; a worker
+   receives the key in its launch prompt and stops if it is missing. The full
+   key goes in the branch slug, PR title, commit subject, report or receipt
+   filename, and this `Task key:` line.
+2. **THE GATE IS LOCAL AND IN CI.** `scripts/task_ids.py check` rejects
+   duplicate full keys, duplicate bases with different nonces, a key without
+   a lane or nonce, and an artifact with no `labs/TASKS.md` mention.
+   `--legacy` reports duplicate session IDs and SESSION round numbers (the
+   `-- round N` form); the historical same-day labels stay frozen, and a
+   qualified series such as `terrain round 15` is not a session round.
+   `.github/workflows/task-ids.yml` runs `check --legacy` and
+   `tests/test_task_ids.py` (18 tests) on every push and PR.
+3. **THE DUPLICATE AUDIT, AND THE HEADLINE RENAMES.** The check found 35
+   duplicate legacy session IDs and one round collision. On 2026-12-19 the
+   two headline cases were renamed:
+   - `2026-12-15c` (round 136) stays; round 139 is now `2026-12-15f`
+     (the `d` label was already round 137, so the next free letter was `f`);
+   - the terrain heading is now `2026-12-19d -- terrain round 15`, a
+     qualified feature series, so the session round 15 is unique.
+   The 33 older same-day labels (`2026-12-03k` x4, `2026-11-04` x10, ...)
+   remain frozen. Full table: `labs/reports/T001_SYN_4CY3K_TASK_KEYS_ADOPTION.md`.
+4. **THE REST STAY FROZEN.** The file header freezes the historical
+   headings because the archive points at them, and the protocol keeps
+   legacy IDs valid. The two renamed headings are newer than the archive and
+   had no inbound link; the new key namespace is unique going forward.
+5. **NEXT KEY.** The next allocation is the next free `T###-SYN-<nonce>`;
+   the allocator scans this file, `artifacts/` and `labs/reports/` (and open
+   PRs when GitHub auth is available). Do not write a future key here -- the
+   scan counts it as used.
+
+## 2026-12-19c -- T002-SYN-QTS8Z: one display name per roster
+
+Task key: T002-SYN-QTS8Z
+
+1. **THE OFFLINE LOBBY HAD SEVEN "Hero" SAVES.** `character_select.gd` never
+   asked for a name (`player_name = "Hero"`), so every creation appended the
+   same display name and gamestruct's N30 duplicate audit refused the list.
+2. **ONE LAW, TWO CALLERS.** `CharacterData.unique_display_name(base, taken)`
+   keeps the base for the first holder and appends " 2", " 3", ... for a
+   duplicate (case-insensitive, trimmed). `_lobby_save_character` applies it
+   before the blob is stored and before the account link records the name;
+   the lobby's load dedupes a legacy roster and saves the cleaned names once,
+   so the seven "Hero" saves become Hero .. Hero 7. A clean roster saves
+   nothing (idempotent).
+3. **GATE.** `test_character_name_law` (10 checks) pins the law: free,
+   duplicate, suffix climb, case, empty, trim, used suffix, suffixed base,
+   reused lower suffix, and a five-creation roster. It is in the `[ui]` set.
+   `test_parse_check` compiles the changed UI; `probe_lobby_service`,
+   `test_ui_theme`, `test_ui_service_calls`, `test_a11y_service` and
+   `test_a11y_surface_rows` are green.
+
+## 2026-12-19e -- T003-SYN-4EWHA: the headline task collisions are renamed
+
+Task key: T003-SYN-4EWHA
+
+1. **THE 2026-12-15c PAIR IS SPLIT.** Round 136 keeps `2026-12-15c`; round
+   139 is `2026-12-15f` (the `d` label was already round 137, `e` was round
+   138).
+2. **THE ROUND 15 PAIR IS SPLIT BY SERIES.** The terrain heading is now
+   `2026-12-19d -- terrain round 15`, a qualified feature series. The legacy
+   scan counts only the session form (`## <date> -- round N`), so the session
+   round 15 is unique; a qualified series is not a duplicate session round.
+3. **THE REST STAYS FROZEN.** The 33 older same-day labels remain because
+   the file header freezes historical headings (the archive points at them).
+   `check --legacy` reports them as warnings, not errors.
+4. **REPORT.** `labs/reports/T001_SYN_4CY3K_TASK_KEYS_ADOPTION.md` is
+   regenerated (33 session rows, zero round rows); `tests/test_task_ids.py`
+   is 18 tests, including the qualified-terrain leg.
+
+## 2026-12-19f -- T004-SYN-QJETJ: 1280x720 receipts, and a live room close
+
+Task key: T004-SYN-QJETJ
+
+1. **THE NATIVE RIG RUNS IN THIS SANDBOX.** Godot 4.7.2 at
+   `/tmp/godot-bin`; the rootless Xvfb (`xkbcomp` from `x11-xkb-utils`, the
+   host's `/usr/share/X11/xkb`; the Xvfb binary's one `/usr/bin` string
+   patched to `/tmp/xvk` because the server hardcodes `/usr/bin/xkbcomp`);
+   lavapipe staged under `/tmp/play-gl/root`; `scripts/play_native.sh` gained
+   a direct-Xvfb fallback for a host without `xvfb-run`. The door answered
+   `see` with `mode: "image"`, `provider: "engine"`, 1280x720.
+2. **UI PASS 14 RECEIPTS.** The Settings panel's shared tab row
+   (Graphics/Audio/Controls/Gameplay/Accessibility/Social) and the character
+   select's BODY tabs render at 1280x720; both are
+   `UIStyles.create_tab_row`. `T004_SYN_QJETJ_ui_pass14_settings_tabs_1280x720.png`,
+   `..._ui_pass14_body_tabs_1280x720.png`.
+3. **TERRAIN ROUND 15 RECEIPT.** The Sun Pans waypoint frame shows the world
+   build, HUD, minimap and the "Entered: Meadowhaven" log:
+   `T004_SYN_QJETJ_terrain_round15_sun_pans_1280x720.png`.
+4. **THE LEVEL-10 GLOAMWOOD ROOM.** The Rooms board refused a level-1 body by
+   name ("requires level 10, this body is 1"); `level_to {"level": 10}` opened
+   it. The board receipt shows "In this room: Gloamwood Depths -- 1/5 here",
+   `Hero 2 Level 10`, and the Clockwork Saint's damage; the 3D receipt shows
+   the boss, "HORDE - Gloamwood Depths Wave 1/3", "6 remaining". Both at
+   1280x720.
+5. **THE LIVE ROUND-139 CLOSE.** Leaving the Haven Coliseum destroyed the
+   room on a real body: "Left the room.", the self-room section gone, the
+   Coliseum row "CLOSED -- 0/12 here", the hero home in the world. That is the
+   emptied-room teardown measured live. In the Gloamwood room the Clockwork
+   Saint's hits reset the AFK clock (the hero stayed, then died and respawned
+   in the room) -- the "clock hears the fight" half is live too.
+6. **THE AFK FINDING.** The coliseum is a BOUT room; after 100 s idle the
+   hero was still "In this room" -- the AFK sweep is keyed to
+   `_dungeon_sessions`, not arena sessions. The live idle return therefore
+   still needs a dungeon with no incoming hits; the Gloamwood boss blocks it
+   until the room is cleared. `test_room_afk_damage` remains the gate.
+7. **THE NAME LAW IS LIVE.** The lobby listed `Hero` and `Hero 2` on real
+   saves, and the Gloamwood hero was `Hero 2` at level 10: T002's
+   `unique_display_name` is working outside the test.
+
+Receipts + report: `artifacts/look/T004_SYN_QJETJ_*.png`,
+[`labs/reports/T004_SYN_QJETJ_RECEIPTS.md`](./reports/T004_SYN_QJETJ_RECEIPTS.md).
+
+## 2026-12-19g -- T005-SYN-JBNXV: the AFK backstop reaches a bout, and the board follows
+
+Task key: T005-SYN-JBNXV
+
+1. **THE BOUT HAS A SESSION BOOK.** `InstanceService` now keeps
+   `_bout_sessions` beside `_dungeon_sessions`. `join_bout` opens it after the
+   seat (`_open_bout_session`), the sweep (`_sweep_dungeon_sessions`) reads
+   BOTH books with the same `InstanceContract.afk_kick_seconds` window,
+   `note_instance_activity` pokes both, `_forget_session_member` drops from
+   both, and `_return_members` takes the book: a bout closes through
+   `_close_empty_bout` (`BoutHostService.close_room` + `ZoneManager.destroy_instance`)
+   and a dungeon through `_close_room_instance`. `_is_bout` is the one
+   discriminator; a return also leaves the room's render scope.
+2. **THE GATE.** `test_arena_afk_kick` (world set) proves the bout book opens,
+   activity resets the clock after a 200 s age, and 90.5 s idle returns the
+   body home, closes the bout and destroys the room. The touched suites are
+   green: `test_room_afk_damage`, `test_room_render_scope`,
+   `test_instance_join`, `test_peer_instance_view`, `test_room_hud_state`,
+   `test_housing_mount_pass12`, `test_parse_check`; `test_dungeon_seat` showed
+   one transient P8b floor-flag flake and passed on re-run.
+3. **THE LIVE ARENA AFK.** The Haven Coliseum kept an idle body forever before
+   this (100 s idle, the board still said "In this room"). Now 92 s idle
+   returned Hero 2 home, the Coliseum reads `CLOSED -- 0/12 here`, and the
+   board refreshed itself on the return. Receipt:
+   `artifacts/look/T005_SYN_JBNXV_arena_afk_return_live_1280x720.png`.
+4. **THE BOARD FOLLOWS.** `RoomBoardUI` connects to
+   `InstanceService.dungeon_return_requested` and
+   `ArenaRoomService.room_closed`; an open board re-reads and resets its
+   status to "Choose a room." The live receipt above needed no "Leave room"
+   press (the first live run did, which is what found this).
+5. **THE GLOAMWOOD LIVE CLEAR IS BLOCKED BY THIS HOST.** The room's horde and
+   boss at 800x450/1280x720 software Vulkan saturate the door: after the join
+   the process sits at 7+ GB and `observe` times out, so the solo fight cannot
+   be driven live here. The headless gates remain the proof:
+   `test_room_afk_damage` F (90 s idle return + room close) and
+   `test_room_party_clear` (the party clear). The T004 1280x720 stills cover
+   the room's look; a host GPU or a test-room harness is the next step for the
+   live clear.
+6. **THE NAME LAW (carried from T004).** The lobby listed `Hero` and
+   `Hero 2`, and the live arena body was `Hero 2`: T002's unique-name law is
+   working on real saves.
+
+Receipts + report: `artifacts/look/T005_SYN_JBNXV_*.png`,
+[`labs/reports/T005_SYN_JBNXV_ARENA_AFK.md`](./reports/T005_SYN_JBNXV_ARENA_AFK.md).
+## 2026-12-19 -- GPU queue: Colab polls branch gpu-jobs for jobs
+
+1. **PUSH-A-JOB QUEUE (OPTION 1).** New branch `gpu-jobs` (never merged to
+   `cairn`): CPU side drops `queue/inbox/<batch>.json`; the Colab worker
+   runs it, then commits `queue/done/<batch>.json`,
+   `queue/outbox/<batch>.json` (status ok/failed/invalid, per-job rows,
+   errors, artifacts, GPU name) and `queue/artifacts/<batch>/src|out/...`,
+   and pushes back. One batch chains image -> 3D (`text` then `image`).
+2. **WORKER + SUBMIT HELPER.** `scripts/gpu/colab_poll.py` polls every
+   20 s (`--once` one sweep; `--jobs FILE` local one-shot;
+   `--max-minutes` bound; rebase-retry push; GITHUB_TOKEN passed only via
+   `GIT_ASKPASS` reading `SYN_GIT_TOKEN`, never in a URL/log).
+   `scripts/gpu/queue_submit.py` validates, refuses duplicate batch ids,
+   and pushes the inbox file from a throwaway clone. Invalid hand-pushed
+   batches are recorded `invalid` and moved to done, not looped.
+3. **NOTEBOOK + DOCS.** `synmergia_colab.ipynb` reads `HF_TOKEN` and
+   `GITHUB_TOKEN` from Colab Secrets, then Option A queue worker (do not
+   Run all) / Option B manual one-shot + zip; `scripts/gpu/README.md`,
+   `DEPLOY-GPU.md` sec 3/5 and this PRD updated.
+4. **CPU PROOF.** `python3 scripts/gpu/selftest.py`: 69 passed, 0 failed
+   (42 old + 27 new queue checks against a temporary local bare git
+   remote: submit, duplicate refusal, invalid refusal, failing job
+   recorded, invalid hand-pushed file, fake-runner success with artifact
+   copy/push, empty sweep, token hygiene). GPU calls still unproven: the
+   first real Colab run is the proof.
+
+### Queue reference PNGs (same PR #323)
+
+1. **REFERENCE INPUTS RIDE THE QUEUE.** `queue_submit.py --image PATH`
+   (repeatable) uploads a PNG to `queue/inputs/<name>.png` on `gpu-jobs`
+   with the batch, so own reference art never joins `cairn`. Checks before
+   push: real PNG magic, slug name, no two files share a name, an `image`
+   job pointing at `queue/inputs/<name>` must have it uploaded or already
+   on the branch, existing name with different bytes is refused.
+2. **WORKER STAGES INPUTS.** `colab_poll.py` copies `queue/inputs/` into
+   the checkout before a batch runs, so `"image": "queue/inputs/x.png"`
+   resolves in `run_jobs.py`; outbox lists staged `inputs`; staged inputs
+   are not echoed back as artifacts.
+3. **CPU PROOF.** `selftest.py`: 75 passed, 0 failed (6 new input checks:
+   missing input refused, non-PNG refused, input lands on the branch,
+   conflicting content refused, staged file seen by the runner, input not
+   copied back as artifact). Notebook queue markdown updated.

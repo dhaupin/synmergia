@@ -26,6 +26,9 @@ var _content: VBoxContainer
 ## Positioning
 var _offset: Vector2 = Vector2(EDGE_GAP, EDGE_GAP)
 var _follow_mouse: bool = true
+## Position updates run only while the panel is up, and a solve that lands
+## on the same rect writes nothing (a Control write marks the canvas dirty).
+var _applied_position: Vector2 = Vector2.INF
 
 ## ============================================================================
 ## THE PLACEMENT LAW (round 73)
@@ -76,6 +79,13 @@ func _ready() -> void:
 	instance = self
 	_setup_ui()
 	hide()
+	if not visibility_changed.is_connected(_on_visibility_changed):
+		visibility_changed.connect(_on_visibility_changed)
+	set_process(false)
+
+
+func _on_visibility_changed() -> void:
+	set_process(visible)
 
 
 func _setup_ui() -> void:
@@ -172,8 +182,12 @@ func _update_position() -> void:
 	var vp := get_viewport()
 	if vp != null:
 		pointer = vp.get_mouse_position()
-	_panel.size = size
-	_panel.global_position = place(size, owner_rect, pointer, bounds, _offset.x)
+	if _panel.size != size:
+		_panel.size = size
+	var next_pos := place(size, owner_rect, pointer, bounds, _offset.x)
+	if _applied_position != next_pos or _panel.global_position != next_pos:
+		_applied_position = next_pos
+		_panel.global_position = next_pos
 
 
 ## The size the law measures for GEOMETRY: the canvas the Control offsets
@@ -273,6 +287,7 @@ func show_quest(quest_data: Dictionary, at_owner: Control = null) -> void:
 
 func hide_tooltip() -> void:
 	hide()
+	_applied_position = Vector2.INF
 	_data = {}
 	_owner = null
 

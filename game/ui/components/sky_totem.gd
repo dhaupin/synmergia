@@ -34,11 +34,15 @@ var _close_at_ms: int = 0
 var _total_ms: int = 1
 var _high_contrast: bool = false
 var _spoken: String = ""
+## The countdown key the plate last painted: the tick runs every frame, but
+## the text and the burn dim only move once per second.
+var _last_tick_key: String = ""
 
 
 func _ready() -> void:
 	_setup_ui()
 	visible = false
+	set_process(false)
 
 
 ## ---------------------------------------------------------------------------
@@ -51,6 +55,7 @@ func show_window(mystery_id: String) -> void:
 	_total_ms = 1
 	_refresh()
 	visible = true
+	set_process(true)
 
 
 ## The service knows the authoritative close time; HUD just renders it.
@@ -67,13 +72,16 @@ func set_window_remaining(mystery_id: String, sec_remaining: float, sec_total: f
 	_total_ms = maxi(1, int(sec_total * 1000.0))
 	_refresh()
 	visible = true
+	set_process(true)
 
 
 func hide_window() -> void:
 	visible = false
 	_mystery_id = ""
 	_close_at_ms = 0
+	_last_tick_key = ""
 	modulate.a = 1.0
+	set_process(false)
 
 
 func active_mystery() -> String:
@@ -111,13 +119,19 @@ func _tick_countdown() -> void:
 	if _title_label == null:
 		return
 	if _close_at_ms <= 0:
-		_countdown_label.text = "aurora burning"
-		_speak_state()
+		if _last_tick_key != "burning":
+			_last_tick_key = "burning"
+			_countdown_label.text = "aurora burning"
+			_speak_state()
 		return
 	var remaining: int = maxi(0, (_close_at_ms - Time.get_ticks_msec()) / 1000)
 	if remaining <= 0:
 		hide_window()
 		return
+	var tick_key := str(remaining)
+	if tick_key == _last_tick_key:
+		return
+	_last_tick_key = tick_key
 	_countdown_label.text = "window closes in %d:%02d" % [remaining / 60, remaining % 60]
 	# Dim as it burns down (the affordance fades with the sky).
 	var burn_frac := float(remaining * 1000) / float(_total_ms)
@@ -128,6 +142,7 @@ func _tick_countdown() -> void:
 func _refresh() -> void:
 	if _title_label == null:
 		return
+	_last_tick_key = ""
 	_title_label.text = "SKY WRITING"
 	_mystery_label.text = "the aurora lights %s" % _mystery_id.replace("mystery_", "").replace("_", " ") if _mystery_id != "" else "an observation margin"
 	_countdown_label.text = "aurora burning"

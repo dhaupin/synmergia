@@ -135,6 +135,7 @@ func _ready() -> void:
 	super._ready()
 	set_title("Rooms")
 	set_panel_size(Vector2(520, 420))
+	_connect_room_signals()
 
 
 func _setup_content() -> void:
@@ -255,7 +256,29 @@ func _setup_content() -> void:
 ## UIPanel's open funnel calls this after `_is_open`; the board re-reads every
 ## time, because a room's state is live (armed -> cleared -> torn down).
 func _on_open() -> void:
+	_connect_room_signals()
 	refresh()
+
+
+## The board is live while the room is: a return or a close changes what it
+## must say. The AFK/dwell backstops fire with the panel up (the live finding
+## was a stale "In this room" over a body already home), so an open board
+## re-reads on the service's own signals.
+func _connect_room_signals() -> void:
+	var ins := get_node_or_null("/root/InstanceService")
+	if ins != null and ins.has_signal("dungeon_return_requested") \
+			and not ins.dungeon_return_requested.is_connected(_on_room_changed):
+		ins.dungeon_return_requested.connect(_on_room_changed)
+	var rooms := get_node_or_null("/root/ArenaRoomService")
+	if rooms != null and rooms.has_signal("room_closed") \
+			and not rooms.room_closed.is_connected(_on_room_changed):
+		rooms.room_closed.connect(_on_room_changed)
+
+
+func _on_room_changed(_a = null, _b = null) -> void:
+	if visible:
+		refresh()
+		_set_status("Choose a room.")
 
 
 func open_board(player_id: String) -> void:

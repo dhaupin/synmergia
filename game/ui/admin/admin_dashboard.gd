@@ -28,7 +28,12 @@ const DragScroll = preload("res://ui/components/drag_scroll.gd")
 signal closed
 
 
-var _tab_container: TabContainer
+## The dashboard's tabs: the shared TabBar row (TabButton stops, one ButtonGroup)
+## over a page host. `Tabs` is the holder the door tests find; `TabBar` and
+## `Pages` live inside it, and only the chosen page is visible.
+var _tab_bar: HBoxContainer
+var _pages: VBoxContainer
+var _current_tab: int = 0
 var _terminal_output: RichTextLabel
 var _command_input: LineEdit
 var _history_index: int = -1
@@ -100,12 +105,26 @@ func _setup_content() -> void:
 	var main := add_content_to_panel(get_panel())
 	main.add_theme_constant_override("separation", UIStyles.space("sm"))
 
-	# Tab container
-	_tab_container = TabContainer.new()
-	_tab_container.name = "Tabs"
-	_tab_container.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_tab_container.tab_changed.connect(_on_tab_changed)
-	main.add_child(_tab_container)
+	# Tab host: the shared row over a page host, no stock TabContainer.
+	var tab_holder := VBoxContainer.new()
+	tab_holder.name = "Tabs"
+	tab_holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tab_holder.add_theme_constant_override("separation", UIStyles.space("sm"))
+	main.add_child(tab_holder)
+	_tab_bar = UIStyles.create_tab_row([
+		{"id": 0, "name": "Shell"},
+		{"id": 1, "name": "Catalog"},
+		{"id": 2, "name": "Players"},
+		{"id": 3, "name": "Restrictions"},
+		{"id": 4, "name": "Stats"},
+		{"id": 5, "name": "Settings"},
+	], _on_tab_changed)
+	_tab_bar.custom_minimum_size.y = _floor()
+	tab_holder.add_child(_tab_bar)
+	_pages = VBoxContainer.new()
+	_pages.name = "Pages"
+	_pages.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tab_holder.add_child(_pages)
 
 	# Create tabs
 	_create_shell_tab()
@@ -126,11 +145,21 @@ func _setup_content() -> void:
 	status_bar.add_child(status)
 	main.add_child(status_bar)
 
+## Add one page and show only the first. The stop labels come from the tab row;
+## each page keeps its own name so `_on_tab_changed` can match it.
+func _add_page(page: Control) -> void:
+	# Each page fills the host the way a TabContainer page filled its content
+	# rect: without EXPAND_FILL a VBox child only takes its minimum height, so
+	# the terminal and catalog had no room to scroll inside themselves.
+	page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	page.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_pages.add_child(page)
+	page.visible = _pages.get_child_count() == 1
+
 func _create_shell_tab() -> void:
 	var tab := VBoxContainer.new()
 	tab.name = "Shell"
-	_tab_container.add_child(tab)
-	_tab_container.set_tab_title(_tab_container.get_child_count() - 1, " Shell")
+	_add_page(tab)
 
 	# Terminal output
 	_terminal_output = RichTextLabel.new()
@@ -180,8 +209,7 @@ func _create_shell_tab() -> void:
 func _create_catalog_tab() -> void:
 	var tab := VBoxContainer.new()
 	tab.name = "Catalog"
-	_tab_container.add_child(tab)
-	_tab_container.set_tab_title(_tab_container.get_child_count() - 1, " Catalog")
+	_add_page(tab)
 	var catalog = AdminCatalogScript.new()
 	catalog.name = "AdminCatalog"
 	catalog.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -191,8 +219,7 @@ func _create_catalog_tab() -> void:
 func _create_players_tab() -> void:
 	var tab := VBoxContainer.new()
 	tab.name = "Players"
-	_tab_container.add_child(tab)
-	_tab_container.set_tab_title(_tab_container.get_child_count() - 1, " Players")
+	_add_page(tab)
 
 	# Toolbar
 	var toolbar := HBoxContainer.new()
@@ -258,8 +285,7 @@ func _create_players_tab() -> void:
 func _create_restrictions_tab() -> void:
 	var tab := VBoxContainer.new()
 	tab.name = "Restrictions"
-	_tab_container.add_child(tab)
-	_tab_container.set_tab_title(_tab_container.get_child_count() - 1, " Restrictions")
+	_add_page(tab)
 
 	# Toolbar
 	var toolbar := HBoxContainer.new()
@@ -300,8 +326,7 @@ func _create_restrictions_tab() -> void:
 func _create_stats_tab() -> void:
 	var tab := VBoxContainer.new()
 	tab.name = "Stats"
-	_tab_container.add_child(tab)
-	_tab_container.set_tab_title(_tab_container.get_child_count() - 1, " Stats")
+	_add_page(tab)
 
 	# Stats output
 	var stats_output := RichTextLabel.new()
@@ -322,8 +347,7 @@ func _create_stats_tab() -> void:
 func _create_settings_tab() -> void:
 	var tab: ScrollContainer = DragScroll.new()
 	tab.name = "Settings"
-	_tab_container.add_child(tab)
-	_tab_container.set_tab_title(_tab_container.get_child_count() - 1, " Settings")
+	_add_page(tab)
 
 	var content := VBoxContainer.new()
 	content.name = "SettingsBody"
@@ -415,7 +439,12 @@ func _on_input_gui_input(event: InputEvent) -> void:
 					_autocomplete()
 
 func _on_tab_changed(tab_index: int) -> void:
-	var tab_name := _tab_container.get_child(tab_index).name
+	if _pages == null or _pages.get_child_count() == 0:
+		return
+	_current_tab = clampi(tab_index, 0, _pages.get_child_count() - 1)
+	for i in range(_pages.get_child_count()):
+		(_pages.get_child(i) as Control).visible = i == _current_tab
+	var tab_name := _pages.get_child(_current_tab).name
 
 	match tab_name:
 		"Restrictions":
@@ -423,9 +452,21 @@ func _on_tab_changed(tab_index: int) -> void:
 		"Stats":
 			_shell.execute("stats", _admin_id)
 
+
+## Switch tabs from code (a lookup lands back on the shell): light the stop and
+## show the page through the same handler a press uses.
+func _select_tab(tab_index: int) -> void:
+	if _tab_bar != null and tab_index >= 0 and tab_index < _tab_bar.get_child_count():
+		var stop := _tab_bar.get_child(tab_index) as Button
+		if stop != null:
+			stop.button_pressed = true
+	_on_tab_changed(tab_index)
+
 func _on_command_executed(cmd: String, result, executor_id: String) -> void:
 	# Update relevant tabs based on command output
-	var current_tab := _tab_container.get_child(_tab_container.current_tab)
+	if _pages == null or _current_tab < 0 or _current_tab >= _pages.get_child_count():
+		return
+	var current_tab := _pages.get_child(_current_tab)
 
 	if current_tab.has_node("RestrictionsOutput"):
 		var output: RichTextLabel = current_tab.get_node("RestrictionsOutput")
@@ -491,7 +532,7 @@ func _refresh_player_list(filter: String = "") -> void:
 func _lookup_selected_player() -> void:
 	if _selected_player == "":
 		return
-	_tab_container.current_tab = 0  # Switch to shell tab
+	_select_tab(0)  # Switch to shell tab
 	# ONE execution: the lookup ran twice (once for nothing, once for the
 	# text), and the second call's output was appended without escaping.
 	var result := _shell.execute("lookup " + _selected_player, _admin_id)
