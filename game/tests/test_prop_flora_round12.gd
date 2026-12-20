@@ -299,7 +299,7 @@ func _run() -> void:
 	# detail_seat_radial and raises its stems/crests with _y_scaled_basis.
 	var pl_src: String = FileAccess.get_file_as_string("res://core/world/prop_layer.gd")
 	var r12_src: String = pl_src.substr(pl_src.find("## Pan scrub (round 12)"))
-	r12_src = r12_src.substr(0, r12_src.find("## Detail prop build:"))
+	r12_src = r12_src.substr(0, r12_src.find("## Round-12 biome flora paint"))
 	_check("R4e every round-12 builder seats through detail_seat_radial and no raw radius + lift",
 		r12_src.contains("detail_seat_radial(") and not r12_src.contains("radius_m + ground_lift")
 		and r12_src.contains("Transform3D(frame.scaled(") and r12_src.contains("Transform3D(_y_scaled_basis("))
@@ -401,20 +401,8 @@ func _run() -> void:
 		and not sh_src.contains("unshaded") and sh_src.contains("cull_disabled")
 		and not sh_src.contains("INSTANCE_CUSTOM"))
 
-	# --- R8: single-instance wrappers + far proxy -----------------------
-	var wrap := Node3D.new()
-	root.add_child(wrap)
-	for rec3 in recs:
-		layer._build_detail(rec3, wrap)
-	var pan_n: Node = wrap.get_node_or_null("PanScrub0")
-	var lich_n: Node = wrap.get_node_or_null("Lichen1")
-	var mar_n: Node = wrap.get_node_or_null("Marisco2")
-	var wfl_n: Node = wrap.get_node_or_null("Wildflower3")
-	_check("R8a per-instance wrappers build PanScrub0/Lichen1/Marisco2/Wildflower3",
-		pan_n != null and int(_mmi_counts(pan_n).get("PanCrystal", 0)) == 6
-		and lich_n != null and int(_mmi_counts(lich_n).get("Lichen", 0)) == 5
-		and mar_n != null and int(_mmi_counts(mar_n).get("MariscoHead", 0)) == 4
-		and wfl_n != null and int(_mmi_counts(wfl_n).get("Wildflower", 0)) == 4)
+	# --- R8: far proxy (the per-instance wrapper path was deleted; a lone
+	# detail now paints through the SAME batch law that R4 already pins) ---
 	var far_h := Node3D.new()
 	root.add_child(far_h)
 	layer._build_far_detail_batch([recs[0], recs[1]], far_h)

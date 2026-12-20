@@ -10932,3 +10932,33 @@ Task key: T035-SYN-59A2M
 5. **THE NEXT CUT** named in T011's plan: the near chunk's 12 individual
    `MeshInstance3D` (Limbs / `@MeshInstance3D@`) are the only unbatched
    draw family; a batch or family LOD is the first candidate.
+
+## 2026-12-20 -- T036-SYN-2R8BC: the dead per-instance detail path is deleted
+
+Task key: T036-SYN-2R8BC
+
+1. **THE FINDING.** The 26 `StandardMaterial3D.new()` were NOT in the live
+   near chunk -- they were in a SECOND copy of every flora law
+   (`_build_detail` + `_build_flower` .. `_build_pinesapling`). The live
+   near chunk already routes `FAMILY_DETAIL` through `_build_detail_batch`,
+   which shares `_detail_plain_material()` / `_detail_ore_material()` /
+   `_detail_mycelium_material()` and rides the foliage wind shader. The
+   per-instance path had exactly one caller: `test_prop_flora_round12` R8a,
+   which re-checked counts R4 already pins.
+2. **THE DELETION.** 23 dead builders removed (**-358 / +7 lines**), the
+   per-instance material count **26 -> 13** (the rest are cached/shared).
+   The color helpers the batch reads (`_panscrub_col`, `lichen_pad_col`,
+   `lichen_crest_col`, `_bloom_palette`) stay.
+3. **THE ROUTING.** A lone `FAMILY_DETAIL` through `_build_instance` now paints
+   through `_build_detail_batch([inst], node)` -- the same batch law a lone
+   rock already rides -- so no caller can drop a detail.
+4. **THE TEST.** R8a (the dead-path leg) deleted; R4e's source-scan end marker
+   moved from the deleted `## Detail prop build:` to `## Round-12 biome flora
+   paint`. `test_prop_flora_round12` 34/34.
+5. **THE RECEIPT.** `probe_world_perf` near set: **0 MeshInstance3D, 21
+   MultiMesh (7108 instances), 8 unique materials**; P4 (no per-chunk
+   material) and P8 (individual-mesh ratchet) pass.
+
+Checks: `test_parse_check`, `test_prop_flora_round12` (34),
+`test_prop_flora_aaa`, `test_prop_ground_agreement`, `probe_prop_layer`,
+`probe_world_perf` pass.
