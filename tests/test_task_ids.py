@@ -1,0 +1,264 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from scripts.task_ids import (
+    GitHubScan,
+    LocalState,
+    TaskRow,
+    canonical_lane,
+    check_github,
+    check_local,
+    collect_local,
+    legacy_duplicates,
+    next_key,
+    parse_task_rows,
+)
+
+
+def test_canonical_lane_accepts_syn_and_legacy_labels():
+    assert canonical_lane("SYN") == "SYN"
+    assert canonical_lane("syn") == "SYN"
+    assert canonical_lane("SQL") == "SQL"
+    assert canonical_lane("Performance") == "PERF"
+    assert canonical_lane("perf") == "PERF"
+    assert canonical_lane("Reliability") == "REL"
+    assert canonical_lane("Routing") == "ROUTING"
+    assert canonical_lane(None) is None
+
+
+def test_parse_task_key_lines_and_legacy_table_rows():
+    rows = parse_task_rows(
+        "Task key: T001-SYN-ABCDE\n"
+        "- Task key: T002-SYN-FGHJK\n"
+        "Task key: T003-SYN\n"
+        "| T004 - SYN | done |\n"
+        "| T005 | done |\n"
+    )
+    assert [(row.number, row.lane, row.nonce) for row in rows] == [
+        (1, "SYN", "ABCDE"),
+        (2, "SYN", "FGHJK"),
+        (3, "SYN", None),
+        (4, "SYN", None),
+        (5, None, None),
+    ]
+    assert rows[0].key == "T001-SYN-ABCDE"
+    assert rows[1].key == "T002-SYN-FGHJK"
+    assert rows[2].base_key == "T003-SYN"
+    assert rows[2].key == "T003-SYN"
+
+
+def test_collect_local_reads_task_keys_and_artifacts(tmp_path: Path):
+    (tmp_path / "labs/reports").mkdir(parents=True)
+    (tmp_path / "artifacts").mkdir()
+    (tmp_path / "labs/TASKS.md").write_text(
+        "## 2026-12-19b -- adoption\nTask key: T001-SYN-ABCDE\n"
+    )
+    (tmp_path / "artifacts/T001_SYN_ABCDE_receipt.png").write_text("")
+    (tmp_path / "labs/reports/T002_SYN_FGHJK_REPORT.md").write_text(
+        "# T002-SYN-FGHJK\n"
+    )
+
+    state = collect_local(tmp_path)
+
+    assert state.ids == {1, 2}
+    assert state.keys == {"T001-SYN-ABCDE"}
+    assert state.artifacts[1] == ["artifacts/T001_SYN_ABCDE_receipt.png"]
+    assert state.artifacts[2] == ["labs/reports/T002_SYN_FGHJK_REPORT.md"]
+
+
+def test_collect_local_accepts_a_custom_task_log(tmp_path: Path):
+    tasks = tmp_path / "TASKS.md"
+    tasks.write_text("Task key: T001-SYN-ABCDE\n")
+
+    state = collect_local(tmp_path, tasks_path=tasks)
+
+    assert state.ids == {1}
+    assert state.keys == {"T001-SYN-ABCDE"}
+
+
+def test_check_local_rejects_artifacts_missing_from_tasks(tmp_path: Path):
+    (tmp_path / "labs/reports").mkdir(parents=True)
+    (tmp_path / "labs/TASKS.md").write_text("Task key: T001-SYN-ABCDE\n")
+    (tmp_path / "labs/reports/T003_SYN_MNPQR_HIDDEN.md").write_text("# hidden\n")
+
+    errors = check_local(collect_local(tmp_path))
+
+    assert any("T003" in error and "TASKS.md" in error for error in errors)
+
+
+def test_check_local_rejects_duplicate_key_and_missing_lane():
+    state = LocalState(
+        tasks_text="",
+        rows=[
+            TaskRow(1, "SYN", 1, "ABCDE"),
+            TaskRow(1, "SYN", 2, "ABCDE"),
+            TaskRow(2, None, 3),
+            TaskRow(3, "SYN", 4),
+        ],
+    )
+
+    errors = check_local(state)
+
+    assert any("duplicate task key T001-SYN-ABCDE" in error for error in errors)
+    assert any("T002 at line 3 lacks a lane suffix" in error for error in errors)
+    assert any("T003-SYN at line 4 lacks a nonce suffix" in error for error in errors)
+
+
+def test_check_local_rejects_duplicate_base_with_distinct_nonces():
+    state = LocalState(
+        tasks_text="",
+        rows=[
+            TaskRow(1, "SYN", 1, "ABCDE"),
+            TaskRow(1, "SYN", 2, "FGHJK"),
+        ],
+    )
+
+    errors = check_local(state)
+
+    assert any("duplicate task base T001-SYN" in error for error in errors)
+
+
+def test_next_key_starts_at_t001():
+    state = LocalState()
+
+    assert next_key(state, "SYN", nonce_factory=lambda: "ABCDE") == (
+        "T001-SYN-ABCDE"
+    )
+
+
+def test_next_key_skips_used_bases():
+    state = LocalState(
+        ids={1, 2},
+        rows=[TaskRow(1, "SYN", 1, "ABCDE")],
+    )
+
+    assert next_key(state, "SYN", nonce_factory=lambda: "FGHJK") == (
+        "T003-SYN-FGHJK"
+    )
+
+    state.rows.append(TaskRow(3, "SYN", 2, "FGHJK"))
+    assert next_key(state, "SYN", nonce_factory=lambda: "MNPQR") == (
+        "T004-SYN-MNPQR"
+    )
+
+
+def test_next_key_rejects_an_invalid_nonce():
+    state = LocalState(ids={1})
+
+    try:
+        next_key(state, "SYN", nonce_factory=lambda: "ABCD")
+    except ValueError as error:
+        assert "Crockford Base32" in str(error)
+    else:
+        raise AssertionError("invalid nonce was accepted")
+
+
+def test_legacy_duplicates_reports_sessions_and_rounds():
+    text = (
+        "## 2026-12-15c -- round 136: a\n"
+        "## 2026-12-15c -- round 139: b\n"
+        "## 2026-12-19 -- round 15: c\n"
+        "## 2026-12-19 -- round 15: d\n"
+    )
+
+    found = legacy_duplicates(text)
+
+    assert [(item.kind, item.value, item.lines) for item in found] == [
+        ("session id", "2026-12-15c", (1, 2)),
+        ("session id", "2026-12-19", (3, 4)),
+        ("round number", "15", (3, 4)),
+    ]
+
+
+def test_legacy_duplicates_are_a_report_not_a_check_error():
+    state = LocalState(
+        tasks_text="## 2026-12-15c -- round 136: a\n"
+        "## 2026-12-15c -- round 139: b\n",
+        rows=[],
+    )
+
+    assert check_local(state) == []
+    assert len(legacy_duplicates(state.tasks_text)) == 1
+
+
+def test_check_github_rejects_an_undeclared_artifact():
+    state = LocalState(rows=[TaskRow(1, "SYN", 1, "ABCDE")], ids={1})
+    scan = GitHubScan(
+        prs=[
+            {
+                "number": 149,
+                "title": "syn: filtered search (T002-SYN-FGHJK)",
+                "body": "",
+                "files": [
+                    {"path": "labs/reports/T002_SYN_FGHJK_REPORT.md"},
+                    {"path": "labs/reports/T003_SYN_MNPQR_HIDDEN.md"},
+                ],
+            }
+        ]
+    )
+
+    errors = check_github(state, scan)
+
+    assert any("PR #149 adds a T003 artifact" in error for error in errors)
+
+
+def test_check_github_rejects_a_key_already_in_tasks():
+    state = LocalState(rows=[TaskRow(1, "SYN", 1, "ABCDE")], ids={1})
+    scan = GitHubScan(
+        prs=[
+            {
+                "number": 151,
+                "title": "syn: duplicate (T001-SYN-ABCDE)",
+                "body": "",
+                "files": [],
+            }
+        ]
+    )
+
+    errors = check_github(state, scan)
+
+    assert any("already used in TASKS.md" in error for error in errors)
+
+
+def test_check_github_requires_a_nonce_for_new_keys():
+    state = LocalState(rows=[TaskRow(1, "SYN", 1, "ABCDE")], ids={1})
+    scan = GitHubScan(
+        prs=[
+            {
+                "number": 152,
+                "title": "syn: missing nonce (T002-SYN)",
+                "body": "",
+                "files": [],
+            }
+        ]
+    )
+
+    errors = check_github(state, scan)
+
+    assert any("without a nonce suffix" in error for error in errors)
+
+
+def test_check_github_accepts_a_new_full_key():
+    state = LocalState(rows=[TaskRow(1, "SYN", 1, "ABCDE")], ids={1})
+    scan = GitHubScan(
+        prs=[
+            {
+                "number": 153,
+                "title": "syn: new work (T002-SYN-FGHJK)",
+                "body": "",
+                "files": [],
+            }
+        ]
+    )
+
+    assert check_github(state, scan) == []
+
+
+def test_repository_task_log_is_clean_for_new_keys():
+    root = Path(__file__).resolve().parent.parent
+
+    state = collect_local(root)
+
+    assert check_local(state) == []
+    assert "T001-SYN-4CY3K" in state.keys

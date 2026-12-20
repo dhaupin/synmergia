@@ -756,6 +756,27 @@ repo. If you only read one section of this file, read these:
 
 ---
 
+## Task keys (new work)
+
+New work uses a portable key: `T<number>-SYN-<nonce>`, where the nonce is five
+Crockford Base32 characters (`0123456789ABCDEFGHJKMNPQRSTVWXYZ`). The main
+thread allocates it before a branch starts:
+
+```bash
+python3 scripts/task_ids.py next --lane SYN
+```
+
+The worker receives the key in its launch prompt and stops if it is missing;
+it never picks its own. Put the full key in the branch slug, the PR title, the
+commit subject, the report or receipt filename, and the `Task key:` line of
+the new `labs/TASKS.md` session section. `python3 scripts/task_ids.py check`
+is the gate (`.github/workflows/task-ids.yml` runs it on every push and PR).
+Legacy session IDs and round numbers stay valid and frozen; `check --legacy`
+reports the duplicates that predate the keys. The lane token is `SYN` unless a
+promotion proposal says otherwise.
+
+---
+
 ## Project Overview
 
 Synmergia is a Godot 4.7.2 based MMORPG with an authoritative

@@ -10148,3 +10148,36 @@ All edits below are UNCOMMITTED on `cairn` (working tree on top of `d859ce0b`);
    trials [29, 37, 35] ms); `test_parse_check` 1364 compiled, 1 baselined,
    0 BROKEN; `--lint-sets` OK; biome/flora/data/model probes all green. No
    1280x720 captures (no render rig in this sandbox).
+
+## 2026-12-19b -- task keys: T001-SYN-4CY3K, and the legacy duplicate audit
+
+Task key: T001-SYN-4CY3K
+
+1. **THE PROTOCOL IS ADOPTED.** New work uses `T<number>-SYN-<nonce>` (five
+   Crockford Base32 characters). The main thread allocates with
+   `python3 scripts/task_ids.py next --lane SYN` before a branch; a worker
+   receives the key in its launch prompt and stops if it is missing. The full
+   key goes in the branch slug, PR title, commit subject, report or receipt
+   filename, and this `Task key:` line.
+2. **THE GATE IS LOCAL AND IN CI.** `scripts/task_ids.py check` rejects
+   duplicate full keys, duplicate bases with different nonces, a key without
+   a lane or nonce, and an artifact with no `labs/TASKS.md` mention.
+   `--legacy` reports duplicate session IDs and round numbers; those IDs stay
+   frozen (the header above says the archive points at them).
+   `.github/workflows/task-ids.yml` runs `check --legacy` and
+   `tests/test_task_ids.py` (17 tests) on every push and PR.
+3. **THE DUPLICATE AUDIT.** The check found 35 duplicate legacy session IDs
+   and one duplicate round number. The two headline cases:
+   - `2026-12-15c` twice (lines 9814 and 10027; round 136 and round 139);
+   - `round 15` twice (lines 4566 and 10118; the session round and the
+     terrain feature round).
+   The rest are same-day labels (`2026-12-03k` x4, `2026-11-04` x10, ...).
+   Full table: `labs/reports/T001_SYN_4CY3K_TASK_KEYS_ADOPTION.md`.
+4. **NOT RENAMED.** The file header freezes the legacy headings, and the
+   protocol keeps legacy IDs valid. The new key namespace is unique going
+   forward; a future doc edit can label the terrain heading `terrain round
+   15` without touching the session labels.
+5. **NEXT KEY.** The next allocation is the next free `T###-SYN-<nonce>`;
+   the allocator scans this file, `artifacts/` and `labs/reports/` (and open
+   PRs when GitHub auth is available). Do not write a future key here -- the
+   scan counts it as used.
