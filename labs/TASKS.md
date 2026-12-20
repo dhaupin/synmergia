@@ -11122,3 +11122,21 @@ repacked. Report:
 Checks: 5 focused Godot tests pass; `task_ids.py check` pass; ASCII/tab lint pass; web PCK
 repacked. Report:
 [`labs/reports/T009_SYN_ABE6A_AAA_POLISH.md`](./reports/T009_SYN_ABE6A_AAA_POLISH.md).
+
+### Follow-up round 5 on T009-SYN-ABE6A: walking visitors stay on the drawn ground
+
+- New gate `game/tests/test_visitor_walk.gd` (`[world]`): a real `globe_player` visitor
+  walks 42.7 m over the moon's uneven regolith (terrain span 4.39 m) and 62.9 m over the
+  Deep Root's off-camp relief (span 0.45 m, >= 80 m from camp). Every physics frame the
+  feet's offset from the drawn ground stays within 0.0003 m; the snap stays armed on every
+  frame; a +0.15 m control reads 0.1502 m back (20 passed, 0 failed).
+- The walk exposed a real moon defect: `globe_player._perch_height` read the MAIN world's
+  `TerrainGen` (moon regolith -0.6 m vs main-world ground -8.5 m at the same direction =
+  a fake +7.3 m "cap"), so the moon snap flipped OFF every other frame while walking and
+  the visitor rode the coarse SurfacePad. It now reads the owning world's `terrain_h_at`
+  seam, exposed by `globe_moon.gd` and `globe_underworld.gd` over their own clipmaps.
+- Steering: the gate builds the hero's CameraPivot/Camera3D rig and sets `look_yaw = -az`.
+
+Checks: `test_visitor_walk` 20/0, `test_moon_seat` 18/0, `test_underworld_seat` 22/0,
+`test_body_seat_law` pass; `task_ids.py check` pass; ASCII/tab lint pass. Report:
+[`labs/reports/T009_SYN_ABE6A_AAA_POLISH.md`](./reports/T009_SYN_ABE6A_AAA_POLISH.md).

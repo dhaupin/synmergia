@@ -181,6 +181,15 @@ func _build_terrain() -> void:
 	_pad.build(world_root, _provider, planet_radius, TILE_LIFT)
 
 
+## Terrain-only read at a world position (the player's mobility law
+## samples this seam so its perch check compares the walk surface with
+## THIS world's drawn terrain, never the main world's TerrainGen).
+func terrain_h_at(wpos: Vector3) -> float:
+	if _clipmap == null:
+		return 0.0
+	return _clipmap.terrain_h((wpos - planet_center).normalized())
+
+
 ## THE BUILDER'S POOL (S16.6): the crater the moon DECLARES
 ## (data/oceans/ocean_lunar_crater.tres) is a gigantic inland sea whose
 ## water is drawn by the SHARED clipmap standing-water sheet -- the sheet

@@ -204,6 +204,15 @@ func _build_terrain() -> void:
 	_pad.build(world_root, _provider, planet_radius, TILE_LIFT)
 
 
+## Terrain-only read at a world position (the player's mobility law
+## samples this seam so its perch check compares the walk surface with
+## THIS world's drawn terrain, never the main world's TerrainGen).
+func terrain_h_at(wpos: Vector3) -> float:
+	if _clipmap == null:
+		return 0.0
+	return _clipmap.terrain_h((wpos - planet_center).normalized())
+
+
 ## THE INTERIOR SKY (S15.1, the underworld's one new primitive): an
 ## inverted dome hung INSIDE the shell, its material the inner wall
 ## of Synmergia. Glow tides ride the Concord epoch -- one clock.

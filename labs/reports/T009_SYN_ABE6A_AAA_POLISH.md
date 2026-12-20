@@ -266,3 +266,34 @@ Branch: `feat/T009-SYN-ABE6A-aaa-polish` (base `a59cf1e6`).
 - Checks: `test_world_labels` 57/0, `test_moon_seat` 18/0, `test_underworld_seat` 22/0,
   `test_title_color_law` 39/0, `test_display_setting_readers` 36/0; `task_ids.py check`
   pass; changed GDScript ASCII/tab clean; web PCK repacked and hash updated.
+
+
+## Follow-up round 5: walking visitors keep their feet on the drawn ground
+
+- **The seat gates only proved a body standing still.** New gate
+  `game/tests/test_visitor_walk.gd` (registered in `[world]`, `scripts/testsets.conf`)
+  boots the real moon and Deep Root scenes, builds a real `globe_player` visitor with
+  its camera rig, and WALKS it with virtual input over uneven terrain: 42.7 m over the
+  moon's regolith (terrain +0.345..+4.739 m, span 4.39 m) and 62.9 m off the camp flat
+  in the Deep Root (terrain -0.454..0.000 m, span 0.45 m; the path stays at least 80 m
+  from camp, clear of the wilds). Every physics frame reads the feet's offset from the
+  drawn ground: worst |offset| 0.0002 m (moon) and 0.0003 m (Deep Root) across 420 and
+  620 frames. A negative control (same walk, snap target 0.15 m too high) reads 0.1502 m
+  back, so the measure can say NO. `VISITOR WALK: 20 passed, 0 failed`.
+- **The walk found a real moon defect: the perch check read the main world's terrain.**
+  `globe_player._perch_height` compared the snap provider's walk height with
+  `TerrainGen.terrain_height` (the main world's ground law). On the moon that measured the
+  -0.6 m regolith as a +7.3 m walk-over "cap" over the main world's -8.5 m ground at the
+  same direction, so `snap_enabled` flipped OFF on every other frame of the walk (probe:
+  `snap-off 120 of 240 frames`) and the body rode the coarse `SurfacePad` collider instead
+  of the radial snap. `_perch_height` now reads the owning world's `terrain_h_at` seam
+  (the same seam `_terrain_only` already used), and `globe_moon.gd` /
+  `globe_underworld.gd` expose `terrain_h_at(wpos)` over their own clipmap (`W2`/`U2` pin
+  the moon seam at +0.344 m against the main world's -8.476 m at the same direction).
+  After the fix the moon walk keeps `snap_enabled` true on all 420 frames.
+- **Steering fix in the gate.** A bare `globe_player.gd` instance has no `CameraPivot`, so
+  it ignores `look_yaw` and walks local north; the gate builds the hero's pivot + camera
+  rig (the `globe_world` pattern) and drives the picked heading with `look_yaw = -az`
+  (`Forward(yaw) = north cos(yaw) - east sin(yaw)`).
+- Checks: `test_visitor_walk` 20/0, `test_moon_seat` 18/0, `test_underworld_seat` 22/0,
+  `test_body_seat_law` pass; `task_ids.py check` pass; changed GDScript ASCII/tab clean.
