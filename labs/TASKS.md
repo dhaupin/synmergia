@@ -11019,9 +11019,9 @@ Task key: T039-SYN-W664Z
 3. **THE GUARD.** `test_a11y_surface_rows` and `test_entity_autoload` pass;
    smoke 19/0.
 
-## 2026-12-20d -- T009-SYN-ABE6A: AAA polish (facing, WebGL2 terrain, snow, markers)
+## 2026-12-20d -- T040-SYN-0PKXD: AAA polish (facing, WebGL2 terrain, snow, markers)
 
-Task key: T009-SYN-ABE6A
+Task key: T040-SYN-0PKXD
 
 1. **GUARDS WALKED BACKWARDS.** `Enemy._face_travel` passed `-fwd` to `SeatLaw.face` (which
    points the node's `-Z`, the visual forward after the `ModelRoot` PI yaw, along `face_dir`);
@@ -11043,9 +11043,9 @@ Task key: T009-SYN-ABE6A
    entity albedos are darkened to weathered stone (colliders, seats and interaction unchanged).
 
 Checks: `gen_terrain_skins.py --check` pass; 13 focused Godot tests pass; `task_ids.py check`
-pass. Report: [`labs/reports/T009_SYN_ABE6A_AAA_POLISH.md`](./reports/T009_SYN_ABE6A_AAA_POLISH.md).
+pass. Report: [`labs/reports/T040-SYN-0PKXD_AAA_POLISH.md`](./reports/T040-SYN-0PKXD_AAA_POLISH.md).
 
-### Follow-up round on T009-SYN-ABE6A: live snow, far hills, flowers, portrait HUD
+### Follow-up round on T040-SYN-0PKXD: live snow, far hills, flowers, portrait HUD
 
 1. **LIVE SNOW, NO TELEPORT.** A one-off clipmap probe rendered the real
    `globe_clipmap.gd` at R=20000 for alpine, polar and flat snowfield sites (no full world boot,
@@ -11069,9 +11069,9 @@ pass. Report: [`labs/reports/T009_SYN_ABE6A_AAA_POLISH.md`](./reports/T009_SYN_A
 
 Checks: `gen_terrain_skins.py --check` pass; focused Godot tests pass (see report);
 `task_ids.py check` pass; ASCII/tab lint pass; web PCK repacked. Report:
-[`labs/reports/T009_SYN_ABE6A_AAA_POLISH.md`](./reports/T009_SYN_ABE6A_AAA_POLISH.md).
+[`labs/reports/T040-SYN-0PKXD_AAA_POLISH.md`](./reports/T040-SYN-0PKXD_AAA_POLISH.md).
 
-### Follow-up round 2 on T009-SYN-ABE6A: live flower fade + flush NPC/enemy seats
+### Follow-up round 2 on T040-SYN-0PKXD: live flower fade + flush NPC/enemy seats
 
 - Rendered the real globe prop layer near/far from one heading into
   `game/captures/agent/flower_fade_5_m.png`, `flower_fade_38_m.png`, `flower_fade_78_m.png`;
@@ -11087,9 +11087,9 @@ Checks: `gen_terrain_skins.py --check` pass; focused Godot tests pass (see repor
 
 Checks: 9 focused Godot tests pass; `task_ids.py check` pass; ASCII/tab lint pass; web PCK
 repacked. Report:
-[`labs/reports/T009_SYN_ABE6A_AAA_POLISH.md`](./reports/T009_SYN_ABE6A_AAA_POLISH.md).
+[`labs/reports/T040-SYN-0PKXD_AAA_POLISH.md`](./reports/T040-SYN-0PKXD_AAA_POLISH.md).
 
-### Follow-up round 3 on T009-SYN-ABE6A: live underworld keeper + moon visitor seats
+### Follow-up round 3 on T040-SYN-0PKXD: live underworld keeper + moon visitor seats
 
 - Verified the Deep Warden in a live Vulkan frame from `globe_underworld.tscn`: root and
   feet offsets +0.0000 m against drawn ground; frames `seat_flush_underworld_keeper.png`
@@ -11103,9 +11103,9 @@ repacked. Report:
 
 Checks: `test_moon_seat` 15/0; `task_ids.py check` pass; ASCII/tab lint pass; web PCK
 repacked. Report:
-[`labs/reports/T009_SYN_ABE6A_AAA_POLISH.md`](./reports/T009_SYN_ABE6A_AAA_POLISH.md).
+[`labs/reports/T040-SYN-0PKXD_AAA_POLISH.md`](./reports/T040-SYN-0PKXD_AAA_POLISH.md).
 
-### Follow-up round 4 on T009-SYN-ABE6A: underworld visitor seat, moon gate, mirrored names
+### Follow-up round 4 on T040-SYN-0PKXD: underworld visitor seat, moon gate, mirrored names
 
 - Nameplates: scene-authored `NameLabel` nodes shipped non-billboard and double-sided, so
   names mirrored from behind in every world. `FloatingName.ensure` now billboards every
@@ -11121,9 +11121,9 @@ repacked. Report:
 
 Checks: 5 focused Godot tests pass; `task_ids.py check` pass; ASCII/tab lint pass; web PCK
 repacked. Report:
-[`labs/reports/T009_SYN_ABE6A_AAA_POLISH.md`](./reports/T009_SYN_ABE6A_AAA_POLISH.md).
+[`labs/reports/T040-SYN-0PKXD_AAA_POLISH.md`](./reports/T040-SYN-0PKXD_AAA_POLISH.md).
 
-### Follow-up round 5 on T009-SYN-ABE6A: walking visitors stay on the drawn ground
+### Follow-up round 5 on T040-SYN-0PKXD: walking visitors stay on the drawn ground
 
 - New gate `game/tests/test_visitor_walk.gd` (`[world]`): a real `globe_player` visitor
   walks 42.7 m over the moon's uneven regolith (terrain span 4.39 m) and 62.9 m over the
@@ -11139,9 +11139,9 @@ repacked. Report:
 
 Checks: `test_visitor_walk` 20/0, `test_moon_seat` 18/0, `test_underworld_seat` 22/0,
 `test_body_seat_law` pass; `task_ids.py check` pass; ASCII/tab lint pass. Report:
-[`labs/reports/T009_SYN_ABE6A_AAA_POLISH.md`](./reports/T009_SYN_ABE6A_AAA_POLISH.md).
+[`labs/reports/T040-SYN-0PKXD_AAA_POLISH.md`](./reports/T040-SYN-0PKXD_AAA_POLISH.md).
 
-### Follow-up round 6 on T009-SYN-ABE6A: AAA terrain, biome, props and marker-model passes
+### Follow-up round 6 on T040-SYN-0PKXD: AAA terrain, biome, props and marker-model passes
 
 - Four parallel lanes, disjoint files: TERRAIN (`terrain_splat.gdshader` cavity AO, ~250 m
   regional tone, altitude strata + seep streaks, meadow hue lean; `gen_terrain_skins.py`
@@ -11160,4 +11160,4 @@ Checks: `test_visitor_walk` 20/0, `test_moon_seat` 18/0, `test_underworld_seat` 
   preview runs ~1.6 fps under software WebGL, so no long preview walk was driven.
 
 Checks: `task_ids.py check` pass; ASCII/tab lint pass. Report:
-[`labs/reports/T009_SYN_ABE6A_AAA_POLISH.md`](./reports/T009_SYN_ABE6A_AAA_POLISH.md).
+[`labs/reports/T040-SYN-0PKXD_AAA_POLISH.md`](./reports/T040-SYN-0PKXD_AAA_POLISH.md).
