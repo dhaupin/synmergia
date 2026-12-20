@@ -39204,11 +39204,26 @@
       "music": "synmergia_theme",
       "has_weather": false,
       "weather_type": "clear",
-      "spawn_points": [],
+      "spawn_points": [
+        {
+          "v3": [
+            12,
+            0,
+            8
+          ]
+        },
+        {
+          "v3": [
+            -12,
+            0,
+            8
+          ]
+        }
+      ],
       "bind_point": {
         "x": 0,
         "y": 0,
-        "z": 0
+        "z": 8
       },
       "npcs": [],
       "loot_multiplier": 1,
@@ -39256,11 +39271,26 @@
       "music": "synmergia_theme",
       "has_weather": false,
       "weather_type": "clear",
-      "spawn_points": [],
+      "spawn_points": [
+        {
+          "v3": [
+            12,
+            0,
+            8
+          ]
+        },
+        {
+          "v3": [
+            -12,
+            0,
+            8
+          ]
+        }
+      ],
       "bind_point": {
         "x": 0,
         "y": 0,
-        "z": 0
+        "z": 8
       },
       "npcs": [],
       "loot_multiplier": 1,
@@ -39308,11 +39338,26 @@
       "music": "synmergia_theme",
       "has_weather": false,
       "weather_type": "clear",
-      "spawn_points": [],
+      "spawn_points": [
+        {
+          "v3": [
+            12,
+            0,
+            8
+          ]
+        },
+        {
+          "v3": [
+            -12,
+            0,
+            8
+          ]
+        }
+      ],
       "bind_point": {
         "x": 0,
         "y": 0,
-        "z": 0
+        "z": 8
       },
       "npcs": [],
       "loot_multiplier": 1,
@@ -39360,11 +39405,26 @@
       "music": "synmergia_theme",
       "has_weather": false,
       "weather_type": "clear",
-      "spawn_points": [],
+      "spawn_points": [
+        {
+          "v3": [
+            12,
+            0,
+            8
+          ]
+        },
+        {
+          "v3": [
+            -12,
+            0,
+            8
+          ]
+        }
+      ],
       "bind_point": {
         "x": 0,
         "y": 0,
-        "z": 0
+        "z": 8
       },
       "npcs": [],
       "loot_multiplier": 1,
@@ -39412,11 +39472,26 @@
       "music": "synmergia_theme",
       "has_weather": false,
       "weather_type": "clear",
-      "spawn_points": [],
+      "spawn_points": [
+        {
+          "v3": [
+            12,
+            0,
+            8
+          ]
+        },
+        {
+          "v3": [
+            -12,
+            0,
+            8
+          ]
+        }
+      ],
       "bind_point": {
         "x": 0,
         "y": 0,
-        "z": 0
+        "z": 8
       },
       "npcs": [],
       "loot_multiplier": 1,
