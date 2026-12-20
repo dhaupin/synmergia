@@ -561,7 +561,7 @@ def write_tile_bytes(albedo, normal):
 	for suffix, data in ((".png", albedo), ("_n.png", normal)):
 		with tempfile.TemporaryDirectory() as td:
 			tmp = Path(td) / "tile.png"
-			write_png(tmp, SIZE, SIZE, data)
+			write_png(tmp, SIZE, SIZE, data, adaptive=True)
 			out[suffix] = tmp.read_bytes()
 	return out
 

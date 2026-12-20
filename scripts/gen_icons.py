@@ -72,12 +72,69 @@ def png_chunk(tag: bytes, data: bytes) -> bytes:
     )
 
 
-def write_png(path: Path, w: int, h: int, px: list) -> None:
-    raw = b""
-    for y in range(h):
-        raw += b"\x00"
-        for x in range(w):
-            raw += struct.pack("BBBB", *px[y * w + x])
+_ABS_SIGNED = [min(i, 256 - i) for i in range(256)]
+
+
+def _paeth(a: int, b: int, c: int) -> int:
+    p = a + b - c
+    pa = abs(p - a)
+    pb = abs(p - b)
+    pc = abs(p - c)
+    if pa <= pb and pa <= pc:
+        return a
+    if pb <= pc:
+        return b
+    return c
+
+
+def _filter_row(cur: bytes, prev: bytes, bpp: int) -> bytes:
+    """Pick the PNG scanline filter with the smallest signed-byte sum.
+
+    Same pixels, smaller IDAT: the noisy terrain tiles compress well under
+    Up/Paeth because neighbouring rows and pixels correlate. Filter 0 (None)
+    is the fallback the plain writer used for every row.
+    """
+    n = len(cur)
+    best_type = 0
+    best = bytes(cur)
+    best_score = sum(_ABS_SIGNED[b] for b in cur)
+    for ftype in (1, 2, 3, 4):
+        out = bytearray(n)
+        for i in range(n):
+            left = cur[i - bpp] if i >= bpp else 0
+            if ftype == 1:
+                pred = left
+            elif ftype == 2:
+                pred = prev[i]
+            elif ftype == 3:
+                pred = (left + prev[i]) >> 1
+            else:
+                upleft = prev[i - bpp] if i >= bpp else 0
+                pred = _paeth(left, prev[i], upleft)
+            out[i] = (cur[i] - pred) & 0xFF
+        score = sum(_ABS_SIGNED[b] for b in out)
+        if score < best_score:
+            best_score = score
+            best_type = ftype
+            best = bytes(out)
+    return bytes([best_type]) + best
+
+
+def write_png(path: Path, w: int, h: int, px: list, adaptive: bool = False) -> None:
+    if adaptive:
+        raw = bytearray()
+        prev = bytes(w * 4)
+        for y in range(h):
+            cur = b"".join(struct.pack("BBBB", *px[y * w + x]) for x in range(w))
+            raw += _filter_row(cur, prev, 4)
+            prev = cur
+        raw = bytes(raw)
+    else:
+        raw = b""
+        for y in range(h):
+            raw += b"\x00"
+            for x in range(w):
+                raw += struct.pack("BBBB", *px[y * w + x])
     ihdr = struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(

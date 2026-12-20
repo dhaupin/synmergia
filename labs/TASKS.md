@@ -11161,3 +11161,19 @@ Checks: `test_visitor_walk` 20/0, `test_moon_seat` 18/0, `test_underworld_seat` 
 
 Checks: `task_ids.py check` pass; ASCII/tab lint pass. Report:
 [`labs/reports/T040-SYN-0PKXD_AAA_POLISH.md`](./reports/T040-SYN-0PKXD_AAA_POLISH.md).
+
+## 2026-12-20 -- T041-SYN-Y746E: the terrain tiles lose 2 MB without losing a pixel
+
+Task key: T041-SYN-Y746E
+
+1. **THE BILL.** The 14 terrain tiles (7 albedo + 7 normal, 512x512 RGBA) were
+   8.7 MB of the pck -- the largest single content item (#336).
+2. **THE FIX.** `gen_icons.write_png` wrote filter 0 (None) on every row. Added
+   an opt-in adaptive filter (pick the row filter -- None/Sub/Up/Avg/Paeth --
+   with the smallest signed-byte sum); the terrain generator passes
+   `adaptive=True`. Same pixels, smaller IDAT.
+3. **THE MEASUREMENT.** `gen_terrain_skins.py`: 8.7 MB -> 6.7 MB (14 tiles,
+   ~23%). `--check` green; `test_terrain_splat_skin` + `test_prop_ground_agreement`
+   pass. The other five generators keep filter 0 (opt-in).
+4. **NEXT.** The remaining 6.7 MB needs either 512->256 (a quality dial, the
+   terrain lane's call) or R2 streaming (#336 option 2).
