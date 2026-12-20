@@ -10600,3 +10600,16 @@ Task key: T016-SYN-AJR2E
    `test_tick_n017_cleanup` pass; `test_parse_check` passes.
 3. **THE NEXT.** The content boot wave (the 41.9 s model-record wait) and the
    pck/wasm bill (12.2 MB pck, 38.8 MB wasm).
+
+## 2026-12-20 -- T015-SYN-H0PPM: the entity gate is one lookup
+
+Task key: T015-SYN-H0PPM
+
+1. **THE GATE WALKED THE TABLE TWICE.** `_should_step_entity` used the `in`
+   operator plus a property read for `has_input`, `needs_ai` and
+   `effect_count`; `Entity.get` answers the same question in one lookup, with
+   the declared default for a missing key.
+2. **THE MEASUREMENT.** `test_tick_phase2_systems`, `test_tick_n017_cleanup`
+   and `test_parse_check` pass.
+3. **THE NEXT.** The near prop families (the `PropBody` nodes) and the
+   `A11yService`/the `DataService` hot reads.
