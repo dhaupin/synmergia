@@ -10,37 +10,37 @@ biomes = [{
 "biome_id": 0,
 "detail_km2": 0.0,
 "grass_km2": 0.0,
-"ground_color": Color(0.17, 0.15, 0.19, 1),
+"ground_color": Color(0.22, 0.19, 0.25, 1),
 "name": "camp"
 }, {
 "biome_id": 1,
-"detail_km2": 18.0,
+"detail_km2": 20.0,
 "grass_km2": 0.0,
-"ground_color": Color(0.14, 0.12, 0.16, 1),
+"ground_color": Color(0.15, 0.13, 0.19, 1),
 "name": "crag"
 }, {
 "biome_id": 2,
-"detail_km2": 30.0,
+"detail_km2": 32.0,
 "grass_km2": 0.0,
-"ground_color": Color(0.16, 0.13, 0.11, 1),
+"ground_color": Color(0.19, 0.15, 0.11, 1),
 "name": "dead_grove"
 }, {
 "biome_id": 3,
-"detail_km2": 46.0,
+"detail_km2": 50.0,
 "grass_km2": 0.0,
-"ground_color": Color(0.20, 0.30, 0.24, 1),
+"ground_color": Color(0.15, 0.3, 0.27, 1),
 "name": "mycelium"
 }, {
 "biome_id": 4,
-"detail_km2": 34.0,
+"detail_km2": 36.0,
 "grass_km2": 0.0,
-"ground_color": Color(0.30, 0.28, 0.26, 1),
+"ground_color": Color(0.32, 0.29, 0.25, 1),
 "name": "stalagmite"
 }, {
 "biome_id": 5,
-"detail_km2": 130.0,
-"grass_km2": 2200.0,
-"ground_color": Color(0.22, 0.34, 0.24, 1),
+"detail_km2": 138.0,
+"grass_km2": 2400.0,
+"ground_color": Color(0.21, 0.36, 0.2, 1),
 "name": "odd_grasses"
 }]
 
@@ -51,9 +51,12 @@ biomes = [{
 # scatter is and what albedo the clipmap paints under it -- which the bands
 # never carried.
 #
-# `ground_color` currently equals the band's `palette_dark`; they are two
-# different surfaces (the ground under a band, the props standing on it) that
-# happen to agree today, not one value stored twice.
+# `ground_color` and the band's `palette_dark` are two different surfaces
+# (the ground under a band, the props standing on it). They started equal and
+# now differ on purpose: the surface table is tuned for the dim shelf's ground
+# read (cool violet crag, warm umber grove, teal mycelium moss, pale bone
+# stalagmite, dusky green meadow), while the band palettes are tuned for the
+# props' own silhouettes and glow.
 #
 # This comment sits at the END on purpose: a '#' line directly before a
 # multi-line value swallows that value in Godot 4.7.2.

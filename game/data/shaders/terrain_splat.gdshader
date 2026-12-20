@@ -131,6 +131,22 @@ uniform float u_facet_normal : hint_range(0.0, 1.0) = 1.0;
 // distance so far ridges keep readable sun/shade faces instead of one flat
 // horizon band. 1 = true slope; 2 = far hillshade exaggeration.
 uniform float u_far_relief : hint_range(0.0, 4.0) = 2.8;
+// MICRO-CAVITY AO: darkens crevices and lifts raised grains from the
+// blended layer's own height (albedo.a), so stones, cracks and tufts read
+// in 3D even on the tiers where the layer normals are off. No fetch.
+uniform float u_cavity_ao : hint_range(0.0, 0.5) = 0.2;
+// REGIONAL TONE (the horizon break): a very slow field (~250 m cells at the
+// shipped tile scale) makes one valley or ridge read greener/cooler than
+// the next, weighted in with distance so the far horizon is never one flat
+// band. The 82 m macro tone is too fine to carry that far.
+uniform float u_broad_tone : hint_range(0.0, 0.4) = 0.22;
+// CLIFF ALTITUDE STRATA: stacked ledges keyed to the wall's own HEIGHT axis
+// (the ground-plane fields barely change up a vertical wall) plus dark
+// vertical seep streaks, so steep rock reads as layered stone up its face.
+uniform float u_strata_alt : hint_range(0.0, 1.0) = 0.55;
+// MEADOW HUE LEAN: the dry/lush field shifts GRASS-dominant ground toward
+// deeper green (lush) or straw (dry), beyond the shared patch temperature.
+uniform float u_meadow_lush : hint_range(0.0, 0.5) = 0.16;
 
 varying vec3 v_world_pos;
 varying vec3 v_view_pos;
@@ -349,6 +365,13 @@ void fragment() {
 	// ~1.0) shifts the blended layers toward the biome's own colour.
 	vec3 tint_rgb = clamp(v_tint.rgb, vec3(0.3), vec3(2.0));
 	albedo.rgb *= mix(vec3(1.0), tint_rgb, u_biome_tint);
+	// MICRO-CAVITY SHADING: the blend's height channel (albedo.a) is the
+	// weighted layer height; crevices sink into shade and raised grains pick
+	// up a touch of light, so the tiles' drawn pebbles and tufts read in 3D.
+	// Under snow cover the cavity fades out (the snow mix above already
+	// replaced rgb with its own drift relief), so snowfields stay clean.
+	float cavity = clamp((albedo.a - 0.5) * 2.2, -1.0, 1.0);
+	albedo.rgb *= 1.0 + cavity * u_cavity_ao * (1.0 - snow_cover_w);
 	// THE MACRO TONE: one slow field over the whole ground (~82 m cell at
 	// the shipped tile scale), so neighbouring patches of the same biome
 	// differ instead of reading as one flat sheet. The field is rotated off
@@ -357,11 +380,23 @@ void fragment() {
 	vec2 field_p = ROT_FIELD * ground;
 	float tone = _macro_tone(field_p / (u_tile_meters * 13.7) + vec2(3.1, 8.7));
 	albedo.rgb *= 1.0 - u_macro_tone + u_macro_tone * 2.0 * tone;
+	// REGIONAL TONE (horizon break): a ~250 m field separates one valley or
+	// ridge from the next; weighted harder far from the camera where the 82 m
+	// macro tone is too fine to read, so distant hills are not one flat band.
+	float broad = _macro_tone(field_p / (u_tile_meters * 41.3) + vec2(17.9, 2.3));
+	float broad_w = mix(0.35, 1.0, far_mix);
+	albedo.rgb *= 1.0 + (broad - 0.5) * u_broad_tone * broad_w;
+	albedo.rgb *= mix(vec3(1.0), mix(vec3(0.95, 0.99, 1.05), vec3(1.05, 1.01, 0.95), smoothstep(0.32, 0.68, broad)), u_broad_tone * 2.4 * broad_w);
 	// THE DRY/LUSH DRIFT: a mid-scale field shifts colour temperature
 	// between sun-bleached yellow-green and deep cool green, so grassland
 	// has natural wet/dry patches at ~26 m instead of one painted hue.
 	float patch = _macro_tone(field_p / (u_tile_meters * 4.3) + vec2(11.3, 5.7));
 	albedo.rgb *= mix(vec3(1.0), mix(vec3(0.93, 0.98, 1.05), vec3(1.07, 1.02, 0.93), patch), u_patch_tone * 2.0);
+	// MEADOW HUE LEAN: grass-dominant ground gets its own dry/lush hue shift
+	// (deep green under lush patches, straw under dry ones) weighted by the
+	// grass channel, so meadows have local character instead of one average.
+	vec3 meadow_tint = mix(vec3(0.95, 1.05, 0.92), vec3(1.06, 1.00, 0.89), patch);
+	albedo.rgb *= mix(vec3(1.0), meadow_tint, w.r * u_meadow_lush * 2.0);
 	// THE CRAG STRATA: steep rock faces get ledge shading from a banded
 	// slow field -- dark crevices and pale ledges -- so cliffs read as
 	// layered stone instead of a stretched noise sheet.
@@ -373,6 +408,17 @@ void fragment() {
 		float band = _macro_tone(vec2(ground.x * 0.031 - ground.y * 0.019, ground.y * 0.043) + vec2(6.3, 2.9));
 		vec3 strata_tone = mix(vec3(0.93, 0.98, 1.07), vec3(1.09, 1.01, 0.91), band);
 		albedo.rgb *= mix(vec3(1.0), strata_tone, crag * u_strata_tint);
+		// ALTITUDE STRATA + SEEP STREAKS: the ground-plane fields above barely
+		// change up a vertical wall, so stacked ledges key off the wall's own
+		// HEIGHT axis (planet-relative altitude) warped by a slow ground field;
+		// a vertically stretched field draws dark water-seep streaks down it.
+		float alt = dot(ppos, wup);
+		float warp = _macro_tone(ground * 0.019 + vec2(3.7, 8.1));
+		float alt_band = _macro_tone(vec2(alt * 0.36 + warp * 2.6, ground.x * 0.011 + ground.y * 0.014) + vec2(2.3, 5.9));
+		float ledge_alt = smoothstep(0.30, 0.72, alt_band);
+		albedo.rgb *= mix(vec3(1.0), vec3(0.82 + 0.34 * ledge_alt), crag * u_strata_alt);
+		float seep = _macro_tone(vec2(ground.x * 0.42 + ground.y * 0.35, alt * 0.045) + vec2(9.4, 1.3));
+		albedo.rgb *= mix(1.0, 0.84, smoothstep(0.58, 0.86, seep) * crag * u_strata_alt);
 	}
 	// THE SKIN SATURATION: lift the low-contrast tiles so grass, dirt and
 	// rock separate by hue instead of reading as one pale wash.

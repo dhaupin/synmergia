@@ -11140,3 +11140,24 @@ repacked. Report:
 Checks: `test_visitor_walk` 20/0, `test_moon_seat` 18/0, `test_underworld_seat` 22/0,
 `test_body_seat_law` pass; `task_ids.py check` pass; ASCII/tab lint pass. Report:
 [`labs/reports/T009_SYN_ABE6A_AAA_POLISH.md`](./reports/T009_SYN_ABE6A_AAA_POLISH.md).
+
+### Follow-up round 6 on T009-SYN-ABE6A: AAA terrain, biome, props and marker-model passes
+
+- Four parallel lanes, disjoint files: TERRAIN (`terrain_splat.gdshader` cavity AO, ~250 m
+  regional tone, altitude strata + seep streaks, meadow hue lean; `gen_terrain_skins.py`
+  multi-scale tiles; `test_terrain_splat_skin` 105 green), BIOME (17 hue-separated main
+  palettes, moon/underworld rows, five biome-band palettes + emission; `test_biome_bands`
+  26/0, `probe_biome_skin` 37/37), PROPS (5-lobe shrub cluster, triplanar bark grain,
+  volume-shaded lobes, per-stone rock colour, faceted rocks, tip gloss;
+  `test_foliage_look` 36/0), MODELS (rubble, wedge stones and creepers on the three spawn
+  markers inside the authored bounds; deterministic GLBs; `test_marker_night_floor` pass).
+- Integrated with one central import and a repacked web PCK (`web/game.pck.hash`
+  d69529bd...). Post-import: `test_parse_check` 1371 compiled / 0 broken, `test_moon_seat`
+  18/0, `test_underworld_seat` 22/0, `test_visitor_walk` 20/0, `test_prop_biome_dress`
+  31/0, `probe_prop_density` 4/0, ground agreement and batch pass.
+- Freebuff preview (Browser panel): new PCK fetched, boot journey reached the world with
+  no shader/script errors; spawn frame `game/captures/agent/web_aaa_03_spawn.png`. The
+  preview runs ~1.6 fps under software WebGL, so no long preview walk was driven.
+
+Checks: `task_ids.py check` pass; ASCII/tab lint pass. Report:
+[`labs/reports/T009_SYN_ABE6A_AAA_POLISH.md`](./reports/T009_SYN_ABE6A_AAA_POLISH.md).

@@ -49,6 +49,11 @@ const C_PLINTH := Color(0.60, 0.60, 0.64)
 const C_BAND := Color(0.90, 0.90, 0.88)
 const C_MOSS := Color(0.50, 0.64, 0.38)
 const C_LICHEN := Color(0.66, 0.72, 0.48)
+## T009 models pass: broken-stone rubble and creeper vine tones. The rubble
+## is a half-dressed grey that reads against the plinth steps; the vine is a
+## darker green so a strand reads as growth, not as a painted stripe.
+const C_RUBBLE := Color(0.56, 0.56, 0.60)
+const C_VINE := Color(0.36, 0.50, 0.30)
 
 
 func _init() -> void:
@@ -63,7 +68,9 @@ func _init() -> void:
 
 ## One sculpted body -> one .glb. The body stays centred on its own origin
 ## and inside the authored size, so a marker still seats it by setting
-## position (the seat law is unchanged).
+## position (the seat law is unchanged). The authored size is also a BUILD
+## gate: a part that pokes out of the collider box fails the run by name
+## instead of silently moving the silhouette past its seat.
 func _emit(spec: Dictionary) -> bool:
 	var id: String = str(spec["id"])
 	var size: Vector3 = spec["size"]
@@ -80,6 +87,8 @@ func _emit(spec: Dictionary) -> bool:
 			_box(st, Vector3.ZERO, size, C_STONE)
 	st.index()
 	var mesh: ArrayMesh = st.commit()
+	if not _within_bounds(mesh, size, id):
+		return false
 	var body := MeshInstance3D.new()
 	body.name = "Body"
 	body.mesh = mesh
@@ -101,6 +110,112 @@ func _emit(spec: Dictionary) -> bool:
 		return false
 	print("  ok    %s -> %s (%s)" % [id, path, str(size)])
 	return true
+
+
+## The build gate: the committed mesh's AABB must sit inside the authored
+## box (a 2 mm tolerance for the taper maths) and carry vertex colours.
+func _within_bounds(mesh: ArrayMesh, size: Vector3, id: String) -> bool:
+	var aabb: AABB = mesh.get_aabb()
+	var lo: Vector3 = -size * 0.5 - Vector3.ONE * 0.002
+	var hi: Vector3 = size * 0.5 + Vector3.ONE * 0.002
+	var ok: bool = aabb.position.x >= lo.x and aabb.position.y >= lo.y and aabb.position.z >= lo.z \
+		and aabb.end.x <= hi.x and aabb.end.y <= hi.y and aabb.end.z <= hi.z
+	var has_col: bool = mesh.get_surface_count() > 0 \
+		and (mesh.surface_get_format(0) & Mesh.ARRAY_FORMAT_COLOR) != 0
+	if not ok:
+		print("  FAIL  %s: mesh %s..%s escapes the authored bound %s" % [
+			id, str(aabb.position), str(aabb.end), str(size)])
+	if not has_col:
+		print("  FAIL  %s: mesh carries no vertex colours (carved shading lost)" % id)
+	return ok and has_col
+
+
+## A small broken-stone chunk: an axis box rotated around Y by `yaw`.
+func _rubble(st: SurfaceTool, center: Vector3, size: Vector3, yaw: float, col: Color) -> void:
+	_box_yaw(st, center, size, yaw, col)
+
+
+## A box rotated around Y by `yaw` radians (the rotation keeps the face
+## winding), for rubble and tilted chips.
+func _box_yaw(st: SurfaceTool, center: Vector3, size: Vector3, yaw: float, col: Color) -> void:
+	var hx: float = size.x * 0.5
+	var hy: float = size.y * 0.5
+	var hz: float = size.z * 0.5
+	var ca: float = cos(yaw)
+	var sa: float = sin(yaw)
+	var raw_b := [
+		Vector3(-hx, -hy, -hz), Vector3(hx, -hy, -hz),
+		Vector3(hx, -hy, hz), Vector3(-hx, -hy, hz),
+	]
+	var raw_t := [
+		Vector3(-hx, hy, -hz), Vector3(hx, hy, -hz),
+		Vector3(hx, hy, hz), Vector3(-hx, hy, hz),
+	]
+	var b: Array = []
+	var t: Array = []
+	for i in range(4):
+		var p: Vector3 = raw_b[i]
+		var q: Vector3 = raw_t[i]
+		b.append(Vector3(p.x * ca - p.z * sa, p.y, p.x * sa + p.z * ca) + center)
+		t.append(Vector3(q.x * ca - q.z * sa, q.y, q.x * sa + q.z * ca) + center)
+	_hexahedron(st, b, t, col)
+
+
+## A stepped creeper stem from stem joints `pts` (bottom to top), each leg a
+## short box carrying a vertex-coloured leaf pair on alternating joints so
+## the strand reads as growth instead of a painted stripe. The strand lies
+## on a +Z-facing relief plane (pass a negative z to mirror onto the back);
+## with `on_x_face` it turns a quarter turn around Y to hug a +X wall.
+func _vine(st: SurfaceTool, pts: Array, thick: float, col: Color, leaf_col: Color,
+		on_x_face: bool = false) -> void:
+	var yaw: float = PI * 0.5 if on_x_face else 0.0
+	for i in range(pts.size() - 1):
+		var a: Vector3 = pts[i]
+		var b: Vector3 = pts[i + 1]
+		var mid: Vector3 = (a + b) * 0.5
+		var h: float = absf(b.y - a.y) + 0.035
+		_box_yaw(st, mid, Vector3(0.034, h, thick), yaw, col)
+		if i % 2 == 0:
+			var side: float = -1.0 if (i % 4 == 0) else 1.0
+			var leaf: Vector3 = Vector3(a.x + side * 0.036, a.y + 0.012, a.z) if not on_x_face \
+				else Vector3(a.x, a.y + 0.012, a.z + side * 0.036)
+			_box_yaw(st, leaf, Vector3(0.062, 0.038, thick * 0.82), yaw, leaf_col)
+		if i % 5 == 2:
+			_box_yaw(st, Vector3(a.x, a.y - 0.045, a.z), Vector3(0.044, 0.052, thick * 0.82), yaw, leaf_col)
+
+
+## Loose broken-stone rubble and creeper vines for the Ancient Door (T009
+## models pass). Every part stays inside the 1.6 x 2.8 x 0.5 m bound: the
+## rubble rests on the top plinth step or wedges at each pillar foot, and
+## the vines run up the pillars' plain outer margins so the carved rune
+## strips and friezes stay readable.
+func _dress_ancient(st: SurfaceTool, hw: float, hh: float, hd: float) -> void:
+	for zs in [1.0, -1.0]:
+		# Fallen chunks on the top step against the inner slab.
+		_rubble(st, Vector3(-0.34, -0.830, 0.175 * zs), Vector3(0.10, 0.06, 0.06), 0.55 * zs, C_STONE_DARK)
+		_rubble(st, Vector3(0.33, -0.825, 0.185 * zs), Vector3(0.14, 0.07, 0.07), -0.30 * zs, C_RUBBLE)
+		# Wedge stones tucked at the pillar feet.
+		_rubble(st, Vector3(-0.62, -0.965, 0.180 * zs), Vector3(0.16, 0.09, 0.08), 0.38 * zs, C_RUBBLE)
+		_rubble(st, Vector3(0.60, -0.980, 0.180 * zs), Vector3(0.13, 0.08, 0.07), 0.48 * zs, C_STONE_DARK)
+		# Creeper: a long strand up the right pillar's outer margin, a shorter
+		# one on the left pillar's inner margin.
+		var vz: float = (hd - 0.019) * zs
+		var right: Array = []
+		for i in range(11):
+			var y: float = -0.86 + 0.135 * float(i)
+			var x: float = 0.718 + (0.005 if i % 2 == 0 else -0.005)
+			right.append(Vector3(x, y, vz))
+		_vine(st, right, 0.026, C_VINE, C_MOSS)
+		var left: Array = []
+		for i in range(6):
+			var y: float = -0.80 + 0.14 * float(i)
+			var x: float = -0.548 + (0.005 if i % 2 == 0 else -0.005)
+			left.append(Vector3(x, y, vz))
+		_vine(st, left, 0.026, C_VINE, C_MOSS)
+		# Leaf spills tucked under the lintel corners.
+		var lz: float = (hd - 0.022) * zs
+		_box(st, Vector3(0.72, 1.12, lz), Vector3(0.07, 0.10, 0.022), C_MOSS)
+		_box(st, Vector3(-0.74, 1.10, lz), Vector3(0.06, 0.08, 0.022), C_VINE)
 
 
 ## The Ancient Door: a sealed stone slab in a carved frame. Stepped plinth,
@@ -182,6 +297,7 @@ func _build_ancient_door(st: SurfaceTool, size: Vector3) -> void:
 	_box(st, Vector3(0, hh - 0.12, 0), Vector3(size.x - 0.14, 0.04, size.z - 0.08), C_STONE_DARK)
 	# Weathering: moss and lichen clumps tucked against the foot courses.
 	_weather_ancient(st, hw, hh, hd)
+	_dress_ancient(st, hw, hh, hd)
 
 
 ## The Moon Gate: a stone portal frame. Stepped plinth, two tall pillars, a
@@ -269,6 +385,7 @@ func _build_moon_gate(st: SurfaceTool, size: Vector3) -> void:
 	_box(st, Vector3(0, 2.10, 0), Vector3(size.x - 0.06, 0.05, size.z - 0.02), C_STONE_DARK)
 	_taper_box(st, Vector3(0, 2.14, 0), Vector3(size.x, 0.12, size.z), 0.93, Vector2.ZERO, C_EDGE)
 	_weather_moon(st, hw, hh, hd)
+	_dress_moon(st, hw, hh, hd)
 
 
 ## The Concord Stone: a standing menhir on a stepped base. Tapered shaft,
@@ -322,12 +439,93 @@ func _build_concord_stone(st: SurfaceTool, size: Vector3) -> void:
 			_box(st, Vector3(side_x * sx + 0.004 * sx, float(y) + 0.02, 0.0), Vector3(0.024, 0.05, 0.05), C_EDGE)
 	# Weathering clumps at the foot.
 	_weather_concord(st, hh, shaft_y, shaft_h, shaft_w, shaft_top)
+	_dress_concord(st, hh, shaft_y, shaft_h, shaft_w, shaft_top)
 
 
 ## Half-width of the tapered menhir shaft at local height y (x==z half-size).
 func _menhir_half_width(y: float, cy: float, h: float, w: float, top_scale: float) -> float:
 	var t: float = clampf((y - (cy - h * 0.5)) / h, 0.0, 1.0)
 	return w * 0.5 * lerpf(1.0, top_scale, t)
+
+
+## Rubble and creeper vines for the Moon Gate (T009 models pass). Every part
+## stays inside the 2.2 x 4.4 x 0.6 m bound: chunks rest on the top step and
+## wedge at the pillar feet, a long creeper climbs each pillar's plain outer
+## margin, two shorter strands climb the inner panel's border, and leaf
+## clumps hang under the lintel corners.
+func _dress_moon(st: SurfaceTool, hw: float, hh: float, hd: float) -> void:
+	for zs in [1.0, -1.0]:
+		# Fallen chunks resting on the top step (top face at y -1.62).
+		_rubble(st, Vector3(-0.42, -1.580, 0.165 * zs), Vector3(0.16, 0.08, 0.08), 0.30 * zs, C_RUBBLE)
+		_rubble(st, Vector3(0.31, -1.585, 0.165 * zs), Vector3(0.12, 0.07, 0.07), -0.52 * zs, C_STONE_DARK)
+		# Wedge stones proud of the pillar feet.
+		for sx in [-1.0, 1.0]:
+			_rubble(st, Vector3(sx * 0.85, -1.38, 0.215 * zs), Vector3(0.18, 0.10, 0.09), 0.35 * sx * zs, C_RUBBLE)
+		# Long creeper up each pillar's plain outer margin (face z 0.24).
+		var vz: float = (hd - 0.048) * zs
+		for sx in [-1.0, 1.0]:
+			var stem: Array = []
+			for i in range(11):
+				var y: float = -1.42 + 0.174 * float(i)
+				var x: float = sx * (1.020 + (0.005 if i % 2 == 0 else -0.005))
+				stem.append(Vector3(x, y, vz))
+			_vine(st, stem, 0.026, C_VINE, C_MOSS)
+		# Shorter creeper strands up the inner panel's raised border (face z 0.19).
+		var pz: float = (hd - 0.098) * zs
+		var border_r: Array = []
+		var border_l: Array = []
+		for i in range(5):
+			border_r.append(Vector3(0.570 + (0.004 if i % 2 == 0 else -0.004), -1.50 + 0.17 * float(i), pz))
+		for i in range(4):
+			border_l.append(Vector3(-0.570 + (0.004 if i % 2 == 0 else -0.004), -1.36 + 0.17 * float(i), pz))
+		_vine(st, border_r, 0.026, C_VINE, C_MOSS)
+		_vine(st, border_l, 0.026, C_VINE, C_MOSS)
+		# Leaf clumps hanging under the lintel corners (lintel face z 0.28).
+		var lz: float = (hd - 0.012) * zs
+		for sx in [-1.0, 1.0]:
+			_box(st, Vector3(sx * 0.95, 1.66, lz), Vector3(0.07, 0.10, 0.020), C_MOSS if sx > 0.0 else C_VINE)
+			_box(st, Vector3(sx * 0.91, 1.61, lz), Vector3(0.05, 0.06, 0.020), C_LICHEN)
+
+
+## Rubble and ivy for the Concord Stone (T009 models pass). Every part stays
+## inside the 0.7 x 2.2 x 0.7 m bound: chips rest on the bottom base ledge or
+## lean on the shaft, and a creeper climbs the front and back faces (stepping
+## out over the carved bands) with a second strand on the +X face.
+func _dress_concord(st: SurfaceTool, hh: float, cy: float, h: float, w: float, top_scale: float) -> void:
+	for zs in [1.0, -1.0]:
+		# Chips resting on the bottom base ledge (top face at y -0.92).
+		_rubble(st, Vector3(-0.295, -0.897, 0.12 * zs), Vector3(0.07, 0.05, 0.08), 0.40 * zs, C_RUBBLE)
+		_rubble(st, Vector3(0.26, -0.895, 0.22 * zs), Vector3(0.08, 0.05, 0.07), -0.50 * zs, C_STONE_DARK)
+		# A larger chip leaning on the shaft below the lower band.
+		_rubble(st, Vector3(-0.255, -0.56, 0.235 * zs), Vector3(0.08, 0.10, 0.07), 0.30 * zs, C_RUBBLE)
+		# Creeper climbing the front/back face, stepping out over the bands.
+		var ys: Array = [-0.84, -0.72, -0.60, -0.48, -0.36, -0.24, -0.12, 0.0, 0.12]
+		var xs: Array = [-0.165, -0.150, -0.160, -0.140, -0.155, -0.135, -0.145, -0.128, -0.132]
+		var pts: Array = []
+		for i in range(ys.size()):
+			var y: float = float(ys[i])
+			var f: float = _menhir_half_width(y, cy, h, w, top_scale)
+			if absf(y + 0.62) < 0.045:
+				f = maxf(f, 0.288)
+			elif absf(y + 0.36) < 0.045:
+				f = maxf(f, 0.263)
+			elif absf(y - 0.26) < 0.045:
+				f = maxf(f, 0.238)
+			pts.append(Vector3(float(xs[i]), y, (f + 0.012) * zs))
+		_vine(st, pts, 0.026, C_VINE, C_MOSS)
+	# Side-face creeper on the +X wall.
+	var side: Array = []
+	for i in range(8):
+		var y: float = -0.60 + 0.10 * float(i)
+		var f: float = _menhir_half_width(y, cy, h, w, top_scale)
+		if absf(y + 0.62) < 0.045:
+			f = maxf(f, 0.288)
+		elif absf(y + 0.36) < 0.045:
+			f = maxf(f, 0.263)
+		elif absf(y - 0.26) < 0.045:
+			f = maxf(f, 0.238)
+		side.append(Vector3(f + 0.012, y, 0.085 - 0.040 * float(i % 2)))
+	_vine(st, side, 0.026, C_VINE, C_MOSS, true)
 
 
 ## Moss and lichen tucked against the Ancient Door's foot and pillar bases.

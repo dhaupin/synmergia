@@ -206,6 +206,61 @@ func _init() -> void:
 		and uniform_names.has("u_macro_tone") and uniform_names.has("u_patch_tone"))
 	_check("shader: anti-tiling adds no sampler slots (WebGL2 bounded)",
 		not shader_src.contains("sampler2D tex_grass[") and not shader_src.contains("sampler2D tex_wide"))
+	# TERRAIN AAA POLISH PASS (terrain lane): four additions that cost no
+	# sampler unit and keep every earlier law intact -- micro-cavity shading,
+	# a regional horizon tone, altitude-keyed cliff strata with seep streaks,
+	# and a grass-weighted meadow hue lean.
+	_check("shader: micro-cavity AO shades crevices from the blended layer height (u_cavity_ao)",
+		shader_src.contains("uniform float u_cavity_ao") \
+			and shader_src.contains("float cavity = clamp((albedo.a - 0.5) * 2.2, -1.0, 1.0);") \
+			and shader_src.contains("albedo.rgb *= 1.0 + cavity * u_cavity_ao * (1.0 - snow_cover_w);"))
+	_check("shader: regional tone field separates far hills and is distance-weighted (u_broad_tone)",
+		shader_src.contains("uniform float u_broad_tone") \
+			and shader_src.contains("float broad = _macro_tone(field_p / (u_tile_meters * 41.3) + vec2(17.9, 2.3));") \
+			and shader_src.contains("float broad_w = mix(0.35, 1.0, far_mix);") \
+			and shader_src.contains("albedo.rgb *= 1.0 + (broad - 0.5) * u_broad_tone * broad_w;"))
+	_check("shader: cliff strata stack on the wall's own altitude with seep streaks (u_strata_alt)",
+		shader_src.contains("uniform float u_strata_alt") \
+			and shader_src.contains("float alt = dot(ppos, wup);") \
+			and shader_src.contains("float alt_band = _macro_tone(vec2(alt * 0.36 + warp * 2.6, ground.x * 0.011 + ground.y * 0.014) + vec2(2.3, 5.9));") \
+			and shader_src.contains("albedo.rgb *= mix(vec3(1.0), vec3(0.82 + 0.34 * ledge_alt), crag * u_strata_alt);") \
+			and shader_src.contains("float seep = _macro_tone(vec2(ground.x * 0.42 + ground.y * 0.35, alt * 0.045) + vec2(9.4, 1.3));") \
+			and shader_src.contains("albedo.rgb *= mix(1.0, 0.84, smoothstep(0.58, 0.86, seep) * crag * u_strata_alt);"))
+	_check("shader: meadow hue lean rides the grass weight and dry/lush patch (u_meadow_lush)",
+		shader_src.contains("uniform float u_meadow_lush") \
+			and shader_src.contains("vec3 meadow_tint = mix(vec3(0.95, 1.05, 0.92), vec3(1.06, 1.00, 0.89), patch);") \
+			and shader_src.contains("albedo.rgb *= mix(vec3(1.0), meadow_tint, w.r * u_meadow_lush * 2.0);"))
+	_check("shader: the polish block stays inside the crag gate (LOW tier pays nothing)",
+		shader_src.contains("if (crag > 0.001) {") \
+			and shader_src.find("float alt = dot(ppos, wup);") > shader_src.find("if (crag > 0.001) {") \
+			and shader_src.find("float alt = dot(ppos, wup);") < shader_src.find("// THE SKIN SATURATION"))
+	_check("shader: parses and exposes the terrain polish uniforms",
+		uniform_names.has("u_cavity_ao") and uniform_names.has("u_broad_tone")
+		and uniform_names.has("u_strata_alt") and uniform_names.has("u_meadow_lush"))
+	# TILE STATISTICS: every regenerated skin keeps its shipped brightness mean
+	# and carries its own large-scale drift (4x4 block contrast of the red
+	# channel) so a 6 m tile repeat stops reading as identical patches; snow
+	# stays calm (low contrast) after the whiteout lesson.
+	var tile_bands: Dictionary = {
+		"grass": ["g", 123.0, 8.0, 5.0], "dirt": ["r", 112.0, 8.0, 3.0],
+		"rock": ["r", 121.0, 10.0, 2.0], "sand": ["r", 174.0, 8.0, 3.2],
+		"litter": ["r", 84.0, 8.0, 2.2], "scree": ["r", 138.0, 8.0, 1.8],
+		"snow": ["g", 207.0, 8.0, 1.5],
+	}
+	for t in skin_slots:
+		var st: Dictionary = _tile_stats(tex_dir + str(t) + ".png")
+		var band: Array = tile_bands[str(t)]
+		var mean_rgb: Vector3 = st.get("mean", Vector3.ZERO)
+		var chan: float = mean_rgb.y if str(band[0]) == "g" else mean_rgb.x
+		_check("tile '%s' keeps its shipped brightness mean (%.0f +/- %.0f, read %.1f)" % [str(t), float(band[1]), float(band[2]), chan],
+			not st.is_empty() and absf(chan - float(band[1])) <= float(band[2]))
+		_check("tile '%s' carries large-scale drift (4x4 block sd %.1f >= %.1f)" % [str(t), float(st.get("block_sd", 0.0)), float(band[3])],
+			not st.is_empty() and float(st.get("block_sd", 0.0)) >= float(band[3]))
+	var snow_st: Dictionary = _tile_stats(tex_dir + "snow.png")
+	var snow_mean: Vector3 = snow_st.get("mean", Vector3.ZERO)
+	_check("snow tile stays calm and cool (block sd %.2f <= 4.5, blue > green > red; mean %.1f/%.1f/%.1f)" % [float(snow_st.get("block_sd", 0.0)), snow_mean.x, snow_mean.y, snow_mean.z],
+		not snow_st.is_empty() and float(snow_st.get("block_sd", 99.0)) <= 4.5
+			and snow_mean.z > snow_mean.y and snow_mean.y > snow_mean.x)
 	_check("clipmap: writes litter/scree weights in UV and the biome tint in CUSTOM0",
 		src.contains("set_uv(Vector2(") and src.contains("set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)")
 		and src.contains("set_custom(0, "))
@@ -244,3 +299,47 @@ func _check(what: String, cond: bool) -> bool:
 
 func _gen() -> GDScript:
 	return load("res://scenes/worlds/terrain_gen.gd")
+
+
+## Sample one terrain tile FROM ITS SOURCE PNG (not the import cache): RGB
+## mean in 0..255 and the red-channel contrast between 4x4 blocks of the tile
+## (the tile's own large-scale drift).
+func _tile_stats(res_path: String) -> Dictionary:
+	var abs_path: String = ProjectSettings.globalize_path(res_path)
+	if not FileAccess.file_exists(abs_path):
+		return {}
+	var img := Image.new()
+	if img.load(abs_path) != OK:
+		return {}
+	var w: int = img.get_width()
+	var h: int = img.get_height()
+	var step: int = 16
+	var sum := Vector3.ZERO
+	var n: int = 0
+	for y in range(0, h, step):
+		for x in range(0, w, step):
+			var c: Color = img.get_pixel(x, y)
+			sum += Vector3(c.r, c.g, c.b) * 255.0
+			n += 1
+	var bi: int = max(1, w / 4)
+	var blocks: Array = []
+	for by in range(4):
+		for bx in range(4):
+			var acc: float = 0.0
+			var cnt: int = 0
+			for y in range(by * bi, min((by + 1) * bi, h), step):
+				for x in range(bx * bi, min((bx + 1) * bi, w), step):
+					acc += img.get_pixel(x, y).r
+					cnt += 1
+			blocks.append(acc / maxf(float(cnt), 1.0))
+	var bm: float = 0.0
+	for b in blocks:
+		bm += float(b)
+	bm /= float(blocks.size())
+	var bv: float = 0.0
+	for b in blocks:
+		bv += (float(b) - bm) * (float(b) - bm)
+	return {
+		"mean": sum / maxf(float(n), 1.0),
+		"block_sd": sqrt(bv / float(blocks.size())) * 255.0,
+	}

@@ -297,3 +297,65 @@ Branch: `feat/T009-SYN-ABE6A-aaa-polish` (base `a59cf1e6`).
   (`Forward(yaw) = north cos(yaw) - east sin(yaw)`).
 - Checks: `test_visitor_walk` 20/0, `test_moon_seat` 18/0, `test_underworld_seat` 22/0,
   `test_body_seat_law` pass; `task_ids.py check` pass; changed GDScript ASCII/tab clean.
+
+
+## Follow-up round 6: AAA terrain, biome, props and marker-model passes (four parallel lanes)
+
+- **Terrain** (`terrain_splat.gdshader`, `scripts/gen_terrain_skins.py`,
+  `data/textures/terrain/*.png`, `test_terrain_splat_skin.gd`): four zero-sampler shader
+  terms -- micro-cavity shading from the blended layer height (`u_cavity_ao`, faded under
+  snow), a distance-weighted ~250 m regional tone field (`u_broad_tone`), altitude-keyed
+  cliff ledges + vertical seep streaks inside the existing crag gate (`u_strata_alt`, so
+  the LOW tier pays nothing), and a grass-weighted meadow dry/lush hue lean
+  (`u_meadow_lush`). Sampler count stays 3 (budget <= 7). The tile generator adds a slow
+  multi-scale zone drift and richer per-skin detail (grass straw/deep-green patches and
+  clover dabs, dirt cracks/dust drifts, rock iron-vs-slate zones, sand ripples, forest
+  twigs, bolder scree variety, gentle snow swell); `gen_terrain_skins.py --check` matches
+  the regenerated tiles. `test_terrain_splat_skin` 105 checks all green,
+  `probe_terrain_uv_frame` PASS.
+- **Biome** (`world_content_{main,moon,underworld}.tres`, the five
+  `data/biomes/biome_underworld_*.tres`, `terrain_gen.gd` builtin fallback colours,
+  `test_biome_bands.gd`): 17 main-world ground palettes separated by hue (deep/shelf/lake/
+  river water, cool sand shore, golden desert/savanna, slate alpine, lichen tundra, deeper
+  greens, blue-green alpine meadow, olive steppe, rust badlands; every pair differs by
+  >= 0.08 in some channel) with grass raised in turf bands and cut in desert/shore/
+  badlands; unbatched detail/tree stay under the web ceiling (max detail 320, max trees
+  170). Moon rows: warm-grey regolith, cool basalt crater, pale warm rim. Underworld rows
+  and the five biome bands get distinct dark/accent palettes and balanced emission (jade
+  crag veins 0.6, aqua mycelium 0.85, luminous odd grasses 0.75; grove and stalagmites
+  stay unlit per lore). `test_biome_bands` 26/0, `probe_biome_skin` 37/37,
+  `test_ground_provider` pass, `test_world_biome_records` 24/0, `test_biome_sites` 80/0,
+  `test_biome_reachability` pass, `test_swamp_biome` 20/20, `probe_conjured_ground` 29 pass.
+- **Props** (`prop_layer.gd`, `foliage_wind.gdshader`, `test_foliage_look.gd`): the near
+  shrub is a 5-lobe shaded cluster inside the old unit ball (same MultiMesh batch, same
+  `detail_seat_radial` seat); species bark gets a cached procedural grain + normal
+  NoiseTexture2D in triplanar mapping around the species colour; canopy/shrub lobes carry
+  height + sun-side volume shade (crown ~0.99 vs skirt ~0.71 luminance); per-stone rock
+  colour drifts around the biome hue (92 distinct colours over 96 stones); rock meshes
+  gain angular ridge facets inside the bounded envelope; foliage tips get a small gloss
+  lift (roughness 0.84x, specular 1.6x). `test_foliage_look` 36/0 (10 new legs),
+  `test_prop_flora_read` 27/0, `test_prop_flora_round10` 22/0,
+  `test_prop_ground_agreement` pass, `test_prop_batch` pass.
+- **Models** (`tools/gen_marker_models.gd`, `data/models/markers/*.glb`): the three spawn
+  markers gain fallen rubble on the steps, wedge stones at the pillar feet, and stepped
+  creepers with alternating leaf pairs that hug the pillars/faces and spill under the
+  lintel. A build gate keeps every mesh AABB inside the authored box (1.6x2.8x0.5,
+  2.2x4.4x0.6, 0.7x2.12x0.7) with vertex colours present; the generator is deterministic
+  (same sha256 on two runs); verts 3,736->5,272, 5,592->8,232, 1,848->2,952. Node names,
+  colliders, seats and ids unchanged. `test_marker_night_floor` pass,
+  `probe_spawn_dressing` pass.
+- **Integration**: one central `godot --headless --import` after the lanes finished; web
+  PCK repacked (`web/game.pck.hash` d69529bd...). Post-import checks: `test_parse_check`
+  1371 compiled / 0 broken, `test_terrain_splat_skin` 105 green, `test_biome_bands` 26/0,
+  `probe_biome_skin` 37/37, `test_foliage_look` 36/0, `test_prop_flora_read` 27/0,
+  `test_prop_ground_agreement` pass, `test_prop_batch` pass, `test_marker_night_floor`
+  pass, `probe_spawn_dressing` pass, `probe_prop_density` 4/0, `test_prop_biome_dress`
+  31/0, `test_moon_seat` 18/0, `test_underworld_seat` 22/0, `test_visitor_walk` 20/0.
+- **Preview check (Freebuff Browser panel, web build)**: the new PCK was fetched by its
+  new hash and the boot journey menu -> login -> continue offline -> lobby -> Human
+  Warrior -> enter world succeeded; the browser console shows no shader or script errors
+  (only the expected offline-service connection refusals). Spawn frame
+  `game/captures/agent/web_aaa_03_spawn.png` (and zoom crops): deep-green meadow with blade
+  strokes and clover dabs, a multi-lobe tree, layered horizon. The cloud preview runs at
+  about 1.6 fps under software WebGL, so a long walk could not be driven there; terrain
+  traversal stays covered by `test_visitor_walk` and the headless suite.

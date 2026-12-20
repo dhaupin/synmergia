@@ -119,8 +119,11 @@ void fragment() {
 	vec3 meadow = far_fade_tint.rgb * (0.78 + 0.35 * COLOR.g);
 	col = mix(col, meadow, clamp(v_far_fade, 0.0, 1.0));
 	ALBEDO = col;
-	ROUGHNESS = roughness;
-	SPECULAR = specular;
+	// Leaves and blades catch a little more gloss at the tip than at the
+	// root (the same root-to-tip law as the colour), so a sunlit clump reads
+	// as living foliage instead of matte paper.
+	ROUGHNESS = mix(roughness, roughness * 0.84, tip);
+	SPECULAR = mix(specular, specular * 1.6, tip);
 	// Leaves and blades pass a little warm light at the tips when back-lit.
 	BACKLIGHT = col * translucency * 0.45;
 }
