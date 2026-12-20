@@ -26,18 +26,17 @@ compress_one() {
 		echo "skip (already meshopt): $file"
 		return 0
 	fi
-	# The sidecar is named from the input's stem, so the intermediate MUST be
-	# <stem>.opt.glb: gltf-pipeline then finds <stem>.opt.bin next to it.
+	# optimize() writes ONE self-contained GLB: buffer AND textures embedded.
+	# No gltf-pipeline pass: re-embedding a self-contained GLB is what produced
+	# valid=false in Godot's import (the blacksmith's optimize-only output
+	# imports clean, .scn 22847; the player's optimize-only output imports
+	# clean too, .scn 55200, 797.96 -> 161.28 KB).
 	tmp="${file%.glb}.opt.glb"
 	before=$(wc -c < "$file")
-	# Step 1: lossless weld/prune/dedup + WebP textures (Godot imports both).
 	$CLI optimize "$file" "$tmp" --compress false --texture-compress webp >/dev/null
-	# Step 2: re-pack as ONE self-contained GLB. optimize() leaves the binary
-	# as an external .bin sidecar, and Godot answers "Binary file not found"
-	# for a GLB whose sidecar is missing; gltf-pipeline embeds it.
-	npx --yes gltf-pipeline -i "$tmp" -o "$file" >/dev/null 2>&1
-	after=$(wc -c < "$file")
-	rm -f "$tmp" "${tmp%.glb}.bin" "$file.meshopt.bin"
+	after=$(wc -c < "$tmp")
+	mv "$tmp" "$file"
+	rm -f "${file%.glb}.opt.bin" "$file.meshopt.bin"
 	printf '%s: %s -> %s bytes\n' "$file" "$before" "$after"
 }
 
