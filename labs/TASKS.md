@@ -10932,3 +10932,21 @@ Task key: T035-SYN-59A2M
 5. **THE NEXT CUT** named in T011's plan: the near chunk's 12 individual
    `MeshInstance3D` (Limbs / `@MeshInstance3D@`) are the only unbatched
    draw family; a batch or family LOD is the first candidate.
+
+## 2026-12-20 -- T036-SYN-0S02T: the 23 per-instance builders stay; the terrain lane decides
+
+Task key: T036-SYN-0S02T
+
+1. **REVERTED.** T036 deleted 23 per-instance detail builders as dead code.
+   Owner call: they are work STARTED but not hooked up yet, so the terrain
+   lane owns the decision. Reverted (`97a5b03` reverts `1cd32b3`,
+   `ac10e3e` reverts `fd5a8fe`); `prop_layer.gd` is back to its 23 builders
+   and 26 materials, and the flora gates are green again.
+2. **THE FINDING THE REVERT KEEPS.** 21 of the 23 are reachable only from
+   `_build_detail` -> `_build_instance`'s `FAMILY_DETAIL` case, which
+   `_build_chunk` never sends (it routes details to `_build_detail_batch`).
+   2 (`_build_berry`, `_build_tallgrass`) have a live test caller
+   (`test_prop_flora_round10` F2c). So the per-instance path is a second
+   copy of the batch flora law with one test caller.
+3. **THE ISSUE.** Filed on the terrain lane with the 23 names, the routing
+   evidence, and the other dead/unfinished terrain/UX code found this round.
