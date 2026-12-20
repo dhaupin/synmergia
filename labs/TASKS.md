@@ -10665,3 +10665,26 @@ Task key: T019-SYN-N7FDR
    late-compiled file no longer false-reds on a bare autoload identifier.
 3. **THE NEXT.** The grass-carpet cache and the HUD settings door can be
    re-landed; then the `phase2_world` populated-boot profile.
+
+## 2026-12-20 -- T021-SYN-TDRKZ: AAA UI pass for Bank, World Map, Market, Guild, Party
+
+Task key: T021-SYN-TDRKZ
+
+1. **PANELS CAPTURED AT 1280x720.** Checked Bank (near the Village Banker),
+   Market, World Map, Guild Management and Party. Bank, Market, Guild and Party
+   were clean; captures are in untracked `artifacts/ui_pass_round123/`.
+2. **WORLD MAP.** Hid the chat dock while the full screen map is open and put
+   it back on close, since it lives on the higher MenuManager layer and drew
+   over the map. Kept map pin labels above the Zone pill so they are not
+   half-clipped behind it.
+3. **BANK GATE TOAST.** The toast law now falls back to a right-edge column
+   dropped below blocking HUD panels (minimap and buff bar), so "Find a banker
+   to access the vault." no longer lands over the Combat Log header.
+4. **INVENTORY DOCK GUARD.** The Hero plate yield now applies only when 280 px
+   remain below the plate, fixing the 800x450 bag overlap on the self frame.
+
+Checks: `test_world_map_panel`, `test_world_map`, `test_map_tracking_and_regions`,
+`test_toast_band`, `test_toast_viewport`, `test_notification_toast`,
+`test_parse_check` pass; `test_chrome_no_overlap` (123 passed) and
+`test_inventory_readout` (41 passed) pass when run directly.
+Report: [`labs/reports/T021_SYN_TDRKZ_AAA_UI_PASS.md`](./reports/T021_SYN_TDRKZ_AAA_UI_PASS.md).

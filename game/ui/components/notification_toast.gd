@@ -674,6 +674,15 @@ static func _wide_column(viewport: Vector2, keep_out: Array, centre: Rect2,
 	right = _drop_below(right, keep_out)
 	if _band_ok(right, keep_out, centre, viewport, card_h):
 		return right
+	# Last chance on the right: a full column at the frame edge dropped BELOW
+	# the panels that block it. On a 1280x720 HUD the minimap and buff bar leave
+	# only a sliver beside the centre, so without this the ladder fell to the
+	# left column and covered the Combat Log header.
+	var below := Rect2(maxf(STACK_EDGE, viewport.x - STACK_EDGE - width), top,
+		width, maxf(0.0, limit - top))
+	below = _drop_below(below, keep_out)
+	if _band_ok(below, keep_out, centre, viewport, card_h):
+		return below
 	return Rect2()
 
 

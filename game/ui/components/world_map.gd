@@ -509,6 +509,9 @@ const LABEL_CELL_PX: float = 14.0
 const BAR_FOOT_OFFSET: float = 88.0
 const LABEL_BAR_GAP: float = 6.0
 const LABEL_FRAME_PAD: float = 4.0
+## The Zone pill band above the bottom bar (offset_top -128, offset_bottom
+## -98). Pin labels stay above its top edge instead of peeking out below it.
+const ZONE_PILL_TOP_OFFSET: float = 128.0
 
 
 ## A dot/label that actually DRAWS: the old marker was a bare Control
@@ -600,6 +603,7 @@ func expand_to_fullscreen() -> void:
 	_refresh_waypoint_list()
 	_register_with_menu_manager(true)
 	_set_touch_hud_yield(true)
+	_set_chat_yield(true)
 	show()
 
 
@@ -607,6 +611,7 @@ func minimize_to_minimap() -> void:
 	_set_minimap_mode()
 	_register_with_menu_manager(false)
 	_set_touch_hud_yield(false)
+	_set_chat_yield(false)
 	hide()
 
 
@@ -1309,8 +1314,11 @@ func _declutter_labels() -> void:
 		if sz.x <= 0.0 or sz.y <= 0.0:
 			sz = lbl.size
 		var base_x: float = clampf(marker.position.x + lbl.position.x, LABEL_FRAME_PAD, maxf(LABEL_FRAME_PAD, vp.x - sz.x - LABEL_FRAME_PAD))
-		# Keep the label above the bottom control bar, not behind it.
-		var floor_y: float = maxf(LABEL_FRAME_PAD, vp.y - BAR_FOOT_OFFSET - LABEL_BAR_GAP - sz.y)
+		# Keep the label above the bottom control bar and the Zone pill, not
+		# half-clipped behind either of them.
+		var zone_floor: float = vp.y - ZONE_PILL_TOP_OFFSET - LABEL_FRAME_PAD - sz.y
+		var bar_floor: float = vp.y - BAR_FOOT_OFFSET - LABEL_BAR_GAP - sz.y
+		var floor_y: float = maxf(LABEL_FRAME_PAD, minf(bar_floor, zone_floor))
 		var start_y: float = clampf(marker.position.y + lbl.position.y, LABEL_FRAME_PAD, floor_y)
 		# One pitch per label: step by the label's own height, not 13 px, so
 		# two stacked labels never overlap by a few pixels.
@@ -2420,6 +2428,32 @@ func _set_touch_hud_yield(yield_now: bool) -> void:
 	var im = (ml as SceneTree).root.get_node_or_null("InputManager")
 	if im != null and im.has_method("set_touch_hud_panels_open"):
 		im.set_touch_hud_panels_open(yield_now)
+
+
+## The chat dock lives on the MenuManager CanvasLayer above this map, so the
+## backdrop alone cannot hide it: fold it away while the full map is up and
+## put it back exactly as it was when the map closes.
+var _chat_hidden_by_map: bool = false
+var _chat_was_visible: bool = true
+
+func _set_chat_yield(yield_now: bool) -> void:
+	var script = load("res://ui/components/menu_manager.gd")
+	if script == null or not ("instance" in script):
+		return
+	var mm = script.instance
+	if mm == null or not is_instance_valid(mm):
+		return
+	var chat := mm.get_node_or_null("ChatUI") as CanvasItem
+	if chat == null:
+		return
+	if yield_now:
+		if not _chat_hidden_by_map:
+			_chat_was_visible = chat.visible
+			_chat_hidden_by_map = true
+		chat.visible = false
+	elif _chat_hidden_by_map:
+		chat.visible = _chat_was_visible
+		_chat_hidden_by_map = false
 
 
 func _on_close_pressed() -> void:

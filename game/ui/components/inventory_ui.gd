@@ -267,7 +267,8 @@ func _dock_panel(panel: PanelContainer) -> void:
 			var plate_rect: Rect2 = plate.get_global_rect()
 			if plate_rect.size.x > 0.0 and plate_rect.size.y > 0.0 \
 					and rect.position.y < plate_rect.end.y + DOCK_MARGIN \
-					and plate_rect.end.x > rect.position.x and plate_rect.position.x < rect.end.x:
+					and plate_rect.end.x > rect.position.x and plate_rect.position.x < rect.end.x \
+					and rect.end.y - (plate_rect.end.y + DOCK_MARGIN) >= 280.0:
 				var new_top: float = plate_rect.end.y + DOCK_MARGIN
 				var new_h: float = maxf(BAG_MIN_H, rect.end.y - new_top)
 				rect = Rect2(Vector2(rect.position.x, new_top), Vector2(rect.size.x, new_h))
