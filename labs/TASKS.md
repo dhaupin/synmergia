@@ -10353,3 +10353,92 @@ Receipts + report: `artifacts/look/T005_SYN_JBNXV_*.png`,
    missing input refused, non-PNG refused, input lands on the branch,
    conflicting content refused, staged file seen by the runner, input not
    copied back as artifact). Notebook queue markdown updated.
+
+## 2026-12-20 -- T006-SYN-91QHM: the CI world-test failures and the zone-call-site fix
+
+Task key: T006-SYN-91QHM
+
+1. **THE ZONE-CALL-SITE GATE IS GREEN AGAIN.** The T004 `go_to` added two
+   `get_zone` call sites (`agent_driver.gd:1343/1346`, `_verb_go_to`) that the
+   judgement list did not name, and the minimap's `set_zone_id` judgement went
+   stale when the lookup moved into `_zone_record`. The minimap now uses the
+   static `get_zone` calls; `scripts/zone_call_sites.txt` names
+   `agent_driver _verb_go_to zone_id zone-only` and
+   `minimap _zone_record zone_id display-only`, and the stale
+   `set_zone_id clean` row is gone. `test_zone_call_sites` passes.
+2. **THE REMAINING CI FAILURES ARE THE WORLD ROUND 15 CONTENT.** The #324
+   Godot groups failed on the world, not on T005:
+   - `test_zone_stand_points`: five placeless biome zones
+     (`zone_biome_savanna_totem`, `zone_biome_badlands_arch`,
+     `zone_biome_taiga_stela`, `zone_biome_tundra_cairn`,
+     `zone_biome_jungle_shrine`) author `zone_center = 0`, `bind_point = 0`,
+     `spawn_points = []`;
+   - `test_horde_configs`: "boss XP landed on the player";
+   - `test_sundered_sea_swim`: "re-streaming a bed keeps the same nodes";
+   - `probe_world_perf`: P2 built 0 chunks, P5 0 MultiMesh batches.
+   These belong to the terrain/biomes lane (the five zones, the horde config,
+   the sea bed) and the performance lane (the world probe); issues are filed
+   for the `cairn` branch.
+3. **THE CI STATE.** `Task Keys`, `Docs Link Gate`, `Web Lockfile Guard`,
+   `Web PCK & Validation CI`, `Docs` and `Sync staging to main` are green; the
+   Godot groups are the only reds. `probe_world_perf` should not be a CI
+   `--all` gate; it belongs to the perf lane.
+4. **THE FIXES ARE ON `cairn`.** The `minimap.gd` static calls and the
+   `zone_call_sites.txt` rows are the code fix; the world content and the perf
+   probe are filed for the other lanes.
+
+## 2026-12-20b -- T007-SYN-PSR1K: fix the round-15 world CI gates
+
+Task key: T007-SYN-PSR1K
+
+1. **FIVE BIOME ZONES AUTHOR A SEAT.** `zone_biome_badlands_arch`,
+   `zone_biome_jungle_shrine`, `zone_biome_savanna_totem`,
+   `zone_biome_taiga_stela` and `zone_biome_tundra_cairn` wrote the default
+   `bind_point = Vector3(0, 0, 0)` and `spawn_points = []`, so
+   `test_zone_stand_points` named all five placeless. Each now authors
+   `bind_point = Vector3(0, 0, 8)` and spawn points `(12, 0, 8)` / `(-12, 0, 8)`
+   in the zone's own tangent frame; `src/data/godot_data.json` carries the
+   same five records. The gate reads 28 passed, 0 failed (was 25/3).
+2. **THE HORDE XP LEG COUNTED LEVEL-UPS WRONG.** `add_experience` subtracts
+   each level's cost, so the boss payout that levelled the test hero 3 -> 6
+   left `player.experience` 687 below its pre-kill value even though 10000 XP
+   landed. `test_horde_configs` now counts the cleared level costs back in and
+   asserts the payout landed (total +10000, reward 10000); the game code was
+   already correct. 72 passed, 0 failed (was 71/1).
+3. **THE SEA RE-STREAM LEG PUMPED A FIXED COUNT.** The stream build is
+   time-sliced by `DRIFT_SLICE_MS`; at update 90 a slow runner had built 2 of
+   the 3 shelf beds, so the second loop discovered the third bed's kelp nodes.
+   `test_sundered_sea_swim` now drains each bed's stream and checks 3 plants
+   per shelf/trench bed across the catalog: 57 checks, 0 failed.
+4. **THE PERF PROBE TIMED THE ABSENCE OF A CHUNK.** `probe_world_perf` P2
+   ran 40 updates and got 0 chunks / 0 batches on the loaded CI runner. P2
+   now pumps (bounded 1200 updates) until the first chunk lands (32 updates
+   locally); wall-clock numbers stay `[info]`. All checks pass. The CI `--all`
+   split (T006) is untouched.
+
+Checks: the four gates above, plus `test_biome_sites`,
+`test_biome_reachability`, `test_zone_geometry`, `test_first_hour`,
+`test_content_ref_integrity`, `test_data_naming_lint`, `test_region_pins`
+and `probe_prop_layer` (8 passed, 0 failed). `python3 scripts/task_ids.py check`
+ok. Report: [`labs/reports/T007_SYN_PSR1K_CAIRN_CI_WORLD_FIXES.md`](./reports/T007_SYN_PSR1K_CAIRN_CI_WORLD_FIXES.md).
+
+## 2026-12-20c -- T008-SYN-NTYW4: deterministic data sync ordering
+
+Task key: T008-SYN-NTYW4
+
+1. **THE DATA SYNC CHECK WAS FILESYSTEM-ORDER DEPENDENT.** `bun
+   scripts/sync_godot_data.ts --check` failed on a clean `cairn` tree with 54
+   categories of ordering-only drift: `fs.readdirSync` returns entries in
+   filesystem order while `src/data/godot_data.json` stores records and vocab
+   in insertion order. `buildVocab()` now sorts the schema files and
+   `scanDir()` sorts directory entries before walking them, so every machine
+   produces the same mirror bytes.
+2. **NO MIRROR CONTENT CHANGED.** After the sort, the regenerated mirror is
+   byte-identical to the checked-in file except `lastSyncedAt` (ignored by the
+   check), so `src/data/godot_data.json` stays at HEAD. The check now exits 0:
+   `the web mirror is current (58 categories)`.
+3. **PROOF OF ORDER INDEPENDENCE.** Running the sync in two temporary trees
+   with `fs.readdirSync` returning normal and reversed entry order produced
+   byte-identical JSON except `lastSyncedAt`.
+
+Report: [`labs/reports/T008_SYN_NTYW4_DETERMINISTIC_DATA_SYNC.md`](./reports/T008_SYN_NTYW4_DETERMINISTIC_DATA_SYNC.md).
