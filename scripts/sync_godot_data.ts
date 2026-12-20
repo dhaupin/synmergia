@@ -243,7 +243,9 @@ export function buildVocab(): GodotVocab {
 
   let files: string[] = [];
   try {
-    files = fs.readdirSync(schemaDir).filter((f) => f.endsWith('.gd'));
+    // Directory entry order is filesystem-dependent. Sort so the vocab order
+    // (and therefore the mirror) is identical on every machine.
+    files = fs.readdirSync(schemaDir).filter((f) => f.endsWith('.gd')).sort();
   } catch {
     files = [];
   }
@@ -277,7 +279,10 @@ export function buildVocab(): GodotVocab {
 function scanDir(dir: string): string[] {
   let results: string[] = [];
   if (!fs.existsSync(dir)) return results;
-  const list = fs.readdirSync(dir);
+  // Sort the entries: fs.readdirSync order differs between filesystems, and
+  // the mirror stores records in insertion order. Without this, --check
+  // reported ordering-only drift on a clean tree.
+  const list = fs.readdirSync(dir).sort();
   for (const file of list) {
     const fullPath = path.join(dir, file);
     const stat = fs.statSync(fullPath);
