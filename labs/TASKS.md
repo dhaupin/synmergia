@@ -10985,9 +10985,9 @@ Checks: `test_parse_check`, `test_shop_report_panel` (68),
 `artifacts/ui_pass_round126/`.
 Report: [`labs/reports/T037_SYN_CEF1Q_AAA_UI_PASS.md`](./reports/T037_SYN_CEF1Q_AAA_UI_PASS.md).
 
-## 2026-12-20 -- T036-SYN-0S02T: the 23 per-instance builders stay; the terrain lane decides
+## 2026-12-20 -- T038-SYN-0K1ZT: the 23 per-instance builders stay; the terrain lane decides
 
-Task key: T036-SYN-0S02T
+Task key: T038-SYN-0K1ZT
 
 1. **REVERTED.** T036 deleted 23 per-instance detail builders as dead code.
    Owner call: they are work STARTED but not hooked up yet, so the terrain
