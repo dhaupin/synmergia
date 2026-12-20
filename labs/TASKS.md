@@ -10700,5 +10700,39 @@ Task key: T020-SYN-15Y4K
 2. **THE MEASUREMENT.** `test_parse_check` passes with the grass cache
    re-applied up to the reload step (the remaining 36 is the reload table's
    limit, tracked in #338).
-3. **THE NEXT.** The shared `_chunk_nodes` cache; then the `phase2_world`
-   populated-boot profile.
+3. **THE NEXT.** The shared `_chunk_nodes` cache; then the `phase2_world` populated-boot profile.
+
+## 2026-12-20 -- T023-SYN-YBX7P: AAA UI pass for World Map, Bank, Market, Guild and Party at 1280x720
+
+Task key: T023-SYN-YBX7P
+
+1. **PANELS AND WEAK STATES CAPTURED AT 1280x720.** Checked Market listings,
+   Bank Account and Guild tabs, Guild Create/Settings/Members/Invites and
+   Invite dialogs, Party Invite dialog and populated state, and World Map in
+   globe, flat 1.0x and flat zoom views. Captures are in the untracked
+   `artifacts/ui_pass_round124/`.
+2. **WORLD MAP.** The Zone pill now seeds from the local body's live zone on
+   open, so it shows `Haven`, not `Zone`. `_declutter_labels` reserves pin
+   dots, keeps labels clear of the title/hint band and the waypoint panel,
+   tries a column right of the panel, and hides a label with no clear spot.
+   Labels fan and the lone-pin offset still hold; keep-outs apply only on the
+   full-screen map.
+3. **BANK.** `_on_open` refreshes tab locks, so the Guild tab enables after
+   guild creation and falls back to Personal when guild access is gone.
+   `GuildService.create_guild` now calls `VaultService.init_guild_vault`, so
+   the Guild tab shows an empty 0/200 vault instead of "No vault is open on
+   this tab." Account and Guild empty lines drop `The ` to fit at 1280 and
+   keep the "Use Deposit to store items from your bag." sentence.
+4. **MARKET.** Seller column minimum width is 120 px, so `by offline_295548`
+   reads whole.
+5. **GUILD SETTINGS FOCUS.** `InteractionModal.close_modal` restores focus
+   only to a visible enabled control, so the disabled Create Guild button no
+   longer keeps a yellow focus ring after guild creation.
+
+Checks: `test_parse_check`, `test_world_map_panel` (43), `test_world_map`
+(19), `test_world_map_globe_controls` (40), `test_map_tracking_and_regions`
+(62), `test_market_panel` (30), `test_bank_pane` (36),
+`test_interaction_modal` (35), `test_guild_panel` (38),
+`test_party_panel` (42), `test_crafting_trade_pass13` (67) and
+`test_economy_vault_refusal` (28) pass.
+Report: [`labs/reports/T023_SYN_YBX7P_AAA_UI_PASS.md`](./reports/T023_SYN_YBX7P_AAA_UI_PASS.md).

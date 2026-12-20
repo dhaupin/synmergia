@@ -209,12 +209,39 @@ func _bind_zone_signals() -> void:
 func _on_zone_loaded(zone_data) -> void:
 	sync_landmark_markers()
 	if zone_data:
-		var zone_name: String = str(zone_data.display_name) if "display_name" in zone_data else "Zone"
-		var zone_id: String = str(zone_data.id) if "id" in zone_data else ""
-		var territory_service := _territory_service()
-		if territory_service and zone_id != "":
-			zone_name = territory_service.zone_label(zone_id, zone_name)
-		set_zone_name(zone_name)
+		_apply_zone_record(zone_data)
+
+
+## Paint one zone record on the pill: the territory service may rename the
+## zone, so both the signal path and the open-time seed read it here.
+func _apply_zone_record(zone_data) -> void:
+	if zone_data == null:
+		return
+	var zone_name: String = str(zone_data.display_name) if "display_name" in zone_data else "Zone"
+	var zone_id: String = str(zone_data.id) if "id" in zone_data else ""
+	var territory_service := _territory_service()
+	if territory_service and zone_id != "":
+		zone_name = territory_service.zone_label(zone_id, zone_name)
+	set_zone_name(zone_name)
+
+
+## Zone registration can run before the HUD builds this pane, so the map seed
+## reads the local body's live zone when it opens instead of waiting for a
+## zone_loaded signal that already passed. The pill stays "Zone" otherwise.
+func _seed_zone_from_body() -> void:
+	var ml := Engine.get_main_loop()
+	if ml == null or not (ml is SceneTree):
+		return
+	var pm: Node = (ml as SceneTree).root.get_node_or_null(NodePath("PlayerManager"))
+	var zm := _zone_manager()
+	if pm == null or zm == null or not zm.has_method("get_entity_zone"):
+		return
+	var body: Variant = pm.get("local_player")
+	if body == null or not is_instance_valid(body):
+		return
+	var zone_data: Variant = zm.call("get_entity_zone", body)
+	if zone_data != null:
+		_apply_zone_record(zone_data)
 
 
 func _territory_service() -> Node:
@@ -599,6 +626,7 @@ func expand_to_fullscreen() -> void:
 	_set_fullmap_mode()
 	_ensure_camera()
 	_ensure_chart()
+	_seed_zone_from_body()
 	_refresh_views()
 	_refresh_waypoint_list()
 	_register_with_menu_manager(true)
@@ -1272,7 +1300,14 @@ func _declutter_labels() -> void:
 		if marker == null or not is_instance_valid(marker) or not marker.visible:
 			continue
 		var lbl: Label = marker.get_node_or_null("MarkerLabel") as Label
-		if lbl == null or not lbl.visible:
+		if lbl == null:
+			continue
+		# A label hidden by a crowded pass returns next time the pins move
+		# (zoom, drag, panel toggle) so it can try for a clear spot again.
+		if lbl.has_meta("declutter_hidden"):
+			lbl.visible = true
+			lbl.remove_meta("declutter_hidden")
+		if not lbl.visible:
 			continue
 		var cell := "%d:%d" % [int(round(marker.position.x / LABEL_CELL_PX)),
 			int(round(marker.position.y / LABEL_CELL_PX))]
@@ -1286,13 +1321,45 @@ func _declutter_labels() -> void:
 		for i in range(rows.size()):
 			var lbl: Label = rows[i]["label"]
 			lbl.position = Vector2(LABEL_BASE.x, LABEL_BASE.y + LABEL_STEP_PX * float(i))
-	# Second pass: pins near the frame edge used to pile their labels on the
-	# same row and clip off the top/bottom. Keep every label inside the frame
-	# and push it down one step when it intersects an already placed label.
+	# Second pass: keep every label inside the frame, clear of the pin dots,
+	# the title/hint band and the waypoint panel, and off every label placed
+	# before it. The search tries a nearby column of spots so a label stays
+	# near its pin; a label with no clear spot hides instead of drawing on
+	# top of another label.
 	var vp: Vector2 = get_viewport_rect().size
 	if vp.x <= 0.0 or vp.y <= 0.0:
 		return
 	var placed: Array = []
+	for entity_id in _entity_markers.keys():
+		var data: Dictionary = _entity_markers[entity_id]
+		var marker: Panel = data.get("marker")
+		if marker == null or not is_instance_valid(marker) or not marker.visible:
+			continue
+		var dot: Vector2 = marker.custom_minimum_size
+		if dot.x <= 0.0 or dot.y <= 0.0:
+			dot = marker.size
+		if dot.x <= 0.0 or dot.y <= 0.0:
+			dot = Vector2(8, 8)
+		placed.append(Rect2(marker.position - Vector2(1, 1), dot + Vector2(2, 2)))
+	# UI keep-outs only exist on the real full-screen surface: a bare probe
+	# that shows the pane without seating it at full size has no title/hint
+	# or panel drawn over its tiny marker field.
+	var full_map: bool = _controls != null and _controls.visible \
+		and size.x >= 640.0 and size.y >= 360.0
+	var ui_keepouts: Array = []
+	if full_map:
+		for ctrl_name in ["MapTitle", "MapHint", "ChartStatus"]:
+			var ctrl := _controls.get_node_or_null(NodePath(str(ctrl_name))) as Control
+			if ctrl != null and ctrl.visible and ctrl.size.x > 0.0 and ctrl.size.y > 0.0:
+				ui_keepouts.append(Rect2(ctrl.position, ctrl.size).grow(4.0))
+	var has_panel: bool = full_map and _waypoint_panel != null and is_instance_valid(_waypoint_panel) \
+		and _waypoint_panel.visible
+	var panel_rect := Rect2()
+	if has_panel:
+		panel_rect = Rect2(
+			Vector2(_waypoint_panel.offset_left, _waypoint_panel.offset_top),
+			Vector2(_waypoint_panel.offset_right - _waypoint_panel.offset_left,
+				_waypoint_panel.offset_bottom - _waypoint_panel.offset_top)).grow(4.0)
 	var ids: Array = _entity_markers.keys()
 	ids.sort_custom(func(a, b): return str(a) < str(b))
 	for entity_id in ids:
@@ -1313,7 +1380,8 @@ func _declutter_labels() -> void:
 			sz = Vector2(maxf(sz.x, measured.x), maxf(sz.y, measured.y + 4.0))
 		if sz.x <= 0.0 or sz.y <= 0.0:
 			sz = lbl.size
-		var base_x: float = clampf(marker.position.x + lbl.position.x, LABEL_FRAME_PAD, maxf(LABEL_FRAME_PAD, vp.x - sz.x - LABEL_FRAME_PAD))
+		var max_x: float = maxf(LABEL_FRAME_PAD, vp.x - sz.x - LABEL_FRAME_PAD)
+		var base_x: float = clampf(marker.position.x + lbl.position.x, LABEL_FRAME_PAD, max_x)
 		# Keep the label above the bottom control bar and the Zone pill, not
 		# half-clipped behind either of them.
 		var zone_floor: float = vp.y - ZONE_PILL_TOP_OFFSET - LABEL_FRAME_PAD - sz.y
@@ -1323,9 +1391,15 @@ func _declutter_labels() -> void:
 		# One pitch per label: step by the label's own height, not 13 px, so
 		# two stacked labels never overlap by a few pixels.
 		var pitch: float = maxf(LABEL_STEP_PX, sz.y + 2.0)
+		var x_options: Array = [base_x]
+		if has_panel:
+			var panel_x: float = panel_rect.end.x + LABEL_FRAME_PAD
+			if panel_x > base_x and panel_x <= max_x:
+				x_options.append(panel_x)
+		var chosen_x: float = base_x
 		var chosen_y: float = start_y
 		var found := false
-		for k in range(16):
+		for k in range(8):
 			var cands: Array = [start_y]
 			if k > 0:
 				cands = [start_y + pitch * float(k), start_y - pitch * float(k)]
@@ -1333,23 +1407,37 @@ func _declutter_labels() -> void:
 				var cy: float = float(cand_y)
 				if cy < LABEL_FRAME_PAD or cy > floor_y:
 					continue
-				var rect := Rect2(Vector2(base_x, cy), sz)
-				var hit := false
-				for other in placed:
-					var other_rect: Rect2 = other
-					if rect.intersects(other_rect):
-						hit = true
+				for cand_x in x_options:
+					var rect := Rect2(Vector2(float(cand_x), cy), sz)
+					if has_panel and rect.intersects(panel_rect):
+						continue
+					var hit := false
+					for other in placed:
+						var other_rect: Rect2 = other
+						if rect.intersects(other_rect):
+							hit = true
+							break
+					if not hit:
+						for keepout in ui_keepouts:
+							var keep_rect: Rect2 = keepout
+							if rect.intersects(keep_rect):
+								hit = true
+								break
+					if not hit:
+						chosen_x = float(cand_x)
+						chosen_y = cy
+						placed.append(rect)
+						found = true
 						break
-				if not hit:
-					chosen_y = cy
-					placed.append(rect)
-					found = true
+				if found:
 					break
 			if found:
 				break
 		if not found:
-			placed.append(Rect2(Vector2(base_x, start_y), sz))
-		lbl.position = Vector2(base_x, chosen_y) - marker.position
+			lbl.visible = false
+			lbl.set_meta("declutter_hidden", true)
+			continue
+		lbl.position = Vector2(chosen_x, chosen_y) - marker.position
 
 
 ## One focusable proxy per VISIBLE pin (never the player dot): the drawn
@@ -1541,6 +1629,9 @@ func _toggle_waypoint_panel() -> void:
 		_waypoint_btn.set_pressed_no_signal(_waypoint_panel.visible)
 	if _waypoint_panel.visible:
 		_refresh_waypoint_list()
+	# The panel is a label keep-out: showing or hiding it changes which spots
+	# are clear, so re-place the labels now instead of waiting for a pan.
+	_declutter_labels()
 
 
 ## ============================================================================

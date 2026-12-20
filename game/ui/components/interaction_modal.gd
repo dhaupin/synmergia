@@ -433,8 +433,15 @@ func close_modal() -> void:
 		if _registered_with.has_method("pop_interaction"):
 			_registered_with.pop_interaction(self)
 	# Focus goes back where it came from: closing a dialog must not dump a
-	# keyboard user at the top of the screen.
-	if _focus_return != null and is_instance_valid(_focus_return) and _focus_return.is_inside_tree():
+	# keyboard user at the top of the screen. A control that went disabled or
+	# hidden while the dialog was open (Create Guild after joining a guild)
+	# cannot take focus back; leave it unfocused instead of drawing a focus
+	# ring on a dead button.
+	var can_restore: bool = _focus_return != null and is_instance_valid(_focus_return) \
+		and _focus_return.is_inside_tree() and _focus_return.is_visible_in_tree() \
+		and _focus_return.focus_mode != Control.FOCUS_NONE \
+		and not (_focus_return is BaseButton and (_focus_return as BaseButton).disabled)
+	if can_restore:
 		_focus_return.call_deferred("grab_focus")
 	closed.emit()
 	queue_free()

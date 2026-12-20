@@ -570,7 +570,7 @@ func _listing_row(row: Dictionary) -> Control:
 	seller.text = "by %s" % str(row["seller_name"])
 	seller.clip_text = true
 	seller.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	seller.custom_minimum_size.x = 72.0
+	seller.custom_minimum_size.x = 120.0
 	seller.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	seller.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	# A bare name beside a price read as a second item column; "by" names the

@@ -331,6 +331,12 @@ func _can_access_guild_vault() -> bool:
 func _on_open() -> void:
 	# A fresh visit starts with nothing selected.
 	_clear_selection()
+	# Guild membership can change while the pane is shut (create or leave a
+	# guild): refresh the tab locks on every open so a guild vault opens, and
+	# fall back to Personal if the Guild tab is no longer allowed.
+	if _current_tab == VaultTab.GUILD and not _can_access_guild_vault():
+		_current_tab = VaultTab.PERSONAL
+	_update_tabs(int(_current_tab))
 	_seat_in_canvas()
 	var vp := get_viewport()
 	if vp != null and not vp.size_changed.is_connected(_on_viewport_resized):
@@ -529,9 +535,9 @@ func _update_status() -> void:
 func _empty_vault_text() -> String:
 	match _current_tab:
 		VaultTab.GUILD:
-			return "The guild vault is empty. Use Deposit to store items from your bag."
+			return "Guild vault is empty. Use Deposit to store items from your bag."
 		VaultTab.ACCOUNT:
-			return "The account vault is empty. Use Deposit to store items from your bag."
+			return "Account vault is empty. Use Deposit to store items from your bag."
 		_:
 			return "Your vault is empty. Use Deposit to store items from your bag."
 
