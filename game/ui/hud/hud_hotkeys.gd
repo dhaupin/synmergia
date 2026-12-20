@@ -13,7 +13,7 @@
 ##
 ## Keymap (authored in KeybindLaw): ESC back stack, I inventory, C character,
 ## P party, G guild, F friends, J quests, B bank, K skill academy, H blacksmith,
-## M world map, N faction, O settings, Y achievements, X transfer, R trade,
+## M world map, Home faction, O settings, Y achievements, X transfer, R trade,
 ## T titles, V sky almanac, L lobby, U stable (or dismount when mounted),
 ## F3 waypoints, F4 session, F5 room board, F7 chronicle, F8 combat log,
 ## F9 vote board, TAB the panel ring / targeting.

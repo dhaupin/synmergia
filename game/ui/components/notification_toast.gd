@@ -126,6 +126,8 @@ var _size_override: Vector2 = Vector2.ZERO
 ## One named reason is logged once, not once per toast.
 var _refusal_logged: String = ""
 var _notification_center: Control
+## The header's Clear All chip: disabled while the history is empty.
+var _clear_all_btn: Button = null
 ## The history rows' box. Held directly: its parents are auto-named, so the
 ## old "VBoxContainer/ScrollContainer/HistoryContainer" lookup never resolved
 ## and the center always opened empty.
@@ -292,6 +294,7 @@ func _create_notification_center() -> Control:
 	# so closing the center wiped the history and Clear All did nothing).
 	clear_all_btn.pressed.connect(_clear_all_notifications)
 	header.add_child(clear_all_btn)
+	_clear_all_btn = clear_all_btn
 
 	var hint := Label.new()
 	hint.name = "Hint"
@@ -418,6 +421,15 @@ func _clear_all_notifications() -> void:
 	_refresh_history_list()
 	history_cleared.emit()
 
+## Clear All is a real action only while something is listed: with an empty
+## history the chip is disabled and says why.
+func _update_clear_all_state() -> void:
+	if _clear_all_btn == null or not is_instance_valid(_clear_all_btn):
+		return
+	var empty: bool = _notification_history.is_empty()
+	_clear_all_btn.disabled = empty
+	_clear_all_btn.tooltip_text = "Nothing to clear." if empty else "Remove every announcement from the list."
+
 func _refresh_history_list() -> void:
 	var container := _history_container
 	if container == null or not is_instance_valid(container):
@@ -430,18 +442,41 @@ func _refresh_history_list() -> void:
 		container.remove_child(child)
 		child.queue_free()
 
+	_update_clear_all_state()
 	if _notification_history.is_empty():
-		# An empty list read as a broken panel; say there is nothing yet.
+		# An empty list read as a broken panel; say there is nothing yet in the
+		# same centred card every other pane uses for its empty state.
+		var center := CenterContainer.new()
+		center.name = "HistoryEmpty"
+		center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var card := PanelContainer.new()
+		card.name = "EmptyCard"
+		card.theme_type_variation = "CardPanel"
+		card.custom_minimum_size.x = 300.0
+		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		center.add_child(card)
+		var box := VBoxContainer.new()
+		box.add_theme_constant_override("separation", UIStyles.space("xs"))
+		card.add_child(box)
 		var empty := Label.new()
 		empty.name = "EmptyHistory"
 		empty.text = "No notifications yet."
+		UIStyles.apply_panel_title(empty)
 		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		empty.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
-		empty.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 		UIStyles.apply_accessibility(empty, "No notifications yet",
 			"Announcements you receive will be listed here.", Control.FOCUS_NONE)
-		container.add_child(empty)
+		box.add_child(empty)
+		var hint := Label.new()
+		hint.name = "EmptyHint"
+		hint.text = "Announcements appear here when something happens."
+		hint.theme_type_variation = "CaptionLabel"
+		hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(hint)
+		container.add_child(center)
 		return
 
 	for i in range(_notification_history.size() - 1, -1, -1):

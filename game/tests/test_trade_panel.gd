@@ -20,6 +20,8 @@
 ## Exit 0 = all pass.
 extends SceneTree
 
+const UIStyles = preload("res://ui/components/ui_styles.gd")
+
 var _pass := 0
 var _fail := 0
 var _completed := 0
@@ -274,5 +276,29 @@ func _run() -> void:
 	await process_frame
 	_check(idle_cancelled[0] == 1, "cancelling a pending request announces it once")
 	_check(not bool(idle.call("is_open")), "and closes the proposing sheet")
+	# Built on a small boot glass, the offer strip kept the boot floor: + Item
+	# and + Gold drew 112 px tall on a 1280x720 board. A refresh returns the
+	# strip, the spacer and both buttons to the live floor.
+	var floor_h: float = maxf(36.0, UIStyles.tap_floor())
+	var offer_row := idle.find_child("OfferButtons", true, false) as HBoxContainer
+	var right_spacer := idle.find_child("RightSpacer", true, false) as Control
+	if offer_row != null:
+		offer_row.custom_minimum_size.y = 112.0
+	if right_spacer != null:
+		right_spacer.custom_minimum_size.y = 112.0
+	if idle_item != null:
+		idle_item.custom_minimum_size.y = 112.0
+	if idle_gold != null:
+		idle_gold.custom_minimum_size.y = 112.0
+	idle.call("_refresh_floor_sizes")
+	_check(offer_row != null and right_spacer != null
+			and is_equal_approx(offer_row.custom_minimum_size.y, floor_h)
+			and is_equal_approx(right_spacer.custom_minimum_size.y, floor_h)
+			and idle_item != null and is_equal_approx(idle_item.custom_minimum_size.y, floor_h)
+			and idle_gold != null and is_equal_approx(idle_gold.custom_minimum_size.y, floor_h),
+		"a stale boot floor on the offer strip returns to the live floor",
+		"row=%.1f spacer=%.1f floor=%.1f" % [
+			offer_row.custom_minimum_size.y if offer_row != null else -1.0,
+			right_spacer.custom_minimum_size.y if right_spacer != null else -1.0, floor_h])
 	idle.queue_free()
 	await process_frame

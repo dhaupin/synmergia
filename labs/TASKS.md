@@ -10850,3 +10850,25 @@ Checks: `test_economy_vault_refusal` (33), `test_bank_pane` (36),
 `test_vault_balance`, `test_crafting_trade_pass13` (67) and
 `test_parse_check` pass.
 Report: [`labs/reports/T031_SYN_JQQZA_GUILD_VAULT_LEGACY.md`](./reports/T031_SYN_JQQZA_GUILD_VAULT_LEGACY.md).
+
+## 2026-12-20 -- T033-SYN-M49WS: AAA UI pass for Waypoints, progress panels, Notification Center, Friends, Trade and Rooms at 1280x720
+
+Task key: T033-SYN-M49WS
+
+1. **WAYPOINTS.** The footer verbs and the edit/create sheets kept a 112 px
+   boot floor on a 1280x720 canvas. `_refresh_floor_sizes` now resets every
+   tagged floor control on open, refresh and viewport resize.
+2. **FACTION KEY.** N opened the Notification Center and the Faction panel
+   together, and the center stayed behind. The Faction key moved to `Home`
+   in `KeybindLaw`; N opens only the Notification Center.
+3. **NOTIFICATION CENTER.** The empty history is now the shared centred card
+   with one hint line, and Clear All is disabled while nothing is listed.
+4. **TRADE.** The `+ Item` / `+ Gold` row and the matching right-column
+   spacer now re-read the live tap floor with the action buttons.
+
+Checks: `test_parse_check`, `test_waypoint_roster_panel` (120),
+`test_notification_center` (11), `test_menu_feedback_pass13` (67),
+`test_input_law` (35), `test_menu_keys` (47), `test_hud_hotkeys` (26) and
+`test_trade_panel` (48) pass. Captures are in the untracked
+`artifacts/ui_pass_round125/`.
+Report: [`labs/reports/T033_SYN_M49WS_AAA_UI_PASS.md`](./reports/T033_SYN_M49WS_AAA_UI_PASS.md).

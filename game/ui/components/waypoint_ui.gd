@@ -63,6 +63,9 @@ func _ready() -> void:
 	_connect_signals()
 	visible = false
 	resized.connect(_fit_panel)
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_on_viewport_resized):
+		vp.size_changed.connect(_on_viewport_resized)
 
 
 ## THE ONE THEME DOES NOT CROSS A CANVASLAYER. WaypointUI is a bare Control
@@ -150,6 +153,28 @@ func _unhandled_input(event: InputEvent) -> void:
 func _tap_floor() -> float:
 	return maxf(36.0, UIStyles.tap_floor())
 
+## Tag one control that stands at the live tap floor. Built once on a small
+## boot glass, the footer verbs kept a 112 px floor on a 1280x720 canvas; the
+## tag lets `_refresh_floor_sizes` shrink them back when the glass changes.
+func _set_floor(ctrl: Control) -> void:
+	ctrl.set_meta("wp_floor", true)
+	ctrl.custom_minimum_size.y = _tap_floor()
+
+func _refresh_floor_sizes() -> void:
+	if panel == null or not is_instance_valid(panel):
+		return
+	var h: float = _tap_floor()
+	for node in panel.find_children("*", "Control", true, false):
+		var ctrl := node as Control
+		if ctrl != null and ctrl.has_meta("wp_floor"):
+			ctrl.custom_minimum_size.y = h
+
+func _on_viewport_resized() -> void:
+	if not visible:
+		return
+	_refresh_floor_sizes()
+	_fit_panel()
+
 func _setup_ui() -> void:
 	# Main panel
 	panel = PanelContainer.new()
@@ -232,7 +257,7 @@ func _setup_ui() -> void:
 	create_btn.text = "+ New Waypoint"
 	create_btn.theme_type_variation = "GoldButton"
 	create_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	create_btn.custom_minimum_size.y = _tap_floor()
+	_set_floor(create_btn)
 	UIStyles.apply_accessibility(create_btn, "New waypoint",
 		"Creates a waypoint at your current location")
 	create_btn.tooltip_text = "Mark your current location"
@@ -243,7 +268,7 @@ func _setup_ui() -> void:
 	clear_btn.text = "Clear All"
 	clear_btn.theme_type_variation = "DangerButton"
 	clear_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	clear_btn.custom_minimum_size.y = _tap_floor()
+	_set_floor(clear_btn)
 	UIStyles.apply_accessibility(clear_btn, "Clear all waypoints",
 		"Deletes all waypoints you are allowed to remove")
 	clear_btn.tooltip_text = "Delete all non-locked waypoints"
@@ -263,7 +288,7 @@ func _sheet_title(text: String) -> Label:
 
 ## Fill one option picker with the authored colour / icon names.
 func _fill_picker(picker: OptionButton, names: Array, accessible_name: String, hint: String) -> void:
-	picker.custom_minimum_size.y = _tap_floor()
+	_set_floor(picker)
 	picker.focus_mode = Control.FOCUS_ALL
 	picker.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 	for entry in names:
@@ -296,7 +321,7 @@ func _setup_edit_panel() -> void:
 	edit_name.name = "EditName"
 	edit_name.placeholder_text = "Waypoint name"
 	edit_name.max_length = 32
-	edit_name.custom_minimum_size.y = _tap_floor()
+	_set_floor(edit_name)
 	edit_name.focus_mode = Control.FOCUS_ALL
 	edit_name.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 	UIStyles.apply_accessibility(edit_name, "Waypoint name", "Up to 32 characters")
@@ -335,7 +360,7 @@ func _setup_edit_panel() -> void:
 	save_btn.text = "Save"
 	save_btn.theme_type_variation = "PrimaryButton"
 	save_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	save_btn.custom_minimum_size.y = _tap_floor()
+	_set_floor(save_btn)
 	UIStyles.apply_accessibility(save_btn, "Save waypoint", "Apply these changes to the waypoint")
 	save_btn.pressed.connect(_on_save_pressed)
 	edit_btn_hbox.add_child(save_btn)
@@ -344,7 +369,7 @@ func _setup_edit_panel() -> void:
 	cancel_btn.text = "Cancel"
 	cancel_btn.theme_type_variation = "GhostButton"
 	cancel_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cancel_btn.custom_minimum_size.y = _tap_floor()
+	_set_floor(cancel_btn)
 	UIStyles.apply_accessibility(cancel_btn, "Cancel edit", "Close the edit sheet without saving")
 	cancel_btn.pressed.connect(_on_cancel_edit)
 	edit_btn_hbox.add_child(cancel_btn)
@@ -368,7 +393,7 @@ func _setup_create_panel() -> void:
 	create_name.name = "CreateName"
 	create_name.placeholder_text = "Waypoint name"
 	create_name.max_length = 32
-	create_name.custom_minimum_size.y = _tap_floor()
+	_set_floor(create_name)
 	create_name.focus_mode = Control.FOCUS_ALL
 	create_name.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 	UIStyles.apply_accessibility(create_name, "Waypoint name", "Up to 32 characters")
@@ -403,7 +428,7 @@ func _setup_create_panel() -> void:
 	create_save_btn.text = "Create"
 	create_save_btn.theme_type_variation = "PrimaryButton"
 	create_save_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	create_save_btn.custom_minimum_size.y = _tap_floor()
+	_set_floor(create_save_btn)
 	UIStyles.apply_accessibility(create_save_btn, "Create waypoint", "Marks this spot and closes the sheet")
 	create_save_btn.pressed.connect(_on_create_save_pressed)
 	create_btn_hbox.add_child(create_save_btn)
@@ -412,7 +437,7 @@ func _setup_create_panel() -> void:
 	create_cancel_btn.text = "Cancel"
 	create_cancel_btn.theme_type_variation = "GhostButton"
 	create_cancel_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	create_cancel_btn.custom_minimum_size.y = _tap_floor()
+	_set_floor(create_cancel_btn)
 	UIStyles.apply_accessibility(create_cancel_btn, "Cancel new waypoint", "Close the sheet without creating")
 	create_cancel_btn.pressed.connect(_on_cancel_create)
 	create_btn_hbox.add_child(create_cancel_btn)
@@ -431,6 +456,7 @@ func show_panel() -> void:
 	edit_panel.visible = false
 	create_panel.visible = false
 	_show_list(true)
+	_refresh_floor_sizes()
 	_fit_panel()
 	_refresh_waypoint_list()
 	if close_btn != null:
@@ -615,7 +641,7 @@ func _create_waypoint_row(wp_data: Dictionary) -> Control:
 	track_btn.text = "Tracking" if is_active else "Track"
 	track_btn.theme_type_variation = "GhostButton" if is_active else "PrimaryButton"
 	track_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	track_btn.custom_minimum_size.y = _tap_floor()
+	_set_floor(track_btn)
 	track_btn.focus_mode = Control.FOCUS_ALL
 	UIStyles.apply_accessibility(track_btn,
 		("Stop tracking " if is_active else "Track ") + wp_name,
@@ -629,7 +655,7 @@ func _create_waypoint_row(wp_data: Dictionary) -> Control:
 	edit_btn.text = "Edit"
 	edit_btn.theme_type_variation = "GhostButton"
 	edit_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	edit_btn.custom_minimum_size.y = _tap_floor()
+	_set_floor(edit_btn)
 	edit_btn.focus_mode = Control.FOCUS_ALL
 	UIStyles.apply_accessibility(edit_btn, "Edit " + wp_name, "Change this waypoint's name, colour or icon")
 	edit_btn.pressed.connect(func(): _on_edit_pressed(wp_data))
@@ -642,7 +668,7 @@ func _create_waypoint_row(wp_data: Dictionary) -> Control:
 		del_btn.text = "Delete"
 		del_btn.theme_type_variation = "DangerButton"
 		del_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		del_btn.custom_minimum_size.y = _tap_floor()
+		_set_floor(del_btn)
 		del_btn.focus_mode = Control.FOCUS_ALL
 		UIStyles.apply_accessibility(del_btn, "Delete " + wp_name, "Remove this waypoint")
 		del_btn.pressed.connect(func(): _on_delete_pressed(wp_id))

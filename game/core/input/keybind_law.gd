@@ -106,7 +106,10 @@ const OTHER_BINDINGS: Dictionary = {
 	"open_guild": {"key": KEY_G, "panel": "guild"},
 	"open_bank": {"key": KEY_B, "panel": "bank"},
 	"open_blacksmith": {"key": KEY_H, "panel": "blacksmith"},
-	"open_faction": {"key": KEY_N, "panel": "faction"},
+	# N belongs to the Notification Center (notification_toast.gd), so the
+	# faction pane takes Home: one key, one job. Both used to open on N, and
+	# the center stayed behind the faction pane after it closed.
+	"open_faction": {"key": KEY_HOME, "panel": "faction"},
 	"open_achievements": {"key": KEY_Y, "panel": "achievement"},
 	"open_transfer": {"key": KEY_X, "panel": "transfer"},
 	# R is the ultimate (the panel authors it, and the action bar prints R on
