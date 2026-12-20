@@ -10600,3 +10600,29 @@ Task key: T016-SYN-AJR2E
    `test_tick_n017_cleanup` pass; `test_parse_check` passes.
 3. **THE NEXT.** The content boot wave (the 41.9 s model-record wait) and the
    pck/wasm bill (12.2 MB pck, 38.8 MB wasm).
+
+## 2026-12-20 -- T017-SYN-SX6KW: AAA UI polish pass at 1280x720
+
+Task key: T017-SYN-SX6KW
+
+1. **NEXT PANELS CAPTURED AT 1280x720.** Booted the preview at 1280x720 and
+   checked Settings, Quests, Skills, Housing, Mounts, Blacksmith, Inventory and
+   Character. Captures are in the untracked `artifacts/ui_pass_round122/`.
+2. **TAP-FLOOR REFRESH.** Tab buttons tag `tap_floor_tab` and refresh height
+   on resize (`UIStyles`, `UIPanel`, `QuestUI`). The `ScrollFrame` arrows reset
+   to the live floor; the Settings arrow is 56x44, not 56x151, and Quest tabs
+   are 44 high, not 157.
+3. **MOUNTS BOARD.** Fixed `UIPanel` seat tracking after an on-screen nudge and
+   added a post-layout clamp. `MountUI` re-measures from its authored minimum,
+   so the board is content-sized (520x546, centered, was 460x699 past the cap).
+   The wider label column shows "Reclaimer Ribs -- 400 Reclaimer Favor" whole.
+4. **INVENTORY DOCK.** A left-docked bag now slides below the top-centre Hero /
+   Level plate so its Close X is not hidden under the plate.
+
+Checks: `test_mount_panel`, `test_housing_mount_pass12`, `test_panel_reseat`,
+`test_panel_bounds`, `test_inventory_readout`, `test_character_inventory_pass13`,
+`test_ui_runtime_pass14`, `test_ui_buttons`, `test_ui_theme`,
+`test_settings_panel_options`, `test_quest_chart_pass12`,
+`test_quest_ui_readout`, `test_back_chip_top`, `test_back_chip_doors`,
+`test_menu_back_stack`, `test_panel_openers` pass.
+Report: [`labs/reports/T017_SYN_SX6KW_AAA_UI_PASS.md`](./reports/T017_SYN_SX6KW_AAA_UI_PASS.md).

@@ -120,9 +120,19 @@ func _page_up() -> void:
 func _page_down() -> void:
 	_scroll.scroll_vertical += int(_scroll.size.y * 0.8)
 
+## Re-read the live tap floor. The arrows are built once at boot; when the
+## window changes size the floor changes, and a chip made on a narrow glass
+## must not keep its larger height after the window grows.
+func _refresh_arrow_floor() -> void:
+	var h: float = maxf(36.0, UIStyles.tap_floor())
+	for btn in [_up_btn, _down_btn]:
+		if btn != null and is_instance_valid(btn):
+			btn.custom_minimum_size.y = h
+
 func _update_arrows() -> void:
 	if _scroll == null or _up_btn == null or _down_btn == null:
 		return
+	_refresh_arrow_floor()
 	var vbar := _scroll.get_v_scroll_bar()
 	if vbar == null:
 		return

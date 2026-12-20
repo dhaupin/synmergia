@@ -35,11 +35,12 @@ class_name MountUI
 ## One width for every row's button, so the stable reads as one column: a
 ## per-label minimum drew seven right-aligned buttons with four different left
 ## edges (1280x720 frame).
-const ACTION_BTN_W: float = 200.0
+const ACTION_BTN_W: float = 190.0
 ## The board's authored width. The height is content-sized: the seat law grows
 ## the plate to its rows (up to the 92 % canvas cap), so a stable with seven
-## mounts never pushes its last row past the plate's own edge.
-const PANEL_W: float = 460.0
+## mounts never pushes its last row past the plate's own edge. 520 wide leaves
+## the "Reclaimer Ribs -- 400 Reclaimer Favor" row whole beside its Buy button.
+const PANEL_W: float = 520.0
 const PANEL_MIN_H: float = 240.0
 
 var _list: VBoxContainer
@@ -257,6 +258,13 @@ func _set_active_line(text: String, mounted: bool) -> void:
 ## the base's one seat law, so the plate never grows off its own centre.
 func _reseat_if_open() -> void:
 	if _is_open:
+		# Re-measure from the authored minimum, not from the last seated size:
+		# the old height then sticks as the new content minimum and the plate
+		# never shrinks back when its rows settle or go away.
+		var panel := get_panel()
+		if panel != null:
+			panel.custom_minimum_size = Vector2(PANEL_W, PANEL_MIN_H)
+		_seat_authored = Vector2(PANEL_W, PANEL_MIN_H)
 		_clamp_panel_to_viewport.call_deferred()
 
 

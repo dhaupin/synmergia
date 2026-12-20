@@ -661,6 +661,9 @@ func open(player_id: String) -> void:
 	_clamp_panel_to_viewport()
 	_on_open()
 	_reseat_to_content.call_deferred()
+	# A second clamp after layout settles keeps a content-sized board inside
+	# the seat cap when its first frame measured larger than the settled rows.
+	_clamp_panel_to_viewport.call_deferred()
 	panel_opened.emit()
 	# Focus first focusable element
 	call_deferred("_focus_first_element")
@@ -899,6 +902,11 @@ func _clamp_panel_to_viewport() -> void:
 		shift.y = vp.y - rect.end.y
 	if shift != Vector2.ZERO:
 		panel.position += shift
+		# The shift is still the panel's seat (it was only nudged on screen).
+		# Leaving the old seat position made the next clamp/reseat think the
+		# pane had moved itself and skip it, freezing an oversized box.
+		if _seated:
+			_seat_position = panel.position
 
 ## THE MODAL BOX LAW (moved here from QuestUI): a Control under a CanvasLayer
 ## has no parent rect, so an anchor-relative preset resolves against a zero
@@ -983,10 +991,16 @@ func _on_canvas_scale(_scale: float) -> void:
 ## units) does not keep a giant X after the window grows back to 1280x720.
 func refresh_floor_chip_sizes() -> void:
 	var side: float = maxf(CLOSE_MIN, UIStyles.tap_floor())
+	var tab_h: float = maxf(36.0, UIStyles.tap_floor())
 	for child in find_children("*", "Button", true, false):
 		var btn := child as Button
-		if btn != null and btn.has_meta("tap_floor_chip"):
+		if btn == null:
+			continue
+		if btn.has_meta("tap_floor_chip"):
 			btn.custom_minimum_size = Vector2(side, side)
+		if btn.has_meta("tap_floor_tab"):
+			# Keep any per-pane width (Settings uses 84 px) and refresh height.
+			btn.custom_minimum_size.y = tab_h
 
 ## One queued re-seat for every cause: a window resize and an interface zoom.
 func _queue_reseat() -> void:

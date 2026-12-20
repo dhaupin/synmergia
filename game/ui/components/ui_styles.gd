@@ -957,6 +957,9 @@ static func create_tab_button(text: String, icon: String = "") -> Button:
 	# Available" was a screenshot bug). The variation pads the text; this
 	# guarantees a stop wide enough to hit and tall enough for a finger.
 	btn.custom_minimum_size = Vector2(100, maxf(36.0, tap_floor()))
+	# Tag the stop so a panel that was built on a narrow glass can shrink the
+	# tab back to the live floor when the window grows (UIPanel resize pass).
+	btn.set_meta("tap_floor_tab", true)
 	return btn
 
 
