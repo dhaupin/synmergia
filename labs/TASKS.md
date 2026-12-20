@@ -10781,3 +10781,18 @@ Task key: T028-SYN-8MP0J
 3. **THE MEASUREMENT.** `probe_tick_phase2_profile`, `test_tick_phase2_systems`,
    `test_a11y_surface_rows` and `test_parse_check` pass.
 4. **THE NEXT.** The GLB compression lane (#335) with `@gltf-transform/cli`.
+
+## 2026-12-20 -- T029-SYN-CRKV7: the GLB lane is lossless-only, because Godot refuses meshopt
+
+Task key: T029-SYN-CRKV7
+
+1. **THE FINDING (#335).** `@gltf-transform/cli optimize --compress meshopt`
+   shrinks the player GLB 797.96 -> 159.92 KB, but Godot 4.7.2 REFUSES it:
+   "required extension 'EXT_meshopt_compression' is not supported" (and
+   KHR_mesh_quantization). The earlier md5 receipt was the stale import.
+2. **THE COMPATIBLE WIN.** `--compress false` (lossless weld/prune/dedup,
+   NO required extensions) gives 797.96 -> 161.03 KB (5.0x) on the player
+   and imports cleanly (fresh .scn + .ctex, zero errors).
+3. **THE TOOL.** `scripts/compress_models.sh <file.glb>|--all` is the batch;
+   it skips a file that already carries a refused extension.
+4. **THE NEXT.** Run the batch, then measure the pck delta (#336).
