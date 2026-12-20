@@ -11000,5 +11000,5 @@ Task key: T038-SYN-0K1ZT
    2 (`_build_berry`, `_build_tallgrass`) have a live test caller
    (`test_prop_flora_round10` F2c). So the per-instance path is a second
    copy of the batch flora law with one test caller.
-3. **THE ISSUE.** Filed on the terrain lane with the 23 names, the routing
+3. **THE ISSUE.** Filed as #341 on the terrain lane with the 23 names, the routing
    evidence, and the other dead/unfinished terrain/UX code found this round.
