@@ -208,6 +208,17 @@ jobs:
           else
             echo "web/game.wasm absent (push path does not export the wasm) -- publishing the pack only"
           fi
+          # Terrain tiles: streamed by functions/game/terrain.js (#342). Upload
+          # the 7 albedo + 7 normal tiles + the shared detail normal so the
+          # clipmap can fetch them on demand instead of shipping them in game.pck.
+          for tile in grass dirt rock sand litter scree snow detail; do
+            for suffix in "" "_n"; do
+              src="game/data/textures/terrain/${tile}${suffix}.png"
+              if [ -f "$src" ]; then
+                npx --yes wrangler r2 object put "synmergia-client/terrain/${tile}${suffix}.png" --file "$src" --remote --content-type image/png
+              fi
+            done
+          done
 
       # Publish the pointer. game.pck itself is NOT committed: the commit-back
       # used to add ~9 MB of history on every content push. Only the 65-byte

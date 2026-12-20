@@ -11196,3 +11196,16 @@ Task key: T043-SYN-YH1HJ
    `[importer_defaults]` wav.compress/mode=2 to `project.godot`.
 2. Imported samples total 656 KB (QOA) vs the 3.1 MB source; the deployed pack
    now carries the QOA, a ~2.4 MB cut.
+
+## 2026-12-20 -- T044-SYN-JFSJK: the terrain tiles get an R2 serving path (#342, serving half)
+
+Task key: T044-SYN-JFSJK
+
+1. New `functions/game/terrain.js`: streams `terrain/<tile>.png` from R2
+   (`R2_GAME_WASM`) by `?tile=<slot>` / `<slot>_n`, rate-gated, with the
+   bundled-copy fallback; the tile name is validated against the 8 slots so
+   the R2 key cannot escape the prefix.
+2. `web-ci.yml` uploads the 14 tiles + detail normal to
+   `synmergia-client/terrain/` on push to main, beside the pck/wasm puts.
+3. The CLIENT half (the clipmap's async skin load) is the terrain lane's
+   renderer, so it stays in #342 -- this half is self-contained and safe.
