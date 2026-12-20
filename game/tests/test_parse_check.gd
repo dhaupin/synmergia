@@ -41,12 +41,31 @@ var _failed_paths: Array = []
 
 func _init() -> void:
 	print("--- STRUCTURAL PARSE GUARD (every .gd under res://) ---")
+	_load_autoloads()
 	_walk("res://")
 	print("--- RESULTS: %d compiled, %d baselined, %d BROKEN ---" % [_ok, _baselined, _fail])
 	if _fail > 0:
 		for p in _failed_paths:
 			print("  [BROKEN] %s" % p)
 	quit(0 if _fail == 0 else 1)
+
+## Register every declared autoload's script BEFORE the walk. In --script mode
+## the autoload nodes are not mounted, so a bare `PlayerConfig` / `DataService`
+## reference in a late-compiled file answers "identifier not found" (code 36)
+## even though the game runs. Loading the declared scripts first gives the
+## parser the global names the real boot has, so the gate stops depending on
+## directory order.
+func _load_autoloads() -> void:
+	for prop in ProjectSettings.get_property_list():
+		var name: String = str(prop.get("name", ""))
+		if not name.begins_with("autoload/"):
+			continue
+		var path: String = str(ProjectSettings.get_setting(name, ""))
+		if path.begins_with("*"):
+			path = path.substr(1)
+		if path.ends_with(".gd") and ResourceLoader.exists(path):
+			load(path)
+
 
 func _skip(path: String) -> bool:
 	for d in SKIP_DIRS:

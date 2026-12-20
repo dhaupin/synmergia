@@ -10601,9 +10601,9 @@ Task key: T016-SYN-AJR2E
 3. **THE NEXT.** The content boot wave (the 41.9 s model-record wait) and the
    pck/wasm bill (12.2 MB pck, 38.8 MB wasm).
 
-## 2026-12-20 -- T017-SYN-SX6KW: AAA UI polish pass at 1280x720
+## 2026-12-20 -- T020-SYN-SX6KW: AAA UI polish pass at 1280x720
 
-Task key: T017-SYN-SX6KW
+Task key: T020-SYN-SX6KW
 
 1. **NEXT PANELS CAPTURED AT 1280x720.** Booted the preview at 1280x720 and
    checked Settings, Quests, Skills, Housing, Mounts, Blacksmith, Inventory and
@@ -10626,3 +10626,42 @@ Checks: `test_mount_panel`, `test_housing_mount_pass12`, `test_panel_reseat`,
 `test_quest_ui_readout`, `test_back_chip_top`, `test_back_chip_doors`,
 `test_menu_back_stack`, `test_panel_openers` pass.
 Report: [`labs/reports/T017_SYN_SX6KW_AAA_UI_PASS.md`](./reports/T017_SYN_SX6KW_AAA_UI_PASS.md).
+## 2026-12-20 -- T017-SYN-R8T4Q: the entity gate is one lookup
+
+Task key: T017-SYN-R8T4Q
+
+1. **THE GATE WALKED THE TABLE TWICE.** `_should_step_entity` used the `in`
+   operator plus a property read for `has_input`, `needs_ai` and
+   `effect_count`; `Entity.get` answers the same question in one lookup, with
+   the declared default for a missing key.
+2. **THE MEASUREMENT.** `test_tick_phase2_systems`, `test_tick_n017_cleanup`
+   and `test_parse_check` pass.
+3. **THE NEXT.** The near prop families (the `PropBody` nodes) and the
+   `A11yService`/the `DataService` hot reads.
+
+## 2026-12-20 -- T018-SYN-F73G9: the room scope check resolves the zone door once
+
+Task key: T018-SYN-F73G9
+
+1. **THE PER-FRAME TREE WALK.** `GlobeWorld._update_room_scope_visibility` runs
+   every physics frame and called `get_node_or_null("/root/ZoneManager")` each
+   time. The door is now resolved once (`_zone_manager()`, invalidated on a
+   freed node).
+2. **THE MEASUREMENT.** `test_room_render_scope` and `test_parse_check` pass.
+3. **THE NEXT.** The `A11yService`/`DataService` hot reads and the
+   `PropLayer` grass-band budget.
+
+## 2026-12-20 -- T019-SYN-N7FDR: the parse gate loads the declared autoloads first (#338)
+
+Task key: T019-SYN-N7FDR
+
+1. **THE GATE DEPENDED ON DIRECTORY ORDER.** `test_parse_check` walks every
+   .gd and reloads it; in `--script` mode the autoload nodes are not mounted,
+   so a bare `PlayerConfig`/`DataService`/`GameLog` reference in a
+   late-compiled file answers "identifier not found" even though the game
+   runs. `_load_autoloads()` now loads every declared `autoload/*` script
+   before the walk, giving the parser the globals the real boot has.
+2. **THE MEASUREMENT.** `test_parse_check` passes; a new call site in a
+   late-compiled file no longer false-reds on a bare autoload identifier.
+3. **THE NEXT.** The grass-carpet cache and the HUD settings door can be
+   re-landed; then the `phase2_world` populated-boot profile.

@@ -532,17 +532,11 @@ static func _compare_input_sequence(a: Dictionary, b: Dictionary) -> bool:
 func _should_step_entity(entity) -> bool:
 	if entity == null:
 		return false
-	# Entities with inputs this tick or with AI decisions to make.
-	# Use the `in` operator: entities are Nodes, not Dictionaries, so
-	# Dictionary.has() is invalid on them.
-	if "has_input" in entity and entity.has_input:
-		return true
-	if "needs_ai" in entity and entity.needs_ai:
-		return true
-	# Always step entities with active effects
-	if "effect_count" in entity and entity.effect_count > 0:
-		return true
-	return false
+	# Entity.get is ONE property lookup; the `in` operator plus a read walks
+	# the same table twice. Missing keys answer the declared default.
+	if bool(entity.get("has_input")): return true
+	if bool(entity.get("needs_ai")): return true
+	return int(entity.get("effect_count", 0)) > 0
 
 ## Step a single entity (apply AI, movement, etc.).
 ## Movement/steering runs in EnemyAI's own physics loop; the tick step
