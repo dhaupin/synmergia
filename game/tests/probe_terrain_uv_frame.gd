@@ -66,19 +66,20 @@ func _run() -> void:
 		and shader.contains("vec3 ppos = pos - u_planet_center")
 		and shader.contains("vec2 ground = vec2(dot(ppos, u_frame_east), dot(ppos, u_frame_north))"))
 	_ok("U2b every top projection reads the plane, never pos.xz",
-		shader.contains("_soft(tex_grass, ground / u_tile_meters")
-		and shader.contains("_soft(tex_dirt, ground / u_tile_meters")
-		and shader.contains("_soft(tex_sand, ground / u_tile_meters")
-		and shader.contains("_soft(tex_litter, ground / u_tile_meters")
-		and shader.contains("_soft(tex_scree, ground / u_tile_meters")
-		and shader.contains("_layer(tex_snow, ground /")
-		and shader.contains("_tri(tex_rock, ground,")
-		and not shader.contains("_layer(tex_grass, pos.xz")
+		shader.contains("_soft(tex_layers, L_GRASS, ground / u_tile_meters")
+		and shader.contains("_soft(tex_layers, L_DIRT, ground / u_tile_meters")
+		and shader.contains("_soft(tex_layers, L_SAND, ground / u_tile_meters")
+		and shader.contains("_soft(tex_layers, L_LITTER, ground / u_tile_meters")
+		and shader.contains("_soft(tex_layers, L_SCREE, ground / u_tile_meters")
+		and shader.contains("_layer(tex_layers, L_SNOW, ground /")
+		and shader.contains("_tri(tex_layers, L_ROCK, ground,")
+		and not shader.contains("_layer(tex_layers, L_GRASS, pos.xz")
 		and not shader.contains("_macro_tone(pos.xz")
 		and not shader.contains("pos.xz /"))
-	_ok("U2c the clipmap binds the seat's own tangent frame",
+	_ok("U2c the clipmap binds the clipmap centre's own tangent frame (spawn fallback)",
 		clip.contains("u_frame_east") and clip.contains("u_frame_north")
-		and clip.contains("_spawn_dir()"))
+		and clip.contains("_spawn_dir()") and clip.contains("func _push_ground_frame")
+		and clip.contains("_push_ground_frame(_center_dir)"))
 	# U3: the near-field detail normal (pebbles/grit relief) is declared, bound
 	# and shipped, and it fades with distance so the far ring stays calm.
 	_ok("U3a the shader declares the detail normal tile and strength",

@@ -40,6 +40,7 @@ func _initialize() -> void:
 	if hud != null:
 		await _leg_law(hud)
 		await _leg_live_tree(hud)
+	_leg_portrait_stack()
 	await _leg_toast_bar()
 	await _leg_one_owner()
 	print("HUD_LAYOUT: %d passed, %d failed" % [_pass, _fail])
@@ -116,6 +117,49 @@ func _leg_law(hud: Node) -> void:
 		_authored(bf, base_w, 800.0, false), _authored(tf, base_w, 800.0, true), false)
 	_check(is_equal_approx((blind["tracker"] as Rect2).position.y, (blind["minimap"] as Rect2).position.y),
 		"with the minimap hidden the tracker takes the top slot")
+
+
+## Portrait: `expand` stretch gives a 368x648 phone a 1280x2253 canvas, so
+## widths never shrink; the tap-floor top bar instead grows over the compass.
+## The stack law seats compass -> target/log under the bar and keeps the log
+## in its compact composition. Pure math, asked at portrait and landscape.
+func _leg_portrait_stack() -> void:
+	var tall := Vector2(1280, 2253)
+	var wide := Vector2(1280, 720)
+	_check(HudLayout.is_portrait(tall), "a 1280x2253 canvas is portrait")
+	_check(not HudLayout.is_portrait(wide), "a 1280x720 canvas is not portrait")
+	var stack: Dictionary = HudLayout.solve_portrait_stack(tall, 96.0, 60.0, 40.0,
+		Rect2(440.0, 40.0, 360.0, 200.0), Rect2(10.0, 108.0, 340.0, 340.0),
+		Rect2(892.0, 108.0, 180.0, 128.0))
+	var c_top: float = float(stack["compass_top"])
+	var c_bottom: float = float(stack["compass_bottom"])
+	var log_rect: Rect2 = stack["log"]
+	var target_rect: Rect2 = stack["target"]
+	_check(c_top >= 96.0 + HudLayout.PORTRAIT_GAP,
+		"portrait: the compass sits clear below the top bar (top %.1f)" % c_top)
+	_check(is_equal_approx(c_bottom - c_top, 40.0),
+		"portrait: the compass keeps its 40 px strip height")
+	_check(log_rect.position.y >= c_bottom + HudLayout.PORTRAIT_GAP,
+		"portrait: the combat log sits under the compass (top %.1f)" % log_rect.position.y)
+	_check(is_equal_approx(log_rect.size.y, HudLayout.PORTRAIT_LOG_H)
+		and log_rect.size.y < 240.0,
+		"portrait: the combat log takes the compact 220 px composition")
+	_check(target_rect.position.y >= c_bottom + HudLayout.PORTRAIT_GAP,
+		"portrait: the target frame sits under the compass (top %.1f)" % target_rect.position.y)
+	_check(not log_rect.intersects(target_rect),
+		"portrait: the combat log and target frame do not collide")
+	_check(float(stack["buff_top"]) >= 96.0 + HudLayout.PORTRAIT_GAP,
+		"portrait: the buff row starts below the top bar (top %.1f)" % float(stack["buff_top"]))
+	_check(log_rect.end.y <= tall.y - HudLayout.PORTRAIT_GAP,
+		"portrait: the compact log stays inside the canvas")
+	# Landscape keeps the authored strip and the mono bar bottom is below it.
+	var short: Dictionary = HudLayout.solve_portrait_stack(wide, 68.0, 60.0, 40.0,
+		Rect2(440.0, 40.0, 360.0, 200.0), Rect2(10.0, 108.0, 340.0, 340.0),
+		Rect2(892.0, 108.0, 180.0, 128.0))
+	_check(is_equal_approx(float(short["compass_top"]), 60.0),
+		"landscape: the stack law leaves the compass at y 60")
+	_check(is_equal_approx((short["log"] as Rect2).size.y, 340.0),
+		"landscape: the stack law leaves the authored log height")
 
 
 func _leg_live_tree(hud: Node) -> void:

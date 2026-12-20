@@ -8,10 +8,12 @@ Slots (AAA terrain skin pass, labs/prd-terrain-aaa.md sec 3.2):
   sand    warped ripple bands, gold/dark specks
   litter  forest floor: needles, leaf dabs, moss patches
   scree   gravel and small stones with shadowed bases and lit crowns
-  snow    soft blue drifts, sparkles, blue dimples
+  snow    wind-drift ridges, cool blue hollows, ice glints and dimples
 
 Every albedo tile is 512 px RGBA: RGB is the colour (each tile keeps its
-shipped mean so the fog, palette and skin blend stay close), alpha is the
+shipped mean so the fog, palette and skin blend stay close; snow carries a
+darker, cooler albedo around 0.76-0.87 so sunlit fields shade into blue
+hollows instead of clipping to flat white), alpha is the
 layer's height map 0..1 for height-aware blending in terrain_splat.
 Each tile also mints `<slot>_n.png`: a tangent-space normal map derived
 from that height field (wrapping Sobel), for the HIGH-tier layer normals.
@@ -162,26 +164,43 @@ def normals_from_height(hgt, strength):
 def make_grass():
 	rng = random.Random(1101)
 	mean = (83.0, 123.0, 63.0)
+	# A 2-cell wrapping field gives the tile a large lush/dry drift across its
+	# own width, so the 6 m repeat shows fewer identical patches side by side.
+	zone = fbm(rng, [(2, 1.0), (5, 0.55)])
 	macro = fbm(rng, [(4, 1.0), (9, 0.8)])
 	tuft = fbm(rng, [(13, 1.0), (27, 0.6)])
 	fine = fbm(rng, [(28, 1.0), (64, 0.7)])
 	px = []
 	hgt = []
 	for i in range(N):
+		z = zone[i] - 0.5
 		clump = tuft[i] - 0.5
-		t = 1.0 + (macro[i] - 0.5) * 0.32 + clump * 0.30 + (fine[i] - 0.5) * 0.24
-		warm = (macro[i] - 0.5) * 0.5 + clump * 0.25
-		px.append((mean[0] * t * (1.0 + warm * 0.5), mean[1] * t * (1.0 + warm * 0.15),
-				mean[2] * t * (1.0 - warm * 0.4)))
-		hgt.append(max(0.0, min(1.0, 0.34 + clump * 0.55 + (fine[i] - 0.5) * 0.35 + (macro[i] - 0.5) * 0.15)))
+		t = 1.0 + z * 0.22 + (macro[i] - 0.5) * 0.30 + clump * 0.30 + (fine[i] - 0.5) * 0.24
+		warm = z * 0.9 + (macro[i] - 0.5) * 0.5 + clump * 0.25
+		# Dry straw patches on the warm side, deeper green on the cool side.
+		dry = max(0.0, warm - 0.22) * 1.6
+		lush = max(0.0, -warm - 0.10) * 1.2
+		px.append((mean[0] * t * (1.0 + warm * 0.5) + dry * 26.0 - lush * 8.0,
+				mean[1] * t * (1.0 + warm * 0.15) + dry * 6.0 + lush * 6.0,
+				mean[2] * t * (1.0 - warm * 0.4) - dry * 8.0 + lush * 2.0))
+		hgt.append(max(0.0, min(1.0, 0.34 + clump * 0.55 + (fine[i] - 0.5) * 0.35 + (macro[i] - 0.5) * 0.15 + z * 0.18)))
 	blades = [(54, 86, 42), (60, 94, 46), (68, 106, 52), (72, 114, 56), (98, 140, 68), (116, 154, 76), (138, 150, 80)]
+	straw = [(150, 142, 82), (162, 148, 88), (136, 132, 78)]
+	deep = [(44, 82, 44), (48, 92, 50), (56, 100, 54)]
 	for _ in range(17000):
 		x = rng.uniform(0.0, SIZE)
 		y = rng.uniform(0.0, SIZE)
 		ang = rng.uniform(0.0, math.tau)
 		length = rng.randint(3, 12)
-		shade = tuft[(int(x) % SIZE) + (int(y) % SIZE) * SIZE]
-		col = rng.choice(blades[:4]) if shade < 0.5 else rng.choice(blades[3:])
+		bi = (int(x) % SIZE) + (int(y) % SIZE) * SIZE
+		shade = tuft[bi]
+		zi = zone[bi]
+		if zi > 0.58 and rng.random() < 0.55:
+			col = rng.choice(straw)
+		elif zi < 0.42 and rng.random() < 0.5:
+			col = rng.choice(deep)
+		else:
+			col = rng.choice(blades[:4]) if shade < 0.5 else rng.choice(blades[3:])
 		alpha = rng.uniform(0.35, 0.8)
 		dx = math.cos(ang)
 		dy = math.sin(ang)
@@ -199,20 +218,33 @@ def make_grass():
 		r = rng.uniform(1.2, 2.4)
 		blob(px, cx, cy, r, rng.choice([(186, 178, 112), (168, 170, 104)]), 0.55)
 		hblob(hgt, cx, cy, r, 0.95, 0.6)
+	# Clover / seed-head dabs: small cool-green spots that break the blade carpet.
+	for _ in range(1400):
+		cx = rng.uniform(0.0, SIZE)
+		cy = rng.uniform(0.0, SIZE)
+		r = rng.uniform(1.4, 3.2)
+		blob(px, cx, cy, r, rng.choice([(74, 128, 60), (64, 118, 56), (92, 138, 66)]), 0.42)
+		hblob(hgt, cx, cy, r, 0.9, 0.45)
 	return px, hgt
 
 
 def make_dirt():
 	rng = random.Random(2202)
 	mean = (112.0, 91.0, 67.0)
+	zone = fbm(rng, [(2, 1.0), (6, 0.6)])
 	mid = fbm(rng, [(4, 1.0), (10, 0.8), (26, 0.5)])
 	fine = fbm(rng, [(48, 1.0), (80, 0.6)])
 	px = []
 	hgt = []
 	for i in range(N):
-		t = 1.0 + (mid[i] - 0.5) * 0.28 + (fine[i] - 0.5) * 0.16
-		px.append((mean[0] * t, mean[1] * t * 0.99, mean[2] * t * 0.97))
-		hgt.append(max(0.0, min(1.0, 0.42 + (mid[i] - 0.5) * 0.4 + (fine[i] - 0.5) * 0.3)))
+		z = zone[i] - 0.5
+		damp = max(0.0, -z) * 1.6
+		dust = max(0.0, z) * 1.4
+		t = 1.0 + z * 0.20 + (mid[i] - 0.5) * 0.28 + (fine[i] - 0.5) * 0.16
+		px.append((mean[0] * t * (1.0 - damp * 0.10) + dust * 10.0,
+				mean[1] * t * (0.99 - damp * 0.08) + dust * 8.0,
+				mean[2] * t * (0.97 - damp * 0.04) + dust * 6.0))
+		hgt.append(max(0.0, min(1.0, 0.42 + z * 0.14 + (mid[i] - 0.5) * 0.4 + (fine[i] - 0.5) * 0.3)))
 	for _ in range(40):
 		x = rng.uniform(0.0, SIZE)
 		y = rng.uniform(0.0, SIZE)
@@ -231,6 +263,19 @@ def make_dirt():
 		blob(px, cx, cy, r, col, 0.92)
 		hblob(hgt, cx, cy, r, 0.9, 0.88)
 		blob(px, cx - r * 0.25, cy - r * 0.25, r * 0.4, (min(255.0, col[0] + 14.0), min(255.0, col[1] + 12.0), min(255.0, col[2] + 10.0)), 0.55)
+	# Hairline cracks and soft dust drifts over the packed earth.
+	for _ in range(26):
+		x = rng.uniform(0.0, SIZE)
+		y = rng.uniform(0.0, SIZE)
+		ang = rng.uniform(0.0, math.tau)
+		steps = rng.randint(18, 54)
+		walk(px, rng, x, y, ang, steps, (74, 60, 46), 0.38, 0.6, 1.1)
+	for _ in range(90):
+		cx = rng.uniform(0.0, SIZE)
+		cy = rng.uniform(0.0, SIZE)
+		r = rng.uniform(8.0, 20.0)
+		blob(px, cx, cy, r, (150, 130, 102), 0.16)
+		hblob(hgt, cx, cy, r, 0.56, 0.22)
 	speckle(px, rng, 7000, [(150, 130, 104), (80, 64, 48), (128, 110, 88)], 0.25, 0.55)
 	return px, hgt
 
@@ -238,6 +283,7 @@ def make_dirt():
 def make_rock():
 	rng = random.Random(3303)
 	mean = (121.0, 114.0, 105.0)
+	zone = fbm(rng, [(2, 1.0), (5, 0.6)])
 	body = fbm(rng, [(3, 1.0), (8, 0.9), (22, 0.6), (56, 0.35)])
 	warp = fbm(rng, [(4, 1.0), (9, 0.5)])
 	px = []
@@ -245,12 +291,15 @@ def make_rock():
 	for y in range(SIZE):
 		for x in range(SIZE):
 			i = y * SIZE + x
+			z = zone[i] - 0.5
 			band = math.sin((y * 4.0 + x * 1.0) * math.tau / SIZE + warp[i] * math.tau * 1.6)
 			band2 = math.sin((y * 9.0 - x * 2.0) * math.tau / SIZE - warp[(i + 37) % N] * math.tau * 0.8)
-			t = 1.0 + band * 0.115 + band2 * 0.055 + (body[i] - 0.5) * 0.26
-			w = (warp[i] - 0.5) * 0.12
-			px.append((mean[0] * t * (1.0 + w), mean[1] * t, mean[2] * t * (1.0 - w)))
-			hgt.append(max(0.0, min(1.0, 0.46 + band * 0.22 + band2 * 0.10 + (body[i] - 0.5) * 0.42)))
+			band3 = math.sin((y * 6.0 + x * 3.0) * math.tau / SIZE + warp[(i + 91) % N] * math.tau * 1.2)
+			t = 1.0 + band * 0.115 + band2 * 0.055 + band3 * 0.04 + (body[i] - 0.5) * 0.26 + z * 0.10
+			w = (warp[i] - 0.5) * 0.12 + z * 0.10
+			# Warm iron-stained strata against cool slate regions (zone drift).
+			px.append((mean[0] * t * (1.0 + w + z * 0.07), mean[1] * t * (1.0 + z * 0.01), mean[2] * t * (1.0 - w - z * 0.07)))
+			hgt.append(max(0.0, min(1.0, 0.46 + band * 0.22 + band2 * 0.10 + band3 * 0.06 + (body[i] - 0.5) * 0.42 + z * 0.10)))
 	for _ in range(48):
 		x = rng.uniform(0.0, SIZE)
 		y = rng.uniform(0.0, SIZE)
@@ -271,6 +320,12 @@ def make_rock():
 		r = rng.uniform(3.0, 12.0)
 		blob(px, cx, cy, r, rng.choice([(140, 146, 122), (150, 152, 132), (128, 138, 124)]), 0.3)
 		hblob(hgt, cx, cy, r, 0.72, 0.35)
+	# Pale crust flecks between the lichen patches.
+	for _ in range(150):
+		cx = rng.uniform(0.0, SIZE)
+		cy = rng.uniform(0.0, SIZE)
+		r = rng.uniform(2.0, 7.0)
+		blob(px, cx, cy, r, rng.choice([(158, 162, 136), (170, 166, 140), (112, 130, 112)]), 0.26)
 	speckle(px, rng, 8000, [(160, 152, 140), (84, 78, 72), (140, 132, 120)], 0.2, 0.45)
 	return px, hgt
 
@@ -278,6 +333,7 @@ def make_rock():
 def make_sand():
 	rng = random.Random(4404)
 	mean = (174.0, 156.0, 114.0)
+	zone = fbm(rng, [(2, 1.0), (5, 0.6)])
 	warp = fbm(rng, [(3, 1.0), (7, 0.5)])
 	fine = fbm(rng, [(36, 1.0), (72, 0.7)])
 	px = []
@@ -285,17 +341,24 @@ def make_sand():
 	for y in range(SIZE):
 		for x in range(SIZE):
 			i = y * SIZE + x
+			z = zone[i] - 0.5
 			ph = (x * 2.0 + y * 6.0) * math.tau / SIZE + warp[i] * math.tau * 1.8
 			ripple = math.sin(ph) * 0.085 + math.sin(ph * 2.0 + 1.3) * 0.03
-			t = 1.0 + ripple + (fine[i] - 0.5) * 0.18 + (warp[i] - 0.5) * 0.10
-			px.append((mean[0] * t, mean[1] * t, mean[2] * t * 0.98))
-			hgt.append(max(0.0, min(1.0, 0.5 + math.sin(ph) * 0.28 + math.sin(ph * 2.0 + 1.3) * 0.08 + (fine[i] - 0.5) * 0.24)))
+			# A faint cross wind-ripple breaks the single directional pattern.
+			cross = math.sin((x * 5.0 - y * 2.0) * math.tau / SIZE + warp[i] * math.tau * 1.1 + 2.1) * 0.035
+			t = 1.0 + z * 0.12 + ripple + cross + (fine[i] - 0.5) * 0.18 + (warp[i] - 0.5) * 0.10
+			px.append((mean[0] * t * (1.0 + z * 0.05), mean[1] * t, mean[2] * t * (0.98 - z * 0.05)))
+			hgt.append(max(0.0, min(1.0, 0.5 + z * 0.14 + math.sin(ph) * 0.28 + math.sin(ph * 2.0 + 1.3) * 0.08 + cross * 0.9 + (fine[i] - 0.5) * 0.24)))
 	speckle(px, rng, 4500, [(196, 178, 134), (146, 128, 92), (204, 190, 150), (128, 112, 82)], 0.25, 0.55)
 	for _ in range(160):
 		cx = rng.uniform(0.0, SIZE)
 		cy = rng.uniform(0.0, SIZE)
 		r = rng.uniform(1.2, 2.8)
 		hblob(hgt, cx, cy, r, 0.85, 0.5)
+	# Dark garnet and pale quartz grains scattered across the dune sand.
+	for _ in range(220):
+		blob(px, rng.uniform(0.0, SIZE), rng.uniform(0.0, SIZE), rng.uniform(1.2, 2.6),
+			rng.choice([(118, 92, 64), (214, 198, 154), (96, 84, 70)]), 0.5)
 	return px, hgt
 
 
@@ -303,14 +366,16 @@ def make_litter():
 	"""Forest floor: needle drifts, fallen leaf dabs, moss patches."""
 	rng = random.Random(6606)
 	mean = (84.0, 72.0, 48.0)
+	zone = fbm(rng, [(2, 1.0), (6, 0.55)])
 	macro = fbm(rng, [(4, 1.0), (10, 0.8)])
 	moss = fbm(rng, [(7, 1.0), (17, 0.6)])
 	fine = fbm(rng, [(36, 1.0), (72, 0.6)])
 	px = []
 	hgt = []
 	for i in range(N):
-		mo = max(0.0, moss[i] - 0.52) * 2.6
-		t = 1.0 + (macro[i] - 0.5) * 0.34 + (fine[i] - 0.5) * 0.22
+		z = zone[i] - 0.5
+		mo = max(0.0, moss[i] - 0.52 + z * 0.25) * 2.6
+		t = 1.0 + z * 0.22 + (macro[i] - 0.5) * 0.34 + (fine[i] - 0.5) * 0.22
 		r = mean[0] * t * (1.0 - mo * 0.22) + mo * 14.0
 		g = mean[1] * t * (1.0 + mo * 0.55) + mo * 24.0
 		b = mean[2] * t * (1.0 - mo * 0.30) + mo * 6.0
@@ -363,6 +428,14 @@ def make_litter():
 		r = rng.uniform(2.0, 6.0)
 		blob(px, cx, cy, r, rng.choice([(66, 96, 40), (78, 108, 46), (56, 84, 36)]), 0.45)
 		hblob(hgt, cx, cy, r, 0.82, 0.5)
+	# Twigs and small cones: dark flecks with a lit edge for close-up read.
+	for _ in range(260):
+		cx = rng.uniform(0.0, SIZE)
+		cy = rng.uniform(0.0, SIZE)
+		r = rng.uniform(1.6, 3.6)
+		blob(px, cx + 1.0, cy + 1.0, r, (40, 30, 20), 0.5)
+		blob(px, cx, cy, r * 0.8, rng.choice([(96, 70, 40), (70, 54, 34), (120, 94, 52)]), 0.72)
+		hblob(hgt, cx, cy, r, 0.88, 0.6)
 	speckle(px, rng, 3600, [(160, 130, 70), (44, 34, 22), (110, 92, 52)], 0.2, 0.5)
 	return px, hgt
 
@@ -371,20 +444,22 @@ def make_scree():
 	"""Gravel apron: many small stones, shadowed bases, lit crowns, grit."""
 	rng = random.Random(7707)
 	mean = (138.0, 132.0, 120.0)
+	zone = fbm(rng, [(2, 1.0), (6, 0.6)])
 	mid = fbm(rng, [(5, 1.0), (14, 0.8), (34, 0.5)])
 	fine = fbm(rng, [(60, 1.0), (96, 0.6)])
 	px = []
 	hgt = []
 	for i in range(N):
-		t = 1.0 + (mid[i] - 0.5) * 0.26 + (fine[i] - 0.5) * 0.22
-		px.append((mean[0] * t, mean[1] * t * 0.99, mean[2] * t * 0.97))
-		hgt.append(max(0.0, min(1.0, 0.30 + (mid[i] - 0.5) * 0.35 + (fine[i] - 0.5) * 0.3)))
+		z = zone[i] - 0.5
+		t = 1.0 + z * 0.16 + (mid[i] - 0.5) * 0.26 + (fine[i] - 0.5) * 0.22
+		px.append((mean[0] * t * (1.0 + z * 0.04), mean[1] * t * 0.99, mean[2] * t * (0.97 - z * 0.04)))
+		hgt.append(max(0.0, min(1.0, 0.30 + z * 0.10 + (mid[i] - 0.5) * 0.35 + (fine[i] - 0.5) * 0.3)))
 	for _ in range(1100):
 		cx = rng.uniform(0.0, SIZE)
 		cy = rng.uniform(0.0, SIZE)
 		r = rng.uniform(1.8, 7.5)
-		tone = rng.uniform(0.72, 1.32)
-		warm = rng.uniform(-0.06, 0.08)
+		tone = rng.uniform(0.66, 1.38)
+		warm = rng.uniform(-0.10, 0.12) + (zone[(int(cx) % SIZE) + (int(cy) % SIZE) * SIZE] - 0.5) * 0.10
 		col = (min(255.0, mean[0] * tone * (1.0 + warm) + 6.0),
 			min(255.0, mean[1] * tone + 4.0),
 			min(255.0, mean[2] * tone * (1.0 - warm) + 2.0))
@@ -399,25 +474,47 @@ def make_scree():
 
 
 def make_snow():
+	"""Snowfield: soft wind-packed drifts over broad, cool-shadowed hollows.
+
+	The tile is built from low-frequency fields and multi-texel dabs only. A
+	first pass used single-pixel blue speckles and fine grain; up close that
+	read as blue-white confetti instead of snow. The shader layers the slow
+	drift field over this tile, so the tile itself stays calm and smooth.
+	"""
 	rng = random.Random(5505)
-	mean = (227.0, 232.0, 237.0)
-	drift = fbm(rng, [(4, 1.0), (11, 0.8), (30, 0.55)])
-	fine = fbm(rng, [(64, 1.0)])
+	# Shaded snow albedo (NOT paper white): the shader multiplies by the biome
+	# tint, macro tone and sun, so a 0.9+ tile clipped every ridge to one sheet.
+	mean = (196.0, 207.0, 222.0)
+	# A very slow 2-cell swell breaks the tile's repetition while staying
+	# smooth (no high-frequency speckle: the whiteout lesson).
+	zone = fbm(rng, [(2, 1.0), (5, 0.5)])
+	drift = fbm(rng, [(3, 1.0), (7, 0.75), (15, 0.45)])
+	ripple = fbm(rng, [(10, 1.0), (22, 0.5)])
+	fine = fbm(rng, [(36, 1.0)])
 	px = []
 	hgt = []
 	for i in range(N):
+		z = zone[i] - 0.5
 		d = (drift[i] - 0.5) * 2.0
-		t = 1.0 + d * 0.055 + (fine[i] - 0.5) * 0.05
-		sh = max(0.0, -d)
-		px.append((mean[0] * t - sh * 20.0, mean[1] * t - sh * 10.0, mean[2] * t + sh * 4.0))
-		hgt.append(max(0.0, min(1.0, 0.45 + d * 0.35 + (fine[i] - 0.5) * 0.2)))
-	speckle(px, rng, 1700, [(255, 255, 255)], 0.5, 0.9)
-	speckle(px, rng, 1000, [(176, 196, 226)], 0.15, 0.35)
-	for _ in range(420):
+		r = (ripple[i] - 0.5) * 2.0
+		# Wind-scoured troughs (cool blue) against wind-packed crests (warm).
+		hollow = max(0.0, -d * 0.75 - r * 0.40)
+		crest = max(0.0, d * 0.65 + r * 0.30)
+		t = 1.0 + z * 0.020 + d * 0.060 + r * 0.032 + (fine[i] - 0.5) * 0.010
+		rr = mean[0] * t + crest * 7.0 - hollow * 20.0 + z * 4.0
+		gg = mean[1] * t + crest * 5.5 - hollow * 13.0 + z * 3.0
+		bb = mean[2] * t + crest * 2.0 + hollow * 1.0 + z * 1.0
+		px.append((rr, gg, bb))
+		hgt.append(max(0.0, min(1.0, 0.48 + z * 0.10 + d * 0.30 + r * 0.16 + (fine[i] - 0.5) * 0.020)))
+	# Broad soft dimples and crest lifts (5..15 px, never single-pixel): the
+	# shader reads drift relief from the height plus its own slow field.
+	for _ in range(90):
 		cx = rng.uniform(0.0, SIZE)
 		cy = rng.uniform(0.0, SIZE)
-		r = rng.uniform(1.2, 3.2)
-		hblob(hgt, cx, cy, r, 0.95, 0.5)
+		r = rng.uniform(5.0, 15.0)
+		blob(px, cx, cy, r, (176, 194, 218), 0.12)
+		blob(px, cx - r * 0.3, cy - r * 0.3, r * 0.6, (226, 231, 239), 0.10)
+		hblob(hgt, cx, cy, r, 0.14, 0.30)
 	return px, hgt
 
 

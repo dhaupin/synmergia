@@ -30,6 +30,7 @@ const WorldRegistryScript = preload("res://core/frame/srv/world_registry.gd")
 const ClipmapScript = preload("res://scenes/worlds/globe_clipmap.gd")
 const MoonProviderScript = preload("res://scenes/worlds/moon_provider.gd")
 const SurfacePadScript = preload("res://core/world/surface_pad.gd")
+const VisitorGroundLaw = preload("res://core/world/visitor_ground_law.gd")
 
 ## The draw lift (mirrors globe_clipmap.TILE_LIFT): the clipmap sits this
 ## far above the base radius, so the pad origin rides radius + lift + terrain.
@@ -90,11 +91,12 @@ func receive_visitor(body: Node) -> void:
 		body.set("planet_center", planet_center)
 	if "planet_radius" in body:
 		body.set("planet_radius", planet_radius)
+	VisitorGroundLaw.install(body, world_root, _provider, TILE_LIFT)
 	# Land at the site: one radius up from the center, tilted toward
 	# the meridian the locked sky promises (home frames the view).
 	var dir: Vector3 = _provider.landing_dir() if _provider != null else Vector3(0, 1, 0)
 	var land_h: float = float(_provider.walk_height(dir)) if _provider != null else 0.0
-	body.global_position = world_root.global_position + dir * (planet_radius + TILE_LIFT + land_h + PLAYER_SKIN + 0.2)
+	body.global_position = world_root.global_position + dir * (planet_radius + TILE_LIFT + land_h + PLAYER_SKIN)
 	if "velocity" in body:
 		body.set("velocity", Vector3.ZERO)
 
@@ -103,8 +105,9 @@ func receive_visitor(body: Node) -> void:
 ## while it is watched (and re-derives identically on the next
 ## transit -- the seed never forgot).
 func release_visitor(body: Node) -> void:
-	if body == null:
+	if body == null or not is_instance_valid(body):
 		return
+	VisitorGroundLaw.restore(body)
 	var pid: String = str(body.get("entity_id"))
 	if pid != "":
 		_visitors.erase(pid)
@@ -178,6 +181,15 @@ func _build_terrain() -> void:
 	_pad.build(world_root, _provider, planet_radius, TILE_LIFT)
 
 
+## Terrain-only read at a world position (the player's mobility law
+## samples this seam so its perch check compares the walk surface with
+## THIS world's drawn terrain, never the main world's TerrainGen).
+func terrain_h_at(wpos: Vector3) -> float:
+	if _clipmap == null:
+		return 0.0
+	return _clipmap.terrain_h((wpos - planet_center).normalized())
+
+
 ## THE BUILDER'S POOL (S16.6): the crater the moon DECLARES
 ## (data/oceans/ocean_lunar_crater.tres) is a gigantic inland sea whose
 ## water is drawn by the SHARED clipmap standing-water sheet -- the sheet
@@ -215,12 +227,26 @@ func _build_landing_gate() -> void:
 	# behind an unfavorable sky on the moon the dev work lives on.
 	_return_gate.set("window_law", true)
 	_return_gate.set("dev_hatch", true)
-	# Stand the gate on the landing flat (the provider's landing site), one
-	# radius up so it rests on the drawn surface, not inside the shell.
+	# Stand the gate UPRIGHT on the moon's own radial, flush on the drawn
+	# ground, and a few metres off the arrival point. A default Node3D basis
+	# is world +Y, and the landing site is ~22.5 deg off +Y, so the gate
+	# leaned 22.5 deg off the ground normal; it also sat +0.2 m above the
+	# drawn surface and on the arrival point (inside the visitor).
 	var ldir: Vector3 = _provider.landing_dir() if _provider != null else Vector3(0, 1, 0)
+	ldir = ldir.normalized()
 	var lh: float = float(_provider.walk_height(ldir)) if _provider != null else 0.0
-	_return_gate.position = ldir * (planet_radius + TILE_LIFT + lh + 0.2)
+	var ground: Vector3 = ldir * (planet_radius + TILE_LIFT + lh)
+	var side: Vector3 = ldir.cross(Vector3(0, 0, 1))
+	if side.length_squared() < 0.0001:
+		side = Vector3.RIGHT
+	side = side.normalized()
+	var gate_pos: Vector3 = ground + side * 2.6
+	var gdir: Vector3 = gate_pos.normalized()
+	var gh: float = float(_provider.walk_height(gdir)) if _provider != null else 0.0
+	gate_pos = gdir * (planet_radius + TILE_LIFT + gh)
+	_return_gate.position = gate_pos
 	world_root.add_child(_return_gate)
+	SeatLaw.face(_return_gate, ground - gate_pos, gdir)
 	# The main world's root is the boot scene itself; register the
 	# group the gate's _destination_root looks for so the way home
 	# resolves even on the conjured globe.

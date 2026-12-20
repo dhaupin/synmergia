@@ -110,9 +110,14 @@ static func ensure(host: Node3D, text: String, kind: String = "npc", cfg: Dictio
 	if label == null:
 		label = Label3D.new()
 		label.name = "NameLabel"
-		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		label.double_sided = false
 		host.add_child(label)
+	# EVERY plate faces the camera and draws one face, including the
+	# scene-authored NameLabels (deep_warden.tscn, npc_base.tscn, merchant,
+	# smithy, elder). Those ship with billboard OFF and double_sided ON, so
+	# from behind a body their text drew mirrored. The old code set these
+	# two properties only on labels it created itself.
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.double_sided = false
 	var kind_id: String = plate_kind_for(host, kind)
 	var rung: String = String(KIND_RUNG.get(kind_id, KIND_RUNG["npc"]))
 	var color: Color = tint_for(host, kind_id, cfg)

@@ -3,14 +3,15 @@
 ## The village roster is DATA (`town_npcs` in world_content_main.tres): a frame,
 ## a bearing and a reach per NPC. `globe_world._spawn_town_npc` turns that row
 ## into one seat through the shared walk law -- the plaza tangent frame, the
-## reach padded to a bench floor, the clipmap's walk height and the 0.4 m skin.
+## reach padded to a bench floor and the clipmap's walk height (no extra skin:
+## the model's feet are its origin).
 ## This gate rebuilds that seat from the row and HOLDS five things:
 ##
 ##   1 ONE BODY   exactly one live entity carries each roster id (a twin seat
 ##                is how a TALK once picked the wrong elder);
 ##   2 SEAT       the body's origin is the seat law's own answer (0.05 m);
-##   3 GROUND     the body rides the drawn surface: 0.2-1.0 m above
-##                radius + tile lift + walk height, never under it;
+##   3 GROUND     the body stands on the drawn surface: -0.05..0.10 m around
+##                radius + tile lift + walk height (feet flush, no hover);
 ##   4 SPACING    no two town NPCs stand closer than 1.5 m (a bench radius
 ##                collapses the authored reaches, so the floor is the law);
 ##   5 ZONE       the body's zone is the CLAIM LAW's answer -- the zone record
@@ -34,15 +35,14 @@ extends "res://tests/support/slice_harness.gd"
 
 const SPAWN_FRAME := "spawn"
 const CAPITOL_FRAME := "capitol"
-## globe_world._spawn_town_npc's own skin: the body origin rides this far above
-## the drawn surface.
-const SKIN_M := 0.4
+## globe_world._spawn_town_npc adds no clearance: model feet sit at the origin.
+const SKIN_M := 0.0
 ## The seat is an authored number, not a rounded one: 5 cm of slack.
 const SEAT_TOL_M := 0.05
-## The walking band: the body stands on the surface (0.4 m skin, so 0.2-1.0
+## The walking band: the body stands on the surface (feet flush, so -0.05..0.10
 ## admits a small seat drift and refuses a buried or a floating body).
-const GROUND_MIN_M := 0.2
-const GROUND_MAX_M := 1.0
+const GROUND_MIN_M := -0.05
+const GROUND_MAX_M := 0.10
 ## Two NPCs closer than this cannot both be talked to without picking a
 ## neighbour (a body is about 1 m wide).
 const MIN_GAP_M := 1.5
@@ -215,7 +215,7 @@ func _frame_dir(frame: String, bearing_deg: float, reach: float, r_m: float) -> 
 	return (center + east * (eff * cos(rad)) + north * (eff * sin(rad))).normalized()
 
 
-## The seat law: planet radius + tile lift + the clipmap's walk height + skin.
+## The seat law: planet radius + tile lift + the clipmap's walk height.
 func _seat(dir: Vector3, r_m: float, lift: float) -> Vector3:
 	return dir * (r_m + lift + _walk(dir) + SKIN_M)
 

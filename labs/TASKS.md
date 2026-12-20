@@ -11019,3 +11019,145 @@ Task key: T039-SYN-W664Z
 3. **THE GUARD.** `test_a11y_surface_rows` and `test_entity_autoload` pass;
    smoke 19/0.
 
+## 2026-12-20d -- T040-SYN-0PKXD: AAA polish (facing, WebGL2 terrain, snow, markers)
+
+Task key: T040-SYN-0PKXD
+
+1. **GUARDS WALKED BACKWARDS.** `Enemy._face_travel` passed `-fwd` to `SeatLaw.face` (which
+   points the node's `-Z`, the visual forward after the `ModelRoot` PI yaw, along `face_dir`);
+   it now passes `fwd`. `Enemy._stand_at_rest` passed `basis.z` and flipped resting bodies 180
+   degrees; it now passes `-global_transform.basis.z`. New `test_enemy_facing.gd` (registered in
+   `[world]`) pins walking headings, rest heading and the mounted guard's visual forward.
+2. **WEB GROUND WAS WHITE.** `terrain_splat.gdshader` declared 15 `sampler2D` uniforms; the
+   Compatibility/WebGL2 scene shader reserves 9 of WebGL2's 16 texture units for the scene,
+   leaving only 7 custom units, so the web material failed to link and the ground fell back to
+   a flat pale sheet. The seven albedo layers and seven normal maps now ride two
+   `Texture2DArray`s plus the shared detail normal (3 sampler units); `globe_clipmap.gd` builds
+   the arrays at runtime and `test_terrain_splat_skin.gd` pins the <= 7 sampler budget. Freebuff
+   preview now draws textured green ground.
+3. **SNOW WHITEOUT + GROUND SKIN.** `gen_terrain_skins.py` mints a shaded cool snowfield
+   (mean 192/204/221) with drift crests, blue hollows and glints; the shader shades snow by
+   drift/height, thins it on steep faces, breaks up the snowline and lights snow normals on HIGH.
+4. **SPAWN MARKERS.** `gen_marker_models.gd` rebuilds Ancient Door, Moon Gate and Concord Stone
+   with carved runes, frames, friezes, cornices and moss inside the original bounds; their
+   entity albedos are darkened to weathered stone (colliders, seats and interaction unchanged).
+
+Checks: `gen_terrain_skins.py --check` pass; 13 focused Godot tests pass; `task_ids.py check`
+pass. Report: [`labs/reports/T040-SYN-0PKXD_AAA_POLISH.md`](./reports/T040-SYN-0PKXD_AAA_POLISH.md).
+
+### Follow-up round on T040-SYN-0PKXD: live snow, far hills, flowers, portrait HUD
+
+1. **LIVE SNOW, NO TELEPORT.** A one-off clipmap probe rendered the real
+   `globe_clipmap.gd` at R=20000 for alpine, polar and flat snowfield sites (no full world boot,
+   no 20 km teleport); saved 960x540 Vulkan frames under `game/captures/agent/snow_*_live.png`.
+   Snow tile rebuilt smooth (no speckles, normal strength 2.2); shader remaps snow cover so full
+   cover is 100% snow, thins only on broad steep breaks and suppresses detail normal/bump/grain
+   under snow. Stipple cause found: lighting normals and albedo bump came from screen
+   derivatives of 20 km positions; `_smooth_terrain_normals()` now bakes smooth area-weighted
+   vertex normals in `_install_mesh`, and the shader builds its view position from
+   `MODELVIEW_MATRIX`. Standing water emits per-vertex heights and both triangles per cell.
+2. **FAR HILLS.** Shader lights with the smooth slope normal (`face_w`), exaggerates tangential
+   slope with distance (`u_far_relief`), and self-shades far hill faces (`hill_form`) so ridges
+   read through haze. Spawn frame shows shaded forms across the horizon.
+3. **FLOWERS.** `foliage_wind.gdshader` gains a distance fade band (shrink + blend to meadow
+   green); `_flower_material` fades 16-48 m and `_wildflower_material` 26-84 m; grass/trees stay
+   unfaded. Tests F2e/F2f pin it.
+4. **PORTRAIT HUD.** `hud_layout.gd` adds the portrait stack; `hud_layer.gd` re-lays compass,
+   log, buffs, party and tracker; character select cards fit portrait width; web Fullscreen chip
+   sits at bottom 92 px (88 px narrow) with safe-area insets. Verified in the cloud browser at
+   368x648: menu, lobby, character select and live world HUD render without overlap.
+
+Checks: `gen_terrain_skins.py --check` pass; focused Godot tests pass (see report);
+`task_ids.py check` pass; ASCII/tab lint pass; web PCK repacked. Report:
+[`labs/reports/T040-SYN-0PKXD_AAA_POLISH.md`](./reports/T040-SYN-0PKXD_AAA_POLISH.md).
+
+### Follow-up round 2 on T040-SYN-0PKXD: live flower fade + flush NPC/enemy seats
+
+- Rendered the real globe prop layer near/far from one heading into
+  `game/captures/agent/flower_fade_5_m.png`, `flower_fade_38_m.png`, `flower_fade_78_m.png`;
+  tightened blossom fade to single flowers 14-40 m and wildflowers 22-64 m after bright specks
+  remained at 45-60 m.
+- Measured all town NPCs and starter enemies hovering exactly +0.40 m above the drawn walk
+  surface (guards flush) and removed the extra seat lift from `globe_world.gd` and
+  `zone_spawner.gd`; ZoneSpawner now seats on the drawn surface lift (0.52 m) with no
+  clearance. Underworld keeper and visitor spawns and the moon visitor spawn drop their
+  extra offsets. Live probe now measures worst |above walk| = 0.003 m across 25 bodies;
+  frames `seat_flush_npc.png` and `seat_flush_enemy.png`. Updated `test_enemy_body_mount`,
+  `test_npc_seats`, `test_seat_frame`, `test_horde_surface_ring`.
+
+Checks: 9 focused Godot tests pass; `task_ids.py check` pass; ASCII/tab lint pass; web PCK
+repacked. Report:
+[`labs/reports/T040-SYN-0PKXD_AAA_POLISH.md`](./reports/T040-SYN-0PKXD_AAA_POLISH.md).
+
+### Follow-up round 3 on T040-SYN-0PKXD: live underworld keeper + moon visitor seats
+
+- Verified the Deep Warden in a live Vulkan frame from `globe_underworld.tscn`: root and
+  feet offsets +0.0000 m against drawn ground; frames `seat_flush_underworld_keeper.png`
+  and `_feet.png`.
+- The moon visitor still settled +0.0683 m above drawn regolith (snap target used the bare
+  shell). `globe_moon.receive_visitor` now installs the moon ground law (`ground_offset =
+  TILE_LIFT` plus a `snap_height_provider` over the moon heightfield) and
+  `release_visitor` restores the previous law. Re-measured feet offset -0.0002 m; frames
+  `seat_flush_moon_visitor.png` and `_feet.png`. `test_moon_seat` M9a-M9d pin it
+  (15 passed, 0 failed).
+
+Checks: `test_moon_seat` 15/0; `task_ids.py check` pass; ASCII/tab lint pass; web PCK
+repacked. Report:
+[`labs/reports/T040-SYN-0PKXD_AAA_POLISH.md`](./reports/T040-SYN-0PKXD_AAA_POLISH.md).
+
+### Follow-up round 4 on T040-SYN-0PKXD: underworld visitor seat, moon gate, mirrored names
+
+- Nameplates: scene-authored `NameLabel` nodes shipped non-billboard and double-sided, so
+  names mirrored from behind in every world. `FloatingName.ensure` now billboards every
+  plate; `test_world_labels` F pins all five NPC scenes (57/0); live frame shows
+  "Deep Warden" readable from behind.
+- Underworld visitor: shared `core/world/visitor_ground_law.gd` installs the globe ground
+  law (lift + heightfield snap) for moon and underworld visitors and restores the previous
+  law on release. Off-camp test settles -0.0000 m on +0.330 m drawn terrain
+  (`test_underworld_seat` 22/0; `test_moon_seat` 18/0).
+- Moon ReturnGate: default world-+Y basis leaned 22.5 deg off the radial, floated +0.2 m
+  and sat on the arrival point; now upright on the radial, flush, 2.6 m off the arrival
+  point (M10a-c; live probe tilt 0.00 deg, base -0.0000 m).
+
+Checks: 5 focused Godot tests pass; `task_ids.py check` pass; ASCII/tab lint pass; web PCK
+repacked. Report:
+[`labs/reports/T040-SYN-0PKXD_AAA_POLISH.md`](./reports/T040-SYN-0PKXD_AAA_POLISH.md).
+
+### Follow-up round 5 on T040-SYN-0PKXD: walking visitors stay on the drawn ground
+
+- New gate `game/tests/test_visitor_walk.gd` (`[world]`): a real `globe_player` visitor
+  walks 42.7 m over the moon's uneven regolith (terrain span 4.39 m) and 62.9 m over the
+  Deep Root's off-camp relief (span 0.45 m, >= 80 m from camp). Every physics frame the
+  feet's offset from the drawn ground stays within 0.0003 m; the snap stays armed on every
+  frame; a +0.15 m control reads 0.1502 m back (20 passed, 0 failed).
+- The walk exposed a real moon defect: `globe_player._perch_height` read the MAIN world's
+  `TerrainGen` (moon regolith -0.6 m vs main-world ground -8.5 m at the same direction =
+  a fake +7.3 m "cap"), so the moon snap flipped OFF every other frame while walking and
+  the visitor rode the coarse SurfacePad. It now reads the owning world's `terrain_h_at`
+  seam, exposed by `globe_moon.gd` and `globe_underworld.gd` over their own clipmaps.
+- Steering: the gate builds the hero's CameraPivot/Camera3D rig and sets `look_yaw = -az`.
+
+Checks: `test_visitor_walk` 20/0, `test_moon_seat` 18/0, `test_underworld_seat` 22/0,
+`test_body_seat_law` pass; `task_ids.py check` pass; ASCII/tab lint pass. Report:
+[`labs/reports/T040-SYN-0PKXD_AAA_POLISH.md`](./reports/T040-SYN-0PKXD_AAA_POLISH.md).
+
+### Follow-up round 6 on T040-SYN-0PKXD: AAA terrain, biome, props and marker-model passes
+
+- Four parallel lanes, disjoint files: TERRAIN (`terrain_splat.gdshader` cavity AO, ~250 m
+  regional tone, altitude strata + seep streaks, meadow hue lean; `gen_terrain_skins.py`
+  multi-scale tiles; `test_terrain_splat_skin` 105 green), BIOME (17 hue-separated main
+  palettes, moon/underworld rows, five biome-band palettes + emission; `test_biome_bands`
+  26/0, `probe_biome_skin` 37/37), PROPS (5-lobe shrub cluster, triplanar bark grain,
+  volume-shaded lobes, per-stone rock colour, faceted rocks, tip gloss;
+  `test_foliage_look` 36/0), MODELS (rubble, wedge stones and creepers on the three spawn
+  markers inside the authored bounds; deterministic GLBs; `test_marker_night_floor` pass).
+- Integrated with one central import and a repacked web PCK (`web/game.pck.hash`
+  d69529bd...). Post-import: `test_parse_check` 1371 compiled / 0 broken, `test_moon_seat`
+  18/0, `test_underworld_seat` 22/0, `test_visitor_walk` 20/0, `test_prop_biome_dress`
+  31/0, `probe_prop_density` 4/0, ground agreement and batch pass.
+- Freebuff preview (Browser panel): new PCK fetched, boot journey reached the world with
+  no shader/script errors; spawn frame `game/captures/agent/web_aaa_03_spawn.png`. The
+  preview runs ~1.6 fps under software WebGL, so no long preview walk was driven.
+
+Checks: `task_ids.py check` pass; ASCII/tab lint pass. Report:
+[`labs/reports/T040-SYN-0PKXD_AAA_POLISH.md`](./reports/T040-SYN-0PKXD_AAA_POLISH.md).

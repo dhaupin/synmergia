@@ -288,6 +288,79 @@ func _leg_underworld() -> void:
 			mounted, bodies.size(), worst_model_name, worst_model_deg,
 			("; OFF: " + str(model_offenders)) if not model_offenders.is_empty() else ""])
 
+	# -- U10 the VISITOR rides the drawn terrain off the camp flat -----------
+	# The camp apron is flat (relief fades to zero at the pole), so a visitor
+	# without the underworld ground law looks seated at camp and sinks into
+	# the heightfield everywhere else. receive_visitor now installs the same
+	# ground law as the moon (VisitorGroundLaw: ground_offset = TILE_LIFT plus
+	# a snap provider over the underworld heightfield) and release_visitor
+	# restores the body's previous law.
+	var VisitorScript = load("res://entities/globe_player.gd")
+	if VisitorScript != null:
+		var vdir: Vector3 = Vector3.ZERO
+		var vh: float = 0.0
+		for ai in range(8):
+			var az: float = TAU * float(ai) / 8.0
+			for k in range(1, 15):
+				var ang: float = 0.02 * float(k)
+				var cand: Vector3 = Vector3(sin(ang) * cos(az), cos(ang), sin(ang) * sin(az)).normalized()
+				var ch: float = float(provider.walk_height(cand))
+				if absf(ch) > 0.3:
+					vdir = cand
+					vh = ch
+					break
+			if vdir != Vector3.ZERO:
+				break
+		_check("U10a an off-camp seat exists where the drawn terrain is non-flat",
+			vdir != Vector3.ZERO, "seat %.1f deg off the pole, height %+.3f m" % [
+				rad_to_deg(vdir.angle_to(Vector3.UP)) if vdir != Vector3.ZERO else 0.0, vh])
+		if vdir == Vector3.ZERO:
+			vdir = Vector3(sin(0.12), cos(0.12), 0.0).normalized()
+			vh = float(provider.walk_height(vdir))
+		var visitor: CharacterBody3D = VisitorScript.new()
+		visitor.name = "UnderSeatVisitor"
+		visitor.entity_id = "under_seat_visitor"
+		var vcol := CollisionShape3D.new()
+		vcol.name = "CollisionShape3D"
+		var vshape := SphereShape3D.new()
+		vshape.radius = 1.0
+		vcol.shape = vshape
+		visitor.add_child(vcol)
+		world_root.add_child(visitor)
+		globe.receive_visitor(visitor)
+		var skin: float = float(visitor.get("SKIN"))
+		var camp_r: float = radius + TILE_LIFT + float(provider.walk_height(Vector3(0, 1, 0))) + skin
+		var spawn_r: float = (visitor.global_position - center).length()
+		_check("U10b the visitor spawns SKIN above the drawn camp surface",
+			absf(spawn_r - camp_r) < 0.05, "spawn %.4f vs drawn+skin %.4f (%+.4f m)" % [
+				spawn_r, camp_r, spawn_r - camp_r])
+		visitor.global_position = center + vdir * (radius + TILE_LIFT + vh + skin)
+		if "velocity" in visitor:
+			visitor.set("velocity", Vector3.ZERO)
+		for _i in range(SETTLE_FRAMES):
+			await physics_frame
+		var sd: Vector3 = (visitor.global_position - center).normalized()
+		var sdh: float = float(provider.walk_height(sd))
+		var drawn: float = radius + TILE_LIFT + sdh
+		var settled: float = (visitor.global_position - center).length()
+		var raw_prov = visitor.get("snap_height_provider")
+		var prov: Callable = raw_prov if raw_prov is Callable else Callable()
+		_check("U10c the visitor carries the underworld ground law while visiting",
+			absf(float(visitor.get("ground_offset")) - TILE_LIFT) < 0.001 and prov.is_valid(),
+			"ground_offset=%.2f snap_provider_valid=%s" % [float(visitor.get("ground_offset")), str(prov.is_valid())])
+		_check("U10d off the camp flat the visitor settles on the drawn terrain, not the shell",
+			absf(settled - (drawn + skin)) < 0.03,
+			"settled %+.4f m above drawn ground (terrain %+.3f m); the bare shell would leave it %+.3f m off" % [
+				settled - drawn - skin, sdh, -(TILE_LIFT + sdh)])
+		world_root.remove_child(visitor)
+		root.add_child(visitor)
+		var raw_after = visitor.get("snap_height_provider")
+		var after_prov: Callable = raw_after if raw_after is Callable else Callable()
+		_check("U10e leaving the Deep Root restores the body's own ground law",
+			absf(float(visitor.get("ground_offset"))) < 0.001 and not after_prov.is_valid(),
+			"ground_offset=%.2f snap_provider_valid=%s" % [float(visitor.get("ground_offset")), str(after_prov.is_valid())])
+		visitor.queue_free()
+
 	globe.queue_free()
 	await process_frame
 

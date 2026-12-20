@@ -32,7 +32,16 @@
 ##               planet's climate rows;
 ##   6 FALLBACK  with no palette published the law answers its built-ins, so a
 ##               `--script` boot or a worker before the first resolve still
-##               paints the world instead of black.
+##               paints the world instead of black;
+##   7 PALETTE   the AAA palette pass: all 17 main bands carry distinct colours,
+##               the climate families separate by temperature (warm sand/rust,
+##               cool stone/water, green turf) instead of one flat wash;
+##   8 BUDGET    every land band scatters detail and grass, the water bands
+##               author zero, the unbatched families stay under the web ceiling
+##               and the loud families keep their authored order;
+##   9 CONJURED  the moon and underworld surface tables stay distinct and dim,
+##               and the five band palettes keep accent above dark, dark dim,
+##               energy in 0..1, and the glow families glowing.
 ##
 ## Fails-first: delete `ground_color` from the grassland row and RECORDS and MOVE
 ## both red naming code 9 (the row reads the schema's unset MAGENTA); set one
@@ -179,6 +188,168 @@ func _run() -> void:
 		band_tres == 5 and not band_ids.has("biome_grassland") and published.size() == codes.size(),
 		"bands=%d climate_rows=%d ids=%s" % [band_tres, published.size(), str(band_ids)])
 
+	# --- 7. PALETTE CONTRAST ---------------------------------------------
+	# The AAA palette pass: every band carries its own colour, and the climate
+	# families separate by temperature (warm sand and rust, cool stone and
+	# water, green turf) instead of one flat wash.
+	var closest_pair: String = ""
+	var closest_gap: float = 9.0
+	for i in range(codes.size()):
+		for j in range(i + 1, codes.size()):
+			var row_a: Dictionary = record.biome_row(codes[i])
+			var row_b: Dictionary = record.biome_row(codes[j])
+			var gap: float = _channel_gap(row_a["ground_color"], row_b["ground_color"])
+			if gap < closest_gap:
+				closest_gap = gap
+				closest_pair = "%s/%s" % [str(row_a["name"]), str(row_b["name"])]
+	_check("biome -- the 17 main bands carry distinct ground colours",
+		closest_gap >= 0.05, "closest pair %s gap %.3f" % [closest_pair, closest_gap])
+	var warm_ids: Array = [TerrainGen.BiomeId.DESERT, TerrainGen.BiomeId.SAVANNA, TerrainGen.BiomeId.BADLANDS]
+	var cool_ids: Array = [TerrainGen.BiomeId.ALPINE, TerrainGen.BiomeId.TAIGA, TerrainGen.BiomeId.LAKE, TerrainGen.BiomeId.OCEAN_SHELF]
+	var warm_bad: Array = []
+	for bid in warm_ids:
+		var wrow: Dictionary = record.biome_row(bid)
+		var wcol: Color = wrow["ground_color"]
+		if wcol.r - wcol.b < 0.20:
+			warm_bad.append("%s r-b=%.2f" % [str(wrow["name"]), wcol.r - wcol.b])
+	var cool_bad: Array = []
+	for bid in cool_ids:
+		var crow: Dictionary = record.biome_row(bid)
+		var ccol: Color = crow["ground_color"]
+		if ccol.b - ccol.r < 0.03:
+			cool_bad.append("%s b-r=%.2f" % [str(crow["name"]), ccol.b - ccol.r])
+	_check("biome -- warm bands read warm and cool bands read cool",
+		warm_bad.is_empty() and cool_bad.is_empty(),
+		"warm_bad=%s cool_bad=%s" % [str(warm_bad), str(cool_bad)])
+	var green_ids: Array = [TerrainGen.BiomeId.FOREST, TerrainGen.BiomeId.JUNGLE, TerrainGen.BiomeId.GRASSLAND]
+	var green_bad: Array = []
+	for bid in green_ids:
+		var grow: Dictionary = record.biome_row(bid)
+		var gcol: Color = grow["ground_color"]
+		if not (gcol.g > gcol.r + 0.10 and gcol.g > gcol.b + 0.10):
+			green_bad.append(str(grow["name"]))
+	_check("biome -- forest, jungle and grassland read green over both other channels",
+		green_bad.is_empty(), "bad=%s" % str(green_bad))
+
+	# --- 8. DENSITY BUDGET -----------------------------------------------
+	# Every land band scatters detail and grass; the water bands author zero
+	# on purpose. The unbatched families (detail, trunks) stay under the
+	# web-client ceiling, and the loud families keep their authored order.
+	var water_ids: Array = [TerrainGen.BiomeId.OCEAN_DEEP, TerrainGen.BiomeId.OCEAN_SHELF, TerrainGen.BiomeId.LAKE, TerrainGen.BiomeId.RIVER]
+	var land_bad: Array = []
+	var water_bad: Array = []
+	var max_detail: float = 0.0
+	var max_tree: float = 0.0
+	for bid in codes:
+		var drow: Dictionary = record.biome_row(bid)
+		var dname: String = str(drow["name"])
+		if water_ids.has(bid):
+			if float(drow["detail_km2"]) != 0.0 or float(drow["grass_km2"]) != 0.0 \
+					or float(drow["tree_km2"]) != 0.0 or float(drow["stone_km2"]) != 0.0:
+				water_bad.append(dname)
+			continue
+		if float(drow["detail_km2"]) <= 0.0 or float(drow["grass_km2"]) <= 0.0:
+			land_bad.append(dname)
+		max_detail = maxf(max_detail, float(drow["detail_km2"]))
+		max_tree = maxf(max_tree, float(drow["tree_km2"]))
+	_check("biome -- every land band scatters detail and grass; water bands author zero",
+		land_bad.is_empty() and water_bad.is_empty(),
+		"land_bad=%s water_bad=%s" % [str(land_bad), str(water_bad)])
+	_check("biome -- unbatched scatter stays under the web ceiling (detail <= 340, trees <= 200)",
+		max_detail <= 340.0 and max_tree <= 200.0, "max_detail=%.0f max_tree=%.0f" % [max_detail, max_tree])
+	var forest_row: Dictionary = record.biome_row(TerrainGen.BiomeId.FOREST)
+	var savanna_row: Dictionary = record.biome_row(TerrainGen.BiomeId.SAVANNA)
+	var alpine_row: Dictionary = record.biome_row(TerrainGen.BiomeId.ALPINE)
+	var grassland_row: Dictionary = record.biome_row(TerrainGen.BiomeId.GRASSLAND)
+	var desert_row: Dictionary = record.biome_row(TerrainGen.BiomeId.DESERT)
+	var jungle_row: Dictionary = record.biome_row(TerrainGen.BiomeId.JUNGLE)
+	var taiga_row: Dictionary = record.biome_row(TerrainGen.BiomeId.TAIGA)
+	var ordered: bool = float(forest_row["tree_km2"]) > float(savanna_row["tree_km2"]) \
+			and float(savanna_row["tree_km2"]) > 0.0 \
+			and float(alpine_row["stone_km2"]) > float(grassland_row["stone_km2"]) \
+			and float(forest_row["grass_km2"]) > float(desert_row["grass_km2"]) \
+			and float(jungle_row["tree_km2"]) >= float(taiga_row["tree_km2"])
+	_check("biome -- the loud families keep their order (forest > savanna trunks, alpine > grassland stone, forest > desert grass, jungle >= taiga trunks)",
+		ordered, "forest_tree=%.0f savanna_tree=%.0f alpine_stone=%.0f grassland_stone=%.0f" % [
+			float(forest_row["tree_km2"]), float(savanna_row["tree_km2"]),
+			float(alpine_row["stone_km2"]), float(grassland_row["stone_km2"])])
+
+	# --- 9. CONJURED SURFACES --------------------------------------------
+	# The moon and the Deep Root paint from their own surface tables, and the
+	# five band declarations carry the props' palettes. The pass keeps every
+	# row distinct, the shelf dim, and the glow energies bounded.
+	var moon = ds.get_world_content("moon") if ds != null and ds.has_method("get_world_content") else null
+	var under = ds.get_world_content("underworld") if ds != null and ds.has_method("get_world_content") else null
+	_check("biome -- the moon and the underworld surface tables load", moon != null and under != null,
+		"moon=%s underworld=%s" % [str(moon != null), str(under != null)])
+	if moon != null and under != null:
+		var moon_gap: float = _min_row_gap(moon)
+		_check("biome -- the three moon bands carry distinct ground colours", moon_gap >= 0.05, "min gap %.3f" % moon_gap)
+		var mr: Color = moon.biome_row(0)["ground_color"]
+		var mc: Color = moon.biome_row(1)["ground_color"]
+		var mrim: Color = moon.biome_row(2)["ground_color"]
+		_check("biome -- moon: warm regolith dust, cool crater bowl, pale rim ejecta",
+			mr.r > mr.b and mc.b > mc.r and _luma(mrim) > _luma(mr) and _luma(mr) > _luma(mc),
+			"regolith r-b=%.2f crater b-r=%.2f luma rim/regolith/crater=%.2f/%.2f/%.2f" % [
+				mr.r - mr.b, mc.b - mc.r, _luma(mrim), _luma(mr), _luma(mc)])
+		var under_gap: float = _min_row_gap(under)
+		_check("biome -- the six underworld bands carry distinct ground colours", under_gap >= 0.05, "min gap %.3f" % under_gap)
+		var under_bounds: Array = []
+		var under_grass: Array = []
+		var under_loudest: int = -1
+		var under_loudest_detail: float = -1.0
+		for bid in [0, 1, 2, 3, 4, 5]:
+			var urow: Dictionary = under.biome_row(bid)
+			var ucol: Color = urow["ground_color"]
+			if maxf(ucol.r, maxf(ucol.g, ucol.b)) > 0.40 or _luma(ucol) < 0.12:
+				under_bounds.append("%s %s" % [str(urow["name"]), str(ucol)])
+			if float(urow["grass_km2"]) > 0.0:
+				under_grass.append(bid)
+			if float(urow["detail_km2"]) > under_loudest_detail:
+				under_loudest_detail = float(urow["detail_km2"])
+				under_loudest = bid
+		_check("biome -- underworld rows stay dim shelf paint (channel <= 0.40, luma >= 0.12)",
+			under_bounds.is_empty(), "bad=%s" % str(under_bounds))
+		_check("biome -- underworld: only the odd-grasses band grows blades, and it is the loudest scatter band",
+			under_grass == [5] and under_loudest == 5,
+			"grass_rows=%s loudest=%d detail=%.0f" % [str(under_grass), under_loudest, under_loudest_detail])
+		var decl_ids: Array = ["biome_underworld_crag_ring", "biome_underworld_dead_grove",
+			"biome_underworld_mycelium_field", "biome_underworld_odd_grasses", "biome_underworld_stalagmite_runs"]
+		var band_bad: Array = []
+		var glow_ids: Array = []
+		var darks: Array = []
+		for decl_id in decl_ids:
+			var band_rec = load("%s/%s.tres" % [BAND_DIR, decl_id])
+			if band_rec == null:
+				band_bad.append("%s missing" % decl_id)
+				continue
+			var dark: Color = band_rec.get("palette_dark")
+			var accent: Color = band_rec.get("palette_accent")
+			var emission: Color = band_rec.get("palette_emission")
+			var energy: float = float(band_rec.get("emission_energy"))
+			darks.append(dark)
+			if not (_luma(accent) > _luma(dark) + 0.04):
+				band_bad.append("%s accent not lighter than dark" % decl_id)
+			if _luma(dark) > 0.60:
+				band_bad.append("%s dark palette washes out (luma %.2f)" % [decl_id, _luma(dark)])
+			if energy < 0.0 or energy > 1.0:
+				band_bad.append("%s energy %.2f outside 0..1" % [decl_id, energy])
+			if energy > 0.0:
+				glow_ids.append(decl_id)
+				if _luma(emission) < 0.45:
+					band_bad.append("%s emission too dim (luma %.2f)" % [decl_id, _luma(emission)])
+		_check("biome -- the five band palettes keep accent above dark, dark dim, and energy in 0..1",
+			band_bad.is_empty() and darks.size() == 5, "bad=%s" % str(band_bad))
+		_check("biome -- the crag veins, mycelium caps and odd grasses glow; the dead grove and stalagmites stay unlit",
+			glow_ids.size() == 3 and not glow_ids.has("biome_underworld_dead_grove") \
+				and not glow_ids.has("biome_underworld_stalagmite_runs"),
+			"glow=%s" % str(glow_ids))
+		var dark_gap: float = 9.0
+		for i in range(darks.size()):
+			for j in range(i + 1, darks.size()):
+				dark_gap = minf(dark_gap, _channel_gap(darks[i], darks[j]))
+		_check("biome -- the five band dark palettes are distinct", dark_gap >= 0.04, "min gap %.3f" % dark_gap)
+
 	# --- 6. FALLBACK -------------------------------------------------------
 	# No record published (a --script boot, a worker before the first resolve):
 	# the law still paints the world with its built-ins rather than black.
@@ -190,6 +361,24 @@ func _run() -> void:
 	# Leave the published palette as the world expects it.
 	Provider.new()
 	_finish()
+
+
+func _luma(c: Color) -> float:
+	return 0.299 * c.r + 0.587 * c.g + 0.114 * c.b
+
+
+func _channel_gap(a: Color, b: Color) -> float:
+	return maxf(absf(a.r - b.r), maxf(absf(a.g - b.g), absf(a.b - b.b)))
+
+
+## Smallest channel gap across every pair of a record's biome ground colours.
+func _min_row_gap(record) -> float:
+	var rows: Array = record.biome_plan()
+	var gap: float = 9.0
+	for i in range(rows.size()):
+		for j in range(i + 1, rows.size()):
+			gap = minf(gap, _channel_gap(rows[i]["ground_color"], rows[j]["ground_color"]))
+	return gap
 
 
 ## The record's row colour, set in place. Rows are authored Dictionaries in the

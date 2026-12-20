@@ -38,7 +38,7 @@ func _initialize() -> void:
 	var on_surface := 0
 	for p in slots:
 		var dir: Vector3 = (p as Vector3).normalized()
-		var want: float = PLANET_R + TerrainGen.terrain_height(dir, TerrainGen.world_seed_bytes()) + 0.4
+		var want: float = PLANET_R + TerrainGen.terrain_height(dir, TerrainGen.world_seed_bytes()) + ZoneSpawner.DEFAULT_SURFACE_LIFT
 		if absf((p as Vector3).length() - want) < 0.01:
 			on_surface += 1
 	_assert(on_surface == COUNT,
@@ -80,7 +80,7 @@ func _initialize() -> void:
 		planar.append(anchor + Vector3(cos(ang) * ARC_M, 0.0, sin(ang) * ARC_M))
 	var flat_off_shell := 0
 	for p in planar:
-		var want: float = PLANET_R + TerrainGen.terrain_height((p as Vector3).normalized(), TerrainGen.world_seed_bytes()) + 0.4
+		var want: float = PLANET_R + TerrainGen.terrain_height((p as Vector3).normalized(), TerrainGen.world_seed_bytes()) + ZoneSpawner.DEFAULT_SURFACE_LIFT
 		if absf((p as Vector3).length() - want) > 1.0:
 			flat_off_shell += 1
 	_assert(flat_off_shell == COUNT,

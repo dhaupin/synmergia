@@ -1958,8 +1958,47 @@ func _detail_bush_col(d: Dictionary) -> Color:
 	return Color(tr, tg, 0.16 + 0.22 * (0.55 - tr) + 0.10 * tg)
 
 
+## The near shrub as a leafy CLUSTER: five overlapping lobes with baked
+## top-lit vertex shading, inside the unit envelope the old single ball used
+## (x/z +-1, y +-1) so the batch scale (r, r*asp, r) and the 0.25r lift seat
+## every bush exactly where the ball sat, while the silhouette now reads as a
+## shrub with a crown, shoulders and a skirt instead of one smooth egg. One
+## shared mesh per batch: still ONE MultiMesh and ONE draw call per chunk.
+func _shared_bush_mesh() -> Mesh:
+	var key: String = "bush_mesh"
+	if _mesh_registry.has(key):
+		return _mesh_registry[key]
+	# [centre, radius, half-height, lobe paint]: upper lobes are paler (sunlit
+	# crown), shoulders and skirt darker (inner shade). The batch's per-site
+	# green multiplies through, so the lobes keep the shrub's own hue.
+	var lobes: Array = [
+		[Vector3(0.0, 0.06, 0.0), 0.66, 0.62, Color(0.86, 0.90, 0.84)],
+		[Vector3(0.54, -0.06, 0.18), 0.46, 0.42, Color(0.76, 0.82, 0.76)],
+		[Vector3(-0.50, -0.08, -0.20), 0.48, 0.44, Color(0.74, 0.80, 0.74)],
+		[Vector3(0.10, 0.46, -0.12), 0.40, 0.36, Color(0.96, 0.99, 0.92)],
+		[Vector3(-0.18, 0.34, 0.40), 0.36, 0.32, Color(0.90, 0.94, 0.88)],
+	]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for lobe in lobes:
+		_add_lobe(st, lobe[0] as Vector3, float(lobe[1]), float(lobe[2]),
+			lobe[3] as Color, 8, 4)
+	_mesh_registry[key] = st.commit()
+	return _mesh_registry[key]
+
+
 func _batch_bush_details(list: Array, node: Node3D) -> void:
-	_batch_ball_details("Bush", list, node, 1.12, 0.25, Color.WHITE, true)
+	var xf: Array = []
+	var cols: Array = []
+	for d in list:
+		var up: Vector3 = d["dir"]
+		var r: float = float(d.get("r_b", 0.1))
+		var asp: float = float(d.get("asp", 1.12))
+		var frame: Basis = _tangent_basis(up, 0.0)
+		var origin: Vector3 = up * detail_seat_radial(float(d["h"]), r * 0.25)
+		xf.append(Transform3D(frame.scaled(Vector3(r, r * asp, r)), origin))
+		cols.append(_detail_bush_col(d))
+	_batch_mmi("Bush", _shared_bush_mesh(), _detail_plain_material(), xf, cols, node)
 
 
 func _batch_wrack_details(list: Array, node: Node3D) -> void:
@@ -2022,8 +2061,8 @@ func _batch_flower_details(list: Array, node: Node3D) -> void:
 		head_col.append(Color.from_hsv(fposmod(bloom.h + (hue - 0.5) * 0.045, 1.0),
 			clampf(bloom.s * (0.86 + 0.28 * hue), 0.0, 1.0),
 			clampf(bloom.v * (0.88 + 0.22 * (1.0 - hue)), 0.0, 1.0)))
-	_batch_mmi("FlowerStem", _unit_cyl(), _detail_plain_material(), stem_xf, stem_col, node)
-	_batch_mmi("Flower", _shared_stone_mesh(), _detail_plain_material(), head_xf, head_col, node)
+	_batch_mmi("FlowerStem", _unit_cyl(), _flower_material(), stem_xf, stem_col, node)
+	_batch_mmi("Flower", _shared_stone_mesh(), _flower_material(), head_xf, head_col, node)
 
 
 func _batch_mushroom_details(list: Array, node: Node3D) -> void:
@@ -3062,11 +3101,14 @@ func _shared_grass_mesh() -> Mesh:
 
 ## One cached foliage wind material (the shader above, quantised params):
 ## `tint` is the material paint, `strength` the tip sway in world metres,
-## `root_y`/`span` the local-space sway band, `translucency` the tip lift.
+## `root_y`/`span` the local-space sway band, `translucency` the tip lift,
+## `far_start`/`far_end` the optional camera-distance fade band for blossoms
+## (0/0 leaves the batch at full range, the default for grass and trees).
 ## The shader is LIT (no unshaded, no emission) and paints ALBEDO from
 ## COLOR * tint, the same law as StandardMaterial3D.vertex_color_use_as_albedo.
 func _foliage_material(key: String, tint: Color, strength: float, root_y: float,
-		span: float, translucency: float, speed: float = 1.6, phase: float = 0.0) -> ShaderMaterial:
+		span: float, translucency: float, speed: float = 1.6, phase: float = 0.0,
+		far_start: float = 0.0, far_end: float = 0.0) -> ShaderMaterial:
 	if _mesh_registry.has(key):
 		return _mesh_registry[key]
 	var mat := ShaderMaterial.new()
@@ -3083,8 +3125,18 @@ func _foliage_material(key: String, tint: Color, strength: float, root_y: float,
 	mat.set_shader_parameter("translucency", translucency)
 	mat.set_shader_parameter("roughness", 1.0)
 	mat.set_shader_parameter("specular", 0.1)
+	mat.set_shader_parameter("far_fade_start", far_start)
+	mat.set_shader_parameter("far_fade_end", far_end)
 	_mesh_registry[key] = mat
 	return mat
+
+
+## Single meadow flowers (KIND_FLOWER): the same paint as the plain detail
+## material, with the blossom fade so a field of 10 cm heads turns back into
+## meadow past ~40 m instead of sparkling as confetti. Sway is disabled here:
+## each stem and head is its own instance, so they must stay locked together.
+func _flower_material() -> ShaderMaterial:
+	return _foliage_material("flower_mat", Color.WHITE, 0.0, 0.0, 0.42, 0.16, 1.4, 0.9, 14.0, 40.0)
 
 
 ## Round-12 biome-flora wind materials: one cached wind material per kind, each
@@ -3103,7 +3155,9 @@ func _marisco_material() -> ShaderMaterial:
 
 
 func _wildflower_material() -> ShaderMaterial:
-	return _foliage_material("wildflower_mat", Color.WHITE, 0.060, 0.0, 0.85, 0.34, 1.65, 5.1)
+	# The drift patch stays rich at close range and melts into the meadow
+	# from 22 m to 64 m, so mid/far drifts stop reading as confetti dots.
+	return _foliage_material("wildflower_mat", Color.WHITE, 0.060, 0.0, 0.85, 0.34, 1.65, 5.1, 22.0, 64.0)
 
 
 ## Round-15 biome-flora wind materials: one cached material per kind, each
@@ -3230,12 +3284,62 @@ func _bark_material() -> StandardMaterial3D:
 	return mat
 
 
+## A seamless bark grain / normal tile (the rock noise law, with a warm ramp
+## around 1.0 for the albedo so the species' bark colour keeps its authored
+## value while the grooves read -- a raw 0..1 noise would halve every trunk).
+func _bark_noise_texture(seed_val: int, freq: float, as_normal: bool) -> NoiseTexture2D:
+	var key: String = "bark_noise:%d:%d:%s" % [seed_val, int(round(freq * 1000.0)), str(as_normal)]
+	if _mesh_registry.has(key):
+		return _mesh_registry[key]
+	var nt := NoiseTexture2D.new()
+	nt.width = 128
+	nt.height = 128
+	nt.seamless = true
+	nt.as_normal_map = as_normal
+	nt.bump_strength = 5.0
+	if not as_normal:
+		var ramp := Gradient.new()
+		ramp.set_color(0, Color(0.70, 0.68, 0.64))
+		ramp.set_color(1, Color(1.07, 1.04, 0.98))
+		nt.color_ramp = ramp
+	var fn := FastNoiseLite.new()
+	fn.seed = seed_val
+	fn.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	fn.frequency = freq
+	fn.fractal_type = FastNoiseLite.FRACTAL_FBM
+	fn.fractal_octaves = 4
+	nt.noise = fn
+	_mesh_registry[key] = nt
+	return nt
+
+
 ## Species bark paint (round 10): the near trunk, flare and limbs read the
 ## species' own bark colour from TREE_SHAPE through the quantised material
 ## bucket, so a stand of birches, firs and baobabs is not one brown.
+## T009 polish: the quantised colour carries a procedural bark grain and
+## normal (triplanar, the rock-noise law), so a near trunk reads as bark
+## instead of a flat painted pole; the material is cached per colour.
 func _bark_material_for(shape: Dictionary) -> StandardMaterial3D:
 	var col: Color = shape.get("bark", Color(0.36, 0.26, 0.17))
-	return _mat_bucket(col, 1.0)
+	var qr: int = int(round(clampf(col.r, 0.0, 1.0) * 16.0))
+	var qg: int = int(round(clampf(col.g, 0.0, 1.0) * 16.0))
+	var qb: int = int(round(clampf(col.b, 0.0, 1.0) * 16.0))
+	var key: String = "bark_mat:%d:%d:%d" % [qr, qg, qb]
+	var hit = _mesh_registry.get(key)
+	if hit != null:
+		return hit
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(float(qr) / 16.0, float(qg) / 16.0, float(qb) / 16.0, col.a)
+	mat.albedo_texture = _bark_noise_texture(23, 0.085, false)
+	mat.normal_enabled = true
+	mat.normal_texture = _bark_noise_texture(29, 0.115, true)
+	mat.normal_scale = 0.8
+	mat.uv1_triplanar = true
+	mat.uv1_triplanar_sharpness = 4.0
+	mat.uv1_scale = Vector3(0.45, 0.45, 0.45)
+	mat.roughness = 1.0
+	_mesh_registry[key] = mat
+	return mat
 
 
 ## Foliage: albedo comes from the batch's per-instance colour (the canopy
@@ -3605,17 +3709,26 @@ func _build_pinesapling(inst: Dictionary, node: Node3D) -> void:
 
 ## The rock's biome color law (ported from the retired streamer: alpine/tundra gray,
 ## badlands rust, desert sandstone, swamp mossy, default weathered).
+## T009 polish: a per-site tonal + warm/cool drift rides the biome hue, so a
+## rock field batched behind one MultiMesh reads as many stones of one
+## geology instead of one tint cloned across the hillside.
 func _rock_color(dir: Vector3) -> Color:
+	var base: Color = Color(0.45, 0.42, 0.40)
 	match provider.biome_id(dir):
 		TerrainGen.BiomeId.ALPINE, TerrainGen.BiomeId.TUNDRA:
-			return Color(0.52, 0.54, 0.58)
+			base = Color(0.52, 0.54, 0.58)
 		TerrainGen.BiomeId.BADLANDS:
-			return Color(0.52, 0.33, 0.24)
+			base = Color(0.52, 0.33, 0.24)
 		TerrainGen.BiomeId.DESERT:
-			return Color(0.60, 0.52, 0.38)
+			base = Color(0.60, 0.52, 0.38)
 		TerrainGen.BiomeId.SWAMP:
-			return Color(0.36, 0.40, 0.30)
-	return Color(0.45, 0.42, 0.40)
+			base = Color(0.36, 0.40, 0.30)
+	var t: float = fposmod(sin(dir.x * 91.7 + dir.y * 37.3 + dir.z * 57.9 + 1.3) * 43758.5453, 1.0)
+	var warm: float = fposmod(sin(dir.x * 23.9 + dir.y * 71.1 + dir.z * 41.3 + 0.7) * 24634.6345, 1.0)
+	var c: Color = base.lerp(base.lightened(0.20), 0.18 + 0.64 * t)
+	return Color(clampf(c.r * (0.97 + 0.09 * warm), 0.0, 1.0),
+		clampf(c.g * (0.98 + 0.04 * (1.0 - warm)), 0.0, 1.0),
+		clampf(c.b * (0.93 + 0.09 * (1.0 - warm)), 0.0, 1.0))
 
 
 ## A rock: a squat ellipsoid on its own radial, embedded ROCK_EMBED.
@@ -3722,9 +3835,14 @@ func _rock_mesh(r: float, aspect: float, seed_val: int) -> ArrayMesh:
 	for i in range(verts.size()):
 		var v: Vector3 = verts[i]
 		var d: Vector3 = v.normalized()
+		# T009 polish: ridged (abs-sin) terms add angular breaks and flat facets
+		# to the smooth lumps, so a stone reads as fractured rock instead of a
+		# rippled egg; the base lump terms keep the overall silhouette.
+		var ridge: float = 0.11 * (absf(sin(d.x * 5.3 + d.z * 4.1 + ph * 0.8)) - 0.5) \
+			+ 0.08 * (absf(sin(d.y * 6.7 - d.x * 3.9 + ph * 1.1)) - 0.5)
 		var lump: float = 0.17 * sin(d.x * 3.1 + ph) * cos(d.z * 2.7 + ph * 0.7) \
 			+ 0.11 * sin(d.y * 4.3 + ph * 1.3) + 0.06 * sin(d.x * 7.1 + d.z * 5.3 + ph) \
-			+ 0.035 * sin(d.x * 9.7 + d.y * 6.9 + d.z * 8.3 + ph * 0.5)
+			+ 0.035 * sin(d.x * 9.7 + d.y * 6.9 + d.z * 8.3 + ph * 0.5) + ridge
 		verts[i] = v * (1.0 + lump)
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	var st := SurfaceTool.new()
@@ -4034,8 +4152,20 @@ static func _lobe_normal(r: float, hh: float, theta: float, phi: float) -> Vecto
 	return Vector3(st * cos(phi) / maxf(r, 0.001), cos(theta) / maxf(hh, 0.001), st * sin(phi) / maxf(r, 0.001)).normalized()
 
 
-## Add one ellipsoid lobe to a SurfaceTool with smooth outward normals and
-## one flat vertex colour (the crown's height shade).
+## One lobe vertex colour (T009 polish): the lobe's flat `col` shaded by its
+## height inside the ellipsoid (dark underside, sunlit crown top) plus a
+## gentle sun-side lift, so every canopy or shrub lobe reads as a rounded
+## volume instead of a flat disc. Clamped so a bright tint can never clip.
+static func _lobe_vertex_col(col: Color, theta: float, phi: float) -> Color:
+	var yn: float = cos(theta)
+	var sun: float = sin(theta) * (cos(phi) * 0.55 + sin(phi) * 0.35)
+	var k: float = 0.84 + 0.24 * (0.5 + 0.5 * yn) + 0.05 * sun
+	return Color(clampf(col.r * k, 0.0, 1.0), clampf(col.g * k, 0.0, 1.0),
+		clampf(col.b * k, 0.0, 1.0), col.a)
+
+
+## Add one ellipsoid lobe to a SurfaceTool with smooth outward normals and a
+## per-vertex volume shade (the lobe's height + sun side around `col`).
 static func _add_lobe(st: SurfaceTool, centre: Vector3, r: float, hh: float, col: Color, segs: int, rings: int) -> void:
 	for i in range(rings):
 		var t0: float = PI * float(i) / float(rings)
@@ -4051,11 +4181,15 @@ static func _add_lobe(st: SurfaceTool, centre: Vector3, r: float, hh: float, col
 			var nb: Vector3 = _lobe_normal(r, hh, t1, p0)
 			var nc: Vector3 = _lobe_normal(r, hh, t1, p1)
 			var nd: Vector3 = _lobe_normal(r, hh, t0, p1)
-			for tri in [[a, na, c, nc, b, nb], [a, na, d, nd, c, nc]]:
-				for k in range(0, 6, 2):
-					st.set_normal(tri[k + 1] as Vector3)
-					st.set_color(col)
-					st.add_vertex(tri[k] as Vector3)
+			var ca: Color = _lobe_vertex_col(col, t0, p0)
+			var cb: Color = _lobe_vertex_col(col, t1, p0)
+			var cc: Color = _lobe_vertex_col(col, t1, p1)
+			var cd: Color = _lobe_vertex_col(col, t0, p1)
+			for tri in [[a, na, ca], [c, nc, cc], [b, nb, cb],
+					[a, na, ca], [d, nd, cd], [c, nc, cc]]:
+				st.set_normal(tri[1] as Vector3)
+				st.set_color(tri[2] as Color)
+				st.add_vertex(tri[0] as Vector3)
 
 
 ## Near canopy material: the tree's tint as albedo, the crown's baked lobe
