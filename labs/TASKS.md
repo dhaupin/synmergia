@@ -10703,9 +10703,9 @@ Task key: T023-SYN-Q7D5M
 3. **THE NEXT.** The shared `_chunk_nodes` cache; then the `phase2_world`
    populated-boot profile.
 
-## 2026-12-20 -- T021-SYN-TG6EZ: the chunk layer answers its children from one cache
+## 2026-12-20 -- T024-SYN-F2J9R: the chunk layer answers its children from one cache
 
-Task key: T021-SYN-TG6EZ
+Task key: T024-SYN-F2J9R
 
 1. **THE PER-FRAME TREE WALK, GENERALISED.** The grass band called
    `get_node_or_null("Grass")` on every chunk every frame. `_chunk_nodes`
