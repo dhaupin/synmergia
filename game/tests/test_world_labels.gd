@@ -151,6 +151,30 @@ func _run() -> void:
 		"the built plate carries those exact words ('%s')" % (
 			restamped.text if restamped != null else ""))
 
+	# --- F. SCENE-AUTHORED PLATES BILLBOARD TOO (no mirrored names) --------
+	# The underworld frame showed "Deep Warden" mirrored when the NPC faced
+	# away: its scene-authored NameLabel shipped with billboard OFF and
+	# double_sided ON, and ensure() set those two properties only on labels it
+	# created itself. Every scene-authored plate must now become a camera-facing
+	# single-face label.
+	for scene_path in ["res://scenes/npcs/deep_warden.tscn", "res://scenes/npcs/npc_base.tscn",
+			"res://scenes/npcs/merchant_general.tscn", "res://scenes/npcs/blacksmith_village.tscn",
+			"res://scenes/npcs/village_elder.tscn"]:
+		var spacked: PackedScene = load(scene_path)
+		if spacked == null:
+			_check(false, "scene %s loads" % scene_path)
+			continue
+		var sbody: Node3D = spacked.instantiate() as Node3D
+		var slabel: Label3D = sbody.get_node_or_null("NameLabel") as Label3D
+		_check(slabel != null and slabel.billboard == BaseMaterial3D.BILLBOARD_DISABLED,
+			"%s authors an unbillboarded NameLabel (the old defect)" % scene_path.get_file())
+		var sshow: Label3D = FloatingName.ensure(sbody, "Deep Warden", "npc")
+		_check(sshow != null and sshow == slabel
+				and sshow.billboard == BaseMaterial3D.BILLBOARD_ENABLED
+				and not sshow.double_sided,
+			"%s plate is billboarded and single-sided after ensure (faces the camera from any side)" % scene_path.get_file())
+		sbody.free()
+
 	npc_body.queue_free()
 	hostile.queue_free()
 	await process_frame

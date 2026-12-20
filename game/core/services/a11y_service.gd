@@ -194,6 +194,7 @@ func _on_tree_mutated(_node: Node) -> void:
 	# mutation that lands after a drain re-marks dirty for the next
 	# cycle (eventual consistency, ~0.25s late at worst).
 	_dirty = true
+	_surface_valid = false
 
 
 ## Is this control something an agent or AT user can act on right now?
@@ -937,13 +938,32 @@ const SURFACE_ITEM_ROLES := {
 }
 
 
+## The last walked surface, valid until the tree mutates. observe() polls this
+## at 25 ms in an in-page wait_for, and the walk is 54 us on a live globe; the
+## mutation hook already marks `_dirty` for the snapshot, so the same edge
+## invalidates this cache. A caller gets a deep copy so mutating a row can
+## never poison the cache.
+var _surface_cache: Array = []
+var _surface_valid: bool = false
+var _surface_frame: int = -1
+
+
 func surface_rows() -> Array:
+	# A `visible` flip fires no tree signal, so a mutation-only key would serve
+	# a stale row after a host is shown (the surface_rows test's own leg). A
+	# one-frame window is exact: a repeated poll inside the same frame reuses
+	# the walk, and the next frame re-reads whatever changed.
+	if _surface_valid and _surface_frame == Engine.get_process_frames():
+		return _surface_cache.duplicate(true)
 	var out: Array = []
 	var root := tree_root()
 	if root == null:
 		return out
 	_walk_surface(root, "", out, [])
-	return out
+	_surface_cache = out
+	_surface_valid = true
+	_surface_frame = Engine.get_process_frames()
+	return out.duplicate(true)
 
 
 ## `voiced` is the word lists (_words) of the actionable/live ancestors'

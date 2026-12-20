@@ -35,6 +35,7 @@ const ResourceScan = preload("res://core/frame/srv/resource_scan.gd")
 const ClipmapScript = preload("res://scenes/worlds/globe_clipmap.gd")
 const UnderworldProviderScript = preload("res://scenes/worlds/underworld_provider.gd")
 const SurfacePadScript = preload("res://core/world/surface_pad.gd")
+const VisitorGroundLaw = preload("res://core/world/visitor_ground_law.gd")
 const WaterKitScript = preload("res://core/world/water_kit.gd")
 ## The scatter families a BiomeBand declaration can name (the wilds dispatch
 ## key -- a band says which family walks there, not the builder's own id).
@@ -110,11 +111,12 @@ func receive_visitor(body: Node) -> void:
 		body.set("planet_center", planet_center)
 	if "planet_radius" in body:
 		body.set("planet_radius", planet_radius)
+	VisitorGroundLaw.install(body, world_root, _provider, TILE_LIFT)
 	# Land at the camp head (world_root local coords; the camp is the
 	# arrival hall of the Deep Root).
 	var land_dir: Vector3 = CAMP_HEAD_POS.normalized()
 	var land_h: float = float(_provider.walk_height(land_dir)) if _provider != null else 0.0
-	body.global_position = world_root.global_position + CAMP_HEAD_POS + Vector3(0, TILE_LIFT + land_h + PLAYER_SKIN + 0.4, 0)
+	body.global_position = world_root.global_position + CAMP_HEAD_POS + Vector3(0, TILE_LIFT + land_h + PLAYER_SKIN, 0)
 	if "velocity" in body:
 		body.set("velocity", Vector3.ZERO)
 	_credit_arrival(body)
@@ -123,8 +125,9 @@ func receive_visitor(body: Node) -> void:
 ## The last visitor leaving tears the globe down: the Deep Root also
 ## exists while it is watched (same derivation law as the moon).
 func release_visitor(body: Node) -> void:
-	if body == null:
+	if body == null or not is_instance_valid(body):
 		return
+	VisitorGroundLaw.restore(body)
 	var pid: String = str(body.get("entity_id"))
 	if pid != "":
 		_visitors.erase(pid)
@@ -199,6 +202,15 @@ func _build_terrain() -> void:
 	_clipmap.build_all()
 	_pad = SurfacePadScript.new()
 	_pad.build(world_root, _provider, planet_radius, TILE_LIFT)
+
+
+## Terrain-only read at a world position (the player's mobility law
+## samples this seam so its perch check compares the walk surface with
+## THIS world's drawn terrain, never the main world's TerrainGen).
+func terrain_h_at(wpos: Vector3) -> float:
+	if _clipmap == null:
+		return 0.0
+	return _clipmap.terrain_h((wpos - planet_center).normalized())
 
 
 ## THE INTERIOR SKY (S15.1, the underworld's one new primitive): an
@@ -943,7 +955,7 @@ func _build_camp_keeper() -> void:
 	if SpawnService == null or not SpawnService.has_method("spawn_npc_entity"):
 		GameLog.warn("GlobeUnderworld: SpawnService absent; the camp stays empty")
 		return
-	var surface := CAMP_HEAD_POS + Vector3(0, PLAYER_SKIN + 0.4, 0)
+	var surface := CAMP_HEAD_POS + Vector3(0, TILE_LIFT, 0)
 	var entity = SpawnService.spawn_npc_entity(WORLD_ID, surface, npc_data)
 	if entity == null:
 		return

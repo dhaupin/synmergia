@@ -1819,41 +1819,42 @@ static func biome_builtin_color(id: int) -> Color:
 	var c: Color
 	match id:
 		BiomeId.OCEAN_DEEP:
-			c = Color(0.16, 0.26, 0.32)
+			c = Color(0.06, 0.15, 0.23)
 		BiomeId.OCEAN_SHELF:
-			c = Color(0.30, 0.44, 0.46)
+			c = Color(0.14, 0.34, 0.42)
 		BiomeId.SHORE:
-			c = Color(0.72, 0.64, 0.45)
+			c = Color(0.80, 0.73, 0.56)
 		BiomeId.ALPINE:
-			c = Color(0.55, 0.53, 0.50)
+			c = Color(0.50, 0.52, 0.56)
 		BiomeId.TUNDRA:
-			c = Color(0.70, 0.70, 0.62)
+			c = Color(0.64, 0.67, 0.55)
 		BiomeId.DESERT:
-			c = Color(0.80, 0.68, 0.42)
+			c = Color(0.86, 0.72, 0.44)
 		BiomeId.SWAMP:
-			c = Color(0.38, 0.40, 0.24)
+			c = Color(0.32, 0.37, 0.21)
 		BiomeId.TAIGA:
-			c = Color(0.26, 0.42, 0.32)
+			c = Color(0.19, 0.38, 0.29)
 		BiomeId.FOREST:
-			c = Color(0.22, 0.45, 0.24)
+			c = Color(0.17, 0.41, 0.19)
 		BiomeId.GRASSLAND:
-			c = Color(0.40, 0.56, 0.30)
+			c = Color(0.41, 0.59, 0.33)
 		BiomeId.ALPINE_MEADOW:
-			c = Color(0.48, 0.58, 0.40)
+			c = Color(0.38, 0.56, 0.42)
 		BiomeId.LAKE:
-			c = Color(0.28, 0.37, 0.46)
+			c = Color(0.11, 0.26, 0.38)
 		BiomeId.RIVER:
-			c = Color(0.30, 0.40, 0.45)
-		# THE VARIETY LAW palettes: measured band colors (deep saturated
-		# green jungle, golden savanna, olive steppe, rust badlands).
+			c = Color(0.25, 0.38, 0.40)
+		# THE VARIETY LAW palettes: deep saturated green jungle, golden
+		# savanna, olive steppe, rust badlands -- retuned with the AAA palette
+		# pass so every land band separates by hue, not only by lightness.
 		BiomeId.JUNGLE:
-			c = Color(0.14, 0.38, 0.18)
+			c = Color(0.08, 0.37, 0.13)
 		BiomeId.SAVANNA:
-			c = Color(0.62, 0.55, 0.26)
+			c = Color(0.70, 0.59, 0.26)
 		BiomeId.STEPPE:
-			c = Color(0.52, 0.52, 0.32)
+			c = Color(0.49, 0.52, 0.30)
 		BiomeId.BADLANDS:
-			c = Color(0.55, 0.34, 0.26)
+			c = Color(0.62, 0.33, 0.22)
 		_:
 			c = Color(0.42, 0.42, 0.40)
 	return c

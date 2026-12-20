@@ -304,8 +304,10 @@ func _face_travel(dir: Vector3) -> void:
 	fwd = fwd.normalized()
 	# Every other entity class faces -Z; the model root's own PI yaw
 	# keeps the authored forward on -Z too. The basis math is the ONE seat
-	# law (`SeatLaw.face`), not a third copy of it.
-	SeatLaw.face(self, -fwd, up)
+	# law (`SeatLaw.face`), not a third copy of it: pass the TRAVEL heading,
+	# because SeatLaw.face puts the node's -Z (the visual forward) on face_dir.
+	# Passing -fwd turned every walker around and made guards walk backwards.
+	SeatLaw.face(self, fwd, up)
 	_update_model_anim(true)
 
 
@@ -343,10 +345,11 @@ func _stand_at_rest() -> void:
 		_stood_once = true
 		return
 	var up := _surface_up()
-	# The enemy MODEL ROOT carries its own PI yaw, so this node's +Z is the
-	# visual forward: putting the node's -Z on its old +Z stands the body and
-	# leaves the model facing where it faced (the math this law had inline).
-	SeatLaw.face(self, global_transform.basis.z, up)
+	# The enemy MODEL ROOT carries its own PI yaw, so this node's -Z is the
+	# visual forward: passing the old -Z keeps the model facing where it faced
+	# while standing the body on the new up. Passing +Z flipped resting bodies
+	# 180 degrees (guards and dummies faced backwards at rest).
+	SeatLaw.face(self, -global_transform.basis.z, up)
 	_stood_once = true
 
 

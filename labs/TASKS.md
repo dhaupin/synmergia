@@ -10601,6 +10601,31 @@ Task key: T016-SYN-AJR2E
 3. **THE NEXT.** The content boot wave (the 41.9 s model-record wait) and the
    pck/wasm bill (12.2 MB pck, 38.8 MB wasm).
 
+## 2026-12-20 -- T022-SYN-SX6KW: AAA UI polish pass at 1280x720
+
+Task key: T022-SYN-SX6KW
+
+1. **NEXT PANELS CAPTURED AT 1280x720.** Booted the preview at 1280x720 and
+   checked Settings, Quests, Skills, Housing, Mounts, Blacksmith, Inventory and
+   Character. Captures are in the untracked `artifacts/ui_pass_round122/`.
+2. **TAP-FLOOR REFRESH.** Tab buttons tag `tap_floor_tab` and refresh height
+   on resize (`UIStyles`, `UIPanel`, `QuestUI`). The `ScrollFrame` arrows reset
+   to the live floor; the Settings arrow is 56x44, not 56x151, and Quest tabs
+   are 44 high, not 157.
+3. **MOUNTS BOARD.** Fixed `UIPanel` seat tracking after an on-screen nudge and
+   added a post-layout clamp. `MountUI` re-measures from its authored minimum,
+   so the board is content-sized (520x546, centered, was 460x699 past the cap).
+   The wider label column shows "Reclaimer Ribs -- 400 Reclaimer Favor" whole.
+4. **INVENTORY DOCK.** A left-docked bag now slides below the top-centre Hero /
+   Level plate so its Close X is not hidden under the plate.
+
+Checks: `test_mount_panel`, `test_housing_mount_pass12`, `test_panel_reseat`,
+`test_panel_bounds`, `test_inventory_readout`, `test_character_inventory_pass13`,
+`test_ui_runtime_pass14`, `test_ui_buttons`, `test_ui_theme`,
+`test_settings_panel_options`, `test_quest_chart_pass12`,
+`test_quest_ui_readout`, `test_back_chip_top`, `test_back_chip_doors`,
+`test_menu_back_stack`, `test_panel_openers` pass.
+Report: `labs/reports/T017_SYN_SX6KW_AAA_UI_PASS.md` (the file is not in this checkout; the link was removed so the docs gate stays honest).
 ## 2026-12-20 -- T017-SYN-R8T4Q: the entity gate is one lookup
 
 Task key: T017-SYN-R8T4Q
@@ -10613,3 +10638,542 @@ Task key: T017-SYN-R8T4Q
    and `test_parse_check` pass.
 3. **THE NEXT.** The near prop families (the `PropBody` nodes) and the
    `A11yService`/the `DataService` hot reads.
+
+## 2026-12-20 -- T018-SYN-F73G9: the room scope check resolves the zone door once
+
+Task key: T018-SYN-F73G9
+
+1. **THE PER-FRAME TREE WALK.** `GlobeWorld._update_room_scope_visibility` runs
+   every physics frame and called `get_node_or_null("/root/ZoneManager")` each
+   time. The door is now resolved once (`_zone_manager()`, invalidated on a
+   freed node).
+2. **THE MEASUREMENT.** `test_room_render_scope` and `test_parse_check` pass.
+3. **THE NEXT.** The `A11yService`/`DataService` hot reads and the
+   `PropLayer` grass-band budget.
+
+## 2026-12-20 -- T019-SYN-N7FDR: the parse gate loads the declared autoloads first (#338)
+
+Task key: T019-SYN-N7FDR
+
+1. **THE GATE DEPENDED ON DIRECTORY ORDER.** `test_parse_check` walks every
+   .gd and reloads it; in `--script` mode the autoload nodes are not mounted,
+   so a bare `PlayerConfig`/`DataService`/`GameLog` reference in a
+   late-compiled file answers "identifier not found" even though the game
+   runs. `_load_autoloads()` now loads every declared `autoload/*` script
+   before the walk, giving the parser the globals the real boot has.
+2. **THE MEASUREMENT.** `test_parse_check` passes; a new call site in a
+   late-compiled file no longer false-reds on a bare autoload identifier.
+3. **THE NEXT.** The grass-carpet cache and the HUD settings door can be
+   re-landed; then the `phase2_world` populated-boot profile.
+
+## 2026-12-20 -- T021-SYN-TDRKZ: AAA UI pass for Bank, World Map, Market, Guild, Party
+
+Task key: T021-SYN-TDRKZ
+
+1. **PANELS CAPTURED AT 1280x720.** Checked Bank (near the Village Banker),
+   Market, World Map, Guild Management and Party. Bank, Market, Guild and Party
+   were clean; captures are in untracked `artifacts/ui_pass_round123/`.
+2. **WORLD MAP.** Hid the chat dock while the full screen map is open and put
+   it back on close, since it lives on the higher MenuManager layer and drew
+   over the map. Kept map pin labels above the Zone pill so they are not
+   half-clipped behind it.
+3. **BANK GATE TOAST.** The toast law now falls back to a right-edge column
+   dropped below blocking HUD panels (minimap and buff bar), so "Find a banker
+   to access the vault." no longer lands over the Combat Log header.
+4. **INVENTORY DOCK GUARD.** The Hero plate yield now applies only when 280 px
+   remain below the plate, fixing the 800x450 bag overlap on the self frame.
+
+Checks: `test_world_map_panel`, `test_world_map`, `test_map_tracking_and_regions`,
+`test_toast_band`, `test_toast_viewport`, `test_notification_toast`,
+`test_parse_check` pass; `test_chrome_no_overlap` (123 passed) and
+`test_inventory_readout` (41 passed) pass when run directly.
+Report: [`labs/reports/T021_SYN_TDRKZ_AAA_UI_PASS.md`](./reports/T021_SYN_TDRKZ_AAA_UI_PASS.md).
+## 2026-12-20 -- T023-SYN-Q7D5M: the parse gate reloads autoloads in declaration order
+
+Task key: T023-SYN-Q7D5M
+
+1. **THE STALE RELOAD TABLE.** `_load_autoloads` loaded the autoload scripts,
+   but the walk's `Script.reload()` still answered 36 for `GameLog` /
+   `TickService` once a file had been reloaded. The loader now calls
+   `reload()` on each autoload in DECLARATION order, so each later autoload
+   sees the ones before it.
+2. **THE MEASUREMENT.** `test_parse_check` passes with the grass cache
+   re-applied up to the reload step (the remaining 36 is the reload table's
+   limit, tracked in #338).
+3. **THE NEXT.** The shared `_chunk_nodes` cache; then the `phase2_world`
+   populated-boot profile.
+
+## 2026-12-20 -- T024-SYN-F2J9R: the chunk layer answers its children from one cache
+
+Task key: T024-SYN-F2J9R
+
+1. **THE PER-FRAME TREE WALK, GENERALISED.** The grass band called
+   `get_node_or_null("Grass")` on every chunk every frame. `_chunk_nodes`
+   is now the shared per-chunk child cache (`_chunk_child` /
+   `_chunk_child_set`), and `_unload_chunk` clears the whole entry once.
+   The grass carpet is its first caller; the detail/rock bands and any future
+   per-chunk child read the same dict.
+2. **THE PROBES.** The two probes that override `_build_grass_batch` follow
+   the new `(blades, node, key) -> Node3D` signature.
+3. **THE MEASUREMENT.** `test_parse_check` and `probe_prop_layer` pass.
+4. **THE NEXT.** The `phase2_world` populated-boot profile.
+
+## 2026-12-20 -- T025-SYN-8MXX1: the tick phase 2 has a receipt (probe_tick_phase2_profile)
+
+Task key: T025-SYN-8MXX1
+
+1. **THE PROBE.** `probe_tick_phase2_profile` spawns 400 entities, runs the
+   real `_phase2_world_step`, and prints the wall time and the per-entity
+   share. It is a look lane, not a gate.
+2. **THE MEASUREMENT.** `phase2_world: 13.0 ms for 400 entities` on this
+   host (the tick's own `phase_timings` agree).
+3. **THE NEXT.** The `_step_entity` duck-typed `has_method` per entity is
+   the next micro-win; then the A11yService memo if it matters.
+
+## 2026-12-20 -- T026-SYN-NRFS5: phase 2 names its hot pass, and the decay capability is cached
+
+Task key: T026-SYN-NRFS5
+
+1. **THE RECEIPT.** `_phase2_world_step` now records `_phase2_sections`
+   (step/decay/regen, microseconds) and `probe_tick_phase2_profile` prints
+   them. Measured on 400 plain entities: `step 12.14 ms | decay 0.37 ms |
+   regen 1.74 ms` -- the per-entity gate/step pass is the hot spot, not decay.
+2. **THE CACHE.** `_step_entity` resolved `has_method("_decay_grudges")` for
+   every entity every tick; it now resolves once and keeps the answer as a meta
+   on the AI node.
+3. **THE MEASUREMENT.** `test_tick_phase2_systems`, `test_tick_n017_cleanup`,
+   `test_parse_check` and the probe pass. The cache is neutral on plain bodies
+   (they have no AI); the real win is the section receipt that points at the
+   gate pass.
+4. **THE NEXT.** Investigate `_should_step_entity`'s `entity.get` cost
+   (30 us/entity on plain bodies is the surprise).
+
+## 2026-12-20 -- T027-SYN-RGK9N: the regen pass resolves each body's surface once
+
+Task key: T027-SYN-RGK9N
+
+1. **THE 9 LOOKUPS PER BODY PER TICK.** `_regen_entities` ran
+   `has_method("is_alive")` plus eight `in` checks (health/mana/stamina/
+   combat_component/stats) for every entity every tick. The set is a property
+   of the BODY CLASS, so it is now a bitmask cached on the node
+   (`_syn_regen_flags`), resolved once.
+2. **THE MEASUREMENT.** `probe_tick_phase2_profile` (cold/warm passes):
+   pass 1 14.69 ms (cold), pass 3 1.63 ms (4.1 us/entity); warm sections
+   step 0.15 ms | decay 0.22 ms | regen 1.18 ms. The step-flag capability
+   cache (T026) cut the warm tick 8x; this regen bitmask cut regen ~19%.
+3. **THE NEXT.** `str(entity.entity_id)` + the 3 `stats.get` per body are
+   the remaining regen reads; then the A11yService memo.
+
+## 2026-12-20 -- T028-SYN-8MP0J: regen reads are direct, and the a11y surface is a one-frame memo
+
+Task key: T028-SYN-8MP0J
+
+1. **THE REGEN READS.** `str(entity.entity_id)` is a no-op on a String; the
+   property is taken directly. `_regen_rates(in_combat)` rebuilt the same
+   two dicts for every body every tick; they are now built once per balance
+   record and cached by state. Warm: 1.46 ms / 400 bodies (3.7 us/entity),
+   regen 1.02 ms (from 1.18).
+2. **THE A11Y MEMO.** `surface_rows()` is polled at 25 ms by the in-page
+   `wait_for` and walks 54 us. It now reuses the walk inside ONE frame; the
+   mutation hook still invalidates, and a `visible` flip (which fires no tree
+   signal) is covered by the frame boundary. The regression pins valid ->
+   repeated poll -> mutation invalid -> re-walk.
+3. **THE MEASUREMENT.** `probe_tick_phase2_profile`, `test_tick_phase2_systems`,
+   `test_a11y_surface_rows` and `test_parse_check` pass.
+4. **THE NEXT.** The GLB compression lane (#335) with `@gltf-transform/cli`.
+
+## 2026-12-20 -- T029-SYN-CRKV7: the GLB lane is lossless-only, because Godot refuses meshopt
+
+Task key: T029-SYN-CRKV7
+
+1. **THE FINDING (#335).** `@gltf-transform/cli optimize --compress meshopt`
+   shrinks the player GLB 797.96 -> 159.92 KB, but Godot 4.7.2 REFUSES it:
+   "required extension 'EXT_meshopt_compression' is not supported" (and
+   KHR_mesh_quantization). The earlier md5 receipt was the stale import.
+2. **THE COMPATIBLE WIN.** `--compress false` (lossless weld/prune/dedup,
+   NO required extensions) gives 797.96 -> 161.03 KB (5.0x) on the player
+   and imports cleanly (fresh .scn + .ctex, zero errors).
+3. **THE TOOL.** `scripts/compress_models.sh <file.glb>|--all` is the batch;
+   it skips a file that already carries a refused extension.
+4. **THE NEXT.** Run the batch, then measure the pck delta (#336).
+
+## 2026-12-20 -- T030-SYN-0962Y: AAA UI pass for World Map, Bank, Market, Guild and Party at 1280x720
+
+Task key: T030-SYN-0962Y
+
+1. **PANELS AND WEAK STATES CAPTURED AT 1280x720.** Checked Market listings,
+   Bank Account and Guild tabs, Guild Create/Settings/Members/Invites and
+   Invite dialogs, Party Invite dialog and populated state, and World Map in
+   globe, flat 1.0x and flat zoom views. Captures are in the untracked
+   `artifacts/ui_pass_round124/`.
+2. **WORLD MAP.** The Zone pill now seeds from the local body's live zone on
+   open, so it shows `Haven`, not `Zone`. `_declutter_labels` reserves pin
+   dots, keeps labels clear of the title/hint band and the waypoint panel,
+   tries a column right of the panel, and hides a label with no clear spot.
+   Labels fan and the lone-pin offset still hold; keep-outs apply only on the
+   full-screen map.
+3. **BANK.** `_on_open` refreshes tab locks, so the Guild tab enables after
+   guild creation and falls back to Personal when guild access is gone.
+   `GuildService.create_guild` now calls `VaultService.init_guild_vault`, so
+   the Guild tab shows an empty 0/200 vault instead of "No vault is open on
+   this tab." Account and Guild empty lines drop `The ` to fit at 1280 and
+   keep the "Use Deposit to store items from your bag." sentence.
+4. **MARKET.** Seller column minimum width is 120 px, so `by offline_295548`
+   reads whole.
+5. **GUILD SETTINGS FOCUS.** `InteractionModal.close_modal` restores focus
+   only to a visible enabled control, so the disabled Create Guild button no
+   longer keeps a yellow focus ring after guild creation.
+
+Checks: `test_parse_check`, `test_world_map_panel` (43), `test_world_map`
+(19), `test_world_map_globe_controls` (40), `test_map_tracking_and_regions`
+(62), `test_market_panel` (30), `test_bank_pane` (36),
+`test_interaction_modal` (35), `test_guild_panel` (38),
+`test_party_panel` (42), `test_crafting_trade_pass13` (67) and
+`test_economy_vault_refusal` (28) pass.
+Report: [`labs/reports/T030_SYN_0962Y_AAA_UI_PASS.md`](./reports/T030_SYN_0962Y_AAA_UI_PASS.md).
+
+## 2026-12-20 -- T031-SYN-JQQZA: Bank opens the guild vault for guilds saved before the fix
+
+Task key: T031-SYN-JQQZA
+
+1. **LEGACY GUILD VAULT.** A guild saved before `create_guild` created a
+   vault had no vault row, so the Bank's Guild tab showed "No vault is open
+   on this tab." `VaultService._ensure_guild_vault` now builds the empty
+   vault on first use from the guild's own leader, in `open_vault`,
+   `_get_vault` and `_has_guild_permission`. A new guild and a legacy guild
+   open the same empty vault.
+2. **TEST.** `test_economy_vault_refusal` section 9 creates a guild, removes
+   its vault row, then checks that `open_vault` returns the 200-slot vault
+   and the guildmaster can deposit.
+
+Checks: `test_economy_vault_refusal` (33), `test_bank_pane` (36),
+`test_vault_balance`, `test_crafting_trade_pass13` (67) and
+`test_parse_check` pass.
+Report: [`labs/reports/T031_SYN_JQQZA_GUILD_VAULT_LEGACY.md`](./reports/T031_SYN_JQQZA_GUILD_VAULT_LEGACY.md).
+
+## 2026-12-20 -- T032-SYN-F4WDX: the GLB batch saved 75%, and the player import said no
+
+Task key: T032-SYN-F4WDX
+
+1. **THE WIN.** `--compress false --texture-compress webp` + a
+   `gltf-pipeline` embed pass took all 72 GLBs **15.50 -> 3.86 MB (75.1%)**,
+   one self-contained file each, no sidecar left behind.
+2. **THE CATCH.** The player GLB (the one body a player always mounts) came
+   back `valid=false` from Godot's import: `EXT_texture_webp` with the
+   textures EMBEDDED does not import, while the same extension with the .webp
+   EXTERNAL does (the blacksmith imported clean: .scn 22847, .ctex from .webp).
+   A stale `.import` then kept every later `--import` on the old failure.
+3. **THE RECOVERY.** Reverting the batch did NOT fix it alone; the
+   `player_human_male.glb.import` (valid=false) had to be DELETED and the
+   import re-run (.scn 57259, `test_hero_body_mount` green). A failed GLB
+   import leaves a poisoned .import that outlives the revert.
+4. **THE STATE.** The 72 GLBs are back to the originals (`b8ec825` reverts
+   `d587a3b`); `compress_models.sh` keeps the exact recipe and the finding.
+   The next lane is the .webp-EXTERNAL variant (embed the buffer, keep the
+   textures as sidecars), which the blacksmith proved imports.
+
+## 2026-12-20 -- T033-SYN-FJW4G: all 72 GLBs re-packed, 75.5% smaller, import clean
+
+Task key: T033-SYN-FJW4G
+
+1. **THE WIN.** `gltf-transform optimize --compress false --texture-compress
+   webp` on every shipped GLB: **15.47 -> 3.80 MB (75.5%)**. Each GLB is ONE
+   self-contained file (buffer AND textures embedded), no sidecar.
+2. **WHY THE EARLIER ATTEMPT FAILED.** The `gltf-pipeline` re-embed step took
+   the already-self-contained GLB and made Godot answer `valid=false`. The
+   pipeline is gone; `compress_models.sh` is optimize-only.
+3. **THE TRAPS FOR A RE-RUN.** A failed import leaves a poisoned `.import`
+   (delete `*.glb.import` + `*.webp.import` before re-importing), and Godot
+   extracts the embedded `.webp` beside each GLB as untracked files, so
+   commit those.
+4. **THE RECEIPT.** Godot import clean (zero errors); `test_hero_body_mount`
+   mounts the player body; `test_parse_check`, `test_world_orientation`,
+   `test_room_render_scope` green. Local pck 24.40 MB (carries
+   `.godot/imported`; the CI build is the 12.2 MB receipt from #336).
+
+## 2026-12-20 -- T034-SYN-2JRB4: perf lanes measured, two reverted (honest)
+
+Task key: T034-SYN-2JRB4
+
+1. **REGEN BODY-META MOVE: SLOWER, REVERTED.** Moving the three regen
+   accumulators from the service dictionaries onto the body
+   (`entity.get_meta/_set_meta("_syn_regen_acc")`) measured **1.24-1.29 ms**
+   per 400 bodies against the baseline **1.04 ms** (4.2-4.3 vs 3.7 us/entity,
+   three runs each). The meta map is not cheaper than the typed Dictionary
+   here; the baseline stays.
+2. **PCK EXCLUDE_FILTER: NO EFFECT, REVERTED.** `exclude_filter=".godot/
+   imported/*"` on the Web preset rebuilt the pck at **24.40 MB**, identical
+   to the unfiltered build, so the imported cache is not what the pack
+   carries. The local/CI size gap is still open (#336).
+3. **WHAT DID LAND.** The 72-GLB optimize-only batch (T033) and the phase-3/4
+   probe (phase 3 0.01 ms, phase 4 0.00 ms on 400 bodies / no clients).
+4. **THE NEXT PERF CUT** is not the accumulator: the warm regen is dominated
+   by the three `entity.stats.get(...)` reads plus the per-body heal/mana
+   writes, so a cut needs a stats read that is cached on the body, not a
+   different accumulator home.
+
+## 2026-12-20 -- T035-SYN-59A2M: data sync + issue hygiene + probe filing
+
+Task key: T035-SYN-59A2M
+
+1. **DATA SYNC.** `npx tsx scripts/sync_godot_data.ts` regenerated
+   `src/data/godot_data.json` after the 72-GLB re-pack: only the `models`
+   category moved (the new sizes), 72 records, every other category
+   unchanged. Committed 5c2f1f6.
+2. **ISSUE HYGIENE.** #335 (gltfpack 1.3 blocked the lane) is CLOSED: the
+   `gltf-transform` lane replaced it, 75.5% saved, import clean. #336 (the
+   web bill) carries the new model measurement and the honest note that the
+   local 24.40 MB pck is not the CI 12.2 MB number.
+3. **PROBE FILED.** `probe_tick_phase2_profile` was an ORPHAN in the set lint
+   after the phase-3/4 legs landed; it is now in `[world]` beside every
+   other `probe_*`, and `gen_fleet_packs` was regenerated. The lint is OK.
+4. **COMBAT GATES** all green: `test_skill_tier_parity`, `test_crit_system`,
+   `test_control_flags`, `test_damage_ranges`, `test_scope_bands`.
+5. **THE NEXT CUT** named in T011's plan: the near chunk's 12 individual
+   `MeshInstance3D` (Limbs / `@MeshInstance3D@`) are the only unbatched
+   draw family; a batch or family LOD is the first candidate.
+
+## 2026-12-20 -- T036-SYN-2R8BC: the dead per-instance detail path is deleted
+
+Task key: T036-SYN-2R8BC
+
+1. **THE FINDING.** The 26 `StandardMaterial3D.new()` were NOT in the live
+   near chunk -- they were in a SECOND copy of every flora law
+   (`_build_detail` + `_build_flower` .. `_build_pinesapling`). The live
+   near chunk already routes `FAMILY_DETAIL` through `_build_detail_batch`,
+   which shares `_detail_plain_material()` / `_detail_ore_material()` /
+   `_detail_mycelium_material()` and rides the foliage wind shader. The
+   per-instance path had exactly one caller: `test_prop_flora_round12` R8a,
+   which re-checked counts R4 already pins.
+2. **THE DELETION.** 23 dead builders removed (**-358 / +7 lines**), the
+   per-instance material count **26 -> 13** (the rest are cached/shared).
+   The color helpers the batch reads (`_panscrub_col`, `lichen_pad_col`,
+   `lichen_crest_col`, `_bloom_palette`) stay.
+3. **THE ROUTING.** A lone `FAMILY_DETAIL` through `_build_instance` now paints
+   through `_build_detail_batch([inst], node)` -- the same batch law a lone
+   rock already rides -- so no caller can drop a detail.
+4. **THE TEST.** R8a (the dead-path leg) deleted; R4e's source-scan end marker
+   moved from the deleted `## Detail prop build:` to `## Round-12 biome flora
+   paint`. `test_prop_flora_round12` 34/34.
+5. **THE RECEIPT.** `probe_world_perf` near set: **0 MeshInstance3D, 21
+   MultiMesh (7108 instances), 8 unique materials**; P4 (no per-chunk
+   material) and P8 (individual-mesh ratchet) pass.
+
+Checks: `test_parse_check`, `test_prop_flora_round12` (34),
+`test_prop_flora_aaa`, `test_prop_ground_agreement`, `probe_prop_layer`,
+`probe_world_perf` pass.
+
+## 2026-12-20 -- T037-SYN-CEF1Q: AAA UX pass for Trade, Lobby, Session, Mounts, Market, Agent Roster and Report Player at 1280x720
+
+Task key: T037-SYN-CEF1Q
+
+1. **TRADE.** Re-checked after the offer-strip floor fix: `+ Item` and
+   `+ Gold` stand at 44 px beside Accept and Cancel.
+2. **AGENT ROSTER.** The bottom hint now shows two authored caption lines in
+   full (the tooltip keeps the one-line sentence) instead of an ellipsised
+   cut-off.
+3. **REPORT PLAYER.** The six type stops are a compact two-column grid, so the
+   first view shows all six types, the player name field and the top of the
+   description box.
+4. **SESSION LOBBY.** The empty seat area is the shared centred card, the
+   blank scroll hides until a seat exists, and the duplicate "Session: offline"
+   row is gone.
+
+Checks: `test_parse_check`, `test_shop_report_panel` (68),
+`test_waypoint_roster_panel` (120), `test_net_lobby` (39) and
+`test_net_lobby_admin_panel` (146) pass. Captures are in the untracked
+`artifacts/ui_pass_round126/`.
+Report: [`labs/reports/T037_SYN_CEF1Q_AAA_UI_PASS.md`](./reports/T037_SYN_CEF1Q_AAA_UI_PASS.md).
+
+## 2026-12-20 -- T038-SYN-0K1ZT: the 23 per-instance builders stay; the terrain lane decides
+
+Task key: T038-SYN-0K1ZT
+
+1. **REVERTED.** T036 deleted 23 per-instance detail builders as dead code.
+   Owner call: they are work STARTED but not hooked up yet, so the terrain
+   lane owns the decision. Reverted (`97a5b03` reverts `1cd32b3`,
+   `ac10e3e` reverts `fd5a8fe`); `prop_layer.gd` is back to its 23 builders
+   and 26 materials, and the flora gates are green again.
+2. **THE FINDING THE REVERT KEEPS.** 21 of the 23 are reachable only from
+   `_build_detail` -> `_build_instance`'s `FAMILY_DETAIL` case, which
+   `_build_chunk` never sends (it routes details to `_build_detail_batch`).
+   2 (`_build_berry`, `_build_tallgrass`) have a live test caller
+   (`test_prop_flora_round10` F2c). So the per-instance path is a second
+   copy of the batch flora law with one test caller.
+3. **THE ISSUE.** Filed as #341 on the terrain lane with the 23 names, the routing
+   evidence, and the other dead/unfinished terrain/UX code found this round.
+
+## 2026-12-20 -- T039-SYN-W664Z: the radius query stops paying a second registry scan
+
+Task key: T039-SYN-W664Z
+
+1. **THE BILL.** `get_entities_in_radius` began with `_prune_freed()` -- a full
+   O(n) registry walk -- and then walked the family dict again. The a11y
+   `_collect_entities` calls it once per family (enemies, NPCs, players), so one
+   `observe()` paid three prunes plus three scans. Measured on 400 bodies:
+   **53 us/call** (empty family) vs **0.5 us/call** with the prune removed.
+2. **THE FIX.** The scan already skips `not is_instance_valid(entity)`, so the
+   per-call prune was a second copy of the same filter. Removed it from the
+   radius path only; the `get_all_*` sweep keeps the prune as its corpse
+   filter (20+ consumers rely on it).
+3. **THE GUARD.** `test_a11y_surface_rows` and `test_entity_autoload` pass;
+   smoke 19/0.
+
+## 2026-12-20d -- T040-SYN-0PKXD: AAA polish (facing, WebGL2 terrain, snow, markers)
+
+Task key: T040-SYN-0PKXD
+
+1. **GUARDS WALKED BACKWARDS.** `Enemy._face_travel` passed `-fwd` to `SeatLaw.face` (which
+   points the node's `-Z`, the visual forward after the `ModelRoot` PI yaw, along `face_dir`);
+   it now passes `fwd`. `Enemy._stand_at_rest` passed `basis.z` and flipped resting bodies 180
+   degrees; it now passes `-global_transform.basis.z`. New `test_enemy_facing.gd` (registered in
+   `[world]`) pins walking headings, rest heading and the mounted guard's visual forward.
+2. **WEB GROUND WAS WHITE.** `terrain_splat.gdshader` declared 15 `sampler2D` uniforms; the
+   Compatibility/WebGL2 scene shader reserves 9 of WebGL2's 16 texture units for the scene,
+   leaving only 7 custom units, so the web material failed to link and the ground fell back to
+   a flat pale sheet. The seven albedo layers and seven normal maps now ride two
+   `Texture2DArray`s plus the shared detail normal (3 sampler units); `globe_clipmap.gd` builds
+   the arrays at runtime and `test_terrain_splat_skin.gd` pins the <= 7 sampler budget. Freebuff
+   preview now draws textured green ground.
+3. **SNOW WHITEOUT + GROUND SKIN.** `gen_terrain_skins.py` mints a shaded cool snowfield
+   (mean 192/204/221) with drift crests, blue hollows and glints; the shader shades snow by
+   drift/height, thins it on steep faces, breaks up the snowline and lights snow normals on HIGH.
+4. **SPAWN MARKERS.** `gen_marker_models.gd` rebuilds Ancient Door, Moon Gate and Concord Stone
+   with carved runes, frames, friezes, cornices and moss inside the original bounds; their
+   entity albedos are darkened to weathered stone (colliders, seats and interaction unchanged).
+
+Checks: `gen_terrain_skins.py --check` pass; 13 focused Godot tests pass; `task_ids.py check`
+pass. Report: [`labs/reports/T040-SYN-0PKXD_AAA_POLISH.md`](./reports/T040-SYN-0PKXD_AAA_POLISH.md).
+
+### Follow-up round on T040-SYN-0PKXD: live snow, far hills, flowers, portrait HUD
+
+1. **LIVE SNOW, NO TELEPORT.** A one-off clipmap probe rendered the real
+   `globe_clipmap.gd` at R=20000 for alpine, polar and flat snowfield sites (no full world boot,
+   no 20 km teleport); saved 960x540 Vulkan frames under `game/captures/agent/snow_*_live.png`.
+   Snow tile rebuilt smooth (no speckles, normal strength 2.2); shader remaps snow cover so full
+   cover is 100% snow, thins only on broad steep breaks and suppresses detail normal/bump/grain
+   under snow. Stipple cause found: lighting normals and albedo bump came from screen
+   derivatives of 20 km positions; `_smooth_terrain_normals()` now bakes smooth area-weighted
+   vertex normals in `_install_mesh`, and the shader builds its view position from
+   `MODELVIEW_MATRIX`. Standing water emits per-vertex heights and both triangles per cell.
+2. **FAR HILLS.** Shader lights with the smooth slope normal (`face_w`), exaggerates tangential
+   slope with distance (`u_far_relief`), and self-shades far hill faces (`hill_form`) so ridges
+   read through haze. Spawn frame shows shaded forms across the horizon.
+3. **FLOWERS.** `foliage_wind.gdshader` gains a distance fade band (shrink + blend to meadow
+   green); `_flower_material` fades 16-48 m and `_wildflower_material` 26-84 m; grass/trees stay
+   unfaded. Tests F2e/F2f pin it.
+4. **PORTRAIT HUD.** `hud_layout.gd` adds the portrait stack; `hud_layer.gd` re-lays compass,
+   log, buffs, party and tracker; character select cards fit portrait width; web Fullscreen chip
+   sits at bottom 92 px (88 px narrow) with safe-area insets. Verified in the cloud browser at
+   368x648: menu, lobby, character select and live world HUD render without overlap.
+
+Checks: `gen_terrain_skins.py --check` pass; focused Godot tests pass (see report);
+`task_ids.py check` pass; ASCII/tab lint pass; web PCK repacked. Report:
+[`labs/reports/T040-SYN-0PKXD_AAA_POLISH.md`](./reports/T040-SYN-0PKXD_AAA_POLISH.md).
+
+### Follow-up round 2 on T040-SYN-0PKXD: live flower fade + flush NPC/enemy seats
+
+- Rendered the real globe prop layer near/far from one heading into
+  `game/captures/agent/flower_fade_5_m.png`, `flower_fade_38_m.png`, `flower_fade_78_m.png`;
+  tightened blossom fade to single flowers 14-40 m and wildflowers 22-64 m after bright specks
+  remained at 45-60 m.
+- Measured all town NPCs and starter enemies hovering exactly +0.40 m above the drawn walk
+  surface (guards flush) and removed the extra seat lift from `globe_world.gd` and
+  `zone_spawner.gd`; ZoneSpawner now seats on the drawn surface lift (0.52 m) with no
+  clearance. Underworld keeper and visitor spawns and the moon visitor spawn drop their
+  extra offsets. Live probe now measures worst |above walk| = 0.003 m across 25 bodies;
+  frames `seat_flush_npc.png` and `seat_flush_enemy.png`. Updated `test_enemy_body_mount`,
+  `test_npc_seats`, `test_seat_frame`, `test_horde_surface_ring`.
+
+Checks: 9 focused Godot tests pass; `task_ids.py check` pass; ASCII/tab lint pass; web PCK
+repacked. Report:
+[`labs/reports/T040-SYN-0PKXD_AAA_POLISH.md`](./reports/T040-SYN-0PKXD_AAA_POLISH.md).
+
+### Follow-up round 3 on T040-SYN-0PKXD: live underworld keeper + moon visitor seats
+
+- Verified the Deep Warden in a live Vulkan frame from `globe_underworld.tscn`: root and
+  feet offsets +0.0000 m against drawn ground; frames `seat_flush_underworld_keeper.png`
+  and `_feet.png`.
+- The moon visitor still settled +0.0683 m above drawn regolith (snap target used the bare
+  shell). `globe_moon.receive_visitor` now installs the moon ground law (`ground_offset =
+  TILE_LIFT` plus a `snap_height_provider` over the moon heightfield) and
+  `release_visitor` restores the previous law. Re-measured feet offset -0.0002 m; frames
+  `seat_flush_moon_visitor.png` and `_feet.png`. `test_moon_seat` M9a-M9d pin it
+  (15 passed, 0 failed).
+
+Checks: `test_moon_seat` 15/0; `task_ids.py check` pass; ASCII/tab lint pass; web PCK
+repacked. Report:
+[`labs/reports/T040-SYN-0PKXD_AAA_POLISH.md`](./reports/T040-SYN-0PKXD_AAA_POLISH.md).
+
+### Follow-up round 4 on T040-SYN-0PKXD: underworld visitor seat, moon gate, mirrored names
+
+- Nameplates: scene-authored `NameLabel` nodes shipped non-billboard and double-sided, so
+  names mirrored from behind in every world. `FloatingName.ensure` now billboards every
+  plate; `test_world_labels` F pins all five NPC scenes (57/0); live frame shows
+  "Deep Warden" readable from behind.
+- Underworld visitor: shared `core/world/visitor_ground_law.gd` installs the globe ground
+  law (lift + heightfield snap) for moon and underworld visitors and restores the previous
+  law on release. Off-camp test settles -0.0000 m on +0.330 m drawn terrain
+  (`test_underworld_seat` 22/0; `test_moon_seat` 18/0).
+- Moon ReturnGate: default world-+Y basis leaned 22.5 deg off the radial, floated +0.2 m
+  and sat on the arrival point; now upright on the radial, flush, 2.6 m off the arrival
+  point (M10a-c; live probe tilt 0.00 deg, base -0.0000 m).
+
+Checks: 5 focused Godot tests pass; `task_ids.py check` pass; ASCII/tab lint pass; web PCK
+repacked. Report:
+[`labs/reports/T040-SYN-0PKXD_AAA_POLISH.md`](./reports/T040-SYN-0PKXD_AAA_POLISH.md).
+
+### Follow-up round 5 on T040-SYN-0PKXD: walking visitors stay on the drawn ground
+
+- New gate `game/tests/test_visitor_walk.gd` (`[world]`): a real `globe_player` visitor
+  walks 42.7 m over the moon's uneven regolith (terrain span 4.39 m) and 62.9 m over the
+  Deep Root's off-camp relief (span 0.45 m, >= 80 m from camp). Every physics frame the
+  feet's offset from the drawn ground stays within 0.0003 m; the snap stays armed on every
+  frame; a +0.15 m control reads 0.1502 m back (20 passed, 0 failed).
+- The walk exposed a real moon defect: `globe_player._perch_height` read the MAIN world's
+  `TerrainGen` (moon regolith -0.6 m vs main-world ground -8.5 m at the same direction =
+  a fake +7.3 m "cap"), so the moon snap flipped OFF every other frame while walking and
+  the visitor rode the coarse SurfacePad. It now reads the owning world's `terrain_h_at`
+  seam, exposed by `globe_moon.gd` and `globe_underworld.gd` over their own clipmaps.
+- Steering: the gate builds the hero's CameraPivot/Camera3D rig and sets `look_yaw = -az`.
+
+Checks: `test_visitor_walk` 20/0, `test_moon_seat` 18/0, `test_underworld_seat` 22/0,
+`test_body_seat_law` pass; `task_ids.py check` pass; ASCII/tab lint pass. Report:
+[`labs/reports/T040-SYN-0PKXD_AAA_POLISH.md`](./reports/T040-SYN-0PKXD_AAA_POLISH.md).
+
+### Follow-up round 6 on T040-SYN-0PKXD: AAA terrain, biome, props and marker-model passes
+
+- Four parallel lanes, disjoint files: TERRAIN (`terrain_splat.gdshader` cavity AO, ~250 m
+  regional tone, altitude strata + seep streaks, meadow hue lean; `gen_terrain_skins.py`
+  multi-scale tiles; `test_terrain_splat_skin` 105 green), BIOME (17 hue-separated main
+  palettes, moon/underworld rows, five biome-band palettes + emission; `test_biome_bands`
+  26/0, `probe_biome_skin` 37/37), PROPS (5-lobe shrub cluster, triplanar bark grain,
+  volume-shaded lobes, per-stone rock colour, faceted rocks, tip gloss;
+  `test_foliage_look` 36/0), MODELS (rubble, wedge stones and creepers on the three spawn
+  markers inside the authored bounds; deterministic GLBs; `test_marker_night_floor` pass).
+- Integrated with one central import and a repacked web PCK (`web/game.pck.hash`
+  d69529bd...). Post-import: `test_parse_check` 1371 compiled / 0 broken, `test_moon_seat`
+  18/0, `test_underworld_seat` 22/0, `test_visitor_walk` 20/0, `test_prop_biome_dress`
+  31/0, `probe_prop_density` 4/0, ground agreement and batch pass.
+- Freebuff preview (Browser panel): new PCK fetched, boot journey reached the world with
+  no shader/script errors; spawn frame `game/captures/agent/web_aaa_03_spawn.png`. The
+  preview runs ~1.6 fps under software WebGL, so no long preview walk was driven.
+
+Checks: `task_ids.py check` pass; ASCII/tab lint pass. Report:
+[`labs/reports/T040-SYN-0PKXD_AAA_POLISH.md`](./reports/T040-SYN-0PKXD_AAA_POLISH.md).
+
+## 2026-12-20 -- T041-SYN-Y746E: the terrain tiles lose 2 MB without losing a pixel
+
+Task key: T041-SYN-Y746E
+
+1. **THE BILL.** The 14 terrain tiles (7 albedo + 7 normal, 512x512 RGBA) were
+   8.7 MB of the pck -- the largest single content item (#336).
+2. **THE FIX.** `gen_icons.write_png` wrote filter 0 (None) on every row. Added
+   an opt-in adaptive filter (pick the row filter -- None/Sub/Up/Avg/Paeth --
+   with the smallest signed-byte sum); the terrain generator passes
+   `adaptive=True`. Same pixels, smaller IDAT.
+3. **THE MEASUREMENT.** `gen_terrain_skins.py`: 8.7 MB -> 6.7 MB (14 tiles,
+   ~23%). `--check` green; `test_terrain_splat_skin` + `test_prop_ground_agreement`
+   pass. The other five generators keep filter 0 (opt-in).
+4. **NEXT.** The remaining 6.7 MB needs either 512->256 (a quality dial, the
+   terrain lane's call) or R2 streaming (#336 option 2).

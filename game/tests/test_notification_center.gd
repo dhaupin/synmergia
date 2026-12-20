@@ -14,6 +14,8 @@ extends SceneTree
 ##
 ## Run: godot --headless --path . --script res://tests/test_notification_center.gd
 
+const KeybindLaw = preload("res://core/input/keybind_law.gd")
+
 var _pass := 0
 var _fail := 0
 
@@ -108,6 +110,7 @@ func _run() -> void:
 	await process_frame
 	_check(toast.get_history().is_empty(),
 		"Clear All empties the history (%d entries)" % toast.get_history().size())
+	_check(clear_btn.disabled, "Clear All is disabled when the history is empty")
 	toast._close_notification_center()
 
 	# Typing an "n" into a text field is text, not the hotkey.
@@ -122,6 +125,10 @@ func _run() -> void:
 	await process_frame
 	await _press_n()
 	_check(toast.is_center_visible(), "N with no text focus still opens the center")
+	# One key, one job: N opens the center, so no panel binding may also claim
+	# it (the faction pane used to open on N and stayed behind the center).
+	_check(KeybindLaw.other_action_for_key(KEY_N) == "",
+		"N is not claimed by another panel key (got '%s')" % KeybindLaw.other_action_for_key(KEY_N))
 
 	field.queue_free()
 	toast.queue_free()

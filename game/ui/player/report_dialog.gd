@@ -53,7 +53,7 @@ var _target_field: LineEdit
 var _description_field: TextEdit
 ## The selectable report-type group (one TabButton stop per taxonomy entry in
 ## one ButtonGroup) and its stop map: type value -> Button.
-var _type_options: VBoxContainer
+var _type_options: GridContainer
 var _type_buttons: Dictionary = {}
 var _type_group: ButtonGroup
 var _form_scroll: ScrollContainer
@@ -142,10 +142,15 @@ func _setup_content() -> void:
 	# the surface and gold rule, so the current pick is the lit row.
 	body.add_child(_section_heading("Report Type", "TypeHeading"))
 	_type_group = ButtonGroup.new()
-	_type_options = VBoxContainer.new()
+	# Two columns keep all six type stops, the player name field and the top of
+	# the description on screen at 1280x720 without scrolling. A single column
+	# pushed both text fields below the fold and started on a clipped heading.
+	_type_options = GridContainer.new()
 	_type_options.name = "TypeOptions"
+	_type_options.columns = 2
 	_type_options.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_type_options.add_theme_constant_override("separation", int(UIStyles.space("xs")))
+	_type_options.add_theme_constant_override("h_separation", int(UIStyles.space("xs")))
+	_type_options.add_theme_constant_override("v_separation", int(UIStyles.space("xs")))
 	body.add_child(_type_options)
 	for report_type in ReportKind.types():
 		var picked_label: String = ReportKind.label(report_type)

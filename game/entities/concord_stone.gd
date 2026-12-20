@@ -102,8 +102,8 @@ func _build_visuals() -> void:
 		_body_mat = MarkerMaterial.adopt(get_node_or_null("Monolith") as MeshInstance3D)
 		return
 	var mount := MarkerBody.mount(self, model_id, {
-		"albedo": Color(0.56, 0.58, 0.62, 1),
-		"roughness": 0.9,
+		"albedo": Color(0.37, 0.40, 0.44, 1),
+		"roughness": 0.88,
 		"size": Vector3(0.7, 2.2, 0.7),
 		"seat": Vector3(0, 1.1, 0),
 	})

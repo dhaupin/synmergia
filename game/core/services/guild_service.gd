@@ -188,6 +188,11 @@ func create_guild(name: String, tag: String, leader_id: String) -> String:
 	_guilds[guild_id] = guild
 	_player_guilds[leader_id] = guild_id
 	_persist_guild(guild_id)
+	# A new guild owns a vault from its first day: opening the Bank's Guild
+	# tab must show the empty vault, not "No vault is open on this tab."
+	var vault := _vault_service()
+	if vault != null and vault.has_method("init_guild_vault"):
+		vault.init_guild_vault(guild_id, leader_id)
 
 	guild_created.emit(guild_id, name, leader_id)
 	GameLog.info("GuildService: Created guild %s (%s)" % [name, guild_id])
@@ -292,6 +297,11 @@ func _connect_presence_bridge() -> void:
 		return
 	friends.player_status_changed.connect(handler)
 	GameLog.info("GuildService: guild-online alerts bridged to FriendsService presence")
+
+
+func _vault_service() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("VaultService")) if tree and tree.root else null
 
 
 func _friends_service() -> Node:

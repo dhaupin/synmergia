@@ -29,6 +29,66 @@ const TRACKER_MIN_HEIGHT: float = 88.0
 ## The smallest docked combat log worth drawing: below this the strip cannot
 ## hold its header and one transcript line, so the log keeps its authored slot.
 const LOG_MIN_HEIGHT: float = 120.0
+## Portrait aspect threshold. The project stretches a 1280x720 canvas with
+## aspect `expand`, so a portrait window is still 1280 logical px wide and
+## simply grows taller (368x648 shows 1280x2253): the tell is the aspect, not
+## the width.
+const PORTRAIT_ASPECT: float = 1.2
+## Gap used when the portrait stack seats panels one under the next.
+const PORTRAIT_GAP: float = 8.0
+## In portrait the combat log keeps the compact composition (see
+## CombatLog.COMPACT_HEIGHT): a phone cannot widen the column, so a shorter
+## strip keeps the world visible under the top HUD.
+const PORTRAIT_LOG_H: float = 220.0
+
+
+## True when the logical viewport is portrait (taller than wide). Pure, so a
+## gate can ask it about a phone-sized viewport without owning one.
+static func is_portrait(view: Vector2) -> bool:
+	return view.y > view.x * PORTRAIT_ASPECT
+
+
+## The portrait stack. The logical canvas is already 1280 wide, so panels
+## cannot be narrowed; what collides is VERTICAL: the live tap floor grows the
+## top bar's chips past the authored compass y 60, and the target frame and
+## combat log start at y 108. This seats the compass under the bar, then the
+## target frame and the compact combat log under the compass, and pushes the
+## buff row below the bar when the bar is taller than its authored y 108.
+##
+## Returns {"compass_top", "compass_bottom", "content_top", "target", "log",
+## "buff_top"}. Pure: `bar_bottom` is the top bar's rect bottom, the rest are
+## the authored rects.
+static func solve_portrait_stack(viewport: Vector2, bar_bottom: float,
+		compass_top: float, compass_height: float, target: Rect2,
+		log_authored: Rect2, buff: Rect2) -> Dictionary:
+	if not is_portrait(viewport):
+		return {
+			"compass_top": compass_top,
+			"compass_bottom": compass_top + maxf(compass_height, 1.0),
+			"content_top": target.position.y,
+			"target": target,
+			"log": log_authored,
+			"buff_top": buff.position.y,
+		}
+	var c_top: float = maxf(compass_top, bar_bottom + PORTRAIT_GAP)
+	var c_bottom: float = c_top + maxf(compass_height, 1.0)
+	var content_top: float = c_bottom + PORTRAIT_GAP
+	var target_pos := Vector2(target.position.x, maxf(target.position.y, content_top))
+	var log_size := Vector2(log_authored.size.x,
+		minf(log_authored.size.y, PORTRAIT_LOG_H))
+	var log_top: float = content_top
+	if log_top + log_size.y > viewport.y - PORTRAIT_GAP:
+		log_size.y = maxf(0.0, viewport.y - PORTRAIT_GAP - log_top)
+	var log_rect := Rect2(Vector2(log_authored.position.x, log_top), log_size)
+	var buff_top: float = maxf(buff.position.y, bar_bottom + PORTRAIT_GAP)
+	return {
+		"compass_top": c_top,
+		"compass_bottom": c_bottom,
+		"content_top": content_top,
+		"target": Rect2(target_pos, target.size),
+		"log": log_rect,
+		"buff_top": buff_top,
+	}
 
 
 ## Where the right-hand panels go.

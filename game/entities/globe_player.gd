@@ -1872,13 +1872,19 @@ func _terrain_only(wpos: Vector3, up: Vector3, walk_law: float) -> float:
 
 ## Perch height this frame: the walk-surface law at the body's
 ## direction MINUS the terrain law (how far the body rides above the
-## ground -- positive only on walk-over caps and boulder tops).
+## ground -- positive only on walk-over caps and boulder tops). The
+## terrain law comes from the owning world's `terrain_h_at` seam -- the
+## same read the mobility law uses. A globe with no such seam has no
+## walk-over caps, so its snap provider IS the terrain law (perch 0).
+## Reading the main world's TerrainGen here measured the MOON's -0.6 m
+## regolith as a +7.3 m "cap" over the main world's -7.9 m ground at the
+## same direction, which switched the snap OFF every other frame while
+## walking and left the visitor riding the coarse surface pad instead.
 func _perch_height() -> float:
 	if not snap_height_provider.is_valid():
 		return 0.0
-	var d: Vector3 = (global_position - planet_center).normalized()
 	var walk: float = snap_height_provider.call(global_position)
-	var ground: float = TerrainGen.terrain_height(d, world_seed_bytes_local())
+	var ground: float = _terrain_only(global_position, planet_up(), walk)
 	return walk - ground
 
 

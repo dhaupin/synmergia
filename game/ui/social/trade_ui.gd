@@ -83,6 +83,11 @@ var _cancel_btn: Button
 ## line. All of them are gated by `_apply_trade_gate()`.
 var _add_item_btn: Button
 var _add_gold_btn: Button
+## The offer strip and the matching right-column spacer. Both reserve the tap
+## floor, so a boot on a small glass left a 112 px strip on a 1280x720 board
+## until they are refreshed with the buttons.
+var _offer_btn_row: HBoxContainer
+var _right_spacer: Control
 var _hint_label: Label
 var _lock_btn: Button
 var _my_confirmed: bool = false
@@ -414,8 +419,10 @@ func _setup_content() -> void:
 	# lower than the left column's).
 	var action_h: float = _action_floor()
 	left_btns.custom_minimum_size.y = action_h
+	left_btns.name = "OfferButtons"
 	left_btns.add_theme_constant_override("separation", int(UIStyles.space("xs")))
 	left_vbox.add_child(left_btns)
+	_offer_btn_row = left_btns
 
 	var add_item_btn := Button.new()
 	add_item_btn.text = "+ Item"
@@ -528,6 +535,7 @@ func _setup_content() -> void:
 	right_spacer.custom_minimum_size.y = action_h
 	right_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	right_vbox.add_child(right_spacer)
+	_right_spacer = right_spacer
 	# The sheet is born with no trade: gate its stops before the first open.
 	_apply_trade_gate()
 	_refresh_floor_sizes()
@@ -579,6 +587,10 @@ func _refresh_floor_sizes() -> void:
 	for btn in [_add_item_btn, _add_gold_btn, _confirm_btn, _cancel_btn]:
 		if btn != null and is_instance_valid(btn):
 			(btn as Button).custom_minimum_size.y = floor_h
+	if _offer_btn_row != null and is_instance_valid(_offer_btn_row):
+		_offer_btn_row.custom_minimum_size.y = floor_h
+	if _right_spacer != null and is_instance_valid(_right_spacer):
+		_right_spacer.custom_minimum_size.y = floor_h
 
 
 func _on_viewport_resized() -> void:

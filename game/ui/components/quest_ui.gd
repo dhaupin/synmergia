@@ -477,6 +477,9 @@ func _refresh_floor_sizes() -> void:
 	var floor_y: float = UIStyles.tap_floor()
 	if _tab_bar != null and is_instance_valid(_tab_bar):
 		_tab_bar.custom_minimum_size.y = maxf(TAB_MIN, floor_y)
+	for btn in _tab_buttons:
+		if btn != null and is_instance_valid(btn):
+			(btn as Button).custom_minimum_size.y = maxf(TAB_MIN, floor_y)
 	if _quest_list != null and is_instance_valid(_quest_list):
 		var row_h: float = maxf(QUEST_ROW_MIN, floor_y)
 		for child in _quest_list.get_children():

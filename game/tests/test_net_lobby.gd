@@ -98,6 +98,21 @@ func _run() -> void:
 		"and holds no seats", str(panel.seat_rows()))
 	_check(str(panel.status_line()).to_lower().find("offline") >= 0,
 		"the status line says so in words", str(panel.status_line()))
+	var seat_empty := panel.find_child("SeatEmpty", true, false) as CenterContainer
+	var seat_scroll := panel.find_child("SeatScroll", true, false) as ScrollContainer
+	var empty_title := panel.find_child("SeatEmptyTitle", true, false) as Label
+	var empty_hint := panel.find_child("SeatEmptyHint", true, false) as Label
+	_check(seat_empty != null and seat_empty.visible
+			and seat_scroll != null and not seat_scroll.visible,
+		"an empty lobby shows the centred seat card and hides the blank scroll box")
+	_check(empty_title != null and empty_title.text == "No one has joined yet"
+			and String(empty_title.theme_type_variation) == "TitleLabel"
+			and empty_hint != null and empty_hint.text == "Seats show up here as players join."
+			and String(empty_hint.theme_type_variation) == "CaptionLabel",
+		"the seat card names the empty state in the gold title variation with one caption hint",
+		empty_title.text if empty_title != null else "<none>")
+	var state_rows: Array = panel.find_children("StateRow", "Label", true, false)
+	_check(state_rows.is_empty(), "the lobby shows one status line, not a second Session: offline row")
 
 	# --- 3. a bad port is refused by name --------------------------------
 	panel.set_port_text("abc")
@@ -126,6 +141,9 @@ func _run() -> void:
 		"the status line names the port", str(panel.status_line()))
 	_check(panel.seat_rows().size() == 1 and str(panel.seat_rows()[0]).contains("(host)"),
 		"nobody has joined, so the only seat is the host's own", str(panel.seat_rows()))
+	_check(seat_scroll != null and seat_scroll.visible
+			and seat_empty != null and not seat_empty.visible,
+		"a live seat brings the seat list back and hides the empty card")
 	var session: NetSession = panel.session()
 	_check(session != null and session.is_live(),
 		"the panel owns a live session", str(session))
@@ -170,6 +188,9 @@ func _run() -> void:
 	_check(str(session.close_reason).find("lobby") >= 0,
 		"the close carries its reason", str(session.close_reason))
 	_check(panel.seat_rows().is_empty(), "the roster is empty", str(panel.seat_rows()))
+	_check(seat_empty != null and seat_empty.visible
+			and seat_scroll != null and not seat_scroll.visible,
+		"leaving the session brings the empty seat card back")
 
 	# --- 8. key and back --------------------------------------------------
 	_check(str(panel.state_word()) == "offline" and panel.is_open(),

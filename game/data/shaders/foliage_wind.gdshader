@@ -39,8 +39,17 @@ uniform float wind_phase = 0.0;
 uniform float translucency : hint_range(0.0, 1.0) = 0.35;
 uniform float roughness : hint_range(0.0, 1.0) = 1.0;
 uniform float specular : hint_range(0.0, 1.0) = 0.1;
+// Mid-field fade for bright flower heads: at far_fade_start (metres from the
+// camera) a bloom starts to melt into the meadow, and at far_fade_end it is
+// shrunk to a sliver and tinted meadow green, so distant flower patches stop
+// reading as scattered confetti dots. far_fade_end <= far_fade_start disables
+// the fade (the default for every other foliage batch).
+uniform float far_fade_start = 0.0;
+uniform float far_fade_end = 0.0;
+uniform vec4 far_fade_tint : source_color = vec4(0.30, 0.40, 0.22, 1.0);
 
 varying float v_tip;
+varying float v_far_fade;
 
 void vertex() {
 	mat3 m = mat3(MODEL_MATRIX);
@@ -51,6 +60,17 @@ void vertex() {
 	vec3 ay = m[1] / sy;
 	vec3 az = m[2] / sz;
 	vec3 origin = MODEL_MATRIX[3].xyz;
+	// Distance fade (camera-space instance origin: the camera sits at the
+	// view-space zero). 0 when disabled, so every non-flower batch is unchanged.
+	float far_fade = 0.0;
+	if (far_fade_end > far_fade_start) {
+		float cam_dist = length(MODELVIEW_MATRIX[3].xyz);
+		far_fade = smoothstep(far_fade_start, far_fade_end, cam_dist);
+	}
+	v_far_fade = far_fade;
+	// Collapse the whole plant toward its local origin as it leaves the read
+	// band; a bloom shrinks below a pixel and its coverage falls with it.
+	VERTEX *= 1.0 - 0.94 * far_fade;
 	// Sway weight: 0 at the root, 1 at the tip, squared so the root never
 	// moves and the middle bends less than the tip.
 	float h = clamp((VERTEX.y - root_y) / max(wind_height, 0.001), 0.0, 1.2);
@@ -95,9 +115,15 @@ void fragment() {
 	vec3 col = tint.rgb * COLOR.rgb;
 	float tip = clamp(v_tip, 0.0, 1.0);
 	col *= mix(1.0, 1.18, tip * translucency * 2.0);
+	// Far flowers melt into a soft meadow tone instead of staying bright dots.
+	vec3 meadow = far_fade_tint.rgb * (0.78 + 0.35 * COLOR.g);
+	col = mix(col, meadow, clamp(v_far_fade, 0.0, 1.0));
 	ALBEDO = col;
-	ROUGHNESS = roughness;
-	SPECULAR = specular;
+	// Leaves and blades catch a little more gloss at the tip than at the
+	// root (the same root-to-tip law as the colour), so a sunlit clump reads
+	// as living foliage instead of matte paper.
+	ROUGHNESS = mix(roughness, roughness * 0.84, tip);
+	SPECULAR = mix(specular, specular * 1.6, tip);
 	// Leaves and blades pass a little warm light at the tips when back-lit.
 	BACKLIGHT = col * translucency * 0.45;
 }

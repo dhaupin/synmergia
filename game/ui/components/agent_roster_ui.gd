@@ -47,7 +47,9 @@ const EMPTY_TITLE: String = "No agents attached"
 const EMPTY_HINT: String = "Attach an agent to this account\nto bring its body into the world."
 const UNAVAILABLE_TITLE: String = "Roster unavailable"
 const UNAVAILABLE_HINT: String = "No agent service is running."
-const HINT_TEXT: String = "Agents do not respawn on their own. Re-enable one to send its body back into the world."
+## Two authored lines (not autowrap): the full hint reads on the board, with the
+## same sentence on one line in the tooltip.
+const HINT_TEXT: String = "Agents do not respawn on their own.\nRe-enable one to send its body back into the world."
 
 ## Build-once content refs (inside the base Panel/Main shell).
 var _status_label: Label
@@ -187,16 +189,16 @@ func _build_ui(shell: VBoxContainer) -> void:
 	all_row.add_child(_all_button)
 
 	# The hint is metadata: the CaptionLabel variation owns its size and muted
-	# ink, and it stays one ellipsis-trimmed line with the full sentence in its
-	# tooltip (a wrapped hint grew the plate past the clamp).
+	# ink. Two authored lines show the whole sentence on the board (a wrapped
+	# label measured one word per line at width 0 and grew the plate past the
+	# clamp); the tooltip carries the same sentence as one line.
 	_hint_label = Label.new()
 	_hint_label.name = "Hint"
 	_hint_label.text = HINT_TEXT
 	_hint_label.theme_type_variation = "CaptionLabel"
-	_hint_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_hint_label.clip_text = true
+	_hint_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 	_hint_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_hint_label.tooltip_text = HINT_TEXT
+	_hint_label.tooltip_text = HINT_TEXT.replace("\n", " ")
 	shell.add_child(_hint_label)
 
 ## Refresh rides the roster's own state signals (no private polling re-read).

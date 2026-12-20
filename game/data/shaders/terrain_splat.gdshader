@@ -22,23 +22,27 @@
 // Quixel scans slot into these seven slots when claimed.
 shader_type spatial;
 
-uniform sampler2D tex_grass : source_color, filter_linear_mipmap, repeat_enable;
-uniform sampler2D tex_dirt : source_color, filter_linear_mipmap, repeat_enable;
-uniform sampler2D tex_rock : source_color, filter_linear_mipmap, repeat_enable;
-uniform sampler2D tex_sand : source_color, filter_linear_mipmap, repeat_enable;
-uniform sampler2D tex_litter : source_color, filter_linear_mipmap, repeat_enable;
-uniform sampler2D tex_scree : source_color, filter_linear_mipmap, repeat_enable;
-uniform sampler2D tex_snow : source_color, filter_linear_mipmap, repeat_enable;
+// WEBGL2 SAFE LAYER ARRAYS: the old shader declared fifteen sampler2D
+// uniforms (7 albedo + 7 normals + detail). The Compatibility renderer
+// reserves 9 of WebGL2's 16 texture units for the scene (shadow atlas,
+// lightmap, reflection, screen/depth), leaving only SEVEN custom units;
+// a 15-sampler material failed to link on the web client and the ground
+// drew as a flat white fallback sheet. All seven ground layers now ride one
+// Texture2DArray (albedo + alpha height) and one normal Texture2DArray,
+// plus the shared detail normal: 3 texture units, safe everywhere.
+uniform sampler2DArray tex_layers : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2DArray tex_layers_n : hint_normal, filter_linear_mipmap, repeat_enable;
+// Layer order in both arrays (bound by globe_clipmap._bind_skin_array).
+const float L_GRASS = 0.0;
+const float L_DIRT = 1.0;
+const float L_ROCK = 2.0;
+const float L_SAND = 3.0;
+const float L_LITTER = 4.0;
+const float L_SCREE = 5.0;
+const float L_SNOW = 6.0;
 // LAYER NORMALS (HIGH tier only): one tangent-space normal per ground
-// layer, matched to the albedo's height channel. LOW/MEDIUM bind
-// u_layer_normals = 0 and pay no extra fetch.
-uniform sampler2D tex_grass_n : hint_normal, filter_linear_mipmap, repeat_enable;
-uniform sampler2D tex_dirt_n : hint_normal, filter_linear_mipmap, repeat_enable;
-uniform sampler2D tex_rock_n : hint_normal, filter_linear_mipmap, repeat_enable;
-uniform sampler2D tex_sand_n : hint_normal, filter_linear_mipmap, repeat_enable;
-uniform sampler2D tex_litter_n : hint_normal, filter_linear_mipmap, repeat_enable;
-uniform sampler2D tex_scree_n : hint_normal, filter_linear_mipmap, repeat_enable;
-uniform sampler2D tex_snow_n : hint_normal, filter_linear_mipmap, repeat_enable;
+// layer, matched to the albedo's height channel, carried as layers of
+// tex_layers_n. LOW/MEDIUM bind u_layer_normals = 0 and pay no fetch.
 uniform float u_layer_normals : hint_range(0.0, 1.0) = 0.0;
 // NEAR-FIELD DETAIL NORMAL: a real tangent-space normal map of fine ground
 // relief (pebbles, grit, strata ripples) sampled on the ground plane at a
@@ -120,12 +124,44 @@ uniform vec3 u_frame_north = vec3(0.0, 1.0, 0.0);
 // whole world root, so the radial up and every projection must read the
 // position relative to the planet centre -- not the shifted world origin.
 uniform vec3 u_planet_center = vec3(0.0, 0.0, 0.0);
+// How much the lit normal follows the real surface facet instead of the
+// radial up. 1 = full slope shading; 0 = radial only (flat far hills).
+uniform float u_facet_normal : hint_range(0.0, 1.0) = 1.0;
+// Far rings carry gentle slopes; lift their lit tangential slope with
+// distance so far ridges keep readable sun/shade faces instead of one flat
+// horizon band. 1 = true slope; 2 = far hillshade exaggeration.
+uniform float u_far_relief : hint_range(0.0, 4.0) = 2.8;
+// MICRO-CAVITY AO: darkens crevices and lifts raised grains from the
+// blended layer's own height (albedo.a), so stones, cracks and tufts read
+// in 3D even on the tiers where the layer normals are off. No fetch.
+uniform float u_cavity_ao : hint_range(0.0, 0.5) = 0.2;
+// REGIONAL TONE (the horizon break): a very slow field (~250 m cells at the
+// shipped tile scale) makes one valley or ridge read greener/cooler than
+// the next, weighted in with distance so the far horizon is never one flat
+// band. The 82 m macro tone is too fine to carry that far.
+uniform float u_broad_tone : hint_range(0.0, 0.4) = 0.22;
+// CLIFF ALTITUDE STRATA: stacked ledges keyed to the wall's own HEIGHT axis
+// (the ground-plane fields barely change up a vertical wall) plus dark
+// vertical seep streaks, so steep rock reads as layered stone up its face.
+uniform float u_strata_alt : hint_range(0.0, 1.0) = 0.55;
+// MEADOW HUE LEAN: the dry/lush field shifts GRASS-dominant ground toward
+// deeper green (lush) or straw (dry), beyond the shared patch temperature.
+uniform float u_meadow_lush : hint_range(0.0, 0.5) = 0.16;
 
 varying vec3 v_world_pos;
+varying vec3 v_view_pos;
+varying vec3 v_world_normal;
 varying vec4 v_tint;
 
 void vertex() {
 	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	// Camera-relative view position built from MODELVIEW_MATRIX (translation
+	// applied on the CPU in double precision): derivatives of v_world_pos
+	// quantize at 20 km planet coordinates and stipple the detail bump.
+	v_view_pos = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	// The clipmap bakes smooth area-weighted slope normals into NORMAL; the
+	// shader lights hills with them (no screen-space derivative noise).
+	v_world_normal = normalize(mat3(MODEL_MATRIX) * NORMAL);
 	// CUSTOM0 = biome tint rgb + wetness. A mesh that carries no custom
 	// channel reads zero: fall back to a neutral tint, never black.
 	v_tint = CUSTOM0;
@@ -176,10 +212,10 @@ const mat2 ROT_FIELD = mat2(vec2(0.866, -0.5), vec2(0.5, 0.866));
 // weight stays near u_macro_mix across the whole ground -- a noisy weight
 // switched whole regions base->wide and read as mid-distance blotches. The
 // sample's alpha is the layer height (0..1) for the height-aware blend.
-vec4 _layer(sampler2D tex, vec2 uv, mat2 rot, vec2 off, float scale_mul, float wphase) {
-	vec4 base = texture(tex, uv);
+vec4 _layer(sampler2DArray tex, float layer, vec2 uv, mat2 rot, vec2 off, float scale_mul, float wphase) {
+	vec4 base = texture(tex, vec3(uv, layer));
 	vec2 wuv = rot * uv / (u_macro_scale * scale_mul) + off;
-	vec4 wide = texture(tex, wuv);
+	vec4 wide = texture(tex, vec3(wuv, layer));
 	float wmix = clamp(u_macro_mix * (0.82 + 0.2 * wphase), 0.0, 0.85);
 	return mix(base, wide, wmix);
 }
@@ -190,9 +226,9 @@ vec4 _layer(sampler2D tex, vec2 uv, mat2 rot, vec2 off, float scale_mul, float w
 // wall_mix), so grass, dirt, sand, litter, scree and rock never switch
 // projection at different thresholds. Top and wall both ride the layer's
 // anti-tiling frame.
-vec4 _soft(sampler2D tex, vec2 ground_uv, vec2 wall_a, vec2 wall_b, float wall_mix, float cliff, mat2 rot, vec2 off, float scale_mul, float wphase) {
-	vec4 top = _layer(tex, ground_uv, rot, off, scale_mul, wphase);
-	vec4 wall = mix(_layer(tex, wall_a / u_tile_meters, rot, off + vec2(0.13, 0.29), scale_mul, wphase), _layer(tex, wall_b / u_tile_meters, rot, off + vec2(0.47, 0.61), scale_mul, wphase), clamp(wall_mix, 0.0, 1.0));
+vec4 _soft(sampler2DArray tex, float layer, vec2 ground_uv, vec2 wall_a, vec2 wall_b, float wall_mix, float cliff, mat2 rot, vec2 off, float scale_mul, float wphase) {
+	vec4 top = _layer(tex, layer, ground_uv, rot, off, scale_mul, wphase);
+	vec4 wall = mix(_layer(tex, layer, wall_a / u_tile_meters, rot, off + vec2(0.13, 0.29), scale_mul, wphase), _layer(tex, layer, wall_b / u_tile_meters, rot, off + vec2(0.47, 0.61), scale_mul, wphase), clamp(wall_mix, 0.0, 1.0));
 	return mix(top, wall, clamp(cliff, 0.0, 1.0));
 }
 
@@ -201,9 +237,9 @@ vec4 _soft(sampler2D tex, vec2 ground_uv, vec2 wall_a, vec2 wall_b, float wall_m
 // vertical planes of the tangent frame (tn/un and bn/un), blended by the
 // facet's own wall direction. Walls get the same anti-tiling break as the
 // soft layers (no raw single-phase wall fetch). No world axis is degenerate.
-vec4 _tri(sampler2D tex, vec2 ground, vec2 wall_a, vec2 wall_b, float wall_mix, float oxy, mat2 rot, vec2 off, float scale_mul, float wphase) {
-	vec4 top = _layer(tex, ground / u_tile_meters, rot, off, scale_mul, wphase);
-	vec4 wall = mix(_layer(tex, wall_a / u_tile_meters, rot, off + vec2(0.13, 0.29), scale_mul, wphase), _layer(tex, wall_b / u_tile_meters, rot, off + vec2(0.47, 0.61), scale_mul, wphase), clamp(wall_mix, 0.0, 1.0));
+vec4 _tri(sampler2DArray tex, float layer, vec2 ground, vec2 wall_a, vec2 wall_b, float wall_mix, float oxy, mat2 rot, vec2 off, float scale_mul, float wphase) {
+	vec4 top = _layer(tex, layer, ground / u_tile_meters, rot, off, scale_mul, wphase);
+	vec4 wall = mix(_layer(tex, layer, wall_a / u_tile_meters, rot, off + vec2(0.13, 0.29), scale_mul, wphase), _layer(tex, layer, wall_b / u_tile_meters, rot, off + vec2(0.47, 0.61), scale_mul, wphase), clamp(wall_mix, 0.0, 1.0));
 	return mix(top, wall, clamp(oxy, 0.0, 1.0));
 }
 
@@ -226,7 +262,7 @@ void fragment() {
 	w2 /= wsum;
 	vec3 pos = v_world_pos;
 	vec3 ppos = pos - u_planet_center;
-	vec3 vpos = (VIEW_MATRIX * vec4(pos, 1.0)).xyz;
+	vec3 vpos = v_view_pos;
 	// THE GROUND PLANE: the boot seat's tangent frame, in metres. Every top
 	// projection below reads `ground` instead of pos.xz, so neither axis is
 	// degenerate at the spawn (the spawn IS the frame's boolean origin).
@@ -241,14 +277,22 @@ void fragment() {
 	}
 	wt = normalize(wt);
 	vec3 wb = cross(wup, wt);
-	// THE REAL SLOPE: the view-space facet normal from the derivatives of
-	// the view-space position, measured against the radial up (both carried
-	// into view space) -- 0 on level ground, 1 on a vertical wall.
+	// THE SLOPE NORMAL (lit hills): the clipmap's smooth vertex normal is the
+	// real terrain surface normal; orient it outward, then carry it into view
+	// space. Measured against radial up: 0 on level ground, 1 on a wall.
+	vec3 face_w = normalize(v_world_normal);
+	if (dot(face_w, wup) < 0.0) {
+		face_w = -face_w;
+	}
+	// Far hillshade: the far rings' true slope averages only a few degrees,
+	// so lift the tangential normal with distance for lighting only. `slope`
+	// below still measures the real normal for snow breaks and rock walls.
+	float far_mix = smoothstep(u_detail_fade_m * 0.5, u_detail_fade_m * 4.0, length(vpos));
+	float far_lift = mix(1.0, u_far_relief, far_mix);
+	vec3 face_lit = normalize(wup * dot(face_w, wup) + (face_w - wup * dot(face_w, wup)) * far_lift);
+	vec3 n_view = normalize((VIEW_MATRIX * vec4(face_w, 0.0)).xyz);
 	vec3 up_view = normalize((VIEW_MATRIX * vec4(wup, 0.0)).xyz);
-	vec3 fn_view = cross(dFdx(vpos), dFdy(vpos));
-	float fn_len = length(fn_view);
-	vec3 n_view = fn_len > 0.000000001 ? fn_view / fn_len : up_view;
-	float slope = clamp(1.0 - abs(dot(n_view, up_view)), 0.0, 1.0);
+	float slope = clamp(1.0 - dot(n_view, up_view), 0.0, 1.0);
 	// Which wall plane the facet faces (for the triplanar wall projection).
 	vec3 wt_view = normalize((VIEW_MATRIX * vec4(wt, 0.0)).xyz);
 	vec3 wb_view = normalize((VIEW_MATRIX * vec4(wb, 0.0)).xyz);
@@ -263,13 +307,13 @@ void fragment() {
 	float cliff = slope * u_cliff_mix;
 	// Each layer rides its own anti-tiling rotation, offset and scale
 	// multiple so the 6 m lattice never aligns across layers.
-	vec4 grass = _soft(tex_grass, ground / u_tile_meters, wall_a, wall_b, wall_mix, cliff, ROT_GRASS, vec2(0.31, 0.17), 0.83, 0.31);
-	vec4 dirt = _soft(tex_dirt, ground / u_tile_meters, wall_a, wall_b, wall_mix, cliff, ROT_DIRT, vec2(0.73, 0.11), 1.13, 0.72);
-	vec4 sand = _soft(tex_sand, ground / u_tile_meters, wall_a, wall_b, wall_mix, cliff, ROT_SAND, vec2(0.19, 0.67), 0.91, 0.19);
-	vec4 litter = _soft(tex_litter, ground / u_tile_meters, wall_a, wall_b, wall_mix, cliff, ROT_LITTER, vec2(0.57, 0.43), 1.27, 0.58);
-	vec4 scree = _soft(tex_scree, ground / u_tile_meters, wall_a, wall_b, wall_mix, cliff, ROT_SCREE, vec2(0.07, 0.83), 1.07, 0.87);
-	vec4 snow = _layer(tex_snow, ground / (u_tile_meters * 2.0), ROT_SNOW, vec2(0.47, 0.29), 1.19, 0.44);
-	vec4 rock = _tri(tex_rock, ground, wall_a, wall_b, wall_mix, cliff, ROT_ROCK, vec2(0.23, 0.59), 1.0, 0.63);
+	vec4 grass = _soft(tex_layers, L_GRASS, ground / u_tile_meters, wall_a, wall_b, wall_mix, cliff, ROT_GRASS, vec2(0.31, 0.17), 0.83, 0.31);
+	vec4 dirt = _soft(tex_layers, L_DIRT, ground / u_tile_meters, wall_a, wall_b, wall_mix, cliff, ROT_DIRT, vec2(0.73, 0.11), 1.13, 0.72);
+	vec4 sand = _soft(tex_layers, L_SAND, ground / u_tile_meters, wall_a, wall_b, wall_mix, cliff, ROT_SAND, vec2(0.19, 0.67), 0.91, 0.19);
+	vec4 litter = _soft(tex_layers, L_LITTER, ground / u_tile_meters, wall_a, wall_b, wall_mix, cliff, ROT_LITTER, vec2(0.57, 0.43), 1.27, 0.58);
+	vec4 scree = _soft(tex_layers, L_SCREE, ground / u_tile_meters, wall_a, wall_b, wall_mix, cliff, ROT_SCREE, vec2(0.07, 0.83), 1.07, 0.87);
+	vec4 snow = _layer(tex_layers, L_SNOW, ground / (u_tile_meters * 2.0), ROT_SNOW, vec2(0.47, 0.29), 1.19, 0.44);
+	vec4 rock = _tri(tex_layers, L_ROCK, ground, wall_a, wall_b, wall_mix, cliff, ROT_ROCK, vec2(0.23, 0.59), 1.0, 0.63);
 	// HEIGHT-AWARE BLEND: a layer's weight is scaled by its own height so
 	// raised features (stones, cracks, ripples) claim the seam.
 	float hg = _hw(w.r, grass);
@@ -281,9 +325,38 @@ void fragment() {
 	float hsum = max(hg + hd + hr + hs + hl + hc, 0.0001);
 	vec4 albedo = (grass * hg + dirt * hd + rock * hr + sand * hs + litter * hl + scree * hc) / hsum;
 	// THE SNOW LAW RIDES: UV2.x is the vertex's snowline weight, same
-	// factor the color law lerps toward the snow palette.
-	float snow_amt = clamp(UV2.x, 0.0, 1.0);
-	albedo.rgb = mix(albedo.rgb, snow.rgb, snow_amt);
+	// factor the color law lerps toward the snow palette. The visual mix is
+	// thinned on steep faces so rock ledges break through wind-scoured snow
+	// instead of a white sheet painting over cliffs (the weight law stays
+	// UV2.x; this is shading only).
+	// UV2.x carries snow_cover * 0.85 (the colour law's snow cap), so a fully
+	// snowed vertex tops out at 0.85. Remap that ceiling back to 1.0: at full
+	// cover nothing of the noisy rock/scree tiles underneath may speckle
+	// through, while partial snow still fades linearly with cover.
+	float snow_raw = clamp(UV2.x, 0.0, 1.0);
+	float snow_amt = clamp(snow_raw / 0.85, 0.0, 1.0);
+	vec2 snow_p = ROT_FIELD * ground;
+	// Wind-scoured rock shows only on truly steep faces and only in broad,
+	// slow breaks -- per-pixel thinning mixed noisy scree into the snow and
+	// turned slopes into blue-white confetti at any distance.
+	float snow_steep = smoothstep(0.45, 0.95, slope);
+	float snow_wind = smoothstep(0.52, 0.72, _macro_tone(snow_p / (u_tile_meters * 4.3) + vec2(9.1, 3.4)));
+	float snow_break = snow_steep * snow_wind;
+	float snow_visual = snow_amt * (1.0 - 0.60 * snow_break);
+	// SNOW SHADING (the whiteout fix): snow is a surface, not a flat white
+	// blend. The tile's height channel carries drift ridges/troughs; lift
+	// crests warm and sink hollows into cool blue, plus one slow drift field
+	// so broad snowfields vary between sun and shade. Tones stay below 1.0
+	// so the day sun, macro tone and sparkle cannot clip the field to paper.
+	float snow_drift = _macro_tone(snow_p / (u_tile_meters * 2.9) + vec2(21.3, 7.9));
+	float snow_relief = clamp(0.5 + (snow.a - 0.5) * 0.9 + (snow_drift - 0.5) * 0.75, 0.0, 1.0);
+	vec3 snow_lit = snow.rgb * mix(vec3(0.80, 0.86, 0.96), vec3(1.03, 1.02, 0.99), snow_relief);
+	// Snowline breakup: where the cover is partial, a slow noise nibbles the
+	// edges so snow fingers over rock and turf instead of ending on a contour.
+	float snow_edge = smoothstep(0.42, 0.64, _macro_tone(snow_p / (u_tile_meters * 5.1) + vec2(4.7, 12.3)));
+	snow_visual *= mix(1.0, 0.62 + 0.38 * snow_edge, clamp(1.0 - snow_amt, 0.0, 1.0));
+	float snow_cover_w = clamp(snow_visual, 0.0, 1.0);
+	albedo.rgb = mix(albedo.rgb, snow_lit, snow_cover_w);
 	// THE BRIGHT LAW RIDES: UV2.y carries every per-vertex dimming the
 	// color law applies after the biome blend (wet dim, foam wash,
 	// waterfall seam, bluff shading) as one faithful multiplier.
@@ -292,6 +365,13 @@ void fragment() {
 	// ~1.0) shifts the blended layers toward the biome's own colour.
 	vec3 tint_rgb = clamp(v_tint.rgb, vec3(0.3), vec3(2.0));
 	albedo.rgb *= mix(vec3(1.0), tint_rgb, u_biome_tint);
+	// MICRO-CAVITY SHADING: the blend's height channel (albedo.a) is the
+	// weighted layer height; crevices sink into shade and raised grains pick
+	// up a touch of light, so the tiles' drawn pebbles and tufts read in 3D.
+	// Under snow cover the cavity fades out (the snow mix above already
+	// replaced rgb with its own drift relief), so snowfields stay clean.
+	float cavity = clamp((albedo.a - 0.5) * 2.2, -1.0, 1.0);
+	albedo.rgb *= 1.0 + cavity * u_cavity_ao * (1.0 - snow_cover_w);
 	// THE MACRO TONE: one slow field over the whole ground (~82 m cell at
 	// the shipped tile scale), so neighbouring patches of the same biome
 	// differ instead of reading as one flat sheet. The field is rotated off
@@ -300,11 +380,23 @@ void fragment() {
 	vec2 field_p = ROT_FIELD * ground;
 	float tone = _macro_tone(field_p / (u_tile_meters * 13.7) + vec2(3.1, 8.7));
 	albedo.rgb *= 1.0 - u_macro_tone + u_macro_tone * 2.0 * tone;
+	// REGIONAL TONE (horizon break): a ~250 m field separates one valley or
+	// ridge from the next; weighted harder far from the camera where the 82 m
+	// macro tone is too fine to read, so distant hills are not one flat band.
+	float broad = _macro_tone(field_p / (u_tile_meters * 41.3) + vec2(17.9, 2.3));
+	float broad_w = mix(0.35, 1.0, far_mix);
+	albedo.rgb *= 1.0 + (broad - 0.5) * u_broad_tone * broad_w;
+	albedo.rgb *= mix(vec3(1.0), mix(vec3(0.95, 0.99, 1.05), vec3(1.05, 1.01, 0.95), smoothstep(0.32, 0.68, broad)), u_broad_tone * 2.4 * broad_w);
 	// THE DRY/LUSH DRIFT: a mid-scale field shifts colour temperature
 	// between sun-bleached yellow-green and deep cool green, so grassland
 	// has natural wet/dry patches at ~26 m instead of one painted hue.
 	float patch = _macro_tone(field_p / (u_tile_meters * 4.3) + vec2(11.3, 5.7));
 	albedo.rgb *= mix(vec3(1.0), mix(vec3(0.93, 0.98, 1.05), vec3(1.07, 1.02, 0.93), patch), u_patch_tone * 2.0);
+	// MEADOW HUE LEAN: grass-dominant ground gets its own dry/lush hue shift
+	// (deep green under lush patches, straw under dry ones) weighted by the
+	// grass channel, so meadows have local character instead of one average.
+	vec3 meadow_tint = mix(vec3(0.95, 1.05, 0.92), vec3(1.06, 1.00, 0.89), patch);
+	albedo.rgb *= mix(vec3(1.0), meadow_tint, w.r * u_meadow_lush * 2.0);
 	// THE CRAG STRATA: steep rock faces get ledge shading from a banded
 	// slow field -- dark crevices and pale ledges -- so cliffs read as
 	// layered stone instead of a stretched noise sheet.
@@ -316,6 +408,17 @@ void fragment() {
 		float band = _macro_tone(vec2(ground.x * 0.031 - ground.y * 0.019, ground.y * 0.043) + vec2(6.3, 2.9));
 		vec3 strata_tone = mix(vec3(0.93, 0.98, 1.07), vec3(1.09, 1.01, 0.91), band);
 		albedo.rgb *= mix(vec3(1.0), strata_tone, crag * u_strata_tint);
+		// ALTITUDE STRATA + SEEP STREAKS: the ground-plane fields above barely
+		// change up a vertical wall, so stacked ledges key off the wall's own
+		// HEIGHT axis (planet-relative altitude) warped by a slow ground field;
+		// a vertically stretched field draws dark water-seep streaks down it.
+		float alt = dot(ppos, wup);
+		float warp = _macro_tone(ground * 0.019 + vec2(3.7, 8.1));
+		float alt_band = _macro_tone(vec2(alt * 0.36 + warp * 2.6, ground.x * 0.011 + ground.y * 0.014) + vec2(2.3, 5.9));
+		float ledge_alt = smoothstep(0.30, 0.72, alt_band);
+		albedo.rgb *= mix(vec3(1.0), vec3(0.82 + 0.34 * ledge_alt), crag * u_strata_alt);
+		float seep = _macro_tone(vec2(ground.x * 0.42 + ground.y * 0.35, alt * 0.045) + vec2(9.4, 1.3));
+		albedo.rgb *= mix(1.0, 0.84, smoothstep(0.58, 0.86, seep) * crag * u_strata_alt);
 	}
 	// THE SKIN SATURATION: lift the low-contrast tiles so grass, dirt and
 	// rock separate by hue instead of reading as one pale wash.
@@ -323,12 +426,20 @@ void fragment() {
 	albedo.rgb = mix(vec3(luma), albedo.rgb, u_skin_saturation);
 	// THE NEAR GRAIN: two fine noise octaves, faded out with distance so the
 	// far ring stays calm and never shimmers.
-	float near_fade = 1.0 - smoothstep(u_detail_fade_m * 0.2, u_detail_fade_m * 0.8, length(vpos));
+	// Snow fields stay calm: the unfiltered procedural grain/warm patches
+	// alias into blue-white stipple on a white surface at mid distance.
+	float near_fade = (1.0 - smoothstep(u_detail_fade_m * 0.2, u_detail_fade_m * 0.8, length(vpos)))
+		* (1.0 - 0.92 * snow_cover_w);
 	float grain_a = _macro_tone(ground * 1.7);
 	float grain_b = _macro_tone(ground * 5.3 + vec2(7.1, 3.4));
 	float grain = grain_a * 0.55 + grain_b * 0.45;
 	albedo.rgb *= 1.0 + (grain - 0.5) * u_grain * near_fade;
 	albedo.rgb *= mix(vec3(1.0), vec3(1.10, 1.04, 0.78), max(grain_a - 0.5, 0.0) * u_warm_patch * near_fade);
+	// FAR HILL FORM: lifted far slopes fall into soft self-shade, so ridge
+	// faces and folds still read as modelled hills through the aerial haze
+	// instead of one pale cutout band.
+	float hill_form = clamp((1.0 - dot(face_lit, wup)) * 4.5, 0.0, 1.0);
+	albedo.rgb *= mix(1.0, 1.0 - 0.42 * hill_form, far_mix);
 	// THE GROUND GAIN: the day-light lift the sky law's tuning rides.
 	albedo.rgb *= u_ground_gain;
 	// THE WETNESS: rain-soaked banks and tidal rock darken and tighten.
@@ -339,22 +450,26 @@ void fragment() {
 	float snow_fade = 1.0 - smoothstep(u_detail_fade_m * 0.6, u_detail_fade_m * 2.0, length(vpos));
 	float sparkle_a = _macro_tone(ground * 9.7 + vec2(4.3, 8.1));
 	float sparkle_b = _macro_tone(ground * 23.0 + vec2(1.9, 6.2));
-	float sparkle = smoothstep(0.62, 0.92, sparkle_a * 0.6 + sparkle_b * 0.4);
-	albedo.rgb *= 1.0 + sparkle * snow_amt * u_snow_sparkle * snow_fade * 0.35;
+	float sparkle = smoothstep(0.78, 0.97, sparkle_a * 0.6 + sparkle_b * 0.4);
+	albedo.rgb *= 1.0 + sparkle * snow_amt * u_snow_sparkle * snow_fade * 0.18;
 	ALBEDO = clamp(albedo.rgb, 0.0, 1.0);
 	// THE WORLD NORMAL: perturb the radial up by the layer normals (HIGH
 	// tier) and the shared near-field detail normal, then hand it to Godot
 	// in view space.
-	vec3 wn = wup;
+	vec3 wn = normalize(mix(wup, face_lit, u_facet_normal));
 	float lnfade = 1.0 - smoothstep(u_detail_fade_m * 0.4, u_detail_fade_m, length(vpos));
 	if (u_layer_normals > 0.001 && lnfade > 0.001) {
 		vec2 luv = ground / u_tile_meters;
-		vec2 ln = (texture(tex_grass_n, luv).xy * 2.0 - 1.0) * w.r
-			+ (texture(tex_dirt_n, luv).xy * 2.0 - 1.0) * w.g
-			+ (texture(tex_rock_n, luv).xy * 2.0 - 1.0) * w.b
-			+ (texture(tex_sand_n, luv).xy * 2.0 - 1.0) * w.a
-			+ (texture(tex_litter_n, luv).xy * 2.0 - 1.0) * w2.x
-			+ (texture(tex_scree_n, luv).xy * 2.0 - 1.0) * w2.y;
+		vec2 ln = (texture(tex_layers_n, vec3(luv, L_GRASS)).xy * 2.0 - 1.0) * w.r
+			+ (texture(tex_layers_n, vec3(luv, L_DIRT)).xy * 2.0 - 1.0) * w.g
+			+ (texture(tex_layers_n, vec3(luv, L_ROCK)).xy * 2.0 - 1.0) * w.b
+			+ (texture(tex_layers_n, vec3(luv, L_SAND)).xy * 2.0 - 1.0) * w.a
+			+ (texture(tex_layers_n, vec3(luv, L_LITTER)).xy * 2.0 - 1.0) * w2.x
+			+ (texture(tex_layers_n, vec3(luv, L_SCREE)).xy * 2.0 - 1.0) * w2.y;
+		// Under full snow the rock/scree normal grain must not speckle through;
+		// the snow normal carries the drift relief on its own.
+		ln *= 1.0 - 0.90 * snow_cover_w;
+		ln += (texture(tex_layers_n, vec3(luv * 0.5, L_SNOW)).xy * 2.0 - 1.0) * snow_cover_w * 1.05;
 		wn = normalize(wn + (wt * ln.x + wb * ln.y) * u_layer_normals * lnfade * 0.85);
 	}
 	// THE DETAIL NORMAL: the shared near-field relief tile on the ground
@@ -363,7 +478,8 @@ void fragment() {
 	if (u_detail_normal > 0.001) {
 		vec2 duv = ground / (u_tile_meters * 0.35);
 		vec3 dn = texture(tex_detail_n, duv).xyz * 2.0 - 1.0;
-		float dfade = near_fade * (1.0 - slope * 0.7);
+		// Snow keeps its own drift normals, not the pebble/grit tile.
+		float dfade = near_fade * (1.0 - slope * 0.7) * (1.0 - 0.85 * clamp(snow_visual, 0.0, 1.0));
 		wn = normalize(wn + (wt * dn.x + wb * dn.y) * u_detail_normal * dfade);
 	}
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
@@ -381,9 +497,14 @@ void fragment() {
 		float det = dot(dpx, r1);
 		vec3 grad = sign(det) * (dFdx(lum) * r1 + dFdy(lum) * r2);
 		float fade = 1.0 - smoothstep(u_detail_fade_m * 0.5, u_detail_fade_m, length(vpos));
-		NORMAL = normalize(abs(det) * NORMAL - u_detail_bump * fade * grad);
+		// Snow's own relief rides the layer normals; the albedo-gradient bump
+		// would re-amplify tile grain, so fade it out under snow cover.
+		float bump_fade = fade * (1.0 - 0.92 * clamp(snow_visual, 0.0, 1.0));
+		NORMAL = normalize(abs(det) * NORMAL - u_detail_bump * bump_fade * grad);
 	}
-	float snow_rough = mix(0.88, 0.72, snow_amt) + (sparkle - 0.5) * snow_amt * u_snow_sparkle * 0.18;
+	float snow_rough = mix(0.88, 0.72, snow_amt) + (sparkle - 0.12) * snow_amt * u_snow_sparkle * 0.18;
+	// Shaded hollows read matte; sunlit crests keep the tight snow sheen.
+	snow_rough = clamp(snow_rough + (1.0 - snow_relief) * snow_amt * 0.10, 0.35, 1.0);
 	float wet_rough = mix(0.95, 0.42, wet * 0.8);
 	ROUGHNESS = mix(mix(wet_rough, clamp(snow_rough, 0.35, 1.0), snow_amt), wet_rough, wet * 0.35);
 	SPECULAR = clamp(0.2 + wet * u_wet_sheen * 0.45, 0.0, 0.75);

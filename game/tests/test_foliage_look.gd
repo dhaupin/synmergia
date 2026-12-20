@@ -14,6 +14,12 @@
 ##          vertex, a root-to-tip colour gradient, and it is deterministic
 ##   T1     the tuft mesh follows the same clump law
 ##   B1-B2  the MultiMesh grass and tuft batches still build a node
+##   L1-L5  T009 polish look laws: the near shrub is a shaded lobe cluster
+##          inside the old unit ball, its batch seats it per site through
+##          detail_seat_radial, species bark carries a triplanar grain +
+##          normal around the species colour, the rock field varies per
+##          stone around its biome hue, and the rock mesh is faceted
+##          inside a bounded envelope
 ##
 ## Run: godot --headless --path . --script res://tests/test_foliage_look.gd
 ## Exit 0 = every check passed.
@@ -36,6 +42,14 @@ var _pass: int = 0
 var _fail: int = 0
 
 
+## A pinned-biome provider: `_rock_color` asks the provider which biome the
+## stone stands in.
+class PinBiome:
+	var bi: int = 0
+	func biome_id(_d: Vector3) -> int:
+		return bi
+
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -48,6 +62,7 @@ func _run() -> void:
 	_test_grass_mesh(layer)
 	_test_tuft_mesh(layer)
 	await _test_batches(layer)
+	await _test_polish_laws(layer)
 	_finish()
 
 
@@ -76,6 +91,9 @@ func _test_shader() -> void:
 		and not code.contains("SCREEN_TEXTURE"))
 	_check("S3 the shader renders two-sided (cull_disabled) for blades and tufts",
 		code.contains("cull_disabled"))
+	_check("S3 foliage tips catch gloss (tip roughness drop + specular lift)",
+		code.contains("ROUGHNESS = mix(roughness, roughness * 0.84, tip)")
+		and code.contains("SPECULAR = mix(specular, specular * 1.6, tip)"))
 
 
 func _test_materials(layer) -> void:
@@ -196,6 +214,136 @@ func _test_batches(layer) -> void:
 		and tuft_node.material_override == layer._tuft_material())
 	chunk.queue_free()
 	await process_frame
+
+
+## T009 polish: near-prop look laws -- the shrub is a shaded lobe cluster
+## inside the old unit-ball envelope, the bark carries a triplanar grain,
+## the rock field varies per stone and the stone mesh is faceted.
+func _test_polish_laws(layer) -> void:
+	# --- L1: the near shrub is a multi-lobe cluster in the old ball envelope
+	var bush: Mesh = layer._shared_bush_mesh()
+	var barr: Array = bush.surface_get_arrays(0)
+	var bverts: PackedVector3Array = barr[Mesh.ARRAY_VERTEX]
+	var bcols: PackedColorArray = barr[Mesh.ARRAY_COLOR]
+	var bnorm: PackedVector3Array = barr[Mesh.ARRAY_NORMAL]
+	var max_xz: float = 0.0
+	var lo_y: float = 9.0
+	var hi_y: float = -9.0
+	for v in bverts:
+		max_xz = maxf(max_xz, maxf(absf(v.x), absf(v.z)))
+		lo_y = minf(lo_y, v.y)
+		hi_y = maxf(hi_y, v.y)
+	_check("L1 the near shrub is a lobe cluster inside the old unit ball (verts %d, xz %.2f, y %.2f..%.2f, colours %d/%d, normals %d/%d)" % [
+		bverts.size(), max_xz, lo_y, hi_y, bcols.size(), bverts.size(), bnorm.size(), bverts.size()],
+		bverts.size() >= 480 and max_xz <= 1.02 and hi_y <= 1.0 and hi_y >= 0.6
+		and lo_y <= -0.3 and lo_y >= -1.0
+		and bcols.size() == bverts.size() and bnorm.size() == bverts.size())
+	var top_l: float = 0.0
+	var top_n: int = 0
+	var bot_l: float = 0.0
+	var bot_n: int = 0
+	for i in range(bverts.size()):
+		var y: float = bverts[i].y
+		if y >= hi_y - 0.20:
+			top_l += bcols[i].get_luminance()
+			top_n += 1
+		elif y <= lo_y + 0.20:
+			bot_l += bcols[i].get_luminance()
+			bot_n += 1
+	var top_avg: float = top_l / float(maxi(top_n, 1))
+	var bot_avg: float = bot_l / float(maxi(bot_n, 1))
+	_check("L1 the shrub's lobes carry a baked top-lit volume shade (crown %.3f vs skirt %.3f)" % [top_avg, bot_avg],
+		top_n > 0 and bot_n > 0 and top_avg - bot_avg >= 0.08)
+	var other = PropLayer.new()
+	var bverts2: PackedVector3Array = (other._shared_bush_mesh() as Mesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	_check("L1 the shrub mesh is deterministic across layers and cached",
+		bverts2 == bverts and layer._shared_bush_mesh() == bush)
+
+	# --- L2: the bush batch seats the cluster per site with its own green
+	# (headless dummy renderer keeps no MultiMesh instance buffers, so the
+	# seat + paint are pinned through the builder's own source, as B4c does.)
+	var chunk := Node3D.new()
+	get_root().add_child(chunk)
+	var dir: Vector3 = TerrainGen.SPAWN_CENTER
+	var rec := {"dir": dir, "h": 12.0, "r_b": 0.5, "asp": 1.12, "tint_r": 0.22, "tint_g": 0.42}
+	layer._batch_bush_details([rec, rec], chunk)
+	var node = chunk.get_node_or_null("Bush")
+	var src: String = FileAccess.get_file_as_string("res://core/world/prop_layer.gd")
+	var bsrc: String = src.substr(src.find("func _batch_bush_details("))
+	bsrc = bsrc.substr(0, bsrc.find("func _batch_wrack_details("))
+	var green: Color = layer._detail_bush_col(rec)
+	var ok_b: bool = node is MultiMeshInstance3D and node.multimesh != null \
+		and node.multimesh.instance_count == 2 and node.multimesh.mesh == bush \
+		and node.material_override == layer._detail_plain_material() \
+		and node.multimesh.use_colors
+	_check("L2 the bush batch is one MultiMesh of the cluster mesh with per-site colours", ok_b)
+	_check("L2 the bush batch seats through detail_seat_radial(r*0.25) and paints the site's green (%s)" % str(green),
+		bsrc.contains("detail_seat_radial(float(d[\"h\"]), r * 0.25)")
+		and bsrc.contains("_detail_bush_col(d)") and bsrc.contains("_shared_bush_mesh()")
+		and green.g > green.r and green.b > 0.20)
+	chunk.queue_free()
+	await process_frame
+
+	# --- L3: species bark carries a triplanar grain + normal around its colour
+	var sp_keys: Array = PropLayer.TREE_SHAPE.keys()
+	var bark_a: Dictionary = PropLayer.TREE_SHAPE[sp_keys[0]]
+	var bark_b: Dictionary = {}
+	for k in sp_keys:
+		var sh2: Dictionary = PropLayer.TREE_SHAPE[k]
+		if not (sh2["bark"] as Color).is_equal_approx(bark_a["bark"] as Color):
+			bark_b = sh2
+			break
+	var bm: StandardMaterial3D = layer._bark_material_for(bark_a)
+	var col_a: Color = bark_a["bark"]
+	var off_a: float = maxf(absf(bm.albedo_color.r - col_a.r), maxf(absf(bm.albedo_color.g - col_a.g), absf(bm.albedo_color.b - col_a.b)))
+	var albedo_noise = bm.albedo_texture
+	var grain_ok: bool = albedo_noise is NoiseTexture2D and (albedo_noise as NoiseTexture2D).color_ramp != null
+	if grain_ok:
+		var ramp: Gradient = (albedo_noise as NoiseTexture2D).color_ramp
+		grain_ok = ramp.sample(0.0).get_luminance() >= 0.60 and ramp.sample(1.0).get_luminance() >= 0.95
+	_check("L3 species bark is a triplanar grain + normal material around the species colour (albedo off %.3f, noise %s, normal %s)" % [
+		off_a, str(albedo_noise is NoiseTexture2D), str(bm.normal_texture != null)],
+		bm.albedo_texture != null and bm.normal_enabled and bm.normal_texture != null
+		and bm.normal_texture is NoiseTexture2D and bm.uv1_triplanar and bm.roughness == 1.0
+		and off_a <= 0.07 and grain_ok)
+	_check("L3 bark materials cache per colour and separate species",
+		layer._bark_material_for(bark_a) == bm
+		and (bark_b.is_empty() or layer._bark_material_for(bark_b) != bm))
+
+	# --- L4: the rock field varies per stone around its biome hue
+	var rl = PropLayer.new()
+	var pin = PinBiome.new()
+	pin.bi = TerrainGen.BiomeId.GRASSLAND
+	rl.provider = pin
+	var seen: Dictionary = {}
+	var r_lo: float = 9.0
+	var r_hi: float = -9.0
+	var det_ok: bool = true
+	for i in range(96):
+		var d := Vector3(cos(float(i) * 0.71), sin(float(i) * 0.37 + 0.2), sin(float(i) * 0.53 + 0.7)).normalized()
+		var rc: Color = rl._rock_color(d)
+		if not rc.is_equal_approx(rl._rock_color(d)):
+			det_ok = false
+		seen[rc.to_html(false)] = true
+		r_lo = minf(r_lo, rc.get_luminance())
+		r_hi = maxf(r_hi, rc.get_luminance())
+	_check("L4 the rock field varies per stone around the biome hue (%d colours over 96 stones, lum %.3f..%.3f)" % [
+		seen.size(), r_lo, r_hi],
+		seen.size() >= 24 and r_hi - r_lo >= 0.04 and r_hi <= 0.85 and r_lo >= 0.18 and det_ok)
+
+	# --- L5: the rock mesh is faceted and lumpy inside a bounded envelope
+	var rm: Mesh = layer._rock_mesh(1.0, 2.0, 3)
+	var rv: PackedVector3Array = rm.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var rad_lo: float = 9.0
+	var rad_hi: float = -9.0
+	for v in rv:
+		var rho: float = Vector3(v.x, v.y / 2.0, v.z).length()
+		rad_lo = minf(rad_lo, rho)
+		rad_hi = maxf(rad_hi, rho)
+	_check("L5 the rock mesh is lumpy and faceted inside a bounded envelope (verts %d, rho %.2f..%.2f)" % [
+		rv.size(), rad_lo, rad_hi],
+		rv.size() >= 60 and rad_lo >= 0.45 and rad_hi <= 1.60 and rad_hi - rad_lo >= 0.45
+		and layer._rock_mesh(1.0, 2.0, 3) == rm)
 
 
 func _max_y(verts: PackedVector3Array) -> float:

@@ -244,5 +244,72 @@ func _leg_moon() -> void:
 			mounted, bodies.size(), worst_model_name, worst_model_deg,
 			("; OFF: " + str(model_offenders)) if not model_offenders.is_empty() else ""])
 
+	# -- M10 the RETURN GATE stands upright on the radial and flush ----------
+	# A default Node3D basis is world +Y; the landing site is ~22.5 deg off
+	# +Y, so the return gate leaned 22.5 deg off the ground normal. It also
+	# sat +0.2 m above the drawn surface and on the arrival point.
+	var gate: Node3D = moon.get("_return_gate") as Node3D
+	if gate != null:
+		var gdir: Vector3 = (gate.global_position - center).normalized()
+		var gdeg: float = rad_to_deg(gate.global_transform.basis.y.normalized().angle_to(gdir))
+		var gdrawn: float = radius + TILE_LIFT + float(provider.walk_height(gdir))
+		var goff: float = (gate.global_position - center).length() - gdrawn
+		_check("M10a the return gate stands upright on the moon's radial",
+			gdeg < 1.0, "%.2f deg off its radial (a world +Y gate would lean 22.5 deg)" % gdeg)
+		_check("M10b the return gate base sits on the drawn ground",
+			absf(goff) < 0.02, "base %+.4f m above drawn ground" % goff)
+		var ldir_g: Vector3 = provider.landing_dir().normalized()
+		var arrive: Vector3 = center + ldir_g * (radius + TILE_LIFT + float(provider.walk_height(ldir_g)))
+		var apart: float = gate.global_position.distance_to(arrive)
+		_check("M10c the return gate does not stand on the visitor arrival point",
+			apart > 1.5, "%.2f m from the arrival point" % apart)
+
+	# -- M9 the VISITOR rides the DRAWN regolith, not the bare shell --------
+	# receive_visitor used to leave ground_offset at 0 and no snap provider,
+	# so the snap target was radius + SKIN while the clipmap draws at radius +
+	# TILE_LIFT + ground_height. After physics settled, the feet hung above
+	# the regolith (measured +6.8 cm at the landing flat in the live probe).
+	var VisitorScript = load("res://entities/globe_player.gd")
+	if VisitorScript != null:
+		var visitor: CharacterBody3D = VisitorScript.new()
+		visitor.name = "MoonSeatVisitor"
+		visitor.entity_id = "moon_seat_visitor"
+		var vcol := CollisionShape3D.new()
+		vcol.name = "CollisionShape3D"
+		var vshape := SphereShape3D.new()
+		vshape.radius = 1.0
+		vcol.shape = vshape
+		visitor.add_child(vcol)
+		world_root.add_child(visitor)
+		moon.receive_visitor(visitor)
+		var vdir_want: Vector3 = provider.landing_dir().normalized()
+		var skin: float = float(visitor.get("SKIN"))
+		var want_r: float = radius + TILE_LIFT + float(provider.walk_height(vdir_want)) + skin
+		var spawn_r: float = (visitor.global_position - center).length()
+		_check("M9a the visitor spawns SKIN above the DRAWN moon surface",
+			absf(spawn_r - want_r) < 0.05, "spawn %.4f vs drawn+skin %.4f (%+.4f m)" % [
+				spawn_r, want_r, spawn_r - want_r])
+		for _i in range(SETTLE_FRAMES):
+			await physics_frame
+		var vdir: Vector3 = (visitor.global_position - center).normalized()
+		var drawn_r: float = radius + TILE_LIFT + float(provider.walk_height(vdir))
+		var settled_r: float = (visitor.global_position - center).length()
+		var prov_raw = visitor.get("snap_height_provider")
+		var prov: Callable = prov_raw if prov_raw is Callable else Callable()
+		_check("M9b the visitor carries the moon ground law while visiting",
+			absf(float(visitor.get("ground_offset")) - TILE_LIFT) < 0.001 and prov.is_valid(),
+			"ground_offset=%.2f snap_provider_valid=%s" % [float(visitor.get("ground_offset")), str(prov.is_valid())])
+		_check("M9c after physics settles the visitor still rides the drawn surface",
+			absf(settled_r - (drawn_r + skin)) < 0.02,
+			"settled offset %+.4f m above drawn (want %+.1f = SKIN)" % [settled_r - drawn_r, skin])
+		world_root.remove_child(visitor)
+		root.add_child(visitor)
+		var after_raw = visitor.get("snap_height_provider")
+		var after_prov: Callable = after_raw if after_raw is Callable else Callable()
+		_check("M9d leaving the moon restores the body's own ground law",
+			absf(float(visitor.get("ground_offset"))) < 0.001 and not after_prov.is_valid(),
+			"ground_offset=%.2f snap_provider_valid=%s" % [float(visitor.get("ground_offset")), str(after_prov.is_valid())])
+		visitor.queue_free()
+
 	moon.queue_free()
 	await process_frame

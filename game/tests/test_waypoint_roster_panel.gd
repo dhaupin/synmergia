@@ -157,6 +157,14 @@ func _test_waypoint_panel() -> void:
 			and new_btn.get_combined_minimum_size().y >= floor_h - 0.5,
 		"the New Waypoint verb stands at the tap floor",
 		"%.1f" % (new_btn.get_combined_minimum_size().y if new_btn != null else 0.0))
+	# Built on a small boot glass, the footer verbs kept a 112 px floor on a
+	# 1280x720 canvas. A refresh returns them to the live floor.
+	if new_btn != null:
+		new_btn.custom_minimum_size.y = 112.0
+		ui.call("_refresh_floor_sizes")
+		_check(is_equal_approx(new_btn.custom_minimum_size.y, floor_h),
+			"a stale boot floor returns to the live floor on refresh",
+			"%.1f vs %.1f" % [new_btn.custom_minimum_size.y, floor_h])
 
 	# --- W4: populated rows -------------------------------------------------
 	var a: Dictionary = _ws.call("create_waypoint", PLAYER_ID, "Camp",
@@ -417,8 +425,11 @@ func _test_roster_panel() -> void:
 		status.text if status != null else "<none>")
 	var hint := panel.find_child("Hint", true, false) as Label
 	_check(hint != null and String(hint.theme_type_variation) == "CaptionLabel"
-			and hint.text_overrun_behavior == TextServer.OVERRUN_TRIM_ELLIPSIS,
-		"the hint is a one-line CaptionLabel with an ellipsis",
+			and hint.text.contains("\n")
+			and hint.text_overrun_behavior == TextServer.OVERRUN_NO_TRIMMING
+			and not hint.clip_text
+			and hint.tooltip_text == hint.text.replace("\n", " "),
+		"the hint shows two authored CaptionLabel lines in full, with one tooltip sentence",
 		hint.text if hint != null else "<none>")
 
 	var scroll := panel.find_child("RowsScroll", true, false) as ScrollContainer

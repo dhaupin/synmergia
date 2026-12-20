@@ -41,9 +41,9 @@ const DragScroll = preload("res://ui/components/drag_scroll.gd")
 var _session: NetSession = null
 var _port_edit: LineEdit
 var _address_edit: LineEdit
-var _state_label: Label
+var _seat_scroll: ScrollContainer
 var _seat_list: VBoxContainer
-var _seat_empty: Label
+var _seat_empty: CenterContainer
 var _status: Label
 var _host_button: Button
 var _join_button: Button
@@ -161,11 +161,6 @@ func _setup_content() -> void:
 	buttons.add_child(_leave_button)
 	main.add_child(buttons)
 
-	_state_label = Label.new()
-	_state_label.name = "StateRow"
-	_state_label.text = "Session: offline"
-	main.add_child(_state_label)
-
 	var seat_head := Label.new()
 	seat_head.name = "SeatHead"
 	seat_head.text = "In this session"
@@ -173,21 +168,45 @@ func _setup_content() -> void:
 	seat_head.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	main.add_child(seat_head)
 
-	var scroll: ScrollContainer = DragScroll.new()
-	scroll.name = "SeatScroll"
-	scroll.custom_minimum_size = Vector2(0, float(UIStyles.space("xl") * 3))
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	main.add_child(scroll)
+	_seat_scroll = DragScroll.new()
+	_seat_scroll.name = "SeatScroll"
+	_seat_scroll.custom_minimum_size = Vector2(0, float(UIStyles.space("xl") * 3))
+	_seat_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	main.add_child(_seat_scroll)
 	_seat_list = VBoxContainer.new()
 	_seat_list.name = "SeatList"
 	_seat_list.add_theme_constant_override("separation", UIStyles.space("xs"))
-	scroll.set_content(_seat_list)
-	_seat_empty = Label.new()
+	_seat_scroll.set_content(_seat_list)
+
+	# Empty seats get the shared centred card in place of the scroll body, the
+	# same shape Agent Roster, Guild and Party use. The card takes the whole open
+	# area instead of leaving a lone caption at the bottom of a blank box.
+	_seat_empty = CenterContainer.new()
 	_seat_empty.name = "SeatEmpty"
-	_seat_empty.text = "Nobody has joined."
-	_seat_empty.theme_type_variation = "CaptionLabel"
+	_seat_empty.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_seat_empty.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_seat_empty.visible = false
 	main.add_child(_seat_empty)
+	var empty_card := PanelContainer.new()
+	empty_card.name = "SeatEmptyCard"
+	empty_card.theme_type_variation = "CardPanel"
+	empty_card.custom_minimum_size.x = 300.0
+	_seat_empty.add_child(empty_card)
+	var empty_box := VBoxContainer.new()
+	empty_box.add_theme_constant_override("separation", UIStyles.space("xs"))
+	empty_card.add_child(empty_box)
+	var empty_title := Label.new()
+	empty_title.name = "SeatEmptyTitle"
+	empty_title.text = "No one has joined yet"
+	UIStyles.apply_panel_title(empty_title)
+	empty_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	empty_box.add_child(empty_title)
+	var empty_hint := Label.new()
+	empty_hint.name = "SeatEmptyHint"
+	empty_hint.text = "Seats show up here as players join."
+	empty_hint.theme_type_variation = "CaptionLabel"
+	empty_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	empty_box.add_child(empty_hint)
 
 	_status = Label.new()
 	_status.name = "StatusRow"
@@ -370,8 +389,6 @@ func refresh() -> void:
 		return
 	var status: Dictionary = _session.status()
 	var role: String = str(status.get("role", "offline"))
-	if _state_label != null:
-		_state_label.text = "Session: %s" % role
 	if _seat_list != null:
 		for child in _seat_list.get_children():
 			_seat_list.remove_child(child)
@@ -387,8 +404,11 @@ func refresh() -> void:
 			var text: String = _seat_row_text(row)
 			_seat_rows.append(text)
 			_seat_list.add_child(_seat_label(text))
+	var empty := _seat_rows.is_empty()
 	if _seat_empty != null:
-		_seat_empty.visible = _seat_rows.is_empty()
+		_seat_empty.visible = empty
+	if _seat_scroll != null:
+		_seat_scroll.visible = not empty
 	# The count is the SEATS on screen, host included: the roster is the session's
 	# membership now, so counting the host out of it would undercount the room.
 	if _status != null:
