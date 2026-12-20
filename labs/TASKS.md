@@ -10688,9 +10688,9 @@ Checks: `test_world_map_panel`, `test_world_map`, `test_map_tracking_and_regions
 `test_parse_check` pass; `test_chrome_no_overlap` (123 passed) and
 `test_inventory_readout` (41 passed) pass when run directly.
 Report: [`labs/reports/T021_SYN_TDRKZ_AAA_UI_PASS.md`](./reports/T021_SYN_TDRKZ_AAA_UI_PASS.md).
-## 2026-12-20 -- T022-SYN-8KQ4W: the parse gate reloads autoloads in declaration order
+## 2026-12-20 -- T023-SYN-Q7D5M: the parse gate reloads autoloads in declaration order
 
-Task key: T022-SYN-8KQ4W
+Task key: T023-SYN-Q7D5M
 
 1. **THE STALE RELOAD TABLE.** `_load_autoloads` loaded the autoload scripts,
    but the walk's `Script.reload()` still answered 36 for `GameLog` /
