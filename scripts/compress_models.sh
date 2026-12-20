@@ -2,10 +2,12 @@
 # compress_models.sh - meshopt-compress the shipped GLBs (LOSSLESS).
 #
 # The glTF meshes ride in the pck, and the web asset bill (#336) is the pck +
-# wasm. Measured on the player GLB: 797.96 KB -> 161.03 KB (5.0x) with
-# --compress false -- lossless weld/prune/dedup, and NO required glTF
-# extensions, which matters because Godot 4.7.2 REFUSES EXT_meshopt_compression
-# and KHR_mesh_quantization ("required extension ... is not supported").
+# wasm. Godot 4.7.2 REFUSES EXT_meshopt_compression and KHR_mesh_quantization
+# ("required extension ... is not supported"), so the lane is:
+#   --compress false            lossless weld/prune/dedup (no required ext)
+#   --texture-compress webp     EXT_texture_webp (Godot imports it: .ctex
+#                               from a .webp source, measured on a real GLB)
+# Measured: player 797.96 -> 161.03 KB (5.0x); blacksmith 264.42 -> 65.04 KB.
 #
 # Usage:
 #   sh scripts/compress_models.sh game/data/models/players/player_human_male.glb
@@ -25,7 +27,7 @@ compress_one() {
 		return 0
 	fi
 	tmp="$file.meshopt.tmp"
-	$CLI optimize "$file" "$tmp" --compress false >/dev/null
+	$CLI optimize "$file" "$tmp" --compress false --texture-compress webp >/dev/null
 	before=$(wc -c < "$file")
 	after=$(wc -c < "$tmp")
 	mv "$tmp" "$file"
