@@ -10311,3 +10311,45 @@ Task key: T005-SYN-JBNXV
 
 Receipts + report: `artifacts/look/T005_SYN_JBNXV_*.png`,
 [`labs/reports/T005_SYN_JBNXV_ARENA_AFK.md`](./reports/T005_SYN_JBNXV_ARENA_AFK.md).
+## 2026-12-19 -- GPU queue: Colab polls branch gpu-jobs for jobs
+
+1. **PUSH-A-JOB QUEUE (OPTION 1).** New branch `gpu-jobs` (never merged to
+   `cairn`): CPU side drops `queue/inbox/<batch>.json`; the Colab worker
+   runs it, then commits `queue/done/<batch>.json`,
+   `queue/outbox/<batch>.json` (status ok/failed/invalid, per-job rows,
+   errors, artifacts, GPU name) and `queue/artifacts/<batch>/src|out/...`,
+   and pushes back. One batch chains image -> 3D (`text` then `image`).
+2. **WORKER + SUBMIT HELPER.** `scripts/gpu/colab_poll.py` polls every
+   20 s (`--once` one sweep; `--jobs FILE` local one-shot;
+   `--max-minutes` bound; rebase-retry push; GITHUB_TOKEN passed only via
+   `GIT_ASKPASS` reading `SYN_GIT_TOKEN`, never in a URL/log).
+   `scripts/gpu/queue_submit.py` validates, refuses duplicate batch ids,
+   and pushes the inbox file from a throwaway clone. Invalid hand-pushed
+   batches are recorded `invalid` and moved to done, not looped.
+3. **NOTEBOOK + DOCS.** `synmergia_colab.ipynb` reads `HF_TOKEN` and
+   `GITHUB_TOKEN` from Colab Secrets, then Option A queue worker (do not
+   Run all) / Option B manual one-shot + zip; `scripts/gpu/README.md`,
+   `DEPLOY-GPU.md` sec 3/5 and this PRD updated.
+4. **CPU PROOF.** `python3 scripts/gpu/selftest.py`: 69 passed, 0 failed
+   (42 old + 27 new queue checks against a temporary local bare git
+   remote: submit, duplicate refusal, invalid refusal, failing job
+   recorded, invalid hand-pushed file, fake-runner success with artifact
+   copy/push, empty sweep, token hygiene). GPU calls still unproven: the
+   first real Colab run is the proof.
+
+### Queue reference PNGs (same PR #323)
+
+1. **REFERENCE INPUTS RIDE THE QUEUE.** `queue_submit.py --image PATH`
+   (repeatable) uploads a PNG to `queue/inputs/<name>.png` on `gpu-jobs`
+   with the batch, so own reference art never joins `cairn`. Checks before
+   push: real PNG magic, slug name, no two files share a name, an `image`
+   job pointing at `queue/inputs/<name>` must have it uploaded or already
+   on the branch, existing name with different bytes is refused.
+2. **WORKER STAGES INPUTS.** `colab_poll.py` copies `queue/inputs/` into
+   the checkout before a batch runs, so `"image": "queue/inputs/x.png"`
+   resolves in `run_jobs.py`; outbox lists staged `inputs`; staged inputs
+   are not echoed back as artifacts.
+3. **CPU PROOF.** `selftest.py`: 75 passed, 0 failed (6 new input checks:
+   missing input refused, non-PNG refused, input lands on the branch,
+   conflicting content refused, staged file seen by the runner, input not
+   copied back as artifact). Notebook queue markdown updated.

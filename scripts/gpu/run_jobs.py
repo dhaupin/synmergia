@@ -14,6 +14,8 @@ Job kinds (all relative paths resolve against --root, default the repo root):
              keys: name, suite ("triposr", ...), image, optional height (m),
                    out (default game/data/art/out/<name>.glb), plus TripoSR
                    keys device/mc_resolution/chunk_size/no_remove_bg
+             (in a queue batch image may be queue/inputs/<name>.png, a
+             reference PNG uploaded with queue_submit.py --image)
   normalize  an existing raw mesh -> normalized GLB (CPU-only, needs trimesh)
              keys: name, mesh, optional height (m), out (default
                    game/data/art/out/<name>.glb)
