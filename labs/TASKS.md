@@ -11186,3 +11186,13 @@ Task key: T042-SYN-62WAD
    `gen_stone_grain.py` now passes `adaptive=True`. 212K -> 180K, same pixels.
 2. `gen_icons.py` keeps the shared `write_png` where the adaptive filter lives;
    its own icon call is unchanged (icons regenerate via --mint, not per run).
+
+## 2026-12-20 -- T043-SYN-YH1HJ: the audio imports as QOA by default
+
+Task key: T043-SYN-YH1HJ
+
+1. The 10 WAVs import QOA (compress/mode=2), but `*.import` is gitignored, so CI
+   re-imported them at the default PCM (~3.1 MB in the pack). Added
+   `[importer_defaults]` wav.compress/mode=2 to `project.godot`.
+2. Imported samples total 656 KB (QOA) vs the 3.1 MB source; the deployed pack
+   now carries the QOA, a ~2.4 MB cut.
