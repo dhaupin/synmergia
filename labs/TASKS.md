@@ -10470,3 +10470,21 @@ Task key: T009-SYN-7F6N9
 
 The performance lane (the T010 baseline) starts from the `[perf]` set: the
 `probe_world_perf` 0-chunk/0-batch failure (#329) is the first work item.
+
+## 2026-12-20 -- T011-SYN-5KYFQ: the performance baseline, and #329 closes
+
+Task key: T011-SYN-5KYFQ
+
+1. **#329 IS FIXED BY T007.** `probe_world_perf` passes on the current `cairn`:
+   the first chunk streams after 36 updates, the near set is 41 nodes / 16
+   MeshInstance3D / 11 MultiMesh (7092 instances) / 8 materials, 41.0
+   nodes/chunk (budget 60), and the rock field is one batch. The old 0/0 was
+   the world gate round, not the probe.
+2. **THE BASELINE IS RECORDED.** COLD 41.8 ms/chunk, WARM 11.00 ms/chunk; the
+   `probe_clipmap` G5 trials [29, 37, 35] ms; the `TickService` phase timings;
+   the `A11yService` 54 us/observe; `test_room_render_scope` 22 s; the web
+   boot's 41.9 s model-record wait / 25 MB wasm. Full table:
+   [`labs/reports/T011_SYN_5KYFQ_PERF_BASELINE.md`](./reports/T011_SYN_5KYFQ_PERF_BASELINE.md).
+3. **THE NEXT PERFORMANCE WORK.** The 12 unbatched MeshInstance3D per near
+   chunk (Limbs / `@MeshInstance3D@`) are the first draw-bill candidate; then
+   the web boot, the server tick and the room saturation (#325).
