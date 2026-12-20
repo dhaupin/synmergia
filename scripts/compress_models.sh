@@ -27,10 +27,17 @@ compress_one() {
 		return 0
 	fi
 	tmp="$file.meshopt.tmp"
+	packed="$file.packed.tmp"
+	# Step 1: lossless weld/prune/dedup + WebP textures (Godot imports both).
 	$CLI optimize "$file" "$tmp" --compress false --texture-compress webp >/dev/null
+	# Step 2: re-pack as ONE self-contained GLB. optimize() leaves the binary
+	# as an external .bin sidecar, and Godot answers "Binary file not found"
+	# for a GLB whose sidecar is missing; gltf-pipeline embeds it.
+	npx --yes gltf-pipeline -i "$tmp" -o "$packed" >/dev/null 2>&1
 	before=$(wc -c < "$file")
-	after=$(wc -c < "$tmp")
-	mv "$tmp" "$file"
+	after=$(wc -c < "$packed")
+	mv "$packed" "$file"
+	rm -f "$tmp" "$file.meshopt.bin"
 	printf '%s: %s -> %s bytes\n' "$file" "$before" "$after"
 }
 
