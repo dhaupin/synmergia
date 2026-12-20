@@ -10717,3 +10717,15 @@ Task key: T024-SYN-F2J9R
    the new `(blades, node, key) -> Node3D` signature.
 3. **THE MEASUREMENT.** `test_parse_check` and `probe_prop_layer` pass.
 4. **THE NEXT.** The `phase2_world` populated-boot profile.
+
+## 2026-12-20 -- T025-SYN-8MXX1: the tick phase 2 has a receipt (probe_tick_phase2_profile)
+
+Task key: T025-SYN-8MXX1
+
+1. **THE PROBE.** `probe_tick_phase2_profile` spawns 400 entities, runs the
+   real `_phase2_world_step`, and prints the wall time and the per-entity
+   share. It is a look lane, not a gate.
+2. **THE MEASUREMENT.** `phase2_world: 13.0 ms for 400 entities` on this
+   host (the tick's own `phase_timings` agree).
+3. **THE NEXT.** The `_step_entity` duck-typed `has_method` per entity is
+   the next micro-win; then the A11yService memo if it matters.
