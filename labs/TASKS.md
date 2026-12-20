@@ -10872,9 +10872,28 @@ Task key: T032-SYN-F4WDX
    The next lane is the .webp-EXTERNAL variant (embed the buffer, keep the
    textures as sidecars), which the blacksmith proved imports.
 
-## 2026-12-20 -- T033-SYN-M49WS: AAA UI pass for Waypoints, progress panels, Notification Center, Friends, Trade and Rooms at 1280x720
+## 2026-12-20 -- T033-SYN-FJW4G: all 72 GLBs re-packed, 75.5% smaller, import clean
 
-Task key: T033-SYN-M49WS
+Task key: T033-SYN-FJW4G
+
+1. **THE WIN.** `gltf-transform optimize --compress false --texture-compress
+   webp` on every shipped GLB: **15.47 -> 3.80 MB (75.5%)**. Each GLB is ONE
+   self-contained file (buffer AND textures embedded), no sidecar.
+2. **WHY THE EARLIER ATTEMPT FAILED.** The `gltf-pipeline` re-embed step took
+   the already-self-contained GLB and made Godot answer `valid=false`. The
+   pipeline is gone; `compress_models.sh` is optimize-only.
+3. **THE TRAPS FOR A RE-RUN.** A failed import leaves a poisoned `.import`
+   (delete `*.glb.import` + `*.webp.import` before re-importing), and Godot
+   extracts the embedded `.webp` beside each GLB as untracked files, so
+   commit those.
+4. **THE RECEIPT.** Godot import clean (zero errors); `test_hero_body_mount`
+   mounts the player body; `test_parse_check`, `test_world_orientation`,
+   `test_room_render_scope` green. Local pck 24.40 MB (carries
+   `.godot/imported`; the CI build is the 12.2 MB receipt from #336).
+
+## 2026-12-20 -- T034-SYN-WXFYB: AAA UI pass for Waypoints, progress panels, Notification Center, Friends, Trade and Rooms at 1280x720
+
+Task key: T034-SYN-WXFYB
 
 1. **WAYPOINTS.** The footer verbs and the edit/create sheets kept a 112 px
    boot floor on a 1280x720 canvas. `_refresh_floor_sizes` now resets every
@@ -10892,4 +10911,4 @@ Checks: `test_parse_check`, `test_waypoint_roster_panel` (120),
 `test_input_law` (35), `test_menu_keys` (47), `test_hud_hotkeys` (26) and
 `test_trade_panel` (48) pass. Captures are in the untracked
 `artifacts/ui_pass_round125/`.
-Report: [`labs/reports/T033_SYN_M49WS_AAA_UI_PASS.md`](./reports/T033_SYN_M49WS_AAA_UI_PASS.md).
+Report: [`labs/reports/T034_SYN_WXFYB_AAA_UI_PASS.md`](./reports/T034_SYN_WXFYB_AAA_UI_PASS.md).

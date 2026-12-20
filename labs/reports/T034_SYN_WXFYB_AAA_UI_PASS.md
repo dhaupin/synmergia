@@ -1,6 +1,6 @@
-# T033-SYN-M49WS -- AAA UI pass: Waypoints, Faction, Titles, Progress panels, Notification Center, Friends, Trade and Rooms at 1280x720
+# T034-SYN-WXFYB -- AAA UI pass: Waypoints, Faction, Titles, Progress panels, Notification Center, Friends, Trade and Rooms at 1280x720
 
-Task key: T033-SYN-M49WS
+Task key: T034-SYN-WXFYB
 
 ## What I checked
 
