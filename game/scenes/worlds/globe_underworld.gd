@@ -35,6 +35,7 @@ const ResourceScan = preload("res://core/frame/srv/resource_scan.gd")
 const ClipmapScript = preload("res://scenes/worlds/globe_clipmap.gd")
 const UnderworldProviderScript = preload("res://scenes/worlds/underworld_provider.gd")
 const SurfacePadScript = preload("res://core/world/surface_pad.gd")
+const VisitorGroundLaw = preload("res://core/world/visitor_ground_law.gd")
 const WaterKitScript = preload("res://core/world/water_kit.gd")
 ## The scatter families a BiomeBand declaration can name (the wilds dispatch
 ## key -- a band says which family walks there, not the builder's own id).
@@ -110,6 +111,7 @@ func receive_visitor(body: Node) -> void:
 		body.set("planet_center", planet_center)
 	if "planet_radius" in body:
 		body.set("planet_radius", planet_radius)
+	VisitorGroundLaw.install(body, world_root, _provider, TILE_LIFT)
 	# Land at the camp head (world_root local coords; the camp is the
 	# arrival hall of the Deep Root).
 	var land_dir: Vector3 = CAMP_HEAD_POS.normalized()
@@ -123,8 +125,9 @@ func receive_visitor(body: Node) -> void:
 ## The last visitor leaving tears the globe down: the Deep Root also
 ## exists while it is watched (same derivation law as the moon).
 func release_visitor(body: Node) -> void:
-	if body == null:
+	if body == null or not is_instance_valid(body):
 		return
+	VisitorGroundLaw.restore(body)
 	var pid: String = str(body.get("entity_id"))
 	if pid != "":
 		_visitors.erase(pid)

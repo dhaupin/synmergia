@@ -244,6 +244,26 @@ func _leg_moon() -> void:
 			mounted, bodies.size(), worst_model_name, worst_model_deg,
 			("; OFF: " + str(model_offenders)) if not model_offenders.is_empty() else ""])
 
+	# -- M10 the RETURN GATE stands upright on the radial and flush ----------
+	# A default Node3D basis is world +Y; the landing site is ~22.5 deg off
+	# +Y, so the return gate leaned 22.5 deg off the ground normal. It also
+	# sat +0.2 m above the drawn surface and on the arrival point.
+	var gate: Node3D = moon.get("_return_gate") as Node3D
+	if gate != null:
+		var gdir: Vector3 = (gate.global_position - center).normalized()
+		var gdeg: float = rad_to_deg(gate.global_transform.basis.y.normalized().angle_to(gdir))
+		var gdrawn: float = radius + TILE_LIFT + float(provider.walk_height(gdir))
+		var goff: float = (gate.global_position - center).length() - gdrawn
+		_check("M10a the return gate stands upright on the moon's radial",
+			gdeg < 1.0, "%.2f deg off its radial (a world +Y gate would lean 22.5 deg)" % gdeg)
+		_check("M10b the return gate base sits on the drawn ground",
+			absf(goff) < 0.02, "base %+.4f m above drawn ground" % goff)
+		var ldir_g: Vector3 = provider.landing_dir().normalized()
+		var arrive: Vector3 = center + ldir_g * (radius + TILE_LIFT + float(provider.walk_height(ldir_g)))
+		var apart: float = gate.global_position.distance_to(arrive)
+		_check("M10c the return gate does not stand on the visitor arrival point",
+			apart > 1.5, "%.2f m from the arrival point" % apart)
+
 	# -- M9 the VISITOR rides the DRAWN regolith, not the bare shell --------
 	# receive_visitor used to leave ground_offset at 0 and no snap provider,
 	# so the snap target was radius + SKIN while the clipmap draws at radius +

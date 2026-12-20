@@ -30,6 +30,7 @@ const WorldRegistryScript = preload("res://core/frame/srv/world_registry.gd")
 const ClipmapScript = preload("res://scenes/worlds/globe_clipmap.gd")
 const MoonProviderScript = preload("res://scenes/worlds/moon_provider.gd")
 const SurfacePadScript = preload("res://core/world/surface_pad.gd")
+const VisitorGroundLaw = preload("res://core/world/visitor_ground_law.gd")
 
 ## The draw lift (mirrors globe_clipmap.TILE_LIFT): the clipmap sits this
 ## far above the base radius, so the pad origin rides radius + lift + terrain.
@@ -90,7 +91,7 @@ func receive_visitor(body: Node) -> void:
 		body.set("planet_center", planet_center)
 	if "planet_radius" in body:
 		body.set("planet_radius", planet_radius)
-	_seat_visitor_ground_law(body)
+	VisitorGroundLaw.install(body, world_root, _provider, TILE_LIFT)
 	# Land at the site: one radius up from the center, tilted toward
 	# the meridian the locked sky promises (home frames the view).
 	var dir: Vector3 = _provider.landing_dir() if _provider != null else Vector3(0, 1, 0)
@@ -106,7 +107,7 @@ func receive_visitor(body: Node) -> void:
 func release_visitor(body: Node) -> void:
 	if body == null or not is_instance_valid(body):
 		return
-	_restore_visitor_ground_law(body)
+	VisitorGroundLaw.restore(body)
 	var pid: String = str(body.get("entity_id"))
 	if pid != "":
 		_visitors.erase(pid)
@@ -115,43 +116,6 @@ func release_visitor(body: Node) -> void:
 		if _clipmap != null and _clipmap.has_method("async_shutdown"):
 			_clipmap.async_shutdown()
 		queue_free()
-
-
-## THE GROUND SEAT LAW (moon half): the clipmap draws the regolith at
-## radius + TILE_LIFT + ground_height, and the pad collider follows it, so
-## the visitor's radial snap must ride the SAME drawn surface. Without this
-## wiring the snap target was the bare shell (radius + SKIN): after physics
-## settled the feet hung above the regolith (measured +6.8 cm at the landing
-## flat) or sank into it. The body's previous law is saved so leaving the
-## moon restores it (the main world's walk provider must survive return).
-func _seat_visitor_ground_law(body: Node) -> void:
-	if "ground_offset" in body:
-		if not body.has_meta("moon_prev_ground_offset"):
-			body.set_meta("moon_prev_ground_offset", body.get("ground_offset"))
-		body.set("ground_offset", TILE_LIFT)
-	if "snap_height_provider" in body:
-		if not body.has_meta("moon_prev_snap_height_provider"):
-			body.set_meta("moon_prev_snap_height_provider", body.get("snap_height_provider"))
-		var wr_ref: Node3D = world_root
-		var prov_ref = _provider
-		body.set("snap_height_provider", func(wpos: Vector3) -> float:
-			if prov_ref == null or wr_ref == null or not is_instance_valid(wr_ref):
-				return 0.0
-			var d: Vector3 = (wpos - wr_ref.global_position).normalized()
-			return float(prov_ref.walk_height(d)))
-
-
-func _restore_visitor_ground_law(body: Node) -> void:
-	if not is_instance_valid(body):
-		return
-	if body.has_meta("moon_prev_ground_offset"):
-		if "ground_offset" in body:
-			body.set("ground_offset", body.get_meta("moon_prev_ground_offset"))
-		body.remove_meta("moon_prev_ground_offset")
-	if body.has_meta("moon_prev_snap_height_provider"):
-		if "snap_height_provider" in body:
-			body.set("snap_height_provider", body.get_meta("moon_prev_snap_height_provider"))
-		body.remove_meta("moon_prev_snap_height_provider")
 
 
 func _track_visitor(body: Node) -> void:
@@ -254,12 +218,26 @@ func _build_landing_gate() -> void:
 	# behind an unfavorable sky on the moon the dev work lives on.
 	_return_gate.set("window_law", true)
 	_return_gate.set("dev_hatch", true)
-	# Stand the gate on the landing flat (the provider's landing site), one
-	# radius up so it rests on the drawn surface, not inside the shell.
+	# Stand the gate UPRIGHT on the moon's own radial, flush on the drawn
+	# ground, and a few metres off the arrival point. A default Node3D basis
+	# is world +Y, and the landing site is ~22.5 deg off +Y, so the gate
+	# leaned 22.5 deg off the ground normal; it also sat +0.2 m above the
+	# drawn surface and on the arrival point (inside the visitor).
 	var ldir: Vector3 = _provider.landing_dir() if _provider != null else Vector3(0, 1, 0)
+	ldir = ldir.normalized()
 	var lh: float = float(_provider.walk_height(ldir)) if _provider != null else 0.0
-	_return_gate.position = ldir * (planet_radius + TILE_LIFT + lh + 0.2)
+	var ground: Vector3 = ldir * (planet_radius + TILE_LIFT + lh)
+	var side: Vector3 = ldir.cross(Vector3(0, 0, 1))
+	if side.length_squared() < 0.0001:
+		side = Vector3.RIGHT
+	side = side.normalized()
+	var gate_pos: Vector3 = ground + side * 2.6
+	var gdir: Vector3 = gate_pos.normalized()
+	var gh: float = float(_provider.walk_height(gdir)) if _provider != null else 0.0
+	gate_pos = gdir * (planet_radius + TILE_LIFT + gh)
+	_return_gate.position = gate_pos
 	world_root.add_child(_return_gate)
+	SeatLaw.face(_return_gate, ground - gate_pos, gdir)
 	# The main world's root is the boot scene itself; register the
 	# group the gate's _destination_root looks for so the way home
 	# resolves even on the conjured globe.

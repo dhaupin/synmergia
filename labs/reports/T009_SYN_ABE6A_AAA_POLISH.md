@@ -234,3 +234,35 @@ Branch: `feat/T009-SYN-ABE6A-aaa-polish` (base `a59cf1e6`).
   flush, previous law restored on leaving). MOON SEAT: 15 passed, 0 failed.
 - `python3 scripts/task_ids.py check` pass; changed GDScript ASCII/tab clean; web PCK
   repacked and `web/game.pck.hash` updated.
+
+
+## Follow-up round 4: underworld visitor seat, moon gate, mirrored names
+
+- **Mirrored nameplates (all worlds).** `FloatingName.ensure` set
+  `billboard = BILLBOARD_ENABLED` and `double_sided = false` only when it CREATED a
+  Label3D; the scene-authored `NameLabel` nodes (`deep_warden.tscn`, `npc_base.tscn`,
+  `merchant_general.tscn`, `blacksmith_village.tscn`, `village_elder.tscn`) ship with
+  billboard OFF and double-sided ON, so from behind a body their text drew mirrored. Cause
+  traced from the underworld frame where the Deep Warden stood facing away. `ensure` now
+  applies the billboard/single-face law to every plate, new or reused. Live re-render
+  `game/captures/agent/seat_flush_underworld_keeper.png` shows "Deep Warden" reading
+  left-to-right from behind. `test_world_labels` section F pins all five scenes (57/0).
+- **Underworld visitor ground law.** Extracted `game/core/world/visitor_ground_law.gd`
+  (`install` / `restore`: ground_offset = tile_lift plus a snap provider over the globe's
+  heightfield, previous values saved in meta) and used it from both `globe_moon.gd` and
+  `globe_underworld.gd` (`receive_visitor` / `release_visitor`). `test_underworld_seat`
+  U10a-e: a visitor moved off the camp flat to drawn terrain +0.330 m settles at
+  -0.0000 m from the drawn surface (a bare-shell snap would be -0.330 m inside it), and
+  leaving restores the body's previous law (22/0). `test_moon_seat` still passes 18/0.
+- **Moon ReturnGate angle + seat.** `globe_moon._build_landing_gate` left the gate with
+  the default Node3D basis (world +Y) while the landing site is ~22.5 deg off +Y, so the
+  slab leaned 22.5 deg off the ground normal; it also sat +0.2 m above the drawn ground
+  and on the arrival point (inside the visitor spawn). It now stands on the radial at its
+  own seat (`SeatLaw.face`, up = local radial), flush on the drawn regolith, 2.6 m along
+  the flat from the arrival point. Live probe: gate tilt 0.00 deg, base offset -0.0000 m;
+  visitor at the raw spawn point feet offset -0.0001 m. Frames
+  `seat_flush_moon_visitor.png` / `_feet.png` show the upright gate beside the hero.
+  `test_moon_seat` M10a-c pin upright, flush, and clear of the arrival point.
+- Checks: `test_world_labels` 57/0, `test_moon_seat` 18/0, `test_underworld_seat` 22/0,
+  `test_title_color_law` 39/0, `test_display_setting_readers` 36/0; `task_ids.py check`
+  pass; changed GDScript ASCII/tab clean; web PCK repacked and hash updated.

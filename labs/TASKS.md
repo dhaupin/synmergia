@@ -11104,3 +11104,21 @@ repacked. Report:
 Checks: `test_moon_seat` 15/0; `task_ids.py check` pass; ASCII/tab lint pass; web PCK
 repacked. Report:
 [`labs/reports/T009_SYN_ABE6A_AAA_POLISH.md`](./reports/T009_SYN_ABE6A_AAA_POLISH.md).
+
+### Follow-up round 4 on T009-SYN-ABE6A: underworld visitor seat, moon gate, mirrored names
+
+- Nameplates: scene-authored `NameLabel` nodes shipped non-billboard and double-sided, so
+  names mirrored from behind in every world. `FloatingName.ensure` now billboards every
+  plate; `test_world_labels` F pins all five NPC scenes (57/0); live frame shows
+  "Deep Warden" readable from behind.
+- Underworld visitor: shared `core/world/visitor_ground_law.gd` installs the globe ground
+  law (lift + heightfield snap) for moon and underworld visitors and restores the previous
+  law on release. Off-camp test settles -0.0000 m on +0.330 m drawn terrain
+  (`test_underworld_seat` 22/0; `test_moon_seat` 18/0).
+- Moon ReturnGate: default world-+Y basis leaned 22.5 deg off the radial, floated +0.2 m
+  and sat on the arrival point; now upright on the radial, flush, 2.6 m off the arrival
+  point (M10a-c; live probe tilt 0.00 deg, base -0.0000 m).
+
+Checks: 5 focused Godot tests pass; `task_ids.py check` pass; ASCII/tab lint pass; web PCK
+repacked. Report:
+[`labs/reports/T009_SYN_ABE6A_AAA_POLISH.md`](./reports/T009_SYN_ABE6A_AAA_POLISH.md).
