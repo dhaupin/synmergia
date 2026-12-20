@@ -10266,3 +10266,48 @@ Task key: T004-SYN-QJETJ
 
 Receipts + report: `artifacts/look/T004_SYN_QJETJ_*.png`,
 [`labs/reports/T004_SYN_QJETJ_RECEIPTS.md`](./reports/T004_SYN_QJETJ_RECEIPTS.md).
+
+## 2026-12-19g -- T005-SYN-JBNXV: the AFK backstop reaches a bout, and the board follows
+
+Task key: T005-SYN-JBNXV
+
+1. **THE BOUT HAS A SESSION BOOK.** `InstanceService` now keeps
+   `_bout_sessions` beside `_dungeon_sessions`. `join_bout` opens it after the
+   seat (`_open_bout_session`), the sweep (`_sweep_dungeon_sessions`) reads
+   BOTH books with the same `InstanceContract.afk_kick_seconds` window,
+   `note_instance_activity` pokes both, `_forget_session_member` drops from
+   both, and `_return_members` takes the book: a bout closes through
+   `_close_empty_bout` (`BoutHostService.close_room` + `ZoneManager.destroy_instance`)
+   and a dungeon through `_close_room_instance`. `_is_bout` is the one
+   discriminator; a return also leaves the room's render scope.
+2. **THE GATE.** `test_arena_afk_kick` (world set) proves the bout book opens,
+   activity resets the clock after a 200 s age, and 90.5 s idle returns the
+   body home, closes the bout and destroys the room. The touched suites are
+   green: `test_room_afk_damage`, `test_room_render_scope`,
+   `test_instance_join`, `test_peer_instance_view`, `test_room_hud_state`,
+   `test_housing_mount_pass12`, `test_parse_check`; `test_dungeon_seat` showed
+   one transient P8b floor-flag flake and passed on re-run.
+3. **THE LIVE ARENA AFK.** The Haven Coliseum kept an idle body forever before
+   this (100 s idle, the board still said "In this room"). Now 92 s idle
+   returned Hero 2 home, the Coliseum reads `CLOSED -- 0/12 here`, and the
+   board refreshed itself on the return. Receipt:
+   `artifacts/look/T005_SYN_JBNXV_arena_afk_return_live_1280x720.png`.
+4. **THE BOARD FOLLOWS.** `RoomBoardUI` connects to
+   `InstanceService.dungeon_return_requested` and
+   `ArenaRoomService.room_closed`; an open board re-reads and resets its
+   status to "Choose a room." The live receipt above needed no "Leave room"
+   press (the first live run did, which is what found this).
+5. **THE GLOAMWOOD LIVE CLEAR IS BLOCKED BY THIS HOST.** The room's horde and
+   boss at 800x450/1280x720 software Vulkan saturate the door: after the join
+   the process sits at 7+ GB and `observe` times out, so the solo fight cannot
+   be driven live here. The headless gates remain the proof:
+   `test_room_afk_damage` F (90 s idle return + room close) and
+   `test_room_party_clear` (the party clear). The T004 1280x720 stills cover
+   the room's look; a host GPU or a test-room harness is the next step for the
+   live clear.
+6. **THE NAME LAW (carried from T004).** The lobby listed `Hero` and
+   `Hero 2`, and the live arena body was `Hero 2`: T002's unique-name law is
+   working on real saves.
+
+Receipts + report: `artifacts/look/T005_SYN_JBNXV_*.png`,
+[`labs/reports/T005_SYN_JBNXV_ARENA_AFK.md`](./reports/T005_SYN_JBNXV_ARENA_AFK.md).

@@ -66,6 +66,10 @@ var _forced_instance := {}  # zone_id -> instance_id
 ## members: Array, opened_at: float, activity: Dictionary}. The
 ## dwell sweep uses them for the AFK + time-limit backstops.
 var _dungeon_sessions: Dictionary = {}
+## Bout sessions: the arena's own AFK/dwell book. A bout is a scene, not a
+## dungeon room, but an idle body in it still goes home through the same
+## contract window; the two books share the return/forget/activity doors.
+var _bout_sessions: Dictionary = {}
 const DUNGEON_SWEEP_SECONDS: float = 5.0
 
 ## Room homes: entity_id -> {zone_id, position}. A ROOM (a bout's scene, a
@@ -860,6 +864,7 @@ func join_bout(entity, zone_id: String, party_ids: Array[String] = []) -> Dictio
 		_keep_home(home)
 	var instance_id: String = str(result.get("instance_id", ""))
 	result["seated"] = _seat_bout_party(zone_id, instance_id, entity, roster)
+	_open_bout_session(zone_id, instance_id, entity, roster)
 	return result
 
 
@@ -1030,18 +1035,29 @@ func _restore_room_home(body) -> bool:
 ## floor and walls left standing over the world is the defect the dungeon slab
 ## round caught) and the instance book goes with it. Dungeon rooms keep their
 ## own backstops, so this door only closes bouts.
-func _close_empty_bout(instance_id: String) -> void:
+## A room is a BOUT when its base zone declares no horde (the same
+## discriminator `zone_kind` uses). The return/close doors choose the bout
+## teardown from this.
+func _is_bout(instance_id: String) -> bool:
 	if instance_id == "" or ZoneManager == null:
-		return
+		return false
+	var base_id: String = str(ZoneManager.get_instance(instance_id).get("base_zone_id", ""))
+	return base_id != "" and zone_kind(base_id) == "bout"
+
+
+func _close_empty_bout(instance_id: String) -> bool:
+	if instance_id == "" or ZoneManager == null:
+		return false
 	if not _standing_in(instance_id).is_empty():
-		return
+		return false
 	var base_id: String = str(ZoneManager.get_instance(instance_id).get("base_zone_id", ""))
 	if base_id == "" or zone_kind(base_id) != "bout":
-		return
+		return false
 	var host = get_node_or_null("/root/BoutHostService")
 	if host != null and host.has_method("close_room"):
 		host.close_room(instance_id)
 	ZoneManager.destroy_instance(instance_id)
+	return true
 
 
 ## The caller's OTHER party members, read from PartyService. Empty when the
@@ -1166,7 +1182,28 @@ func _sweep_dungeon_sessions() -> void:
 						kicked.append(mid)
 		if kicked.is_empty():
 			continue
-		_return_members(kicked, zone, instance_id)
+		_return_members(kicked, zone, instance_id, _dungeon_sessions)
+	for instance_id in _bout_sessions.keys():
+		var session: Dictionary = _bout_sessions[instance_id]
+		var zone: ZoneData = ZoneManager.get_zone(str(session.get("zone_id", ""))) if ZoneManager != null else null
+		var members: Array = session.get("members", [])
+		var kicked: Array = []
+		var window: float = InstanceContract.afk_kick_seconds(zone)
+		if window > 0.0:
+			for m in members.duplicate():
+				var mid: String = str(m)
+				var idle: float = now - float(session.get("activity", {}).get(mid, now))
+				if idle > window:
+					kicked.append(mid)
+		if zone != null and "instance_time_limit" in zone and float(zone.instance_time_limit) > 0.0:
+			if now - float(session.get("opened_at", now)) >= float(zone.instance_time_limit):
+				for m in members:
+					var mid: String = str(m)
+					if not kicked.has(mid):
+						kicked.append(mid)
+		if kicked.is_empty():
+			continue
+		_return_members(kicked, zone, instance_id, _bout_sessions)
 
 
 ## Return members HOME and book the departure.
@@ -1183,8 +1220,8 @@ func _sweep_dungeon_sessions() -> void:
 ## Also frees their seats in the ZoneManager instance roster -- the
 ## session book and the instance roster must agree, or a returned
 ## member's seat stays burned against capacity.
-func _return_members(member_ids: Array, zone: ZoneData, instance_id: String) -> void:
-	var session: Dictionary = _dungeon_sessions.get(instance_id, {})
+func _return_members(member_ids: Array, zone: ZoneData, instance_id: String, book: Dictionary) -> void:
+	var session: Dictionary = book.get(instance_id, {})
 	var members: Array = session.get("members", [])
 	var bind: Vector3 = zone.bind_point if zone != null and "bind_point" in zone else Vector3.ZERO
 	var return_map: Dictionary = {}
@@ -1209,35 +1246,41 @@ func _return_members(member_ids: Array, zone: ZoneData, instance_id: String) -> 
 				and str(ZoneManager.get_entity_zone_id(entity)) == instance_id:
 			ZoneManager.entity_exit_zone(entity)
 		_remove_instance_seat(entity, instance_id)
+		_exit_room_scope(entity)
 	if members.is_empty():
-		_dungeon_sessions.erase(instance_id)
+		book.erase(instance_id)
 		# THE LAST MEMBER LEFT: the room is done. Stop its horde (the banner
 		# hears horde_completed(false) and hides) and destroy the room, so its
 		# slab and shell leave the tree. A rejoin then opens a FRESH room with
-		# a fresh horde, not the old walls and the old banner.
-		_close_room_instance(instance_id)
+		# a fresh horde, not the old walls and the old banner. A bout takes the
+		# bout teardown instead (BoutHostService.close_room + destroy).
+		if _is_bout(instance_id):
+			_close_empty_bout(instance_id)
+		else:
+			_close_room_instance(instance_id)
 	else:
 		session["members"] = members
-		_dungeon_sessions[instance_id] = session
+		book[instance_id] = session
 	if not return_map.is_empty():
 		dungeon_return_requested.emit(return_map)
-		GameLog.info("InstanceService: dungeon %s returned %d member(s) home" % [instance_id, return_map.size()])
+		GameLog.info("InstanceService: instance %s returned %d member(s) home" % [instance_id, return_map.size()])
 
 
 ## Drop one member from a dungeon session book (a voluntary exit). The stale
 ## AFK sweep must never return a body that already walked out.
 func _forget_session_member(instance_id: String, member_id: String) -> void:
-	var session: Dictionary = _dungeon_sessions.get(instance_id, {})
-	if session.is_empty():
-		return
-	var members: Array = session.get("members", [])
-	members.erase(member_id)
-	(session.get("activity", {}) as Dictionary).erase(member_id)
-	if members.is_empty():
-		_dungeon_sessions.erase(instance_id)
-	else:
-		session["members"] = members
-		_dungeon_sessions[instance_id] = session
+	for book in [_dungeon_sessions, _bout_sessions]:
+		var session: Dictionary = book.get(instance_id, {})
+		if session.is_empty():
+			continue
+		var members: Array = session.get("members", [])
+		members.erase(member_id)
+		(session.get("activity", {}) as Dictionary).erase(member_id)
+		if members.is_empty():
+			book.erase(instance_id)
+		else:
+			session["members"] = members
+			book[instance_id] = session
 
 
 ## The last member left (AFK/dwell return): stop the room's horde and destroy
@@ -1273,11 +1316,12 @@ func _remove_instance_seat(entity, instance_id: String) -> void:
 
 ## Fight/room code pokes this for dungeon members (the AFK ledger).
 func note_instance_activity(entity_id: String) -> void:
-	for instance_id in _dungeon_sessions:
-		var session: Dictionary = _dungeon_sessions[instance_id]
-		var members: Array = session.get("members", [])
-		if members.has(entity_id):
-			session["activity"][entity_id] = Time.get_unix_time_from_system()
+	for book in [_dungeon_sessions, _bout_sessions]:
+		for instance_id in book:
+			var session: Dictionary = book[instance_id]
+			var members: Array = session.get("members", [])
+			if members.has(entity_id):
+				session["activity"][entity_id] = Time.get_unix_time_from_system()
 
 
 func _open_dungeon_session(zone_id: String, instance_id: String, entity, party_ids: Array[String]) -> void:
@@ -1304,6 +1348,31 @@ func _open_dungeon_session(zone_id: String, instance_id: String, entity, party_i
 	GameLog.info("InstanceService: dungeon session open in %s (%d member(s))" % [instance_id, session["members"].size()])
 
 
+## The bout book opens after the seat: a bout is a scene, but an idle body
+## in it is still a body the AFK contract must return home.
+func _open_bout_session(zone_id: String, instance_id: String, entity, party_ids: Array[String]) -> void:
+	if instance_id == "":
+		return
+	var session: Dictionary = _bout_sessions.get(instance_id, {})
+	if session.is_empty():
+		session = {
+			"zone_id": zone_id,
+			"members": [],
+			"opened_at": Time.get_unix_time_from_system(),
+			"activity": {},
+		}
+		_bout_sessions[instance_id] = session
+	var now: float = Time.get_unix_time_from_system()
+	var all: Array = [entity.entity_id] if entity != null and "entity_id" in entity else []
+	for pid in party_ids:
+		all.append(str(pid))
+	for sid in all:
+		if not session["members"].has(sid):
+			session["members"].append(sid)
+		session["activity"][sid] = now
+	GameLog.info("InstanceService: bout session open in %s (%d member(s))" % [instance_id, session["members"].size()])
+
+
 ## Probe/tool seam: age a session so the sweep can act headlessly.
 func _age_dungeon_session(instance_id: String, seconds: float, idle_seconds: float = -1.0) -> void:
 	var session: Dictionary = _dungeon_sessions.get(instance_id, {})
@@ -1317,6 +1386,21 @@ func _age_dungeon_session(instance_id: String, seconds: float, idle_seconds: flo
 			activity[key] = now - idle_seconds
 		session["activity"] = activity
 	_dungeon_sessions[instance_id] = session
+
+
+## Probe/tool seam for the bout book (the arena AFK leg).
+func _age_bout_session(instance_id: String, seconds: float, idle_seconds: float = -1.0) -> void:
+	var session: Dictionary = _bout_sessions.get(instance_id, {})
+	if session.is_empty():
+		return
+	session["opened_at"] = float(session.get("opened_at", 0.0)) - seconds
+	if idle_seconds >= 0.0:
+		var now: float = Time.get_unix_time_from_system()
+		var activity: Dictionary = session.get("activity", {})
+		for key in activity.keys():
+			activity[key] = now - idle_seconds
+		session["activity"] = activity
+	_bout_sessions[instance_id] = session
 
 
 ## One-shot re-read of the registry (after external instance churn).
