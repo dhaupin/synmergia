@@ -297,6 +297,10 @@ var _build_queue: Array = []      # keys awaiting build (nearest first)
 var _near_flags: Dictionary = {}  # key -> built as near nodes (colliders/harvest forms)
 var _promote_queue: Array = []    # far-built keys the viewer walked into
 var _grass_jobs: Dictionary = {}   # key -> resumable near-field carpet
+## One cache for every per-chunk child a band may ask for ("Grass", "Details",
+## ...). The per-frame band used to walk each chunk's node with
+## get_node_or_null; this answers from the dict the installer already filled.
+var _chunk_nodes: Dictionary = {}  # key -> { child_name: Node }
 var _load_radius: float = 1600.0
 var _unload_radius: float = 1900.0
 var _last_center: Vector3 = Vector3.ZERO
@@ -609,6 +613,7 @@ func _unload_chunk(key: int) -> void:
 	_built_order.erase(key)
 	_near_flags.erase(key)
 	_promote_queue.erase(key)
+	_chunk_nodes.erase(key)
 
 
 ## Keep the near-field grass carpet in step with the viewer: enqueue a carpet
@@ -623,18 +628,37 @@ func _update_grass_band(viewer_dir: Vector3) -> void:
 		if node == null or not is_instance_valid(node):
 			continue
 		var dist: float = PropChunk.chunk_center_dir(k, chunk_depth).angle_to(viewer_dir) * radius_m
-		var grass = node.get_node_or_null("Grass")
+		var grass = _chunk_child(k, "Grass")
+		if grass != null and not is_instance_valid(grass):
+			_chunk_child_set(k, "Grass", null)
+			grass = null
 		if dist <= GRASS_NEAR_M:
 			if grass == null:
 				_grass_enqueue(k, node)
 		elif dist > GRASS_KEEP_M and grass != null:
 			grass.queue_free()
+			_chunk_child_set(k, "Grass", null)
 			_grass_jobs.erase(k)
 	_grass_advance(GRASS_BUDGET_MS)
 
 
 ## Queue one chunk's carpet. The blade count is the provider's density times
 ## the chunk area (stochastic, so a sparse band still gets some).
+func _chunk_child(key: int, child_name: String):
+	var entry = _chunk_nodes.get(key)
+	if entry == null:
+		return null
+	return entry.get(child_name)
+
+
+func _chunk_child_set(key: int, child_name: String, node) -> void:
+	var entry = _chunk_nodes.get(key)
+	if entry == null:
+		entry = {}
+		_chunk_nodes[key] = entry
+	entry[child_name] = node
+
+
 func _grass_enqueue(key: int, node: Node3D) -> void:
 	if _grass_jobs.has(key):
 		return
@@ -694,7 +718,7 @@ func _grass_advance(budget_ms: float) -> void:
 		# the finished carpet replaces it (one rebuild, not one per slice).
 		if not blades.is_empty() and (done or (not bool(job.get("installed", false)) \
 				and blades.size() >= GRASS_PARTIAL_MIN)):
-			_build_grass_batch(blades, node)
+			_chunk_child_set(key, "Grass", _build_grass_batch(blades, node, key))
 			job["installed"] = true
 		if done:
 			_grass_jobs.erase(key)
@@ -2928,7 +2952,7 @@ func _build_far_detail_batch(details: Array, node: Node3D) -> void:
 ## The grass carpet: one MultiMesh per chunk (a node per blade would flood
 ## the tree; the retired streamer paints the field the same way). The mesh is a
 ## shared 3-blade cluster; per-site variance rides the transform (scale/yaw).
-func _build_grass_batch(blades: Array, node: Node3D) -> void:
+func _build_grass_batch(blades: Array, node: Node3D, key: int = -1) -> Node3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
@@ -2950,7 +2974,9 @@ func _build_grass_batch(blades: Array, node: Node3D) -> void:
 		var tone: float = float(b.get("tone", 0.5))
 		var dry: float = float(b.get("dry", _clump_dry(dir, float(b["yaw"]))))
 		mm.set_instance_color(i, _grass_tone_color(tone, dry))
-	var old = node.get_node_or_null("Grass")
+	var old = _chunk_child(key, "Grass") if key >= 0 else null
+	if old == null:
+		old = node.get_node_or_null("Grass")
 	if old != null:
 		# Detach before freeing: a queued node keeps its name until the frame
 		# ends, so the new carpet would be renamed and the band (which looks
@@ -2962,6 +2988,7 @@ func _build_grass_batch(blades: Array, node: Node3D) -> void:
 	mmi.multimesh = mm
 	mmi.material_override = _grass_material()
 	node.add_child(mmi)
+	return mmi
 
 
 ## The grass-blade cluster: one shared 9-blade clump, vertex-graded dark root ->

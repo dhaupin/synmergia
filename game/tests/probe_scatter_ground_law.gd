@@ -63,9 +63,9 @@ var _prov = null
 class ProbeLayer extends PropLayer:
 	var carpet_batches: Array = []
 
-	func _build_grass_batch(blades: Array, node: Node3D) -> void:
+	func _build_grass_batch(blades: Array, node: Node3D, key: int = -1) -> Node3D:
 		carpet_batches.append(blades.duplicate())
-		super._build_grass_batch(blades, node)
+		return super._build_grass_batch(blades, node, key)
 
 
 func _init() -> void:

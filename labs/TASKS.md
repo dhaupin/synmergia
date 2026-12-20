@@ -10702,3 +10702,18 @@ Task key: T020-SYN-15Y4K
    limit, tracked in #338).
 3. **THE NEXT.** The shared `_chunk_nodes` cache; then the `phase2_world`
    populated-boot profile.
+
+## 2026-12-20 -- T021-SYN-TG6EZ: the chunk layer answers its children from one cache
+
+Task key: T021-SYN-TG6EZ
+
+1. **THE PER-FRAME TREE WALK, GENERALISED.** The grass band called
+   `get_node_or_null("Grass")` on every chunk every frame. `_chunk_nodes`
+   is now the shared per-chunk child cache (`_chunk_child` /
+   `_chunk_child_set`), and `_unload_chunk` clears the whole entry once.
+   The grass carpet is its first caller; the detail/rock bands and any future
+   per-chunk child read the same dict.
+2. **THE PROBES.** The two probes that override `_build_grass_batch` follow
+   the new `(blades, node, key) -> Node3D` signature.
+3. **THE MEASUREMENT.** `test_parse_check` and `probe_prop_layer` pass.
+4. **THE NEXT.** The `phase2_world` populated-boot profile.
