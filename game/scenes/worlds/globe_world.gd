@@ -741,6 +741,13 @@ func _update_room_scope_visibility() -> void:
 		return
 	_room_hid_world = in_room
 	world_root.visible = not in_room
+	# The globe's clipmap and props keep streaming behind a hidden root unless
+	# the terrain is switched off too: the room then pays the open world's
+	# chunk build and prop memory for pixels nobody sees (the live room's
+	# 7+ GB). terrain_on also turns the walk surface off, which is correct in a
+	# room -- its floor is the room's own slab.
+	if clipmap != null and "terrain_on" in clipmap:
+		clipmap.terrain_on = not in_room
 
 
 func _physics_process(delta: float) -> void:

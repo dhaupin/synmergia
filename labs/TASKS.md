@@ -10507,3 +10507,21 @@ Task key: T012-SYN-QCXP6
    The probe passes (P3/P5/P8), and the trees still carry their colliders.
 3. **THE TESTS.** `test_parse_check`, `test_room_render_scope`,
    `test_prop_ground_agreement` pass.
+
+## 2026-12-20 -- T013-SYN-P7WG5: the room stops paying for the hidden world (#325)
+
+Task key: T013-SYN-P7WG5
+
+1. **THE ROOM PAUSES THE GLOBE'S CLIPMAP/PROPS.** `GlobeWorld._update_room_scope_visibility`
+   now sets `clipmap.terrain_on = not in_room` beside
+   `world_root.visible = not in_room`. The hidden root was only a visibility
+   flag: the clipmap kept streaming chunks, building props and the grass band
+   for a planet nobody saw -- the live room's 7+ GB and its `observe` timeouts.
+   `terrain_on` off also turns the walk surface off, which is correct: a
+   room's floor is its own slab.
+2. **THE MEASUREMENT.** `test_room_render_scope` passes (the globe not drawn in
+   the room, the room's slab/shell/boss/horde, the seam law, the AFK return
+   restores the world); `probe_world_perf` still passes; `test_parse_check`
+   and `test_room_afk_damage` pass.
+3. **THE NEXT.** The live re-run of the Gloamwood room (the #325 receipt) on
+   the preview/host, and the web boot / server tick lanes.
