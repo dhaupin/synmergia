@@ -10613,3 +10613,15 @@ Task key: T017-SYN-R8T4Q
    and `test_parse_check` pass.
 3. **THE NEXT.** The near prop families (the `PropBody` nodes) and the
    `A11yService`/the `DataService` hot reads.
+
+## 2026-12-20 -- T018-SYN-F73G9: the room scope check resolves the zone door once
+
+Task key: T018-SYN-F73G9
+
+1. **THE PER-FRAME TREE WALK.** `GlobeWorld._update_room_scope_visibility` runs
+   every physics frame and called `get_node_or_null("/root/ZoneManager")` each
+   time. The door is now resolved once (`_zone_manager()`, invalidated on a
+   freed node).
+2. **THE MEASUREMENT.** `test_room_render_scope` and `test_parse_check` pass.
+3. **THE NEXT.** The `A11yService`/`DataService` hot reads and the
+   `PropLayer` grass-band budget.

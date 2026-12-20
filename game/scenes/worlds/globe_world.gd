@@ -729,11 +729,22 @@ func _arm_prop_prefetch() -> void:
 ## there to draw; leaving the room puts the world back.
 var _room_hid_world: bool = false
 
+## The zone door, resolved ONCE. `_update_room_scope_visibility` runs every
+## physics frame, and a per-frame `get_node_or_null("/root/ZoneManager")` is a
+## tree walk for a singleton that never changes.
+var _zm_cache: Node = null
+
+func _zone_manager() -> Node:
+	if _zm_cache == null or not is_instance_valid(_zm_cache):
+		_zm_cache = get_node_or_null("/root/ZoneManager")
+	return _zm_cache
+
+
 func _update_room_scope_visibility() -> void:
 	if world_root == null:
 		return
 	var in_room: bool = false
-	var zm = get_node_or_null("/root/ZoneManager")
+	var zm = _zone_manager()
 	if player != null and is_instance_valid(player) and ("entity_id" in player) \
 			and zm != null and zm.has_method("is_body_in_room"):
 		in_room = bool(zm.is_body_in_room(player))
