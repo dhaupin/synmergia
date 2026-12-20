@@ -10850,3 +10850,24 @@ Checks: `test_economy_vault_refusal` (33), `test_bank_pane` (36),
 `test_vault_balance`, `test_crafting_trade_pass13` (67) and
 `test_parse_check` pass.
 Report: [`labs/reports/T031_SYN_JQQZA_GUILD_VAULT_LEGACY.md`](./reports/T031_SYN_JQQZA_GUILD_VAULT_LEGACY.md).
+
+## 2026-12-20 -- T032-SYN-F4WDX: the GLB batch saved 75%, and the player import said no
+
+Task key: T032-SYN-F4WDX
+
+1. **THE WIN.** `--compress false --texture-compress webp` + a
+   `gltf-pipeline` embed pass took all 72 GLBs **15.50 -> 3.86 MB (75.1%)**,
+   one self-contained file each, no sidecar left behind.
+2. **THE CATCH.** The player GLB (the one body a player always mounts) came
+   back `valid=false` from Godot's import: `EXT_texture_webp` with the
+   textures EMBEDDED does not import, while the same extension with the .webp
+   EXTERNAL does (the blacksmith imported clean: .scn 22847, .ctex from .webp).
+   A stale `.import` then kept every later `--import` on the old failure.
+3. **THE RECOVERY.** Reverting the batch did NOT fix it alone; the
+   `player_human_male.glb.import` (valid=false) had to be DELETED and the
+   import re-run (.scn 57259, `test_hero_body_mount` green). A failed GLB
+   import leaves a poisoned .import that outlives the revert.
+4. **THE STATE.** The 72 GLBs are back to the originals (`b8ec825` reverts
+   `d587a3b`); `compress_models.sh` keeps the exact recipe and the finding.
+   The next lane is the .webp-EXTERNAL variant (embed the buffer, keep the
+   textures as sidecars), which the blacksmith proved imports.
