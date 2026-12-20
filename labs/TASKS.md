@@ -10891,24 +10891,23 @@ Task key: T033-SYN-FJW4G
    `test_room_render_scope` green. Local pck 24.40 MB (carries
    `.godot/imported`; the CI build is the 12.2 MB receipt from #336).
 
-## 2026-12-20 -- T034-SYN-WXFYB: AAA UI pass for Waypoints, progress panels, Notification Center, Friends, Trade and Rooms at 1280x720
+## 2026-12-20 -- T034-SYN-2JRB4: perf lanes measured, two reverted (honest)
 
-Task key: T034-SYN-WXFYB
+Task key: T034-SYN-2JRB4
 
-1. **WAYPOINTS.** The footer verbs and the edit/create sheets kept a 112 px
-   boot floor on a 1280x720 canvas. `_refresh_floor_sizes` now resets every
-   tagged floor control on open, refresh and viewport resize.
-2. **FACTION KEY.** N opened the Notification Center and the Faction panel
-   together, and the center stayed behind. The Faction key moved to `Home`
-   in `KeybindLaw`; N opens only the Notification Center.
-3. **NOTIFICATION CENTER.** The empty history is now the shared centred card
-   with one hint line, and Clear All is disabled while nothing is listed.
-4. **TRADE.** The `+ Item` / `+ Gold` row and the matching right-column
-   spacer now re-read the live tap floor with the action buttons.
-
-Checks: `test_parse_check`, `test_waypoint_roster_panel` (120),
-`test_notification_center` (11), `test_menu_feedback_pass13` (67),
-`test_input_law` (35), `test_menu_keys` (47), `test_hud_hotkeys` (26) and
-`test_trade_panel` (48) pass. Captures are in the untracked
-`artifacts/ui_pass_round125/`.
-Report: [`labs/reports/T034_SYN_WXFYB_AAA_UI_PASS.md`](./reports/T034_SYN_WXFYB_AAA_UI_PASS.md).
+1. **REGEN BODY-META MOVE: SLOWER, REVERTED.** Moving the three regen
+   accumulators from the service dictionaries onto the body
+   (`entity.get_meta/_set_meta("_syn_regen_acc")`) measured **1.24-1.29 ms**
+   per 400 bodies against the baseline **1.04 ms** (4.2-4.3 vs 3.7 us/entity,
+   three runs each). The meta map is not cheaper than the typed Dictionary
+   here; the baseline stays.
+2. **PCK EXCLUDE_FILTER: NO EFFECT, REVERTED.** `exclude_filter=".godot/
+   imported/*"` on the Web preset rebuilt the pck at **24.40 MB**, identical
+   to the unfiltered build, so the imported cache is not what the pack
+   carries. The local/CI size gap is still open (#336).
+3. **WHAT DID LAND.** The 72-GLB optimize-only batch (T033) and the phase-3/4
+   probe (phase 3 0.01 ms, phase 4 0.00 ms on 400 bodies / no clients).
+4. **THE NEXT PERF CUT** is not the accumulator: the warm regen is dominated
+   by the three `entity.stats.get(...)` reads plus the per-body heal/mana
+   writes, so a cut needs a stats read that is cached on the body, not a
+   different accumulator home.
