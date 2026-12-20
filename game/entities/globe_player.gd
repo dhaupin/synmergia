@@ -569,6 +569,10 @@ const SADDLE_LIFT: float = 0.4          # m above the surface law (hooves, not b
 # that places its own camera keeps it).
 const CAMERA_SEAT: Vector3 = Vector3(0, 2.2, 4.5)
 const MOUNT_CAMERA_SEAT: Vector3 = Vector3(0, 3.4, 7.0)
+## Fixed framing pitch (degrees; negative looks down). The pivot orbits at
+## eye level, so without a downward tilt a 1.7 m body sits below the
+## camera forward and the action bar covers it.
+const CAMERA_PITCH_DEG: float = -16.0
 
 
 ## S16.4: bind this body to a lattice world. Per-world physics is a

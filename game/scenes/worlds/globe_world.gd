@@ -2739,7 +2739,8 @@ func _build_player() -> void:
 	pivot.name = "CameraPivot"
 	var cam := Camera3D.new()
 	cam.name = "Camera3D"
-	cam.position = Vector3(0, 2.2, 4.5)
+	cam.position = player.CAMERA_SEAT
+	cam.rotation.x = deg_to_rad(player.CAMERA_PITCH_DEG)
 	cam.fov = 70.0
 	pivot.add_child(cam)
 	player.add_child(pivot)
