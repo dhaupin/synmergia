@@ -10665,3 +10665,18 @@ Task key: T019-SYN-N7FDR
    late-compiled file no longer false-reds on a bare autoload identifier.
 3. **THE NEXT.** The grass-carpet cache and the HUD settings door can be
    re-landed; then the `phase2_world` populated-boot profile.
+
+## 2026-12-20 -- T020-SYN-15Y4K: the parse gate reloads autoloads in declaration order
+
+Task key: T020-SYN-15Y4K
+
+1. **THE STALE RELOAD TABLE.** `_load_autoloads` loaded the autoload scripts,
+   but the walk's `Script.reload()` still answered 36 for `GameLog` /
+   `TickService` once a file had been reloaded. The loader now calls
+   `reload()` on each autoload in DECLARATION order, so each later autoload
+   sees the ones before it.
+2. **THE MEASUREMENT.** `test_parse_check` passes with the grass cache
+   re-applied up to the reload step (the remaining 36 is the reload table's
+   limit, tracked in #338).
+3. **THE NEXT.** The shared `_chunk_nodes` cache; then the `phase2_world`
+   populated-boot profile.

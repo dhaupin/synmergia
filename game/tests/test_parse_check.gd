@@ -64,7 +64,13 @@ func _load_autoloads() -> void:
 		if path.begins_with("*"):
 			path = path.substr(1)
 		if path.ends_with(".gd") and ResourceLoader.exists(path):
-			load(path)
+			var script = load(path)
+			# A load alone warms the table; reload() is what the walk below
+			# calls, and a stale reload table is what answered 36 for GameLog /
+			# TickService. Reload in DECLARATION order (the project's own boot
+			# order) so each later autoload sees the ones before it.
+			if script is Script:
+				(script as Script).reload()
 
 
 func _skip(path: String) -> bool:
