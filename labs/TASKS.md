@@ -10747,3 +10747,19 @@ Task key: T026-SYN-NRFS5
    gate pass.
 4. **THE NEXT.** Investigate `_should_step_entity`'s `entity.get` cost
    (30 us/entity on plain bodies is the surprise).
+
+## 2026-12-20 -- T027-SYN-RGK9N: the regen pass resolves each body's surface once
+
+Task key: T027-SYN-RGK9N
+
+1. **THE 9 LOOKUPS PER BODY PER TICK.** `_regen_entities` ran
+   `has_method("is_alive")` plus eight `in` checks (health/mana/stamina/
+   combat_component/stats) for every entity every tick. The set is a property
+   of the BODY CLASS, so it is now a bitmask cached on the node
+   (`_syn_regen_flags`), resolved once.
+2. **THE MEASUREMENT.** `probe_tick_phase2_profile` (cold/warm passes):
+   pass 1 14.69 ms (cold), pass 3 1.63 ms (4.1 us/entity); warm sections
+   step 0.15 ms | decay 0.22 ms | regen 1.18 ms. The step-flag capability
+   cache (T026) cut the warm tick 8x; this regen bitmask cut regen ~19%.
+3. **THE NEXT.** `str(entity.entity_id)` + the 3 `stats.get` per body are
+   the remaining regen reads; then the A11yService memo.

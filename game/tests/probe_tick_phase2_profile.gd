@@ -46,17 +46,23 @@ func _run() -> void:
 		es.register_entity(e)
 		made += 1
 	_check("spawned", made == ENTITY_N, "(%d)" % made)
-	var t0: int = Time.get_ticks_usec()
-	var res: Dictionary = tick._phase2_world_step()
-	var dt_us: int = Time.get_ticks_usec() - t0
-	_check("step_returns", res is Dictionary)
-	var per: float = float(dt_us) / float(maxi(ENTITY_N, 1))
-	print("  phase2_world: %.2f ms for %d entities (%.1f us/entity)" % [float(dt_us) / 1000.0, ENTITY_N, per])
+	# Three passes: the first is COLD (the per-body capability flags resolve
+	# here), the last is the steady-state tick a live world pays. Reporting
+	# only the first would blame the cache for its own warm-up.
+	var last_us: int = 0
+	for i in range(3):
+		var t0: int = Time.get_ticks_usec()
+		var res: Dictionary = tick._phase2_world_step()
+		last_us = Time.get_ticks_usec() - t0
+		_check("step_returns", res is Dictionary)
+		var per_i: float = float(last_us) / float(maxi(ENTITY_N, 1))
+		print("  pass %d: %.2f ms for %d entities (%.1f us/entity)" % [i + 1, float(last_us) / 1000.0, ENTITY_N, per_i])
 	var sec: Dictionary = tick.get("_phase2_sections")
 	if sec is Dictionary and not sec.is_empty():
-		print("  sections: step %.2f ms | decay %.2f ms | regen %.2f ms" % [
+		print("  sections (warm): step %.2f ms | decay %.2f ms | regen %.2f ms" % [
 			float(sec.get("step_us", 0)) / 1000.0,
 			float(sec.get("decay_us", 0)) / 1000.0,
 			float(sec.get("regen_us", 0)) / 1000.0])
+	print("  steady-state: %.1f us/entity" % (float(last_us) / float(maxi(ENTITY_N, 1))))
 	print("--- RESULTS: %d checks, %d failed ---" % [_checks, _fails])
 	quit(0 if _fails == 0 else 1)
