@@ -1,6 +1,6 @@
-# T020-SYN-SX6KW -- AAA UI polish pass at 1280x720
+# T022-SYN-SX6KW -- AAA UI polish pass at 1280x720
 
-Task key: T020-SYN-SX6KW
+Task key: T022-SYN-SX6KW
 
 ## What I checked
 

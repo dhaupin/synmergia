@@ -10601,9 +10601,9 @@ Task key: T016-SYN-AJR2E
 3. **THE NEXT.** The content boot wave (the 41.9 s model-record wait) and the
    pck/wasm bill (12.2 MB pck, 38.8 MB wasm).
 
-## 2026-12-20 -- T020-SYN-SX6KW: AAA UI polish pass at 1280x720
+## 2026-12-20 -- T022-SYN-SX6KW: AAA UI polish pass at 1280x720
 
-Task key: T020-SYN-SX6KW
+Task key: T022-SYN-SX6KW
 
 1. **NEXT PANELS CAPTURED AT 1280x720.** Booted the preview at 1280x720 and
    checked Settings, Quests, Skills, Housing, Mounts, Blacksmith, Inventory and
