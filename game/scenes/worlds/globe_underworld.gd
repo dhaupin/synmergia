@@ -114,7 +114,7 @@ func receive_visitor(body: Node) -> void:
 	# arrival hall of the Deep Root).
 	var land_dir: Vector3 = CAMP_HEAD_POS.normalized()
 	var land_h: float = float(_provider.walk_height(land_dir)) if _provider != null else 0.0
-	body.global_position = world_root.global_position + CAMP_HEAD_POS + Vector3(0, TILE_LIFT + land_h + PLAYER_SKIN + 0.4, 0)
+	body.global_position = world_root.global_position + CAMP_HEAD_POS + Vector3(0, TILE_LIFT + land_h + PLAYER_SKIN, 0)
 	if "velocity" in body:
 		body.set("velocity", Vector3.ZERO)
 	_credit_arrival(body)
@@ -943,7 +943,7 @@ func _build_camp_keeper() -> void:
 	if SpawnService == null or not SpawnService.has_method("spawn_npc_entity"):
 		GameLog.warn("GlobeUnderworld: SpawnService absent; the camp stays empty")
 		return
-	var surface := CAMP_HEAD_POS + Vector3(0, PLAYER_SKIN + 0.4, 0)
+	var surface := CAMP_HEAD_POS + Vector3(0, TILE_LIFT, 0)
 	var entity = SpawnService.spawn_npc_entity(WORLD_ID, surface, npc_data)
 	if entity == null:
 		return

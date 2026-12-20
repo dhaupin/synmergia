@@ -30,21 +30,29 @@ const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
 ## roster.
 const ACTIVATE_RADIUS_M: float = 900.0
 const DEACTIVATE_RADIUS_M: float = 1200.0
+## The draw lift of the main-world clipmap (globe_world.TILE_LIFT): the
+## drawn ground sits this far above planet_radius + height. Bodies are
+## authored with their feet at local y = 0, so a seat on the drawn surface
+## adds exactly this lift and no per-body clearance.
+const DEFAULT_SURFACE_LIFT: float = 0.52
 
 var _sites: Array = []           # Array of { center: Vector3, table: SpawnTableData }
 var _center: Vector3 = Vector3.ZERO
 var _radius: float = 20000.0
 var _activate_m: float = ACTIVATE_RADIUS_M
 var _deactivate_m: float = DEACTIVATE_RADIUS_M
+var _surface_lift: float = DEFAULT_SURFACE_LIFT
 
 ## Live set bookkeeping: key -> true. A key is "<table_id>:<index>" so
 ## two entries of the same template at different points are distinct.
 var _live: Dictionary = {}
 
 
-func configure(center: Vector3, planet_radius: float, activate_m: float = -1.0, deactivate_m: float = -1.0) -> void:
+func configure(center: Vector3, planet_radius: float, activate_m: float = -1.0,
+                deactivate_m: float = -1.0, surface_lift: float = DEFAULT_SURFACE_LIFT) -> void:
         _center = center
         _radius = maxf(planet_radius, 1.0)
+        _surface_lift = surface_lift
         if activate_m > 0.0:
                 _activate_m = activate_m
         if deactivate_m > 0.0:
@@ -145,7 +153,8 @@ static func world_radius() -> float:
         return maxf(float(ProjectSettings.get_setting("synmergia/world/planet_radius", 20000.0)), 1.0)
 
 
-static func planar_to_surface(planar: Vector3, anchor: Vector3, radius: float) -> Vector3:
+static func planar_to_surface(planar: Vector3, anchor: Vector3, radius: float,
+                surface_lift: float = DEFAULT_SURFACE_LIFT) -> Vector3:
         var r: float = maxf(radius, 1.0)
         var up: Vector3 = anchor.normalized()
         if up.length_squared() < 0.000001:
@@ -161,7 +170,7 @@ static func planar_to_surface(planar: Vector3, anchor: Vector3, radius: float) -
                 var bearing: float = atan2(planar.z, planar.x)
                 dir = (up + east * (reach * cos(bearing)) + north * (reach * sin(bearing))).normalized()
         var h: float = TerrainGen.terrain_height(dir, TerrainGen.world_seed_bytes())
-        return dir * (r + h + 0.4)
+        return dir * (r + h + surface_lift)
 
 
 ## The world-space surface point for a bearing/reach on an anchor
@@ -176,7 +185,7 @@ func surface_point(bearing_deg: float, reach: float, center: Vector3 = Vector3.Z
 ## The walk-surface point for an already-resolved seat direction.
 func surface_for_dir(dir: Vector3) -> Vector3:
         var h: float = TerrainGen.terrain_height(dir, TerrainGen.world_seed_bytes())
-        return dir * (_radius + h + 0.4)
+        return dir * (_radius + h + _surface_lift)
 
 
 ## The `i`th of `count` body positions at a point: a deterministic ring
@@ -198,7 +207,7 @@ func body_position(point: Vector3, key: String, i: int, count: int, radius_m: fl
         var north: Vector3 = up.cross(east).normalized()
         var offset_dir: Vector3 = (point + east * (r * cos(ang)) + north * (r * sin(ang))).normalized()
         var surf: float = TerrainGen.terrain_height(offset_dir, TerrainGen.world_seed_bytes())
-        return offset_dir * (_radius + surf + 0.4)
+        return offset_dir * (_radius + surf + _surface_lift)
 
 
 ## The `i`th of `count` EVENLY SPACED slots on the walk surface around a
@@ -228,7 +237,7 @@ func ring_point(point: Vector3, i: int, count: int, arc_radius_m: float) -> Vect
         var tangent: Vector3 = east * cos(ang) + north * sin(ang)
         var offset_dir: Vector3 = (up * cos(theta) + tangent * sin(theta)).normalized()
         var surf: float = TerrainGen.terrain_height(offset_dir, TerrainGen.world_seed_bytes())
-        return offset_dir * (_radius + surf + 0.4)
+        return offset_dir * (_radius + surf + _surface_lift)
 
 
 ## Ground-arc distance (metres) between a player direction and an entry

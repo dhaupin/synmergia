@@ -11070,3 +11070,21 @@ pass. Report: [`labs/reports/T009_SYN_ABE6A_AAA_POLISH.md`](./reports/T009_SYN_A
 Checks: `gen_terrain_skins.py --check` pass; focused Godot tests pass (see report);
 `task_ids.py check` pass; ASCII/tab lint pass; web PCK repacked. Report:
 [`labs/reports/T009_SYN_ABE6A_AAA_POLISH.md`](./reports/T009_SYN_ABE6A_AAA_POLISH.md).
+
+### Follow-up round 2 on T009-SYN-ABE6A: live flower fade + flush NPC/enemy seats
+
+- Rendered the real globe prop layer near/far from one heading into
+  `game/captures/agent/flower_fade_5_m.png`, `flower_fade_38_m.png`, `flower_fade_78_m.png`;
+  tightened blossom fade to single flowers 14-40 m and wildflowers 22-64 m after bright specks
+  remained at 45-60 m.
+- Measured all town NPCs and starter enemies hovering exactly +0.40 m above the drawn walk
+  surface (guards flush) and removed the extra seat lift from `globe_world.gd` and
+  `zone_spawner.gd`; ZoneSpawner now seats on the drawn surface lift (0.52 m) with no
+  clearance. Underworld keeper and visitor spawns and the moon visitor spawn drop their
+  extra offsets. Live probe now measures worst |above walk| = 0.003 m across 25 bodies;
+  frames `seat_flush_npc.png` and `seat_flush_enemy.png`. Updated `test_enemy_body_mount`,
+  `test_npc_seats`, `test_seat_frame`, `test_horde_surface_ring`.
+
+Checks: 9 focused Godot tests pass; `task_ids.py check` pass; ASCII/tab lint pass; web PCK
+repacked. Report:
+[`labs/reports/T009_SYN_ABE6A_AAA_POLISH.md`](./reports/T009_SYN_ABE6A_AAA_POLISH.md).

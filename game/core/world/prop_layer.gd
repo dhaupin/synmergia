@@ -3094,10 +3094,10 @@ func _foliage_material(key: String, tint: Color, strength: float, root_y: float,
 
 ## Single meadow flowers (KIND_FLOWER): the same paint as the plain detail
 ## material, with the blossom fade so a field of 10 cm heads turns back into
-## meadow past ~45 m instead of sparkling as confetti. Sway is disabled here:
+## meadow past ~40 m instead of sparkling as confetti. Sway is disabled here:
 ## each stem and head is its own instance, so they must stay locked together.
 func _flower_material() -> ShaderMaterial:
-	return _foliage_material("flower_mat", Color.WHITE, 0.0, 0.0, 0.42, 0.16, 1.4, 0.9, 16.0, 48.0)
+	return _foliage_material("flower_mat", Color.WHITE, 0.0, 0.0, 0.42, 0.16, 1.4, 0.9, 14.0, 40.0)
 
 
 ## Round-12 biome-flora wind materials: one cached wind material per kind, each
@@ -3116,9 +3116,9 @@ func _marisco_material() -> ShaderMaterial:
 
 
 func _wildflower_material() -> ShaderMaterial:
-	# The drift patch stays rich at gameplay range and melts into the meadow
-	# from 26 m to 84 m, so distant drifts stop reading as confetti dots.
-	return _foliage_material("wildflower_mat", Color.WHITE, 0.060, 0.0, 0.85, 0.34, 1.65, 5.1, 26.0, 84.0)
+	# The drift patch stays rich at close range and melts into the meadow
+	# from 22 m to 64 m, so mid/far drifts stop reading as confetti dots.
+	return _foliage_material("wildflower_mat", Color.WHITE, 0.060, 0.0, 0.85, 0.34, 1.65, 5.1, 22.0, 64.0)
 
 
 ## Round-15 biome-flora wind materials: one cached material per kind, each

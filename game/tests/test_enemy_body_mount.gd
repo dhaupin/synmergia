@@ -17,7 +17,7 @@ extends SceneTree
 ##   E1  every starter body mounts a ModelRoot with a visible mesh, and no
 ##       author placeholder still draws beside it
 ##   E2  every starter body's up is the local radial (within 15 deg)
-##   E3  every starter body's origin rides the walk surface (walk + lift + seat)
+##   E3  every starter body's origin rides the walk surface (walk + lift, no hover)
 ##   E4  the model is authored on its own feet (its local bottom is the origin)
 ##   E5  the training dummy is in the world and its mesh draws (the no-brain case)
 ##
@@ -28,15 +28,16 @@ const RADIUS_SETTING: String = "synmergia/world/planet_radius"
 const RADIUS := 20000.0
 ## globe_world.TILE_LIFT: the lift the clipmap DRAWS its mesh at.
 const TILE_LIFT := 0.52
-## globe_world._globe_enemy_surface adds this to seat a body on the ground.
-const SEAT_LIFT := 0.4
+## Models are authored with their feet at local y = 0, so the seat adds no
+## clearance above the drawn surface (guards already stand this way).
+const SEAT_LIFT := 0.0
 ## The bodies a player meets on the starter plaza.
 const STARTER: Array[String] = ["wolf", "thistle_boar", "training_dummy", "slime", "bandit"]
 ## A body that stands on the surface has its up along the radial. 15 deg allows
 ## the seat's own tangent noise; lying down measures 89-90.
 const UP_TOL_DEG := 15.0
 ## The seat is authored; this is how far it may drift from the walk law.
-const SEAT_TOL_M := 0.50
+const SEAT_TOL_M := 0.10
 ## The mesh is authored with its feet at its own origin.
 const FEET_TOL_M := 0.15
 
@@ -153,7 +154,7 @@ func _run() -> void:
 		placeholder.is_empty(), str(placeholder))
 	_check("E2 every starter body STANDS on the surface (up == local radial)",
 		tilted.is_empty(), str(tilted))
-	_check("E3 every starter body rides the walk surface (walk + lift + seat)",
+	_check("E3 every starter body rides the walk surface (walk + lift, no hover)",
 		mis_seated.is_empty(), str(mis_seated))
 	_check("E4 every model is authored on its own feet", off_feet.is_empty(), str(off_feet))
 	_check("E5 the training dummy is in the world and its mesh draws",

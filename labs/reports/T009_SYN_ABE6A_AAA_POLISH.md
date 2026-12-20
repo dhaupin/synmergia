@@ -155,11 +155,50 @@ Branch: `feat/T009-SYN-ABE6A-aaa-polish` (base `a59cf1e6`).
 
 ## Not verified here
 
-- Flower fade was NOT visually confirmed in a live frame: the portrait browser world frame at
-  spawn shows grass and distant grass tufts but no flower cluster close enough to compare near
-  vs far. The fade is covered by shader code and F2e/F2f tests only.
+- Flower fade is now visually confirmed in the live frames under "Follow-up round 2" below;
+  the earlier portrait-browser limitation (no flower cluster in view) no longer applies.
 - The cloud browser tab was too slow under software WebGL to drive further camera movement
   after entering the world, so only the spawn view was captured.
 - The 20 km clipmap probe is a one-off render probe (deleted after use), not a registered test.
   Snow, far-hill and water fixes are covered by `test_terrain_splat_skin`, `probe_clipmap` and
   the saved live frames.
+
+
+## Follow-up round 2: live flower fade frames + flush NPC/enemy seating
+
+- **Flower fade live frames.** A one-off Vulkan/Xvfb render probe booted the real
+  `globe_world.tscn` at R=20000, let the real prop layer build the spawn chunks, picked the
+  densest wildflower drift (23 blooms within 3.5 m) and rendered the same heading from 5.5 m,
+  38 m and 78 m: `game/captures/agent/flower_fade_5_m.png`, `flower_fade_38_m.png`,
+  `flower_fade_78_m.png` (960x540). At 5.5 m the blooms read clearly; at 38 m the drift melts;
+  at 78 m the mid/far field is clean green meadow and only clusters within ~30 m of the camera
+  keep colour. Bright specks still showed at 45-60 m with the old bands, so the fade was
+  tightened: `_flower_material` 16-48 m -> 14-40 m and `_wildflower_material` 26-84 m ->
+  22-64 m (`game/core/world/prop_layer.gd`), then all three frames were re-rendered. F2e/F2f
+  in `test_prop_flora_read` still pass.
+- **Floating cause measured.** A live headless probe enumerated all 25 bodies at spawn
+  (4 guards, 17 town NPCs, 4 starter enemies). Every town NPC and enemy sat exactly 0.40 m
+  above the drawn walk surface (`above_walk=+0.40`, model soles at local y=0); every guard
+  was already flush at 0.00. Cause: an additive `+ 0.4` "skin"/seat lift in
+  `globe_world._spawn_town_npc`, `_globe_enemy_surface` and `_zone_spawn_point`, plus the
+  hardcoded `r + h + 0.4` in `zone_spawner.gd` (`planar_to_surface`, `surface_for_dir`,
+  `body_position`, `ring_point`), which also omitted the drawn tile lift. Gates seat at
+  `_globe_angle_surface` (no lift), so they never floated.
+- **Fix.** Removed the per-body 0.4 lift everywhere; models stand with their feet at the
+  seat. `ZoneSpawner` now adds the drawn-surface lift only (`DEFAULT_SURFACE_LIFT = 0.52`,
+  passed `TILE_LIFT` from GlobeWorld via `configure`) and no clearance. Underworld camp
+  keeper now stands at `CAMP_HEAD_POS + (0, TILE_LIFT, 0)` and the underworld visitor spawn
+  drops its extra +0.4; the moon visitor spawn drops its extra +0.2 (the gates keep their
+  authored +0.2 base embed). Guard spawn path unchanged.
+- **Live check.** Re-ran the probe: all 25 bodies now measure worst
+  `|above walk surface| = 0.003 m`. Native Vulkan frames `game/captures/agent/seat_flush_npc.png`
+  (blue-tunic merchant) and `seat_flush_enemy.png` (training dummy) show feet/base on the grass.
+- **Tests updated to the flush seat law.** `test_enemy_body_mount.gd` (`SEAT_LIFT` 0.0,
+  tolerance 0.10 m), `test_npc_seats.gd` (`SKIN_M` 0.0, ground band -0.05..0.10 m),
+  `test_seat_frame.gd` (roster seat drops +0.4) and `test_horde_surface_ring.gd`
+  (`DEFAULT_SURFACE_LIFT`). Focused runs all PASS: `test_enemy_body_mount`, `test_npc_seats`,
+  `test_seat_frame`, `test_horde_surface_ring`, `test_prop_flora_read`,
+  `test_underworld_seat`, `test_moon_seat`, `test_world_boss_placement`,
+  `test_zone_containment_arc`.
+- `python3 scripts/task_ids.py check`: pass; ASCII/tab lint over changed GDScript pass;
+  web PCK repacked.

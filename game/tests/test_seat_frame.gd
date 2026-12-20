@@ -267,7 +267,7 @@ func _roster_seat(row: Dictionary, r_m: float, tile_lift: float) -> Vector3:
 	var eff: float = maxf(reach, reach_floor)
 	var rad: float = deg_to_rad(float(row.get("bearing_deg", 0.0)))
 	var dir: Vector3 = (center + east * (eff * cos(rad)) + north * (eff * sin(rad))).normalized()
-	return dir * (r_m + tile_lift + _walk(dir) + 0.4)
+	return dir * (r_m + tile_lift + _walk(dir))
 
 
 ## Every live entity whose own data id is `npc_id` (the registry keys how it

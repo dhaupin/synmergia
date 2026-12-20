@@ -647,7 +647,7 @@ func _zone_spawn_point(zone_id: String) -> Vector3:
 	if not (dir_v is Vector3):
 		return Vector3.ZERO
 	var dir: Vector3 = (dir_v as Vector3).normalized()
-	var lift: float = TILE_LIFT + 0.4
+	var lift: float = TILE_LIFT
 	if clipmap != null:
 		lift += float(clipmap.walk_surface_h(dir))
 	else:
@@ -2263,7 +2263,7 @@ func _spawn_town_npc(npc_id: String, center: Vector3, bearing_deg: float,
 	var dir: Vector3 = (center + east * (eff_reach * cos(rad)) \
 		+ north * (eff_reach * sin(rad))).normalized()
 	var surface: Vector3 = dir * (planet_radius + TILE_LIFT \
-		+ float(clipmap.walk_surface_h(dir)) + 0.4)
+		+ float(clipmap.walk_surface_h(dir)))
 	var zone_id: String = str(npc_data.get("zone_id")) if "zone_id" in npc_data else ""
 	# THE ROSTER OWNS THE SEAT. If a body for this id already lives (the
 	# planar offering sweep boots before this family on some paths), adopt it
@@ -2385,7 +2385,7 @@ func _load_zone_spawn_tables() -> void:
 		_log_backend("warn", "GlobeWorld: zone spawn rung idle (DataService absent)")
 		return
 	_zone_spawner = ZoneSpawnerRef.new()
-	_zone_spawner.configure(TerrainGenRef.SPAWN_CENTER, planet_radius)
+	_zone_spawner.configure(TerrainGenRef.SPAWN_CENTER, planet_radius, -1.0, -1.0, TILE_LIFT)
 	# The anchor law is TerrainGen's (one owner): the far landmasses ride
 	# their own centre, everything else rides the spawn frame.
 	var placed: int = 0
@@ -2573,7 +2573,7 @@ func _globe_enemy_surface(center: Vector3, bearing_deg: float, reach: float) -> 
 	var dir: Vector3 = (center + east * (eff_reach * cos(rad)) \
 		+ north * (eff_reach * sin(rad))).normalized()
 	var surface: Vector3 = dir * (planet_radius + TILE_LIFT \
-		+ float(clipmap.walk_surface_h(dir)) + 0.4)
+		+ float(clipmap.walk_surface_h(dir)))
 	return surface
 
 

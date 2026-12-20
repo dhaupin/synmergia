@@ -94,7 +94,7 @@ func receive_visitor(body: Node) -> void:
 	# the meridian the locked sky promises (home frames the view).
 	var dir: Vector3 = _provider.landing_dir() if _provider != null else Vector3(0, 1, 0)
 	var land_h: float = float(_provider.walk_height(dir)) if _provider != null else 0.0
-	body.global_position = world_root.global_position + dir * (planet_radius + TILE_LIFT + land_h + PLAYER_SKIN + 0.2)
+	body.global_position = world_root.global_position + dir * (planet_radius + TILE_LIFT + land_h + PLAYER_SKIN)
 	if "velocity" in body:
 		body.set("velocity", Vector3.ZERO)
 
