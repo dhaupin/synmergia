@@ -10442,3 +10442,31 @@ Task key: T008-SYN-NTYW4
    byte-identical JSON except `lastSyncedAt`.
 
 Report: [`labs/reports/T008_SYN_NTYW4_DETERMINISTIC_DATA_SYNC.md`](./reports/T008_SYN_NTYW4_DETERMINISTIC_DATA_SYNC.md).
+
+## 2026-12-20 -- T009-SYN-7F6N9: the CI split -- the heavy world/perf sets leave the staging gate
+
+Task key: T009-SYN-7F6N9
+
+1. **THE PERF PROBES ARE THEIR OWN SET.** `[perf]` holds `probe_world_perf`,
+   `probe_clipmap`, `probe_layer_collisions` and `probe_prop_far_batch`; they
+   read the host as much as the game (a loaded runner or a cold clipmap is a
+   verdict about the machine), so they are not a PR/staging verdict. They left
+   `[world]`.
+2. **`[all]` IS THE LIGHT UNION; `[all-heavy]` IS THE NIGHTLY ONE.** `[all]`
+   no longer includes `[world-slow]` (the 100 s+ probes) or `[perf]`; the new
+   `[all-heavy]` is `@all @world-slow @perf`. `--set all` resolves 768 names,
+   `--set all-heavy` 777; `--lint-sets` is green (777 declared, 813 runnable,
+   36 pinned).
+3. **THE WORKFLOW SPLITS BY EVENT.** A push to staging and every PR run
+   `test_select` (smoke + the area) in ONE job; the nightly `schedule`
+   (`0 6 * * *`) runs `all-heavy` in two groups. `workflow_dispatch` still
+   takes `sets`/`groups`.
+4. **THE SELECTOR STAYS CONSERVATIVE BUT LIGHT.** A `game/core/services/*`
+   edit still selects `all` -- now the light union, so the heavy sets cannot
+   ride a service change into the PR gate. `test_select` on
+   `instance_service.gd` answers `smoke all`.
+5. **THE PACKS ARE REGENERATED.** `gen_fleet_packs.mjs` re-derives the packs
+   from the same file (9 packs, 627 unfiled).
+
+The performance lane (the T010 baseline) starts from the `[perf]` set: the
+`probe_world_perf` 0-chunk/0-batch failure (#329) is the first work item.
