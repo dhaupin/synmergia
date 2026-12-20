@@ -110,7 +110,21 @@ echo "[play] renderer=$RENDERER screen=${W}x${H} door=127.0.0.1:$PORT" >&2
 echo "[play] see: curl -s -X POST http://127.0.0.1:$PORT/see" >&2
 
 cd "$REPO_ROOT"
-exec env SYN_AGENT=1 SYN_AGENT_DOOR_PORT="$PORT" \
-	xvfb-run -a -s "-screen 0 ${W}x${H}x24" \
+if command -v xvfb-run >/dev/null 2>&1; then
+	exec env SYN_AGENT=1 SYN_AGENT_DOOR_PORT="$PORT" \
+		xvfb-run -a -s "-screen 0 ${W}x${H}x24" \
+		"$GODOT_BIN" --path game/ --rendering-driver "$RENDERER" \
+		--resolution "${W}x${H}"
+fi
+
+# A host with Xvfb but no xvfb-run wrapper (the sandbox's rootless stage):
+# start the server ourselves and keep it alive for the game's lifetime.
+XVFB_BIN=${XVFB_BIN:-Xvfb}
+XVFB_DISPLAY=${XVFB_DISPLAY:-99}
+"$XVFB_BIN" ":$XVFB_DISPLAY" -screen 0 "${W}x${H}x24" -nolisten tcp \
+	>/tmp/play-xvfb.log 2>&1 &
+XVFB_PID=$!
+trap 'kill "$XVFB_PID" 2>/dev/null' EXIT INT TERM
+DISPLAY=":$XVFB_DISPLAY" env SYN_AGENT=1 SYN_AGENT_DOOR_PORT="$PORT" \
 	"$GODOT_BIN" --path game/ --rendering-driver "$RENDERER" \
 	--resolution "${W}x${H}"

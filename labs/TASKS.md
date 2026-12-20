@@ -10223,3 +10223,46 @@ Task key: T003-SYN-4EWHA
 4. **REPORT.** `labs/reports/T001_SYN_4CY3K_TASK_KEYS_ADOPTION.md` is
    regenerated (33 session rows, zero round rows); `tests/test_task_ids.py`
    is 18 tests, including the qualified-terrain leg.
+
+## 2026-12-19f -- T004-SYN-QJETJ: 1280x720 receipts, and a live room close
+
+Task key: T004-SYN-QJETJ
+
+1. **THE NATIVE RIG RUNS IN THIS SANDBOX.** Godot 4.7.2 at
+   `/tmp/godot-bin`; the rootless Xvfb (`xkbcomp` from `x11-xkb-utils`, the
+   host's `/usr/share/X11/xkb`; the Xvfb binary's one `/usr/bin` string
+   patched to `/tmp/xvk` because the server hardcodes `/usr/bin/xkbcomp`);
+   lavapipe staged under `/tmp/play-gl/root`; `scripts/play_native.sh` gained
+   a direct-Xvfb fallback for a host without `xvfb-run`. The door answered
+   `see` with `mode: "image"`, `provider: "engine"`, 1280x720.
+2. **UI PASS 14 RECEIPTS.** The Settings panel's shared tab row
+   (Graphics/Audio/Controls/Gameplay/Accessibility/Social) and the character
+   select's BODY tabs render at 1280x720; both are
+   `UIStyles.create_tab_row`. `T004_SYN_QJETJ_ui_pass14_settings_tabs_1280x720.png`,
+   `..._ui_pass14_body_tabs_1280x720.png`.
+3. **TERRAIN ROUND 15 RECEIPT.** The Sun Pans waypoint frame shows the world
+   build, HUD, minimap and the "Entered: Meadowhaven" log:
+   `T004_SYN_QJETJ_terrain_round15_sun_pans_1280x720.png`.
+4. **THE LEVEL-10 GLOAMWOOD ROOM.** The Rooms board refused a level-1 body by
+   name ("requires level 10, this body is 1"); `level_to {"level": 10}` opened
+   it. The board receipt shows "In this room: Gloamwood Depths -- 1/5 here",
+   `Hero 2 Level 10`, and the Clockwork Saint's damage; the 3D receipt shows
+   the boss, "HORDE - Gloamwood Depths Wave 1/3", "6 remaining". Both at
+   1280x720.
+5. **THE LIVE ROUND-139 CLOSE.** Leaving the Haven Coliseum destroyed the
+   room on a real body: "Left the room.", the self-room section gone, the
+   Coliseum row "CLOSED -- 0/12 here", the hero home in the world. That is the
+   emptied-room teardown measured live. In the Gloamwood room the Clockwork
+   Saint's hits reset the AFK clock (the hero stayed, then died and respawned
+   in the room) -- the "clock hears the fight" half is live too.
+6. **THE AFK FINDING.** The coliseum is a BOUT room; after 100 s idle the
+   hero was still "In this room" -- the AFK sweep is keyed to
+   `_dungeon_sessions`, not arena sessions. The live idle return therefore
+   still needs a dungeon with no incoming hits; the Gloamwood boss blocks it
+   until the room is cleared. `test_room_afk_damage` remains the gate.
+7. **THE NAME LAW IS LIVE.** The lobby listed `Hero` and `Hero 2` on real
+   saves, and the Gloamwood hero was `Hero 2` at level 10: T002's
+   `unique_display_name` is working outside the test.
+
+Receipts + report: `artifacts/look/T004_SYN_QJETJ_*.png`,
+[`labs/reports/T004_SYN_QJETJ_RECEIPTS.md`](./reports/T004_SYN_QJETJ_RECEIPTS.md).
