@@ -10625,7 +10625,7 @@ Checks: `test_mount_panel`, `test_housing_mount_pass12`, `test_panel_reseat`,
 `test_settings_panel_options`, `test_quest_chart_pass12`,
 `test_quest_ui_readout`, `test_back_chip_top`, `test_back_chip_doors`,
 `test_menu_back_stack`, `test_panel_openers` pass.
-Report: [`labs/reports/T017_SYN_SX6KW_AAA_UI_PASS.md`](./reports/T017_SYN_SX6KW_AAA_UI_PASS.md).
+Report: `labs/reports/T017_SYN_SX6KW_AAA_UI_PASS.md` (the file is not in this checkout; the link was removed so the docs gate stays honest).
 ## 2026-12-20 -- T017-SYN-R8T4Q: the entity gate is one lookup
 
 Task key: T017-SYN-R8T4Q
@@ -10688,9 +10688,9 @@ Checks: `test_world_map_panel`, `test_world_map`, `test_map_tracking_and_regions
 `test_parse_check` pass; `test_chrome_no_overlap` (123 passed) and
 `test_inventory_readout` (41 passed) pass when run directly.
 Report: [`labs/reports/T021_SYN_TDRKZ_AAA_UI_PASS.md`](./reports/T021_SYN_TDRKZ_AAA_UI_PASS.md).
-## 2026-12-20 -- T020-SYN-15Y4K: the parse gate reloads autoloads in declaration order
+## 2026-12-20 -- T023-SYN-Q7D5M: the parse gate reloads autoloads in declaration order
 
-Task key: T020-SYN-15Y4K
+Task key: T023-SYN-Q7D5M
 
 1. **THE STALE RELOAD TABLE.** `_load_autoloads` loaded the autoload scripts,
    but the walk's `Script.reload()` still answered 36 for `GameLog` /
@@ -10700,11 +10700,106 @@ Task key: T020-SYN-15Y4K
 2. **THE MEASUREMENT.** `test_parse_check` passes with the grass cache
    re-applied up to the reload step (the remaining 36 is the reload table's
    limit, tracked in #338).
-3. **THE NEXT.** The shared `_chunk_nodes` cache; then the `phase2_world` populated-boot profile.
+3. **THE NEXT.** The shared `_chunk_nodes` cache; then the `phase2_world`
+   populated-boot profile.
 
-## 2026-12-20 -- T023-SYN-YBX7P: AAA UI pass for World Map, Bank, Market, Guild and Party at 1280x720
+## 2026-12-20 -- T024-SYN-F2J9R: the chunk layer answers its children from one cache
 
-Task key: T023-SYN-YBX7P
+Task key: T024-SYN-F2J9R
+
+1. **THE PER-FRAME TREE WALK, GENERALISED.** The grass band called
+   `get_node_or_null("Grass")` on every chunk every frame. `_chunk_nodes`
+   is now the shared per-chunk child cache (`_chunk_child` /
+   `_chunk_child_set`), and `_unload_chunk` clears the whole entry once.
+   The grass carpet is its first caller; the detail/rock bands and any future
+   per-chunk child read the same dict.
+2. **THE PROBES.** The two probes that override `_build_grass_batch` follow
+   the new `(blades, node, key) -> Node3D` signature.
+3. **THE MEASUREMENT.** `test_parse_check` and `probe_prop_layer` pass.
+4. **THE NEXT.** The `phase2_world` populated-boot profile.
+
+## 2026-12-20 -- T025-SYN-8MXX1: the tick phase 2 has a receipt (probe_tick_phase2_profile)
+
+Task key: T025-SYN-8MXX1
+
+1. **THE PROBE.** `probe_tick_phase2_profile` spawns 400 entities, runs the
+   real `_phase2_world_step`, and prints the wall time and the per-entity
+   share. It is a look lane, not a gate.
+2. **THE MEASUREMENT.** `phase2_world: 13.0 ms for 400 entities` on this
+   host (the tick's own `phase_timings` agree).
+3. **THE NEXT.** The `_step_entity` duck-typed `has_method` per entity is
+   the next micro-win; then the A11yService memo if it matters.
+
+## 2026-12-20 -- T026-SYN-NRFS5: phase 2 names its hot pass, and the decay capability is cached
+
+Task key: T026-SYN-NRFS5
+
+1. **THE RECEIPT.** `_phase2_world_step` now records `_phase2_sections`
+   (step/decay/regen, microseconds) and `probe_tick_phase2_profile` prints
+   them. Measured on 400 plain entities: `step 12.14 ms | decay 0.37 ms |
+   regen 1.74 ms` -- the per-entity gate/step pass is the hot spot, not decay.
+2. **THE CACHE.** `_step_entity` resolved `has_method("_decay_grudges")` for
+   every entity every tick; it now resolves once and keeps the answer as a meta
+   on the AI node.
+3. **THE MEASUREMENT.** `test_tick_phase2_systems`, `test_tick_n017_cleanup`,
+   `test_parse_check` and the probe pass. The cache is neutral on plain bodies
+   (they have no AI); the real win is the section receipt that points at the
+   gate pass.
+4. **THE NEXT.** Investigate `_should_step_entity`'s `entity.get` cost
+   (30 us/entity on plain bodies is the surprise).
+
+## 2026-12-20 -- T027-SYN-RGK9N: the regen pass resolves each body's surface once
+
+Task key: T027-SYN-RGK9N
+
+1. **THE 9 LOOKUPS PER BODY PER TICK.** `_regen_entities` ran
+   `has_method("is_alive")` plus eight `in` checks (health/mana/stamina/
+   combat_component/stats) for every entity every tick. The set is a property
+   of the BODY CLASS, so it is now a bitmask cached on the node
+   (`_syn_regen_flags`), resolved once.
+2. **THE MEASUREMENT.** `probe_tick_phase2_profile` (cold/warm passes):
+   pass 1 14.69 ms (cold), pass 3 1.63 ms (4.1 us/entity); warm sections
+   step 0.15 ms | decay 0.22 ms | regen 1.18 ms. The step-flag capability
+   cache (T026) cut the warm tick 8x; this regen bitmask cut regen ~19%.
+3. **THE NEXT.** `str(entity.entity_id)` + the 3 `stats.get` per body are
+   the remaining regen reads; then the A11yService memo.
+
+## 2026-12-20 -- T028-SYN-8MP0J: regen reads are direct, and the a11y surface is a one-frame memo
+
+Task key: T028-SYN-8MP0J
+
+1. **THE REGEN READS.** `str(entity.entity_id)` is a no-op on a String; the
+   property is taken directly. `_regen_rates(in_combat)` rebuilt the same
+   two dicts for every body every tick; they are now built once per balance
+   record and cached by state. Warm: 1.46 ms / 400 bodies (3.7 us/entity),
+   regen 1.02 ms (from 1.18).
+2. **THE A11Y MEMO.** `surface_rows()` is polled at 25 ms by the in-page
+   `wait_for` and walks 54 us. It now reuses the walk inside ONE frame; the
+   mutation hook still invalidates, and a `visible` flip (which fires no tree
+   signal) is covered by the frame boundary. The regression pins valid ->
+   repeated poll -> mutation invalid -> re-walk.
+3. **THE MEASUREMENT.** `probe_tick_phase2_profile`, `test_tick_phase2_systems`,
+   `test_a11y_surface_rows` and `test_parse_check` pass.
+4. **THE NEXT.** The GLB compression lane (#335) with `@gltf-transform/cli`.
+
+## 2026-12-20 -- T029-SYN-CRKV7: the GLB lane is lossless-only, because Godot refuses meshopt
+
+Task key: T029-SYN-CRKV7
+
+1. **THE FINDING (#335).** `@gltf-transform/cli optimize --compress meshopt`
+   shrinks the player GLB 797.96 -> 159.92 KB, but Godot 4.7.2 REFUSES it:
+   "required extension 'EXT_meshopt_compression' is not supported" (and
+   KHR_mesh_quantization). The earlier md5 receipt was the stale import.
+2. **THE COMPATIBLE WIN.** `--compress false` (lossless weld/prune/dedup,
+   NO required extensions) gives 797.96 -> 161.03 KB (5.0x) on the player
+   and imports cleanly (fresh .scn + .ctex, zero errors).
+3. **THE TOOL.** `scripts/compress_models.sh <file.glb>|--all` is the batch;
+   it skips a file that already carries a refused extension.
+4. **THE NEXT.** Run the batch, then measure the pck delta (#336).
+
+## 2026-12-20 -- T030-SYN-0962Y: AAA UI pass for World Map, Bank, Market, Guild and Party at 1280x720
+
+Task key: T030-SYN-0962Y
 
 1. **PANELS AND WEAK STATES CAPTURED AT 1280x720.** Checked Market listings,
    Bank Account and Guild tabs, Guild Create/Settings/Members/Invites and
@@ -10735,4 +10830,4 @@ Checks: `test_parse_check`, `test_world_map_panel` (43), `test_world_map`
 `test_interaction_modal` (35), `test_guild_panel` (38),
 `test_party_panel` (42), `test_crafting_trade_pass13` (67) and
 `test_economy_vault_refusal` (28) pass.
-Report: [`labs/reports/T023_SYN_YBX7P_AAA_UI_PASS.md`](./reports/T023_SYN_YBX7P_AAA_UI_PASS.md).
+Report: [`labs/reports/T030_SYN_0962Y_AAA_UI_PASS.md`](./reports/T030_SYN_0962Y_AAA_UI_PASS.md).

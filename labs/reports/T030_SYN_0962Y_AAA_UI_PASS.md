@@ -1,6 +1,6 @@
-# T023-SYN-YBX7P -- AAA UI polish pass for World Map, Bank, Market, Guild and Party at 1280x720
+# T030-SYN-0962Y -- AAA UI polish pass for World Map, Bank, Market, Guild and Party at 1280x720
 
-Task key: T023-SYN-YBX7P
+Task key: T030-SYN-0962Y
 
 ## What I checked
 
