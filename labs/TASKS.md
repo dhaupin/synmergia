@@ -10601,9 +10601,9 @@ Task key: T016-SYN-AJR2E
 3. **THE NEXT.** The content boot wave (the 41.9 s model-record wait) and the
    pck/wasm bill (12.2 MB pck, 38.8 MB wasm).
 
-## 2026-12-20 -- T015-SYN-H0PPM: the entity gate is one lookup
+## 2026-12-20 -- T017-SYN-R8T4Q: the entity gate is one lookup
 
-Task key: T015-SYN-H0PPM
+Task key: T017-SYN-R8T4Q
 
 1. **THE GATE WALKED THE TABLE TWICE.** `_should_step_entity` used the `in`
    operator plus a property read for `has_input`, `needs_ai` and
