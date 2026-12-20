@@ -285,7 +285,8 @@ func _is_valid_target(target) -> bool:
 			and guard_data.access.scope != PlacementAccessScript.AccessScope.WORLD \
 			and guard_data.access.evaluate(target):
 		return false
-	if target.health_component and target.health_component.is_dead():
+	if "health_component" in target and target.health_component != null \
+			and target.health_component.is_dead():
 		return false
 	# Stealth rule inherited from base via explicit check.
 	if "status_handler" in target and target.status_handler != null:

@@ -1607,11 +1607,13 @@ func _update_focus_label() -> void:
 	if best_name != "":
 		_focus_full = "%s  %d m" % [best_name, int(round(best_d))]
 		_focus_label.text = _focus_full
+		_focus_label.tooltip_text = _focus_full
 		return
 	var ll: Vector2 = SphereMath.cartesian_to_spherical(
 		_view_up * SphereMath.PLANET_RADIUS_METERS, SphereMath.PLANET_RADIUS_METERS)
 	_focus_full = "lat %.1f  lon %.1f" % [ll.x, ll.y]
 	_focus_label.text = _focus_full
+	_focus_label.tooltip_text = _focus_full
 
 func set_player_position(position: Vector3) -> void:
 	_player_position = position

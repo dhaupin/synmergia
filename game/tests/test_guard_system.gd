@@ -150,8 +150,21 @@ func _test_faction_hostility() -> void:
 	root.add_child(neutral)
 	_assert(not ai._is_faction_hostile(neutral), "non-listed faction left alone")
 	_assert(not ai._is_valid_target(neutral), "innocent player is NOT a valid target")
+	# A bare Entity is a legal target SHAPE (the base class guards the read);
+	# the guard override must ask the same question, not assume the property.
+	# Marked criminal so the CORRECT answer is true: a missing-property error
+	# would return false and fail this leg (a non-criminal bare body returns
+	# false either way and would prove nothing).
+	var bare = load("res://core/entities/entity.gd").new()
+	bare.entity_id = "bare_body"
+	bare.display_name = "Bare"
+	root.add_child(bare)
+	ai.mark_criminal("bare_body")
+	_assert(ai._is_valid_target(bare),
+		"a criminal body without health_component is a valid target (no property error)")
 	foe.free()
 	neutral.free()
+	bare.free()
 	guard.free()
 
 
