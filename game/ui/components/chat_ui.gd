@@ -1023,14 +1023,19 @@ func _add_player_info_header(header: HBoxContainer) -> void:
 	channels_btn.pressed.connect(_open_channel_settings)
 	header.add_child(channels_btn)
 
-	# Admin button (if GM/admin)
+	# Admin button (if GM/admin): the same overlay chip family as the two
+	# header doors beside it, with its own spoken name and tooltip.
 	if _is_admin():
 		var admin_btn := Button.new()
+		admin_btn.name = "AdminButton"
 		admin_btn.text = "[Admin]"
-		admin_btn.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-		admin_btn.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 		admin_btn.focus_mode = Control.FOCUS_ALL
-		admin_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
+		admin_btn.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
+		admin_btn.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+		UIStyles.apply_overlay_button(admin_btn, UIStyles.COLORS.accent_gold, 1, "sm", "xs")
+		UIStyles.apply_accessibility(admin_btn, "Admin shell",
+			"Open the admin command shell", Control.FOCUS_ALL)
+		admin_btn.tooltip_text = "Admin shell"
 		admin_btn.pressed.connect(_toggle_admin_shell)
 		header.add_child(admin_btn)
 

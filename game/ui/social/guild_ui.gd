@@ -334,6 +334,8 @@ func _setup_invites_tab() -> void:
 	_invite_btn.theme_type_variation = "PrimaryButton"
 	_invite_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_invite_btn.pressed.connect(_on_invite_player)
+	UIStyles.apply_accessibility(_invite_btn, "Invite Player",
+		"Invite a player to this guild by name.")
 	btn_row.add_child(_invite_btn)
 
 ## The Settings tab used to be a heading over two buttons: an officer could not
@@ -384,6 +386,8 @@ func _setup_settings_tab() -> void:
 	_create_btn.theme_type_variation = "PrimaryButton"
 	_create_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_create_btn.pressed.connect(_on_create_guild)
+	UIStyles.apply_accessibility(_create_btn, "Create Guild",
+		"Start a new guild as its guildmaster.")
 	vbox.add_child(_create_btn)
 
 	_leave_btn = Button.new()
@@ -391,6 +395,8 @@ func _setup_settings_tab() -> void:
 	_leave_btn.theme_type_variation = "DangerButton"
 	_leave_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_leave_btn.pressed.connect(_on_leave_guild)
+	UIStyles.apply_accessibility(_leave_btn, "Leave Guild",
+		"Leave your current guild.")
 	vbox.add_child(_leave_btn)
 
 func _in_guild() -> bool:

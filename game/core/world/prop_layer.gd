@@ -534,14 +534,23 @@ func _build_chunk(key: int, viewer_dir: Vector3) -> void:
 		# near NODES because they carry trunk colliders (PropCollider); rocks
 		# already ride the chunk's rock batch below.
 		var near_details: Array = []
+		var near_trees: Array = []
 		for inst in data.get("instances", []):
 			var fam_n: int = int(inst.get("family", -1))
 			if fam_n == FAMILY_ROCK:
 				rocks.append(inst)
 			elif fam_n == FAMILY_DETAIL:
 				near_details.append(inst)
+			elif fam_n == FAMILY_TREE:
+				# Near trees are batched too: trunk, flare, limbs and crown
+				# become four MultiMeshes for the chunk instead of four nodes
+				# per tree. The trunk colliders stay per tree, so a batched
+				# tree is still solid.
+				near_trees.append(inst)
 			else:
 				_build_instance(inst, node, true)
+		if not near_trees.is_empty():
+			_build_near_tree_batch(near_trees, node)
 		if not near_details.is_empty():
 			_build_detail_batch(near_details, node)
 	else:
@@ -2792,6 +2801,66 @@ func _build_far_tree_batch(trees: Array, node: Node3D) -> void:
 ## FAR details: only the kinds that still read at 220 m are painted (bush,
 ## ore, cactus). Everything smaller is sub-pixel at that distance, so batch
 ## proxies for them would cost draws and show nothing. One MultiMesh per kind.
+func _build_near_tree_batch(trees: Array, node: Node3D) -> void:
+	if trees.is_empty():
+		return
+	var trunk_x: Array = []
+	var flare_x: Array = []
+	var limbs_groups: Dictionary = {}
+	var canopy_groups: Dictionary = {}
+	for t in trees:
+		var up: Vector3 = t["dir"]
+		var sp: int = int(t["species"])
+		var shape: Dictionary = TREE_SHAPE.get(sp, TREE_SHAPE[TerrainGen.TreeSpecies.CONIFER])
+		var trunk_h: float = float(t["trunk_h"])
+		var frame: Basis = _tangent_basis(up, float(t["yaw"]))
+		var seat: Vector3 = up * (radius_m + ground_lift + float(t["h"]))
+		var w: float = float(shape["trunk_w"])
+		trunk_x.append(Transform3D(frame.scaled(Vector3(0.14 * w, trunk_h, 0.14 * w)), seat + up * (trunk_h * 0.5)))
+		flare_x.append(Transform3D(frame.scaled(Vector3(0.20 * w, 0.36, 0.20 * w)), seat + up * 0.14))
+		if sp != TerrainGen.TreeSpecies.PALM:
+			var lk: String = "limbs@%d@%d" % [sp, int(round(trunk_h * 16.0))]
+			if not limbs_groups.has(lk):
+				limbs_groups[lk] = {"mesh": _tree_limbs_mesh(sp, shape, trunk_h, float(t["crown"])), "x": []}
+			limbs_groups[lk]["x"].append(Transform3D(frame, seat))
+		if not bool(shape["bare"]):
+			var ck: String = "crown@%d@%d@%d" % [sp, int(round(float(t["crown"]) * 16.0)), posmod(_tree_variant(t), 4)]
+			if not canopy_groups.has(ck):
+				canopy_groups[ck] = {"mesh": _tree_crown_mesh(sp, shape, float(t["crown"]), _tree_variant(t)),
+						"mat": _canopy_tint_material(_tree_base_color(t, shape)), "x": []}
+			canopy_groups[ck]["x"].append(Transform3D(frame, seat + up * trunk_h))
+		# The trunk collider is per tree: the batch paints the visual, this
+		# invisible body keeps a batched tree solid.
+		var body := Node3D.new()
+		body.name = "TreeBody"
+		body.position = seat
+		body.basis = frame
+		node.add_child(body)
+		PropCollider.attach_trunk(body)
+	_add_mm(node, "NearTrunks", _unit_cyl(), _bark_material(), trunk_x)
+	_add_mm(node, "NearFlares", _shared_cyl(0.20, 0.34, 0.36), _bark_material(), flare_x)
+	for lk in limbs_groups.keys():
+		_add_mm(node, "NearLimbs", limbs_groups[lk]["mesh"], _bark_material(), limbs_groups[lk]["x"])
+	for ck in canopy_groups.keys():
+		_add_mm(node, "NearCanopies", canopy_groups[ck]["mesh"], canopy_groups[ck]["mat"], canopy_groups[ck]["x"])
+
+
+func _add_mm(node: Node3D, label: String, mesh: Mesh, mat: Material, xforms: Array) -> void:
+	if xforms.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = xforms.size()
+	for i in range(xforms.size()):
+		mm.set_instance_transform(i, xforms[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = label
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	node.add_child(mmi)
+
+
 func _build_far_detail_batch(details: Array, node: Node3D) -> void:
 	var groups: Dictionary = {}
 	for d in details:

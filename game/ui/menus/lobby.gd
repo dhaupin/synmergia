@@ -73,6 +73,10 @@ func _apply_styles() -> void:
 		return
 	for b in [_play_btn, _create_btn, _delete_btn, _logout_btn]:
 		UIStyles.ensure_theme(b)
+	# The screen fill is a palette token, never a literal in the scene file.
+	var background := get_node_or_null("Background") as ColorRect
+	if background != null:
+		background.color = UIStyles.COLORS.background_dark
 	# Play is the green forward action; Create New is the gold alternate door;
 	# Logout is quiet; Delete is the one destructive action.
 	UIStyles.apply_cta_button(_play_btn)
@@ -85,6 +89,8 @@ func _apply_styles() -> void:
 	UIStyles.apply_accessibility(_create_btn, "Create New", "Opens character creation; a fresh character enters the world automatically")
 	UIStyles.apply_accessibility(_delete_btn, "Delete", "Removes the highlighted character from this account")
 	UIStyles.apply_accessibility(_logout_btn, "Logout", "Signs out and returns to the login screen")
+	UIStyles.apply_accessibility(_char_list, "Characters",
+		"Choose a saved character to play or delete")
 
 func _refresh_account_header() -> void:
 	if not LoginService or not _account_label:

@@ -763,7 +763,11 @@ func _show_deposit_dialog(items: Array) -> void:
 				if shown_name.is_empty():
 					shown_name = "Item #%d" % i
 				btn.text = shown_name
-				btn.custom_minimum_size.y = UIStyles.tap_floor()
+				btn.focus_mode = Control.FOCUS_ALL
+				btn.custom_minimum_size.y = maxf(36.0, UIStyles.tap_floor())
+				btn.tooltip_text = "Deposit %s" % shown_name
+				UIStyles.apply_accessibility(btn, shown_name,
+					"Deposit %s into the vault." % shown_name, Control.FOCUS_ALL)
 				btn.pressed.connect(func() -> void:
 					modal.close_modal()
 					_deposit_item(item)

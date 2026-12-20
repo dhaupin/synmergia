@@ -88,6 +88,10 @@ func _ready() -> void:
 	back_button.pressed.connect(_on_back_pressed)
 	play_button.pressed.connect(_on_play_pressed)
 	play_button.disabled = true
+	# The screen fill is a palette token, never a literal in the scene file.
+	var bg := get_node_or_null("BG") as ColorRect
+	if bg != null:
+		bg.color = UIStyles.COLORS.background_dark
 	_apply_button_styles()
 	# Accessibility & Agent-Action layer (prd-accessibility.md).
 	if UIStyles:

@@ -13,6 +13,9 @@ on:
       - 'game/**'
       - 'scripts/**'
       - '.github/workflows/godot-ci.yml'
+  schedule:
+    # The nightly/perf lane: the 100 s+ world probes and the perf probes.
+    - cron: '0 6 * * *'
   workflow_dispatch:
     inputs:
       sets:
@@ -71,11 +74,16 @@ jobs:
             sets="${{ inputs.sets }}"
             groups_n="${{ inputs.groups }}"
             [ -z "${sets}" ] && sets="smoke"
-          elif [ "${event}" = "push" ]; then
-            # A push to staging IS the integration gate: every set, fanned out.
-            sets="all"
-            groups_n=4
+          elif [ "${event}" = "schedule" ]; then
+            # The nightly/perf lane. The 100 s+ world probes and the perf
+            # probes read the host as much as the game, so they are not a PR
+            # or staging gate; [all-heavy] is [all] plus those two sets.
+            sets="all-heavy"
+            groups_n=2
           else
+            # A push to staging and every PR run the smoke gate plus the area
+            # the diff touched. The heavy sets (world-slow, perf) live in the
+            # nightly lane; [all] no longer includes them.
             git fetch --no-tags origin staging >/dev/null 2>&1 || true
             base="$(git merge-base HEAD origin/staging 2>/dev/null || true)"
             if [ -z "${base}" ]; then
@@ -84,15 +92,11 @@ jobs:
             else
               sets="$(sh ./scripts/test_select.sh --base "${base}" --explain)"
             fi
-            [ -z "${sets}" ] && sets="all"
+            [ -z "${sets}" ] && sets="smoke"
             # smoke + one area is a couple of minutes in ONE boot swarm.
             # Fanning that out would cost more in setup (checkout, Godot
-            # download, warm import ~90 s per job) than it saves. Only the
-            # full sweep is worth splitting.
+            # download, warm import ~90 s per job) than it saves.
             groups_n=1
-            for s in ${sets}; do
-              [ "${s}" = "all" ] && groups_n=4
-            done
           fi
           args=""
           for s in ${sets}; do args="${args} --set ${s}"; done

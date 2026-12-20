@@ -295,6 +295,8 @@ func _setup_friends_tab(tab: Control) -> void:
 	_add_btn.theme_type_variation = "PrimaryButton"
 	_add_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_add_btn.pressed.connect(_on_add_friend)
+	UIStyles.apply_accessibility(_add_btn, "Add Friend",
+		"Send a friend request to a player by name.")
 	btn_row.add_child(_add_btn)
 
 	# Removing a friend is destructive, so it wears the danger family and waits
@@ -305,6 +307,8 @@ func _setup_friends_tab(tab: Control) -> void:
 	_remove_btn.theme_type_variation = "DangerButton"
 	_remove_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_remove_btn.pressed.connect(_on_remove_friend)
+	UIStyles.apply_accessibility(_remove_btn, "Remove Friend",
+		"Remove the selected friend from your list.")
 	btn_row.add_child(_remove_btn)
 
 func _setup_requests_tab(tab: Control) -> void:
@@ -335,6 +339,8 @@ func _setup_requests_tab(tab: Control) -> void:
 	_accept_btn.theme_type_variation = "PrimaryButton"
 	_accept_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_accept_btn.pressed.connect(_on_accept_request)
+	UIStyles.apply_accessibility(_accept_btn, "Accept",
+		"Accept the selected friend request.")
 	btn_row.add_child(_accept_btn)
 
 	_decline_btn = Button.new()
@@ -342,6 +348,8 @@ func _setup_requests_tab(tab: Control) -> void:
 	_decline_btn.theme_type_variation = "GhostButton"
 	_decline_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_decline_btn.pressed.connect(_on_decline_request)
+	UIStyles.apply_accessibility(_decline_btn, "Decline",
+		"Decline the selected friend request.")
 	btn_row.add_child(_decline_btn)
 
 func _setup_blocked_tab(tab: Control) -> void:
@@ -370,6 +378,8 @@ func _setup_blocked_tab(tab: Control) -> void:
 	_unblock_btn.theme_type_variation = "GoldButton"
 	_unblock_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_unblock_btn.pressed.connect(_on_unblock)
+	UIStyles.apply_accessibility(_unblock_btn, "Unblock",
+		"Unblock the selected player.")
 	btn_row.add_child(_unblock_btn)
 
 func _refresh_all() -> void:

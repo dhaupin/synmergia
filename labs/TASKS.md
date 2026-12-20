@@ -10422,6 +10422,45 @@ Checks: the four gates above, plus `test_biome_sites`,
 and `probe_prop_layer` (8 passed, 0 failed). `python3 scripts/task_ids.py check`
 ok. Report: [`labs/reports/T007_SYN_PSR1K_CAIRN_CI_WORLD_FIXES.md`](./reports/T007_SYN_PSR1K_CAIRN_CI_WORLD_FIXES.md).
 
+## 2026-12-20c -- T014-SYN-CGZ8E: AAA UI pass -- grass-green CTA, steppers, Market, Transfer, Admin, tabs
+
+Task key: T014-SYN-CGZ8E
+
+1. **THE PRIMARY CTA IS GRASS GREEN.** `ui_styles.gd` replaces the mint/emerald
+   `accent_green` / `accent_green_dark` / `accent_green_deep` with the darker
+   grass family (0.32, 0.68, 0.20 / 0.24, 0.52, 0.14 / 0.13, 0.29, 0.08). Every
+   pane reads the one palette; contrast and UI theme gates pass.
+2. **TABS AT THE TAP FLOOR.** `create_tab_button` sets its minimum size to
+   100 px wide and the live tap floor tall, so shared tab rows stop drawing as
+   short strips.
+3. **STEPPERS AND THE MARKET SELL FORM.** `quantity_stepper.gd` widens the
+   value with its digit count, disables minus/more at the bounds and refreshes
+   the floor on resize. `market_ui.gd` splits the sell form into an item row
+   and a value row, centres captions, names the bag picker and raises
+   `PANEL_H` to 650 so the empty board and proceeds row fit with no scroll.
+4. **LOBBY, CATALOG, AND THE ADMIN DASHBOARD FIX.** Lobby "Send Challenge"
+   and "Post / Update" expand. Admin Catalog gets the shared panel title, a Qty
+   label and an empty-state caption. The admin toolbar now builds the real
+   script-built dashboard on the HUD layer and calls `open()`; the old `.tscn`
+   root was a full-rect PanelContainer and UIPanel boots hidden, so the toolbar
+   left the dashboard in the tree and never drew it. The preview 1280x720
+   capture caught it and the fixed toolbar draws the Shell and Catalog tabs.
+5. **PARALLEL AAA PASSES.** Menus, panels, social/community and shared chrome
+   get palette tokens, accessible names/live regions and tap-floor controls
+   (`character_panel`, `bank_ui`, `chat_ui`, `damage_numbers`,
+   `combat_feedback_bridge`, `friends_list`, `guild_ui`, `trade_ui`,
+   `voting_ui`, `main_menu_bar`, `scroll_frame`, menu scenes).
+
+Preview: captured and checked at 1280x720 in the Freebuff preview -- Lobby
+Bouts, Lobby LFG, Market, Transfer, Admin Shell and Admin Catalog all fit and
+use the grass-green CTA (local untracked `artifacts/ui_pass_round121/`).
+
+Checks: 26 UI/panel tests pass; 9 more UI gates pass through the runner and 2
+(`test_chrome_no_overlap`, `test_combat_hud_panel`) pass directly (123/128
+checks) because the shared `/tmp/syn_*.log` belongs to another user.
+`python3 scripts/task_ids.py check` ok. Report:
+[`labs/reports/T014_SYN_CGZ8E_AAA_UI_PASS.md`](./reports/T014_SYN_CGZ8E_AAA_UI_PASS.md).
+
 ## 2026-12-20c -- T008-SYN-NTYW4: deterministic data sync ordering
 
 Task key: T008-SYN-NTYW4
@@ -10442,3 +10481,135 @@ Task key: T008-SYN-NTYW4
    byte-identical JSON except `lastSyncedAt`.
 
 Report: [`labs/reports/T008_SYN_NTYW4_DETERMINISTIC_DATA_SYNC.md`](./reports/T008_SYN_NTYW4_DETERMINISTIC_DATA_SYNC.md).
+
+## 2026-12-20 -- T009-SYN-7F6N9: the CI split -- the heavy world/perf sets leave the staging gate
+
+Task key: T009-SYN-7F6N9
+
+1. **THE PERF PROBES ARE THEIR OWN SET.** `[perf]` holds `probe_world_perf`,
+   `probe_clipmap`, `probe_layer_collisions` and `probe_prop_far_batch`; they
+   read the host as much as the game (a loaded runner or a cold clipmap is a
+   verdict about the machine), so they are not a PR/staging verdict. They left
+   `[world]`.
+2. **`[all]` IS THE LIGHT UNION; `[all-heavy]` IS THE NIGHTLY ONE.** `[all]`
+   no longer includes `[world-slow]` (the 100 s+ probes) or `[perf]`; the new
+   `[all-heavy]` is `@all @world-slow @perf`. `--set all` resolves 768 names,
+   `--set all-heavy` 777; `--lint-sets` is green (777 declared, 813 runnable,
+   36 pinned).
+3. **THE WORKFLOW SPLITS BY EVENT.** A push to staging and every PR run
+   `test_select` (smoke + the area) in ONE job; the nightly `schedule`
+   (`0 6 * * *`) runs `all-heavy` in two groups. `workflow_dispatch` still
+   takes `sets`/`groups`.
+4. **THE SELECTOR STAYS CONSERVATIVE BUT LIGHT.** A `game/core/services/*`
+   edit still selects `all` -- now the light union, so the heavy sets cannot
+   ride a service change into the PR gate. `test_select` on
+   `instance_service.gd` answers `smoke all`.
+5. **THE PACKS ARE REGENERATED.** `gen_fleet_packs.mjs` re-derives the packs
+   from the same file (9 packs, 627 unfiled).
+
+The performance lane (the T010 baseline) starts from the `[perf]` set: the
+`probe_world_perf` 0-chunk/0-batch failure (#329) is the first work item.
+
+## 2026-12-20 -- T011-SYN-5KYFQ: the performance baseline, and #329 closes
+
+Task key: T011-SYN-5KYFQ
+
+1. **#329 IS FIXED BY T007.** `probe_world_perf` passes on the current `cairn`:
+   the first chunk streams after 36 updates, the near set is 41 nodes / 16
+   MeshInstance3D / 11 MultiMesh (7092 instances) / 8 materials, 41.0
+   nodes/chunk (budget 60), and the rock field is one batch. The old 0/0 was
+   the world gate round, not the probe.
+2. **THE BASELINE IS RECORDED.** COLD 41.8 ms/chunk, WARM 11.00 ms/chunk; the
+   `probe_clipmap` G5 trials [29, 37, 35] ms; the `TickService` phase timings;
+   the `A11yService` 54 us/observe; `test_room_render_scope` 22 s; the web
+   boot's 41.9 s model-record wait / 25 MB wasm. Full table:
+   [`labs/reports/T011_SYN_5KYFQ_PERF_BASELINE.md`](./reports/T011_SYN_5KYFQ_PERF_BASELINE.md).
+3. **THE NEXT PERFORMANCE WORK.** The 12 unbatched MeshInstance3D per near
+   chunk (Limbs / `@MeshInstance3D@`) are the first draw-bill candidate; then
+   the web boot, the server tick and the room saturation (#325).
+
+## 2026-12-20 -- T012-SYN-QCXP6: near trees batch (the 16 MeshInstance3D per near chunk -> 0)
+
+Task key: T012-SYN-QCXP6
+
+1. **THE NEAR TREES ARE BATCHED.** `_build_near_tree_batch` paints a near
+   chunk's trees as four MultiMeshes (trunk, flare, limbs, crown) instead of
+   four `MeshInstance3D` per tree. The trunk collider stays PER TREE (an
+   invisible `TreeBody`), so a batched tree is still solid; the limbs and
+   crowns are grouped by their shared mesh key, so species/size variants still
+   share one batch each.
+2. **THE MEASUREMENT.** `probe_world_perf`, 1 streamed chunk:
+   - before: 41 nodes, **16 MeshInstance3D**, 11 MultiMesh (7092 instances),
+     8 materials; 41.0 nodes/chunk;
+   - after: 35 nodes, **0 MeshInstance3D**, 21 MultiMesh (7108 instances),
+     8 materials; 35.0 nodes/chunk; P8 the individual-mesh bill is 0.
+   The probe passes (P3/P5/P8), and the trees still carry their colliders.
+3. **THE TESTS.** `test_parse_check`, `test_room_render_scope`,
+   `test_prop_ground_agreement` pass.
+
+## 2026-12-20 -- T013-SYN-P7WG5: the room stops paying for the hidden world (#325)
+
+Task key: T013-SYN-P7WG5
+
+1. **THE ROOM PAUSES THE GLOBE'S CLIPMAP/PROPS.** `GlobeWorld._update_room_scope_visibility`
+   now sets `clipmap.terrain_on = not in_room` beside
+   `world_root.visible = not in_room`. The hidden root was only a visibility
+   flag: the clipmap kept streaming chunks, building props and the grass band
+   for a planet nobody saw -- the live room's 7+ GB and its `observe` timeouts.
+   `terrain_on` off also turns the walk surface off, which is correct: a
+   room's floor is its own slab.
+2. **THE MEASUREMENT.** `test_room_render_scope` passes (the globe not drawn in
+   the room, the room's slab/shell/boss/horde, the seam law, the AFK return
+   restores the world); `probe_world_perf` still passes; `test_parse_check`
+   and `test_room_afk_damage` pass.
+3. **THE NEXT.** The live re-run of the Gloamwood room (the #325 receipt) on
+   the preview/host, and the web boot / server tick lanes.
+
+## 2026-12-20d -- T015-SYN-CE3C0: Admin Dashboard remaining tabs reviewed at 1280x720
+
+Task key: T015-SYN-CE3C0
+
+1. **THE REMAINING TABS FIT AT 1280x720.** Captured and checked Players,
+   Restrictions, Stats and Settings in the Freebuff preview after the T014
+   toolbar fix. Players shows the Refresh/search toolbar, list and action row;
+   Restrictions shows its report and Unmute All footer; Stats shows the
+   Service Statistics report; Settings shows both section captions and five
+   full-width checkbox rows at the tap floor.
+2. **ONE FIX: THE STATS ACTION HUGS ITS LABEL.** "Refresh Stats" stretched
+   across the whole panel as a wide empty bar while every other tab's action
+   hugged its text. `admin_dashboard.gd` now sets
+   `size_flags_horizontal = Control.SIZE_SHRINK_BEGIN`, so the button sits left
+   aligned like the other tabs. Recaptured and verified.
+3. **TEMP PREVIEW FLAG REVERTED.** The admin toolbar visibility flag used to
+   reach the dashboard from the offline profile was reverted before the final
+   export and is not in the change.
+
+Checks: `test_net_lobby_admin_panel` and `test_admin_catalog` pass.
+Report: [`labs/reports/T015_SYN_CE3C0_ADMIN_TABS_REVIEW.md`](./reports/T015_SYN_CE3C0_ADMIN_TABS_REVIEW.md).
+
+## 2026-12-20 -- T016-SYN-AJR2E: one entity list per tick
+
+Task key: T016-SYN-AJR2E
+
+1. **THE TICK ASKED FOR THE SAME ARRAY THREE TIMES.** `_phase2_world_step`
+   fetched `EntityService.get_all_entities()` for the AI step, and
+   `_decay_effects` / `_regen_entities` each fetched it again. The list is now
+   fetched ONCE and handed to both passes; the default keeps the old behaviour
+   for a direct caller.
+2. **THE MEASUREMENT.** `test_tick_phase2_systems` and
+   `test_tick_n017_cleanup` pass; `test_parse_check` passes.
+3. **THE NEXT.** The content boot wave (the 41.9 s model-record wait) and the
+   pck/wasm bill (12.2 MB pck, 38.8 MB wasm).
+
+## 2026-12-20 -- T017-SYN-R8T4Q: the entity gate is one lookup
+
+Task key: T017-SYN-R8T4Q
+
+1. **THE GATE WALKED THE TABLE TWICE.** `_should_step_entity` used the `in`
+   operator plus a property read for `has_input`, `needs_ai` and
+   `effect_count`; `Entity.get` answers the same question in one lookup, with
+   the declared default for a missing key.
+2. **THE MEASUREMENT.** `test_tick_phase2_systems`, `test_tick_n017_cleanup`
+   and `test_parse_check` pass.
+3. **THE NEXT.** The near prop families (the `PropBody` nodes) and the
+   `A11yService`/the `DataService` hot reads.

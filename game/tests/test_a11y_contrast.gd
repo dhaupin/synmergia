@@ -66,7 +66,7 @@ func _audit_default() -> bool:
 		[c.warning, bg, "warning on background"],
 		[c.text_disabled, bg, "text_disabled on background"],
 		# The CTA pair as rendered by apply_cta_button: near-black text
-		# on the mint fill (ui_styles.gd font_color override).
+		# on the grass-green fill (ui_styles.gd font_color override).
 		[Color(0.05, 0.12, 0.09), c.accent_green, "cta_text on accent_green"],
 	]
 	var ok := _check(pairs, 4.5, "default")

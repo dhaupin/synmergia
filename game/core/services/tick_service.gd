@@ -487,20 +487,21 @@ func _phase2_world_step() -> Dictionary:
 			else:
 				overflow.append({"type": "input", "player_id": player_id, "data": input_data})
 
-	# Step 2: Step mob AI for entities with AI decisions
-	if EntityService:
-		var entities = EntityService.get_all_entities()
-		for entity in entities:
-			if _should_step_entity(entity):
-				var result = _step_entity(entity)
-				if result.has("overflow") and result["overflow"]:
-					overflow.append_array(result["overflow"])
-				entity_count += 1
+	# Step 2: Step mob AI for entities with AI decisions. The entity list is
+	# fetched ONCE per tick and handed to the decay/regen passes: the old code
+	# asked EntityService for the same array three times per tick.
+	var tick_entities: Array = EntityService.get_all_entities() if EntityService else []
+	for entity in tick_entities:
+		if _should_step_entity(entity):
+			var result = _step_entity(entity)
+			if result.has("overflow") and result["overflow"]:
+				overflow.append_array(result["overflow"])
+			entity_count += 1
 
 	# Step 3: Decay effects (buffs, dots, regen)
-	_decay_effects()
+	_decay_effects(tick_entities)
 	# Step 4: Regen (health, mana, stamina)
-	_regen_entities()
+	_regen_entities(tick_entities)
 
 	# Step 5: Pull coordinator HLC events (cross-shard)
 	if ShardManager:
@@ -531,17 +532,11 @@ static func _compare_input_sequence(a: Dictionary, b: Dictionary) -> bool:
 func _should_step_entity(entity) -> bool:
 	if entity == null:
 		return false
-	# Entities with inputs this tick or with AI decisions to make.
-	# Use the `in` operator: entities are Nodes, not Dictionaries, so
-	# Dictionary.has() is invalid on them.
-	if "has_input" in entity and entity.has_input:
-		return true
-	if "needs_ai" in entity and entity.needs_ai:
-		return true
-	# Always step entities with active effects
-	if "effect_count" in entity and entity.effect_count > 0:
-		return true
-	return false
+	# Entity.get is ONE property lookup; the `in` operator plus a read walks
+	# the same table twice. Missing keys answer the declared default.
+	if bool(entity.get("has_input")): return true
+	if bool(entity.get("needs_ai")): return true
+	return int(entity.get("effect_count", 0)) > 0
 
 ## Step a single entity (apply AI, movement, etc.).
 ## Movement/steering runs in EnemyAI's own physics loop; the tick step
@@ -616,13 +611,14 @@ func _phase2_mutate() -> Dictionary:
 ## inactive, or freed out of each entity's status_effects array.
 const StatusEffectScript = preload("res://core/entities/status_effect.gd")
 
-func _decay_effects() -> Dictionary:
+func _decay_effects(entities: Array = []) -> Dictionary:
 	var swept: int = 0
 	var advanced: int = 0
 	if EntityService == null:
 		return {"swept": swept, "advanced": advanced}
 	var dt: float = _tick_interval / 1000.0
-	var entities = EntityService.get_all_entities()
+	if entities.is_empty():
+		entities = EntityService.get_all_entities()
 	for entity in entities:
 		if entity == null or not is_instance_valid(entity):
 			continue
@@ -686,11 +682,12 @@ func _regen_rates(in_combat: bool) -> Dictionary:
 		"stamina_pct": balance.stamina_regen_combat_pct_per_sec if in_combat else balance.stamina_regen_pct_per_sec,
 	}
 
-func _regen_entities() -> void:
+func _regen_entities(entities: Array = []) -> void:
 	if EntityService == null:
 		return
 	var dt: float = _tick_interval / 1000.0
-	var entities = EntityService.get_all_entities()
+	if entities.is_empty():
+		entities = EntityService.get_all_entities()
 	for entity in entities:
 		if entity == null or not is_instance_valid(entity):
 			continue

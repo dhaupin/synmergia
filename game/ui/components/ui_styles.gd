@@ -25,13 +25,13 @@ const COLORS := {
 	"text_disabled": Color(0.55, 0.55, 0.55),
 	"accent": Color(0.6, 0.4, 0.2),
 	"accent_gold": Color(1, 0.8, 0.2),
-	# Synmergia emerald: the primary CTA fill across the flow screens (Start,
-	# Login, Play, Enter World). Deeper and less pastel than the old mint, so
+	# Synmergia grass green: the primary CTA fill across the flow screens (Start,
+	# Login, Play, Enter World). Darker and warmer than the old mint/emerald, so
 	# a green CTA sits beside gold and red as a family instead of reading as
-	# a default template button.
-	"accent_green": Color(0.22, 0.69, 0.48),
-	"accent_green_dark": Color(0.15, 0.50, 0.35),
-	"accent_green_deep": Color(0.09, 0.30, 0.21),
+	# a default template button. The near-black CTA ink still clears WCAG AA.
+	"accent_green": Color(0.32, 0.68, 0.20),
+	"accent_green_dark": Color(0.24, 0.52, 0.14),
+	"accent_green_deep": Color(0.13, 0.29, 0.08),
 	"success": Color(0.2, 0.8, 0.3),
 	"error": Color(1, 0.3, 0.3),
 	"warning": Color(1, 0.8, 0.2),
@@ -955,8 +955,8 @@ static func create_tab_button(text: String, icon: String = "") -> Button:
 	btn.button_pressed = false
 	# A tab that hugs its text reads as one run of words ("Active Complete
 	# Available" was a screenshot bug). The variation pads the text; this
-	# guarantees a stop wide enough to hit.
-	btn.custom_minimum_size.x = 100
+	# guarantees a stop wide enough to hit and tall enough for a finger.
+	btn.custom_minimum_size = Vector2(100, maxf(36.0, tap_floor()))
 	return btn
 
 

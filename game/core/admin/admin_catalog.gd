@@ -34,6 +34,7 @@ var _search_input: LineEdit
 var _item_list: ItemList
 var _spawn_button: Button
 var _quantity_stepper: QuantityStepper
+var _empty_label: Label
 
 ## Current state
 var _current_category: Category = Category.ALL
@@ -90,8 +91,9 @@ func _setup_ui() -> void:
 	add_child(vbox)
 
 	var title := Label.new()
+	title.name = "CatalogTitle"
 	title.text = "Admin Catalog"
-	title.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
+	UIStyles.apply_panel_title(title)
 	vbox.add_child(title)
 
 	_search_input = LineEdit.new()
@@ -134,10 +136,26 @@ func _setup_ui() -> void:
 		"Pick an entry to spawn or manage.", Control.FOCUS_ALL)
 	vbox.add_child(_item_list)
 
+	# An empty filter says so in words instead of drawing a blank hole.
+	_empty_label = Label.new()
+	_empty_label.name = "CatalogEmpty"
+	_empty_label.theme_type_variation = "CaptionLabel"
+	_empty_label.text = "No entries match this filter."
+	_empty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_empty_label.visible = false
+	vbox.add_child(_empty_label)
+
 	var bottom_hbox := HBoxContainer.new()
 	bottom_hbox.name = "CatalogActions"
 	bottom_hbox.custom_minimum_size.y = floor_h
 	bottom_hbox.add_theme_constant_override("separation", UIStyles.space("sm"))
+
+	var qty_label := Label.new()
+	qty_label.name = "SpawnQuantityLabel"
+	qty_label.text = "Qty"
+	qty_label.theme_type_variation = "CaptionLabel"
+	qty_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	bottom_hbox.add_child(qty_label)
 
 	_quantity_stepper = QuantityStepper.new()
 	_quantity_stepper.name = "SpawnQuantity"
@@ -191,6 +209,8 @@ func _refresh_list() -> void:
 			if not matches_name and not matches_id:
 				continue
 		_item_list.add_item("%s [%s]" % [entry.name, entry.id])
+	if _empty_label != null:
+		_empty_label.visible = _item_list.item_count == 0
 
 
 func _get_category_type(category: Category) -> String:

@@ -293,7 +293,7 @@ func _setup_duels_tab() -> void:
 	row.add_child(_duel_zone)
 
 	duels.add_child(_action_button("Send Challenge", "ChallengeButton", "PrimaryButton",
-		_on_challenge_pressed, "Send a duel challenge to that player"))
+		_on_challenge_pressed, "Send a duel challenge to that player", true))
 
 	_duel_status = _status_label("DuelStatus")
 	duels.add_child(_duel_status)
@@ -389,7 +389,7 @@ func _setup_lfg_tab() -> void:
 	level_row.add_child(_lfg_max)
 
 	lfg.add_child(_action_button("Post / Update", "PostButton", "PrimaryButton",
-		_on_post_pressed, "Post or update your group ad"))
+		_on_post_pressed, "Post or update your group ad", true))
 
 	_lfg_status = _status_label("LfgStatus")
 	lfg.add_child(_lfg_status)

@@ -86,7 +86,9 @@ func _make_arrow_btn(label_text: String) -> Button:
 		Control.FOCUS_NONE
 	)
 	btn.theme_type_variation = "GhostButton"
-	btn.custom_minimum_size = Vector2(56, 24)
+	# A tappable chip takes the live finger floor: 24 px drew under the 44 px
+	# tap law on a 1280x720 glass.
+	btn.custom_minimum_size = Vector2(56, maxf(36.0, UIStyles.tap_floor()))
 	btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))

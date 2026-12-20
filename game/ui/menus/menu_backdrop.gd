@@ -24,12 +24,12 @@ func _draw() -> void:
 	var colors: Dictionary = UIStyles.COLORS
 	var top: Color = colors.background_dark
 	var low: Color = (colors.background as Color).lerp(colors.accent_green_deep as Color, 0.22)
-	# Vertical wash: near-black at the top, a cold sea-green breath at the base.
+	# Vertical wash: near-black at the top, a soft green breath at the base.
 	draw_polygon(
 		PackedVector2Array([Vector2(0, 0), Vector2(w, 0), Vector2(w, h), Vector2(0, h)]),
 		PackedColorArray([top, top, low, low])
 	)
-	# Two quiet pools of light: warm gold high on the right, mint low on the left.
+	# Two quiet pools of light: warm gold high on the right, green low on the left.
 	_glow(Vector2(w * 0.80, h * 0.06), maxf(w, h) * 0.58, colors.accent_gold, 0.085)
 	_glow(Vector2(w * 0.10, h * 0.96), maxf(w, h) * 0.64, colors.accent_green, 0.10)
 	# A faint survey grid gives the empty space scale without competing with text.
