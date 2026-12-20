@@ -52,5 +52,11 @@ func _run() -> void:
 	_check("step_returns", res is Dictionary)
 	var per: float = float(dt_us) / float(maxi(ENTITY_N, 1))
 	print("  phase2_world: %.2f ms for %d entities (%.1f us/entity)" % [float(dt_us) / 1000.0, ENTITY_N, per])
+	var sec: Dictionary = tick.get("_phase2_sections")
+	if sec is Dictionary and not sec.is_empty():
+		print("  sections: step %.2f ms | decay %.2f ms | regen %.2f ms" % [
+			float(sec.get("step_us", 0)) / 1000.0,
+			float(sec.get("decay_us", 0)) / 1000.0,
+			float(sec.get("regen_us", 0)) / 1000.0])
 	print("--- RESULTS: %d checks, %d failed ---" % [_checks, _fails])
 	quit(0 if _fails == 0 else 1)

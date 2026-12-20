@@ -143,6 +143,10 @@ var _connected_clients: Array = []
 ## Side queue for overflow work from Phase 2
 var _side_queue: Array = []
 
+## Per-section wall times of the last _phase2_world_step (microseconds), so a
+## probe can say WHICH pass costs the tick instead of only the total.
+var _phase2_sections: Dictionary = {}
+
 ## State command buffer: queues all state tree mutations for atomic application in Phase 2
 ## Commands: {"type": "insert|update|delete|re_root", "path": "...", "entity_id": "...", "state_type": "...", "payload": {...}}
 var _state_command_buffer: Array = []
@@ -491,17 +495,27 @@ func _phase2_world_step() -> Dictionary:
 	# fetched ONCE per tick and handed to the decay/regen passes: the old code
 	# asked EntityService for the same array three times per tick.
 	var tick_entities: Array = EntityService.get_all_entities() if EntityService else []
+	var t_step0: int = Time.get_ticks_usec()
 	for entity in tick_entities:
 		if _should_step_entity(entity):
 			var result = _step_entity(entity)
 			if result.has("overflow") and result["overflow"]:
 				overflow.append_array(result["overflow"])
 			entity_count += 1
+	var t_step1: int = Time.get_ticks_usec()
 
 	# Step 3: Decay effects (buffs, dots, regen)
 	_decay_effects(tick_entities)
+	var t_decay1: int = Time.get_ticks_usec()
 	# Step 4: Regen (health, mana, stamina)
 	_regen_entities(tick_entities)
+	var t_regen1: int = Time.get_ticks_usec()
+	_phase2_sections = {
+		"step_us": t_step1 - t_step0,
+		"decay_us": t_decay1 - t_step1,
+		"regen_us": t_regen1 - t_decay1,
+		"entities": tick_entities.size(),
+	}
 
 	# Step 5: Pull coordinator HLC events (cross-shard)
 	if ShardManager:
@@ -546,9 +560,17 @@ func _step_entity(entity) -> Dictionary:
 	var overflow: Array = []
 	if entity == null or not is_instance_valid(entity) or not entity.is_alive():
 		return {"overflow": overflow}
-	if "_ai" in entity and entity._ai != null and is_instance_valid(entity._ai) \
-			and entity._ai.has_method("_decay_grudges"):
-		entity._ai._decay_grudges()
+	var ai = entity.get("_ai")
+	if ai != null and is_instance_valid(ai):
+		# The capability is a property of the AI class, so resolve it ONCE and
+		# keep it on the node; a per-tick has_method() scans the method table for
+		# every entity in the world.
+		var capable = ai.get_meta("_syn_decay_grudges", null)
+		if capable == null:
+			capable = ai.has_method("_decay_grudges")
+			ai.set_meta("_syn_decay_grudges", capable)
+		if capable:
+			ai._decay_grudges()
 	return {"overflow": overflow}
 
 ## Apply a player input to the game state.

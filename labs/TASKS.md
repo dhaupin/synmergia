@@ -10729,3 +10729,21 @@ Task key: T025-SYN-8MXX1
    host (the tick's own `phase_timings` agree).
 3. **THE NEXT.** The `_step_entity` duck-typed `has_method` per entity is
    the next micro-win; then the A11yService memo if it matters.
+
+## 2026-12-20 -- T026-SYN-NRFS5: phase 2 names its hot pass, and the decay capability is cached
+
+Task key: T026-SYN-NRFS5
+
+1. **THE RECEIPT.** `_phase2_world_step` now records `_phase2_sections`
+   (step/decay/regen, microseconds) and `probe_tick_phase2_profile` prints
+   them. Measured on 400 plain entities: `step 12.14 ms | decay 0.37 ms |
+   regen 1.74 ms` -- the per-entity gate/step pass is the hot spot, not decay.
+2. **THE CACHE.** `_step_entity` resolved `has_method("_decay_grudges")` for
+   every entity every tick; it now resolves once and keeps the answer as a meta
+   on the AI node.
+3. **THE MEASUREMENT.** `test_tick_phase2_systems`, `test_tick_n017_cleanup`,
+   `test_parse_check` and the probe pass. The cache is neutral on plain bodies
+   (they have no AI); the real win is the section receipt that points at the
+   gate pass.
+4. **THE NEXT.** Investigate `_should_step_entity`'s `entity.get` cost
+   (30 us/entity on plain bodies is the surprise).
