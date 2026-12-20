@@ -107,16 +107,20 @@ func _run() -> void:
 		int(got.get("TallGrass", 0)) == 5 and int(got.get("SeedHeads", 0)) == 5)
 	var bh2 := Node3D.new()
 	root.add_child(bh2)
-	layer._build_berry({"family": PropLayer.FAMILY_DETAIL, "kind": PropLayer.KIND_BERRY,
-		"dir": spawn, "h": 5.0, "r_b": 0.4, "h_b": 0.7, "berry_n": 4, "tint": 0.6,
-		"yaw": 0.1}, bh2)
-	layer._build_tallgrass({"family": PropLayer.FAMILY_DETAIL, "kind": PropLayer.KIND_TALLGRASS,
-		"dir": spawn, "h": 5.0, "h_t": 0.8, "n": 3, "tint": 0.5, "yaw": 0.3}, bh2)
-	var berry_node: Node = bh2.get_node_or_null("Berry0")
-	var tall_node: Node = bh2.get_node_or_null("TallGrass1")
-	_check("F2c per-instance builders wrap their parts in Berry<N> / TallGrass<N>",
-		berry_node != null and int(_mmi_counts(berry_node).get("Berries", 0)) == 4
-		and tall_node != null and int(_mmi_counts(tall_node).get("SeedHeads", 0)) == 3)
+	# The per-instance berry/tall-grass builders were a second copy of the batch
+	# law and are gone; a lone detail now paints through the same batch (F2a/F2b
+	# pin the chunk path, this pins the single-detail path).
+	layer._build_detail_batch([
+		{"family": PropLayer.FAMILY_DETAIL, "kind": PropLayer.KIND_BERRY,
+			"dir": spawn, "h": 5.0, "r_b": 0.4, "h_b": 0.7, "berry_n": 4, "tint": 0.6,
+			"yaw": 0.1},
+		{"family": PropLayer.FAMILY_DETAIL, "kind": PropLayer.KIND_TALLGRASS,
+			"dir": spawn, "h": 5.0, "h_t": 0.8, "n": 3, "tint": 0.5, "yaw": 0.3},
+	], bh2)
+	var got2: Dictionary = _mmi_counts(bh2)
+	_check("F2c a lone berry + tall-grass detail paints through the batch law",
+		int(got2.get("BerryBush", 0)) == 1 and int(got2.get("Berries", 0)) == 4
+		and int(got2.get("TallGrass", 0)) == 3 and int(got2.get("SeedHeads", 0)) == 3)
 
 	# --- F3: tree crown variants and species bark paint -------------------
 	var broad: Dictionary = PropLayer.TREE_SHAPE[TerrainGen.TreeSpecies.BROADLEAF]
