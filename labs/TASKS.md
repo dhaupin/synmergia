@@ -10353,3 +10353,36 @@ Receipts + report: `artifacts/look/T005_SYN_JBNXV_*.png`,
    missing input refused, non-PNG refused, input lands on the branch,
    conflicting content refused, staged file seen by the runner, input not
    copied back as artifact). Notebook queue markdown updated.
+
+## 2026-12-20 -- T006-SYN-91QHM: the CI world-test failures and the zone-call-site fix
+
+Task key: T006-SYN-91QHM
+
+1. **THE ZONE-CALL-SITE GATE IS GREEN AGAIN.** The T004 `go_to` added two
+   `get_zone` call sites (`agent_driver.gd:1343/1346`, `_verb_go_to`) that the
+   judgement list did not name, and the minimap's `set_zone_id` judgement went
+   stale when the lookup moved into `_zone_record`. The minimap now uses the
+   static `get_zone` calls; `scripts/zone_call_sites.txt` names
+   `agent_driver _verb_go_to zone_id zone-only` and
+   `minimap _zone_record zone_id display-only`, and the stale
+   `set_zone_id clean` row is gone. `test_zone_call_sites` passes.
+2. **THE REMAINING CI FAILURES ARE THE WORLD ROUND 15 CONTENT.** The #324
+   Godot groups failed on the world, not on T005:
+   - `test_zone_stand_points`: five placeless biome zones
+     (`zone_biome_savanna_totem`, `zone_biome_badlands_arch`,
+     `zone_biome_taiga_stela`, `zone_biome_tundra_cairn`,
+     `zone_biome_jungle_shrine`) author `zone_center = 0`, `bind_point = 0`,
+     `spawn_points = []`;
+   - `test_horde_configs`: "boss XP landed on the player";
+   - `test_sundered_sea_swim`: "re-streaming a bed keeps the same nodes";
+   - `probe_world_perf`: P2 built 0 chunks, P5 0 MultiMesh batches.
+   These belong to the terrain/biomes lane (the five zones, the horde config,
+   the sea bed) and the performance lane (the world probe); issues are filed
+   for the `cairn` branch.
+3. **THE CI STATE.** `Task Keys`, `Docs Link Gate`, `Web Lockfile Guard`,
+   `Web PCK & Validation CI`, `Docs` and `Sync staging to main` are green; the
+   Godot groups are the only reds. `probe_world_perf` should not be a CI
+   `--all` gate; it belongs to the perf lane.
+4. **THE FIXES ARE ON `cairn`.** The `minimap.gd` static calls and the
+   `zone_call_sites.txt` rows are the code fix; the world content and the perf
+   probe are filed for the other lanes.
