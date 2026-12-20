@@ -301,12 +301,12 @@ def main():
                     drift.append("%s/%s (missing)" % (group, path.name))
                     continue
                 tmp = path.with_name(path.name + ".tmp")
-                write_png(tmp, SIZE, SIZE, render(shape))
+                write_png(tmp, SIZE, SIZE, render(shape), adaptive=True)
                 if tmp.read_bytes() != path.read_bytes():
                     drift.append("%s/%s (bytes differ)" % (group, path.name))
                 tmp.unlink()
             else:
-                write_png(path, SIZE, SIZE, render(shape))
+                write_png(path, SIZE, SIZE, render(shape), adaptive=True)
                 wrote += 1
                 print("wrote %s" % path.relative_to(GAME.parent))
     if CHECK:

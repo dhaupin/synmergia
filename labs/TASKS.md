@@ -11221,3 +11221,12 @@ Task key: T045-SYN-G8HSN
    whichever is smallest, and leaves the original untouched when neither wins.
 3. Re-run: pack stays 5.7 MB (no growth); 5 files shrank (slime 59.0->56.2 KB,
    dummy 29.8->28.7 KB, 3 markers ~0.7 KB each) -- the safe wins, nothing lost.
+
+## 2026-12-20 -- T046-SYN-XP6CA: village, detail and icon tiles adopt the adaptive filter
+
+Task key: T046-SYN-XP6CA
+
+1. The village (8 tiles), the shared terrain detail normal, the HUD icons and the
+   item icons still wrote PNG filter 0. They now pass `adaptive=True` to the one
+   writer: village 572K -> 476K (-96K), detail normal 120K, same pixels.
+2. `--check` green on village + terrain detail.

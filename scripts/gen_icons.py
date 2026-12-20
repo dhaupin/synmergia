@@ -414,7 +414,7 @@ def make_icon(path_str: str):
                         255,
                     )
                 )
-    write_png(GAME / rel, SIZE, SIZE, px)
+    write_png(GAME / rel, SIZE, SIZE, px, adaptive=True)
     return rel
 
 
