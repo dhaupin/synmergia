@@ -10625,3 +10625,18 @@ Task key: T018-SYN-F73G9
 2. **THE MEASUREMENT.** `test_room_render_scope` and `test_parse_check` pass.
 3. **THE NEXT.** The `A11yService`/`DataService` hot reads and the
    `PropLayer` grass-band budget.
+
+## 2026-12-20 -- T019-SYN-N7FDR: the parse gate loads the declared autoloads first (#338)
+
+Task key: T019-SYN-N7FDR
+
+1. **THE GATE DEPENDED ON DIRECTORY ORDER.** `test_parse_check` walks every
+   .gd and reloads it; in `--script` mode the autoload nodes are not mounted,
+   so a bare `PlayerConfig`/`DataService`/`GameLog` reference in a
+   late-compiled file answers "identifier not found" even though the game
+   runs. `_load_autoloads()` now loads every declared `autoload/*` script
+   before the walk, giving the parser the globals the real boot has.
+2. **THE MEASUREMENT.** `test_parse_check` passes; a new call site in a
+   late-compiled file no longer false-reds on a bare autoload identifier.
+3. **THE NEXT.** The grass-carpet cache and the HUD settings door can be
+   re-landed; then the `phase2_world` populated-boot profile.
