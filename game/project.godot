@@ -266,3 +266,9 @@ planet_radius=20000.0
 ; Read once by SignService.apply_sky_phase_pin(); 0 dawn, 0.25 noon,
 ; 0.5 dusk, 0.75 midnight. Ships as -1; flip it in a QA export.
 world/sky_phase=-1.0
+
+[importer_defaults]
+
+wav={
+"compress/mode": 2
+}

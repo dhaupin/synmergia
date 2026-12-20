@@ -11177,3 +11177,47 @@ Task key: T041-SYN-Y746E
    pass. The other five generators keep filter 0 (opt-in).
 4. **NEXT.** The remaining 6.7 MB needs either 512->256 (a quality dial, the
    terrain lane's call) or R2 streaming (#336 option 2).
+
+## 2026-12-20 -- T042-SYN-62WAD: the stone grain pair shrinks lossless too
+
+Task key: T042-SYN-62WAD
+
+1. The stone grain pair (stone_grain.png + stone_grain_n.png) wrote PNG filter 0;
+   `gen_stone_grain.py` now passes `adaptive=True`. 212K -> 180K, same pixels.
+2. `gen_icons.py` keeps the shared `write_png` where the adaptive filter lives;
+   its own icon call is unchanged (icons regenerate via --mint, not per run).
+
+## 2026-12-20 -- T043-SYN-YH1HJ: the audio imports as QOA by default
+
+Task key: T043-SYN-YH1HJ
+
+1. The 10 WAVs import QOA (compress/mode=2), but `*.import` is gitignored, so CI
+   re-imported them at the default PCM (~3.1 MB in the pack). Added
+   `[importer_defaults]` wav.compress/mode=2 to `project.godot`.
+2. Imported samples total 656 KB (QOA) vs the 3.1 MB source; the deployed pack
+   now carries the QOA, a ~2.4 MB cut.
+
+## 2026-12-20 -- T044-SYN-JFSJK: the terrain tiles get an R2 serving path (#342, serving half)
+
+Task key: T044-SYN-JFSJK
+
+1. New `functions/game/terrain.js`: streams `terrain/<tile>.png` from R2
+   (`R2_GAME_WASM`) by `?tile=<slot>` / `<slot>_n`, rate-gated, with the
+   bundled-copy fallback; the tile name is validated against the 8 slots so
+   the R2 key cannot escape the prefix.
+2. `web-ci.yml` uploads the 14 tiles + detail normal to
+   `synmergia-client/terrain/` on push to main, beside the pck/wasm puts.
+3. The CLIENT half (the clipmap's async skin load) is the terrain lane's
+   renderer, so it stays in #342 -- this half is self-contained and safe.
+
+## 2026-12-20 -- T045-SYN-G8HSN: compress_models.sh gets a size guard
+
+Task key: T045-SYN-G8HSN
+
+1. A blind `--all` run grew the pack 5.7 MB -> 7.3 MB: `--texture-compress webp`
+   re-encodes the small, already-optimized gear textures LARGER, and the
+   lossless weld finds nothing to cut on them.
+2. `compress_one` now runs a lossless pass AND a lossless+webp pass, keeps
+   whichever is smallest, and leaves the original untouched when neither wins.
+3. Re-run: pack stays 5.7 MB (no growth); 5 files shrank (slime 59.0->56.2 KB,
+   dummy 29.8->28.7 KB, 3 markers ~0.7 KB each) -- the safe wins, nothing lost.
