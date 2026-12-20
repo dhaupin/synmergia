@@ -168,6 +168,30 @@ func _initialize() -> void:
 	_ok("a vault that does not exist is no_vault",
 		str(_vault.last_gold_refusal) == "no_vault", "'%s'" % str(_vault.last_gold_refusal))
 
+	# 9. A guild saved before guild vaults were created with the guild has no
+	#    vault row. The Bank's Guild tab must still open the empty vault, not
+	#    "No vault is open on this tab": the vault is built on first use from
+	#    the guild's own leader, and the guildmaster can deposit into it.
+	var gs = root.get_node_or_null("GuildService")
+	_ok("GuildService autoload present", gs != null)
+	if gs != null and gs.has_method("create_guild"):
+		var leader := "eco_vault_gm"
+		var gid: String = str(gs.create_guild("Eco Vault Probe", "EVP", leader))
+		_ok("the probe guild is created", not gid.is_empty(), gid)
+		if not gid.is_empty():
+			# Simulate a legacy row: the guild exists, its vault row does not.
+			var live: Dictionary = _vault._guild_vaults
+			live.erase(gid)
+			var opened: Dictionary = _vault.open_vault(leader, 1)
+			_ok("a legacy guild opens an empty vault on first use", not opened.is_empty(),
+				"size=%s" % str(opened.get("size", 0)))
+			var want_size: int = int(record.base_size(1)) if record != null else -1
+			_ok("and the vault has the authored guild size",
+				want_size > 0 and int(opened.get("size", 0)) == want_size,
+				"%d vs %d" % [int(opened.get("size", 0)), want_size])
+			_ok("the guildmaster can deposit into the repaired vault",
+				bool(_vault.call("_can_deposit", leader, 1)))
+
 	_finish()
 
 

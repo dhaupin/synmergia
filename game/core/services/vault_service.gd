@@ -185,9 +185,7 @@ func open_vault(player_id: String, vault_type: VaultType) -> Dictionary:
 
 		VaultType.GUILD:
 			var guild_id := _get_player_guild_id(player_id)
-			if guild_id.is_empty():
-				return {}
-			if not _guild_vaults.has(guild_id):
+			if not _ensure_guild_vault(guild_id):
 				return {}
 			return _guild_vaults[guild_id].duplicate(true)
 
@@ -397,7 +395,7 @@ func set_member_permission(guild_id: String, manager_id: String, member_id: Stri
 	return true
 
 func _has_guild_permission(guild_id: String, member_id: String, permission: int) -> bool:
-	if not _guild_vaults.has(guild_id):
+	if not _ensure_guild_vault(guild_id):
 		return false
 
 	var perms: int = _guild_vaults[guild_id].permissions.get(member_id, 0)
@@ -520,6 +518,8 @@ func _get_vault(player_id: String, vault_type: VaultType) -> Dictionary:
 			return _personal_vaults.get(player_id, {})
 		VaultType.GUILD:
 			var guild_id := _get_player_guild_id(player_id)
+			if not _ensure_guild_vault(guild_id):
+				return {}
 			return _guild_vaults.get(guild_id, {})
 		VaultType.ACCOUNT:
 			var account_id := _get_player_account_id(player_id)
@@ -637,6 +637,35 @@ func _get_player_guild_id(player_id: String) -> String:
 	if gs != null and gs.has_method("get_player_guild"):
 		var guild: Dictionary = gs.get_player_guild(player_id)
 		return str(guild.get("id", ""))
+	return ""
+
+## A guild saved before guild vaults were created with the guild has no vault
+## row. Build the empty vault on first use from the guild's own leader, so the
+## Bank's Guild tab opens it instead of "No vault is open on this tab".
+func _ensure_guild_vault(guild_id: String) -> bool:
+	if guild_id.is_empty():
+		return false
+	if _guild_vaults.has(guild_id):
+		return true
+	var founder_id := _get_guild_leader_id(guild_id)
+	if founder_id.is_empty():
+		return false
+	init_guild_vault(guild_id, founder_id)
+	return _guild_vaults.has(guild_id)
+
+func _get_guild_leader_id(guild_id: String) -> String:
+	var gs = _sibling("GuildService")
+	if gs == null or not gs.has_method("get_guild"):
+		return ""
+	var guild: Dictionary = gs.get_guild(guild_id)
+	if guild.is_empty():
+		return ""
+	var leader_id := str(guild.get("leader_id", ""))
+	if not leader_id.is_empty():
+		return leader_id
+	var members = guild.get("members", [])
+	if members is Array and not members.is_empty() and members[0] is Dictionary:
+		return str((members[0] as Dictionary).get("id", ""))
 	return ""
 
 func _get_player_account_id(player_id: String) -> String:

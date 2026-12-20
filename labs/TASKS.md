@@ -10831,3 +10831,22 @@ Checks: `test_parse_check`, `test_world_map_panel` (43), `test_world_map`
 `test_party_panel` (42), `test_crafting_trade_pass13` (67) and
 `test_economy_vault_refusal` (28) pass.
 Report: [`labs/reports/T030_SYN_0962Y_AAA_UI_PASS.md`](./reports/T030_SYN_0962Y_AAA_UI_PASS.md).
+
+## 2026-12-20 -- T031-SYN-JQQZA: Bank opens the guild vault for guilds saved before the fix
+
+Task key: T031-SYN-JQQZA
+
+1. **LEGACY GUILD VAULT.** A guild saved before `create_guild` created a
+   vault had no vault row, so the Bank's Guild tab showed "No vault is open
+   on this tab." `VaultService._ensure_guild_vault` now builds the empty
+   vault on first use from the guild's own leader, in `open_vault`,
+   `_get_vault` and `_has_guild_permission`. A new guild and a legacy guild
+   open the same empty vault.
+2. **TEST.** `test_economy_vault_refusal` section 9 creates a guild, removes
+   its vault row, then checks that `open_vault` returns the 200-slot vault
+   and the guildmaster can deposit.
+
+Checks: `test_economy_vault_refusal` (33), `test_bank_pane` (36),
+`test_vault_balance`, `test_crafting_trade_pass13` (67) and
+`test_parse_check` pass.
+Report: [`labs/reports/T031_SYN_JQQZA_GUILD_VAULT_LEGACY.md`](./reports/T031_SYN_JQQZA_GUILD_VAULT_LEGACY.md).
