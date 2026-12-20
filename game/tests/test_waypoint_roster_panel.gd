@@ -425,8 +425,11 @@ func _test_roster_panel() -> void:
 		status.text if status != null else "<none>")
 	var hint := panel.find_child("Hint", true, false) as Label
 	_check(hint != null and String(hint.theme_type_variation) == "CaptionLabel"
-			and hint.text_overrun_behavior == TextServer.OVERRUN_TRIM_ELLIPSIS,
-		"the hint is a one-line CaptionLabel with an ellipsis",
+			and hint.text.contains("\n")
+			and hint.text_overrun_behavior == TextServer.OVERRUN_NO_TRIMMING
+			and not hint.clip_text
+			and hint.tooltip_text == hint.text.replace("\n", " "),
+		"the hint shows two authored CaptionLabel lines in full, with one tooltip sentence",
 		hint.text if hint != null else "<none>")
 
 	var scroll := panel.find_child("RowsScroll", true, false) as ScrollContainer

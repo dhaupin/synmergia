@@ -10962,3 +10962,25 @@ Task key: T036-SYN-2R8BC
 Checks: `test_parse_check`, `test_prop_flora_round12` (34),
 `test_prop_flora_aaa`, `test_prop_ground_agreement`, `probe_prop_layer`,
 `probe_world_perf` pass.
+
+## 2026-12-20 -- T037-SYN-CEF1Q: AAA UX pass for Trade, Lobby, Session, Mounts, Market, Agent Roster and Report Player at 1280x720
+
+Task key: T037-SYN-CEF1Q
+
+1. **TRADE.** Re-checked after the offer-strip floor fix: `+ Item` and
+   `+ Gold` stand at 44 px beside Accept and Cancel.
+2. **AGENT ROSTER.** The bottom hint now shows two authored caption lines in
+   full (the tooltip keeps the one-line sentence) instead of an ellipsised
+   cut-off.
+3. **REPORT PLAYER.** The six type stops are a compact two-column grid, so the
+   first view shows all six types, the player name field and the top of the
+   description box.
+4. **SESSION LOBBY.** The empty seat area is the shared centred card, the
+   blank scroll hides until a seat exists, and the duplicate "Session: offline"
+   row is gone.
+
+Checks: `test_parse_check`, `test_shop_report_panel` (68),
+`test_waypoint_roster_panel` (120), `test_net_lobby` (39) and
+`test_net_lobby_admin_panel` (146) pass. Captures are in the untracked
+`artifacts/ui_pass_round126/`.
+Report: [`labs/reports/T037_SYN_CEF1Q_AAA_UI_PASS.md`](./reports/T037_SYN_CEF1Q_AAA_UI_PASS.md).

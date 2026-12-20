@@ -282,6 +282,8 @@ func _leg_report_1280() -> void:
 
 	var type_box := _find(dlg, "TypeOptions") as Control
 	_check(type_box != null, "the type picker is a clean selectable group, not a dropdown")
+	_check(type_box is GridContainer and (type_box as GridContainer).columns == 2,
+		"the type picker is a compact two-column grid (stops stay on screen above the fields)")
 	var types: Array = ReportKind.types()
 	var stops: Array = []
 	if type_box != null:
