@@ -8,10 +8,12 @@ Slots (AAA terrain skin pass, labs/prd-terrain-aaa.md sec 3.2):
   sand    warped ripple bands, gold/dark specks
   litter  forest floor: needles, leaf dabs, moss patches
   scree   gravel and small stones with shadowed bases and lit crowns
-  snow    soft blue drifts, sparkles, blue dimples
+  snow    wind-drift ridges, cool blue hollows, ice glints and dimples
 
 Every albedo tile is 512 px RGBA: RGB is the colour (each tile keeps its
-shipped mean so the fog, palette and skin blend stay close), alpha is the
+shipped mean so the fog, palette and skin blend stay close; snow carries a
+darker, cooler albedo around 0.76-0.87 so sunlit fields shade into blue
+hollows instead of clipping to flat white), alpha is the
 layer's height map 0..1 for height-aware blending in terrain_splat.
 Each tile also mints `<slot>_n.png`: a tangent-space normal map derived
 from that height field (wrapping Sobel), for the HIGH-tier layer normals.
@@ -399,25 +401,38 @@ def make_scree():
 
 
 def make_snow():
+	"""Snowfield: sunlit drift ridges over cool, blue-shadowed hollows."""
 	rng = random.Random(5505)
-	mean = (227.0, 232.0, 237.0)
+	# Shaded snow albedo (NOT paper white): the shader multiplies by the biome
+	# tint, macro tone and sun, so a 0.9+ tile clipped every ridge to one sheet.
+	mean = (196.0, 207.0, 222.0)
 	drift = fbm(rng, [(4, 1.0), (11, 0.8), (30, 0.55)])
+	ripple = fbm(rng, [(18, 1.0), (42, 0.65)])
 	fine = fbm(rng, [(64, 1.0)])
 	px = []
 	hgt = []
 	for i in range(N):
 		d = (drift[i] - 0.5) * 2.0
-		t = 1.0 + d * 0.055 + (fine[i] - 0.5) * 0.05
-		sh = max(0.0, -d)
-		px.append((mean[0] * t - sh * 20.0, mean[1] * t - sh * 10.0, mean[2] * t + sh * 4.0))
-		hgt.append(max(0.0, min(1.0, 0.45 + d * 0.35 + (fine[i] - 0.5) * 0.2)))
-	speckle(px, rng, 1700, [(255, 255, 255)], 0.5, 0.9)
-	speckle(px, rng, 1000, [(176, 196, 226)], 0.15, 0.35)
-	for _ in range(420):
+		r = (ripple[i] - 0.5) * 2.0
+		# Wind-scoured troughs (cool blue) against wind-packed crests (warm).
+		hollow = max(0.0, -d * 0.75 - r * 0.45)
+		crest = max(0.0, d * 0.65 + r * 0.35)
+		t = 1.0 + d * 0.085 + r * 0.055 + (fine[i] - 0.5) * 0.045
+		rr = mean[0] * t + crest * 14.0 - hollow * 36.0
+		gg = mean[1] * t + crest * 11.0 - hollow * 22.0
+		bb = mean[2] * t + crest * 5.0 + hollow * 2.0
+		px.append((rr, gg, bb))
+		hgt.append(max(0.0, min(1.0, 0.46 + d * 0.34 + r * 0.22 + (fine[i] - 0.5) * 0.16)))
+	# Ice crystals glint on the crests; blue dimples sit in the hollows.
+	speckle(px, rng, 1400, [(240, 242, 246)], 0.35, 0.75)
+	speckle(px, rng, 1400, [(142, 164, 200)], 0.2, 0.45)
+	for _ in range(520):
 		cx = rng.uniform(0.0, SIZE)
 		cy = rng.uniform(0.0, SIZE)
-		r = rng.uniform(1.2, 3.2)
-		hblob(hgt, cx, cy, r, 0.95, 0.5)
+		r = rng.uniform(1.2, 3.4)
+		blob(px, cx, cy, r, (136, 158, 196), 0.35)
+		blob(px, cx - r * 0.35, cy - r * 0.35, r * 0.55, (232, 236, 244), 0.25)
+		hblob(hgt, cx, cy, r, 0.16, 0.55)
 	return px, hgt
 
 
@@ -429,7 +444,7 @@ TILES = {
 	"sand": (make_sand, 3.2),
 	"litter": (make_litter, 4.2),
 	"scree": (make_scree, 8.0),
-	"snow": (make_snow, 2.2),
+	"snow": (make_snow, 4.0),
 }
 
 

@@ -53,10 +53,35 @@ func _init() -> void:
 		var nrm: Texture2D = load(tex_dir + t + "_n.png")
 		_check("skin '%s_n' normal map loads at 512px" % t, nrm != null and nrm.get_size() == Vector2(512, 512))
 	var shader_src := FileAccess.open("res://data/shaders/terrain_splat.gdshader", FileAccess.READ).get_as_text()
-	for t in ["tex_grass", "tex_dirt", "tex_rock", "tex_sand", "tex_litter", "tex_scree", "tex_snow"]:
-		_check("shader samples '%s'" % t, shader_src.contains(t))
-	for t in ["tex_grass_n", "tex_dirt_n", "tex_rock_n", "tex_sand_n", "tex_litter_n", "tex_scree_n", "tex_snow_n"]:
-		_check("shader reads layer normal '%s'" % t, shader_src.contains(t))
+	# WEBGL2 / GLES3 TEXTURE-UNIT LAW: Compatibility reserves 9 of WebGL2's 16
+	# texture units for the scene, leaving 7 custom units. The seven albedo
+	# layers and seven layer normals ride two Texture2DArrays, so the shader
+	# spends 3 sampler units total (2 arrays + detail normal). A regression to
+	# 15 separate sampler2D uniforms links on desktop Vulkan and draws the web
+	# ground as a flat white fallback, so the unit budget is pinned here.
+	_check("shader packs albedo layers into one Texture2DArray",
+		shader_src.contains("uniform sampler2DArray tex_layers"))
+	_check("shader packs layer normals into one Texture2DArray",
+		shader_src.contains("uniform sampler2DArray tex_layers_n"))
+	var layer_consts: Array = [["grass", "L_GRASS"], ["dirt", "L_DIRT"], ["rock", "L_ROCK"],
+		["sand", "L_SAND"], ["litter", "L_LITTER"], ["scree", "L_SCREE"], ["snow", "L_SNOW"]]
+	for pair in layer_consts:
+		var slot_name: String = str(pair[0])
+		var const_name: String = str(pair[1])
+		_check("shader declares layer '%s' as %s" % [slot_name, const_name],
+			shader_src.contains("const float %s" % const_name))
+		_check("shader samples layer '%s' from tex_layers / tex_layers_n" % slot_name,
+			shader_src.contains("tex_layers, %s" % const_name)
+			and (shader_src.contains("vec3(luv, %s)" % const_name)
+				or shader_src.contains("vec3(luv * 0.5, %s)" % const_name)))
+	var sampler_decls: int = 0
+	for line in shader_src.split("\n"):
+		if line.strip_edges().begins_with("uniform sampler"):
+			sampler_decls += 1
+	_check("shader sampler units <= 7 (WebGL2 Compatibility budget), declared %d" % sampler_decls,
+		sampler_decls <= 7)
+	_check("clipmap builds the layer arrays (tex_layers, tex_layers_n) from the seven tiles",
+		src.contains("_bind_skin_array(\"tex_layers\"") and src.contains("_bind_skin_array(\"tex_layers_n\""))
 	_check("shader does not re-decide biomes (weights only from COLOR/UV/UV2/CUSTOM0)",
 		shader_src.contains("vec4 w = COLOR;") and shader_src.contains("UV2.x") and shader_src.contains("UV2.y")
 		and shader_src.contains("vec2 w2 = clamp(UV, 0.0, 1.0);") and shader_src.contains("v_tint = CUSTOM0;"))
@@ -126,7 +151,7 @@ func _init() -> void:
 	_check("shader: parses and exposes the AAA skin uniforms",
 		uniform_names.has("u_layer_normals") and uniform_names.has("u_biome_tint")
 		and uniform_names.has("u_wet_darken") and uniform_names.has("u_height_blend")
-		and uniform_names.has("tex_litter") and uniform_names.has("tex_scree"))
+		and uniform_names.has("tex_layers") and uniform_names.has("tex_layers_n"))
 	_check("clipmap: binds the AAA layer textures (litter, scree, layer normals)",
 		src.contains('"litter"') and src.contains('"scree"') and src.contains('"_n"'))
 	_check("clipmap: binds the skin tier uniforms (u_layer_normals, u_biome_tint)",
@@ -147,7 +172,7 @@ func _init() -> void:
 		and shader_src.contains("ROT_ROCK, vec2("))
 	_check("shader: rock walls ride the anti-tiling break too (no raw wall sample)",
 		not shader_src.contains("mix(texture(tex, wall_a / u_tile_meters), texture(tex, wall_b / u_tile_meters)")
-		and shader_src.contains("vec4 _tri(sampler2D tex, vec2 ground, vec2 wall_a, vec2 wall_b, float wall_mix, float oxy, mat2 rot, vec2 off, float scale_mul, float wphase)"))
+		and shader_src.contains("vec4 _tri(sampler2DArray tex, float layer, vec2 ground, vec2 wall_a, vec2 wall_b, float wall_mix, float oxy, mat2 rot, vec2 off, float scale_mul, float wphase)"))
 	_check("shader: macro weight is a near-constant weight, not a noisy base/wide switch",
 		shader_src.contains("float wmix = clamp(u_macro_mix * (0.82 + 0.2 * wphase), 0.0, 0.85);")
 		and not shader_src.contains("_layer_phase"))

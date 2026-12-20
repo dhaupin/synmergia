@@ -793,30 +793,36 @@ func _skin_material() -> ShaderMaterial:
 	# THE TEXTURE BINDING: the shader samples the ground tiles and NOTHING
 	# ever bound them, so every terrain vertex fell back to the unbound-
 	# sampler white -- the ground read as a pale sheet with the shape of a
-	# landscape. The tiles ship in data/textures/terrain/; a missing one
-	# keeps its own slot unbound (that slot reads pale) instead of failing
-	# the boot. Slots: grass, dirt, rock, sand, litter, scree, snow (the
-	# extra two exist only when the shader declares them).
-	var slots: Array = ["grass", "dirt", "rock", "sand", "snow"]
-	for extra in ["litter", "scree"]:
-		if _shader_has_uniform("tex_%s" % extra):
-			slots.append(extra)
-	for slot in slots:
-		_bind_skin_texture("tex_%s" % slot, "res://data/textures/terrain/%s.png" % slot)
+	# landscape. The tiles ship in data/textures/terrain/.
+	#
+	# WEBGL2 / GLES3 TEXTURE-UNIT LAW: the Compatibility renderer reserves
+	# 9 of WebGL2's 16 texture units for the scene (shadow atlas, lightmap,
+	# reflection probes, screen/depth), leaving SEVEN custom units. The old
+	# 15-sampler layout (7 albedo + 7 normals + detail) failed to link on
+	# the web client and the ground drew as a flat white fallback. The shader
+	# now takes one albedo Texture2DArray (7 layers) and one normal
+	# Texture2DArray (7 layers) plus the shared detail normal: 3 units.
+	# Layer order must match the L_* constants in terrain_splat.gdshader.
+	var layer_slots: Array = ["grass", "dirt", "rock", "sand", "litter", "scree", "snow"]
+	if _shader_has_uniform("tex_layers"):
+		_bind_skin_array("tex_layers", layer_slots, false)
+		if _shader_has_uniform("tex_layers_n"):
+			_bind_skin_array("tex_layers_n", layer_slots, true)
+	else:
+		# Legacy per-slot shaders (a custom skin shader that still declares
+		# tex_<slot>): bind each tile directly.
+		for slot in layer_slots:
+			_bind_skin_texture("tex_%s" % slot, "res://data/textures/terrain/%s.png" % slot)
+		for slot in layer_slots:
+			for cand in ["tex_%s_n" % slot, "tex_%s_normal" % slot, "n_%s" % slot]:
+				if _shader_has_uniform(cand):
+					_bind_skin_texture(cand, "res://data/textures/terrain/%s%s.png" % [slot, "_n"])
+					break
 	# THE DETAIL NORMAL: the near-field relief tile (pebbles, grit, strata
 	# ripples) sampled on the ground plane. Same runtime mip-chain rule as
 	# the skins; a missing tile keeps the slot unbound (the shader's
 	# u_detail_normal stays 0 on LOW, so nothing reads it).
 	_bind_skin_texture("tex_detail_n", "res://data/textures/terrain/detail_n.png")
-	# LAYER NORMAL MAPS (HIGH tier): one normal tile per ground slot. The
-	# uniform name is whatever the shader declares (tex_<slot>_n or
-	# tex_<slot>_normal), so a shader rename keeps binding instead of
-	# silently going flat.
-	for slot in slots:
-		for cand in ["tex_%s_n" % slot, "tex_%s_normal" % slot, "n_%s" % slot]:
-			if _shader_has_uniform(cand):
-				_bind_skin_texture(cand, "res://data/textures/terrain/%s%s.png" % [slot, "_n"])
-				break
 	# THE DETAIL RELIEF strength rides the quality tier: the ground's surface
 	# bump costs two derivatives per fragment, so LOW turns it off and the
 	# higher tiers buy real light response on every pebble and tuft.
@@ -891,6 +897,39 @@ func _shader_has_uniform(uname: String) -> bool:
 		for u in _skin_mat.shader.get_shader_uniform_list():
 			_skin_uniforms[str(u["name"])] = true
 	return _skin_uniforms.has(uname)
+
+
+## Bind all seven ground layers as one Texture2DArray so the shader spends
+## a single texture unit on albedo and one on normals (the Compatibility
+## renderer leaves only 7 custom units; 15 separate samplers broke web).
+## Every layer is decoded to RGBA8 with a runtime mip chain; a missing tile
+## leaves the uniform unbound instead of failing the boot.
+func _bind_skin_array(uname: String, slots: Array, normal_map: bool) -> void:
+	if not _shader_has_uniform(uname):
+		return
+	var images: Array[Image] = []
+	for slot in slots:
+		var path := "res://data/textures/terrain/%s%s.png" % [slot, "_n" if normal_map else ""]
+		if not ResourceLoader.exists(path):
+			return
+		var tex: Texture2D = load(path)
+		if tex == null:
+			return
+		var img: Image = tex.get_image()
+		if img == null or img.is_empty():
+			return
+		if img.is_compressed() and img.decompress() != OK:
+			return
+		img.convert(Image.FORMAT_RGBA8)
+		if not img.has_mipmaps():
+			img.generate_mipmaps()
+		images.append(img)
+	if images.size() != slots.size():
+		return
+	var arr := Texture2DArray.new()
+	if arr.create_from_images(images) != OK:
+		return
+	_skin_mat.set_shader_parameter(uname, arr)
 
 
 ## Bind one terrain tile to the skin material under `uname` (mip chain

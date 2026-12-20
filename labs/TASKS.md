@@ -11019,3 +11019,28 @@ Task key: T039-SYN-W664Z
 3. **THE GUARD.** `test_a11y_surface_rows` and `test_entity_autoload` pass;
    smoke 19/0.
 
+## 2026-12-20d -- T009-SYN-ABE6A: AAA polish (facing, WebGL2 terrain, snow, markers)
+
+Task key: T009-SYN-ABE6A
+
+1. **GUARDS WALKED BACKWARDS.** `Enemy._face_travel` passed `-fwd` to `SeatLaw.face` (which
+   points the node's `-Z`, the visual forward after the `ModelRoot` PI yaw, along `face_dir`);
+   it now passes `fwd`. `Enemy._stand_at_rest` passed `basis.z` and flipped resting bodies 180
+   degrees; it now passes `-global_transform.basis.z`. New `test_enemy_facing.gd` (registered in
+   `[world]`) pins walking headings, rest heading and the mounted guard's visual forward.
+2. **WEB GROUND WAS WHITE.** `terrain_splat.gdshader` declared 15 `sampler2D` uniforms; the
+   Compatibility/WebGL2 scene shader reserves 9 of WebGL2's 16 texture units for the scene,
+   leaving only 7 custom units, so the web material failed to link and the ground fell back to
+   a flat pale sheet. The seven albedo layers and seven normal maps now ride two
+   `Texture2DArray`s plus the shared detail normal (3 sampler units); `globe_clipmap.gd` builds
+   the arrays at runtime and `test_terrain_splat_skin.gd` pins the <= 7 sampler budget. Freebuff
+   preview now draws textured green ground.
+3. **SNOW WHITEOUT + GROUND SKIN.** `gen_terrain_skins.py` mints a shaded cool snowfield
+   (mean 192/204/221) with drift crests, blue hollows and glints; the shader shades snow by
+   drift/height, thins it on steep faces, breaks up the snowline and lights snow normals on HIGH.
+4. **SPAWN MARKERS.** `gen_marker_models.gd` rebuilds Ancient Door, Moon Gate and Concord Stone
+   with carved runes, frames, friezes, cornices and moss inside the original bounds; their
+   entity albedos are darkened to weathered stone (colliders, seats and interaction unchanged).
+
+Checks: `gen_terrain_skins.py --check` pass; 13 focused Godot tests pass; `task_ids.py check`
+pass. Report: [`labs/reports/T009_SYN_ABE6A_AAA_POLISH.md`](./reports/T009_SYN_ABE6A_AAA_POLISH.md).
