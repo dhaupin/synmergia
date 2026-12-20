@@ -341,6 +341,9 @@ func _create_stats_tab() -> void:
 	# Refresh button
 	var refresh_btn := _action_button("Refresh Stats", "GhostButton", "Run the stats report in the shell")
 	refresh_btn.name = "RefreshStats"
+	# A page action hugs its label like the other tabs' buttons; only the
+	# report above fills the page.
+	refresh_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	refresh_btn.pressed.connect(func(): _shell.execute("stats", _admin_id))
 	tab.add_child(refresh_btn)
 

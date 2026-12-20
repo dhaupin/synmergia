@@ -10564,3 +10564,25 @@ Task key: T013-SYN-P7WG5
    and `test_room_afk_damage` pass.
 3. **THE NEXT.** The live re-run of the Gloamwood room (the #325 receipt) on
    the preview/host, and the web boot / server tick lanes.
+
+## 2026-12-20d -- T015-SYN-CE3C0: Admin Dashboard remaining tabs reviewed at 1280x720
+
+Task key: T015-SYN-CE3C0
+
+1. **THE REMAINING TABS FIT AT 1280x720.** Captured and checked Players,
+   Restrictions, Stats and Settings in the Freebuff preview after the T014
+   toolbar fix. Players shows the Refresh/search toolbar, list and action row;
+   Restrictions shows its report and Unmute All footer; Stats shows the
+   Service Statistics report; Settings shows both section captions and five
+   full-width checkbox rows at the tap floor.
+2. **ONE FIX: THE STATS ACTION HUGS ITS LABEL.** "Refresh Stats" stretched
+   across the whole panel as a wide empty bar while every other tab's action
+   hugged its text. `admin_dashboard.gd` now sets
+   `size_flags_horizontal = Control.SIZE_SHRINK_BEGIN`, so the button sits left
+   aligned like the other tabs. Recaptured and verified.
+3. **TEMP PREVIEW FLAG REVERTED.** The admin toolbar visibility flag used to
+   reach the dashboard from the offline profile was reverted before the final
+   export and is not in the change.
+
+Checks: `test_net_lobby_admin_panel` and `test_admin_catalog` pass.
+Report: [`labs/reports/T015_SYN_CE3C0_ADMIN_TABS_REVIEW.md`](./reports/T015_SYN_CE3C0_ADMIN_TABS_REVIEW.md).
