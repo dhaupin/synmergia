@@ -116,6 +116,20 @@ function copyGodotWebToDist(): Plugin {
         fs.cpSync(audioSrc, audioDest, { recursive: true });
         console.log(`[copy-godot-web] audio -> dist/game/audio/`);
       }
+      // #336: actor GLBs are excluded from the web pck and streamed from
+      // /game/models (functions/game/models.js -> R2). Mirror the three
+      // streamed families into dist/game/models/ so the Function's
+      // bundled-assets fallback resolves without R2 in a local build.
+      const modelSrc = path.resolve(process.cwd(), 'game', 'data', 'models');
+      const modelDest = path.join(destDir, 'models');
+      if (fs.existsSync(modelSrc)) {
+        fs.mkdirSync(modelDest, { recursive: true });
+        for (const family of ['players', 'enemies', 'npcs']) {
+          const fam = path.join(modelSrc, family);
+          if (fs.existsSync(fam)) fs.cpSync(fam, path.join(modelDest, family), { recursive: true });
+        }
+        console.log(`[copy-godot-web] models (players/enemies/npcs) -> dist/game/models/`);
+      }
       const excluded: string[] = [];
       const audit = (dir: string) => {
         for (const f of fs.readdirSync(dir)) {

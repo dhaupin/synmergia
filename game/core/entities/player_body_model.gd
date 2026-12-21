@@ -81,6 +81,16 @@ static func mount_body(parent: Node3D, species_id: String, body_type: String, ds
 	return mount_record(parent, record_for_body(species_id, body_type, ds))
 
 
+## The streaming service, resolved by node so a --script harness that preloads
+## this class before autoloads exist still compiles (a bare autoload identifier
+## is a compile error there).
+static func _stream_service() -> ModelStreamDispatcher:
+	var loop := Engine.get_main_loop()
+	if loop is SceneTree:
+		return (loop as SceneTree).root.get_node_or_null("ModelStreamService") as ModelStreamDispatcher
+	return null
+
+
 ## Mount a resolved record. Split from species resolution so a probe can
 ## drive the refusal paths with a record it authored itself.
 static func mount_record(parent: Node3D, model: ModelData) -> Dictionary:
@@ -94,11 +104,18 @@ static func mount_record(parent: Node3D, model: ModelData) -> Dictionary:
 	if not path.begins_with(MODEL_ROOT):
 		_refuse("model '%s' asset_path must live under %s (got %s)" % [model.id, MODEL_ROOT, path])
 		return out
-	if not ResourceLoader.exists(path):
+	if not ModelStreamLaw.is_streamed(path) and not ResourceLoader.exists(path):
 		_refuse("model '%s' asset is missing: %s" % [model.id, path])
 		return out
-	var packed := load(path) as PackedScene
+	var svc := _stream_service()
+	var packed: PackedScene = svc.packed_for(path) if svc != null else (load(path) as PackedScene)
 	if packed == null:
+		if svc != null and ModelStreamLaw.is_streamed(path):
+			# Web streams the actor GLBs (#336): the body keeps its placeholder
+			# and the caller's retry re-mounts once the bytes land.
+			svc.request(path)
+			out["streaming"] = true
+			return out
 		_refuse("model '%s' asset is not a PackedScene: %s" % [model.id, path])
 		return out
 	var inst := packed.instantiate()

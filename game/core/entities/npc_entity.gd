@@ -186,15 +186,32 @@ static func dress_accent(npc_id: String, model_id: String) -> Color:
 func _mount_model() -> void:
 	if npc_data == null or npc_data.model_id.is_empty() or DataService == null:
 		return
+	if get_node_or_null("ModelRoot") != null:
+		return
 	var model: ModelData = DataService.get_model(npc_data.model_id)
 	if model == null:
 		GameLog.warn("NPCEntity: model_id not found: " + npc_data.model_id)
 		return
-	if model.asset_path.is_empty() or not ResourceLoader.exists(model.asset_path):
-		GameLog.warn("NPCEntity: model asset missing: " + model.asset_path)
+	if model.asset_path.is_empty():
+		GameLog.warn("NPCEntity: model asset path is empty")
 		return
-	var packed := load(model.asset_path) as PackedScene
+	var svc := get_node_or_null("/root/ModelStreamService") as ModelStreamDispatcher
+	var packed: PackedScene = null
+	if svc != null:
+		packed = svc.packed_for(model.asset_path)
+	else:
+		packed = load(model.asset_path) as PackedScene
 	if packed == null:
+		if svc != null and ModelStreamLaw.is_streamed(model.asset_path):
+			# Web streams the actor GLBs (#336): ask for the bytes and retry on
+			# model_ready. The placeholder composition stands in until then.
+			if not svc.model_ready.is_connected(_on_model_ready):
+				svc.model_ready.connect(_on_model_ready)
+			svc.request(model.asset_path)
+			return
+		if not ResourceLoader.exists(model.asset_path):
+			GameLog.warn("NPCEntity: model asset missing: " + model.asset_path)
+			return
 		GameLog.warn("NPCEntity: model asset failed to load: " + model.asset_path)
 		return
 	var root := Node3D.new()
@@ -229,6 +246,15 @@ func _mount_model() -> void:
 	# (round 41) had, one actor class over. One hide pass, the law Enemy
 	# already applies to its own authored placeholder.
 	_hide_placeholder_bodies()
+
+
+## A streamed model landed (#336): re-mount once if this body is still bare.
+func _on_model_ready(path: String) -> void:
+	if npc_data == null or DataService == null:
+		return
+	var model: ModelData = DataService.get_model(npc_data.model_id)
+	if model != null and model.asset_path == path:
+		_mount_model()
 
 
 ## Hide every scene-authored MeshInstance3D once a body is in the tree. The

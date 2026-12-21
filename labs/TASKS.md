@@ -11533,7 +11533,56 @@ Task key: T066-SYN-9K293
 4. **Not verified here:** the web fetch itself (no export templates / browser in
    this sandbox) and playback (no audio device). The decode + URL + config are
    headless receipts; a live browser is the transport receipt.
-5. **Still open in the lane:** MODELS (4.53 MB, ~5 load sites) -- the GLB
-   `GLTFDocument.append_from_buffer -> generate_scene` primitive is proven by
-   `test_asset_stream_loaders`, but the swap must preserve bones/animations and
-   re-run `BodyFinish`/dress, so it is a separate slice.
+5. **MODELS landed in the same lane** (see the models sub-section below): the
+   actor GLBs (~3.5 MB) now stream the same way; gear and markers stay packed.
+
+### Models: the actor GLBs stream too (same task key as the audio section above)
+
+The second half of the #336 streaming lane. The actor GLBs
+(`data/models/{players,enemies,npcs}`, ~3.5 MB) are excluded from both Web
+presets and fetched on demand from `/game/models?s=<family>/<name>`
+(`functions/game/models.js` -> R2 -> bundled `dist/game/models` fallback).
+Gear (0.05 MB) and markers (0.93 MB) stay in the pack: gear mounts
+synchronously on every equip and markers are static world props.
+
+- `core/models/model_stream.gd` (`class_name ModelStreamLaw`) owns the two
+  pure halves a test can prove: the served URL and
+  `GLTFDocument.append_from_buffer -> generate_scene -> PackedScene.pack`.
+  The shipped GLBs embed their images (bufferView, no external URI), so the
+  packed scene is self-contained.
+- `core/autoload/model_stream_service.gd` (`class_name ModelStreamDispatcher`,
+  autoload `ModelStreamService`) owns the cache and the fetch. `packed_for()`
+  is the old synchronous `load()` on native; on web it answers from a cache and
+  `request()` fetches, emitting `model_ready`. A failed fetch is a silent miss.
+- The mount sites resolve the service by NODE, not by the bare autoload
+  identifier: a `--script` harness preloads `player_body_model.gd` before
+  autoloads exist, and a bare `ModelStreamService` there is a compile error
+  (`test_road_surface` caught it). The `class_name` is what makes the cast
+  typed.
+- Player: `mount_record` answers `{streaming: true}` (not a refusal) while the
+  bytes are in flight; `player_base._apply_species_model` keeps the placeholder
+  and lets the existing 120 s identity retry re-mount. NPC/enemy: the mount
+  connects `model_ready` once and re-mounts when the matching path lands
+  (`_on_model_ready`), guarded against a double `ModelRoot`. The enemy LOD
+  chain routes through the service too (no record authors a chain today).
+- `vite.config.ts` mirrors the three families -> `dist/game/models`;
+  `web-ci.yml` uploads every streamed GLB to `synmergia-client/models/`.
+- Gates: `test_model_stream` (new, smoke + data) -- URL/family law, the real
+  elder bytes decode to a Skeleton3D + AnimationPlayer with `idle`/`walk` and
+  survive pack/instantiate, all 56 actor records pass the Function's
+  allow-list, the Function keys R2 under `models/` and serves
+  `model/gltf-binary`, the Web presets exclude the three families and the
+  native preset keeps them, and a streamed record answers `streaming` then
+  mounts once installed. `test_export_texture_quality` gained the model split.
+- Checks: `test_model_stream` 94/94, `test_export_texture_quality` 3 presets OK,
+  `--set smoke` 25/25, `test_enemy_body_mount`/`test_hero_body_mount`/
+  `test_gear_models`/`test_body_seat_law` 4/4.
+- Not verified here: the web HTTP transport (no browser in this sandbox). The
+  decode/URL/config are headless receipts; a live browser frame is the
+  transport receipt, as with terrain (#342) and audio (#336).
+- Separately observed, NOT caused by this lane: the `all` set is red on 13
+  model/material probes on both `cairn` (`5603cf8`) and `staging`
+  (`f38819dd`). The shipped NPC GLBs carry `PaletteMaterial001/002` while
+  `scripts/gen_elder_model.py` still authors `m_robe`/`m_wood`/`m_teal`, so the
+  probes are correct to fail -- a model-pipeline regression to chase, not a
+  gate to relax.

@@ -351,6 +351,11 @@ func _apply_species_model(refresh: bool = false) -> void:
 		return
 	var mounted: Dictionary = PlayerBodyModel.mount_body(self, species, presentation, _ds())
 	if mounted.get("root", null) == null:
+		if bool(mounted.get("streaming", false)):
+			# The web model is still in flight (#336): keep the placeholder and
+			# let the retry timer try again. This is not a refusal.
+			_arm_identity_retry()
+			return
 		_refuse_identity("no model record mounted for %s/%s (placeholder kept visible)" % [species, presentation])
 		_arm_identity_retry()
 		return
