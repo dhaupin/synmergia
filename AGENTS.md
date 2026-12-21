@@ -2152,6 +2152,31 @@ never be allowed to pile up:
   put 52.5 MB into one thread. Append with a heredoc (`cat >>`) and keep
   `labs/TASKS.md` small -- the bulk belongs in `TASKS_ARCHIVE.md`.
 
+### The 5.7 s boot is a DEV-MODE filesystem scan, not autoloads (learned 2026-12-21)
+
+Measured with `Time.get_ticks_msec()` probes: the main loop initializes at
+**~5.3 s** and autoload #1 (`AdapterRegistry._ready`) fires at **~5.53 s**, so
+the whole cost is BEFORE any of our code. An empty project boots in **167 ms**;
+this one takes **5294 ms** to the main loop, so ~5.1 s is the project's own
+engine-side filesystem/import scan (394 `.import` assets, 1298 `.tres`,
+1375 `.gd`; a warm `--import` is 8.7 s).
+
+- It is a DEV-MODE artifact. An EXPORT packs `res://` into a `.pck` with an
+  in-memory index, so the shipped client does not do the slow directory scan.
+- **Lazy-loading autoload preloads does NOT reduce it.** Making `SpawnService`'s
+  five non-type preloads lazy (`EnemyScript`/`EnemyAIScript`/`ContentPacks`/
+  `ZoneSpawner`/`ZonePins`) changed boot by **0 ms** -- the scan happens before
+  autoloads. Do not spend a round on that; it is measured dead.
+- Autoload script parsing is only ~260 ms (#1 at 5.53 s -> #113 at 5.79 s);
+  `DataService.load_all_data` is 227 ms. The steady-state tick is 0-1 ms at 8
+  bodies / 60 fps. None of these is the boot.
+- The asset footprint is all USED: terrain textures load by convention
+  (`globe_clipmap.gd` `"res://data/textures/terrain/%s.png" % slot`), music by
+  `AudioService`, models via `ModelData`. `data/art/screenshots/` is
+  `.gdignore`d and `game/captures/` is gitignored, so neither is in the bill or
+  the scan. The web-bill lever is texture COMPRESSION, not deletion.
+
+
 ### No Git LFS — and why (read before adding `.gitattributes`)
 
 This repo does **not** use Git LFS, and must not. An early commit
