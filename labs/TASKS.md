@@ -11251,3 +11251,10 @@ Task key: T048-SYN-9VKC4
 1. `src/data/godot_data.json` was stale (old byte sizes and palette) after the
    T041/T042/T046 texture re-encodes and the T045 model pass.
    `npx tsx scripts/sync_godot_data.ts` regenerated it (163 lines).
+
+## 2026-12-20 -- T049-SYN-SX2ZX: probe_data_boot filed in the [perf] set
+
+Task key: T049-SYN-SX2ZX
+
+1. `probe_data_boot` (the T047 threaded load_dir probe) is now in `[perf]`
+   beside probe_world_perf, so the nightly measures it; fleet packs regenerated.
