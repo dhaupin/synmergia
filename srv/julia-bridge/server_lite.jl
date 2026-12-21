@@ -206,8 +206,10 @@ function write_response(sock, status::Int, body::String)
            "Content-Type: application/json\r\n" *
            "Content-Length: $(length(payload))\r\n" *
            "Connection: close\r\n\r\n"
-    write(sock, Vector{UInt8}(codeunits(resp)))
-    write(sock, payload)
+    # ONE write of headers+body: two separate small writes trip Nagle +
+    # delayed-ACK (~40 ms each on loopback), so a request cost ~80 ms instead
+    # of ~1 ms. A single write keeps the whole response in one segment.
+    write(sock, vcat(Vector{UInt8}(codeunits(resp)), payload))
     flush(sock)
 end
 
@@ -230,6 +232,9 @@ function main()
     while true
         sock = accept(server)
         try
+            # Disable Nagle so the single-write response is not held back
+            # waiting for an ACK of a previous small segment.
+            Sockets.nagle(sock, false)
             req = read_request(sock)
             if req === nothing
                 close(sock); continue

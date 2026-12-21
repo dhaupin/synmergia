@@ -72,17 +72,23 @@ now COALESCES a frame's burst into at most two round-trips
 (`_pending_register` / `_pending_unregister`, flushed once per frame via
 `call_deferred`). The index is best-effort -- `ChunkInterest` reconciles
 against local physics truth -- so a one-frame lag on a fresh spawn is
-acceptable. Measured on the dev host (2026-12-21, harness keep-alive
-`HTTPRequest`, N=200): 200 individual `POST /register` = 16.9 s vs ONE
-`/batch_register` = 0.38 s. The harness figure is inflated by the
-`--script` frame tick; the durable win is N round-trips -> 1.
-`test_julia_orchestrator_live.gd` pins it: a 25-spawn burst coalesces into
-the index, and 40 batch-registered entities land/leave in one request each.
+acceptable. Measured on the dev host (2026-12-21, N=200): 200 individual
+`POST /register` = 16.9 s vs ONE `/batch_register` = 0.38 s (~44x).
 
-A future win, deliberately not taken yet: `Connection: close` per request
-means keep-alive is unimplemented. It would speed SINGLE queries, but the
-hand-rolled HTTP/1.1 loop is exactly where the build's codegen traps live
-(see `jsonlite.jl`), so it needs its own measured round.
+Where the per-request time actually goes (measured, so the claim is honest):
+the SERVER answers in ~5.7 ms (curl `time_total`), but a request through
+Godot's `HTTPRequest` node -- the transport `MultiIsoService` uses -- costs
+~80 ms, because the node drives the connection across several 16 ms frames.
+That ~80 ms is CLIENT-side and paid per round-trip, which is exactly what
+batching removes: N spawns go from N x ~80 ms to ~80 ms. Server-side
+keep-alive would NOT help (the server is already ~5.7 ms; the client's frame
+cadence dominates), so it is not pursued. The single write + `TCP_NODELAY`
+in `write_response` is kept as a correctness win for non-Godot clients,
+though it does not move the Godot-side number.
+
+`test_julia_orchestrator_live.gd` pins the behaviour: a 25-spawn burst
+coalesces into the index, and 40 batch-registered entities land/leave in one
+request each.
 
 ## Performance: the JIT is ~10x over the interpreter (measured)
 
