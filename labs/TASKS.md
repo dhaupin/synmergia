@@ -11306,3 +11306,33 @@ Task key: T050-SYN-SX9SP
 
 Checks: `task_ids.py check` pass; focused terrain/prop test set pass.
 Report: [`labs/reports/T050-SYN-SX9SP_TERRAIN_DETAIL_BATCH.md`](./reports/T050-SYN-SX9SP_TERRAIN_DETAIL_BATCH.md).
+
+## 2026-12-21 -- T051-SYN-CGGDV: live web frames, web boot fix, meadow retune (top-10 win 2)
+
+Task key: T051-SYN-CGGDV
+
+1. Web boot (~2 min) root cause: on web, `ResourceLoader.load_threaded_request`
+   never completes (status stays IN_PROGRESS at 0.0), so
+   `GameManager._threaded_scene_swap` waited its 90 s timeout before the direct
+   fallback on every swap. Web now takes `_direct_change_or_fail` at once
+   (`test_ui_loading` pin: 34 passed). Live after (PCK 6ab56d1d): menus switch
+   in ~1-2 s and Enter World reaches `in_world` in <= 31 s (was 128 s).
+2. Live frames exposed a PropLayer streaming bug after teleports: `update()`
+   kept the old `_build_queue` on a recentre, so stale cells around the old
+   centre were built first. The queue is now rebuilt nearest-first on recentre
+   (`test_prop_batch` B10 pin: ALL PASS). Frames saved (gitignored):
+   `web_t051_boulder.png`, `web_t051_landmark.png` (dressed savanna totem),
+   `web_t051_deep_bed.png`. The deep bed does NOT show live: every authored
+   bed is rooted 38 m (kelp) / 54 m (pearl/trench) below the sea, 13-33 m
+   below the terrain under the chart sites (strait floor 6 m) - follow-up.
+3. Top-10 win 2 (meadow retune): `make_grass()` moved to a sage/olive mean
+   (104, 120, 87), larger drift cells, lower micro contrast, fewer/softer
+   blades and dabs (tile sat 0.483 -> 0.267, lum sd 12.9 -> 9.6);
+   `terrain_splat.gdshader`: u_skin_saturation 0.88, u_macro_mix 0.62,
+   u_macro_scale 4.6, u_meadow_lush 0.10, slow tile-bend in `_layer()`.
+   `test_terrain_splat_skin` 105/105, `probe_terrain_uv_frame` PASS. Live
+   frames: `web_t051_meadow.png`, `web_t051_meadow_ground.png` (foreground
+   ground sat 0.408, lum sd 12.9; soft sage patches, no visible grid).
+
+Checks: `task_ids.py check` pass; focused tests pass. Report:
+[`labs/reports/T051-SYN-CGGDV_WEB_FRAMES_BOOT_MEADOW.md`](./reports/T051-SYN-CGGDV_WEB_FRAMES_BOOT_MEADOW.md).

@@ -59,8 +59,8 @@ uniform float u_cliff_mix : hint_range(0.0, 1.0) = 0.65;
 // lattice axes and offset per layer (see the ROT_* constants), and the
 // weight stays near u_macro_mix everywhere (no noisy base/wide switching,
 // which read as mid-distance blotches).
-uniform float u_macro_mix : hint_range(0.0, 0.8) = 0.5;
-uniform float u_macro_scale : hint_range(1.5, 8.0) = 3.7;
+uniform float u_macro_mix : hint_range(0.0, 0.8) = 0.62;
+uniform float u_macro_scale : hint_range(1.5, 8.0) = 4.6;
 // Low-frequency brightness drift (0 = flat): neighbouring patches of the
 // same biome read as different ground instead of one painted sheet.
 uniform float u_macro_tone : hint_range(0.0, 0.5) = 0.18;
@@ -107,9 +107,9 @@ uniform float u_grain : hint_range(0.0, 0.5) = 0.16;
 // Warm/cool near-field patches: sun-bleached yellow-green against deep
 // cool green at the same fine scale.
 uniform float u_warm_patch : hint_range(0.0, 1.0) = 0.5;
-// Skin saturation: the tiles are low-contrast; a small lift makes the
-// grass read as grass rather than as pale lime plaster.
-uniform float u_skin_saturation : hint_range(0.5, 2.0) = 1.12;
+// Skin saturation: pulled below 1.0 for the meadow retune -- the tile and the
+// green biome tint together read as neon lime at full lift.
+uniform float u_skin_saturation : hint_range(0.5, 2.0) = 0.88;
 // The relief fades with distance: a bump derived from a mip-flattened texture
 // is noise once a texel is bigger than a pixel, and the far ring must stay
 // calm and cheap.
@@ -146,7 +146,7 @@ uniform float u_broad_tone : hint_range(0.0, 0.4) = 0.22;
 uniform float u_strata_alt : hint_range(0.0, 1.0) = 0.55;
 // MEADOW HUE LEAN: the dry/lush field shifts GRASS-dominant ground toward
 // deeper green (lush) or straw (dry), beyond the shared patch temperature.
-uniform float u_meadow_lush : hint_range(0.0, 0.5) = 0.16;
+uniform float u_meadow_lush : hint_range(0.0, 0.5) = 0.10;
 
 varying vec3 v_world_pos;
 varying vec3 v_view_pos;
@@ -213,8 +213,12 @@ const mat2 ROT_FIELD = mat2(vec2(0.866, -0.5), vec2(0.5, 0.866));
 // switched whole regions base->wide and read as mid-distance blotches. The
 // sample's alpha is the layer height (0..1) for the height-aware blend.
 vec4 _layer(sampler2DArray tex, float layer, vec2 uv, mat2 rot, vec2 off, float scale_mul, float wphase) {
-	vec4 base = texture(tex, vec3(uv, layer));
 	vec2 wuv = rot * uv / (u_macro_scale * scale_mul) + off;
+	// TILE BEND: a slow field bends the base sample off the straight 6 m
+	// lattice, so neighbouring tiles no longer meet on a grid line and the
+	// repeat reads as one continuous sward. No extra texture fetch.
+	vec2 bend = vec2(_macro_tone(wuv * 1.3 + vec2(4.7, 1.3)), _macro_tone(wuv * 1.3 + vec2(9.2, 6.1))) - 0.5;
+	vec4 base = texture(tex, vec3(uv + bend * 0.14, layer));
 	vec4 wide = texture(tex, vec3(wuv, layer));
 	float wmix = clamp(u_macro_mix * (0.82 + 0.2 * wphase), 0.0, 0.85);
 	return mix(base, wide, wmix);

@@ -262,6 +262,27 @@ func _run() -> void:
 		world_src.contains("_dress_biome_landmarks()") and landmark_src.contains("place_detail(")
 		and landmark_src.contains("detail_record("))
 
+	# B10: TELEPORT REQUEUE: a recentre rebuilds the build queue around the new
+	# viewer instead of grinding through cells around the old centre first (a
+	# teleport used to wait out the whole stale queue before the chunk under
+	# the player's feet was built).
+	var ang_load: float = layer._load_radius / RADIUS
+	layer.update(Vector3(1, 0, 0) * RADIUS)
+	var old_n: int = layer._build_queue.size()
+	var old_front: int = int(layer._build_queue[0]) if old_n > 0 else -1
+	layer.update(Vector3(-1, 0, 0) * RADIUS)
+	var fresh_set: Dictionary = {}
+	for wk in PropChunk.chunks_in_radius(Vector3(-1, 0, 0), ang_load, 6):
+		fresh_set[int(wk)] = true
+	var stale_q: int = 0
+	for qk in layer._build_queue:
+		if not fresh_set.has(int(qk)):
+			stale_q += 1
+	_check("B10 a teleport rebuilds the prop build queue on the new viewer (was %d, now %d, stale %d)"
+		% [old_n, layer._build_queue.size(), stale_q],
+		old_n > 0 and not layer._build_queue.has(old_front)
+		and layer._build_queue.size() > 0 and stale_q == 0)
+
 	print("[test_prop_batch] %s (%d fails)" % ["ALL PASS" if _fails == 0 else "FAILURES", _fails])
 	quit(0 if _fails == 0 else 1)
 

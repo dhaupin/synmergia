@@ -440,13 +440,26 @@ func update(viewer_pos: Vector3) -> void:
 	_queue_promotions(dir)
 	var ang_load: float = _load_radius / maxf(radius_m, 1.0)
 	var ang_unload: float = _unload_radius / maxf(radius_m, 1.0)
-	# Queue chunks in radius (nearest first).
+	# Queue chunks in radius (nearest first). A recentre is a teleport or a
+	# long walk: the queue still holds cells around the OLD centre, and
+	# building those (each drift-sliced over many frames) starved the cells
+	# under the player's feet -- a teleport waited out the whole old queue.
+	# Rebuild the queue for the new centre and drop staged drift out of range.
 	var want: Array = PropChunk.chunks_in_radius(dir, ang_load, chunk_depth)
 	want.sort_custom(func(a, b):
 		return PropChunk.chunk_center_dir(a, chunk_depth).dot(dir) > PropChunk.chunk_center_dir(b, chunk_depth).dot(dir))
+	_build_queue.clear()
+	var want_set: Dictionary = {}
 	for k in want:
-		if not _built.has(k) and not _build_queue.has(k):
+		want_set[k] = true
+		if not _built.has(k):
 			_build_queue.append(k)
+	for sk in _drift_stage.keys():
+		if not want_set.has(sk):
+			_drift_stage.erase(sk)
+	for rk in _drift_ready.keys():
+		if not want_set.has(rk):
+			_drift_ready.erase(rk)
 	# Unload chunks past the unload radius.
 	var drop: Array = []
 	for k in _built.keys():
