@@ -2177,6 +2177,31 @@ engine-side filesystem/import scan (394 `.import` assets, 1298 `.tres`,
   the scan. The web-bill lever is texture COMPRESSION, not deletion.
 
 
+### Terrain textures: 512 is a TESTED contract, and `.import` is untracked (learned 2026-12-21)
+
+- The terrain skins (7 albedo + 7 normal + detail_n) are 512x512 and
+  `test_terrain_splat_skin.gd` ASSERTS `get_size() == Vector2(512, 512)`. They
+  are 15 of the ~5.9 MB committed texture footprint (inside a ~25.5 MB pck),
+  all imported `compress/mode=0` (LOSSLESS = uncompressed RGBA in VRAM) with
+  `mipmaps/generate=false` -- mips are minted at runtime in
+  `globe_clipmap._bind_skin_array`, so the pck deliberately stores no mips.
+- The shader tiles them at `u_tile_meters = 6.0` (~85 px/m at ground), which is
+  generously oversampled, BUT downscaling to 256 drops the tested 512 contract:
+  it is a DESIGN change (update the test + accept a softer close-up), not a
+  free win. Do not "just downscale" -- the test fails 14 legs, and that is right.
+- **The real bill/VRAM lever is VRAM compression, and it is BLOCKED by
+  `.gitignore`.** `*.import` is untracked ("keep the public repo clean; Godot
+  rebuilds on first import"), so any `compress/mode` lives only on the machine
+  that set it. The web preset is `vram_texture_compression/for_desktop=true,
+  for_mobile=false`, so a committed `.import` with `compress/mode=2` would cut
+  the terrain pck ~30% AND VRAM ~65% on desktop web (still 512; lossy BC).
+  Making it durable means TRACKING `.import` -- a deliberate policy call, not a
+  drive-by edit.
+- Net: boot AND textures are already deliberate/optimal. The real frame-rate
+  lever is the render path (draw calls, grass band, shader cost), which needs a
+  real-GPU / web measurement, not headless.
+
+
 ### No Git LFS — and why (read before adding `.gitattributes`)
 
 This repo does **not** use Git LFS, and must not. An early commit
