@@ -11230,3 +11230,16 @@ Task key: T046-SYN-XP6CA
    item icons still wrote PNG filter 0. They now pass `adaptive=True` to the one
    writer: village 572K -> 476K (-96K), detail normal 120K, same pixels.
 2. `--check` green on village + terrain detail.
+
+## 2026-12-20 -- T047-SYN-JCPQK: the data boot scans each family as a threaded batch
+
+Task key: T047-SYN-JCPQK
+
+1. `ResourceScan.load_dir` loaded every resource synchronously (`load()` in a
+   loop) -- the T011 boot cost across the 30 category scans. It now batches
+   `ResourceLoader.load_threaded_request` for every path, then drains with
+   `load_threaded_get`, so the requests run on the worker pool.
+2. `probe_data_boot.gd` times the threaded load_dir on the 8 biggest families.
+3. NOTE: this sandbox session has no Godot engine, so the probe was not run
+   here; `test_parse_check` (CI) verifies the change parses. Measure the win
+   on a host with the engine before trusting it.
