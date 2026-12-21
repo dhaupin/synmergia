@@ -11398,6 +11398,36 @@ Measured: 30 s idle boot log 69 KB / 496 lines / 428 tick lines -> 20 KB / 196
 lines / ~1 tick line (debug build, verbose_ticks off). Frames still advancing
 (1465). Parse 1373/0; smoke 19/0; test_tick_phase2_systems 24/0; n017 9/0.
 
+## 2026-12-21 -- T056-SYN-73HWW: AAA UX pass (10 items + 1280x720 panel sweep)
+
+Task key: T056-SYN-73HWW
+
+- Solved the 10 ranked UX items: Combat Log starts closed with X/Esc close,
+  F11 reserved for Report Player (debug overlay toggles on backtick), Titles
+  pane fits without repeated empty copy, Market empty/seller copy, Lobby Bouts
+  empty card, Session wording + separator, 1280x720 panel sweep, live-data
+  states (vault, guild, market listing, room, waypoint, workbench, Sigil
+  Vault), ScrollTail spacers on Achievements and Room Board, and the Character
+  Select busy guard ("Creating hero...").
+- Sweep fixes: Banker dialogue ends before opening Bank/Shop/Trade; Shop Sell
+  empty info line is quiet; Skills points read "N available, N spent"; Waypoint
+  Clear All is disabled when empty and unnamed waypoints save as "Waypoint 1";
+  TargetingManager.set_target ingests npc_data so NPC menus filter to real
+  offerings and Craft routes to the authored station; UIPanel seats zero-box
+  panels and globe_player mounts Workbench/Blacksmith/Skill Academy/Stats on a
+  high CanvasLayer; Room Board and Market show the hero name instead of raw ids;
+  Sigil Vault price labels and roll hints no longer leak developer notes.
+- Checks: test_parse_check 1373 compiled / 0 BROKEN; achievements 55/0, room
+  board 55/55, market_ui 37/37, market_panel 31/31, waypoint 122/0, character
+  inventory 71/0, shop pane 37/0, dialog flow live 40/0, dialog modal 74/0,
+  dialogue quest reward 22/0, titles 54/0, workbench 62/0, crafting/trade 67/0,
+  offering doors 22/0, npc press 19/0, action menu verbs 105/0, npc menu legs
+  22/0, blacksmith 54/0, panel contract 48/0, shop report 68/0, character
+  select fit 13/0 + zone 11/0, ui loading 33/0, lobby select 103/0, menu
+  feedback 67/0, a11y announcer 39/0 + live regions 27/0, combat hud 134/0,
+  combat log 39/0, hud hint 78/0, payment skus 20/0, sigil sink catalog OK.
+- Report: [`labs/reports/T056-SYN-73HWW_AAA_UX_PASS.md`](./reports/T056-SYN-73HWW_AAA_UX_PASS.md).
+
 ## T057 -- entity logs gated + boot/perf audit of the 4 backlog items (walked live)
 
 Walked the full journey (Start -> Continue offline -> Create New -> Human ->

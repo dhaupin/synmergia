@@ -256,10 +256,14 @@ func _handle_tab_cycling(shift: bool) -> void:
 
 
 func _handle_escape() -> void:
-	# The waypoint list is a HUD CHILD, not a MenuManager panel, so the back
-	# stack cannot see it. ESC closes the topmost thing the player is looking
-	# at: a visible waypoint list goes first, then the stack runs.
+	# The waypoint list and the combat log are HUD CHILDREN, not MenuManager
+	# panels, so the back stack cannot see them. ESC closes the topmost thing
+	# the player is looking at: a visible waypoint list goes first, then the
+	# combat log only when no menu, modal, chat dock or expanded bar owns the
+	# screen, then the stack runs.
 	if _close_waypoints():
+		return
+	if _close_combat_log_if_top():
 		return
 	if not _mm:
 		return
@@ -350,6 +354,30 @@ func _toggle_waypoints() -> void:
 		ui.toggle_panel()
 	elif "visible" in ui:
 		ui.visible = not ui.visible
+
+## Close the combat log on Escape when it is the topmost thing on screen.
+## True when this call closed it, so the back gesture stops there. A panel,
+## modal, expanded chat dock or expanded menu bar keeps Escape for itself.
+func _close_combat_log_if_top() -> bool:
+	if _mm != null:
+		if _mm.has_method("any_ui_open") and bool(_mm.any_ui_open()):
+			return false
+		var bar := _mm.find_child("MainMenuBar", true, false)
+		if bar != null and bar.get("_is_expanded") == true:
+			return false
+	if _chat != null and _chat.has_method("is_collapsed") and not bool(_chat.is_collapsed()):
+		return false
+	if _hud == null or not is_instance_valid(_hud):
+		return false
+	var log := _hud.get_node_or_null("CombatLog")
+	if log == null or not ("visible" in log) or not log.visible:
+		return false
+	if log.has_method("set_open"):
+		log.set_open(false)
+	else:
+		log.visible = false
+	return true
+
 
 ## Close the waypoint list if it is showing. True when this call closed it, so
 ## the back gesture stops there.
