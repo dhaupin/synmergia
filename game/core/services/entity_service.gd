@@ -3,6 +3,12 @@
 ## Tracks all active entities in the world with unified spawn/despawn via EventBus
 extends Node
 
+## Per-entity registration/persist DEBUG logs fire per spawn and per persist
+## (a zone load emits one per body). Off by default; enable with
+## SYN_ENTITIES_VERBOSE=1. Release builds already log at INFO (GameLog), so
+## this mainly keeps a DEBUG dev run's log clean during a load burst.
+var verbose_entities: bool = false
+
 const Species = preload("res://core/schemas/species.gd")
 const SpawnMetadata = preload("res://core/events/spawn_metadata.gd")
 const Faction = preload("res://core/schemas/faction.gd")
@@ -57,6 +63,7 @@ signal entity_spatial_state_stored(entity_id: String, t3_hash: PackedByteArray)
 signal entity_spatial_state_restored(entity_id: String, state: Dictionary)
 
 func _ready() -> void:
+	verbose_entities = OS.get_environment("SYN_ENTITIES_VERBOSE") == "1"
 	GameLog.info("EntityService: Ready")
 	_load_entity_metadata()
 	_init_spatial_and_t3()
@@ -216,13 +223,15 @@ func register_entity(entity, metadata: SpawnMetadata = null, id_override: String
 	var spatial_address: int = _compute_spatial_address(entity)
 	if spatial_address != 0:
 		_entity_spatial_addresses[entity_id] = spatial_address
-		GameLog.debug("EntityService: Generated spatial address for entity %s (0x%08x)" % [entity_id, spatial_address])
+		if verbose_entities:
+			GameLog.debug("EntityService: Generated spatial address for entity %s (0x%08x)" % [entity_id, spatial_address])
 
 	# Generate NSC-9 code for the entity (if NSC-9 bridge available)
 	var nsc9_code: int = _compute_nsc9_code(entity)
 	if nsc9_code != -1:
 		_entity_nsc9_codes[entity_id] = nsc9_code
-		GameLog.debug("EntityService: Generated NSC-9 code for entity %s (0x%08x)" % [entity_id, nsc9_code])
+		if verbose_entities:
+			GameLog.debug("EntityService: Generated NSC-9 code for entity %s (0x%08x)" % [entity_id, nsc9_code])
 		# Note: NSC-9 code can be stored in metadata for later retrieval
 		metadata.nsc9_code = nsc9_code
 
@@ -258,8 +267,9 @@ func register_entity(entity, metadata: SpawnMetadata = null, id_override: String
 	entity_registered.emit(entity, metadata)
 	EventHub.entity_spawned.emit(entity, metadata)
 
-	GameLog.debug("EntityService: Registered %s as %s (type: %s)" % [
-		entity.display_name, entity_id, metadata.get_spawn_type_string()])
+	if verbose_entities:
+		GameLog.debug("EntityService: Registered %s as %s (type: %s)" % [
+			entity.display_name, entity_id, metadata.get_spawn_type_string()])
 	return entity_id
 
 ## Derive the deterministic per-entity seed (labs/world-building.md sec. 1.7:
@@ -342,7 +352,8 @@ func unregister_entity(entity, reason: String = "despawn") -> void:
 	if was_player:
 		player_left.emit(entity, metadata)
 
-	GameLog.debug("EntityService: Unregistered %s (reason: %s)" % [entity_id, reason])
+	if verbose_entities:
+		GameLog.debug("EntityService: Unregistered %s (reason: %s)" % [entity_id, reason])
 
 ## Unregister by entity ID
 func unregister_by_id(entity_id: String, reason: String = "despawn") -> void:
@@ -371,7 +382,8 @@ func _prune_freed() -> int:
 		_entity_spatial_addresses.erase(id)
 		_entity_nsc9_codes.erase(id)
 	if dead.size() > 0:
-		GameLog.debug("EntityService: pruned %d freed bodies from the registry" % dead.size())
+		if verbose_entities:
+			GameLog.debug("EntityService: pruned %d freed bodies from the registry" % dead.size())
 	return dead.size()
 
 ## Get entity by ID
@@ -706,7 +718,8 @@ func store_entity_state_in_t3(entity_id: String) -> PackedByteArray:
 		if frag_hash.size() > 0:
 			root_hash = frag_hash
 
-	GameLog.debug("EntityService: Stored spatial state for entity %s at %s (hash: %s)" % [entity_id, path, root_hash.hex_encode()])
+	if verbose_entities:
+		GameLog.debug("EntityService: Stored spatial state for entity %s at %s (hash: %s)" % [entity_id, path, root_hash.hex_encode()])
 	return root_hash
 
 
@@ -737,7 +750,8 @@ func restore_entity_state_from_t3(entity_id: String) -> Dictionary:
 	# Query T3 for all fragments under this path
 	var results: Array[Dictionary] = _spatial_fragmenter.query_spatial_tree(_t3, path)
 	if results.is_empty():
-		GameLog.debug("EntityService: No spatial fragments found for entity %s at %s" % [entity_id, path])
+		if verbose_entities:
+			GameLog.debug("EntityService: No spatial fragments found for entity %s at %s" % [entity_id, path])
 		return {}
 
 	# Collect fragment data from T3 metadata
@@ -760,7 +774,8 @@ func restore_entity_state_from_t3(entity_id: String) -> Dictionary:
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return {}
 
-	GameLog.debug("EntityService: Restored spatial state for entity %s from %s" % [entity_id, path])
+	if verbose_entities:
+		GameLog.debug("EntityService: Restored spatial state for entity %s from %s" % [entity_id, path])
 	entity_spatial_state_restored.emit(entity_id, parsed)
 	return parsed
 
@@ -817,7 +832,8 @@ func _clean_up_entity_t3_state(entity_id: String) -> void:
 				# Fallback for tests/early boot
 				_t3.delete(node_path)
 
-	GameLog.debug("EntityService: Cleaned up T3 state for entity %s at %s" % [entity_id, path])
+	if verbose_entities:
+		GameLog.debug("EntityService: Cleaned up T3 state for entity %s at %s" % [entity_id, path])
 
 ## Public API: Restores entity state from T3 and emits signal.
 func restore_entity_state(entity_id: String) -> Dictionary:
