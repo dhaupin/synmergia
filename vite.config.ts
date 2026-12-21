@@ -106,6 +106,16 @@ function copyGodotWebToDist(): Plugin {
         }
         console.log(`[copy-godot-web] terrain tiles -> dist/game/terrain/ (${fs.readdirSync(tileDest).length})`);
       }
+      // #336: audio WAVs are excluded from the web pck and streamed from
+      // /game/audio (functions/game/audio.js -> R2). Mirror them into
+      // dist/game/audio/ so the Function's bundled-assets fallback resolves
+      // without R2 in a local build.
+      const audioSrc = path.resolve(process.cwd(), 'game', 'audio');
+      const audioDest = path.join(destDir, 'audio');
+      if (fs.existsSync(audioSrc)) {
+        fs.cpSync(audioSrc, audioDest, { recursive: true });
+        console.log(`[copy-godot-web] audio -> dist/game/audio/`);
+      }
       const excluded: string[] = [];
       const audit = (dir: string) => {
         for (const f of fs.readdirSync(dir)) {

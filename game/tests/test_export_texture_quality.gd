@@ -34,10 +34,12 @@ func _init() -> void:
 			web += 1
 			ok = _check("Web preset '%s' forces VRAM compression (for_desktop=true)" % pname, forced == "true") and ok
 			ok = _check("Web preset '%s' streams terrain from R2 (terrain excluded from pck, #342)" % pname, excl.contains("textures/terrain")) and ok
+			ok = _check("Web preset '%s' streams audio from R2 (audio excluded from pck, #336)" % pname, excl.contains("audio/")) and ok
 		else:
 			native += 1
 			ok = _check("native preset '%s' (%s) keeps lossless polish (for_desktop != true)" % [pname, platform], forced != "true") and ok
 			ok = _check("native preset '%s' ships terrain locally (terrain NOT excluded)" % pname, not excl.contains("textures/terrain")) and ok
+			ok = _check("native preset '%s' ships audio locally (audio NOT excluded)" % pname, not excl.contains("audio/")) and ok
 	ok = _check("there is at least one Web preset", web > 0) and ok
 	ok = _check("there is at least one native preset (the polish target)", native > 0) and ok
 	print("--- RESULTS: %d %s" % [web + native, "presets OK" if ok else "FAILED"])

@@ -11502,3 +11502,38 @@ in CI/sandbox).
 
 **Lever order once done:** pck 24.4 -> ~10 MB (terrain 6.7 + models 4.5 + audio
 3.0 out, then pck brotli -14%).
+
+## 2026-12-21 -- T066-SYN-9K293: audio streams from R2 on web (the #336 bill, continued)
+
+Task key: T066-SYN-9K293
+
+1. **The audio half of the #336 streaming lane is implemented and gated.** The
+   20 WAVs (~3.1 MB) are excluded from the two Web presets and fetched on
+   demand from `/game/audio?s=<relative>` (`functions/game/audio.js` -> R2 ->
+   bundled `dist/game/audio` fallback), mirroring the terrain path (#342).
+   - `core/audio/audio_stream.gd` (`class_name AudioStreamLaw`) owns the two
+     pure halves a test can prove: the served URL and
+     `AudioStreamWAV.load_from_buffer`.
+   - `AudioService` keeps the tables and the fetch. Native still loads
+     synchronously (`load(path)`); web starts an async `HTTPRequest` into the
+     same caches (`_streams`/`_accent_streams`/`_bird_streams`/`_loop_streams`/
+     `_music_streams`). A `play()` before a fetch lands is a by-name miss, never
+     a crash; an unknown name still warns.
+   - `vite.config.ts` mirrors `game/audio` -> `dist/game/audio` for the local
+     preview fallback; `web-ci.yml` uploads every WAV to
+     `synmergia-client/audio/`.
+2. **Gates.** `test_audio_stream` (new, smoke + data): URL law, decode of a
+   shipped WAV, garbage refuses, every one of the 20 `res://audio/...wav`
+   references exists and passes the Function's allow-list, and the Function is
+   present/keyed under R2. `test_export_texture_quality` gained the audio split
+   (Web excludes `audio/*`, native keeps it).
+3. **Checks.** `test_audio_stream`, `test_export_texture_quality`,
+   `test_audio_service`, `test_parse_check` -> 4/4; `--set smoke` -> 23/23.
+   Fleet packs regenerated.
+4. **Not verified here:** the web fetch itself (no export templates / browser in
+   this sandbox) and playback (no audio device). The decode + URL + config are
+   headless receipts; a live browser is the transport receipt.
+5. **Still open in the lane:** MODELS (4.53 MB, ~5 load sites) -- the GLB
+   `GLTFDocument.append_from_buffer -> generate_scene` primitive is proven by
+   `test_asset_stream_loaders`, but the swap must preserve bones/animations and
+   re-run `BodyFinish`/dress, so it is a separate slice.

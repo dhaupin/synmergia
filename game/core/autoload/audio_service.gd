@@ -80,6 +80,13 @@ const BIRDS := {
 	"birds_3": "res://audio/ambience/birds_3.wav",
 }
 
+## Music tracks (game/audio/music/). Prefetched on web so a zone cue can play
+## the moment it is requested; a name outside this table is fetched lazily.
+const MUSIC := {
+	"synmergia_theme": "res://audio/music/synmergia_theme.wav",
+	"vault_descent": "res://audio/music/vault_descent.wav",
+}
+
 const POOL_SIZE: int = 6
 const POSITIONAL_POOL_SIZE: int = 8
 ## Ambience tick: how often storm accents (thunder rolls, whistlers)
@@ -110,6 +117,12 @@ var _chorus_density: float = 0.0
 var _ms_since_bird: float = 0.0
 var _bird_streams: Dictionary = {}       # bird variant -> AudioStreamWAV
 var _layers: Dictionary = {}            # last applied audio_layers()
+## Web audio streaming (#336): the WAVs are excluded from the web pack and
+## fetched from /game/audio (functions/game/audio.js -> R2). Native still
+## loads them synchronously, so these caches are only populated on web.
+var _loop_streams: Dictionary = {}      # loop name -> stream (web)
+var _music_streams: Dictionary = {}     # music track -> stream (web)
+var _pending_music: Dictionary = {}     # music track -> a web fetch in flight
 
 var _positional_pool: Array = []        # AudioStreamPlayer3D pool
 var _positional_next: int = 0
@@ -233,17 +246,16 @@ func ensure_initialized() -> void:
 		return
 	_initialized = true
 	for key in SOUNDS.keys():
-		var stream = load(str(SOUNDS[key]))
-		if stream != null:
-			_streams[key] = stream
+		_install_stream(_streams, key, str(SOUNDS[key]), false)
 	for key in ACCENTS.keys():
-		var accent = load(str(ACCENTS[key]))
-		if accent != null:
-			_accent_streams[key] = accent
+		_install_stream(_accent_streams, key, str(ACCENTS[key]), false)
 	for key in BIRDS.keys():
-		var bird = load(str(BIRDS[key]))
-		if bird != null:
-			_bird_streams[key] = bird
+		_install_stream(_bird_streams, key, str(BIRDS[key]), false)
+	if OS.has_feature("web"):
+		for key in LOOPS.keys():
+			_install_stream(_loop_streams, key, str(LOOPS[key]), true)
+		for key in MUSIC.keys():
+			_install_stream(_music_streams, key, str(MUSIC[key]), true)
 	for i in POOL_SIZE:
 		var p := AudioStreamPlayer.new()
 		p.bus = BUS_BY_CATEGORY["sfx"]
@@ -282,6 +294,82 @@ func ensure_initialized() -> void:
 	_hook_player_config()
 
 
+## -- web audio streaming (#336) ---------------------------------------
+## The WAVs (~3.1 MB) are excluded from the web pack and fetched from
+## /game/audio (functions/game/audio.js -> R2 -> bundled dist/game/audio).
+## Native keeps the synchronous load(). A play() before a fetch lands is a
+## by-name miss (the existing no-op), never a crash.
+## Install one named stream: native loads synchronously, web starts an async
+## fetch into the same cache. The fetch is fire-and-forget; the sync play path
+## only ever reads the cache.
+func _install_stream(cache: Dictionary, key: String, path: String, loop: bool) -> void:
+	if OS.has_feature("web"):
+		_fetch_stream(cache, key, path, loop)
+		return
+	var stream = load(path)
+	if stream == null:
+		return
+	if loop and stream is AudioStreamWAV:
+		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		stream.loop_end = _loop_end_frames(stream)
+	cache[key] = stream
+
+func _fetch_stream(cache: Dictionary, key: String, path: String, loop: bool) -> void:
+	if not is_inside_tree():
+		return
+	var http := HTTPRequest.new()
+	http.timeout = 20.0
+	add_child(http)
+	if http.request(AudioStreamLaw.web_url_for(path)) != OK:
+		http.queue_free()
+		return
+	var resp: Array = await http.request_completed
+	http.queue_free()
+	if int(resp[0]) != HTTPRequest.RESULT_SUCCESS or int(resp[1]) != 200:
+		GameLog.warn("AudioService: stream fetch failed for '%s' (%d/%d)" % [key, int(resp[0]), int(resp[1])])
+		return
+	var bytes = resp[3]
+	if not (bytes is PackedByteArray):
+		return
+	var stream := AudioStreamLaw.decode_wav(bytes)
+	if stream == null:
+		return
+	if loop and stream is AudioStreamWAV:
+		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		stream.loop_end = _loop_end_frames(stream)
+	cache[key] = stream
+
+## Music is requested on demand, so its fetch replays the request when it lands.
+func _fetch_music(track_name: String, path: String, volume_db: float) -> void:
+	if _pending_music.has(track_name) or not is_inside_tree():
+		return
+	_pending_music[track_name] = true
+	var http := HTTPRequest.new()
+	http.timeout = 20.0
+	add_child(http)
+	if http.request(AudioStreamLaw.web_url_for(path)) != OK:
+		http.queue_free()
+		_pending_music.erase(track_name)
+		return
+	var resp: Array = await http.request_completed
+	http.queue_free()
+	_pending_music.erase(track_name)
+	if int(resp[0]) != HTTPRequest.RESULT_SUCCESS or int(resp[1]) != 200:
+		return
+	var bytes = resp[3]
+	if not (bytes is PackedByteArray):
+		return
+	var stream := AudioStreamLaw.decode_wav(bytes)
+	if stream == null:
+		return
+	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	stream.loop_end = _loop_end_frames(stream)
+	_music_streams[track_name] = stream
+	# Only replay if the world still asks for this track.
+	if _music_path == path:
+		play_music(track_name, volume_db)
+
+
 ## Play a named sound (SOUNDS key) at a volume offset in dB (0 = full).
 ## Unknown names warn via GameLog and do nothing. Round-robin pool so
 ## overlapping one-shots never cut each other off. Missing streams
@@ -289,7 +377,10 @@ func ensure_initialized() -> void:
 func play(sound_name: String, volume_db: float = 0.0, category: String = "") -> void:
 	ensure_initialized()
 	if not _streams.has(sound_name):
-		GameLog.warn("AudioService: unknown sound '%s'" % sound_name)
+		# A known name still in flight on web is a silent miss, not an unknown
+		# sound; only a name no table owns warns.
+		if not SOUNDS.has(sound_name):
+			GameLog.warn("AudioService: unknown sound '%s'" % sound_name)
 		return
 	var cat: String = _category_for(sound_name, category)
 	if cat == "":
@@ -462,9 +553,12 @@ func _set_loop_gain(loop_name: String, gain: float) -> void:
 	if _loop_players.has(loop_name) and is_instance_valid(_loop_players[loop_name]):
 		player = _loop_players[loop_name]
 	else:
-		var stream = load(str(LOOPS.get(loop_name, "")))
+		var stream = _loop_streams.get(loop_name)
+		if stream == null and not OS.has_feature("web"):
+			stream = load(str(LOOPS.get(loop_name, "")))
 		if stream == null:
-			GameLog.warn("AudioService: missing ambience loop '%s'" % loop_name)
+			if not (OS.has_feature("web") and LOOPS.has(loop_name)):
+				GameLog.warn("AudioService: missing ambience loop '%s'" % loop_name)
 			return
 		# AudioStreamWAV looping is set on a per-stream basis; enable
 		# loop mode on the shared resource once (idempotent).
@@ -651,8 +745,16 @@ func play_music(track_name: String, volume_db: float = -8.0) -> void:
 	var path: String = "res://audio/music/%s.wav" % track_name
 	if _music_path == path and _music_player.playing:
 		return
-	var stream = load(path)
+	var stream = _music_streams.get(track_name)
+	if stream == null and not OS.has_feature("web"):
+		stream = load(path)
 	if stream == null:
+		if OS.has_feature("web"):
+			# Claim the track, then fetch it and replay on arrival.
+			_music_path = path
+			_music_track_name = track_name
+			_fetch_music(track_name, path, volume_db)
+			return
 		GameLog.warn("AudioService: missing music track '%s'" % track_name)
 		return
 	_music_path = path

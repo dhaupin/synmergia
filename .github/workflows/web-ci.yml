@@ -227,6 +227,14 @@ jobs:
             done
           done
 
+          # Audio WAVs: streamed by functions/game/audio.js (#336). Upload
+          # every WAV under game/audio/ (the root one-shots plus ambience and
+          # music), preserving the relative path as the R2 key.
+          while IFS= read -r src; do
+            rel="${src#game/audio/}"
+            npx --yes wrangler r2 object put "synmergia-client/audio/${rel}" --file "$src" --remote --content-type audio/wav
+          done < <(find game/audio -name '*.wav')
+
       # Publish the pointer. game.pck itself is NOT committed: the commit-back
       # used to add ~9 MB of history on every content push. Only the 65-byte
       # sha256 travels, and it changes exactly when the pack does. No
