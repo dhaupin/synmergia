@@ -98,14 +98,23 @@ func _init() -> void:
 	quit(0 if _fails == 0 else 1)
 
 
+## Deep-bed parts are MultiMesh batches now: count painted INSTANCES, not
+## child nodes (one "Kelp0" batch carries its plant's strands).
 func _count(node, prefix: String) -> int:
 	if node == null:
 		return 0
 	var n: int = 0
 	for c in node.get_children():
 		if str(c.name).begins_with(prefix):
-			n += 1
+			n += _drawn_instances(c)
 	return n
+
+
+func _drawn_instances(c: Node) -> int:
+	if c is MultiMeshInstance3D:
+		var mm := (c as MultiMeshInstance3D).multimesh
+		return int(mm.instance_count) if mm != null else 0
+	return 1
 
 
 func _all_have_plant_meta(grove, prefix: String) -> bool:
@@ -125,7 +134,7 @@ func _all_plants_painted(grove) -> bool:
 		return false
 	var seen: Array = [false, false, false]
 	for c in grove.get_children():
-		if not (c as MeshInstance3D) or not c.has_meta("plant_k"):
+		if not (c as GeometryInstance3D) or not c.has_meta("plant_k"):
 			continue
 		if str(c.name).begins_with("Stump"):
 			continue

@@ -185,6 +185,83 @@ func _run() -> void:
 		_check("B6 a promoted near chunk drops FarDetail and carries the near detail batch (%d batches)" % pbatches,
 			pnear and not still_far and pbatches > 0)
 
+	# B7: THE SINGLE-DETAIL PLACEABLE PATH (issue #341): the 23 per-instance
+	# builders have a live caller through place_detail + detail_record. Every
+	# detail kind builds exactly one wrapped node, and bad specs are refused.
+	var kinds: Array = [PropLayer.KIND_FLOWER, PropLayer.KIND_MUSHROOM, PropLayer.KIND_MYCELIUM,
+		PropLayer.KIND_SHELL, PropLayer.KIND_WRACK, PropLayer.KIND_CATTAIL, PropLayer.KIND_BUSH,
+		PropLayer.KIND_ORE, PropLayer.KIND_CACTUS, PropLayer.KIND_FERN, PropLayer.KIND_LOG,
+		PropLayer.KIND_REED, PropLayer.KIND_STUMP, PropLayer.KIND_BERRY, PropLayer.KIND_TALLGRASS,
+		PropLayer.KIND_PANSCRUB, PropLayer.KIND_LICHEN, PropLayer.KIND_MARISCO,
+		PropLayer.KIND_WILDFLOWER, PropLayer.KIND_DRYGRASS, PropLayer.KIND_BROADLEAF,
+		PropLayer.KIND_PINESAPLING]
+	var place_root := Node3D.new()
+	get_root().add_child(place_root)
+	var built_ok: int = 0
+	var built_bad: Array = []
+	for kd2 in kinds:
+		var placed: Node3D = layer.place_detail({"kind": int(kd2), "dir": TerrainGen.SPAWN_CENTER, "h": 5.0}, place_root)
+		if placed != null and _drawn_count(placed) > 0:
+			built_ok += 1
+		else:
+			built_bad.append(int(kd2))
+	_check("B7a place_detail builds one node for every kind (%d/%d, bad=%s)" % [built_ok, kinds.size(), str(built_bad)],
+		built_ok == kinds.size() and built_bad.is_empty())
+	_check("B7b place_detail places into the caller's parent (%d nodes)" % place_root.get_child_count(),
+		place_root.get_child_count() == kinds.size())
+	_check("B7c place_detail refuses a bad spec (kind -1 / zero dir)",
+		layer.place_detail({"kind": -1, "dir": TerrainGen.SPAWN_CENTER}, place_root) == null
+		and layer.place_detail({"kind": PropLayer.KIND_FLOWER, "dir": Vector3.ZERO}, place_root) == null)
+	var rec_auto: Dictionary = PropLayer.detail_record(PropLayer.KIND_LICHEN, TerrainGen.SPAWN_CENTER, 5.0)
+	var rec_over: Dictionary = PropLayer.detail_record(PropLayer.KIND_LICHEN, TerrainGen.SPAWN_CENTER, 5.0, {"r_l": 1.0})
+	_check("B7d detail_record fills defaults and honours overrides",
+		rec_auto.get("family", -1) == PropLayer.FAMILY_DETAIL and float(rec_auto.get("r_l", 0.0)) > 0.0
+		and absf(float(rec_over.get("r_l", 0.0)) - 1.0) < 0.0001)
+
+	# B8: BOULDERS BATCH (issue #341): a chunk with boulders emits MultiMesh
+	# bodies/moss/collars, one climbable body per boulder, and no loose mesh.
+	var b_key: int = _pick_boulder_key(layer, near_keys + far_keys)
+	if b_key == -1:
+		_check("B8 a boulder chunk exists in the ring", false)
+	else:
+		var bdata: Dictionary = layer.derive_fresh(b_key)
+		var want_b: int = 0
+		for rec in bdata.get("instances", []):
+			if int(rec.get("family", -1)) == PropLayer.FAMILY_BOULDER:
+				want_b += 1
+		layer._unload_chunk(b_key)
+		layer._build_chunk(b_key, viewer)
+		var bnode = layer._built.get(b_key)
+		var batched_b: int = 0
+		var batch_n: int = 0
+		var wired_n: int = 0
+		var loose_b: int = 0
+		if bnode != null:
+			for ch in bnode.get_children():
+				if ch is MultiMeshInstance3D and String(ch.name) == "Boulders" and ch.multimesh != null:
+					batched_b += int(ch.multimesh.instance_count)
+					batch_n += 1
+				elif String(ch.name) == "BoulderBody":
+					var pb = ch.get_node_or_null("PropBody")
+					if pb != null and pb.is_in_group("climbable"):
+						wired_n += 1
+				elif ch is MeshInstance3D and String(ch.name).begins_with("Boulder"):
+					loose_b += 1
+		_check("B8a boulders batch into MultiMeshes (%d instances across %d batches, want %d)" % [batched_b, batch_n, want_b],
+			want_b > 0 and batched_b == want_b and batch_n >= 1)
+		_check("B8b every boulder keeps a climbable body (%d of %d)" % [wired_n, want_b],
+			want_b > 0 and wired_n == want_b)
+		_check("B8c no loose per-boulder visual mesh survives (%d leaks)" % loose_b, loose_b == 0)
+		layer._unload_chunk(b_key)
+
+	# B9: THE LIVE CALLER: the world's biome-landmark wave dresses each
+	# landmark through place_detail (the per-instance builders' game caller).
+	var world_src: String = FileAccess.get_file_as_string("res://scenes/worlds/globe_world.gd")
+	var landmark_src: String = _region(world_src, "func _dress_biome_landmarks(", "\nfunc ")
+	_check("B9 the globe dresses biome landmarks through PropLayer.place_detail",
+		world_src.contains("_dress_biome_landmarks()") and landmark_src.contains("place_detail(")
+		and landmark_src.contains("detail_record("))
+
 	print("[test_prop_batch] %s (%d fails)" % ["ALL PASS" if _fails == 0 else "FAILURES", _fails])
 	quit(0 if _fails == 0 else 1)
 
@@ -242,6 +319,28 @@ func _detail_prefix(nm: String) -> String:
 		if nm.begins_with(String(p)):
 			return String(p)
 	return ""
+
+
+## Drawn parts under a placed detail node (itself or any child).
+func _drawn_count(n: Node) -> int:
+	var c: int = 1 if n is GeometryInstance3D else 0
+	for ch in n.get_children():
+		c += _drawn_count(ch)
+	return c
+
+
+## The first chunk in `keys` whose derived records hold a boulder. Boulders
+## are bucketed per face (2-3 per face), so bucket every face first: the
+## spawn's own ring may hold none.
+func _pick_boulder_key(layer, keys: Array) -> int:
+	for face in range(6):
+		layer._bucket_face_content(face)
+	for k in keys:
+		if layer._boulders_by_chunk.has(k):
+			return k
+	if not layer._boulders_by_chunk.is_empty():
+		return int(layer._boulders_by_chunk.keys()[0])
+	return -1
 
 
 ## The first far chunk whose derived detail family has a big kind for the far

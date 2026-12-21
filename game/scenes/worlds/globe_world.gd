@@ -1885,7 +1885,53 @@ func _build_biome_landmarks() -> bool:
 			return TerrainGenRef.terrain_height(d, TerrainGenRef.world_seed_bytes())
 	biome_landmarks = BL.place_landmarks(world_root, DS.get_all_landmarks(),
 		planet_radius, TILE_LIFT, ground_h)
+	_dress_biome_landmarks()
 	return true
+
+
+## THE LANDMARK DRESS (issue #341): each authored biome landmark wears a few
+## single details placed through `PropLayer.place_detail` -- the per-instance
+## detail law (`_build_flower` .. `_build_pinesapling`) has its live caller
+## here, outside the chunk scatter. Deterministic bearings around the base,
+## seated on the drawn ground the landmark itself rides; paint only (no
+## harvest registration, because the hand-placed records carry no site_id).
+func _dress_biome_landmarks() -> void:
+	if biome_landmarks.is_empty() or clipmap == null or not clipmap.has_method("prop_layer"):
+		return
+	var layer = clipmap.prop_layer()
+	if layer == null:
+		return
+	var PL = load("res://core/world/prop_layer.gd")
+	var BL = load("res://entities/biome_landmark.gd")
+	var dress: Dictionary = {
+		"badlands_arch": [PL.KIND_CACTUS, PL.KIND_DRYGRASS, PL.KIND_DRYGRASS],
+		"jungle_shrine": [PL.KIND_FERN, PL.KIND_MUSHROOM, PL.KIND_BROADLEAF],
+		"taiga_stela": [PL.KIND_PINESAPLING, PL.KIND_LICHEN, PL.KIND_LICHEN],
+		"savanna_totem": [PL.KIND_PANSCRUB, PL.KIND_DRYGRASS, PL.KIND_WILDFLOWER],
+		"tundra_cairn": [PL.KIND_LICHEN, PL.KIND_DRYGRASS, PL.KIND_PANSCRUB],
+	}
+	var dress_root := Node3D.new()
+	dress_root.name = "BiomeLandmarkDress"
+	world_root.add_child(dress_root)
+	for id in biome_landmarks.keys():
+		var node: Node3D = biome_landmarks[id]
+		if node == null or not is_instance_valid(node):
+			continue
+		var kind: String = str(BL.kind_for_landmark(str(id)))
+		var row: Array = dress.get(kind, [])
+		if row.is_empty():
+			continue
+		var dir: Vector3 = node.position.normalized()
+		var frame: Basis = BL.surface_basis(dir)
+		for i in range(row.size()):
+			var ang: float = TAU * float(i) / float(row.size()) + 0.9
+			var reach: float = 6.5 + 1.3 * float(i)
+			var local: Vector3 = frame.x * (cos(ang) * reach) + frame.z * (sin(ang) * reach)
+			var spot: Vector3 = (dir * planet_radius + local).normalized()
+			var h: float = float(clipmap.walk_surface_h(spot))
+			var rec: Dictionary = PL.detail_record(int(row[i]), spot, h,
+				{"yaw": ang * 1.7 + float(i) * 0.6, "tint": 0.35 + 0.15 * float(i), "hue": 0.4 + 0.1 * float(i)})
+			layer.place_detail(rec, dress_root)
 
 
 ## THE PANS RUNNER (S14.5's boat): the vessel physically rides the

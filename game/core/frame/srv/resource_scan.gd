@@ -59,10 +59,22 @@ static func load_dir(dir_path: String, id_of: Callable) -> Dictionary:
 		ResourceLoader.load_threaded_request(path)
 	for path in paths:
 		var res: Resource = null
-		if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_FAILED:
-			res = load(path)
-		else:
+		# WAIT ON THE STATUS, NOT THE GET: `load_threaded_get` pumps the
+		# main-thread message queue while it blocks, which flushed every
+		# `call_deferred()` during `DataService._ready` -- 300 tests that defer
+		# `_run` from `_init` started inside the boot and saw a half-loaded data
+		# set and a busy root (`add_child()` refused). Poll the status until the
+		# worker is done, then take the result (the get no longer waits, so it
+		# does not pump). A request that never started or failed falls back to
+		# the synchronous load().
+		var status: int = ResourceLoader.load_threaded_get_status(path)
+		while status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			OS.delay_usec(200)
+			status = ResourceLoader.load_threaded_get_status(path)
+		if status == ResourceLoader.THREAD_LOAD_LOADED:
 			res = ResourceLoader.load_threaded_get(path)
+		else:
+			res = load(path)
 		if res != null:
 			results[str(id_of.call(res, path))] = res
 	return results

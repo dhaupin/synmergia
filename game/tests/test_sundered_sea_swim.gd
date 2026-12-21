@@ -114,10 +114,7 @@ func _run() -> void:
 	var trench_node := Node3D.new()
 	layer._build_deep_bed({"family": PropLayer.FAMILY_DEEP, "dir": trench_bed["dir"],
 			"deep_kind": 2, "bed": int(trench_bed["bed"]), "face": trench_face}, trench_node, true)
-	var spires := 0
-	for child in _all_meshes(trench_node):
-		if str(child.name).begins_with("Spire"):
-			spires += 1
+	var spires: int = _count_named(trench_node, "Spire")
 	_check("trench paints six vent spires per bed", spires == 6 * trench_kind)
 	_check("a trench bed keeps its stumps", _count_named(trench_node, "Stump") == 3 * trench_kind)
 	trench_node.queue_free()
@@ -349,30 +346,40 @@ func _count_kind(beds: Array, kind: int) -> int:
 	return n
 
 
+## Drawn parts (MeshInstance3D or MultiMeshInstance3D): the deep-bed grove
+## paints each part as a MultiMesh batch now, so the helpers count INSTANCES,
+## not child nodes (a batch of 14 kelp strands is 14 instances).
 func _all_meshes(node: Node) -> Array:
 	var out: Array = []
 	for child in node.get_children():
-		if child is MeshInstance3D:
+		if child is GeometryInstance3D:
 			out.append(child)
 		out.append_array(_all_meshes(child))
 	return out
 
 
-## Count meshes by name prefix (optionally visible-only): the stump
+func _drawn_instances(d: GeometryInstance3D) -> int:
+	if d is MultiMeshInstance3D:
+		var mm := (d as MultiMeshInstance3D).multimesh
+		return int(mm.instance_count) if mm != null else 0
+	return 1
+
+
+## Count drawn instances by name prefix (optionally visible-only): the stump
 ## law counts paint by IDENTITY, not by shared bed material (a stump
 ## carries its plant's material by design).
 func _count_named(node: Node, prefix: String, visible_only: bool = false) -> int:
 	var n := 0
 	for mesh in _all_meshes(node):
 		if str(mesh.name).begins_with(prefix) and (not visible_only or mesh.visible):
-			n += 1
+			n += _drawn_instances(mesh)
 	return n
 
 
 func _count_material(node: Node, mat) -> int:
 	var n := 0
 	for child in _all_meshes(node):
-		if child.material_override == mat:
+		if child is MeshInstance3D and child.material_override == mat:
 			n += 1
 	return n
 
@@ -410,7 +417,7 @@ func _gd_stub(source: String):
 func _grove_plant(grove: Node, plant_k: int, vis: bool) -> int:
 	var n := 0
 	for child in grove.get_children():
-		var mesh := child as MeshInstance3D
+		var mesh := child as GeometryInstance3D
 		if mesh == null or not mesh.has_meta("plant_k"):
 			continue
 		if int(mesh.get_meta("plant_k")) != int(plant_k):
@@ -418,7 +425,7 @@ func _grove_plant(grove: Node, plant_k: int, vis: bool) -> int:
 		if str(mesh.name).begins_with("Stump"):
 			continue
 		if mesh.visible == vis:
-			n += 1
+			n += _drawn_instances(mesh)
 	return n
 
 
@@ -427,10 +434,10 @@ func _grove_plant(grove: Node, plant_k: int, vis: bool) -> int:
 func _grove_named(grove: Node, prefix: String, vis: bool) -> int:
 	var n := 0
 	for child in grove.get_children():
-		var mesh := child as MeshInstance3D
+		var mesh := child as GeometryInstance3D
 		if mesh == null:
 			continue
 		if str(mesh.name).begins_with(prefix) and mesh.visible == vis:
-			n += 1
+			n += _drawn_instances(mesh)
 	return n
 

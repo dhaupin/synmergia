@@ -11280,3 +11280,29 @@ Task key: T049-SYN-SX2ZX
 
 Checks: `task_ids.py check` pass; ASCII/tab lint pass. Report:
 [`labs/reports/T040-SYN-0PKXD_AAA_POLISH.md`](./reports/T040-SYN-0PKXD_AAA_POLISH.md).
+
+## 2026-12-21 -- T050-SYN-SX9SP: terrain boot fix + issue #341 (detail builders wired, near families batched)
+
+Task key: T050-SYN-SX9SP
+
+1. Terrain-lane fix: `ResourceScan.load_dir` now waits on
+   `load_threaded_get_status()` and calls `load_threaded_get()` only when the
+   resource is loaded, so the threaded scan no longer pumps the deferred
+   `_run()` of ~305 SceneTree tests into `DataService._ready`. All terrain-lane
+   tests pass on latest cairn (`test_prop_batch`, `test_sundered_sea_swim`,
+   `probe_deep_garden`, `probe_prop_port_laws`, `probe_terrain_planet`, ...).
+2. Issue #341 (top-10 win 1): `PropLayer.place_detail` + static `detail_record`
+   give the 22 per-instance detail builders (plus `_build_detail` = 23) a live
+   caller; `globe_world._dress_biome_landmarks` places three sprigs at every
+   biome landmark. Boulders (near+far), deep beds and near-tree vine hangs are
+   MultiMesh batches now; `deep_garden_binder` walks `GeometryInstance3D`.
+3. Tests: `test_prop_batch` B7/B8/B9 added; sea-swim, deep-garden, port-laws,
+   terrain-planet, prop-density and ground-agreement legs follow the batches.
+4. Live web frame: PCK re-exported (`web/game.pck.hash` 22a845e2...), loaded in
+   the cloud browser through Start -> Continue offline -> Create New -> Human ->
+   Warrior -> Enter World; spawn frame saved at
+   `game/captures/agent/web_t050_world.png` (textured green ground, Concord
+   gate, HUD; no script/shader errors).
+
+Checks: `task_ids.py check` pass; focused terrain/prop test set pass.
+Report: [`labs/reports/T050-SYN-SX9SP_TERRAIN_DETAIL_BATCH.md`](./reports/T050-SYN-SX9SP_TERRAIN_DETAIL_BATCH.md).

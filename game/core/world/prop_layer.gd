@@ -539,6 +539,7 @@ func _build_chunk(key: int, viewer_dir: Vector3) -> void:
 		# already ride the chunk's rock batch below.
 		var near_details: Array = []
 		var near_trees: Array = []
+		var near_boulders: Array = []
 		for inst in data.get("instances", []):
 			var fam_n: int = int(inst.get("family", -1))
 			if fam_n == FAMILY_ROCK:
@@ -551,19 +552,28 @@ func _build_chunk(key: int, viewer_dir: Vector3) -> void:
 				# per tree. The trunk colliders stay per tree, so a batched
 				# tree is still solid.
 				near_trees.append(inst)
+			elif fam_n == FAMILY_BOULDER:
+				# Boulders batch too (bodies, moss caps, rim collars): the
+				# climbable body stays per boulder (the near-tree pattern).
+				near_boulders.append(inst)
 			else:
 				_build_instance(inst, node, true)
 		if not near_trees.is_empty():
 			_build_near_tree_batch(near_trees, node)
+		if not near_boulders.is_empty():
+			_build_boulder_batch(near_boulders, node)
 		if not near_details.is_empty():
 			_build_detail_batch(near_details, node)
 	else:
 		# A far chunk paints as BATCHES: trees as two MultiMeshes (trunk +
 		# canopy), details as one proxy MultiMesh per big kind, rocks as one
-		# MultiMesh per chunk. Deep beds stay whole nodes (few, and they are
-		# landmarks under the Sundered Sea's water line).
+		# MultiMesh per chunk, boulders as one batch each for bodies / moss /
+		# collars. Deep beds stay one grove node per bed (few, and they are
+		# landmarks under the Sundered Sea's water line); inside the grove
+		# every part is a MultiMesh.
 		var far_trees: Array = []
 		var far_details: Array = []
+		var far_boulders: Array = []
 		for inst in data.get("instances", []):
 			var fam: int = int(inst.get("family", -1))
 			if fam == FAMILY_ROCK:
@@ -575,10 +585,14 @@ func _build_chunk(key: int, viewer_dir: Vector3) -> void:
 				# batched far detail still gathers once the player is there.
 				_register_land_harvest(inst)
 				far_details.append(inst)
+			elif fam == FAMILY_BOULDER:
+				far_boulders.append(inst)
 			else:
 				_build_instance(inst, node, false)
 		if not far_trees.is_empty():
 			_build_far_tree_batch(far_trees, node)
+		if not far_boulders.is_empty():
+			_build_boulder_batch(far_boulders, node)
 		if not far_details.is_empty():
 			_build_far_detail_batch(far_details, node)
 	# GROUND COVER IS NEAR-FIELD, like the grass carpet. A pebble is 0.10-0.34 m
@@ -1778,6 +1792,95 @@ func _build_instance(inst: Dictionary, node: Node3D, near: bool) -> void:
 			_build_deep_bed(inst, node, near)
 
 
+## SINGLE-DETAIL PLACEABLE PATH (issue #341): the 23 per-instance builders
+## (`_build_detail` -> `_build_flower` .. `_build_pinesapling`) are the law for
+## placing ONE detail outside the chunk scatter -- a biome-landmark sprig, a
+## quest prop, a hand-placed garnish. `_build_chunk` batches the scattered
+## thousands through `_build_detail_batch`; a lone placement comes through
+## here, so every per-instance builder has a live caller again. `spec` carries
+## `kind` + `dir` (plus optional `h` and per-kind fields); missing fields take
+## the same defaults the batch law reads. Returns the built node, or null when
+## the spec names no kind / no direction / no parent.
+func place_detail(spec: Dictionary, parent: Node3D = null) -> Node3D:
+	var target: Node3D = parent if parent != null else _root
+	if target == null:
+		return null
+	var dir_v: Variant = spec.get("dir", Vector3.ZERO)
+	if not (dir_v is Vector3):
+		return null
+	var dir: Vector3 = dir_v as Vector3
+	if dir.length_squared() < 0.000001:
+		return null
+	var kind: int = int(spec.get("kind", -1))
+	if kind < 0:
+		return null
+	var rec: Dictionary = detail_record(kind, dir.normalized(), float(spec.get("h", 0.0)), spec)
+	var before: int = target.get_child_count()
+	_build_detail(rec, target)
+	if target.get_child_count() <= before:
+		return null
+	return target.get_child(target.get_child_count() - 1) as Node3D
+
+
+## The record one detail needs, from `kind` + `dir` + `h` and optional
+## overrides. Defaults mirror `_append_flora_record` / `_derive_details`, so a
+## hand-placed detail reads like a scattered one. Pure (a test pins it).
+static func detail_record(kind: int, dir: Vector3, h: float = 0.0, overrides: Dictionary = {}) -> Dictionary:
+	var rec: Dictionary = {"family": FAMILY_DETAIL, "kind": kind, "dir": dir, "h": h,
+			"yaw": 0.0, "tint": 0.5, "hue": 0.5, "pal": 0}
+	match kind:
+		KIND_FLOWER:
+			rec.merge({"stem_h": 0.55, "r_h": 0.14}, true)
+		KIND_MUSHROOM:
+			rec.merge({"stem_h": 0.16, "cap_r": 0.11}, true)
+		KIND_MYCELIUM:
+			rec.merge({"patch_r": 0.60}, true)
+		KIND_SHELL:
+			rec.merge({"r_s": 0.12}, true)
+		KIND_WRACK:
+			rec.merge({"r_w": 0.30}, true)
+		KIND_CATTAIL:
+			rec.merge({"h_stalk": 1.10}, true)
+		KIND_BUSH:
+			rec.merge({"r_b": 0.65, "asp": 1.12, "tint_r": 0.25, "tint_g": 0.45}, true)
+		KIND_ORE:
+			rec.merge({"r_o": 0.50}, true)
+		KIND_CACTUS:
+			rec.merge({"h_c": 1.40, "arms": 2}, true)
+		KIND_FERN:
+			rec.merge({"frond_h": 0.70, "fronds": 5, "tilt": 48.0}, true)
+		KIND_LOG:
+			rec.merge({"r_l": 0.32, "len": 2.20}, true)
+		KIND_REED:
+			rec.merge({"h_r": 1.40, "n": 4}, true)
+		KIND_STUMP:
+			rec.merge({"stump_r": 0.40, "stump_h": 0.38}, true)
+		KIND_BERRY:
+			rec.merge({"r_b": 0.45, "h_b": 0.75, "berry_n": 6}, true)
+		KIND_TALLGRASS:
+			rec.merge({"h_t": 0.90, "n": 6}, true)
+		KIND_PANSCRUB:
+			rec.merge({"r_b": 0.60, "h_b": 0.70, "tip_n": 5}, true)
+		KIND_LICHEN:
+			rec.merge({"r_l": 0.80, "n": 6}, true)
+		KIND_MARISCO:
+			rec.merge({"h_m": 1.10, "n": 5}, true)
+		KIND_WILDFLOWER:
+			rec.merge({"patch_r": 0.90, "stem_h": 0.80, "bloom_n": 7}, true)
+		KIND_DRYGRASS:
+			rec.merge({"h_d": 0.85, "n": 6}, true)
+		KIND_BROADLEAF:
+			rec.merge({"h_bl": 1.00, "leaf_n": 7}, true)
+		KIND_PINESAPLING:
+			rec.merge({"h_p": 1.10, "tier_n": 5}, true)
+	rec.merge(overrides, true)
+	rec["family"] = FAMILY_DETAIL
+	rec["kind"] = kind
+	rec["dir"] = dir
+	rec["h"] = h
+	return rec
+
+
 ## The detail seat radial: the drawn surface (radius + ground_lift) plus the
 ## site height and an authored vertical offset. One owner for the formula, so
 ## the batch builder and the receipts cannot drift apart.
@@ -2871,6 +2974,7 @@ func _build_near_tree_batch(trees: Array, node: Node3D) -> void:
 	var flare_x: Array = []
 	var limbs_groups: Dictionary = {}
 	var canopy_groups: Dictionary = {}
+	var vine_groups: Dictionary = {}
 	for t in trees:
 		var up: Vector3 = t["dir"]
 		var sp: int = int(t["species"])
@@ -2892,6 +2996,21 @@ func _build_near_tree_batch(trees: Array, node: Node3D) -> void:
 				canopy_groups[ck] = {"mesh": _tree_crown_mesh(sp, shape, float(t["crown"]), _tree_variant(t)),
 						"mat": _canopy_tint_material(_tree_base_color(t, shape)), "x": []}
 			canopy_groups[ck]["x"].append(Transform3D(frame, seat + up * trunk_h))
+			# The vine hangs (v7) ride a shared batch too: one cylinder per
+			# hang (quantised length), the same seats the single-tree builder
+			# uses, so a batched jungle canopy keeps its hanging threads.
+			var vine_n: int = int(t.get("vine_n", 0))
+			var canopy_rim: float = trunk_h + float(t["crown"]) * float(shape["canopy_h"]) * 0.5
+			for kv in range(vine_n):
+				var hang_len: float = float(t["crown"]) * 0.9 + 0.3
+				var hq: int = int(round(hang_len * 16.0))
+				if not vine_groups.has(hq):
+					vine_groups[hq] = {"mesh": _shared_cyl(0.035, 0.012, float(hq) / 16.0), "x": []}
+				var vang: float = TAU * float(kv) / float(vine_n) + 0.4
+				var vx: float = cos(vang) * float(t["crown"]) * float(shape["canopy_w"]) * 0.75
+				var vz: float = sin(vang) * float(t["crown"]) * float(shape["canopy_w"]) * 0.75
+				(vine_groups[hq]["x"] as Array).append(Transform3D(frame,
+					seat + frame.x * vx + up * (canopy_rim - hang_len * 0.5) + frame.z * vz))
 		# The trunk collider is per tree: the batch paints the visual, this
 		# invisible body keeps a batched tree solid.
 		var body := Node3D.new()
@@ -2906,6 +3025,8 @@ func _build_near_tree_batch(trees: Array, node: Node3D) -> void:
 		_add_mm(node, "NearLimbs", limbs_groups[lk]["mesh"], _bark_material(), limbs_groups[lk]["x"])
 	for ck in canopy_groups.keys():
 		_add_mm(node, "NearCanopies", canopy_groups[ck]["mesh"], canopy_groups[ck]["mat"], canopy_groups[ck]["x"])
+	for vk in vine_groups.keys():
+		_add_mm(node, "NearVines", vine_groups[vk]["mesh"], _vine_material(), vine_groups[vk]["x"])
 
 
 func _add_mm(node: Node3D, label: String, mesh: Mesh, mat: Material, xforms: Array) -> void:
@@ -3947,6 +4068,102 @@ func _rock_batch_material() -> StandardMaterial3D:
 	return mat
 
 
+## The shared vine-hang material (the single-tree builder used to mint one per
+## hang; the near-tree batch and the single builder now read one).
+func _vine_material() -> StandardMaterial3D:
+	var key: String = "vine_mat"
+	if _mesh_registry.has(key):
+		return _mesh_registry[key]
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.24, 0.40, 0.20)
+	mat.roughness = 1.0
+	_mesh_registry[key] = mat
+	return mat
+
+
+## A boulder's per-site stone tint (the batch's instance colour; the single
+## builder's material carries the base tone).
+func _boulder_color(dir: Vector3) -> Color:
+	var t: float = fposmod(sin(dir.x * 71.3 + dir.y * 39.7 + dir.z * 83.1 + 0.9) * 43758.5453, 1.0)
+	var base: Color = Color(0.42, 0.39, 0.36)
+	return base.lerp(base.lightened(0.14), 0.20 + 0.60 * t)
+
+
+## The boulder batch paints per-instance tones through the shared boulder grain.
+func _boulder_batch_material() -> StandardMaterial3D:
+	var key: String = "boulder_batch_mat"
+	if _mesh_registry.has(key):
+		return _mesh_registry[key]
+	var mat: StandardMaterial3D = _boulder_material().duplicate() as StandardMaterial3D
+	mat.albedo_color = Color.WHITE
+	mat.vertex_color_use_as_albedo = true
+	_mesh_registry[key] = mat
+	return mat
+
+
+## The moss-cap batch paints per-instance moss tones through the shared moss grain.
+func _moss_batch_material() -> StandardMaterial3D:
+	var key: String = "moss_batch_mat"
+	if _mesh_registry.has(key):
+		return _mesh_registry[key]
+	var mat: StandardMaterial3D = _moss_material().duplicate() as StandardMaterial3D
+	mat.albedo_color = Color.WHITE
+	mat.vertex_color_use_as_albedo = true
+	_mesh_registry[key] = mat
+	return mat
+
+
+## BOULDER FAMILY BATCH (issue #341): a chunk paints its boulders as
+## MultiMeshes instead of 3-5 MeshInstance3D per boulder. Bodies group by lump
+## seed (one batch per seed, unit mesh scaled per boulder), moss caps are one
+## coloured batch and rim collars are one batch. The climbable body stays per
+## boulder as an invisible copy of the unit mesh (the near-tree pattern), so
+## PropCollider sizes the real box and `probe_terrain_planet` still finds one
+## climbable body per boulder.
+func _build_boulder_batch(boulders: Array, node: Node3D) -> void:
+	if boulders.is_empty():
+		return
+	var body_groups: Dictionary = {}
+	var moss_xf: Array = []
+	var moss_col: Array = []
+	var collar_xf: Array = []
+	var collar_col: Array = []
+	for inst in boulders:
+		var dir: Vector3 = inst["dir"]
+		var br: float = float(inst["radius"])
+		var h: float = float(inst.get("h", 0.0))
+		var yaw: float = float(inst.get("yaw", 0.0))
+		var frame: Basis = _tangent_basis(dir, yaw)
+		var seat: Vector3 = dir * (radius_m + ground_lift + h + br * 0.28)
+		var seed_i: int = 3 + int(absf(dir.x + dir.z) * 17.0) % 5
+		if not body_groups.has(seed_i):
+			body_groups[seed_i] = {"mesh": _rock_mesh(1.0, 1.7, seed_i), "xf": [], "col": []}
+		(body_groups[seed_i]["xf"] as Array).append(Transform3D(frame, seat))
+		(body_groups[seed_i]["col"] as Array).append(_boulder_color(dir))
+		if _boulder_moss_on(dir):
+			var cap_local := Transform3D(Basis().scaled(Vector3(0.66, 0.28, 0.62)), Vector3(0.04, 1.58, -0.03))
+			moss_xf.append(Transform3D(frame, seat) * cap_local)
+			moss_col.append(_moss_color_for(dir))
+		for rim in inst.get("collar", []):
+			var rdir: Vector3 = rim["dir"]
+			collar_xf.append(Transform3D(_tangent_basis(rdir, 0.0),
+				rdir * (radius_m + ground_lift + h + TerrainGen.ROCK_EMBED)))
+			collar_col.append(_boulder_color(rdir).darkened(0.12))
+		var body := MeshInstance3D.new()
+		body.name = "BoulderBody"
+		body.mesh = body_groups[seed_i]["mesh"]
+		body.visible = false
+		body.position = seat
+		body.basis = frame
+		node.add_child(body)
+		PropCollider.attach(body)
+	for seed_k in body_groups.keys():
+		var g: Dictionary = body_groups[seed_k]
+		_batch_mmi("Boulders", g["mesh"], _boulder_batch_material(), g["xf"], g["col"], node)
+	_batch_mmi("MossCaps", _rock_mesh(1.0, 0.42, 11), _moss_batch_material(), moss_xf, moss_col, node)
+	_batch_mmi("BoulderCollars", _rock_mesh(1.0, 2.0, 5), _boulder_batch_material(), collar_xf, collar_col, node)
+
+
 ## A boulder: a squat climbable ellipsoid, collider-carried (blocks/climb).
 func _build_boulder(inst: Dictionary, node: Node3D) -> void:
 	var dir: Vector3 = inst["dir"]
@@ -4038,10 +4255,7 @@ func _build_tree(inst: Dictionary, node: Node3D, near: bool) -> void:
 			var hang_len: float = crown * 0.9 + 0.3
 			var hang := MeshInstance3D.new()
 			hang.mesh = _shared_cyl(0.035, 0.012, hang_len)
-			var hang_mat := StandardMaterial3D.new()
-			hang_mat.albedo_color = Color(0.24, 0.40, 0.20)
-			hang_mat.roughness = 1.0
-			hang.material_override = hang_mat
+			hang.material_override = _vine_material()
 			var vang: float = TAU * float(kv) / float(vine_n) + 0.4
 			hang.position = Vector3(cos(vang) * crown * canopy_w_mult * 0.75, canopy_rim - hang_len * 0.5, sin(vang) * crown * canopy_w_mult * 0.75)
 			tree.add_child(hang)
@@ -4311,6 +4525,16 @@ func _build_deep_bed(inst: Dictionary, node: Node3D, near: bool) -> void:
 	# labelled plant_k in order, each first claimed by the nearest still-unpainted
 	# plant; once all three are covered the rest fall back to plain nearest.
 	var covered: Array = [false, false, false]
+	# BATCHED PER GROVE (issue #341): a bed used to emit up to 21
+	# MeshInstance3D (14 kelp + 4 reef + 3 stumps). Every part is now a
+	# MultiMesh on the grove: strands/spires grouped per plant (one batch per
+	# plant_k -- also the unit the binder shears), reef / drowned stones one
+	# batch each, and each hidden stump a one-instance batch carrying its own
+	# plant_k. The rng draw order is the old one, so the layout is unchanged.
+	var kelp_groups: Dictionary = {}
+	var spire_groups: Dictionary = {}
+	var reef_xf: Array = []
+	var stone_xf: Array = []
 	if kind == 1:
 		# THE KELP SHELF: strands tall enough to read from the surface.
 		for k in range(14):
@@ -4318,64 +4542,64 @@ func _build_deep_bed(inst: Dictionary, node: Node3D, near: bool) -> void:
 			var d_k: Vector3 = (dir + east * rng.randf_range(-spread, spread)
 				+ north * rng.randf_range(-spread, spread)).normalized()
 			var h: float = rng.randf_range(7.0, 14.0)
-			var stalk := MeshInstance3D.new()
-			stalk.name = "Kelp%d" % k
-			stalk.mesh = _shared_cyl(0.09, 0.17, h)
-			stalk.material_override = _kelp_material()
-			stalk.position = d_k * (sea_r - DEEP_KELP_M + h * 0.5)
 			# The strand rides the SAME tangent frame as every other oriented prop
-			# (`_tangent_basis`), built at the strand's OWN radial `d_k`. It used to
-			# be `Basis(east, d_k, north)` with east/north taken from the bed's
-			# `dir` and north spelled `up.cross(east)`: that basis has determinant
-			# -1 (a mirrored body) and its x column is not square to d_k (a
-			# sheared cylinder), so a kelp strand was drawn inside out.
-			stalk.basis = _tangent_basis(d_k, rng.randf_range(0.0, TAU))
-			stalk.set_meta("plant_k", _claim_plant(plant_dirs, d_k, covered))
-			grove.add_child(stalk)
+			# (`_tangent_basis`), built at the strand's OWN radial `d_k`, and the
+			# unit tapered kelp cylinder is scaled along that radial by `h`. It
+			# used to be `Basis(east, d_k, north)` (determinant -1, sheared) and
+			# per-strand MeshInstance3D nodes.
+			var sframe: Basis = _tangent_basis(d_k, rng.randf_range(0.0, TAU)).scaled(Vector3(1.0, h, 1.0))
+			var pk: int = _claim_plant(plant_dirs, d_k, covered)
+			if not kelp_groups.has(pk):
+				kelp_groups[pk] = []
+			(kelp_groups[pk] as Array).append(Transform3D(sframe, d_k * (sea_r - DEEP_KELP_M + h * 0.5)))
 		for k in range(4):
 			var bd: Vector3 = (dir + east * rng.randf_range(-0.004, 0.004)
 				+ north * rng.randf_range(-0.004, 0.004)).normalized()
-			var boulder := MeshInstance3D.new()
-			boulder.name = "Reef%d" % k
-			boulder.mesh = _shared_cyl(1.2, 2.4, rng.randf_range(1.4, 2.8))
-			boulder.material_override = _reef_material()
-			boulder.position = bd * (sea_r - DEEP_KELP_M - 3.0)
-			grove.add_child(boulder)
+			var bh: float = rng.randf_range(1.4, 2.8)
+			reef_xf.append(Transform3D(_tangent_basis(bd, 0.0).scaled(Vector3(1.0, bh, 1.0)),
+				bd * (sea_r - DEEP_KELP_M - 3.0)))
 	else:
 		# THE TRENCH: pale vent spires + drowned stones.
 		for k in range(6):
 			var sd: Vector3 = (dir + east * rng.randf_range(-0.003, 0.003)
 				+ north * rng.randf_range(-0.003, 0.003)).normalized()
 			var sh: float = rng.randf_range(5.0, 11.0)
-			var spire := MeshInstance3D.new()
-			spire.name = "Spire%d" % k
-			spire.mesh = _shared_cyl(0.35, 1.1, sh)
-			spire.material_override = _reef_material()
-			spire.position = sd * (root_r + sh * 0.5)
-			spire.set_meta("plant_k", _claim_plant(plant_dirs, sd, covered))
-			grove.add_child(spire)
+			var pk2: int = _claim_plant(plant_dirs, sd, covered)
+			if not spire_groups.has(pk2):
+				spire_groups[pk2] = []
+			(spire_groups[pk2] as Array).append(Transform3D(
+				_tangent_basis(sd, 0.0).scaled(Vector3(1.0, sh, 1.0)), sd * (root_r + sh * 0.5)))
 		for k in range(2):
 			var pd: Vector3 = (dir + east * rng.randf_range(-0.002, 0.002)
 				+ north * rng.randf_range(-0.002, 0.002)).normalized()
-			var stone := MeshInstance3D.new()
-			stone.name = "TrenchStone%d" % k
-			stone.mesh = _shared_cyl(1.0, 1.8, rng.randf_range(1.0, 1.8))
-			stone.material_override = _reef_material()
-			stone.position = pd * (root_r - 1.5)
-			grove.add_child(stone)
+			var th: float = rng.randf_range(1.0, 1.8)
+			stone_xf.append(Transform3D(_tangent_basis(pd, 0.0).scaled(Vector3(1.0, th, 1.0)),
+				pd * (root_r - 1.5)))
+	for pk in kelp_groups.keys():
+		var km: MultiMeshInstance3D = _batch_mmi("Kelp%d" % int(pk), _shared_cyl(0.09, 0.17, 1.0),
+			_kelp_material(), kelp_groups[pk], [], grove)
+		if km != null:
+			km.set_meta("plant_k", int(pk))
+	for pk in spire_groups.keys():
+		var sm: MultiMeshInstance3D = _batch_mmi("Spire%d" % int(pk), _shared_cyl(0.35, 1.1, 1.0),
+			_reef_material(), spire_groups[pk], [], grove)
+		if sm != null:
+			sm.set_meta("plant_k", int(pk))
+	_batch_mmi("Reef", _shared_cyl(1.2, 2.4, 1.0), _reef_material(), reef_xf, [], grove)
+	_batch_mmi("TrenchStone", _shared_cyl(1.0, 1.8, 1.0), _reef_material(), stone_xf, [], grove)
 	# THE STUMPS: hidden at build; the deep_garden_binder flips them off the
-	# service's own depletion book (never a second book here).
+	# service's own depletion book (never a second book here). One one-instance
+	# batch per plant so the binder's per-plant visibility law is unchanged.
 	var stump_mat: Material = _kelp_material() if kind == 1 else _reef_material()
 	var stump_dims: Vector3 = Vector3(0.10, 0.16, 0.55) if kind == 1 else Vector3(0.35, 0.6, 0.6)
 	for k in range(3):
-		var stump := MeshInstance3D.new()
-		stump.name = "Stump%d" % k
-		stump.mesh = _shared_cyl(stump_dims.x, stump_dims.y, stump_dims.z)
-		stump.material_override = stump_mat
-		stump.position = plant_dirs[k] * (root_r + stump_dims.z * 0.5)
-		stump.set_meta("plant_k", k)
-		stump.visible = false
-		grove.add_child(stump)
+		var stump: MultiMeshInstance3D = _batch_mmi("Stump%d" % k,
+			_shared_cyl(stump_dims.x, stump_dims.y, stump_dims.z), stump_mat,
+			[Transform3D(_tangent_basis(plant_dirs[k], 0.0),
+				(plant_dirs[k] as Vector3) * (root_r + stump_dims.z * 0.5))], [], grove)
+		if stump != null:
+			stump.set_meta("plant_k", k)
+			stump.visible = false
 	node.add_child(grove)
 
 

@@ -145,10 +145,10 @@ func _run() -> void:
 		var code_line: String = str(line).strip_edges()
 		if code_line.begins_with("#"):
 			continue
-		if code_line.begins_with("stalk.basis = Basis("):
+		if code_line.contains("Basis(east, d_k, north)"):
 			raw_strand = true
 	_check("A9 the deep-bed strand rides _tangent_basis (no raw basis at the seat)",
-		layer_src.contains("stalk.basis = _tangent_basis(") and not raw_strand)
+		layer_src.contains("_tangent_basis(d_k,") and not raw_strand)
 
 	print("[test_prop_ground_agreement] %s (%d fails)" % ["ALL PASS" if _fails == 0 else "FAILURES", _fails])
 	quit(0 if _fails == 0 else 1)

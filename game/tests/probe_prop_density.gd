@@ -125,6 +125,14 @@ func _run() -> void:
 						per["grass"] = int(per["grass"]) + int(gmm.instance_count)
 						total["grass"] = int(total["grass"]) + int(gmm.instance_count)
 					continue
+				# Boulders batch (issue #341): count the "Boulders" batch by
+				# instances; the moss/collar batches are paint, not boulders.
+				if cname == "Boulders" or cname == "MossCaps" or cname == "BoulderCollars":
+					var bmm = ch.get("multimesh")
+					if cname == "Boulders" and bmm != null:
+						per["boulder"] = int(per["boulder"]) + int(bmm.instance_count)
+						total["boulder"] = int(total["boulder"]) + int(bmm.instance_count)
+					continue
 				if name_samples.size() < 10:
 					name_samples.append(cname)
 				var kind := _kind_of(cname)
@@ -158,6 +166,23 @@ func _run() -> void:
 	var solids: int = int(total["tree"]) + int(total["rock"]) + int(total["boulder"])
 	var near_band: Dictionary = band_counts[BANDS[0]]
 	var near_sum: int = int(near_band["tree"]) + int(near_band["rock"]) + int(near_band["boulder"])
+	# BIOME LANDMARK DRESS (issue #341): the globe's biome-landmark wave dressed
+	# each landmark through PropLayer.place_detail (the per-instance detail
+	# builders' live game caller).
+	var dress_root: Node = _globe.find_child("BiomeLandmarkDress", true, false)
+	var dressed: int = 0
+	var drawn_dress: int = 0
+	if dress_root != null:
+		for ch in dress_root.get_children():
+			dressed += 1
+			if ch is GeometryInstance3D:
+				drawn_dress += 1
+			for sub in ch.get_children():
+				if sub is GeometryInstance3D:
+					drawn_dress += 1
+	_check("the biome landmarks are dressed through place_detail",
+		dress_root != null and dressed > 0 and drawn_dress >= dressed,
+		"nodes=%d drawn=%d" % [dressed, drawn_dress])
 	_check("the prop layer built chunks", built > 0, "built_chunks=%d" % built)
 	_check("the world carries trees or rocks", solids > 0, "trees+rocks+boulders=%d" % solids)
 	_check("something solid stands within 600 m of the boot", near_sum > 0,
