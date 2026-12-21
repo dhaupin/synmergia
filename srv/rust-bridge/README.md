@@ -18,6 +18,19 @@ read set, one inverted index for the intersection. The Rust bridge is a
 drop-in peer, not a new API, so the comparison is honest: same requests,
 same answers, two runtimes.
 
+## Throughput (release, loopback, Python client)
+
+| Workload | Rate |
+|---|---|
+| `/batch_register`, 1000/req | ~111k entities/s |
+| `/batch_query`, 100/req | ~117k queries/s |
+| single `GET /chunk/:c` | ~0.31 ms/req |
+
+The batch endpoints are the point: 20k queries in 0.17 s batched versus
+0.31 ms per single-request round trip. `bench.py --port 8090 --no-boot`
+runs the same workload against `server_lite.jl`, so the comparison is one
+script.
+
 ## Run
 
     cd srv/rust-bridge
@@ -81,6 +94,7 @@ server, and `cargo test` pins the index semantics (including the
 ## Test
 
     cd srv/rust-bridge && cargo test
+    python3 bench.py   # same workload; --port 8090 --no-boot measures Julia
 
 8 tests: register/query, min-bucket intersection, chunk skip, batch
 register + batch query, unregister across every bucket, health/stats,

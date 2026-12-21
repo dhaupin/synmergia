@@ -36,6 +36,10 @@ sidecar by changing `MULTI_ISO_URL` (`http://127.0.0.1:8091`).
 - The entrypoint starts it fail-soft on :8091 when the release binary
   exists; Julia stays the default until `MULTI_ISO_URL` says otherwise.
 - `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` clean.
+- Release throughput on loopback: ~111k entities/s on `/batch_register`
+  (1000/req), ~117k queries/s on `/batch_query` (100/req), 0.31 ms per
+  single GET; `bench.py --port 8090 --no-boot` runs the same workload
+  against `server_lite.jl` for a side-by-side.
 
 ## 2026-12-14b -- round 117: the school ink is a PIXEL, and the float measures in the right space
 
