@@ -248,6 +248,13 @@ def run_sql_sqlite(root, accounts, selects, updates, deletes):
             for i in picks[:updates]
         ],
     )
+    result["bulk_update"] = rate(
+        20,
+        lambda: [
+            conn.execute("UPDATE accounts SET level = 41 WHERE level < ?", (50,))
+            for _ in range(20)
+        ],
+    )
     result["delete"] = rate(
         deletes,
         lambda: [
@@ -315,6 +322,13 @@ def run_sql_mycelium(root, accounts, selects, updates, deletes):
             for i in picks[:updates]
         ],
     )
+    result["bulk_update"] = rate(
+        20,
+        lambda: [
+            engine.execute("UPDATE accounts SET level = 41 WHERE level < ?", [50])
+            for _ in range(20)
+        ],
+    )
     result["delete"] = rate(
         deletes,
         lambda: [
@@ -354,8 +368,26 @@ def run_vec(root, rows, dim, queries, k):
     mycelium_result = rate(
         queries, lambda: [db.search(probe, k) for probe in probes]
     )
+    from mycelium import IvfIndex
+
+    index = IvfIndex.from_db(db, nlist=32, nprobe=8)
+    ann_result = rate(
+        queries, lambda: [index.search_keys(probe, k) for probe in probes]
+    )
+    exact = [{hit.key for hit in db.search(probe, k)} for probe in probes]
+    approximate = [
+        {key for key, _ in index.search_keys(probe, k)} for probe in probes
+    ]
+    recall = sum(
+        len(left & right) / k for left, right in zip(exact, approximate)
+    ) / len(probes)
     db.close()
-    return {"numpy": numpy_result, "mycelium-db": mycelium_result}
+    return {
+        "numpy": numpy_result,
+        "mycelium-db": mycelium_result,
+        "ann-nprobe-8": ann_result,
+        "ann-recall-at-%d" % k: round(recall, 3),
+    }
 
 
 def main():
@@ -429,13 +461,15 @@ def main():
     print("\n=== SQL (%d accounts) ===" % args.accounts)
     for name, row in report["sql"].items():
         print(
-            "%-12s insert=%-8s select=%-8s range=%-8s update=%-8s delete=%-8s count=%s"
+            "%-12s insert=%-8s select=%-8s range=%-8s update=%-8s "
+            "bulk_update=%-9s delete=%-8s count=%s"
             % (
                 name,
                 row["insert"],
                 row["select"],
                 row["range"],
                 row["update"],
+                row["bulk_update"],
                 row["delete"],
                 row["count"]["p50_ms"],
             )

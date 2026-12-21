@@ -15,19 +15,20 @@ vectors (200 queries, k=10).
 
 | KV backend | put | put_batch | get | exists | scan | count p50 ms | delete | delete_batch |
 |---|---|---|---|---|---|---|---|---|
-| dict | 2,318,214 | 9,921,865 | 3,329,538 | 3,883,794 | 1,521 | 0.990 | 3,058,011 | 8,960,975 |
-| sqlite3 | 230,237 | 289,141 | 198,589 | 545,659 | 24,904 | 1.099 | 477,568 | 1,018,662 |
-| mycelium-db | 130,087 | 305,765 | 363,413 | 414,586 | 5,435 | **0.003** | 789 | **478,271** |
+| dict | 2,058,621 | 11,281,207 | 3,066,617 | 3,925,827 | 1,615 | 0.985 | 3,088,278 | 11,937,448 |
+| sqlite3 | 233,096 | 277,171 | 189,513 | 524,373 | 21,924 | 1.104 | 485,570 | 1,014,744 |
+| mycelium-db | 133,166 | 306,448 | 377,699 | 432,186 | 5,294 | **0.003** | 799 | **490,000** |
 
-| SQL backend | insert | select | range | update | delete | count p50 ms |
-|---|---|---|---|---|---|---|
-| sqlite3 | 579,846 | 65,954 | 2,219 | 381,531 | 398,406 | 0.002 |
-| mycelium-sql | 58,368 | 12,723 | 232.3 | 5,100 | 957 | 0.035 |
+| SQL backend | insert | select | range | update | bulk_update | delete | count p50 ms |
+|---|---|---|---|---|---|---|---|
+| sqlite3 | 557,402 | 64,783 | 2,252 | 347,321 | 2,271 | 392,154 | 0.002 |
+| mycelium-sql | 59,144 | 12,465 | 232.4 | 5,385 | 8.2 | 930 | 0.034 |
 
 | Vector backend | queries/s (5k x 32) |
 |---|---|
-| numpy | 1,814 |
-| mycelium-db (in-process) | **4,542** |
+| numpy | 1,810 |
+| mycelium-db (in-process) | **5,099** |
+| ann-ivf nprobe=8 | **6,917** (recall@10 0.691 on random data) |
 
 The Rust sidecar is the cross-language door, not the fastest local path:
 20k x 64, `search` 316 q/s, `search_batch` 396 q/s (see `README.md`).
@@ -62,7 +63,8 @@ The Rust sidecar is the cross-language door, not the fastest local path:
 | 5 | No TTL / `expire` / atomic `incr` / `set_nx` | **fixed** (this round): `mycelium.cache.MyceliumCache` (TTL, incr, set_nx, evict_expired) | Map `CacheStore` onto it |
 | 6 | SQL dialect must be declared | Make `?` the default or document it loudly | Pass `dialect="sqlite"` at the adapter |
 | 7 | Transactions exist but are unmapped | none (`begin`/`commit`/`rollback` are there) | Map `PersistenceStore.begin`/`commit`/`rollback` |
-| 8 | Exact search only | Optional ANN behind the same `search` | none at current sizes |
+| 8 | Exact search only | **fixed** (this round): `mycelium.ann.IvfIndex`; recall@10 1.000 at 2.2x exact on clustered data, 0.691 at 1.4x on random | none |
+| 9 | Multi-row `UPDATE` pays per-row Python | The payload-index per-row `replace` is 33% of a bulk statement; a batched index apply is the lever (8.2 vs 2,271 statements/s) | Batch service writes where the statement is small |
 
 ## This round (merged as mycelium #195, T322-SYN-78VEE)
 
@@ -79,10 +81,23 @@ The Rust sidecar is the cross-language door, not the fastest local path:
 4. **Vector-less tables.** `db.put(None)` stores a zero slot, `put_many`
    takes `vectors=None`, and `Catalog.from_store(vector=None)` omits the
    vector column so `INSERT (id, n)` works. `tests/test_vectorless_tables.py`.
+5. **ANN.** `mycelium.ann.IvfIndex` (numpy k-means + inverted file, no new
+   dependency). Clustered 5k x 64: recall@10 **1.000 at 2.2x exact**
+   (nprobe=2), 3.7x at 0.63 recall (nprobe=1); random data needs nprobe=32
+   (half the lists) for 0.91 and is slower than exact at 5k rows.
+   `tests/test_ann.py`.
+6. **DDL persists.** `CREATE TABLE` already writes the catalog's
+   `schema.json`; a reopen reloads the empty table and inserts into it. The
+   gap was stale; `tests/test_sql_ddl.py` is the receipt.
+7. **`get` vs `try_get`.** `get` stays strict (`KeyError`, the door HTTP 404,
+   the CLI and the FK checks map), `try_get` is the soft door (`None`) the
+   cache arm uses. Changing `get` to return None broke 17 protocol tests on
+   the baseline run, so the split is the honest contract. `tests/test_get_contract.py`.
 
 ## Next
 
-The largest remaining deltas: the SQL per-row update WAL write, the SQL
-catalog/DDL mode, and the Rust door for the cache arm. Items 1-5 are now
-closed in mycelium; the vector lane (fixture + `where` filter + Rust sidecar)
-was already merged.
+The largest remaining deltas: the multi-row update's per-row payload-index
+work (item 9), the SQL dialect default (item 6), and the Rust door for the
+cache arm — which is the game lane's C ABI (`PRD_GAMES.md` G8), not a new
+sidecar. Items 1-5 and 8 are closed in mycelium; the vector lane (fixture +
+`where` filter + Rust sidecar) was already merged.
