@@ -235,6 +235,11 @@ func _ready() -> void:
 	# S8 floating origin: planet-bound content lives under world_root.
 	world_root = Node3D.new()
 	world_root.name = "WorldRoot"
+	# The home destination root: the conjured worlds' return gates resolve
+	# "main" from this group and their scope swap reparents the visitor
+	# under THIS node, so MoonGate._adapt_visitor reaches this scene's
+	# receive_visitor (the way home).
+	world_root.add_to_group("world_root_main")
 	add_child(world_root)
 	_build_shell()
 	_bt("shell")
@@ -522,6 +527,83 @@ func _maybe_shift_world() -> void:
 	player.begin_loop()
 
 
+## True while the local player renders under another world's root (the
+## moon, the Deep Root): its coordinates are then that world's radial
+## frame, not this planet's. The main world must stand down (no pad
+## re-anchor, no clipmap streaming, no floating-origin rebase) while the
+## visitor is away: the Deep Root camp sits 2000 m from the world origin,
+## past SHIFT_RADIUS, so the first tick used to rebase the whole main
+## world around the camp and stamp the visitor with the main planet frame.
+func _is_player_away() -> bool:
+	if player == null or not is_instance_valid(player):
+		return false
+	var scope = get_node_or_null("/root/ScopeService")
+	if scope != null and scope.has_method("is_off_world") and "entity_id" in player:
+		return bool(scope.is_off_world(str(player.entity_id)))
+	# Script-mode probes (no ScopeService): the visitor lives under the
+	# conjured world's root, which is in group world_root_<id>.
+	var par: Node = player.get_parent()
+	return par != null and (par.is_in_group("world_root_moon") or par.is_in_group("world_root_underworld"))
+
+
+## RECEIVE A VISITOR HOME (the return leg of the Moon Gate's Earthward
+## Gate and the Deep Root's Sunward Gate): the return gate names "main",
+## its destination root is this world's world_root, the scope swap
+## reparents the body under it and MoonGate._adapt_visitor calls this seam
+## (the moon and the underworld receive_visitor pattern). The body arrives
+## with the far world's frame still stamped on it -- planet_center (0,0,0),
+## its radius, gravity, ground law and coordinates -- so put it back in the
+## main frame on the seat it left (MoonGate._transit stamps
+## "main_return_pos"; spawn-seat fallback), under the scene itself (the
+## floating-origin anchor law: the player never lives under world_root) and
+## wearing the main walk law.
+func receive_visitor(body: Node) -> void:
+	if body == null or not is_instance_valid(body):
+		return
+	if body.get_parent() != self:
+		body.reparent(self, true)
+	if body.has_method("bind_to_world"):
+		body.bind_to_world("main")
+	if "world_id" in body:
+		body.set("world_id", "main")
+	if "planet_center" in body:
+		body.set("planet_center", planet_center)
+	if "planet_radius" in body:
+		body.set("planet_radius", planet_radius)
+	# bind_to_world leaves gravity alone for "main" (the boot world), so a
+	# visitor carrying the moon's 6 m/s^2 home would keep it: take the main
+	# declaration's gravity.
+	var wd = _world_data()
+	if wd != null and "gravity_force" in body:
+		body.set("gravity_force", float(wd.gravity_force))
+	if "ground_offset" in body:
+		body.set("ground_offset", TILE_LIFT)
+	if body == player:
+		_install_walk_provider()
+	elif "snap_height_provider" in body and clipmap != null:
+		body.set("snap_height_provider", func(wpos: Vector3) -> float:
+			var dir_v: Vector3 = (wpos - planet_center).normalized()
+			return clipmap.walk_surface_h(dir_v))
+	# Seat: the main-world spot the visitor left; a body with no stamp
+	# (script-mode caller) lands on the boot spawn seat.
+	var seat: Vector3 = Vector3.ZERO
+	if body.has_meta("main_return_pos"):
+		var saved: Variant = body.get_meta("main_return_pos")
+		body.remove_meta("main_return_pos")
+		if saved is Vector3:
+			seat = saved as Vector3
+	if seat == Vector3.ZERO:
+		var sdir: Vector3 = _spawn_dir()
+		var sh: float = clipmap.walk_surface_h(sdir) if clipmap != null else 0.0
+		seat = planet_center + sdir * (planet_radius + TILE_LIFT + sh + PLAYER_SKIN)
+	body.global_position = seat
+	if "velocity" in body:
+		body.set("velocity", Vector3.ZERO)
+	_update_surface_pad()
+	if body == player and player.has_method("begin_loop"):
+		player.begin_loop()
+
+
 ## S14-web: instantiate the playable HUD. The globe previously booted
 ## bare (no menus, no bars, no touch controls) because the HUD lived
 ## only inside world_playable.tscn and this scene builds itself at
@@ -763,6 +845,13 @@ func _update_room_scope_visibility() -> void:
 
 func _physics_process(delta: float) -> void:
 	if player == null:
+		return
+	# A visitor off on another globe is NOT standing on this planet:
+	# running the pad / streaming / floating-origin law on the far world's
+	# coordinates re-anchors the main pad at a bogus direction and rebases
+	# the whole main world around the moon or the Deep Root. Stand down
+	# until receive_visitor brings the body home.
+	if _is_player_away():
 		return
 	_update_room_scope_visibility()
 	# Pad first: the player's move_and_slide this frame must find

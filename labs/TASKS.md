@@ -11161,3 +11161,26 @@ Checks: `test_visitor_walk` 20/0, `test_moon_seat` 18/0, `test_underworld_seat` 
 
 Checks: `task_ids.py check` pass; ASCII/tab lint pass. Report:
 [`labs/reports/T040-SYN-0PKXD_AAA_POLISH.md`](./reports/T040-SYN-0PKXD_AAA_POLISH.md).
+
+### Follow-up round 7 on T040-SYN-0PKXD: live web capture pass and fixes
+
+- Live web build (PCK repacked, `web/game.pck.hash` 976188f3... at capture time) captured
+  in-page on the Freebuff cloud browser: three spawn markers, daytime hill vistas (97 m
+  hill), moon (sky, ground, gate), underworld (landing, camp, cistern, lava lake) and
+  both return legs; frames in `game/captures/agent/web_r7_*.png` (gitignored).
+- Fixed: Ancient Door see-through slit (inner slab top 0.91 -> 2.11, tucked into the
+  lintel; `gen_marker_models.gd`, `marker_ancient_door.glb`); broken return from the moon
+  and Deep Root (moon marker removed, `world_root_main` registered by `globe_world.gd`,
+  `receive_visitor`, off-world `_physics_process` stand-down, `main_return_pos` stamp in
+  `moon_gate.gd`); stale main-world zone toasts on another globe (`zone_manager.gd`
+  `_off_world_scope`).
+- Rebased onto the renumbered key `T040-SYN-0PKXD` on current `cairn`; round-7 changes
+  re-applied, GLBs regenerated (door sha256 eb20899a...), web PCK re-exported
+  (`web/game.pck.hash` 0a036140...). On the new base: `test_globe_gates_guards` 45/0
+  RECEIPT PASSED, `probe_world_lattice` 111 pass, `test_parse_check` 1372 compiled / 0
+  broken.
+- Report adds the top-10 AAA terrain/biome/props wins (not started) and open-issue
+  candidates (#341, #328, #339, #336, #338, #337, #196, #194, #193, #195).
+
+Checks: `task_ids.py check` pass; ASCII/tab lint pass. Report:
+[`labs/reports/T040-SYN-0PKXD_AAA_POLISH.md`](./reports/T040-SYN-0PKXD_AAA_POLISH.md).

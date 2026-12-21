@@ -2005,6 +2005,23 @@ func _in_room_scope(entity) -> bool:
 		return true
 	return false
 
+
+## Is this body visiting another globe (the moon, the Deep Root)? Its
+## coordinates are then THAT world's radial frame, so the main world's
+## planar zone discs must not claim it: measured on the live web build, a
+## moon landing read as "Entered: Gloamwood Meadow" and the return frame
+## read as the capitol. Same law as _in_room_scope: a visitor keeps the
+## zone it left in until it is home.
+func _off_world_scope(entity) -> bool:
+	if entity == null or not is_instance_valid(entity):
+		return false
+	if not ("entity_id" in entity):
+		return false
+	var scope := _room_scope_service()
+	if scope == null or not scope.has_method("is_off_world"):
+		return false
+	return bool(scope.is_off_world(str(entity.entity_id)))
+
 ## Perform seamless transition
 ## `announce` is false for a CORRECTION (the boot's own re-assert): the roster
 ## moves, the player is not told they walked anywhere. A real walk keeps the
@@ -2122,6 +2139,8 @@ func process_seamless_transitions() -> void:
 		if entity_service:
 			var entity = entity_service.get_entity(entity_id)
 			if entity and is_instance_valid(entity):
+				if _off_world_scope(entity):
+					continue
 				var new_zone = check_seamless_transition(entity, sweep)
 				if new_zone:
 					perform_seamless_transition(entity, new_zone)
@@ -2196,6 +2215,11 @@ func _detect_zone_entries_spatial(entities: Array) -> void:
 		if _in_room_scope(entity):
 			continue
 
+		# A visitor on another globe stands in that world's frame, not in
+		# the main world's planar discs (see _off_world_scope).
+		if _off_world_scope(entity):
+			continue
+
 		# Entities torn out of the tree (scene change, despawn race) still
 		# sit in the registry for a frame or two; global_position on them
 		# throws "!is_inside_tree()" engine errors every physics tick and
@@ -2242,6 +2266,11 @@ func _detect_zone_entries_fallback(entities: Array) -> void:
 		# A room body has no world position to claim against (see
 		# _in_room_scope): room coordinates are not world coordinates.
 		if _in_room_scope(entity):
+			continue
+
+		# A visitor on another globe stands in that world's frame, not in
+		# the main world's planar discs (see _off_world_scope).
+		if _off_world_scope(entity):
 			continue
 
 		var pos: Vector3 = entity.global_position
