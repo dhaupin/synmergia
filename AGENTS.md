@@ -2202,6 +2202,30 @@ engine-side filesystem/import scan (394 `.import` assets, 1298 `.tres`,
   real-GPU / web measurement, not headless.
 
 
+### The web-vs-native quality switch is the EXPORT PRESET, not code (learned 2026-12-21)
+
+The browser ships a corner-cut texture set; a native release can re-enable full
+GPU polish. That switch already exists and is per-export-preset:
+
+- **Texture quality** = `vram_texture_compression/for_desktop` under a preset's
+  options (`game/export_presets.cfg`, TRACKED). `true` re-imports 3D textures as
+  VRAM-compressed AT EXPORT (lossy BC; ~-30% pck, ~-65% VRAM on the terrain set)
+  = the browser cut. A native preset leaves it off so textures keep their
+  `.import` mode (Lossless) = full-quality polish. The per-texture `*.import` is
+  untracked on purpose, so THIS preset split is the one durable place the trade
+  lives. Current: Web + Web Default `true`; Linux `false`/absent (polish).
+- **Runtime quality** = `QualityTier.auto_select(width, height, is_mobile)`
+  (canvas pixels + the OS mobile hint). It is NOT web-specific -- a big native
+  window already lands on HIGH, a small one on MEDIUM/LOW; grass density, detail
+  relief and shader tier read `QualityTier.mult(family)`.
+- **The gate:** `test_export_texture_quality.gd` (in `[smoke]`) parses
+  `export_presets.cfg` and fails if a Web preset stops forcing compression, or a
+  native preset starts forcing it -- so a release edit cannot silently ship a
+  compressed native build (or an uncompressed web one). Negative control proven.
+- To change a release: flip `vram_texture_compression/for_desktop` on that preset
+  (one line). A NEW native preset must omit it (or set false).
+
+
 ### No Git LFS — and why (read before adding `.gitattributes`)
 
 This repo does **not** use Git LFS, and must not. An early commit
