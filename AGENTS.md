@@ -2247,6 +2247,18 @@ GPU polish. That switch already exists and is per-export-preset:
   `curl -sI <site>/game/terrain?tile=grass`.
 
 
+### The parse gate fails on ERR_PARSE_ERROR (43) only, never "any non-OK" (#338) (learned 2026-12-21)
+
+`test_parse_check` loads every declared autoload's script first (`_load_autoloads`,
+in project.godot order) and then fails a file ONLY when `script.reload() ==
+ERR_PARSE_ERROR` (43). Other non-OK codes -- notably 36, a bare autoload
+identifier absent in `--script` mode -- are TOLERATED on purpose: ~133 clean
+files answer 36, so "fail on any non-OK" would false-red a perf micro-cache that
+merely names an autoload (the exact #338 trap). `test_parse_gate_contract` pins
+the split with user:// scratch files (a bare ref reloads 36, a duplicate member
+43), so a revert to "any non-OK" fails the gate suite at once.
+
+
 ### No Git LFS — and why (read before adding `.gitattributes`)
 
 This repo does **not** use Git LFS, and must not. An early commit
