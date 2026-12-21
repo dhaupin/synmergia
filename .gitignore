@@ -102,3 +102,6 @@ srv/certs/
 # The manifest and the ledger ARE tracked (the capture lane reads them).
 labs/.eyes-candidates/
 
+
+# Rust bridge build artifacts (srv/rust-bridge is its own Cargo workspace)
+srv/rust-bridge/target/
