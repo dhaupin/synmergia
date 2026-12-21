@@ -15,6 +15,7 @@ and the benchmark that shaped the sidecar's `search_batch` and decode cache.
 | `client.py` | `MyceliumClient`: `/health`, `/call`, `snapshot_stats`, `search`, `search_batch`. |
 | `test_mycelium_consumer.py` | Boots the sidecar, builds a `MYCS3` snapshot, asserts Rust top-k == the Python reader's. Skips without the binary/package. |
 | `bench.py` | 20k x 64 snapshot; `search`, `search_batch`, and a numpy baseline over the same decoded rows. |
+| `bench_migration.py` | synmergia's KV/SQL/vector workloads against mycelium's arms and the plain baselines; `MIGRATION.md` is the report. |
 
 ## Run
 
