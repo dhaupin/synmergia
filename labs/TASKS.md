@@ -11272,3 +11272,18 @@ Task key: T050-SYN-P2TVS
 2. REVERTED load_dir to the synchronous load() loop. test_resource_scan_colour
    17/0 and test_parse_check 1373 compiled / 0 broken confirm the reverted tree.
 3. probe_data_boot is now a plain cold-boot baseline probe (547 ms / 810 res).
+
+## 2026-12-21 -- T051-SYN-J250A: get_meta(k, null) errors per body per tick; sentinel fixes it
+
+Task key: T051-SYN-J250A
+
+1. Godot's Object.get_meta(name, default) treats a `null` default as "no
+   default" and ERRORS when the key is missing (`p_default != Variant()`).
+   `_should_step_entity` read `get_meta("_syn_step_flags", null)`, so every
+   body's FIRST tick pushed an error; `_step_entity` did the same for
+   `_syn_decay_grudges` on every AI body.
+2. Fixed both to the `-1` sentinel the regen path already uses
+   (`get_meta("_syn_regen_flags", -1)`).
+3. MEASURED (probe_tick_phase2_profile): cold pass 14.82 -> 3.47 ms (400 -> 0
+   errors), warm 1.71 -> 1.55 ms, regen 1.20 -> 1.07 ms. Each new spawn's first
+   tick no longer pays ~33 us of error formatting.

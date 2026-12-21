@@ -551,11 +551,12 @@ func _should_step_entity(entity) -> bool:
 	# measured at ~30 us/entity on 400 plain bodies. Resolve "does this body
 	# carry any step flag at all" ONCE and keep it on the node; a plain body
 	# then answers false from one meta read per tick.
-	var flags = entity.get_meta("_syn_step_flags", null)
-	if flags == null:
-		flags = ("has_input" in entity) or ("needs_ai" in entity) or ("effect_count" in entity)
+	var flags: int = entity.get_meta("_syn_step_flags", -1)
+	if flags == -1:
+		var carries: bool = ("has_input" in entity) or ("needs_ai" in entity) or ("effect_count" in entity)
+		flags = 1 if carries else 0
 		entity.set_meta("_syn_step_flags", flags)
-	if not flags:
+	if flags == 0:
 		return false
 	if bool(entity.get("has_input")): return true
 	if bool(entity.get("needs_ai")): return true
@@ -574,11 +575,11 @@ func _step_entity(entity) -> Dictionary:
 		# The capability is a property of the AI class, so resolve it ONCE and
 		# keep it on the node; a per-tick has_method() scans the method table for
 		# every entity in the world.
-		var capable = ai.get_meta("_syn_decay_grudges", null)
-		if capable == null:
-			capable = ai.has_method("_decay_grudges")
+		var capable: int = ai.get_meta("_syn_decay_grudges", -1)
+		if capable == -1:
+			capable = 1 if ai.has_method("_decay_grudges") else 0
 			ai.set_meta("_syn_decay_grudges", capable)
-		if capable:
+		if capable == 1:
 			ai._decay_grudges()
 	return {"overflow": overflow}
 
