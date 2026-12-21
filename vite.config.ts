@@ -93,6 +93,19 @@ function copyGodotWebToDist(): Plugin {
       if (!fs.existsSync(srcDir)) return;
       const MAX_FILE = 25 * 1024 * 1024; // Pages per-file cap, inclusive
       fs.cpSync(srcDir, destDir, { recursive: true });
+      // #342: terrain skin tiles are excluded from the web pck and streamed
+      // from /game/terrain (functions/game/terrain.js -> R2). Mirror them into
+      // dist/game/terrain/ so the Function's bundled-assets fallback (and the
+      // local preview server) resolve the tiles without R2.
+      const tileSrc = path.resolve(process.cwd(), 'game', 'data', 'textures', 'terrain');
+      const tileDest = path.join(destDir, 'terrain');
+      if (fs.existsSync(tileSrc)) {
+        fs.mkdirSync(tileDest, { recursive: true });
+        for (const f of fs.readdirSync(tileSrc)) {
+          if (f.endsWith('.png')) fs.copyFileSync(path.join(tileSrc, f), path.join(tileDest, f));
+        }
+        console.log(`[copy-godot-web] terrain tiles -> dist/game/terrain/ (${fs.readdirSync(tileDest).length})`);
+      }
       const excluded: string[] = [];
       const audit = (dir: string) => {
         for (const f of fs.readdirSync(dir)) {

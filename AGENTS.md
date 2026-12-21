@@ -2226,6 +2226,27 @@ GPU polish. That switch already exists and is per-export-preset:
   (one line). A NEW native preset must omit it (or set false).
 
 
+### Terrain tiles stream from R2 on web, load locally on native (#342) (learned 2026-12-21)
+
+- The 14 terrain skins are the web pck's largest content. The WEB presets
+  EXCLUDE `data/textures/terrain/*` from the pck; the client fetches each tile
+  from the Function (`/game/terrain?tile=<slot>[_n]` -> `functions/game/terrain.js`
+  -> R2 -> the bundled `dist/game/terrain/` fallback the vite copy fills). Native
+  presets keep the tiles and `_bind_skin_array` loads them from res:// as before.
+- The split is in `globe_clipmap.gd`: `_bind_skin_array`/`_bind_skin_texture`
+  branch on `OS.has_feature("web")` to an async HTTPRequest path. The risky half
+  (PNG decode + `Texture2DArray` build) is the static `decode_terrain_png` /
+  `build_skin_array`, driven HEADLESSLY by `test_terrain_tile_stream` against the
+  real served bytes. The material draws the unbound (flat) fallback until the
+  arrays land; a failed fetch keeps it (fail-safe, no boot crash).
+- `test_export_texture_quality` pins the preset split: Web presets exclude
+  terrain + force VRAM compression; native presets do neither.
+- VERIFY WITH PIXELS: the HTTP transport is web-only and cannot be tested
+  headless -- a real browser render (`scripts/agent_play/play.mjs shot`) is the
+  receipt that terrain still draws. Probe presence first:
+  `curl -sI <site>/game/terrain?tile=grass`.
+
+
 ### No Git LFS — and why (read before adding `.gitattributes`)
 
 This repo does **not** use Git LFS, and must not. An early commit
