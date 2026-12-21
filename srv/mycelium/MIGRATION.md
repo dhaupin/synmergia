@@ -22,7 +22,7 @@ vectors (200 queries, k=10).
 | SQL backend | insert | select | range | update | delete | count p50 ms |
 |---|---|---|---|---|---|---|
 | sqlite3 | 523,728 | 62,885 | 2,096 | 345,203 | 379,720 | 0.002 |
-| mycelium-sql | 58,005 | 12,914 | 67.8 | 5,166 | 972 | 0.033 |
+| mycelium-sql | 57,577 | 12,881 | 115.9 | 5,564 | 978 | 0.034 |
 
 | Vector backend | queries/s (5k x 32) |
 |---|---|
@@ -40,11 +40,12 @@ The Rust sidecar is the cross-language door, not the fastest local path:
   **560x** slower (786/s vs 445k) — every delete is a WAL write and a
   tombstone, with no batch door in this path.
 - **SQL is the big gap.** Point `select` is 5x slower than sqlite; `range`
-  (`WHERE level > ?`) is 33x slower; `update` and `delete` were 421x/873x
+  (`WHERE level > ?`) is 20x slower; `update` and `delete` were 421x/873x
   slower because the engine forced a per-write `fsync` over an `fsync=False`
-  open (fixed in mycelium #194: update 5,166/s, delete 972/s). The remaining
+  open (fixed in mycelium #194: update 5,564/s, delete 978/s). The remaining
   range gap is the payload-index pushdown: the engine full-scans instead of
-  reading the store's index (`build_payload_index`).
+  reading the store's index (`build_payload_index`). mycelium #191 already
+  lifted `range` from 68 to 116 q/s by reading payloads without boundary copies.
 - **Vector is the win.** In-process `MyceliumDB.search` (4,956 q/s) beats a
   numpy loop (1,794 q/s) at 5k x 32; the Rust sidecar serves the same search
   across languages.
