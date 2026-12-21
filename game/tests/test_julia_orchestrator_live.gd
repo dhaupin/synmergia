@@ -246,6 +246,7 @@ func _test_live_cycle() -> void:
 	await _test_entity_hook_leg()
 	await _test_coalesce_leg()
 	await _test_batch_leg()
+	await _test_batch_query_leg()
 
 	root.remove_child(_svc)
 	_svc.free()
@@ -403,3 +404,40 @@ func _test_batch_leg() -> void:
 		_ok("batch-unregistered entities are gone from the index")
 	else:
 		_fail("batch unregister left entities behind")
+
+
+## The BATCH-QUERY leg: several axis queries in ONE /batch_query request
+## (fewer client round-trips), plus query_chunk_checked availability.
+func _test_batch_query_leg() -> void:
+	var stamp := Time.get_ticks_usec()
+	var a := "bq_a_%d" % stamp
+	var b := "bq_b_%d" % stamp
+	var chunk: int = PropChunk.chunk_for_dir(Vector3(0, 1, 0))
+	await _svc.register_entities([
+		{"id": a, "spatial_vertex": 4, "faction_id": 12, "social_group": 0, "game_class": 0, "birth_year": 2026, "chunk_key": chunk},
+		{"id": b, "spatial_vertex": 4, "faction_id": 13, "social_group": 0, "game_class": 0, "birth_year": 2026, "chunk_key": chunk},
+	])
+	var results: Array = await _svc.query_batch([
+		{"kind": "spatial", "v": 4},
+		{"kind": "chunk", "key": chunk},
+		{"kind": "faction", "f": 12},
+		{"kind": "intersect", "spatial": 4, "faction": 12},
+	])
+	if results.size() == 4:
+		_ok("query_batch -> ONE /batch_query answered 4 queries")
+	else:
+		_fail("query_batch returned %d results (want 4)" % results.size())
+	var spatial: Array = results[0] if results.size() > 0 else []
+	var chunkr: Array = results[1] if results.size() > 1 else []
+	var fac: Array = results[2] if results.size() > 2 else []
+	var inter: Array = results[3] if results.size() > 3 else []
+	if spatial.has(a) and spatial.has(b) and chunkr.has(a) and fac.has(a) and not fac.has(b) and inter.has(a) and not inter.has(b):
+		_ok("batch results match the individual axis queries (spatial/chunk/faction/intersect)")
+	else:
+		_fail("batch results wrong: spatial=%s chunk=%s fac=%s inter=%s" % [str(spatial), str(chunkr), str(fac), str(inter)])
+	var checked: Dictionary = await _svc.query_chunk_checked(chunk)
+	if bool(checked.get("available", false)) and (checked.get("ids", []) as Array).has(a):
+		_ok("query_chunk_checked reports available=true and the cell ids on a live sidecar")
+	else:
+		_fail("query_chunk_checked wrong: %s" % str(checked))
+	await _svc.unregister_entities([a, b])

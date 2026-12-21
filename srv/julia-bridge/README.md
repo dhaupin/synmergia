@@ -90,6 +90,27 @@ though it does not move the Godot-side number.
 coalesces into the index, and 40 batch-registered entities land/leave in one
 request each.
 
+## Query batching + one round-trip per read
+
+Writes were the bulk cost; reads were paying TWO round-trips. `ChunkInterest.
+query_index_cell` probed `/health` and THEN queried the chunk -- because
+`query_chunk` returned `[]` for both "sidecar down" and "empty cell". The
+read now uses `query_chunk_checked`, which reports `{available, ids}`: an
+empty reply is `available=false` (down), an empty cell is `available=true`
+with `ids=[]`. That removes the health round-trip. Measured on `/nearby`'s
+path (10 calls): health+query = 166.7 ms vs one `query_chunk_checked` =
+83.3 ms -- exactly 2x, since each Godot HTTPRequest round-trip is ~83 ms.
+
+For a caller that wants SEVERAL cells at once, `POST /batch_query` answers an
+array of axis queries in one request:
+
+    body {"queries": [{"kind":"chunk","key":K}, {"kind":"spatial","v":V},
+                      {"kind":"faction","f":F}, {"kind":"intersect","spatial":V,"faction":F}]}
+    -> {"results": [[ids...], [ids...], [ids...], [ids...]]}
+
+`MultiIsoService.query_batch(queries)` wraps it. The live receipt pins it: 4
+mixed queries answered in ONE request, each matching the individual query.
+
 ## Performance: the JIT is ~10x over the interpreter (measured)
 
 `bench_orchestrator.jl` (20k register + 5k intersect, the same workload as

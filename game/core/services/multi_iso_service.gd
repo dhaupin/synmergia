@@ -198,9 +198,33 @@ func query_chunk(chunk_key: int) -> Array:
 	var result := await _http_get("/chunk/%d" % chunk_key)
 	return result.get("entity_ids", [])
 
+## Availability-aware chunk read: `{"available": bool, "ids": Array}`.
+## `available` is false ONLY on a transport failure (empty reply); an empty
+## cell is available=true with ids=[]. A reader uses this to tell "sidecar
+## down" from "cell empty" WITHOUT a separate /health probe -- which would be
+## a second client round-trip (each costs several frames through HTTPRequest).
+func query_chunk_checked(chunk_key: int) -> Dictionary:
+	var result: Dictionary = await _http_get("/chunk/%d" % chunk_key)
+	if result.is_empty():
+		return {"available": false, "ids": []}
+	return {"available": true, "ids": result.get("entity_ids", [])}
+
 ## Convenience: entities in the canonical chunk containing a direction.
 func query_chunk_at_dir(dir: Vector3, depth: int = PropChunk.DEFAULT_DEPTH) -> Array:
 	return await query_chunk(PropChunk.chunk_for_dir(dir, depth))
+
+## Run several axis queries in ONE request (fewer client round-trips; each
+## Godot HTTPRequest round-trip spans several frames). `queries` is an Array
+## of spec Dictionaries: {kind:"chunk", key:int} | {kind:"spatial", v:int} |
+## {kind:"faction", f:int} | {kind:"social", s:int} |
+## {kind:"intersect", spatial?:int, faction?:int, social?:int, chunk?:int}.
+## Returns an Array of id Arrays, one per query ([] on any failure).
+func query_batch(queries: Array) -> Array:
+	if not enabled or queries.is_empty():
+		return []
+	var result: Dictionary = await _enqueue("/batch_query", HTTPClient.METHOD_POST,
+		JSON.stringify({"queries": queries}))
+	return result.get("results", [])
 
 ## Multi-axis intersection: entities that match ALL specified criteria.
 ## Returns Array of entity_ids. `chunk_key` (>= 0) adds the EXACT canonical
