@@ -491,10 +491,18 @@ func _refresh_waypoint_list() -> void:
 		child.queue_free()
 
 	if not PlayerManager or not WaypointService:
+		if clear_btn != null and is_instance_valid(clear_btn):
+			clear_btn.disabled = true
 		return
 
 	var player_id := str(PlayerManager.get_local_player_id())
 	var waypoints: Array = WaypointService.get_waypoints(player_id)
+	if clear_btn != null and is_instance_valid(clear_btn):
+		var none_left: bool = waypoints.is_empty()
+		clear_btn.disabled = none_left
+		clear_btn.tooltip_text = "No waypoints to clear." if none_left else "Delete all non-locked waypoints"
+		UIStyles.apply_accessibility(clear_btn, "Clear all waypoints",
+			"No waypoints to clear." if none_left else "Deletes all waypoints you are allowed to remove")
 
 	if waypoints.is_empty():
 		waypoint_list.add_child(_make_empty_card())
@@ -748,9 +756,18 @@ func _on_create_save_pressed() -> void:
 	if not PlayerManager or not WaypointService:
 		return
 
-	var name := create_name.text
+	var name := create_name.text.strip_edges()
 	if name.is_empty():
-		name = "Waypoint %d" % Time.get_unix_time_from_system()
+		# An unnamed waypoint used to save as "Waypoint 1797812255" (a Unix
+		# timestamp). Number it from the player's current list instead.
+		var pid := str(PlayerManager.get_local_player_id())
+		var used := {}
+		for wp in WaypointService.get_waypoints(pid):
+			used[str(wp.get("name", ""))] = true
+		var next_index := 1
+		while used.has("Waypoint %d" % next_index):
+			next_index += 1
+		name = "Waypoint %d" % next_index
 
 	var updates := {
 		"color": create_color.selected,
