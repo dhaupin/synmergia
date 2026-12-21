@@ -66,7 +66,7 @@ The Rust sidecar is the cross-language door, not the fastest local path:
 | 8 | Exact search only | **fixed** (this round): `mycelium.ann.IvfIndex`; recall@10 1.000 at 2.2x exact on clustered data, 0.691 at 1.4x on random | none |
 | 9 | Multi-row `UPDATE` pays per-row Python | The payload-index per-row `replace` is 33% of a bulk statement; a batched index apply is the lever (8.2 vs 2,271 statements/s) | Batch service writes where the statement is small |
 
-## This round (merged as mycelium #195, T322-SYN-78VEE)
+## This round (mycelium #195 and #198, T322/T069)
 
 1. **SQL range pushdown with a homogeneity guard.** `Engine._homogeneous_range_filter`
    pushes `<`/`<=`/`>`/`>=` into the payload index only when the field holds a
