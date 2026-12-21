@@ -268,7 +268,11 @@ func _route(method: String, path: String, body: String, headers: Dictionary = {}
 	if path_only == "/health":
 		if driver == null:
 			return {"__status": 503, "ok": false, "reason": "agent driver unavailable"}
-		return _reply(_call(driver, "ping", {}), 200)
+		var health_reply: Dictionary = _reply(_call(driver, "ping", {}), 200)
+		# R0 PerfReceipt (labs/OPTIMIZATION_NIGHT.md): /health carries the live
+		# frame economics so every optimization round has a number.
+		health_reply["perf"] = _perf_block()
+		return health_reply
 	var who: Dictionary = _auth(headers)
 	if not bool(who.get("ok", false)):
 		return {"__status": 401, "ok": false, "reason": "unauthorized"}
@@ -475,3 +479,17 @@ func _parse_query(qs: String) -> Dictionary:
 		var kv: Array = pair.split("=")
 		out[kv[0]] = kv[1] if kv.size() > 1 else ""
 	return out
+
+
+func _perf_block() -> Dictionary:
+	var fps: float = Performance.get_monitor(Performance.TIME_FPS)
+	return {
+		"fps": int(fps),
+		"frame_ms": snapped(1000.0 / fps, 0.01) if fps > 0.0 else 0.0,
+		"memory_mb": snapped(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, 0.01),
+		"objects": int(Performance.get_monitor(Performance.OBJECT_COUNT)),
+		"nodes": int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)),
+		"draw_calls": int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
+		"primitives": int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
+		"video_mem_mb": snapped(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, 0.01),
+	}
