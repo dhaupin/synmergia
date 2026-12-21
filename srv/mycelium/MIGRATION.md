@@ -64,7 +64,20 @@ The Rust sidecar is the cross-language door, not the fastest local path:
 | 6 | SQL dialect must be declared | Make `?` the default or document it loudly | Pass `dialect="sqlite"` at the adapter |
 | 7 | Transactions exist but are unmapped | none (`begin`/`commit`/`rollback` are there) | Map `PersistenceStore.begin`/`commit`/`rollback` |
 | 8 | Exact search only | **fixed** (this round): `mycelium.ann.IvfIndex`; recall@10 1.000 at 2.2x exact on clustered data, 0.691 at 1.4x on random | none |
-| 9 | Multi-row `UPDATE` pays per-row Python | The payload-index per-row `replace` is 33% of a bulk statement; a batched index apply is the lever (8.2 vs 2,271 statements/s) | Batch service writes where the statement is small |
+| 9 | Multi-row `UPDATE` pays per-row Python | A batched index replace landed (8.2 -> 8.8 statements/s); the profile says the remaining cost is per-row predicate/SET evaluation and WAL encode, not the index. A changed-fields-only index apply is the next lever | Batch service writes where the statement is small |
+
+## World-state lane (PRD_GAMES)
+
+The game PRD's first slice is in mycelium (T069): `mycelium/world.py` implements
+the G1 ledger on the existing store -- `World.create/open`, `record_tick`
+(one `write_batch` frame per tick: the tick record, its action records and the
+head), `verify` (gap / chain / hash / head, naming the first bad tick) and
+`replay(handler)` (naming the first divergence). A 1,000-tick ledger with two
+actions per tick commits at **16,392 ticks/s** (0.06 ms per tick) and verifies
+in **10 ms**; the 10/20 Hz budget is 50 ms per tick, so the ledger is not the
+bottleneck. G2 (schema), G3 (action idempotency), G4 (presence leases),
+G5 (checkpoints), and G6+ (demo, C ABI) remain -- the C ABI is the door the
+engine demo needs next.
 
 ## This round (mycelium #195 and #198, T322/T069)
 
