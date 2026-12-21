@@ -11463,3 +11463,13 @@ TRIAGE (open):
 REFACTOR LANES proposed (after the lanes restart): (1) **#336 wasm brotli**
 (easy, biggest, no templates) -- start here; (2) #196 model LOD; (3) #337
 gltfpack bump.
+
+**CORRECTION (2026-12-21, after probing `synmergia.pages.dev`):** the **wasm is
+ALREADY brotli-compressed by Cloudflare's edge** (`content-encoding: br`,
+weak ETag) -- so #336's "38.8 MB" is R2/raw size, **not the download**. The
+**pck is the uncompressed one**: `application/octet-stream` gets no edge
+compression (strong ETag, no content-encoding) -> **24.4 MB raw -> 21.8 MB
+brotli (-3.8 MB, 14%)**. Implemented (T065): `game.pck.js` serves
+`game.pck.br` (Content-Encoding: br) on a full GET, Range stays raw; `web-ci`
+brotli-compresses + uploads it. **Real lever order: #342 terrain out (-6.7 MB)
+> pck brotli (-3.8 MB) >> wasm (already done).**
