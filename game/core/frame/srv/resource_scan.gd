@@ -47,22 +47,8 @@ static func list_resources(dir_path: String) -> Array[String]:
 ## key). Skips resources that fail to load.
 static func load_dir(dir_path: String, id_of: Callable) -> Dictionary:
 	var results: Dictionary = {}
-	var paths := list_resources(dir_path)
-	if paths.is_empty():
-		return results
-	# Batch the requests onto the worker pool, then drain. load_threaded_get
-	# blocks only on ITS path, and the requests already run in parallel, so the
-	# drain does not serialize the work. A request that FAILED to start (bad
-	# path, refused extension) falls back to the synchronous load() rather than
-	# returning a silent null, so this path is never worse than the old loop.
-	for path in paths:
-		ResourceLoader.load_threaded_request(path)
-	for path in paths:
-		var res: Resource = null
-		if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_FAILED:
-			res = load(path)
-		else:
-			res = ResourceLoader.load_threaded_get(path)
+	for path in list_resources(dir_path):
+		var res: Resource = load(path)
 		if res != null:
 			results[str(id_of.call(res, path))] = res
 	return results

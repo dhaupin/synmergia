@@ -11258,3 +11258,17 @@ Task key: T049-SYN-SX2ZX
 
 1. `probe_data_boot` (the T047 threaded load_dir probe) is now in `[perf]`
    beside probe_world_perf, so the nightly measures it; fleet packs regenerated.
+
+## 2026-12-21 -- T050-SYN-P2TVS: threaded load_dir measured a 10% REGRESSION, reverted
+
+Task key: T050-SYN-P2TVS
+
+1. With Godot 4.7.2 installed (~/godot-bin/godot), the T047 threaded
+   ResourceScan.load_dir was A/B'd against the synchronous loop in fresh
+   processes (cold each time), 3 runs each: threaded 590/600/604 ms vs sync
+   533/552/552 ms for 810 resources across 12 families. The per-request
+   dispatch overhead of load_threaded_request on small .tres records exceeds
+   the parallel gain -- a ~10% regression.
+2. REVERTED load_dir to the synchronous load() loop. test_resource_scan_colour
+   17/0 and test_parse_check 1373 compiled / 0 broken confirm the reverted tree.
+3. probe_data_boot is now a plain cold-boot baseline probe (547 ms / 810 res).
