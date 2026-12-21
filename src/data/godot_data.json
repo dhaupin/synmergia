@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-20T20:57:00.786Z",
+  "lastSyncedAt": "2026-12-21T01:05:49.182Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -6286,24 +6286,24 @@
       "sub_count": 1,
       "collider_mode": "stone",
       "palette_dark": {
-        "r": 0.14,
+        "r": 0.13,
         "g": 0.12,
-        "b": 0.16,
+        "b": 0.18,
         "a": 1
       },
       "palette_accent": {
-        "r": 0.2,
-        "g": 0.18,
-        "b": 0.23,
+        "r": 0.26,
+        "g": 0.23,
+        "b": 0.31,
         "a": 1
       },
       "palette_emission": {
-        "r": 0.35,
-        "g": 0.8,
-        "b": 0.55,
+        "r": 0.3,
+        "g": 0.86,
+        "b": 0.6,
         "a": 1
       },
-      "emission_energy": 0.5,
+      "emission_energy": 0.6,
       "clearance_m": 6,
       "lore": "The ring ridge: twelve leaning slabs the shell dropped on its own doorstep. One in three carries veins the strata lights, so the ring reads even when the tide sleeps. Every third leaning slab keeps a stone-sweet swerve away from the camp's two gates.",
       "_sourceFile": "game/data/biomes/biome_underworld_crag_ring.tres",
@@ -6324,21 +6324,21 @@
       "sub_count": 2,
       "collider_mode": "stone",
       "palette_dark": {
-        "r": 0.16,
-        "g": 0.13,
-        "b": 0.11,
+        "r": 0.15,
+        "g": 0.12,
+        "b": 0.1,
         "a": 1
       },
       "palette_accent": {
-        "r": 0.16,
-        "g": 0.13,
-        "b": 0.11,
+        "r": 0.25,
+        "g": 0.19,
+        "b": 0.14,
         "a": 1
       },
       "palette_emission": {
-        "r": 0.35,
-        "g": 0.8,
-        "b": 0.55,
+        "r": 0.55,
+        "g": 0.75,
+        "b": 0.6,
         "a": 1
       },
       "emission_energy": 0,
@@ -6362,24 +6362,24 @@
       "sub_count": 3,
       "collider_mode": "paint",
       "palette_dark": {
-        "r": 0.45,
-        "g": 0.6,
-        "b": 0.5,
+        "r": 0.4,
+        "g": 0.62,
+        "b": 0.52,
         "a": 0.85
       },
       "palette_accent": {
-        "r": 0.45,
-        "g": 0.6,
-        "b": 0.5,
-        "a": 0.85
-      },
-      "palette_emission": {
-        "r": 0.25,
-        "g": 0.75,
-        "b": 0.65,
+        "r": 0.64,
+        "g": 0.86,
+        "b": 0.74,
         "a": 1
       },
-      "emission_energy": 0.8,
+      "palette_emission": {
+        "r": 0.22,
+        "g": 0.86,
+        "b": 0.7,
+        "a": 1
+      },
+      "emission_energy": 0.85,
       "clearance_m": 0,
       "lore": "The understory light: nine clumps of glow caps pooled between the crags. The strata feeds the shelf and the fungi answer -- a body walking the field steps over the glow, never through it, and the caps never block a boot.",
       "_sourceFile": "game/data/biomes/biome_underworld_mycelium_field.tres",
@@ -6400,24 +6400,24 @@
       "sub_count": 3,
       "collider_mode": "paint",
       "palette_dark": {
-        "r": 0.4,
-        "g": 0.62,
-        "b": 0.42,
+        "r": 0.34,
+        "g": 0.6,
+        "b": 0.38,
         "a": 1
       },
       "palette_accent": {
-        "r": 0.4,
-        "g": 0.62,
-        "b": 0.42,
+        "r": 0.56,
+        "g": 0.8,
+        "b": 0.52,
         "a": 1
       },
       "palette_emission": {
-        "r": 0.35,
-        "g": 0.8,
-        "b": 0.55,
+        "r": 0.4,
+        "g": 0.9,
+        "b": 0.5,
         "a": 1
       },
-      "emission_energy": 0.7,
+      "emission_energy": 0.75,
       "clearance_m": 0,
       "lore": "The Deep Root's one honest soft edge: odd luminous grasses scattered through every band, thin as needles and gentle as a promise. The dark meadow has no other purpose than to be walked through -- grass never blocks a foot.",
       "_sourceFile": "game/data/biomes/biome_underworld_odd_grasses.tres",
@@ -6438,21 +6438,21 @@
       "sub_count": 1,
       "collider_mode": "stone",
       "palette_dark": {
-        "r": 0.5,
-        "g": 0.48,
-        "b": 0.45,
+        "r": 0.56,
+        "g": 0.52,
+        "b": 0.46,
         "a": 1
       },
       "palette_accent": {
-        "r": 0.5,
-        "g": 0.48,
-        "b": 0.45,
+        "r": 0.72,
+        "g": 0.67,
+        "b": 0.58,
         "a": 1
       },
       "palette_emission": {
-        "r": 0.35,
-        "g": 0.8,
-        "b": 0.55,
+        "r": 0.6,
+        "g": 0.78,
+        "b": 0.66,
         "a": 1
       },
       "emission_energy": 0,
@@ -38420,9 +38420,9 @@
           "biome_id": 0,
           "ground_color": {
             "color": [
-              0.16,
-              0.26,
-              0.32,
+              0.06,
+              0.15,
+              0.23,
               1
             ]
           },
@@ -38436,9 +38436,9 @@
           "biome_id": 1,
           "ground_color": {
             "color": [
-              0.3,
-              0.44,
-              0.46,
+              0.14,
+              0.34,
+              0.42,
               1
             ]
           },
@@ -38452,30 +38452,30 @@
           "biome_id": 2,
           "ground_color": {
             "color": [
-              0.72,
-              0.64,
-              0.45,
+              0.8,
+              0.73,
+              0.56,
               1
             ]
           },
-          "detail_km2": 80,
-          "grass_km2": 22000,
+          "detail_km2": 92,
+          "grass_km2": 20000,
           "name": "shore",
-          "stone_km2": 700,
-          "tree_km2": 12
+          "stone_km2": 900,
+          "tree_km2": 14
         },
         {
           "biome_id": 3,
           "ground_color": {
             "color": [
-              0.55,
-              0.53,
               0.5,
+              0.52,
+              0.56,
               1
             ]
           },
-          "detail_km2": 90,
-          "grass_km2": 30000,
+          "detail_km2": 96,
+          "grass_km2": 27000,
           "name": "alpine",
           "stone_km2": 4200,
           "tree_km2": 0
@@ -38484,14 +38484,14 @@
           "biome_id": 4,
           "ground_color": {
             "color": [
-              0.7,
-              0.7,
-              0.62,
+              0.64,
+              0.67,
+              0.55,
               1
             ]
           },
-          "detail_km2": 90,
-          "grass_km2": 30000,
+          "detail_km2": 100,
+          "grass_km2": 36000,
           "name": "tundra",
           "stone_km2": 2400,
           "tree_km2": 0
@@ -38500,62 +38500,62 @@
           "biome_id": 5,
           "ground_color": {
             "color": [
-              0.8,
-              0.68,
-              0.42,
+              0.86,
+              0.72,
+              0.44,
               1
             ]
           },
-          "detail_km2": 80,
-          "grass_km2": 9000,
+          "detail_km2": 88,
+          "grass_km2": 7000,
           "name": "desert",
-          "stone_km2": 700,
+          "stone_km2": 950,
           "tree_km2": 0
         },
         {
           "biome_id": 6,
           "ground_color": {
             "color": [
-              0.38,
-              0.4,
-              0.24,
+              0.32,
+              0.37,
+              0.21,
               1
             ]
           },
-          "detail_km2": 116,
-          "grass_km2": 90000,
+          "detail_km2": 124,
+          "grass_km2": 104000,
           "name": "swamp",
-          "stone_km2": 350,
-          "tree_km2": 34
+          "stone_km2": 420,
+          "tree_km2": 36
         },
         {
           "biome_id": 7,
           "ground_color": {
             "color": [
-              0.26,
-              0.42,
-              0.32,
+              0.19,
+              0.38,
+              0.29,
               1
             ]
           },
-          "detail_km2": 190,
-          "grass_km2": 120000,
+          "detail_km2": 196,
+          "grass_km2": 130000,
           "name": "taiga",
           "stone_km2": 1100,
-          "tree_km2": 150
+          "tree_km2": 156
         },
         {
           "biome_id": 8,
           "ground_color": {
             "color": [
-              0.22,
-              0.45,
-              0.24,
+              0.17,
+              0.41,
+              0.19,
               1
             ]
           },
-          "detail_km2": 240,
-          "grass_km2": 190000,
+          "detail_km2": 246,
+          "grass_km2": 200000,
           "name": "forest",
           "stone_km2": 800,
           "tree_km2": 160
@@ -38564,30 +38564,30 @@
           "biome_id": 9,
           "ground_color": {
             "color": [
-              0.4,
-              0.56,
-              0.3,
+              0.41,
+              0.59,
+              0.33,
               1
             ]
           },
-          "detail_km2": 330,
+          "detail_km2": 320,
           "grass_km2": 250000,
           "name": "grassland",
-          "stone_km2": 2600,
+          "stone_km2": 2500,
           "tree_km2": 60
         },
         {
           "biome_id": 10,
           "ground_color": {
             "color": [
-              0.48,
-              0.58,
-              0.4,
+              0.38,
+              0.56,
+              0.42,
               1
             ]
           },
-          "detail_km2": 160,
-          "grass_km2": 170000,
+          "detail_km2": 166,
+          "grass_km2": 180000,
           "name": "alpine_meadow",
           "stone_km2": 1800,
           "tree_km2": 0
@@ -38596,9 +38596,9 @@
           "biome_id": 11,
           "ground_color": {
             "color": [
-              0.28,
-              0.37,
-              0.46,
+              0.11,
+              0.26,
+              0.38,
               1
             ]
           },
@@ -38612,9 +38612,9 @@
           "biome_id": 12,
           "ground_color": {
             "color": [
-              0.3,
+              0.25,
+              0.38,
               0.4,
-              0.45,
               1
             ]
           },
@@ -38628,64 +38628,64 @@
           "biome_id": 13,
           "ground_color": {
             "color": [
-              0.14,
-              0.38,
-              0.18,
+              0.08,
+              0.37,
+              0.13,
               1
             ]
           },
-          "detail_km2": 240,
-          "grass_km2": 220000,
+          "detail_km2": 244,
+          "grass_km2": 230000,
           "name": "jungle",
-          "stone_km2": 400,
+          "stone_km2": 380,
           "tree_km2": 170
         },
         {
           "biome_id": 14,
           "ground_color": {
             "color": [
-              0.62,
-              0.55,
+              0.7,
+              0.59,
               0.26,
               1
             ]
           },
-          "detail_km2": 190,
-          "grass_km2": 140000,
+          "detail_km2": 196,
+          "grass_km2": 150000,
           "name": "savanna",
-          "stone_km2": 900,
-          "tree_km2": 20
+          "stone_km2": 1000,
+          "tree_km2": 24
         },
         {
           "biome_id": 15,
           "ground_color": {
             "color": [
+              0.49,
               0.52,
-              0.52,
-              0.32,
+              0.3,
               1
             ]
           },
-          "detail_km2": 190,
-          "grass_km2": 140000,
+          "detail_km2": 186,
+          "grass_km2": 146000,
           "name": "steppe",
-          "stone_km2": 2000,
+          "stone_km2": 1900,
           "tree_km2": 0
         },
         {
           "biome_id": 16,
           "ground_color": {
             "color": [
-              0.55,
-              0.34,
-              0.26,
+              0.62,
+              0.33,
+              0.22,
               1
             ]
           },
-          "detail_km2": 90,
-          "grass_km2": 40000,
+          "detail_km2": 98,
+          "grass_km2": 36000,
           "name": "badlands",
-          "stone_km2": 4000,
+          "stone_km2": 3950,
           "tree_km2": 0
         }
       ],
@@ -38701,13 +38701,13 @@
       "biomes": [
         {
           "biome_id": 0,
-          "detail_km2": 5,
+          "detail_km2": 6,
           "grass_km2": 0,
           "ground_color": {
             "color": [
-              0.62,
-              0.62,
+              0.66,
               0.64,
+              0.6,
               1
             ]
           },
@@ -38719,9 +38719,9 @@
           "grass_km2": 0,
           "ground_color": {
             "color": [
-              0.42,
+              0.35,
+              0.37,
               0.43,
-              0.46,
               1
             ]
           },
@@ -38729,13 +38729,13 @@
         },
         {
           "biome_id": 2,
-          "detail_km2": 8,
+          "detail_km2": 9,
           "grass_km2": 0,
           "ground_color": {
             "color": [
-              0.72,
-              0.72,
-              0.73,
+              0.77,
+              0.75,
+              0.71,
               1
             ]
           },
@@ -38758,9 +38758,9 @@
           "grass_km2": 0,
           "ground_color": {
             "color": [
-              0.17,
-              0.15,
+              0.22,
               0.19,
+              0.25,
               1
             ]
           },
@@ -38768,13 +38768,13 @@
         },
         {
           "biome_id": 1,
-          "detail_km2": 18,
+          "detail_km2": 20,
           "grass_km2": 0,
           "ground_color": {
             "color": [
-              0.14,
-              0.12,
-              0.16,
+              0.15,
+              0.13,
+              0.19,
               1
             ]
           },
@@ -38782,12 +38782,12 @@
         },
         {
           "biome_id": 2,
-          "detail_km2": 30,
+          "detail_km2": 32,
           "grass_km2": 0,
           "ground_color": {
             "color": [
-              0.16,
-              0.13,
+              0.19,
+              0.15,
               0.11,
               1
             ]
@@ -38796,13 +38796,13 @@
         },
         {
           "biome_id": 3,
-          "detail_km2": 46,
+          "detail_km2": 50,
           "grass_km2": 0,
           "ground_color": {
             "color": [
-              0.2,
+              0.15,
               0.3,
-              0.24,
+              0.27,
               1
             ]
           },
@@ -38810,13 +38810,13 @@
         },
         {
           "biome_id": 4,
-          "detail_km2": 34,
+          "detail_km2": 36,
           "grass_km2": 0,
           "ground_color": {
             "color": [
-              0.3,
-              0.28,
-              0.26,
+              0.32,
+              0.29,
+              0.25,
               1
             ]
           },
@@ -38824,13 +38824,13 @@
         },
         {
           "biome_id": 5,
-          "detail_km2": 130,
-          "grass_km2": 2200,
+          "detail_km2": 138,
+          "grass_km2": 2400,
           "ground_color": {
             "color": [
-              0.22,
-              0.34,
-              0.24,
+              0.21,
+              0.36,
+              0.2,
               1
             ]
           },

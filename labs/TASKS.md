@@ -11243,3 +11243,11 @@ Task key: T047-SYN-JCPQK
 3. NOTE: this sandbox session has no Godot engine, so the probe was not run
    here; `test_parse_check` (CI) verifies the change parses. Measure the win
    on a host with the engine before trusting it.
+
+## 2026-12-20 -- T048-SYN-9VKC4: the web data mirror is regenerated after the texture changes
+
+Task key: T048-SYN-9VKC4
+
+1. `src/data/godot_data.json` was stale (old byte sizes and palette) after the
+   T041/T042/T046 texture re-encodes and the T045 model pass.
+   `npx tsx scripts/sync_godot_data.ts` regenerated it (163 lines).
