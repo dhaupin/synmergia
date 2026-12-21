@@ -30,7 +30,7 @@ vectors (200 queries, k=10).
 | mycelium-db (in-process) | **4,542** |
 
 The Rust sidecar is the cross-language door, not the fastest local path:
-20k x 64, `search` 267 q/s, `search_batch` 339 q/s (see `README.md`).
+20k x 64, `search` 316 q/s, `search_batch` 396 q/s (see `README.md`).
 
 ## What the numbers say
 
@@ -64,7 +64,7 @@ The Rust sidecar is the cross-language door, not the fastest local path:
 | 7 | Transactions exist but are unmapped | none (`begin`/`commit`/`rollback` are there) | Map `PersistenceStore.begin`/`commit`/`rollback` |
 | 8 | Exact search only | Optional ANN behind the same `search` | none at current sizes |
 
-## This round (mycelium branch `feat/T322-SYN-78VEE-pushdown-cache`)
+## This round (merged as mycelium #195, T322-SYN-78VEE)
 
 1. **SQL range pushdown with a homogeneity guard.** `Engine._homogeneous_range_filter`
    pushes `<`/`<=`/`>`/`>=` into the payload index only when the field holds a
