@@ -11287,3 +11287,13 @@ Task key: T051-SYN-J250A
 3. MEASURED (probe_tick_phase2_profile): cold pass 14.82 -> 3.47 ms (400 -> 0
    errors), warm 1.71 -> 1.55 ms, regen 1.20 -> 1.07 ms. Each new spawn's first
    tick no longer pays ~33 us of error formatting.
+
+## 2026-12-21 -- T052-SYN-V3WSP: same get_meta(k,null) bug in the tooltip and gesture timers
+
+Task key: T052-SYN-V3WSP
+
+1. `tooltip_manager._on_attach_input` and `secondary_gesture` (touch + drag)
+   read the hold timer with `get_meta(META_TIMER, null)`; a control with no
+   timer meta errored on every attach-input event before the `if timer == null`
+   guard could run. Fixed all 3 to a `has_meta` guard then a bare `get_meta`.
+2. test_tooltip_surface 17/0; test_parse_check 1373 compiled / 0 broken.
