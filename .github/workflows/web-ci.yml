@@ -2,7 +2,7 @@ name: Web PCK & Validation CI
 
 on:
   push:
-    branches: [staging, main]
+    branches: [staging, main, cairn]
     paths:
       - 'game/**'
       - 'scripts/check_web_shell.py'
@@ -14,7 +14,7 @@ on:
       - '!web/game.pck.hash'
       - '.github/workflows/web-ci.yml'
   pull_request:
-    branches: [staging, main]
+    branches: [staging, main, cairn]
     paths:
       - 'game/**'
       - 'scripts/check_web_shell.py'
