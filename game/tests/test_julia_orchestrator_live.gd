@@ -244,6 +244,8 @@ func _test_live_cycle() -> void:
 		_fail("unregistered entity still present: %s" % str(after))
 
 	await _test_entity_hook_leg()
+	await _test_coalesce_leg()
+	await _test_batch_leg()
 
 	root.remove_child(_svc)
 	_svc.free()
@@ -311,3 +313,93 @@ func _finish() -> void:
 	else:
 		printerr("JULIA ORCHESTRATOR LIVE RECEIPT FAIL (%d)" % _failed)
 		quit(1)
+
+## The COALESCE leg: a burst of N spawns in ONE frame must land in the index
+## (flushed as a batch), not be dropped nor serialized one-at-a-time forever.
+func _test_coalesce_leg() -> void:
+	var ico = load(ICOSA)
+	var v0: Vector3 = ico.VERTICES[0].normalized()
+	var n := 25
+	var bodies: Array = []
+	var ids: Array = []
+	for i in range(n):
+		var b := FakeBody.new()
+		b.entity_id = "coal_%d_%d" % [Time.get_ticks_usec(), i]
+		b.position = v0 * 20000.0
+		b.faction_id = "faction_human"
+		root.add_child(b)
+		bodies.append(b)
+		ids.append(b.entity_id)
+		_svc._on_entity_registered(b, null)
+	for _i in range(60):
+		await process_frame
+	var hits: Array = await _svc.query_spatial(0)
+	var all_present := true
+	for id in ids:
+		if not hits.has(id):
+			all_present = false
+			break
+	if all_present:
+		_ok("a %d-spawn burst coalesces into the index (all present)" % n)
+	else:
+		_fail("coalesced burst dropped entities at vertex 0")
+	for b in bodies:
+		_svc._on_entity_unregistered(b, null)
+		b.queue_free()
+	for _i in range(60):
+		await process_frame
+	var gone: Array = await _svc.query_spatial(0)
+	var any_left := false
+	for id in ids:
+		if gone.has(id):
+			any_left = true
+			break
+	if not any_left:
+		_ok("the coalesced burst unregisters cleanly")
+	else:
+		_fail("coalesced burst left entities behind")
+
+
+## The BATCH path: N entities in ONE /batch_register + ONE /batch_unregister
+## (the roster-mirror coalescing transport). Proves the bulk API collapses N
+## round-trips to one and the roster lands/leaves identically.
+func _test_batch_leg() -> void:
+	var n := 40
+	var bodies: Array = []
+	var ids: Array = []
+	var stamp := Time.get_ticks_usec()
+	for i in range(n):
+		var id := "batch_%d_%d" % [stamp, i]
+		ids.append(id)
+		bodies.append({"id": id, "spatial_vertex": 5, "faction_id": 11,
+			"social_group": 0, "game_class": 0, "birth_year": 2026, "chunk_key": -1})
+	var r: Dictionary = await _svc.register_entities(bodies)
+	if int(r.get("registered", -1)) == n:
+		_ok("register_entities -> ONE /batch_register registered %d" % n)
+	else:
+		_fail("batch register count wrong: %s" % str(r))
+	var found: Array = await _svc.query_spatial(5)
+	var all_present := true
+	for id in ids:
+		if not found.has(id):
+			all_present = false
+			break
+	if all_present:
+		_ok("all %d batch-registered entities are queryable at vertex 5" % n)
+	else:
+		_fail("batch-registered entities missing from vertex 5")
+	var u: Dictionary = await _svc.unregister_entities(ids)
+	if int(u.get("removed", -1)) == n:
+		_ok("unregister_entities -> ONE /batch_unregister removed %d" % n)
+	else:
+		_fail("batch unregister count wrong: %s" % str(u))
+	var after: Array = await _svc.query_spatial(5)
+	var any_left := false
+	for id in ids:
+		if after.has(id):
+			any_left = true
+			break
+	if not any_left:
+		_ok("batch-unregistered entities are gone from the index")
+	else:
+		_fail("batch unregister left entities behind")

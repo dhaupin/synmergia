@@ -15,6 +15,8 @@
 # Endpoints (identical to server.jl):
 #     POST /register     Register an entity
 #     POST /unregister   Remove an entity
+#     POST /batch_register    Register a JSON array of entities in ONE request
+#     POST /batch_unregister  Remove a JSON array of ids in ONE request
 #     GET  /spatial/:v   Entities at icosahedral vertex v
 #     GET  /faction/:f   Entities in faction f
 #     GET  /social/:s    Entities in social group s
@@ -72,6 +74,43 @@ function handle(method::String, target::String, rawbody::Vector{UInt8})
         id = string(get(data, "id", ""))
         removed = MultiIso.unregister!(ORCH, id)
         return (200, Dict{String,Any}("id" => id, "removed" => removed))
+    end
+
+    if target == "/batch_register" && method == "POST"
+        data = JsonLite.parse_json(String(rawbody))
+        data isa AbstractVector || return (400, Dict{String,Any}("error" => "body must be a JSON array"))
+        n = 0
+        for d in data
+            d isa AbstractDict || continue
+            entity = MultiIso.Entity(;
+                id             = get(d, "id", string(UUIDs.uuid4())),
+                facility       = get(d, "facility", 1),
+                spatial_vertex = get(d, "spatial_vertex", 0),
+                faction_id     = get(d, "faction_id", 0),
+                birth_year     = get(d, "birth_year", 2026),
+                social_group   = get(d, "social_group", 0),
+                game_class     = get(d, "game_class", 0),
+                chunk_key      = get(d, "chunk_key", -1))
+            MultiIso.register!(ORCH, entity)
+            n += 1
+        end
+        return (200, Dict{String,Any}("registered" => n, "entities" => length(ORCH.entities)))
+    end
+
+    if target == "/batch_unregister" && method == "POST"
+        data = JsonLite.parse_json(String(rawbody))
+        data isa AbstractVector || return (400, Dict{String,Any}("error" => "body must be a JSON array"))
+        n = 0
+        for d in data
+            id = d isa AbstractDict ? string(get(d, "id", "")) : string(d)
+            if id == ""
+                continue
+            end
+            if MultiIso.unregister!(ORCH, id)
+                n += 1
+            end
+        end
+        return (200, Dict{String,Any}("removed" => n, "entities" => length(ORCH.entities)))
     end
 
     m = match(r"^/spatial/(\d+)$", target)
