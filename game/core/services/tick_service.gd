@@ -80,6 +80,14 @@ const TICK_ROOT_HISTORY: int = 100
 ## Root keys persisted by Phase 5, oldest first (drives the prune).
 var _persisted_root_keys: Array[String] = []
 
+## Per-tick phase timings are PROFILING data, not an operational log. Emitted
+## unconditionally they format a Dictionary and print on EVERY tick (~5-20/s
+## idle, more under load) -- pure string-formatting + console I/O churn that
+## grows with uptime and server count. Off by default; `tick_completed`
+## already carries `phase_timings` for any profiler that wants them. Enable
+## with SYN_TICKS_VERBOSE=1 (or set_verbose_ticks(true)).
+var verbose_ticks: bool = false
+
 ## Chaos weights per source
 const CHAOS_PLAYER_INPUT: int = 1
 const CHAOS_COMBAT_SKILL: int = 5
@@ -175,6 +183,7 @@ var _phase_overruns: Dictionary = {}
 
 func _ready() -> void:
 	GameLog.info("TickService: Ready")
+	verbose_ticks = OS.get_environment("SYN_TICKS_VERBOSE") == "1"
 	# The tick tree IS the shared world tree on FrameService: one tree,
 	# one root hash over character projections, world entity projections
 	# and tick-buffered state. FrameService loads earlier (autoload #5);
@@ -321,7 +330,8 @@ func _on_tick() -> void:
 		GameLog.warn(msg)
 
 	tick_completed.emit(_tick_number, phase_timings)
-	GameLog.debug("TickService: Tick %d complete. Sync=%.1fms PhaseTimings=%s" % [_tick_number, total_sync_ms, phase_timings])
+	if verbose_ticks:
+		GameLog.debug("TickService: Tick %d complete. Sync=%.1fms PhaseTimings=%s" % [_tick_number, total_sync_ms, phase_timings])
 
 ## ============================================================================
 ## PHASE 1: Input Collection (5ms budget)
@@ -1330,7 +1340,8 @@ func _phase5_persistence() -> void:
 			if cache:
 				cache.touch("world_state")
 
-		GameLog.debug("TickService: Phase 5 persistence complete for tick %d" % _tick_number)
+		if verbose_ticks:
+			GameLog.debug("TickService: Phase 5 persistence complete for tick %d" % _tick_number)
 	)
 	task.start()
 	_persistence_task = task
