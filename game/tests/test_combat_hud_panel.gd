@@ -139,7 +139,10 @@ func _leg_combat_log(us: GDScript) -> void:
 	_check(_inside(rect, CANVAS_720), "the combat log sits inside the 1280x720 canvas", str(rect))
 	_check(absf(rect.position.x - 10.0) <= 0.5 and absf(rect.position.y - 108.0) <= 0.5,
 		"the log occupies the top-left HUD column (10, 108), not (10, 730)", str(rect))
-	_check(log.visible, "the log boots visible (a HUD panel, not a debug drawer)")
+	_check(not log.visible, "the log boots hidden so the world is clear on spawn")
+	log.set_open(true)
+	await _frames(2)
+	_check(log.visible, "set_open(true) shows the log")
 
 	# 800x450 canvas: top-left anchored, so the same rect still fits.
 	await _set_canvas(800, 450)
@@ -164,6 +167,16 @@ func _leg_combat_log(us: GDScript) -> void:
 		str(clear_btn.custom_minimum_size) if clear_btn != null else "<none>")
 	_check(clear_btn != null and String(clear_btn.accessibility_name) == "Clear combat log",
 		"the Clear chip speaks its name")
+	var close_btn := log.find_child("CloseButton", true, false) as Button
+	_check(close_btn != null and String(close_btn.accessibility_name) == "Close combat log"
+			and close_btn.custom_minimum_size.y >= floor_h - 0.01,
+		"the header carries a close X at the tap floor with a spoken name")
+	if close_btn != null:
+		close_btn.pressed.emit()
+		await _frames(1)
+		_check(not log.visible, "the close X hides the log")
+		log.set_open(true)
+		await _frames(2)
 	_check(search != null and search.custom_minimum_size.y >= floor_h - 0.01,
 		"the search field is at the tap floor", str(search.custom_minimum_size) if search != null else "<none>")
 
@@ -541,8 +554,20 @@ func _leg_hud_scene() -> void:
 		await _frames(2)
 		return
 
+	_check(not log.visible, "the live HUD combat log starts hidden")
+	log.call("set_open", true)
+	await _frames(2)
 	var lr: Rect2 = log.get_global_rect()
 	_check(_inside(lr, CANVAS_720), "the live HUD combat log is ON SCREEN at 1280x720 (it used to sit at y 730)", str(lr))
+	var hotkeys := hud.get_node_or_null("HudHotkeys")
+	_check(hotkeys != null and hotkeys.has_method("_handle_escape"),
+		"the live HUD carries its key dispatcher")
+	if hotkeys != null and hotkeys.has_method("_handle_escape"):
+		hotkeys.call("_handle_escape")
+		await _frames(2)
+		_check(not log.visible, "Escape closes the open combat log when it is the top surface")
+		log.call("set_open", true)
+		await _frames(2)
 	var collisions: Array = []
 	for nm in ["Minimap", "BuffBar", "QuestTracker", "TargetFrame", "ChatUI", "SelfFrame", "Compass", "MainMenuBar"]:
 		var n := hud.find_child(nm, true, false) as Control
@@ -612,7 +637,9 @@ func _leg_hud_scene() -> void:
 			await _frames(2)
 			_check(compact_bar != null and compact_bar.visible, "the Filter chip opens the chip rows")
 			_check(compact_bar != null and dr.grow(0.5).encloses(compact_bar.get_global_rect()),
-				"the opened chip rows sit inside the docked log")
+				"the opened chip rows sit inside the docked log (log %s, bar %s, header %s)"
+					% [str(dr), str(compact_bar.get_global_rect()) if compact_bar != null else "<none>",
+						str(log.find_child("Header", true, false).get_global_rect())])
 			filters_btn.button_pressed = false
 			await _frames(1)
 		party.call("update_party", [])

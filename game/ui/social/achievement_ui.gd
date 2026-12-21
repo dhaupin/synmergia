@@ -276,6 +276,14 @@ func _refresh_achievements() -> void:
 
 	for pair in visible:
 		list.add_child(_create_achievement_row(pair[0], pair[1]))
+	# A small tail keeps the last row clear of the scroll edge when the list is
+	# scrolled to the end instead of cutting the card at the plate edge.
+	if not visible.is_empty():
+		var tail := Control.new()
+		tail.name = "ScrollTail"
+		tail.custom_minimum_size.y = float(UIStyles.space("sm"))
+		tail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		list.add_child(tail)
 
 	# The empty card stands in for the scroll: no rows, no blank frame.
 	if _scroll != null and is_instance_valid(_scroll):

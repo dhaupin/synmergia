@@ -21,6 +21,9 @@
 ##      It now sits in the top-left HUD column, inside the canvas at both
 ##      1280x720 and 800x450, clear of the compass strip, the target frame
 ##      (x 440..840), the right-hand map column and the bottom-centre bars.
+##   5. THE LOG STARTS CLOSED. It used to boot open over the world on every
+##      spawn. F8 or the Combat Log menu row opens it; the header X, F8 and
+##      Escape close it.
 extends Control
 class_name CombatLog
 const UIStyles = preload("res://ui/components/ui_styles.gd")
@@ -54,6 +57,7 @@ var _filter_bar: HFlowContainer
 var _search_box: LineEdit
 var _filters_btn: Button
 var _clear_btn: Button
+var _close_btn: Button
 var _header: HBoxContainer
 var _filter_buttons: Dictionary = {}
 ## True while the log draws as the short docked strip (see COMPACT_HEIGHT).
@@ -91,16 +95,19 @@ const _POPUP_OFFSET_Y: float = 80.0
 
 func _ready() -> void:
 	instance = self
+	visible = false
 	_setup_ui()
 	_setup_accessibility()
 
 
-## The log is a first-class HUD panel, not a debug drawer: it boots visible and
-## `F8` (HudHotkeys) toggles it. Opening or closing is itself announced -- a
-## region that appears is a change a reader must be told about, and a region
-## that vanishes silently is worse.
+## The log is a first-class HUD panel, not a debug drawer: it starts hidden so
+## the world is clear on spawn, and `F8` (HudHotkeys) toggles it. Opening or
+## closing is itself announced -- a region that appears is a change a reader
+## must be told about, and a region that vanishes silently is worse.
 func set_open(is_open: bool) -> void:
 	visible = is_open
+	if is_open and _search_box != null and is_instance_valid(_search_box):
+		_refresh_floor.call_deferred()
 	var a11y := get_node_or_null("/root/A11yService")
 	if a11y != null and a11y.has_method("announce"):
 		a11y.announce("Combat log %s." % ("shown" if is_open else "hidden"),
@@ -113,7 +120,7 @@ func toggle_open() -> void:
 
 func _setup_accessibility() -> void:
 	UIStyles.apply_accessibility(self, "Combat log",
-		"Recent combat, loot and system lines. F8 hides this log.")
+		"Recent combat, loot and system lines. Press F8 to show or hide this log.")
 	# The newest line is the one a blind player must hear while fighting, so
 	# the log text is an ASSERTIVE live region and its accessible name is
 	# rewritten to the newest entry on every add (the visible text is the
@@ -274,6 +281,20 @@ func _setup_ui() -> void:
 	clear_btn.pressed.connect(clear)
 	header.add_child(clear_btn)
 
+	# Close chip: the header X every panel carries, drawn as an overlay chip.
+	var close_btn := Button.new()
+	_close_btn = close_btn
+	close_btn.name = "CloseButton"
+	close_btn.text = "X"
+	close_btn.tooltip_text = "Hide the combat log (Esc)"
+	close_btn.custom_minimum_size = Vector2(tap, tap)
+	close_btn.focus_mode = Control.FOCUS_ALL
+	UIStyles.apply_overlay_button(close_btn, UIStyles.COLORS.border, 1, "sm", "xs")
+	UIStyles.apply_accessibility(close_btn, "Close combat log",
+		"Hide the combat log. Escape does the same.", Control.FOCUS_ALL)
+	close_btn.pressed.connect(set_open.bind(false))
+	header.add_child(close_btn)
+
 	# Filter bar. Eight chips at a FIXED 80 px asked for 640 px of buttons in a
 	# 440 px panel, so the last three drew outside the log's own rect, over the
 	# HUD. HFlowContainer wraps them: the bar is legal at any width.
@@ -339,7 +360,7 @@ func _refresh_floor() -> void:
 	# own minimums were back at 44.
 	if _header != null and is_instance_valid(_header) and absf(_header.custom_minimum_size.y - tap) > 0.5:
 		_header.custom_minimum_size.y = tap
-	var controls: Array = [_filters_btn, _search_box, _clear_btn]
+	var controls: Array = [_filters_btn, _search_box, _clear_btn, _close_btn]
 	controls.append_array(_filter_buttons.values())
 	for ctrl in controls:
 		if ctrl == null or not is_instance_valid(ctrl):

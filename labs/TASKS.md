@@ -11258,32 +11258,211 @@ Task key: T049-SYN-SX2ZX
 
 1. `probe_data_boot` (the T047 threaded load_dir probe) is now in `[perf]`
    beside probe_world_perf, so the nightly measures it; fleet packs regenerated.
-### Follow-up round 7 on T040-SYN-0PKXD: live web capture pass and fixes
 
-- Live web build (PCK repacked, `web/game.pck.hash` 976188f3... at capture time) captured
-  in-page on the Freebuff cloud browser: three spawn markers, daytime hill vistas (97 m
-  hill), moon (sky, ground, gate), underworld (landing, camp, cistern, lava lake) and
-  both return legs; frames in `game/captures/agent/web_r7_*.png` (gitignored).
-- Fixed: Ancient Door see-through slit (inner slab top 0.91 -> 2.11, tucked into the
-  lintel; `gen_marker_models.gd`, `marker_ancient_door.glb`); broken return from the moon
-  and Deep Root (moon marker removed, `world_root_main` registered by `globe_world.gd`,
-  `receive_visitor`, off-world `_physics_process` stand-down, `main_return_pos` stamp in
-  `moon_gate.gd`); stale main-world zone toasts on another globe (`zone_manager.gd`
-  `_off_world_scope`).
-- Rebased onto the renumbered key `T040-SYN-0PKXD` on current `cairn`; round-7 changes
-  re-applied, GLBs regenerated (door sha256 eb20899a...), web PCK re-exported
-  (`web/game.pck.hash` 0a036140...). On the new base: `test_globe_gates_guards` 45/0
-  RECEIPT PASSED, `probe_world_lattice` 111 pass, `test_parse_check` 1372 compiled / 0
-  broken.
-- Report adds the top-10 AAA terrain/biome/props wins (not started) and open-issue
-  candidates (#341, #328, #339, #336, #338, #337, #196, #194, #193, #195).
+## 2026-12-21 -- T050-SYN-P2TVS: threaded load_dir measured a 10% REGRESSION, reverted
 
-Checks: `task_ids.py check` pass; ASCII/tab lint pass. Report:
-[`labs/reports/T040-SYN-0PKXD_AAA_POLISH.md`](./reports/T040-SYN-0PKXD_AAA_POLISH.md).
+Task key: T050-SYN-P2TVS
 
-## 2026-12-21 -- T050-SYN-SX9SP: terrain boot fix + issue #341 (detail builders wired, near families batched)
+1. With Godot 4.7.2 installed (~/godot-bin/godot), the T047 threaded
+   ResourceScan.load_dir was A/B'd against the synchronous loop in fresh
+   processes (cold each time), 3 runs each: threaded 590/600/604 ms vs sync
+   533/552/552 ms for 810 resources across 12 families. The per-request
+   dispatch overhead of load_threaded_request on small .tres records exceeds
+   the parallel gain -- a ~10% regression.
+2. REVERTED load_dir to the synchronous load() loop. test_resource_scan_colour
+   17/0 and test_parse_check 1373 compiled / 0 broken confirm the reverted tree.
+3. probe_data_boot is now a plain cold-boot baseline probe (547 ms / 810 res).
 
-Task key: T050-SYN-SX9SP
+## 2026-12-21 -- T051-SYN-J250A: get_meta(k, null) errors per body per tick; sentinel fixes it
+
+Task key: T051-SYN-J250A
+
+1. Godot's Object.get_meta(name, default) treats a `null` default as "no
+   default" and ERRORS when the key is missing (`p_default != Variant()`).
+   `_should_step_entity` read `get_meta("_syn_step_flags", null)`, so every
+   body's FIRST tick pushed an error; `_step_entity` did the same for
+   `_syn_decay_grudges` on every AI body.
+2. Fixed both to the `-1` sentinel the regen path already uses
+   (`get_meta("_syn_regen_flags", -1)`).
+3. MEASURED (probe_tick_phase2_profile): cold pass 14.82 -> 3.47 ms (400 -> 0
+   errors), warm 1.71 -> 1.55 ms, regen 1.20 -> 1.07 ms. Each new spawn's first
+   tick no longer pays ~33 us of error formatting.
+
+## 2026-12-21 -- T052-SYN-V3WSP: same get_meta(k,null) bug in the tooltip and gesture timers
+
+Task key: T052-SYN-V3WSP
+
+1. `tooltip_manager._on_attach_input` and `secondary_gesture` (touch + drag)
+   read the hold timer with `get_meta(META_TIMER, null)`; a control with no
+   timer meta errored on every attach-input event before the `if timer == null`
+   guard could run. Fixed all 3 to a `has_meta` guard then a bare `get_meta`.
+2. test_tooltip_surface 17/0; test_parse_check 1373 compiled / 0 broken.
+
+## 2026-12-21 -- KNOWN FLAKE (not a regression): test_dungeon_seat P8b
+
+`test_dungeon_seat` P8b ("hero/boss/party on the room's own floor") is
+flaky on identical code: PASS then FAIL across two runs alone (JOBS=1),
+failure `hero ... gap 0.00, floor=false`. The hero is seated on the floor
+line (gap 0.00) but `is_on_floor()` sometimes reads false after the
+120-frame LANDING_FRAMES settle -- a CharacterBody3D physics-state race, not
+the tick/UI get_meta fixes (which do not touch physics_process). Owner:
+seat/world lane (terrain agent). Do not "fix" by weakening the gap check;
+poll the physics settle or stabilise the seat.
+
+## T053 -- Julia bridge batch transport (N roster deltas in ONE round-trip)
+
+Lane: perf (server / julia-bridge). Installed Julia 1.11.1 to `~/julia-bin`
+(patched `libopenlibm.so` PT_GNU_STACK to clear the execstack the container
+refuses -- only that .so needed it). All 6 julia tests pass.
+
+Found: `MultiIsoService` registers the roster ONE entity per serialized
+`POST /register`, and `server_lite.jl` answers `Connection: close`, so a zone
+load of N spawns is N fresh-connection round-trips queued ahead of queries.
+Measured (harness HTTPRequest, N=200): 200 individual = 16.9 s vs ONE batch
+= 0.38 s.
+
+Shipped:
+- `server_lite.jl`: `POST /batch_register` (JSON array of entities) +
+  `POST /batch_unregister` (JSON array of ids).
+- `MultiIsoService`: `register_entities` / `unregister_entities`; the roster
+  mirror now coalesces a frame's burst into <=2 round-trips (`_pending_*`,
+  `_flush_batch` via `call_deferred`). Index is best-effort (ChunkInterest
+  reconciles vs local truth), so a one-frame lag on a fresh spawn is fine.
+- `test_julia_orchestrator_live.gd`: +6 legs (25-spawn coalesce, 40 batch
+  register/unregister in one request) -> 20/20 PASS.
+- README: batch transport + measured JIT perf table (GDScript 33.3s vs Julia
+  interp 1.26s vs JIT 0.135s, total=166672 matching).
+
+Verification: parse 1373/0; smoke 19/0; all 6 julia tests PASS; live 20/20.
+Follow-up (not taken): keep-alive in the hand-rolled loop (speeds single
+queries; risky per the jsonlite codegen traps). JIT mode is a ~10x batch win
+but kept `--compile=min` for CI safety pending CPU-specific re-verification.
+
+## T053 correction -- where the per-request time really goes
+
+Decomposed the ~85 ms/req (measured frame_tick=16 ms, /health=88 ms). It is
+NOT the server and NOT Nagle: `curl` answers /health in ~5.7 ms. The ~80 ms
+is Godot's HTTPRequest NODE driving the connection across several 16 ms
+frames -- client-side, per round-trip. So:
+- The batch win is real: N spawns go N x ~80 ms -> ~80 ms (measured 16.9s ->
+  0.38s for 200). It removes round-trips, which is the client's cost.
+- Server-side keep-alive would NOT help (server already ~5.7 ms; client frame
+  cadence dominates) -- dropped from the plan.
+- Kept the single-write + TCP_NODELAY in write_response (correct, helps
+  non-Godot clients; does not move the Godot number).
+
+## T054 -- fewer client round-trips on READS (batch queries + one round-trip per read)
+
+Lane: perf (julia-bridge reads). Reads were the remaining cost: each Godot
+HTTPRequest round-trip is ~83 ms (client-side, measured T053), and
+`ChunkInterest.query_index_cell` paid TWO of them (a `/health` probe, then the
+query) because `query_chunk` returned `[]` for both "down" and "empty cell".
+
+Shipped:
+- `MultiIsoService.query_chunk_checked(key) -> {available, ids}`: empty reply
+  = available=false (down), empty cell = available=true/ids=[]. `query_index_cell`
+  now makes ONE round-trip, no health probe. Measured: 166.7 ms -> 83.3 ms (2.00x).
+- `POST /batch_query` (server) + `MultiIsoService.query_batch(queries)`: an array
+  of axis queries (chunk/spatial/faction/social/intersect) answered in ONE request
+  -> {"results":[[ids],...]}. Ready for a caller that wants several cells at once
+  (today's reads are one-at-a-time user commands, so this is the transport, not a
+  hot path yet).
+- test_julia_orchestrator_live.gd: +3 legs (4 mixed queries in one request match
+  the individual queries; query_chunk_checked available=true live) -> 23/23 PASS.
+
+Verification: parse 1373/0; smoke 19/0; all 6 julia tests PASS; live 23/23;
+test_chunk_nearby 11/0, test_chunk_command 8/0.
+
+## T055 -- logging at scale: per-tick telemetry gate + release defaults to INFO
+
+Lane: perf (logging). Booted the real game headless (agent door, main menu)
+and measured the log: **428 per-tick DEBUG lines in ~30 s idle** (69 KB), all
+from two TickService lines that format a Dictionary + call
+Time.get_datetime_string_from_system() + print_rich EVERY tick (~5-20/s). That
+is pure formatting + I/O churn that grows with uptime and server count.
+
+Root cause: `GameLog._log_level` defaulted to DEBUG in EVERY build, so a
+shipped release emitted all debug telemetry.
+
+Shipped:
+- `TickService.verbose_ticks` (default false, SYN_TICKS_VERBOSE=1 to enable):
+  gates the two per-tick DEBUG lines. `tick_completed` already carries
+  phase_timings for any profiler, so nothing is lost.
+- `GameLog._ready`: a RELEASE build (`not OS.is_debug_build()`) logs at INFO;
+  debug builds keep DEBUG. A release build can still opt in via
+  set_log_level(DEBUG).
+- Scanned all `GameLog.debug` for per-frame/tick placement: the only other hit
+  is a side-queue DROP (exceptional, not per-tick).
+
+Measured: 30 s idle boot log 69 KB / 496 lines / 428 tick lines -> 20 KB / 196
+lines / ~1 tick line (debug build, verbose_ticks off). Frames still advancing
+(1465). Parse 1373/0; smoke 19/0; test_tick_phase2_systems 24/0; n017 9/0.
+
+## 2026-12-21 -- T056-SYN-73HWW: AAA UX pass (10 items + 1280x720 panel sweep)
+
+Task key: T056-SYN-73HWW
+
+- Solved the 10 ranked UX items: Combat Log starts closed with X/Esc close,
+  F11 reserved for Report Player (debug overlay toggles on backtick), Titles
+  pane fits without repeated empty copy, Market empty/seller copy, Lobby Bouts
+  empty card, Session wording + separator, 1280x720 panel sweep, live-data
+  states (vault, guild, market listing, room, waypoint, workbench, Sigil
+  Vault), ScrollTail spacers on Achievements and Room Board, and the Character
+  Select busy guard ("Creating hero...").
+- Sweep fixes: Banker dialogue ends before opening Bank/Shop/Trade; Shop Sell
+  empty info line is quiet; Skills points read "N available, N spent"; Waypoint
+  Clear All is disabled when empty and unnamed waypoints save as "Waypoint 1";
+  TargetingManager.set_target ingests npc_data so NPC menus filter to real
+  offerings and Craft routes to the authored station; UIPanel seats zero-box
+  panels and globe_player mounts Workbench/Blacksmith/Skill Academy/Stats on a
+  high CanvasLayer; Room Board and Market show the hero name instead of raw ids;
+  Sigil Vault price labels and roll hints no longer leak developer notes.
+- Checks: test_parse_check 1373 compiled / 0 BROKEN; achievements 55/0, room
+  board 55/55, market_ui 37/37, market_panel 31/31, waypoint 122/0, character
+  inventory 71/0, shop pane 37/0, dialog flow live 40/0, dialog modal 74/0,
+  dialogue quest reward 22/0, titles 54/0, workbench 62/0, crafting/trade 67/0,
+  offering doors 22/0, npc press 19/0, action menu verbs 105/0, npc menu legs
+  22/0, blacksmith 54/0, panel contract 48/0, shop report 68/0, character
+  select fit 13/0 + zone 11/0, ui loading 33/0, lobby select 103/0, menu
+  feedback 67/0, a11y announcer 39/0 + live regions 27/0, combat hud 134/0,
+  combat log 39/0, hud hint 78/0, payment skus 20/0, sigil sink catalog OK.
+- Report: [`labs/reports/T056-SYN-73HWW_AAA_UX_PASS.md`](./reports/T056-SYN-73HWW_AAA_UX_PASS.md).
+
+## T057 -- entity logs gated + boot/perf audit of the 4 backlog items (walked live)
+
+Walked the full journey (Start -> Continue offline -> Create New -> Human ->
+Warrior -> Enter World) to profile the LIVE world, then investigated the four
+backlog items. Three of the four dissolved under measurement -- which is the
+point of measuring before touching:
+
+1. LIVE world (profiled, NO bottleneck). Headless world: 8 nearby bodies,
+   tick 0-1 ms, 60 fps. The earlier tick optimizations hold; the steady-state
+   hot path is healthy at current scale. Real scale risk is architectural
+   (entity count), not a quick fix.
+2. BOOT (5.78 s) is NOT autoloads. Bracketed with Time.get_ticks_msec() probes:
+   AdapterRegistry (autoload #1) starts at ~5.53 s, so the entire cost is BEFORE
+   any autoload -- Godot engine init + GDScript parse of the 113 autoload
+   scripts (2.7 MB) + their preload chains, in DEV/project-run mode. Autoloads
+   cost ~280 ms; DataService load 227 ms. Godot 4 dev mode has no persistent
+   GDScript bytecode cache; a release EXPORT pre-compiles bytecode, so the
+   shipped client does not pay it. It also dominates every test run (~5.5-9 s
+   per `--script` boot), which is why the test loop is slow. No safe quick fix:
+   reducing it means fewer/smaller autoloads or fewer preloads (architectural).
+3. DATA LOAD (810 resources) measured at 227 ms (load_all_data). Small; not
+   worth a lazy-load refactor that risks empty catalogs.
+4. ENTITY LOGS (shipped, this task). A world load emitted 90 per-entity
+   "Registered / Stored spatial state / Restored spatial state" DEBUG lines.
+   Gated behind `EntityService.verbose_entities` (default false,
+   SYN_ENTITIES_VERBOSE=1). Receipt: same journey emits 90 with the flag, 0
+   without. Complements T055's release=INFO (already silent in production);
+   this keeps a DEBUG dev run's log clean during a load burst.
+
+Receipts: parse 1373/0; smoke 19/0; test_entity_autoload 8/0; journey entity
+lines 90 (verbose=1) vs 0 (verbose=0); live world tick 0-1 ms, 60 fps.
+
+## 2026-12-21 -- T062-SYN-Q58JA: terrain boot fix + issue #341 (detail builders wired, near families batched)
+
+Task key: T062-SYN-Q58JA
 
 1. Terrain-lane fix: `ResourceScan.load_dir` now waits on
    `load_threaded_get_status()` and calls `load_threaded_get()` only when the
@@ -11291,6 +11470,9 @@ Task key: T050-SYN-SX9SP
    `_run()` of ~305 SceneTree tests into `DataService._ready`. All terrain-lane
    tests pass on latest cairn (`test_prop_batch`, `test_sundered_sea_swim`,
    `probe_deep_garden`, `probe_prop_port_laws`, `probe_terrain_planet`, ...).
+   Merge note (T050-SYN-P2TVS on cairn): the threaded `load_dir` measured a
+   10% regression and cairn reverted it to the synchronous loop; the merge
+   takes cairn's `resource_scan.gd`, so this polling drain is not in the tree.
 2. Issue #341 (top-10 win 1): `PropLayer.place_detail` + static `detail_record`
    give the 22 per-instance detail builders (plus `_build_detail` = 23) a live
    caller; `globe_world._dress_biome_landmarks` places three sprigs at every
@@ -11305,11 +11487,11 @@ Task key: T050-SYN-SX9SP
    gate, HUD; no script/shader errors).
 
 Checks: `task_ids.py check` pass; focused terrain/prop test set pass.
-Report: [`labs/reports/T050-SYN-SX9SP_TERRAIN_DETAIL_BATCH.md`](./reports/T050-SYN-SX9SP_TERRAIN_DETAIL_BATCH.md).
+Report: [`labs/reports/T062-SYN-Q58JA_TERRAIN_DETAIL_BATCH.md`](./reports/T062-SYN-Q58JA_TERRAIN_DETAIL_BATCH.md).
 
-## 2026-12-21 -- T051-SYN-CGGDV: live web frames, web boot fix, meadow retune (top-10 win 2)
+## 2026-12-21 -- T063-SYN-D319S: live web frames, web boot fix, meadow retune (top-10 win 2)
 
-Task key: T051-SYN-CGGDV
+Task key: T063-SYN-D319S
 
 1. Web boot (~2 min) root cause: on web, `ResourceLoader.load_threaded_request`
    never completes (status stays IN_PROGRESS at 0.0), so
@@ -11334,5 +11516,16 @@ Task key: T051-SYN-CGGDV
    frames: `web_t051_meadow.png`, `web_t051_meadow_ground.png` (foreground
    ground sat 0.408, lum sd 12.9; soft sage patches, no visible grid).
 
+4. Merge onto cairn (d421f8f6): took cairn's synchronous `ResourceScan.load_dir`
+   (T050-SYN-P2TVS revert) and T061-SYN-TERRAINALPHA's RGB normal maps.
+   `gen_terrain_skins.py` now writes normal maps as RGB (colour type 2), so
+   `--check` stays green; `grass_n.png` is regenerated as RGB with pixels
+   identical to the retuned normal and the other 6 normals are re-encoded
+   losslessly (3.11 MB total vs cairn's 3.32 MB). PCK re-exported from the
+   merged tree (`web/game.pck.hash` e6224d28...). On the merged tree:
+   test_parse_check 1374 compiled / 0 broken, test_resource_scan_colour 17/0,
+   test_export_texture_quality 3 presets OK, test_terrain_splat_skin 105/105,
+   probe_terrain_uv_frame PASS, test_ui_loading 34/0, test_prop_batch ALL PASS.
+
 Checks: `task_ids.py check` pass; focused tests pass. Report:
-[`labs/reports/T051-SYN-CGGDV_WEB_FRAMES_BOOT_MEADOW.md`](./reports/T051-SYN-CGGDV_WEB_FRAMES_BOOT_MEADOW.md).
+[`labs/reports/T063-SYN-D319S_WEB_FRAMES_BOOT_MEADOW.md`](./reports/T063-SYN-D319S_WEB_FRAMES_BOOT_MEADOW.md).

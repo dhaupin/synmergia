@@ -27,12 +27,14 @@ No dependencies beyond the stdlib: the PNG writer is `gen_icons.write_png`.
 
 import math
 import random
+import struct
 import sys
 import tempfile
+import zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from gen_icons import write_png  # noqa: E402  (one PNG writer, not two)
+from gen_icons import _filter_row, png_chunk, write_png  # noqa: E402  (one PNG writer, not two)
 
 GAME = Path(__file__).resolve().parent.parent / "game"
 OUT = GAME / "data" / "textures" / "terrain"
@@ -546,11 +548,12 @@ def encode_rgba(px, hgt):
 
 
 def encode_normal(nrm):
-	out = [(0, 0, 0, 255)] * N
+	"""Normal maps are opaque, so they are written as RGB (no alpha channel)."""
+	out = [(0, 0, 0)] * N
 	for i in range(N):
 		i3 = i * 3
 		out[i] = (max(0, min(255, int(nrm[i3] + 0.5))), max(0, min(255, int(nrm[i3 + 1] + 0.5))),
-				max(0, min(255, int(nrm[i3 + 2] + 0.5))), 255)
+				max(0, min(255, int(nrm[i3 + 2] + 0.5))))
 	return out
 
 
@@ -561,12 +564,33 @@ def mint(fn, strength):
 	return albedo, normal
 
 
+def write_png_rgb(path: Path, px: list) -> None:
+	"""Write an RGB PNG (colour type 2) with the same adaptive row filter."""
+	raw = bytearray()
+	prev = bytes(SIZE * 3)
+	for y in range(SIZE):
+		cur = b"".join(struct.pack("BBB", *px[y * SIZE + x]) for x in range(SIZE))
+		raw += _filter_row(cur, prev, 3)
+		prev = cur
+	ihdr = struct.pack(">IIBBBBB", SIZE, SIZE, 8, 2, 0, 0, 0)
+	path.parent.mkdir(parents=True, exist_ok=True)
+	path.write_bytes(
+		b"\x89PNG\r\n\x1a\n"
+		+ png_chunk(b"IHDR", ihdr)
+		+ png_chunk(b"IDAT", zlib.compress(bytes(raw), 9))
+		+ png_chunk(b"IEND", b"")
+	)
+
+
 def write_tile_bytes(albedo, normal):
 	out = {}
 	for suffix, data in ((".png", albedo), ("_n.png", normal)):
 		with tempfile.TemporaryDirectory() as td:
 			tmp = Path(td) / "tile.png"
-			write_png(tmp, SIZE, SIZE, data, adaptive=True)
+			if suffix == ".png":
+				write_png(tmp, SIZE, SIZE, data, adaptive=True)
+			else:
+				write_png_rgb(tmp, data)
 			out[suffix] = tmp.read_bytes()
 	return out
 

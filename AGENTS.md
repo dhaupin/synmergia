@@ -2152,6 +2152,80 @@ never be allowed to pile up:
   put 52.5 MB into one thread. Append with a heredoc (`cat >>`) and keep
   `labs/TASKS.md` small -- the bulk belongs in `TASKS_ARCHIVE.md`.
 
+### The 5.7 s boot is a DEV-MODE filesystem scan, not autoloads (learned 2026-12-21)
+
+Measured with `Time.get_ticks_msec()` probes: the main loop initializes at
+**~5.3 s** and autoload #1 (`AdapterRegistry._ready`) fires at **~5.53 s**, so
+the whole cost is BEFORE any of our code. An empty project boots in **167 ms**;
+this one takes **5294 ms** to the main loop, so ~5.1 s is the project's own
+engine-side filesystem/import scan (394 `.import` assets, 1298 `.tres`,
+1375 `.gd`; a warm `--import` is 8.7 s).
+
+- It is a DEV-MODE artifact. An EXPORT packs `res://` into a `.pck` with an
+  in-memory index, so the shipped client does not do the slow directory scan.
+- **Lazy-loading autoload preloads does NOT reduce it.** Making `SpawnService`'s
+  five non-type preloads lazy (`EnemyScript`/`EnemyAIScript`/`ContentPacks`/
+  `ZoneSpawner`/`ZonePins`) changed boot by **0 ms** -- the scan happens before
+  autoloads. Do not spend a round on that; it is measured dead.
+- Autoload script parsing is only ~260 ms (#1 at 5.53 s -> #113 at 5.79 s);
+  `DataService.load_all_data` is 227 ms. The steady-state tick is 0-1 ms at 8
+  bodies / 60 fps. None of these is the boot.
+- The asset footprint is all USED: terrain textures load by convention
+  (`globe_clipmap.gd` `"res://data/textures/terrain/%s.png" % slot`), music by
+  `AudioService`, models via `ModelData`. `data/art/screenshots/` is
+  `.gdignore`d and `game/captures/` is gitignored, so neither is in the bill or
+  the scan. The web-bill lever is texture COMPRESSION, not deletion.
+
+
+### Terrain textures: 512 is a TESTED contract, and `.import` is untracked (learned 2026-12-21)
+
+- The terrain skins (7 albedo + 7 normal + detail_n) are 512x512 and
+  `test_terrain_splat_skin.gd` ASSERTS `get_size() == Vector2(512, 512)`. They
+  are 15 of the ~5.9 MB committed texture footprint (inside a ~25.5 MB pck),
+  all imported `compress/mode=0` (LOSSLESS = uncompressed RGBA in VRAM) with
+  `mipmaps/generate=false` -- mips are minted at runtime in
+  `globe_clipmap._bind_skin_array`, so the pck deliberately stores no mips.
+- The shader tiles them at `u_tile_meters = 6.0` (~85 px/m at ground), which is
+  generously oversampled, BUT downscaling to 256 drops the tested 512 contract:
+  it is a DESIGN change (update the test + accept a softer close-up), not a
+  free win. Do not "just downscale" -- the test fails 14 legs, and that is right.
+- **The real bill/VRAM lever is VRAM compression, and it is BLOCKED by
+  `.gitignore`.** `*.import` is untracked ("keep the public repo clean; Godot
+  rebuilds on first import"), so any `compress/mode` lives only on the machine
+  that set it. The web preset is `vram_texture_compression/for_desktop=true,
+  for_mobile=false`, so a committed `.import` with `compress/mode=2` would cut
+  the terrain pck ~30% AND VRAM ~65% on desktop web (still 512; lossy BC).
+  Making it durable means TRACKING `.import` -- a deliberate policy call, not a
+  drive-by edit.
+- Net: boot AND textures are already deliberate/optimal. The real frame-rate
+  lever is the render path (draw calls, grass band, shader cost), which needs a
+  real-GPU / web measurement, not headless.
+
+
+### The web-vs-native quality switch is the EXPORT PRESET, not code (learned 2026-12-21)
+
+The browser ships a corner-cut texture set; a native release can re-enable full
+GPU polish. That switch already exists and is per-export-preset:
+
+- **Texture quality** = `vram_texture_compression/for_desktop` under a preset's
+  options (`game/export_presets.cfg`, TRACKED). `true` re-imports 3D textures as
+  VRAM-compressed AT EXPORT (lossy BC; ~-30% pck, ~-65% VRAM on the terrain set)
+  = the browser cut. A native preset leaves it off so textures keep their
+  `.import` mode (Lossless) = full-quality polish. The per-texture `*.import` is
+  untracked on purpose, so THIS preset split is the one durable place the trade
+  lives. Current: Web + Web Default `true`; Linux `false`/absent (polish).
+- **Runtime quality** = `QualityTier.auto_select(width, height, is_mobile)`
+  (canvas pixels + the OS mobile hint). It is NOT web-specific -- a big native
+  window already lands on HIGH, a small one on MEDIUM/LOW; grass density, detail
+  relief and shader tier read `QualityTier.mult(family)`.
+- **The gate:** `test_export_texture_quality.gd` (in `[smoke]`) parses
+  `export_presets.cfg` and fails if a Web preset stops forcing compression, or a
+  native preset starts forcing it -- so a release edit cannot silently ship a
+  compressed native build (or an uncompressed web one). Negative control proven.
+- To change a release: flip `vram_texture_compression/for_desktop` on that preset
+  (one line). A NEW native preset must omit it (or set false).
+
+
 ### No Git LFS — and why (read before adding `.gitattributes`)
 
 This repo does **not** use Git LFS, and must not. An early commit

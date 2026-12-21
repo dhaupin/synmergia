@@ -1,6 +1,6 @@
-# T051-SYN-CGGDV: live web frames for the T050 batches, web boot fix, meadow retune
+# T063-SYN-D319S: live web frames for the T050 batches, web boot fix, meadow retune
 
-Task key: T051-SYN-CGGDV
+Task key: T063-SYN-D319S
 
 Base: `feat/T050-SYN-SX9SP-terrain-detail-batch` at e2a6ecba (draft PR #344).
 Scope: capture live web frames of a boulder, a deep bed and a dressed biome
@@ -127,9 +127,38 @@ win 2 (retune the meadow ground texture) and verify it in a live frame.
 - `game/core/world/prop_layer.gd` (queue rebuild on recentre)
 - `game/tests/test_ui_loading.gd`, `game/tests/test_prop_batch.gd` (pins)
 - `scripts/gen_terrain_skins.py` (`make_grass`)
-- `game/data/textures/terrain/grass.png`, `grass_n.png` (regenerated)
+- `game/data/textures/terrain/grass.png`, `grass_n.png` (regenerated; normals
+  are RGB now, see section 6) and the other six `*_n.png` (lossless RGB
+  re-encode)
 - `game/data/shaders/terrain_splat.gdshader` (uniforms + tile bend)
-- `web/game.pck.hash` (ffde361fb52ffb9fd1b59a2f8806b9ed3239e045700c0c55a3a04ea7edcf8cfc)
+- `web/game.pck.hash` (e6224d2839990b792aa181ada6c4c91411f404c461ace193825ad3b1f45849c1,
+  exported from the merged tree)
+
+## 6. Merge onto cairn (PR #344 made mergeable)
+
+- Merged cairn d421f8f6 (T061-SYN-TERRAINALPHA) into the branch; three
+  conflicts resolved:
+  - `game/core/frame/srv/resource_scan.gd`: took cairn's synchronous
+    `load_dir` (T050-SYN-P2TVS reverted the threaded scan for a measured 10%
+    regression). The T050 polling drain is dropped.
+  - `game/data/textures/terrain/grass_n.png`: cairn re-encoded the 7 normal
+    maps from RGBA to RGB (dead alpha removed). `gen_terrain_skins.py` now
+    writes normal maps as RGB (colour type 2) with the same adaptive row
+    filter, so `--check` stays green; `grass_n.png` was regenerated as RGB
+    and its pixels are identical to the retuned RGBA normal. The other six
+    normal maps were re-encoded from the same pixels; the 7 RGB normals
+    total 3.11 MB (cairn's set: 3.32 MB).
+  - `labs/TASKS.md`: kept cairn's entries, re-appended T062-SYN-Q58JA (with
+    the revert note) and T063-SYN-D319S.
+- Checks on the merged tree: `gen_terrain_skins.py --check` pass;
+  `test_parse_check` 1374 compiled, 1 baselined, 0 broken;
+  `test_resource_scan_colour` 17/0; `test_export_texture_quality` 3 presets
+  OK; `test_terrain_splat_skin` 105/105; `probe_terrain_uv_frame` PASS;
+  `test_ui_loading` 34/0; `test_prop_batch` ALL PASS; `task_ids.py check`
+  pass.
+- PCK re-exported from the merged tree (16,994,428 bytes). The live frames
+  in section 2 and 3 were taken on the branch PCKs before the merge; the
+  merged PCK was not loaded in the browser again.
 
 ## Follow-ups (not in this round)
 

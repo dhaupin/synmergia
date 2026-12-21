@@ -47,34 +47,8 @@ static func list_resources(dir_path: String) -> Array[String]:
 ## key). Skips resources that fail to load.
 static func load_dir(dir_path: String, id_of: Callable) -> Dictionary:
 	var results: Dictionary = {}
-	var paths := list_resources(dir_path)
-	if paths.is_empty():
-		return results
-	# Batch the requests onto the worker pool, then drain. load_threaded_get
-	# blocks only on ITS path, and the requests already run in parallel, so the
-	# drain does not serialize the work. A request that FAILED to start (bad
-	# path, refused extension) falls back to the synchronous load() rather than
-	# returning a silent null, so this path is never worse than the old loop.
-	for path in paths:
-		ResourceLoader.load_threaded_request(path)
-	for path in paths:
-		var res: Resource = null
-		# WAIT ON THE STATUS, NOT THE GET: `load_threaded_get` pumps the
-		# main-thread message queue while it blocks, which flushed every
-		# `call_deferred()` during `DataService._ready` -- 300 tests that defer
-		# `_run` from `_init` started inside the boot and saw a half-loaded data
-		# set and a busy root (`add_child()` refused). Poll the status until the
-		# worker is done, then take the result (the get no longer waits, so it
-		# does not pump). A request that never started or failed falls back to
-		# the synchronous load().
-		var status: int = ResourceLoader.load_threaded_get_status(path)
-		while status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-			OS.delay_usec(200)
-			status = ResourceLoader.load_threaded_get_status(path)
-		if status == ResourceLoader.THREAD_LOAD_LOADED:
-			res = ResourceLoader.load_threaded_get(path)
-		else:
-			res = load(path)
+	for path in list_resources(dir_path):
+		var res: Resource = load(path)
 		if res != null:
 			results[str(id_of.call(res, path))] = res
 	return results

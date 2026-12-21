@@ -1,6 +1,6 @@
-# T050-SYN-SX9SP: terrain boot fix + issue #341 (detail builders wired, near-chunk families batched)
+# T062-SYN-Q58JA: terrain boot fix + issue #341 (detail builders wired, near-chunk families batched)
 
-Task key: T050-SYN-SX9SP
+Task key: T062-SYN-Q58JA
 
 Base: `origin/cairn` at b5f0ed50 (with the round-7 commits 7ada90f1..d6771ec0
 cherry-picked onto the branch because PR #334 merged cairn without them).
@@ -20,6 +20,10 @@ batch the near-chunk families. Checked with a live web frame.
   `OS.delay_usec(200)` wait and call `load_threaded_get(path)` only when the
   status is `THREAD_LOAD_LOADED`; anything else falls back to `load(path)`. The
   get no longer waits, so it no longer pumps deferred calls during boot.
+- Merge note (2026-12-21, T050-SYN-P2TVS on cairn): the threaded `load_dir`
+  measured a 10% regression (598 ms vs 546 ms for 810 resources) and cairn
+  reverted it to the synchronous loop; PR #344 takes cairn's
+  `resource_scan.gd`, so this polling drain is not in the merged tree.
 - Terrain-lane tests now pass on the new base: `test_prop_batch` (ALL PASS),
   `test_sundered_sea_swim` (57 checks / 0 failed), `test_prop_flora_round10`,
   `test_prop_flora_round12`, `test_prop_flora_aaa`, `test_prop_ground_agreement`,

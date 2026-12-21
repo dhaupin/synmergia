@@ -86,7 +86,7 @@ func _setup_content() -> void:
 
 	var hint := Label.new()
 	hint.name = "LobbyHint"
-	hint.text = "Host a session or join one on this machine. Offline play needs neither."
+	hint.text = "Host or join a session on this machine."
 	hint.theme_type_variation = "CaptionLabel"
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	# A wrapping Label's own minimum width is 1 px, so a PanelContainer's first
@@ -161,6 +161,12 @@ func _setup_content() -> void:
 	buttons.add_child(_leave_button)
 	main.add_child(buttons)
 
+	# Separate the setup form from the roster so the section heading does not
+	# sit tight under the action row.
+	var seat_sep := HSeparator.new()
+	seat_sep.name = "SeatSeparator"
+	main.add_child(seat_sep)
+
 	var seat_head := Label.new()
 	seat_head.name = "SeatHead"
 	seat_head.text = "In this session"
@@ -210,7 +216,7 @@ func _setup_content() -> void:
 
 	_status = Label.new()
 	_status.name = "StatusRow"
-	_status.text = "Session offline."
+	_status.text = "Offline. No session is running."
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status.custom_minimum_size.x = float(UIStyles.space("xl") * 10)
 	main.add_child(_status)
@@ -453,7 +459,7 @@ func _state_line(role: String, peer_count: int) -> String:
 		"joined":
 			return "Joined %s:%d." % [address_text(), _port_value()]
 		_:
-			return "Session offline. Press Host or Join."
+			return "Offline. No session is running."
 
 
 ## ---- port law ------------------------------------------------------------

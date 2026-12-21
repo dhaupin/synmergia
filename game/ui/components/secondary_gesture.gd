@@ -57,7 +57,9 @@ static func _on_gui_input(event: InputEvent, control: Control) -> void:
 			control.accept_event()
 		return
 	if event is InputEventScreenTouch:
-		var timer := control.get_meta(META_TIMER, null) as Timer
+		if not control.has_meta(META_TIMER):
+			return
+		var timer := control.get_meta(META_TIMER) as Timer
 		if timer == null:
 			return
 		if event.pressed:
@@ -72,7 +74,9 @@ static func _on_gui_input(event: InputEvent, control: Control) -> void:
 	if event is InputEventScreenDrag:
 		# A hold is a press that does NOT move. Past the slop the finger is
 		# dragging (a scroll body, a slot reorder), so the hold is off.
-		var timer := control.get_meta(META_TIMER, null) as Timer
+		if not control.has_meta(META_TIMER):
+			return
+		var timer := control.get_meta(META_TIMER) as Timer
 		if timer == null or timer.time_left <= 0.0:
 			return
 		var from: Vector2 = control.get_meta(META_PRESS, event.position)
