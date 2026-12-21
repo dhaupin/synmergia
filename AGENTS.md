@@ -1185,7 +1185,7 @@ exist.
 | `AdminCommands` | Admin command dispatcher |
 | **Infrastructure** | |
 | `QoSService` | Latency and rate limiting (also has `class_name`; no `.new()`) |
-| `IDRegistry` | Stable ID generation for content |
+| `IDRegistry` | Stable ID generation for content -- RESERVED (`res://core/utils/id_registry.gd`, NOT autoloaded: 0 callers; load by path) |
 | `PlayerLockService` | Per-player mutex to prevent race conditions |
 | `CooldownService` | Cooldown tracking |
 | `SlotService` | Data-driven item slots, no legacy fallbacks |
@@ -1193,7 +1193,7 @@ exist.
 | `RegisterTypes` | Type registry initialization (autoload before all services) |
 | `DebugOverlay` | Debug HUD (autoload; F-key toggled) |
 | `ScreenshotService` | Screenshot capture and storage |
-| `WebhookManager` | Outbound webhook dispatch |
+| `WebhookManager` | Outbound webhook dispatch -- RESERVED module (`class_name WebhookManager`, NOT autoloaded: 0 callers; load by class if a webhook lane lands) |
 | `AntiCheatService` | Server-side anti-cheat detection |
 
 > **Naming caveat:** `EventBus` may appear in comments or older

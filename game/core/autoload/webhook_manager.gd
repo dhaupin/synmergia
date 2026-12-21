@@ -1,6 +1,7 @@
 ## WebhookManager - Central webhook integration manager
 ## Connects DiscordWebhook to all game signals
 extends Node
+class_name WebhookManager
 
 ## Singleton instance
 static var instance: WebhookManager
