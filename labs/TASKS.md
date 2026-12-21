@@ -11297,3 +11297,14 @@ Task key: T052-SYN-V3WSP
    timer meta errored on every attach-input event before the `if timer == null`
    guard could run. Fixed all 3 to a `has_meta` guard then a bare `get_meta`.
 2. test_tooltip_surface 17/0; test_parse_check 1373 compiled / 0 broken.
+
+## 2026-12-21 -- KNOWN FLAKE (not a regression): test_dungeon_seat P8b
+
+`test_dungeon_seat` P8b ("hero/boss/party on the room's own floor") is
+flaky on identical code: PASS then FAIL across two runs alone (JOBS=1),
+failure `hero ... gap 0.00, floor=false`. The hero is seated on the floor
+line (gap 0.00) but `is_on_floor()` sometimes reads false after the
+120-frame LANDING_FRAMES settle -- a CharacterBody3D physics-state race, not
+the tick/UI get_meta fixes (which do not touch physics_process). Owner:
+seat/world lane (terrain agent). Do not "fix" by weakening the gap check;
+poll the physics settle or stabilise the seat.
