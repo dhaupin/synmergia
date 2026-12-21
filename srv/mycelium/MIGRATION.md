@@ -22,7 +22,7 @@ vectors (200 queries, k=10).
 | SQL backend | insert | select | range | update | delete | count p50 ms |
 |---|---|---|---|---|---|---|
 | sqlite3 | 523,728 | 62,885 | 2,096 | 345,203 | 379,720 | 0.002 |
-| mycelium-sql | 86,945 | 11,877 | **53.7** | **820** | **435** | 0.034 |
+| mycelium-sql | 58,005 | 12,914 | 67.8 | 5,166 | 972 | 0.033 |
 
 | Vector backend | queries/s (5k x 32) |
 |---|---|
@@ -40,10 +40,11 @@ The Rust sidecar is the cross-language door, not the fastest local path:
   **560x** slower (786/s vs 445k) — every delete is a WAL write and a
   tombstone, with no batch door in this path.
 - **SQL is the big gap.** Point `select` is 5x slower than sqlite; `range`
-  (`WHERE level > ?`) is 39x slower, `update` 421x, `delete` 873x. The engine
-  full-scans payload predicates and does a read-modify-write per row; the
-  store already has a payload index (`build_payload_index`) the engine does
-  not consult for range/update/delete.
+  (`WHERE level > ?`) is 33x slower; `update` and `delete` were 421x/873x
+  slower because the engine forced a per-write `fsync` over an `fsync=False`
+  open (fixed in mycelium #194: update 5,166/s, delete 972/s). The remaining
+  range gap is the payload-index pushdown: the engine full-scans instead of
+  reading the store's index (`build_payload_index`).
 - **Vector is the win.** In-process `MyceliumDB.search` (4,956 q/s) beats a
   numpy loop (1,794 q/s) at 5k x 32; the Rust sidecar serves the same search
   across languages.
@@ -52,8 +53,8 @@ The Rust sidecar is the cross-language door, not the fastest local path:
 
 | # | Gap | mycelium work | synmergia work |
 |---|---|---|---|
-| 1 | SQL `range`/`update`/`delete` full-scan payloads | Wire `payload_candidates`/`build_payload_index` into `Engine` for `WHERE col <op> ?` | none |
-| 2 | `DELETE`/`UPDATE` per row are slow | `delete_many`/`update_where` fast paths; batch the SQL engine's row loop | Prefer `delete_many`/`execute_batch` in services |
+| 1 | SQL `range` full-scans payloads | Wire `payload_candidates` into `Engine` with a mixed-kind homogeneity guard (mycelium lane, open) | none |
+| 2 | `DELETE`/`UPDATE` per row fsynced | **fixed** (mycelium #194): the engine honours `fsync=False`; 5.2k/972/s | Prefer `delete_many`/`execute_batch` in services |
 | 3 | KV `delete` is 560x slower than sqlite | Batch/tombstone compaction door; measure `delete_many` | Batch deletes in cache eviction |
 | 4 | `put` needs a vector | A vector-less table mode (or document a zero-vector convention) | `insert_many` -> `put_many` with a zero vector (interim) |
 | 5 | No TTL / `expire` / atomic `incr` / `set_nx` | A cache arm (TTL, counters) over the KV, or a documented adapter | `CacheStore.incr`/`expire`/`set_nx` map |
