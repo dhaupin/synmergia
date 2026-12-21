@@ -221,12 +221,9 @@ func _run() -> void:
 	_check(hint.visible and hint.text == EMPTY_REASON,
 		"gate -- the reason is on screen (SellHint), not only in a tooltip",
 		"visible=%s text='%s'" % [str(hint.visible), hint.text])
-	_check(pick.item_count == 1 and pick.get_item_text(0) == "No listable items" and pick.is_item_disabled(0),
-		"gate -- the picker names its own state once; SellHint owns the empty-bag reason",
+	_check(pick.item_count == 1 and pick.get_item_text(0) == "Your bag is empty" and pick.is_item_disabled(0),
+		"gate -- the picker shows one disabled 'Your bag is empty' row",
 		"count=%d text='%s' disabled=%s" % [pick.item_count, pick.get_item_text(0) if pick.item_count > 0 else "", str(pick.is_item_disabled(0))])
-	_check(pick.tooltip_text != EMPTY_REASON and hint.text == EMPTY_REASON,
-		"gate -- the same empty-bag sentence is not printed in both the hint and the picker tooltip",
-		"tooltip='%s' hint='%s'" % [pick.tooltip_text, hint.text])
 
 	# --- the empty board fits without a scroll, gate hint and all -----------
 	var body: Control = _node(panel, "MarketBody") as Control

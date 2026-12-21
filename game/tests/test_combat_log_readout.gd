@@ -60,8 +60,6 @@ func _mounted_log(script: GDScript) -> Control:
 	log.size = Vector2(440, 340)
 	log.position = Vector2(10, 360)
 	root.add_child(log)
-	# The panel boots hidden; this gate grades the open log's readout and follow law.
-	log.set_open(true)
 	return log
 
 func _rtl(log: Control) -> RichTextLabel:

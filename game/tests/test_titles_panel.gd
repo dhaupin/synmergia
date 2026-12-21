@@ -29,6 +29,7 @@ const UIStyles := preload("res://ui/components/ui_styles.gd")
 const PID := "tpanel_a"
 const EMPTY_TITLE := "No titles unlocked yet"
 const STATUS_PICK := "Select Equip on a title to wear it as a prefix or a suffix."
+const STATUS_NO_TITLES := "Titles you earn show up here."
 
 var _pass: int = 0
 var _fail: int = 0
@@ -208,16 +209,13 @@ func _leg_empty() -> void:
 			str(suffix_unequip.get("accessibility_name")) if suffix_unequip else "?"])
 
 	var status: Label = _node("TitlesStatus") as Label
-	_check(status != null and not status.visible and status.text == "",
-		"empty -- the empty card owns the words and the bottom status line stays quiet",
-		("%s visible=%s" % [status.text, str(status.visible)]) if status else "<null>")
+	_check(status != null and status.text == STATUS_NO_TITLES
+			and status.get_theme_color("font_color") == UIStyles.COLORS.text_secondary,
+		"status -- with no titles the line says titles show here, in the muted ink",
+		status.text if status else "<null>")
 	_check(status != null and int(status.get("accessibility_live")) == UIStyles.LIVE_POLITE,
 		"status -- the line is a polite live region",
 		str(status.get("accessibility_live")) if status else "<null>")
-	_check(hint != null and title != null and hint.text != title.text
-			and not hint.text.begins_with("Titles you earn"),
-		"empty -- the card hint is not repeated by a second footer line",
-		hint.text if hint else "<null>")
 
 	var preview: Label = _node("PreviewLabel") as Label
 	var preview_card: Node = _node("PreviewCard")

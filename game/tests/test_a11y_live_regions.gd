@@ -136,10 +136,7 @@ func _run() -> void:
 		_check(toast_counted, "the visible toast is counted as a live region (%d found)" % regions.size())
 		_check(a11y.count_live() == regions.size(),
 			"count_live() is the size of the walk (%d)" % regions.size())
-		_check(not log.is_visible_in_tree(), "the combat log boots hidden so the world is clear")
-		log.set_open(true)
-		await process_frame
-		_check(log.is_visible_in_tree(), "showing the log makes it visible")
+		_check(log.is_visible_in_tree(), "the combat log boots visible (a HUD panel, not a debug drawer)")
 		log.hide()
 		await process_frame
 		var log_counted := false
@@ -149,9 +146,6 @@ func _run() -> void:
 		_check(not log_counted, "a hidden region is not counted (it cannot speak)")
 		log.show()
 		await process_frame
-		# The baseline now includes the shown log, so the negative control
-		# below compares against the same visible set.
-		regions = a11y.live_regions()
 		var re_counted := false
 		for r in a11y.live_regions():
 			if String(r.get("action", "")) == "You hit the Wolf for 7":

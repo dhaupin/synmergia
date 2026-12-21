@@ -181,15 +181,7 @@ func select_choice(choice_index: int) -> Dictionary:
 	# outgoing choice may mutate state (GIVE_QUEST, GIVE_ITEM) that the
 	# destination node's condition layer then reads.
 	var chosen: Dictionary = choices[choice_index]
-	var action_type: int = int(chosen.get("action_type", 0))
 	_execute_choice_action(chosen)
-	# A choice that opens a full panel (vault, shop, trade) ends the
-	# conversation: leaving the dialog up painted its wide box over the
-	# newly opened panel and hid the panel's own content.
-	var DialogActionType = DialogueData.DialogActionType
-	if action_type in [DialogActionType.OPEN_SHOP, DialogActionType.OPEN_VAULT, DialogActionType.OPEN_TRADE]:
-		end_dialogue()
-		return {}
 	if next < 0:
 		end_dialogue()
 		return {}

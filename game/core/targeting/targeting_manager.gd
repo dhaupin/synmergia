@@ -845,13 +845,6 @@ func set_target(entity_id: String, schema_id: String, display_name: String = "",
 	new_target.world_position = position
 	new_target.node = node
 	new_target.metadata = metadata
-	# Ingest the NPC record the same way the raycast resolver does. Without
-	# this, a target set by the walk-up/menu path carried no npc_data, so
-	# ActionMenu skipped its offering filter (every NPC showed Craft and
-	# Sigil Vault) and the Craft row routed to station 0 (Hand Crafts).
-	if entity_type == Entity.EntityType.NPC and node != null and is_instance_valid(node) \
-			and "npc_data" in node:
-		new_target.npc_data = node.npc_data
 
 	# Get schema for computed properties
 	var schema: Variant = get_schema(schema_id)
