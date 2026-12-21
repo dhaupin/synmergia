@@ -67,6 +67,13 @@ class DictKV:
     def delete(self, key):
         self.data.pop(key, None)
 
+    def put_many(self, items):
+        self.data.update(items)
+
+    def delete_many(self, keys):
+        for key in keys:
+            self.data.pop(key, None)
+
     def count(self, prefix=""):
         return sum(1 for key in self.data if key.startswith(prefix))
 
@@ -102,6 +109,17 @@ class SqliteKV:
 
     def delete(self, key):
         self.conn.execute("DELETE FROM kv WHERE key = ?", (key,))
+
+    def put_many(self, items):
+        self.conn.executemany(
+            "INSERT OR REPLACE INTO kv(key, payload) VALUES (?, ?)",
+            [(key, json.dumps(payload)) for key, payload in items],
+        )
+
+    def delete_many(self, keys):
+        self.conn.executemany(
+            "DELETE FROM kv WHERE key = ?", [(key,) for key in keys]
+        )
 
     def count(self, prefix=""):
         return self.conn.execute(
@@ -150,6 +168,14 @@ class MyceliumKV:
     def delete(self, key):
         self.db.delete(key)
 
+    def put_many(self, items):
+        self.db.put_many(
+            [key for key, _ in items], None, [payload for _, payload in items]
+        )
+
+    def delete_many(self, keys):
+        self.db.delete_many(list(keys))
+
     def count(self, prefix=""):
         return self.db.count(prefix=prefix or None)
 
@@ -180,6 +206,10 @@ def run_kv(backend, root, keys, gets, deletes, scans, rng):
     result["delete"] = rate(
         deletes, lambda: [backend.delete("acct:%06d" % i) for i in range(deletes)]
     )
+    batch = [("acct:%06d" % i, payload) for i in range(keys)]
+    result["put_batch"] = rate(keys, lambda: backend.put_many(batch))
+    tail = ["acct:%06d" % i for i in range(keys - deletes, keys)]
+    result["delete_batch"] = rate(deletes, lambda: backend.delete_many(tail))
     backend.close()
     return result
 
@@ -255,6 +285,7 @@ def run_sql_mycelium(root, accounts, selects, updates, deletes):
             {"level": (i % 60) + 1, "faction": "human" if i % 2 else "beast"},
         )
     db.flush()
+    db.build_payload_index()
     result = {"insert": round(accounts / (time.perf_counter() - start), 1)}
     catalog = Catalog.from_store(db, table="accounts", key="id", vector="vector")
     engine = Engine(db, catalog, dialect="sqlite")
@@ -365,10 +396,9 @@ def main():
     )
 
     report["gaps"] = [
-        "KV: MyceliumDB.put requires a vector; a pure cache record pays a dim slot.",
-        "KV: no TTL/expire; no atomic incr (compare_and_set is not an increment).",
-        "KV: set_nx must be composed from compare_and_set (not measured here).",
-        "SQL: INSERT requires a vector column; synmergia's insert_many has none.",
+        "KV: per-key delete is far slower than delete_many; eviction must use the batch door.",
+        "KV: TTL/incr/set_nx live in mycelium.cache.MyceliumCache (Python arm, not the Rust door).",
+        "SQL: a range pushdown needs a single-kind field; a mixed column keeps the full scan.",
         "SQL: the catalog (table/key/vector) is derived from the store; DDL is a new store.",
         "SQL: the dialect must be declared; the default engine rejects '?' placeholders.",
         "VEC: exact search only (no ANN); the Rust sidecar cache is per-process.",
@@ -382,15 +412,18 @@ def main():
     print("=== KV (%d keys, %d gets) ===" % (args.keys, args.gets))
     for name, row in report["kv"].items():
         print(
-            "%-12s put=%-8s get=%-8s exists=%-8s scan=%-8s count=%s delete=%s"
+            "%-12s put=%-8s put_batch=%-9s get=%-8s exists=%-8s scan=%-8s "
+            "count=%s delete=%s delete_batch=%s"
             % (
                 name,
                 row["put"],
+                row["put_batch"],
                 row["get"],
                 row["exists"],
                 row["scan"],
                 row["count"]["p50_ms"],
                 row["delete"],
+                row["delete_batch"],
             )
         )
     print("\n=== SQL (%d accounts) ===" % args.accounts)
