@@ -247,13 +247,12 @@ func _build_landing_gate() -> void:
 	_return_gate.position = gate_pos
 	world_root.add_child(_return_gate)
 	SeatLaw.face(_return_gate, ground - gate_pos, gdir)
-	# The main world's root is the boot scene itself; register the
-	# group the gate's _destination_root looks for so the way home
-	# resolves even on the conjured globe.
-	var main_marker := Node3D.new()
-	main_marker.name = "MainWorldMarker"
-	main_marker.add_to_group("world_root_main")
-	world_root.add_child(main_marker)
+	# No main-world marker here: the main world's own world_root registers
+	# in "world_root_main" at boot (GlobeWorld._ready), so the Earthward
+	# Gate's _destination_root resolves the REAL home root and its
+	# receive_visitor runs. A marker under this globe's world_root used to
+	# win that lookup and kept the returning visitor inside the moon's
+	# frame (the hero came home floating 1000 m over the sea).
 
 
 ## Earthrise: home hangs over the locked meridian (S16.4 entity).

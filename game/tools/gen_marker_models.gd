@@ -250,9 +250,12 @@ func _build_ancient_door(st: SurfaceTool, size: Vector3) -> void:
 			# Horizontal banding courses across the pillar.
 			_box(st, Vector3(sx * px, 0.80, pz), Vector3(0.30, 0.07, 0.04), C_BAND)
 			_box(st, Vector3(sx * px, -0.58, pz), Vector3(0.30, 0.07, 0.04), C_BAND)
-	# Inner slab (recessed behind the pillars and frame).
+	# Inner slab (recessed behind the pillars and frame). Its top tucks
+	# 2 cm into the lintel (lintel bottom is y 1.06): the first pass stopped
+	# at y 0.91 and left a 15 cm see-through slot across the middle of the
+	# door, so the background grass read straight through the marker.
 	var fw: float = size.x - 0.60
-	_box(st, Vector3(0, -0.06, 0), Vector3(fw, 1.94, size.z - 0.18), C_RECESS)
+	_box(st, Vector3(0, 0.025, 0), Vector3(fw, 2.11, size.z - 0.18), C_RECESS)
 	var fz: float = (size.z - 0.18) * 0.5
 	# Raised border frame, front and back, plus corner bosses.
 	for zs in [1.0, -1.0]:
