@@ -75,8 +75,24 @@ func _leg_law_build_concord() -> void:
 	await process_frame
 	var door := root_node.get_node_or_null("AncientDoor")
 	var stone := root_node.get_node_or_null("ConcordStone")
+	var waystone := root_node.get_node_or_null("HavenWaystone")
 	_check(door != null, "build_concord places the Ancient Door")
 	_check(stone != null, "build_concord places the Concord Stone")
+	_check(waystone != null, "build_concord places the Haven Waystone")
+	if waystone != null:
+		var TGenW = load("res://scenes/worlds/terrain_gen.gd")
+		var spawn_w: Vector3 = TGenW.SPAWN_CENTER
+		var wd: float = spawn_w.angle_to(waystone.position.normalized()) * 100.0
+		_check(wd < 15.0, "the waystone is a short walk from spawn (%.1f m arc)" % wd)
+		var wmesh := _find_mesh(waystone)
+		_check(wmesh != null, "the waystone mounts a real MeshInstance3D")
+		_check(waystone.get_node_or_null("Model") != null,
+			"the waystone mounts the ModelData asset (node 'Model')")
+		var wnames: Array = []
+		_collect_mesh_names(waystone, wnames)
+		_check(wnames.size() == 7, "the waystone mounts 7 mesh parts (got %d)" % wnames.size())
+		for part in ["plinth", "step", "shaft", "crown", "finial", "rune_ring", "rune_bar"]:
+			_check(wnames.has(part), "waystone part present: %s" % part)
 	if door != null:
 		_check(door.is_in_group("ancient_doors"), "the globe Ancient Door joins 'ancient_doors'")
 		_check(str(door.get("display_name")) == "The First Ancient", "the door carries the authored display name")
@@ -189,6 +205,25 @@ func _leg_flagship() -> void:
 	# Cleanup: free the globe so the run exits clean.
 	globe.queue_free()
 	await process_frame
+
+
+## First MeshInstance3D under a node (the waystone GLB is 7 named parts;
+## the first in tree order is one of them).
+func _find_mesh(n: Node) -> MeshInstance3D:
+	if n is MeshInstance3D and (n as MeshInstance3D).mesh != null:
+		return n as MeshInstance3D
+	for c in n.get_children():
+		var hit := _find_mesh(c)
+		if hit != null:
+			return hit
+	return null
+
+
+func _collect_mesh_names(n: Node, out: Array) -> void:
+	if n is MeshInstance3D and (n as MeshInstance3D).mesh != null:
+		out.append(str(n.name))
+	for c in n.get_children():
+		_collect_mesh_names(c, out)
 
 
 func _find_globe() -> Node:

@@ -18,6 +18,35 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-22h -- waystone placed in Haven, repo skills folder, live web frame (T073-SYN-3E35F)
+
+1. **REPO SKILLS.** New `skills/` at repo root: `README.md` (format + how to
+   add one) and five skills with YAML heads -- `art-tooling` (image gen +
+   sculta guide, mirrors the saved account skill), `models` (sculta/Blender
+   -> GLB -> model_import -> ModelData -> probe -> world), `images` (story
+   and menu art), `icons` (painted icon pack), `skins` (terrain tiles, HUD
+   icons, palette law). `labs/README.md` links the index.
+2. **HAVEN PLACEMENT.** `VillageProps.CONCORD_BATCH` gets
+   `["waystone", "HavenWaystone", 180.0, 8.0]` -- 8 m of arc from spawn on
+   the open side (buildings are 29-60 m out). `_waystone()` mounts the
+   ModelData record through DataService, aligns radial-up, adds a cyan
+   `RuneHalo` and a deferred `PropCollider`. `test_globe_concord_loop`
+   checks node, arc and 7 parts (35 checks, 0 failed); `test_structure_clearance`
+   passes unchanged (seats are read from the same batch).
+3. **LIVE WEB FRAME.** Built `web/game.pck` (`export_clients.sh --web-only`),
+   fetched `web/game.wasm` from the live site, served `web/` on the preview
+   port with COOP/COEP, played an offline Human Warrior in the cloud browser,
+   `go_to` (0, 0, 4.4) + `look` toward the stone, engine frame via
+   `SynmergiaAgent.see` inline saved and viewed
+   (`artifacts/art_work/frames/w3.png`, 640x360, untracked). The obelisk and
+   its cyan rune ring/halo read clearly beside the hero.
+4. **ACCOUNT SKILL.** `art-tooling` re-saved with the wired waystone recipe,
+   the probe, the Haven placement and the repo skills path; its reference
+   file is this repo record.
+5. **NOTE.** `python3 scripts/gen_terrain_skins.py --check` exits 1 on cairn
+   for the seven `_n.png` normal maps (base tiles pass); pre-existing, not
+   touched here, recorded in `skills/skins/SKILL.md`.
+
 ## 2026-12-22g -- sculta waystone prop wired into the model registry (T073-SYN-3E35F)
 
 1. **PR #352 AND CAIRN.** PR #352 (67/67 icons + `labs/art-tooling.md`) was
