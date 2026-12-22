@@ -60,12 +60,12 @@ of 3). Against pg-bridge's **in-memory SQLite**:
 
 | leg | pg-bridge sqlite | mycelium-bridge | ratio |
 |---|---|---|---|
-| upsert (single `/execute`) | 1,539/s | 1,143/s | 0.73 |
-| batch of 200 upserts | 119,508/s | 17,952/s | 0.16 |
-| get_many (20 keys) | 28,523/s | 19,557/s | 0.71 |
-| delete_many (20 keys) | 31,052/s | 15,807/s | 0.51 |
-| insert_many (500 rows) | 227,005/s | 28,497/s | 0.16 |
-| snapshot (124 KB state tree) | 640/s | 424/s | 0.69 |
+| upsert (single `/execute`) | 1,568/s | 1,166/s | 0.74 |
+| batch of 200 upserts | 121,831/s | 17,309/s | 0.14 |
+| get_many (20 keys) | 28,363/s | 21,903/s | 0.80 |
+| delete_many (20 keys) | 30,337/s | 16,556/s | 0.58 |
+| insert_many (500 rows) | 230,560/s | 29,051/s | 0.13 |
+| snapshot (124 KB state tree) | 647/s | 421/s | 0.59 |
 
 So: **functionally a drop-in, not yet a performance win through the SQL arm.**
 The gap is the executor's per-statement path (parse, payload index, WAL encode),
@@ -80,6 +80,19 @@ magnitude faster than this. Two costs were the bridge's own and are fixed:
 
 The fair production comparison is against Postgres, not in-memory SQLite; that
 needs a Postgres in the loop, which this sandbox does not have.
+
+**And the wire itself is the floor, not the engine.** In-process a 20-key
+IN-select is 0.133 ms; over this HTTP door the same query is ~0.9 ms, so ~0.75 ms
+of every single-statement call is the request/response hop, in BOTH sidecars.
+That is why the batch door is 16x the single-statement door: batching amortises
+the hop. Two conclusions follow, and neither is "make the engine faster":
+a caller that sends one statement per call pays the hop regardless of engine,
+and the biggest single win available to the game is to use `/batch` (which
+`DictStore.set_many` already does) or a pipelined door for the rest.
+
+A fourth cost was the SQL arm's own: two static AST walks ran on every SELECT
+(38% of that 0.133 ms IN-select). `Engine._select_shape` now memoises them
+(mycelium PR #217); `get_many` went 0.71 -> 0.80 of SQLite on the back of it.
 
 ## Tests
 
