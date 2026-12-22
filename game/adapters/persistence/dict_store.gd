@@ -235,6 +235,27 @@ func load_all() -> Dictionary:
 	return load_prefix("")
 
 
+## Write every entry in ONE wire call, whatever the value's shape. This is the
+## mirror of load_prefix and the door a multi-key save should use: `set_batch`
+## is the older one and has a narrower contract (only non-empty Dictionaries are
+## stored; anything else ERASES the key), which is why it cannot carry a mixed
+## bag of scalars and rows. Values are encoded exactly as set_value encodes
+## them, so get_value reads them back unchanged.
+func save_batch(entries: Dictionary) -> void:
+	_ensure_store()
+	if _store == null or entries.is_empty():
+		return
+	if not _store.has_method("set_many"):
+		for key in entries.keys():
+			set_value(key, entries[key])
+		return
+	var encoded: Dictionary = {}
+	for key in entries.keys():
+		encoded[key] = JSON.stringify(entries[key])
+		_expires[key] = 0
+	_store.set_many(encoded)
+
+
 func erase_batch(keys: Array) -> void:
 	_ensure_store()
 	if _store == null:
