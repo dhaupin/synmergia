@@ -18,6 +18,30 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-22g -- sculta waystone prop wired into the model registry (T073-SYN-3E35F)
+
+1. **PR #352 AND CAIRN.** PR #352 (67/67 icons + `labs/art-tooling.md`) was
+   updated, merged into `cairn` (`3f1070a6`) and the branch fast-forwarded to
+   it. Account skill `art-tooling` saved.
+2. **WAYSTONE SOURCE.** Rebuilt `game/data/art/src/waystone/waystone.sculta`
+   (plinth, step, 8-sided tapered shaft, crown, finial, rune ring, rune bar).
+   The ring and bar volumes are cut from the shaft first (`_ring`, `_bar`),
+   then re-used as named parts, so `sculta eval --scene --critique --json`
+   returns `ok: true`, 7 watertight parts, 0 non-manifold edges, 804 tris,
+   `lint.clean: true` (all contacts FlushContact). `rot()` takes positional
+   arguments only (`rot(2.0, 0.0, 0.0)`).
+3. **REGISTRY.** `sh scripts/model_import.sh <glb> waystone props` ->
+   `game/data/models/props/waystone.glb` (33.7 KB) + `waystone.tres`
+   (`kind = PROP`, pivot at base, 0.98 x 0.98 x 2.66 m, provenance filled).
+4. **PROBE.** New `game/tests/probe_waystone_model.gd` (GLB loads: 7 named
+   mesh parts, 3 materials, combined bounds, static; DataService resolves the
+   PROP record and `validate()` is clean); listed in `[world]` in
+   `scripts/testsets.conf`. `test_model_lod.gd` record-count pin 72 -> 73.
+5. **DOCS.** `game/data/models/README.md` (registry row + sculta section),
+   `game/data/art/README.md` (`src/waystone/`), `labs/art-tooling.md`
+   (wired recipe + receipt), changelog
+   `changelog.d/T073-SYN-3E35F-waystone-prop.md`.
+
 ## 2026-12-22f -- art tooling recorded, PR #352 merged, workspace cleaned (T073-SYN-3E35F)
 
 1. **PR #352 MERGED.** The whole icon pack (67 of 67: 56 + cairn merge +
