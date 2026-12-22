@@ -1,6 +1,6 @@
-# T062-SYN-Q58JA: terrain boot fix + issue #341 (detail builders wired, near-chunk families batched)
+# T069-SYN-WWVAN: terrain boot fix + issue #341 (detail builders wired, near-chunk families batched)
 
-Task key: T062-SYN-Q58JA
+Task key: T069-SYN-WWVAN
 
 Base: `origin/cairn` at b5f0ed50 (with the round-7 commits 7ada90f1..d6771ec0
 cherry-picked onto the branch because PR #334 merged cairn without them).

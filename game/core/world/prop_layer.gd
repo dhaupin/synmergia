@@ -105,15 +105,20 @@ const _DRIFT_STAGE_CAP: int = 4
 ## cluster, not a scattered point. Owned by the world's provider
 ## (`deep_beds()`), grown here so the RENDERER no longer owns the garden.
 const FAMILY_DEEP: int = 4
-## Deep-bed tuning (ported from the retired streamer's DEEP_* constants): the
-## shelf's kelp band + the trench's pearl band, their anchor depths, and
-## respawn windows.
-const DEEP_KELP_M: float = 38.0
-const DEEP_KELP_BAND: Vector2 = Vector2(30.0, 45.0)
-const DEEP_PEARL_M: float = 54.0
-const DEEP_PEARL_BAND: Vector2 = Vector2(50.0, 58.0)
+## Deep-bed tuning: respawn windows, the seat embed and the gather reach.
+## THE FLOOR SEAT (2026-12-22): a bed sits on the DRAWN sea floor, never at a
+## fixed depth below the waterline. The retired streamer rooted the shelf at
+## sea_r - 38 m and the trench at sea_r - 54 m, but the authored chart sites
+## carry only 3.5-12.4 m of water (the deepest sea floor on the planet is
+## ~14.8 m), so every garden sat 13-33 m under the terrain. Each part now
+## seats on its own `_deep_floor_r(dir)`; the harvest band follows the
+## plant's own floor depth (a body may gather from up to
+## DEEP_GATHER_REACH_M above the bed, and never from below the seat slack).
 const DEEP_KELP_RESPAWN: float = 420.0
 const DEEP_PEARL_RESPAWN: float = 900.0
+const DEEP_SEAT_EMBED_M: float = 0.2
+const DEEP_GATHER_REACH_M: float = 6.0
+const DEEP_GATHER_SLACK_M: float = 1.0
 
 ## Per-frame build budget (ms) -- the clipmap's own L3 law.
 const BUILD_BUDGET_MS: int = 3
@@ -4151,11 +4156,18 @@ func _build_boulder_batch(boulders: Array, node: Node3D) -> void:
 		var seed_i: int = 3 + int(absf(dir.x + dir.z) * 17.0) % 5
 		if not body_groups.has(seed_i):
 			body_groups[seed_i] = {"mesh": _rock_mesh(1.0, 1.7, seed_i), "xf": [], "col": []}
-		(body_groups[seed_i]["xf"] as Array).append(Transform3D(frame, seat))
+		# THE BOULDER'S OWN RADIUS (2026-12-22): `_rock_mesh` always returns the
+		# UNIT lumpy sphere (its `r` argument only keys the cache), so a boulder
+		# used to paint and collide at ~1 m radius no matter its spec (3.5-6.5
+		# m), with its rim collar floating at the spec rim. The spec radius now
+		# scales the body transform, its moss cap and its climbable body.
+		var bscale: Vector3 = Vector3(br, br, br)
+		var body_xf: Transform3D = Transform3D(frame.scaled(bscale), seat)
+		(body_groups[seed_i]["xf"] as Array).append(body_xf)
 		(body_groups[seed_i]["col"] as Array).append(_boulder_color(dir))
 		if _boulder_moss_on(dir):
 			var cap_local := Transform3D(Basis().scaled(Vector3(0.66, 0.28, 0.62)), Vector3(0.04, 1.58, -0.03))
-			moss_xf.append(Transform3D(frame, seat) * cap_local)
+			moss_xf.append(body_xf * cap_local)
 			moss_col.append(_moss_color_for(dir))
 		for rim in inst.get("collar", []):
 			var rdir: Vector3 = rim["dir"]
@@ -4167,7 +4179,7 @@ func _build_boulder_batch(boulders: Array, node: Node3D) -> void:
 		body.mesh = body_groups[seed_i]["mesh"]
 		body.visible = false
 		body.position = seat
-		body.basis = frame
+		body.basis = frame.scaled(bscale)
 		node.add_child(body)
 		PropCollider.attach(body)
 	for seed_k in body_groups.keys():
@@ -4193,7 +4205,9 @@ func _build_boulder(inst: Dictionary, node: Node3D) -> void:
 		hint = Vector3(0, 0, -1)
 	var east: Vector3 = (hint - up * hint.dot(up)).normalized()
 	var north: Vector3 = east.cross(up)
-	bmi.basis = Basis(east, up, north).rotated(up, float(inst.get("yaw", 0.0)))
+	# The mesh is the UNIT lumpy sphere, so the spec radius is the scale (the
+	# moss cap child inherits it; the rim collars stay children of the chunk).
+	bmi.basis = Basis(east, up, north).rotated(up, float(inst.get("yaw", 0.0))).scaled(Vector3(br, br, br))
 	node.add_child(bmi)
 	PropCollider.attach(bmi)
 	if _boulder_moss_on(dir):
@@ -4505,9 +4519,6 @@ func _build_deep_bed(inst: Dictionary, node: Node3D, near: bool) -> void:
 	var east: Vector3 = (hint - up * hint.dot(up)).normalized()
 	var north: Vector3 = up.cross(east)
 	var sea_r: float = radius_m + ground_lift + provider.sea_level()
-	var root_r: float = sea_r - (DEEP_KELP_M if kind == 1 else DEEP_PEARL_M)
-	var band: Vector2 = DEEP_KELP_BAND if kind == 1 else DEEP_PEARL_BAND
-	var depth_m: float = DEEP_KELP_M if kind == 1 else DEEP_PEARL_M
 	var acc: int = _face_acc(face)
 	# THE PER-PLANT TRUTH (the register call's jitter replayed seed-for-seed):
 	# the paint learns which strand stands on which registered plant, so
@@ -4520,7 +4531,10 @@ func _build_deep_bed(inst: Dictionary, node: Node3D, near: bool) -> void:
 		var jx: float = plants.randf_range(-0.0016, 0.0016)
 		var jy: float = plants.randf_range(-0.0016, 0.0016)
 		plant_dirs.append((dir + east * jx + north * jy).normalized())
-		plant_depths.append(clampf(depth_m + plants.randf_range(-3.0, 3.0), band.x + 1.0, band.y - 1.0))
+		# The jitter draw stays so the plant dirs keep their rng stream; the
+		# depth is the plant's OWN sea-floor column, not a fixed band offset.
+		var _jitter: float = plants.randf_range(-3.0, 3.0)
+		plant_depths.append(maxf(0.5, sea_r - _deep_floor_r(plant_dirs[k])))
 	var prefix := "deep_kelp" if kind == 1 else "deep_pearl"
 	var plant_ids: Array = []
 	for k in range(3):
@@ -4548,13 +4562,24 @@ func _build_deep_bed(inst: Dictionary, node: Node3D, near: bool) -> void:
 	var spire_groups: Dictionary = {}
 	var reef_xf: Array = []
 	var stone_xf: Array = []
+	# THE SEAT AUDIT (test seam): every part records its base minus the drawn
+	# floor at its own radial and its top minus the sea line, so a probe can
+	# prove the garden rides the sea floor without reading MultiMesh buffers.
+	# [base_min, base_max, top_max, count].
+	var audit: Array = [INF, -INF, -INF, 0]
+	grove.set_meta("bed_depth_m", maxf(0.0, sea_r - _deep_floor_r(dir)))
 	if kind == 1:
-		# THE KELP SHELF: strands tall enough to read from the surface.
+		# THE KELP SHELF: strands tall enough to read from the surface, seated
+		# on the sea floor and sized to the local water column so the tips never
+		# poke out of the water.
 		for k in range(14):
 			var spread: float = rng.randf_range(0.0008, 0.0075)
 			var d_k: Vector3 = (dir + east * rng.randf_range(-spread, spread)
 				+ north * rng.randf_range(-spread, spread)).normalized()
-			var h: float = rng.randf_range(7.0, 14.0)
+			var frac: float = rng.randf_range(0.55, 0.98)
+			var floor_k: float = _deep_floor_r(d_k)
+			var water_k: float = maxf(0.5, sea_r - floor_k)
+			var h: float = maxf(0.4, (water_k - 0.25) * frac)
 			# The strand rides the SAME tangent frame as every other oriented prop
 			# (`_tangent_basis`), built at the strand's OWN radial `d_k`, and the
 			# unit tapered kelp cylinder is scaled along that radial by `h`. It
@@ -4564,30 +4589,41 @@ func _build_deep_bed(inst: Dictionary, node: Node3D, near: bool) -> void:
 			var pk: int = _claim_plant(plant_dirs, d_k, covered)
 			if not kelp_groups.has(pk):
 				kelp_groups[pk] = []
-			(kelp_groups[pk] as Array).append(Transform3D(sframe, d_k * (sea_r - DEEP_KELP_M + h * 0.5)))
+			(kelp_groups[pk] as Array).append(Transform3D(sframe,
+				d_k * (floor_k - DEEP_SEAT_EMBED_M + h * 0.5)))
+			_deep_seat_audit(audit, floor_k - DEEP_SEAT_EMBED_M + h * 0.5, h, floor_k, sea_r)
 		for k in range(4):
 			var bd: Vector3 = (dir + east * rng.randf_range(-0.004, 0.004)
 				+ north * rng.randf_range(-0.004, 0.004)).normalized()
 			var bh: float = rng.randf_range(1.4, 2.8)
+			var floor_bd: float = _deep_floor_r(bd)
 			reef_xf.append(Transform3D(_tangent_basis(bd, 0.0).scaled(Vector3(1.0, bh, 1.0)),
-				bd * (sea_r - DEEP_KELP_M - 3.0)))
+				bd * (floor_bd - DEEP_SEAT_EMBED_M + bh * 0.5)))
+			_deep_seat_audit(audit, floor_bd - DEEP_SEAT_EMBED_M + bh * 0.5, bh, floor_bd, sea_r)
 	else:
-		# THE TRENCH: pale vent spires + drowned stones.
+		# THE TRENCH: pale vent spires + drowned stones, seated on the floor.
 		for k in range(6):
 			var sd: Vector3 = (dir + east * rng.randf_range(-0.003, 0.003)
 				+ north * rng.randf_range(-0.003, 0.003)).normalized()
-			var sh: float = rng.randf_range(5.0, 11.0)
+			var frac_s: float = rng.randf_range(0.45, 0.92)
+			var floor_sd: float = _deep_floor_r(sd)
+			var water_sd: float = maxf(0.5, sea_r - floor_sd)
+			var sh: float = maxf(0.4, (water_sd - 0.25) * frac_s)
 			var pk2: int = _claim_plant(plant_dirs, sd, covered)
 			if not spire_groups.has(pk2):
 				spire_groups[pk2] = []
 			(spire_groups[pk2] as Array).append(Transform3D(
-				_tangent_basis(sd, 0.0).scaled(Vector3(1.0, sh, 1.0)), sd * (root_r + sh * 0.5)))
+				_tangent_basis(sd, 0.0).scaled(Vector3(1.0, sh, 1.0)),
+				sd * (floor_sd - DEEP_SEAT_EMBED_M + sh * 0.5)))
+			_deep_seat_audit(audit, floor_sd - DEEP_SEAT_EMBED_M + sh * 0.5, sh, floor_sd, sea_r)
 		for k in range(2):
 			var pd: Vector3 = (dir + east * rng.randf_range(-0.002, 0.002)
 				+ north * rng.randf_range(-0.002, 0.002)).normalized()
 			var th: float = rng.randf_range(1.0, 1.8)
+			var floor_pd: float = _deep_floor_r(pd)
 			stone_xf.append(Transform3D(_tangent_basis(pd, 0.0).scaled(Vector3(1.0, th, 1.0)),
-				pd * (root_r - 1.5)))
+				pd * (floor_pd - DEEP_SEAT_EMBED_M + th * 0.5)))
+			_deep_seat_audit(audit, floor_pd - DEEP_SEAT_EMBED_M + th * 0.5, th, floor_pd, sea_r)
 	for pk in kelp_groups.keys():
 		var km: MultiMeshInstance3D = _batch_mmi("Kelp%d" % int(pk), _shared_cyl(0.09, 0.17, 1.0),
 			_kelp_material(), kelp_groups[pk], [], grove)
@@ -4606,14 +4642,39 @@ func _build_deep_bed(inst: Dictionary, node: Node3D, near: bool) -> void:
 	var stump_mat: Material = _kelp_material() if kind == 1 else _reef_material()
 	var stump_dims: Vector3 = Vector3(0.10, 0.16, 0.55) if kind == 1 else Vector3(0.35, 0.6, 0.6)
 	for k in range(3):
+		var floor_st: float = _deep_floor_r(plant_dirs[k])
+		var stump_r: float = floor_st - DEEP_SEAT_EMBED_M * 0.5 + stump_dims.z * 0.5
 		var stump: MultiMeshInstance3D = _batch_mmi("Stump%d" % k,
 			_shared_cyl(stump_dims.x, stump_dims.y, stump_dims.z), stump_mat,
 			[Transform3D(_tangent_basis(plant_dirs[k], 0.0),
-				(plant_dirs[k] as Vector3) * (root_r + stump_dims.z * 0.5))], [], grove)
+				(plant_dirs[k] as Vector3) * stump_r)], [], grove)
+		_deep_seat_audit(audit, stump_r, stump_dims.z, floor_st, sea_r)
 		if stump != null:
 			stump.set_meta("plant_k", k)
 			stump.visible = false
+	grove.set_meta("floor_audit", {"base_min": float(audit[0]), "base_max": float(audit[1]),
+		"top_max": float(audit[2]), "count": int(audit[3])})
 	node.add_child(grove)
+
+
+## Record one deep-bed part's seat: base minus the drawn floor at its own
+## radial, and top minus the sea line. The builder calls this for every
+## transform it appends, so the grove's `floor_audit` meta is the real seat.
+func _deep_seat_audit(audit: Array, center_r: float, height: float, floor_r: float, sea_r: float) -> void:
+	var base: float = center_r - height * 0.5 - floor_r
+	var top: float = center_r + height * 0.5 - sea_r
+	audit[0] = minf(float(audit[0]), base)
+	audit[1] = maxf(float(audit[1]), base)
+	audit[2] = maxf(float(audit[2]), top)
+	audit[3] = int(audit[3]) + 1
+
+
+## The DRAWN sea-floor radius at a direction: the clipmap's own vertex law
+## (`radius + draw_lift + ground_height`), read through the prop layer's
+## ground_lift. Every deep-bed part seats on this value so the garden rides
+## the ground the player sees.
+func _deep_floor_r(dir: Vector3) -> float:
+	return radius_m + ground_lift + provider.ground_height(dir)
 
 
 ## Register a bed's three plants as live HarvestService nodes (the gather
@@ -4628,13 +4689,18 @@ func _register_deep_bed(zone_id: String, kind: int, plant_ids: Array,
 		return
 	_deep_registered[plant_ids[0]] = true
 	var item_id := "res_kelp_fiber" if kind == 1 else "res_abyss_pearl"
-	var band: Vector2 = DEEP_KELP_BAND if kind == 1 else DEEP_PEARL_BAND
 	var respawn: float = DEEP_KELP_RESPAWN if kind == 1 else DEEP_PEARL_RESPAWN
 	for k in range(plant_ids.size()):
 		var d_k: Vector3 = plant_dirs[k]
 		var depth_k: float = float(plant_depths[k])
+		# THE BAND FOLLOWS THE FLOOR: the plant's own sea-floor depth +- the
+		# gather reach. A fixed 30-45 / 50-58 m band was unreachable (the
+		# planet's deepest sea floor is ~14.8 m), so no live diver could ever
+		# gather a bed even once it was visible.
+		var band_min: float = maxf(0.5, depth_k - DEEP_GATHER_REACH_M)
+		var band_max: float = depth_k + DEEP_GATHER_SLACK_M
 		svc.register_node(str(plant_ids[k]), zone_id, item_id,
-			d_k * (sea_r - depth_k), 1, respawn, band.x, band.y)
+			d_k * (sea_r - depth_k), 1, respawn, band_min, band_max)
 
 
 ## Register a land detail's harvestable node (the gather half of the one

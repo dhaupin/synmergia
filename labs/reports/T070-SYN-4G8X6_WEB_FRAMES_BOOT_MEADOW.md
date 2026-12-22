@@ -1,6 +1,6 @@
-# T063-SYN-D319S: live web frames for the T050 batches, web boot fix, meadow retune
+# T070-SYN-4G8X6: live web frames for the T050 batches, web boot fix, meadow retune
 
-Task key: T063-SYN-D319S
+Task key: T070-SYN-4G8X6
 
 Base: `feat/T050-SYN-SX9SP-terrain-detail-batch` at e2a6ecba (draft PR #344).
 Scope: capture live web frames of a boulder, a deep bed and a dressed biome
@@ -148,8 +148,8 @@ win 2 (retune the meadow ground texture) and verify it in a live frame.
     and its pixels are identical to the retuned RGBA normal. The other six
     normal maps were re-encoded from the same pixels; the 7 RGB normals
     total 3.11 MB (cairn's set: 3.32 MB).
-  - `labs/TASKS.md`: kept cairn's entries, re-appended T062-SYN-Q58JA (with
-    the revert note) and T063-SYN-D319S.
+  - `labs/TASKS.md`: kept cairn's entries, re-appended T069-SYN-WWVAN (with
+    the revert note) and T070-SYN-4G8X6.
 - Checks on the merged tree: `gen_terrain_skins.py --check` pass;
   `test_parse_check` 1374 compiled, 1 baselined, 0 broken;
   `test_resource_scan_colour` 17/0; `test_export_texture_quality` 3 presets

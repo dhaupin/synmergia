@@ -31,6 +31,16 @@ func _init() -> void:
 		elif int(b["kind"]) == 2:
 			trench += 1
 	_check("A2 three shelf + three trench beds", shelf == 3 and trench == 3)
+	# A3: every authored bed stands in a real water column. Measured: 3.5-12.4 m
+	# of water (the planet's deepest sea floor is ~14.8 m), so the retired
+	# fixed 38 m / 54 m roots buried the gardens 13-33 m under the terrain.
+	var sea_line: float = layer.provider.sea_level()
+	var depths_ok: bool = true
+	for b in beds:
+		var dep: float = sea_line - layer.provider.ground_height(b["dir"])
+		if dep < 0.5 or dep > 20.0:
+			depths_ok = false
+	_check("A3 every authored bed sits in a real water column (0.5-20 m)", depths_ok)
 
 	# B: the beds bucket into chunks (per-face authored content).
 	var shelf_bed: Dictionary = {}
@@ -58,6 +68,16 @@ func _init() -> void:
 	_check("C5 every strand carries its plant meta", _all_have_plant_meta(grove, "Kelp"))
 	_check("C5b every plant is painted (no starved harvest node)", _all_plants_painted(grove))
 	_check("C6 the garden hides three stumps", _count(grove, "Stump") == 3 and _all_stumps_hidden(grove))
+	# C7/C8: THE FLOOR SEAT -- every shelf part (14 kelp + 4 reef + 3 stumps)
+	# seats on the drawn sea floor, and no strand tip pokes out of the sea.
+	var shelf_audit: Dictionary = grove.get_meta("floor_audit", {}) if grove != null else {}
+	var shelf_depth: float = float(grove.get_meta("bed_depth_m", 0.0)) if grove != null else 0.0
+	_check("C7 shelf parts seat on the sea floor (base 0..0.35 m into the draw)",
+		not shelf_audit.is_empty() and int(shelf_audit.get("count", 0)) == 21
+		and float(shelf_audit.get("base_min", 99.0)) >= -0.35
+		and float(shelf_audit.get("base_max", -99.0)) <= 0.01)
+	_check("C8 shelf water column is the floor depth, tips stay under the sea line",
+		shelf_depth > 0.5 and shelf_depth < 20.0 and float(shelf_audit.get("top_max", 99.0)) <= 0.0)
 
 	# D: the deep builder paints the trench garden.
 	var trench_node := Node3D.new()
@@ -69,6 +89,15 @@ func _init() -> void:
 	_check("D1 trench paints six vent spires", _count(tgrove, "Spire") == 6)
 	_check("D2 trench paints two drowned stones", _count(tgrove, "TrenchStone") == 2)
 	_check("D3 trench hides three stumps", _count(tgrove, "Stump") == 3)
+	# D4/D5: the trench (6 spires + 2 stones + 3 stumps) rides the floor too.
+	var trench_audit: Dictionary = tgrove.get_meta("floor_audit", {}) if tgrove != null else {}
+	var trench_depth: float = float(tgrove.get_meta("bed_depth_m", 0.0)) if tgrove != null else 0.0
+	_check("D4 trench parts seat on the sea floor (base 0..0.35 m into the draw)",
+		not trench_audit.is_empty() and int(trench_audit.get("count", 0)) == 11
+		and float(trench_audit.get("base_min", 99.0)) >= -0.35
+		and float(trench_audit.get("base_max", -99.0)) <= 0.01)
+	_check("D5 trench water column is the floor depth, spires stay under the sea line",
+		trench_depth > 0.5 and trench_depth < 20.0 and float(trench_audit.get("top_max", 99.0)) <= 0.0)
 
 	# E: re-derive determinism (a chunk reload paints the same garden).
 	var shelf_node2 := Node3D.new()

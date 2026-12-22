@@ -252,6 +252,22 @@ func _run() -> void:
 		_check("B8b every boulder keeps a climbable body (%d of %d)" % [wired_n, want_b],
 			want_b > 0 and wired_n == want_b)
 		_check("B8c no loose per-boulder visual mesh survives (%d leaks)" % loose_b, loose_b == 0)
+		# B8d: THE BOULDER'S OWN RADIUS -- `_rock_mesh` is the UNIT lumpy sphere,
+		# so every climbable body must be scaled by its spec radius (was 1.0 m
+		# for every boulder, with rim collars floating at the spec rim).
+		var want_radii: Array = []
+		for rec in bdata.get("instances", []):
+			if int(rec.get("family", -1)) == PropLayer.FAMILY_BOULDER:
+				want_radii.append(snappedf(float(rec.get("radius", 0.0)), 0.01))
+		want_radii.sort()
+		var got_radii: Array = []
+		if bnode != null:
+			for ch in bnode.get_children():
+				if String(ch.name) == "BoulderBody" and ch is Node3D:
+					got_radii.append(snappedf((ch as Node3D).basis.get_scale().x, 0.01))
+		got_radii.sort()
+		_check("B8d every boulder body is scaled to its spec radius (%s of %s)" % [str(got_radii.slice(0, 3)), str(want_radii.slice(0, 3))],
+			not want_radii.is_empty() and got_radii == want_radii and float(got_radii[0]) >= 3.0)
 		layer._unload_chunk(b_key)
 
 	# B9: THE LIVE CALLER: the world's biome-landmark wave dresses each

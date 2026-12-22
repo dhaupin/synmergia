@@ -11,9 +11,10 @@
 #      boulders, a trench bed paints six vent spires + drowned stones,
 #      each with a material; a face with no bed paints nothing.
 #   C. THE GATHER: registration produces three live HarvestService
-#      nodes per bed, seed-stable ids, at the authored depth band (kelp
-#      30-45, pearl 50-58) on the res_ ids the S14.7.1 economy reads,
-#      with the SEA LINE from OceanService (not a second derivation).
+#      nodes per bed, seed-stable ids, seated on the sea floor with a
+#      gather band around each plant's own floor depth, on the res_ ids
+#      the S14.7.1 economy reads, with the SEA LINE from OceanService
+#      (not a second derivation).
 #   D. THE BODY: globe_player's sea step hands the body to the water --
 #      a dry body keeps the walk (false), a body 38 m down returns true,
 #      floats toward the waterline, and carries the volume's current
@@ -140,30 +141,53 @@ func _run() -> void:
 			pearl_ids.append(str(nid))
 	_check("the layer registers kelp nodes (three per shelf bed)", kelp_ids.size() >= 3 * shelf_total)
 	_check("the layer registers pearl nodes (three per trench bed)", pearl_ids.size() >= 3 * trench_total)
+	# THE FLOOR SEAT: a bed's plants stand on the drawn sea floor at the chart
+	# site (3.5-12.4 m of water), never at a fixed 38 m / 54 m below the sea.
+	var sea_floor_depth := func(pos: Vector3) -> float:
+		var d_k: Vector3 = pos.normalized()
+		return sea_r - (20000.0 + layer.ground_lift + layer.provider.ground_height(d_k))
 	var kelp_ok := true
+	var kelp_band_ok := true
 	for nid in kelp_ids:
 		var node: Dictionary = hs._nodes.get(nid, {})
 		if node.is_empty() or str(node.get("item_id", "")) != "res_kelp_fiber":
 			kelp_ok = false
-		elif float(node.get("min_depth_m", 0.0)) != 30.0 or float(node.get("max_depth_m", 0.0)) != 45.0:
+			continue
+		var kpos: Vector3 = node.get("pos", Vector3.ZERO)
+		var depth: float = sea_r - kpos.length()
+		var floor_depth: float = sea_floor_depth.call(kpos)
+		if absf(depth - floor_depth) > 0.6 or depth < 0.5 or depth > 20.0:
 			kelp_ok = false
-		else:
-			var depth: float = sea_r - (node.get("pos", Vector3.ZERO) as Vector3).length()
-			if depth < 29.0 or depth > 46.0:
-				kelp_ok = false
-	_check("kelp nodes sit on the sea line in the 30-45 band", kelp_ok)
+		var bmin: float = float(node.get("min_depth_m", 0.0))
+		var bmax: float = float(node.get("max_depth_m", 0.0))
+		if absf(bmin - maxf(0.5, depth - layer.DEEP_GATHER_REACH_M)) > 0.01 \
+				or absf(bmax - (depth + layer.DEEP_GATHER_SLACK_M)) > 0.01:
+			kelp_band_ok = false
+		if bmin > depth or bmax < depth:
+			kelp_band_ok = false
+	_check("kelp nodes sit on the sea floor (not 13-33 m under it)", kelp_ok)
+	_check("kelp bands follow the plant's own floor depth (reach 6 m up, 1 m slack down)", kelp_band_ok)
 	var pearl_ok := true
+	var pearl_band_ok := true
 	for nid in pearl_ids:
 		var node2: Dictionary = hs._nodes.get(nid, {})
 		if node2.is_empty() or str(node2.get("item_id", "")) != "res_abyss_pearl":
 			pearl_ok = false
-		elif float(node2.get("min_depth_m", 0.0)) != 50.0 or float(node2.get("max_depth_m", 0.0)) != 58.0:
+			continue
+		var ppos: Vector3 = node2.get("pos", Vector3.ZERO)
+		var depth2: float = sea_r - ppos.length()
+		var floor_depth2: float = sea_floor_depth.call(ppos)
+		if absf(depth2 - floor_depth2) > 0.6 or depth2 < 0.5 or depth2 > 20.0:
 			pearl_ok = false
-		else:
-			var depth2: float = sea_r - (node2.get("pos", Vector3.ZERO) as Vector3).length()
-			if depth2 < 49.0 or depth2 > 59.0:
-				pearl_ok = false
-	_check("pearl nodes sit on the sea line in the 50-58 band", pearl_ok)
+		var pmin: float = float(node2.get("min_depth_m", 0.0))
+		var pmax: float = float(node2.get("max_depth_m", 0.0))
+		if absf(pmin - maxf(0.5, depth2 - layer.DEEP_GATHER_REACH_M)) > 0.01 \
+				or absf(pmax - (depth2 + layer.DEEP_GATHER_SLACK_M)) > 0.01:
+			pearl_band_ok = false
+		if pmin > depth2 or pmax < depth2:
+			pearl_band_ok = false
+	_check("pearl nodes sit on the sea floor (not 13-33 m under it)", pearl_ok)
+	_check("pearl bands follow the plant's own floor depth (reach 6 m up, 1 m slack down)", pearl_band_ok)
 	var before: int = kelp_ids.size()
 	for _i in range(90):
 		layer.update(shelf_bed["dir"] * 20000.0)

@@ -11430,9 +11430,9 @@ point of measuring before touching:
 Receipts: parse 1373/0; smoke 19/0; test_entity_autoload 8/0; journey entity
 lines 90 (verbose=1) vs 0 (verbose=0); live world tick 0-1 ms, 60 fps.
 
-## 2026-12-21 -- T062-SYN-Q58JA: terrain boot fix + issue #341 (detail builders wired, near families batched)
+## 2026-12-21 -- T069-SYN-WWVAN: terrain boot fix + issue #341 (detail builders wired, near families batched)
 
-Task key: T062-SYN-Q58JA
+Task key: T069-SYN-WWVAN
 
 1. Terrain-lane fix: `ResourceScan.load_dir` now waits on
    `load_threaded_get_status()` and calls `load_threaded_get()` only when the
@@ -11457,11 +11457,11 @@ Task key: T062-SYN-Q58JA
    gate, HUD; no script/shader errors).
 
 Checks: `task_ids.py check` pass; focused terrain/prop test set pass.
-Report: [`labs/reports/T062-SYN-Q58JA_TERRAIN_DETAIL_BATCH.md`](./reports/T062-SYN-Q58JA_TERRAIN_DETAIL_BATCH.md).
+Report: [`labs/reports/T069-SYN-WWVAN_TERRAIN_DETAIL_BATCH.md`](./reports/T069-SYN-WWVAN_TERRAIN_DETAIL_BATCH.md).
 
-## 2026-12-21 -- T063-SYN-D319S: live web frames, web boot fix, meadow retune (top-10 win 2)
+## 2026-12-21 -- T070-SYN-4G8X6: live web frames, web boot fix, meadow retune (top-10 win 2)
 
-Task key: T063-SYN-D319S
+Task key: T070-SYN-4G8X6
 
 1. Web boot (~2 min) root cause: on web, `ResourceLoader.load_threaded_request`
    never completes (status stays IN_PROGRESS at 0.0), so
@@ -11498,7 +11498,48 @@ Task key: T063-SYN-D319S
    probe_terrain_uv_frame PASS, test_ui_loading 34/0, test_prop_batch ALL PASS.
 
 Checks: `task_ids.py check` pass; focused tests pass. Report:
-[`labs/reports/T063-SYN-D319S_WEB_FRAMES_BOOT_MEADOW.md`](./reports/T063-SYN-D319S_WEB_FRAMES_BOOT_MEADOW.md).
+[`labs/reports/T070-SYN-4G8X6_WEB_FRAMES_BOOT_MEADOW.md`](./reports/T070-SYN-4G8X6_WEB_FRAMES_BOOT_MEADOW.md).
+
+## 2026-12-22 -- T071-SYN-2F0H8: deep beds seated on the sea floor + live kelp frame; boulders scaled to spec radius
+
+Task key: T071-SYN-2F0H8
+
+1. Deep beds: `_build_deep_bed` rooted kelp at `sea_r - 38 m` and trench at
+   `sea_r - 54 m`, but the six chart sites hold only 3.5-12.4 m of water (the
+   deepest floor in a 6000-sample planet sweep is 14.81 m), so every garden
+   sat 13-33 m under the terrain and the fixed 30-45 / 50-58 m harvest bands
+   were unreachable. Every part now seats on `_deep_floor_r(dir) = radius_m
+   + ground_lift + provider.ground_height(dir)` (the drawn clipmap law),
+   kelp/spire heights derive from each strand's own water column, and
+   `_register_deep_bed` places each plant on its floor with band
+   `depth - 6 .. depth + 1`. Measured after: base 0.1-0.2 m into the floor,
+   tips 0.6-2.8 m under the sea line, all six beds. `probe_deep_garden` new
+   A3/C7/C8/D4/D5 ALL PASS; `test_sundered_sea_swim` 59/0; deep-economy 36/0.
+2. Live web kelp garden (PCK f6c39705...): bed 0 frame
+   `game/captures/agent/web_t051_kelp_garden.png` (five blades from sea floor
+   to just below the surface, "THE SEA HOLDS YOU / Breath 0:44") and close-up
+   `web_t051_kelp_close.png` (9.43 m strand from the seabed past the hero).
+   Teleport targets must be recomputed from the live `planet_center` after a
+   floating-origin rebase; the idle sea body floats up ~0.06 m/s, so shoot
+   within ~15-20 s.
+3. Boulders scaled to their spec radius (T070 follow-up): `_rock_mesh` is the
+   UNIT lumpy sphere, so boulders painted and collided at ~1 m for every
+   `BoulderSpec.radius` (3.5-6.5 m) and rim collars floated off the rock. The
+   batch body, moss caps and climbable `BoulderBody`, and the single builder,
+   now carry `br` as scale. Pins: `test_prop_batch` B8d, `test_prop_flora_aaa`
+   F4e; `probe_terrain_planet` 0 FAIL, `probe_prop_layer` / ground-agreement
+   ALL PASS. Live frame from the re-exported PCK `299d6df3...`:
+   `game/captures/agent/web_t051_boulder_sized.png` (4.27 m boulder towers
+   over the hero, collar rocks at its base).
+4. Task keys: our earlier T062-SYN-Q58JA / T063-SYN-D319S renumbered to
+   T069-SYN-WWVAN / T070-SYN-4G8X6 (T062/T063 are cairn's TERRAINSTREAM /
+   PARSEGATE, T066-T068 are claimed by open PRs).
+
+Checks: `task_ids.py check` pass; `probe_deep_garden` ALL PASS;
+`test_sundered_sea_swim` 59/0; `test_sundered_deep_economy` 36/0;
+`test_prop_batch` / `test_prop_flora_aaa` (17/0) / `test_prop_ground_agreement`
+/ `probe_prop_layer` ALL PASS; `probe_terrain_planet` 0 FAIL. Report:
+[`labs/reports/T071-SYN-2F0H8_DEEP_BED_FLOOR_SEAT.md`](./reports/T071-SYN-2F0H8_DEEP_BED_FLOOR_SEAT.md).
 ## Baseline + triage (2026-12-21, `cairn`)
 
 BASELINE before the lanes restart:
