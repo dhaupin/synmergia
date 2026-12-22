@@ -288,6 +288,12 @@ def _route(sql: str) -> tuple[str, str | None]:
                 "keys every table, so a keyless table has nowhere to store its "
                 "identity" % table
             )
+        if len(keys) > 1:
+            raise MyceliumBridgeError(
+                "CREATE TABLE %s declares a composite PRIMARY KEY (%s); the "
+                "mycelium SQL arm keys a table on one column"
+                % (table, ", ".join(keys))
+            )
         primary_key = keys[0]
     return table, primary_key
 

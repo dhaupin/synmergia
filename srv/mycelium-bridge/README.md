@@ -44,10 +44,11 @@ issues SQL against them yet.
 
 ## Two divergences, both deliberate
 
-- **A table needs a PRIMARY KEY.** mycelium's SQL arm keys every table onto a
-  store, so a keyless `CREATE TABLE` has nowhere to put its identity. SQLite
-  invents a `rowid`; the bridge refuses by name instead. Every table in
-  `game/adapters/migrations/` declares one.
+- **A table needs a single-column PRIMARY KEY.** mycelium's SQL arm keys every
+  table onto a store, so a keyless `CREATE TABLE` has nowhere to put its
+  identity, and a composite key has no single store key. SQLite invents a
+  `rowid`; the bridge refuses both shapes by name instead. Every table in
+  `game/adapters/migrations/` declares a single-column key.
 - **No `%`-escaping.** pg-bridge's Postgres backend escapes `%` for psycopg;
   mycelium takes parameters structurally, so there is nothing to escape.
 

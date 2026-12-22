@@ -214,6 +214,19 @@ class TestMyceliumBridge(unittest.TestCase):
         else:
             self.fail("a keyless table must be refused, not given an invented rowid")
 
+    def test_a_composite_key_is_refused_by_name(self):
+        import urllib.error
+
+        try:
+            self.h.post("/execute", {
+                "sql": "CREATE TABLE pair (a TEXT, b TEXT, PRIMARY KEY (a, b))",
+            })
+        except urllib.error.HTTPError as error:
+            self.assertEqual(error.code, 500)
+            self.assertIn("composite PRIMARY KEY", error.read().decode())
+        else:
+            self.fail("a composite key must be refused, not silently narrowed to one column")
+
     # --- the migration contract ------------------------------------------
 
     def test_bridge_applies_the_consumer_migration_and_records_the_version(self):
