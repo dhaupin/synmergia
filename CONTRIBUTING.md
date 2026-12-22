@@ -242,6 +242,13 @@ The short version, so nobody has to guess:
 Recent changes are listed newest-first in [CHANGELOG.md](./CHANGELOG.md); the
 reasoning behind them is in [`labs/AGENTS_LOG.md`](./labs/AGENTS_LOG.md).
 
+Do not hand-edit CHANGELOG.md for a normal change -- add a fragment
+`changelog.d/<pr>-<slug>.md` instead (see
+[changelog.d/README.md](./changelog.d/README.md)). One file per change means two
+parallel PRs never collide on the single append point; `python3
+scripts/fold_changelog.py` merges the fragments into `## Unreleased` before a
+promote.
+
 ## Reporting bugs
 
 Open a GitHub issue. A great report includes:

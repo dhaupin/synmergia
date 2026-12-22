@@ -27,6 +27,7 @@
 # The gate is scripts/check_web_shell.py; web-ci.yml runs it before export.
 web/game.wasm
 web/game.pck
+web/game.pck.br
 
 # GPU asset scratch (Lane D) -- GPU output lands here, then moves to
 # game/data/models/<family>/<data_id>.glb. The source game/data/art/src/ IS

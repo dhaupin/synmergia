@@ -41,6 +41,21 @@ function parseRange(header) {
 	return length > 0 ? { offset, length } : null;
 }
 
+function acceptsBrotli(header) {
+	return /(^|,)\s*br\s*(;|,|$)/i.test(header || "");
+}
+
+// The pack's cache law: a ?v=<sha256> URL is content-addressed (immutable
+// for a year), the plain name gets a day. Shared by the raw and brotli
+// branches so a br build and a raw build never disagree on freshness.
+function pckCacheControl(requestUrl) {
+	const u = new URL(requestUrl);
+	const bare = new URL(requestUrl);
+	bare.search = "";
+	const isContentAddressed = bare.pathname === "/game/game.pck" && u.searchParams.has("v");
+	return isContentAddressed ? "public, max-age=" + ONE_DAY * 365 + ", immutable" : "public, max-age=" + ONE_DAY;
+}
+
 export const onRequest = async (ctx) => {
 	const throttled = rateGate(PCK_LIMIT, ctx.request, "game.pck");
 	if (throttled) return throttled;
@@ -49,6 +64,24 @@ export const onRequest = async (ctx) => {
 
 	if (bucket) {
 		const range = parseRange(ctx.request.headers.get("range"));
+		// BROTLI (#336): the pck is application/octet-stream, which Cloudflare
+		// does NOT edge-compress (unlike application/wasm), so it streams raw.
+		// A full GET from a br client gets the pre-compressed game.pck.br. A
+		// Range request stays raw (Range + Content-Encoding is invalid: offsets
+		// are in the decoded space).
+		if (!range && acceptsBrotli(ctx.request.headers.get("accept-encoding"))) {
+			const br = await bucket.get("game.pck.br");
+			if (br) {
+				const bh = new Headers();
+				bh.set("Content-Type", "application/octet-stream");
+				bh.set("Content-Encoding", "br");
+				bh.set("Vary", "Accept-Encoding");
+				bh.set("ETag", br.httpEtag);
+				bh.set("Cache-Control", pckCacheControl(ctx.request.url));
+				if (isNotModified(br)) return new Response(null, { status: 304, headers: bh });
+				return new Response(br.body, { status: 200, headers: bh });
+			}
+		}
 		// A revalidation whose ETag still matches gets metadata only (no body).
 		const object = await bucket.get("game.pck", r2GetOptions(range, await revalidationPrecondition(bucket, "game.pck", ctx.request)));
 
@@ -56,12 +89,7 @@ export const onRequest = async (ctx) => {
 			const headers = new Headers();
 			headers.set("Content-Type", "application/octet-stream");
 			headers.set("ETag", object.httpEtag);
-			const bare = new URL(ctx.request.url);
-			bare.search = "";
-			const isContentAddressed = bare.pathname === "/game/game.pck" && new URL(ctx.request.url).searchParams.has("v");
-			const cacheControl = isContentAddressed
-				? "public, max-age=" + ONE_DAY * 365 + ", immutable"
-				: "public, max-age=" + ONE_DAY;
+			const cacheControl = pckCacheControl(ctx.request.url);
 			// Unchanged since the browser's copy: 304 (../r2-revalidate.js),
 			// checked before the Range branch -- a met precondition has no
 			// body, so a ranged revalidation must not become an empty 206.
