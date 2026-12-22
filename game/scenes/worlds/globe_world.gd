@@ -1713,6 +1713,7 @@ func _process(_delta: float) -> void:
 	if _env == null:
 		return
 	SkyLaw.apply(_env, phase)
+	_push_trail_fill(phase)
 	_push_night_lamp(phase)
 
 
@@ -1741,6 +1742,23 @@ func _push_village_fill(phase: float) -> void:
 ## Push the night fill's practical light: the law says how strong it is at this
 ## phase, this node owns the one node that carries it. A missing world or body
 ## is a named refusal logged once, never a quiet dark village.
+## NIGHT EARTH FLOOR (T078): the terrain trails get an unlit earth fill at
+## DEEP NIGHT only, so the packed-earth ribbon never crushes to black under
+## the dim night ambient. The ramp is tight (0.88..0.97 of night_factor): the
+## lamp ramp (0.15..0.75) turned the fill on in bright low-sun mornings and
+## afternoon, washing the ribbon to pale sand in live day frames. 0 through
+## the day, so the sunlit earth is untouched. The clipmap owns the fill colour
+## and writes the uniform.
+const TRAIL_FILL_NIGHT_LO: float = 0.88
+const TRAIL_FILL_NIGHT_HI: float = 0.97
+
+func _push_trail_fill(phase: float) -> void:
+	if clipmap == null or not clipmap.has_method("set_trail_fill"):
+		return
+	var night: float = SkyLaw.night_factor(phase)
+	clipmap.set_trail_fill(smoothstep(TRAIL_FILL_NIGHT_LO, TRAIL_FILL_NIGHT_HI, night))
+
+
 func _push_night_lamp(phase: float) -> void:
 	var reason: String = SkyLaw.night_light_refusal(_env, player)
 	if not reason.is_empty():

@@ -939,6 +939,22 @@ func _skin_material() -> ShaderMaterial:
 	return _skin_mat
 
 
+## NIGHT EARTH FLOOR (T078): the trail shader's unlit fill at FULL night, in
+## linear RGB. Measured live at pinned night (sky phase 0.56): the trail core
+## read (44,30,15) against (48,87,79) grass. GlobeWorld scales it by the sky
+## clock each frame through set_trail_fill (0 by day, 1 at deep night).
+const TRAIL_FILL_NIGHT := Vector3(0.250, 0.180, 0.100)
+
+
+## Feed the trail night floor a 0..1 night weight: 0 through the day (the noon
+## earth stays the same dark umber), 1 at deep night so the ribbon never
+## crushes to black under the dim night ambient.
+func set_trail_fill(k: float) -> void:
+	if _skin_mat == null or not _shader_has_uniform("u_trail_fill"):
+		return
+	_skin_mat.set_shader_parameter("u_trail_fill", TRAIL_FILL_NIGHT * clampf(k, 0.0, 1.0))
+
+
 ## WORN TRAILS (top-10 win 3): bind the terrain law's footpath segments to the
 ## skin shader. The shader paints a narrow packed-earth ribbon along each chord
 ## (planet-relative direction vs the segment, metres via the planet radius);
@@ -975,6 +991,9 @@ func _bind_worn_trails() -> void:
 	_skin_mat.set_shader_parameter("u_trail_origin", hub)
 	_skin_mat.set_shader_parameter("u_trail_reach_m", reach_m + 24.0)
 	_skin_mat.set_shader_parameter("u_planet_radius", radius)
+	# Start with the night floor off; GlobeWorld._push_trail_fill lifts it as
+	# the sky clock turns to night.
+	set_trail_fill(0.0)
 
 
 ## AERIAL PERSPECTIVE, CLOUD SHADOWS AND BIOME EDGE BLENDING (top-10 wins 4

@@ -12150,3 +12150,49 @@ and fixed what was off.
    `test_visitor_walk` 20/0, `test_globe_gates_guards` 56/0.
 
 Report: [`labs/reports/T074-SYN-1PD1S_LIVE_FRAMES_MOON_COAST_UNDERWORLD.md`](./reports/T074-SYN-1PD1S_LIVE_FRAMES_MOON_COAST_UNDERWORLD.md).
+
+## 2026-12-22 -- T078-SYN-1M5RX: night trail floor + live ride notes (PR #344 on cairn)
+
+Task key: T078-SYN-1M5RX. Branch `feat/T050-SYN-SX9SP-terrain-detail-batch`
+(PR #344, base `cairn`). Base: merge `a50beac9` (cairn `46f0569b` merged into
+the branch). Live ride with boot pack `69e60f21` (night spawn pan, Moon Gate,
+coast, hill-trail vista) showed the worn-trail ribbon crushing to pure black at
+night: trail (0,0,0)-(6,16,16) against grass (29,62,60)-(65,110,100).
+
+1. **Narrower ribbons** (`terrain_gen.gd`): `WORN_TRAIL_GATE_HALF_M` 1.35 ->
+   0.95 m, `WORN_TRAIL_HILL_HALF_M` 1.9 -> 1.30 m.
+2. **Night earth floor** (`terrain_splat.gdshader`): `u_trail_fill` (full-night
+   linear `vec3(0.250, 0.180, 0.100)`) + `EMISSION = u_trail_fill *
+   trail_cover * (0.62 + 0.38 * grit) * mix(0.88, 1.04, near_core)` in the
+   trail block. Fill 0.030 measured zero on the live web build; 0.250 gave
+   trail (44,30,15) against grass (48,87,79).
+3. **Deep-night gate** (`globe_clipmap.gd`, `globe_world.gd`): clipmap owns
+   `TRAIL_FILL_NIGHT` and `set_trail_fill(k)`; `_push_trail_fill(phase)`
+   pushes `smoothstep(0.88, 0.97, SkyLaw.night_factor(phase))` every frame
+   (0 by day). A broad 0.15..0.75 ramp washed the ribbon to pale sand
+   (205,200,188 vs grass 234,247,228) in a low-sun live frame; the tight ramp
+   replaced it.
+4. **Seen live with the fix**: pinned night 0.56 (pack b8aa2f8e)
+   `web_t078_night_gated_spawn.png` - trail (47,30,12)-(48,31,12) vs grass
+   (30,62,60); pinned noon 0.25 (pack 30994b1a) `web_t078_noon_pinned_a.png` -
+   trail in shadow (23,24,31)-(26,29,35) vs grass (232,246,223), fill off;
+   final unpinned pack `775a01c4` at live dusk/night
+   `web_t078_final_day_a.png` - trail (53,34,13)-(57,37,14) vs grass
+   (28,61,60). Pre-fix frames: `web_t078_spawn_y090/y180/y270.png`,
+   `web_t078_vista_a/b.png`; coast `web_t078_coast_a/b/c.png`.
+5. **Other live notes**: cairn's zone splash banner shows "Haven" on entry and
+   "Gull Island" at the hill seat (art renders fine); in the cloud browser
+   frames only advance on capture calls, so the 4.35 s card needed ~260
+   pumped frames. Pack size grew 12.38 MB -> 35.53 MB from the merged UI art
+   (92 `ctex`, ~23 MB) - follow-up, not changed.
+6. **Renumbering**: cairn now owns T069/T072/T073, so T069-SYN-WWVAN ->
+   T075-SYN-YYZGJ, T072-SYN-MNDW9 -> T076-SYN-99AS7, T073-SYN-CPQYS ->
+   T077-SYN-R7BHC (text + 3 report filenames).
+7. **Checks**: `test_terrain_splat_skin` 131 ALL GREEN; `test_worn_trails` 28
+   ALL GREEN; `test_globe_concord_loop` 23/0; `task_ids.py check` ok.
+8. **Not viewed**: no full-day live frame with the final pack (live clock was
+   dusk/night at load); hill-trail vista was not re-captured with the final
+   gate; coast/moon/underworld not re-visited; splash card not timed on a GPU
+   browser.
+
+Report: [`labs/reports/T078-SYN-1M5RX_NIGHT_TRAIL_FLOOR.md`](./reports/T078-SYN-1M5RX_NIGHT_TRAIL_FLOOR.md).

@@ -169,6 +169,14 @@ uniform float u_trail_mix : hint_range(0.0, 1.0) = 1.0;
 // 0.41, 0.28) into this linear uniform, so the ribbon came out lighter than
 // the grass as a pale patch.
 uniform vec3 u_trail_tint = vec3(0.090, 0.012, 0.004);
+// NIGHT EARTH FLOOR: the deep umber above reads as packed earth in noon HDR,
+// but under the night sky's dim ambient the lit ribbon crushed to pure black in
+// live frames ((0,0,0) against (48,87,79) grass). An unlit earth fill (see
+// EMISSION in the trail block) keeps the ribbon readable after dark. This is
+// the FULL-NIGHT colour: GlobeWorld pushes it scaled by the sky clock each
+// frame (0 through the day, 1 at deep night), so the noon earth is untouched.
+// vec3(0) disables.
+uniform vec3 u_trail_fill = vec3(0.250, 0.180, 0.100);
 uniform vec3 u_trail_origin = vec3(1.0, 0.0, 0.0);
 uniform float u_trail_reach_m = 1100.0;
 uniform float u_planet_radius = 20000.0;
@@ -497,6 +505,10 @@ void fragment() {
 				vec3 earth = mix(dirt.rgb * 0.30, u_trail_tint * tone, 0.85);
 				trail_cover = trail_w * u_trail_mix;
 				albedo.rgb = mix(albedo.rgb, earth, trail_cover);
+				// NIGHT EARTH FLOOR: a small unlit earth fill so the packed-earth
+				// ribbon never crushes to black under the night sky; it is
+				// negligible beside the noon sun (see u_trail_fill).
+				EMISSION = u_trail_fill * trail_cover * (0.62 + 0.38 * grit) * mix(0.88, 1.04, near_core);
 			}
 		}
 	}

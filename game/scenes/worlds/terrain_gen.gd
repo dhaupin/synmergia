@@ -3540,15 +3540,15 @@ static func road_defs(world_seed: PackedByteArray) -> Array:
 # -- WORN TRAILS (top-10 win 3): tinted footpaths from the plaza to the ------
 # gates and out into the hills. A cartway carves a ~200 m corridor and lays a
 # 64 m deck; a WORN TRAIL is the opposite: a narrow ribbon of packed earth
-# (2-4 m) that boots have trodden. This law owns the bearings, the gate seats
+# (3-4.5 m at the ragged outer lip, 1.3-2.4 m half-width) that boots have trodden. This law owns the bearings, the gate seats
 # and the hill crest; the terrain shader paints each segment per fragment (no
 # geometry, no collision change), so the path stays crisp at every distance and
 # puts no collider or prop on edge.
 const WORN_TRAIL_SEG_MAX: int = 16
-const WORN_TRAIL_GATE_HALF_M: float = 1.35
+const WORN_TRAIL_GATE_HALF_M: float = 0.95
 const WORN_TRAIL_GATE_REACH: float = 0.0005       # 10 m (world_content gate rows)
 const WORN_TRAIL_GATE_START_M: float = 2.0
-const WORN_TRAIL_HILL_HALF_M: float = 1.9
+const WORN_TRAIL_HILL_HALF_M: float = 1.30
 const WORN_TRAIL_HILL_RING_ANG: float = 0.045     # ~900 m out at the canon radius
 const WORN_TRAIL_HILL_SCAN_N: int = 24
 const WORN_TRAIL_HILL_STEPS: int = 9

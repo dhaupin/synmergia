@@ -39,6 +39,7 @@ func _init() -> void:
 	# THE CLIPMAP consults (text pins) -- the skin lane is the renderer's,
 	# the splat derivation the provider's.
 	var src := FileAccess.open("res://scenes/worlds/globe_clipmap.gd", FileAccess.READ).get_as_text()
+	var world_src := FileAccess.open("res://scenes/worlds/globe_world.gd", FileAccess.READ).get_as_text()
 	_check("clipmap: the skin lane reads the provider surface sample", src.contains("provider.surface_sample(dir)"))
 	_check("clipmap: UV2 carries the aux channel", src.contains('st.set_uv2(v["aux"])'))
 	_check("clipmap: the ring/cap mounts the splat shader material", src.contains("_skin_mat.shader = _skin_shader"))
@@ -266,6 +267,29 @@ func _init() -> void:
 			and shader_src.contains("trail_cover = trail_w * u_trail_mix;")
 			and shader_src.contains("albedo.rgb = mix(albedo.rgb, earth, trail_cover);")
 			and shader_src.contains("trail_w *= 1.0 - snow_cover_w;"))
+	# NIGHT FLOOR (T078): the umber earth crushed to pure black under the night
+	# sky's dim ambient in live web frames ((0,0,0) against (48,87,79) grass).
+	# An unlit earth fill keeps the ribbon readable after dark; it is the
+	# FULL-NIGHT colour, scaled by the sky clock each frame (0 by day). A fill
+	# of 0.03 measured zero on the live web build, so the night value is the
+	# one that was verified live: trail core (44,30,15) at sky phase 0.56.
+	_check("shader: trail earth carries an unlit night floor (u_trail_fill * trail_cover) so it never crushes to black",
+		shader_src.contains("uniform vec3 u_trail_fill = vec3(0.250, 0.180, 0.100);")
+			and shader_src.contains("EMISSION = u_trail_fill * trail_cover * (0.62 + 0.38 * grit) * mix(0.88, 1.04, near_core);"))
+	# DEEP NIGHT ONLY: the lamp ramp (0.15..0.75 of night_factor) turned the
+	# fill on in bright low-sun mornings and washed the ribbon to pale sand in a
+	# live day frame. The ramp is tight (0.88..0.97): off through the day, full
+	# at deep night (pinned 0.56 -> night_factor 1.0).
+	_check("clipmap + world: the trail night floor follows the sky clock (0 by day, 1 at deep night)",
+		src.contains("const TRAIL_FILL_NIGHT := Vector3(0.250, 0.180, 0.100)")
+			and src.contains("func set_trail_fill(k: float) -> void:")
+			and src.contains("TRAIL_FILL_NIGHT * clampf(k, 0.0, 1.0)")
+			and src.contains("set_trail_fill(0.0)")
+			and world_src.contains("const TRAIL_FILL_NIGHT_LO: float = 0.88")
+			and world_src.contains("const TRAIL_FILL_NIGHT_HI: float = 0.97")
+			and world_src.contains("func _push_trail_fill(phase: float) -> void:")
+			and world_src.contains("_push_trail_fill(phase)")
+			and world_src.contains("clipmap.set_trail_fill(smoothstep(TRAIL_FILL_NIGHT_LO, TRAIL_FILL_NIGHT_HI, night))"))
 	# The gate trail read as a PALE patch because the tint was written as
 	# sRGB-looking numbers into a linear uniform; a neutral dark tint then
 	# read olive-grey at noon because the daylight is green/blue-heavy HDR
@@ -287,7 +311,8 @@ func _init() -> void:
 	_check("shader: parses and exposes the regional hue and worn-trail uniforms",
 		uniform_names.has("u_region_hue") and uniform_names.has("u_trail_count")
 			and uniform_names.has("u_trail_a") and uniform_names.has("u_trail_b") and uniform_names.has("u_trail_half")
-			and uniform_names.has("u_trail_mix") and uniform_names.has("u_trail_tint") and uniform_names.has("u_planet_radius"))
+			and uniform_names.has("u_trail_mix") and uniform_names.has("u_trail_tint") and uniform_names.has("u_trail_fill")
+			and uniform_names.has("u_planet_radius"))
 	_check("clipmap binds the worn-trail table function",
 		src.contains("func _bind_worn_trails") and src.contains("_bind_worn_trails()")
 			and src.contains("set_shader_parameter(\"u_trail_count\"") and src.contains("set_shader_parameter(\"u_trail_a\"")
