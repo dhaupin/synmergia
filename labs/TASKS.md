@@ -18,6 +18,21 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-21c -- mycelium, the first consumer (T068-SYN-TYN66)
+
+`srv/mycelium/` is synmergia's consumer of the mycelium vector store through
+its `/srv` typed-function contract. It ships a stdlib client, a cross-repo
+parity test (Rust top-k == the Python reader), and the benchmark that drove
+two mycelium extensions:
+
+- `search_batch` (one decode per batch) and a decoded-snapshot cache
+  (path/length/mtime) in mycelium's `srv/rust`.
+- 20k x 64, k=10: `search` p50 36.46 ms -> 3.74 ms (267 q/s), `search_batch`
+  339 q/s, numpy baseline over the same decoded rows 236 q/s.
+- `test_mycelium_consumer.py`: 5/5, Rust-vs-Python parity on every query.
+- Run it beside a mycelium checkout; it skips when the binary/package is absent.
+
+
 ## 2026-12-14b -- round 117: the school ink is a PIXEL, and the float measures in the right space
 
 1. **THE SCHOOL INK IS PROVEN BY PIXELS NOW.** Round 116 proved it with a label's
