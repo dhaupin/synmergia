@@ -18,6 +18,32 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-22f -- art tooling recorded, PR #352 merged, workspace cleaned (T073-SYN-3E35F)
+
+1. **PR #352 MERGED.** The whole icon pack (67 of 67: 56 + cairn merge +
+   11 quests and `breather_reed` regen) went into `cairn` through PR #352;
+   its title and body were corrected to 67 of 67, then it was merged.
+2. **WORKSPACE CLEANED.** Deleted only ignored build output:
+   `game/.godot` (46 MB), `web/game.wasm` + `web/game.pck` (71 MB, rebuilt
+   by the web export), `artifacts/*.log`, `scripts/__pycache__`, generated
+   `.uid` / `.import` files. The workspace went 225 MB -> 98 MB and
+   `git status` (with ignored files) is empty. The home folder is separate:
+   `~/.local/share/synmergia-tools` (Blender 4.5.18 + libs) is 1.5 GB.
+3. **PREV CHATS CHECKED (read-only).** `b2a0df7d` is on
+   `feat/T050-SYN-SX9SP-terrain-detail-batch` at `1acacdca` and `c7378c15`
+   is on `feat/T056-SYN-73HWW-aaa-ux-pass` at `89204f79`; both hashes match
+   GitHub (open PRs #344 and #345), so no commit is lost. Their folders are
+   read-protected (`Permission denied`), so uncommitted files inside them
+   could not be listed.
+4. **RECORD.** New `labs/art-tooling.md` (indexed in `labs/README.md`):
+   image generation skills, services and tactics (built-in image tool +
+   style reference sheet, burst/rate-limit behaviour, white-key cutout,
+   archive and gates) and sculta (zero-install `npx -y sculta-3d` 0.4.7,
+   eval command that built the watertight waystone GLB, cheat sheet, what is
+   not wired yet). Same content saved as the account skill `art-tooling`.
+5. **CHECKS.** `python3 scripts/check_docs_links.py` OK;
+   `python3 scripts/task_ids.py check` ok.
+
 ## 2026-12-22e -- painted icon pack workflow: flat placeholders -> Gemini-style icons (T073-SYN-3E35F)
 
 1. **THE COUNT.** The unpainted set is 67 flat 32 px placeholders (not 53):

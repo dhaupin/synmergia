@@ -85,6 +85,7 @@ questions live.
 | [`prd-perf-bridges.md`](./prd-perf-bridges.md) | ACTIVE | Julia / Redis bridge facets and their ledgers |
 | [`prd-3d-pipeline.md`](./prd-3d-pipeline.md) | ACTIVE | Blender to Godot asset pipeline |
 | [`prd-art-pipeline.md`](./prd-art-pipeline.md) | ACTIVE | Art lane: models, textures, generation |
+| [`art-tooling.md`](./art-tooling.md) | REFERENCE | Art tooling record: image generation skills, services and tactics; sculta 3D workflow; Blender state |
 | [`prd-models.md`](./prd-models.md) | ACTIVE | ModelData records, registry, and source-to-runtime pipeline |
 | [`art-direction.md`](./art-direction.md) | ACTIVE | Style bible |
 | [`data-authoring-baseline.md`](./data-authoring-baseline.md) | ACTIVE | How `.tres` content is authored and gated |

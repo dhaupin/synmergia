@@ -2,6 +2,9 @@
 
 Task key: T073-SYN-3E35F (art lane).
 
+Services, skills and tactics behind this workflow (and for sculta 3D props):
+[`../art-tooling.md`](../art-tooling.md).
+
 The Gemini icon drop painted `game/icons/` and `game/ui/icons/` in one
 hand-painted style: thick dark ink outline, chunky bold silhouette, saturated
 colours, smooth painterly shading, transparent ground, 64 / 96 / 128 px.
