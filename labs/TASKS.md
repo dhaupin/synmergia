@@ -18,6 +18,35 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-22d -- the KV batch door, and the two gates that were already red (T069-SYN-96MXM)
+
+Task key: T069-SYN-96MXM
+
+1. **BRANCH.** `cairn`, PR #351 (`cairn` -> `staging`). Mycelium side landed in
+   mycelium `main` via PR #224 (`6c8edf0`); the clippy follow-up is PR #228.
+2. **THE WRITE DOOR.** `DictStore.save_batch(entries)` is `load_prefix`'s write
+   half: one `set_many` for a whole map, values encoded exactly as `set_value`
+   encodes them. `CoordinatorService._persist_state` was five `set_value` calls
+   per event (3.92 ms) and is now one frame (0.99 ms); `_load_state` is one
+   `load_prefix`. `set_batch` is NOT the door -- it keeps only non-empty
+   Dictionaries and erases scalars, pinned as a negative control.
+3. **A DEAD READER THE TEST FOUND.** The KV envelope is JSON, so a stored `int`
+   reads back as a `float`; `_load_state` asked `is int:` and the HLC logical
+   clock restarted at 0 on every boot. `test_dict_store_load_all` leg
+   `an_int_reads_back_as_a_float` pins both write doors.
+4. **TWO GATES WERE ALREADY RED ON `cairn`, AND THEY BLOCK EVERY PR.**
+   (a) `ui/components/splash_banner.gd` (art lane) declared `class_name` before
+   `extends`, which fails the web export job's Lint Charset & Syntax step --
+   fixed by ordering the two lines (`fc92ca6f`). (b) `T046-SYN-XP6CA` switched
+   `gen_icons.write_png` to adaptive filtering and never re-rendered the 19 HUD
+   icons it governs, so `gen_hud_icons.py --check` reported byte drift on every
+   one (each committed file was byte-identical to the pre-T046
+   `adaptive=False` render) -- re-ran the generator (`ef57e492`). Both are
+   worth remembering as the shape of a "someone changed the generator" red.
+5. **MYCELIUM `staging` IS 13 COMMITS BEHIND `main`** and does not contain the
+   WAL commits, so the follow-up PR (#228) targets `main`. The
+   `staging-ff-sync` lane looks like it is not fast-forwarding there.
+
 ## 2026-12-22c -- art lane round 2 follow-up: cairn merged, icons audited, live boss card + interiors (T073-SYN-3E35F)
 
 1. **BRANCH.** Latest `cairn` merged (no conflicts). Icon audit: every Gemini
