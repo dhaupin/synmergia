@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ModelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/model_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "waystone"
+display_name = "Waystone"
+description = "A rune-carved waystone obelisk landmark prop, built with sculta 0.4.7 from game/data/art/src/waystone/waystone.sculta. Seven static parts (plinth, step, 8-sided tapered shaft, crown, finial, rune ring, rune bar) in 0.98 x 0.98 x 2.66 m, 804 triangles, three PBR materials (stone, dark trim, emissive cyan rune). Pivot at the base centre, so the plinth foot sits on the mount origin."
+kind = 1
+asset_path = "res://data/models/props/waystone.glb"
+scale = 1.0
+source_path = "game/data/art/src/waystone/waystone.sculta"
+generator = "sculta 0.4.7 (npx -y sculta-3d eval --scene --critique)"
+license = "MIT"

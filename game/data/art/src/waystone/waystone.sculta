@@ -1,0 +1,69 @@
+# waystone.sculta -- a rune-carved waystone obelisk (landmark prop).
+#
+# Built for the Synmergia model registry (labs/prd-models.md):
+#   res://data/models/props/waystone.glb   runtime asset (exported, Y-up)
+#   res://data/models/props/waystone.tres  ModelData record (kind = PROP)
+#
+# Units: metres. Sculta is Z-up; the GLB export converts to glTF Y-up.
+# Pivot: base (z = 0 at the plinth foot, origin on the centre axis), so a
+# mount site drops the prop straight onto terrain.
+#
+# Parts (bottom to top): plinth, step, 8-sided tapered shaft, crown, finial,
+# a rune ring around the shaft, and a rune bar down the front face. The shaft
+# is cut with the ring and bar volumes first, so the glowing inlays sit flush
+# in carved grooves and the assembly lint is clean.
+# Eval:
+#   npx -y sculta-3d eval --scene --critique --json \
+#     -o waystone.glb --render waystone.png --size 512 waystone.sculta
+
+# Material palette (PBR factors travel in the GLB).
+# Stone: cool grey; dark trim: slate; rune: pale cyan glow.
+plinth = box(0.98, 0.98, 0.20)
+	| bevel(top_rim, 0.03)
+	| mat("waystone_dark", color=(0.36, 0.38, 0.43), roughness=0.88)
+	| align(z, min, 0.0)
+
+step = box(0.78, 0.78, 0.14)
+	| bevel(top_rim, 0.025)
+	| mat("waystone_stone", color=(0.55, 0.58, 0.63), roughness=0.82)
+	| align(z, min, 0.20)
+
+# Rune inlay volumes (helpers: names starting with "_" stay out of the scene
+# export; they become named parts again below once they carry a material).
+# Rune ring at z = 1.35 m (shaft radius there ~0.265 m, flat-face in-radius
+# ~0.245 m; the torus tube spans 0.240-0.292). Rune bar below the ring down
+# the front face (+Y), tilted 2 degrees to follow the shaft taper
+# (z 0.84-1.28 m, clear of the ring at 1.324-1.376 m).
+_ring = torus(0.266, 0.026, segs=24, rings=8)
+	| move(0, 0, 1.35)
+
+_bar = box(0.075, 0.05, 0.44)
+	| bevel(vertical, 0.012)
+	| rot(2.0, 0.0, 0.0)
+	| move(0, 0.266, 1.06)
+
+# 8-sided tapered shaft: 0.30 m base radius down to 0.235 m at the crown.
+# Cut with the inlay volumes so the ring and bar sit flush in grooves.
+shaft = cone(0.30, 0.235, 1.86, segs=8)
+	| align(z, min, 0.34)
+	| cut(_ring)
+	| cut(_bar)
+	| mat("waystone_stone", color=(0.55, 0.58, 0.63), roughness=0.82)
+
+# Flared octagonal crown and a faceted pyramid finial.
+crown = cone(0.325, 0.27, 0.16, segs=8)
+	| mat("waystone_dark", color=(0.36, 0.38, 0.43), roughness=0.88)
+	| align(z, min, 2.20)
+
+finial = cone(0.20, 0.015, 0.30, segs=8)
+	| mat("waystone_dark", color=(0.36, 0.38, 0.43), roughness=0.88)
+	| align(z, min, 2.36)
+
+rune_ring = _ring
+	| mat("waystone_rune", color=(0.30, 0.86, 0.95), emissive=(0.15, 0.75, 0.90), roughness=0.35)
+
+rune_bar = _bar
+	| mat("waystone_rune", color=(0.30, 0.86, 0.95), emissive=(0.15, 0.75, 0.90), roughness=0.35)
+
+# Engine-ready pivot: origin at the base centre.
+pivot("base")

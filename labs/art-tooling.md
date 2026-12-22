@@ -98,19 +98,33 @@ No API key for any third-party image service is set in the workspace env.
   - `sculta inspect part.stl` -- invariants, planes, bores, wall thickness
   - `sculta render --out preview.png script.sculta` -- 4-view studio PNG
   - `sculta draw --out blueprint.svg script.sculta` -- dimensioned blueprint
-- **What was built:** one prop, `waystone.sculta` -- a waystone obelisk
-  (plinth, step, 8-sided tapered shaft, crown, finial, rune ring, rune
-  bar). The eval returned `ok: true`, every part watertight with 0
-  non-manifold edges in strict mode, and wrote a 38 KB GLB plus the 4-view
-  studio PNG. The script lived in untracked scratch
-  (`artifacts/art_work/sculta/waystone.sculta`) and was deleted in the
-  workspace cleanup -- rebuild it from this part list. It is **not wired
-  into the game yet**: no GLB under `game/data/models/`, no `ModelData`
-  record, no probe.
-- **Next:** put the `.sculta` source in the repo, export the GLB into
-  `game/data/models/<family>/`, add the `ModelData` record, and prove it
-  with the in-engine probe (the receipt in
-  [`prd-art-pipeline.md`](./prd-art-pipeline.md) sec. 6).
+- **What was built (wired 2026-12-22):** one prop, `waystone` -- a rune-carved
+  waystone obelisk (plinth, step, 8-sided tapered shaft, crown, finial, rune
+  ring, rune bar). Source: `game/data/art/src/waystone/waystone.sculta`
+  (tracked). Export: `game/data/models/props/waystone.glb` (33.7 KB, 804 tris,
+  7 watertight parts, 0 non-manifold edges, 3 PBR materials), imported through
+  `sh scripts/model_import.sh <glb> waystone props`, record
+  `game/data/models/props/waystone.tres` (`kind = PROP`, pivot at base,
+  0.98 x 0.98 x 2.66 m, source/generator/license provenance). The latest eval
+  returned `ok: true`, `boolean_approximate: false` and `lint.clean: true`:
+  the ring and bar volumes are cut from the shaft first (`_ring`, `_bar`
+  helpers, then re-used as named parts with `mat`), so the inlays sit flush
+  in grooves and the first part-intersection warnings are gone.
+- **Recipe that worked:** declare the material helpers (`_ring`, `_bar`), cut
+  them from the host part in the right order, then re-use the helpers as
+  named parts (`rune_ring = _ring | mat(...)`) and end with `pivot("base")`.
+  `rot(...)` and `bevel(...)` take positional arguments only
+  (`rot(2.0, 0.0, 0.0)` -- `rot(rx=...)` is rejected). Primitives are centred
+  on `at`; `align(z, min, Z)` stacks them. Run `sculta eval --scene --critique
+  --json` and read `parts[*].watertight`, `parts[*].non_manifold_edges` and
+  `lint.clean`; view the 4-view PNG before trusting the shape.
+- **Receipt:** `game/tests/probe_waystone_model.gd` loads the GLB in Godot
+  (7 named mesh parts, surfaces with the 3 materials, combined bounds base
+  at y=0 / height 2.66 / footprint 0.98, no Skeleton3D or AnimationPlayer)
+  and resolves `DataService.get_model("waystone")` as a valid PROP record.
+  Registry gates: `test_data_naming_lint`, `test_model_lod`.
+- **Next:** build the next prop the same way (a second sculta prop, or a
+  Blender-built model once a background Blender session works).
 
 ## 3. Blender (context)
 
