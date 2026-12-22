@@ -417,16 +417,15 @@ func _load_factions() -> void:
 	_factions = {}
 	_player_reputations = {}
 	_guild_alliances = {}
-	for key in store.all_keys():
-		if key.begins_with(_kv_prefix + "faction:"):
-			var faction_id = key.substr(_kv_prefix.length() + 8)
-			_factions[faction_id] = store.get_kv(key)
-		elif key.begins_with(_kv_prefix + "rep:"):
-			var player_id = key.substr(_kv_prefix.length() + 4)
-			_player_reputations[player_id] = store.get_kv(key)
-		elif key.begins_with(_kv_prefix + "alliance:"):
-			var guild_id = key.substr(_kv_prefix.length() + 8)
-			_guild_alliances[guild_id] = store.get_kv(key)
+	var factions: Dictionary = store.load_prefix(_kv_prefix + "faction:")
+	for key in factions:
+		_factions[key.substr(_kv_prefix.length() + 8)] = factions[key]
+	var reps: Dictionary = store.load_prefix(_kv_prefix + "rep:")
+	for key in reps:
+		_player_reputations[key.substr(_kv_prefix.length() + 4)] = reps[key]
+	var alliances: Dictionary = store.load_prefix(_kv_prefix + "alliance:")
+	for key in alliances:
+		_guild_alliances[key.substr(_kv_prefix.length() + 8)] = alliances[key]
 
 func _persist_faction(faction_id: String) -> void:
 	var store := DictStore.new()

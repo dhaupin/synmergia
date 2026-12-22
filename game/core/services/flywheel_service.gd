@@ -243,12 +243,12 @@ func _persist_shard_snapshot(shard_id: String, snapshot: Dictionary) -> void:
 
 func _load_recent_snapshots() -> void:
 	var store := DictStore.new()
-	for key in store.all_keys():
-		if key.begins_with("flywheel:shard:"):
-			var shard_id = key.substr("flywheel:shard:".length())
-			var snapshot = store.get_value(key)
-			if snapshot is Dictionary:
-				_restore_shard_flywheel(shard_id, snapshot)
+	var loaded: Dictionary = store.load_prefix("flywheel:shard:")
+	for key in loaded:
+		var shard_id = key.substr("flywheel:shard:".length())
+		var snapshot = loaded[key]
+		if snapshot is Dictionary:
+			_restore_shard_flywheel(shard_id, snapshot)
 
 func _restore_shard_flywheel(shard_id: String, snapshot: Dictionary) -> void:
 	var momentum: float = snapshot.get("momentum", 0)

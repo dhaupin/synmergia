@@ -11621,3 +11621,121 @@ in CI/sandbox).
 
 **Lever order once done:** pck 24.4 -> ~10 MB (terrain 6.7 + models 4.5 + audio
 3.0 out, then pck brotli -14%).
+
+## Session 2026-12-21 (mycelium lane) - the storage question, answered and bridged
+
+Task key: `T069-SYN-96MXM`. Lane: PRD_GAMES (G-series), synmergia <-> mycelium.
+
+**Which storage does synmergia use?** Answered from the code, not memory:
+`STORAGE_BACKEND` defaults to `memory` (+ `durable_store.gd`, a JSON snapshot on
+`user://`); `srv/pg-bridge` defaults to `PG_BACKEND=sqlite` (`:memory:` in
+tests); the docker `mesh` profile sets `STORAGE_BACKEND=postgres`,
+`PG_BACKEND=postgres`. The game never talks to Postgres -- it speaks HTTP to
+pg-bridge, and its SQL traffic is **key -> JSON over one `kv` table** plus
+`shard_snapshots` and `schema_migrations`. The typed P0 tables in
+`game/adapters/migrations/` are locked schema with no GDScript reader yet.
+
+**Can mycelium take that arm?** Yes, functionally -- and one engine gap had to
+go first: the parser refused `DEFAULT NOW()`, which made the consumer's own
+`V20260909_001__init_kv.sql` unappliable (mycelium #214, temporal defaults
+evaluated per row).
+
+Landed on `cairn`:
+
+- `srv/mycelium-bridge/` -- the pg-bridge wire answered by mycelium's SQL arm.
+  `main.py` hands `MyceliumBackend` to pg-bridge's own `make_handler`, so the
+  protocol has ONE implementation and `postgres_store.gd` is untouched.
+  `test_mycelium_bridge.py` runs 17 legs: the SQLite backend's wire contract,
+  the consumer's real statements, a transaction across two tables, a restart
+  that keeps its data, and the one deliberate divergence (a keyless
+  `CREATE TABLE` is refused by name -- mycelium keys every table).
+- `srv/mycelium-bridge/bench_bridge.py` -- same wire, both engines, the real
+  statement mix. Receipt: `labs/data/mycelium_bridge_bench.json`.
+- `.github/workflows/sidecars-ci.yml` -- nothing ran the sidecar suites before;
+  both run now, mycelium checked out from `dhaupin/mycelium`.
+
+**The number, stated plainly:** mycelium is a functional drop-in and is NOT yet
+a performance win through the SQL arm -- 0.16-0.73x against pg-bridge's
+in-memory SQLite on every leg. The gap is the executor's per-statement path,
+not the wire and not the store. Two bridge-side costs were mine and are fixed
+(a snapshot per commit: 1.4x; a second uncached parse per statement: 2.3x).
+Next levers, in order: teach the SQL arm the two hot shapes (upsert-by-key,
+IN-select) instead of the generic executor; or route the consumer's KV surface
+onto mycelium's KV door directly, which `srv/mycelium/client.py` already does
+for world saves.
+
+## Session 2026-12-21 (mycelium lane, part 2) - main caught up, and the SQL arm's planner
+
+Task key: `T069-SYN-96MXM`.
+
+**Main caught up.** `origin/main` and `origin/staging` were already identical
+(`7c34fa7e`, the staging fast-forward lane working as designed), so only `cairn`
+was behind: merged `origin/main` into it (`eb993059`, clean, 134 files --
+the AAA icon/asset round). The clone had been SHALLOW (6 commits, no merge
+base), so `git fetch --unshallow` came first; a merge attempted on the shallow
+clone would have read the two branches as unrelated histories.
+
+**Then the planner.** Profiling a 20-key IN-select (0.246 ms in-process, against
+a 0.039 ms `db.get_many`) found two static AST walks running on EVERY plain
+SELECT -- `_needs_qualified` and `_needed_columns`, together 38% of the
+statement. Both are pure functions of an immutable statement and the table it
+reads, and the parse cache already hands back the same object per SQL text, so
+`Engine._select_shape` now memoises the pair (holding both objects, so their ids
+stay unique while cached). DDL clears it.
+
+| leg | before | after |
+|---|---|---|
+| `WHERE key IN (20)` | 0.246 ms | 0.133 ms (1.85x) |
+| `WHERE key = $1` | 0.061 ms | 0.047 ms |
+
+Through the bridge's wire: `get_many` 0.71 -> 0.80 of pg-bridge's SQLite.
+mycelium PR #217, 16 new legs (`test_sql_select_shape_memo.py`), SQL slice
+1,965 passed (1 pre-existing failure: `pymysql` absent for the mysql receipt).
+
+**The finding that reframes the lane:** in-process 0.133 ms, over the door
+~0.9 ms -- so ~0.75 ms of every single-statement call is the HTTP hop, in BOTH
+sidecars. The engine is no longer the story for single statements; batching is
+(`/batch` is 16x the single-statement door, and `DictStore.set_many` already
+uses it). Writes remain the store's per-row WAL encode, which is the Rust lane's
+job.
+
+## Session 2026-12-21 (mycelium lane, part 3) - the load loops stop paying per key
+
+Task key: `T069-SYN-96MXM`.
+
+**The next lever was batching, and it was 23 loops.** Every service that keeps a
+ledger loaded it with
+
+```gdscript
+for key in store.all_keys():
+        x[id] = store.get_value(key)
+```
+
+one HTTP round trip per entry. On the mycelium bridge a round trip is ~0.75 ms
+of the ~0.9 ms a statement costs, so a 300-entry ledger was a 300-trip boot
+bill. `DictStore.load_prefix(prefix)` is now the door: the key list and then
+ONE batched read, two trips whatever the size, values decoded exactly as
+`get_value` decodes them.
+
+Measured through the real bridge (300 keys, `bench` on the wire):
+
+| load | time | rate |
+|---|---|---|
+| `all_keys()` + N x `get_many([k])` (old) | **186.2 ms** | 1,611 entries/s |
+| `all_keys()` + 1 x `get_many(keys)` (new) | **3.8 ms** | 78,148 entries/s |
+
+49x on that leg, and the gap grows with the ledger (old is O(N) trips, new is
+O(1)).
+
+Converted (all in one mechanical pass, each site's prefix preserved):
+account_rollup, auto_response, achievements, player_lock, same_account_transfer,
+skill_academy, vendor buyback, world gateways + events, loot, premium shop,
+security restrictions, webhook payments, flywheel, matchmaking_qos, ward_gate
+embargo, death_features (stats + streaks), chat (ignored + settings), faction
+(three prefixes), fairness (three), territory (runtime state, and its ERASE loop
+now `erase_batch`), quest_service.
+
+`test_dict_store_load_all` (adapters, `[frame]`) pins the law: 2 reads for 50
+keys, the OLD loop's 51 as the negative control, values identical to
+`get_value`, an exact prefix filter, and an absent prefix costing no value read.
+Smoke 23/23, the 22 affected service tests green, adapter tests green.

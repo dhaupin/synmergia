@@ -103,3 +103,6 @@ srv/certs/
 labs/.eyes-candidates/
 
 srv/rust-bridge/target/
+
+# mycelium-bridge runtime data (MYCELIUM_DATA default)
+srv/mycelium-bridge/data/
