@@ -31,6 +31,7 @@ questions live.
 | How is data and persistence typed? | [`prd-db.md`](./prd-db.md) |
 | What is dead, dormant or migrating? | [`legacy-inventory.md`](./legacy-inventory.md) |
 | What is in flight right now? | [`TASKS.md`](./TASKS.md), [`subagent-tasks.md`](./subagent-tasks.md) |
+| How do I do art work (icons, images, models, skins)? | [`../skills/README.md`](../skills/README.md) |
 
 ## Status legend
 

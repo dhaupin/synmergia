@@ -3,7 +3,9 @@
 > **Status:** REFERENCE (2026-12-22). What worked in the art lane
 > (T072 / T073-SYN-3E35F), what was only available, and how to run it again.
 > The icon-specific steps live in
-> [`prompts/icon_art_workflow.md`](./prompts/icon_art_workflow.md).
+> [`prompts/icon_art_workflow.md`](./prompts/icon_art_workflow.md). Repo skills
+> built from this record live in [`../skills/`](../skills/README.md)
+> (`art-tooling`, `models`, `images`, `icons`, `skins`).
 
 ## 1. Image generation
 
@@ -122,9 +124,34 @@ No API key for any third-party image service is set in the workspace env.
   (7 named mesh parts, surfaces with the 3 materials, combined bounds base
   at y=0 / height 2.66 / footprint 0.98, no Skeleton3D or AnimationPlayer)
   and resolves `DataService.get_model("waystone")` as a valid PROP record.
-  Registry gates: `test_data_naming_lint`, `test_model_lod`.
+  Registry gates: `test_data_naming_lint`, `test_model_lod` (record pin 73).
+- **Placed in Haven (2026-12-22):** `game/entities/village_props.gd`
+  `CONCORD_BATCH` holds `["waystone", "HavenWaystone", 180.0, 8.0]`: 8 m of
+  arc from the spawn plaza on its open side, opposite the Ancient Door
+  (-40 deg / 7 m) and the Concord Stone (+40 deg / 7 m); Haven's buildings
+  stand 29-60 m out. `_waystone()` resolves the `waystone` record through
+  DataService (`_resolve_model`), instantiates `asset_path`, aligns the stand
+  radial-up, scales by `model.scale`, adds a soft cyan `RuneHalo`
+  (OmniLight3D, energy 0.7, range 4.5, y 1.35), and attaches a
+  `PropCollider` box with `call_deferred()`. `structure_seats()` reads the
+  same batch, so scatter clearance follows with no second list.
+  `test_globe_concord_loop` leg 1 checks the node, its 8.0 m arc and its 7
+  named mesh parts (receipt: 35 checks, 0 failed); `test_structure_clearance`
+  and `probe_waystone_model` pass.
+- **Live web frame (2026-12-22):** `sh scripts/export_clients.sh --web-only`
+  built `web/game.pck` (35.8 MB); `web/game.wasm` (38.8 MB) came from the
+  live site (`https://synmergia.creadev.org/game/game.wasm`); `web/` was
+  served on the preview port with COOP/COEP (scratch
+  `artifacts/art_work/serve_godot_web.py`, POST sink `/__save/<name>.png`).
+  In the cloud browser a fresh offline Human Warrior entered the world,
+  `go_to` placed the body at (0, 0, 4.4) (3.6 m from the stone) and `look`
+  turned the camera to face it. The engine frame (`SynmergiaAgent.see`
+  inline, 640x360) is `artifacts/art_work/frames/w3.png` (untracked): the
+  dark obelisk with its glowing cyan rune band and the cyan halo on the
+  ground reads clearly beside the hero with the HUD on.
 - **Next:** build the next prop the same way (a second sculta prop, or a
-  Blender-built model once a background Blender session works).
+  Blender-built model once a background Blender session works), and give the
+  waystone an interact law (recall / attune) if the Concord loop wants one.
 
 ## 3. Blender (context)
 

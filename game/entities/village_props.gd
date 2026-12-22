@@ -68,10 +68,17 @@ const CAPITOL_BATCH: Array = [
 ## uses spreads props 240+ m out, which is fine for scenery but puts an
 ## E-to-use prop far outside the 4 m interact range. Meter reach keeps
 ## them a short walk from spawn at every planet scale.
+##
+## The Haven Waystone (2026-12-22): the sculta-built prop
+## (data/models/props/waystone.glb, ModelData id `waystone`) stands on
+## the open side of the plaza, opposite the door/stone pair, 8 m of arc
+## from spawn. It is radial-up, solid (PropCollider) and lit by one
+## small cyan halo; no interact law is wired to it yet.
 const CONCORD_BATCH: Array = [
 	# kind, name, bearing_deg, reach_m
 	["ancientdoor", "AncientDoor", -40.0, 7.0],
 	["concordstone", "ConcordStone", 40.0, 7.0],
+	["waystone", "HavenWaystone", 180.0, 8.0],
 ]
 
 
@@ -218,6 +225,8 @@ static func _instantiate(kind: String, pname: String, pos: Vector3,
 			return _ancient_door(pname, pos, dir)
 		"concordstone":
 			return _concord_stone(pname, pos, dir)
+		"waystone":
+			return _waystone(pname, pos, dir)
 	return null
 
 
@@ -253,6 +262,65 @@ static func _concord_stone(pname: String, pos: Vector3, dir: Vector3) -> Node3D:
 	stone.set("display_name", "The Haven Stone")
 	stone.position = pos
 	_align_radial(stone, dir)
+	return stone
+
+
+# ---- THE WAYSTONE PROP (data/models/props/waystone.glb) ----------------
+
+## The ModelData id of the sculta-built waystone prop. The GLB is reached
+## only through its record (labs/prd-models.md 2.2): DataService ->
+## `asset_path`.
+const WAYSTONE_MODEL_ID := "waystone"
+
+## Resolve a ModelData record through the live DataService (the same door
+## MarkerBody.resolve_model reads). Null when the autoload is absent.
+static func _resolve_model(model_id: String) -> ModelData:
+	var loop := Engine.get_main_loop()
+	if loop is SceneTree:
+		var ds: Node = (loop as SceneTree).root.get_node_or_null("DataService")
+		if ds != null and ds.has_method("get_model"):
+			return ds.get_model(model_id)
+	return null
+
+## The Haven Waystone: mounts the `waystone` ModelData asset (7 static mesh
+## parts, 3 PBR materials, pivot at the base) radial-up, adds one soft cyan
+## halo at the rune ring, and attaches a PropCollider box so it is solid.
+## A missing record/asset is a NAMED warning and an empty stand, never a
+## crash. The halo + collider match the concord shrine's attach pattern.
+static func _waystone(pname: String, pos: Vector3, dir: Vector3) -> Node3D:
+	var stone := Node3D.new()
+	stone.name = pname
+	stone.position = pos
+	_align_radial(stone, dir)
+	var model: ModelData = _resolve_model(WAYSTONE_MODEL_ID)
+	if model == null or model.asset_path.is_empty() \
+			or not ResourceLoader.exists(model.asset_path):
+		push_warning("VillageProps: waystone model '%s' is missing (ModelData record or asset)" % WAYSTONE_MODEL_ID)
+		return stone
+	var packed := load(model.asset_path) as PackedScene
+	if packed == null:
+		push_warning("VillageProps: waystone asset is not a PackedScene: %s" % model.asset_path)
+		return stone
+	var inst: Node = packed.instantiate()
+	if inst == null:
+		push_warning("VillageProps: waystone asset would not instantiate: %s" % model.asset_path)
+		return stone
+	inst.name = "Model"
+	stone.add_child(inst)
+	inst.scale = Vector3.ONE * maxf(model.scale, 0.001)
+	# Soft cyan halo at the rune ring (y 1.35 m) so the threshold reads at dusk.
+	var halo := OmniLight3D.new()
+	halo.name = "RuneHalo"
+	halo.light_color = Color(0.45, 0.85, 0.95)
+	halo.light_energy = 0.7
+	halo.omni_range = 4.5
+	halo.position = Vector3(0, 1.35, 0)
+	stone.add_child(halo)
+	# Solid body one frame later, when the prop is inside the tree (the
+	# concord shrine's attach law: PropCollider reads global transforms).
+	var attach_body := func() -> void:
+		PropCollider.attach(stone)
+	attach_body.call_deferred()
 	return stone
 
 
