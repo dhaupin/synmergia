@@ -129,12 +129,30 @@ func _init() -> void:
 	_check("D5 ... a body on the surface (%.2f m above the floor) does not" % depth,
 		GR.nearest_ready(hs, bed_dir, surf_r, R, 8.0) == "")
 
-	# ---- E. the gather door is wired on the globe body ----
+	# ---- E. the gather door is wired on the globe body and runs LAST ----
 	var psrc := FileAccess.get_file_as_string("res://entities/globe_player.gd")
 	var loot_at: int = psrc.find("loot.try_pickup(self)")
-	_check("E1 _try_interact calls the gather leg right after ground loot",
-		psrc.contains("if _try_harvest_nearby():") and loot_at > 0
-		and psrc.find("if _try_harvest_nearby():") > loot_at)
+	var gather_at: int = psrc.find("if _try_harvest_nearby():")
+	_check("E1 _try_interact calls the gather leg after ground loot",
+		gather_at > 0 and loot_at > 0 and gather_at > loot_at)
+	# NO STOLEN E: every prop leg (station, ankh, ancient door, concord stone),
+	# the NPC/gate action menu and the direct gate leg resolve BEFORE the
+	# gather leg, so a flower or ore node within 8 m never takes the press.
+	var prop_legs: Array = ["_use_nearby_placed_station()", "_activate_nearby_ankh()",
+		"_activate_nearby_ancient_door()", "_activate_nearby_concord_stone()",
+		"_try_target_context_interact()", "_activate_nearby_moon_gate()"]
+	var last_leg: int = -1
+	var legs_ok: bool = gather_at > 0
+	for leg in prop_legs:
+		var at: int = psrc.find("if " + str(leg) + ":")
+		legs_ok = legs_ok and at > 0
+		last_leg = maxi(last_leg, at)
+	_check("E5 every prop / NPC menu / gate leg resolves before the gather leg (no stolen E)",
+		legs_ok and gather_at > last_leg)
+	var after_gather: String = psrc.substr(gather_at, psrc.find("const GATHER_REACH_M") - gather_at)
+	_check("E6 the gather leg is the LAST leg of _try_interact (only its return follows)",
+		gather_at > 0 and not after_gather.contains("_nearest_in_group(") and not after_gather.contains("_activate_nearby_")
+			and not after_gather.contains("_use_nearby_") and not after_gather.contains("_try_target_context_interact()"))
 	_check("E2 the door asks GatherReach and hands the node to HarvestService.harvest",
 		psrc.contains("GatherReach.nearest_ready(hs, rel / body_r, body_r, planet_radius, GATHER_REACH_M)")
 		and psrc.contains("hs.harvest(pid, node_id)"))

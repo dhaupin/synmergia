@@ -138,7 +138,7 @@ fixed here.
   the spires lying as dark tilted fins/slabs; after the fix + re-export the
   same camera shows upright tapered spires and upright kelp blades.
 
-## 6. Task keys and checks
+## 6. Task keys and checks (first cut)
 
 - Key allocated: `python3 scripts/task_ids.py next --lane SYN --offline` ->
   T072-SYN-MNDW9; `task_ids.py check` must pass with this row added.
@@ -154,3 +154,105 @@ fixed here.
   verdict (pre-existing, none of the changed files). Every changed script
   compiled and ran in the focused tests above, and the exported web pack
   booted and ran live.
+
+## 7. Follow-up round: gather leg order, trail precision + colour, same-phase frames
+
+This section supersedes the gather placement in section 3 and the shader
+details in section 1.
+
+### 7.1 The gather leg stole E from props
+
+- `test_globe_gates_guards` grew `_leg_gather_no_steal(player)` (called from
+  `_leg_interact` before `_leg_loot_pickup`): it registers a ready
+  `res_copper_ore` HarvestService node inside 8 m of an ankh, an NPC and the
+  Moon Gate, then taps E and requires the prop answer, not a harvest.
+- Result: the leg DID steal. With the gather leg right after ground loot
+  (`_try_harvest_nearby()` before station/ankh/door/stone/menu/gate), E
+  harvested the ore and the ankh (rebind), NPC/gate menu and gate leg never
+  ran. Fails-first: that order fails 3 checks (ankh, NPC, Moon Gate); the
+  node stays ready in reach.
+- Fix (`game/entities/globe_player.gd`): `if _try_harvest_nearby(): return`
+  moved to the END of `_try_interact`, after the station, ankh, ancient door,
+  concord stone, NPC/gate action menu and Moon Gate legs. A flower or ore
+  node within 8 m now only gathers from ground the hero is actually standing
+  on, with no prop interaction in reach.
+- `test_worn_trails.gd`: E1 now says "after ground loot" is no longer the
+  place; E5 pins the order of six prop legs ahead of the gather leg; E6 pins
+  the gather leg as the last leg. 28 passed ALL GREEN.
+- Bench notes: the receipt world has no placed station, so the station leg
+  is pinned by source order only (E5/E6). The NPC and the dungeon gateway
+  TELEPORT targetable were parked 0.06-6 m from the Moon Gate on the 100 m
+  globe for the leg and restored; the ankh's `_player_bind_times` was
+  cleared so the rebind could fire; the hero rode the return gate home after
+  every run.
+- `test_globe_gates_guards`: 56 checks, 0 failed (the pre-existing
+  `String.get` script error in `_leg_portal` is unchanged).
+
+### 7.2 Trail precision: the gate trail was a quantized swath
+
+- Cause: the shader measured wear with `acos(clamp(dot(wdir, tc), -1, 1)) *
+  u_planet_radius`. In fp32 `dot` rounds to 1.0 for any pixel within ~7 m of
+  the chord, so the 2-10 m gate trail painted a blocky ~14 m swath with a
+  pale hole around the gate instead of a ribbon.
+- Fix: measure in the TANGENT PLANE at the spawn hub from relative vectors:
+  `torel = normalize(ppos) - u_trail_origin`, `ra/rb = u_trail_a/b[i] -
+  u_trail_origin`, `dm = length(torel - (ra + rd * tt)) * u_planet_radius`
+  (sub-centimetre accurate near the hub, 0.6 m at the 900 m crest). The
+  reach guard uses `length(torel) * u_planet_radius < u_trail_reach_m`.
+- Ribbon width: the wander terms were 1.7 hw + 0.55 hw and the lip ran to
+  1.45 hw, so the ribbon read 5-7 m wide at noon; now 0.8 hw + 0.3 hw and
+  `smoothstep(hw * 0.50, hw * 1.25, ad)` (2.7-4.8 m at the gate).
+
+### 7.3 Trail colour: packed earth at noon
+
+- The first tint (0.52, 0.41, 0.28) was sRGB-looking numbers in a linear
+  uniform: a pale sand patch. A neutral dark loam (0.060, 0.040, 0.024) then
+  rendered olive-grey at noon: measured (162, 189, 151) on a (233, 246, 222)
+  grass field. A probe pack with tint (0, 0, 0.9) and mix 1.0 turned the band
+  blue at the same pixels, proving the band IS the shader blend and that the
+  noon daylight is strongly green/blue-heavy HDR while ~14% ground residue
+  at the old weights still dominated the hue.
+- Final: `u_trail_mix = 1.0`, `u_trail_tint = vec3(0.090, 0.012, 0.004)`
+  (deep red-brown linear umber), `trail_w = clamp(near_t * (0.90 + 0.16 *
+  worn) - grit * 0.08)`, `earth = mix(dirt.rgb * 0.30, u_trail_tint * tone,
+  0.85)`, `tone = mix(0.84, 1.08, near_core) * (0.78 + 0.44 * dirt.a) *
+  (0.86 + 0.28 * grit)`.
+- Measured in the new noon frames (R > G > B on the ribbon, dimmer than
+  grass): gate frame trail core (65, 62, 47) vs grass (225, 241, 212); spawn
+  frame foreground trail (92, 86, 71) vs grass (231, 246, 221); rim frame
+  ribbon mid (brown core, green-grey fringe) vs pale grass.
+- `test_terrain_splat_skin.gd`: trail pins updated (tangent-plane distance,
+  no `acos(dot)`; dark warm linear tint, channels < 0.1, R > 6x G; pure mix
+  and core weight; two-scale wander and footpath width): 118 checks ALL
+  GREEN.
+
+### 7.4 Same-phase live frames (noon, QA pin 0.25)
+
+- `synmergia/world/sky_phase = 0.25` (noon) was pinned in `project.godot`
+  for the capture packs only (`game/project.godot` reverted after each
+  export, no diff).
+- Old pack: tree `37b18837` -> `/tmp/oldtree`, noon pin, sha256
+  `2983b66c50f94d69bf05748063b4968b1081eac42c47f4d77b7cb8b2cd08bcf3`.
+  New capture pack: current tree + noon pin, sha256
+  `7bc3cafbc27a1d5d69ae5b5d6e3ad4e9af7971555c441f0f8b01e08b3b22d2bc`.
+- Normal (unpinned) pack restored in `web/game.pck` +
+  `web/game.pck.hash`: sha256
+  `df40abf1c284e3e2a29f4504bf0a219ac61e8c166724449f62268a966aa085b7`.
+- Frames (`game/captures/agent/`, gitignored), same seats and noon phase:
+  - old pack: `web_t072_before_spawn_noon.png` (heading 14 N),
+    `web_t072_before_gate_noon.png` (heading 91 E), `web_t072_before_rim_noon.png`
+    (plaza rim facing the hills): flat pale ground, no trail.
+  - new pack: `web_t072_after_spawn_noon.png` (heading 14 N: brown earth
+    ribbon from the hero to the gate base, dark in the gate shadow);
+    `web_t072_gate_trail_noon.png` (heading 41 NE: brown earth band in the
+    foreground, soft green fringe, pale grass ahead);
+    `web_t072_gate_back_noon.png` (heading 157 SE: brown earth path from the
+    hero's feet to the gate, darker trodden core, mottled dirt);
+    `web_t072_after_rim_noon.png` (heading 137 SE at the rim: brown earth
+    ribbon meandering up the slope to the crest);
+    `web_t072_vista_noon.png` (heading 172 S from the crest: brown trail end
+    at the hero's feet, pale plain below).
+  - Live quirk: `observe().player.facing_deg` updates at once while the
+    third-person camera eases, so a shot taken 1.1 s after the last `look`
+    can still read a heading ~50 deg short (`gate_trail_noon` was taken at
+    41 NE); the capture loop now settles 4 s after the turn.

@@ -250,14 +250,39 @@ func _init() -> void:
 			and shader_src.contains("uniform vec3 u_trail_a[TRAIL_MAX];") and shader_src.contains("uniform vec3 u_trail_b[TRAIL_MAX];")
 			and shader_src.contains("uniform float u_trail_half[TRAIL_MAX];")
 			and shader_src.contains("for (int i = 0; i < u_trail_count; i++)")
-			and shader_src.contains("float dm = acos(clamp(dot(wdir, tc), -1.0, 1.0)) * u_planet_radius;"))
+			and shader_src.contains("float dm = length(torel - (ra + rd * tt)) * u_planet_radius;"))
+	# PRECISION: acos(dot(wdir, tc)) on the sphere rounds dot to 1.0 within ~7 m
+	# of the chord in fp32, so the gate trail (2-10 m from the hub) painted a
+	# blocky 14 m swath instead of a ribbon. The distance is measured in the
+	# tangent plane at the hub from relative vectors instead.
+	_check("shader: trail distance is measured in the tangent plane at the hub, never by acos(dot) near 1",
+		shader_src.contains("vec3 torel = normalize(ppos) - u_trail_origin;")
+			and shader_src.contains("vec3 ra = u_trail_a[i] - u_trail_origin;")
+			and shader_src.contains("float tt = clamp(dot(torel - ra, rd) / max(dot(rd, rd), 0.000000000001), 0.0, 1.0);")
+			and not shader_src.contains("acos(clamp(dot(wdir, tc)"))
 	_check("shader: trail wear mixes the dirt layer toward the packed-earth tint and hides under snow",
-		shader_src.contains("vec3 earth = mix(dirt.rgb, u_trail_tint * (0.72 + 0.5 * dirt.a), 0.5);")
+		shader_src.contains("float tone = mix(0.84, 1.08, near_core) * (0.78 + 0.44 * dirt.a) * (0.86 + 0.28 * grit);")
+			and shader_src.contains("vec3 earth = mix(dirt.rgb * 0.30, u_trail_tint * tone, 0.85);")
 			and shader_src.contains("albedo.rgb = mix(albedo.rgb, earth, trail_w * u_trail_mix);")
 			and shader_src.contains("trail_w *= 1.0 - snow_cover_w;"))
+	# The gate trail read as a PALE patch because the tint was written as
+	# sRGB-looking numbers into a linear uniform; a neutral dark tint then
+	# read olive-grey at noon because the daylight is green/blue-heavy HDR
+	# and the grass residue pulled the ribbon back to green. The tint must
+	# be a dark, deep red-brown linear umber (R > 6x G, every channel < 0.1),
+	# laid down nearly pure (mix 1.0, core weight >= 0.90), and the edge must
+	# wander on two scales without ballooning the ribbon past a footpath.
+	_check("shader: trail tint is dark red-brown linear earth (channels < 0.1, R > 6x G) laid down nearly pure",
+		shader_src.contains("uniform vec3 u_trail_tint = vec3(0.090, 0.012, 0.004);")
+			and shader_src.contains("uniform float u_trail_mix : hint_range(0.0, 1.0) = 1.0;")
+			and shader_src.contains("float trail_w = clamp(near_t * (0.90 + 0.16 * worn) - (1.0 - smoothstep(0.35, 0.75, grit)) * 0.08, 0.0, 1.0);"))
+	_check("shader: trail edge wanders on two scales and the ribbon stays a footpath wide",
+		shader_src.contains("float wander = (_macro_tone(ground * 0.21 + vec2(2.1, 7.3)) - 0.5) * hw * 0.8")
+			and shader_src.contains("+ (_macro_tone(ground * 0.83 + vec2(5.4, 1.9)) - 0.5) * hw * 0.3;")
+			and shader_src.contains("float w_seg = 1.0 - smoothstep(hw * 0.50, hw * 1.25, ad);"))
 	_check("shader: trail loop is gated by a spawn-hub distance guard (far ground pays one compare)",
 		shader_src.contains("uniform vec3 u_trail_origin") and shader_src.contains("uniform float u_trail_reach_m")
-			and shader_src.contains("acos(clamp(dot(wdir, u_trail_origin), -1.0, 1.0)) * u_planet_radius < u_trail_reach_m"))
+			and shader_src.contains("if (length(torel) * u_planet_radius < u_trail_reach_m)"))
 	_check("shader: parses and exposes the regional hue and worn-trail uniforms",
 		uniform_names.has("u_region_hue") and uniform_names.has("u_trail_count")
 			and uniform_names.has("u_trail_a") and uniform_names.has("u_trail_b") and uniform_names.has("u_trail_half")

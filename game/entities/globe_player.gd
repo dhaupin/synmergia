@@ -2803,10 +2803,6 @@ func _try_interact() -> void:
 		var picked: Array = loot.try_pickup(self)
 		if not picked.is_empty():
 			return
-	# Worn gatherables next: a ready HarvestService node in reach gives its
-	# yield (a deep-bed plant is taken from the water column above it).
-	if _try_harvest_nearby():
-		return
 	# Positional props win: standing on a station / ankh / door / stone and
 	# pressing E activates THAT prop (the player is on it, not near it).
 	if _use_nearby_placed_station():
@@ -2824,6 +2820,13 @@ func _try_interact() -> void:
 	# Gates are not menu targetables; the direct leg enters them when no
 	# NPC/menu target is in range.
 	if _activate_nearby_moon_gate():
+		return
+	# Worn gatherables LAST: a ready HarvestService node in reach gives its
+	# yield (a deep-bed plant is taken from the water column above it) only
+	# when no prop, NPC menu or gate claimed the press. A flower or ore node
+	# within the 8 m reach must never steal E from an ankh, a gate, a station
+	# or an NPC menu.
+	if _try_harvest_nearby():
 		return
 
 

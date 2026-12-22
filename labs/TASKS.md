@@ -11611,6 +11611,25 @@ Checks: `task_ids.py check` pass; `test_worn_trails` 26/0 ALL PASS;
 ALL PASS (A7-A10); `probe_deep_garden` ALL PASS; `test_sundered_sea_swim`
 59/0; `test_harvest_nodes` 68 checks PASSED. Report:
 [`labs/reports/T072-SYN-MNDW9_WORN_TRAILS_REGIONAL_TONE.md`](./reports/T072-SYN-MNDW9_WORN_TRAILS_REGIONAL_TONE.md).
+
+Follow-up (same day, report section 7): 7. `test_globe_gates_guards` grew
+`_leg_gather_no_steal` (ready ore node within 8 m of an ankh, NPC, Moon
+Gate); it failed 3 checks (the gather leg stole E right after ground loot),
+so `if _try_harvest_nearby(): return` now sits LAST in `_try_interact`,
+after station/ankh/door/stone/menu/gate legs (`test_worn_trails` E1/E5/E6
+pins, 28 passed; gates/guards 56 checks 0 failed; skin 118 checks ALL
+GREEN). 8. Trail shader: `acos(dot)` quantized the 2-10 m gate chord in fp32
+(blocky 14 m swath + pale hole), replaced by tangent-plane relative vectors
+at the hub; tint `vec3(0.090, 0.012, 0.004)` at `u_trail_mix 1.0` with a
+narrower wander (a neutral dark loam and an sRGB-style tint both read
+pale/olive at noon; a blue probe pack proved the band is the blend).
+9. Same-phase noon frames (QA pin `sky_phase 0.25` for the capture packs
+only): old pack `2983b66c...` vs new capture pack `7bc3cafb...`,
+`web_t072_before_{spawn,gate,rim}_noon.png` and
+`web_t072_after_{spawn,rim}_noon.png`, `web_t072_gate_trail_noon.png`,
+`web_t072_gate_back_noon.png`, `web_t072_vista_noon.png`; trail core
+(65,62,47) vs grass (225,241,212) in the gate frame. Normal pack restored
+(`df40abf1...` in `web/game.pck.hash`).
 ## Baseline + triage (2026-12-21, `cairn`)
 
 BASELINE before the lanes restart:

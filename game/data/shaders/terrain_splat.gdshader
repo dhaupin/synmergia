@@ -160,8 +160,15 @@ uniform int u_trail_count = 0;
 uniform vec3 u_trail_a[TRAIL_MAX];
 uniform vec3 u_trail_b[TRAIL_MAX];
 uniform float u_trail_half[TRAIL_MAX];
-uniform float u_trail_mix : hint_range(0.0, 1.0) = 0.82;
-uniform vec3 u_trail_tint = vec3(0.52, 0.41, 0.28);
+uniform float u_trail_mix : hint_range(0.0, 1.0) = 1.0;
+// LINEAR-space packed earth: a deep red-brown umber (red:green:blue ~
+// 1:0.13:0.04, much redder than a neutral loam). The noon daylight is
+// strongly green/blue-heavy HDR, so a neutral brown renders olive-grey at
+// noon (measured: tint 0.090,0.046,0.022 came out (162,189,151) against
+// (233,246,222) grass). The first cut wrote sRGB-looking numbers (0.52,
+// 0.41, 0.28) into this linear uniform, so the ribbon came out lighter than
+// the grass as a pale patch.
+uniform vec3 u_trail_tint = vec3(0.090, 0.012, 0.004);
 uniform vec3 u_trail_origin = vec3(1.0, 0.0, 0.0);
 uniform float u_trail_reach_m = 1100.0;
 uniform float u_planet_radius = 20000.0;
@@ -395,33 +402,43 @@ void fragment() {
 	float cavity = clamp((albedo.a - 0.5) * 2.2, -1.0, 1.0);
 	albedo.rgb *= 1.0 + cavity * u_cavity_ao * (1.0 - snow_cover_w);
 	// WORN TRAILS: a packed-earth footpath along each authored chord. The
-	// wear is measured on the planet sphere (angle to the closest point on
-	// the chord, in metres), so it stays crisp at any distance. A slow field
-	// wanders the edges and a grit field breaks the ribbon up, so the path
+	// distance is measured in the TANGENT PLANE at the spawn hub (relative
+	// vectors, metres via the planet radius): an acos(dot(wdir, tc)) on the
+	// sphere quantizes to ~10 m steps in fp32 near the hub (dot rounds to 1.0
+	// within ~7 m of the chord), so the gate trail painted a blocky swath
+	// instead of a ribbon. A two-scale field wanders the edges (a slow bow
+	// plus a ragged step) and a grit field breaks the ribbon up, so the path
 	// reads trodden rather than ruled. The dirt layer supplies the packed
-	// grain; the trail warms it toward the authored tint. Snow hides it.
+	// grain and height; the earth is the dark linear-space tint (darker in the
+	// trodden core, drier at the lip), so it reads as earth, not a pale patch.
+	// Snow hides it.
 	if (u_trail_count > 0) {
-		vec3 wdir = normalize(ppos);
-		if (acos(clamp(dot(wdir, u_trail_origin), -1.0, 1.0)) * u_planet_radius < u_trail_reach_m) {
+		vec3 torel = normalize(ppos) - u_trail_origin;
+		if (length(torel) * u_planet_radius < u_trail_reach_m) {
 			float near_t = 0.0;
+			float near_core = 0.0;
 			for (int i = 0; i < u_trail_count; i++) {
-				vec3 ta = u_trail_a[i];
-				vec3 tb = u_trail_b[i];
-				vec3 td = tb - ta;
-				float tt = clamp(dot(wdir - ta, td) / max(dot(td, td), 0.0000001), 0.0, 1.0);
-				vec3 tc = normalize(ta + td * tt);
-				float dm = acos(clamp(dot(wdir, tc), -1.0, 1.0)) * u_planet_radius;
+				vec3 ra = u_trail_a[i] - u_trail_origin;
+				vec3 rb = u_trail_b[i] - u_trail_origin;
+				vec3 rd = rb - ra;
+				float tt = clamp(dot(torel - ra, rd) / max(dot(rd, rd), 0.000000000001), 0.0, 1.0);
+				float dm = length(torel - (ra + rd * tt)) * u_planet_radius;
 				float hw = u_trail_half[i];
-				float wander = (_macro_tone(ground * 0.21 + vec2(2.1, 7.3)) - 0.5) * hw * 1.1;
-				float w_seg = 1.0 - smoothstep(hw * 0.45, hw * 1.6, abs(dm + wander));
+				float wander = (_macro_tone(ground * 0.21 + vec2(2.1, 7.3)) - 0.5) * hw * 0.8
+					+ (_macro_tone(ground * 0.83 + vec2(5.4, 1.9)) - 0.5) * hw * 0.3;
+				float ad = abs(dm + wander);
+				float w_seg = 1.0 - smoothstep(hw * 0.50, hw * 1.25, ad);
+				float c_seg = 1.0 - smoothstep(0.0, hw * 0.70, ad);
 				near_t = max(near_t, w_seg);
+				near_core = max(near_core, c_seg);
 			}
 			if (near_t > 0.001) {
 				float worn = _macro_tone(ground * 0.14 + vec2(9.4, 3.1));
 				float grit = _macro_tone(ground * 1.3 + vec2(4.7, 8.2));
-				float trail_w = clamp(near_t * (0.72 + 0.5 * worn) - (1.0 - smoothstep(0.35, 0.75, grit)) * 0.18, 0.0, 1.0);
+				float trail_w = clamp(near_t * (0.90 + 0.16 * worn) - (1.0 - smoothstep(0.35, 0.75, grit)) * 0.08, 0.0, 1.0);
 				trail_w *= 1.0 - snow_cover_w;
-				vec3 earth = mix(dirt.rgb, u_trail_tint * (0.72 + 0.5 * dirt.a), 0.5);
+				float tone = mix(0.84, 1.08, near_core) * (0.78 + 0.44 * dirt.a) * (0.86 + 0.28 * grit);
+				vec3 earth = mix(dirt.rgb * 0.30, u_trail_tint * tone, 0.85);
 				albedo.rgb = mix(albedo.rgb, earth, trail_w * u_trail_mix);
 			}
 		}
