@@ -105,3 +105,32 @@ and walks the wire legs the SQLite backend already passes, plus the consumer's
 own statements, a transaction across two tables, a restart that must keep its
 data, and the keyless refusal. `.github/workflows/sidecars-ci.yml` runs both
 sidecar suites.
+
+## The Rust lanes are opt-in, and a built extension is not installed by default
+
+`mycelium` uses its PyO3 extension only when `mycelium_core` is importable, so a
+bridge started from a plain checkout runs the pure-Python codec, scan, and WAL
+encoder. To turn the lanes on for this sidecar:
+
+```bash
+cd /path/to/mycelium
+cargo build --release --features python
+mkdir -p /path/to/mycelium_native
+cp target/release/libmycelium_core.so /path/to/mycelium_native/mycelium_core.so
+PYTHONPATH=/path/to/mycelium_native MYCELIUM_NATIVE=auto python srv/mycelium-bridge/main.py
+```
+
+`MYCELIUM_NATIVE` accepts `auto` (use it when it imports), `off`, `on` (raise
+when missing) and `shadow` (run both and raise on any byte or float drift), and
+it covers the codec, the squared-L2 scan, and the WAL row assembler. What each
+lane buys, measured on this host:
+
+| lane | what it owns | receipt |
+| --- | --- | --- |
+| WAL row assembler | key prefixes, the float32 copy, the frame header + CRC32 of `put`/`put_many` | `encode_record` 5,000 rows at 32D 27.2 -> 7.8 ms (3.5x); `MyceliumDB.put_many` 43.4 -> 22.7 ms (1.9x); a 5,000-row `INSERT ... VALUES (...),(...)` over this bridge's HTTP door 172.5 -> 157.4 ms (1.10x, because the SQL path's parse, payload clone and index work is the rest of that bill) |
+
+The payload JSON stays Python's on purpose: one `json.dumps` of the whole batch
+is cut back into per-row slices by the native side, so the stored payload bytes
+are identical to the pure-Python encoder's rather than a second implementation
+of CPython's escaping and float repr. `tests/test_wal_native.py` in mycelium
+pins the byte equality.

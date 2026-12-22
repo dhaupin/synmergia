@@ -231,7 +231,7 @@ static func _row_dir(row: Variant) -> Variant:
 
 
 # -- badlands_arch ------------------------------------------------------------
-# T073-SYN-CPQYS silhouette pass: the arch was ~11.3 m and the two pillars 6.2 m
+# T077-SYN-R7BHC silhouette pass: the arch was ~11.3 m and the two pillars 6.2 m
 # apart -- on the 200-300 m horizon it read as a low bench. The stance is now
 # 7.2 m wide (±3.6 m pillars) and the left hoodoo tops out at ~13.4 m, with the
 # broken span stretched to bridge the taller gap.
@@ -285,7 +285,7 @@ static func _build_badlands_arch(root: Node3D, rng: RandomNumberGenerator) -> vo
 
 
 # -- jungle_shrine -------------------------------------------------------------
-# T073-SYN-CPQYS silhouette pass: five tiers (was four) and a taller summit
+# T077-SYN-R7BHC silhouette pass: five tiers (was four) and a taller summit
 # tower -- the gold spire tops out at ~13.3 m (was ~11.3 m).
 static func _build_jungle_shrine(root: Node3D, rng: RandomNumberGenerator) -> void:
 	# Stepped pyramid: five tiers, each with a moss lip.
@@ -337,7 +337,7 @@ static func _build_jungle_shrine(root: Node3D, rng: RandomNumberGenerator) -> vo
 
 
 # -- taiga_stela ---------------------------------------------------------------
-# T073-SYN-CPQYS silhouette pass: the standing stone rose from 8 m to 10.8 m
+# T077-SYN-R7BHC silhouette pass: the standing stone rose from 8 m to 10.8 m
 # and the ring stones from 1.7 m to 2.3 m -- the stela's frost-capped heart
 # now tops out at ~13.6 m (was ~11.6 m).
 static func _build_taiga_stela(root: Node3D, rng: RandomNumberGenerator) -> void:
@@ -380,7 +380,7 @@ static func _build_taiga_stela(root: Node3D, rng: RandomNumberGenerator) -> void
 
 
 # -- savanna_totem -------------------------------------------------------------
-# T073-SYN-CPQYS silhouette pass: a taller pole (poles at 3.8 / 3.2 / 2.6 m),
+# T077-SYN-R7BHC silhouette pass: a taller pole (poles at 3.8 / 3.2 / 2.6 m),
 # wider horns (±3.3 m tips) and a bigger sun disc with twelve rays -- the top
 # ray reaches ~13.5 m (was ~12.5 m).
 static func _build_savanna_totem(root: Node3D, rng: RandomNumberGenerator) -> void:
@@ -431,7 +431,7 @@ static func _build_savanna_totem(root: Node3D, rng: RandomNumberGenerator) -> vo
 
 
 # -- tundra_cairn --------------------------------------------------------------
-# T073-SYN-CPQYS silhouette pass: twelve stacked slabs (was nine) rising to
+# T077-SYN-R7BHC silhouette pass: twelve stacked slabs (was nine) rising to
 # 12.05 m, a bigger cap stone (top ~12.7 m, was ~7.5 m) and a taller leaning
 # traveller post with its lantern at ~7.5 m.
 static func _build_tundra_cairn(root: Node3D, rng: RandomNumberGenerator) -> void:

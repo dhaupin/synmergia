@@ -18,6 +18,176 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-22d -- the KV batch door, and the two gates that were already red (T069-SYN-96MXM)
+
+Task key: T069-SYN-96MXM
+
+1. **BRANCH.** `cairn`, PR #351 (`cairn` -> `staging`). Mycelium side landed in
+   mycelium `main` via PR #224 (`6c8edf0`); the clippy follow-up is PR #228.
+2. **THE WRITE DOOR.** `DictStore.save_batch(entries)` is `load_prefix`'s write
+   half: one `set_many` for a whole map, values encoded exactly as `set_value`
+   encodes them. `CoordinatorService._persist_state` was five `set_value` calls
+   per event (3.92 ms) and is now one frame (0.99 ms); `_load_state` is one
+   `load_prefix`. `set_batch` is NOT the door -- it keeps only non-empty
+   Dictionaries and erases scalars, pinned as a negative control.
+3. **A DEAD READER THE TEST FOUND.** The KV envelope is JSON, so a stored `int`
+   reads back as a `float`; `_load_state` asked `is int:` and the HLC logical
+   clock restarted at 0 on every boot. `test_dict_store_load_all` leg
+   `an_int_reads_back_as_a_float` pins both write doors.
+4. **TWO GATES WERE ALREADY RED ON `cairn`, AND THEY BLOCK EVERY PR.**
+   (a) `ui/components/splash_banner.gd` (art lane) declared `class_name` before
+   `extends`, which fails the web export job's Lint Charset & Syntax step --
+   fixed by ordering the two lines (`fc92ca6f`). (b) `T046-SYN-XP6CA` switched
+   `gen_icons.write_png` to adaptive filtering and never re-rendered the 19 HUD
+   icons it governs, so `gen_hud_icons.py --check` reported byte drift on every
+   one (each committed file was byte-identical to the pre-T046
+   `adaptive=False` render) -- re-ran the generator (`ef57e492`). Both are
+   worth remembering as the shape of a "someone changed the generator" red.
+5. **MYCELIUM `staging` IS 13 COMMITS BEHIND `main`** and does not contain the
+   WAL commits, so the follow-up PR (#228) targets `main`. The
+   `staging-ff-sync` lane looks like it is not fast-forwarding there.
+
+## 2026-12-22c -- art lane round 2 follow-up: cairn merged, icons audited, live boss card + interiors (T073-SYN-3E35F)
+
+1. **BRANCH.** Latest `cairn` merged (no conflicts). Icon audit: every Gemini
+   icon is in `cairn` -- `game/icons/` 146 PNGs (93 painted, 53 older flat
+   placeholders last touched by 3d0de503/a34325d3/4f33b49f: 20/25
+   achievements, 10/11 furnishings, 13/48 items, 7/12 quests, enemies/slime,
+   events/xp_weekend, vehicles/ferry); `game/ui/icons/` 30 PNGs all painted;
+   165 `res://icons|ui/icons/...` refs, 0 missing. Contact sheets:
+   `artifacts/preview/gemini_icons_sheet.png`, `gemini_icons_ui_icons_sheet.png`.
+2. **BOSS SPLASH SOLVED (not a bug).** New read-only agent verb
+   `boss_schedules` (`agent_driver.gd`) shows the 3 globe schedules armed
+   (trench_sentinel 600 s, forest_void_lord 900 s, mossbound_herald 1800 s;
+   2 instanced bosses routed to instances). In this software-WebGL cloud
+   browser the game clock runs at 41 % of wall in the instance room (1.87 fps,
+   0.22 s per 0.54 s frame) and ~3 % in the Haven village, so a 600 s spawn
+   needs 25 min - 2 h of wall; the earlier 13-16 min watches were too short.
+   Live card caught through the other real hook instead: dungeon gateway
+   `dungeon_forest_depths_entrance` -> `level_to 12` -> activate gateway ->
+   instanced boss spawn -> `SplashBanner`: `39_boss_clockwork_saint.png`
+   ("WORLD BOSS / The Clockwork Saint"). A globe SCHEDULED spawn was still
+   not seen (wall-time bound).
+3. **INTERIORS LIVE.** `41_housing_interior.png` (HUD menu `Housing`),
+   `42_academy_interior.png` (HUD menu `Skills [K]`, Warden Trainer),
+   `43_blacksmith_interior.png` (HUD menu `Blacksmith [H]`, Village Smithy),
+   `44_premium_interior.png` (`Concord Sigil Vault`).
+4. **REAL DEFECT FIXED: RIGHT-CLICK TARGET MENU RAN NOTHING.**
+   `target_frame._open_target_menu` built an ActionMenu and never connected
+   `action_selected` -- Talk / Quests / Trade / Sigil Vault / Blacksmith / Attack
+   on a targeted entity closed the box and did nothing. The pick now forwards
+   to `globe_player.handle_context_action` -> `_on_context_action` (one
+   vocabulary). New test `test_target_menu_forward` (in `[ui]`); with the fix
+   in the re-exported pack the `Sigil Vault` row opened
+   `MenuManager/PremiumShopUI` live.
+5. **CHECKS.** `test_story_splash test_parse_check test_world_boss_schedule
+   test_agent_driver` -> 4 passed; `test_target_menu_forward
+   test_target_frame_readout test_action_menu_verbs test_parse_check` -> 4
+   passed. Pack 35,447,696 B (cairn icons included). Report updated.
+
+## 2026-12-22b -- art lane round 2: zone splashes, boss intro splash, service interiors (T073-SYN-3E35F)
+
+Task key: T073-SYN-3E35F (art/graphics/images/models lane; parallel with ux,
+terrain and performance lanes -- no file they own was touched).
+
+1. **STORY ART.** 28 stills generated with the built-in image tool (style refs
+   cut from the concept sheets; prompts from art-direction sec. 8.11 + the
+   world-boss / interior descriptions) + 3 canon interior crops (sheets 45-47
+   above the caption strip) -> `game/data/art/src/generated/` (31 WebP +
+   `manifest.json`, 6.0 MB). `scripts/gen_story_art.py` cuts 3.89 MB:
+   `ui/textures/zones/splash_<zone>.webp` x19 (1024x576),
+   `ui/textures/bosses/splash_<boss>.webp` x5 (1280x720),
+   `ui/textures/interiors/interior_<key>.webp` x7 (1152x600; inn + gateway cut
+   but unwired).
+2. **`SplashBanner`** (`ui/components/splash_banner.gd`, node on
+   `hud/hud_layer.tscn`): 16:9 card over a 0.6 `background_dark` scrim, gold
+   kicker + DisplayLabel title + rule + one line; fade 0.35 -> hold 3.4 s
+   (zone) / 4.6 s (boss) -> fade 0.6; mouse-transparent; 8 s zone repeat guard;
+   boss once per session. Sources: `ZoneManager.player_entered_zone`,
+   `EventHub.entity_spawned` (WORLD_BOSS metadata) and
+   `hud_integrator._update_boss_visibility` -> `show_boss_for_target`. Two live
+   gaps found and fixed: (a) world entry emits NO zone signal, so the banner
+   asks PlayerManager.local_player + ZoneManager.get_entity_zone on its first
+   frames; (b) the zone event fires behind the boot loading overlay, so
+   fade-in/hold now wait while `BootLoadingLayer/BootLoadingOverlay` or the
+   HUD `LoadingUI` is visible.
+3. **SERVICE INTERIORS.** `UIPanel.set_interior_art(path)` -> `InteriorArt`
+   (card_art, first child of Panel, zero layout height). BankUI + PremiumShopUI
+   = vault, BlacksmithUI = forge, SkillAcademyUI = academy, ShopUI =
+   storekeeper, HousingUI = dwelling.
+4. **LIVE WEB FRAMES** (untracked `artifacts/preview/`): `35_zone_first_live.png`
+   (Haven card on entering the world), `28_zone_probe_a/b.png` (Gloamwood Meadow
+   crossing), `36_zone_dark_highlands.png` (Dark Highlands), `38_shop_storekeeper.png`
+   (Haven card + merchant dialog), `40_shop_storekeeper.png` (ShopUI at the
+   Village Smithy with the storekeeper interior), `30_bank_vault.png` +
+   `33_bank_clean_wide.png` (BankUI with the vault interior). Not caught in
+   this first pass: the boss intro card and the academy / blacksmith / housing
+   / premium interiors -- all four landed live in the follow-up, see
+   `2026-12-22c`. See the report.
+5. **CHECKS.** `test_story_splash` (new, 62 checks) + 12 related UI/panel
+   tests -> 13 passed, 0 failed. Pack 16.93 MB -> 34.50 MB.
+6. **TOOLS.** Built-in image generation used (`belt` installed but not logged
+   in). Blender 4.5.18 LTS installed under
+   `~/.local/share/synmergia-tools/blender/` + private X11/GL libs in
+   `blender_sys/root` (no root here; launcher `~/.local/bin/blender`):
+   `--version` ok, background render session not finished in this sandbox.
+   sculta 0.4.7 tried: `artifacts/art_work/sculta/waystone.sculta` ->
+   `waystone.glb` (38 KB, strict watertight) + 4-view render.
+   Receipt: `labs/reports/T073-SYN-3E35F_STORY_SPLASH_INTERIORS.md`.
+7. **OPEN / NEXT.** Wire inn/gateway interiors when those panels exist; agent
+   handles for the smithy / academy context-menu rows; Blender background smoke
+   outside this sandbox; sculta props (waystone first) in-engine.
+
+## 2026-12-22 -- art lane round 1: concept canon in-repo, card art, menu key art (T072-SYN-3E35F)
+
+Task key: T072-SYN-3E35F (art/graphics/images/models lane; parallel with ux,
+terrain and performance lanes -- no file they own was touched).
+
+1. **THE CONCEPT CANON IS TRACKED NOW.** All 48 Drive sheets (1408x768 /
+   1376x768) live as WebP under `game/data/art/src/concept/` (14 MB) with a
+   `manifest.json` (source id, title, kind, concepts, summary, size) and a
+   README. Titles were read off every sheet; several brief titles were wrong
+   and corrected (06 is "Arboreal", 09 "Ocean & Aquatic", 33-36 creature
+   names, 42-47 key art / interiors).
+2. **ONE GENERATOR CUTS THE ENGINE ART.** `scripts/gen_concept_art.py`
+   (Pillow, deterministic, `--review DIR` writes contact sheets) produces 61
+   files / 2.1 MB: `ui/textures/species/<id>.webp` (600x400, 3 species),
+   `ui/textures/classes/card_<class_id>.webp` (400x268, 18 classes),
+   `ui/textures/classes/<class_id>.png` + display-name alias (128x128, the
+   HUD badge lookup, 36 files), `ui/textures/menus/keyart_{trio,duel,gateway,
+   monument}.webp` (1280 wide). Sheet label/title rectangles are painted out
+   with the sheet's paper tone (`LABEL_MASKS`) so no artifact word leaks in.
+3. **MENUS PAINT KEY ART.** `menu_backdrop.gd` gained `key_art` / `art_veil`
+   / `art_focus` exports and `set_key_art(path, veil, focus)`: cover-fit,
+   `background_dark` veil, the same accent pools and vignette; no art = the
+   old painted wash unchanged. Wiring: main_menu = trio, login = gateway,
+   lobby = monument, character_select = duel (veil 0.55), LoadingUI =
+   gateway (0.30 under its 0.38 navy veil).
+4. **CARDS CARRY ART WITHOUT GROWING.** New `ui/components/card_art.gd`
+   (cover-fit + two-stop palette veil, exports `top_veil`/`foot_veil`/
+   `focus`). Class card: `Art` is the full-bleed background behind the text,
+   so `STRIP_NATURAL_H` 380 / `STRIP_COMPACT_H` 340 are UNCHANGED. An earlier
+   inline 92 px banner made cards 435 px and failed the 484 px viewport
+   (`test_character_select_fit`); background art costs no height. Species
+   card: `Art` is a 128 px top banner with a bottom fade into the card.
+   Missing art hides the node (the a11y fixture ids still get the plain card).
+5. **CHECKS.** `test_character_select_fit`, `test_class_card_a11y`,
+   `test_ui_theme`, `test_ui_buttons`, `test_ui_type_scale`, `test_parse_check`
+   -> **6 passed, 0 failed**. Import exit 0; `--export-pack "Web Default"` ok
+   (11.35 MB -> 16.93 MB: key art 3.2 MB, cards 1.8 MB, portraits 0.46 MB).
+   Live preview frames (untracked `artifacts/preview/`):
+   `02_main_menu_keyart.png`, `03_login_keyart.png`/`04_login_screen.png`,
+   `06_lobby.png`, `08_character_select_species.png`,
+   `09_character_select_classes_human.png` + `09_crop_cards.png` (2x crop).
+   Receipt: `labs/reports/T072-SYN-3E35F_CONCEPT_ART_INGAME.md`.
+6. **OPEN / NEXT.** LoadingUI always uses gateway art (per-destination art is
+   a follow-up). Zone splashes, boss intro, service interiors, Aether-Conduit
+   menu, item-icon sheet (art-direction sec. 9 items 3, 4, 6-10) are still
+   sheet-only. In-world look untouched (placeholder markers, primitive
+   structures; needs Blender, not installed here). Task key note: offline
+   `task_ids.py next` offered T069, but terrain already holds T069-T071 on its
+   branch, so the key moved to T072 with the same nonce.
+
 ## 2026-12-21c -- mycelium, the first consumer (T068-SYN-TYN66)
 
 `srv/mycelium/` is synmergia's consumer of the mycelium vector store through
@@ -11445,9 +11615,9 @@ point of measuring before touching:
 Receipts: parse 1373/0; smoke 19/0; test_entity_autoload 8/0; journey entity
 lines 90 (verbose=1) vs 0 (verbose=0); live world tick 0-1 ms, 60 fps.
 
-## 2026-12-21 -- T069-SYN-WWVAN: terrain boot fix + issue #341 (detail builders wired, near families batched)
+## 2026-12-21 -- T075-SYN-YYZGJ: terrain boot fix + issue #341 (detail builders wired, near families batched)
 
-Task key: T069-SYN-WWVAN
+Task key: T075-SYN-YYZGJ
 
 1. Terrain-lane fix: `ResourceScan.load_dir` now waits on
    `load_threaded_get_status()` and calls `load_threaded_get()` only when the
@@ -11472,7 +11642,7 @@ Task key: T069-SYN-WWVAN
    gate, HUD; no script/shader errors).
 
 Checks: `task_ids.py check` pass; focused terrain/prop test set pass.
-Report: [`labs/reports/T069-SYN-WWVAN_TERRAIN_DETAIL_BATCH.md`](./reports/T069-SYN-WWVAN_TERRAIN_DETAIL_BATCH.md).
+Report: [`labs/reports/T075-SYN-YYZGJ_TERRAIN_DETAIL_BATCH.md`](./reports/T075-SYN-YYZGJ_TERRAIN_DETAIL_BATCH.md).
 
 ## 2026-12-21 -- T070-SYN-4G8X6: live web frames, web boot fix, meadow retune (top-10 win 2)
 
@@ -11547,7 +11717,7 @@ Task key: T071-SYN-2F0H8
    `game/captures/agent/web_t051_boulder_sized.png` (4.27 m boulder towers
    over the hero, collar rocks at its base).
 4. Task keys: our earlier T062-SYN-Q58JA / T063-SYN-D319S renumbered to
-   T069-SYN-WWVAN / T070-SYN-4G8X6 (T062/T063 are cairn's TERRAINSTREAM /
+   T075-SYN-YYZGJ / T070-SYN-4G8X6 (T062/T063 are cairn's TERRAINSTREAM /
    PARSEGATE, T066-T068 are claimed by open PRs).
 
 Checks: `task_ids.py check` pass; `probe_deep_garden` ALL PASS;
@@ -11556,9 +11726,9 @@ Checks: `task_ids.py check` pass; `probe_deep_garden` ALL PASS;
 / `probe_prop_layer` ALL PASS; `probe_terrain_planet` 0 FAIL. Report:
 [`labs/reports/T071-SYN-2F0H8_DEEP_BED_FLOOR_SEAT.md`](./reports/T071-SYN-2F0H8_DEEP_BED_FLOOR_SEAT.md).
 
-## 2026-12-22 -- T072-SYN-MNDW9: worn trails + slow regional tone drift (top-10 win 3), kelp gather door, upright deep-bed strands
+## 2026-12-22 -- T076-SYN-99AS7: worn trails + slow regional tone drift (top-10 win 3), kelp gather door, upright deep-bed strands
 
-Task key: T072-SYN-MNDW9
+Task key: T076-SYN-99AS7
 
 1. Worn trails (top-10 win 3): `TerrainGen.worn_trail_defs` authors three
    packed-earth footpaths as planet-relative direction chords -- plaza ->
@@ -11604,13 +11774,13 @@ Task key: T072-SYN-MNDW9
    from the hill crest. Same-session live notes: the swim current carries the
    body ~0.5 m/s, so the harvest before/after frames were chained inside the
    page within ~10 s of the teleport.
-6. Task key: T072-SYN-MNDW9 (`task_ids.py next --lane SYN --offline`).
+6. Task key: T076-SYN-99AS7 (`task_ids.py next --lane SYN --offline`).
 
 Checks: `task_ids.py check` pass; `test_worn_trails` 26/0 ALL PASS;
 `test_terrain_splat_skin` 115 checks ALL GREEN; `test_prop_ground_agreement`
 ALL PASS (A7-A10); `probe_deep_garden` ALL PASS; `test_sundered_sea_swim`
 59/0; `test_harvest_nodes` 68 checks PASSED. Report:
-[`labs/reports/T072-SYN-MNDW9_WORN_TRAILS_REGIONAL_TONE.md`](./reports/T072-SYN-MNDW9_WORN_TRAILS_REGIONAL_TONE.md).
+[`labs/reports/T076-SYN-99AS7_WORN_TRAILS_REGIONAL_TONE.md`](./reports/T076-SYN-99AS7_WORN_TRAILS_REGIONAL_TONE.md).
 
 Follow-up (same day, report section 7): 7. `test_globe_gates_guards` grew
 `_leg_gather_no_steal` (ready ore node within 8 m of an ankh, NPC, Moon
@@ -11821,9 +11991,67 @@ keys, the OLD loop's 51 as the negative control, values identical to
 `get_value`, an exact prefix filter, and an absent prefix costing no value read.
 Smoke 23/23, the 22 affected service tests green, adapter tests green.
 
-## 2026-12-22 -- T073-SYN-CPQYS: AAA terrain wins 4, 5, 6, 7, 8, 10 and the rest of issue #341
+### The save side, and the dead counter it uncovered
 
-Task key: T073-SYN-CPQYS. Base: origin/staging 7c34fa7e + origin/cairn e636704f
+`DictStore.save_batch(entries)` is the mirror door: every value encoded exactly
+as `set_value` encodes it, ONE `set_many` call. It had to be a new method --
+`set_batch` only stores non-empty Dictionaries and ERASES anything else, which
+is pinned as a negative control in the test (a scalar handed to `set_batch`
+disappears; `save_batch` keeps it).
+
+One real caller: `CoordinatorService._persist_state` wrote FIVE keys per call,
+and that call fires on every shard registration and player presence change --
+3.92 ms -> 0.99 ms (4x). Its `_load_state` now reads the same prefix in two
+trips instead of five.
+
+The save-side survey found the rest already right: market board, zone
+instances and world events are written as ONE aggregate key, and every
+`_persist_*` is a write-or-erase pair on one key. There is no other N-key save.
+
+**The test found a dead reader.** The KV envelope JSON-types every number, so
+`42` written by `set_value` reads back as `42.0` -- and
+`CoordinatorService._load_state` asked `if hlc_data is int:`, which never
+matched, so the HLC logical clock restarted at 0 on every boot. The reader now
+accepts a number and `int()`s it. `test_dict_store_load_all` leg
+`an_int_reads_back_as_a_float` pins the envelope law for both doors so the next
+`is int` reader fails here instead of silently doing nothing.
+
+### The WAL row assembler moves to Rust (mycelium side)
+
+`mycelium/store/wal.py` encoded a `put_many` frame one row at a time in Python:
+key prefix, payload length, the float32 copy, then a CRC32 over the body. That
+loop was the bulk-write bill -- 77 of a 124 ms 5,000-row encode.
+
+`crates/mycelium-core/src/wal.rs` now owns the row assembly, exposed as
+`encode_wal_put` / `encode_wal_put_many_json` and reached through the same
+`MYCELIUM_NATIVE` switch as the codec and scan lanes (auto / off / on / shadow,
+with the Python encoder as fallback AND as the shadow oracle).
+
+The payload JSON did NOT move, and that is the design, not a shortcut. CPython's
+`json.dumps` escaping and float repr are the bytes every existing WAL was
+written with, so a second implementation could only drift. Instead the whole
+batch's payloads go through ONE `json.dumps` (one call instead of one per row)
+and a structural scan in Rust cuts the array back into per-row slices -- byte
+identical by construction. A ragged batch (the frame format allows a different
+width per row, a matrix does not) stays on the Python path rather than being
+refused.
+
+Receipts on this host, 5,000 rows at 32D:
+- `encode_record`: 27.2 ms -> 7.8 ms (3.5x)
+- `MyceliumDB.put_many`: 43.4 ms -> 22.7 ms (1.9x)
+- a 5,000-row `INSERT ... VALUES (...),(...)` through the bridge's HTTP door:
+  172.5 ms -> 157.4 ms (1.10x) -- the SQL parse, payload clone and index work
+  is the rest of that bill, which is the engine lane's, not the log's.
+
+`tests/test_wal_native.py` pins byte equality across every record shape, a
+200-payload randomized corpus (unicode, control characters, big ints, floats,
+nesting, nulls), the ragged fallback, and a shadow run that must fail on a
+drifted frame. Rust unit tests pin the frame layout, the v1/v2 header split, the
+`null` sentinel, and the array splitter's string/nesting handling.
+
+## 2026-12-22 -- T077-SYN-R7BHC: AAA terrain wins 4, 5, 6, 7, 8, 10 and the rest of issue #341
+
+Task key: T077-SYN-R7BHC. Base: origin/staging 7c34fa7e + origin/cairn e636704f
 merged into the branch (PR #344, base `cairn`), so `cairn` is an ancestor of the
 head. Four parallel subagents (ground shader + clipmap, props, landmarks +
 garnish, sky bodies) on non-overlapping files; the lead integrated, tuned from
@@ -11875,11 +12103,11 @@ live noon frames, exported the pack and checked the preview.
     Shore teleport hung the cloud browser page (software WebGL + sea shell) and
     was not viewed; moon/underworld and rock shaders were not viewed live.
 
-Report: [`labs/reports/T073-SYN-CPQYS_AAA_TERRAIN_WINS.md`](./reports/T073-SYN-CPQYS_AAA_TERRAIN_WINS.md).
+Report: [`labs/reports/T077-SYN-R7BHC_AAA_TERRAIN_WINS.md`](./reports/T077-SYN-R7BHC_AAA_TERRAIN_WINS.md).
 
 ## 2026-12-22 -- T074-SYN-1PD1S: live web frames for coast, moon, underworld and night spawn
 
-Task key: T074-SYN-1PD1S. Base: T073-SYN-CPQYS `d360bfbc` on
+Task key: T074-SYN-1PD1S. Base: T077-SYN-R7BHC `d360bfbc` on
 `feat/T050-SYN-SX9SP-terrain-detail-batch` (PR #344, base `cairn`). Live
 frames with the T073 pack showed the shore, moon and underworld changes were
 never seen live; this round captured them with pack `69e60f21` (12,384,888 B,

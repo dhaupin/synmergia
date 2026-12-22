@@ -203,7 +203,7 @@ func detail_kind(bid: int, _rng: RandomNumberGenerator) -> int:
         return -1   # the crater interior is bare regolith (a clean workshop)
 
 
-## -- moon rock + boulder dressing (T073-SYN-CPQYS, top-10 win 10) -------
+## -- moon rock + boulder dressing (T077-SYN-R7BHC, top-10 win 10) -------
 ## The crater rim, five secondary crater rims and the regolith carry rock and
 ## boulder specs through the SAME per-face law the main world uses: PropLayer
 ## buckets provider.rock_specs(face) / boulder_specs(face) into chunks and

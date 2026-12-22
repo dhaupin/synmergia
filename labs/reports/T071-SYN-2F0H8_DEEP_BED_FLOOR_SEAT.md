@@ -124,7 +124,7 @@ to their `BoulderSpec.radius` (the carried-over follow-up from T070).
 
 ## 4. Task keys
 
-- `labs/reports/T062-SYN-Q58JA_*` -> `T069-SYN-WWVAN_TERRAIN_DETAIL_BATCH.md`
+- `labs/reports/T062-SYN-Q58JA_*` -> `T075-SYN-YYZGJ_TERRAIN_DETAIL_BATCH.md`
   and `T063-SYN-D319S_*` -> `T070-SYN-4G8X6_WEB_FRAMES_BOOT_MEADOW.md`:
   base T062/T063 is already used by cairn's merged T062-SYN-TERRAINSTREAM /
   T063-SYN-PARSEGATE and open PRs claim T066-T068. This round is

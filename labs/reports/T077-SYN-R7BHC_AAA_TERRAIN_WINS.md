@@ -1,6 +1,6 @@
-# T073-SYN-CPQYS: AAA terrain wins 4, 5, 6, 7, 8, 10 and the rest of issue #341
+# T077-SYN-R7BHC: AAA terrain wins 4, 5, 6, 7, 8, 10 and the rest of issue #341
 
-Task key: T073-SYN-CPQYS (`python3 scripts/task_ids.py next --offline --lane SYN`).
+Task key: T077-SYN-R7BHC (`python3 scripts/task_ids.py next --offline --lane SYN`).
 
 Base: `origin/staging` 7c34fa7e + `origin/cairn` e636704f merged into the
 branch (PR #344, base `cairn`). Scope: grab latest staging and cairn, make the

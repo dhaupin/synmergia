@@ -1879,7 +1879,7 @@ var pans_monolith: Node3D = null
 ## Round 15: the procedural biome landmarks built at their atlas rows,
 ## keyed by landmark id (e.g. "landmark_biome_badlands_arch").
 var biome_landmarks: Dictionary = {}
-## T073-SYN-CPQYS: the plaza-skirt + shore-tideline garnish receipt from
+## T077-SYN-R7BHC: the plaza-skirt + shore-tideline garnish receipt from
 ## `entities/detail_garnish.gd` ({hub, shore, kinds, ...}); {} until built.
 var world_garnish: Dictionary = {}
 var pans_ferry_vessel: Node3D = null
@@ -1920,13 +1920,13 @@ func _build_biome_landmarks() -> bool:
 		biome_landmarks = BL.place_landmarks(world_root, DS.get_all_landmarks(),
 			planet_radius, TILE_LIFT, ground_h)
 	_dress_biome_landmarks()
-	# T073-SYN-CPQYS (issue #341): the plaza skirt and the shore tideline ride
+	# T077-SYN-R7BHC (issue #341): the plaza skirt and the shore tideline ride
 	# the same wave whether or not the atlas holds any landmark rows.
 	_dress_world_garnish()
 	return true
 
 
-## THE WORLD GARNISH (T073-SYN-CPQYS, issue #341): the rest of the 23
+## THE WORLD GARNISH (T077-SYN-R7BHC, issue #341): the rest of the 23
 ## per-instance detail builders' live caller. `_dress_biome_landmarks` covers
 ## 10 of the 22 detail kinds; `entities/detail_garnish.gd` dresses the spawn
 ## plaza skirt (FLOWER .. ORE, 11 kinds) and the nearest shore tideline

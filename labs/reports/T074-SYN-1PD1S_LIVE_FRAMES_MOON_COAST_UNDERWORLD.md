@@ -3,7 +3,7 @@
 Task key: T074-SYN-1PD1S (`python3 scripts/task_ids.py next --offline --lane SYN`).
 
 Branch `feat/T050-SYN-SX9SP-terrain-detail-batch` (PR #344, base `cairn`), on top
-of T073-SYN-CPQYS `d360bfbc`. Pack: `web/game.pck` 12,384,888 bytes, sha256
+of T077-SYN-R7BHC `d360bfbc`. Pack: `web/game.pck` 12,384,888 bytes, sha256
 `69e60f219f8186fa4bfbb73968e8abb74f34c79970e4e9f0983f58809347fa0e`
 (`web/game.pck.hash`) — the pack the live browser loaded (`v=69e60f219f`).
 Frames are in `game/captures/agent/` (gitignored).

@@ -1,4 +1,4 @@
-// basalt_bank.gdshader -- dark cooled basalt for the Deep Root (T073-SYN-CPQYS,
+// basalt_bank.gdshader -- dark cooled basalt for the Deep Root (T077-SYN-R7BHC,
 // top-10 win 10): the Underglow Lake's bank ring and basin, and the wilds'
 // crags and stalagmites. Triplanar world-space grain gives the stone a damp
 // grey-blue mottled read with a mild gloss; near the lake (`u_lake_pos` +

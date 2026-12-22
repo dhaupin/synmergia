@@ -1,4 +1,4 @@
-## DetailGarnish -- T073-SYN-CPQYS: the live game caller for the rest of the
+## DetailGarnish -- T077-SYN-R7BHC: the live game caller for the rest of the
 ## 23 per-instance detail builders (issue #341).
 ##
 ## T069 gave the per-instance detail law (`PropLayer.place_detail` ->

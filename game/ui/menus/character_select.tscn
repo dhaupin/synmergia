@@ -1,7 +1,8 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://ui/menus/character_select.gd" id="1"]
 [ext_resource type="Script" path="res://ui/menus/menu_backdrop.gd" id="2_backdrop"]
+[ext_resource type="Texture2D" path="res://ui/textures/menus/keyart_duel.webp" id="3_keyart"]
 
 [node name="CharacterSelect" type="Control"]
 layout_mode = 3
@@ -27,6 +28,9 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("2_backdrop")
+art_focus = Vector2(0.5, 0.4)
+art_veil = 0.55
+key_art = ExtResource("3_keyart")
 
 [node name="Title" type="Label" parent="."]
 layout_mode = 1

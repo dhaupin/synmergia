@@ -400,7 +400,7 @@ var _lava_mat: ShaderMaterial = null
 var _bank_mat: ShaderMaterial = null
 var _lake_light: OmniLight3D = null
 var _world_env: Environment = null
-## T073-SYN-CPQYS (top-10 win 10): the Underglow Lake's world seat + heat
+## T077-SYN-R7BHC (top-10 win 10): the Underglow Lake's world seat + heat
 ## reach (the basalt bank shader reads them for the ash line and warm bounce),
 ## and the cached real-rock meshes the crags, stalagmites and banks share.
 var _lake_world: Vector3 = Vector3.ZERO
@@ -718,7 +718,7 @@ func _build_lake_banks(parent: Node3D, seat: Vector3, floor_top: float, ring_r: 
 	parent.add_child(mmi)
 
 
-## A REAL ROCK MESH (T073-SYN-CPQYS, top-10 win 10): the wilds' crags and
+## A REAL ROCK MESH (T077-SYN-R7BHC, top-10 win 10): the wilds' crags and
 ## stalagmites used to be flat PrismMesh cones (placeholder read). This builds
 ## a lumpy ArrayMesh at the requested final size (baked into the vertices, so
 ## the node stays unit-scale like the old prism and PropCollider's AABB stays

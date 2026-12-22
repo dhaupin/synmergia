@@ -1,4 +1,4 @@
-// molten_flow.gdshader -- the Underglow Lake's melt (T073-SYN-CPQYS, top-10
+// molten_flow.gdshader -- the Underglow Lake's melt (T077-SYN-R7BHC, top-10
 // win 10). A spatial shader for the underworld's molten disc: dark cooled
 // basalt crust plates split by glowing orange cracks that drift slowly with
 // TIME, fine hot veins crawling across the plates, and a brighter rim/edge

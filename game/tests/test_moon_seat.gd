@@ -312,7 +312,7 @@ func _leg_moon() -> void:
 		visitor.queue_free()
 
 	# -- M11 airless sky, luminous sun, Earth disc, crater-rim + regolith rocks ----
-	# T073-SYN-CPQYS (top-10 win 10): the moon used to inherit the main world's
+	# T077-SYN-R7BHC (top-10 win 10): the moon used to inherit the main world's
 	# night sky (a green horizon band, no Earth in view) and authored no light.
 	# It now carries its own black star-filled sky, a harsh white sun, an Earth
 	# disc hanging above the landing horizon over the crater, and rock/boulder

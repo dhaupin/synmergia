@@ -69,7 +69,8 @@ const STRIP_COMPACT_MIN_W := 150.0
 const STRIP_COMPACT_DESC_LINES := 3
 ## One height for every compact card. Natural height follows each card's wrapped
 ## text, which left the row of six with uneven tops and bottoms; a shared
-## board height lines every name and every Select button up.
+## board height lines every name and every Select button up. The concept card
+## art is painted BEHIND the text (card_art.gd), so it costs no height.
 const STRIP_COMPACT_H := 340.0
 
 

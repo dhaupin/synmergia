@@ -1,6 +1,6 @@
-# T072-SYN-MNDW9: worn trails + slow regional tone drift (top-10 win 3), kelp gather door
+# T076-SYN-99AS7: worn trails + slow regional tone drift (top-10 win 3), kelp gather door
 
-Task key: T072-SYN-MNDW9
+Task key: T076-SYN-99AS7
 
 Scope: start top-10 win 3 (slow macro colour/tone drift and worn trails) on
 the latest `cairn` (merged `c36b8aa0` into the PR #344 branch, merge commit
@@ -141,7 +141,7 @@ fixed here.
 ## 6. Task keys and checks (first cut)
 
 - Key allocated: `python3 scripts/task_ids.py next --lane SYN --offline` ->
-  T072-SYN-MNDW9; `task_ids.py check` must pass with this row added.
+  T076-SYN-99AS7; `task_ids.py check` must pass with this row added.
 - Checks run: `test_worn_trails` 26 passed ALL GREEN; `test_terrain_splat_skin`
   115 checks ALL GREEN; `test_prop_ground_agreement` ALL PASS (A7-A10,
   0 fails); `probe_deep_garden` ALL PASS; `test_sundered_sea_swim` 59/0

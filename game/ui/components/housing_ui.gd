@@ -86,6 +86,7 @@ func _ready() -> void:
 	super._ready()
 	set_title("Housing")
 	set_panel_size(Vector2(PANEL_W, PANEL_MAX_H))
+	set_interior_art("res://ui/textures/interiors/interior_dwelling.webp")
 	_fit_panel_size.call_deferred()
 	# A canvas that changes size (a rotated phone, a resized browser, a test that
 	# sets the window) must re-centre and re-cap the board; otherwise it keeps a

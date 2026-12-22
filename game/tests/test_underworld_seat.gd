@@ -362,7 +362,7 @@ func _leg_underworld() -> void:
 		visitor.queue_free()
 
 	# -- U11 molten shader, basalt banks, lake glow and real rock meshes (T073) --
-	# T073-SYN-CPQYS (top-10 win 10): the wilds' crags and stalagmites were flat
+	# T077-SYN-R7BHC (top-10 win 10): the wilds' crags and stalagmites were flat
 	# PrismMesh cones and the Underglow Lake was a flat orange StandardMaterial
 	# disc ringed by bare boxes. Now the melt is a flowing molten shader with a
 	# rim glow, the banks are dark basalt (shader + a LakeBanks rock batch + the

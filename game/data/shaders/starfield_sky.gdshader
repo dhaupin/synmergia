@@ -1,4 +1,4 @@
-// starfield_sky.gdshader -- the moon's airless firmament (T073-SYN-CPQYS,
+// starfield_sky.gdshader -- the moon's airless firmament (T077-SYN-R7BHC,
 // top-10 win 10). A sky shader (shader_type sky) for the moon's Environment:
 // near-black space with two layers of hard pin-sharp stars, a faint galactic
 // dust band and a small hard solar disc along the sun light. No gradient, no

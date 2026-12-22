@@ -355,7 +355,7 @@ func _init() -> void:
 	_check("clipmap binds the planet radius for the chord distance (20000 m)",
 		mat != null and mat.get_shader_parameter("u_planet_radius") != null
 			and is_equal_approx(float(mat.get_shader_parameter("u_planet_radius")), 20000.0))
-	# TOP-10 WINS 4, 5a, 8 (T073-SYN-CPQYS): aerial haze, drifting cloud
+	# TOP-10 WINS 4, 5a, 8 (T077-SYN-R7BHC): aerial haze, drifting cloud
 	# shadows, the biome-edge blend and the shore / water-edge block.
 	_check("shader: aerial perspective fades far ground toward a horizon haze (u_haze / u_haze_color / start + full distance)",
 		shader_src.contains("uniform float u_haze : hint_range(0.0, 1.0) = 0.55;")

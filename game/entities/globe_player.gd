@@ -2425,6 +2425,12 @@ func _show_target_context_menu(info) -> void:
 ## The world-facing legs resolve their own service/panel; the social
 ## player-menu legs (whisper/party/guild/friend/report/follow/inspect) reuse
 ## the HUD integrator's one handler so the menu vocabulary never forks.
+## Public door for a context-menu pick built outside the body (the HUD
+## TargetFrame's right-click ActionMenu). One implementation: the fan-out
+## below.
+func handle_context_action(action_id: String, target_id: String) -> void:
+	_on_context_action(action_id, target_id)
+
 func _on_context_action(action_id: String, target_id: String) -> void:
 	match action_id:
 		"talk":

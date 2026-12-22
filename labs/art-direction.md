@@ -423,6 +423,21 @@ Zone splash set (all six canon; world map + zone-entry splashes):
 
 ### 9. Engine-facing next steps (from Round 2-4 art)
 
+> **Status 2026-12-22 (T072-SYN-3E35F).** The 48-sheet set is tracked in-repo
+> at `game/data/art/src/concept/` (`manifest.json`), and
+> `scripts/gen_concept_art.py` cuts the engine art from it. Landed: items
+> 1 (species cards), 2 (class cards + 128 px class portraits for HUD/party/
+> target frames) and 5 (loading/menu key art: trio, duel, gateway, monument
+> on the title, login, lobby, character-select and loading backdrops).
+> Still sheet-only: items 3, 4, 6, 7, 8, 9, 10.
+>
+> **Status 2026-12-22b (T073-SYN-3E35F).** Items 3 (service interiors: 6
+> panels wired, inn + gateway cut), 4 (world-boss intro splash, 5 bosses) and
+> the zone-entry half of 9 (all 19 zones) landed: `SplashBanner` on the HUD
+> layer and `UIPanel.set_interior_art`, cut by `scripts/gen_story_art.py` from
+> `game/data/art/src/generated/` (28 generated stills + 3 canon sheet crops).
+> Still open: items 6, 7, 8, 10 and the world-map half of 9.
+
 When wiring art into the game, these are the first touchpoints:
 
 1. Species-select card art <- Human species sheet + trio lineup

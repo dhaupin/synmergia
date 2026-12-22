@@ -48,7 +48,7 @@ var _return_gate: Node3D = null
 var _parent_sky: Node3D = null
 var _visitors: Dictionary = {}
 
-## AIRLESS SKY, SUN AND EARTHRISE (T073-SYN-CPQYS, top-10 win 10): the moon
+## AIRLESS SKY, SUN AND EARTHRISE (T077-SYN-R7BHC, top-10 win 10): the moon
 ## has no atmosphere, so it carries its own black star-filled sky, a thin cool
 ## ambient fill and one harsh white sun -- and Earth rises over the crater rim
 ## from the landing flat (ParentSky's locked-meridian vector hangs below the
@@ -364,7 +364,7 @@ func _build_landing_gate() -> void:
 
 
 ## Earthrise: home hangs over the locked meridian (S16.4 entity).
-## T073-SYN-CPQYS: the registry's locked-moon vector is (-1, 0, 0) on the
+## T077-SYN-R7BHC: the registry's locked-moon vector is (-1, 0, 0) on the
 ## equator plane, and the landing sits 22.5 deg off the pole -- so the disc hung
 ## BELOW the landing horizon and no visitor ever saw Earth. The sky frame is
 ## turned so Earth rises over the crater rim (EARTH_ELEV_DEG above the local

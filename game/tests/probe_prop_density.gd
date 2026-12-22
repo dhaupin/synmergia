@@ -196,7 +196,7 @@ func _run() -> void:
 	_check("the biome landmarks are dressed through place_detail",
 		dress_root != null and dressed > 0 and drawn_dress >= dressed,
 		"nodes=%d drawn=%d" % [dressed, drawn_dress])
-	# ISSUE #341, T073-SYN-CPQYS: ALL 22 detail kinds run live -- biome landmark
+	# ISSUE #341, T077-SYN-R7BHC: ALL 22 detail kinds run live -- biome landmark
 	# sprigs + the plaza skirt (`PlazaSkirt`) + the shore tideline
 	# (`ShoreTideline`), every one placed through PropLayer.place_detail and
 	# tagged with a "dress_kind" meta on the placed node.
