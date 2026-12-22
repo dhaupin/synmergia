@@ -17,8 +17,8 @@
 ##
 ## The node is mouse-transparent (a card must never eat a click) and never
 ## opens a panel, so the HUD's input and focus laws are unchanged.
-class_name SplashBanner
 extends Control
+class_name SplashBanner
 
 const UIStyles = preload("res://ui/components/ui_styles.gd")
 const CardArtScript = preload("res://ui/components/card_art.gd")
