@@ -56,6 +56,11 @@ var _visitors: Dictionary = {}
 const STARFIELD_SHADER: String = "res://data/shaders/starfield_sky.gdshader"
 ## How high Earth hangs over the landing horizon (deg), toward the crater rim.
 const EARTH_ELEV_DEG: float = 31.0
+## Earth disc distance from the moon's centre (m). ParentSky's 8000 m default
+## sits beyond the 4000 m third-person camera far plane, so the disc never
+## rendered live; 4200 m keeps the whole limb (~3000 m from the landing eye)
+## in front of the far plane at the authored angular size.
+const EARTH_SKY_DISTANCE: float = 4200.0
 var _moon_env: Environment = null
 var _moon_sun: DirectionalLight3D = null
 var _earth_dir: Vector3 = Vector3.ZERO
@@ -207,6 +212,17 @@ func _build_moon_sky() -> void:
 	wenv.environment = e
 	add_child(wenv)
 	_moon_env = e
+	# THE ENVIRONMENT SLOT (T074 live frame): GlobeWorld's own WorldEnvironment
+	# is already registered when the moon is conjured, and a WorldEnvironment
+	# that enters later does NOT take the World3D's slot -- the live moon kept
+	# the main world's dusk sky and sun (blue gradient, no stars) even though
+	# this one was in the tree. Push it onto the World3D explicitly; the
+	# WorldEnvironment's own exit restores the main environment when the moon
+	# folds back into derivation.
+	var w3: World3D = get_world_3d()
+	if w3 != null and w3.environment != e:
+		w3.environment = e
+	GameLog.info("GlobeMoon: airless sky pushed onto the World3D (was %s)" % str(w3 != null and w3.environment == e))
 
 
 ## The moon's star sky: the airless starfield shader on a cached Sky resource
@@ -360,6 +376,12 @@ func _build_earthrise() -> void:
 		return
 	_parent_sky = sky_script.new()
 	_parent_sky.set("world_id", WORLD_ID)
+	# THE THIRD-PERSON CAMERA'S FAR PLANE IS 4000 m (globe_world camera rig),
+	# so ParentSky's default 8000 m disc was clipped in every live frame. Seat
+	# it at EARTH_SKY_DISTANCE: the 26-36 deg disc stays inside the far plane
+	# (its limb reads ~3000 m from the landing eye) and its angular size from
+	# the landing flat is set by the same formula (radius = dist * tan(ang)).
+	_parent_sky.set("sky_distance", EARTH_SKY_DISTANCE)
 	add_child(_parent_sky)
 	_orient_earthrise()
 

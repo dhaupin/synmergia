@@ -11876,3 +11876,49 @@ live noon frames, exported the pack and checked the preview.
     was not viewed; moon/underworld and rock shaders were not viewed live.
 
 Report: [`labs/reports/T073-SYN-CPQYS_AAA_TERRAIN_WINS.md`](./reports/T073-SYN-CPQYS_AAA_TERRAIN_WINS.md).
+
+## 2026-12-22 -- T074-SYN-1PD1S: live web frames for coast, moon, underworld and night spawn
+
+Task key: T074-SYN-1PD1S. Base: T073-SYN-CPQYS `d360bfbc` on
+`feat/T050-SYN-SX9SP-terrain-detail-batch` (PR #344, base `cairn`). Live
+frames with the T073 pack showed the shore, moon and underworld changes were
+never seen live; this round captured them with pack `69e60f21` (12,384,888 B,
+sha256 `69e60f219f8186fa4bfbb73968e8abb74f34c79970e4e9f0983f58809347fa0e`)
+and fixed what was off.
+
+1. **Moon sky** (`globe_moon.gd`): `_build_moon_sky()` pushes its environment
+   onto `get_world_3d().environment` (a later WorldEnvironment never took the
+   slot; the live moon kept the main world's dusk sky and sun).
+2. **Earth disc** (`globe_moon.gd`): `EARTH_SKY_DISTANCE = 4200.0` on
+   ParentSky (its 8000 m default sat beyond the 4000 m camera far plane, so
+   the disc never rendered). `test_moon_seat` M11c re-pinned + limb < 4000 m,
+   new M11e: moon env owns the World3D slot.
+3. **Home world from another globe** (`globe_world.gd`):
+   `_update_room_scope_visibility()` hides `world_root` and the player's
+   `SkySun`/`SkyMoon`/`SkySigns` while `_is_player_away()` (the main sea
+   shell showed as a giant cyan wall in the moon sky); the away path no longer
+   touches `clipmap.terrain_on` (`_room_stopped_terrain` keeps it to rooms).
+4. **Underworld sky** (`globe_underworld.gd`): `_build_deep_light()` names
+   and pushes its environment (`UnderworldEnvironment`) onto the World3D.
+5. **Seen live** (cloud browser, pack 69e60f219f): night spawn
+   (`web_t074_spawn_night_boot.png`, `_boot_down.png`,
+   `web_t074_spawn_night_final.png`) - stars, gate, teal meadow, flowers; the
+   packed-earth hub + trail at the feet is dark at night with a bright grass
+   rim but is NOT a puddle (hub_m 2.0-6.6 m within 6 m of spawn, puddle_far 0).
+   Coast (`web_t074_coast_dusk_a/b.png`): sea, foam crest, wet sand, pool,
+   rocks, reeds. Moon (`web_t074_m2_earth_a.png`, `m2_-900.png`, `m2_-600.png`):
+   full Earth disc on black starfield, white regolith to a clean rim horizon.
+   Underworld (`web_t074_under_arrive.png`, `under_y180.png`, `under_y270.png`,
+   `lake_p900.png`, `lake_p500.png`): haze sky and fog, Root Camp, gates,
+   spires, crystals, glowing lava lake, basalt bank and LakeBanks domes.
+   Return home after a fresh visit renders terrain (`web_t074_home_return2.png`).
+6. **Off / not viewed**: the moon crater rim `go_to` spot gives a white-out
+   field in every yaw (`web_t074_rim_fresh_a..e.png`) so the rim/regolith
+   boulders were not seen live; an earlier long session lost the home terrain
+   after the return for several minutes (not reproduced on a fresh visit);
+   lava surface blows out to flat yellow; the shallow band edge at the coast is
+   a little blocky; the minimap zone on the moon reads Gloamwood Meadow.
+7. **Checks**: `test_moon_seat` 23/0, `test_underworld_seat` 25/0,
+   `test_visitor_walk` 20/0, `test_globe_gates_guards` 56/0.
+
+Report: [`labs/reports/T074-SYN-1PD1S_LIVE_FRAMES_MOON_COAST_UNDERWORLD.md`](./reports/T074-SYN-1PD1S_LIVE_FRAMES_MOON_COAST_UNDERWORLD.md).

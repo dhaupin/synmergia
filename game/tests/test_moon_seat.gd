@@ -344,13 +344,24 @@ func _leg_moon() -> void:
 	var e_elev: float = rad_to_deg(acos(clampf(edir.dot(ldir_m), -1.0, 1.0)))
 	var emat: ShaderMaterial = edisc.mesh.material as ShaderMaterial if edisc != null and edisc.mesh != null else null
 	var esun: Variant = emat.get_shader_parameter("sun_dir") if emat != null else null
+	# The disc must sit INSIDE the third-person camera's 4000 m far plane at its
+	# limb, or it clips away in every live frame (T074: 8000 m never rendered).
+	var disc_r: float = float((edisc.mesh as SphereMesh).radius) if edisc != null and edisc.mesh != null else 0.0
+	var eye: Vector3 = ldir_m * (float(moon.get("planet_radius")) + 3.0) + center
+	var eye_d: float = eye.distance_to(edisc.global_position) if edisc != null else 0.0
+	var limb_d: float = sqrt(maxf(eye_d * eye_d - disc_r * disc_r, 0.0))
 	_check("M11c Earth disc hangs visible above the landing horizon (toward the crater), day side lit",
 		edisc != null and edisc.visible and e_elev > 20.0 and e_elev < 45.0
-			and absf((edisc.global_position - center).length() - 8000.0) < 2.0
+			and absf((edisc.global_position - center).length() - 4200.0) < 2.0
+			and limb_d < 4000.0
 			and esun is Vector3 and (esun as Vector3).dot(-edir) > 0.2,
-		"elevation %.1f deg over the landing horizon, radius %.0f m, sun dot %.2f" % [
+		"elevation %.1f deg over the landing horizon, radius %.0f m, limb %.0f m, sun dot %.2f" % [
 			e_elev, (edisc.global_position - center).length() if edisc != null else 0.0,
-			(esun as Vector3).dot(-edir) if esun is Vector3 else -1.0])
+			limb_d, (esun as Vector3).dot(-edir) if esun is Vector3 else -1.0])
+	var w3m: World3D = moon.get_world_3d() if moon.is_inside_tree() else null
+	_check("M11e the moon's airless environment owns the World3D slot (not the main world's sky)",
+		w3m != null and w3m.environment == env,
+		"world3d env is the moon's=%s" % str(w3m != null and w3m.environment == env))
 	var rock_total: int = 0
 	var boulder_total: int = 0
 	var rim_total: int = 0

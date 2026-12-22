@@ -373,9 +373,18 @@ func _build_deep_light() -> void:
 	e.fog_light_color = Color(0.35, 0.2, 0.14)
 	e.fog_density = weather_mist(0.0)
 	e.fog_sky_affect = 0.0
+	env.name = "UnderworldEnvironment"
 	add_child(env)
 	env.environment = e
 	_world_env = e
+	# THE ENVIRONMENT SLOT (T074 live frame, the moon lesson): a
+	# WorldEnvironment that enters after GlobeWorld's own does NOT take the
+	# World3D's slot, so the Deep Root kept the main world's daylight sky,
+	# ambient and fog. Push it explicitly; the node's own exit restores the
+	# main environment when the Deep Root folds back into derivation.
+	var w3: World3D = get_world_3d()
+	if w3 != null and w3.environment != e:
+		w3.environment = e
 
 
 ## The Deep Root camp (S15.3): a strata-lit shelf with a hearth, the

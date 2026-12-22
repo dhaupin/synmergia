@@ -810,6 +810,11 @@ func _arm_prop_prefetch() -> void:
 ## the local body stands in a room the globe and everything on it are not
 ## there to draw; leaving the room puts the world back.
 var _room_hid_world: bool = false
+## True while the room law has switched the clipmap's terrain off.
+var _room_stopped_terrain: bool = false
+## True while the visitor's own sky billboards (children of the player) are
+## hidden because the local player renders under another world's root.
+var _away_hid_sky: bool = false
 
 ## The zone door, resolved ONCE. `_update_room_scope_visibility` runs every
 ## physics frame, and a per-frame `get_node_or_null("/root/ZoneManager")` is a
@@ -823,24 +828,49 @@ func _zone_manager() -> Node:
 
 
 func _update_room_scope_visibility() -> void:
+	# THE VISITOR'S SKY (T074 live frame): the sun disc + halo, the moon
+	# billboard and the Concord signs are children of the PLAYER (the
+	# celestial frame), so they rode the visitor into the moon's conjured
+	# world: the main sun's glare and billboards hung in the airless black
+	# sky. Hide them while the visitor is away; receive_visitor brings the
+	# planet home and the next tick shows them again.
+	var away: bool = _is_player_away()
+	if away != _away_hid_sky:
+		_away_hid_sky = away
+		if player != null and is_instance_valid(player):
+			for nm in ["SkySun", "SkyMoon", "SkySigns"]:
+				var sky: Variant = player.get_node_or_null(nm)
+				if sky is Node3D:
+					(sky as Node3D).visible = not away
 	if world_root == null:
 		return
 	var in_room: bool = false
 	var zm = _zone_manager()
-	if player != null and is_instance_valid(player) and ("entity_id" in player) \
+	if not away and player != null and is_instance_valid(player) and ("entity_id" in player) \
 			and zm != null and zm.has_method("is_body_in_room"):
 		in_room = bool(zm.is_body_in_room(player))
-	if in_room == _room_hid_world:
-		return
-	_room_hid_world = in_room
-	world_root.visible = not in_room
+	# THE HOME WORLD IS NOT DRAWN FROM ANOTHER GLOBE (T074 live frame): the
+	# main sea shell (a 20 km sphere at the home planet's centre) passes a few
+	# hundred metres outside the moon and the Deep Root camp, so a visitor
+	# there saw a giant pale-cyan ocean wall with a sun glint around the
+	# conjured world. Hide the whole home root while away (the conjured world
+	# hangs off the scene, not this root); it returns with the visitor.
+	var hide_world: bool = in_room or away
+	if hide_world != _room_hid_world:
+		_room_hid_world = hide_world
+		world_root.visible = not hide_world
 	# The globe's clipmap and props keep streaming behind a hidden root unless
 	# the terrain is switched off too: the room then pays the open world's
 	# chunk build and prop memory for pixels nobody sees (the live room's
 	# 7+ GB). terrain_on also turns the walk surface off, which is correct in a
 	# room -- its floor is the room's own slab.
-	if clipmap != null and "terrain_on" in clipmap:
-		clipmap.terrain_on = not in_room
+	# (Only a room turns the terrain off: the away case already stands the
+	# streaming down and its clipmap must still be whole when the visitor
+	# comes home.)
+	if in_room != _room_stopped_terrain:
+		_room_stopped_terrain = in_room
+		if clipmap != null and "terrain_on" in clipmap:
+			clipmap.terrain_on = not in_room
 
 
 func _physics_process(delta: float) -> void:
@@ -852,6 +882,8 @@ func _physics_process(delta: float) -> void:
 	# the whole main world around the moon or the Deep Root. Stand down
 	# until receive_visitor brings the body home.
 	if _is_player_away():
+		# Hide the home world and the player's sky billboards while away.
+		_update_room_scope_visibility()
 		return
 	_update_room_scope_visibility()
 	# Pad first: the player's move_and_slide this frame must find
