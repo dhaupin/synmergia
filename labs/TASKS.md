@@ -18,6 +18,27 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-22d -- painted icon pack workflow: flat placeholders -> Gemini-style icons (T073-SYN-3E35F)
+
+1. **THE COUNT.** The unpainted set is 67 flat 32 px placeholders (not 53):
+   all 25 achievements, all 11 furnishings, 16 items, 12 quests, `enemies/slime`,
+   `events/xp_weekend`, `vehicles/ferry` (found by colour count: < 100 opaque
+   colours = flat; Gemini icons carry 289-4000+).
+2. **WORKFLOW.** `scripts/icon_art.py` (`SPECS` = 67 ids, titles, visual
+   subjects, target sizes 64 px / ferry 96 px) + `labs/prompts/icon_art_workflow.md`:
+   style sheet from six Gemini icons (`--style-sheet`), one 1024 px render per
+   icon on flat pure white with the sheet as `image_url`, `--import` (512 px
+   WebP q90 + manifest under `game/data/art/src/icons/`), `--cut` (border flood
+   fill + rim alpha matte, un-mix white, premultiplied resize, 90 % fill, RGBA
+   PNG), `--review`, `--check` (flat / size gate).
+3. **STATUS.** 56 of 67 painted and cut today; 11 quest icons wait on the
+   workspace image tool rate limit ("very busy / limit reached"); 1 regen
+   queued (`items/breather_reed` rendered axe-like; subject sharpened).
+4. **CHECKS.** `godot --headless --path game --import` exit 0; `test_icon_paths`
+   and `test_parse_check` PASS (all 56 new PNGs import, carry ink, resolve).
+   `icon_art.py --check` lists the 11 flat quests. Contact sheet:
+   `artifacts/art_work/icons/pack_sheet.png` (untracked).
+
 ## 2026-12-22c -- art lane round 2 follow-up: cairn merged, icons audited, live boss card + interiors (T073-SYN-3E35F)
 
 1. **BRANCH.** Latest `cairn` merged (no conflicts). Icon audit: every Gemini
