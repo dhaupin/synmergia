@@ -1,0 +1,74 @@
+{
+  "rows": 2000,
+  "repeats": 3,
+  "statement_mix": [
+    "upsert",
+    "batch_200",
+    "get_many_20",
+    "delete_many_20",
+    "insert_many_500",
+    "snapshot_200kb"
+  ],
+  "pg_bridge_sqlite": {
+    "upsert": {
+      "ms": 1271.82,
+      "per_s": 1572.5
+    },
+    "batch_200": {
+      "ms": 17.7,
+      "per_s": 112984.6
+    },
+    "get_many_20": {
+      "ms": 72.32,
+      "per_s": 27654.1
+    },
+    "delete_many_20": {
+      "ms": 64.84,
+      "per_s": 30845.0
+    },
+    "insert_many_500": {
+      "ms": 2.85,
+      "per_s": 175146.7
+    },
+    "snapshot_200kb": {
+      "ms": 1.62,
+      "per_s": 616.3
+    },
+    "snapshot_bytes": 123794
+  },
+  "mycelium_bridge": {
+    "upsert": {
+      "ms": 1750.52,
+      "per_s": 1142.5
+    },
+    "batch_200": {
+      "ms": 111.41,
+      "per_s": 17952.3
+    },
+    "get_many_20": {
+      "ms": 102.27,
+      "per_s": 19556.9
+    },
+    "delete_many_20": {
+      "ms": 126.53,
+      "per_s": 15806.7
+    },
+    "insert_many_500": {
+      "ms": 17.55,
+      "per_s": 28496.5
+    },
+    "snapshot_200kb": {
+      "ms": 2.36,
+      "per_s": 423.7
+    },
+    "snapshot_bytes": 123794
+  },
+  "ratio_per_s_mycelium_over_sqlite": {
+    "upsert": 0.73,
+    "batch_200": 0.16,
+    "get_many_20": 0.71,
+    "delete_many_20": 0.51,
+    "insert_many_500": 0.16,
+    "snapshot_200kb": 0.69
+  }
+}

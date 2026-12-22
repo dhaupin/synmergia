@@ -1,0 +1,93 @@
+# mycelium-bridge -- the pg-bridge wire, answered by mycelium
+
+`pg-bridge` is the sidecar that turns the game's HTTP persistence calls into SQL.
+It ships two engines behind ONE wire (`/query`, `/execute`, `/tx/*`,
+`/insert_many`, `/batch`, `/health`): SQLite for dev, Postgres for prod. This
+sidecar adds a third: **mycelium's SQL arm**.
+
+Nothing in the game changes. `game/adapters/persistence/postgres_store.gd` speaks
+the wire; `main.py` hands `MyceliumBackend` to pg-bridge's own `make_handler`, so
+both sidecars answer the same protocol from the same code.
+
+```bash
+MYCELIUM_SRC=/path/to/mycelium \
+MYCELIUM_DATA=/var/lib/synmyc \
+MYCELIUM_BRIDGE_PORT=3790 \
+python3 srv/mycelium-bridge/main.py
+
+# then, for the game:
+STORAGE_BACKEND=postgres PG_BRIDGE_URL=http://127.0.0.1:3790
+```
+
+`MYCELIUM_FSYNC=1` fsyncs every WAL append. `MYCELIUM_FLUSH=commit` writes a
+snapshot per commit (see "What the bench found" -- it is off by default).
+
+## What the game actually asks for
+
+The persistence arm is a **key -> JSON** store over SQL, not a relational
+schema: `PostgresStore` maps every store name onto one table.
+
+```sql
+CREATE TABLE IF NOT EXISTS kv (
+    key VARCHAR(255) PRIMARY KEY, value TEXT NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+INSERT INTO kv (key, value) VALUES ($1, $2)
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;
+SELECT key, value FROM kv WHERE key IN ($1, ...);
+DELETE FROM kv WHERE key IN ($1, ...);
+```
+
+plus `shard_snapshots` (one row per shard, a state tree) and
+`schema_migrations`. The typed tables in `game/adapters/migrations/`
+(`accounts`, `characters`, `inventories`) are the locked P0 schema; no GDScript
+issues SQL against them yet.
+
+## Two divergences, both deliberate
+
+- **A table needs a PRIMARY KEY.** mycelium's SQL arm keys every table onto a
+  store, so a keyless `CREATE TABLE` has nowhere to put its identity. SQLite
+  invents a `rowid`; the bridge refuses by name instead. Every table in
+  `game/adapters/migrations/` declares one.
+- **No `%`-escaping.** pg-bridge's Postgres backend escapes `%` for psycopg;
+  mycelium takes parameters structurally, so there is nothing to escape.
+
+## What the bench found
+
+`bench_bridge.py` drives both sidecars over the same HTTP wire with the
+statement mix above (`labs/data/mycelium_bridge_bench.json`, 2,000 rows, median
+of 3). Against pg-bridge's **in-memory SQLite**:
+
+| leg | pg-bridge sqlite | mycelium-bridge | ratio |
+|---|---|---|---|
+| upsert (single `/execute`) | 1,539/s | 1,143/s | 0.73 |
+| batch of 200 upserts | 119,508/s | 17,952/s | 0.16 |
+| get_many (20 keys) | 28,523/s | 19,557/s | 0.71 |
+| delete_many (20 keys) | 31,052/s | 15,807/s | 0.51 |
+| insert_many (500 rows) | 227,005/s | 28,497/s | 0.16 |
+| snapshot (124 KB state tree) | 640/s | 424/s | 0.69 |
+
+So: **functionally a drop-in, not yet a performance win through the SQL arm.**
+The gap is the executor's per-statement path (parse, payload index, WAL encode),
+not the wire and not the store -- mycelium's *native* KV arm is two orders of
+magnitude faster than this. Two costs were the bridge's own and are fixed:
+
+- a snapshot (`db.flush()`, a whole-store write) on every commit cost the batch
+  leg **1.4x** for no durability gain -- a commit already appended to the WAL;
+- a second, uncached `parse()` per statement (57 us of a 120 us batched
+  statement) cost another **2.3x** -- the engine keeps its own parse cache, the
+  router did not. Together the two bridge-side costs were 3.2x on that leg.
+
+The fair production comparison is against Postgres, not in-memory SQLite; that
+needs a Postgres in the loop, which this sandbox does not have.
+
+## Tests
+
+```bash
+MYCELIUM_SRC=/path/to/mycelium python3 -m pytest srv/mycelium-bridge -q
+```
+
+`test_mycelium_bridge.py` runs pg-bridge's own handler over `MyceliumBackend`
+and walks the wire legs the SQLite backend already passes, plus the consumer's
+own statements, a transaction across two tables, a restart that must keep its
+data, and the keyless refusal. `.github/workflows/sidecars-ci.yml` runs both
+sidecar suites.

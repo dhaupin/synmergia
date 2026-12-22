@@ -174,3 +174,43 @@ modes:
 tampered checkpoint being refused. The state shape is a player's real one
 (position, gold, inventory), and the handler is the same one the replay uses,
 so "the save restores" and "the save replays" are the same proof.
+
+## Which storage does the game actually use, and can mycelium take it? (2026-12-21)
+
+Asked directly, so answered from the code:
+
+- **Default: memory.** `BackendFactory.boot_defaults` reads `STORAGE_BACKEND`
+  and falls back to `"memory"`; a named set of stores (`DURABLE_STORES`) is
+  backed by `durable_store.gd`, a JSON snapshot on `user://`. That is what the
+  web client and a bare native run use.
+- **SQLite: the dev shape of the SQL arm, not a backend the game names.**
+  `srv/pg-bridge` defaults to `PG_BACKEND=sqlite` and is `:memory:` in tests.
+- **Postgres: the mesh/prod shape.** `docker-compose`'s `mesh` profile sets
+  `STORAGE_BACKEND=postgres`, `PG_BACKEND=postgres`, `CACHE_BACKEND=redis`.
+  The game never talks to Postgres directly -- it speaks HTTP to `pg-bridge`.
+- **Redis** is the cache arm (`redis-bridge`), separate from this lane.
+
+So the question "postgres or sqlite" is really "which engine sits behind
+`pg-bridge`", and the game's SQL traffic is **key -> JSON over one table**
+(`kv`), plus `shard_snapshots` and `schema_migrations`. The typed tables in
+`game/adapters/migrations/` are the locked P0 schema and no GDScript queries
+them yet.
+
+**Can mycelium replace that arm?** Functionally, yes -- `srv/mycelium-bridge`
+answers pg-bridge's exact wire over mycelium's SQL arm, and
+`test_mycelium_bridge.py` (17 legs) walks the same contract the SQLite backend
+passes, including the consumer's real DDL and statements, a transaction across
+two tables, and a restart that keeps its data. That needed one engine fix: the
+parser refused `DEFAULT NOW()` (`only literal DEFAULT values are supported`),
+which made `V20260909_001__init_kv.sql` unappliable; a temporal default is now
+evaluated per row (mycelium #214).
+
+**Is it faster?** Not yet, through the SQL arm. Against in-memory SQLite the
+bridge lands at 0.16-0.73x per leg (`labs/data/mycelium_bridge_bench.json`);
+the cost is the executor's per-statement path, not the wire or the store. The
+native KV arm is where mycelium's numbers are -- so the honest paths are (a)
+teach the SQL arm the two hot shapes (upsert-by-key, IN-select) instead of
+routing them through the generic executor, or (b) move the consumer's KV
+surface onto mycelium's KV door directly, which is what this directory's
+`client.py` already does for world saves. See `srv/mycelium-bridge/README.md`
+for the table and the two bridge-side costs already fixed.
