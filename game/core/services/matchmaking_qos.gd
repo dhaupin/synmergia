@@ -326,16 +326,16 @@ func _load_state() -> void:
 	_player_packet_loss = {}
 	_player_jitter = {}
 	_latency_history = {}
-	for key in store.all_keys():
-		if key.begins_with(_kv_prefix):
-			var player_id = key.substr(_kv_prefix.length())
-			var data: Dictionary = store.get_kv(key)
-			if not data.is_empty():
-				_player_latency[player_id] = int(data.get("latency", 0))
-				_player_quality[player_id] = data.get("quality", 0)
-				_player_packet_loss[player_id] = float(data.get("packet_loss", 0.0))
-				_player_jitter[player_id] = int(data.get("jitter", 0))
-				_latency_history[player_id] = data.get("history", [])
+	var loaded: Dictionary = store.load_prefix(_kv_prefix)
+	for key in loaded:
+		var player_id = key.substr(_kv_prefix.length())
+		var data: Dictionary = loaded.get(key, {})
+		if not data.is_empty():
+			_player_latency[player_id] = int(data.get("latency", 0))
+			_player_quality[player_id] = data.get("quality", 0)
+			_player_packet_loss[player_id] = float(data.get("packet_loss", 0.0))
+			_player_jitter[player_id] = int(data.get("jitter", 0))
+			_latency_history[player_id] = data.get("history", [])
 
 func _persist_player_qos(player_id: String) -> void:
 	var store := DictStore.new()

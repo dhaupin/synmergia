@@ -11594,3 +11594,44 @@ sidecars. The engine is no longer the story for single statements; batching is
 (`/batch` is 16x the single-statement door, and `DictStore.set_many` already
 uses it). Writes remain the store's per-row WAL encode, which is the Rust lane's
 job.
+
+## Session 2026-12-21 (mycelium lane, part 3) - the load loops stop paying per key
+
+Task key: `T069-SYN-96MXM`.
+
+**The next lever was batching, and it was 23 loops.** Every service that keeps a
+ledger loaded it with
+
+```gdscript
+for key in store.all_keys():
+        x[id] = store.get_value(key)
+```
+
+one HTTP round trip per entry. On the mycelium bridge a round trip is ~0.75 ms
+of the ~0.9 ms a statement costs, so a 300-entry ledger was a 300-trip boot
+bill. `DictStore.load_prefix(prefix)` is now the door: the key list and then
+ONE batched read, two trips whatever the size, values decoded exactly as
+`get_value` decodes them.
+
+Measured through the real bridge (300 keys, `bench` on the wire):
+
+| load | time | rate |
+|---|---|---|
+| `all_keys()` + N x `get_many([k])` (old) | **186.2 ms** | 1,611 entries/s |
+| `all_keys()` + 1 x `get_many(keys)` (new) | **3.8 ms** | 78,148 entries/s |
+
+49x on that leg, and the gap grows with the ledger (old is O(N) trips, new is
+O(1)).
+
+Converted (all in one mechanical pass, each site's prefix preserved):
+account_rollup, auto_response, achievements, player_lock, same_account_transfer,
+skill_academy, vendor buyback, world gateways + events, loot, premium shop,
+security restrictions, webhook payments, flywheel, matchmaking_qos, ward_gate
+embargo, death_features (stats + streaks), chat (ignored + settings), faction
+(three prefixes), fairness (three), territory (runtime state, and its ERASE loop
+now `erase_batch`), quest_service.
+
+`test_dict_store_load_all` (adapters, `[frame]`) pins the law: 2 reads for 50
+keys, the OLD loop's 51 as the negative control, values identical to
+`get_value`, an exact prefix filter, and an absent prefix costing no value read.
+Smoke 23/23, the 22 affected service tests green, adapter tests green.

@@ -651,10 +651,10 @@ const _KV_PREFIX: String = "skill_academy:"
 func _load_state() -> void:
 	var store := DictStore.new()
 	_player_data = {}
-	for key in store.all_keys():
-		if key.begins_with(_KV_PREFIX):
-			var player_id = key.substr(_KV_PREFIX.length())
-			_player_data[player_id] = store.get_value(key)
+	var loaded: Dictionary = store.load_prefix(_KV_PREFIX)
+	for key in loaded:
+		var player_id = key.substr(_KV_PREFIX.length())
+		_player_data[player_id] = loaded[key]
 
 func _persist_player_data(player_id: String) -> void:
 	var store := DictStore.new()

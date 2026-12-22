@@ -1020,27 +1020,28 @@ func _load_state() -> void:
 	var store := DictStore.new()
 	_death_stats = {}
 	_kill_streaks = {}
-	for key in store.all_keys():
-		if key.begins_with(_kv_death_stats):
-			var entity_id = key.substr(_kv_death_stats.length())
-			var data: Dictionary = store.get_value(key) as Dictionary
-			if data == null:
-				data = {}
-			if not data.is_empty():
-				var stats := DeathStats.new()
-				stats.total_deaths = data.get("total_deaths", 0)
-				stats.pvp_deaths = data.get("pvp_deaths", 0)
-				stats.pve_deaths = data.get("pve_deaths", 0)
-				stats.total_revives_received = data.get("total_revives_received", 0)
-				stats.total_self_rezzes = data.get("total_self_rezzes", 0)
-				stats.total_revives_given = data.get("total_revives_given", 0)
-				stats.longest_kill_streak = data.get("longest_kill_streak", 0)
-				stats.longest_death_streak = data.get("longest_death_streak", 0)
-				stats.death_history = data.get("death_history", [])
-				_death_stats[entity_id] = stats
-		elif key.begins_with(_kv_kill_streaks):
-			var killer_id = key.substr(_kv_kill_streaks.length())
-			_kill_streaks[killer_id] = store.get_value(key)
+	var loaded: Dictionary = store.load_prefix(_kv_death_stats)
+	for key in loaded:
+		var entity_id = key.substr(_kv_death_stats.length())
+		var data: Dictionary = loaded[key] as Dictionary
+		if data == null:
+			data = {}
+		if not data.is_empty():
+			var stats := DeathStats.new()
+			stats.total_deaths = data.get("total_deaths", 0)
+			stats.pvp_deaths = data.get("pvp_deaths", 0)
+			stats.pve_deaths = data.get("pve_deaths", 0)
+			stats.total_revives_received = data.get("total_revives_received", 0)
+			stats.total_self_rezzes = data.get("total_self_rezzes", 0)
+			stats.total_revives_given = data.get("total_revives_given", 0)
+			stats.longest_kill_streak = data.get("longest_kill_streak", 0)
+			stats.longest_death_streak = data.get("longest_death_streak", 0)
+			stats.death_history = data.get("death_history", [])
+			_death_stats[entity_id] = stats
+	var streaks: Dictionary = store.load_prefix(_kv_kill_streaks)
+	for key in streaks:
+		var killer_id = key.substr(_kv_kill_streaks.length())
+		_kill_streaks[killer_id] = streaks[key]
 
 func _persist_death_stats(entity_id: String) -> void:
 	var store := DictStore.new()

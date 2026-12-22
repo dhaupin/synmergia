@@ -1547,14 +1547,12 @@ func _is_valid_quest_id(quest_id: String) -> bool:
 func _load_player_quests() -> void:
 	var store := DictStore.new()
 	_player_quests.clear()
-	for key in store.all_keys():
-		# Filter OUR prefix: the store is shared KV -- other services'
-		# entries used to hit the cast below and crash _ready (the
-		# SignService loader always filtered; this one forgot).
-		if not str(key).begins_with(_kv_prefix):
-			continue
+	# load_prefix filters OUR prefix: the store is shared KV -- other services'
+	# entries used to hit the cast below and crash _ready.
+	var loaded: Dictionary = store.load_prefix(_kv_prefix)
+	for key in loaded:
 		var player_id: String = str(key).replace(_kv_prefix, "")
-		var raw = store.get_value(str(key))
+		var raw = loaded[key]
 		if not (raw is Dictionary):
 			continue
 		var data: Dictionary = raw

@@ -257,9 +257,11 @@ func clear_persisted(territory_id: String = "") -> void:
 	if territory_id != "":
 		store.erase(_kv_prefix + territory_id)
 		return
+	var stale: Array = []
 	for key in store.all_keys():
 		if str(key).begins_with(_kv_prefix):
-			store.erase(str(key))
+			stale.append(str(key))
+	store.erase_batch(stale)
 
 
 func _persist(territory) -> void:
@@ -277,14 +279,12 @@ func _persist(territory) -> void:
 ## array is rebuilt as Array[Dictionary] before assignment.
 func _load_runtime_state() -> void:
 	var store := DictStore.new()
-	for key in store.all_keys():
-		var ks: String = str(key)
-		if not ks.begins_with(_kv_prefix):
-			continue
+	var loaded: Dictionary = store.load_prefix(_kv_prefix)
+	for ks in loaded:
 		var territory = _territories.get(ks.substr(_kv_prefix.length()))
 		if territory == null:
 			continue
-		var data = store.get_kv(ks, {})
+		var data = loaded.get(ks, {})
 		if not data is Dictionary:
 			continue
 		var kind: int = int(data.get("controller", TerritoryData.Controller.NONE))
