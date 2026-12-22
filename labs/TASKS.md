@@ -18,6 +18,44 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-22c -- art lane round 2 follow-up: cairn merged, icons audited, live boss card + interiors (T073-SYN-3E35F)
+
+1. **BRANCH.** Latest `cairn` merged (no conflicts). Icon audit: every Gemini
+   icon is in `cairn` -- `game/icons/` 146 PNGs (93 painted, 53 older flat
+   placeholders last touched by 3d0de503/a34325d3/4f33b49f: 20/25
+   achievements, 10/11 furnishings, 13/48 items, 7/12 quests, enemies/slime,
+   events/xp_weekend, vehicles/ferry); `game/ui/icons/` 30 PNGs all painted;
+   165 `res://icons|ui/icons/...` refs, 0 missing. Contact sheets:
+   `artifacts/preview/gemini_icons_sheet.png`, `gemini_icons_ui_icons_sheet.png`.
+2. **BOSS SPLASH SOLVED (not a bug).** New read-only agent verb
+   `boss_schedules` (`agent_driver.gd`) shows the 3 globe schedules armed
+   (trench_sentinel 600 s, forest_void_lord 900 s, mossbound_herald 1800 s;
+   2 instanced bosses routed to instances). In this software-WebGL cloud
+   browser the game clock runs at 41 % of wall in the instance room (1.87 fps,
+   0.22 s per 0.54 s frame) and ~3 % in the Haven village, so a 600 s spawn
+   needs 25 min - 2 h of wall; the earlier 13-16 min watches were too short.
+   Live card caught through the other real hook instead: dungeon gateway
+   `dungeon_forest_depths_entrance` -> `level_to 12` -> activate gateway ->
+   instanced boss spawn -> `SplashBanner`: `39_boss_clockwork_saint.png`
+   ("WORLD BOSS / The Clockwork Saint"). A globe SCHEDULED spawn was still
+   not seen (wall-time bound).
+3. **INTERIORS LIVE.** `41_housing_interior.png` (HUD menu `Housing`),
+   `42_academy_interior.png` (HUD menu `Skills [K]`, Warden Trainer),
+   `43_blacksmith_interior.png` (HUD menu `Blacksmith [H]`, Village Smithy),
+   `44_premium_interior.png` (`Concord Sigil Vault`).
+4. **REAL DEFECT FIXED: RIGHT-CLICK TARGET MENU RAN NOTHING.**
+   `target_frame._open_target_menu` built an ActionMenu and never connected
+   `action_selected` -- Talk / Quests / Trade / Sigil Vault / Blacksmith / Attack
+   on a targeted entity closed the box and did nothing. The pick now forwards
+   to `globe_player.handle_context_action` -> `_on_context_action` (one
+   vocabulary). New test `test_target_menu_forward` (in `[ui]`); with the fix
+   in the re-exported pack the `Sigil Vault` row opened
+   `MenuManager/PremiumShopUI` live.
+5. **CHECKS.** `test_story_splash test_parse_check test_world_boss_schedule
+   test_agent_driver` -> 4 passed; `test_target_menu_forward
+   test_target_frame_readout test_action_menu_verbs test_parse_check` -> 4
+   passed. Pack 35,447,696 B (cairn icons included). Report updated.
+
 ## 2026-12-22b -- art lane round 2: zone splashes, boss intro splash, service interiors (T073-SYN-3E35F)
 
 Task key: T073-SYN-3E35F (art/graphics/images/models lane; parallel with ux,
@@ -53,11 +91,10 @@ terrain and performance lanes -- no file they own was touched).
    crossing), `36_zone_dark_highlands.png` (Dark Highlands), `38_shop_storekeeper.png`
    (Haven card + merchant dialog), `40_shop_storekeeper.png` (ShopUI at the
    Village Smithy with the storekeeper interior), `30_bank_vault.png` +
-   `33_bank_clean_wide.png` (BankUI with the vault interior). NOT caught live:
-   the boss intro card (two watches of 13 + 16 min over the 600/900/1800 s
-   schedules and a target probe over entity_20..44 raised no WORLD BOSS card;
-   test-pinned only), and the academy / blacksmith / housing / premium
-   interiors (gated flows the in-page agent cannot reach). See the report.
+   `33_bank_clean_wide.png` (BankUI with the vault interior). Not caught in
+   this first pass: the boss intro card and the academy / blacksmith / housing
+   / premium interiors -- all four landed live in the follow-up, see
+   `2026-12-22c`. See the report.
 5. **CHECKS.** `test_story_splash` (new, 62 checks) + 12 related UI/panel
    tests -> 13 passed, 0 failed. Pack 16.93 MB -> 34.50 MB.
 6. **TOOLS.** Built-in image generation used (`belt` installed but not logged

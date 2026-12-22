@@ -423,6 +423,25 @@ func _open_target_menu(at: Vector2) -> void:
 	var target_data: Dictionary = _target_effects.get("target_data", {})
 	var target_type: int = target_data.get("entity_type", Entity.EntityType.ENEMY)
 	action_menu.show_menu(at, _target_id, target_type)
+	# This door used to build a menu nobody listened to: every row (Talk,
+	# Quests, Trade, Sigil Vault, Blacksmith, Attack...) closed the box and ran
+	# nothing. The local body owns the whole context vocabulary, so the pick
+	# goes back to it.
+	if not action_menu.action_selected.is_connected(_on_context_action_selected):
+		action_menu.action_selected.connect(_on_context_action_selected)
+
+
+## A row picked in the right-click menu: hand it to the local body's context
+## fan-out (world legs plus the social legs it forwards to the HUD).
+func _on_context_action_selected(action_id: String, target_id: String) -> void:
+	var pm := get_node_or_null(NodePath("/root/PlayerManager"))
+	var player = pm.get_local_player() if pm != null and pm.has_method("get_local_player") else null
+	if player == null or not is_instance_valid(player):
+		return
+	if player.has_method("handle_context_action"):
+		player.call("handle_context_action", action_id, target_id)
+	elif player.has_method("_on_context_action"):
+		player.call("_on_context_action", action_id, target_id)
 
 
 ## The target's inspect data, from the dict the frame already renders. The

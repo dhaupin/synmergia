@@ -28,3 +28,16 @@
   and archived but no panel is wired to them yet).
 - **New test** `game/tests/test_story_splash.gd` (62 checks) in
   `scripts/testsets.conf` `[ui]`.
+- Read-only agent verb `boss_schedules` (`game/core/services/agent_driver.gd`)
+  reports the authored world-boss schedules, their state and countdown, and
+  the engine uptime.
+
+### Fixed
+
+- **The HUD target frame's right-click action menu ran nothing.**
+  `target_frame._open_target_menu` built an `ActionMenu` and never connected
+  `action_selected`, so every NPC row (Talk, Quests, Trade, Sigil Vault,
+  Blacksmith, ...) and every enemy/player row closed the box with no effect.
+  The pick now goes to `globe_player.handle_context_action()` (the body's one
+  context fan-out). New test `game/tests/test_target_menu_forward.gd` in
+  `scripts/testsets.conf` `[ui]`.
