@@ -11635,3 +11635,28 @@ now `erase_batch`), quest_service.
 keys, the OLD loop's 51 as the negative control, values identical to
 `get_value`, an exact prefix filter, and an absent prefix costing no value read.
 Smoke 23/23, the 22 affected service tests green, adapter tests green.
+
+### The save side, and the dead counter it uncovered
+
+`DictStore.save_batch(entries)` is the mirror door: every value encoded exactly
+as `set_value` encodes it, ONE `set_many` call. It had to be a new method --
+`set_batch` only stores non-empty Dictionaries and ERASES anything else, which
+is pinned as a negative control in the test (a scalar handed to `set_batch`
+disappears; `save_batch` keeps it).
+
+One real caller: `CoordinatorService._persist_state` wrote FIVE keys per call,
+and that call fires on every shard registration and player presence change --
+3.92 ms -> 0.99 ms (4x). Its `_load_state` now reads the same prefix in two
+trips instead of five.
+
+The save-side survey found the rest already right: market board, zone
+instances and world events are written as ONE aggregate key, and every
+`_persist_*` is a write-or-erase pair on one key. There is no other N-key save.
+
+**The test found a dead reader.** The KV envelope JSON-types every number, so
+`42` written by `set_value` reads back as `42.0` -- and
+`CoordinatorService._load_state` asked `if hlc_data is int:`, which never
+matched, so the HLC logical clock restarted at 0 on every boot. The reader now
+accepts a number and `int()`s it. `test_dict_store_load_all` leg
+`an_int_reads_back_as_a_float` pins the envelope law for both doors so the next
+`is int` reader fails here instead of silently doing nothing.

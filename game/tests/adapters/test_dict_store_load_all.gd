@@ -16,7 +16,7 @@ class CountingStore extends PersistenceStore:
 	var data: Dictionary = {}
 	var calls := {
 		"all_keys": 0, "get_many": 0, "set_many": 0,
-		"get_value": 0, "has_key": 0, "erase": 0,
+		"get_value": 0, "has_key": 0, "erase": 0, "set_value": 0,
 	}
 
 	func open(_config: Dictionary) -> int:
@@ -33,14 +33,18 @@ class CountingStore extends PersistenceStore:
 			out[key] = data.get(key)
 		return out
 
+	# Encodes exactly as MemoryPersistenceStore does: set_value writes the JSON
+	# envelope, set_many stores the string it is given. Without that the fake
+	# would keep Variants the real backends never keep (an int stays an int).
 	func set_many(entries: Dictionary) -> int:
 		calls.set_many += 1
 		for key in entries.keys():
-			data[key] = entries[key]
+			data[key] = str(entries[key])
 		return entries.size()
 
 	func set_value(key: String, value: Variant, _ttl_sec: int = 0) -> int:
-		data[key] = value
+		calls.set_value += 1
+		data[key] = JSON.stringify(value)
 		return 1
 
 	func get_value(key: String) -> Variant:
@@ -64,6 +68,9 @@ class CountingStore extends PersistenceStore:
 	func total_reads() -> int:
 		return calls.all_keys + calls.get_many + calls.get_value
 
+	func total_writes() -> int:
+		return calls.set_many + calls.set_value
+
 
 class FakeRegistry extends RefCounted:
 	var store: PersistenceStore = null
@@ -78,6 +85,8 @@ func _init() -> void:
 	var names: Array[String] = [
 		"load_prefix_two_calls", "load_all_matches_get_value",
 		"per_key_loop_is_the_bill", "prefix_filter_is_exact",
+		"save_batch_is_one_write", "save_batch_keeps_scalars",
+		"an_int_reads_back_as_a_float",
 	]
 	for leg in names:
 		legs += 1
@@ -184,6 +193,83 @@ func _test_prefix_filter_is_exact() -> bool:
 		return false
 	if not store.load_prefix("absent:").is_empty():
 		push_error("an absent prefix must answer empty, and cost no value read")
+		return false
+	DictStore.set_adapter_registry(null)
+	return true
+
+
+func _test_save_batch_is_one_write() -> bool:
+	# The mirror of the load law: a multi-key save is ONE wire call, and every
+	# shape (row, array, int, string) survives the round trip.
+	var pair := _seeded({})
+	var store: DictStore = pair[0]
+	var backing: CountingStore = pair[1]
+	var entries: Dictionary = {
+		"coord:shards": {"shard_1": {"players": 3.0}},
+		"coord:presence": ["alice", "bob"],
+		"coord:label": "primary",
+	}
+	store.save_batch(entries)
+	if backing.total_writes() != 1 or backing.calls.set_many != 1:
+		push_error("save_batch used %d wire writes, expected 1: %s" % [backing.total_writes(), backing.calls])
+		return false
+	for key in entries.keys():
+		var back = store.get_value(key)
+		if back != entries[key]:
+			push_error("save_batch round trip broke %s: wrote %s, read %s" % [key, entries[key], back])
+			return false
+	# The old way: one write per key.
+	backing.calls.set_many = 0
+	backing.calls.set_value = 0
+	for key in entries.keys():
+		store.set_value(key, entries[key])
+	if backing.total_writes() != entries.size():
+		push_error("the per-key save should cost %d writes, it cost %d" % [entries.size(), backing.total_writes()])
+		return false
+	DictStore.set_adapter_registry(null)
+	return true
+
+
+func _test_save_batch_keeps_scalars() -> bool:
+	# Contract difference, pinned: set_batch ERASES anything that is not a
+	# non-empty Dictionary, which is why it cannot carry a mixed bag.
+	var pair := _seeded({})
+	var store: DictStore = pair[0]
+	store.save_batch({"k:row": {"a": 1}, "k:count": 7})
+	if not store.has_key("k:count"):
+		push_error("save_batch dropped a scalar")
+		return false
+	store.set_batch({"k:row": {"a": 1}, "k:count": 7})
+	if store.has_key("k:count"):
+		push_error("set_batch should erase a scalar (that is why save_batch exists)")
+		return false
+	if not store.has_key("k:row"):
+		push_error("set_batch dropped the row it was given")
+		return false
+	DictStore.set_adapter_registry(null)
+	return true
+
+
+func _test_an_int_reads_back_as_a_float() -> bool:
+	# The JSON envelope types every number as a float, so a reader that asks
+	# `x is int` after a get_value is asking about the WRITER's type, not the
+	# stored one. Both doors (set_value and save_batch) behave this way; read a
+	# counter with int(x), never `is int`. coordinator_service's HLC restore
+	# was dead on exactly this.
+	var pair := _seeded({})
+	var store: DictStore = pair[0]
+	store.set_value("c:hlc", 42)
+	var single = store.get_value("c:hlc")
+	if single is int:
+		push_error("set_value round trip kept an int -- the decode law changed; re-check the readers")
+		return false
+	if int(single) != 42:
+		push_error("int(x) must recover the counter, got %s" % single)
+		return false
+	store.save_batch({"c:hlc_batch": 7})
+	var batch = store.get_value("c:hlc_batch")
+	if batch is int or int(batch) != 7:
+		push_error("save_batch must encode like set_value, got %s" % batch)
 		return false
 	DictStore.set_adapter_registry(null)
 	return true
