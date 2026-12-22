@@ -131,6 +131,7 @@ func _ready() -> void:
 	# visible -> closes; second press re-opens) and leaves a stale
 	# _open_panels entry that breaks ESC stack handling.
 	super._ready()
+	set_interior_art("res://ui/textures/interiors/interior_academy.webp")
 	_setup_accessibility()
 	_bind_service_signals()
 	set_process(false)

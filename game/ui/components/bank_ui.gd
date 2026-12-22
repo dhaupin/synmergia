@@ -121,6 +121,7 @@ func _ready() -> void:
 	super._ready()
 	set_title("Bank")
 	set_panel_size(Vector2(PANEL_W, PANEL_H))
+	set_interior_art("res://ui/textures/interiors/interior_vault.webp")
 	_connect_signals()
 	set_process(false)
 

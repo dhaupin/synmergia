@@ -91,6 +91,7 @@ func _setup_base_panel() -> PanelContainer:
 
 func _ready() -> void:
 	super._ready()
+	set_interior_art("res://ui/textures/interiors/interior_blacksmith.webp")
 	_setup_accessibility()
 	set_process(false)
 

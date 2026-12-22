@@ -56,6 +56,8 @@ license unless noted otherwise:
 - **Branding and site art** (`public/branding/`, `public/og-image.png`,
   favicons) derive from the in-repo logo pack via
   `scripts/gen_site_branding.py` and `scripts/gen_icons.py`.
+- **Concept art** (`game/data/art/src/concept/`, 48 sheets, WebP + `manifest.json`) is the Synmergia concept-art canon (Drive folder `1JwkJ_URFRSbYDOrID5YXLmin4JV9RNzt`), archived in-repo. In-game card art, class portraits and menu key art (`game/ui/textures/species/`, `classes/`, `menus/`) are cut from it by `scripts/gen_concept_art.py`.
+- **Story art** (`game/data/art/src/generated/`, 31 WebP + `manifest.json`) holds 28 generated zone / world-boss / interior stills (made in-repo with AI image generation from the canon descriptions, style references cut from the concept sheets) and 3 interior crops from sheets 45-47. `scripts/gen_story_art.py` cuts the zone splashes, boss intro splashes and service interiors in `game/ui/textures/{zones,bosses,interiors}/`.
 - **Model screenshots** (`game/data/art/screenshots/`) are rendered from the in-repo Blender models; gameplay screenshots land in `game/captures/screenshots/`.
 
 The **Synmergia name and logo** are covered by [TRADEMARK.md](./TRADEMARK.md)

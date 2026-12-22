@@ -23,6 +23,50 @@ var _reduce_motion: bool = false
 signal panel_opened()
 signal panel_closed()
 
+## Service-interior backdrop (res://ui/textures/interiors/interior_*.webp).
+## Painted behind the panel's content box via card_art.gd (cover-fit + the
+## palette veil), so it adds no layout height and hides nothing. An empty
+## path keeps the plain panel surface.
+const CardArtScript = preload("res://ui/components/card_art.gd")
+const INTERIOR_TOP_VEIL := 0.6
+const INTERIOR_FOOT_VEIL := 0.94
+const INTERIOR_FOCUS := Vector2(0.5, 0.4)
+var _interior_art_path: String = ""
+var _interior_art_rect: Control = null
+
+## Give this panel its service-interior render (one call from a service
+## panel's _ready or _setup_panel). Safe to call before the Panel exists
+## (lazy shells): open() and the deferred header pass retry the attach.
+func set_interior_art(art_path: String) -> void:
+	_interior_art_path = art_path
+	_apply_interior_art()
+
+## Attach the backdrop as the Panel's first child when it is not there yet.
+func _apply_interior_art() -> void:
+	if _interior_art_path == "":
+		return
+	var panel := get_panel()
+	if panel == null:
+		return
+	if _interior_art_rect != null and is_instance_valid(_interior_art_rect) \
+			and _interior_art_rect.get_parent() == panel:
+		return
+	if not ResourceLoader.exists(_interior_art_path):
+		return
+	var tex := load(_interior_art_path) as Texture2D
+	if tex == null:
+		return
+	var art: Control = CardArtScript.new()
+	art.name = "InteriorArt"
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	art.set("top_veil", INTERIOR_TOP_VEIL)
+	art.set("foot_veil", INTERIOR_FOOT_VEIL)
+	art.set("focus", INTERIOR_FOCUS)
+	panel.add_child(art)
+	panel.move_child(art, 0)
+	art.call("set_art", tex)
+	_interior_art_rect = art
+
 ## ============================================================================
 ## LIFECYCLE
 ## ============================================================================
@@ -568,6 +612,10 @@ func _setup_base_panel() -> PanelContainer:
 	panel.focus_mode = Control.FOCUS_ALL
 	add_child(panel)
 
+	# The optional interior backdrop: base panel exists now, so a path set in
+	# _setup_panel() or _ready() can attach before the first frame paints.
+	_apply_interior_art()
+
 	# Standard content container: most subclasses hang their UI off
 	# panel/"Main" (VBoxContainer). Panels that build their own layout
 	# simply ignore it.
@@ -660,6 +708,7 @@ func open(player_id: String) -> void:
 	# (phone rotation, resize) and the guard must hold then too.
 	_clamp_panel_to_viewport()
 	_on_open()
+	_apply_interior_art()
 	_reseat_to_content.call_deferred()
 	# A second clamp after layout settles keeps a content-sized board inside
 	# the seat cap when its first frame measured larger than the settled rows.

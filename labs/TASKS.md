@@ -18,6 +18,110 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-22b -- art lane round 2: zone splashes, boss intro splash, service interiors (T073-SYN-3E35F)
+
+Task key: T073-SYN-3E35F (art/graphics/images/models lane; parallel with ux,
+terrain and performance lanes -- no file they own was touched).
+
+1. **STORY ART.** 28 stills generated with the built-in image tool (style refs
+   cut from the concept sheets; prompts from art-direction sec. 8.11 + the
+   world-boss / interior descriptions) + 3 canon interior crops (sheets 45-47
+   above the caption strip) -> `game/data/art/src/generated/` (31 WebP +
+   `manifest.json`, 6.0 MB). `scripts/gen_story_art.py` cuts 3.89 MB:
+   `ui/textures/zones/splash_<zone>.webp` x19 (1024x576),
+   `ui/textures/bosses/splash_<boss>.webp` x5 (1280x720),
+   `ui/textures/interiors/interior_<key>.webp` x7 (1152x600; inn + gateway cut
+   but unwired).
+2. **`SplashBanner`** (`ui/components/splash_banner.gd`, node on
+   `hud/hud_layer.tscn`): 16:9 card over a 0.6 `background_dark` scrim, gold
+   kicker + DisplayLabel title + rule + one line; fade 0.35 -> hold 3.4 s
+   (zone) / 4.6 s (boss) -> fade 0.6; mouse-transparent; 8 s zone repeat guard;
+   boss once per session. Sources: `ZoneManager.player_entered_zone`,
+   `EventHub.entity_spawned` (WORLD_BOSS metadata) and
+   `hud_integrator._update_boss_visibility` -> `show_boss_for_target`. Two live
+   gaps found and fixed: (a) world entry emits NO zone signal, so the banner
+   asks PlayerManager.local_player + ZoneManager.get_entity_zone on its first
+   frames; (b) the zone event fires behind the boot loading overlay, so
+   fade-in/hold now wait while `BootLoadingLayer/BootLoadingOverlay` or the
+   HUD `LoadingUI` is visible.
+3. **SERVICE INTERIORS.** `UIPanel.set_interior_art(path)` -> `InteriorArt`
+   (card_art, first child of Panel, zero layout height). BankUI + PremiumShopUI
+   = vault, BlacksmithUI = forge, SkillAcademyUI = academy, ShopUI =
+   storekeeper, HousingUI = dwelling.
+4. **LIVE WEB FRAMES** (untracked `artifacts/preview/`): `35_zone_first_live.png`
+   (Haven card on entering the world), `28_zone_probe_a/b.png` (Gloamwood Meadow
+   crossing), `36_zone_dark_highlands.png` (Dark Highlands), `38_shop_storekeeper.png`
+   (Haven card + merchant dialog), `40_shop_storekeeper.png` (ShopUI at the
+   Village Smithy with the storekeeper interior), `30_bank_vault.png` +
+   `33_bank_clean_wide.png` (BankUI with the vault interior). NOT caught live:
+   the boss intro card (two watches of 13 + 16 min over the 600/900/1800 s
+   schedules and a target probe over entity_20..44 raised no WORLD BOSS card;
+   test-pinned only), and the academy / blacksmith / housing / premium
+   interiors (gated flows the in-page agent cannot reach). See the report.
+5. **CHECKS.** `test_story_splash` (new, 62 checks) + 12 related UI/panel
+   tests -> 13 passed, 0 failed. Pack 16.93 MB -> 34.50 MB.
+6. **TOOLS.** Built-in image generation used (`belt` installed but not logged
+   in). Blender 4.5.18 LTS installed under
+   `~/.local/share/synmergia-tools/blender/` + private X11/GL libs in
+   `blender_sys/root` (no root here; launcher `~/.local/bin/blender`):
+   `--version` ok, background render session not finished in this sandbox.
+   sculta 0.4.7 tried: `artifacts/art_work/sculta/waystone.sculta` ->
+   `waystone.glb` (38 KB, strict watertight) + 4-view render.
+   Receipt: `labs/reports/T073-SYN-3E35F_STORY_SPLASH_INTERIORS.md`.
+7. **OPEN / NEXT.** Wire inn/gateway interiors when those panels exist; agent
+   handles for the smithy / academy context-menu rows; Blender background smoke
+   outside this sandbox; sculta props (waystone first) in-engine.
+
+## 2026-12-22 -- art lane round 1: concept canon in-repo, card art, menu key art (T072-SYN-3E35F)
+
+Task key: T072-SYN-3E35F (art/graphics/images/models lane; parallel with ux,
+terrain and performance lanes -- no file they own was touched).
+
+1. **THE CONCEPT CANON IS TRACKED NOW.** All 48 Drive sheets (1408x768 /
+   1376x768) live as WebP under `game/data/art/src/concept/` (14 MB) with a
+   `manifest.json` (source id, title, kind, concepts, summary, size) and a
+   README. Titles were read off every sheet; several brief titles were wrong
+   and corrected (06 is "Arboreal", 09 "Ocean & Aquatic", 33-36 creature
+   names, 42-47 key art / interiors).
+2. **ONE GENERATOR CUTS THE ENGINE ART.** `scripts/gen_concept_art.py`
+   (Pillow, deterministic, `--review DIR` writes contact sheets) produces 61
+   files / 2.1 MB: `ui/textures/species/<id>.webp` (600x400, 3 species),
+   `ui/textures/classes/card_<class_id>.webp` (400x268, 18 classes),
+   `ui/textures/classes/<class_id>.png` + display-name alias (128x128, the
+   HUD badge lookup, 36 files), `ui/textures/menus/keyart_{trio,duel,gateway,
+   monument}.webp` (1280 wide). Sheet label/title rectangles are painted out
+   with the sheet's paper tone (`LABEL_MASKS`) so no artifact word leaks in.
+3. **MENUS PAINT KEY ART.** `menu_backdrop.gd` gained `key_art` / `art_veil`
+   / `art_focus` exports and `set_key_art(path, veil, focus)`: cover-fit,
+   `background_dark` veil, the same accent pools and vignette; no art = the
+   old painted wash unchanged. Wiring: main_menu = trio, login = gateway,
+   lobby = monument, character_select = duel (veil 0.55), LoadingUI =
+   gateway (0.30 under its 0.38 navy veil).
+4. **CARDS CARRY ART WITHOUT GROWING.** New `ui/components/card_art.gd`
+   (cover-fit + two-stop palette veil, exports `top_veil`/`foot_veil`/
+   `focus`). Class card: `Art` is the full-bleed background behind the text,
+   so `STRIP_NATURAL_H` 380 / `STRIP_COMPACT_H` 340 are UNCHANGED. An earlier
+   inline 92 px banner made cards 435 px and failed the 484 px viewport
+   (`test_character_select_fit`); background art costs no height. Species
+   card: `Art` is a 128 px top banner with a bottom fade into the card.
+   Missing art hides the node (the a11y fixture ids still get the plain card).
+5. **CHECKS.** `test_character_select_fit`, `test_class_card_a11y`,
+   `test_ui_theme`, `test_ui_buttons`, `test_ui_type_scale`, `test_parse_check`
+   -> **6 passed, 0 failed**. Import exit 0; `--export-pack "Web Default"` ok
+   (11.35 MB -> 16.93 MB: key art 3.2 MB, cards 1.8 MB, portraits 0.46 MB).
+   Live preview frames (untracked `artifacts/preview/`):
+   `02_main_menu_keyart.png`, `03_login_keyart.png`/`04_login_screen.png`,
+   `06_lobby.png`, `08_character_select_species.png`,
+   `09_character_select_classes_human.png` + `09_crop_cards.png` (2x crop).
+   Receipt: `labs/reports/T072-SYN-3E35F_CONCEPT_ART_INGAME.md`.
+6. **OPEN / NEXT.** LoadingUI always uses gateway art (per-destination art is
+   a follow-up). Zone splashes, boss intro, service interiors, Aether-Conduit
+   menu, item-icon sheet (art-direction sec. 9 items 3, 4, 6-10) are still
+   sheet-only. In-world look untouched (placeholder markers, primitive
+   structures; needs Blender, not installed here). Task key note: offline
+   `task_ids.py next` offered T069, but terrain already holds T069-T071 on its
+   branch, so the key moved to T072 with the same nonce.
+
 ## 2026-12-21c -- mycelium, the first consumer (T068-SYN-TYN66)
 
 `srv/mycelium/` is synmergia's consumer of the mycelium vector store through

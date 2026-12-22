@@ -45,6 +45,8 @@ var _party_accum: float = 0.0
 var _combat_log: Node
 var _target_frame: Node
 var _boss_health_bar: Node
+## The zone / boss arrival card (ui/components/splash_banner.gd).
+var _splash_banner: Node
 var _horde_bar: Node
 var _action_menu: Node
 var _minimap: Node
@@ -108,6 +110,7 @@ func bind(hud: CanvasLayer) -> void:
 	_combat_log = _find("CombatLog")
 	_target_frame = _find("TargetFrame")
 	_boss_health_bar = _find("BossHealthBar")
+	_splash_banner = _find("SplashBanner")
 	_horde_bar = _find("HordeBar")
 	_sky_totem = _find("SkyTotem")
 	_minimap = _find("Minimap")
@@ -1034,6 +1037,10 @@ func _update_boss_visibility(target) -> void:
 	_boss_health_bar.visible = is_boss
 	if is_boss and _boss_health_bar.has_method("set_target"):
 		_boss_health_bar.set_target(target)
+	# A boss coming into the player's sights gets its arrival card once
+	# (the banner dedupes per boss, so repeated target ticks are cheap).
+	if is_boss and _splash_banner != null and _splash_banner.has_method("show_boss_for_target"):
+		_splash_banner.call("show_boss_for_target", target)
 
 
 func _target_is_boss(target) -> bool:

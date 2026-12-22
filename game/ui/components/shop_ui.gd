@@ -163,6 +163,7 @@ func _ready() -> void:
 	super._ready()
 	set_panel_size(Vector2(PANEL_W, PANEL_H))
 	set_title("Shop")
+	set_interior_art("res://ui/textures/interiors/interior_storekeeper.webp")
 	_setup_tabs()
 	_setup_grid()
 	_setup_footer()
