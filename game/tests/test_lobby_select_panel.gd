@@ -267,20 +267,10 @@ func _test_lobby() -> void:
 			"an empty LFG board shows one caption note, not a blank hole")
 	if queue_feed != null:
 		var entries: Array = ui._lobby_service().queue_snapshot("zone_arena_coliseum")
-		var qcards := _find_by_name(queue_feed, "QueueEmpty")
-		_check((entries.is_empty() and qcards.size() == 1 and qcards[0] is PanelContainer
-				and String((qcards[0] as PanelContainer).theme_type_variation) == "CardPanel")
-				or (not entries.is_empty() and qcards.is_empty()),
-			"the queue feed's empty card follows the service truth",
-			"entries=%d cards=%d" % [entries.size(), qcards.size()])
-		if entries.is_empty() and qcards.size() == 1:
-			var qtitle := _label_named(queue_feed, "QueueEmptyTitle")
-			var qhint := _label_named(queue_feed, "QueueEmptyHint")
-			_check(qtitle != null and qtitle.text == "No one is queued for this mode"
-					and String(qtitle.theme_type_variation) == "TitleLabel"
-					and qhint != null and qhint.text == "Queue up above to be first in line.",
-				"the queue empty state is a titled card with one next step",
-				qtitle.text if qtitle != null else "<none>")
+		var qnotes := _find_by_name(queue_feed, "EmptyNote")
+		_check((entries.is_empty() and qnotes.size() == 1) or (not entries.is_empty() and qnotes.is_empty()),
+			"the queue feed's empty note follows the service truth",
+			"entries=%d notes=%d" % [entries.size(), qnotes.size()])
 
 	# --- Real service row: a queued block lands as a card with one line ---
 	var svc = ui._lobby_service()
@@ -305,11 +295,8 @@ func _test_lobby() -> void:
 		svc.leave_queue(probe_id)
 		ui.refresh()
 		await _frames(2)
-		_check(_find_by_name(queue_feed, "QueueEmpty").size() == 1,
-			"the empty card returns when the queue empties again")
-		var blurb := _label_named(ui, "ModeBlurb")
-		_check(blurb != null and blurb.text.contains("Groups in queue: 0") and not blurb.text.contains("Queue blocks"),
-			"the mode blurb uses plain queue wording, not 'Queue blocks'", blurb.text if blurb != null else "<none>")
+		_check(_find_by_name(queue_feed, "EmptyNote").size() == 1,
+			"the empty note returns when the queue empties again")
 		# focus_zone is the gate entry: a real zone focuses Bouts, a bogus one refuses.
 		(tab_bar.get_child(2) as Button).pressed.emit()
 		await _frames(1)

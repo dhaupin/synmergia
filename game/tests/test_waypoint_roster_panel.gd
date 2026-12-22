@@ -152,8 +152,6 @@ func _test_waypoint_panel() -> void:
 	_check(clear_btn != null and String(clear_btn.theme_type_variation) == "DangerButton"
 			and str(clear_btn.get("accessibility_name")) == "Clear all waypoints",
 		"the Clear All verb is a named DangerButton")
-	_check(clear_btn != null and clear_btn.disabled,
-		"Clear All is disabled while there are no waypoints to clear")
 	var floor_h: float = maxf(36.0, UIStyles.tap_floor())
 	_check(new_btn != null and new_btn.custom_minimum_size.y >= floor_h - 0.5
 			and new_btn.get_combined_minimum_size().y >= floor_h - 0.5,
@@ -193,8 +191,6 @@ func _test_waypoint_panel() -> void:
 			count += 1
 			unique_names[str(child.name)] = true
 	_check(count == 3, "every waypoint is one row card", "%d rows" % count)
-	_check(clear_btn != null and not clear_btn.disabled,
-		"Clear All becomes live once waypoints exist")
 	_check(unique_names.size() == 3, "each row carries its own name (no auto-renamed twins)",
 		str(unique_names.keys()))
 

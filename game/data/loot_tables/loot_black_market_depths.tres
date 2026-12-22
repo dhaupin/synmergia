@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = "loot_black_market_depths"
 name = "Fixer's Depths Pull"
-description = "The Underdeck Fixer's deep pull: 12 sigils rides the pressure where the rare gear dreams."
+description = "The Underdeck Fixer's deep pull: 12 sigils rides the pressure where the rare gear dreams. Documented shape: as higher-tier weapons/armors arrive (data/weapons, data/armors), append entries and the roll honors them."
 entries = [{
 "item_id": "wep_starmetal_skysplitter",
 "min_quantity": 1,

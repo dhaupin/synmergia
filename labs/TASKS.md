@@ -11398,36 +11398,6 @@ Measured: 30 s idle boot log 69 KB / 496 lines / 428 tick lines -> 20 KB / 196
 lines / ~1 tick line (debug build, verbose_ticks off). Frames still advancing
 (1465). Parse 1373/0; smoke 19/0; test_tick_phase2_systems 24/0; n017 9/0.
 
-## 2026-12-21 -- T056-SYN-73HWW: AAA UX pass (10 items + 1280x720 panel sweep)
-
-Task key: T056-SYN-73HWW
-
-- Solved the 10 ranked UX items: Combat Log starts closed with X/Esc close,
-  F11 reserved for Report Player (debug overlay toggles on backtick), Titles
-  pane fits without repeated empty copy, Market empty/seller copy, Lobby Bouts
-  empty card, Session wording + separator, 1280x720 panel sweep, live-data
-  states (vault, guild, market listing, room, waypoint, workbench, Sigil
-  Vault), ScrollTail spacers on Achievements and Room Board, and the Character
-  Select busy guard ("Creating hero...").
-- Sweep fixes: Banker dialogue ends before opening Bank/Shop/Trade; Shop Sell
-  empty info line is quiet; Skills points read "N available, N spent"; Waypoint
-  Clear All is disabled when empty and unnamed waypoints save as "Waypoint 1";
-  TargetingManager.set_target ingests npc_data so NPC menus filter to real
-  offerings and Craft routes to the authored station; UIPanel seats zero-box
-  panels and globe_player mounts Workbench/Blacksmith/Skill Academy/Stats on a
-  high CanvasLayer; Room Board and Market show the hero name instead of raw ids;
-  Sigil Vault price labels and roll hints no longer leak developer notes.
-- Checks: test_parse_check 1373 compiled / 0 BROKEN; achievements 55/0, room
-  board 55/55, market_ui 37/37, market_panel 31/31, waypoint 122/0, character
-  inventory 71/0, shop pane 37/0, dialog flow live 40/0, dialog modal 74/0,
-  dialogue quest reward 22/0, titles 54/0, workbench 62/0, crafting/trade 67/0,
-  offering doors 22/0, npc press 19/0, action menu verbs 105/0, npc menu legs
-  22/0, blacksmith 54/0, panel contract 48/0, shop report 68/0, character
-  select fit 13/0 + zone 11/0, ui loading 33/0, lobby select 103/0, menu
-  feedback 67/0, a11y announcer 39/0 + live regions 27/0, combat hud 134/0,
-  combat log 39/0, hud hint 78/0, payment skus 20/0, sigil sink catalog OK.
-- Report: [`labs/reports/T056-SYN-73HWW_AAA_UX_PASS.md`](./reports/T056-SYN-73HWW_AAA_UX_PASS.md).
-
 ## T057 -- entity logs gated + boot/perf audit of the 4 backlog items (walked live)
 
 Walked the full journey (Start -> Continue offline -> Create New -> Human ->
@@ -11529,3 +11499,75 @@ Task key: T063-SYN-D319S
 
 Checks: `task_ids.py check` pass; focused tests pass. Report:
 [`labs/reports/T063-SYN-D319S_WEB_FRAMES_BOOT_MEADOW.md`](./reports/T063-SYN-D319S_WEB_FRAMES_BOOT_MEADOW.md).
+## Baseline + triage (2026-12-21, `cairn`)
+
+BASELINE before the lanes restart:
+- **Bill:** `web/game.pck` **24.4 MB** (still bundles the ~6.7 MB terrain) +
+  `game.wasm` **38.8 MB** (served from R2). Page payload ~63 MB, and the **wasm
+  is 61% of it**. After #342's terrain exclude (rebuild): pck ~17.7 MB, payload
+  ~57 MB.
+- **Tests:** 625 `test_*.gd` on disk; `smoke` = 22 names, 22/0 green.
+- **Fixed on cairn this round** (close on PR merge): #342 terrain stream (T062),
+  #338 parse-gate regression (T063), #343 changelog.d fragments (T064).
+
+TRIAGE (open):
+- **PERF/BILL (our lane):**
+  - **#336 wasm 38.8 MB -- the elephant, and the EASIEST big win.** Cloudflare
+    does NOT auto-compress `application/wasm`, so pre-compress `game.wasm` to
+    brotli and serve it with `Content-Encoding: br` from
+    `functions/game/game.wasm.js` (upload `game.wasm.br` beside it). Browsers
+    decompress transparently; Godot's loader is unchanged. ~4x smaller download,
+    **no engine rebuild / templates needed** -- do this first.
+  - #196 model LOD (draw calls): decimation `_lod1`/`_lod2` + `PropLayer`
+    distance pick; LOD distances in `ModelData`. Refactor lane (needs the model
+    pipeline).
+  - #337 gltfpack 1.3 -> newer (meshopt) could shrink the 4.53 MB GLBs.
+- **TERRAIN (paused):** #341 -- 23 per-instance detail builders / near-cull.
+- **MODEL (paused):** #339 webp-external GLB, #195 pipeline script, #194 player
+  bodies, #193 25 enemy GLBs.
+- **CONTENT:** #328 world round 15 (biome zones, horde XP).
+- **INFRA/CI:** #309 dependabot->staging, #293 fleet /web, #292 eyestruct bump,
+  #98 certbot, #318 T###-LANE keys.
+
+REFACTOR LANES proposed (after the lanes restart): (1) **#336 wasm brotli**
+(easy, biggest, no templates) -- start here; (2) #196 model LOD; (3) #337
+gltfpack bump.
+
+**CORRECTION (2026-12-21, after probing `synmergia.pages.dev`):** the **wasm is
+ALREADY brotli-compressed by Cloudflare's edge** (`content-encoding: br`,
+weak ETag) -- so #336's "38.8 MB" is R2/raw size, **not the download**. The
+**pck is the uncompressed one**: `application/octet-stream` gets no edge
+compression (strong ETag, no content-encoding) -> **24.4 MB raw -> 21.8 MB
+brotli (-3.8 MB, 14%)**. Implemented (T065): `game.pck.js` serves
+`game.pck.br` (Content-Encoding: br) on a full GET, Range stays raw; `web-ci`
+brotli-compresses + uploads it. **Real lever order: #342 terrain out (-6.7 MB)
+> pck brotli (-3.8 MB) >> wasm (already done).**
+
+## Next lane: stream models + audio from R2 (the #336 bill, continued)
+
+**Primitives PROVEN** (`test_asset_stream_loaders`, smoke): `GLTFDocument.append_from_buffer`
+-> `generate_scene` builds a shipped GLB's `Node3D` from **bytes** (err 0, 1
+mesh), and `AudioStreamWAV.load_from_buffer` parses a shipped WAV (0.05 s). Both
+reject garbage. So streaming the two biggest streamable chunks is feasible -- the
+work is the wiring, not the primitive.
+
+**MODELS (4.53 MB, ~5 load sites):** add `ModelStreamer.node_for(model) -> Node`
+-- native `load(asset_path).instantiate()`; web = a placeholder `Node3D` + async
+`HTTPRequest` of `/game/models?m=<path>` -> `GLTFDocument` -> swap children in
+place (keep the placeholder's identity so a caller's ref stays valid; guard
+`is_instance_valid` so a swap never lands after the body is freed). Route the 5
+sites through it: `npc_entity._mount_model`, `player_body_model`, `marker_body`,
+`gear_mount`, `inventory_component` gear visuals. Plus `functions/game/models.js`
+(allow-list `data/models/*.glb`), web preset exclude `data/models/*`, vite copy
+for the bundled fallback, `web-ci` upload. Risk: bones/animations must survive
+the swap.
+
+**AUDIO (2.98 MB):** `AudioService.ensure_initialized` loads every sound
+synchronously today; on web fetch `/game/audio?s=<name>` ->
+`AudioStreamWAV.load_from_buffer` into the caches (a `play()` before the fetch
+lands is a by-name miss, never a crash). `functions/game/audio.js`, exclude
+`audio/*`, vite copy, web-ci upload. Needs a real audio device to verify (none
+in CI/sandbox).
+
+**Lever order once done:** pck 24.4 -> ~10 MB (terrain 6.7 + models 4.5 + audio
+3.0 out, then pck brotli -14%).

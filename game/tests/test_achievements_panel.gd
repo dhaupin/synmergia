@@ -64,14 +64,6 @@ func _pick(defs: Array, predicate: Callable) -> Resource:
 	return null
 
 
-func _row_count(list: Node) -> int:
-	var count := 0
-	for child in list.get_children():
-		if String(child.name) != "ScrollTail":
-			count += 1
-	return count
-
-
 func _empty_title(center: Node) -> String:
 	var l := center.find_child("EmptyTitle", true, false) as Label
 	return l.text if l != null else ""
@@ -149,12 +141,8 @@ func _leg_stats(defs: Array) -> void:
 func _leg_rows(defs: Array) -> void:
 	var list := _ui.get_node_or_null("Panel/Main/AchievementScroll/AchievementList") as VBoxContainer
 	_check("the list holds one row per definition",
-		list != null and _row_count(list) == defs.size(),
-		"%d vs %d" % [_row_count(list) if list != null else -1, defs.size()])
-	var tail := list.get_node_or_null("ScrollTail") as Control if list != null else null
-	_check("the list ends with a scroll tail so the last row clears the edge",
-		tail != null and tail.custom_minimum_size.y >= float(UIStyles.space("sm")),
-		str(tail.custom_minimum_size.y) if tail != null else "<none>")
+		list != null and list.get_child_count() == defs.size(),
+		"%d vs %d" % [list.get_child_count() if list != null else -1, defs.size()])
 	if list == null or list.get_child_count() == 0:
 		return
 	var row := list.get_child(0) as Control
@@ -362,7 +350,7 @@ func _leg_same_frame_refresh(defs: Array) -> void:
 	_ui._refresh_achievements()
 	_ui._refresh_achievements()
 	_check("two refreshes in one frame leave one set of rows",
-		_row_count(list) == defs.size(), "%d vs %d" % [_row_count(list), defs.size()])
+		list.get_child_count() == defs.size(), "%d vs %d" % [list.get_child_count(), defs.size()])
 	await _frames(2)
 
 
@@ -382,4 +370,4 @@ func _leg_live_unlock(defs: Array) -> void:
 			"%s -> %s" % [before, stats.text])
 	var list := _ui.get_node_or_null("Panel/Main/AchievementScroll/AchievementList") as VBoxContainer
 	_check("the unlocked achievement shows on the list",
-		list != null and _row_count(list) == defs.size())
+		list != null and list.get_child_count() == defs.size())

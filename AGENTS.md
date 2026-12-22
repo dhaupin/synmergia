@@ -1185,7 +1185,7 @@ exist.
 | `AdminCommands` | Admin command dispatcher |
 | **Infrastructure** | |
 | `QoSService` | Latency and rate limiting (also has `class_name`; no `.new()`) |
-| `IDRegistry` | Stable ID generation for content |
+| `IDRegistry` | Stable ID generation for content -- RESERVED (`res://core/utils/id_registry.gd`, NOT autoloaded: 0 callers; load by path) |
 | `PlayerLockService` | Per-player mutex to prevent race conditions |
 | `CooldownService` | Cooldown tracking |
 | `SlotService` | Data-driven item slots, no legacy fallbacks |
@@ -1193,7 +1193,7 @@ exist.
 | `RegisterTypes` | Type registry initialization (autoload before all services) |
 | `DebugOverlay` | Debug HUD (autoload; F-key toggled) |
 | `ScreenshotService` | Screenshot capture and storage |
-| `WebhookManager` | Outbound webhook dispatch |
+| `WebhookManager` | Outbound webhook dispatch -- RESERVED module (`class_name WebhookManager`, NOT autoloaded: 0 callers; load by class if a webhook lane lands) |
 | `AntiCheatService` | Server-side anti-cheat detection |
 
 > **Naming caveat:** `EventBus` may appear in comments or older
@@ -2224,6 +2224,56 @@ GPU polish. That switch already exists and is per-export-preset:
   compressed native build (or an uncompressed web one). Negative control proven.
 - To change a release: flip `vram_texture_compression/for_desktop` on that preset
   (one line). A NEW native preset must omit it (or set false).
+
+
+### Terrain tiles stream from R2 on web, load locally on native (#342) (learned 2026-12-21)
+
+- The 14 terrain skins are the web pck's largest content. The WEB presets
+  EXCLUDE `data/textures/terrain/*` from the pck; the client fetches each tile
+  from the Function (`/game/terrain?tile=<slot>[_n]` -> `functions/game/terrain.js`
+  -> R2 -> the bundled `dist/game/terrain/` fallback the vite copy fills). Native
+  presets keep the tiles and `_bind_skin_array` loads them from res:// as before.
+- The split is in `globe_clipmap.gd`: `_bind_skin_array`/`_bind_skin_texture`
+  branch on `OS.has_feature("web")` to an async HTTPRequest path. The risky half
+  (PNG decode + `Texture2DArray` build) is the static `decode_terrain_png` /
+  `build_skin_array`, driven HEADLESSLY by `test_terrain_tile_stream` against the
+  real served bytes. The material draws the unbound (flat) fallback until the
+  arrays land; a failed fetch keeps it (fail-safe, no boot crash).
+- `test_export_texture_quality` pins the preset split: Web presets exclude
+  terrain + force VRAM compression; native presets do neither.
+- VERIFY WITH PIXELS: the HTTP transport is web-only and cannot be tested
+  headless -- a real browser render (`scripts/agent_play/play.mjs shot`) is the
+  receipt that terrain still draws. Probe presence first:
+  `curl -sI <site>/game/terrain?tile=grass`.
+
+
+### The parse gate fails on ERR_PARSE_ERROR (43) only, never "any non-OK" (#338) (learned 2026-12-21)
+
+`test_parse_check` loads every declared autoload's script first (`_load_autoloads`,
+in project.godot order) and then fails a file ONLY when `script.reload() ==
+ERR_PARSE_ERROR` (43). Other non-OK codes -- notably 36, a bare autoload
+identifier absent in `--script` mode -- are TOLERATED on purpose: ~133 clean
+files answer 36, so "fail on any non-OK" would false-red a perf micro-cache that
+merely names an autoload (the exact #338 trap). `test_parse_gate_contract` pins
+the split with user:// scratch files (a bare ref reloads 36, a duplicate member
+43), so a revert to "any non-OK" fails the gate suite at once.
+
+
+### Cloudflare edge-compresses application/wasm but NOT application/octet-stream (learned 2026-12-21)
+
+The wasm streams `content-encoding: br` from the edge for free -- probe:
+`curl -sI -H 'Accept-Encoding: br' https://synmergia.pages.dev/game/game.wasm`
+answers `200`, `content-encoding: br`, a WEAK ETag (CF rewrote it). The PCK is
+`application/octet-stream`, which the edge does NOT compress (strong ETag, no
+content-encoding), so it is the REAL uncompressed download; #336's "38.8 MB
+wasm" is R2/raw size, not the wire. `game.pck.js` now serves a pre-compressed
+`game.pck.br` (`Content-Encoding: br`) on a full GET with `Vary: Accept-Encoding`
+(a Range request stays RAW -- Range + Content-Encoding is invalid, the offsets
+are in the decoded space), and `web-ci.yml` brotli-compresses + uploads
+`game.pck.br` beside the raw pack. `test_pck_brotli.mjs` pins all four legs
+(br full GET, Range->raw, no .br->raw, no-br client->raw). Any future
+octet-stream asset needs its own br; application/wasm / javascript / text is
+already free at the edge.
 
 
 ### No Git LFS — and why (read before adding `.gitattributes`)

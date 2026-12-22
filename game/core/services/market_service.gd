@@ -95,7 +95,7 @@ func _move_gold(player_id: String, amount: int) -> bool:
 
 ## Take `qty` of `item_id` out of the seller's bag and hold it at `price`.
 ## Returns {ok, reason, message, post_id}.
-func post(player_id: String, item_id: String, qty: int, price: int, seller_name: String = "") -> Dictionary:
+func post(player_id: String, item_id: String, qty: int, price: int) -> Dictionary:
 	if player_id == "":
 		return _no("no_player", "Nobody is holding that bag.")
 	var inv = _inventory_of(player_id)
@@ -132,7 +132,7 @@ func post(player_id: String, item_id: String, qty: int, price: int, seller_name:
 	var record := {
 		"id": post_id,
 		"seller_id": player_id,
-		"seller_name": seller_name.strip_edges() if seller_name.strip_edges() != "" else player_id,
+		"seller_name": player_id,
 		"item": held.to_dict(),
 		"qty": qty,
 		"price": price,

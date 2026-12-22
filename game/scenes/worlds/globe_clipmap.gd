@@ -970,6 +970,11 @@ func _shader_has_uniform(uname: String) -> bool:
 func _bind_skin_array(uname: String, slots: Array, normal_map: bool) -> void:
 	if not _shader_has_uniform(uname):
 		return
+	# WEB (#342): the tiles are excluded from the web pck and fetched from the
+	# terrain Function; native loads them from res:// (below).
+	if OS.has_feature("web"):
+		_bind_skin_array_web(uname, slots, normal_map)
+		return
 	var images: Array[Image] = []
 	for slot in slots:
 		var path := "res://data/textures/terrain/%s%s.png" % [slot, "_n" if normal_map else ""]
@@ -999,7 +1004,12 @@ func _bind_skin_array(uname: String, slots: Array, normal_map: bool) -> void:
 ## minted at runtime when the shipped texture carries none: the import
 ## cache is not tracked, and the shader samples filter_linear_mipmap).
 func _bind_skin_texture(uname: String, path: String) -> void:
-	if not _shader_has_uniform(uname) or not ResourceLoader.exists(path):
+	if not _shader_has_uniform(uname):
+		return
+	if OS.has_feature("web"):
+		_bind_skin_texture_web(uname, path)
+		return
+	if not ResourceLoader.exists(path):
 		return
 	var tex: Texture2D = load(path)
 	if tex == null:
@@ -1883,3 +1893,88 @@ func _install_deck() -> void:
 	if mi != null and _root != null:
 		_root.add_child(mi)
 		_deck_mesh = mi
+
+
+## -- web terrain streaming (#342) --------------------------------------
+## The 14 half-megabyte terrain tiles are the pck's largest content and are
+## EXCLUDED from the web pack; they stream from the terrain Function
+## (functions/game/terrain.js -> R2 -> bundled dist/game/terrain fallback).
+## The arrays build asynchronously; the material draws the unbound (flat)
+## fallback until they land, and a failed fetch leaves that fallback in place
+## (fail-safe -- no boot crash). Native never takes this path.
+func _bind_skin_array_web(uname: String, slots: Array, normal_map: bool) -> void:
+	var images: Array[Image] = []
+	var suffix: String = "_n" if normal_map else ""
+	for slot in slots:
+		var img: Image = await _fetch_terrain_tile(str(slot), suffix)
+		if img == null:
+			return
+		images.append(img)
+	if images.size() != slots.size() or _skin_mat == null or _root == null or not _root.is_inside_tree():
+		return
+	var arr := build_skin_array(images)
+	if arr == null:
+		return
+	_skin_mat.set_shader_parameter(uname, arr)
+
+
+func _bind_skin_texture_web(uname: String, path: String) -> void:
+	var base: String = path.get_file().get_basename()
+	var suffix: String = "_n" if base.ends_with("_n") else ""
+	var slot: String = base.substr(0, base.length() - suffix.length())
+	var img: Image = await _fetch_terrain_tile(slot, suffix)
+	if img == null or _skin_mat == null or _root == null or not _root.is_inside_tree():
+		return
+	if not img.has_mipmaps():
+		img.generate_mipmaps()
+	_skin_mat.set_shader_parameter(uname, ImageTexture.create_from_image(img))
+
+
+## One terrain tile over the wire: /game/terrain?tile=<slot><suffix>. Decoded
+## to RGBA8, or null on any failure (the caller keeps the unbound fallback).
+func _fetch_terrain_tile(slot: String, suffix: String) -> Image:
+	var url := "/game/terrain?tile=%s%s" % [slot, suffix]
+	if _root == null or not _root.is_inside_tree():
+		return null
+	var http := HTTPRequest.new()
+	http.timeout = 20.0
+	_root.add_child(http)
+	if http.request(url) != OK:
+		http.queue_free()
+		return null
+	var resp: Array = await http.request_completed
+	http.queue_free()
+	if int(resp[0]) != HTTPRequest.RESULT_SUCCESS or int(resp[1]) != 200:
+		return null
+	var bytes = resp[3]
+	if not (bytes is PackedByteArray):
+		return null
+	return decode_terrain_png(bytes)
+
+
+## Decode a served terrain PNG (the exact bytes the Function returns) into a
+## runtime RGBA8 Image. Static so a test can drive the real path headlessly.
+static func decode_terrain_png(bytes: PackedByteArray) -> Image:
+	if bytes == null or bytes.is_empty():
+		return null
+	var img := Image.new()
+	if img.load_png_from_buffer(bytes) != OK:
+		return null
+	img.convert(Image.FORMAT_RGBA8)
+	return img
+
+
+## Build the Texture2DArray the skin shader samples, minting the runtime mip
+## chain (the shipped texture carries none). Static so the build is testable.
+static func build_skin_array(images: Array[Image]) -> Texture2DArray:
+	if images.is_empty():
+		return null
+	for img in images:
+		if img == null:
+			return null
+		if not img.has_mipmaps():
+			img.generate_mipmaps()
+	var arr := Texture2DArray.new()
+	if arr.create_from_images(images) != OK:
+		return null
+	return arr

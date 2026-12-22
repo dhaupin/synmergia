@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = "loot_black_market_tide"
 name = "Fixer's Tide Pull"
-description = "The Underdeck Fixer's cheap tide-pull: 3 sigils rides the shallow wash where odds still breathe."
+description = "The Underdeck Fixer's cheap tide-pull: 3 sigils rides the shallow wash where odds still breathe. Documented shape: append real entries here and the roll honors them."
 entries = [{
 "item_id": "potion_health_small",
 "min_quantity": 1,

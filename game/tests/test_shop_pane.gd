@@ -299,9 +299,9 @@ func _run() -> void:
 	_check("K the empty Sell tab hides the scroll body behind it",
 		scroll != null and not scroll.visible,
 		"scroll_visible=%s" % str(scroll.visible if scroll != null else false))
-	_check("K the empty Sell tab disables Sell and the card owns the copy (no info stutter)",
+	_check("K the empty Sell tab disables Sell and says why",
 		_ui.get("_sell_btn") != null and (_ui.get("_sell_btn") as Button).disabled
-			and info.text == "",
+			and info.text == "Nothing to sell yet",
 		"disabled=%s info='%s'" % [str((_ui.get("_sell_btn") as Button).disabled if _ui.get("_sell_btn") != null else "?"), info.text])
 
 	# --- K2. an empty vendor shelf is a card too, not sixteen dead cells --

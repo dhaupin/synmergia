@@ -541,7 +541,7 @@ func _refresh_bouts(svc) -> void:
 	_clear_children(_queue_feed)
 	var entries: Array = svc.queue_snapshot(zone_id)
 	if entries.is_empty():
-		_queue_feed.add_child(_queue_empty_card())
+		_queue_feed.add_child(_empty_note("Nobody is queued for this mode yet. Queue up and be first."))
 		return
 	for entry in entries:
 		var row := _card_row()
@@ -577,7 +577,7 @@ func _refresh_mode_blurb() -> void:
 	var svc = _lobby_service()
 	if svc != null and svc.has_method("queue_snapshot"):
 		waiting = svc.queue_snapshot(zone_id).size()
-	_mode_blurb.text = "%s  Groups in queue: %d." % [str(MODE_BLURBS.get(zone_id, "")), waiting]
+	_mode_blurb.text = "%s  Queue blocks: %d." % [str(MODE_BLURBS.get(zone_id, "")), waiting]
 
 
 ## Gate entry: focus the Bouts tab on one stone's zone. Returns false for
@@ -813,36 +813,6 @@ func _say(label: Label, text: String, ok: bool = true) -> void:
 	label.text = text
 	label.add_theme_color_override("font_color",
 		UIStyles.COLORS.success if ok else UIStyles.COLORS.error)
-
-
-## The Bouts queue's empty state: the shared centred card shape, not a lone
-## caption at the top of a blank section.
-func _queue_empty_card() -> PanelContainer:
-	var card := PanelContainer.new()
-	card.name = "QueueEmpty"
-	card.theme_type_variation = "CardPanel"
-	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", UIStyles.space("xs"))
-	card.add_child(box)
-	var title := Label.new()
-	title.name = "QueueEmptyTitle"
-	title.text = "No one is queued for this mode"
-	UIStyles.apply_panel_title(title)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.clip_text = true
-	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	box.add_child(title)
-	var hint := Label.new()
-	hint.name = "QueueEmptyHint"
-	hint.text = "Queue up above to be first in line."
-	hint.theme_type_variation = "CaptionLabel"
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.clip_text = true
-	hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	box.add_child(hint)
-	return card
 
 
 ## A caption line for a list with nothing in it (never an empty hole).

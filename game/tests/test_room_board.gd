@@ -353,10 +353,6 @@ func _run() -> void:
 	_check(state_row != null and state_row.get_child_count() == 2
 			and state_row.get_node_or_null("ScrollLane") != null,
 		"and the state caption ends in the same lane")
-	var room_tail: Control = panel.get_node_or_null("Panel/Main/RoomScroll/RoomList/ScrollTail") as Control
-	_check(room_tail != null and room_tail.custom_minimum_size.y >= float(UIStyles.space("sm")),
-		"the room list ends with a scroll tail so the last row clears the edge",
-		str(room_tail.custom_minimum_size.y) if room_tail != null else "<none>")
 	var leave: Button = panel.get_node_or_null("Panel/Main/SelfRoom/LeaveRoomButton")
 	_check(leave != null and leave.theme_type_variation == "DangerButton",
 		"Leave room wears the DangerButton family",

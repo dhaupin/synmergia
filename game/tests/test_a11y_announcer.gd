@@ -216,11 +216,7 @@ func _run() -> void:
 	var log = load("res://ui/components/combat_log.gd").new()
 	root.add_child(log)
 	await process_frame
-	_check(not log.is_visible_in_tree(), "the combat log boots hidden so the world is clear")
-	log.toggle_open()
-	var came_up := await _wait_until(func() -> bool:
-		return log.is_visible_in_tree() and String(a11y.current_announcement()).find("Combat log shown") >= 0)
-	_check(came_up, "the toggle shows it AND announces the show ('%s')" % String(a11y.current_announcement()))
+	_check(log.is_visible_in_tree(), "the combat log boots visible (a HUD panel, not a debug drawer)")
 	log.toggle_open()
 	var went_quiet := await _wait_until(func() -> bool:
 		return not log.is_visible_in_tree() and String(a11y.current_announcement()).find("Combat log hidden") >= 0)
