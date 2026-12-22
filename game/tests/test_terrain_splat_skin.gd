@@ -263,7 +263,8 @@ func _init() -> void:
 	_check("shader: trail wear mixes the dirt layer toward the packed-earth tint and hides under snow",
 		shader_src.contains("float tone = mix(0.84, 1.08, near_core) * (0.78 + 0.44 * dirt.a) * (0.86 + 0.28 * grit);")
 			and shader_src.contains("vec3 earth = mix(dirt.rgb * 0.30, u_trail_tint * tone, 0.85);")
-			and shader_src.contains("albedo.rgb = mix(albedo.rgb, earth, trail_w * u_trail_mix);")
+			and shader_src.contains("trail_cover = trail_w * u_trail_mix;")
+			and shader_src.contains("albedo.rgb = mix(albedo.rgb, earth, trail_cover);")
 			and shader_src.contains("trail_w *= 1.0 - snow_cover_w;"))
 	# The gate trail read as a PALE patch because the tint was written as
 	# sRGB-looking numbers into a linear uniform; a neutral dark tint then
@@ -354,6 +355,81 @@ func _init() -> void:
 	_check("clipmap binds the planet radius for the chord distance (20000 m)",
 		mat != null and mat.get_shader_parameter("u_planet_radius") != null
 			and is_equal_approx(float(mat.get_shader_parameter("u_planet_radius")), 20000.0))
+	# TOP-10 WINS 4, 5a, 8 (T073-SYN-CPQYS): aerial haze, drifting cloud
+	# shadows, the biome-edge blend and the shore / water-edge block.
+	_check("shader: aerial perspective fades far ground toward a horizon haze (u_haze / u_haze_color / start + full distance)",
+		shader_src.contains("uniform float u_haze : hint_range(0.0, 1.0) = 0.55;")
+			and shader_src.contains("uniform vec3 u_haze_color") and shader_src.contains("uniform float u_haze_start_m")
+			and shader_src.contains("uniform float u_haze_full_m")
+			and shader_src.contains("float haze_f = smoothstep(u_haze_start_m, u_haze_full_m, length(vpos)) * u_haze;")
+			and shader_src.contains("albedo.rgb = mix(albedo.rgb, haze_air, haze_f);"))
+	_check("clipmap: binds the haze uniform set from the tier (u_haze, u_haze_color, start/full metres)",
+		src.contains("func _bind_atmosphere") and src.contains("_bind_atmosphere()")
+			and src.contains("set_shader_parameter(\"u_haze\"") and src.contains("set_shader_parameter(\"u_haze_color\"")
+			and src.contains("set_shader_parameter(\"u_haze_start_m\"") and src.contains("set_shader_parameter(\"u_haze_full_m\""))
+	_check("shader: cloud shadows are a TIME-drifting two-octave field that darkens the ground softly (u_cloud_shadow)",
+		shader_src.contains("uniform float u_cloud_shadow : hint_range(0.0, 1.0) = 0.40;")
+			and shader_src.contains("uniform vec2 u_cloud_wind")
+			and shader_src.contains("vec2 cp = ground * u_cloud_scale - u_cloud_wind * (TIME * u_cloud_speed);")
+			and shader_src.contains("float cloud = smoothstep(0.50, 0.70, cloud_a * 0.66 + cloud_b * 0.34);")
+			and shader_src.contains("albedo.rgb *= mix(vec3(1.0), u_cloud_tint, cloud * u_cloud_shadow * cloud_fade);"))
+	_check("clipmap: binds the cloud-shadow set and keeps LOW tier free of cloud octaves",
+		src.contains("set_shader_parameter(\"u_cloud_shadow\"") and src.contains("set_shader_parameter(\"u_cloud_wind\"")
+			and src.contains("set_shader_parameter(\"u_cloud_tint\"") and src.contains("const CLOUD_TINT"))
+	_check("shader: biome edge blend warps only mixed weights over a ~30 m field and renormalizes (u_biome_edge)",
+		shader_src.contains("uniform float u_biome_edge : hint_range(0.0, 1.0) = 0.45;")
+			and shader_src.contains("uniform float u_biome_edge_m")
+			and shader_src.contains("float edge_k = ((edge_a * 0.68 + edge_b * 0.32) - 0.5) * 2.0 * u_biome_edge * 1.35;")
+			and shader_src.contains("w = clamp(w + w * (1.0 - w) * edge_k, 0.0, 1.0);")
+			and shader_src.contains("float edge_sum = max(w.r + w.g + w.b + w.a + w2.x + w2.y, 0.001);"))
+	_check("shader: shore block is gated on u_sea_radius (sea surface radius) and has wet band, foam line, shallow tint, puddles",
+		shader_src.contains("uniform float u_sea_radius = -1.0;")
+			and shader_src.contains("if (u_sea_radius > 0.0 && u_shore_mix > 0.001) {")
+			and shader_src.contains("float above = length(ppos) - u_sea_radius;")
+			and shader_src.contains("float wet_band = (1.0 - smoothstep(0.0, band_top, above)) * smoothstep(-0.06, 0.10, above) * u_shore_mix * shore_dry;")
+			and shader_src.contains("albedo.rgb = mix(albedo.rgb, u_foam_color, foam_w);")
+			and shader_src.contains("float shallow = (1.0 - smoothstep(-2.2, 0.05, above)) * u_shore_mix * shore_dry;")
+			and shader_src.contains("uniform float u_puddle : hint_range(0.0, 1.0) = 0.0;")
+			and shader_src.contains("float puddle = smoothstep(0.66, 0.80, pf) * flat_m * grass_m * u_puddle * puddle_far * (1.0 - trail_cover);"))
+	_check("shader: puddles stay off the hub apron and the trail (30-90 m fade, trail_cover mask, softer darkening)",
+		shader_src.contains("float trail_cover = 0.0;")
+			and shader_src.contains("trail_cover = trail_w * u_trail_mix;")
+			and shader_src.contains("float puddle_far = smoothstep(30.0, 90.0, hub_m);")
+			and shader_src.contains("albedo.rgb = mix(albedo.rgb, mix(albedo.rgb * vec3(0.60, 0.66, 0.72), u_puddle_tint, 0.20), puddle * 0.62);")
+			and shader_src.contains("puddle_m = puddle * 0.60;"))
+	_check("shader: wet sand and puddles lift the sheen after the pinned wet/snow roughness law",
+		shader_src.find("float sheen_w = clamp(max(shore_wet, puddle_m), 0.0, 1.0) * 0.85;") > shader_src.find("SPECULAR = clamp(0.2 + wet * u_wet_sheen * 0.45, 0.0, 0.75);")
+			and shader_src.contains("ROUGHNESS = clamp(mix(ROUGHNESS, 0.24, sheen_w), 0.06, 1.0);")
+			and shader_src.contains("SPECULAR = clamp(mix(SPECULAR, 0.70, sheen_w), 0.0, 0.85);"))
+	_check("shader: parses and exposes the haze / cloud / edge / shore uniforms",
+		uniform_names.has("u_haze") and uniform_names.has("u_haze_color") and uniform_names.has("u_haze_start_m")
+			and uniform_names.has("u_haze_full_m") and uniform_names.has("u_cloud_shadow") and uniform_names.has("u_cloud_tint")
+			and uniform_names.has("u_biome_edge") and uniform_names.has("u_biome_edge_m")
+			and uniform_names.has("u_sea_radius") and uniform_names.has("u_shore_wet_m") and uniform_names.has("u_shore_foam_m")
+			and uniform_names.has("u_shore_tint") and uniform_names.has("u_foam_color") and uniform_names.has("u_puddle"))
+	# SHORE + ATMOSPHERE on the live skin material: a bare clipmap (no sea) binds
+	# u_sea_radius = -1 (shore off) and puddles 0; with a sea the radius is
+	# radius + draw_lift + sea level and the shore band widths are bound.
+	var sr_v = mat.get_shader_parameter("u_sea_radius") if mat != null else null
+	var hz_v = mat.get_shader_parameter("u_haze") if mat != null else null
+	var cl_v = mat.get_shader_parameter("u_cloud_shadow") if mat != null else null
+	var be_v = mat.get_shader_parameter("u_biome_edge") if mat != null else null
+	var pu_v = mat.get_shader_parameter("u_puddle") if mat != null else null
+	_check("clipmap skin material: a world with no sea binds u_sea_radius = -1 and u_puddle = 0 (shore off); haze/cloud/edge are bound",
+		sr_v != null and is_equal_approx(float(sr_v), -1.0) and pu_v != null and is_equal_approx(float(pu_v), 0.0)
+			and hz_v != null and float(hz_v) > 0.0 and cl_v != null and float(cl_v) >= 0.0
+			and be_v != null and float(be_v) > 0.0)
+	cm._sea = 6.5
+	cm.draw_lift = 0.52
+	cm._bind_shore()
+	sr_v = mat.get_shader_parameter("u_sea_radius")
+	pu_v = mat.get_shader_parameter("u_puddle")
+	_check("clipmap _bind_shore: with a sea, u_sea_radius = radius + draw_lift + sea (20007.02) and puddles ride the tier (HIGH 0.55)",
+		sr_v != null and is_equal_approx(float(sr_v), 20000.0 + 0.52 + 6.5)
+			and mat.get_shader_parameter("u_shore_wet_m") != null and is_equal_approx(float(mat.get_shader_parameter("u_shore_wet_m")), 1.8)
+			and mat.get_shader_parameter("u_shore_foam_m") != null and is_equal_approx(float(mat.get_shader_parameter("u_shore_foam_m")), 0.45)
+			and mat.get_shader_parameter("u_shore_tint") is Vector3 and mat.get_shader_parameter("u_foam_color") is Vector3
+			and pu_v != null and is_equal_approx(float(pu_v), 0.55))
 
 	print("")
 	print("=== TERRAIN SKIN SPIKE: %d checks, %s ===" % [_pass_count, "ALL GREEN" if _ok else "FAILURES ABOVE"])

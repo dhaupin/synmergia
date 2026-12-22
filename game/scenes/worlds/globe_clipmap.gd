@@ -236,6 +236,8 @@ func set_planet_center(c: Vector3) -> void:
 	_planet_center = c
 	if _skin_mat != null:
 		_skin_mat.set_shader_parameter("u_planet_center", c)
+	if _prop_layer != null:
+		_prop_layer.planet_center = c
 
 
 ## Hand the clipmap the world's ocean surface look (the material the sea
@@ -931,6 +933,8 @@ func _skin_material() -> ShaderMaterial:
 	_skin_mat.set_shader_parameter("u_layer_normals", layer_normals)
 	_skin_mat.set_shader_parameter("u_biome_tint", biome_tint)
 	_bind_worn_trails()
+	_bind_atmosphere()
+	_bind_shore()
 	_push_ground_frame(_center_dir if _center_dir != Vector3.ZERO else _spawn_dir())
 	return _skin_mat
 
@@ -971,6 +975,87 @@ func _bind_worn_trails() -> void:
 	_skin_mat.set_shader_parameter("u_trail_origin", hub)
 	_skin_mat.set_shader_parameter("u_trail_reach_m", reach_m + 24.0)
 	_skin_mat.set_shader_parameter("u_planet_radius", radius)
+
+
+## AERIAL PERSPECTIVE, CLOUD SHADOWS AND BIOME EDGE BLENDING (top-10 wins 4
+## and 5): the far ring already rides the world's exponential fog; the skin
+## shader adds a pale horizon airlight on distant ridges and drifting soft
+## cloud-shadow patches on the mid-ground (both noise-only, no sampler units),
+## and warps mixed layer weights over a ~30 m field so biome seams read as an
+## organic 20-40 m blend instead of a ruled band. Ride the quality tier: LOW
+## keeps the haze and the edge blend, skips the two cloud octaves.
+## `u_haze_color` is tuned to the sky dome's day horizon (SkyLaw DAY_BG lifted
+## toward DAY_HAZE), linear-space, because it is mixed into albedo pre-light.
+const HAZE_COLOR: Vector3 = Vector3(0.46, 0.56, 0.69)
+const CLOUD_TINT: Vector3 = Vector3(0.62, 0.68, 0.78)
+const HAZE_START_M: float = 160.0
+const HAZE_FULL_M: float = 1800.0
+const CLOUD_SCALE: float = 0.0052
+const CLOUD_SPEED: float = 0.011
+const CLOUD_WIND: Vector2 = Vector2(0.86, 0.50)
+const BIOME_EDGE_M: float = 30.0
+
+func _bind_atmosphere() -> void:
+	if _skin_mat == null:
+		return
+	var tier: String = QualityTierRef.id()
+	var haze: float = 0.34
+	var cloud: float = 0.0
+	var edge: float = 0.32
+	if tier == QualityTierRef.HIGH:
+		haze = 0.62
+		cloud = 0.45
+		edge = 0.55
+	elif tier == QualityTierRef.MEDIUM:
+		haze = 0.48
+		cloud = 0.30
+		edge = 0.45
+	if _shader_has_uniform("u_haze"):
+		_skin_mat.set_shader_parameter("u_haze", haze)
+		_skin_mat.set_shader_parameter("u_haze_color", HAZE_COLOR)
+		_skin_mat.set_shader_parameter("u_haze_start_m", HAZE_START_M)
+		_skin_mat.set_shader_parameter("u_haze_full_m", HAZE_FULL_M)
+	if _shader_has_uniform("u_cloud_shadow"):
+		_skin_mat.set_shader_parameter("u_cloud_shadow", cloud)
+		_skin_mat.set_shader_parameter("u_cloud_scale", CLOUD_SCALE)
+		_skin_mat.set_shader_parameter("u_cloud_speed", CLOUD_SPEED)
+		_skin_mat.set_shader_parameter("u_cloud_wind", CLOUD_WIND)
+		_skin_mat.set_shader_parameter("u_cloud_tint", CLOUD_TINT)
+	if _shader_has_uniform("u_biome_edge"):
+		_skin_mat.set_shader_parameter("u_biome_edge", edge)
+		_skin_mat.set_shader_parameter("u_biome_edge_m", BIOME_EDGE_M)
+
+
+## SHORE AND WATER EDGE (top-10 win 8): bind the sea line and the shore band
+## widths to the skin shader. `u_sea_radius` is the SEA SURFACE's radial
+## distance from the planet centre in the same vertex space the trail chords
+## use: radius + draw_lift + provider sea level (metres above the radius). A
+## world with no sea (`_sea <= -900`, the provider's -1e9) binds -1.0, which
+## switches the whole shore block (wet sand, foam, shallow tint, puddles) off.
+## Puddles only exist where there is a sea and a water cycle, so they ride the
+## same gate and the quality tier (LOW skips the three noise lookups).
+func _bind_shore() -> void:
+	if _skin_mat == null or not _shader_has_uniform("u_sea_radius"):
+		return
+	var has_sea: bool = _sea > -900.0
+	var sea_r: float = radius + draw_lift + _sea if has_sea else -1.0
+	_skin_mat.set_shader_parameter("u_sea_radius", sea_r)
+	_skin_mat.set_shader_parameter("u_shore_mix", 1.0)
+	_skin_mat.set_shader_parameter("u_shore_wet_m", 1.8)
+	_skin_mat.set_shader_parameter("u_shore_foam_m", 0.45)
+	_skin_mat.set_shader_parameter("u_wet_sand_tint", Vector3(0.58, 0.55, 0.50))
+	_skin_mat.set_shader_parameter("u_shore_tint", Vector3(0.10, 0.26, 0.26))
+	_skin_mat.set_shader_parameter("u_foam_color", Vector3(0.80, 0.86, 0.88))
+	if _shader_has_uniform("u_puddle"):
+		var tier: String = QualityTierRef.id()
+		var puddle: float = 0.0
+		if has_sea:
+			if tier == QualityTierRef.HIGH:
+				puddle = 0.55
+			elif tier == QualityTierRef.MEDIUM:
+				puddle = 0.40
+		_skin_mat.set_shader_parameter("u_puddle", puddle)
+		_skin_mat.set_shader_parameter("u_puddle_tint", Vector3(0.30, 0.40, 0.48))
 
 
 ## Bind the terrain shader's ground tangent frame to the clipmap's current

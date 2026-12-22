@@ -42,6 +42,19 @@ func _init() -> void:
 	call_deferred("_run")
 
 
+## Walk the world tree and count every placed detail sprig by its
+## "dress_kind" / "dress_source" meta (set by GlobeWorld._dress_biome_landmarks
+## and entities/detail_garnish.gd on the node PropLayer.place_detail returned).
+func _collect_dress(node: Node, kinds: Dictionary, sources: Dictionary) -> void:
+	if node.has_meta("dress_kind"):
+		var k: int = int(node.get_meta("dress_kind"))
+		kinds[k] = int(kinds.get(k, 0)) + 1
+		var src: String = str(node.get_meta("dress_source")) if node.has_meta("dress_source") else "?"
+		sources[src] = int(sources.get(src, 0)) + 1
+	for ch in node.get_children():
+		_collect_dress(ch, kinds, sources)
+
+
 func _kind_of(base: String) -> String:
 	if base.begins_with("Boulder"):
 		return "boulder"
@@ -183,6 +196,33 @@ func _run() -> void:
 	_check("the biome landmarks are dressed through place_detail",
 		dress_root != null and dressed > 0 and drawn_dress >= dressed,
 		"nodes=%d drawn=%d" % [dressed, drawn_dress])
+	# ISSUE #341, T073-SYN-CPQYS: ALL 22 detail kinds run live -- biome landmark
+	# sprigs + the plaza skirt (`PlazaSkirt`) + the shore tideline
+	# (`ShoreTideline`), every one placed through PropLayer.place_detail and
+	# tagged with a "dress_kind" meta on the placed node.
+	var kind_names: Dictionary = {
+		"flower": 1, "mushroom": 2, "mycelium": 3, "shell": 4, "wrack": 5, "cattail": 6,
+		"bush": 7, "ore": 8, "cactus": 9, "fern": 10, "log": 11, "reed": 12, "stump": 13,
+		"berry": 14, "tallgrass": 15, "panscrub": 16, "lichen": 17, "marisco": 18,
+		"wildflower": 19, "drygrass": 20, "broadleaf": 21, "pinesapling": 22,
+	}
+	var dress_kinds: Dictionary = {}
+	var dress_sources: Dictionary = {"hub": 0, "shore": 0, "landmark": 0}
+	_collect_dress(_globe, dress_kinds, dress_sources)
+	var missing_kinds: Array = []
+	for kname in kind_names.keys():
+		if not dress_kinds.has(int(kind_names[kname])):
+			missing_kinds.append(str(kname))
+	_check("all 22 detail kinds are placed live through place_detail",
+		missing_kinds.is_empty() and dress_kinds.size() == 22,
+		"kinds=%d/22 missing=%s counts=%s" % [dress_kinds.size(), str(missing_kinds), str(dress_kinds)])
+	_check("the plaza skirt and shore tideline garnish are live",
+		int(dress_sources["hub"]) >= 20 and int(dress_sources["shore"]) >= 5,
+		"hub=%d shore=%d landmark=%d" % [int(dress_sources["hub"]), int(dress_sources["shore"]), int(dress_sources["landmark"])])
+	var garnish: Variant = _globe.get("world_garnish")
+	if garnish is Dictionary and not (garnish as Dictionary).is_empty():
+		var gd: Dictionary = garnish
+		print("  GARNISH: hub=%d/%d shore=%d/%d shore_r_m=%.0f" % [int(gd.get("hub", 0)), int(gd.get("planned_hub", 0)), int(gd.get("shore", 0)), int(gd.get("planned_shore", 0)), float(gd.get("shore_r_m", -1.0))])
 	_check("the prop layer built chunks", built > 0, "built_chunks=%d" % built)
 	_check("the world carries trees or rocks", solids > 0, "trees+rocks+boulders=%d" % solids)
 	_check("something solid stands within 600 m of the boot", near_sum > 0,

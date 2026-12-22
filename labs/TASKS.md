@@ -11820,3 +11820,59 @@ now `erase_batch`), quest_service.
 keys, the OLD loop's 51 as the negative control, values identical to
 `get_value`, an exact prefix filter, and an absent prefix costing no value read.
 Smoke 23/23, the 22 affected service tests green, adapter tests green.
+
+## 2026-12-22 -- T073-SYN-CPQYS: AAA terrain wins 4, 5, 6, 7, 8, 10 and the rest of issue #341
+
+Task key: T073-SYN-CPQYS. Base: origin/staging 7c34fa7e + origin/cairn e636704f
+merged into the branch (PR #344, base `cairn`), so `cairn` is an ancestor of the
+head. Four parallel subagents (ground shader + clipmap, props, landmarks +
+garnish, sky bodies) on non-overlapping files; the lead integrated, tuned from
+live noon frames, exported the pack and checked the preview.
+
+1. **Merge / PR #344**: merged origin/staging (f0923056, one conflict
+   web/game.pck.hash) then origin/cairn (ad75ab99, clean); re-exported the web
+   pack 319b4d42 (12,325,132 B) in 0b50235d, pushed before the new work.
+2. **Issue #341 rest**: all 22 detail kinds now run live through
+   `PropLayer.place_detail` - landmark dress 17 land kinds (39 sprigs),
+   new `game/entities/detail_garnish.gd` PlazaSkirt (16 clumps, 42 placed, clear
+   of seats and trails by >= 3 m, palette rotation) and ShoreTideline (coast scan
+   found 1194 m from spawn; shell, wrack, reed, cattail, marisco 10/10).
+   `detail_record` FLOWER and WILDFLOWER defaults retuned after the noon frame
+   (big yellow lollipops -> small blooms). `probe_prop_density`: kinds=22/22
+   missing=[]; hub=42 shore=10 landmark=39.
+3. **Win 4** (terrain_splat.gdshader + globe_clipmap `_bind_atmosphere`):
+   aerial haze (`u_haze` 0.62/0.48/0.34 by tier, 160-1800 m) and TIME-drifting
+   cloud shadows (`u_cloud_shadow` 0.45/0.30/0.0).
+4. **Win 5**: biome edge blend in the shader (`u_biome_edge` 0.55/0.45/0.32, 30 m
+   noise warp on mixed weights only); landmark silhouettes 13.4-13.6 m (tundra
+   cairn 7.5 -> 12.8 m), `probe_biome_landmark` 79/0.
+5. **Win 6**: `_append_tuft_clump` (centre + 1-3 rim tufts, size falloff),
+   wildflower companions + 2-4-patch drifts, `WILDFLOWER_DRIFT_KM2` 8500 ->
+   11500; spawn chunk 19 MultiMesh / 7098 -> 9684 instances / 8 materials.
+   Removed the dead `_lichen_col`.
+6. **Win 7**: new `rock_detail.gdshader` (procedural grain + bump, moss on top
+   faces, wet base band, crevice darkening) on rock, scree and boulder batches
+   with StandardMaterial3D fallback; `set_planet_center` mirrors
+   `planet_center` into the prop layer.
+7. **Win 8**: shore block gated on `u_sea_radius` (radius + draw_lift + sea):
+   wet sand (1.8 m lapping), foam line (0.45 m), shallow tint (2.2 m), puddles
+   (tier 0.55/0.40/0.0). First noon frame showed a spawn puddle and trail sheen,
+   so puddles now fade in 30-90 m from the hub, mask with `trail_cover`, cover
+   less (0.66-0.80), darken softer and sheen x0.60.
+8. **Win 10**: moon airless sky (`starfield_sky.gdshader`), MoonSun, Earth disc
+   31 deg above the landing horizon (earthrise vector; ParentSky's was 18 deg
+   below), crater rim 40 rocks + 22 boulders, 5 secondary craters, regolith 84
+   rocks + 12 boulders via rock/boulder specs; underworld `molten_flow.gdshader`
+   + `basalt_bank.gdshader`, `LakeBanks` 34 basalt rocks, real rock/stalagmite
+   ArrayMesh, LakeGlow. `test_moon_seat` 22/0, `test_underworld_seat` 25/0.
+9. **Checks**: test_terrain_splat_skin 129 ALL GREEN; test_worn_trails 28 ALL
+   GREEN; test_prop_batch ALL PASS; probe_prop_density 7/0;
+   test_globe_gates_guards 56/0; flora round10/12/aaa/biome_dress 22/35/17/31.
+10. **Live web**: normal pack 84dfde18 (night, 07:49 UTC) booted to GlobeWorld
+    with no SHADER/SCRIPT errors on WebGL2; noon pin pack b0c30bbd frames
+    `web_t073_noon_spawn_v2.png`, `web_t073_vista_noon.png`,
+    `web_t073_gate_back_noon.png`; night frame `web_t073_spawn_real.png`.
+    Shore teleport hung the cloud browser page (software WebGL + sea shell) and
+    was not viewed; moon/underworld and rock shaders were not viewed live.
+
+Report: [`labs/reports/T073-SYN-CPQYS_AAA_TERRAIN_WINS.md`](./reports/T073-SYN-CPQYS_AAA_TERRAIN_WINS.md).

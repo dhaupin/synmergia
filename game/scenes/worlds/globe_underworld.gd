@@ -261,9 +261,16 @@ func _process(_delta: float) -> void:
 		_cistern_stone_mat.emission_energy_multiplier = 0.18 * cistern_glow(_glow_tide_phase())
 	## The lava lake burns with its own steady pulse riding the same
 	## tide (the underworld's one clock, honest: the melt licks
-	## brightest at the crest, surliest at the low tide).
+	## brightest at the crest, surliest at the low tide). The molten
+	## shader's u_tide, the bank's warm bounce and the lake light all
+	## ride the same phase.
 	if _lava_mat != null:
-		_lava_mat.emission_energy_multiplier = 1.1 + 0.4 * cistern_glow(_glow_tide_phase())
+		var lake_tide: float = clampf((cistern_glow(_glow_tide_phase()) - 0.45) / 0.55, 0.0, 1.0)
+		_lava_mat.set_shader_parameter("u_tide", lake_tide)
+		if _bank_mat != null:
+			_bank_mat.set_shader_parameter("u_tide", lake_tide)
+		if _lake_light != null:
+			_lake_light.light_energy = 1.4 + 0.9 * cistern_glow(_glow_tide_phase())
 	## THE WEATHER LAW: the strata mist density is the same closed
 	## form, read per frame (no accumulation, no drift).
 	if _world_env != null:
@@ -380,8 +387,18 @@ const GLOW_SHARD_COUNT: int = 14
 
 var _cistern_water_mat: StandardMaterial3D = null
 var _cistern_stone_mat: StandardMaterial3D = null
-var _lava_mat: StandardMaterial3D = null
+var _lava_mat: ShaderMaterial = null
+var _bank_mat: ShaderMaterial = null
+var _lake_light: OmniLight3D = null
 var _world_env: Environment = null
+## T073-SYN-CPQYS (top-10 win 10): the Underglow Lake's world seat + heat
+## reach (the basalt bank shader reads them for the ash line and warm bounce),
+## and the cached real-rock meshes the crags, stalagmites and banks share.
+var _lake_world: Vector3 = Vector3.ZERO
+var _lake_heat_r: float = 0.0
+var _stone_mesh_cache: Dictionary = {}
+const MOLTEN_SHADER: String = "res://data/shaders/molten_flow.gdshader"
+const BASALT_SHADER: String = "res://data/shaders/basalt_bank.gdshader"
 ## Books for the underworld's live chemistry: burn pools (body -> the
 ## floating accrual a lava dip pays out in whole damage ticks) and
 ## the loaded biome-band declarations (resource id -> BiomeBand).
@@ -666,19 +683,120 @@ static func _band_span(drift: float, inner: float, outer: float) -> float:
 	return inner + (outer - inner) * drift
 
 
-## THE CRAG RING: big dark rock prisms leaning against the glow. The
-## band declaration (biome_underworld_crag_ring) owns the count,
-## span, palette, and keeps-clear; the apron law says a crag never
-## walls the arrival in.
+## THE LAKE'S BASALT BANKS (top-10 win 10): one deterministic MultiMesh of
+## lumpy basalt rocks ringing the outside of the curb. No collider (the curb
+## ring is the collider; the banks are the cooled crust behind it).
+func _build_lake_banks(parent: Node3D, seat: Vector3, floor_top: float, ring_r: float, mat: ShaderMaterial) -> void:
+	var count: int = 34
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = _stone_mesh(91, false, Vector3(1.0, 1.0, 1.0))
+	mm.instance_count = count
+	for i in range(count):
+		var a: float = TAU * (float(i) + 0.35 * _wilds_drift(i, 131.0)) / float(count)
+		var rad: float = ring_r + 0.55 + 1.75 * _wilds_drift(i, 137.0)
+		var sw: float = 0.75 + 0.85 * _wilds_drift(i, 139.0)
+		var sh: float = 0.55 + 0.85 * _wilds_drift(i, 149.0)
+		var sd: float = 0.65 + 0.75 * _wilds_drift(i, 151.0)
+		var basis_rock: Basis = Basis(Vector3.UP, -a + 0.6 * _wilds_drift(i, 157.0)).scaled(Vector3(sw, sh, sd))
+		mm.set_instance_transform(i, Transform3D(basis_rock, seat + Vector3(cos(a) * rad, floor_top + sh * 0.28, sin(a) * rad)))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "LakeBanks"
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.set_meta("bank_count", count)
+	parent.add_child(mmi)
+
+
+## A REAL ROCK MESH (T073-SYN-CPQYS, top-10 win 10): the wilds' crags and
+## stalagmites used to be flat PrismMesh cones (placeholder read). This builds
+## a lumpy ArrayMesh at the requested final size (baked into the vertices, so
+## the node stays unit-scale like the old prism and PropCollider's AABB stays
+## honest): `spire` false = fractured rock block (crag/bank), true = tapered
+## stalagmite column whose WIDE base sits at local +Y and tip at local -Y
+## (the Stalagmite nodes ride rotation PI on X, the authored U7c flip, so the
+## wide end lands on the ground and the tip points at the dark).
+func _stone_mesh(seed_i: int, spire: bool, size: Vector3) -> ArrayMesh:
+	var key: String = "%s:%d:%d:%d:%d" % ["spire" if spire else "rock", seed_i, int(round(size.x * 16.0)), int(round(size.y * 16.0)), int(round(size.z * 16.0))]
+	if _stone_mesh_cache.has(key):
+		return _stone_mesh_cache[key]
+	var sm: PrimitiveMesh
+	if spire:
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.62
+		cm.bottom_radius = 0.08
+		cm.height = 1.0
+		cm.radial_segments = 10
+		cm.rings = 4
+		sm = cm
+	else:
+		var sp := SphereMesh.new()
+		sp.radius = 1.0
+		sp.height = 2.0
+		sp.radial_segments = 12
+		sp.rings = 7
+		sm = sp
+	var arrays: Array = sm.get_mesh_arrays()
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var ph: float = float(seed_i) * 1.73 + 0.4
+	for i in range(verts.size()):
+		var v: Vector3 = verts[i]
+		var d: Vector3 = v.normalized() if v.length_squared() > 0.000001 else Vector3.UP
+		var lump: float = 0.20 * sin(d.x * 3.7 + ph) * cos(d.z * 3.1 + ph * 0.6)
+		lump += 0.13 * sin(d.y * 5.1 + ph * 1.4) + 0.09 * (absf(sin(d.x * 6.9 + d.z * 5.3 + ph)) - 0.5)
+		lump += 0.07 * sin(d.x * 9.7 + d.y * 7.3 + d.z * 8.1 + ph * 0.5)
+		if spire:
+			# Taper: wide at local +Y (0.62 radius), narrow tip at local -Y.
+			var taper: float = clampf(v.y + 0.5, 0.0, 1.0)
+			var sx: float = size.x / 1.24
+			verts[i] = Vector3(v.x * sx * (1.0 + lump * 1.05 * (0.35 + 0.65 * taper)),
+				v.y * size.y + lump * 0.10 * taper,
+				v.z * sx * (1.0 + lump * 1.05 * (0.35 + 0.65 * taper)))
+		else:
+			var k: float = (1.0 + lump) * 0.5
+			verts[i] = Vector3(v.x * size.x * k, v.y * size.y * k, v.z * size.z * k)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	var st := SurfaceTool.new()
+	st.create_from_arrays(arrays, Mesh.PRIMITIVE_TRIANGLES)
+	st.generate_normals()
+	var mesh: ArrayMesh = st.commit()
+	_stone_mesh_cache[key] = mesh
+	return mesh
+
+
+## ONE BASALT SHADER MATERIAL (basalt_bank.gdshader): dark grey-blue stone with
+## world-space grain and optional glowing veins. `near_lake` turns on the pale
+## ash line and warm melt bounce for the Underglow Lake's basin/curb/banks.
+func _basalt_mat(base: Color, gloss: float, vein_col: Color = Color(0, 0, 0), vein_gain: float = 0.0, near_lake: bool = false) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = load(BASALT_SHADER)
+	mat.set_shader_parameter("u_base_color", base)
+	mat.set_shader_parameter("u_gloss", gloss)
+	mat.set_shader_parameter("u_vein_color", vein_col)
+	mat.set_shader_parameter("u_vein_gain", vein_gain)
+	mat.set_shader_parameter("u_tide", clampf((cistern_glow(_glow_tide_phase()) - 0.45) / 0.55, 0.0, 1.0))
+	if near_lake:
+		mat.set_shader_parameter("u_lake_pos", _lake_world)
+		mat.set_shader_parameter("u_heat_radius", _lake_heat_r)
+		mat.set_shader_parameter("u_ash_band", 0.55)
+		mat.set_shader_parameter("u_heat_gain", 0.65)
+	else:
+		mat.set_shader_parameter("u_heat_radius", 0.0)
+		mat.set_shader_parameter("u_heat_gain", 0.0)
+		mat.set_shader_parameter("u_gloss", 0.42)
+	return mat
+
+
+## THE CRAG RING: big dark rock meshes leaning against the glow. The band
+## declaration (biome_underworld_crag_ring) owns the count, span, palette, and
+## keeps-clear; the apron law says a crag never walls the arrival in. T073:
+## real lumpy rock meshes (basalt shader, every third with glowing veins)
+## replace the flat PrismMesh cones.
 func _build_crag_ring(wilds: Node3D, ground: float, band) -> void:
-	var crag_mat := StandardMaterial3D.new()
-	crag_mat.albedo_color = _band_dark(band, Color(0.14, 0.12, 0.16))
-	crag_mat.roughness = 1.0
-	var vein_mat := StandardMaterial3D.new()
-	vein_mat.albedo_color = _band_accent(band, Color(0.2, 0.18, 0.23))
-	vein_mat.emission_enabled = true
-	vein_mat.emission = _band_emission(band, STONE_VEINS)
-	vein_mat.emission_energy_multiplier = _band_energy(band, 0.5)
+	var crag_mat := _basalt_mat(_band_dark(band, Color(0.14, 0.12, 0.16)), 0.55)
+	var vein_mat := _basalt_mat(_band_accent(band, Color(0.2, 0.18, 0.23)), 0.5,
+		_band_emission(band, STONE_VEINS), _band_energy(band, 0.5))
 	var total: int = 12 if band == null else band.seat_count()
 	var inner: float = 22.0 if band == null else band.radius_inner_m
 	var outer: float = 34.0 if band == null else band.radius_outer_m
@@ -694,11 +812,11 @@ func _build_crag_ring(wilds: Node3D, ground: float, band) -> void:
 				or (Vector3(seat.x, 0.0, seat.z) - Vector3(12.0, 0.0, 0.0)).length() < 8.0:
 			continue
 		var crag := MeshInstance3D.new()
-		var prism := PrismMesh.new()
 		var h: float = 3.0 + 4.0 * _wilds_drift(i, 2.0)
-		prism.size = Vector3(2.0 + 2.0 * _wilds_drift(i, 3.0), h, 2.0 + 2.0 * _wilds_drift(i, 4.0))
-		prism.material = vein_mat if i % 3 == 0 else crag_mat
-		crag.mesh = prism
+		var w: float = 2.0 + 2.0 * _wilds_drift(i, 3.0)
+		var dp: float = 2.0 + 2.0 * _wilds_drift(i, 4.0)
+		crag.mesh = _stone_mesh(int(i) * 7 + 3, false, Vector3(w, h * 1.24, dp))
+		crag.material_override = vein_mat if i % 3 == 0 else crag_mat
 		crag.name = "DeepCrag_%d" % i
 		crag.position = seat + Vector3(0, ground - 0.4 + h * 0.35, 0)
 		crag.rotation = Vector3(0.08 * _wilds_drift(i, 5.0) - 0.04, a, 0.06 * _wilds_drift(i, 6.0) - 0.03)
@@ -788,9 +906,7 @@ func _build_mycelium_field(wilds: Node3D, ground: float, band) -> void:
 ## sweats -- the band declaration owns count, span, palette; each
 ## spike is a wall you climb (PropCollider), never a shrub you push.
 func _build_stalagmite_runs(wilds: Node3D, ground: float, band) -> void:
-	var spike_mat := StandardMaterial3D.new()
-	spike_mat.albedo_color = _band_dark(band, Color(0.5, 0.48, 0.45))
-	spike_mat.roughness = 0.8
+	var spike_mat := _basalt_mat(_band_dark(band, Color(0.5, 0.48, 0.45)), 0.3)
 	var total: int = 14 if band == null else band.seat_count()
 	var inner: float = 18.0 if band == null else band.radius_inner_m
 	var outer: float = 64.0 if band == null else band.radius_outer_m
@@ -801,10 +917,10 @@ func _build_stalagmite_runs(wilds: Node3D, ground: float, band) -> void:
 		var seat := CAMP_HEAD_POS + Vector3(cos(a) * rad, 0.0, sin(a) * rad)
 		var h: float = 0.9 + 2.2 * _wilds_drift(i, 32.0)
 		var spike := MeshInstance3D.new()
-		var prism := PrismMesh.new()
-		prism.size = Vector3(0.7 + 0.3 * _wilds_drift(i, 33.0), h, 0.7 + 0.3 * _wilds_drift(i, 34.0))
-		prism.material = spike_mat
-		spike.mesh = prism
+		var w: float = 0.7 + 0.3 * _wilds_drift(i, 33.0)
+		var dp: float = 0.7 + 0.3 * _wilds_drift(i, 34.0)
+		spike.mesh = _stone_mesh(int(i) * 11 + 5, true, Vector3(w, h, dp))
+		spike.material_override = spike_mat
 		spike.name = "Stalagmite_%d" % i
 		# A stalagmite grows UP: the prism's point is down, so the
 		# spike body rides pi on X (the point becomes the base).
@@ -1096,6 +1212,13 @@ func _build_lava_lake() -> void:
 	if not decl.is_empty():
 		inner_r = float(decl["radius"])
 	var ring_r: float = inner_r + 0.5
+	# THE BASALT BANK MATERIAL + WORLD SEAT (top-10 win 10): the basin, the
+	# curb and the LakeBanks ring share ONE dark basalt shader; its ash line and
+	# warm bounce read the melt's world position and reach.
+	_lake_world = world_root.to_global(seat + Vector3(0, surface_y, 0))
+	_lake_heat_r = inner_r + 2.6
+	var bank_mat: ShaderMaterial = _basalt_mat(Color(0.058, 0.066, 0.090), 0.62, Color(0, 0, 0), 0.0, true)
+	_bank_mat = bank_mat
 	# THE BASIN: a standable stone floor under the melt (piece law).
 	var basin := MeshInstance3D.new()
 	var basin_mesh := CylinderMesh.new()
@@ -1105,7 +1228,7 @@ func _build_lava_lake() -> void:
 	basin.mesh = basin_mesh
 	basin.name = "LakeBasin"
 	basin.position = seat + Vector3(0, floor_top - 0.2, 0)
-	basin_mesh.material = _cistern_slab_material()
+	basin.material_override = bank_mat
 	cald.add_child(basin)
 	PropCollider.attach(basin)
 	# THE CURB: 8 low arcs; stepping over the rim is a step, not a
@@ -1117,9 +1240,9 @@ func _build_lava_lake() -> void:
 		var curb := MeshInstance3D.new()
 		var mesh := BoxMesh.new()
 		mesh.size = Vector3(0.9, curb_h, curb_len)
-		# THE SHARED VEIN WALL carries the curb too (one stone law).
-		mesh.material = _cistern_wall_material()
+		# THE BASALT BANK carries the curb too (one lake stone law).
 		curb.mesh = mesh
+		curb.material_override = bank_mat
 		curb.name = "LakeCurb_%d" % i
 		curb.position = seat + Vector3(cos(a) * ring_r, floor_top - 0.2 + curb_h * 0.5, sin(a) * ring_r)
 		curb.rotation.y = -a
@@ -1138,9 +1261,32 @@ func _build_lava_lake() -> void:
 		"emission": Color(1.0, 0.35, 0.03),
 		"emission_energy": 1.1 + 0.4 * cistern_glow(_glow_tide_phase()),
 	})
-	# The per-frame lava rider reads this material off the built disc.
-	if melt != null and melt.mesh != null:
-		_lava_mat = melt.mesh.surface_get_material(0)
+	# THE MOLTEN SHADER (top-10 win 10): dark drifting crust plates split by
+	# glowing cracks, hot veins crawling the plates, and a bright contact rim
+	# where the melt meets the basalt bank. `u_tide` is driven per frame.
+	var melt_mat := ShaderMaterial.new()
+	melt_mat.shader = load(MOLTEN_SHADER)
+	melt_mat.set_shader_parameter("u_radius", inner_r)
+	melt_mat.set_shader_parameter("u_tide", clampf((cistern_glow(_glow_tide_phase()) - 0.45) / 0.55, 0.0, 1.0))
+	melt_mat.set_shader_parameter("u_emission_gain", 2.6)
+	if melt != null:
+		melt.material_override = melt_mat
+		_lava_mat = melt_mat
+	# THE LAKE'S OWN LIGHT: a warm shadowless omni so the basalt banks and a
+	# visitor at the edge read by the melt's glow, pulsing with the tide.
+	var glow := OmniLight3D.new()
+	glow.name = "LakeGlow"
+	glow.position = seat + Vector3(0, surface_y + 1.7, 0)
+	glow.light_color = Color(1.0, 0.45, 0.14)
+	glow.light_energy = 1.4 + 0.9 * cistern_glow(_glow_tide_phase())
+	glow.omni_range = inner_r * 2.6 + 6.0
+	glow.omni_attenuation = 1.3
+	glow.shadow_enabled = false
+	cald.add_child(glow)
+	_lake_light = glow
+	# DARK BASALT BANKS: a ring of lumpy basalt rocks outside the curb (one
+	# deterministic MultiMesh), so the lake sits in a cooled bank, not on a disc.
+	_build_lake_banks(cald, seat, floor_top, ring_r, bank_mat)
 	GameLog.info("GlobeUnderworld: the Underglow Lake pools at (%.0f, %.0f), melt %.1f -- the melt licks east" % [seat.x, seat.z, surface_y])
 
 

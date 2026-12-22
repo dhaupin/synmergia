@@ -82,7 +82,10 @@ const KIND_PINESAPLING: int = 22
 ## steppe, alpine or meadow drift reads at gameplay distance (one MultiMesh
 ## per kind per chunk; decorative only, never harvested).
 const LICHEN_DRIFT_KM2: float = 5500.0
-const WILDFLOWER_DRIFT_KM2: float = 8500.0
+## Top-10 win 6: wildflower sites are now CLUSTERED drifts (2-4 patches, see
+## `_drift_advance`) and the field density is 35% higher (8500 -> 11500), so a
+## meadow reads as poppy / white colour drifts instead of a sparse dust.
+const WILDFLOWER_DRIFT_KM2: float = 11500.0
 ## Round-15 drift rates (sites per km2). Same readable-scale law as round 14:
 ## a dry-grass clump 0.6-1.1 m, a broadleaf rosette 0.7-1.3 m and a conifer
 ## sapling 0.8-1.4 m, scattered as seeded drifts on their biomes.
@@ -289,6 +292,11 @@ var radius_m: float = 20000.0
 ## exactly this much. The clipmap sets this from its own `draw_lift`; a
 ## renderer that draws on the law leaves it 0.
 var ground_lift: float = 0.0
+## World-space planet centre for the rock detail shader's radial laws (moss
+## on radial-up faces, the wet base band above the sea surface). The layer
+## root sits at the planet centre (0,0,0) unless a floating-origin shift moved
+## it; the clipmap's set_planet_center mirrors its centre here.
+var planet_center: Vector3 = Vector3.ZERO
 var chunk_depth: int = PropChunk.DEFAULT_DEPTH
 var _root: Node3D           # the layer's scene parent (set by the renderer)
 var _salt: int = 0          # the decorative session salt (FIELD-2 split)
@@ -1084,9 +1092,9 @@ func _derive_details(key: int, count: int, out: Dictionary, blockers: Array) -> 
 		if _in_standing_water(dir, h) and kind != KIND_CATTAIL and kind != KIND_MYCELIUM:
 			continue
 		if kind == KIND_TUFT:
-			# The tuft field is one MultiMesh per chunk (the batch law).
-			out["tufts"].append({"dir": dir, "h": h,
-					"scale": tuft_rng.randf_range(0.55, 1.4), "yaw": tuft_rng.randf_range(0.0, TAU)})
+			# The tuft field is one MultiMesh per chunk (the batch law); each
+			# site is a CLUMP (top-10 win 6), not one lone blade.
+			_append_tuft_clump(dir, h, bid, out, tuft_rng)
 			placed += 1
 			continue
 		# The stable per-site id (chunk-keyed): the paint and the harvest
@@ -1180,6 +1188,76 @@ func _derive_details(key: int, count: int, out: Dictionary, blockers: Array) -> 
 				rec["yaw"] = rng.randf_range(0.0, TAU)
 		out["instances"].append(rec)
 		placed += 1
+		if kind == KIND_WILDFLOWER and (bid == TerrainGen.BiomeId.GRASSLAND \
+				or bid == TerrainGen.BiomeId.SAVANNA or bid == TerrainGen.BiomeId.ALPINE_MEADOW):
+			# Top-10 win 6: a ladder wildflower site grows a companion patch so
+			# one site reads as a small drift.
+			placed += _append_wildflower_companion(rec, out, rng, blockers, sea)
+
+
+## A tuft CLUMP (top-10 win 6): one tall centre tuft (0.95-1.40) plus 1-3
+## shorter rim tufts 0.36-0.86 m out on the tangent plane, shrinking with
+## reach so each clump reads as a tussock instead of a field of identical
+## single blades. Lush wet biomes get the fuller 3-4 member clumps, the dry
+## bands the 2-3 member ones. Deterministic from `tuft_rng` (the salted
+## decorative stream); every rim tuft samples ground_height at its OWN dir
+## and is skipped when it would stand in water. Paint only: tufts are never
+## harvested, so no site_id is minted.
+func _append_tuft_clump(dir: Vector3, h: float, bid: int, out: Dictionary, rng: RandomNumberGenerator) -> void:
+	var lush: bool = bid == TerrainGen.BiomeId.FOREST or bid == TerrainGen.BiomeId.JUNGLE \
+			or bid == TerrainGen.BiomeId.SWAMP or bid == TerrainGen.BiomeId.GRASSLAND \
+			or bid == TerrainGen.BiomeId.ALPINE_MEADOW or bid == TerrainGen.BiomeId.SAVANNA
+	var rim_n: int = (2 + rng.randi() % 2) if lush else (1 + rng.randi() % 2)
+	out["tufts"].append({"dir": dir, "h": h,
+			"scale": rng.randf_range(0.95, 1.40), "yaw": rng.randf_range(0.0, TAU),
+			"clump_n": rim_n + 1})
+	var frame: Basis = _tangent_basis(dir, 0.0)
+	var sea: float = provider.sea_level()
+	var base_ang: float = rng.randf_range(0.0, TAU)
+	for k in range(rim_n):
+		var ang: float = base_ang + TAU * float(k) / float(rim_n) + rng.randf_range(-0.42, 0.42)
+		var reach: float = rng.randf_range(0.36, 0.86)
+		var side: Vector3 = frame.x * cos(ang) + frame.z * sin(ang)
+		var sdir: Vector3 = (dir + side * (reach / radius_m)).normalized()
+		var falloff: float = 1.0 - 0.42 * (reach / 0.86)
+		var sscale: float = rng.randf_range(0.72, 1.05) * falloff
+		var syaw: float = rng.randf_range(0.0, TAU)
+		var sh: float = provider.ground_height(sdir)
+		if sh < sea - 0.6 or _in_standing_water(sdir, h) or _in_standing_water(sdir, sh):
+			continue
+		out["tufts"].append({"dir": sdir, "h": sh, "scale": sscale, "yaw": syaw, "clump_n": 0})
+
+
+## A companion wildflower patch 0.8-1.6 m from a ladder site (same palette
+## stop, hue nudged <= 0.06) so one wildflower site reads as a small drift
+## (top-10 win 6). Returns 1 when a patch was appended, 0 when the site
+## rolled no companion or the spot was refused (water / road / snow / rock).
+func _append_wildflower_companion(base: Dictionary, out: Dictionary, rng: RandomNumberGenerator, blockers: Array, sea: float) -> int:
+	if rng.randf() < 0.25:
+		return 0
+	var dir: Vector3 = base["dir"]
+	var frame: Basis = _tangent_basis(dir, 0.0)
+	var ang: float = rng.randf_range(0.0, TAU)
+	var reach: float = rng.randf_range(0.8, 1.6)
+	var cdir: Vector3 = (dir + (frame.x * cos(ang) + frame.z * sin(ang)) * (reach / radius_m)).normalized()
+	var rec: Dictionary = {"family": FAMILY_DETAIL, "kind": KIND_WILDFLOWER, "dir": cdir, "h": 0.0,
+			"bid": int(base.get("bid", -1)), "site_id": "%s_c" % str(base.get("site_id", "hs"))}
+	_append_flora_record(KIND_WILDFLOWER, rng, rec)
+	rec["pal"] = int(base.get("pal", 0))
+	rec["hue"] = fposmod(float(base.get("hue", 0.5)) + rng.randf_range(-0.06, 0.06), 1.0)
+	var ch: float = provider.ground_height(cdir)
+	if ch < sea - 0.6:
+		return 0
+	if _scatter_refused(cdir, "detail") != "":
+		return 0
+	if _blocked_by_rock(cdir, blockers, DETAIL_CLEAR_M):
+		return 0
+	if _in_standing_water(cdir, ch):
+		return 0
+	rec["h"] = ch
+	out["instances"].append(rec)
+	return 1
+
 
 
 ## Round-14 flora params (one owner for the ladder record AND the drift
@@ -1378,6 +1456,39 @@ func _drift_advance(st: Dictionary, deadline_us: int) -> bool:
 			_append_flora_record(kind, rng, rec)
 			drift.append(rec)
 			placed += 1
+			# WILDFLOWER DRIFTS (top-10 win 6): a wildflower site grows a
+			# clustered drift of 2-4 patches (same palette stop, hue nudged
+			# <= 0.06) 0.8-2.2 m apart on the tangent plane, capped at the
+			# chunk's stochastic count, so meadow bloom reads as colour drifts
+			# with bare grass between them instead of a uniform dust. The inner
+			# loop runs to completion inside one slice (its rng state and
+			# `placed` are plain locals), so a sliced stage resumes identical.
+			if kind == KIND_WILDFLOWER and placed < want:
+				var cluster_want: int = mini(2 + (rng.randi() % 3), want - placed)
+				var base_frame: Basis = _tangent_basis(dir, 0.0)
+				var base_pal: int = int(rec.get("pal", 0))
+				var base_hue: float = float(rec.get("hue", 0.5))
+				for ci in range(cluster_want):
+					var cang: float = TAU * float(ci) / float(maxi(cluster_want, 1)) + rng.randf_range(-0.5, 0.5)
+					var creach: float = rng.randf_range(0.8, 2.2)
+					var cdir: Vector3 = (dir + (base_frame.x * cos(cang) + base_frame.z * sin(cang)) * (creach / radius_m)).normalized()
+					var crec: Dictionary = {"family": FAMILY_DETAIL, "kind": kind, "dir": cdir, "h": 0.0,
+							"bid": bid, "site_id": "fd_%d_%d" % [key, placed]}
+					_append_flora_record(kind, rng, crec)
+					crec["pal"] = base_pal
+					crec["hue"] = fposmod(base_hue + rng.randf_range(-0.06, 0.06), 1.0)
+					var ch2: float = provider.ground_height(cdir)
+					if ch2 < sea - 0.6:
+						continue
+					if _scatter_refused(cdir, "detail") != "":
+						continue
+					if _blocked_by_rock(cdir, blockers, DETAIL_CLEAR_M):
+						continue
+					if _in_standing_water(cdir, ch2):
+						continue
+					crec["h"] = ch2
+					drift.append(crec)
+					placed += 1
 		st["placed"] = placed
 		st["attempts"] = attempts
 		if placed < want and attempts < want * 4:
@@ -1497,7 +1608,11 @@ func _detail_kind(bid: int, rng: RandomNumberGenerator) -> int:
 				return KIND_BROADLEAF
 			if fs < 0.72:
 				return KIND_BUSH
-			return KIND_TUFT
+			if fs < 0.84:
+				return KIND_TUFT
+			if fs < 0.92:
+				return KIND_BROADLEAF
+			return KIND_REED
 		TerrainGen.BiomeId.FOREST:
 			var ff: float = rng.randf()
 			if ff < 0.12:
@@ -1518,7 +1633,15 @@ func _detail_kind(bid: int, rng: RandomNumberGenerator) -> int:
 				return KIND_BERRY
 			if ff < 0.67:
 				return KIND_TALLGRASS
-			return KIND_TUFT
+			if ff < 0.81:
+				return KIND_TUFT
+			if ff < 0.87:
+				return KIND_FERN
+			if ff < 0.93:
+				return KIND_FLOWER
+			if ff < 0.97:
+				return KIND_TALLGRASS
+			return KIND_BERRY
 		TerrainGen.BiomeId.JUNGLE:
 			var fj: float = rng.randf()
 			if fj < 0.10:
@@ -1541,7 +1664,13 @@ func _detail_kind(bid: int, rng: RandomNumberGenerator) -> int:
 				return KIND_TALLGRASS
 			if fj < 0.78:
 				return KIND_BROADLEAF
-			return KIND_TUFT
+			if fj < 0.89:
+				return KIND_TUFT
+			if fj < 0.94:
+				return KIND_TALLGRASS
+			if fj < 0.97:
+				return KIND_FERN
+			return KIND_FLOWER
 		TerrainGen.BiomeId.TAIGA:
 			var fg: float = rng.randf()
 			if fg < 0.09:
@@ -1564,15 +1693,25 @@ func _detail_kind(bid: int, rng: RandomNumberGenerator) -> int:
 				return KIND_TALLGRASS
 			if fg < 0.74:
 				return KIND_PINESAPLING
-			return KIND_TUFT
+			if fg < 0.87:
+				return KIND_TUFT
+			if fg < 0.93:
+				return KIND_PINESAPLING
+			if fg < 0.97:
+				return KIND_FERN
+			return KIND_FLOWER
 		TerrainGen.BiomeId.DESERT:
 			var fd: float = rng.randf()
 			if fd < 0.26:
 				return KIND_CACTUS
 			if fd < 0.46:
 				return KIND_PANSCRUB
-			if fd < 0.68:
+			if fd < 0.50:
+				return KIND_PANSCRUB
+			if fd < 0.62:
 				return KIND_TUFT
+			if fd < 0.70:
+				return KIND_PANSCRUB
 			return KIND_ORE
 		TerrainGen.BiomeId.BADLANDS:
 			var fb: float = rng.randf()
@@ -1580,30 +1719,36 @@ func _detail_kind(bid: int, rng: RandomNumberGenerator) -> int:
 				return KIND_CACTUS
 			if fb < 0.40:
 				return KIND_PANSCRUB
-			if fb < 0.56:
+			if fb < 0.48:
 				return KIND_TUFT
-			if fb < 0.70:
+			if fb < 0.62:
 				return KIND_DRYGRASS
+			if fb < 0.72:
+				return KIND_PANSCRUB
 			return KIND_ORE
 		TerrainGen.BiomeId.TUNDRA, TerrainGen.BiomeId.ALPINE:
 			var ft: float = rng.randf()
-			if ft < 0.36:
+			if ft < 0.16:
 				return KIND_TUFT
-			if ft < 0.66:
+			if ft < 0.48:
 				return KIND_LICHEN
-			if ft < 0.80:
+			if ft < 0.64:
 				return KIND_TALLGRASS
+			if ft < 0.80:
+				return KIND_LICHEN
 			return KIND_ORE
 		TerrainGen.BiomeId.STEPPE:
 			var fsp: float = rng.randf()
-			if fsp < 0.30:
+			if fsp < 0.12:
 				return KIND_TUFT
-			if fsp < 0.60:
+			if fsp < 0.44:
 				return KIND_LICHEN
-			if fsp < 0.72:
+			if fsp < 0.58:
 				return KIND_TALLGRASS
-			if fsp < 0.86:
+			if fsp < 0.74:
 				return KIND_DRYGRASS
+			if fsp < 0.88:
+				return KIND_LICHEN
 			return KIND_ORE
 		TerrainGen.BiomeId.GRASSLAND:
 			var fg2: float = rng.randf()
@@ -1611,17 +1756,21 @@ func _detail_kind(bid: int, rng: RandomNumberGenerator) -> int:
 				return KIND_LOG
 			if fg2 < 0.09:
 				return KIND_FLOWER
-			if fg2 < 0.22:
+			if fg2 < 0.26:
 				return KIND_WILDFLOWER
-			if fg2 < 0.25:
+			if fg2 < 0.29:
 				return KIND_STUMP
-			if fg2 < 0.28:
+			if fg2 < 0.33:
 				return KIND_BERRY
-			if fg2 < 0.36:
+			if fg2 < 0.50:
 				return KIND_TALLGRASS
-			if fg2 > 0.86:
+			if fg2 > 0.90:
 				return KIND_BUSH
-			return KIND_TUFT
+			if fg2 < 0.68:
+				return KIND_TUFT
+			if fg2 < 0.80:
+				return KIND_FLOWER
+			return KIND_WILDFLOWER
 		TerrainGen.BiomeId.SAVANNA:
 			var fsv: float = rng.randf()
 			if fsv < 0.05:
@@ -1634,26 +1783,34 @@ func _detail_kind(bid: int, rng: RandomNumberGenerator) -> int:
 				return KIND_STUMP
 			if fsv < 0.53:
 				return KIND_BERRY
-			if fsv < 0.62:
+			if fsv < 0.64:
 				return KIND_TALLGRASS
-			if fsv > 0.86:
+			if fsv > 0.90:
 				return KIND_BUSH
-			return KIND_TUFT
+			if fsv < 0.74:
+				return KIND_TUFT
+			if fsv < 0.82:
+				return KIND_WILDFLOWER
+			return KIND_DRYGRASS
 		TerrainGen.BiomeId.ALPINE_MEADOW:
 			var fv: float = rng.randf()
 			if fv < 0.06:
 				return KIND_FLOWER
-			if fv < 0.20:
+			if fv < 0.24:
 				return KIND_WILDFLOWER
-			if fv < 0.23:
+			if fv < 0.27:
 				return KIND_STUMP
-			if fv < 0.26:
+			if fv < 0.30:
 				return KIND_BERRY
-			if fv < 0.34:
+			if fv < 0.42:
 				return KIND_TALLGRASS
-			if fv > 0.86:
+			if fv > 0.90:
 				return KIND_BUSH
-			return KIND_TUFT
+			if fv < 0.62:
+				return KIND_TUFT
+			if fv < 0.76:
+				return KIND_FLOWER
+			return KIND_WILDFLOWER
 	return -1
 
 
@@ -1848,7 +2005,7 @@ static func detail_record(kind: int, dir: Vector3, h: float = 0.0, overrides: Di
 			"yaw": 0.0, "tint": 0.5, "hue": 0.5, "pal": 0}
 	match kind:
 		KIND_FLOWER:
-			rec.merge({"stem_h": 0.55, "r_h": 0.14}, true)
+			rec.merge({"stem_h": 0.30, "r_h": 0.06}, true)
 		KIND_MUSHROOM:
 			rec.merge({"stem_h": 0.16, "cap_r": 0.11}, true)
 		KIND_MYCELIUM:
@@ -1884,7 +2041,7 @@ static func detail_record(kind: int, dir: Vector3, h: float = 0.0, overrides: Di
 		KIND_MARISCO:
 			rec.merge({"h_m": 1.10, "n": 5}, true)
 		KIND_WILDFLOWER:
-			rec.merge({"patch_r": 0.90, "stem_h": 0.80, "bloom_n": 7}, true)
+			rec.merge({"patch_r": 0.80, "stem_h": 0.58, "bloom_n": 6}, true)
 		KIND_DRYGRASS:
 			rec.merge({"h_d": 0.85, "n": 6}, true)
 		KIND_BROADLEAF:
@@ -2683,12 +2840,6 @@ func _build_detail(inst: Dictionary, node: Node3D) -> void:
 func _panscrub_col(d: Dictionary) -> Color:
 	var tint: float = float(d.get("tint", 0.5))
 	return Color(0.42 + 0.16 * tint, 0.44 + 0.12 * tint, 0.28 + 0.10 * (1.0 - tint))
-
-
-## Lichen (round 14): crusty pale sage drifting toward warm ochre stonecrop.
-func _lichen_col(d: Dictionary) -> Color:
-	var tint: float = float(d.get("tint", 0.5))
-	return Color(0.66 + 0.16 * tint, 0.68 + 0.10 * (1.0 - tint), 0.40 + 0.12 * tint)
 
 
 ## The lichen pad paint (pure, static so a headless test can pin it): the
@@ -4055,45 +4206,94 @@ func _boulder_moss_on(dir: Vector3) -> bool:
 	return fposmod(dir.x * 37.7 + dir.y * 61.3 + dir.z * 83.9, 1.0) > 0.30
 
 
-## The boulder material: warm grey stone with the procedural grain and normal.
-func _boulder_material() -> StandardMaterial3D:
-	var key: String = "boulder_mat"
+## THE ROCK DETAIL MATERIAL (top-10 win 7): one shared spatial shader
+## (`data/shaders/rock_detail.gdshader`) for the rock field, boulders, their
+## scree/collars and the single-boulder builder. The albedo is the
+## per-instance tint times a planet-space procedural grain, the normal is
+## bumped by the grain gradient, stones within u_wet_band_m above the sea
+## surface darken and gloss over, and radial-up faces take patchy moss (dry
+## rust / sandstone tints stay mostly bare). When the shader resource is
+## absent the old grain StandardMaterial3D is built instead, so a headless
+## run without the resource still paints stone.
+const ROCK_DETAIL_SHADER_PATH: String = "res://data/shaders/rock_detail.gdshader"
+
+
+func _rock_detail_shader() -> Shader:
+	var key: String = "rock_detail_shader"
 	if _mesh_registry.has(key):
 		return _mesh_registry[key]
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.42, 0.39, 0.36)
-	mat.albedo_texture = _rock_noise_texture(7, 0.035, false)
-	mat.normal_enabled = true
-	mat.normal_texture = _rock_noise_texture(11, 0.05, true)
-	mat.normal_scale = 0.9
-	mat.uv1_triplanar = true
-	mat.uv1_world_triplanar = true
-	mat.uv1_scale = Vector3(0.22, 0.22, 0.22)
-	mat.roughness = 0.95
+	var sh: Shader = null
+	if ResourceLoader.exists(ROCK_DETAIL_SHADER_PATH):
+		sh = load(ROCK_DETAIL_SHADER_PATH) as Shader
+	_mesh_registry[key] = sh
+	return sh
+
+
+## Push the planet-relative frame + sea surface radius onto a rock detail
+## material. Called on every read, so a late ground_lift or a floating-origin
+## shift is picked up by the cached material. The sea surface sits at
+## `radius + ground_lift + sea_level` -- the same radial the deep beds and
+## the drawn sea shell use.
+func _bind_rock_detail(mat: Material) -> void:
+	if mat == null or not (mat is ShaderMaterial):
+		return
+	var sm: ShaderMaterial = mat
+	var sea_r: float = 0.0
+	if provider != null and provider.has_method("sea_level") and radius_m > 0.0:
+		sea_r = radius_m + ground_lift + float(provider.sea_level())
+	sm.set_shader_parameter("u_planet_center", planet_center)
+	sm.set_shader_parameter("u_planet_radius", radius_m)
+	sm.set_shader_parameter("u_sea_radius", sea_r)
+
+
+## The shared rock detail paint: shader material when the shader loads, the
+## old StandardMaterial3D grain fallback otherwise. `tint` is the raw linear
+## base multiplier (white for the batches, which carry their stone tint in
+## the MultiMesh instance COLOR).
+func _rock_detail_material(key: String, tint: Color, rough: float, moss: float) -> Material:
+	if _mesh_registry.has(key):
+		var cached: Material = _mesh_registry[key]
+		_bind_rock_detail(cached)
+		return cached
+	var sh: Shader = _rock_detail_shader()
+	var mat: Material = null
+	if sh != null:
+		var sm := ShaderMaterial.new()
+		sm.shader = sh
+		sm.set_shader_parameter("u_tint", Vector3(tint.r, tint.g, tint.b))
+		sm.set_shader_parameter("u_roughness", rough)
+		sm.set_shader_parameter("u_moss_amount", moss)
+		sm.set_meta("rock_detail", true)
+		mat = sm
+	else:
+		var fb := StandardMaterial3D.new()
+		fb.albedo_color = tint
+		fb.vertex_color_use_as_albedo = tint == Color.WHITE
+		fb.albedo_texture = _rock_noise_texture(7, 0.035, false)
+		fb.normal_enabled = true
+		fb.normal_texture = _rock_noise_texture(11, 0.05, true)
+		fb.normal_scale = 0.9
+		fb.uv1_triplanar = true
+		fb.uv1_world_triplanar = true
+		fb.uv1_scale = Vector3(0.22, 0.22, 0.22)
+		fb.roughness = rough
+		mat = fb
 	_mesh_registry[key] = mat
+	_bind_rock_detail(mat)
 	return mat
+
+
+## The boulder material (single builder): warm grey stone through the shared
+## rock detail shader (the builder carries its own separate moss cap).
+func _boulder_material() -> Material:
+	return _rock_detail_material("boulder_mat", Color(0.42, 0.39, 0.36), 0.95, 0.0)
 
 
 ## The rock batch's material: albedo comes from the per-instance colour (the
-## tint the per-rock material used to carry) times the shared rock grain, so
-## one material serves a field.
-func _rock_batch_material() -> StandardMaterial3D:
-	var key: String = "rock_batch_mat"
-	if _mesh_registry.has(key):
-		return _mesh_registry[key]
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color.WHITE
-	mat.vertex_color_use_as_albedo = true
-	mat.albedo_texture = _rock_noise_texture(7, 0.035, false)
-	mat.normal_enabled = true
-	mat.normal_texture = _rock_noise_texture(11, 0.05, true)
-	mat.normal_scale = 0.9
-	mat.uv1_triplanar = true
-	mat.uv1_world_triplanar = true
-	mat.uv1_scale = Vector3(0.22, 0.22, 0.22)
-	mat.roughness = 0.95
-	_mesh_registry[key] = mat
-	return mat
+## tint the per-rock material used to carry) times the shared rock detail
+## grain, so one material serves a field.
+func _rock_batch_material() -> Material:
+	return _rock_detail_material("rock_batch_mat", Color.WHITE, 0.94, 0.85)
 
 
 ## The shared vine-hang material (the single-tree builder used to mint one per
@@ -4117,16 +4317,11 @@ func _boulder_color(dir: Vector3) -> Color:
 	return base.lerp(base.lightened(0.14), 0.20 + 0.60 * t)
 
 
-## The boulder batch paints per-instance tones through the shared boulder grain.
-func _boulder_batch_material() -> StandardMaterial3D:
-	var key: String = "boulder_batch_mat"
-	if _mesh_registry.has(key):
-		return _mesh_registry[key]
-	var mat: StandardMaterial3D = _boulder_material().duplicate() as StandardMaterial3D
-	mat.albedo_color = Color.WHITE
-	mat.vertex_color_use_as_albedo = true
-	_mesh_registry[key] = mat
-	return mat
+## The boulder batch paints per-instance tones through the shared rock detail
+## material (grain, bump, wet base line and moss on top faces included; the
+## separate MossCaps batch stays).
+func _boulder_batch_material() -> Material:
+	return _rock_detail_material("boulder_batch_mat", Color.WHITE, 0.94, 0.85)
 
 
 ## The moss-cap batch paints per-instance moss tones through the shared moss grain.

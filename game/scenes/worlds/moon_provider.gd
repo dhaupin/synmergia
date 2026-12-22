@@ -203,12 +203,151 @@ func detail_kind(bid: int, _rng: RandomNumberGenerator) -> int:
         return -1   # the crater interior is bare regolith (a clean workshop)
 
 
-func rock_specs(_face: int) -> Array:
-        return []
+## -- moon rock + boulder dressing (T073-SYN-CPQYS, top-10 win 10) -------
+## The crater rim, five secondary crater rims and the regolith carry rock and
+## boulder specs through the SAME per-face law the main world uses: PropLayer
+## buckets provider.rock_specs(face) / boulder_specs(face) into chunks and
+## draws them as the batched lumpy rock meshes (rocks + climbable boulders).
+## Every list is a pure function of its index (golden-angle spiral + hash),
+## bucketed by the icosahedral face that contains the site. No harvest sites.
+const RIM_ROCK_COUNT: int = 40
+const RIM_BOULDER_COUNT: int = 22
+const SECONDARY_CRATERS: int = 5
+const SECONDARY_RIM_ROCKS: int = 9
+const REGOLITH_ROCK_COUNT: int = 84
+const REGOLITH_BOULDER_COUNT: int = 12
+var _rock_faces: Dictionary = {}
+var _boulder_faces: Dictionary = {}
+var _specs_built: bool = false
+var _secondary_cache: Array = []
 
 
-func boulder_specs(_face: int) -> Array:
-        return []
+static func _drift(i: int, salt: float) -> float:
+        return fposmod(sin(float(i) * 12.9898 + salt * 78.233) * 43758.5453, 1.0)
+
+
+## A unit tangent at `dir` on azimuth `az`: the axis a rim ring rotates about.
+static func _tangent_unit(dir: Vector3, az: float) -> Vector3:
+        var hint: Vector3 = Vector3.UP if absf(dir.dot(Vector3.UP)) < 0.92 else Vector3.RIGHT
+        var e: Vector3 = dir.cross(hint).normalized()
+        var n: Vector3 = e.cross(dir).normalized()
+        return (e * cos(az) + n * sin(az)).normalized()
+
+
+## The secondary crater seats (dir + angular radius): off the pole, off the
+## pool interior, off the landing flat. Cached; pure.
+func _secondary_craters() -> Array:
+        if not _secondary_cache.is_empty():
+                return _secondary_cache
+        var out: Array = []
+        for i in range(SECONDARY_CRATERS):
+                var az: float = TAU * (float(i) + 0.31) / float(SECONDARY_CRATERS) + 0.4
+                var ang: float = 0.62 + 0.34 * _drift(i, 3.0)
+                var dir: Vector3 = CRATER_DIR.rotated(_tangent_unit(CRATER_DIR, az), ang).normalized()
+                if dir.angle_to(_landing_dir) < 0.20:
+                        dir = dir.rotated(_tangent_unit(dir, 1.3), 0.16).normalized()
+                out.append({"dir": dir, "ang": 0.040 + 0.030 * _drift(i, 7.0)})
+        _secondary_cache = out
+        return out
+
+
+## Build the per-face rock and boulder buckets once (lazy, deterministic).
+func _ensure_specs() -> void:
+        if _specs_built:
+                return
+        _specs_built = true
+        var rocks: Array = []
+        var boulders: Array = []
+        # 1. The crater rim lip ring: rocks and climbable boulders just outside
+        #    the waterline, on the raised ejecta crest (dry, above the pool cap).
+        for i in range(RIM_ROCK_COUNT):
+                var az: float = TAU * (float(i) + 0.5 * _drift(i, 11.0)) / float(RIM_ROCK_COUNT)
+                var ang: float = _crater_ang * (1.02 + 0.11 * _drift(i, 13.0))
+                var d: Vector3 = CRATER_DIR.rotated(_tangent_unit(CRATER_DIR, az), ang).normalized()
+                rocks.append({"dir": d, "scale": 1.5 + 1.9 * _drift(i, 17.0), "yaw": TAU * _drift(i, 19.0)})
+        for i2 in range(RIM_BOULDER_COUNT):
+                var az2: float = TAU * (float(i2) + 0.37 + 0.4 * _drift(i2, 23.0)) / float(RIM_BOULDER_COUNT)
+                var ang2: float = _crater_ang * (1.04 + 0.10 * _drift(i2, 29.0))
+                var d2: Vector3 = CRATER_DIR.rotated(_tangent_unit(CRATER_DIR, az2), ang2).normalized()
+                boulders.append({"dir": d2, "radius": 2.6 + 2.9 * _drift(i2, 31.0), "yaw": TAU * _drift(i2, 37.0)})
+        # 2. Secondary craters: a ring of rim rocks and boulders around each bowl.
+        var secs: Array = _secondary_craters()
+        for c in range(secs.size()):
+                var sdir: Vector3 = secs[c]["dir"]
+                var sang: float = float(secs[c]["ang"])
+                for j in range(SECONDARY_RIM_ROCKS):
+                        var saz: float = TAU * (float(j) + 0.5 * _drift(c * 31 + j, 41.0)) / float(SECONDARY_RIM_ROCKS)
+                        var sd: Vector3 = sdir.rotated(_tangent_unit(sdir, saz), sang * (0.94 + 0.20 * _drift(c * 17 + j, 43.0))).normalized()
+                        rocks.append({"dir": sd, "scale": 0.9 + 1.5 * _drift(c * 23 + j, 47.0), "yaw": TAU * _drift(c * 29 + j, 53.0)})
+                for j2 in range(3):
+                        var baz: float = TAU * (float(j2) + 0.25) / 3.0 + 0.5 * float(c)
+                        var bd: Vector3 = sdir.rotated(_tangent_unit(sdir, baz), sang * (0.92 + 0.14 * _drift(c * 13 + j2, 59.0))).normalized()
+                        boulders.append({"dir": bd, "radius": 1.6 + 1.6 * _drift(c * 19 + j2, 61.0), "yaw": TAU * _drift(c * 23 + j2, 67.0)})
+        # 3. Regolith scatter: a golden-angle spiral, kept off the crater
+        #    interior (the pool and bare bowl) and off the landing flat.
+        var ga: float = PI * (3.0 - sqrt(5.0))
+        var placed_r: int = 0
+        var i3: int = 0
+        while placed_r < REGOLITH_ROCK_COUNT and i3 < REGOLITH_ROCK_COUNT * 5:
+                i3 += 1
+                var y: float = 1.0 - 2.0 * (float(i3) + 0.5 * _drift(i3, 71.0)) / float(REGOLITH_ROCK_COUNT * 5)
+                y = clampf(y, -0.98, 0.98)
+                var rad: float = sqrt(maxf(1.0 - y * y, 0.0))
+                var th: float = ga * float(i3) + 0.5 * _drift(i3, 73.0)
+                var d3: Vector3 = Vector3(cos(th) * rad, y, sin(th) * rad).normalized()
+                if d3.angle_to(CRATER_DIR) < _crater_ang * 1.28:
+                        continue
+                if d3.angle_to(_landing_dir) < 0.11:
+                        continue
+                rocks.append({"dir": d3, "scale": 0.8 + 1.3 * _drift(i3, 79.0), "yaw": TAU * _drift(i3, 83.0)})
+                placed_r += 1
+        # 4. Lone regolith boulders: real climbable stones across the pale stone.
+        var placed_b: int = 0
+        var i4: int = 0
+        while placed_b < REGOLITH_BOULDER_COUNT and i4 < REGOLITH_BOULDER_COUNT * 8:
+                i4 += 1
+                var y2: float = 1.0 - 2.0 * (float(i4) + 0.5 * _drift(i4 + 97, 89.0)) / float(REGOLITH_BOULDER_COUNT * 8)
+                y2 = clampf(y2, -0.95, 0.95)
+                var rad2: float = sqrt(maxf(1.0 - y2 * y2, 0.0))
+                var th2: float = ga * float(i4 + 211) + 0.5 * _drift(i4 + 211, 97.0)
+                var d4: Vector3 = Vector3(cos(th2) * rad2, y2, sin(th2) * rad2).normalized()
+                if d4.angle_to(CRATER_DIR) < _crater_ang * 1.6:
+                        continue
+                if d4.angle_to(_landing_dir) < 0.26:
+                        continue
+                boulders.append({"dir": d4, "radius": 2.2 + 2.2 * _drift(i4 + 211, 101.0), "yaw": TAU * _drift(i4 + 211, 103.0)})
+                placed_b += 1
+        # 5. Bucket by owning face (the PropLayer per-face law).
+        var TG = load("res://scenes/worlds/terrain_gen.gd")
+        var PC = load("res://core/frame/geometry/prop_chunk.gd")
+        for r in rocks:
+                var face: int = int(PC.face_containing(r["dir"]))
+                if not _rock_faces.has(face):
+                        _rock_faces[face] = []
+                var rs = TG.RockSpec.new()
+                rs.dir = r["dir"]
+                rs.scale = float(r["scale"])
+                rs.yaw = float(r["yaw"])
+                (_rock_faces[face] as Array).append(rs)
+        for b in boulders:
+                var face2: int = int(PC.face_containing(b["dir"]))
+                if not _boulder_faces.has(face2):
+                        _boulder_faces[face2] = []
+                var bs = TG.BoulderSpec.new()
+                bs.dir = b["dir"]
+                bs.radius = float(b["radius"])
+                bs.yaw = float(b["yaw"])
+                (_boulder_faces[face2] as Array).append(bs)
+
+
+func rock_specs(face: int) -> Array:
+        _ensure_specs()
+        return _rock_faces.get(face, [])
+
+
+func boulder_specs(face: int) -> Array:
+        _ensure_specs()
+        return _boulder_faces.get(face, [])
 
 
 func seed_bytes() -> PackedByteArray:

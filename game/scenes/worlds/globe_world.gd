@@ -1847,6 +1847,9 @@ var pans_monolith: Node3D = null
 ## Round 15: the procedural biome landmarks built at their atlas rows,
 ## keyed by landmark id (e.g. "landmark_biome_badlands_arch").
 var biome_landmarks: Dictionary = {}
+## T073-SYN-CPQYS: the plaza-skirt + shore-tideline garnish receipt from
+## `entities/detail_garnish.gd` ({hub, shore, kinds, ...}); {} until built.
+var world_garnish: Dictionary = {}
 var pans_ferry_vessel: Node3D = null
 var pier_beacon: Node3D = null
 var moor_guide: Node3D = null
@@ -1874,27 +1877,55 @@ func _build_pans_monolith() -> void:
 ## this wave is only the world's hand-off (atlas rows + surface lift).
 func _build_biome_landmarks() -> bool:
 	var DS = get_node_or_null("/root/DataService")
-	if DS == null or not DS.has_method("get_all_landmarks"):
-		return true
-	var BL: GDScript = load("res://entities/biome_landmark.gd")
-	var ground_h: Callable
-	if clipmap != null:
-		ground_h = Callable(clipmap, "walk_surface_h")
-	else:
-		ground_h = func(d: Vector3) -> float:
-			return TerrainGenRef.terrain_height(d, TerrainGenRef.world_seed_bytes())
-	biome_landmarks = BL.place_landmarks(world_root, DS.get_all_landmarks(),
-		planet_radius, TILE_LIFT, ground_h)
+	if DS != null and DS.has_method("get_all_landmarks"):
+		var BL: GDScript = load("res://entities/biome_landmark.gd")
+		var ground_h: Callable
+		if clipmap != null:
+			ground_h = Callable(clipmap, "walk_surface_h")
+		else:
+			ground_h = func(d: Vector3) -> float:
+				return TerrainGenRef.terrain_height(d, TerrainGenRef.world_seed_bytes())
+		biome_landmarks = BL.place_landmarks(world_root, DS.get_all_landmarks(),
+			planet_radius, TILE_LIFT, ground_h)
 	_dress_biome_landmarks()
+	# T073-SYN-CPQYS (issue #341): the plaza skirt and the shore tideline ride
+	# the same wave whether or not the atlas holds any landmark rows.
+	_dress_world_garnish()
 	return true
 
 
-## THE LANDMARK DRESS (issue #341): each authored biome landmark wears a few
-## single details placed through `PropLayer.place_detail` -- the per-instance
-## detail law (`_build_flower` .. `_build_pinesapling`) has its live caller
-## here, outside the chunk scatter. Deterministic bearings around the base,
-## seated on the drawn ground the landmark itself rides; paint only (no
-## harvest registration, because the hand-placed records carry no site_id).
+## THE WORLD GARNISH (T073-SYN-CPQYS, issue #341): the rest of the 23
+## per-instance detail builders' live caller. `_dress_biome_landmarks` covers
+## 10 of the 22 detail kinds; `entities/detail_garnish.gd` dresses the spawn
+## plaza skirt (FLOWER .. ORE, 11 kinds) and the nearest shore tideline
+## (SHELL, WRACK, REED, CATTAIL, MARISCO), all through `place_detail`. The
+## receipt lands in `world_garnish`; the nodes carry `dress_kind` /
+## `dress_source` meta so the probes can count what really landed.
+func _dress_world_garnish() -> void:
+	if clipmap == null or not clipmap.has_method("prop_layer") or not clipmap.has_method("walk_surface_h"):
+		return
+	var layer = clipmap.prop_layer()
+	if layer == null:
+		return
+	var DG: GDScript = load("res://entities/detail_garnish.gd")
+	if DG == null:
+		return
+	var frame_seats: Array = []
+	if starter_village != null and is_instance_valid(starter_village) and starter_village.has_meta("village_frames"):
+		var report: Variant = starter_village.get_meta("village_frames")
+		if report is Dictionary:
+			frame_seats = (report as Dictionary).get("seats", [])
+	world_garnish = DG.dress(world_root, layer, clipmap, planet_radius, TILE_LIFT, frame_seats)
+
+
+## THE LANDMARK DRESS (issue #341): each authored biome landmark wears five
+## to eight single details placed through `PropLayer.place_detail` -- the
+## per-instance detail law (`_build_flower` .. `_build_pinesapling`) has its
+## live caller here, outside the chunk scatter. Deterministic bearings around
+## the base, seated on the drawn ground the landmark itself rides; paint only
+## (no harvest registration, because the hand-placed records carry no site_id).
+## The table spreads the 17 land kinds across the five landmark kinds (the
+## five shore kinds land at the tideline in `_dress_world_garnish`).
 func _dress_biome_landmarks() -> void:
 	if biome_landmarks.is_empty() or clipmap == null or not clipmap.has_method("prop_layer"):
 		return
@@ -1904,11 +1935,16 @@ func _dress_biome_landmarks() -> void:
 	var PL = load("res://core/world/prop_layer.gd")
 	var BL = load("res://entities/biome_landmark.gd")
 	var dress: Dictionary = {
-		"badlands_arch": [PL.KIND_CACTUS, PL.KIND_DRYGRASS, PL.KIND_DRYGRASS],
-		"jungle_shrine": [PL.KIND_FERN, PL.KIND_MUSHROOM, PL.KIND_BROADLEAF],
-		"taiga_stela": [PL.KIND_PINESAPLING, PL.KIND_LICHEN, PL.KIND_LICHEN],
-		"savanna_totem": [PL.KIND_PANSCRUB, PL.KIND_DRYGRASS, PL.KIND_WILDFLOWER],
-		"tundra_cairn": [PL.KIND_LICHEN, PL.KIND_DRYGRASS, PL.KIND_PANSCRUB],
+		"badlands_arch": [PL.KIND_CACTUS, PL.KIND_DRYGRASS, PL.KIND_PANSCRUB, PL.KIND_ORE,
+			PL.KIND_ORE, PL.KIND_BUSH, PL.KIND_STUMP, PL.KIND_LOG],
+		"jungle_shrine": [PL.KIND_FERN, PL.KIND_MUSHROOM, PL.KIND_BROADLEAF, PL.KIND_FLOWER,
+			PL.KIND_LOG, PL.KIND_MYCELIUM, PL.KIND_BERRY, PL.KIND_TALLGRASS],
+		"taiga_stela": [PL.KIND_PINESAPLING, PL.KIND_LICHEN, PL.KIND_LICHEN, PL.KIND_BERRY,
+			PL.KIND_LOG, PL.KIND_STUMP, PL.KIND_BUSH, PL.KIND_MUSHROOM],
+		"savanna_totem": [PL.KIND_PANSCRUB, PL.KIND_DRYGRASS, PL.KIND_WILDFLOWER, PL.KIND_TALLGRASS,
+			PL.KIND_FLOWER, PL.KIND_STUMP, PL.KIND_ORE, PL.KIND_BUSH],
+		"tundra_cairn": [PL.KIND_LICHEN, PL.KIND_DRYGRASS, PL.KIND_PANSCRUB, PL.KIND_STUMP,
+			PL.KIND_ORE, PL.KIND_LOG, PL.KIND_BUSH],
 	}
 	var dress_root := Node3D.new()
 	dress_root.name = "BiomeLandmarkDress"
@@ -1931,7 +1967,10 @@ func _dress_biome_landmarks() -> void:
 			var h: float = float(clipmap.walk_surface_h(spot))
 			var rec: Dictionary = PL.detail_record(int(row[i]), spot, h,
 				{"yaw": ang * 1.7 + float(i) * 0.6, "tint": 0.35 + 0.15 * float(i), "hue": 0.4 + 0.1 * float(i)})
-			layer.place_detail(rec, dress_root)
+			var placed: Node3D = layer.place_detail(rec, dress_root)
+			if placed != null:
+				placed.set_meta("dress_kind", int(row[i]))
+				placed.set_meta("dress_source", "landmark")
 
 
 ## THE PANS RUNNER (S14.5's boat): the vessel physically rides the
