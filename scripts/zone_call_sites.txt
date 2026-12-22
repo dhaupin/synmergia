@@ -56,4 +56,5 @@ core/services/instance_service.gd	_seat_bout_party	zone_id	zone-only	the BOUT do
 core/services/instance_service.gd	_restore_room_home	zone_id	zone-only	a body's remembered WORLD home zone: `_world_home` refuses a room, so a home record never names one
 ui/components/horde_bar.gd	_zone_name	_zone_id	display-only	the horde banner's label; a room id answers its own duplicate record's display name, and the id is the last resort
 ui/components/minimap.gd	_zone_record	zone_id	display-only	the plaque resolves a TRACKED zone id for its words; an unknown or room id answers a label, never a seat
+ui/components/splash_banner.gd	_try_show_initial_zone	zid	display-only	the zone record the intro card paints; a room id answers its own duplicate record's display name, and a null zone only skips the card
 core/services/agent_driver.gd	_verb_go_to	zone_id	zone-only	go_to resolves the mark's BASE zone; a room id is split into room_id before this lookup, and a missing zone refuses by name
