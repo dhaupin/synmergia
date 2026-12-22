@@ -131,3 +131,23 @@ work (item 9), the SQL dialect default (item 6), and the Rust door for the
 cache arm — which is the game lane's C ABI (`PRD_GAMES.md` G8), not a new
 sidecar. Items 1-5 and 8 are closed in mycelium; the vector lane (fixture +
 `where` filter + Rust sidecar) was already merged.
+
+## G11 - the save/restore slice (`world.py`)
+
+A save is a checkpoint over the world ledger, and a restore is a door with two
+modes:
+
+- **Read-only** (`WorldLedger.load(path)`) opens the checkpoint through
+  `World.restore` (the MYCS archive), which is what a re-verify or a replay
+  needs. `verify()` walks the chain; `replay(handler)` re-runs the game handler
+  and reports `first_divergence` when a hash stops matching.
+- **Continuing** (`WorldLedger.load(path, working_path=...)`) copies the
+  archive into a local store and opens it writable, so the ledger ticks on
+  from its head. A MYCS checkpoint is immutable; continuing means materializing
+  a working copy, which is the same law as any archive.
+
+`PYTHONPATH=../mycelium python3 srv/mycelium/test_world_save.py` covers a
+120-tick save/restore round trip, a restore that continues the ledger, and a
+tampered checkpoint being refused. The state shape is a player's real one
+(position, gold, inventory), and the handler is the same one the replay uses,
+so "the save restores" and "the save replays" are the same proof.
