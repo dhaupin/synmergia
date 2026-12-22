@@ -203,7 +203,7 @@ passes, including the consumer's real DDL and statements, a transaction across
 two tables, and a restart that keeps its data. That needed one engine fix: the
 parser refused `DEFAULT NOW()` (`only literal DEFAULT values are supported`),
 which made `V20260909_001__init_kv.sql` unappliable; a temporal default is now
-evaluated per row (mycelium #214).
+evaluated per row (mycelium #214, merged as `c251719`).
 
 **Is it faster?** Not yet, through the SQL arm. Against in-memory SQLite the
 bridge lands at 0.16-0.73x per leg (`labs/data/mycelium_bridge_bench.json`);
