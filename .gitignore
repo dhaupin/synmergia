@@ -102,3 +102,4 @@ srv/certs/
 # The manifest and the ledger ARE tracked (the capture lane reads them).
 labs/.eyes-candidates/
 
+srv/rust-bridge/target/
