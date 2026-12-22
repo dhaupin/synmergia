@@ -702,11 +702,10 @@ func _process(delta: float) -> void:
 
 func _load_restrictions() -> void:
 	var store := DictStore.new()
-	for key in store.all_keys():
-		if not key.begins_with(_kv_prefix):
-			continue
+	var loaded: Dictionary = store.load_prefix(_kv_prefix)
+	for key in loaded:
 		var player_id: String = key.substr(_kv_prefix.length())
-		var data: Variant = store.get_value(key)
+		var data: Variant = loaded[key]
 		if data is Dictionary and not data.is_empty():
 			_player_restrictions[player_id] = data
 

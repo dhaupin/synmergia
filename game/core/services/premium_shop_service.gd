@@ -57,10 +57,9 @@ func _init() -> void:
 
 func _hydrate_orders() -> void:
 	var store := DictStore.new()
-	for key in store.all_keys():
-		if not key.begins_with(KV_ORDER_PREFIX):
-			continue
-		var order = store.get_value(key)
+	var loaded: Dictionary = store.load_prefix(KV_ORDER_PREFIX)
+	for key in loaded:
+		var order = loaded[key]
 		if order is Dictionary and not order.is_empty():
 			_open_orders[key.substr(KV_ORDER_PREFIX.length())] = order
 

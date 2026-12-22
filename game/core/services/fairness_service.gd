@@ -276,16 +276,15 @@ func _load_state() -> void:
 	_player_trust = {}
 	_player_actions = {}
 	_player_session_start = {}
-	for key in store.all_keys():
-		if key.begins_with(_kv_prefix + "trust:"):
-			var player_id = key.substr(_kv_prefix.length() + 6)
-			_player_trust[player_id] = float(store.get_kv(key).get("trust", 0.0))
-		elif key.begins_with(_kv_prefix + "actions:"):
-			var player_id = key.substr(_kv_prefix.length() + 8)
-			_player_actions[player_id] = store.get_kv(key)
-		elif key.begins_with(_kv_prefix + "session:"):
-			var player_id = key.substr(_kv_prefix.length() + 8)
-			_player_session_start[player_id] = int(store.get_kv(key).get("start", 0))
+	var trust: Dictionary = store.load_prefix(_kv_prefix + "trust:")
+	for key in trust:
+		_player_trust[key.substr(_kv_prefix.length() + 6)] = float(trust[key].get("trust", 0.0))
+	var actions: Dictionary = store.load_prefix(_kv_prefix + "actions:")
+	for key in actions:
+		_player_actions[key.substr(_kv_prefix.length() + 8)] = actions[key]
+	var sessions: Dictionary = store.load_prefix(_kv_prefix + "session:")
+	for key in sessions:
+		_player_session_start[key.substr(_kv_prefix.length() + 8)] = int(sessions[key].get("start", 0))
 
 func _persist_trust(player_id: String) -> void:
 	var store := DictStore.new()

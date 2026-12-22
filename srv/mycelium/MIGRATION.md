@@ -206,11 +206,24 @@ which made `V20260909_001__init_kv.sql` unappliable; a temporal default is now
 evaluated per row (mycelium #214, merged as `c251719`).
 
 **Is it faster?** Not yet, through the SQL arm. Against in-memory SQLite the
-bridge lands at 0.16-0.73x per leg (`labs/data/mycelium_bridge_bench.json`);
-the cost is the executor's per-statement path, not the wire or the store. The
-native KV arm is where mycelium's numbers are -- so the honest paths are (a)
-teach the SQL arm the two hot shapes (upsert-by-key, IN-select) instead of
-routing them through the generic executor, or (b) move the consumer's KV
-surface onto mycelium's KV door directly, which is what this directory's
-`client.py` already does for world saves. See `srv/mycelium-bridge/README.md`
-for the table and the two bridge-side costs already fixed.
+bridge lands at 0.13-0.80x per leg (`labs/data/mycelium_bridge_bench.json`).
+Where the time goes, measured rather than guessed:
+
+- **The HTTP hop is the floor, in both sidecars.** A 20-key IN-select is
+  0.133 ms in-process and ~0.9 ms over the door, so ~0.75 ms of every
+  single-statement call is request/response. That is why `/batch` is 16x the
+  single-statement door, and why a caller sending one statement per call pays
+  the hop whatever the engine is. The consumer's `DictStore.set_many` already
+  batches; the rest does not.
+- **The SELECT planner walked its AST twice per statement** (38% of that
+  0.133 ms). `Engine._select_shape` memoises both walks per statement and table
+  (mycelium PR #217), which took `get_many` from 0.71 to 0.80 of SQLite.
+- **Writes are the store, not the SQL arm**: an upsert of an existing key is
+  144 us against a bare `db.put` of 101 us, and the remaining write cost is the
+  WAL frame encode per row -- the same item this file's gap 9 already names,
+  and the Rust lane is its answer.
+
+So the honest paths, in order: batch (already possible), memoise/streamline the
+SQL arm's per-statement planning (done for SELECT), and move the row encode to
+the Rust lane. See `srv/mycelium-bridge/README.md` for the table and the four
+costs already fixed.
