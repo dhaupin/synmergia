@@ -2887,6 +2887,16 @@ func _tangent_basis(up: Vector3, yaw: float) -> Basis:
 	return Basis(east, up, east.cross(up)).rotated(up, yaw)
 
 
+## `_tangent_basis(up, yaw)` with its local +Y (radial) column stretched by
+## `height`: a kelp strand, spire or reef block grows UP from the sea floor
+## instead of leaning toward world +Y. `Basis.scaled(Vector3(1, h, 1))`
+## scales in the PARENT frame, so on a rotated basis it shears the radial
+## column toward +Y and drags the X column off the tangent plane.
+func _tangent_stretch(up: Vector3, yaw: float, height: float) -> Basis:
+	var f: Basis = _tangent_basis(up, yaw)
+	return Basis(f.x, f.y * height, f.z)
+
+
 ## A right-handed basis whose +Y axis points along `axis`: the limb and
 ## detail transforms rotate a unit cylinder's height axis onto a lean/root/
 ## branch direction without a quaternion.
@@ -4585,7 +4595,7 @@ func _build_deep_bed(inst: Dictionary, node: Node3D, near: bool) -> void:
 			# unit tapered kelp cylinder is scaled along that radial by `h`. It
 			# used to be `Basis(east, d_k, north)` (determinant -1, sheared) and
 			# per-strand MeshInstance3D nodes.
-			var sframe: Basis = _tangent_basis(d_k, rng.randf_range(0.0, TAU)).scaled(Vector3(1.0, h, 1.0))
+			var sframe: Basis = _tangent_stretch(d_k, rng.randf_range(0.0, TAU), h)
 			var pk: int = _claim_plant(plant_dirs, d_k, covered)
 			if not kelp_groups.has(pk):
 				kelp_groups[pk] = []
@@ -4597,7 +4607,7 @@ func _build_deep_bed(inst: Dictionary, node: Node3D, near: bool) -> void:
 				+ north * rng.randf_range(-0.004, 0.004)).normalized()
 			var bh: float = rng.randf_range(1.4, 2.8)
 			var floor_bd: float = _deep_floor_r(bd)
-			reef_xf.append(Transform3D(_tangent_basis(bd, 0.0).scaled(Vector3(1.0, bh, 1.0)),
+			reef_xf.append(Transform3D(_tangent_stretch(bd, 0.0, bh),
 				bd * (floor_bd - DEEP_SEAT_EMBED_M + bh * 0.5)))
 			_deep_seat_audit(audit, floor_bd - DEEP_SEAT_EMBED_M + bh * 0.5, bh, floor_bd, sea_r)
 	else:
@@ -4613,7 +4623,7 @@ func _build_deep_bed(inst: Dictionary, node: Node3D, near: bool) -> void:
 			if not spire_groups.has(pk2):
 				spire_groups[pk2] = []
 			(spire_groups[pk2] as Array).append(Transform3D(
-				_tangent_basis(sd, 0.0).scaled(Vector3(1.0, sh, 1.0)),
+				_tangent_stretch(sd, 0.0, sh),
 				sd * (floor_sd - DEEP_SEAT_EMBED_M + sh * 0.5)))
 			_deep_seat_audit(audit, floor_sd - DEEP_SEAT_EMBED_M + sh * 0.5, sh, floor_sd, sea_r)
 		for k in range(2):
@@ -4621,7 +4631,7 @@ func _build_deep_bed(inst: Dictionary, node: Node3D, near: bool) -> void:
 				+ north * rng.randf_range(-0.002, 0.002)).normalized()
 			var th: float = rng.randf_range(1.0, 1.8)
 			var floor_pd: float = _deep_floor_r(pd)
-			stone_xf.append(Transform3D(_tangent_basis(pd, 0.0).scaled(Vector3(1.0, th, 1.0)),
+			stone_xf.append(Transform3D(_tangent_stretch(pd, 0.0, th),
 				pd * (floor_pd - DEEP_SEAT_EMBED_M + th * 0.5)))
 			_deep_seat_audit(audit, floor_pd - DEEP_SEAT_EMBED_M + th * 0.5, th, floor_pd, sea_r)
 	for pk in kelp_groups.keys():

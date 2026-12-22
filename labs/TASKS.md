@@ -11555,6 +11555,62 @@ Checks: `task_ids.py check` pass; `probe_deep_garden` ALL PASS;
 `test_prop_batch` / `test_prop_flora_aaa` (17/0) / `test_prop_ground_agreement`
 / `probe_prop_layer` ALL PASS; `probe_terrain_planet` 0 FAIL. Report:
 [`labs/reports/T071-SYN-2F0H8_DEEP_BED_FLOOR_SEAT.md`](./reports/T071-SYN-2F0H8_DEEP_BED_FLOOR_SEAT.md).
+
+## 2026-12-22 -- T072-SYN-MNDW9: worn trails + slow regional tone drift (top-10 win 3), kelp gather door, upright deep-bed strands
+
+Task key: T072-SYN-MNDW9
+
+1. Worn trails (top-10 win 3): `TerrainGen.worn_trail_defs` authors three
+   packed-earth footpaths as planet-relative direction chords -- plaza ->
+   Moon Gate and plaza -> The Ascent (bearings 92 / -92 deg, 2 -> 10 m, 1.35 m
+   half-width, 0.6 m bow) and a meandering path from the plaza rim (320 m) out
+   to the hill crest ring (900 m; hill bearing derived from the highest crest
+   on a 24-point ring, 1.9 m half-width, 12 m S-meander); 15 segments under
+   `WORN_TRAIL_SEG_MAX = 16`. `GlobeClipmap._bind_worn_trails()` pushes them
+   into `terrain_splat.gdshader` (`u_trail_count / _a / _b / _half / _mix /
+   _tint / _origin / _reach_m / u_planet_radius`); the shader paints wear per
+   fragment on the sphere (dirt layer + tint, wandering edge, grit breaks,
+   snow hides it, one reach guard from the spawn hub). No geometry, no
+   collider, no new sampler.
+2. Slow macro colour/tone drift (top-10 win 3): `u_broad_tone` 0.22 -> 0.30
+   with `broad_w = mix(0.65, 1.0, far_mix)` and a new ~400 m regional hue
+   field (`u_region_hue = 0.16`, cell `u_tile_meters * 66.0`) that leans
+   ground cool wet green on one hillside and sun-warmed straw on the next.
+3. Gather door: no live player path reached `HarvestService.harvest` before.
+   New `game/core/world/gather_reach.gd` (`GatherReach.nearest_ready`: chord
+   + radial gap, 8 m reach) and `GlobeWorldPlayer._try_interact` now calls
+   `_try_harvest_nearby()` before the prop legs; success toasts "Gathered
+   <item> xN.", refusals toast the service reason (too_shallow / too_deep /
+   not_in_water / depleted).
+4. Upright deep-bed strands (found in the live frames): `_build_deep_bed`
+   built kelp strands, reef blocks, pearl spires and trench stones with
+   `_tangent_basis(...).scaled(Vector3(1, h, 1))`, but `Basis.scaled` scales
+   in the PARENT frame, so on a tilted seat the radial column bent toward
+   world +Y and the X column left the tangent plane (kelp and spires leaned,
+   and stood upright only near +X). New `_tangent_stretch(up, yaw, height)`
+   stretches the local Y column; all four call sites use it. Pins:
+   `test_prop_ground_agreement` A9 / A10 (+ negative control).
+5. Live web frames (re-exported PCK
+   `0922ed39b56f06ddd6eacad932786d4dc9565855d6f1b7b6aa4092ff191b255a`, page
+   fetched `game.pck?v=0922ed39...` 200): pearl trench bed 3
+   `game/captures/agent/web_t072_trench_bed3.png` (upright pale spires on the
+   trench floor, "THE SEA HOLDS YOU / Breath 0:42"); kelp harvest at bed 0
+   `web_t072_kelp_before.png` -> `web_t072_kelp_after.png` (five upright
+   blades ahead, then the bed-0 plant sheared, toast + log "Gathered Kelp
+   Fiber x1."); worn trails old vs new pack `web_t072_before_spawn.png` /
+   `web_t072_after_spawn.png` and `web_t072_before_rim.png` /
+   `web_t072_after_rim.png` (hill trail from the plaza rim up the slope),
+   `web_t072_gate_trail.png` (plaza -> Moon Gate) and `web_t072_vista.png`
+   from the hill crest. Same-session live notes: the swim current carries the
+   body ~0.5 m/s, so the harvest before/after frames were chained inside the
+   page within ~10 s of the teleport.
+6. Task key: T072-SYN-MNDW9 (`task_ids.py next --lane SYN --offline`).
+
+Checks: `task_ids.py check` pass; `test_worn_trails` 26/0 ALL PASS;
+`test_terrain_splat_skin` 115 checks ALL GREEN; `test_prop_ground_agreement`
+ALL PASS (A7-A10); `probe_deep_garden` ALL PASS; `test_sundered_sea_swim`
+59/0; `test_harvest_nodes` 68 checks PASSED. Report:
+[`labs/reports/T072-SYN-MNDW9_WORN_TRAILS_REGIONAL_TONE.md`](./reports/T072-SYN-MNDW9_WORN_TRAILS_REGIONAL_TONE.md).
 ## Baseline + triage (2026-12-21, `cairn`)
 
 BASELINE before the lanes restart:

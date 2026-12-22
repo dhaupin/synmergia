@@ -217,7 +217,7 @@ func _init() -> void:
 	_check("shader: regional tone field separates far hills and is distance-weighted (u_broad_tone)",
 		shader_src.contains("uniform float u_broad_tone") \
 			and shader_src.contains("float broad = _macro_tone(field_p / (u_tile_meters * 41.3) + vec2(17.9, 2.3));") \
-			and shader_src.contains("float broad_w = mix(0.35, 1.0, far_mix);") \
+			and shader_src.contains("float broad_w = mix(0.65, 1.0, far_mix);") \
 			and shader_src.contains("albedo.rgb *= 1.0 + (broad - 0.5) * u_broad_tone * broad_w;"))
 	_check("shader: cliff strata stack on the wall's own altitude with seep streaks (u_strata_alt)",
 		shader_src.contains("uniform float u_strata_alt") \
@@ -237,6 +237,36 @@ func _init() -> void:
 	_check("shader: parses and exposes the terrain polish uniforms",
 		uniform_names.has("u_cavity_ao") and uniform_names.has("u_broad_tone")
 		and uniform_names.has("u_strata_alt") and uniform_names.has("u_meadow_lush"))
+	# TOP-10 WIN 3: slow regional colour/tone drift (50-400 m) and worn trails.
+	_check("shader: regional hue drift leans cool green vs warm straw at ~400 m (u_region_hue)",
+		shader_src.contains("uniform float u_region_hue")
+			and shader_src.contains("float region = _macro_tone(field_p / (u_tile_meters * 66.0) + vec2(5.7, 11.3));")
+			and shader_src.contains("vec3 region_tint = mix(vec3(0.93, 1.01, 0.96), vec3(1.06, 1.01, 0.92), smoothstep(0.30, 0.70, region));")
+			and shader_src.contains("albedo.rgb *= mix(vec3(1.0), region_tint, u_region_hue * broad_w);"))
+	_check("shader: broad regional tone reaches the 50-400 m band too (broad_w near 0.65)",
+		shader_src.contains("float broad_w = mix(0.65, 1.0, far_mix);") and shader_src.contains("uniform float u_broad_tone : hint_range(0.0, 0.5) = 0.30;"))
+	_check("shader: worn trails are an in-shader ribbon from direction chords (u_trail_count / u_trail_a / u_trail_b / u_trail_half)",
+		shader_src.contains("const int TRAIL_MAX = 16;") and shader_src.contains("uniform int u_trail_count = 0;")
+			and shader_src.contains("uniform vec3 u_trail_a[TRAIL_MAX];") and shader_src.contains("uniform vec3 u_trail_b[TRAIL_MAX];")
+			and shader_src.contains("uniform float u_trail_half[TRAIL_MAX];")
+			and shader_src.contains("for (int i = 0; i < u_trail_count; i++)")
+			and shader_src.contains("float dm = acos(clamp(dot(wdir, tc), -1.0, 1.0)) * u_planet_radius;"))
+	_check("shader: trail wear mixes the dirt layer toward the packed-earth tint and hides under snow",
+		shader_src.contains("vec3 earth = mix(dirt.rgb, u_trail_tint * (0.72 + 0.5 * dirt.a), 0.5);")
+			and shader_src.contains("albedo.rgb = mix(albedo.rgb, earth, trail_w * u_trail_mix);")
+			and shader_src.contains("trail_w *= 1.0 - snow_cover_w;"))
+	_check("shader: trail loop is gated by a spawn-hub distance guard (far ground pays one compare)",
+		shader_src.contains("uniform vec3 u_trail_origin") and shader_src.contains("uniform float u_trail_reach_m")
+			and shader_src.contains("acos(clamp(dot(wdir, u_trail_origin), -1.0, 1.0)) * u_planet_radius < u_trail_reach_m"))
+	_check("shader: parses and exposes the regional hue and worn-trail uniforms",
+		uniform_names.has("u_region_hue") and uniform_names.has("u_trail_count")
+			and uniform_names.has("u_trail_a") and uniform_names.has("u_trail_b") and uniform_names.has("u_trail_half")
+			and uniform_names.has("u_trail_mix") and uniform_names.has("u_trail_tint") and uniform_names.has("u_planet_radius"))
+	_check("clipmap binds the worn-trail table function",
+		src.contains("func _bind_worn_trails") and src.contains("_bind_worn_trails()")
+			and src.contains("set_shader_parameter(\"u_trail_count\"") and src.contains("set_shader_parameter(\"u_trail_a\"")
+			and src.contains("set_shader_parameter(\"u_trail_b\"") and src.contains("set_shader_parameter(\"u_trail_half\"")
+			and src.contains("set_shader_parameter(\"u_trail_origin\"") and src.contains("set_shader_parameter(\"u_trail_reach_m\""))
 	# TILE STATISTICS: every regenerated skin keeps its shipped brightness mean
 	# and carries its own large-scale drift (4x4 block contrast of the red
 	# channel) so a 6 m tile repeat stops reading as identical patches; snow
@@ -281,6 +311,24 @@ func _init() -> void:
 	var cs_v = mat.get_shader_parameter("u_crag_strata") if mat != null else null
 	_check("clipmap skin material binds u_patch_tone and u_crag_strata (tier values, not null)",
 		pt_v != null and cs_v != null and float(pt_v) >= 0.0 and float(cs_v) >= 0.0)
+	# WORN TRAILS bound on the live skin material: the clipmap pushes the law's
+	# segment table (count, fixed-size arrays, hub guard, planet radius).
+	var TGen = load("res://scenes/worlds/terrain_gen.gd")
+	var want_segs: int = TGen.worn_trail_segments(TGen.world_seed_bytes()).size()
+	var tc_v = mat.get_shader_parameter("u_trail_count") if mat != null else null
+	var ta_v = mat.get_shader_parameter("u_trail_a") if mat != null else null
+	var th_v = mat.get_shader_parameter("u_trail_half") if mat != null else null
+	_check("clipmap skin material binds the worn-trail table (count %s == %d, arrays sized %d)" % [str(tc_v), want_segs, TGen.WORN_TRAIL_SEG_MAX],
+		tc_v != null and int(tc_v) == want_segs and want_segs > 0
+			and ta_v is PackedVector3Array and (ta_v as PackedVector3Array).size() == TGen.WORN_TRAIL_SEG_MAX
+			and th_v is PackedFloat32Array and (th_v as PackedFloat32Array).size() == TGen.WORN_TRAIL_SEG_MAX)
+	var treach_v = mat.get_shader_parameter("u_trail_reach_m") if mat != null else null
+	_check("clipmap binds the trail hub guard (u_trail_origin + u_trail_reach_m covering the hill trail)",
+		mat != null and mat.get_shader_parameter("u_trail_origin") is Vector3 and treach_v != null
+			and float(treach_v) >= 900.0 and float(treach_v) < 1400.0)
+	_check("clipmap binds the planet radius for the chord distance (20000 m)",
+		mat != null and mat.get_shader_parameter("u_planet_radius") != null
+			and is_equal_approx(float(mat.get_shader_parameter("u_planet_radius")), 20000.0))
 
 	print("")
 	print("=== TERRAIN SKIN SPIKE: %d checks, %s ===" % [_pass_count, "ALL GREEN" if _ok else "FAILURES ABOVE"])

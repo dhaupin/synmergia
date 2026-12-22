@@ -930,8 +930,47 @@ func _skin_material() -> ShaderMaterial:
 		biome_tint = 0.75
 	_skin_mat.set_shader_parameter("u_layer_normals", layer_normals)
 	_skin_mat.set_shader_parameter("u_biome_tint", biome_tint)
+	_bind_worn_trails()
 	_push_ground_frame(_center_dir if _center_dir != Vector3.ZERO else _spawn_dir())
 	return _skin_mat
+
+
+## WORN TRAILS (top-10 win 3): bind the terrain law's footpath segments to the
+## skin shader. The shader paints a narrow packed-earth ribbon along each chord
+## (planet-relative direction vs the segment, metres via the planet radius);
+## the arrays stay fixed-size at TerrainGen.WORN_TRAIL_SEG_MAX and the count
+## gates the loop, plus a guard distance from the spawn hub so ground far from
+## the plaza pays one compare and skips the loop. Bound once per material.
+func _bind_worn_trails() -> void:
+	if _skin_mat == null or not _shader_has_uniform("u_trail_count"):
+		return
+	var seed_b: PackedByteArray = world_seed if world_seed != null and world_seed.size() > 0 else TerrainGen.world_seed_bytes()
+	var segs: Array = TerrainGen.worn_trail_segments(seed_b)
+	var max_n: int = TerrainGen.WORN_TRAIL_SEG_MAX
+	var a_arr := PackedVector3Array()
+	var b_arr := PackedVector3Array()
+	var h_arr := PackedFloat32Array()
+	a_arr.resize(max_n)
+	b_arr.resize(max_n)
+	h_arr.resize(max_n)
+	var n: int = mini(segs.size(), max_n)
+	var hub: Vector3 = TerrainGen.SPAWN_CENTER.normalized()
+	var reach_m: float = 0.0
+	for i in range(n):
+		var seg: Dictionary = segs[i]
+		var a: Vector3 = seg["a"]
+		var b: Vector3 = seg["b"]
+		a_arr[i] = a
+		b_arr[i] = b
+		h_arr[i] = float(seg["half_m"])
+		reach_m = maxf(reach_m, maxf(hub.angle_to(a), hub.angle_to(b)) * radius + float(seg["half_m"]) * 2.0)
+	_skin_mat.set_shader_parameter("u_trail_a", a_arr)
+	_skin_mat.set_shader_parameter("u_trail_b", b_arr)
+	_skin_mat.set_shader_parameter("u_trail_half", h_arr)
+	_skin_mat.set_shader_parameter("u_trail_count", n)
+	_skin_mat.set_shader_parameter("u_trail_origin", hub)
+	_skin_mat.set_shader_parameter("u_trail_reach_m", reach_m + 24.0)
+	_skin_mat.set_shader_parameter("u_planet_radius", radius)
 
 
 ## Bind the terrain shader's ground tangent frame to the clipmap's current

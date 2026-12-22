@@ -22,6 +22,9 @@ extends PlayerBase
 
 class_name GlobeWorldPlayer
 
+## The one "which ready gatherable node is in reach?" law (headless-testable).
+const GatherReach = preload("res://core/world/gather_reach.gd")
+
 ## Runtime autoload lookup (script-mode-safe; the bare identifier fails
 ## to compile when autoloads are absent).
 func _im() -> Node:
@@ -2800,6 +2803,10 @@ func _try_interact() -> void:
 		var picked: Array = loot.try_pickup(self)
 		if not picked.is_empty():
 			return
+	# Worn gatherables next: a ready HarvestService node in reach gives its
+	# yield (a deep-bed plant is taken from the water column above it).
+	if _try_harvest_nearby():
+		return
 	# Positional props win: standing on a station / ankh / door / stone and
 	# pressing E activates THAT prop (the player is on it, not near it).
 	if _use_nearby_placed_station():
@@ -2818,6 +2825,79 @@ func _try_interact() -> void:
 	# NPC/menu target is in range.
 	if _activate_nearby_moon_gate():
 		return
+
+
+## Gather reach (metres, body to node seat). A diver gathers a deep-bed
+## plant from up to 6 m above its sea-floor seat, so the door's reach covers
+## the full band the service's depth gate admits plus the plant's jitter.
+const GATHER_REACH_M: float = 8.0
+
+
+## Nearest ready gatherable node in reach -> HarvestService takes it and a
+## toast names the yield. Distances are planet-relative (direction + radial
+## gap, via GatherReach), the same frame the service registered the node in,
+## so a floating-origin shift never moves a node out of reach. Returns true
+## when a node was in reach (a refusal the player can act on is toasted too),
+## false when nothing gatherable is near and the prop legs may run.
+func _try_harvest_nearby() -> bool:
+	var hs := _harvest_svc()
+	if hs == null or not hs.has_method("harvest") or not hs.has_method("node_ids"):
+		return false
+	if not ("planet_center" in self) or not ("entity_id" in self):
+		return false
+	var rel: Vector3 = global_position - planet_center
+	var body_r: float = rel.length()
+	if body_r < 0.001:
+		return false
+	var node_id: String = GatherReach.nearest_ready(hs, rel / body_r, body_r, planet_radius, GATHER_REACH_M)
+	if node_id.is_empty():
+		return false
+	var pid: String = str(entity_id)
+	var res: Dictionary = hs.harvest(pid, node_id)
+	var notify := _notify_svc()
+	if bool(res.get("ok", false)):
+		var item_id: String = str(res.get("item_id", ""))
+		var qty: int = int(res.get("quantity", 1))
+		if notify != null and notify.has_method("notify"):
+			notify.notify(NotifKind.ITEM_ADDED, "Gathered %s x%d." % [_item_name(item_id), qty],
+				"Harvest", "harvest:%s:%d" % [node_id, Time.get_ticks_msec()],
+				{"node_id": node_id, "item_id": item_id}, pid)
+		return true
+	var reason: String = str(res.get("reason", ""))
+	if notify != null and notify.has_method("notify") \
+			and reason in ["too_shallow", "too_deep", "not_in_water", "depleted"]:
+		notify.notify(NotifKind.PLAYER_WARNED, _harvest_refusal_text(reason), "Harvest",
+			"harvest_refuse:%s:%s" % [node_id, reason], {"reason": reason}, pid)
+	return true
+
+
+func _harvest_svc() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("HarvestService")) if tree and tree.root else null
+
+
+func _item_name(item_id: String) -> String:
+	var ds := _ds()
+	if ds != null and ds.has_method("get_item"):
+		var item = ds.get_item(item_id)
+		if item != null and "display_name" in item:
+			var nm: String = str(item.get("display_name"))
+			if nm != "":
+				return nm
+	return item_id
+
+
+func _harvest_refusal_text(reason: String) -> String:
+	match reason:
+		"not_in_water":
+			return "That bed lies under water -- dive to gather it."
+		"too_shallow":
+			return "Too far above the bed -- dive deeper to gather it."
+		"too_deep":
+			return "Too deep for this bed -- rise to gather it."
+		"depleted":
+			return "That plant is already taken; it will grow back."
+	return "Nothing can be gathered here."
 
 
 ## Interact-menu range (mirrors the planar controller).

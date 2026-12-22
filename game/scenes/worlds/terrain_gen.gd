@@ -3537,6 +3537,107 @@ static func road_defs(world_seed: PackedByteArray) -> Array:
 	]
 
 
+# -- WORN TRAILS (top-10 win 3): tinted footpaths from the plaza to the ------
+# gates and out into the hills. A cartway carves a ~200 m corridor and lays a
+# 64 m deck; a WORN TRAIL is the opposite: a narrow ribbon of packed earth
+# (2-4 m) that boots have trodden. This law owns the bearings, the gate seats
+# and the hill crest; the terrain shader paints each segment per fragment (no
+# geometry, no collision change), so the path stays crisp at every distance and
+# puts no collider or prop on edge.
+const WORN_TRAIL_SEG_MAX: int = 16
+const WORN_TRAIL_GATE_HALF_M: float = 1.35
+const WORN_TRAIL_GATE_REACH: float = 0.0005       # 10 m (world_content gate rows)
+const WORN_TRAIL_GATE_START_M: float = 2.0
+const WORN_TRAIL_HILL_HALF_M: float = 1.9
+const WORN_TRAIL_HILL_RING_ANG: float = 0.045     # ~900 m out at the canon radius
+const WORN_TRAIL_HILL_SCAN_N: int = 24
+const WORN_TRAIL_HILL_STEPS: int = 9
+const WORN_TRAIL_HILL_MEANDER_M: float = 12.0
+
+
+## A point `reach_ang` out from `center` on its tangent frame at `bearing`
+## (0 = east, +90 deg = north) -- the same law `GlobeWorld._globe_angle_surface`
+## places gates, guards and structures with, so a trail aimed at a bearing
+## lands on the seat the structure stands on.
+static func _tangent_reach(center: Vector3, bearing: float, reach_ang: float) -> Vector3:
+	var up: Vector3 = center.normalized()
+	var east: Vector3 = Vector3(0, 1, 0).cross(up)
+	if east.length() < 0.001:
+		east = Vector3(0, 0, 1).cross(up)
+	east = east.normalized()
+	var north: Vector3 = up.cross(east).normalized()
+	return (up + east * (reach_ang * cos(bearing)) + north * (reach_ang * sin(bearing))).normalized()
+
+
+## THE HILL BEARING: the highest crest on a ring ~900 m around the plaza,
+## derived from the ground like `mountain_trail_dir` and never authored, so a
+## seed that moves the hills moves the path with them.
+static func worn_hill_dir(world_seed: PackedByteArray) -> Vector3:
+	var up: Vector3 = SPAWN_CENTER.normalized()
+	var best: Vector3 = up
+	var best_h: float = -1e18
+	for k in range(WORN_TRAIL_HILL_SCAN_N):
+		var bearing: float = TAU * float(k) / float(WORN_TRAIL_HILL_SCAN_N)
+		var cand: Vector3 = _tangent_reach(up, bearing, WORN_TRAIL_HILL_RING_ANG)
+		var h: float = _terrain_height_base(cand, world_seed)
+		if h > best_h:
+			best_h = h
+			best = cand
+	return best
+
+
+## THE WORN TRAIL TABLE: [{id, half_m, pts}] -- the plaza -> Moon Gate and
+## plaza -> The Ascent footpaths (bearings +92 / -92 deg, the world_content
+## gate rows), and one meandering path from the plaza rim out to the hill
+## crest ring. Deterministic per seed; the shader table is `worn_trail_segments`.
+static func worn_trail_defs(world_seed: PackedByteArray) -> Array:
+	var up: Vector3 = SPAWN_CENTER.normalized()
+	var r: float = float(ProjectSettings.get_setting("synmergia/planet_radius", 20000.0))
+	var out: Array = []
+	for gate in [["trail_moon_gate", 92.0], ["trail_ascent_gate", -92.0]]:
+		var bearing: float = deg_to_rad(float(gate[1]))
+		var pts := PackedVector3Array()
+		# Start 2 m out from the spawn point (the hero's own feet stay clear),
+		# bow the middle 0.6 m off the chord, end on the gate seat (10 m).
+		for k in range(4):
+			var t: float = float(k) / 3.0
+			var rr: float = lerpf(WORN_TRAIL_GATE_START_M / r, WORN_TRAIL_GATE_REACH, t)
+			var bow: float = sin(t * PI) * 0.6 / (rr * r)
+			pts.append(_tangent_reach(up, bearing + bow, rr))
+		out.append({"id": str(gate[0]), "half_m": WORN_TRAIL_GATE_HALF_M, "pts": pts})
+	# The path into the hills: from the plaza rim (the flat paving's own
+	# radius) out to the hill crest ring, with one slow S-meander.
+	var hill: Vector3 = worn_hill_dir(world_seed)
+	var east0: Vector3 = Vector3(0, 1, 0).cross(up).normalized()
+	var north0: Vector3 = up.cross(east0).normalized()
+	var hill_bearing: float = atan2(hill.dot(north0), hill.dot(east0))
+	var rim_ang: float = plaza_flat_full_ang()
+	var hp := PackedVector3Array()
+	for k in range(WORN_TRAIL_HILL_STEPS + 1):
+		var t: float = float(k) / float(WORN_TRAIL_HILL_STEPS)
+		var rr: float = lerpf(rim_ang, WORN_TRAIL_HILL_RING_ANG, t)
+		var lat_m: float = sin(t * TAU) * WORN_TRAIL_HILL_MEANDER_M * sin(t * PI)
+		var lat_b: float = lat_m / maxf(rr * r, 1.0)
+		hp.append(_tangent_reach(up, hill_bearing + lat_b, rr))
+	out.append({"id": "trail_into_the_hills", "half_m": WORN_TRAIL_HILL_HALF_M, "pts": hp})
+	return out
+
+
+## THE SHADER TABLE: one row per segment ({a, b, half_m}), capped at
+## WORN_TRAIL_SEG_MAX so the clipmap's uniform arrays stay fixed-size.
+static func worn_trail_segments(world_seed: PackedByteArray) -> Array:
+	var out: Array = []
+	for trail in worn_trail_defs(world_seed):
+		var pts: PackedVector3Array = trail["pts"]
+		for i in range(pts.size() - 1):
+			if out.size() >= WORN_TRAIL_SEG_MAX:
+				return out
+			if pts[i].angle_to(pts[i + 1]) < 1e-7:
+				continue
+			out.append({"a": pts[i], "b": pts[i + 1], "half_m": float(trail["half_m"])})
+	return out
+
+
 ## THE PROBE SET BUILDER: expand a road path into the exact membership
 ## point set _road_probe scans (nodes + per-segment slerp thirds), with
 ## each point's bed/deck. Built ONCE at spec build; _road_probe then

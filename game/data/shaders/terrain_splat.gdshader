@@ -139,7 +139,7 @@ uniform float u_cavity_ao : hint_range(0.0, 0.5) = 0.2;
 // shipped tile scale) makes one valley or ridge read greener/cooler than
 // the next, weighted in with distance so the far horizon is never one flat
 // band. The 82 m macro tone is too fine to carry that far.
-uniform float u_broad_tone : hint_range(0.0, 0.4) = 0.22;
+uniform float u_broad_tone : hint_range(0.0, 0.5) = 0.30;
 // CLIFF ALTITUDE STRATA: stacked ledges keyed to the wall's own HEIGHT axis
 // (the ground-plane fields barely change up a vertical wall) plus dark
 // vertical seep streaks, so steep rock reads as layered stone up its face.
@@ -147,6 +147,24 @@ uniform float u_strata_alt : hint_range(0.0, 1.0) = 0.55;
 // MEADOW HUE LEAN: the dry/lush field shifts GRASS-dominant ground toward
 // deeper green (lush) or straw (dry), beyond the shared patch temperature.
 uniform float u_meadow_lush : hint_range(0.0, 0.5) = 0.10;
+// REGIONAL HUE DRIFT (top-10 win 3): a very slow ~400 m field shifts the
+// ground's colour temperature between cool wet green and sun-warmed straw, so
+// one valley or hillside reads different from the next across 50-400 m.
+uniform float u_region_hue : hint_range(0.0, 0.4) = 0.16;
+// WORN TRAILS (top-10 win 3): narrow packed-earth footpaths from the plaza to
+// the gates and out into the hills. TerrainGen authors the segments; the
+// clipmap binds them as planet-relative direction chords plus a half-width in
+// metres, and the shader paints wear per fragment (no geometry, no sampler).
+const int TRAIL_MAX = 16;
+uniform int u_trail_count = 0;
+uniform vec3 u_trail_a[TRAIL_MAX];
+uniform vec3 u_trail_b[TRAIL_MAX];
+uniform float u_trail_half[TRAIL_MAX];
+uniform float u_trail_mix : hint_range(0.0, 1.0) = 0.82;
+uniform vec3 u_trail_tint = vec3(0.52, 0.41, 0.28);
+uniform vec3 u_trail_origin = vec3(1.0, 0.0, 0.0);
+uniform float u_trail_reach_m = 1100.0;
+uniform float u_planet_radius = 20000.0;
 
 varying vec3 v_world_pos;
 varying vec3 v_view_pos;
@@ -376,6 +394,38 @@ void fragment() {
 	// replaced rgb with its own drift relief), so snowfields stay clean.
 	float cavity = clamp((albedo.a - 0.5) * 2.2, -1.0, 1.0);
 	albedo.rgb *= 1.0 + cavity * u_cavity_ao * (1.0 - snow_cover_w);
+	// WORN TRAILS: a packed-earth footpath along each authored chord. The
+	// wear is measured on the planet sphere (angle to the closest point on
+	// the chord, in metres), so it stays crisp at any distance. A slow field
+	// wanders the edges and a grit field breaks the ribbon up, so the path
+	// reads trodden rather than ruled. The dirt layer supplies the packed
+	// grain; the trail warms it toward the authored tint. Snow hides it.
+	if (u_trail_count > 0) {
+		vec3 wdir = normalize(ppos);
+		if (acos(clamp(dot(wdir, u_trail_origin), -1.0, 1.0)) * u_planet_radius < u_trail_reach_m) {
+			float near_t = 0.0;
+			for (int i = 0; i < u_trail_count; i++) {
+				vec3 ta = u_trail_a[i];
+				vec3 tb = u_trail_b[i];
+				vec3 td = tb - ta;
+				float tt = clamp(dot(wdir - ta, td) / max(dot(td, td), 0.0000001), 0.0, 1.0);
+				vec3 tc = normalize(ta + td * tt);
+				float dm = acos(clamp(dot(wdir, tc), -1.0, 1.0)) * u_planet_radius;
+				float hw = u_trail_half[i];
+				float wander = (_macro_tone(ground * 0.21 + vec2(2.1, 7.3)) - 0.5) * hw * 1.1;
+				float w_seg = 1.0 - smoothstep(hw * 0.45, hw * 1.6, abs(dm + wander));
+				near_t = max(near_t, w_seg);
+			}
+			if (near_t > 0.001) {
+				float worn = _macro_tone(ground * 0.14 + vec2(9.4, 3.1));
+				float grit = _macro_tone(ground * 1.3 + vec2(4.7, 8.2));
+				float trail_w = clamp(near_t * (0.72 + 0.5 * worn) - (1.0 - smoothstep(0.35, 0.75, grit)) * 0.18, 0.0, 1.0);
+				trail_w *= 1.0 - snow_cover_w;
+				vec3 earth = mix(dirt.rgb, u_trail_tint * (0.72 + 0.5 * dirt.a), 0.5);
+				albedo.rgb = mix(albedo.rgb, earth, trail_w * u_trail_mix);
+			}
+		}
+	}
 	// THE MACRO TONE: one slow field over the whole ground (~82 m cell at
 	// the shipped tile scale), so neighbouring patches of the same biome
 	// differ instead of reading as one flat sheet. The field is rotated off
@@ -388,7 +438,7 @@ void fragment() {
 	// ridge from the next; weighted harder far from the camera where the 82 m
 	// macro tone is too fine to read, so distant hills are not one flat band.
 	float broad = _macro_tone(field_p / (u_tile_meters * 41.3) + vec2(17.9, 2.3));
-	float broad_w = mix(0.35, 1.0, far_mix);
+	float broad_w = mix(0.65, 1.0, far_mix);
 	albedo.rgb *= 1.0 + (broad - 0.5) * u_broad_tone * broad_w;
 	albedo.rgb *= mix(vec3(1.0), mix(vec3(0.95, 0.99, 1.05), vec3(1.05, 1.01, 0.95), smoothstep(0.32, 0.68, broad)), u_broad_tone * 2.4 * broad_w);
 	// THE DRY/LUSH DRIFT: a mid-scale field shifts colour temperature
@@ -401,6 +451,11 @@ void fragment() {
 	// grass channel, so meadows have local character instead of one average.
 	vec3 meadow_tint = mix(vec3(0.95, 1.05, 0.92), vec3(1.06, 1.00, 0.89), patch);
 	albedo.rgb *= mix(vec3(1.0), meadow_tint, w.r * u_meadow_lush * 2.0);
+	// REGIONAL HUE DRIFT: a ~400 m field leans cool wet green on some hillsides
+	// and sun-warmed straw on the next, so 50-400 m never repeats one hue.
+	float region = _macro_tone(field_p / (u_tile_meters * 66.0) + vec2(5.7, 11.3));
+	vec3 region_tint = mix(vec3(0.93, 1.01, 0.96), vec3(1.06, 1.01, 0.92), smoothstep(0.30, 0.70, region));
+	albedo.rgb *= mix(vec3(1.0), region_tint, u_region_hue * broad_w);
 	// THE CRAG STRATA: steep rock faces get ledge shading from a banded
 	// slow field -- dark crevices and pale ledges -- so cliffs read as
 	// layered stone instead of a stretched noise sheet.
