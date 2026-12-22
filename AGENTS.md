@@ -75,6 +75,29 @@ Facts from that log that still shape every round:
   rest of the panel was unreachable by keyboard. `test_panel_tab_ring` walks
   the ring both ways, across the wrap, past a hidden stop and from outside.
 
+- **A stored number reads back as a FLOAT, so `x is int` is a dead reader.**
+  The KV envelope is JSON, and JSON types every number as a float: `42` written
+  by `DictStore.set_value` comes back `42.0`. `CoordinatorService._load_state`
+  asked `if hlc_data is int:` and never matched, so the HLC logical clock
+  restarted at 0 on every boot -- a silent no-op that reads as working code.
+  Read a counter with `int(x)`; `test_dict_store_load_all` leg
+  `an_int_reads_back_as_a_float` pins the law for both write doors.
+- **A wire is two calls: `load_prefix` to read a prefix, `save_batch` to write a
+  bag.** `load_prefix` is the key list plus ONE batched read; `save_batch`
+  encodes every value exactly as `set_value` does and issues ONE `set_many`.
+  `set_batch` is NOT the write door -- it only stores non-empty Dictionaries and
+  ERASES anything else, which is the negative control in the same test. A
+  multi-key save loop is the defect: `CoordinatorService._persist_state` wrote
+  five keys per event (3.92 ms) and now writes one frame (0.99 ms).
+- **A Rust lane takes Python's BYTES; it does not re-implement CPython's
+  `json.dumps`.** mycelium's WAL row assembler moved to Rust for the framing
+  (key prefixes, the float32 copy, the header and CRC32) and left the payload
+  JSON in Python: one `json.dumps` of the whole batch, then a structural scan in
+  Rust cuts the array back into per-row slices, so the bytes are identical by
+  construction. Re-deriving `ensure_ascii` escaping and float repr in Rust is a
+  second copy of a contract that can only drift. The same shape applies here:
+  a native lane may own assembly, never a second serializer.
+
 ## How an agent plays, in every mode (READ BEFORE SAYING "NOTHING WAS SEEN")
 
 The door (`core/services/agent_door.gd`) is the same wire in every mode:
