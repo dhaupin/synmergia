@@ -123,7 +123,9 @@ the existing parse baseline; the broken count is 0.
 - Captures are 1280x720 PNGs in untracked
   `artifacts/ui_pass_round127/`; they are not part of the commit.
 - `ContainerUI` has no gameplay caller of `SlotService.open_container` in this
-  build, so it could not be opened live. It was not changed.
+  build, so it could not be opened live. It was not changed. The live storage
+  path is the bank vault in `BankUI` / `VaultService`; house storage and
+  saddlebags are not shipped (`labs/prd-housing.md`).
 - Populated Friends/Requests and an active two-player Trade need a second live
   player; offline mode could not seed them. The pending friend request toast,
   requests empty state, and the populated guild/bank states were reviewed.
