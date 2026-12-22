@@ -31,13 +31,14 @@ recent sessions stay here. Git history remains the durable record.
    WebP q90 + manifest under `game/data/art/src/icons/`), `--cut` (border flood
    fill + rim alpha matte, un-mix white, premultiplied resize, 90 % fill, RGBA
    PNG), `--review`, `--check` (flat / size gate).
-3. **STATUS.** 56 of 67 painted and cut today; 11 quest icons wait on the
-   workspace image tool rate limit ("very busy / limit reached"); 1 regen
-   queued (`items/breather_reed` rendered axe-like; subject sharpened).
+3. **STATUS.** All 67 painted and cut on 2026-12-22: the first 56, then the
+   11 quest icons and the `items/breather_reed` regen (now a hollow reed pipe)
+   when the workspace image tool opened again.
 4. **CHECKS.** `godot --headless --path game --import` exit 0; `test_icon_paths`
-   and `test_parse_check` PASS (all 56 new PNGs import, carry ink, resolve).
-   `icon_art.py --check` lists the 11 flat quests. Contact sheet:
-   `artifacts/art_work/icons/pack_sheet.png` (untracked).
+   and `test_parse_check` PASS; `icon_art.py --check` -> `67 listed, 0 still
+   flat, 0 bad` (exit 0); `task_ids.py check` ok; 67 archive entries. Contact
+   sheet: `artifacts/art_work/icons/pack_sheet.png` (untracked). PR #352 to
+   `cairn`.
 
 ## 2026-12-22d -- the KV batch door, and the two gates that were already red (T069-SYN-96MXM)
 

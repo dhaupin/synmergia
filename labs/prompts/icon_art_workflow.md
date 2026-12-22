@@ -75,23 +75,20 @@ The full list with title, visual subject and size is `SPECS` in
    `sh scripts/godot_test_runner.sh test_icon_paths` (every named icon exists,
    carries ink, resolves).
 
-## Status (work in progress)
+## Status (complete)
 
-- **56 of 67 painted and cut** (2026-12-22): all 25 achievements, all 11
-  furnishings, all 16 items, 1 enemy (`slime`), 1 event (`xp_weekend`),
-  1 vehicle (`ferry`), 1 quest (`arena_trial`). Archived 512 px WebP +
-  `manifest.json` under `game/data/art/src/icons/`.
-- **11 still flat:** the quest icons `awakening`, `deep_toll`,
-  `gloomwood_ledger` (file `gloamwood_ledger`), `herb`, `pearl_dive`,
-  `sentinel_wake`, `tide_salvage`, `tideline`, `waypoint`, `wolf_hunt`,
-  `wreck` -- the workspace image tool hit its rate limit ("image generation
-  is very busy / limit reached") and they wait for the next window.
-- **To regenerate:** `items/breather_reed` came out as a green axe shape
-  rather than a reed pipe; the subject line in `SPECS` is sharpened and the
-  icon needs one more render (`--force` on `--cut`).
-- Resume: `scripts/icon_art.py --list --pending`, render each with
-  `cloud_image_link` of the style sheet as `image_url`, import, cut, review,
-  check.
+- **67 of 67 painted and cut** (2026-12-22): all 25 achievements, all 11
+  furnishings, all 16 items, all 12 quests, 1 enemy (`slime`), 1 event
+  (`xp_weekend`), 1 vehicle (`ferry`). Archived 512 px WebP + `manifest.json`
+  under `game/data/art/src/icons/` (67 entries).
+- **Regenerated:** `items/breather_reed` (now a hollow reed pipe, not a
+  blade); `achievements/kill_streak_10` kept as rendered (red-edged blade,
+  reads as "Bloodthirsty").
+- **Gate:** `scripts/icon_art.py --check` -> `67 listed, 0 still flat, 0 bad`,
+  exit 0. Contact sheet: `--review artifacts/art_work/icons/pack_sheet.png`.
+- **Resume for future icons:** add the id to `SPECS`, then
+  `scripts/icon_art.py --list --pending`, render with `cloud_image_link` of
+  the style sheet as `image_url`, import, cut, review, check.
 
 ## Rules
 
