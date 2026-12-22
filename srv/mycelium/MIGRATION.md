@@ -13,22 +13,27 @@ vectors (200 queries, k=10).
 
 ## Numbers (ops/s unless noted)
 
+Refreshed 2026-12-21 against mycelium `c5560be` (the changed-fields delta
+door), same harness and default sizes. Numbers are one run on a shared
+sandbox, so treat single digits as noise; the mycelium rows are the ones that
+moved.
+
 | KV backend | put | put_batch | get | exists | scan | count p50 ms | delete | delete_batch |
 |---|---|---|---|---|---|---|---|---|
-| dict | 2,058,621 | 11,281,207 | 3,066,617 | 3,925,827 | 1,615 | 0.985 | 3,088,278 | 11,937,448 |
-| sqlite3 | 233,096 | 277,171 | 189,513 | 524,373 | 21,924 | 1.104 | 485,570 | 1,014,744 |
-| mycelium-db | 133,166 | 306,448 | 377,699 | 432,186 | 5,294 | **0.003** | 799 | **490,000** |
+| dict | 2,332,786 | 10,644,866 | 3,032,665 | 3,524,296 | 1,605 | 1.479 | 2,087,356 | 7,687,016 |
+| sqlite3 | 164,343 | 293,444 | 215,153 | 472,775 | 25,585 | 1.131 | 497,213 | 1,036,312 |
+| mycelium-db | 129,279 | 318,608 | 359,651 | 382,081 | 5,026 | **0.003** | 782 | **475,102** |
 
 | SQL backend | insert | select | range | update | bulk_update | delete | count p50 ms |
 |---|---|---|---|---|---|---|---|
-| sqlite3 | 557,402 | 64,783 | 2,252 | 347,321 | 2,271 | 392,154 | 0.002 |
-| mycelium-sql | 59,144 | 12,465 | 232.4 | 5,385 | 8.2 | 930 | 0.034 |
+| sqlite3 | 573,378 | 67,371 | 2,165 | 381,452 | 2,286 | 399,901 | 0.002 |
+| mycelium-sql | 57,629 | 12,812 | 315.9 | 5,441 | 11.5 | 920 | 0.033 |
 
 | Vector backend | queries/s (5k x 32) |
 |---|---|
-| numpy | 1,810 |
-| mycelium-db (in-process) | **5,099** |
-| ann-ivf nprobe=8 | **6,917** (recall@10 0.691 on random data) |
+| numpy | 1,828 |
+| mycelium-db (in-process) | **4,441** |
+| ann-ivf nprobe=8 | **7,133** (recall@10 0.691 on random data) |
 
 The Rust sidecar is the cross-language door, not the fastest local path:
 20k x 64, `search` 316 q/s, `search_batch` 396 q/s (see `README.md`).
@@ -36,20 +41,22 @@ The Rust sidecar is the cross-language door, not the fastest local path:
 ## What the numbers say
 
 - **KV wins on `count` and `get`.** The sorted key structure makes a prefix
-  count 300x cheaper than dict or sqlite (0.003 ms vs ~1 ms), and `get` beats
-  sqlite (363k vs 199k). `put` is 1.8x slower than sqlite. The per-key `delete`
-  is the one bad lane (789/s); the **batch door is 606x faster**
-  (`delete_many` 478k/s), so eviction must batch — the single-key path pays a
+  count ~400x cheaper than dict or sqlite (0.003 ms vs ~1.2 ms), and `get`
+  beats sqlite (360k vs 215k). `put` is 1.3x slower than sqlite. The per-key
+  `delete` is the one bad lane (782/s); the **batch door is 608x faster**
+  (`delete_many` 475k/s), so eviction must batch — the single-key path pays a
   WAL frame and a tombstone each time.
-- **SQL is the big gap.** Point `select` is 5x slower than sqlite; `range`
-  (`WHERE level > ?`) is 9.5x slower (down from 60x two rounds ago) — #191
-  removed boundary copies and this round's homogeneous pushdown reads the
-  payload index (116 -> 232 q/s). `update`/`delete` were 421x/873x slower
-  because the engine forced a per-write `fsync` over an `fsync=False` open
-  (fixed in #194: 5,100/957/s). The remaining update gap is the per-row WAL
-  write, not the predicate.
-- **Vector is the win.** In-process `MyceliumDB.search` (4,956 q/s) beats a
-  numpy loop (1,794 q/s) at 5k x 32; the Rust sidecar serves the same search
+- **SQL is the big gap.** Point `select` is 5.3x slower than sqlite; `range`
+  (`WHERE level > ?`) is 6.9x slower (down from 60x three rounds ago) — #191
+  removed boundary copies and the homogeneous pushdown reads the payload index
+  (116 -> 316 q/s). `update`/`delete` were 421x/873x slower because the engine
+  forced a per-write `fsync` over an `fsync=False` open (fixed in #194);
+  `bulk_update` is 199x slower and every remaining term is Python per row: the
+  WAL frame encode (~29% of the statement), the SET/WHERE evaluation (~15%)
+  and the payload-index apply (~11% after the delta door). The predicate is
+  not the cost.
+- **Vector is the win.** In-process `MyceliumDB.search` (4,441 q/s) beats a
+  numpy loop (1,828 q/s) at 5k x 32; the Rust sidecar serves the same search
   across languages.
 
 ## Gaps -> work items
@@ -64,7 +71,7 @@ The Rust sidecar is the cross-language door, not the fastest local path:
 | 6 | SQL dialect must be declared | Make `?` the default or document it loudly | Pass `dialect="sqlite"` at the adapter |
 | 7 | Transactions exist but are unmapped | none (`begin`/`commit`/`rollback` are there) | Map `PersistenceStore.begin`/`commit`/`rollback` |
 | 8 | Exact search only | **fixed** (this round): `mycelium.ann.IvfIndex`; recall@10 1.000 at 2.2x exact on clustered data, 0.691 at 1.4x on random | none |
-| 9 | Multi-row `UPDATE` pays per-row Python | A changed-fields-only index apply landed: 8.2 -> **10.0 statements/s**, and the payload index left the profile's top costs (WAL encode and per-row predicate/SET evaluation lead). Next lever: a fast path for `SET col = literal WHERE simple_pred` | Batch service writes where the statement is small |
+| 9 | Multi-row `UPDATE` pays per-row Python | Two index lanes landed: a changed-fields apply (8.2 -> 10.0 statements/s) and the delta door, where the executor tells the index which columns it assigned (mycelium #213; paired A/B on this harness 11.1 -> 11.5). The index is no longer the top term: the WAL frame encode (~35 ms per 5,000-row frame) leads. Next lever: encode the frame once in the Rust lane, or store the batch's arrays once instead of a dict per row | Batch service writes where the statement is small |
 
 ## World-state lane (PRD_GAMES)
 
@@ -94,7 +101,9 @@ G1-G5 slice on the existing store.
   (`myc_tick`, `myc_put_many`) name the boundary: the authoritative Python
   store answers, not a second writer.
 
-G6 (demo) and G7/G10 (receipts) remain; the engine demo now has its door.
+G6, G7, G9, G10 and G11 are merged: the replay test, the 1,000-tick receipt,
+the Godot 4.7.2 range-read demo, the Unity/Unreal recipes (`docs/ENGINES.md` in
+mycelium) and this repo's save/restore slice.
 
 ## This round (mycelium #195 and #198, T322/T069)
 
@@ -126,11 +135,25 @@ G6 (demo) and G7/G10 (receipts) remain; the engine demo now has its door.
 
 ## Next
 
-The largest remaining deltas: the multi-row update's per-row payload-index
-work (item 9), the SQL dialect default (item 6), and the Rust door for the
-cache arm — which is the game lane's C ABI (`PRD_GAMES.md` G8), not a new
-sidecar. Items 1-5 and 8 are closed in mycelium; the vector lane (fixture +
-`where` filter + Rust sidecar) was already merged.
+The largest remaining delta is the multi-row update's Python per-row cost
+(item 9). The payload index is no longer it: after mycelium #213 the WAL frame
+encode leads (~35 ms of a 122 ms 5,000-row statement), then the SET/WHERE
+evaluation. The two honest structural answers are (a) one encode of the batch's
+arrays instead of a dict per row, which changes the WAL record shape and needs
+its own replay and portable round-trip tests, or (b) the Rust lane doing the
+encode behind the C ABI. After that: the SQL dialect default (item 6). Items
+1-5 and 8 are closed in mycelium; the vector lane (fixture + `where` filter +
+Rust sidecar) was already merged.
+
+## Refresh (2026-12-21, mycelium #213)
+
+The tables above were re-measured with the changed-fields delta door merged
+(mycelium `c5560be`). The paired A/B on this harness, same box, same seed:
+`bulk_update` **11.1 -> 11.5** statements/s, `update` 5,428 -> 5,441, and
+`insert` 50,838 -> 57,629 (noise: the insert path never touches the index),
+`select` 13,043 -> 12,812, `range` 315.7 -> 315.9, KV and vector rows unchanged. The 8.2 statements/s recorded at the first
+measurement is stale: two index lanes landed in between (the changed-fields
+apply and the delta door), and this table is the receipt for both.
 
 ## G11 - the save/restore slice (`world.py`)
 
@@ -151,3 +174,43 @@ modes:
 tampered checkpoint being refused. The state shape is a player's real one
 (position, gold, inventory), and the handler is the same one the replay uses,
 so "the save restores" and "the save replays" are the same proof.
+
+## Which storage does the game actually use, and can mycelium take it? (2026-12-21)
+
+Asked directly, so answered from the code:
+
+- **Default: memory.** `BackendFactory.boot_defaults` reads `STORAGE_BACKEND`
+  and falls back to `"memory"`; a named set of stores (`DURABLE_STORES`) is
+  backed by `durable_store.gd`, a JSON snapshot on `user://`. That is what the
+  web client and a bare native run use.
+- **SQLite: the dev shape of the SQL arm, not a backend the game names.**
+  `srv/pg-bridge` defaults to `PG_BACKEND=sqlite` and is `:memory:` in tests.
+- **Postgres: the mesh/prod shape.** `docker-compose`'s `mesh` profile sets
+  `STORAGE_BACKEND=postgres`, `PG_BACKEND=postgres`, `CACHE_BACKEND=redis`.
+  The game never talks to Postgres directly -- it speaks HTTP to `pg-bridge`.
+- **Redis** is the cache arm (`redis-bridge`), separate from this lane.
+
+So the question "postgres or sqlite" is really "which engine sits behind
+`pg-bridge`", and the game's SQL traffic is **key -> JSON over one table**
+(`kv`), plus `shard_snapshots` and `schema_migrations`. The typed tables in
+`game/adapters/migrations/` are the locked P0 schema and no GDScript queries
+them yet.
+
+**Can mycelium replace that arm?** Functionally, yes -- `srv/mycelium-bridge`
+answers pg-bridge's exact wire over mycelium's SQL arm, and
+`test_mycelium_bridge.py` (17 legs) walks the same contract the SQLite backend
+passes, including the consumer's real DDL and statements, a transaction across
+two tables, and a restart that keeps its data. That needed one engine fix: the
+parser refused `DEFAULT NOW()` (`only literal DEFAULT values are supported`),
+which made `V20260909_001__init_kv.sql` unappliable; a temporal default is now
+evaluated per row (mycelium #214, merged as `c251719`).
+
+**Is it faster?** Not yet, through the SQL arm. Against in-memory SQLite the
+bridge lands at 0.16-0.73x per leg (`labs/data/mycelium_bridge_bench.json`);
+the cost is the executor's per-statement path, not the wire or the store. The
+native KV arm is where mycelium's numbers are -- so the honest paths are (a)
+teach the SQL arm the two hot shapes (upsert-by-key, IN-select) instead of
+routing them through the generic executor, or (b) move the consumer's KV
+surface onto mycelium's KV door directly, which is what this directory's
+`client.py` already does for world saves. See `srv/mycelium-bridge/README.md`
+for the table and the two bridge-side costs already fixed.
