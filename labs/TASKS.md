@@ -12526,3 +12526,34 @@ night: trail (0,0,0)-(6,16,16) against grass (29,62,60)-(65,110,100).
    browser.
 
 Report: [`labs/reports/T078-SYN-1M5RX_NIGHT_TRAIL_FLOOR.md`](./reports/T078-SYN-1M5RX_NIGHT_TRAIL_FLOOR.md).
+
+## 2026-12-23 -- T079-SYN-97J92: web stream restore, export-record guard, worn-trail tint, low-sun far-hill teal (PR #358 on cairn)
+
+Task key: T079-SYN-97J92. Branch `freebuff/c3e5782064b794bec2c2f60a` (PR #358,
+base `cairn`), commit `c0448a21`.
+
+1. **Web stream URLs + export filter restored** (PR #346 regression):
+   `game/core/utils/web_stream_url.gd` (new), the R2 stream URLs in
+   `model_stream.gd` / `audio_stream.gd` / `model_stream_service.gd` /
+   `audio_service.gd`, and the `export_presets.cfg` model filter.
+2. **Export-record guard**: `test_export_texture_quality.gd` walks the real
+   `data/models/{players,enemies,npcs}/**` records (56 `.tres` / 56 `.glb`);
+   every record must name an existing file and the Web/native presets must
+   keep the model folder; negative controls included.
+3. **Worn trail tint**: `u_trail_tint` linear `(0.180, 0.095, 0.048)`.
+4. **Low-sun far-hill teal**: the shader's lighting normal was the 2.8x
+   distance-lifted `face_lit`. Headless probe at the hill seat, 4 km patch:
+   at a 10-degree sun the lift falsely unlights 3.58 km2 of 31.0 km2 (true
+   normal: 0.00 km2); at 71 deg: 0.00 km2 both ways. Fix:
+   `wn = normalize(mix(wup, face_w, u_facet_normal))`; `face_lit` stays on
+   the albedo `hill_form` only. Gate added in `test_terrain_splat_skin.gd`.
+   The teal wedges in the pinned 71-deg frame are NOT explained by this and
+   stay open.
+5. **Checks**: import exit 0; `test_export_texture_quality` `test_model_stream`
+   `test_audio_stream` `test_terrain_splat_skin` `test_worn_trails`
+   `test_clipmap_near_cover` 6 passed, 0 failed. `web/game.pck.hash` untouched;
+   build outputs and scratch probes/logs removed; sky pin back to -1.0.
+6. **Not verified**: no live A/B render of the shader change (numeric probe
+   only).
+
+Report: [`labs/reports/T079-SYN-97J92_WEB_STREAM_RESTORE_LOW_SUN_TEAL.md`](./reports/T079-SYN-97J92_WEB_STREAM_RESTORE_LOW_SUN_TEAL.md).
