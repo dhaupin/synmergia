@@ -2,13 +2,13 @@ name: Godot Tests
 
 on:
   push:
-    branches: [staging]
+    branches: [staging, cairn]
     paths:
       - 'game/**'
       - 'scripts/**'
       - '.github/workflows/godot-ci.yml'
   pull_request:
-    branches: [staging, main]
+    branches: [staging, main, cairn]
     paths:
       - 'game/**'
       - 'scripts/**'
