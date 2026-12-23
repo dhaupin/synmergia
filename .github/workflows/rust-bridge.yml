@@ -1,0 +1,33 @@
+name: Rust Bridge
+
+on:
+  push:
+    branches: [staging, main, cairn]
+    paths:
+      - "srv/rust-bridge/**"
+      - ".github/workflows/rust-bridge.yml"
+  pull_request:
+    paths:
+      - "srv/rust-bridge/**"
+      - ".github/workflows/rust-bridge.yml"
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: fmt / clippy / test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: srv/rust-bridge
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.96"
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: srv/rust-bridge
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test

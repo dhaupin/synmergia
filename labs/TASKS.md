@@ -396,6 +396,28 @@ two mycelium extensions:
 - `test_mycelium_consumer.py`: 5/5, Rust-vs-Python parity on every query.
 - Run it beside a mycelium checkout; it skips when the binary/package is absent.
 
+## 2026-12-21 -- the Rust bridge is a real sidecar peer of Julia
+
+Task key: T067-SYN-38EJ9
+
+`srv/rust-bridge/` is a native Rust peer of `srv/julia-bridge/`: the same
+NSC-9 inverted index and the same wire (`/register`, `/batch_register`,
+`/spatial/:v`, `/faction/:f`, `/social/:s`, `/chunk/:c`, `/intersect`,
+`/batch_query`, `/stats`, `/health`), so `MultiIsoService` reaches either
+sidecar by changing `MULTI_ISO_URL` (`http://127.0.0.1:8091`).
+
+- 8 Rust tests: register/query, min-bucket intersection, the `chunk_key < 0`
+  skip, batch register + batch query, unregister across every bucket,
+  health/stats, generated ids, one full TCP round-trip.
+- `srv/test_rust_bridge.py` boots the binary on a free port and drives the
+  same request table a live client uses (13 checks; skips without cargo).
+- The entrypoint starts it fail-soft on :8091 when the release binary
+  exists; Julia stays the default until `MULTI_ISO_URL` says otherwise.
+- `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` clean.
+- Release throughput on loopback: ~111k entities/s on `/batch_register`
+  (1000/req), ~117k queries/s on `/batch_query` (100/req), 0.31 ms per
+  single GET; `bench.py --port 8090 --no-boot` runs the same workload
+  against `server_lite.jl` for a side-by-side.
 
 ## 2026-12-14b -- round 117: the school ink is a PIXEL, and the float measures in the right space
 

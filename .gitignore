@@ -102,7 +102,8 @@ srv/certs/
 # The manifest and the ledger ARE tracked (the capture lane reads them).
 labs/.eyes-candidates/
 
-srv/rust-bridge/target/
-
 # mycelium-bridge runtime data (MYCELIUM_DATA default)
 srv/mycelium-bridge/data/
+
+# Rust bridge build artifacts (srv/rust-bridge is its own Cargo workspace)
+srv/rust-bridge/target/

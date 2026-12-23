@@ -1,0 +1,23 @@
+[package]
+name = "synmergia-rust-bridge"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Native Rust peer of srv/julia-bridge: the multi-iso orchestrator over NSC-9 axis buckets"
+publish = false
+
+[lib]
+name = "synmergia_rust_bridge"
+path = "src/lib.rs"
+
+[[bin]]
+name = "synmergia-rust-bridge"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+[profile.release]
+lto = true
+codegen-units = 1

@@ -62,6 +62,22 @@ _start_julia_bridge() {
     log "julia-bridge pid=$JULIA_BRIDGE_PID"
 }
 
+# Rust peer of the Julia orchestrator (srv/rust-bridge). Same wire contract
+# on :8091; opt in with MULTI_ISO_URL=http://127.0.0.1:8091. Fails soft: a
+# missing binary just leaves Julia as the default.
+_start_rust_bridge() {
+    local bin="/workspace/project/srv/rust-bridge/target/release/synmergia-rust-bridge"
+    if [[ ! -x "$bin" ]]; then
+        log "rust bridge binary not built at $bin -- rust multi-iso peer disabled (Julia stays the default)"
+        return 0
+    fi
+    log "Starting rust multi-iso bridge (synmergia-rust-bridge on 127.0.0.1:8091)..."
+    "$bin" --port 8091 >/tmp/rust-bridge.log 2>&1 &
+    RUST_BRIDGE_PID=$!
+    sleep 0.2
+    log "rust-bridge pid=$RUST_BRIDGE_PID"
+}
+
 # ── Template nginx.conf ────────────────────────────────────────────────────
 # Expand the upstream server list. GODOT_UPSTREAM may be a single
 # host:port (single-container) or a comma/space-separated list of shard
@@ -246,6 +262,7 @@ if [[ "$START_MODE" == "dev" ]]; then
     # Julia multi-iso orchestrator (mirrors the entity roster into the
     # multi-axis index; fails soft when julia is absent)
     _start_julia_bridge
+    _start_rust_bridge
 
     # Godot (with GUI rendering to Xvfb, software OpenGL)
     log "Starting Godot (DISPLAY=:99, software OpenGL)..."
@@ -279,6 +296,7 @@ if [[ "$START_MODE" == "prod" ]]; then
     # These are Python services already installed in the Docker image.
     _start_state_bridges
     _start_julia_bridge
+    _start_rust_bridge
 
     # NOAA Kp sidecar: feeds the CosmicService flywheel with real
     # planetary K-index (solar wind -> weather). Fails soft: the game
@@ -337,6 +355,7 @@ if [[ "$START_MODE" == "coordinator" ]]; then
     log "Mode: COORDINATOR — Godot headless (registry + bus; no game port)"
     _start_state_bridges
     _start_julia_bridge
+    _start_rust_bridge
     godot --headless --path /workspace/project/game &
     log "Coordinator running (no game port; role=${START_MODE})"
     log "PID: $!"
@@ -373,6 +392,7 @@ if [[ "$START_MODE" == "headless" ]]; then
     # (or the sqlite/inmemory fallbacks when unset).
     _start_state_bridges
     _start_julia_bridge
+    _start_rust_bridge
 
     godot --headless --path /workspace/project/game &
 
