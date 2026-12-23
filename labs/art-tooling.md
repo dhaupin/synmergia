@@ -5,7 +5,8 @@
 > The icon-specific steps live in
 > [`prompts/icon_art_workflow.md`](./prompts/icon_art_workflow.md). Repo skills
 > built from this record live in [`../skills/`](../skills/README.md)
-> (`art-tooling`, `models`, `images`, `icons`, `skins`).
+> (`art-tooling`, `models`, `images`, `icons`, `skins`, `terrain`, `biome`,
+> `props`).
 
 ## 1. Image generation
 
@@ -125,18 +126,29 @@ No API key for any third-party image service is set in the workspace env.
   at y=0 / height 2.66 / footprint 0.98, no Skeleton3D or AnimationPlayer)
   and resolves `DataService.get_model("waystone")` as a valid PROP record.
   Registry gates: `test_data_naming_lint`, `test_model_lod` (record pin 73).
-- **Placed in Haven (2026-12-22):** `game/entities/village_props.gd`
-  `CONCORD_BATCH` holds `["waystone", "HavenWaystone", 180.0, 8.0]`: 8 m of
-  arc from the spawn plaza on its open side, opposite the Ancient Door
-  (-40 deg / 7 m) and the Concord Stone (+40 deg / 7 m); Haven's buildings
-  stand 29-60 m out. `_waystone()` resolves the `waystone` record through
-  DataService (`_resolve_model`), instantiates `asset_path`, aligns the stand
-  radial-up, scales by `model.scale`, adds a soft cyan `RuneHalo`
-  (OmniLight3D, energy 0.7, range 4.5, y 1.35), and attaches a
-  `PropCollider` box with `call_deferred()`. `structure_seats()` reads the
-  same batch, so scatter clearance follows with no second list.
-  `test_globe_concord_loop` leg 1 checks the node, its 8.0 m arc and its 7
-  named mesh parts (receipt: 35 checks, 0 failed); `test_structure_clearance`
+- **Placed in Haven, solid and interactive (2026-12-22):**
+  `game/entities/village_props.gd` `CONCORD_BATCH` holds
+  `["waystone", "HavenWaystone", 180.0, 8.0]`: 8 m of arc from the spawn
+  plaza on its open side, opposite the Ancient Door (-40 deg / 7 m) and the
+  Concord Stone (+40 deg / 7 m); Haven's buildings stand 29-60 m out. The
+  factory (`_waystone`) is now thin: it builds `game/entities/waystone.gd`,
+  which mounts the `waystone` record through DataService (`resolve_model`),
+  scales by `model.scale`, adds a soft cyan `RuneHalo` (energy 0.7 -> steady
+  1.05 when the code is whole, range 4.5, y 1.35), and calls
+  `PropCollider.attach(self)` in `_ready()` (an in-tree node, so the AABB
+  union resolves at once: `PropBody` box 0.98 x 2.66 x 0.98 m, solid layer,
+  mask 0, group `climbable`). The entity joins `waystones` and is a real
+  Concord interact prop: `try_interact` reads the live tally from
+  SignService (glyphs known, current window state, whether tomorrow's
+  Ancient is unlocked) and changes no state -- the Concord Stone still owns
+  recording the insight, the door owns the payoff. `globe_player._try_interact`
+  calls `_activate_nearby_waystone()` after the Concord Stone leg (4 m
+  reach, `[E] Read the waystone` prompt, toast via NotificationService).
+  `test_globe_concord_loop` now runs 52 checks, 0 failed: 7 named parts, the
+  8.0 m arc, the PropBody box, live physics-space rays from 2.2 m out at
+  0.25 / 1.3 / 2.4 m height hitting the PropBody at the mesh face (0.49 m
+  off the axis), a ray above the finial clearing it, the `code_whole` read
+  and the globe-body leg answering within reach. `test_structure_clearance`
   and `probe_waystone_model` pass.
 - **Live web frame (2026-12-22):** `sh scripts/export_clients.sh --web-only`
   built `web/game.pck` (35.8 MB); `web/game.wasm` (38.8 MB) came from the
@@ -150,8 +162,10 @@ No API key for any third-party image service is set in the workspace env.
   dark obelisk with its glowing cyan rune band and the cyan halo on the
   ground reads clearly beside the hero with the HUD on.
 - **Next:** build the next prop the same way (a second sculta prop, or a
-  Blender-built model once a background Blender session works), and give the
-  waystone an interact law (recall / attune) if the Concord loop wants one.
+  Blender-built model once a background Blender session works); terrain look
+  work now starts from `skills/terrain/SKILL.md` and `skills/biome/SKILL.md`.
+  The waystone could later carry the Waystone Ledger recall law
+  (`labs/prd-monetization.md` sec 20, not built).
 
 ## 3. Blender (context)
 

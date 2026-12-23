@@ -17,22 +17,28 @@ hollows instead of clipping to flat white), alpha is the
 layer's height map 0..1 for height-aware blending in terrain_splat.
 Each tile also mints `<slot>_n.png`: a tangent-space normal map derived
 from that height field (wrapping Sobel), for the HIGH-tier layer normals.
+The normal map is opaque RGB (no alpha channel): alpha is unused there
+(T061 dropped it to save pack size), so the generator writes RGB and the
+drift gate compares exact bytes again.
 
 Every field and stroke wraps at SIZE, so the tiles stay seamless. Runs
 are idempotent (same bytes for the same seed); `--check` writes nothing
 and exits 1 if any shipped tile differs from this generator.
 
-No dependencies beyond the stdlib: the PNG writer is `gen_icons.write_png`.
+No dependencies beyond the stdlib: the PNG writers reuse `gen_icons`'
+filter picker and chunk writer.
 """
 
 import math
 import random
+import struct
 import sys
 import tempfile
+import zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from gen_icons import write_png  # noqa: E402  (one PNG writer, not two)
+from gen_icons import _filter_row, png_chunk, write_png  # noqa: E402
 
 GAME = Path(__file__).resolve().parent.parent / "game"
 OUT = GAME / "data" / "textures" / "terrain"
@@ -541,12 +547,36 @@ def encode_rgba(px, hgt):
 
 
 def encode_normal(nrm):
-	out = [(0, 0, 0, 255)] * N
+	"""Normal map pixels as RGB triples (opaque: no alpha channel)."""
+	out = [(0, 0, 0)] * N
 	for i in range(N):
 		i3 = i * 3
 		out[i] = (max(0, min(255, int(nrm[i3] + 0.5))), max(0, min(255, int(nrm[i3 + 1] + 0.5))),
-				max(0, min(255, int(nrm[i3 + 2] + 0.5))), 255)
+				max(0, min(255, int(nrm[i3 + 2] + 0.5))))
 	return out
+
+
+def write_png_rgb(path: Path, w: int, h: int, px: list) -> None:
+	"""Write an 8-bit RGB PNG with the adaptive scanline filter.
+
+	Same filter picker and zlib level as `gen_icons.write_png`, at 3 bytes
+	per pixel (bpp 3), IHDR colour type 2. Normal maps are fully opaque, so
+	they carry no alpha channel (T061 dropped it: -381 KB pck, lossless).
+	"""
+	raw = bytearray()
+	prev = bytes(w * 3)
+	for y in range(h):
+		cur = b"".join(bytes(px[y * w + x]) for x in range(w))
+		raw += _filter_row(cur, prev, 3)
+		prev = cur
+	ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
+	path.parent.mkdir(parents=True, exist_ok=True)
+	path.write_bytes(
+		b"\x89PNG\r\n\x1a\n"
+		+ png_chunk(b"IHDR", ihdr)
+		+ png_chunk(b"IDAT", zlib.compress(bytes(raw), 9))
+		+ png_chunk(b"IEND", b"")
+	)
 
 
 def mint(fn, strength):
@@ -558,11 +588,13 @@ def mint(fn, strength):
 
 def write_tile_bytes(albedo, normal):
 	out = {}
-	for suffix, data in ((".png", albedo), ("_n.png", normal)):
-		with tempfile.TemporaryDirectory() as td:
-			tmp = Path(td) / "tile.png"
-			write_png(tmp, SIZE, SIZE, data, adaptive=True)
-			out[suffix] = tmp.read_bytes()
+	with tempfile.TemporaryDirectory() as td:
+		tmp = Path(td) / "tile.png"
+		write_png(tmp, SIZE, SIZE, albedo, adaptive=True)
+		out[".png"] = tmp.read_bytes()
+		tmp_n = Path(td) / "tile_n.png"
+		write_png_rgb(tmp_n, SIZE, SIZE, normal)
+		out["_n.png"] = tmp_n.read_bytes()
 	return out
 
 

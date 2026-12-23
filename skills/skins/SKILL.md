@@ -24,8 +24,10 @@ writer.
 Output per slot in `game/data/textures/terrain/`:
 - `<slot>.png` -- 512 px RGBA; RGB = colour, alpha = the layer height map
   (0..1) for height-aware blending in `terrain_splat`.
-- `<slot>_n.png` -- tangent-space normal map (wrapping Sobel from that
-  height field) for high-tier layer normals.
+- `<slot>_n.png` -- 512 px **RGB** tangent-space normal map (wrapping Sobel
+  from that height field) for high-tier layer normals. It is opaque: no
+  alpha channel (T061 dropped it to save pack size; the generator writes
+  RGB with `write_png_rgb`, colour type 2).
 
 Every field and stroke wraps at 512 px (seamless). Same seed -> same bytes.
 Rules:
@@ -34,13 +36,15 @@ Rules:
 - Run the generator to write: `python3 scripts/gen_terrain_skins.py`
 - Drift gate (writes nothing, exits 1 on any mismatch):
   `python3 scripts/gen_terrain_skins.py --check`
-- Known state (2026-12-22): on `cairn` the base tiles pass but all seven
-  `_n.png` normal maps report drifted under `--check`. Pre-existing; find out
-  why before regenerating them blind.
+- Fixed 2026-12-22: the gate failed on all seven `_n.png` because T061
+  re-encoded them RGB while the generator still wrote RGBA. The generator
+  now writes RGB (pixels unchanged); `--check` prints "terrain skins match
+  the generator" and exits 0. Never write the normals back to RGBA.
 - Look at the tiles after a change; they are small (512 px) and repeat every
   6 m, so single-pixel speckle reads as noise.
 - Related tests: `sh scripts/godot_test_runner.sh test_terrain_splat_skin
-  probe_biome_skin -j 1`.
+  probe_biome_skin test_export_texture_quality -j 1`. Deeper terrain look
+  work is in `skills/terrain/SKILL.md`.
 
 ## HUD icon skins
 
