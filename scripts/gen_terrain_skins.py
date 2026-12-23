@@ -169,68 +169,73 @@ def normals_from_height(hgt, strength):
 
 def make_grass():
 	rng = random.Random(1101)
-	mean = (83.0, 123.0, 63.0)
-	# A 2-cell wrapping field gives the tile a large lush/dry drift across its
-	# own width, so the 6 m repeat shows fewer identical patches side by side.
-	zone = fbm(rng, [(2, 1.0), (5, 0.55)])
-	macro = fbm(rng, [(4, 1.0), (9, 0.8)])
-	tuft = fbm(rng, [(13, 1.0), (27, 0.6)])
-	fine = fbm(rng, [(28, 1.0), (64, 0.7)])
+	# MEADOW RETUNE (top-10 win 2): the neon-lime meadow read as a saturated
+	# sheet of bright speckles that repeated every 6 m. The albedo now sits on
+	# a sage / olive mean (the green mean stays inside the tile gate), the large
+	# drift fields carry the colour (cells enlarged, micro contrast cut), and
+	# the blade / speckle / dab strokes are fewer and softer so the tile has no
+	# high-contrast signature to repeat.
+	mean = (106.0, 121.0, 88.0)
+	# Large slow fields: zone ~ half the tile, macro ~ third, tuft ~ sixth.
+	zone = fbm(rng, [(2, 1.0), (4, 0.45)])
+	macro = fbm(rng, [(3, 1.0), (6, 0.65)])
+	tuft = fbm(rng, [(9, 1.0), (19, 0.55)])
+	fine = fbm(rng, [(22, 1.0), (48, 0.5)])
 	px = []
 	hgt = []
 	for i in range(N):
 		z = zone[i] - 0.5
 		clump = tuft[i] - 0.5
-		t = 1.0 + z * 0.22 + (macro[i] - 0.5) * 0.30 + clump * 0.30 + (fine[i] - 0.5) * 0.24
-		warm = z * 0.9 + (macro[i] - 0.5) * 0.5 + clump * 0.25
-		# Dry straw patches on the warm side, deeper green on the cool side.
-		dry = max(0.0, warm - 0.22) * 1.6
-		lush = max(0.0, -warm - 0.10) * 1.2
-		px.append((mean[0] * t * (1.0 + warm * 0.5) + dry * 26.0 - lush * 8.0,
-				mean[1] * t * (1.0 + warm * 0.15) + dry * 6.0 + lush * 6.0,
-				mean[2] * t * (1.0 - warm * 0.4) - dry * 8.0 + lush * 2.0))
-		hgt.append(max(0.0, min(1.0, 0.34 + clump * 0.55 + (fine[i] - 0.5) * 0.35 + (macro[i] - 0.5) * 0.15 + z * 0.18)))
-	blades = [(54, 86, 42), (60, 94, 46), (68, 106, 52), (72, 114, 56), (98, 140, 68), (116, 154, 76), (138, 150, 80)]
-	straw = [(150, 142, 82), (162, 148, 88), (136, 132, 78)]
-	deep = [(44, 82, 44), (48, 92, 50), (56, 100, 54)]
-	for _ in range(17000):
+		t = 1.0 + z * 0.20 + (macro[i] - 0.5) * 0.26 + clump * 0.16 + (fine[i] - 0.5) * 0.08
+		warm = z * 0.9 + (macro[i] - 0.5) * 0.5 + clump * 0.12
+		# Dry straw patches on the warm side, deeper sage on the cool side.
+		dry = max(0.0, warm - 0.20) * 1.35
+		lush = max(0.0, -warm - 0.12) * 0.9
+		px.append((mean[0] * t * (1.0 + warm * 0.42) + dry * 22.0 - lush * 10.0,
+				mean[1] * t * (1.0 + warm * 0.12) + dry * 5.0 + lush * 5.0,
+				mean[2] * t * (1.0 - warm * 0.34) - dry * 8.0 + lush * 4.0))
+		hgt.append(max(0.0, min(1.0, 0.36 + clump * 0.34 + (fine[i] - 0.5) * 0.20 + (macro[i] - 0.5) * 0.16 + z * 0.20)))
+	blades = [(78, 100, 64), (86, 106, 70), (96, 114, 76), (104, 120, 82), (114, 128, 90), (124, 134, 96), (142, 140, 100)]
+	straw = [(146, 138, 96), (154, 146, 104), (136, 132, 92)]
+	deep = [(66, 88, 58), (72, 96, 62), (80, 102, 66)]
+	for _ in range(6500):
 		x = rng.uniform(0.0, SIZE)
 		y = rng.uniform(0.0, SIZE)
 		ang = rng.uniform(0.0, math.tau)
-		length = rng.randint(3, 12)
+		length = rng.randint(3, 9)
 		bi = (int(x) % SIZE) + (int(y) % SIZE) * SIZE
 		shade = tuft[bi]
 		zi = zone[bi]
-		if zi > 0.58 and rng.random() < 0.55:
+		if zi > 0.58 and rng.random() < 0.5:
 			col = rng.choice(straw)
-		elif zi < 0.42 and rng.random() < 0.5:
+		elif zi < 0.42 and rng.random() < 0.45:
 			col = rng.choice(deep)
 		else:
 			col = rng.choice(blades[:4]) if shade < 0.5 else rng.choice(blades[3:])
-		alpha = rng.uniform(0.35, 0.8)
+		alpha = rng.uniform(0.16, 0.40)
 		dx = math.cos(ang)
 		dy = math.sin(ang)
-		lift = 0.35 + 0.45 * shade
+		lift = 0.22 + 0.30 * shade
 		for s in range(length):
 			bx = int(round(x + dx * s))
 			by = int(round(y + dy * s))
 			blend(px, bx, by, col, alpha * (1.0 - 0.09 * s))
 			i = (by % SIZE) * SIZE + (bx % SIZE)
-			hgt[i] = max(0.0, min(1.0, hgt[i] + lift * 0.08 * (1.0 - 0.08 * s)))
-	speckle(px, rng, 900, [(158, 160, 92), (170, 168, 108)], 0.35, 0.7)
-	for _ in range(560):
+			hgt[i] = max(0.0, min(1.0, hgt[i] + lift * 0.06 * (1.0 - 0.08 * s)))
+	speckle(px, rng, 220, [(146, 150, 110), (156, 152, 112)], 0.16, 0.34)
+	for _ in range(160):
 		cx = rng.uniform(0.0, SIZE)
 		cy = rng.uniform(0.0, SIZE)
-		r = rng.uniform(1.2, 2.4)
-		blob(px, cx, cy, r, rng.choice([(186, 178, 112), (168, 170, 104)]), 0.55)
-		hblob(hgt, cx, cy, r, 0.95, 0.6)
-	# Clover / seed-head dabs: small cool-green spots that break the blade carpet.
-	for _ in range(1400):
+		r = rng.uniform(1.6, 3.2)
+		blob(px, cx, cy, r, rng.choice([(160, 154, 114), (152, 152, 112)]), 0.34)
+		hblob(hgt, cx, cy, r, 0.80, 0.30)
+	# Clover / seed-head dabs: soft cool-green spots that break the blade carpet.
+	for _ in range(420):
 		cx = rng.uniform(0.0, SIZE)
 		cy = rng.uniform(0.0, SIZE)
-		r = rng.uniform(1.4, 3.2)
-		blob(px, cx, cy, r, rng.choice([(74, 128, 60), (64, 118, 56), (92, 138, 66)]), 0.42)
-		hblob(hgt, cx, cy, r, 0.9, 0.45)
+		r = rng.uniform(1.8, 4.0)
+		blob(px, cx, cy, r, rng.choice([(86, 112, 72), (80, 106, 68), (96, 118, 78)]), 0.24)
+		hblob(hgt, cx, cy, r, 0.78, 0.22)
 	return px, hgt
 
 

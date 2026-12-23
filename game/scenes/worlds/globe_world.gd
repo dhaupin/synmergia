@@ -235,6 +235,11 @@ func _ready() -> void:
 	# S8 floating origin: planet-bound content lives under world_root.
 	world_root = Node3D.new()
 	world_root.name = "WorldRoot"
+	# The home destination root: the conjured worlds' return gates resolve
+	# "main" from this group and their scope swap reparents the visitor
+	# under THIS node, so MoonGate._adapt_visitor reaches this scene's
+	# receive_visitor (the way home).
+	world_root.add_to_group("world_root_main")
 	add_child(world_root)
 	_build_shell()
 	_bt("shell")
@@ -522,6 +527,83 @@ func _maybe_shift_world() -> void:
 	player.begin_loop()
 
 
+## True while the local player renders under another world's root (the
+## moon, the Deep Root): its coordinates are then that world's radial
+## frame, not this planet's. The main world must stand down (no pad
+## re-anchor, no clipmap streaming, no floating-origin rebase) while the
+## visitor is away: the Deep Root camp sits 2000 m from the world origin,
+## past SHIFT_RADIUS, so the first tick used to rebase the whole main
+## world around the camp and stamp the visitor with the main planet frame.
+func _is_player_away() -> bool:
+	if player == null or not is_instance_valid(player):
+		return false
+	var scope = get_node_or_null("/root/ScopeService")
+	if scope != null and scope.has_method("is_off_world") and "entity_id" in player:
+		return bool(scope.is_off_world(str(player.entity_id)))
+	# Script-mode probes (no ScopeService): the visitor lives under the
+	# conjured world's root, which is in group world_root_<id>.
+	var par: Node = player.get_parent()
+	return par != null and (par.is_in_group("world_root_moon") or par.is_in_group("world_root_underworld"))
+
+
+## RECEIVE A VISITOR HOME (the return leg of the Moon Gate's Earthward
+## Gate and the Deep Root's Sunward Gate): the return gate names "main",
+## its destination root is this world's world_root, the scope swap
+## reparents the body under it and MoonGate._adapt_visitor calls this seam
+## (the moon and the underworld receive_visitor pattern). The body arrives
+## with the far world's frame still stamped on it -- planet_center (0,0,0),
+## its radius, gravity, ground law and coordinates -- so put it back in the
+## main frame on the seat it left (MoonGate._transit stamps
+## "main_return_pos"; spawn-seat fallback), under the scene itself (the
+## floating-origin anchor law: the player never lives under world_root) and
+## wearing the main walk law.
+func receive_visitor(body: Node) -> void:
+	if body == null or not is_instance_valid(body):
+		return
+	if body.get_parent() != self:
+		body.reparent(self, true)
+	if body.has_method("bind_to_world"):
+		body.bind_to_world("main")
+	if "world_id" in body:
+		body.set("world_id", "main")
+	if "planet_center" in body:
+		body.set("planet_center", planet_center)
+	if "planet_radius" in body:
+		body.set("planet_radius", planet_radius)
+	# bind_to_world leaves gravity alone for "main" (the boot world), so a
+	# visitor carrying the moon's 6 m/s^2 home would keep it: take the main
+	# declaration's gravity.
+	var wd = _world_data()
+	if wd != null and "gravity_force" in body:
+		body.set("gravity_force", float(wd.gravity_force))
+	if "ground_offset" in body:
+		body.set("ground_offset", TILE_LIFT)
+	if body == player:
+		_install_walk_provider()
+	elif "snap_height_provider" in body and clipmap != null:
+		body.set("snap_height_provider", func(wpos: Vector3) -> float:
+			var dir_v: Vector3 = (wpos - planet_center).normalized()
+			return clipmap.walk_surface_h(dir_v))
+	# Seat: the main-world spot the visitor left; a body with no stamp
+	# (script-mode caller) lands on the boot spawn seat.
+	var seat: Vector3 = Vector3.ZERO
+	if body.has_meta("main_return_pos"):
+		var saved: Variant = body.get_meta("main_return_pos")
+		body.remove_meta("main_return_pos")
+		if saved is Vector3:
+			seat = saved as Vector3
+	if seat == Vector3.ZERO:
+		var sdir: Vector3 = _spawn_dir()
+		var sh: float = clipmap.walk_surface_h(sdir) if clipmap != null else 0.0
+		seat = planet_center + sdir * (planet_radius + TILE_LIFT + sh + PLAYER_SKIN)
+	body.global_position = seat
+	if "velocity" in body:
+		body.set("velocity", Vector3.ZERO)
+	_update_surface_pad()
+	if body == player and player.has_method("begin_loop"):
+		player.begin_loop()
+
+
 ## S14-web: instantiate the playable HUD. The globe previously booted
 ## bare (no menus, no bars, no touch controls) because the HUD lived
 ## only inside world_playable.tscn and this scene builds itself at
@@ -728,6 +810,11 @@ func _arm_prop_prefetch() -> void:
 ## the local body stands in a room the globe and everything on it are not
 ## there to draw; leaving the room puts the world back.
 var _room_hid_world: bool = false
+## True while the room law has switched the clipmap's terrain off.
+var _room_stopped_terrain: bool = false
+## True while the visitor's own sky billboards (children of the player) are
+## hidden because the local player renders under another world's root.
+var _away_hid_sky: bool = false
 
 ## The zone door, resolved ONCE. `_update_room_scope_visibility` runs every
 ## physics frame, and a per-frame `get_node_or_null("/root/ZoneManager")` is a
@@ -741,28 +828,62 @@ func _zone_manager() -> Node:
 
 
 func _update_room_scope_visibility() -> void:
+	# THE VISITOR'S SKY (T074 live frame): the sun disc + halo, the moon
+	# billboard and the Concord signs are children of the PLAYER (the
+	# celestial frame), so they rode the visitor into the moon's conjured
+	# world: the main sun's glare and billboards hung in the airless black
+	# sky. Hide them while the visitor is away; receive_visitor brings the
+	# planet home and the next tick shows them again.
+	var away: bool = _is_player_away()
+	if away != _away_hid_sky:
+		_away_hid_sky = away
+		if player != null and is_instance_valid(player):
+			for nm in ["SkySun", "SkyMoon", "SkySigns"]:
+				var sky: Variant = player.get_node_or_null(nm)
+				if sky is Node3D:
+					(sky as Node3D).visible = not away
 	if world_root == null:
 		return
 	var in_room: bool = false
 	var zm = _zone_manager()
-	if player != null and is_instance_valid(player) and ("entity_id" in player) \
+	if not away and player != null and is_instance_valid(player) and ("entity_id" in player) \
 			and zm != null and zm.has_method("is_body_in_room"):
 		in_room = bool(zm.is_body_in_room(player))
-	if in_room == _room_hid_world:
-		return
-	_room_hid_world = in_room
-	world_root.visible = not in_room
+	# THE HOME WORLD IS NOT DRAWN FROM ANOTHER GLOBE (T074 live frame): the
+	# main sea shell (a 20 km sphere at the home planet's centre) passes a few
+	# hundred metres outside the moon and the Deep Root camp, so a visitor
+	# there saw a giant pale-cyan ocean wall with a sun glint around the
+	# conjured world. Hide the whole home root while away (the conjured world
+	# hangs off the scene, not this root); it returns with the visitor.
+	var hide_world: bool = in_room or away
+	if hide_world != _room_hid_world:
+		_room_hid_world = hide_world
+		world_root.visible = not hide_world
 	# The globe's clipmap and props keep streaming behind a hidden root unless
 	# the terrain is switched off too: the room then pays the open world's
 	# chunk build and prop memory for pixels nobody sees (the live room's
 	# 7+ GB). terrain_on also turns the walk surface off, which is correct in a
 	# room -- its floor is the room's own slab.
-	if clipmap != null and "terrain_on" in clipmap:
-		clipmap.terrain_on = not in_room
+	# (Only a room turns the terrain off: the away case already stands the
+	# streaming down and its clipmap must still be whole when the visitor
+	# comes home.)
+	if in_room != _room_stopped_terrain:
+		_room_stopped_terrain = in_room
+		if clipmap != null and "terrain_on" in clipmap:
+			clipmap.terrain_on = not in_room
 
 
 func _physics_process(delta: float) -> void:
 	if player == null:
+		return
+	# A visitor off on another globe is NOT standing on this planet:
+	# running the pad / streaming / floating-origin law on the far world's
+	# coordinates re-anchors the main pad at a bogus direction and rebases
+	# the whole main world around the moon or the Deep Root. Stand down
+	# until receive_visitor brings the body home.
+	if _is_player_away():
+		# Hide the home world and the player's sky billboards while away.
+		_update_room_scope_visibility()
 		return
 	_update_room_scope_visibility()
 	# Pad first: the player's move_and_slide this frame must find
@@ -1592,6 +1713,7 @@ func _process(_delta: float) -> void:
 	if _env == null:
 		return
 	SkyLaw.apply(_env, phase)
+	_push_trail_fill(phase)
 	_push_night_lamp(phase)
 
 
@@ -1620,6 +1742,23 @@ func _push_village_fill(phase: float) -> void:
 ## Push the night fill's practical light: the law says how strong it is at this
 ## phase, this node owns the one node that carries it. A missing world or body
 ## is a named refusal logged once, never a quiet dark village.
+## NIGHT EARTH FLOOR (T078): the terrain trails get an unlit earth fill at
+## DEEP NIGHT only, so the packed-earth ribbon never crushes to black under
+## the dim night ambient. The ramp is tight (0.88..0.97 of night_factor): the
+## lamp ramp (0.15..0.75) turned the fill on in bright low-sun mornings and
+## afternoon, washing the ribbon to pale sand in live day frames. 0 through
+## the day, so the sunlit earth is untouched. The clipmap owns the fill colour
+## and writes the uniform.
+const TRAIL_FILL_NIGHT_LO: float = 0.88
+const TRAIL_FILL_NIGHT_HI: float = 0.97
+
+func _push_trail_fill(phase: float) -> void:
+	if clipmap == null or not clipmap.has_method("set_trail_fill"):
+		return
+	var night: float = SkyLaw.night_factor(phase)
+	clipmap.set_trail_fill(smoothstep(TRAIL_FILL_NIGHT_LO, TRAIL_FILL_NIGHT_HI, night))
+
+
 func _push_night_lamp(phase: float) -> void:
 	var reason: String = SkyLaw.night_light_refusal(_env, player)
 	if not reason.is_empty():
@@ -1758,6 +1897,9 @@ var pans_monolith: Node3D = null
 ## Round 15: the procedural biome landmarks built at their atlas rows,
 ## keyed by landmark id (e.g. "landmark_biome_badlands_arch").
 var biome_landmarks: Dictionary = {}
+## T077-SYN-R7BHC: the plaza-skirt + shore-tideline garnish receipt from
+## `entities/detail_garnish.gd` ({hub, shore, kinds, ...}); {} until built.
+var world_garnish: Dictionary = {}
 var pans_ferry_vessel: Node3D = null
 var pier_beacon: Node3D = null
 var moor_guide: Node3D = null
@@ -1785,18 +1927,100 @@ func _build_pans_monolith() -> void:
 ## this wave is only the world's hand-off (atlas rows + surface lift).
 func _build_biome_landmarks() -> bool:
 	var DS = get_node_or_null("/root/DataService")
-	if DS == null or not DS.has_method("get_all_landmarks"):
-		return true
-	var BL: GDScript = load("res://entities/biome_landmark.gd")
-	var ground_h: Callable
-	if clipmap != null:
-		ground_h = Callable(clipmap, "walk_surface_h")
-	else:
-		ground_h = func(d: Vector3) -> float:
-			return TerrainGenRef.terrain_height(d, TerrainGenRef.world_seed_bytes())
-	biome_landmarks = BL.place_landmarks(world_root, DS.get_all_landmarks(),
-		planet_radius, TILE_LIFT, ground_h)
+	if DS != null and DS.has_method("get_all_landmarks"):
+		var BL: GDScript = load("res://entities/biome_landmark.gd")
+		var ground_h: Callable
+		if clipmap != null:
+			ground_h = Callable(clipmap, "walk_surface_h")
+		else:
+			ground_h = func(d: Vector3) -> float:
+				return TerrainGenRef.terrain_height(d, TerrainGenRef.world_seed_bytes())
+		biome_landmarks = BL.place_landmarks(world_root, DS.get_all_landmarks(),
+			planet_radius, TILE_LIFT, ground_h)
+	_dress_biome_landmarks()
+	# T077-SYN-R7BHC (issue #341): the plaza skirt and the shore tideline ride
+	# the same wave whether or not the atlas holds any landmark rows.
+	_dress_world_garnish()
 	return true
+
+
+## THE WORLD GARNISH (T077-SYN-R7BHC, issue #341): the rest of the 23
+## per-instance detail builders' live caller. `_dress_biome_landmarks` covers
+## 10 of the 22 detail kinds; `entities/detail_garnish.gd` dresses the spawn
+## plaza skirt (FLOWER .. ORE, 11 kinds) and the nearest shore tideline
+## (SHELL, WRACK, REED, CATTAIL, MARISCO), all through `place_detail`. The
+## receipt lands in `world_garnish`; the nodes carry `dress_kind` /
+## `dress_source` meta so the probes can count what really landed.
+func _dress_world_garnish() -> void:
+	if clipmap == null or not clipmap.has_method("prop_layer") or not clipmap.has_method("walk_surface_h"):
+		return
+	var layer = clipmap.prop_layer()
+	if layer == null:
+		return
+	var DG: GDScript = load("res://entities/detail_garnish.gd")
+	if DG == null:
+		return
+	var frame_seats: Array = []
+	if starter_village != null and is_instance_valid(starter_village) and starter_village.has_meta("village_frames"):
+		var report: Variant = starter_village.get_meta("village_frames")
+		if report is Dictionary:
+			frame_seats = (report as Dictionary).get("seats", [])
+	world_garnish = DG.dress(world_root, layer, clipmap, planet_radius, TILE_LIFT, frame_seats)
+
+
+## THE LANDMARK DRESS (issue #341): each authored biome landmark wears five
+## to eight single details placed through `PropLayer.place_detail` -- the
+## per-instance detail law (`_build_flower` .. `_build_pinesapling`) has its
+## live caller here, outside the chunk scatter. Deterministic bearings around
+## the base, seated on the drawn ground the landmark itself rides; paint only
+## (no harvest registration, because the hand-placed records carry no site_id).
+## The table spreads the 17 land kinds across the five landmark kinds (the
+## five shore kinds land at the tideline in `_dress_world_garnish`).
+func _dress_biome_landmarks() -> void:
+	if biome_landmarks.is_empty() or clipmap == null or not clipmap.has_method("prop_layer"):
+		return
+	var layer = clipmap.prop_layer()
+	if layer == null:
+		return
+	var PL = load("res://core/world/prop_layer.gd")
+	var BL = load("res://entities/biome_landmark.gd")
+	var dress: Dictionary = {
+		"badlands_arch": [PL.KIND_CACTUS, PL.KIND_DRYGRASS, PL.KIND_PANSCRUB, PL.KIND_ORE,
+			PL.KIND_ORE, PL.KIND_BUSH, PL.KIND_STUMP, PL.KIND_LOG],
+		"jungle_shrine": [PL.KIND_FERN, PL.KIND_MUSHROOM, PL.KIND_BROADLEAF, PL.KIND_FLOWER,
+			PL.KIND_LOG, PL.KIND_MYCELIUM, PL.KIND_BERRY, PL.KIND_TALLGRASS],
+		"taiga_stela": [PL.KIND_PINESAPLING, PL.KIND_LICHEN, PL.KIND_LICHEN, PL.KIND_BERRY,
+			PL.KIND_LOG, PL.KIND_STUMP, PL.KIND_BUSH, PL.KIND_MUSHROOM],
+		"savanna_totem": [PL.KIND_PANSCRUB, PL.KIND_DRYGRASS, PL.KIND_WILDFLOWER, PL.KIND_TALLGRASS,
+			PL.KIND_FLOWER, PL.KIND_STUMP, PL.KIND_ORE, PL.KIND_BUSH],
+		"tundra_cairn": [PL.KIND_LICHEN, PL.KIND_DRYGRASS, PL.KIND_PANSCRUB, PL.KIND_STUMP,
+			PL.KIND_ORE, PL.KIND_LOG, PL.KIND_BUSH],
+	}
+	var dress_root := Node3D.new()
+	dress_root.name = "BiomeLandmarkDress"
+	world_root.add_child(dress_root)
+	for id in biome_landmarks.keys():
+		var node: Node3D = biome_landmarks[id]
+		if node == null or not is_instance_valid(node):
+			continue
+		var kind: String = str(BL.kind_for_landmark(str(id)))
+		var row: Array = dress.get(kind, [])
+		if row.is_empty():
+			continue
+		var dir: Vector3 = node.position.normalized()
+		var frame: Basis = BL.surface_basis(dir)
+		for i in range(row.size()):
+			var ang: float = TAU * float(i) / float(row.size()) + 0.9
+			var reach: float = 6.5 + 1.3 * float(i)
+			var local: Vector3 = frame.x * (cos(ang) * reach) + frame.z * (sin(ang) * reach)
+			var spot: Vector3 = (dir * planet_radius + local).normalized()
+			var h: float = float(clipmap.walk_surface_h(spot))
+			var rec: Dictionary = PL.detail_record(int(row[i]), spot, h,
+				{"yaw": ang * 1.7 + float(i) * 0.6, "tint": 0.35 + 0.15 * float(i), "hue": 0.4 + 0.1 * float(i)})
+			var placed: Node3D = layer.place_detail(rec, dress_root)
+			if placed != null:
+				placed.set_meta("dress_kind", int(row[i]))
+				placed.set_meta("dress_source", "landmark")
 
 
 ## THE PANS RUNNER (S14.5's boat): the vessel physically rides the

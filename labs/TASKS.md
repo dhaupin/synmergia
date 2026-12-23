@@ -11861,6 +11861,191 @@ point of measuring before touching:
 Receipts: parse 1373/0; smoke 19/0; test_entity_autoload 8/0; journey entity
 lines 90 (verbose=1) vs 0 (verbose=0); live world tick 0-1 ms, 60 fps.
 
+## 2026-12-21 -- T075-SYN-YYZGJ: terrain boot fix + issue #341 (detail builders wired, near families batched)
+
+Task key: T075-SYN-YYZGJ
+
+1. Terrain-lane fix: `ResourceScan.load_dir` now waits on
+   `load_threaded_get_status()` and calls `load_threaded_get()` only when the
+   resource is loaded, so the threaded scan no longer pumps the deferred
+   `_run()` of ~305 SceneTree tests into `DataService._ready`. All terrain-lane
+   tests pass on latest cairn (`test_prop_batch`, `test_sundered_sea_swim`,
+   `probe_deep_garden`, `probe_prop_port_laws`, `probe_terrain_planet`, ...).
+   Merge note (T050-SYN-P2TVS on cairn): the threaded `load_dir` measured a
+   10% regression and cairn reverted it to the synchronous loop; the merge
+   takes cairn's `resource_scan.gd`, so this polling drain is not in the tree.
+2. Issue #341 (top-10 win 1): `PropLayer.place_detail` + static `detail_record`
+   give the 22 per-instance detail builders (plus `_build_detail` = 23) a live
+   caller; `globe_world._dress_biome_landmarks` places three sprigs at every
+   biome landmark. Boulders (near+far), deep beds and near-tree vine hangs are
+   MultiMesh batches now; `deep_garden_binder` walks `GeometryInstance3D`.
+3. Tests: `test_prop_batch` B7/B8/B9 added; sea-swim, deep-garden, port-laws,
+   terrain-planet, prop-density and ground-agreement legs follow the batches.
+4. Live web frame: PCK re-exported (`web/game.pck.hash` 22a845e2...), loaded in
+   the cloud browser through Start -> Continue offline -> Create New -> Human ->
+   Warrior -> Enter World; spawn frame saved at
+   `game/captures/agent/web_t050_world.png` (textured green ground, Concord
+   gate, HUD; no script/shader errors).
+
+Checks: `task_ids.py check` pass; focused terrain/prop test set pass.
+Report: [`labs/reports/T075-SYN-YYZGJ_TERRAIN_DETAIL_BATCH.md`](./reports/T075-SYN-YYZGJ_TERRAIN_DETAIL_BATCH.md).
+
+## 2026-12-21 -- T070-SYN-4G8X6: live web frames, web boot fix, meadow retune (top-10 win 2)
+
+Task key: T070-SYN-4G8X6
+
+1. Web boot (~2 min) root cause: on web, `ResourceLoader.load_threaded_request`
+   never completes (status stays IN_PROGRESS at 0.0), so
+   `GameManager._threaded_scene_swap` waited its 90 s timeout before the direct
+   fallback on every swap. Web now takes `_direct_change_or_fail` at once
+   (`test_ui_loading` pin: 34 passed). Live after (PCK 6ab56d1d): menus switch
+   in ~1-2 s and Enter World reaches `in_world` in <= 31 s (was 128 s).
+2. Live frames exposed a PropLayer streaming bug after teleports: `update()`
+   kept the old `_build_queue` on a recentre, so stale cells around the old
+   centre were built first. The queue is now rebuilt nearest-first on recentre
+   (`test_prop_batch` B10 pin: ALL PASS). Frames saved (gitignored):
+   `web_t051_boulder.png`, `web_t051_landmark.png` (dressed savanna totem),
+   `web_t051_deep_bed.png`. The deep bed does NOT show live: every authored
+   bed is rooted 38 m (kelp) / 54 m (pearl/trench) below the sea, 13-33 m
+   below the terrain under the chart sites (strait floor 6 m) - follow-up.
+3. Top-10 win 2 (meadow retune): `make_grass()` moved to a sage/olive mean
+   (104, 120, 87), larger drift cells, lower micro contrast, fewer/softer
+   blades and dabs (tile sat 0.483 -> 0.267, lum sd 12.9 -> 9.6);
+   `terrain_splat.gdshader`: u_skin_saturation 0.88, u_macro_mix 0.62,
+   u_macro_scale 4.6, u_meadow_lush 0.10, slow tile-bend in `_layer()`.
+   `test_terrain_splat_skin` 105/105, `probe_terrain_uv_frame` PASS. Live
+   frames: `web_t051_meadow.png`, `web_t051_meadow_ground.png` (foreground
+   ground sat 0.408, lum sd 12.9; soft sage patches, no visible grid).
+
+4. Merge onto cairn (d421f8f6): took cairn's synchronous `ResourceScan.load_dir`
+   (T050-SYN-P2TVS revert) and T061-SYN-TERRAINALPHA's RGB normal maps.
+   `gen_terrain_skins.py` now writes normal maps as RGB (colour type 2), so
+   `--check` stays green; `grass_n.png` is regenerated as RGB with pixels
+   identical to the retuned normal and the other 6 normals are re-encoded
+   losslessly (3.11 MB total vs cairn's 3.32 MB). PCK re-exported from the
+   merged tree (`web/game.pck.hash` e6224d28...). On the merged tree:
+   test_parse_check 1374 compiled / 0 broken, test_resource_scan_colour 17/0,
+   test_export_texture_quality 3 presets OK, test_terrain_splat_skin 105/105,
+   probe_terrain_uv_frame PASS, test_ui_loading 34/0, test_prop_batch ALL PASS.
+
+Checks: `task_ids.py check` pass; focused tests pass. Report:
+[`labs/reports/T070-SYN-4G8X6_WEB_FRAMES_BOOT_MEADOW.md`](./reports/T070-SYN-4G8X6_WEB_FRAMES_BOOT_MEADOW.md).
+
+## 2026-12-22 -- T071-SYN-2F0H8: deep beds seated on the sea floor + live kelp frame; boulders scaled to spec radius
+
+Task key: T071-SYN-2F0H8
+
+1. Deep beds: `_build_deep_bed` rooted kelp at `sea_r - 38 m` and trench at
+   `sea_r - 54 m`, but the six chart sites hold only 3.5-12.4 m of water (the
+   deepest floor in a 6000-sample planet sweep is 14.81 m), so every garden
+   sat 13-33 m under the terrain and the fixed 30-45 / 50-58 m harvest bands
+   were unreachable. Every part now seats on `_deep_floor_r(dir) = radius_m
+   + ground_lift + provider.ground_height(dir)` (the drawn clipmap law),
+   kelp/spire heights derive from each strand's own water column, and
+   `_register_deep_bed` places each plant on its floor with band
+   `depth - 6 .. depth + 1`. Measured after: base 0.1-0.2 m into the floor,
+   tips 0.6-2.8 m under the sea line, all six beds. `probe_deep_garden` new
+   A3/C7/C8/D4/D5 ALL PASS; `test_sundered_sea_swim` 59/0; deep-economy 36/0.
+2. Live web kelp garden (PCK f6c39705...): bed 0 frame
+   `game/captures/agent/web_t051_kelp_garden.png` (five blades from sea floor
+   to just below the surface, "THE SEA HOLDS YOU / Breath 0:44") and close-up
+   `web_t051_kelp_close.png` (9.43 m strand from the seabed past the hero).
+   Teleport targets must be recomputed from the live `planet_center` after a
+   floating-origin rebase; the idle sea body floats up ~0.06 m/s, so shoot
+   within ~15-20 s.
+3. Boulders scaled to their spec radius (T070 follow-up): `_rock_mesh` is the
+   UNIT lumpy sphere, so boulders painted and collided at ~1 m for every
+   `BoulderSpec.radius` (3.5-6.5 m) and rim collars floated off the rock. The
+   batch body, moss caps and climbable `BoulderBody`, and the single builder,
+   now carry `br` as scale. Pins: `test_prop_batch` B8d, `test_prop_flora_aaa`
+   F4e; `probe_terrain_planet` 0 FAIL, `probe_prop_layer` / ground-agreement
+   ALL PASS. Live frame from the re-exported PCK `299d6df3...`:
+   `game/captures/agent/web_t051_boulder_sized.png` (4.27 m boulder towers
+   over the hero, collar rocks at its base).
+4. Task keys: our earlier T062-SYN-Q58JA / T063-SYN-D319S renumbered to
+   T075-SYN-YYZGJ / T070-SYN-4G8X6 (T062/T063 are cairn's TERRAINSTREAM /
+   PARSEGATE, T066-T068 are claimed by open PRs).
+
+Checks: `task_ids.py check` pass; `probe_deep_garden` ALL PASS;
+`test_sundered_sea_swim` 59/0; `test_sundered_deep_economy` 36/0;
+`test_prop_batch` / `test_prop_flora_aaa` (17/0) / `test_prop_ground_agreement`
+/ `probe_prop_layer` ALL PASS; `probe_terrain_planet` 0 FAIL. Report:
+[`labs/reports/T071-SYN-2F0H8_DEEP_BED_FLOOR_SEAT.md`](./reports/T071-SYN-2F0H8_DEEP_BED_FLOOR_SEAT.md).
+
+## 2026-12-22 -- T076-SYN-99AS7: worn trails + slow regional tone drift (top-10 win 3), kelp gather door, upright deep-bed strands
+
+Task key: T076-SYN-99AS7
+
+1. Worn trails (top-10 win 3): `TerrainGen.worn_trail_defs` authors three
+   packed-earth footpaths as planet-relative direction chords -- plaza ->
+   Moon Gate and plaza -> The Ascent (bearings 92 / -92 deg, 2 -> 10 m, 1.35 m
+   half-width, 0.6 m bow) and a meandering path from the plaza rim (320 m) out
+   to the hill crest ring (900 m; hill bearing derived from the highest crest
+   on a 24-point ring, 1.9 m half-width, 12 m S-meander); 15 segments under
+   `WORN_TRAIL_SEG_MAX = 16`. `GlobeClipmap._bind_worn_trails()` pushes them
+   into `terrain_splat.gdshader` (`u_trail_count / _a / _b / _half / _mix /
+   _tint / _origin / _reach_m / u_planet_radius`); the shader paints wear per
+   fragment on the sphere (dirt layer + tint, wandering edge, grit breaks,
+   snow hides it, one reach guard from the spawn hub). No geometry, no
+   collider, no new sampler.
+2. Slow macro colour/tone drift (top-10 win 3): `u_broad_tone` 0.22 -> 0.30
+   with `broad_w = mix(0.65, 1.0, far_mix)` and a new ~400 m regional hue
+   field (`u_region_hue = 0.16`, cell `u_tile_meters * 66.0`) that leans
+   ground cool wet green on one hillside and sun-warmed straw on the next.
+3. Gather door: no live player path reached `HarvestService.harvest` before.
+   New `game/core/world/gather_reach.gd` (`GatherReach.nearest_ready`: chord
+   + radial gap, 8 m reach) and `GlobeWorldPlayer._try_interact` now calls
+   `_try_harvest_nearby()` before the prop legs; success toasts "Gathered
+   <item> xN.", refusals toast the service reason (too_shallow / too_deep /
+   not_in_water / depleted).
+4. Upright deep-bed strands (found in the live frames): `_build_deep_bed`
+   built kelp strands, reef blocks, pearl spires and trench stones with
+   `_tangent_basis(...).scaled(Vector3(1, h, 1))`, but `Basis.scaled` scales
+   in the PARENT frame, so on a tilted seat the radial column bent toward
+   world +Y and the X column left the tangent plane (kelp and spires leaned,
+   and stood upright only near +X). New `_tangent_stretch(up, yaw, height)`
+   stretches the local Y column; all four call sites use it. Pins:
+   `test_prop_ground_agreement` A9 / A10 (+ negative control).
+5. Live web frames (re-exported PCK
+   `0922ed39b56f06ddd6eacad932786d4dc9565855d6f1b7b6aa4092ff191b255a`, page
+   fetched `game.pck?v=0922ed39...` 200): pearl trench bed 3
+   `game/captures/agent/web_t072_trench_bed3.png` (upright pale spires on the
+   trench floor, "THE SEA HOLDS YOU / Breath 0:42"); kelp harvest at bed 0
+   `web_t072_kelp_before.png` -> `web_t072_kelp_after.png` (five upright
+   blades ahead, then the bed-0 plant sheared, toast + log "Gathered Kelp
+   Fiber x1."); worn trails old vs new pack `web_t072_before_spawn.png` /
+   `web_t072_after_spawn.png` and `web_t072_before_rim.png` /
+   `web_t072_after_rim.png` (hill trail from the plaza rim up the slope),
+   `web_t072_gate_trail.png` (plaza -> Moon Gate) and `web_t072_vista.png`
+   from the hill crest. Same-session live notes: the swim current carries the
+   body ~0.5 m/s, so the harvest before/after frames were chained inside the
+   page within ~10 s of the teleport.
+6. Task key: T076-SYN-99AS7 (`task_ids.py next --lane SYN --offline`).
+
+Checks: `task_ids.py check` pass; `test_worn_trails` 26/0 ALL PASS;
+`test_terrain_splat_skin` 115 checks ALL GREEN; `test_prop_ground_agreement`
+ALL PASS (A7-A10); `probe_deep_garden` ALL PASS; `test_sundered_sea_swim`
+59/0; `test_harvest_nodes` 68 checks PASSED. Report:
+[`labs/reports/T076-SYN-99AS7_WORN_TRAILS_REGIONAL_TONE.md`](./reports/T076-SYN-99AS7_WORN_TRAILS_REGIONAL_TONE.md).
+
+Follow-up (same day, report section 7): 7. `test_globe_gates_guards` grew
+`_leg_gather_no_steal` (ready ore node within 8 m of an ankh, NPC, Moon
+Gate); it failed 3 checks (the gather leg stole E right after ground loot),
+so `if _try_harvest_nearby(): return` now sits LAST in `_try_interact`,
+after station/ankh/door/stone/menu/gate legs (`test_worn_trails` E1/E5/E6
+pins, 28 passed; gates/guards 56 checks 0 failed; skin 118 checks ALL
+GREEN). 8. Trail shader: `acos(dot)` quantized the 2-10 m gate chord in fp32
+(blocky 14 m swath + pale hole), replaced by tangent-plane relative vectors
+at the hub; tint `vec3(0.090, 0.012, 0.004)` at `u_trail_mix 1.0` with a
+narrower wander (a neutral dark loam and an sRGB-style tint both read
+pale/olive at noon; a blue probe pack proved the band is the blend).
+9. Same-phase noon frames (QA pin `sky_phase 0.25` for the capture packs
+only): old pack `2983b66c...` vs new capture pack `7bc3cafb...`,
+`web_t072_before_{spawn,gate,rim}_noon.png` and
+`web_t072_after_{spawn,rim}_noon.png`, `web_t072_gate_trail_noon.png`,
+`web_t072_gate_back_noon.png`, `web_t072_vista_noon.png`; trail core
+(65,62,47) vs grass (225,241,212) in the gate frame. Normal pack restored
+(`df40abf1...` in `web/game.pck.hash`).
 ## Baseline + triage (2026-12-21, `cairn`)
 
 BASELINE before the lanes restart:
@@ -12193,3 +12378,151 @@ synchronously on every equip and markers are static world props.
   `scripts/gen_elder_model.py` still authors `m_robe`/`m_wood`/`m_teal`, so the
   probes are correct to fail -- a model-pipeline regression to chase, not a
   gate to relax.
+
+## 2026-12-22 -- T077-SYN-R7BHC: AAA terrain wins 4, 5, 6, 7, 8, 10 and the rest of issue #341
+
+Task key: T077-SYN-R7BHC. Base: origin/staging 7c34fa7e + origin/cairn e636704f
+merged into the branch (PR #344, base `cairn`), so `cairn` is an ancestor of the
+head. Four parallel subagents (ground shader + clipmap, props, landmarks +
+garnish, sky bodies) on non-overlapping files; the lead integrated, tuned from
+live noon frames, exported the pack and checked the preview.
+
+1. **Merge / PR #344**: merged origin/staging (f0923056, one conflict
+   web/game.pck.hash) then origin/cairn (ad75ab99, clean); re-exported the web
+   pack 319b4d42 (12,325,132 B) in 0b50235d, pushed before the new work.
+2. **Issue #341 rest**: all 22 detail kinds now run live through
+   `PropLayer.place_detail` - landmark dress 17 land kinds (39 sprigs),
+   new `game/entities/detail_garnish.gd` PlazaSkirt (16 clumps, 42 placed, clear
+   of seats and trails by >= 3 m, palette rotation) and ShoreTideline (coast scan
+   found 1194 m from spawn; shell, wrack, reed, cattail, marisco 10/10).
+   `detail_record` FLOWER and WILDFLOWER defaults retuned after the noon frame
+   (big yellow lollipops -> small blooms). `probe_prop_density`: kinds=22/22
+   missing=[]; hub=42 shore=10 landmark=39.
+3. **Win 4** (terrain_splat.gdshader + globe_clipmap `_bind_atmosphere`):
+   aerial haze (`u_haze` 0.62/0.48/0.34 by tier, 160-1800 m) and TIME-drifting
+   cloud shadows (`u_cloud_shadow` 0.45/0.30/0.0).
+4. **Win 5**: biome edge blend in the shader (`u_biome_edge` 0.55/0.45/0.32, 30 m
+   noise warp on mixed weights only); landmark silhouettes 13.4-13.6 m (tundra
+   cairn 7.5 -> 12.8 m), `probe_biome_landmark` 79/0.
+5. **Win 6**: `_append_tuft_clump` (centre + 1-3 rim tufts, size falloff),
+   wildflower companions + 2-4-patch drifts, `WILDFLOWER_DRIFT_KM2` 8500 ->
+   11500; spawn chunk 19 MultiMesh / 7098 -> 9684 instances / 8 materials.
+   Removed the dead `_lichen_col`.
+6. **Win 7**: new `rock_detail.gdshader` (procedural grain + bump, moss on top
+   faces, wet base band, crevice darkening) on rock, scree and boulder batches
+   with StandardMaterial3D fallback; `set_planet_center` mirrors
+   `planet_center` into the prop layer.
+7. **Win 8**: shore block gated on `u_sea_radius` (radius + draw_lift + sea):
+   wet sand (1.8 m lapping), foam line (0.45 m), shallow tint (2.2 m), puddles
+   (tier 0.55/0.40/0.0). First noon frame showed a spawn puddle and trail sheen,
+   so puddles now fade in 30-90 m from the hub, mask with `trail_cover`, cover
+   less (0.66-0.80), darken softer and sheen x0.60.
+8. **Win 10**: moon airless sky (`starfield_sky.gdshader`), MoonSun, Earth disc
+   31 deg above the landing horizon (earthrise vector; ParentSky's was 18 deg
+   below), crater rim 40 rocks + 22 boulders, 5 secondary craters, regolith 84
+   rocks + 12 boulders via rock/boulder specs; underworld `molten_flow.gdshader`
+   + `basalt_bank.gdshader`, `LakeBanks` 34 basalt rocks, real rock/stalagmite
+   ArrayMesh, LakeGlow. `test_moon_seat` 22/0, `test_underworld_seat` 25/0.
+9. **Checks**: test_terrain_splat_skin 129 ALL GREEN; test_worn_trails 28 ALL
+   GREEN; test_prop_batch ALL PASS; probe_prop_density 7/0;
+   test_globe_gates_guards 56/0; flora round10/12/aaa/biome_dress 22/35/17/31.
+10. **Live web**: normal pack 84dfde18 (night, 07:49 UTC) booted to GlobeWorld
+    with no SHADER/SCRIPT errors on WebGL2; noon pin pack b0c30bbd frames
+    `web_t073_noon_spawn_v2.png`, `web_t073_vista_noon.png`,
+    `web_t073_gate_back_noon.png`; night frame `web_t073_spawn_real.png`.
+    Shore teleport hung the cloud browser page (software WebGL + sea shell) and
+    was not viewed; moon/underworld and rock shaders were not viewed live.
+
+Report: [`labs/reports/T077-SYN-R7BHC_AAA_TERRAIN_WINS.md`](./reports/T077-SYN-R7BHC_AAA_TERRAIN_WINS.md).
+
+## 2026-12-22 -- T074-SYN-1PD1S: live web frames for coast, moon, underworld and night spawn
+
+Task key: T074-SYN-1PD1S. Base: T077-SYN-R7BHC `d360bfbc` on
+`feat/T050-SYN-SX9SP-terrain-detail-batch` (PR #344, base `cairn`). Live
+frames with the T073 pack showed the shore, moon and underworld changes were
+never seen live; this round captured them with pack `69e60f21` (12,384,888 B,
+sha256 `69e60f219f8186fa4bfbb73968e8abb74f34c79970e4e9f0983f58809347fa0e`)
+and fixed what was off.
+
+1. **Moon sky** (`globe_moon.gd`): `_build_moon_sky()` pushes its environment
+   onto `get_world_3d().environment` (a later WorldEnvironment never took the
+   slot; the live moon kept the main world's dusk sky and sun).
+2. **Earth disc** (`globe_moon.gd`): `EARTH_SKY_DISTANCE = 4200.0` on
+   ParentSky (its 8000 m default sat beyond the 4000 m camera far plane, so
+   the disc never rendered). `test_moon_seat` M11c re-pinned + limb < 4000 m,
+   new M11e: moon env owns the World3D slot.
+3. **Home world from another globe** (`globe_world.gd`):
+   `_update_room_scope_visibility()` hides `world_root` and the player's
+   `SkySun`/`SkyMoon`/`SkySigns` while `_is_player_away()` (the main sea
+   shell showed as a giant cyan wall in the moon sky); the away path no longer
+   touches `clipmap.terrain_on` (`_room_stopped_terrain` keeps it to rooms).
+4. **Underworld sky** (`globe_underworld.gd`): `_build_deep_light()` names
+   and pushes its environment (`UnderworldEnvironment`) onto the World3D.
+5. **Seen live** (cloud browser, pack 69e60f219f): night spawn
+   (`web_t074_spawn_night_boot.png`, `_boot_down.png`,
+   `web_t074_spawn_night_final.png`) - stars, gate, teal meadow, flowers; the
+   packed-earth hub + trail at the feet is dark at night with a bright grass
+   rim but is NOT a puddle (hub_m 2.0-6.6 m within 6 m of spawn, puddle_far 0).
+   Coast (`web_t074_coast_dusk_a/b.png`): sea, foam crest, wet sand, pool,
+   rocks, reeds. Moon (`web_t074_m2_earth_a.png`, `m2_-900.png`, `m2_-600.png`):
+   full Earth disc on black starfield, white regolith to a clean rim horizon.
+   Underworld (`web_t074_under_arrive.png`, `under_y180.png`, `under_y270.png`,
+   `lake_p900.png`, `lake_p500.png`): haze sky and fog, Root Camp, gates,
+   spires, crystals, glowing lava lake, basalt bank and LakeBanks domes.
+   Return home after a fresh visit renders terrain (`web_t074_home_return2.png`).
+6. **Off / not viewed**: the moon crater rim `go_to` spot gives a white-out
+   field in every yaw (`web_t074_rim_fresh_a..e.png`) so the rim/regolith
+   boulders were not seen live; an earlier long session lost the home terrain
+   after the return for several minutes (not reproduced on a fresh visit);
+   lava surface blows out to flat yellow; the shallow band edge at the coast is
+   a little blocky; the minimap zone on the moon reads Gloamwood Meadow.
+7. **Checks**: `test_moon_seat` 23/0, `test_underworld_seat` 25/0,
+   `test_visitor_walk` 20/0, `test_globe_gates_guards` 56/0.
+
+Report: [`labs/reports/T074-SYN-1PD1S_LIVE_FRAMES_MOON_COAST_UNDERWORLD.md`](./reports/T074-SYN-1PD1S_LIVE_FRAMES_MOON_COAST_UNDERWORLD.md).
+
+## 2026-12-22 -- T078-SYN-1M5RX: night trail floor + live ride notes (PR #344 on cairn)
+
+Task key: T078-SYN-1M5RX. Branch `feat/T050-SYN-SX9SP-terrain-detail-batch`
+(PR #344, base `cairn`). Base: merge `a50beac9` (cairn `46f0569b` merged into
+the branch). Live ride with boot pack `69e60f21` (night spawn pan, Moon Gate,
+coast, hill-trail vista) showed the worn-trail ribbon crushing to pure black at
+night: trail (0,0,0)-(6,16,16) against grass (29,62,60)-(65,110,100).
+
+1. **Narrower ribbons** (`terrain_gen.gd`): `WORN_TRAIL_GATE_HALF_M` 1.35 ->
+   0.95 m, `WORN_TRAIL_HILL_HALF_M` 1.9 -> 1.30 m.
+2. **Night earth floor** (`terrain_splat.gdshader`): `u_trail_fill` (full-night
+   linear `vec3(0.250, 0.180, 0.100)`) + `EMISSION = u_trail_fill *
+   trail_cover * (0.62 + 0.38 * grit) * mix(0.88, 1.04, near_core)` in the
+   trail block. Fill 0.030 measured zero on the live web build; 0.250 gave
+   trail (44,30,15) against grass (48,87,79).
+3. **Deep-night gate** (`globe_clipmap.gd`, `globe_world.gd`): clipmap owns
+   `TRAIL_FILL_NIGHT` and `set_trail_fill(k)`; `_push_trail_fill(phase)`
+   pushes `smoothstep(0.88, 0.97, SkyLaw.night_factor(phase))` every frame
+   (0 by day). A broad 0.15..0.75 ramp washed the ribbon to pale sand
+   (205,200,188 vs grass 234,247,228) in a low-sun live frame; the tight ramp
+   replaced it.
+4. **Seen live with the fix**: pinned night 0.56 (pack b8aa2f8e)
+   `web_t078_night_gated_spawn.png` - trail (47,30,12)-(48,31,12) vs grass
+   (30,62,60); pinned noon 0.25 (pack 30994b1a) `web_t078_noon_pinned_a.png` -
+   trail in shadow (23,24,31)-(26,29,35) vs grass (232,246,223), fill off;
+   final unpinned pack `775a01c4` at live dusk/night
+   `web_t078_final_day_a.png` - trail (53,34,13)-(57,37,14) vs grass
+   (28,61,60). Pre-fix frames: `web_t078_spawn_y090/y180/y270.png`,
+   `web_t078_vista_a/b.png`; coast `web_t078_coast_a/b/c.png`.
+5. **Other live notes**: cairn's zone splash banner shows "Haven" on entry and
+   "Gull Island" at the hill seat (art renders fine); in the cloud browser
+   frames only advance on capture calls, so the 4.35 s card needed ~260
+   pumped frames. Pack size grew 12.38 MB -> 35.53 MB from the merged UI art
+   (92 `ctex`, ~23 MB) - follow-up, not changed.
+6. **Renumbering**: cairn now owns T069/T072/T073, so T069-SYN-WWVAN ->
+   T075-SYN-YYZGJ, T072-SYN-MNDW9 -> T076-SYN-99AS7, T073-SYN-CPQYS ->
+   T077-SYN-R7BHC (text + 3 report filenames).
+7. **Checks**: `test_terrain_splat_skin` 131 ALL GREEN; `test_worn_trails` 28
+   ALL GREEN; `test_globe_concord_loop` 23/0; `task_ids.py check` ok.
+8. **Not viewed**: no full-day live frame with the final pack (live clock was
+   dusk/night at load); hill-trail vista was not re-captured with the final
+   gate; coast/moon/underworld not re-visited; splash card not timed on a GPU
+   browser.
+
+Report: [`labs/reports/T078-SYN-1M5RX_NIGHT_TRAIL_FLOOR.md`](./reports/T078-SYN-1M5RX_NIGHT_TRAIL_FLOOR.md).

@@ -126,7 +126,7 @@ Deterministic, Pillow-only, reads the tracked sheets and writes 61 files
 ## Task key note
 
 `scripts/task_ids.py next --lane SYN --offline` offered `T069-SYN-3E35F`, but
-T069-T071 are already in use on the terrain lane's branch (T069-SYN-WWVAN,
+T069-T071 are already in use on the terrain lane's branch (T075-SYN-YYZGJ,
 T070-SYN-4G8X6, T071-SYN-2F0H8). The key was moved to T072 with the same
 generated nonce to avoid a duplicate base number; GitHub scan was unavailable
 (no `gh`).

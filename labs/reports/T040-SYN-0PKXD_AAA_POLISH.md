@@ -359,3 +359,120 @@ Branch: `feat/T009-SYN-ABE6A-aaa-polish` (base `a59cf1e6`).
   strokes and clover dabs, a multi-lobe tree, layered horizon. The cloud preview runs at
   about 1.6 fps under software WebGL, so a long walk could not be driven there; terrain
   traversal stays covered by `test_visitor_walk` and the headless suite.
+
+
+## Follow-up round 7: live web capture pass (markers, daylight terrain, moon, underworld) and fixes
+
+- **Build under test.** Web PCK repacked (`web/game.pck.hash` 976188f3... at capture
+  time; re-exported on the rebased base as 0a036140..., see the last bullet), served over
+  HTTP from `web/` and loaded in the Freebuff cloud browser. Boot journey: main menu ->
+  login -> continue offline -> lobby ("No heroes yet" after the runner restart, so a new
+  Human Warrior was created through Character Select) -> `GlobeWorld`, spawn
+  (0, -1.0, -0.253), on_ground true. Every frame is an in-page capture
+  (`SynmergiaAgent.see({inline})`, saved through the local `/__save` endpoint) written to
+  `game/captures/agent/` (gitignored).
+- **Live frames.** Main-world night markers (`web_t2_05_moongate.png`,
+  `web_t2_06_ancient_door.png` + crop, `web_t2_07_concord_stone.png`), moon
+  (`web_r7_20_moon.png`, `web_r7_21_moon_view.png`, `web_r7_22_moon_side.png`,
+  `web_r7_23_moon_gate.png`), underworld landing (`web_r7_10_underworld.png`), camp
+  (`web_r7_11_underworld_b.png`), cistern (`web_r7_12_underworld_cistern.png`), lava
+  lake (`web_r7_13_ulake_0.png`, `web_r7_13_ulake_1.png`), return legs
+  (`web_r7_14_return_main.png`, `web_r7_24_return_moon.png`), daytime hill vistas
+  (`web_r7_40_vista_east.png`, `web_r7_41_vista_ne.png`: 97 m hill 750 m west of spawn,
+  00:07-00:09 UTC, dawn sun), fixed-build markers in daylight
+  (`web_r7_50_door_fixed.png` + crop `web_r7_51_door_crop.png`,
+  `web_r7_52_concord_fixed.png`, `web_r7_53_moongate_fixed.png`).
+- **Fixed: Ancient Door see-through slit.** The inner recessed slab in
+  `game/tools/gen_marker_models.gd` stopped at y 0.91 while the lintel bottom is at
+  y 1.06, so a 15 cm slot ran across the door and the background showed through it (seen
+  in `web_t2_06_crop_door.png`). The slab is now `Vector3(0, 0.025, 0)`,
+  `Vector3(fw, 2.11, size.z - 0.18)` with its top tucked 2 cm into the lintel; regenerated
+  GLBs (`marker_ancient_door.glb` changed, the other two byte-identical), `--import` ok.
+  Live crop `web_r7_51_door_crop.png`: recessed stone under the lintel, no background.
+  Colliders, seats, ids and bounds unchanged.
+- **Fixed: broken return from the moon / Deep Root.** `globe_moon.gd` no longer adds a
+  `MainWorldMarker` that stole the `world_root_main` lookup; `globe_world.gd` registers
+  its own `world_root` in that group at boot and gains `receive_visitor(body)` (reparent
+  under the scene, `bind_to_world("main")`, main planet_center/radius/gravity,
+  `ground_offset = TILE_LIFT`, walk provider, seat from the `main_return_pos` stamp the
+  side gate (`moon_gate.gd`) stamps when leaving `main`, spawn-seat fallback, zero
+  velocity, pad update, `begin_loop`). `globe_world._physics_process` stands down while
+  the player is off-world (`_is_player_away`), so the Deep Root camp at y 2000 (past
+  SHIFT_RADIUS 1500) no longer rebases the main world. Live: Sunward Gate -> main seat
+  (-0.002, -7.0003, 0.518), planet_center restored, on_ground true; Earthward Gate ->
+  (-0.002, 6.977, -0.142). Before the fix the hero came home floating over the sea
+  (`web_t2_10_after_return.png`).
+- **Fixed: stale main-world zone toast on another globe.** `zone_manager.gd` gains
+  `_off_world_scope` and skips off-world bodies in `process_seamless_transitions`, the
+  spatial detector and the fallback detector: landing on the moon no longer announces
+  "Entered: Gloamwood Meadow" and the return frame no longer announces the capitol; the
+  underworld landing keeps "The Root Camp".
+- **Test.** `test_globe_gates_guards.gd` gains `_leg_return_home` (hatch conjure -> moon,
+  seat stamp, main world at rest while away, no rebase at radius 2000 m, return gate ->
+  home parent/seat/frame/gravity/fold-back): 45 checks, 0 failed. `probe_world_lattice`
+  111 pass, `test_parse_check` 1371 compiled / 1 baselined / 0 broken on the capture
+  build, `test_moon_seat`, `test_underworld_seat`, `test_visitor_walk`,
+  `test_zone_entry_detect`, `test_zone_seam`, `test_bout_return_zone`, `test_zone_announce`
+  exit 0. `probe_underworld` exits 1 on the Warden surface check, pre-existing (same
+  result with the source changes stashed).
+- **Rebase onto the renumbered key.** The branch was re-based onto the current `cairn`
+  and the task key renumbered to `T040-SYN-0PKXD` (9c61d4fe..2450e3ba, 7ada90f1); the
+  round-7 changes were re-applied on that base (`globe_world.gd` also carries the later
+  `_zone_manager` cache and `terrain_on` room toggle), the GLBs regenerated (door sha256
+  eb20899a..., identical to the captured build), the web PCK re-exported
+  (`web/game.pck.hash` 0a036140..., 196,262,128 bytes). Checks re-run on the new base:
+  `test_globe_gates_guards` 45/0 RECEIPT PASSED, `probe_world_lattice` 111 pass,
+  `test_parse_check` 1372 compiled / 1 baselined / 0 broken, `task_ids.py check` pass.
+  The live browser pass above ran on the pre-rebase build; the round-7 code and GLB
+  bytes are identical.
+- **Seen and left as notes (not fixed here).** Moon: the sky shows the main world's night
+  sky (green horizon band, no airless black, no Earth disc in view); the
+  "Horde - Meadowhaven Wave 1/2" banner stays on screen. Underworld: primitives (flat
+  teal prisms/cones, cyan walls, flat orange lava field) read as placeholder; the
+  lava-lake frame takes burn damage and the camera sits under the surface at the
+  teleport seat. Main world: the meadow still reads bright lime green with dark blade
+  speckles and a visible tile repeat; the Concord Stone reads near-black blue-grey
+  against the grass.
+
+### Top 10 AAA terrain / biome / props wins (candidates, not started)
+
+1. **Wire the 23 dead detail builders and batch near-chunk families (issue #341).** Near
+   boulders and deep beds are missing while the draw bill carries unbatched families.
+2. **Retune the meadow ground albedo/texture.** Pull saturation down from neon lime,
+   lower the speckle contrast, enlarge patches and break the visible tile repeat.
+3. **Macro colour/tone drift and worn trails (50-400 m).** Slow regional tone plus tinted
+   paths from the plaza to the gates and into the hills.
+4. **Aerial perspective and cloud shadows for far ridges.** Hazy distance matched to the
+   sky and moving cloud-shadow patches on the mid-ground.
+5. **Biome blending and landmark silhouettes.** 20-40 m palette blends at band edges and
+   one strong silhouette (ridge, monolith, tree clump) per biome.
+6. **Near-ring clustered tufts and wildflowers.** Cluster the single dark tufts with size
+   falloff and add denser poppy/white flower drifts.
+7. **Rock/cliff material and boulder batching.** Triplanar grain + normal, wet base line,
+   moss on top faces, near boulders in one MultiMesh.
+8. **Shore and water edge.** Wet-sand darkening, foam line, shallow-water tint, puddles
+   in low meadow dips.
+9. **Spawn-marker stone material.** One shared stone shader (triplanar grain, AO in the
+   carved recess, moss, consistent tint) so the Concord Stone, Moon Gate and Ancient Door
+   read as one set.
+10. **Moon and underworld dress.** Airless black sky + Earth disc, crater rims and
+    boulders on the moon; real rock meshes, a textured molten surface with rim glow and
+    dark basalt banks in the underworld.
+
+### Open issues found worth picking next
+
+- **#341** Terrain lane: 23 unfinished per-instance detail builders + unbatched near-chunk
+  families - direct match to win 1, smallest change with visible close-range payoff. Note:
+  the cairn history shows a delete attempt (T036) already reverted in favour of this lane.
+- **#328** World round 15: five placeless biome zones, horde boss XP, Sundered Sea bed
+  re-streaming - matches the moon horde banner and the re-stream gaps seen live.
+- **#339** Model lane: the `.webp`-EXTERNAL GLB is the shape Godot imports - asset-size
+  win for the web bill.
+- **#336** Web client asset bill (game.pck + game.wasm; `index.html` fileSizes stale).
+- **#338** Headless parse gate resolves bare autoload identifiers by compile order (the
+  cairn history already carries T019/T020 for this; keep as solved-by-cairn check).
+- **#337** Old tool versions: gltfpack 1.3 (npm) and the pinned engine.
+- **#196** LOD for shipped models; **#194** player body model (flat box hero in every
+  frame); **#193** 25 enemies ship with no GLB; **#195** one repeatable
+  Blender -> GLB -> ModelData script.
+- Not picked: #340 (open PR), #309, #293, #292, #98 (CI / fleet / deps / staging).

@@ -48,6 +48,24 @@ var _return_gate: Node3D = null
 var _parent_sky: Node3D = null
 var _visitors: Dictionary = {}
 
+## AIRLESS SKY, SUN AND EARTHRISE (T077-SYN-R7BHC, top-10 win 10): the moon
+## has no atmosphere, so it carries its own black star-filled sky, a thin cool
+## ambient fill and one harsh white sun -- and Earth rises over the crater rim
+## from the landing flat (ParentSky's locked-meridian vector hangs below the
+## landing horizon, so the sky frame is turned to bring it up).
+const STARFIELD_SHADER: String = "res://data/shaders/starfield_sky.gdshader"
+## How high Earth hangs over the landing horizon (deg), toward the crater rim.
+const EARTH_ELEV_DEG: float = 31.0
+## Earth disc distance from the moon's centre (m). ParentSky's 8000 m default
+## sits beyond the 4000 m third-person camera far plane, so the disc never
+## rendered live; 4200 m keeps the whole limb (~3000 m from the landing eye)
+## in front of the far plane at the authored angular size.
+const EARTH_SKY_DISTANCE: float = 4200.0
+var _moon_env: Environment = null
+var _moon_sun: DirectionalLight3D = null
+var _earth_dir: Vector3 = Vector3.ZERO
+var _earth_mat: ShaderMaterial = null
+
 
 func _ready() -> void:
 	# The moon's own declaration is the law; never a hard-coded scale.
@@ -63,7 +81,9 @@ func _ready() -> void:
 	add_to_group("globe_moons")
 	planet_center = world_root.position
 	_build_regolith()
+	_build_moon_sky()
 	_build_terrain()
+	_build_moon_sun()
 	_build_crater_landmark()
 	_build_landing_gate()
 	_build_earthrise()
@@ -164,6 +184,94 @@ func _build_regolith() -> void:
 	world_root.add_child(shell)
 
 
+## AIRLESS SKY (top-10 win 10): the moon's own WorldEnvironment. It used to
+## inherit whatever night sky the main world left behind (a green horizon
+## band), because the scene authored no environment at all. Now: black vacuum
+## with hard stars (starfield_sky.gdshader on the sky), a thin cool ambient
+## fill (regolith bounce), no fog, no scattering, and a modest bloom so the
+## sun disc and lit rims read as light.
+func _build_moon_sky() -> void:
+	var wenv := WorldEnvironment.new()
+	wenv.name = "MoonEnvironment"
+	var e := Environment.new()
+	e.background_mode = Environment.BG_SKY
+	e.sky = _build_star_sky()
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = Color(0.42, 0.46, 0.58)
+	e.ambient_light_energy = 0.24
+	e.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	e.tonemap_white = 6.0
+	e.tonemap_exposure = 1.0
+	e.fog_enabled = false
+	e.glow_enabled = true
+	e.glow_intensity = 0.30
+	e.glow_bloom = 0.03
+	e.glow_hdr_threshold = 1.0
+	e.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	wenv.environment = e
+	add_child(wenv)
+	_moon_env = e
+	# THE ENVIRONMENT SLOT (T074 live frame): GlobeWorld's own WorldEnvironment
+	# is already registered when the moon is conjured, and a WorldEnvironment
+	# that enters later does NOT take the World3D's slot -- the live moon kept
+	# the main world's dusk sky and sun (blue gradient, no stars) even though
+	# this one was in the tree. Push it onto the World3D explicitly; the
+	# WorldEnvironment's own exit restores the main environment when the moon
+	# folds back into derivation.
+	var w3: World3D = get_world_3d()
+	if w3 != null and w3.environment != e:
+		w3.environment = e
+	GameLog.info("GlobeMoon: airless sky pushed onto the World3D (was %s)" % str(w3 != null and w3.environment == e))
+
+
+## The moon's star sky: the airless starfield shader on a cached Sky resource
+## (QUALITY mode: the vacuum is still, so it is drawn once, not per frame).
+func _build_star_sky() -> Sky:
+	var sky := Sky.new()
+	var sh: Shader = load(STARFIELD_SHADER)
+	if sh != null:
+		var mat := ShaderMaterial.new()
+		mat.shader = sh
+		sky.sky_material = mat
+	sky.process_mode = Sky.PROCESS_MODE_QUALITY
+	sky.radiance_size = Sky.RADIANCE_SIZE_256
+	return sky
+
+
+## THE LUNAR SUN (top-10 win 10): one harsh white key light with shadows.
+## The moon scene authored no light at all, so the regolith was lit only by
+## whatever environment the main world left behind. The sun sits high over
+## the landing site from the side Earth hangs on, so the crater rim lip, the
+## return gate and the Earth disc all read in one daylight.
+func _build_moon_sun() -> void:
+	var sun := DirectionalLight3D.new()
+	sun.name = "MoonSun"
+	var ldir: Vector3 = _provider.landing_dir().normalized() if _provider != null else Vector3(0, 1, 0)
+	var side: Vector3 = _landing_side(ldir)
+	var fwd: Vector3 = ldir.cross(side).normalized()
+	var from_dir: Vector3 = (ldir * 0.70 + side * 0.48 + fwd * 0.52).normalized()
+	sun.light_color = Color(1.0, 0.98, 0.94)
+	sun.light_energy = 1.35
+	sun.shadow_enabled = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = 180.0
+	sun.directional_shadow_fade_start = 0.85
+	add_child(sun)
+	var up: Vector3 = Vector3.UP if absf(from_dir.dot(Vector3.UP)) < 0.95 else Vector3.RIGHT
+	sun.look_at_from_position(Vector3.ZERO, -from_dir, up)
+	_moon_sun = sun
+
+
+## The tangent perpendicular to the landing meridian (the "side" axis of the
+## landing frame). Pure helper for the sun and the Earth orientation.
+func _landing_side(ldir: Vector3) -> Vector3:
+	var s: Vector3 = ldir.cross(Vector3(0, 0, 1))
+	if s.length_squared() < 0.0001:
+		s = ldir.cross(Vector3.RIGHT)
+	return s.normalized()
+
+
 ## THE TERRAIN (labs/prd-clipmap.md 10): the SAME clipmap renderer that
 ## draws the main world now draws the moon, backed by MoonProvider. Real
 ## heightfield + props, and a terrain-conforming collider under the body.
@@ -247,26 +355,89 @@ func _build_landing_gate() -> void:
 	_return_gate.position = gate_pos
 	world_root.add_child(_return_gate)
 	SeatLaw.face(_return_gate, ground - gate_pos, gdir)
-	# The main world's root is the boot scene itself; register the
-	# group the gate's _destination_root looks for so the way home
-	# resolves even on the conjured globe.
-	var main_marker := Node3D.new()
-	main_marker.name = "MainWorldMarker"
-	main_marker.add_to_group("world_root_main")
-	world_root.add_child(main_marker)
+	# No main-world marker here: the main world's own world_root registers
+	# in "world_root_main" at boot (GlobeWorld._ready), so the Earthward
+	# Gate's _destination_root resolves the REAL home root and its
+	# receive_visitor runs. A marker under this globe's world_root used to
+	# win that lookup and kept the returning visitor inside the moon's
+	# frame (the hero came home floating 1000 m over the sea).
 
 
 ## Earthrise: home hangs over the locked meridian (S16.4 entity).
+## T077-SYN-R7BHC: the registry's locked-moon vector is (-1, 0, 0) on the
+## equator plane, and the landing sits 22.5 deg off the pole -- so the disc hung
+## BELOW the landing horizon and no visitor ever saw Earth. The sky frame is
+## turned so Earth rises over the crater rim (EARTH_ELEV_DEG above the local
+## horizon), and the disc's own tick runs from _drive_earthrise so its
+## terminator always faces the visitor (a gibbous Earth, never a new moon).
 func _build_earthrise() -> void:
 	var sky_script: GDScript = load("res://entities/parent_sky.gd")
 	if sky_script == null:
 		return
 	_parent_sky = sky_script.new()
 	_parent_sky.set("world_id", WORLD_ID)
+	# THE THIRD-PERSON CAMERA'S FAR PLANE IS 4000 m (globe_world camera rig),
+	# so ParentSky's default 8000 m disc was clipped in every live frame. Seat
+	# it at EARTH_SKY_DISTANCE: the 26-36 deg disc stays inside the far plane
+	# (its limb reads ~3000 m from the landing eye) and its angular size from
+	# the landing flat is set by the same formula (radius = dist * tan(ang)).
+	_parent_sky.set("sky_distance", EARTH_SKY_DISTANCE)
 	add_child(_parent_sky)
+	_orient_earthrise()
+
+
+## Where Earth hangs in the moon sky: EARTH_ELEV_DEG above the landing horizon,
+## in the tangent direction of the crater (so it stands over the Builder's Pool).
+func _earth_rise_dir() -> Vector3:
+	var ldir: Vector3 = _provider.landing_dir().normalized() if _provider != null else Vector3(0, 1, 0)
+	var cdir: Vector3 = _provider.crater_dir().normalized() if _provider != null else Vector3(0, 1, 0)
+	var tangent: Vector3 = cdir - ldir * cdir.dot(ldir)
+	if tangent.length_squared() < 0.0001:
+		tangent = ldir.cross(Vector3.RIGHT)
+	tangent = tangent.normalized()
+	var el: float = deg_to_rad(EARTH_ELEV_DEG)
+	return (ldir * cos(el) + tangent * sin(el)).normalized()
+
+
+## Take over the ParentSky tick and compute where Earth hangs (_earth_dir).
+## ParentSky places the disc with look_at_from_position(local_pos, ...), so a
+## rotated sky frame would not move it; _drive_earthrise seats the disc on the
+## earthrise vector itself every tick instead.
+func _orient_earthrise() -> void:
+	if _parent_sky == null:
+		return
+	_earth_dir = _earth_rise_dir()
+	_parent_sky.set_process(false)
+	_drive_earthrise(0.0)
+
+
+## Drive ParentSky's disc by hand: seat it on the earthrise vector (above the
+## landing horizon, over the crater), then pin its sun so the hemisphere
+## facing the moon is lit (a slightly gibbous Earth: the terminator shows on
+## one edge, never a new-moon silhouette).
+func _drive_earthrise(delta: float) -> void:
+	if _parent_sky == null or not is_instance_valid(_parent_sky):
+		return
+	if _parent_sky.has_method("_process"):
+		_parent_sky.call("_process", delta)
+	var disc: MeshInstance3D = _parent_sky.get_node_or_null("ParentDisc") as MeshInstance3D
+	if disc == null:
+		return
+	var hub: Vector3 = _parent_sky.global_position
+	if _earth_dir != Vector3.ZERO and disc.visible:
+		disc.global_position = hub + _earth_dir * float(_parent_sky.get("sky_distance"))
+		disc.look_at(hub, Vector3.UP)
+	if _earth_mat == null and disc.mesh != null and disc.mesh.material is ShaderMaterial:
+		_earth_mat = disc.mesh.material as ShaderMaterial
+	if _earth_mat != null and _earth_dir != Vector3.ZERO:
+		var side: Vector3 = _earth_dir.cross(Vector3.UP)
+		if side.length_squared() < 0.0001:
+			side = _earth_dir.cross(Vector3.RIGHT)
+		_earth_mat.set_shader_parameter("sun_dir", (-_earth_dir * 0.88 + side.normalized() * 0.42).normalized())
 
 
 func _process(delta: float) -> void:
+	_drive_earthrise(delta)
 	if _visitors.is_empty():
 		return
 	var body = _visitors.values()[0]

@@ -321,6 +321,13 @@ func _show_loading_and_change_scene(scene_path: String, status_text: String) -> 
 ## direct-change path stands as the fallback so a broken scene cannot
 ## stick). Every other transition keeps working identically.
 func _threaded_scene_swap(scene_path: String, overlay: Control, status_text: String) -> bool:
+	# WEB: the threaded loader never completes on the web export --
+	# load_threaded_get_status stays THREAD_LOAD_IN_PROGRESS at 0.0
+	# (godotengine/godot #109914, #104498), so every menu/world swap sat the
+	# full 90 s timeout before the direct fallback. The web build takes the
+	# one direct door at once instead.
+	if OS.has_feature("web"):
+		return _direct_change_or_fail(scene_path, overlay)
 	if not ResourceLoader.exists(scene_path):
 		return _direct_change_or_fail(scene_path, overlay)
 	var op = ResourceLoader.load_threaded_request(scene_path)

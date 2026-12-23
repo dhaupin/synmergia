@@ -25,6 +25,7 @@ extends SceneTree
 const GLOBE_SCENE := "res://scenes/worlds/globe_world.tscn"
 const RADIUS_SETTING: String = "synmergia/world/planet_radius"
 const TELEPORT_TYPE: int = 32  # Entity.EntityType.TELEPORT
+const NPC_TYPE: int = 4  # Entity.EntityType.NPC
 
 var _passed := 0
 var _failed := 0
@@ -61,6 +62,7 @@ func _run() -> void:
 	await _leg_guards()
 	await _leg_portal()
 	await _leg_housing()
+	await _leg_return_home()
 	await _leg_interact()
 
 	print("=== GLOBE GATES RECEIPT: %d checks, %d failed ===" % [_passed, _failed])
@@ -207,6 +209,80 @@ func _leg_housing() -> void:
 	_check(int(plot.get("price", 0)) > 0, "the plot carries a purchase price")
 
 
+## LEG 4b: THE WAY HOME (round 7, live web build). The Moon Gate's hatch
+## conjures the moon, the visitor lands on the regolith, and the moon's
+## Earthward Gate rides the same seam back: main resolves its REAL
+## world_root (in world_root_main), the scope swap calls this scene's
+## receive_visitor, and the hero stands on the seat it left with the main
+## planet frame, gravity and walk law. While away, the main world stands
+## down: no floating-origin rebase around the far world's coordinates.
+func _leg_return_home() -> void:
+	var globe := _find_globe()
+	if globe == null:
+		_fail("no globe for the return-home leg")
+		return
+	var player = globe.get("player")
+	var scope = root.get_node_or_null("ScopeService")
+	if not _check(player != null and scope != null, "globe + ScopeService present for the return-home leg"):
+		return
+	var wroot: Node3D = globe.get("world_root")
+	_check(wroot.is_in_group("world_root_main"), "the main world root registers in world_root_main (the home destination root)")
+	var moon_gate = null
+	for g in get_nodes_in_group("moon_gates"):
+		if str(g.name) == "MoonGate":
+			moon_gate = g
+			break
+	if not _check(moon_gate != null, "the Moon Gate stands on the globe for the return-home leg"):
+		return
+	var pid: String = str(player.entity_id)
+	# Pretend the hero leaves main from a real seat: the outbound gate
+	# stamps it, then the hatch conjures the moon and swaps the scope.
+	var seat: Vector3 = player.global_position
+	var res: Dictionary = moon_gate.try_interact(player)
+	if not _check(bool(res.get("ok")) and str(scope.world_of(pid)) == "moon", "the hatch gate carries the hero to the moon"):
+		return
+	await process_frame
+	await process_frame
+	var mroot: Node3D = get_first_node_in_group("world_root_moon") as Node3D
+	var moon_globe: Node = mroot.get_parent() if mroot != null else null
+	if not _check(moon_globe != null and moon_globe.get_script() != null \
+			and str(moon_globe.get_script().resource_path).ends_with("globe_moon.gd"),
+			"the moon globe is conjured for the visit"):
+		return
+	_check(player.get_parent() == mroot, "the visitor renders under the moon's world root")
+	_check(player.has_meta("main_return_pos") and (player.get_meta("main_return_pos") as Vector3).distance_to(seat) < 0.01,
+		"leaving main stamps the home seat (main_return_pos)")
+	_check(bool(globe._is_player_away()), "the main world reads the visitor as away")
+	# Far-from-origin visitor coordinates (the Deep Root camp sits 2000 m
+	# from the origin, past SHIFT_RADIUS): the main world must NOT rebase
+	# or stamp its planet frame on the visitor.
+	var pc_before: Vector3 = globe.get("planet_center")
+	var shifts_before: int = int(globe.get("scene_shift_count"))
+	var r_before: float = float(player.get("planet_radius"))
+	player.global_position = Vector3(0.0, 2000.0, 0.0)
+	globe._physics_process(1.0 / 60.0)
+	globe._physics_process(1.0 / 60.0)
+	_check((globe.get("planet_center") as Vector3) == pc_before and int(globe.get("scene_shift_count")) == shifts_before,
+		"the main world stands down while the visitor is away (no rebase, no shift)")
+	_check(absf(float(player.get("planet_radius")) - r_before) < 0.001 and absf(float(player.get("gravity_force")) - 6.0) < 0.001,
+		"the away visitor keeps the moon's frame and gravity")
+	# The ride home through the moon's Earthward Gate.
+	var return_gate = moon_globe.get("_return_gate")
+	if not _check(return_gate != null and str(return_gate.get("target_world")) == "main", "the moon's return gate names main"):
+		return
+	var home: Dictionary = return_gate.try_interact(player)
+	_check(bool(home.get("ok")) and str(scope.world_of(pid)) == "main", "the return gate rides the seam home")
+	_check(player.get_parent() == globe, "the returning hero is parented to the main scene itself (the floating-origin anchor law)")
+	_check((player.global_position as Vector3).distance_to(seat) < 0.05, "the hero stands on the seat it left (%.2f m from the stamp)" % (player.global_position as Vector3).distance_to(seat))
+	_check((player.get("planet_center") as Vector3) == pc_before and absf(float(player.get("planet_radius")) - float(globe.get("planet_radius"))) < 0.001,
+		"the hero wears the main planet frame again")
+	_check(absf(float(player.get("gravity_force")) - 20.0) < 0.001, "the hero wears the main gravity again (20 m/s^2)")
+	_check(not bool(globe._is_player_away()), "the main world is awake again")
+	await process_frame
+	await process_frame
+	_check(not is_instance_valid(moon_globe), "the moon folds back into derivation when the last visitor leaves")
+
+
 ## LEG 5: the globe body's E dispatch binds the village ankh + resolves a
 ## nearby gate. (The gate's transit itself is probe_multiworld's scope.)
 func _leg_interact() -> void:
@@ -236,9 +312,119 @@ func _leg_interact() -> void:
 	player.global_position = (get_nodes_in_group("moon_gates")[0] as Node3D).global_position
 	var resolved = player._nearest_in_group("moon_gates")
 	_check(resolved != null, "the gate leg resolves a gate under the player")
+	await _leg_gather_no_steal(player)
 	await _leg_loot_pickup(player)
 	globe.queue_free()
 	await process_frame
+
+
+## LEG 5b: a ready gatherable node in reach (the gather door's 8 m reach) must
+## NOT steal E from an ankh, an NPC menu or a gate. T072 first called the gather
+## leg right after ground loot, so a flower or ore node in reach took the press
+## before any prop leg could see it. The station leg has no placed station in
+## this receipt world; its order is pinned in test_worn_trails E5/E6.
+func _leg_gather_no_steal(player) -> void:
+	var hs = root.get_node_or_null("HarvestService")
+	var tm = root.get_node_or_null("TargetingManager")
+	if not _check(hs != null and hs.has_method("register_node") and hs.has_method("is_depleted")
+			and tm != null, "HarvestService + TargetingManager present for the gather-steal leg"):
+		return
+	var body: Node3D = player as Node3D
+	# 1. ANKH: a ready ore node at the ankh's feet.
+	var ankh = null
+	for n in get_nodes_in_group("ankhs"):
+		if str(n.name) == "VillageAnkh":
+			ankh = n
+			break
+	if _check(ankh != null, "the VillageAnkh stands for the gather-steal leg"):
+		var at: Vector3 = (ankh as Node3D).global_position
+		body.global_position = at
+		var nid_a: String = str(hs.register_node("receipt_steal_ankh", "zone_starter_plains", "res_copper_ore", at, 1, 60.0))
+		if _check(nid_a != "", "a ready ore node registers at the ankh seat"):
+			# The first bind (above) armed the ankh's 60 s rebind cooldown; clear
+			# it so THIS press is a clean bind chance the gather leg could steal.
+			var times = ankh.get("_player_bind_times")
+			if times is Dictionary:
+				(times as Dictionary).clear()
+			player.respawn_ankh_id = ""
+			player._try_interact()
+			_check(str(player.get("respawn_ankh_id")) != "" and not bool(hs.is_depleted(nid_a)),
+				"E at the ankh binds the respawn point, not the ready node in reach (node stays ready)")
+	# 2. NPC MENU: a ready ore node at a town NPC's feet.
+	var npc_types: Array[int] = [NPC_TYPE]
+	var info = tm.get_nearest_targetable_by_types(body.global_position, npc_types, 1.0e9)
+	if _check(info != null and info.node != null and is_instance_valid(info.node) and info.node is Node3D,
+			"an NPC targetable stands for the gather-steal leg"):
+		var npc_pos: Vector3 = (info.node as Node3D).global_position
+		body.global_position = npc_pos
+		var nid_n: String = str(hs.register_node("receipt_steal_npc", "zone_starter_plains", "res_copper_ore", npc_pos, 1, 60.0))
+		if _check(nid_n != "", "a ready ore node registers at the NPC seat"):
+			tm.clear_target()
+			player.is_targeting = false
+			player._try_interact()
+			var cur = tm.get_current_target()
+			_check(cur != null and cur.id == info.id and bool(player.get("is_targeting")) and not bool(hs.is_depleted(nid_n)),
+				"E at an NPC opens the NPC menu, not the ready node in reach (node stays ready)")
+			tm.clear_target()
+			player.is_targeting = false
+			var menu = player.get("_action_menu")
+			if menu != null and is_instance_valid(menu) and menu.has_method("close"):
+				menu.close()
+	# 3. GATE: a ready ore node at the Moon Gate's foot. On this 100 m bench a
+	# town NPC stands 0.06 m from the gate, so the NPC action menu (6 m range)
+	# would claim the press first; park that NPC 40 m out for this leg and put
+	# it back after, so the GATE leg is the one on trial against the gather leg.
+	var gate = null
+	for g in get_nodes_in_group("moon_gates"):
+		if str(g.name) == "MoonGate":
+			gate = g
+			break
+	var scope = root.get_node_or_null("ScopeService")
+	if _check(gate != null and scope != null, "the Moon Gate + ScopeService stand for the gather-steal leg"):
+		var gpos: Vector3 = (gate as Node3D).global_position
+		# The bench collapses the town layout: every NPC stands within a few
+		# metres of the gate. Park each one 40 m out for this leg and put them
+		# all back after, so the GATE leg is the one on trial against gather.
+		var parked_list: Array = []
+		var pc: Vector3 = player.get("planet_center") as Vector3
+		# Park the NPCs AND the dungeon gateway (a TELEPORT menu target on this
+		# bench) that stand within 8 m of the gate, so the NPC/gate action menu
+		# leg cannot claim the press before the gate leg is reached.
+		for ptype in [NPC_TYPE, TELEPORT_TYPE]:
+			for tid in tm.get_targetables_by_type(int(ptype)):
+				var rec = tm.get_targetable(str(tid))
+				var nd = rec.get("node", null) if rec is Dictionary else null
+				if nd == null or not is_instance_valid(nd) or not (nd is Node3D):
+					continue
+				var nd3: Node3D = nd
+				if nd3.global_position.distance_to(gpos) > 8.0:
+					continue
+				var at: Vector3 = nd3.global_position
+				var upv: Vector3 = (at - pc).normalized()
+				nd3.global_position = at + upv * 40.0
+				parked_list.append([nd3, at])
+		tm.clear_target()
+		player.is_targeting = false
+		body.global_position = gpos
+		var nid_g: String = str(hs.register_node("receipt_steal_gate", "zone_starter_plains", "res_copper_ore", gpos, 1, 60.0))
+		if _check(nid_g != "", "a ready ore node registers at the Moon Gate seat"):
+			var pid: String = str(player.entity_id)
+			player._try_interact()
+			_check(str(scope.world_of(pid)) == "moon" and not bool(hs.is_depleted(nid_g)),
+				"E at the Moon Gate enters the gate, not the ready node in reach (node stays ready)")
+			# Ride the moon's return gate home so the later legs run on main.
+			var mroot: Node3D = get_first_node_in_group("world_root_moon") as Node3D
+			var moon_globe: Node = mroot.get_parent() if mroot != null else null
+			var return_gate = moon_globe.get("_return_gate") if moon_globe != null else null
+			if return_gate != null:
+				return_gate.try_interact(player)
+				await process_frame
+				await process_frame
+			_check(str(scope.world_of(pid)) == "main", "the hero rides the return gate home after the gate leg")
+		for entry in parked_list:
+			var pn: Node3D = entry[0]
+			if is_instance_valid(pn):
+				pn.global_position = entry[1]
 
 
 ## LEG 6: the E dispatch picks up a real ground drop (Step 2 made the

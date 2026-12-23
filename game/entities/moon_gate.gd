@@ -205,6 +205,14 @@ func _transit(player) -> Dictionary:
 		return {"ok": false, "reason": "no_scope_path", "message": "The gate hums, but the way will not open here."}
 	var world = _target_data()
 	var pid := str(player.entity_id)
+	# REMEMBER HOME: leaving the main world stamps the seat the visitor
+	# stood on. The return gate names "main"; GlobeWorld.receive_visitor
+	# puts the body back on this spot (without it the return leg inherits
+	# the far world's coordinates and leaves the hero floating over the
+	# planet).
+	if target_world != "main" and scope.has_method("world_of") \
+			and str(scope.world_of(pid)) == "main" and player is Node3D:
+		(player as Node3D).set_meta("main_return_pos", (player as Node3D).global_position)
 	_ensure_home_root()
 	# S16.6 DEV FLIP: a DEV_ONLY world conjures its globe at transit
 	# time -- the moon exists because someone chose to go. The
@@ -346,9 +354,10 @@ func _world_of_origin():
 
 
 ## The moon globe's return gate stands on CONJURED ground: its
-## destination root is the main scene itself. Register the boot
-## scene's root in "world_root_main" when the holder is the live
-## playable world so _destination_root resolves from anywhere.
+## destination root is the main world root, which GlobeWorld registers
+## in "world_root_main" at boot (so its receive_visitor runs on the way
+## home). Fallback for a bare host scene without the globe: register the
+## current scene root so _destination_root still resolves.
 func _ensure_home_root() -> void:
 	var tree := get_tree()
 	if tree == null or tree.current_scene == null:
