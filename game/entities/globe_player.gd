@@ -2816,6 +2816,8 @@ func _try_interact() -> void:
 		return
 	if _activate_nearby_concord_stone():
 		return
+	if _activate_nearby_waystone():
+		return
 	# THE ACTION MENU for NPCs/gates in arm's reach (the walk-up-and-press
 	# loop beat): nearest-in-range resolve + centered menu, no cursor needed.
 	if _try_target_context_interact():
@@ -2998,6 +3000,26 @@ func _activate_nearby_concord_stone() -> bool:
 			"ConcordStone",
 			"concord:%s:%d" % [str(best.name), Time.get_ticks_msec()],
 			{"stone": str(best.name), "ok": bool(result.get("ok", false))}
+		)
+	return true
+
+
+## Nearest "waystones" group member within reach; the Haven Waystone reads
+## the Concord tally through SignService (read-only) and returns the same
+## {ok, message} contract as the door and the stone.
+func _activate_nearby_waystone() -> bool:
+	var best: Node3D = _nearest_in_group("waystones")
+	if best == null:
+		return false
+	var result: Dictionary = best.try_interact(self)
+	var notify := _notify_svc()
+	if notify != null:
+		notify.notify(
+			NotifKind.CUSTOM if bool(result.get("ok", false)) else NotifKind.SIGN_INSIGHT_RECORDED,
+			str(result.get("message", "")),
+			"Waystone",
+			"waystone:%s:%d" % [str(best.name), Time.get_ticks_msec()],
+			{"waystone": str(best.name), "ok": bool(result.get("ok", false))}
 		)
 	return true
 

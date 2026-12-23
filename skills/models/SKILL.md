@@ -80,10 +80,12 @@ var ds = (Engine.get_main_loop() as SceneTree).root.get_node_or_null("DataServic
 var model: ModelData = ds.get_model("waystone")
 var inst: Node = (load(model.asset_path) as PackedScene).instantiate()
 ```
-`game/entities/village_props.gd` `_waystone()` is the working example:
-radial-align the stand (`_align_radial`), scale by `model.scale`, add a small
-`OmniLight3D` halo, and `PropCollider.attach(stone)` via `call_deferred()`
-so the prop is solid.
+The working example is `game/entities/waystone.gd` (the factory `_waystone`
+in `village_props.gd` only sets name, position and radial basis): the entity
+resolves the record through DataService (`resolve_model`), instantiates
+`asset_path`, scales by `model.scale`, adds a small `OmniLight3D` halo, and
+calls `PropCollider.attach(self)` in `_ready()` so the prop is solid (box
+0.98 x 2.66 x 0.98). Interact wiring: `skills/props/SKILL.md`.
 
 Haven placement (2026-12-22): `CONCORD_BATCH` in `village_props.gd` holds
 `["waystone", "HavenWaystone", 180.0, 8.0]` (meter reach from the spawn

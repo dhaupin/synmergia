@@ -6,7 +6,8 @@ description: Art tooling for Synmergia: generate painted game images with the bu
 # Art tooling (Synmergia)
 
 Status: 2026-12-22. Full record: `labs/art-tooling.md`. Related skills:
-`skills/icons/`, `skills/images/`, `skills/models/`, `skills/skins/`.
+`skills/icons/`, `skills/images/`, `skills/models/`, `skills/skins/`,
+`skills/terrain/`, `skills/biome/`, `skills/props/`.
 Icon steps: `labs/prompts/icon_art_workflow.md`.
 
 ## 1. Image generation
@@ -110,13 +111,18 @@ godot --headless --path game --import
 - Gates: `sh scripts/godot_test_runner.sh probe_waystone_model
   test_data_naming_lint test_model_lod -j 1` and
   `sh scripts/godot_test_runner.sh --lint-sets`.
-- In-world spot: `game/entities/village_props.gd` `CONCORD_BATCH` entry
-  `["waystone", "HavenWaystone", 180.0, 8.0]` (8 m of arc from the Haven
-  spawn plaza); `_waystone()` resolves the record through DataService,
-  instantiates `asset_path`, aligns radial, adds a soft cyan `RuneHalo`, and
-  defers `PropCollider.attach(stone)`. `structure_seats()` reads the same
-  batch, so scatter clearance follows automatically. Tested by
-  `test_globe_concord_loop` and `test_structure_clearance`.
+- In-world spot (placed + wired 2026-12-22): `game/entities/village_props.gd`
+  `CONCORD_BATCH` entry `["waystone", "HavenWaystone", 180.0, 8.0]` (8 m of
+  arc from the Haven spawn plaza) is a thin factory for
+  `game/entities/waystone.gd`. The entity mounts the record through
+  DataService (`resolve_model`), scales by `model.scale`, adds `RuneHalo` and
+  calls `PropCollider.attach(self)` in `_ready()` (`PropBody` box
+  0.98 x 2.66 x 0.98). It joins `waystones` and on E reads the Concord tally
+  from SignService (read-only; group leg `_activate_nearby_waystone` in
+  globe_player). `structure_seats()` reads the same batch, so scatter
+  clearance follows automatically. Tested by `test_globe_concord_loop` (52
+  checks, 0 failed; live physics rays hit the PropBody at 0.25/1.3/2.4 m)
+  and `test_structure_clearance`. More: `skills/props/SKILL.md`.
 
 **Not wired / unused:** Blender 4.5.18 is at
 `~/.local/share/synmergia-tools/blender` (`~/.local/bin/blender`) but

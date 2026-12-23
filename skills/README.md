@@ -12,6 +12,9 @@ every chat and device sees it.
 | [`images/`](./images/SKILL.md) | Story stills, interiors, concept sheets, card art and key art |
 | [`icons/`](./icons/SKILL.md) | Icon pack: painted Gemini-style icons, white-ground cutout, manifest, gates |
 | [`skins/`](./skins/SKILL.md) | Terrain skin tiles and normals, HUD icon skins, palette law |
+| [`terrain/`](./terrain/SKILL.md) | Terrain look: clipmap pipeline, splat shader channels, tile/normal laws, quality levers, gates |
+| [`biome/`](./biome/SKILL.md) | Biomes: climate fields, biome ids and palette, densities, landmarks, underworld biome bands |
+| [`props/`](./props/SKILL.md) | Props: VillageProps batches, PropCollider bodies, Concord E-interact pattern, solidity receipts |
 
 ## Format
 

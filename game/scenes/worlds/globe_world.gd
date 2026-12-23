@@ -1169,7 +1169,7 @@ func _build_concord_loop() -> void:
 		Callable(clipmap, "walk_surface_h"))
 	var gl := _glog()
 	if gl:
-		gl.info("GlobeWorld: the Concord loop is live (Ancient Door + Concord Stone on the spawn plaza)")
+		gl.info("GlobeWorld: the Concord loop is live (Ancient Door + Concord Stone + Haven Waystone on the spawn plaza)")
 
 
 ## THE BLESSED MARKS (planar-retirement Step 1): the shard's chosen

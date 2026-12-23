@@ -18,6 +18,43 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-22i -- terrain normal drift fixed, waystone solid + interact, terrain/biome/props skills (T073-SYN-3E35F)
+
+1. **TERRAIN SKIN DRIFT FIXED.** `scripts/gen_terrain_skins.py --check`
+   failed on all seven `_n.png` because T061 (`d421f8f6`) re-encoded the
+   shipped normals from RGBA to opaque RGB (alpha unused, -381 KB pck) and
+   never updated the generator, which still wrote RGBA. Added `write_png_rgb`
+   (bpp 3, same adaptive filter picker as `gen_icons.write_png`, IHDR colour
+   type 2) and `encode_normal` now emits RGB; regenerated the 7 normals and
+   compared decoded pixels against HEAD: identical for all 7, colour type 2.
+   `--check` -> "terrain skins match the generator" (exit 0). PNG bytes differ
+   from the Pillow re-encode (+67 KB net, still 314 KB below RGBA). Gates:
+   `test_terrain_splat_skin`, `probe_biome_skin`, `test_export_texture_quality`
+   all pass.
+2. **WAYSTONE SOLID + INTERACT.** New `game/entities/waystone.gd` (thin
+   factory in `village_props.gd`): mounts ModelData `waystone` through
+   DataService, `RuneHalo` (steady 1.05 when the code is whole, else
+   0.6 + 0.15 sin), `PropCollider.attach(self)` in `_ready()` -> `PropBody`
+   box 0.98 x 2.66 x 0.98 m, solid layer, mask 0, `climbable`; group
+   `waystones`. E reads the live Concord tally from SignService (read-only:
+   `code_whole` / `shared` / `waiting`), prompt `[E] Read the waystone`;
+   `globe_player._try_interact` gains `_activate_nearby_waystone()` (4 m)
+   after the Concord Stone leg. `test_globe_concord_loop` now 52 checks, 0
+   failed: collider box, live physics-space rays at 0.25/1.3/2.4 m hit the
+   PropBody 0.49 m off the axis, a ray at 3.2 m clears above the finial, the
+   `code_whole` read, and the body leg answers within reach.
+3. **NEW SKILLS.** `skills/terrain/SKILL.md` (clipmap pipeline, splat
+   channels, tile/normal laws, quality levers, gates), `skills/biome/SKILL.md`
+   (17 climate bands, data palette/densities, skin rules, reachability,
+   landmarks, BiomeBand), `skills/props/SKILL.md` (batches, PropCollider,
+   Concord E-interact pattern, solidity receipts). `skills/README.md` indexes
+   them; `skills/skins/SKILL.md` now records the RGB normal law (stale drift
+   note removed); `skills/art-tooling/SKILL.md` and `skills/models/SKILL.md`
+   updated to the entity-based waystone.
+4. **DOCS.** `labs/art-tooling.md` (placement + interact + 52-check receipt),
+   saved account skill `art-tooling` re-saved with the same record,
+   changelog `T073-SYN-3E35F-terrain-normals-waystone-interact.md`.
+
 ## 2026-12-22h -- waystone placed in Haven, repo skills folder, live web frame (T073-SYN-3E35F)
 
 1. **REPO SKILLS.** New `skills/` at repo root: `README.md` (format + how to
