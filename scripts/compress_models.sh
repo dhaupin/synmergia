@@ -7,6 +7,14 @@
 #   --compress false            lossless weld/prune/dedup (no required ext)
 #   --texture-compress webp     EXT_texture_webp (Godot imports it: .ctex
 #                               from a .webp source, measured on a real GLB)
+#   --palette false             keep the authored material names. The default
+#                               palette pass merges materials into a
+#                               PaletteMaterialNNN atlas and bakes vertex
+#                               colours into a texture; the game reads the
+#                               authored names (BodyFinish.is_dress_cloth,
+#                               the model probes), so it broke NPC dress and
+#                               every *_model probe. On the elder it was also
+#                               larger (81.0 KB vs 75.5 KB).
 # Measured: player 797.96 -> 161.03 KB (5.0x); blacksmith 264.42 -> 65.04 KB.
 #
 # Usage:
@@ -41,12 +49,12 @@ compress_one() {
 	base="${file%.glb}"
 	lossless="${base}.lossless.glb"
 	webp="${base}.webp.glb"
-	$CLI optimize "$file" "$lossless" --compress false >/dev/null 2>&1 || true
+	$CLI optimize "$file" "$lossless" --compress false --palette false >/dev/null 2>&1 || true
 	if [ -f "$lossless" ]; then
 		s=$(wc -c < "$lossless")
 		if [ "$s" -lt "$best_size" ]; then best="$lossless"; best_size="$s"; fi
 	fi
-	$CLI optimize "$file" "$webp" --compress false --texture-compress webp >/dev/null 2>&1 || true
+	$CLI optimize "$file" "$webp" --compress false --texture-compress webp --palette false >/dev/null 2>&1 || true
 	if [ -f "$webp" ]; then
 		s=$(wc -c < "$webp")
 		if [ "$s" -lt "$best_size" ]; then best="$webp"; best_size="$s"; fi

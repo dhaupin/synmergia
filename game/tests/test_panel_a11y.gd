@@ -435,6 +435,16 @@ func _test_hud_live_names() -> void:
 		await process_frame
 
 
+## Achievement rows only: the list also carries a ScrollTail spacer so the last
+## card clears the scroll edge, and that spacer is not a row the score counts.
+func _ach_row_count(list: Node) -> int:
+	var n := 0
+	for child in list.get_children():
+		if String(child.name).begins_with("Row_"):
+			n += 1
+	return n
+
+
 func _is_panel_script(path: String) -> bool:
 	var text := FileAccess.get_file_as_string(path)
 	return text.contains('extends "res://ui/components/ui_panel.gd"') or text.contains("extends UIPanel")
@@ -555,10 +565,10 @@ func _test_achievement_filter() -> void:
 	_check(stats != null and list != null, "the stats line and the list exist")
 	if stats != null and list != null:
 		var all_text := stats.text
-		var all_rows: int = list.get_child_count()
+		var all_rows: int = _ach_row_count(list)
 		panel._on_category_selected(int(AchievementData.Category.COMBAT))
 		await process_frame
-		var combat_rows: int = list.get_child_count()
+		var combat_rows: int = _ach_row_count(list)
 		_check(combat_rows > 0 and combat_rows < all_rows,
 			"the Combat tab narrows the list", "%d of %d" % [combat_rows, all_rows])
 		_check(stats.text.begins_with(all_text),
@@ -568,7 +578,7 @@ func _test_achievement_filter() -> void:
 			"the score line says how many rows the filter is showing", stats.text)
 		panel._on_category_selected(-1)
 		await process_frame
-		_check(list.get_child_count() == all_rows, "the All tab restores the full list")
+		_check(_ach_row_count(list) == all_rows, "the All tab restores the full list")
 		_check(stats.text == all_text, "and the score line drops the (showing N) note")
 	panel.queue_free()
 	await process_frame

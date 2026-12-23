@@ -554,10 +554,7 @@ func _derive_job_arrays(kind: String, level: int) -> Array:
 			if upper_was_center:
 				for ci in range(SEG):
 					var cj: int = (ci + 1) % SEG
-					if _in_detail_core(c_v, lower[ci], lower[cj]):
-						continue
-					_tri(st, c_v, lower[ci], lower[cj])
-					_add_water(stw, c_v, lower[ci], lower[cj])
+					_emit_base_tri(st, stw, c_v, lower[ci], lower[cj])
 			else:
 				_emit_cap_quad(st, stw, upper, lower)
 			upper = lower
@@ -1311,10 +1308,7 @@ func _step_cap(job: Dictionary, done: Array, deadline: int) -> void:
 			var c_v: Dictionary = upper[0]
 			while qci < SEG:
 				var cj: int = (qci + 1) % SEG
-				if not _in_detail_core(c_v, lower[qci], lower[cj]):
-					_tri(st, c_v, lower[qci], lower[cj])
-					if _add_water(stw, c_v, lower[qci], lower[cj]):
-						wtris += 1
+				wtris += _emit_base_tri(st, stw, c_v, lower[qci], lower[cj])
 				qci += 1
 				if qci < SEG and Time.get_ticks_msec() >= deadline:
 					job["qci"] = qci
@@ -1323,14 +1317,8 @@ func _step_cap(job: Dictionary, done: Array, deadline: int) -> void:
 		else:
 			while qci < SEG:
 				var cj2: int = (qci + 1) % SEG
-				if not _in_detail_core(upper[qci], upper[cj2], lower[cj2]):
-					_tri(st, upper[qci], upper[cj2], lower[cj2])
-					if _add_water(stw, upper[qci], upper[cj2], lower[cj2]):
-						wtris += 1
-				if not _in_detail_core(upper[qci], lower[cj2], lower[qci]):
-					_tri(st, upper[qci], lower[cj2], lower[qci])
-					if _add_water(stw, upper[qci], lower[cj2], lower[qci]):
-						wtris += 1
+				wtris += _emit_base_tri(st, stw, upper[qci], upper[cj2], lower[cj2])
+				wtris += _emit_base_tri(st, stw, upper[qci], lower[cj2], lower[qci])
 				qci += 1
 				if qci < SEG and Time.get_ticks_msec() >= deadline:
 					job["qci"] = qci
@@ -1357,12 +1345,8 @@ func _cap_row_radius(k: int) -> float:
 func _emit_cap_quad(st: SurfaceTool, stw: SurfaceTool, upper: Array, lower: Array) -> void:
 	for ci in range(SEG):
 		var cj: int = (ci + 1) % SEG
-		if not _in_detail_core(upper[ci], upper[cj], lower[cj]):
-			_tri(st, upper[ci], upper[cj], lower[cj])
-			_add_water(stw, upper[ci], upper[cj], lower[cj])
-		if not _in_detail_core(upper[ci], lower[cj], lower[ci]):
-			_tri(st, upper[ci], lower[cj], lower[ci])
-			_add_water(stw, upper[ci], lower[cj], lower[ci])
+		_emit_base_tri(st, stw, upper[ci], upper[cj], lower[cj])
+		_emit_base_tri(st, stw, upper[ci], lower[cj], lower[ci])
 
 
 ## A ring: build each grid row, then emit the quads joining it to the row
@@ -1462,10 +1446,8 @@ func _emit_quad(st: SurfaceTool, upper: Array, lower: Array, ci: int) -> void:
 	var b: Dictionary = upper[cj]
 	var c: Dictionary = lower[cj]
 	var d: Dictionary = lower[ci]
-	if not _in_detail_core(a, b, c):
-		_tri(st, a, b, c)
-	if not _in_detail_core(a, c, d):
-		_tri(st, a, c, d)
+	_emit_base_tri(st, null, a, b, c)
+	_emit_base_tri(st, null, a, c, d)
 
 
 ## Emit ONE ground triangle. The corners may be given in any order: the
@@ -1493,6 +1475,142 @@ func _commit_ring(level: int, st: SurfaceTool, stw: SurfaceTool, done: Array) ->
 
 ## -- detail patch (the cove shelf LOD) ---------------------------------
 
+## -- base clipping against the near patch's covered square -------------------
+##
+## The near patch draws the analytic ground over its whole covered square
+## (core + conform margin) and its margin blends toward the coarse base rows
+## outside it. The base rows cannot be hidden under that blend: on a steep
+## hill the coarse cap triangles stand up to 1.3 m ABOVE the blending margin
+## at LOW tier and poke through as flat slivers (the pinned 0.13 wedges on
+## the far hillside). So base ground triangles are CLIPPED to the outside of
+## the near square: the part inside is never drawn, the part outside is kept
+## (no hole), and the patch's DETAIL_CONFORM_LIFT lip hides the join.
+## Authored detail anchors keep the corner cut law in `_in_detail_core`.
+func _near_cut_rect() -> Dictionary:
+	if _near_index < 0 or _near_index >= _detail.size():
+		return {}
+	var a: Dictionary = _detail[_near_index]
+	if not bool(a.get("exact", false)):
+		return {}
+	var pad: float = float(a.get("cut_pad", 0.0))
+	return {
+		"a": a, "x0": -float(a["half_x"]) - pad, "x1": float(a["half_x"]) + pad,
+		"z0": float(a["z_lo"]) - pad, "z1": float(a["z_hi"]) + pad,
+	}
+
+
+func _near_xz(rect: Dictionary, v: Dictionary) -> Vector2:
+	var a: Dictionary = rect["a"]
+	var delta: Vector3 = ((v["d"] as Vector3) - (a["dir"] as Vector3)) * radius
+	return Vector2(delta.dot(a["east"]), delta.dot(a["north"]))
+
+
+## One clipped edge vertex: every per-vertex channel interpolates linearly so
+## the clipped piece is the same surface the base triangle drew.
+func _lerp_vert(p: Dictionary, q: Dictionary, t: float) -> Dictionary:
+	var d: Vector3 = ((p["d"] as Vector3).lerp(q["d"] as Vector3, t)).normalized()
+	var gh: float = lerpf(float(p["gh"]), float(q["gh"]), t)
+	var out: Dictionary = p.duplicate()
+	out["d"] = d
+	out["gh"] = gh
+	out["p"] = d * (radius + draw_lift + gh)
+	out["splat"] = (p["splat"] as Color).lerp(q["splat"] as Color, t)
+	out["aux"] = (p["aux"] as Vector2).lerp(q["aux"] as Vector2, t)
+	out["splat2"] = (p.get("splat2", Vector2.ZERO) as Vector2).lerp(q.get("splat2", Vector2.ZERO) as Vector2, t)
+	out["tint"] = (p.get("tint", Color(1.0, 1.0, 1.0, 0.0)) as Color).lerp(q.get("tint", Color(1.0, 1.0, 1.0, 0.0)) as Color, t)
+	if p.has("ws") or q.has("ws"):
+		out["ws"] = lerpf(float(p.get("ws", -1.0e9)), float(q.get("ws", -1.0e9)), t)
+	return out
+
+
+## Sutherland-Hodgman against one rect half-plane (axis 0 = x, 1 = z).
+func _clip_poly_axis(rect: Dictionary, poly: Array, axis: int, bound: float, keep_ge: bool) -> Array:
+	var out: Array = []
+	var n: int = poly.size()
+	if n == 0:
+		return out
+	for i in range(n):
+		var p: Dictionary = poly[i]
+		var q: Dictionary = poly[(i + 1) % n]
+		var cp: float = _near_xz(rect, p)[axis]
+		var cq: float = _near_xz(rect, q)[axis]
+		var pin: bool = cp >= bound if keep_ge else cp <= bound
+		var qin: bool = cq >= bound if keep_ge else cq <= bound
+		if pin:
+			out.append(p)
+		if pin != qin:
+			out.append(_lerp_vert(p, q, clampf((bound - cp) / (cq - cp), 0.0, 1.0)))
+	return out
+
+
+func _fan_polys(polys: Array) -> Array:
+	var tris: Array = []
+	for poly in polys:
+		for i in range(1, poly.size() - 1):
+			tris.append([poly[0], poly[i], poly[i + 1]])
+	return tris
+
+
+## The base triangle MINUS the near patch's covered square (as triangles).
+## The outside is partitioned into four disjoint pieces (left, right, below,
+## above the rect) so no piece is drawn twice; the inside part is dropped.
+func _clip_out_near(p: Dictionary, q: Dictionary, r: Dictionary) -> Array:
+	var rect: Dictionary = _near_cut_rect()
+	if rect.is_empty():
+		return [[p, q, r]]
+	var p0: Vector2 = _near_xz(rect, p)
+	var p1: Vector2 = _near_xz(rect, q)
+	var p2: Vector2 = _near_xz(rect, r)
+	var lo := Vector2(minf(p0.x, minf(p1.x, p2.x)), minf(p0.y, minf(p1.y, p2.y)))
+	var hi := Vector2(maxf(p0.x, maxf(p1.x, p2.x)), maxf(p0.y, maxf(p1.y, p2.y)))
+	var x0: float = float(rect["x0"])
+	var x1: float = float(rect["x1"])
+	var z0: float = float(rect["z0"])
+	var z1: float = float(rect["z1"])
+	if hi.x <= x0 or lo.x >= x1 or hi.y <= z0 or lo.y >= z1:
+		return [[p, q, r]]
+	if lo.x >= x0 and hi.x <= x1 and lo.y >= z0 and hi.y <= z1:
+		return []
+	var polys: Array = []
+	var rest: Array = [p, q, r]
+	var piece: Array = _clip_poly_axis(rect, rest, 0, x0, false)
+	if piece.size() >= 3:
+		polys.append(piece)
+	rest = _clip_poly_axis(rect, rest, 0, x0, true)
+	if rest.size() < 3:
+		return _fan_polys(polys)
+	piece = _clip_poly_axis(rect, rest, 0, x1, true)
+	if piece.size() >= 3:
+		polys.append(piece)
+	rest = _clip_poly_axis(rect, rest, 0, x1, false)
+	if rest.size() < 3:
+		return _fan_polys(polys)
+	piece = _clip_poly_axis(rect, rest, 1, z0, false)
+	if piece.size() >= 3:
+		polys.append(piece)
+	rest = _clip_poly_axis(rect, rest, 1, z0, true)
+	if rest.size() < 3:
+		return _fan_polys(polys)
+	piece = _clip_poly_axis(rect, rest, 1, z1, true)
+	if piece.size() >= 3:
+		polys.append(piece)
+	return _fan_polys(polys)
+
+
+## Emit ONE base ground triangle (plus its standing-water piece when `stw`
+## is given): clipped to the outside of the near patch square, then still
+## cut by any authored detail core. Returns the water triangles added.
+func _emit_base_tri(st: SurfaceTool, stw: SurfaceTool, p: Dictionary, q: Dictionary, r: Dictionary) -> int:
+	var wtris: int = 0
+	for t in _clip_out_near(p, q, r):
+		if _in_detail_core(t[0], t[1], t[2]):
+			continue
+		_tri(st, t[0], t[1], t[2])
+		if stw != null and _add_water(stw, t[0], t[1], t[2]):
+			wtris += 1
+	return wtris
+
+
 ## True when ALL THREE corners of the triangle fall inside a detail core
 ## rectangle (in the anchor's tangent metres). Base ring/cap triangles are
 ## cut there: the patch draws the law instead, and its conforming margin
@@ -1502,6 +1620,8 @@ func _commit_ring(level: int, st: SurfaceTool, stw: SurfaceTool, done: Array) ->
 ## sky showed through in blue slivers 72..100 m from the player). A triangle
 ## that straddles the edge is NOT cut; it stays drawn, and the margin (lifted
 ## DETAIL_CONFORM_LIFT above the same base sample) hides the part under it.
+## The automatic near patch does not rely on that hide: its base triangles
+## are clipped instead (see `_clip_out_near`).
 func _in_detail_core(p: Dictionary, q: Dictionary, r: Dictionary) -> bool:
 	if _detail.is_empty():
 		return false

@@ -3,10 +3,13 @@
 ## across the PropLayer's built chunks: species-variant trunks, bare
 ## snag canopies, vines, scree, mushrooms, and mycelium patches.
 ##
-## This is a CENSUS diagnostic (no assertions): it prints the counts.
-## The clipmap's PropLayer is the sole flora path now (chunks named
-## "PropChunk_%d" carrying Tree/Rock/Boulder/Scree/Mushroom/Mycelium/...
-## nodes).
+## This is a CENSUS diagnostic with its own invariants: it prints the counts
+## and fails when the world it read has no trunks or a family contradicts
+## itself.
+## The clipmap's PropLayer is the sole flora path now. Trees and details are
+## BATCHED (one MultiMesh per family per chunk), so the census counts
+## instances in the batch nodes, not per-plant nodes. Scree collars ride the
+## rock batch (see _scree_for) and are not a separate node family.
 ## Run headless:  godot --headless --path game --script res://tests/probe_biodiversity_v7.gd
 extends SceneTree
 
@@ -37,10 +40,13 @@ func _init() -> void:
 	call_deferred("_run")
 
 
-func _strip_digits(n: String) -> String:
-	while n.length() > 1 and (n[n.length() - 1].to_lower() in "0123456789"):
-		n = n.substr(0, n.length() - 1)
-	return n
+func _mm_count(prop: Node, prefix: String) -> int:
+	if not (prop is MultiMeshInstance3D):
+		return 0
+	if not String(prop.name).begins_with(prefix):
+		return 0
+	var mm: MultiMesh = (prop as MultiMeshInstance3D).multimesh
+	return mm.instance_count if mm != null else 0
 
 
 func _run() -> void:
@@ -59,15 +65,16 @@ func _run() -> void:
 		waited += 1
 	var pl = clipmap.prop_layer()
 	var n_chunks := 0
-	var trees := 0
-	var species_variants := 0
-	var bare_snags := 0
-	var vines := 0
-	var scree := 0
+	var near_trees := 0
+	var far_trees := 0
+	var near_canopies := 0
+	var far_canopy_lobes := 0
+	var near_vines := 0
+	var tree_bodies := 0
 	var mushrooms := 0
 	var mycelium := 0
-	var chunks_scree := {}
 	var chunks_mushroom := {}
+	var chunks_mycelium := {}
 	if pl != null:
 		for k in pl._built.keys():
 			var chunk = pl._built.get(k)
@@ -75,53 +82,49 @@ func _run() -> void:
 				continue
 			n_chunks += 1
 			for prop in chunk.get_children():
-				var base := _strip_digits(String(prop.name))
-				if base == "Tree":
-					trees += 1
-					var has_canopy := false
-					for child in prop.get_children():
-						if child is MeshInstance3D and child.mesh is SphereMesh:
-							has_canopy = true
-					if not has_canopy:
-						bare_snags += 1
-					else:
-						for child in prop.get_children():
-							if child is MeshInstance3D and child.mesh is SphereMesh:
-								var sm: SphereMesh = child.mesh
-								if not is_equal_approx(sm.height, sm.radius * 1.8):
-									species_variants += 1
-					for child in prop.get_children():
-						# A vine hang is a THIN tapered cylinder (top_radius
-						# ~0.035); the trunk is a fat one (~0.14). Height alone
-						# cannot tell them apart (hang_len 1.3-2.1).
-						if child is MeshInstance3D and child.mesh is CylinderMesh \
-								and child.mesh.top_radius < 0.1:
-							vines += 1
-				elif base == "Scree":
-					scree += 1
-					chunks_scree[k] = true
-				elif base == "Mushroom":
-					mushrooms += 1
+				var pname := String(prop.name)
+				if pname.begins_with("TreeBody"):
+					tree_bodies += 1
+					continue
+				if not (prop is MultiMeshInstance3D):
+					continue
+				if pname.begins_with("NearTrunks"):
+					near_trees += _mm_count(prop, "NearTrunks")
+				elif pname.begins_with("FarTrunks"):
+					far_trees += _mm_count(prop, "FarTrunks")
+				elif pname.begins_with("NearCanopies"):
+					near_canopies += _mm_count(prop, "NearCanopies")
+				elif pname.begins_with("FarCanopies"):
+					far_canopy_lobes += _mm_count(prop, "FarCanopies")
+				elif pname.begins_with("NearVines"):
+					near_vines += _mm_count(prop, "NearVines")
+				elif pname == "Mushroom":
+					mushrooms += _mm_count(prop, "Mushroom")
 					chunks_mushroom[k] = true
-				elif base == "Mycelium":
-					mycelium += 1
+				elif pname == "Mycelium":
+					mycelium += _mm_count(prop, "Mycelium")
+					chunks_mycelium[k] = true
+	var trees := near_trees + far_trees
 	print("BIO_CENSUS_v7:")
 	print("  live_chunks=", n_chunks)
-	print("  trees_nodes=", trees)
-	print("  species_variant_canopies=", species_variants)
-	print("  bare_snags=", bare_snags)
-	print("  vines=", vines)
-	print("  scree_rubble=", scree, " chunks_with=", chunks_scree.size())
+	print("  trees_batched=", trees, " (near=", near_trees, " far=", far_trees, ")")
+	print("  tree_bodies_near=", tree_bodies)
+	print("  near_canopies=", near_canopies, " near_bare=", maxi(near_trees - near_canopies, 0))
+	print("  far_canopy_lobes=", far_canopy_lobes)
+	print("  near_vines=", near_vines)
 	print("  mushrooms=", mushrooms, " chunks_with=", chunks_mushroom.size())
-	print("  mycelium_patches=", mycelium)
-	# The census's own laws: it read a world (not an empty one), every trunk is
-	# either bare or canopied, and any counted family really landed in a chunk.
+	print("  mycelium_patches=", mycelium, " chunks_with=", chunks_mycelium.size())
+	# The census's own laws: it read a world (not an empty one), every near
+	# trunk is a solid body and carries at most one canopy, and any counted
+	# family really landed in a chunk.
 	_check("the census read a world with built chunks", n_chunks > 0, "live_chunks=%d" % n_chunks)
-	_check("the world carries trunks", trees > 0, "trees=%d" % trees)
-	_check("a trunk is bare or canopied, never both", species_variants + bare_snags <= trees,
-		"variants=%d snags=%d trees=%d" % [species_variants, bare_snags, trees])
-	_check("scree only counts chunks that hold it", scree == 0 or chunks_scree.size() > 0,
-		"scree=%d chunks=%d" % [scree, chunks_scree.size()])
+	_check("the world carries trunks", trees > 0, "near=%d far=%d" % [near_trees, far_trees])
+	_check("every near trunk has a collider body", near_trees > 0 and tree_bodies == near_trees,
+		"bodies=%d near_trunks=%d" % [tree_bodies, near_trees])
+	_check("a near trunk is bare or canopied, never both", near_canopies <= near_trees,
+		"canopies=%d near_trunks=%d" % [near_canopies, near_trees])
 	_check("mushrooms only count chunks that hold them", mushrooms == 0 or chunks_mushroom.size() > 0,
 		"mushrooms=%d chunks=%d" % [mushrooms, chunks_mushroom.size()])
+	_check("mycelium only counts chunks that hold it", mycelium == 0 or chunks_mycelium.size() > 0,
+		"mycelium=%d chunks=%d" % [mycelium, chunks_mycelium.size()])
 	Receipts.finish(_passes, _fails, "probe_biodiversity_v7")

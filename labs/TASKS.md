@@ -12557,3 +12557,41 @@ base `cairn`), commit `c0448a21`.
    only).
 
 Report: [`labs/reports/T079-SYN-97J92_WEB_STREAM_RESTORE_LOW_SUN_TEAL.md`](./reports/T079-SYN-97J92_WEB_STREAM_RESTORE_LOW_SUN_TEAL.md).
+
+## 2026-12-23 -- T080-SYN-RRWC6: green PR #358 CI, pinned 0.13 wedge fix (mesh clip), live frames, cleanup (PR #358 on cairn)
+
+Task key: T080-SYN-RRWC6. Branch `freebuff/c3e5782064b794bec2c2f60a` (PR #358,
+base `cairn`), on top of `3144a50d`.
+
+1. **`gh` absent**: no `gh` binary or token on the runner; the public GitHub
+   REST API (read-only) was used to read the check-run annotations.
+2. **Red PR CI (14 tests)**: 13 failures came from `92b82b15` re-packing GLBs
+   with gltf-transform's default palette merge (re-packed 67 GLBs from
+   `92b82b15^` with `--palette false`, 52 palette textures removed,
+   `compress_models.sh` fixed, small probe/test fixes). `test_dungeon_seat`
+   flaked because room `instance_2` auto-starts the `boss_gauntlet` horde and
+   its wretches bump the hero; `HordeEventService.auto_trigger_enabled` added,
+   the test turns it off around the measured legs.
+3. **Pinned 0.13 teal wedges**: not lighting (a radial-normal debug pack kept
+   them). Headless hill-seat probe (LOW): coarse base cap poked through the
+   near patch margin in 652 of 1716 samples, up to 1.318 m. Fix: base ring/cap
+   ground triangles clipped to the outside of the near patch square
+   (`_clip_out_near`, `_emit_base_tri`); probe after: 0 pokes;
+   `test_clipmap_near_cover` N3 gate added. `u_far_light` experiment reverted.
+4. **Live frames** (fresh packs, hash updated per build, then restored):
+   pin 0.13 low sun and pin 0.30 near noon show no teal wedges/polygons and
+   the hills still read. Sun table corrected: 0.13 = 18.8 deg, 0.30 = 80 deg.
+5. **Checks**: `probe_biodiversity_v7 probe_data_boot probe_elder_model
+   probe_ferryman_model probe_guard_model probe_herbalist_model
+   probe_merchant_model` 7 passed; `probe_tidewright_model probe_trainer_model
+   probe_underworld probe_warden_model test_dungeon_seat test_npc_dress_aaa
+   test_panel_a11y test_terrain_splat_skin test_clipmap_near_cover
+   test_export_texture_quality test_model_stream test_audio_stream
+   test_worn_trails` 13 passed; `probe_clipmap test_clipmap_global_lattice`
+   2 passed; 0 failed.
+6. **Cleanup**: `game/.godot`, `builds/`, `web/game.pck`, `web/game.wasm`,
+   `~/.npm`, `artifacts/art_work/`, scratch scripts and logs removed; sizes
+   game 81 MB, artifacts 12 MB, web 492 KB, ~/.local 273 MB; sky pin back to
+   -1.0; `web/game.pck.hash` untouched (`775a01...`).
+
+Report: [`labs/reports/T080-SYN-RRWC6_CI_GREEN_WEDGE_CLIP_WORKSPACE.md`](./reports/T080-SYN-RRWC6_CI_GREEN_WEDGE_CLIP_WORKSPACE.md).
