@@ -132,6 +132,7 @@ func _ready() -> void:
 	# panel per concept; these two are the always-on gameplay furniture.
 	_install_self_frame()
 	_install_skill_bar()
+	_install_interact_prompt()
 	_apply_display_settings()
 	var pc := get_node_or_null("/root/PlayerConfig")
 	if pc != null and pc.has_signal("setting_changed") \
@@ -164,6 +165,7 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	_sync_hotbar_yield()
+	_sync_interact_prompt()
 
 
 ## True while a dismissible surface (MenuManager panel, interaction modal,
@@ -316,6 +318,10 @@ func _place(node: Control, rect: Rect2) -> void:
 ## applied at ready and again from the setting_changed handler, so a fresh boot
 ## and a live toggle take the same path and neither can drift.
 const FPS_COUNTER_NAME: String = "FpsCounter"
+## The E-prompt label (bottom centre, above the action bar): the nearest
+## Concord prop's own words, e.g. "[E] Read the waystone". The globe body
+## answers (nearest_interact_prompt); empty text hides the label.
+const INTERACT_PROMPT_NAME: String = "InteractPrompt"
 ## About 4 Hz. A frame-rate readout rewritten every frame costs more than it
 ## reports, and a number that changes sixty times a second cannot be read.
 const FPS_REFRESH_SEC: float = 0.25
@@ -333,6 +339,7 @@ const HEALTH_BAR_NODES: Array = ["HPBar", "HPLabel"]
 
 var _fps_counter: Label = null
 var _fps_timer: Timer = null
+var _interact_prompt: Label = null
 var _show_health_bars: bool = true
 
 
@@ -407,6 +414,66 @@ func _ensure_fps_counter() -> Label:
 	add_child(label)
 	_fps_counter = label
 	return label
+
+
+## The interact prompt: one Label, bottom centre above the bottom HUD stack
+## (HudLayout.interact_prompt_rect). The entities own the words; the globe
+## body picks the nearest one in reach (nearest_interact_prompt); this HUD
+## read only shows, places and hides it.
+func _install_interact_prompt() -> void:
+	if _interact_prompt != null and is_instance_valid(_interact_prompt):
+		return
+	var label := Label.new()
+	label.name = INTERACT_PROMPT_NAME
+	label.visible = false
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.size = Vector2(HudLayout.PROMPT_W, HudLayout.PROMPT_H)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
+	label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
+	# The palette's label shadow: this prompt draws over the 3D world.
+	label.add_theme_color_override("font_outline_color", UIStyles.COLORS.shadow)
+	label.add_theme_constant_override("outline_size", 5)
+	UIStyles.apply_accessibility(label, "Interact prompt", "Press E to use the nearby prop", Control.FOCUS_NONE)
+	add_child(label)
+	_interact_prompt = label
+
+
+func _sync_interact_prompt() -> void:
+	if _interact_prompt == null or not is_instance_valid(_interact_prompt):
+		return
+	var hero: Node = _live_hero()
+	var text: String = ""
+	if hero != null and hero.has_method("nearest_interact_prompt"):
+		text = str(hero.call("nearest_interact_prompt")).strip_edges()
+	if _interact_prompt.text != text:
+		_interact_prompt.text = text
+		_interact_prompt.visible = text != ""
+	if _interact_prompt.visible:
+		_place_interact_prompt()
+
+
+## Bottom stack: the prompt clears the hotbar and, when a horde wave is
+## showing, the horde bar above it. Both are laid out in logical px.
+func _place_interact_prompt() -> void:
+	var vp := get_viewport()
+	if vp == null or not is_inside_tree():
+		return
+	var size := vp.get_visible_rect().size
+	if size.x < 1.0 or size.y < 1.0:
+		return
+	var floor_top: float = size.y
+	for n in [_find("SkillBar"), _find("HordeBar")]:
+		var c: Control = n as Control
+		if c == null or not c.visible:
+			continue
+		var rect: Rect2 = c.get_global_rect()
+		if rect.size.y > 0.01:
+			floor_top = minf(floor_top, rect.position.y)
+	var solved: Rect2 = HudLayout.interact_prompt_rect(size, floor_top)
+	if not is_equal_approx(_interact_prompt.position.y, solved.position.y):
+		_interact_prompt.position = solved.position
 
 
 func _ensure_fps_timer() -> Timer:

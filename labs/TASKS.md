@@ -18,6 +18,62 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-22j -- web terrain tiles fetch, HUD interact prompt, live frames, LOW-tier meadow drift (T073-SYN-3E35F)
+
+1. **WEB TERRAIN TILES FIXED.** The live web ground drew as a pale flat
+   sheet: the clipmap's tile fetch used a relative URL
+   (`/game/terrain?tile=...`) and an `HTTPRequest` on web has no base URL
+   (rc=31); the 20 s timeout also raised `RESULT_TIMEOUT` (13) on the slow
+   preview browser. `globe_clipmap.gd` adds `terrain_tile_url(tile, origin)`
+   + `_web_origin()` (`window.location.origin` via JavaScriptBridge on web)
+   and `_fetch_terrain_tile` sets `timeout = 0.0`. All 15 tiles now arrive
+   on web (server log). `test_terrain_tile_stream` pins the URL law.
+2. **HUD INTERACT PROMPT.** Never existed on screen. `globe_player`
+   `nearest_interact_prompt()` (loops `ancient_doors`, `concord_stones`,
+   `waystones`; 4 m; returns `get_interaction_prompt()`); `hud_layer.gd`
+   installs an `InteractPrompt` label (`_install_interact_prompt`,
+   `_sync_interact_prompt`, `_place_interact_prompt`) placed by
+   `hud_layout.interact_prompt_rect(viewport, floor_top)` just above the
+   lowest visible bar -- the first bottom-anchored try landed under the
+   hotbar in portrait. `test_hud_layout` adds 3 rect checks,
+   `test_globe_concord_loop` checks prompt in/out near/far, a11y row
+   `ui:GlobeWorld/HudLayer/InteractPrompt`.
+3. **LIVE CAPTURE.** Night-rig web frames (`artifacts/art_work/frames/`,
+   untracked): `waystone_prompt.png` = `[E] Read the waystone` above the
+   hotbar at Haven (hero 2.24 m plaza-side of the waystone, facing it);
+   `waystone_tally.png` = prompt + combat log "The waystone reads the tally:
+   0 of 4 glyphs known. The Wandering Grove waits for 3 more watchers."
+   (fresh `notification` event verified; the toast itself fades in 5 s and
+   was missed). Note: `go_to {zone: ...}` after a floating-origin rebase
+   lands the planet-frame point without `planet_center` (use
+   `go_to {at: ...}` in the running frame; not fixed).
+4. **GROUND READ + LOW-TIER DRIFT.** Noon frames at Haven: the lawn read as
+   one flat bright green (mean RGB 103/164/86, luma 118). The web preview
+   canvas is phone-sized (416x659) -> `QualityTier.auto_select` = LOW;
+   `_skin_material()` set `u_patch_tone = 0` on LOW although the 26 m patch
+   field is sampled on every tier (the meadow hue lean reads it), and
+   `u_meadow_lush` stayed at the 0.16 shader default. Change: LOW
+   `u_patch_tone` 0.10 (same as MEDIUM, no extra sample), `u_meadow_lush`
+   tier-bound LOW 0.40 / MEDIUM 0.32 / HIGH 0.24; crag strata still 0 on
+   LOW. `test_terrain_splat_skin` pins LOW (patch > 0, meadow >= 0.30, crag
+   0) and HIGH (patch/crag lifted, gentler lean). Live A/B at the same view,
+   sun and tiles (morning phase pinned 0.091-0.099, sky sample equal):
+   `before1..4.png` vs `morning1b/morning2b/morning3/morning4.png`: view 1
+   lawn luma std 14.9 -> 20.5, p5..p95 102..151 -> 66..153; views 2-4 macro
+   std +1..+6, luminance within 8. (A first "after" set `after1b..4b.png`
+   was taken at pinned noon 0.256 with a different sky/sun: not used for
+   the A/B. The noon pin was lost once when a reload ran in another preview
+   call; re-pin in the same call as the reload.)
+5. **GATES.** import exit 0; `gen_terrain_skins.py --check` and
+   `gen_terrain_detail.py --check` exit 0; `test_terrain_splat_skin`,
+   `probe_biome_skin`, `test_export_texture_quality`,
+   `test_terrain_tile_stream` pass; earlier `test_hud_layout`,
+   `test_ui_type_scale`, `test_ui_theme`, `test_ui_doors`,
+   `test_a11y_surface_rows`, `test_globe_concord_loop` pass.
+6. **DOCS.** `skills/terrain/SKILL.md` lever 3 (tier values, LOW rule), new
+   lever 7 (web tile streaming law), "See it in engine" sky-phase pin note;
+   changelog `T073-SYN-3E35F-web-tiles-prompt-meadow-drift.md`.
+
 ## 2026-12-22i -- terrain normal drift fixed, waystone solid + interact, terrain/biome/props skills (T073-SYN-3E35F)
 
 1. **TERRAIN SKIN DRIFT FIXED.** `scripts/gen_terrain_skins.py --check`

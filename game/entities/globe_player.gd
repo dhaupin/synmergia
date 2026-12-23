@@ -2795,6 +2795,19 @@ func _handle_ankh_action(kind: String, target_id: String) -> void:
 				"Ankh", "ankh_bind:%s:refused" % target_id, {"ankh_id": target_id})
 
 
+## The HUD's E-prompt for the nearest Concord prop within reach ("" when
+## none). Same order as _try_interact's prop legs; each entity owns its own
+## words ("[E] Read the waystone", "[E] Watch the sky", ...).
+func nearest_interact_prompt() -> String:
+	for group in ["ancient_doors", "concord_stones", "waystones"]:
+		var n: Node3D = _nearest_in_group(group)
+		if n != null and n.has_method("get_interaction_prompt"):
+			var text: String = str(n.call("get_interaction_prompt")).strip_edges()
+			if text != "":
+				return text
+	return ""
+
+
 ## Interact dispatch (E / gamepad A / touch ACT). The Concord loop's
 ## props are the globe's interactables today; other world interactables
 ## join this dispatch as they are ported (planar-retirement Steps 2-3).
