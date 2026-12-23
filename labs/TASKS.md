@@ -12595,3 +12595,37 @@ base `cairn`), on top of `3144a50d`.
    -1.0; `web/game.pck.hash` untouched (`775a01...`).
 
 Report: [`labs/reports/T080-SYN-RRWC6_CI_GREEN_WEDGE_CLIP_WORKSPACE.md`](./reports/T080-SYN-RRWC6_CI_GREEN_WEDGE_CLIP_WORKSPACE.md).
+
+## 2026-12-23 -- T081-SYN-H1KYX: PR #358 CI watch, red fixes (winding slivers, HUD poll race), held QA sky pin (PR #358 on cairn)
+
+Task key: T081-SYN-H1KYX. Branch `freebuff/c3e5782064b794bec2c2f60a` (PR #358,
+base `cairn`), on top of `248c70f8`.
+
+1. **`gh` absent**: no binary; the public GitHub REST API (read-only) was used
+   for check-runs, jobs and annotations (job logs answer 403).
+2. **CI for `248c70f8`**: 6 of 7 checks green (`plan`, `links`, Task Keys
+   `check` x2, `Validate & Export Web PCK`, `Cloudflare Pages`); `godot (g1)`
+   red: 785 passed, 2 failed -- `probe_terrain_planet`, `test_combat_hud_panel`.
+3. **`probe_terrain_planet`** (`28035 front / 4 back`): four micron-thin fan
+   slivers from `_fan_polys` at the cap passed `IcosahedralFaces.has_area`
+   (relative) but failed `front_facing` (absolute 1e-18). `_fan_polys` now
+   drops fan triangles with `n.length_squared() < 1e-18` or no real area.
+   Probe after: `28035 front / 0 back`, PASS.
+4. **`test_combat_hud_panel`**: intermittent (`the opened chip rows sit inside
+   the docked log`, log docked (10, 412) 340x172 while header/chips read the
+   full-height (10, 108) 340x340 slot). Cause: `HudIntegrator` polls
+   `PartyService` at 2 Hz and pushes its own rows over the rows this leg
+   injects; a tick before the check hides the column, the log un-docks and the
+   full layout returns. Forcing `_refresh_party_frames()` reproduced the exact
+   failure. Fix: the leg holds the integrator's party poll (`_party_frames =
+   null`, restored at the end). 134 passed, 0 failed; 8 of 8 repeated runs pass.
+5. **QA sky pin**: `SignService._sky_pin_phase` + `apply_sky_phase_pin()` +
+   `sky_epoch_days()` hold the pinned phase across clock moves and a cleared
+   override; unpinned path unchanged; `_test_sky_pin_holds` gate (fails-first
+   with the hold removed: `0.180000`). T080 drift note corrected; pin stays
+   `-1.0` in `project.godot`.
+6. **Checks**: `test_combat_hud_panel test_sign_service probe_terrain_planet
+   test_clipmap_near_cover` 4 passed, 0 failed; `test_marker_night_floor
+   test_village_look test_sky_look_aaa` 3 passed, 0 failed.
+
+Report: [`labs/reports/T081-SYN-H1KYX_QA_SKY_PIN_HOLD.md`](./reports/T081-SYN-H1KYX_QA_SKY_PIN_HOLD.md).

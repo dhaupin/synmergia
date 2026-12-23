@@ -263,7 +263,8 @@ planet_radius=20000.0
 
 ; QA SKY PHASE: pin the sky clock for a screenshot pass (-1 = live clock).
 ; Read once by SignService.apply_sky_phase_pin(); 0 dawn, 0.25 noon,
-; 0.5 dusk, 0.75 midnight. Ships as -1; flip it in a QA export.
+; 0.5 dusk, 0.75 midnight. Ships as -1; flip it in a QA export. A set pin
+; holds the phase fixed for the whole run (it does not move with real time).
 world/sky_phase=-1.0
 
 [importer_defaults]

@@ -58,6 +58,9 @@ var _sign_ids: Array[String] = []
 var _blessing_balance: BlessingBalanceData = null
 ## Test/admin clock override (unix seconds); -1 = use the real clock.
 var _clock_override: float = -1.0
+## QA sky pin (fraction of a SKY day); -1 = live clock. While >= 0 the pin
+## OWNS the phase: sky_epoch_days() keeps this fraction for the whole run.
+var _sky_pin_phase: float = -1.0
 
 var _current_day: int = -1
 ## Guard for ensure_initialized(): _ready may not have fired yet when
@@ -111,16 +114,23 @@ func ensure_initialized() -> void:
 ## sky system follows. `synmergia/world/sky_phase` in project settings
 ## (baked into a QA export; -1 = live clock) or SYN_SKY_PHASE for a
 ## desktop run. Phase: 0 dawn, 0.25 noon, 0.5 dusk, 0.75 midnight.
+##
+## THE PIN HOLDS: the phase is stored in `_sky_pin_phase` and
+## `sky_epoch_days()` keeps that fraction of the sky day for the whole run,
+## so a pinned frame cannot drift to a higher sun as real time passes or
+## when another clock override moves or clears the epoch (T081).
 func apply_sky_phase_pin() -> void:
 	var pin: float = float(ProjectSettings.get_setting("synmergia/world/sky_phase", -1.0))
 	var env: String = OS.get_environment("SYN_SKY_PHASE")
 	if not env.is_empty() and env.is_valid_float():
 		pin = float(env)
 	if pin < 0.0:
+		_sky_pin_phase = -1.0
 		return
+	_sky_pin_phase = fposmod(pin, 1.0)
 	var live: float = float(Time.get_unix_time_from_system()) / SKY_DAY_SECONDS
-	set_clock_override((floorf(live) + fposmod(pin, 1.0)) * SKY_DAY_SECONDS)
-	GameLog.info("SignService: sky phase pinned to %.2f (QA)" % fposmod(pin, 1.0))
+	set_clock_override((floorf(live) + _sky_pin_phase) * SKY_DAY_SECONDS)
+	GameLog.info("SignService: sky phase pinned to %.2f (QA)" % _sky_pin_phase)
 
 
 ## Unix seconds now (overridable for tests/admin time travel).
@@ -234,6 +244,8 @@ const SKY_DAY_SECONDS: float = 7200.0
 ## SAME raw clock; the day index is calendar-scaled, this is
 ## sky-scaled -- both from _now_unix).
 func sky_epoch_days() -> float:
+	if _sky_pin_phase >= 0.0:
+		return floorf(_now_unix() / SKY_DAY_SECONDS) + _sky_pin_phase
 	return _now_unix() / SKY_DAY_SECONDS
 
 ## 0..3 window index within the day for a unix timestamp.

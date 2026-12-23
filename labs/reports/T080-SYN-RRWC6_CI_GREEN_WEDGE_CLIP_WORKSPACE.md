@@ -50,8 +50,11 @@ around the dungeon/seat legs and restores it.
 
 Sun law (verified headless): phase 0.13 = low morning sun, 18.8 deg elevation,
 azimuth +X; phase 0.30 = 80 deg, near noon. The T079 table had the two
-elevations swapped. Note: the QA pin is a start phase, not a frozen clock
-(`SKY_DAY_SECONDS = 7200`), so the phase drifts ~0.00014/s after boot.
+elevations swapped. Correction (T081-SYN-H1KYX): the note that first shipped
+here -- that the QA pin is only a start phase and the phase drifts
+~0.00014/s after boot -- was wrong. `apply_sky_phase_pin()` sets a fixed
+clock override and the phase holds; T081 now also enforces the hold in
+`sky_epoch_days()` and gates it in `test_sign_service`.
 
 **Not lighting.** A debug pack with the far lighting normal forced radial
 (`u_far_light = 0`, ease 15..70 m) kept the teal wedges at the same places.

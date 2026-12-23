@@ -1547,6 +1547,16 @@ func _fan_polys(polys: Array) -> Array:
 	var tris: Array = []
 	for poly in polys:
 		for i in range(1, poly.size() - 1):
+			# Drop zero-area slivers: a base corner grazing the clip square
+			# leaves a micron-thin fan triangle with no winding to trust
+			# (front_facing refuses it under its absolute cutoff, and the
+			# winding gate counts such a stray as a back face).
+			var va: Vector3 = poly[0]["p"]
+			var vb: Vector3 = poly[i]["p"]
+			var vc: Vector3 = poly[i + 1]["p"]
+			var n: Vector3 = (vb - va).cross(vc - va)
+			if n.length_squared() < 1e-18 or not IcosahedralFaces.has_area(va, vb, vc):
+				continue
 			tris.append([poly[0], poly[i], poly[i + 1]])
 	return tris
 
