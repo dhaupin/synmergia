@@ -8,9 +8,9 @@ const TitleData = preload("res://core/schemas/title_data.gd")
 ## sheet's Titles tab uses, split the way every other empty card is).
 const EMPTY_TITLES_TITLE := "No titles unlocked yet"
 const EMPTY_TITLES_HINT := "Earn titles through deeds and achievements."
-## The one status line's neutral sentences.
+## The one status line's neutral sentence. The empty card owns the empty
+## words, so the bottom line stays quiet until there is an action to prompt.
 const STATUS_PICK := "Select Equip on a title to wear it as a prefix or a suffix."
-const STATUS_NO_TITLES := "Titles you earn show up here."
 
 ## Runtime autoload lookups (script-mode-safe; the bare identifiers
 ## fail compile when autoloads are absent -- script mode has no autoloads).
@@ -67,7 +67,7 @@ func _floor_h() -> float:
 func _ready() -> void:
 	super._ready()
 	set_title("Titles")
-	set_panel_size(Vector2(520, 500))
+	set_panel_size(Vector2(520, 460))
 	var vp := get_viewport()
 	if vp != null and not vp.size_changed.is_connected(_refresh_floor_sizes):
 		vp.size_changed.connect(_refresh_floor_sizes)
@@ -132,7 +132,7 @@ func _setup_content() -> void:
 	# answer before, and a toast is gone before a slow reader sees it.
 	_status_label = _make_status_line()
 	main.add_child(_status_label)
-	_set_status(STATUS_NO_TITLES)
+	_set_status("")
 
 func _create_preview_section() -> VBoxContainer:
 	var section := VBoxContainer.new()
@@ -336,6 +336,9 @@ func _set_status(text: String, tone: String = "neutral") -> void:
 		return
 	_status_label.text = text
 	_status_label.tooltip_text = text
+	# The empty card already carries the message. A second line under it was
+	# the same hint twice and left a dead gap at the bottom of the pane.
+	_status_label.visible = not text.is_empty()
 	var ink: Color = UIStyles.COLORS.text_secondary
 	if tone == "ok":
 		ink = UIStyles.COLORS.success
@@ -466,7 +469,7 @@ func _refresh() -> void:
 	_update_equipped_display()
 	_update_titles_list()
 	_update_preview()
-	_set_status(STATUS_PICK if not _unlocked_titles.is_empty() else STATUS_NO_TITLES)
+	_set_status(STATUS_PICK if not _unlocked_titles.is_empty() else "")
 
 func _update_equipped_display() -> void:
 	# Labels are built lazily; this can run before they exist.

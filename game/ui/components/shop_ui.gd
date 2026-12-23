@@ -629,7 +629,9 @@ func _refresh_info() -> void:
 	_refresh_gold()
 	if _selected_index < 0:
 		if _current_tab == Tab.SELL and _sellable.is_empty():
-			_info_label.text = "Nothing to sell yet"
+			# The empty card already says it; a second copy on the info line
+			# read as a stutter.
+			_info_label.text = ""
 		elif _current_tab == Tab.BUY and _offering != null and _catalog.is_empty():
 			# The empty card already says it; a second copy on the info line
 			# read as a stutter.

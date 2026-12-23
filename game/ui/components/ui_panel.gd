@@ -918,9 +918,10 @@ func _clamp_panel_to_viewport() -> void:
 			want = Vector2(minf(want.x, max_size.x), minf(want.y, max_size.y))
 			seat_board(want, _seat_cap)
 	elif is_centered:
-		if get_parent() is CanvasLayer:
-			# A Control under a CanvasLayer has no parent rect: a CENTER
-			# preset resolves against a zero box and the panel lands at
+		if get_parent() is CanvasLayer or size.x <= 0.0 or size.y <= 0.0:
+			# A Control under a CanvasLayer -- or a root UIPanel mounted under a
+			# Node3D (the world's Workbench/Blacksmith) -- has no parent rect: a
+			# CENTER preset resolves against a zero box and the panel lands at
 			# (0,0). Seat it in the viewport through the one seat law.
 			var need: Vector2 = panel.get_combined_minimum_size()
 			var want: Vector2 = Vector2(

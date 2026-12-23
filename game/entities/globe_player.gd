@@ -2647,6 +2647,22 @@ func _mmgr() -> Node:
 			return hud.get_node_or_null("MenuManager")
 	return null
 
+## Mount a world service panel (Workbench, Blacksmith, Skill Academy, Stats)
+## above the HUD. A Control parented straight to this Node3D had no layout box
+## and sat UNDER the HUD CanvasLayer: the action bar and target tooltip drew
+## over the open Workbench, hiding its footer and recipe text. One high
+## CanvasLayer per panel gives it the viewport box (so the seat law centres
+## it) and puts it on top of the HUD like every other modal panel.
+const SERVICE_PANEL_LAYER := 50
+func _add_service_panel(panel: Control, layer_name: String) -> void:
+	var layer := get_node_or_null(layer_name) as CanvasLayer
+	if layer == null:
+		layer = CanvasLayer.new()
+		layer.name = layer_name
+		layer.layer = SERVICE_PANEL_LAYER
+		add_child(layer)
+	layer.add_child(panel)
+
 func _entity_svc() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("EntityService")) if tree and tree.root else null
@@ -2659,7 +2675,7 @@ func _open_blacksmith_ui() -> void:
 	if _blacksmith_ui == null:
 		var BlacksmithUI = load("res://ui/components/blacksmith_ui.gd")
 		_blacksmith_ui = BlacksmithUI.new()
-		add_child(_blacksmith_ui)
+		_add_service_panel(_blacksmith_ui, "BlacksmithLayer")
 	_blacksmith_ui.set_inventory(inventory_component)
 	_blacksmith_ui.open_for_player(entity_id if entity_id != "" else str(name))
 
@@ -2672,7 +2688,7 @@ func open_crafting_station(station: int) -> void:
 	if _workbench_ui == null:
 		var WorkbenchUI = load("res://ui/components/workbench_ui.gd")
 		_workbench_ui = WorkbenchUI.new()
-		add_child(_workbench_ui)
+		_add_service_panel(_workbench_ui, "WorkbenchLayer")
 	_workbench_ui.set_inventory(inventory_component)
 	_workbench_ui.open_for_player(entity_id if entity_id != "" else str(name), maxi(station, 0))
 
@@ -2698,7 +2714,7 @@ func _open_skill_academy_ui() -> void:
 	if _skill_academy_ui == null:
 		var SkillAcademyUI = load("res://ui/components/skill_academy_ui.gd")
 		_skill_academy_ui = SkillAcademyUI.new()
-		add_child(_skill_academy_ui)
+		_add_service_panel(_skill_academy_ui, "SkillAcademyLayer")
 	var pid: String = entity_id if entity_id != "" else str(name)
 	_skill_academy_ui.load_player_context(pid)
 	_skill_academy_ui.open_with_context(pid, _get_character_data(), _get_inventory_books())
@@ -2708,7 +2724,7 @@ func _open_character_stats_ui() -> void:
 	if _character_stats_ui == null:
 		var CharacterStatsUI = load("res://ui/menus/character_stats_ui.gd")
 		_character_stats_ui = CharacterStatsUI.new()
-		add_child(_character_stats_ui)
+		_add_service_panel(_character_stats_ui, "CharacterStatsLayer")
 	_character_stats_ui.open(entity_id if entity_id != "" else str(name))
 
 ## The selected character's data (the boot loader's pick), when a GameManager
@@ -2900,7 +2916,7 @@ func _use_nearby_placed_station() -> bool:
 		if _blacksmith_ui == null:
 			var BlacksmithUI = load("res://ui/components/blacksmith_ui.gd")
 			_blacksmith_ui = BlacksmithUI.new()
-			add_child(_blacksmith_ui)
+			_add_service_panel(_blacksmith_ui, "BlacksmithLayer")
 		_blacksmith_ui.set_inventory(inventory)
 		_blacksmith_ui.open_for_player(pid)
 		return true
@@ -2911,7 +2927,7 @@ func _use_nearby_placed_station() -> bool:
 	if _workbench_ui == null:
 		var WorkbenchUI = load("res://ui/components/workbench_ui.gd")
 		_workbench_ui = WorkbenchUI.new()
-		add_child(_workbench_ui)
+		_add_service_panel(_workbench_ui, "WorkbenchLayer")
 	_workbench_ui.set_inventory(inventory)
 	_workbench_ui.open_for_player(pid, station)
 	return true
