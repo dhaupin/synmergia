@@ -12109,3 +12109,87 @@ Receipts on this host, 5,000 rows at 32D:
 nesting, nulls), the ragged fallback, and a shadow run that must fail on a
 drifted frame. Rust unit tests pin the frame layout, the v1/v2 header split, the
 `null` sentinel, and the array splitter's string/nesting handling.
+
+## 2026-12-21 -- T066-SYN-9K293: audio streams from R2 on web (the #336 bill, continued)
+
+Task key: T066-SYN-9K293
+
+1. **The audio half of the #336 streaming lane is implemented and gated.** The
+   20 WAVs (~3.1 MB) are excluded from the two Web presets and fetched on
+   demand from `/game/audio?s=<relative>` (`functions/game/audio.js` -> R2 ->
+   bundled `dist/game/audio` fallback), mirroring the terrain path (#342).
+   - `core/audio/audio_stream.gd` (`class_name AudioStreamLaw`) owns the two
+     pure halves a test can prove: the served URL and
+     `AudioStreamWAV.load_from_buffer`.
+   - `AudioService` keeps the tables and the fetch. Native still loads
+     synchronously (`load(path)`); web starts an async `HTTPRequest` into the
+     same caches (`_streams`/`_accent_streams`/`_bird_streams`/`_loop_streams`/
+     `_music_streams`). A `play()` before a fetch lands is a by-name miss, never
+     a crash; an unknown name still warns.
+   - `vite.config.ts` mirrors `game/audio` -> `dist/game/audio` for the local
+     preview fallback; `web-ci.yml` uploads every WAV to
+     `synmergia-client/audio/`.
+2. **Gates.** `test_audio_stream` (new, smoke + data): URL law, decode of a
+   shipped WAV, garbage refuses, every one of the 20 `res://audio/...wav`
+   references exists and passes the Function's allow-list, and the Function is
+   present/keyed under R2. `test_export_texture_quality` gained the audio split
+   (Web excludes `audio/*`, native keeps it).
+3. **Checks.** `test_audio_stream`, `test_export_texture_quality`,
+   `test_audio_service`, `test_parse_check` -> 4/4; `--set smoke` -> 23/23.
+   Fleet packs regenerated.
+4. **Not verified here:** the web fetch itself (no export templates / browser in
+   this sandbox) and playback (no audio device). The decode + URL + config are
+   headless receipts; a live browser is the transport receipt.
+5. **MODELS landed in the same lane** (see the models sub-section below): the
+   actor GLBs (~3.5 MB) now stream the same way; gear and markers stay packed.
+
+### Models: the actor GLBs stream too (same task key as the audio section above)
+
+The second half of the #336 streaming lane. The actor GLBs
+(`data/models/{players,enemies,npcs}`, ~3.5 MB) are excluded from both Web
+presets and fetched on demand from `/game/models?s=<family>/<name>`
+(`functions/game/models.js` -> R2 -> bundled `dist/game/models` fallback).
+Gear (0.05 MB) and markers (0.93 MB) stay in the pack: gear mounts
+synchronously on every equip and markers are static world props.
+
+- `core/models/model_stream.gd` (`class_name ModelStreamLaw`) owns the two
+  pure halves a test can prove: the served URL and
+  `GLTFDocument.append_from_buffer -> generate_scene -> PackedScene.pack`.
+  The shipped GLBs embed their images (bufferView, no external URI), so the
+  packed scene is self-contained.
+- `core/autoload/model_stream_service.gd` (`class_name ModelStreamDispatcher`,
+  autoload `ModelStreamService`) owns the cache and the fetch. `packed_for()`
+  is the old synchronous `load()` on native; on web it answers from a cache and
+  `request()` fetches, emitting `model_ready`. A failed fetch is a silent miss.
+- The mount sites resolve the service by NODE, not by the bare autoload
+  identifier: a `--script` harness preloads `player_body_model.gd` before
+  autoloads exist, and a bare `ModelStreamService` there is a compile error
+  (`test_road_surface` caught it). The `class_name` is what makes the cast
+  typed.
+- Player: `mount_record` answers `{streaming: true}` (not a refusal) while the
+  bytes are in flight; `player_base._apply_species_model` keeps the placeholder
+  and lets the existing 120 s identity retry re-mount. NPC/enemy: the mount
+  connects `model_ready` once and re-mounts when the matching path lands
+  (`_on_model_ready`), guarded against a double `ModelRoot`. The enemy LOD
+  chain routes through the service too (no record authors a chain today).
+- `vite.config.ts` mirrors the three families -> `dist/game/models`;
+  `web-ci.yml` uploads every streamed GLB to `synmergia-client/models/`.
+- Gates: `test_model_stream` (new, smoke + data) -- URL/family law, the real
+  elder bytes decode to a Skeleton3D + AnimationPlayer with `idle`/`walk` and
+  survive pack/instantiate, all 56 actor records pass the Function's
+  allow-list, the Function keys R2 under `models/` and serves
+  `model/gltf-binary`, the Web presets exclude the three families and the
+  native preset keeps them, and a streamed record answers `streaming` then
+  mounts once installed. `test_export_texture_quality` gained the model split.
+- Checks: `test_model_stream` 94/94, `test_export_texture_quality` 3 presets OK,
+  `--set smoke` 25/25, `test_enemy_body_mount`/`test_hero_body_mount`/
+  `test_gear_models`/`test_body_seat_law` 4/4.
+- Not verified here: the web HTTP transport (no browser in this sandbox). The
+  decode/URL/config are headless receipts; a live browser frame is the
+  transport receipt, as with terrain (#342) and audio (#336).
+- Separately observed, NOT caused by this lane: the `all` set is red on 13
+  model/material probes on both `cairn` (`5603cf8`) and `staging`
+  (`f38819dd`). The shipped NPC GLBs carry `PaletteMaterial001/002` while
+  `scripts/gen_elder_model.py` still authors `m_robe`/`m_wood`/`m_teal`, so the
+  probes are correct to fail -- a model-pipeline regression to chase, not a
+  gate to relax.
