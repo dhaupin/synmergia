@@ -126,8 +126,13 @@ func _init() -> void:
 	_check("shader lights hills with the smooth slope normal instead of the radial up",
 		shader_src.contains("vec3 face_w = normalize(v_world_normal);")
 			and shader_src.contains("if (dot(face_w, wup) < 0.0)")
-			and shader_src.contains("vec3 wn = normalize(mix(wup, face_lit, u_facet_normal));") && shader_src.contains("uniform float u_facet_normal"))
-	_check("shader lifts far hill relief with distance for lighting (flat horizon band fix)",
+			and shader_src.contains("vec3 wn = normalize(mix(wup, face_w, u_facet_normal));") && shader_src.contains("uniform float u_facet_normal"))
+	# The lifted far normal is for the ALBEDO hill form only: as a lighting
+	# normal it tips facets past the sun at low light, and those facets drop
+	# to ambient-only (flat dark-teal polygons on the far hillside).
+	_check("shader lights with the true smooth normal, never the lifted face_lit (no low-sun ambient-only facets)",
+		not shader_src.contains("vec3 wn = normalize(mix(wup, face_lit, u_facet_normal));"))
+	_check("shader lifts far hill relief with distance for the albedo hill form only (flat horizon band fix)",
 		shader_src.contains("uniform float u_far_relief") \
 			and shader_src.contains("float far_mix = smoothstep(u_detail_fade_m * 0.5, u_detail_fade_m * 4.0, length(vpos));") \
 			and shader_src.contains("float far_lift = mix(1.0, u_far_relief, far_mix);") \
@@ -295,12 +300,15 @@ func _init() -> void:
 	# The gate trail read as a PALE patch because the tint was written as
 	# sRGB-looking numbers into a linear uniform; a neutral dark tint then
 	# read olive-grey at noon because the daylight is green/blue-heavy HDR
-	# and the grass residue pulled the ribbon back to green. The tint must
-	# be a dark, deep red-brown linear umber (R > 6x G, every channel < 0.1),
-	# laid down nearly pure (mix 1.0, core weight >= 0.90), and the edge must
+	# and the grass residue pulled the ribbon back to green. The deep
+	# near-black umber (0.090, 0.012, 0.004) then read as a black ribbon in a
+	# live morning frame ((28,25,27) against (63,86,51) grass). The tint is
+	# now a LIFTED warm mid-brown linear earth: R > 0.15, R > 1.5x G, G > 1.5x B
+	# (warm brown, not neutral grey, lighter than the old near-black), laid
+	# down nearly pure (mix 0.85, core weight >= 0.90), and the edge must
 	# wander on two scales without ballooning the ribbon past a footpath.
-	_check("shader: trail tint is dark red-brown linear earth (channels < 0.1, R > 6x G) laid down nearly pure",
-		shader_src.contains("uniform vec3 u_trail_tint = vec3(0.090, 0.012, 0.004);")
+	_check("shader: trail tint is a lifted warm-brown linear earth (R > 0.15, R > 1.5x G, G > 1.5x B) laid down nearly pure",
+		shader_src.contains("uniform vec3 u_trail_tint = vec3(0.180, 0.095, 0.048);")
 			and shader_src.contains("uniform float u_trail_mix : hint_range(0.0, 1.0) = 1.0;")
 			and shader_src.contains("float trail_w = clamp(near_t * (0.90 + 0.16 * worn) - (1.0 - smoothstep(0.35, 0.75, grit)) * 0.08, 0.0, 1.0);"))
 	_check("shader: trail edge wanders on two scales and the ribbon stays a footpath wide",

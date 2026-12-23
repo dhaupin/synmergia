@@ -13,9 +13,12 @@ const AUDIO_ROOT := "res://audio/"
 
 
 ## A res://audio path -> the served URL. res://audio/ambience/wind_loop.wav
-## becomes /game/audio?s=ambience/wind_loop.
-static func web_url_for(path: String) -> String:
-	return WEB_AUDIO_URL % relative_name(path)
+## becomes [<origin>]/game/audio?s=ambience/wind_loop. `origin` is
+## window.location.origin (WebStreamUrl.page_origin): HTTPRequest refuses a
+## bare path on web, so the fetch MUST pass it. A blank origin keeps the
+## relative path for headless tests.
+static func web_url_for(path: String, origin: String = "") -> String:
+	return WebStreamUrl.absolute(WEB_AUDIO_URL % relative_name(path), origin)
 
 
 ## The relative name the Function validates: no res://audio/ prefix, no .wav.

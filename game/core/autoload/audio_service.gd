@@ -318,9 +318,12 @@ func _fetch_stream(cache: Dictionary, key: String, path: String, loop: bool) -> 
 	if not is_inside_tree():
 		return
 	var http := HTTPRequest.new()
-	http.timeout = 20.0
+	# NO TIMEOUT + ABSOLUTE URL: like the terrain and model streams, a bare
+	# path is refused on web (ERR_INVALID_PARAMETER 31) and a wall timeout
+	# expires under slow software WebGL before the engine polls the response.
+	http.timeout = 0.0
 	add_child(http)
-	if http.request(AudioStreamLaw.web_url_for(path)) != OK:
+	if http.request(AudioStreamLaw.web_url_for(path, WebStreamUrl.page_origin())) != OK:
 		http.queue_free()
 		return
 	var resp: Array = await http.request_completed
@@ -345,9 +348,12 @@ func _fetch_music(track_name: String, path: String, volume_db: float) -> void:
 		return
 	_pending_music[track_name] = true
 	var http := HTTPRequest.new()
-	http.timeout = 20.0
+	# NO TIMEOUT + ABSOLUTE URL: like the terrain and model streams, a bare
+	# path is refused on web (ERR_INVALID_PARAMETER 31) and a wall timeout
+	# expires under slow software WebGL before the engine polls the response.
+	http.timeout = 0.0
 	add_child(http)
-	if http.request(AudioStreamLaw.web_url_for(path)) != OK:
+	if http.request(AudioStreamLaw.web_url_for(path, WebStreamUrl.page_origin())) != OK:
 		http.queue_free()
 		_pending_music.erase(track_name)
 		return

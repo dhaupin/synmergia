@@ -16,12 +16,15 @@ const MODEL_ROOT := "res://data/models/"
 const STREAM_FAMILIES := ["players", "enemies", "npcs"]
 const URL_BASE := "/game/models?s="
 
-## res://data/models/<family>/<name>.glb -> /game/models?s=<family>/<name>
+## res://data/models/<family>/<name>.glb -> [<origin>]/game/models?s=<family>/<name>
 ## The relative name is unencoded on purpose (the audio lane does the same):
 ## names are [a-z0-9_] + '/', safe in a query string, and the Function
 ## validates the shape so a dot or escape can never reach the R2 key.
-static func web_url_for(path: String) -> String:
-	return URL_BASE + path.trim_prefix(MODEL_ROOT).trim_suffix(".glb")
+## `origin` is window.location.origin (WebStreamUrl.page_origin): HTTPRequest
+## refuses a bare path on web, so the fetch MUST pass it. A blank origin keeps
+## the relative path for headless tests.
+static func web_url_for(path: String, origin: String = "") -> String:
+	return WebStreamUrl.absolute(URL_BASE + path.trim_prefix(MODEL_ROOT).trim_suffix(".glb"), origin)
 
 ## Is this asset one the web client streams (rather than packs)?
 static func is_streamed(path: String) -> bool:
