@@ -906,18 +906,28 @@ func _skin_material() -> ShaderMaterial:
 	# THE PLANET CENTRE: the shader reads planet-relative positions for its
 	# radial up and ground frame after any floating-origin shift.
 	_skin_mat.set_shader_parameter("u_planet_center", _planet_center)
-	# MID/FAR DETAIL UNIFORMS ride the tier too (one noise field each, so
-	# LOW skips them; HIGH pays full strength).
-	var patch_tone: float = 0.0
+	# MID/FAR DETAIL UNIFORMS ride the tier too (the crag strata block is
+	# gated off on LOW; HIGH pays full strength). The 26 m dry/lush patch
+	# field is sampled on EVERY tier because the meadow hue lean reads it,
+	# so LOW keeps its tone drift at no extra sample: the web canvas is
+	# phone-sized, so the web client runs LOW, and live noon frames there
+	# read as one flat bright-green lawn while u_patch_tone was 0. The
+	# meadow dry/lush lean is strongest on LOW, where no relief or layer
+	# normals carry the break, and gentler on the higher tiers.
+	var patch_tone: float = 0.10
 	var crag_strata: float = 0.0
+	var meadow_lush: float = 0.40
 	if tier == QualityTierRef.HIGH:
 		patch_tone = 0.16
 		crag_strata = 0.6
+		meadow_lush = 0.24
 	elif tier == QualityTierRef.MEDIUM:
-		patch_tone = 0.10
+		patch_tone = 0.12
 		crag_strata = 0.4
+		meadow_lush = 0.32
 	_skin_mat.set_shader_parameter("u_patch_tone", patch_tone)
 	_skin_mat.set_shader_parameter("u_crag_strata", crag_strata)
+	_skin_mat.set_shader_parameter("u_meadow_lush", meadow_lush)
 	# THE AAA SKIN UNIFORMS (labs/prd-terrain-aaa.md 3.4): layer normal maps
 	# and the biome tint mix ride the tier too (HIGH spends the extra normal
 	# fetches; MEDIUM keeps the albedo layers and the shared detail normal).
@@ -1930,14 +1940,26 @@ func _bind_skin_texture_web(uname: String, path: String) -> void:
 	_skin_mat.set_shader_parameter(uname, ImageTexture.create_from_image(img))
 
 
-## One terrain tile over the wire: /game/terrain?tile=<slot><suffix>. Decoded
-## to RGBA8, or null on any failure (the caller keeps the unbound fallback).
+## One terrain tile over the wire: <origin>/game/terrain?tile=<slot><suffix>.
+## Decoded to RGBA8, or null on any failure (the caller keeps the unbound
+## fallback).
+##
+## THE ABSOLUTE-URL LAW (found in a live web frame, 2026-12-23): HTTPRequest
+## refuses a bare path with ERR_INVALID_PARAMETER (31, "Error parsing URL")
+## before any request leaves the page. Every tile fetch returned null, the
+## skin arrays were never bound, and the web ground drew as a pale flat
+## sheet. The web path prefixes window.location.origin (_web_origin).
+##
+## NO TIMEOUT: the same live frame measured ~9 s for one 600 KB tile while
+## the page ran at ~1 fps, so the old 20 s timeout (RESULT_TIMEOUT, 13)
+## expired before the engine polled a response the browser had already
+## received. A slow client waits for its tiles instead of dropping them.
 func _fetch_terrain_tile(slot: String, suffix: String) -> Image:
-	var url := "/game/terrain?tile=%s%s" % [slot, suffix]
 	if _root == null or not _root.is_inside_tree():
 		return null
+	var url: String = terrain_tile_url("%s%s" % [slot, suffix], _web_origin())
 	var http := HTTPRequest.new()
-	http.timeout = 20.0
+	http.timeout = 0.0
 	_root.add_child(http)
 	if http.request(url) != OK:
 		http.queue_free()
@@ -1950,6 +1972,22 @@ func _fetch_terrain_tile(slot: String, suffix: String) -> Image:
 	if not (bytes is PackedByteArray):
 		return null
 	return decode_terrain_png(bytes)
+
+
+## The absolute tile URL a web fetch must use: <origin>/game/terrain?tile=<tile>.
+## `origin` is window.location.origin (scheme + host); a trailing slash is
+## trimmed. Static so a headless test pins the law.
+static func terrain_tile_url(tile: String, origin: String) -> String:
+	var base: String = origin.strip_edges().rstrip("/")
+	return "%s/game/terrain?tile=%s" % [base, tile]
+
+
+## The page origin on web (the scheme + host HTTPRequest needs); "" off-web.
+func _web_origin() -> String:
+	if not OS.has_feature("web"):
+		return ""
+	var o = JavaScriptBridge.eval("window.location.origin", true)
+	return str(o) if o != null else ""
 
 
 ## Decode a served terrain PNG (the exact bytes the Function returns) into a

@@ -7,6 +7,8 @@
 ## scans slot into the same five texture slots when claimed.
 extends SceneTree
 
+const QualityTierRef = preload("res://core/world/quality_tier.gd")
+
 var _ok := true
 var _pass_count := 0
 
@@ -281,6 +283,34 @@ func _init() -> void:
 	var cs_v = mat.get_shader_parameter("u_crag_strata") if mat != null else null
 	_check("clipmap skin material binds u_patch_tone and u_crag_strata (tier values, not null)",
 		pt_v != null and cs_v != null and float(pt_v) >= 0.0 and float(cs_v) >= 0.0)
+	# THE DRY/LUSH DRIFT ON LOW: the web canvas is phone-sized, so the web
+	# client runs LOW. The 26 m patch field is sampled on every tier (the
+	# meadow hue lean reads it), so LOW must keep a nonzero tone drift and
+	# the strongest meadow lean instead of reading as one flat green lawn.
+	_check("clipmap: binds u_meadow_lush from the quality tier",
+		src.contains('set_shader_parameter("u_meadow_lush"') and src.contains("var meadow_lush"))
+	QualityTierRef.install(QualityTierRef.LOW, {})
+	var cm_low = CM.new()
+	cm_low.radius = 20000.0
+	cm_low.provider = load("res://scenes/worlds/terrain_provider.gd").new()
+	var low_mat: ShaderMaterial = cm_low._skin_material()
+	var low_pt = low_mat.get_shader_parameter("u_patch_tone") if low_mat != null else null
+	var low_ml = low_mat.get_shader_parameter("u_meadow_lush") if low_mat != null else null
+	var low_cs = low_mat.get_shader_parameter("u_crag_strata") if low_mat != null else null
+	_check("clipmap LOW tier keeps the dry/lush drift (u_patch_tone %.2f > 0, u_meadow_lush %.2f >= 0.30, crag strata off)" % [float(low_pt) if low_pt != null else -1.0, float(low_ml) if low_ml != null else -1.0],
+		low_pt != null and float(low_pt) > 0.0 and low_ml != null and float(low_ml) >= 0.30
+			and low_cs != null and float(low_cs) == 0.0)
+	QualityTierRef.install(QualityTierRef.HIGH, {})
+	var cm_hi = CM.new()
+	cm_hi.radius = 20000.0
+	cm_hi.provider = load("res://scenes/worlds/terrain_provider.gd").new()
+	var hi_mat: ShaderMaterial = cm_hi._skin_material()
+	var hi_pt = hi_mat.get_shader_parameter("u_patch_tone") if hi_mat != null else null
+	var hi_ml = hi_mat.get_shader_parameter("u_meadow_lush") if hi_mat != null else null
+	var hi_cs = hi_mat.get_shader_parameter("u_crag_strata") if hi_mat != null else null
+	_check("clipmap HIGH tier lifts patch tone and crag strata, gentler meadow lean (u_patch_tone %.2f, u_meadow_lush %.2f, u_crag_strata %.2f)" % [float(hi_pt) if hi_pt != null else -1.0, float(hi_ml) if hi_ml != null else -1.0, float(hi_cs) if hi_cs != null else -1.0],
+		hi_pt != null and float(hi_pt) > float(low_pt) and hi_ml != null and float(hi_ml) > 0.0
+			and float(hi_ml) < float(low_ml) and hi_cs != null and float(hi_cs) > 0.0)
 
 	print("")
 	print("=== TERRAIN SKIN SPIKE: %d checks, %s ===" % [_pass_count, "ALL GREEN" if _ok else "FAILURES ABOVE"])

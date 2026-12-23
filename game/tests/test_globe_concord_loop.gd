@@ -263,9 +263,21 @@ func _leg_flagship() -> void:
 			var body_node: Node3D = player as Node3D
 			var saved: Vector3 = body_node.global_position
 			body_node.global_position = waystone.global_position + waystone.global_transform.basis.z * 2.0
+			var prompt_in: String = str(player.call("nearest_interact_prompt"))
+			_check(prompt_in == "[E] Read the waystone",
+				"the HUD prompt helper names the waystone in reach (got '%s')" % prompt_in)
 			var handled: bool = bool(player.call("_activate_nearby_waystone"))
 			body_node.global_position = saved
 			_check(handled, "the globe waystone leg answers within the 4 m reach")
+			var prompt_out: String = str(player.call("nearest_interact_prompt"))
+			_check(prompt_out == "",
+				"the prompt clears when no Concord prop is in reach (got '%s')" % prompt_out)
+
+	# The HUD shows the prop's own words: one InteractPrompt label, bottom
+	# centre, fed by the globe body's nearest_interact_prompt().
+	var hud_src := FileAccess.get_file_as_string("res://ui/hud/hud_layer.gd")
+	_check(hud_src.find("INTERACT_PROMPT_NAME") >= 0 and hud_src.find("nearest_interact_prompt") >= 0,
+		"the HUD mounts an InteractPrompt label fed by nearest_interact_prompt")
 
 	# Cleanup: free the globe so the run exits clean.
 	globe.queue_free()

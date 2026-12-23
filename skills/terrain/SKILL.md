@@ -62,10 +62,17 @@ climate fields (temperature, moisture, land, hydrology)
    before memoization; `probe_ground_sample`).
 3. **Shader / tier uniforms** (`GlobeClipmap._skin_material()`): layer
    normals HIGH only (`u_layer_normals` 1.0, 0.0 on MEDIUM/LOW),
-   `u_biome_tint` HIGH 0.85 / MEDIUM 0.75 / LOW 0.6, `u_detail_fade_m`,
+   `u_biome_tint` HIGH 0.85 / MEDIUM 0.75 / LOW 0.6, `u_patch_tone` HIGH
+   0.16 / MEDIUM 0.12 / LOW 0.10, `u_meadow_lush` LOW 0.40 / MEDIUM 0.32 /
+   HIGH 0.24, crag strata HIGH 0.6 / MEDIUM 0.4 / LOW 0, `u_detail_fade_m`,
    strata tint, snow sparkle, wet sheen. The shader derives real facet tilt
    from screen-space derivatives (never `NORMAL.y`: on a globe that is
-   latitude, not slope).
+   latitude, not slope). The 26 m dry/lush patch field is sampled on EVERY
+   tier (the meadow hue lean reads it), so LOW keeps `u_patch_tone` > 0 at
+   no extra sample; the lean is strongest on LOW, where no relief or layer
+   normals carry the break. A phone-sized web canvas (the preview panel is
+   416x659 CSS) runs LOW through `QualityTier.auto_select`, so check LOW
+   frames before calling a grassland good.
 4. **Anti-tiling**: each layer's wide sample uses its own rotation, scale
    and offset; macro break is near-constant; slow colour fields use
    non-integer tile multiples. The 6 m lattice must never read as a grid.
@@ -77,6 +84,17 @@ climate fields (temperature, moisture, land, hydrology)
    texture units. The skin uses 3 (albedo array of 7 layers, normal array of
    7 layers, detail normal). Never go back to 15 `sampler2D` uniforms; it
    fails to link on web and draws a flat white sheet.
+7. **Web tile streaming**: web presets exclude `data/textures/terrain/*`
+   (#342), so the clipmap fetches the 14 tile PNGs + `detail_n` at boot. On
+   web an `HTTPRequest` has no base URL: a relative `/game/terrain?tile=...`
+   fails with rc=31, and the old 20 s timeout raised `RESULT_TIMEOUT` (13) on
+   slow links. `terrain_tile_url(tile, origin)` builds the absolute URL from
+   `window.location.origin` (`_web_origin()`), and `_fetch_terrain_tile` sets
+   `timeout = 0.0`. A layer that never binds samples white: the ground draws
+   as a pale flat sheet (the first 2026-12-22 web frame). Check all 15
+   requests in the server log, and wait for the last one: the array texture
+   rebuilds when the final tile lands, so a frame taken mid-stream is still
+   pale. Pinned by `test_terrain_tile_stream`.
 
 ## Gates
 
@@ -105,3 +123,11 @@ or build the web pack and capture a live frame through
 `SynmergiaAgent.see({inline:true})` (see `skills/models/SKILL.md` sec 5).
 Do not call terrain "better" without a viewed frame; name what the frame
 shows.
+
+A before/after comparison across a rebuild needs the SAME sky phase: the web
+build reads `Date.now()` (`sky_phase()` = `fposmod(unix/86400, 1)`), so pin it
+by overriding `Date.now` in the preview tab and reloading, and re-pin in the
+same preview call as the reload (an init script does not carry over another
+call's reload). Confirm the sky pixel sample and a fixed prop match between
+the two sets: a sun-angle change moves ground brightness (luma 118 morning vs
+92 at pinned noon in the 2026-12-22 frames) more than any tone uniform does.
