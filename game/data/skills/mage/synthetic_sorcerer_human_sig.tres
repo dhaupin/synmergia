@@ -8,6 +8,7 @@ damage_type = "magical"
 id = "synthetic_sorcerer_human_sig"
 display_name = "Adaptive Corruption"
 description = "SIGNATURE Human Sorcerer technique through synthetic adaptability. Adapts corruption to exploit the target's weaknesses."
+icon_path = "res://icons/skills/synthetic_sorcerer_human_sig.png"
 skill_type = 1
 target_type = 0
 mana_cost = 40

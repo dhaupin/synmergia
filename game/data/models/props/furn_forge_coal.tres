@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ModelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/model_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "furn_forge_coal"
+display_name = "Coal Forge"
+description = "A house forge fed by charcoal bellows. Smelts ore and hammers ingots at home, failure roll and all. Interact once placed to open the craft table at the FORGE."
+kind = 1
+asset_path = "res://data/models/props/furn_forge_coal.glb"
+scale = 1.0
+source_path = "game/data/art/src/furn_forge_coal/furn_forge_coal.sculta"
+generator = "sculta 0.4.7 (npx -y sculta-3d eval --scene --critique)"
+license = "MIT"

@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "human_sanctuary_aura"
 display_name = "Sanctuary Aura"
 description = "Protective aura. Allies within range receive passive healing and damage reduction."
+icon_path = "res://icons/skills/human_sanctuary_aura.png"
 skill_type = 5
 target_type = 2
 mana_cost = 40

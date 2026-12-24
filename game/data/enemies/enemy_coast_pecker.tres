@@ -6,6 +6,7 @@
 script = ExtResource("1")
 id = "coast_pecker"
 display_name = "Coast Pecker"
+icon_path = "res://icons/enemies/coast_pecker.png"
 description = "A gull that kept its appetite and lost its manners. Peck, scream, peck again -- steal anything shiny, including the brass buckles on your pack."
 enemy_type = 0
 level = 25
@@ -43,7 +44,6 @@ xp_reward = 490
 skills = Array[String](["monster_spit"])
 movement_profile_id = ""
 hitbox_profile_id = ""
-icon_path = ""
 scale = 0.9
 animation_set = "wolf"
 model_id = "enemy_coast_pecker"

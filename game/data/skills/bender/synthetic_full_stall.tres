@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "synthetic_full_stall"
 display_name = "Full Stall"
 description = "SIGNATURE Synthetic technique. System-wide halt signal. All enemies freeze - no movement, no actions, no regeneration. Ultimate team setup."
+icon_path = "res://icons/skills/synthetic_full_stall.png"
 skill_type = 5
 target_type = 2
 mana_cost = 80

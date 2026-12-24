@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "human_multi_shot"
 display_name = "Multi-Shot"
 description = "Fires multiple arrows in a cone, striking up to 4 nearby enemies."
+icon_path = "res://icons/skills/human_multi_shot.png"
 skill_type = 1
 target_type = 1
 mana_cost = 35

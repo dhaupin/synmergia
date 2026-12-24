@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "synthetic_system_shield"
 display_name = "System Shield"
 description = "Hardens the target's local defenses against hostile code. Absorbs incoming damage for a duration."
+icon_path = "res://icons/skills/synthetic_system_shield.png"
 skill_type = 0
 target_type = 3
 mana_cost = 26

@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "human_rend"
 display_name = "Rend"
 description = "Tears at the target's armor, dealing damage over time."
+icon_path = "res://icons/skills/human_rend.png"
 skill_type = 2
 target_type = 0
 mana_cost = 20

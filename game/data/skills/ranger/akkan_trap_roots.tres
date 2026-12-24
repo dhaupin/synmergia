@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "akkan_trap_roots"
 display_name = "Trap: Roots"
 description = "Places a concealed trap that roots the first enemy to step on it, preventing movement."
+icon_path = "res://icons/skills/akkan_trap_roots.png"
 skill_type = 1
 target_type = 5
 mana_cost = 15

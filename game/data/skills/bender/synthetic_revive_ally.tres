@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "synthetic_revive_ally"
 display_name = "Revive Ally"
 description = "Initiates a system reboot on a fallen ally, restoring them to consciousness."
+icon_path = "res://icons/skills/synthetic_revive_ally.png"
 skill_type = 8
 target_type = 4
 mana_cost = 60

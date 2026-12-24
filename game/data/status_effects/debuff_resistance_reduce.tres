@@ -12,3 +12,4 @@ effect_type = 4
 duration = 5.0
 stat_modifiers = {"wisdom": -15}
 show_in_buff_bar = true
+icon_path = "res://icons/status/resistance_reduce.png"

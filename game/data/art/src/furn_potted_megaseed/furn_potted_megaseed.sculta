@@ -1,0 +1,68 @@
+# furn_potted_megaseed.sculta -- a green megaseed sprout curling out of a metal
+# gear-cog planter. Units: metres, Z-up. Pivot: base centre.
+cog_pot = cyl(0.32, 0.34, segs=8)
+	| rot(0.0, 0.0, 22.5)
+	| mat("seed_cog", color=(0.34, 0.37, 0.41), metallic=0.5, roughness=0.55)
+	| align(z, min, 0.0)
+
+tooth_px = box(0.10, 0.16, 0.26)
+	| mat("seed_cog_tooth", color=(0.40, 0.43, 0.47), metallic=0.5, roughness=0.55)
+	| move(0.3456, 0.0, 0.0)
+	| align(z, min, 0.04)
+
+tooth_nx = box(0.10, 0.16, 0.26)
+	| mat("seed_cog_tooth", color=(0.40, 0.43, 0.47), metallic=0.5, roughness=0.55)
+	| move(-0.3456, 0.0, 0.0)
+	| align(z, min, 0.04)
+
+tooth_py = box(0.16, 0.10, 0.26)
+	| mat("seed_cog_tooth", color=(0.40, 0.43, 0.47), metallic=0.5, roughness=0.55)
+	| move(0.0, 0.3456, 0.0)
+	| align(z, min, 0.04)
+
+tooth_ny = box(0.16, 0.10, 0.26)
+	| mat("seed_cog_tooth", color=(0.40, 0.43, 0.47), metallic=0.5, roughness=0.55)
+	| move(0.0, -0.3456, 0.0)
+	| align(z, min, 0.04)
+
+rim = cyl(0.35, 0.06, segs=16)
+	| mat("seed_rim", color=(0.28, 0.30, 0.34), metallic=0.55, roughness=0.5)
+	| align(z, min, 0.34)
+
+soil = cyl(0.29, 0.04, segs=12)
+	| mat("seed_soil", color=(0.25, 0.17, 0.10), roughness=0.95)
+	| align(z, min, 0.40)
+
+stem = cone(0.06, 0.035, 0.46, segs=8)
+	| mat("seed_stem", color=(0.28, 0.56, 0.22), roughness=0.85)
+	| align(z, min, 0.44)
+
+leaf_a = cone(0.10, 0.012, 0.32, segs=8)
+	| rot(0.0, 55.0, 0.0)
+	| mat("seed_leaf", color=(0.34, 0.66, 0.26), roughness=0.85)
+	| move(0.24, 0.0, 0.0)
+	| align(z, center, 0.82)
+
+leaf_b = cone(0.09, 0.012, 0.30, segs=8)
+	| rot(0.0, -55.0, 0.0)
+	| mat("seed_leaf_dark", color=(0.24, 0.52, 0.20), roughness=0.85)
+	| move(-0.23, 0.0, 0.0)
+	| align(z, center, 0.74)
+
+leaf_c = cone(0.095, 0.012, 0.31, segs=8)
+	| rot(55.0, 0.0, 0.0)
+	| mat("seed_leaf", color=(0.34, 0.66, 0.26), roughness=0.85)
+	| move(0.0, -0.23, 0.0)
+	| align(z, center, 0.86)
+
+leaf_d = cone(0.085, 0.012, 0.28, segs=8)
+	| rot(-55.0, 0.0, 0.0)
+	| mat("seed_leaf_dark", color=(0.24, 0.52, 0.20), roughness=0.85)
+	| move(0.0, 0.22, 0.0)
+	| align(z, center, 0.70)
+
+pod = sphere(0.115, segs=12)
+	| mat("seed_pod", color=(0.76, 0.78, 0.32), emissive=(0.20, 0.22, 0.06), roughness=0.5)
+	| align(z, min, 0.90)
+
+pivot("base")

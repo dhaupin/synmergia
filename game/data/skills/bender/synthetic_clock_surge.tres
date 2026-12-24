@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "synthetic_clock_surge"
 display_name = "Clock Surge"
 description = "Overclocks the target processing cycles, dealing damage and slowing them, and skips your own clock a short step forward. The bender's first blink, banded to cross scopes at the top tiers."
+icon_path = "res://icons/skills/synthetic_clock_surge.png"
 skill_type = 5
 target_type = 0
 mana_cost = 18

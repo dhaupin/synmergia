@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "human_slow_field"
 display_name = "Slow Field"
 description = "Creates a temporal anomaly at the target location. All enemies inside are dramatically slowed."
+icon_path = "res://icons/skills/human_slow_field.png"
 skill_type = 5
 target_type = 5
 mana_cost = 30

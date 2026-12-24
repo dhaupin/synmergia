@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "human_haste_ally"
 display_name = "Haste Ally"
 description = "Accelerates a single ally, dramatically increasing their movement and attack speed."
+icon_path = "res://icons/skills/human_haste_ally.png"
 skill_type = 5
 target_type = 3
 mana_cost = 25

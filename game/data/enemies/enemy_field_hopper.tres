@@ -6,6 +6,7 @@
 script = ExtResource("1")
 id = "field_hopper"
 display_name = "Field Hopper"
+icon_path = "res://icons/enemies/field_hopper.png"
 description = "The meadow's first tenant: long back legs, big eyes, and a talent for vanishing before the arrow leaves the string. It fights only when cornered, and even then it fights to escape."
 enemy_type = 0
 level = 5
@@ -43,7 +44,6 @@ xp_reward = 60
 skills = Array[String](["monster_leap_strike"])
 movement_profile_id = ""
 hitbox_profile_id = ""
-icon_path = ""
 scale = 0.9
 animation_set = "wolf"
 model_id = "enemy_field_hopper"

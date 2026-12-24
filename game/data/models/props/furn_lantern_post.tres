@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ModelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/model_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "furn_lantern_post"
+display_name = "Lantern Post"
+description = "A timber post topped with an amber glass lamp, burning oil through the night. Throws a warm pool of light over your plot."
+kind = 1
+asset_path = "res://data/models/props/furn_lantern_post.glb"
+scale = 1.0
+source_path = "game/data/art/src/furn_lantern_post/furn_lantern_post.sculta"
+generator = "sculta 0.4.7 (npx -y sculta-3d eval --scene --critique)"
+license = "MIT"

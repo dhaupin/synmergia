@@ -6,6 +6,7 @@
 script = ExtResource("1")
 id = "gloamwood_stalker"
 display_name = "Gloamwood Stalker"
+icon_path = "res://icons/enemies/gloamwood_stalker.png"
 description = "Something in the Gloamwood learned to keep still for hours under the moss, then finish the gap in four strides. It digs before it eats -- the settlers' iron rolls up around its denmaw, strip by strip, and whatever ore it swallowed stays swallowed. The deep grades too: mythril and star crush without grace in that gullet."
 enemy_type = 1
 level = 50
@@ -45,7 +46,6 @@ xp_reward = 4000
 skills = Array[String](["monster_bite", "monster_grip"])
 movement_profile_id = ""
 hitbox_profile_id = ""
-icon_path = ""
 scale = 1.2
 animation_set = "wolf"
 model_id = "enemy_gloamwood_stalker"

@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "human_blinding_light"
 display_name = "Blinding Light"
 description = "Burst of divine light that stuns all enemies in a cone ahead of the caster."
+icon_path = "res://icons/skills/human_blinding_light.png"
 skill_type = 5
 target_type = 1
 mana_cost = 35

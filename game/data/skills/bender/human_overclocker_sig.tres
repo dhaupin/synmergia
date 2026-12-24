@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "human_overclocker_sig"
 display_name = "Haste Cascade"
 description = "SIGNATURE Synthetic Overclocker through human creative improvisation. Applies a stacking speed buff to all allies."
+icon_path = "res://icons/skills/human_overclocker_sig.png"
 skill_type = 5
 target_type = 2
 mana_cost = 70

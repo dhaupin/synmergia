@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "human_intervene"
 display_name = "Intervene"
 description = "Dashes to an ally and hardens them against incoming damage for a short time."
+icon_path = "res://icons/skills/human_intervene.png"
 skill_type = 0
 target_type = 3
 mana_cost = 25

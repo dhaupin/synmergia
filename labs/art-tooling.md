@@ -71,6 +71,20 @@ No API key for any third-party image service is set in the workspace env.
 6. **Keep raw renders out of git.** `artifacts/` is untracked scratch. The
    durable copies are the WebP archive, `manifest.json` (stores the render
    URL, prompt and subject) and the shipped PNG.
+7. **Batch 16 icons per render with a 4x4 sheet (2026-12-24).** One prompt
+   asks for a strict 4x4 grid on pure white: the same style preamble, then
+   `Row 1:` .. `Row 4:` with one sentence per icon. Store the plan in
+   `artifacts/art_work/icons/sheet_plan.txt` and use
+   `scripts/icon_art.py --import-sheet SHEET.png --ids ID... [--url URL]
+   [--cols 4]` to assign cells row-major (manifest gains `sheet`,
+   `sheet_cell`, `sheet_grid`); `--cut --only ID... --force` writes the
+   icons and `--review-only ID...` builds a labelled sheet of only those
+   ids. When two rows almost touch, the band detector splits the tallest
+   band at the quietest row near its middle (expected rows = ceil(ids/cols))
+   and the crop trims 2 px at the cut. Copy the `Row` lines from the plan
+   file, not from memory: a recalled prompt once rendered a frost sheet for
+   the wrong ids and the whole render was discarded. A busy window answers
+   "very busy" after 2-4 renders; wait about 10 minutes, then retry.
 
 ## 2. Sculta (3D modeling)
 
@@ -166,6 +180,14 @@ No API key for any third-party image service is set in the workspace env.
   work now starts from `skills/terrain/SKILL.md` and `skills/biome/SKILL.md`.
   The waystone could later carry the Waystone Ledger recall law
   (`labs/prd-monetization.md` sec 20, not built).
+- **Second wave (2026-12-24):** eleven furnishing props built the same way:
+  `furn_anvil_iron`, `furn_plank_bed`, `furn_bookshelf`, `furn_cauldron_brew`,
+  `furn_wooden_chair`, `furn_coat_rack`, `furn_fireplace_stone`,
+  `furn_forge_coal`, `furn_lantern_post`, `furn_potted_megaseed`,
+  `furn_workbench_oak`. Source `game/data/art/src/<id>/<id>.sculta`, record
+  `game/data/models/props/<id>.tres` (`kind = PROP`, pivot at base), shipped
+  GLB in the same folder; the matching furnishing records now carry
+  `model_path` and `thumbnail_path`.
 
 ## 3. Blender (context)
 

@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "human_mana_shield"
 display_name = "Mana Shield"
 description = "Wraps the caster in a protective barrier of mana. Absorbs incoming damage before health is reduced."
+icon_path = "res://icons/skills/human_mana_shield.png"
 skill_type = 5
 target_type = 2
 mana_cost = 25

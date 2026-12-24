@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "akkan_resistance_drain"
 display_name = "Resistance Drain"
 description = "Drains the target magical resistance and transfers a portion to the caster."
+icon_path = "res://icons/skills/akkan_resistance_drain.png"
 skill_type = 5
 target_type = 0
 mana_cost = 25

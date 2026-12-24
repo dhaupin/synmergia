@@ -12,3 +12,4 @@ effect_type = 4
 control_type = 6
 duration = 0.0
 show_in_buff_bar = false
+icon_path = "res://icons/status/knockback_common.png"

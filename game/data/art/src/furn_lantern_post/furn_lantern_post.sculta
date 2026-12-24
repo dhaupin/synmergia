@@ -1,0 +1,39 @@
+# furn_lantern_post.sculta -- a timber post topped with an amber glass lantern
+# glowing warm yellow. Units: metres, Z-up. Pivot: base centre.
+foot = box(0.38, 0.38, 0.12)
+	| bevel(top_rim, 0.02)
+	| mat("lantern_stone", color=(0.35, 0.34, 0.33), roughness=0.92)
+	| align(z, min, 0.0)
+
+post = box(0.14, 0.14, 1.80)
+	| mat("lantern_timber", color=(0.40, 0.27, 0.15), roughness=0.88)
+	| align(z, min, 0.12)
+
+arm = box(0.42, 0.09, 0.09)
+	| bevel(vertical, 0.015)
+	| mat("lantern_timber_dark", color=(0.30, 0.20, 0.11), roughness=0.88)
+	| move(0.28, 0.0, 0.0)
+	| align(z, min, 1.80)
+
+hanger = box(0.03, 0.03, 0.11)
+	| mat("lantern_iron", color=(0.15, 0.16, 0.18), metallic=0.6, roughness=0.5)
+	| move(0.42, 0.0, 0.0)
+	| align(z, min, 1.69)
+
+cap = cone(0.16, 0.07, 0.11, segs=8)
+	| mat("lantern_iron", color=(0.15, 0.16, 0.18), metallic=0.6, roughness=0.5)
+	| move(0.42, 0.0, 0.0)
+	| align(z, min, 1.58)
+
+glass = box(0.18, 0.18, 0.26)
+	| mat("lantern_glass", color=(1.0, 0.72, 0.24), emissive=(1.0, 0.58, 0.14), roughness=0.3)
+	| move(0.42, 0.0, 0.0)
+	| align(z, min, 1.32)
+
+base_plate = box(0.22, 0.22, 0.05)
+	| bevel(top_rim, 0.01)
+	| mat("lantern_iron", color=(0.15, 0.16, 0.18), metallic=0.6, roughness=0.5)
+	| move(0.42, 0.0, 0.0)
+	| align(z, min, 1.27)
+
+pivot("base")

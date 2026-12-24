@@ -296,6 +296,7 @@ enum GearFit {
 
 # Cosmetic
 @export var model_path: String = ""
+@export var thumbnail_path: String = ""
 @export var color: Color = Color.WHITE
 
 # Furnishing/Housing specific
@@ -715,6 +716,7 @@ func to_dict() -> Dictionary:
 		"cooldown": cooldown,
 		"duration": duration,
 		"model_path": model_path,
+		"thumbnail_path": thumbnail_path,
 		"color": color,
 		"furnishing_category": furnishing_category,
 		"furnishing_size": furnishing_size,
@@ -832,6 +834,7 @@ static func from_dict(data: Dictionary) -> Item:
 	item.cooldown = float(data.get("cooldown", 0.0))
 	item.duration = float(data.get("duration", 0.0))
 	item.model_path = data.get("model_path", "")
+	item.thumbnail_path = data.get("thumbnail_path", "")
 	item.color = _decode_color(data.get("color", Color.WHITE))
 	item.furnishing_category = data.get("furnishing_category", "")
 	item.furnishing_size = _decode_vec3(data.get("furnishing_size", Vector3.ONE))
