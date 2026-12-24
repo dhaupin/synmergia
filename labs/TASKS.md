@@ -12633,8 +12633,16 @@ base `cairn`), on top of `248c70f8`.
    `.github/workflows/godot-ci.yml`: the plan fans out to 4 groups when the
    sets contain `all`; small selections keep one group. Local `--groups 4`
    plan: 197 / 197 / 197 / 196 tests.
-7. **Checks**: `test_combat_hud_panel test_sign_service probe_terrain_planet
-   test_clipmap_near_cover` 4 passed, 0 failed; `test_marker_night_floor
-   test_village_look test_sky_look_aaa` 3 passed, 0 failed.
+7. **`test_hud_widgets` (g4)**: run for `8c8fbd8c` had g1/g2/g3 green in
+   9-11 min; g4 red on `test_hud_widgets` (195 passed, 1 failed). Same live
+   poll race as item 4: `HudIntegrator`'s 2 Hz poll cleared the fake member
+   pushed into `PartyFrames` (`PartyFrames did not render the member
+   (visible=false count=0)`). Forced poll reproduced it; the test holds the
+   poll for `_run_party_checks` and hands it back. Forced poll with the hold:
+   `Passed: 10 Failed: 0`; 10 of 10 repeated runs pass.
+8. **Checks**: `test_combat_hud_panel test_sign_service probe_terrain_planet
+   test_clipmap_near_cover` 4 passed, 0 failed; `test_hud_widgets` 10/10 runs;
+   `test_marker_night_floor test_village_look test_sky_look_aaa` 3 passed,
+   0 failed.
 
 Report: [`labs/reports/T081-SYN-H1KYX_QA_SKY_PIN_HOLD.md`](./reports/T081-SYN-H1KYX_QA_SKY_PIN_HOLD.md).

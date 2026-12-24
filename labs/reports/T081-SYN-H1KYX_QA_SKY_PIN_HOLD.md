@@ -106,6 +106,21 @@ Now the pin owns the phase:
 - `game/project.godot` comment states that a set pin holds the phase for the
   whole run; the T080 report carries a correction note.
 
+### 1.2 Run for `8c8fbd8c`: the four shards, and `test_hud_widgets`
+
+Run 51474795332 (commit `8c8fbd8c`, the 4-group plan) gave `godot (g1)`,
+`godot (g2)` and `godot (g3)` success in 9-11 min each; `godot (g4)` was red
+with one failure: `test_hud_widgets` (`group g4 red: 195 passed, 1 failed`).
+
+Same cause as section 3: the live HUD's `HudIntegrator` 2 Hz party poll clears
+the fake member this test pushes straight into `PartyFrames.update_party`. The
+check waits one frame, so a tick in that frame hides the column:
+`PartyFrames did not render the member (visible=false count=0)`. Forcing
+`HudIntegrator._refresh_party_frames()` after the push reproduced the same
+failure; the test now holds the poll while `_run_party_checks` runs and hands
+it back after. With the hold, the forced poll passes (`Passed: 10 Failed: 0`),
+and 10 of 10 repeated runs pass.
+
 ## 5. Full selection fans out to 4 groups
 
 `.github/workflows/godot-ci.yml`, plan step: when the chosen sets contain `all`
@@ -129,3 +144,5 @@ workflow, and the YAML change only touches the plan step's shell.
   it passes.
 - `test_marker_night_floor test_village_look test_sky_look_aaa`: 3 passed,
   0 failed.
+- `test_hud_widgets`: 11-line hold added; forced-poll fails-first reproduced;
+  with the hold `Passed: 10 Failed: 0`; 10 of 10 repeated runs pass.
