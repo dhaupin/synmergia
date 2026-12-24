@@ -12718,3 +12718,32 @@ Godot expected a `GDPC` archive. Measured: `curl` identity 35,920,434 bytes
    That is the baseline the distance-cull vs per-material-merge decision needs.
 
 Report: [`labs/reports/T083-SYN-K7BC7_PACK_SERVING.md`](./reports/T083-SYN-K7BC7_PACK_SERVING.md).
+
+---
+
+## 2026-12-24 -- T084-SYN-93ZCQ -- the draw-call cull for the unbatched dress
+
+Task key: T084-SYN-93ZCQ
+
+R3 (part one) of `labs/OPTIMIZATION_NIGHT.md`. Measured first: the globe carries
+5,191 individual `MeshInstance3D` nodes beside 187 MultiMesh batches (39,368
+instances, 510 materials), so the unbatched dress is a DRAW-CALL family.
+
+1. **`prop_layer.gd`**: `DETAIL_CULL_M` 120 / `STONE_CULL_M` 260 /
+   `TREE_CULL_M` 320 / `DEEP_CULL_M` 200 + 15 m hysteresis;
+   `cull_reach_m(family)` is the one family law and `_cull_since()` stamps
+   `visibility_range_end` on what a builder just added. END-only (a begin would
+   punch a hole around the camera). A MultiMesh is skipped: one draw already
+   covers the batch. Wired at `_build_instance` and `place_detail`.
+2. **`test_prop_view_cull`** (new, `[world]`): 15 legs -- family law + order,
+   the stamp on a real build, margin, END-only, a negative control, the batch
+   exemption, the `from_index` bound.
+3. **The receipt, and the honest null**: at the spawn moment the cull is inside
+   the noise (base 2013 vs cull 2015 draws, identical node counts) -- chunk
+   variance, not the cull. Settled, with IDENTICAL node counts, it is real:
+   3613 -> 2953 (-18.3%) level, 3763 -> 3075 up, 3794 -> 3131 down; primitives
+   -3.5%. So the cull is a free worst-case bound, not the 10x lever: a settled
+   view still draws ~3,000 from NEAR geometry, which is the per-material merge's
+   job next.
+
+Report: [`labs/reports/T084-SYN-93ZCQ_PROP_VIEW_CULL.md`](./reports/T084-SYN-93ZCQ_PROP_VIEW_CULL.md).
