@@ -2194,13 +2194,12 @@ func _load_chat_state() -> void:
 	var store := DictStore.new()
 	_ignored_players = {}
 	_player_settings = {}
-	for key in store.all_keys():
-		if key.begins_with(_kv_ignored):
-			var ignorer_id = key.substr(_kv_ignored.length())
-			_ignored_players[ignorer_id] = store.get_value(key)
-		elif key.begins_with(_kv_player_settings):
-			var player_id = key.substr(_kv_player_settings.length())
-			_player_settings[player_id] = store.get_value(key)
+	var ignored: Dictionary = store.load_prefix(_kv_ignored)
+	for key in ignored:
+		_ignored_players[key.substr(_kv_ignored.length())] = ignored[key]
+	var settings: Dictionary = store.load_prefix(_kv_player_settings)
+	for key in settings:
+		_player_settings[key.substr(_kv_player_settings.length())] = settings[key]
 
 func _persist_ignored(ignorer_id: String) -> void:
 	var store := DictStore.new()

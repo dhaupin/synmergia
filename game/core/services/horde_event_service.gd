@@ -54,6 +54,11 @@ signal horde_completed(horde_id: String, success: bool)
 const KILL_WEIGHT := 50.0
 
 ## horde_id -> horde state Dictionary (see _start_horde_state).
+## Automatic portal trigger: a player entering a zone whose record carries a
+## `horde_config_id` starts that horde. On by default. A gate that stages a
+## QUIET room (the dungeon seat law) turns it off so wave mobs cannot bump the
+## body whose seat it measures.
+var auto_trigger_enabled: bool = true
 var _hordes: Dictionary = {}
 var _next_horde_num: int = 1
 ## instance_id -> horde_id: one live horde per dungeon/arena instance
@@ -199,6 +204,8 @@ func start_horde_from_config(config_id: String, zone_id: String, config: Diction
 ## (unknown config) warns instead of blocking entry -- the party still
 ## gets the dungeon, just not the event.
 func _on_player_entered_zone(player, zone) -> void:
+	if not auto_trigger_enabled:
+		return
 	if player == null or zone == null or not ("id" in zone) or not ("entity_id" in player):
 		return
 	var zid := str(zone.id)

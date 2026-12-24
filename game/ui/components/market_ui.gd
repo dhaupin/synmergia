@@ -38,6 +38,7 @@ const PANEL_H: float = 650.0
 ## says why, instead of answering the press with a red refusal). One reason
 ## per cause, shown on the hint line and the button's tooltip.
 const SELL_EMPTY_REASON: String = "Your bag is empty. Nothing to list."
+const NO_LISTABLE_TEXT: String = "No listable items"
 const SELL_BOUND_REASON: String = "Bound items cannot be sold."
 const COLLECT_EMPTY_REASON: String = "No gold is waiting for you yet."
 const STATUS_DEFAULT: String = "Choose something to buy, or list a spare."
@@ -405,6 +406,19 @@ func _on_open() -> void:
 	seat_board.call_deferred(Vector2(PANEL_W, PANEL_H))
 
 
+## The name buyers see on a listing: the hero's name, not the raw account id.
+## Falls back to the id when no live hero names the seat (headless tests).
+func _seller_display_name() -> String:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree != null and tree.root != null:
+		var pm = tree.root.get_node_or_null("PlayerManager")
+		if pm != null:
+			var shown := str(pm.character_name)
+			if shown != "" and shown != "Player":
+				return shown
+	return _player_id
+
+
 func open_market(player_id: String) -> void:
 	if not _is_open:
 		open(player_id)
@@ -434,7 +448,7 @@ func refresh() -> void:
 		var search_text := query.strip_edges()
 		if search_text.is_empty():
 			_results.add_child(_make_empty_card("No listings yet",
-				"List a spare item below to open the market.", "ResultsEmpty"))
+				"Spare items listed by players show up below.", "ResultsEmpty"))
 		else:
 			_results.add_child(_make_empty_card("No matches",
 				"Nothing for sale matches \"%s\". Try another name." % search_text, "ResultsEmpty"))
@@ -450,7 +464,7 @@ func refresh() -> void:
 		# A different title from the buy list's card: two identical "No listings
 		# yet" cards stacked read as one state repeated, not two empty lists.
 		_my_posts.add_child(_make_empty_card("You have no listings",
-			"Use the sell form above to offer a spare item for sale.", "MineEmpty"))
+			"Items you list with the form above show up here.", "MineEmpty"))
 	for row in mine:
 		_my_posts.add_child(_mine_row(row))
 	var owed: int = int(svc.proceeds_for(_player_id))
@@ -481,10 +495,12 @@ func _refresh_bag(svc: Node) -> void:
 	_bag_pick.clear()
 	_bag_rows = svc.bag_list(_player_id)
 	if _bag_rows.is_empty():
-		_bag_pick.add_item("Your bag is empty")
+		# The SellHint line beside List it owns the empty-bag reason. The picker
+		# only names its own state, so the same sentence is not printed twice.
+		_bag_pick.add_item(NO_LISTABLE_TEXT)
 		_bag_pick.set_item_disabled(0, true)
 		_bag_pick.select(0)
-		_bag_pick.tooltip_text = "Your bag is empty."
+		_bag_pick.tooltip_text = "Nothing in your bag can be listed."
 		_apply_sell_gate()
 		return
 	# The picker opens on the first item you CAN list: a bound item at index 0
@@ -660,7 +676,7 @@ func _on_list_pressed() -> void:
 	var row: Dictionary = _bag_rows[index]
 	var units: int = _qty.value if _qty != null else 1
 	var price: int = _price.value if _price != null else 1
-	_show(svc.post(_player_id, str(row["item_id"]), units, price))
+	_show(svc.post(_player_id, str(row["item_id"]), units, price, _seller_display_name()))
 	refresh()
 
 

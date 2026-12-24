@@ -382,6 +382,13 @@ func _mount_model() -> void:
 	GameLog.info("Enemy: mounted model %s" % model.id)
 
 
+## A streamed model landed (#336): re-mount once if this body is still bare.
+func _on_model_ready(path: String) -> void:
+	var model := _resolve_model()
+	if model != null and model.asset_path == path and get_node_or_null("ModelRoot") == null:
+		_mount_model()
+
+
 ## Mount LEVEL 0 -- the record's own asset -- under ModelRoot, hide the
 ## author's placeholder mesh, and cache its AnimationPlayer. Split out of
 ## _mount_model so a probe can mount a record it authored itself: the LOD
@@ -390,12 +397,26 @@ func _mount_model() -> void:
 func _mount_base_model(model: ModelData) -> bool:
 	if model == null or model.asset_path.is_empty():
 		return false
+	if get_node_or_null("ModelRoot") != null:
+		return true
 	var path := model.asset_path
-	if not ResourceLoader.exists(path):
+	if not ModelStreamLaw.is_streamed(path) and not ResourceLoader.exists(path):
 		GameLog.warn("Enemy: model asset missing: " + path)
 		return false
-	var packed := load(path) as PackedScene
+	var svc := get_node_or_null("/root/ModelStreamService") as ModelStreamDispatcher
+	var packed: PackedScene = null
+	if svc != null:
+		packed = svc.packed_for(path)
+	else:
+		packed = load(path) as PackedScene
 	if packed == null:
+		if svc != null and ModelStreamLaw.is_streamed(path):
+			# Web streams the actor GLBs (#336): ask for the bytes and retry on
+			# model_ready. The authored placeholder stands in until then.
+			if not svc.model_ready.is_connected(_on_model_ready):
+				svc.model_ready.connect(_on_model_ready)
+			svc.request(path)
+			return false
 		GameLog.warn("Enemy: model asset failed to load: " + path)
 		return false
 	var root := Node3D.new()
@@ -424,14 +445,30 @@ func _mount_base_model(model: ModelData) -> bool:
 func _mount_lod_chain(model: ModelData) -> void:
 	if model == null or not model.has_lod():
 		return
+	if not _model_lod_roots.is_empty():
+		return
+	var svc := get_node_or_null("/root/ModelStreamService") as ModelStreamDispatcher
 	for level in range(1, model.lod_level_count()):
 		var lod_path: String = model.lod_asset_for(level)
-		if not ResourceLoader.exists(lod_path):
-			# validate() is where a ragged chain is refused by name; a file
-			# that vanished after that only costs the level, never the mount.
-			GameLog.warn("Enemy: LOD %d asset missing for %s: %s" % [level, model.id, lod_path])
-			continue
-		var packed := load(lod_path) as PackedScene
+		var packed: PackedScene = null
+		if svc != null:
+			packed = svc.packed_for(lod_path)
+			if packed == null:
+				if ModelStreamLaw.is_streamed(lod_path):
+					# The base model is already up; the LOD variant streams in
+					# later (no record authors a chain today).
+					svc.request(lod_path)
+					continue
+				if not ResourceLoader.exists(lod_path):
+					# validate() is where a ragged chain is refused by name; a file
+					# that vanished after that only costs the level, never the mount.
+					GameLog.warn("Enemy: LOD %d asset missing for %s: %s" % [level, model.id, lod_path])
+					continue
+		else:
+			if not ResourceLoader.exists(lod_path):
+				GameLog.warn("Enemy: LOD %d asset missing for %s: %s" % [level, model.id, lod_path])
+				continue
+			packed = load(lod_path) as PackedScene
 		if packed == null:
 			GameLog.warn("Enemy: LOD %d failed to load for %s: %s" % [level, model.id, lod_path])
 			continue

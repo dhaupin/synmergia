@@ -48,6 +48,20 @@ static func is_portrait(view: Vector2) -> bool:
 	return view.y > view.x * PORTRAIT_ASPECT
 
 
+## The interact prompt (the "[E] Read the waystone" line): one centred strip
+## just above the bottom HUD stack. `floor_top` is the top edge of the lowest
+## visible bottom widget (hotbar, horde bar); the prompt sits PROMPT_GAP above
+## it, so it stays clear of the hotbar in landscape and of the horde bar in
+## the 1280x2028 portrait canvas. Pure: a gate can ask it for both shapes.
+const PROMPT_H: float = 44.0
+const PROMPT_GAP: float = 12.0
+const PROMPT_W: float = 560.0
+static func interact_prompt_rect(viewport: Vector2, floor_top: float) -> Rect2:
+	var floor_y: float = floor_top if floor_top > 0.0 else viewport.y
+	return Rect2((viewport.x - PROMPT_W) * 0.5, floor_y - PROMPT_GAP - PROMPT_H,
+		PROMPT_W, PROMPT_H)
+
+
 ## The portrait stack. The logical canvas is already 1280 wide, so panels
 ## cannot be narrowed; what collides is VERTICAL: the live tap floor grows the
 ## top bar's chips past the authored compass y 60, and the target frame and

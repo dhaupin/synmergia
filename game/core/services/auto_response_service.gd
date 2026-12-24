@@ -348,10 +348,10 @@ func get_player_counts(player_id: String) -> Dictionary:
 func _load_state() -> void:
 	var store := DictStore.new()
 	_player_exploit_counts = {}
-	for key in store.all_keys():
-		if key.begins_with(_kv_prefix):
-			var player_id = key.substr(_kv_prefix.length())
-			_player_exploit_counts[player_id] = store.get_value(key)
+	var loaded: Dictionary = store.load_prefix(_kv_prefix)
+	for key in loaded:
+		var player_id = key.substr(_kv_prefix.length())
+		_player_exploit_counts[player_id] = loaded[key]
 
 func _persist_exploit_counts(player_id: String) -> void:
 	var store := DictStore.new()

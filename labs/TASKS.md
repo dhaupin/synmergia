@@ -18,6 +18,440 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-24a -- Perf R0: the receipt (T082-SYN-HMRTD)
+
+Task key: `T082-SYN-HMRTD`
+
+1. **ONE PERF TABLE.** `core/utils/perf_receipt.gd` (`class_name PerfReceipt`)
+   is now the only place the runtime counters live: `block()` (fps, frame_ms,
+   memory, objects, nodes, draw_calls, primitives, video_mem) and
+   `draw_bill(root)` (nodes / meshes / multimeshes / instances / unique
+   materials). `agent_door._perf_block()` is one line through it; the in-page
+   `window.SynmergiaAgent.perf()` hook and `play.mjs perf` serve the SAME table,
+   so a browser read and a door read can no longer disagree.
+2. **THE BASELINE.** `test_perf_receipt` (new, `[perf]` set) boots the real
+   20 km globe and prints it: boot **7.9 s**, draw bill **5,191 MeshInstance3D +
+   185 MultiMesh (39,340 instances) + 510 unique materials** over 9,703 nodes,
+   **415 MB** static / 37,231 objects. Headless draw_calls/primitives/VRAM are
+   0 by design (dummy renderer) -- `play perf` is that lane.
+3. **THE NEXT ROUND IS NAMED BY THE TABLE -- and it is not the one the plan
+   assumed.** Attributed on the same boot: scene DRESS ~2,100 meshes
+   (`HarborDock` 354, `HullDetail` 192, `VillageHall` 149, `GeneralStore` 124,
+   three identical 87-mesh houses), ACTOR BODIES ~1,000 (every GLB body is
+   38-57 meshes), VEGETATION 185 batches / 39,340 instances (already done by
+   `PropLayer`). The procedural prop layer is finished; the meshes are authored
+   structure dress. Next = a `StaticMerge` pass over a structure's same-material
+   parts, then MultiMesh for repeated structures, then R3's actor LOD.
+   R1 is effectively landed (models + audio stream; only the wasm trim is left,
+   and it needs export templates). R2's dead set is 3 autoloads, not a big win.
+4. **TWO TRAPS PAID FOR.** `MultiMeshInstance3D` has no `.mesh` (it is a
+   GeometryInstance3D; the mesh belongs to the MultiMesh) -- reading it aborts
+   the count. And a merged tree with a pre-merge `.godot` class cache reported
+   `Nonexistent function 'is_streamed' in base 'GDScript'` from
+   `player_body_model.gd`: one `--import` cleared it, the model path was fine.
+   Report: `labs/reports/T082-SYN-HMRTD_PERF_R0_RECEIPT.md`.
+
+## 2026-12-22j -- web terrain tiles fetch, HUD interact prompt, live frames, LOW-tier meadow drift (T073-SYN-3E35F)
+
+1. **WEB TERRAIN TILES FIXED.** The live web ground drew as a pale flat
+   sheet: the clipmap's tile fetch used a relative URL
+   (`/game/terrain?tile=...`) and an `HTTPRequest` on web has no base URL
+   (rc=31); the 20 s timeout also raised `RESULT_TIMEOUT` (13) on the slow
+   preview browser. `globe_clipmap.gd` adds `terrain_tile_url(tile, origin)`
+   + `_web_origin()` (`window.location.origin` via JavaScriptBridge on web)
+   and `_fetch_terrain_tile` sets `timeout = 0.0`. All 15 tiles now arrive
+   on web (server log). `test_terrain_tile_stream` pins the URL law.
+2. **HUD INTERACT PROMPT.** Never existed on screen. `globe_player`
+   `nearest_interact_prompt()` (loops `ancient_doors`, `concord_stones`,
+   `waystones`; 4 m; returns `get_interaction_prompt()`); `hud_layer.gd`
+   installs an `InteractPrompt` label (`_install_interact_prompt`,
+   `_sync_interact_prompt`, `_place_interact_prompt`) placed by
+   `hud_layout.interact_prompt_rect(viewport, floor_top)` just above the
+   lowest visible bar -- the first bottom-anchored try landed under the
+   hotbar in portrait. `test_hud_layout` adds 3 rect checks,
+   `test_globe_concord_loop` checks prompt in/out near/far, a11y row
+   `ui:GlobeWorld/HudLayer/InteractPrompt`.
+3. **LIVE CAPTURE.** Night-rig web frames (`artifacts/art_work/frames/`,
+   untracked): `waystone_prompt.png` = `[E] Read the waystone` above the
+   hotbar at Haven (hero 2.24 m plaza-side of the waystone, facing it);
+   `waystone_tally.png` = prompt + combat log "The waystone reads the tally:
+   0 of 4 glyphs known. The Wandering Grove waits for 3 more watchers."
+   (fresh `notification` event verified; the toast itself fades in 5 s and
+   was missed). Note: `go_to {zone: ...}` after a floating-origin rebase
+   lands the planet-frame point without `planet_center` (use
+   `go_to {at: ...}` in the running frame; not fixed).
+4. **GROUND READ + LOW-TIER DRIFT.** Noon frames at Haven: the lawn read as
+   one flat bright green (mean RGB 103/164/86, luma 118). The web preview
+   canvas is phone-sized (416x659) -> `QualityTier.auto_select` = LOW;
+   `_skin_material()` set `u_patch_tone = 0` on LOW although the 26 m patch
+   field is sampled on every tier (the meadow hue lean reads it), and
+   `u_meadow_lush` stayed at the 0.16 shader default. Change: LOW
+   `u_patch_tone` 0.10 (same as MEDIUM, no extra sample), `u_meadow_lush`
+   tier-bound LOW 0.40 / MEDIUM 0.32 / HIGH 0.24; crag strata still 0 on
+   LOW. `test_terrain_splat_skin` pins LOW (patch > 0, meadow >= 0.30, crag
+   0) and HIGH (patch/crag lifted, gentler lean). Live A/B at the same view,
+   sun and tiles (morning phase pinned 0.091-0.099, sky sample equal):
+   `before1..4.png` vs `morning1b/morning2b/morning3/morning4.png`: view 1
+   lawn luma std 14.9 -> 20.5, p5..p95 102..151 -> 66..153; views 2-4 macro
+   std +1..+6, luminance within 8. (A first "after" set `after1b..4b.png`
+   was taken at pinned noon 0.256 with a different sky/sun: not used for
+   the A/B. The noon pin was lost once when a reload ran in another preview
+   call; re-pin in the same call as the reload.)
+5. **GATES.** import exit 0; `gen_terrain_skins.py --check` and
+   `gen_terrain_detail.py --check` exit 0; `test_terrain_splat_skin`,
+   `probe_biome_skin`, `test_export_texture_quality`,
+   `test_terrain_tile_stream` pass; earlier `test_hud_layout`,
+   `test_ui_type_scale`, `test_ui_theme`, `test_ui_doors`,
+   `test_a11y_surface_rows`, `test_globe_concord_loop` pass.
+6. **DOCS.** `skills/terrain/SKILL.md` lever 3 (tier values, LOW rule), new
+   lever 7 (web tile streaming law), "See it in engine" sky-phase pin note;
+   changelog `T073-SYN-3E35F-web-tiles-prompt-meadow-drift.md`.
+
+## 2026-12-22i -- terrain normal drift fixed, waystone solid + interact, terrain/biome/props skills (T073-SYN-3E35F)
+
+1. **TERRAIN SKIN DRIFT FIXED.** `scripts/gen_terrain_skins.py --check`
+   failed on all seven `_n.png` because T061 (`d421f8f6`) re-encoded the
+   shipped normals from RGBA to opaque RGB (alpha unused, -381 KB pck) and
+   never updated the generator, which still wrote RGBA. Added `write_png_rgb`
+   (bpp 3, same adaptive filter picker as `gen_icons.write_png`, IHDR colour
+   type 2) and `encode_normal` now emits RGB; regenerated the 7 normals and
+   compared decoded pixels against HEAD: identical for all 7, colour type 2.
+   `--check` -> "terrain skins match the generator" (exit 0). PNG bytes differ
+   from the Pillow re-encode (+67 KB net, still 314 KB below RGBA). Gates:
+   `test_terrain_splat_skin`, `probe_biome_skin`, `test_export_texture_quality`
+   all pass.
+2. **WAYSTONE SOLID + INTERACT.** New `game/entities/waystone.gd` (thin
+   factory in `village_props.gd`): mounts ModelData `waystone` through
+   DataService, `RuneHalo` (steady 1.05 when the code is whole, else
+   0.6 + 0.15 sin), `PropCollider.attach(self)` in `_ready()` -> `PropBody`
+   box 0.98 x 2.66 x 0.98 m, solid layer, mask 0, `climbable`; group
+   `waystones`. E reads the live Concord tally from SignService (read-only:
+   `code_whole` / `shared` / `waiting`), prompt `[E] Read the waystone`;
+   `globe_player._try_interact` gains `_activate_nearby_waystone()` (4 m)
+   after the Concord Stone leg. `test_globe_concord_loop` now 52 checks, 0
+   failed: collider box, live physics-space rays at 0.25/1.3/2.4 m hit the
+   PropBody 0.49 m off the axis, a ray at 3.2 m clears above the finial, the
+   `code_whole` read, and the body leg answers within reach.
+3. **NEW SKILLS.** `skills/terrain/SKILL.md` (clipmap pipeline, splat
+   channels, tile/normal laws, quality levers, gates), `skills/biome/SKILL.md`
+   (17 climate bands, data palette/densities, skin rules, reachability,
+   landmarks, BiomeBand), `skills/props/SKILL.md` (batches, PropCollider,
+   Concord E-interact pattern, solidity receipts). `skills/README.md` indexes
+   them; `skills/skins/SKILL.md` now records the RGB normal law (stale drift
+   note removed); `skills/art-tooling/SKILL.md` and `skills/models/SKILL.md`
+   updated to the entity-based waystone.
+4. **DOCS.** `labs/art-tooling.md` (placement + interact + 52-check receipt),
+   saved account skill `art-tooling` re-saved with the same record,
+   changelog `T073-SYN-3E35F-terrain-normals-waystone-interact.md`.
+
+## 2026-12-22h -- waystone placed in Haven, repo skills folder, live web frame (T073-SYN-3E35F)
+
+1. **REPO SKILLS.** New `skills/` at repo root: `README.md` (format + how to
+   add one) and five skills with YAML heads -- `art-tooling` (image gen +
+   sculta guide, mirrors the saved account skill), `models` (sculta/Blender
+   -> GLB -> model_import -> ModelData -> probe -> world), `images` (story
+   and menu art), `icons` (painted icon pack), `skins` (terrain tiles, HUD
+   icons, palette law). `labs/README.md` links the index.
+2. **HAVEN PLACEMENT.** `VillageProps.CONCORD_BATCH` gets
+   `["waystone", "HavenWaystone", 180.0, 8.0]` -- 8 m of arc from spawn on
+   the open side (buildings are 29-60 m out). `_waystone()` mounts the
+   ModelData record through DataService, aligns radial-up, adds a cyan
+   `RuneHalo` and a deferred `PropCollider`. `test_globe_concord_loop`
+   checks node, arc and 7 parts (35 checks, 0 failed); `test_structure_clearance`
+   passes unchanged (seats are read from the same batch).
+3. **LIVE WEB FRAME.** Built `web/game.pck` (`export_clients.sh --web-only`),
+   fetched `web/game.wasm` from the live site, served `web/` on the preview
+   port with COOP/COEP, played an offline Human Warrior in the cloud browser,
+   `go_to` (0, 0, 4.4) + `look` toward the stone, engine frame via
+   `SynmergiaAgent.see` inline saved and viewed
+   (`artifacts/art_work/frames/w3.png`, 640x360, untracked). The obelisk and
+   its cyan rune ring/halo read clearly beside the hero.
+4. **ACCOUNT SKILL.** `art-tooling` re-saved with the wired waystone recipe,
+   the probe, the Haven placement and the repo skills path; its reference
+   file is this repo record.
+5. **NOTE.** `python3 scripts/gen_terrain_skins.py --check` exits 1 on cairn
+   for the seven `_n.png` normal maps (base tiles pass); pre-existing, not
+   touched here, recorded in `skills/skins/SKILL.md`.
+
+## 2026-12-22g -- sculta waystone prop wired into the model registry (T073-SYN-3E35F)
+
+1. **PR #352 AND CAIRN.** PR #352 (67/67 icons + `labs/art-tooling.md`) was
+   updated, merged into `cairn` (`3f1070a6`) and the branch fast-forwarded to
+   it. Account skill `art-tooling` saved.
+2. **WAYSTONE SOURCE.** Rebuilt `game/data/art/src/waystone/waystone.sculta`
+   (plinth, step, 8-sided tapered shaft, crown, finial, rune ring, rune bar).
+   The ring and bar volumes are cut from the shaft first (`_ring`, `_bar`),
+   then re-used as named parts, so `sculta eval --scene --critique --json`
+   returns `ok: true`, 7 watertight parts, 0 non-manifold edges, 804 tris,
+   `lint.clean: true` (all contacts FlushContact). `rot()` takes positional
+   arguments only (`rot(2.0, 0.0, 0.0)`).
+3. **REGISTRY.** `sh scripts/model_import.sh <glb> waystone props` ->
+   `game/data/models/props/waystone.glb` (33.7 KB) + `waystone.tres`
+   (`kind = PROP`, pivot at base, 0.98 x 0.98 x 2.66 m, provenance filled).
+4. **PROBE.** New `game/tests/probe_waystone_model.gd` (GLB loads: 7 named
+   mesh parts, 3 materials, combined bounds, static; DataService resolves the
+   PROP record and `validate()` is clean); listed in `[world]` in
+   `scripts/testsets.conf`. `test_model_lod.gd` record-count pin 72 -> 73.
+5. **DOCS.** `game/data/models/README.md` (registry row + sculta section),
+   `game/data/art/README.md` (`src/waystone/`), `labs/art-tooling.md`
+   (wired recipe + receipt), changelog
+   `changelog.d/T073-SYN-3E35F-waystone-prop.md`.
+
+## 2026-12-22f -- art tooling recorded, PR #352 merged, workspace cleaned (T073-SYN-3E35F)
+
+1. **PR #352 MERGED.** The whole icon pack (67 of 67: 56 + cairn merge +
+   11 quests and `breather_reed` regen) went into `cairn` through PR #352;
+   its title and body were corrected to 67 of 67, then it was merged.
+2. **WORKSPACE CLEANED.** Deleted only ignored build output:
+   `game/.godot` (46 MB), `web/game.wasm` + `web/game.pck` (71 MB, rebuilt
+   by the web export), `artifacts/*.log`, `scripts/__pycache__`, generated
+   `.uid` / `.import` files. The workspace went 225 MB -> 98 MB and
+   `git status` (with ignored files) is empty. The home folder is separate:
+   `~/.local/share/synmergia-tools` (Blender 4.5.18 + libs) is 1.5 GB.
+3. **PREV CHATS CHECKED (read-only).** `b2a0df7d` is on
+   `feat/T050-SYN-SX9SP-terrain-detail-batch` at `1acacdca` and `c7378c15`
+   is on `feat/T056-SYN-73HWW-aaa-ux-pass` at `89204f79`; both hashes match
+   GitHub (open PRs #344 and #345), so no commit is lost. Their folders are
+   read-protected (`Permission denied`), so uncommitted files inside them
+   could not be listed.
+4. **RECORD.** New `labs/art-tooling.md` (indexed in `labs/README.md`):
+   image generation skills, services and tactics (built-in image tool +
+   style reference sheet, burst/rate-limit behaviour, white-key cutout,
+   archive and gates) and sculta (zero-install `npx -y sculta-3d` 0.4.7,
+   eval command that built the watertight waystone GLB, cheat sheet, what is
+   not wired yet). Same content saved as the account skill `art-tooling`.
+5. **CHECKS.** `python3 scripts/check_docs_links.py` OK;
+   `python3 scripts/task_ids.py check` ok.
+
+## 2026-12-22e -- painted icon pack workflow: flat placeholders -> Gemini-style icons (T073-SYN-3E35F)
+
+1. **THE COUNT.** The unpainted set is 67 flat 32 px placeholders (not 53):
+   all 25 achievements, all 11 furnishings, 16 items, 12 quests, `enemies/slime`,
+   `events/xp_weekend`, `vehicles/ferry` (found by colour count: < 100 opaque
+   colours = flat; Gemini icons carry 289-4000+).
+2. **WORKFLOW.** `scripts/icon_art.py` (`SPECS` = 67 ids, titles, visual
+   subjects, target sizes 64 px / ferry 96 px) + `labs/prompts/icon_art_workflow.md`:
+   style sheet from six Gemini icons (`--style-sheet`), one 1024 px render per
+   icon on flat pure white with the sheet as `image_url`, `--import` (512 px
+   WebP q90 + manifest under `game/data/art/src/icons/`), `--cut` (border flood
+   fill + rim alpha matte, un-mix white, premultiplied resize, 90 % fill, RGBA
+   PNG), `--review`, `--check` (flat / size gate).
+3. **STATUS.** All 67 painted and cut on 2026-12-22: the first 56, then the
+   11 quest icons and the `items/breather_reed` regen (now a hollow reed pipe)
+   when the workspace image tool opened again.
+4. **CHECKS.** `godot --headless --path game --import` exit 0; `test_icon_paths`
+   and `test_parse_check` PASS; `icon_art.py --check` -> `67 listed, 0 still
+   flat, 0 bad` (exit 0); `task_ids.py check` ok; 67 archive entries. Contact
+   sheet: `artifacts/art_work/icons/pack_sheet.png` (untracked). PR #352 to
+   `cairn`.
+
+## 2026-12-22d -- the KV batch door, and the two gates that were already red (T069-SYN-96MXM)
+
+Task key: T069-SYN-96MXM
+
+1. **BRANCH.** `cairn`, PR #351 (`cairn` -> `staging`). Mycelium side landed in
+   mycelium `main` via PR #224 (`6c8edf0`); the clippy follow-up is PR #228.
+2. **THE WRITE DOOR.** `DictStore.save_batch(entries)` is `load_prefix`'s write
+   half: one `set_many` for a whole map, values encoded exactly as `set_value`
+   encodes them. `CoordinatorService._persist_state` was five `set_value` calls
+   per event (3.92 ms) and is now one frame (0.99 ms); `_load_state` is one
+   `load_prefix`. `set_batch` is NOT the door -- it keeps only non-empty
+   Dictionaries and erases scalars, pinned as a negative control.
+3. **A DEAD READER THE TEST FOUND.** The KV envelope is JSON, so a stored `int`
+   reads back as a `float`; `_load_state` asked `is int:` and the HLC logical
+   clock restarted at 0 on every boot. `test_dict_store_load_all` leg
+   `an_int_reads_back_as_a_float` pins both write doors.
+4. **TWO GATES WERE ALREADY RED ON `cairn`, AND THEY BLOCK EVERY PR.**
+   (a) `ui/components/splash_banner.gd` (art lane) declared `class_name` before
+   `extends`, which fails the web export job's Lint Charset & Syntax step --
+   fixed by ordering the two lines (`fc92ca6f`). (b) `T046-SYN-XP6CA` switched
+   `gen_icons.write_png` to adaptive filtering and never re-rendered the 19 HUD
+   icons it governs, so `gen_hud_icons.py --check` reported byte drift on every
+   one (each committed file was byte-identical to the pre-T046
+   `adaptive=False` render) -- re-ran the generator (`ef57e492`). Both are
+   worth remembering as the shape of a "someone changed the generator" red.
+5. **MYCELIUM `staging` IS 13 COMMITS BEHIND `main`** and does not contain the
+   WAL commits, so the follow-up PR (#228) targets `main`. The
+   `staging-ff-sync` lane looks like it is not fast-forwarding there.
+
+## 2026-12-22c -- art lane round 2 follow-up: cairn merged, icons audited, live boss card + interiors (T073-SYN-3E35F)
+
+1. **BRANCH.** Latest `cairn` merged (no conflicts). Icon audit: every Gemini
+   icon is in `cairn` -- `game/icons/` 146 PNGs (93 painted, 53 older flat
+   placeholders last touched by 3d0de503/a34325d3/4f33b49f: 20/25
+   achievements, 10/11 furnishings, 13/48 items, 7/12 quests, enemies/slime,
+   events/xp_weekend, vehicles/ferry); `game/ui/icons/` 30 PNGs all painted;
+   165 `res://icons|ui/icons/...` refs, 0 missing. Contact sheets:
+   `artifacts/preview/gemini_icons_sheet.png`, `gemini_icons_ui_icons_sheet.png`.
+2. **BOSS SPLASH SOLVED (not a bug).** New read-only agent verb
+   `boss_schedules` (`agent_driver.gd`) shows the 3 globe schedules armed
+   (trench_sentinel 600 s, forest_void_lord 900 s, mossbound_herald 1800 s;
+   2 instanced bosses routed to instances). In this software-WebGL cloud
+   browser the game clock runs at 41 % of wall in the instance room (1.87 fps,
+   0.22 s per 0.54 s frame) and ~3 % in the Haven village, so a 600 s spawn
+   needs 25 min - 2 h of wall; the earlier 13-16 min watches were too short.
+   Live card caught through the other real hook instead: dungeon gateway
+   `dungeon_forest_depths_entrance` -> `level_to 12` -> activate gateway ->
+   instanced boss spawn -> `SplashBanner`: `39_boss_clockwork_saint.png`
+   ("WORLD BOSS / The Clockwork Saint"). A globe SCHEDULED spawn was still
+   not seen (wall-time bound).
+3. **INTERIORS LIVE.** `41_housing_interior.png` (HUD menu `Housing`),
+   `42_academy_interior.png` (HUD menu `Skills [K]`, Warden Trainer),
+   `43_blacksmith_interior.png` (HUD menu `Blacksmith [H]`, Village Smithy),
+   `44_premium_interior.png` (`Concord Sigil Vault`).
+4. **REAL DEFECT FIXED: RIGHT-CLICK TARGET MENU RAN NOTHING.**
+   `target_frame._open_target_menu` built an ActionMenu and never connected
+   `action_selected` -- Talk / Quests / Trade / Sigil Vault / Blacksmith / Attack
+   on a targeted entity closed the box and did nothing. The pick now forwards
+   to `globe_player.handle_context_action` -> `_on_context_action` (one
+   vocabulary). New test `test_target_menu_forward` (in `[ui]`); with the fix
+   in the re-exported pack the `Sigil Vault` row opened
+   `MenuManager/PremiumShopUI` live.
+5. **CHECKS.** `test_story_splash test_parse_check test_world_boss_schedule
+   test_agent_driver` -> 4 passed; `test_target_menu_forward
+   test_target_frame_readout test_action_menu_verbs test_parse_check` -> 4
+   passed. Pack 35,447,696 B (cairn icons included). Report updated.
+
+## 2026-12-22b -- art lane round 2: zone splashes, boss intro splash, service interiors (T073-SYN-3E35F)
+
+Task key: T073-SYN-3E35F (art/graphics/images/models lane; parallel with ux,
+terrain and performance lanes -- no file they own was touched).
+
+1. **STORY ART.** 28 stills generated with the built-in image tool (style refs
+   cut from the concept sheets; prompts from art-direction sec. 8.11 + the
+   world-boss / interior descriptions) + 3 canon interior crops (sheets 45-47
+   above the caption strip) -> `game/data/art/src/generated/` (31 WebP +
+   `manifest.json`, 6.0 MB). `scripts/gen_story_art.py` cuts 3.89 MB:
+   `ui/textures/zones/splash_<zone>.webp` x19 (1024x576),
+   `ui/textures/bosses/splash_<boss>.webp` x5 (1280x720),
+   `ui/textures/interiors/interior_<key>.webp` x7 (1152x600; inn + gateway cut
+   but unwired).
+2. **`SplashBanner`** (`ui/components/splash_banner.gd`, node on
+   `hud/hud_layer.tscn`): 16:9 card over a 0.6 `background_dark` scrim, gold
+   kicker + DisplayLabel title + rule + one line; fade 0.35 -> hold 3.4 s
+   (zone) / 4.6 s (boss) -> fade 0.6; mouse-transparent; 8 s zone repeat guard;
+   boss once per session. Sources: `ZoneManager.player_entered_zone`,
+   `EventHub.entity_spawned` (WORLD_BOSS metadata) and
+   `hud_integrator._update_boss_visibility` -> `show_boss_for_target`. Two live
+   gaps found and fixed: (a) world entry emits NO zone signal, so the banner
+   asks PlayerManager.local_player + ZoneManager.get_entity_zone on its first
+   frames; (b) the zone event fires behind the boot loading overlay, so
+   fade-in/hold now wait while `BootLoadingLayer/BootLoadingOverlay` or the
+   HUD `LoadingUI` is visible.
+3. **SERVICE INTERIORS.** `UIPanel.set_interior_art(path)` -> `InteriorArt`
+   (card_art, first child of Panel, zero layout height). BankUI + PremiumShopUI
+   = vault, BlacksmithUI = forge, SkillAcademyUI = academy, ShopUI =
+   storekeeper, HousingUI = dwelling.
+4. **LIVE WEB FRAMES** (untracked `artifacts/preview/`): `35_zone_first_live.png`
+   (Haven card on entering the world), `28_zone_probe_a/b.png` (Gloamwood Meadow
+   crossing), `36_zone_dark_highlands.png` (Dark Highlands), `38_shop_storekeeper.png`
+   (Haven card + merchant dialog), `40_shop_storekeeper.png` (ShopUI at the
+   Village Smithy with the storekeeper interior), `30_bank_vault.png` +
+   `33_bank_clean_wide.png` (BankUI with the vault interior). Not caught in
+   this first pass: the boss intro card and the academy / blacksmith / housing
+   / premium interiors -- all four landed live in the follow-up, see
+   `2026-12-22c`. See the report.
+5. **CHECKS.** `test_story_splash` (new, 62 checks) + 12 related UI/panel
+   tests -> 13 passed, 0 failed. Pack 16.93 MB -> 34.50 MB.
+6. **TOOLS.** Built-in image generation used (`belt` installed but not logged
+   in). Blender 4.5.18 LTS installed under
+   `~/.local/share/synmergia-tools/blender/` + private X11/GL libs in
+   `blender_sys/root` (no root here; launcher `~/.local/bin/blender`):
+   `--version` ok, background render session not finished in this sandbox.
+   sculta 0.4.7 tried: `artifacts/art_work/sculta/waystone.sculta` ->
+   `waystone.glb` (38 KB, strict watertight) + 4-view render.
+   Receipt: `labs/reports/T073-SYN-3E35F_STORY_SPLASH_INTERIORS.md`.
+7. **OPEN / NEXT.** Wire inn/gateway interiors when those panels exist; agent
+   handles for the smithy / academy context-menu rows; Blender background smoke
+   outside this sandbox; sculta props (waystone first) in-engine.
+
+## 2026-12-22 -- art lane round 1: concept canon in-repo, card art, menu key art (T072-SYN-3E35F)
+
+Task key: T072-SYN-3E35F (art/graphics/images/models lane; parallel with ux,
+terrain and performance lanes -- no file they own was touched).
+
+1. **THE CONCEPT CANON IS TRACKED NOW.** All 48 Drive sheets (1408x768 /
+   1376x768) live as WebP under `game/data/art/src/concept/` (14 MB) with a
+   `manifest.json` (source id, title, kind, concepts, summary, size) and a
+   README. Titles were read off every sheet; several brief titles were wrong
+   and corrected (06 is "Arboreal", 09 "Ocean & Aquatic", 33-36 creature
+   names, 42-47 key art / interiors).
+2. **ONE GENERATOR CUTS THE ENGINE ART.** `scripts/gen_concept_art.py`
+   (Pillow, deterministic, `--review DIR` writes contact sheets) produces 61
+   files / 2.1 MB: `ui/textures/species/<id>.webp` (600x400, 3 species),
+   `ui/textures/classes/card_<class_id>.webp` (400x268, 18 classes),
+   `ui/textures/classes/<class_id>.png` + display-name alias (128x128, the
+   HUD badge lookup, 36 files), `ui/textures/menus/keyart_{trio,duel,gateway,
+   monument}.webp` (1280 wide). Sheet label/title rectangles are painted out
+   with the sheet's paper tone (`LABEL_MASKS`) so no artifact word leaks in.
+3. **MENUS PAINT KEY ART.** `menu_backdrop.gd` gained `key_art` / `art_veil`
+   / `art_focus` exports and `set_key_art(path, veil, focus)`: cover-fit,
+   `background_dark` veil, the same accent pools and vignette; no art = the
+   old painted wash unchanged. Wiring: main_menu = trio, login = gateway,
+   lobby = monument, character_select = duel (veil 0.55), LoadingUI =
+   gateway (0.30 under its 0.38 navy veil).
+4. **CARDS CARRY ART WITHOUT GROWING.** New `ui/components/card_art.gd`
+   (cover-fit + two-stop palette veil, exports `top_veil`/`foot_veil`/
+   `focus`). Class card: `Art` is the full-bleed background behind the text,
+   so `STRIP_NATURAL_H` 380 / `STRIP_COMPACT_H` 340 are UNCHANGED. An earlier
+   inline 92 px banner made cards 435 px and failed the 484 px viewport
+   (`test_character_select_fit`); background art costs no height. Species
+   card: `Art` is a 128 px top banner with a bottom fade into the card.
+   Missing art hides the node (the a11y fixture ids still get the plain card).
+5. **CHECKS.** `test_character_select_fit`, `test_class_card_a11y`,
+   `test_ui_theme`, `test_ui_buttons`, `test_ui_type_scale`, `test_parse_check`
+   -> **6 passed, 0 failed**. Import exit 0; `--export-pack "Web Default"` ok
+   (11.35 MB -> 16.93 MB: key art 3.2 MB, cards 1.8 MB, portraits 0.46 MB).
+   Live preview frames (untracked `artifacts/preview/`):
+   `02_main_menu_keyart.png`, `03_login_keyart.png`/`04_login_screen.png`,
+   `06_lobby.png`, `08_character_select_species.png`,
+   `09_character_select_classes_human.png` + `09_crop_cards.png` (2x crop).
+   Receipt: `labs/reports/T072-SYN-3E35F_CONCEPT_ART_INGAME.md`.
+6. **OPEN / NEXT.** LoadingUI always uses gateway art (per-destination art is
+   a follow-up). Zone splashes, boss intro, service interiors, Aether-Conduit
+   menu, item-icon sheet (art-direction sec. 9 items 3, 4, 6-10) are still
+   sheet-only. In-world look untouched (placeholder markers, primitive
+   structures; needs Blender, not installed here). Task key note: offline
+   `task_ids.py next` offered T069, but terrain already holds T069-T071 on its
+   branch, so the key moved to T072 with the same nonce.
+
+## 2026-12-21c -- mycelium, the first consumer (T068-SYN-TYN66)
+
+`srv/mycelium/` is synmergia's consumer of the mycelium vector store through
+its `/srv` typed-function contract. It ships a stdlib client, a cross-repo
+parity test (Rust top-k == the Python reader), and the benchmark that drove
+two mycelium extensions:
+
+- `search_batch` (one decode per batch) and a decoded-snapshot cache
+  (path/length/mtime) in mycelium's `srv/rust`.
+- 20k x 64, k=10: `search` p50 36.46 ms -> 3.74 ms (267 q/s), `search_batch`
+  339 q/s, numpy baseline over the same decoded rows 236 q/s.
+- `test_mycelium_consumer.py`: 5/5, Rust-vs-Python parity on every query.
+- Run it beside a mycelium checkout; it skips when the binary/package is absent.
+
+## 2026-12-21 -- the Rust bridge is a real sidecar peer of Julia
+
+Task key: T067-SYN-38EJ9
+
+`srv/rust-bridge/` is a native Rust peer of `srv/julia-bridge/`: the same
+NSC-9 inverted index and the same wire (`/register`, `/batch_register`,
+`/spatial/:v`, `/faction/:f`, `/social/:s`, `/chunk/:c`, `/intersect`,
+`/batch_query`, `/stats`, `/health`), so `MultiIsoService` reaches either
+sidecar by changing `MULTI_ISO_URL` (`http://127.0.0.1:8091`).
+
+- 8 Rust tests: register/query, min-bucket intersection, the `chunk_key < 0`
+  skip, batch register + batch query, unregister across every bucket,
+  health/stats, generated ids, one full TCP round-trip.
+- `srv/test_rust_bridge.py` boots the binary on a free port and drives the
+  same request table a live client uses (13 checks; skips without cargo).
+- The entrypoint starts it fail-soft on :8091 when the release binary
+  exists; Julia stays the default until `MULTI_ISO_URL` says otherwise.
+- `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` clean.
+- Release throughput on loopback: ~111k entities/s on `/batch_register`
+  (1000/req), ~117k queries/s on `/batch_query` (100/req), 0.31 ms per
+  single GET; `bench.py --port 8090 --no-boot` runs the same workload
+  against `server_lite.jl` for a side-by-side.
+
 ## 2026-12-14b -- round 117: the school ink is a PIXEL, and the float measures in the right space
 
 1. **THE SCHOOL INK IS PROVEN BY PIXELS NOW.** Round 116 proved it with a label's
@@ -11221,3 +11655,1027 @@ Task key: T045-SYN-G8HSN
    whichever is smallest, and leaves the original untouched when neither wins.
 3. Re-run: pack stays 5.7 MB (no growth); 5 files shrank (slime 59.0->56.2 KB,
    dummy 29.8->28.7 KB, 3 markers ~0.7 KB each) -- the safe wins, nothing lost.
+
+## 2026-12-20 -- T046-SYN-XP6CA: village, detail and icon tiles adopt the adaptive filter
+
+Task key: T046-SYN-XP6CA
+
+1. The village (8 tiles), the shared terrain detail normal, the HUD icons and the
+   item icons still wrote PNG filter 0. They now pass `adaptive=True` to the one
+   writer: village 572K -> 476K (-96K), detail normal 120K, same pixels.
+2. `--check` green on village + terrain detail.
+
+## 2026-12-20 -- T047-SYN-JCPQK: the data boot scans each family as a threaded batch
+
+Task key: T047-SYN-JCPQK
+
+1. `ResourceScan.load_dir` loaded every resource synchronously (`load()` in a
+   loop) -- the T011 boot cost across the 30 category scans. It now batches
+   `ResourceLoader.load_threaded_request` for every path, then drains with
+   `load_threaded_get`, so the requests run on the worker pool.
+2. `probe_data_boot.gd` times the threaded load_dir on the 8 biggest families.
+3. NOTE: this sandbox session has no Godot engine, so the probe was not run
+   here; `test_parse_check` (CI) verifies the change parses. Measure the win
+   on a host with the engine before trusting it.
+
+## 2026-12-20 -- T048-SYN-9VKC4: the web data mirror is regenerated after the texture changes
+
+Task key: T048-SYN-9VKC4
+
+1. `src/data/godot_data.json` was stale (old byte sizes and palette) after the
+   T041/T042/T046 texture re-encodes and the T045 model pass.
+   `npx tsx scripts/sync_godot_data.ts` regenerated it (163 lines).
+
+## 2026-12-20 -- T049-SYN-SX2ZX: probe_data_boot filed in the [perf] set
+
+Task key: T049-SYN-SX2ZX
+
+1. `probe_data_boot` (the T047 threaded load_dir probe) is now in `[perf]`
+   beside probe_world_perf, so the nightly measures it; fleet packs regenerated.
+
+## 2026-12-21 -- T050-SYN-P2TVS: threaded load_dir measured a 10% REGRESSION, reverted
+
+Task key: T050-SYN-P2TVS
+
+1. With Godot 4.7.2 installed (~/godot-bin/godot), the T047 threaded
+   ResourceScan.load_dir was A/B'd against the synchronous loop in fresh
+   processes (cold each time), 3 runs each: threaded 590/600/604 ms vs sync
+   533/552/552 ms for 810 resources across 12 families. The per-request
+   dispatch overhead of load_threaded_request on small .tres records exceeds
+   the parallel gain -- a ~10% regression.
+2. REVERTED load_dir to the synchronous load() loop. test_resource_scan_colour
+   17/0 and test_parse_check 1373 compiled / 0 broken confirm the reverted tree.
+3. probe_data_boot is now a plain cold-boot baseline probe (547 ms / 810 res).
+
+## 2026-12-21 -- T051-SYN-J250A: get_meta(k, null) errors per body per tick; sentinel fixes it
+
+Task key: T051-SYN-J250A
+
+1. Godot's Object.get_meta(name, default) treats a `null` default as "no
+   default" and ERRORS when the key is missing (`p_default != Variant()`).
+   `_should_step_entity` read `get_meta("_syn_step_flags", null)`, so every
+   body's FIRST tick pushed an error; `_step_entity` did the same for
+   `_syn_decay_grudges` on every AI body.
+2. Fixed both to the `-1` sentinel the regen path already uses
+   (`get_meta("_syn_regen_flags", -1)`).
+3. MEASURED (probe_tick_phase2_profile): cold pass 14.82 -> 3.47 ms (400 -> 0
+   errors), warm 1.71 -> 1.55 ms, regen 1.20 -> 1.07 ms. Each new spawn's first
+   tick no longer pays ~33 us of error formatting.
+
+## 2026-12-21 -- T052-SYN-V3WSP: same get_meta(k,null) bug in the tooltip and gesture timers
+
+Task key: T052-SYN-V3WSP
+
+1. `tooltip_manager._on_attach_input` and `secondary_gesture` (touch + drag)
+   read the hold timer with `get_meta(META_TIMER, null)`; a control with no
+   timer meta errored on every attach-input event before the `if timer == null`
+   guard could run. Fixed all 3 to a `has_meta` guard then a bare `get_meta`.
+2. test_tooltip_surface 17/0; test_parse_check 1373 compiled / 0 broken.
+
+## 2026-12-21 -- KNOWN FLAKE (not a regression): test_dungeon_seat P8b
+
+`test_dungeon_seat` P8b ("hero/boss/party on the room's own floor") is
+flaky on identical code: PASS then FAIL across two runs alone (JOBS=1),
+failure `hero ... gap 0.00, floor=false`. The hero is seated on the floor
+line (gap 0.00) but `is_on_floor()` sometimes reads false after the
+120-frame LANDING_FRAMES settle -- a CharacterBody3D physics-state race, not
+the tick/UI get_meta fixes (which do not touch physics_process). Owner:
+seat/world lane (terrain agent). Do not "fix" by weakening the gap check;
+poll the physics settle or stabilise the seat.
+
+## T053 -- Julia bridge batch transport (N roster deltas in ONE round-trip)
+
+Lane: perf (server / julia-bridge). Installed Julia 1.11.1 to `~/julia-bin`
+(patched `libopenlibm.so` PT_GNU_STACK to clear the execstack the container
+refuses -- only that .so needed it). All 6 julia tests pass.
+
+Found: `MultiIsoService` registers the roster ONE entity per serialized
+`POST /register`, and `server_lite.jl` answers `Connection: close`, so a zone
+load of N spawns is N fresh-connection round-trips queued ahead of queries.
+Measured (harness HTTPRequest, N=200): 200 individual = 16.9 s vs ONE batch
+= 0.38 s.
+
+Shipped:
+- `server_lite.jl`: `POST /batch_register` (JSON array of entities) +
+  `POST /batch_unregister` (JSON array of ids).
+- `MultiIsoService`: `register_entities` / `unregister_entities`; the roster
+  mirror now coalesces a frame's burst into <=2 round-trips (`_pending_*`,
+  `_flush_batch` via `call_deferred`). Index is best-effort (ChunkInterest
+  reconciles vs local truth), so a one-frame lag on a fresh spawn is fine.
+- `test_julia_orchestrator_live.gd`: +6 legs (25-spawn coalesce, 40 batch
+  register/unregister in one request) -> 20/20 PASS.
+- README: batch transport + measured JIT perf table (GDScript 33.3s vs Julia
+  interp 1.26s vs JIT 0.135s, total=166672 matching).
+
+Verification: parse 1373/0; smoke 19/0; all 6 julia tests PASS; live 20/20.
+Follow-up (not taken): keep-alive in the hand-rolled loop (speeds single
+queries; risky per the jsonlite codegen traps). JIT mode is a ~10x batch win
+but kept `--compile=min` for CI safety pending CPU-specific re-verification.
+
+## T053 correction -- where the per-request time really goes
+
+Decomposed the ~85 ms/req (measured frame_tick=16 ms, /health=88 ms). It is
+NOT the server and NOT Nagle: `curl` answers /health in ~5.7 ms. The ~80 ms
+is Godot's HTTPRequest NODE driving the connection across several 16 ms
+frames -- client-side, per round-trip. So:
+- The batch win is real: N spawns go N x ~80 ms -> ~80 ms (measured 16.9s ->
+  0.38s for 200). It removes round-trips, which is the client's cost.
+- Server-side keep-alive would NOT help (server already ~5.7 ms; client frame
+  cadence dominates) -- dropped from the plan.
+- Kept the single-write + TCP_NODELAY in write_response (correct, helps
+  non-Godot clients; does not move the Godot number).
+
+## T054 -- fewer client round-trips on READS (batch queries + one round-trip per read)
+
+Lane: perf (julia-bridge reads). Reads were the remaining cost: each Godot
+HTTPRequest round-trip is ~83 ms (client-side, measured T053), and
+`ChunkInterest.query_index_cell` paid TWO of them (a `/health` probe, then the
+query) because `query_chunk` returned `[]` for both "down" and "empty cell".
+
+Shipped:
+- `MultiIsoService.query_chunk_checked(key) -> {available, ids}`: empty reply
+  = available=false (down), empty cell = available=true/ids=[]. `query_index_cell`
+  now makes ONE round-trip, no health probe. Measured: 166.7 ms -> 83.3 ms (2.00x).
+- `POST /batch_query` (server) + `MultiIsoService.query_batch(queries)`: an array
+  of axis queries (chunk/spatial/faction/social/intersect) answered in ONE request
+  -> {"results":[[ids],...]}. Ready for a caller that wants several cells at once
+  (today's reads are one-at-a-time user commands, so this is the transport, not a
+  hot path yet).
+- test_julia_orchestrator_live.gd: +3 legs (4 mixed queries in one request match
+  the individual queries; query_chunk_checked available=true live) -> 23/23 PASS.
+
+Verification: parse 1373/0; smoke 19/0; all 6 julia tests PASS; live 23/23;
+test_chunk_nearby 11/0, test_chunk_command 8/0.
+
+## T055 -- logging at scale: per-tick telemetry gate + release defaults to INFO
+
+Lane: perf (logging). Booted the real game headless (agent door, main menu)
+and measured the log: **428 per-tick DEBUG lines in ~30 s idle** (69 KB), all
+from two TickService lines that format a Dictionary + call
+Time.get_datetime_string_from_system() + print_rich EVERY tick (~5-20/s). That
+is pure formatting + I/O churn that grows with uptime and server count.
+
+Root cause: `GameLog._log_level` defaulted to DEBUG in EVERY build, so a
+shipped release emitted all debug telemetry.
+
+Shipped:
+- `TickService.verbose_ticks` (default false, SYN_TICKS_VERBOSE=1 to enable):
+  gates the two per-tick DEBUG lines. `tick_completed` already carries
+  phase_timings for any profiler, so nothing is lost.
+- `GameLog._ready`: a RELEASE build (`not OS.is_debug_build()`) logs at INFO;
+  debug builds keep DEBUG. A release build can still opt in via
+  set_log_level(DEBUG).
+- Scanned all `GameLog.debug` for per-frame/tick placement: the only other hit
+  is a side-queue DROP (exceptional, not per-tick).
+
+Measured: 30 s idle boot log 69 KB / 496 lines / 428 tick lines -> 20 KB / 196
+lines / ~1 tick line (debug build, verbose_ticks off). Frames still advancing
+(1465). Parse 1373/0; smoke 19/0; test_tick_phase2_systems 24/0; n017 9/0.
+
+## 2026-12-21 -- T056-SYN-73HWW: AAA UX pass (10 items + 1280x720 panel sweep)
+
+Task key: T056-SYN-73HWW
+
+- Solved the 10 ranked UX items: Combat Log starts closed with X/Esc close,
+  F11 reserved for Report Player (debug overlay toggles on backtick), Titles
+  pane fits without repeated empty copy, Market empty/seller copy, Lobby Bouts
+  empty card, Session wording + separator, 1280x720 panel sweep, live-data
+  states (vault, guild, market listing, room, waypoint, workbench, Sigil
+  Vault), ScrollTail spacers on Achievements and Room Board, and the Character
+  Select busy guard ("Creating hero...").
+- Sweep fixes: Banker dialogue ends before opening Bank/Shop/Trade; Shop Sell
+  empty info line is quiet; Skills points read "N available, N spent"; Waypoint
+  Clear All is disabled when empty and unnamed waypoints save as "Waypoint 1";
+  TargetingManager.set_target ingests npc_data so NPC menus filter to real
+  offerings and Craft routes to the authored station; UIPanel seats zero-box
+  panels and globe_player mounts Workbench/Blacksmith/Skill Academy/Stats on a
+  high CanvasLayer; Room Board and Market show the hero name instead of raw ids;
+  Sigil Vault price labels and roll hints no longer leak developer notes.
+- Checks: test_parse_check 1373 compiled / 0 BROKEN; achievements 55/0, room
+  board 55/55, market_ui 37/37, market_panel 31/31, waypoint 122/0, character
+  inventory 71/0, shop pane 37/0, dialog flow live 40/0, dialog modal 74/0,
+  dialogue quest reward 22/0, titles 54/0, workbench 62/0, crafting/trade 67/0,
+  offering doors 22/0, npc press 19/0, action menu verbs 105/0, npc menu legs
+  22/0, blacksmith 54/0, panel contract 48/0, shop report 68/0, character
+  select fit 13/0 + zone 11/0, ui loading 33/0, lobby select 103/0, menu
+  feedback 67/0, a11y announcer 39/0 + live regions 27/0, combat hud 134/0,
+  combat log 39/0, hud hint 78/0, payment skus 20/0, sigil sink catalog OK.
+- Report: [`labs/reports/T056-SYN-73HWW_AAA_UX_PASS.md`](./reports/T056-SYN-73HWW_AAA_UX_PASS.md).
+
+## T057 -- entity logs gated + boot/perf audit of the 4 backlog items (walked live)
+
+Walked the full journey (Start -> Continue offline -> Create New -> Human ->
+Warrior -> Enter World) to profile the LIVE world, then investigated the four
+backlog items. Three of the four dissolved under measurement -- which is the
+point of measuring before touching:
+
+1. LIVE world (profiled, NO bottleneck). Headless world: 8 nearby bodies,
+   tick 0-1 ms, 60 fps. The earlier tick optimizations hold; the steady-state
+   hot path is healthy at current scale. Real scale risk is architectural
+   (entity count), not a quick fix.
+2. BOOT (5.78 s) is NOT autoloads. Bracketed with Time.get_ticks_msec() probes:
+   AdapterRegistry (autoload #1) starts at ~5.53 s, so the entire cost is BEFORE
+   any autoload -- Godot engine init + GDScript parse of the 113 autoload
+   scripts (2.7 MB) + their preload chains, in DEV/project-run mode. Autoloads
+   cost ~280 ms; DataService load 227 ms. Godot 4 dev mode has no persistent
+   GDScript bytecode cache; a release EXPORT pre-compiles bytecode, so the
+   shipped client does not pay it. It also dominates every test run (~5.5-9 s
+   per `--script` boot), which is why the test loop is slow. No safe quick fix:
+   reducing it means fewer/smaller autoloads or fewer preloads (architectural).
+3. DATA LOAD (810 resources) measured at 227 ms (load_all_data). Small; not
+   worth a lazy-load refactor that risks empty catalogs.
+4. ENTITY LOGS (shipped, this task). A world load emitted 90 per-entity
+   "Registered / Stored spatial state / Restored spatial state" DEBUG lines.
+   Gated behind `EntityService.verbose_entities` (default false,
+   SYN_ENTITIES_VERBOSE=1). Receipt: same journey emits 90 with the flag, 0
+   without. Complements T055's release=INFO (already silent in production);
+   this keeps a DEBUG dev run's log clean during a load burst.
+
+Receipts: parse 1373/0; smoke 19/0; test_entity_autoload 8/0; journey entity
+lines 90 (verbose=1) vs 0 (verbose=0); live world tick 0-1 ms, 60 fps.
+
+## 2026-12-21 -- T075-SYN-YYZGJ: terrain boot fix + issue #341 (detail builders wired, near families batched)
+
+Task key: T075-SYN-YYZGJ
+
+1. Terrain-lane fix: `ResourceScan.load_dir` now waits on
+   `load_threaded_get_status()` and calls `load_threaded_get()` only when the
+   resource is loaded, so the threaded scan no longer pumps the deferred
+   `_run()` of ~305 SceneTree tests into `DataService._ready`. All terrain-lane
+   tests pass on latest cairn (`test_prop_batch`, `test_sundered_sea_swim`,
+   `probe_deep_garden`, `probe_prop_port_laws`, `probe_terrain_planet`, ...).
+   Merge note (T050-SYN-P2TVS on cairn): the threaded `load_dir` measured a
+   10% regression and cairn reverted it to the synchronous loop; the merge
+   takes cairn's `resource_scan.gd`, so this polling drain is not in the tree.
+2. Issue #341 (top-10 win 1): `PropLayer.place_detail` + static `detail_record`
+   give the 22 per-instance detail builders (plus `_build_detail` = 23) a live
+   caller; `globe_world._dress_biome_landmarks` places three sprigs at every
+   biome landmark. Boulders (near+far), deep beds and near-tree vine hangs are
+   MultiMesh batches now; `deep_garden_binder` walks `GeometryInstance3D`.
+3. Tests: `test_prop_batch` B7/B8/B9 added; sea-swim, deep-garden, port-laws,
+   terrain-planet, prop-density and ground-agreement legs follow the batches.
+4. Live web frame: PCK re-exported (`web/game.pck.hash` 22a845e2...), loaded in
+   the cloud browser through Start -> Continue offline -> Create New -> Human ->
+   Warrior -> Enter World; spawn frame saved at
+   `game/captures/agent/web_t050_world.png` (textured green ground, Concord
+   gate, HUD; no script/shader errors).
+
+Checks: `task_ids.py check` pass; focused terrain/prop test set pass.
+Report: [`labs/reports/T075-SYN-YYZGJ_TERRAIN_DETAIL_BATCH.md`](./reports/T075-SYN-YYZGJ_TERRAIN_DETAIL_BATCH.md).
+
+## 2026-12-21 -- T070-SYN-4G8X6: live web frames, web boot fix, meadow retune (top-10 win 2)
+
+Task key: T070-SYN-4G8X6
+
+1. Web boot (~2 min) root cause: on web, `ResourceLoader.load_threaded_request`
+   never completes (status stays IN_PROGRESS at 0.0), so
+   `GameManager._threaded_scene_swap` waited its 90 s timeout before the direct
+   fallback on every swap. Web now takes `_direct_change_or_fail` at once
+   (`test_ui_loading` pin: 34 passed). Live after (PCK 6ab56d1d): menus switch
+   in ~1-2 s and Enter World reaches `in_world` in <= 31 s (was 128 s).
+2. Live frames exposed a PropLayer streaming bug after teleports: `update()`
+   kept the old `_build_queue` on a recentre, so stale cells around the old
+   centre were built first. The queue is now rebuilt nearest-first on recentre
+   (`test_prop_batch` B10 pin: ALL PASS). Frames saved (gitignored):
+   `web_t051_boulder.png`, `web_t051_landmark.png` (dressed savanna totem),
+   `web_t051_deep_bed.png`. The deep bed does NOT show live: every authored
+   bed is rooted 38 m (kelp) / 54 m (pearl/trench) below the sea, 13-33 m
+   below the terrain under the chart sites (strait floor 6 m) - follow-up.
+3. Top-10 win 2 (meadow retune): `make_grass()` moved to a sage/olive mean
+   (104, 120, 87), larger drift cells, lower micro contrast, fewer/softer
+   blades and dabs (tile sat 0.483 -> 0.267, lum sd 12.9 -> 9.6);
+   `terrain_splat.gdshader`: u_skin_saturation 0.88, u_macro_mix 0.62,
+   u_macro_scale 4.6, u_meadow_lush 0.10, slow tile-bend in `_layer()`.
+   `test_terrain_splat_skin` 105/105, `probe_terrain_uv_frame` PASS. Live
+   frames: `web_t051_meadow.png`, `web_t051_meadow_ground.png` (foreground
+   ground sat 0.408, lum sd 12.9; soft sage patches, no visible grid).
+
+4. Merge onto cairn (d421f8f6): took cairn's synchronous `ResourceScan.load_dir`
+   (T050-SYN-P2TVS revert) and T061-SYN-TERRAINALPHA's RGB normal maps.
+   `gen_terrain_skins.py` now writes normal maps as RGB (colour type 2), so
+   `--check` stays green; `grass_n.png` is regenerated as RGB with pixels
+   identical to the retuned normal and the other 6 normals are re-encoded
+   losslessly (3.11 MB total vs cairn's 3.32 MB). PCK re-exported from the
+   merged tree (`web/game.pck.hash` e6224d28...). On the merged tree:
+   test_parse_check 1374 compiled / 0 broken, test_resource_scan_colour 17/0,
+   test_export_texture_quality 3 presets OK, test_terrain_splat_skin 105/105,
+   probe_terrain_uv_frame PASS, test_ui_loading 34/0, test_prop_batch ALL PASS.
+
+Checks: `task_ids.py check` pass; focused tests pass. Report:
+[`labs/reports/T070-SYN-4G8X6_WEB_FRAMES_BOOT_MEADOW.md`](./reports/T070-SYN-4G8X6_WEB_FRAMES_BOOT_MEADOW.md).
+
+## 2026-12-22 -- T071-SYN-2F0H8: deep beds seated on the sea floor + live kelp frame; boulders scaled to spec radius
+
+Task key: T071-SYN-2F0H8
+
+1. Deep beds: `_build_deep_bed` rooted kelp at `sea_r - 38 m` and trench at
+   `sea_r - 54 m`, but the six chart sites hold only 3.5-12.4 m of water (the
+   deepest floor in a 6000-sample planet sweep is 14.81 m), so every garden
+   sat 13-33 m under the terrain and the fixed 30-45 / 50-58 m harvest bands
+   were unreachable. Every part now seats on `_deep_floor_r(dir) = radius_m
+   + ground_lift + provider.ground_height(dir)` (the drawn clipmap law),
+   kelp/spire heights derive from each strand's own water column, and
+   `_register_deep_bed` places each plant on its floor with band
+   `depth - 6 .. depth + 1`. Measured after: base 0.1-0.2 m into the floor,
+   tips 0.6-2.8 m under the sea line, all six beds. `probe_deep_garden` new
+   A3/C7/C8/D4/D5 ALL PASS; `test_sundered_sea_swim` 59/0; deep-economy 36/0.
+2. Live web kelp garden (PCK f6c39705...): bed 0 frame
+   `game/captures/agent/web_t051_kelp_garden.png` (five blades from sea floor
+   to just below the surface, "THE SEA HOLDS YOU / Breath 0:44") and close-up
+   `web_t051_kelp_close.png` (9.43 m strand from the seabed past the hero).
+   Teleport targets must be recomputed from the live `planet_center` after a
+   floating-origin rebase; the idle sea body floats up ~0.06 m/s, so shoot
+   within ~15-20 s.
+3. Boulders scaled to their spec radius (T070 follow-up): `_rock_mesh` is the
+   UNIT lumpy sphere, so boulders painted and collided at ~1 m for every
+   `BoulderSpec.radius` (3.5-6.5 m) and rim collars floated off the rock. The
+   batch body, moss caps and climbable `BoulderBody`, and the single builder,
+   now carry `br` as scale. Pins: `test_prop_batch` B8d, `test_prop_flora_aaa`
+   F4e; `probe_terrain_planet` 0 FAIL, `probe_prop_layer` / ground-agreement
+   ALL PASS. Live frame from the re-exported PCK `299d6df3...`:
+   `game/captures/agent/web_t051_boulder_sized.png` (4.27 m boulder towers
+   over the hero, collar rocks at its base).
+4. Task keys: our earlier T062-SYN-Q58JA / T063-SYN-D319S renumbered to
+   T075-SYN-YYZGJ / T070-SYN-4G8X6 (T062/T063 are cairn's TERRAINSTREAM /
+   PARSEGATE, T066-T068 are claimed by open PRs).
+
+Checks: `task_ids.py check` pass; `probe_deep_garden` ALL PASS;
+`test_sundered_sea_swim` 59/0; `test_sundered_deep_economy` 36/0;
+`test_prop_batch` / `test_prop_flora_aaa` (17/0) / `test_prop_ground_agreement`
+/ `probe_prop_layer` ALL PASS; `probe_terrain_planet` 0 FAIL. Report:
+[`labs/reports/T071-SYN-2F0H8_DEEP_BED_FLOOR_SEAT.md`](./reports/T071-SYN-2F0H8_DEEP_BED_FLOOR_SEAT.md).
+
+## 2026-12-22 -- T076-SYN-99AS7: worn trails + slow regional tone drift (top-10 win 3), kelp gather door, upright deep-bed strands
+
+Task key: T076-SYN-99AS7
+
+1. Worn trails (top-10 win 3): `TerrainGen.worn_trail_defs` authors three
+   packed-earth footpaths as planet-relative direction chords -- plaza ->
+   Moon Gate and plaza -> The Ascent (bearings 92 / -92 deg, 2 -> 10 m, 1.35 m
+   half-width, 0.6 m bow) and a meandering path from the plaza rim (320 m) out
+   to the hill crest ring (900 m; hill bearing derived from the highest crest
+   on a 24-point ring, 1.9 m half-width, 12 m S-meander); 15 segments under
+   `WORN_TRAIL_SEG_MAX = 16`. `GlobeClipmap._bind_worn_trails()` pushes them
+   into `terrain_splat.gdshader` (`u_trail_count / _a / _b / _half / _mix /
+   _tint / _origin / _reach_m / u_planet_radius`); the shader paints wear per
+   fragment on the sphere (dirt layer + tint, wandering edge, grit breaks,
+   snow hides it, one reach guard from the spawn hub). No geometry, no
+   collider, no new sampler.
+2. Slow macro colour/tone drift (top-10 win 3): `u_broad_tone` 0.22 -> 0.30
+   with `broad_w = mix(0.65, 1.0, far_mix)` and a new ~400 m regional hue
+   field (`u_region_hue = 0.16`, cell `u_tile_meters * 66.0`) that leans
+   ground cool wet green on one hillside and sun-warmed straw on the next.
+3. Gather door: no live player path reached `HarvestService.harvest` before.
+   New `game/core/world/gather_reach.gd` (`GatherReach.nearest_ready`: chord
+   + radial gap, 8 m reach) and `GlobeWorldPlayer._try_interact` now calls
+   `_try_harvest_nearby()` before the prop legs; success toasts "Gathered
+   <item> xN.", refusals toast the service reason (too_shallow / too_deep /
+   not_in_water / depleted).
+4. Upright deep-bed strands (found in the live frames): `_build_deep_bed`
+   built kelp strands, reef blocks, pearl spires and trench stones with
+   `_tangent_basis(...).scaled(Vector3(1, h, 1))`, but `Basis.scaled` scales
+   in the PARENT frame, so on a tilted seat the radial column bent toward
+   world +Y and the X column left the tangent plane (kelp and spires leaned,
+   and stood upright only near +X). New `_tangent_stretch(up, yaw, height)`
+   stretches the local Y column; all four call sites use it. Pins:
+   `test_prop_ground_agreement` A9 / A10 (+ negative control).
+5. Live web frames (re-exported PCK
+   `0922ed39b56f06ddd6eacad932786d4dc9565855d6f1b7b6aa4092ff191b255a`, page
+   fetched `game.pck?v=0922ed39...` 200): pearl trench bed 3
+   `game/captures/agent/web_t072_trench_bed3.png` (upright pale spires on the
+   trench floor, "THE SEA HOLDS YOU / Breath 0:42"); kelp harvest at bed 0
+   `web_t072_kelp_before.png` -> `web_t072_kelp_after.png` (five upright
+   blades ahead, then the bed-0 plant sheared, toast + log "Gathered Kelp
+   Fiber x1."); worn trails old vs new pack `web_t072_before_spawn.png` /
+   `web_t072_after_spawn.png` and `web_t072_before_rim.png` /
+   `web_t072_after_rim.png` (hill trail from the plaza rim up the slope),
+   `web_t072_gate_trail.png` (plaza -> Moon Gate) and `web_t072_vista.png`
+   from the hill crest. Same-session live notes: the swim current carries the
+   body ~0.5 m/s, so the harvest before/after frames were chained inside the
+   page within ~10 s of the teleport.
+6. Task key: T076-SYN-99AS7 (`task_ids.py next --lane SYN --offline`).
+
+Checks: `task_ids.py check` pass; `test_worn_trails` 26/0 ALL PASS;
+`test_terrain_splat_skin` 115 checks ALL GREEN; `test_prop_ground_agreement`
+ALL PASS (A7-A10); `probe_deep_garden` ALL PASS; `test_sundered_sea_swim`
+59/0; `test_harvest_nodes` 68 checks PASSED. Report:
+[`labs/reports/T076-SYN-99AS7_WORN_TRAILS_REGIONAL_TONE.md`](./reports/T076-SYN-99AS7_WORN_TRAILS_REGIONAL_TONE.md).
+
+Follow-up (same day, report section 7): 7. `test_globe_gates_guards` grew
+`_leg_gather_no_steal` (ready ore node within 8 m of an ankh, NPC, Moon
+Gate); it failed 3 checks (the gather leg stole E right after ground loot),
+so `if _try_harvest_nearby(): return` now sits LAST in `_try_interact`,
+after station/ankh/door/stone/menu/gate legs (`test_worn_trails` E1/E5/E6
+pins, 28 passed; gates/guards 56 checks 0 failed; skin 118 checks ALL
+GREEN). 8. Trail shader: `acos(dot)` quantized the 2-10 m gate chord in fp32
+(blocky 14 m swath + pale hole), replaced by tangent-plane relative vectors
+at the hub; tint `vec3(0.090, 0.012, 0.004)` at `u_trail_mix 1.0` with a
+narrower wander (a neutral dark loam and an sRGB-style tint both read
+pale/olive at noon; a blue probe pack proved the band is the blend).
+9. Same-phase noon frames (QA pin `sky_phase 0.25` for the capture packs
+only): old pack `2983b66c...` vs new capture pack `7bc3cafb...`,
+`web_t072_before_{spawn,gate,rim}_noon.png` and
+`web_t072_after_{spawn,rim}_noon.png`, `web_t072_gate_trail_noon.png`,
+`web_t072_gate_back_noon.png`, `web_t072_vista_noon.png`; trail core
+(65,62,47) vs grass (225,241,212) in the gate frame. Normal pack restored
+(`df40abf1...` in `web/game.pck.hash`).
+## Baseline + triage (2026-12-21, `cairn`)
+
+BASELINE before the lanes restart:
+- **Bill:** `web/game.pck` **24.4 MB** (still bundles the ~6.7 MB terrain) +
+  `game.wasm` **38.8 MB** (served from R2). Page payload ~63 MB, and the **wasm
+  is 61% of it**. After #342's terrain exclude (rebuild): pck ~17.7 MB, payload
+  ~57 MB.
+- **Tests:** 625 `test_*.gd` on disk; `smoke` = 22 names, 22/0 green.
+- **Fixed on cairn this round** (close on PR merge): #342 terrain stream (T062),
+  #338 parse-gate regression (T063), #343 changelog.d fragments (T064).
+
+TRIAGE (open):
+- **PERF/BILL (our lane):**
+  - **#336 wasm 38.8 MB -- the elephant, and the EASIEST big win.** Cloudflare
+    does NOT auto-compress `application/wasm`, so pre-compress `game.wasm` to
+    brotli and serve it with `Content-Encoding: br` from
+    `functions/game/game.wasm.js` (upload `game.wasm.br` beside it). Browsers
+    decompress transparently; Godot's loader is unchanged. ~4x smaller download,
+    **no engine rebuild / templates needed** -- do this first.
+  - #196 model LOD (draw calls): decimation `_lod1`/`_lod2` + `PropLayer`
+    distance pick; LOD distances in `ModelData`. Refactor lane (needs the model
+    pipeline).
+  - #337 gltfpack 1.3 -> newer (meshopt) could shrink the 4.53 MB GLBs.
+- **TERRAIN (paused):** #341 -- 23 per-instance detail builders / near-cull.
+- **MODEL (paused):** #339 webp-external GLB, #195 pipeline script, #194 player
+  bodies, #193 25 enemy GLBs.
+- **CONTENT:** #328 world round 15 (biome zones, horde XP).
+- **INFRA/CI:** #309 dependabot->staging, #293 fleet /web, #292 eyestruct bump,
+  #98 certbot, #318 T###-LANE keys.
+
+REFACTOR LANES proposed (after the lanes restart): (1) **#336 wasm brotli**
+(easy, biggest, no templates) -- start here; (2) #196 model LOD; (3) #337
+gltfpack bump.
+
+**CORRECTION (2026-12-21, after probing `synmergia.pages.dev`):** the **wasm is
+ALREADY brotli-compressed by Cloudflare's edge** (`content-encoding: br`,
+weak ETag) -- so #336's "38.8 MB" is R2/raw size, **not the download**. The
+**pck is the uncompressed one**: `application/octet-stream` gets no edge
+compression (strong ETag, no content-encoding) -> **24.4 MB raw -> 21.8 MB
+brotli (-3.8 MB, 14%)**. Implemented (T065): `game.pck.js` serves
+`game.pck.br` (Content-Encoding: br) on a full GET, Range stays raw; `web-ci`
+brotli-compresses + uploads it. **Real lever order: #342 terrain out (-6.7 MB)
+> pck brotli (-3.8 MB) >> wasm (already done).**
+
+## Next lane: stream models + audio from R2 (the #336 bill, continued)
+
+**Primitives PROVEN** (`test_asset_stream_loaders`, smoke): `GLTFDocument.append_from_buffer`
+-> `generate_scene` builds a shipped GLB's `Node3D` from **bytes** (err 0, 1
+mesh), and `AudioStreamWAV.load_from_buffer` parses a shipped WAV (0.05 s). Both
+reject garbage. So streaming the two biggest streamable chunks is feasible -- the
+work is the wiring, not the primitive.
+
+**MODELS (4.53 MB, ~5 load sites):** add `ModelStreamer.node_for(model) -> Node`
+-- native `load(asset_path).instantiate()`; web = a placeholder `Node3D` + async
+`HTTPRequest` of `/game/models?m=<path>` -> `GLTFDocument` -> swap children in
+place (keep the placeholder's identity so a caller's ref stays valid; guard
+`is_instance_valid` so a swap never lands after the body is freed). Route the 5
+sites through it: `npc_entity._mount_model`, `player_body_model`, `marker_body`,
+`gear_mount`, `inventory_component` gear visuals. Plus `functions/game/models.js`
+(allow-list `data/models/*.glb`), web preset exclude `data/models/*`, vite copy
+for the bundled fallback, `web-ci` upload. Risk: bones/animations must survive
+the swap.
+
+**AUDIO (2.98 MB):** `AudioService.ensure_initialized` loads every sound
+synchronously today; on web fetch `/game/audio?s=<name>` ->
+`AudioStreamWAV.load_from_buffer` into the caches (a `play()` before the fetch
+lands is a by-name miss, never a crash). `functions/game/audio.js`, exclude
+`audio/*`, vite copy, web-ci upload. Needs a real audio device to verify (none
+in CI/sandbox).
+
+**Lever order once done:** pck 24.4 -> ~10 MB (terrain 6.7 + models 4.5 + audio
+3.0 out, then pck brotli -14%).
+
+## Session 2026-12-21 (mycelium lane) - the storage question, answered and bridged
+
+Task key: `T069-SYN-96MXM`. Lane: PRD_GAMES (G-series), synmergia <-> mycelium.
+
+**Which storage does synmergia use?** Answered from the code, not memory:
+`STORAGE_BACKEND` defaults to `memory` (+ `durable_store.gd`, a JSON snapshot on
+`user://`); `srv/pg-bridge` defaults to `PG_BACKEND=sqlite` (`:memory:` in
+tests); the docker `mesh` profile sets `STORAGE_BACKEND=postgres`,
+`PG_BACKEND=postgres`. The game never talks to Postgres -- it speaks HTTP to
+pg-bridge, and its SQL traffic is **key -> JSON over one `kv` table** plus
+`shard_snapshots` and `schema_migrations`. The typed P0 tables in
+`game/adapters/migrations/` are locked schema with no GDScript reader yet.
+
+**Can mycelium take that arm?** Yes, functionally -- and one engine gap had to
+go first: the parser refused `DEFAULT NOW()`, which made the consumer's own
+`V20260909_001__init_kv.sql` unappliable (mycelium #214, temporal defaults
+evaluated per row).
+
+Landed on `cairn`:
+
+- `srv/mycelium-bridge/` -- the pg-bridge wire answered by mycelium's SQL arm.
+  `main.py` hands `MyceliumBackend` to pg-bridge's own `make_handler`, so the
+  protocol has ONE implementation and `postgres_store.gd` is untouched.
+  `test_mycelium_bridge.py` runs 17 legs: the SQLite backend's wire contract,
+  the consumer's real statements, a transaction across two tables, a restart
+  that keeps its data, and the one deliberate divergence (a keyless
+  `CREATE TABLE` is refused by name -- mycelium keys every table).
+- `srv/mycelium-bridge/bench_bridge.py` -- same wire, both engines, the real
+  statement mix. Receipt: `labs/data/mycelium_bridge_bench.json`.
+- `.github/workflows/sidecars-ci.yml` -- nothing ran the sidecar suites before;
+  both run now, mycelium checked out from `dhaupin/mycelium`.
+
+**The number, stated plainly:** mycelium is a functional drop-in and is NOT yet
+a performance win through the SQL arm -- 0.16-0.73x against pg-bridge's
+in-memory SQLite on every leg. The gap is the executor's per-statement path,
+not the wire and not the store. Two bridge-side costs were mine and are fixed
+(a snapshot per commit: 1.4x; a second uncached parse per statement: 2.3x).
+Next levers, in order: teach the SQL arm the two hot shapes (upsert-by-key,
+IN-select) instead of the generic executor; or route the consumer's KV surface
+onto mycelium's KV door directly, which `srv/mycelium/client.py` already does
+for world saves.
+
+## Session 2026-12-21 (mycelium lane, part 2) - main caught up, and the SQL arm's planner
+
+Task key: `T069-SYN-96MXM`.
+
+**Main caught up.** `origin/main` and `origin/staging` were already identical
+(`7c34fa7e`, the staging fast-forward lane working as designed), so only `cairn`
+was behind: merged `origin/main` into it (`eb993059`, clean, 134 files --
+the AAA icon/asset round). The clone had been SHALLOW (6 commits, no merge
+base), so `git fetch --unshallow` came first; a merge attempted on the shallow
+clone would have read the two branches as unrelated histories.
+
+**Then the planner.** Profiling a 20-key IN-select (0.246 ms in-process, against
+a 0.039 ms `db.get_many`) found two static AST walks running on EVERY plain
+SELECT -- `_needs_qualified` and `_needed_columns`, together 38% of the
+statement. Both are pure functions of an immutable statement and the table it
+reads, and the parse cache already hands back the same object per SQL text, so
+`Engine._select_shape` now memoises the pair (holding both objects, so their ids
+stay unique while cached). DDL clears it.
+
+| leg | before | after |
+|---|---|---|
+| `WHERE key IN (20)` | 0.246 ms | 0.133 ms (1.85x) |
+| `WHERE key = $1` | 0.061 ms | 0.047 ms |
+
+Through the bridge's wire: `get_many` 0.71 -> 0.80 of pg-bridge's SQLite.
+mycelium PR #217, 16 new legs (`test_sql_select_shape_memo.py`), SQL slice
+1,965 passed (1 pre-existing failure: `pymysql` absent for the mysql receipt).
+
+**The finding that reframes the lane:** in-process 0.133 ms, over the door
+~0.9 ms -- so ~0.75 ms of every single-statement call is the HTTP hop, in BOTH
+sidecars. The engine is no longer the story for single statements; batching is
+(`/batch` is 16x the single-statement door, and `DictStore.set_many` already
+uses it). Writes remain the store's per-row WAL encode, which is the Rust lane's
+job.
+
+## Session 2026-12-21 (mycelium lane, part 3) - the load loops stop paying per key
+
+Task key: `T069-SYN-96MXM`.
+
+**The next lever was batching, and it was 23 loops.** Every service that keeps a
+ledger loaded it with
+
+```gdscript
+for key in store.all_keys():
+        x[id] = store.get_value(key)
+```
+
+one HTTP round trip per entry. On the mycelium bridge a round trip is ~0.75 ms
+of the ~0.9 ms a statement costs, so a 300-entry ledger was a 300-trip boot
+bill. `DictStore.load_prefix(prefix)` is now the door: the key list and then
+ONE batched read, two trips whatever the size, values decoded exactly as
+`get_value` decodes them.
+
+Measured through the real bridge (300 keys, `bench` on the wire):
+
+| load | time | rate |
+|---|---|---|
+| `all_keys()` + N x `get_many([k])` (old) | **186.2 ms** | 1,611 entries/s |
+| `all_keys()` + 1 x `get_many(keys)` (new) | **3.8 ms** | 78,148 entries/s |
+
+49x on that leg, and the gap grows with the ledger (old is O(N) trips, new is
+O(1)).
+
+Converted (all in one mechanical pass, each site's prefix preserved):
+account_rollup, auto_response, achievements, player_lock, same_account_transfer,
+skill_academy, vendor buyback, world gateways + events, loot, premium shop,
+security restrictions, webhook payments, flywheel, matchmaking_qos, ward_gate
+embargo, death_features (stats + streaks), chat (ignored + settings), faction
+(three prefixes), fairness (three), territory (runtime state, and its ERASE loop
+now `erase_batch`), quest_service.
+
+`test_dict_store_load_all` (adapters, `[frame]`) pins the law: 2 reads for 50
+keys, the OLD loop's 51 as the negative control, values identical to
+`get_value`, an exact prefix filter, and an absent prefix costing no value read.
+Smoke 23/23, the 22 affected service tests green, adapter tests green.
+
+### The save side, and the dead counter it uncovered
+
+`DictStore.save_batch(entries)` is the mirror door: every value encoded exactly
+as `set_value` encodes it, ONE `set_many` call. It had to be a new method --
+`set_batch` only stores non-empty Dictionaries and ERASES anything else, which
+is pinned as a negative control in the test (a scalar handed to `set_batch`
+disappears; `save_batch` keeps it).
+
+One real caller: `CoordinatorService._persist_state` wrote FIVE keys per call,
+and that call fires on every shard registration and player presence change --
+3.92 ms -> 0.99 ms (4x). Its `_load_state` now reads the same prefix in two
+trips instead of five.
+
+The save-side survey found the rest already right: market board, zone
+instances and world events are written as ONE aggregate key, and every
+`_persist_*` is a write-or-erase pair on one key. There is no other N-key save.
+
+**The test found a dead reader.** The KV envelope JSON-types every number, so
+`42` written by `set_value` reads back as `42.0` -- and
+`CoordinatorService._load_state` asked `if hlc_data is int:`, which never
+matched, so the HLC logical clock restarted at 0 on every boot. The reader now
+accepts a number and `int()`s it. `test_dict_store_load_all` leg
+`an_int_reads_back_as_a_float` pins the envelope law for both doors so the next
+`is int` reader fails here instead of silently doing nothing.
+
+### The WAL row assembler moves to Rust (mycelium side)
+
+`mycelium/store/wal.py` encoded a `put_many` frame one row at a time in Python:
+key prefix, payload length, the float32 copy, then a CRC32 over the body. That
+loop was the bulk-write bill -- 77 of a 124 ms 5,000-row encode.
+
+`crates/mycelium-core/src/wal.rs` now owns the row assembly, exposed as
+`encode_wal_put` / `encode_wal_put_many_json` and reached through the same
+`MYCELIUM_NATIVE` switch as the codec and scan lanes (auto / off / on / shadow,
+with the Python encoder as fallback AND as the shadow oracle).
+
+The payload JSON did NOT move, and that is the design, not a shortcut. CPython's
+`json.dumps` escaping and float repr are the bytes every existing WAL was
+written with, so a second implementation could only drift. Instead the whole
+batch's payloads go through ONE `json.dumps` (one call instead of one per row)
+and a structural scan in Rust cuts the array back into per-row slices -- byte
+identical by construction. A ragged batch (the frame format allows a different
+width per row, a matrix does not) stays on the Python path rather than being
+refused.
+
+Receipts on this host, 5,000 rows at 32D:
+- `encode_record`: 27.2 ms -> 7.8 ms (3.5x)
+- `MyceliumDB.put_many`: 43.4 ms -> 22.7 ms (1.9x)
+- a 5,000-row `INSERT ... VALUES (...),(...)` through the bridge's HTTP door:
+  172.5 ms -> 157.4 ms (1.10x) -- the SQL parse, payload clone and index work
+  is the rest of that bill, which is the engine lane's, not the log's.
+
+`tests/test_wal_native.py` pins byte equality across every record shape, a
+200-payload randomized corpus (unicode, control characters, big ints, floats,
+nesting, nulls), the ragged fallback, and a shadow run that must fail on a
+drifted frame. Rust unit tests pin the frame layout, the v1/v2 header split, the
+`null` sentinel, and the array splitter's string/nesting handling.
+
+## 2026-12-21 -- T066-SYN-9K293: audio streams from R2 on web (the #336 bill, continued)
+
+Task key: T066-SYN-9K293
+
+1. **The audio half of the #336 streaming lane is implemented and gated.** The
+   20 WAVs (~3.1 MB) are excluded from the two Web presets and fetched on
+   demand from `/game/audio?s=<relative>` (`functions/game/audio.js` -> R2 ->
+   bundled `dist/game/audio` fallback), mirroring the terrain path (#342).
+   - `core/audio/audio_stream.gd` (`class_name AudioStreamLaw`) owns the two
+     pure halves a test can prove: the served URL and
+     `AudioStreamWAV.load_from_buffer`.
+   - `AudioService` keeps the tables and the fetch. Native still loads
+     synchronously (`load(path)`); web starts an async `HTTPRequest` into the
+     same caches (`_streams`/`_accent_streams`/`_bird_streams`/`_loop_streams`/
+     `_music_streams`). A `play()` before a fetch lands is a by-name miss, never
+     a crash; an unknown name still warns.
+   - `vite.config.ts` mirrors `game/audio` -> `dist/game/audio` for the local
+     preview fallback; `web-ci.yml` uploads every WAV to
+     `synmergia-client/audio/`.
+2. **Gates.** `test_audio_stream` (new, smoke + data): URL law, decode of a
+   shipped WAV, garbage refuses, every one of the 20 `res://audio/...wav`
+   references exists and passes the Function's allow-list, and the Function is
+   present/keyed under R2. `test_export_texture_quality` gained the audio split
+   (Web excludes `audio/*`, native keeps it).
+3. **Checks.** `test_audio_stream`, `test_export_texture_quality`,
+   `test_audio_service`, `test_parse_check` -> 4/4; `--set smoke` -> 23/23.
+   Fleet packs regenerated.
+4. **Not verified here:** the web fetch itself (no export templates / browser in
+   this sandbox) and playback (no audio device). The decode + URL + config are
+   headless receipts; a live browser is the transport receipt.
+5. **MODELS landed in the same lane** (see the models sub-section below): the
+   actor GLBs (~3.5 MB) now stream the same way; gear and markers stay packed.
+
+### Models: the actor GLBs stream too (same task key as the audio section above)
+
+The second half of the #336 streaming lane. The actor GLBs
+(`data/models/{players,enemies,npcs}`, ~3.5 MB) are excluded from both Web
+presets and fetched on demand from `/game/models?s=<family>/<name>`
+(`functions/game/models.js` -> R2 -> bundled `dist/game/models` fallback).
+Gear (0.05 MB) and markers (0.93 MB) stay in the pack: gear mounts
+synchronously on every equip and markers are static world props.
+
+- `core/models/model_stream.gd` (`class_name ModelStreamLaw`) owns the two
+  pure halves a test can prove: the served URL and
+  `GLTFDocument.append_from_buffer -> generate_scene -> PackedScene.pack`.
+  The shipped GLBs embed their images (bufferView, no external URI), so the
+  packed scene is self-contained.
+- `core/autoload/model_stream_service.gd` (`class_name ModelStreamDispatcher`,
+  autoload `ModelStreamService`) owns the cache and the fetch. `packed_for()`
+  is the old synchronous `load()` on native; on web it answers from a cache and
+  `request()` fetches, emitting `model_ready`. A failed fetch is a silent miss.
+- The mount sites resolve the service by NODE, not by the bare autoload
+  identifier: a `--script` harness preloads `player_body_model.gd` before
+  autoloads exist, and a bare `ModelStreamService` there is a compile error
+  (`test_road_surface` caught it). The `class_name` is what makes the cast
+  typed.
+- Player: `mount_record` answers `{streaming: true}` (not a refusal) while the
+  bytes are in flight; `player_base._apply_species_model` keeps the placeholder
+  and lets the existing 120 s identity retry re-mount. NPC/enemy: the mount
+  connects `model_ready` once and re-mounts when the matching path lands
+  (`_on_model_ready`), guarded against a double `ModelRoot`. The enemy LOD
+  chain routes through the service too (no record authors a chain today).
+- `vite.config.ts` mirrors the three families -> `dist/game/models`;
+  `web-ci.yml` uploads every streamed GLB to `synmergia-client/models/`.
+- Gates: `test_model_stream` (new, smoke + data) -- URL/family law, the real
+  elder bytes decode to a Skeleton3D + AnimationPlayer with `idle`/`walk` and
+  survive pack/instantiate, all 56 actor records pass the Function's
+  allow-list, the Function keys R2 under `models/` and serves
+  `model/gltf-binary`, the Web presets exclude the three families and the
+  native preset keeps them, and a streamed record answers `streaming` then
+  mounts once installed. `test_export_texture_quality` gained the model split.
+- Checks: `test_model_stream` 94/94, `test_export_texture_quality` 3 presets OK,
+  `--set smoke` 25/25, `test_enemy_body_mount`/`test_hero_body_mount`/
+  `test_gear_models`/`test_body_seat_law` 4/4.
+- Not verified here: the web HTTP transport (no browser in this sandbox). The
+  decode/URL/config are headless receipts; a live browser frame is the
+  transport receipt, as with terrain (#342) and audio (#336).
+- Separately observed, NOT caused by this lane: the `all` set is red on 13
+  model/material probes on both `cairn` (`5603cf8`) and `staging`
+  (`f38819dd`). The shipped NPC GLBs carry `PaletteMaterial001/002` while
+  `scripts/gen_elder_model.py` still authors `m_robe`/`m_wood`/`m_teal`, so the
+  probes are correct to fail -- a model-pipeline regression to chase, not a
+  gate to relax.
+
+## 2026-12-22 -- T077-SYN-R7BHC: AAA terrain wins 4, 5, 6, 7, 8, 10 and the rest of issue #341
+
+Task key: T077-SYN-R7BHC. Base: origin/staging 7c34fa7e + origin/cairn e636704f
+merged into the branch (PR #344, base `cairn`), so `cairn` is an ancestor of the
+head. Four parallel subagents (ground shader + clipmap, props, landmarks +
+garnish, sky bodies) on non-overlapping files; the lead integrated, tuned from
+live noon frames, exported the pack and checked the preview.
+
+1. **Merge / PR #344**: merged origin/staging (f0923056, one conflict
+   web/game.pck.hash) then origin/cairn (ad75ab99, clean); re-exported the web
+   pack 319b4d42 (12,325,132 B) in 0b50235d, pushed before the new work.
+2. **Issue #341 rest**: all 22 detail kinds now run live through
+   `PropLayer.place_detail` - landmark dress 17 land kinds (39 sprigs),
+   new `game/entities/detail_garnish.gd` PlazaSkirt (16 clumps, 42 placed, clear
+   of seats and trails by >= 3 m, palette rotation) and ShoreTideline (coast scan
+   found 1194 m from spawn; shell, wrack, reed, cattail, marisco 10/10).
+   `detail_record` FLOWER and WILDFLOWER defaults retuned after the noon frame
+   (big yellow lollipops -> small blooms). `probe_prop_density`: kinds=22/22
+   missing=[]; hub=42 shore=10 landmark=39.
+3. **Win 4** (terrain_splat.gdshader + globe_clipmap `_bind_atmosphere`):
+   aerial haze (`u_haze` 0.62/0.48/0.34 by tier, 160-1800 m) and TIME-drifting
+   cloud shadows (`u_cloud_shadow` 0.45/0.30/0.0).
+4. **Win 5**: biome edge blend in the shader (`u_biome_edge` 0.55/0.45/0.32, 30 m
+   noise warp on mixed weights only); landmark silhouettes 13.4-13.6 m (tundra
+   cairn 7.5 -> 12.8 m), `probe_biome_landmark` 79/0.
+5. **Win 6**: `_append_tuft_clump` (centre + 1-3 rim tufts, size falloff),
+   wildflower companions + 2-4-patch drifts, `WILDFLOWER_DRIFT_KM2` 8500 ->
+   11500; spawn chunk 19 MultiMesh / 7098 -> 9684 instances / 8 materials.
+   Removed the dead `_lichen_col`.
+6. **Win 7**: new `rock_detail.gdshader` (procedural grain + bump, moss on top
+   faces, wet base band, crevice darkening) on rock, scree and boulder batches
+   with StandardMaterial3D fallback; `set_planet_center` mirrors
+   `planet_center` into the prop layer.
+7. **Win 8**: shore block gated on `u_sea_radius` (radius + draw_lift + sea):
+   wet sand (1.8 m lapping), foam line (0.45 m), shallow tint (2.2 m), puddles
+   (tier 0.55/0.40/0.0). First noon frame showed a spawn puddle and trail sheen,
+   so puddles now fade in 30-90 m from the hub, mask with `trail_cover`, cover
+   less (0.66-0.80), darken softer and sheen x0.60.
+8. **Win 10**: moon airless sky (`starfield_sky.gdshader`), MoonSun, Earth disc
+   31 deg above the landing horizon (earthrise vector; ParentSky's was 18 deg
+   below), crater rim 40 rocks + 22 boulders, 5 secondary craters, regolith 84
+   rocks + 12 boulders via rock/boulder specs; underworld `molten_flow.gdshader`
+   + `basalt_bank.gdshader`, `LakeBanks` 34 basalt rocks, real rock/stalagmite
+   ArrayMesh, LakeGlow. `test_moon_seat` 22/0, `test_underworld_seat` 25/0.
+9. **Checks**: test_terrain_splat_skin 129 ALL GREEN; test_worn_trails 28 ALL
+   GREEN; test_prop_batch ALL PASS; probe_prop_density 7/0;
+   test_globe_gates_guards 56/0; flora round10/12/aaa/biome_dress 22/35/17/31.
+10. **Live web**: normal pack 84dfde18 (night, 07:49 UTC) booted to GlobeWorld
+    with no SHADER/SCRIPT errors on WebGL2; noon pin pack b0c30bbd frames
+    `web_t073_noon_spawn_v2.png`, `web_t073_vista_noon.png`,
+    `web_t073_gate_back_noon.png`; night frame `web_t073_spawn_real.png`.
+    Shore teleport hung the cloud browser page (software WebGL + sea shell) and
+    was not viewed; moon/underworld and rock shaders were not viewed live.
+
+Report: [`labs/reports/T077-SYN-R7BHC_AAA_TERRAIN_WINS.md`](./reports/T077-SYN-R7BHC_AAA_TERRAIN_WINS.md).
+
+## 2026-12-22 -- T074-SYN-1PD1S: live web frames for coast, moon, underworld and night spawn
+
+Task key: T074-SYN-1PD1S. Base: T077-SYN-R7BHC `d360bfbc` on
+`feat/T050-SYN-SX9SP-terrain-detail-batch` (PR #344, base `cairn`). Live
+frames with the T073 pack showed the shore, moon and underworld changes were
+never seen live; this round captured them with pack `69e60f21` (12,384,888 B,
+sha256 `69e60f219f8186fa4bfbb73968e8abb74f34c79970e4e9f0983f58809347fa0e`)
+and fixed what was off.
+
+1. **Moon sky** (`globe_moon.gd`): `_build_moon_sky()` pushes its environment
+   onto `get_world_3d().environment` (a later WorldEnvironment never took the
+   slot; the live moon kept the main world's dusk sky and sun).
+2. **Earth disc** (`globe_moon.gd`): `EARTH_SKY_DISTANCE = 4200.0` on
+   ParentSky (its 8000 m default sat beyond the 4000 m camera far plane, so
+   the disc never rendered). `test_moon_seat` M11c re-pinned + limb < 4000 m,
+   new M11e: moon env owns the World3D slot.
+3. **Home world from another globe** (`globe_world.gd`):
+   `_update_room_scope_visibility()` hides `world_root` and the player's
+   `SkySun`/`SkyMoon`/`SkySigns` while `_is_player_away()` (the main sea
+   shell showed as a giant cyan wall in the moon sky); the away path no longer
+   touches `clipmap.terrain_on` (`_room_stopped_terrain` keeps it to rooms).
+4. **Underworld sky** (`globe_underworld.gd`): `_build_deep_light()` names
+   and pushes its environment (`UnderworldEnvironment`) onto the World3D.
+5. **Seen live** (cloud browser, pack 69e60f219f): night spawn
+   (`web_t074_spawn_night_boot.png`, `_boot_down.png`,
+   `web_t074_spawn_night_final.png`) - stars, gate, teal meadow, flowers; the
+   packed-earth hub + trail at the feet is dark at night with a bright grass
+   rim but is NOT a puddle (hub_m 2.0-6.6 m within 6 m of spawn, puddle_far 0).
+   Coast (`web_t074_coast_dusk_a/b.png`): sea, foam crest, wet sand, pool,
+   rocks, reeds. Moon (`web_t074_m2_earth_a.png`, `m2_-900.png`, `m2_-600.png`):
+   full Earth disc on black starfield, white regolith to a clean rim horizon.
+   Underworld (`web_t074_under_arrive.png`, `under_y180.png`, `under_y270.png`,
+   `lake_p900.png`, `lake_p500.png`): haze sky and fog, Root Camp, gates,
+   spires, crystals, glowing lava lake, basalt bank and LakeBanks domes.
+   Return home after a fresh visit renders terrain (`web_t074_home_return2.png`).
+6. **Off / not viewed**: the moon crater rim `go_to` spot gives a white-out
+   field in every yaw (`web_t074_rim_fresh_a..e.png`) so the rim/regolith
+   boulders were not seen live; an earlier long session lost the home terrain
+   after the return for several minutes (not reproduced on a fresh visit);
+   lava surface blows out to flat yellow; the shallow band edge at the coast is
+   a little blocky; the minimap zone on the moon reads Gloamwood Meadow.
+7. **Checks**: `test_moon_seat` 23/0, `test_underworld_seat` 25/0,
+   `test_visitor_walk` 20/0, `test_globe_gates_guards` 56/0.
+
+Report: [`labs/reports/T074-SYN-1PD1S_LIVE_FRAMES_MOON_COAST_UNDERWORLD.md`](./reports/T074-SYN-1PD1S_LIVE_FRAMES_MOON_COAST_UNDERWORLD.md).
+
+## 2026-12-22 -- T078-SYN-1M5RX: night trail floor + live ride notes (PR #344 on cairn)
+
+Task key: T078-SYN-1M5RX. Branch `feat/T050-SYN-SX9SP-terrain-detail-batch`
+(PR #344, base `cairn`). Base: merge `a50beac9` (cairn `46f0569b` merged into
+the branch). Live ride with boot pack `69e60f21` (night spawn pan, Moon Gate,
+coast, hill-trail vista) showed the worn-trail ribbon crushing to pure black at
+night: trail (0,0,0)-(6,16,16) against grass (29,62,60)-(65,110,100).
+
+1. **Narrower ribbons** (`terrain_gen.gd`): `WORN_TRAIL_GATE_HALF_M` 1.35 ->
+   0.95 m, `WORN_TRAIL_HILL_HALF_M` 1.9 -> 1.30 m.
+2. **Night earth floor** (`terrain_splat.gdshader`): `u_trail_fill` (full-night
+   linear `vec3(0.250, 0.180, 0.100)`) + `EMISSION = u_trail_fill *
+   trail_cover * (0.62 + 0.38 * grit) * mix(0.88, 1.04, near_core)` in the
+   trail block. Fill 0.030 measured zero on the live web build; 0.250 gave
+   trail (44,30,15) against grass (48,87,79).
+3. **Deep-night gate** (`globe_clipmap.gd`, `globe_world.gd`): clipmap owns
+   `TRAIL_FILL_NIGHT` and `set_trail_fill(k)`; `_push_trail_fill(phase)`
+   pushes `smoothstep(0.88, 0.97, SkyLaw.night_factor(phase))` every frame
+   (0 by day). A broad 0.15..0.75 ramp washed the ribbon to pale sand
+   (205,200,188 vs grass 234,247,228) in a low-sun live frame; the tight ramp
+   replaced it.
+4. **Seen live with the fix**: pinned night 0.56 (pack b8aa2f8e)
+   `web_t078_night_gated_spawn.png` - trail (47,30,12)-(48,31,12) vs grass
+   (30,62,60); pinned noon 0.25 (pack 30994b1a) `web_t078_noon_pinned_a.png` -
+   trail in shadow (23,24,31)-(26,29,35) vs grass (232,246,223), fill off;
+   final unpinned pack `775a01c4` at live dusk/night
+   `web_t078_final_day_a.png` - trail (53,34,13)-(57,37,14) vs grass
+   (28,61,60). Pre-fix frames: `web_t078_spawn_y090/y180/y270.png`,
+   `web_t078_vista_a/b.png`; coast `web_t078_coast_a/b/c.png`.
+5. **Other live notes**: cairn's zone splash banner shows "Haven" on entry and
+   "Gull Island" at the hill seat (art renders fine); in the cloud browser
+   frames only advance on capture calls, so the 4.35 s card needed ~260
+   pumped frames. Pack size grew 12.38 MB -> 35.53 MB from the merged UI art
+   (92 `ctex`, ~23 MB) - follow-up, not changed.
+6. **Renumbering**: cairn now owns T069/T072/T073, so T069-SYN-WWVAN ->
+   T075-SYN-YYZGJ, T072-SYN-MNDW9 -> T076-SYN-99AS7, T073-SYN-CPQYS ->
+   T077-SYN-R7BHC (text + 3 report filenames).
+7. **Checks**: `test_terrain_splat_skin` 131 ALL GREEN; `test_worn_trails` 28
+   ALL GREEN; `test_globe_concord_loop` 23/0; `task_ids.py check` ok.
+8. **Not viewed**: no full-day live frame with the final pack (live clock was
+   dusk/night at load); hill-trail vista was not re-captured with the final
+   gate; coast/moon/underworld not re-visited; splash card not timed on a GPU
+   browser.
+
+Report: [`labs/reports/T078-SYN-1M5RX_NIGHT_TRAIL_FLOOR.md`](./reports/T078-SYN-1M5RX_NIGHT_TRAIL_FLOOR.md).
+
+## 2026-12-23 -- T079-SYN-97J92: web stream restore, export-record guard, worn-trail tint, low-sun far-hill teal (PR #358 on cairn)
+
+Task key: T079-SYN-97J92. Branch `freebuff/c3e5782064b794bec2c2f60a` (PR #358,
+base `cairn`), commit `c0448a21`.
+
+1. **Web stream URLs + export filter restored** (PR #346 regression):
+   `game/core/utils/web_stream_url.gd` (new), the R2 stream URLs in
+   `model_stream.gd` / `audio_stream.gd` / `model_stream_service.gd` /
+   `audio_service.gd`, and the `export_presets.cfg` model filter.
+2. **Export-record guard**: `test_export_texture_quality.gd` walks the real
+   `data/models/{players,enemies,npcs}/**` records (56 `.tres` / 56 `.glb`);
+   every record must name an existing file and the Web/native presets must
+   keep the model folder; negative controls included.
+3. **Worn trail tint**: `u_trail_tint` linear `(0.180, 0.095, 0.048)`.
+4. **Low-sun far-hill teal**: the shader's lighting normal was the 2.8x
+   distance-lifted `face_lit`. Headless probe at the hill seat, 4 km patch:
+   at a 10-degree sun the lift falsely unlights 3.58 km2 of 31.0 km2 (true
+   normal: 0.00 km2); at 71 deg: 0.00 km2 both ways. Fix:
+   `wn = normalize(mix(wup, face_w, u_facet_normal))`; `face_lit` stays on
+   the albedo `hill_form` only. Gate added in `test_terrain_splat_skin.gd`.
+   The teal wedges in the pinned 71-deg frame are NOT explained by this and
+   stay open.
+5. **Checks**: import exit 0; `test_export_texture_quality` `test_model_stream`
+   `test_audio_stream` `test_terrain_splat_skin` `test_worn_trails`
+   `test_clipmap_near_cover` 6 passed, 0 failed. `web/game.pck.hash` untouched;
+   build outputs and scratch probes/logs removed; sky pin back to -1.0.
+6. **Not verified**: no live A/B render of the shader change (numeric probe
+   only).
+
+Report: [`labs/reports/T079-SYN-97J92_WEB_STREAM_RESTORE_LOW_SUN_TEAL.md`](./reports/T079-SYN-97J92_WEB_STREAM_RESTORE_LOW_SUN_TEAL.md).
+
+## 2026-12-23 -- T080-SYN-RRWC6: green PR #358 CI, pinned 0.13 wedge fix (mesh clip), live frames, cleanup (PR #358 on cairn)
+
+Task key: T080-SYN-RRWC6. Branch `freebuff/c3e5782064b794bec2c2f60a` (PR #358,
+base `cairn`), on top of `3144a50d`.
+
+1. **`gh` absent**: no `gh` binary or token on the runner; the public GitHub
+   REST API (read-only) was used to read the check-run annotations.
+2. **Red PR CI (14 tests)**: 13 failures came from `92b82b15` re-packing GLBs
+   with gltf-transform's default palette merge (re-packed 67 GLBs from
+   `92b82b15^` with `--palette false`, 52 palette textures removed,
+   `compress_models.sh` fixed, small probe/test fixes). `test_dungeon_seat`
+   flaked because room `instance_2` auto-starts the `boss_gauntlet` horde and
+   its wretches bump the hero; `HordeEventService.auto_trigger_enabled` added,
+   the test turns it off around the measured legs.
+3. **Pinned 0.13 teal wedges**: not lighting (a radial-normal debug pack kept
+   them). Headless hill-seat probe (LOW): coarse base cap poked through the
+   near patch margin in 652 of 1716 samples, up to 1.318 m. Fix: base ring/cap
+   ground triangles clipped to the outside of the near patch square
+   (`_clip_out_near`, `_emit_base_tri`); probe after: 0 pokes;
+   `test_clipmap_near_cover` N3 gate added. `u_far_light` experiment reverted.
+4. **Live frames** (fresh packs, hash updated per build, then restored):
+   pin 0.13 low sun and pin 0.30 near noon show no teal wedges/polygons and
+   the hills still read. Sun table corrected: 0.13 = 18.8 deg, 0.30 = 80 deg.
+5. **Checks**: `probe_biodiversity_v7 probe_data_boot probe_elder_model
+   probe_ferryman_model probe_guard_model probe_herbalist_model
+   probe_merchant_model` 7 passed; `probe_tidewright_model probe_trainer_model
+   probe_underworld probe_warden_model test_dungeon_seat test_npc_dress_aaa
+   test_panel_a11y test_terrain_splat_skin test_clipmap_near_cover
+   test_export_texture_quality test_model_stream test_audio_stream
+   test_worn_trails` 13 passed; `probe_clipmap test_clipmap_global_lattice`
+   2 passed; 0 failed.
+6. **Cleanup**: `game/.godot`, `builds/`, `web/game.pck`, `web/game.wasm`,
+   `~/.npm`, `artifacts/art_work/`, scratch scripts and logs removed; sizes
+   game 81 MB, artifacts 12 MB, web 492 KB, ~/.local 273 MB; sky pin back to
+   -1.0; `web/game.pck.hash` untouched (`775a01...`).
+
+Report: [`labs/reports/T080-SYN-RRWC6_CI_GREEN_WEDGE_CLIP_WORKSPACE.md`](./reports/T080-SYN-RRWC6_CI_GREEN_WEDGE_CLIP_WORKSPACE.md).
+
+## 2026-12-23 -- T081-SYN-H1KYX: PR #358 CI watch, red fixes (winding slivers, HUD poll race), held QA sky pin (PR #358 on cairn)
+
+Task key: T081-SYN-H1KYX. Branch `freebuff/c3e5782064b794bec2c2f60a` (PR #358,
+base `cairn`), on top of `248c70f8`.
+
+1. **`gh` absent**: no binary; the public GitHub REST API (read-only) was used
+   for check-runs, jobs and annotations (job logs answer 403).
+2. **CI for `248c70f8`**: 6 of 7 checks green (`plan`, `links`, Task Keys
+   `check` x2, `Validate & Export Web PCK`, `Cloudflare Pages`); `godot (g1)`
+   red: 785 passed, 2 failed -- `probe_terrain_planet`, `test_combat_hud_panel`.
+3. **`probe_terrain_planet`** (`28035 front / 4 back`): four micron-thin fan
+   slivers from `_fan_polys` at the cap passed `IcosahedralFaces.has_area`
+   (relative) but failed `front_facing` (absolute 1e-18). `_fan_polys` now
+   drops fan triangles with `n.length_squared() < 1e-18` or no real area.
+   Probe after: `28035 front / 0 back`, PASS.
+4. **`test_combat_hud_panel`**: intermittent (`the opened chip rows sit inside
+   the docked log`, log docked (10, 412) 340x172 while header/chips read the
+   full-height (10, 108) 340x340 slot). Cause: `HudIntegrator` polls
+   `PartyService` at 2 Hz and pushes its own rows over the rows this leg
+   injects; a tick before the check hides the column, the log un-docks and the
+   full layout returns. Forcing `_refresh_party_frames()` reproduced the exact
+   failure. Fix: the leg holds the integrator's party poll (`_party_frames =
+   null`, restored at the end). 134 passed, 0 failed; 8 of 8 repeated runs pass.
+5. **QA sky pin**: `SignService._sky_pin_phase` + `apply_sky_phase_pin()` +
+   `sky_epoch_days()` hold the pinned phase across clock moves and a cleared
+   override; unpinned path unchanged; `_test_sky_pin_holds` gate (fails-first
+   with the hold removed: `0.180000`). T080 drift note corrected; pin stays
+   `-1.0` in `project.godot`.
+6. **Timeout after the first push**: run 51466884774 for `53995c09` had 6 of
+   7 checks green and `godot (g1)` cancelled -- the annotations say
+   `The job has exceeded the maximum execution time of 45m0s` (`Run the group`
+   ran 44m38s). The diff touches `scripts/testsets.conf`, so the selector
+   answers `all` and the plan ran all 787 tests in one 45-minute job (the
+   `248c70f8` run finished that group in 44m16s). Fix in
+   `.github/workflows/godot-ci.yml`: the plan fans out to 4 groups when the
+   sets contain `all`; small selections keep one group. Local `--groups 4`
+   plan: 197 / 197 / 197 / 196 tests.
+7. **`test_hud_widgets` (g4)**: run for `8c8fbd8c` had g1/g2/g3 green in
+   9-11 min; g4 red on `test_hud_widgets` (195 passed, 1 failed). Same live
+   poll race as item 4: `HudIntegrator`'s 2 Hz poll cleared the fake member
+   pushed into `PartyFrames` (`PartyFrames did not render the member
+   (visible=false count=0)`). Forced poll reproduced it; the test holds the
+   poll for `_run_party_checks` and hands it back. Forced poll with the hold:
+   `Passed: 10 Failed: 0`; 10 of 10 repeated runs pass.
+8. **Checks**: `test_combat_hud_panel test_sign_service probe_terrain_planet
+   test_clipmap_near_cover` 4 passed, 0 failed; `test_hud_widgets` 10/10 runs;
+   `test_marker_night_floor test_village_look test_sky_look_aaa` 3 passed,
+   0 failed.
+
+Report: [`labs/reports/T081-SYN-H1KYX_QA_SKY_PIN_HOLD.md`](./reports/T081-SYN-H1KYX_QA_SKY_PIN_HOLD.md).

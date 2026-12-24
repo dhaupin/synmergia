@@ -154,6 +154,11 @@ func _run() -> void:
 				bnode = ch as Node3D
 		var cap: Node = bnode.get_node_or_null("MossCap") if bnode != null else null
 		_check("F4c moist boulder gets a MossCap child", cap != null and cap is MeshInstance3D)
+		# F4e: the single builder carries the spec radius as its scale (the unit
+		# `_rock_mesh` painted a 1 m pebble before; the moss cap inherits it).
+		var bsc: Vector3 = (bnode as Node3D).scale if bnode != null else Vector3.ZERO
+		_check("F4e boulder mesh scales to its spec radius (2.0 m, was unit 1.0)",
+			bnode != null and absf(bsc.x - 2.0) < 0.001 and absf(bsc.y - 2.0) < 0.001 and absf(bsc.z - 2.0) < 0.001)
 	var rock_holder := Node3D.new()
 	get_root().add_child(rock_holder)
 	var r1: Vector3 = Vector3(0.3, 0.2, 0.9).normalized()

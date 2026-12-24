@@ -68,10 +68,9 @@ func _init() -> void:
 
 func _hydrate_orders() -> void:
 	var store := DictStore.new()
-	for key in store.all_keys():
-		if not key.begins_with(KV_PREFIX):
-			continue
-		var order = store.get_value(key)
+	var loaded: Dictionary = store.load_prefix(KV_PREFIX)
+	for key in loaded:
+		var order = loaded[key]
 		if order is Dictionary and not order.is_empty():
 			var pid := str(order.get("purchase_id", ""))
 			if pid != "":

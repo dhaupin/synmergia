@@ -91,8 +91,19 @@ func _check(label: String, ok: bool, detail: String = "") -> void:
 
 func _run() -> void:
 	await process_frame
+	# This gate stages rooms and measures the seat law, not a horde fight.
+	# Entering a dungeon room auto-starts its portal horde, and the wave mobs
+	# walk into the standing hero and lift it off the floor line (measured:
+	# the hero rode a Salt Wretch's hitbox to +0.57 m). Stage quiet rooms:
+	# switch the automatic trigger off for the gate and restore it on exit.
+	var horde = root.get_node_or_null("HordeEventService")
+	var horde_auto: bool = bool(horde.get("auto_trigger_enabled")) if horde != null else false
+	if horde != null:
+		horde.set("auto_trigger_enabled", false)
 	await _leg_dungeons()
 	await _leg_player_seated()
+	if horde != null:
+		horde.set("auto_trigger_enabled", horde_auto)
 	_check("D13 the gate measured dungeon bodies (no silently empty run)", _measured > 0,
 		"%d bodies measured" % _measured)
 	print("DUNGEON SEAT: %d passed, %d failed" % [_pass, _fail])

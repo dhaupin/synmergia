@@ -293,6 +293,14 @@ func _leg_sheet_skills() -> void:
 	await _frames(2)
 	panel.open("")
 	await _frames(2)
+	var cd: CharacterData = CharacterData.new()
+	cd.character_id = "pass13_skills_probe"
+	cd.species_id = "human"
+	cd.class_id = "human_warrior"
+	cd.level = 1
+	cd.spent_skill_points = 1
+	var earned: int = cd.get_earned_skill_points()
+	panel.call("set_character_data", cd)
 	panel.call("_show_tab", PanelScript.Tab.SKILLS)
 	await _frames(2)
 	var container: ScrollContainer = (panel.get("_tab_contents") as Dictionary).get(PanelScript.Tab.SKILLS)
@@ -313,6 +321,10 @@ func _leg_sheet_skills() -> void:
 	_check("the points line reads at the label rung",
 		points != null and points.get_theme_font_size("font_size") == UIStyles.font_rung("label"),
 		"%d" % (points.get_theme_font_size("font_size") if points != null else -1))
+	_check("the points line names available and spent points without a double subtraction",
+		points != null and points.text == "Skill Points: %d available, 1 spent" % (earned - 1)
+			and not points.text.contains(" / "),
+		"%s (want %d available of %d earned)" % [points.text if points != null else "<none>", earned - 1, earned])
 
 	var states: Array = panel.find_children("SlotState", "Label", true, false)
 	_check("every skill placeholder is built (16 cells)", states.size() == 16, "%d" % states.size())

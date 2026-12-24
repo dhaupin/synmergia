@@ -54,6 +54,81 @@ same `http://localhost:8090`. The receipt
 `MultiIsoService` through a real register -> query -> unregister cycle,
 and asserts the results.
 
+## Batch transport: N roster deltas in ONE round-trip
+
+The transport is serialized (one in-flight request at a time -- a single
+`HTTPRequest` node cannot overlap), and `server_lite.jl` answers every
+request with `Connection: close`, so each request pays a fresh TCP
+connection. Registering a zone roster one body per `POST /register` is
+therefore N round-trips queued ahead of every query. Two endpoints
+collapse that:
+
+    POST /batch_register    body = JSON array of /register objects -> {"registered":N}
+    POST /batch_unregister  body = JSON array of ids -> {"removed":N}
+
+`MultiIsoService.register_entities` / `unregister_entities` call them.
+The roster mirror (`EntityService.entity_registered` / `entity_unregistered`)
+now COALESCES a frame's burst into at most two round-trips
+(`_pending_register` / `_pending_unregister`, flushed once per frame via
+`call_deferred`). The index is best-effort -- `ChunkInterest` reconciles
+against local physics truth -- so a one-frame lag on a fresh spawn is
+acceptable. Measured on the dev host (2026-12-21, N=200): 200 individual
+`POST /register` = 16.9 s vs ONE `/batch_register` = 0.38 s (~44x).
+
+Where the per-request time actually goes (measured, so the claim is honest):
+the SERVER answers in ~5.7 ms (curl `time_total`), but a request through
+Godot's `HTTPRequest` node -- the transport `MultiIsoService` uses -- costs
+~80 ms, because the node drives the connection across several 16 ms frames.
+That ~80 ms is CLIENT-side and paid per round-trip, which is exactly what
+batching removes: N spawns go from N x ~80 ms to ~80 ms. Server-side
+keep-alive would NOT help (the server is already ~5.7 ms; the client's frame
+cadence dominates), so it is not pursued. The single write + `TCP_NODELAY`
+in `write_response` is kept as a correctness win for non-Godot clients,
+though it does not move the Godot-side number.
+
+`test_julia_orchestrator_live.gd` pins the behaviour: a 25-spawn burst
+coalesces into the index, and 40 batch-registered entities land/leave in one
+request each.
+
+## Query batching + one round-trip per read
+
+Writes were the bulk cost; reads were paying TWO round-trips. `ChunkInterest.
+query_index_cell` probed `/health` and THEN queried the chunk -- because
+`query_chunk` returned `[]` for both "sidecar down" and "empty cell". The
+read now uses `query_chunk_checked`, which reports `{available, ids}`: an
+empty reply is `available=false` (down), an empty cell is `available=true`
+with `ids=[]`. That removes the health round-trip. Measured on `/nearby`'s
+path (10 calls): health+query = 166.7 ms vs one `query_chunk_checked` =
+83.3 ms -- exactly 2x, since each Godot HTTPRequest round-trip is ~83 ms.
+
+For a caller that wants SEVERAL cells at once, `POST /batch_query` answers an
+array of axis queries in one request:
+
+    body {"queries": [{"kind":"chunk","key":K}, {"kind":"spatial","v":V},
+                      {"kind":"faction","f":F}, {"kind":"intersect","spatial":V,"faction":F}]}
+    -> {"results": [[ids...], [ids...], [ids...], [ids...]]}
+
+`MultiIsoService.query_batch(queries)` wraps it. The live receipt pins it: 4
+mixed queries answered in ONE request, each matching the individual query.
+
+## Performance: the JIT is ~10x over the interpreter (measured)
+
+`bench_orchestrator.jl` (20k register + 5k intersect, the same workload as
+`game/tests/bench_multi_iso.gd`):
+
+| mode | time | vs GDScript |
+|---|---|---|
+| GDScript (`bench_multi_iso.gd`) | ~33.3 s | 1x |
+| Julia, `--compile=min` (interpreter) | ~1.26 s | ~25x |
+| Julia, default JIT | ~0.135 s | ~250x |
+
+`total=166672` matches across all three (a correctness cross-check). The
+`--compile=min` requirement above is KEPT for CI safety, but note it is
+conservative on the dev host: `server_lite.jl` served the full
+register/intersect/chunk cycle AND a 4000-request load under the default
+JIT with no segfault (2026-12-21). If a CPU-specific re-verification holds
+on CI, dropping `--compile=min` is a ~10x batch win for free.
+
 ## Spatial axes: vertex + canonical chunk
 
 An entity is indexed on TWO spatial axes:

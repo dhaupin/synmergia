@@ -9,6 +9,7 @@ signal class_selected(class_id: String)
 
 var cls: CharacterClass
 
+@onready var art_rect: Control = get_node_or_null("Art") as Control
 @onready var name_label: Label = $Margin/VBox/Name
 @onready var role_label: Label = $Margin/VBox/Role
 @onready var desc_label: Label = $Margin/VBox/Desc
@@ -22,10 +23,21 @@ func _ready() -> void:
 	select_btn.pressed.connect(_on_select)
 
 
+## Concept art behind the card text (card_art.gd paints it full-bleed with a
+## palette veil). A class without art keeps the plain card surface.
+func _apply_art(class_id: String) -> void:
+	if art_rect == null or not art_rect.has_method("set_art"):
+		return
+	var path := "res://ui/textures/classes/card_%s.webp" % class_id
+	if ResourceLoader.exists(path):
+		art_rect.set_art(load(path) as Texture2D)
+
+
 func setup(c: CharacterClass, _sp: Species) -> void:
 	cls = c
 	name_label.text = c.display_name
 	desc_label.text = c.description if c.description else ""
+	_apply_art(String(c.id))
 	role_label.text = CharacterClass.role_label(c.role)
 
 	resource_label.text = "Resource: " + CharacterClass.resource_label(c.resource_type)

@@ -72,6 +72,9 @@ func _ensure_content() -> void:
 		_rows_box = main.find_child("Rows", true, false) as VBoxContainer
 		_rolls_box = main.find_child("RollsBox", true, false) as VBoxContainer
 		_sinks_box = main.find_child("SinksBox", true, false) as VBoxContainer
+	# The vault interior sits behind the sigil shelf (same backdrop as the
+	# Bank panel): the Panel exists now, so the attach can land.
+	set_interior_art("res://ui/textures/interiors/interior_vault.webp")
 	_watch_service()
 
 ## One build: the wallet card, the status line, then ONE scroll body holding

@@ -67,6 +67,16 @@ var _busy: bool = false
 var _bound: bool = false
 var _warned_unreachable: bool = false
 
+## Roster-mirror coalescing: entity_registered/unregistered arrive in bursts
+## (a zone load spawns many bodies at once). Collect the deltas and flush ONE
+## /batch_register + /batch_unregister per frame instead of one HTTP round-trip
+## per body -- the transport serializes requests, so N single round-trips queue
+## ahead of every query. The index is best-effort (ChunkInterest reconciles
+## against local truth), so a one-frame lag on a fresh spawn is acceptable.
+var _pending_register: Array = []
+var _pending_unregister: Array = []
+var _flush_queued: bool = false
+
 func _ready() -> void:
 	_apply_env_overrides()
 	_http_request = HTTPRequest.new()
@@ -152,6 +162,19 @@ func unregister_entity(entity_id: String) -> void:
 		return
 	await _http_post("/unregister", {"id": entity_id})
 
+## Register many entities in ONE request (the roster-mirror flush path).
+## `entities` is an Array of /register-shaped Dictionaries.
+func register_entities(entities: Array) -> Dictionary:
+	if not enabled or entities.is_empty():
+		return {}
+	return await _enqueue("/batch_register", HTTPClient.METHOD_POST, JSON.stringify(entities))
+
+## Unregister many ids in ONE request (the roster-mirror flush path).
+func unregister_entities(ids: Array) -> Dictionary:
+	if not enabled or ids.is_empty():
+		return {}
+	return await _enqueue("/batch_unregister", HTTPClient.METHOD_POST, JSON.stringify(ids))
+
 ## Query all entities at a given icosahedral vertex.
 func query_spatial(vertex: int) -> Array:
 	var result := await _http_get("/spatial/%d" % vertex)
@@ -175,9 +198,33 @@ func query_chunk(chunk_key: int) -> Array:
 	var result := await _http_get("/chunk/%d" % chunk_key)
 	return result.get("entity_ids", [])
 
+## Availability-aware chunk read: `{"available": bool, "ids": Array}`.
+## `available` is false ONLY on a transport failure (empty reply); an empty
+## cell is available=true with ids=[]. A reader uses this to tell "sidecar
+## down" from "cell empty" WITHOUT a separate /health probe -- which would be
+## a second client round-trip (each costs several frames through HTTPRequest).
+func query_chunk_checked(chunk_key: int) -> Dictionary:
+	var result: Dictionary = await _http_get("/chunk/%d" % chunk_key)
+	if result.is_empty():
+		return {"available": false, "ids": []}
+	return {"available": true, "ids": result.get("entity_ids", [])}
+
 ## Convenience: entities in the canonical chunk containing a direction.
 func query_chunk_at_dir(dir: Vector3, depth: int = PropChunk.DEFAULT_DEPTH) -> Array:
 	return await query_chunk(PropChunk.chunk_for_dir(dir, depth))
+
+## Run several axis queries in ONE request (fewer client round-trips; each
+## Godot HTTPRequest round-trip spans several frames). `queries` is an Array
+## of spec Dictionaries: {kind:"chunk", key:int} | {kind:"spatial", v:int} |
+## {kind:"faction", f:int} | {kind:"social", s:int} |
+## {kind:"intersect", spatial?:int, faction?:int, social?:int, chunk?:int}.
+## Returns an Array of id Arrays, one per query ([] on any failure).
+func query_batch(queries: Array) -> Array:
+	if not enabled or queries.is_empty():
+		return []
+	var result: Dictionary = await _enqueue("/batch_query", HTTPClient.METHOD_POST,
+		JSON.stringify({"queries": queries}))
+	return result.get("results", [])
 
 ## Multi-axis intersection: entities that match ALL specified criteria.
 ## Returns Array of entity_ids. `chunk_key` (>= 0) adds the EXACT canonical
@@ -370,13 +417,42 @@ func _faction_for_entity(entity) -> int:
 func _on_entity_registered(entity, _metadata) -> void:
 	if not enabled or entity == null or not ("entity_id" in entity):
 		return
-	register_entity(str(entity.entity_id), _vertex_for_entity(entity), _faction_for_entity(entity),
-		0, 0, 2026, _chunk_for_entity(entity))
+	_pending_register.append({
+		"id": str(entity.entity_id),
+		"spatial_vertex": _vertex_for_entity(entity),
+		"faction_id": _faction_for_entity(entity),
+		"social_group": 0,
+		"game_class": 0,
+		"birth_year": 2026,
+		"chunk_key": _chunk_for_entity(entity),
+	})
+	_queue_flush()
 
 func _on_entity_unregistered(entity, _metadata) -> void:
 	if not enabled or entity == null or not ("entity_id" in entity):
 		return
-	unregister_entity(str(entity.entity_id))
+	_pending_unregister.append(str(entity.entity_id))
+	_queue_flush()
+
+## Schedule ONE batch flush at end of frame (idempotent per frame).
+func _queue_flush() -> void:
+	if _flush_queued:
+		return
+	_flush_queued = true
+	_flush_batch.call_deferred()
+
+## Flush the collected roster deltas in at most two round-trips. Registers go
+## before unregisters so a body spawned AND despawned this frame nets out.
+func _flush_batch() -> void:
+	_flush_queued = false
+	var regs := _pending_register
+	var unregs := _pending_unregister
+	_pending_register = []
+	_pending_unregister = []
+	if not regs.is_empty():
+		await register_entities(regs)
+	if not unregs.is_empty():
+		await unregister_entities(unregs)
 
 func _on_request_completed(
 	_result: int,

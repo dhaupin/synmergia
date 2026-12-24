@@ -171,3 +171,12 @@ func _test_failure_door() -> void:
 	var calls := src.count("change_scene_to_file(")
 	_check("the scene swap has exactly one direct-change door", calls == 1, "calls=%d" % calls)
 	_check("a failed swap shows the error state", src.contains("show_error("))
+	# WEB: the threaded loader never completes on the web export (status stays
+	# IN_PROGRESS at 0.0), so a swap that reaches load_threaded_request on web
+	# sits 90 s on the timeout. The web guard must take the direct door first.
+	var web_at: int = src.find("OS.has_feature(\"web\")")
+	var threaded_at: int = src.find("load_threaded_request(")
+	_check("the web build takes the direct door before the threaded loader",
+			web_at >= 0 and threaded_at >= 0 and web_at < threaded_at
+			and src.substr(web_at, 200).contains("return _direct_change_or_fail(scene_path, overlay)"),
+			"web_at=%d threaded_at=%d" % [web_at, threaded_at])

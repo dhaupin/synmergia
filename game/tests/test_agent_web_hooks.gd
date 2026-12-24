@@ -56,6 +56,15 @@ func _run() -> void:
 	_check(bridge_src.contains("__synAgentSee"),
 		"bridge installs the see hook (the in-page eyes)")
 
+	# --- The receipt (R0): a page has a REAL renderer, so this is where draw
+	# calls live; a headless host answers 0 and that is honest, not a pass. ---
+	_check(bridge_src.contains("__synAgentPerf") and bridge_src.contains("_js_agent_perf"),
+		"bridge installs the perf hook (the in-page receipt)")
+	_check(bridge_src.contains('"  perf: function () {"'),
+		"the JS facade exposes perf()")
+	_check(bridge_src.contains("PerfReceipt.block()"),
+		"the in-page hook serves the SAME table as the HTTP door (PerfReceipt.block)")
+
 	# --- The change mark (SPEC N40): the page's wait_for polls this ---
 	_check(bridge_src.contains("__synAgentRevision") and bridge_src.contains("_js_agent_revision"),
 		"bridge installs the revision hook (the cheap change mark)")

@@ -361,6 +361,47 @@ func _leg_underworld() -> void:
 			"ground_offset=%.2f snap_provider_valid=%s" % [float(visitor.get("ground_offset")), str(after_prov.is_valid())])
 		visitor.queue_free()
 
+	# -- U11 molten shader, basalt banks, lake glow and real rock meshes (T073) --
+	# T077-SYN-R7BHC (top-10 win 10): the wilds' crags and stalagmites were flat
+	# PrismMesh cones and the Underglow Lake was a flat orange StandardMaterial
+	# disc ringed by bare boxes. Now the melt is a flowing molten shader with a
+	# rim glow, the banks are dark basalt (shader + a LakeBanks rock batch + the
+	# LakeGlow light) and the wilds' stone are real lumpy ArrayMesh rocks.
+	var lava_m: ShaderMaterial = globe.get("_lava_mat") as ShaderMaterial
+	var lava_code: String = lava_m.shader.code if lava_m != null and lava_m.shader != null else ""
+	var lake: Node = _find_named(world_root, "UnderglowLake")
+	var melt: Node = _find_named(world_root, "LakeMelt") if lake != null else null
+	var banks: Node = _find_named(world_root, "LakeBanks") if lake != null else null
+	var glow: Node = _find_named(world_root, "LakeGlow") if lake != null else null
+	var melt_ok: bool = melt is MeshInstance3D and (melt as MeshInstance3D).material_override == lava_m
+	_check("U11a the Underglow Lake's melt is a flowing molten ShaderMaterial with rim glow",
+		lava_m != null and lava_code.contains("shader_type spatial") and lava_code.contains("u_rim_width")
+			and lava_code.contains("TIME") and lava_code.contains("u_tide") and melt_ok,
+		"shader=%s override=%s" % [str(lava_m != null), str(melt_ok)])
+	var bank_m: ShaderMaterial = globe.get("_bank_mat") as ShaderMaterial
+	var bank_code: String = bank_m.shader.code if bank_m != null and bank_m.shader != null else ""
+	var bank_n: int = (banks as MultiMeshInstance3D).multimesh.instance_count \
+		if banks is MultiMeshInstance3D and (banks as MultiMeshInstance3D).multimesh != null else 0
+	_check("U11b dark basalt banks: shared basalt shader, a LakeBanks rock batch and the lake glow light",
+		bank_m != null and bank_code.contains("u_ash_color") and bank_code.contains("u_lake_pos")
+			and bank_n >= 24 and glow is OmniLight3D and (glow as OmniLight3D).light_color.r > 0.9,
+		"banks=%d instances, glow=%s" % [bank_n, str(glow is OmniLight3D)])
+	var crag_node: MeshInstance3D = null
+	for sn in stone:
+		if sn is MeshInstance3D and str((sn as Node).name).begins_with("DeepCrag_"):
+			crag_node = sn as MeshInstance3D
+			break
+	var spike_node: MeshInstance3D = null
+	for sp in spikes:
+		if sp is MeshInstance3D:
+			spike_node = sp as MeshInstance3D
+			break
+	var crag_mesh_ok: bool = crag_node != null and crag_node.mesh is ArrayMesh and crag_node.material_override is ShaderMaterial
+	var spike_mesh_ok: bool = spike_node != null and spike_node.mesh is ArrayMesh and spike_node.material_override is ShaderMaterial
+	_check("U11c the wilds' crags and stalagmites are real rock meshes (ArrayMesh) with the basalt shader, not flat prisms",
+		crag_mesh_ok and spike_mesh_ok,
+		"crag ArrayMesh=%s, stalagmite ArrayMesh=%s" % [str(crag_mesh_ok), str(spike_mesh_ok)])
+
 	globe.queue_free()
 	await process_frame
 

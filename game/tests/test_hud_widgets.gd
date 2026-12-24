@@ -52,7 +52,18 @@ func _initialize() -> void:
 		await _run_toast_checks(toast)
 
 	if party != null:
+		# The HUD is live, so HudIntegrator's 2 Hz party poll also runs and pushes
+		# its own rows from PartyService (none here: the checks push their fake
+		# members straight into the column). A tick that lands on the single
+		# frame after a push hides the column and fails "renders a member" --
+		# the flake seen in CI. Hold the poll for the checks, then hand it back.
+		var held_poll: bool = integrator != null \
+				and integrator.get("_party_frames") == party
+		if held_poll:
+			integrator.set("_party_frames", null)
 		await _run_party_checks(party)
+		if held_poll and is_instance_valid(integrator):
+			integrator.set("_party_frames", party)
 
 	hud.queue_free()
 	await process_frame

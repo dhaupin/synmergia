@@ -410,12 +410,12 @@ func abandon_loot(player_id: String, loot_id: String) -> bool:
 func _load_player_loot() -> void:
 	var store := DictStore.new()
 	_player_loot.clear()
-	for key in store.all_keys():
-		if key.begins_with("loot:player:"):
-			var player_id: String = key.substr(12)
-			var data = store.get_value(key)
-			if data:
-				_player_loot[player_id] = data
+	var loaded: Dictionary = store.load_prefix("loot:player:")
+	for key in loaded:
+		var player_id: String = key.substr(12)
+		var data = loaded[key]
+		if data:
+			_player_loot[player_id] = data
 
 func _persist_player_loot(player_id: String) -> void:
 	var store := DictStore.new()

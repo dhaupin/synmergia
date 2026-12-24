@@ -27,6 +27,7 @@
 # The gate is scripts/check_web_shell.py; web-ci.yml runs it before export.
 web/game.wasm
 web/game.pck
+web/game.pck.br
 
 # GPU asset scratch (Lane D) -- GPU output lands here, then moves to
 # game/data/models/<family>/<data_id>.glb. The source game/data/art/src/ IS
@@ -101,3 +102,8 @@ srv/certs/
 # The manifest and the ledger ARE tracked (the capture lane reads them).
 labs/.eyes-candidates/
 
+# mycelium-bridge runtime data (MYCELIUM_DATA default)
+srv/mycelium-bridge/data/
+
+# Rust bridge build artifacts (srv/rust-bridge is its own Cargo workspace)
+srv/rust-bridge/target/

@@ -1,0 +1,54 @@
+name: Sidecars
+
+# The sidecars define the durable-state wire the game speaks over HTTP, and
+# nothing ran their tests: srv/pg-bridge/test_pg_bridge.py had been green by
+# hand since it landed. Two engines, one wire -- a red here means the game's
+# PostgresStore would fail at runtime, not at compile time.
+
+on:
+  push:
+    branches: [staging, main, cairn]
+    paths:
+      - "srv/pg-bridge/**"
+      - "srv/mycelium-bridge/**"
+      - "game/adapters/migrations/**"
+      - ".github/workflows/sidecars-ci.yml"
+  pull_request:
+    paths:
+      - "srv/pg-bridge/**"
+      - "srv/mycelium-bridge/**"
+      - "game/adapters/migrations/**"
+      - ".github/workflows/sidecars-ci.yml"
+  workflow_dispatch:
+
+jobs:
+  pg-bridge:
+    name: pg-bridge (sqlite backend)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 -m pip install --quiet pytest
+      - name: Contract tests
+        run: python3 -m pytest srv/pg-bridge -q
+
+  mycelium-bridge:
+    name: mycelium-bridge (mycelium sql arm)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: dhaupin/mycelium
+          path: mycelium
+          ref: staging
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 -m pip install --quiet pytest numpy scipy
+      - name: Contract tests (the same wire legs as pg-bridge)
+        env:
+          MYCELIUM_SRC: ${{ github.workspace }}/mycelium
+        run: python3 -m pytest srv/mycelium-bridge -q

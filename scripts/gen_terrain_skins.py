@@ -17,22 +17,28 @@ hollows instead of clipping to flat white), alpha is the
 layer's height map 0..1 for height-aware blending in terrain_splat.
 Each tile also mints `<slot>_n.png`: a tangent-space normal map derived
 from that height field (wrapping Sobel), for the HIGH-tier layer normals.
+The normal map is opaque RGB (no alpha channel): alpha is unused there
+(T061 dropped it to save pack size), so the generator writes RGB and the
+drift gate compares exact bytes again.
 
 Every field and stroke wraps at SIZE, so the tiles stay seamless. Runs
 are idempotent (same bytes for the same seed); `--check` writes nothing
 and exits 1 if any shipped tile differs from this generator.
 
-No dependencies beyond the stdlib: the PNG writer is `gen_icons.write_png`.
+No dependencies beyond the stdlib: the PNG writers reuse `gen_icons`'
+filter picker and chunk writer.
 """
 
 import math
 import random
+import struct
 import sys
 import tempfile
+import zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from gen_icons import write_png  # noqa: E402  (one PNG writer, not two)
+from gen_icons import _filter_row, png_chunk, write_png  # noqa: E402
 
 GAME = Path(__file__).resolve().parent.parent / "game"
 OUT = GAME / "data" / "textures" / "terrain"
@@ -163,68 +169,73 @@ def normals_from_height(hgt, strength):
 
 def make_grass():
 	rng = random.Random(1101)
-	mean = (83.0, 123.0, 63.0)
-	# A 2-cell wrapping field gives the tile a large lush/dry drift across its
-	# own width, so the 6 m repeat shows fewer identical patches side by side.
-	zone = fbm(rng, [(2, 1.0), (5, 0.55)])
-	macro = fbm(rng, [(4, 1.0), (9, 0.8)])
-	tuft = fbm(rng, [(13, 1.0), (27, 0.6)])
-	fine = fbm(rng, [(28, 1.0), (64, 0.7)])
+	# MEADOW RETUNE (top-10 win 2): the neon-lime meadow read as a saturated
+	# sheet of bright speckles that repeated every 6 m. The albedo now sits on
+	# a sage / olive mean (the green mean stays inside the tile gate), the large
+	# drift fields carry the colour (cells enlarged, micro contrast cut), and
+	# the blade / speckle / dab strokes are fewer and softer so the tile has no
+	# high-contrast signature to repeat.
+	mean = (106.0, 121.0, 88.0)
+	# Large slow fields: zone ~ half the tile, macro ~ third, tuft ~ sixth.
+	zone = fbm(rng, [(2, 1.0), (4, 0.45)])
+	macro = fbm(rng, [(3, 1.0), (6, 0.65)])
+	tuft = fbm(rng, [(9, 1.0), (19, 0.55)])
+	fine = fbm(rng, [(22, 1.0), (48, 0.5)])
 	px = []
 	hgt = []
 	for i in range(N):
 		z = zone[i] - 0.5
 		clump = tuft[i] - 0.5
-		t = 1.0 + z * 0.22 + (macro[i] - 0.5) * 0.30 + clump * 0.30 + (fine[i] - 0.5) * 0.24
-		warm = z * 0.9 + (macro[i] - 0.5) * 0.5 + clump * 0.25
-		# Dry straw patches on the warm side, deeper green on the cool side.
-		dry = max(0.0, warm - 0.22) * 1.6
-		lush = max(0.0, -warm - 0.10) * 1.2
-		px.append((mean[0] * t * (1.0 + warm * 0.5) + dry * 26.0 - lush * 8.0,
-				mean[1] * t * (1.0 + warm * 0.15) + dry * 6.0 + lush * 6.0,
-				mean[2] * t * (1.0 - warm * 0.4) - dry * 8.0 + lush * 2.0))
-		hgt.append(max(0.0, min(1.0, 0.34 + clump * 0.55 + (fine[i] - 0.5) * 0.35 + (macro[i] - 0.5) * 0.15 + z * 0.18)))
-	blades = [(54, 86, 42), (60, 94, 46), (68, 106, 52), (72, 114, 56), (98, 140, 68), (116, 154, 76), (138, 150, 80)]
-	straw = [(150, 142, 82), (162, 148, 88), (136, 132, 78)]
-	deep = [(44, 82, 44), (48, 92, 50), (56, 100, 54)]
-	for _ in range(17000):
+		t = 1.0 + z * 0.20 + (macro[i] - 0.5) * 0.26 + clump * 0.16 + (fine[i] - 0.5) * 0.08
+		warm = z * 0.9 + (macro[i] - 0.5) * 0.5 + clump * 0.12
+		# Dry straw patches on the warm side, deeper sage on the cool side.
+		dry = max(0.0, warm - 0.20) * 1.35
+		lush = max(0.0, -warm - 0.12) * 0.9
+		px.append((mean[0] * t * (1.0 + warm * 0.42) + dry * 22.0 - lush * 10.0,
+				mean[1] * t * (1.0 + warm * 0.12) + dry * 5.0 + lush * 5.0,
+				mean[2] * t * (1.0 - warm * 0.34) - dry * 8.0 + lush * 4.0))
+		hgt.append(max(0.0, min(1.0, 0.36 + clump * 0.34 + (fine[i] - 0.5) * 0.20 + (macro[i] - 0.5) * 0.16 + z * 0.20)))
+	blades = [(78, 100, 64), (86, 106, 70), (96, 114, 76), (104, 120, 82), (114, 128, 90), (124, 134, 96), (142, 140, 100)]
+	straw = [(146, 138, 96), (154, 146, 104), (136, 132, 92)]
+	deep = [(66, 88, 58), (72, 96, 62), (80, 102, 66)]
+	for _ in range(6500):
 		x = rng.uniform(0.0, SIZE)
 		y = rng.uniform(0.0, SIZE)
 		ang = rng.uniform(0.0, math.tau)
-		length = rng.randint(3, 12)
+		length = rng.randint(3, 9)
 		bi = (int(x) % SIZE) + (int(y) % SIZE) * SIZE
 		shade = tuft[bi]
 		zi = zone[bi]
-		if zi > 0.58 and rng.random() < 0.55:
+		if zi > 0.58 and rng.random() < 0.5:
 			col = rng.choice(straw)
-		elif zi < 0.42 and rng.random() < 0.5:
+		elif zi < 0.42 and rng.random() < 0.45:
 			col = rng.choice(deep)
 		else:
 			col = rng.choice(blades[:4]) if shade < 0.5 else rng.choice(blades[3:])
-		alpha = rng.uniform(0.35, 0.8)
+		alpha = rng.uniform(0.16, 0.40)
 		dx = math.cos(ang)
 		dy = math.sin(ang)
-		lift = 0.35 + 0.45 * shade
+		lift = 0.22 + 0.30 * shade
 		for s in range(length):
 			bx = int(round(x + dx * s))
 			by = int(round(y + dy * s))
 			blend(px, bx, by, col, alpha * (1.0 - 0.09 * s))
 			i = (by % SIZE) * SIZE + (bx % SIZE)
-			hgt[i] = max(0.0, min(1.0, hgt[i] + lift * 0.08 * (1.0 - 0.08 * s)))
-	speckle(px, rng, 900, [(158, 160, 92), (170, 168, 108)], 0.35, 0.7)
-	for _ in range(560):
+			hgt[i] = max(0.0, min(1.0, hgt[i] + lift * 0.06 * (1.0 - 0.08 * s)))
+	speckle(px, rng, 220, [(146, 150, 110), (156, 152, 112)], 0.16, 0.34)
+	for _ in range(160):
 		cx = rng.uniform(0.0, SIZE)
 		cy = rng.uniform(0.0, SIZE)
-		r = rng.uniform(1.2, 2.4)
-		blob(px, cx, cy, r, rng.choice([(186, 178, 112), (168, 170, 104)]), 0.55)
-		hblob(hgt, cx, cy, r, 0.95, 0.6)
-	# Clover / seed-head dabs: small cool-green spots that break the blade carpet.
-	for _ in range(1400):
+		r = rng.uniform(1.6, 3.2)
+		blob(px, cx, cy, r, rng.choice([(160, 154, 114), (152, 152, 112)]), 0.34)
+		hblob(hgt, cx, cy, r, 0.80, 0.30)
+	# Clover / seed-head dabs: soft cool-green spots that break the blade carpet.
+	for _ in range(420):
 		cx = rng.uniform(0.0, SIZE)
 		cy = rng.uniform(0.0, SIZE)
-		r = rng.uniform(1.4, 3.2)
-		blob(px, cx, cy, r, rng.choice([(74, 128, 60), (64, 118, 56), (92, 138, 66)]), 0.42)
-		hblob(hgt, cx, cy, r, 0.9, 0.45)
+		r = rng.uniform(1.8, 4.0)
+		blob(px, cx, cy, r, rng.choice([(86, 112, 72), (80, 106, 68), (96, 118, 78)]), 0.24)
+		hblob(hgt, cx, cy, r, 0.78, 0.22)
 	return px, hgt
 
 
@@ -541,12 +552,36 @@ def encode_rgba(px, hgt):
 
 
 def encode_normal(nrm):
-	out = [(0, 0, 0, 255)] * N
+	"""Normal map pixels as RGB triples (opaque: no alpha channel)."""
+	out = [(0, 0, 0)] * N
 	for i in range(N):
 		i3 = i * 3
 		out[i] = (max(0, min(255, int(nrm[i3] + 0.5))), max(0, min(255, int(nrm[i3 + 1] + 0.5))),
-				max(0, min(255, int(nrm[i3 + 2] + 0.5))), 255)
+				max(0, min(255, int(nrm[i3 + 2] + 0.5))))
 	return out
+
+
+def write_png_rgb(path: Path, w: int, h: int, px: list) -> None:
+	"""Write an 8-bit RGB PNG with the adaptive scanline filter.
+
+	Same filter picker and zlib level as `gen_icons.write_png`, at 3 bytes
+	per pixel (bpp 3), IHDR colour type 2. Normal maps are fully opaque, so
+	they carry no alpha channel (T061 dropped it: -381 KB pck, lossless).
+	"""
+	raw = bytearray()
+	prev = bytes(w * 3)
+	for y in range(h):
+		cur = b"".join(bytes(px[y * w + x]) for x in range(w))
+		raw += _filter_row(cur, prev, 3)
+		prev = cur
+	ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
+	path.parent.mkdir(parents=True, exist_ok=True)
+	path.write_bytes(
+		b"\x89PNG\r\n\x1a\n"
+		+ png_chunk(b"IHDR", ihdr)
+		+ png_chunk(b"IDAT", zlib.compress(bytes(raw), 9))
+		+ png_chunk(b"IEND", b"")
+	)
 
 
 def mint(fn, strength):
@@ -558,11 +593,13 @@ def mint(fn, strength):
 
 def write_tile_bytes(albedo, normal):
 	out = {}
-	for suffix, data in ((".png", albedo), ("_n.png", normal)):
-		with tempfile.TemporaryDirectory() as td:
-			tmp = Path(td) / "tile.png"
-			write_png(tmp, SIZE, SIZE, data, adaptive=True)
-			out[suffix] = tmp.read_bytes()
+	with tempfile.TemporaryDirectory() as td:
+		tmp = Path(td) / "tile.png"
+		write_png(tmp, SIZE, SIZE, albedo, adaptive=True)
+		out[".png"] = tmp.read_bytes()
+		tmp_n = Path(td) / "tile_n.png"
+		write_png_rgb(tmp_n, SIZE, SIZE, normal)
+		out["_n.png"] = tmp_n.read_bytes()
 	return out
 
 

@@ -68,10 +68,18 @@ const CAPITOL_BATCH: Array = [
 ## uses spreads props 240+ m out, which is fine for scenery but puts an
 ## E-to-use prop far outside the 4 m interact range. Meter reach keeps
 ## them a short walk from spawn at every planet scale.
+##
+## The Haven Waystone (2026-12-22): the sculta-built prop
+## (entities/waystone.gd; data/models/props/waystone.glb, ModelData id
+## `waystone`) stands on the open side of the plaza, opposite the
+## door/stone pair, 8 m of arc from spawn. It joins "waystones" and on E
+## reads the Concord tally from SignService -- the loop's guide stone;
+## the Concord Stone still owns recording an insight.
 const CONCORD_BATCH: Array = [
 	# kind, name, bearing_deg, reach_m
 	["ancientdoor", "AncientDoor", -40.0, 7.0],
 	["concordstone", "ConcordStone", 40.0, 7.0],
+	["waystone", "HavenWaystone", 180.0, 8.0],
 ]
 
 
@@ -218,6 +226,8 @@ static func _instantiate(kind: String, pname: String, pos: Vector3,
 			return _ancient_door(pname, pos, dir)
 		"concordstone":
 			return _concord_stone(pname, pos, dir)
+		"waystone":
+			return _waystone(pname, pos, dir)
 	return null
 
 
@@ -251,6 +261,25 @@ static func _concord_stone(pname: String, pos: Vector3, dir: Vector3) -> Node3D:
 	var stone: Node3D = script.new()
 	stone.name = pname
 	stone.set("display_name", "The Haven Stone")
+	stone.position = pos
+	_align_radial(stone, dir)
+	return stone
+
+
+# ---- THE WAYSTONE (entities/waystone.gd) --------------------------------
+
+## The Concord loop's reading stone: the entity owns its visuals (the
+## sculta-built `waystone` ModelData record), its cyan halo, its solid
+## PropCollider body and the E-to-read sky tally (adds itself to
+## "waystones"). The prop only SETS identity + position, exactly like the
+## Ancient Door and the Concord Stone.
+static func _waystone(pname: String, pos: Vector3, dir: Vector3) -> Node3D:
+	var script: GDScript = load("res://entities/waystone.gd")
+	if script == null:
+		return null
+	var stone: Node3D = script.new()
+	stone.name = pname
+	stone.set("display_name", "Haven Waystone")
 	stone.position = pos
 	_align_radial(stone, dir)
 	return stone

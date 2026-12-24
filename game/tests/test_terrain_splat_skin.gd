@@ -7,6 +7,8 @@
 ## scans slot into the same five texture slots when claimed.
 extends SceneTree
 
+const QualityTierRef = preload("res://core/world/quality_tier.gd")
+
 var _ok := true
 var _pass_count := 0
 
@@ -39,6 +41,7 @@ func _init() -> void:
 	# THE CLIPMAP consults (text pins) -- the skin lane is the renderer's,
 	# the splat derivation the provider's.
 	var src := FileAccess.open("res://scenes/worlds/globe_clipmap.gd", FileAccess.READ).get_as_text()
+	var world_src := FileAccess.open("res://scenes/worlds/globe_world.gd", FileAccess.READ).get_as_text()
 	_check("clipmap: the skin lane reads the provider surface sample", src.contains("provider.surface_sample(dir)"))
 	_check("clipmap: UV2 carries the aux channel", src.contains('st.set_uv2(v["aux"])'))
 	_check("clipmap: the ring/cap mounts the splat shader material", src.contains("_skin_mat.shader = _skin_shader"))
@@ -123,8 +126,13 @@ func _init() -> void:
 	_check("shader lights hills with the smooth slope normal instead of the radial up",
 		shader_src.contains("vec3 face_w = normalize(v_world_normal);")
 			and shader_src.contains("if (dot(face_w, wup) < 0.0)")
-			and shader_src.contains("vec3 wn = normalize(mix(wup, face_lit, u_facet_normal));") && shader_src.contains("uniform float u_facet_normal"))
-	_check("shader lifts far hill relief with distance for lighting (flat horizon band fix)",
+			and shader_src.contains("vec3 wn = normalize(mix(wup, face_w, u_facet_normal));") && shader_src.contains("uniform float u_facet_normal"))
+	# The lifted far normal is for the ALBEDO hill form only: as a lighting
+	# normal it tips facets past the sun at low light, and those facets drop
+	# to ambient-only (flat dark-teal polygons on the far hillside).
+	_check("shader lights with the true smooth normal, never the lifted face_lit (no low-sun ambient-only facets)",
+		not shader_src.contains("vec3 wn = normalize(mix(wup, face_lit, u_facet_normal));"))
+	_check("shader lifts far hill relief with distance for the albedo hill form only (flat horizon band fix)",
 		shader_src.contains("uniform float u_far_relief") \
 			and shader_src.contains("float far_mix = smoothstep(u_detail_fade_m * 0.5, u_detail_fade_m * 4.0, length(vpos));") \
 			and shader_src.contains("float far_lift = mix(1.0, u_far_relief, far_mix);") \
@@ -217,7 +225,7 @@ func _init() -> void:
 	_check("shader: regional tone field separates far hills and is distance-weighted (u_broad_tone)",
 		shader_src.contains("uniform float u_broad_tone") \
 			and shader_src.contains("float broad = _macro_tone(field_p / (u_tile_meters * 41.3) + vec2(17.9, 2.3));") \
-			and shader_src.contains("float broad_w = mix(0.35, 1.0, far_mix);") \
+			and shader_src.contains("float broad_w = mix(0.65, 1.0, far_mix);") \
 			and shader_src.contains("albedo.rgb *= 1.0 + (broad - 0.5) * u_broad_tone * broad_w;"))
 	_check("shader: cliff strata stack on the wall's own altitude with seep streaks (u_strata_alt)",
 		shader_src.contains("uniform float u_strata_alt") \
@@ -237,6 +245,89 @@ func _init() -> void:
 	_check("shader: parses and exposes the terrain polish uniforms",
 		uniform_names.has("u_cavity_ao") and uniform_names.has("u_broad_tone")
 		and uniform_names.has("u_strata_alt") and uniform_names.has("u_meadow_lush"))
+	# TOP-10 WIN 3: slow regional colour/tone drift (50-400 m) and worn trails.
+	_check("shader: regional hue drift leans cool green vs warm straw at ~400 m (u_region_hue)",
+		shader_src.contains("uniform float u_region_hue")
+			and shader_src.contains("float region = _macro_tone(field_p / (u_tile_meters * 66.0) + vec2(5.7, 11.3));")
+			and shader_src.contains("vec3 region_tint = mix(vec3(0.93, 1.01, 0.96), vec3(1.06, 1.01, 0.92), smoothstep(0.30, 0.70, region));")
+			and shader_src.contains("albedo.rgb *= mix(vec3(1.0), region_tint, u_region_hue * broad_w);"))
+	_check("shader: broad regional tone reaches the 50-400 m band too (broad_w near 0.65)",
+		shader_src.contains("float broad_w = mix(0.65, 1.0, far_mix);") and shader_src.contains("uniform float u_broad_tone : hint_range(0.0, 0.5) = 0.30;"))
+	_check("shader: worn trails are an in-shader ribbon from direction chords (u_trail_count / u_trail_a / u_trail_b / u_trail_half)",
+		shader_src.contains("const int TRAIL_MAX = 16;") and shader_src.contains("uniform int u_trail_count = 0;")
+			and shader_src.contains("uniform vec3 u_trail_a[TRAIL_MAX];") and shader_src.contains("uniform vec3 u_trail_b[TRAIL_MAX];")
+			and shader_src.contains("uniform float u_trail_half[TRAIL_MAX];")
+			and shader_src.contains("for (int i = 0; i < u_trail_count; i++)")
+			and shader_src.contains("float dm = length(torel - (ra + rd * tt)) * u_planet_radius;"))
+	# PRECISION: acos(dot(wdir, tc)) on the sphere rounds dot to 1.0 within ~7 m
+	# of the chord in fp32, so the gate trail (2-10 m from the hub) painted a
+	# blocky 14 m swath instead of a ribbon. The distance is measured in the
+	# tangent plane at the hub from relative vectors instead.
+	_check("shader: trail distance is measured in the tangent plane at the hub, never by acos(dot) near 1",
+		shader_src.contains("vec3 torel = normalize(ppos) - u_trail_origin;")
+			and shader_src.contains("vec3 ra = u_trail_a[i] - u_trail_origin;")
+			and shader_src.contains("float tt = clamp(dot(torel - ra, rd) / max(dot(rd, rd), 0.000000000001), 0.0, 1.0);")
+			and not shader_src.contains("acos(clamp(dot(wdir, tc)"))
+	_check("shader: trail wear mixes the dirt layer toward the packed-earth tint and hides under snow",
+		shader_src.contains("float tone = mix(0.84, 1.08, near_core) * (0.78 + 0.44 * dirt.a) * (0.86 + 0.28 * grit);")
+			and shader_src.contains("vec3 earth = mix(dirt.rgb * 0.30, u_trail_tint * tone, 0.85);")
+			and shader_src.contains("trail_cover = trail_w * u_trail_mix;")
+			and shader_src.contains("albedo.rgb = mix(albedo.rgb, earth, trail_cover);")
+			and shader_src.contains("trail_w *= 1.0 - snow_cover_w;"))
+	# NIGHT FLOOR (T078): the umber earth crushed to pure black under the night
+	# sky's dim ambient in live web frames ((0,0,0) against (48,87,79) grass).
+	# An unlit earth fill keeps the ribbon readable after dark; it is the
+	# FULL-NIGHT colour, scaled by the sky clock each frame (0 by day). A fill
+	# of 0.03 measured zero on the live web build, so the night value is the
+	# one that was verified live: trail core (44,30,15) at sky phase 0.56.
+	_check("shader: trail earth carries an unlit night floor (u_trail_fill * trail_cover) so it never crushes to black",
+		shader_src.contains("uniform vec3 u_trail_fill = vec3(0.250, 0.180, 0.100);")
+			and shader_src.contains("EMISSION = u_trail_fill * trail_cover * (0.62 + 0.38 * grit) * mix(0.88, 1.04, near_core);"))
+	# DEEP NIGHT ONLY: the lamp ramp (0.15..0.75 of night_factor) turned the
+	# fill on in bright low-sun mornings and washed the ribbon to pale sand in a
+	# live day frame. The ramp is tight (0.88..0.97): off through the day, full
+	# at deep night (pinned 0.56 -> night_factor 1.0).
+	_check("clipmap + world: the trail night floor follows the sky clock (0 by day, 1 at deep night)",
+		src.contains("const TRAIL_FILL_NIGHT := Vector3(0.250, 0.180, 0.100)")
+			and src.contains("func set_trail_fill(k: float) -> void:")
+			and src.contains("TRAIL_FILL_NIGHT * clampf(k, 0.0, 1.0)")
+			and src.contains("set_trail_fill(0.0)")
+			and world_src.contains("const TRAIL_FILL_NIGHT_LO: float = 0.88")
+			and world_src.contains("const TRAIL_FILL_NIGHT_HI: float = 0.97")
+			and world_src.contains("func _push_trail_fill(phase: float) -> void:")
+			and world_src.contains("_push_trail_fill(phase)")
+			and world_src.contains("clipmap.set_trail_fill(smoothstep(TRAIL_FILL_NIGHT_LO, TRAIL_FILL_NIGHT_HI, night))"))
+	# The gate trail read as a PALE patch because the tint was written as
+	# sRGB-looking numbers into a linear uniform; a neutral dark tint then
+	# read olive-grey at noon because the daylight is green/blue-heavy HDR
+	# and the grass residue pulled the ribbon back to green. The deep
+	# near-black umber (0.090, 0.012, 0.004) then read as a black ribbon in a
+	# live morning frame ((28,25,27) against (63,86,51) grass). The tint is
+	# now a LIFTED warm mid-brown linear earth: R > 0.15, R > 1.5x G, G > 1.5x B
+	# (warm brown, not neutral grey, lighter than the old near-black), laid
+	# down nearly pure (mix 0.85, core weight >= 0.90), and the edge must
+	# wander on two scales without ballooning the ribbon past a footpath.
+	_check("shader: trail tint is a lifted warm-brown linear earth (R > 0.15, R > 1.5x G, G > 1.5x B) laid down nearly pure",
+		shader_src.contains("uniform vec3 u_trail_tint = vec3(0.180, 0.095, 0.048);")
+			and shader_src.contains("uniform float u_trail_mix : hint_range(0.0, 1.0) = 1.0;")
+			and shader_src.contains("float trail_w = clamp(near_t * (0.90 + 0.16 * worn) - (1.0 - smoothstep(0.35, 0.75, grit)) * 0.08, 0.0, 1.0);"))
+	_check("shader: trail edge wanders on two scales and the ribbon stays a footpath wide",
+		shader_src.contains("float wander = (_macro_tone(ground * 0.21 + vec2(2.1, 7.3)) - 0.5) * hw * 0.8")
+			and shader_src.contains("+ (_macro_tone(ground * 0.83 + vec2(5.4, 1.9)) - 0.5) * hw * 0.3;")
+			and shader_src.contains("float w_seg = 1.0 - smoothstep(hw * 0.50, hw * 1.25, ad);"))
+	_check("shader: trail loop is gated by a spawn-hub distance guard (far ground pays one compare)",
+		shader_src.contains("uniform vec3 u_trail_origin") and shader_src.contains("uniform float u_trail_reach_m")
+			and shader_src.contains("if (length(torel) * u_planet_radius < u_trail_reach_m)"))
+	_check("shader: parses and exposes the regional hue and worn-trail uniforms",
+		uniform_names.has("u_region_hue") and uniform_names.has("u_trail_count")
+			and uniform_names.has("u_trail_a") and uniform_names.has("u_trail_b") and uniform_names.has("u_trail_half")
+			and uniform_names.has("u_trail_mix") and uniform_names.has("u_trail_tint") and uniform_names.has("u_trail_fill")
+			and uniform_names.has("u_planet_radius"))
+	_check("clipmap binds the worn-trail table function",
+		src.contains("func _bind_worn_trails") and src.contains("_bind_worn_trails()")
+			and src.contains("set_shader_parameter(\"u_trail_count\"") and src.contains("set_shader_parameter(\"u_trail_a\"")
+			and src.contains("set_shader_parameter(\"u_trail_b\"") and src.contains("set_shader_parameter(\"u_trail_half\"")
+			and src.contains("set_shader_parameter(\"u_trail_origin\"") and src.contains("set_shader_parameter(\"u_trail_reach_m\""))
 	# TILE STATISTICS: every regenerated skin keeps its shipped brightness mean
 	# and carries its own large-scale drift (4x4 block contrast of the red
 	# channel) so a 6 m tile repeat stops reading as identical patches; snow
@@ -281,6 +372,128 @@ func _init() -> void:
 	var cs_v = mat.get_shader_parameter("u_crag_strata") if mat != null else null
 	_check("clipmap skin material binds u_patch_tone and u_crag_strata (tier values, not null)",
 		pt_v != null and cs_v != null and float(pt_v) >= 0.0 and float(cs_v) >= 0.0)
+	# THE DRY/LUSH DRIFT ON LOW: the web canvas is phone-sized, so the web
+	# client runs LOW. The 26 m patch field is sampled on every tier (the
+	# meadow hue lean reads it), so LOW must keep a nonzero tone drift and
+	# the strongest meadow lean instead of reading as one flat green lawn.
+	_check("clipmap: binds u_meadow_lush from the quality tier",
+		src.contains('set_shader_parameter("u_meadow_lush"') and src.contains("var meadow_lush"))
+	QualityTierRef.install(QualityTierRef.LOW, {})
+	var cm_low = CM.new()
+	cm_low.radius = 20000.0
+	cm_low.provider = load("res://scenes/worlds/terrain_provider.gd").new()
+	var low_mat: ShaderMaterial = cm_low._skin_material()
+	var low_pt = low_mat.get_shader_parameter("u_patch_tone") if low_mat != null else null
+	var low_ml = low_mat.get_shader_parameter("u_meadow_lush") if low_mat != null else null
+	var low_cs = low_mat.get_shader_parameter("u_crag_strata") if low_mat != null else null
+	_check("clipmap LOW tier keeps the dry/lush drift (u_patch_tone %.2f > 0, u_meadow_lush %.2f >= 0.30, crag strata off)" % [float(low_pt) if low_pt != null else -1.0, float(low_ml) if low_ml != null else -1.0],
+		low_pt != null and float(low_pt) > 0.0 and low_ml != null and float(low_ml) >= 0.30
+			and low_cs != null and float(low_cs) == 0.0)
+	QualityTierRef.install(QualityTierRef.HIGH, {})
+	var cm_hi = CM.new()
+	cm_hi.radius = 20000.0
+	cm_hi.provider = load("res://scenes/worlds/terrain_provider.gd").new()
+	var hi_mat: ShaderMaterial = cm_hi._skin_material()
+	var hi_pt = hi_mat.get_shader_parameter("u_patch_tone") if hi_mat != null else null
+	var hi_ml = hi_mat.get_shader_parameter("u_meadow_lush") if hi_mat != null else null
+	var hi_cs = hi_mat.get_shader_parameter("u_crag_strata") if hi_mat != null else null
+	_check("clipmap HIGH tier lifts patch tone and crag strata, gentler meadow lean (u_patch_tone %.2f, u_meadow_lush %.2f, u_crag_strata %.2f)" % [float(hi_pt) if hi_pt != null else -1.0, float(hi_ml) if hi_ml != null else -1.0, float(hi_cs) if hi_cs != null else -1.0],
+		hi_pt != null and float(hi_pt) > float(low_pt) and hi_ml != null and float(hi_ml) > 0.0
+			and float(hi_ml) < float(low_ml) and hi_cs != null and float(hi_cs) > 0.0)
+
+	# WORN TRAILS bound on the live skin material: the clipmap pushes the law's
+	# segment table (count, fixed-size arrays, hub guard, planet radius).
+	var TGen = load("res://scenes/worlds/terrain_gen.gd")
+	var want_segs: int = TGen.worn_trail_segments(TGen.world_seed_bytes()).size()
+	var tc_v = mat.get_shader_parameter("u_trail_count") if mat != null else null
+	var ta_v = mat.get_shader_parameter("u_trail_a") if mat != null else null
+	var th_v = mat.get_shader_parameter("u_trail_half") if mat != null else null
+	_check("clipmap skin material binds the worn-trail table (count %s == %d, arrays sized %d)" % [str(tc_v), want_segs, TGen.WORN_TRAIL_SEG_MAX],
+		tc_v != null and int(tc_v) == want_segs and want_segs > 0
+			and ta_v is PackedVector3Array and (ta_v as PackedVector3Array).size() == TGen.WORN_TRAIL_SEG_MAX
+			and th_v is PackedFloat32Array and (th_v as PackedFloat32Array).size() == TGen.WORN_TRAIL_SEG_MAX)
+	var treach_v = mat.get_shader_parameter("u_trail_reach_m") if mat != null else null
+	_check("clipmap binds the trail hub guard (u_trail_origin + u_trail_reach_m covering the hill trail)",
+		mat != null and mat.get_shader_parameter("u_trail_origin") is Vector3 and treach_v != null
+			and float(treach_v) >= 900.0 and float(treach_v) < 1400.0)
+	_check("clipmap binds the planet radius for the chord distance (20000 m)",
+		mat != null and mat.get_shader_parameter("u_planet_radius") != null
+			and is_equal_approx(float(mat.get_shader_parameter("u_planet_radius")), 20000.0))
+	# TOP-10 WINS 4, 5a, 8 (T077-SYN-R7BHC): aerial haze, drifting cloud
+	# shadows, the biome-edge blend and the shore / water-edge block.
+	_check("shader: aerial perspective fades far ground toward a horizon haze (u_haze / u_haze_color / start + full distance)",
+		shader_src.contains("uniform float u_haze : hint_range(0.0, 1.0) = 0.55;")
+			and shader_src.contains("uniform vec3 u_haze_color") and shader_src.contains("uniform float u_haze_start_m")
+			and shader_src.contains("uniform float u_haze_full_m")
+			and shader_src.contains("float haze_f = smoothstep(u_haze_start_m, u_haze_full_m, length(vpos)) * u_haze;")
+			and shader_src.contains("albedo.rgb = mix(albedo.rgb, haze_air, haze_f);"))
+	_check("clipmap: binds the haze uniform set from the tier (u_haze, u_haze_color, start/full metres)",
+		src.contains("func _bind_atmosphere") and src.contains("_bind_atmosphere()")
+			and src.contains("set_shader_parameter(\"u_haze\"") and src.contains("set_shader_parameter(\"u_haze_color\"")
+			and src.contains("set_shader_parameter(\"u_haze_start_m\"") and src.contains("set_shader_parameter(\"u_haze_full_m\""))
+	_check("shader: cloud shadows are a TIME-drifting two-octave field that darkens the ground softly (u_cloud_shadow)",
+		shader_src.contains("uniform float u_cloud_shadow : hint_range(0.0, 1.0) = 0.40;")
+			and shader_src.contains("uniform vec2 u_cloud_wind")
+			and shader_src.contains("vec2 cp = ground * u_cloud_scale - u_cloud_wind * (TIME * u_cloud_speed);")
+			and shader_src.contains("float cloud = smoothstep(0.50, 0.70, cloud_a * 0.66 + cloud_b * 0.34);")
+			and shader_src.contains("albedo.rgb *= mix(vec3(1.0), u_cloud_tint, cloud * u_cloud_shadow * cloud_fade);"))
+	_check("clipmap: binds the cloud-shadow set and keeps LOW tier free of cloud octaves",
+		src.contains("set_shader_parameter(\"u_cloud_shadow\"") and src.contains("set_shader_parameter(\"u_cloud_wind\"")
+			and src.contains("set_shader_parameter(\"u_cloud_tint\"") and src.contains("const CLOUD_TINT"))
+	_check("shader: biome edge blend warps only mixed weights over a ~30 m field and renormalizes (u_biome_edge)",
+		shader_src.contains("uniform float u_biome_edge : hint_range(0.0, 1.0) = 0.45;")
+			and shader_src.contains("uniform float u_biome_edge_m")
+			and shader_src.contains("float edge_k = ((edge_a * 0.68 + edge_b * 0.32) - 0.5) * 2.0 * u_biome_edge * 1.35;")
+			and shader_src.contains("w = clamp(w + w * (1.0 - w) * edge_k, 0.0, 1.0);")
+			and shader_src.contains("float edge_sum = max(w.r + w.g + w.b + w.a + w2.x + w2.y, 0.001);"))
+	_check("shader: shore block is gated on u_sea_radius (sea surface radius) and has wet band, foam line, shallow tint, puddles",
+		shader_src.contains("uniform float u_sea_radius = -1.0;")
+			and shader_src.contains("if (u_sea_radius > 0.0 && u_shore_mix > 0.001) {")
+			and shader_src.contains("float above = length(ppos) - u_sea_radius;")
+			and shader_src.contains("float wet_band = (1.0 - smoothstep(0.0, band_top, above)) * smoothstep(-0.06, 0.10, above) * u_shore_mix * shore_dry;")
+			and shader_src.contains("albedo.rgb = mix(albedo.rgb, u_foam_color, foam_w);")
+			and shader_src.contains("float shallow = (1.0 - smoothstep(-2.2, 0.05, above)) * u_shore_mix * shore_dry;")
+			and shader_src.contains("uniform float u_puddle : hint_range(0.0, 1.0) = 0.0;")
+			and shader_src.contains("float puddle = smoothstep(0.66, 0.80, pf) * flat_m * grass_m * u_puddle * puddle_far * (1.0 - trail_cover);"))
+	_check("shader: puddles stay off the hub apron and the trail (30-90 m fade, trail_cover mask, softer darkening)",
+		shader_src.contains("float trail_cover = 0.0;")
+			and shader_src.contains("trail_cover = trail_w * u_trail_mix;")
+			and shader_src.contains("float puddle_far = smoothstep(30.0, 90.0, hub_m);")
+			and shader_src.contains("albedo.rgb = mix(albedo.rgb, mix(albedo.rgb * vec3(0.60, 0.66, 0.72), u_puddle_tint, 0.20), puddle * 0.62);")
+			and shader_src.contains("puddle_m = puddle * 0.60;"))
+	_check("shader: wet sand and puddles lift the sheen after the pinned wet/snow roughness law",
+		shader_src.find("float sheen_w = clamp(max(shore_wet, puddle_m), 0.0, 1.0) * 0.85;") > shader_src.find("SPECULAR = clamp(0.2 + wet * u_wet_sheen * 0.45, 0.0, 0.75);")
+			and shader_src.contains("ROUGHNESS = clamp(mix(ROUGHNESS, 0.24, sheen_w), 0.06, 1.0);")
+			and shader_src.contains("SPECULAR = clamp(mix(SPECULAR, 0.70, sheen_w), 0.0, 0.85);"))
+	_check("shader: parses and exposes the haze / cloud / edge / shore uniforms",
+		uniform_names.has("u_haze") and uniform_names.has("u_haze_color") and uniform_names.has("u_haze_start_m")
+			and uniform_names.has("u_haze_full_m") and uniform_names.has("u_cloud_shadow") and uniform_names.has("u_cloud_tint")
+			and uniform_names.has("u_biome_edge") and uniform_names.has("u_biome_edge_m")
+			and uniform_names.has("u_sea_radius") and uniform_names.has("u_shore_wet_m") and uniform_names.has("u_shore_foam_m")
+			and uniform_names.has("u_shore_tint") and uniform_names.has("u_foam_color") and uniform_names.has("u_puddle"))
+	# SHORE + ATMOSPHERE on the live skin material: a bare clipmap (no sea) binds
+	# u_sea_radius = -1 (shore off) and puddles 0; with a sea the radius is
+	# radius + draw_lift + sea level and the shore band widths are bound.
+	var sr_v = mat.get_shader_parameter("u_sea_radius") if mat != null else null
+	var hz_v = mat.get_shader_parameter("u_haze") if mat != null else null
+	var cl_v = mat.get_shader_parameter("u_cloud_shadow") if mat != null else null
+	var be_v = mat.get_shader_parameter("u_biome_edge") if mat != null else null
+	var pu_v = mat.get_shader_parameter("u_puddle") if mat != null else null
+	_check("clipmap skin material: a world with no sea binds u_sea_radius = -1 and u_puddle = 0 (shore off); haze/cloud/edge are bound",
+		sr_v != null and is_equal_approx(float(sr_v), -1.0) and pu_v != null and is_equal_approx(float(pu_v), 0.0)
+			and hz_v != null and float(hz_v) > 0.0 and cl_v != null and float(cl_v) >= 0.0
+			and be_v != null and float(be_v) > 0.0)
+	cm._sea = 6.5
+	cm.draw_lift = 0.52
+	cm._bind_shore()
+	sr_v = mat.get_shader_parameter("u_sea_radius")
+	pu_v = mat.get_shader_parameter("u_puddle")
+	_check("clipmap _bind_shore: with a sea, u_sea_radius = radius + draw_lift + sea (20007.02) and puddles ride the tier (HIGH 0.55)",
+		sr_v != null and is_equal_approx(float(sr_v), 20000.0 + 0.52 + 6.5)
+			and mat.get_shader_parameter("u_shore_wet_m") != null and is_equal_approx(float(mat.get_shader_parameter("u_shore_wet_m")), 1.8)
+			and mat.get_shader_parameter("u_shore_foam_m") != null and is_equal_approx(float(mat.get_shader_parameter("u_shore_foam_m")), 0.45)
+			and mat.get_shader_parameter("u_shore_tint") is Vector3 and mat.get_shader_parameter("u_foam_color") is Vector3
+			and pu_v != null and is_equal_approx(float(pu_v), 0.55))
 
 	print("")
 	print("=== TERRAIN SKIN SPIKE: %d checks, %s ===" % [_pass_count, "ALL GREEN" if _ok else "FAILURES ABOVE"])

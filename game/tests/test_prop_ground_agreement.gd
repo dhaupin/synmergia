@@ -145,10 +145,26 @@ func _run() -> void:
 		var code_line: String = str(line).strip_edges()
 		if code_line.begins_with("#"):
 			continue
-		if code_line.begins_with("stalk.basis = Basis("):
+		if code_line.contains("Basis(east, d_k, north)"):
 			raw_strand = true
 	_check("A9 the deep-bed strand rides _tangent_basis (no raw basis at the seat)",
-		layer_src.contains("stalk.basis = _tangent_basis(") and not raw_strand)
+		(layer_src.contains("_tangent_basis(d_k,") or layer_src.contains("_tangent_stretch(d_k,")) and not raw_strand)
+	# A10: the deep-bed HEIGHT stretch must grow along the radial only.
+	# `Basis.scaled(Vector3(1, h, 1))` scales in the parent frame: on a tilted
+	# seat it bent the radial column toward world +Y (kelp strands and pearl
+	# spires leaned over on web). `_tangent_stretch` stretches the Y column.
+	var st: Basis = frame_layer._tangent_stretch(dir, 0.7, 7.0)
+	var st_up: bool = st.y.normalized().dot(dir.normalized()) > 0.9999 \
+		and absf(st.y.length() - 7.0) < 0.001
+	var st_square: bool = absf(st.x.length() - 1.0) < 0.0001 \
+		and absf(st.z.length() - 1.0) < 0.0001 \
+		and absf(st.x.dot(st.y)) < 0.0001 and absf(st.z.dot(st.y)) < 0.0001
+	_check("A10 _tangent_stretch grows along the radial without shearing the basis",
+		st_up and st_square and absf(st.determinant() - 7.0) < 0.001)
+	var deep_dir: Vector3 = Vector3(-0.695623, 0.397397, 0.598485).normalized()
+	var old_bent: Basis = frame_layer._tangent_basis(deep_dir, 0.0).scaled(Vector3(1.0, 7.0, 1.0))
+	_check("A10 negative control: Basis.scaled(1, 7, 1) bends the radial column off a tilted seat",
+		old_bent.y.normalized().dot(deep_dir) < 0.9)
 
 	print("[test_prop_ground_agreement] %s (%d fails)" % ["ALL PASS" if _fails == 0 else "FAILURES", _fails])
 	quit(0 if _fails == 0 else 1)

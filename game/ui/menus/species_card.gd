@@ -8,6 +8,7 @@ signal species_selected(species_id: String)
 
 var species: Species
 
+@onready var art_rect: Control = get_node_or_null("Margin/VBox/Art") as Control
 @onready var name_label: Label = $Margin/VBox/Name
 @onready var faction_label: Label = $Margin/VBox/Faction
 @onready var desc_label: Label = $Margin/VBox/Desc
@@ -19,10 +20,25 @@ func _ready() -> void:
 	select_btn.pressed.connect(_on_select)
 
 
+## Concept card art (card_art.gd paints it cover-fitted with a palette veil
+## that fades the sheet's paper tone into the card). A species without art
+## hides the banner so the card keeps its text-only shape.
+func _apply_art(species_id: String) -> void:
+	if art_rect == null:
+		return
+	var path := "res://ui/textures/species/%s.webp" % species_id
+	if ResourceLoader.exists(path) and art_rect.has_method("set_art"):
+		art_rect.set_art(load(path) as Texture2D)
+		art_rect.visible = true
+	else:
+		art_rect.visible = false
+
+
 func setup(sp: Species) -> void:
 	species = sp
 	name_label.text = sp.display_name
 	desc_label.text = sp.description if sp.description else ""
+	_apply_art(sp.id)
 	# Accessibility & Agent-Action layer (prd-accessibility.md): the
 	# action names the CHOICE, not the widget ("Choose Human", so an
 	# agent or screen reader never sees three identical "Choose" labels).

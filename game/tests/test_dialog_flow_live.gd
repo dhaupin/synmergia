@@ -251,5 +251,25 @@ func _run() -> void:
 	_check(str(ui._speaker_label.text) == "Village Elder",
 		"a speaker-less node names the NPC (measured '%s')" % str(ui._speaker_label.text))
 
+	# --- 10) Opening a panel from a reply closes the dialog -------------
+	# The banker's "Open the vault." reply leaves its next node non-terminal;
+	# the dialog stayed painted over the Bank panel and hid the vault grid.
+	var bank_started: bool = _svc.start_dialogue("npc_banker_village", "village_banker_intro")
+	await _frames(2)
+	_check(bank_started and ui.visible, "the banker intro opens its dialog")
+	if bank_started:
+		ui._choice_buttons.get_child(0).pressed.emit()
+		await _frames(3)
+		_check(not ui.visible and not ui.is_open(),
+			"a reply that opens the vault closes the dialog box")
+		_check(_svc.get_current_node().is_empty(),
+			"the banker conversation ends when the vault opens")
+		var bank_ui: Node = _mm.get_node_or_null("BankUI")
+		_check(bank_ui != null and bank_ui.visible,
+			"the Bank panel is open and no dialog covers it")
+		if bank_ui != null and bank_ui.visible:
+			_mm.close_menu("bank")
+			await _frames(2)
+
 	_hud.queue_free()
 	await _frames(2)

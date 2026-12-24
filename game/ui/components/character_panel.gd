@@ -1686,9 +1686,13 @@ func _refresh_skills_display() -> void:
 	# Update skill points label
 	var points_lbl: Label = vbox.get_node_or_null("SkillPoints")
 	if points_lbl:
-		var available := _char_data.get_available_skill_points()
-		var spent := _char_data.get_total_upgrade_levels()
-		points_lbl.text = "Skill Points: %d / %d spent" % [available - spent, spent]
+		var earned := _char_data.get_earned_skill_points()
+		var available := maxi(_char_data.get_available_skill_points(), 0)
+		var spent := maxi(earned - available, 0)
+		# available is already earned minus spent, so derive spent from the
+		# same pair. The old line subtracted spent a second time and used an
+		# ambiguous slash ("32 / 0 spent").
+		points_lbl.text = "Skill Points: %d available, %d spent" % [available, spent]
 
 	# Update skill slots based on skill_upgrades
 	# This would require mapping skill IDs to the skill slots

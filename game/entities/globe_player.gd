@@ -22,6 +22,9 @@ extends PlayerBase
 
 class_name GlobeWorldPlayer
 
+## The one "which ready gatherable node is in reach?" law (headless-testable).
+const GatherReach = preload("res://core/world/gather_reach.gd")
+
 ## Runtime autoload lookup (script-mode-safe; the bare identifier fails
 ## to compile when autoloads are absent).
 func _im() -> Node:
@@ -2422,6 +2425,12 @@ func _show_target_context_menu(info) -> void:
 ## The world-facing legs resolve their own service/panel; the social
 ## player-menu legs (whisper/party/guild/friend/report/follow/inspect) reuse
 ## the HUD integrator's one handler so the menu vocabulary never forks.
+## Public door for a context-menu pick built outside the body (the HUD
+## TargetFrame's right-click ActionMenu). One implementation: the fan-out
+## below.
+func handle_context_action(action_id: String, target_id: String) -> void:
+	_on_context_action(action_id, target_id)
+
 func _on_context_action(action_id: String, target_id: String) -> void:
 	match action_id:
 		"talk":
@@ -2641,6 +2650,22 @@ func _mmgr() -> Node:
 			return hud.get_node_or_null("MenuManager")
 	return null
 
+## Mount a world service panel (Workbench, Blacksmith, Skill Academy, Stats)
+## above the HUD. A Control parented straight to this Node3D had no layout box
+## and sat UNDER the HUD CanvasLayer: the action bar and target tooltip drew
+## over the open Workbench, hiding its footer and recipe text. One high
+## CanvasLayer per panel gives it the viewport box (so the seat law centres
+## it) and puts it on top of the HUD like every other modal panel.
+const SERVICE_PANEL_LAYER := 50
+func _add_service_panel(panel: Control, layer_name: String) -> void:
+	var layer := get_node_or_null(layer_name) as CanvasLayer
+	if layer == null:
+		layer = CanvasLayer.new()
+		layer.name = layer_name
+		layer.layer = SERVICE_PANEL_LAYER
+		add_child(layer)
+	layer.add_child(panel)
+
 func _entity_svc() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("EntityService")) if tree and tree.root else null
@@ -2653,7 +2678,7 @@ func _open_blacksmith_ui() -> void:
 	if _blacksmith_ui == null:
 		var BlacksmithUI = load("res://ui/components/blacksmith_ui.gd")
 		_blacksmith_ui = BlacksmithUI.new()
-		add_child(_blacksmith_ui)
+		_add_service_panel(_blacksmith_ui, "BlacksmithLayer")
 	_blacksmith_ui.set_inventory(inventory_component)
 	_blacksmith_ui.open_for_player(entity_id if entity_id != "" else str(name))
 
@@ -2666,7 +2691,7 @@ func open_crafting_station(station: int) -> void:
 	if _workbench_ui == null:
 		var WorkbenchUI = load("res://ui/components/workbench_ui.gd")
 		_workbench_ui = WorkbenchUI.new()
-		add_child(_workbench_ui)
+		_add_service_panel(_workbench_ui, "WorkbenchLayer")
 	_workbench_ui.set_inventory(inventory_component)
 	_workbench_ui.open_for_player(entity_id if entity_id != "" else str(name), maxi(station, 0))
 
@@ -2692,7 +2717,7 @@ func _open_skill_academy_ui() -> void:
 	if _skill_academy_ui == null:
 		var SkillAcademyUI = load("res://ui/components/skill_academy_ui.gd")
 		_skill_academy_ui = SkillAcademyUI.new()
-		add_child(_skill_academy_ui)
+		_add_service_panel(_skill_academy_ui, "SkillAcademyLayer")
 	var pid: String = entity_id if entity_id != "" else str(name)
 	_skill_academy_ui.load_player_context(pid)
 	_skill_academy_ui.open_with_context(pid, _get_character_data(), _get_inventory_books())
@@ -2702,7 +2727,7 @@ func _open_character_stats_ui() -> void:
 	if _character_stats_ui == null:
 		var CharacterStatsUI = load("res://ui/menus/character_stats_ui.gd")
 		_character_stats_ui = CharacterStatsUI.new()
-		add_child(_character_stats_ui)
+		_add_service_panel(_character_stats_ui, "CharacterStatsLayer")
 	_character_stats_ui.open(entity_id if entity_id != "" else str(name))
 
 ## The selected character's data (the boot loader's pick), when a GameManager
@@ -2789,6 +2814,19 @@ func _handle_ankh_action(kind: String, target_id: String) -> void:
 				"Ankh", "ankh_bind:%s:refused" % target_id, {"ankh_id": target_id})
 
 
+## The HUD's E-prompt for the nearest Concord prop within reach ("" when
+## none). Same order as _try_interact's prop legs; each entity owns its own
+## words ("[E] Read the waystone", "[E] Watch the sky", ...).
+func nearest_interact_prompt() -> String:
+	for group in ["ancient_doors", "concord_stones", "waystones"]:
+		var n: Node3D = _nearest_in_group(group)
+		if n != null and n.has_method("get_interaction_prompt"):
+			var text: String = str(n.call("get_interaction_prompt")).strip_edges()
+			if text != "":
+				return text
+	return ""
+
+
 ## Interact dispatch (E / gamepad A / touch ACT). The Concord loop's
 ## props are the globe's interactables today; other world interactables
 ## join this dispatch as they are ported (planar-retirement Steps 2-3).
@@ -2810,6 +2848,8 @@ func _try_interact() -> void:
 		return
 	if _activate_nearby_concord_stone():
 		return
+	if _activate_nearby_waystone():
+		return
 	# THE ACTION MENU for NPCs/gates in arm's reach (the walk-up-and-press
 	# loop beat): nearest-in-range resolve + centered menu, no cursor needed.
 	if _try_target_context_interact():
@@ -2818,6 +2858,86 @@ func _try_interact() -> void:
 	# NPC/menu target is in range.
 	if _activate_nearby_moon_gate():
 		return
+	# Worn gatherables LAST: a ready HarvestService node in reach gives its
+	# yield (a deep-bed plant is taken from the water column above it) only
+	# when no prop, NPC menu or gate claimed the press. A flower or ore node
+	# within the 8 m reach must never steal E from an ankh, a gate, a station
+	# or an NPC menu.
+	if _try_harvest_nearby():
+		return
+
+
+## Gather reach (metres, body to node seat). A diver gathers a deep-bed
+## plant from up to 6 m above its sea-floor seat, so the door's reach covers
+## the full band the service's depth gate admits plus the plant's jitter.
+const GATHER_REACH_M: float = 8.0
+
+
+## Nearest ready gatherable node in reach -> HarvestService takes it and a
+## toast names the yield. Distances are planet-relative (direction + radial
+## gap, via GatherReach), the same frame the service registered the node in,
+## so a floating-origin shift never moves a node out of reach. Returns true
+## when a node was in reach (a refusal the player can act on is toasted too),
+## false when nothing gatherable is near and the prop legs may run.
+func _try_harvest_nearby() -> bool:
+	var hs := _harvest_svc()
+	if hs == null or not hs.has_method("harvest") or not hs.has_method("node_ids"):
+		return false
+	if not ("planet_center" in self) or not ("entity_id" in self):
+		return false
+	var rel: Vector3 = global_position - planet_center
+	var body_r: float = rel.length()
+	if body_r < 0.001:
+		return false
+	var node_id: String = GatherReach.nearest_ready(hs, rel / body_r, body_r, planet_radius, GATHER_REACH_M)
+	if node_id.is_empty():
+		return false
+	var pid: String = str(entity_id)
+	var res: Dictionary = hs.harvest(pid, node_id)
+	var notify := _notify_svc()
+	if bool(res.get("ok", false)):
+		var item_id: String = str(res.get("item_id", ""))
+		var qty: int = int(res.get("quantity", 1))
+		if notify != null and notify.has_method("notify"):
+			notify.notify(NotifKind.ITEM_ADDED, "Gathered %s x%d." % [_item_name(item_id), qty],
+				"Harvest", "harvest:%s:%d" % [node_id, Time.get_ticks_msec()],
+				{"node_id": node_id, "item_id": item_id}, pid)
+		return true
+	var reason: String = str(res.get("reason", ""))
+	if notify != null and notify.has_method("notify") \
+			and reason in ["too_shallow", "too_deep", "not_in_water", "depleted"]:
+		notify.notify(NotifKind.PLAYER_WARNED, _harvest_refusal_text(reason), "Harvest",
+			"harvest_refuse:%s:%s" % [node_id, reason], {"reason": reason}, pid)
+	return true
+
+
+func _harvest_svc() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("HarvestService")) if tree and tree.root else null
+
+
+func _item_name(item_id: String) -> String:
+	var ds := _ds()
+	if ds != null and ds.has_method("get_item"):
+		var item = ds.get_item(item_id)
+		if item != null and "display_name" in item:
+			var nm: String = str(item.get("display_name"))
+			if nm != "":
+				return nm
+	return item_id
+
+
+func _harvest_refusal_text(reason: String) -> String:
+	match reason:
+		"not_in_water":
+			return "That bed lies under water -- dive to gather it."
+		"too_shallow":
+			return "Too far above the bed -- dive deeper to gather it."
+		"too_deep":
+			return "Too deep for this bed -- rise to gather it."
+		"depleted":
+			return "That plant is already taken; it will grow back."
+	return "Nothing can be gathered here."
 
 
 ## Interact-menu range (mirrors the planar controller).
@@ -2879,7 +2999,7 @@ func _use_nearby_placed_station() -> bool:
 		if _blacksmith_ui == null:
 			var BlacksmithUI = load("res://ui/components/blacksmith_ui.gd")
 			_blacksmith_ui = BlacksmithUI.new()
-			add_child(_blacksmith_ui)
+			_add_service_panel(_blacksmith_ui, "BlacksmithLayer")
 		_blacksmith_ui.set_inventory(inventory)
 		_blacksmith_ui.open_for_player(pid)
 		return true
@@ -2890,7 +3010,7 @@ func _use_nearby_placed_station() -> bool:
 	if _workbench_ui == null:
 		var WorkbenchUI = load("res://ui/components/workbench_ui.gd")
 		_workbench_ui = WorkbenchUI.new()
-		add_child(_workbench_ui)
+		_add_service_panel(_workbench_ui, "WorkbenchLayer")
 	_workbench_ui.set_inventory(inventory)
 	_workbench_ui.open_for_player(pid, station)
 	return true
@@ -2992,6 +3112,26 @@ func _activate_nearby_concord_stone() -> bool:
 			"ConcordStone",
 			"concord:%s:%d" % [str(best.name), Time.get_ticks_msec()],
 			{"stone": str(best.name), "ok": bool(result.get("ok", false))}
+		)
+	return true
+
+
+## Nearest "waystones" group member within reach; the Haven Waystone reads
+## the Concord tally through SignService (read-only) and returns the same
+## {ok, message} contract as the door and the stone.
+func _activate_nearby_waystone() -> bool:
+	var best: Node3D = _nearest_in_group("waystones")
+	if best == null:
+		return false
+	var result: Dictionary = best.try_interact(self)
+	var notify := _notify_svc()
+	if notify != null:
+		notify.notify(
+			NotifKind.CUSTOM if bool(result.get("ok", false)) else NotifKind.SIGN_INSIGHT_RECORDED,
+			str(result.get("message", "")),
+			"Waystone",
+			"waystone:%s:%d" % [str(best.name), Time.get_ticks_msec()],
+			{"waystone": str(best.name), "ok": bool(result.get("ok", false))}
 		)
 	return true
 

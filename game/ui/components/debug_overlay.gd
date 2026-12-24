@@ -5,7 +5,8 @@
 ##  - Hovered element name + type
 ##  - Mouse position
 ##
-## Toggle: DebugOverlay.toggle() or F11 key
+## Toggle: DebugOverlay.toggle() or the backtick key (developer only).
+## F11 belongs to Report Player, so this overlay must not listen for it.
 ## Accessibility: Announces state changes for screen readers
 
 extends CanvasLayer
@@ -46,7 +47,7 @@ func _ready() -> void:
 	# `_debug_overlay_visible()` reads it.
 	visible = false
 	_build_panel()
-	print("DebugOverlay: ready (F11 to toggle; off by default)")
+	print("DebugOverlay: ready (backtick to toggle; off by default)")
 
 func _process(_delta: float) -> void:
 	if not _panel or not _panel.visible:
@@ -83,8 +84,10 @@ func _process(_delta: float) -> void:
 	_mouse_label.text = "Mouse: (%.0f, %.0f)" % [mp.x, mp.y]
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed:
-		if event.keycode == KEY_F11:
+	# Backtick is the developer toggle. F11 is Report Player in KeybindLaw;
+	# listening for F11 here drew the debug stats line over every report.
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_QUOTELEFT:
 			toggle()
 
 func _build_panel() -> void:
@@ -121,7 +124,7 @@ func _build_panel() -> void:
 	_panel.add_child(_mouse_label)
 
 	var hint = Label.new()
-	hint.text = "F11 = toggle"
+	hint.text = "Backtick = toggle"
 	hint.position = Vector2(10, 95)
 	hint.add_theme_color_override("font_color", Color(0.5, 0.5, 0.5))
 	hint.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))

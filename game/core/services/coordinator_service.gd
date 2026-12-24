@@ -158,29 +158,34 @@ func _ready() -> void:
 ## Persist coordinator state to DictStore
 func _persist_state() -> void:
 	var ds := DictStore.new()
-	ds.set_kv(_kv_prefix + "shards", _shards)
-	ds.set_kv(_kv_prefix + "player_shard_map", _player_shard_map)
-	ds.set_kv(_kv_prefix + "player_presence", _player_presence)
-	ds.set_kv(_kv_prefix + "cross_shard_pointers", _cross_shard_pointers)
-	ds.set_kv(_kv_prefix + "hlc_counter", _hlc_counter)
+	ds.save_batch({
+		_kv_prefix + "shards": _shards,
+		_kv_prefix + "player_shard_map": _player_shard_map,
+		_kv_prefix + "player_presence": _player_presence,
+		_kv_prefix + "cross_shard_pointers": _cross_shard_pointers,
+		_kv_prefix + "hlc_counter": _hlc_counter,
+	})
 
 func _load_state() -> void:
 	var ds := DictStore.new()
-	var shards_data: Variant = ds.get_kv(_kv_prefix + "shards")
+	var state: Dictionary = ds.load_prefix(_kv_prefix)
+	var shards_data: Variant = state.get(_kv_prefix + "shards")
 	if shards_data is Dictionary:
 		_shards = shards_data
-	var psm_data: Variant = ds.get_kv(_kv_prefix + "player_shard_map")
+	var psm_data: Variant = state.get(_kv_prefix + "player_shard_map")
 	if psm_data is Dictionary:
 		_player_shard_map = psm_data
-	var pp_data: Variant = ds.get_kv(_kv_prefix + "player_presence")
+	var pp_data: Variant = state.get(_kv_prefix + "player_presence")
 	if pp_data is Dictionary:
 		_player_presence = pp_data
-	var csp_data: Variant = ds.get_kv(_kv_prefix + "cross_shard_pointers")
+	var csp_data: Variant = state.get(_kv_prefix + "cross_shard_pointers")
 	if csp_data is Dictionary:
 		_cross_shard_pointers = csp_data
-	var hlc_data: Variant = ds.get_kv(_kv_prefix + "hlc_counter")
-	if hlc_data is int:
-		_hlc_counter = hlc_data
+	var hlc_data: Variant = state.get(_kv_prefix + "hlc_counter")
+	# The JSON envelope types a stored number as a float, so `is int` here
+	# never matched and the logical clock restarted at 0 every boot.
+	if hlc_data is int or hlc_data is float:
+		_hlc_counter = int(hlc_data)
 	GameLog.debug("CoordinatorService: Loaded state from persistence")
 
 ## === Shard Registry ===

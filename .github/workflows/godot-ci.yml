@@ -2,13 +2,13 @@ name: Godot Tests
 
 on:
   push:
-    branches: [staging]
+    branches: [staging, cairn]
     paths:
       - 'game/**'
       - 'scripts/**'
       - '.github/workflows/godot-ci.yml'
   pull_request:
-    branches: [staging, main]
+    branches: [staging, main, cairn]
     paths:
       - 'game/**'
       - 'scripts/**'
@@ -95,8 +95,14 @@ jobs:
             [ -z "${sets}" ] && sets="smoke"
             # smoke + one area is a couple of minutes in ONE boot swarm.
             # Fanning that out would cost more in setup (checkout, Godot
-            # download, warm import ~90 s per job) than it saves.
-            groups_n=1
+            # download, warm import ~90 s per job) than it saves. A full
+            # selection is the whole suite (~782 tests, ~44 min in one job):
+            # the 45 min job timeout cancelled it on PR #358, so it fans out
+            # to 4 groups (~197 tests each, the budget in testsets.conf).
+            case " ${sets} " in
+              *" all "*) groups_n=4 ;;
+              *) groups_n=1 ;;
+            esac
           fi
           args=""
           for s in ${sets}; do args="${args} --set ${s}"; done

@@ -162,5 +162,61 @@ func _run() -> void:
 	_check("N2 no hole around the near patch: %d/%d 2 m samples uncovered (worst %.1f m out)" % [holes, tested, worst_r],
 		holes == 0 and tested > 5000)
 
+	# N3: the coarse base (cap + rings, detail patches excluded) is CLIPPED to
+	# the outside of the near patch's covered square. The old corner cut kept
+	# straddling base triangles and relied on the margin to hide them; on a
+	# steep hill the coarse cap stood up to 1.3 m ABOVE the blending margin and
+	# poked through as flat slivers (the pinned 0.13 far-hillside wedges).
+	var base_buckets: Dictionary = {}
+	var base_meshes: Array = []
+	if cm._cap_mesh != null:
+		base_meshes.append(cm._cap_mesh)
+	for lvl in range(cm._ring_meshes.size()):
+		if cm._ring_meshes[lvl] != null:
+			base_meshes.append(cm._ring_meshes[lvl])
+	for mi3 in base_meshes:
+		if mi3.mesh == null or mi3.mesh.get_surface_count() == 0:
+			continue
+		var arr3: Array = mi3.mesh.surface_get_arrays(0)
+		var v3: PackedVector3Array = arr3[Mesh.ARRAY_VERTEX]
+		for ti in range(int(v3.size() / 3)):
+			var b0: Vector2 = _tan(v3[ti * 3].normalized(), a, R)
+			var b1: Vector2 = _tan(v3[ti * 3 + 1].normalized(), a, R)
+			var b2: Vector2 = _tan(v3[ti * 3 + 2].normalized(), a, R)
+			var blo := Vector2(minf(b0.x, minf(b1.x, b2.x)), minf(b0.y, minf(b1.y, b2.y)))
+			var bhi := Vector2(maxf(b0.x, maxf(b1.x, b2.x)), maxf(b0.y, maxf(b1.y, b2.y)))
+			if bhi.x < -cover - B or blo.x > cover + B or bhi.y < -cover - B or blo.y > cover + B:
+				continue
+			for bx in range(int(floor(blo.x / B)), int(floor(bhi.x / B)) + 1):
+				for bz in range(int(floor(blo.y / B)), int(floor(bhi.y / B)) + 1):
+					var key3: Vector2i = Vector2i(bx, bz)
+					if not base_buckets.has(key3):
+						base_buckets[key3] = []
+					(base_buckets[key3] as Array).append([b0, b1, b2])
+	var sq_tested: int = 0
+	var sq_base: int = 0
+	var sq_ground: int = 0
+	var step: int = 2
+	var lim: int = int(floor(cover - 0.05))
+	for ix in range(-lim, lim + 1, step):
+		for iz in range(-lim, lim + 1, step):
+			sq_tested += 1
+			var pt2 := Vector2(float(ix), float(iz))
+			var key4: Vector2i = Vector2i(int(floor(pt2.x / B)), int(floor(pt2.y / B)))
+			if base_buckets.has(key4):
+				for tri2 in base_buckets[key4]:
+					if _in2(pt2, tri2[0], tri2[1], tri2[2]):
+						sq_base += 1
+						break
+			if buckets.has(key4):
+				for tri3 in buckets[key4]:
+					if _in2(pt2, tri3[0], tri3[1], tri3[2]):
+						sq_ground += 1
+						break
+	_check("N3 base triangles never overlap the near patch square (no poke-through wedges): %d/%d samples covered by base" % [sq_base, sq_tested],
+		sq_base == 0 and sq_tested > 2000)
+	_check("N3 the near patch still covers the whole square: %d/%d samples covered by drawn ground" % [sq_ground, sq_tested],
+		sq_ground == sq_tested)
+
 	print("test_clipmap_near_cover: %d passed, %d failed" % [_pass, _fail])
 	quit(0 if _fail == 0 else 1)

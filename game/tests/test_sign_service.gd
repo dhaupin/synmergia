@@ -34,6 +34,7 @@ func _initialize() -> void:
 	ok = _test_day_code_and_unlock() and ok
 	ok = _test_rollover_clears_rumors() and ok
 	ok = _test_clock_override_flow() and ok
+	ok = _test_sky_pin_holds() and ok
 
 	print("--- SIGN SERVICE: ok=%s ---" % str(ok))
 	quit(0 if ok else 1)
@@ -207,3 +208,56 @@ func _test_clock_override_flow() -> bool:
 	_svc.set_clock_override(-1.0)
 	print("[OK] clock override flow: day %d window 3 = %s" % [day, str(s.id)])
 	return true
+
+
+func _test_sky_pin_holds() -> bool:
+	# QA sky pin (T081): the pin must HOLD a fixed phase after boot. It used
+	# to be one fixed clock override; now the pin owns the phase, so a clock
+	# that moves on (or an override that is cleared) cannot raise the sun
+	# mid-capture.
+	var prev_setting: Variant = ProjectSettings.get_setting("synmergia/world/sky_phase", -1.0)
+	var prev_env: String = OS.get_environment("SYN_SKY_PHASE")
+	OS.unset_environment("SYN_SKY_PHASE")
+	ProjectSettings.set_setting("synmergia/world/sky_phase", 0.13)
+	_svc.apply_sky_phase_pin()
+	var phase: float = fposmod(float(_svc.sky_epoch_days()), 1.0)
+	if absf(phase - 0.13) > 0.0001:
+		push_error("FAIL: sky pin 0.13 did not take (phase %.6f)" % phase)
+		_restore_sky_pin(prev_setting, prev_env)
+		return false
+	# The clock moves on by 0.05 of a sky day (the unpinned sun would be
+	# higher); the pinned phase must stay 0.13.
+	var sky_day_s: float = float(_svc.SKY_DAY_SECONDS)
+	_svc.set_clock_override(_svc._now_unix() + 0.05 * sky_day_s)
+	var moved: float = fposmod(float(_svc.sky_epoch_days()), 1.0)
+	if absf(moved - 0.13) > 0.0001:
+		push_error("FAIL: pinned phase drifted after the clock moved (%.6f)" % moved)
+		_restore_sky_pin(prev_setting, prev_env)
+		return false
+	# A cleared override (live clock) must not drop the pin either.
+	_svc.set_clock_override(-1.0)
+	var live_phase: float = fposmod(float(_svc.sky_epoch_days()), 1.0)
+	if absf(live_phase - 0.13) > 0.0001:
+		push_error("FAIL: pinned phase drifted onto the live clock (%.6f)" % live_phase)
+		_restore_sky_pin(prev_setting, prev_env)
+		return false
+	# NEG control: unpinning returns the clock to the live epoch.
+	_restore_sky_pin(prev_setting, prev_env)
+	var back: float = fposmod(float(_svc.sky_epoch_days()), 1.0)
+	var live_now: float = fposmod(float(Time.get_unix_time_from_system()) / sky_day_s, 1.0)
+	var gap: float = absf(back - live_now)
+	if gap > 0.001 and absf(gap - 1.0) > 0.001:
+		push_error("FAIL: unpin did not return the live epoch (%.6f vs %.6f)" % [back, live_now])
+		return false
+	print("[OK] QA sky pin holds 0.13 through a clock move and a cleared override")
+	return true
+
+
+func _restore_sky_pin(prev_setting: Variant, prev_env: String) -> void:
+	ProjectSettings.set_setting("synmergia/world/sky_phase", prev_setting)
+	if prev_env.is_empty():
+		OS.unset_environment("SYN_SKY_PHASE")
+	else:
+		OS.set_environment("SYN_SKY_PHASE", prev_env)
+	_svc.set_clock_override(-1.0)
+	_svc.apply_sky_phase_pin()

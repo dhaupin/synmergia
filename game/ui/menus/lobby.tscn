@@ -1,7 +1,8 @@
-[gd_scene load_steps=2 format=3 uid="uid://dl1lobby1abc1"]
+[gd_scene load_steps=3 format=3 uid="uid://dl1lobby1abc1"]
 
 [ext_resource type="Script" path="res://ui/menus/lobby.gd" id="1_lobby"]
 [ext_resource type="Script" path="res://ui/menus/menu_backdrop.gd" id="2_backdrop"]
+[ext_resource type="Texture2D" path="res://ui/textures/menus/keyart_monument.webp" id="3_keyart"]
 
 [node name="Lobby" type="Control"]
 layout_mode = 3
@@ -27,6 +28,9 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("2_backdrop")
+art_focus = Vector2(0.5, 0.4)
+art_veil = 0.5
+key_art = ExtResource("3_keyart")
 
 [node name="Center" type="CenterContainer" parent="."]
 layout_mode = 1

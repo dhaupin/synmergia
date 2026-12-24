@@ -236,6 +236,8 @@ func set_planet_center(c: Vector3) -> void:
 	_planet_center = c
 	if _skin_mat != null:
 		_skin_mat.set_shader_parameter("u_planet_center", c)
+	if _prop_layer != null:
+		_prop_layer.planet_center = c
 
 
 ## Hand the clipmap the world's ocean surface look (the material the sea
@@ -552,10 +554,7 @@ func _derive_job_arrays(kind: String, level: int) -> Array:
 			if upper_was_center:
 				for ci in range(SEG):
 					var cj: int = (ci + 1) % SEG
-					if _in_detail_core(c_v, lower[ci], lower[cj]):
-						continue
-					_tri(st, c_v, lower[ci], lower[cj])
-					_add_water(stw, c_v, lower[ci], lower[cj])
+					_emit_base_tri(st, stw, c_v, lower[ci], lower[cj])
 			else:
 				_emit_cap_quad(st, stw, upper, lower)
 			upper = lower
@@ -906,18 +905,28 @@ func _skin_material() -> ShaderMaterial:
 	# THE PLANET CENTRE: the shader reads planet-relative positions for its
 	# radial up and ground frame after any floating-origin shift.
 	_skin_mat.set_shader_parameter("u_planet_center", _planet_center)
-	# MID/FAR DETAIL UNIFORMS ride the tier too (one noise field each, so
-	# LOW skips them; HIGH pays full strength).
-	var patch_tone: float = 0.0
+	# MID/FAR DETAIL UNIFORMS ride the tier too (the crag strata block is
+	# gated off on LOW; HIGH pays full strength). The 26 m dry/lush patch
+	# field is sampled on EVERY tier because the meadow hue lean reads it,
+	# so LOW keeps its tone drift at no extra sample: the web canvas is
+	# phone-sized, so the web client runs LOW, and live noon frames there
+	# read as one flat bright-green lawn while u_patch_tone was 0. The
+	# meadow dry/lush lean is strongest on LOW, where no relief or layer
+	# normals carry the break, and gentler on the higher tiers.
+	var patch_tone: float = 0.10
 	var crag_strata: float = 0.0
+	var meadow_lush: float = 0.40
 	if tier == QualityTierRef.HIGH:
 		patch_tone = 0.16
 		crag_strata = 0.6
+		meadow_lush = 0.24
 	elif tier == QualityTierRef.MEDIUM:
-		patch_tone = 0.10
+		patch_tone = 0.12
 		crag_strata = 0.4
+		meadow_lush = 0.32
 	_skin_mat.set_shader_parameter("u_patch_tone", patch_tone)
 	_skin_mat.set_shader_parameter("u_crag_strata", crag_strata)
+	_skin_mat.set_shader_parameter("u_meadow_lush", meadow_lush)
 	# THE AAA SKIN UNIFORMS (labs/prd-terrain-aaa.md 3.4): layer normal maps
 	# and the biome tint mix ride the tier too (HIGH spends the extra normal
 	# fetches; MEDIUM keeps the albedo layers and the shared detail normal).
@@ -930,8 +939,149 @@ func _skin_material() -> ShaderMaterial:
 		biome_tint = 0.75
 	_skin_mat.set_shader_parameter("u_layer_normals", layer_normals)
 	_skin_mat.set_shader_parameter("u_biome_tint", biome_tint)
+	_bind_worn_trails()
+	_bind_atmosphere()
+	_bind_shore()
 	_push_ground_frame(_center_dir if _center_dir != Vector3.ZERO else _spawn_dir())
 	return _skin_mat
+
+
+## NIGHT EARTH FLOOR (T078): the trail shader's unlit fill at FULL night, in
+## linear RGB. Measured live at pinned night (sky phase 0.56): the trail core
+## read (44,30,15) against (48,87,79) grass. GlobeWorld scales it by the sky
+## clock each frame through set_trail_fill (0 by day, 1 at deep night).
+const TRAIL_FILL_NIGHT := Vector3(0.250, 0.180, 0.100)
+
+
+## Feed the trail night floor a 0..1 night weight: 0 through the day (the noon
+## earth stays the same dark umber), 1 at deep night so the ribbon never
+## crushes to black under the dim night ambient.
+func set_trail_fill(k: float) -> void:
+	if _skin_mat == null or not _shader_has_uniform("u_trail_fill"):
+		return
+	_skin_mat.set_shader_parameter("u_trail_fill", TRAIL_FILL_NIGHT * clampf(k, 0.0, 1.0))
+
+
+## WORN TRAILS (top-10 win 3): bind the terrain law's footpath segments to the
+## skin shader. The shader paints a narrow packed-earth ribbon along each chord
+## (planet-relative direction vs the segment, metres via the planet radius);
+## the arrays stay fixed-size at TerrainGen.WORN_TRAIL_SEG_MAX and the count
+## gates the loop, plus a guard distance from the spawn hub so ground far from
+## the plaza pays one compare and skips the loop. Bound once per material.
+func _bind_worn_trails() -> void:
+	if _skin_mat == null or not _shader_has_uniform("u_trail_count"):
+		return
+	var seed_b: PackedByteArray = world_seed if world_seed != null and world_seed.size() > 0 else TerrainGen.world_seed_bytes()
+	var segs: Array = TerrainGen.worn_trail_segments(seed_b)
+	var max_n: int = TerrainGen.WORN_TRAIL_SEG_MAX
+	var a_arr := PackedVector3Array()
+	var b_arr := PackedVector3Array()
+	var h_arr := PackedFloat32Array()
+	a_arr.resize(max_n)
+	b_arr.resize(max_n)
+	h_arr.resize(max_n)
+	var n: int = mini(segs.size(), max_n)
+	var hub: Vector3 = TerrainGen.SPAWN_CENTER.normalized()
+	var reach_m: float = 0.0
+	for i in range(n):
+		var seg: Dictionary = segs[i]
+		var a: Vector3 = seg["a"]
+		var b: Vector3 = seg["b"]
+		a_arr[i] = a
+		b_arr[i] = b
+		h_arr[i] = float(seg["half_m"])
+		reach_m = maxf(reach_m, maxf(hub.angle_to(a), hub.angle_to(b)) * radius + float(seg["half_m"]) * 2.0)
+	_skin_mat.set_shader_parameter("u_trail_a", a_arr)
+	_skin_mat.set_shader_parameter("u_trail_b", b_arr)
+	_skin_mat.set_shader_parameter("u_trail_half", h_arr)
+	_skin_mat.set_shader_parameter("u_trail_count", n)
+	_skin_mat.set_shader_parameter("u_trail_origin", hub)
+	_skin_mat.set_shader_parameter("u_trail_reach_m", reach_m + 24.0)
+	_skin_mat.set_shader_parameter("u_planet_radius", radius)
+	# Start with the night floor off; GlobeWorld._push_trail_fill lifts it as
+	# the sky clock turns to night.
+	set_trail_fill(0.0)
+
+
+## AERIAL PERSPECTIVE, CLOUD SHADOWS AND BIOME EDGE BLENDING (top-10 wins 4
+## and 5): the far ring already rides the world's exponential fog; the skin
+## shader adds a pale horizon airlight on distant ridges and drifting soft
+## cloud-shadow patches on the mid-ground (both noise-only, no sampler units),
+## and warps mixed layer weights over a ~30 m field so biome seams read as an
+## organic 20-40 m blend instead of a ruled band. Ride the quality tier: LOW
+## keeps the haze and the edge blend, skips the two cloud octaves.
+## `u_haze_color` is tuned to the sky dome's day horizon (SkyLaw DAY_BG lifted
+## toward DAY_HAZE), linear-space, because it is mixed into albedo pre-light.
+const HAZE_COLOR: Vector3 = Vector3(0.46, 0.56, 0.69)
+const CLOUD_TINT: Vector3 = Vector3(0.62, 0.68, 0.78)
+const HAZE_START_M: float = 160.0
+const HAZE_FULL_M: float = 1800.0
+const CLOUD_SCALE: float = 0.0052
+const CLOUD_SPEED: float = 0.011
+const CLOUD_WIND: Vector2 = Vector2(0.86, 0.50)
+const BIOME_EDGE_M: float = 30.0
+
+func _bind_atmosphere() -> void:
+	if _skin_mat == null:
+		return
+	var tier: String = QualityTierRef.id()
+	var haze: float = 0.34
+	var cloud: float = 0.0
+	var edge: float = 0.32
+	if tier == QualityTierRef.HIGH:
+		haze = 0.62
+		cloud = 0.45
+		edge = 0.55
+	elif tier == QualityTierRef.MEDIUM:
+		haze = 0.48
+		cloud = 0.30
+		edge = 0.45
+	if _shader_has_uniform("u_haze"):
+		_skin_mat.set_shader_parameter("u_haze", haze)
+		_skin_mat.set_shader_parameter("u_haze_color", HAZE_COLOR)
+		_skin_mat.set_shader_parameter("u_haze_start_m", HAZE_START_M)
+		_skin_mat.set_shader_parameter("u_haze_full_m", HAZE_FULL_M)
+	if _shader_has_uniform("u_cloud_shadow"):
+		_skin_mat.set_shader_parameter("u_cloud_shadow", cloud)
+		_skin_mat.set_shader_parameter("u_cloud_scale", CLOUD_SCALE)
+		_skin_mat.set_shader_parameter("u_cloud_speed", CLOUD_SPEED)
+		_skin_mat.set_shader_parameter("u_cloud_wind", CLOUD_WIND)
+		_skin_mat.set_shader_parameter("u_cloud_tint", CLOUD_TINT)
+	if _shader_has_uniform("u_biome_edge"):
+		_skin_mat.set_shader_parameter("u_biome_edge", edge)
+		_skin_mat.set_shader_parameter("u_biome_edge_m", BIOME_EDGE_M)
+
+
+## SHORE AND WATER EDGE (top-10 win 8): bind the sea line and the shore band
+## widths to the skin shader. `u_sea_radius` is the SEA SURFACE's radial
+## distance from the planet centre in the same vertex space the trail chords
+## use: radius + draw_lift + provider sea level (metres above the radius). A
+## world with no sea (`_sea <= -900`, the provider's -1e9) binds -1.0, which
+## switches the whole shore block (wet sand, foam, shallow tint, puddles) off.
+## Puddles only exist where there is a sea and a water cycle, so they ride the
+## same gate and the quality tier (LOW skips the three noise lookups).
+func _bind_shore() -> void:
+	if _skin_mat == null or not _shader_has_uniform("u_sea_radius"):
+		return
+	var has_sea: bool = _sea > -900.0
+	var sea_r: float = radius + draw_lift + _sea if has_sea else -1.0
+	_skin_mat.set_shader_parameter("u_sea_radius", sea_r)
+	_skin_mat.set_shader_parameter("u_shore_mix", 1.0)
+	_skin_mat.set_shader_parameter("u_shore_wet_m", 1.8)
+	_skin_mat.set_shader_parameter("u_shore_foam_m", 0.45)
+	_skin_mat.set_shader_parameter("u_wet_sand_tint", Vector3(0.58, 0.55, 0.50))
+	_skin_mat.set_shader_parameter("u_shore_tint", Vector3(0.10, 0.26, 0.26))
+	_skin_mat.set_shader_parameter("u_foam_color", Vector3(0.80, 0.86, 0.88))
+	if _shader_has_uniform("u_puddle"):
+		var tier: String = QualityTierRef.id()
+		var puddle: float = 0.0
+		if has_sea:
+			if tier == QualityTierRef.HIGH:
+				puddle = 0.55
+			elif tier == QualityTierRef.MEDIUM:
+				puddle = 0.40
+		_skin_mat.set_shader_parameter("u_puddle", puddle)
+		_skin_mat.set_shader_parameter("u_puddle_tint", Vector3(0.30, 0.40, 0.48))
 
 
 ## Bind the terrain shader's ground tangent frame to the clipmap's current
@@ -970,6 +1120,11 @@ func _shader_has_uniform(uname: String) -> bool:
 func _bind_skin_array(uname: String, slots: Array, normal_map: bool) -> void:
 	if not _shader_has_uniform(uname):
 		return
+	# WEB (#342): the tiles are excluded from the web pck and fetched from the
+	# terrain Function; native loads them from res:// (below).
+	if OS.has_feature("web"):
+		_bind_skin_array_web(uname, slots, normal_map)
+		return
 	var images: Array[Image] = []
 	for slot in slots:
 		var path := "res://data/textures/terrain/%s%s.png" % [slot, "_n" if normal_map else ""]
@@ -999,7 +1154,12 @@ func _bind_skin_array(uname: String, slots: Array, normal_map: bool) -> void:
 ## minted at runtime when the shipped texture carries none: the import
 ## cache is not tracked, and the shader samples filter_linear_mipmap).
 func _bind_skin_texture(uname: String, path: String) -> void:
-	if not _shader_has_uniform(uname) or not ResourceLoader.exists(path):
+	if not _shader_has_uniform(uname):
+		return
+	if OS.has_feature("web"):
+		_bind_skin_texture_web(uname, path)
+		return
+	if not ResourceLoader.exists(path):
 		return
 	var tex: Texture2D = load(path)
 	if tex == null:
@@ -1148,10 +1308,7 @@ func _step_cap(job: Dictionary, done: Array, deadline: int) -> void:
 			var c_v: Dictionary = upper[0]
 			while qci < SEG:
 				var cj: int = (qci + 1) % SEG
-				if not _in_detail_core(c_v, lower[qci], lower[cj]):
-					_tri(st, c_v, lower[qci], lower[cj])
-					if _add_water(stw, c_v, lower[qci], lower[cj]):
-						wtris += 1
+				wtris += _emit_base_tri(st, stw, c_v, lower[qci], lower[cj])
 				qci += 1
 				if qci < SEG and Time.get_ticks_msec() >= deadline:
 					job["qci"] = qci
@@ -1160,14 +1317,8 @@ func _step_cap(job: Dictionary, done: Array, deadline: int) -> void:
 		else:
 			while qci < SEG:
 				var cj2: int = (qci + 1) % SEG
-				if not _in_detail_core(upper[qci], upper[cj2], lower[cj2]):
-					_tri(st, upper[qci], upper[cj2], lower[cj2])
-					if _add_water(stw, upper[qci], upper[cj2], lower[cj2]):
-						wtris += 1
-				if not _in_detail_core(upper[qci], lower[cj2], lower[qci]):
-					_tri(st, upper[qci], lower[cj2], lower[qci])
-					if _add_water(stw, upper[qci], lower[cj2], lower[qci]):
-						wtris += 1
+				wtris += _emit_base_tri(st, stw, upper[qci], upper[cj2], lower[cj2])
+				wtris += _emit_base_tri(st, stw, upper[qci], lower[cj2], lower[qci])
 				qci += 1
 				if qci < SEG and Time.get_ticks_msec() >= deadline:
 					job["qci"] = qci
@@ -1194,12 +1345,8 @@ func _cap_row_radius(k: int) -> float:
 func _emit_cap_quad(st: SurfaceTool, stw: SurfaceTool, upper: Array, lower: Array) -> void:
 	for ci in range(SEG):
 		var cj: int = (ci + 1) % SEG
-		if not _in_detail_core(upper[ci], upper[cj], lower[cj]):
-			_tri(st, upper[ci], upper[cj], lower[cj])
-			_add_water(stw, upper[ci], upper[cj], lower[cj])
-		if not _in_detail_core(upper[ci], lower[cj], lower[ci]):
-			_tri(st, upper[ci], lower[cj], lower[ci])
-			_add_water(stw, upper[ci], lower[cj], lower[ci])
+		_emit_base_tri(st, stw, upper[ci], upper[cj], lower[cj])
+		_emit_base_tri(st, stw, upper[ci], lower[cj], lower[ci])
 
 
 ## A ring: build each grid row, then emit the quads joining it to the row
@@ -1299,10 +1446,8 @@ func _emit_quad(st: SurfaceTool, upper: Array, lower: Array, ci: int) -> void:
 	var b: Dictionary = upper[cj]
 	var c: Dictionary = lower[cj]
 	var d: Dictionary = lower[ci]
-	if not _in_detail_core(a, b, c):
-		_tri(st, a, b, c)
-	if not _in_detail_core(a, c, d):
-		_tri(st, a, c, d)
+	_emit_base_tri(st, null, a, b, c)
+	_emit_base_tri(st, null, a, c, d)
 
 
 ## Emit ONE ground triangle. The corners may be given in any order: the
@@ -1330,6 +1475,152 @@ func _commit_ring(level: int, st: SurfaceTool, stw: SurfaceTool, done: Array) ->
 
 ## -- detail patch (the cove shelf LOD) ---------------------------------
 
+## -- base clipping against the near patch's covered square -------------------
+##
+## The near patch draws the analytic ground over its whole covered square
+## (core + conform margin) and its margin blends toward the coarse base rows
+## outside it. The base rows cannot be hidden under that blend: on a steep
+## hill the coarse cap triangles stand up to 1.3 m ABOVE the blending margin
+## at LOW tier and poke through as flat slivers (the pinned 0.13 wedges on
+## the far hillside). So base ground triangles are CLIPPED to the outside of
+## the near square: the part inside is never drawn, the part outside is kept
+## (no hole), and the patch's DETAIL_CONFORM_LIFT lip hides the join.
+## Authored detail anchors keep the corner cut law in `_in_detail_core`.
+func _near_cut_rect() -> Dictionary:
+	if _near_index < 0 or _near_index >= _detail.size():
+		return {}
+	var a: Dictionary = _detail[_near_index]
+	if not bool(a.get("exact", false)):
+		return {}
+	var pad: float = float(a.get("cut_pad", 0.0))
+	return {
+		"a": a, "x0": -float(a["half_x"]) - pad, "x1": float(a["half_x"]) + pad,
+		"z0": float(a["z_lo"]) - pad, "z1": float(a["z_hi"]) + pad,
+	}
+
+
+func _near_xz(rect: Dictionary, v: Dictionary) -> Vector2:
+	var a: Dictionary = rect["a"]
+	var delta: Vector3 = ((v["d"] as Vector3) - (a["dir"] as Vector3)) * radius
+	return Vector2(delta.dot(a["east"]), delta.dot(a["north"]))
+
+
+## One clipped edge vertex: every per-vertex channel interpolates linearly so
+## the clipped piece is the same surface the base triangle drew.
+func _lerp_vert(p: Dictionary, q: Dictionary, t: float) -> Dictionary:
+	var d: Vector3 = ((p["d"] as Vector3).lerp(q["d"] as Vector3, t)).normalized()
+	var gh: float = lerpf(float(p["gh"]), float(q["gh"]), t)
+	var out: Dictionary = p.duplicate()
+	out["d"] = d
+	out["gh"] = gh
+	out["p"] = d * (radius + draw_lift + gh)
+	out["splat"] = (p["splat"] as Color).lerp(q["splat"] as Color, t)
+	out["aux"] = (p["aux"] as Vector2).lerp(q["aux"] as Vector2, t)
+	out["splat2"] = (p.get("splat2", Vector2.ZERO) as Vector2).lerp(q.get("splat2", Vector2.ZERO) as Vector2, t)
+	out["tint"] = (p.get("tint", Color(1.0, 1.0, 1.0, 0.0)) as Color).lerp(q.get("tint", Color(1.0, 1.0, 1.0, 0.0)) as Color, t)
+	if p.has("ws") or q.has("ws"):
+		out["ws"] = lerpf(float(p.get("ws", -1.0e9)), float(q.get("ws", -1.0e9)), t)
+	return out
+
+
+## Sutherland-Hodgman against one rect half-plane (axis 0 = x, 1 = z).
+func _clip_poly_axis(rect: Dictionary, poly: Array, axis: int, bound: float, keep_ge: bool) -> Array:
+	var out: Array = []
+	var n: int = poly.size()
+	if n == 0:
+		return out
+	for i in range(n):
+		var p: Dictionary = poly[i]
+		var q: Dictionary = poly[(i + 1) % n]
+		var cp: float = _near_xz(rect, p)[axis]
+		var cq: float = _near_xz(rect, q)[axis]
+		var pin: bool = cp >= bound if keep_ge else cp <= bound
+		var qin: bool = cq >= bound if keep_ge else cq <= bound
+		if pin:
+			out.append(p)
+		if pin != qin:
+			out.append(_lerp_vert(p, q, clampf((bound - cp) / (cq - cp), 0.0, 1.0)))
+	return out
+
+
+func _fan_polys(polys: Array) -> Array:
+	var tris: Array = []
+	for poly in polys:
+		for i in range(1, poly.size() - 1):
+			# Drop zero-area slivers: a base corner grazing the clip square
+			# leaves a micron-thin fan triangle with no winding to trust
+			# (front_facing refuses it under its absolute cutoff, and the
+			# winding gate counts such a stray as a back face).
+			var va: Vector3 = poly[0]["p"]
+			var vb: Vector3 = poly[i]["p"]
+			var vc: Vector3 = poly[i + 1]["p"]
+			var n: Vector3 = (vb - va).cross(vc - va)
+			if n.length_squared() < 1e-18 or not IcosahedralFaces.has_area(va, vb, vc):
+				continue
+			tris.append([poly[0], poly[i], poly[i + 1]])
+	return tris
+
+
+## The base triangle MINUS the near patch's covered square (as triangles).
+## The outside is partitioned into four disjoint pieces (left, right, below,
+## above the rect) so no piece is drawn twice; the inside part is dropped.
+func _clip_out_near(p: Dictionary, q: Dictionary, r: Dictionary) -> Array:
+	var rect: Dictionary = _near_cut_rect()
+	if rect.is_empty():
+		return [[p, q, r]]
+	var p0: Vector2 = _near_xz(rect, p)
+	var p1: Vector2 = _near_xz(rect, q)
+	var p2: Vector2 = _near_xz(rect, r)
+	var lo := Vector2(minf(p0.x, minf(p1.x, p2.x)), minf(p0.y, minf(p1.y, p2.y)))
+	var hi := Vector2(maxf(p0.x, maxf(p1.x, p2.x)), maxf(p0.y, maxf(p1.y, p2.y)))
+	var x0: float = float(rect["x0"])
+	var x1: float = float(rect["x1"])
+	var z0: float = float(rect["z0"])
+	var z1: float = float(rect["z1"])
+	if hi.x <= x0 or lo.x >= x1 or hi.y <= z0 or lo.y >= z1:
+		return [[p, q, r]]
+	if lo.x >= x0 and hi.x <= x1 and lo.y >= z0 and hi.y <= z1:
+		return []
+	var polys: Array = []
+	var rest: Array = [p, q, r]
+	var piece: Array = _clip_poly_axis(rect, rest, 0, x0, false)
+	if piece.size() >= 3:
+		polys.append(piece)
+	rest = _clip_poly_axis(rect, rest, 0, x0, true)
+	if rest.size() < 3:
+		return _fan_polys(polys)
+	piece = _clip_poly_axis(rect, rest, 0, x1, true)
+	if piece.size() >= 3:
+		polys.append(piece)
+	rest = _clip_poly_axis(rect, rest, 0, x1, false)
+	if rest.size() < 3:
+		return _fan_polys(polys)
+	piece = _clip_poly_axis(rect, rest, 1, z0, false)
+	if piece.size() >= 3:
+		polys.append(piece)
+	rest = _clip_poly_axis(rect, rest, 1, z0, true)
+	if rest.size() < 3:
+		return _fan_polys(polys)
+	piece = _clip_poly_axis(rect, rest, 1, z1, true)
+	if piece.size() >= 3:
+		polys.append(piece)
+	return _fan_polys(polys)
+
+
+## Emit ONE base ground triangle (plus its standing-water piece when `stw`
+## is given): clipped to the outside of the near patch square, then still
+## cut by any authored detail core. Returns the water triangles added.
+func _emit_base_tri(st: SurfaceTool, stw: SurfaceTool, p: Dictionary, q: Dictionary, r: Dictionary) -> int:
+	var wtris: int = 0
+	for t in _clip_out_near(p, q, r):
+		if _in_detail_core(t[0], t[1], t[2]):
+			continue
+		_tri(st, t[0], t[1], t[2])
+		if stw != null and _add_water(stw, t[0], t[1], t[2]):
+			wtris += 1
+	return wtris
+
+
 ## True when ALL THREE corners of the triangle fall inside a detail core
 ## rectangle (in the anchor's tangent metres). Base ring/cap triangles are
 ## cut there: the patch draws the law instead, and its conforming margin
@@ -1339,6 +1630,8 @@ func _commit_ring(level: int, st: SurfaceTool, stw: SurfaceTool, done: Array) ->
 ## sky showed through in blue slivers 72..100 m from the player). A triangle
 ## that straddles the edge is NOT cut; it stays drawn, and the margin (lifted
 ## DETAIL_CONFORM_LIFT above the same base sample) hides the part under it.
+## The automatic near patch does not rely on that hide: its base triangles
+## are clipped instead (see `_clip_out_near`).
 func _in_detail_core(p: Dictionary, q: Dictionary, r: Dictionary) -> bool:
 	if _detail.is_empty():
 		return false
@@ -1883,3 +2176,116 @@ func _install_deck() -> void:
 	if mi != null and _root != null:
 		_root.add_child(mi)
 		_deck_mesh = mi
+
+
+## -- web terrain streaming (#342) --------------------------------------
+## The 14 half-megabyte terrain tiles are the pck's largest content and are
+## EXCLUDED from the web pack; they stream from the terrain Function
+## (functions/game/terrain.js -> R2 -> bundled dist/game/terrain fallback).
+## The arrays build asynchronously; the material draws the unbound (flat)
+## fallback until they land, and a failed fetch leaves that fallback in place
+## (fail-safe -- no boot crash). Native never takes this path.
+func _bind_skin_array_web(uname: String, slots: Array, normal_map: bool) -> void:
+	var images: Array[Image] = []
+	var suffix: String = "_n" if normal_map else ""
+	for slot in slots:
+		var img: Image = await _fetch_terrain_tile(str(slot), suffix)
+		if img == null:
+			return
+		images.append(img)
+	if images.size() != slots.size() or _skin_mat == null or _root == null or not _root.is_inside_tree():
+		return
+	var arr := build_skin_array(images)
+	if arr == null:
+		return
+	_skin_mat.set_shader_parameter(uname, arr)
+
+
+func _bind_skin_texture_web(uname: String, path: String) -> void:
+	var base: String = path.get_file().get_basename()
+	var suffix: String = "_n" if base.ends_with("_n") else ""
+	var slot: String = base.substr(0, base.length() - suffix.length())
+	var img: Image = await _fetch_terrain_tile(slot, suffix)
+	if img == null or _skin_mat == null or _root == null or not _root.is_inside_tree():
+		return
+	if not img.has_mipmaps():
+		img.generate_mipmaps()
+	_skin_mat.set_shader_parameter(uname, ImageTexture.create_from_image(img))
+
+
+## One terrain tile over the wire: <origin>/game/terrain?tile=<slot><suffix>.
+## Decoded to RGBA8, or null on any failure (the caller keeps the unbound
+## fallback).
+##
+## THE ABSOLUTE-URL LAW (found in a live web frame, 2026-12-23): HTTPRequest
+## refuses a bare path with ERR_INVALID_PARAMETER (31, "Error parsing URL")
+## before any request leaves the page. Every tile fetch returned null, the
+## skin arrays were never bound, and the web ground drew as a pale flat
+## sheet. The web path prefixes window.location.origin (_web_origin).
+##
+## NO TIMEOUT: the same live frame measured ~9 s for one 600 KB tile while
+## the page ran at ~1 fps, so the old 20 s timeout (RESULT_TIMEOUT, 13)
+## expired before the engine polled a response the browser had already
+## received. A slow client waits for its tiles instead of dropping them.
+func _fetch_terrain_tile(slot: String, suffix: String) -> Image:
+	if _root == null or not _root.is_inside_tree():
+		return null
+	var url: String = terrain_tile_url("%s%s" % [slot, suffix], _web_origin())
+	var http := HTTPRequest.new()
+	http.timeout = 0.0
+	_root.add_child(http)
+	if http.request(url) != OK:
+		http.queue_free()
+		return null
+	var resp: Array = await http.request_completed
+	http.queue_free()
+	if int(resp[0]) != HTTPRequest.RESULT_SUCCESS or int(resp[1]) != 200:
+		return null
+	var bytes = resp[3]
+	if not (bytes is PackedByteArray):
+		return null
+	return decode_terrain_png(bytes)
+
+
+## The absolute tile URL a web fetch must use: <origin>/game/terrain?tile=<tile>.
+## `origin` is window.location.origin (scheme + host); a trailing slash is
+## trimmed. Static so a headless test pins the law.
+static func terrain_tile_url(tile: String, origin: String) -> String:
+	var base: String = origin.strip_edges().rstrip("/")
+	return "%s/game/terrain?tile=%s" % [base, tile]
+
+
+## The page origin on web (the scheme + host HTTPRequest needs); "" off-web.
+func _web_origin() -> String:
+	if not OS.has_feature("web"):
+		return ""
+	var o = JavaScriptBridge.eval("window.location.origin", true)
+	return str(o) if o != null else ""
+
+
+## Decode a served terrain PNG (the exact bytes the Function returns) into a
+## runtime RGBA8 Image. Static so a test can drive the real path headlessly.
+static func decode_terrain_png(bytes: PackedByteArray) -> Image:
+	if bytes == null or bytes.is_empty():
+		return null
+	var img := Image.new()
+	if img.load_png_from_buffer(bytes) != OK:
+		return null
+	img.convert(Image.FORMAT_RGBA8)
+	return img
+
+
+## Build the Texture2DArray the skin shader samples, minting the runtime mip
+## chain (the shipped texture carries none). Static so the build is testable.
+static func build_skin_array(images: Array[Image]) -> Texture2DArray:
+	if images.is_empty():
+		return null
+	for img in images:
+		if img == null:
+			return null
+		if not img.has_mipmaps():
+			img.generate_mipmaps()
+	var arr := Texture2DArray.new()
+	if arr.create_from_images(images) != OK:
+		return null
+	return arr
