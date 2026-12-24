@@ -279,6 +279,20 @@ const GRASS_BUDGET_MS: float = 3.0
 ## then replaced by the finished one (bounded: at most one rebuild).
 const GRASS_PARTIAL_MIN: int = 150
 
+## THE DRAW-CALL CULL. The scatter batches what it can -- grass, stones and the
+## tree bands are one MultiMesh per chunk -- but a flower, a bush, an ore vein, a
+## boulder and a hand-placed sprig are individual MeshInstance3D nodes (3-5 draws
+## each), so their cost is DRAW CALLS, not triangles. Past its family's reach a
+## prop is not drawn at all. The reach is per family because a 0.3 m flower stops
+## reading long before a 12 m trunk does, and it is FIXED rather than a quality
+## multiplier: a weaker client must never draw further than a strong one.
+const DETAIL_CULL_M: float = 120.0
+const STONE_CULL_M: float = 260.0
+const TREE_CULL_M: float = 320.0
+const DEEP_CULL_M: float = 200.0
+## Hysteresis, so a prop sitting on its boundary cannot flicker per frame.
+const CULL_END_MARGIN_M: float = 15.0
+
 ## The quality band this client runs (data/quality/*.tres, installed by
 ## DataService). Preloaded rather than referenced by class_name so a
 ## script-mode probe resolves it without the global class registry.
@@ -1952,7 +1966,9 @@ func _chunk_rng(key: int, family: String, salted: bool = true) -> RandomNumberGe
 
 ## Build one prop instance into the chunk node.
 func _build_instance(inst: Dictionary, node: Node3D, near: bool) -> void:
-	match int(inst.get("family", -1)):
+	var from_index: int = node.get_child_count()
+	var family: int = int(inst.get("family", -1))
+	match family:
 		FAMILY_TREE:
 			_build_tree(inst, node, near)
 		FAMILY_ROCK:
@@ -1965,6 +1981,45 @@ func _build_instance(inst: Dictionary, node: Node3D, near: bool) -> void:
 			_build_detail(inst, node)
 		FAMILY_DEEP:
 			_build_deep_bed(inst, node, near)
+	_cull_since(node, from_index, cull_reach_m(family))
+
+
+## The reach a family is drawn to, or 0.0 for a family that is always batched
+## (a MultiMesh is one draw for every instance, so culling it saves nothing).
+static func cull_reach_m(family: int) -> float:
+	match family:
+		FAMILY_DETAIL:
+			return DETAIL_CULL_M
+		FAMILY_ROCK, FAMILY_BOULDER:
+			return STONE_CULL_M
+		FAMILY_TREE:
+			return TREE_CULL_M
+		FAMILY_DEEP:
+			return DEEP_CULL_M
+	return 0.0
+
+
+## Stamp the draw-call cull on every MeshInstance3D a builder just added under
+## `node`. `from_index` is the child count BEFORE the build, so a builder that
+## added nothing costs nothing. A MultiMeshInstance3D is deliberately skipped:
+## one draw already covers the whole batch.
+func _cull_since(node: Node3D, from_index: int, reach_m: float) -> void:
+	if reach_m <= 0.0 or node == null:
+		return
+	var stack: Array[Node] = []
+	for i in range(from_index, node.get_child_count()):
+		stack.append(node.get_child(i))
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is MultiMeshInstance3D:
+			continue
+		if n is MeshInstance3D:
+			var mi := n as MeshInstance3D
+			if mi.visibility_range_end <= 0.0 or mi.visibility_range_end > reach_m:
+				mi.visibility_range_end = reach_m
+				mi.visibility_range_end_margin = CULL_END_MARGIN_M
+		for c in n.get_children():
+			stack.append(c)
 
 
 ## SINGLE-DETAIL PLACEABLE PATH (issue #341): the 23 per-instance builders
@@ -1992,6 +2047,7 @@ func place_detail(spec: Dictionary, parent: Node3D = null) -> Node3D:
 	var rec: Dictionary = detail_record(kind, dir.normalized(), float(spec.get("h", 0.0)), spec)
 	var before: int = target.get_child_count()
 	_build_detail(rec, target)
+	_cull_since(target, before, DETAIL_CULL_M)
 	if target.get_child_count() <= before:
 		return null
 	return target.get_child(target.get_child_count() - 1) as Node3D
