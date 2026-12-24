@@ -101,7 +101,12 @@ func _run() -> void:
 		if barque.get_node_or_null(dn) == null:
 			dress_bad.append(dn)
 	_check_line("the barque carries its decorative dress groups (%s missing)" % str(dress_bad), dress_bad.is_empty())
-	var dress_n: int = barque.find_children("*", "MeshInstance3D", true, false).size()
+	# DRESS WEIGHT, not node count: the dress fold (core/world/dress_merge.gd)
+	# appends every unnamed leaf that shares a material into one mesh, so a rich
+	# dress is fewer nodes carrying the same geometry. Count `merged_from`.
+	var dress_n: int = 0
+	for mi in barque.find_children("*", "MeshInstance3D", true, false):
+		dress_n += int(mi.get_meta("merged_from", 0)) if mi.has_meta("merged_from") else 1
 	_check_line("the barque's dress stays rich (fenders, oars, patches, pennant: %d meshes)" % dress_n, dress_n >= 140)
 
 	# --- 3. THE SEA LAW (the runner's law, second lane) --------------------

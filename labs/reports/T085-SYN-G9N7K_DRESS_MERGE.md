@@ -1,4 +1,4 @@
-# T084-SYN-93ZCQ (R4) -- the static dress fold, and the draw bill's real shape
+# T085-SYN-G9N7K (R4) -- the static dress fold, and the draw bill's real shape
 
 Round R4 of [`labs/OPTIMIZATION_NIGHT.md`](../OPTIMIZATION_NIGHT.md), following
 the cull in [`T084-SYN-93ZCQ_PROP_VIEW_CULL.md`](./T084-SYN-93ZCQ_PROP_VIEW_CULL.md).
@@ -63,3 +63,31 @@ re-authoring or merging skins) and the prop chunks (which must stay per-chunk fo
 unload and the cull). The next lever is therefore the NPC body: 70 parts per
 model, drawn individually -- an art-side merge in the GLB, or a skinned-merge
 pass, and the first thing to measure is how many of them are in the spawn view.
+
+## Appendix -- how much of a player's view is the NPC body?
+
+A frustum sweep from the hero's eye (70 deg FOV, four yaws, 8-corner AABB test,
+honouring `visibility_range_end`) over the boot harness's content view:
+
+| yaw | skinned parts | static meshes | draws | NPC share |
+|---|---|---|---|---|
+| 0 | 517 | 1,575 | 2,092 | 25% |
+| 90 | 61 | 183 | 244 | 25% |
+| 180 | 97 | 41 | 138 | 70% |
+| 270 | 303 | 314 | 617 | 49% |
+
+Totals: 1,079 skinned parts, 3,516 static meshes. So **25-70% of a view's draws
+are NPC body parts** (mean ~44%), 40-53 parts per body -- the dominant single
+category, and the one the fold cannot touch.
+
+Two caveats, stated because a receipt is only of what it measured: the boot
+harness seats the hero at r=1 m (the world origin), so this is the content view,
+not the 20 km globe's spawn seat, and its prop MultiMeshes (batched, 0 draws in
+this view) are not in the frame. A browser `perf()` at the real spawn seat is the
+complementary receipt, and the harness for it has to be rebuilt (the sandbox
+wiped `/tmp`).
+
+**Next lever: the skinned body.** ~40-53 parts per NPC, each its own draw. The
+two routes are an art-side merge in the GLB (one skinned mesh per material) or a
+runtime skinned-merge pass (same skeleton, one `Skin`, concatenated surfaces).
+Neither is a code-only fold: `DressMerge` refuses a skinned mesh on purpose.
