@@ -12679,3 +12679,42 @@ base `cairn`), on top of `248c70f8`.
    0 failed.
 
 Report: [`labs/reports/T081-SYN-H1KYX_QA_SKY_PIN_HOLD.md`](./reports/T081-SYN-H1KYX_QA_SKY_PIN_HOLD.md).
+
+---
+
+## 2026-12-24 -- T083-SYN-K7BC7 -- the pack is served as a PACK (live-client outage)
+
+Task key: T083-SYN-K7BC7
+
+The live client could not boot for any visitor: `ERROR: Cannot open resource
+pack 'game.pck?v=<hash>'` then `Couldn't load project data at path "/"`.
+
+**The R2 object was always correct; the serving branch was not.**
+`functions/game/game.pck.js` (#336) answered a br-accepting client with a
+pre-compressed `game.pck.br` object plus `Content-Encoding: br`. The edge
+normalizes `Accept-Encoding` upstream, so that branch fired for clients that
+cannot decode it, and the browser received the brotli blob (`cb ff ff 89`) where
+Godot expected a `GDPC` archive. Measured: `curl` identity 35,920,434 bytes
+(brotli), chromium `arrayBuffer()` 35,920,434 (brotli), Range `bytes=0-7` ->
+`GDPC` of 39,603,132. `brotli_decode(served)` sha256 `ee06d0c8...` ==
+`web/game.pck.hash`, so no re-upload was needed.
+
+1. **`game.pck.js`**: the `Content-Encoding: br` branch and `acceptsBrotli()`
+   are deleted; a full GET serves the raw object. Range + revalidation unchanged.
+2. **`web-ci.yml`**: stop publishing `.br`; read the R2 object back after upload
+   and fail unless it is the pack just hashed (`GDPC` magic + sha256).
+3. **`test_pck_serving.mjs`** replaces `test_pck_brotli.mjs` (which asserted the
+   broken behaviour and was wired into nothing). Legs: br client -> raw pack; a
+   `.br` object in the bucket is IGNORED (fails-first proven by re-injecting the
+   branch); Range -> 206 from the raw pack; nothing-to-serve -> 404 naming the
+   fix. `lane-ci.yml` runs it on `game.pck.js` changes.
+4. **`verify_pack_live.mjs`** (`npm run verify:pack`) is the wire receipt: fetch
+   the DEPLOYED pack, assert `GDPC` + sha256, name the brotli signature.
+5. **First working browser receipt**: playwright-core + chromium over a local
+   server of the checkout's `web/` shell and the RAW pack boots the shipped
+   client through the whole first-boot journey to `in_world: true`, and `perf()`
+   answers -- main menu 14 draw calls; **spawn village 904 draw calls / 23,693
+   objects / 335,061 primitives / 92.6 MB VRAM** (software GL, counts only).
+   That is the baseline the distance-cull vs per-material-merge decision needs.
+
+Report: [`labs/reports/T083-SYN-K7BC7_PACK_SERVING.md`](./reports/T083-SYN-K7BC7_PACK_SERVING.md).
