@@ -12748,9 +12748,9 @@ instances, 510 materials), so the unbatched dress is a DRAW-CALL family.
 
 Report: [`labs/reports/T084-SYN-93ZCQ_PROP_VIEW_CULL.md`](./reports/T084-SYN-93ZCQ_PROP_VIEW_CULL.md).
 
-## 2026-12-24 -- T084-SYN-93ZCQ (R4) -- the static dress fold
+## 2026-12-24 -- T085-SYN-G9N7K (R4) -- the static dress fold
 
-Task key: T084-SYN-93ZCQ (same lane as R3)
+Task key: T085-SYN-G9N7K
 
 1. **Attribution** (the plan's pending draw-call breakdown): the 5,189-mesh bill is
    ~2,700 skinned NPC body parts + ~1,800 dress primitives. Only 51 unskinned
@@ -12766,4 +12766,4 @@ Task key: T084-SYN-93ZCQ (same lane as R3)
    Next lever: the skinned NPC body (70 parts per model), which needs an art-side
    or skinned-merge pass -- measure how many are in the spawn view first.
 
-Report: [`labs/reports/T084-SYN-93ZCQ_DRESS_MERGE.md`](./reports/T084-SYN-93ZCQ_DRESS_MERGE.md).
+Report: [`labs/reports/T085-SYN-G9N7K_DRESS_MERGE.md`](./reports/T085-SYN-G9N7K_DRESS_MERGE.md).
