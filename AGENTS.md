@@ -280,6 +280,24 @@ Two more laws learned with it:
   wasm/SwiftShader client tripling `DETAIL_DENSITY_KM2` took a frame from
   ~1 s to >10 s, while tripling the batched grass was free. Raise grass
   density freely; raise detail/tree density only behind a batch.
+- **A draw-call receipt is only comparable at an IDENTICAL node count.** Chunk
+  streaming moves the bill more than most optimisations do: four runs of the same
+  journey gave base 2534 / cull 2000 / base 2013 / cull 2015 draws, and the 2534
+  was one extra chunk having streamed, not the change under test. Pin the sample
+  moment AND report `nodes` beside `draw_calls` -- two runs with the same node
+  count differ only by the change, and the first version of this round claimed a
+  -20% win that was pure variance. A null at one camera state is also a receipt:
+  the unbatched-dress cull changes nothing at the spawn moment (the camera looks
+  down at nearby ground) and -18% once the world settles.
+- **An unbatched prop family is bounded by DRAW CALLS, and `visibility_range_end`
+  is the free bound.** The globe carries 5,191 individual `MeshInstance3D` nodes
+  beside 187 MultiMesh batches (39,368 instances, 510 materials), so
+  detail/stone/tree/deep each carry a per-family reach (`DETAIL_CULL_M` 120,
+  `STONE_CULL_M` 260, `TREE_CULL_M` 320, `DEEP_CULL_M` 200) stamped by
+  `PropLayer._cull_since` on what a builder just added. END-only: Godot measures
+  the range from the CAMERA, so a `visibility_range_begin` would hide a prop you
+  are standing next to. A `MultiMeshInstance3D` is never stamped -- one draw
+  already covers every instance. `test_prop_view_cull` is the gate.
 - **The grass carpet is a viewer-centred async band** (`GRASS_NEAR_M` =
   260 m against the ~220 m nearest-chunk-centre distance at depth 6;
   `GRASS_KEEP_M` = 320). A narrower band silently excludes the chunk the
