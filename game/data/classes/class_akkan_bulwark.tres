@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "akkan_bulwark"
 display_name = "Bulwark"
 description = "Akkan fortress. Unmovable anchor in combat. Taunts, area denial, and damage reflection keep enemies locked on. Aggro control and AoE disruption."
+icon_path = "res://ui/icons/classes/akkan_bulwark.png"
 role = 1
 resource_type = 1
 base_stats = {"strength": 12, "agility": 5, "vitality": 14, "intelligence": 5, "wisdom": 6, "endurance": 14}

@@ -18,5 +18,5 @@ rewards = [{"type": "gold", "id": "", "quantity": 60}, {"type": "experience", "i
 gold_reward = 60
 xp_reward = 120
 next_quest_id = "quest_cross_the_cistern"
-icon_path = ""
+icon_path = "res://icons/quests/listen_to_the_deep.png"
 map_marker = "explore"

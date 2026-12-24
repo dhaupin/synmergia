@@ -12679,3 +12679,51 @@ base `cairn`), on top of `248c70f8`.
    0 failed.
 
 Report: [`labs/reports/T081-SYN-H1KYX_QA_SKY_PIN_HOLD.md`](./reports/T081-SYN-H1KYX_QA_SKY_PIN_HOLD.md).
+
+## 2026-12-24 -- T082-SYN-TKS7H: HUD party poll skips unchanged rows, test holds dropped, workspace cleanup, 21 record icons
+
+Task key: T082-SYN-TKS7H. Branch `freebuff/c3e5782064b794bec2c2f60a` (PR #358,
+base `cairn`), on top of `b62fd543`.
+
+1. **HudIntegrator skips an unchanged row list**: `_party_rows` +
+   `_party_rows_known` (reset in `bind()`); `_refresh_party_frames()` returns
+   before `update_party` when `rows == _party_rows`, so the 2 Hz poll no longer
+   re-pushes `[]` over rows another owner pushed into PartyFrames. A changed
+   row list is stored with `duplicate(true)` and pushed as before.
+2. **`_party_frames` holds dropped** in `test_combat_hud_panel` and
+   `test_hud_widgets`; each test forces one `_refresh_party_frames()` poll
+   after its push so the skip law is pinned. Fails-first with the skip
+   disabled: `PartyFrames did not render the member (visible=false count=0)`,
+   `a pushed party makes the party column visible`, `log docks right under the
+   party cards (log top 108.0, party bottom 104.0)`, `five member rows grow the
+   column (bottom 104.0)`. With the skip: `test_combat_hud_panel
+   test_hud_widgets test_party_hud_live` 3 passed, 0 failed; the two tests
+   5 of 5 repeat runs passed.
+3. **Art audit**: all 180 icon PNGs are painted (0 flat); no `res://` asset
+   path missing. Gaps were empty `icon_path` fields: 11 classes (painted icons
+   already shipped under `ui/icons/classes/`), 8 `acc_tablet_*` accessories,
+   8 mounts, 4 quests, 1 gateway. Still open: 31 enemy icons, 85 status-effect
+   icons, 259 skill records with no `icon_path`, 3 signs, 2 titles,
+   11 furnishings with no `model_path`/`thumbnail_path`, 10 NPC records that
+   borrow a player body.
+4. **21 record icons painted** (image tool + style sheet, import, cut, contact
+   sheets viewed): items/tablet_{clay,ember,mycel,rime,storm,tide,void,wayfarer}
+   (64 px), quests/{cross_the_cistern,intro_core_npcs,listen_to_the_deep,
+   watch_the_sky} (64 px), mounts/{moonwing_moth,pearl_ray,reef_glider,
+   skyreef_soarer,storm_lancer,trench_wyrm,vesper_whale,gm_skywarden} (96 px),
+   portals/sunken_vault (96 px). Archive: 21 new 512 px WebP + manifest rows
+   (88 entries). `scripts/icon_art.py` SPECS: 67 -> 88 ids.
+5. **Data + mirror**: 32 `.tres` icon_path changes (21 new + 11 class links);
+   `src/data/godot_data.json` synced (58 categories); `scripts/icon_art.py`
+   comments updated.
+6. **Cleanup**: `game/.godot` (35 MB), `artifacts/art_work/`, `~/.npm`
+   (24 MB), `~/.cache/godot` (3.2 MB), `~/.cache/pip` (7.4 MB), `/tmp` logs
+   removed; workspace 146 MB -> 107 MB, chat home 338 MB -> 311 MB; the 80
+   tracked files in `artifacts` stay; sky pin stays `-1.0`.
+7. **Checks**: `icon_art.py --check` 88 listed, 0 flat, 0 bad (rc 0);
+   `gen_icons.py --check` 210 referenced, 0 mints, 210 kept, residue 0 (rc 0);
+   `gen_hud_icons.py --check` match (rc 0); `godot --import` rc 0;
+   `test_icon_paths test_data_naming_lint` 2 passed, 0 failed;
+   `sync_godot_data.ts --check` current; `task_ids.py check` ok.
+
+Report: [`labs/reports/T082-SYN-TKS7H_HUD_PARTY_SKIP_CLEANUP_RECORD_ICONS.md`](./reports/T082-SYN-TKS7H_HUD_PARTY_SKIP_CLEANUP_RECORD_ICONS.md).

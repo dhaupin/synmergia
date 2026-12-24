@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "synthetic_warden"
 display_name = "Warden"
 description = "Synthetic defensive matrix. Locks down threat vectors and redistributes incoming damage. Agile positioning, deaggro, and counter-exploits. Aggro and protection."
+icon_path = "res://ui/icons/classes/synthetic_warden.png"
 role = 1
 resource_type = 1
 base_stats = {"strength": 8, "agility": 10, "vitality": 12, "intelligence": 8, "wisdom": 6, "endurance": 10}

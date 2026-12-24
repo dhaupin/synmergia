@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-21T01:05:49.182Z",
+  "lastSyncedAt": "2026-12-24T05:21:42.406Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -28,7 +28,7 @@
     "items": 29,
     "landmarks": 14,
     "loot_tables": 23,
-    "models": 72,
+    "models": 73,
     "mounts": 11,
     "movement_profiles": 14,
     "mysteries": 5,
@@ -1920,7 +1920,7 @@
       "id": "acc_tablet_clay",
       "display_name": "Clay Ward Tablet",
       "description": "A palm of fired river clay pressed with a Convergence sigil that never quite cooled. It does not stop the world; it asks the world to be gentler, and the old machinery still listens.",
-      "icon_path": "",
+      "icon_path": "res://icons/items/tablet_clay.png",
       "item_category": 10,
       "rarity": 0,
       "equip_slot": 15,
@@ -1948,7 +1948,7 @@
       "id": "acc_tablet_ember",
       "display_name": "Ember Ward Tablet",
       "description": "A soot-dark slate that holds one orange line of script. Carried against the chest, it turns the blast-furnace breath of the badlands into something a body can walk through.",
-      "icon_path": "",
+      "icon_path": "res://icons/items/tablet_ember.png",
       "item_category": 10,
       "rarity": 1,
       "equip_slot": 15,
@@ -1976,7 +1976,7 @@
       "id": "acc_tablet_mycel",
       "display_name": "Mycel Ward Tablet",
       "description": "A porous green tablet threaded with living white filaments. The Bloom's spores read its pattern as root and pass the bearer by, though the tablet grows warm when the mycelium argues back.",
-      "icon_path": "",
+      "icon_path": "res://icons/items/tablet_mycel.png",
       "item_category": 10,
       "rarity": 2,
       "equip_slot": 15,
@@ -2005,7 +2005,7 @@
       "id": "acc_tablet_rime",
       "display_name": "Rime Ward Tablet",
       "description": "A pale slate furred with frost that never melts. Its script is a slow spiral, and the cold reads it as a promise that the bearer is already winter's.",
-      "icon_path": "",
+      "icon_path": "res://icons/items/tablet_rime.png",
       "item_category": 10,
       "rarity": 1,
       "equip_slot": 15,
@@ -2034,7 +2034,7 @@
       "id": "acc_tablet_storm",
       "display_name": "Storm Ward Tablet",
       "description": "A jagged grey plate whose etched branches fork and rejoin when lightning is near. It does not ground the strike; it convinces the storm that the bearer is part of the weather, not a target in it.",
-      "icon_path": "",
+      "icon_path": "res://icons/items/tablet_storm.png",
       "item_category": 10,
       "rarity": 2,
       "equip_slot": 15,
@@ -2063,7 +2063,7 @@
       "id": "acc_tablet_tide",
       "display_name": "Tide Ward Tablet",
       "description": "A slab of blue-green glass with a slow current moving under its surface. The deep still taxes the body, but the tablet teaches the pressure to let go a little sooner.",
-      "icon_path": "",
+      "icon_path": "res://icons/items/tablet_tide.png",
       "item_category": 10,
       "rarity": 1,
       "equip_slot": 15,
@@ -2092,7 +2092,7 @@
       "id": "acc_tablet_void",
       "display_name": "Void Ward Tablet",
       "description": "A black slab with no reflection and a single pale star at its center. The Silence is written here in negative space; carrying it makes the empty places treat the bearer as already claimed.",
-      "icon_path": "",
+      "icon_path": "res://icons/items/tablet_void.png",
       "item_category": 10,
       "rarity": 3,
       "equip_slot": 15,
@@ -2121,7 +2121,7 @@
       "id": "acc_tablet_wayfarer",
       "display_name": "Wayfarer's Tablet",
       "description": "A palm-sized Convergence fragment, clouded teal with a hairline crack that never spreads. It is bound to the hand that first woke it. Every bearer starts here: the world is loud with dormant things, and this is the quiet that answers.",
-      "icon_path": "",
+      "icon_path": "res://icons/items/tablet_wayfarer.png",
       "item_category": 10,
       "rarity": 0,
       "equip_slot": 15,
@@ -5822,19 +5822,19 @@
           "sku_id": "sigil_pack_pouch",
           "display_name": "Pouch of Sigils",
           "sigils": 5,
-          "price_label": "starter price (not wired)"
+          "price_label": "starter price"
         },
         {
           "sku_id": "sigil_pack_coffer",
           "display_name": "Coffer of Sigils",
           "sigils": 12,
-          "price_label": "vault price (not wired)"
+          "price_label": "vault price"
         },
         {
           "sku_id": "sigil_pack_charter",
           "display_name": "Vault Charter of Sigils",
           "sigils": 30,
-          "price_label": "deep-stall price (not wired)",
+          "price_label": "deep-stall price",
           "min_level": 10
         },
         {
@@ -6629,6 +6629,7 @@
       "id": "akkan_bulwark",
       "display_name": "Bulwark",
       "description": "Akkan fortress. Unmovable anchor in combat. Taunts, area denial, and damage reflection keep enemies locked on. Aggro control and AoE disruption.",
+      "icon_path": "res://ui/icons/classes/akkan_bulwark.png",
       "role": 1,
       "resource_type": 1,
       "base_stats": {
@@ -6685,6 +6686,7 @@
       "id": "akkan_rune",
       "display_name": "Runesmith",
       "description": "Akkan rune specialist. Inscribes explosive sigils that detonate on command. Ground-targeted area damage and protective wards for allies.",
+      "icon_path": "res://ui/icons/classes/akkan_rune.png",
       "role": 3,
       "resource_type": 1,
       "base_stats": {
@@ -6741,6 +6743,7 @@
       "id": "akkan_seer",
       "display_name": "Seer",
       "description": "Akkan void bender. Warps space and drains energy from reality itself. Mitigates enemy resistances, slows regeneration, and commands the battlefield through spatial manipulation.",
+      "icon_path": "res://ui/icons/classes/akkan_seer.png",
       "role": 5,
       "resource_type": 1,
       "base_stats": {
@@ -6797,6 +6800,7 @@
       "id": "akkan_shaman",
       "display_name": "Shaman",
       "description": "Akkan spirit healer. Calls upon ancestral spirits to restore and protect. Totemic auras, hex stuns, and sustained damage for solo play. All classes have long and short range.",
+      "icon_path": "res://ui/icons/classes/akkan_shaman.png",
       "role": 6,
       "resource_type": 1,
       "base_stats": {
@@ -7052,6 +7056,7 @@
       "id": "human_cleric",
       "display_name": "Cleric",
       "description": "Human divine healer. Channels sacred light to mend wounds and protect the party. Auras, stuns, and enough damage to clear solo. All classes have long and short range.",
+      "icon_path": "res://ui/icons/classes/human_cleric.png",
       "role": 6,
       "resource_type": 1,
       "base_stats": {
@@ -7108,6 +7113,7 @@
       "id": "human_guardian",
       "display_name": "Guardian",
       "description": "Human bulwark. Intercepts danger and holds the line. Taunt, shield walls, and counter-attacks protect the party. Aggro management and AoE damage.",
+      "icon_path": "res://ui/icons/classes/human_guardian.png",
       "role": 1,
       "resource_type": 1,
       "base_stats": {
@@ -7280,6 +7286,7 @@
       "id": "human_temporalist",
       "display_name": "Temporalist",
       "description": "Human time weaver. Manipulates the flow of time itself - slowing enemies, hastening allies, and warping space. Revives, teleports, and controls the pace of battle.",
+      "icon_path": "res://ui/icons/classes/human_temporalist.png",
       "role": 5,
       "resource_type": 1,
       "base_stats": {
@@ -7395,6 +7402,7 @@
       "id": "synthetic_conduit",
       "display_name": "Conduit",
       "description": "Synthetic energy conduit. Redistributes power throughout the party. Shields, energy transfer, AoE healing bursts, and enough damage to self-level. All classes have long and short range.",
+      "icon_path": "res://ui/icons/classes/synthetic_conduit.png",
       "role": 6,
       "resource_type": 1,
       "base_stats": {
@@ -7451,6 +7459,7 @@
       "id": "synthetic_exploiter",
       "display_name": "Exploiter",
       "description": "Synthetic combat unit. Exploits system vulnerabilities and weaponizes network latency. Surgically efficient - every strike calculated, every movement optimized. Energy-powered exploit techniques.",
+      "icon_path": "res://ui/icons/classes/synthetic_exploiter.png",
       "role": 2,
       "resource_type": 1,
       "base_stats": {
@@ -7511,6 +7520,7 @@
       "id": "synthetic_overclocker",
       "display_name": "Overclocker",
       "description": "Synthetic chronomancy unit. Manipulates system clocks and processing cycles. Slows enemy operations, accelerates ally throughput, and teleports team members through network space.",
+      "icon_path": "res://ui/icons/classes/synthetic_overclocker.png",
       "role": 5,
       "resource_type": 1,
       "base_stats": {
@@ -7683,6 +7693,7 @@
       "id": "synthetic_warden",
       "display_name": "Warden",
       "description": "Synthetic defensive matrix. Locks down threat vectors and redistributes incoming damage. Agile positioning, deaggro, and counter-exploits. Aggro and protection.",
+      "icon_path": "res://ui/icons/classes/synthetic_warden.png",
       "role": 1,
       "resource_type": 1,
       "base_stats": {
@@ -7798,6 +7809,7 @@
       "id": "bulwark",
       "display_name": "Bulwark",
       "description": "Akkan fortress. Unmovable anchor in combat. Taunts, area denial, and damage reflection keep enemies locked on. Aggro control and AoE disruption.",
+      "icon_path": "res://ui/icons/classes/akkan_bulwark.png",
       "role": 1,
       "resource_type": 1,
       "base_stats": {
@@ -7855,6 +7867,7 @@
       "id": "rune",
       "display_name": "Runesmith",
       "description": "Akkan rune specialist. Inscribes explosive sigils that detonate on command. Ground-targeted area damage and protective wards for allies.",
+      "icon_path": "res://ui/icons/classes/akkan_rune.png",
       "role": 3,
       "resource_type": 1,
       "base_stats": {
@@ -7912,6 +7925,7 @@
       "id": "seer",
       "display_name": "Seer",
       "description": "Akkan void bender. Warps space and drains energy from reality itself. Mitigates enemy resistances, slows regeneration, and commands the battlefield through spatial manipulation.",
+      "icon_path": "res://ui/icons/classes/akkan_seer.png",
       "role": 5,
       "resource_type": 1,
       "base_stats": {
@@ -7969,6 +7983,7 @@
       "id": "shaman",
       "display_name": "Shaman",
       "description": "Akkan spirit healer. Calls upon ancestral spirits to restore and protect. Totemic auras, hex stuns, and sustained damage for solo play. All classes have long and short range.",
+      "icon_path": "res://ui/icons/classes/akkan_shaman.png",
       "role": 6,
       "resource_type": 1,
       "base_stats": {
@@ -8085,6 +8100,7 @@
       "id": "cleric",
       "display_name": "Cleric",
       "description": "Human divine healer. Channels sacred light to mend wounds and protect the party. Auras, stuns, and enough damage to clear solo. All classes have long and short range.",
+      "icon_path": "res://ui/icons/classes/human_cleric.png",
       "role": 6,
       "resource_type": 1,
       "base_stats": {
@@ -8142,6 +8158,7 @@
       "id": "guardian",
       "display_name": "Guardian",
       "description": "Human bulwark. Intercepts danger and holds the line. Taunt, shield walls, and counter-attacks protect the party. Aggro management and AoE damage.",
+      "icon_path": "res://ui/icons/classes/human_guardian.png",
       "role": 1,
       "resource_type": 1,
       "base_stats": {
@@ -8317,6 +8334,7 @@
       "id": "temporalist",
       "display_name": "Temporalist",
       "description": "Human time weaver. Manipulates the flow of time itself - slowing enemies, hastening allies, and warping space. Revives, teleports, and controls the pace of battle.",
+      "icon_path": "res://ui/icons/classes/human_temporalist.png",
       "role": 5,
       "resource_type": 1,
       "base_stats": {
@@ -8434,6 +8452,7 @@
       "id": "conduit",
       "display_name": "Conduit",
       "description": "Synthetic energy conduit. Redistributes power throughout the party. Shields, energy transfer, AoE healing bursts, and enough damage to self-level. All classes have long and short range.",
+      "icon_path": "res://ui/icons/classes/synthetic_conduit.png",
       "role": 6,
       "resource_type": 1,
       "base_stats": {
@@ -8491,6 +8510,7 @@
       "id": "exploiter",
       "display_name": "Exploiter",
       "description": "Synthetic combat unit. Exploits system vulnerabilities and weaponizes network latency. Surgically efficient - every strike calculated, every movement optimized. Energy-powered exploit techniques.",
+      "icon_path": "res://ui/icons/classes/synthetic_exploiter.png",
       "role": 2,
       "resource_type": 1,
       "base_stats": {
@@ -8552,6 +8572,7 @@
       "id": "overclocker",
       "display_name": "Overclocker",
       "description": "Synthetic chronomancy unit. Manipulates system clocks and processing cycles. Slows enemy operations, accelerates ally throughput, and teleports team members through network space.",
+      "icon_path": "res://ui/icons/classes/synthetic_overclocker.png",
       "role": 5,
       "resource_type": 1,
       "base_stats": {
@@ -8727,6 +8748,7 @@
       "id": "warden",
       "display_name": "Warden",
       "description": "Synthetic defensive matrix. Locks down threat vectors and redistributes incoming damage. Agile positioning, deaggro, and counter-exploits. Aggro and protection.",
+      "icon_path": "res://ui/icons/classes/synthetic_warden.png",
       "role": 1,
       "resource_type": 1,
       "base_stats": {
@@ -12066,7 +12088,7 @@
       "model_path": "",
       "particle_effect": "portal_dark_blue",
       "sound_idle": "",
-      "icon_path": "",
+      "icon_path": "res://icons/portals/sunken_vault.png",
       "min_level": 20,
       "max_level": 100,
       "combat_lockout": true,
@@ -14225,7 +14247,7 @@
       },
       "id": "loot_black_market_depths",
       "name": "Fixer's Depths Pull",
-      "description": "The Underdeck Fixer's deep pull: 12 sigils rides the pressure where the rare gear dreams. Documented shape: as higher-tier weapons/armors arrive (data/weapons, data/armors), append entries and the roll honors them.",
+      "description": "The Underdeck Fixer's deep pull: 12 sigils rides the pressure where the rare gear dreams.",
       "entries": "[{\n\"item_id\": \"wep_starmetal_skysplitter\",\n\"min_quantity\": 1,\n\"max_quantity\": 1,\n\"drop_rate\": 1.0,\n\"rarity_weight\": 9.0,\n\"is_guaranteed\": false,\n\"conditions\": []",
       "currency_drops": [],
       "base_drop_chance": 1,
@@ -14244,7 +14266,7 @@
       },
       "id": "loot_black_market_tide",
       "name": "Fixer's Tide Pull",
-      "description": "The Underdeck Fixer's cheap tide-pull: 3 sigils rides the shallow wash where odds still breathe. Documented shape: append real entries here and the roll honors them.",
+      "description": "The Underdeck Fixer's cheap tide-pull: 3 sigils rides the shallow wash where odds still breathe.",
       "entries": "[{\n\"item_id\": \"potion_health_small\",\n\"min_quantity\": 1,\n\"max_quantity\": 2,\n\"drop_rate\": 1.0,\n\"rarity_weight\": 7.0,\n\"is_guaranteed\": false,\n\"conditions\": []",
       "currency_drops": [],
       "base_drop_chance": 1,
@@ -15904,6 +15926,22 @@
       "license": "MIT",
       "_sourceFile": "game/data/models/players/player_synthetic_male.tres",
       "_scriptClass": "ModelData"
+    },
+    "waystone": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "waystone",
+      "display_name": "Waystone",
+      "description": "A rune-carved waystone obelisk landmark prop, built with sculta 0.4.7 from game/data/art/src/waystone/waystone.sculta. Seven static parts (plinth, step, 8-sided tapered shaft, crown, finial, rune ring, rune bar) in 0.98 x 0.98 x 2.66 m, 804 triangles, three PBR materials (stone, dark trim, emissive cyan rune). Pivot at the base centre, so the plinth foot sits on the mount origin.",
+      "kind": 1,
+      "asset_path": "res://data/models/props/waystone.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/waystone/waystone.sculta",
+      "generator": "sculta 0.4.7 (npx -y sculta-3d eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/props/waystone.tres",
+      "_scriptClass": "ModelData"
     }
   },
   "mounts": {
@@ -15914,7 +15952,7 @@
       "id": "mount_gm_skywarden",
       "display_name": "Skywarden",
       "description": "The stewards' wind given a body. It does not belong to the wilds and was never wild -- it answered the first warden's whistle before there was a word for whistle, and it has answered every warden since. No vendor sells it, no drop carries it, and no quest ends with it: it simply arrives, the way the law arrives.",
-      "icon_path": "",
+      "icon_path": "res://icons/mounts/gm_skywarden.png",
       "model_path": "",
       "kind": 1,
       "speed_multiplier": 1,
@@ -16004,7 +16042,7 @@
       "id": "mount_moonwing_moth",
       "display_name": "Moonwing",
       "description": "A vast pale moth out of the Watched Stone's crater gardens, dusted with regolith glow. It falls like a sigh and turns like a thought. Whoever it follows was trusted by something that does not explain itself.",
-      "icon_path": "",
+      "icon_path": "res://icons/mounts/moonwing_moth.png",
       "model_path": "",
       "kind": 1,
       "speed_multiplier": 1,
@@ -16038,7 +16076,7 @@
       "id": "mount_pearl_ray",
       "display_name": "Pearl Ray",
       "description": "A wide manta that flies underwater the way gulls fly in air -- steady, unhurried, faster than it has any right to be. Its wingbeat steadies the diver: six meters of squeeze, gone.",
-      "icon_path": "",
+      "icon_path": "res://icons/mounts/pearl_ray.png",
       "model_path": "",
       "kind": 2,
       "speed_multiplier": 1,
@@ -16100,7 +16138,7 @@
       "id": "mount_reef_glider",
       "display_name": "Reef Glider",
       "description": "A grabby reef octopus that moves in jet bursts, siphon first. It holds its line in any current -- the sea argues with it and loses. The kelp-forest divers' first friend.",
-      "icon_path": "",
+      "icon_path": "res://icons/mounts/reef_glider.png",
       "model_path": "",
       "kind": 2,
       "speed_multiplier": 1,
@@ -16134,7 +16172,7 @@
       "id": "mount_skyreef_soarer",
       "display_name": "Skyreef Soarer",
       "description": "A manta of the high air, wings wide as a dockyard door, cruising the thermal ring where the reef gardens shimmer far below. It bonds to one rider in its whole long life, and only across a crossing made together.",
-      "icon_path": "",
+      "icon_path": "res://icons/mounts/skyreef_soarer.png",
       "model_path": "",
       "kind": 1,
       "speed_multiplier": 1,
@@ -16168,7 +16206,7 @@
       "id": "mount_storm_lancer",
       "display_name": "Storm Lancer",
       "description": "A raptor the color of falling weather. It was born in the ROYALE storm's skirt and never really left -- riders say the lightning follows it out of jealousy. The fastest creature anyone has tamed, and the one that has tamed the fewest riders.",
-      "icon_path": "",
+      "icon_path": "res://icons/mounts/storm_lancer.png",
       "model_path": "",
       "kind": 1,
       "speed_multiplier": 1,
@@ -16202,7 +16240,7 @@
       "id": "mount_trench_wyrm",
       "display_name": "Trench Wyrm",
       "description": "The leviathan of the Sundered trench, and the only body the deep stone has ever made room for. Thirty meters of rated depth: where every other creature is squeezed to paste, the wyrm swims on, patient and unbothered.",
-      "icon_path": "",
+      "icon_path": "res://icons/mounts/trench_wyrm.png",
       "model_path": "",
       "kind": 2,
       "speed_multiplier": 1,
@@ -16236,7 +16274,7 @@
       "id": "mount_vesper_whale",
       "display_name": "Vesper",
       "description": "A shadow the size of a harbor that swims the dark between the world's curve and the Watched Stone. The crater gardens sent the moth down; the leviathans stayed. When one answers a whistle it keeps the low road home in its bones -- it does not fall, it remembers the way down. Nobody has ever seen two at once, and nobody who has ridden one will say where it goes when the whistle fades.",
-      "icon_path": "",
+      "icon_path": "res://icons/mounts/vesper_whale.png",
       "model_path": "",
       "kind": 3,
       "speed_multiplier": 1,
@@ -18845,7 +18883,7 @@
       "gold_reward": 80,
       "xp_reward": 150,
       "previous_quest_id": "quest_listen_to_the_deep",
-      "icon_path": "",
+      "icon_path": "res://icons/quests/cross_the_cistern.png",
       "map_marker": "explore",
       "_sourceFile": "game/data/quests/quest_cross_the_cistern.tres",
       "_scriptClass": "QuestData"
@@ -19253,6 +19291,7 @@
       "rewards": [],
       "gold_reward": 25,
       "xp_reward": 250,
+      "icon_path": "res://icons/quests/intro_core_npcs.png",
       "next_quest_id": "",
       "previous_quest_id": "",
       "auto_complete": true,
@@ -19301,7 +19340,7 @@
       "gold_reward": 60,
       "xp_reward": 120,
       "next_quest_id": "quest_cross_the_cistern",
-      "icon_path": "",
+      "icon_path": "res://icons/quests/listen_to_the_deep.png",
       "map_marker": "explore",
       "_sourceFile": "game/data/quests/quest_listen_to_the_deep.tres",
       "_scriptClass": "QuestData"
@@ -20275,7 +20314,7 @@
       ],
       "gold_reward": 25,
       "xp_reward": 50,
-      "icon_path": "",
+      "icon_path": "res://icons/quests/watch_the_sky.png",
       "map_marker": "",
       "is_repeatable": true,
       "reset_hours": 24,

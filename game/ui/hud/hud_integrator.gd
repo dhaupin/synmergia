@@ -42,6 +42,12 @@ var _buff_bar: Node
 ## The party column: rows come from PartyService + the members' live bodies.
 var _party_frames: Node
 var _party_accum: float = 0.0
+## The last row list pushed to PartyFrames (and whether one was pushed yet). The
+## 2 Hz poll re-reads PartyService and the members' bodies every tick; when the
+## rows are unchanged, update_party is skipped so an idle column is not rebuilt
+## and rows another owner pushed straight into it are not wiped.
+var _party_rows: Array = []
+var _party_rows_known: bool = false
 var _combat_log: Node
 var _target_frame: Node
 var _boss_health_bar: Node
@@ -107,6 +113,8 @@ func bind(hud: CanvasLayer) -> void:
 	_quick_access_bar = _find("QuickAccessBar")
 	_buff_bar = _find("BuffBar")
 	_party_frames = _find("PartyFrames")
+	_party_rows = []
+	_party_rows_known = false
 	_combat_log = _find("CombatLog")
 	_target_frame = _find("TargetFrame")
 	_boss_health_bar = _find("BossHealthBar")
@@ -1406,7 +1414,8 @@ func _on_debuff_removed(debuff) -> void:
 ## a real party never drew a card and the combat log never docked. PartyService
 ## owns membership; EntityService owns each member's live body. This binds the
 ## party signals and rebuilds the rows on them, plus a 2 Hz refresh for the
-## numbers that change without a signal (health, mana, distance).
+## numbers that change without a signal (health, mana, distance). An unchanged
+## row list is not pushed again: update_party only runs on a real change.
 const PARTY_REFRESH_SEC: float = 0.5
 
 func _bind_party_signals() -> void:
@@ -1501,6 +1510,10 @@ func _refresh_party_frames() -> void:
 			for member_id in members:
 				var mid := str(member_id)
 				rows.append(_party_member_row(mid, by_id.get(mid, {}), party, me))
+	if _party_rows_known and rows == _party_rows:
+		return
+	_party_rows = rows.duplicate(true)
+	_party_rows_known = true
 	_party_frames.update_party(rows)
 
 

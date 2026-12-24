@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "akkan_rune"
 display_name = "Runesmith"
 description = "Akkan rune specialist. Inscribes explosive sigils that detonate on command. Ground-targeted area damage and protective wards for allies."
+icon_path = "res://ui/icons/classes/akkan_rune.png"
 role = 3
 resource_type = 1
 base_stats = {"strength": 8, "agility": 5, "vitality": 8, "intelligence": 12, "wisdom": 10, "endurance": 8}
