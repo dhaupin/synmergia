@@ -63,6 +63,28 @@ batched half carries 39k instances. The mesh count, not the instance count, is
 where the draw calls come from -- which is exactly what R1/R2 (model and body
 dedupe) are for.
 
+### Who owns the bill (attributed, same boot)
+
+The plan's ledger said "props batch (good); actors do not". The receipt says the
+split is **three-way**, and the biggest bucket is neither of those:
+
+| owner | meshes | what it is |
+|---|---|---|
+| scene DRESS (harbor, halls, houses, stalls, planks, bout stones, tents) | ~2,100 | authored parts, each its own `MeshInstance3D` -- `HarborDock` 354, `HullDetail` 192, `VillageHall` 149, `GeneralStore` 124, `ConcordHall` 105, `DeckDetail` 98, `BeaconDetail` 95, three identical houses 87 each |
+| ACTOR BODIES | ~1,000 | every GLB body is 38-57 meshes: `npc_guard_village` 54 x4, `npc_merchant_general` 57, `npc_herbalist` 53 x2, `enemy_thistle_boar` 38 |
+| VEGETATION | 185 batches / 39,340 instances | already batched (`PropLayer`: trees, boulders, details, rocks, tufts, stones, grass) |
+
+So the procedural prop layer is genuinely done -- the meshes are **authored
+structure dress** and **actor bodies**. Two consequences:
+
+- The plan's R3 ("actors do not batch") is right but is only ~1,000 of 5,191.
+- A `StaticMerge` pass over a structure's parts (merge same-material
+  `MeshInstance3D` children into one multi-surface mesh) is the bigger lever,
+  and it cuts real draws because the parts share materials (wood, stone, rope).
+- Repeated structures are the other half: three identical 87-mesh houses draw
+  261 times where 87 MultiMesh batches with 3 instances would draw 87.
+
+
 ## How to take the receipt in each mode
 
 ```bash
@@ -92,7 +114,34 @@ node scripts/agent_play/play.mjs perf
   class cache from BEFORE the merge; one `--headless --import` cleared it and the
   error never came back. AGENTS.md says this; the receipt is where it bit.
 
+## Also measured this sitting (feeds the next rounds)
+
+- **R1 is effectively landed.** `ModelStreamLaw`/`ModelStreamService` route every
+  actor GLB (no direct `.glb` load exists outside the law and one tool script),
+  `AudioStreamLaw` streams the WAVs, and the web presets exclude terrain, audio
+  and the three actor model families. The remaining R1 leg is the **wasm trim**,
+  which needs export templates and a custom template build -- not a sitting.
+- **R2's dead set is three services, not a large win.** Scanning all 112
+  autoloads for references outside their own file (tests excluded) leaves
+  `SecurityMonitor`, `ScreenshotService` and `UIManager`. `ScreenshotService` is
+  used by the playthrough harness by name, so it is not dead; the other two need
+  a decision (a passive listener is live without callers). Deleting three Nodes
+  is not the "biggest architecture win" the plan hoped for -- the LAZY
+  conversion is where the work is, and it is a large refactor.
+
 ## Next
 
-R1/R2 per the plan: the 5,191-mesh body bill. Nothing else in the table is as
-lopsided, and the batched families prove the shape that fixes it.
+The receipt names the fork, and it is not the one the plan assumed:
+
+1. **Structure dress merge** (~2,100 meshes, the biggest bucket): one
+   `StaticMerge` pass that collapses a structure's same-material parts into a
+   single multi-surface mesh. Gate: R0 draw bill on the same boot, plus a
+   structural check that every merged part's AABB is preserved.
+2. **Repeated structures** (3 x 87-mesh houses): one MultiMesh per model per
+   cluster. Gate: same.
+3. **Actor bodies** (~1,000): R3 as written (#196 `_lod1`/`_lod2` + distance
+   pick). Smaller, and it needs decimated assets.
+
+Start with 1: it is the largest, it needs no new assets, and its correctness is
+checkable without pixels.
+

@@ -34,9 +34,16 @@ Task key: `T082-SYN-HMRTD`
    185 MultiMesh (39,340 instances) + 510 unique materials** over 9,703 nodes,
    **415 MB** static / 37,231 objects. Headless draw_calls/primitives/VRAM are
    0 by design (dummy renderer) -- `play perf` is that lane.
-3. **THE NEXT ROUND IS NAMED BY THE TABLE.** 5,191 individual meshes against
-   185 batches carrying 39k instances: the actor/body bill is the draw-call
-   source, which is R1/R2 (model + body dedupe, issue #196's shape).
+3. **THE NEXT ROUND IS NAMED BY THE TABLE -- and it is not the one the plan
+   assumed.** Attributed on the same boot: scene DRESS ~2,100 meshes
+   (`HarborDock` 354, `HullDetail` 192, `VillageHall` 149, `GeneralStore` 124,
+   three identical 87-mesh houses), ACTOR BODIES ~1,000 (every GLB body is
+   38-57 meshes), VEGETATION 185 batches / 39,340 instances (already done by
+   `PropLayer`). The procedural prop layer is finished; the meshes are authored
+   structure dress. Next = a `StaticMerge` pass over a structure's same-material
+   parts, then MultiMesh for repeated structures, then R3's actor LOD.
+   R1 is effectively landed (models + audio stream; only the wasm trim is left,
+   and it needs export templates). R2's dead set is 3 autoloads, not a big win.
 4. **TWO TRAPS PAID FOR.** `MultiMeshInstance3D` has no `.mesh` (it is a
    GeometryInstance3D; the mesh belongs to the MultiMesh) -- reading it aborts
    the count. And a merged tree with a pre-merge `.godot` class cache reported
