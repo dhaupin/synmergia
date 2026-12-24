@@ -19,6 +19,8 @@
 ## build_*), no autoload, no class_name.
 extends RefCounted
 
+const DressMerge = preload("res://core/world/dress_merge.gd")
+
 const PropCollider = preload("res://entities/prop_collider.gd")
 const BodyFinish = preload("res://core/world/body_finish.gd")
 
@@ -165,6 +167,8 @@ static func build_pier_beacon(parent: Node3D, planet_radius: float, surface_lift
 	PropCollider.attach(node)
 	# Round-10 dress is added AFTER attach so the collider AABB stays the authored one.
 	_beacon_detail(node)
+	# The beacon's dress is ~190 unnamed primitives; fold them per material.
+	DressMerge.merge_under(node.get_node_or_null("BeaconDetail") if node.get_node_or_null("BeaconDetail") != null else node)
 	return node
 
 

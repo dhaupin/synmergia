@@ -27,6 +27,8 @@
 ## builder (static build()), no autoload, no class_name.
 extends RefCounted
 
+const DressMerge = preload("res://core/world/dress_merge.gd")
+
 const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
 const PropCollider = preload("res://entities/prop_collider.gd")
 const BodyFinish = preload("res://core/world/body_finish.gd")
@@ -213,6 +215,9 @@ static func build_vessel(parent: Node3D, vessel_name: String,
 		if pb != null:
 			excl.append(pb.get_rid())
 	vessel.set_meta("colliders", excl)
+	# THE DRESS MERGE runs AFTER the berth colliders: a piece that carries a
+	# StaticBody3D has a child, and the merge never touches a node with children.
+	DressMerge.merge_under(vessel)
 
 	place(vessel, 0.0)
 	return vessel

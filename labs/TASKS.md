@@ -12747,3 +12747,23 @@ instances, 510 materials), so the unbatched dress is a DRAW-CALL family.
    job next.
 
 Report: [`labs/reports/T084-SYN-93ZCQ_PROP_VIEW_CULL.md`](./reports/T084-SYN-93ZCQ_PROP_VIEW_CULL.md).
+
+## 2026-12-24 -- T084-SYN-93ZCQ (R4) -- the static dress fold
+
+Task key: T084-SYN-93ZCQ (same lane as R3)
+
+1. **Attribution** (the plan's pending draw-call breakdown): the 5,189-mesh bill is
+   ~2,700 skinned NPC body parts + ~1,800 dress primitives. Only 51 unskinned
+   meshes share a mesh+material -- 4,110 sit in 4,066 DISTINCT groups -- so a
+   MultiMesh per prop batches nothing and the merge must be GEOMETRY.
+2. **`core/world/dress_merge.gd`**: `merge_under(root)` folds auto-named static
+   leaves per (parent, material) into one ArrayMesh. Named leaves, nodes with
+   children (collider hosts), skinned meshes and culled meshes are never folded;
+   the fold is in place so the dress tree keeps its shape.
+3. **Wired**: atoll dress, pier beacon, vessel (after the berth colliders).
+   `test_harbor_vessel_round10`'s two node-count laws now count dress WEIGHT.
+4. **Receipt**: 5,189 -> 4,595 meshes (-11.4%) at the boot seat; smoke 25/25.
+   Next lever: the skinned NPC body (70 parts per model), which needs an art-side
+   or skinned-merge pass -- measure how many are in the spawn view first.
+
+Report: [`labs/reports/T084-SYN-93ZCQ_DRESS_MERGE.md`](./reports/T084-SYN-93ZCQ_DRESS_MERGE.md).
