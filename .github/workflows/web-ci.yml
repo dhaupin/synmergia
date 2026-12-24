@@ -195,13 +195,25 @@ jobs:
           # The PACK first: it is the only artifact this job builds, and it is
           # the delivery path for content.
           npx --yes wrangler r2 object put synmergia-client/game.pck --file web/game.pck --remote --content-type application/octet-stream
-          # Brotli copy (#336): the pck is application/octet-stream, which
-          # Cloudflare does NOT edge-compress (unlike application/wasm), so
-          # functions/game/game.pck.js serves THIS pre-compressed copy with
-          # Content-Encoding: br on a full GET (~14% smaller, lossless). A Range
-          # request still gets the raw pack. Upload it beside the raw object.
-          node -e "const fs=require('fs'),z=require('zlib');const b=fs.readFileSync('web/game.pck');const o=z.brotliCompressSync(b,{params:{[z.constants.BROTLI_PARAM_QUALITY]:11}});fs.writeFileSync('web/game.pck.br',o);console.log('brotli '+b.length+' -> '+o.length)"
-          npx --yes wrangler r2 object put synmergia-client/game.pck.br --file web/game.pck.br --remote --content-type application/octet-stream
+          # The object must BE the pack we hashed. #336 also uploaded a
+          # pre-compressed `game.pck.br` that the Function served with
+          # `Content-Encoding: br`; the edge normalized Accept-Encoding, so
+          # clients received brotli bytes where the engine expected a GDPC pack
+          # and every visitor got "Cannot open resource pack" while this step
+          # reported success. No `.br` copy is published any more, and the
+          # object is read back and checked instead of assumed.
+          npx --yes wrangler r2 object get synmergia-client/game.pck --remote --file /tmp/pck.verify
+          node -e "
+          const fs=require('fs'),c=require('crypto');
+          const b=fs.readFileSync('/tmp/pck.verify');
+          const want=fs.readFileSync('web/game.pck.hash','utf8').trim();
+          const got=c.createHash('sha256').update(b).digest('hex');
+          if(b.subarray(0,4).toString()!=='GDPC'||got!==want){
+            console.error('::error::R2 game.pck is not the published pack: magic='+b.subarray(0,4).toString('hex')+' sha256='+got+' want='+want);
+            process.exit(1);
+          }
+          console.log('R2 game.pck verified: '+b.length+' bytes, GDPC magic, sha256 matches the published hash');
+          "
           # The WASM is optional here, and unconditionally uploading it was a
           # silent outage: the full wasm export never runs on push (PRD 3.3),
           # so web/game.wasm does not exist in a push tree -- and under

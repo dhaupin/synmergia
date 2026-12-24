@@ -41,13 +41,8 @@ function parseRange(header) {
 	return length > 0 ? { offset, length } : null;
 }
 
-function acceptsBrotli(header) {
-	return /(^|,)\s*br\s*(;|,|$)/i.test(header || "");
-}
-
 // The pack's cache law: a ?v=<sha256> URL is content-addressed (immutable
-// for a year), the plain name gets a day. Shared by the raw and brotli
-// branches so a br build and a raw build never disagree on freshness.
+// for a year), the plain name gets a day.
 function pckCacheControl(requestUrl) {
 	const u = new URL(requestUrl);
 	const bare = new URL(requestUrl);
@@ -64,24 +59,14 @@ export const onRequest = async (ctx) => {
 
 	if (bucket) {
 		const range = parseRange(ctx.request.headers.get("range"));
-		// BROTLI (#336): the pck is application/octet-stream, which Cloudflare
-		// does NOT edge-compress (unlike application/wasm), so it streams raw.
-		// A full GET from a br client gets the pre-compressed game.pck.br. A
-		// Range request stays raw (Range + Content-Encoding is invalid: offsets
-		// are in the decoded space).
-		if (!range && acceptsBrotli(ctx.request.headers.get("accept-encoding"))) {
-			const br = await bucket.get("game.pck.br");
-			if (br) {
-				const bh = new Headers();
-				bh.set("Content-Type", "application/octet-stream");
-				bh.set("Content-Encoding", "br");
-				bh.set("Vary", "Accept-Encoding");
-				bh.set("ETag", br.httpEtag);
-				bh.set("Cache-Control", pckCacheControl(ctx.request.url));
-				if (isNotModified(br)) return new Response(null, { status: 304, headers: bh });
-				return new Response(br.body, { status: 200, headers: bh });
-			}
-		}
+		// NEVER hand out a pre-compressed body with a Content-Encoding header.
+		// #336 served a `game.pck.br` object with `Content-Encoding: br` on a
+		// full GET; the edge normalizes Accept-Encoding upstream, so the branch
+		// fired for clients that cannot decode it, and every visitor received
+		// brotli bytes where the engine expected a GDPC pack ("Cannot open
+		// resource pack"). The raw object is 39.6 MB against 35.9 MB brotli:
+		// a 9% saving is not worth a dead client. `test_pck_serving.mjs` pins
+		// that a `.br` object in the bucket is ignored.
 		// A revalidation whose ETag still matches gets metadata only (no body).
 		const object = await bucket.get("game.pck", r2GetOptions(range, await revalidationPrecondition(bucket, "game.pck", ctx.request)));
 
