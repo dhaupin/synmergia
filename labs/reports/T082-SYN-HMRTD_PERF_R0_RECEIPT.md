@@ -131,17 +131,40 @@ node scripts/agent_play/play.mjs perf
 
 ## Next
 
-The receipt names the fork, and it is not the one the plan assumed:
+The receipt names the fork, and it is not the one the plan assumed.
 
-1. **Structure dress merge** (~2,100 meshes, the biggest bucket): one
-   `StaticMerge` pass that collapses a structure's same-material parts into a
-   single multi-surface mesh. Gate: R0 draw bill on the same boot, plus a
-   structural check that every merged part's AABB is preserved.
-2. **Repeated structures** (3 x 87-mesh houses): one MultiMesh per model per
-   cluster. Gate: same.
-3. **Actor bodies** (~1,000): R3 as written (#196 `_lod1`/`_lod2` + distance
-   pick). Smaller, and it needs decimated assets.
+**Measured material spread (the number that decides the round).** Every dress
+structure is many meshes over few materials, with no skinning and no scripts:
 
-Start with 1: it is the largest, it needs no new assets, and its correctness is
-checkable without pixels.
+```
+HarborDock    meshes=354 materials=12   skinned=0 scripted=0
+VillageHall   meshes=149 materials=16
+GeneralStore  meshes=124 materials=19
+ConcordHall   meshes=144 materials=18
+East/West/SouthHouse  meshes=125 materials=17  (each)
+BeaconDetail  meshes= 99 materials= 8
+ForgeStall    meshes= 79 materials=11
+```
+
+So a per-material merge is a ~10x cut on the dress bill (1,499 meshes -> ~154
+draws on the structures measured). Three candidates, in order of risk:
+
+1. **Distance cull the dress (`visibility_range_end`).** One property write per
+   part, no structural change, so every dress test keeps passing. This is the
+   safest lever, and its gate is the BROWSER receipt (`play perf` draw calls) --
+   the headless structural bill does not move, because culling changes what is
+   drawn, not what exists. Needs an export + a browser run.
+2. **`StaticMerge` per structure** (the 10x above). Bigger, but it DELETES the
+   authored parts, and the dress tests pin them: `test_harbor_vessel_round10`
+   asserts `BeaconDetail` exists, `b_n >= 160` meshes, `BeaconLanternGlass`
+   panes by name, and a per-child `material_override == HL._STONE_LIGHT`. A
+   merge has to be opt-in per structure and those legs re-authored to assert the
+   merged shape -- that is an owner call, not a drive-by edit (the "do not
+   satisfy a law by deleting the thing it guards" rule, read forward).
+3. **MultiMesh for repeated structures** (three identical 125-mesh houses:
+   375 draws -> 125 batches with 3 instances). Same test-shape problem as 2.
+
+Start with 1 if a browser receipt is available; otherwise 2 with the dress legs
+re-authored deliberately.
+
 
