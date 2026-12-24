@@ -18,6 +18,32 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-24a -- Perf R0: the receipt (T082-SYN-HMRTD)
+
+Task key: `T082-SYN-HMRTD`
+
+1. **ONE PERF TABLE.** `core/utils/perf_receipt.gd` (`class_name PerfReceipt`)
+   is now the only place the runtime counters live: `block()` (fps, frame_ms,
+   memory, objects, nodes, draw_calls, primitives, video_mem) and
+   `draw_bill(root)` (nodes / meshes / multimeshes / instances / unique
+   materials). `agent_door._perf_block()` is one line through it; the in-page
+   `window.SynmergiaAgent.perf()` hook and `play.mjs perf` serve the SAME table,
+   so a browser read and a door read can no longer disagree.
+2. **THE BASELINE.** `test_perf_receipt` (new, `[perf]` set) boots the real
+   20 km globe and prints it: boot **7.9 s**, draw bill **5,191 MeshInstance3D +
+   185 MultiMesh (39,340 instances) + 510 unique materials** over 9,703 nodes,
+   **415 MB** static / 37,231 objects. Headless draw_calls/primitives/VRAM are
+   0 by design (dummy renderer) -- `play perf` is that lane.
+3. **THE NEXT ROUND IS NAMED BY THE TABLE.** 5,191 individual meshes against
+   185 batches carrying 39k instances: the actor/body bill is the draw-call
+   source, which is R1/R2 (model + body dedupe, issue #196's shape).
+4. **TWO TRAPS PAID FOR.** `MultiMeshInstance3D` has no `.mesh` (it is a
+   GeometryInstance3D; the mesh belongs to the MultiMesh) -- reading it aborts
+   the count. And a merged tree with a pre-merge `.godot` class cache reported
+   `Nonexistent function 'is_streamed' in base 'GDScript'` from
+   `player_body_model.gd`: one `--import` cleared it, the model path was fine.
+   Report: `labs/reports/T082-SYN-HMRTD_PERF_R0_RECEIPT.md`.
+
 ## 2026-12-22j -- web terrain tiles fetch, HUD interact prompt, live frames, LOW-tier meadow drift (T073-SYN-3E35F)
 
 1. **WEB TERRAIN TILES FIXED.** The live web ground drew as a pale flat

@@ -33,6 +33,7 @@ var _agent_revision_cb = null
 var _agent_submit_cb = null
 var _agent_poll_cb = null
 var _agent_drop_cb = null
+var _agent_perf_cb = null
 
 func _ready() -> void:
 	# Agent-only hook (prd-accessibility.md sec 8, F13 disposition):
@@ -72,6 +73,7 @@ func _install_agent_hooks() -> void:
 	_agent_submit_cb = JavaScriptBridge.create_callback(_js_agent_submit)
 	_agent_poll_cb = JavaScriptBridge.create_callback(_js_agent_poll)
 	_agent_drop_cb = JavaScriptBridge.create_callback(_js_agent_drop)
+	_agent_perf_cb = JavaScriptBridge.create_callback(_js_agent_perf)
 	win.__synAgentObserve = _agent_observe_cb
 	win.__synAgentAct = _agent_act_cb
 	win.__synAgentEvents = _agent_events_cb
@@ -80,6 +82,7 @@ func _install_agent_hooks() -> void:
 	win.__synAgentSubmit = _agent_submit_cb
 	win.__synAgentPoll = _agent_poll_cb
 	win.__synAgentDrop = _agent_drop_cb
+	win.__synAgentPerf = _agent_perf_cb
 	JavaScriptBridge.eval(
 		"window.__synAgentClear = function () { window.__synAgentResult = undefined; };" +
 		"window.SynmergiaAgent = {" +
@@ -112,6 +115,10 @@ func _install_agent_hooks() -> void:
 		"  see: function (opts) {" +
 		"    window.__synAgentClear();" +
 		"    window.__synAgentSee(JSON.stringify(opts || {}));" +
+		"    return window.__synAgentResult; }," +
+		"  perf: function () {" +
+		"    window.__synAgentClear();" +
+		"    window.__synAgentPerf();" +
 		"    return window.__synAgentResult; }," +
 		"};", true)
 
@@ -233,6 +240,13 @@ func _js_agent_revision(_args: Array) -> void:
 		_publish_agent_result('{"rev":0}')
 		return
 	_publish_agent_result('{"rev":%d}' % d.revision())
+
+## The receipt, in-page: the page's renderer is REAL (WebGL2), so this is where
+## draw_calls / primitives / video_mem are meaningful -- a headless host runs the
+## dummy driver and reports 0 for all three. Same table as the HTTP door's
+## /health (`PerfReceipt.block`), never a second copy.
+func _js_agent_perf(_args: Array) -> void:
+	_publish_agent_result(JSON.stringify(PerfReceipt.block()))
 
 ## The eyes, in-page: the descriptor carries the PNG as base64 (a virtual
 ## file cannot be fetched back), so the page has pixels without a door.

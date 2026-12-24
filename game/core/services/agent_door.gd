@@ -482,14 +482,4 @@ func _parse_query(qs: String) -> Dictionary:
 
 
 func _perf_block() -> Dictionary:
-	var fps: float = Performance.get_monitor(Performance.TIME_FPS)
-	return {
-		"fps": int(fps),
-		"frame_ms": snapped(1000.0 / fps, 0.01) if fps > 0.0 else 0.0,
-		"memory_mb": snapped(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, 0.01),
-		"objects": int(Performance.get_monitor(Performance.OBJECT_COUNT)),
-		"nodes": int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)),
-		"draw_calls": int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
-		"primitives": int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
-		"video_mem_mb": snapped(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, 0.01),
-	}
+	return PerfReceipt.block()

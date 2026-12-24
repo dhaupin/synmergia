@@ -183,6 +183,43 @@ async function observe() {
 	return asObj(await page.evaluate(() => window.SynmergiaAgent.observe()));
 }
 
+// The perf receipt, in-page. The page's renderer is real (WebGL2), so this is
+// where draw_calls / primitives / video_mem mean something -- a headless host
+// runs the dummy driver and honestly answers 0 for all three. The engine block
+// is the SAME table the HTTP door serves (PerfReceipt.block); the page block is
+// the browser's own half (rAF frame rate + JS heap), which the engine cannot see.
+async function perf(seconds = 3) {
+    const engine = asObj(await page.evaluate(() => {
+        const hooks = window.SynmergiaAgent;
+        if (!hooks || typeof hooks.perf !== 'function') return JSON.stringify({ ok: false, reason: 'the page carries no perf hook' });
+        return hooks.perf();
+    }));
+    const counted = await page.evaluate((ms) => new Promise((resolve) => {
+        let frames = 0;
+        const start = performance.now();
+        const tick = () => {
+            frames += 1;
+            if (performance.now() - start < ms) requestAnimationFrame(tick);
+            else resolve({ frames, ms: performance.now() - start });
+        };
+        requestAnimationFrame(tick);
+    }), Math.max(1, Math.min(60, Number(seconds) || 3)) * 1000);
+    const heap = await page.evaluate(() => (performance.memory
+        ? { used_mb: +(performance.memory.usedJSHeapSize / 1048576).toFixed(1),
+            limit_mb: +(performance.memory.jsHeapSizeLimit / 1048576).toFixed(1) }
+        : null));
+    return {
+        ok: engine.ok !== false,
+        engine,
+        page: {
+            frames: counted.frames,
+            seconds: +(counted.ms / 1000).toFixed(2),
+            fps: +(counted.frames / (counted.ms / 1000)).toFixed(2),
+            heap,
+        },
+    };
+}
+
 async function act(id, args) {
 	return asObj(await page.evaluate(([i, a]) => window.SynmergiaAgent.act(i, a), [id, args || {}]));
 }
@@ -442,6 +479,9 @@ async function command(cmd) {
 			: (cmd.fraction !== undefined ? { fraction: Number(cmd.fraction) } : { notches: Number(cmd.notches) || 3 });
 		const res = await act(id, { verb: 'scroll', value });
 		return { ...res, label, id };
+	}
+	if (t === 'perf') {
+		return await perf(cmd.seconds);
 	}
 	if (t === 'fps') {
 		// How many frames did the PAGE draw? A client that answers observe()

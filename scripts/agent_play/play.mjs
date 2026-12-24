@@ -16,6 +16,9 @@
 //                                                context menu, placed at the
 //                                                canvas centre)
 //   play fps [--seconds N]                        frames the PAGE drew, per second
+//   play perf [--seconds N]                       the perf receipt: engine draw
+//                                                calls / primitives / VRAM / heap
+//                                                plus the page's rAF rate
 //   play move forward|back|left|right            hold a movement input
 //   play halt | play move halt|stop|stand|wait    release it (ONE halt law)
 //   play turn <deg>                              turn the view by N degrees
@@ -88,7 +91,7 @@ const DIR_WORDS = {
 	right: 'right', strafe_right: 'right',
 };
 const COMMANDS = ['start', 'look', 'observe', 'read', 'status', 'events', 'wait', 'act',
-	'click', 'scroll', 'fps', 'move', 'halt', 'turn', 'goto', 'approach', 'shot', 'quit', 'stop', 'help'];
+	'click', 'scroll', 'fps', 'perf', 'move', 'halt', 'turn', 'goto', 'approach', 'shot', 'quit', 'stop', 'help'];
 
 // The stopping words first: that is the command a caller gets wrong.
 const MOVE_HELP = HALT_WORDS.concat(Object.keys(DIR_WORDS)).join(', ');
@@ -121,6 +124,10 @@ function planFor(name, pos) {
 		} };
 	}
 	if (name === 'fps') return { payload: { cmd: 'fps', seconds: parseInt(flag('seconds', '5'), 10) } };
+	// The receipt: the engine's own table (draw calls, primitives, VRAM, heap)
+	// plus the page's rAF rate. A headless run answers 0 for the GPU fields --
+	// this is the lane that can see them.
+	if (name === 'perf') return { payload: { cmd: 'perf', seconds: parseInt(flag('seconds', '3'), 10) } };
 	if (name === 'shot') return { payload: { cmd: 'shot', out: flag('out', null), label: flag('label', null) } };
 	// The session verbs. `stop` (no `move`) has quit the session since before
 	// the halt words existed, so it keeps that meaning; `move stop` is movement.
@@ -336,6 +343,15 @@ function printLook(s) {
 	if (shown === 'click' && res.ok && !JSON_OUT) { console.log(`yes: clicked ${res.x},${res.y} (${res.label || res.id})`); return; }
 	if (shown === 'scroll' && res.ok && !JSON_OUT) {
 		console.log(`yes: scrolled to ${res.scroll_vertical} of ${res.max}${res.at_end ? ' (at the end)' : ''} (moved ${res.moved})`);
+		return;
+	}
+	if (shown === 'perf' && !JSON_OUT) {
+		if (res.ok === false) { print(res); return; }
+		const e = res.engine || {};
+		const p = res.page || {};
+		console.log(`engine: ${e.fps} fps (${e.frame_ms} ms), ${e.draw_calls} draw calls, ${e.primitives} primitives`);
+		console.log(`gpu:    ${e.video_mem_mb} MB VRAM, ${e.memory_mb} MB static, ${e.nodes} nodes / ${e.objects} objects`);
+		console.log(`page:   ${p.fps} rAF fps over ${p.seconds}s${p.heap ? `, ${p.heap.used_mb} MB JS heap (limit ${p.heap.limit_mb} MB)` : ''}`);
 		return;
 	}
 	if (shown === 'move' && res.ok && !JSON_OUT) { console.log('yes: holding ' + res.dir); return; }
