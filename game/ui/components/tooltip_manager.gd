@@ -390,7 +390,9 @@ func _on_attach_hover_out(control: Control) -> void:
 func _on_attach_input(event: InputEvent, control: Control) -> void:
 	if PointerLaw.is_ghost(event):
 		return
-	var timer := control.get_meta(META_TIMER, null) as Timer
+	if not control.has_meta(META_TIMER):
+		return
+	var timer := control.get_meta(META_TIMER) as Timer
 	if timer == null:
 		return
 	if event is InputEventScreenTouch:

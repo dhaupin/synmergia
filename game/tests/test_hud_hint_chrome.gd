@@ -366,10 +366,23 @@ func _leg_debug_chrome_off() -> void:
 	_check(not (dbg as CanvasLayer).visible,
 		"the debug overlay starts HIDDEN, so a shipped frame carries no dev readout")
 	_check(not bool(dbg.call("is_open")), "the one switch says the overlay is off")
-	(dbg as CanvasLayer).visible = true
-	_check(bool(dbg.call("is_open")), "the same switch reports the overlay on")
-	(dbg as CanvasLayer).visible = false
-	_check(not bool(dbg.call("is_open")), "and off again")
+	# F11 belongs to Report Player. A raw F11 listener here drew the debug
+	# stats line over every report; the developer switch is backtick.
+	var f11 := InputEventKey.new()
+	f11.keycode = KEY_F11
+	f11.pressed = true
+	dbg.call("_input", f11)
+	_check(not bool(dbg.call("is_open")), "F11 does not toggle the debug overlay")
+	var backtick := InputEventKey.new()
+	backtick.keycode = KEY_QUOTELEFT
+	backtick.pressed = true
+	dbg.call("_input", backtick)
+	_check(bool(dbg.call("is_open")), "backtick toggles the debug overlay on")
+	dbg.call("_input", backtick)
+	_check(not bool(dbg.call("is_open")), "backtick toggles it off again")
+	var dbg_src := FileAccess.get_file_as_string(DEBUG_SCRIPT_PATH)
+	_check(not dbg_src.contains("KEY_F11"), "debug_overlay.gd keeps no F11 listener")
+	_check(dbg_src.contains("KEY_QUOTELEFT"), "debug_overlay.gd binds the developer switch to backtick")
 	# The world's label reads THIS node; a second flag would be a second door.
 	var src := FileAccess.get_file_as_string("res://scenes/worlds/globe_world.gd")
 	_check(src.contains("/root/DebugOverlay"),

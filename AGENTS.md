@@ -75,6 +75,29 @@ Facts from that log that still shape every round:
   rest of the panel was unreachable by keyboard. `test_panel_tab_ring` walks
   the ring both ways, across the wrap, past a hidden stop and from outside.
 
+- **A stored number reads back as a FLOAT, so `x is int` is a dead reader.**
+  The KV envelope is JSON, and JSON types every number as a float: `42` written
+  by `DictStore.set_value` comes back `42.0`. `CoordinatorService._load_state`
+  asked `if hlc_data is int:` and never matched, so the HLC logical clock
+  restarted at 0 on every boot -- a silent no-op that reads as working code.
+  Read a counter with `int(x)`; `test_dict_store_load_all` leg
+  `an_int_reads_back_as_a_float` pins the law for both write doors.
+- **A wire is two calls: `load_prefix` to read a prefix, `save_batch` to write a
+  bag.** `load_prefix` is the key list plus ONE batched read; `save_batch`
+  encodes every value exactly as `set_value` does and issues ONE `set_many`.
+  `set_batch` is NOT the write door -- it only stores non-empty Dictionaries and
+  ERASES anything else, which is the negative control in the same test. A
+  multi-key save loop is the defect: `CoordinatorService._persist_state` wrote
+  five keys per event (3.92 ms) and now writes one frame (0.99 ms).
+- **A Rust lane takes Python's BYTES; it does not re-implement CPython's
+  `json.dumps`.** mycelium's WAL row assembler moved to Rust for the framing
+  (key prefixes, the float32 copy, the header and CRC32) and left the payload
+  JSON in Python: one `json.dumps` of the whole batch, then a structural scan in
+  Rust cuts the array back into per-row slices, so the bytes are identical by
+  construction. Re-deriving `ensure_ascii` escaping and float repr in Rust is a
+  second copy of a contract that can only drift. The same shape applies here:
+  a native lane may own assembly, never a second serializer.
+
 ## How an agent plays, in every mode (READ BEFORE SAYING "NOTHING WAS SEEN")
 
 The door (`core/services/agent_door.gd`) is the same wire in every mode:
@@ -1185,7 +1208,7 @@ exist.
 | `AdminCommands` | Admin command dispatcher |
 | **Infrastructure** | |
 | `QoSService` | Latency and rate limiting (also has `class_name`; no `.new()`) |
-| `IDRegistry` | Stable ID generation for content |
+| `IDRegistry` | Stable ID generation for content -- RESERVED (`res://core/utils/id_registry.gd`, NOT autoloaded: 0 callers; load by path) |
 | `PlayerLockService` | Per-player mutex to prevent race conditions |
 | `CooldownService` | Cooldown tracking |
 | `SlotService` | Data-driven item slots, no legacy fallbacks |
@@ -1193,7 +1216,7 @@ exist.
 | `RegisterTypes` | Type registry initialization (autoload before all services) |
 | `DebugOverlay` | Debug HUD (autoload; F-key toggled) |
 | `ScreenshotService` | Screenshot capture and storage |
-| `WebhookManager` | Outbound webhook dispatch |
+| `WebhookManager` | Outbound webhook dispatch -- RESERVED module (`class_name WebhookManager`, NOT autoloaded: 0 callers; load by class if a webhook lane lands) |
 | `AntiCheatService` | Server-side anti-cheat detection |
 
 > **Naming caveat:** `EventBus` may appear in comments or older
@@ -2151,6 +2174,130 @@ never be allowed to pile up:
   a 1.8 MB board costs 1.8 MB of conversation per edit; 129 such edits
   put 52.5 MB into one thread. Append with a heredoc (`cat >>`) and keep
   `labs/TASKS.md` small -- the bulk belongs in `TASKS_ARCHIVE.md`.
+
+### The 5.7 s boot is a DEV-MODE filesystem scan, not autoloads (learned 2026-12-21)
+
+Measured with `Time.get_ticks_msec()` probes: the main loop initializes at
+**~5.3 s** and autoload #1 (`AdapterRegistry._ready`) fires at **~5.53 s**, so
+the whole cost is BEFORE any of our code. An empty project boots in **167 ms**;
+this one takes **5294 ms** to the main loop, so ~5.1 s is the project's own
+engine-side filesystem/import scan (394 `.import` assets, 1298 `.tres`,
+1375 `.gd`; a warm `--import` is 8.7 s).
+
+- It is a DEV-MODE artifact. An EXPORT packs `res://` into a `.pck` with an
+  in-memory index, so the shipped client does not do the slow directory scan.
+- **Lazy-loading autoload preloads does NOT reduce it.** Making `SpawnService`'s
+  five non-type preloads lazy (`EnemyScript`/`EnemyAIScript`/`ContentPacks`/
+  `ZoneSpawner`/`ZonePins`) changed boot by **0 ms** -- the scan happens before
+  autoloads. Do not spend a round on that; it is measured dead.
+- Autoload script parsing is only ~260 ms (#1 at 5.53 s -> #113 at 5.79 s);
+  `DataService.load_all_data` is 227 ms. The steady-state tick is 0-1 ms at 8
+  bodies / 60 fps. None of these is the boot.
+- The asset footprint is all USED: terrain textures load by convention
+  (`globe_clipmap.gd` `"res://data/textures/terrain/%s.png" % slot`), music by
+  `AudioService`, models via `ModelData`. `data/art/screenshots/` is
+  `.gdignore`d and `game/captures/` is gitignored, so neither is in the bill or
+  the scan. The web-bill lever is texture COMPRESSION, not deletion.
+
+
+### Terrain textures: 512 is a TESTED contract, and `.import` is untracked (learned 2026-12-21)
+
+- The terrain skins (7 albedo + 7 normal + detail_n) are 512x512 and
+  `test_terrain_splat_skin.gd` ASSERTS `get_size() == Vector2(512, 512)`. They
+  are 15 of the ~5.9 MB committed texture footprint (inside a ~25.5 MB pck),
+  all imported `compress/mode=0` (LOSSLESS = uncompressed RGBA in VRAM) with
+  `mipmaps/generate=false` -- mips are minted at runtime in
+  `globe_clipmap._bind_skin_array`, so the pck deliberately stores no mips.
+- The shader tiles them at `u_tile_meters = 6.0` (~85 px/m at ground), which is
+  generously oversampled, BUT downscaling to 256 drops the tested 512 contract:
+  it is a DESIGN change (update the test + accept a softer close-up), not a
+  free win. Do not "just downscale" -- the test fails 14 legs, and that is right.
+- **The real bill/VRAM lever is VRAM compression, and it is BLOCKED by
+  `.gitignore`.** `*.import` is untracked ("keep the public repo clean; Godot
+  rebuilds on first import"), so any `compress/mode` lives only on the machine
+  that set it. The web preset is `vram_texture_compression/for_desktop=true,
+  for_mobile=false`, so a committed `.import` with `compress/mode=2` would cut
+  the terrain pck ~30% AND VRAM ~65% on desktop web (still 512; lossy BC).
+  Making it durable means TRACKING `.import` -- a deliberate policy call, not a
+  drive-by edit.
+- Net: boot AND textures are already deliberate/optimal. The real frame-rate
+  lever is the render path (draw calls, grass band, shader cost), which needs a
+  real-GPU / web measurement, not headless.
+
+
+### The web-vs-native quality switch is the EXPORT PRESET, not code (learned 2026-12-21)
+
+The browser ships a corner-cut texture set; a native release can re-enable full
+GPU polish. That switch already exists and is per-export-preset:
+
+- **Texture quality** = `vram_texture_compression/for_desktop` under a preset's
+  options (`game/export_presets.cfg`, TRACKED). `true` re-imports 3D textures as
+  VRAM-compressed AT EXPORT (lossy BC; ~-30% pck, ~-65% VRAM on the terrain set)
+  = the browser cut. A native preset leaves it off so textures keep their
+  `.import` mode (Lossless) = full-quality polish. The per-texture `*.import` is
+  untracked on purpose, so THIS preset split is the one durable place the trade
+  lives. Current: Web + Web Default `true`; Linux `false`/absent (polish).
+- **Runtime quality** = `QualityTier.auto_select(width, height, is_mobile)`
+  (canvas pixels + the OS mobile hint). It is NOT web-specific -- a big native
+  window already lands on HIGH, a small one on MEDIUM/LOW; grass density, detail
+  relief and shader tier read `QualityTier.mult(family)`.
+- **The gate:** `test_export_texture_quality.gd` (in `[smoke]`) parses
+  `export_presets.cfg` and fails if a Web preset stops forcing compression, or a
+  native preset starts forcing it -- so a release edit cannot silently ship a
+  compressed native build (or an uncompressed web one). Negative control proven.
+- To change a release: flip `vram_texture_compression/for_desktop` on that preset
+  (one line). A NEW native preset must omit it (or set false).
+
+
+### Terrain tiles stream from R2 on web, load locally on native (#342) (learned 2026-12-21)
+
+- The 14 terrain skins are the web pck's largest content. The WEB presets
+  EXCLUDE `data/textures/terrain/*` from the pck; the client fetches each tile
+  from the Function (`/game/terrain?tile=<slot>[_n]` -> `functions/game/terrain.js`
+  -> R2 -> the bundled `dist/game/terrain/` fallback the vite copy fills). Native
+  presets keep the tiles and `_bind_skin_array` loads them from res:// as before.
+- The split is in `globe_clipmap.gd`: `_bind_skin_array`/`_bind_skin_texture`
+  branch on `OS.has_feature("web")` to an async HTTPRequest path. The risky half
+  (PNG decode + `Texture2DArray` build) is the static `decode_terrain_png` /
+  `build_skin_array`, driven HEADLESSLY by `test_terrain_tile_stream` against the
+  real served bytes. The material draws the unbound (flat) fallback until the
+  arrays land; a failed fetch keeps it (fail-safe, no boot crash).
+- `test_export_texture_quality` pins the preset split: Web presets exclude
+  terrain + force VRAM compression; native presets do neither.
+- VERIFY WITH PIXELS: the HTTP transport is web-only and cannot be tested
+  headless -- a real browser render (`scripts/agent_play/play.mjs shot`) is the
+  receipt that terrain still draws. Probe presence first:
+  `curl -sI <site>/game/terrain?tile=grass`.
+
+
+### The parse gate fails on ERR_PARSE_ERROR (43) only, never "any non-OK" (#338) (learned 2026-12-21)
+
+`test_parse_check` loads every declared autoload's script first (`_load_autoloads`,
+in project.godot order) and then fails a file ONLY when `script.reload() ==
+ERR_PARSE_ERROR` (43). Other non-OK codes -- notably 36, a bare autoload
+identifier absent in `--script` mode -- are TOLERATED on purpose: ~133 clean
+files answer 36, so "fail on any non-OK" would false-red a perf micro-cache that
+merely names an autoload (the exact #338 trap). `test_parse_gate_contract` pins
+the split with user:// scratch files (a bare ref reloads 36, a duplicate member
+43), so a revert to "any non-OK" fails the gate suite at once.
+
+
+### Cloudflare edge-compresses application/wasm but NOT application/octet-stream (learned 2026-12-21)
+
+The wasm streams `content-encoding: br` from the edge for free -- probe:
+`curl -sI -H 'Accept-Encoding: br' https://synmergia.pages.dev/game/game.wasm`
+answers `200`, `content-encoding: br`, a WEAK ETag (CF rewrote it). The PCK is
+`application/octet-stream`, which the edge does NOT compress (strong ETag, no
+content-encoding), so it is the REAL uncompressed download; #336's "38.8 MB
+wasm" is R2/raw size, not the wire. `game.pck.js` now serves a pre-compressed
+`game.pck.br` (`Content-Encoding: br`) on a full GET with `Vary: Accept-Encoding`
+(a Range request stays RAW -- Range + Content-Encoding is invalid, the offsets
+are in the decoded space), and `web-ci.yml` brotli-compresses + uploads
+`game.pck.br` beside the raw pack. `test_pck_brotli.mjs` pins all four legs
+(br full GET, Range->raw, no .br->raw, no-br client->raw). Any future
+octet-stream asset needs its own br; application/wasm / javascript / text is
+already free at the edge.
+
 
 ### No Git LFS — and why (read before adding `.gitattributes`)
 

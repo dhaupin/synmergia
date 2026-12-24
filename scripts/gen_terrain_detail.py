@@ -144,11 +144,11 @@ def main():
         import tempfile
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td) / path.name
-            write_png(tmp, SIZE, SIZE, normal)
+            write_png(tmp, SIZE, SIZE, normal, adaptive=True)
             same = path.exists() and path.read_bytes() == tmp.read_bytes()
         print("terrain detail: %s" % ("ok" if same else "DIFF data/textures/terrain/detail_n.png"))
         sys.exit(0 if same else 1)
-    write_png(path, SIZE, SIZE, normal)
+    write_png(path, SIZE, SIZE, normal, adaptive=True)
     print(f"wrote {path.relative_to(GAME)}")
 
 

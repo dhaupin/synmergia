@@ -14,6 +14,11 @@
 ## with terrain off) keep their paint: the binder never invents a
 ## depletion the service does not declare.
 ##
+## A grove's parts are MultiMesh batches (one per plant_k for strands/spires,
+## one-instance batches for stumps), so the walk reads GeometryInstance3D:
+## MeshInstance3D and MultiMeshInstance3D both expose `visible` and the
+## `plant_k` meta.
+##
 ## The retired streamer may RE-apply a face (re-derive after a revisit). That
 ## can re-register nodes and rebuild the grove; the refresh is
 ## idempotent (it only reads the service's current book), and binding
@@ -84,7 +89,7 @@ static func refresh(root: Node) -> void:
 		for k in range(ids.size()):
 			gone[k] = bool(svc.call("is_depleted", str(ids[k])))
 		for child in grove.get_children():
-			var mesh := child as MeshInstance3D
+			var mesh := child as GeometryInstance3D
 			if mesh == null or not mesh.has_meta("plant_k"):
 				continue
 			var k: int = int(mesh.get_meta("plant_k"))

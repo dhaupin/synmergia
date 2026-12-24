@@ -194,10 +194,9 @@ func embargoed_items() -> Array:
 				if not items.has(str(item_id)):
 					items.append(str(item_id))
 	var store := DictStore.new()
-	for key in store.all_keys():
-		if not str(key).begins_with(EMBARGO_KV):
-			continue
-		var row = store.get_kv(str(key), null)
+	var loaded: Dictionary = store.load_prefix(EMBARGO_KV)
+	for key in loaded:
+		var row = loaded[key]
 		if row is Dictionary:
 			var item_id := str(row.get("item_id", ""))
 			if not item_id.is_empty() and not items.has(item_id):

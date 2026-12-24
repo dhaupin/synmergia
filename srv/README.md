@@ -26,11 +26,18 @@ docker compose exec synmergia curl -f http://127.0.0.1:8090/health
 | redis-bridge | 8081 | in-memory | Cache, sessions, rate-limit state | [redis-bridge/README.md](./redis-bridge/README.md) |
 | webhook-bridge | 8083 | in-memory | Payment-processor webhook queue | [webhook-bridge/README.md](./webhook-bridge/README.md) |
 | Julia orchestrator | 8090 | stdlib Julia | Multi-iso spatial index | [julia-bridge/README.md](./julia-bridge/README.md) |
+| mycelium | 8767 | MYCS3 snapshot | Vector store `/srv` runtime (Rust) | [mycelium/README.md](./mycelium/README.md) |
+| Rust orchestrator | 8091 | stdlib Rust | Multi-iso spatial index peer (same wire as Julia) | [rust-bridge/README.md](./rust-bridge/README.md) |
 
 The bridges are stdlib-only by default. `psycopg2-binary` and `redis-py` are
 imported lazily only when the matching backend is selected. The container
 entrypoint starts `server_lite.jl` for Julia, so the base image needs no
 registered Julia packages.
+
+The mycelium sidecar is the vector store's Rust `/srv` runtime (`srv/rust` in
+the mycelium repo). It is opt-in and external to the container image: build it
+beside this checkout and point `MYCELIUM_SRV_DATA` at a snapshot directory.
+`srv/mycelium/` holds the consumer client, parity test, and benchmark.
 
 The sidecar ports are internal to the `synmergia` container network and are
 not published. Nginx (also inside that container) proxies the public routes;
@@ -44,6 +51,7 @@ only) noVNC.
   `redis`; select the real backends with `PG_BACKEND=postgres` and
   `REDIS_BACKEND=redis`.
 - **Julia** — `MULTI_ISO_URL=http://127.0.0.1:8090` is the engine default.
+- **Rust** — `srv/rust-bridge/` is a wire-identical peer of the Julia orchestrator; `MULTI_ISO_URL=http://127.0.0.1:8091` selects it.
 
 The storage and adapter contracts live in
 [labs/prd-db.md](../labs/prd-db.md); the server runbook is
@@ -58,8 +66,10 @@ The storage and adapter contracts live in
 - Unit tests:
   - `python3 srv/pg-bridge/test_pg_bridge.py`
   - `python3 srv/redis-bridge/test_redis_bridge.py`
+  - `python3 srv/mycelium/test_mycelium_consumer.py` (needs a mycelium checkout)
   - `python3 srv/webhook-bridge/test_webhook_bridge.py`
   - `python3 srv/test_noaa_kp_sidecar.py`
+  - `python3 srv/test_rust_bridge.py` (skips without `cargo`; boots the Rust orchestrator on a free port)
   - `python3 srv/test_nginx_conf.py` (needs a host `nginx`; skips without one)
   - `sh srv/backup/test_backup.sh`
 

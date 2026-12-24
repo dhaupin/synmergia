@@ -2,7 +2,7 @@ name: Web PCK & Validation CI
 
 on:
   push:
-    branches: [staging, main]
+    branches: [staging, main, cairn]
     paths:
       - 'game/**'
       - 'scripts/check_web_shell.py'
@@ -14,7 +14,7 @@ on:
       - '!web/game.pck.hash'
       - '.github/workflows/web-ci.yml'
   pull_request:
-    branches: [staging, main]
+    branches: [staging, main, cairn]
     paths:
       - 'game/**'
       - 'scripts/check_web_shell.py'
@@ -195,6 +195,13 @@ jobs:
           # The PACK first: it is the only artifact this job builds, and it is
           # the delivery path for content.
           npx --yes wrangler r2 object put synmergia-client/game.pck --file web/game.pck --remote --content-type application/octet-stream
+          # Brotli copy (#336): the pck is application/octet-stream, which
+          # Cloudflare does NOT edge-compress (unlike application/wasm), so
+          # functions/game/game.pck.js serves THIS pre-compressed copy with
+          # Content-Encoding: br on a full GET (~14% smaller, lossless). A Range
+          # request still gets the raw pack. Upload it beside the raw object.
+          node -e "const fs=require('fs'),z=require('zlib');const b=fs.readFileSync('web/game.pck');const o=z.brotliCompressSync(b,{params:{[z.constants.BROTLI_PARAM_QUALITY]:11}});fs.writeFileSync('web/game.pck.br',o);console.log('brotli '+b.length+' -> '+o.length)"
+          npx --yes wrangler r2 object put synmergia-client/game.pck.br --file web/game.pck.br --remote --content-type application/octet-stream
           # The WASM is optional here, and unconditionally uploading it was a
           # silent outage: the full wasm export never runs on push (PRD 3.3),
           # so web/game.wasm does not exist in a push tree -- and under
@@ -219,6 +226,22 @@ jobs:
               fi
             done
           done
+
+          # Audio WAVs: streamed by functions/game/audio.js (#336). Upload
+          # every WAV under game/audio/ (the root one-shots plus ambience and
+          # music), preserving the relative path as the R2 key.
+          while IFS= read -r src; do
+            rel="${src#game/audio/}"
+            npx --yes wrangler r2 object put "synmergia-client/audio/${rel}" --file "$src" --remote --content-type audio/wav
+          done < <(find game/audio -name '*.wav')
+
+          # Actor GLBs: streamed by functions/game/models.js (#336). Upload the
+          # three streamed families (players/enemies/npcs), preserving the
+          # relative path as the R2 key. Gear and markers stay in the pack.
+          while IFS= read -r src; do
+            rel="${src#game/data/models/}"
+            npx --yes wrangler r2 object put "synmergia-client/models/${rel}" --file "$src" --remote --content-type model/gltf-binary
+          done < <(find game/data/models/players game/data/models/enemies game/data/models/npcs -name '*.glb')
 
       # Publish the pointer. game.pck itself is NOT committed: the commit-back
       # used to add ~9 MB of history on every content push. Only the 65-byte

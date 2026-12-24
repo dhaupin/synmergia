@@ -59,8 +59,8 @@ uniform float u_cliff_mix : hint_range(0.0, 1.0) = 0.65;
 // lattice axes and offset per layer (see the ROT_* constants), and the
 // weight stays near u_macro_mix everywhere (no noisy base/wide switching,
 // which read as mid-distance blotches).
-uniform float u_macro_mix : hint_range(0.0, 0.8) = 0.5;
-uniform float u_macro_scale : hint_range(1.5, 8.0) = 3.7;
+uniform float u_macro_mix : hint_range(0.0, 0.8) = 0.62;
+uniform float u_macro_scale : hint_range(1.5, 8.0) = 4.6;
 // Low-frequency brightness drift (0 = flat): neighbouring patches of the
 // same biome read as different ground instead of one painted sheet.
 uniform float u_macro_tone : hint_range(0.0, 0.5) = 0.18;
@@ -107,9 +107,9 @@ uniform float u_grain : hint_range(0.0, 0.5) = 0.16;
 // Warm/cool near-field patches: sun-bleached yellow-green against deep
 // cool green at the same fine scale.
 uniform float u_warm_patch : hint_range(0.0, 1.0) = 0.5;
-// Skin saturation: the tiles are low-contrast; a small lift makes the
-// grass read as grass rather than as pale lime plaster.
-uniform float u_skin_saturation : hint_range(0.5, 2.0) = 1.12;
+// Skin saturation: pulled below 1.0 for the meadow retune -- the tile and the
+// green biome tint together read as neon lime at full lift.
+uniform float u_skin_saturation : hint_range(0.5, 2.0) = 0.88;
 // The relief fades with distance: a bump derived from a mip-flattened texture
 // is noise once a texel is bigger than a pixel, and the far ring must stay
 // calm and cheap.
@@ -139,14 +139,87 @@ uniform float u_cavity_ao : hint_range(0.0, 0.5) = 0.2;
 // shipped tile scale) makes one valley or ridge read greener/cooler than
 // the next, weighted in with distance so the far horizon is never one flat
 // band. The 82 m macro tone is too fine to carry that far.
-uniform float u_broad_tone : hint_range(0.0, 0.4) = 0.22;
+uniform float u_broad_tone : hint_range(0.0, 0.5) = 0.30;
 // CLIFF ALTITUDE STRATA: stacked ledges keyed to the wall's own HEIGHT axis
 // (the ground-plane fields barely change up a vertical wall) plus dark
 // vertical seep streaks, so steep rock reads as layered stone up its face.
 uniform float u_strata_alt : hint_range(0.0, 1.0) = 0.55;
 // MEADOW HUE LEAN: the dry/lush field shifts GRASS-dominant ground toward
 // deeper green (lush) or straw (dry), beyond the shared patch temperature.
-uniform float u_meadow_lush : hint_range(0.0, 0.5) = 0.16;
+uniform float u_meadow_lush : hint_range(0.0, 0.5) = 0.10;
+// REGIONAL HUE DRIFT (top-10 win 3): a very slow ~400 m field shifts the
+// ground's colour temperature between cool wet green and sun-warmed straw, so
+// one valley or hillside reads different from the next across 50-400 m.
+uniform float u_region_hue : hint_range(0.0, 0.4) = 0.16;
+// WORN TRAILS (top-10 win 3): narrow packed-earth footpaths from the plaza to
+// the gates and out into the hills. TerrainGen authors the segments; the
+// clipmap binds them as planet-relative direction chords plus a half-width in
+// metres, and the shader paints wear per fragment (no geometry, no sampler).
+const int TRAIL_MAX = 16;
+uniform int u_trail_count = 0;
+uniform vec3 u_trail_a[TRAIL_MAX];
+uniform vec3 u_trail_b[TRAIL_MAX];
+uniform float u_trail_half[TRAIL_MAX];
+uniform float u_trail_mix : hint_range(0.0, 1.0) = 1.0;
+// LINEAR-space packed earth: a lifted warm mid-brown (red:green:blue ~
+// 1:0.53:0.27). The noon daylight is strongly green/blue-heavy HDR, so a
+// neutral brown renders olive-grey at noon (measured: tint 0.090,0.046,0.022
+// came out (162,189,151) against (233,246,222) grass). The first cut wrote
+// sRGB-looking numbers (0.52, 0.41, 0.28) into this linear uniform, so the
+// ribbon came out lighter than the grass as a pale patch. The next cut
+// (0.090, 0.012, 0.004, a near-black umber) then read as a black ribbon in a
+// live morning frame ((28,25,27) against (63,86,51) grass). This value lifts
+// every channel so the path reads as packed earth, warm brown, not near-black.
+uniform vec3 u_trail_tint = vec3(0.180, 0.095, 0.048);
+// NIGHT EARTH FLOOR: the deep umber above reads as packed earth in noon HDR,
+// but under the night sky's dim ambient the lit ribbon crushed to pure black in
+// live frames ((0,0,0) against (48,87,79) grass). An unlit earth fill (see
+// EMISSION in the trail block) keeps the ribbon readable after dark. This is
+// the FULL-NIGHT colour: GlobeWorld pushes it scaled by the sky clock each
+// frame (0 through the day, 1 at deep night), so the noon earth is untouched.
+// vec3(0) disables.
+uniform vec3 u_trail_fill = vec3(0.250, 0.180, 0.100);
+uniform vec3 u_trail_origin = vec3(1.0, 0.0, 0.0);
+uniform float u_trail_reach_m = 1100.0;
+uniform float u_planet_radius = 20000.0;
+// AERIAL PERSPECTIVE (top-10 win 4): the far clipmap ring already rides the
+// world's exponential fog; this adds a pale horizon airlight on the distant
+// ground so far ridges fade toward the sky they sit under (tuned to the sky
+// dome's day horizon). 0 disables; the near field (start_m) is untouched.
+uniform float u_haze : hint_range(0.0, 1.0) = 0.55;
+uniform vec3 u_haze_color = vec3(0.46, 0.56, 0.69);
+uniform float u_haze_start_m : hint_range(0.0, 2000.0) = 160.0;
+uniform float u_haze_full_m : hint_range(100.0, 6000.0) = 1800.0;
+// CLOUD SHADOWS (top-10 win 4): soft drifting cloud patches over the
+// mid-ground. Two octaves of the slow value-noise field in the ground plane
+// drift with the wind (TIME); the mask darkens and cools the ground a little
+// (never a hard black spot). 0 disables.
+uniform float u_cloud_shadow : hint_range(0.0, 1.0) = 0.40;
+uniform float u_cloud_scale : hint_range(0.0005, 0.05) = 0.0052;
+uniform float u_cloud_speed : hint_range(0.0, 0.2) = 0.011;
+uniform vec2 u_cloud_wind = vec2(0.86, 0.50);
+uniform vec3 u_cloud_tint = vec3(0.62, 0.68, 0.78);
+// BIOME EDGE BLENDING (top-10 win 5): the six layer weights arrive linearly
+// interpolated between vertices, so band seams are ruled lines. A two-octave
+// field with a ~u_biome_edge_m cell warps each MIXED weight (the w*(1-w) term
+// is zero outside a transition), so a palette change blends over 20-40 m as
+// an organic edge instead of a straight band. 0 disables.
+uniform float u_biome_edge : hint_range(0.0, 1.0) = 0.45;
+uniform float u_biome_edge_m : hint_range(4.0, 120.0) = 30.0;
+// SHORE AND WATER EDGE (top-10 win 8): u_sea_radius is the SEA SURFACE's
+// radial distance from the planet centre (planet radius + draw lift + sea
+// level, metres); <= 0.0 disables the whole shore block (worlds with no sea).
+uniform float u_sea_radius = -1.0;
+uniform float u_shore_mix : hint_range(0.0, 1.0) = 1.0;
+uniform float u_shore_wet_m : hint_range(0.0, 6.0) = 1.8;
+uniform float u_shore_foam_m : hint_range(0.0, 2.0) = 0.45;
+uniform vec3 u_wet_sand_tint = vec3(0.58, 0.55, 0.50);
+uniform vec3 u_shore_tint = vec3(0.10, 0.26, 0.26);
+uniform vec3 u_foam_color = vec3(0.80, 0.86, 0.88);
+// PUDDLES (top-10 win 8): rain-filled shallow dips on flat meadow ground.
+// 0 disables (the clipmap binds the tier value only in worlds with a sea).
+uniform float u_puddle : hint_range(0.0, 1.0) = 0.0;
+uniform vec3 u_puddle_tint = vec3(0.30, 0.40, 0.48);
 
 varying vec3 v_world_pos;
 varying vec3 v_view_pos;
@@ -213,8 +286,12 @@ const mat2 ROT_FIELD = mat2(vec2(0.866, -0.5), vec2(0.5, 0.866));
 // switched whole regions base->wide and read as mid-distance blotches. The
 // sample's alpha is the layer height (0..1) for the height-aware blend.
 vec4 _layer(sampler2DArray tex, float layer, vec2 uv, mat2 rot, vec2 off, float scale_mul, float wphase) {
-	vec4 base = texture(tex, vec3(uv, layer));
 	vec2 wuv = rot * uv / (u_macro_scale * scale_mul) + off;
+	// TILE BEND: a slow field bends the base sample off the straight 6 m
+	// lattice, so neighbouring tiles no longer meet on a grid line and the
+	// repeat reads as one continuous sward. No extra texture fetch.
+	vec2 bend = vec2(_macro_tone(wuv * 1.3 + vec2(4.7, 1.3)), _macro_tone(wuv * 1.3 + vec2(9.2, 6.1))) - 0.5;
+	vec4 base = texture(tex, vec3(uv + bend * 0.14, layer));
 	vec4 wide = texture(tex, vec3(wuv, layer));
 	float wmix = clamp(u_macro_mix * (0.82 + 0.2 * wphase), 0.0, 0.85);
 	return mix(base, wide, wmix);
@@ -267,6 +344,23 @@ void fragment() {
 	// projection below reads `ground` instead of pos.xz, so neither axis is
 	// degenerate at the spawn (the spawn IS the frame's boolean origin).
 	vec2 ground = vec2(dot(ppos, u_frame_east), dot(ppos, u_frame_north));
+	// BIOME EDGE BLENDING (top-10 win 5): the layer weights arrive linearly
+	// interpolated between vertices, so two biomes meet on a ruled seam. A
+	// ~30 m two-octave field warps the seam by nudging each MIXED weight (the
+	// w*(1-w) term is zero outside a transition, so a pure vertex is never
+	// touched), and the weights are renormalized; the palette change then
+	// blends over 20-40 m as an organic edge instead of a straight band.
+	if (u_biome_edge > 0.001) {
+		vec2 edge_p = ROT_FIELD * ground;
+		float edge_a = _macro_tone(edge_p / u_biome_edge_m + vec2(3.3, 8.1));
+		float edge_b = _macro_tone(edge_p / (u_biome_edge_m * 0.37) + vec2(9.1, 2.7));
+		float edge_k = ((edge_a * 0.68 + edge_b * 0.32) - 0.5) * 2.0 * u_biome_edge * 1.35;
+		w = clamp(w + w * (1.0 - w) * edge_k, 0.0, 1.0);
+		w2 = clamp(w2 + w2 * (1.0 - w2) * edge_k, 0.0, 1.0);
+		float edge_sum = max(w.r + w.g + w.b + w.a + w2.x + w2.y, 0.001);
+		w /= edge_sum;
+		w2 /= edge_sum;
+	}
 	// THE TANGENT FRAME: radial up plus the ground plane's east/north
 	// projected onto the horizon (orthonormal, so the wall projections vary
 	// on both axes wherever the face is).
@@ -285,8 +379,11 @@ void fragment() {
 		face_w = -face_w;
 	}
 	// Far hillshade: the far rings' true slope averages only a few degrees,
-	// so lift the tangential normal with distance for lighting only. `slope`
-	// below still measures the real normal for snow breaks and rock walls.
+	// so lift the tangential normal with distance for the ALBEDO hill form
+	// below. The lighting normal stays the TRUE smooth slope normal: a lifted
+	// lighting normal tips past the sun at low light and drops whole facets
+	// to ambient-only (flat dark-teal polygons at a low sun). `slope` below
+	// still measures the real normal for snow breaks and rock walls.
 	float far_mix = smoothstep(u_detail_fade_m * 0.5, u_detail_fade_m * 4.0, length(vpos));
 	float far_lift = mix(1.0, u_far_relief, far_mix);
 	vec3 face_lit = normalize(wup * dot(face_w, wup) + (face_w - wup * dot(face_w, wup)) * far_lift);
@@ -372,6 +469,54 @@ void fragment() {
 	// replaced rgb with its own drift relief), so snowfields stay clean.
 	float cavity = clamp((albedo.a - 0.5) * 2.2, -1.0, 1.0);
 	albedo.rgb *= 1.0 + cavity * u_cavity_ao * (1.0 - snow_cover_w);
+	// WORN TRAILS: a packed-earth footpath along each authored chord. The
+	// distance is measured in the TANGENT PLANE at the spawn hub (relative
+	// vectors, metres via the planet radius): an acos(dot(wdir, tc)) on the
+	// sphere quantizes to ~10 m steps in fp32 near the hub (dot rounds to 1.0
+	// within ~7 m of the chord), so the gate trail painted a blocky swath
+	// instead of a ribbon. A two-scale field wanders the edges (a slow bow
+	// plus a ragged step) and a grit field breaks the ribbon up, so the path
+	// reads trodden rather than ruled. The dirt layer supplies the packed
+	// grain and height; the earth is the dark linear-space tint (darker in the
+	// trodden core, drier at the lip), so it reads as earth, not a pale patch.
+	// Snow hides it.
+	float trail_cover = 0.0;
+	if (u_trail_count > 0) {
+		vec3 torel = normalize(ppos) - u_trail_origin;
+		if (length(torel) * u_planet_radius < u_trail_reach_m) {
+			float near_t = 0.0;
+			float near_core = 0.0;
+			for (int i = 0; i < u_trail_count; i++) {
+				vec3 ra = u_trail_a[i] - u_trail_origin;
+				vec3 rb = u_trail_b[i] - u_trail_origin;
+				vec3 rd = rb - ra;
+				float tt = clamp(dot(torel - ra, rd) / max(dot(rd, rd), 0.000000000001), 0.0, 1.0);
+				float dm = length(torel - (ra + rd * tt)) * u_planet_radius;
+				float hw = u_trail_half[i];
+				float wander = (_macro_tone(ground * 0.21 + vec2(2.1, 7.3)) - 0.5) * hw * 0.8
+					+ (_macro_tone(ground * 0.83 + vec2(5.4, 1.9)) - 0.5) * hw * 0.3;
+				float ad = abs(dm + wander);
+				float w_seg = 1.0 - smoothstep(hw * 0.50, hw * 1.25, ad);
+				float c_seg = 1.0 - smoothstep(0.0, hw * 0.70, ad);
+				near_t = max(near_t, w_seg);
+				near_core = max(near_core, c_seg);
+			}
+			if (near_t > 0.001) {
+				float worn = _macro_tone(ground * 0.14 + vec2(9.4, 3.1));
+				float grit = _macro_tone(ground * 1.3 + vec2(4.7, 8.2));
+				float trail_w = clamp(near_t * (0.90 + 0.16 * worn) - (1.0 - smoothstep(0.35, 0.75, grit)) * 0.08, 0.0, 1.0);
+				trail_w *= 1.0 - snow_cover_w;
+				float tone = mix(0.84, 1.08, near_core) * (0.78 + 0.44 * dirt.a) * (0.86 + 0.28 * grit);
+				vec3 earth = mix(dirt.rgb * 0.30, u_trail_tint * tone, 0.85);
+				trail_cover = trail_w * u_trail_mix;
+				albedo.rgb = mix(albedo.rgb, earth, trail_cover);
+				// NIGHT EARTH FLOOR: a small unlit earth fill so the packed-earth
+				// ribbon never crushes to black under the night sky; it is
+				// negligible beside the noon sun (see u_trail_fill).
+				EMISSION = u_trail_fill * trail_cover * (0.62 + 0.38 * grit) * mix(0.88, 1.04, near_core);
+			}
+		}
+	}
 	// THE MACRO TONE: one slow field over the whole ground (~82 m cell at
 	// the shipped tile scale), so neighbouring patches of the same biome
 	// differ instead of reading as one flat sheet. The field is rotated off
@@ -384,7 +529,7 @@ void fragment() {
 	// ridge from the next; weighted harder far from the camera where the 82 m
 	// macro tone is too fine to read, so distant hills are not one flat band.
 	float broad = _macro_tone(field_p / (u_tile_meters * 41.3) + vec2(17.9, 2.3));
-	float broad_w = mix(0.35, 1.0, far_mix);
+	float broad_w = mix(0.65, 1.0, far_mix);
 	albedo.rgb *= 1.0 + (broad - 0.5) * u_broad_tone * broad_w;
 	albedo.rgb *= mix(vec3(1.0), mix(vec3(0.95, 0.99, 1.05), vec3(1.05, 1.01, 0.95), smoothstep(0.32, 0.68, broad)), u_broad_tone * 2.4 * broad_w);
 	// THE DRY/LUSH DRIFT: a mid-scale field shifts colour temperature
@@ -397,6 +542,11 @@ void fragment() {
 	// grass channel, so meadows have local character instead of one average.
 	vec3 meadow_tint = mix(vec3(0.95, 1.05, 0.92), vec3(1.06, 1.00, 0.89), patch);
 	albedo.rgb *= mix(vec3(1.0), meadow_tint, w.r * u_meadow_lush * 2.0);
+	// REGIONAL HUE DRIFT: a ~400 m field leans cool wet green on some hillsides
+	// and sun-warmed straw on the next, so 50-400 m never repeats one hue.
+	float region = _macro_tone(field_p / (u_tile_meters * 66.0) + vec2(5.7, 11.3));
+	vec3 region_tint = mix(vec3(0.93, 1.01, 0.96), vec3(1.06, 1.01, 0.92), smoothstep(0.30, 0.70, region));
+	albedo.rgb *= mix(vec3(1.0), region_tint, u_region_hue * broad_w);
 	// THE CRAG STRATA: steep rock faces get ledge shading from a banded
 	// slow field -- dark crevices and pale ledges -- so cliffs read as
 	// layered stone instead of a stretched noise sheet.
@@ -445,6 +595,67 @@ void fragment() {
 	// THE WETNESS: rain-soaked banks and tidal rock darken and tighten.
 	float wet = clamp(v_tint.a, 0.0, 1.0);
 	albedo.rgb *= 1.0 - u_wet_darken * wet;
+	// CLOUD SHADOWS (top-10 win 4): two octaves of the slow field drift across
+	// the ground with the wind; soft patches darken and cool the mid-ground
+	// (never a hard spot), faded in past the hero's feet so the spawn seat is
+	// not a black blotch. 0 disables.
+	if (u_cloud_shadow > 0.001) {
+		vec2 cp = ground * u_cloud_scale - u_cloud_wind * (TIME * u_cloud_speed);
+		float cloud_a = _macro_tone(cp);
+		float cloud_b = _macro_tone(cp * 2.13 + vec2(4.7, 9.2));
+		float cloud = smoothstep(0.50, 0.70, cloud_a * 0.66 + cloud_b * 0.34);
+		float cloud_fade = smoothstep(3.0, 26.0, length(vpos));
+		albedo.rgb *= mix(vec3(1.0), u_cloud_tint, cloud * u_cloud_shadow * cloud_fade);
+	}
+	// SHORE AND WATER EDGE (top-10 win 8) + PUDDLES: metres above the sea line
+	// come from the planet-centre radial distance against u_sea_radius (the
+	// same vertex space the trail chords use, so floating-origin shifts keep
+	// it true). Worlds without a sea bind u_sea_radius <= 0 and pay one compare.
+	float shore_wet = 0.0;
+	float puddle_m = 0.0;
+	if (u_sea_radius > 0.0 && u_shore_mix > 0.001) {
+		float above = length(ppos) - u_sea_radius;
+		float shore_dry = 1.0 - snow_cover_w;
+		// Shallow-water tint: the bed just under the sea shell reads as teal
+		// shallow floor instead of pale dry sand.
+		float shallow = (1.0 - smoothstep(-2.2, 0.05, above)) * u_shore_mix * shore_dry;
+		if (shallow > 0.001) {
+			albedo.rgb = mix(albedo.rgb, u_shore_tint + albedo.rgb * vec3(0.30, 0.46, 0.42), shallow * 0.80);
+		}
+		// Lapping waterline: the wet band breathes with one slow surge.
+		if (above > -0.10 && above < u_shore_wet_m * 1.4) {
+			float lap = 0.5 + 0.5 * sin(TIME * 1.35 + ground.x * 0.11 + ground.y * 0.07);
+			float band_top = u_shore_wet_m * (0.82 + 0.28 * lap);
+			float wet_band = (1.0 - smoothstep(0.0, band_top, above)) * smoothstep(-0.06, 0.10, above) * u_shore_mix * shore_dry;
+			vec3 wet_tone = mix(vec3(dot(albedo.rgb, vec3(0.299, 0.587, 0.114))), albedo.rgb, 0.78) * u_wet_sand_tint;
+			albedo.rgb = mix(albedo.rgb, wet_tone, wet_band * 0.85);
+			// Broken foam line at the waterline (flat shore only).
+			float foam_top = max(u_shore_foam_m * (0.85 + 0.35 * lap), 0.02);
+			float foam_band = (1.0 - smoothstep(0.0, foam_top, abs(above - foam_top * 0.35))) * (1.0 - smoothstep(0.06, 0.22, slope));
+			float foam_n = _macro_tone(vec2(ground.x * 0.42 + TIME * 0.35, ground.y * 0.42 + TIME * 0.11)) * 0.6
+				+ _macro_tone(ground * 1.7 + vec2(3.1, 7.7)) * 0.4;
+			float foam_w = clamp(foam_band * smoothstep(0.34, 0.62, foam_n) * u_shore_mix * shore_dry, 0.0, 0.85);
+			albedo.rgb = mix(albedo.rgb, u_foam_color, foam_w);
+			shore_wet = wet_band;
+		}
+	}
+	if (u_puddle > 0.001 && snow_cover_w < 0.99) {
+		// Puddles: flat grass-dominant dips collect a dark, glossy sheet.
+		float flat_m = 1.0 - smoothstep(0.004, 0.018, slope);
+		float grass_m = smoothstep(0.38, 0.62, w.r) * (1.0 - snow_cover_w);
+		float pf = _macro_tone(field_p / (u_tile_meters * 2.6) + vec2(7.7, 1.9)) * 0.64
+			+ _macro_tone(ground * 0.37 + vec2(2.6, 9.3)) * 0.36;
+		// Puddles keep off the hub apron (fade in 30-90 m out) and never sit on
+		// the packed-earth trail: a rain sheen on the path read as a dark smear
+		// and the flat spawn paving turned the whole start view into one blotch.
+		float hub_m = length(normalize(ppos) - u_trail_origin) * u_planet_radius;
+		float puddle_far = smoothstep(30.0, 90.0, hub_m);
+		float puddle = smoothstep(0.66, 0.80, pf) * flat_m * grass_m * u_puddle * puddle_far * (1.0 - trail_cover);
+		if (puddle > 0.001) {
+			albedo.rgb = mix(albedo.rgb, mix(albedo.rgb * vec3(0.60, 0.66, 0.72), u_puddle_tint, 0.20), puddle * 0.62);
+		}
+		puddle_m = puddle * 0.60;
+	}
 	// SNOW SPARKLE: two fine noise fields make a sparse glint field on the
 	// snow cover, faded with distance so the far ring stays calm.
 	float snow_fade = 1.0 - smoothstep(u_detail_fade_m * 0.6, u_detail_fade_m * 2.0, length(vpos));
@@ -452,11 +663,22 @@ void fragment() {
 	float sparkle_b = _macro_tone(ground * 23.0 + vec2(1.9, 6.2));
 	float sparkle = smoothstep(0.78, 0.97, sparkle_a * 0.6 + sparkle_b * 0.4);
 	albedo.rgb *= 1.0 + sparkle * snow_amt * u_snow_sparkle * snow_fade * 0.18;
+	// AERIAL PERSPECTIVE (top-10 win 4): distant ground fades toward the pale
+	// horizon airlight, so far ridges sink into the sky instead of meeting it
+	// as a hard, saturated band. The near field (u_haze_start_m) pays nothing.
+	if (u_haze > 0.001) {
+		float haze_f = smoothstep(u_haze_start_m, u_haze_full_m, length(vpos)) * u_haze;
+		vec3 haze_air = mix(u_haze_color, u_haze_color * (0.90 + 0.22 * broad), 0.35);
+		albedo.rgb = mix(albedo.rgb, haze_air, haze_f);
+	}
 	ALBEDO = clamp(albedo.rgb, 0.0, 1.0);
 	// THE WORLD NORMAL: perturb the radial up by the layer normals (HIGH
 	// tier) and the shared near-field detail normal, then hand it to Godot
 	// in view space.
-	vec3 wn = normalize(mix(wup, face_lit, u_facet_normal));
+	// The light normal is the TRUE smooth slope normal: `face_lit` is for the
+	// albedo hill form only (a lifted light normal cuts facets to ambient at
+	// low sun).
+	vec3 wn = normalize(mix(wup, face_w, u_facet_normal));
 	float lnfade = 1.0 - smoothstep(u_detail_fade_m * 0.4, u_detail_fade_m, length(vpos));
 	if (u_layer_normals > 0.001 && lnfade > 0.001) {
 		vec2 luv = ground / u_tile_meters;
@@ -508,4 +730,9 @@ void fragment() {
 	float wet_rough = mix(0.95, 0.42, wet * 0.8);
 	ROUGHNESS = mix(mix(wet_rough, clamp(snow_rough, 0.35, 1.0), snow_amt), wet_rough, wet * 0.35);
 	SPECULAR = clamp(0.2 + wet * u_wet_sheen * 0.45, 0.0, 0.75);
+	// WET-SAND / PUDDLE SHEEN (top-10 win 8): the wet band at the waterline and
+	// rain-filled dips are glossy, so the sky and sun glint off them.
+	float sheen_w = clamp(max(shore_wet, puddle_m), 0.0, 1.0) * 0.85;
+	ROUGHNESS = clamp(mix(ROUGHNESS, 0.24, sheen_w), 0.06, 1.0);
+	SPECULAR = clamp(mix(SPECULAR, 0.70, sheen_w), 0.0, 0.85);
 }

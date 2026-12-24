@@ -1,0 +1,748 @@
+[
+  {
+    "index": 0,
+    "file": "00_logo_system_world_direction_mockups.webp",
+    "source_id": "1rp9r3NErC83FqIYd8UJLLAlZK7p0HYxA",
+    "source_file": "1790046336634.png",
+    "title": "'SYNMERGIA' Logo System (Up-Resolution) / World Direction Mockups",
+    "kind": "brand",
+    "concepts": [],
+    "summary": "Emblem and horizontal logo lockups plus three world-direction mockups (Agent Spire vista, Crystalline Grotto, Valley of the Ancient Codices).",
+    "width": 1408,
+    "height": 768,
+    "bytes": 235936
+  },
+  {
+    "index": 1,
+    "file": "01_world_building_concepts_non_powered_biomes.webp",
+    "source_id": "1IoIRbRNDzdAH-EasTbqRlsjpGBJW0d6n",
+    "source_file": "1790049966837.png",
+    "title": "World Building Concepts (Non-Powered Biomes)",
+    "kind": "world",
+    "concepts": [
+      "CONCEPT 9",
+      "CONCEPT 10",
+      "CONCEPT 11",
+      "CONCEPT 12"
+    ],
+    "summary": "Four unpowered biome concepts: Cinder Cathedral, Petrified Jungle, Shimmering Desert, Mycelial City.",
+    "width": 1376,
+    "height": 768,
+    "bytes": 234894
+  },
+  {
+    "index": 2,
+    "file": "02_world_building_concepts_stylized_cyber_organic.webp",
+    "source_id": "1sugE2x-S5cYmixBBcKwE8qyJ-qUdD3tx",
+    "source_file": "1790049974702.png",
+    "title": "World Building Concepts (Stylized Cyber-Organic)",
+    "kind": "world",
+    "concepts": [
+      "CONCEPT 5",
+      "CONCEPT 6",
+      "CONCEPT 7",
+      "CONCEPT 8"
+    ],
+    "summary": "Obsidian Glacier, Mycelial Network, Petrified Data-Desert and Shimmer-Reef Islands concepts.",
+    "width": 1376,
+    "height": 768,
+    "bytes": 291016
+  },
+  {
+    "index": 3,
+    "file": "03_world_building_concepts_performance_optimized.webp",
+    "source_id": "1Of5RSCHG4IV3OR3J9tiRNmhKlnM5GUsh",
+    "source_file": "1790049980208.png",
+    "title": "World Building Concepts (Stylized Cyber-Organic, Performance Optimized)",
+    "kind": "world",
+    "concepts": [
+      "CONCEPT 1",
+      "CONCEPT 2",
+      "CONCEPT 3",
+      "CONCEPT 4"
+    ],
+    "summary": "Performance-optimized concepts: Bio-Neural Conservatory, Rust-Eater Mining Colony, Echo Plaza and Convergence Spire Entrance.",
+    "width": 1408,
+    "height": 768,
+    "bytes": 327860
+  },
+  {
+    "index": 4,
+    "file": "04_unpowered_ecosystems_fauna.webp",
+    "source_id": "1-DTrRq2YICQYcG6FAqCUhfP4EwXcxf_q",
+    "source_file": "1790050066175.png",
+    "title": "Unpowered Ecosystems & Fauna (Stylized Cyber-Organic)",
+    "kind": "ecosystem",
+    "concepts": [
+      "CONCEPT 9",
+      "CONCEPT 10",
+      "CONCEPT 11"
+    ],
+    "summary": "Jungle Cathedral, Mycelial Network and Petrified Jungle ecosystems plus Fauna Spotlight 1 (Spore-Spider, Lichen-Lizard, Data-Owl, Root-Crab).",
+    "width": 1376,
+    "height": 768,
+    "bytes": 251506
+  },
+  {
+    "index": 5,
+    "file": "05_additional_jungle_environments_fauna.webp",
+    "source_id": "1QCrNUp-nUhf6LzujRX0KF9HESZULPx3n",
+    "source_file": "1790050126205.png",
+    "title": "Additional Jungle Environments & Fauna (Stylized Cyber-Organic)",
+    "kind": "ecosystem",
+    "concepts": [
+      "CONCEPT 13",
+      "CONCEPT 14",
+      "CONCEPT 15"
+    ],
+    "summary": "Overgrown Biome Dome, Dormant Agent Conduits and Conduit Canopy Walkway plus Fauna Spotlight 2 (Luminous-Lemur, Mycelial-Mantid, Spore-Spider 2, Data-Owl 2).",
+    "width": 1376,
+    "height": 768,
+    "bytes": 278404
+  },
+  {
+    "index": 6,
+    "file": "06_unpowered_arboreal_environments_walkways.webp",
+    "source_id": "1myZmDE1Xy9on7X9Szc37h88Ya2ghHhiI",
+    "source_file": "1790050220161.png",
+    "title": "Unpowered Arboreal Environments & Walkways (Stylized Cyber-Organic)",
+    "kind": "ecosystem",
+    "concepts": [
+      "CONCEPT 13",
+      "CONCEPT 14",
+      "CONCEPT 15"
+    ],
+    "summary": "Conduit Canopy, Arboreal Observation Post and Sky-Reef Crossing plus Fauna Spotlight 2 (bioluminescent agents).",
+    "width": 1376,
+    "height": 768,
+    "bytes": 268538
+  },
+  {
+    "index": 7,
+    "file": "07_unpowered_ecosystems_creatures.webp",
+    "source_id": "1xe5ePPjt5vJsJ79CekXbr5Jk0Zzxsep_",
+    "source_file": "1790050437708.png",
+    "title": "Unpowered Ecosystems & Creatures (Stylized Cyber-Organic)",
+    "kind": "ecosystem",
+    "concepts": [
+      "CONCEPT 13",
+      "CONCEPT 14",
+      "CONCEPT 15",
+      "CONCEPT 16"
+    ],
+    "summary": "Four ecosystems with creature variants: Obsidian Glacier (Shard-Stalker, Rime-Raptor, Obsidian-Owl, Glint-Griffin), Mycelial Jungle (Spore-Spider 3, Lichen-Leopard, Fungal-Falcon, Root-Crab 2), Sky-Reef Canyon (Water-Wyvern, Current-Crab, Aether-Ray, Tide-Tortoise), Petrified Data-Desert (Data-Owl 3, Lichen-Lizard 2, Code-Cobra, Root-Crab 3).",
+    "width": 1376,
+    "height": 768,
+    "bytes": 238924
+  },
+  {
+    "index": 8,
+    "file": "08_elite_creatures_agents_dormant_patterns.webp",
+    "source_id": "1BeZUBfJzEQ4qsKRCICNAN96btZtDSdmA",
+    "source_file": "1790050518060.png",
+    "title": "Elite Creatures & Agents (High Level, Dormant Patterns)",
+    "kind": "agents",
+    "concepts": [
+      "CONCEPT 17",
+      "CONCEPT 18",
+      "CONCEPT 19",
+      "CONCEPT 20"
+    ],
+    "summary": "Four elite dormant guardian sets: Aethereal Gates (Void-Valkyrie, Star-Sphere, Echo-Entity, Chronos-Core), Chronos-Chaos (Aeon-Anomaly, Epoch-Echo, Time-Typhoon, Age-Archon), Obsidian Glacier apex (Glacier-Griffin, Shard-Slayer, Glint-Griffin Apex, Obsidian-Apex-Aether-Ray), Petrified Jungle apex (Jungle-Juggernaut, Petrified-Predator, Data-Owl Apex, Fungal-Apex-Falcon).",
+    "width": 1376,
+    "height": 768,
+    "bytes": 254630
+  },
+  {
+    "index": 9,
+    "file": "09_ocean_aquatic_environments.webp",
+    "source_id": "1AgO2Z-XwTAcsz1vHYOOsA55dbzc862BO",
+    "source_file": "1790051088837.png",
+    "title": "Ocean & Aquatic Environments (Stylized Cyber-Organic)",
+    "kind": "world",
+    "concepts": [
+      "CONCEPT 13",
+      "CONCEPT 14",
+      "CONCEPT 15",
+      "CONCEPT 16"
+    ],
+    "summary": "Sunken Conduit Reef, Hydro-Thermal Trench, Bent-Current Canyon and Floating Atoll-Hub concepts.",
+    "width": 1408,
+    "height": 768,
+    "bytes": 260112
+  },
+  {
+    "index": 10,
+    "file": "10_additional_aquatic_ecosystems_structures.webp",
+    "source_id": "1Wn2QXXKxjkSzKSnPQnRAvfoUcyDT3YmA",
+    "source_file": "1790051140292.png",
+    "title": "Additional Aquatic Ecosystems & Structures (Stylized Cyber-Organic)",
+    "kind": "ecosystem",
+    "concepts": [
+      "CONCEPT 17",
+      "CONCEPT 18",
+      "CONCEPT 19",
+      "CONCEPT 20"
+    ],
+    "summary": "Four more aquatic ecosystems and structures: Aethereal Gates submerged entrance, Mycelial Tide kelp forest, Shimmer-Reef Islands and Obsidian Glacier.",
+    "width": 1408,
+    "height": 768,
+    "bytes": 296742
+  },
+  {
+    "index": 11,
+    "file": "11_coastlines_littoral_environments.webp",
+    "source_id": "1c5EcJEsWLRGV9m7l2hzpnbFX6OFloTw3",
+    "source_file": "1790051199770.png",
+    "title": "Coastlines & Littoral Environments (Stylized Cyber-Organic)",
+    "kind": "world",
+    "concepts": [
+      "CONCEPT 18",
+      "CONCEPT 19",
+      "CONCEPT 20",
+      "CONCEPT 21"
+    ],
+    "summary": "Chalcedony Shore, Floating Atoll-Hub, Shimmer-Reef Islands and Petrified Jungle littoral concepts.",
+    "width": 1376,
+    "height": 768,
+    "bytes": 289174
+  },
+  {
+    "index": 12,
+    "file": "12_river_waterfall_environments.webp",
+    "source_id": "1V2qbB5rM8zjhieXsOhMuXKJdAmAnmtLF",
+    "source_file": "1790051265610.png",
+    "title": "River & Waterfall Environments (Stylized Cyber-Organic)",
+    "kind": "world",
+    "concepts": [
+      "CONCEPT 25",
+      "CONCEPT 26",
+      "CONCEPT 27",
+      "CONCEPT 28"
+    ],
+    "summary": "Four river and waterfall environment concepts.",
+    "width": 1408,
+    "height": 768,
+    "bytes": 306190
+  },
+  {
+    "index": 13,
+    "file": "13_wide_angle_terrain_valley_vistas.webp",
+    "source_id": "1mmNrfZhHWxRH0vqiSRrrUnChqIIRImlj",
+    "source_file": "1790051912856.png",
+    "title": "Wide-Angle Terrain & Valley Vistas (Colorized Cyber-Organic)",
+    "kind": "world",
+    "concepts": [
+      "CONCEPT 29",
+      "CONCEPT 30",
+      "CONCEPT 31",
+      "CONCEPT 32"
+    ],
+    "summary": "Four colorized wide-angle terrain and valley vista concepts.",
+    "width": 1376,
+    "height": 768,
+    "bytes": 377402
+  },
+  {
+    "index": 14,
+    "file": "14_additional_wide_angle_terrain_vistas.webp",
+    "source_id": "1Z1-22Bido-I9X762QFzqIqXUNRjtSG2W",
+    "source_file": "1790051982391.png",
+    "title": "Additional Wide-Angle Terrain & Vistas (Colorized Cyber-Organic)",
+    "kind": "world",
+    "concepts": [
+      "CONCEPT 33",
+      "CONCEPT 34",
+      "CONCEPT 35",
+      "CONCEPT 36"
+    ],
+    "summary": "Four additional colorized wide-angle terrain vistas.",
+    "width": 1376,
+    "height": 768,
+    "bytes": 353122
+  },
+  {
+    "index": 15,
+    "file": "15_unexplored_terrain_additional_vistas.webp",
+    "source_id": "1FhCE0zPenGJTTi0ZBbvBTMh6cMiJMEHO",
+    "source_file": "1790052115275.png",
+    "title": "Unexplored Terrain & Additional Vistas (Colorized Cyber-Organic)",
+    "kind": "world",
+    "concepts": [
+      "CONCEPT 37",
+      "CONCEPT 38",
+      "CONCEPT 39",
+      "CONCEPT 40"
+    ],
+    "summary": "Four unexplored terrain vistas (crystal ridge, flooded caldera, terraced valley, highland pass).",
+    "width": 1376,
+    "height": 768,
+    "bytes": 363796
+  },
+  {
+    "index": 16,
+    "file": "16_polar_regions_sub_zero_ecosystems.webp",
+    "source_id": "1e7YebkXkvc0g2G8ZeOSgvPuKDdRkrZZA",
+    "source_file": "1790052136605.png",
+    "title": "Polar Regions & Sub-Zero Ecosystems (Colorized Cyber-Organic)",
+    "kind": "world",
+    "concepts": [
+      "CONCEPT 41",
+      "CONCEPT 42",
+      "CONCEPT 43",
+      "CONCEPT 44"
+    ],
+    "summary": "Four polar and sub-zero environment concepts.",
+    "width": 1408,
+    "height": 768,
+    "bytes": 359604
+  },
+  {
+    "index": 17,
+    "file": "17_player_outposts_dormant_agent_camps.webp",
+    "source_id": "1g-_9CcoTwnq0zTlpKbNmiAWOAaodh5Qc",
+    "source_file": "1790052307689.png",
+    "title": "Player Outposts & Dormant Agent Camps (Colorized Cyber-Organic)",
+    "kind": "world",
+    "concepts": [
+      "CONCEPT 45",
+      "CONCEPT 46",
+      "CONCEPT 47",
+      "CONCEPT 48"
+    ],
+    "summary": "Four outpost and camp concepts set in glacier, jungle, reef and data-forest biomes.",
+    "width": 1376,
+    "height": 768,
+    "bytes": 406332
+  },
+  {
+    "index": 18,
+    "file": "18_player_outposts_dormant_agent_camps_b.webp",
+    "source_id": "13Pb0TNNyVq3TwLJB3j3gYn3IGriaPQ7Y",
+    "source_file": "1790052316857.png",
+    "title": "Player Outposts & Dormant Agent Camps (Colorized Cyber-Organic) [alternate set]",
+    "kind": "world",
+    "concepts": [
+      "CONCEPT 45",
+      "CONCEPT 46",
+      "CONCEPT 47",
+      "CONCEPT 48"
+    ],
+    "summary": "Alternate render set of outposts 45-48 (geyser outpost, amber-reef hub, reef island outpost, glacier apex outpost).",
+    "width": 1408,
+    "height": 768,
+    "bytes": 397516
+  },
+  {
+    "index": 19,
+    "file": "19_major_player_towns_regional_hubs.webp",
+    "source_id": "1YhRIbBEzXWxwqixDdV6kG0tjoBxzRZR1",
+    "source_file": "1790052381466.png",
+    "title": "Major Player Towns & Regional Hubs (Stylized Cyber-Organic)",
+    "kind": "world",
+    "concepts": [
+      "CONCEPT 49",
+      "CONCEPT 50",
+      "CONCEPT 51",
+      "CONCEPT 52"
+    ],
+    "summary": "Four town and regional hub concepts.",
+    "width": 1408,
+    "height": 768,
+    "bytes": 409266
+  },
+  {
+    "index": 20,
+    "file": "20_elite_creatures_agents_high_level.webp",
+    "source_id": "1eWApCWpQ2WBS78lEkEO2_nznpYWqOVCK",
+    "source_file": "1790052646459.png",
+    "title": "Elite Creatures & Agents (High Level, Dormant Patterns)",
+    "kind": "agents",
+    "concepts": [
+      "CONCEPT 53",
+      "CONCEPT 54",
+      "CONCEPT 55",
+      "CONCEPT 56"
+    ],
+    "summary": "Four elite high-level creature designs with dormant-teal and gold patterning.",
+    "width": 1376,
+    "height": 768,
+    "bytes": 368564
+  },
+  {
+    "index": 21,
+    "file": "21_street_level_town_views_first_person.webp",
+    "source_id": "17g0OD22zfwoN2leDY2pCCBepYdrlE5qH",
+    "source_file": "1790052717330.png",
+    "title": "Street Level Town Views (First-Person Exploration)",
+    "kind": "world",
+    "concepts": [
+      "CONCEPT 53",
+      "CONCEPT 54",
+      "CONCEPT 55",
+      "CONCEPT 56"
+    ],
+    "summary": "Four first-person street-level town exploration views.",
+    "width": 1376,
+    "height": 768,
+    "bytes": 409506
+  },
+  {
+    "index": 22,
+    "file": "22_unexplored_town_views_street_level_pov.webp",
+    "source_id": "1qRk7giYYK18qO9dRTCSE9jacrlh_2mNI",
+    "source_file": "1790053021041.png",
+    "title": "Unexplored Town Views & Street-Level POV (Colorized Cyber-Organic)",
+    "kind": "world",
+    "concepts": [
+      "CONCEPT 61",
+      "CONCEPT 62",
+      "CONCEPT 63",
+      "CONCEPT 64"
+    ],
+    "summary": "Four colorized street-level POV views of town districts.",
+    "width": 1376,
+    "height": 768,
+    "bytes": 395302
+  },
+  {
+    "index": 23,
+    "file": "23_unexplored_street_views_littoral_environments.webp",
+    "source_id": "1M32rxQC7C4nK_KS7-giC3QOD5IBTIbxi",
+    "source_file": "1790053082838.png",
+    "title": "Unexplored Street Views & Littoral Environments (Stylized Cyber-Organic)",
+    "kind": "world",
+    "concepts": [
+      "CONCEPT 61",
+      "CONCEPT 62",
+      "CONCEPT 63",
+      "CONCEPT 64"
+    ],
+    "summary": "Four street-level and littoral environment concepts.",
+    "width": 1376,
+    "height": 768,
+    "bytes": 393956
+  },
+  {
+    "index": 24,
+    "file": "24_major_city_hubs_regional_capitals.webp",
+    "source_id": "10xTtJbh2mJBPL8-nk_eTnfhI_GbZVJzN",
+    "source_file": "1790053282654.png",
+    "title": "Major City Hubs & Regional Capitals (External Views)",
+    "kind": "world",
+    "concepts": [
+      "CONCEPT 65",
+      "CONCEPT 66",
+      "CONCEPT 67",
+      "CONCEPT 68"
+    ],
+    "summary": "Four external views of major city hubs and regional capitals.",
+    "width": 1376,
+    "height": 768,
+    "bytes": 395894
+  },
+  {
+    "index": 25,
+    "file": "25_stylized_cyber_organic_px_majority_constructs.webp",
+    "source_id": "17x5TcHvaH60Hlj21k6nz6Y527ETDF_MH",
+    "source_file": "1790053527083.png",
+    "title": "Stylized Cyber-Organic, PX Majority AI Constructs (Dormant Patterns)",
+    "kind": "world",
+    "concepts": [
+      "CONCEPT 53",
+      "CONCEPT 54",
+      "CONCEPT 55",
+      "CONCEPT 56"
+    ],
+    "summary": "Four large AI-construct structures with dormant circuit patterns.",
+    "width": 1376,
+    "height": 768,
+    "bytes": 395336
+  },
+  {
+    "index": 26,
+    "file": "26_the_human_species.webp",
+    "source_id": "1jBx--awfR2PJA6nlyYpfd0g3R4gmT0cM",
+    "source_file": "1790304195072.png",
+    "title": "The Human Species",
+    "kind": "species",
+    "concepts": [],
+    "summary": "Human species sheet: female and male explorer head studies, default scavenger outfit and canon-anchor head row.",
+    "width": 1408,
+    "height": 768,
+    "bytes": 175300
+  },
+  {
+    "index": 27,
+    "file": "27_the_three_species.webp",
+    "source_id": "1WJ-cxgcbffvlVDuPCO3Hj7hZoKvO_QKr",
+    "source_file": "1790304396618.png",
+    "title": "The Three Species",
+    "kind": "species",
+    "concepts": [],
+    "summary": "Species-select lineup: Human explorer, Akkan warrior, Synthetic Conduit, with two-variant head rows per species.",
+    "width": 1408,
+    "height": 768,
+    "bytes": 176312
+  },
+  {
+    "index": 28,
+    "file": "28_human_classes.webp",
+    "source_id": "1fjHdGHSfljAuWQ5kV8Q7uLRJjYTxXslk",
+    "source_file": "1790304752348.png",
+    "title": "Human Classes",
+    "kind": "classes",
+    "concepts": [],
+    "summary": "Six distinct Human classes: Warrior, Guardian, Marksman, Sorcerer, Cleric and Temporalist.",
+    "width": 1408,
+    "height": 768,
+    "bytes": 163078
+  },
+  {
+    "index": 29,
+    "file": "29_human_classes_hand_lettered.webp",
+    "source_id": "1VPWUyAy_stknHUIuqmaMTXrbBQXZvM1z",
+    "source_file": "1790304854224.png",
+    "title": "Human Classes (Hand-Lettered Variant)",
+    "kind": "classes",
+    "concepts": [],
+    "summary": "Alternate hand-lettered Human classes sheet with the same six classes.",
+    "width": 1408,
+    "height": 768,
+    "bytes": 193996
+  },
+  {
+    "index": 30,
+    "file": "30_akkan_classes.webp",
+    "source_id": "1sKOWZUnUGVx5MqmkzbFVAI3a1BFgETFC",
+    "source_file": "1790304934970.png",
+    "title": "Akkan Classes",
+    "kind": "classes",
+    "concepts": [],
+    "summary": "Six Akkan classes: Bulwark, Seer, Shaman, Attacker, Stalker and Runeblade (Runesmith).",
+    "width": 1408,
+    "height": 768,
+    "bytes": 209528
+  },
+  {
+    "index": 31,
+    "file": "31_synthetic_classes.webp",
+    "source_id": "1gEA5XWkHPgkdwUhidPjPOYR8N1P5_CNf",
+    "source_file": "1790305026374.png",
+    "title": "Synthetic Classes",
+    "kind": "classes",
+    "concepts": [],
+    "summary": "Six Synthetic classes: Conduit, Exploiter, Overclocker, Psion, Tracker and Warden.",
+    "width": 1408,
+    "height": 768,
+    "bytes": 182564
+  },
+  {
+    "index": 32,
+    "file": "32_keyart_coop_trio_convergence_spire.webp",
+    "source_id": "18iV68wEsw7mNYoxDxL1zX1nQxSs7WiMD",
+    "source_file": "1790305090140.png",
+    "title": "Key Art - Co-op Trio at the Convergence Spire",
+    "kind": "keyart",
+    "concepts": [],
+    "summary": "Co-op key art: Human with the teal tablet, Akkan slab-sword warrior and Synthetic facing the overgrown Spire door.",
+    "width": 1376,
+    "height": 768,
+    "bytes": 268506
+  },
+  {
+    "index": 33,
+    "file": "33_corrupted_agents.webp",
+    "source_id": "1uEw-fSqrWv2OV0GRTFD7DjrVkUFh64Yq",
+    "source_file": "1790305199399.png",
+    "title": "Corrupted Agents",
+    "kind": "agents",
+    "concepts": [],
+    "summary": "Neutral-to-corrupted pairs: Spore-Spider/Feral Spore-Spider, Data-Owl/Shrike-Owl, Root-Crab/Rust-Root-Crab, Lichen-Lizard/Blight-Lizard.",
+    "width": 1408,
+    "height": 768,
+    "bytes": 145852
+  },
+  {
+    "index": 34,
+    "file": "34_new_corrupted_agents_siphon_leech.webp",
+    "source_id": "1f4Cm4LLenL8EuNuCNW8TXBY_PAANYJEA",
+    "source_file": "1790305435844.png",
+    "title": "New Corrupted Agents (Siphon-Leech, Plague-Mantid, Void-Lemur, Boulder-Crasher, Shatter-Ray)",
+    "kind": "agents",
+    "concepts": [],
+    "summary": "Five new corrupted agent designs: Siphon-Leech, Plague-Mantid, Void-Lemur, Boulder-Crasher and Shatter-Ray.",
+    "width": 1408,
+    "height": 768,
+    "bytes": 147864
+  },
+  {
+    "index": 35,
+    "file": "35_new_corrupted_agents_gossamer_striker.webp",
+    "source_id": "1sh7DvL4RwUf8pyhBVpfeTmZaK9KzZiJL",
+    "source_file": "1790305522851.png",
+    "title": "New Corrupted Agents (Gossamer-Striker, Plague-Weaver, Canyon-Crasher, Shatter-Wing)",
+    "kind": "agents",
+    "concepts": [],
+    "summary": "Four new corrupted agent designs: Gossamer-Striker, Plague-Weaver, Canyon-Crasher and Shatter-Wing.",
+    "width": 1408,
+    "height": 768,
+    "bytes": 175962
+  },
+  {
+    "index": 36,
+    "file": "36_high_level_corrupted_agents.webp",
+    "source_id": "1e9PrWfS5KC4ys10BpB2jCHSLtclNB4mg",
+    "source_file": "1790305586860.png",
+    "title": "High-Level Corrupted Agents",
+    "kind": "agents",
+    "concepts": [],
+    "summary": "Four high-level corrupted agents: Temporal-Striker, Blight-Behemoth, Canyon-Breacher and Void-Conduit.",
+    "width": 1408,
+    "height": 768,
+    "bytes": 214158
+  },
+  {
+    "index": 37,
+    "file": "37_keyart_battle_battle_mage_vs_forest_devourer.webp",
+    "source_id": "1TURmOsVIOp05ZCmInLnDHjS0BJw08zPB",
+    "source_file": "1790305862313.png",
+    "title": "Key Art - Battle: Battle-Mage vs the Forest Devourer",
+    "kind": "keyart",
+    "concepts": [],
+    "summary": "Human sorcerer on a ruin plinth casting at the Forest Devourer amid spore-spiders.",
+    "width": 1408,
+    "height": 768,
+    "bytes": 354324
+  },
+  {
+    "index": 38,
+    "file": "38_keyart_battle_striker_vs_corrupted_hulk.webp",
+    "source_id": "1hpUNYumUzoG0ClPeJRqbmpwUoe62GhS4",
+    "source_file": "1790305997425.png",
+    "title": "Key Art - Battle: Synthetic Striker vs Corrupted Hulking Agent",
+    "kind": "keyart",
+    "concepts": [],
+    "summary": "Synthetic gold-finned Striker duels a root-mantled corrupted hulking agent.",
+    "width": 1408,
+    "height": 768,
+    "bytes": 305314
+  },
+  {
+    "index": 39,
+    "file": "39_keyart_battle_party_vs_corrupted_colossus.webp",
+    "source_id": "1aoxDjYbGCiQZRj_D4F28vgF8dz-2rrV5",
+    "source_file": "1790306058765.png",
+    "title": "Key Art - Battle: Six-Hero Party vs Corrupted Stone Colossus",
+    "kind": "keyart",
+    "concepts": [],
+    "summary": "A party of Human, Akkan and Synthetic heroes faces a corrupted stone-and-mushroom colossus.",
+    "width": 1408,
+    "height": 768,
+    "bytes": 362740
+  },
+  {
+    "index": 40,
+    "file": "40_keyart_battle_runesmith_vs_clockwork_colossus.webp",
+    "source_id": "1lwzt5kFRT5MLA4ebd2QZZj1LrKL9n9qP",
+    "source_file": "1790306180131.png",
+    "title": "Key Art - Battle: Akkan Runesmith vs Clockwork Winged Colossus",
+    "kind": "keyart",
+    "concepts": [],
+    "summary": "Akkan runesmith with an ember rune-slab sword faces the winged clockwork colossus with violet vortex wings.",
+    "width": 1408,
+    "height": 768,
+    "bytes": 338922
+  },
+  {
+    "index": 41,
+    "file": "41_keyart_battle_cleric_bulwark_vs_corrupted_colossus.webp",
+    "source_id": "1c0wxg2mETp3u-kXpIypat2z4ubXXvce3",
+    "source_file": "1790306359446.png",
+    "title": "Key Art - Battle: Cleric and Bulwark vs Corrupted Stone Colossus",
+    "kind": "keyart",
+    "concepts": [],
+    "summary": "Human cleric and Akkan bulwark hold a cliff against a violet-veined corrupted stone colossus.",
+    "width": 1408,
+    "height": 768,
+    "bytes": 295340
+  },
+  {
+    "index": 42,
+    "file": "42_keyart_duel_akkan_vs_synthetic.webp",
+    "source_id": "1q3ewgbiT4J_UO40y7RvGsy3MDqh20QkG",
+    "source_file": "1790306408743.png",
+    "title": "Key Art - Duel: Akkan Warrior vs Synthetic (Floating Isles)",
+    "kind": "keyart",
+    "concepts": [],
+    "summary": "PvP versus key art: Akkan war-plate swordsman against a Synthetic with teal arcs on floating isles.",
+    "width": 1408,
+    "height": 768,
+    "bytes": 250484
+  },
+  {
+    "index": 43,
+    "file": "43_keyart_gateway_chamber.webp",
+    "source_id": "1vM4q0iFflUMDSwZfJhDasG7hdmYHIC0c",
+    "source_file": "1790306518660.png",
+    "title": "Key Art - Gateway Chamber",
+    "kind": "keyart",
+    "concepts": [],
+    "summary": "Colossal dormant Agent Core ring door, one gold-lit segment, a hand waking it with a teal tablet.",
+    "width": 1408,
+    "height": 768,
+    "bytes": 320874
+  },
+  {
+    "index": 44,
+    "file": "44_keyart_overgrown_monument.webp",
+    "source_id": "1AfSK02_ddh5oSZMWuaOBP5JKcoPAA8dx",
+    "source_file": "1790306598838.png",
+    "title": "Key Art - Overgrown Monument with Gold Core",
+    "kind": "keyart",
+    "concepts": [],
+    "summary": "A root-wrapped geometric monument whose Agent Core star is waking gold at its centre.",
+    "width": 1408,
+    "height": 768,
+    "bytes": 243182
+  },
+  {
+    "index": 45,
+    "file": "45_interior_blacksmith.webp",
+    "source_id": "1UEjqVqrC--XwTOTP7F8Ka7e7r5yJJoZY",
+    "source_file": "1790306720702.png",
+    "title": "Interior - Blacksmith",
+    "kind": "interior",
+    "concepts": [],
+    "summary": "Dormant forge workshop: agent-core furnace, anvil, hex shelving and an Aether-Conduit console.",
+    "width": 1408,
+    "height": 768,
+    "bytes": 310658
+  },
+  {
+    "index": 46,
+    "file": "46_interior_skill_academy.webp",
+    "source_id": "1UWeLuSB2J6RMd7mJayT7-cucpgw_xe9-",
+    "source_file": "1790306822771.png",
+    "title": "Interior - Skill Academy",
+    "kind": "interior",
+    "concepts": [],
+    "summary": "Skill Academy hall: armored skill-dispenser arch, training dummy, stat-reset plinth and Aether-Conduit.",
+    "width": 1408,
+    "height": 768,
+    "bytes": 321516
+  },
+  {
+    "index": 47,
+    "file": "47_interior_vault.webp",
+    "source_id": "1enuiVeG6lLmaRXaiV-d7wW8g7iUbXxrJ",
+    "source_file": "1790306898958.png",
+    "title": "Interior - Vault",
+    "kind": "interior",
+    "concepts": [],
+    "summary": "Vault interior: octagonal Agent Core door, root-overgrown shelving, valuation counter and Aether-Conduit.",
+    "width": 1408,
+    "height": 768,
+    "bytes": 305612
+  }
+]

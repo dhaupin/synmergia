@@ -1,0 +1,284 @@
+{
+  "source": "generated stills + canon interior sheets",
+  "items": [
+    {
+      "id": "zone_starter_plains",
+      "kind": "zone",
+      "title": "Meadowhaven",
+      "file": "zone_starter_plains.webp",
+      "width": 1392,
+      "height": 752,
+      "note": "Starter Plains: seed-pod megaflora half-buried like sleeping whales, one gold-seamed, one violet-veined; Root-Crab herd; teal waypoint stones; winding path."
+    },
+    {
+      "id": "zone_gloamwood_meadow",
+      "kind": "zone",
+      "title": "Gloamwood Meadow",
+      "file": "zone_gloamwood_meadow.webp",
+      "width": 1392,
+      "height": 752,
+      "note": "Misty conifer clearing, violet veins up the trunks, violet stream under a mossy bridge, wolf pack at the treeline, dormant waypoint stone."
+    },
+    {
+      "id": "zone_village_of_haven",
+      "kind": "zone",
+      "title": "Haven",
+      "file": "zone_village_of_haven.webp",
+      "width": 1392,
+      "height": 752,
+      "note": "The one warm scene: village inside a fallen machine limb, amber windows, fire pit, laundry, smoke, two lit Aether-Conduits, Akkan guards."
+    },
+    {
+      "id": "zone_forest_depths",
+      "kind": "zone",
+      "title": "Gloamwood Depths",
+      "file": "zone_forest_depths.webp",
+      "width": 1392,
+      "height": 752,
+      "note": "Root-wrapped geometric stairway, teal guide-veins down the steps, violet spore-haze below, owl in the light shaft."
+    },
+    {
+      "id": "zone_dark_highlands",
+      "kind": "zone",
+      "title": "Dark Highlands",
+      "file": "zone_dark_highlands.webp",
+      "width": 1392,
+      "height": 752,
+      "note": "Bruised sky, floating islets pouring waterfalls, monolith field, dark-bronze Akkan banners, ember-orange sigil, cairn ridge; no teal/violet."
+    },
+    {
+      "id": "zone_nexus_central",
+      "kind": "zone",
+      "title": "Nexus Central",
+      "file": "zone_nexus_central.webp",
+      "width": 1392,
+      "height": 752,
+      "note": "Cathedral-scale dormant hall, vine-wrapped server-monoliths, Synthetics on catwalks, cable-roots, central spire of stacked Agent Core emblems."
+    },
+    {
+      "id": "zone_arena_coliseum",
+      "kind": "zone",
+      "title": "Haven Coliseum",
+      "file": "zone_arena_coliseum.webp",
+      "width": 1392,
+      "height": 752,
+      "note": "Reclaimed circular stone arena ringed by tiers and root-wrapped arches under the fallen machine limb; empty sand."
+    },
+    {
+      "id": "zone_arena_sandpit",
+      "kind": "zone",
+      "title": "Haven Sandpit",
+      "file": "zone_arena_sandpit.webp",
+      "width": 1392,
+      "height": 752,
+      "note": "Sunken pale-sand training pit beside the coliseum, boulders, rope fence, weapon racks, root-pierced walls."
+    },
+    {
+      "id": "zone_emberreach_arch",
+      "kind": "zone",
+      "title": "The Emberreach Arch",
+      "file": "zone_emberreach_arch.webp",
+      "width": 1392,
+      "height": 752,
+      "note": "Broken red badlands around a wind-cut sandstone arch, ember-orange glow in the cracks, mesas, dry scrub."
+    },
+    {
+      "id": "zone_verdant_shrine",
+      "kind": "zone",
+      "title": "The Verdant Shrine",
+      "file": "zone_verdant_shrine.webp",
+      "width": 1392,
+      "height": 752,
+      "note": "Dense warm rainforest, canopy closed overhead, carved shrine with a dormant teal dais in a mossy clearing."
+    },
+    {
+      "id": "zone_golden_veldt_totem",
+      "kind": "zone",
+      "title": "The Golden Veldt Totem",
+      "file": "zone_golden_veldt_totem.webp",
+      "width": 1392,
+      "height": 752,
+      "note": "Golden savanna, flat-topped trees, carved totem pole with gold bands and ember inlays, grazing Root-Crabs, mesas."
+    },
+    {
+      "id": "zone_frostpine_stela",
+      "kind": "zone",
+      "title": "The Frostpine Stela",
+      "file": "zone_frostpine_stela.webp",
+      "width": 1392,
+      "height": 752,
+      "note": "Cold blue-green taiga shoulder, snow-dusted pines, a tall black stela carved with faint teal rune lines."
+    },
+    {
+      "id": "zone_pale_cairn",
+      "kind": "zone",
+      "title": "The Pale Cairn",
+      "file": "zone_pale_cairn.webp",
+      "width": 1392,
+      "height": 752,
+      "note": "High frozen tundra plateau, stacked pale-stone cairn bound with a ribbon, teal-veined waypoint stone, jagged peaks."
+    },
+    {
+      "id": "zone_root_camp",
+      "kind": "zone",
+      "title": "The Root Camp",
+      "file": "zone_root_camp.webp",
+      "width": 1392,
+      "height": 752,
+      "note": "Strata-lit shelf in a cavern of giant roots: camp fire, tents, lit Aether-Conduit terminal, ledge path over a glowing chasm."
+    },
+    {
+      "id": "zone_sunken_vault",
+      "kind": "zone",
+      "title": "The Sunken Vault",
+      "file": "zone_sunken_vault.webp",
+      "width": 1392,
+      "height": 752,
+      "note": "Flooded strongroom, mirror-still water, half-submerged octagonal Agent Core vault door, ledger on a drowned door, toppled shelves."
+    },
+    {
+      "id": "zone_gull_island",
+      "kind": "zone",
+      "title": "Gull Island",
+      "file": "zone_gull_island.webp",
+      "width": 1392,
+      "height": 752,
+      "note": "Volcanic plateau island offshore, basalt cliffs, windy grass top, gulls, ferry dock and sailboat below."
+    },
+    {
+      "id": "zone_sundered_valley",
+      "kind": "zone",
+      "title": "The Sundered Valley",
+      "file": "zone_sundered_valley.webp",
+      "width": 1392,
+      "height": 752,
+      "note": "Rift-scarred valley, a glowing fissure splitting the floor, broken stone war-machine ribs, a broken gateway arch on the ridge."
+    },
+    {
+      "id": "zone_sun_pans",
+      "kind": "zone",
+      "title": "The Sun Pans",
+      "file": "zone_sun_pans.webp",
+      "width": 1392,
+      "height": 752,
+      "note": "Desert atoll: broken red badlands ringing white salt flats with shallow teal pools and bleached pillars."
+    },
+    {
+      "id": "zone_sundered_sea",
+      "kind": "zone",
+      "title": "Sundered Sea",
+      "file": "zone_sundered_sea.webp",
+      "width": 1392,
+      "height": 752,
+      "note": "Strait between two headlands, wreck shoal of ship ribs, patched-sail barques in the channel, teal waves and gulls."
+    },
+    {
+      "id": "boss_forest_void_lord",
+      "kind": "boss",
+      "title": "The Forest Devourer",
+      "file": "boss_forest_void_lord.webp",
+      "width": 1392,
+      "height": 752,
+      "note": "Cracked stone hull, violet fungal mantle venting spores, drifting hex shards, magenta hex-crack chest, roots grown into the limbs; spore-spiders."
+    },
+    {
+      "id": "boss_clockwork_saint",
+      "kind": "boss",
+      "title": "The Clockwork Saint",
+      "file": "boss_clockwork_saint.webp",
+      "width": 1392,
+      "height": 752,
+      "note": "Porcelain-white cracked-plate colossus rising from a kneel, teal fractured clock-face core with a shard halo, one magenta eye, one hollow socket."
+    },
+    {
+      "id": "boss_mossbound_herald",
+      "kind": "boss",
+      "title": "The Mossbound Herald",
+      "file": "boss_mossbound_herald.webp",
+      "width": 1392,
+      "height": 752,
+      "note": "Colossal tortoise-fortress carrying a rooftop-garden ruin (trees, chapel arch, bell tower), calm teal circuits, moss waterfall, no corruption."
+    },
+    {
+      "id": "boss_trench_sentinel",
+      "kind": "boss",
+      "title": "The Trench Sentinel",
+      "file": "boss_trench_sentinel.webp",
+      "width": 1392,
+      "height": 752,
+      "note": "Kelp-wrapped skeletal colossus grown around a huge abyss pearl, hauling a net of debris up the trench wall on the standing tide."
+    },
+    {
+      "id": "boss_vault_warden",
+      "kind": "boss",
+      "title": "The Vault Warden",
+      "file": "boss_vault_warden.webp",
+      "width": 1392,
+      "height": 752,
+      "note": "Armored keeper wading the flooded vault, ledger chained to its wrist, notched vault-key halberd, octagonal Agent Core door behind."
+    },
+    {
+      "id": "interior_storekeeper",
+      "kind": "interior",
+      "title": "Storekeeper",
+      "file": "interior_storekeeper.webp",
+      "width": 1392,
+      "height": 752,
+      "note": "Storekeeper shop: counter-and-conduit, teal Aether-Conduit terminal, salvage gear racks, crates, hex shelving."
+    },
+    {
+      "id": "interior_inn",
+      "kind": "interior",
+      "title": "Inn",
+      "file": "interior_inn.webp",
+      "width": 1392,
+      "height": 752,
+      "note": "Hearth room in an overgrown ruin: long tables, amber hearth, a DARK dormant Aether-Conduit at the bar, stairs to rooms."
+    },
+    {
+      "id": "interior_dwelling",
+      "kind": "interior",
+      "title": "Dwelling",
+      "file": "interior_dwelling.webp",
+      "width": 1392,
+      "height": 752,
+      "note": "Cozy dwelling: cot, workbench with a LIT teal Aether-Conduit, round window, plants, chest, rug."
+    },
+    {
+      "id": "interior_gateway",
+      "kind": "interior",
+      "title": "Gateway",
+      "file": "interior_gateway.webp",
+      "width": 1392,
+      "height": 752,
+      "note": "Gateway hall: colossal dormant Agent Core ring door with one gold-lit segment, stepped dais, console pedestal, teal guide lines."
+    },
+    {
+      "id": "interior_blacksmith",
+      "kind": "interior",
+      "title": "Blacksmith",
+      "file": "interior_blacksmith.webp",
+      "width": 1351,
+      "height": 622,
+      "note": "Dormant forge workshop: agent-core furnace, anvil, hex shelving and an Aether-Conduit console. (cropped from concept/45_interior_blacksmith.webp)"
+    },
+    {
+      "id": "interior_academy",
+      "kind": "interior",
+      "title": "Skill Academy",
+      "file": "interior_academy.webp",
+      "width": 1351,
+      "height": 622,
+      "note": "Skill Academy hall: armored skill-dispenser arch, training dummy, stat-reset plinth and Aether-Conduit. (cropped from concept/46_interior_skill_academy.webp)"
+    },
+    {
+      "id": "interior_vault",
+      "kind": "interior",
+      "title": "Vault",
+      "file": "interior_vault.webp",
+      "width": 1351,
+      "height": 622,
+      "note": "Vault interior: octagonal Agent Core door, root-overgrown shelving, valuation counter and Aether-Conduit. (cropped from concept/47_interior_vault.webp)"
+    }
+  ]
+}

@@ -980,10 +980,10 @@ func _nsc9_spatial_path(zone_manager, from_zone_id: String, to_zone_id: String) 
 func _load_gateways() -> void:
 	var store := DictStore.new()
 	_gateways = {}
-	for key in store.all_keys():
-		if key.begins_with(_kv_prefix + "gateway:"):
-			var gateway_id = key.substr(_kv_prefix.length() + 8)
-			_gateways[gateway_id] = store.get_kv(key)
+	var loaded: Dictionary = store.load_prefix(_kv_prefix + "gateway:")
+	for key in loaded:
+		var gateway_id = key.substr(_kv_prefix.length() + 8)
+		_gateways[gateway_id] = loaded[key]
 
 func _persist_gateway(gateway_id: String) -> void:
 	var store := DictStore.new()
@@ -1036,12 +1036,12 @@ func _register_authored_gateways() -> void:
 func _load_events() -> void:
 	var store := DictStore.new()
 	_active_events = []
-	for key in store.all_keys():
-		if key.begins_with(_kv_events):
-			var loaded = store.get_kv(key)
-			if loaded is Array:
-				for ev in loaded:
-					_active_events.append(ev)
+	var loaded: Dictionary = store.load_prefix(_kv_events)
+	for key in loaded:
+		var events = loaded[key]
+		if events is Array:
+			for ev in events:
+				_active_events.append(ev)
 
 func _persist_events() -> void:
 	var store := DictStore.new()

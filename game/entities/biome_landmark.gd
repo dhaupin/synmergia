@@ -231,86 +231,93 @@ static func _row_dir(row: Variant) -> Variant:
 
 
 # -- badlands_arch ------------------------------------------------------------
+# T077-SYN-R7BHC silhouette pass: the arch was ~11.3 m and the two pillars 6.2 m
+# apart -- on the 200-300 m horizon it read as a low bench. The stance is now
+# 7.2 m wide (±3.6 m pillars) and the left hoodoo tops out at ~13.4 m, with the
+# broken span stretched to bridge the taller gap.
 static func _build_badlands_arch(root: Node3D, rng: RandomNumberGenerator) -> void:
-	_box(root, "ArchLedge", Vector3(0, 0.35, 0), Vector3(9.4, 0.7, 5.6), _BAD_SAND)
-	_box(root, "ArchLedgeTrim", Vector3(0, 0.78, 0), Vector3(8.6, 0.16, 4.8), _BAD_DARK)
-	# Left pillar: taller, six strata.
-	var lw: Array = [2.8, 2.6, 2.4, 2.1, 1.8, 1.5]
-	var ld: Array = [2.6, 2.4, 2.2, 2.0, 1.8, 1.5]
-	var lh: Array = [1.7, 1.6, 1.5, 1.4, 1.3, 1.2]
+	_box(root, "ArchLedge", Vector3(0, 0.35, 0), Vector3(10.6, 0.7, 6.2), _BAD_SAND)
+	_box(root, "ArchLedgeTrim", Vector3(0, 0.78, 0), Vector3(9.8, 0.16, 5.4), _BAD_DARK)
+	# Left pillar: taller, six heavier strata.
+	var lw: Array = [3.1, 2.9, 2.7, 2.4, 2.05, 1.75]
+	var ld: Array = [2.9, 2.7, 2.5, 2.2, 1.9, 1.6]
+	var lh: Array = [2.0, 1.9, 1.8, 1.65, 1.5, 1.35]
 	var lm: Array = [_BAD_ROCK, _BAD_DARK, _BAD_SAND, _BAD_ROCK, _BAD_DARK, _BAD_PALE]
 	var cy: float = 0.86
 	for i in range(lw.size()):
 		var h: float = float(lh[i])
 		var jx: float = rng.randf_range(-0.09, 0.09)
 		var jz: float = rng.randf_range(-0.08, 0.08)
-		_box(root, "ArchStrataL%d" % i, Vector3(-3.1 + jx, cy + h * 0.5, jz),
+		_box(root, "ArchStrataL%d" % i, Vector3(-3.6 + jx, cy + h * 0.5, jz),
 			Vector3(float(lw[i]), h, float(ld[i])), lm[i], Vector3(0, rng.randf_range(-0.06, 0.06), 0))
 		cy += h
 	# Right pillar: shorter, five strata.
-	var rw: Array = [2.5, 2.3, 2.1, 1.8, 1.5]
-	var rd: Array = [2.4, 2.2, 2.0, 1.8, 1.5]
-	var rh: Array = [1.6, 1.5, 1.4, 1.2, 1.0]
+	var rw: Array = [2.8, 2.6, 2.35, 2.05, 1.75]
+	var rd: Array = [2.7, 2.5, 2.25, 1.95, 1.65]
+	var rh: Array = [1.9, 1.8, 1.6, 1.4, 1.2]
 	var rm: Array = [_BAD_ROCK, _BAD_SAND, _BAD_DARK, _BAD_ROCK, _BAD_PALE]
 	var ry: float = 0.86
 	for i in range(rw.size()):
 		var h2: float = float(rh[i])
 		var jx2: float = rng.randf_range(-0.09, 0.09)
 		var jz2: float = rng.randf_range(-0.08, 0.08)
-		_box(root, "ArchStrataR%d" % i, Vector3(3.1 + jx2, ry + h2 * 0.5, jz2),
+		_box(root, "ArchStrataR%d" % i, Vector3(3.6 + jx2, ry + h2 * 0.5, jz2),
 			Vector3(float(rw[i]), h2, float(rd[i])), rm[i], Vector3(0, rng.randf_range(-0.06, 0.06), 0))
 		ry += h2
-	# The broken span: three weathered slabs bridging the two pillars.
-	_box(root, "ArchSpanL", Vector3(-1.6, 8.95, 0), Vector3(2.4, 0.85, 2.0), _BAD_ROCK, Vector3(0, 0, -0.28))
-	_box(root, "ArchKeystone", Vector3(0, 8.35, 0), Vector3(2.2, 0.9, 1.9), _BAD_PALE, Vector3(0, 0, -0.14))
-	_box(root, "ArchSpanR", Vector3(1.55, 7.5, 0), Vector3(2.2, 0.8, 1.8), _BAD_SAND, Vector3(0, 0, 0.18))
-	# Hoodoo spires crowning each pillar.
-	_cyl(root, "HoodooLNeck", Vector3(-3.1, 10.12, 0), 0.95, 0.55, 1.12, _BAD_ROCK)
-	_sphere(root, "HoodooLCap", Vector3(-3.1, 10.86, 0), 0.52, _BAD_PALE, Vector3(1.0, 0.86, 1.0))
-	_cyl(root, "HoodooRNeck", Vector3(3.1, 8.0, 0), 0.82, 0.42, 0.88, _BAD_ROCK)
-	_sphere(root, "HoodooRCap", Vector3(3.1, 8.58, 0), 0.42, _BAD_PALE, Vector3(1.0, 0.86, 1.0))
+	# The broken span: three weathered slabs bridging the taller gap.
+	_box(root, "ArchSpanL", Vector3(-1.9, 10.55, 0), Vector3(2.8, 0.95, 2.2), _BAD_ROCK, Vector3(0, 0, -0.28))
+	_box(root, "ArchKeystone", Vector3(0.1, 9.75, 0), Vector3(2.4, 1.0, 2.0), _BAD_PALE, Vector3(0, 0, -0.16))
+	_box(root, "ArchSpanR", Vector3(1.9, 8.95, 0), Vector3(2.5, 0.9, 1.95), _BAD_SAND, Vector3(0, 0, 0.2))
+	# Hoodoo spires crowning each pillar (the left one is the skyline cap).
+	_cyl(root, "HoodooLNeck", Vector3(-3.6, 11.88, 0), 0.55, 1.05, 1.5, _BAD_ROCK)
+	_sphere(root, "HoodooLCap", Vector3(-3.6, 12.82, 0), 0.62, _BAD_PALE, Vector3(1.0, 0.86, 1.0))
+	_cyl(root, "HoodooRNeck", Vector3(3.6, 9.44, 0), 0.42, 0.9, 1.25, _BAD_ROCK)
+	_sphere(root, "HoodooRCap", Vector3(3.6, 10.2, 0), 0.5, _BAD_PALE, Vector3(1.0, 0.86, 1.0))
 	# Fallen slabs and rubble around the base (readable from a distance).
-	_box(root, "ArchFallenSlab", Vector3(1.4, 0.5, 3.7), Vector3(3.8, 0.55, 1.7), _BAD_ROCK, Vector3(0.12, 0.35, 0.18))
-	_box(root, "ArchFallenSlab2", Vector3(-2.6, 0.42, 3.3), Vector3(1.8, 0.45, 1.2), _BAD_DARK, Vector3(0.05, -0.4, 0.1))
+	_box(root, "ArchFallenSlab", Vector3(1.6, 0.5, 4.2), Vector3(4.2, 0.55, 1.8), _BAD_ROCK, Vector3(0.12, 0.35, 0.18))
+	_box(root, "ArchFallenSlab2", Vector3(-2.9, 0.42, 3.8), Vector3(2.0, 0.45, 1.3), _BAD_DARK, Vector3(0.05, -0.4, 0.1))
 	for i in range(4):
 		var ang: float = TAU * float(i) / 4.0 + 0.6 + rng.randf_range(-0.2, 0.2)
-		var rad: float = 4.2 + rng.randf_range(-0.4, 0.6)
+		var rad: float = 5.0 + rng.randf_range(-0.4, 0.6)
 		_box(root, "ArchRubble%d" % i, Vector3(cos(ang) * rad, 0.28, sin(ang) * rad),
-			Vector3(0.85, 0.5, 0.72), _BAD_SAND if i % 2 == 0 else _BAD_ROCK,
+			Vector3(0.95, 0.55, 0.8), _BAD_SAND if i % 2 == 0 else _BAD_ROCK,
 			Vector3(0, ang, rng.randf_range(-0.12, 0.12)))
 
 
 # -- jungle_shrine -------------------------------------------------------------
+# T077-SYN-R7BHC silhouette pass: five tiers (was four) and a taller summit
+# tower -- the gold spire tops out at ~13.3 m (was ~11.3 m).
 static func _build_jungle_shrine(root: Node3D, rng: RandomNumberGenerator) -> void:
-	# Stepped pyramid: four tiers, each with a moss lip.
-	var tw: Array = [8.6, 6.8, 5.0, 3.4]
-	var th: Array = [1.3, 1.4, 1.3, 1.2]
-	var ty: Array = [0.65, 2.0, 3.35, 4.6]
-	var tm: Array = [_JUN_DARK, _JUN_STONE, _JUN_STONE, _JUN_DARK]
+	# Stepped pyramid: five tiers, each with a moss lip.
+	var tw: Array = [9.4, 7.6, 5.8, 4.0, 2.6]
+	var th: Array = [1.35, 1.45, 1.35, 1.25, 1.15]
+	var ty: Array = [0.675, 2.075, 3.475, 4.775, 5.975]
+	var tm: Array = [_JUN_DARK, _JUN_STONE, _JUN_STONE, _JUN_DARK, _JUN_STONE]
 	for i in range(tw.size()):
 		var w: float = float(tw[i])
 		_box(root, "ShrineTier%d" % i, Vector3(0, float(ty[i]), 0), Vector3(w, float(th[i]), w), tm[i])
 		var lip: float = float(ty[i]) + float(th[i]) * 0.5
 		_box(root, "ShrineMoss%d" % i, Vector3(0, lip + 0.07, 0), Vector3(w + 0.24, 0.14, w + 0.24), _JUN_MOSS)
-	# Sanctum on the summit tier.
-	_box(root, "ShrineSanctum", Vector3(0, 6.4, 0), Vector3(2.7, 2.1, 2.7), _JUN_STONE)
-	_box(root, "ShrineDoor", Vector3(0, 6.2, 1.36), Vector3(1.0, 1.5, 0.08), _JUN_GLOW)
-	_box(root, "ShrineDoorL", Vector3(-0.62, 6.2, 1.37), Vector3(0.2, 1.7, 0.1), _JUN_GOLD)
-	_box(root, "ShrineDoorR", Vector3(0.62, 6.2, 1.37), Vector3(0.2, 1.7, 0.1), _JUN_GOLD)
-	_box(root, "ShrineDoorLintel", Vector3(0, 7.1, 1.37), Vector3(1.5, 0.22, 0.12), _JUN_GOLD)
-	# Gable roof, ridge cap, gilt finial and spire.
-	_prism(root, "ShrineRoof", Vector3(0, 8.05, 0), Vector3(3.6, 1.5, 3.6), _JUN_MOSS)
-	_box(root, "ShrineRidge", Vector3(0, 8.85, 0), Vector3(0.35, 0.3, 3.7), _JUN_DARK)
-	_sphere(root, "ShrineFinial", Vector3(0, 9.25, 0), 0.4, _JUN_GOLD)
-	_cyl(root, "ShrineSpire", Vector3(0, 10.35, 0), 0.04, 0.16, 2.0, _JUN_GOLD)
+	# Sanctum on the summit tier (tier 4 top = 6.55 m).
+	_box(root, "ShrineSanctum", Vector3(0, 7.7, 0), Vector3(2.3, 2.3, 2.3), _JUN_STONE)
+	_box(root, "ShrineDoor", Vector3(0, 7.5, 1.16), Vector3(0.9, 1.6, 0.08), _JUN_GLOW)
+	_box(root, "ShrineDoorL", Vector3(-0.56, 7.5, 1.17), Vector3(0.18, 1.8, 0.1), _JUN_GOLD)
+	_box(root, "ShrineDoorR", Vector3(0.56, 7.5, 1.17), Vector3(0.18, 1.8, 0.1), _JUN_GOLD)
+	_box(root, "ShrineDoorLintel", Vector3(0, 8.45, 1.17), Vector3(1.4, 0.22, 0.12), _JUN_GOLD)
+	# Gable roof, ridge cap, gilt finial and the tall spire (top ~13.3 m).
+	_prism(root, "ShrineRoof", Vector3(0, 9.6, 0), Vector3(3.1, 1.5, 3.1), _JUN_MOSS)
+	_box(root, "ShrineRidge", Vector3(0, 10.45, 0), Vector3(0.35, 0.3, 3.2), _JUN_DARK)
+	_sphere(root, "ShrineFinial", Vector3(0, 10.85, 0), 0.42, _JUN_GOLD)
+	_cyl(root, "ShrineSpire", Vector3(0, 12.25, 0), 0.04, 0.18, 2.1, _JUN_GOLD)
+	_sphere(root, "ShrineSpireTip", Vector3(0, 13.3, 0), 0.12, _JUN_GOLD)
 	# Front stair (the approach from the landward side).
-	_box(root, "ShrineStair0", Vector3(0, 0.2, 5.0), Vector3(2.4, 0.4, 1.6), _JUN_STONE)
-	_box(root, "ShrineStair1", Vector3(0, 0.6, 4.7), Vector3(2.4, 0.4, 1.4), _JUN_STONE)
-	_box(root, "ShrineStair2", Vector3(0, 1.0, 4.4), Vector3(2.4, 0.4, 1.2), _JUN_STONE)
+	_box(root, "ShrineStair0", Vector3(0, 0.2, 5.4), Vector3(2.6, 0.4, 1.6), _JUN_STONE)
+	_box(root, "ShrineStair1", Vector3(0, 0.6, 5.1), Vector3(2.6, 0.4, 1.4), _JUN_STONE)
+	_box(root, "ShrineStair2", Vector3(0, 1.0, 4.8), Vector3(2.6, 0.4, 1.2), _JUN_STONE)
 	# Hanging vines and leaves down the tiers.
 	var vine_spots: Array = [
-		[-4.2, 2.6, 2.6], [4.2, 2.4, -2.2], [2.4, 3.6, 4.1],
-		[-2.7, 4.8, -4.0], [-1.5, 5.7, 2.3], [1.7, 5.9, -2.2],
+		[-4.6, 2.7, 2.8], [4.6, 2.6, -2.4], [2.6, 3.9, 4.4],
+		[-2.9, 5.1, -4.3], [-1.6, 6.2, 2.5], [1.8, 6.4, -2.4],
 	]
 	for i in range(vine_spots.size()):
 		var vp: Array = vine_spots[i]
@@ -321,109 +328,119 @@ static func _build_jungle_shrine(root: Node3D, rng: RandomNumberGenerator) -> vo
 			Vector3(0, rng.randf_range(-0.4, 0.4), rng.randf_range(-0.08, 0.08)))
 		_box(root, "ShrineLeaf%d" % i, Vector3(px + 0.16, float(vp[1]) + h * 0.28, pz + 0.1),
 			Vector3(0.46, 0.12, 0.5), _JUN_MOSS, Vector3(0, rng.randf_range(0, 1.2), 0.1))
-	# Twin braziers on the tier above the stair.
+	# Twin braziers on the tier above the stair (tier 2 top = 4.15 m).
 	for side in [-1.0, 1.0]:
 		var bx: float = float(side) * 1.9
-		_cyl(root, "ShrineBrazierPed%s" % ("L" if side < 0.0 else "R"), Vector3(bx, 4.55, 1.9), 0.24, 0.28, 1.1, _JUN_DARK)
-		_cyl(root, "ShrineBrazier%s" % ("L" if side < 0.0 else "R"), Vector3(bx, 5.15, 1.9), 0.5, 0.3, 0.25, _JUN_GOLD)
-		_sphere(root, "ShrineFlame%s" % ("L" if side < 0.0 else "R"), Vector3(bx, 5.5, 1.9), 0.28, _JUN_GLOW)
+		_cyl(root, "ShrineBrazierPed%s" % ("L" if side < 0.0 else "R"), Vector3(bx, 4.7, 2.4), 0.24, 0.28, 1.1, _JUN_DARK)
+		_cyl(root, "ShrineBrazier%s" % ("L" if side < 0.0 else "R"), Vector3(bx, 5.3, 2.4), 0.5, 0.3, 0.25, _JUN_GOLD)
+		_sphere(root, "ShrineFlame%s" % ("L" if side < 0.0 else "R"), Vector3(bx, 5.65, 2.4), 0.28, _JUN_GLOW)
 
 
 # -- taiga_stela ---------------------------------------------------------------
+# T077-SYN-R7BHC silhouette pass: the standing stone rose from 8 m to 10.8 m
+# and the ring stones from 1.7 m to 2.3 m -- the stela's frost-capped heart
+# now tops out at ~13.6 m (was ~11.6 m).
 static func _build_taiga_stela(root: Node3D, rng: RandomNumberGenerator) -> void:
-	_box(root, "StelaPlinth", Vector3(0, 0.4, 0), Vector3(4.6, 0.8, 4.6), _TAI_DARK)
-	_box(root, "StelaStep", Vector3(0, 1.05, 0), Vector3(3.4, 0.5, 3.4), _TAI_STONE)
+	_box(root, "StelaPlinth", Vector3(0, 0.4, 0), Vector3(4.8, 0.8, 4.8), _TAI_DARK)
+	_box(root, "StelaStep", Vector3(0, 1.05, 0), Vector3(3.6, 0.5, 3.6), _TAI_STONE)
 	# Moss on the plinth corners.
 	for i in range(3):
 		var ang: float = TAU * float(i) / 3.0 + 0.4
-		_box(root, "StelaMoss%d" % i, Vector3(cos(ang) * 2.0, 0.84, sin(ang) * 2.0),
-			Vector3(0.8, 0.1, 0.6), _TAI_MOSS, Vector3(0, ang, 0))
-	# The standing stone: a tall slab with dark arris edges.
-	_box(root, "StelaShaft", Vector3(0, 5.3, 0), Vector3(2.0, 8.0, 1.1), _TAI_STONE)
-	_box(root, "StelaArrisL", Vector3(-1.02, 5.3, 0), Vector3(0.1, 8.0, 1.16), _TAI_DARK)
-	_box(root, "StelaArrisR", Vector3(1.02, 5.3, 0), Vector3(0.1, 8.0, 1.16), _TAI_DARK)
-	# Frosted gable cap and frost lumps.
-	_prism(root, "StelaCap", Vector3(0, 9.85, 0), Vector3(2.5, 1.1, 1.5), _TAI_FROST)
+		_box(root, "StelaMoss%d" % i, Vector3(cos(ang) * 2.15, 0.84, sin(ang) * 2.15),
+			Vector3(0.85, 0.1, 0.62), _TAI_MOSS, Vector3(0, ang, 0))
+	# The standing stone: a 10.8 m slab (1.3..12.1) with dark arris edges.
+	_box(root, "StelaShaft", Vector3(0, 6.7, 0), Vector3(2.3, 10.8, 1.25), _TAI_STONE)
+	_box(root, "StelaArrisL", Vector3(-1.17, 6.7, 0), Vector3(0.12, 10.8, 1.32), _TAI_DARK)
+	_box(root, "StelaArrisR", Vector3(1.17, 6.7, 0), Vector3(0.12, 10.8, 1.32), _TAI_DARK)
+	# Frosted gable cap and frost lumps (cap spans 12.1..13.3).
+	_prism(root, "StelaCap", Vector3(0, 12.7, 0), Vector3(2.8, 1.2, 1.7), _TAI_FROST)
 	for i in range(3):
-		_sphere(root, "StelaFrost%d" % i, Vector3(-0.8 + float(i) * 0.8, 10.42 + rng.randf_range(-0.04, 0.06), 0.1),
+		_sphere(root, "StelaFrost%d" % i, Vector3(-0.85 + float(i) * 0.85, 13.28 + rng.randf_range(-0.03, 0.04), 0.1),
 			0.3, _TAI_FROST, Vector3(1.2, 0.6, 1.0))
-	# Rune bands on both faces plus vertical pips.
-	for i in range(5):
-		var ry: float = 2.6 + float(i) * 1.4
-		_box(root, "StelaRune%d" % i, Vector3(0, ry, 0.57), Vector3(1.1, 0.2, 0.08), _TAI_RUNE)
-		_box(root, "StelaRuneB%d" % i, Vector3(0, ry, -0.57), Vector3(1.1, 0.2, 0.08), _TAI_RUNE)
-		_box(root, "StelaRunePip%d" % i, Vector3(-0.72 * (1.0 if i % 2 == 0 else -1.0), ry + 0.2, 0.57),
-			Vector3(0.16, 0.5, 0.08), _TAI_RUNE)
-	# Crown stone and the glowing heart above it.
-	_box(root, "StelaCrown", Vector3(0, 10.75, 0), Vector3(1.5, 0.7, 0.9), _TAI_DARK)
-	_sphere(root, "StelaHeart", Vector3(0, 11.35, 0), 0.25, _TAI_RUNE)
-	# Ring of six leaning stones (each with a cap), deterministic jitter.
+	# Rune bands on both faces plus vertical pips (seven bands over the slab).
+	for i in range(7):
+		var ry: float = 2.8 + float(i) * 1.3
+		_box(root, "StelaRune%d" % i, Vector3(0, ry, 0.64), Vector3(1.25, 0.22, 0.08), _TAI_RUNE)
+		_box(root, "StelaRuneB%d" % i, Vector3(0, ry, -0.64), Vector3(1.25, 0.22, 0.08), _TAI_RUNE)
+		_box(root, "StelaRunePip%d" % i, Vector3(-0.84 * (1.0 if i % 2 == 0 else -1.0), ry + 0.22, 0.64),
+			Vector3(0.18, 0.55, 0.08), _TAI_RUNE)
+	# Dark crown band at the cap root and the glowing heart above the cap.
+	_box(root, "StelaCrown", Vector3(0, 12.2, 0), Vector3(1.75, 0.5, 1.05), _TAI_DARK)
+	_sphere(root, "StelaHeart", Vector3(0, 13.36, 0), 0.22, _TAI_RUNE)
+	# Ring of six taller leaning stones (each with a cap), deterministic jitter.
 	for i in range(6):
 		var ang2: float = TAU * float(i) / 6.0 + rng.randf_range(-0.12, 0.12)
-		var rad: float = 3.5 + rng.randf_range(-0.2, 0.25)
-		var pos := Vector3(cos(ang2) * rad, 0.78, sin(ang2) * rad)
+		var rad: float = 3.9 + rng.randf_range(-0.2, 0.25)
+		var pos := Vector3(cos(ang2) * rad, 1.2, sin(ang2) * rad)
 		var tilt: float = 0.24 + rng.randf_range(-0.04, 0.06)
 		var b := Basis.from_euler(Vector3(0, -ang2, tilt))
-		_box(root, "RingStone%d" % i, pos, Vector3(0.6, 1.7, 0.42), _TAI_STONE if i % 2 == 0 else _TAI_DARK, b.get_euler())
-		_box(root, "RingStoneCap%d" % i, pos + b * Vector3(0, 0.86, 0), Vector3(0.66, 0.16, 0.48),
+		_box(root, "RingStone%d" % i, pos, Vector3(0.72, 2.3, 0.5), _TAI_STONE if i % 2 == 0 else _TAI_DARK, b.get_euler())
+		_box(root, "RingStoneCap%d" % i, pos + b * Vector3(0, 1.16, 0), Vector3(0.8, 0.18, 0.56),
 			_TAI_FROST if i % 2 == 0 else _TAI_MOSS, b.get_euler())
 
 
 # -- savanna_totem -------------------------------------------------------------
+# T077-SYN-R7BHC silhouette pass: a taller pole (poles at 3.8 / 3.2 / 2.6 m),
+# wider horns (±3.3 m tips) and a bigger sun disc with twelve rays -- the top
+# ray reaches ~13.5 m (was ~12.5 m).
 static func _build_savanna_totem(root: Node3D, rng: RandomNumberGenerator) -> void:
 	# Packed-earth mound and stone ring.
-	_cyl(root, "TotemBase", Vector3(0, 0.5, 0), 2.5, 2.6, 1.0, _SAV_WOOD_DARK)
-	_cyl(root, "TotemBaseCap", Vector3(0, 1.05, 0), 2.1, 2.2, 0.18, _SAV_OCHRE)
+	_cyl(root, "TotemBase", Vector3(0, 0.5, 0), 2.7, 2.8, 1.0, _SAV_WOOD_DARK)
+	_cyl(root, "TotemBaseCap", Vector3(0, 1.05, 0), 2.3, 2.4, 0.18, _SAV_OCHRE)
 	for i in range(4):
 		var ang: float = TAU * float(i) / 4.0 + 0.5
-		_box(root, "TotemStone%d" % i, Vector3(cos(ang) * 3.1, 0.36, sin(ang) * 3.1),
-			Vector3(0.9, 0.72, 0.78), _SAV_WOOD_DARK if i % 2 == 0 else _SAV_OCHRE,
+		_box(root, "TotemStone%d" % i, Vector3(cos(ang) * 3.3, 0.4, sin(ang) * 3.3),
+			Vector3(1.0, 0.8, 0.86), _SAV_WOOD_DARK if i % 2 == 0 else _SAV_OCHRE,
 			Vector3(0, ang, rng.randf_range(-0.08, 0.08)))
-	# Three stacked pole sections.
-	_cyl(root, "TotemPole0", Vector3(0, 2.9, 0), 0.9, 0.95, 3.6, _SAV_WOOD)
-	_cyl(root, "TotemPole1", Vector3(0, 6.2, 0), 0.78, 0.86, 3.0, _SAV_WOOD)
-	_cyl(root, "TotemPole2", Vector3(0, 8.9, 0), 0.62, 0.76, 2.4, _SAV_WOOD)
+	# Three stacked pole sections (1.1..4.9, 4.9..8.1, 8.1..10.7 m).
+	_cyl(root, "TotemPole0", Vector3(0, 3.0, 0), 0.92, 0.98, 3.8, _SAV_WOOD)
+	_cyl(root, "TotemPole1", Vector3(0, 6.5, 0), 0.8, 0.88, 3.2, _SAV_WOOD)
+	_cyl(root, "TotemPole2", Vector3(0, 9.4, 0), 0.64, 0.78, 2.6, _SAV_WOOD)
 	# Painted bands.
-	_cyl(root, "TotemBand0", Vector3(0, 1.9, 0), 0.99, 0.99, 0.3, _SAV_OCHRE)
-	_cyl(root, "TotemBand1", Vector3(0, 3.4, 0), 0.97, 0.97, 0.3, _SAV_RED)
-	_cyl(root, "TotemBand2", Vector3(0, 5.0, 0), 0.9, 0.9, 0.28, _SAV_TEAL)
-	_cyl(root, "TotemBand3", Vector3(0, 6.9, 0), 0.84, 0.84, 0.28, _SAV_OCHRE)
-	_cyl(root, "TotemBand4", Vector3(0, 8.6, 0), 0.74, 0.74, 0.26, _SAV_RED)
+	_cyl(root, "TotemBand0", Vector3(0, 2.0, 0), 1.02, 1.02, 0.32, _SAV_OCHRE)
+	_cyl(root, "TotemBand1", Vector3(0, 3.6, 0), 1.0, 1.0, 0.32, _SAV_RED)
+	_cyl(root, "TotemBand2", Vector3(0, 5.2, 0), 0.92, 0.92, 0.3, _SAV_TEAL)
+	_cyl(root, "TotemBand3", Vector3(0, 7.0, 0), 0.86, 0.86, 0.3, _SAV_OCHRE)
+	_cyl(root, "TotemBand4", Vector3(0, 8.9, 0), 0.76, 0.76, 0.28, _SAV_RED)
 	# Carved faces (lower and upper).
-	_box(root, "TotemBrow0", Vector3(0, 3.05, 0.94), Vector3(1.3, 0.18, 0.12), _SAV_WOOD_DARK)
-	_box(root, "TotemEye0L", Vector3(-0.3, 2.75, 0.96), Vector3(0.3, 0.16, 0.1), _SAV_TEAL)
-	_box(root, "TotemEye0R", Vector3(0.3, 2.75, 0.96), Vector3(0.3, 0.16, 0.1), _SAV_TEAL)
-	_box(root, "TotemMouth0", Vector3(0, 2.3, 0.96), Vector3(0.8, 0.18, 0.1), _SAV_WOOD_DARK)
-	_box(root, "TotemBrow1", Vector3(0, 6.3, 0.84), Vector3(1.25, 0.18, 0.12), _SAV_WOOD_DARK)
-	_box(root, "TotemEye1L", Vector3(-0.3, 6.02, 0.86), Vector3(0.3, 0.16, 0.1), _SAV_OCHRE)
-	_box(root, "TotemEye1R", Vector3(0.3, 6.02, 0.86), Vector3(0.3, 0.16, 0.1), _SAV_OCHRE)
-	_box(root, "TotemMouth1", Vector3(0, 5.62, 0.87), Vector3(0.75, 0.18, 0.1), _SAV_WOOD_DARK)
+	_box(root, "TotemBrow0", Vector3(0, 3.15, 0.97), Vector3(1.35, 0.19, 0.12), _SAV_WOOD_DARK)
+	_box(root, "TotemEye0L", Vector3(-0.31, 2.85, 0.99), Vector3(0.31, 0.17, 0.1), _SAV_TEAL)
+	_box(root, "TotemEye0R", Vector3(0.31, 2.85, 0.99), Vector3(0.31, 0.17, 0.1), _SAV_TEAL)
+	_box(root, "TotemMouth0", Vector3(0, 2.4, 0.99), Vector3(0.84, 0.19, 0.1), _SAV_WOOD_DARK)
+	_box(root, "TotemBrow1", Vector3(0, 6.6, 0.87), Vector3(1.3, 0.19, 0.12), _SAV_WOOD_DARK)
+	_box(root, "TotemEye1L", Vector3(-0.31, 6.32, 0.89), Vector3(0.31, 0.17, 0.1), _SAV_OCHRE)
+	_box(root, "TotemEye1R", Vector3(0.31, 6.32, 0.89), Vector3(0.31, 0.17, 0.1), _SAV_OCHRE)
+	_box(root, "TotemMouth1", Vector3(0, 5.92, 0.9), Vector3(0.8, 0.19, 0.1), _SAV_WOOD_DARK)
 	# Horn crossbars curving upward, with painted tips.
-	_box(root, "TotemHornL", Vector3(-1.7, 7.55, 0), Vector3(2.3, 0.22, 0.22), _SAV_WOOD_DARK, Vector3(0, 0, -0.42))
-	_box(root, "TotemHornR", Vector3(1.7, 7.55, 0), Vector3(2.3, 0.22, 0.22), _SAV_WOOD_DARK, Vector3(0, 0, 0.42))
-	_sphere(root, "TotemHornTipL", Vector3(-2.75, 8.1, 0), 0.17, _SAV_OCHRE)
-	_sphere(root, "TotemHornTipR", Vector3(2.75, 8.1, 0), 0.17, _SAV_OCHRE)
+	_box(root, "TotemHornL", Vector3(-2.0, 7.9, 0), Vector3(2.8, 0.26, 0.26), _SAV_WOOD_DARK, Vector3(0, 0, -0.42))
+	_box(root, "TotemHornR", Vector3(2.0, 7.9, 0), Vector3(2.8, 0.26, 0.26), _SAV_WOOD_DARK, Vector3(0, 0, 0.42))
+	_sphere(root, "TotemHornTipL", Vector3(-3.3, 8.6, 0), 0.2, _SAV_OCHRE)
+	_sphere(root, "TotemHornTipR", Vector3(3.3, 8.6, 0), 0.2, _SAV_OCHRE)
 	# Upper cross arms.
-	_box(root, "TotemCrossL", Vector3(-1.1, 9.05, 0), Vector3(1.4, 0.16, 0.16), _SAV_OCHRE, Vector3(0, 0, -0.2))
-	_box(root, "TotemCrossR", Vector3(1.1, 9.05, 0), Vector3(1.4, 0.16, 0.16), _SAV_OCHRE, Vector3(0, 0, 0.2))
-	_sphere(root, "TotemCrossTipL", Vector3(-1.8, 9.2, 0), 0.1, _SAV_TEAL)
-	_sphere(root, "TotemCrossTipR", Vector3(1.8, 9.2, 0), 0.1, _SAV_TEAL)
-	# Sun disc crowning the pole: gold rim, glowing core, eight rays.
-	_cyl(root, "TotemSunDisc", Vector3(0, 11.05, 0), 1.15, 1.15, 0.22, _SAV_GOLD, Vector3(PI / 2.0, 0, 0))
-	_cyl(root, "TotemSunCore", Vector3(0, 11.05, 0.1), 0.66, 0.66, 0.18, _SAV_SUN, Vector3(PI / 2.0, 0, 0))
-	for i in range(8):
-		var ra: float = TAU * float(i) / 8.0
-		_box(root, "TotemRay%d" % i, Vector3(cos(ra) * 1.42, 11.05 + sin(ra) * 1.42, 0),
-			Vector3(0.62, 0.11, 0.11), _SAV_GOLD, Vector3(0, 0, ra))
+	_box(root, "TotemCrossL", Vector3(-1.3, 9.6, 0), Vector3(1.7, 0.18, 0.18), _SAV_OCHRE, Vector3(0, 0, -0.2))
+	_box(root, "TotemCrossR", Vector3(1.3, 9.6, 0), Vector3(1.7, 0.18, 0.18), _SAV_OCHRE, Vector3(0, 0, 0.2))
+	_sphere(root, "TotemCrossTipL", Vector3(-2.15, 9.82, 0), 0.12, _SAV_TEAL)
+	_sphere(root, "TotemCrossTipR", Vector3(2.15, 9.82, 0), 0.12, _SAV_TEAL)
+	# Sun disc crowning the pole: gold rim, glowing core, twelve rays.
+	_cyl(root, "TotemSunDisc", Vector3(0, 11.55, 0), 1.4, 1.4, 0.26, _SAV_GOLD, Vector3(PI / 2.0, 0, 0))
+	_cyl(root, "TotemSunCore", Vector3(0, 11.55, 0.12), 0.8, 0.8, 0.2, _SAV_SUN, Vector3(PI / 2.0, 0, 0))
+	for i in range(12):
+		var ra: float = TAU * float(i) / 12.0
+		_box(root, "TotemRay%d" % i, Vector3(cos(ra) * 1.6, 11.55 + sin(ra) * 1.6, 0),
+			Vector3(0.62, 0.12, 0.12), _SAV_GOLD, Vector3(0, 0, ra))
 
 
 # -- tundra_cairn --------------------------------------------------------------
+# T077-SYN-R7BHC silhouette pass: twelve stacked slabs (was nine) rising to
+# 12.05 m, a bigger cap stone (top ~12.7 m, was ~7.5 m) and a taller leaning
+# traveller post with its lantern at ~7.5 m.
 static func _build_tundra_cairn(root: Node3D, rng: RandomNumberGenerator) -> void:
-	# Nine stacked slabs, each slightly smaller and jittered.
-	var cw: Array = [4.8, 4.1, 3.6, 3.1, 2.6, 2.15, 1.75, 1.4, 1.05]
-	var cd: Array = [4.2, 3.7, 3.2, 2.8, 2.3, 1.95, 1.6, 1.25, 0.95]
-	var ch: Array = [1.2, 1.0, 1.0, 0.9, 0.8, 0.7, 0.58, 0.46, 0.36]
-	var cm: Array = [_TUN_STONE, _TUN_DARK, _TUN_STONE, _TUN_PALE, _TUN_STONE, _TUN_DARK, _TUN_PALE, _TUN_STONE, _TUN_DARK]
+	# Twelve stacked slabs, each slightly smaller and jittered.
+	var cw: Array = [5.6, 5.0, 4.5, 4.0, 3.5, 3.0, 2.6, 2.2, 1.85, 1.5, 1.2, 0.9]
+	var cd: Array = [4.9, 4.4, 3.9, 3.5, 3.0, 2.6, 2.2, 1.9, 1.6, 1.3, 1.05, 0.8]
+	var ch: Array = [1.6, 1.45, 1.35, 1.25, 1.15, 1.05, 0.95, 0.85, 0.75, 0.65, 0.55, 0.45]
+	var cm: Array = [_TUN_STONE, _TUN_DARK, _TUN_STONE, _TUN_PALE, _TUN_STONE, _TUN_DARK,
+		_TUN_PALE, _TUN_STONE, _TUN_DARK, _TUN_PALE, _TUN_STONE, _TUN_DARK]
 	var cy: float = 0.0
 	for i in range(cw.size()):
 		var h: float = float(ch[i])
@@ -432,35 +449,36 @@ static func _build_tundra_cairn(root: Node3D, rng: RandomNumberGenerator) -> voi
 		_box(root, "CairnLayer%d" % i, Vector3(jx, cy + h * 0.5, jz),
 			Vector3(float(cw[i]), h, float(cd[i])), cm[i], Vector3(0, rng.randf_range(-0.07, 0.07), 0))
 		cy += h
-	_sphere(root, "CairnCapStone", Vector3(0, 7.18, 0), 0.34, _TUN_PALE, Vector3(1.1, 0.8, 1.05))
-	# Lichen patches on the layer tops.
+	_sphere(root, "CairnCapStone", Vector3(0, 12.27, 0), 0.55, _TUN_PALE, Vector3(1.1, 0.8, 1.05))
+	# Lichen patches on the layer tops (top of layer i is the running sum).
 	var lich: Array = [
-		[2.15, 1.23, 0.7], [-2.35, 1.23, -0.8], [1.85, 2.22, 0.35],
-		[-1.5, 2.22, 1.15], [1.35, 3.12, -0.9], [-1.2, 4.02, 0.7],
+		[2.2, 1.65, 0.9], [-2.3, 1.65, -0.9], [1.9, 3.1, 0.5], [-1.6, 3.1, 1.3],
+		[1.5, 4.45, -1.0], [-1.3, 5.7, 0.8], [1.0, 6.85, -0.6], [-0.8, 7.9, 0.5],
+		[0.6, 8.85, 0.35], [-0.5, 9.7, -0.4], [0.2, 10.45, 0.2], [-0.3, 11.1, -0.2],
 	]
 	for i in range(lich.size()):
 		var lp: Array = lich[i]
 		_box(root, "CairnLichen%d" % i, Vector3(float(lp[0]), float(lp[1]), float(lp[2])),
-			Vector3(0.86 - 0.06 * float(i), 0.08, 0.62), _TUN_LICHEN,
+			Vector3(0.95 - 0.045 * float(i), 0.09, 0.62), _TUN_LICHEN,
 			Vector3(0, rng.randf_range(-0.5, 0.5), 0))
-	# Leaning traveller marker: post, board, band and a small amber lantern.
-	var post_base := Vector3(-3.1, 2.8, 0.5)
+	# Leaning traveller marker: tall post, board, band and an amber lantern.
+	var post_base := Vector3(-4.0, 3.6, 0.5)
 	var post_basis := Basis.from_euler(Vector3(0, 0, 0.26))
-	_box(root, "CairnMarkerPost", post_base, Vector3(0.22, 5.4, 0.22), _TUN_WOOD, post_basis.get_euler())
-	var board_pos: Vector3 = post_base + post_basis * Vector3(0, 2.05, 0)
-	_box(root, "CairnMarkerBoard", board_pos, Vector3(1.7, 0.72, 0.14), _TUN_WOOD, post_basis.get_euler())
-	_box(root, "CairnMarkerBand", board_pos + post_basis * Vector3(0, 0, 0.1), Vector3(1.5, 0.16, 0.06),
+	_box(root, "CairnMarkerPost", post_base, Vector3(0.26, 7.6, 0.26), _TUN_WOOD, post_basis.get_euler())
+	var board_pos: Vector3 = post_base + post_basis * Vector3(0, 3.0, 0)
+	_box(root, "CairnMarkerBoard", board_pos, Vector3(2.0, 0.84, 0.16), _TUN_WOOD, post_basis.get_euler())
+	_box(root, "CairnMarkerBand", board_pos + post_basis * Vector3(0, 0, 0.11), Vector3(1.76, 0.18, 0.06),
 		_TUN_LICHEN, post_basis.get_euler())
-	var lantern_pos: Vector3 = post_base + post_basis * Vector3(0, 2.86, 0)
-	_sphere(root, "CairnMarkerLantern", lantern_pos, 0.22, _TUN_GLOW)
-	# Ring of low lichen-tinted stones at the base.
+	var lantern_pos: Vector3 = post_base + post_basis * Vector3(0, 4.05, 0)
+	_sphere(root, "CairnMarkerLantern", lantern_pos, 0.26, _TUN_GLOW)
+	# Ring of taller lichen-tinted stones at the base.
 	for i in range(4):
 		var ang: float = PI * 0.25 + TAU * float(i) / 4.0 + rng.randf_range(-0.12, 0.12)
-		var rad: float = 3.45
+		var rad: float = 4.2
 		var px: float = cos(ang) * rad
 		var pz: float = sin(ang) * rad
-		_box(root, "CairnLichenStone%d" % i, Vector3(px, 0.42, pz), Vector3(1.1, 0.84, 0.9), _TUN_STONE, Vector3(0, ang, 0))
-		_box(root, "CairnLichenCap%d" % i, Vector3(px, 0.9, pz), Vector3(0.95, 0.1, 0.78), _TUN_LICHEN, Vector3(0, ang, 0))
+		_box(root, "CairnLichenStone%d" % i, Vector3(px, 0.5, pz), Vector3(1.3, 1.0, 1.05), _TUN_STONE, Vector3(0, ang, 0))
+		_box(root, "CairnLichenCap%d" % i, Vector3(px, 1.05, pz), Vector3(1.15, 0.11, 0.92), _TUN_LICHEN, Vector3(0, ang, 0))
 
 
 # -- primitive helpers ---------------------------------------------------------

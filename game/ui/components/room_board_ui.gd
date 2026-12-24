@@ -118,6 +118,22 @@ func _local_player_id() -> String:
 	return ""
 
 
+## A room member's shown name. The local seat shows the hero's name ("Hero"),
+## not the raw offline/account id, and falls back to the id when no hero names
+## the seat (headless tests). Other members have no name lookup here.
+func _member_shown_name(who: String, pid: String) -> String:
+	if who != pid:
+		return who
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree != null and tree.root != null:
+		var pm = tree.root.get_node_or_null("PlayerManager")
+		if pm != null:
+			var shown := str(pm.character_name)
+			if shown != "" and shown != "Player":
+				return shown
+	return who
+
+
 ## The body a row is judged for: the caller's id when it resolves, else the
 ## local player. No body means the service words the refusal (it needs a
 ## level), which is honest -- the board does not pretend a hero exists.
@@ -320,6 +336,13 @@ func refresh() -> void:
 		var r: Dictionary = row
 		_rows.append(r)
 		_list.add_child(_build_row(r))
+	# Breathing room under the last row so the scroll edge never cuts it in half
+	# when the player reaches the end of the list.
+	var tail := Control.new()
+	tail.name = "ScrollTail"
+	tail.custom_minimum_size.y = float(UIStyles.space("sm"))
+	tail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_list.add_child(tail)
 
 
 ## The ladder line: one read of the service, the five highest ratings.
@@ -530,7 +553,8 @@ func _refresh_self_room(svc) -> void:
 		var who: String = str(m)
 		var row := Label.new()
 		row.name = "SelfMember_%s" % who
-		row.text = "%s (you)" % who if who == pid else who
+		var shown: String = _member_shown_name(who, pid)
+		row.text = "%s (you)" % shown if who == pid else shown
 		row.add_theme_color_override("font_color",
 			UIStyles.COLORS.text_primary if who == pid else UIStyles.COLORS.text_secondary)
 		_self_members.add_child(row)

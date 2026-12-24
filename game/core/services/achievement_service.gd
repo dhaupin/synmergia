@@ -327,11 +327,10 @@ func _service(autoload_name: String) -> Node:
 func _load_player_achievements() -> void:
 	var store := DictStore.new()
 	_player_achievements.clear()
-	for key in store.all_keys():
-		if not key.begins_with(_kv_prefix):
-			continue
+	var loaded: Dictionary = store.load_prefix(_kv_prefix)
+	for key in loaded:
 		var player_id: String = key.replace(_kv_prefix, "")
-		var data: Dictionary = store.get_value(key) as Dictionary
+		var data: Dictionary = loaded[key] as Dictionary
 		if data == null:
 			data = {}
 		if not data.is_empty():

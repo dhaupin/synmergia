@@ -89,8 +89,11 @@ func _run() -> void:
 	# scripts/gen_capital_npc_models.py. 68 -> 72 with the last four bodies
 	# round 84 authored (underdeck fixer, village banker, haven jeweler, the
 	# salvor), again one PROFILES table: scripts/gen_trade_npc_models.py. No
-	# NPC record wears a player species body any more.
-	_assert(records.size() == 72, "registry holds the 72 shipped records (got %d)" % records.size())
+	# NPC record wears a player species body any more. 72 -> 73 with the
+	# waystone prop (game/data/art/src/waystone/waystone.sculta ->
+	# game/data/models/props/waystone.glb via scripts/model_import.sh), the
+	# first kind = PROP record built with sculta.
+	_assert(records.size() == 73, "registry holds the 73 shipped records (got %d)" % records.size())
 	var bad := 0
 	for m in records:
 		var errs: PackedStringArray = m.validate()

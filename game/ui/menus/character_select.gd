@@ -69,7 +69,8 @@ const STRIP_COMPACT_MIN_W := 150.0
 const STRIP_COMPACT_DESC_LINES := 3
 ## One height for every compact card. Natural height follows each card's wrapped
 ## text, which left the row of six with uneven tops and bottoms; a shared
-## board height lines every name and every Select button up.
+## board height lines every name and every Select button up. The concept card
+## art is painted BEHIND the text (card_art.gd), so it costs no height.
 const STRIP_COMPACT_H := 340.0
 
 
@@ -714,6 +715,16 @@ func _on_class_selected(class_id: String) -> void:
 func _on_play_pressed() -> void:
 	if selected_class_id == "" or selected_species_id == "":
 		return
+	if UIStyles.is_busy(play_button):
+		return
+
+	# Enter World starts a synchronous save on the lobby path, then the world
+	# load runs behind the full-screen loading overlay. Name the wait on the
+	# button and paint it before the work blocks the frame.
+	var creating_for: String = GameManager.get_meta("creating_for_account", "") if GameManager else ""
+	var busy_text: String = "Creating hero..." if creating_for != "" and AccountService else "Entering world..."
+	UIStyles.set_busy(play_button, true, busy_text)
+	await get_tree().process_frame
 
 	# GM classes are filtered out by get_available_classes_for_species()
 	# so non-admins can never select them. Server should still validate.
@@ -732,7 +743,6 @@ func _on_play_pressed() -> void:
 	# character to the current account and persist it; then go back to
 	# the lobby. If we got here from the main menu path, go directly
 	# to playing.
-	var creating_for: String = GameManager.get_meta("creating_for_account", "") if GameManager else ""
 	if creating_for != "" and AccountService:
 		data.character_id = "%s_%d" % [creating_for, Time.get_ticks_msec()]
 		# Save to local characters.json first: the save boundary assigns

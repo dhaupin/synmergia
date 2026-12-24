@@ -1,8 +1,9 @@
-[gd_scene load_steps=4 format=3 uid="uid://dl1login1abc1"]
+[gd_scene load_steps=5 format=3 uid="uid://dl1login1abc1"]
 
 [ext_resource type="Script" path="res://ui/menus/login.gd" id="1_login"]
 [ext_resource type="Script" path="res://ui/menus/menu_backdrop.gd" id="2_backdrop"]
 [ext_resource type="Script" path="res://ui/menus/menu_center.gd" id="3_center"]
+[ext_resource type="Texture2D" path="res://ui/textures/menus/keyart_gateway.webp" id="4_keyart"]
 
 [node name="Login" type="Control"]
 layout_mode = 3
@@ -28,6 +29,9 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("2_backdrop")
+art_focus = Vector2(0.42, 0.5)
+art_veil = 0.5
+key_art = ExtResource("4_keyart")
 
 [node name="Center" type="ScrollContainer" parent="."]
 layout_mode = 1

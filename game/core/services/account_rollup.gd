@@ -314,12 +314,12 @@ func _count_vault_items(vault_data: Dictionary) -> int:
 func _load_rollups() -> void:
 	var store := DictStore.new()
 	_rollups = {}
-	for key in store.all_keys():
-		if key.begins_with(_kv_prefix):
-			var account_id: String = key.substr(_kv_prefix.length())
-			var data: Dictionary = store.get_kv(key)
-			if not data.is_empty():
-				_rollups[account_id] = data
+	var loaded: Dictionary = store.load_prefix(_kv_prefix)
+	for key in loaded:
+		var account_id: String = key.substr(_kv_prefix.length())
+		var data: Dictionary = loaded.get(key, {})
+		if not data.is_empty():
+			_rollups[account_id] = data
 
 func _persist_rollup(account_id: String) -> void:
 	var store := DictStore.new()

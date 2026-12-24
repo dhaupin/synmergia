@@ -309,10 +309,10 @@ func reset_daily_limits(account_id: String) -> void:
 func _load_state() -> void:
 	var store := DictStore.new()
 	_transfer_stats = {}
-	for key in store.all_keys():
-		if key.begins_with(_kv_prefix):
-			var account_id = key.substr(_kv_prefix.length())
-			_transfer_stats[account_id] = store.get_kv(key)
+	var loaded: Dictionary = store.load_prefix(_kv_prefix)
+	for key in loaded:
+		var account_id = key.substr(_kv_prefix.length())
+		_transfer_stats[account_id] = loaded[key]
 
 func _persist_transfer_stats(account_id: String) -> void:
 	var store := DictStore.new()

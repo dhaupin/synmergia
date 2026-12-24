@@ -160,6 +160,20 @@ func _leg_portrait_stack() -> void:
 		"landscape: the stack law leaves the compass at y 60")
 	_check(is_equal_approx((short["log"] as Rect2).size.y, 340.0),
 		"landscape: the stack law leaves the authored log height")
+	# The interact prompt clears the bottom stack in both shapes: above the
+	# hotbar (top 620) in landscape and above the horde bar (top 1772) in the
+	# 1280x2028 portrait canvas the web panel gets, centred on the canvas.
+	var land_prompt: Rect2 = HudLayout.interact_prompt_rect(wide, 620.0)
+	var tall_prompt: Rect2 = HudLayout.interact_prompt_rect(tall, 1772.0)
+	_check(is_equal_approx(land_prompt.end.y, 620.0 - HudLayout.PROMPT_GAP)
+		and is_equal_approx(land_prompt.position.x + land_prompt.size.x * 0.5, wide.x * 0.5),
+		"the interact prompt sits just above the hotbar, centred (landscape %s)" % str(land_prompt))
+	_check(is_equal_approx(tall_prompt.end.y, 1772.0 - HudLayout.PROMPT_GAP)
+		and tall_prompt.position.y > 0.0,
+		"portrait: the interact prompt clears the horde bar and hotbar (rect %s)" % str(tall_prompt))
+	var open_prompt: Rect2 = HudLayout.interact_prompt_rect(wide, 0.0)
+	_check(open_prompt.end.y <= wide.y and open_prompt.position.y > wide.y * 0.5,
+		"with no bottom widgets the prompt sits at the canvas foot (%s)" % str(open_prompt))
 
 
 func _leg_live_tree(hud: Node) -> void:

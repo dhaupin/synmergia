@@ -639,10 +639,10 @@ func _fail(msg: String) -> Dictionary:
 func _load_state() -> void:
 	var store := DictStore.new()
 	_buyback = {}
-	for key in store.all_keys():
-		if key.begins_with(_kv_prefix + "buyback:"):
-			var player_id = key.substr(_kv_prefix.length() + 8)
-			_buyback[player_id] = store.get_kv(key)
+	var loaded: Dictionary = store.load_prefix(_kv_prefix + "buyback:")
+	for key in loaded:
+		var player_id = key.substr(_kv_prefix.length() + 8)
+		_buyback[player_id] = loaded[key]
 
 func _persist_buyback(player_id: String) -> void:
 	var store := DictStore.new()

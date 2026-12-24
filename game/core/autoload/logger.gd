@@ -26,6 +26,12 @@ var level_colors: Array[Color] = [
 ]
 
 func _ready() -> void:
+	# Release builds log at INFO: DEBUG lines are dev/profiling telemetry, and
+	# at scale (per-tick, per-entity) they are pure formatting + I/O churn with
+	# no operational reader. A debug build keeps full visibility; a release
+	# build can still opt in with set_log_level(GameLog.Level.DEBUG).
+	if not OS.is_debug_build():
+		_log_level = Level.INFO
 	if _log_to_file:
 		_init_log_file()
 

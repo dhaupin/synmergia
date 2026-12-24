@@ -126,19 +126,21 @@ func _test_vine_law() -> void:
                         any_vines = true
         _check("A2 jungle trees carry vine hangs (vine_n > 0)", any_vines)
 
-        # Build the chunk and count the real hang nodes on a tree node.
+        # Build the chunk and count the real hang instances. Near trees are a
+        # MultiMesh batch now (T012), so the hangs ride the "NearVines" batch:
+        # one cylinder instance per hang, seated off the tree's own frame.
         layer._build_chunk(_key(), Vector3(0, 1, 0))
         var built = layer._built.get(_key())
         var hangs: int = 0
-        var tree_nodes: int = 0
+        var vine_batches: int = 0
         for ch in built.get_children():
-                if String(ch.name).begins_with("Tree"):
-                        tree_nodes += 1
-                        for sub in ch.get_children():
-                                if sub is MeshInstance3D and sub.mesh is CylinderMesh \
-                                                and sub.mesh.height < 3.5 and sub.mesh.top_radius < 0.1:
-                                        hangs += 1
-        _check("A3 the built tree nodes carry hang meshes (%d hangs on %d trees)" % [hangs, tree_nodes], hangs > 0)
+                if ch is MultiMeshInstance3D and String(ch.name) == "NearVines" and ch.multimesh != null:
+                        hangs += int(ch.multimesh.instance_count)
+                        vine_batches += 1
+                        var hm = ch.multimesh.mesh
+                        if hm is CylinderMesh and not (hm.top_radius < 0.1 and hm.height < 3.5):
+                                hangs = 0
+        _check("A3 the built near-tree batch carries vine hang instances (%d hangs in %d batches)" % [hangs, vine_batches], hangs > 0)
 
         # A dead snag bears no vines even in the jungle.
         prov._biome = TerrainGen.BiomeId.JUNGLE
@@ -212,6 +214,8 @@ func _test_collar_law() -> void:
         var built = layer._built.get(_key())
         var collar_nodes: int = 0
         for ch in built.get_children():
-                if String(ch.name).begins_with("Collar"):
-                        collar_nodes += 1
-        _check("A11 the built chunk holds Collar nodes", collar_nodes >= 1)
+                # Boulders batch (issue #341): the rim collars are the
+                # "BoulderCollars" MultiMesh, one instance per collar stone.
+                if ch is MultiMeshInstance3D and String(ch.name) == "BoulderCollars" and ch.multimesh != null:
+                        collar_nodes += int(ch.multimesh.instance_count)
+        _check("A11 the built chunk paints its boulder rim collars (batch, %d stones)" % collar_nodes, collar_nodes >= 1)

@@ -8,7 +8,9 @@ board is [`labs/TASKS.md`](./labs/TASKS.md).
 
 `staging` is the integration branch; `main` is promoted from it. Anything under
 **Unreleased** is on `staging` and not yet promoted. How to get a change in
-here: [`CONTRIBUTING.md`](./CONTRIBUTING.md).
+here: add a `changelog.d/<pr>-<slug>.md` fragment (see
+[`changelog.d/README.md`](./changelog.d/README.md)) -- not a direct edit; `python3
+scripts/fold_changelog.py` folds fragments into **Unreleased** at promote (#343).
 
 ## Unreleased (on `staging`)
 

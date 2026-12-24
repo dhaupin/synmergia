@@ -39,10 +39,34 @@ The `.tres` record is the only place a GLB path is named. Actors use
 | markers | `marker_ancient_door` | `markers/marker_ancient_door.glb` |
 | markers | `marker_moon_gate` | `markers/marker_moon_gate.glb` |
 | markers | `marker_concord_stone` | `markers/marker_concord_stone.glb` |
+| props | `waystone` | `props/waystone.glb` |
 
 `ModelData` owns `asset_path`, `scale`, `animation_clips`, provenance, and
 attachment points. `EnemyData`, `NPCData` and `GuardData` keep gameplay fields
 and point at the record with `model_id`.
+
+## Props built with sculta
+
+`props/waystone.glb` is the first prop modeled outside Blender. Its source is
+`game/data/art/src/waystone/waystone.sculta` (tracked, under the `.gdignore`
+art tree) and it is rebuilt with the zero-install sculta WASM package:
+
+```sh
+npx -y sculta-3d eval --scene --critique --json \
+  -o waystone.glb --render waystone.png --size 512 \
+  game/data/art/src/waystone/waystone.sculta
+sh scripts/model_import.sh <waystone.glb> waystone props
+```
+
+The record is `kind = PROP` (not `ACTOR`), pivot at the base centre, scale
+1.0: 7 static watertight parts (plinth, step, 8-sided tapered shaft, crown,
+finial, rune ring, rune bar), 804 triangles, 0.98 x 0.98 x 2.66 m, three PBR
+materials (stone, dark trim, emissive cyan rune). The eval is strict with a
+clean lint (inlays sit flush in grooves cut into the shaft).
+`game/tests/probe_waystone_model.gd` proves the GLB loads in-engine (7 mesh
+parts, 3 materials, combined bounds, no skeleton/clips) and that
+`DataService.get_model("waystone")` resolves a valid PROP record. Tool notes
+are in [`labs/art-tooling.md`](../../../labs/art-tooling.md).
 
 ## Nine bespoke NPC bodies, ten records over them
 

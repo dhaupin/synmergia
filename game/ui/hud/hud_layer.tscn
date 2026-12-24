@@ -1,4 +1,4 @@
-[gd_scene load_steps=23 format=3]
+[gd_scene load_steps=24 format=3]
 
 [ext_resource type="Script" path="res://ui/hud/hud_layer.gd" id="1_hud_root"]
 [ext_resource type="Script" path="res://ui/components/follow_manager.gd" id="23_follow"]
@@ -27,6 +27,7 @@
 [ext_resource type="Script" path="res://ui/components/notification_toast.gd" id="27_toasts"]
 [ext_resource type="Script" path="res://ui/components/party_frames.gd" id="28_party"]
 [ext_resource type="PackedScene" path="res://ui/components/cooldown_bar.tscn" id="29_cooldown"]
+[ext_resource type="Script" path="res://ui/components/splash_banner.gd" id="30_splash"]
 
 [node name="HudLayer" type="CanvasLayer"]
 layer = 10
@@ -245,6 +246,16 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("27_toasts")
+
+[node name="SplashBanner" type="Control" parent="."]
+z_index = 480
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("30_splash")
 
 [node name="PartyFrames" type="Control" parent="."]
 anchors_preset = 15

@@ -268,7 +268,11 @@ func _route(method: String, path: String, body: String, headers: Dictionary = {}
 	if path_only == "/health":
 		if driver == null:
 			return {"__status": 503, "ok": false, "reason": "agent driver unavailable"}
-		return _reply(_call(driver, "ping", {}), 200)
+		var health_reply: Dictionary = _reply(_call(driver, "ping", {}), 200)
+		# R0 PerfReceipt (labs/OPTIMIZATION_NIGHT.md): /health carries the live
+		# frame economics so every optimization round has a number.
+		health_reply["perf"] = _perf_block()
+		return health_reply
 	var who: Dictionary = _auth(headers)
 	if not bool(who.get("ok", false)):
 		return {"__status": 401, "ok": false, "reason": "unauthorized"}
@@ -475,3 +479,7 @@ func _parse_query(qs: String) -> Dictionary:
 		var kv: Array = pair.split("=")
 		out[kv[0]] = kv[1] if kv.size() > 1 else ""
 	return out
+
+
+func _perf_block() -> Dictionary:
+	return PerfReceipt.block()

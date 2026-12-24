@@ -311,5 +311,81 @@ func _leg_moon() -> void:
 			"ground_offset=%.2f snap_provider_valid=%s" % [float(visitor.get("ground_offset")), str(after_prov.is_valid())])
 		visitor.queue_free()
 
+	# -- M11 airless sky, luminous sun, Earth disc, crater-rim + regolith rocks ----
+	# T077-SYN-R7BHC (top-10 win 10): the moon used to inherit the main world's
+	# night sky (a green horizon band, no Earth in view) and authored no light.
+	# It now carries its own black star-filled sky, a harsh white sun, an Earth
+	# disc hanging above the landing horizon over the crater, and rock/boulder
+	# specs for the crater rim, five secondary crater rims and the regolith.
+	var env: Environment = moon.get("_moon_env") as Environment
+	var star_code: String = ""
+	if env != null and env.sky != null and env.sky.sky_material is ShaderMaterial:
+		var smat: ShaderMaterial = env.sky.sky_material as ShaderMaterial
+		if smat.shader != null:
+			star_code = smat.shader.code
+	_check("M11a the moon carries its own airless sky (black, hard stars, no fog, thin ambient)",
+		env != null and env.background_mode == Environment.BG_SKY and not env.fog_enabled
+			and env.ambient_light_energy < 0.4 and star_code.contains("shader_type sky")
+			and star_code.contains("_star_layer") and star_code.contains("EYEDIR")
+			and not star_code.contains("u_clouds"),
+		"BG_SKY=%s fog=%s ambient=%.2f starfield=%s" % [
+			str(env != null and env.background_mode == Environment.BG_SKY),
+			str(env != null and env.fog_enabled),
+			float(env.ambient_light_energy) if env != null else -1.0,
+			str(star_code.contains("_star_layer"))])
+	var msun: DirectionalLight3D = moon.get("_moon_sun") as DirectionalLight3D
+	_check("M11b the moon has its own harsh white sun",
+		msun != null and msun.light_energy > 1.0 and msun.light_color.r > 0.9,
+		"sun=%s energy=%.2f" % [str(msun != null), msun.light_energy if msun != null else 0.0])
+	var psky: Node3D = moon.get("_parent_sky") as Node3D
+	var edisc: MeshInstance3D = psky.get_node_or_null("ParentDisc") as MeshInstance3D if psky != null else null
+	var edir: Vector3 = (edisc.global_position - center).normalized() if edisc != null else Vector3.ZERO
+	var ldir_m: Vector3 = provider.landing_dir().normalized()
+	var e_elev: float = rad_to_deg(acos(clampf(edir.dot(ldir_m), -1.0, 1.0)))
+	var emat: ShaderMaterial = edisc.mesh.material as ShaderMaterial if edisc != null and edisc.mesh != null else null
+	var esun: Variant = emat.get_shader_parameter("sun_dir") if emat != null else null
+	# The disc must sit INSIDE the third-person camera's 4000 m far plane at its
+	# limb, or it clips away in every live frame (T074: 8000 m never rendered).
+	var disc_r: float = float((edisc.mesh as SphereMesh).radius) if edisc != null and edisc.mesh != null else 0.0
+	var eye: Vector3 = ldir_m * (float(moon.get("planet_radius")) + 3.0) + center
+	var eye_d: float = eye.distance_to(edisc.global_position) if edisc != null else 0.0
+	var limb_d: float = sqrt(maxf(eye_d * eye_d - disc_r * disc_r, 0.0))
+	_check("M11c Earth disc hangs visible above the landing horizon (toward the crater), day side lit",
+		edisc != null and edisc.visible and e_elev > 20.0 and e_elev < 45.0
+			and absf((edisc.global_position - center).length() - 4200.0) < 2.0
+			and limb_d < 4000.0
+			and esun is Vector3 and (esun as Vector3).dot(-edir) > 0.2,
+		"elevation %.1f deg over the landing horizon, radius %.0f m, limb %.0f m, sun dot %.2f" % [
+			e_elev, (edisc.global_position - center).length() if edisc != null else 0.0,
+			limb_d, (esun as Vector3).dot(-edir) if esun is Vector3 else -1.0])
+	var w3m: World3D = moon.get_world_3d() if moon.is_inside_tree() else null
+	_check("M11e the moon's airless environment owns the World3D slot (not the main world's sky)",
+		w3m != null and w3m.environment == env,
+		"world3d env is the moon's=%s" % str(w3m != null and w3m.environment == env))
+	var rock_total: int = 0
+	var boulder_total: int = 0
+	var rim_total: int = 0
+	var wet_total: int = 0
+	var crater_ang: float = float(provider.crater_angular_radius())
+	var pool_ang: float = float(provider.crater_pool_ang())
+	for fi in range(20):
+		for rs in provider.rock_specs(fi):
+			rock_total += 1
+			var ra: float = (rs.dir as Vector3).angle_to(provider.crater_dir())
+			if ra > crater_ang and ra < crater_ang * 1.20:
+				rim_total += 1
+			if ra < pool_ang:
+				wet_total += 1
+		for bs in provider.boulder_specs(fi):
+			boulder_total += 1
+			var ba: float = (bs.dir as Vector3).angle_to(provider.crater_dir())
+			if ba > crater_ang and ba < crater_ang * 1.20:
+				rim_total += 1
+			if ba < pool_ang:
+				wet_total += 1
+	_check("M11d the moon has crater-rim and regolith rock + boulder specs (none inside the pool)",
+		rock_total >= 80 and boulder_total >= 40 and rim_total >= 50 and wet_total == 0,
+		"%d rocks, %d boulders, %d on the rim ring, %d inside the pool" % [rock_total, boulder_total, rim_total, wet_total])
+
 	moon.queue_free()
 	await process_frame

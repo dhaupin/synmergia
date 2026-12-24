@@ -858,6 +858,8 @@ func _act_verb(verb: String, args: Dictionary, principal: String = "") -> Dictio
 			return _verb_attack(player, args)
 		"target":
 			return _verb_target(args)
+		"boss_schedules":
+			return _verb_boss_schedules()
 		"party_invite":
 			return _verb_party_invite(player, args)
 		"party_leave":
@@ -1892,6 +1894,40 @@ func _verb_target(args: Dictionary) -> Dictionary:
 			sid = String(schema.id)
 	tm.set_target(eid, sid, sname, entity.global_position, entity, etype, {})
 	return {"ok": true, "reason": "", "target": eid}
+
+## Timed world-boss schedules, read-only: one row per armed (or refused) schedule
+## with its zone, phase, time left and live boss id, plus the engine clock. A
+## live client has no console, so this is how an operator or the in-page agent
+## tells "schedule not armed" from "armed, waiting" from "boss up, card
+## missed".
+func _verb_boss_schedules() -> Dictionary:
+	var ss := get_node_or_null("/root/SpawnService")
+	if ss == null or not ss.has_method("get_world_boss_schedule_ids"):
+		return {"ok": false, "reason": "spawn service unavailable"}
+	var rows: Array = []
+	for sid in ss.get_world_boss_schedule_ids():
+		var st: Dictionary = ss.get_world_boss_schedule_status(str(sid))
+		rows.append({
+			"id": str(sid),
+			"zone": str(st.get("zone_id", "")),
+			"state": str(st.get("state", "")),
+			"time_left": snappedf(float(st.get("time_left", 0.0)), 0.1),
+			"first_delay_s": float(st.get("first_delay_s", 0.0)),
+			"interval_s": float(st.get("interval_seconds", 0.0)),
+			"announce": bool(st.get("announce", true)),
+			"boss_entity_id": str(st.get("boss_id", "")),
+		})
+	var specs: int = 0
+	if "_world_boss_specs" in ss and ss._world_boss_specs is Dictionary:
+		specs = ss._world_boss_specs.size()
+	return {
+		"ok": true,
+		"count": rows.size(),
+		"authored_specs": specs,
+		"schedules": rows,
+		"engine_uptime_s": snappedf(float(Time.get_ticks_msec()) / 1000.0, 0.01),
+		"unix_ms": Time.get_unix_time_from_system() * 1000.0,
+	}
 
 func _verb_party_invite(player: Node, args: Dictionary) -> Dictionary:
 	if player == null or not "entity_id" in player:

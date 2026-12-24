@@ -123,6 +123,9 @@ func _setup_ui() -> void:
 	_atmosphere = MenuBackdropScript.new()
 	_atmosphere.name = "Atmosphere"
 	_atmosphere.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Key art behind the ring lockup: the Gateway chamber is the activation
+	# verb a load is waiting on. The navy Backdrop veil below adds to this one.
+	_atmosphere.set_key_art("res://ui/textures/menus/keyart_gateway.webp", 0.30)
 	add_child(_atmosphere)
 	_atmosphere.anchor_left = 0.0
 	_atmosphere.anchor_top = 0.0

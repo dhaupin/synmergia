@@ -301,6 +301,10 @@ func _run() -> void:
 			if node == null or not is_instance_valid(node):
 				continue
 			for ch in node.get_children():
+				# Boulders batch (issue #341): the MultiMeshes are the paint, the
+				# invisible BoulderBody nodes are the per-boulder climbable bodies.
+				if ch is MultiMeshInstance3D:
+					continue
 				if String(ch.name).begins_with("Boulder"):
 					live_boulders += 1
 					var body: StaticBody3D = ch.get_node_or_null("PropBody")

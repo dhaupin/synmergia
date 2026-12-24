@@ -274,10 +274,10 @@ func _get_highest_priority_reason(lock_data: Dictionary) -> int:
 func _load_state() -> void:
 	var store := DictStore.new()
 	_player_locks = {}
-	for key in store.all_keys():
-		if key.begins_with(_kv_prefix):
-			var player_id = key.substr(_kv_prefix.length())
-			_player_locks[player_id] = store.get_kv(key)
+	var loaded: Dictionary = store.load_prefix(_kv_prefix)
+	for key in loaded:
+		var player_id = key.substr(_kv_prefix.length())
+		_player_locks[player_id] = loaded[key]
 
 func _persist_lock(player_id: String) -> void:
 	var store := DictStore.new()

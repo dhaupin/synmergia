@@ -2,13 +2,13 @@ name: Docs Link Gate
 
 on:
   push:
-    branches: [staging, main]
+    branches: [staging, main, cairn]
     paths:
       - '**/*.md'
       - 'scripts/check_docs_links.py'
       - '.github/workflows/docs-ci.yml'
   pull_request:
-    branches: [staging, main]
+    branches: [staging, main, cairn]
     paths:
       - '**/*.md'
       - 'scripts/check_docs_links.py'
