@@ -21,6 +21,8 @@ on:
       - 'scripts/agent_play/session.mjs'
       - 'scripts/web_probe/probe_agent_wire.js'
       - 'scripts/web_probe/package.json'
+      - 'scripts/web_probe/test_pck_serving.mjs'
+      - 'functions/game/game.pck.js'
       - 'game/core/services/agent_driver.gd'
       - 'package.json'
       - 'bun.lock'
@@ -35,6 +37,8 @@ on:
       - 'scripts/agent_play/session.mjs'
       - 'scripts/web_probe/probe_agent_wire.js'
       - 'scripts/web_probe/package.json'
+      - 'scripts/web_probe/test_pck_serving.mjs'
+      - 'functions/game/game.pck.js'
       - 'game/core/services/agent_driver.gd'
       - 'package.json'
       - 'bun.lock'
@@ -78,6 +82,10 @@ jobs:
       # The a11y law over the door's rows, with gamestruct as the only owner.
       - name: Test the rows audit gate
         run: bun run test:audit-rows
+
+      # The pack is served as a PACK: a pre-compressed body is a dead client (#336).
+      - name: Test the pack serving law
+        run: bun run test:pck-serving
 
       # The eyes: the door's frame and the adapter's frame are one descriptor
       # (mode + provider + the same floor), and no script captures on its own.

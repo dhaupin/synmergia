@@ -2289,14 +2289,32 @@ The wasm streams `content-encoding: br` from the edge for free -- probe:
 answers `200`, `content-encoding: br`, a WEAK ETag (CF rewrote it). The PCK is
 `application/octet-stream`, which the edge does NOT compress (strong ETag, no
 content-encoding), so it is the REAL uncompressed download; #336's "38.8 MB
-wasm" is R2/raw size, not the wire. `game.pck.js` now serves a pre-compressed
-`game.pck.br` (`Content-Encoding: br`) on a full GET with `Vary: Accept-Encoding`
-(a Range request stays RAW -- Range + Content-Encoding is invalid, the offsets
-are in the decoded space), and `web-ci.yml` brotli-compresses + uploads
-`game.pck.br` beside the raw pack. `test_pck_brotli.mjs` pins all four legs
-(br full GET, Range->raw, no .br->raw, no-br client->raw). Any future
-octet-stream asset needs its own br; application/wasm / javascript / text is
-already free at the edge.
+wasm" is R2/raw size, not the wire.
+
+**A pre-compressed pack is a DEAD CLIENT, and #336 shipped one (learned
+2026-12-24).** `game.pck.js` used to answer a br-accepting client with a
+`game.pck.br` object and `Content-Encoding: br`, on the theory that a 9%
+smaller pack was free. It was not: the edge normalizes `Accept-Encoding`
+upstream, so the branch fired for clients that cannot decode it, and what
+reached the browser was the brotli blob itself -- `cb ff ff 89` then `GDPC` --
+where Godot expected a GDPC archive at offset 0. Every visitor got
+`ERROR: Cannot open resource pack` and the game never booted, while
+`test_pck_brotli.mjs` (which asserted exactly that behaviour) stayed green
+because it drove `onRequest` with fake R2 and nothing ever ran it. Two laws:
+
+- **Serve the raw object, always.** No `.br` copy is published; the Function
+  has no `Content-Encoding` branch and the edge does no compression of
+  `application/octet-stream`. `test_pck_serving.mjs` pins it, with a negative
+  control: a `.br` object sitting in the bucket must be IGNORED.
+- **A unit test of the Function is not a receipt for the wire.** `npm run
+  verify:pack` (`scripts/web_probe/verify_pack_live.mjs`) fetches the DEPLOYED
+  pack, asserts `GDPC` magic and `sha256 == web/game.pck.hash`, and names the
+  brotli signature when it sees one. Run it after any deploy that touches the
+  pack path; `web-ci.yml` also reads the R2 object back after upload and fails
+  if it is not the pack it just hashed.
+
+Any future octet-stream asset needs its own br; application/wasm / javascript /
+text is already free at the edge.
 
 
 ### No Git LFS — and why (read before adding `.gitattributes`)
