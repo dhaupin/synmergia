@@ -3196,7 +3196,8 @@ func _build_near_tree_batch(trees: Array, node: Node3D) -> void:
 		body.name = "TreeBody"
 		body.position = seat
 		body.basis = frame
-		node.add_child(body)
+		# Readable duplicate names (TreeBody2, ...), not @Node3D@NNN.
+		node.add_child(body, true)
 		PropCollider.attach_trunk(body)
 	_add_mm(node, "NearTrunks", _unit_cyl(), _bark_material(), trunk_x)
 	_add_mm(node, "NearFlares", _shared_cyl(0.20, 0.34, 0.36), _bark_material(), flare_x)
@@ -3221,7 +3222,9 @@ func _add_mm(node: Node3D, label: String, mesh: Mesh, mat: Material, xforms: Arr
 	mmi.name = label
 	mmi.multimesh = mm
 	mmi.material_override = mat
-	node.add_child(mmi)
+	# Readable duplicate names (NearCanopies2, NearLimbs2, ...), not
+	# @MultiMeshInstance3D@NNN -- the biodiversity census counts by name.
+	node.add_child(mmi, true)
 
 
 func _build_far_detail_batch(details: Array, node: Node3D) -> void:

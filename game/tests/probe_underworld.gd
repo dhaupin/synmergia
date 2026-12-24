@@ -209,8 +209,17 @@ func _run() -> void:
 			and is_instance_valid((warden as Array)[0])) and ok
 		if warden != null and (warden as Array).size() == 1:
 			var w = (warden as Array)[0]
-			ok = _check("the Warden stands ON the surface (radius + skin)", \
-				absf(w.global_position.distance_to(globe.get("planet_center")) - 2001.4) < 0.5) and ok
+			# The walk line is planet_radius + TILE_LIFT + terrain + PLAYER_SKIN,
+			# the same seat the player lands on (GlobeUnderworld arrival).
+			var pc: Vector3 = globe.get("planet_center")
+			var radius: float = float(globe.get("planet_radius"))
+			var provider = globe.get("_provider")
+			var land_h: float = 0.0
+			if provider != null and provider.has_method("walk_height"):
+				land_h = float(provider.walk_height((w.global_position - pc).normalized()))
+			var warden_dist: float = w.global_position.distance_to(pc)
+			ok = _check("the Warden stands ON the surface (radius + terrain + skin)", \
+				absf(warden_dist - (radius + land_h + 1.0)) < 0.05) and ok
 		var ZoneManager = root_node.get_node_or_null("ZoneManager")
 		ok = _check("ZoneManager available", ZoneManager != null) and ok
 		if ZoneManager != null:

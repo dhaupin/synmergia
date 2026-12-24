@@ -161,14 +161,16 @@ uniform vec3 u_trail_a[TRAIL_MAX];
 uniform vec3 u_trail_b[TRAIL_MAX];
 uniform float u_trail_half[TRAIL_MAX];
 uniform float u_trail_mix : hint_range(0.0, 1.0) = 1.0;
-// LINEAR-space packed earth: a deep red-brown umber (red:green:blue ~
-// 1:0.13:0.04, much redder than a neutral loam). The noon daylight is
-// strongly green/blue-heavy HDR, so a neutral brown renders olive-grey at
-// noon (measured: tint 0.090,0.046,0.022 came out (162,189,151) against
-// (233,246,222) grass). The first cut wrote sRGB-looking numbers (0.52,
-// 0.41, 0.28) into this linear uniform, so the ribbon came out lighter than
-// the grass as a pale patch.
-uniform vec3 u_trail_tint = vec3(0.090, 0.012, 0.004);
+// LINEAR-space packed earth: a lifted warm mid-brown (red:green:blue ~
+// 1:0.53:0.27). The noon daylight is strongly green/blue-heavy HDR, so a
+// neutral brown renders olive-grey at noon (measured: tint 0.090,0.046,0.022
+// came out (162,189,151) against (233,246,222) grass). The first cut wrote
+// sRGB-looking numbers (0.52, 0.41, 0.28) into this linear uniform, so the
+// ribbon came out lighter than the grass as a pale patch. The next cut
+// (0.090, 0.012, 0.004, a near-black umber) then read as a black ribbon in a
+// live morning frame ((28,25,27) against (63,86,51) grass). This value lifts
+// every channel so the path reads as packed earth, warm brown, not near-black.
+uniform vec3 u_trail_tint = vec3(0.180, 0.095, 0.048);
 // NIGHT EARTH FLOOR: the deep umber above reads as packed earth in noon HDR,
 // but under the night sky's dim ambient the lit ribbon crushed to pure black in
 // live frames ((0,0,0) against (48,87,79) grass). An unlit earth fill (see
@@ -377,8 +379,11 @@ void fragment() {
 		face_w = -face_w;
 	}
 	// Far hillshade: the far rings' true slope averages only a few degrees,
-	// so lift the tangential normal with distance for lighting only. `slope`
-	// below still measures the real normal for snow breaks and rock walls.
+	// so lift the tangential normal with distance for the ALBEDO hill form
+	// below. The lighting normal stays the TRUE smooth slope normal: a lifted
+	// lighting normal tips past the sun at low light and drops whole facets
+	// to ambient-only (flat dark-teal polygons at a low sun). `slope` below
+	// still measures the real normal for snow breaks and rock walls.
 	float far_mix = smoothstep(u_detail_fade_m * 0.5, u_detail_fade_m * 4.0, length(vpos));
 	float far_lift = mix(1.0, u_far_relief, far_mix);
 	vec3 face_lit = normalize(wup * dot(face_w, wup) + (face_w - wup * dot(face_w, wup)) * far_lift);
@@ -670,7 +675,10 @@ void fragment() {
 	// THE WORLD NORMAL: perturb the radial up by the layer normals (HIGH
 	// tier) and the shared near-field detail normal, then hand it to Godot
 	// in view space.
-	vec3 wn = normalize(mix(wup, face_lit, u_facet_normal));
+	// The light normal is the TRUE smooth slope normal: `face_lit` is for the
+	// albedo hill form only (a lifted light normal cuts facets to ambient at
+	// low sun).
+	vec3 wn = normalize(mix(wup, face_w, u_facet_normal));
 	float lnfade = 1.0 - smoothstep(u_detail_fade_m * 0.4, u_detail_fade_m, length(vpos));
 	if (u_layer_normals > 0.001 && lnfade > 0.001) {
 		vec2 luv = ground / u_tile_meters;

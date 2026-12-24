@@ -22,6 +22,16 @@ func _initialize() -> void:
 	# 1. URL + family law
 	_check("player url", ModelStreamLaw.web_url_for("res://data/models/players/player_human_male.glb") == "/game/models?s=players/player_human_male")
 	_check("npc url", ModelStreamLaw.web_url_for(ELDER) == "/game/models?s=npcs/npc_village_elder")
+	# THE ABSOLUTE-URL LAW: HTTPRequest refuses a bare path on web
+	# (ERR_INVALID_PARAMETER 31), so the fetch prefixes window.location.origin.
+	_check("url prefixes the page origin", ModelStreamLaw.web_url_for("res://data/models/players/player_human_male.glb", "https://play.example") == "https://play.example/game/models?s=players/player_human_male")
+	_check("url trims a trailing slash on the origin", ModelStreamLaw.web_url_for(ELDER, "https://play.example/") == "https://play.example/game/models?s=npcs/npc_village_elder")
+	_check("a blank origin keeps the path (never invents a host)", ModelStreamLaw.web_url_for(ELDER, "  ") == "/game/models?s=npcs/npc_village_elder")
+	var msvc_src := FileAccess.get_file_as_string("res://core/autoload/model_stream_service.gd")
+	_check("service requests the absolute URL through the page origin", msvc_src.contains("ModelStreamLaw.web_url_for(path, WebStreamUrl.page_origin())"))
+	_check("service has no wall timeout on the stream fetch", msvc_src.contains("http.timeout = 0.0"))
+	var web_law_src := FileAccess.get_file_as_string("res://core/utils/web_stream_url.gd")
+	_check("page origin reads window.location.origin on web only", web_law_src.contains("window.location.origin") and web_law_src.contains("OS.has_feature(\"web\")"))
 	_check("players stream", ModelStreamLaw.is_streamed("res://data/models/players/player_human_male.glb"))
 	_check("enemies stream", ModelStreamLaw.is_streamed("res://data/models/enemies/wolf.glb"))
 	_check("npcs stream", ModelStreamLaw.is_streamed(ELDER))
@@ -92,10 +102,22 @@ func _initialize() -> void:
 			native_filters.append(f)
 	_check("found both Web presets (%d)" % web_filters.size(), web_filters.size() >= 2)
 	_check("found a native preset (%d)" % native_filters.size(), native_filters.size() >= 1)
+	# ONLY THE GLBs STREAM. The first filter excluded the whole family folder
+	# (`data/models/players/*`), which also dropped every ModelData .tres record
+	# from game.pck: the web client resolved NO actor model record, so
+	# PlayerBodyModel refused before any /game/models request was made (a live
+	# web frame showed the placeholder sphere and zero model requests). The web
+	# filter must name *.glb ONLY, so the records stay packed and the game knows
+	# which GLBs to fetch.
 	for f in web_filters:
-		_check("Web excludes players", f.contains("data/models/players/*"))
-		_check("Web excludes enemies", f.contains("data/models/enemies/*"))
-		_check("Web excludes npcs", f.contains("data/models/npcs/*"))
+		_check("Web excludes player GLBs", f.contains("data/models/players/*.glb"))
+		_check("Web excludes enemy GLBs", f.contains("data/models/enemies/*.glb"))
+		_check("Web excludes npc GLBs", f.contains("data/models/npcs/*.glb"))
+		for raw_entry in f.split(","):
+			var entry: String = raw_entry.strip_edges()
+			for fam in ["players", "enemies", "npcs"]:
+				if entry.begins_with("data/models/%s/" % fam):
+					_check("Web filter entry under %s excludes only GLBs (%s)" % [fam, entry], entry.ends_with(".glb"))
 	for f in native_filters:
 		_check("native keeps players", not f.contains("data/models/players/*"))
 		_check("native keeps enemies", not f.contains("data/models/enemies/*"))

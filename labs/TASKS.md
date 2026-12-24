@@ -12526,3 +12526,123 @@ night: trail (0,0,0)-(6,16,16) against grass (29,62,60)-(65,110,100).
    browser.
 
 Report: [`labs/reports/T078-SYN-1M5RX_NIGHT_TRAIL_FLOOR.md`](./reports/T078-SYN-1M5RX_NIGHT_TRAIL_FLOOR.md).
+
+## 2026-12-23 -- T079-SYN-97J92: web stream restore, export-record guard, worn-trail tint, low-sun far-hill teal (PR #358 on cairn)
+
+Task key: T079-SYN-97J92. Branch `freebuff/c3e5782064b794bec2c2f60a` (PR #358,
+base `cairn`), commit `c0448a21`.
+
+1. **Web stream URLs + export filter restored** (PR #346 regression):
+   `game/core/utils/web_stream_url.gd` (new), the R2 stream URLs in
+   `model_stream.gd` / `audio_stream.gd` / `model_stream_service.gd` /
+   `audio_service.gd`, and the `export_presets.cfg` model filter.
+2. **Export-record guard**: `test_export_texture_quality.gd` walks the real
+   `data/models/{players,enemies,npcs}/**` records (56 `.tres` / 56 `.glb`);
+   every record must name an existing file and the Web/native presets must
+   keep the model folder; negative controls included.
+3. **Worn trail tint**: `u_trail_tint` linear `(0.180, 0.095, 0.048)`.
+4. **Low-sun far-hill teal**: the shader's lighting normal was the 2.8x
+   distance-lifted `face_lit`. Headless probe at the hill seat, 4 km patch:
+   at a 10-degree sun the lift falsely unlights 3.58 km2 of 31.0 km2 (true
+   normal: 0.00 km2); at 71 deg: 0.00 km2 both ways. Fix:
+   `wn = normalize(mix(wup, face_w, u_facet_normal))`; `face_lit` stays on
+   the albedo `hill_form` only. Gate added in `test_terrain_splat_skin.gd`.
+   The teal wedges in the pinned 71-deg frame are NOT explained by this and
+   stay open.
+5. **Checks**: import exit 0; `test_export_texture_quality` `test_model_stream`
+   `test_audio_stream` `test_terrain_splat_skin` `test_worn_trails`
+   `test_clipmap_near_cover` 6 passed, 0 failed. `web/game.pck.hash` untouched;
+   build outputs and scratch probes/logs removed; sky pin back to -1.0.
+6. **Not verified**: no live A/B render of the shader change (numeric probe
+   only).
+
+Report: [`labs/reports/T079-SYN-97J92_WEB_STREAM_RESTORE_LOW_SUN_TEAL.md`](./reports/T079-SYN-97J92_WEB_STREAM_RESTORE_LOW_SUN_TEAL.md).
+
+## 2026-12-23 -- T080-SYN-RRWC6: green PR #358 CI, pinned 0.13 wedge fix (mesh clip), live frames, cleanup (PR #358 on cairn)
+
+Task key: T080-SYN-RRWC6. Branch `freebuff/c3e5782064b794bec2c2f60a` (PR #358,
+base `cairn`), on top of `3144a50d`.
+
+1. **`gh` absent**: no `gh` binary or token on the runner; the public GitHub
+   REST API (read-only) was used to read the check-run annotations.
+2. **Red PR CI (14 tests)**: 13 failures came from `92b82b15` re-packing GLBs
+   with gltf-transform's default palette merge (re-packed 67 GLBs from
+   `92b82b15^` with `--palette false`, 52 palette textures removed,
+   `compress_models.sh` fixed, small probe/test fixes). `test_dungeon_seat`
+   flaked because room `instance_2` auto-starts the `boss_gauntlet` horde and
+   its wretches bump the hero; `HordeEventService.auto_trigger_enabled` added,
+   the test turns it off around the measured legs.
+3. **Pinned 0.13 teal wedges**: not lighting (a radial-normal debug pack kept
+   them). Headless hill-seat probe (LOW): coarse base cap poked through the
+   near patch margin in 652 of 1716 samples, up to 1.318 m. Fix: base ring/cap
+   ground triangles clipped to the outside of the near patch square
+   (`_clip_out_near`, `_emit_base_tri`); probe after: 0 pokes;
+   `test_clipmap_near_cover` N3 gate added. `u_far_light` experiment reverted.
+4. **Live frames** (fresh packs, hash updated per build, then restored):
+   pin 0.13 low sun and pin 0.30 near noon show no teal wedges/polygons and
+   the hills still read. Sun table corrected: 0.13 = 18.8 deg, 0.30 = 80 deg.
+5. **Checks**: `probe_biodiversity_v7 probe_data_boot probe_elder_model
+   probe_ferryman_model probe_guard_model probe_herbalist_model
+   probe_merchant_model` 7 passed; `probe_tidewright_model probe_trainer_model
+   probe_underworld probe_warden_model test_dungeon_seat test_npc_dress_aaa
+   test_panel_a11y test_terrain_splat_skin test_clipmap_near_cover
+   test_export_texture_quality test_model_stream test_audio_stream
+   test_worn_trails` 13 passed; `probe_clipmap test_clipmap_global_lattice`
+   2 passed; 0 failed.
+6. **Cleanup**: `game/.godot`, `builds/`, `web/game.pck`, `web/game.wasm`,
+   `~/.npm`, `artifacts/art_work/`, scratch scripts and logs removed; sizes
+   game 81 MB, artifacts 12 MB, web 492 KB, ~/.local 273 MB; sky pin back to
+   -1.0; `web/game.pck.hash` untouched (`775a01...`).
+
+Report: [`labs/reports/T080-SYN-RRWC6_CI_GREEN_WEDGE_CLIP_WORKSPACE.md`](./reports/T080-SYN-RRWC6_CI_GREEN_WEDGE_CLIP_WORKSPACE.md).
+
+## 2026-12-23 -- T081-SYN-H1KYX: PR #358 CI watch, red fixes (winding slivers, HUD poll race), held QA sky pin (PR #358 on cairn)
+
+Task key: T081-SYN-H1KYX. Branch `freebuff/c3e5782064b794bec2c2f60a` (PR #358,
+base `cairn`), on top of `248c70f8`.
+
+1. **`gh` absent**: no binary; the public GitHub REST API (read-only) was used
+   for check-runs, jobs and annotations (job logs answer 403).
+2. **CI for `248c70f8`**: 6 of 7 checks green (`plan`, `links`, Task Keys
+   `check` x2, `Validate & Export Web PCK`, `Cloudflare Pages`); `godot (g1)`
+   red: 785 passed, 2 failed -- `probe_terrain_planet`, `test_combat_hud_panel`.
+3. **`probe_terrain_planet`** (`28035 front / 4 back`): four micron-thin fan
+   slivers from `_fan_polys` at the cap passed `IcosahedralFaces.has_area`
+   (relative) but failed `front_facing` (absolute 1e-18). `_fan_polys` now
+   drops fan triangles with `n.length_squared() < 1e-18` or no real area.
+   Probe after: `28035 front / 0 back`, PASS.
+4. **`test_combat_hud_panel`**: intermittent (`the opened chip rows sit inside
+   the docked log`, log docked (10, 412) 340x172 while header/chips read the
+   full-height (10, 108) 340x340 slot). Cause: `HudIntegrator` polls
+   `PartyService` at 2 Hz and pushes its own rows over the rows this leg
+   injects; a tick before the check hides the column, the log un-docks and the
+   full layout returns. Forcing `_refresh_party_frames()` reproduced the exact
+   failure. Fix: the leg holds the integrator's party poll (`_party_frames =
+   null`, restored at the end). 134 passed, 0 failed; 8 of 8 repeated runs pass.
+5. **QA sky pin**: `SignService._sky_pin_phase` + `apply_sky_phase_pin()` +
+   `sky_epoch_days()` hold the pinned phase across clock moves and a cleared
+   override; unpinned path unchanged; `_test_sky_pin_holds` gate (fails-first
+   with the hold removed: `0.180000`). T080 drift note corrected; pin stays
+   `-1.0` in `project.godot`.
+6. **Timeout after the first push**: run 51466884774 for `53995c09` had 6 of
+   7 checks green and `godot (g1)` cancelled -- the annotations say
+   `The job has exceeded the maximum execution time of 45m0s` (`Run the group`
+   ran 44m38s). The diff touches `scripts/testsets.conf`, so the selector
+   answers `all` and the plan ran all 787 tests in one 45-minute job (the
+   `248c70f8` run finished that group in 44m16s). Fix in
+   `.github/workflows/godot-ci.yml`: the plan fans out to 4 groups when the
+   sets contain `all`; small selections keep one group. Local `--groups 4`
+   plan: 197 / 197 / 197 / 196 tests.
+7. **`test_hud_widgets` (g4)**: run for `8c8fbd8c` had g1/g2/g3 green in
+   9-11 min; g4 red on `test_hud_widgets` (195 passed, 1 failed). Same live
+   poll race as item 4: `HudIntegrator`'s 2 Hz poll cleared the fake member
+   pushed into `PartyFrames` (`PartyFrames did not render the member
+   (visible=false count=0)`). Forced poll reproduced it; the test holds the
+   poll for `_run_party_checks` and hands it back. Forced poll with the hold:
+   `Passed: 10 Failed: 0`; 10 of 10 repeated runs pass.
+8. **Checks**: `test_combat_hud_panel test_sign_service probe_terrain_planet
+   test_clipmap_near_cover` 4 passed, 0 failed; `test_hud_widgets` 10/10 runs;
+   `test_marker_night_floor test_village_look test_sky_look_aaa` 3 passed,
+   0 failed.
+
+Report: [`labs/reports/T081-SYN-H1KYX_QA_SKY_PIN_HOLD.md`](./reports/T081-SYN-H1KYX_QA_SKY_PIN_HOLD.md).

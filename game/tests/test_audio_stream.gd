@@ -27,6 +27,14 @@ func _init() -> void:
 		law.web_url_for("res://audio/ambience/wind_loop.wav") == "/game/audio?s=ambience/wind_loop") and ok
 	ok = _check("music maps under music/",
 		law.web_url_for("res://audio/music/vault_descent.wav") == "/game/audio?s=music/vault_descent") and ok
+	# THE ABSOLUTE-URL LAW: HTTPRequest refuses a bare path on web
+	# (ERR_INVALID_PARAMETER 31), so the fetch prefixes window.location.origin.
+	ok = _check("the URL prefixes the page origin",
+		law.web_url_for("res://audio/ambience/wind_loop.wav", "https://play.example") == "https://play.example/game/audio?s=ambience/wind_loop") and ok
+	ok = _check("a trailing slash on the origin is trimmed",
+		law.web_url_for("res://audio/ui_click.wav", "https://play.example/") == "https://play.example/game/audio?s=ui_click") and ok
+	ok = _check("a blank origin keeps the path (never invents a host)",
+		law.web_url_for("res://audio/ui_click.wav", "  ") == "/game/audio?s=ui_click") and ok
 
 	var wav := FileAccess.get_file_as_bytes("res://audio/ui_click.wav")
 	ok = _check("ui_click.wav bytes present", not wav.is_empty()) and ok
@@ -40,6 +48,13 @@ func _init() -> void:
 	# compile in --script mode.
 	var src := FileAccess.get_file_as_string(SERVICE)
 	ok = _check("audio_service.gd reads as text", not src.is_empty()) and ok
+	ok = _check("service requests the absolute URL through the page origin",
+		src.count("AudioStreamLaw.web_url_for(path, WebStreamUrl.page_origin())") == 2) and ok
+	ok = _check("service has no wall timeout on the stream fetches",
+		src.count("http.timeout = 0.0") == 2) and ok
+	var web_law_src := FileAccess.get_file_as_string("res://core/utils/web_stream_url.gd")
+	ok = _check("page origin reads window.location.origin on web only",
+		web_law_src.contains("window.location.origin") and web_law_src.contains("OS.has_feature(\"web\")")) and ok
 	var find := RegEx.new()
 	find.compile("res://audio/[a-z0-9_/]+\\.wav")
 	var allow := RegEx.new()

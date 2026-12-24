@@ -584,10 +584,22 @@ func _leg_hud_scene() -> void:
 	# PartyService -- and the column is only as tall as the rows it shows, so the
 	# dock sits right under the cards (a fixed 5-row height left a hole between
 	# a two-member party and its log).
+	#
+	# The HUD is live, so HudIntegrator's 2 Hz party poll also runs and pushes
+	# its own rows from PartyService (none here: this leg injects its rows
+	# straight into the column). A tick that lands between a push and its check
+	# clears the column, un-docks the log and fails the enclosure check below --
+	# the one intermittent failure this test had in CI. Hold the poll while the
+	# leg owns the column, then hand it back.
 	var party := hud.find_child("PartyFrames", true, false) as Control
 	var self_frame := hud.find_child("SelfFrame", true, false) as Control
 	_check(party != null and self_frame != null, "the HUD carries the party column and the self frame")
 	if party != null and self_frame != null:
+		var integrator := hud.get_node_or_null("HudIntegrator")
+		var held_poll: bool = integrator != null \
+				and integrator.get("_party_frames") == party
+		if held_poll:
+			integrator.set("_party_frames", null)
 		party.call("update_party", _party_rows(2))
 		await _frames(3)
 		var dr: Rect2 = log.get_global_rect()
@@ -651,6 +663,8 @@ func _leg_hud_scene() -> void:
 		_check(compact_search != null and compact_search.visible
 				and compact_bar != null and compact_bar.visible,
 			"the full-height log brings back the search field and the chip rows")
+		if held_poll and integrator != null and is_instance_valid(integrator):
+			integrator.set("_party_frames", party)
 
 	# --- the effects plate stays inside its HUD band ----------------------
 	var hud_buffs := hud.find_child("BuffBar", true, false) as Control

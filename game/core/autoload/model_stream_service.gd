@@ -10,8 +10,6 @@ class_name ModelStreamDispatcher
 
 signal model_ready(path: String)
 
-const FETCH_TIMEOUT_S := 30.0
-
 var _cache: Dictionary = {}      # path -> PackedScene
 var _inflight: Dictionary = {}   # path -> true
 
@@ -45,9 +43,16 @@ func request(path: String) -> void:
 
 func _fetch(path: String) -> void:
 	var http := HTTPRequest.new()
-	http.timeout = FETCH_TIMEOUT_S
+	# NO TIMEOUT: the terrain tile fetch measured ~9 s for one 600 KB asset
+	# while the page ran at ~1 fps (software WebGL), so a fixed wall timeout
+	# expires before the engine polls a response the browser already received.
+	http.timeout = 0.0
 	add_child(http)
-	if http.request(ModelStreamLaw.web_url_for(path)) != OK:
+	# ABSOLUTE URL ON WEB: HTTPRequest refuses a bare path with
+	# ERR_INVALID_PARAMETER (31), so prefix the page origin. A live web run
+	# made zero /game/models requests before this; blank origin off-web keeps
+	# the relative shape.
+	if http.request(ModelStreamLaw.web_url_for(path, WebStreamUrl.page_origin())) != OK:
 		http.queue_free()
 		_inflight.erase(path)
 		return
