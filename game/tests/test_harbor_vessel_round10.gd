@@ -41,7 +41,15 @@ func _check(label: String, ok: bool) -> void:
 
 
 func _meshes(node: Node) -> int:
-	return node.find_children("*", "MeshInstance3D", true, false).size()
+	# DRESS WEIGHT, not node count: the dress fold (core/world/dress_merge.gd)
+	# appends every unnamed leaf that shares a material into ONE mesh, so a
+	# vessel's ~340 planks become a handful of nodes carrying the same geometry.
+	# Count what each fold ate (`merged_from`) or this law fails the very change
+	# it should welcome.
+	var n: int = 0
+	for mi in node.find_children("*", "MeshInstance3D", true, false):
+		n += int(mi.get_meta("merged_from", 0)) if mi.has_meta("merged_from") else 1
+	return n
 
 
 ## Prefix match: Godot auto-renames duplicate sibling node names, so a family
@@ -191,9 +199,11 @@ func _run() -> void:
 	# A course block and a crown pinnacle exist as real geometry.
 	var light_blocks: int = 0
 	if bd != null:
+		# WEIGHT, not node count: the dress fold (core/world/dress_merge.gd) puts a
+		# whole material's course blocks into one mesh carrying `merged_from`.
 		for c in bd.get_children():
 			if c is MeshInstance3D and (c as MeshInstance3D).material_override == HL._STONE_LIGHT:
-				light_blocks += 1
+				light_blocks += int(c.get_meta("merged_from", 0)) if c.has_meta("merged_from") else 1
 	_check("R5 the beacon carries coursed stone blocks and frieze corbels (%d light-stone pieces)" % light_blocks,
 		light_blocks >= 25)
 

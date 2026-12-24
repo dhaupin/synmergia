@@ -1,0 +1,118 @@
+## test_dress_merge -- the static dress fold (R4 of labs/OPTIMIZATION_NIGHT.md).
+##
+## Measured on the boot seat: 4,110 of the globe's 5,189 unskinned meshes sit in
+## 4,066 DISTINCT (mesh, material) groups, so a MultiMesh per prop would batch
+## nothing -- the merge has to be GEOMETRY, one ArrayMesh per material. A ship's
+## ~340 planks and the atoll dress's ~700 primitives become a handful of draws.
+## The three safety rules are the three negative controls here, because a fold
+## that eats a named handle, a collider host or a culled mesh is a silent break:
+##   A  auto-named leaves sharing a material fold into one mesh
+##   B  a NAMED leaf survives (a name is a reference handle)
+##   C  a leaf with a child (a collider host / group root) survives
+##   D  a skinned mesh survives (an animated body part is not dress)
+##   E  a leaf that carries its own draw-call cull survives
+##   F  a group smaller than MIN_GROUP survives
+##   G  the fold keeps the geometry: the merged AABB spans the members
+## Run: godot --headless --path . --script res://tests/test_dress_merge.gd
+extends SceneTree
+
+const DressMerge = preload("res://core/world/dress_merge.gd")
+
+var _ok: bool = true
+
+
+func _init() -> void:
+	_section_a_to_f()
+	_section_g_geometry()
+	print("[test_dress_merge] " + ("PASSED" if _ok else "FAILED"))
+	quit(0 if _ok else 1)
+
+
+func _check(label: String, cond: bool, detail: String) -> void:
+	if cond:
+		print("PASS: " + label + " -- " + detail)
+	else:
+		push_error("FAIL: " + label + " -- " + detail)
+		_ok = false
+
+
+func _leaf(parent: Node, mat: Material, pos: Vector3 = Vector3.ZERO, named: bool = false) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3.ONE
+	mi.mesh = box
+	mi.material_override = mat
+	if named:
+		mi.name = "AuthoredHandle%d" % parent.get_child_count()
+	parent.add_child(mi)
+	mi.position = pos
+	return mi
+
+
+func _meshes_under(root: Node) -> int:
+	var n: int = 0
+	var stack: Array = [root]
+	while not stack.is_empty():
+		var c: Node = stack.pop_back()
+		if c is MeshInstance3D:
+			n += 1
+		for k in c.get_children():
+			stack.append(k)
+	return n
+
+
+func _section_a_to_f() -> void:
+	var mat := StandardMaterial3D.new()
+	var root := Node3D.new()
+	get_root().add_child(root)
+	for i in 5:
+		_leaf(root, mat, Vector3(float(i), 0.0, 0.0))
+	var named := _leaf(root, mat, Vector3(9.0, 0.0, 0.0), true)
+	var with_child := _leaf(root, mat, Vector3(0.0, 5.0, 0.0))
+	with_child.add_child(StaticBody3D.new())
+	var skinned := _leaf(root, mat, Vector3(0.0, 9.0, 0.0))
+	skinned.skin = Skin.new()
+	var culled := _leaf(root, mat, Vector3(0.0, 0.0, 9.0))
+	culled.visibility_range_end = 120.0
+	var rep: Dictionary = DressMerge.merge_under(root)
+	_check("A auto-named leaves sharing a material fold into one mesh",
+		int(rep["groups"]) == 1 and int(rep["meshes_before"]) == 5,
+		"groups=%d folded=%d" % [int(rep["groups"]), int(rep["meshes_before"])])
+	var merged: Node = root.get_node_or_null("MergedDress0")
+	_check("A2 the fold reports how many it ate", merged != null and int(merged.get_meta("merged_from", 0)) == 5,
+		"merged_from=%s" % str(merged.get_meta("merged_from", 0) if merged != null else -1))
+	_check("B a NAMED leaf survives (a name is a reference handle)",
+		is_instance_valid(named) and named.get_parent() == root, "named parent=" + str(named.get_parent()))
+	_check("C a leaf with a child (a collider host) survives",
+		is_instance_valid(with_child) and with_child.get_child_count() == 1, "children=%d" % with_child.get_child_count())
+	_check("D a skinned mesh survives", is_instance_valid(skinned) and skinned.skin != null, "skin=" + str(skinned.skin))
+	_check("E a leaf carrying its own cull survives",
+		is_instance_valid(culled) and culled.visibility_range_end == 120.0,
+		"end=%.1f" % culled.visibility_range_end)
+	# F: a group of two is below MIN_GROUP and must stay two draws
+	var mat2 := StandardMaterial3D.new()
+	var root2 := Node3D.new()
+	get_root().add_child(root2)
+	var a := _leaf(root2, mat2)
+	var b := _leaf(root2, mat2, Vector3(2.0, 0.0, 0.0))
+	var rep2: Dictionary = DressMerge.merge_under(root2)
+	_check("F a group below MIN_GROUP is left alone",
+		int(rep2["groups"]) == 0 and is_instance_valid(a) and is_instance_valid(b) and _meshes_under(root2) == 2,
+		"groups=%d meshes=%d" % [int(rep2["groups"]), _meshes_under(root2)])
+
+
+## G -- the fold must carry each member's transform. Five unit boxes laid along
+## X from 0..4 are one 5 m box; a fold that forgot the transforms would leave a
+## 1 m box at the origin and look like a working draw-call win.
+func _section_g_geometry() -> void:
+	var mat := StandardMaterial3D.new()
+	var root := Node3D.new()
+	get_root().add_child(root)
+	for i in 5:
+		_leaf(root, mat, Vector3(float(i), 0.0, 0.0))
+	var rep: Dictionary = DressMerge.merge_under(root)
+	var merged := root.get_node_or_null("MergedDress0") as MeshInstance3D
+	var size: Vector3 = merged.mesh.get_aabb().size if merged != null else Vector3.ZERO
+	_check("G the fold keeps the geometry (the merged AABB spans the members)",
+		merged != null and absf(size.x - 5.0) < 0.01 and absf(size.y - 1.0) < 0.01,
+		"aabb=%s" % str(size))
