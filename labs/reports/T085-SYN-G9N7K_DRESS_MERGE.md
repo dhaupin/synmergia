@@ -91,3 +91,40 @@ wiped `/tmp`).
 two routes are an art-side merge in the GLB (one skinned mesh per material) or a
 runtime skinned-merge pass (same skeleton, one `Skin`, concatenated surfaces).
 Neither is a code-only fold: `DressMerge` refuses a skinned mesh on purpose.
+
+## Appendix 2 -- the spawn seat, the material census, and three closed doors
+
+**(a) The spawn seat cannot be photographed headlessly in this harness.** A camera
+placed on the sphere surface at `SPAWN_CENTER * radius` (20 km) + 1.7 m sees
+**0 draws**: the boot harness builds its content at the world ORIGIN, not on the
+shell. So the hero-at-origin sweep in Appendix 1 IS this harness's content view,
+and a real spawn-seat receipt needs the browser (`play.mjs` / the `perf()` door).
+Stated rather than papered over: the numbers below are the content bill.
+
+**(b) The datum that decides art vs engine.** Census over all 18 skinned bodies:
+
+| | |
+|---|---|
+| skinned bodies | 18 |
+| skinned parts | 1,079 |
+| (body, material) pairs | **140** |
+| materials per body | **7.8** (rig_guard: 216 parts -> 8) |
+
+An art-side merge -- one skinned mesh per material, in the GLB -- turns
+`rig_guard` from **216 draws into 8**, and a typical NPC from ~45 into ~8: an
+~85-96% cut on the category that is 25-70% of a view. **Decision: art-side GLB
+merge**, not a runtime skinned-merge pass. The runtime route would have to
+rebuild bone arrays and per-surface materials every load to reach the same 8
+surfaces, and it would not help any other client.
+
+**(c) The remaining dress sites are NAMED, and the fold refuses names on
+purpose.** `biome_landmark.build` was wired and measured: the bill did not move
+by a single mesh, because a stela's 47 parts are `RingStoneCap5`,
+`TotemRay11`,... -- reference handles by design (probe gates and dress code find
+them by name). Folding them would mean stripping the names, which is a per-site
+judgement, not a blanket pass. The call was reverted rather than left in as a
+no-op: a fold that cannot fold is dead code.
+
+Same reason the plaza skirt is not a target: `place_detail` returns a node
+carrying 1-7 children and sets `dress_kind` meta on it -- below `MIN_GROUP`, and
+the node itself is the reader's handle.
