@@ -270,11 +270,19 @@ jobs:
             echo "PCK hash unchanged since HEAD -- nothing to commit"
           else
             git commit -m "ci: refresh game.pck.hash (content at ${GITHUB_SHA::7})"
-            # Race guard: another commit may have landed mid-run; rebase
-            # the bot commit on top. If this still fails, the newer
-            # commit's own run re-exports and self-heals.
-            git pull --rebase origin main || true
-            git push
+            # Race guard: another commit may land mid-run. The export leaves
+            # tracked files modified, so `git pull --rebase` refuses with
+            # "You have unstaged changes" and the push is then rejected for
+            # being behind -- that is how the hash for c4c0721 was lost while
+            # its pack object was already in R2 (learned 2026-12-24). Stash
+            # first, then rebase and retry the push; if this still fails the
+            # newer commit's own run re-exports and self-heals.
+            git stash push --include-untracked --quiet || true
+            if ! git push; then
+              git fetch origin main
+              git rebase origin/main || git rebase --abort || true
+              git push
+            fi
             echo "Published pack hash as $(git rev-parse --short HEAD)"
           fi
 
