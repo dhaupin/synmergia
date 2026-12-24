@@ -22,6 +22,20 @@ The annotations of check-run 159010615145 (run 51456394325, job
 `godot (g1)`) name the two red tests: `probe_terrain_planet` and
 `test_combat_hud_panel`.
 
+### 1.1 The first push ran into the 45-minute job timeout
+
+Commit `53995c09` (the fixes below) ran as run 51466884774: six of seven checks
+turned green (`plan`, `links`, both Task Keys `check`s, `Validate & Export Web
+PCK`, `Cloudflare Pages`), and `godot (g1)` was cancelled. Its annotations say
+`The job has exceeded the maximum execution time of 45m0s`; the `Run the group`
+step ran 44m38s and got no verdict.
+
+The group is the whole suite in one job (787 tests): the PR diff against
+`origin/staging` touches `scripts/testsets.conf`, so `test_select.sh` answers
+`all`, and the plan step still hard-coded one group for every PR ("smoke + one
+area is a couple of minutes"). The `248c70f8` run finished that one group in
+44m16s, just under the limit; the next run was 20 s slower and was cut off.
+
 ## 2. `probe_terrain_planet`: fan triangles with no real area
 
 Reproduced locally: `FAIL mesh: clipmap winding is front-facing (28035 front /
@@ -92,7 +106,15 @@ Now the pin owns the phase:
 - `game/project.godot` comment states that a set pin holds the phase for the
   whole run; the T080 report carries a correction note.
 
-## 5. Checks run
+## 5. Full selection fans out to 4 groups
+
+`.github/workflows/godot-ci.yml`, plan step: when the chosen sets contain `all`
+(the whole 782-name suite), `groups_n` is 4 instead of 1. Small selections
+(smoke + one area) still run in one group. The matrix comes from the existing
+`godot_test_runner.sh --groups 4`; run locally on the sets this PR selects it
+prints four groups of 197 / 197 / 197 / 196 tests. `timeout-minutes: 45` stays:
+each group should need about a quarter of the old time. No Godot test pins the
+workflow, and the YAML change only touches the plan step's shell.
 
 - Final batch: `test_combat_hud_panel test_sign_service probe_terrain_planet
   test_clipmap_near_cover` (4 passed, 0 failed; `test_combat_hud_panel` 134

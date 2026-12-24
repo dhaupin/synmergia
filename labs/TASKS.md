@@ -12624,7 +12624,16 @@ base `cairn`), on top of `248c70f8`.
    override; unpinned path unchanged; `_test_sky_pin_holds` gate (fails-first
    with the hold removed: `0.180000`). T080 drift note corrected; pin stays
    `-1.0` in `project.godot`.
-6. **Checks**: `test_combat_hud_panel test_sign_service probe_terrain_planet
+6. **Timeout after the first push**: run 51466884774 for `53995c09` had 6 of
+   7 checks green and `godot (g1)` cancelled -- the annotations say
+   `The job has exceeded the maximum execution time of 45m0s` (`Run the group`
+   ran 44m38s). The diff touches `scripts/testsets.conf`, so the selector
+   answers `all` and the plan ran all 787 tests in one 45-minute job (the
+   `248c70f8` run finished that group in 44m16s). Fix in
+   `.github/workflows/godot-ci.yml`: the plan fans out to 4 groups when the
+   sets contain `all`; small selections keep one group. Local `--groups 4`
+   plan: 197 / 197 / 197 / 196 tests.
+7. **Checks**: `test_combat_hud_panel test_sign_service probe_terrain_planet
    test_clipmap_near_cover` 4 passed, 0 failed; `test_marker_night_floor
    test_village_look test_sky_look_aaa` 3 passed, 0 failed.
 
