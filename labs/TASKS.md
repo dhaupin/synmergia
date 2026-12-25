@@ -12767,3 +12767,27 @@ Task key: T085-SYN-G9N7K
    or skinned-merge pass -- measure how many are in the spawn view first.
 
 Report: [`labs/reports/T085-SYN-G9N7K_DRESS_MERGE.md`](./reports/T085-SYN-G9N7K_DRESS_MERGE.md).
+
+## OPEN -- test_room_party_clear is load-sensitive, and RNG is NOT the cause
+
+Task key: (unallocated -- allocate before a branch starts)
+
+Evidence gathered 2026-12-24:
+- CI fails on DIFFERENT legs across runs: E "tank damage taken=0" (the boss never
+  landed a blow) and F "the tank died, two heroes survived" (the fight ran to a
+  wipe). Both on the `e1bfebd`/`0f36def` runs; the docs-only commit `e3712ec`
+  passed.
+- Locally: 4/4 pass. Then six seeds of the global RNG (0x5A17E5, 0x1234, 1, 2, 3,
+  4) -- ALL pass with all three heroes alive. **So combat rolls are not the
+  mechanism**; the seed fix was written, measured, and reverted.
+- Remaining hypothesis: frame pacing under `Engine.time_scale = 5.0`. The fight
+  loop awaits `physics_frame` and adds `frame_s = delta * TIME_SCALE` to its own
+  sim clock, while skill cooldowns and AI timers advance on their own `delta`.
+  On a loaded runner the physics step is clamped
+  (`physics/common/max_physics_steps_per_frame`), so the two clocks drift apart:
+  either the boss's cooldown never comes up inside the test's window (leg E) or
+  the healers fall behind the boss's damage (leg F). Both symptoms match.
+- Next step: log, inside the test, the boss's and each hero's cooldown state and
+  the two clocks (test sim s vs summed unscaled delta) on a loaded run
+  (`taskset -c 0` or a background CPU burner), then make the fight drive on ONE
+  clock -- the sim clock -- instead of relying on `time_scale` to keep two in step.
