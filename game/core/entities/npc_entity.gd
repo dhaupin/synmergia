@@ -8,6 +8,7 @@ class_name NPCEntity
 const NPCData = preload("res://core/schemas/npc_data.gd")
 const ModelData = preload("res://core/schemas/model_data.gd")
 const BodyFinish = preload("res://core/world/body_finish.gd")
+const SkinMerge = preload("res://core/world/skin_merge.gd")
 const NPCOffering = preload("res://core/schemas/npc_offering.gd")
 # MenuManager is not an autoload (class_name only). on_interact()
 # calls MenuManager.open_menu(...) bare, which requires the
@@ -232,6 +233,13 @@ func _mount_model() -> void:
 	# Geometry, scale, facing and animation are untouched.
 	var accent: Color = dress_accent(str(npc_data.id), str(npc_data.model_id))
 	BodyFinish.dress(inst, accent)
+	# SKINNED FOLD (opt-in). A body imports as 40-216 parts that share ONE Skin,
+	# so folding them per material is pure surface concatenation (roster-proved:
+	# 1,032 -> 192 parts, vertices exact, 0 refusals). OFF by default: headless
+	# cannot prove a deforming, shadowed body LOOKS right, so flip
+	# SYN_SKIN_MERGE=1, look at a frame, then make it the law.
+	if OS.get_environment("SYN_SKIN_MERGE") == "1":
+		SkinMerge.merge_under(inst)
 	root.scale = Vector3.ONE * model.scale
 	# Face travel -Z like every other entity. The GLBs are authored with the
 	# face on +Z (the JSON/glTF axis flip of Blender's -Y front), so both other
