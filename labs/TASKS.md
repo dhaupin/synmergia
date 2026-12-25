@@ -12791,3 +12791,48 @@ Evidence gathered 2026-12-24:
   the two clocks (test sim s vs summed unscaled delta) on a loaded run
   (`taskset -c 0` or a background CPU burner), then make the fight drive on ONE
   clock -- the sim clock -- instead of relying on `time_scale` to keep two in step.
+
+## 2026-12-24 -- T085-SYN-G9N7K (R4, cont.) -- the SKINNED fold: proved, gated, NOT wired
+
+Task key: T085-SYN-G9N7K
+
+Merged: #371 (`de2b270a`, helper + gate), #372 (`b49faadf`, roster proof).
+
+**What it does.** `game/core/world/skin_merge.gd` (`SkinMerge.merge_under`) folds
+a skinned body's parts into one mesh per material. The census that made it
+tractable: every body carries **one shared `Skin` and 14 bones**, so `ARRAY_BONES`
+is already in the skeleton's own space and the fold is a **pure surface
+concatenation** -- no bone remapping, no second Skin, no bind-pose math. A group
+whose parts carry different skins is REFUSED, not guessed at.
+
+**Measured, on real bodies in a real globe scene** (`game/tests/test_skin_merge.gd`,
+8 legs, in `scripts/testsets.conf`):
+
+| | |
+|---|---|
+| one body | 57 -> 10 parts, verts 1,704 -> 1,704, 0 bad bone refs |
+| whole roster (25 bodies) | 1,032 -> 192 parts, verts 30,680 -> 30,680, **0 refusals** |
+
+**IT IS INERT.** Nothing calls it. `main` is no faster today than after #366. Say
+that plainly to anyone quoting numbers.
+
+**The wiring, next session (this is the whole handoff):**
+1. `game/core/entities/npc_entity.gd` ~line 233 -- immediately AFTER
+   `BodyFinish.dress(inst, accent)` (dress is what gives the materials the fold
+   groups by), add a default-OFF gate:
+   `if OS.get_environment("SYN_SKIN_MERGE") == "1": SkinMerge.merge_under(inst)`
+   plus the `const SkinMerge = preload(...)` at the top. Two blind string-surgery
+   attempts failed on this file's 3-tab blocks and doc header -- read the attach
+   block in full first, do not patch blind.
+2. Run `test_skin_merge` + a boot, then take a RENDERED FRAME with
+   `SYN_SKIN_MERGE=1` (`scripts/play_native.sh`, or the rebuilt browser harness).
+   Headless proves geometry and bone indices; only a frame proves a deforming,
+   shadowed body still looks right.
+3. Then flip the default and quote the draw win at the spawn seat.
+
+**Also still open in this lane:** the browser harness (`/tmp` copy died with the
+sandbox) for a spawn-seat `perf()` receipt -- note that the boot harness builds
+its content at the world ORIGIN, so a camera on the 20 km shell sees 0 draws;
+the hero-at-origin 4-yaw sweep IS that harness's content view. And the remaining
+dress sites (biome landmarks, plaza skirt) are NAMED handles the static fold
+refuses by design -- measured, not assumed (bill did not move by one mesh).
