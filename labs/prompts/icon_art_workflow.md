@@ -1,4 +1,4 @@
-# Icon art workflow -- the 67 flat placeholders to painted Gemini-style icons
+# Icon art workflow -- flat and missing record icons to painted Gemini-style icons
 
 Task key: T073-SYN-3E35F (art lane).
 
@@ -10,20 +10,26 @@ hand-painted style: thick dark ink outline, chunky bold silhouette, saturated
 colours, smooth painterly shading, transparent ground, 64 / 96 / 128 px.
 67 icons under `game/icons/` were never painted: they are still the 32 px flat
 silhouettes `scripts/gen_icons.py` minted (8-15 opaque colours on an opaque
-dark tile, circle/diamond/square). This workflow replaces those 67 pixels only;
-paths, names and data (`icon_path` in the `.tres` files) do not change.
+dark tile, circle/diamond/square). That pass replaced those 67 pixels only;
+paths, names and data (`icon_path` in the `.tres` files) did not change.
 
-## Inventory (67)
+A later pass (T082, 2026-12-24) added 21 record icons for data records that
+shipped with an empty `icon_path` (8 ward tablets, 8 mounts, 4 quests, 1
+dungeon portal). `SPECS` now lists 88 ids.
+
+## Inventory (67 original + 21 record icons = 88)
 
 | Family | Count | Target size | Notes |
 |---|---|---|---|
-| `achievements/` | 25 | 64 | none painted yet |
-| `furnishings/` | 11 | 64 | none painted yet (houses are 96) |
-| `items/` | 16 | 64 | matches the 32 painted items (64) |
-| `quests/` | 12 | 64 | none painted yet |
+| `achievements/` | 25 | 64 | original |
+| `furnishings/` | 11 | 64 | original (houses are 96) |
+| `items/` | 16 + 8 | 64 | 16 original + 8 ward tablets (`tablet_*`) |
+| `quests/` | 12 + 4 | 64 | 12 original + `cross_the_cistern`, `intro_core_npcs`, `listen_to_the_deep`, `watch_the_sky` |
 | `enemies/` | 1 | 64 | `slime` |
 | `events/` | 1 | 64 | `xp_weekend` |
-| `vehicles/` | 1 | 96 | `ferry`, like mounts / portals / houses (96) |
+| `vehicles/` | 1 | 96 | `ferry` |
+| `mounts/` | 8 | 96 | record icons: `gm_skywarden`, `moonwing_moth`, `pearl_ray`, `reef_glider`, `skyreef_soarer`, `storm_lancer`, `trench_wyrm`, `vesper_whale` |
+| `portals/` | 1 | 96 | record icon: `sunken_vault` |
 
 The full list with title, visual subject and size is `SPECS` in
 `scripts/icon_art.py` (one place; `--list` prints it).
@@ -68,11 +74,11 @@ The full list with title, visual subject and size is `SPECS` in
    Premultiplied resize, so no halo on any UI background. Idempotent: an
    already-painted icon is skipped unless `--force`.
 5. **Review**: `scripts/icon_art.py --review artifacts/art_work/icons/pack_sheet.png`
-   -> labelled sheet of all 67. Look for: more than one object, a cropped
+   -> labelled sheet of all listed ids. Look for: more than one object, a cropped
    subject, a dark or coloured background, any letter/watermark, a thin or
    broken outline, or a subject that misses the canon name. Regenerate those
    with a sharper subject line (step 2-4 with `--force`).
-6. **Gate**: `scripts/icon_art.py --check` exits non-zero while any of the 67
+6. **Gate**: `scripts/icon_art.py --check` exits non-zero while any listed id
    is flat (< 100 opaque colours), missing, or the wrong size. Then
    `godot --headless --path game --import` and
    `sh scripts/godot_test_runner.sh test_icon_paths` (every named icon exists,
@@ -87,8 +93,14 @@ The full list with title, visual subject and size is `SPECS` in
 - **Regenerated:** `items/breather_reed` (now a hollow reed pipe, not a
   blade); `achievements/kill_streak_10` kept as rendered (red-edged blade,
   reads as "Bloodthirsty").
-- **Gate:** `scripts/icon_art.py --check` -> `67 listed, 0 still flat, 0 bad`,
-  exit 0. Contact sheet: `--review artifacts/art_work/icons/pack_sheet.png`.
+- **Record icons (2026-12-24, T082-SYN-TKS7H):** 21 of 21 painted and cut
+  (8 ward tablets, 8 mounts, 4 quests, `portals/sunken_vault`); archive now
+  88 entries. The image tool answered "very busy" / "limit reached" three
+  times; retries after the window refilled finished the set.
+- **Gate:** `scripts/icon_art.py --check` -> `88 listed, 0 still flat, 0 bad`,
+  exit 0; `python3 scripts/gen_icons.py --check` -> `210 referenced, 0 mints,
+  210 kept, residue 0`. Contact sheet: `--review
+  artifacts/art_work/icons/pack_sheet.png`.
 - **Resume for future icons:** add the id to `SPECS`, then
   `scripts/icon_art.py --list --pending`, render with `cloud_image_link` of
   the style sheet as `image_url`, import, cut, review, check.

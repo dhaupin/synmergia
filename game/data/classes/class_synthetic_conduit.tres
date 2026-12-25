@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "synthetic_conduit"
 display_name = "Conduit"
 description = "Synthetic energy conduit. Redistributes power throughout the party. Shields, energy transfer, AoE healing bursts, and enough damage to self-level. All classes have long and short range."
+icon_path = "res://ui/icons/classes/synthetic_conduit.png"
 role = 6
 resource_type = 1
 base_stats = {"strength": 5, "agility": 8, "vitality": 10, "intelligence": 14, "wisdom": 10, "endurance": 7}

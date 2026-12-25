@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Painted icon pack workflow: the 67 flat placeholders -> Gemini-style icons.
+"""Painted icon pack workflow: flat/missing record icons -> Gemini-style icons.
 
 The Gemini drop painted `game/icons/` and `game/ui/icons/` in one hand-painted
 style (thick dark ink outline, chunky silhouette, saturated colour, transparent
-background, 64/96/128 px). 67 icons were never painted: they are still the
+background, 64/96/128 px). 67 icons were never painted: they were still the
 32 px flat silhouettes `gen_icons.py` minted (8-15 colours on an opaque
 tile). This tool owns the workflow that replaces them with painted icons in
-the SAME style:
+the SAME style. Later data records that shipped with an empty `icon_path`
+(8 ward tablets, 8 mounts, 4 quests, 1 dungeon portal -- 2026-12-24) were
+added to SPECS and painted through the same workflow:
 
   1. SOURCE   `--list` prints the pending icons and their prompts; each icon
               is rendered once with the workspace image tool, on a flat pure
@@ -80,10 +82,11 @@ def _s(family, title, subject, size=64):
     return {"family": family, "title": title, "subject": subject, "size": size}
 
 
-# id -> spec. Every id here is one of the 67 flat 32 px placeholders
+# id -> spec. The original 67 were the flat 32 px placeholders
 # (25 achievements, 11 furnishings, 16 items, 12 quests, 1 enemy, 1 event,
-# 1 vehicle). Sizes follow the family: 64 px like items/resources/status/buffs,
-# 96 px for the vehicle like mounts/portals/houses.
+# 1 vehicle); the 21 ids marked 2026-12-24 are record icons added later.
+# Sizes follow the family: 64 px like items/resources/status/buffs,
+# 96 px for mounts/portals/houses/the vehicle.
 SPECS = {
     # -- achievements (25) ---------------------------------------------------
     "achievements/collector": _s("achievements", "Collector",
@@ -192,6 +195,23 @@ SPECS = {
         "a small knot of rope sealed in glossy black pitch, hung as a talisman"),
     "items/ticket_soulbind": _s("items", "Soulbinder's Ticket",
         "a pillared stub of pale Concord lead stamped with a spiral soulbinder's mark"),
+    # -- ward tablets (8, added 2026-12-24 for the acc_tablet_* records) ------
+    "items/tablet_clay": _s("items", "Clay Ward Tablet",
+        "a palm-sized fired red river-clay tablet pressed with a carved spiral Convergence sigil and a warm ember edge"),
+    "items/tablet_ember": _s("items", "Ember Ward Tablet",
+        "a slab of soot-dark slate tablet with one glowing orange line of rune script across its face"),
+    "items/tablet_mycel": _s("items", "Mycel Ward Tablet",
+        "a porous moss-green stone tablet threaded with living white fungal filaments and tiny mushrooms at its base"),
+    "items/tablet_rime": _s("items", "Rime Ward Tablet",
+        "a pale icy-blue stone tablet furred with white frost and etched with a slow spiral rune"),
+    "items/tablet_storm": _s("items", "Storm Ward Tablet",
+        "a jagged storm-grey stone plate with pale-blue lightning branches forking across its etched face"),
+    "items/tablet_tide": _s("items", "Tide Ward Tablet",
+        "a slab of blue-green sea-glass tablet with a slow luminous current swirling beneath its surface"),
+    "items/tablet_void": _s("items", "Void Ward Tablet",
+        "a smooth black void-stone tablet with no reflection and a single pale star glowing at its centre"),
+    "items/tablet_wayfarer": _s("items", "Wayfarer's Tablet",
+        "a palm-sized clouded teal crystal tablet with a single hairline glowing crack across its face"),
     # -- enemies (1) ---------------------------------------------------------
     "enemies/slime": _s("enemies", "Slime",
         "a round gelatinous green meadow slime with shiny highlights, two dark eyes and a dripping underside"),
@@ -223,6 +243,35 @@ SPECS = {
         "two curved ivory tusks crossed over a purple thistle flower"),
     "quests/wreck": _s("quests", "Salvage Run",
         "a broken ship's prow with a tattered sail rising from blue waves"),
+    # -- quests added 2026-12-24 (4) -----------------------------------------
+    "quests/cross_the_cistern": _s("quests", "Cross the Cistern",
+        "a glowing turquoise cistern pool with three round stone stepping dishes and a bright swimming wake across them"),
+    "quests/intro_core_npcs": _s("quests", "Meet the People Doing the Work",
+        "a wooden notice board pinned with four small parchment portraits and a brass bell on its corner"),
+    "quests/listen_to_the_deep": _s("quests", "Listen to the Deep",
+        "a dark abyssal shelf edge with a glowing pale root rising from the deep and soft rings of light spreading outward"),
+    "quests/watch_the_sky": _s("quests", "Watch the Sky",
+        "an open leather almanac with a glowing golden sun-and-moon star chart rising from its pages"),
+    # -- mounts added 2026-12-24 (8) -----------------------------------------
+    "mounts/gm_skywarden": _s("mounts", "Skywarden",
+        "a winding luminous wind-serpent steed made of swirling pale cyan and gold wind ribbons", 96),
+    "mounts/moonwing_moth": _s("mounts", "Moonwing",
+        "a vast pale cream moth mount with broad lunar-dusted wings bearing soft glowing moon markings", 96),
+    "mounts/pearl_ray": _s("mounts", "Pearl Ray",
+        "a wide pearl-white manta ray mount with shimmering opalescent wings gliding forward", 96),
+    "mounts/reef_glider": _s("mounts", "Reef Glider",
+        "a reddish-orange reef octopus mount in a jet-burst pose, siphon forward, tentacles trailing", 96),
+    "mounts/skyreef_soarer": _s("mounts", "Skyreef Soarer",
+        "a huge sky-blue manta ray mount with wings wide spread, pale belly and glowing teal wing tips", 96),
+    "mounts/storm_lancer": _s("mounts", "Storm Lancer",
+        "a swift storm-grey raptor bird mount with swept wings and small lightning arcs along its feathers", 96),
+    "mounts/trench_wyrm": _s("mounts", "Trench Wyrm",
+        "a long deep-sea serpentine wyrm mount with dark blue scales, ridge fins and pale glowing eyes", 96),
+    "mounts/vesper_whale": _s("mounts", "Vesper",
+        "a colossal dark indigo whale mount with pale constellation specks along its back and a calm gentle eye", 96),
+    # -- portals added 2026-12-24 (1) ----------------------------------------
+    "portals/sunken_vault": _s("portals", "Sunken Vault Stair",
+        "a worn stone stair descending into a dark flooded vault doorway with teal water lapping the steps", 96),
     # -- vehicles (1) --------------------------------------------------------
     "vehicles/ferry": _s("vehicles", "Gullwing Ferry",
         "a shallow-draft wooden skiff with one wide white gullwing sail skimming blue water", 96),

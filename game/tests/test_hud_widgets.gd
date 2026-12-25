@@ -52,18 +52,11 @@ func _initialize() -> void:
 		await _run_toast_checks(toast)
 
 	if party != null:
-		# The HUD is live, so HudIntegrator's 2 Hz party poll also runs and pushes
-		# its own rows from PartyService (none here: the checks push their fake
-		# members straight into the column). A tick that lands on the single
-		# frame after a push hides the column and fails "renders a member" --
-		# the flake seen in CI. Hold the poll for the checks, then hand it back.
-		var held_poll: bool = integrator != null \
-				and integrator.get("_party_frames") == party
-		if held_poll:
-			integrator.set("_party_frames", null)
-		await _run_party_checks(party)
-		if held_poll and is_instance_valid(integrator):
-			integrator.set("_party_frames", party)
+		# The HUD is live, so HudIntegrator's 2 Hz party poll also runs
+		# (PartyService has no party here: the checks push their fake members
+		# straight into the column). The integrator skips an unchanged row
+		# list, so its poll does not hide the column after a push.
+		await _run_party_checks(party, integrator)
 
 	hud.queue_free()
 	await process_frame
@@ -126,9 +119,12 @@ func _run_toast_checks(toast: Control) -> void:
 		_fail("flood overflowed the stack (%d > %d)" % [flood_active, toast.MAX_VISIBLE_TOASTS])
 
 
-func _run_party_checks(party: Control) -> void:
+func _run_party_checks(party: Control, integrator: Node) -> void:
 	party._member_data.clear()
 	party.update_party([_fake_member()])
+	# Force one live poll: an unchanged row list must not overwrite these rows.
+	if integrator != null and is_instance_valid(integrator) and integrator.has_method("_refresh_party_frames"):
+		integrator.call("_refresh_party_frames")
 	await process_frame
 	if party.visible and party.get_member_count() == 1:
 		_ok("PartyFrames renders a member and becomes visible")

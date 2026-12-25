@@ -8,18 +8,21 @@ description: Paint and ship the flat placeholder icons as hand-painted Gemini-st
 Full steps: `labs/prompts/icon_art_workflow.md`. Art tooling record:
 `labs/art-tooling.md`. Python: `~/.venvs/art/bin/python` (Pillow).
 
-## State (2026-12-22)
+## State (2026-12-24)
 
 All 67 former placeholders under `game/icons/` are painted: 25 achievements,
 11 furnishings, 16 items, 12 quests, `enemies/slime`, `events/xp_weekend`,
-`vehicles/ferry`. Archive: `game/data/art/src/icons/` (67 WebP at 512 px q90
-+ `manifest.json` with id, title, subject, prompt, size, source URL).
-Gate: `scripts/icon_art.py --check` -> `67 listed, 0 still flat, 0 bad`.
+`vehicles/ferry`. A later pass added 21 record icons for data records that
+shipped with an empty `icon_path`: 8 ward tablets (`items/tablet_*`), 8 mounts
+(`mounts/*`), 4 quests (`quests/*`), `portals/sunken_vault`. Archive:
+`game/data/art/src/icons/` (88 WebP at 512 px q90 + `manifest.json` with id,
+title, subject, prompt, size, source URL). Gate:
+`scripts/icon_art.py --check` -> `88 listed, 0 still flat, 0 bad`.
 
 ## Files
 
-- `scripts/icon_art.py` -- the workflow driver: `SPECS` (67 ids, titles,
-  visual subjects, target sizes 64 px / ferry 96 px), `--list [--pending]
+- `scripts/icon_art.py` -- the workflow driver: `SPECS` (88 ids, titles,
+  visual subjects, target sizes 64 px / mounts, portals and ferry 96 px), `--list [--pending]
   [--prompt]`, `--style-sheet OUT.png`, `--import ID RAW.jpg [--url URL]`,
   `--cut [--only ID...] [--force]`, `--review OUT.png`, `--check`.
 - `game/data/art/src/icons/` -- provenance archive (`<family>__<name>.webp` +

@@ -20,6 +20,7 @@ objectives = [
 rewards = []
 gold_reward = 25
 xp_reward = 250
+icon_path = "res://icons/quests/intro_core_npcs.png"
 next_quest_id = ""
 previous_quest_id = ""
 auto_complete = true

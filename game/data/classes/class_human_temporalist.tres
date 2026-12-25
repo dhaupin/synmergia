@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "human_temporalist"
 display_name = "Temporalist"
 description = "Human time weaver. Manipulates the flow of time itself - slowing enemies, hastening allies, and warping space. Revives, teleports, and controls the pace of battle."
+icon_path = "res://ui/icons/classes/human_temporalist.png"
 role = 5
 resource_type = 1
 base_stats = {"strength": 5, "agility": 8, "vitality": 8, "intelligence": 14, "wisdom": 12, "endurance": 7}
