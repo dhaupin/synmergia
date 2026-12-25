@@ -130,5 +130,38 @@ func _run() -> void:
 				tagged += 1
 	_check("F every folded node carries merged_from (%d of %d folded)" % [tagged, folded_nodes],
 		folded_nodes > 0 and tagged == folded_nodes)
+	# -- the WHOLE ROSTER -----------------------------------------------------
+	# One body proves the fold; the roster proves it is safe to wire. Every
+	# skinned body on the globe is folded here: the total vertex count must be
+	# unchanged across all of them, with no group refused.
+	var skinned_before: int = 0
+	var skinned_verts_before: int = 0
+	var stack3: Array = [globe]
+	while not stack3.is_empty():
+		var n3: Node = stack3.pop_back()
+		for c3 in n3.get_children():
+			stack3.append(c3)
+		if n3 is Skeleton3D and n3.get_parent() != null:
+			var parts3: Array = _parts(n3.get_parent())
+			skinned_before += parts3.size()
+			skinned_verts_before += _verts(parts3)
+	var roster: Dictionary = SkinMerge.merge_under(globe)
+	await process_frame
+	await process_frame
+	var skinned_after: int = 0
+	var skinned_verts_after: int = 0
+	var stack4: Array = [globe]
+	while not stack4.is_empty():
+		var n4: Node = stack4.pop_back()
+		for c4 in n4.get_children():
+			stack4.append(c4)
+		if n4 is MeshInstance3D and (n4 as MeshInstance3D).skin != null:
+			skinned_after += 1
+			skinned_verts_after += _verts([n4])
+	_check("G the whole roster folds with no refusal (%d bodies, %d -> %d parts)" % [
+			int(roster["bodies"]), skinned_before, skinned_after],
+		int(roster["refused"]) == 0 and skinned_after < skinned_before)
+	_check("H every body's vertices survive the roster fold (%d -> %d)" % [
+			skinned_verts_before, skinned_verts_after], skinned_verts_before == skinned_verts_after)
 	print("RESULT: %d passed, %d failed" % [_pass, _fail])
 	quit(0 if _fail == 0 else 1)
