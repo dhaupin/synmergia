@@ -12907,3 +12907,17 @@ grouping law. Do not "fix" this by lowering MIN_GROUP to 1: a one-part group gai
 no draw and costs a merged node.
 
 Still the law before making it default: a RENDERED frame with the switch on.
+
+### T086-SYN-AJVD7 -- CORRECTION: the switch is the QUALITY LAW, not an env var
+
+The note above says "flip `SYN_SKIN_MERGE=1`, look at a frame". That is only true
+on a NATIVE run. **The shipped client is web, and Godot's web platform has no
+environment** (`OS.get_environment()` returns ""), so a Cloudflare Pages variable
+cannot flip this switch -- it only reaches the Functions' `process.env`.
+
+Now correct in code: `SkinMerge.enabled()` is the ONE reader. It follows
+`QualityTier.mult("skin_merge")` (authored in `data/quality`, 1.0 = fold, 0.0 =
+leave alone; `mult()` answers 1.0 when nothing is installed, so the fold is on by
+default) and keeps `SYN_SKIN_MERGE=1/0` as a native A/B override only. The spawn
+gate calls the reader, so web gets the fold without any deployment step.
+`test_skin_merge` legs I/J/K pin the reader: 1 on, 0 off, unset = the law.
