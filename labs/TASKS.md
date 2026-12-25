@@ -12884,3 +12884,26 @@ base `cairn`), on top of `b62fd543`.
    `sync_godot_data.ts --check` current; `task_ids.py check` ok.
 
 Report: [`labs/reports/T082-SYN-TKS7H_HUD_PARTY_SKIP_CLEANUP_RECORD_ICONS.md`](./reports/T082-SYN-TKS7H_HUD_PARTY_SKIP_CLEANUP_RECORD_ICONS.md).
+
+### T086-SYN-AJVD7 -- WIRED (opt-in): 1,079 -> 468 parts at spawn
+
+`npc_entity.gd` now folds a body behind `SYN_SKIN_MERGE=1` (default OFF), at the
+one attach point (`_mount_model`, right after `BodyFinish.dress`), which the
+streamed-model callback also routes through (`_on_model_ready` -> `_mount_model`).
+
+Measured on a real globe boot, identical vertices both ways:
+
+| | parts | verts | folded nodes | bad bone refs |
+|---|---|---|---|---|
+| default | 1,079 | 30,680 | 0 | 0 |
+| `SYN_SKIN_MERGE=1` | **468** | 30,680 | 107 | 0 |
+
+**The remaining lever, measured not guessed:** a fold run AFTER the scene settles
+reaches **192** parts (test_skin_merge's roster legs), i.e. ~276 parts are
+attach-time singletons -- a material that only one part wears at the moment the
+body mounts, refused by `MIN_GROUP`. So the next step is a SETTLED fold (deferred
+a few frames, or at first `_process` after the model lands), not a different
+grouping law. Do not "fix" this by lowering MIN_GROUP to 1: a one-part group gains
+no draw and costs a merged node.
+
+Still the law before making it default: a RENDERED frame with the switch on.
