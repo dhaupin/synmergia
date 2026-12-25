@@ -12792,9 +12792,9 @@ Evidence gathered 2026-12-24:
   (`taskset -c 0` or a background CPU burner), then make the fight drive on ONE
   clock -- the sim clock -- instead of relying on `time_scale` to keep two in step.
 
-## 2026-12-24 -- T085-SYN-G9N7K (R4, cont.) -- the SKINNED fold: proved, gated, NOT wired
+## 2026-12-24 -- T086-SYN-AJVD7 (R4, cont.) -- the SKINNED fold: proved, gated, NOT wired
 
-Task key: T085-SYN-G9N7K
+Task key: T086-SYN-AJVD7
 
 Merged: #371 (`de2b270a`, helper + gate), #372 (`b49faadf`, roster proof).
 
