@@ -163,5 +163,18 @@ func _run() -> void:
 		int(roster["refused"]) == 0 and skinned_after < skinned_before)
 	_check("H every body's vertices survive the roster fold (%d -> %d)" % [
 			skinned_verts_before, skinned_verts_after], skinned_verts_before == skinned_verts_after)
+	# -- the READER -----------------------------------------------------------
+	# The spawn gate must not be an env var: a WEB build has no environment, so a
+	# switch that only reads one can never reach the shipped client. enabled()
+	# follows the quality law and keeps the env var as a native A/B override.
+	OS.set_environment("SYN_SKIN_MERGE", "1")
+	_check("I SYN_SKIN_MERGE=1 forces the fold on", SkinMerge.enabled())
+	OS.set_environment("SYN_SKIN_MERGE", "0")
+	_check("J SYN_SKIN_MERGE=0 forces the fold off", not SkinMerge.enabled())
+	OS.set_environment("SYN_SKIN_MERGE", "")
+	var by_law: bool = SkinMerge.enabled()
+	_check("K with no override the QUALITY LAW decides (%s at family mult %.2f)" % [
+			("on" if by_law else "off"), QualityTier.mult(SkinMerge.FAMILY)],
+		by_law == (QualityTier.mult(SkinMerge.FAMILY) >= 0.5))
 	print("RESULT: %d passed, %d failed" % [_pass, _fail])
 	quit(0 if _fail == 0 else 1)

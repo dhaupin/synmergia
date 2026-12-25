@@ -20,6 +20,25 @@ const MIN_GROUP: int = 2
 
 ## Fold every skinned MeshInstance3D under `root` sharing (skeleton, skin,
 ## material). Returns {bodies, parts_before, parts_after, folded, refused}.
+## The quality family this fold answers to. Authored in data/quality with the
+## other families: 1.0 folds, 0.0 leaves the body's parts alone. `mult()` answers
+## 1.0 when nothing is installed, so the fold is ON by default and a tier that
+## cannot afford the build can turn it off in DATA rather than in code.
+const FAMILY: String = "skin_merge"
+
+## Is the fold enabled here? ONE reader, so the spawn path and any future door
+## cannot disagree. An environment override exists for a native look-and-see
+## (SYN_SKIN_MERGE=1/0) because a desktop run is where you compare two frames --
+## but the WEB build has no environment at all (OS.get_environment returns ""),
+## so the quality law, not an env var, is what reaches the shipped client.
+static func enabled() -> bool:
+	var env: String = OS.get_environment("SYN_SKIN_MERGE").strip_edges()
+	if env == "1":
+		return true
+	if env == "0":
+		return false
+	return QualityTier.mult(FAMILY) >= 0.5
+
 static func merge_under(root: Node) -> Dictionary:
 	var report: Dictionary = {"bodies": 0, "parts_before": 0, "parts_after": 0, "folded": 0, "refused": 0}
 	if root == null:
