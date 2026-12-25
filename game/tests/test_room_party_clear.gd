@@ -35,8 +35,18 @@ const HOME_ZONE: String = "zone_starter_plains"
 const OPEN_WORLD_M: float = 20000.0
 const HERO_LEVEL: int = 10
 const SETTLE_FRAMES: int = 30
-## Real physics step, scaled by Engine.time_scale.
-const TIME_SCALE: float = 5.0
+## The fight runs at REAL time. It used to run at 5x, and that acceleration is
+## what made this gate fail in CI on different legs (E: the boss landed no blow;
+## F: the tank died): at 5x the engine must run five physics steps per rendered
+## frame, and a loaded runner clamps that at `max_physics_steps_per_frame`, so the
+## physics clock (skills tick in `_physics_process`) and the render clock (AI
+## decisions and their timers tick in `_process`) stop advancing in step. Six RNG
+## seeds all passed locally, so the rolls were never the mechanism. At 1x the two
+## clocks are the same clock and a clear still lands in ~10 s of wall time.
+## HONESTY: this is a HARDENING, not a proven fix. Four CPU burners pinned to one
+## core did NOT reproduce the CI failure at 5x (2/2 passed), so the mechanism is
+## still unconfirmed -- the CI run of this branch is the experiment that decides.
+const TIME_SCALE: float = 1.0
 ## Hard cap on the simulated fight. A clear must land inside this window.
 const FIGHT_LIMIT_S: float = 180.0
 
