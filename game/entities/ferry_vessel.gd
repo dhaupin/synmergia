@@ -722,7 +722,10 @@ static func _stern_lantern_detail(vessel: Node3D) -> void:
 
 ## ROUND-10 SAIL DRESS: reef bands across the lateen canvas, a bolt rope
 ## along the leech, a clew outhaul and three more mended patches. Lives
-## under the canted yard so the cloth follows the spar's own frame.
+## under the canted yard so the cloth follows the spar's own frame. No
+## leaf is named: DressMerge folds them per material under SailDetail
+## (reef bands 3 -> one _CANVAS_SHADE draw, patches 3 -> one _PATCH draw,
+## rope stays one _ROPE draw).
 static func _sail_detail(yard: Node3D) -> void:
 	if yard == null:
 		return
@@ -734,18 +737,14 @@ static func _sail_detail(yard: Node3D) -> void:
 		var tw: float = 0.5 + 4.2 * pow(tt, 0.85)
 		var ty: float = -4.7 + 6.3 * tt
 		var bx: float = 0.16 * sin(PI * tt) + 0.045
-		var band := _box(g, Vector3(bx, ty, -tw * 0.5), Vector3(0.03, 0.05, tw * 0.94), _CANVAS_SHADE)
-		band.name = "ReefBand%d" % k
+		_box(g, Vector3(bx, ty, -tw * 0.5), Vector3(0.03, 0.05, tw * 0.94), _CANVAS_SHADE)
 		for rz in [0.25, 0.75]:
 			_cyl(g, Vector3(bx + 0.02, ty, -tw * rz), 0.022, 0.14, _ROPE, Vector3(PI * 0.5, 0.0, 0.0))
 	_strut(g, Vector3(0.0, -4.72, -0.5), Vector3(0.0, 1.62, -4.72), 0.035, _ROPE)
 	_strut(g, Vector3(0.04, -4.7, -0.52), Vector3(0.0, -4.92, 0.12), 0.03, _ROPE)
-	var p1 := _box(g, Vector3(0.18, -0.79, -2.1), Vector3(0.03, 0.5, 0.6), _PATCH)
-	p1.name = "SailPatch2"
-	var p2 := _box(g, Vector3(0.13, 0.34, -2.5), Vector3(0.03, 0.4, 0.46), _PATCH)
-	p2.name = "SailPatch3"
-	var p3 := _box(g, Vector3(0.18, -2.31, -1.35), Vector3(0.03, 0.38, 0.42), _PATCH)
-	p3.name = "SailPatch4"
+	_box(g, Vector3(0.18, -0.79, -2.1), Vector3(0.03, 0.5, 0.6), _PATCH)
+	_box(g, Vector3(0.13, 0.34, -2.5), Vector3(0.03, 0.4, 0.46), _PATCH)
+	_box(g, Vector3(0.18, -2.31, -1.35), Vector3(0.03, 0.38, 0.42), _PATCH)
 
 
 ## ROUND-10 BOW DRESS: bowsprit with gammoning and stays, a furled jib
