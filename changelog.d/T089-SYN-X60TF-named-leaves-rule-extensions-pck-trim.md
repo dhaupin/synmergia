@@ -40,4 +40,6 @@
   strip); `test_export_texture_quality` pins the Web presets' `tests/*`,
   `captures/*` and `data/art/*` excludes; the village/atoll look gates count
   dress weight (`merged_from`) and skip auto names in the determinism
-  signature.
+  signature. `probe_biome_landmark` B1 counts dress weight and the fold law
+  (>= 8 pieces, MergedDressN outputs named, loose leaves auto-named) instead
+  of counting named nodes.

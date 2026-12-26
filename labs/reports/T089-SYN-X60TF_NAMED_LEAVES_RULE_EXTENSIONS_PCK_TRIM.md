@@ -146,6 +146,12 @@ probes censused what the rules left unfolded:
 - `test_pans_atoll_round12` `_dress_signature`: auto-named leaves are skipped
   in the name list (they carry instance ids); handle names, `MergedDressN`
   outputs, vertex totals and the position sum stay compared.
+- `probe_biome_landmark` B1: counted ">= 8 named mesh parts" and "every part
+  is named" (the pre-fold builder dialect). It now counts dress WEIGHT
+  (`merged_from`, >= 8 pieces), pins the root name `BiomeLandmark_<kind>`
+  and the fold law: at least one `MergedDressN` output that ate more than one
+  piece, and only fold outputs carry names (leaves below the fold threshold
+  stay auto-named).
 
 ## 3. Receipts
 

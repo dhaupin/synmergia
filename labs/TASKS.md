@@ -13145,6 +13145,10 @@ baked game/tests (1,618 entries).
   (data/art has .gdignore and never entered the pack -- locked in).
 - Tests: test_dress_merge legs E/H2/J/J2/K/K2; R6 and pans signature count
   dress weight / skip auto names (tests had to count weight, not nodes).
+- `probe_biome_landmark` B1 (caught by CI g2): counted ">= 8 named mesh parts"
+  and "every part is named"; re-authored to dress WEIGHT (merged_from, >= 8),
+  root name BiomeLandmark_<kind>, at least one fold output with weight > 1,
+  and only fold outputs named (loose leaves auto-named).
 
 **3. Receipts.**
 - Headless bill (test_perf_receipt, base = clean worktree at 98d6297e vs

@@ -1,9 +1,11 @@
 ## probe_biome_landmark -- round 15 gate for the procedural biome landmarks
 ## (entities/biome_landmark.gd + the globe's biome_landmark content family).
 ##
-##   B1  each of the five kinds builds under a parent: Node3D, >= 8 named
-##       MeshInstance3D parts, every part reads a palette material, >= 2
-##       distinct albedo colours;
+##   B1  each of the five kinds builds under a parent: Node3D with its
+##       BiomeLandmark_ root name, >= 8 dress pieces (fold WEIGHT), the dress
+##       folded per material (only MergedDressN outputs carry names; the
+##       leaves below the fold threshold stay auto-named), every mesh node
+##       reads a palette material, >= 2 distinct albedo colours;
 ##   B2  size: AABB height in 6..14 m, base y within 0.5 m of the seat;
 ##   B3  seat: the node sits at dir * (planet_radius + lift + ground_h) and
 ##       its +Y is the radial (tilt < 1 deg), including an exact-pole dir;
@@ -82,23 +84,36 @@ func _leg_kind(BL: GDScript, host: Node3D, kind: String) -> void:
 	_check("B1 %s is parented under the host" % kind, node.get_parent() == host)
 	var meshes: Array = []
 	_collect_meshes(node, meshes)
-	_check("B1 %s has >= 8 named mesh parts (got %d)" % [kind, meshes.size()], meshes.size() >= 8)
-	var unnamed: int = 0
+	_check("B1 %s root keeps its BiomeLandmark_ name (got %s)" % [kind, str(node.name)],
+		str(node.name) == "BiomeLandmark_" + kind)
+	var weight: int = 0
+	var fold_outputs: int = 0
+	var odd_named: int = 0
 	var palette: Array = BL.palette(kind)
 	var off_palette: int = 0
 	var colours: Dictionary = {}
 	for m in meshes:
 		var mi: MeshInstance3D = m
 		var nm: String = str(mi.name)
-		if nm == "" or nm.begins_with("@"):
-			unnamed += 1
+		if mi.has_meta("merged_from"):
+			fold_outputs += 1
+			weight += int(mi.get_meta("merged_from"))
+			if not nm.begins_with("MergedDress"):
+				odd_named += 1
+		else:
+			weight += 1
+			if not nm.begins_with("@"):
+				odd_named += 1
 		var mat: Material = mi.material_override
 		if mat == null or not palette.has(mat):
 			off_palette += 1
 		elif mat is StandardMaterial3D:
 			var col: Color = (mat as StandardMaterial3D).albedo_color
 			colours[col.to_html()] = true
-	_check("B1 %s every mesh part is named (%d unnamed)" % [kind, unnamed], unnamed == 0)
+	_check("B1 %s has >= 8 dress pieces (weight %d across %d mesh nodes)" % [kind, weight, meshes.size()], weight >= 8)
+	_check("B1 %s dress folds per material (%d fold outputs, %d loose leaves, weight %d)" % [kind, fold_outputs, meshes.size() - fold_outputs, weight],
+		fold_outputs >= 1 and weight > fold_outputs)
+	_check("B1 %s only fold outputs carry names; loose leaves stay auto-named (%d odd)" % [kind, odd_named], odd_named == 0)
 	_check("B1 %s every mesh part reads a kind palette material (%d off)" % [kind, off_palette], off_palette == 0)
 	_check("B1 %s palette has >= 2 distinct albedo colours (got %d)" % [kind, colours.size()], colours.size() >= 2)
 
