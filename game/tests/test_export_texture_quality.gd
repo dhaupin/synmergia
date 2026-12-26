@@ -61,6 +61,11 @@ func _init() -> void:
 			ok = _check("Web preset '%s' forces VRAM compression (for_desktop=true)" % pname, forced == "true") and ok
 			ok = _check("Web preset '%s' streams terrain from R2 (terrain excluded from pck, #342)" % pname, excl.contains("textures/terrain")) and ok
 			ok = _check("Web preset '%s' streams audio from R2 (audio excluded from pck, #336)" % pname, excl.contains("audio/")) and ok
+			# The client pack carries runtime content only: tests/ (labs gates),
+			# captures/ (local screenshots) and data/art/ (sculta sources and
+			# concept art, read only by tools and tests) are NOT shipped.
+			ok = _check("Web preset '%s' stays lean: tests/, captures/ and data/art/ are not packed for the browser" % pname,
+				excl.contains("tests/*") and excl.contains("captures/*") and excl.contains("data/art/*")) and ok
 			ok = _check("Web preset '%s' streams actor GLBs from R2 (only *.glb excluded, ModelData records stay packed, #336)" % pname,
 				excl.contains("data/models/players/*.glb") and excl.contains("data/models/enemies/*.glb") and excl.contains("data/models/npcs/*.glb")) and ok
 			ok = _check("Web preset '%s' packs all %d ModelData records (no exclude entry matches a .tres)" % [pname, records.size()],

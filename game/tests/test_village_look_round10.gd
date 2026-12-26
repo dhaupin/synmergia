@@ -210,9 +210,9 @@ func _run() -> void:
 	# R6: village prop dress.
 	var gate: Node3D = VP._moongate("TestGate", Vector3.ZERO, Vector3(1, 0, 0))
 	var g_meshes: Array = _meshes(gate)
-	_check(gate != null and g_meshes.size() >= 14 and _count_emissive(g_meshes) >= 6,
-		"R6 the Moon Gate gets its stone approach + rune pylons (%d meshes, %d emissive)"
-			% [g_meshes.size(), _count_emissive(g_meshes)])
+	_check(gate != null and _weight(g_meshes) >= 14 and _count_emissive(g_meshes) >= 6,
+		"R6 the Moon Gate gets its stone approach + rune pylons (%d dress weight, %d emissive)"
+			% [_weight(g_meshes), _count_emissive(g_meshes)])
 	if gate != null:
 		gate.free()
 	var arch := Area3D.new()
@@ -234,8 +234,9 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	var sh_meshes: Array = _meshes(shrine)
-	_check(sh_meshes.size() >= 20 and _count_tori(sh_meshes) >= 2,
-		"R6 the sink shrine gets a stepped dais, collar, flutes and rune ribs (%d meshes)" % sh_meshes.size())
+	_check(_weight(sh_meshes) >= 20 and _count_tori(sh_meshes) >= 2,
+		"R6 the sink shrine gets a stepped dais, collar, flutes and rune ribs (%d dress weight, %d tori)"
+			% [_weight(sh_meshes), _count_tori(sh_meshes)])
 	await process_frame
 	if is_instance_valid(shrine):
 		shrine.free()

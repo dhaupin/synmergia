@@ -105,7 +105,11 @@ func _dress_signature(pans: Node3D) -> Dictionary:
 	var stack: Array = [dress]
 	while not stack.is_empty():
 		var node: Node = stack.pop_back()
-		names.append(str(node.name))
+		# Auto-named leaves carry instance ids (not comparable across builds);
+		# the deterministic content is the handle names, the fold outputs
+		# (MergedDressN), the vertex total and the position sum.
+		if not str(node.name).begins_with("@"):
+			names.append(str(node.name))
 		if node is Node3D:
 			var n3: Node3D = node
 			pos_sum += n3.position

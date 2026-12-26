@@ -10,52 +10,74 @@
 ## material is appended into one ArrayMesh, so a ship becomes one draw per
 ## material instead of one per plank.
 ##
-## Three rules keep it safe, and each is a gate in `test_dress_merge`:
+## The rules that keep it safe, each a gate in `test_dress_merge`:
 ##   - a NAMED node is a reference handle (`RunnerAwning`, `BrazierProng2`,
 ##     `RingStoneCap5` are found by name in tests and by dress code), so only
 ##     auto-named leaves (`@MeshInstance3D@N`) are folded;
-##   - a node with children is a group root, and a skinned mesh is an animated
-##     body part -- neither is dress;
-##   - a mesh with its own draw-call cull (`visibility_range_end`) is left alone,
-##     because folding it into a batch would take the cull with it.
+##   - a skinned mesh is an animated body part -- not dress;
+##   - a multi-surface mesh (not a dress primitive) stays alone;
+##   - a node with children: when it is an auto-named MeshInstance3D whose
+##     children are ALL MeshInstance3D it is a VISUAL group root -- its own mesh
+##     folds like a leaf and the node stays as an empty root holding its
+##     children. A node with any other child (a collider host, an Area3D, a
+##     script host) is left untouched;
+##   - VISUAL STATE IS PART OF THE GROUP KEY: layers (BODY_LAYER is the camera
+##     fill light), GI mode, visible, shadow flag and the visibility range
+##     (begin/end + margins + fade mode). A mesh with its own draw-call cull
+##     (`visibility_range_end`) therefore folds only with members carrying the
+##     SAME cull range, and a mixed-layer group splits into one merged draw per
+##     state instead of refusing the whole group or losing a member's state.
+##     The merged node copies the host's state.
 extends RefCounted
 
 const MIN_GROUP: int = 3
 
 
-## Fold every auto-named static leaf under `root` into one mesh per material.
-## Returns {"groups", "meshes_before", "meshes_after", "draws_saved", "refused"}.
+## Fold every auto-named static leaf under `root` into one mesh per
+## (parent, material, visual state). Returns
+## {"groups", "meshes_before", "meshes_after", "draws_saved", "refused", "stripped"}.
 static func merge_under(root: Node, min_group: int = MIN_GROUP) -> Dictionary:
-	var report: Dictionary = {"groups": 0, "meshes_before": 0, "meshes_after": 0, "draws_saved": 0, "refused": 0}
+	var report: Dictionary = {"groups": 0, "meshes_before": 0, "meshes_after": 0, "draws_saved": 0, "refused": 0, "stripped": 0}
 	if root == null:
 		return report
-	var by_material: Dictionary = {}
+	var by_key: Dictionary = {}
 	var stack: Array = [root]
 	while not stack.is_empty():
 		var n: Node = stack.pop_back()
 		for c in n.get_children():
 			stack.append(c)
-		if not (n is MeshInstance3D):
+		if n == root or not (n is MeshInstance3D):
 			continue
 		var mi := n as MeshInstance3D
-		if not _is_mergeable(mi):
+		if not _is_mergeable_mesh(mi):
+			continue
+		var strip: bool = false
+		if mi.get_child_count() > 0:
+			if not _is_visual_group(mi):
+				continue
+			strip = true
+		if not String(mi.name).begins_with("@"):
 			continue
 		var mat: Material = _material_of(mi)
-		# Key on (parent, material), not material alone: one material is used all
-		# over a vessel, so a material-wide fold would move `Hull`'s planks under
-		# whichever group happened to be first and leave `Hull` empty -- a named
-		# group a reader is entitled to find populated.
 		var parent: Node = mi.get_parent()
-		var key: String = "%d|%d" % [parent.get_instance_id() if parent != null else 0, mat.get_instance_id()]
-		if not by_material.has(key):
-			by_material[key] = {"material": mat, "members": [], "anchor": parent}
-		(by_material[key]["members"] as Array).append(mi)
-	for key in by_material.keys():
-		var group: Dictionary = by_material[key]
+		if parent == null:
+			continue
+		# Key on (parent, material, visual state), not material alone: one
+		# material is used all over a vessel, so a material-wide fold would move
+		# `Hull`'s planks under whichever group happened to be first and leave
+		# `Hull` empty -- a named group a reader is entitled to find populated.
+		# The state in the key keeps a cull or a layer set with its own members.
+		var key: String = "%d|%d|%s" % [parent.get_instance_id(), mat.get_instance_id(), _state_key(mi)]
+		if not by_key.has(key):
+			by_key[key] = {"material": mat, "members": [], "strip": [], "anchor": parent}
+		(by_key[key]["members"] as Array).append(mi)
+		if strip:
+			(by_key[key]["strip"] as Array).append(mi)
+	for key in by_key.keys():
+		var group: Dictionary = by_key[key]
 		var members: Array = group["members"]
 		if members.size() < min_group:
 			continue
-		report["meshes_before"] = int(report["meshes_before"]) + members.size()
 		# Fold IN PLACE: the merged node joins the group's own parent, so the dress
 		# tree keeps its shape (a `HullDetail` still holds its hull, as one mesh).
 		# Parenting every fold at the merge root emptied the named groups, which a
@@ -63,61 +85,59 @@ static func merge_under(root: Node, min_group: int = MIN_GROUP) -> Dictionary:
 		var anchor: Node = group.get("anchor")
 		if anchor == null or not is_instance_valid(anchor):
 			anchor = root
-		# VISUAL PARITY: the merged node replaces every member, so it must draw
-		# on the same visual layers (BODY_LAYER is the camera fill light), with
-		# the same shadow, visibility and GI mode. A group whose members DISAGREE
-		# on any of those is refused instead of picking one member's state for all.
 		var host: MeshInstance3D = members[0] as MeshInstance3D
-		var same_state: bool = true
-		for m in members:
-			var mi := m as MeshInstance3D
-			if mi.layers != host.layers or mi.gi_mode != host.gi_mode \
-					or mi.visible != host.visible or mi.cast_shadow != host.cast_shadow:
-				same_state = false
-				break
-		if not same_state:
-			report["refused"] = int(report["refused"]) + 1
-			report["meshes_before"] = int(report["meshes_before"]) - members.size()
-			continue
 		var merged: ArrayMesh = _merge(members, anchor)
 		if merged == null:
-			report["meshes_before"] = int(report["meshes_before"]) - members.size()
+			report["refused"] = int(report["refused"]) + 1
 			continue
 		var out := MeshInstance3D.new()
 		out.name = "MergedDress%d" % int(report["groups"])
 		out.mesh = merged
 		out.material_override = group["material"]
-		out.layers = host.layers
-		out.gi_mode = host.gi_mode
-		out.visible = host.visible
-		out.cast_shadow = host.cast_shadow
-		out.visibility_range_begin = host.visibility_range_begin
-		out.visibility_range_begin_margin = host.visibility_range_begin_margin
-		out.visibility_range_end = host.visibility_range_end
-		out.visibility_range_end_margin = host.visibility_range_end_margin
+		_copy_state(host, out)
 		out.set_meta("merged_from", members.size())
 		anchor.add_child(out)
+		var strip_list: Array = group["strip"]
 		for m in members:
-			if is_instance_valid(m):
+			if not is_instance_valid(m):
+				continue
+			if strip_list.has(m):
+				# A visual group root keeps its children; only its own dress
+				# mesh joins the fold (a second pass skips it: mesh == null).
+				(m as MeshInstance3D).mesh = null
+				(m as MeshInstance3D).material_override = null
+				report["stripped"] = int(report["stripped"]) + 1
+			else:
 				m.free()
 		report["groups"] = int(report["groups"]) + 1
+		report["meshes_before"] = int(report["meshes_before"]) + members.size()
 		report["meshes_after"] = int(report["meshes_after"]) + 1
 	report["draws_saved"] = int(report["meshes_before"]) - int(report["meshes_after"])
 	return report
 
 
-static func _is_mergeable(mi: MeshInstance3D) -> bool:
+## A static single-surface mesh with a material. Cull range and child count are
+## NOT judged here: the cull lives in `_state_key`, and the child count is
+## judged by `_is_visual_group` (a collider host is not dress).
+static func _is_mergeable_mesh(mi: MeshInstance3D) -> bool:
 	if mi.skin != null or mi.mesh == null:
 		return false
 	if mi.mesh.get_surface_count() != 1:
 		return false
-	if mi.get_child_count() > 0:
-		return false
-	if mi.visibility_range_end > 0.0:
-		return false
-	if not String(mi.name).begins_with("@"):
-		return false
 	return _material_of(mi) != null
+
+
+## A node with children may still contribute its own mesh when it is a pure
+## visual group: every child is a MeshInstance3D (the children themselves fold
+## in their own parent group or stay). Anything else -- a collider, an Area3D,
+## a script host -- keeps its host mesh untouched.
+static func _is_visual_group(mi: MeshInstance3D) -> bool:
+	if mi.get_child_count() == 0:
+		return false
+	for c in mi.get_children():
+		if not (c is MeshInstance3D):
+			return false
+	return true
 
 
 static func _material_of(mi: MeshInstance3D) -> Material:
@@ -126,6 +146,28 @@ static func _material_of(mi: MeshInstance3D) -> Material:
 	if mi.mesh != null and mi.mesh.get_surface_count() == 1:
 		return mi.mesh.surface_get_material(0)
 	return null
+
+
+## The visual state a merged node must reproduce exactly. Two meshes fold
+## together only when every field here is equal.
+static func _state_key(mi: MeshInstance3D) -> String:
+	return "%d|%d|%d|%d|%.4f|%.4f|%.4f|%.4f|%d" % [
+		mi.layers, mi.gi_mode, int(mi.visible), mi.cast_shadow,
+		mi.visibility_range_begin, mi.visibility_range_begin_margin,
+		mi.visibility_range_end, mi.visibility_range_end_margin,
+		mi.visibility_range_fade_mode]
+
+
+static func _copy_state(host: MeshInstance3D, out: MeshInstance3D) -> void:
+	out.layers = host.layers
+	out.gi_mode = host.gi_mode
+	out.visible = host.visible
+	out.cast_shadow = host.cast_shadow
+	out.visibility_range_begin = host.visibility_range_begin
+	out.visibility_range_begin_margin = host.visibility_range_begin_margin
+	out.visibility_range_end = host.visibility_range_end
+	out.visibility_range_end_margin = host.visibility_range_end_margin
+	out.visibility_range_fade_mode = host.visibility_range_fade_mode
 
 
 ## Compose each member's transform up to `root` (the builders may run before the

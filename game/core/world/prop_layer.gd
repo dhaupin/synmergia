@@ -27,6 +27,7 @@ const SeedChain = preload("res://core/frame/kv/seed_chain.gd")
 const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
 const PropCollider = preload("res://entities/prop_collider.gd")
 const MarkovScript = preload("res://core/frame/srv/markov.gd")
+const DressMerge = preload("res://core/world/dress_merge.gd")
 ## The foliage wind shader (data/shaders/foliage_wind.gdshader): one vertex
 ## sway law shared by the grass carpet, the tuft field and the tree canopies.
 const FoliageWindShader = preload("res://data/shaders/foliage_wind.gdshader")
@@ -2047,10 +2048,16 @@ func place_detail(spec: Dictionary, parent: Node3D = null) -> Node3D:
 	var rec: Dictionary = detail_record(kind, dir.normalized(), float(spec.get("h", 0.0)), spec)
 	var before: int = target.get_child_count()
 	_build_detail(rec, target)
+	# The cull is stamped BEFORE the fold, so the fold's group state carries it
+	# (a fern's 5 fronds and a cactus's trunk+arms share parent, material and
+	# cull range: they fold into one culled draw; the wrapper node stays).
 	_cull_since(target, before, DETAIL_CULL_M)
 	if target.get_child_count() <= before:
 		return null
-	return target.get_child(target.get_child_count() - 1) as Node3D
+	var built: Node3D = target.get_child(target.get_child_count() - 1) as Node3D
+	if built != null:
+		DressMerge.merge_under(built)
+	return built
 
 
 ## The record one detail needs, from `kind` + `dir` + `h` and optional

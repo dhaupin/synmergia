@@ -11,9 +11,13 @@
 ##
 ## RefCounted builder, no autoload, no class_name -- the monolith dialect
 ## (entities/capitol_monolith.gd, entities/pans_monolith.gd). Every part is
-## a named MeshInstance3D primitive with a StandardMaterial3D from the kind's
-## authored palette; no external textures. Pivot law: origin at the base,
-## +Y is the radial up at `dir`, 1 unit = 1 m. Deterministic from `seed_i`.
+## an auto-named MeshInstance3D primitive with a StandardMaterial3D from the
+## kind's authored palette; no external textures. The piece label passed to
+## the helpers is documentation only: no reader looks a landmark part up by
+## name, so the leaves stay auto-named and `DressMerge` folds them per material
+## (the landmark root and the PropBody keep their names). Pivot law: origin at
+## the base, +Y is the radial up at `dir`, 1 unit = 1 m. Deterministic from
+## `seed_i`.
 ##
 ## The placement door (`place_landmarks`) is separable from the world scene:
 ## it takes the landmark rows, keeps `world_id == "main"` rows whose id is
@@ -22,6 +26,7 @@
 extends RefCounted
 
 const PropCollider = preload("res://entities/prop_collider.gd")
+const DressMerge = preload("res://core/world/dress_merge.gd")
 
 const PREFIX: String = "landmark_biome_"
 
@@ -170,6 +175,11 @@ static func build(parent: Node3D, kind: String, planet_radius: float, ground_lif
 		"tundra_cairn":
 			_build_tundra_cairn(node, rng)
 	PropCollider.attach(node)
+	# THE DRESS MERGE: every landmark part is an auto-named leaf sharing one of
+	# the kind's 4-7 palette materials, so the whole structure folds to one draw
+	# per material (the collider's AABB above is the authored one). Runs before
+	# the caller renames the node (`place_landmarks` sets the id).
+	DressMerge.merge_under(node)
 	return node
 
 
@@ -482,10 +492,12 @@ static func _build_tundra_cairn(root: Node3D, rng: RandomNumberGenerator) -> voi
 
 
 # -- primitive helpers ---------------------------------------------------------
-static func _box(parent: Node3D, pname: String, pos: Vector3, size: Vector3, mat: Material,
+# `_pname` is the piece label (documentation only): leaves are NOT named, so a
+# NAMED node stays reserved for real reference handles and DressMerge folds
+# these parts per material.
+static func _box(parent: Node3D, _pname: String, pos: Vector3, size: Vector3, mat: Material,
 		rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	mi.name = pname
 	var mesh := BoxMesh.new()
 	mesh.size = size
 	mi.mesh = mesh
@@ -496,10 +508,9 @@ static func _box(parent: Node3D, pname: String, pos: Vector3, size: Vector3, mat
 	return mi
 
 
-static func _cyl(parent: Node3D, pname: String, pos: Vector3, top_radius: float, bottom_radius: float,
+static func _cyl(parent: Node3D, _pname: String, pos: Vector3, top_radius: float, bottom_radius: float,
 		height: float, mat: Material, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	mi.name = pname
 	var mesh := CylinderMesh.new()
 	mesh.top_radius = top_radius
 	mesh.bottom_radius = bottom_radius
@@ -514,10 +525,9 @@ static func _cyl(parent: Node3D, pname: String, pos: Vector3, top_radius: float,
 	return mi
 
 
-static func _sphere(parent: Node3D, pname: String, pos: Vector3, radius: float, mat: Material,
+static func _sphere(parent: Node3D, _pname: String, pos: Vector3, radius: float, mat: Material,
 		scale_v: Vector3 = Vector3.ONE) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	mi.name = pname
 	var mesh := SphereMesh.new()
 	mesh.radius = radius
 	mesh.height = radius * 2.0
@@ -531,10 +541,9 @@ static func _sphere(parent: Node3D, pname: String, pos: Vector3, radius: float, 
 	return mi
 
 
-static func _prism(parent: Node3D, pname: String, pos: Vector3, size: Vector3, mat: Material,
+static func _prism(parent: Node3D, _pname: String, pos: Vector3, size: Vector3, mat: Material,
 		rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	mi.name = pname
 	var mesh := PrismMesh.new()
 	mesh.size = size
 	mi.mesh = mesh
