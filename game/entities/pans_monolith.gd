@@ -129,12 +129,13 @@ static func build(parent: Node3D, planet_radius: float, surface_lift: float,
 	## ROUND 12: the atoll dress around the apron -- salt crystals, a broken
 	## colonnade, wind stakes, dry reeds, glyph plaques and brazier points.
 	_atoll_dress(pans)
-	# THE DRESS MERGE: the atoll dress is ~700 unnamed primitives, one draw each.
-	# Folded per material (DressMerge) it is a handful of draws; a NAMED part (a
-	# brazier prong, a crystal) is a reference handle and is left alone.
-	DressMerge.merge_under(pans.get_node_or_null("PansAtollDress") if pans.get_node_or_null("PansAtollDress") != null else pans)
-
+	# THE DRESS MERGE: the atoll dress, the moor and the obelisk's unnamed detail
+	# are ~900 primitives, one draw each. Folded per material (DressMerge) the whole
+	# install is a handful of draws; a NAMED part (a brazier prong, a crystal, a
+	# waystone, the bollard) is a reference handle and is left alone. After attach so
+	# the collider's AABB is the authored one.
 	PropCollider.attach(pans)
+	DressMerge.merge_under(pans)
 	return pans
 
 

@@ -73,11 +73,22 @@ func _mat_color(mi: MeshInstance3D) -> Color:
 	return Color(-1, -1, -1)
 
 
+## DRESS WEIGHT, not node count: the dress fold (core/world/dress_merge.gd)
+## appends every unnamed leaf that shares a material into ONE mesh carrying
+## `merged_from`. Count what each fold ate, or a law about the authored dress
+## fails the very change it should welcome.
+func _weight(meshes: Array) -> int:
+	var n: int = 0
+	for mi in meshes:
+		n += int(mi.get_meta("merged_from", 0)) if mi.has_meta("merged_from") else 1
+	return n
+
+
 func _count_color(meshes: Array, c: Color) -> int:
 	var n: int = 0
 	for mi in meshes:
 		if _mat_color(mi).is_equal_approx(c):
-			n += 1
+			n += int(mi.get_meta("merged_from", 0)) if mi.has_meta("merged_from") else 1
 	return n
 
 
@@ -87,7 +98,7 @@ func _count_emissive(meshes: Array) -> int:
 		var m = mi.material_override
 		if m is StandardMaterial3D and (m as StandardMaterial3D).emission_enabled \
 				and (m as StandardMaterial3D).emission_energy_multiplier > 0.0:
-			n += 1
+			n += int(mi.get_meta("merged_from", 0)) if mi.has_meta("merged_from") else 1
 	return n
 
 
@@ -124,8 +135,9 @@ func _run() -> void:
 
 	# R1: the elder's hall.
 	var h_meshes: Array = _meshes(hall)
-	_check(hall != null and h_meshes.size() >= 140,
-		"R1 the hall carries its architectural dress (%d meshes, old 58)" % h_meshes.size())
+	var h_w: int = _weight(h_meshes)
+	_check(hall != null and h_w >= 140,
+		"R1 the hall carries its architectural dress (%d dress weight, old 58)" % h_w)
 	_check(_count_color(h_meshes, C_ROOF_TRIM) >= 11,
 		"R1 the hall roof has shingle courses + ridge tiles (%d)" % _count_color(h_meshes, C_ROOF_TRIM))
 	_check(_count_color(h_meshes, C_BRONZE) >= 1 and _count_tori(h_meshes) >= 1,
@@ -135,8 +147,9 @@ func _run() -> void:
 
 	# R2: the forge.
 	var f_meshes: Array = _meshes(forge)
-	_check(forge != null and f_meshes.size() >= 72,
-		"R2 the forge carries its architectural dress (%d meshes, old 39)" % f_meshes.size())
+	var f_w: int = _weight(f_meshes)
+	_check(forge != null and f_w >= 72,
+		"R2 the forge carries its architectural dress (%d dress weight, old 39)" % f_w)
 	_check(_count_color(f_meshes, C_ROOF_TRIM) >= 7,
 		"R2 the forge roof has shingle courses + ridge tiles (%d)" % _count_color(f_meshes, C_ROOF_TRIM))
 	_check(_count_tori(f_meshes) >= 3,
@@ -148,8 +161,9 @@ func _run() -> void:
 
 	# R3: the way signpost.
 	var s_meshes: Array = _meshes(signpost)
-	_check(signpost != null and s_meshes.size() >= 20,
-		"R3 the signpost carries its bronze + lantern dress (%d meshes, old 6)" % s_meshes.size())
+	var s_w: int = _weight(s_meshes)
+	_check(signpost != null and s_w >= 20,
+		"R3 the signpost carries its bronze + lantern dress (%d dress weight, old 6)" % s_w)
 	_check(_count_color(s_meshes, C_BRONZE) >= 6 and _count_emissive(s_meshes) >= 1,
 		"R3 seven bronze dress pieces and a hanging lantern (%d bronze, %d emissive)"
 			% [_count_color(s_meshes, C_BRONZE), _count_emissive(s_meshes)])
@@ -160,8 +174,8 @@ func _run() -> void:
 	for mi in st_meshes:
 		if mi.mesh is PrismMesh and absf(float(mi.rotation.z) - PI) < 0.01:
 			valance += 1
-	_check(store != null and st_meshes.size() >= 115,
-		"R4 the store carries its architectural dress (%d meshes, old 58)" % st_meshes.size())
+	_check(store != null and _weight(st_meshes) >= 115,
+		"R4 the store carries its architectural dress (%d dress weight, old 58)" % _weight(st_meshes))
 	_check(valance >= 9, "R4 nine scalloped valance drops hang under the awning (%d)" % valance)
 	_check(_count_color(st_meshes, C_ROOF_TRIM) >= 7,
 		"R4 the store roof has shingle courses + ridge crest (%d)" % _count_color(st_meshes, C_ROOF_TRIM))
@@ -172,8 +186,8 @@ func _run() -> void:
 
 	# R5: the harbor dock.
 	var hb_meshes: Array = _meshes(harbor)
-	_check(harbor != null and hb_meshes.size() >= 340,
-		"R5 the harbor dress only grows (%d meshes, old 287, gate >= 270)" % hb_meshes.size())
+	_check(harbor != null and _weight(hb_meshes) >= 340,
+		"R5 the harbor dress only grows (%d dress weight, old 287, gate >= 270)" % _weight(hb_meshes))
 	_check(_count_color(hb_meshes, C_ROOF_TRIM) >= 6,
 		"R5 the goods-shed roof has shingle courses + ridge crest (%d)" % _count_color(hb_meshes, C_ROOF_TRIM))
 	_check(_count_color(hb_meshes, C_SACK) >= 6,

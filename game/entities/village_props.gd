@@ -27,6 +27,7 @@ extends RefCounted
 
 const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
 const PropCollider = preload("res://entities/prop_collider.gd")
+const DressMerge = preload("res://core/world/dress_merge.gd")
 const BodyFinish = preload("res://core/world/body_finish.gd")
 
 ## The bout stone roster: (name, zone id, tint). zone ids are the
@@ -348,6 +349,10 @@ static func _bout_stones(pname: String, pos: Vector3, dir: Vector3) -> Node3D:
 		_stone_arch(gateway, Color(stone[2]))
 		cluster.add_child(gateway)
 		k += 1
+	# THE DRESS MERGE: each arch is ~30 unnamed stone blocks over three materials;
+	# folded per material inside the named gateway, the cluster is a handful of
+	# draws. The named gateways and the cluster keep their names.
+	DressMerge.merge_under(cluster)
 	return cluster
 
 

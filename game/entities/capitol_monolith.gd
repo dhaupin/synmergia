@@ -19,6 +19,7 @@ extends RefCounted
 
 const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
 const PropCollider = preload("res://entities/prop_collider.gd")
+const DressMerge = preload("res://core/world/dress_merge.gd")
 const CapitolQuarterData = preload("res://core/schemas/capitol_quarter_data.gd")
 const BodyFinish = preload("res://core/world/body_finish.gd")
 
@@ -140,6 +141,12 @@ static func build(parent: Node3D, planet_radius: float, surface_lift: float,
 		cap_dir, lift), pier_tip)
 
 	PropCollider.attach(capitol)
+	# THE DRESS MERGE: the monolith detail and the pier legs are unnamed boxes sharing
+	# a handful of materials; folded per material they are a handful of draws. A NAMED
+	# part (LampStandard, SunRayFin, CapitolPierPlankN, ...) is a reference handle and
+	# stays. Runs after PropCollider.attach so the collider's AABB is the authored one;
+	# the deferred quarters and pier head fold themselves before their own deferred add.
+	DressMerge.merge_under(capitol)
 	return capitol
 
 
@@ -491,6 +498,11 @@ static func _quarter(capitol: Node3D, anchor: Vector3, dir: Vector3,
 		_cyl(b, Vector3(0, 7.3, 0), 0.035, 1.0, _IRON)
 		_box(b, Vector3(0.3, 7.58, 0), Vector3(0.6, 0.3, 0.03), _BANNER)
 		_sphere(b, Vector3(0, 7.82, 0), 0.07, _GOLD)
+	# THE DRESS MERGE: fold the quarter's unnamed dress per material while it is
+	# still detached (the fold composes LOCAL transforms only); a NAMED handle
+	# (Quoin*, ShingleCourse*, EaveBracket*, FlowerBox*, HallCupola, AtticFrame)
+	# stays unfolded. The deferred collider then reads the merged geometry's AABB.
+	DressMerge.merge_under(b)
 	# THE IN-TREE COLLIDER LAW: PropCollider.attach reads
 	# get_global_transform (an in-tree read); attach the body AFTER
 	# the whole structure is inside the tree (deferred aliases into
@@ -607,6 +619,9 @@ static func _pier_head(capitol: Node3D, anchor: Vector3, dir: Vector3) -> void:
 	for sx in [-1.0, 1.0]:
 		_box(head, Vector3(sx * 0.1, 2.28, 2.0), Vector3(0.025, 0.24, 0.025), _IRON)
 		_box(head, Vector3(0, 2.28, 2.0 + sx * 0.1), Vector3(0.025, 0.24, 0.025), _IRON)
+	# THE DRESS MERGE: fold the landing's unnamed deck dress per material before
+	# the deferred add (a NAMED handle -- PierLampBracket -- stays unfolded).
+	DressMerge.merge_under(head)
 	# THE IN-TREE COLLIDER LAW (the quarters' same law): attach after
 	# the deferred add lands, never while the capitol root is detached.
 	capitol.add_child.call_deferred(head)

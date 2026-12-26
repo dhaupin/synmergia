@@ -13,6 +13,9 @@
 ##   E  a leaf that carries its own draw-call cull survives
 ##   F  a group smaller than MIN_GROUP survives
 ##   G  the fold keeps the geometry: the merged AABB spans the members
+##   H  VISUAL PARITY: the merged node keeps the members' layers (BODY_LAYER),
+##      GI mode and shadow flag; a group whose members disagree is refused
+##   I  a second fold is a no-op (idempotent)
 ## Run: godot --headless --path . --script res://tests/test_dress_merge.gd
 extends SceneTree
 
@@ -24,6 +27,8 @@ var _ok: bool = true
 func _init() -> void:
 	_section_a_to_f()
 	_section_g_geometry()
+	_section_h_visual_state()
+	_section_i_idempotent()
 	print("[test_dress_merge] " + ("PASSED" if _ok else "FAILED"))
 	quit(0 if _ok else 1)
 
@@ -116,3 +121,57 @@ func _section_g_geometry() -> void:
 	_check("G the fold keeps the geometry (the merged AABB spans the members)",
 		merged != null and absf(size.x - 5.0) < 0.01 and absf(size.y - 1.0) < 0.01,
 		"aabb=%s" % str(size))
+
+
+## H -- VISUAL PARITY: a folded mesh replaces the members it ate, so it must
+## draw on the same visual layers (BODY_LAYER = 2 is the camera fill light), with
+## the same GI mode and shadow flag. A group whose members disagree on that
+## state is refused instead of picking one member's state for all.
+func _section_h_visual_state() -> void:
+	var mat := StandardMaterial3D.new()
+	var root := Node3D.new()
+	get_root().add_child(root)
+	for i in 4:
+		var mi := _leaf(root, mat, Vector3(float(i), 0.0, 0.0))
+		mi.layers = 2
+		mi.gi_mode = GeometryInstance3D.GI_MODE_STATIC
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var rep: Dictionary = DressMerge.merge_under(root)
+	var merged := root.get_node_or_null("MergedDress0") as MeshInstance3D
+	_check("H the merged node keeps the members' layers, GI mode and shadow flag",
+		merged != null and merged.layers == 2
+		and merged.gi_mode == GeometryInstance3D.GI_MODE_STATIC
+		and merged.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		and int(rep["refused"]) == 0,
+		"layers=%d gi=%d shadow=%d refused=%d" % [merged.layers if merged != null else -1,
+			merged.gi_mode if merged != null else -1,
+			merged.cast_shadow if merged != null else -1, int(rep["refused"])])
+	# Negative control: a group with mixed layers must NOT be folded, because one
+	# merged draw cannot sit on two layer sets.
+	var mat2 := StandardMaterial3D.new()
+	var root2 := Node3D.new()
+	get_root().add_child(root2)
+	var a := _leaf(root2, mat2, Vector3(0.0, 0.0, 0.0))
+	a.layers = 2
+	_leaf(root2, mat2, Vector3(1.0, 0.0, 0.0))
+	_leaf(root2, mat2, Vector3(2.0, 0.0, 0.0))
+	var rep2: Dictionary = DressMerge.merge_under(root2)
+	_check("H2 a group whose members sit on different layers is refused (stays unfolded)",
+		int(rep2["groups"]) == 0 and int(rep2["refused"]) == 1
+		and is_instance_valid(a) and _meshes_under(root2) == 3,
+		"groups=%d refused=%d meshes=%d" % [int(rep2["groups"]), int(rep2["refused"]), _meshes_under(root2)])
+
+
+## I -- IDEMPOTENT: the merged node is named MergedDressN, not an auto-named
+## leaf, so a second pass (a re-mount, an extra wiring point) folds nothing.
+func _section_i_idempotent() -> void:
+	var mat := StandardMaterial3D.new()
+	var root := Node3D.new()
+	get_root().add_child(root)
+	for i in 4:
+		_leaf(root, mat, Vector3(float(i), 0.0, 0.0))
+	var rep: Dictionary = DressMerge.merge_under(root)
+	var rep2: Dictionary = DressMerge.merge_under(root)
+	_check("I a second fold is a no-op (idempotent)",
+		int(rep["groups"]) == 1 and int(rep2["groups"]) == 0 and _meshes_under(root) == 1,
+		"first=%d second=%d meshes=%d" % [int(rep["groups"]), int(rep2["groups"]), _meshes_under(root)])

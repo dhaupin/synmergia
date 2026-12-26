@@ -12997,3 +12997,99 @@ switch states.
 templates not staged; not attempted).
 
 Report: [`labs/reports/T087-SYN-H4JF7_SKIN_FOLD_ALL_MOUNTS.md`](./reports/T087-SYN-H4JF7_SKIN_FOLD_ALL_MOUNTS.md).
+
+## 2026-12-26 -- T088-SYN-63H04 (R4, cont.) -- the DRESS fold at every remaining owner, skinned-fold headroom, the BROWSER perf() receipt
+
+Task key: T088-SYN-63H04
+
+Continues T087-SYN-H4JF7 (above) and the R4 line of
+[`labs/OPTIMIZATION_NIGHT.md`](./OPTIMIZATION_NIGHT.md). Task key allocated
+offline (`task_ids.py next --lane SYN --offline`, gh absent).
+
+**1. The remaining mesh bill was the dress, not the props.** Census of the
+default boot globe after T087 (3,708 `MeshInstance3D`): 192 skinned parts
+(fixed), **2,046 auto-named static leaves in 183 same-parent same-material
+groups of >= 3** under builders that never called `DressMerge` (StarterVillage
+794, CapitolMonolith 833, PansMonolith 251, PierBeacon body 90, MoorGuide 29,
+both StraitBuoys 44, DungeonPortal 5), and 696 named reference handles
+(`SunRay*`, `Quoin*`, `StelaRune*`, ...) left alone by the name rule.
+
+**2. DressMerge wired at those owners + parity fix.** `dress_merge.gd` now
+copies `layers` (dress pieces set `BodyFinish.BODY_LAYER`, the camera fill
+light), `gi_mode`, `visible`, `cast_shadow` and the four `visibility_range_*`
+fields from the host member, and REFUSES a group whose members disagree on
+them (`refused`, new legs H/H2/I in `test_dress_merge`). Call sites:
+`starter_village.gd` (whole `StarterVillage` at end of `build()`, after
+colliders; iron rings, rope coils, davit sheave and valance drops named as
+reference handles so the look gates' torus/prism legs still pin them),
+`capitol_monolith.gd` (root after `PropCollider.attach`; each quarter and the
+pier head while still detached, before their deferred add/collider),
+`pans_monolith.gd` (whole `pans` root, replacing atoll-dress-only),
+`harbor_lights.gd` (beacon, moor guide and both strait buoys whole node after
+`_detail`), `village_props.gd` (each bout-stone arch cluster), and
+`globe_world.gd` `_build_portal_visuals` (stone arch). Tests re-authored to
+count dress WEIGHT (`merged_from`), never deleted: `test_village_look_round10`,
+`test_village_look`, `test_capitol_pans_look` (M4 measures the merged mesh
+AABB), `test_pans_atoll_round12`, `test_sundered_ferry_barque`.
+
+**3. Skinned-fold headroom for more detailed models.** Measured on
+`npc_merchant_general.glb` with parts duplicated under the same skeleton (p50
+of 4 merges): 57 parts / 1,704 verts -> 1.1-1.2 ms; 114 -> 1.6 ms; 228 ->
+3.2-5.1 ms; 456 parts / 13,632 verts -> 5.2-6.7 ms (linear). All 54 authored
+skinned GLBs put every part at ONE local transform (0 refused today).
+`SkinMerge._fold_body` now keys groups by `(skin, active material, local
+transform)`: an offset part no longer loses the whole material group's fold
+(the aligned members fold, the offset part stays its own node), and `_concat`
+copies the first piece's index buffer in one `append_array` call.
+`test_skin_merge` legs N (114-part body -> 10 parts, 3,408 verts exact,
+folded=114, refused=0) and O (one part moved 0.01 m: 57 -> 11 parts,
+merged=8, moved part kept, verts exact).
+
+**4. Receipts (headless, `test_perf_receipt`, real 20 km globe boot).**
+Before (T087): nodes 8,198 / meshes 3,710 / multimeshes 182 / instances
+39,395 / materials 516. After: **nodes 6,439 / meshes 1,944 (-1,766, -47.6%)
+/ multimeshes 187 / instances 39,334 / materials 516**. Per builder: hall
+149 -> 18, forge 79 -> 15, signpost 20 -> 6, store 124 -> 31, harbor 354 ->
+34, capitol 1,004 -> 355 (quarters 144 -> 61 and 125 -> 59, pier head 43 ->
+6), pans 702 -> 471, beacon 190 -> 18, guide 33 -> 10, buoy 28 -> 12, portal
+8 -> 4; 0 foldable leftovers in those builders.
+
+**5. BROWSER spawn-seat `perf()` receipt (the T087 open item is CLOSED).**
+The shipped web client (checkout `web/` shell, live `game.wasm` 38,820,072
+bytes, `/game/models|audio|terrain` proxied to the deployed site, COOP/COEP)
+was driven in a real browser (Freebuff cloud preview, viewport 1024x693)
+through `window.SynmergiaAgent.observe/act/perf`: Start playing -> Continue
+offline -> Create New -> Choose Human -> Play Warrior -> Enter World,
+in_world true, hero at spawn `(0.0, -0.9997, -0.2532)`. Both packs exported
+with the QA sky pin `world/sky_phase=0.25` (noon) so sun and shadow passes
+match: base = tree `ab628a6f` (deployed content, T082..T086), new = this tree
+(T087+T088).
+
+| sample | draw_calls | primitives | nodes | objects | video_mem_mb |
+|---|---|---|---|---|---|
+| base `ab628a6f` + noon | 2,242 | 7,237,099 | 9,399 | 35,643 | 86.42 |
+| **new + noon** | **1,071** | **7,238,215** | **7,377** | **33,273** | **86.78** |
+| delta | **-1,171 (-52.2%)** | +1,116 (+0.02%) | **-2,022** | -2,370 | +0.36 |
+
+Repeat calls read the same pair (base 2,242 draws / 9,396-9,399 nodes; new
+1,071 / 7,371-7,377 nodes). Primitives are unchanged (the fold removes draws,
+not triangles). Software GL: fps=1 / frame_ms=1000 is the host, NOT a claim.
+The live clock moves 0.125 sky phase per 15 real minutes, so unpinned runs
+drifted across shadow passes (base live-clock 4,078-4,175 draws @ 9,399-9,416
+nodes; new live-clock 1,386-1,559 @ 7,357-7,377) -- hence the noon pin. A
+live-clock night screenshot of the new client is in the report; a noon
+screenshot timed out under the software renderer.
+
+**Gates.** `test_skin_merge` 19 passed, 0 failed; `test_dress_merge`,
+`test_village_look_round10`, `test_village_look`, `test_capitol_pans_look`,
+`test_pans_atoll_round12`, `test_harbor_vessel_round10`,
+`test_sundered_ferry_barque`, `test_prop_ground_agreement`,
+`test_perf_receipt` 9 passed, 0 failed; smoke set 25/25 incl. lint charset /
+indentation / general / syntax / autoload.
+
+**Next levers.** 696 named leaves (PansMonolith 248, CapitolMonolith 186,
+biome landmarks ~190, vessels 26) need per-site handle decisions; 10
+multi-surface, 30 with-children and 90 culled static meshes stay unfolded by
+rule; wasm trim needs export templates.
+
+Report: [`labs/reports/T088-SYN-63H04_DRESS_FOLD_REMAINING_WEB_RECEIPT.md`](./reports/T088-SYN-63H04_DRESS_FOLD_REMAINING_WEB_RECEIPT.md).
