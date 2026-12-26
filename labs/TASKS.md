@@ -13277,3 +13277,96 @@ passed, 0 failed; smoke set 25/25; probe_starter_village ALL PASS;
 probe_biome_landmark 89/0.
 
 Report: [`labs/reports/T090-SYN-J9Z5E_STARTER_VILLAGE_WATCH_GEAR_FOLD_MIN_GROUP_2.md`](./reports/T090-SYN-J9Z5E_STARTER_VILLAGE_WATCH_GEAR_FOLD_MIN_GROUP_2.md).
+
+## 2026-12-26 -- T092-SYN-W8DJA (R4/R1, cont.) -- capitol, pans and ferry named-leaf fold; draw bill; web export receipt
+
+Task key: T092-SYN-W8DJA
+
+Continues T090-SYN-J9Z5E (above) and takes the lever it listed. Also installs
+Godot outside /tmp so the engine and the web export templates survive the
+/tmp wipe.
+
+**1. Census (from T090).** Look-gate buckets left: houses 145 (Quoin 64,
+ShingleCourse 40, EaveBracket 32, FlowerBox 8, HallCupola 1), capitol
+round-10 dress 38 (LampStandard 4, HangingBanner 2, ShaftWreath 2,
+ReliefTablet 4, EdgeBand 16, SunRayFin 8, CrownMedallion 2), pier planks 6
+(kept), Pans round-10 dress 80 (OfferingBowl 2, Waystone 4, EdgeBand 12,
+SunRay 32, CrownFrieze 20, HaloFin 8, CapstoneDisc 2), atoll dress Shard 60 +
+Reed 60 + Streamer 24 + GlyphPlaque 48 + brazier pieces 15, ferry ReefBand 6
++ SailPatch 6.
+
+**2. Change (T090 pattern: unnamed leaves fold per material; gates count
+dress weight, `merged_from` aware).**
+- `entities/capitol_monolith.gd`: drops the 5 quarter leaf names and the 7
+  monolith round-10 leaf names; names the tiers `CapitolPlinth`,
+  `CapitolShaft`, `CapitolCapstone` (+3 draws) so gates read each tier.
+  Quarter: ConcordHall 54 -> 18 nodes, houses 52 -> 17; capitol 319 -> 140
+  mesh nodes; weight 1,004 unchanged (hall 144, houses 125).
+  `tests/test_capitol_pans_look.gd`: M2/M3/M5 exact per-tier / per-quarter
+  material census (plinth 126: stone 32, gold 4, bronze 34, iron 40, window
+  4, dark 4, glow 8; shaft 171: mono 7, gold 38, glow 88, stone 11, banner
+  4, bronze 23; capstone 26: stone 5, gold 10, bronze 11; hall 144, houses
+  125; pans plinth 80, shaft 199, capstone 26, moor 19); banner AABB
+  (shaft-local |z| 1.39, y 2.55..4.08) and lamp iron AABB (plinth-local
+  |x| 4.16, |z| 1.91, y 0.70..1.83); M4 no house-only material on the root;
+  M6 waystone AABB from the plinth `_SAND` children group (merged_from 8,
+  reach |x| 5.56 |z| 5.51, top y 0.68); helpers `_weight`, `_mat_weight`,
+  `_census`, `_mat_mesh`.
+- `entities/pans_monolith.gd`: names `PansPlinth`, `PansShaft`,
+  `PansCapstone`; drops round-10 leaf names (OfferingBowl, Waystone,
+  EdgeBand, SunRay, CrownFrieze, HaloFin, CapstoneDisc) and atoll leaf names
+  (Shard, Streamer, Reed, PlaqueFrame/Face, GlyphBar, BrazierBowl/Ember/
+  Prong). Kept: moor, bollard, ring, the six dress group roots, per-item
+  group nodes, PillarCapital/PillarBreach. Pans all mesh nodes 426 -> 214,
+  draw-bearing 417 -> 206 (-211); `PansAtollDress` 287 -> 155 (-132);
+  weight 702 unchanged. `tests/test_pans_atoll_round12.gd`: A2 shard weight
+  per cluster 4..6 / total 60 (mint 40, amber 20) + winding from
+  `_shard_mesh`; A4 banner scorch 2 + timber 2 (16/16); A5 clump `_REED` 6
+  (60 total) + folded AABB low check; A6 plaque glow 4 / bronze 1 / gilt 1;
+  A7 brazier glow 1 / bronze 1 / iron 3 / gilt 1 / sandcut 2 + ember
+  emissive; A8 pinned `PLAN_PLINTH`/`PLAN_SHAFT`/`PLAN_CAPSTONE`, dress
+  weight 328 >= 280, pans 702 >= 650.
+- `entities/ferry_vessel.gd`: `_sail_detail` drops `ReefBand%d` and
+  `SailPatch2/3/4`; SailDetail per vessel 14 leaves -> 3 nodes (canvas shade
+  3, rope 8, patch 3, weight 14). `tests/test_harbor_vessel_round10.gd`
+  R1/R2: names removed; `_CANVAS_SHADE` 3 and `_PATCH` 3 on SailDetail of
+  both vessels; `_meshes(sail) >= 14` kept.
+
+**3. Receipts.**
+- Headless bill (`test_perf_receipt`, back-to-back, base `4e9411a1` vs T092):
+  base nodes 5,992 / meshes 1,475 / multimeshes 189 / instances 39,370 /
+  materials 482; T092 nodes 5,587 / meshes 1,079 / multimeshes 185 /
+  instances 39,319 / materials 482. Deltas: meshes **-396 (-26.8%)**, nodes
+  -405, materials 0; multimeshes and instances are stream noise. Attribution:
+  houses -141, capitol round-10 -38 (+3 named tier meshes = -35), pans
+  round-10 + atoll -211, ferry sails -8, remainder -1 root-group change.
+  Same runs: static memory 396.87 -> 390.92 MB, objects 30,866 -> 29,859.
+- Godot outside /tmp: engine `~/tools/godot/godot` (4.7.2.stable.official
+  .ed1daf0bf) symlinked `~/.local/bin/godot`; web export templates
+  `~/.local/share/godot/export_templates/4.7.2.stable` (35 files, 2.0 GB).
+- Web export receipt (`--export-release "Web"` to a temp dir, exit 0):
+  `game.wasm` 38,820,072 B (same byte count as the live wire; official
+  template, so trimming wasm still needs a custom engine build); `game.pck`
+  34,092,516 B vs live wire 39,785,376 B -> -5,692,860 B (-14.3%): the T089
+  pack trim reaches the wire on the next deploy.
+
+**4. Gates.** 18-test set (test_dress_merge, test_village_look_round10,
+test_village_look, test_capitol_pans_look, test_pans_atoll_round12,
+test_harbor_vessel_round10, test_sundered_ferry_barque,
+test_prop_ground_agreement, test_skin_merge, test_export_texture_quality,
+test_prop_batch, test_biome_sites, test_perf_receipt,
+test_town_watch_round12, test_village_frames, test_bench_boot_law,
+test_capitol_reach, test_globe_concord_loop): 18 passed, 0 failed;
+test_capitol_pans_look 41/0; test_pans_atoll_round12 36/0;
+test_harbor_vessel_round10 51/0; smoke set 25/25; probe_starter_village ALL
+PASS; probe_biome_landmark 89/0. No rendered frame was viewed (headless
+weight/AABB gates and the draw bill only).
+
+**5. What remains (next lever).** Skeleton3D GLB model parts (~192 named
+mesh nodes, imported model data) and the kept handles: pier planks 6, the
+atoll group / item nodes and pillar handles, tier nodes, moor bollard/ring.
+wasm trim needs a custom emsdk/Godot build (live wire 38,820,072 B raw ->
+9,812,567 B br, 25.3%). pck: fresh export 34.1 MB; wire updates on the next
+deploy.
+
+Report: [`labs/reports/T092-SYN-W8DJA_CAPITOL_PANS_FERRY_NAMED_LEAF_FOLD.md`](./reports/T092-SYN-W8DJA_CAPITOL_PANS_FERRY_NAMED_LEAF_FOLD.md).

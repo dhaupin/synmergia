@@ -51,6 +51,12 @@ static func build(parent: Node3D, planet_radius: float, surface_lift: float,
 			Vector3(2.7, 0.22, 2.7), _BRONZE)
 	## THE CAPSTONE: a low prism crowning the shaft.
 	var capstone := _prism(capitol, Vector3(0, 13.9, 0), Vector3(3.4, 1.5, 3.4), _STONE)
+	# Structural handles: the three monolith tiers keep their names so the look
+	# gate can read each tier's dress (weight per material); their children --
+	# the round-10 dress included -- fold per material inside them.
+	plinth.name = "CapitolPlinth"
+	shaft.name = "CapitolShaft"
+	capstone.name = "CapitolCapstone"
 	_monolith_detail(plinth, shaft, capstone)
 	## THE PENNANT POLES: two flanking masts (the cart approach arcs
 	## between them), each a slim pole with a small banner.
@@ -141,11 +147,12 @@ static func build(parent: Node3D, planet_radius: float, surface_lift: float,
 		cap_dir, lift), pier_tip)
 
 	PropCollider.attach(capitol)
-	# THE DRESS MERGE: the monolith detail and the pier legs are unnamed boxes sharing
-	# a handful of materials; folded per material they are a handful of draws. A NAMED
-	# part (LampStandard, SunRayFin, CapitolPierPlankN, ...) is a reference handle and
-	# stays. Runs after PropCollider.attach so the collider's AABB is the authored one;
-	# the deferred quarters and pier head fold themselves before their own deferred add.
+	# THE DRESS MERGE: the monolith detail, the round-10 dress and the pier legs are
+	# unnamed boxes sharing a handful of materials; folded per material they are a
+	# handful of draws. A NAMED part (CapitolPlinth/Shaft/Capstone, CapitolPierPlankN,
+	# CapitolPierHead, the quarters) is a structural handle and stays. Runs after
+	# PropCollider.attach so the collider's AABB is the authored one; the deferred
+	# quarters and pier head fold themselves before their own deferred add.
 	DressMerge.merge_under(capitol)
 	return capitol
 
@@ -436,13 +443,10 @@ static func _quarter(capitol: Node3D, anchor: Vector3, dir: Vector3,
 	var qy: float = 0.75
 	var qi: int = 0
 	while qy < 3.1:
-		var qc: int = 0
 		for sx in [-1.0, 1.0]:
 			for sz in [-1.0, 1.0]:
 				var qw: float = 0.3 if (qi % 2) == 0 else 0.22
-				var qb := _box(b, Vector3(sx * 2.52, qy, sz * 2.24), Vector3(qw, 0.3, qw), _QUOIN)
-				qb.name = "Quoin%d_%d" % [qi, qc]
-				qc += 1
+				_box(b, Vector3(sx * 2.52, qy, sz * 2.24), Vector3(qw, 0.3, qw), _QUOIN)
 		qy += 0.62
 		qi += 1
 	# Roof shingle courses on the two slopes, eave fascia and ridge caps.
@@ -452,15 +456,13 @@ static func _quarter(capitol: Node3D, anchor: Vector3, dir: Vector3,
 			var t: float = 0.16 + 0.175 * float(k)
 			var sc := _box(b, Vector3(sx * 3.1 * t, 5.3 - t + 0.035, 0), Vector3(0.2, 0.06, 5.52), _SHINGLE)
 			sc.rotation.z = -sx * slope_ang
-			sc.name = "ShingleCourse%d_%d" % [0 if sx < 0.0 else 1, k]
 		_box(b, Vector3(sx * 3.12, 3.27, 0), Vector3(0.1, 0.14, 5.66), _DARK)
 	for gz in [-2.3, -0.8, 0.8, 2.3]:
 		_box(b, Vector3(0, 5.34, gz), Vector3(0.34, 0.1, 0.5), _SHINGLE)
 	# Timber corbels under the eaves on both side walls.
 	for sx in [-1.0, 1.0]:
 		for bz in [-1.45, -0.5, 0.5, 1.45]:
-			var br := _box(b, Vector3(sx * 2.72, 3.16, bz), Vector3(0.34, 0.12, 0.14), _TIMBER)
-			br.name = "EaveBracket%d_%d" % [0 if sx < 0.0 else 1, int(round((bz + 1.45) / 0.05))]
+			_box(b, Vector3(sx * 2.72, 3.16, bz), Vector3(0.34, 0.12, 0.14), _TIMBER)
 	# Gable finials on the ridge beam ends.
 	for sz in [-1.0, 1.0]:
 		_sphere(b, Vector3(0, 5.42, sz * 2.92), 0.09, _GOLD)
@@ -468,8 +470,7 @@ static func _quarter(capitol: Node3D, anchor: Vector3, dir: Vector3,
 	var bloom_mats: Array = [_BLOOM_R, _BLOOM_Y, _BLOOM_V]
 	for sx in [-1.0, 1.0]:
 		var box_x: float = sx * 1.65
-		var pbox := _box(b, Vector3(box_x, 1.02, 2.56), Vector3(1.04, 0.22, 0.24), _TIMBER)
-		pbox.name = "FlowerBox%d" % (0 if sx < 0.0 else 1)
+		_box(b, Vector3(box_x, 1.02, 2.56), Vector3(1.04, 0.22, 0.24), _TIMBER)
 		_box(b, Vector3(box_x, 1.14, 2.56), Vector3(1.08, 0.04, 0.28), _DARK)
 		_box(b, Vector3(box_x, 1.19, 2.56), Vector3(0.94, 0.12, 0.16), _LEAF)
 		for bi in range(4):
@@ -481,8 +482,7 @@ static func _quarter(capitol: Node3D, anchor: Vector3, dir: Vector3,
 	_rot_cyl(b, Vector3(0, 2.76, 2.605), 0.11, 0.03, _GLOW, Vector3(PI / 2.0, 0, 0))
 	# ConcordHall alone carries the ridge cupola and its teal pennant.
 	if qname == "ConcordHall":
-		var cup := _box(b, Vector3(0, 5.8, 0), Vector3(0.95, 0.62, 0.95), _STONE)
-		cup.name = "HallCupola"
+		_box(b, Vector3(0, 5.8, 0), Vector3(0.95, 0.62, 0.95), _STONE)
 		_box(b, Vector3(0, 5.54, 0), Vector3(1.08, 0.12, 1.08), _TIMBER)
 		for sx in [-1.0, 1.0]:
 			for sz in [-1.0, 1.0]:
@@ -497,10 +497,12 @@ static func _quarter(capitol: Node3D, anchor: Vector3, dir: Vector3,
 		_cyl(b, Vector3(0, 7.3, 0), 0.035, 1.0, _IRON)
 		_box(b, Vector3(0.3, 7.58, 0), Vector3(0.6, 0.3, 0.03), _BANNER)
 		_sphere(b, Vector3(0, 7.82, 0), 0.07, _GOLD)
-	# THE DRESS MERGE: fold the quarter's unnamed dress per material while it is
-	# still detached (the fold composes LOCAL transforms only); a NAMED handle
-	# (Quoin*, ShingleCourse*, EaveBracket*, FlowerBox*, HallCupola, AtticFrame)
-	# stays unfolded. The deferred collider then reads the merged geometry's AABB.
+	# THE DRESS MERGE: fold the quarter's dress per material while it is still
+	# detached (the fold composes LOCAL transforms only). The round-10 detail
+	# (quoins, shingle courses, eave brackets, flower boxes, the hall cupola) is
+	# unnamed and folds into its material's draw; the look gate counts dress
+	# weight per material. The deferred collider then reads the merged
+	# geometry's AABB.
 	DressMerge.merge_under(b)
 	# THE IN-TREE COLLIDER LAW: PropCollider.attach reads
 	# get_global_transform (an in-tree read); attach the body AFTER
@@ -731,8 +733,7 @@ static func _monolith_detail(plinth: Node3D, shaft: Node3D, capstone: Node3D) ->
 			var lx: float = sx * 3.95
 			var lz: float = sz * 1.7
 			var gy: float = -0.35
-			var lamp_base := _box(plinth, Vector3(lx, gy + 0.24, lz), Vector3(0.5, 0.48, 0.5), _STONE)
-			lamp_base.name = "LampStandard%d" % ((0 if sx < 0.0 else 2) + (0 if sz < 0.0 else 1))
+			_box(plinth, Vector3(lx, gy + 0.24, lz), Vector3(0.5, 0.48, 0.5), _STONE)
 			_box(plinth, Vector3(lx, gy + 0.5, lz), Vector3(0.58, 0.08, 0.58), _BRONZE)
 			_box(plinth, Vector3(lx, gy + 0.86, lz), Vector3(0.18, 0.68, 0.18), _STONE)
 			_cyl(plinth, Vector3(lx, gy + 1.3, lz), 0.065, 0.5, _IRON)
@@ -749,8 +750,7 @@ static func _monolith_detail(plinth: Node3D, shaft: Node3D, capstone: Node3D) ->
 	# Concord teal banners hang on the approach faces of the shaft, between the
 	# sun-wheel medallion and the upper band (shaft local y = root y - 6.8).
 	for sz in [-1.0, 1.0]:
-		var hang := _box(shaft, Vector3(0, 3.5, sz * 1.36), Vector3(0.9, 1.16, 0.05), _BANNER)
-		hang.name = "HangingBanner%d" % (0 if sz < 0.0 else 1)
+		_box(shaft, Vector3(0, 3.5, sz * 1.36), Vector3(0.9, 1.16, 0.05), _BANNER)
 		_box(shaft, Vector3(0, 4.11, sz * 1.375), Vector3(0.98, 0.07, 0.06), _GOLD)
 		_box(shaft, Vector3(0, 2.9, sz * 1.375), Vector3(0.94, 0.07, 0.06), _GOLD)
 		_rot_cyl(shaft, Vector3(0, 3.48, sz * 1.392), 0.23, 0.035, _GOLD, Vector3(PI / 2.0, 0, 0))
@@ -763,25 +763,19 @@ static func _monolith_detail(plinth: Node3D, shaft: Node3D, capstone: Node3D) ->
 	# Gilt wreaths on the side faces at the same height.
 	for sx in [-1.0, 1.0]:
 		var wreath := _torus(shaft, Vector3(sx * 1.39, 3.5, 0), 0.24, 0.34, _GOLD)
-		wreath.name = "ShaftWreath%d" % (0 if sx < 0.0 else 1)
 		wreath.rotation.z = PI / 2.0
 		_rot_cyl(shaft, Vector3(sx * 1.4, 3.5, 0), 0.14, 0.03, _MONO, Vector3(0, 0, PI / 2.0))
 		_sphere(shaft, Vector3(sx * 1.42, 3.5, 0), 0.085, _GLOW)
 	# Carved relief tablets on the lower shaft, above the base collar.
-	var tab_i: int = 0
 	for sz in [-1.0, 1.0]:
-		var tab := _box(shaft, Vector3(0, -4.2, sz * 1.345), Vector3(1.66, 0.86, 0.06), _STONE)
-		tab.name = "ReliefTablet%d" % tab_i
-		tab_i += 1
+		_box(shaft, Vector3(0, -4.2, sz * 1.345), Vector3(1.66, 0.86, 0.06), _STONE)
 		_box(shaft, Vector3(0, -4.2, sz * 1.378), Vector3(1.4, 0.6, 0.03), _MONO)
 		_box(shaft, Vector3(0, -4.05, sz * 1.397), Vector3(0.9, 0.07, 0.025), _GOLD)
 		_box(shaft, Vector3(0, -4.33, sz * 1.397), Vector3(0.6, 0.05, 0.025), _GOLD)
 		for gx in [-0.45, 0.0, 0.45]:
 			_box(shaft, Vector3(gx, -4.2, sz * 1.398), Vector3(0.07, 0.38, 0.025), _GLOW)
 	for sx in [-1.0, 1.0]:
-		var tabx := _box(shaft, Vector3(sx * 1.345, -4.2, 0), Vector3(0.06, 0.86, 1.66), _STONE)
-		tabx.name = "ReliefTablet%d" % tab_i
-		tab_i += 1
+		_box(shaft, Vector3(sx * 1.345, -4.2, 0), Vector3(0.06, 0.86, 1.66), _STONE)
 		_box(shaft, Vector3(sx * 1.378, -4.2, 0), Vector3(0.03, 0.6, 1.4), _MONO)
 		_box(shaft, Vector3(sx * 1.397, -4.05, 0), Vector3(0.025, 0.07, 0.9), _GOLD)
 		_box(shaft, Vector3(sx * 1.397, -4.33, 0), Vector3(0.025, 0.05, 0.6), _GOLD)
@@ -795,23 +789,18 @@ static func _monolith_detail(plinth: Node3D, shaft: Node3D, capstone: Node3D) ->
 		for gz in [-0.5, 0.0, 0.5]:
 			_box(shaft, Vector3(sx * 1.345, 4.85, gz), Vector3(0.05, 0.48, 0.09), _GLOW)
 	# Gilt corner edge bands running the shaft's four arrises.
-	var edge_i: int = 0
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
 			for ey in [-4.9, -1.2, 2.4, 5.0]:
-				var edge := _box(shaft, Vector3(sx * 1.405, ey, sz * 1.405), Vector3(0.07, 1.7, 0.07), _GOLD)
-				edge.name = "EdgeBand%d" % edge_i
-				edge_i += 1
+				_box(shaft, Vector3(sx * 1.405, ey, sz * 1.405), Vector3(0.07, 1.7, 0.07), _GOLD)
 	# Gilt sunburst halo around the finial orb and gable medallions.
 	for k in range(8):
 		var ra: float = TAU * float(k) / 8.0
 		var rd: Vector2 = Vector2(cos(ra), sin(ra))
 		var ray := _box(capstone, Vector3(rd.x * 0.54, 1.0, rd.y * 0.54), Vector3(0.36, 0.05, 0.075), _GOLD)
 		ray.rotation.y = -ra
-		ray.name = "SunRayFin%d" % k
 	for sz in [-1.0, 1.0]:
-		var cm := _rot_cyl(capstone, Vector3(0, -0.06, sz * 1.715), 0.26, 0.08, _BRONZE, Vector3(PI / 2.0, 0, 0))
-		cm.name = "CrownMedallion%d" % (0 if sz < 0.0 else 1)
+		_rot_cyl(capstone, Vector3(0, -0.06, sz * 1.715), 0.26, 0.08, _BRONZE, Vector3(PI / 2.0, 0, 0))
 		_rot_cyl(capstone, Vector3(0, -0.06, sz * 1.762), 0.12, 0.03, _GOLD, Vector3(PI / 2.0, 0, 0))
 
 

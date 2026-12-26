@@ -5,7 +5,8 @@
 ## it must never disturb:
 ##   R1  the runner carries its new detail groups (sail, bow, helm, merchant
 ##       variant) and the named pieces (bowsprit, furled jib, anchor, helm
-##       wheel, name board, deck cask, lantern glass/cap, reef bands, patches);
+##       wheel, name board, deck cask, lantern glass/cap); the SailDetail
+##       dress counts by WEIGHT per material (3 reef bands, 3 patches);
 ##   R2  the barque carries its own variant (crimson hood, boat hooks, jack)
 ##       and NOT the runner's awning;
 ##   R3  the FOUR collider pieces still hold exactly their authored meshes
@@ -61,6 +62,19 @@ func _named(node: Node, nm: String) -> Array:
 	return out
 
 
+## DRESS WEIGHT for ONE material: the dress fold puts every unnamed leaf of a
+## material into one mesh carrying `merged_from`, so count what each fold ate.
+func _mat_weight(node: Node, mat: Material) -> int:
+	if node == null or mat == null:
+		return 0
+	var n: int = 0
+	for mi in node.find_children("*", "MeshInstance3D", true, false):
+		var m: MeshInstance3D = mi as MeshInstance3D
+		if m.material_override == mat:
+			n += int(m.get_meta("merged_from", 0)) if m.has_meta("merged_from") else 1
+	return n
+
+
 func _max_y(node: Node) -> float:
 	var top: float = -INF
 	for c in node.find_children("*", "MeshInstance3D", true, false):
@@ -113,14 +127,13 @@ func _run() -> void:
 	_check("R2 the barque's dress reaches the round-10 count (%d meshes, was 149)" % barque_n, barque_n >= 200)
 
 	var runner_names: Array = ["NameBoard", "DeckCask", "CrateTop", "SternLocker", "Bedroll", "Bowsprit",
-		"FurledJib", "Figurehead", "Anchor", "HelmWheel", "RunnerAwning", "LanternGlass", "LanternCap",
-		"ReefBand0", "ReefBand1", "ReefBand2", "SailPatch2", "SailPatch3", "SailPatch4"]
+		"FurledJib", "Figurehead", "Anchor", "HelmWheel", "RunnerAwning", "LanternGlass", "LanternCap"]
 	var r_missing: Array = []
 	for nm in runner_names:
 		if _named(runner, nm).is_empty() and runner.find_child(nm, true, false) == null:
 			r_missing.append(nm)
 	_check("R1 the runner carries its named round-10 pieces (%s missing)" % str(r_missing), r_missing.is_empty())
-	var barque_names: Array = ["BarqueHood", "Bowsprit", "FurledJib", "Anchor", "HelmWheel", "NameBoard", "ReefBand1", "SailPatch3"]
+	var barque_names: Array = ["BarqueHood", "Bowsprit", "FurledJib", "Anchor", "HelmWheel", "NameBoard"]
 	var b_missing: Array = []
 	for nm in barque_names:
 		if _named(barque, nm).is_empty() and barque.find_child(nm, true, false) == null:
@@ -132,8 +145,19 @@ func _run() -> void:
 		anchor_node != null and _meshes(anchor_node) >= 6)
 	# Reef bands and patches all live under the sail group.
 	var sail_node: Node = runner.find_child("SailDetail", true, false)
-	_check("R1 the sail dress lives under SailDetail (%d meshes)" % (_meshes(sail_node) if sail_node != null else 0),
+	_check("R1 the sail dress lives under SailDetail (%d dress weight)" % (_meshes(sail_node) if sail_node != null else 0),
 		sail_node != null and _meshes(sail_node) >= 14)
+	# WEIGHT, not names: the reef bands and patches are unnamed leaves folded
+	# per material under SailDetail, so their count is the folded weight.
+	var runner_shade: int = _mat_weight(sail_node, FV._CANVAS_SHADE)
+	var runner_patch: int = _mat_weight(sail_node, FV._PATCH)
+	_check("R1 the runner carries 3 reef bands and 3 sail patches by weight (shade %d, patch %d)" % [runner_shade, runner_patch],
+		runner_shade == 3 and runner_patch == 3)
+	var barque_sail: Node = barque.find_child("SailDetail", true, false)
+	var barque_shade: int = _mat_weight(barque_sail, FV._CANVAS_SHADE)
+	var barque_patch: int = _mat_weight(barque_sail, FV._PATCH)
+	_check("R2 the barque carries 3 reef bands and 3 sail patches by weight (shade %d, patch %d)" % [barque_shade, barque_patch],
+		barque_sail != null and barque_shade == 3 and barque_patch == 3)
 
 	# --- R3: the piece-collider law and the detail sibling law --------------
 	var piece_counts: Dictionary = {"Hull": 3, "DeckPanel": 1, "Hold": 1, "MastBlock": 1}
