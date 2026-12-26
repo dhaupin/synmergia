@@ -11,6 +11,7 @@ const EnemyData = preload("res://core/schemas/enemy_data.gd")
 const InventoryComponent = preload("res://core/components/inventory_component.gd")
 const ModelData = preload("res://core/schemas/model_data.gd")
 const BodyFinish = preload("res://core/world/body_finish.gd")
+const SkinMerge = preload("res://core/world/skin_merge.gd")
 const FloatingName = preload("res://entities/floating_name.gd")
 
 ## Mirror of the Entity damage event with explicit damage_type, consumed
@@ -427,6 +428,9 @@ func _mount_base_model(model: ModelData) -> bool:
 	root.add_child(inst)
 	# THE BODY FINISH: albedo lift + fresnel rim + the body light layer.
 	BodyFinish.finish(inst)
+	# THE SKINNED FOLD: the same mount door every actor body calls, so an enemy
+	# body costs one draw per material instead of one per part.
+	SkinMerge.fold_if_enabled(inst)
 	# Face travel direction -Z like every other entity.
 	root.rotation.y = PI
 	_model_anim = _find_anim_player(inst)
@@ -479,6 +483,7 @@ func _mount_lod_chain(model: ModelData) -> void:
 		inst.name = "%s_lod%d" % [model.id, level]
 		root.add_child(inst)
 		BodyFinish.finish(inst)
+		SkinMerge.fold_if_enabled(inst)
 		root.rotation.y = PI
 		# Level 0 owns the animation player and the hitbox; a decimated
 		# variant is a silhouette and must not run a second clip.

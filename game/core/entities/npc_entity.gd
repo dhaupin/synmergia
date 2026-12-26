@@ -234,13 +234,12 @@ func _mount_model() -> void:
 	var accent: Color = dress_accent(str(npc_data.id), str(npc_data.model_id))
 	BodyFinish.dress(inst, accent)
 	# THE SKINNED FOLD. A body imports as 40-216 parts that share ONE Skin, so
-	# folding them per material is pure surface concatenation (roster-proved:
-	# 1,032 -> 192 parts, vertices exact, 0 refusals; at spawn 1,079 -> 468 while
-	# the rest are attach-time singletons). SkinMerge.enabled() is the ONE reader:
-	# it follows the quality law (data/quality `skin_merge`) so the WEB client gets
-	# it too, and honours SYN_SKIN_MERGE=1/0 for a native A/B frame.
-	if SkinMerge.enabled():
-		SkinMerge.merge_under(inst)
+	# folding them per material is pure surface concatenation (whole roster
+	# folded at mount, vertices exact, 0 refusals). SkinMerge.fold_if_enabled
+	# is the ONE mount door: it follows the quality law (data/quality
+	# `skin_merge`) so the WEB client gets it too, and honours SYN_SKIN_MERGE=1/0
+	# for a native A/B frame. The enemy and hero mounts call the same door.
+	SkinMerge.fold_if_enabled(inst)
 	root.scale = Vector3.ONE * model.scale
 	# Face travel -Z like every other entity. The GLBs are authored with the
 	# face on +Z (the JSON/glTF axis flip of Blender's -Y front), so both other

@@ -17,6 +17,7 @@ extends RefCounted
 class_name PlayerBodyModel
 
 const BodyFinish = preload("res://core/world/body_finish.gd")
+const SkinMerge = preload("res://core/world/skin_merge.gd")
 
 ## Every model asset lives in this tree (prd-models sec 2.4); a path
 ## outside it is drift, and the registry refuses it by name.
@@ -130,6 +131,9 @@ static func mount_record(parent: Node3D, model: ModelData) -> Dictionary:
 	# THE BODY FINISH: albedo lift + fresnel rim + the body light layer, so the
 	# camera-facing (shadow) side reads as a figure, not a black box.
 	BodyFinish.finish(inst)
+	# THE SKINNED FOLD: the same mount door every actor body calls, so the hero
+	# body costs one draw per material instead of one per part.
+	SkinMerge.fold_if_enabled(inst)
 	# The model's own forward is -Z once mounted (every entity in this
 	# game faces -Z), so the body does not arrive running backwards.
 	root.rotation.y = PI
