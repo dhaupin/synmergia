@@ -157,10 +157,9 @@ Caveats:
   nodes; new live-clock samples: 1,386-1,559 draws at 7,357-7,377 nodes).
   That is why both packs for the receipt were exported with the noon pin. A
   live-clock screenshot of the same new client is
-  [web spawn, live clock](./T088-SYN-63H04-web-spawn-live-clock.png) (500x693
-  CSS frame at the 1024x693 viewport; HUD, minimap, "Haven" splash and the
-  hero from behind visible; the frame is NIGHT because the live clock was at
-  night). A noon screenshot of the browser run could not be captured
+  [web spawn, live clock](./T088-SYN-63H04-web-spawn-live-clock.png) (a
+  500x693 PNG; HUD, minimap, "Haven" splash and the hero from behind visible;
+  the frame is NIGHT because the live clock was at night). A noon screenshot of the browser run could not be captured
   (`Page.captureScreenshot` timed out at 15 s under the software renderer).
 - T087's earlier headless A/B remains the structural receipt; this is the
   shipped renderer's receipt for the same fold plus the dress fold.
