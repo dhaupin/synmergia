@@ -29,6 +29,18 @@
 ## working, not the seat failing, so this fixture puts the wolf at the seated
 ## body's feet and pins the out-of-reach case as its own leg.
 ##
+## A second fixture law (T093): a spawn is NOT a seat yet. `AgentBodyService.spawn`
+## lifts the body 1.6 m above the human and the seat law walks it onto the
+## surface over ~100 physics frames (measured: it is still climbing at frame
+## 99, and the human itself drifts ~3 m in the meantime). Three
+## `await process_frame` waits are NOT a wait for that: a fast host runs zero
+## physics steps in three frames (the body never moves and the mark passes),
+## while a loaded runner can run the 1.6 m seat snap between the last
+## `_mark_at_feet` and the reach assertion, leaving the mark ~2-3 m off the
+## body ("Out of range"). The fixture now waits on PHYSICS frames until the
+## body is still (`_settle_body`), then marks, then asserts; the handshake and
+## peer-departure waits are state-driven wall budgets, not frame counts.
+##
 ## The harness is the live globe (the real player body + walk law) plus two
 ## sessions in ONE process on loopback. What this does NOT hold: two machines,
 ## or a world that replaces a body without going through AgentBodyService.
@@ -45,6 +57,14 @@ const RECORD: String = "res://data/balance/intent_bounds.tres"
 ## A monster skill: no required class, no mana, 2.2 m reach (inside the melee
 ## line-of-sight exemption), so the body the host seats can actually cast it.
 const BITE: String = "res://data/skills/monster/monster_bite.tres"
+## State-driven wall budgets (ms) for the handshake and the peer departure.
+const HANDSHAKE_MS: int = 15000
+const LEAVE_MS: int = 5000
+## A spawned body is settled after this many consecutive PHYSICS frames under
+## SETTLE_EPS_M; the cap bounds the wait on a very loaded runner.
+const SETTLE_STILL_FRAMES: int = 5
+const SETTLE_EPS_M: float = 0.002
+const SETTLE_MAX_FRAMES: int = 360
 
 const SkillScript = preload("res://core/combat/skill.gd")
 const SkillIntentGate = preload("res://core/net/skill_intent_gate.gd")
@@ -139,7 +159,7 @@ func _run() -> void:
 	var joined: Dictionary = _client.join("127.0.0.1", PORT, SECRET)
 	_assert(bool(joined.get("ok", false)),
 		"a guest reaches the host (%s)" % str(joined.get("reason", "")))
-	_assert(_drive_until(func() -> bool: return bool(_client.status().get("joined", false)), 4000),
+	_assert(_drive_until(func() -> bool: return bool(_client.status().get("joined", false)), HANDSHAKE_MS),
 		"the guest's handshake completes")
 	var peers: Array = _host.peer_ids()
 	_guest_peer = int(peers[0]) if not peers.is_empty() else 0
@@ -215,15 +235,17 @@ func _run() -> void:
 		"the judge refuses the far claim by name (%s)" % str(far_verdict.get("code", "")))
 	_assert(str(far_verdict.get("code", "")) == HostIntentResolver.REFUSE_REACH_MISMATCH,
 		"the session's refusal carries the host's code ('%s') -- not an accepted `applied 0`" % str(far_verdict.get("code", "")))
-	# The spawned body FALLS to its seat over a frame or two, so a mark placed
-	# from its position before that keeps the old gap: round 85 measured 4.1 m
-	# against a 2.2 m bite and read it as a seat defect. Place after the settle,
-	# then assert the fixture gap with the bite's own law.
-	await process_frame
+	# The spawned body is NOT at its seat yet: it spawns 1.6 m above the human
+	# and the seat law walks it onto the surface over ~100 physics frames. Wait
+	# for THAT in physics frames until it is still -- the number of physics
+	# steps inside a process frame depends on host load, so three
+	# `await process_frame` waits are not a settle (T093). Then place the mark
+	# after the settle and assert the fixture gap with the bite's own law.
+	_assert(await _settle_body(body),
+		"the spawned body settles on its seat before the mark is placed")
 	_mark_at_feet(body)
-	await process_frame
+	await physics_frame
 	_mark_at_feet(body)
-	await process_frame
 	_assert(str(skill.reach_refusal(body, _wolf)) == "",
 		"the fixture's mark stands inside the bite's reach (%s)" % str(skill.reach_refusal(body, _wolf)))
 
@@ -276,14 +298,14 @@ func _run() -> void:
 	_assert(_host.seat_body_for_agent(GUEST) == new_body,
 		"the respawn re-seated the new body (not the freed one)")
 	var before: int = _wolf.health
-	# The respawned body is a new node at its own seat: a target left where the
-	# OLD body stood would be out of reach, which is a fixture fact, not a seat
-	# fact. Place it against the new body before the cast.
-	await process_frame
+	# The respawned body is a new node at its own seat and walks to it the same
+	# way (the human has drifted too): wait for the seat in PHYSICS frames,
+	# then mark against the settled body.
+	_assert(await _settle_body(new_body),
+		"the respawned body settles on its seat before the mark is placed")
 	_mark_at_feet(new_body)
-	await process_frame
+	await physics_frame
 	_mark_at_feet(new_body)
-	await process_frame
 	_assert(str(skill.reach_refusal(new_body, _wolf)) == "",
 		"the fixture's mark stands inside the bite's reach after the respawn (%s)" % str(skill.reach_refusal(new_body, _wolf)))
 	var again: Dictionary = NetAuthority.intent_for_skill(skill, GUEST, WOLF, 1.0, _next_tick())
@@ -301,8 +323,9 @@ func _run() -> void:
 
 	# --- H. a departed peer takes its seat with it -------------------------
 	_client.close("test done")
-	_accumulate(80, 0.02)
-	_assert(_host.seat_body_for_agent(GUEST) == null,
+	# Wait for the host to actually drop the peer (state), not for a fixed poll
+	# count: a loaded runner can take more polls to process the disconnect.
+	_assert(_drive_until(func() -> bool: return _host.seat_body_for_agent(GUEST) == null, LEAVE_MS),
 		"a departed peer's seat is dropped")
 
 	_bodies.despawn(HANDLE)
@@ -313,6 +336,29 @@ func _run() -> void:
 
 
 # --- driving helpers -------------------------------------------------------
+
+## Wait on PHYSICS frames until `body` is still for SETTLE_STILL_FRAMES
+## consecutive frames. The spawned body is walked onto its seat by the seat
+## law over ~100 physics frames; only physics frames measure that walk. Returns
+## false if the body is freed or the cap is reached without rest.
+func _settle_body(body) -> bool:
+	if body == null or not is_instance_valid(body):
+		return false
+	var last: Vector3 = body.global_position
+	var still: int = 0
+	for _i in range(SETTLE_MAX_FRAMES):
+		await physics_frame
+		if body == null or not is_instance_valid(body):
+			return false
+		var now: Vector3 = body.global_position
+		if now.distance_to(last) < SETTLE_EPS_M:
+			still += 1
+			if still >= SETTLE_STILL_FRAMES:
+				return true
+		else:
+			still = 0
+		last = now
+	return false
 
 ## Put the mark INSIDE the body's swing, after the body has settled (see the
 ## note in C2). Two writes, because one against a body that is still falling
