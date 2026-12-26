@@ -23,11 +23,16 @@
   lands a real blow, the healer mends with its own heal): the burn stun-locks
   the boss, so 1 of 4 parallel runs measured zero boss swings in 8 s.
 - **`test_seat_binding` (T093-SYN-5M5SH).** Waits for the spawned / respawned
-  body to settle on its seat in PHYSICS frames (`_settle_body`, 5 frames under
-  2 mm, cap 360 frames) before marking the wolf; measured: the body rest at
-  physics frame 99 after a 1.6 m snap that three process frames can skip (idle
-  host) or run after the mark (loaded host). Handshake budget 15 s; peer
-  departure waits on state (`_drive_until`, 5 s) instead of 80 fixed polls.
+  body to be ON its seat in PHYSICS frames (`_settle_body`: glued to the walk
+  surface for 2 consecutive frames, last step under 0.1 m, cap 360 frames)
+  before marking the wolf; the mark, reach assert and cast share one physics
+  frame. Three process frames are not a settle (an idle host runs 0 physics
+  steps; a loaded host can run the spawn's 1.6 m snap after the mark), and
+  "still for 5 frames" is not the seat law either (a body that lands on a slope
+  slides for tens of frames; CI g1 run 52020680823 failed the respawn leg on
+  exactly that). Handshake budget 15 s; peer departure waits on state
+  (`_drive_until`, 5 s) instead of 80 fixed polls. The settle assertion prints
+  its numbers.
 
 ### Receipts
 
@@ -36,7 +41,11 @@
   30 instrumented probes). Burn 8-10 sim s and tank min HP 116-190 in 34 of
   them; one parallel run took 29.8 sim s with tank min HP 26 (all alive, leg G
   clean) and was not reproduced.
-- `test_seat_binding`: 44/0 solo 27 s, 44/0 under 4 CPU burners 61 s, 44/0 in
-  the runner.
+- `test_seat_binding`: 44/0 idle 38 s and 44/0 under 4 CPU burners 58 s with the
+  glued + step settle (frames 4-5, max step 1.600 m); 44/0 in a temp probe that
+  forces the respawned body onto the slide spot (last step 0.052 m, cast lands).
+- CI g1 of PR #385 attempt 1: `test_room_party_clear` passed; `test_seat_binding`
+  failed on the old "still" settle ("the respawned body settles on its seat
+  before the mark is placed"), fixed in the follow-up commit.
 - Tests are not load-sensitive through the clock any more: the clock stays at
   1x and the fix is in the game law.

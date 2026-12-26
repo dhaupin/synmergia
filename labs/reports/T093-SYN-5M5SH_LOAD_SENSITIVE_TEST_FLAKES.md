@@ -3,9 +3,13 @@
 PR #381 (T092, `7737cd5e`) g1 shard, workflow run 51955797970: attempt 1 red on
 `test_room_party_clear`, attempt 2 red on `test_seat_binding`, attempt 3 green
 (196 passed, 1 failed on each of attempts 1-2; the annotations name the test).
-The failed-leg logs could not be read from CI (the job-log download is truncated
-to the first ~30 KB by the platform; the run-level zip holds only attempt 3), so
-both causes below were reproduced locally without load.
+The failed-leg logs of PR #381 could not be read from CI (the job-log download is
+truncated to the first ~30 KB by the platform; the run-level zip holds only the
+latest attempt), so both causes below were reproduced locally without load.
+PR #385's first CI run then failed g1 on `test_seat_binding` again (196 passed, 1
+failed: "the respawned body settles on its seat before the mark is placed"); the
+run-level zip of run 52020680823 held that failing attempt and its log gave the
+line (see 2.4).
 
 ## 1. test_room_party_clear
 
@@ -103,8 +107,11 @@ normal runs).
   then walks it onto the surface:
   - C spawn `(112.9042, -0.963557, -20.45557)` snaps in the first physics frame
     to `(111.284, -0.011096, -20.24146)` (a ~1.75 m jump).
-  - F respawn `(113.1314, -2.663444, -20.1915)` climbs 0.02-0.03 m per physics
-    frame and rests at **physics frame 99** at `(111.2878, -0.74182, -19.80025)`.
+  - F respawn `(113.1314, -2.663444, -20.1915)` snaps to the walk surface in one
+    frame, then **slides downhill** at 0.02-0.03 m per physics frame and rests at
+    **physics frame 99** at `(111.2878, -0.74182, -19.80025)` (1.9 m along the
+    slope: the radial snap sets the radius every physics frame; the drift is the
+    CharacterBody3D sliding on steep terrain).
   - The human itself drifts during the test: C `(111.3299, -0.950122, -20.17034)`,
     F spawn `(111.5567, -2.626371, -19.91045)`, F settled `(111.7981, -3.840623,
     -19.4829)`.
@@ -120,23 +127,47 @@ normal runs).
 
 `game/tests/test_seat_binding.gd`:
 
-- `_settle_body(body)`: `await physics_frame` until 5 consecutive frames move
-  under 2 mm (cap 360 frames = 6 sim s). Called after the C spawn and after the
-  F respawn; then the mark, one physics frame, the mark again, then the reach
-  assert.
+- `_settle_body(body)`: `await physics_frame` until the body is glued to the walk
+  surface (`is_glued(0.5)`, the snap's own equation) for 2 consecutive frames
+  and the last frame moved under 0.1 m (cap 360 frames = 6 sim s). Called after
+  the C spawn and after the F respawn; then the mark, one physics frame, the
+  mark again, the reach assert and the cast all in one physics frame.
+- The first cut of the wait asked for 5 consecutive frames under 2 mm ("still").
+  That is not the seat law: a body that lands on a slope slides for tens of
+  frames (2.1) and never reads still. Locally it passed (settle at frame 4-5;
+  the body happened to land on flat ground); the CI g1 runner failed the
+  respawn leg (2.4). The glued + step law accepts a slow slide, and the
+  assertion now prints the settle numbers (`on seat at physics frame N, last
+  step, max step`) so a future failure names the state.
 - `HANDSHAKE_MS = 15000`; departure waits on state with
   `_drive_until(seat_body_for_agent(GUEST) == null, LEAVE_MS = 5000)`.
 - Header records the spawn-is-not-a-seat law and this round's measurements.
 
 ### 2.3 Results (observed)
 
-- runner `-j 2`: 44 passed, 0 failed.
-- solo (idle host): 44 passed, 0 failed, 27 s wall.
-- 4 CPU burners on the 4 cores: 44 passed, 0 failed, 61 s wall.
-- Both settle legs pass (`the spawned body settles on its seat before the mark
-  is placed`, `the respawned body settles on its seat before the mark is placed`);
-  the fixed waits before the fix could not fail on an idle host (0 physics steps
-  in three frames), so "before" wall times are not comparable.
+- idle host: 44 passed, 0 failed, 38 s wall (C spawn: on seat at physics frame
+  5, last step 0.000 m, max step 1.600 m; respawn: on seat at physics frame 4,
+  last step 0.000 m, max step 1.600 m).
+- 4 CPU burners on the 4 cores: 44 passed, 0 failed, 58 s wall (same settle
+  frames).
+- sliding probe (temp copy forcing the respawn body to the slide spot of 2.1):
+  44 passed, 0 failed; respawn on seat at physics frame 4 with last step
+  0.052 m and max step 1.844 m; the cast after respawn landed (428 -> 392).
+- Before the first fix the 3 `process_frame` waits could not fail on an idle
+  host (0 physics steps in three frames), so "before" wall times are not
+  comparable.
+
+### 2.4 CI attempt 1 of PR #385 (run 52020680823)
+
+- g1: 196 passed, 1 failed [test_seat_binding]; annotation
+  `FAILED TEST test_seat_binding (g1)`. `test_room_party_clear` PASSED in this
+  run: the party fix, leg G and the staged leg E held on the runner.
+- g1 log line 193: `FAIL: the respawned body settles on its seat before the mark
+  is placed` -- the "still for 5 frames under 2 mm" wait ran 360 physics frames
+  without 5 consecutive near-zero steps on the respawn leg (the C spawn leg
+  passed). The glued + step law replaces it (2.2). The g1 log of the failed
+  attempt was read from the run-level zip (the latest attempt was the failing
+  one).
 
 `AgentBodyService.spawn` was not changed: the spawn position is global and
 correct, the walk to the seat is the seat law's own behavior, and the test now

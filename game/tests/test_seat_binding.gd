@@ -38,8 +38,17 @@
 ## while a loaded runner can run the 1.6 m seat snap between the last
 ## `_mark_at_feet` and the reach assertion, leaving the mark ~2-3 m off the
 ## body ("Out of range"). The fixture now waits on PHYSICS frames until the
-## body is still (`_settle_body`), then marks, then asserts; the handshake and
+## body is on its seat (`_settle_body`: glued to the walk surface and no longer
+## in the spawn snap), then marks, then asserts; the handshake and
 ## peer-departure waits are state-driven wall budgets, not frame counts.
+##
+## "Still for N frames" is NOT the seat law: a spawned body can land on a slope
+## and slide downhill at 1-2 cm per physics frame for a long time (measured
+## here: 1.9 m over 99 frames). Asking for five near-zero frames made the
+## respawn leg red on the CI g1 runner (PR #385, attempt 1: "the respawned body
+## settles on its seat before the mark is placed", 196 passed, 1 failed). The
+## fixture now accepts a slow slide: the mark, the reach assert and the cast
+## all happen in one physics frame, so a body that keeps sliding stays in reach.
 ##
 ## The harness is the live globe (the real player body + walk law) plus two
 ## sessions in ONE process on loopback. What this does NOT hold: two machines,
@@ -60,10 +69,12 @@ const BITE: String = "res://data/skills/monster/monster_bite.tres"
 ## State-driven wall budgets (ms) for the handshake and the peer departure.
 const HANDSHAKE_MS: int = 15000
 const LEAVE_MS: int = 5000
-## A spawned body is settled after this many consecutive PHYSICS frames under
-## SETTLE_EPS_M; the cap bounds the wait on a very loaded runner.
-const SETTLE_STILL_FRAMES: int = 5
-const SETTLE_EPS_M: float = 0.002
+## A spawned body is seated once it is glued to the walk surface for
+## SETTLE_GLUED_FRAMES consecutive PHYSICS frames and the last frame moved less
+## than SETTLE_STEP_M (the spawn snap moves up to ~1.8 m in one frame); the cap
+## bounds the wait. Sliding downhill is fine (see _settle_body).
+const SETTLE_GLUED_FRAMES: int = 2
+const SETTLE_STEP_M: float = 0.1
 const SETTLE_MAX_FRAMES: int = 360
 
 const SkillScript = preload("res://core/combat/skill.gd")
@@ -83,6 +94,8 @@ var _guest_peer: int = 0
 ## Each intent must carry a non-decreasing tick: a repeated tick is refused
 ## `stale-tick` before the caster is ever resolved.
 var _tick: int = 0
+## Diagnostic of the last _settle_body call, printed in the settle assertion.
+var _settle_note: String = ""
 
 
 class Mark extends Node3D:
@@ -242,7 +255,7 @@ func _run() -> void:
 	# `await process_frame` waits are not a settle (T093). Then place the mark
 	# after the settle and assert the fixture gap with the bite's own law.
 	_assert(await _settle_body(body),
-		"the spawned body settles on its seat before the mark is placed")
+		"the spawned body settles on its seat before the mark is placed (%s)" % _settle_note)
 	_mark_at_feet(body)
 	await physics_frame
 	_mark_at_feet(body)
@@ -302,7 +315,7 @@ func _run() -> void:
 	# way (the human has drifted too): wait for the seat in PHYSICS frames,
 	# then mark against the settled body.
 	_assert(await _settle_body(new_body),
-		"the respawned body settles on its seat before the mark is placed")
+		"the respawned body settles on its seat before the mark is placed (%s)" % _settle_note)
 	_mark_at_feet(new_body)
 	await physics_frame
 	_mark_at_feet(new_body)
@@ -337,27 +350,51 @@ func _run() -> void:
 
 # --- driving helpers -------------------------------------------------------
 
-## Wait on PHYSICS frames until `body` is still for SETTLE_STILL_FRAMES
-## consecutive frames. The spawned body is walked onto its seat by the seat
-## law over ~100 physics frames; only physics frames measure that walk. Returns
-## false if the body is freed or the cap is reached without rest.
+## Wait on PHYSICS frames until `body` is on its seat: glued to the walk
+## surface (`is_glued`, the snap's own equation) for SETTLE_GLUED_FRAMES
+## consecutive frames AND the last frame moved less than SETTLE_STEP_M, so the
+## spawn's single-frame snap (up to ~1.8 m) has happened. Returns false if the
+## body is freed or the cap is reached; `_settle_note` carries the numbers for
+## the assertion.
+## NOT "still for N frames": a spawned body that lands on a slope slides
+## downhill at 1-2 cm per physics frame for as long as the slope lasts (the
+## respawned body here slid 1.9 m over 99 frames before it stopped), so the
+## "still" law read red on the CI runner where the drifted human leaves the
+## body on a long slope. Sliding is fine: the mark, the reach assert and the
+## cast happen in one physics frame.
 func _settle_body(body) -> bool:
+	_settle_note = "no physics frame ran"
 	if body == null or not is_instance_valid(body):
+		_settle_note = "no live body"
 		return false
 	var last: Vector3 = body.global_position
-	var still: int = 0
-	for _i in range(SETTLE_MAX_FRAMES):
+	var on_seat: int = 0
+	var max_step: float = 0.0
+	var last_step: float = 0.0
+	for i in range(SETTLE_MAX_FRAMES):
 		await physics_frame
 		if body == null or not is_instance_valid(body):
+			_settle_note = "body freed at physics frame %d" % i
 			return false
 		var now: Vector3 = body.global_position
-		if now.distance_to(last) < SETTLE_EPS_M:
-			still += 1
-			if still >= SETTLE_STILL_FRAMES:
+		last_step = now.distance_to(last)
+		max_step = maxf(max_step, last_step)
+		last = now
+		var glued_now: bool = true
+		if body.has_method("is_glued"):
+			glued_now = bool(body.is_glued(0.5))
+		if glued_now and last_step < SETTLE_STEP_M:
+			on_seat += 1
+			if on_seat >= SETTLE_GLUED_FRAMES:
+				_settle_note = "on seat at physics frame %d, last step %.3f m, max step %.3f m" % [i + 1, last_step, max_step]
 				return true
 		else:
-			still = 0
-		last = now
+			on_seat = 0
+	var live: bool = body != null and is_instance_valid(body)
+	_settle_note = "after %d physics frames pos=%s glued=%s last_step=%.3f m max_step=%.3f m" % [
+		SETTLE_MAX_FRAMES, str(body.global_position) if live else "freed",
+		str(bool(body.is_glued(0.5))) if live and body.has_method("is_glued") else "n/a",
+		last_step, max_step]
 	return false
 
 ## Put the mark INSIDE the body's swing, after the body has settled (see the

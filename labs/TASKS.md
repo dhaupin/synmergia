@@ -13407,14 +13407,17 @@ rewritten, leg G counts party-on-party and zero-band hits from `damage_dealt`
 clean).
 
 **2. test_seat_binding.** The spawned/respawned body is not seated at once: it
-spawns 1.6 m above the human and the seat law walks it onto the surface, resting
-at physics frame 99 (probe; the human drifts too). Three `await process_frame`
-waits are not a settle: an idle host runs zero physics steps in three frames, a
-loaded host can run the 1.6 m snap after the last mark -> "Out of range". Test:
-`_settle_body` (physics frames until still, 5 under 2 mm, cap 360), state-driven
-handshake (15 s) and departure (5 s) budgets. 44/0 solo 27 s, 44/0 under 4 CPU
-burners 61 s, 44/0 in the runner. `AgentBodyService.spawn` unchanged (spawn is
-global and correct).
+spawns 1.6 m above the human and the snap puts it on the walk surface in one
+physics frame; on a slope it then slides downhill for tens of frames (probe: 1.9 m
+over 99 frames). Three `await process_frame` waits are not a settle: an idle host
+runs zero physics steps in three frames, a loaded host can run the 1.6 m snap
+after the last mark -> "Out of range". Test: `_settle_body` (physics frames until
+glued to the walk surface for 2 frames and last step < 0.1 m, cap 360; a first
+cut that asked for "still 5 frames < 2 mm" went red on the CI g1 of PR #385
+attempt 1, respawn leg, while `test_room_party_clear` passed there), state-driven
+handshake (15 s) and departure (5 s) budgets. 44/0 idle 38 s, 44/0 under 4 CPU
+burners 58 s, 44/0 in a forced-slide probe (last step 0.052 m, cast landed).
+`AgentBodyService.spawn` unchanged (spawn is global and correct).
 
 **3. Gates.** `test_room_party_clear` + `test_seat_binding` runner pass; 12
 related combat/instances tests pass (`-j 4`); task_ids and docs-link checks.
