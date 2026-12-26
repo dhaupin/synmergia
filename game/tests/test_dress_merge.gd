@@ -11,7 +11,8 @@
 ##   C  a leaf with a collider child survives (a collider host is not dress)
 ##   D  a skinned mesh survives (an animated body part is not dress)
 ##   E  a lone culled leaf survives (its cull state is its own group)
-##   F  a group smaller than MIN_GROUP survives
+##   F  a lone leaf (a group smaller than MIN_GROUP = 2) survives; F2 a pair
+##      sharing one material folds into one draw
 ##   G  the fold keeps the geometry: the merged AABB spans the members
 ##   H  VISUAL PARITY: the merged node keeps the members' layers (BODY_LAYER),
 ##      GI mode and shadow flag
@@ -102,16 +103,28 @@ func _section_a_to_f() -> void:
 	_check("E a lone culled leaf survives (its cull state is its own group)",
 		is_instance_valid(culled) and culled.visibility_range_end == 120.0,
 		"end=%.1f" % culled.visibility_range_end)
-	# F: a group of two is below MIN_GROUP and must stay two draws
+	# F: a lone leaf is below MIN_GROUP (2) and must stay its own draw
 	var mat2 := StandardMaterial3D.new()
 	var root2 := Node3D.new()
 	get_root().add_child(root2)
 	var a := _leaf(root2, mat2)
-	var b := _leaf(root2, mat2, Vector3(2.0, 0.0, 0.0))
 	var rep2: Dictionary = DressMerge.merge_under(root2)
-	_check("F a group below MIN_GROUP is left alone",
-		int(rep2["groups"]) == 0 and is_instance_valid(a) and is_instance_valid(b) and _meshes_under(root2) == 2,
+	_check("F a lone leaf (a group below MIN_GROUP) is left alone",
+		int(rep2["groups"]) == 0 and is_instance_valid(a) and _meshes_under(root2) == 1,
 		"groups=%d meshes=%d" % [int(rep2["groups"]), _meshes_under(root2)])
+	# F2: a PAIR folds too (MIN_GROUP = 2): two draws become one
+	var mat3 := StandardMaterial3D.new()
+	var root3 := Node3D.new()
+	get_root().add_child(root3)
+	_leaf(root3, mat3)
+	_leaf(root3, mat3, Vector3(2.0, 0.0, 0.0))
+	var rep3: Dictionary = DressMerge.merge_under(root3)
+	var m3 := root3.get_node_or_null("MergedDress0") as MeshInstance3D
+	_check("F2 a pair of leaves sharing one material folds into one draw (MIN_GROUP = 2)",
+		int(rep3["groups"]) == 1 and m3 != null and int(m3.get_meta("merged_from", 0)) == 2
+		and _meshes_under(root3) == 1,
+		"groups=%d merged_from=%s meshes=%d" % [int(rep3["groups"]),
+			str(m3.get_meta("merged_from", 0) if m3 != null else -1), _meshes_under(root3)])
 
 
 ## G -- the fold must carry each member's transform. Five unit boxes laid along
@@ -216,17 +229,18 @@ func _section_j_culled() -> void:
 		"groups=%d refused=%d end=%.1f margin=%.1f" % [int(rep["groups"]), int(rep["refused"]),
 			merged.visibility_range_end if merged != null else -1.0,
 			merged.visibility_range_end_margin if merged != null else -1.0])
-	# Negative control: two culled leaves at 120 m and one at 60 m share material
-	# and parent; no state reaches MIN_GROUP, so all three stay as authored.
+	# Negative control: one culled leaf at 120 m and one at 60 m share material
+	# and parent; neither state reaches MIN_GROUP, so both stay as authored.
 	var mat2 := StandardMaterial3D.new()
 	var root2 := Node3D.new()
 	get_root().add_child(root2)
-	for i in 3:
-		var mi := _leaf(root2, mat2, Vector3(float(i), 0.0, 0.0))
-		mi.visibility_range_end = 120.0 if i < 2 else 60.0
+	var a2 := _leaf(root2, mat2, Vector3(0.0, 0.0, 0.0))
+	a2.visibility_range_end = 120.0
+	var b2 := _leaf(root2, mat2, Vector3(1.0, 0.0, 0.0))
+	b2.visibility_range_end = 60.0
 	var rep2: Dictionary = DressMerge.merge_under(root2)
 	_check("J2 leaves with DIFFERENT cull ranges never fold together",
-		int(rep2["groups"]) == 0 and _meshes_under(root2) == 3,
+		int(rep2["groups"]) == 0 and _meshes_under(root2) == 2,
 		"groups=%d meshes=%d" % [int(rep2["groups"]), _meshes_under(root2)])
 
 
@@ -247,9 +261,12 @@ func _section_k_visual_group_root() -> void:
 	group_root.material_override = mat
 	group_root.position = Vector3(0.0, 2.0, 0.0)
 	root.add_child(group_root)
+	# Distinct kid materials: the two kids stay two leaves (they are not what
+	# this leg measures; the root's own mesh is).
 	var kid_mat := StandardMaterial3D.new()
+	var kid_mat2 := StandardMaterial3D.new()
 	var kid_a := _leaf(group_root, kid_mat, Vector3(0.0, 0.5, 0.0))
-	var kid_b := _leaf(group_root, kid_mat, Vector3(0.0, -0.5, 0.0))
+	var kid_b := _leaf(group_root, kid_mat2, Vector3(0.0, -0.5, 0.0))
 	var rep: Dictionary = DressMerge.merge_under(root)
 	var merged := root.get_node_or_null("MergedDress0") as MeshInstance3D
 	var size: Vector3 = merged.mesh.get_aabb().size if merged != null else Vector3.ZERO

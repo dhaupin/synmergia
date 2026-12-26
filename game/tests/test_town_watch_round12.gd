@@ -12,10 +12,13 @@
 ##       count, every part inside the body envelope, both polearms seeded;
 ##   W2  the palette: known watch groups keep fixed faction swatches, distinct
 ##       families get distinct stripes, an unknown group is deterministic;
-##   W3  the built node: one WatchGear parent, MeshInstance3D children only
-##       (no collider, no light), shared materials per colour, deterministic
-##       vertex totals, readable meta (seed/polearm/family/stripe);
-##   W4  a real mounted guard wears its gear under ModelRoot: names unique
+##   W3  the built node: one WatchGear parent, the gear folded per colour by
+##       DressMerge (MeshInstance3D children only, no collider, no light; the
+##       fold WEIGHT equals the plan size and the node count is smaller), one
+##       shared material per colour, deterministic fold names + vertex totals,
+##       readable meta (seed/polearm/family/stripe);
+##   W4  a real mounted guard wears its gear under ModelRoot: folded weight
+##       and per-colour weights match its plan part-for-part, names unique
 ##       under every parent, body scale/facing untouched, proportions inside
 ##       bounds, and ensure_watch_gear() is idempotent;
 ##   W5  two guards with one identity build identical gear; attach_guard_ai
@@ -49,11 +52,20 @@ func _meshes(n: Node, out: Array) -> void:
 		_meshes(c, out)
 
 
+## Vertex total of the dress: PrimitiveMesh leaves and the folded ArrayMesh
+## outputs (the fold packs members into one surface; count every surface).
 func _vertex_total(meshes: Array) -> int:
 	var total: int = 0
 	for m in meshes:
 		var mi: MeshInstance3D = m
 		if mi.mesh == null:
+			continue
+		if mi.mesh is ArrayMesh:
+			var am: ArrayMesh = mi.mesh
+			for s in range(am.get_surface_count()):
+				var sa: Array = am.surface_get_arrays(s)
+				if sa.size() > Mesh.ARRAY_VERTEX and sa[Mesh.ARRAY_VERTEX] != null:
+					total += (sa[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
 			continue
 		var pm: PrimitiveMesh = mi.mesh as PrimitiveMesh
 		if pm == null:
@@ -64,11 +76,57 @@ func _vertex_total(meshes: Array) -> int:
 	return total
 
 
-func _names(meshes: Array) -> Array:
+## DRESS WEIGHT, not node count: build_watch_gear folds the gear per colour
+## (DressMerge) into MergedDressN nodes carrying `merged_from`. Count what the
+## fold ate, or a law about the planned parts fails the very change it should
+## welcome.
+func _weight(meshes: Array) -> int:
+	var n: int = 0
+	for m in meshes:
+		n += int((m as Node).get_meta("merged_from", 0)) if (m as Node).has_meta("merged_from") else 1
+	return n
+
+
+## Node names of a build ignoring auto-named leaves (@MeshInstance3D@N carries
+## no authored meaning; MergedDressN outputs are deterministic).
+func _names_sig(meshes: Array) -> Array:
 	var out: Array = []
 	for m in meshes:
-		out.append(str((m as Node).name))
+		var nm: String = str((m as Node).name)
+		if nm.begins_with("@"):
+			nm = "<leaf>"
+		out.append(nm)
 	return out
+
+
+## Dress weight per material colour of a built gear (weight-aware).
+func _colour_weight(meshes: Array) -> Dictionary:
+	var out: Dictionary = {}
+	for m in meshes:
+		var mi: MeshInstance3D = m
+		var mat = mi.material_override
+		if not (mat is StandardMaterial3D):
+			continue
+		var key: String = (mat as StandardMaterial3D).albedo_color.to_html(false)
+		var w: int = int(mi.get_meta("merged_from", 0)) if mi.has_meta("merged_from") else 1
+		out[key] = int(out.get(key, 0)) + w
+	return out
+
+
+## Part count per colour a pure plan asks for.
+func _plan_colour_weight(plan: Array) -> Dictionary:
+	var out: Dictionary = {}
+	for p in plan:
+		var key: String = (p["colour"] as Color).to_html(false)
+		out[key] = int(out.get(key, 0)) + 1
+	return out
+
+
+func _plan_has(plan: Array, part_name: String) -> bool:
+	for p in plan:
+		if str(p["name"]) == part_name:
+			return true
+	return false
 
 
 func _part_top_y(p: Dictionary) -> float:
@@ -187,9 +245,10 @@ func _run() -> void:
 	_meshes(gear_a, ma)
 	_meshes(gear_b, mb)
 	var plan_a: Array = guard_script.watch_gear_plan(seed_a, "watch_haven_plaza")
-	_check("W3a one WatchGear parent holds one MeshInstance3D per plan part",
-		str(gear_a.name) == str(guard_script.WATCH_GEAR_NAME) and ma.size() == plan_a.size()
-		and gear_a.get_child_count() == plan_a.size())
+	var w_a: int = _weight(ma)
+	_check("W3a one WatchGear parent holds the folded dress: weight %d == plan %d across %d mesh nodes" % [w_a, plan_a.size(), ma.size()],
+		str(gear_a.name) == str(guard_script.WATCH_GEAR_NAME) and w_a == plan_a.size()
+		and ma.size() == gear_a.get_child_count() and ma.size() < plan_a.size())
 	var non_mesh: int = 0
 	var bad_mats: int = 0
 	var unshared: Dictionary = {}
@@ -205,10 +264,10 @@ func _run() -> void:
 		unshared[mat.get_instance_id()] = true
 	_check("W3b gear children are meshes only: no collider, no light", non_mesh == 0)
 	_check("W3c every part wears a StandardMaterial3D override (%d bad)" % bad_mats, bad_mats == 0)
-	_check("W3d materials are shared per colour+finish (%d resources for %d parts)" % [unshared.size(), ma.size()],
-		unshared.size() >= 8 and unshared.size() <= 20 and unshared.size() < ma.size())
-	_check("W3e deterministic rebuild: identical names and vertex totals",
-		_names(ma) == _names(mb) and _vertex_total(ma) == _vertex_total(mb) and _vertex_total(ma) > 0)
+	_check("W3d materials are shared per colour (%d resources for %d plan parts, %d folded nodes)" % [unshared.size(), plan_a.size(), ma.size()],
+		unshared.size() >= 8 and unshared.size() <= 12 and unshared.size() < plan_a.size())
+	_check("W3e deterministic rebuild: identical fold names and vertex totals (%d verts)" % _vertex_total(ma),
+		_names_sig(ma) == _names_sig(mb) and _vertex_total(ma) == _vertex_total(mb) and _vertex_total(ma) > 0)
 	_check("W3f gear meta: seed, polearm choice and faction stripe",
 		int(gear_a.get_meta("watch_seed")) == seed_a
 		and str(gear_a.get_meta("watch_polearm")) == str(guard_script.watch_polearm(seed_a))
@@ -234,8 +293,9 @@ func _run() -> void:
 	var gm: Array = []
 	if gear != null:
 		_meshes(gear, gm)
-	_check("W4b the mounted gear has the bounded mesh count (%d)" % gm.size(),
-		gm.size() >= 24 and gm.size() <= int(guard_script.WATCH_MAX_MESHES))
+	var gm_w: int = _weight(gm)
+	_check("W4b the mounted gear carries its plan weight (%d across %d folded nodes, folded per colour)" % [gm_w, gm.size()],
+		gm_w >= 24 and gm_w <= int(guard_script.WATCH_MAX_MESHES) and gm.size() < gm_w)
 	# names unique under every parent (WatchGear + ModelRoot + the guard)
 	var sibling_ok: bool = true
 	for parent in [gear, model_root, guard]:
@@ -248,21 +308,18 @@ func _run() -> void:
 				sibling_ok = false
 			seen[nm] = true
 	_check("W4c sibling names are unique under WatchGear, ModelRoot and the guard", sibling_ok)
-	# required gear families all present in the built names
-	var present: Dictionary = {}
-	for m in gm:
-		present[str((m as Node).name)] = true
-	var required: Array = ["PauldronL", "PauldronR", "PauldronRimL", "PauldronRimR", "Tabard", "TabardStripe",
-		"Cloak", "CloakStripe", "CloakHem", "Belt", "BeltBuckle", "BeltPouch", "LanternHook", "LanternGlow",
-		"ShieldRim", "ShieldFace", "ShieldPoint", "ShieldStripe", "ShieldBoss"]
-	var missing: Array = []
-	for rn in required:
-		if not present.has(rn):
-			missing.append(rn)
-	var polearm_ok: bool = present.has("SpearShaft") or present.has("HalberdShaft")
-	var ferrule_ok: bool = present.has("SpearFerrule") or present.has("HalberdFerrule")
-	_check("W4d pauldrons+trim, tabard+cloak+stripe, belt kit, kite shield and polearm+ferrule all present (missing %s)" % str(missing),
-		missing.is_empty() and polearm_ok and ferrule_ok)
+	# required gear families all present: the folded gear's colour WEIGHT map
+	# must equal the plan's part-for-part (pauldrons+trim, tabard+cloak+stripe,
+	# belt kit, kite shield, polearm+ferrule all carry their colour's weight).
+	var guard_group: String = str(record.watch_group)
+	var guard_plan: Array = guard_script.watch_gear_plan(
+		guard_script.watch_seed("guard_watch_town", "Town Guard", guard_group), guard_group)
+	var built_cols: Dictionary = _colour_weight(gm)
+	var plan_cols: Dictionary = _plan_colour_weight(guard_plan)
+	var polearm_ok: bool = _plan_has(guard_plan, "SpearShaft") or _plan_has(guard_plan, "HalberdShaft")
+	var ferrule_ok: bool = _plan_has(guard_plan, "SpearFerrule") or _plan_has(guard_plan, "HalberdFerrule")
+	_check("W4d pauldrons+trim, tabard+cloak+stripe, belt kit, kite shield, polearm+ferrule all present by colour weight (plan %d parts, built weight %d)" % [guard_plan.size(), _weight(gm)],
+		built_cols == plan_cols and _weight(gm) == guard_plan.size() and polearm_ok and ferrule_ok)
 	_check("W4e body scale/facing untouched: ModelRoot scale 1 and yaw PI, guard scale 1",
 		model_root != null and model_root.scale.is_equal_approx(Vector3.ONE)
 		and absf(absf(model_root.rotation.y) - PI) < 0.001
@@ -286,8 +343,8 @@ func _run() -> void:
 	var gm2: Array = []
 	if gear != null:
 		_meshes(gear, gm2)
-	_check("W4g ensure_watch_gear() is idempotent (same node, same mesh count)",
-		again == first_gear and gm2.size() == gm.size()
+	_check("W4g ensure_watch_gear() is idempotent (same node, same folded node count)",
+		again == first_gear and gm2.size() == gm.size() and _weight(gm2) == _weight(gm)
 		and model_root != null and model_root.get_node_or_null(str(guard_script.WATCH_GEAR_NAME)) == first_gear)
 
 	# ---- W5: determinism across guards + re-dye on watch change -------
@@ -301,8 +358,9 @@ func _run() -> void:
 	var mb2: Array = []
 	if gear_b2 != null:
 		_meshes(gear_b2, mb2)
-	_check("W5a two guards with one identity build identical gear (names, vertices, polearm, stripe)",
-		gear_b2 != null and _names(gm) == _names(mb2) and _vertex_total(gm) == _vertex_total(mb2)
+	_check("W5a two guards with one identity build identical gear (fold names, vertices, weight, polearm, stripe)",
+		gear_b2 != null and _names_sig(gm) == _names_sig(mb2) and _vertex_total(gm) == _vertex_total(mb2)
+		and _weight(gm) == _weight(mb2)
 		and gear_b2.get_meta("watch_polearm") == first_gear.get_meta("watch_polearm")
 		and gear_b2.get_meta("watch_stripe") == first_gear.get_meta("watch_stripe"))
 	var gate_record = load("res://data/guards/guard_gate.tres")
@@ -330,9 +388,10 @@ func _run() -> void:
 	if bare_gear != null:
 		_meshes(bare_gear, bm)
 	var bare_gear2: Node3D = bare.watch_gear()
-	_check("W6 a guard without a model record keeps its gear under itself (%d parts)" % bm.size(),
+	_check("W6 a guard without a model record keeps its gear under itself (%d weight across %d folded nodes)" % [_weight(bm), bm.size()],
 		bare.get_node_or_null("ModelRoot") == null and bare_gear != null
-		and bare_gear.get_parent() == bare and bm.size() >= 24
+		and bare_gear.get_parent() == bare and _weight(bm) >= 24
+		and _weight(bm) <= int(guard_script.WATCH_MAX_MESHES) and bm.size() < _weight(bm)
 		and bare_gear2 == bare_gear)
 	bare.free()
 

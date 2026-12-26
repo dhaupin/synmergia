@@ -89,10 +89,11 @@ static func build(parent: Node3D, planet_radius: float, surface_lift: float,
 	_build_harbor(village, planet_radius, surface_lift, walk_surface_h)
 	if not (report.get("built", []) as Array).is_empty():
 		_build_fill(village, planet_radius, surface_lift, walk_surface_h)
-	# THE DRESS MERGE: every structure is ~70-350 unnamed boxes/prisms sharing a
-	# handful of palette materials. Folded per material (DressMerge) a structure is a
-	# dozen draws; NAMED pieces (the look gate's ring pulls, rope coils, sheave and
-	# valance drops) are reference handles and stay unfolded. Runs after every
+	# THE DRESS MERGE: every structure is ~70-350 unnamed boxes, prisms and tori
+	# sharing a handful of palette materials. Folded per material (DressMerge) a
+	# structure is a dozen draws: the iron rings, rope coils, davit sheave and
+	# awning valance drops carry no names, so they fold into their material's draw
+	# too and the look gates count dress WEIGHT per material. Runs after every
 	# collider attaches: a node with children (a structure root, a PropBody) is
 	# never folded.
 	DressMerge.merge_under(village)
@@ -764,8 +765,6 @@ static func _build_store(root: Node3D) -> void:
 		var vmat: Material = _CANVAS_STRIPE if i % 2 == 0 else _CANVAS
 		var dropm := _prism(root, Vector3(vx, 2.42, 3.6), Vector3(0.36, 0.26, 0.05), vmat)
 		dropm.rotation.z = PI
-		# Reference handle: the look gate pins the nine valance drops by shape.
-		dropm.name = "ValanceDrop%d" % i
 	# More counter goods: folded cloth, a second jug and a ledger box.
 	_box(root, Vector3(1.12, 1.28, 2.58), Vector3(0.34, 0.1, 0.38), _CANVAS_STRIPE)
 	_box(root, Vector3(1.12, 1.37, 2.58), Vector3(0.32, 0.08, 0.36), _SHUTTER)
@@ -1058,8 +1057,6 @@ static func _wheel(parent: Node3D, pos: Vector3, radius: float, mat: Material) -
 	mi.layers = BodyFinish.BODY_LAYER
 	mi.position = pos
 	mi.rotation.y = PI * 0.5
-	# Reference handle: the look gate pins the davit sheave by shape.
-	mi.name = "Sheave%d" % parent.get_child_count()
 	parent.add_child(mi)
 
 
@@ -1077,8 +1074,6 @@ static func _rope_coil(parent: Node3D, pos: Vector3, radius: float = 0.28) -> vo
 		mi.layers = BodyFinish.BODY_LAYER
 		mi.position = pos + Vector3(0.0, float(i) * 0.045, 0.0)
 		mi.scale = Vector3.ONE * (1.0 - float(i) * 0.12)
-		# Reference handle: the look gate pins the rope coils by shape.
-		mi.name = "RopeCoil%d" % parent.get_child_count()
 		parent.add_child(mi)
 
 
@@ -1138,9 +1133,6 @@ static func _iron_ring(parent: Node3D, pos: Vector3, radius: float,
 		mi.rotation.z = PI * 0.5
 	elif absf(facing.z) > 0.5:
 		mi.rotation.x = PI * 0.5
-	# Reference handle: the look gate pins the iron rings (door pulls, tool rings)
-	# by shape.
-	mi.name = "IronRing%d" % parent.get_child_count()
 	parent.add_child(mi)
 	return mi
 
