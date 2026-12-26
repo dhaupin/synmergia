@@ -12921,3 +12921,79 @@ leave alone; `mult()` answers 1.0 when nothing is installed, so the fold is on b
 default) and keeps `SYN_SKIN_MERGE=1/0` as a native A/B override only. The spawn
 gate calls the reader, so web gets the fold without any deployment step.
 `test_skin_merge` legs I/J/K pin the reader: 1 on, 0 off, unset = the law.
+
+## 2026-12-26 -- T087-SYN-H4JF7 (R4, cont.) -- the SKINNED fold at EVERY mount, the parity fix, the first rendered frames
+
+Task key: T087-SYN-H4JF7
+
+Continues T086-SYN-AJVD7 (helper + NPC-only wiring, above). Uncommitted in the
+working tree; nothing pushed.
+
+**1. The "settled fold" handoff was wrong -- the fix is the OTHER mounts.**
+Census of the 25 boot bodies with the old NPC-only fold: 17 NPC bodies (137
+parts, already folded singletons) + hero 23 + 4 guards x 54 + boar 38 + 2
+wolves x 27 = **331 parts that never called the fold**. Wiring the hero, enemy
+level-0 and enemy LOD mounts folds those 331 -> 55 parts: 137 + 55 = **192**,
+0 refusals. No deferred/settled pass is needed and no attach-time singleton
+existed on the folded bodies.
+
+**2. A real visual defect in the helper, found and fixed.** `_fold_body`
+grouped by the RAW mesh material (`mi.mesh.surface_get_material(si)`) and built
+merged nodes without host state. `BodyFinish.finish/dress` work through
+override materials (albedo lift, rim, NPC dress accent) and set
+`layers |= BODY_LAYER` (bit 2, camera fill light); after the old fold the
+merged nodes had `layers=1` and no override (raw GLB albedo; probe: host 54
+parts layers=3 + overrides, 8 merged nodes layers=1 + 0 overrides; an NPC kept
+its override only on the one singleton). Fixed: group by
+`mi.get_active_material(si)`, copy `layers`, `gi_mode`, `visible`,
+`cast_shadow` and the four `visibility_range_*` fields to the merged node, and
+refuse any group whose parts are not at the host's local transform.
+
+**3. One mount door.** `SkinMerge.fold_if_enabled(root)` (quality law
+`skin_merge`, native `SYN_SKIN_MERGE=1/0` A/B override). Called after
+`BodyFinish.finish`/`dress` in `npc_entity.gd` `_mount_model`,
+`enemy.gd` `_mount_base_model` + `_mount_lod_chain`, and
+`player_body_model.gd` `mount_record`.
+
+**Receipts (headless).** Parts, 25 boot bodies: 1,079 raw -> 468 (old default)
+-> **192** (default now, 0 unfolded, 0 refused). `test_perf_receipt` draw bill,
+same tree: `SYN_SKIN_MERGE=0` nodes 9,107 / meshes 4,597 / materials 511 /
+instances 39,292; default nodes 8,198 / meshes **3,710** / materials 516 /
+instances 39,295; **-887 meshes = 1,079 - 192 exactly**; multimeshes 182 both.
+
+**Rendered frames (first pixels).** Godot 4.7.2, Vulkan llvmpipe under Xvfb,
+`scripts/play_native.sh 480 270`, driven through the agent door
+(Start playing -> Continue offline -> Create New -> Choose Human -> Play
+Warrior -> Enter World; `go_to npc_village_elder stand 3.0`; `look yaw 1300
+pitch -120`; `POST /see`). Fold ON default (frame 734) and fold OFF
+`SYN_SKIN_MERGE=0` (frame 873) both show the Village Elder in the green robe
+and hat, the hero in the blue tunic with white hair, sun and ground shadows --
+visually agreeing colours, cloth and light. Not pixel-identical scenes (camera
+angle/time differ slightly, HUD wave banner only in the ON frame). Software
+rasterizer ~1 fps at 480x270: NOT a perf receipt, only the picture. Frames
+are in the report.
+
+**Enemy close-up A/B (800x450).** Follow-up frames with the QA sky pin
+`SYN_SKY_PHASE=0.25` (noon; the live sky clock was at night): Town Guard
+(`world:entity_41`; `guard.gd` extends `enemy.gd`, so its `rig_guard` body
+folds 54 -> 8) at `go_to stand 0.8`, orbit -49 deg. Fold ON (frame 376) vs
+fold OFF `SYN_SKIN_MERGE=0` (frame 390) agree in armour colours (grey-blue
+helmet, dark pauldrons with gold trim, cream breastplate, blue-grey legs),
+rim highlights and ground shadow; extra frames show the hero from the front
+with the Town Guard + Gate Guard, and a two-guard fold-OFF detail close-up.
+Same layout, not a pixel-identical camera (stand 0.8 vs 1.1, orbit -49 vs -46
+deg, patrol pose). A one-off headless boot probe (not kept) counted 104
+skinned bodies in the live globe, every one folded, every skinned mesh
+layers=3: wolves 27 -> 5 parts, boar 38 -> 7, guards 54 -> 8, hero 23 -> 6,
+NPCs 6-10. Frames are in the report (section 5.1).
+
+**Gates.** `test_skin_merge` 17 passed, 0 failed (new legs B3, G, H2, L1, L2,
+M; leg A: "25 bodies, 192 parts, 0 unfolded"); `test_model_orientation
+test_enemy_body_mount test_hero_body_mount test_npc_stand test_dress_merge
+test_npc_dress_aaa` 6 passed, 0 failed; `test_perf_receipt` PASS in both
+switch states.
+
+**Still open:** browser spawn-seat `perf()` receipt (harness gone, web export
+templates not staged; not attempted).
+
+Report: [`labs/reports/T087-SYN-H4JF7_SKIN_FOLD_ALL_MOUNTS.md`](./reports/T087-SYN-H4JF7_SKIN_FOLD_ALL_MOUNTS.md).

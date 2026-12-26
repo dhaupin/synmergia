@@ -39,6 +39,15 @@ static func enabled() -> bool:
 		return false
 	return QualityTier.mult(FAMILY) >= 0.5
 
+## THE MOUNT DOOR: every actor mount (NPC, enemy level 0 + LOD, hero) calls
+## this ONE helper right after BodyFinish.finish/dress, so a new mount cannot
+## ship a body that skips the fold and the enabled() law has one reader.
+static func fold_if_enabled(root: Node) -> Dictionary:
+	if not enabled():
+		return {"bodies": 0, "parts_before": 0, "parts_after": 0, "folded": 0, "refused": 0}
+	return merge_under(root)
+
+
 static func merge_under(root: Node) -> Dictionary:
 	var report: Dictionary = {"bodies": 0, "parts_before": 0, "parts_after": 0, "folded": 0, "refused": 0}
 	if root == null:
@@ -84,7 +93,12 @@ static func _fold_body(parts: Array, report: Dictionary) -> int:
 		var mi := p as MeshInstance3D
 		var skin_id: int = mi.skin.get_instance_id()
 		for si in mi.mesh.get_surface_count():
-			var mat: Material = mi.mesh.surface_get_material(si)
+			# Group by the material the surface ACTUALLY DRAWS (the finished /
+			# dressed override when one is set), never the raw mesh material:
+			# folding by the raw source dropped BodyFinish's albedo lift, rim and
+			# the NPC dress accent, and could merge two differently-dressed
+			# surfaces under one material.
+			var mat: Material = mi.get_active_material(si)
 			var mat_id: int = mat.get_instance_id() if mat != null else 0
 			var gk: String = "%d|%d" % [skin_id, mat_id]
 			if not groups.has(gk):
@@ -97,20 +111,42 @@ static func _fold_body(parts: Array, report: Dictionary) -> int:
 		if items.size() < MIN_GROUP:
 			after += items.size()
 			continue
+		var host: MeshInstance3D = items[0][0] as MeshInstance3D
+		# The concatenation bakes vertices in the host's space, so every member
+		# must sit at the SAME local transform. A part with its own offset is
+		# refused instead of being drawn in the wrong place.
+		var same_frame: bool = true
+		for it in items:
+			if not (it[0] as MeshInstance3D).transform.is_equal_approx(host.transform):
+				same_frame = false
+				break
+		if not same_frame:
+			report["refused"] = int(report["refused"]) + 1
+			after += items.size()
+			continue
 		var merged: ArrayMesh = _concat(items, g["material"])
 		if merged == null:
 			report["refused"] = int(report["refused"]) + 1
 			after += items.size()
 			continue
-		var host: MeshInstance3D = items[0][0] as MeshInstance3D
 		var node := MeshInstance3D.new()
 		node.name = String(host.name) + "_merged"
 		node.mesh = merged
 		node.skin = g["skin"]
 		node.skeleton = host.skeleton
 		node.transform = host.transform
+		# VISUAL PARITY: the merged node replaces the hosts it folded, so it
+		# carries what the renderer reads off them -- above all the layers mask
+		# (BodyFinish.BODY_LAYER is the camera fill light; a default layer 1
+		# leaves the body unlit on the shadow side) and the draw-call cull.
 		node.visible = host.visible
 		node.cast_shadow = host.cast_shadow
+		node.layers = host.layers
+		node.gi_mode = host.gi_mode
+		node.visibility_range_begin = host.visibility_range_begin
+		node.visibility_range_begin_margin = host.visibility_range_begin_margin
+		node.visibility_range_end = host.visibility_range_end
+		node.visibility_range_end_margin = host.visibility_range_end_margin
 		node.set_meta("merged_from", items.size())
 		host.get_parent().add_child(node)
 		for it in items:

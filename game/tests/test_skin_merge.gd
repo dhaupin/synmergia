@@ -1,30 +1,43 @@
 ## test_skin_merge -- the skinned-body fold (core/world/skin_merge.gd).
 ##
-## The census that motivated it: 18 bodies, 1,079 skinned parts, 140 (body,
-## material) pairs -- 7.8 materials per body, so a body is 40-216 draws that an
-## art-side merge would make 6-9. This gate pins the RUNTIME proof on a real body
-## in a real globe scene, because a claim about a merge has to be measured on the
-## merged thing, not on the template.
+## The census that motivated it: 25 bodies at the spawn seat, 1,079 skinned
+## parts, ~7.8 materials per body, so a body is 40-216 draws that a fold into
+## one mesh per material turns into one draw per material.
+##
+## The fold is now wired at EVERY actor mount (NPC, enemy level 0 + LOD, hero)
+## through ONE door (`SkinMerge.fold_if_enabled`), so the default boot is
+## already folded. The gate pins both halves: the live roster the mounts built,
+## and the helper's own laws on a raw, unfolded asset.
 ##
 ## Legs:
-##   A  a real body is found in the globe and has many skinned parts
-##   B  every part shares ONE skin (the precondition that makes the fold a pure
-##      concatenation; a second skin would need bind math this helper refuses)
-##   C  the fold collapses the parts to one mesh per material
+##   A  the default boot roster is folded AT MOUNT: every skinned body part
+##      count equals its distinct (skin, active material) group count
+##   B  a raw body asset still carries many skinned parts sharing ONE skin
+##   C  the fold collapses that body to one mesh per ACTIVE material
 ##   D  the vertex count survives EXACTLY (nothing dropped, nothing duplicated)
-##   E  every bone index in the merged mesh is valid for the skin (no dangling
-##      bone reference -- the failure a naive concatenation produces)
-##   F  the merged nodes carry `merged_from`, so a dress/draw probe can count
-##      weight instead of nodes
+##   E  every bone index in the merged mesh is valid for the skin
+##   F  the merged nodes carry `merged_from`
+##   G  VISUAL PARITY: the merged nodes keep the body light layer and the
+##      ACTIVE material (finished + dressed), never the raw mesh material
+##   H  a second fold is a no-op (the fold is idempotent)
+##   I/J/K  `enabled()`: env override 1/0, else the quality law
+##   L  `fold_if_enabled` is the mount door: OFF folds nothing, the law folds
+##   M  every actor mount calls the door (source text: NPC 1, enemy 2, hero 1)
 ##
 ## Run: godot --headless --path game --script res://tests/test_skin_merge.gd
 
 extends SceneTree
 
 const SkinMerge = preload("res://core/world/skin_merge.gd")
+const BodyFinish = preload("res://core/world/body_finish.gd")
+## A real authored body with many skinned parts; loaded raw (unfolded) so the
+## helper's own laws are measured on a body the mount gate has not touched.
+const RAW_BODY := "res://data/models/npcs/npc_merchant_general.glb"
+const ACCENT: Color = Color(0.24, 0.46, 0.62, 1.0)
 
 var _pass: int = 0
 var _fail: int = 0
+var _hosts: Array = []
 
 
 func _init() -> void:
@@ -42,6 +55,8 @@ func _check(what: String, ok: bool, detail: String = "") -> void:
 
 func _parts(root: Node) -> Array:
 	var out: Array = []
+	if root == null:
+		return out
 	var stack: Array = [root]
 	while not stack.is_empty():
 		var n: Node = stack.pop_back()
@@ -65,45 +80,130 @@ func _verts(parts: Array) -> int:
 	return n
 
 
+## Count parts per (skin, ACTIVE material) group -- the grouping law the fold
+## uses. A fully folded body has exactly ONE part in every group.
+func _group_counts(parts: Array) -> Dictionary:
+	var groups: Dictionary = {}
+	for p in parts:
+		var mi := p as MeshInstance3D
+		if mi.mesh == null or mi.skin == null:
+			continue
+		for si in mi.mesh.get_surface_count():
+			var mat: Material = mi.get_active_material(si)
+			var key: String = "%d|%d" % [mi.skin.get_instance_id(), (mat.get_instance_id() if mat != null else 0)]
+			groups[key] = int(groups.get(key, 0)) + 1
+	return groups
+
+
+## Every active surface material id of `parts`, keyed id -> material object.
+func _active_materials(parts: Array) -> Dictionary:
+	var out: Dictionary = {}
+	for p in parts:
+		var mi := p as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		for si in mi.mesh.get_surface_count():
+			var mat: Material = mi.get_active_material(si)
+			if mat != null:
+				out[mat.get_instance_id()] = mat
+	return out
+
+
+## Every raw mesh-surface material id of `parts`.
+func _raw_material_ids(parts: Array) -> Dictionary:
+	var out: Dictionary = {}
+	for p in parts:
+		var mi := p as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		for si in mi.mesh.get_surface_count():
+			var mat: Material = mi.mesh.surface_get_material(si)
+			if mat != null:
+				out[mat.get_instance_id()] = true
+	return out
+
+
+func _fresh_body() -> Node3D:
+	var packed := load(RAW_BODY) as PackedScene
+	if packed == null:
+		return null
+	var host := Node3D.new()
+	host.name = "FoldTestHost"
+	root.add_child(host)
+	_hosts.append(host)
+	var inst := packed.instantiate() as Node3D
+	if inst == null:
+		return null
+	host.add_child(inst)
+	return inst
+
+
+func _source(path: String) -> String:
+	var f := FileAccess.open(path, FileAccess.READ)
+	return f.get_as_text() if f != null else ""
+
+
 func _run() -> void:
 	await process_frame
 	var boot = load("res://tests/support/globe_boot.gd")
 	var globe: Node = await boot.boot(self, 20000.0)
 	for i in 10:
 		await process_frame
-	# the body with the most skinned parts
-	var best: Node = null
-	var best_n: int = 0
+	# -- A: the live roster is folded AT MOUNT by every actor mount ----------
+	var total_parts: int = 0
+	var bodies: int = 0
+	var unfolded: Array = []
 	var stack: Array = [globe]
 	while not stack.is_empty():
 		var n: Node = stack.pop_back()
 		for c in n.get_children():
 			stack.append(c)
-		if n is Skeleton3D:
-			var p: Node = n.get_parent()
-			if p == null:
-				continue
-			var cnt: int = _parts(p).size()
-			if cnt > best_n:
-				best_n = cnt
-				best = p
-	_check("A a real body carries many skinned parts (%d)" % best_n, best != null and best_n >= 20)
-	if best == null:
-		print("RESULT: %d passed, %d failed" % [_pass, _fail])
-		quit(1)
+		if n is Skeleton3D and n.get_parent() != null:
+			bodies += 1
+			var parts: Array = _parts(n.get_parent())
+			total_parts += parts.size()
+			var groups: Dictionary = _group_counts(parts)
+			var loose: int = 0
+			for k in groups.keys():
+				if int(groups[k]) > 1:
+					loose += int(groups[k]) - 1
+			if loose > 0:
+				unfolded.append("%s:%d parts loose=%d" % [n.get_parent().name, parts.size(), loose])
+	_check("A every skinned body is folded at mount (%d bodies, %d parts, %d unfolded)" % [
+			bodies, total_parts, unfolded.size()],
+		bodies >= 20 and unfolded.is_empty() and total_parts <= 200,
+		"unfolded: %s" % str(unfolded.slice(0, 6)))
+	# -- B-F, G: the helper on a raw body ------------------------------------
+	var raw: Node3D = _fresh_body()
+	await process_frame
+	var before: Array = _parts(raw)
+	_check("B a raw body carries many skinned parts (%d)" % before.size(), raw != null and before.size() >= 20)
+	if raw == null or before.size() < 20:
+		_finish()
 		return
-	var before: Array = _parts(best)
 	var skins: Dictionary = {}
 	for p in before:
 		skins[str((p as MeshInstance3D).skin.get_instance_id())] = true
-	_check("B every part of the body shares ONE skin (found %d)" % skins.size(), skins.size() == 1)
+	_check("B2 every part of the body shares ONE skin (found %d)" % skins.size(), skins.size() == 1)
 	var v_before: int = _verts(before)
-	var report: Dictionary = SkinMerge.merge_under(best)
+	# The mount finish + dress give every surface its ACTIVE (finished/dressed)
+	# material and the body light layer -- the state a mount hands the fold.
+	var raw_ids: Dictionary = _raw_material_ids(before)
+	BodyFinish.finish(raw)
+	BodyFinish.dress(raw, ACCENT)
+	var active_before: Dictionary = _active_materials(before)
+	var dressed_new: int = 0
+	for id in active_before.keys():
+		if not raw_ids.has(id):
+			dressed_new += 1
+	_check("B3 finish + dress give the body new ACTIVE materials (%d new)" % dressed_new, dressed_new > 0)
+	var report: Dictionary = SkinMerge.merge_under(raw)
 	await process_frame
 	await process_frame
-	var after: Array = _parts(best)
+	var after: Array = _parts(raw)
 	_check("C the fold collapses the body to one mesh per material (%d -> %d)" % [before.size(), after.size()],
-		after.size() < before.size() and int(report["refused"]) == 0)
+		after.size() < before.size() and int(report["refused"]) == 0,
+		"report=%s" % str(report))
 	var v_after: int = _verts(after)
 	_check("D the vertex count survives exactly (%d -> %d)" % [v_before, v_after], v_before == v_after)
 	var bad: int = 0
@@ -119,54 +219,46 @@ func _run() -> void:
 				if int(bi) >= limit:
 					bad += 1
 	_check("E every bone index in the merged mesh is valid (bad=%d)" % bad, bad == 0)
-	# A singleton material group is left as-is (MIN_GROUP), so the law is about the
-	# nodes the fold actually PRODUCED, not about every node on the body.
 	var folded_nodes: int = 0
 	var tagged: int = 0
+	var layers_ok: bool = true
+	var material_ok: bool = true
+	var kept_new: int = 0
 	for p in after:
-		if String((p as Node).name).ends_with("_merged"):
-			folded_nodes += 1
-			if (p as Node).has_meta("merged_from"):
-				tagged += 1
+		var mi := p as MeshInstance3D
+		if (mi.layers & BodyFinish.BODY_LAYER) == 0:
+			layers_ok = false
+		if not String(mi.name).ends_with("_merged"):
+			continue
+		folded_nodes += 1
+		if mi.has_meta("merged_from"):
+			tagged += 1
+		var am: Material = mi.get_active_material(0)
+		var aid: int = am.get_instance_id() if am != null else 0
+		# The merged surface must draw the ACTIVE material the host drew, not
+		# the raw mesh material the GLB shipped (albedo lift, rim and dress dye
+		# live in the active copy).
+		if not active_before.has(aid) or active_before[aid] != am:
+			material_ok = false
+		if not raw_ids.has(aid):
+			kept_new += 1
 	_check("F every folded node carries merged_from (%d of %d folded)" % [tagged, folded_nodes],
 		folded_nodes > 0 and tagged == folded_nodes)
-	# -- the WHOLE ROSTER -----------------------------------------------------
-	# One body proves the fold; the roster proves it is safe to wire. Every
-	# skinned body on the globe is folded here: the total vertex count must be
-	# unchanged across all of them, with no group refused.
-	var skinned_before: int = 0
-	var skinned_verts_before: int = 0
-	var stack3: Array = [globe]
-	while not stack3.is_empty():
-		var n3: Node = stack3.pop_back()
-		for c3 in n3.get_children():
-			stack3.append(c3)
-		if n3 is Skeleton3D and n3.get_parent() != null:
-			var parts3: Array = _parts(n3.get_parent())
-			skinned_before += parts3.size()
-			skinned_verts_before += _verts(parts3)
-	var roster: Dictionary = SkinMerge.merge_under(globe)
+	_check("G the merged nodes keep the body layer and ACTIVE material (layers_ok=%s material_ok=%s new=%d)" % [
+			str(layers_ok), str(material_ok), kept_new],
+		layers_ok and material_ok and kept_new > 0)
+	# -- H: a second fold is a no-op -----------------------------------------
+	var again: Dictionary = SkinMerge.merge_under(raw)
 	await process_frame
 	await process_frame
-	var skinned_after: int = 0
-	var skinned_verts_after: int = 0
-	var stack4: Array = [globe]
-	while not stack4.is_empty():
-		var n4: Node = stack4.pop_back()
-		for c4 in n4.get_children():
-			stack4.append(c4)
-		if n4 is MeshInstance3D and (n4 as MeshInstance3D).skin != null:
-			skinned_after += 1
-			skinned_verts_after += _verts([n4])
-	_check("G the whole roster folds with no refusal (%d bodies, %d -> %d parts)" % [
-			int(roster["bodies"]), skinned_before, skinned_after],
-		int(roster["refused"]) == 0 and skinned_after < skinned_before)
-	_check("H every body's vertices survive the roster fold (%d -> %d)" % [
-			skinned_verts_before, skinned_verts_after], skinned_verts_before == skinned_verts_after)
-	# -- the READER -----------------------------------------------------------
-	# The spawn gate must not be an env var: a WEB build has no environment, so a
-	# switch that only reads one can never reach the shipped client. enabled()
-	# follows the quality law and keeps the env var as a native A/B override.
+	_check("H a second fold is a no-op (%d -> %d folded)" % [int(again["parts_before"]), int(again["folded"])],
+		int(again["folded"]) == 0 and _parts(raw).size() == after.size())
+	var roster_again: Dictionary = SkinMerge.merge_under(globe)
+	await process_frame
+	await process_frame
+	_check("H2 the boot roster fold is already done (%d folded now)" % int(roster_again["folded"]),
+		int(roster_again["folded"]) == 0 and _parts(globe).size() == total_parts)
+	# -- I/J/K: the READER ----------------------------------------------------
 	OS.set_environment("SYN_SKIN_MERGE", "1")
 	_check("I SYN_SKIN_MERGE=1 forces the fold on", SkinMerge.enabled())
 	OS.set_environment("SYN_SKIN_MERGE", "0")
@@ -176,5 +268,41 @@ func _run() -> void:
 	_check("K with no override the QUALITY LAW decides (%s at family mult %.2f)" % [
 			("on" if by_law else "off"), QualityTier.mult(SkinMerge.FAMILY)],
 		by_law == (QualityTier.mult(SkinMerge.FAMILY) >= 0.5))
+	# -- L: the mount door -----------------------------------------------------
+	var off_body: Node3D = _fresh_body()
+	await process_frame
+	var off_parts: int = _parts(off_body).size()
+	OS.set_environment("SYN_SKIN_MERGE", "0")
+	var off_rep: Dictionary = SkinMerge.fold_if_enabled(off_body)
+	await process_frame
+	await process_frame
+	_check("L1 fold_if_enabled folds NOTHING when the reader is off (%d parts -> %d)" % [
+			off_parts, _parts(off_body).size()],
+		int(off_rep["folded"]) == 0 and _parts(off_body).size() == off_parts)
+	OS.set_environment("SYN_SKIN_MERGE", "")
+	var law_body: Node3D = _fresh_body()
+	await process_frame
+	var law_parts: int = _parts(law_body).size()
+	var law_rep: Dictionary = SkinMerge.fold_if_enabled(law_body)
+	await process_frame
+	await process_frame
+	_check("L2 fold_if_enabled folds under the law (%d parts -> %d, folded=%d)" % [
+			law_parts, _parts(law_body).size(), int(law_rep["folded"])],
+		int(law_rep["folded"]) > 0 and _parts(law_body).size() < law_parts)
+	# -- M: every actor mount calls the ONE door -------------------------------
+	var npc_src: String = _source("res://core/entities/npc_entity.gd")
+	var enemy_src: String = _source("res://entities/enemy.gd")
+	var player_src: String = _source("res://core/entities/player_body_model.gd")
+	var door: String = "SkinMerge.fold_if_enabled("
+	_check("M every actor mount calls the door (npc=%d enemy=%d hero=%d)" % [
+			npc_src.count(door), enemy_src.count(door), player_src.count(door)],
+		npc_src.count(door) == 1 and enemy_src.count(door) == 2 and player_src.count(door) == 1)
+	_finish()
+
+
+func _finish() -> void:
+	for h in _hosts:
+		if is_instance_valid(h):
+			h.queue_free()
 	print("RESULT: %d passed, %d failed" % [_pass, _fail])
 	quit(0 if _fail == 0 else 1)
