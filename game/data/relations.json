@@ -296,8 +296,7 @@
     {
       "family": "achievements",
       "field": "target_type",
-      "kind": "literal",
-      "note": "not a reference: enum/display text, judged by hand"
+      "kind": "literal"
     },
     {
       "family": "achievements",
@@ -336,9 +335,15 @@
     },
     {
       "family": "balance",
+      "field": "plots.zone_id",
+      "target": "zones",
+      "kind": "nested",
+      "required": true
+    },
+    {
+      "family": "balance",
       "field": "rolls.roll_id",
-      "kind": "literal",
-      "note": "a pull label (tide/depths), not a record id"
+      "kind": "literal"
     },
     {
       "family": "balance",
@@ -389,8 +394,7 @@
     {
       "family": "balance",
       "field": "skus.sku_id",
-      "kind": "literal",
-      "note": "a store SKU (sigil_100), not a content record"
+      "kind": "literal"
     },
     {
       "family": "biomes",
@@ -415,6 +419,13 @@
     },
     {
       "family": "consumables",
+      "field": "opens_loot_table_id",
+      "target": "loot_tables",
+      "kind": "ref",
+      "required": true
+    },
+    {
+      "family": "consumables",
       "field": "use_skill_id",
       "target": "skills",
       "kind": "ref",
@@ -423,8 +434,7 @@
     {
       "family": "containers",
       "field": "instance_id",
-      "kind": "literal",
-      "note": "always empty; a reserved slot"
+      "kind": "literal"
     },
     {
       "family": "content_packs",
@@ -450,8 +460,7 @@
     {
       "family": "dialogues",
       "field": "nodes.choices",
-      "kind": "literal",
-      "note": "not a reference: enum/display text, judged by hand"
+      "kind": "literal"
     },
     {
       "family": "dialogues",
@@ -564,8 +573,7 @@
     {
       "family": "gateways",
       "field": "dungeon_id",
-      "kind": "literal",
-      "note": "a dungeon NAME stem; the gateway record is <stem>_entrance"
+      "kind": "literal"
     },
     {
       "family": "gateways",
@@ -622,8 +630,7 @@
     {
       "family": "hordes",
       "field": "instance_scope",
-      "kind": "literal",
-      "note": "not a reference: enum/display text, judged by hand"
+      "kind": "literal"
     },
     {
       "family": "hordes",
@@ -765,13 +772,6 @@
     },
     {
       "family": "npc_offerings",
-      "field": "dialogue_id",
-      "target": "dialogues",
-      "kind": "ref",
-      "required": true
-    },
-    {
-      "family": "npc_offerings",
       "field": "quest_ids",
       "target": "quests",
       "kind": "refs",
@@ -780,8 +780,7 @@
     {
       "family": "npc_offerings",
       "field": "service_id",
-      "kind": "literal",
-      "note": "a service class name (PremiumShopService), not a record id"
+      "kind": "literal"
     },
     {
       "family": "npc",
@@ -835,8 +834,7 @@
     {
       "family": "quests",
       "field": "objectives.target",
-      "kind": "literal",
-      "note": "not a reference: enum/display text, judged by hand"
+      "kind": "literal"
     },
     {
       "family": "quests",
@@ -922,8 +920,7 @@
     {
       "family": "roads",
       "field": "deck_visual_id",
-      "kind": "literal",
-      "note": "a texture/visual stem resolved by the renderer"
+      "kind": "literal"
     },
     {
       "family": "skills",
@@ -977,14 +974,12 @@
     {
       "family": "territories",
       "field": "active_war_id",
-      "kind": "literal",
-      "note": "empty until a war is declared"
+      "kind": "literal"
     },
     {
       "family": "territories",
       "field": "boss_ids",
-      "kind": "literal",
-      "note": "empty; bosses are named on the horde, not the territory"
+      "kind": "literal"
     },
     {
       "family": "territories",
@@ -1142,8 +1137,14 @@
     {
       "family": "worlds",
       "field": "terrain_backend_id",
-      "kind": "literal",
-      "note": "a terrain backend key (sundered), not a content record"
+      "kind": "literal"
+    },
+    {
+      "family": "zones",
+      "field": "biome_ids",
+      "target": "biomes",
+      "kind": "refs",
+      "required": true
     },
     {
       "family": "zones",

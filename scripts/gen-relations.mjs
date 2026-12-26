@@ -196,12 +196,15 @@ for (const [key, rule] of Object.entries(CURATED)) {
   const field = key.slice(i + 1);
   const existing = declaration.edges.find((e) => e.family === family && e.field === field);
   if (rule.literal) {
+    // The decision's prose stays in `CURATED` and is not written into the
+    // declaration: tresridge refuses a key its matcher does not read (an ignored
+    // key is a silent suppression), so a `note` in the output is a refusal on
+    // the next minor rather than documentation.
     if (existing) {
       existing.kind = 'literal';
       delete existing.target;
-      existing.note = rule.note;
     } else {
-      declaration.edges.push({ family, field, kind: 'literal', note: rule.note });
+      declaration.edges.push({ family, field, kind: 'literal' });
     }
     continue;
   }
