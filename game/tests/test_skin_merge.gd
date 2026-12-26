@@ -297,6 +297,80 @@ func _run() -> void:
 	_check("M every actor mount calls the door (npc=%d enemy=%d hero=%d)" % [
 			npc_src.count(door), enemy_src.count(door), player_src.count(door)],
 		npc_src.count(door) == 1 and enemy_src.count(door) == 2 and player_src.count(door) == 1)
+	# -- N/O: headroom for MORE DETAILED models -------------------------------
+	# Bodies are expected to grow more detailed (more parts, more vertices).
+	# N: a body with twice the parts still folds to ONE mesh per material with
+	#    the exact vertex count. O: a material group with one offset-transform
+	#    part folds its aligned members and leaves that part its own node -- one
+	#    stray part no longer costs the whole group its fold.
+	var det: Node3D = _fresh_body()
+	await process_frame
+	var base_parts: Array = _parts(det)
+	for p in base_parts.duplicate():
+		var src := p as MeshInstance3D
+		var dup := MeshInstance3D.new()
+		dup.name = String(src.name) + "_copy"
+		dup.mesh = src.mesh
+		dup.skin = src.skin
+		dup.skeleton = src.skeleton
+		dup.transform = src.transform
+		src.get_parent().add_child(dup)
+	var det_parts: Array = _parts(det)
+	var det_groups: int = _group_counts(det_parts).size()
+	var det_before_verts: int = _verts(det_parts)
+	var det_rep: Dictionary = SkinMerge.merge_under(det)
+	await process_frame
+	await process_frame
+	var det_after: Array = _parts(det)
+	var det_after_verts: int = _verts(det_after)
+	_check("N a detailed body folds to one mesh per material (parts %d -> %d, groups %d, verts %d -> %d, folded=%d, refused=%d)" % [
+			det_parts.size(), det_after.size(), det_groups, det_before_verts, det_after_verts,
+			int(det_rep["folded"]), int(det_rep["refused"])],
+		det_parts.size() == base_parts.size() * 2 and det_after.size() == det_groups
+			and det_after_verts == det_before_verts and int(det_rep["refused"]) == 0)
+	var off: Node3D = _fresh_body()
+	await process_frame
+	var off_b: Array = _parts(off)
+	var off_verts: int = _verts(off_b)
+	var victim: MeshInstance3D = null
+	for p in off_b:
+		var mi := p as MeshInstance3D
+		for si in mi.mesh.get_surface_count():
+			var mat: Material = mi.get_active_material(si)
+			var k: String = "%d|%d" % [mi.skin.get_instance_id(), (mat.get_instance_id() if mat != null else 0)]
+			var n: int = 0
+			for q in off_b:
+				var mq := q as MeshInstance3D
+				for sj in mq.mesh.get_surface_count():
+					var mat2: Material = mq.get_active_material(sj)
+					if "%d|%d" % [mq.skin.get_instance_id(), (mat2.get_instance_id() if mat2 != null else 0)] == k:
+						n += 1
+			if n >= 3:
+				victim = mi
+				break
+		if victim != null:
+			break
+	if victim == null:
+		_check("O one offset part keeps its own node and the group still folds", false, "no material group of >= 3 parts to offset")
+	else:
+		var moved: Transform3D = victim.transform
+		moved.origin += Vector3(0.01, 0.0, 0.0)
+		victim.transform = moved
+		var off_rep2: Dictionary = SkinMerge.merge_under(off)
+		await process_frame
+		await process_frame
+		var off_a: Array = _parts(off)
+		var kept_victim: bool = false
+		var merged_now: int = 0
+		for p in off_a:
+			var mi := p as MeshInstance3D
+			if mi == victim:
+				kept_victim = is_equal_approx(mi.transform.origin.x, moved.origin.x) and not mi.has_meta("merged_from")
+			if String(mi.name).ends_with("_merged"):
+				merged_now += 1
+		_check("O one offset part keeps its own node and the group still folds (parts %d -> %d, merged=%d, kept=%s, refused=%d)" % [
+				off_b.size(), off_a.size(), merged_now, str(kept_victim), int(off_rep2["refused"])],
+			kept_victim and _verts(off_a) == off_verts and merged_now > 0 and int(off_rep2["refused"]) == 0)
 	_finish()
 
 

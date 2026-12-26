@@ -53,8 +53,13 @@ func _find_prefix(node: Node, prefix: String, out: Array = []) -> Array:
 	return out
 
 
+## DRESS WEIGHT, not node count: the dress fold (core/world/dress_merge.gd)
+## appends every unnamed leaf that shares a material into ONE mesh carrying
+## `merged_from`. Count what each fold ate, or the dress law fails the fold.
 func _count_meshes(node: Node) -> int:
-	var n: int = 1 if node is MeshInstance3D else 0
+	var n: int = 0
+	if node is MeshInstance3D:
+		n += int(node.get_meta("merged_from", 0)) if node.has_meta("merged_from") else 1
 	for child in node.get_children():
 		n += _count_meshes(child)
 	return n
@@ -153,12 +158,18 @@ func _run() -> void:
 		var house2: Node3D = cap.get_node_or_null(qname)
 		if house2 == null:
 			continue
+		# Measure the GEOMETRY, not node origins: a folded mesh carries the whole
+		# material's parts in one node at the house origin, so its AABB is the box.
+		var inv: Transform3D = house2.global_transform.affine_inverse()
 		for child in _all_nodes(house2):
 			if not (child is MeshInstance3D):
 				continue
-			var rel: Vector3 = house2.global_transform.affine_inverse() * (child as Node3D).global_position
-			worst_x = maxf(worst_x, absf(rel.x))
-			worst_z = maxf(worst_z, absf(rel.z))
+			var mi: MeshInstance3D = child as MeshInstance3D
+			if mi.mesh == null:
+				continue
+			var box: AABB = (inv * mi.global_transform) * mi.mesh.get_aabb()
+			worst_x = maxf(worst_x, maxf(absf(box.position.x), absf(box.end.x)))
+			worst_z = maxf(worst_z, maxf(absf(box.position.z), absf(box.end.z)))
 		if worst_x > 3.3 or worst_z > 3.1:
 			bounds_ok = false
 	_check("M4 every quarter mesh stays in the roof box (worst |x| %.2f, |z| %.2f)" % [worst_x, worst_z], bounds_ok)
@@ -191,8 +202,8 @@ func _run() -> void:
 	var cap_meshes: int = _count_meshes(cap)
 	var pans_meshes: int = _count_meshes(pans)
 	print("  meshes: capitol=%d pans=%d" % [cap_meshes, pans_meshes])
-	_check("M7 capitol carries a full dress (>= 450 meshes, got %d)" % cap_meshes, cap_meshes >= 450)
-	_check("M7 pans carries a full dress (>= 350 meshes, got %d)" % pans_meshes, pans_meshes >= 350)
+	_check("M7 capitol carries a full dress (>= 450 dress weight, got %d)" % cap_meshes, cap_meshes >= 450)
+	_check("M7 pans carries a full dress (>= 350 dress weight, got %d)" % pans_meshes, pans_meshes >= 350)
 
 	print("test_capitol_pans_look: %d passed, %d failed" % [_pass, _fail])
 	quit(0 if _fail == 0 else 1)

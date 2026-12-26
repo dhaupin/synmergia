@@ -167,8 +167,9 @@ static func build_pier_beacon(parent: Node3D, planet_radius: float, surface_lift
 	PropCollider.attach(node)
 	# Round-10 dress is added AFTER attach so the collider AABB stays the authored one.
 	_beacon_detail(node)
-	# The beacon's dress is ~190 unnamed primitives; fold them per material.
-	DressMerge.merge_under(node.get_node_or_null("BeaconDetail") if node.get_node_or_null("BeaconDetail") != null else node)
+	# The column body + BeaconDetail are ~330 unnamed primitives; fold the whole node
+	# per material (named handles -- BeaconDetail, the lantern glass panes -- stay).
+	DressMerge.merge_under(node)
 	return node
 
 
@@ -206,6 +207,8 @@ static func build_moor_guide(parent: Node3D, planet_radius: float, surface_lift:
 	node.set_meta("halo", _halo(node, Vector3(0, 0.7, 0.5)))
 	PropCollider.attach(node)
 	_guide_detail(node)
+	# Fold the guide's unnamed dress per material (named GuideDetail / GuideSunRing stay).
+	DressMerge.merge_under(node)
 	return node
 
 
@@ -260,6 +263,8 @@ static func build_strait_buoys(parent: Node3D, planet_radius: float,
 		node.set_meta("halo", _halo(node, Vector3(0, 2.62, 0)))
 		PropCollider.attach(node)
 		_buoy_detail(node)
+		# Fold the buoy's unnamed dress per material (named BuoyDetail / panes stay).
+		DressMerge.merge_under(node)
 		out.append(node)
 	return out
 

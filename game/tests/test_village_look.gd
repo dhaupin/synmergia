@@ -200,9 +200,15 @@ func _run() -> void:
 	# 4c HARBOR DRESS: the pier carries the rope rails, piling caps, coils and
 	# the head davit, so a pass that strips the harbor back to bare planks fails.
 	var harbor: Node3D = village.get_node_or_null("HarborDock") as Node3D
-	var harbor_meshes: int = harbor.find_children("*", "MeshInstance3D", true, false).size() if harbor != null else 0
+	# DRESS WEIGHT, not node count: the dress fold (core/world/dress_merge.gd)
+	# appends every unnamed leaf that shares a material into ONE mesh carrying
+	# `merged_from`; the named rope coils and sheave stay TorusMesh handles below.
+	var harbor_meshes: int = 0
+	if harbor != null:
+		for mi in harbor.find_children("*", "MeshInstance3D", true, false):
+			harbor_meshes += int(mi.get_meta("merged_from", 0)) if mi.has_meta("merged_from") else 1
 	_check(harbor != null and harbor_meshes >= 270,
-		"the harbor carries its pier dress (rail posts, ropes, coils, davit: %d meshes)" % harbor_meshes)
+		"the harbor carries its pier dress (rail posts, ropes, coils, davit: %d dress weight)" % harbor_meshes)
 	var coils: int = 0
 	if harbor != null:
 		for mi in harbor.find_children("*", "MeshInstance3D", true, false):

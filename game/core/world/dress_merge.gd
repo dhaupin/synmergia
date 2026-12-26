@@ -24,9 +24,9 @@ const MIN_GROUP: int = 3
 
 
 ## Fold every auto-named static leaf under `root` into one mesh per material.
-## Returns {"groups", "meshes_before", "meshes_after", "draws_saved"}.
+## Returns {"groups", "meshes_before", "meshes_after", "draws_saved", "refused"}.
 static func merge_under(root: Node, min_group: int = MIN_GROUP) -> Dictionary:
-	var report: Dictionary = {"groups": 0, "meshes_before": 0, "meshes_after": 0, "draws_saved": 0}
+	var report: Dictionary = {"groups": 0, "meshes_before": 0, "meshes_after": 0, "draws_saved": 0, "refused": 0}
 	if root == null:
 		return report
 	var by_material: Dictionary = {}
@@ -63,6 +63,22 @@ static func merge_under(root: Node, min_group: int = MIN_GROUP) -> Dictionary:
 		var anchor: Node = group.get("anchor")
 		if anchor == null or not is_instance_valid(anchor):
 			anchor = root
+		# VISUAL PARITY: the merged node replaces every member, so it must draw
+		# on the same visual layers (BODY_LAYER is the camera fill light), with
+		# the same shadow, visibility and GI mode. A group whose members DISAGREE
+		# on any of those is refused instead of picking one member's state for all.
+		var host: MeshInstance3D = members[0] as MeshInstance3D
+		var same_state: bool = true
+		for m in members:
+			var mi := m as MeshInstance3D
+			if mi.layers != host.layers or mi.gi_mode != host.gi_mode \
+					or mi.visible != host.visible or mi.cast_shadow != host.cast_shadow:
+				same_state = false
+				break
+		if not same_state:
+			report["refused"] = int(report["refused"]) + 1
+			report["meshes_before"] = int(report["meshes_before"]) - members.size()
+			continue
 		var merged: ArrayMesh = _merge(members, anchor)
 		if merged == null:
 			report["meshes_before"] = int(report["meshes_before"]) - members.size()
@@ -71,7 +87,14 @@ static func merge_under(root: Node, min_group: int = MIN_GROUP) -> Dictionary:
 		out.name = "MergedDress%d" % int(report["groups"])
 		out.mesh = merged
 		out.material_override = group["material"]
-		out.cast_shadow = (members[0] as MeshInstance3D).cast_shadow
+		out.layers = host.layers
+		out.gi_mode = host.gi_mode
+		out.visible = host.visible
+		out.cast_shadow = host.cast_shadow
+		out.visibility_range_begin = host.visibility_range_begin
+		out.visibility_range_begin_margin = host.visibility_range_begin_margin
+		out.visibility_range_end = host.visibility_range_end
+		out.visibility_range_end_margin = host.visibility_range_end_margin
 		out.set_meta("merged_from", members.size())
 		anchor.add_child(out)
 		for m in members:

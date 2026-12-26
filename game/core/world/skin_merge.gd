@@ -87,11 +87,24 @@ static func _skeleton_of(mi: MeshInstance3D) -> Skeleton3D:
 	return null
 
 
+## The fold key for a part's local transform: parts at the same transform share
+## one host space (the concatenation bakes vertices in it), so a material group
+## is split by this key. A body with one offset part folds the aligned majority
+## and leaves the offset part its own node; nothing is ever drawn in the wrong
+## place and one stray part no longer costs the whole group its fold.
+static func _xf_key(t: Transform3D) -> String:
+	var b: Basis = t.basis
+	return "%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f" % [
+		b.x.x, b.x.y, b.x.z, b.y.x, b.y.y, b.y.z, b.z.x, b.z.y, b.z.z,
+		t.origin.x, t.origin.y, t.origin.z]
+
+
 static func _fold_body(parts: Array, report: Dictionary) -> int:
 	var groups: Dictionary = {}
 	for p in parts:
 		var mi := p as MeshInstance3D
 		var skin_id: int = mi.skin.get_instance_id()
+		var xf_key: String = _xf_key(mi.transform)
 		for si in mi.mesh.get_surface_count():
 			# Group by the material the surface ACTUALLY DRAWS (the finished /
 			# dressed override when one is set), never the raw mesh material:
@@ -100,7 +113,7 @@ static func _fold_body(parts: Array, report: Dictionary) -> int:
 			# surfaces under one material.
 			var mat: Material = mi.get_active_material(si)
 			var mat_id: int = mat.get_instance_id() if mat != null else 0
-			var gk: String = "%d|%d" % [skin_id, mat_id]
+			var gk: String = "%d|%d|%s" % [skin_id, mat_id, xf_key]
 			if not groups.has(gk):
 				groups[gk] = {"skin": mi.skin, "material": mat, "items": []}
 			(groups[gk]["items"] as Array).append([mi, si])
@@ -112,18 +125,6 @@ static func _fold_body(parts: Array, report: Dictionary) -> int:
 			after += items.size()
 			continue
 		var host: MeshInstance3D = items[0][0] as MeshInstance3D
-		# The concatenation bakes vertices in the host's space, so every member
-		# must sit at the SAME local transform. A part with its own offset is
-		# refused instead of being drawn in the wrong place.
-		var same_frame: bool = true
-		for it in items:
-			if not (it[0] as MeshInstance3D).transform.is_equal_approx(host.transform):
-				same_frame = false
-				break
-		if not same_frame:
-			report["refused"] = int(report["refused"]) + 1
-			after += items.size()
-			continue
 		var merged: ArrayMesh = _concat(items, g["material"])
 		if merged == null:
 			report["refused"] = int(report["refused"]) + 1
@@ -208,6 +209,12 @@ static func _concat(items: Array, material: Material) -> ArrayMesh:
 		if piece_idx == null:
 			for i in v.size():
 				idx.append(i + offset)
+		elif offset == 0:
+			# First piece of the group: its indices already are the merged
+			# indices, so copy them in one call instead of a GDScript loop per
+			# index (the loop is the one part of the fold that grows with model
+			# detail).
+			idx.append_array(piece_idx)
 		else:
 			for i in piece_idx:
 				idx.append(int(i) + offset)

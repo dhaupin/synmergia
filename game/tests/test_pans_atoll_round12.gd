@@ -57,6 +57,18 @@ func _count_meshes(node: Node) -> int:
 	return n
 
 
+## DRESS WEIGHT, not node count: the dress fold (core/world/dress_merge.gd)
+## appends every unnamed leaf that shares a material into ONE mesh carrying
+## `merged_from`. Count what each fold ate, or the dress law fails the fold.
+func _weight_meshes(node: Node) -> int:
+	var n: int = 0
+	if node is MeshInstance3D:
+		n += int(node.get_meta("merged_from", 0)) if node.has_meta("merged_from") else 1
+	for child in node.get_children():
+		n += _weight_meshes(child)
+	return n
+
+
 func _all_nodes(node: Node, out: Array = []) -> Array:
 	for child in node.get_children():
 		out.append(child)
@@ -360,9 +372,9 @@ func _run() -> void:
 		and pans.get_node_or_null("PropBody") != null)
 	_check("A8 the dress adds real weight (>= 280 meshes under the dress root)",
 		dress != null and _count_meshes(dress) >= 280)
-	var pans_total: int = _count_meshes(pans)
-	print("  meshes: pans total=%d (dress=%d)" % [pans_total, _count_meshes(dress) if dress != null else 0])
-	_check("A8 the pans install still carries a full dress (>= 650 meshes, got %d)" % pans_total,
+	var pans_total: int = _weight_meshes(pans)
+	print("  meshes: pans total=%d (nodes=%d, dress=%d)" % [pans_total, _count_meshes(pans), _count_meshes(dress) if dress != null else 0])
+	_check("A8 the pans install still carries a full dress (>= 650 dress weight, got %d)" % pans_total,
 		pans_total >= 650)
 
 	print("test_pans_atoll_round12: %d passed, %d failed" % [_pass, _fail])

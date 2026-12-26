@@ -159,8 +159,14 @@ func _run() -> void:
 		_check_line("the buoy lamp sleeps to the sun", not lamp_mat.emission_enabled)
 	# THE PIER BEACON DRESS: gallery, door, ladder, crown and its night flip.
 	var beacon: Node3D = HLB.build_pier_beacon(sim_root, RADIUS, 0.52, walk, seaward, sea)
-	var b_meshes: int = beacon.find_children("*", "MeshInstance3D", true, false).size() if beacon != null else 0
-	_check_line("the pier beacon carries its door, gallery, ladder and crown (%d meshes)" % b_meshes, b_meshes >= 85)
+	# DRESS WEIGHT, not node count: the dress fold (core/world/dress_merge.gd)
+	# appends every unnamed leaf that shares a material into ONE mesh carrying
+	# `merged_from`; the beacon's 330-odd pieces are a handful of nodes now.
+	var b_meshes: int = 0
+	if beacon != null:
+		for mi in beacon.find_children("*", "MeshInstance3D", true, false):
+			b_meshes += int(mi.get_meta("merged_from", 0)) if mi.has_meta("merged_from") else 1
+	_check_line("the pier beacon carries its door, gallery, ladder and crown (%d dress weight)" % b_meshes, b_meshes >= 85)
 	var b_lamp: Material = beacon.get_meta("lamp") if beacon != null and beacon.has_meta("lamp") else null
 	if b_lamp is StandardMaterial3D:
 		HLB.place_night(beacon, 0.77)
