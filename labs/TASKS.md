@@ -12768,29 +12768,44 @@ Task key: T085-SYN-G9N7K
 
 Report: [`labs/reports/T085-SYN-G9N7K_DRESS_MERGE.md`](./reports/T085-SYN-G9N7K_DRESS_MERGE.md).
 
-## OPEN -- test_room_party_clear is load-sensitive, and RNG is NOT the cause
+## RESOLVED (T093-SYN-5M5SH) -- test_room_party_clear: the party killed its own tank
 
-Task key: (unallocated -- allocate before a branch starts)
+Task key: see the 2026-12-26 T093 session section below (was unallocated).
 
-Evidence gathered 2026-12-24:
-- CI fails on DIFFERENT legs across runs: E "tank damage taken=0" (the boss never
-  landed a blow) and F "the tank died, two heroes survived" (the fight ran to a
-  wipe). Both on the `e1bfebd`/`0f36def` runs; the docs-only commit `e3712ec`
-  passed.
-- Locally: 4/4 pass. Then six seeds of the global RNG (0x5A17E5, 0x1234, 1, 2, 3,
-  4) -- ALL pass with all three heroes alive. **So combat rolls are not the
-  mechanism**; the seed fix was written, measured, and reverted.
-- Remaining hypothesis: frame pacing under `Engine.time_scale = 5.0`. The fight
-  loop awaits `physics_frame` and adds `frame_s = delta * TIME_SCALE` to its own
-  sim clock, while skill cooldowns and AI timers advance on their own `delta`.
-  On a loaded runner the physics step is clamped
-  (`physics/common/max_physics_steps_per_frame`), so the two clocks drift apart:
-  either the boss's cooldown never comes up inside the test's window (leg E) or
-  the healers fall behind the boss's damage (leg F). Both symptoms match.
-- Next step: log, inside the test, the boss's and each hero's cooldown state and
-  the two clocks (test sim s vs summed unscaled delta) on a loaded run
-  (`taskset -c 0` or a background CPU burner), then make the fight drive on ONE
-  clock -- the sim clock -- instead of relying on `time_scale` to keep two in step.
+**Root cause (measured 2026-12-26; not RNG and not the clock).** Party members hurt
+each other. Every hero body carries `team_id = 0` (no arena side), so the hitbox
+team guard (`entity.team_id == hitbox.team_id and hitbox.team_id != 0`) never
+protected a dungeon party: the DPS's Whirlwind ring (4.5 m around the boss) hit
+the tank for 100-135 and killed it ("You have been slain by party_dps", "Karma -5
+(Killed by party_dps)"). Every zero-damage skill's hitbox also dealt its caster's
+attack power to every body in reach, because `Skill.calculate_damage` adds attack
+power even when the damage band is (0, 0): the tank's 8 m Taunt hit its healer,
+its DPS and the boss for 40, and the healer's Renew cast on the tank hit the tank
+for 40. Probes: a solo run failed leg F (boss 450 -> 106 HP in 18.6 sim s, tank
+dead at 14 HP, alive=[healer, dps]); one instrumented probe failed the same way
+(whirlwind 135 killed the tank at t=10.02); a 4-way parallel batch passed 4/4
+with tank min HP 124-129. The test runs at 1x; the clock hypothesis below was
+wrong.
+
+**Fix.** `CombatSystem._party_blocks_hit` (a hitbox sweep skips entities in the
+same PartyService party as the owner) and `CombatSystem._apply_hit` (a skill with
+a zero damage band sweeps for its effects but rolls and deals no damage). Test:
+new leg G pins both in the live fight (party hits=0, zero-band-skill hits=0 from
+`CombatSystem.damage_dealt`); leg E is staged before the burn (the burn stun-locks
+the boss -- Shield Toss 1.5 s, Guardian Bash 1.5 s, Shield Bash 2.0 s -- so
+whether the boss got one swing was a roll: 1 of 4 parallel runs measured zero boss
+swings in 8 s; the tank's basic tap now engages the brain, the brain lands a real
+blow, the healer mends with its own heal). After the fix: 35 runs green (runner, 4
+parallel, 30 probes); burn 8-10 sim s with tank min HP 116-190 in 34 of them, one
+parallel run at 29.8 sim s with tank min HP 26 (all alive, leg G clean, not
+reproduced).
+
+Old hypothesis (2026-12-24, superseded): "load-sensitive through `time_scale`" --
+CI failed on legs E and F, six local RNG seeds passed at 5x, and frame-clock drift
+under `max_physics_steps_per_frame` was suspected. The failure reproduces solo at
+1x and the probe shows friendly fire; the 1x clock stays.
+
+Report: [`labs/reports/T093-SYN-5M5SH_LOAD_SENSITIVE_TEST_FLAKES.md`](./reports/T093-SYN-5M5SH_LOAD_SENSITIVE_TEST_FLAKES.md).
 
 ## 2026-12-24 -- T086-SYN-AJVD7 (R4, cont.) -- the SKINNED fold: proved, gated, NOT wired
 
@@ -13370,3 +13385,47 @@ wasm trim needs a custom emsdk/Godot build (live wire 38,820,072 B raw ->
 deploy.
 
 Report: [`labs/reports/T092-SYN-W8DJA_CAPITOL_PANS_FERRY_NAMED_LEAF_FOLD.md`](./reports/T092-SYN-W8DJA_CAPITOL_PANS_FERRY_NAMED_LEAF_FOLD.md).
+
+## 2026-12-26 -- T093-SYN-5M5SH (R1) -- g1 load-sensitive flakes: party friendly fire, zero-damage hitboxes, spawn settle
+
+Task key: T093-SYN-5M5SH
+
+PR #381's g1 shard failed twice on different legs (`test_room_party_clear`,
+then `test_seat_binding`) before a rerun passed. Both causes reproduced locally
+without load; the failed-leg CI logs could not be read (platform truncation).
+
+**1. test_room_party_clear (legs E/F).** Party members hurt each other: hero
+`team_id = 0` bypassed the sweep team guard, so Whirlwind hit the tank for
+100-135 (killed by party_dps in a solo run and a probe run); zero-band hitboxes
+(Taunt, Renew on the tank, Battle Cry, Shield Wall) dealt attack power (40) to
+every body in reach because `calculate_damage` adds attack power with a (0, 0)
+band. Fixed in `core/combat/combat_system.gd`: `_party_blocks_hit` (PartyService,
+duck-typed) and damage only when `get_damage_range().y > 0`. Test: header
+rewritten, leg G counts party-on-party and zero-band hits from `damage_dealt`
+(both 0), leg E staged before the stun-locked burn. After: 35 runs green (burn
+8-10 s, tank min HP 116-190; one 29.8 s tail with tank at 26 HP, all alive, leg G
+clean).
+
+**2. test_seat_binding.** The spawned/respawned body is not seated at once: it
+spawns 1.6 m above the human and the snap puts it on the walk surface in one
+physics frame; on a slope it then slides downhill for tens of frames (probe: 1.9 m
+over 99 frames). Three `await process_frame` waits are not a settle: an idle host
+runs zero physics steps in three frames, a loaded host can run the 1.6 m snap
+after the last mark -> "Out of range". Test: `_settle_body` (physics frames until
+glued to the walk surface for 2 frames and last step < 0.1 m, cap 360; a first
+cut that asked for "still 5 frames < 2 mm" went red on the CI g1 of PR #385
+attempt 1, respawn leg, while `test_room_party_clear` passed there), state-driven
+handshake (15 s) and departure (5 s) budgets. 44/0 idle 38 s, 44/0 under 4 CPU
+burners 58 s, 44/0 in a forced-slide probe (last step 0.052 m, cast landed).
+`AgentBodyService.spawn` unchanged (spawn is global and correct).
+
+**3. Gates.** `test_room_party_clear` + `test_seat_binding` runner pass; 12
+related combat/instances tests pass (`-j 4`); task_ids and docs-link checks.
+
+**4. Next (not this PR).** The 192 named mesh nodes are Skeleton3D GLB model
+parts (imported model data, not dress); kept handles: pier planks, atoll group
+nodes, pillar capital/breach, tier nodes, bollard/ring. wasm trim needs a custom
+emsdk + Godot build (official 4.7.2 template is already `optimize=size`; wire
+wasm 38,820,072 B raw / 9,812,567 B br).
+
+Report: [`labs/reports/T093-SYN-5M5SH_LOAD_SENSITIVE_TEST_FLAKES.md`](./reports/T093-SYN-5M5SH_LOAD_SENSITIVE_TEST_FLAKES.md).

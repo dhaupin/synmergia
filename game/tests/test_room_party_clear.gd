@@ -21,11 +21,33 @@
 ##   B  three level-10 class heroes spawn with their class skills
 ##   C  the party forms through PartyService
 ##   D  the front door seats all three in the Gloamwood room with its boss
-##   E  the boss lands a blow on the tank and the healer mends the tank
+##   E  the boss lands a blow on the tank and the healer mends the tank (staged)
 ##   F  the party defeats the boss while at least one hero is alive
+##   G  no party member hurts another and no zero-damage skill lands damage
 ##
-## The fight uses the game's own physics clock, sped up by TIME_SCALE so the
-## gate stays short. The elapsed time printed is simulated seconds.
+## The fight uses the game's own physics clock at TIME_SCALE 1.0 (real time).
+## The elapsed time printed is simulated seconds.
+##
+## Why this gate used to flake under CI load (measured, T093-SYN-5M5SH):
+## Party members hurt each other. Every hero body carries team_id 0 (no arena
+## side), so the hitbox team guard (`hitbox.team_id != 0`) never protected a
+## dungeon party: the DPS's Whirlwind ring around the boss hit the tank for
+## 100-135 and killed it ("party_tank has been slain by party_dps"), and every
+## zero-damage skill's hitbox (the tank's 8 m Taunt, the healer's Renew cast on
+## the tank, Battle Cry, Shield Wall) dealt its caster's attack power to every
+## body in reach, because Skill.calculate_damage adds attack power even when
+## the damage band is (0, 0). The tank then lived or died on the rolls: a solo
+## run measured boss 450 -> 106 HP with the tank dead at 14 HP after 18.6 sim
+## s, a probe run measured the tank at 106 HP, and the same fight finished in
+## 9.0 s with the tank at 124+ on other runs. The fix is in the game law, not
+## in the seed: CombatSystem skips same-party targets in a hitbox sweep
+## (PartyService), and a hitbox whose skill has no damage payload deals no
+## damage while still applying its effects. Leg G pins both in the live fight.
+## The burn also stun-locks the boss (Shield Toss 1.5 s, Guardian Bash 1.5 s,
+## Shield Bash 2.0 s), so the boss blow leg E needs is STAGED before the burn
+## with the game's own doors (tank basic tap, the brain's own swing, the
+## healer's own mend) instead of being left to a roll: one of four parallel
+## runs measured zero boss swings in the whole fight.
 ##
 ## Run: godot --headless --path game --script res://tests/test_room_party_clear.gd
 extends SceneTree
@@ -35,23 +57,24 @@ const HOME_ZONE: String = "zone_starter_plains"
 const OPEN_WORLD_M: float = 20000.0
 const HERO_LEVEL: int = 10
 const SETTLE_FRAMES: int = 30
-## The fight runs at REAL time. It used to run at 5x, and that acceleration is
-## what made this gate fail in CI on different legs (E: the boss landed no blow;
-## F: the tank died): at 5x the engine must run five physics steps per rendered
-## frame, and a loaded runner clamps that at `max_physics_steps_per_frame`, so the
-## physics clock (skills tick in `_physics_process`) and the render clock (AI
-## decisions and their timers tick in `_process`) stop advancing in step. Six RNG
-## seeds all passed locally, so the rolls were never the mechanism. At 1x the two
-## clocks are the same clock and a clear still lands in ~10 s of wall time.
-## HONESTY: this is a HARDENING, not a proven fix. Four CPU burners pinned to one
-## core did NOT reproduce the CI failure at 5x (2/2 passed), so the mechanism is
-## still unconfirmed -- the CI run of this branch is the experiment that decides.
+## The fight runs at REAL time (TIME_SCALE 1.0). An earlier round sped it to 5x
+## on the guess that frame-clock skew was the cause; it was not (six RNG seeds
+## passed at 5x, the failure reproduced at 1x, and the probe showed the party
+## killing its own tank). The clock stays at 1x: a clear lands in ~9-10 s.
 const TIME_SCALE: float = 1.0
 ## Hard cap on the simulated fight. A clear must land inside this window.
 const FIGHT_LIMIT_S: float = 180.0
+## Leg E staging budget in physics frames (12 sim s) for the boss to land its
+## first blow on the tank after the tank's basic tap engages it.
+const E_BLOW_FRAMES: int = 720
+
+const PARTY_IDS: Array = ["party_tank", "party_healer", "party_dps"]
 
 var _pass: int = 0
 var _fail: int = 0
+## Leg G witnesses, filled from CombatSystem.damage_dealt during the fight.
+var _party_hits: Array = []
+var _payloadless_hits: Array = []
 
 
 func _init() -> void:
@@ -80,14 +103,15 @@ func _run() -> void:
 	var ps = root.get_node_or_null("PartyService")
 	var horde = root.get_node_or_null("HordeEventService")
 	var df = root.get_node_or_null("DeathFeatures")
+	var cs = root.get_node_or_null("CombatSystem")
 	var ready_ok: bool = boot != null and GP != null and SkillScript != null and zm != null \
 		and es != null and svc != null and ds != null and ins != null and ps != null \
-		and horde != null and df != null
+		and horde != null and df != null and cs != null
 	_check("A the services, globe boot, player body and class skill script load", ready_ok,
-		"boot=%s player=%s skill=%s zones=%s entities=%s spawn=%s data=%s instances=%s party=%s horde=%s death=%s" % [
+		"boot=%s player=%s skill=%s zones=%s entities=%s spawn=%s data=%s instances=%s party=%s horde=%s death=%s combat=%s" % [
 			str(boot != null), str(GP != null), str(SkillScript != null), str(zm != null),
 			str(es != null), str(svc != null), str(ds != null), str(ins != null),
-			str(ps != null), str(horde != null), str(df != null)])
+			str(ps != null), str(horde != null), str(df != null), str(cs != null)])
 	if not ready_ok:
 		_finish()
 		return
@@ -208,6 +232,10 @@ func _run() -> void:
 		zm.revoke_room_entry_shield(hero)
 		if df.is_invincible(str(hero.entity_id)):
 			df.remove_invincibility(str(hero.entity_id), "test_room_party_clear")
+	_party_hits.clear()
+	_payloadless_hits.clear()
+	if not cs.damage_dealt.is_connected(_on_damage_dealt):
+		cs.damage_dealt.connect(_on_damage_dealt)
 
 	# Combat marks: tank in front, warrior across the boss, healer at range.
 	var ai = boss.get("_ai")
@@ -218,13 +246,7 @@ func _run() -> void:
 	dps.global_position = boss_pos + Vector3(2.0, 0.0, 0.0)
 	healer.global_position = boss_pos + Vector3(0.0, 0.0, 5.0)
 	var boss_max: int = _hp(boss)
-	var hp_start: Dictionary = {
-		"party_tank": _hp(tank),
-		"party_healer": _hp(healer),
-		"party_dps": _hp(dps),
-	}
-	var min_hp: Dictionary = hp_start.duplicate()
-	var last_hp: Dictionary = hp_start.duplicate()
+	var boss_start: int = boss_max
 	var tank_hit: int = 0
 	var death_order: Array = []
 	var tally: Dictionary = {
@@ -237,7 +259,46 @@ func _run() -> void:
 	if ai != null and ai is Node:
 		(ai as Node).set_physics_process(true)
 
+	# -- E1 the boss lands a blow on the tank (staged, before the burn) ------
+	# The burn below is a short stun-locked fight: Shield Toss (1.5 s stun),
+	# Guardian Bash (1.5 s) and Shield Bash (2.0 s) keep the Saint's brain from
+	# swinging, so whether it gets ONE blow in before it dies is a roll. Four
+	# parallel runs: three measured one blow (40-47), one measured ZERO boss
+	# swings in the whole 8 s fight and leg E went red on "tank damage taken=0".
+	# So the blow is staged here with the game's own doors: the tank taps the
+	# boss with its basic attack (that is what engages the brain), the brain
+	# comes on and swings on its own until a blow lands on the tank, and the
+	# healer mends the tank with its own heal. Every number is the real fight's
+	# number; the burn then starts from whatever state this leaves. The witness
+	# is the tank's HP falling BELOW its pre-stage pool (nothing but the boss
+	# can hurt it now), not a single-frame delta: a +1 regen tick after the
+	# blow read as "no blow" in the first cut of this stage.
+	var blow_before: int = _hp(tank)
+	var blow_frames: int = 0
+	var engaged: bool = false
+	while blow_frames < E_BLOW_FRAMES and not _dead(tank) and not _dead(boss) and _hp(tank) >= blow_before:
+		await physics_frame
+		blow_frames += 1
+		if not engaged:
+			engaged = _hp(boss) < boss_max
+			if not engaged:
+				_try_basic(tank, boss)
+	var blow_after: int = _hp(tank)
+	var blow_landed: bool = blow_after < blow_before
+	var staged_heal: bool = false
+	if blow_landed:
+		staged_heal = _try_heal(healer, "human_holy_light", tank, tally)
+	var heal_after: int = _hp(tank)
+
 	# -- E/F the real fight, frame by frame --------------------------------
+	var hp_start: Dictionary = {
+		"party_tank": _hp(tank),
+		"party_healer": _hp(healer),
+		"party_dps": _hp(dps),
+	}
+	var min_hp: Dictionary = hp_start.duplicate()
+	var last_hp: Dictionary = hp_start.duplicate()
+	boss_start = _hp(boss)
 	Engine.time_scale = TIME_SCALE
 	var frame_s: float = (1.0 / 60.0) * TIME_SCALE
 	var elapsed_s: float = 0.0
@@ -277,20 +338,26 @@ func _run() -> void:
 	for hero in heroes:
 		if not _dead(hero):
 			alive_heroes.append(str(hero.entity_id))
-	var heal_ok: bool = tank_hit > 0 and int(tally["heal_casts"]) > 0 \
+	var heal_ok: bool = engaged and blow_landed and staged_heal and heal_after > blow_after \
 		and int(tally["heal_targets"].get("party_tank", 0)) > 0
-	_check("E the boss hits the tank and the healer casts a mend on the tank in the real fight",
+	_check("E the boss lands a blow on the tank and the healer mends the tank in the real fight",
 		heal_ok,
-		"tank damage taken=%d, tank HP %d -> %d (min %d), heal casts=%d, heal targets=%s, tank healed now=%d, taunts=%d" % [
-			tank_hit, int(hp_start["party_tank"]), _hp(tank),
-			int(min_hp["party_tank"]), int(tally["heal_casts"]),
+		"engage: boss HP %d/%d (tank basic tap); blow: tank HP %d -> %d in %.1f sim s; mend: %s, tank HP %d -> %d; burn: tank damage taken=%d, min HP %d, heal casts=%d, heal targets=%s, tank healed now=%d, taunts=%d" % [
+			boss_start, boss_max, blow_before, blow_after, float(blow_frames) / 60.0,
+			str(staged_heal), blow_after, heal_after,
+			tank_hit, int(min_hp["party_tank"]), int(tally["heal_casts"]),
 			str(tally["heal_targets"]), int(tally["heal_restored_tank"]),
 			int(tally["tank_taunts"])])
 	_check("F the level-10 party defeats the Clockwork Saint with all three heroes alive",
 		boss_dead and alive_heroes.size() == heroes.size(),
-		"boss dead=%s HP %d -> %d in %.1f sim s (%d frames at x%.1f); alive=%s dead order=%s; casts=%s; min HP=%s" % [
-			str(boss_dead), boss_max, _hp(boss), elapsed_s, frames, TIME_SCALE,
+		"boss dead=%s HP %d -> %d in %.1f sim s (%d frames at x%.1f); alive=%s dead order=%s; casts=%s; burn min HP=%s" % [
+			str(boss_dead), boss_start, _hp(boss), elapsed_s, frames, TIME_SCALE,
 			str(alive_heroes), str(death_order), str(tally["casts"]), str(min_hp)])
+	_check("G no party member damages another and no zero-damage skill lands a hit",
+		_party_hits.is_empty() and _payloadless_hits.is_empty(),
+		"party hits=%d %s; zero-damage hits=%d %s" % [
+			_party_hits.size(), str(_party_hits.slice(0, 5)),
+			_payloadless_hits.size(), str(_payloadless_hits.slice(0, 5))])
 
 	await _teardown(globe, heroes, room, zm, es, boot)
 	_finish()
@@ -436,6 +503,27 @@ func _hp(entity) -> int:
 	if "health_component" in entity and entity.health_component != null:
 		return int(entity.health_component.current_health)
 	return int(entity.current_health) if "current_health" in entity else 0
+
+
+## Every landed hitbox hit announces its skill. Two things must never show up
+## in this fight: a hit from one party member to another, and a hit whose skill
+## has no damage payload (a zero-band skill deals no damage).
+func _on_damage_dealt(damager, target, amount: int, skill) -> void:
+	var sid: String = str(skill.skill_id) if skill != null else "?"
+	if skill != null and skill.get_damage_range().y <= 0:
+		_payloadless_hits.append("%s -> %s %s %d" % [_id_of(damager), _id_of(target), sid, amount])
+	var a: String = _id_of(damager)
+	var b: String = _id_of(target)
+	if a != "" and b != "" and a != b and PARTY_IDS.has(a) and PARTY_IDS.has(b):
+		_party_hits.append("%s -> %s %s %d" % [a, b, sid, amount])
+
+
+func _id_of(entity) -> String:
+	if entity == null or not is_instance_valid(entity):
+		return ""
+	if "entity_id" in entity:
+		return str(entity.entity_id)
+	return ""
 
 
 func _dead(entity) -> bool:
