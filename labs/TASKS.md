@@ -13093,3 +13093,98 @@ multi-surface, 30 with-children and 90 culled static meshes stay unfolded by
 rule; wasm trim needs export templates.
 
 Report: [`labs/reports/T088-SYN-63H04_DRESS_FOLD_REMAINING_WEB_RECEIPT.md`](./reports/T088-SYN-63H04_DRESS_FOLD_REMAINING_WEB_RECEIPT.md).
+
+## 2026-12-26 -- T089-SYN-X60TF (R4/R1, cont.) -- named-leaf cleanup, DressMerge v2 rules, the web pack trim
+
+Task key: T089-SYN-X60TF
+
+Continues T088-SYN-63H04 (above) and takes the levers it listed as left.
+
+**1. Census (three read-only probes on the default boot globe).**
+Named leaves: 1,056 authored names fail only the name rule -- 652 REAL HANDLES
+(read by name in tests/runtime: Quoin 64, Reed 60, Shard 60, ShingleCourse 40,
+EaveBracket 32, GlyphBar 32, SunRay 32, ...) and 404 BUILDER-ONLY (no reader):
+biome_landmark 195, pans_monolith 108, StarterVillage 36 (shape-gated),
+WatchGear 28 (child-count gated), capitol 9, blessed_mark 9 (animated motes),
+water 13 (unique material each), marker GLB Body 5. Multi-surface: 10 meshes,
+all named, 0 joinable (nothing to fold). With children: 30 nodes, 22 auto
+visual group roots (children all MeshInstance3D). Culled: 90 meshes, all same
+cull (end 120 margin 15); 6 groups / 28 leaves fold if cull is in the key --
+they come from PropLayer.place_detail (no fold call existed). Mixed state:
+6 bout-stone gateway groups (3 leaves layers 1 + 1 leaf layers 2 same
+material). Leftover auto groups: 8 groups / 51 meshes (ConcordSinkShrine 19,
+CapitolMoonGate 16, VillageMoonGate 16). wasm trim: no Godot 4.7.2 export
+templates here; official web builds already optimize=size; live wire is
+38,820,072 B raw -> 9,812,567 B br (25.3%). Adjacent R1 finding: preset.0
+"Web" had lost the `captures/*, tests/*` exclude filter; the shipped pack
+baked game/tests (1,618 entries).
+
+**2. Change.**
+- `game/core/world/dress_merge.gd` v2: group key = (parent, material, visual
+  state: layers, gi_mode, visible, cast_shadow, visibility_range begin/end,
+  margins, fade mode). Mixed groups split by state (merged node copies all
+  fields). Culled meshes fold only with the same cull; merged node keeps it.
+  Auto-named MeshInstance3D whose children are ALL MeshInstance3D = visual
+  group root: its mesh joins the parent's group, node stays (mesh = null);
+  collider hosts untouched. Report adds `stripped`.
+- `entities/biome_landmark.gd`: helpers do not name leaves; build() folds
+  after PropCollider.attach. 195 leaves -> 24 merged + 6 single = 30 nodes.
+- `entities/pans_monolith.gd`: 16 decorative `.name =` lines removed
+  (PillarBase/Step/Drum/Abacus, Stake*, BannerRod, PlaqueStep/Stand/Cap,
+  BrazierBase/Column/Rim, LintelInlay); pillars fold (5 groups, weight 26).
+- `entities/capitol_monolith.gd`: AtticFrame 8 + PierLampBracket 1 unnamed.
+- `entities/village_props.gd`: `_moongate` folds the 16-block approach (3
+  draws); `_concord_shrine` folds (2 merged + named SigilBand / PillarCollar
+  tori so R6 keeps its torus shapes).
+- `core/world/prop_layer.gd`: `place_detail` folds the built prop AFTER
+  `_cull_since`; fern fronds / cactus trunk+arms become one culled draw.
+- `core/utils/perf_receipt.gd`: `draw_bill` does not count a MeshInstance3D
+  with mesh == null as a mesh (still a node).
+- `export_presets.cfg`: both Web presets exclude `captures/*, tests/*,
+  data/art/*` (+ existing); `test_export_texture_quality` pins it
+  (data/art has .gdignore and never entered the pack -- locked in).
+- Tests: test_dress_merge legs E/H2/J/J2/K/K2; R6 and pans signature count
+  dress weight / skip auto names (tests had to count weight, not nodes).
+- `probe_biome_landmark` B1 (caught by CI g2): counted ">= 8 named mesh parts"
+  and "every part is named"; re-authored to dress WEIGHT (merged_from, >= 8),
+  root name BiomeLandmark_<kind>, at least one fold output with weight > 1,
+  and only fold outputs named (loose leaves auto-named).
+
+**3. Receipts.**
+- Headless bill (test_perf_receipt, base = clean worktree at 98d6297e vs
+  T089, same machine): nodes 6,439 -> 6,170 (-269); meshes 1,944 -> 1,662
+  (-282, -14.5%); multimeshes 187 -> 187; instances 39,336 -> 39,337;
+  materials 516 -> 516. -282 draws = 269 fewer nodes + 13 stripped roots
+  kept as empty group roots. Per lever: landmarks 195 -> 30 (-165); pans
+  pillars (-21); moon gates + sink shrine (-42); AtticFrame + PierLamp (-9);
+  bout-stone layer split (-12); culled detail props 28 -> 6 (-22); 13
+  stripped roots (-13).
+- Web pack (`--export-pack "Web"`, headless): base worktree 39,827,632 B ->
+  T089 34,094,500 B (-5,733,132, -14.4%). Developer checkout with local
+  captures: 45,839,368 -> 34,094,036.
+- Browser boot check (Freebuff cloud preview, T089 pack on port 3003 with
+  checkout web/ shell + live game.wasm 38,820,072 B, COOP/COEP): tab booted
+  crossOriginIsolated true to MainMenu; journey Start playing -> Continue
+  offline -> Create New -> Choose Human -> Play Warrior -> Enter World ->
+  GlobeWorld, in_world true, hero at spawn (0.0, -0.9997, -0.2532). perf()
+  twice, LIVE clock (not noon-pinned, NOT comparable with T088's pinned 1,071
+  pair): draw_calls 917, primitives 6,125,513, nodes 7,088 / 7,092, objects
+  31,447 / 31,630, video_mem_mb 84.92, fps 1 (software GL, not a claim).
+  Screenshot `labs/reports/T089-SYN-X60TF-web-spawn.png` viewed: night frame,
+  HUD, minimap, "Haven" card, hero at spawn, moon gate slab behind.
+
+**Gates.** 13-test set (test_dress_merge, test_village_look_round10,
+test_village_look, test_capitol_pans_look, test_pans_atoll_round12,
+test_harbor_vessel_round10, test_sundered_ferry_barque,
+test_prop_ground_agreement, test_skin_merge, test_export_texture_quality,
+test_prop_batch, test_biome_sites, test_perf_receipt) 13 passed, 0 failed;
+smoke set 25/25 incl. lint charset / indentation / general / syntax autoload.
+
+**What is still left.** 652 real-handle named leaves; StarterVillage 36 +
+WatchGear 28 need their look gates re-authored to count weight; BlessedMark
+motes animated; water corridors unique material; marker GLB Body; 10
+multi-surface all named with 0 joinable; 220 auto leaves in groups of 2 and
+62 culled singles stay by rule; wasm trim needs export templates / a custom
+build (wire already br 9.81 MB).
+
+Report: [`labs/reports/T089-SYN-X60TF_NAMED_LEAVES_RULE_EXTENSIONS_PCK_TRIM.md`](./reports/T089-SYN-X60TF_NAMED_LEAVES_RULE_EXTENSIONS_PCK_TRIM.md).

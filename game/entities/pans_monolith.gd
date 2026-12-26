@@ -390,18 +390,18 @@ static func _atoll_dress(pans: Node3D) -> void:
 		var pillar := _dress_node(col, "BrokenPillar%02d" % k)
 		pillar.position = Vector3(cos(ang) * pillar_r, 0.0, sin(ang) * pillar_r)
 		pillar.rotation.y = -ang + 0.15 * float(k % 3)
-		var base := _box(pillar, Vector3(0, 0.05, 0), Vector3(1.16, 0.4, 1.16), _SANDCUT)
-		base.name = "PillarBase"
-		_box(pillar, Vector3(0, 0.28, 0), Vector3(0.98, 0.1, 0.98), _SAND).name = "PillarStep"
+		# Decorative pieces stay auto-named (no reader); handles keep names:
+		# PillarCapital, PillarBreach, BrokenPillarN.
+		_box(pillar, Vector3(0, 0.05, 0), Vector3(1.16, 0.4, 1.16), _SANDCUT)
+		_box(pillar, Vector3(0, 0.28, 0), Vector3(0.98, 0.1, 0.98), _SAND)
 		var full_drums: int = int(floor((h - 0.33) / 0.86))
 		var y: float = 0.33
 		for di in range(full_drums):
-			var drum := _cyl(pillar, Vector3(0, y + 0.43, 0), 0.42 - 0.015 * float(di % 2), 0.86, _SAND)
-			drum.name = "PillarDrum%d" % di
+			_cyl(pillar, Vector3(0, y + 0.43, 0), 0.42 - 0.015 * float(di % 2), 0.86, _SAND)
 			y += 0.86
 		if h >= 4.5:
 			_box(pillar, Vector3(0, y + 0.12, 0), Vector3(1.12, 0.24, 1.12), _SANDCUT).name = "PillarCapital"
-			_box(pillar, Vector3(0, y + 0.3, 0), Vector3(1.3, 0.12, 1.3), _SAND).name = "PillarAbacus"
+			_box(pillar, Vector3(0, y + 0.3, 0), Vector3(1.3, 0.12, 1.3), _SAND)
 		else:
 			var rem: float = maxf(h - y - 0.05, 0.16)
 			var breach := _box(pillar, Vector3(0.08, y + rem * 0.5, -0.05), Vector3(0.66, rem, 0.72), _SANDCUT)
@@ -421,7 +421,7 @@ static func _atoll_dress(pans: Node3D) -> void:
 		Vector3(0.62, 0.42, 2.72), _SANDCUT)
 	lint0.name = "LintelFragment0"
 	lint0.rotation = Vector3(0.0, 2.59, 0.0)
-	_box(lint0, Vector3(0, 0.0, 0.0), Vector3(0.68, 0.06, 2.2), _SCORCH).name = "LintelInlay"
+	_box(lint0, Vector3(0, 0.0, 0.0), Vector3(0.68, 0.06, 2.2), _SCORCH)
 	var lint1 := _box(col, Vector3(cos(-0.56) * 8.5, 0.24, sin(-0.56) * 8.5),
 		Vector3(0.58, 0.36, 1.7), _SANDCUT)
 	lint1.name = "LintelFragment1"
@@ -434,13 +434,13 @@ static func _atoll_dress(pans: Node3D) -> void:
 		var stake := _dress_node(stakes, "BoundaryStake%02d" % k)
 		stake.position = Vector3(cos(ang) * 12.8, 0.0, sin(ang) * 12.8)
 		stake.rotation.y = -ang + TAU * 0.25
-		_box(stake, Vector3(0, 1.08, 0), Vector3(0.14, 2.36, 0.14), _TIMBER).name = "StakePost"
-		_box(stake, Vector3(0, 0.02, 0), Vector3(0.42, 0.22, 0.42), _SANDCUT).name = "StakeBase"
-		_box(stake, Vector3(0, 2.28, 0), Vector3(0.22, 0.09, 0.22), _BRONZE).name = "StakeCap"
-		_torus(stake, Vector3(0, 1.72, 0), 0.09, 0.17, _BRONZE).name = "StakeCollar"
+		_box(stake, Vector3(0, 1.08, 0), Vector3(0.14, 2.36, 0.14), _TIMBER)
+		_box(stake, Vector3(0, 0.02, 0), Vector3(0.42, 0.22, 0.42), _SANDCUT)
+		_box(stake, Vector3(0, 2.28, 0), Vector3(0.22, 0.09, 0.22), _BRONZE)
+		_torus(stake, Vector3(0, 1.72, 0), 0.09, 0.17, _BRONZE)
 		var banner := _dress_node(stake, "TatteredBanner")
 		banner.position = Vector3(0.36, 1.98, 0.0)
-		_box(banner, Vector3(0, 0.16, 0), Vector3(0.94, 0.05, 0.05), _TIMBER).name = "BannerRod"
+		_box(banner, Vector3(0, 0.16, 0), Vector3(0.94, 0.05, 0.05), _TIMBER)
 		var strip_len: Array = [0.46, 0.34, 0.28]
 		var strip_y: Array = [0.0, 0.06, 0.09]
 		var strip_x: Array = [0.14, 0.39, 0.61]
@@ -479,11 +479,11 @@ static func _atoll_dress(pans: Node3D) -> void:
 		var plaque := _dress_node(plaques, "GlyphPlaque%02d" % k)
 		plaque.position = Vector3(side * 2.7, 0.0, -6.0 - 1.15 * float(row))
 		plaque.rotation.y = side * -0.16
-		_box(plaque, Vector3(0, 0.04, 0), Vector3(1.08, 0.2, 0.54), _SAND).name = "PlaqueStep"
-		_box(plaque, Vector3(0, 0.48, 0), Vector3(0.9, 0.72, 0.34), _SANDCUT).name = "PlaqueStand"
+		_box(plaque, Vector3(0, 0.04, 0), Vector3(1.08, 0.2, 0.54), _SAND)
+		_box(plaque, Vector3(0, 0.48, 0), Vector3(0.9, 0.72, 0.34), _SANDCUT)
 		_box(plaque, Vector3(0, 1.1, 0.13), Vector3(0.82, 0.64, 0.1), _GILT).name = "PlaqueFrame"
 		_box(plaque, Vector3(0, 1.1, 0.16), Vector3(0.7, 0.52, 0.08), _BRONZE).name = "PlaqueFace"
-		_box(plaque, Vector3(0, 1.44, 0.15), Vector3(0.94, 0.08, 0.22), _SAND).name = "PlaqueCap"
+		_box(plaque, Vector3(0, 1.44, 0.15), Vector3(0.94, 0.08, 0.22), _SAND)
 		for b in range(4):
 			var bar := _box(plaque, Vector3(float(bar_x[b]), 1.25 - 0.09 * float(b), 0.205),
 				Vector3(float(bar_w[b]), 0.055, 0.03), _GLOW)
@@ -495,10 +495,10 @@ static func _atoll_dress(pans: Node3D) -> void:
 		var ang: float = PI / 3.0 + float(k) * TAU / float(DRESS_BRAZIERS)
 		var braz := _dress_node(braziers, "BrazierPoint%d" % k)
 		braz.position = Vector3(cos(ang) * 7.8, 0.0, sin(ang) * 7.8)
-		_cyl(braz, Vector3(0, 0.06, 0), 0.44, 0.34, _SANDCUT).name = "BrazierBase"
-		_cyl(braz, Vector3(0, 0.62, 0), 0.2, 0.86, _SANDCUT).name = "BrazierColumn"
+		_cyl(braz, Vector3(0, 0.06, 0), 0.44, 0.34, _SANDCUT)
+		_cyl(braz, Vector3(0, 0.62, 0), 0.2, 0.86, _SANDCUT)
 		_cyl(braz, Vector3(0, 1.14, 0), 0.46, 0.24, _BRONZE).name = "BrazierBowl"
-		_torus(braz, Vector3(0, 1.27, 0), 0.42, 0.54, _GILT).name = "BrazierRim"
+		_torus(braz, Vector3(0, 1.27, 0), 0.42, 0.54, _GILT)
 		_sphere(braz, Vector3(0, 1.27, 0), 0.2, _GLOW).name = "BrazierEmber"
 		for p in range(3):
 			var pa: float = TAU * float(p) / 3.0 + float(k) * 0.4

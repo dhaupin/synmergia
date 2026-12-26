@@ -60,9 +60,15 @@ static func draw_bill(scene_root: Node) -> Dictionary:
 				_collect_surface_materials(materials, mm.mesh)
 			_collect_material(materials, (n as MultiMeshInstance3D).material_override)
 		elif n is MeshInstance3D:
+			# A MeshInstance3D with NO mesh draws nothing (a visual group root
+			# whose own mesh was folded into a sibling batch keeps its children
+			# and counts as a node, never as a draw).
+			var mi := n as MeshInstance3D
+			if mi.mesh == null:
+				continue
 			meshes += 1
-			_collect_material(materials, (n as MeshInstance3D).material_override)
-			_collect_surface_materials(materials, (n as MeshInstance3D).mesh)
+			_collect_material(materials, mi.material_override)
+			_collect_surface_materials(materials, mi.mesh)
 	return {
 		"nodes": nodes,
 		"meshes": meshes,

@@ -322,6 +322,10 @@ static func _moongate(pname: String, pos: Vector3, dir: Vector3) -> Node3D:
 	# rune pylons flanking the slab (visual only; the gate law owns the
 	# slab, glow and blocking body).
 	_gate_approach(gate)
+	# THE DRESS MERGE: the 16 approach blocks fold per material (dark, stone,
+	# rune) into 3 draws before the gate enters the tree; the gate's own slab
+	# and glow are built later in _ready and never touched.
+	DressMerge.merge_under(gate)
 	return gate
 
 
@@ -454,6 +458,7 @@ static func _concord_shrine(pname: String, pos: Vector3, dir: Vector3) -> Node3D
 	band.mesh = band_mesh
 	band.material_override = band_mat
 	band.position = Vector3(0, 4.9, 0)
+	band.name = "SigilBand"  # torus handle (test_village_look_round10 R6)
 	shrine.add_child(band)
 	# Round 10: a stepped outer dais, four standing-stone ribs with cyan
 	# rune strips, and a bronze collar beneath the sigil band.
@@ -499,6 +504,7 @@ static func _concord_shrine(pname: String, pos: Vector3, dir: Vector3) -> Node3D
 	collar.mesh = cm
 	collar.material_override = stone
 	collar.position = Vector3(0, 4.42, 0)
+	collar.name = "PillarCollar"  # torus handle (test_village_look_round10 R6)
 	shrine.add_child(collar)
 	for k in range(6):
 		var fa: float = TAU * float(k) / 6.0
@@ -528,6 +534,10 @@ static func _concord_shrine(pname: String, pos: Vector3, dir: Vector3) -> Node3D
 	halo.omni_range = 9.0
 	halo.position = Vector3(0, 4.6, 0)
 	shrine.add_child(halo)
+	# THE DRESS MERGE: the 14 stone blocks and 4 rune plates fold per material
+	# (band and collar stay named torus handles) before the deferred add and
+	# the collider's AABB read.
+	DressMerge.merge_under(shrine)
 	# THE IN-TREE COLLIDER LAW (the capitol quarters' law): attach the
 	# solid body one frame later, when the prop belt is inside the
 	# tree and PropCollider's AABB read can resolve transforms. The

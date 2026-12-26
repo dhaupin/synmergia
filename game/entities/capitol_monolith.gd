@@ -396,8 +396,7 @@ static func _quarter(capitol: Node3D, anchor: Vector3, dir: Vector3,
 		for sx in [-1.0, 1.0]:
 			var bb := _box(b, Vector3(sx * 1.55, 4.31, sz * 2.84), Vector3(3.3, 0.15, 0.1), _TIMBER)
 			bb.rotation.z = -sx * 0.312
-		var attic_frame := _box(b, Vector3(0, 3.95, sz * 2.81), Vector3(0.72, 0.72, 0.08), _TIMBER)
-		attic_frame.name = "AtticFrame"
+		_box(b, Vector3(0, 3.95, sz * 2.81), Vector3(0.72, 0.72, 0.08), _TIMBER)
 		_box(b, Vector3(0, 3.95, sz * 2.83), Vector3(0.54, 0.54, 0.08), _WINDOW)
 	_box(b, Vector3(0, 5.35, 0), Vector3(0.24, 0.16, 5.7), _TIMBER)
 	for z in [-1.6, 0.0, 1.6]:
@@ -612,15 +611,14 @@ static func _pier_head(capitol: Node3D, anchor: Vector3, dir: Vector3) -> void:
 	_torus(head, Vector3(0.75, 0.32, 0.75), 0.16, 0.34, _ROPE)
 	_torus(head, Vector3(0.78, 0.37, 0.78), 0.15, 0.3, _ROPE)
 	# Warm dock lamp on the seaward post: caged amber globe.
-	var lamp_post := _box(head, Vector3(0, 2.12, 2.0), Vector3(0.1, 0.14, 0.1), _IRON)
-	lamp_post.name = "PierLampBracket"
+	_box(head, Vector3(0, 2.12, 2.0), Vector3(0.1, 0.14, 0.1), _IRON)
 	_box(head, Vector3(0, 2.28, 2.0), Vector3(0.24, 0.24, 0.24), _LAMP)
 	_box(head, Vector3(0, 2.44, 2.0), Vector3(0.32, 0.05, 0.32), _IRON)
 	for sx in [-1.0, 1.0]:
 		_box(head, Vector3(sx * 0.1, 2.28, 2.0), Vector3(0.025, 0.24, 0.025), _IRON)
 		_box(head, Vector3(0, 2.28, 2.0 + sx * 0.1), Vector3(0.025, 0.24, 0.025), _IRON)
-	# THE DRESS MERGE: fold the landing's unnamed deck dress per material before
-	# the deferred add (a NAMED handle -- PierLampBracket -- stays unfolded).
+	# THE DRESS MERGE: fold the landing's deck dress per material before the
+	# deferred add (no piece on the landing is a reference handle).
 	DressMerge.merge_under(head)
 	# THE IN-TREE COLLIDER LAW (the quarters' same law): attach after
 	# the deferred add lands, never while the capitol root is detached.
