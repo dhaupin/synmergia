@@ -13188,3 +13188,92 @@ multi-surface all named with 0 joinable; 220 auto leaves in groups of 2 and
 build (wire already br 9.81 MB).
 
 Report: [`labs/reports/T089-SYN-X60TF_NAMED_LEAVES_RULE_EXTENSIONS_PCK_TRIM.md`](./reports/T089-SYN-X60TF_NAMED_LEAVES_RULE_EXTENSIONS_PCK_TRIM.md).
+
+## 2026-12-26 -- T090-SYN-J9Z5E (R4, cont.) -- StarterVillage + WatchGear fold, MIN_GROUP 2, the gap census
+
+Task key: T090-SYN-J9Z5E
+
+Continues T089-SYN-X60TF (above). Takes the two named owners T089 left, then
+the gap census of what is still unfolded.
+
+**1. Census (boot globe).** StarterVillage: 36 handle names over 104 mesh nodes
+(IronRing 5, ValanceDrop 9, RopeCoil 21, Sheave 1); weights hall 149 / forge
+79 / signpost 20 / store 124 / harbor 354 = 726. WatchGear: 4 guards on the
+watch, 112 named mesh nodes (27-part spear / 29-part halberd plans), 19
+distinct materials per gear (keyed colour+finish).
+
+**2. Change.**
+- `entities/starter_village.gd`: `_wheel`, `_rope_coil`, `_iron_ring` and the
+  store valance drops no longer name leaves; fold comment updated. Structures
+  104 -> 68 nodes at MIN_GROUP 3 -> 63 at MIN_GROUP 2; weight unchanged 726;
+  per-colour weight unchanged (iron 10/20/11/54, canvas 10, stripe 11, rope
+  41).
+- `entities/guard.gd`: `build_watch_gear` drops node names (plan names stay
+  plan labels), adds `WATCH_FINISH` (one finish per fixed colour: iron
+  0.40/0.52, steel 0.68/0.34, brass 0.70/0.34, leather 0/0.90, leather_dark
+  0/0.88, wood 0/0.80, lamp 0/0.40; palette stripe/trim/cloth/cloth_dark take
+  their first part's finish), keys materials by colour+emission and folds with
+  `DressMerge.merge_under(root)`. Per gear: 27/29 parts -> 12 nodes (11 at
+  MIN_GROUP 2), weight exact, materials 19 -> 11. Four guards: 112 -> 44 nodes,
+  76 -> 44 materials.
+- `tests/test_town_watch_round12.gd`: helpers `_weight`, `_names_sig`,
+  `_colour_weight`, `_plan_colour_weight`, `_plan_has`; `_vertex_total`
+  counts ArrayMesh surfaces. W3a weight 27 == plan across 12 nodes; W3d 11
+  resources for 27 parts (8..12); W3e fold names + 854 verts; W4b weight 27
+  across 12 nodes; W4d built colour-weight map == plan part-for-part; W4g,
+  W5a, W6 weight-based.
+- `tests/test_village_look_round10.gd`: R1 iron 10, R2 iron 20, R4 canvas 10 +
+  stripe 11 and iron 11, R5 rope 41 + iron 54 (weight per colour replaces
+  TorusMesh / PrismMesh node counts; R6 prop tori keep their named handles).
+- `tests/test_village_look.gd` 4c: harbor rope weight 41 + iron weight 54
+  instead of counting tori.
+- `core/world/dress_merge.gd`: MIN_GROUP 3 -> 2 (a pair of same-material
+  leaves is two draws for the same geometry; only a lone leaf stays).
+  `tests/test_dress_merge.gd`: F lone leaf; new F2 pair folds (merged_from 2);
+  J2 one culled leaf at 120 m and one at 60 m; K kids use distinct materials.
+
+**3. Receipts.**
+- Headless bill (`test_perf_receipt`, back-to-back, base = clean worktree at
+  6c24596d vs T090): base nodes 6,167 meshes 1,662 multimeshes 185 instances
+  39,312 materials 516; T090 nodes 5,986 meshes 1,475 multimeshes 185
+  instances 39,320 materials 482. Deltas: nodes -181, meshes -187 (-11.2%),
+  materials -34 (-6.6%), multimeshes 0, instances +8 (stream noise).
+  Attribution exact: meshes -41 village (36 handles + 5 pairs) -68 gear (64
+  folded + 4 pairs) -78 other MIN_GROUP 2 pairs = -187; nodes -41 -68 -72
+  (87 folds, 6 stripped roots stay nodes) = -181; materials -32 gear -2 noise.
+- Second-pass probe on a booted pre-MIN tree (threshold 2): 87 groups, 174
+  leaves -> 87 draws, stripped 6, refused 0; meshes 1,556 -> 1,469, nodes
+  5,979 -> 5,898 (-81), materials 476 -> 476.
+- Boot 1-frame category probe: Village 104 -> 63, WatchGear 112 -> 44,
+  GlobePlayer 31 -> 31, WorldRoot 1,410 -> 1,334 (stream noise), materials
+  512 -> 482. Named MeshInstance3D nodes on boot: 1,004 -> 855.
+- Bill drift note: same tree varies between runs (meshes 1,662..1,666,
+  multimeshes 185..206, materials 512..516, instances 39,312..39,476) with
+  async prop streaming / sky clock; take A/B pairs back-to-back.
+
+**4. Gap census / next lever (T091 candidate).** 855 named mesh nodes remain:
+Skeleton3D GLB model parts ~192 (not dress); houses 145 (Quoin 64,
+ShingleCourse 40, EaveBracket 32, FlowerBox 8, HallCupola 1); PansMonolith 80
+(CrownFrieze 20, EdgeBand 12, HaloFin 8, SunRay 32, Waystone 4, CapstoneDisc 2,
+OfferingBowl 2); CapitolMonolith 46 (EdgeBand 16, SunRayFin 8, PierPlank 6,
+LampStandard 4, ReliefTablet 4, CrownMedallion 2, HangingBanner 2, ShaftWreath
+2, BodyMesh 2); SaltCrystal Shard 60; ReedClump Reed 60; TatteredBanner
+Streamer 24; GlyphPlaque GlyphBar 32 + face/frame 16; ferry ReefBand 6 +
+SailPatch 6. All are pinned by name in test_capitol_pans_look,
+test_pans_atoll_round12, test_harbor_vessel_round10 (pier planks also
+probe_starter_village). Re-authoring those gates to weight and dropping the
+names is ~-380 draws. Singles/animated/probe handles stay (SkySigns 12, sky
+discs 3, WaterCorridor 12 unique materials, WaterFalls 6 multi-surface,
+WaterShell 1, BlessedMark 9 animated, markers 6, dummy 1, BodyMesh
+placeholders, BiomeLandmarkDress 9). wasm trim still blocked (no templates).
+
+**Gates.** 16-test set (test_dress_merge, test_village_look_round10,
+test_village_look, test_capitol_pans_look, test_pans_atoll_round12,
+test_harbor_vessel_round10, test_sundered_ferry_barque,
+test_prop_ground_agreement, test_skin_merge, test_export_texture_quality,
+test_prop_batch, test_biome_sites, test_perf_receipt,
+test_town_watch_round12, test_village_frames, test_bench_boot_law): 16
+passed, 0 failed; smoke set 25/25; probe_starter_village ALL PASS;
+probe_biome_landmark 89/0.
+
+Report: [`labs/reports/T090-SYN-J9Z5E_STARTER_VILLAGE_WATCH_GEAR_FOLD_MIN_GROUP_2.md`](./reports/T090-SYN-J9Z5E_STARTER_VILLAGE_WATCH_GEAR_FOLD_MIN_GROUP_2.md).

@@ -10,14 +10,21 @@
 ## forge, signpost, store, harbor); the count legs below red on that tree.
 ##
 ##   R1  hall: shingle courses, quoins, gable braces + rear attic window,
-##       iron door ring (a torus), two wall lanterns, chimney dress;
-##   R2  forge: shingle courses, knee braces, three hanging tool rings, coal,
-##       quench trough water, bronze crest;
+##       iron door ring + straps (iron dress weight), two wall lanterns,
+##       chimney dress;
+##   R2  forge: shingle courses, knee braces, three hanging tool rings on the
+##       iron dress weight, coal, quench trough water, bronze crest;
 ##   R3  signpost: bronze arrowheads/plaques and a hanging lantern;
-##   R4  store: shingle courses, nine scalloped valance drops, hanging-wares
-##       rack, sacks, iron door ring, bronze sign emblem;
+##   R4  store: shingle courses, nine scalloped valance drops (canvas dress
+##       weight), hanging-wares rack, sacks, iron door ring + ironwork, bronze
+##       sign emblem;
 ##   R5  harbor: shingle courses, drying rack, sacks and rope-wrapped
-##       bollards (tori), pennant (harbor mesh count only ever climbs);
+##       bollards, coils and davit sheave (rope + iron dress weight), pennant
+##       (harbor mesh weight only ever climbs);
+##
+## The rings, rope coils, davit sheave and awning valance drops carry no names,
+## so the dress fold packs them into their material's draw: the shape legs
+## below count WEIGHT per colour (merged_from), not raw node count or tori.
 ##   R6  props: Moon Gate approach, bout-stone arches with rune plates and a
 ##       stele, ankh pedestal footing, and the sink shrine's ribs/flutes;
 ##   R7  law unchanged: the four built rows and the nine prop seats still
@@ -38,6 +45,10 @@ const C_BRONZE := Color(0.64, 0.47, 0.20)
 const C_SACK := Color(0.66, 0.58, 0.42)
 const C_COAL := Color(0.17, 0.16, 0.16)
 const C_TROUGH := Color(0.26, 0.40, 0.46)
+const C_IRON := Color(0.30, 0.31, 0.34)
+const C_ROPE := Color(0.58, 0.50, 0.35)
+const C_CANVAS := Color(0.82, 0.80, 0.74)
+const C_CANVAS_STRIPE := Color(0.62, 0.30, 0.22)
 
 var _pass: int = 0
 var _fail: int = 0
@@ -140,8 +151,8 @@ func _run() -> void:
 		"R1 the hall carries its architectural dress (%d dress weight, old 58)" % h_w)
 	_check(_count_color(h_meshes, C_ROOF_TRIM) >= 11,
 		"R1 the hall roof has shingle courses + ridge tiles (%d)" % _count_color(h_meshes, C_ROOF_TRIM))
-	_check(_count_color(h_meshes, C_BRONZE) >= 1 and _count_tori(h_meshes) >= 1,
-		"R1 the hall carries its bronze emblem and iron door ring")
+	_check(_count_color(h_meshes, C_BRONZE) >= 1 and _count_color(h_meshes, C_IRON) >= 10,
+		"R1 the hall carries its bronze emblem and iron dress incl. the door ring (%d iron weight)" % _count_color(h_meshes, C_IRON))
 	_check(_count_emissive(h_meshes) >= 8,
 		"R1 the hall windows + two lanterns glow (%d emissive meshes)" % _count_emissive(h_meshes))
 
@@ -152,8 +163,8 @@ func _run() -> void:
 		"R2 the forge carries its architectural dress (%d dress weight, old 39)" % f_w)
 	_check(_count_color(f_meshes, C_ROOF_TRIM) >= 7,
 		"R2 the forge roof has shingle courses + ridge tiles (%d)" % _count_color(f_meshes, C_ROOF_TRIM))
-	_check(_count_tori(f_meshes) >= 3,
-		"R2 three iron rings hang on the side tool rail (%d tori)" % _count_tori(f_meshes))
+	_check(_count_color(f_meshes, C_IRON) >= 20,
+		"R2 three iron rings hang on the side tool rail and ride the iron dress (%d iron weight)" % _count_color(f_meshes, C_IRON))
 	_check(_count_color(f_meshes, C_COAL) >= 4 and _count_color(f_meshes, C_TROUGH) >= 1,
 		"R2 coal heap (%d) and the quench trough water sheet (%d)"
 			% [_count_color(f_meshes, C_COAL), _count_color(f_meshes, C_TROUGH)])
@@ -170,19 +181,18 @@ func _run() -> void:
 
 	# R4: the general store.
 	var st_meshes: Array = _meshes(store)
-	var valance: int = 0
-	for mi in st_meshes:
-		if mi.mesh is PrismMesh and absf(float(mi.rotation.z) - PI) < 0.01:
-			valance += 1
 	_check(store != null and _weight(st_meshes) >= 115,
 		"R4 the store carries its architectural dress (%d dress weight, old 58)" % _weight(st_meshes))
-	_check(valance >= 9, "R4 nine scalloped valance drops hang under the awning (%d)" % valance)
+	_check(_count_color(st_meshes, C_CANVAS) >= 10 and _count_color(st_meshes, C_CANVAS_STRIPE) >= 11,
+		"R4 nine scalloped valance drops hang under the awning and ride the canvas dress (%d canvas, %d stripe weight)"
+			% [_count_color(st_meshes, C_CANVAS), _count_color(st_meshes, C_CANVAS_STRIPE)])
 	_check(_count_color(st_meshes, C_ROOF_TRIM) >= 7,
 		"R4 the store roof has shingle courses + ridge crest (%d)" % _count_color(st_meshes, C_ROOF_TRIM))
 	_check(_count_color(st_meshes, C_SACK) >= 2 and _count_color(st_meshes, C_BRONZE) >= 2,
 		"R4 store sacks (%d) and bronze sign dress (%d)"
 			% [_count_color(st_meshes, C_SACK), _count_color(st_meshes, C_BRONZE)])
-	_check(_count_tori(st_meshes) >= 1, "R4 the store door carries its ring pull")
+	_check(_count_color(st_meshes, C_IRON) >= 11,
+		"R4 the store door carries its ring pull and ironwork (%d iron weight)" % _count_color(st_meshes, C_IRON))
 
 	# R5: the harbor dock.
 	var hb_meshes: Array = _meshes(harbor)
@@ -192,8 +202,9 @@ func _run() -> void:
 		"R5 the goods-shed roof has shingle courses + ridge crest (%d)" % _count_color(hb_meshes, C_ROOF_TRIM))
 	_check(_count_color(hb_meshes, C_SACK) >= 6,
 		"R5 sacks stacked on the wharf and the pier head (%d)" % _count_color(hb_meshes, C_SACK))
-	_check(_count_tori(hb_meshes) >= 22,
-		"R5 rope wraps around the bollards join the coils + sheave (%d tori)" % _count_tori(hb_meshes))
+	_check(_count_color(hb_meshes, C_ROPE) >= 41 and _count_color(hb_meshes, C_IRON) >= 54,
+		"R5 rope wraps around the bollards join the coils and davit sheave (%d rope weight, %d iron weight)"
+			% [_count_color(hb_meshes, C_ROPE), _count_color(hb_meshes, C_IRON)])
 
 	# R7: no near-black material in the new dress.
 	var dark: Array = []

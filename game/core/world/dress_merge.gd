@@ -28,9 +28,12 @@
 ##     SAME cull range, and a mixed-layer group splits into one merged draw per
 ##     state instead of refusing the whole group or losing a member's state.
 ##     The merged node copies the host's state.
+##
+## The fold threshold is 2: a PAIR of same-material leaves is two draws for the
+## same geometry, so it folds into one; only a lone leaf (a group of 1) stays.
 extends RefCounted
 
-const MIN_GROUP: int = 3
+const MIN_GROUP: int = 2
 
 
 ## Fold every auto-named static leaf under `root` into one mesh per

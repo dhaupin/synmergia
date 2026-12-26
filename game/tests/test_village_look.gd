@@ -202,19 +202,27 @@ func _run() -> void:
 	var harbor: Node3D = village.get_node_or_null("HarborDock") as Node3D
 	# DRESS WEIGHT, not node count: the dress fold (core/world/dress_merge.gd)
 	# appends every unnamed leaf that shares a material into ONE mesh carrying
-	# `merged_from`; the named rope coils and sheave stay TorusMesh handles below.
+	# `merged_from`; the rope coils, bollard wraps, rails and the davit sheave
+	# carry no names, so they fold too and are counted by their weight here.
 	var harbor_meshes: int = 0
+	var rope_w: int = 0
+	var iron_w: int = 0
 	if harbor != null:
 		for mi in harbor.find_children("*", "MeshInstance3D", true, false):
-			harbor_meshes += int(mi.get_meta("merged_from", 0)) if mi.has_meta("merged_from") else 1
+			var hmi: MeshInstance3D = mi as MeshInstance3D
+			var w: int = int(hmi.get_meta("merged_from", 0)) if hmi.has_meta("merged_from") else 1
+			harbor_meshes += w
+			var hm = hmi.material_override
+			if hm is StandardMaterial3D:
+				var hc: Color = (hm as StandardMaterial3D).albedo_color
+				if hc.is_equal_approx(Color(0.58, 0.50, 0.35)):
+					rope_w += w
+				elif hc.is_equal_approx(Color(0.30, 0.31, 0.34)):
+					iron_w += w
 	_check(harbor != null and harbor_meshes >= 270,
 		"the harbor carries its pier dress (rail posts, ropes, coils, davit: %d dress weight)" % harbor_meshes)
-	var coils: int = 0
-	if harbor != null:
-		for mi in harbor.find_children("*", "MeshInstance3D", true, false):
-			if (mi as MeshInstance3D).mesh is TorusMesh:
-				coils += 1
-	_check(coils >= 4, "the pier carries coiled rope rings and the davit sheave (%d tori)" % coils)
+	_check(rope_w >= 41 and iron_w >= 54,
+		"the pier carries coiled rope rings, bollard wraps and the davit sheave (%d rope weight, %d iron weight)" % [rope_w, iron_w])
 
 	# 5 REFUSAL
 	schema.uninstall()
