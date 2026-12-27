@@ -42,11 +42,22 @@
   materials 482; default nodes 5,398 / meshes 909 / multimeshes 171 /
   instances 39,204 / materials 362. Delta: meshes -167 (-15.5%, = 192 - 25),
   nodes -167, materials -120 (= 145 - 25).
+- Rendered frames (real client, Vulkan llvmpipe under Xvfb, 800x450,
+  `SYN_SKY_PHASE=0.25`, agent door), `SYN_SKIN_PALETTE=1` vs `0`:
+  `labs/reports/T094-SYN-DQ841-{hero,elder,wolf}-{on,off,ab}.png`. Hero tunic
+  box (386,267)-(413,320) in both frames (1,218 px), mean `#6387ae` ON vs
+  `#6387af` OFF (body box mean abs diff 2.2/255); elder robe low `#97c49e` vs
+  `#99c6a0`, upper `#759e77` vs `#77a079`, hat `#7d9775` vs `#7e9876`, staff
+  `#4f674b` vs `#50674b` (<= 2.2/255); wolf body `#a6a6af` vs `#aaaab3`,
+  ridge `#7d7d7d` both, amber eye `#b29627`/`#b29728` vs `#d7bb41` (frames
+  from different angles/light). HUD name, horde banner and HP differ between
+  boots; colours match.
 - Related tests: `test_perf_receipt`, `test_dress_merge`,
   `test_enemy_body_mount`, `test_hero_body_mount`, `test_model_orientation`,
   `test_body_presentations`, `test_gear_visible_law`, `test_hero_framing`,
   `test_town_watch_round12`, `test_model_stream`, `test_npc_anim_roots`,
   `test_body_seat_law`, `test_pans_atoll_round12`, `test_harbor_vessel_round10`,
   `test_capitol_pans_look` all PASS.
-- Not verified: no rendered frame (headless only); palette parity is numeric
-  within one 8-bit step.
+- Not verified: a GPU/high-resolution frame or a browser frame (frames are
+  the native client at 800x450 under llvmpipe); headless palette parity is
+  numeric within one 8-bit step.

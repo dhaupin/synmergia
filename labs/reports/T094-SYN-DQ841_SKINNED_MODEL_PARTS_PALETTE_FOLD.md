@@ -153,19 +153,66 @@ census boot on the unchanged tree read 1,075 meshes / 480 materials.
   TickService's decay pass stops raising a script error every tick. Both:
   5/5 repeated parallel runs green, zero `is_expired` errors.
 
-## 5. Caveats / not verified
+## 5. Rendered frames (palette ON vs per-material OFF, 800x450)
 
-- **No rendered frame was viewed** (headless only; Xvfb is not installed in
-  this VM). Palette parity is numeric: each folded material's albedo,
-  roughness, metallic and emission are reproduced within one 8-bit step
-  (`Image.set_pixel` on RGBA8 truncates, error < 1/255). A rendered A/B frame
-  on a GPU or the browser is still open.
+Setup: Godot 4.7.2, Vulkan llvmpipe (lavapipe) under Xvfb, the real client
+(`godot --path game --rendering-driver vulkan --resolution 800x450`) with the
+agent door on port 3789, `SYN_AGENT=1 SYN_SKY_PHASE=0.25`. Two boots of the
+same tree: `SYN_SKIN_PALETTE=1` (palette fold ON) and `SYN_SKIN_PALETTE=0`
+(per-material fold). Both driven through the same door recipe: `Start playing`
+-> `Continue offline` -> `Create New` -> `Choose Human` -> `Play Warrior` ->
+`Enter World`; `POST /see` at the spawn seat right after `world_ready`;
+`go_to {"npc":"npc_village_elder","stand":3.0}` then
+`look {"yaw":520,"pitch":-70}` for the elder; `go_to {"at": <3 m from the
+wolf-2 seat>}` then `go_to {"handle":"world:entity_38","stand":3.2}` (the
+wolf aggros and charges on arrival) for the wolf.
+
+| body (folds to 1 draw) | palette ON (`SYN_SKIN_PALETTE=1`) | per-material OFF (`SYN_SKIN_PALETTE=0`) | 3x crop strip (left ON, right OFF) |
+|---|---|---|---|
+| hero `player_human_male` (6 -> 1) | [hero-on](./T094-SYN-DQ841-hero-on.png), frame 4290 | [hero-off](./T094-SYN-DQ841-hero-off.png), frame 1657 | [hero-ab](./T094-SYN-DQ841-hero-ab.png) |
+| NPC `npc_village_elder` (8 -> 1) | [elder-on](./T094-SYN-DQ841-elder-on.png), frame 4388 | [elder-off](./T094-SYN-DQ841-elder-off.png), frame 1660 | [elder-ab](./T094-SYN-DQ841-elder-ab.png) |
+| wildlife `enemy_wolf` (5 -> 1) | [wolf-on](./T094-SYN-DQ841-wolf-on.png), frame 4534 | [wolf-off](./T094-SYN-DQ841-wolf-off.png), frame 1667 | [wolf-ab](./T094-SYN-DQ841-wolf-ab.png) |
+
+What I saw: the palette-folded bodies keep the per-material colours.
+
+- **Hero** (from behind at the spawn seat, same camera in both frames): the
+  blue tunic, grey-white hair, skin, tan shoulder pads and brown boots read
+  the same. The tunic pixels sit in the same box, (386,267)-(413,320), in
+  both frames (1,218 px), mean `#6387ae` ON vs `#6387af` OFF. Hero body box
+  mean abs diff 2.2/255, 96.7% of pixels within 6/255 per channel; top exact
+  colours ON `#6185ad`, `#6387ae`, `#655d55`, `#bbb5ad`; OFF `#655d56`,
+  `#6185ad`, `#6387af`, `#bbb5ad`.
+- **Village Elder** (pale green robe, darker green sleeves, hat, staff, white
+  hair; hero beside it): same crop boxes in both frames, mean colour ON vs
+  OFF: robe low `#97c49e` vs `#99c6a0`, robe upper `#759e77` vs `#77a079`, hat
+  `#7d9775` vs `#7e9876`, staff `#4f674b` vs `#50674b` (all within 2.2/255
+  per channel).
+- **Wolf** (`enemy_wolf`, grey body, darker back ridge, dark muzzle, amber
+  eye): the frames are from different angles and light (ON is a close-up in
+  shade, the camera sits against the charging wolf; OFF is a 3 m side view in
+  sun), so only the colour families are compared: body `#a6a6af` ON vs
+  `#aaaab3` OFF, ridge `#7d7d7d` in both, shaded greys `#798191`-`#868b98`
+  ON, amber eye `#b29627`/`#b29728` ON vs `#d7bb41` OFF. Same reads.
+
+The two frames of a pair are NOT pixel-identical scenes: grass sways, the
+HUD names differ (`Hero 9` vs `Hero 11`: each boot created its own offline
+character; the body model is the same), the ON elder and wolf frames carry
+the `HORDE - Meadowhaven` event banner, and the wolf pair has HP 57 vs 70.
+These are HUD/time differences, not body differences.
+
+## 6. Caveats / not verified
+
+- Rendered frames: section 5 (real client, 800x450, palette ON vs OFF; hero,
+  NPC and wildlife colours match). Still open: a GPU/high-resolution review
+  and a browser frame. Headless palette parity stays numeric: each folded
+  material's albedo, roughness, metallic and emission are reproduced within
+  one 8-bit step (`Image.set_pixel` on RGBA8 truncates, error < 1/255).
 - Emission: all 8 emissive parts have energy 1.0 and the default ADD operator,
   the only case the palette encodes; any other emission setup falls back.
 - The slime's webp textures are untracked generated files; they are not part
   of this change.
 
-## 6. What remains after this
+## 7. What remains after this
 
 The palette stage removes the last fold headroom inside skinned bodies on the
 boot roster (25 draws for 25 bodies). The 909-mesh bill is now 25 skinned

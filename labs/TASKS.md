@@ -13488,8 +13488,9 @@ model_stream + npc_anim_roots + body_seat_law PASS; pans_atoll_round12 +
 harbor_vessel_round10 + capitol_pans_look PASS. Here `test_model_orientation`
 first failed on `enemy_slime.glb` because the restored import cache lacked the
 extracted `enemy_slime_Palette*.webp` siblings; a fresh `--import` regenerates
-them (untracked) and it passes. Not verified: no rendered frame (headless
-only); palette parity is numeric within one 8-bit step.
+them (untracked) and it passes. Not verified: no rendered frame at that point
+(headless only); palette parity is numeric within one 8-bit step. Rendered
+frames added in 6.
 
 **5. CI triage (first push, run 52028989071).** g1 red on `test_seat_binding`
 ("the seat alone resolved the caster (464 -> 464)") and g3 red on
@@ -13509,7 +13510,25 @@ synchronously before the awaited frame; the stub answers `is_active = true` /
 `is_expired() -> false`. Both tests pass 5/5 repeated runs under `-j 2` with
 the `is_expired` error count at 0.
 
-**6. Next.** Nothing left to fold inside skinned bodies on the boot roster
+**6. Rendered frames (palette ON vs OFF, 800x450, Xvfb + lavapipe).** Real
+client (`godot --path game --rendering-driver vulkan --resolution 800x450`)
+with the agent door, `SYN_AGENT=1 SYN_SKY_PHASE=0.25`, two boots of the same
+tree: `SYN_SKIN_PALETTE=1` and `SYN_SKIN_PALETTE=0`. Same door recipe in both:
+menu journey to `Enter World`, `/see` at spawn, `go_to` Village Elder (stand
+3.0) + `look` 520/-70, `go_to at` 3 m from the wolf-2 seat then `go_to` handle
+`world:entity_38` stand 3.2. Hero pair: tunic box (386,267)-(413,320) in both
+frames (1,218 px), mean `#6387ae` ON vs `#6387af` OFF, body box mean abs diff
+2.2/255 (96.7% pixels within 6/255). Elder pair (same crop boxes): robe low
+`#97c49e` vs `#99c6a0`, robe upper `#759e77` vs `#77a079`, hat `#7d9775` vs
+`#7e9876`, staff `#4f674b` vs `#50674b` (<= 2.2/255). Wolf pair (different
+angles/light: ON close-up in shade, OFF 3 m side view): body `#a6a6af` vs
+`#aaaab3`, ridge `#7d7d7d` both, amber eye `#b29627`/`#b29728` vs `#d7bb41`.
+Colours match. Frames are not pixel-identical scenes: HUD name (Hero 9 vs
+Hero 11, each boot made its own offline character), horde banner on the ON
+elder/wolf frames, HP 57 vs 70 in the wolf pair, swaying grass. Frames live
+beside the report as `labs/reports/T094-SYN-DQ841-{hero,elder,wolf}-{on,off,ab}.png`.
+
+**7. Next.** Nothing left to fold inside skinned bodies on the boot roster
 (25 draws for 25 bodies). The 909-mesh bill is 25 skinned + 884 others (kept
 handles, atoll groups, tiers, pier planks, singles, water, sky). wasm trim
 stays a custom emsdk + Godot build (official 4.7.2 template is already
