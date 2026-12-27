@@ -81,6 +81,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	MarkerBody.apply_lod(self)
 	_pulse_time += delta
 	MarkerMaterial.push_night(_body_mat, MarkerMaterial.sky_phase())
 	var mat := _glow_mat()

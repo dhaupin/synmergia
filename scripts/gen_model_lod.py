@@ -1,0 +1,248 @@
+#!/usr/bin/env python3
+"""gen_model_lod.py -- build a decimated `_lod1.glb` variant of a single-mesh GLB.
+
+The LOD chain law lives in `ModelData` (#196): the record names the variants
+and the distances at which they take over, and the consumer (`MarkerBody` /
+`enemy.gd`) only flips visibility. This script is the offline half: it reads
+one shipped GLB that carries ONE mesh with ONE primitive (POSITION, NORMAL,
+TANGENT, COLOR_0, u16/u32 indices -- the shape `scripts/gen_marker_models_blender.py`
+writes) and writes a vertex-clustered copy next to it.
+
+Vertex clustering: every vertex snaps to a grid cell of `--grid` cells along
+the longest bounding-box axis; a cell keeps one vertex (the mean position,
+mean normal, mean tangent, first colour). Triangles that collapse onto
+repeated cells are dropped. No skin, no animation: the markers are static
+bodies; enemies keep their own LOD path.
+
+Usage:
+  python3 scripts/gen_model_lod.py game/data/models/markers/marker_moon_gate.glb \
+      game/data/models/markers/marker_moon_gate_lod1.glb --grid 48
+"""
+import json
+import struct
+import sys
+
+COMP = {5120: ("b", 1), 5121: ("B", 1), 5122: ("h", 2), 5123: ("H", 2), 5125: ("I", 4), 5126: ("f", 4)}
+NCOMP = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
+INT_TYPE = {1: 5121, 2: 5123, 4: 5125}
+
+
+def load_glb(path):
+    with open(path, "rb") as f:
+        data = f.read()
+    magic, version, length = struct.unpack_from("<4sII", data, 0)
+    if magic != b"glTF":
+        raise ValueError("not a GLB: %s" % path)
+    js = None
+    binc = b""
+    off = 12
+    while off < length:
+        clen, ctype = struct.unpack_from("<II", data, off)
+        off += 8
+        chunk = data[off:off + clen]
+        off += clen
+        if ctype == 0x4E4F534A:
+            js = json.loads(chunk.decode("utf-8"))
+        elif ctype == 0x004E4942:
+            binc = chunk
+    if js is None:
+        raise ValueError("no JSON chunk: %s" % path)
+    return js, binc
+
+
+def read_accessor(js, binc, idx):
+    acc = js["accessors"][idx]
+    bv = js["bufferViews"][acc["bufferView"]]
+    fmt, csize = COMP[acc["componentType"]]
+    nc = NCOMP[acc["type"]]
+    count = acc["count"]
+    base = bv.get("byteOffset", 0) + acc.get("byteOffset", 0)
+    stride = bv.get("byteStride", nc * csize)
+    out = []
+    for i in range(count):
+        row = struct.unpack_from("<" + fmt * nc, binc, base + i * stride)
+        out.append(row if nc > 1 else row[0])
+    return out, acc["type"], acc["componentType"]
+
+
+def pad4(buf):
+    while len(buf) % 4:
+        buf += b"\x00"
+    return buf
+
+
+def write_glb(path, arrays, indices, node_name, generator):
+    """arrays: dict attr -> (values, type, componentType); indices: list[int]."""
+    chunks = []
+    views = []
+    accessors = []
+    offset = 0
+
+    def add_view(raw, target=None):
+        nonlocal offset
+        raw = pad4(raw)
+        view = {"buffer": 0, "byteOffset": offset, "byteLength": len(raw)}
+        if target is not None:
+            view["target"] = target
+        offset += len(raw)
+        chunks.append(raw)
+        views.append(view)
+        return len(views) - 1
+
+    attr_acc = {}
+    for attr in ("POSITION", "NORMAL", "TANGENT", "COLOR_0"):
+        if attr not in arrays:
+            continue
+        vals, atype, ctype = arrays[attr]
+        fmt, csize = COMP[ctype]
+        nc = NCOMP[atype]
+        raw = b"".join(struct.pack("<" + fmt * nc, *v) for v in vals)
+        view = add_view(raw, 34962)
+        acc = {"bufferView": view, "componentType": ctype, "count": len(vals), "type": atype}
+        if attr == "POSITION":
+            xs = [v[0] for v in vals]
+            ys = [v[1] for v in vals]
+            zs = [v[2] for v in vals]
+            acc["min"] = [min(xs), min(ys), min(zs)]
+            acc["max"] = [max(xs), max(ys), max(zs)]
+        accessors.append(acc)
+        attr_acc[attr] = len(accessors) - 1
+    if len(indices) <= 65535:
+        # max index decides the component type
+        pass
+    max_i = max(indices) if indices else 0
+    itype = 5123 if max_i <= 65535 else 5125
+    ifmt, isize = COMP[itype]
+    iview = add_view(b"".join(struct.pack("<" + ifmt, i) for i in indices), 34963)
+    accessors.append({"bufferView": iview, "componentType": itype, "count": len(indices), "type": "SCALAR"})
+    idx_acc = len(accessors) - 1
+    body = b"".join(chunks)
+    js = {
+        "asset": {"generator": generator, "version": "2.0"},
+        "scene": 0,
+        "scenes": [{"nodes": [0]}],
+        "nodes": [{"mesh": 0, "name": node_name}],
+        "meshes": [{"primitives": [{"attributes": attr_acc, "indices": idx_acc, "mode": 4}]}],
+        "accessors": accessors,
+        "bufferViews": views,
+        "buffers": [{"byteLength": len(body)}],
+    }
+    jraw = json.dumps(js, separators=(",", ":")).encode("utf-8")
+    jraw += b" " * ((4 - len(jraw) % 4) % 4)
+    total = 12 + 8 + len(jraw) + 8 + len(body)
+    with open(path, "wb") as f:
+        f.write(struct.pack("<4sII", b"glTF", 2, total))
+        f.write(struct.pack("<II", len(jraw), 0x4E4F534A))
+        f.write(jraw)
+        f.write(struct.pack("<II", len(body), 0x004E4942))
+        f.write(body)
+
+
+def decimate(src, dst, grid):
+    js, binc = load_glb(src)
+    meshes = js.get("meshes", [])
+    if len(meshes) != 1 or len(meshes[0]["primitives"]) != 1:
+        raise SystemExit("%s: expected ONE mesh with ONE primitive (got %d meshes)" % (src, len(meshes)))
+    if js.get("skins"):
+        raise SystemExit("%s: skinned model; this tool is for static single-mesh props" % src)
+    prim = meshes[0]["primitives"][0]
+    attrs = prim["attributes"]
+    pos, _, _ = read_accessor(js, binc, attrs["POSITION"])
+    nrm, _, _ = read_accessor(js, binc, attrs["NORMAL"])
+    tan, _, _ = read_accessor(js, binc, attrs["TANGENT"])
+    col, _, _ = read_accessor(js, binc, attrs["COLOR_0"])
+    ind, _, _ = read_accessor(js, binc, prim["indices"])
+    n_in = len(pos)
+    tris_in = len(ind) // 3
+    xs = [p[0] for p in pos]
+    ys = [p[1] for p in pos]
+    zs = [p[2] for p in pos]
+    bmin = (min(xs), min(ys), min(zs))
+    ext = (max(xs) - bmin[0], max(ys) - bmin[1], max(zs) - bmin[2])
+    extent = max(ext)
+    cell = extent / float(grid)
+    cells = {}
+    remap = [0] * n_in
+    rep = []
+    for i, p in enumerate(pos):
+        key = (int((p[0] - bmin[0]) // cell), int((p[1] - bmin[1]) // cell), int((p[2] - bmin[2]) // cell))
+        slot = cells.get(key)
+        if slot is None:
+            slot = len(rep)
+            cells[key] = slot
+            rep.append({"p": [0.0, 0.0, 0.0], "n": [0.0, 0.0, 0.0], "t": [0.0, 0.0, 0.0], "w": float(tan[i][3]), "c": tuple(col[i]), "k": 0})
+        acc = rep[slot]
+        acc["p"][0] += p[0]
+        acc["p"][1] += p[1]
+        acc["p"][2] += p[2]
+        acc["n"][0] += nrm[i][0]
+        acc["n"][1] += nrm[i][1]
+        acc["n"][2] += nrm[i][2]
+        acc["t"][0] += tan[i][0]
+        acc["t"][1] += tan[i][1]
+        acc["t"][2] += tan[i][2]
+        acc["k"] += 1
+        remap[i] = slot
+    # remap triangles, drop degenerate ones
+    tri_out = []
+    for t in range(tris_in):
+        a = remap[ind[t * 3]]
+        b = remap[ind[t * 3 + 1]]
+        c = remap[ind[t * 3 + 2]]
+        if a == b or b == c or a == c:
+            continue
+        tri_out.append((a, b, c))
+    used = sorted({v for tri in tri_out for v in tri})
+    compact = {old: new for new, old in enumerate(used)}
+    out_pos = []
+    out_nrm = []
+    out_tan = []
+    out_col = []
+    for old in used:
+        acc = rep[old]
+        k = float(acc["k"])
+        out_pos.append((acc["p"][0] / k, acc["p"][1] / k, acc["p"][2] / k))
+        n = (acc["n"][0], acc["n"][1], acc["n"][2])
+        nl = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]) ** 0.5
+        if nl > 1e-9:
+            n = (n[0] / nl, n[1] / nl, n[2] / nl)
+        out_nrm.append(n)
+        tg = (acc["t"][0], acc["t"][1], acc["t"][2])
+        tl = (tg[0] * tg[0] + tg[1] * tg[1] + tg[2] * tg[2]) ** 0.5
+        if tl > 1e-9:
+            tg = (tg[0] / tl, tg[1] / tl, tg[2] / tl)
+        out_tan.append((tg[0], tg[1], tg[2], acc["w"]))
+        out_col.append(acc["c"])
+    indices = [compact[v] for tri in tri_out for v in tri]
+    arrays = {
+        "POSITION": (out_pos, "VEC3", 5126),
+        "NORMAL": (out_nrm, "VEC3", 5126),
+        "TANGENT": (out_tan, "VEC4", 5126),
+        "COLOR_0": (out_col, "VEC4", 5126),
+    }
+    node_name = js["nodes"][0].get("name", "Body") if js.get("nodes") else "Body"
+    write_glb(dst, arrays, indices, node_name, "scripts/gen_model_lod.py (grid %d)" % grid)
+    print("%s -> %s: grid=%d tris %d -> %d (-%.1f%%), verts %d -> %d (-%.1f%%), %d -> %d bytes" % (
+        src.split("/")[-1], dst.split("/")[-1], grid, tris_in, len(tri_out),
+        100.0 * (tris_in - len(tri_out)) / max(tris_in, 1), n_in, len(out_pos),
+        100.0 * (n_in - len(out_pos)) / max(n_in, 1),
+        len(open(src, "rb").read()), len(open(dst, "rb").read())))
+
+
+def main(argv):
+    if len(argv) < 3:
+        raise SystemExit(__doc__)
+    src, dst = argv[1], argv[2]
+    grid = 48
+    args = argv[3:]
+    while args:
+        a = args.pop(0)
+        if a == "--grid":
+            grid = int(args.pop(0))
+        else:
+            raise SystemExit("unknown arg %s" % a)
+    decimate(src, dst, grid)
+
+
+if __name__ == "__main__":
+    main(sys.argv)

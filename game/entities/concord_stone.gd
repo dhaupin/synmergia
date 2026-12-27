@@ -38,6 +38,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	MarkerBody.apply_lod(self)
 	MarkerMaterial.push_night(_body_mat, MarkerMaterial.sky_phase())
 	if _crystal == null:
 		return
