@@ -50,6 +50,15 @@
 ## fixture now accepts a slow slide: the mark, the reach assert and the cast
 ## all happen in one physics frame, so a body that keeps sliding stays in reach.
 ##
+## A third fixture law (T094 CI triage): the shared hit table rolls a MISS for
+## `1 - hit_chance`. The seated guest body carries hit_chance 0.9725 against a
+## level-1 mark (hit_base 0.95 + 0.0225 haste; probed: 113 misses in 4,000
+## rolls), so any one of the three damage casts whiffed in ~1 run of 36
+## (CI g1: "the seat alone resolved the caster (464 -> 464)" -- the verdict was
+## accepted and the hit table rolled a miss). The fixture pins the attacker's
+## hit_rating on the body and on its respawn, so the casts land and a red leg
+## means the seat failed.
+##
 ## The harness is the live globe (the real player body + walk law) plus two
 ## sessions in ONE process on loopback. What this does NOT hold: two machines,
 ## or a world that replaces a body without going through AgentBodyService.
@@ -212,6 +221,7 @@ func _run() -> void:
 	if body == null:
 		_finish()
 		return
+	_pin_hit_rating(body)
 	_assert(str(body.entity_id) == GUEST,
 		"the body carries the id the guest claimed ('%s')" % str(body.entity_id))
 	_assert(_host.seat_body_for_agent(GUEST) == body,
@@ -307,6 +317,7 @@ func _run() -> void:
 	_assert(bool(respawn.get("ok", false)), "the world re-spawns the body")
 	var new_body = _bodies.body_for(HANDLE)
 	_assert(new_body != null and is_instance_valid(new_body), "the respawned body is live")
+	_pin_hit_rating(new_body)
 	_assert(new_body != body, "the respawned body is a NEW node (the old one is gone)")
 	_assert(_host.seat_body_for_agent(GUEST) == new_body,
 		"the respawn re-seated the new body (not the freed one)")
@@ -411,6 +422,16 @@ func _mark_at_feet(body) -> void:
 	if forward.length_squared() < 0.000001:
 		forward = Vector3(0.0, 0.0, -1.0)
 	_wolf.global_position = node.global_position + forward.normalized() * 1.2
+
+## Pin the attacker's hit_rating so the shared hit table cannot roll a MISS
+## (see the third fixture law in the header). CombatMath.get_entity_ratings
+## reads it off the body's own stats dictionary on every roll; the rating is
+## divided by level * hit_rating_level_factor, so 100000 clamps hit_chance to
+## 1.0 whatever the haste bonus is.
+func _pin_hit_rating(body) -> void:
+	if body == null or not ("stats" in body) or not (body.stats is Dictionary):
+		return
+	body.stats["hit_rating"] = 100000.0
 
 func _next_tick() -> int:
 	_tick += 1

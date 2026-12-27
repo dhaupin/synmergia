@@ -13491,7 +13491,25 @@ extracted `enemy_slime_Palette*.webp` siblings; a fresh `--import` regenerates
 them (untracked) and it passes. Not verified: no rendered frame (headless
 only); palette parity is numeric within one 8-bit step.
 
-**5. Next.** Nothing left to fold inside skinned bodies on the boot roster
+**5. CI triage (first push, run 52028989071).** g1 red on `test_seat_binding`
+("the seat alone resolved the caster (464 -> 464)") and g3 red on
+`test_threat_applied` ("threat=49 delta=15" on both tables); g2/g4 and the
+other six checks green. Both are fixture races, not T094: the shared hit table
+rolls a MISS for `1 - hit_chance`, and the seated guest body carries 0.9725
+against a level-1 mark (hit_base 0.95 + 0.0225 haste; probed 113 misses in
+4,000 rolls), so one of its three casts whiffs in ~1 run of 36; and
+`test_threat_applied` read `prey_delta` after `await process_frame` while
+TickService's %-of-max regen on the 100000-HP sturdy boar heals 30-45 HP per
+tick (reproduced locally 4 of 6 runs under `-j 2`: landed 58, read delta 14).
+Its ShieldStub also lacked `is_expired()` / `is_active`, so TickService's
+decay pass raised a script error every tick and aborted for every body.
+Fixes in the two test fixtures only: `_pin_hit_rating` sets hit_rating 100000
+on the guest body and its respawn; leg 6 reads delta and both tables
+synchronously before the awaited frame; the stub answers `is_active = true` /
+`is_expired() -> false`. Both tests pass 5/5 repeated runs under `-j 2` with
+the `is_expired` error count at 0.
+
+**6. Next.** Nothing left to fold inside skinned bodies on the boot roster
 (25 draws for 25 bodies). The 909-mesh bill is 25 skinned + 884 others (kept
 handles, atoll groups, tiers, pier planks, singles, water, sky). wasm trim
 stays a custom emsdk + Godot build (official 4.7.2 template is already

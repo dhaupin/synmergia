@@ -139,6 +139,19 @@ census boot on the unchanged tree read 1,075 meshes / 480 materials.
   `_is_palette_flat` and falls back to the per-material fold.
 - `python3 scripts/task_ids.py check`, `python3 scripts/check_docs_links.py`:
   pass.
+- CI follow-up (run 52028989071): g1 failed `test_seat_binding` and g3 failed
+  `test_threat_applied`; both are pre-existing fixture races unrelated to the
+  fold (T094 touched only `skin_merge.gd`, `test_skin_merge.gd` and docs).
+  `test_seat_binding`: the guest body's hit_chance is 0.9725 against a level-1
+  mark (probed: 113 misses in 4,000 rolls), so each of its three casts has a
+  2.75% whiff chance; the fixture now pins `hit_rating` on the body and its
+  respawn (`_pin_hit_rating`). `test_threat_applied`: leg 6 read the delta after
+  `await process_frame`, and the %-of-max regen on the 100000-HP sturdy boar
+  heals 30-45 HP a tick (reproduced in 4 of 6 local runs under `-j 2`: landed
+  58, read delta 14); it now reads delta and both tables synchronously before
+  the frame, and its `ShieldStub` answers `is_active` / `is_expired()` so
+  TickService's decay pass stops raising a script error every tick. Both:
+  5/5 repeated parallel runs green, zero `is_expired` errors.
 
 ## 5. Caveats / not verified
 

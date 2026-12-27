@@ -19,6 +19,17 @@
   P (`SYN_SKIN_PALETTE=0`: per-material fold, active materials kept), Q/R
   (textured material and rim-differing sibling fall back). 24 passed, 0 failed.
 
+### Fixed
+
+- **CI fixture races found on the T094 push (T094-SYN-DQ841).**
+  `test_seat_binding` pins the guest body's `hit_rating` (hit_chance 0.9725
+  against a level-1 mark left a 2.75% whiff per cast, so a landed leg read
+  `464 -> 464`); `test_threat_applied` reads leg 6's delta and both tables
+  before the awaited frame (%-of-max regen on the 100000-HP fixture heals
+  30-45 HP a tick) and its `ShieldStub` answers `is_active` / `is_expired()`
+  so the tick decay pass stops raising. Test fixtures only; no game code
+  changed.
+
 ### Receipts
 
 - Census (boot globe, 20 km): the 192 named mesh nodes under `Skeleton3D` are
