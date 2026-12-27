@@ -12720,6 +12720,178 @@ base `cairn`), on top of `248c70f8`.
 
 Report: [`labs/reports/T081-SYN-H1KYX_QA_SKY_PIN_HOLD.md`](./reports/T081-SYN-H1KYX_QA_SKY_PIN_HOLD.md).
 
+---
+
+## 2026-12-24 -- T083-SYN-K7BC7 -- the pack is served as a PACK (live-client outage)
+
+Task key: T083-SYN-K7BC7
+
+The live client could not boot for any visitor: `ERROR: Cannot open resource
+pack 'game.pck?v=<hash>'` then `Couldn't load project data at path "/"`.
+
+**The R2 object was always correct; the serving branch was not.**
+`functions/game/game.pck.js` (#336) answered a br-accepting client with a
+pre-compressed `game.pck.br` object plus `Content-Encoding: br`. The edge
+normalizes `Accept-Encoding` upstream, so that branch fired for clients that
+cannot decode it, and the browser received the brotli blob (`cb ff ff 89`) where
+Godot expected a `GDPC` archive. Measured: `curl` identity 35,920,434 bytes
+(brotli), chromium `arrayBuffer()` 35,920,434 (brotli), Range `bytes=0-7` ->
+`GDPC` of 39,603,132. `brotli_decode(served)` sha256 `ee06d0c8...` ==
+`web/game.pck.hash`, so no re-upload was needed.
+
+1. **`game.pck.js`**: the `Content-Encoding: br` branch and `acceptsBrotli()`
+   are deleted; a full GET serves the raw object. Range + revalidation unchanged.
+2. **`web-ci.yml`**: stop publishing `.br`; read the R2 object back after upload
+   and fail unless it is the pack just hashed (`GDPC` magic + sha256).
+3. **`test_pck_serving.mjs`** replaces `test_pck_brotli.mjs` (which asserted the
+   broken behaviour and was wired into nothing). Legs: br client -> raw pack; a
+   `.br` object in the bucket is IGNORED (fails-first proven by re-injecting the
+   branch); Range -> 206 from the raw pack; nothing-to-serve -> 404 naming the
+   fix. `lane-ci.yml` runs it on `game.pck.js` changes.
+4. **`verify_pack_live.mjs`** (`npm run verify:pack`) is the wire receipt: fetch
+   the DEPLOYED pack, assert `GDPC` + sha256, name the brotli signature.
+5. **First working browser receipt**: playwright-core + chromium over a local
+   server of the checkout's `web/` shell and the RAW pack boots the shipped
+   client through the whole first-boot journey to `in_world: true`, and `perf()`
+   answers -- main menu 14 draw calls; **spawn village 904 draw calls / 23,693
+   objects / 335,061 primitives / 92.6 MB VRAM** (software GL, counts only).
+   That is the baseline the distance-cull vs per-material-merge decision needs.
+
+Report: [`labs/reports/T083-SYN-K7BC7_PACK_SERVING.md`](./reports/T083-SYN-K7BC7_PACK_SERVING.md).
+
+---
+
+## 2026-12-24 -- T084-SYN-93ZCQ -- the draw-call cull for the unbatched dress
+
+Task key: T084-SYN-93ZCQ
+
+R3 (part one) of `labs/OPTIMIZATION_NIGHT.md`. Measured first: the globe carries
+5,191 individual `MeshInstance3D` nodes beside 187 MultiMesh batches (39,368
+instances, 510 materials), so the unbatched dress is a DRAW-CALL family.
+
+1. **`prop_layer.gd`**: `DETAIL_CULL_M` 120 / `STONE_CULL_M` 260 /
+   `TREE_CULL_M` 320 / `DEEP_CULL_M` 200 + 15 m hysteresis;
+   `cull_reach_m(family)` is the one family law and `_cull_since()` stamps
+   `visibility_range_end` on what a builder just added. END-only (a begin would
+   punch a hole around the camera). A MultiMesh is skipped: one draw already
+   covers the batch. Wired at `_build_instance` and `place_detail`.
+2. **`test_prop_view_cull`** (new, `[world]`): 15 legs -- family law + order,
+   the stamp on a real build, margin, END-only, a negative control, the batch
+   exemption, the `from_index` bound.
+3. **The receipt, and the honest null**: at the spawn moment the cull is inside
+   the noise (base 2013 vs cull 2015 draws, identical node counts) -- chunk
+   variance, not the cull. Settled, with IDENTICAL node counts, it is real:
+   3613 -> 2953 (-18.3%) level, 3763 -> 3075 up, 3794 -> 3131 down; primitives
+   -3.5%. So the cull is a free worst-case bound, not the 10x lever: a settled
+   view still draws ~3,000 from NEAR geometry, which is the per-material merge's
+   job next.
+
+Report: [`labs/reports/T084-SYN-93ZCQ_PROP_VIEW_CULL.md`](./reports/T084-SYN-93ZCQ_PROP_VIEW_CULL.md).
+
+## 2026-12-24 -- T085-SYN-G9N7K (R4) -- the static dress fold
+
+Task key: T085-SYN-G9N7K
+
+1. **Attribution** (the plan's pending draw-call breakdown): the 5,189-mesh bill is
+   ~2,700 skinned NPC body parts + ~1,800 dress primitives. Only 51 unskinned
+   meshes share a mesh+material -- 4,110 sit in 4,066 DISTINCT groups -- so a
+   MultiMesh per prop batches nothing and the merge must be GEOMETRY.
+2. **`core/world/dress_merge.gd`**: `merge_under(root)` folds auto-named static
+   leaves per (parent, material) into one ArrayMesh. Named leaves, nodes with
+   children (collider hosts), skinned meshes and culled meshes are never folded;
+   the fold is in place so the dress tree keeps its shape.
+3. **Wired**: atoll dress, pier beacon, vessel (after the berth colliders).
+   `test_harbor_vessel_round10`'s two node-count laws now count dress WEIGHT.
+4. **Receipt**: 5,189 -> 4,595 meshes (-11.4%) at the boot seat; smoke 25/25.
+   Next lever: the skinned NPC body (70 parts per model), which needs an art-side
+   or skinned-merge pass -- measure how many are in the spawn view first.
+
+Report: [`labs/reports/T085-SYN-G9N7K_DRESS_MERGE.md`](./reports/T085-SYN-G9N7K_DRESS_MERGE.md).
+
+## RESOLVED (T093-SYN-5M5SH) -- test_room_party_clear: the party killed its own tank
+
+Task key: see the 2026-12-26 T093 session section below (was unallocated).
+
+**Root cause (measured 2026-12-26; not RNG and not the clock).** Party members hurt
+each other. Every hero body carries `team_id = 0` (no arena side), so the hitbox
+team guard (`entity.team_id == hitbox.team_id and hitbox.team_id != 0`) never
+protected a dungeon party: the DPS's Whirlwind ring (4.5 m around the boss) hit
+the tank for 100-135 and killed it ("You have been slain by party_dps", "Karma -5
+(Killed by party_dps)"). Every zero-damage skill's hitbox also dealt its caster's
+attack power to every body in reach, because `Skill.calculate_damage` adds attack
+power even when the damage band is (0, 0): the tank's 8 m Taunt hit its healer,
+its DPS and the boss for 40, and the healer's Renew cast on the tank hit the tank
+for 40. Probes: a solo run failed leg F (boss 450 -> 106 HP in 18.6 sim s, tank
+dead at 14 HP, alive=[healer, dps]); one instrumented probe failed the same way
+(whirlwind 135 killed the tank at t=10.02); a 4-way parallel batch passed 4/4
+with tank min HP 124-129. The test runs at 1x; the clock hypothesis below was
+wrong.
+
+**Fix.** `CombatSystem._party_blocks_hit` (a hitbox sweep skips entities in the
+same PartyService party as the owner) and `CombatSystem._apply_hit` (a skill with
+a zero damage band sweeps for its effects but rolls and deals no damage). Test:
+new leg G pins both in the live fight (party hits=0, zero-band-skill hits=0 from
+`CombatSystem.damage_dealt`); leg E is staged before the burn (the burn stun-locks
+the boss -- Shield Toss 1.5 s, Guardian Bash 1.5 s, Shield Bash 2.0 s -- so
+whether the boss got one swing was a roll: 1 of 4 parallel runs measured zero boss
+swings in 8 s; the tank's basic tap now engages the brain, the brain lands a real
+blow, the healer mends with its own heal). After the fix: 35 runs green (runner, 4
+parallel, 30 probes); burn 8-10 sim s with tank min HP 116-190 in 34 of them, one
+parallel run at 29.8 sim s with tank min HP 26 (all alive, leg G clean, not
+reproduced).
+
+Old hypothesis (2026-12-24, superseded): "load-sensitive through `time_scale`" --
+CI failed on legs E and F, six local RNG seeds passed at 5x, and frame-clock drift
+under `max_physics_steps_per_frame` was suspected. The failure reproduces solo at
+1x and the probe shows friendly fire; the 1x clock stays.
+
+Report: [`labs/reports/T093-SYN-5M5SH_LOAD_SENSITIVE_TEST_FLAKES.md`](./reports/T093-SYN-5M5SH_LOAD_SENSITIVE_TEST_FLAKES.md).
+
+## 2026-12-24 -- T086-SYN-AJVD7 (R4, cont.) -- the SKINNED fold: proved, gated, NOT wired
+
+Task key: T086-SYN-AJVD7
+
+Merged: #371 (`de2b270a`, helper + gate), #372 (`b49faadf`, roster proof).
+
+**What it does.** `game/core/world/skin_merge.gd` (`SkinMerge.merge_under`) folds
+a skinned body's parts into one mesh per material. The census that made it
+tractable: every body carries **one shared `Skin` and 14 bones**, so `ARRAY_BONES`
+is already in the skeleton's own space and the fold is a **pure surface
+concatenation** -- no bone remapping, no second Skin, no bind-pose math. A group
+whose parts carry different skins is REFUSED, not guessed at.
+
+**Measured, on real bodies in a real globe scene** (`game/tests/test_skin_merge.gd`,
+8 legs, in `scripts/testsets.conf`):
+
+| | |
+|---|---|
+| one body | 57 -> 10 parts, verts 1,704 -> 1,704, 0 bad bone refs |
+| whole roster (25 bodies) | 1,032 -> 192 parts, verts 30,680 -> 30,680, **0 refusals** |
+
+**IT IS INERT.** Nothing calls it. `main` is no faster today than after #366. Say
+that plainly to anyone quoting numbers.
+
+**The wiring, next session (this is the whole handoff):**
+1. `game/core/entities/npc_entity.gd` ~line 233 -- immediately AFTER
+   `BodyFinish.dress(inst, accent)` (dress is what gives the materials the fold
+   groups by), add a default-OFF gate:
+   `if OS.get_environment("SYN_SKIN_MERGE") == "1": SkinMerge.merge_under(inst)`
+   plus the `const SkinMerge = preload(...)` at the top. Two blind string-surgery
+   attempts failed on this file's 3-tab blocks and doc header -- read the attach
+   block in full first, do not patch blind.
+2. Run `test_skin_merge` + a boot, then take a RENDERED FRAME with
+   `SYN_SKIN_MERGE=1` (`scripts/play_native.sh`, or the rebuilt browser harness).
+   Headless proves geometry and bone indices; only a frame proves a deforming,
+   shadowed body still looks right.
+3. Then flip the default and quote the draw win at the spawn seat.
+
+**Also still open in this lane:** the browser harness (`/tmp` copy died with the
+sandbox) for a spawn-seat `perf()` receipt -- note that the boot harness builds
+its content at the world ORIGIN, so a camera on the 20 km shell sees 0 draws;
+the hero-at-origin 4-yaw sweep IS that harness's content view. And the remaining
+dress sites (biome landmarks, plaza skirt) are NAMED handles the static fold
+refuses by design -- measured, not assumed (bill did not move by one mesh).
+
 ## 2026-12-24 -- T082-SYN-TKS7H: HUD party poll skips unchanged rows, test holds dropped, workspace cleanup, 21 record icons
 
 Task key: T082-SYN-TKS7H. Branch `freebuff/c3e5782064b794bec2c2f60a` (PR #358,
@@ -12767,3 +12939,770 @@ base `cairn`), on top of `b62fd543`.
    `sync_godot_data.ts --check` current; `task_ids.py check` ok.
 
 Report: [`labs/reports/T082-SYN-TKS7H_HUD_PARTY_SKIP_CLEANUP_RECORD_ICONS.md`](./reports/T082-SYN-TKS7H_HUD_PARTY_SKIP_CLEANUP_RECORD_ICONS.md).
+
+### T086-SYN-AJVD7 -- WIRED (opt-in): 1,079 -> 468 parts at spawn
+
+`npc_entity.gd` now folds a body behind `SYN_SKIN_MERGE=1` (default OFF), at the
+one attach point (`_mount_model`, right after `BodyFinish.dress`), which the
+streamed-model callback also routes through (`_on_model_ready` -> `_mount_model`).
+
+Measured on a real globe boot, identical vertices both ways:
+
+| | parts | verts | folded nodes | bad bone refs |
+|---|---|---|---|---|
+| default | 1,079 | 30,680 | 0 | 0 |
+| `SYN_SKIN_MERGE=1` | **468** | 30,680 | 107 | 0 |
+
+**The remaining lever, measured not guessed:** a fold run AFTER the scene settles
+reaches **192** parts (test_skin_merge's roster legs), i.e. ~276 parts are
+attach-time singletons -- a material that only one part wears at the moment the
+body mounts, refused by `MIN_GROUP`. So the next step is a SETTLED fold (deferred
+a few frames, or at first `_process` after the model lands), not a different
+grouping law. Do not "fix" this by lowering MIN_GROUP to 1: a one-part group gains
+no draw and costs a merged node.
+
+Still the law before making it default: a RENDERED frame with the switch on.
+
+### T086-SYN-AJVD7 -- CORRECTION: the switch is the QUALITY LAW, not an env var
+
+The note above says "flip `SYN_SKIN_MERGE=1`, look at a frame". That is only true
+on a NATIVE run. **The shipped client is web, and Godot's web platform has no
+environment** (`OS.get_environment()` returns ""), so a Cloudflare Pages variable
+cannot flip this switch -- it only reaches the Functions' `process.env`.
+
+Now correct in code: `SkinMerge.enabled()` is the ONE reader. It follows
+`QualityTier.mult("skin_merge")` (authored in `data/quality`, 1.0 = fold, 0.0 =
+leave alone; `mult()` answers 1.0 when nothing is installed, so the fold is on by
+default) and keeps `SYN_SKIN_MERGE=1/0` as a native A/B override only. The spawn
+gate calls the reader, so web gets the fold without any deployment step.
+`test_skin_merge` legs I/J/K pin the reader: 1 on, 0 off, unset = the law.
+
+## 2026-12-26 -- T087-SYN-H4JF7 (R4, cont.) -- the SKINNED fold at EVERY mount, the parity fix, the first rendered frames
+
+Task key: T087-SYN-H4JF7
+
+Continues T086-SYN-AJVD7 (helper + NPC-only wiring, above). Uncommitted in the
+working tree; nothing pushed.
+
+**1. The "settled fold" handoff was wrong -- the fix is the OTHER mounts.**
+Census of the 25 boot bodies with the old NPC-only fold: 17 NPC bodies (137
+parts, already folded singletons) + hero 23 + 4 guards x 54 + boar 38 + 2
+wolves x 27 = **331 parts that never called the fold**. Wiring the hero, enemy
+level-0 and enemy LOD mounts folds those 331 -> 55 parts: 137 + 55 = **192**,
+0 refusals. No deferred/settled pass is needed and no attach-time singleton
+existed on the folded bodies.
+
+**2. A real visual defect in the helper, found and fixed.** `_fold_body`
+grouped by the RAW mesh material (`mi.mesh.surface_get_material(si)`) and built
+merged nodes without host state. `BodyFinish.finish/dress` work through
+override materials (albedo lift, rim, NPC dress accent) and set
+`layers |= BODY_LAYER` (bit 2, camera fill light); after the old fold the
+merged nodes had `layers=1` and no override (raw GLB albedo; probe: host 54
+parts layers=3 + overrides, 8 merged nodes layers=1 + 0 overrides; an NPC kept
+its override only on the one singleton). Fixed: group by
+`mi.get_active_material(si)`, copy `layers`, `gi_mode`, `visible`,
+`cast_shadow` and the four `visibility_range_*` fields to the merged node, and
+refuse any group whose parts are not at the host's local transform.
+
+**3. One mount door.** `SkinMerge.fold_if_enabled(root)` (quality law
+`skin_merge`, native `SYN_SKIN_MERGE=1/0` A/B override). Called after
+`BodyFinish.finish`/`dress` in `npc_entity.gd` `_mount_model`,
+`enemy.gd` `_mount_base_model` + `_mount_lod_chain`, and
+`player_body_model.gd` `mount_record`.
+
+**Receipts (headless).** Parts, 25 boot bodies: 1,079 raw -> 468 (old default)
+-> **192** (default now, 0 unfolded, 0 refused). `test_perf_receipt` draw bill,
+same tree: `SYN_SKIN_MERGE=0` nodes 9,107 / meshes 4,597 / materials 511 /
+instances 39,292; default nodes 8,198 / meshes **3,710** / materials 516 /
+instances 39,295; **-887 meshes = 1,079 - 192 exactly**; multimeshes 182 both.
+
+**Rendered frames (first pixels).** Godot 4.7.2, Vulkan llvmpipe under Xvfb,
+`scripts/play_native.sh 480 270`, driven through the agent door
+(Start playing -> Continue offline -> Create New -> Choose Human -> Play
+Warrior -> Enter World; `go_to npc_village_elder stand 3.0`; `look yaw 1300
+pitch -120`; `POST /see`). Fold ON default (frame 734) and fold OFF
+`SYN_SKIN_MERGE=0` (frame 873) both show the Village Elder in the green robe
+and hat, the hero in the blue tunic with white hair, sun and ground shadows --
+visually agreeing colours, cloth and light. Not pixel-identical scenes (camera
+angle/time differ slightly, HUD wave banner only in the ON frame). Software
+rasterizer ~1 fps at 480x270: NOT a perf receipt, only the picture. Frames
+are in the report.
+
+**Enemy close-up A/B (800x450).** Follow-up frames with the QA sky pin
+`SYN_SKY_PHASE=0.25` (noon; the live sky clock was at night): Town Guard
+(`world:entity_41`; `guard.gd` extends `enemy.gd`, so its `rig_guard` body
+folds 54 -> 8) at `go_to stand 0.8`, orbit -49 deg. Fold ON (frame 376) vs
+fold OFF `SYN_SKIN_MERGE=0` (frame 390) agree in armour colours (grey-blue
+helmet, dark pauldrons with gold trim, cream breastplate, blue-grey legs),
+rim highlights and ground shadow; extra frames show the hero from the front
+with the Town Guard + Gate Guard, and a two-guard fold-OFF detail close-up.
+Same layout, not a pixel-identical camera (stand 0.8 vs 1.1, orbit -49 vs -46
+deg, patrol pose). A one-off headless boot probe (not kept) counted 104
+skinned bodies in the live globe, every one folded, every skinned mesh
+layers=3: wolves 27 -> 5 parts, boar 38 -> 7, guards 54 -> 8, hero 23 -> 6,
+NPCs 6-10. Frames are in the report (section 5.1).
+
+**Gates.** `test_skin_merge` 17 passed, 0 failed (new legs B3, G, H2, L1, L2,
+M; leg A: "25 bodies, 192 parts, 0 unfolded"); `test_model_orientation
+test_enemy_body_mount test_hero_body_mount test_npc_stand test_dress_merge
+test_npc_dress_aaa` 6 passed, 0 failed; `test_perf_receipt` PASS in both
+switch states.
+
+**Still open:** browser spawn-seat `perf()` receipt (harness gone, web export
+templates not staged; not attempted).
+
+Report: [`labs/reports/T087-SYN-H4JF7_SKIN_FOLD_ALL_MOUNTS.md`](./reports/T087-SYN-H4JF7_SKIN_FOLD_ALL_MOUNTS.md).
+
+## 2026-12-26 -- T088-SYN-63H04 (R4, cont.) -- the DRESS fold at every remaining owner, skinned-fold headroom, the BROWSER perf() receipt
+
+Task key: T088-SYN-63H04
+
+Continues T087-SYN-H4JF7 (above) and the R4 line of
+[`labs/OPTIMIZATION_NIGHT.md`](./OPTIMIZATION_NIGHT.md). Task key allocated
+offline (`task_ids.py next --lane SYN --offline`, gh absent).
+
+**1. The remaining mesh bill was the dress, not the props.** Census of the
+default boot globe after T087 (3,708 `MeshInstance3D`): 192 skinned parts
+(fixed), **2,046 auto-named static leaves in 183 same-parent same-material
+groups of >= 3** under builders that never called `DressMerge` (StarterVillage
+794, CapitolMonolith 833, PansMonolith 251, PierBeacon body 90, MoorGuide 29,
+both StraitBuoys 44, DungeonPortal 5), and 696 named reference handles
+(`SunRay*`, `Quoin*`, `StelaRune*`, ...) left alone by the name rule.
+
+**2. DressMerge wired at those owners + parity fix.** `dress_merge.gd` now
+copies `layers` (dress pieces set `BodyFinish.BODY_LAYER`, the camera fill
+light), `gi_mode`, `visible`, `cast_shadow` and the four `visibility_range_*`
+fields from the host member, and REFUSES a group whose members disagree on
+them (`refused`, new legs H/H2/I in `test_dress_merge`). Call sites:
+`starter_village.gd` (whole `StarterVillage` at end of `build()`, after
+colliders; iron rings, rope coils, davit sheave and valance drops named as
+reference handles so the look gates' torus/prism legs still pin them),
+`capitol_monolith.gd` (root after `PropCollider.attach`; each quarter and the
+pier head while still detached, before their deferred add/collider),
+`pans_monolith.gd` (whole `pans` root, replacing atoll-dress-only),
+`harbor_lights.gd` (beacon, moor guide and both strait buoys whole node after
+`_detail`), `village_props.gd` (each bout-stone arch cluster), and
+`globe_world.gd` `_build_portal_visuals` (stone arch). Tests re-authored to
+count dress WEIGHT (`merged_from`), never deleted: `test_village_look_round10`,
+`test_village_look`, `test_capitol_pans_look` (M4 measures the merged mesh
+AABB), `test_pans_atoll_round12`, `test_sundered_ferry_barque`.
+
+**3. Skinned-fold headroom for more detailed models.** Measured on
+`npc_merchant_general.glb` with parts duplicated under the same skeleton (p50
+of 4 merges): 57 parts / 1,704 verts -> 1.1-1.2 ms; 114 -> 1.6 ms; 228 ->
+3.2-5.1 ms; 456 parts / 13,632 verts -> 5.2-6.7 ms (linear). All 54 authored
+skinned GLBs put every part at ONE local transform (0 refused today).
+`SkinMerge._fold_body` now keys groups by `(skin, active material, local
+transform)`: an offset part no longer loses the whole material group's fold
+(the aligned members fold, the offset part stays its own node), and `_concat`
+copies the first piece's index buffer in one `append_array` call.
+`test_skin_merge` legs N (114-part body -> 10 parts, 3,408 verts exact,
+folded=114, refused=0) and O (one part moved 0.01 m: 57 -> 11 parts,
+merged=8, moved part kept, verts exact).
+
+**4. Receipts (headless, `test_perf_receipt`, real 20 km globe boot).**
+Before (T087): nodes 8,198 / meshes 3,710 / multimeshes 182 / instances
+39,395 / materials 516. After: **nodes 6,439 / meshes 1,944 (-1,766, -47.6%)
+/ multimeshes 187 / instances 39,334 / materials 516**. Per builder: hall
+149 -> 18, forge 79 -> 15, signpost 20 -> 6, store 124 -> 31, harbor 354 ->
+34, capitol 1,004 -> 355 (quarters 144 -> 61 and 125 -> 59, pier head 43 ->
+6), pans 702 -> 471, beacon 190 -> 18, guide 33 -> 10, buoy 28 -> 12, portal
+8 -> 4; 0 foldable leftovers in those builders.
+
+**5. BROWSER spawn-seat `perf()` receipt (the T087 open item is CLOSED).**
+The shipped web client (checkout `web/` shell, live `game.wasm` 38,820,072
+bytes, `/game/models|audio|terrain` proxied to the deployed site, COOP/COEP)
+was driven in a real browser (Freebuff cloud preview, viewport 1024x693)
+through `window.SynmergiaAgent.observe/act/perf`: Start playing -> Continue
+offline -> Create New -> Choose Human -> Play Warrior -> Enter World,
+in_world true, hero at spawn `(0.0, -0.9997, -0.2532)`. Both packs exported
+with the QA sky pin `world/sky_phase=0.25` (noon) so sun and shadow passes
+match: base = tree `ab628a6f` (deployed content, T082..T086), new = this tree
+(T087+T088).
+
+| sample | draw_calls | primitives | nodes | objects | video_mem_mb |
+|---|---|---|---|---|---|
+| base `ab628a6f` + noon | 2,242 | 7,237,099 | 9,399 | 35,643 | 86.42 |
+| **new + noon** | **1,071** | **7,238,215** | **7,377** | **33,273** | **86.78** |
+| delta | **-1,171 (-52.2%)** | +1,116 (+0.02%) | **-2,022** | -2,370 | +0.36 |
+
+Repeat calls read the same pair (base 2,242 draws / 9,396-9,399 nodes; new
+1,071 / 7,371-7,377 nodes). Primitives are unchanged (the fold removes draws,
+not triangles). Software GL: fps=1 / frame_ms=1000 is the host, NOT a claim.
+The live clock moves 0.125 sky phase per 15 real minutes, so unpinned runs
+drifted across shadow passes (base live-clock 4,078-4,175 draws @ 9,399-9,416
+nodes; new live-clock 1,386-1,559 @ 7,357-7,377) -- hence the noon pin. A
+live-clock night screenshot of the new client is in the report; a noon
+screenshot timed out under the software renderer.
+
+**Gates.** `test_skin_merge` 19 passed, 0 failed; `test_dress_merge`,
+`test_village_look_round10`, `test_village_look`, `test_capitol_pans_look`,
+`test_pans_atoll_round12`, `test_harbor_vessel_round10`,
+`test_sundered_ferry_barque`, `test_prop_ground_agreement`,
+`test_perf_receipt` 9 passed, 0 failed; smoke set 25/25 incl. lint charset /
+indentation / general / syntax / autoload.
+
+**Next levers.** 696 named leaves (PansMonolith 248, CapitolMonolith 186,
+biome landmarks ~190, vessels 26) need per-site handle decisions; 10
+multi-surface, 30 with-children and 90 culled static meshes stay unfolded by
+rule; wasm trim needs export templates.
+
+Report: [`labs/reports/T088-SYN-63H04_DRESS_FOLD_REMAINING_WEB_RECEIPT.md`](./reports/T088-SYN-63H04_DRESS_FOLD_REMAINING_WEB_RECEIPT.md).
+
+## 2026-12-26 -- T089-SYN-X60TF (R4/R1, cont.) -- named-leaf cleanup, DressMerge v2 rules, the web pack trim
+
+Task key: T089-SYN-X60TF
+
+Continues T088-SYN-63H04 (above) and takes the levers it listed as left.
+
+**1. Census (three read-only probes on the default boot globe).**
+Named leaves: 1,056 authored names fail only the name rule -- 652 REAL HANDLES
+(read by name in tests/runtime: Quoin 64, Reed 60, Shard 60, ShingleCourse 40,
+EaveBracket 32, GlyphBar 32, SunRay 32, ...) and 404 BUILDER-ONLY (no reader):
+biome_landmark 195, pans_monolith 108, StarterVillage 36 (shape-gated),
+WatchGear 28 (child-count gated), capitol 9, blessed_mark 9 (animated motes),
+water 13 (unique material each), marker GLB Body 5. Multi-surface: 10 meshes,
+all named, 0 joinable (nothing to fold). With children: 30 nodes, 22 auto
+visual group roots (children all MeshInstance3D). Culled: 90 meshes, all same
+cull (end 120 margin 15); 6 groups / 28 leaves fold if cull is in the key --
+they come from PropLayer.place_detail (no fold call existed). Mixed state:
+6 bout-stone gateway groups (3 leaves layers 1 + 1 leaf layers 2 same
+material). Leftover auto groups: 8 groups / 51 meshes (ConcordSinkShrine 19,
+CapitolMoonGate 16, VillageMoonGate 16). wasm trim: no Godot 4.7.2 export
+templates here; official web builds already optimize=size; live wire is
+38,820,072 B raw -> 9,812,567 B br (25.3%). Adjacent R1 finding: preset.0
+"Web" had lost the `captures/*, tests/*` exclude filter; the shipped pack
+baked game/tests (1,618 entries).
+
+**2. Change.**
+- `game/core/world/dress_merge.gd` v2: group key = (parent, material, visual
+  state: layers, gi_mode, visible, cast_shadow, visibility_range begin/end,
+  margins, fade mode). Mixed groups split by state (merged node copies all
+  fields). Culled meshes fold only with the same cull; merged node keeps it.
+  Auto-named MeshInstance3D whose children are ALL MeshInstance3D = visual
+  group root: its mesh joins the parent's group, node stays (mesh = null);
+  collider hosts untouched. Report adds `stripped`.
+- `entities/biome_landmark.gd`: helpers do not name leaves; build() folds
+  after PropCollider.attach. 195 leaves -> 24 merged + 6 single = 30 nodes.
+- `entities/pans_monolith.gd`: 16 decorative `.name =` lines removed
+  (PillarBase/Step/Drum/Abacus, Stake*, BannerRod, PlaqueStep/Stand/Cap,
+  BrazierBase/Column/Rim, LintelInlay); pillars fold (5 groups, weight 26).
+- `entities/capitol_monolith.gd`: AtticFrame 8 + PierLampBracket 1 unnamed.
+- `entities/village_props.gd`: `_moongate` folds the 16-block approach (3
+  draws); `_concord_shrine` folds (2 merged + named SigilBand / PillarCollar
+  tori so R6 keeps its torus shapes).
+- `core/world/prop_layer.gd`: `place_detail` folds the built prop AFTER
+  `_cull_since`; fern fronds / cactus trunk+arms become one culled draw.
+- `core/utils/perf_receipt.gd`: `draw_bill` does not count a MeshInstance3D
+  with mesh == null as a mesh (still a node).
+- `export_presets.cfg`: both Web presets exclude `captures/*, tests/*,
+  data/art/*` (+ existing); `test_export_texture_quality` pins it
+  (data/art has .gdignore and never entered the pack -- locked in).
+- Tests: test_dress_merge legs E/H2/J/J2/K/K2; R6 and pans signature count
+  dress weight / skip auto names (tests had to count weight, not nodes).
+- `probe_biome_landmark` B1 (caught by CI g2): counted ">= 8 named mesh parts"
+  and "every part is named"; re-authored to dress WEIGHT (merged_from, >= 8),
+  root name BiomeLandmark_<kind>, at least one fold output with weight > 1,
+  and only fold outputs named (loose leaves auto-named).
+
+**3. Receipts.**
+- Headless bill (test_perf_receipt, base = clean worktree at 98d6297e vs
+  T089, same machine): nodes 6,439 -> 6,170 (-269); meshes 1,944 -> 1,662
+  (-282, -14.5%); multimeshes 187 -> 187; instances 39,336 -> 39,337;
+  materials 516 -> 516. -282 draws = 269 fewer nodes + 13 stripped roots
+  kept as empty group roots. Per lever: landmarks 195 -> 30 (-165); pans
+  pillars (-21); moon gates + sink shrine (-42); AtticFrame + PierLamp (-9);
+  bout-stone layer split (-12); culled detail props 28 -> 6 (-22); 13
+  stripped roots (-13).
+- Web pack (`--export-pack "Web"`, headless): base worktree 39,827,632 B ->
+  T089 34,094,500 B (-5,733,132, -14.4%). Developer checkout with local
+  captures: 45,839,368 -> 34,094,036.
+- Browser boot check (Freebuff cloud preview, T089 pack on port 3003 with
+  checkout web/ shell + live game.wasm 38,820,072 B, COOP/COEP): tab booted
+  crossOriginIsolated true to MainMenu; journey Start playing -> Continue
+  offline -> Create New -> Choose Human -> Play Warrior -> Enter World ->
+  GlobeWorld, in_world true, hero at spawn (0.0, -0.9997, -0.2532). perf()
+  twice, LIVE clock (not noon-pinned, NOT comparable with T088's pinned 1,071
+  pair): draw_calls 917, primitives 6,125,513, nodes 7,088 / 7,092, objects
+  31,447 / 31,630, video_mem_mb 84.92, fps 1 (software GL, not a claim).
+  Screenshot `labs/reports/T089-SYN-X60TF-web-spawn.png` viewed: night frame,
+  HUD, minimap, "Haven" card, hero at spawn, moon gate slab behind.
+
+**Gates.** 13-test set (test_dress_merge, test_village_look_round10,
+test_village_look, test_capitol_pans_look, test_pans_atoll_round12,
+test_harbor_vessel_round10, test_sundered_ferry_barque,
+test_prop_ground_agreement, test_skin_merge, test_export_texture_quality,
+test_prop_batch, test_biome_sites, test_perf_receipt) 13 passed, 0 failed;
+smoke set 25/25 incl. lint charset / indentation / general / syntax autoload.
+
+**What is still left.** 652 real-handle named leaves; StarterVillage 36 +
+WatchGear 28 need their look gates re-authored to count weight; BlessedMark
+motes animated; water corridors unique material; marker GLB Body; 10
+multi-surface all named with 0 joinable; 220 auto leaves in groups of 2 and
+62 culled singles stay by rule; wasm trim needs export templates / a custom
+build (wire already br 9.81 MB).
+
+Report: [`labs/reports/T089-SYN-X60TF_NAMED_LEAVES_RULE_EXTENSIONS_PCK_TRIM.md`](./reports/T089-SYN-X60TF_NAMED_LEAVES_RULE_EXTENSIONS_PCK_TRIM.md).
+
+## 2026-12-26 -- T090-SYN-J9Z5E (R4, cont.) -- StarterVillage + WatchGear fold, MIN_GROUP 2, the gap census
+
+Task key: T090-SYN-J9Z5E
+
+Continues T089-SYN-X60TF (above). Takes the two named owners T089 left, then
+the gap census of what is still unfolded.
+
+**1. Census (boot globe).** StarterVillage: 36 handle names over 104 mesh nodes
+(IronRing 5, ValanceDrop 9, RopeCoil 21, Sheave 1); weights hall 149 / forge
+79 / signpost 20 / store 124 / harbor 354 = 726. WatchGear: 4 guards on the
+watch, 112 named mesh nodes (27-part spear / 29-part halberd plans), 19
+distinct materials per gear (keyed colour+finish).
+
+**2. Change.**
+- `entities/starter_village.gd`: `_wheel`, `_rope_coil`, `_iron_ring` and the
+  store valance drops no longer name leaves; fold comment updated. Structures
+  104 -> 68 nodes at MIN_GROUP 3 -> 63 at MIN_GROUP 2; weight unchanged 726;
+  per-colour weight unchanged (iron 10/20/11/54, canvas 10, stripe 11, rope
+  41).
+- `entities/guard.gd`: `build_watch_gear` drops node names (plan names stay
+  plan labels), adds `WATCH_FINISH` (one finish per fixed colour: iron
+  0.40/0.52, steel 0.68/0.34, brass 0.70/0.34, leather 0/0.90, leather_dark
+  0/0.88, wood 0/0.80, lamp 0/0.40; palette stripe/trim/cloth/cloth_dark take
+  their first part's finish), keys materials by colour+emission and folds with
+  `DressMerge.merge_under(root)`. Per gear: 27/29 parts -> 12 nodes (11 at
+  MIN_GROUP 2), weight exact, materials 19 -> 11. Four guards: 112 -> 44 nodes,
+  76 -> 44 materials.
+- `tests/test_town_watch_round12.gd`: helpers `_weight`, `_names_sig`,
+  `_colour_weight`, `_plan_colour_weight`, `_plan_has`; `_vertex_total`
+  counts ArrayMesh surfaces. W3a weight 27 == plan across 12 nodes; W3d 11
+  resources for 27 parts (8..12); W3e fold names + 854 verts; W4b weight 27
+  across 12 nodes; W4d built colour-weight map == plan part-for-part; W4g,
+  W5a, W6 weight-based.
+- `tests/test_village_look_round10.gd`: R1 iron 10, R2 iron 20, R4 canvas 10 +
+  stripe 11 and iron 11, R5 rope 41 + iron 54 (weight per colour replaces
+  TorusMesh / PrismMesh node counts; R6 prop tori keep their named handles).
+- `tests/test_village_look.gd` 4c: harbor rope weight 41 + iron weight 54
+  instead of counting tori.
+- `core/world/dress_merge.gd`: MIN_GROUP 3 -> 2 (a pair of same-material
+  leaves is two draws for the same geometry; only a lone leaf stays).
+  `tests/test_dress_merge.gd`: F lone leaf; new F2 pair folds (merged_from 2);
+  J2 one culled leaf at 120 m and one at 60 m; K kids use distinct materials.
+
+**3. Receipts.**
+- Headless bill (`test_perf_receipt`, back-to-back, base = clean worktree at
+  6c24596d vs T090): base nodes 6,167 meshes 1,662 multimeshes 185 instances
+  39,312 materials 516; T090 nodes 5,986 meshes 1,475 multimeshes 185
+  instances 39,320 materials 482. Deltas: nodes -181, meshes -187 (-11.2%),
+  materials -34 (-6.6%), multimeshes 0, instances +8 (stream noise).
+  Attribution exact: meshes -41 village (36 handles + 5 pairs) -68 gear (64
+  folded + 4 pairs) -78 other MIN_GROUP 2 pairs = -187; nodes -41 -68 -72
+  (87 folds, 6 stripped roots stay nodes) = -181; materials -32 gear -2 noise.
+- Second-pass probe on a booted pre-MIN tree (threshold 2): 87 groups, 174
+  leaves -> 87 draws, stripped 6, refused 0; meshes 1,556 -> 1,469, nodes
+  5,979 -> 5,898 (-81), materials 476 -> 476.
+- Boot 1-frame category probe: Village 104 -> 63, WatchGear 112 -> 44,
+  GlobePlayer 31 -> 31, WorldRoot 1,410 -> 1,334 (stream noise), materials
+  512 -> 482. Named MeshInstance3D nodes on boot: 1,004 -> 855.
+- Bill drift note: same tree varies between runs (meshes 1,662..1,666,
+  multimeshes 185..206, materials 512..516, instances 39,312..39,476) with
+  async prop streaming / sky clock; take A/B pairs back-to-back.
+
+**4. Gap census / next lever (T091 candidate).** 855 named mesh nodes remain:
+Skeleton3D GLB model parts ~192 (not dress); houses 145 (Quoin 64,
+ShingleCourse 40, EaveBracket 32, FlowerBox 8, HallCupola 1); PansMonolith 80
+(CrownFrieze 20, EdgeBand 12, HaloFin 8, SunRay 32, Waystone 4, CapstoneDisc 2,
+OfferingBowl 2); CapitolMonolith 46 (EdgeBand 16, SunRayFin 8, PierPlank 6,
+LampStandard 4, ReliefTablet 4, CrownMedallion 2, HangingBanner 2, ShaftWreath
+2, BodyMesh 2); SaltCrystal Shard 60; ReedClump Reed 60; TatteredBanner
+Streamer 24; GlyphPlaque GlyphBar 32 + face/frame 16; ferry ReefBand 6 +
+SailPatch 6. All are pinned by name in test_capitol_pans_look,
+test_pans_atoll_round12, test_harbor_vessel_round10 (pier planks also
+probe_starter_village). Re-authoring those gates to weight and dropping the
+names is ~-380 draws. Singles/animated/probe handles stay (SkySigns 12, sky
+discs 3, WaterCorridor 12 unique materials, WaterFalls 6 multi-surface,
+WaterShell 1, BlessedMark 9 animated, markers 6, dummy 1, BodyMesh
+placeholders, BiomeLandmarkDress 9). wasm trim still blocked (no templates).
+
+**Gates.** 16-test set (test_dress_merge, test_village_look_round10,
+test_village_look, test_capitol_pans_look, test_pans_atoll_round12,
+test_harbor_vessel_round10, test_sundered_ferry_barque,
+test_prop_ground_agreement, test_skin_merge, test_export_texture_quality,
+test_prop_batch, test_biome_sites, test_perf_receipt,
+test_town_watch_round12, test_village_frames, test_bench_boot_law): 16
+passed, 0 failed; smoke set 25/25; probe_starter_village ALL PASS;
+probe_biome_landmark 89/0.
+
+Report: [`labs/reports/T090-SYN-J9Z5E_STARTER_VILLAGE_WATCH_GEAR_FOLD_MIN_GROUP_2.md`](./reports/T090-SYN-J9Z5E_STARTER_VILLAGE_WATCH_GEAR_FOLD_MIN_GROUP_2.md).
+
+## 2026-12-26 -- T092-SYN-W8DJA (R4/R1, cont.) -- capitol, pans and ferry named-leaf fold; draw bill; web export receipt
+
+Task key: T092-SYN-W8DJA
+
+Continues T090-SYN-J9Z5E (above) and takes the lever it listed. Also installs
+Godot outside /tmp so the engine and the web export templates survive the
+/tmp wipe.
+
+**1. Census (from T090).** Look-gate buckets left: houses 145 (Quoin 64,
+ShingleCourse 40, EaveBracket 32, FlowerBox 8, HallCupola 1), capitol
+round-10 dress 38 (LampStandard 4, HangingBanner 2, ShaftWreath 2,
+ReliefTablet 4, EdgeBand 16, SunRayFin 8, CrownMedallion 2), pier planks 6
+(kept), Pans round-10 dress 80 (OfferingBowl 2, Waystone 4, EdgeBand 12,
+SunRay 32, CrownFrieze 20, HaloFin 8, CapstoneDisc 2), atoll dress Shard 60 +
+Reed 60 + Streamer 24 + GlyphPlaque 48 + brazier pieces 15, ferry ReefBand 6
++ SailPatch 6.
+
+**2. Change (T090 pattern: unnamed leaves fold per material; gates count
+dress weight, `merged_from` aware).**
+- `entities/capitol_monolith.gd`: drops the 5 quarter leaf names and the 7
+  monolith round-10 leaf names; names the tiers `CapitolPlinth`,
+  `CapitolShaft`, `CapitolCapstone` (+3 draws) so gates read each tier.
+  Quarter: ConcordHall 54 -> 18 nodes, houses 52 -> 17; capitol 319 -> 140
+  mesh nodes; weight 1,004 unchanged (hall 144, houses 125).
+  `tests/test_capitol_pans_look.gd`: M2/M3/M5 exact per-tier / per-quarter
+  material census (plinth 126: stone 32, gold 4, bronze 34, iron 40, window
+  4, dark 4, glow 8; shaft 171: mono 7, gold 38, glow 88, stone 11, banner
+  4, bronze 23; capstone 26: stone 5, gold 10, bronze 11; hall 144, houses
+  125; pans plinth 80, shaft 199, capstone 26, moor 19); banner AABB
+  (shaft-local |z| 1.39, y 2.55..4.08) and lamp iron AABB (plinth-local
+  |x| 4.16, |z| 1.91, y 0.70..1.83); M4 no house-only material on the root;
+  M6 waystone AABB from the plinth `_SAND` children group (merged_from 8,
+  reach |x| 5.56 |z| 5.51, top y 0.68); helpers `_weight`, `_mat_weight`,
+  `_census`, `_mat_mesh`.
+- `entities/pans_monolith.gd`: names `PansPlinth`, `PansShaft`,
+  `PansCapstone`; drops round-10 leaf names (OfferingBowl, Waystone,
+  EdgeBand, SunRay, CrownFrieze, HaloFin, CapstoneDisc) and atoll leaf names
+  (Shard, Streamer, Reed, PlaqueFrame/Face, GlyphBar, BrazierBowl/Ember/
+  Prong). Kept: moor, bollard, ring, the six dress group roots, per-item
+  group nodes, PillarCapital/PillarBreach. Pans all mesh nodes 426 -> 214,
+  draw-bearing 417 -> 206 (-211); `PansAtollDress` 287 -> 155 (-132);
+  weight 702 unchanged. `tests/test_pans_atoll_round12.gd`: A2 shard weight
+  per cluster 4..6 / total 60 (mint 40, amber 20) + winding from
+  `_shard_mesh`; A4 banner scorch 2 + timber 2 (16/16); A5 clump `_REED` 6
+  (60 total) + folded AABB low check; A6 plaque glow 4 / bronze 1 / gilt 1;
+  A7 brazier glow 1 / bronze 1 / iron 3 / gilt 1 / sandcut 2 + ember
+  emissive; A8 pinned `PLAN_PLINTH`/`PLAN_SHAFT`/`PLAN_CAPSTONE`, dress
+  weight 328 >= 280, pans 702 >= 650.
+- `entities/ferry_vessel.gd`: `_sail_detail` drops `ReefBand%d` and
+  `SailPatch2/3/4`; SailDetail per vessel 14 leaves -> 3 nodes (canvas shade
+  3, rope 8, patch 3, weight 14). `tests/test_harbor_vessel_round10.gd`
+  R1/R2: names removed; `_CANVAS_SHADE` 3 and `_PATCH` 3 on SailDetail of
+  both vessels; `_meshes(sail) >= 14` kept.
+
+**3. Receipts.**
+- Headless bill (`test_perf_receipt`, back-to-back, base `4e9411a1` vs T092):
+  base nodes 5,992 / meshes 1,475 / multimeshes 189 / instances 39,370 /
+  materials 482; T092 nodes 5,587 / meshes 1,079 / multimeshes 185 /
+  instances 39,319 / materials 482. Deltas: meshes **-396 (-26.8%)**, nodes
+  -405, materials 0; multimeshes and instances are stream noise. Attribution:
+  houses -141, capitol round-10 -38 (+3 named tier meshes = -35), pans
+  round-10 + atoll -211, ferry sails -8, remainder -1 root-group change.
+  Same runs: static memory 396.87 -> 390.92 MB, objects 30,866 -> 29,859.
+- Godot outside /tmp: engine `~/tools/godot/godot` (4.7.2.stable.official
+  .ed1daf0bf) symlinked `~/.local/bin/godot`; web export templates
+  `~/.local/share/godot/export_templates/4.7.2.stable` (35 files, 2.0 GB).
+- Web export receipt (`--export-release "Web"` to a temp dir, exit 0):
+  `game.wasm` 38,820,072 B (same byte count as the live wire; official
+  template, so trimming wasm still needs a custom engine build); `game.pck`
+  34,092,516 B vs live wire 39,785,376 B -> -5,692,860 B (-14.3%): the T089
+  pack trim reaches the wire on the next deploy.
+
+**4. Gates.** 18-test set (test_dress_merge, test_village_look_round10,
+test_village_look, test_capitol_pans_look, test_pans_atoll_round12,
+test_harbor_vessel_round10, test_sundered_ferry_barque,
+test_prop_ground_agreement, test_skin_merge, test_export_texture_quality,
+test_prop_batch, test_biome_sites, test_perf_receipt,
+test_town_watch_round12, test_village_frames, test_bench_boot_law,
+test_capitol_reach, test_globe_concord_loop): 18 passed, 0 failed;
+test_capitol_pans_look 41/0; test_pans_atoll_round12 36/0;
+test_harbor_vessel_round10 51/0; smoke set 25/25; probe_starter_village ALL
+PASS; probe_biome_landmark 89/0. No rendered frame was viewed (headless
+weight/AABB gates and the draw bill only).
+
+**5. What remains (next lever).** Skeleton3D GLB model parts (~192 named
+mesh nodes, imported model data) and the kept handles: pier planks 6, the
+atoll group / item nodes and pillar handles, tier nodes, moor bollard/ring.
+wasm trim needs a custom emsdk/Godot build (live wire 38,820,072 B raw ->
+9,812,567 B br, 25.3%). pck: fresh export 34.1 MB; wire updates on the next
+deploy.
+
+Report: [`labs/reports/T092-SYN-W8DJA_CAPITOL_PANS_FERRY_NAMED_LEAF_FOLD.md`](./reports/T092-SYN-W8DJA_CAPITOL_PANS_FERRY_NAMED_LEAF_FOLD.md).
+
+## 2026-12-26 -- T093-SYN-5M5SH (R1) -- g1 load-sensitive flakes: party friendly fire, zero-damage hitboxes, spawn settle
+
+Task key: T093-SYN-5M5SH
+
+PR #381's g1 shard failed twice on different legs (`test_room_party_clear`,
+then `test_seat_binding`) before a rerun passed. Both causes reproduced locally
+without load; the failed-leg CI logs could not be read (platform truncation).
+
+**1. test_room_party_clear (legs E/F).** Party members hurt each other: hero
+`team_id = 0` bypassed the sweep team guard, so Whirlwind hit the tank for
+100-135 (killed by party_dps in a solo run and a probe run); zero-band hitboxes
+(Taunt, Renew on the tank, Battle Cry, Shield Wall) dealt attack power (40) to
+every body in reach because `calculate_damage` adds attack power with a (0, 0)
+band. Fixed in `core/combat/combat_system.gd`: `_party_blocks_hit` (PartyService,
+duck-typed) and damage only when `get_damage_range().y > 0`. Test: header
+rewritten, leg G counts party-on-party and zero-band hits from `damage_dealt`
+(both 0), leg E staged before the stun-locked burn. After: 35 runs green (burn
+8-10 s, tank min HP 116-190; one 29.8 s tail with tank at 26 HP, all alive, leg G
+clean).
+
+**2. test_seat_binding.** The spawned/respawned body is not seated at once: it
+spawns 1.6 m above the human and the snap puts it on the walk surface in one
+physics frame; on a slope it then slides downhill for tens of frames (probe: 1.9 m
+over 99 frames). Three `await process_frame` waits are not a settle: an idle host
+runs zero physics steps in three frames, a loaded host can run the 1.6 m snap
+after the last mark -> "Out of range". Test: `_settle_body` (physics frames until
+glued to the walk surface for 2 frames and last step < 0.1 m, cap 360; a first
+cut that asked for "still 5 frames < 2 mm" went red on the CI g1 of PR #385
+attempt 1, respawn leg, while `test_room_party_clear` passed there), state-driven
+handshake (15 s) and departure (5 s) budgets. 44/0 idle 38 s, 44/0 under 4 CPU
+burners 58 s, 44/0 in a forced-slide probe (last step 0.052 m, cast landed).
+`AgentBodyService.spawn` unchanged (spawn is global and correct).
+
+**3. Gates.** `test_room_party_clear` + `test_seat_binding` runner pass; 12
+related combat/instances tests pass (`-j 4`); task_ids and docs-link checks.
+
+**4. Next (not this PR).** The 192 named mesh nodes are Skeleton3D GLB model
+parts (imported model data, not dress); kept handles: pier planks, atoll group
+nodes, pillar capital/breach, tier nodes, bollard/ring. wasm trim needs a custom
+emsdk + Godot build (official 4.7.2 template is already `optimize=size`; wire
+wasm 38,820,072 B raw / 9,812,567 B br).
+
+Report: [`labs/reports/T093-SYN-5M5SH_LOAD_SENSITIVE_TEST_FLAKES.md`](./reports/T093-SYN-5M5SH_LOAD_SENSITIVE_TEST_FLAKES.md).
+
+## 2026-12-26 -- T094-SYN-DQ841 (R4/R1, cont.) -- the 192 skinned model parts: census, per-material headroom 0, per-body palette fold, draw bill
+
+Task key: T094-SYN-DQ841
+
+Takes the "what remains" lever of T092 (Skeleton3D GLB model parts ~192, not
+dress).
+
+**1. Census (boot globe, 20 km, `Receipt.draw_bill` + tree walk).** The 192
+named `MeshInstance3D` under a `Skeleton3D` are **25 skinned bodies** (21 NPC
+bodies = 169 parts, 3 wildlife = 17, hero = 6; 18 models; 30,680 verts):
+`npc_guard_village` x4 (8 parts each), `npc_herbalist_village` x2 (9),
+`npc_academy_trainer` x2 (8), `npc_blacksmith_village` x2 (6),
+`enemy_wolf` x2 (5), `enemy_thistle_boar` (7), single NPC bodies 6-10 parts
+each (merchant_general 10; jeweler_haven, armory_capital,
+black_market_fixer 9; tidewright_fenwick, banker_capital, merchant_capital,
+elder_capital, village_elder 8; concord_herald, banker_village 7), hero
+`player_human_male` 6. They are already the OUTPUT of the per-material fold
+(1,042 `merged_from` + 37 singletons = 1,079 source parts). Per-material
+headroom is 0: every body has parts == distinct active materials (0 groups of
+>= 2; also 0 equal-value pairs), 145 material instances in all. Kept handles
+(pier planks, atoll group nodes, pillar capital/breach, tier nodes, bollard/
+ring) are static dress outside any Skeleton3D and are not touched.
+
+**2. Palette stage (`core/world/skin_merge.gd`).** The 145 finished materials
+are texture-free StandardMaterial3D that differ only in albedo (105 values),
+roughness (16), metallic (9), emission (4; enabled on 8 parts) and
+resource_name; everything else is constant (opaque, cull back, per-pixel,
+rim 0.55 / tint 0.35, specular 0.5, emission energy 1.0). New
+`_try_palette_fold` runs before the per-material grouping: when a body's parts
+share skeleton, skin, parent, transform and draw state, every surface is
+palette-flat (`_is_palette_flat`: no `Texture` in any storage property, opaque,
+MIX, ADD emission or off, energy 1.0, UV identity) and all siblings agree on
+every other material property (`_palette_sig`), the body folds into ONE mesh
+with three one-row RGBA8 palette textures (albedo; ORM with roughness in G and
+metallic in B; additive emission), UV = texel centre, NEAREST filter. Textured
+/ transparent / differing / offset bodies fall back to the per-material fold.
+`SYN_SKIN_PALETTE=1/0` is the native A/B switch; otherwise it follows the
+`skin_merge` quality law. `_spawn_merged` factored; `_concat` takes an optional
+per-item UV override.
+
+**3. Receipts.** Draw bill, back-to-back, same tree: `SYN_SKIN_PALETTE=0`
+nodes 5,565 / meshes 1,076 / multimeshes 171 / instances 39,207 / materials
+482 (skinned 25 bodies, 192 parts, 145 mats); default nodes 5,398 / meshes
+909 / multimeshes 171 / instances 39,204 / materials 362 (skinned 25 / 25 /
+25). Deltas: meshes **-167 (-15.5% = 192 - 25)**, nodes -167, materials -120
+(= 145 - 25); multimeshes 0, instances -3 (stream noise). Attribution exact.
+
+**4. Gates.** `test_skin_merge` **24 passed, 0 failed** (new legs A2 roster is
+one palette draw per body, G palette reproduces every ACTIVE material within
+one 8-bit step, G2 finish kept, N 114 parts -> 1, O offset part refuses the
+palette, P `SYN_SKIN_PALETTE=0` per-material fold keeps active materials, Q/R
+textured material and rim sibling fall back; C/F updated). Runner: perf_receipt
++ dress_merge + enemy_body_mount + hero_body_mount PASS; model_orientation +
+body_presentations + gear_visible_law + hero_framing + town_watch_round12 +
+model_stream + npc_anim_roots + body_seat_law PASS; pans_atoll_round12 +
+harbor_vessel_round10 + capitol_pans_look PASS. Here `test_model_orientation`
+first failed on `enemy_slime.glb` because the restored import cache lacked the
+extracted `enemy_slime_Palette*.webp` siblings; a fresh `--import` regenerates
+them (untracked) and it passes. Not verified: no rendered frame at that point
+(headless only); palette parity is numeric within one 8-bit step. Rendered
+frames added in 6.
+
+**5. CI triage (first push, run 52028989071).** g1 red on `test_seat_binding`
+("the seat alone resolved the caster (464 -> 464)") and g3 red on
+`test_threat_applied` ("threat=49 delta=15" on both tables); g2/g4 and the
+other six checks green. Both are fixture races, not T094: the shared hit table
+rolls a MISS for `1 - hit_chance`, and the seated guest body carries 0.9725
+against a level-1 mark (hit_base 0.95 + 0.0225 haste; probed 113 misses in
+4,000 rolls), so one of its three casts whiffs in ~1 run of 36; and
+`test_threat_applied` read `prey_delta` after `await process_frame` while
+TickService's %-of-max regen on the 100000-HP sturdy boar heals 30-45 HP per
+tick (reproduced locally 4 of 6 runs under `-j 2`: landed 58, read delta 14).
+Its ShieldStub also lacked `is_expired()` / `is_active`, so TickService's
+decay pass raised a script error every tick and aborted for every body.
+Fixes in the two test fixtures only: `_pin_hit_rating` sets hit_rating 100000
+on the guest body and its respawn; leg 6 reads delta and both tables
+synchronously before the awaited frame; the stub answers `is_active = true` /
+`is_expired() -> false`. Both tests pass 5/5 repeated runs under `-j 2` with
+the `is_expired` error count at 0.
+
+**6. Rendered frames (palette ON vs OFF, 800x450, Xvfb + lavapipe).** Real
+client (`godot --path game --rendering-driver vulkan --resolution 800x450`)
+with the agent door, `SYN_AGENT=1 SYN_SKY_PHASE=0.25`, two boots of the same
+tree: `SYN_SKIN_PALETTE=1` and `SYN_SKIN_PALETTE=0`. Same door recipe in both:
+menu journey to `Enter World`, `/see` at spawn, `go_to` Village Elder (stand
+3.0) + `look` 520/-70, `go_to at` 3 m from the wolf-2 seat then `go_to` handle
+`world:entity_38` stand 3.2. Hero pair: tunic box (386,267)-(413,320) in both
+frames (1,218 px), mean `#6387ae` ON vs `#6387af` OFF, body box mean abs diff
+2.2/255 (96.7% pixels within 6/255). Elder pair (same crop boxes): robe low
+`#97c49e` vs `#99c6a0`, robe upper `#759e77` vs `#77a079`, hat `#7d9775` vs
+`#7e9876`, staff `#4f674b` vs `#50674b` (<= 2.2/255). Wolf pair (different
+angles/light: ON close-up in shade, OFF 3 m side view): body `#a6a6af` vs
+`#aaaab3`, ridge `#7d7d7d` both, amber eye `#b29627`/`#b29728` vs `#d7bb41`.
+Colours match. Frames are not pixel-identical scenes: HUD name (Hero 9 vs
+Hero 11, each boot made its own offline character), horde banner on the ON
+elder/wolf frames, HP 57 vs 70 in the wolf pair, swaying grass. Frames live
+beside the report as `labs/reports/T094-SYN-DQ841-{hero,elder,wolf}-{on,off,ab}.png`.
+
+**7. Next.** Nothing left to fold inside skinned bodies on the boot roster
+(25 draws for 25 bodies). The 909-mesh bill is 25 skinned + 884 others (kept
+handles, atoll groups, tiers, pier planks, singles, water, sky). wasm trim
+stays a custom emsdk + Godot build (official 4.7.2 template is already
+`optimize=size`).
+
+Report: [`labs/reports/T094-SYN-DQ841_SKINNED_MODEL_PARTS_PALETTE_FOLD.md`](./reports/T094-SYN-DQ841_SKINNED_MODEL_PARTS_PALETTE_FOLD.md).
+
+## 2026-12-27 -- T095-SYN-YJVGB (R3) -- #196: decimated _lod1 variants for the largest shipped models, LOD chains in their records, switch probe, rendered switch frames, live client LOD frames, ancient door detail prune, flat-face normals for _lod1 (tone fix)
+
+Task key: T095-SYN-YJVGB
+
+**1. Gap on #196.** The LOD law (ModelData.lod_asset_paths / lod_distances /
+lod_for_distance / lod_asset_for, validate, enemy.gd consumer, test_model_lod)
+was already on cairn; no shipped record carried a chain and no `_lod<n>.glb`
+existed, so no model ever switched. Registry: 73 GLBs, 32,566 tris. The three
+largest shipped models are the marker monoliths: `marker_moon_gate` 4,116
+tris / 8,232 verts / 486,712 B, `marker_ancient_door` 2,652 / 5,272 /
+312,828 B, `marker_concord_stone` 1,476 / 2,952 / 175,188 B (then
+`enemy_slime` 1,152). They are static single-mesh bodies, seen from far away.
+
+**2. Change.** `scripts/gen_model_lod.py` (vertex clustering, `--grid` cells
+on the longest bbox axis; each cell keeps one vertex at the mean position,
+**one vertex per normal group**: source normals in a cell within 30 deg of
+the group's running mean share a vertex (mean normal, mean tangent, first
+colour from that group), a larger angle starts a new vertex, so flat box
+faces keep their face normal at an edge and smooth curves still average;
+collapsed AND duplicate tris dropped; one single-mesh `_lod1.glb` with
+POSITION/NORMAL/TANGENT/COLOR_0). First build grids 48 / 36 / 24 failed the
+rendered look check; retuned to 64 / 112 / 36. Grid 112 alone cut the
+ancient door only 2,652 -> 2,540 (-4.2%) because its grille bars need the
+fine grid, so the script got a detail prune: `--prune-below M` drops welded
+connected components whose largest bbox side is under M unless their centre
+is in a `--keep-box` region. Door command: `--grid 112 --prune-below 0.22
+--keep-box -0.42,-0.86,0.20,0.42,0.80,0.30 --keep-box
+-0.42,-0.86,-0.30,0.42,0.80,-0.20` (drops 128 of 215 components / 1,536 tris:
+vines, moss/lichen, rubble, pillar glyphs/chevrons, lintel carvings, corner
+bosses; keeps 87 comps / 1,116 tris including all 44 grille bar boxes ->
+1,100 after clustering). **Normal-group rule (tone fix)**: the first build
+kept ONE mean normal per cell; at box edges/corners that blended the big
+flat face with the side and bevel faces, so the door's old `_lod1` had 490
+of 716 vertices on cube-corner diagonals (moon gate 444/1,213, concord
+stone 268/554) and the slab front face (2 tris) tilted away from the sun.
+Final variants: moon gate grid 64 -> 1,904 tris (-53.7%), verts 3,394
+(-58.8%), 202,628 B; ancient door grid 112 + prune < 0.22 m -> 1,100 tris
+(-58.5%, grille cut kept), verts 2,158 (-59.1%), 128,588 B; concord stone
+grid 36 -> 940 (-36.3%), verts 1,667 (-43.5%), 100,128 B. Total 8,244 ->
+3,944 tris (-52.2%), 16,456 -> 7,219 verts (-56.1%), 974,728 -> 431,344 B
+(-55.7%).
+Records carry `lod_asset_paths` + `lod_distances` 55 / 35 / 25 m (body ~0.08
+rad across at the switch). `MarkerBody` mounts hidden `ModelRootLOD<n>`
+roots beside `ModelRoot` (same material, seat, layers, scale) and
+`MarkerBody.apply_lod(host)` flips visibility with `lod_for_distance`;
+`moon_gate.gd`, `ancient_door.gd`, `concord_stone.gd` call it at the top of
+`_process`. No chain -> nothing mounted. Tests: `test_model_lod` leg 1
+separates `_lod<n>.glb` variants from base GLBs (every variant must be named
+by a record chain); leg 7 "shipped chains" checks the switch at each
+declared distance + fewer tris; new probe `game/tests/probe_model_lod_switch.gd`
+(in `[data]`).
+
+**3. Receipts.** Probe (42 passed, 0 failed): each marker at d - 0.5 m is
+level 0, at d is level 1, at 3d stays level 1, back below is level 0; visible
+meshes 1 -> 1; visible tris 4,116 -> 1,904, 2,652 -> 1,100, 1,476 -> 940.
+Bill for the three: before 3 draws / 8,244 tris, after 3 draws / 3,944 tris,
+delta draws 0, tris -4,300 (-52.2%). No-chain control (`enemy_wolf`): no LOD
+root, level 0 at 2 km. `test_model_lod` 92 passed, 0 failed (leg 7: 55 m
+4116 -> 1904, 35 m 2652 -> 1100, 25 m 1476 -> 940);
+`test_data_naming_lint` 79/0 (registers `lod_asset_paths`); `--lint-sets` OK.
+
+**4. Rendered frames (look check).** New pixel receipt
+`game/tests/probe_model_lod_frames.gd` (pinned in `[untriaged]`; Vulkan
+llvmpipe under Xvfb, 1280x720, FOV 70, eye 1.8 m) boots the real marker nodes
+(`moon_gate.gd` / `ancient_door.gd` / `concord_stone.gd`, real `MarkerBody`
+mount and material), moves the camera to d - 0.5 m (inside, level 0) and
+d + 0.5 m (beyond, level 1) and also forces the full mesh at the beyond
+camera as a same-view control. Final pass 33 passed, 0 failed (54.50/55.50 m
+L0/L1, 34.50/35.50 m, 24.50/25.50 m). First grids 48 / 36 / 24 looked too
+coarse: moon gate top row of dark holes and blotchy recessed face, ancient
+door top grille smeared and lower grille a black block with ragged pilasters,
+concord stone dark bulge on the lower shaft and a collapsed plinth. Final
+frames: moon gate keeps the slab, glow bar, dark recessed face and stepped
+base (a few dark specks on the side frames); the ancient door keeps the
+frame, gold bar and both grille panels (the pruned variant has plain
+pilasters with a dark rune-recess groove); the concord stone keeps crystal,
+taper and plinth (waist bands/plinth tiers read as harder lines). That
+build still showed a darker `_lod1` door; the cause was the cell-averaged
+normals (490/716 door vertices on cube-corner diagonals), NOT merged
+vertex colours (front-face mean colour 0.692 full vs 0.701 old `_lod1`).
+Probe same-camera full_at vs beyond, door box mean luma: old 117.0 -> 109.6
+(-6.3%), lower band 111.8 -> 90.3 (-19.2%), upper band 114.3 -> 119.4
+(+4.5%); moon gate 118.6 -> 109.6 (-7.6%), concord stone 134.7 -> 129.1
+(-4.2%). After the normal-group split (regenerated all three, frames
+retaken): silhouette overlap 0.998 / 1.000 / 0.996, pixels changed > 8/255
+41 / 56 / 32, mean abs diff over full-mesh ink 1.3 / 1.6 / 1.5 per 255, box
+luma 122.0 -> 122.3 (+0.2%) / 120.0 -> 120.6 (+0.5%; lower band +0.9%,
+upper -0.1%) / 136.3 -> 136.2 (0.0%). Glow strips pulse on a timer. Frames
++ 6x A/B strips in
+`labs/reports/T095-SYN-YJVGB-{moon_gate,ancient_door,concord_stone}-{inside,beyond,ab}.png`.
+
+**5. Live client frames.** Real client booted at 1280x720 (Vulkan llvmpipe
+under Xvfb, `SYN_AGENT=1 SYN_AGENT_DOOR_PORT=3789 SYN_SKY_PHASE=0.25`), driven
+through the agent door HTTP API: menu -> CharacterSelect -> Enter World ->
+Lobby -> GlobeWorld (Hero 12). The globe uses a floating-origin rebase
+(`_maybe_shift_world`): world_root, planet_center and the bodies shift
+together, so the door's planet-space vector `door - planet_center =
+(20028.5195, -4.5059, -5.3700)` stays fixed. Player placed with
+`go_to {"at":...}` on the door's great circle (front face = local +Z),
+iterated until the camera distance (camera seat law: P + up*2.2 -
+forward*4.5, pitch 0, from `/observe` position / planet_center / facing_deg)
+matched the target. Inside: camera 34.50 m (34.5006 m) from the door; beyond:
+35.50 m (35.5006 m). Both frames show the door 24 px wide at columns
+628..651, rows 219..271. **Retaken with the normal-group `_lod1`**: inside
+(L0) is light grey speckled stone with both grille panels, gold bar and
+plinth; beyond (L1) has the same silhouette and the same light grey facade
+tone, trim bands, gold bar and both grille panels still readable, narrow
+dark rune grooves on the plain pilasters (probe inside / beyond, live
+inside / beyond 8x panel:
+`labs/reports/T095-SYN-YJVGB-live_client-ancient_door-crops.png`). Door
+region inside vs beyond (best alignment dx 0, dy -1): before the normal fix
+562 of 1,272 px changed > 8/255, mean abs 9.37/255; now 322 of 1,272 px,
+mean abs 7.86/255; door mean luma 76.1 -> 80.0 (+5.1%) instead of the
+visible lower-panel darkening. (The live pair moves the camera 1 m and
+clouds drift -- cloud area top right changed 20% luma in the same pair -- so
+the same-camera probe is the clean tone measurement. One earlier retake was
+thrown away: its inside shot had a grey haze and a 45% darker wall.) Live
+frames:
+`labs/reports/T095-SYN-YJVGB-live_client-ancient_door-{inside,beyond}.png`.
+
+**6. Not verified.** `/observe` does not report the marker's LOD level, so
+the live level is inferred from the measured camera distance (35.50 m >
+35 m) and the frame matching the probe `_lod1` frame. Probe frames use a
+fixed daylight stage; glow strips and crystal pulse on a timer. The
+normal-group split raises `_lod1` verts/bytes (2,483 -> 7,219 verts, 166,384
+-> 431,344 B over the three; tris 3,990 -> 3,944) -- the cost of keeping
+flat face normals flat, still -55.7% bytes vs full. Enemy/NPC/hero kit
+bodies (392-1,152 tris, 12-100-tri parts) carry no chain yet.
+
+Report: [`labs/reports/T095-SYN-YJVGB_MODEL_LOD_CHAINS.md`](./reports/T095-SYN-YJVGB_MODEL_LOD_CHAINS.md).

@@ -79,6 +79,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	MarkerBody.apply_lod(self)
 	# Unlock flips at the day boundary without any door-side timer; a
 	# cheap per-frame refresh keeps the visuals honest. The actual open
 	# transition fires only on the false->true edge.

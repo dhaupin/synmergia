@@ -280,6 +280,24 @@ Two more laws learned with it:
   wasm/SwiftShader client tripling `DETAIL_DENSITY_KM2` took a frame from
   ~1 s to >10 s, while tripling the batched grass was free. Raise grass
   density freely; raise detail/tree density only behind a batch.
+- **A draw-call receipt is only comparable at an IDENTICAL node count.** Chunk
+  streaming moves the bill more than most optimisations do: four runs of the same
+  journey gave base 2534 / cull 2000 / base 2013 / cull 2015 draws, and the 2534
+  was one extra chunk having streamed, not the change under test. Pin the sample
+  moment AND report `nodes` beside `draw_calls` -- two runs with the same node
+  count differ only by the change, and the first version of this round claimed a
+  -20% win that was pure variance. A null at one camera state is also a receipt:
+  the unbatched-dress cull changes nothing at the spawn moment (the camera looks
+  down at nearby ground) and -18% once the world settles.
+- **An unbatched prop family is bounded by DRAW CALLS, and `visibility_range_end`
+  is the free bound.** The globe carries 5,191 individual `MeshInstance3D` nodes
+  beside 187 MultiMesh batches (39,368 instances, 510 materials), so
+  detail/stone/tree/deep each carry a per-family reach (`DETAIL_CULL_M` 120,
+  `STONE_CULL_M` 260, `TREE_CULL_M` 320, `DEEP_CULL_M` 200) stamped by
+  `PropLayer._cull_since` on what a builder just added. END-only: Godot measures
+  the range from the CAMERA, so a `visibility_range_begin` would hide a prop you
+  are standing next to. A `MultiMeshInstance3D` is never stamped -- one draw
+  already covers every instance. `test_prop_view_cull` is the gate.
 - **The grass carpet is a viewer-centred async band** (`GRASS_NEAR_M` =
   260 m against the ~220 m nearest-chunk-centre distance at depth 6;
   `GRASS_KEEP_M` = 320). A narrower band silently excludes the chunk the
@@ -2289,14 +2307,32 @@ The wasm streams `content-encoding: br` from the edge for free -- probe:
 answers `200`, `content-encoding: br`, a WEAK ETag (CF rewrote it). The PCK is
 `application/octet-stream`, which the edge does NOT compress (strong ETag, no
 content-encoding), so it is the REAL uncompressed download; #336's "38.8 MB
-wasm" is R2/raw size, not the wire. `game.pck.js` now serves a pre-compressed
-`game.pck.br` (`Content-Encoding: br`) on a full GET with `Vary: Accept-Encoding`
-(a Range request stays RAW -- Range + Content-Encoding is invalid, the offsets
-are in the decoded space), and `web-ci.yml` brotli-compresses + uploads
-`game.pck.br` beside the raw pack. `test_pck_brotli.mjs` pins all four legs
-(br full GET, Range->raw, no .br->raw, no-br client->raw). Any future
-octet-stream asset needs its own br; application/wasm / javascript / text is
-already free at the edge.
+wasm" is R2/raw size, not the wire.
+
+**A pre-compressed pack is a DEAD CLIENT, and #336 shipped one (learned
+2026-12-24).** `game.pck.js` used to answer a br-accepting client with a
+`game.pck.br` object and `Content-Encoding: br`, on the theory that a 9%
+smaller pack was free. It was not: the edge normalizes `Accept-Encoding`
+upstream, so the branch fired for clients that cannot decode it, and what
+reached the browser was the brotli blob itself -- `cb ff ff 89` then `GDPC` --
+where Godot expected a GDPC archive at offset 0. Every visitor got
+`ERROR: Cannot open resource pack` and the game never booted, while
+`test_pck_brotli.mjs` (which asserted exactly that behaviour) stayed green
+because it drove `onRequest` with fake R2 and nothing ever ran it. Two laws:
+
+- **Serve the raw object, always.** No `.br` copy is published; the Function
+  has no `Content-Encoding` branch and the edge does no compression of
+  `application/octet-stream`. `test_pck_serving.mjs` pins it, with a negative
+  control: a `.br` object sitting in the bucket must be IGNORED.
+- **A unit test of the Function is not a receipt for the wire.** `npm run
+  verify:pack` (`scripts/web_probe/verify_pack_live.mjs`) fetches the DEPLOYED
+  pack, asserts `GDPC` magic and `sha256 == web/game.pck.hash`, and names the
+  brotli signature when it sees one. Run it after any deploy that touches the
+  pack path; `web-ci.yml` also reads the R2 object back after upload and fails
+  if it is not the pack it just hashed.
+
+Any future octet-stream asset needs its own br; application/wasm / javascript /
+text is already free at the edge.
 
 
 ### No Git LFS — and why (read before adding `.gitattributes`)

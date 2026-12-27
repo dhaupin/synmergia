@@ -115,12 +115,30 @@ func _run() -> void:
 			outside.append(m.resource_path)
 	_assert(outside.is_empty(), "every record lives under res://data/models/ %s" % str(outside))
 	var glbs := _walk_glbs()
-	var missing_records := []
+	# A `_lod<n>.glb` file is a VARIANT named by a record's chain (#196), not a
+	# model with a record of its own; the base GLBs still all need one.
+	var base_glbs := []
+	var variant_glbs := []
 	for g in glbs:
+		if _is_lod_variant(g):
+			variant_glbs.append(g)
+		else:
+			base_glbs.append(g)
+	var missing_records := []
+	for g in base_glbs:
 		if not ResourceLoader.exists(g.get_basename() + ".tres"):
 			missing_records.append(g)
-	_assert(glbs.size() >= 41, "the registry directory ships %d GLBs" % glbs.size())
+	_assert(base_glbs.size() >= 41, "the registry directory ships %d base GLBs" % base_glbs.size())
 	_assert(missing_records.is_empty(), "every shipped .glb has a record %s" % str(missing_records))
+	var named_variants := {}
+	for m in records:
+		for p in m.lod_asset_paths:
+			named_variants[p] = m.id
+	var orphan_variants := []
+	for v in variant_glbs:
+		if not named_variants.has(v):
+			orphan_variants.append(v)
+	_assert(orphan_variants.is_empty(), "every _lod<n>.glb variant is named by a record chain %s" % str(orphan_variants))
 	# DataService's registry is the reader every actor uses; it must agree.
 	var ds = root.get_node_or_null("DataService")
 	if ds != null and ds.has_method("get_all_models"):
@@ -313,6 +331,62 @@ func _run() -> void:
 		hole_body._apply_model_lod()
 		_assert(hole_body.current_model_lod_level() == 0, "a holey chain falls back to the nearest mounted level")
 		print("ModelLod: %d passed, %d failed" % [_pass, _fail])
+
+	# --- 7. shipped chains (#196) -----------------------------------------
+	# The law above is proven with synthetic chains. This leg reads the
+	# records shipped on disk: each one that carries a chain must switch at
+	# ITS declared distance, and its `_lod1` asset must draw fewer triangles
+	# than level 0.
+	print("-- 7. shipped chains")
+	var chained := 0
+	for m in records:
+		if not m.has_lod():
+			continue
+		chained += 1
+		var d: float = m.lod_distances[0]
+		_assert(m.lod_distances.size() == 1 and m.lod_asset_paths.size() == 1,
+			"%s: one variant at one declared distance" % m.id)
+		_assert(m.lod_for_distance(0.0) == 0, "%s: 0 m -> level 0" % m.id)
+		_assert(m.lod_for_distance(d - 0.01) == 0,
+			"%s: %.2f m (below %.1f m) -> level 0" % [m.id, d - 0.01, d])
+		_assert(m.lod_for_distance(d) == 1,
+			"%s: %.1f m (the declared distance) -> level 1" % [m.id, d])
+		_assert(m.lod_for_distance(d + 0.01) == 1, "%s: %.2f m -> level 1" % [m.id, d + 0.01])
+		var t0 := _scene_tris(m.asset_path)
+		var t1 := _scene_tris(m.lod_asset_for(1))
+		_assert(t1 > 0 and t1 < t0,
+			"%s: _lod1 draws fewer triangles than level 0 (%d -> %d)" % [m.id, t0, t1])
+		print("    %s: LOD1 at %.0f m, tris %d -> %d (-%.1f%%)" % [m.id, d, t0, t1, 100.0 * (t0 - t1) / maxf(float(t0), 1.0)])
+	_assert(chained == 3, "three shipped records carry a LOD chain (got %d)" % chained)
+	print("ModelLod: %d passed, %d failed" % [_pass, _fail])
+
+
+## True for a decimated variant file (`<name>_lod<n>.glb`), false for a model.
+func _is_lod_variant(path: String) -> bool:
+	var re := RegEx.new()
+	re.compile("_lod[0-9]+\\.glb$")
+	return re.search(path) != null
+
+
+## Triangles drawn by a packed model scene: sum of every MeshInstance3D mesh's
+## faces (3 vertices per face).
+func _scene_tris(path: String) -> int:
+	var packed = load(path) as PackedScene
+	if packed == null:
+		return -1
+	var inst: Node = packed.instantiate()
+	var t := 0
+	var stack: Array = [inst]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is MeshInstance3D:
+			var mesh: Mesh = (n as MeshInstance3D).mesh
+			if mesh != null:
+				t += mesh.get_faces().size() / 3
+		for c in n.get_children():
+			stack.append(c)
+	inst.free()
+	return t
 
 
 func _has_err(m: ModelData, needle: String) -> bool:

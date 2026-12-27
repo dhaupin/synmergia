@@ -61,6 +61,7 @@ extends RefCounted
 
 const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
 const PropCollider = preload("res://entities/prop_collider.gd")
+const DressMerge = preload("res://core/world/dress_merge.gd")
 const SkyLaw = preload("res://core/world/sky_law.gd")
 const BodyFinish = preload("res://core/world/body_finish.gd")
 ## The record's schema, not the class_name global: this file is const-preloaded
@@ -88,6 +89,14 @@ static func build(parent: Node3D, planet_radius: float, surface_lift: float,
 	_build_harbor(village, planet_radius, surface_lift, walk_surface_h)
 	if not (report.get("built", []) as Array).is_empty():
 		_build_fill(village, planet_radius, surface_lift, walk_surface_h)
+	# THE DRESS MERGE: every structure is ~70-350 unnamed boxes, prisms and tori
+	# sharing a handful of palette materials. Folded per material (DressMerge) a
+	# structure is a dozen draws: the iron rings, rope coils, davit sheave and
+	# awning valance drops carry no names, so they fold into their material's draw
+	# too and the look gates count dress WEIGHT per material. Runs after every
+	# collider attaches: a node with children (a structure root, a PropBody) is
+	# never folded.
+	DressMerge.merge_under(village)
 	for refused in (report["refused"] as Array):
 		push_warning("StarterVillage: %s" % str(refused))
 	village.set_meta("village_frames", report)

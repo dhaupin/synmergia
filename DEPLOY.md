@@ -1129,3 +1129,27 @@ git pull && docker compose --profile prod up --build -d
 [labs/prd-db.md](./labs/prd-db.md) (storage spec) ·
 [srv/README.md](./srv/README.md) (sidecar and operations index) ·
 [SECURITY.md](./SECURITY.md) · [LICENSE](./LICENSE).
+
+## Feature switches: data first, env var for a native look
+
+A draw/look switch belongs in **data**, not in a deployment variable, because the
+shipped client is a **web** build and Godot's web platform has **no environment**:
+`OS.get_environment()` returns an empty string there, so a Cloudflare Pages
+variable reaches your Functions' `process.env` (that is how `R2_GAME_WASM` and the
+site tokens work) and **never** the wasm binary.
+
+The pattern every such switch must follow:
+
+- ONE reader (`SkinMerge.enabled()` is the reference), so two doors cannot disagree.
+- The reader follows the **quality law** -- `QualityTier.mult("<family>")`, with the
+  family authored in `data/quality` -- so web, native and mobile all get the same
+  decision from the same table, and a designer flips it in a `.tres`.
+- An env var may remain as an **override for a native look-and-see** only
+  (`SYN_SKIN_MERGE=1` / `0`), because a desktop run is where you compare two
+  frames. It is never the shipping mechanism.
+
+`synmergia` feature switches today:
+
+| env | data family | what it does |
+|---|---|---|
+| `SYN_SKIN_MERGE=1\|0` | `skin_merge` | folds a skinned body's parts per material (1,079 -> 468 parts at spawn, vertices exact). Unset = follow `QualityTier`. |

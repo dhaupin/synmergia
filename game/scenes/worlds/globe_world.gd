@@ -23,6 +23,7 @@ const Layers = preload("res://core/schemas/layer_profile.gd")
 ## twin of the swim law (the moon/underworld draw their water the same way).
 const WaterKit = preload("res://core/world/water_kit.gd")
 const SkyLaw = preload("res://core/world/sky_law.gd")
+const DressMerge = preload("res://core/world/dress_merge.gd")
 ## The main world's sea declaration: the visible shell and the swim law read
 ## ONE `OceanVolume` (data/oceans/ocean_sundered_sea.tres).
 const SEA_VOLUME_ID: String = "ocean_sundered_sea"
@@ -1627,6 +1628,10 @@ func _build_portal_visuals(portal: Node3D) -> void:
 	light.omni_range = 5.5
 	light.position = Vector3(0, 1.6, 0)
 	portal.add_child(light)
+	# The stone arch is five unnamed boxes sharing one material: fold them per
+	# material. The ring, band and shimmer disc each carry their own material and
+	# stay their own nodes.
+	DressMerge.merge_under(portal)
 
 
 ## PLANAR-RETIREMENT STEP 3: the demo housing plot, ported from
