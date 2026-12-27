@@ -13536,7 +13536,7 @@ stays a custom emsdk + Godot build (official 4.7.2 template is already
 
 Report: [`labs/reports/T094-SYN-DQ841_SKINNED_MODEL_PARTS_PALETTE_FOLD.md`](./reports/T094-SYN-DQ841_SKINNED_MODEL_PARTS_PALETTE_FOLD.md).
 
-## 2026-12-27 -- T095-SYN-YJVGB (R3) -- #196: decimated _lod1 variants for the largest shipped models, LOD chains in their records, switch probe, rendered switch frames, live client LOD frames, ancient door detail prune
+## 2026-12-27 -- T095-SYN-YJVGB (R3) -- #196: decimated _lod1 variants for the largest shipped models, LOD chains in their records, switch probe, rendered switch frames, live client LOD frames, ancient door detail prune, flat-face normals for _lod1 (tone fix)
 
 Task key: T095-SYN-YJVGB
 
@@ -13550,23 +13550,33 @@ tris / 8,232 verts / 486,712 B, `marker_ancient_door` 2,652 / 5,272 /
 `enemy_slime` 1,152). They are static single-mesh bodies, seen from far away.
 
 **2. Change.** `scripts/gen_model_lod.py` (vertex clustering, `--grid` cells
-on the longest bbox axis; mean pos/normal/tangent, first colour; collapsed
-tris dropped; one single-mesh `_lod1.glb` with POSITION/NORMAL/TANGENT/
-COLOR_0). First build grids 48 / 36 / 24 failed the rendered look check;
-retuned to 64 / 112 / 36. Grid 112 alone cut the ancient door only 2,652 ->
-2,540 (-4.2%) because its grille bars need the fine grid, so the script got
-a detail prune: `--prune-below M` drops welded connected components whose
-largest bbox side is under M unless their centre is in a `--keep-box`
-region. Door command: `--grid 112 --prune-below 0.22 --keep-box
--0.42,-0.86,0.20,0.42,0.80,0.30 --keep-box -0.42,-0.86,-0.30,0.42,0.80,-0.20`
-(drops 128 of 215 components / 1,536 tris: vines, moss/lichen, rubble,
-pillar glyphs/chevrons, lintel carvings, corner bosses; keeps 87 comps /
-1,116 tris including all 44 grille bar boxes -> 1,100 after clustering).
-Final variants: moon gate grid 64 -> 1,942 tris (-52.8%), verts 1,213
-(-85.3%), 80,716 B; ancient door grid 112 + prune < 0.22 m -> 1,100 tris
-(-58.5%), verts 716 (-86.4%), 47,828 B; concord stone grid 36 -> 948
-(-35.8%), verts 554 (-81.2%), 37,840 B. Total 8,244 -> 3,990 tris
-(-51.6%), 16,456 -> 2,483 verts (-84.9%), 974,728 -> 166,384 B (-82.9%).
+on the longest bbox axis; each cell keeps one vertex at the mean position,
+**one vertex per normal group**: source normals in a cell within 30 deg of
+the group's running mean share a vertex (mean normal, mean tangent, first
+colour from that group), a larger angle starts a new vertex, so flat box
+faces keep their face normal at an edge and smooth curves still average;
+collapsed AND duplicate tris dropped; one single-mesh `_lod1.glb` with
+POSITION/NORMAL/TANGENT/COLOR_0). First build grids 48 / 36 / 24 failed the
+rendered look check; retuned to 64 / 112 / 36. Grid 112 alone cut the
+ancient door only 2,652 -> 2,540 (-4.2%) because its grille bars need the
+fine grid, so the script got a detail prune: `--prune-below M` drops welded
+connected components whose largest bbox side is under M unless their centre
+is in a `--keep-box` region. Door command: `--grid 112 --prune-below 0.22
+--keep-box -0.42,-0.86,0.20,0.42,0.80,0.30 --keep-box
+-0.42,-0.86,-0.30,0.42,0.80,-0.20` (drops 128 of 215 components / 1,536 tris:
+vines, moss/lichen, rubble, pillar glyphs/chevrons, lintel carvings, corner
+bosses; keeps 87 comps / 1,116 tris including all 44 grille bar boxes ->
+1,100 after clustering). **Normal-group rule (tone fix)**: the first build
+kept ONE mean normal per cell; at box edges/corners that blended the big
+flat face with the side and bevel faces, so the door's old `_lod1` had 490
+of 716 vertices on cube-corner diagonals (moon gate 444/1,213, concord
+stone 268/554) and the slab front face (2 tris) tilted away from the sun.
+Final variants: moon gate grid 64 -> 1,904 tris (-53.7%), verts 3,394
+(-58.8%), 202,628 B; ancient door grid 112 + prune < 0.22 m -> 1,100 tris
+(-58.5%, grille cut kept), verts 2,158 (-59.1%), 128,588 B; concord stone
+grid 36 -> 940 (-36.3%), verts 1,667 (-43.5%), 100,128 B. Total 8,244 ->
+3,944 tris (-52.2%), 16,456 -> 7,219 verts (-56.1%), 974,728 -> 431,344 B
+(-55.7%).
 Records carry `lod_asset_paths` + `lod_distances` 55 / 35 / 25 m (body ~0.08
 rad across at the switch). `MarkerBody` mounts hidden `ModelRootLOD<n>`
 roots beside `ModelRoot` (same material, seat, layers, scale) and
@@ -13580,11 +13590,11 @@ declared distance + fewer tris; new probe `game/tests/probe_model_lod_switch.gd`
 
 **3. Receipts.** Probe (42 passed, 0 failed): each marker at d - 0.5 m is
 level 0, at d is level 1, at 3d stays level 1, back below is level 0; visible
-meshes 1 -> 1; visible tris 4,116 -> 1,942, 2,652 -> 1,100, 1,476 -> 948.
-Bill for the three: before 3 draws / 8,244 tris, after 3 draws / 3,990 tris,
-delta draws 0, tris -4,254 (-51.6%). No-chain control (`enemy_wolf`): no LOD
+meshes 1 -> 1; visible tris 4,116 -> 1,904, 2,652 -> 1,100, 1,476 -> 940.
+Bill for the three: before 3 draws / 8,244 tris, after 3 draws / 3,944 tris,
+delta draws 0, tris -4,300 (-52.2%). No-chain control (`enemy_wolf`): no LOD
 root, level 0 at 2 km. `test_model_lod` 92 passed, 0 failed (leg 7: 55 m
-4116 -> 1942, 35 m 2652 -> 1100, 25 m 1476 -> 948);
+4116 -> 1904, 35 m 2652 -> 1100, 25 m 1476 -> 940);
 `test_data_naming_lint` 79/0 (registers `lod_asset_paths`); `--lint-sets` OK.
 
 **4. Rendered frames (look check).** New pixel receipt
@@ -13600,42 +13610,59 @@ door top grille smeared and lower grille a black block with ragged pilasters,
 concord stone dark bulge on the lower shaft and a collapsed plinth. Final
 frames: moon gate keeps the slab, glow bar, dark recessed face and stepped
 base (a few dark specks on the side frames); the ancient door keeps the
-frame, gold bar and both grille panels (lower grille darker; the pruned
-variant has plain pilasters with a dark rune-recess groove); the concord
-stone keeps crystal, taper and plinth (waist bands/plinth tiers read as
-harder lines). Same-camera full vs `_lod1` (final render): silhouette overlap
-0.994 / 1.000 / 0.970, pixels changed > 8/255 547 / 636 / 298, mean abs
-diff over full-mesh ink 15.8 / 15.3 / 15.8 per 255 (an earlier render of the
-same meshes read 0.998 / 1.000 / 0.986 and 14.6 / 14.3 / 15.2; glow strips
-pulse on a timer). Frames + 6x A/B strips in
+frame, gold bar and both grille panels (the pruned variant has plain
+pilasters with a dark rune-recess groove); the concord stone keeps crystal,
+taper and plinth (waist bands/plinth tiers read as harder lines). That
+build still showed a darker `_lod1` door; the cause was the cell-averaged
+normals (490/716 door vertices on cube-corner diagonals), NOT merged
+vertex colours (front-face mean colour 0.692 full vs 0.701 old `_lod1`).
+Probe same-camera full_at vs beyond, door box mean luma: old 117.0 -> 109.6
+(-6.3%), lower band 111.8 -> 90.3 (-19.2%), upper band 114.3 -> 119.4
+(+4.5%); moon gate 118.6 -> 109.6 (-7.6%), concord stone 134.7 -> 129.1
+(-4.2%). After the normal-group split (regenerated all three, frames
+retaken): silhouette overlap 0.998 / 1.000 / 0.996, pixels changed > 8/255
+41 / 56 / 32, mean abs diff over full-mesh ink 1.3 / 1.6 / 1.5 per 255, box
+luma 122.0 -> 122.3 (+0.2%) / 120.0 -> 120.6 (+0.5%; lower band +0.9%,
+upper -0.1%) / 136.3 -> 136.2 (0.0%). Glow strips pulse on a timer. Frames
++ 6x A/B strips in
 `labs/reports/T095-SYN-YJVGB-{moon_gate,ancient_door,concord_stone}-{inside,beyond,ab}.png`.
 
 **5. Live client frames.** Real client booted at 1280x720 (Vulkan llvmpipe
 under Xvfb, `SYN_AGENT=1 SYN_AGENT_DOOR_PORT=3789 SYN_SKY_PHASE=0.25`), driven
 through the agent door HTTP API: menu -> CharacterSelect -> Enter World ->
-GlobeWorld. The globe uses a floating-origin rebase (`_maybe_shift_world`):
-world_root, planet_center and the bodies shift together, so the door's
-planet-space vector `door - planet_center = (20028.5195, -4.5059, -5.3700)`
-stays fixed. Player placed with `go_to {"at":...}` on the door's great
-circle (front face = local +Z), iterated until the camera distance (camera
-seat law: P + up*2.2 - forward*4.5, pitch 0, from `/observe` position /
-planet_center / facing_deg) matched the target. Inside: camera 34.50 m
-(34.5003 m) from the door; beyond: 35.50 m (35.5006 m). Both frames show the
-door 24 px wide at columns 628..651 next to the Town Guard. Inside (L0):
-light grey stone with speckled carving, both grille panels with light dots,
-gold bar, plinth. Beyond (L1): same silhouette, darker flat facade with trim
-bands, gold bar and both grille panels still readable, narrow dark rune
-grooves on the plain pilasters -- the same look as the probe beyond frame
-(probe inside / beyond, live inside / beyond 8x panel:
+Lobby -> GlobeWorld (Hero 12). The globe uses a floating-origin rebase
+(`_maybe_shift_world`): world_root, planet_center and the bodies shift
+together, so the door's planet-space vector `door - planet_center =
+(20028.5195, -4.5059, -5.3700)` stays fixed. Player placed with
+`go_to {"at":...}` on the door's great circle (front face = local +Z),
+iterated until the camera distance (camera seat law: P + up*2.2 -
+forward*4.5, pitch 0, from `/observe` position / planet_center / facing_deg)
+matched the target. Inside: camera 34.50 m (34.5006 m) from the door; beyond:
+35.50 m (35.5006 m). Both frames show the door 24 px wide at columns
+628..651, rows 219..271. **Retaken with the normal-group `_lod1`**: inside
+(L0) is light grey speckled stone with both grille panels, gold bar and
+plinth; beyond (L1) has the same silhouette and the same light grey facade
+tone, trim bands, gold bar and both grille panels still readable, narrow
+dark rune grooves on the plain pilasters (probe inside / beyond, live
+inside / beyond 8x panel:
 `labs/reports/T095-SYN-YJVGB-live_client-ancient_door-crops.png`). Door
-region inside vs beyond: 562 of 1,272 px changed > 8/255, mean abs 9.37/255.
-Live frames:
+region inside vs beyond (best alignment dx 0, dy -1): before the normal fix
+562 of 1,272 px changed > 8/255, mean abs 9.37/255; now 322 of 1,272 px,
+mean abs 7.86/255; door mean luma 76.1 -> 80.0 (+5.1%) instead of the
+visible lower-panel darkening. (The live pair moves the camera 1 m and
+clouds drift -- cloud area top right changed 20% luma in the same pair -- so
+the same-camera probe is the clean tone measurement. One earlier retake was
+thrown away: its inside shot had a grey haze and a 45% darker wall.) Live
+frames:
 `labs/reports/T095-SYN-YJVGB-live_client-ancient_door-{inside,beyond}.png`.
 
 **6. Not verified.** `/observe` does not report the marker's LOD level, so
 the live level is inferred from the measured camera distance (35.50 m >
 35 m) and the frame matching the probe `_lod1` frame. Probe frames use a
-fixed daylight stage; glow strips and crystal pulse on a timer. Enemy/NPC/
-hero kit bodies (392-1,152 tris, 12-100-tri parts) carry no chain yet.
+fixed daylight stage; glow strips and crystal pulse on a timer. The
+normal-group split raises `_lod1` verts/bytes (2,483 -> 7,219 verts, 166,384
+-> 431,344 B over the three; tris 3,990 -> 3,944) -- the cost of keeping
+flat face normals flat, still -55.7% bytes vs full. Enemy/NPC/hero kit
+bodies (392-1,152 tris, 12-100-tri parts) carry no chain yet.
 
 Report: [`labs/reports/T095-SYN-YJVGB_MODEL_LOD_CHAINS.md`](./reports/T095-SYN-YJVGB_MODEL_LOD_CHAINS.md).

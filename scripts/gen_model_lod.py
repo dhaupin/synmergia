@@ -9,10 +9,16 @@ TANGENT, COLOR_0, u16/u32 indices -- the shape `scripts/gen_marker_models_blende
 writes) and writes a vertex-clustered copy next to it.
 
 Vertex clustering: every vertex snaps to a grid cell of `--grid` cells along
-the longest bounding-box axis; a cell keeps one vertex (the mean position,
-mean normal, mean tangent, first colour). Triangles that collapse onto
-repeated cells are dropped. No skin, no animation: the markers are static
-bodies; enemies keep their own LOD path.
+the longest bounding-box axis; a cell keeps one vertex at the mean position.
+Normals are kept apart: source normals in one cell that differ by more than
+30 degrees get their own vertex (mean normal, mean tangent, first colour),
+so a flat box face keeps its face normal at a shared edge instead of
+averaging it with the side or bevel faces (averaging tilted the ancient
+door's front faces away from the sun and darkened `_lod1` at the switch).
+Smooth curves within 30 degrees still average to one normal. Triangles that
+collapse onto repeated cells are dropped, and duplicate triangles are kept
+once. No skin, no animation: the markers are static bodies; enemies keep
+their own LOD path.
 
 Detail prune (optional, for carved bodies whose look lives in a few narrow
 features): before clustering, welded connected components (boxes/prisms the
@@ -32,8 +38,13 @@ Usage:
       --keep-box -0.42,-0.86,-0.30,0.42,0.80,-0.20
 """
 import json
+import math
 import struct
 import sys
+
+## Source normals in one cluster cell within this angle share one vertex
+## (their mean). A box edge is 90 degrees, so flat faces stay flat.
+NORMAL_GROUP_DEG = 30.0
 
 COMP = {5120: ("b", 1), 5121: ("B", 1), 5122: ("h", 2), 5123: ("H", 2), 5125: ("I", 4), 5126: ("f", 4)}
 NCOMP = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
@@ -250,59 +261,95 @@ def decimate(src, dst, grid, prune_below=0.0, keep_boxes=()):
     ext = (max(xs) - bmin[0], max(ys) - bmin[1], max(zs) - bmin[2])
     extent = max(ext)
     cell = extent / float(grid)
+    cos_group = math.cos(math.radians(NORMAL_GROUP_DEG))
     cells = {}
-    remap = {}
-    rep = []
+    cell_of = {}
+    cell_p = []
+    cell_k = []
     for i in used_in:
         p = pos[i]
         key = (int((p[0] - bmin[0]) // cell), int((p[1] - bmin[1]) // cell), int((p[2] - bmin[2]) // cell))
         slot = cells.get(key)
         if slot is None:
-            slot = len(rep)
+            slot = len(cell_p)
             cells[key] = slot
-            rep.append({"p": [0.0, 0.0, 0.0], "n": [0.0, 0.0, 0.0], "t": [0.0, 0.0, 0.0], "w": float(tan[i][3]), "c": tuple(col[i]), "k": 0})
-        acc = rep[slot]
-        acc["p"][0] += p[0]
-        acc["p"][1] += p[1]
-        acc["p"][2] += p[2]
-        acc["n"][0] += nrm[i][0]
-        acc["n"][1] += nrm[i][1]
-        acc["n"][2] += nrm[i][2]
-        acc["t"][0] += tan[i][0]
-        acc["t"][1] += tan[i][1]
-        acc["t"][2] += tan[i][2]
-        acc["k"] += 1
-        remap[i] = slot
-    # remap triangles, drop degenerate ones
+            cell_p.append([0.0, 0.0, 0.0])
+            cell_k.append(0)
+        acc = cell_p[slot]
+        acc[0] += p[0]
+        acc[1] += p[1]
+        acc[2] += p[2]
+        cell_k[slot] += 1
+        cell_of[i] = slot
+    cell_mean = [(c[0] / k, c[1] / k, c[2] / k) for c, k in zip(cell_p, cell_k)]
+    # One output vertex per (cell, normal group).
+    groups = [[] for _ in cell_mean]
+    corner_v = {}
+    out_grp = []
+    out_pos = []
+    out_col = []
+
+    def corner_vertex(i):
+        slot = corner_v.get(i)
+        if slot is not None:
+            return slot
+        ci = cell_of[i]
+        ni = nrm[i]
+        grp = None
+        for cand in groups[ci]:
+            gn = cand["n"]
+            gl = (gn[0] * gn[0] + gn[1] * gn[1] + gn[2] * gn[2]) ** 0.5
+            if gl > 1e-12 and (gn[0] * ni[0] + gn[1] * ni[1] + gn[2] * ni[2]) / gl >= cos_group:
+                grp = cand
+                break
+        if grp is None:
+            grp = {"n": [0.0, 0.0, 0.0], "t": [0.0, 0.0, 0.0], "w": float(tan[i][3]), "v": len(out_pos)}
+            groups[ci].append(grp)
+            out_grp.append(grp)
+            out_pos.append(cell_mean[ci])
+            out_col.append(tuple(col[i]))
+        grp["n"][0] += ni[0]
+        grp["n"][1] += ni[1]
+        grp["n"][2] += ni[2]
+        grp["t"][0] += tan[i][0]
+        grp["t"][1] += tan[i][1]
+        grp["t"][2] += tan[i][2]
+        slot = grp["v"]
+        corner_v[i] = slot
+        return slot
+
+    # remap triangles, drop degenerate and duplicate ones
     tri_out = []
+    seen = set()
     for t in tris:
-        a = remap[t[0]]
-        b = remap[t[1]]
-        c = remap[t[2]]
+        a = corner_vertex(t[0])
+        b = corner_vertex(t[1])
+        c = corner_vertex(t[2])
         if a == b or b == c or a == c:
             continue
-        tri_out.append((a, b, c))
-    used = sorted({v for tri in tri_out for v in tri})
-    compact = {old: new for new, old in enumerate(used)}
-    out_pos = []
+        key = (a, b, c)
+        if key in seen:
+            continue
+        seen.add(key)
+        tri_out.append(key)
     out_nrm = []
     out_tan = []
-    out_col = []
-    for old in used:
-        acc = rep[old]
-        k = float(acc["k"])
-        out_pos.append((acc["p"][0] / k, acc["p"][1] / k, acc["p"][2] / k))
-        n = (acc["n"][0], acc["n"][1], acc["n"][2])
+    for k in range(len(out_pos)):
+        n = tuple(out_grp[k]["n"])
         nl = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]) ** 0.5
-        if nl > 1e-9:
-            n = (n[0] / nl, n[1] / nl, n[2] / nl)
-        out_nrm.append(n)
-        tg = (acc["t"][0], acc["t"][1], acc["t"][2])
+        out_nrm.append((n[0] / nl, n[1] / nl, n[2] / nl) if nl > 1e-9 else (0.0, 0.0, 1.0))
+        tg = tuple(out_grp[k]["t"])
         tl = (tg[0] * tg[0] + tg[1] * tg[1] + tg[2] * tg[2]) ** 0.5
         if tl > 1e-9:
-            tg = (tg[0] / tl, tg[1] / tl, tg[2] / tl)
-        out_tan.append((tg[0], tg[1], tg[2], acc["w"]))
-        out_col.append(acc["c"])
+            out_tan.append((tg[0] / tl, tg[1] / tl, tg[2] / tl, out_grp[k]["w"]))
+        else:
+            out_tan.append((1.0, 0.0, 0.0, out_grp[k]["w"]))
+    used = sorted({v for tri in tri_out for v in tri})
+    compact = {old: new for new, old in enumerate(used)}
+    out_pos = [out_pos[v] for v in used]
+    out_nrm = [out_nrm[v] for v in used]
+    out_tan = [out_tan[v] for v in used]
+    out_col = [out_col[v] for v in used]
     indices = [compact[v] for tri in tri_out for v in tri]
     arrays = {
         "POSITION": (out_pos, "VEC3", 5126),
