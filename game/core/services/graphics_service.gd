@@ -34,6 +34,15 @@ extends Node
 signal canvas_scale_applied(scale: float)
 
 const PRESETS_SCRIPT_PATH := "res://core/schemas/graphics_presets_data.gd"
+const QualityTierRef = preload("res://core/world/quality_tier.gd")
+
+## Anisotropic filtering levels (Viewport.AnisotropicFilteringLevel): 2 = 4x,
+## 1 = 2x. The project authors 4x for the desktop terrain look; the shipped web
+## client (Compatibility renderer) runs 2x on every tier below HIGH, which is
+## the 720p-1080p browser band, so its ground texture fetch costs less while a
+## desktop window keeps the authored 4x.
+const ANISO_PROJECT: int = 2
+const ANISO_WEB_BELOW_HIGH: int = 1
 
 ## The Graphics tab's ENGINE-BACKED keys. `show_fps_counter` and
 ## `show_health_bars` are deliberately absent: they belong to HUD widgets, and a
@@ -90,6 +99,7 @@ var _applied_window_mode: int = -1
 var _applied_vsync: bool = true
 var _applied_quality_scale: float = 1.0
 var _applied_mesh_lod: float = 1.0
+var _applied_anisotropy: int = ANISO_PROJECT
 var _applied_msaa: int = 0
 var _applied_shadow_atlas: int = 0
 var _applied_shadow_mode: int = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
@@ -168,6 +178,7 @@ func applied_state() -> Dictionary:
 		"vsync": _applied_vsync,
 		"quality_scale": _applied_quality_scale,
 		"mesh_lod_threshold": _applied_mesh_lod,
+		"anisotropy": _applied_anisotropy,
 		"msaa": _applied_msaa,
 		"shadow_atlas_size": _applied_shadow_atlas,
 		"shadow_mode": _applied_shadow_mode,
@@ -287,6 +298,17 @@ func _apply_quality() -> void:
 	_applied_mesh_lod = float(row.get("mesh_lod_threshold", 1.0))
 	viewport.scaling_3d_scale = _applied_quality_scale
 	viewport.mesh_lod_threshold = _applied_mesh_lod
+	_applied_anisotropy = anisotropy_level_for(QualityTierRef.id(), OS.has_feature("web"))
+	viewport.anisotropic_filtering_level = _applied_anisotropy
+
+
+## The one anisotropy law: desktop keeps the project's 4x terrain look; on the
+## web client every band below HIGH drops to 2x. Pure, so a probe can read the
+## law for every (tier, web) pair without a browser.
+static func anisotropy_level_for(tier: String, is_web: bool) -> int:
+	if is_web and tier != QualityTierRef.HIGH:
+		return ANISO_WEB_BELOW_HIGH
+	return ANISO_PROJECT
 
 
 func _apply_antialiasing() -> void:

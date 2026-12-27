@@ -175,6 +175,9 @@ func _build_star_pool() -> void:
 		var star := MeshInstance3D.new()
 		star.name = "Star%d" % i
 		star.mesh = quad
+		# Emissive sky cards ~1.8 km up: their silhouette shadow is invisible
+		# and only feeds the sun shadow pass (T096 shadow trim).
+		star.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		star.set_surface_override_material(0, mat)
 		star.visible = false
 		add_child(star)

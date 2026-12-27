@@ -48,6 +48,7 @@ func _initialize() -> void:
 
 	_test_shape()
 	_test_record()
+	_test_anisotropy()
 	_test_settings_move_their_consumers()
 	_test_windows_and_vsync_intent()
 	await _test_environment()
@@ -111,6 +112,30 @@ func _test_record() -> void:
 	_ok("an unknown ladder name answers empty", _gfx.preset_row("no_such_ladder", 0).is_empty())
 	_ok("an out-of-range index answers empty", _gfx.preset_row("quality_tiers", 99).is_empty())
 	_ok("no refusal with a valid record", _gfx.last_refusal() == "", str(_gfx.last_refusal()))
+
+
+## MSAA default and anisotropy by tier. The engine default is MSAA off
+## (project setting); the account setting's AA row turns 2x/4x/8x on. Anisotropy
+## keeps the project 4x on desktop and on web HIGH, and drops the web client
+## below HIGH (the 720p-1080p browser band) to 2x.
+func _test_anisotropy() -> void:
+	print("--- MSAA default / anisotropy by tier ---")
+	_ok("the project's engine default is MSAA off",
+		int(ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d")) == Viewport.MSAA_DISABLED,
+		"project msaa_3d=%s" % str(ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d")))
+	_gfx.refresh_graphics_settings()
+	_ok("desktop / headless keeps the project 4x anisotropy",
+		int(root.anisotropic_filtering_level) == int(_gfx.ANISO_PROJECT) \
+			and int(_gfx.applied_state().anisotropy) == int(_gfx.ANISO_PROJECT),
+		"anisotropic_filtering_level=%d applied=%s" % [int(root.anisotropic_filtering_level), str(_gfx.applied_state().anisotropy)])
+	_ok("anisotropy law: desktop stays 4x on every tier",
+		int(_gfx.anisotropy_level_for("high", false)) == 2 \
+			and int(_gfx.anisotropy_level_for("medium", false)) == 2 \
+			and int(_gfx.anisotropy_level_for("low", false)) == 2)
+	_ok("anisotropy law: web HIGH keeps 4x, web MEDIUM/LOW drop to 2x",
+		int(_gfx.anisotropy_level_for("high", true)) == 2 \
+			and int(_gfx.anisotropy_level_for("medium", true)) == 1 \
+			and int(_gfx.anisotropy_level_for("low", true)) == 1)
 
 
 ## graphics_quality, antialiasing, shadow_quality, max_fps: each moves a real

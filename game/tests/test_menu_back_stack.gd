@@ -54,6 +54,15 @@ func _frames(n: int) -> void:
 	for i in range(n):
 		await process_frame
 
+## Control children of MenuManager (the panels + the placeholder bars + the
+## Back chip): one new Control per panel build, never a second node.
+func _menu_child_count(mm: Node) -> int:
+	var n := 0
+	for c in mm.get_children():
+		if c is Control:
+			n += 1
+	return n
+
 ## The live exit question, found the way the code finds it: by name on the
 ## interaction stack (there is no separate member any more).
 func _exit_modal(mm: Node) -> Node:
@@ -92,6 +101,15 @@ func _run() -> void:
 	_check(mm != null, "the HUD carries a MenuManager")
 	if mm == null:
 		return
+	# --- lazy panels (T096): a modal nobody opened is NOT built at boot ------
+	# MenuManager used to construct ~40 hidden panels at ready (2,398 Controls
+	# at spawn, 3 visible). Only the always-on chat dock and placeholder bars
+	# stay eager; every modal builds on its first open.
+	for lazy_name in ["InventoryUI", "CharacterStatsUI", "QuestUI", "BankUI", "LobbyUI",
+			"MarketUI", "GuildUI", "TradeUI", "VotingUI", "ReportDialog", "HousingUI", "MountUI"]:
+		_check(mm.get_node_or_null(lazy_name) == null,
+			"lazy: %s is not built at boot" % lazy_name)
+	_check(mm.get_node_or_null("ChatUI") != null, "eager: the chat dock is built at boot")
 	var settings: Control = mm.get_panel_node("settings")
 	_check(settings != null, "Settings is registered with MenuManager")
 	if settings == null:
@@ -219,6 +237,47 @@ func _run() -> void:
 	if real_im != null:
 		real_im.name = "InputManager"
 	fake_map.queue_free()
+
+	# --- lazy panels: one build, one stack entry, own close leaves the stack --
+	var lazy_ids := ["character", "quests", "guild", "friends", "party", "mounts",
+		"faction", "achievement", "lobby", "market", "voting", "report", "rooms"]
+	for id in lazy_ids:
+		var child_before: int = _menu_child_count(mm)
+		mm.open_menu(id)
+		await process_frame
+		var built: Control = mm.get_panel_node(id)
+		_check(built != null and built.is_inside_tree(), "lazy: opening '%s' builds its panel" % id)
+		_check(mm.get_open_panels().has(id), "lazy: '%s' is on the open stack" % id)
+		_check(_menu_child_count(mm) == child_before + 1,
+			"lazy: '%s' adds exactly one node (%d -> %d)" % [id, child_before, _menu_child_count(mm)])
+		var first_id: int = built.get_instance_id() if built != null else 0
+		mm.close_menu(id)
+		await process_frame
+		_check(not mm.get_open_panels().has(id), "lazy: closing '%s' leaves the stack" % id)
+		mm.open_menu(id)
+		await process_frame
+		var again: Control = mm.get_panel_node(id)
+		_check(again != null and again.get_instance_id() == first_id and _menu_child_count(mm) == child_before + 1,
+			"lazy: reopening '%s' reuses the one panel" % id)
+		mm.close_menu(id)
+		await process_frame
+	_check(not mm.any_ui_open(), "lazy: the stack is empty after every lazy panel closed")
+
+	# A panel built AFTER a live settings change receives the CURRENT trio: the
+	# boot broadcast ran before the panel existed.
+	var pc = root.get_node_or_null("PlayerConfig")
+	if pc != null and pc.has_method("set_account_setting"):
+		pc.set_account_setting("ui_text_scale", 1.25, false)
+		mm._on_text_scale_changed(1.25)
+		var late: Control = mm.get_panel_node("container")
+		await process_frame
+		_check(late != null and absf(float(late.get("_text_scale")) - 1.25) < 0.001,
+			"lazy: a panel built after the settings change takes the current text scale (%s)"
+				% str(late.get("_text_scale") if late != null else null))
+		pc.set_account_setting("ui_text_scale", 1.0, false)
+		mm._on_text_scale_changed(1.0)
+	else:
+		_check(false, "lazy: PlayerConfig is present to change the text scale")
 
 	hud.queue_free()
 	await _frames(2)

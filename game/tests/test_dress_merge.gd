@@ -23,10 +23,18 @@
 ##      keeps the cull (end + margin)
 ##   K  a visual group root folds its own mesh into its parent's group and
 ##      stays as a root holding its children (mesh cleared)
+##   L  MATERIAL SHARE (MaterialShare.dedupe_under): identical static
+##      StandardMaterial3D states share ONE instance (most-used wins), and a
+##      differing colour / roughness / emission / texture never shares; a
+##      ShaderMaterial and a dynamic owner (`Glow`) keep their own material;
+##      a MultiMesh override joins the share; a second pass is a no-op
+##   M  SHADOW TRIM (MaterialShare.trim_shadow_casters): transparent, unshaded
+##      and near-black emitter draws stop casting; solid stone keeps casting
 ## Run: godot --headless --path . --script res://tests/test_dress_merge.gd
 extends SceneTree
 
 const DressMerge = preload("res://core/world/dress_merge.gd")
+const MaterialShare = preload("res://core/world/material_share.gd")
 
 var _ok: bool = true
 
@@ -38,6 +46,8 @@ func _init() -> void:
 	_section_i_idempotent()
 	_section_j_culled()
 	_section_k_visual_group_root()
+	_section_l_material_share()
+	_section_m_shadow_trim()
 	print("[test_dress_merge] " + ("PASSED" if _ok else "FAILED"))
 	quit(0 if _ok else 1)
 
@@ -287,3 +297,214 @@ func _section_k_visual_group_root() -> void:
 		int(rep2["groups"]) == 0 and int(rep2["stripped"]) == 0 and is_instance_valid(group_root)
 		and group_root.get_child_count() == 2,
 		"groups=%d stripped=%d" % [int(rep2["groups"]), int(rep2["stripped"])])
+
+
+## A plain static StandardMaterial3D for the share legs.
+func _std_mat(col: Color, rough: float = 0.8) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.roughness = rough
+	return m
+
+
+## L -- MATERIAL SHARE: static draws holding identical-state copies of a
+## StandardMaterial3D end up pointing at ONE live instance. The most-used
+## instance is the representative; every differing property (colour,
+## roughness, emission, texture identity) is a negative control; ShaderMaterial
+## and dynamic owners (`Glow`) are refused.
+func _section_l_material_share() -> void:
+	# Two identical copies -> one instance; the first seen wins the tie.
+	var root := Node3D.new()
+	get_root().add_child(root)
+	var m1 := _std_mat(Color(0.5, 0.2, 0.1))
+	var m2 := _std_mat(Color(0.5, 0.2, 0.1))
+	var a := _leaf(root, m1, Vector3(0.0, 0.0, 0.0))
+	var b := _leaf(root, m2, Vector3(1.0, 0.0, 0.0))
+	var rep: Dictionary = MaterialShare.dedupe_under(root)
+	_check("L two identical static materials share one instance",
+		int(rep["groups"]) == 1 and int(rep["replaced"]) == 1
+		and int(rep["materials_before"]) == 2 and int(rep["materials_after"]) == 1
+		and a.material_override == b.material_override
+		and (a.material_override == m1 or a.material_override == m2),
+		"groups=%d replaced=%d before=%d after=%d shared=%s rep=%s" % [int(rep["groups"]), int(rep["replaced"]),
+			int(rep["materials_before"]), int(rep["materials_after"]),
+			str(a.material_override == b.material_override),
+			"m1" if a.material_override == m1 else "m2"])
+	var rep2: Dictionary = MaterialShare.dedupe_under(root)
+	_check("L2 a second share pass is a no-op (idempotent)",
+		int(rep2["groups"]) == 0 and int(rep2["replaced"]) == 0,
+		"groups=%d replaced=%d" % [int(rep2["groups"]), int(rep2["replaced"])])
+
+	# Most-used rule: three draws with ONE copy beat one draw with another.
+	var root_mu := Node3D.new()
+	get_root().add_child(root_mu)
+	var single := _std_mat(Color(0.3, 0.6, 0.9), 0.3)
+	var popular := _std_mat(Color(0.3, 0.6, 0.9), 0.3)
+	var one := _leaf(root_mu, single, Vector3.ZERO)
+	for i in 3:
+		_leaf(root_mu, popular, Vector3(float(i + 1), 0.0, 0.0))
+	var rep_mu: Dictionary = MaterialShare.dedupe_under(root_mu)
+	_check("L3 the most-used instance is the representative (a builder static stays itself)",
+		int(rep_mu["groups"]) == 1 and int(rep_mu["replaced"]) == 1 and one.material_override == popular,
+		"groups=%d replaced=%d single_now_popular=%s" % [int(rep_mu["groups"]), int(rep_mu["replaced"]),
+			str(one.material_override == popular)])
+
+	# Negative controls: every differing field keeps its own instance.
+	var root_nc := Node3D.new()
+	get_root().add_child(root_nc)
+	var base := _std_mat(Color(0.4, 0.4, 0.4), 0.7)
+	var diff_col := _std_mat(Color(0.41, 0.4, 0.4), 0.7)
+	var diff_rough := _std_mat(Color(0.4, 0.4, 0.4), 0.71)
+	var diff_em := _std_mat(Color(0.4, 0.4, 0.4), 0.7)
+	diff_em.emission_enabled = true
+	diff_em.emission = Color(0.9, 0.5, 0.2)
+	var tex_a := GradientTexture1D.new()
+	var tex_b := GradientTexture1D.new()
+	var with_tex := _std_mat(Color(0.4, 0.4, 0.4), 0.7)
+	with_tex.albedo_texture = tex_a
+	var with_same_tex := _std_mat(Color(0.4, 0.4, 0.4), 0.7)
+	with_same_tex.albedo_texture = tex_a
+	var with_other_tex := _std_mat(Color(0.4, 0.4, 0.4), 0.7)
+	with_other_tex.albedo_texture = tex_b
+	var nc_a := _leaf(root_nc, base)
+	var nc_col := _leaf(root_nc, diff_col, Vector3(1.0, 0.0, 0.0))
+	var nc_rough := _leaf(root_nc, diff_rough, Vector3(2.0, 0.0, 0.0))
+	var nc_em := _leaf(root_nc, diff_em, Vector3(3.0, 0.0, 0.0))
+	var nc_tex := _leaf(root_nc, with_tex, Vector3(4.0, 0.0, 0.0))
+	var nc_tex2 := _leaf(root_nc, with_same_tex, Vector3(5.0, 0.0, 0.0))
+	var nc_tex3 := _leaf(root_nc, with_other_tex, Vector3(6.0, 0.0, 0.0))
+	var rep_nc: Dictionary = MaterialShare.dedupe_under(root_nc)
+	_check("L4 a differing colour / roughness / emission / texture never shares",
+		int(rep_nc["groups"]) == 1 and int(rep_nc["replaced"]) == 1
+		and nc_a.material_override == base and nc_col.material_override == diff_col
+		and nc_rough.material_override == diff_rough and nc_em.material_override == diff_em
+		and nc_tex.material_override == nc_tex2.material_override
+		and (nc_tex.material_override == with_tex or nc_tex.material_override == with_same_tex)
+		and nc_tex3.material_override == with_other_tex,
+		"groups=%d replaced=%d col=%s rough=%s em=%s same_tex_shared=%s tex3_kept=%s" % [int(rep_nc["groups"]),
+			int(rep_nc["replaced"]), str(nc_col.material_override == diff_col),
+			str(nc_rough.material_override == diff_rough), str(nc_em.material_override == diff_em),
+			str(nc_tex.material_override == nc_tex2.material_override),
+			str(nc_tex3.material_override == with_other_tex)])
+
+	# Non-Standard and dynamic owners keep their own materials.
+	var root_dyn := Node3D.new()
+	get_root().add_child(root_dyn)
+	var shared := _std_mat(Color(0.2, 0.7, 0.3))
+	var shared_copy := _std_mat(Color(0.2, 0.7, 0.3))
+	var glow := _leaf(root_dyn, shared_copy, Vector3(1.0, 0.0, 0.0))
+	glow.name = "Glow"
+	_leaf(root_dyn, shared, Vector3(0.0, 0.0, 0.0))
+	var sh1 := ShaderMaterial.new()
+	var sh2 := ShaderMaterial.new()
+	var sh_leaf := _leaf(root_dyn, sh1, Vector3(2.0, 0.0, 0.0))
+	_leaf(root_dyn, sh2, Vector3(3.0, 0.0, 0.0))
+	var rep_dyn: Dictionary = MaterialShare.dedupe_under(root_dyn)
+	_check("L5 a dynamic owner (`Glow`) and ShaderMaterials keep their own materials",
+		int(rep_dyn["replaced"]) == 0 and glow.material_override == shared_copy
+		and int(rep_dyn["skipped_dynamic"]) == 1 and int(rep_dyn["skipped_nonstd"]) == 2
+		and sh_leaf.material_override == sh1,
+		"replaced=%d dynamic=%d nonstd=%d glow_kept=%s" % [int(rep_dyn["replaced"]),
+			int(rep_dyn["skipped_dynamic"]), int(rep_dyn["skipped_nonstd"]),
+			str(glow.material_override == shared_copy)])
+
+	# A MultiMeshInstance3D override joins the share; a mesh-surface material is
+	# replaced per node through a surface override (the shared Mesh is untouched).
+	var root_mm := Node3D.new()
+	get_root().add_child(root_mm)
+	var mm_mat := _std_mat(Color(0.6, 0.3, 0.8))
+	var mm_copy := _std_mat(Color(0.6, 0.3, 0.8))
+	_leaf(root_mm, mm_mat, Vector3.ZERO)
+	var mmi := MultiMeshInstance3D.new()
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = BoxMesh.new()
+	mm.instance_count = 2
+	mmi.multimesh = mm
+	mmi.material_override = mm_copy
+	root_mm.add_child(mmi)
+	var surf_mesh := BoxMesh.new()
+	var surf_mat := _std_mat(Color(0.6, 0.3, 0.8))
+	surf_mesh.surface_set_material(0, surf_mat)
+	var surf_mi := MeshInstance3D.new()
+	surf_mi.mesh = surf_mesh
+	root_mm.add_child(surf_mi)
+	var rep_mm: Dictionary = MaterialShare.dedupe_under(root_mm)
+	_check("L6 a MultiMesh override and a mesh-surface material share the representative",
+		int(rep_mm["groups"]) == 1 and int(rep_mm["replaced"]) == 2
+		and mmi.material_override == surf_mi.get_active_material(0)
+		and (mmi.material_override == mm_mat or mmi.material_override == mm_copy or mmi.material_override == surf_mat)
+		and surf_mesh.surface_get_material(0) == surf_mat,
+		"groups=%d replaced=%d shared=%s mesh_untouched=%s" % [int(rep_mm["groups"]),
+			int(rep_mm["replaced"]),
+			str(mmi.material_override == surf_mi.get_active_material(0)),
+			str(surf_mesh.surface_get_material(0) == surf_mat)])
+
+
+## M -- SHADOW TRIM: transparent, unshaded and near-black emitter draws stop
+## casting; solid shaded stone and a bright emissive crystal keep casting;
+## a ShaderMaterial draw and an already-OFF draw are left as authored.
+func _section_m_shadow_trim() -> void:
+	var root := Node3D.new()
+	get_root().add_child(root)
+	var clear := _std_mat(Color(0.8, 0.9, 0.95, 0.5))
+	clear.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	clear.emission_enabled = true
+	clear.emission = Color(0.8, 0.9, 0.95)
+	var unshaded := _std_mat(Color(0.85, 0.9, 1.0))
+	unshaded.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	unshaded.emission_enabled = true
+	unshaded.emission = Color(0.85, 0.9, 1.0)
+	var dark_emitter := _std_mat(Color(0.02, 0.02, 0.03))
+	dark_emitter.emission_enabled = true
+	dark_emitter.emission = Color(1.0, 0.7, 0.3)
+	var stone := _std_mat(Color(0.5, 0.5, 0.48), 0.9)
+	var crystal := _std_mat(Color(0.55, 0.95, 0.65), 1.0)
+	crystal.emission_enabled = true
+	crystal.emission = Color(0.55, 0.95, 0.65)
+	crystal.emission_energy_multiplier = 1.4
+	var m_clear := _leaf(root, clear)
+	var m_unshaded := _leaf(root, unshaded, Vector3(1.0, 0.0, 0.0))
+	var m_dark := _leaf(root, dark_emitter, Vector3(2.0, 0.0, 0.0))
+	var m_stone := _leaf(root, stone, Vector3(3.0, 0.0, 0.0))
+	var m_crystal := _leaf(root, crystal, Vector3(4.0, 0.0, 0.0))
+	var m_shader := _leaf(root, ShaderMaterial.new(), Vector3(5.0, 0.0, 0.0))
+	var m_already := _leaf(root, clear, Vector3(6.0, 0.0, 0.0))
+	m_already.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# A glow strip handle (`Glow`) is light: it stops casting even though its
+	# material is an opaque shaded bright emissive.
+	var glow_mat := _std_mat(Color(0.8, 0.84, 0.95))
+	glow_mat.emission_enabled = true
+	glow_mat.emission = Color(0.8, 0.84, 0.95)
+	glow_mat.emission_energy_multiplier = 0.4
+	var m_glow := _leaf(root, glow_mat, Vector3(7.0, 0.0, 0.0))
+	m_glow.name = "Glow"
+	var mmi := MultiMeshInstance3D.new()
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = BoxMesh.new()
+	mm.instance_count = 1
+	mmi.multimesh = mm
+	mmi.material_override = clear
+	root.add_child(mmi)
+	var rep: Dictionary = MaterialShare.trim_shadow_casters(root)
+	_check("M transparent, unshaded and near-black emitter draws stop casting shadows",
+		m_clear.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		and m_unshaded.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		and m_dark.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		and mmi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		and m_glow.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		and int(rep["turned_off"]) == 5,
+		"turned_off=%d clear=%d unshaded=%d dark=%d multimesh=%d glow=%d" % [int(rep["turned_off"]),
+			m_clear.cast_shadow, m_unshaded.cast_shadow, m_dark.cast_shadow, mmi.cast_shadow, m_glow.cast_shadow])
+	_check("M2 solid stone, a bright emissive crystal and a ShaderMaterial draw keep casting",
+		m_stone.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		and m_crystal.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		and m_shader.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		and int(rep["kept"]) == 3 and int(rep["already_off"]) == 1,
+		"kept=%d already_off=%d stone=%d crystal=%d shader=%d" % [int(rep["kept"]),
+			int(rep["already_off"]), m_stone.cast_shadow, m_crystal.cast_shadow, m_shader.cast_shadow])
+	var rep2: Dictionary = MaterialShare.trim_shadow_casters(root)
+	_check("M3 a second trim is a no-op (idempotent)",
+		int(rep2["turned_off"]) == 0 and int(rep2["already_off"]) == 6,
+		"turned_off=%d already_off=%d" % [int(rep2["turned_off"]), int(rep2["already_off"])])
