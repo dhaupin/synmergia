@@ -113,8 +113,30 @@ func _scan_model_records() -> Dictionary:
 		out[id] = {
 			"base": path.get_file().get_basename(),
 			"asset": _string_field(txt, "asset_path"),
+			"lods": _lod_assets(txt),
 			"path": path,
 		}
+	return out
+
+
+## Asset paths named in `lod_asset_paths = PackedStringArray("a", "b")` (#196).
+## A `_lod<n>.glb` variant is registered through its record's chain.
+func _lod_assets(txt: String) -> Array:
+	var out: Array = []
+	for line in txt.split("\n"):
+		var l := line.strip_edges()
+		if not l.begins_with("lod_asset_paths"):
+			continue
+		var i := 0
+		while true:
+			var a := l.find("\"", i)
+			if a < 0:
+				break
+			var b := l.find("\"", a + 1)
+			if b < 0:
+				break
+			out.append(l.substr(a + 1, b - a - 1))
+			i = b + 1
 	return out
 
 
@@ -1100,6 +1122,14 @@ func _run() -> void:
 			bad_models.append("%s asset missing: %s" % [mid, asset])
 		else:
 			recorded_assets[asset] = true
+		for lod_asset in rec["lods"]:
+			var la := str(lod_asset)
+			if la.is_empty() or not la.begins_with("res://data/models/"):
+				bad_models.append("%s lod asset_path is not under res://data/models/" % mid)
+			elif not FileAccess.file_exists(la):
+				bad_models.append("%s lod asset missing: %s" % [mid, la])
+			else:
+				recorded_assets[la] = true
 	for glb in _glb_paths("res://data/models"):
 		if not recorded_assets.has(glb):
 			bad_models.append("unregistered model asset: " + glb)

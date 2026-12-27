@@ -13535,3 +13535,52 @@ stays a custom emsdk + Godot build (official 4.7.2 template is already
 `optimize=size`).
 
 Report: [`labs/reports/T094-SYN-DQ841_SKINNED_MODEL_PARTS_PALETTE_FOLD.md`](./reports/T094-SYN-DQ841_SKINNED_MODEL_PARTS_PALETTE_FOLD.md).
+
+## 2026-12-27 -- T095-SYN-YJVGB (R3) -- #196: decimated _lod1 variants for the largest shipped models, LOD chains in their records, switch probe
+
+Task key: T095-SYN-YJVGB
+
+**1. Gap on #196.** The LOD law (ModelData.lod_asset_paths / lod_distances /
+lod_for_distance / lod_asset_for, validate, enemy.gd consumer, test_model_lod)
+was already on cairn; no shipped record carried a chain and no `_lod<n>.glb`
+existed, so no model ever switched. Registry: 73 GLBs, 32,566 tris. The three
+largest shipped models are the marker monoliths: `marker_moon_gate` 4,116
+tris / 8,232 verts / 486,712 B, `marker_ancient_door` 2,652 / 5,272 /
+312,828 B, `marker_concord_stone` 1,476 / 2,952 / 175,188 B (then
+`enemy_slime` 1,152). They are static single-mesh bodies, seen from far away.
+
+**2. Change.** `scripts/gen_model_lod.py` (vertex clustering, `--grid` cells
+on the longest bbox axis; mean pos/normal/tangent, first colour; collapsed
+tris dropped; one single-mesh `_lod1.glb` with POSITION/NORMAL/TANGENT/
+COLOR_0). Variants: moon gate grid 48 -> 1,412 tris (-65.7%), verts 881
+(-89.3%), 58,940 B; ancient door grid 36 -> 944 (-64.4%), verts 590, 39,816 B;
+concord stone grid 24 -> 594 (-59.8%), verts 318, 22,500 B. Total 8,244 ->
+2,950 tris (-64.2%), 16,456 -> 1,789 verts (-89.1%), 974,728 -> 121,256 B
+(-87.6%). Records carry `lod_asset_paths` + `lod_distances` 55 / 35 / 25 m
+(body ~0.08 rad across at the switch). `MarkerBody` mounts hidden
+`ModelRootLOD<n>` roots beside `ModelRoot` (same material, seat, layers,
+scale) and `MarkerBody.apply_lod(host)` flips visibility with
+`lod_for_distance`; `moon_gate.gd`, `ancient_door.gd`, `concord_stone.gd`
+call it at the top of `_process`. No chain -> nothing mounted. Tests:
+`test_model_lod` leg 1 separates `_lod<n>.glb` variants from base GLBs (every
+variant must be named by a record chain); leg 7 "shipped chains" checks the
+switch at each declared distance + fewer tris; new probe
+`game/tests/probe_model_lod_switch.gd` (in `[data]`).
+
+**3. Receipts.** Probe (42 passed, 0 failed): each marker at d - 0.5 m is
+level 0, at d is level 1, at 3d stays level 1, back below is level 0; visible
+meshes 1 -> 1; visible tris 4,116 -> 1,412, 2,652 -> 944, 1,476 -> 594. Bill
+for the three: before 3 draws / 8,244 tris, after 3 draws / 2,950 tris, delta
+draws 0, tris -5,294 (-64.2%). No-chain control (`enemy_wolf`): no LOD root,
+level 0 at 2 km. `test_model_lod` 92 passed, 0 failed; `test_marker_night_floor`
+PASS; `test_perf_receipt` PASS (boot bill after: nodes 5,433, meshes 918,
+multimeshes 183, instances 39,331, materials 366; moves with prop streaming,
+not quoted as a delta). `test_data_naming_lint` 79/0 (registers
+`lod_asset_paths`); smoke 25/25; `task_ids.py check` + `check_docs_links.py`
+pass.
+
+**4. Not verified.** No rendered frame of the clustered `_lod1` look at the
+switch distance. Enemy/NPC/hero kit bodies (392-1,152 tris, 12-100-tri
+parts) carry no chain yet.
+
+Report: [`labs/reports/T095-SYN-YJVGB_MODEL_LOD_CHAINS.md`](./reports/T095-SYN-YJVGB_MODEL_LOD_CHAINS.md).
