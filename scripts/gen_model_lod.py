@@ -14,9 +14,22 @@ mean normal, mean tangent, first colour). Triangles that collapse onto
 repeated cells are dropped. No skin, no animation: the markers are static
 bodies; enemies keep their own LOD path.
 
+Detail prune (optional, for carved bodies whose look lives in a few narrow
+features): before clustering, welded connected components (boxes/prisms the
+generator emitted) whose largest bounding-box side is under `--prune-below`
+metres are dropped -- at the LOD distance those read as specks. A component
+whose centre lies inside a `--keep-box` region is exempt, so the feature a
+reader must still see (the ancient door's grille bars) survives at the finer
+grid while the dressing and micro-carving around it go.
+
 Usage:
   python3 scripts/gen_model_lod.py game/data/models/markers/marker_moon_gate.glb \
-      game/data/models/markers/marker_moon_gate_lod1.glb --grid 48
+      game/data/models/markers/marker_moon_gate_lod1.glb --grid 64
+  python3 scripts/gen_model_lod.py game/data/models/markers/marker_ancient_door.glb \
+      game/data/models/markers/marker_ancient_door_lod1.glb --grid 112 \
+      --prune-below 0.22 \
+      --keep-box -0.42,-0.86,0.20,0.42,0.80,0.30 \
+      --keep-box -0.42,-0.86,-0.30,0.42,0.80,-0.20
 """
 import json
 import struct
@@ -138,7 +151,65 @@ def write_glb(path, arrays, indices, node_name, generator):
         f.write(body)
 
 
-def decimate(src, dst, grid):
+def _in_box(center, box):
+    return (box[0] <= center[0] <= box[3] and box[1] <= center[1] <= box[4]
+            and box[2] <= center[2] <= box[5])
+
+
+def weld_components(pos, tris, weld=0.0001):
+    """Connected components of the triangle soup, vertices welded by position.
+
+    Returns a list of (triangle_indices, centre, size) per component, where
+    centre/size describe the component's axis-aligned bounding box.
+    """
+    inv = 1.0 / weld
+    key_to_w = {}
+    wid = []
+    for p in pos:
+        k = (int(round(p[0] * inv)), int(round(p[1] * inv)), int(round(p[2] * inv)))
+        slot = key_to_w.get(k)
+        if slot is None:
+            slot = len(key_to_w)
+            key_to_w[k] = slot
+        wid.append(slot)
+    parent = list(range(len(key_to_w)))
+
+    def find(a):
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+
+    for t in tris:
+        ra = find(wid[t[0]])
+        rb = find(wid[t[1]])
+        if ra != rb:
+            parent[ra] = rb
+        rb = find(wid[t[1]])
+        rc = find(wid[t[2]])
+        if rb != rc:
+            parent[rb] = rc
+    groups = {}
+    for ti, t in enumerate(tris):
+        groups.setdefault(find(wid[t[0]]), []).append(ti)
+    out = []
+    for root in groups:
+        xs = []
+        ys = []
+        zs = []
+        for ti in groups[root]:
+            for v in tris[ti]:
+                p = pos[v]
+                xs.append(p[0])
+                ys.append(p[1])
+                zs.append(p[2])
+        center = ((min(xs) + max(xs)) * 0.5, (min(ys) + max(ys)) * 0.5, (min(zs) + max(zs)) * 0.5)
+        size = (max(xs) - min(xs), max(ys) - min(ys), max(zs) - min(zs))
+        out.append((groups[root], center, size))
+    return out
+
+
+def decimate(src, dst, grid, prune_below=0.0, keep_boxes=()):
     js, binc = load_glb(src)
     meshes = js.get("meshes", [])
     if len(meshes) != 1 or len(meshes[0]["primitives"]) != 1:
@@ -153,18 +224,37 @@ def decimate(src, dst, grid):
     col, _, _ = read_accessor(js, binc, attrs["COLOR_0"])
     ind, _, _ = read_accessor(js, binc, prim["indices"])
     n_in = len(pos)
-    tris_in = len(ind) // 3
-    xs = [p[0] for p in pos]
-    ys = [p[1] for p in pos]
-    zs = [p[2] for p in pos]
+    tris_all = [(ind[i], ind[i + 1], ind[i + 2]) for i in range(0, len(ind), 3)]
+    tris_in = len(tris_all)
+    tris = tris_all
+    if prune_below > 0.0:
+        comps = weld_components(pos, tris_all)
+        keep_idx = []
+        dropped = 0
+        dropped_tris = 0
+        for tl, center, size in comps:
+            if max(size) < prune_below and not any(_in_box(center, b) for b in keep_boxes):
+                dropped += 1
+                dropped_tris += len(tl)
+                continue
+            keep_idx.extend(tl)
+        keep_idx.sort()
+        tris = [tris_all[i] for i in keep_idx]
+        print("  prune < %.2f m: dropped %d of %d components (%d tris), kept %d of %d tris" % (
+            prune_below, dropped, len(comps), dropped_tris, len(tris), tris_in))
+    used_in = sorted({v for t in tris for v in t})
+    xs = [pos[v][0] for v in used_in]
+    ys = [pos[v][1] for v in used_in]
+    zs = [pos[v][2] for v in used_in]
     bmin = (min(xs), min(ys), min(zs))
     ext = (max(xs) - bmin[0], max(ys) - bmin[1], max(zs) - bmin[2])
     extent = max(ext)
     cell = extent / float(grid)
     cells = {}
-    remap = [0] * n_in
+    remap = {}
     rep = []
-    for i, p in enumerate(pos):
+    for i in used_in:
+        p = pos[i]
         key = (int((p[0] - bmin[0]) // cell), int((p[1] - bmin[1]) // cell), int((p[2] - bmin[2]) // cell))
         slot = cells.get(key)
         if slot is None:
@@ -185,10 +275,10 @@ def decimate(src, dst, grid):
         remap[i] = slot
     # remap triangles, drop degenerate ones
     tri_out = []
-    for t in range(tris_in):
-        a = remap[ind[t * 3]]
-        b = remap[ind[t * 3 + 1]]
-        c = remap[ind[t * 3 + 2]]
+    for t in tris:
+        a = remap[t[0]]
+        b = remap[t[1]]
+        c = remap[t[2]]
         if a == b or b == c or a == c:
             continue
         tri_out.append((a, b, c))
@@ -221,7 +311,11 @@ def decimate(src, dst, grid):
         "COLOR_0": (out_col, "VEC4", 5126),
     }
     node_name = js["nodes"][0].get("name", "Body") if js.get("nodes") else "Body"
-    write_glb(dst, arrays, indices, node_name, "scripts/gen_model_lod.py (grid %d)" % grid)
+    gen = "scripts/gen_model_lod.py (grid %d" % grid
+    if prune_below > 0.0:
+        gen += ", prune < %.2f m" % prune_below
+    gen += ")"
+    write_glb(dst, arrays, indices, node_name, gen)
     print("%s -> %s: grid=%d tris %d -> %d (-%.1f%%), verts %d -> %d (-%.1f%%), %d -> %d bytes" % (
         src.split("/")[-1], dst.split("/")[-1], grid, tris_in, len(tri_out),
         100.0 * (tris_in - len(tri_out)) / max(tris_in, 1), n_in, len(out_pos),
@@ -234,14 +328,23 @@ def main(argv):
         raise SystemExit(__doc__)
     src, dst = argv[1], argv[2]
     grid = 48
+    prune_below = 0.0
+    keep_boxes = []
     args = argv[3:]
     while args:
         a = args.pop(0)
         if a == "--grid":
             grid = int(args.pop(0))
+        elif a == "--prune-below":
+            prune_below = float(args.pop(0))
+        elif a == "--keep-box":
+            vals = [float(x) for x in args.pop(0).split(",")]
+            if len(vals) != 6:
+                raise SystemExit("--keep-box needs x0,y0,z0,x1,y1,z1")
+            keep_boxes.append(tuple(vals))
         else:
             raise SystemExit("unknown arg %s" % a)
-    decimate(src, dst, grid)
+    decimate(src, dst, grid, prune_below, keep_boxes)
 
 
 if __name__ == "__main__":

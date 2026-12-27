@@ -13536,7 +13536,7 @@ stays a custom emsdk + Godot build (official 4.7.2 template is already
 
 Report: [`labs/reports/T094-SYN-DQ841_SKINNED_MODEL_PARTS_PALETTE_FOLD.md`](./reports/T094-SYN-DQ841_SKINNED_MODEL_PARTS_PALETTE_FOLD.md).
 
-## 2026-12-27 -- T095-SYN-YJVGB (R3) -- #196: decimated _lod1 variants for the largest shipped models, LOD chains in their records, switch probe, rendered switch frames
+## 2026-12-27 -- T095-SYN-YJVGB (R3) -- #196: decimated _lod1 variants for the largest shipped models, LOD chains in their records, switch probe, rendered switch frames, live client LOD frames, ancient door detail prune
 
 Task key: T095-SYN-YJVGB
 
@@ -13552,29 +13552,39 @@ tris / 8,232 verts / 486,712 B, `marker_ancient_door` 2,652 / 5,272 /
 **2. Change.** `scripts/gen_model_lod.py` (vertex clustering, `--grid` cells
 on the longest bbox axis; mean pos/normal/tangent, first colour; collapsed
 tris dropped; one single-mesh `_lod1.glb` with POSITION/NORMAL/TANGENT/
-COLOR_0). First build grids 48 / 36 / 24 failed the rendered look check
-(section 4); retuned to 64 / 112 / 36: moon gate grid 64 -> 1,942 tris
-(-52.8%), verts 1,213 (-85.3%), 80,716 B; ancient door grid 112 -> 2,540
-(-4.2%, fine grid keeps the grille bars), verts 1,624 (-69.2%), 107,308 B;
-concord stone grid 36 -> 948 (-35.8%), verts 554 (-81.2%), 37,840 B. Total
-8,244 -> 5,430 tris (-34.1%), 16,456 -> 3,391 verts (-79.4%), 974,728 ->
-225,864 B (-76.8%). Records carry `lod_asset_paths` + `lod_distances` 55 / 35 / 25 m
-(body ~0.08 rad across at the switch). `MarkerBody` mounts hidden
-`ModelRootLOD<n>` roots beside `ModelRoot` (same material, seat, layers,
-scale) and `MarkerBody.apply_lod(host)` flips visibility with
-`lod_for_distance`; `moon_gate.gd`, `ancient_door.gd`, `concord_stone.gd`
-call it at the top of `_process`. No chain -> nothing mounted. Tests:
-`test_model_lod` leg 1 separates `_lod<n>.glb` variants from base GLBs (every
-variant must be named by a record chain); leg 7 "shipped chains" checks the
-switch at each declared distance + fewer tris; new probe
-`game/tests/probe_model_lod_switch.gd` (in `[data]`).
+COLOR_0). First build grids 48 / 36 / 24 failed the rendered look check;
+retuned to 64 / 112 / 36. Grid 112 alone cut the ancient door only 2,652 ->
+2,540 (-4.2%) because its grille bars need the fine grid, so the script got
+a detail prune: `--prune-below M` drops welded connected components whose
+largest bbox side is under M unless their centre is in a `--keep-box`
+region. Door command: `--grid 112 --prune-below 0.22 --keep-box
+-0.42,-0.86,0.20,0.42,0.80,0.30 --keep-box -0.42,-0.86,-0.30,0.42,0.80,-0.20`
+(drops 128 of 215 components / 1,536 tris: vines, moss/lichen, rubble,
+pillar glyphs/chevrons, lintel carvings, corner bosses; keeps 87 comps /
+1,116 tris including all 44 grille bar boxes -> 1,100 after clustering).
+Final variants: moon gate grid 64 -> 1,942 tris (-52.8%), verts 1,213
+(-85.3%), 80,716 B; ancient door grid 112 + prune < 0.22 m -> 1,100 tris
+(-58.5%), verts 716 (-86.4%), 47,828 B; concord stone grid 36 -> 948
+(-35.8%), verts 554 (-81.2%), 37,840 B. Total 8,244 -> 3,990 tris
+(-51.6%), 16,456 -> 2,483 verts (-84.9%), 974,728 -> 166,384 B (-82.9%).
+Records carry `lod_asset_paths` + `lod_distances` 55 / 35 / 25 m (body ~0.08
+rad across at the switch). `MarkerBody` mounts hidden `ModelRootLOD<n>`
+roots beside `ModelRoot` (same material, seat, layers, scale) and
+`MarkerBody.apply_lod(host)` flips visibility with `lod_for_distance`;
+`moon_gate.gd`, `ancient_door.gd`, `concord_stone.gd` call it at the top of
+`_process`. No chain -> nothing mounted. Tests: `test_model_lod` leg 1
+separates `_lod<n>.glb` variants from base GLBs (every variant must be named
+by a record chain); leg 7 "shipped chains" checks the switch at each
+declared distance + fewer tris; new probe `game/tests/probe_model_lod_switch.gd`
+(in `[data]`).
 
 **3. Receipts.** Probe (42 passed, 0 failed): each marker at d - 0.5 m is
 level 0, at d is level 1, at 3d stays level 1, back below is level 0; visible
-meshes 1 -> 1; visible tris 4,116 -> 1,942, 2,652 -> 2,540, 1,476 -> 948.
-Bill for the three: before 3 draws / 8,244 tris, after 3 draws / 5,430 tris,
-delta draws 0, tris -2,814 (-34.1%). No-chain control (`enemy_wolf`): no LOD
-root, level 0 at 2 km. `test_model_lod` 92 passed, 0 failed;
+meshes 1 -> 1; visible tris 4,116 -> 1,942, 2,652 -> 1,100, 1,476 -> 948.
+Bill for the three: before 3 draws / 8,244 tris, after 3 draws / 3,990 tris,
+delta draws 0, tris -4,254 (-51.6%). No-chain control (`enemy_wolf`): no LOD
+root, level 0 at 2 km. `test_model_lod` 92 passed, 0 failed (leg 7: 55 m
+4116 -> 1942, 35 m 2652 -> 1100, 25 m 1476 -> 948);
 `test_data_naming_lint` 79/0 (registers `lod_asset_paths`); `--lint-sets` OK.
 
 **4. Rendered frames (look check).** New pixel receipt
@@ -13583,25 +13593,49 @@ llvmpipe under Xvfb, 1280x720, FOV 70, eye 1.8 m) boots the real marker nodes
 (`moon_gate.gd` / `ancient_door.gd` / `concord_stone.gd`, real `MarkerBody`
 mount and material), moves the camera to d - 0.5 m (inside, level 0) and
 d + 0.5 m (beyond, level 1) and also forces the full mesh at the beyond
-camera as a same-view control. 33 passed, 0 failed (54.50/55.50 m L0/L1,
-34.50/35.50 m, 24.50/25.50 m). First grids 48 / 36 / 24 looked too coarse:
-moon gate top row of dark holes and blotchy recessed face, ancient door top
-grille smeared and lower grille a black block with ragged pilasters,
-concord stone dark bulge on the lower shaft and a collapsed plinth. Retuned
-to 64 / 112 / 36; final frames: moon gate keeps the slab, glow bar, dark
-recessed face and stepped base (a few dark specks on the side frames); the
-ancient door keeps the frame, gold bar and both grille panels (lower grille
-darker, pilaster runes merge to specks); the concord stone keeps crystal,
-taper and plinth (waist bands/plinth tiers read as harder lines). Same-camera
-full vs `_lod1`: silhouette overlap 0.998 / 1.000 / 0.986, mean abs diff
-14.6 / 14.3 / 15.2 per 255; first-pass values were 0.985 / 0.979 / 0.933 and
-17.6 / 19.5 / 21.1. Frames + 6x A/B strips in
+camera as a same-view control. Final pass 33 passed, 0 failed (54.50/55.50 m
+L0/L1, 34.50/35.50 m, 24.50/25.50 m). First grids 48 / 36 / 24 looked too
+coarse: moon gate top row of dark holes and blotchy recessed face, ancient
+door top grille smeared and lower grille a black block with ragged pilasters,
+concord stone dark bulge on the lower shaft and a collapsed plinth. Final
+frames: moon gate keeps the slab, glow bar, dark recessed face and stepped
+base (a few dark specks on the side frames); the ancient door keeps the
+frame, gold bar and both grille panels (lower grille darker; the pruned
+variant has plain pilasters with a dark rune-recess groove); the concord
+stone keeps crystal, taper and plinth (waist bands/plinth tiers read as
+harder lines). Same-camera full vs `_lod1` (final render): silhouette overlap
+0.994 / 1.000 / 0.970, pixels changed > 8/255 547 / 636 / 298, mean abs
+diff over full-mesh ink 15.8 / 15.3 / 15.8 per 255 (an earlier render of the
+same meshes read 0.998 / 1.000 / 0.986 and 14.6 / 14.3 / 15.2; glow strips
+pulse on a timer). Frames + 6x A/B strips in
 `labs/reports/T095-SYN-YJVGB-{moon_gate,ancient_door,concord_stone}-{inside,beyond,ab}.png`.
 
-**5. Not verified.** Frames come from the render probe with a fixed daylight
-stage, not a live client boot; glow strips and crystal pulse on a timer. The
-ancient door's triangle saving is only -4.2% because the grille needs grid
-112 to read right. Enemy/NPC/hero kit bodies (392-1,152 tris, 12-100-tri
-parts) carry no chain yet.
+**5. Live client frames.** Real client booted at 1280x720 (Vulkan llvmpipe
+under Xvfb, `SYN_AGENT=1 SYN_AGENT_DOOR_PORT=3789 SYN_SKY_PHASE=0.25`), driven
+through the agent door HTTP API: menu -> CharacterSelect -> Enter World ->
+GlobeWorld. The globe uses a floating-origin rebase (`_maybe_shift_world`):
+world_root, planet_center and the bodies shift together, so the door's
+planet-space vector `door - planet_center = (20028.5195, -4.5059, -5.3700)`
+stays fixed. Player placed with `go_to {"at":...}` on the door's great
+circle (front face = local +Z), iterated until the camera distance (camera
+seat law: P + up*2.2 - forward*4.5, pitch 0, from `/observe` position /
+planet_center / facing_deg) matched the target. Inside: camera 34.50 m
+(34.5003 m) from the door; beyond: 35.50 m (35.5006 m). Both frames show the
+door 24 px wide at columns 628..651 next to the Town Guard. Inside (L0):
+light grey stone with speckled carving, both grille panels with light dots,
+gold bar, plinth. Beyond (L1): same silhouette, darker flat facade with trim
+bands, gold bar and both grille panels still readable, narrow dark rune
+grooves on the plain pilasters -- the same look as the probe beyond frame
+(probe inside / beyond, live inside / beyond 8x panel:
+`labs/reports/T095-SYN-YJVGB-live_client-ancient_door-crops.png`). Door
+region inside vs beyond: 562 of 1,272 px changed > 8/255, mean abs 9.37/255.
+Live frames:
+`labs/reports/T095-SYN-YJVGB-live_client-ancient_door-{inside,beyond}.png`.
+
+**6. Not verified.** `/observe` does not report the marker's LOD level, so
+the live level is inferred from the measured camera distance (35.50 m >
+35 m) and the frame matching the probe `_lod1` frame. Probe frames use a
+fixed daylight stage; glow strips and crystal pulse on a timer. Enemy/NPC/
+hero kit bodies (392-1,152 tris, 12-100-tri parts) carry no chain yet.
 
 Report: [`labs/reports/T095-SYN-YJVGB_MODEL_LOD_CHAINS.md`](./reports/T095-SYN-YJVGB_MODEL_LOD_CHAINS.md).

@@ -1,8 +1,14 @@
-# T095-SYN-YJVGB -- #196: decimated `_lod1` variants for the largest shipped models, LOD chains in their ModelData records, switch probe, rendered switch frames
+# T095-SYN-YJVGB -- #196: decimated `_lod1` variants for the largest shipped models, LOD chains in their ModelData records, switch probe, rendered switch frames, live client frames, ancient door detail prune
 
 Task key: `T095-SYN-YJVGB`. Continues the #196 line of
 [`labs/OPTIMIZATION_NIGHT.md`](../OPTIMIZATION_NIGHT.md) (R3) and follows
 [`T094-SYN-DQ841`](./T094-SYN-DQ841_SKINNED_MODEL_PARTS_PALETTE_FOLD.md).
+
+This report was extended after the first two PRs (#389 chains, #390 rendered
+frames): it now covers the detail prune that gives the ancient door's
+`_lod1` a real triangle cut while the grilles stay readable, and live client
+frames of the ancient door just inside and beyond its declared 35 m LOD
+distance.
 
 ## 1. What was missing on #196
 
@@ -37,21 +43,43 @@ whole registry is 32,566 triangles.
   each cell keeps one vertex (mean position, mean normal, mean tangent, first
   colour), collapsed triangles are dropped, and it writes one single-mesh GLB
   (`_lod1.glb`) with the same four attributes and vertex colours.
+- **Detail prune (added for the ancient door)**: `--prune-below M` drops
+  welded connected components whose largest bounding-box side is under `M`
+  metres before clustering; a component whose centre lies inside a
+  `--keep-box x0,y0,z0,x1,y1,z1` region is exempt. The door's grille bars sit
+  inside two keep boxes, so the fine carving around them can go while the
+  bars stay. Door command (also in the script docstring):
+
+      python3 scripts/gen_model_lod.py game/data/models/markers/marker_ancient_door.glb \
+          game/data/models/markers/marker_ancient_door_lod1.glb --grid 112 \
+          --prune-below 0.22 \
+          --keep-box -0.42,-0.86,0.20,0.42,0.80,0.30 \
+          --keep-box -0.42,-0.86,-0.30,0.42,0.80,-0.20
+
+  Result: 215 welded components; 128 dropped (1,536 triangles) -- the vines,
+  moss and lichen clumps, rubble, pillar glyphs/chevrons, lintel carvings,
+  corner bosses and other sub-22 cm dressing; 87 kept (1,116 triangles,
+  1,100 after clustering), including all 44 grille bar boxes. Small features
+  that remain: 6 moss/lichen clumps, the pillar banding courses, the keystone
+  diamond and the rune recess strips (the dark vertical grooves on the
+  pilasters).
 - **Variants shipped** (same directory as the model, `_lod1.glb` suffix).
   The first build (grids 48 / 36 / 24) failed the rendered look check
-  (section 4), so each grid was retuned and the variant regenerated:
+  (section 4), so each grid was retuned and the variant regenerated; the
+  door then got the detail prune above:
 
   | model | grid (was -> now) | triangles | vertices | bytes |
   |---|---|---|---|---|
   | `marker_moon_gate` | 48 -> 64 | 4,116 -> 1,942 (-52.8%) | 8,232 -> 1,213 (-85.3%) | 486,712 -> 80,716 (-83.4%) |
-  | `marker_ancient_door` | 36 -> 112 | 2,652 -> 2,540 (-4.2%) | 5,272 -> 1,624 (-69.2%) | 312,828 -> 107,308 (-65.7%) |
+  | `marker_ancient_door` | 36 -> 112, prune < 0.22 m | 2,652 -> 1,100 (-58.5%) | 5,272 -> 716 (-86.4%) | 312,828 -> 47,828 (-84.7%) |
   | `marker_concord_stone` | 24 -> 36 | 1,476 -> 948 (-35.8%) | 2,952 -> 554 (-81.2%) | 175,188 -> 37,840 (-78.4%) |
-  | **total** | | **8,244 -> 5,430 (-34.1%)** | **16,456 -> 3,391 (-79.4%)** | **974,728 -> 225,864 (-76.8%)** |
+  | **total** | | **8,244 -> 3,990 (-51.6%)** | **16,456 -> 2,483 (-84.9%)** | **974,728 -> 166,384 (-82.9%)** |
 
-  The ancient door needs grid 112 because its carved grille bars are narrower
-  than a grid-96 cell (2.9 cm on the 2.8 m door; grid 112 cells are 2.5 cm).
-  Its triangle saving is therefore small (-112 tris, -4.2%), while vertices
-  fall 69% and bytes 66%.
+  The ancient door still needs grid 112 because its carved grille bars are
+  narrower than a grid-96 cell (2.9 cm on the 2.8 m door; grid 112 cells are
+  2.5 cm). Without the prune that grid cut only 112 triangles (-4.2%) while
+  vertices fell 69% and bytes 66%; with the prune the door drops 1,552
+  triangles (-58.5%) and keeps the grilles.
 - **Records**: `marker_moon_gate.tres`, `marker_ancient_door.tres` and
   `marker_concord_stone.tres` now carry `lod_asset_paths` and one declared
   distance each: 55 m, 35 m and 25 m. That is the range where the body is
@@ -83,7 +111,7 @@ whole registry is 32,566 triangles.
 | marker | declared distance | below (d - 0.5 m) | at d | at 3d | back at d - 0.5 m | visible triangles | visible meshes |
 |---|---|---|---|---|---|---|---|
 | `marker_moon_gate` | 55 m | level 0 | level 1 | level 1 | level 0 | 4,116 -> 1,942 | 1 -> 1 |
-| `marker_ancient_door` | 35 m | level 0 | level 1 | level 1 | level 0 | 2,652 -> 2,540 | 1 -> 1 |
+| `marker_ancient_door` | 35 m | level 0 | level 1 | level 1 | level 0 | 2,652 -> 1,100 | 1 -> 1 |
 | `marker_concord_stone` | 25 m | level 0 | level 1 | level 1 | level 0 | 1,476 -> 948 | 1 -> 1 |
 
 Bill for the three markers together:
@@ -91,8 +119,8 @@ Bill for the three markers together:
 | | draw calls (visible meshes) | triangles |
 |---|---|---|
 | before (every marker at level 0, no chain behaviour) | 3 | 8,244 |
-| after (all beyond their declared distance) | 3 | 5,430 |
-| **delta** | **0** | **-2,814 (-34.1%)** |
+| after (all beyond their declared distance) | 3 | 3,990 |
+| **delta** | **0** | **-4,254 (-51.6%)** |
 
 No-regression control: `enemy_wolf` (a record with no chain) mounts its model
 body, mounts no `ModelRootLOD1`, and stays level 0 at 2 km.
@@ -100,10 +128,10 @@ body, mounts no `ModelRootLOD1`, and stays level 0 at 2 km.
 ### Gates
 
 - `test_model_lod`: **92 passed, 0 failed** (leg 7 prints the three shipped
-  chains: 55 m 4116 -> 1942, 35 m 2652 -> 2540, 25 m 1476 -> 948).
+  chains: 55 m 4116 -> 1942, 35 m 2652 -> 1100, 25 m 1476 -> 948).
 - `probe_model_lod_switch`: **42 passed, 0 failed**.
 - `probe_model_lod_frames`: **33 passed, 0 failed** (Vulkan llvmpipe under
-  Xvfb, 1280x720).
+  Xvfb, 1280x720; final pass over all three markers).
 - `test_data_naming_lint`: **79 passed, 0 failed**; `--lint-sets` OK after
   pinning the new pixel receipt in `[untriaged]`.
 - `python3 scripts/task_ids.py check`, `python3 scripts/check_docs_links.py`:
@@ -154,52 +182,114 @@ magnified to inspect):
 All three were retuned upward (finest grid that reads close, not larger than
 needed): moon gate 64, ancient door 112, concord stone 36; the variants were
 regenerated with `scripts/gen_model_lod.py` and the frames retaken with the
-same probe.
+same probe. The ancient door's grid-112 variant was then pruned
+(`--prune-below 0.22` with the two grille keep boxes) and its frames retaken
+again; the other two variants did not change.
 
-### Final frames (grids 64 / 112 / 36): what the frames show
+### Final frames (grids 64 / 112+prune / 36): what the frames show
 
 - **Moon gate (grid 64)** -- same slab silhouette, white glow bar, dark
   recessed face inside the light frame, stepped base. The top row of holes
   is gone; a few dark specks sit on the side frames and the bevels are
   softer than the full mesh.
-- **Ancient door (grid 112)** -- same outer frame, gold bar and two grille
-  panels; pilasters and edges crisp. The lower grille reads darker than the
-  full mesh and the fine pilaster runes merge into a few specks; the upper
-  grille and frame read the same.
+- **Ancient door (grid 112, prune < 0.22 m)** -- same outer frame, gold bar
+  and two grille panels; grille bars and light dots still read in both
+  panels; pilasters and edges crisp. The pilasters are now plain with a
+  narrow dark rune-recess groove; vines, lichen specks and the fine pillar
+  carving are gone; lintel, keystone and plinth trim read as hard bands. The
+  full mesh is a lighter speckled stone; the `_lod1` facade is darker and
+  flatter.
 - **Concord stone (grid 36)** -- same crystal, tapered stone and stepped
   plinth; no holes or bulge. The carved waist bands and plinth tiers read as
   harder lines than on the full mesh, which softens them at 25 m.
 
 Same-camera measurement (`full_at` vs `beyond`, identical camera, light and
-1280x720 frame; silhouette = marker pixels against sky/ground):
+1280x720 frame; silhouette = pixels in the 560..720 x 250..470 window that
+are neither sky nor ground; mean = per-channel absolute difference over the
+full-mesh ink pixels). Final render of the shipped files:
 
 | marker | silhouette overlap (IoU, full vs `_lod1`) | pixels with a channel diff > 8/255 | mean abs diff over full-mesh ink |
 |---|---|---|---|
-| `marker_moon_gate` (grid 64) | 0.998 | 535 | 14.6 / 255 |
-| `marker_ancient_door` (grid 112) | 1.000 | 620 | 14.3 / 255 |
-| `marker_concord_stone` (grid 36) | 0.986 | 296 | 15.2 / 255 |
+| `marker_moon_gate` (grid 64) | 0.994 | 547 | 15.8 / 255 |
+| `marker_ancient_door` (grid 112, prune 0.22) | 1.000 | 636 | 15.3 / 255 |
+| `marker_concord_stone` (grid 36) | 0.970 | 298 | 15.8 / 255 |
 
-For comparison, the same numbers on the first-pass variants were: moon gate
-grid 48 overlap 0.985, mean diff 17.6/255; ancient door grid 36 overlap
-0.979, mean diff 19.5/255; concord stone grid 24 overlap 0.933, mean diff
-21.1/255.
+An earlier render of the same three meshes read 0.998 / 1.000 / 0.986 and
+14.6 / 14.3 / 15.2; the glow strips pulse on a frame timer, so these pixel
+counts move by a few percent between renders. For comparison, the
+first-pass variants were: moon gate grid 48 overlap 0.985, mean diff
+17.6/255; ancient door grid 36 overlap 0.979, mean diff 19.5/255; concord
+stone grid 24 overlap 0.933, mean diff 21.1/255.
 
 The actual switch pair (inside at d - 0.5 m vs beyond at d + 0.5 m) is one
-metre apart, so the beyond frame is ~2% smaller; the silhouette overlap
-across that pair is 0.974 / 0.950 / 0.879, and the marker stays framed at
-the same screen position with no jump in silhouette.
+metre apart, so the beyond frame is ~2% smaller; in the final render the
+silhouette overlap across that pair is 0.969 / 0.950 / 0.862, and the marker
+stays framed at the same screen position with no jump in silhouette.
 
-## 5. Caveats / not verified
+## 5. Live client frames (ancient door, inside and beyond 35 m)
 
-- The frames come from `probe_model_lod_frames.gd`, not from a live client
-  boot: they use the real marker nodes, records, GLBs and `MarkerBody` /
-  `MarkerMaterial` path, with a fixed daylight stage (sky colour, sun, fill,
-  grass ground) instead of the sky law. The glow strips and crystal pulse on
-  a timer, so two frames taken a few frames apart can differ slightly in
-  glow energy.
-- Vertex clustering is a silhouette reduction: fine bevels and colour seams
-  under one grid cell merge into one vertex (mean normal, first colour). The
-  ancient door's triangle saving stays small (-4.2%) because its grille
-  needs the finer grid to read right.
+The probe frames are rendered by a fixed stage. To check the in-world look,
+the real client was booted at 1280x720 on Vulkan llvmpipe under Xvfb with
+`SYN_AGENT=1 SYN_AGENT_DOOR_PORT=3789 SYN_SKY_PHASE=0.25`, driven through the
+agent door HTTP API (menu -> CharacterSelect -> Enter World -> Lobby ->
+GlobeWorld, character "Hero 12").
+
+Placement: the globe uses a floating-origin rebase
+(`globe_world.gd` `_maybe_shift_world`): when the player gets past
+SHIFT_RADIUS the world root, `planet_center` and every body shift together.
+The door's planet-space vector `door.global_position - planet_center =
+(20028.5195, -4.5059, -5.3700)` (from a headless probe of the same
+`globe_world.tscn`) is therefore invariant. The player was placed with
+`go_to {"at": ...}` on the door's great circle (front face = local +Z),
+iterated until the third-person camera distance matched the target. Camera
+distance was computed from the `/observe` player block (position,
+planet_center, facing_deg) with the globe camera seat law: camera =
+P + up*2.2 - forward_h*4.5 at look_pitch 0, the door 1.4 m above the ground
+origin.
+
+| shot | player arc | measured camera distance to door | door in frame |
+|---|---|---|---|
+| inside  | 29.85 m | 34.5003 m | columns 628..651, rows 219..271 (24 x 53 px) |
+| beyond  | 30.85 m | 35.5006 m | columns 628..651, rows 219..271 (24 x 53 px) |
+
+Files (full 1280x720 client frames): [live inside](./T095-SYN-YJVGB-live_client-ancient_door-inside.png),
+[live beyond](./T095-SYN-YJVGB-live_client-ancient_door-beyond.png); 8x
+crops, left to right probe inside, probe beyond, live inside, live beyond:
+[live crops](./T095-SYN-YJVGB-live_client-ancient_door-crops.png).
+
+What the live frames show:
+
+- **Inside (camera 34.50 m, L0)**: the door stands in the village square next
+  to a Town Guard. Light grey stone with speckled micro-carving, two grille
+  panels with light dots, the gold glow bar, and the plinth on grass.
+- **Beyond (camera 35.50 m, L1)**: same silhouette and footprint. The facade
+  is darker and flatter with hard trim bands; the gold bar stays; both grille
+  panels still read (dots visible in the upper and lower grilles); the
+  pilasters are plain with a narrow dark rune-recess groove. No holes, no
+  missing parts.
+- **Probe vs live**: the probe pair shows the same two looks -- probe beyond
+  is the darker flat facade with trim bands and readable grille dots, probe
+  inside the lighter speckled full mesh -- so the in-world switch look
+  matches the probe frames. Door region inside vs beyond in the live frames
+  (24 x 53 px, best alignment dx 0, dy -1): 562 of 1,272 pixels changed by
+  more than 8/255, mean channel abs 9.37/255.
+
+Limits: `/observe` does not report the marker's LOD level, so the live level
+is inferred from the measured camera distance (35.50 m > 35 m declared) and
+from the frame matching the probe `_lod1` frame. The door reads 24 px wide
+in both live frames; 1 m of camera travel changes that by ~0.7 px.
+
+## 6. Caveats / not verified
+
+- The probe frames come from `probe_model_lod_frames.gd` with a fixed
+  daylight stage (sky colour, sun, fill, grass ground) instead of the sky
+  law; live client frames now exist for the ancient door (section 5). The
+  glow strips and crystal pulse on a timer, so two renders or two frames
+  can differ slightly in glow energy.
+- Vertex clustering plus the door prune is an approximation: fine bevels and
+  colour seams under one grid cell merge into one vertex (mean normal, first
+  colour), and the door prune removes the sub-22 cm dressing (vines, lichen,
+  rubble, pillar glyphs). The grille bars read, but the full mesh's speckled
+  stone surface is gone on `_lod1`.
 - The enemy, NPC and hero kit bodies carry no chain (small part counts; left
   for a later step if wanted).
