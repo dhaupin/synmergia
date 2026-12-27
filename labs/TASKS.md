@@ -13429,3 +13429,72 @@ emsdk + Godot build (official 4.7.2 template is already `optimize=size`; wire
 wasm 38,820,072 B raw / 9,812,567 B br).
 
 Report: [`labs/reports/T093-SYN-5M5SH_LOAD_SENSITIVE_TEST_FLAKES.md`](./reports/T093-SYN-5M5SH_LOAD_SENSITIVE_TEST_FLAKES.md).
+
+## 2026-12-26 -- T094-SYN-DQ841 (R4/R1, cont.) -- the 192 skinned model parts: census, per-material headroom 0, per-body palette fold, draw bill
+
+Task key: T094-SYN-DQ841
+
+Takes the "what remains" lever of T092 (Skeleton3D GLB model parts ~192, not
+dress).
+
+**1. Census (boot globe, 20 km, `Receipt.draw_bill` + tree walk).** The 192
+named `MeshInstance3D` under a `Skeleton3D` are **25 skinned bodies** (21 NPC
+bodies = 169 parts, 3 wildlife = 17, hero = 6; 18 models; 30,680 verts):
+`npc_guard_village` x4 (8 parts each), `npc_herbalist_village` x2 (9),
+`npc_academy_trainer` x2 (8), `npc_blacksmith_village` x2 (6),
+`enemy_wolf` x2 (5), `enemy_thistle_boar` (7), single NPC bodies 6-10 parts
+each (merchant_general 10; jeweler_haven, armory_capital,
+black_market_fixer 9; tidewright_fenwick, banker_capital, merchant_capital,
+elder_capital, village_elder 8; concord_herald, banker_village 7), hero
+`player_human_male` 6. They are already the OUTPUT of the per-material fold
+(1,042 `merged_from` + 37 singletons = 1,079 source parts). Per-material
+headroom is 0: every body has parts == distinct active materials (0 groups of
+>= 2; also 0 equal-value pairs), 145 material instances in all. Kept handles
+(pier planks, atoll group nodes, pillar capital/breach, tier nodes, bollard/
+ring) are static dress outside any Skeleton3D and are not touched.
+
+**2. Palette stage (`core/world/skin_merge.gd`).** The 145 finished materials
+are texture-free StandardMaterial3D that differ only in albedo (105 values),
+roughness (16), metallic (9), emission (4; enabled on 8 parts) and
+resource_name; everything else is constant (opaque, cull back, per-pixel,
+rim 0.55 / tint 0.35, specular 0.5, emission energy 1.0). New
+`_try_palette_fold` runs before the per-material grouping: when a body's parts
+share skeleton, skin, parent, transform and draw state, every surface is
+palette-flat (`_is_palette_flat`: no `Texture` in any storage property, opaque,
+MIX, ADD emission or off, energy 1.0, UV identity) and all siblings agree on
+every other material property (`_palette_sig`), the body folds into ONE mesh
+with three one-row RGBA8 palette textures (albedo; ORM with roughness in G and
+metallic in B; additive emission), UV = texel centre, NEAREST filter. Textured
+/ transparent / differing / offset bodies fall back to the per-material fold.
+`SYN_SKIN_PALETTE=1/0` is the native A/B switch; otherwise it follows the
+`skin_merge` quality law. `_spawn_merged` factored; `_concat` takes an optional
+per-item UV override.
+
+**3. Receipts.** Draw bill, back-to-back, same tree: `SYN_SKIN_PALETTE=0`
+nodes 5,565 / meshes 1,076 / multimeshes 171 / instances 39,207 / materials
+482 (skinned 25 bodies, 192 parts, 145 mats); default nodes 5,398 / meshes
+909 / multimeshes 171 / instances 39,204 / materials 362 (skinned 25 / 25 /
+25). Deltas: meshes **-167 (-15.5% = 192 - 25)**, nodes -167, materials -120
+(= 145 - 25); multimeshes 0, instances -3 (stream noise). Attribution exact.
+
+**4. Gates.** `test_skin_merge` **24 passed, 0 failed** (new legs A2 roster is
+one palette draw per body, G palette reproduces every ACTIVE material within
+one 8-bit step, G2 finish kept, N 114 parts -> 1, O offset part refuses the
+palette, P `SYN_SKIN_PALETTE=0` per-material fold keeps active materials, Q/R
+textured material and rim sibling fall back; C/F updated). Runner: perf_receipt
++ dress_merge + enemy_body_mount + hero_body_mount PASS; model_orientation +
+body_presentations + gear_visible_law + hero_framing + town_watch_round12 +
+model_stream + npc_anim_roots + body_seat_law PASS; pans_atoll_round12 +
+harbor_vessel_round10 + capitol_pans_look PASS. Here `test_model_orientation`
+first failed on `enemy_slime.glb` because the restored import cache lacked the
+extracted `enemy_slime_Palette*.webp` siblings; a fresh `--import` regenerates
+them (untracked) and it passes. Not verified: no rendered frame (headless
+only); palette parity is numeric within one 8-bit step.
+
+**5. Next.** Nothing left to fold inside skinned bodies on the boot roster
+(25 draws for 25 bodies). The 909-mesh bill is 25 skinned + 884 others (kept
+handles, atoll groups, tiers, pier planks, singles, water, sky). wasm trim
+stays a custom emsdk + Godot build (official 4.7.2 template is already
+`optimize=size`).
+
+Report: [`labs/reports/T094-SYN-DQ841_SKINNED_MODEL_PARTS_PALETTE_FOLD.md`](./reports/T094-SYN-DQ841_SKINNED_MODEL_PARTS_PALETTE_FOLD.md).
