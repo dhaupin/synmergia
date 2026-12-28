@@ -14645,3 +14645,77 @@ float (Blender-only, the Blender loader stalls in this sandbox); issues
 121 px list height; one icon (`arm_starmetal_pauldrons_high`) reads as a
 chest plate with pauldrons. Report:
 [`labs/reports/T106-SYN-M9F66_ART_LANE_INTERIOR_SHELL_EQUIPMENT_ICONS_AND_ICON_CALLERS.md`](./reports/T106-SYN-M9F66_ART_LANE_INTERIOR_SHELL_EQUIPMENT_ICONS_AND_ICON_CALLERS.md).
+
+## 2026-12-28g -- T107-SYN-HQCQ5 -- perf lane R4-R7: terrain VRAM compression, WorkerThreadPool prop/clipmap derives, terrain layout split, runner/CI warm-import skip, escort head 14x7, fresh web preview pack
+
+Task key: T107-SYN-HQCQ5 (renumbered from T106-SYN-E87AX after origin/cairn
+merged PR #400, which took the T106-SYN base as T106-SYN-M9F66; the code had
+landed on this branch before the caveat; the report, PNGs, probe file,
+comments, testsets.conf pins and this section carry the free T107 key,
+confirmed absent from origin/cairn at `25df7e34`). Continues the performance
+lane after T103 and walks `labs/OPTIMIZATION_NIGHT.md` R4-R7 in order.
+
+**1. R4 -- terrain VRAM compression.** The 15 terrain `*.png.import` files are
+now tracked (`.gitignore` re-includes `!game/data/textures/terrain/*.import`)
+with `compress/mode=2` + generated mipmaps: DXT5 (BC3) albedo (alpha = height
+blend), RGTC_RG (BC5) layer normals, DXT1 detail normal. `globe_clipmap.gd`
+binds a compressed image that already has its mip chain straight into the
+`Texture2DArray` / `ImageTexture` (lossless, chainless or mixed sets still
+normalise to RGBA8; the web PNG-bytes path is unchanged RGBA8). Skin VRAM
+19.00 -> 4.71 MB (2.33 + 2.33 + 0.04; -75 %); renderer counters after the
+skin is live: `RENDERING_INFO_TEXTURE_MEM_USED` 67.57 MB,
+`RENDER_VIDEO_MEM_USED` 90.53 MB (was 104.83 MB before R4). New gate
+`test_terrain_texture_import` 24/0; new probe `probe_t107_terrain_skin_frames`
+(pinned `[untriaged]`) 11/0 under Xvfb + Vulkan lavapipe, 3 PNGs in
+`labs/reports/T107-SYN-HQCQ5-terrain-wide.png`,
+`labs/reports/T107-SYN-HQCQ5-terrain-close.png`,
+`labs/reports/T107-SYN-HQCQ5-terrain-close-crop.png` (all viewed; 4x crop
+shows no BC3 block seams).
+
+**2. R5 -- WorkerThreadPool generation.** New `game/core/world/gen_worker.gd`
+(worker book, max 4 in flight). `prop_layer.gd` derives chunk records and
+drift on workers and merges on the main thread (`shutdown()` drains the book);
+`globe_clipmap.gd` runs the cold teleport rebuild async: the teleport
+`update()` detaches a snapshot + submits jobs and installs results in job
+order over budgeted ticks; a second teleport supersedes the first;
+`async_shutdown()` waits out in-flight derives. Teleport tick ~4,193 ms ->
+10.20 / 17.58 / 38.63 ms; rebuild 165 frames / 2,896 ms wall, tick p50 2.75 /
+p99 41.78 / max 146.77 ms; superseding rebuild 257 frames / 4,305 ms, p99
+8.82 / max 38.80 ms, stale 0; lattice at the new centre bit-identical to
+`build_all()` (8 meshes, also for the superseding case). Prop chunk derive
+285.3 ms synchronous -> first update 43.5 ms, 14 pending ticks mean 0.72 /
+max 6.98 ms, merge tick 68.95 ms, records identical (instances 637, tufts 13,
+stones 135, drift 621/621). New tests `test_clipmap_teleport_budget` 13/0 and
+`test_prop_async_derive` 14/0; 18-test related batch (clipmap, terrain, prop,
+road, biome, hydro) 18 passed / 0 failed.
+
+**3. R6 -- terrain layout module.** Authored world-layout anchors (cove axis /
+bearing, cove shelf / waterline, pier head, detail anchors, sun-pans
+direction, capitol / spawn constants) moved from `terrain_gen.gd` into new
+`game/scenes/worlds/terrain_layout.gd` (214 lines) with thin `TerrainGen`
+facade wrappers and const re-exports; no behaviour change. New gate
+`test_terrain_module_split` 28/0. `prop_layer.gd` was not split this round
+(follow-up).
+
+**4. R7 -- CI velocity.** `scripts/godot_test_runner.sh` records the last
+warm-import seconds in `game/.godot/syn_import_seconds`, touches
+`game/.godot/syn_import_stamp` on a successful import, and skips the warm
+import when the stamp covers the tree (`warm import: skipped (cache fresh,
+stamp covers the tree; last warm Ns)`), plus a final `[runner] wall: Ns`.
+Two-test runner batch: 12 s with a 7 s warm import -> 5 s with the import
+skipped; 18-test batch paid 9 s warm import, wall 91 s. `godot-ci.yml` gives
+the cache step an `id`, skips `godot --import` on an exact cache-key hit and
+touches the stamp in both cases; `web-ci.yml` touches the stamp after its
+import and after the build-hash `sed`.
+
+**5. Follow-ups.** Escort post `Head` sphere 12x6 -> 14x7 (224 tris; post
+bill 1,064 tris), `probe_t103_look_frames` 58/0 and the T103 placeholder
+frames re-rendered + viewed. Fresh web preview pack: `export_clients.sh
+--web-only` -> `web/game.pck` 35,713,012 B (sha256 `7f56e6ea...`) with the
+site's `game.wasm` served on `0.0.0.0:3003` via a scratch static server
+(COOP/COEP, `game.pck.hash` = pack sha; HTTP checks OK; the wasm client boot
+in a browser was not verified this sit). Left for follow-up: browser boot of
+the 3003 preview; `web/game.pck.hash` refresh (CI does it); model/prop
+textures still lossless; detail-patch install tick budget; `prop_layer.gd`
+split; first CI run of the R7 cache-hit skip path. Report:
+[`labs/reports/T107-SYN-HQCQ5_PERF_R4_R5_R6_R7_ESCORT_HEAD_WEB_PACK.md`](./reports/T107-SYN-HQCQ5_PERF_R4_R5_R6_R7_ESCORT_HEAD_WEB_PACK.md).

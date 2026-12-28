@@ -1337,7 +1337,7 @@ func _bind_skin_array(uname: String, slots: Array, normal_map: bool) -> void:
 	if OS.has_feature("web"):
 		_bind_skin_array_web(uname, slots, normal_map)
 		return
-	# R4 (T106-SYN-E87AX): the 15 terrain .import files are tracked with VRAM
+	# R4 (T107-SYN-HQCQ5): the 15 terrain .import files are tracked with VRAM
 	# compression + mipmaps (DXT5 albedo, RGTC_RG layer normals), so a
 	# compressed image that already carries its mip chain goes STRAIGHT into
 	# the array: the layers keep the compressed format in VRAM (1 B/px vs

@@ -10,7 +10,7 @@
 ##     mode = the GPU polish we re-enable on a native release.
 ## The per-texture *.import is untracked on purpose, so THIS preset split is the
 ## durable place the trade lives for the packed textures. The ONE tracked
-## exception is the terrain skin (R4, T106-SYN-E87AX): its 15 tiles commit
+## exception is the terrain skin (R4, T107-SYN-HQCQ5): its 15 tiles commit
 ## their .import (VRAM-compressed BC3/RGTC + mipmaps, gated by
 ## test_terrain_texture_import) because they are streamed out of the web pack
 ## and are the runtime's biggest texture surface on native too. Flipping a

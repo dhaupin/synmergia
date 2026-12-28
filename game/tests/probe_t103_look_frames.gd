@@ -520,7 +520,7 @@ func _stage_placeholders() -> void:
 		var hsp := e_head.mesh as SphereMesh
 		e_tris += _mesh_tris(hsp)
 		_assert(hsp.radial_segments >= 14 and hsp.radial_segments <= 16 and hsp.rings >= 7 and hsp.rings <= 8,
-			"escort Head sphere raised to 14x7..16x8 (T106; T103 was 12x6, the old default 64x32): %dx%d" % [hsp.radial_segments, hsp.rings])
+			"escort Head sphere raised to 14x7..16x8 (T107-SYN-HQCQ5; T103 was 12x6, the old default 64x32): %dx%d" % [hsp.radial_segments, hsp.rings])
 		_assert(absf(hsp.radius - 0.22) < 0.001 and absf(hsp.height - 0.44) < 0.001, "escort Head sphere keeps r=0.22, h=0.44")
 	if e_token != null and e_token.mesh is TorusMesh:
 		var ttor := e_token.mesh as TorusMesh

@@ -1,7 +1,7 @@
 # Godot
 .godot/
 *.import
-# R4 (T106-SYN-E87AX): the 15 terrain skin tiles are the runtime's GPU surface, so
+# R4 (T107-SYN-HQCQ5): the 15 terrain skin tiles are the runtime's GPU surface, so
 # their *.import policy (VRAM-compressed BC3/RGTC + mipmaps, gated by
 # game/tests/test_terrain_texture_import.gd) is committed with the tree.
 # Everything else stays untracked and re-imports from defaults.

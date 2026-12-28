@@ -1,4 +1,4 @@
-## probe_t106_terrain_skin_frames.gd -- R4 of labs/OPTIMIZATION_NIGHT.md:
+## probe_t107_terrain_skin_frames.gd -- R4 of labs/OPTIMIZATION_NIGHT.md:
 ## rendered look + VRAM receipt for the terrain skin texture import.
 ##
 ## The 15 terrain tiles (7 albedo + 7 normal 512x512, plus the 256 detail
@@ -29,15 +29,15 @@
 ## Run (staged root at /tmp/t096gl/root; see scripts/play_native.sh):
 ##   DISPLAY=:98 LD_LIBRARY_PATH=... VK_ICD_FILENAMES=... LIBGL_ALWAYS_SOFTWARE=1 \
 ##     SYN_LOOK_FRAMES_DIR=<abs dir> godot --path game --rendering-driver vulkan \
-##     --resolution 1280x720 --script res://tests/probe_t106_terrain_skin_frames.gd
-## Output names are prefixed T106-SYN-E87AX-. Pinned in [untriaged] in
+##     --resolution 1280x720 --script res://tests/probe_t107_terrain_skin_frames.gd
+## Output names are prefixed T107-SYN-HQCQ5-. Pinned in [untriaged] in
 ## scripts/testsets.conf (needs a GL stack).
 extends SceneTree
 
 const WIDTH := 1280
 const HEIGHT := 720
 const FOV := 70.0
-const PREFIX := "T106-SYN-E87AX-"
+const PREFIX := "T107-SYN-HQCQ5-"
 const RADIUS := 20000.0
 const LAYER_SLOTS: Array = ["grass", "dirt", "rock", "sand", "litter", "scree", "snow"]
 
@@ -67,8 +67,8 @@ func _run() -> void:
 	if cm != null:
 		cm = null
 	if headless:
-		print("T106TerrainSkinFrames: headless display draws nothing; run under Xvfb + lavapipe (see header)")
-		print("T106TerrainSkinFrames: %d passed, %d failed" % [_pass, _fail])
+		print("T107TerrainSkinFrames: headless display draws nothing; run under Xvfb + lavapipe (see header)")
+		print("T107TerrainSkinFrames: %d passed, %d failed" % [_pass, _fail])
 		quit(0 if _fail == 0 else 1)
 		return
 
@@ -82,7 +82,7 @@ func _run() -> void:
 	# 2) rendered frames + renderer counters on the real 20 km clipmap.
 	print("-- rendered terrain skin frames (real 20 km clipmap, real skin shader)")
 	await _stage_and_shoot()
-	print("T106TerrainSkinFrames: %d passed, %d failed" % [_pass, _fail])
+	print("T107TerrainSkinFrames: %d passed, %d failed" % [_pass, _fail])
 	quit(0 if _fail == 0 else 1)
 
 
@@ -201,7 +201,7 @@ func _stage() -> Dictionary:
 	root.add_child(sun)
 	root.add_child(fill)
 	var cam := Camera3D.new()
-	cam.name = "T106TerrainSkinCamera"
+	cam.name = "T107TerrainSkinCamera"
 	cam.fov = FOV
 	cam.current = true
 	root.add_child(cam)
