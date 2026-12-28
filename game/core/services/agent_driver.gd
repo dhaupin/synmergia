@@ -801,7 +801,7 @@ func _target_identity() -> Array:
 ## dungeon: `walk_to {handle: "world:entity_45"}` answered "unknown principal
 ## 'world:entity_45' (no live agent body)", so the one walk verb could never
 ## aim at a body the caller named by handle.
-const VERB_OWNED_ARGS := {"walk_to": ["handle"], "go_to": ["handle"]}
+const VERB_OWNED_ARGS := {"walk_to": ["handle"], "go_to": ["handle"], "spawn_agent": ["handle"]}
 
 ## The principal a call is for: an explicit `principal`/`handle`/`body` arg,
 ## else "". "" means the LOCAL seat -- the human's own body -- which is what
@@ -876,6 +876,8 @@ func _act_verb(verb: String, args: Dictionary, principal: String = "") -> Dictio
 			return _verb_level_to(args, player)
 		"grant":
 			return _verb_grant(args, player)
+		"spawn_agent":
+			return _verb_spawn_agent(args)
 		"see":
 			return _verb_see(args)
 	if args.has("verb"):
@@ -1022,6 +1024,37 @@ func _verb_grant(args: Dictionary, body: Node) -> Dictionary:
 	var purse: int = int(inv_now.get_gold()) if inv_now != null and inv_now.has_method("get_gold") else int(body.get("gold"))
 	return {"ok": true, "reason": "", "gold_added": gold_added, "gold": purse, "items": items_added}
 
+
+## spawn_agent -- the browser-stage seam for a SECOND player body (round 110).
+## A single offline client has one human body, so the stranger-at-the-door and
+## two-player offer/accept flows could not be staged through the agent door.
+## Asks AgentBodyService for a real agent body (same script, walk law and
+## EntityService registration as a player) and answers its entity id; callers
+## drive it through the ordinary `principal` field (grant/go_to/chat/interact).
+## Args: {handle, name?, entity_id?, at?: {x,y,z}}.
+func _verb_spawn_agent(args: Dictionary) -> Dictionary:
+	var handle: String = String(args.get("handle", "scout")).strip_edges()
+	if handle == "":
+		return {"ok": false, "reason": "spawn_agent needs a handle"}
+	var bodies := get_node_or_null("/root/AgentBodyService")
+	if bodies == null or not bodies.has_method("spawn"):
+		return {"ok": false, "reason": "AgentBodyService missing"}
+	var account_id: String = ""
+	var ls := get_node_or_null("/root/LoginService")
+	if ls != null and ls.has_method("get_current_account_id"):
+		account_id = String(ls.call("get_current_account_id"))
+	var opts: Dictionary = {}
+	if args.has("name"):
+		opts["display_name"] = String(args["name"])
+	if args.has("entity_id"):
+		opts["entity_id"] = String(args["entity_id"])
+	if args.get("at") is Dictionary:
+		var at: Dictionary = args["at"]
+		opts["position"] = Vector3(float(at.get("x", 0.0)), float(at.get("y", 0.0)), float(at.get("z", 0.0)))
+	var res: Dictionary = bodies.spawn(account_id, handle, opts)
+	if not bool(res.get("ok", false)):
+		return res
+	return {"ok": true, "reason": "", "handle": handle, "entity_id": String(res.get("entity_id", ""))}
 
 ## stop(): an agent body zeroes its virtual stick; the human's body releases
 ## the held actions.

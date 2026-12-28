@@ -63,6 +63,9 @@ func _run() -> void:
 	_assert(_door != null, "AgentDoor autoload present")
 	if _driver == null:
 		return _finish()
+	_assert(str(_driver._principal({"handle": "stranger", "name": "Stranger"}, "spawn_agent")) == "" \
+			and str(_driver._principal({"handle": "stranger"}, "move")) == "stranger",
+		"spawn_agent reads `handle` as the new body's name (a move call still reads it as the principal)")
 
 	# A shipped server keeps the door closed; the test opens it.
 	_driver.set_enabled(true)

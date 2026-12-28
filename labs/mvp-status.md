@@ -316,6 +316,25 @@ Open, with no claim attached (rounds 102-111; closures re-checked 2026-12-15):
   mounts 8 rows on the rig, and a real XTest mouse drag on the stick moved the
   body 0.0 -> 6.12 m/s and back to 0.0 on release (round 114;
   `test_touch_cluster_mount` 15 legs). Still not a finger on a phone.
+- **UPDATED -- housing and market checked live; market panel bid controls
+  (round 110, T103-SYN-PFKH1).** CLOSED: catalog plots re-seat on the live
+  globe frame (`HousingService.bind_planet_frame`), the house interior camera
+  clamps to the room or open doorway lane (`interior_view` /
+  `clamp_house_camera` / `GlobePlayer._frame_house_camera`), entering resets
+  heading and names the house, no world-zone banner fires inside a house
+  interior, the exit door tucks open at 115 deg and a ceiling `InteriorLamp`
+  lights the room; the market panel shows offers on a listing with an Offer
+  stepper + Offer button, a Withdraw button (disabled with the reason until
+  you bid), and a seller Accept button per offer (`market_ui.gd`); AgentDriver
+  gains the dev `spawn_agent` verb. Receipts: `test_market_panel_bids` 24/24
+  (new), `test_housing_door_furnishings` 51/0, `test_globe_gates_guards` 70/0,
+  `test_housing_plot` 63/63, `test_housing_gaps` 30/0, `test_market_panel` /
+  `test_market_ui` / `test_market_gaps` / `test_market_bidding` /
+  `test_housing_mount_pass12` still green, `test_agent_driver` 128/0. Browser
+  frames in `artifacts/lookover/browser110_*.png`. STILL OPEN: buyer-side panel
+  Offer/Withdraw was exercised in `test_market_panel_bids` only (one browser
+  client has one HUD/player); catalog `plot_hearthstone_meadow` overlaps the
+  demo `plot_haven_1` disc on the live surface.
 
 ## Measured on 2026-12-15 (rounds 112-137)
 

@@ -43,6 +43,11 @@ const NO_LISTABLE_TEXT: String = "No listable items"
 const SELL_BOUND_REASON: String = "Bound items cannot be sold."
 const COLLECT_EMPTY_REASON: String = "No gold is waiting for you yet."
 const STATUS_DEFAULT: String = "Choose something to buy, or list a spare."
+## Offers (bids) above a listing's price (round 110). The panel now carries the
+## same doors the chat verbs had: read the offers on a listing, make one, take
+## it back, and (as the seller) accept one -- no chat verb needed.
+const NO_OFFERS_TEXT: String = "No offers yet."
+const WITHDRAW_EMPTY_REASON: String = "You have no offer on this listing."
 const LIST_ACCESSIBLE: String = "Offer the chosen item at this price"
 const COLLECT_ACCESSIBLE: String = "Take the gold your sales have earned"
 const LIST_READY_DESC: String = "Lists the picked item at the chosen price."
@@ -493,7 +498,7 @@ func refresh() -> void:
 			_results.add_child(_make_empty_card("No matches",
 				"Nothing for sale matches \"%s\". Try another name." % search_text, "ResultsEmpty"))
 	for row in rows:
-		_results.add_child(_listing_row(row))
+		_results.add_child(_listing_entry(row))
 	var mine: Array = svc.my_posts(_player_id)
 	if _mine_head != null:
 		if mine.is_empty():
@@ -506,7 +511,7 @@ func refresh() -> void:
 		_my_posts.add_child(_make_empty_card("You have no listings",
 			"Items you list with the form above show up here.", "MineEmpty"))
 	for row in mine:
-		_my_posts.add_child(_mine_row(row))
+		_my_posts.add_child(_mine_entry(row))
 	var owed: int = int(svc.proceeds_for(_player_id))
 	if _proceeds != null:
 		if owed > 0:
@@ -681,6 +686,152 @@ func _mine_row(row: Dictionary) -> Control:
 	return line
 
 
+## One listing ENTRY in "For sale": the buy row plus its offer controls.
+## The wrapper keeps `Listing_<id>` as the direct HBox the existing receipts
+## read, and keeps one Results child per listing (`row_count()`).
+func _listing_entry(row: Dictionary) -> Control:
+	var svc := _market()
+	var post_id := str(row["id"])
+	var entry := VBoxContainer.new()
+	entry.name = "ListingEntry_%s" % post_id
+	entry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	entry.add_theme_constant_override("separation", UIStyles.space("xs"))
+	entry.add_child(_listing_row(row))
+	var own_listing: bool = svc != null and str(row.get("seller_id", "")) == _player_id
+	if svc != null:
+		entry.add_child(_offer_controls(post_id, row, svc, own_listing, false))
+	return entry
+
+
+## One listing ENTRY in "Your listings": the take-down row plus the offers
+## buyers have made, each with the seller's Accept button.
+func _mine_entry(row: Dictionary) -> Control:
+	var svc := _market()
+	var post_id := str(row["id"])
+	var entry := VBoxContainer.new()
+	entry.name = "MineEntry_%s" % post_id
+	entry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	entry.add_theme_constant_override("separation", UIStyles.space("xs"))
+	entry.add_child(_mine_row(row))
+	if svc != null:
+		entry.add_child(_offer_controls(post_id, row, svc, true, true))
+	return entry
+
+
+## The offers on one listing, as controls (round 110). A buyer gets a gold
+## stepper (floor = price + 1, so the service's below_listing refusal is not
+## something the control invites) and an Offer button; Withdraw is live only
+## while the player has an offer on this listing. The seller's own copy in
+## "Your listings" lists the same offers with an Accept button per bid. Every
+## press calls MarketService; its answer lands on the status line.
+func _offer_controls(post_id: String, row: Dictionary, svc: Node,
+		own_listing: bool, allow_accept: bool) -> Control:
+	var offers: Array = svc.offers_for(post_id)
+	var col := VBoxContainer.new()
+	col.name = "OffersCol_%s" % post_id
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", UIStyles.space("xs"))
+	var line := HFlowContainer.new()
+	line.name = "OfferControls_%s" % post_id
+	line.add_theme_constant_override("h_separation", UIStyles.space("sm"))
+	line.add_theme_constant_override("v_separation", UIStyles.space("xs"))
+	col.add_child(line)
+	var summary := Label.new()
+	summary.name = "OfferSummary_%s" % post_id
+	summary.theme_type_variation = "CaptionLabel"
+	summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	summary.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	summary.clip_text = true
+	summary.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	summary.text = _offer_summary_text(offers)
+	summary.add_theme_color_override("font_color",
+		UIStyles.COLORS.text_secondary if offers.is_empty() else UIStyles.COLORS.accent_gold)
+	line.add_child(summary)
+	if not own_listing:
+		var item_name := str(row.get("item_name", "this item"))
+		var price := int(row.get("price", 0))
+		var min_offer := price + 1
+		var mine := _own_offer(offers)
+		var start: int = maxi(min_offer, int(mine.get("amount", min_offer))) if not mine.is_empty() else min_offer
+		var stepper := _stepper(min_offer, 1000000, start, "Offer in gold",
+			"Your offer in gold; it must be above the %d gold listing price." % price,
+			"Lower offer", "Lower your offer by one gold",
+			"Raise offer", "Raise your offer by one gold")
+		stepper.name = "OfferStepper_%s" % post_id
+		line.add_child(stepper)
+		var offer_btn := create_accessible_button("Offer", "Make an offer of gold on %s" % item_name)
+		offer_btn.name = "Offer_%s" % post_id
+		offer_btn.theme_type_variation = "PrimaryButton"
+		_fit_tap_target(offer_btn)
+		offer_btn.pressed.connect(_on_offer_pressed.bind(post_id, stepper))
+		line.add_child(offer_btn)
+		var withdraw_btn := create_accessible_button("Withdraw", "Withdraw your offer on %s" % item_name)
+		withdraw_btn.name = "Withdraw_%s" % post_id
+		withdraw_btn.theme_type_variation = "GhostButton"
+		_fit_tap_target(withdraw_btn)
+		withdraw_btn.disabled = mine.is_empty()
+		var reason: String = "" if not mine.is_empty() else WITHDRAW_EMPTY_REASON
+		withdraw_btn.tooltip_text = reason
+		UIStyles.apply_accessibility(withdraw_btn, "Withdraw your offer on %s" % item_name,
+			("Takes your %d gold offer off this listing." % int(mine.get("amount", 0))) if reason == "" else reason,
+			withdraw_btn.focus_mode)
+		withdraw_btn.pressed.connect(_on_withdraw_pressed.bind(post_id))
+		line.add_child(withdraw_btn)
+	if not offers.is_empty():
+		var list := VBoxContainer.new()
+		list.name = "OfferList_%s" % post_id
+		list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		list.add_theme_constant_override("separation", UIStyles.space("xs"))
+		col.add_child(list)
+		for offer in offers:
+			list.add_child(_offer_row(post_id, offer, allow_accept))
+	return col
+
+
+func _offer_summary_text(offers: Array) -> String:
+	if offers.is_empty():
+		return NO_OFFERS_TEXT
+	var top: int = int(offers[0].get("amount", 0))
+	if offers.size() == 1:
+		return "1 offer, top %d g" % top
+	return "%d offers, top %d g" % [offers.size(), top]
+
+
+func _own_offer(offers: Array) -> Dictionary:
+	for offer in offers:
+		if str(offer.get("bidder_id", "")) == _player_id:
+			return offer
+	return {}
+
+
+## One offer line: bidder, gold, and (on the seller's own listing) Accept.
+func _offer_row(post_id: String, offer: Dictionary, allow_accept: bool) -> Control:
+	var line := HBoxContainer.new()
+	var bidder_id := str(offer.get("bidder_id", ""))
+	line.name = "BidRow_%s_%s" % [post_id, bidder_id]
+	line.add_theme_constant_override("separation", UIStyles.space("sm"))
+	var who := str(offer.get("bidder_name", bidder_id))
+	if bidder_id == _player_id:
+		who += " (you)"
+	var amount := int(offer.get("amount", 0))
+	var label := Label.new()
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.clip_text = true
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.text = "%s - %d g" % [who, amount]
+	line.add_child(label)
+	if allow_accept:
+		var accept_btn := create_accessible_button("Accept",
+			"Accept %s's offer of %d gold" % [who, amount])
+		accept_btn.name = "Accept_%s_%s" % [post_id, bidder_id]
+		accept_btn.theme_type_variation = "GoldButton"
+		_fit_tap_target(accept_btn)
+		accept_btn.pressed.connect(_on_accept_pressed.bind(post_id, bidder_id))
+		line.add_child(accept_btn)
+	return line
+
+
 func _clear(box: Node) -> void:
 	if box == null:
 		return
@@ -712,6 +863,31 @@ func _on_cancel_pressed(post_id: String) -> void:
 	if svc == null:
 		return
 	_show(svc.cancel(_player_id, post_id))
+	refresh()
+
+
+func _on_offer_pressed(post_id: String, stepper: QuantityStepper) -> void:
+	var svc := _market()
+	if svc == null:
+		return
+	var amount: int = stepper.value if stepper != null else 0
+	_show(svc.place_offer(_player_id, post_id, amount, _seller_display_name()))
+	refresh()
+
+
+func _on_withdraw_pressed(post_id: String) -> void:
+	var svc := _market()
+	if svc == null:
+		return
+	_show(svc.withdraw_offer(_player_id, post_id))
+	refresh()
+
+
+func _on_accept_pressed(post_id: String, bidder_id: String) -> void:
+	var svc := _market()
+	if svc == null:
+		return
+	_show(svc.accept_offer(_player_id, post_id, bidder_id))
 	refresh()
 
 

@@ -1639,6 +1639,15 @@ func check_seamless_transition(entity, sweep = null) -> ZoneData:
 	if is_body_in_room(entity):
 		return null
 
+	# A HOUSE INTERIOR is the same kind of own-space (round 110 live receipt):
+	# the room sits 400 m off its plot, which can land inside another world
+	# zone's disc, so standing in a house fired "Entered: Dark Highlands" and
+	# stamped the hero with a zone that is not where the house is. The plot
+	# door owns the exit; no world-zone seam may move a body while the house
+	# service says it is inside.
+	if _in_house_interior(entity):
+		return null
+
 	# A body inside a bout/spectate room is in ROOM coordinates. No world
 	# region decision applies to it, and the room's own position must never
 	# become a world claim. It keeps the zone it walked in with; the return
@@ -2012,6 +2021,13 @@ func _in_room_scope(entity) -> bool:
 ## moon landing read as "Entered: Gloamwood Meadow" and the return frame
 ## read as the capitol. Same law as _in_room_scope: a visitor keeps the
 ## zone it left in until it is home.
+## True when HousingService holds this body inside a house interior.
+func _in_house_interior(entity) -> bool:
+	if entity == null or not is_instance_valid(entity) or not ("entity_id" in entity):
+		return false
+	var hs := get_node_or_null("/root/HousingService")
+	return hs != null and hs.has_method("is_inside") and bool(hs.call("is_inside", str(entity.entity_id)))
+
 func _off_world_scope(entity) -> bool:
 	if entity == null or not is_instance_valid(entity):
 		return false

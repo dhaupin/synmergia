@@ -19,6 +19,11 @@ var inside: bool = false
 ## The door panel colour: dark timber on the outside, pale inside the room.
 @export var panel_color: Color = Color(0.3, 0.2, 0.12, 1.0)
 @export var panel_size: Vector3 = Vector3(0.9, 2.0, 0.12)
+## The panel hangs ajar on a hinge at its left edge. A closed slab filled 0.9 m
+## of the 1.2 m doorway and hid the room behind it from the doorway camera
+## (round 110 browser receipt); an open door also reads as a door you may walk
+## through. Purely visual: the door has no collider, the gate is try_interact.
+@export var open_angle_deg: float = 72.0
 ## Test seam: a door built by a test service reads THAT service instead of the
 ## autoload. Production leaves it null and reads /root/HousingService.
 var service_override: Node = null
@@ -42,6 +47,11 @@ func _housing() -> Node:
 
 
 func _build_panel() -> void:
+	var hinge := Node3D.new()
+	hinge.name = "Hinge"
+	hinge.position = Vector3(-panel_size.x * 0.5, 0.0, 0.0)
+	hinge.rotation.y = deg_to_rad(open_angle_deg)
+	add_child(hinge)
 	var mesh := MeshInstance3D.new()
 	mesh.name = "Panel"
 	var box := BoxMesh.new()
@@ -50,7 +60,8 @@ func _build_panel() -> void:
 	mat.albedo_color = panel_color
 	box.material = mat
 	mesh.mesh = box
-	add_child(mesh)
+	mesh.position = Vector3(panel_size.x * 0.5, 0.0, 0.0)
+	hinge.add_child(mesh)
 
 
 ## The HUD prompt. Both sides name the same key; the exit says what it does.

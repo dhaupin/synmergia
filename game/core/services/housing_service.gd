@@ -142,6 +142,11 @@ var _house_nodes: Dictionary = {}
 var _interior_nodes: Dictionary = {}
 var _furnishing_nodes: Dictionary = {}
 var _inside: Dictionary = {}
+## The globe whose planet frame the plot centres are currently seated on
+## (round 110): the catalog is read at autoload boot before the globe exists,
+## so GlobeWorld calls bind_planet_frame() once the world is up and again on
+## every floating-origin rebase.
+var _bound_globe: Node = null
 ## Test seam: a non-negative value pins `_now()` (Unix seconds).
 var _test_now: int = -1
 
@@ -183,6 +188,7 @@ func clear_test_state() -> void:
 	_visitors.clear()
 	_inside.clear()
 	_test_overrides.clear()
+	_bound_globe = null
 	_catalog_read = false
 	_catalog_problems = []
 	_test_now = -1
@@ -255,6 +261,7 @@ func register_plot(plot_id: String, zone_id: String, center: Vector3, radius: fl
 		"zone_id": zone_id,
 		"center": center,
 		"facing": facing,
+		"seat_dir": _seat_dir_for_center(center),
 		"radius": radius,
 		"price": resolved_price,
 		"owner_id": "",
@@ -785,6 +792,18 @@ func resolve_nearby_station(player, max_radius: float = -1.0) -> Dictionary:
 		"interaction_type": "craft",  # refined below by the caller if needed
 	}
 
+## The parent for world objects this service builds: the globe's world_root
+## when it exists (so a floating-origin rebase moves them with the planet for
+## free), else the current scene / root in script mode.
+func _world_parent(tree: SceneTree) -> Node:
+	var wr = tree.get_first_node_in_group("world_root_main") if tree != null else null
+	if wr != null and is_instance_valid(wr) and wr is Node3D and (wr as Node3D).is_inside_tree():
+		return wr
+	if tree == null:
+		return null
+	return tree.current_scene if tree.current_scene != null else tree.root
+
+
 ## Shared spawn: parent the node into the plot's frame and seat it.
 ## Planar worlds (no world_root_main node in the tree): parent = the current
 ## scene (root in script mode), basis = identity, position = plot centre +
@@ -949,15 +968,90 @@ func _ensure_catalog() -> void:
 	GameLog.info("HousingService: catalog read, %d plots for sale" % _plots.size())
 
 
+## The live globe world_root (group world_root_main), when a world is running.
+## Autoload boot and headless unit tests have none, so every caller falls back
+## to the planet-centred frame they always used.
+func _live_world_root() -> Node3D:
+	var tree := get_tree() if is_inside_tree() else null
+	if tree == null:
+		return null
+	var wr = tree.get_first_node_in_group("world_root_main")
+	if wr != null and is_instance_valid(wr) and wr is Node3D and (wr as Node3D).is_inside_tree():
+		return wr as Node3D
+	return null
+
+## Planet radial of a plot centre: from the live planet centre to the point.
+## A planar test plot at/near the origin has no meaningful radial and gets 0.
+func _seat_dir_for_center(center: Vector3) -> Vector3:
+	var wr := _live_world_root()
+	var origin: Vector3 = wr.global_position if wr != null else Vector3.ZERO
+	var rel: Vector3 = center - origin
+	if rel.length_squared() > 1.0:
+		return rel.normalized()
+	return Vector3.ZERO
+
+## Re-seat every plot on the live globe's current planet frame (round 110).
+## The catalog is read at autoload boot BEFORE the globe exists, so its
+## centres were planet-centred seat * 20000 -- 20 km from the hero after the
+## floating-origin shift, where neither /buyplot nor /buildhouse could see
+## them. GlobeWorld calls this once the world is up and after every rebase.
+## Scene plots carry no seat_dir when registered by a planar test, so the
+## radial is derived from the centre they were handed. A house restored from
+## a deed before the globe existed is rebuilt under the globe's world_root.
+func bind_planet_frame(globe: Node) -> void:
+	if globe == null or not is_instance_valid(globe) or not globe.has_method("surface_global_for_dir"):
+		return
+	var wr = globe.get("world_root")
+	var first_bind: bool = _bound_globe != globe
+	_bound_globe = globe
+	_ensure_catalog()
+	for plot_id in _plots:
+		var plot: Dictionary = _plots[plot_id]
+		var seat: Vector3 = plot.get("seat_dir", Vector3.ZERO)
+		if seat.length_squared() < 0.5:
+			var origin: Vector3 = wr.global_position if wr is Node3D else Vector3.ZERO
+			var rel: Vector3 = (plot["center"] as Vector3) - origin
+			if rel.length_squared() > 1.0:
+				seat = rel.normalized()
+				plot["seat_dir"] = seat
+		if seat.length_squared() < 0.5:
+			continue
+		plot["center"] = globe.surface_global_for_dir(seat)
+	if not first_bind:
+		return
+	var stale_nodes: bool = false
+	for plot_id in _house_nodes:
+		var house = _house_nodes[plot_id]
+		if house != null and is_instance_valid(house) and house.get_parent() != wr:
+			stale_nodes = true
+			break
+	if not stale_nodes:
+		return
+	_release_built_nodes()
+	for plot_id in _plots:
+		var plot: Dictionary = _plots[plot_id]
+		if str(plot.get("owner_id", "")) == "" or str(plot.get("house_tier", "")) == "":
+			continue
+		plot["house_id"] = ""
+		if _ensure_house_built(plot_id) == null:
+			continue
+		_ensure_interior(plot_id)
+
 func _register_catalog_plot(row: Dictionary) -> void:
 	var plot_id := str(row.get("id", ""))
 	var seat := seat_dir_for(float(row.get("bearing_deg", 0.0)),
 		float(row.get("reach_rad", 0.0)))
+	var center: Vector3 = seat * SEAT_PLANET_RADIUS
+	var wr := _live_world_root()
+	if wr != null:
+		var globe := wr.get_parent()
+		if globe != null and globe.has_method("surface_global_for_dir"):
+			center = globe.surface_global_for_dir(seat)
 	var plot := {
 		"id": plot_id,
 		"zone_id": str(row.get("zone_id", "")),
 		"authored": true,
-		"center": seat * SEAT_PLANET_RADIUS,
+		"center": center,
 		"seat_dir": seat,
 		"radius": PLOT_RADIUS_M,
 		"price": int(row.get("price", -1)),
@@ -1287,8 +1381,68 @@ func interior_origin(plot_id: String) -> Vector3:
 	if plot.is_empty():
 		return Vector3.ZERO
 	var center: Vector3 = plot.get("center", Vector3.ZERO)
-	var up: Vector3 = center.normalized() if center.length() > 1.0 else Vector3.UP
-	return center + up * INTERIOR_LIFT_M
+	# The radial is the plot frame's local +Y: on the live globe that is the
+	# planet's up at the plot centre, not center.normalized() (the live centre
+	# sits near the floating-origin, round 110). Planar plots frame +Y = UP.
+	var frame := _plot_frame(plot)
+	var up: Vector3 = (frame.get("basis", Basis.IDENTITY) as Basis).y
+	if up.length_squared() < 0.5:
+		up = center.normalized() if center.length() > 1.0 else Vector3.UP
+	return center + up.normalized() * INTERIOR_LIFT_M
+
+
+## The box of a built house interior in world space, for the room camera:
+## origin (room centre on the floor), inner half extents, wall height and the
+## front doorway's clear opening (width, height). Empty when no house stands.
+func interior_view(plot_id: String) -> Dictionary:
+	_ensure_catalog()
+	var plot: Dictionary = _plots.get(plot_id, {})
+	if plot.is_empty():
+		return {}
+	var tier := str(plot.get("house_tier", ""))
+	var data = _resolve_house_data(tier) if tier != "" else null
+	if data == null:
+		return {}
+	var origin: Vector3 = interior_origin(plot_id)
+	var node = _interior_nodes.get(plot_id, null)
+	if node != null and is_instance_valid(node):
+		origin = (node as Node3D).global_position
+	var w: float = maxf(2.0, float(data.footprint.x) - 0.4)
+	var wall_h: float = maxf(1.6, float(data.wall_height))
+	return {
+		"origin": origin,
+		"half_x": w * 0.5,
+		"half_z": maxf(1.0, float(data.footprint.z) * 0.5 - 0.2),
+		"wall_h": wall_h,
+		"door_width": clampf(float(data.door_width), 0.8, w - 0.4),
+		"door_h": minf(2.0, wall_h),
+	}
+
+
+## Keep a third-person camera inside the house interior: clamp a desired camera
+## point to the room box, and let it sit just outside the open front doorway
+## while it stays in the doorway lane, so the whole tiny room reads at once
+## (round 110 browser receipt: the walk seat 4.5 m back, 2.2 m up sat outside
+## the 3.6 m room and above its 2 m roof, showing the shell from outside).
+static func clamp_house_camera(view: Dictionary, desired_world: Vector3) -> Vector3:
+	var origin: Vector3 = view.get("origin", Vector3.ZERO)
+	var half_x: float = float(view.get("half_x", 1.8))
+	var half_z: float = float(view.get("half_z", 1.8))
+	var wall_h: float = float(view.get("wall_h", 2.0))
+	var door_w: float = float(view.get("door_width", 1.2))
+	var door_h: float = float(view.get("door_h", 2.0))
+	var margin: float = 0.16
+	var out := desired_world
+	out.x = clampf(out.x, origin.x - half_x + margin, origin.x + half_x - margin)
+	out.y = clampf(out.y, origin.y + 0.35, origin.y + wall_h - margin)
+	out.z = clampf(out.z, origin.z - half_z + margin, origin.z + half_z - margin)
+	# In the open front doorway lane (clear of the jamb and the lintel) the
+	# camera may stand up to 1 m outside the front wall and look in.
+	if absf(desired_world.x - origin.x) <= door_w * 0.5 - 0.18 \
+			and desired_world.y <= origin.y + door_h - 0.18:
+		out.x = desired_world.x
+		out.z = clampf(desired_world.z, origin.z - half_z + margin, origin.z + half_z + 1.0)
+	return out
 
 
 ## The interior's inner half extents (x = half width, y = half depth).
@@ -1394,8 +1548,20 @@ func enter_house(player, plot_id: String) -> Dictionary:
 		(player as Node3D).global_position = spawn
 		SeatLaw.stand(player, Vector3.UP)
 		SeatLaw.face(player, Vector3(0, 0, -1), Vector3.UP)
+	# Turn the hero's view INTO the room: the globe heading carried in from
+	# outside pointed the camera pivot at the village direction, so the room
+	# camera backed into a wall (round 110 browser receipt). Heading 0 in the
+	# interior's planar frame looks down -Z from the door toward the far wall.
+	if "look_yaw" in player:
+		player.look_yaw = 0.0
+	if "look_pitch" in player:
+		player.look_pitch = 0.0
 	house_entered.emit(pid, plot_id)
-	var name_text := str(plot.get("display_name", plot_id))
+	# A scene ring carries no authored display name: "You step inside ." read
+	# as a broken sentence in the round-110 browser receipt.
+	var name_text := str(plot.get("display_name", "")).strip_edges()
+	if name_text == "":
+		name_text = "your house" if str(gate.get("role", "")) == "owner" else "the house"
 	var role := str(gate.get("role", ""))
 	var msg := ("You step inside %s." % name_text) if role == "owner" else ("You step inside %s as a listed visitor." % name_text)
 	return {"ok": true, "reason": "", "plot_id": plot_id, "inside": true, "role": role, "message": msg}
@@ -1453,13 +1619,11 @@ func _add_to_world(node: Node3D, at: Vector3) -> bool:
 	var tree := get_tree() if is_inside_tree() else null
 	if tree == null:
 		return false
-	var parent: Node = tree.current_scene
-	if parent == null:
-		parent = tree.root
+	var parent: Node = _world_parent(tree)
 	if parent == null:
 		return false
 	parent.add_child(node)
-	node.position = at
+	node.global_position = at
 	return true
 
 
@@ -1516,6 +1680,17 @@ func _build_interior_node(plot_id: String, data: HouseData) -> Node3D:
 		body.add_child(mesh)
 		body.position = pieces[i][1]
 		root.add_child(body)
+	# A warm ceiling lamp so the room (and the furniture in it) reads at night:
+	# the globe's sun is a DirectionalLight and the closed shell left the floor
+	# pitch black in the round 110 night frame.
+	var lamp := OmniLight3D.new()
+	lamp.name = "InteriorLamp"
+	lamp.position = Vector3(0, wall_h - 0.25, 0)
+	lamp.light_color = Color(1.0, 0.86, 0.66, 1.0)
+	lamp.light_energy = 1.5
+	lamp.omni_range = maxf(5.0, maxf(w, d) * 2.0)
+	lamp.shadow_enabled = false
+	root.add_child(lamp)
 	# The exit door, in the front gap, facing into the room.
 	var door_script: Script = load(HOUSE_DOOR_SCRIPT_PATH)
 	if door_script != null:
@@ -1524,6 +1699,10 @@ func _build_interior_node(plot_id: String, data: HouseData) -> Node3D:
 		door.plot_id = plot_id
 		door.inside = true
 		door.panel_color = Color(0.62, 0.48, 0.3, 1.0)
+		# Tucked open toward the left wall (115 deg): the room camera looks in
+		# through the doorway, and a 72-deg panel filled the left third of that
+		# view (round 110 browser receipt).
+		door.open_angle_deg = 115.0
 		door.position = Vector3(0, door_h * 0.5, half_d + t * 0.5)
 		root.add_child(door)
 	return root
@@ -1780,7 +1959,6 @@ func _ensure_house_built(plot_id: String) -> Node3D:
 	plot["house_id"] = house.name
 	_house_nodes[plot_id] = house
 	return house
-
 
 ## Boot restore: every plot whose deed remembers a house tier gets its house
 ## node, its front door, its interior and its stored furnishing layout back.

@@ -565,6 +565,7 @@ var mounted_mount_id: String = ""       # the mount's data id ("" = unmounted)
 var _mount_profile = null               # the resolved MovementProfile
 var _humanoid_gravity: float = -1.0     # pre-mount gravity, restored on dismount
 var _humanoid_sprint_cost: float = -1.0 # pre-mount drain rate, restored on dismount
+var _house_camera_active: bool = false  # house-interior camera seat in effect
 const SADDLE_LIFT: float = 0.4          # m above the surface law (hooves, not boots)
 # R46 camera-follow setup: the mount camera pulls back so the beast
 # fits the frame. The seat is applied only when the pivot still
@@ -572,6 +573,10 @@ const SADDLE_LIFT: float = 0.4          # m above the surface law (hooves, not b
 # that places its own camera keeps it).
 const CAMERA_SEAT: Vector3 = Vector3(0, 2.2, 4.5)
 const MOUNT_CAMERA_SEAT: Vector3 = Vector3(0, 3.4, 7.0)
+## Inside a house interior the camera seat pulls in to room height and just
+## behind the hero (clamped to the room box by HousingService.clamp_house_camera;
+## round 110 browser receipt: the walk seat sat outside the walls and roof).
+const HOUSE_CAMERA_OFFSET: Vector3 = Vector3(0.18, 0.78, 1.45)
 ## Fixed framing pitch (degrees; negative looks down). The pivot orbits at
 ## eye level, so without a downward tilt a 1.7 m body sits below the
 ## camera forward and the action bar covers it.
@@ -1718,6 +1723,32 @@ func _place_camera_pivot(up: Vector3, north: Vector3, east: Vector3) -> void:
 	# north -- the mounted model read as sideways whenever the camera looked
 	# north. One heading basis for the pivot and the body, no roll, no tilt.
 	global_transform.basis = heading_basis
+	_frame_house_camera(pivot)
+
+
+## House interior camera: pull the seat inside the tiny room (or out through
+## its open front doorway while in the doorway lane) and restore the walk seat
+## on leave. Every other place keeps the normal seat untouched.
+func _frame_house_camera(pivot: Node3D) -> void:
+	var cam: Camera3D = _get_camera()
+	if cam == null:
+		return
+	var hs = get_node_or_null("/root/HousingService")
+	var plot_id: String = ""
+	if hs != null and hs.has_method("inside_plot") and "entity_id" in self:
+		plot_id = str(hs.inside_plot(str(entity_id)))
+	if plot_id == "" or hs == null or not hs.has_method("interior_view") or not hs.has_method("clamp_house_camera"):
+		if _house_camera_active:
+			_house_camera_active = false
+			cam.position = MOUNT_CAMERA_SEAT if is_mounted() else CAMERA_SEAT
+		return
+	var view: Dictionary = hs.interior_view(plot_id)
+	if view.is_empty():
+		return
+	var desired_world: Vector3 = pivot.global_transform * HOUSE_CAMERA_OFFSET
+	var clamped: Vector3 = hs.clamp_house_camera(view, desired_world)
+	cam.position = pivot.global_transform.affine_inverse() * clamped
+	_house_camera_active = true
 
 
 ## -- Climb internals ---------------------------------------------------

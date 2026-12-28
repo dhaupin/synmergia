@@ -222,6 +222,15 @@ or station yet.
   factories, per-player hostility, watch-group sharing, permanent grudges,
   faction hostility and entity defaults.
 
+- `game/tests/test_globe_gates_guards.gd` housing leg and
+  `game/tests/test_housing_door_furnishings.gd` (round 110, T103-SYN-PFKH1):
+  the live plot centre sits on the walk surface and moves with a rebase, all
+  catalog plots re-seat on the live surface, the house stands upright under
+  `world_root_main`, the interior lifts 400 m along the plot frame's +Y, the
+  front door panel hangs ajar and the exit door tucks open at 115 deg, entering
+  resets heading and names the house, no seamless zone transition fires inside,
+  the interior carries a ceiling lamp, and the room camera clamps inside the
+  room / open doorway lane.
 - `game/tests/test_housing_door_furnishings.gd` (round 109): the front and
   exit `HouseDoor` nodes, entering the interior's own planar space and leaving
   back to the outside spot, the owner/visitor lock and its refusal reasons
@@ -247,6 +256,15 @@ Those are not shipped.
   receipt. Guards, ankhs and placed stations still do not persist across a
   restart; only the deed, the house tier/interior, the door lock and the
   furnishing layout do.
+- **Globe-frame housing and interior camera are CLOSED (round 110,
+  T103-SYN-PFKH1).** `bind_planet_frame` re-seats catalog plots on the live
+  surface; `interior_view` / `clamp_house_camera` + `GlobePlayer._frame_house_camera`
+  keep the camera in the room or open doorway; `ZoneManager` stands the world
+  seam down inside; the room has a ceiling lamp. Live browser frames are listed
+  in `labs/TASKS.md`. STILL OPEN: catalog `plot_hearthstone_meadow` overlaps the
+  demo `plot_haven_1` disc once both sit on the live surface, so `/buyplot`
+  near spawn picks the catalog plot; buyer-side market panel Offer/Withdraw was
+  checked only in `test_market_panel_bids.gd`, not in the browser.
 - No interior/exterior customization, no storage chest, no teleport-home
   command and no guild house.
 - No relocation, sale, abandonment or demolition. One plot per player and one

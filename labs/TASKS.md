@@ -14363,3 +14363,62 @@ rings unwired; no LOD chain; the 14 sculta models are not in `gear_parts.json`
 `check_docs_links.py` OK, `sync_godot_data.ts` regenerated `godot_data.json`
 (models 101, titles 28, npcs 20, signs 3). Report:
 [`labs/reports/T102-SYN-PG07M_ART_LANE_GEAR_AND_RECORD_ICONS.md`](./reports/T102-SYN-PG07M_ART_LANE_GEAR_AND_RECORD_ICONS.md).
+
+## 2026-12-28d -- T103-SYN-PFKH1 -- round 110: housing + market checked live in the browser; market panel bid controls
+
+Task key: T103-SYN-PFKH1
+
+Built and checked against the real web build (local `artifacts/lookover/serve_web.py`
+emulating `/game/models`, `/game/terrain`, `/game/audio`, driven through the agent
+door at 1024x768):
+
+- **Live-browser fixes.** Catalog plots were 20 km off after the floating-origin
+  shift; `HousingService.bind_planet_frame` + `GlobeWorld.surface_global_for_dir`
+  / `_sync_housing_planet_frame` re-seat every plot on the live walk surface at
+  boot and on each rebase (stale pre-globe restored houses rebuild once).
+  Interiors and placed nodes parent under `world_root_main`, and
+  `interior_origin` reads the plot frame's +Y. The house interior showed its
+  outer shell from the walk camera: `HousingService.interior_view` /
+  `clamp_house_camera` + `GlobePlayer._frame_house_camera` pull the camera into
+  the room (or the open doorway lane), entering resets `look_yaw`/`look_pitch`
+  to face in, the exit door is tucked open at 115 deg, and a warm ceiling
+  `InteriorLamp` lights the room. `ZoneManager.check_seamless_transition`
+  returns null inside a house interior (no "Entered: ..." banner 400 m off the
+  plot). The enter sentence falls back to "your house"/"the house" instead of
+  "You step inside .".
+- **Market panel bid controls.** Each listing row shows its offers (summary +
+  highest-first list with `(you)`), a gold stepper floored at price + 1, an
+  Offer button and a Withdraw button (disabled with the reason until you have
+  an offer); the seller's "Your listings" has an Accept button per offer; an
+  own listing in "For sale" shows offers but no bid controls. Status line shows
+  the service's sentence.
+- **AgentDriver `spawn_agent`.** Dev/staging verb spawning a second real player
+  body via `AgentBodyService.spawn` (handle owned by the verb) for the stranger
+  and agent-bidder checks.
+- **Browser showed.** `/plotinfo` sees the plot on the spot; `/buyplot` +
+  `/buildhouse house_claim` raise the house (door open, lantern, blue doorway);
+  E enters ("You step inside Hearthstone Meadow.", "[E] Leave the house", room
+  with lamp and player visible, no zone banner); `/placefurnishing
+  furn_wooden_chair 0.6 -0.5` shows the chair box on the right and
+  `/movefurnishing 1 -0.6 -0.4` shows it on the left; E leaves ("You step back
+  outside.", outside spot restored); a spawned stranger's E is refused ("The
+  door is locked to you: only the owner and visitors on the list may enter...")
+  and the body stays outside; a listing posted from the panel shows "1 offer,
+  top 40 g" with the bid and Accept (seller view), Accept gives "Accepted
+  Hero's offer of 40 gold for Brass Fitting." and "Market proceeds waiting:
+  40 gold.", and `/marketoffers` then says "No offers on market_1.".
+  Frames: `browser110_house_exterior.png`, `browser110_house_interior.png`,
+  `browser110_furnishing_placed.png`, `browser110_furnishing_moved.png`,
+  `browser110_house_left.png`, `browser110_stranger_door.png`,
+  `browser110_market_seller_offer.png`, `browser110_market_seller_accepted.png`.
+- **Not checked in the browser.** Buyer-side panel Offer/Withdraw presses on
+  another player's listing (one browser client has one HUD/player; agent bodies
+  have no panel UI) -- covered by `test_market_panel_bids.gd` 24/24. Also noted:
+  catalog `plot_hearthstone_meadow` overlaps the demo `plot_haven_1` disc on the
+  live surface, so `/buyplot` near spawn picks the catalog plot first.
+- **Receipts.** `test_market_panel_bids` 24/24 (new, registered in
+  `scripts/testsets.conf`), `test_housing_door_furnishings` 51/0,
+  `test_globe_gates_guards` 70/0, `test_housing_plot` 63/63,
+  `test_housing_gaps` 30/0, `test_market_panel` 31/31, `test_market_ui` 37/37,
+  `test_market_gaps` 26/0, `test_market_bidding` 24/0,
+  `test_housing_mount_pass12` 20/0, `test_agent_driver` 128/0.

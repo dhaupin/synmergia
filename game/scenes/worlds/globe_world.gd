@@ -540,6 +540,10 @@ func _maybe_shift_world() -> void:
 	# player now (its next move_and_slide must find ground) and reset
 	# the loop metrics for honest post-shift walk measurements.
 	_update_surface_pad()
+	# Housing plot centres are absolute world positions (HousingService stores
+	# them, not nodes); a rebase moved the planet under them, so re-seat them
+	# on the new frame (their house/interior nodes ride world_root for free).
+	_sync_housing_planet_frame()
 	player.begin_loop()
 
 
@@ -1383,6 +1387,15 @@ func _globe_angle_surface(center: Vector3, bearing_deg: float, reach_rad: float)
 		+ float(clipmap.walk_surface_h(dir)))
 
 
+## The LIVE global position of a planet direction on the walk surface:
+## planet_center (world_root.position, moved by the floating-origin rebase)
+## plus the walk-surface offset. HousingService binds its plots to this.
+func surface_global_for_dir(dir: Vector3) -> Vector3:
+	var d: Vector3 = dir.normalized() if dir.length_squared() > 0.000001 else Vector3.UP
+	var h: float = float(clipmap.walk_surface_h(d)) if clipmap != null else 0.0
+	return world_root.global_position + d * (planet_radius + TILE_LIFT + h)
+
+
 ## Radial-align a prop to the planet surface at `dir` (the village_props
 ## _align_radial law: local +Y is the surface up).
 func _align_radial(node: Node3D, dir: Vector3) -> void:
@@ -1697,7 +1710,16 @@ func _build_globe_housing() -> void:
 		dw.register_plot(str(row["node"]), GLOBE_ZONE_ID, plot_center, \
 			float(row["radius_m"]), -1, "", plaza_world - plot_center)
 		placed += 1
+	_sync_housing_planet_frame()
 	_log_backend("info", "GlobeWorld: %d demo plot(s) registered (stand near one, /buyplot)" % placed)
+
+
+## Seat the housing plots on this globe's current planet frame: the catalog is
+## read at autoload boot (before the globe) and a rebase moves the planet.
+func _sync_housing_planet_frame() -> void:
+	var hs = get_node_or_null("/root/HousingService")
+	if hs != null and hs.has_method("bind_planet_frame"):
+		hs.bind_planet_frame(self)
 
 
 

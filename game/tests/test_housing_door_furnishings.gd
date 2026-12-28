@@ -39,6 +39,8 @@ class Body extends Node3D:
 	var gold: int = 0
 	var velocity: Vector3 = Vector3.ZERO
 	var planar_seat: bool = false
+	var look_yaw: float = 0.0
+	var look_pitch: float = 0.0
 
 
 class EntityStub extends Node:
@@ -164,22 +166,77 @@ func _run() -> void:
 	_check(str(front_door.get_interaction_prompt()) == "[E] Enter the house",
 		"the front door prompt reads \"[E] Enter the house\"",
 		"front prompt: %s" % str(front_door.get_interaction_prompt()))
+	# Round 110 browser receipt: a closed slab filled 0.9 m of the 1.2 m doorway
+	# and hid the room from the doorway camera. The panel now hangs open on a hinge.
+	var hinge: Node3D = front_door.find_child("Hinge", true, false) as Node3D
+	var panel_mesh: MeshInstance3D = front_door.find_child("Panel", true, false) as MeshInstance3D
+	_check(hinge != null and panel_mesh != null and absf(hinge.rotation.y) > 0.5 \
+			and panel_mesh.global_position.distance_to(front_door.global_position) > 0.3,
+		"the front door panel hangs ajar on its hinge, leaving the doorway open",
+		"hinge=%s angle=%.1f deg panel gap=%.2f m" % [str(hinge != null),
+			rad_to_deg(hinge.rotation.y) if hinge != null else 0.0,
+			panel_mesh.global_position.distance_to(front_door.global_position) if panel_mesh != null else -1.0])
 
 	# Owner enters through the real door node.
 	owner.global_position = plot["center"] + Vector3(0, 0, 3.0)
+	owner.look_yaw = 1.1
+	owner.look_pitch = 0.25
 	var outside_pos: Vector3 = owner.global_position
 	var entered: Dictionary = front_door.try_interact(owner)
 	var origin: Vector3 = svc.interior_origin(PLOT_ID)
 	_check(bool(entered.get("ok", false)) and bool(entered.get("inside", false)) and svc.is_inside(owner_id),
 		"E on the front door enters the house (enter_house ok, is_inside true)",
 		"enter returned %s" % str(entered))
+	_check(not str(entered.get("message", "")).contains("inside .") and str(entered.get("message", "")).contains("step inside"),
+		"entering names where the body stepped (never the empty-name 'You step inside .')",
+		"message='%s'" % str(entered.get("message", "")))
 	_check(svc.inside_plot(owner_id) == PLOT_ID and owner.planar_seat,
 		"the body stands in the interior's own space (inside_plot=%s, planar_seat=true)" % PLOT_ID,
 		"inside_plot=%s planar_seat=%s" % [svc.inside_plot(owner_id), str(owner.planar_seat)])
+	_check(is_zero_approx(owner.look_yaw) and is_zero_approx(owner.look_pitch),
+		"entering turns the hero's view into the room (look_yaw/look_pitch reset to 0)",
+		"look_yaw=%.2f look_pitch=%.2f" % [owner.look_yaw, owner.look_pitch])
 	var interior_nodes: Array = _nodes_for("house_interiors", PLOT_ID)
 	_check(interior_nodes.size() == 1 and origin.distance_to(plot["center"]) >= 399.0,
 		"one interior room stands in group house_interiors, 400 m off the plot along its radial (%.1f m)" % origin.distance_to(plot["center"]),
 		"interiors=%d origin gap=%.1f" % [interior_nodes.size(), origin.distance_to(plot["center"])])
+	_check(interior_nodes[0].find_child("InteriorLamp", true, false) is OmniLight3D,
+		"the interior room carries a warm ceiling lamp so the room and its furniture read at night",
+		"lamp=%s" % str(interior_nodes[0].find_child("InteriorLamp", true, false) is OmniLight3D))
+	# Round 110 browser receipt: the walk camera seat (4.5 m back, 2.2 m up)
+	# sat outside the small room and above its roof, so entering showed the
+	# room shell from outside. The room camera view + clamp keep it inside
+	# (or just outside the open front doorway while in the doorway lane).
+	var view: Dictionary = svc.interior_view(PLOT_ID)
+	var v_origin: Vector3 = view.get("origin", Vector3.ZERO)
+	var v_half_x: float = float(view.get("half_x", 0.0))
+	var v_half_z: float = float(view.get("half_z", 0.0))
+	var v_wall_h: float = float(view.get("wall_h", 0.0))
+	_check(not view.is_empty() and int(view.get("door_width", 0)) >= 1 \
+			and v_origin.distance_to((interior_nodes[0] as Node3D).global_position) < 0.01,
+		"interior_view reports the room box at the built interior's origin",
+		"view=%s" % str(view))
+	# The old walk seat at the room's door spawn: behind the front wall and
+	# above the roof (half_z - 0.9 + 4.5 back, 0.5 + 2.2 up).
+	var old_seat: Vector3 = v_origin + Vector3(0.0, 2.7, v_half_z + 3.6)
+	var fixed_seat: Vector3 = svc.clamp_house_camera(view, old_seat)
+	_check(fixed_seat.z <= v_origin.z + v_half_z + 1.0 + 0.001 and fixed_seat.y <= v_origin.y + v_wall_h - 0.15,
+		"the old walk camera seat clamps to the open doorway lane / room ceiling, never behind the wall or above the roof",
+		"old=%s clamped=%s" % [str(old_seat), str(fixed_seat)])
+	var above_roof: Vector3 = svc.clamp_house_camera(view, v_origin + Vector3(0.0, v_wall_h + 2.0, 0.0))
+	_check(above_roof.y <= v_origin.y + v_wall_h - 0.15,
+		"a camera point above the roof clamps below the ceiling", "y=%.2f wall_h=%.2f" % [above_roof.y - v_origin.y, v_wall_h])
+	var beyond_wall: Vector3 = svc.clamp_house_camera(view, v_origin + Vector3(v_half_x + 3.0, 1.2, 0.0))
+	_check(beyond_wall.x <= v_origin.x + v_half_x - 0.15,
+		"a camera point outside a side wall clamps into the room", "x=%.2f half_x=%.2f" % [beyond_wall.x - v_origin.x, v_half_x])
+	var in_door_lane: Vector3 = v_origin + Vector3(0.15, 1.2, v_half_z + 0.5)
+	_check(svc.clamp_house_camera(view, in_door_lane).distance_to(in_door_lane) < 0.001,
+		"a camera point in the open doorway lane stays just outside the doorway looking in",
+		"in=%s out=%s" % [str(in_door_lane), str(svc.clamp_house_camera(view, in_door_lane))])
+	var room_center: Vector3 = v_origin + Vector3(0.0, 1.2, 0.0)
+	_check(svc.clamp_house_camera(view, room_center).distance_to(room_center) < 0.001,
+		"a camera point inside the room is left alone",
+		"gap=%.4f" % svc.clamp_house_camera(view, room_center).distance_to(room_center))
 	_check(owner.global_position.distance_to(origin) < 20.0 and owner.global_position.distance_to(outside_pos) > 300.0,
 		"the body moved into the room (%.2f m from the interior origin, %.1f m from where it stood)" % [
 			owner.global_position.distance_to(origin), owner.global_position.distance_to(outside_pos)],

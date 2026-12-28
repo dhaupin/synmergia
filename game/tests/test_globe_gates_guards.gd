@@ -53,6 +53,7 @@ func _init() -> void:
 	call_deferred("_run")
 
 
+
 func _run() -> void:
 	print("--- GLOBE GATES/GUARDS/PORTAL/HOUSING RECEIPT ---")
 	await process_frame
@@ -207,6 +208,94 @@ func _leg_housing() -> void:
 		return
 	_check(str(plot.get("zone_id", "")) == "zone_village_center", "the plot rides the village zone")
 	_check(int(plot.get("price", 0)) > 0, "the plot carries a purchase price")
+	# Round 110 live-browser bug: the plot centre was registered in the
+	# planet-centred frame (surface without world_root.global_position), 20 km
+	# from the hero's seat after the floating-origin shift, so /plotinfo said
+	# "No plot nearby" on the spot. The receipt measures the REAL distance.
+	var globe := _find_globe()
+	var wroot: Node3D = globe.get("world_root") if globe != null else null
+	var player = globe.get("player") if globe != null else null
+	if _check(globe != null and wroot != null and player != null, "globe + world_root + player stand for the housing leg"):
+		var center: Vector3 = plot["center"]
+		var reach: float = float(plot.get("radius", 10.0))
+		# The demo plot centre must sit on the LIVE walk surface (world_root.
+		# global_position + the planet-centred surface): the bug registered the
+		# raw planet-centred surface, 20 km off after the floating-origin shift.
+		var seat: Vector3 = plot.get("seat_dir", Vector3.ZERO)
+		var live: Vector3 = globe.surface_global_for_dir(seat)
+		_check(center.distance_to(live) < 0.05,
+			"the demo plot centre sits on the live walk surface (gap %.3f m)" % center.distance_to(live))
+		# A floating-origin rebase moves the planet under the stored plot
+		# centres; bind_planet_frame re-seats them on the new world_root frame.
+		var shift := Vector3(-500.0, 0.0, 0.0)
+		wroot.position += shift
+		dw.bind_planet_frame(globe)
+		var shifted_center: Vector3 = plot["center"]
+		_check((shifted_center - center).distance_to(shift) < 0.05,
+			"a floating-origin rebase moves the plot centre with world_root (delta %s)" % str(shifted_center - center))
+		wroot.position -= shift
+		dw.bind_planet_frame(globe)
+		center = plot["center"]
+		# The catalog was read at autoload boot before the globe existed; once
+		# the globe boots, every authored plot rides the live walk surface too.
+		var authored: Dictionary = dw.authored_plots()
+		var seated: int = 0
+		for pid in authored:
+			var row: Dictionary = authored[pid]
+			var seat_row: Vector3 = row.get("seat_dir", Vector3.ZERO)
+			var live_row: Vector3 = globe.surface_global_for_dir(seat_row)
+			if (row["center"] as Vector3).distance_to(live_row) < 0.05:
+				seated += 1
+		_check(authored.size() == 3 and seated == authored.size(),
+			"all %d catalog plots are re-seated on the live walk surface (%d)" % [authored.size(), seated])
+		# The outside house stands upright on the planet and lives under
+		# world_root: +Y is the radial (not lying on its side), and the interior
+		# lifts 400 m along the SAME radial (not the global centre's .normalized()).
+		if "gold" in player:
+			player.set("gold", maxi(int(player.get("gold")), 500000))
+		dw.register_test_plot("plot_globe_ring", "zone_village_center", str(player.entity_id), center, reach)
+		var built: Dictionary = dw.build_house(player, "plot_globe_ring", "house_claim")
+		_check(bool(built.get("ok", false)), "a house builds on the live-globe plot (reason='%s')" % str(built.get("reason", "")))
+		var house = dw._house_nodes.get("plot_globe_ring") if dw.get("_house_nodes") != null else null
+		if house != null and is_instance_valid(house):
+			_check(house.get_parent() == wroot, "the outside house spawns under world_root (rides floating-origin rebases)")
+			var radial: Vector3 = (center - wroot.global_position).normalized()
+			var up: Vector3 = (house as Node3D).global_transform.basis.y.normalized()
+			_check(up.dot(radial) > 0.999, "the outside house stands upright: local +Y is the planet radial (dot %.3f)" % up.dot(radial))
+			_check((house as Node3D).global_position.distance_to(center) < 0.05, "the house sits on the plot centre")
+		var interior = dw._ensure_interior("plot_globe_ring") if dw.has_method("_ensure_interior") else null
+		if _check(interior != null and is_instance_valid(interior), "the house interior builds for the live-globe plot"):
+			var radial_i: Vector3 = (center - wroot.global_position).normalized()
+			var want: Vector3 = center + radial_i * 400.0
+			_check(interior.get_parent() == wroot, "the house interior spawns under world_root")
+			_check((interior as Node3D).global_position.distance_to(want) < 0.5,
+				"the interior lifts 400 m along the plot's radial (gap %.2f m)" % (interior as Node3D).global_position.distance_to(want))
+			# Enter through the real gate and stand inside: the zone seam must
+			# stand down (the room sits 400 m off the plot and lands inside other
+			# zones' discs -- round 110 live receipt: "Entered: Dark Highlands").
+			var outside_before: Vector3 = (player as Node3D).global_position
+			var entered: Dictionary = dw.enter_house(player, "plot_globe_ring")
+			_check(bool(entered.get("ok", false)) and dw.is_inside(str(player.entity_id)),
+				"the hero enters the live-globe house through the real gate")
+			var zm = root.get_node_or_null("ZoneManager")
+			if zm != null and zm.has_method("_in_house_interior"):
+				_check(bool(zm.call("_in_house_interior", player)) and zm.check_seamless_transition(player) == null,
+					"a body inside a house interior gets no seamless world-zone transition")
+			var left: Dictionary = dw.leave_house(player)
+			_check(bool(left.get("ok", false)) and not dw.is_inside(str(player.entity_id)) \
+					and (player as Node3D).global_position.distance_to(outside_before) < 0.05,
+				"leaving returns the hero to the outside spot with the globe seat restored")
+		# Clean up the extra ring so later legs see the stock plot book.
+		var plots: Dictionary = dw.get_plots()
+		plots.erase("plot_globe_ring")
+		for holder in ["_house_nodes", "_interior_nodes", "_furnishing_nodes"]:
+			var m = dw.get(holder)
+			if m is Dictionary:
+				m.erase("plot_globe_ring")
+		if house != null and is_instance_valid(house):
+			house.queue_free()
+		if interior != null and is_instance_valid(interior):
+			interior.queue_free()
 
 
 ## LEG 4b: THE WAY HOME (round 7, live web build). The Moon Gate's hatch
