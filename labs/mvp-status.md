@@ -286,7 +286,7 @@ Open, with no claim attached (rounds 102-111; closures re-checked 2026-12-15):
   `test_housing_gaps` 30/0, `test_market_ui` / `test_market_panel` /
   `test_housing_plot` still green.
 - **UPDATED -- the housing gaps a player feels are closed, and market bidding
-  (round 109, T099-SYN-E6A91).** CLOSED: a real housing plot door
+  (round 109, T100-SYN-T2B8J).** CLOSED: a real housing plot door
   (`game/entities/house_door.gd`, E enters a house interior in its own planar
   space lifted 400 m off the plot, with an exit door back to the spot the body
   came from); decorative furnishing placement (`place_furnishing` /

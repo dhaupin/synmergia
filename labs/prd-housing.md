@@ -243,7 +243,7 @@ Those are not shipped.
 - **Upkeep charge and visitor list are CLOSED (round 108).**
   `test_housing_gaps.gd` is the receipt.
 - **Plot door, decorative furnishings and house access enforcement are CLOSED
-  (round 109, T099-SYN-E6A91).** `test_housing_door_furnishings.gd` is the
+  (round 109, T100-SYN-T2B8J).** `test_housing_door_furnishings.gd` is the
   receipt. Guards, ankhs and placed stations still do not persist across a
   restart; only the deed, the house tier/interior, the door lock and the
   furnishing layout do.

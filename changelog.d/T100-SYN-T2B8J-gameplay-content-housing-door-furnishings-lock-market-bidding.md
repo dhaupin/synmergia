@@ -1,6 +1,6 @@
 ### Added
 
-- **Housing plot door and interior (T099-SYN-E6A91).** A built house now carries
+- **Housing plot door and interior (T100-SYN-T2B8J).** A built house now carries
   a real `HouseDoor` (`game/entities/house_door.gd`, group `house_doors`) on its
   front wall. Pressing E on it calls `HousingService.enter_house`: the body
   moves into the house interior, its own planar space lifted 400 m off the plot
@@ -8,7 +8,7 @@
   ceiling and an exit `HouseDoor`). E on the exit door calls `leave_house`:
   the body returns to the spot it came from and the globe seat comes back.
   `globe_player` adds the `house_doors` prompt and E leg; a refusal is toasted.
-- **Decorative furnishing placement (T099-SYN-E6A91).** `place_furnishing`,
+- **Decorative furnishing placement (T100-SYN-T2B8J).** `place_furnishing`,
   `move_furnishing` and `take_furnishing` place a Hearth Kit decorative item
   (placeable, not a craft station) at a spot `(x, z)` inside the room, move it
   to a new spot, or take it back into the bag. The layout rides on the deed
@@ -16,14 +16,14 @@
   `_restore_built_plots` rebuilds the house, door, interior and furnishing nodes
   after a reload. Chat verbs: `/placefurnishing <id> [x z]`,
   `/movefurnishing <n> <x z>`, `/takefurnishing <n>`.
-- **The door is locked to the owner and the visitor list (T099-SYN-E6A91).**
+- **The door is locked to the owner and the visitor list (T100-SYN-T2B8J).**
   `can_enter_house` passes the owner as `owner`, and a non-owner only after a
   visit noted them on the plot's visitor list (`visitor`). Refusals name their
   reason: `unknown_plot`, `unowned`, `no_house`, `not_on_list` (plus
   `already_inside`, `not_inside`, `not_owner`, `not_decorative`,
   `out_of_bounds`, `no_such_furnishing`, `no_inventory`, `item_not_in_bag`,
   `bag_full`).
-- **Market bidding (T099-SYN-E6A91).** `MarketService.place_offer` takes a
+- **Market bidding (T100-SYN-T2B8J).** `MarketService.place_offer` takes a
   buyer's offer strictly above the listing price (one offer per bidder; a
   higher offer replaces it; lower/equal refused `bid_too_low`; seller refused
   `own_post`). `offers_for` lists offers highest first. `accept_offer` (seller

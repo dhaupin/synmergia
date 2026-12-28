@@ -14027,9 +14027,9 @@ line; those looks rest on their source and the tests above. No live browser
 walk of the errand doors (the E path is gated through `try_interact` on the
 live nodes and `globe_player` helpers, not through a running client).
 
-## 2026-12-28c -- T099-SYN-E6A91 -- gameplay content lane: housing plot door + interior, decorative furnishings, owner/visitor lock; market bidding
+## 2026-12-28c -- T100-SYN-T2B8J -- gameplay content lane: housing plot door + interior, decorative furnishings, owner/visitor lock; market bidding
 
-Task key: T099-SYN-E6A91
+Task key: T100-SYN-T2B8J
 
 **1. A real plot door.** `game/entities/house_door.gd` (new `HouseDoor`, group
 `house_doors`) rides each built house's front wall (`_build_house_node`);
