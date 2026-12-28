@@ -150,7 +150,7 @@ jobs:
         # The warm import is ~60-76 s of parsing and it is IDENTICAL work in
         # every matrix job. Keyed on the tree, so any .gd/.tres/.tscn change
         # busts it; restore-keys keeps a near-miss cache for a fast re-import.
-        id: godot-cache
+        id: godot-import-cache
         uses: actions/cache@v6
         with:
           path: game/.godot
@@ -165,7 +165,7 @@ jobs:
         # freshness stamp, so the runner's own warm import (~10 s) is skipped
         # too instead of importing a second time in the same job.
         run: |
-          if [ "${{ steps.godot-cache.outputs.cache-hit }}" = "true" ]; then
+          if [ "${{ steps.godot-import-cache.outputs.cache-hit }}" = "true" ]; then
             echo "[ci] .godot cache exact hit: import skipped, stamp refreshed"
           else
             godot --headless --path game --import
