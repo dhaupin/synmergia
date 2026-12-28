@@ -308,6 +308,28 @@ Open, with no claim attached (rounds 102-111; closures re-checked 2026-12-15):
   chest, teleport-home, guild house or house move/sale. Updated
   T101-SYN-MMETX: a built house draws its authored tier model and a placed
   functional station draws its furnishing model (both folded per material).
+- **UPDATED -- housing durability, market bid escrow and the board's bid
+  controls (T103-SYN-16HN6).** CLOSED: placed stations, the house guard and
+  the personal ankh persist on the deed under `housing:owned` (`stations`,
+  `guard`, `ankh`) and a restarted service rebuilds them (stations at their
+  yard seats, guard re-registered with the same id/name/owner scope, ankh
+  with the same id/zone/scope); scene-registered plots read their deed at
+  `register_plot`; the personal ankh no longer double-offsets off the plot
+  centre; market offers hold their gold in escrow at offer time (raise debits
+  only the difference; withdraw, losing accept, buy, cancel and expiry refund
+  it; accept moves the held gold into proceeds; legacy non-escrow offers keep
+  the old path); the Market board has a bid form (listing picker, bid
+  stepper, Offer), per-listing bid line + Withdraw and per-offer Accept rows;
+  a new source gate pins every housing command arm to a `ChatService` route
+  and the Commands table, and the market chat verbs to real service methods.
+  Receipts: `test_housing_persistence` 17/0, `test_market_bidding` 25/0,
+  `test_market_bid_panel` 13/13, `test_chat_route_coverage` 8/0, and
+  `test_market_ui` / `test_market_panel` / `test_market_gaps` /
+  `test_housing_plot` / `test_housing_gaps` / `test_housing_door_furnishings` /
+  `test_house_catalog` / `test_placement_system` still green. STILL OPEN:
+  market mail and COD; no storage chest, teleport-home, guild house or house
+  relocation/sale/demolition; no ankh removal command; account-level home bind
+  and in-interior tracking are still session state.
 - **CLOSED -- one empty word (round 114).** `UIStyles.EMPTY_TEXT` /
   `PREVIEW_BASE_NAME` own the words; `test_pane_empty_word` 22 checks (8 red if
   one pane is reverted).

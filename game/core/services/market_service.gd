@@ -164,7 +164,7 @@ func _expire_due(now: int) -> int:
 		var record: Dictionary = _posts[post_id]
 		var seller_id := str(record.get("seller_id", ""))
 		_posts.erase(post_id)
-		_offers.erase(post_id)
+		_refund_offers(post_id)
 		_return_or_hold(seller_id, record)
 		listing_expired.emit(seller_id, str(post_id))
 	_save_board()
@@ -340,7 +340,7 @@ func buy(buyer_id: String, post_id: String) -> Dictionary:
 		_move_gold(buyer_id, price)
 		return _no("bag_full", "%s would not fit in your bag." % str(item.display_name))
 	_posts.erase(post_id)
-	_offers.erase(post_id)
+	_refund_offers(post_id)
 	_proceeds[seller_id] = int(_proceeds.get(seller_id, 0)) + price
 	_save_board()
 	market_changed.emit()
@@ -375,20 +375,50 @@ func cancel(player_id: String, post_id: String) -> Dictionary:
 	if not inv.add_item(item, int(record.get("qty", 1))):
 		return _no("bag_full", "%s would not fit back in your bag." % str(item.display_name))
 	_posts.erase(post_id)
-	_offers.erase(post_id)
+	_refund_offers(post_id)
 	_save_board()
 	market_changed.emit()
 	return {"ok": true, "reason": "", "message": "Took %s down." % str(item.display_name),
 		"item_id": str(item.id)}
 
 
-## ---------- offers (bids, round 109) ---------------------------------------
+## ---------- offers (bids, round 109; escrow T103-SYN-16HN6) ----------------
+
+## Refund one bidder's held offer gold through the one purse.
+func _refund_escrow(bidder_id: String, amount: int) -> bool:
+	if bidder_id == "" or amount <= 0:
+		return false
+	if not _move_gold(bidder_id, amount):
+		GameLog.warn("MarketService: could not refund %d gold escrow to %s" % [amount, bidder_id])
+		return false
+	return true
+
+
+## Refund and drop every offer on a post, except `keep_bidder_id` when given
+## (the winning bidder of an accepted offer already paid into proceeds).
+## Escrow-marked offers return their held gold; legacy offers (saved before
+## escrow existed) hold nothing and are only dropped.
+func _refund_offers(post_id: String, keep_bidder_id: String = "") -> void:
+	var list: Array = _offers.get(post_id, [])
+	for entry in list:
+		if not (entry is Dictionary):
+			continue
+		if keep_bidder_id != "" and str(entry.get("bidder_id", "")) == keep_bidder_id:
+			continue
+		if bool(entry.get("escrow", false)):
+			_refund_escrow(str(entry.get("bidder_id", "")), int(entry.get("amount", 0)))
+	_offers.erase(post_id)
+
 
 ## Make an offer above the listing price. One offer per bidder: a higher
 ## offer replaces the bidder's own; a lower or equal one is refused
-## "bid_too_low". Gold is not held at offer time -- the seller's accept checks
-## the bidder's purse and bag, and a failure leaves the listing and the offer
-## in place. Returns {ok, reason, message, post_id, amount}.
+## "bid_too_low". The offer amount is HELD AT OFFER TIME: the bidder's purse
+## is debited now (a raised offer debits only the difference), and the held
+## gold returns when the offer is withdrawn, loses to an accepted offer, or
+## the listing is bought outright, cancelled or expires. The seller's accept
+## moves the held gold into proceeds and the item into the bidder's bag.
+## Offers saved before escrow (`escrow` false/absent) keep the old
+## pay-at-accept path. Returns {ok, reason, message, post_id, amount}.
 func place_offer(bidder_id: String, post_id: String, amount: int, bidder_name: String = "") -> Dictionary:
 	_refresh_clock()
 	if bidder_id == "":
@@ -409,14 +439,22 @@ func place_offer(bidder_id: String, post_id: String, amount: int, bidder_name: S
 			existing_index = i
 			break
 	if existing_index >= 0 and amount <= int(list[existing_index].get("amount", 0)):
-		return _no("bid_too_low", "Your offer is already %d gold; make a higher one." % int(list[existing_index].get("amount", 0)))
+		return _no("bid_too_low", "Your offer is already %d gold; make a higher one."
+			% int(list[existing_index].get("amount", 0)))
+	# A raised offer already holds its old amount; only the difference is new.
+	var already_held := 0
+	if existing_index >= 0 and bool(list[existing_index].get("escrow", false)):
+		already_held = int(list[existing_index].get("amount", 0))
+	var need := amount - already_held
 	var purse := _purse(bidder_id)
-	if purse < amount:
-		return _no("no_gold", "You need %d gold (you have %d)." % [amount, purse])
+	if purse < need:
+		return _no("no_gold", "You need %d gold to hold that offer (you have %d)." % [need, purse])
+	if need > 0 and not _move_gold(bidder_id, -need):
+		return _no("no_gold", "Your purse refused to hold the %d gold offer." % need)
 	var shown := bidder_name.strip_edges()
 	if shown == "":
 		shown = bidder_id
-	var entry := {"bidder_id": bidder_id, "bidder_name": shown, "amount": amount, "at": _now()}
+	var entry := {"bidder_id": bidder_id, "bidder_name": shown, "amount": amount, "at": _now(), "escrow": true}
 	if existing_index >= 0:
 		list[existing_index] = entry
 	else:
@@ -425,7 +463,7 @@ func place_offer(bidder_id: String, post_id: String, amount: int, bidder_name: S
 	_save_board()
 	market_changed.emit()
 	var item_name := str(record.get("item", {}).get("display_name", "item"))
-	return {"ok": true, "reason": "", "post_id": post_id, "amount": amount,
+	return {"ok": true, "reason": "", "post_id": post_id, "amount": amount, "held": need,
 		"message": "Offered %d gold for %s." % [amount, item_name]}
 
 
@@ -437,7 +475,7 @@ func offers_for(post_id: String) -> Array:
 	return list
 
 
-## Take your own offer off a listing.
+## Take your own offer off a listing; held offer gold is refunded.
 func withdraw_offer(bidder_id: String, post_id: String) -> Dictionary:
 	_refresh_clock()
 	if not _posts.has(post_id):
@@ -445,9 +483,14 @@ func withdraw_offer(bidder_id: String, post_id: String) -> Dictionary:
 	var list: Array = _offers.get(post_id, [])
 	var kept: Array = []
 	var removed := false
+	var refunded := 0
 	for entry in list:
 		if str(entry.get("bidder_id", "")) == bidder_id and not removed:
 			removed = true
+			if bool(entry.get("escrow", false)):
+				var held := int(entry.get("amount", 0))
+				if _refund_escrow(bidder_id, held):
+					refunded = held
 			continue
 		kept.append(entry)
 	if not removed:
@@ -458,13 +501,16 @@ func withdraw_offer(bidder_id: String, post_id: String) -> Dictionary:
 		_offers[post_id] = kept
 	_save_board()
 	market_changed.emit()
-	return {"ok": true, "reason": "", "post_id": post_id, "message": "Withdrew your offer on that listing."}
+	return {"ok": true, "reason": "", "post_id": post_id, "refunded": refunded,
+		"message": "Withdrew your offer on that listing."}
 
 
-## The seller accepts ONE offer: the listing closes, the bidder pays the offer
-## amount from their purse, the item goes to the bidder's bag and the seller's
-## share waits in proceeds (the same law buy() follows). A bidder who can no
-## longer pay or carry it refuses by name and the listing stays up.
+## The seller accepts ONE offer: the listing closes, the held offer gold moves
+## into the seller's proceeds, the item goes to the bidder's bag and every
+## other bidder's held gold is refunded. A bidder whose bag cannot take the
+## item refuses by name and the listing, offers and held gold all stay as they
+## were. A legacy offer (saved without escrow) keeps the old pay-at-accept
+## path: the bidder's purse is checked and debited now.
 func accept_offer(seller_id: String, post_id: String, bidder_id: String) -> Dictionary:
 	_refresh_clock()
 	var record: Dictionary = _posts.get(post_id, {})
@@ -481,9 +527,11 @@ func accept_offer(seller_id: String, post_id: String, bidder_id: String) -> Dict
 	if offer.is_empty():
 		return _no("no_offer", "That buyer has no offer on this listing.")
 	var amount := int(offer.get("amount", 0))
-	var purse := _purse(bidder_id)
-	if purse < amount:
-		return _no("no_gold", "The buyer can only pay %d of %d gold." % [purse, amount])
+	var escrowed := bool(offer.get("escrow", false))
+	if not escrowed:
+		var purse := _purse(bidder_id)
+		if purse < amount:
+			return _no("no_gold", "The buyer can only pay %d of %d gold." % [purse, amount])
 	var inv = _inventory_of(bidder_id)
 	if inv == null:
 		return _no("no_purse", "The buyer has no bag to receive it.")
@@ -493,13 +541,16 @@ func accept_offer(seller_id: String, post_id: String, bidder_id: String) -> Dict
 	var qty: int = maxi(1, int(record.get("qty", 1)))
 	if not inv.can_add(item, qty):
 		return _no("bag_full", "%s would not fit in the buyer's bag." % str(item.display_name))
-	if not _move_gold(bidder_id, -amount):
-		return _no("no_gold", "The buyer's purse refused the debit.")
+	if not escrowed:
+		if not _move_gold(bidder_id, -amount):
+			return _no("no_gold", "The buyer's purse refused the debit.")
 	if not inv.add_item(item, qty):
-		_move_gold(bidder_id, amount)
+		if not escrowed:
+			_move_gold(bidder_id, amount)
 		return _no("bag_full", "%s would not fit in the buyer's bag." % str(item.display_name))
 	_posts.erase(post_id)
-	_offers.erase(post_id)
+	# The winner's held gold becomes the seller's proceeds; losers are refunded.
+	_refund_offers(post_id, bidder_id)
 	_proceeds[seller_id] = int(_proceeds.get(seller_id, 0)) + amount
 	_save_board()
 	market_changed.emit()
@@ -668,6 +719,7 @@ func _no(code: String, message: String) -> Dictionary:
 func _load_board() -> void:
 	_posts = {}
 	_proceeds = {}
+	_returns = {}
 	_offers = {}
 	_next_id = 1
 	var store := DictStore.new()

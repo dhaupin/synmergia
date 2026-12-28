@@ -104,6 +104,14 @@ var _collect_btn: Button
 var _list_btn: Button
 var _sell_hint: Label
 var _search_btn: Button
+## T103-SYN-16HN6: the bid form and its listing picker. Visible only while
+## someone else has a listing up, so an empty board keeps its old footprint.
+var _bid_section: VBoxContainer
+var _bid_head: Label
+var _bid_pick: OptionButton
+var _bid_stepper: QuantityStepper
+var _bid_btn: Button
+var _bid_posts: Array = []
 
 
 func _setup_content() -> void:
@@ -208,6 +216,50 @@ func _setup_content() -> void:
 	_results.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_results.add_theme_constant_override("separation", UIStyles.space("xs"))
 	page.add_child(_results)
+
+	# --- bids (T103-SYN-16HN6) --------------------------------------------
+	# Hidden while the board has no other seller's listing: the empty board's
+	# fit receipt (test_market_panel) stays exactly as it was.
+	_bid_section = VBoxContainer.new()
+	_bid_section.name = "BidSection"
+	_bid_section.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_bid_section.add_theme_constant_override("separation", UIStyles.space("xs"))
+	_bid_section.visible = false
+	page.add_child(_bid_section)
+	_bid_head = Label.new()
+	_bid_head.name = "BidHead"
+	_bid_head.text = "Make an offer"
+	_style_section_heading(_bid_head)
+	_bid_section.add_child(_bid_head)
+	var bid_row := HFlowContainer.new()
+	bid_row.name = "BidRow"
+	bid_row.add_theme_constant_override("h_separation", UIStyles.space("sm"))
+	bid_row.add_theme_constant_override("v_separation", UIStyles.space("xs"))
+	_bid_section.add_child(bid_row)
+	_bid_pick = OptionButton.new()
+	_bid_pick.name = "BidPostPick"
+	_bid_pick.fit_to_longest_item = false
+	_bid_pick.clip_text = true
+	_bid_pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_bid_pick.custom_minimum_size = Vector2(140, 0)
+	_bid_pick.tooltip_text = "The listing you want to bid on."
+	UIStyles.apply_accessibility(_bid_pick, "Listing to bid on",
+		"Pick a listing from another seller to make an offer on it.")
+	_bid_pick.item_selected.connect(_on_bid_post_selected)
+	_fit_tap_target(_bid_pick)
+	bid_row.add_child(_bid_pick)
+	_bid_stepper = _stepper(1, 1000000, 1, "Bid in gold",
+		"How much gold to offer for the chosen listing.",
+		"Lower bid", "Lower the bid by one gold",
+		"Raise bid", "Raise the bid by one gold")
+	_bid_stepper.name = "BidStepper"
+	bid_row.add_child(_labeled_stepper("Bid (g)", _bid_stepper))
+	_bid_btn = create_accessible_button("Offer", "Offer that gold for the chosen listing")
+	_bid_btn.name = "OfferButton"
+	_bid_btn.theme_type_variation = "GoldButton"
+	_fit_tap_target(_bid_btn)
+	_bid_btn.pressed.connect(_on_offer_pressed)
+	bid_row.add_child(_bid_btn)
 
 	_status = Label.new()
 	_status.name = "MarketStatus"
@@ -494,6 +546,10 @@ func refresh() -> void:
 				"Nothing for sale matches \"%s\". Try another name." % search_text, "ResultsEmpty"))
 	for row in rows:
 		_results.add_child(_listing_row(row))
+		var bid_line := _listing_bid_row(svc, row)
+		if bid_line != null:
+			_results.add_child(bid_line)
+	_refresh_bids(svc, rows)
 	var mine: Array = svc.my_posts(_player_id)
 	if _mine_head != null:
 		if mine.is_empty():
@@ -507,6 +563,8 @@ func refresh() -> void:
 			"Items you list with the form above show up here.", "MineEmpty"))
 	for row in mine:
 		_my_posts.add_child(_mine_row(row))
+		for offer_line in _mine_offer_rows(svc, row):
+			_my_posts.add_child(offer_line)
 	var owed: int = int(svc.proceeds_for(_player_id))
 	if _proceeds != null:
 		if owed > 0:
@@ -681,6 +739,129 @@ func _mine_row(row: Dictionary) -> Control:
 	return line
 
 
+## A second line under a for-sale row while it carries bids: the count and the
+## top offer, plus Withdraw when the viewer holds an offer on it.
+func _listing_bid_row(svc: Node, row: Dictionary) -> Control:
+	var post_id := str(row.get("id", ""))
+	var offers: Array = svc.offers_for(post_id)
+	if offers.is_empty():
+		return null
+	var line := HBoxContainer.new()
+	line.name = "Bids_%s" % post_id
+	line.add_theme_constant_override("separation", UIStyles.space("sm"))
+	var top_amount: int = int(offers[0].get("amount", 0))
+	var summary := Label.new()
+	summary.name = "BidSummary"
+	summary.theme_type_variation = "CaptionLabel"
+	summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	summary.clip_text = true
+	summary.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	summary.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	summary.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	summary.text = "%d bid%s so far, top %d g" % [offers.size(), "" if offers.size() == 1 else "s", top_amount]
+	line.add_child(summary)
+	var mine: Dictionary = {}
+	for entry in offers:
+		if str(entry.get("bidder_id", "")) == _player_id:
+			mine = entry
+			break
+	if mine.is_empty():
+		return line
+	var your_amount := int(mine.get("amount", 0))
+	var yours := Label.new()
+	yours.name = "YourBid"
+	yours.theme_type_variation = "CaptionLabel"
+	yours.clip_text = true
+	yours.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	yours.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+	yours.text = "Your bid: %d g" % your_amount
+	line.add_child(yours)
+	var withdraw := create_accessible_button("Withdraw",
+		"Withdraw your %d gold offer on this listing" % your_amount)
+	withdraw.name = "Withdraw_%s" % post_id
+	withdraw.theme_type_variation = "GhostButton"
+	_fit_tap_target(withdraw)
+	withdraw.pressed.connect(_on_offer_withdraw_pressed.bind(post_id))
+	line.add_child(withdraw)
+	return line
+
+
+## One Accept row per offer on a listing of your own, highest first.
+func _mine_offer_rows(svc: Node, row: Dictionary) -> Array:
+	var out: Array = []
+	var post_id := str(row.get("id", ""))
+	var offers: Array = svc.offers_for(post_id)
+	for entry in offers:
+		var bidder_id := str(entry.get("bidder_id", ""))
+		var amount := int(entry.get("amount", 0))
+		var bidder_name := str(entry.get("bidder_name", bidder_id))
+		var offer_line := HBoxContainer.new()
+		offer_line.name = "Offer_%s_%s" % [post_id, bidder_id]
+		offer_line.add_theme_constant_override("separation", UIStyles.space("sm"))
+		var bidder := Label.new()
+		bidder.name = "Bidder"
+		bidder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bidder.clip_text = true
+		bidder.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		bidder.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		bidder.text = "%s offers %d g" % [bidder_name, amount]
+		offer_line.add_child(bidder)
+		var accept := create_accessible_button("Accept",
+			"Accept %s's offer of %d gold" % [bidder_name, amount])
+		accept.name = "AcceptOffer_%s_%s" % [post_id, bidder_id]
+		accept.theme_type_variation = "GoldButton"
+		_fit_tap_target(accept)
+		accept.pressed.connect(_on_offer_accept_pressed.bind(post_id, bidder_id))
+		offer_line.add_child(accept)
+		out.append(offer_line)
+	return out
+
+
+## Keep the bid form in step with the board: one picker row per listing from
+## another seller; hidden when none exists. The stepper floor is the listing
+## price + 1 (or the current top offer + 1, whichever is higher).
+func _refresh_bids(svc: Node, rows: Array) -> void:
+	if _bid_section == null or _bid_pick == null:
+		return
+	var prev := ""
+	if _bid_pick.selected >= 0 and _bid_pick.selected < _bid_posts.size():
+		prev = str(_bid_posts[_bid_pick.selected].get("id", ""))
+	_bid_pick.clear()
+	_bid_posts = []
+	for row in rows:
+		if str(row.get("seller_id", "")) == _player_id:
+			continue
+		_bid_posts.append(row)
+		_bid_pick.add_item("%s x%d (%d g)" % [str(row.get("item_name", "")), int(row.get("qty", 1)), int(row.get("price", 0))])
+	_bid_section.visible = not _bid_posts.is_empty()
+	if _bid_posts.is_empty():
+		return
+	var pick_index := 0
+	for i in range(_bid_posts.size()):
+		if str(_bid_posts[i].get("id", "")) == prev:
+			pick_index = i
+			break
+	_bid_pick.select(pick_index)
+	_on_bid_post_selected(pick_index)
+
+
+## A picked listing sets the bid floor to its price + 1 and starts at the top
+## offer + 1 when a higher bid already stands.
+func _on_bid_post_selected(index: int) -> void:
+	if _bid_stepper == null or index < 0 or index >= _bid_posts.size():
+		return
+	var row: Dictionary = _bid_posts[index]
+	var price := int(row.get("price", 0))
+	var top_offer := int(row.get("top_offer", 0))
+	var floor_price: int = price + 1
+	var ceiling: int = maxi(1000000, floor_price)
+	_bid_stepper.min_value = floor_price
+	_bid_stepper.max_value = ceiling
+	_bid_stepper.value = clampi(maxi(floor_price, top_offer + 1), floor_price, ceiling)
+	if _bid_pick != null:
+		_bid_pick.tooltip_text = "Bid on %s: listing price %d gold." % [str(row.get("item_name", "item")), price]
+
+
 func _clear(box: Node) -> void:
 	if box == null:
 		return
@@ -735,6 +916,36 @@ func _on_collect_pressed() -> void:
 	if svc == null:
 		return
 	_show(svc.collect_proceeds(_player_id))
+	refresh()
+
+
+func _on_offer_pressed() -> void:
+	var svc := _market()
+	if svc == null:
+		return
+	var index: int = _bid_pick.selected if _bid_pick != null else -1
+	if index < 0 or index >= _bid_posts.size():
+		_show({"ok": false, "message": "Choose a listing to bid on first."})
+		return
+	var row: Dictionary = _bid_posts[index]
+	var amount: int = _bid_stepper.value if _bid_stepper != null else 0
+	_show(svc.place_offer(_player_id, str(row.get("id", "")), amount, _seller_display_name()))
+	refresh()
+
+
+func _on_offer_withdraw_pressed(post_id: String) -> void:
+	var svc := _market()
+	if svc == null:
+		return
+	_show(svc.withdraw_offer(_player_id, post_id))
+	refresh()
+
+
+func _on_offer_accept_pressed(post_id: String, bidder_id: String) -> void:
+	var svc := _market()
+	if svc == null:
+		return
+	_show(svc.accept_offer(_player_id, post_id, bidder_id))
 	refresh()
 
 

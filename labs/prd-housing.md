@@ -19,9 +19,10 @@ stations (`HousingService`). The placeable `.tres` family is
 **furnishings** (`data/furnishings/`, `furn_*`, `FurnishingData`). Do not
 use "dwelling" for either concept.
 
-The current build is a real service with a narrow, chat-driven surface. It is
-not yet a persistent housing system, and it is not the full `prd.md` feature
-list.
+The current build is a real service with a narrow, chat-driven surface and a
+durable deed (house, door, interior, furnishings, placed stations, house guard
+and personal ankh all restore after a restart). It is not the full `prd.md`
+feature list.
 
 ## As-built surface
 
@@ -46,7 +47,8 @@ list.
 | Plot door + interior (round 109) | `enter_house`, `leave_house`, `HouseDoor` (`game/entities/house_door.gd`) | A front door node on the built house; E enters a planar interior 400 m off the plot (`house_interiors` group) with its own exit door back to where the body came from |
 | Door lock (round 109) | `can_enter_house` | Owner always passes (`owner`); a non-owner passes only when noted on the visitor list (`visitor`); refusals name `unknown_plot` / `unowned` / `no_house` / `not_on_list` |
 | Decorative furnishings (round 109) | `place_furnishing`, `move_furnishing`, `take_furnishing`, `furnishings_for` | Placeable Hearth Kit items that are not craft stations; spot `(x, z)` inside the room; bag item consumed/refunded; layout persisted on the deed under `furnishings` |
-| Layout restore (round 109) | `_restore_built_plots` | A restarted service reads `house_tier` + `furnishings` from the deed and rebuilds the house, door, interior and furnishing nodes |
+| Layout restore (round 109; T103-SYN-16HN6) | `_restore_built_plots`, `_restore_plot` | A restarted service reads the deed and rebuilds the house, door, interior, furnishing nodes, placed station nodes at their yard seats, the house guard (same id/name, registered) and the personal ankh (same id/zone/access) |
+| Placed-object durability (T103-SYN-16HN6) | `_persist_layout`, `_apply_deed_to_plot` | The deed stores `stations` (`furnishing_id` + `slot` + `node_id`), `guard` (`id` + `name`) and `ankh` (`id`) beside `house_tier` and `furnishings`; a scene-registered plot reads the deed at `register_plot` |
 
 The demo plot is registered in `game/scenes/worlds/globe_world.gd` as
 `plot_haven_1` near the spawn surface, with a 50,000 gold price. There is no
@@ -150,7 +152,15 @@ A personal ankh is created from `game/core/schemas/ankh.gd` with
 `plot.ankh_id` records it. Binding sets `player.respawn_ankh_id` and the health
 component's bind position, so `RespawnService` can offer the ankh respawn
 mode. One ankh per plot; the 100,000 gold is not refunded on removal (there is
-no removal command for the ankh yet).
+no removal command for the ankh yet). The ankh node sits at the plot centre:
+its node-local position is zero and `_spawn_at` applies the centre once
+(before T103-SYN-16HN6 the ankh was double-offset by the world centre).
+
+Both the guard and the ankh persist on the deed (`guard: {id, name}` and
+`ankh: {id}`) and are rebuilt on restart with the same ids, names and access
+scope; the restored guard is re-registered with `EntityService`, and
+`/dismissguard` after a restart frees the restored guard, clears the deed slot
+and allows a new guard to be placed.
 
 ## Stations and furniture
 
@@ -166,10 +176,13 @@ accepts functional ones:
 
 `place_station` consumes one item from the player's bag, builds a pedestal
 node in the `placed_stations` group, stamps the plot's `stations[function]`
-and exposes it through `resolve_nearby_station`. `remove_station` frees the
-node and refunds the item. This is the functional-station arm of the crafting
-law; the interaction opens the same `CraftingService.craft` gate an NPC bench
-uses.
+(`furnishing_id`, `node_id`, `slot`) and exposes it through
+`resolve_nearby_station`. `remove_station` frees the node, refunds the item and
+saves the deed. Each placed station rides on the deed and is rebuilt at its
+yard seat after a restart; the stored node id is kept, so `remove_station`
+still finds the restored node. This is the functional-station arm of the
+crafting law; the interaction opens the same `CraftingService.craft` gate an
+NPC bench uses.
 
 Decorative Hearth Kit items (`furn_fireplace_stone`, `furn_wooden_chair`,
 `furn_plank_bed`, `furn_bookshelf`, `furn_potted_megaseed`,
@@ -192,18 +205,26 @@ reader. Upkeep is charged instead per plot from data: each deed carries
 ## Persistence and authority
 
 The **deed** persists under `housing:owned`: owner, price, zone, purchase time,
-`upkeep_paid_until` (round 108), and since round 109 `house_tier` plus the
-`furnishings` layout array (`[{uid, furnishing_id, x, z}]`). The visitor list
+`upkeep_paid_until` (round 108), `house_tier` and the `furnishings` layout
+array (`[{uid, furnishing_id, x, z}]`) since round 109, and since
+T103-SYN-16HN6 the placed `stations` dictionary (`function -> {furnishing_id,
+node_id, slot}`), `guard` (`{id, name}`) and `ankh` (`{id}`). The visitor list
 persists under `housing:visitors`. A restarted service reads the deed at
-catalog registration and `_restore_built_plots` rebuilds the house node, its
-front `HouseDoor`, the interior room and every furnishing node at its stored
-spot.
+catalog registration, and `_restore_built_plots` rebuilds the house node, its
+front `HouseDoor`, the interior room, every furnishing node at its stored
+spot, every station node at its yard seat, the house guard and the personal
+ankh. Every mutation that changes the built state writes the deed through
+`_persist_layout`.
 
-Still runtime-only: guards, personal ankhs, placed stations (`plot.stations`)
-and the scene-registered demo ring's record have no store key and are not
-rebuilt on restart. The account-level home bind survives only as far as the
-player / `RespawnService` state persists. Do not promise a durable guard, ankh
-or station yet.
+A **scene-registered plot** (such as `plot_haven_1`) reads the same deed at
+`register_plot`: owner, `house_tier`, furnishings, stations, guard and ankh are
+stamped onto the plot record, and its built state is restored once the
+service is in the tree.
+
+Still runtime-only: the interior tracking (`_inside`, which player is inside
+which room) and the account-level home bind survive only as far as the player
+/ `RespawnService` state persists. There is still no storage chest, teleport
+home, guild house or plot sale/relocation/demolition.
 
 ## Receipts
 
@@ -230,6 +251,20 @@ or station yet.
   `house_tier` + `furnishings` under `housing:owned`, and a restarted service
   rebuilding the house, door, interior and furnishing nodes.
 
+- `game/tests/test_housing_persistence.gd` (T103-SYN-16HN6, 17 checks):
+  stations, guard and ankh written to the deed under `housing:owned`; the ankh
+  seated at the plot centre; a restarted service rebuilding both station
+  nodes at their yard seats, the guard (same id/name/owner scope, registered)
+  and the ankh (same id/zone/owner scope); `remove_station` and
+  `/dismissguard` against restored objects; re-placing a freed guard slot; and
+  a scene-registered plot reading its persisted owner on a fresh service.
+- `game/tests/test_chat_route_coverage.gd` (T103-SYN-16HN6, 8 checks): every
+  `HousingService.handle_housing_command` arm has a `ChatService` housing route
+  to the same command (a bijection), the Commands table in this document
+  matches those routes, and the four market chat verbs route to handlers that
+  call `MarketService.place_offer`, `offers_for`, `withdraw_offer` and
+  `accept_offer`.
+
 There is no receipt for teleport home, storage, guild houses or relocation.
 Those are not shipped.
 
@@ -244,9 +279,12 @@ Those are not shipped.
   `test_housing_gaps.gd` is the receipt.
 - **Plot door, decorative furnishings and house access enforcement are CLOSED
   (round 109, T100-SYN-T2B8J).** `test_housing_door_furnishings.gd` is the
-  receipt. Guards, ankhs and placed stations still do not persist across a
-  restart; only the deed, the house tier/interior, the door lock and the
-  furnishing layout do.
+  receipt.
+- **Placed-object durability is CLOSED (T103-SYN-16HN6).** Placed stations,
+  the house guard and the personal ankh are stored on the deed and restored on
+  restart; scene-registered plots read their deed at `register_plot`. The
+  personal ankh double-offset bug is fixed. `test_housing_persistence.gd` is
+  the receipt.
 - No interior/exterior customization, no storage chest, no teleport-home
   command and no guild house.
 - No relocation, sale, abandonment or demolition. One plot per player and one
@@ -266,15 +304,14 @@ Housing is not being designed further here. If the next implementer picks it
 up, this is the dependency order the current service implies; each step still
 needs the product decision listed under Open decisions.
 
-1. **Give plots a durable identity.** Choose the plot catalog shape (authored
-   data or scene/world-builder registration) and give every plot a stable id
-   and zone. The service already accepts `register_plot`; the missing piece is
-   a boot identity that does not depend on one scene's demo call.
-2. **Persist the plot record.** Store the owner, house tier, guard, ankh and
-   station slots through the adapter layer, restore them before scene
-   registration rehydrates the plot, and save on every mutation. A restart
-   must not duplicate or erase a plot. Do not put plot ownership on
-   `TerritoryData`.
+1. **Give plots a durable identity (closed for catalog plots, round 103).**
+   Authored plots live in `data/balance/housing_catalog.tres`; the demo scene
+   plot `plot_haven_1` is still a scene registration and reads its deed at
+   `register_plot`.
+2. **Persist the plot record (closed, T103-SYN-16HN6).** Owner, house tier,
+   furnishings, stations, guard and ankh are stored through the adapter layer
+   and restored on registration. A restart does not duplicate or erase a
+   plot. Do not put plot ownership on `TerritoryData`.
 3. **Decide the door law.** Either enforce `PlacementAccess` on the house
    structure or explicitly make plot ownership the only entry rule. Do this
    before interiors, guild halls or shared furnishings are added.
@@ -289,8 +326,8 @@ needs the product decision listed under Open decisions.
    to the plot service.
 
 Keep `HousingService` the single housing authority while doing this. The
-service is already runtime-only and narrow; the next step is durability and
-identity, not a broad rewrite.
+service is now durable on a narrow surface; the next step is ownership policy,
+not a broad rewrite.
 
 ## Open decisions
 
