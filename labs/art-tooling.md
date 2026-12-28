@@ -188,6 +188,17 @@ No API key for any third-party image service is set in the workspace env.
   `game/data/models/props/<id>.tres` (`kind = PROP`, pivot at base), shipped
   GLB in the same folder; the matching furnishing records now carry
   `model_path` and `thumbnail_path`.
+- **Third wave (2026-12-27, T096-SYN-MMETX):** three authored house tiers
+  built the same way: `house_claim` (Claim Tent), `house_cottage` (Timber
+  Cottage), `house_hall` (Machine-Hull Hall); sources
+  `game/data/art/src/house_<tier>/house_<tier>.sculta`, records
+  `game/data/models/props/house_<tier>.tres` (`kind = PROP`, clean lint), GLBs
+  57,228 / 56,836 / 77,640 B, 328 / 348 / 764 triangles. `HouseData.model_path`
+  names each GLB; `HousingService` mounts house tiers and placed functional
+  stations folded per material through `DressMerge.merge_imported` (named
+  imported leaves fold; procedural `merge_under` still keeps named leaves).
+  In-engine frames:
+  `labs/reports/T096-SYN-MMETX-{claim,cottage,hall,stations}.png`.
 
 ## 3. Blender (context)
 

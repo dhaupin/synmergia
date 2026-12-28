@@ -13706,3 +13706,89 @@ flat face normals flat, still -55.7% bytes vs full. Enemy/NPC/hero kit
 bodies (392-1,152 tris, 12-100-tri parts) carry no chain yet.
 
 Report: [`labs/reports/T095-SYN-YJVGB_MODEL_LOD_CHAINS.md`](./reports/T095-SYN-YJVGB_MODEL_LOD_CHAINS.md).
+
+## 2026-12-27b -- T096-SYN-MMETX -- authored house tiers (Claim Tent / Timber Cottage / Machine-Hull Hall) + folded station props: sculta sources, ModelData + HouseData.model_path records, DressMerge.merge_imported, HousingService mount, render-probe frames, web preview boot
+
+Task key: T096-SYN-MMETX
+
+**1. Gap.** Placed stations (`HousingService._build_station_node`) still
+built a 1 x 1 x 1 `BoxMesh` + 1 m box although eleven sculta furnishing GLBs
+and their `ModelData` records existed. `HouseData.model_path` was the
+declared seam for an authored house body, but no tier named one, so Claim /
+Cottage / Hall drew the procedural box house. Draw law: the eleven
+furnishing GLBs are 148 mesh parts, and `DressMerge.merge_under` only folds
+auto-named leaves (`@MeshInstance3D@N`), so named imported parts would have
+added 148 draws.
+
+**2. Models.** Three sculta sources `game/data/art/src/house_<tier>/house_<tier>.sculta`
+-> `game/data/models/props/house_<tier>.{glb,tres}` (`kind = 1` PROP, scale
+1.0, source/generator `sculta 0.4.7`/license MIT) and `model_path` set in
+`game/data/houses/house_{claim,cottage,hall}.tres`. Claim Tent 24 parts / 4
+materials / 328 tris / 57,228 B, bounds 4.14 x 0..2.93 x 4.39 m; Timber
+Cottage 23 / 6 / 348 / 56,836 B, 6.81 x 0..5.72 x 6.80 m; Machine-Hull Hall
+27 / 7 / 764 / 77,640 B, 8.90 x 0..9.63 x 8.27 m. Eval `ok`, all parts
+watertight, lint clean. Base on Godot y = 0, front/door on Godot +Z. Checked
+sculta renders viewed (`artifacts/art_work/houses/house_*_final.png`): tent
+with open doorway, bedroll, lantern, teal wake-clasp; moss-roof cottage with
+chimney, lit window + flower box, teal conduit bollard; hall with timber
+upper storey, alloy hull base, stable bay door, herb racks, bell tower +
+gold finial, roof tank.
+
+**3. Fold + mount.** `DressMerge.merge_imported(root, min_group)` folds an
+IMPORTED static model tree, named leaves included; one shared body
+(`_merge_tree`, `include_named`) with `merge_under` (handle law unchanged).
+`test_dress_merge` legs L (named leaves fold), L2 (`merge_under` leaves
+them), L3 (skinned/multi-surface named mesh not folded), L4 (lone named
+leaf stays). `HousingService` gained `_mount_model`,
+`_mount_model_from_path`, `_mount_scene` (child `ModelRoot`, fold), 
+`_mesh_aabb_under`, `_attach_station_collider`. `_build_station_node`
+mounts the furnishing model folded and sizes one `BoxShape3D` from the
+folded mesh AABB; no model -> old 1 x 1 x 1 placeholder box + mesh.
+`_build_house_node` mounts folded `ModelRoot` when `model_path` resolves and
+keeps the wall/floor/roof pieces as collision-only bodies (doorway open,
+front wall solid, two roof slabs); no model -> box house as before. Fixed a
+pre-existing negative lintel height on Claim: a tier whose wall is not
+taller than its door now omits the lintel piece (6 + 2 collision bodies on
+Claim, 7 + 2 on Cottage/Hall).
+
+**4. Receipts.** New `game/tests/probe_housing_models.gd` (in `[world]`):
+65 passed, 0 failed. Houses fold 24 -> 4, 23 -> 6, 27 -> 7 meshes (74 parts
+-> 17 draws); stations anvil 6 -> 2 (collider 0.89 x 0.93 x 0.55), forge
+17 -> 8 (1.48 x 1.69 x 0.80), workbench 15 -> 8 (1.70 x 0.98 x 0.80),
+cauldron 15 -> 6 (0.94 x 0.89 x 0.84), each box = folded mesh AABB; whole
+furnishing wave 148 parts -> 69 draws; fallback placeholder leg passes.
+`test_dress_merge` PASSED; `test_data_naming_lint` 79/0; `test_model_lod`
+pin 84 -> 87; `--lint-sets` OK (798 declared, 836 runnable, 38 pinned);
+`--import`
+rc 0; `sync_godot_data.ts` rc 0 (models 87). Runner note: a combined
+`-j 2` run gave 6 passed, 2 failed only because `/tmp/syn_<name>.log` was
+owned by another session; direct runs of those two passed.
+
+**5. Frames.** New pixel receipt `game/tests/probe_housing_frames.gd`
+(pinned in `[untriaged]`, needs a GL stack; run rootless via
+`unshare -rm` + staged Xvfb + lavapipe, scratch script
+`artifacts/art_work/t096/run_frames.sh`). Builds the real housing nodes via
+`_build_house_node` / `_build_station_node`, A/B pair per view (hidden
+baseline vs shown), 1280x720 FOV 60: 16 passed, 0 failed. Changed-pixel
+share: Claim 7.51% (4 meshes), Cottage 9.95% (6), Hall 10.18% (7), stations
+9.69% (4 of 4 mount `ModelRoot`). Frames
+`labs/reports/T096-SYN-MMETX-{claim,cottage,hall,stations}.png` viewed:
+tent with bedroll/lantern/teal clasp; cottage with moss roof, chimney,
+lit window, teal bollard; hall with bell tower, gold finial, alloy hull,
+stable bay, herb racks; station row (anvil, glowing forge, workbench, black
+cauldron with green brew). Materials survive the fold.
+
+**6. Web preview.** `sh scripts/export_clients.sh --web-only` -> `web/game.pck`
+36,913,536 B (this tree; `web/game.pck.hash` unchanged); `web/game.wasm`
+38,820,072 B from the live site; scratch server on 3002 with COOP/COEP
+(`artifacts/art_work/t096/serve_web.mjs`). Cloud browser via the chat
+dev-server hostname (`crossOriginIsolated: true`): Main menu -> Start
+playing -> Continue offline -> Create New -> Akkan -> Attacker -> Enter
+World -> `GlobeWorld`, `in_world: true`, player `Hero`; HUD shows "Your
+House". No script errors; console 404s are REST endpoints only
+(`/game/audio`, `/game/models`, `/game/terrain`) and connection refusals are
+the absent WS/localhost sidecars. Limit: fresh offline hero has 500 gold, a
+plot costs 2500 and `house_claim` 250000, and the static server has no
+backend, so no house/station was placed in the browser.
+
+Report: [`labs/reports/T096-SYN-MMETX_HOUSING_MODELS_FOLD.md`](./reports/T096-SYN-MMETX_HOUSING_MODELS_FOLD.md).

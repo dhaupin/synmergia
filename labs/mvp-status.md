@@ -270,8 +270,10 @@ Open, with no claim attached (rounds 102-111; closures re-checked 2026-12-15):
   103). Still open (USE_ITEM / REACH_LEVEL / ACHIEVE_STEP now read sentences,
   round 114).
 - **The market and housing are thin.** No mail, COD, bid, expiry or category
-  browse; a plot has no door, no furnishings, no upkeep charge and no visitor
-  list (rounds 102 and 103). Still open.
+  browse; a plot has no upkeep charge and no visitor list (rounds 102 and
+  103). Updated T096-SYN-MMETX: a built house draws its authored tier model
+  and a placed functional station draws its furnishing model (both folded
+  per material). The market limits stay open.
 - **CLOSED -- one empty word (round 114).** `UIStyles.EMPTY_TEXT` /
   `PREVIEW_BASE_NAME` own the words; `test_pane_empty_word` 22 checks (8 red if
   one pane is reverted).

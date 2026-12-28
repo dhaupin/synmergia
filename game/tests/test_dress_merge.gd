@@ -23,6 +23,11 @@
 ##      keeps the cull (end + margin)
 ##   K  a visual group root folds its own mesh into its parent's group and
 ##      stays as a root holding its children (mesh cleared)
+##   L  IMPORTED MODELS: merge_imported folds NAMED leaves sharing a material
+##      (a mounted GLB prop's parts are named and nothing reads them after the
+##      mount); L2 the default merge_under still leaves the same named leaves
+##      untouched (the handle law); L3 a skinned or multi-surface named mesh is
+##      not folded; L4 a lone named leaf stays
 ## Run: godot --headless --path . --script res://tests/test_dress_merge.gd
 extends SceneTree
 
@@ -38,6 +43,7 @@ func _init() -> void:
 	_section_i_idempotent()
 	_section_j_culled()
 	_section_k_visual_group_root()
+	_section_l_imported_models()
 	print("[test_dress_merge] " + ("PASSED" if _ok else "FAILED"))
 	quit(0 if _ok else 1)
 
@@ -287,3 +293,69 @@ func _section_k_visual_group_root() -> void:
 		int(rep2["groups"]) == 0 and int(rep2["stripped"]) == 0 and is_instance_valid(group_root)
 		and group_root.get_child_count() == 2,
 		"groups=%d stripped=%d" % [int(rep2["groups"]), int(rep2["stripped"])])
+
+
+## L -- IMPORTED MODELS: a mounted GLB prop's parts carry authored names
+## (`top`, `leg_fl`), and nothing reads those names after the mount, so
+## merge_imported folds them per (parent, material, state). The default
+## procedural door (merge_under) still treats a name as a reference handle.
+func _section_l_imported_models() -> void:
+	# L: three NAMED leaves sharing one material fold under merge_imported.
+	var mat := StandardMaterial3D.new()
+	var root := Node3D.new()
+	get_root().add_child(root)
+	for i in 3:
+		_leaf(root, mat, Vector3(float(i), 0.0, 0.0), true)
+	var rep: Dictionary = DressMerge.merge_imported(root)
+	var merged := root.get_node_or_null("MergedDress0") as MeshInstance3D
+	_check("L merge_imported folds named leaves sharing a material",
+		int(rep["groups"]) == 1 and merged != null and int(merged.get_meta("merged_from", 0)) == 3
+		and _meshes_under(root) == 1,
+		"groups=%d merged_from=%s meshes=%d" % [int(rep["groups"]),
+			str(merged.get_meta("merged_from", 0) if merged != null else -1), _meshes_under(root)])
+	# L2: the SAME named leaves under the default door stay untouched.
+	var mat2 := StandardMaterial3D.new()
+	var root2 := Node3D.new()
+	get_root().add_child(root2)
+	for i in 3:
+		_leaf(root2, mat2, Vector3(float(i), 0.0, 0.0), true)
+	var rep2: Dictionary = DressMerge.merge_under(root2)
+	_check("L2 merge_under still leaves named leaves untouched (the handle law)",
+		int(rep2["groups"]) == 0 and _meshes_under(root2) == 3,
+		"groups=%d meshes=%d" % [int(rep2["groups"]), _meshes_under(root2)])
+	# L3: a skinned named mesh and a multi-surface named mesh never fold.
+	var mat3 := StandardMaterial3D.new()
+	var root3 := Node3D.new()
+	get_root().add_child(root3)
+	for i in 2:
+		_leaf(root3, mat3, Vector3(float(i), 0.0, 0.0), true)
+	var skinned := _leaf(root3, mat3, Vector3(0.0, 3.0, 0.0), true)
+	skinned.skin = Skin.new()
+	var multi := MeshInstance3D.new()
+	multi.name = "AuthoredMultiSurface"
+	var am := ArrayMesh.new()
+	for s in 2:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.add_vertex(Vector3.ZERO)
+		st.add_vertex(Vector3.RIGHT)
+		st.add_vertex(Vector3.UP)
+		st.commit(am)
+		am.surface_set_material(s, mat3)
+	multi.mesh = am
+	root3.add_child(multi)
+	var rep3: Dictionary = DressMerge.merge_imported(root3)
+	_check("L3 a skinned or multi-surface named mesh is not folded by merge_imported",
+		int(rep3["groups"]) == 1 and is_instance_valid(skinned) and skinned.skin != null
+		and is_instance_valid(multi) and multi.mesh != null and _meshes_under(root3) == 3,
+		"groups=%d meshes=%d skinned=%s multi=%s" % [int(rep3["groups"]), _meshes_under(root3),
+			str(is_instance_valid(skinned)), str(is_instance_valid(multi))])
+	# L4: a lone named leaf is below MIN_GROUP and stays.
+	var mat4 := StandardMaterial3D.new()
+	var root4 := Node3D.new()
+	get_root().add_child(root4)
+	var lone := _leaf(root4, mat4, Vector3.ZERO, true)
+	var rep4: Dictionary = DressMerge.merge_imported(root4)
+	_check("L4 a lone named leaf stays under merge_imported",
+		int(rep4["groups"]) == 0 and is_instance_valid(lone) and _meshes_under(root4) == 1,
+		"groups=%d meshes=%d" % [int(rep4["groups"]), _meshes_under(root4)])

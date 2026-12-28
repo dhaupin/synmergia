@@ -51,6 +51,9 @@ The `.tres` record is the only place a GLB path is named. Actors use
 | props | `furn_lantern_post` | `props/furn_lantern_post.glb` |
 | props | `furn_potted_megaseed` | `props/furn_potted_megaseed.glb` |
 | props | `furn_workbench_oak` | `props/furn_workbench_oak.glb` |
+| props | `house_claim` | `props/house_claim.glb` |
+| props | `house_cottage` | `props/house_cottage.glb` |
+| props | `house_hall` | `props/house_hall.glb` |
 
 `ModelData` owns `asset_path`, `scale`, `animation_clips`, provenance, and
 attachment points. `EnemyData`, `NPCData` and `GuardData` keep gameplay fields
@@ -86,7 +89,21 @@ Eleven furnishing props use the same sculta recipe: `furn_anvil_iron`,
 is `game/data/art/src/<id>/<id>.sculta`, each record is `props/<id>.tres`
 (`kind = PROP`, clean sculta lint, pivot at the base centre). The eleven
 furnishing records in `data/furnishings/` now name their GLB in `model_path`
-and their painted icon in `thumbnail_path`.
+and their painted icon in `thumbnail_path`. `HousingService` mounts a placed
+functional station's furnishing model folded per material
+(`DressMerge.merge_imported`) with a collider box sized from the folded mesh
+AABB.
+
+Three house-tier props use the same recipe, one per `HouseData` tier:
+`house_claim` (Claim Tent, 24 parts, 328 triangles), `house_cottage` (Timber
+Cottage, 23 parts, 348 triangles) and `house_hall` (Machine-Hull Hall, 27
+parts, 764 triangles). Each source is
+`game/data/art/src/house_<tier>/house_<tier>.sculta`; each record is
+`props/house_<tier>.tres` (`kind = PROP`, clean sculta lint, pivot at the base
+centre, front on Godot +Z). The three `data/houses/house_<tier>.tres` records
+name their GLB in `model_path`; `HousingService._build_house_node` mounts it
+folded per material with collision-only wall/roof boxes.
+`game/tests/probe_housing_models.gd` holds those laws.
 
 ## Eighteen bespoke NPC bodies, twenty records over them
 

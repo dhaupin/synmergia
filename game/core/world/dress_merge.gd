@@ -13,7 +13,11 @@
 ## The rules that keep it safe, each a gate in `test_dress_merge`:
 ##   - a NAMED node is a reference handle (`RunnerAwning`, `BrazierProng2`,
 ##     `RingStoneCap5` are found by name in tests and by dress code), so only
-##     auto-named leaves (`@MeshInstance3D@N`) are folded;
+##     auto-named leaves (`@MeshInstance3D@N`) are folded; an IMPORTED static
+##     model tree (a mounted GLB prop or house body) is the one exception:
+##     its parts carry authored names (`top`, `leg_fl`) that nothing reads
+##     after the mount, so `merge_imported` folds named leaves too. The two
+##     doors share one fold body; every other rule below is the same for both;
 ##   - a skinned mesh is an animated body part -- not dress;
 ##   - a multi-surface mesh (not a dress primitive) stays alone;
 ##   - a node with children: when it is an auto-named MeshInstance3D whose
@@ -39,7 +43,22 @@ const MIN_GROUP: int = 2
 ## Fold every auto-named static leaf under `root` into one mesh per
 ## (parent, material, visual state). Returns
 ## {"groups", "meshes_before", "meshes_after", "draws_saved", "refused", "stripped"}.
+## Procedural dress door: a NAMED leaf is a reference handle and stays.
 static func merge_under(root: Node, min_group: int = MIN_GROUP) -> Dictionary:
+	return _merge_tree(root, min_group, false)
+
+
+## Fold an IMPORTED static model tree (a mounted GLB prop or house body) into
+## one mesh per (parent, material, visual state). Imported parts carry real
+## names (`top`, `leg_fl`, ...) and nothing reads them after the mount, so
+## named leaves fold here -- the opposite of `merge_under`, where a name is a
+## reference handle. Skinned meshes, multi-surface meshes, collider hosts and
+## visual state keep the same law as `merge_under`.
+static func merge_imported(root: Node, min_group: int = MIN_GROUP) -> Dictionary:
+	return _merge_tree(root, min_group, true)
+
+
+static func _merge_tree(root: Node, min_group: int, include_named: bool) -> Dictionary:
 	var report: Dictionary = {"groups": 0, "meshes_before": 0, "meshes_after": 0, "draws_saved": 0, "refused": 0, "stripped": 0}
 	if root == null:
 		return report
@@ -59,7 +78,7 @@ static func merge_under(root: Node, min_group: int = MIN_GROUP) -> Dictionary:
 			if not _is_visual_group(mi):
 				continue
 			strip = true
-		if not String(mi.name).begins_with("@"):
+		if not include_named and not String(mi.name).begins_with("@"):
 			continue
 		var mat: Material = _material_of(mi)
 		var parent: Node = mi.get_parent()

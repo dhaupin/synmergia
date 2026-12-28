@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ModelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/model_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "house_hall"
+display_name = "Machine-Hull Hall"
+description = "A two-story stone-and-timber hall built against a half-buried alloy hull, with a bell tower, a gold finial, a framed stable bay and herb racks."
+kind = 1
+asset_path = "res://data/models/props/house_hall.glb"
+scale = 1.0
+source_path = "game/data/art/src/house_hall/house_hall.sculta"
+generator = "sculta 0.4.7 (npx -y sculta-3d eval --scene --critique)"
+license = "MIT"

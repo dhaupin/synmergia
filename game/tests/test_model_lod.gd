@@ -95,8 +95,11 @@ func _run() -> void:
 	# first kind = PROP record built with sculta. 73 -> 84 with the eleven
 	# furnishing props (furn_* in props/, built with sculta from
 	# game/data/art/src/furn_*/furn_*.sculta); the 11 furnishing items now name
-	# them in model_path and their painted icon in thumbnail_path.
-	_assert(records.size() == 84, "registry holds the 84 shipped records (got %d)" % records.size())
+	# them in model_path and their painted icon in thumbnail_path. 84 -> 87
+	# with the three authored house-tier props (house_claim, house_cottage,
+	# house_hall in props/, built with sculta; HouseData.model_path names
+	# them).
+	_assert(records.size() == 87, "registry holds the 87 shipped records (got %d)" % records.size())
 	var bad := 0
 	for m in records:
 		var errs: PackedStringArray = m.validate()

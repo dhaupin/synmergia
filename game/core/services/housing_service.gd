@@ -32,6 +32,7 @@ extends Node
 ## second ledger.
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
 const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
+const DressMerge = preload("res://core/world/dress_merge.gd")
 
 ## The one store key: the whole deed book is one record, so a purchase and its
 ## owner can never be written on either side of a crash.
@@ -468,13 +469,17 @@ func remove_station(player, plot_id: String, function: String) -> Dictionary:
 	GameLog.info("HousingService: %s removed station %s from plot %s" % [pid, function, plot_id])
 	return {"ok": true}
 
-## The placed station's world node: a simple pedestal; visuals upgrade
-## later, the INTERACTION is what's load-bearing (the node is what
-## interaction resolution targets). Joins the "placed_stations" group
-## so the E-key chain resolves it; named deterministically so
-## remove_station can find it after a save/reload. Each extra station
-## offsets 1.5 m on X from the plot center so two stations in one hall
-## never coincide (the nearest-node law would tie) and never overlap.
+## The placed station's world node. Joins the "placed_stations" group so the
+## E-key chain resolves it; named deterministically so remove_station can find
+## it after a save/reload. Each extra station offsets 1.5 m on X from the plot
+## center so two stations in one hall never coincide (the nearest-node law
+## would tie) and never overlap.
+##
+## VISUAL: when the furnishing's shipped ModelData prop resolves (the sculta
+## GLB in data/models/props/), the station mounts it folded per material
+## (DressMerge.merge_imported) and sizes its collision box from the folded
+## mesh AABB, so the station is solid where it visually stands. No model
+## resolves -> the old 1x1x1 placeholder box stays (same colour rule).
 func _build_station_node(furnishing_id: String, function: String, slot_index: int = 0) -> StaticBody3D:
 	var node := StaticBody3D.new()
 	node.name = "station_%s_%d" % [function, Time.get_ticks_msec()]
@@ -482,11 +487,10 @@ func _build_station_node(furnishing_id: String, function: String, slot_index: in
 	node.set_meta("provides_function", function)
 	node.add_to_group("placed_stations")
 	node.position = Vector3(float(slot_index) * 1.5, 0, 0)
-	var shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(1.0, 1.0, 1.0)
-	shape.shape = box
-	node.add_child(shape)
+	var model_root := _mount_model(node, furnishing_id)
+	if model_root != null:
+		return _attach_station_collider(node, _mesh_aabb_under(node))
+	_attach_station_collider(node, AABB(Vector3(-0.5, -0.5, -0.5), Vector3.ONE))
 	var mesh := MeshInstance3D.new()
 	var box_mesh := BoxMesh.new()
 	box_mesh.size = Vector3(1.0, 1.0, 1.0)
@@ -497,6 +501,95 @@ func _build_station_node(furnishing_id: String, function: String, slot_index: in
 	mesh.mesh = box_mesh
 	node.add_child(mesh)
 	return node
+
+
+## The station's one BoxShape3D, sized from the model's own AABB (never
+## thinner than 0.2 m a side; the placeholder passes its 1 m cube).
+func _attach_station_collider(node: StaticBody3D, aabb: AABB) -> StaticBody3D:
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(maxf(aabb.size.x, 0.2), maxf(aabb.size.y, 0.2), maxf(aabb.size.z, 0.2))
+	shape.shape = box
+	shape.position = aabb.get_center()
+	node.add_child(shape)
+	return node
+
+
+## Mount a shipped ModelData GLB under `host`, folded per material into a
+## child Node3D named "ModelRoot". Null when the DataService, the record, or
+## the GLB scene does not resolve (the caller keeps its placeholder visual).
+func _mount_model(host: Node3D, model_id: String) -> Node3D:
+	var ds = _svc("DataService")
+	if ds == null or not ds.has_method("get_model"):
+		return null
+	var model = ds.get_model(model_id)
+	if model == null:
+		return null
+	var asset_raw = model.get("asset_path")
+	var asset := str(asset_raw if asset_raw != null else "")
+	if asset.is_empty() or not ResourceLoader.exists(asset):
+		return null
+	var packed = load(asset)
+	if not (packed is PackedScene) or not (packed as PackedScene).can_instantiate():
+		return null
+	var scale_raw = model.get("scale")
+	var model_scale: float = float(scale_raw) if scale_raw != null else 1.0
+	return _mount_scene(host, packed as PackedScene, model_scale)
+
+
+## Mount an authored GLB scene named by a record's own path field (HouseData
+## model_path). Same fold and ModelRoot shape as `_mount_model`.
+func _mount_model_from_path(host: Node3D, model_path: String) -> Node3D:
+	var path := model_path.strip_edges()
+	if path.is_empty() or not ResourceLoader.exists(path):
+		return null
+	var packed = load(path)
+	if not (packed is PackedScene) or not (packed as PackedScene).can_instantiate():
+		return null
+	return _mount_scene(host, packed as PackedScene, 1.0)
+
+
+## Instantiate `packed` inside a "ModelRoot" child of `host` and fold its
+## imported parts into one mesh per material. Returns the ModelRoot.
+func _mount_scene(host: Node3D, packed: PackedScene, model_scale: float) -> Node3D:
+	var inst := packed.instantiate()
+	if not (inst is Node3D):
+		if inst != null:
+			inst.free()
+		return null
+	var root_node := Node3D.new()
+	root_node.name = "ModelRoot"
+	root_node.add_child(inst)
+	if model_scale > 0.0 and not is_equal_approx(model_scale, 1.0):
+		root_node.scale = Vector3(model_scale, model_scale, model_scale)
+	host.add_child(root_node)
+	DressMerge.merge_imported(root_node)
+	return root_node
+
+
+## Union AABB of every MeshInstance3D under `host`, in host-local space (a
+## merged fold node has identity transform and its mesh AABB is already in
+## that space). Empty AABB when no mesh exists.
+static func _mesh_aabb_under(host: Node3D) -> AABB:
+	var have := false
+	var out := AABB()
+	var stack: Array = [[host, Transform3D.IDENTITY]]
+	while not stack.is_empty():
+		var item: Array = stack.pop_back()
+		var n: Node = item[0]
+		var xf: Transform3D = item[1]
+		for c in n.get_children():
+			var cxf: Transform3D = xf
+			if c is Node3D:
+				cxf = xf * (c as Node3D).transform
+			if c is MeshInstance3D:
+				var mi := c as MeshInstance3D
+				if mi.mesh != null and mi.mesh.get_surface_count() > 0:
+					var a: AABB = cxf * mi.mesh.get_aabb()
+					out = a if not have else out.merge(a)
+					have = true
+			stack.append([c, cxf])
+	return out if have else AABB()
 
 
 ## The E-key resolve: the nearest placed station within interaction
@@ -961,6 +1054,11 @@ func _resolve_house_data(house_id: String):
 ## parameterized by the tier's footprint / wall_height / door_width /
 ## roof_pitch; the cottage tier reproduces the original hand-tuned
 ## 6x6x3 numbers exactly.
+##
+## VISUAL: when the tier names an authored model in HouseData.model_path (the
+## seam house_data.gd declares), the model mounts folded as a "ModelRoot"
+## child and the collision boxes below stay collision-only. No model resolves
+## -> the procedural box house draws exactly as before.
 func _build_house_node(house_id: String, center: Vector3, data: HouseData) -> StaticBody3D:
 	var house := StaticBody3D.new()
 	house.name = "house_%s" % house_id
@@ -974,6 +1072,7 @@ func _build_house_node(house_id: String, center: Vector3, data: HouseData) -> St
 	var wall_col: Color = data.wall_color
 	var roof_col: Color = data.roof_color
 
+	var authored: bool = _mount_model_from_path(house, str(data.model_path)) != null
 	var wood := StandardMaterial3D.new()
 	wood.albedo_color = wall_col
 
@@ -984,7 +1083,11 @@ func _build_house_node(house_id: String, center: Vector3, data: HouseData) -> St
 	var front_piece_w := (w - door_w) / 2.0
 	var door_top := floor_t + 2.0
 	var lintel_top := floor_t + wall_h - t
-	var lintel_h := lintel_top - door_top
+	# A tier whose wall is no taller than its door (the claim: floor 0.15 +
+	# wall 2.0 = 2.15 m top against a 2.15 m door top) has NO lintel to build.
+	# Clamp to 0 so the BoxShape3D never gets a negative height (an engine
+	# error that left an engine-default box hanging in the doorway).
+	var lintel_h: float = maxf(lintel_top - door_top, 0.0)
 
 	var parts: Array = [
 		# [size, center-y from ground, material]
@@ -994,7 +1097,6 @@ func _build_house_node(house_id: String, center: Vector3, data: HouseData) -> St
 		[Vector3(t, wall_h, d), wall_mid_y, wood],               # right wall (+X)
 		[Vector3(front_piece_w, wall_h, t), wall_mid_y, wood],   # front left of door
 		[Vector3(front_piece_w, wall_h, t), wall_mid_y, wood],   # front right of door
-		[Vector3(door_w, lintel_h, t), door_top + lintel_h / 2.0, wood],  # door lintel
 	]
 	var offsets: Array = [
 		Vector3(0, 0, 0),
@@ -1003,8 +1105,13 @@ func _build_house_node(house_id: String, center: Vector3, data: HouseData) -> St
 		Vector3(half_w - t / 2.0, 0, 0),
 		Vector3(-(door_w / 2.0 + front_piece_w / 2.0), 0, half_d - t / 2.0),
 		Vector3(door_w / 2.0 + front_piece_w / 2.0, 0, half_d - t / 2.0),
-		Vector3(0, 0, half_d - t / 2.0),
 	]
+	# The door lintel exists only when the wall stands taller than the door;
+	# a full-height doorway (the claim tent) gets no piece instead of a
+	# zero-height collision box.
+	if lintel_h > 0.001:
+		parts.append([Vector3(door_w, lintel_h, t), door_top + lintel_h / 2.0, wood])
+		offsets.append(Vector3(0, 0, half_d - t / 2.0))
 	for i in parts.size():
 		var size: Vector3 = parts[i][0]
 		var piece := StaticBody3D.new()
@@ -1014,12 +1121,13 @@ func _build_house_node(house_id: String, center: Vector3, data: HouseData) -> St
 		box.size = size
 		shape.shape = box
 		piece.add_child(shape)
-		var mesh := MeshInstance3D.new()
-		var box_mesh := BoxMesh.new()
-		box_mesh.size = size
-		box_mesh.material = parts[i][2]
-		mesh.mesh = box_mesh
-		piece.add_child(mesh)
+		if not authored:
+			var mesh := MeshInstance3D.new()
+			var box_mesh := BoxMesh.new()
+			box_mesh.size = size
+			box_mesh.material = parts[i][2]
+			mesh.mesh = box_mesh
+			piece.add_child(mesh)
 		house.add_child(piece)
 		# Position: x/z from the layout, y = the piece's own center height.
 		piece.position = Vector3(offsets[i].x, float(parts[i][1]), offsets[i].z)
@@ -1038,12 +1146,13 @@ func _build_house_node(house_id: String, center: Vector3, data: HouseData) -> St
 		rbox.size = Vector3(slab_w, 0.15, slab_d)
 		rshape.shape = rbox
 		slab.add_child(rshape)
-		var rmesh := MeshInstance3D.new()
-		var rmesh_box := BoxMesh.new()
-		rmesh_box.size = Vector3(slab_w, 0.15, slab_d)
-		rmesh_box.material = roof_mat
-		rmesh.mesh = rmesh_box
-		slab.add_child(rmesh)
+		if not authored:
+			var rmesh := MeshInstance3D.new()
+			var rmesh_box := BoxMesh.new()
+			rmesh_box.size = Vector3(slab_w, 0.15, slab_d)
+			rmesh_box.material = roof_mat
+			rmesh.mesh = rmesh_box
+			slab.add_child(rmesh)
 		slab.rotation = Vector3(0, 0, side * pitch)
 		slab.position = Vector3(side * half_w * 0.51667, floor_t + wall_h + 0.65, 0)
 		house.add_child(slab)

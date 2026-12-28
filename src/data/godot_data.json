@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-24T08:49:14.524Z",
+  "lastSyncedAt": "2026-12-27T23:25:38.832Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -28,7 +28,7 @@
     "items": 29,
     "landmarks": 14,
     "loot_tables": 23,
-    "models": 84,
+    "models": 87,
     "mounts": 11,
     "movement_profiles": 14,
     "mysteries": 5,
@@ -13206,7 +13206,7 @@
       "door_width": 1.2,
       "roof_pitch": 0.65,
       "icon_path": "res://icons/houses/house_claim.png",
-      "model_path": "",
+      "model_path": "res://data/models/props/house_claim.glb",
       "wall_color": {
         "r": 0.62,
         "g": 0.55,
@@ -13244,7 +13244,7 @@
       "door_width": 1.4,
       "roof_pitch": 0.5,
       "icon_path": "res://icons/houses/house_cottage.png",
-      "model_path": "",
+      "model_path": "res://data/models/props/house_cottage.glb",
       "wall_color": {
         "r": 0.55,
         "g": 0.38,
@@ -13283,7 +13283,7 @@
       "door_width": 1.6,
       "roof_pitch": 0.45,
       "icon_path": "res://icons/houses/house_hall.png",
-      "model_path": "",
+      "model_path": "res://data/models/props/house_hall.glb",
       "wall_color": {
         "r": 0.48,
         "g": 0.34,
@@ -15445,6 +15445,8 @@
       "source_path": "game/tools/gen_marker_models.gd",
       "generator": "game/tools/gen_marker_models.gd",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/markers/marker_ancient_door_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(35)",
       "_sourceFile": "game/data/models/markers/marker_ancient_door.tres",
       "_scriptClass": "ModelData"
     },
@@ -15461,6 +15463,8 @@
       "source_path": "game/tools/gen_marker_models.gd",
       "generator": "game/tools/gen_marker_models.gd",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/markers/marker_concord_stone_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(25)",
       "_sourceFile": "game/data/models/markers/marker_concord_stone.tres",
       "_scriptClass": "ModelData"
     },
@@ -15477,6 +15481,8 @@
       "source_path": "game/tools/gen_marker_models.gd",
       "generator": "game/tools/gen_marker_models.gd",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/markers/marker_moon_gate_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(55)",
       "_sourceFile": "game/data/models/markers/marker_moon_gate.tres",
       "_scriptClass": "ModelData"
     },
@@ -16122,6 +16128,54 @@
       "generator": "sculta 0.4.7 (npx -y sculta-3d eval --scene --critique)",
       "license": "MIT",
       "_sourceFile": "game/data/models/props/furn_workbench_oak.tres",
+      "_scriptClass": "ModelData"
+    },
+    "house_claim": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "house_claim",
+      "display_name": "Claim Tent",
+      "description": "A timber-frame salvage-canvas tent roped to a fresh plot, with a bedroll, a lantern and a teal wake-clasp on the doorpost.",
+      "kind": 1,
+      "asset_path": "res://data/models/props/house_claim.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/house_claim/house_claim.sculta",
+      "generator": "sculta 0.4.7 (npx -y sculta-3d eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/props/house_claim.tres",
+      "_scriptClass": "ModelData"
+    },
+    "house_cottage": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "house_cottage",
+      "display_name": "Timber Cottage",
+      "description": "A one-room timber cottage with a moss sedum roof, a stone chimney, a shuttered amber window and a door-side teal Aether-Conduit post.",
+      "kind": 1,
+      "asset_path": "res://data/models/props/house_cottage.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/house_cottage/house_cottage.sculta",
+      "generator": "sculta 0.4.7 (npx -y sculta-3d eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/props/house_cottage.tres",
+      "_scriptClass": "ModelData"
+    },
+    "house_hall": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "house_hall",
+      "display_name": "Machine-Hull Hall",
+      "description": "A two-story stone-and-timber hall built against a half-buried alloy hull, with a bell tower, a gold finial, a framed stable bay and herb racks.",
+      "kind": 1,
+      "asset_path": "res://data/models/props/house_hall.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/house_hall/house_hall.sculta",
+      "generator": "sculta 0.4.7 (npx -y sculta-3d eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/props/house_hall.tres",
       "_scriptClass": "ModelData"
     },
     "waystone": {
