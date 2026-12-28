@@ -36,6 +36,11 @@ const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
 ## The one store key: the whole deed book is one record, so a purchase and its
 ## owner can never be written on either side of a crash.
 const OWNED_KEY: String = "housing:owned"
+## plot_id -> [{visitor_id, visitor_name, at}], newest last. Persisted under
+## its own key so the deed book keeps its shape.
+const VISITORS_KEY: String = "housing:visitors"
+## A plot keeps the newest MAX_VISITORS_PER_PLOT distinct visitors.
+const MAX_VISITORS_PER_PLOT: int = 20
 
 ## The canon planet radius the seat math needs (the world record's radius; the
 ## boot world IS Synmergia at 20 km -- AGENTS.md).
@@ -63,6 +68,9 @@ signal plot_purchased(player_id: String, plot_id: String, price: int)
 signal object_placed(player_id: String, plot_id: String, object_type: String, object_id: String)
 signal object_removed(player_id: String, plot_id: String, object_type: String, object_id: String)
 signal house_built(player_id: String, plot_id: String, house_id: String)
+## Round 108: an upkeep period was paid on a deed, and a non-owner visited a plot.
+signal upkeep_paid(player_id: String, plot_id: String, amount: int)
+signal plot_visited(plot_id: String, visitor_id: String)
 
 const DATA_ID := "housing_balance"
 var _balance_cache: HousingBalanceData = null
@@ -105,6 +113,10 @@ var _owned: Dictionary = {}
 ## The catalog was read (or refused) once; a second read cannot change it.
 var _catalog_read: bool = false
 var _catalog_problems: Array = []
+## plot_id -> [{visitor_id, visitor_name, at}] (the persisted visitor list).
+var _visitors: Dictionary = {}
+## Test seam: a non-negative value pins `_now()` (Unix seconds).
+var _test_now: int = -1
 
 ## The function -> RecipeData.Station map (the placed-station arm of
 ## the station law; NPCData.get_crafting_station is the NPC arm).
@@ -116,6 +128,7 @@ const STATION_FUNCTIONS: Dictionary = {
 
 func _ready() -> void:
 	_load_owned()
+	_load_visitors()
 	_ensure_catalog()
 	GameLog.info("HousingService ready (%d plots, %d owned)" % [_plots.size(), _owned.size()])
 
@@ -136,9 +149,30 @@ func set_service_override(service_name: String, node) -> void:
 func clear_test_state() -> void:
 	_plots.clear()
 	_owned.clear()
+	_visitors.clear()
 	_test_overrides.clear()
 	_catalog_read = false
 	_catalog_problems = []
+	_test_now = -1
+
+
+## The housing clock in Unix seconds; `set_test_now` pins it for a receipt.
+func _now() -> int:
+	if _test_now >= 0:
+		return _test_now
+	return int(Time.get_unix_time_from_system())
+
+
+## Test seam: pin the housing clock to `unix_now` seconds.
+func set_test_now(unix_now: int) -> void:
+	_test_now = unix_now
+
+
+## Test seam: move the pinned clock forward `seconds`.
+func advance_test_clock(seconds: int) -> void:
+	if _test_now < 0:
+		_test_now = int(Time.get_unix_time_from_system())
+	_test_now += seconds
 
 ## ------------------------------------------------------------------
 ## PLOTS
@@ -263,7 +297,7 @@ func purchase_plot(player, plot_id: String) -> Dictionary:
 		plot["access"].owner_id = pid
 	# The DEED is written and persisted here, so a purchase made through any
 	# door (chat verb, panel, a scene's own call) survives a restart.
-	_write_deed(plot_id, pid, price, str(plot.get("zone_id", "")))
+	_write_deed(plot_id, pid, price, str(plot.get("zone_id", "")), int(plot.get("upkeep_gold", 0)))
 	_save_owned()
 	plot_purchased.emit(pid, plot_id, price)
 	GameLog.info("HousingService: %s purchased plot %s for %d gold" % [pid, plot_id, price])
@@ -692,7 +726,7 @@ func buy_plot(player, plot_id: String) -> Dictionary:
 	if not _spend_gold(player, price):
 		return _refusal("insufficient_gold", plot_id)
 	plot["owner_id"] = pid
-	_write_deed(plot_id, pid, price, str(plot.get("zone_id", "")))
+	_write_deed(plot_id, pid, price, str(plot.get("zone_id", "")), int(plot.get("upkeep_gold", 0)))
 	_save_owned()
 	plot_purchased.emit(pid, plot_id, price)
 	var plot_name := str(plot.get("display_name", plot_id))
@@ -735,14 +769,182 @@ func catalog_problems() -> Array:
 	return _catalog_problems.duplicate()
 
 
-func _write_deed(plot_id: String, owner_id: String, price: int, zone_id: String) -> void:
+func _write_deed(plot_id: String, owner_id: String, price: int, zone_id: String, upkeep_gold: int = 0) -> void:
+	var period: int = _upkeep_period_sec() if upkeep_gold > 0 else 0
+	var bought_at: int = _now()
 	_owned[plot_id] = {
 		"plot_id": plot_id,
 		"owner_id": owner_id,
 		"price": price,
 		"zone_id": zone_id,
-		"bought_at": int(Time.get_unix_time_from_system()),
+		"bought_at": bought_at,
+		# Round 108: the upkeep window the purchase paid for. 0 = no upkeep.
+		"upkeep_paid_until": (bought_at + period) if period > 0 else 0,
 	}
+
+
+## ------------------------------------------------------------------
+## UPKEEP (round 108): one gold period per deed, read on the housing clock
+## ------------------------------------------------------------------
+
+## How many seconds ONE upkeep payment covers (0 when the balance is missing).
+func _upkeep_period_sec() -> int:
+	var balance := _balance_data()
+	if balance == null:
+		return 0
+	return int(balance.upkeep_period_hours) * 3600
+
+
+## The Unix time the deed's upkeep is paid through (0 = no upkeep on this plot).
+func upkeep_paid_until(plot_id: String) -> int:
+	var deed: Dictionary = _owned.get(plot_id, {})
+	if deed.is_empty():
+		return 0
+	var until := int(deed.get("upkeep_paid_until", 0))
+	if until > 0:
+		return until
+	# A deed written before upkeep existed: its window starts at the purchase.
+	var period := _upkeep_period_sec()
+	return int(deed.get("bought_at", 0)) + period
+
+
+## True when the plot carries a gold upkeep AND its paid window has passed.
+func upkeep_due(plot_id: String) -> bool:
+	_ensure_catalog()
+	var plot: Dictionary = _plots.get(plot_id, {})
+	if plot.is_empty() or str(_owned.get(plot_id, {}).get("owner_id", "")) == "":
+		return false
+	if int(plot.get("upkeep_gold", 0)) <= 0:
+		return false
+	if _upkeep_period_sec() <= 0:
+		return false
+	return _now() >= upkeep_paid_until(plot_id)
+
+
+## Gold owed right now on a plot (0 when no upkeep is due); one period, no stacking.
+func upkeep_owed(plot_id: String) -> int:
+	if not upkeep_due(plot_id):
+		return 0
+	return int(_plots.get(plot_id, {}).get("upkeep_gold", 0))
+
+
+## Pay one upkeep period on your own plot. Returns {ok, reason, message, amount}.
+## Refusals name their cause: invalid_player, unknown_plot, not_owner, no_upkeep,
+## no_balance, not_due, insufficient_gold.
+func pay_upkeep(player, plot_id: String) -> Dictionary:
+	if player == null or not ("entity_id" in player):
+		return {"ok": false, "reason": "invalid_player",
+			"message": "Only a body standing in the world can pay upkeep."}
+	_ensure_catalog()
+	var pid := str(player.entity_id)
+	var plot: Dictionary = _plots.get(plot_id, {})
+	if plot.is_empty():
+		return {"ok": false, "reason": "unknown_plot", "message": "No plot is known under that name."}
+	if str(plot.get("owner_id", "")) != pid:
+		return {"ok": false, "reason": "not_owner", "message": "Only the deed holder can pay this upkeep."}
+	var amount := int(plot.get("upkeep_gold", 0))
+	if amount <= 0:
+		return {"ok": false, "reason": "no_upkeep", "message": "This plot carries no upkeep."}
+	var period := _upkeep_period_sec()
+	if period <= 0:
+		return {"ok": false, "reason": "no_balance",
+			"message": "The upkeep clock is not set, so upkeep cannot be paid."}
+	if not upkeep_due(plot_id):
+		return {"ok": false, "reason": "not_due", "message": "Upkeep is already paid on this plot."}
+	if not _spend_gold(player, amount):
+		return {"ok": false, "reason": "insufficient_gold",
+			"message": "You need %d gold to pay the upkeep." % amount}
+	var deed: Dictionary = _owned.get(plot_id, {})
+	var base_at: int = maxi(_now(), upkeep_paid_until(plot_id))
+	deed["upkeep_paid_until"] = base_at + period
+	_owned[plot_id] = deed
+	_save_owned()
+	upkeep_paid.emit(pid, plot_id, amount)
+	GameLog.info("HousingService: %s paid %d gold upkeep on %s" % [pid, amount, plot_id])
+	return {"ok": true, "reason": "", "amount": amount,
+		"message": "Paid %d gold upkeep on %s; covered for %d h." % [
+			amount, str(plot.get("display_name", plot_id)), int(period / 3600)]}
+
+
+## ------------------------------------------------------------------
+## VISITORS (round 108): a non-owner standing on an owned plot is noted
+## ------------------------------------------------------------------
+
+## Record a non-owner's visit to an owned plot (deduped per visitor, newest
+## last, capped at MAX_VISITORS_PER_PLOT). Returns true when recorded.
+func note_visitor(plot_id: String, visitor_id: String, visitor_name: String = "") -> bool:
+	_ensure_catalog()
+	var plot: Dictionary = _plots.get(plot_id, {})
+	if plot.is_empty():
+		return false
+	var owner := str(plot.get("owner_id", ""))
+	if owner == "" or visitor_id == "" or visitor_id == owner:
+		return false
+	var list: Array = _visitors.get(plot_id, [])
+	var kept: Array = []
+	for entry in list:
+		if str(entry.get("visitor_id", "")) != visitor_id:
+			kept.append(entry)
+	var shown := visitor_name.strip_edges()
+	if shown == "":
+		shown = visitor_id
+	kept.append({"visitor_id": visitor_id, "visitor_name": shown, "at": _now()})
+	while kept.size() > MAX_VISITORS_PER_PLOT:
+		kept.pop_front()
+	_visitors[plot_id] = kept
+	_save_visitors()
+	plot_visited.emit(plot_id, visitor_id)
+	return true
+
+
+## The public visit door: a body standing on an owned plot makes itself known.
+## Returns {ok, reason, message}.
+func visit_plot(visitor, plot_id: String) -> Dictionary:
+	if visitor == null or not ("entity_id" in visitor):
+		return {"ok": false, "reason": "invalid_player",
+			"message": "Only a body in the world can visit a plot."}
+	_ensure_catalog()
+	var plot: Dictionary = _plots.get(plot_id, {})
+	if plot.is_empty():
+		return {"ok": false, "reason": "unknown_plot", "message": "No plot is known under that name."}
+	var owner := str(plot.get("owner_id", ""))
+	if owner == "":
+		return {"ok": false, "reason": "unowned", "message": "Nobody owns this plot yet."}
+	var vid := str(visitor.entity_id)
+	if owner == vid:
+		return {"ok": false, "reason": "own_plot", "message": "This is your own plot."}
+	var vname := str(visitor.display_name) if "display_name" in visitor else ""
+	note_visitor(plot_id, vid, vname)
+	return {"ok": true, "reason": "",
+		"message": "Your visit to %s is noted." % str(plot.get("display_name", plot_id))}
+
+
+## Visitors of a plot, newest first (copies).
+func visitors_for(plot_id: String) -> Array:
+	var list: Array = (_visitors.get(plot_id, []) as Array).duplicate(true)
+	list.reverse()
+	return list
+
+
+func visitor_count(plot_id: String) -> int:
+	return (_visitors.get(plot_id, []) as Array).size()
+
+
+func _save_visitors() -> void:
+	var store := DictStore.new()
+	store.set_kv(VISITORS_KEY, _visitors)
+
+
+func _load_visitors() -> void:
+	_visitors.clear()
+	var store := DictStore.new()
+	var raw: Variant = store.get_kv(VISITORS_KEY)
+	if not (raw is Dictionary):
+		return
+	for plot_id in (raw as Dictionary):
+		var rows: Variant = (raw as Dictionary)[plot_id]
+		if rows is Array:
+			_visitors[str(plot_id)] = (rows as Array).duplicate(true)
 
 
 ## The deed book, through the store every other service rides.
@@ -801,16 +1003,27 @@ func handle_housing_command(sender_id: String, command: String, args: Array) -> 
 			return _cmd_place_station(sender_id, player, pos, args)
 		"removestation":
 			return _cmd_remove_station(sender_id, player, pos)
+		"payupkeep":
+			return _cmd_pay_upkeep(sender_id, player, pos)
 		"plotinfo":
 			var plot := get_nearest_plot(pos, "")
 			if plot.is_empty():
 				_notify(sender_id, "No plot nearby.")
 				return true
 			var owner := str(plot["owner_id"])
+			var plot_id_s := str(plot["id"])
+			# A non-owner standing on an owned plot is a visitor (round 108).
+			if owner != "" and owner != sender_id:
+				var vname := str(player.display_name) if "display_name" in player else ""
+				note_visitor(plot_id_s, sender_id, vname)
 			var desc := "Plot %s: %s, price %d" % [
-				str(plot["id"]),
+				plot_id_s,
 				"owned by %s" % owner if owner != "" else "for sale",
 				int(plot["price"])]
+			if owner != "" and upkeep_due(plot_id_s):
+				desc += " | upkeep due: %d gold (/payupkeep)" % upkeep_owed(plot_id_s)
+			if owner != "" and visitor_count(plot_id_s) > 0:
+				desc += " | visitors: %d" % visitor_count(plot_id_s)
 			var stations: Dictionary = plot.get("stations", {})
 			if not stations.is_empty():
 				desc += " | stations: " + ", ".join(stations.keys())
@@ -818,6 +1031,17 @@ func handle_housing_command(sender_id: String, command: String, args: Array) -> 
 			return true
 		_:
 			return false
+
+## /payupkeep: pay one upkeep period on the plot you stand on. The housing
+## panel's owned line points at this command while an upkeep is due.
+func _cmd_pay_upkeep(sender_id: String, player, pos: Vector3) -> bool:
+	var plot := get_nearest_plot(pos, "owned")
+	if plot.is_empty() or str(plot["owner_id"]) != sender_id:
+		_notify(sender_id, "You must stand on your own plot to pay upkeep.")
+		return true
+	var result := pay_upkeep(player, str(plot["id"]))
+	_notify(sender_id, str(result.get("message", "")))
+	return true
 
 ## /placestation <furnishing_id>: place a FUNCTIONAL furnishing (anvil,
 ## forge, workbench, cauldron) on YOUR plot. The item is consumed from
@@ -932,6 +1156,9 @@ func build_house(player, plot_id: String, house_id: String = "") -> Dictionary:
 		return {"ok": false, "reason": "not_owner"}
 	if str(plot.get("house_id", "")) != "":
 		return {"ok": false, "reason": "already_built"}
+	# Round 108: an overdue upkeep blocks a new build until the deed is paid up.
+	if upkeep_due(plot_id):
+		return {"ok": false, "reason": "upkeep_due"}
 	var tier := house_id.strip_edges()
 	if tier.is_empty():
 		tier = get_default_house_id()
@@ -1070,6 +1297,8 @@ func _cmd_build_house(sender_id: String, player, pos: Vector3, args: Array = [])
 		var why := str(result["reason"])
 		if why == "already_built":
 			_notify(sender_id, "You already have a house here.")
+		elif why == "upkeep_due":
+			_notify(sender_id, "Upkeep is due here. Pay it with /payupkeep first.")
 		elif why == "insufficient_gold":
 			var hd2 = _resolve_house_data(tier)
 			var cost: int = int(hd2.cost) if hd2 != null else 0

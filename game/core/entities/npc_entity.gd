@@ -561,6 +561,16 @@ func on_interact(player: Node) -> void:
 	if npc_data == null:
 		push_warning("NPCEntity: No NPC data on entity %s" % entity_id)
 		return
+	# DELIVER hand-over door (round 108): a press on an NPC standing in for a
+	# pending DELIVER objective hands the parcel over first (ErrandService
+	# takes it out of the bag and emits delivery_made -> QuestService credits
+	# DELIVER). Only when something was actually handed over is the press
+	# spent; otherwise it falls through to the NPC's ordinary single door.
+	var es: Node = get_node_or_null("/root/ErrandService") if is_inside_tree() else null
+	if es != null and es.has_method("try_deliver") and "entity_id" in player:
+		var hand: Dictionary = es.try_deliver(str(player.entity_id), entity_id)
+		if bool(hand.get("ok", false)):
+			return
 	var inc := primary_include()
 	if inc.is_empty():
 		push_warning("NPCEntity: %s has no offering to open" % entity_id)
