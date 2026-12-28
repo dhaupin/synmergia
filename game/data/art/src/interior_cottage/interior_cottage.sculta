@@ -1,0 +1,236 @@
+# interior_cottage.sculta -- the cottage shell, viewed from inside.
+#
+# Built for the Synmergia model registry (T106 art lane):
+#   res://data/models/props/interior_cottage.glb   runtime asset (exported, Y-up)
+#   res://data/models/props/interior_cottage.tres  ModelData record (kind = PROP)
+#
+# Matches game/data/houses/house_cottage.tres through HousingService._build_interior_node:
+# room inner half extents 2.80 x 2.80 m, wall_height 3.00 m, door gap width 1.40 m,
+# door height 2.00 m. Sculta is Z-up; the GLB export maps sculta (x, y, z) ->
+# Godot (x, z, -y), so the FRONT wall and the doorway sit at sculta y = -2.80
+# (Godot +Z). The floor top is z = 0, the ceiling underside z = 3.00.
+#
+# The collision law stays in code (BoxShape3D pieces at the same inner faces);
+# this shell is visual only: 51 parts, 9 materials (folded to 9 meshes).
+# Planks, wainscot bands, baseboard, chair rail, corner posts, door frame and
+# ceiling beams all sit flush or proud at most 0.12 m inside the wall faces;
+# the doorway volume stays clear for the exit HouseDoor.
+#
+# Eval:
+#   npx -y sculta-3d eval --scene --critique --json \
+#     -o interior_cottage.glb --render interior_cottage.png --size 512 interior_cottage.sculta
+
+# --- floor: subfloor slab + plank boards, top surface at z = 0 -----------------
+floor_sub = box(6.0000, 6.0000, 0.1800)
+	| mat("room_floor_sub", color=(0.18, 0.12, 0.08), roughness=0.94)
+	| move(0.0000, 0.0000, -0.1100)
+
+floor_plank_1 = box(0.5472, 5.58, 0.02)
+	| mat("room_plank_a", color=(0.52, 0.36, 0.20), roughness=0.84)
+	| move(-2.5164, 0, -0.01)
+
+floor_plank_2 = box(0.5472, 5.58, 0.02)
+	| mat("room_plank_b", color=(0.46, 0.31, 0.17), roughness=0.84)
+	| move(-1.9572, 0, -0.01)
+
+floor_plank_3 = box(0.5472, 5.58, 0.02)
+	| mat("room_plank_c", color=(0.58, 0.41, 0.24), roughness=0.84)
+	| move(-1.398, 0, -0.01)
+
+floor_plank_4 = box(0.5472, 5.58, 0.02)
+	| mat("room_plank_a", color=(0.52, 0.36, 0.20), roughness=0.84)
+	| move(-0.8388, 0, -0.01)
+
+floor_plank_5 = box(0.5472, 5.58, 0.02)
+	| mat("room_plank_b", color=(0.46, 0.31, 0.17), roughness=0.84)
+	| move(-0.2796, 0, -0.01)
+
+floor_plank_6 = box(0.5472, 5.58, 0.02)
+	| mat("room_plank_c", color=(0.58, 0.41, 0.24), roughness=0.84)
+	| move(0.2796, 0, -0.01)
+
+floor_plank_7 = box(0.5472, 5.58, 0.02)
+	| mat("room_plank_a", color=(0.52, 0.36, 0.20), roughness=0.84)
+	| move(0.8388, 0, -0.01)
+
+floor_plank_8 = box(0.5472, 5.58, 0.02)
+	| mat("room_plank_b", color=(0.46, 0.31, 0.17), roughness=0.84)
+	| move(1.398, 0, -0.01)
+
+floor_plank_9 = box(0.5472, 5.58, 0.02)
+	| mat("room_plank_c", color=(0.58, 0.41, 0.24), roughness=0.84)
+	| move(1.9572, 0, -0.01)
+
+floor_plank_10 = box(0.5472, 5.58, 0.02)
+	| mat("room_plank_a", color=(0.52, 0.36, 0.20), roughness=0.84)
+	| move(2.5164, 0, -0.01)
+
+# --- walls: wainscot (two-tone) + recessed plaster, baseboard, chair rail ----
+# back wall (-Z in Godot): inner face at y = +2.8
+wall_back_wainscot_low = box(5.6, 0.06, 0.475)
+	| mat("room_wainscot_a", color=(0.40, 0.27, 0.15), roughness=0.86)
+	| move(0, 2.83, 0.2375)
+
+wall_back_wainscot_high = box(5.6, 0.06, 0.475)
+	| mat("room_wainscot_b", color=(0.34, 0.22, 0.13), roughness=0.86)
+	| move(0, 2.83, 0.7125)
+
+wall_back_plaster = box(5.6, 0.14, 2.05)
+	| mat("room_plaster", color=(0.84, 0.78, 0.66), roughness=0.93)
+	| move(0, 2.93, 1.975)
+
+wall_back_baseboard = box(5.6, 0.035, 0.11)
+	| mat("room_timber", color=(0.27, 0.18, 0.11), roughness=0.82)
+	| move(0, 2.7825, 0.055)
+
+wall_back_rail = box(5.6, 0.105, 0.07)
+	| mat("room_timber", color=(0.27, 0.18, 0.11), roughness=0.82)
+	| move(0, 2.8075, 0.985)
+
+# left wall (-X): inner face at x = -2.8
+wall_left_wainscot_low = box(0.06, 5.6, 0.475)
+	| mat("room_wainscot_a", color=(0.40, 0.27, 0.15), roughness=0.86)
+	| move(-2.83, 0, 0.2375)
+
+wall_left_wainscot_high = box(0.06, 5.6, 0.475)
+	| mat("room_wainscot_b", color=(0.34, 0.22, 0.13), roughness=0.86)
+	| move(-2.83, 0, 0.7125)
+
+wall_left_plaster = box(0.14, 5.6, 2.05)
+	| mat("room_plaster", color=(0.84, 0.78, 0.66), roughness=0.93)
+	| move(-2.93, 0, 1.975)
+
+wall_left_baseboard = box(0.035, 5.6, 0.11)
+	| mat("room_timber", color=(0.27, 0.18, 0.11), roughness=0.82)
+	| move(-2.7825, 0, 0.055)
+
+wall_left_rail = box(0.105, 5.6, 0.07)
+	| mat("room_timber", color=(0.27, 0.18, 0.11), roughness=0.82)
+	| move(-2.8075, 0, 0.985)
+
+# right wall (+X): inner face at x = +2.8
+wall_right_wainscot_low = box(0.06, 5.6, 0.475)
+	| mat("room_wainscot_a", color=(0.40, 0.27, 0.15), roughness=0.86)
+	| move(2.83, 0, 0.2375)
+
+wall_right_wainscot_high = box(0.06, 5.6, 0.475)
+	| mat("room_wainscot_b", color=(0.34, 0.22, 0.13), roughness=0.86)
+	| move(2.83, 0, 0.7125)
+
+wall_right_plaster = box(0.14, 5.6, 2.05)
+	| mat("room_plaster", color=(0.84, 0.78, 0.66), roughness=0.93)
+	| move(2.93, 0, 1.975)
+
+wall_right_baseboard = box(0.035, 5.6, 0.11)
+	| mat("room_timber", color=(0.27, 0.18, 0.11), roughness=0.82)
+	| move(2.7825, 0, 0.055)
+
+wall_right_rail = box(0.105, 5.6, 0.07)
+	| mat("room_timber", color=(0.27, 0.18, 0.11), roughness=0.82)
+	| move(2.8075, 0, 0.985)
+
+# front wall (+Z in Godot): inner face at y = -2.8, two pieces beside the door gap
+wall_front_l_wainscot_low = box(2.1, 0.06, 0.475)
+	| mat("room_wainscot_a", color=(0.40, 0.27, 0.15), roughness=0.86)
+	| move(-1.75, -2.83, 0.2375)
+
+wall_front_l_wainscot_high = box(2.1, 0.06, 0.475)
+	| mat("room_wainscot_b", color=(0.34, 0.22, 0.13), roughness=0.86)
+	| move(-1.75, -2.83, 0.7125)
+
+wall_front_l_plaster = box(2.1, 0.14, 2.05)
+	| mat("room_plaster", color=(0.84, 0.78, 0.66), roughness=0.93)
+	| move(-1.75, -2.93, 1.975)
+
+wall_front_l_baseboard = box(2.1, 0.035, 0.11)
+	| mat("room_timber", color=(0.27, 0.18, 0.11), roughness=0.82)
+	| move(-1.75, -2.7825, 0.055)
+
+wall_front_l_rail = box(2.1, 0.105, 0.07)
+	| mat("room_timber", color=(0.27, 0.18, 0.11), roughness=0.82)
+	| move(-1.75, -2.8075, 0.985)
+
+wall_front_r_wainscot_low = box(2.1, 0.06, 0.475)
+	| mat("room_wainscot_a", color=(0.40, 0.27, 0.15), roughness=0.86)
+	| move(1.75, -2.83, 0.2375)
+
+wall_front_r_wainscot_high = box(2.1, 0.06, 0.475)
+	| mat("room_wainscot_b", color=(0.34, 0.22, 0.13), roughness=0.86)
+	| move(1.75, -2.83, 0.7125)
+
+wall_front_r_plaster = box(2.1, 0.14, 2.05)
+	| mat("room_plaster", color=(0.84, 0.78, 0.66), roughness=0.93)
+	| move(1.75, -2.93, 1.975)
+
+wall_front_r_baseboard = box(2.1, 0.035, 0.11)
+	| mat("room_timber", color=(0.27, 0.18, 0.11), roughness=0.82)
+	| move(1.75, -2.7825, 0.055)
+
+wall_front_r_rail = box(2.1, 0.105, 0.07)
+	| mat("room_timber", color=(0.27, 0.18, 0.11), roughness=0.82)
+	| move(1.75, -2.8075, 0.985)
+
+# plaster band over the door gap (door height 2 .. wall top 3)
+wall_front_lintel_plaster = box(1.4, 0.14, 1)
+	| mat("room_plaster", color=(0.84, 0.78, 0.66), roughness=0.93)
+	| move(0, -2.93, 2.5)
+
+# --- timber: corner posts + door frame (proud at most 0.08 m into the room) ---
+corner_post_fl = box(0.08, 0.08, 3)
+	| mat("room_timber", color=(0.27, 0.18, 0.11), roughness=0.82)
+	| move(-2.76, -2.76, 1.5)
+
+corner_post_fr = box(0.08, 0.08, 3)
+	| mat("room_timber", color=(0.27, 0.18, 0.11), roughness=0.82)
+	| move(2.76, -2.76, 1.5)
+
+corner_post_bl = box(0.08, 0.08, 3)
+	| mat("room_timber", color=(0.27, 0.18, 0.11), roughness=0.82)
+	| move(-2.76, 2.76, 1.5)
+
+corner_post_br = box(0.08, 0.08, 3)
+	| mat("room_timber", color=(0.27, 0.18, 0.11), roughness=0.82)
+	| move(2.76, 2.76, 1.5)
+
+door_post_l = box(0.09, 0.13, 2)
+	| mat("room_timber", color=(0.27, 0.18, 0.11), roughness=0.82)
+	| move(-0.745, -2.795, 1)
+
+door_post_r = box(0.09, 0.13, 2)
+	| mat("room_timber", color=(0.27, 0.18, 0.11), roughness=0.82)
+	| move(0.745, -2.795, 1)
+
+door_beam = box(1.58, 0.13, 0.11)
+	| mat("room_timber", color=(0.27, 0.18, 0.11), roughness=0.82)
+	| move(0, -2.795, 2.055)
+
+# --- ceiling: board slab underside at z = 3 + cross beams dropping 0.10 m ---
+ceiling_slab = box(6, 6, 0.2)
+	| mat("room_ceiling", color=(0.74, 0.66, 0.52), roughness=0.92)
+	| move(0, 0, 3.1)
+
+ceiling_beam_1 = box(5.72, 0.12, 0.1)
+	| mat("room_timber", color=(0.27, 0.18, 0.11), roughness=0.82)
+	| move(0, -2.3333, 2.95)
+
+ceiling_beam_2 = box(5.72, 0.12, 0.1)
+	| mat("room_timber", color=(0.27, 0.18, 0.11), roughness=0.82)
+	| move(0, -1.4, 2.95)
+
+ceiling_beam_3 = box(5.72, 0.12, 0.1)
+	| mat("room_timber", color=(0.27, 0.18, 0.11), roughness=0.82)
+	| move(0, -0.4667, 2.95)
+
+ceiling_beam_4 = box(5.72, 0.12, 0.1)
+	| mat("room_timber", color=(0.27, 0.18, 0.11), roughness=0.82)
+	| move(0, 0.4667, 2.95)
+
+ceiling_beam_5 = box(5.72, 0.12, 0.1)
+	| mat("room_timber", color=(0.27, 0.18, 0.11), roughness=0.82)
+	| move(0, 1.4, 2.95)
+
+ceiling_beam_6 = box(5.72, 0.12, 0.1)
+	| mat("room_timber", color=(0.27, 0.18, 0.11), roughness=0.82)
+	| move(0, 2.3333, 2.95)
+
+pivot("base")

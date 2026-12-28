@@ -102,8 +102,11 @@ func _run() -> void:
 	# added (gear_mace, gear_spear, gear_lance, gear_scythe, gear_bow,
 	# gear_crossbow, gear_wand, gear_relic, gear_legs, gear_bracers,
 	# gear_amulet, gear_bracelet, gear_breather, gear_tablet in gear/;
-	# gate: probe_gear_library).
-	_assert(records.size() == 101, "registry holds the 101 shipped records (got %d)" % records.size())
+	# gate: probe_gear_library). 101 -> 104 with the three authored interior
+	# shell props (interior_claim, interior_cottage, interior_hall in props/,
+	# built with sculta from game/data/art/src/interior_*/interior_*.sculta;
+	# HouseData.interior_model_path names them).
+	_assert(records.size() == 104, "registry holds the 104 shipped records (got %d)" % records.size())
 	var bad := 0
 	for m in records:
 		var errs: PackedStringArray = m.validate()

@@ -1555,11 +1555,18 @@ func _add_to_world(node: Node3D, at: Vector3) -> bool:
 ## exit HouseDoor. Its own Node3D root at the plot's interior origin, in the
 ## "house_interiors" group. Geometry follows the HouseData tier's footprint and
 ## wall height, like the outside structure.
+##
+## VISUAL: when the tier names an authored interior shell in
+## HouseData.interior_model_path (data/models/props/interior_<tier>.glb), the
+## model mounts folded as a "ModelRoot" child and the boxes below stay
+## collision-only (BoxShape3D, no mesh). No model resolves -> the procedural
+## flat-coloured box room draws exactly as before.
 func _build_interior_node(plot_id: String, data: HouseData) -> Node3D:
 	var root := Node3D.new()
 	root.name = "house_interior_%s" % plot_id
 	root.add_to_group(INTERIOR_GROUP)
 	root.set_meta("plot_id", plot_id)
+	var authored: bool = _mount_model_from_path(root, str(data.interior_model_path)) != null
 	var t: float = 0.2
 	var w: float = maxf(2.0, float(data.footprint.x) - 0.4)
 	var d: float = maxf(2.0, float(data.footprint.z) - 0.4)
@@ -1594,14 +1601,15 @@ func _build_interior_node(plot_id: String, data: HouseData) -> Node3D:
 		box.size = size
 		shape.shape = box
 		body.add_child(shape)
-		var mesh := MeshInstance3D.new()
-		var box_mesh := BoxMesh.new()
-		box_mesh.size = size
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = pieces[i][2]
-		box_mesh.material = mat
-		mesh.mesh = box_mesh
-		body.add_child(mesh)
+		if not authored:
+			var mesh := MeshInstance3D.new()
+			var box_mesh := BoxMesh.new()
+			box_mesh.size = size
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = pieces[i][2]
+			box_mesh.material = mat
+			mesh.mesh = box_mesh
+			body.add_child(mesh)
 		body.position = pieces[i][1]
 		root.add_child(body)
 	# The exit door, in the front gap, facing into the room.

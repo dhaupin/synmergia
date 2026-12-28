@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-28T08:22:39.678Z",
+  "lastSyncedAt": "2026-12-28T09:34:52.215Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -28,7 +28,7 @@
     "items": 29,
     "landmarks": 14,
     "loot_tables": 23,
-    "models": 101,
+    "models": 104,
     "mounts": 11,
     "movement_profiles": 14,
     "mysteries": 5,
@@ -13666,6 +13666,7 @@
       "roof_pitch": 0.65,
       "icon_path": "res://icons/houses/house_claim.png",
       "model_path": "res://data/models/props/house_claim.glb",
+      "interior_model_path": "res://data/models/props/interior_claim.glb",
       "wall_color": {
         "r": 0.62,
         "g": 0.55,
@@ -13704,6 +13705,7 @@
       "roof_pitch": 0.5,
       "icon_path": "res://icons/houses/house_cottage.png",
       "model_path": "res://data/models/props/house_cottage.glb",
+      "interior_model_path": "res://data/models/props/interior_cottage.glb",
       "wall_color": {
         "r": 0.55,
         "g": 0.38,
@@ -13743,6 +13745,7 @@
       "roof_pitch": 0.45,
       "icon_path": "res://icons/houses/house_hall.png",
       "model_path": "res://data/models/props/house_hall.glb",
+      "interior_model_path": "res://data/models/props/interior_hall.glb",
       "wall_color": {
         "r": 0.48,
         "g": 0.34,
@@ -16959,6 +16962,54 @@
       "generator": "sculta 0.4.7 (npx -y sculta-3d eval --scene --critique)",
       "license": "MIT",
       "_sourceFile": "game/data/models/props/house_hall.tres",
+      "_scriptClass": "ModelData"
+    },
+    "interior_claim": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "interior_claim",
+      "display_name": "Claim Interior Shell",
+      "description": "The inside of the Claim tent: plank floor boards, two-tone timber wainscot under cream plaster, corner posts, a full-height timber door frame and a beamed ceiling. Visual shell only; collision stays in HousingService.",
+      "kind": 1,
+      "asset_path": "res://data/models/props/interior_claim.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/interior_claim/interior_claim.sculta",
+      "generator": "sculta 0.5.1 (npx -y sculta-3d eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/props/interior_claim.tres",
+      "_scriptClass": "ModelData"
+    },
+    "interior_cottage": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "interior_cottage",
+      "display_name": "Cottage Interior Shell",
+      "description": "The inside of the timber Cottage: ten oak floor boards, two-tone wainscot under cream plaster, corner posts, a framed doorway with plaster above the door and a beamed ceiling. Visual shell only; collision stays in HousingService.",
+      "kind": 1,
+      "asset_path": "res://data/models/props/interior_cottage.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/interior_cottage/interior_cottage.sculta",
+      "generator": "sculta 0.5.1 (npx -y sculta-3d eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/props/interior_cottage.tres",
+      "_scriptClass": "ModelData"
+    },
+    "interior_hall": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "interior_hall",
+      "display_name": "Hall Interior Shell",
+      "description": "The inside of the machine-hull Hall: fourteen dark walnut floor boards, two-tone wainscot under plaster, corner posts, a framed doorway and cross beams on the ceiling. Visual shell only; collision stays in HousingService.",
+      "kind": 1,
+      "asset_path": "res://data/models/props/interior_hall.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/interior_hall/interior_hall.sculta",
+      "generator": "sculta 0.5.1 (npx -y sculta-3d eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/props/interior_hall.tres",
       "_scriptClass": "ModelData"
     },
     "waystone": {
