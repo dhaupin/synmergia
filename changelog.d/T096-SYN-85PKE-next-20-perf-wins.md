@@ -46,6 +46,15 @@
   early when hidden. Processing nodes 53 -> 49, hidden processing 6 -> 3;
   authored `hud_layer.tscn` hidden panels untouched.
 
+### Fixed
+
+- **Lazy-catalog probe injection in two tests.** `test_quest_reload.gd` and
+  `test_vendor_purchase.gd` insert probe records into `ds._quests` /
+  `ds._items` before the lazy catalog's first scan, which then replaced the
+  dict. Both tests warm the catalog first (`ds._ensure(["quests"])` /
+  `ds._ensure(["items"])`); CI group g1 first run was 195 passed, 2 failed
+  on these two, and both pass locally after the fix.
+
 ### Measured
 
 - Headless globe boot A/B (same host, back to back): nodes 5,411 -> 3,564

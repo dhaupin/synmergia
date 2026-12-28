@@ -180,7 +180,15 @@ left showing the after build in world.
 - Workers ran their own batches green on the same tree (34 menu/panel/HUD
   tests, render tier tests, material/look tests, boot data tests, pack
   tests) before the combined batch.
+- First CI run: group g1 failed 2 of 197 tests (`test_quest_reload`,
+  `test_vendor_purchase`). Both insert probe records into `ds._quests` /
+  `ds._items` before the lazy catalog's first scan, and that scan then wiped
+  them. Both tests now warm the catalog first (`ds._ensure(["quests"])` /
+  `ds._ensure(["items"])`); both pass locally; the other g1 tests, g2-g4,
+  the web export and the rest of the checks passed on that run.
 - `godot --headless --path game --import` exits 0.
+- `test_giver_id_speech.gd` also inserts a probe quest into `ds._quests`; it
+  passes because the dialogue legs read quests before that insert.
 - Gates: `python3 scripts/task_ids.py check`, `python3 scripts/check_docs_links.py`,
   `sh scripts/godot_test_runner.sh --lint-sets`.
 

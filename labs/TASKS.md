@@ -13735,7 +13735,12 @@ stack, UI doors, quest tracker, sea bar, target frame, damage numbers,
 display readers, compass, admin data census, perf receipt, data naming,
 UI theme/buttons, village look, capitol pans, pans atoll, harbor vessel,
 prop ground, skin merge). Workers' own batches green first (34 menu/HUD
-tests etc.). Gates: task_ids check, docs links, `--lint-sets`.
+tests etc.). First CI run: g1 195 passed, 2 failed (`test_quest_reload`,
+`test_vendor_purchase`: probe records injected into `ds._quests` /
+`ds._items` before the lazy catalog's first scan were wiped by that
+scan); both tests now warm the catalog first via `ds._ensure([...])`
+and pass locally; g2-g4, web export, links, check, plan passed on that
+run. Gates: task_ids check, docs links, `--lint-sets`.
 
 **7. Not verified.** Preview ran LOW tier at 416x693, so MEDIUM shadow
 distance (120 m) was not exercised in the browser (covered by
