@@ -1,6 +1,8 @@
 # T099-SYN-81SST -- dress batch merge, small-primitive segment caps, idle world tickers, and rendered look frames for the T097 looks
 
-Task key: `T099-SYN-81SST`. Continues
+Task key: `T099-SYN-81SST` (allocated as `T098-SYN-K40VK`; renumbered after
+the `T098-SYN-5N3RF` gameplay lane merged on `cairn` -- the task-id check
+allows one key per `T<number>-<lane>` base). Continues
 [`T097-SYN-VGPMP`](./T097-SYN-VGPMP_PERF_NEXT8.md) and the open list of
 [`labs/OPTIMIZATION_NIGHT.md`](../OPTIMIZATION_NIGHT.md) (rounds R2-R7) plus the
 T097 section 7 look gaps (octahedron wildflower, one-MultiMesh star billboard,
@@ -276,7 +278,20 @@ bill and `test_perf_receipt` in section 4.
 - `sh scripts/godot_test_runner.sh --lint-sets`: OK (835 runnable tests, 38
   pinned).
 - Gates: `python3 scripts/task_ids.py check`, `python3 scripts/check_docs_links.py`.
-- CI: see section 9.
+- Merged `origin/cairn` (`a497ce49`, the T098-SYN-5N3RF gameplay lane) before
+  pushing; only `labs/TASKS.md` conflicted (both appended sections kept).
+  Merged-tree runner batch of 13 tests: 13 passed, 0 failed (`test_dress_merge`,
+  `test_prop_batch`, `probe_prop_density`, `test_village_look`,
+  `test_village_look_round10`, `test_capitol_pans_look`,
+  `test_sundered_ferry_barque`, `test_harbor_vessel_round10`,
+  `test_globe_concord_loop`, `test_perf_receipt`, `test_housing_gaps`,
+  `test_market_gaps`, `test_quest_errand_bridges`).
+- CI on `43801a6e`: first run red only in g3 `test_horde_configs` (g3: 198
+  passed, 1 failed; the known flake also seen in T097 -- it failed once
+  locally under load and then passed 72/0 twice in a row; no horde or
+  projection file is touched by this batch). Re-ran the failed job: g3 green
+  on attempt 2. All 9 checks green (g1-g4, plan, links, check, web export,
+  Cloudflare Pages).
 
 ## 8. Not verified / caveats
 
@@ -300,7 +315,11 @@ bill and `test_perf_receipt` in section 4.
 ## 9. Combined test batch and CI
 
 Runner batch of 115 tests: 112 passed, 3 failed (the three stale-log
-artifacts above, all pass on direct runs). Gates: `task_ids check` ok (82
-rows, max T099), `check_docs_links` ok (306 files), `--lint-sets` ok.
+artifacts above, all pass on direct runs). Gates after the merge:
+`task_ids check` ok (83 rows, max T099), `check_docs_links` ok (309 files),
+`--lint-sets` ok.
 
-CI: (pending first run on the pushed commit)
+CI on `43801a6e`: run 1 red in g3 only (`test_horde_configs`: g3 had 198
+passed, 1 failed); re-ran the failed job (attempt 2) -> g3 success. Final
+rollup: all 9 checks SUCCESS (links, plan, check, Validate & Export Web PCK,
+godot g1, g2, g3, g4, Cloudflare Pages).

@@ -1,6 +1,6 @@
 ### Added
 
-- **Three authored house-tier models (T100-SYN-MMETX).** Sculta sources
+- **Three authored house-tier models (T101-SYN-MMETX).** Sculta sources
   `game/data/art/src/house_<tier>/house_<tier>.sculta` build
   `game/data/models/props/house_{claim,cottage,hall}.{glb,tres}` (`kind = 1`
   PROP, scale 1.0, provenance source / generator sculta 0.4.7 / license MIT,
@@ -27,7 +27,7 @@
 - **Pixel receipt `game/tests/probe_housing_frames.gd`** (pinned in
   `[untriaged]`; needs a renderer): builds the real housing nodes and takes
   A/B frames (hidden baseline vs shown) at 1280 x 720. 16 passed, 0 failed;
-  frames `labs/reports/T100-SYN-MMETX-{claim,cottage,hall,stations}.png`.
+  frames `labs/reports/T101-SYN-MMETX-{claim,cottage,hall,stations}.png`.
 
 ### Changed
 
@@ -68,7 +68,7 @@
 
 ### Fixed
 
-- **Live globe housing placement (T096 live pass).** The real client showed
+- **Live globe housing placement (T101 live pass).** The real client showed
   the demo plot unpurchasable beside its own yard ("No plot nearby." / "No
   purchasable plot here."): `globe_world._build_globe_housing` registered the
   planet-relative surface point instead of the world-frame centre (the world
@@ -99,5 +99,5 @@
   Live client frames (native Vulkan client, fresh profile per tier:
   `/plotinfo` -> `/buyplot` -> `/buildhouse` -> `/placestation` x 4 -> `/see`,
   plus live `/removestation` + re-place on Hall):
-  `labs/reports/T100-SYN-MMETX-live-{claim,cottage,hall}.png` and
+  `labs/reports/T101-SYN-MMETX-live-{claim,cottage,hall}.png` and
   `...-close.png`.

@@ -1,4 +1,4 @@
-## probe_housing_frames.gd -- rendered look receipt for the T096 housing wave.
+## probe_housing_frames.gd -- rendered look receipt for the T101 housing wave.
 ##
 ## Builds the REAL housing nodes through HousingService (`_build_house_node`,
 ## `_build_station_node`) on a daylight stage and saves frames of the three

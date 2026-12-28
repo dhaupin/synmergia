@@ -105,7 +105,7 @@ name their GLB in `model_path`; `HousingService._build_house_node` mounts it
 folded per material with collision-only wall/roof boxes.
 `game/tests/probe_housing_models.gd` holds those laws.
 
-## Gear built with sculta (T101-SYN-PG07M)
+## Gear built with sculta (T102-SYN-PG07M)
 
 Fourteen gear models use the same sculta recipe beside the twelve box-built
 canon pieces (`gear_parts.json`): `gear_mace`, `gear_spear`, `gear_lance`,

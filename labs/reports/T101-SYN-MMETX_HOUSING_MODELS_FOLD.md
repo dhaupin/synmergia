@@ -1,6 +1,6 @@
-# T100-SYN-MMETX -- authored house-tier models (Claim Tent, Timber Cottage, Machine-Hull Hall) and mounted station props: sculta sources, ModelData + HouseData.model_path records, DressMerge.merge_imported, HousingService mount, render-probe frames, web preview boot
+# T101-SYN-MMETX -- authored house-tier models (Claim Tent, Timber Cottage, Machine-Hull Hall) and mounted station props: sculta sources, ModelData + HouseData.model_path records, DressMerge.merge_imported, HousingService mount, render-probe frames, web preview boot
 
-Task key: `T100-SYN-MMETX`. Media/models/content pass that accounts for the
+Task key: `T101-SYN-MMETX`. Media/models/content pass that accounts for the
 fold work of [T084-T092](./T090-SYN-J9Z5E_STARTER_VILLAGE_WATCH_GEAR_FOLD_MIN_GROUP_2.md)
 and [T094-SYN-DQ841](./T094-SYN-DQ841_SKINNED_MODEL_PARTS_PALETTE_FOLD.md) and
 follows [T095-SYN-YJVGB](./T095-SYN-YJVGB_MODEL_LOD_CHAINS.md).
@@ -140,15 +140,15 @@ Result: **16 passed, 0 failed**.
 
 | View | Folded meshes | Pixels changed (sampled, > 0.05 RGB sum) | Frame |
 |---|---|---|---|
-| Claim Tent (`house_claim`) | 4 | 7.51% | `T100-SYN-MMETX-claim.png` |
-| Timber Cottage (`house_cottage`) | 6 | 9.95% | `T100-SYN-MMETX-cottage.png` |
-| Machine-Hull Hall (`house_hall`) | 7 | 10.18% | `T100-SYN-MMETX-hall.png` |
-| Stations row (anvil, forge, workbench, cauldron) | 4 of 4 mount `ModelRoot` | 9.69% | `T100-SYN-MMETX-stations.png` |
+| Claim Tent (`house_claim`) | 4 | 7.51% | `T101-SYN-MMETX-claim.png` |
+| Timber Cottage (`house_cottage`) | 6 | 9.95% | `T101-SYN-MMETX-cottage.png` |
+| Machine-Hull Hall (`house_hall`) | 7 | 10.18% | `T101-SYN-MMETX-hall.png` |
+| Stations row (anvil, forge, workbench, cauldron) | 4 of 4 mount `ModelRoot` | 9.69% | `T101-SYN-MMETX-stations.png` |
 
-![Claim Tent in-engine](T100-SYN-MMETX-claim.png)
-![Timber Cottage in-engine](T100-SYN-MMETX-cottage.png)
-![Machine-Hull Hall in-engine](T100-SYN-MMETX-hall.png)
-![Station props in-engine](T100-SYN-MMETX-stations.png)
+![Claim Tent in-engine](T101-SYN-MMETX-claim.png)
+![Timber Cottage in-engine](T101-SYN-MMETX-cottage.png)
+![Machine-Hull Hall in-engine](T101-SYN-MMETX-hall.png)
+![Station props in-engine](T101-SYN-MMETX-stations.png)
 
 What the viewed frames show: the tent with its open doorway, bedroll, lantern
 and teal clasp; the cottage with moss roof, chimney, lit window with flower
@@ -195,7 +195,7 @@ no root.
   a house; the authored models in the web export were not opened there. The
   look receipt for the models is the in-engine frame probe in section 4.
 
-## 6. Live client pass (T096 live): real rendered frames + globe placement fix
+## 6. Live client pass (T101 live): real rendered frames + globe placement fix
 
 A native client run (`godot --path game --rendering-driver vulkan --resolution
 1280x720`, software Vulkan under Xvfb, `SYN_AGENT=1`, agent door on
@@ -260,10 +260,10 @@ plot per hero):
   frame shows one anvil).
 
 Frames (1280 x 720, real client HUD; `/see` saves to `game/captures/agent/`),
-copied to `labs/reports/`: `T100-SYN-MMETX-live-{claim,cottage,hall}.png`
-(front, 11.5-13 m) and `T100-SYN-MMETX-live-{claim,cottage,hall}-close.png`
+copied to `labs/reports/`: `T101-SYN-MMETX-live-{claim,cottage,hall}.png`
+(front, 11.5-13 m) and `T101-SYN-MMETX-live-{claim,cottage,hall}-close.png`
 (8.5-10 m). Viewed and compared with the probe frames
-`T100-SYN-MMETX-{claim,cottage,hall,stations}.png`:
+`T101-SYN-MMETX-{claim,cottage,hall,stations}.png`:
 
 - Claim: khaki wall, centred open doorway with brown jambs and threshold,
   orange lantern left of the door, teal window right, brown log ridge, right

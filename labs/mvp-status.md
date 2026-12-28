@@ -286,11 +286,28 @@ Open, with no claim attached (rounds 102-111; closures re-checked 2026-12-15):
   `/plotinfo`, `visitors_for`, persisted under `housing:visitors`, shown on
   the panel's owned line). Receipts: `test_market_gaps` 26/0,
   `test_housing_gaps` 30/0, `test_market_ui` / `test_market_panel` /
-  `test_housing_plot` still green. STILL OPEN: market mail, COD and bidding;
-  a housing plot door and decorative furnishings placement (functional
-  stations already exist). Updated T100-SYN-MMETX: a built house draws its
-  authored tier model and a placed functional station draws its furnishing
-  model (both folded per material).
+  `test_housing_plot` still green.
+- **UPDATED -- the housing gaps a player feels are closed, and market bidding
+  (round 109, T100-SYN-T2B8J).** CLOSED: a real housing plot door
+  (`game/entities/house_door.gd`, E enters a house interior in its own planar
+  space lifted 400 m off the plot, with an exit door back to the spot the body
+  came from); decorative furnishing placement (`place_furnishing` /
+  `move_furnishing` / `take_furnishing`, bag item consumed/refunded, layout
+  stored on the deed under `housing:owned` and rebuilt after a reload); the
+  house lock (`can_enter_house`: owner or a listed visitor only, refusals name
+  `not_on_list`, `unowned`, `no_house`, `unknown_plot`); and market bidding
+  (`place_offer` above listing price, one offer per bidder, `offers_for`,
+  `withdraw_offer`, `accept_offer` one winner via `MarketService` with
+  `offer_accepted`, offers persisted with `market:board`; chat verbs
+  `/marketoffer`, `/marketoffers`, `/marketwithdraw`, `/marketaccept`).
+  Receipts: `test_housing_door_furnishings` 41/0, `test_market_bidding` 24/0,
+  and `test_housing_gaps` / `test_housing_plot` / `test_house_catalog` /
+  `test_market_gaps` / `test_market_ui` / `test_market_panel` still green.
+  STILL OPEN: market mail, COD, a bid button in the market panel and offer
+  escrow; guards/ankhs/stations still do not persist, and there is no storage
+  chest, teleport-home, guild house or house move/sale. Updated
+  T101-SYN-MMETX: a built house draws its authored tier model and a placed
+  functional station draws its furnishing model (both folded per material).
 - **CLOSED -- one empty word (round 114).** `UIStyles.EMPTY_TEXT` /
   `PREVIEW_BASE_NAME` own the words; `test_pane_empty_word` 22 checks (8 red if
   one pane is reverted).

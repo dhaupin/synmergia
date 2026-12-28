@@ -1,4 +1,4 @@
-## probe_housing_models.gd -- authored housing models receipt (T096).
+## probe_housing_models.gd -- authored housing models receipt (T101).
 ##
 ## The three house tiers carry authored sculta models in HouseData.model_path
 ## and the eleven furnishing props carry sculta models in their ModelData
@@ -108,8 +108,12 @@ func _run() -> void:
 		var built: StaticBody3D = svc._build_house_node("probe_%s" % tier, Vector3.ZERO, hdata)
 		root.add_child(built)
 		var model_root := built.get_node_or_null("ModelRoot")
+		# Count the FOLDED MODEL's meshes, not the house's other children: the
+		# plot door (HouseDoor.Panel, round 109) is a separate gameplay node with
+		# its own mesh and material and is not part of the folded imported model.
 		var built_meshes: Array = []
-		_collect_meshes(built, built_meshes)
+		if model_root != null:
+			_collect_meshes(model_root, built_meshes)
 		var folded_mats := _material_count(built_meshes)
 		var merged_total := _merged_from_total(built_meshes)
 		_check("%s: built house mounts ModelRoot with one mesh per material (%d parts -> %d meshes, %d materials)"

@@ -1,6 +1,6 @@
-## probe_gear_library.gd -- gate: the T097 gear library is authored, wears, and mounts.
+## probe_gear_library.gd -- gate: the T102 gear library is authored, wears, and mounts.
 ##
-## T101-SYN-PG07M added fourteen sculta-authored gear models (eight weapons, two
+## T102-SYN-PG07M added fourteen sculta-authored gear models (eight weapons, two
 ## armour pieces, four accessories) and wired them onto every equipment record
 ## in data/weapons, data/armors and data/accessories that a model now covers.
 ## This probe is the gate for that library, and it reads the SHIPPED files:
@@ -212,7 +212,7 @@ func _mounts_of(n: Node) -> int:
 
 
 func _run() -> void:
-	print("--- GEAR LIBRARY PROBE (T101-SYN-PG07M) ---")
+	print("--- GEAR LIBRARY PROBE (T102-SYN-PG07M) ---")
 	await process_frame
 	_ds = root.get_node_or_null("DataService")
 	_check(_ds != null, "DataService autoload is present")

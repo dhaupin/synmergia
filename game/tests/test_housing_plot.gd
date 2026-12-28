@@ -16,7 +16,7 @@
 ##      sentence.
 ##   F. THE DOOR.     KeybindLaw routes `open_housing` to the `housing` panel on
 ##      a key nothing else claims.
-##   K. THE GLOBE FRAME (T096 live pass). The live client showed the demo plot
+##   K. THE GLOBE FRAME (T101 live pass). The live client showed the demo plot
 ##      unpurchasable beside its own yard ("No purchasable plot here.") and
 ##      would have stood a house SIDEWAYS on the planet: the registered centre
 ##      was planet-relative while the world root carries the floating-origin
@@ -626,7 +626,7 @@ func _run() -> void:
 		"door -- no two bindings claim one key",
 		"duplicates=%s" % str(KeybindLaw.duplicate_keys()))
 
-	# --- K. the globe frame (T096 live pass) -------------------------------
+	# --- K. the globe frame (T101 live pass) -------------------------------
 	# Planar tree (no world_root_main node): identity basis under the root.
 	var planar_plot: Dictionary = _svc.register_test_plot("probe_planar_frame", "zone_village_center", "housing_alice", Vector3(200, 0, 0), 12.0)
 	var planar_node := Node3D.new()

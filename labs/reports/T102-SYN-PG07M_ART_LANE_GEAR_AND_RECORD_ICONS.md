@@ -1,12 +1,12 @@
-# T101-SYN-PG07M -- art lane: 14 sculta gear models, gear wiring on 228 equipment records, 63 record icons, gear library + frame probes
+# T102-SYN-PG07M -- art lane: 14 sculta gear models, gear wiring on 228 equipment records, 63 record icons, gear library + frame probes
 
-Task key: `T101-SYN-PG07M`. Art/data pass that follows
-[T100-SYN-MMETX](./T100-SYN-MMETX_HOUSING_MODELS_FOLD.md) and takes the next
+Task key: `T102-SYN-PG07M`. Art/data pass that follows
+[T101-SYN-MMETX](./T101-SYN-MMETX_HOUSING_MODELS_FOLD.md) and takes the next
 unclaimed art, model and `.tres` gaps measured from the data itself.
 
-## 1. What was missing (survey after T096)
+## 1. What was missing (survey after T101)
 
-`labs/TASKS.md` had no open art item after T096 (the open GitHub issues #193 /
+`labs/TASKS.md` had no open art item after T101 (the open GitHub issues #193 /
 #194 / #195 are already closed by shipped work; #339 / #337 are asset-weight
 and tooling). The gaps were measured from the records:
 
@@ -72,7 +72,7 @@ the four canon ones: `wand_crystal` (teal), `relic_core` (emerald),
 `haven_gem` (teal), `rune_glow` (teal), `tide_glass` (teal), `slate`.
 
 Design one-liners (checked on the sculta 4-view renders, contact sheet
-`labs/reports/T101-SYN-PG07M-gear_models.png`): six-flanged mace with brass
+`labs/reports/T102-SYN-PG07M-gear_models.png`): six-flanged mace with brass
 cap; leaf-bladed ash spear; couched lance with round steel vamplate and tip
 cone; reaper scythe with a sweeping crescent blade; recurve longbow with
 brass tip caps and a taut string; steel crossbow with prod, string runs,
@@ -159,7 +159,7 @@ and `titles/wardens_word` cells merged in the 12-title sheet (regenerated in a
 `titles/last_light` and `npcs/blacksmith_village` were re-authored in the same
 sheet to read clearer (lighthouse with a flame in its lantern room; anvil with
 hammer and golden horseshoe). Review sheets viewed:
-`labs/reports/T101-SYN-PG07M-icons_titles.png`,
+`labs/reports/T102-SYN-PG07M-icons_titles.png`,
 `...-icons_npcs.png`, `...-icons_signs_gear.png`.
 
 ### 2.4 Gates
@@ -200,11 +200,11 @@ hammer and golden horseshoe). Review sheets viewed:
 
 Gear models: the 14 sculta 4-view renders viewed individually
 (`artifacts/art_work/gear/<id>.png`) and as the contact sheet
-`labs/reports/T101-SYN-PG07M-gear_models.png` (4 columns, in id order above).
+`labs/reports/T102-SYN-PG07M-gear_models.png` (4 columns, in id order above).
 Icons: the three review sheets named in 2.3.
 
 In-engine frames (viewed, 1280 x 720):
-`labs/reports/T101-SYN-PG07M-live_melee.png` (mace, legs, bracers, amulet +
+`labs/reports/T102-SYN-PG07M-live_melee.png` (mace, legs, bracers, amulet +
 canon cloak/helm/boots), `...-live_ranged.png` (crossbow, breather, bracelet,
 tablet + canon harness/legs), `...-live_bow.png` (longbow, legs, amulet +
 canon chest/boots), `...-live_lineup_weapons.png` (the eight new weapons side
@@ -234,7 +234,7 @@ What the frames showed:
 
 ## 4. Limits and follow-ups
 
-- **Body rest-pose offset (found by the frames, not a T097 change).** On the
+- **Body rest-pose offset (found by the frames, not a T102 change).** On the
   shipped `player_human_male` body the spine chain's rest pose tilts 20
   degrees forward: the rest origins of chest / neck / head are 0.12 / 0.20 /
   0.23 m ahead of the body axis while the head mesh sits on the axis. Head and

@@ -72,6 +72,25 @@ signal house_built(player_id: String, plot_id: String, house_id: String)
 ## Round 108: an upkeep period was paid on a deed, and a non-owner visited a plot.
 signal upkeep_paid(player_id: String, plot_id: String, amount: int)
 signal plot_visited(plot_id: String, visitor_id: String)
+## Round 109: the plot door, the interior and decorative furnishings.
+signal house_entered(player_id: String, plot_id: String)
+signal house_left(player_id: String, plot_id: String)
+signal furnishing_placed(player_id: String, plot_id: String, index: int, furnishing_id: String)
+signal furnishing_moved(player_id: String, plot_id: String, index: int)
+signal furnishing_taken(player_id: String, plot_id: String, index: int, furnishing_id: String)
+
+## Round 109 constants: the door node script, the house interior is its own
+## planar space lifted off the plot, and the node groups the E chain reads.
+const HOUSE_DOOR_SCRIPT_PATH := "res://entities/house_door.gd"
+const HOUSE_DOOR_GROUP := "house_doors"
+const INTERIOR_GROUP := "house_interiors"
+const FURNISHING_GROUP := "placed_furnishings"
+## The interior sits straight out along the plot's radial, this far from the
+## plot centre: far enough to be its own space, close enough to stay inside
+## the planet frame's numbers. Same lift for every plot, so it is deterministic.
+const INTERIOR_LIFT_M: float = 400.0
+## The clear floor margin kept between a furniture footprint and the wall.
+const INTERIOR_WALL_MARGIN_M: float = 0.5
 
 const DATA_ID := "housing_balance"
 var _balance_cache: HousingBalanceData = null
@@ -116,6 +135,13 @@ var _catalog_read: bool = false
 var _catalog_problems: Array = []
 ## plot_id -> [{visitor_id, visitor_name, at}] (the persisted visitor list).
 var _visitors: Dictionary = {}
+## Round 109 runtime state: live house nodes, interiors and furnishing nodes
+## by plot, and which body stands inside which interior (player_id ->
+## {plot_id, outside_pos}).
+var _house_nodes: Dictionary = {}
+var _interior_nodes: Dictionary = {}
+var _furnishing_nodes: Dictionary = {}
+var _inside: Dictionary = {}
 ## Test seam: a non-negative value pins `_now()` (Unix seconds).
 var _test_now: int = -1
 
@@ -131,6 +157,9 @@ func _ready() -> void:
 	_load_owned()
 	_load_visitors()
 	_ensure_catalog()
+	# A house whose tier the deed remembers is rebuilt once the tree is up, so
+	# the door, the interior and the stored layout survive a reload.
+	call_deferred("_restore_built_plots")
 	GameLog.info("HousingService ready (%d plots, %d owned)" % [_plots.size(), _owned.size()])
 
 ## ------------------------------------------------------------------
@@ -146,15 +175,33 @@ func _svc(service_name: String):
 func set_service_override(service_name: String, node) -> void:
 	_test_overrides[service_name] = node
 
-## Test seam: wipe all runtime state.
+## Test seam: wipe all runtime state and free every node this service built.
 func clear_test_state() -> void:
+	_release_built_nodes()
 	_plots.clear()
 	_owned.clear()
 	_visitors.clear()
+	_inside.clear()
 	_test_overrides.clear()
 	_catalog_read = false
 	_catalog_problems = []
 	_test_now = -1
+
+
+## Free every house, interior and furnishing node this service spawned. A node
+## already freed by the tree is skipped; the dictionaries clear either way.
+func _release_built_nodes() -> void:
+	for plot_id in _interior_nodes:
+		var interior = _interior_nodes[plot_id]
+		if interior != null and is_instance_valid(interior):
+			interior.queue_free()
+	for plot_id in _house_nodes:
+		var house = _house_nodes[plot_id]
+		if house != null and is_instance_valid(house):
+			house.queue_free()
+	_house_nodes.clear()
+	_interior_nodes.clear()
+	_furnishing_nodes.clear()
 
 
 ## The housing clock in Unix seconds; `set_test_now` pins it for a receipt.
@@ -216,6 +263,8 @@ func register_plot(plot_id: String, zone_id: String, center: Vector3, radius: fl
 		"authored": false,
 		"display_name": display_name,
 		"upkeep_gold": 0,
+		"house_tier": "",
+		"furnishings": [],
 	}
 	_plots[plot_id] = plot
 	return plot
@@ -918,12 +967,18 @@ func _register_catalog_plot(row: Dictionary) -> void:
 		"owner_id": "",
 		"guard_id": "",
 		"ankh_id": "",
+		"house_tier": "",
+		"furnishings": [],
 	}
 	# A deed bought before this process started is stamped on at registration,
 	# so `get_nearest_plot(pos, "owned")` and the panel read one truth.
 	var deed: Dictionary = _owned.get(plot_id, {})
 	if not deed.is_empty():
 		plot["owner_id"] = str(deed.get("owner_id", ""))
+		plot["house_tier"] = str(deed.get("house_tier", ""))
+		var saved_furn: Variant = deed.get("furnishings", [])
+		if saved_furn is Array:
+			plot["furnishings"] = (saved_furn as Array).duplicate(true)
 	_plots[plot_id] = plot
 
 
@@ -1018,6 +1073,10 @@ func _write_deed(plot_id: String, owner_id: String, price: int, zone_id: String,
 		"bought_at": bought_at,
 		# Round 108: the upkeep window the purchase paid for. 0 = no upkeep.
 		"upkeep_paid_until": (bought_at + period) if period > 0 else 0,
+		# Round 109: the house tier and the furnishing layout ride with the
+		# deed, so a reload restores the house and every placed furnishing.
+		"house_tier": "",
+		"furnishings": [],
 	}
 
 
@@ -1207,6 +1266,537 @@ func _load_owned() -> void:
 
 
 ## ------------------------------------------------------------------
+## THE PLOT DOOR, THE INTERIOR AND FURNISHINGS (round 109)
+##
+## The house is no longer a shell you only walk around. A real HouseDoor on the
+## front wall asks `enter_house`; the door names its refusal reason (unowned,
+## no_house, not_on_list) and only the owner or a visitor on the plot's list
+## passes. Inside is its own planar space, lifted `INTERIOR_LIFT_M` off the plot
+## along its radial, with an exit HouseDoor back to where the body came in.
+## Decorative furnishings (Hearth Kit items that are placeable and not a craft
+## station) are placed at a spot, moved, and taken back into the bag; the
+## layout rides on the persisted deed under `furnishings` beside `house_tier`.
+## ------------------------------------------------------------------
+
+## Where a house interior stands in the world: straight out along the plot's
+## radial by INTERIOR_LIFT_M, so every plot's room is its own space. When the
+## plot centre cannot give a radial (a test plot at the origin) the lift is +Y.
+func interior_origin(plot_id: String) -> Vector3:
+	_ensure_catalog()
+	var plot: Dictionary = _plots.get(plot_id, {})
+	if plot.is_empty():
+		return Vector3.ZERO
+	var center: Vector3 = plot.get("center", Vector3.ZERO)
+	var up: Vector3 = center.normalized() if center.length() > 1.0 else Vector3.UP
+	return center + up * INTERIOR_LIFT_M
+
+
+## The interior's inner half extents (x = half width, y = half depth).
+func _interior_half_extent(plot_id: String) -> Vector2:
+	var tier := str(_plots.get(plot_id, {}).get("house_tier", ""))
+	var data = _resolve_house_data(tier) if tier != "" else null
+	if data == null:
+		return Vector2(2.0, 2.0)
+	return Vector2(maxf(0.5, float(data.footprint.x) * 0.5 - 0.2),
+		maxf(0.5, float(data.footprint.z) * 0.5 - 0.2))
+
+
+## The clear floor half extents a furnishing may occupy (wall margin removed).
+func interior_clear_half(plot_id: String) -> Vector2:
+	var half := _interior_half_extent(plot_id)
+	return Vector2(maxf(0.2, half.x - INTERIOR_WALL_MARGIN_M),
+		maxf(0.2, half.y - INTERIOR_WALL_MARGIN_M))
+
+
+## The layout stored for a plot (copies): [{uid, furnishing_id, x, z}].
+func furnishings_for(plot_id: String) -> Array:
+	_ensure_catalog()
+	var layout = _plots.get(plot_id, {}).get("furnishings", [])
+	return (layout as Array).duplicate(true) if layout is Array else []
+
+
+## True when the item is a DECORATIVE furnishing: placeable, and NOT one of
+## the functional craft/repair stations (`place_station` owns those).
+func is_decorative_furnishing(furnishing_id: String) -> bool:
+	var ds = _svc("DataService")
+	var item = ds.get_item(furnishing_id) if ds != null and ds.has_method("get_item") else null
+	if item == null or not bool(item.get("is_placeable")):
+		return false
+	var function := str(item.get("provides_function"))
+	return function != "blacksmith" and not STATION_FUNCTIONS.has(function)
+
+
+## The access gate for the plot door. Returns {ok, reason, message, role}:
+## role is "owner" or "visitor" on a pass. Every refusal names its reason:
+## invalid_player, unknown_plot, unowned, no_house, not_on_list.
+func can_enter_house(player, plot_id: String) -> Dictionary:
+	if player == null or not ("entity_id" in player):
+		return _house_no("invalid_player", "Only a body in the world can open the door.")
+	_ensure_catalog()
+	var plot: Dictionary = _plots.get(plot_id, {})
+	if plot.is_empty():
+		return _house_no("unknown_plot", "No plot is known under that name.")
+	var owner := str(plot.get("owner_id", ""))
+	if owner == "":
+		return _house_no("unowned", "No house stands here: nobody holds this deed.")
+	if str(plot.get("house_tier", "")) == "":
+		return _house_no("no_house", "No house stands on this plot yet.")
+	var pid := str(player.entity_id)
+	if pid == owner:
+		return {"ok": true, "reason": "", "message": "", "role": "owner"}
+	for entry in visitors_for(plot_id):
+		if str(entry.get("visitor_id", "")) == pid:
+			return {"ok": true, "reason": "", "message": "", "role": "visitor"}
+	return _house_no("not_on_list",
+		"The door is locked to you: only the owner and visitors on the list may enter. Stand on the plot and use /plotinfo to be noted as a visitor.")
+
+
+func _house_no(code: String, message: String) -> Dictionary:
+	return {"ok": false, "reason": code, "message": message}
+
+
+## True when the body is standing in a house interior.
+func is_inside(player_id: String) -> bool:
+	return _inside.has(player_id)
+
+
+## The plot whose interior the body stands in, or "".
+func inside_plot(player_id: String) -> String:
+	return str((_inside.get(player_id, {}) as Dictionary).get("plot_id", ""))
+
+
+## Enter the house on `plot_id` through its real door. The gate above decides;
+## a pass moves the body into the interior's own space (planar seat, exit door
+## in front of it) and remembers where it stood outside.
+func enter_house(player, plot_id: String) -> Dictionary:
+	var gate: Dictionary = can_enter_house(player, plot_id)
+	if not bool(gate.get("ok", false)):
+		return gate
+	var pid := str(player.entity_id)
+	if _inside.has(pid):
+		return _house_no("already_inside", "You are already inside a house.")
+	var plot: Dictionary = _plots[plot_id]
+	var interior := _ensure_interior(plot_id)
+	if interior == null:
+		return _house_no("spawn_failed", "The doorway does not open. (spawn failed)")
+	var outside_pos: Vector3 = player.get("global_position") if ("global_position" in player) else plot["center"]
+	_inside[pid] = {"plot_id": plot_id, "outside_pos": outside_pos}
+	var half := _interior_half_extent(plot_id)
+	var spawn: Vector3 = interior.global_position + Vector3(0.0, 1.1, half.y - 0.9)
+	# A house interior is a PLANAR space: the body carries its own seat flag
+	# (the same one a dungeon room declares), so SeatLaw hands it world +Y and
+	# the globes radial snap lets go while it stands inside.
+	if "planar_seat" in player:
+		player.planar_seat = true
+	if "velocity" in player:
+		player.velocity = Vector3.ZERO
+	if player is Node3D:
+		(player as Node3D).global_position = spawn
+		SeatLaw.stand(player, Vector3.UP)
+		SeatLaw.face(player, Vector3(0, 0, -1), Vector3.UP)
+	house_entered.emit(pid, plot_id)
+	var name_text := str(plot.get("display_name", plot_id))
+	var role := str(gate.get("role", ""))
+	var msg := ("You step inside %s." % name_text) if role == "owner" else ("You step inside %s as a listed visitor." % name_text)
+	return {"ok": true, "reason": "", "plot_id": plot_id, "inside": true, "role": role, "message": msg}
+
+
+## Leave the house interior through its exit door: back to the spot the body
+## stood on before entering, with the globe seat handed back to the radial.
+func leave_house(player) -> Dictionary:
+	if player == null or not ("entity_id" in player):
+		return _house_no("invalid_player", "Only a body in the world can leave the house.")
+	var pid := str(player.entity_id)
+	var record: Dictionary = _inside.get(pid, {})
+	if record.is_empty():
+		return _house_no("not_inside", "You are not inside a house.")
+	var plot_id := str(record.get("plot_id", ""))
+	_inside.erase(pid)
+	if "planar_seat" in player:
+		player.planar_seat = false
+	if "velocity" in player:
+		player.velocity = Vector3.ZERO
+	if player is Node3D:
+		var outside: Vector3 = record.get("outside_pos", _plots.get(plot_id, {}).get("center", Vector3.ZERO))
+		(player as Node3D).global_position = outside
+		SeatLaw.stand(player, SeatLaw.planet_up(player))
+	house_left.emit(pid, plot_id)
+	return {"ok": true, "reason": "", "plot_id": plot_id, "inside": false,
+		"message": "You step back outside."}
+
+
+## Build the interior once for a plot that has a house. Null until a house
+## stands there or when the plot cannot be built in the tree.
+func _ensure_interior(plot_id: String) -> Node3D:
+	var live = _interior_nodes.get(plot_id, null)
+	if live != null and is_instance_valid(live):
+		return live
+	var plot: Dictionary = _plots.get(plot_id, {})
+	var tier := str(plot.get("house_tier", ""))
+	if plot.is_empty() or tier == "":
+		return null
+	var data = _resolve_house_data(tier)
+	if data == null:
+		return null
+	var node := _build_interior_node(plot_id, data)
+	if not _add_to_world(node, interior_origin(plot_id)):
+		node.free()
+		return null
+	_interior_nodes[plot_id] = node
+	_sync_furnishings(plot_id)
+	return node
+
+
+## Parent a built node into the live world at `at` (the scene when there is one,
+## else the root) -- the same parent law `_spawn_at` follows for plot objects.
+func _add_to_world(node: Node3D, at: Vector3) -> bool:
+	var tree := get_tree() if is_inside_tree() else null
+	if tree == null:
+		return false
+	var parent: Node = tree.current_scene
+	if parent == null:
+		parent = tree.root
+	if parent == null:
+		return false
+	parent.add_child(node)
+	node.position = at
+	return true
+
+
+## The room shell: floor, four walls with a front doorway, a ceiling and the
+## exit HouseDoor. Its own Node3D root at the plot's interior origin, in the
+## "house_interiors" group. Geometry follows the HouseData tier's footprint and
+## wall height, like the outside structure.
+func _build_interior_node(plot_id: String, data: HouseData) -> Node3D:
+	var root := Node3D.new()
+	root.name = "house_interior_%s" % plot_id
+	root.add_to_group(INTERIOR_GROUP)
+	root.set_meta("plot_id", plot_id)
+	var t: float = 0.2
+	var w: float = maxf(2.0, float(data.footprint.x) - 0.4)
+	var d: float = maxf(2.0, float(data.footprint.z) - 0.4)
+	var half_w := w * 0.5
+	var half_d := d * 0.5
+	var wall_h: float = maxf(1.6, float(data.wall_height))
+	var door_w: float = clampf(float(data.door_width), 0.8, w - 0.4)
+	var door_h: float = minf(2.0, wall_h)
+	var lintel_h: float = maxf(0.0, wall_h - door_h)
+	var floor_col: Color = data.wall_color.darkened(0.3)
+	var wall_col: Color = data.wall_color.lightened(0.12)
+	var roof_col: Color = data.roof_color.darkened(0.15)
+	var front_piece_w: float = (w - door_w) * 0.5
+	var pieces: Array = [
+		# [size, local centre, colour]
+		[Vector3(w + t * 2.0, 0.2, d + t * 2.0), Vector3(0, -0.1, 0), floor_col],
+		[Vector3(w, wall_h, t), Vector3(0, wall_h * 0.5, -(half_d + t * 0.5)), wall_col],
+		[Vector3(t, wall_h, d), Vector3(-(half_w + t * 0.5), wall_h * 0.5, 0), wall_col],
+		[Vector3(t, wall_h, d), Vector3(half_w + t * 0.5, wall_h * 0.5, 0), wall_col],
+		[Vector3(front_piece_w, wall_h, t), Vector3(-(door_w * 0.5 + front_piece_w * 0.5), wall_h * 0.5, half_d + t * 0.5), wall_col],
+		[Vector3(front_piece_w, wall_h, t), Vector3(door_w * 0.5 + front_piece_w * 0.5, wall_h * 0.5, half_d + t * 0.5), wall_col],
+		[Vector3(w + t * 2.0, 0.2, d + t * 2.0), Vector3(0, wall_h + 0.1, 0), roof_col],
+	]
+	if lintel_h > 0.05:
+		pieces.append([Vector3(door_w, lintel_h, t), Vector3(0, door_h + lintel_h * 0.5, half_d + t * 0.5), wall_col])
+	for i in pieces.size():
+		var size: Vector3 = pieces[i][0]
+		var body := StaticBody3D.new()
+		body.name = "piece_%d" % i
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = size
+		shape.shape = box
+		body.add_child(shape)
+		var mesh := MeshInstance3D.new()
+		var box_mesh := BoxMesh.new()
+		box_mesh.size = size
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = pieces[i][2]
+		box_mesh.material = mat
+		mesh.mesh = box_mesh
+		body.add_child(mesh)
+		body.position = pieces[i][1]
+		root.add_child(body)
+	# The exit door, in the front gap, facing into the room.
+	var door_script: Script = load(HOUSE_DOOR_SCRIPT_PATH)
+	if door_script != null:
+		var door = door_script.new()
+		door.name = "ExitDoor"
+		door.plot_id = plot_id
+		door.inside = true
+		door.panel_color = Color(0.62, 0.48, 0.3, 1.0)
+		door.position = Vector3(0, door_h * 0.5, half_d + t * 0.5)
+		root.add_child(door)
+	return root
+
+
+## Keep the live furnishing nodes in step with the plot's stored layout: drop
+## nodes whose entry is gone, build missing ones, and seat every node at its
+## entry's spot. Nodes live as children of the interior root.
+func _sync_furnishings(plot_id: String) -> void:
+	var interior = _interior_nodes.get(plot_id, null)
+	if interior == null or not is_instance_valid(interior):
+		return
+	var layout: Array = _plots.get(plot_id, {}).get("furnishings", [])
+	var live: Dictionary = _furnishing_nodes.get(plot_id, {})
+	var wanted: Dictionary = {}
+	for entry in layout:
+		wanted[int(entry.get("uid", 0))] = entry
+	for uid in live.keys():
+		if wanted.has(uid):
+			continue
+		var stale = live[uid]
+		if stale != null and is_instance_valid(stale):
+			stale.remove_from_group(FURNISHING_GROUP)
+			stale.queue_free()
+		live.erase(uid)
+	for uid in wanted:
+		var entry: Dictionary = wanted[uid]
+		var node = live.get(uid, null)
+		if node == null or not is_instance_valid(node):
+			node = _build_furnishing_node(plot_id, entry)
+			interior.add_child(node)
+			live[uid] = node
+		node.position = Vector3(float(entry.get("x", 0.0)), float(node.get_meta("half_height", 0.5)), float(entry.get("z", 0.0)))
+	_furnishing_nodes[plot_id] = live
+
+
+## The furniture's own size from its item data (a unit box when unauthored).
+func _furnishing_size(item) -> Vector3:
+	if item != null:
+		var raw = item.get("furnishing_size")
+		if raw is Vector3 and (raw as Vector3).length_squared() > 0.0001:
+			return raw as Vector3
+	return Vector3(0.8, 0.8, 0.8)
+
+
+## One furniture node: a box of the item's own size and colour, collidable, in
+## the "placed_furnishings" group with its furnishing id and plot stamped.
+func _build_furnishing_node(plot_id: String, entry: Dictionary) -> StaticBody3D:
+	var furnishing_id := str(entry.get("furnishing_id", ""))
+	var ds = _svc("DataService")
+	var item = ds.get_item(furnishing_id) if ds != null and ds.has_method("get_item") else null
+	var size: Vector3 = _furnishing_size(item)
+	var node := StaticBody3D.new()
+	node.name = "furnishing_%s_%d" % [plot_id, int(entry.get("uid", 0))]
+	node.add_to_group(FURNISHING_GROUP)
+	node.set_meta("furnishing_id", furnishing_id)
+	node.set_meta("plot_id", plot_id)
+	node.set_meta("uid", int(entry.get("uid", 0)))
+	node.set_meta("half_height", size.y * 0.5)
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	shape.shape = box
+	node.add_child(shape)
+	var mesh := MeshInstance3D.new()
+	var box_mesh := BoxMesh.new()
+	box_mesh.size = size
+	var mat := StandardMaterial3D.new()
+	var col := Color(0.55, 0.38, 0.22, 1.0)
+	if item != null:
+		var raw_col = item.get("color")
+		if raw_col is Color:
+			col = raw_col
+	mat.albedo_color = col
+	box_mesh.material = mat
+	mesh.mesh = box_mesh
+	node.add_child(mesh)
+	node.position = Vector3(float(entry.get("x", 0.0)), size.y * 0.5, float(entry.get("z", 0.0)))
+	return node
+
+
+## True when a furnishing of this id at `spot` (x, z metres from the room
+## centre) fits inside the clear floor of the house on `plot_id`.
+func _spot_fits(plot_id: String, furnishing_id: String, spot: Vector2) -> bool:
+	var ds = _svc("DataService")
+	var item = ds.get_item(furnishing_id) if ds != null and ds.has_method("get_item") else null
+	var size := _furnishing_size(item)
+	var clear := interior_clear_half(plot_id)
+	return absf(spot.x) + size.x * 0.5 <= clear.x + 0.0001 \
+		and absf(spot.y) + size.z * 0.5 <= clear.y + 0.0001
+
+
+## The bag of a player, or null.
+func _bag_of(player_id: String):
+	var inv_svc = _svc("InventoryService")
+	if inv_svc == null or not inv_svc.has_method("get_inventory"):
+		return null
+	return inv_svc.get_inventory(player_id)
+
+
+## Put a decorative furnishing in a spot inside your house. Consumes ONE item
+## from the bag; the layout entry rides the deed and persists. Returns
+## {ok, reason, message, index, uid}. Refusals: invalid_player, unknown_plot,
+## not_owner, no_house, unknown_furnishing, not_decorative, out_of_bounds,
+## no_inventory, item_not_in_bag, spawn_failed.
+func place_furnishing(player, plot_id: String, furnishing_id: String, spot: Vector2 = Vector2.ZERO) -> Dictionary:
+	if player == null or not ("entity_id" in player):
+		return _house_no("invalid_player", "Only a body standing in the world can place a furnishing.")
+	var pid := str(player.entity_id)
+	_ensure_catalog()
+	var plot: Dictionary = _plots.get(plot_id, {})
+	if plot.is_empty():
+		return _house_no("unknown_plot", "No plot is known under that name.")
+	if str(plot.get("owner_id", "")) != pid:
+		return _house_no("not_owner", "Only the deed holder can furnish this house.")
+	if str(plot.get("house_tier", "")) == "":
+		return _house_no("no_house", "Build a house before you furnish it.")
+	var ds = _svc("DataService")
+	var item = ds.get_item(furnishing_id) if ds != null and ds.has_method("get_item") else null
+	if item == null or not bool(item.get("is_placeable")):
+		return _house_no("unknown_furnishing", "No such furnishing: %s." % furnishing_id)
+	if not is_decorative_furnishing(furnishing_id):
+		return _house_no("not_decorative", "%s is a station, not a furnishing. Use /placestation." % str(item.get("display_name")))
+	if not _spot_fits(plot_id, furnishing_id, spot):
+		return _house_no("out_of_bounds", "That spot is outside the room or against the wall.")
+	var bag = _bag_of(pid)
+	if bag == null or not bag.has_method("remove_item_by_id"):
+		return _house_no("no_inventory", "You have no bag to place from.")
+	if not bag.remove_item_by_id(furnishing_id, 1):
+		return _house_no("item_not_in_bag", "You are not carrying a %s." % furnishing_id)
+	var interior := _ensure_interior(plot_id)
+	if interior == null:
+		if bag.has_method("add_item"):
+			bag.add_item(item, 1)
+		return _house_no("spawn_failed", "The room could not be built, so nothing was placed.")
+	if not (plot.get("furnishings", []) is Array):
+		plot["furnishings"] = []
+	var layout: Array = plot["furnishings"]
+	var uid := 1
+	for entry in layout:
+		uid = maxi(uid, int(entry.get("uid", 0)) + 1)
+	layout.append({
+		"uid": uid,
+		"furnishing_id": furnishing_id,
+		"x": float(spot.x),
+		"z": float(spot.y),
+	})
+	var index := layout.size() - 1
+	_persist_layout(plot_id)
+	_sync_furnishings(plot_id)
+	furnishing_placed.emit(pid, plot_id, index, furnishing_id)
+	GameLog.info("HousingService: %s placed %s at #%d on %s" % [pid, furnishing_id, index + 1, plot_id])
+	return {"ok": true, "reason": "", "index": index, "uid": uid, "furnishing_id": furnishing_id,
+		"message": "Placed %s at (%.1f, %.1f) as furnishing #%d." % [str(item.get("display_name")), spot.x, spot.y, index + 1]}
+
+
+## Move an already placed furnishing to a new spot inside the room. Zero-based
+## `index` into `furnishings_for(plot_id)` (chat shows it 1-based).
+func move_furnishing(player, plot_id: String, index: int, spot: Vector2) -> Dictionary:
+	if player == null or not ("entity_id" in player):
+		return _house_no("invalid_player", "Only a body standing in the world can move a furnishing.")
+	var pid := str(player.entity_id)
+	_ensure_catalog()
+	var plot: Dictionary = _plots.get(plot_id, {})
+	if plot.is_empty():
+		return _house_no("unknown_plot", "No plot is known under that name.")
+	if str(plot.get("owner_id", "")) != pid:
+		return _house_no("not_owner", "Only the deed holder can move this house's furnishings.")
+	var layout: Array = plot.get("furnishings", [])
+	if index < 0 or index >= layout.size():
+		return _house_no("no_such_furnishing", "No furnishing sits at that spot number.")
+	var entry: Dictionary = layout[index]
+	var furnishing_id := str(entry.get("furnishing_id", ""))
+	if not _spot_fits(plot_id, furnishing_id, spot):
+		return _house_no("out_of_bounds", "That spot is outside the room or against the wall.")
+	entry["x"] = float(spot.x)
+	entry["z"] = float(spot.y)
+	layout[index] = entry
+	plot["furnishings"] = layout
+	_persist_layout(plot_id)
+	_sync_furnishings(plot_id)
+	furnishing_moved.emit(pid, plot_id, index)
+	return {"ok": true, "reason": "", "index": index, "furnishing_id": furnishing_id,
+		"message": "Moved furnishing #%d to (%.1f, %.1f)." % [index + 1, spot.x, spot.y]}
+
+
+## Take a placed furnishing back into your bag. Refuses when the bag lacks room.
+## Zero-based `index` like move_furnishing.
+func take_furnishing(player, plot_id: String, index: int) -> Dictionary:
+	if player == null or not ("entity_id" in player):
+		return _house_no("invalid_player", "Only a body standing in the world can take a furnishing back.")
+	var pid := str(player.entity_id)
+	_ensure_catalog()
+	var plot: Dictionary = _plots.get(plot_id, {})
+	if plot.is_empty():
+		return _house_no("unknown_plot", "No plot is known under that name.")
+	if str(plot.get("owner_id", "")) != pid:
+		return _house_no("not_owner", "Only the deed holder can take this house's furnishings.")
+	var layout: Array = plot.get("furnishings", [])
+	if index < 0 or index >= layout.size():
+		return _house_no("no_such_furnishing", "No furnishing sits at that spot number.")
+	var entry: Dictionary = layout[index]
+	var furnishing_id := str(entry.get("furnishing_id", ""))
+	var ds = _svc("DataService")
+	var item = ds.get_item(furnishing_id) if ds != null and ds.has_method("get_item") else null
+	var bag = _bag_of(pid)
+	if bag == null or not bag.has_method("add_item"):
+		return _house_no("no_inventory", "You have no bag to take it back into.")
+	if item != null and bag.has_method("can_add") and not bag.can_add(item, 1):
+		return _house_no("bag_full", "%s would not fit back in your bag." % str(item.get("display_name")))
+	layout.remove_at(index)
+	plot["furnishings"] = layout
+	_persist_layout(plot_id)
+	_sync_furnishings(plot_id)
+	if item != null:
+		bag.add_item(item, 1)
+	furnishing_taken.emit(pid, plot_id, index, furnishing_id)
+	return {"ok": true, "reason": "", "furnishing_id": furnishing_id,
+		"message": "Took %s back into your bag." % (str(item.get("display_name")) if item != null else furnishing_id)}
+
+
+## Write the plot's house tier and furnishing layout into its persisted deed.
+## A plot with no deed (the test seam `register_test_plot`) stays runtime-only.
+func _persist_layout(plot_id: String) -> void:
+	var plot: Dictionary = _plots.get(plot_id, {})
+	if plot.is_empty():
+		return
+	var deed: Dictionary = _owned.get(plot_id, {})
+	if deed.is_empty():
+		return
+	deed["house_tier"] = str(plot.get("house_tier", ""))
+	var layout = plot.get("furnishings", [])
+	deed["furnishings"] = (layout as Array).duplicate(true) if layout is Array else []
+	_owned[plot_id] = deed
+	_save_owned()
+
+
+## Rebuild the house (outside structure + door) for a plot from its deed.
+func _ensure_house_built(plot_id: String) -> Node3D:
+	var live = _house_nodes.get(plot_id, null)
+	if live != null and is_instance_valid(live):
+		return live
+	var plot: Dictionary = _plots.get(plot_id, {})
+	var tier := str(plot.get("house_tier", ""))
+	if plot.is_empty() or tier == "":
+		return null
+	var data = _resolve_house_data(tier)
+	if data == null:
+		return null
+	var house := _build_house_node(plot_id, plot["center"], data)
+	if not _spawn_at(house, plot):
+		house.free()
+		return null
+	plot["house_id"] = house.name
+	_house_nodes[plot_id] = house
+	return house
+
+
+## Boot restore: every plot whose deed remembers a house tier gets its house
+## node, its front door, its interior and its stored furnishing layout back.
+func _restore_built_plots() -> void:
+	if not is_inside_tree():
+		return
+	for plot_id in _plots:
+		var plot: Dictionary = _plots[plot_id]
+		if str(plot.get("owner_id", "")) == "" or str(plot.get("house_tier", "")) == "":
+			continue
+		if _ensure_house_built(plot_id) == null:
+			continue
+		_ensure_interior(plot_id)
+
+
+## ------------------------------------------------------------------
 ## CHAT COMMANDS (/buyplot /placeguard /placeankh /plotinfo)
 ## ------------------------------------------------------------------
 
@@ -1243,8 +1833,18 @@ func handle_housing_command(sender_id: String, command: String, args: Array) -> 
 			return _cmd_remove_station(sender_id, player, pos)
 		"payupkeep":
 			return _cmd_pay_upkeep(sender_id, player, pos)
+		"placefurnishing":
+			return _cmd_place_furnishing(sender_id, player, args)
+		"movefurnishing":
+			return _cmd_move_furnishing(sender_id, player, args)
+		"takefurnishing":
+			return _cmd_take_furnishing(sender_id, player, args)
 		"plotinfo":
 			var plot := get_nearest_plot(pos, "")
+			# Inside the house the plot is 400 m under the room, so read the
+			# interior record instead of answering "No plot nearby".
+			if plot.is_empty() and _inside.has(sender_id):
+				plot = _plots.get(inside_plot(sender_id), {})
 			if plot.is_empty():
 				_notify(sender_id, "No plot nearby.")
 				return true
@@ -1265,6 +1865,11 @@ func handle_housing_command(sender_id: String, command: String, args: Array) -> 
 			var stations: Dictionary = plot.get("stations", {})
 			if not stations.is_empty():
 				desc += " | stations: " + ", ".join(stations.keys())
+			var layout: Array = plot.get("furnishings", [])
+			if not layout.is_empty():
+				desc += " | furnishings: %d" % layout.size()
+			if str(plot.get("house_tier", "")) != "":
+				desc += " | house: %s" % str(plot.get("house_tier", ""))
 			_notify(sender_id, desc)
 			return true
 		_:
@@ -1307,6 +1912,71 @@ func _cmd_place_station(sender_id: String, player, pos: Vector3, args: Array) ->
 		}
 		_notify(sender_id, str(friendly.get(why, "Place failed: %s." % why)))
 	return true
+
+## The sender's own plot (one plot to a name), or {} when they hold no deed.
+## The furnishing commands use this instead of standing position, so they work
+## both on the plot and inside the house interior.
+func _owned_plot_for(sender_id: String) -> Dictionary:
+	_ensure_catalog()
+	var mine: Array = get_plots_for_player(sender_id)
+	return mine[0] if not mine.is_empty() else {}
+
+
+## /placefurnishing <furnishing_id> [x z]: put a decorative furnishing in a
+## spot inside your house (x, z metres from the room centre).
+func _cmd_place_furnishing(sender_id: String, player, args: Array) -> bool:
+	if args.is_empty() or str(args[0]).strip_edges().is_empty():
+		_notify(sender_id, "Usage: placefurnishing <furnishing_id> [x z]")
+		return true
+	var plot := _owned_plot_for(sender_id)
+	if plot.is_empty():
+		_notify(sender_id, "You hold no deed.")
+		return true
+	var spot := Vector2.ZERO
+	if args.size() >= 3:
+		var xs := str(args[1])
+		var zs := str(args[2])
+		if not xs.is_valid_float() or not zs.is_valid_float():
+			_notify(sender_id, "Spot must be two numbers in metres (x z).")
+			return true
+		spot = Vector2(xs.to_float(), zs.to_float())
+	var result := place_furnishing(player, str(plot["id"]), str(args[0]).strip_edges(), spot)
+	_notify(sender_id, str(result.get("message", result.get("reason", ""))))
+	return true
+
+
+## /movefurnishing <n> <x z>: move furnishing #n (as listed in /plotinfo order)
+## to a new spot inside the room.
+func _cmd_move_furnishing(sender_id: String, player, args: Array) -> bool:
+	if args.size() < 3 or not str(args[0]).is_valid_int() \
+			or not str(args[1]).is_valid_float() or not str(args[2]).is_valid_float():
+		_notify(sender_id, "Usage: movefurnishing <n> <x z>")
+		return true
+	var plot := _owned_plot_for(sender_id)
+	if plot.is_empty():
+		_notify(sender_id, "You hold no deed.")
+		return true
+	var index := str(args[0]).to_int() - 1
+	var spot := Vector2(str(args[1]).to_float(), str(args[2]).to_float())
+	var result := move_furnishing(player, str(plot["id"]), index, spot)
+	_notify(sender_id, str(result.get("message", result.get("reason", ""))))
+	return true
+
+
+## /takefurnishing <n>: take furnishing #n back into your bag.
+func _cmd_take_furnishing(sender_id: String, player, args: Array) -> bool:
+	if args.is_empty() or not str(args[0]).is_valid_int():
+		_notify(sender_id, "Usage: takefurnishing <n>")
+		return true
+	var plot := _owned_plot_for(sender_id)
+	if plot.is_empty():
+		_notify(sender_id, "You hold no deed.")
+		return true
+	var index := str(args[0]).to_int() - 1
+	var result := take_furnishing(player, str(plot["id"]), index)
+	_notify(sender_id, str(result.get("message", result.get("reason", ""))))
+	return true
+
 
 ## /removestation <function>: take a placed station back (item
 ## refunded to the purse).
@@ -1416,6 +2086,8 @@ func build_house(player, plot_id: String, house_id: String = "") -> Dictionary:
 	# The yard row is sized by the built tier, so re-seat any station placed
 	# before the house went up.
 	_reseat_stations(plot)
+	_house_nodes[plot_id] = house
+	_persist_layout(plot_id)
 	house_built.emit(pid, plot_id, house.name)
 	GameLog.info("HousingService: %s built %s on plot %s (%d gold)" % [pid, tier, plot_id, cost])
 	return {"ok": true, "house_id": house.name, "tier": tier}
@@ -1536,6 +2208,16 @@ func _build_house_node(house_id: String, center: Vector3, data: HouseData) -> St
 		slab.rotation = Vector3(0, 0, side * pitch)
 		slab.position = Vector3(side * half_w * 0.51667, floor_t + wall_h + 0.65, 0)
 		house.add_child(slab)
+	# Round 109: the plot door rides the front wall, in the doorway gap. Pressing
+	# E on it asks HousingService.enter_house, so the door and its gate are one.
+	var door_script: Script = load(HOUSE_DOOR_SCRIPT_PATH)
+	if door_script != null:
+		var door = door_script.new()
+		door.name = "HouseDoor"
+		door.plot_id = house_id
+		door.inside = false
+		door.position = Vector3(0, floor_t + 1.0, half_d + 0.06)
+		house.add_child(door)
 	return house
 
 
