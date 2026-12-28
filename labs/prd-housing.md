@@ -43,6 +43,10 @@ list.
 | Authored catalog + deed (round 103) | `buy_plot`, `authored_plots`, `owned_by`, `owned_record` | Plots from `data/balance/housing_catalog.tres`; the deed persists under `housing:owned` |
 | Upkeep charge (round 108) | `upkeep_due`, `upkeep_owed`, `pay_upkeep` | One period (`upkeep_period_hours` in `housing_balance.tres`, 168 h) for the plot's `upkeep_gold`; `upkeep_paid_until` on the deed; blocks `build_house` with `upkeep_due` while overdue |
 | Visitor list (round 108) | `visit_plot`, `note_visitor`, `visitors_for`, `visitor_count` | Non-owners only, deduped, newest first, capped at 20, persisted under `housing:visitors` |
+| Plot door + interior (round 109) | `enter_house`, `leave_house`, `HouseDoor` (`game/entities/house_door.gd`) | A front door node on the built house; E enters a planar interior 400 m off the plot (`house_interiors` group) with its own exit door back to where the body came from |
+| Door lock (round 109) | `can_enter_house` | Owner always passes (`owner`); a non-owner passes only when noted on the visitor list (`visitor`); refusals name `unknown_plot` / `unowned` / `no_house` / `not_on_list` |
+| Decorative furnishings (round 109) | `place_furnishing`, `move_furnishing`, `take_furnishing`, `furnishings_for` | Placeable Hearth Kit items that are not craft stations; spot `(x, z)` inside the room; bag item consumed/refunded; layout persisted on the deed under `furnishings` |
+| Layout restore (round 109) | `_restore_built_plots` | A restarted service reads `house_tier` + `furnishings` from the deed and rebuilds the house, door, interior and furnishing nodes |
 
 The demo plot is registered in `game/scenes/worlds/globe_world.gd` as
 `plot_haven_1` near the spawn surface, with a 50,000 gold price. There is no
@@ -63,6 +67,9 @@ The demo plot is registered in `game/scenes/worlds/globe_world.gd` as
 | `/placestation <furnishing_id>` | Consumes a functional furnishing item and places its station |
 | `/removestation` | Removes the first placed station and refunds the item |
 | `/payupkeep` | Pays one upkeep period on the owned plot the player stands on (round 108) |
+| `/placefurnishing <furnishing_id> [x z]` | Places a decorative furnishing at spot `(x, z)` inside your house (round 109) |
+| `/movefurnishing <n> <x z>` | Moves furnishing #n to a new spot inside the room (round 109) |
+| `/takefurnishing <n>` | Takes furnishing #n back into your bag (round 109) |
 
 All commands are routed through `ChatService` into
 `HousingService.handle_housing_command`. The service resolves the nearest
@@ -122,6 +129,12 @@ The current housing build is narrower than the vocabulary:
   guild hall would need a plot owner kind, a guild access stamp and a
   permission path before the vocabulary becomes a real guild-house feature.
 
+Round 109 adds the house door gate: `can_enter_house` passes the owner and any
+non-owner on the plot's own visitor list (the list `visit_plot` / `/plotinfo`
+writes), and refuses everyone else `not_on_list` with a sentence. The chain of
+house access enforcement is closed for the plot door; guard/ankh placement
+access is unchanged.
+
 ## Guards and ankhs
 
 A house guard is a `GuardData`-driven NPC/enemy hybrid. `house_guard`
@@ -160,10 +173,14 @@ uses.
 
 Decorative Hearth Kit items (`furn_fireplace_stone`, `furn_wooden_chair`,
 `furn_plank_bed`, `furn_bookshelf`, `furn_potted_megaseed`,
-`furn_coat_rack`, `furn_lantern_post`) resolve as data and are checked by
-`test_house_catalog`, but they are **not placeable** through `place_station`:
-their `provides_function` is blank or non-station (`lore_library`,
-`ambient_light`, `home_bind`). There is no general furniture-placement path.
+`furn_coat_rack`, `furn_lantern_post`) are placeable since round 109 through
+the separate decorative path: `place_furnishing`, `move_furnishing` and
+`take_furnishing` accept any placeable item whose `provides_function` is not a
+craft/repair station (`is_decorative_furnishing`), seat a box node (item's
+`furnishing_size` and `color`) as a child of the interior root in group
+`placed_furnishings`, and keep the layout on the deed. Refusals name
+`not_decorative` for station items, `out_of_bounds` for a spot outside the
+room's clear floor, and `no_house` when no house stands yet.
 
 `FurnishingData.maintenance_cost` and `Item.maintenance_cost` still have no
 reader. Upkeep is charged instead per plot from data: each deed carries
@@ -174,15 +191,19 @@ reader. Upkeep is charged instead per plot from data: each deed carries
 
 ## Persistence and authority
 
-Housing is currently **runtime-only**. `_plots` is a plain dictionary on the
-service; there is no `DictStore` key, no `save_plot`, no `load_plots`, and no
-boot restore. The plot itself is registered by `globe_world` each boot. A
-restart therefore returns the demo plot to unowned, removes every house,
-guard, ankh and station, and clears the player's `house_tier`/station record.
+The **deed** persists under `housing:owned`: owner, price, zone, purchase time,
+`upkeep_paid_until` (round 108), and since round 109 `house_tier` plus the
+`furnishings` layout array (`[{uid, furnishing_id, x, z}]`). The visitor list
+persists under `housing:visitors`. A restarted service reads the deed at
+catalog registration and `_restore_built_plots` rebuilds the house node, its
+front `HouseDoor`, the interior room and every furnishing node at its stored
+spot.
 
-The account-level home bind does survive through the existing player and
-`RespawnService` state only as far as that state is persisted; the plot
-record does not. Do not promise a durable homestead from this service yet.
+Still runtime-only: guards, personal ankhs, placed stations (`plot.stations`)
+and the scene-registered demo ring's record have no store key and are not
+rebuilt on restart. The account-level home bind survives only as far as the
+player / `RespawnService` state persists. Do not promise a durable guard, ankh
+or station yet.
 
 ## Receipts
 
@@ -201,8 +222,16 @@ record does not. Do not promise a durable homestead from this service yet.
   factories, per-player hostility, watch-group sharing, permanent grudges,
   faction hostility and entity defaults.
 
-There is no receipt for plot persistence, furniture placement, house access,
-teleport home, storage, guild houses or relocation. Those are not shipped.
+- `game/tests/test_housing_door_furnishings.gd` (round 109): the front and
+  exit `HouseDoor` nodes, entering the interior's own planar space and leaving
+  back to the outside spot, the owner/visitor lock and its refusal reasons
+  (`not_on_list`, `unowned`, `no_house`, `unknown_plot`), decorative
+  place/move/take with bag and layout checks, the chat verbs, the deed's
+  `house_tier` + `furnishings` under `housing:owned`, and a restarted service
+  rebuilding the house, door, interior and furnishing nodes.
+
+There is no receipt for teleport home, storage, guild houses or relocation.
+Those are not shipped.
 
 ## Known gaps
 
@@ -212,14 +241,14 @@ teleport home, storage, guild houses or relocation. Those are not shipped.
   `housing:visitors`; the panel exists (`housing_ui.gd`). The demo scene plot
   (`plot_haven_1`) is still a scene registration.
 - **Upkeep charge and visitor list are CLOSED (round 108).**
-  `test_housing_gaps.gd` is the receipt. Still open from the same thin list:
-  a housing plot door (there is no door interactable or interior) and
-  decorative furnishings placement (only functional stations can be placed;
-  Hearth Kit items still have no placement path).
+  `test_housing_gaps.gd` is the receipt.
+- **Plot door, decorative furnishings and house access enforcement are CLOSED
+  (round 109, T099-SYN-E6A91).** `test_housing_door_furnishings.gd` is the
+  receipt. Guards, ankhs and placed stations still do not persist across a
+  restart; only the deed, the house tier/interior, the door lock and the
+  furnishing layout do.
 - No interior/exterior customization, no storage chest, no teleport-home
   command and no guild house.
-- No plot access enforcement on the house structure; only guards and ankhs
-  carry `PlacementAccess`.
 - No relocation, sale, abandonment or demolition. One plot per player and one
   house per plot are hard rules.
 - `prd.md` sec. 8 lists four house types (small/medium/large/mansion) and
