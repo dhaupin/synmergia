@@ -14460,9 +14460,11 @@ Task key: T103-SYN-DEXY5
 
 Report: [`labs/reports/T103-SYN-DEXY5_PERF_PLACEHOLDERS_CYLINDERS_TICKERS_LOOKS.md`](./reports/T103-SYN-DEXY5_PERF_PLACEHOLDERS_CYLINDERS_TICKERS_LOOKS.md).
 
-## 2026-12-28e -- T104-SYN-W4EK6 -- art lane wave 5: interior furnishing models, equipment icon wave 1 (36 icons), title row icons, interior look frames
+## 2026-12-28e -- T105-SYN-H33YF -- art lane wave 5: interior furnishing models, equipment icon wave 1 (36 icons), title row icons, interior look frames
 
-Task key: T104-SYN-W4EK6
+Task key: T105-SYN-H33YF (renumbered from T104-SYN-W4EK6 after origin/cairn
+merged PR #397, which took the T104-SYN base as T104-SYN-5NR9H; the branch
+merged cairn before the push and only this lane's files were renamed).
 
 **1. Survey (after T102).** Measured from the records and the T100/T101/T102
 limit lists: the 7 decorative Hearth Kit items placed inside a house interior
@@ -14495,7 +14497,7 @@ reaches 0.08 m past +X; megaseed leaves stand 0.13 m above its 1 m box.
 `staff_walnut.png` + `items/item_brass_fitting`. Three 4 x 3 white-ground
 sheets painted from the style sheet (`artifacts/art_work/icons/raw_sheets/t104_*.jpg`),
 imported with `--import-sheet --cols 4`, cut (`--cut --only`, 64 px RGBA),
-reviewed (`labs/reports/T104-SYN-W4EK6-icons-staffs_{a,b}.png`). `--check`:
+reviewed (`labs/reports/T105-SYN-H33YF-icons-staffs_{a,b}.png`). `--check`:
 562 listed, 0 still flat, 0 bad. Archive 525 -> 561 webp, manifest +36 rows.
 Wired 35 `data/weapons/wep_*.tres` `icon_path` and `item_brass_fitting.tres`:
 weapons 11 -> 45 distinct icons; 0 records use `staff_walnut.png`; only
@@ -14512,7 +14514,7 @@ cleared when empty. `test_titles_panel.gd` 54 -> 58 checks.
 A/B frames under Vulkan llvmpipe + Xvfb: hall interior with the 7 mounted
 decorations `interior_front` ink 3.48 % and `interior_back` 13.88 %, cottage
 front `HouseDoor` `door_front` 2.27 %. Frames viewed:
-`labs/reports/T104-SYN-W4EK6-interior-{front,back}.png`,
+`labs/reports/T105-SYN-H33YF-interior-{front,back}.png`,
 `...-door-front.png`: bookshelf with books, stone fireplace with flames,
 plank bed with pillow and blanket, chair, coat rack with green coat, lantern
 post with lit lantern, potted megaseed, exit door, dark timber front door on
@@ -14529,4 +14531,4 @@ text-only; NPC/sign icons still have no UI caller. Checks:
 `test_item_catalog` 13/0, `test_model_lod` 401/0, `test_parse_check` 1421
 compiled / 0 broken, `--import` rc 0, `icon_art.py --check` OK, `--lint-sets`
 OK, `task_ids.py check` OK, `check_docs_links.py` OK. Report:
-[`labs/reports/T104-SYN-W4EK6_ART_LANE_INTERIOR_FURNISHINGS_AND_EQUIPMENT_ICONS.md`](./reports/T104-SYN-W4EK6_ART_LANE_INTERIOR_FURNISHINGS_AND_EQUIPMENT_ICONS.md).
+[`labs/reports/T105-SYN-H33YF_ART_LANE_INTERIOR_FURNISHINGS_AND_EQUIPMENT_ICONS.md`](./reports/T105-SYN-H33YF_ART_LANE_INTERIOR_FURNISHINGS_AND_EQUIPMENT_ICONS.md).

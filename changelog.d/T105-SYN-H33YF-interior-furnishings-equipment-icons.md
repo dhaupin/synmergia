@@ -1,6 +1,6 @@
 ### Added
 
-- **Interior decorative furnishings mount their authored models (T104-SYN-W4EK6).**
+- **Interior decorative furnishings mount their authored models (T105-SYN-H33YF).**
   `HousingService._build_furnishing_node` now mounts the item's `model_path`
   sculta GLB folded per material (`DressMerge.merge_imported`, child
   `ModelRoot`) on the room floor and drops the plain `BoxMesh` when a model
@@ -13,7 +13,7 @@
   45 draws. `probe_housing_models` grew 65 -> 116 checks (section E: folded
   mesh per material, no stray box, collider size, base on the floor, pinned
   bounds, no-model fallback).
-- **Equipment icon wave 1: 36 painted icons (T104-SYN-W4EK6).**
+- **Equipment icon wave 1: 36 painted icons (T105-SYN-H33YF).**
   `scripts/icon_art.py` SPECS 526 -> 562: the 35 staff / wand / relic weapon
   records that all shared `staff_walnut.png` (`items/wep_*`, one icon per
   record: 23 staffs, 10 wands, 2 relics) and `items/item_brass_fitting`, the
@@ -22,7 +22,7 @@
   Weapon distinct icons 11 -> 45; 0 weapon records use `staff_walnut.png`;
   only `item_sealed_crate.tres` keeps the crate icon. Archive and manifest
   hold 561 icons.
-- **Title icons in the Titles pane (T104-SYN-W4EK6).** `title_ui.gd` rows lead
+- **Title icons in the Titles pane (T105-SYN-H33YF).** `title_ui.gd` rows lead
   with a 32 px `TitleIcon` (`TitleData.icon_path`), and the equipped
   `PrefixIcon` / `SuffixIcon` sit beside `PrefixLabel` / `SuffixLabel` inside
   `PrefixValueRow` / `SuffixValueRow`, hidden and cleared when the slot is

@@ -214,7 +214,7 @@ No API key for any third-party image service is set in the workspace env.
   faces Godot -Z, so the look camera stands on the -Z side. In-engine frames:
   `labs/reports/T102-SYN-PG07M-live_{melee,ranged,bow,lineup_weapons}.png`,
   model contact sheet `labs/reports/T102-SYN-PG07M-gear_models.png`.
-- **Fifth wave (2026-12-28, T104-SYN-W4EK6):** no new sculta models; the
+- **Fifth wave (2026-12-28, T105-SYN-H33YF):** no new sculta models; the
   wave mounted existing ones and painted icons. `HousingService._build_furnishing_node`
   now mounts the 7 decorative furnishing GLBs folded inside a house interior
   (collider stays `furnishing_size`, model base on the room floor, box
@@ -225,9 +225,9 @@ No API key for any third-party image service is set in the workspace env.
   probe builds a room shell whose floor top is at y = 0 on the stage ground
   plane at y = 0, lift the staged room a few cm or the frame shows z-fight
   stripes. In-engine frames:
-  `labs/reports/T104-SYN-W4EK6-interior-{front,back}.png`,
-  `labs/reports/T104-SYN-W4EK6-door-front.png`; icon review sheets
-  `labs/reports/T104-SYN-W4EK6-icons-staffs_{a,b}.png`.
+  `labs/reports/T105-SYN-H33YF-interior-{front,back}.png`,
+  `labs/reports/T105-SYN-H33YF-door-front.png`; icon review sheets
+  `labs/reports/T105-SYN-H33YF-icons-staffs_{a,b}.png`.
 
 ## 3. Blender (context)
 

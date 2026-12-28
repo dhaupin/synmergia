@@ -1,8 +1,8 @@
-## probe_housing_interior_frames.gd -- rendered look receipt for the T104
-## housing interior wave (task T104-SYN-W4EK6).
+## probe_housing_interior_frames.gd -- rendered look receipt for the T105
+## housing interior wave (task T105-SYN-H33YF).
 ##
 ## T100 left the house interior, the plot door and the placed furnishing boxes
-## unviewed; T104 mounts the seven decorative furnishing GLBs folded inside
+## unviewed; T105 mounts the seven decorative furnishing GLBs folded inside
 ## the room. This probe builds the REAL nodes through HousingService
 ## (`_build_interior_node`, `_build_furnishing_node`, `_build_house_node`) on a
 ## daylight stage and saves three frames at 1280 x 720:

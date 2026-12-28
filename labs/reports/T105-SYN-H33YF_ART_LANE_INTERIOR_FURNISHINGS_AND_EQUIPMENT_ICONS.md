@@ -1,9 +1,15 @@
-# T104-SYN-W4EK6 -- art lane wave 5: interior furnishing models, equipment icon wave 1, title row icons, interior look frames
+# T105-SYN-H33YF -- art lane wave 5: interior furnishing models, equipment icon wave 1, title row icons, interior look frames
 
-Task key: `T104-SYN-W4EK6` (allocated offline with
-`python3 scripts/task_ids.py next --lane SYN --offline` after T103; free in
-`labs/TASKS.md`, `labs/reports/`, `artifacts/`, `origin/cairn` and the open
-PR list before the push). Fifth art-lane wave after
+Task key: `T105-SYN-H33YF`. It was first allocated offline as
+`T104-SYN-W4EK6` (free then in `labs/TASKS.md`, `labs/reports/`,
+`artifacts/`, `origin/cairn` and the open PR list); before the push
+`origin/cairn` merged PR #397, which took the `T104-SYN` base as
+`T104-SYN-5NR9H`. The branch merged `origin/cairn` (no conflicts), and the
+checker's rule -- one key per `T<number>-<lane>` base
+(`duplicate task base T104-SYN`) -- renumbered this task to
+`T105-SYN-H33YF` (`task_ids.py next --lane SYN --offline`): the report, the
+PNGs, the changelog, the probe comment, the `testsets.conf` pin and the task
+section follow. Only this lane's files were renamed. Fifth art-lane wave after
 [T102-SYN-PG07M](./T102-SYN-PG07M_ART_LANE_GEAR_AND_RECORD_ICONS.md): it
 takes the next gaps measured from the records and from T100/T101/T102's own
 limit lists.
@@ -175,7 +181,7 @@ passed, 0 failed.**
 ## 3. Look frames and review sheets (viewed)
 
 - Icon sheets: the 2 review sheets
-  `labs/reports/T104-SYN-W4EK6-icons-staffs_a.png` and
+  `labs/reports/T105-SYN-H33YF-icons-staffs_a.png` and
   `...-icons-staffs_b.png` (18 tiles each, labelled by id) and the 3 raw
   sheets. Every icon is cut clean to its own silhouette, none shows a
   neighbour fragment; starters read lighter and plain (ribbon-bound staff,
@@ -191,21 +197,21 @@ passed, 0 failed.**
   chain and emerald core); `item_brass_fitting` is a clean square brass block
   with a bolt hole.
 - Rendered frames (`labs/reports/`):
-  - `T104-SYN-W4EK6-interior-front.png`: the hall room from the back-left
+  - `T105-SYN-H33YF-interior-front.png`: the hall room from the back-left
     corner: the exit doorway (pale wall, tan panel, pale frame strips, light
     streaks on the floor), the coat rack (wooden stand with a green coat),
     the lantern post (wooden post with hanging lantern), the potted megaseed
     (yellow bloom and green leaves in a dark planter), the wooden chair; the
     plank bed's red blanket corner at the bottom edge. Floor, walls and
     ceiling are the flat-coloured room shell boxes.
-  - `T104-SYN-W4EK6-interior-back.png`: the back wall from the front-right:
+  - `T105-SYN-H33YF-interior-back.png`: the back wall from the front-right:
     bookshelf with coloured books, stone fireplace with grey mantel and
     orange flame cones, plank bed with white pillow and red blanket, wooden
     chair, lantern post with its bright yellow lantern, potted megaseed
     behind the coat rack (green coat on its wooden stand in the right
     foreground). All 7 decorations are grounded on the floor, none floats
     or clips a wall.
-  - `T104-SYN-W4EK6-door-front.png`: the cottage front wall on grass under
+  - `T105-SYN-H33YF-door-front.png`: the cottage front wall on grass under
     the daylight stage: the dark timber HouseDoor panel in the doorway with
     its stone threshold, the lit yellow shop window with green flower boxes,
     the teal conduit bollard, the roof edge and chimney. The door reads as a
