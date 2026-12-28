@@ -111,11 +111,17 @@ jobs:
       # The .godot/ import cache is what makes CI viable: without it every
       # run re-imports all assets inside the first engine boot (the old
       # workflow's 3m07s hang). Keyed on game content + engine version.
+      # The .import / .uid sidecars are cached with it: most are untracked,
+      # and godot-ci shares this cache key and skips its import on an exact
+      # hit, so the restored cache must carry them (R7).
       - name: Cache Godot Import Cache (.godot/)
         uses: actions/cache@v6
         with:
-          path: game/.godot
-          key: godot-import-${{ env.GODOT_VERSION }}-${{ hashFiles('game/**', 'game/project.godot') }}
+          path: |
+            game/.godot
+            game/**/*.import
+            game/**/*.uid
+          key: godot-import-${{ env.GODOT_VERSION }}-sidecars-v1-${{ hashFiles('game/**', 'game/project.godot') }}
           restore-keys: |
             godot-import-${{ env.GODOT_VERSION }}-
 

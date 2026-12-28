@@ -150,11 +150,18 @@ jobs:
         # The warm import is ~60-76 s of parsing and it is IDENTICAL work in
         # every matrix job. Keyed on the tree, so any .gd/.tres/.tscn change
         # busts it; restore-keys keeps a near-miss cache for a fast re-import.
+        # The cache also carries the .import and .uid sidecars the import
+        # writes NEXT TO the assets: most are untracked (.gitignore *.import /
+        # *.uid), so a fresh checkout has none and a .godot-only restore
+        # cannot remap models, icons or audio without an import pass (R7).
         id: godot-import-cache
         uses: actions/cache@v6
         with:
-          path: game/.godot
-          key: godot-import-${{ env.GODOT_VERSION }}-${{ hashFiles('game/**') }}
+          path: |
+            game/.godot
+            game/**/*.import
+            game/**/*.uid
+          key: godot-import-${{ env.GODOT_VERSION }}-sidecars-v1-${{ hashFiles('game/**') }}
           restore-keys: |
             godot-import-${{ env.GODOT_VERSION }}-
       - name: Warm the class cache
