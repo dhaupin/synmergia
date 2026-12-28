@@ -201,11 +201,13 @@ func _create_slot_box(slot: String) -> VBoxContainer:
 	value_row.add_theme_constant_override("separation", UIStyles.space("xs"))
 	box.add_child(value_row)
 
-	# The worn title's painted icon, beside its name (the same 32 px row icon
-	# the character sheet's item picker uses). Empty slot -> hidden.
+	# The worn title's painted icon, beside its name. 24 px, not the 32 px
+	# row icon: the slot row must stay at the value label's own height, or the
+	# Titles content minimum grows past the 800x450 floor's 92% clamp
+	# (test_settings_title_ferry_pass13). Empty slot -> hidden.
 	var slot_icon := TextureRect.new()
 	slot_icon.name = "PrefixIcon" if is_prefix else "SuffixIcon"
-	slot_icon.custom_minimum_size = Vector2(32, 32)
+	slot_icon.custom_minimum_size = Vector2(24, 24)
 	slot_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	slot_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	slot_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER

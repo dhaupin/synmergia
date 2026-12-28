@@ -147,9 +147,14 @@ archive as a pack asset); the only record still on `sealed_crate.png` is
   `IconResolver.try_icon(title.icon_path)`; hidden when the path is empty or
   the texture is null.
 - `_create_slot_box` wraps the value label in a `PrefixValueRow` /
-  `SuffixValueRow` HBox and adds a 32 px `PrefixIcon` / `SuffixIcon` beside
+  `SuffixValueRow` HBox and adds a 24 px `PrefixIcon` / `SuffixIcon` beside
   it; `_show_slot` sets it to the worn title's icon and shows it, and clears
-  and hides it when the slot is empty. `PrefixLabel` / `SuffixLabel` keep
+  and hides it when the slot is empty. The slot icon is 24 px, not the row
+  icon's 32 px: at 32 px the value row grew by 10 px and the Titles content
+  minimum reached 419 px against the 800 x 450 floor's 92% clamp of 414 px
+  (CI `godot (g1)` red on `test_settings_title_ferry_pass13`); at 24 px the
+  row keeps the value label's own height and the test's content minimum reads
+  (408, 385) against (736, 414). `PrefixLabel` / `SuffixLabel` keep
   their names, font rung and ellipsis behaviour; the Equip dialog rows stay
   text-only.
 
@@ -261,8 +266,12 @@ sun); the real game lighting is not represented.
   lavapipe, 1280 x 720.
 - `test_housing_door_furnishings` 41 / 0; `test_housing_plot` 63 / 63;
   `probe_placeable_stations` 25 checks passed.
-- `test_titles_panel` 58 passed, 0 failed (was 54); `test_ui_theme` 227 / 0;
-  `test_parse_check` 1421 compiled, 1 baselined, 0 broken.
+- `test_titles_panel` 58 passed, 0 failed (was 54);
+  `test_settings_title_ferry_pass13` 49 passed, 0 failed (was the one red in
+  CI `godot (g1)` before the slot icon moved from 32 px to 24 px);
+  `test_ui_theme` 227 / 0; `test_parse_check` 1424 compiled, 1 baselined, 0
+  broken; `test_panel_tab_ring` 8 / 0; `test_chrome_no_overlap` 123 / 0;
+  `test_panel_settings_wire` 28 / 0.
 - `test_icon_paths` 21 / 0; `test_data_naming_lint` 79 / 0;
   `test_item_catalog` 13 / 0; `test_model_lod` 401 / 0.
 - `godot --headless --path game --import` exit 0.

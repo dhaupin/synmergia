@@ -14505,9 +14505,12 @@ weapons 11 -> 45 distinct icons; 0 records use `staff_walnut.png`; only
 
 **4. Title row icons.** `title_ui.gd`: 32 px `TitleIcon` (first child of
 `TitleRow_<id>`, `IconResolver.try_icon(title.icon_path)`, hidden when null);
-`PrefixIcon` / `SuffixIcon` beside `PrefixLabel` / `SuffixLabel` inside
-`PrefixValueRow` / `SuffixValueRow`, shown for the worn title, hidden and
-cleared when empty. `test_titles_panel.gd` 54 -> 58 checks.
+`PrefixIcon` / `SuffixIcon` (24 px: 32 px pushed the Titles content minimum
+to 419 px past the 800 x 450 floor's 414 px 92% clamp and turned CI godot g1
+red on `test_settings_title_ferry_pass13`) beside `PrefixLabel` /
+`SuffixLabel` inside `PrefixValueRow` / `SuffixValueRow`, shown for the worn
+title, hidden and cleared when empty. `test_titles_panel.gd` 54 -> 58 checks;
+`test_settings_title_ferry_pass13` 49/0.
 
 **5. Frames.** New `game/tests/probe_housing_interior_frames.gd` (pinned
 `[untriaged]` in `scripts/testsets.conf`): 12 passed, 0 failed; 1280 x 720
@@ -14528,7 +14531,7 @@ text-only; NPC/sign icons still have no UI caller. Checks:
 `test_housing_door_furnishings` 41/0, `test_housing_plot` 63/63,
 `probe_placeable_stations` 25, `test_titles_panel` 58/0, `test_ui_theme`
 227/0, `test_icon_paths` 21/0, `test_data_naming_lint` 79/0,
-`test_item_catalog` 13/0, `test_model_lod` 401/0, `test_parse_check` 1421
+`test_item_catalog` 13/0, `test_model_lod` 401/0, `test_parse_check` 1424
 compiled / 0 broken, `--import` rc 0, `icon_art.py --check` OK, `--lint-sets`
 OK, `task_ids.py check` OK, `check_docs_links.py` OK. Report:
 [`labs/reports/T105-SYN-H33YF_ART_LANE_INTERIOR_FURNISHINGS_AND_EQUIPMENT_ICONS.md`](./reports/T105-SYN-H33YF_ART_LANE_INTERIOR_FURNISHINGS_AND_EQUIPMENT_ICONS.md).
