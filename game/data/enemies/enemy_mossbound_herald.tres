@@ -6,6 +6,7 @@
 script = ExtResource("1")
 id = "mossbound_herald"
 display_name = "The Mossbound Herald"
+icon_path = "res://icons/enemies/mossbound_herald.png"
 description = "A colossal tortoise-fortress carrying an entire rooftop-garden ruin on its shell: trees, an archway, a tiny dormant bell tower. Calm teal circuitry, no corruption -- an ambulatory ruin that grazes the plains and only retaliates when struck. Leave it in peace and it will outwalk centuries."
 enemy_type = 4
 level = 45
@@ -44,7 +45,6 @@ gold_min = 800
 gold_max = 1500
 xp_reward = 4000
 skills = Array[String](["monster_howl", "monster_bite"])
-icon_path = ""
 scale = 2.6
 animation_set = ""
 model_id = "enemy_mossbound_herald"

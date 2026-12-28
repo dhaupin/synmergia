@@ -142,10 +142,12 @@ Open, with no claim attached (closures re-checked 2026-12-15 against
   modifier; `gen_player_models.py` aliases `box = model_primitives.box`.
   `py_compile` OK; asset regeneration was NOT run (the staged Blender binary
   lacks `libSM`/`libICE` on this host).
-- **The rest of the cast still reuses player bodies.** Nine bespoke NPC bodies
-  exist (guard, elder, merchant, trainer, blacksmith, herbalist, ferryman,
-  tidewright, Deep Warden); the other NPC records still mount a species body,
-  and faces and gear are coarse blocks.
+- **CLOSED -- every NPC record wears a generated NPC body (rounds 83-84).**
+  Eighteen bespoke NPC bodies exist: the nine originals (guard, elder,
+  merchant, trainer, blacksmith, herbalist, ferryman, tidewright, Deep
+  Warden), five capital bodies and four trade bodies. The 20 NPC records map
+  onto them with three shared bodies (smithy, herbalist, skill academy); no
+  record borrows a player species body. Faces and gear are coarse blocks.
 - **A body still draws as many detached blocks, and that is now a number.**
   Connected ink islands in a 400x480 preview silhouette: all nine NPC bodies
   read 1 island after round 93's box fix; the trade NPCs read 12-16.
@@ -303,7 +305,9 @@ Open, with no claim attached (rounds 102-111; closures re-checked 2026-12-15):
   `test_market_gaps` / `test_market_ui` / `test_market_panel` still green.
   STILL OPEN: market mail, COD, a bid button in the market panel and offer
   escrow; guards/ankhs/stations still do not persist, and there is no storage
-  chest, teleport-home, guild house or house move/sale.
+  chest, teleport-home, guild house or house move/sale. Updated
+  T101-SYN-MMETX: a built house draws its authored tier model and a placed
+  functional station draws its furnishing model (both folded per material).
 - **CLOSED -- one empty word (round 114).** `UIStyles.EMPTY_TEXT` /
   `PREVIEW_BASE_NAME` own the words; `test_pane_empty_word` 22 checks (8 red if
   one pane is reverted).

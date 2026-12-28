@@ -15,3 +15,4 @@ stealth_type = 3
 break_on_damage = true
 break_on_action = false
 detection_radius = 0.0
+icon_path = "res://icons/buffs/stealth_vanish.png"

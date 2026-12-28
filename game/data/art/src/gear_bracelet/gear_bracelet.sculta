@@ -1,0 +1,45 @@
+# gear_bracelet.sculta -- Rune Bracelet: a wrist cuff, one per wrist.
+#
+# Built for the Synmergia model registry (labs/prd-models.md):
+#   res://data/models/gear/gear_bracelet.glb   runtime asset (exported, Y-up)
+#   res://data/models/gear/gear_bracelet.tres  ModelData record (kind = PROP)
+#
+# Sculta is Z-up; the GLB export maps sculta (x, y, z) -> Godot (x, z, -y).
+# Mounted on the wrist bone (hand_l) and mirrored to the other wrist by
+# GearMount. The ORIGIN IS THE ATTACH POINT and sits on the wrist axis at the
+# centre of the ring hole. Radially symmetric around Z: the same un-mirrored
+# mesh serves both wrists. Fit: BONE on hand_l, pair.
+#
+# Five stacked twelve-sided rings (flush butt joints): brass edge band, steel
+# band, glowing teal rune band, steel band, brass edge band. Outer diameter
+# 0.126, wall 0.018, height 0.058.
+#
+# Eval:
+#   sculta-3d eval --scene --critique --json \
+#     -o game/data/models/gear/gear_bracelet.glb \
+#     --render artifacts/art_work/gear/gear_bracelet.png --size 512 gear_bracelet.sculta
+
+# --- brass bottom band: z -0.029..-0.017 ------------------------------------
+band_bottom = pipe(0.063, 0.043, 0.012, segs=12)
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
+	| move(0.0, 0.0, -0.023)
+
+# --- steel band: z -0.017..-0.007 -------------------------------------------
+band_low = pipe(0.060, 0.042, 0.010, segs=12)
+	| mat("steel", color=(0.62, 0.66, 0.72), metallic=0.8, roughness=0.4)
+	| move(0.0, 0.0, -0.012)
+
+# --- glowing rune band: z -0.007..0.007 -------------------------------------
+rune_band = pipe(0.061, 0.042, 0.014, segs=12)
+	| mat("rune_glow", color=(0.30, 0.82, 0.78), roughness=0.3, emissive=(0.08, 0.36, 0.34))
+	| move(0.0, 0.0, 0.0)
+
+# --- steel band: z 0.007..0.017 ---------------------------------------------
+band_high = pipe(0.060, 0.042, 0.010, segs=12)
+	| mat("steel", color=(0.62, 0.66, 0.72), metallic=0.8, roughness=0.4)
+	| move(0.0, 0.0, 0.012)
+
+# --- brass top band: z 0.017..0.029 -----------------------------------------
+band_top = pipe(0.063, 0.043, 0.012, segs=12)
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
+	| move(0.0, 0.0, 0.023)

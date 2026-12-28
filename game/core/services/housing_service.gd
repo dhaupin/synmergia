@@ -32,6 +32,7 @@ extends Node
 ## second ledger.
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
 const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
+const DressMerge = preload("res://core/world/dress_merge.gd")
 
 ## The one store key: the whole deed book is one record, so a purchase and its
 ## owner can never be written on either side of a crash.
@@ -235,7 +236,14 @@ func advance_test_clock(seconds: int) -> void:
 ## `plot_haven_1` in a 50000-gold default beside three named and priced plots,
 ## which reads as a bug to a player. The flag is what lets the pane tell the two
 ## kinds apart without guessing from the id.
-func register_plot(plot_id: String, zone_id: String, center: Vector3, radius: float = 12.0, price: int = -1, display_name: String = "") -> Dictionary:
+##
+## `center` is in the WORLD frame (`player.global_position`): on a globe that
+## is the world root's position plus the planet-relative surface point, and
+## the world root's rebase shifts it (`shift_world_origin`).
+## `facing` is the world-space direction the plot's front faces -- the house
+## door and the station yard (+Z of the plot frame), projected onto the ground
+## plane at the centre. Zero leaves the frame's default tangent.
+func register_plot(plot_id: String, zone_id: String, center: Vector3, radius: float = 12.0, price: int = -1, display_name: String = "", facing: Vector3 = Vector3.ZERO) -> Dictionary:
 	var resolved_price := price
 	if resolved_price < 0:
 		resolved_price = get_default_plot_price()
@@ -246,6 +254,7 @@ func register_plot(plot_id: String, zone_id: String, center: Vector3, radius: fl
 		"id": plot_id,
 		"zone_id": zone_id,
 		"center": center,
+		"facing": facing,
 		"radius": radius,
 		"price": resolved_price,
 		"owner_id": "",
@@ -489,10 +498,12 @@ func place_station(player, plot_id: String, furnishing_id: String) -> Dictionary
 	if not bag.remove_item_by_id(furnishing_id, 1):
 		return {"ok": false, "reason": "item_not_in_bag"}
 
-	# Place a visual anchor node at the plot (the station's world
-	# body). Geometry is a plain pedestal box; the craft/repair UI
-	# opens from the player's interaction with THIS node.
-	var station_node := _build_station_node(furnishing_id, function, stations.size())
+	# Seat the station in the plot's FRONT yard (flanking the door path, in
+	# front of the house wall) instead of on the plot centre, where a built
+	# house stands. One row per slot, so two stations never coincide.
+	var slot := _free_station_slot(stations)
+	var station_node := _build_station_node(furnishing_id, function, slot)
+	station_node.position = _station_yard_seat(plot, slot)
 	if not _spawn_at(station_node, plot):
 		station_node.queue_free()
 		# Refund: the purse never loses the thing.
@@ -503,6 +514,7 @@ func place_station(player, plot_id: String, furnishing_id: String) -> Dictionary
 	stations[function] = {
 		"furnishing_id": furnishing_id,
 		"node_id": station_node.name,
+		"slot": slot,
 	}
 	if plot.has("access") and plot["access"] != null:
 		station_node.set_meta("placement_access", plot["access"])
@@ -537,11 +549,9 @@ func remove_station(player, plot_id: String, function: String) -> Dictionary:
 		return {"ok": false, "reason": "not_placed"}
 	var entry: Dictionary = stations[function]
 	var node_id := str(entry.get("node_id", ""))
-	var parent: Node = get_tree().current_scene if is_inside_tree() else null
-	if parent != null:
-		var node = parent.get_node_or_null(node_id)
-		if node != null and is_instance_valid(node):
-			node.queue_free()
+	var node: Node = _find_placed_node(node_id)
+	if node != null:
+		node.queue_free()
 	stations.erase(function)
 	# Refund the furnishing item (placed from the PURSE in Item shape,
 	# so it returns in Item shape through get_item).
@@ -556,13 +566,18 @@ func remove_station(player, plot_id: String, function: String) -> Dictionary:
 	GameLog.info("HousingService: %s removed station %s from plot %s" % [pid, function, plot_id])
 	return {"ok": true}
 
-## The placed station's world node: a simple pedestal; visuals upgrade
-## later, the INTERACTION is what's load-bearing (the node is what
-## interaction resolution targets). Joins the "placed_stations" group
-## so the E-key chain resolves it; named deterministically so
-## remove_station can find it after a save/reload. Each extra station
-## offsets 1.5 m on X from the plot center so two stations in one hall
-## never coincide (the nearest-node law would tie) and never overlap.
+## The station node. Joins the "placed_stations" group so the E-key chain
+## resolves it; named deterministically so remove_station can find it after a
+## save/reload. The BARE builder seats the node at `slot * 1.5 m` on X from
+## the plot centre (the display-row law the probes read); `place_station`
+## then overrides that with the station's seat in the plot's front yard
+## (`_station_yard_seat`).
+##
+## VISUAL: when the furnishing's shipped ModelData prop resolves (the sculta
+## GLB in data/models/props/), the station mounts it folded per material
+## (DressMerge.merge_imported) and sizes its collision box from the folded
+## mesh AABB, so the station is solid where it visually stands. No model
+## resolves -> the old 1x1x1 placeholder box stays (same colour rule).
 func _build_station_node(furnishing_id: String, function: String, slot_index: int = 0) -> StaticBody3D:
 	var node := StaticBody3D.new()
 	node.name = "station_%s_%d" % [function, Time.get_ticks_msec()]
@@ -570,11 +585,10 @@ func _build_station_node(furnishing_id: String, function: String, slot_index: in
 	node.set_meta("provides_function", function)
 	node.add_to_group("placed_stations")
 	node.position = Vector3(float(slot_index) * 1.5, 0, 0)
-	var shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(1.0, 1.0, 1.0)
-	shape.shape = box
-	node.add_child(shape)
+	var model_root := _mount_model(node, furnishing_id)
+	if model_root != null:
+		return _attach_station_collider(node, _mesh_aabb_under(node))
+	_attach_station_collider(node, AABB(Vector3(-0.5, -0.5, -0.5), Vector3.ONE))
 	var mesh := MeshInstance3D.new()
 	var box_mesh := BoxMesh.new()
 	box_mesh.size = Vector3(1.0, 1.0, 1.0)
@@ -585,6 +599,147 @@ func _build_station_node(furnishing_id: String, function: String, slot_index: in
 	mesh.mesh = box_mesh
 	node.add_child(mesh)
 	return node
+
+
+## The station's one BoxShape3D, sized from the model's own AABB (never
+## thinner than 0.2 m a side; the placeholder passes its 1 m cube).
+func _attach_station_collider(node: StaticBody3D, aabb: AABB) -> StaticBody3D:
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(maxf(aabb.size.x, 0.2), maxf(aabb.size.y, 0.2), maxf(aabb.size.z, 0.2))
+	shape.shape = box
+	shape.position = aabb.get_center()
+	node.add_child(shape)
+	return node
+
+
+## Plot-space X of each station slot in the front-yard row: slots 0 and 1
+## right of the door path (nearest first), slots 2 and 3 left of it. The
+## widest station (the 1.7 m workbench) clears a 1.6 m doorway at |x| = 1.8
+## with 0.15 m to spare, and the four never overlap (closest gap 0.18 m).
+const STATION_YARD_X: Array[float] = [1.8, 3.3, -1.8, -3.3]
+## How far the row stands in front of the house's front wall (metres, +Z).
+const STATION_YARD_Z: float = 1.5
+
+## Plot-space seat of station `slot`: the front yard, `STATION_YARD_Z` metres
+## in front of the house wall, flanking the door path. The built tier's
+## footprint sizes the row; with no house built yet the default tier does.
+## (+Z is the plot's front: the house door faces the plaza.)
+func _station_yard_seat(plot: Dictionary, slot: int) -> Vector3:
+	var half_d: float = 2.0
+	var hdata = _resolve_house_data(str(plot.get("house_tier", "")))
+	if hdata == null:
+		hdata = _resolve_house_data(get_default_house_id())
+	if hdata != null:
+		half_d = float(hdata.footprint.z) / 2.0
+	var idx: int = clampi(slot, 0, STATION_YARD_X.size() - 1)
+	return Vector3(STATION_YARD_X[idx], 0.0, half_d + STATION_YARD_Z)
+
+
+## Lowest free yard slot (0..3) for a new station: a removed station frees its
+## seat for the next placement instead of doubling up on an occupied one.
+func _free_station_slot(stations: Dictionary) -> int:
+	var used: Array = []
+	for fn in stations:
+		var entry = stations[fn]
+		if entry is Dictionary and entry.has("slot"):
+			used.append(int(entry["slot"]))
+	var slot: int = 0
+	while used.has(slot):
+		slot += 1
+	return slot
+
+
+## Re-seat every placed station after the plot's house tier changes: the yard
+## row stands in front of the wall of the house that is actually built.
+func _reseat_stations(plot: Dictionary) -> void:
+	var stations: Dictionary = plot.get("stations", {})
+	var idx: int = 0
+	for fn in stations:
+		var entry = stations[fn]
+		if entry is Dictionary:
+			var node: Node = _find_placed_node(str(entry.get("node_id", "")))
+			if node is Node3D:
+				var slot: int = int(entry.get("slot", idx))
+				_seat_node(node as Node3D, plot, _station_yard_seat(plot, slot))
+		idx += 1
+
+
+## Mount a shipped ModelData GLB under `host`, folded per material into a
+## child Node3D named "ModelRoot". Null when the DataService, the record, or
+## the GLB scene does not resolve (the caller keeps its placeholder visual).
+func _mount_model(host: Node3D, model_id: String) -> Node3D:
+	var ds = _svc("DataService")
+	if ds == null or not ds.has_method("get_model"):
+		return null
+	var model = ds.get_model(model_id)
+	if model == null:
+		return null
+	var asset_raw = model.get("asset_path")
+	var asset := str(asset_raw if asset_raw != null else "")
+	if asset.is_empty() or not ResourceLoader.exists(asset):
+		return null
+	var packed = load(asset)
+	if not (packed is PackedScene) or not (packed as PackedScene).can_instantiate():
+		return null
+	var scale_raw = model.get("scale")
+	var model_scale: float = float(scale_raw) if scale_raw != null else 1.0
+	return _mount_scene(host, packed as PackedScene, model_scale)
+
+
+## Mount an authored GLB scene named by a record's own path field (HouseData
+## model_path). Same fold and ModelRoot shape as `_mount_model`.
+func _mount_model_from_path(host: Node3D, model_path: String) -> Node3D:
+	var path := model_path.strip_edges()
+	if path.is_empty() or not ResourceLoader.exists(path):
+		return null
+	var packed = load(path)
+	if not (packed is PackedScene) or not (packed as PackedScene).can_instantiate():
+		return null
+	return _mount_scene(host, packed as PackedScene, 1.0)
+
+
+## Instantiate `packed` inside a "ModelRoot" child of `host` and fold its
+## imported parts into one mesh per material. Returns the ModelRoot.
+func _mount_scene(host: Node3D, packed: PackedScene, model_scale: float) -> Node3D:
+	var inst := packed.instantiate()
+	if not (inst is Node3D):
+		if inst != null:
+			inst.free()
+		return null
+	var root_node := Node3D.new()
+	root_node.name = "ModelRoot"
+	root_node.add_child(inst)
+	if model_scale > 0.0 and not is_equal_approx(model_scale, 1.0):
+		root_node.scale = Vector3(model_scale, model_scale, model_scale)
+	host.add_child(root_node)
+	DressMerge.merge_imported(root_node)
+	return root_node
+
+
+## Union AABB of every MeshInstance3D under `host`, in host-local space (a
+## merged fold node has identity transform and its mesh AABB is already in
+## that space). Empty AABB when no mesh exists.
+static func _mesh_aabb_under(host: Node3D) -> AABB:
+	var have := false
+	var out := AABB()
+	var stack: Array = [[host, Transform3D.IDENTITY]]
+	while not stack.is_empty():
+		var item: Array = stack.pop_back()
+		var n: Node = item[0]
+		var xf: Transform3D = item[1]
+		for c in n.get_children():
+			var cxf: Transform3D = xf
+			if c is Node3D:
+				cxf = xf * (c as Node3D).transform
+			if c is MeshInstance3D:
+				var mi := c as MeshInstance3D
+				if mi.mesh != null and mi.mesh.get_surface_count() > 0:
+					var a: AABB = cxf * mi.mesh.get_aabb()
+					out = a if not have else out.merge(a)
+					have = true
+			stack.append([c, cxf])
+	return out if have else AABB()
 
 
 ## The E-key resolve: the nearest placed station within interaction
@@ -630,22 +785,105 @@ func resolve_nearby_station(player, max_radius: float = -1.0) -> Dictionary:
 		"interaction_type": "craft",  # refined below by the caller if needed
 	}
 
-## Shared spawn: parent to the scene (or root in script mode), put the
-## object at the plot center.
+## Shared spawn: parent the node into the plot's frame and seat it.
+## Planar worlds (no world_root_main node in the tree): parent = the current
+## scene (root in script mode), basis = identity, position = plot centre +
+## the node's own plot-space offset -- the layout the probes read.
+## Globe worlds: parent = the world root (so the node rides the
+## floating-origin rebase), +Y = the planet-surface up at the plot centre and
+## +Z = the plot's facing, so a house stands on the ground with its door
+## facing the plaza and a station off to the side of the door lands in the
+## yard, not underground or on its side.
 func _spawn_at(node: Node3D, plot: Dictionary) -> bool:
-	var tree := get_tree() if is_inside_tree() else null
-	if tree == null:
-		return false
-	var parent: Node = tree.current_scene
+	var frame := _plot_frame(plot)
+	var parent: Node = frame.get("parent")
 	if parent == null:
-		parent = tree.root
+		return false
+	# The node's pre-spawn position is its PLOT-SPACE offset (the yard seat of
+	# a station, zero for a house, guard or ankh). Read it before add_child:
+	# the seat writes the full transform from it.
+	var local_offset: Vector3 = node.position
 	parent.add_child(node)
-	# ADD the node's own local offset (stations slot 1.5 m apart on X;
-	# a bare overwrite used to stack every station on the same tile,
-	# which tied the nearest-node law). The offset was composed by the
-	# builder; here it lands relative to the plot center.
-	node.position = plot["center"] + node.position
+	_seat_node(node, plot, local_offset)
 	return true
+
+
+## Write `node`'s transform for a plot-space offset: the plot frame's basis and
+## the plot centre plus the offset turned by that basis.
+func _seat_node(node: Node3D, plot: Dictionary, local_offset: Vector3) -> void:
+	var frame := _plot_frame(plot)
+	var basis: Basis = frame.get("basis", Basis.IDENTITY)
+	var center: Vector3 = plot["center"]
+	node.global_transform = Transform3D(basis, center + basis * local_offset)
+
+
+## The seat frame of a plot: {parent, basis}.
+## - Planar: {current scene or tree root, Basis.IDENTITY}.
+## - Globe (a world_root_main node is in the tree): {world root, basis} where
+##   local +Y is the surface up at the plot centre (radially out from the
+##   world root, which sits at the planet centre -- a globe house placed with
+##   world +Y up stood sideways on the spawn side of the planet) and local +Z
+##   is the plot's `facing` projected onto that ground plane. Zero facing
+##   falls back to a deterministic tangent.
+func _plot_frame(plot: Dictionary) -> Dictionary:
+	var tree := get_tree() if is_inside_tree() else null
+	var parent: Node = tree.current_scene if tree != null else null
+	if parent == null and tree != null:
+		parent = tree.root
+	var wroot: Node3D = null
+	if tree != null:
+		for n in tree.get_nodes_in_group("world_root_main"):
+			if n is Node3D and (n as Node3D).is_inside_tree():
+				wroot = n
+				break
+	if wroot == null:
+		return {"parent": parent, "basis": Basis.IDENTITY}
+	var center: Vector3 = plot.get("center", Vector3.ZERO)
+	var up: Vector3 = center - wroot.global_position
+	if up.length_squared() < 0.0001:
+		return {"parent": wroot, "basis": Basis.IDENTITY}
+	up = up.normalized()
+	var front: Vector3 = plot.get("facing", Vector3.ZERO)
+	front = front - up * front.dot(up)
+	if front.length_squared() < 0.0001:
+		front = Vector3(0, 0, 1) - up * up.z
+		if front.length_squared() < 0.0001:
+			front = Vector3(1, 0, 0) - up * up.x
+	front = front.normalized()
+	var right: Vector3 = up.cross(front).normalized()
+	return {"parent": wroot, "basis": Basis(right, up, front)}
+
+
+## Floating-origin rebase: plot centres are kept in the WORLD frame (the one
+## `player.global_position` speaks), so when the world root moves by `delta`
+## every stored centre moves with it. Nodes under the world root ride the
+## shift on their own.
+func shift_world_origin(delta: Vector3) -> void:
+	_ensure_catalog()
+	for plot_id in _plots:
+		var plot: Dictionary = _plots[plot_id]
+		if plot.has("center"):
+			plot["center"] = (plot["center"] as Vector3) + delta
+
+
+## The placed node with this name: under the world root first (globe), then
+## the current scene, then the tree root (script-mode probes), so removal
+## finds a node wherever the plot frame parented it.
+func _find_placed_node(node_id: String) -> Node:
+	var tree := get_tree() if is_inside_tree() else null
+	if tree == null or node_id == "":
+		return null
+	for n in tree.get_nodes_in_group("world_root_main"):
+		if n is Node3D and (n as Node3D).is_inside_tree():
+			var hit = (n as Node3D).get_node_or_null(node_id)
+			if hit != null and is_instance_valid(hit):
+				return hit
+	if tree.current_scene != null:
+		var hit2 = tree.current_scene.get_node_or_null(node_id)
+		if hit2 != null and is_instance_valid(hit2):
+			return hit2
+	var hit3 = tree.root.get_node_or_null(node_id)
+	return hit3 if hit3 != null and is_instance_valid(hit3) else null
 
 func _register_with_entity_service(entity, zone_id: String) -> void:
 	var es = _svc("EntityService")
@@ -1845,6 +2083,9 @@ func build_house(player, plot_id: String, house_id: String = "") -> Dictionary:
 		return {"ok": false, "reason": "spawn_failed"}
 	plot["house_id"] = house.name
 	plot["house_tier"] = tier
+	# The yard row is sized by the built tier, so re-seat any station placed
+	# before the house went up.
+	_reseat_stations(plot)
 	_house_nodes[plot_id] = house
 	_persist_layout(plot_id)
 	house_built.emit(pid, plot_id, house.name)
@@ -1865,6 +2106,11 @@ func _resolve_house_data(house_id: String):
 ## parameterized by the tier's footprint / wall_height / door_width /
 ## roof_pitch; the cottage tier reproduces the original hand-tuned
 ## 6x6x3 numbers exactly.
+##
+## VISUAL: when the tier names an authored model in HouseData.model_path (the
+## seam house_data.gd declares), the model mounts folded as a "ModelRoot"
+## child and the collision boxes below stay collision-only. No model resolves
+## -> the procedural box house draws exactly as before.
 func _build_house_node(house_id: String, center: Vector3, data: HouseData) -> StaticBody3D:
 	var house := StaticBody3D.new()
 	house.name = "house_%s" % house_id
@@ -1878,6 +2124,7 @@ func _build_house_node(house_id: String, center: Vector3, data: HouseData) -> St
 	var wall_col: Color = data.wall_color
 	var roof_col: Color = data.roof_color
 
+	var authored: bool = _mount_model_from_path(house, str(data.model_path)) != null
 	var wood := StandardMaterial3D.new()
 	wood.albedo_color = wall_col
 
@@ -1888,7 +2135,11 @@ func _build_house_node(house_id: String, center: Vector3, data: HouseData) -> St
 	var front_piece_w := (w - door_w) / 2.0
 	var door_top := floor_t + 2.0
 	var lintel_top := floor_t + wall_h - t
-	var lintel_h := lintel_top - door_top
+	# A tier whose wall is no taller than its door (the claim: floor 0.15 +
+	# wall 2.0 = 2.15 m top against a 2.15 m door top) has NO lintel to build.
+	# Clamp to 0 so the BoxShape3D never gets a negative height (an engine
+	# error that left an engine-default box hanging in the doorway).
+	var lintel_h: float = maxf(lintel_top - door_top, 0.0)
 
 	var parts: Array = [
 		# [size, center-y from ground, material]
@@ -1898,7 +2149,6 @@ func _build_house_node(house_id: String, center: Vector3, data: HouseData) -> St
 		[Vector3(t, wall_h, d), wall_mid_y, wood],               # right wall (+X)
 		[Vector3(front_piece_w, wall_h, t), wall_mid_y, wood],   # front left of door
 		[Vector3(front_piece_w, wall_h, t), wall_mid_y, wood],   # front right of door
-		[Vector3(door_w, lintel_h, t), door_top + lintel_h / 2.0, wood],  # door lintel
 	]
 	var offsets: Array = [
 		Vector3(0, 0, 0),
@@ -1907,8 +2157,13 @@ func _build_house_node(house_id: String, center: Vector3, data: HouseData) -> St
 		Vector3(half_w - t / 2.0, 0, 0),
 		Vector3(-(door_w / 2.0 + front_piece_w / 2.0), 0, half_d - t / 2.0),
 		Vector3(door_w / 2.0 + front_piece_w / 2.0, 0, half_d - t / 2.0),
-		Vector3(0, 0, half_d - t / 2.0),
 	]
+	# The door lintel exists only when the wall stands taller than the door;
+	# a full-height doorway (the claim tent) gets no piece instead of a
+	# zero-height collision box.
+	if lintel_h > 0.001:
+		parts.append([Vector3(door_w, lintel_h, t), door_top + lintel_h / 2.0, wood])
+		offsets.append(Vector3(0, 0, half_d - t / 2.0))
 	for i in parts.size():
 		var size: Vector3 = parts[i][0]
 		var piece := StaticBody3D.new()
@@ -1918,12 +2173,13 @@ func _build_house_node(house_id: String, center: Vector3, data: HouseData) -> St
 		box.size = size
 		shape.shape = box
 		piece.add_child(shape)
-		var mesh := MeshInstance3D.new()
-		var box_mesh := BoxMesh.new()
-		box_mesh.size = size
-		box_mesh.material = parts[i][2]
-		mesh.mesh = box_mesh
-		piece.add_child(mesh)
+		if not authored:
+			var mesh := MeshInstance3D.new()
+			var box_mesh := BoxMesh.new()
+			box_mesh.size = size
+			box_mesh.material = parts[i][2]
+			mesh.mesh = box_mesh
+			piece.add_child(mesh)
 		house.add_child(piece)
 		# Position: x/z from the layout, y = the piece's own center height.
 		piece.position = Vector3(offsets[i].x, float(parts[i][1]), offsets[i].z)
@@ -1942,12 +2198,13 @@ func _build_house_node(house_id: String, center: Vector3, data: HouseData) -> St
 		rbox.size = Vector3(slab_w, 0.15, slab_d)
 		rshape.shape = rbox
 		slab.add_child(rshape)
-		var rmesh := MeshInstance3D.new()
-		var rmesh_box := BoxMesh.new()
-		rmesh_box.size = Vector3(slab_w, 0.15, slab_d)
-		rmesh_box.material = roof_mat
-		rmesh.mesh = rmesh_box
-		slab.add_child(rmesh)
+		if not authored:
+			var rmesh := MeshInstance3D.new()
+			var rmesh_box := BoxMesh.new()
+			rmesh_box.size = Vector3(slab_w, 0.15, slab_d)
+			rmesh_box.material = roof_mat
+			rmesh.mesh = rmesh_box
+			slab.add_child(rmesh)
 		slab.rotation = Vector3(0, 0, side * pitch)
 		slab.position = Vector3(side * half_w * 0.51667, floor_t + wall_h + 0.65, 0)
 		house.add_child(slab)

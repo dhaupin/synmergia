@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "synthetic_packet_flood"
 display_name = "Packet Flood"
 description = "Floods the target with overwhelming data packets, dealing damage over time and reducing their processing efficiency."
+icon_path = "res://icons/skills/synthetic_packet_flood.png"
 skill_type = 2
 target_type = 0
 mana_cost = 30

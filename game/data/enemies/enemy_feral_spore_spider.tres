@@ -6,6 +6,7 @@
 script = ExtResource("1")
 id = "feral_spore_spider"
 display_name = "Feral Spore-Spider"
+icon_path = "res://icons/enemies/feral_spore_spider.png"
 description = "The calm glass-backed spider, gone hunched and bristling. Its crystal sac is fractured and venting violet spore-dust, its legs end in torn metal hooks, and its eyes burn magenta. It is not angry. It is a patient, and the Bloom's treatment is spreading."
 enemy_type = 0
 level = 42
@@ -43,7 +44,6 @@ xp_reward = 2800
 skills = Array[String](["monster_spore_burst", "monster_bite"])
 movement_profile_id = "movement_quadruped"
 hitbox_profile_id = ""
-icon_path = ""
 scale = 1.1
 animation_set = "wolf"
 model_id = "enemy_feral_spore_spider"

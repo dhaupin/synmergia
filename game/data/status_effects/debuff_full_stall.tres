@@ -12,3 +12,4 @@ effect_type = 4
 control_type = 1
 duration = 4.0
 show_in_buff_bar = true
+icon_path = "res://icons/status/full_stall.png"

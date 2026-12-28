@@ -6,6 +6,7 @@
 script = ExtResource("1")
 id = "tidebound_ancient"
 display_name = "Tidebound Ancient"
+icon_path = "res://icons/enemies/tidebound_ancient.png"
 description = "The sea's oldest paid hand: a swimmer the tide hired so long ago it forgot which direction the shore is. Its shell is barnacle and its gullet is mythril-wet, and it still clocks in with the standing tide."
 enemy_type = 1
 level = 60
@@ -50,7 +51,6 @@ skills = Array[String](["monster_void_bolt", "monster_slam", "monster_howl"])
 equipment_ids = ["wep_mythril_halberd"]
 movement_profile_id = ""
 hitbox_profile_id = ""
-icon_path = ""
 scale = 1.5
 animation_set = "void"
 model_id = "enemy_tidebound_ancient"

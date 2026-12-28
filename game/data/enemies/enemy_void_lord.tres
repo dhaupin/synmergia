@@ -6,6 +6,7 @@
 script = ExtResource("1")
 id = "void_lord"
 display_name = "Void Lord"
+icon_path = "res://icons/enemies/void_lord.png"
 description = "A transcended being of pure temporal distortion. Drop rates for rare skill books are dramatically increased."
 enemy_type = 4
 level = 60
@@ -47,7 +48,6 @@ gold_min = 500
 gold_max = 1000
 xp_reward = 5000
 skills = Array[String](["monster_void_bolt", "monster_howl", "monster_slam"])
-icon_path = ""
 scale = 2.0
 animation_set = "void"
 model_id = "enemy_void_lord"

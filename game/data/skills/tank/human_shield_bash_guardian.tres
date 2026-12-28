@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "human_shield_bash_guardian"
 display_name = "Shield Bash"
 description = "Bashes an enemy with your shield, dealing damage and briefly stunning them."
+icon_path = "res://icons/skills/human_shield_bash_guardian.png"
 skill_type = 0
 target_type = 0
 mana_cost = 10

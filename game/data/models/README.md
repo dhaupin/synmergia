@@ -40,6 +40,20 @@ The `.tres` record is the only place a GLB path is named. Actors use
 | markers | `marker_moon_gate` | `markers/marker_moon_gate.glb` |
 | markers | `marker_concord_stone` | `markers/marker_concord_stone.glb` |
 | props | `waystone` | `props/waystone.glb` |
+| props | `furn_anvil_iron` | `props/furn_anvil_iron.glb` |
+| props | `furn_plank_bed` | `props/furn_plank_bed.glb` |
+| props | `furn_bookshelf` | `props/furn_bookshelf.glb` |
+| props | `furn_cauldron_brew` | `props/furn_cauldron_brew.glb` |
+| props | `furn_wooden_chair` | `props/furn_wooden_chair.glb` |
+| props | `furn_coat_rack` | `props/furn_coat_rack.glb` |
+| props | `furn_fireplace_stone` | `props/furn_fireplace_stone.glb` |
+| props | `furn_forge_coal` | `props/furn_forge_coal.glb` |
+| props | `furn_lantern_post` | `props/furn_lantern_post.glb` |
+| props | `furn_potted_megaseed` | `props/furn_potted_megaseed.glb` |
+| props | `furn_workbench_oak` | `props/furn_workbench_oak.glb` |
+| props | `house_claim` | `props/house_claim.glb` |
+| props | `house_cottage` | `props/house_cottage.glb` |
+| props | `house_hall` | `props/house_hall.glb` |
 
 `ModelData` owns `asset_path`, `scale`, `animation_clips`, provenance, and
 attachment points. `EnemyData`, `NPCData` and `GuardData` keep gameplay fields
@@ -68,7 +82,49 @@ parts, 3 materials, combined bounds, no skeleton/clips) and that
 `DataService.get_model("waystone")` resolves a valid PROP record. Tool notes
 are in [`labs/art-tooling.md`](../../../labs/art-tooling.md).
 
-## Nine bespoke NPC bodies, ten records over them
+Eleven furnishing props use the same sculta recipe: `furn_anvil_iron`,
+`furn_plank_bed`, `furn_bookshelf`, `furn_cauldron_brew`, `furn_wooden_chair`,
+`furn_coat_rack`, `furn_fireplace_stone`, `furn_forge_coal`,
+`furn_lantern_post`, `furn_potted_megaseed`, `furn_workbench_oak`. Each source
+is `game/data/art/src/<id>/<id>.sculta`, each record is `props/<id>.tres`
+(`kind = PROP`, clean sculta lint, pivot at the base centre). The eleven
+furnishing records in `data/furnishings/` now name their GLB in `model_path`
+and their painted icon in `thumbnail_path`. `HousingService` mounts a placed
+functional station's furnishing model folded per material
+(`DressMerge.merge_imported`) with a collider box sized from the folded mesh
+AABB.
+
+Three house-tier props use the same recipe, one per `HouseData` tier:
+`house_claim` (Claim Tent, 24 parts, 328 triangles), `house_cottage` (Timber
+Cottage, 23 parts, 348 triangles) and `house_hall` (Machine-Hull Hall, 27
+parts, 764 triangles). Each source is
+`game/data/art/src/house_<tier>/house_<tier>.sculta`; each record is
+`props/house_<tier>.tres` (`kind = PROP`, clean sculta lint, pivot at the base
+centre, front on Godot +Z). The three `data/houses/house_<tier>.tres` records
+name their GLB in `model_path`; `HousingService._build_house_node` mounts it
+folded per material with collision-only wall/roof boxes.
+`game/tests/probe_housing_models.gd` holds those laws.
+
+## Gear built with sculta (T102-SYN-PG07M)
+
+Fourteen gear models use the same sculta recipe beside the twelve box-built
+canon pieces (`gear_parts.json`): `gear_mace`, `gear_spear`, `gear_lance`,
+`gear_scythe`, `gear_bow`, `gear_crossbow`, `gear_wand`, `gear_relic`,
+`gear_legs`, `gear_bracers`, `gear_amulet`, `gear_bracelet`, `gear_breather`
+and `gear_tablet`. Each source is `game/data/art/src/<id>/<id>.sculta`, each
+record is `gear/<id>.tres` (`kind = 1`, scale 1.0, source / generator
+`sculta 0.5.1 (npx -y sculta-3d eval --scene --critique)` / license MIT, clean
+lint) and each GLB is `gear/<id>.glb` (150 parts, 4,150 triangles in total).
+Weapons keep the ORIGIN AT THE GRIP and run along sculta +Z; armour and
+accessory pieces are centred on their attach point with the front on sculta
+-Y (Godot +Z); paired pieces (bracers, bracelet) are radially symmetric around
+Z on a sided bone. The equipment records in `data/weapons`, `data/armors` and
+`data/accessories` name them through `gear_model_id`, `attach_bone`,
+`gear_fit`, `gear_region` and `gear_pair`. `game/tests/probe_gear_library.gd`
+gates the library (records, bounds, wiring, pinned per-model coverage, one
+real mount per model); `game/tests/probe_gear_frames.gd` is the pixel receipt.
+
+## Eighteen bespoke NPC bodies, twenty records over them
 
 Blender 4.3.2 is installed and staged since round 43, so an NPC body is
 GENERATED, not borrowed: `scripts/gen_<role>_model.py` builds one silhouette
@@ -77,7 +133,11 @@ per role out of box / cone / cylinder primitives and exports through the shared
 rest pose and rebuilds every inverse bind, so a body stands as one piece (the
 round-48 defect: every part drew 1.385-1.415 m from its vertices). Round 49
 added four more, built on one shared vocabulary in `scripts/npc_body_lib.py`
-(the guards' 14-bone chain, one part helper set, one idle+walk pair).
+(the guards' 14-bone chain, one part helper set, one idle+walk pair). Round 83
+added the five capital bodies (`scripts/gen_capital_npc_models.py`) and round
+84 the last four trade bodies (`scripts/gen_trade_npc_models.py`), so every
+NPC record now wears a generated NPC body; no record borrows a player species
+body.
 
 | Body | Generator | Records that wear it |
 |---|---|---|
@@ -86,19 +146,24 @@ added four more, built on one shared vocabulary in `scripts/npc_body_lib.py`
 | `npc_village_elder` | `gen_elder_model.py` | village elder |
 | `npc_merchant_general` | `gen_merchant_model.py` | village merchant general |
 | `npc_academy_trainer` | `gen_trainer_model.py` | village and capital skill academy |
-| `npc_herbalist_village` | `gen_herbalist_model.py` | village herbalist |
+| `npc_herbalist_village` | `gen_herbalist_model.py` | village herbalist, capital herbalist |
 | `npc_ferryman_sundered` | `gen_ferryman_model.py` | Sundered ferryman |
 | `npc_tidewright_fenwick` | `gen_tidewright_model.py` | Haven tidewright |
 | `npc_deep_warden` | `gen_warden_model.py` | Deep Warden |
+| `npc_armory_capital` | `gen_capital_npc_models.py` | capital armory keeper |
+| `npc_banker_capital` | `gen_capital_npc_models.py` | capital banker |
+| `npc_concord_herald` | `gen_capital_npc_models.py` | Concord herald |
+| `npc_elder_capital` | `gen_capital_npc_models.py` | capital elder |
+| `npc_merchant_capital` | `gen_capital_npc_models.py` | capital merchant |
+| `npc_banker_village` | `gen_trade_npc_models.py` | village banker |
+| `npc_black_market_fixer` | `gen_trade_npc_models.py` | underdeck black market fixer |
+| `npc_jeweler_haven` | `gen_trade_npc_models.py` | Haven jeweler |
+| `npc_salvor_wreck` | `gen_trade_npc_models.py` | Salvor at the wreck |
 
-Ten records still borrow a player body, and the borrow is a data line, not
-art: the village banker and capital banker (`player_synthetic_male`), the
-capital herald (`player_synthetic_female`), the capital elder, capital
-herbalist, jeweler and Salvor wreck (`player_human_female`), the capital
-merchant and capital armory (`player_human_male`), and the capital black market
-fixer (`player_akkan_male`, the akkan body standing outside a human village).
-Each body above is gated by its own `probe_<role>_model.gd`, and
-`probe_npc_bodies_bounds.gd` sweeps all nine for a continuous stack and an
+Four records share a body on purpose (the two smithies, the two herbalists and
+the two skill academies); the other sixteen records each wear their own.
+Each body is gated by its own `probe_<role>_model.gd`, and
+`probe_npc_bodies_bounds.gd` sweeps the bodies for a continuous stack and an
 identity rest bind.
 
 A placeholder cylinder ships in three NPC scenes (`village_elder.tscn`,

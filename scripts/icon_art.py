@@ -13,15 +13,21 @@ added to SPECS and painted through the same workflow:
   1. SOURCE   `--list` prints the pending icons and their prompts; each icon
               is rendered once with the workspace image tool, on a flat pure
               white background, with the style reference sheet (`--style-sheet`)
-              attached in the prompt.
+              attached in the prompt. A 4x4 sheet (16 icons on one pure white
+              render, listed row-major in the prompt) is sliced into cells by
+              the white gutters; `--import-sheet` handles that path.
   2. IMPORT   `--import ID RAW.jpg [--url URL]` archives the render (512 px
               WebP q90 under game/data/art/src/icons/) and records the prompt,
               subject, size and source URL in its manifest.json.
+              `--import-sheet SHEET --ids ID... [--url URL]` cuts the sheet into
+              cells (white-gutter band detection, 4 columns by default) and
+              imports each cell in row-major order.
   3. CUT      `--cut` keys the white background out (border flood fill + an
               alpha matte on the anti-aliased outline edge), crops to the
               silhouette, and scales it to the family's canon size with the
               same ~90 % fill the Gemini icons carry. Writes RGBA PNGs.
-  4. REVIEW   `--review OUT.png` writes a labelled contact sheet.
+  4. REVIEW   `--review OUT.png` writes a labelled contact sheet;
+              `--review-only ID...` limits the sheet to the named icons.
   5. CHECK    `--check` exits non-zero if any listed icon is missing, still
               flat (fewer than 100 opaque colours), or the wrong size.
 
@@ -215,6 +221,241 @@ SPECS = {
     # -- enemies (1) ---------------------------------------------------------
     "enemies/slime": _s("enemies", "Slime",
         "a round gelatinous green meadow slime with shiny highlights, two dark eyes and a dripping underside"),
+    # -- enemy records (31, added 2026-12-24 for the empty enemy icon_paths) --
+    "enemies/bandit": _s("enemies", "Bandit",
+        "a ragged hooded outlaw bandit gripping a rusty notched short sword"),
+    "enemies/blight_lizard": _s("enemies", "Blight-Lizard",
+        "a long-limbed bruised-violet blight lizard with pale lichen patches and wild eyes"),
+    "enemies/bloomwrought_warden": _s("enemies", "Bloomwrought Warden",
+        "rusted sentinel plate armour overgrown with glowing violet fungal bloom"),
+    "enemies/clockwork_saint": _s("enemies", "The Clockwork Saint",
+        "a cracked porcelain saint statue with a broken brass clock face in its chest"),
+    "enemies/coast_pecker": _s("enemies", "Coast Pecker",
+        "a scruffy white gull with a hooked orange beak holding a stolen gold ring"),
+    "enemies/depths_thornhide": _s("enemies", "Depths Thornhide",
+        "a hound-shaped beast woven from dark thorns and green moss with glowing amber eyes"),
+    "enemies/drowned_custodian": _s("enemies", "Drowned Custodian",
+        "a barnacled drowned clerk in a tattered coat clutching a soggy ledger"),
+    "enemies/feral_spore_spider": _s("enemies", "Feral Spore-Spider",
+        "a hunched bristling violet spider with a cracked glass sac venting glowing spores"),
+    "enemies/field_hopper": _s("enemies", "Field Hopper",
+        "a bright green meadow grasshopper with huge eyes and long folded jumping legs"),
+    "enemies/gloam_polyp": _s("enemies", "Gloam Polyp",
+        "a huge fleshy violet fungal polyp with a gaping spore-spewing maw"),
+    "enemies/gloam_whisp_moth": _s("enemies", "Gloam Whisp Moth",
+        "a large dusky grey moth dusted with glowing pale-blue pollen on its wings"),
+    "enemies/gloamwood_stalker": _s("enemies", "Gloamwood Stalker",
+        "a hunched shadowy moss-backed forest stalker with long claws and glowing pale eyes"),
+    "enemies/gull_nestmaw": _s("enemies", "Nestmaw of Gull Island",
+        "a giant gaping woven nest maw ringed with stolen anchors and gold rings"),
+    "enemies/ledgewarden_construct": _s("enemies", "The Ledgewarden",
+        "a riveted brass and iron old-order construct with glowing teal joints"),
+    "enemies/mirage_hound": _s("enemies", "Mirage Hound",
+        "a sandy desert hound with a shimmering doubled heat-haze outline behind it"),
+    "enemies/mossbound_herald": _s("enemies", "The Mossbound Herald",
+        "a colossal mossy tortoise carrying a ruined temple garden on its shell"),
+    "enemies/rootmaw_brute": _s("enemies", "Rootmaw Brute",
+        "a lanky bark-skinned troll-kin brute with long root-tusk jaws"),
+    "enemies/rust_root_crab": _s("enemies", "Rust-Root-Crab",
+        "a huge mossy crab whose one claw has overgrown into a split rusted boulder mace"),
+    "enemies/salt_wretch": _s("enemies", "Salt Wretch",
+        "a cracked pan-crusted salt creature with shimmering brine skin"),
+    "enemies/shrike_owl": _s("enemies", "Shrike-Owl",
+        "a sleek cruel grey owl with twin flattened sensor ears and barbed metal talons"),
+    "enemies/sporebound_matriarch": _s("enemies", "The Sporebound Matriarch",
+        "a vast many-limbed violet fungal matriarch mass with glowing spore pods"),
+    "enemies/thistle_boar": _s("enemies", "Thistle Boar",
+        "a dark wild boar with a thick mane of purple thistle armour on its shoulders"),
+    "enemies/tidebound_ancient": _s("enemies", "Tidebound Ancient",
+        "an ancient barnacled sea-swimmer spirit with flowing fin ridges"),
+    "enemies/tidecursed_diver": _s("enemies", "Tidecursed Diver",
+        "a drowned deep-sea diver in a cracked brass helmet with kelp wrapped around it"),
+    "enemies/training_dummy": _s("enemies", "Training Dummy",
+        "a sturdy straw practice dummy on a wooden post with a painted red target on its chest"),
+    "enemies/trench_sentinel": _s("enemies", "The Trench Sentinel",
+        "a kelp-wrapped bone sentinel clutching a huge glowing abyss pearl"),
+    "enemies/troll_elite": _s("enemies", "Elite Cave Troll",
+        "a hulking grey cave troll covered in glowing violet arcane rune tattoos"),
+    "enemies/tusker_sow": _s("enemies", "Tusker Sow",
+        "a broad-shouldered wild sow with curling ivory tusks and a snarl"),
+    "enemies/vault_warden": _s("enemies", "The Vault Warden",
+        "a waterlogged armoured vault warden with a rusted ledger plate and polearm"),
+    "enemies/void_lord": _s("enemies", "Void Lord",
+        "a floating armoured void lord wreathed in dark starry temporal distortion"),
+    "enemies/wolf": _s("enemies", "Wolf",
+        "a fierce grey timber wolf with bared fangs"),
+    # -- buff records (48, added 2026-12-24 for the empty buff icon_paths) ---
+    "buffs/aggro_horn": _s("buffs", "Aggro Horn",
+        "a curved brass hunting horn with glowing red sound rings bursting from its bell"),
+    "buffs/amplify": _s("buffs", "Amplified",
+        "a glowing golden plus sign rising inside a bright radiant ring of light"),
+    "buffs/ancestral_guardian": _s("buffs", "Ancestral Guardian",
+        "a translucent teal ancestral spirit guardian with open arms shielding a small figure"),
+    "buffs/barrier_field": _s("buffs", "Barrier Field",
+        "a translucent golden dome barrier shimmering around a glowing core"),
+    "buffs/barrier_zone": _s("buffs", "Barrier Zone",
+        "a glowing cyan energy wall segment raised like a small fortress barrier"),
+    "buffs/battle_cry": _s("buffs", "Battle Cry",
+        "a glowing red-orange clenched gauntlet raised with upward surge lines"),
+    "buffs/battle_cry_dmg": _s("buffs", "Battle Fury",
+        "a red war banner with a roaring flame and an upward bright arrow"),
+    "buffs/catalyst_crit": _s("buffs", "Catalyzed",
+        "a golden spark bursting from a tipped vial shaped like a crosshair star"),
+    "buffs/damage_shunt": _s("buffs", "Damage Shunt",
+        "a glowing blue cube core with three orange damage arrows deflected into a hexagonal lattice"),
+    "buffs/deaggro": _s("buffs", "Threat Reset",
+        "a golden eye closing with three small curved arrows sinking down and away"),
+    "buffs/defensive_stance": _s("buffs", "Defensive Stance",
+        "an iron-buckled shield braced behind crossed forearms in a guarded stance"),
+    "buffs/divine_shield": _s("buffs", "Divine Shield",
+        "a golden halo-rimmed shield of light with a white star glowing in its centre"),
+    "buffs/earthshield": _s("buffs", "Earthshield",
+        "a floating shield made of living grey stone and green moss plates"),
+    "buffs/emergency_override": _s("buffs", "Emergency Override",
+        "a glowing red-orange warning beacon light with a sturdy iron shield over it"),
+    "buffs/enchant_weapon": _s("buffs", "Enchanted Weapon",
+        "a steel sword blade wrapped in glowing violet-cyan rune light"),
+    "buffs/energy_transfer": _s("buffs", "Energy Transfer",
+        "two glowing blue energy orbs linked by a bright arc of flowing power"),
+    "buffs/firewall_protect": _s("buffs", "Firewall Protected",
+        "a wall of bright orange flame blocking a stream of dark arrows"),
+    "buffs/fortify": _s("buffs", "Fortified",
+        "a heavy iron shield reinforced with rivets and a golden brace plate"),
+    "buffs/group_shield": _s("buffs", "Shield Wall",
+        "three small allies sheltered under one large glowing golden dome shield"),
+    "buffs/heal_link": _s("buffs", "Soul Link",
+        "two glowing golden rings linked by a chain of soft green healing light"),
+    "buffs/immortal_form": _s("buffs", "Immortal Form",
+        "a glowing golden armoured titan figure standing like a statue with radiant light"),
+    "buffs/immunity": _s("buffs", "Last Bastion",
+        "a gleaming golden bastion shield surrounded by a bright unbroken halo"),
+    "buffs/intervene": _s("buffs", "Intervened",
+        "a gauntleted arm reaching out to shield a smaller armoured ally with golden light"),
+    "buffs/last_stand": _s("buffs", "Last Stand",
+        "a cracked iron shield planted on the ground with bright golden light burning from its cracks"),
+    "buffs/layered": _s("buffs", "Shield Redundancy",
+        "three overlapping translucent blue and gold shield plates stacked together"),
+    "buffs/mana_shield": _s("buffs", "Mana Shield",
+        "an arcane blue energy shield with a glowing mana crystal core"),
+    "buffs/mana_surge": _s("buffs", "Mana Surge",
+        "a swirling fountain of bright blue mana energy rising in a spiral"),
+    "buffs/overcharge": _s("buffs", "Overcharged",
+        "a glowing orange overcharged core with vivid red lightning arcs"),
+    "buffs/overclock_ally": _s("buffs", "Overclocked",
+        "a brass clockwork gear spinning fast with bright orange speed streaks"),
+    "buffs/rally_dd": _s("buffs", "Rallied",
+        "a raised golden war banner with a glowing star and rising golden sparks"),
+    "buffs/reflect": _s("buffs", "Reflective Barrier",
+        "a mirror-like curved golden barrier bouncing a red sword strike back"),
+    "buffs/resistance_stolen": _s("buffs", "Resistance Siphon",
+        "a glowing violet-blue shield orb draining bright motes from a cracked dark enemy rune"),
+    "buffs/rune_transfer": _s("buffs", "Rune Energy",
+        "a glowing cyan rune stone pouring bright blue energy into a small blue gem"),
+    "buffs/rune_ward": _s("buffs", "Rune Ward",
+        "a glowing cyan rune circle etched on an oval ward stone with sparks deflecting away"),
+    "buffs/sanctuary_aura": _s("buffs", "Sanctuary Aura",
+        "a warm golden-green aura ring with soft floating heal sparkles"),
+    "buffs/shield_all": _s("buffs", "Shielded",
+        "a row of three glowing blue-cyan energy shields side by side"),
+    "buffs/shield_aoe": _s("buffs", "Bulwark Override",
+        "a bright hexagonal blue-gold defensive matrix shield expanding outward"),
+    "buffs/shield_wall": _s("buffs", "Shield Wall",
+        "a tall solid wall of interlocking glowing golden-cyan shields"),
+    "buffs/smart_link": _s("buffs", "Redundancy Link",
+        "a glowing teal chain of three small hearts linked in a circle of healing light"),
+    "buffs/stack_haste": _s("buffs", "Haste Cascade",
+        "three stacked glowing green chevron arrows pointing upward with motion streaks"),
+    "buffs/storm_aura": _s("buffs", "Storm Aura",
+        "a small swirling storm cloud with bright blue lightning bolts circling a warrior"),
+    "buffs/system_shield": _s("buffs", "System Shield",
+        "a glowing cyan holographic shield with a circuit-board pattern"),
+    "buffs/threat_matrix": _s("buffs", "Threat Matrix",
+        "a glowing red-orange grid of targeting reticles and an alert eye at its centre"),
+    "buffs/time_anchor": _s("buffs", "Time Anchored",
+        "a golden compass-like clock hand pinned to a glowing anchor weight"),
+    "buffs/time_warp_haste": _s("buffs", "Time Warp",
+        "a melting golden pocket watch with green speed streaks around it"),
+    "buffs/stealth_deep": _s("buffs", "Deep Stealth",
+        "a shadowy hooded rogue figure dissolving into dark blue-purple deep shadow"),
+    "buffs/stealth_light": _s("buffs", "Light Stealth",
+        "a hooded rogue silhouette half-hidden behind pale grey smoke"),
+    "buffs/stealth_vanish": _s("buffs", "Vanish",
+        "a hooded rogue silhouette vanishing into a burst of pale cyan smoke rings"),
+    # -- debuff records (37, added 2026-12-24 for the empty debuff icon_paths) -
+    "status/adaptive_corruption": _s("status", "Adaptive Corruption",
+        "a jagged violet-black crack breaking through a glowing blue armor rune"),
+    "status/adaptive_trap": _s("status", "Adaptive Trap",
+        "a steel jaw trap with a glowing violet weakness spark in its centre"),
+    "status/aggro_horn": _s("status", "Aggro Horn Target",
+        "a curved brass hunting horn blaring red rings toward a small frightened figure"),
+    "status/arcane_slow": _s("status", "Arcane Slow",
+        "a glowing violet arcane rune with a heavy blue snail-shell spiral slowing it down"),
+    "status/armor_reduce": _s("status", "Armor Reduced",
+        "a battered cracked iron chestplate with a large dent and a missing chunk"),
+    "status/clock_surge": _s("status", "Clock Surged",
+        "a smoking broken brass clockwork gear with jagged lightning sparks"),
+    "status/desync": _s("status", "Clock Desync",
+        "two broken clock hands pointing away from each other with frayed blue glitch lines"),
+    "status/full_stall": _s("status", "Full Stall",
+        "a stuck brass gear jammed by a heavy red iron lock with frozen motion lines"),
+    "status/hack": _s("status", "Hacked",
+        "a glowing red terminal rune key with crackling crimson code bolts"),
+    "status/hex": _s("status", "Hexed",
+        "a stitched violet witch-doll with a glowing green needle and dark aura"),
+    "status/holy_wound": _s("status", "Divine Judgment",
+        "a golden-white searing light brand burning a dark wound mark"),
+    "status/marked": _s("status", "Marked",
+        "a bright red bullseye target painted on a dark stone tablet with an arrow in the centre"),
+    "status/redirect": _s("status", "Redirected",
+        "a curved red arrow bouncing off a small mirror away from a tiny armored figure"),
+    "status/regen_mitigate": _s("status", "Regeneration Mitigated",
+        "a glowing green healing cross crossed out by a heavy dark iron bar"),
+    "status/resistance_drain": _s("status", "Resistance Drained",
+        "a glowing blue-violet rune shield leaking bright droplets into a dark funnel"),
+    "status/resistance_reduce": _s("status", "Resistance Reduced",
+        "a cracked glowing blue-purple rune shield with one broken half"),
+    "status/revealed_armor": _s("status", "Farsight",
+        "a glowing eye projecting a bright beam onto a simple grey armor plate"),
+    "status/silence": _s("status", "Silenced",
+        "a grey hooded face with a glowing purple X seal over its mouth"),
+    "status/slow_field": _s("status", "Slowed",
+        "a blue snail-shell spiral on a frosty puddle with heavy purple sluggish rings"),
+    "status/stun": _s("status", "Stunned",
+        "a bright yellow star burst spinning above a dazed helmeted head"),
+    "status/sunder": _s("status", "Sundered",
+        "a split sundered steel breastplate with a bright orange strike crack"),
+    "status/system_amplify": _s("status", "System Amplify",
+        "a red-glowing cracked rune sigil with an upward red arrow and glitch sparks"),
+    "status/system_breach": _s("status", "System Breach",
+        "a cyan circuit shield split open by a glowing red breach bolt"),
+    "status/system_lock": _s("status", "System Lock",
+        "a heavy red iron padlock clamped over a glowing cyan circuit chip"),
+    "status/taunt": _s("status", "Taunted",
+        "a glowing red angry eye with sharp insulting red rings and a pointing gauntlet"),
+    "status/tick_slow": _s("status", "Tick Slow",
+        "a slow dull brass pendulum clock with a heavy grey weight dragging it"),
+    "status/time_slow": _s("status", "Temporal Rift",
+        "a melting violet hourglass with sand trickling slowly"),
+    "status/time_stop": _s("status", "Time Stopped",
+        "a frozen blue hourglass stopped in mid-fall with a pale icy glow"),
+    "status/time_warp": _s("status", "Time Warped",
+        "a warped distortion ring bending a small clock hand sideways"),
+    "status/time_warp_slow": _s("status", "Time Warp",
+        "a purple-blue distorted clock face with swirling slowed time ripples"),
+    "status/void_curse": _s("status", "Void Curse",
+        "a black-violet void eye with a dripping dark curse sigil"),
+    "status/void_mark": _s("status", "Void Mark",
+        "a black-violet brand rune searing a jagged dark star mark"),
+    "status/void_snare": _s("status", "Void Snare",
+        "glowing black-violet chains forming a snare ring around a small shadowy foot"),
+    "status/vulnerability": _s("status", "Sensor Array",
+        "a cracked glowing orange-red circular sensor lens with a jagged fault line"),
+    "status/wall_block": _s("status", "Wall Blocked",
+        "a solid grey stone wall barrier with a bright red X painted across it"),
+    "status/weakness": _s("status", "Weakness Exploit",
+        "a shattered pale grey glass star with a glowing violet crack in its centre"),
+    "status/knockback_common": _s("status", "Knockback",
+        "a heavy wave of bright blue-white force pushing a small figure back"),
     # -- events (1) ----------------------------------------------------------
     "events/xp_weekend": _s("events", "Double XP Weekend",
         "a golden hourglass overflowing with glowing rising blue-white sparkles"),
@@ -275,6 +516,666 @@ SPECS = {
     # -- vehicles (1) --------------------------------------------------------
     "vehicles/ferry": _s("vehicles", "Gullwing Ferry",
         "a shallow-draft wooden skiff with one wide white gullwing sail skimming blue water", 96),
+    # -- skill records (259, added 2026-12-24 for the empty skill icon_paths) -
+    # Akkan Attacker tree (13)
+    "skills/akkan_attacker_sig": _s("skills", "Void Strike",
+        "a black-violet void-tipped spear thrusting forward with a bright white impact star"),
+    "skills/akkan_void_cleave": _s("skills", "Void Cleave",
+        "a wide crescent slash of black-violet void energy carving the air"),
+    "skills/akkan_void_harvest": _s("skills", "Void Harvest",
+        "a curved dark scythe blade with glowing violet droplets drawn back into its wielder"),
+    "skills/akkan_void_maelstrom": _s("skills", "Void Maelstrom",
+        "a swirling black-violet vortex maelstrom with a dark blade at its eye"),
+    "skills/akkan_void_onslaught": _s("skills", "Void Onslaught",
+        "three crossed black-violet void blade streaks rushing forward with red fury sparks"),
+    "skills/akkan_void_pierce": _s("skills", "Void Pierce",
+        "a narrow glowing violet spear point punching through a cracked stone shield"),
+    "skills/akkan_void_reap": _s("skills", "Void Reap",
+        "a dark curved reaper scythe sweeping low with a violet trail"),
+    "skills/akkan_void_rend": _s("skills", "Void Rend",
+        "three jagged darkviolet claw slashes tearing a glowing wound"),
+    "skills/akkan_void_rupture": _s("skills", "Void Rupture",
+        "a black-violet void orb splitting open with glowing cracks and erupting light"),
+    "skills/akkan_void_slash": _s("skills", "Void Slash",
+        "a single glowing black-violet sword slash arc with a bright purple edge"),
+    "skills/akkan_void_step": _s("skills", "Void Step",
+        "a dark hooded foot stepping through a swirling black-violet portal flash"),
+    "skills/human_attacker_sig": _s("skills", "Rune Blade",
+        "a steel sword etched with glowing blue runes trailing bright rune sparks"),
+    "skills/synthetic_attacker_sig": _s("skills", "System Blade",
+        "a sleek metal energy blade projecting a cyan holographic edge from a bracer"),
+    # Bender tree (39)
+    "skills/akkan_gravity_well": _s("skills", "Gravity Well",
+        "a dark purple singularity orb with small stones and light streaks pulled inward"),
+    "skills/akkan_overclocker_sig": _s("skills", "Frequency Surge",
+        "a glowing cyan tuning fork ringing with concentric violet energy pulses"),
+    "skills/akkan_regen_mitigate": _s("skills", "Regen Mitigate",
+        "a glowing green plus sign clamped in a dark spiked vise"),
+    "skills/akkan_resistance_drain": _s("skills", "Resistance Drain",
+        "a glowing blue-violet rune shield leaking bright droplets into a dark funnel"),
+    "skills/akkan_revive_ally": _s("skills", "Revive Ally",
+        "a pale hand reaching down from a violet void portal toward a fallen ally with golden light"),
+    "skills/akkan_seer_foresight": _s("skills", "Foresight",
+        "a glowing violet third eye inside a starry crescent with tiny future sparks"),
+    "skills/akkan_seer_mind_spike": _s("skills", "Mind Spike",
+        "a sharp glowing violet energy spike driving into a pale blue mind rune"),
+    "skills/akkan_seer_phase_shift": _s("skills", "Phase Shift",
+        "a cloaked figure half-dissolved into flickering blue-violet afterimages"),
+    "skills/akkan_seer_void_ward": _s("skills", "Void Ward",
+        "an oval black-violet shield shell with a glowing pale star at its centre"),
+    "skills/akkan_spatial_push": _s("skills", "Spatial Push",
+        "a bright blue-white shockwave ring pushing small stones and arrows outward"),
+    "skills/akkan_temporalist_sig": _s("skills", "Temporal Rift",
+        "a jagged glowing blue-violet vertical rift in space with clock hands bending around it"),
+    "skills/akkan_void_aura": _s("skills", "Void Aura",
+        "a dark violet aura ring halo with small stars flickering around a shadowy figure"),
+    "skills/akkan_void_bolt": _s("skills", "Void Bolt",
+        "a black-violet ball of void energy trailing bright purple lightning"),
+    "skills/human_haste_ally": _s("skills", "Haste Ally",
+        "a glowing green winged boot with fast motion streaks"),
+    "skills/human_mana_shield": _s("skills", "Mana Shield",
+        "an arcane blue energy shield with a glowing mana crystal core"),
+    "skills/human_mana_surge": _s("skills", "Mana Surge",
+        "a swirling fountain of bright blue mana energy rising in a spiral"),
+    "skills/human_overclocker_sig": _s("skills", "Haste Cascade",
+        "three stacked glowing green chevron arrows pointing upward with motion streaks"),
+    "skills/human_revive_ally": _s("skills", "Revive Ally",
+        "a warm golden clockwork hand lifting a fallen ally in a swirl of blue-white light"),
+    "skills/human_seer_sig": _s("skills", "Farsight",
+        "a glowing golden eye with a long bright beam scanning distant tiny enemies"),
+    "skills/human_slow_field": _s("skills", "Slow Field",
+        "a glowing blue snail-shell spiral on a frosty puddle with heavy purple sluggish rings"),
+    "skills/human_temporal_aura": _s("skills", "Temporal Aura",
+        "a ring of two clock hands, one glowing green and one violet, circling a figure"),
+    "skills/human_temporalist_accelerate": _s("skills", "Time Slip",
+        "a hooded runner blinking through a bright blue time-fold arc"),
+    "skills/human_temporalist_stasis": _s("skills", "Stasis",
+        "a pale blue figure frozen inside a clear glowing crystal block"),
+    "skills/human_time_anchor": _s("skills", "Time Anchor",
+        "a golden compass-like clock hand pinned to a glowing anchor weight"),
+    "skills/human_time_stop": _s("skills", "Time Stop",
+        "a frozen blue hourglass stopped in mid-fall with a pale icy glow"),
+    "skills/human_time_warp": _s("skills", "Time Warp",
+        "a warped distortion ring bending a small clock hand sideways"),
+    "skills/synthetic_clock_surge": _s("skills", "Clock Surge",
+        "a spinning brass clockwork gear crackling with bright orange-blue lightning"),
+    "skills/synthetic_full_stall": _s("skills", "Full Stall",
+        "a stuck brass gear jammed by a heavy red iron lock with frozen motion lines"),
+    "skills/synthetic_overclock_ally": _s("skills", "Overclock Ally",
+        "a brass clockwork gear spinning fast with bright orange speed streaks"),
+    "skills/synthetic_overclocker_haste_field": _s("skills", "Haste Field",
+        "a glowing green circular speed field with tiny winged boots rising from it"),
+    "skills/synthetic_overclocker_rewind": _s("skills", "Rewind",
+        "a glowing green clock hand spinning backwards with a small blue back-arrow"),
+    "skills/synthetic_overclocker_time_dilation": _s("skills", "Time Dilation",
+        "a glowing violet clock face stretched into an oval with slow concentric ripples"),
+    "skills/synthetic_redirect": _s("skills", "Redirect",
+        "a curved red arrow bouncing off a small mirror away from a tiny armored figure"),
+    "skills/synthetic_revive_ally": _s("skills", "Revive Ally",
+        "a glowing cyan power core rebooting a fallen ally with bright white light rays"),
+    "skills/synthetic_seer_sig": _s("skills", "Sensor Array",
+        "a glowing cyan radar dish with concentric scan rings and three red target dots"),
+    "skills/synthetic_sync_aura": _s("skills", "Sync Aura",
+        "a glowing teal ring of linked icons, a green upward arrow and a violet downward arrow"),
+    "skills/synthetic_temporalist_sig": _s("skills", "Clock Desync",
+        "two broken clock hands pointing away from each other with frayed blue glitch lines"),
+    "skills/synthetic_tick_slow": _s("skills", "Tick Slow",
+        "a slow dull brass pendulum clock with a heavy grey weight dragging it"),
+    "skills/synthetic_warp_point": _s("skills", "Warp Point",
+        "a glowing blue-white portal ring folded around a small walking figure"),
+    # General tree (10)
+    "skills/general_amplify": _s("skills", "Amplify",
+        "a glowing golden plus sign rising inside a bright radiant ring of light"),
+    "skills/general_bind": _s("skills", "Bind",
+        "a glowing pale-gold chain coil pinning a shadowy foot to the ground"),
+    "skills/general_purge": _s("skills", "Purge",
+        "a bright white-gold cleansing flame burning away dark purple smoke"),
+    "skills/general_rally": _s("skills", "Rally",
+        "a raised golden war banner with a glowing star and rising golden sparks"),
+    "skills/general_recover": _s("skills", "Recover",
+        "two open cupped hands holding a warm glowing green-white light"),
+    "skills/general_regen": _s("skills", "Regen",
+        "a glowing green leaf-wrapped heart with a bright green healing pulse"),
+    "skills/general_shield": _s("skills", "Shield",
+        "a sturdy steel-rimmed round shield with a glowing golden centre boss"),
+    "skills/general_slow": _s("skills", "Slow",
+        "a heavy iron ball and chain wrapped around a tiny boot in a blue-violet glow"),
+    "skills/general_sprint": _s("skills", "Sprint",
+        "a winged green leather boot bursting forward with bright speed lines"),
+    "skills/general_stun": _s("skills", "Stun",
+        "a bright yellow star burst spinning above a dazed helmeted head"),
+    # Healer tree (39)
+    "skills/akkan_ancestral_guardian": _s("skills", "Ancestral Guardian",
+        "a translucent teal ancestral spirit guardian with open arms shielding a small figure"),
+    "skills/akkan_chain_heal": _s("skills", "Chain Heal",
+        "a bright green healing wave arcing from one glowing hand to two more hands"),
+    "skills/akkan_cleric_sig": _s("skills", "Divine Judgment",
+        "a blazing golden sword of light descending from a cloud with a halo ring"),
+    "skills/akkan_conduit_sig": _s("skills", "Soul Conduit",
+        "a glowing cyan chalice pouring green healing light while red motes drain in"),
+    "skills/akkan_earthshield_totem": _s("skills", "Earthshield Totem",
+        "a carved mossy stone totem with a floating stone shield orbiting its top"),
+    "skills/akkan_healing_totem": _s("skills", "Healing Totem",
+        "a painted wooden totem pole with a glowing green cross and soft rising sparkles"),
+    "skills/akkan_hex": _s("skills", "Hex",
+        "a stitched violet witch-doll with a glowing green needle and dark aura"),
+    "skills/akkan_shaman_ancestral_blessing": _s("skills", "Ancestral Blessing",
+        "a glowing teal spirit hand resting over a kneeling figure with green light"),
+    "skills/akkan_shaman_curse_of_earth": _s("skills", "Curse of Earth",
+        "a heavy cracked mud ball with thorny vines wrapping a glowing dark rune"),
+    "skills/akkan_shaman_lightning_shock": _s("skills", "Lightning Shock",
+        "a bright blue-white lightning bolt striking a small dazed skull"),
+    "skills/akkan_shaman_spirit_link": _s("skills", "Spirit Link",
+        "a glowing teal spirit wolf linked by a bright cord to a standing figure"),
+    "skills/akkan_spirit_bolt": _s("skills", "Spirit Bolt",
+        "a glowing teal-white spirit orb with a wolf-like trail flying forward"),
+    "skills/akkan_storm_aura": _s("skills", "Storm Aura",
+        "a small swirling storm cloud with bright blue lightning bolts circling a warrior"),
+    "skills/human_blinding_light": _s("skills", "Blinding Light",
+        "a brilliant white-gold burst of light flaring from a glowing sun medallion"),
+    "skills/human_cleric_blessing_of_might": _s("skills", "Blessing of Might",
+        "a glowing golden fist raised inside a bright blessing halo"),
+    "skills/human_cleric_holy_nova": _s("skills", "Holy Nova",
+        "a radiant ring of golden-white holy light expanding outward with small ray sparks"),
+    "skills/human_cleric_renew": _s("skills", "Renew",
+        "a glowing green healing cross wrapped in soft golden prayer beads"),
+    "skills/human_cleric_smite_heretic": _s("skills", "Smite Heretic",
+        "a golden hammer of light striking down a cracked dark heretic rune"),
+    "skills/human_conduit_sig": _s("skills", "Bio Feedback",
+        "a glowing green heart wrapped in cyan circuit lines with tiny energy loops"),
+    "skills/human_divine_shield": _s("skills", "Divine Shield",
+        "a golden halo-rimmed shield of light with a white star glowing in its centre"),
+    "skills/human_holy_light": _s("skills", "Holy Light",
+        "a warm beam of golden-white light pouring from an open palm onto a wounded ally"),
+    "skills/human_prayer_of_mending": _s("skills", "Prayer of Mending",
+        "a string of golden prayer beads with a glowing green healing light between them"),
+    "skills/human_resurrection": _s("skills", "Resurrection",
+        "a radiant golden-winged figure rising from a bright ring of light"),
+    "skills/human_sanctuary_aura": _s("skills", "Sanctuary Aura",
+        "a warm golden-green aura ring with soft floating heal sparkles"),
+    "skills/human_shaman_sig": _s("skills", "Soul Link",
+        "two glowing golden rings linked by a chain of soft green healing light"),
+    "skills/human_smite": _s("skills", "Smite",
+        "a bright golden lightning hammer striking down with a radiant flash"),
+    "skills/synthetic_barrier_field": _s("skills", "Barrier Field",
+        "a translucent golden dome barrier shimmering around a glowing core"),
+    "skills/synthetic_cleric_sig": _s("skills", "Medical Protocol",
+        "a glowing white-gold medical cross with a small hovering syringe and green light"),
+    "skills/synthetic_conduit_nano_repair": _s("skills", "Nano Repair",
+        "a swirling cloud of tiny glowing cyan repair bots around a green plus sign"),
+    "skills/synthetic_conduit_power_surge": _s("skills", "Power Surge",
+        "a glowing blue battery cell bursting upward with bright golden energy arcs"),
+    "skills/synthetic_conduit_restore": _s("skills", "Restore",
+        "a glowing cyan energy orb pouring a bright green stream of healing light"),
+    "skills/synthetic_conduit_system_purge": _s("skills", "System Purge",
+        "a glowing cyan circle of cleansing flame wiping away dark purple glitch blocks"),
+    "skills/synthetic_drain_pulse": _s("skills", "Drain Pulse",
+        "a glowing red-green pulse ring pulling bright motes from a dark orb into a hand"),
+    "skills/synthetic_energy_transfer": _s("skills", "Energy Transfer",
+        "two glowing blue energy orbs linked by a bright arc of flowing power"),
+    "skills/synthetic_overcharge_ally": _s("skills", "Overcharge Ally",
+        "a glowing orange-yellow lightning-charged gauntlet with crackling sparks"),
+    "skills/synthetic_redistribute": _s("skills", "Redistribute",
+        "four small glowing green-and-blue orbs evenly balanced over a bright ring"),
+    "skills/synthetic_shaman_sig": _s("skills", "Redundancy Link",
+        "a glowing teal chain of three small hearts linked in a circle of healing light"),
+    "skills/synthetic_shield_all": _s("skills", "Shield All",
+        "a row of three glowing blue-cyan energy shields side by side"),
+    "skills/synthetic_system_crash": _s("skills", "System Crash",
+        "a cracked glowing red computer chip exploding into bright broken shards"),
+    # Human Warrior tree (13)
+    "skills/akkan_warrior_sig": _s("skills", "Arcane Strike",
+        "a steel sword slashing with bright violet-blue arcane energy trailing"),
+    "skills/human_battle_cry": _s("skills", "Battle Cry",
+        "a roaring warrior head with vivid red shock rings bursting from the shout"),
+    "skills/human_charge": _s("skills", "Charge",
+        "an armoured shoulder rushing forward with bright red speed lines"),
+    "skills/human_defensive_stance": _s("skills", "Defensive Stance",
+        "an iron-buckled shield braced behind crossed forearms in a guarded stance"),
+    "skills/human_rend": _s("skills", "Rend",
+        "three jagged red claw slashes tearing through cracked grey armor"),
+    "skills/human_shatter": _s("skills", "Shatter",
+        "a bright arcane hammer smashing a cracked glowing crystal into flying shards"),
+    "skills/human_shield_bash": _s("skills", "Shield Bash",
+        "a heavy round wooden shield slamming forward with a bright white impact star"),
+    "skills/human_strike": _s("skills", "Strike",
+        "a plain steel sword swinging in a clean silver arc with a bright edge glint"),
+    "skills/human_warrior_execute": _s("skills", "Execute",
+        "a heavy iron axe blade falling on a broken pale skull with a red flash"),
+    "skills/human_warrior_hamstring": _s("skills", "Hamstring",
+        "a curved scimitar cutting low at the back of a leg with a red streak"),
+    "skills/human_warrior_sig": _s("skills", "Warrior's Fury",
+        "a glowing red-orange greatsword blazing with fiery fury runes"),
+    "skills/human_warrior_whirlwind": _s("skills", "Whirlwind",
+        "a spinning warrior blade forming a wide silver-red circular arc"),
+    "skills/synthetic_warrior_sig": _s("skills", "Mechanical Strike",
+        "a heavy steel piston gauntlet punching forward with bright orange sparks"),
+    # Mage tree (39)
+    "skills/akkan_exploding_rune": _s("skills", "Exploding Rune",
+        "a glowing red-orange rune stone cracking open with a burst of flame and sparks"),
+    "skills/akkan_rune_chain": _s("skills", "Rune Chain",
+        "three glowing violet rune stones linked by a jagged arc of bright lightning"),
+    "skills/akkan_rune_human_sig": _s("skills", "Ancestral Runes",
+        "a carved stone rune tablet wreathed in teal ancestral ghost-fire"),
+    "skills/akkan_rune_sig": _s("skills", "Rune Mastery",
+        "a floating glowing cyan rune circle with a dark purple gem in its centre"),
+    "skills/akkan_rune_sigil": _s("skills", "Rune Sigil",
+        "a bright violet glowing rune sigil circle on the ground about to burst"),
+    "skills/akkan_rune_strike": _s("skills", "Rune Strike",
+        "a glowing orange rune burning on the ground beneath a descending boot"),
+    "skills/akkan_rune_synthetic_sig": _s("skills", "System Rune",
+        "a glowing cyan circuit-board rune glyph sparking with white energy"),
+    "skills/akkan_rune_transfer": _s("skills", "Rune Transfer",
+        "a glowing cyan rune stone pouring bright blue energy into a small blue gem"),
+    "skills/akkan_rune_tremor": _s("skills", "Rune Tremor",
+        "cracked ground with a glowing violet rune lattice and rising shock lines"),
+    "skills/akkan_rune_void_bolt": _s("skills", "Void Bolt",
+        "a black-violet ball of void energy trailing bright purple lightning"),
+    "skills/akkan_rune_ward": _s("skills", "Rune Ward",
+        "a glowing cyan rune circle etched on an oval ward stone with sparks deflecting away"),
+    "skills/akkan_sorcerer_human_sig": _s("skills", "Void Arcane",
+        "a swirling black-violet magic orb with an arcane blue comet tail"),
+    "skills/akkan_sorcerer_synthetic_sig": _s("skills", "Void Cascade",
+        "a chain of three black-violet void bursts tumbling outward in a cascade"),
+    "skills/akkan_void_flay": _s("skills", "Void Flay",
+        "a thin dark-violet whipping void tendril peeling a glowing wound"),
+    "skills/akkan_void_shield": _s("skills", "Void Shield",
+        "an oval black-violet shield shell with a glowing pale star at its centre"),
+    "skills/human_arcane_aura": _s("skills", "Arcane Aura",
+        "a glowing violet-blue magic circle with small rune sparks orbiting a crystal"),
+    "skills/human_arcane_barrier": _s("skills", "Arcane Barrier",
+        "a translucent violet-blue hexagonal magic barrier wall"),
+    "skills/human_arcane_bolt": _s("skills", "Arcane Bolt",
+        "a bright blue-violet comet-like bolt of arcane energy"),
+    "skills/human_arcane_explosion": _s("skills", "Arcane Explosion",
+        "a bright violet-blue arcane blast bursting outward in a ring of sparks"),
+    "skills/human_arcane_slow": _s("skills", "Arcane Slow",
+        "a glowing violet arcane rune with a heavy blue snail-shell spiral slowing it down"),
+    "skills/human_enchant_weapon": _s("skills", "Enchant Weapon",
+        "a steel sword blade wrapped in glowing violet-cyan rune light"),
+    "skills/human_sorcerer_arcane_missiles": _s("skills", "Arcane Missiles",
+        "three small glowing violet-blue arcane darts streaking forward"),
+    "skills/human_sorcerer_fireball": _s("skills", "Fireball",
+        "a roiling orange-red fireball with a bright glowing core and trailing flame"),
+    "skills/human_sorcerer_frost_nova": _s("skills", "Frost Nova",
+        "a ring of bright icy-blue frost spikes bursting outward from a snowflake"),
+    "skills/human_sorcerer_human_sig": _s("skills", "Arcane Surge",
+        "a bright blue-violet arcane pillar erupting upward with glowing runes"),
+    "skills/human_sorcerer_mage_ward": _s("skills", "Mage Ward",
+        "a lattice of glowing blue mana threads woven into a small oval shield"),
+    "skills/human_sorcerer_synthetic_sig": _s("skills", "System Breach",
+        "a cyan circuit shield split open by a glowing red breach bolt"),
+    "skills/synthetic_psion_amplify_self": _s("skills", "Amplify Self",
+        "a glowing violet crystal prism splitting one light beam into three brighter ones"),
+    "skills/synthetic_psion_mind_flay": _s("skills", "Mind Flay",
+        "a jagged violet psychic whip pulling glowing blue thoughts from a head rune"),
+    "skills/synthetic_psion_neural_lock": _s("skills", "Neural Lock",
+        "a glowing blue brain-shaped rune wrapped in violet chain links"),
+    "skills/synthetic_psion_psychic_scream": _s("skills", "Psychic Scream",
+        "a screaming pale face bursting with violet concentric sound rings"),
+    "skills/synthetic_psion_synthetic_sig": _s("skills", "System Corruption",
+        "a black-violet glitching skull made of corrupted code blocks"),
+    "skills/synthetic_psionic_shield": _s("skills", "Psionic Shield",
+        "a glowing violet-blue mental shield shaped like a calm eye"),
+    "skills/synthetic_sorcerer_human_sig": _s("skills", "Adaptive Corruption",
+        "a jagged violet-black crack breaking through a glowing blue armor rune"),
+    "skills/synthetic_system_amplify": _s("skills", "System Amplify",
+        "a red-glowing cracked rune sigil with an upward red arrow and glitch sparks"),
+    "skills/synthetic_system_bolt": _s("skills", "System Bolt",
+        "a flickering red-cyan glitch bolt streaking like a corrupted arrow"),
+    "skills/synthetic_system_nuke": _s("skills", "System Nuke",
+        "a glowing red-orange digital bomb core with a bright ring of expanding code"),
+    "skills/synthetic_system_override": _s("skills", "System Override",
+        "a glowing red hand key pressing down on a cyan circuit seal"),
+    "skills/synthetic_system_spam": _s("skills", "System Spam",
+        "a swarm of tiny glowing cyan-red envelopes flooding a small computer chip"),
+    # Melee tree (13)
+    "skills/akkan_exploiter_sig": _s("skills", "Vital Point Strike",
+        "a glowing violet dagger point striking a bright red target point on a ribcage rune"),
+    "skills/human_exploiter_sig": _s("skills", "Weakness Exploit",
+        "a glowing violet targeting reticle cracking a grey armor plate at its weak seam"),
+    "skills/synthetic_energy_strike_exploiter": _s("skills", "Energy Strike",
+        "a sleek gauntlet blade sparking with bright cyan energy mid-swing"),
+    "skills/synthetic_exploiter_bleed_code": _s("skills", "Bleed Code",
+        "a dark red digitized wound dripping glowing red code droplets"),
+    "skills/synthetic_exploiter_emp_burst": _s("skills", "EMP Burst",
+        "a bright blue-white electromagnetic ring bursting from a small metal core"),
+    "skills/synthetic_exploiter_sig": _s("skills", "System Breach",
+        "a cyan circuit shield split open by a glowing red breach bolt"),
+    "skills/synthetic_exploiter_zero_day": _s("skills", "Zero Day",
+        "a glowing white key-shaped blade opening a crack in a dark code lock"),
+    "skills/synthetic_hack_pulse_exploiter": _s("skills", "Hack Pulse",
+        "a glowing green-blue wave pulse scrambling three small red targeting eyes"),
+    "skills/synthetic_nanite_swarm_exploiter": _s("skills", "Nanite Swarm",
+        "a swirling cloud of tiny glowing cyan repair bots around a green plus sign"),
+    "skills/synthetic_overclock_exploiter": _s("skills", "Overclock",
+        "a glowing orange redlined gauge needle with sharp white speed streaks"),
+    "skills/synthetic_packet_flood": _s("skills", "Packet Flood",
+        "a swarm of tiny glowing cyan-red envelopes flooding a small computer chip"),
+    "skills/synthetic_plasma_cutter_exploiter": _s("skills", "Plasma Cutter",
+        "a wrist-mounted blade projecting a searing hot white-cyan plasma edge"),
+    "skills/synthetic_system_crash_exploiter": _s("skills", "System Crash",
+        "a cracked glowing red computer chip exploding into bright broken shards"),
+    # Monster tree (15)
+    "skills/monster_bite": _s("skills", "Bite",
+        "a snarling beast jaw with sharp white fangs and a red bite flash"),
+    "skills/monster_cleave": _s("skills", "Cleave",
+        "a heavy crude cleaver blade sweeping a wide red arc"),
+    "skills/monster_gloam_dust": _s("skills", "Gloam Dust",
+        "a drifting scarf of glowing violet-blue pollen dust swept from a small moth wing"),
+    "skills/monster_grip": _s("skills", "Grip",
+        "a cold grey-green clawed hand clenching around a struggling glowing rune"),
+    "skills/monster_howl": _s("skills", "Howl",
+        "a wolfish open maw howling with pale blue sound rings"),
+    "skills/monster_leap_strike": _s("skills", "Leap Strike",
+        "a long-legged grasshopper silhouette springing through a bright green arc"),
+    "skills/monster_ooze": _s("skills", "Corrosive Ooze",
+        "a dripping glob of glowing green acid slime eating a small metal plate"),
+    "skills/monster_rend": _s("skills", "Rend",
+        "three ragged red claw slashes tearing through a dark hide piece"),
+    "skills/monster_slam": _s("skills", "Slam",
+        "two heavy grey fists smashing the ground with cracked earth and a shock ring"),
+    "skills/monster_sow_bristle": _s("skills", "Bristle and Gore",
+        "a bristling dark boar hide with sharp thistle spikes and two curved ivory tusks"),
+    "skills/monster_spit": _s("skills", "Spit",
+        "a bright green glob of venom spit flying with a wet trail"),
+    "skills/monster_spore_burst": _s("skills", "Spore Burst",
+        "a puff of glowing violet fungal spores bursting from a cracked mushroom cap"),
+    "skills/monster_tusk_charge": _s("skills", "Tusk Charge",
+        "a pair of curved ivory tusks charging forward with red speed lines"),
+    "skills/monster_void_bolt": _s("skills", "Void Bolt",
+        "a black-violet ball of void energy trailing bright purple lightning"),
+    "skills/monster_wail": _s("skills", "Wail",
+        "a pale ghostly open mouth wailing with heavy violet sound waves"),
+    # Ranger tree (39)
+    "skills/akkan_aimed_shot": _s("skills", "Aimed Shot",
+        "a drawn bow with a glowing green-tipped arrow aimed dead straight"),
+    "skills/akkan_ambush": _s("skills", "Ambush",
+        "a hooded ranger dagger striking from dark violet shadow behind a guard silhouette"),
+    "skills/akkan_marksman_sig": _s("skills", "Void Snare",
+        "glowing black-violet chains forming a snare ring around a small shadowy foot"),
+    "skills/akkan_pounce": _s("skills", "Pounce",
+        "a leaping shadowy panther-like hunter pouncing with bright violet claws"),
+    "skills/akkan_sorcerer_sig": _s("skills", "Arcane Surge",
+        "a bright blue-violet arcane pillar erupting upward with glowing runes"),
+    "skills/akkan_stalker_marked_prey": _s("skills", "Marked Prey",
+        "a glowing violet arrow pinned into a bright red target brand on dark hide"),
+    "skills/akkan_stalker_shadowstep": _s("skills", "Shadowstep",
+        "a hooded ranger stepping out of a black-violet shadow portal mid-stride"),
+    "skills/akkan_stalker_sig": _s("skills", "Void Mark",
+        "a black-violet brand rune searing a jagged dark star mark"),
+    "skills/akkan_stalker_venom_trap": _s("skills", "Venom Trap",
+        "a concealed steel jaw trap dripping bright green venom"),
+    "skills/akkan_stalker_void_arrow": _s("skills", "Void Arrow",
+        "a dark arrow with a glowing violet head trailing black smoke"),
+    "skills/akkan_stealth_deep": _s("skills", "Deep Stealth",
+        "a shadowy hooded rogue figure dissolving into dark blue-purple deep shadow"),
+    "skills/akkan_stealth_light": _s("skills", "Light Stealth",
+        "a hooded rogue silhouette half-hidden behind pale grey smoke"),
+    "skills/akkan_stealth_vanish": _s("skills", "Vanish",
+        "a hooded rogue silhouette vanishing into a burst of pale cyan smoke rings"),
+    "skills/akkan_tracker_sig": _s("skills", "Void Snare",
+        "a glowing violet snare loop of void energy tightening around a boot"),
+    "skills/akkan_trap_roots": _s("skills", "Trap: Roots",
+        "twisting brown roots bursting from the ground around a small jaw trap"),
+    "skills/human_aimed_shot": _s("skills", "Aimed Shot",
+        "a drawn longbow with a glowing green-tipped arrow aimed dead straight"),
+    "skills/human_ambush": _s("skills", "Ambush",
+        "a hooded ranger dagger striking from shadow behind a guard silhouette"),
+    "skills/human_eagle_eye": _s("skills", "Eagle Eye",
+        "a sharp golden eagle eye with a bright crosshair glint"),
+    "skills/human_marksman_concussive_shot": _s("skills", "Concussive Shot",
+        "a heavy glowing orange arrowhead bursting with a blue-white impact ring"),
+    "skills/human_marksman_hunters_mark": _s("skills", "Hunter's Mark",
+        "a glowing red-brown paw-print brand ringed by a small hunter sigil"),
+    "skills/human_marksman_piercing_shot": _s("skills", "Piercing Shot",
+        "a bright steel arrowhead punching clean through a cracked grey armor plate"),
+    "skills/human_marksman_rapid_fire": _s("skills", "Rapid Fire",
+        "three glowing green arrows streaking in quick parallel lines"),
+    "skills/human_marksman_sig": _s("skills", "Predator Strike",
+        "a glowing red-eyed hawk diving with sharp golden talons"),
+    "skills/human_multi_shot": _s("skills", "Multi-Shot",
+        "three arrows fanning out from one glowing bowstring"),
+    "skills/human_stealth_light": _s("skills", "Light Stealth",
+        "a hooded rogue silhouette half-hidden behind pale grey smoke"),
+    "skills/human_tracker_sig": _s("skills", "Adaptive Trap",
+        "a steel trap with three glowing colored pressure plates and a red spark"),
+    "skills/human_trap_roots": _s("skills", "Trap: Roots",
+        "twisting brown roots bursting from the ground around a small jaw trap"),
+    "skills/synthetic_aimed_shot": _s("skills", "Aimed Shot",
+        "a sleek cyan laser sight line aimed on a glowing red crosshair"),
+    "skills/synthetic_backdoor": _s("skills", "Backdoor",
+        "a glowing violet key passing through a hidden crack in a cyan circuit wall"),
+    "skills/synthetic_marksman_sig": _s("skills", "System Lock",
+        "a heavy red iron padlock clamped over a glowing cyan circuit chip"),
+    "skills/synthetic_multi_shot": _s("skills", "Multi-Shot",
+        "three cyan energy bolts fanning out from one glowing emitter"),
+    "skills/synthetic_ping_scan": _s("skills", "Ping Scan",
+        "a glowing cyan sonar ping ring revealing three small red enemy dots"),
+    "skills/synthetic_stealth_deep": _s("skills", "Deep Stealth",
+        "a sleek dark-blue cloaked figure dissolving into deep blue-purple shadow"),
+    "skills/synthetic_stealth_light": _s("skills", "Light Stealth",
+        "a sleek hooded figure half-hidden behind pale grey smoke"),
+    "skills/synthetic_stealth_vanish": _s("skills", "Vanish",
+        "a sleek hooded figure vanishing into a burst of pale cyan smoke rings"),
+    "skills/synthetic_tracker_ghost_protocol": _s("skills", "Ghost Protocol",
+        "a glowing pale-blue ghost silhouette of a sniper fading into dots"),
+    "skills/synthetic_tracker_incendiary_round": _s("skills", "Incendiary Round",
+        "a glowing orange-red bullet trailing a curling flame tail"),
+    "skills/synthetic_tracker_mark_target": _s("skills", "Mark Target",
+        "a glowing red targeting reticle stamped over a small dark silhouette"),
+    "skills/synthetic_tracker_snare_round": _s("skills", "Snare Round",
+        "a glowing blue-white bullet trailing a looped glowing snare wire"),
+    # Tank tree (39)
+    "skills/akkan_battle_cry": _s("skills", "Battle Cry",
+        "a roaring warrior head with vivid red shock rings bursting from the shout"),
+    "skills/akkan_bulwark_ironhide": _s("skills", "Ironhide",
+        "a thick plated iron hide shield with rivets and a dull metallic sheen"),
+    "skills/akkan_bulwark_retribution": _s("skills", "Retribution",
+        "a spiked iron shield with a bright red-orange counter-strike spark"),
+    "skills/akkan_bulwark_shield_slam": _s("skills", "Shield Slam",
+        "a heavy round shield slamming forward with a bright white impact star"),
+    "skills/akkan_bulwark_shockwave": _s("skills", "Shockwave",
+        "a glowing violet-orange shockwave ring cracking the ground outward"),
+    "skills/akkan_bulwark_strike": _s("skills", "Bulwark Strike",
+        "a heavy earthen mace slamming the ground with a bright orange shock ring"),
+    "skills/akkan_earthwall": _s("skills", "Earthwall",
+        "a rising wall of grey stone blocks with glowing green moss in its cracks"),
+    "skills/akkan_guardian_sig": _s("skills", "Last Bastion",
+        "a cracked iron shield planted on the ground with bright golden light burning from its cracks"),
+    "skills/akkan_immortal_form": _s("skills", "Immortal Form",
+        "a glowing golden armoured titan figure standing like a statue with radiant light"),
+    "skills/akkan_pummel": _s("skills", "Pummel",
+        "two heavy iron gauntlets striking downward in a quick blur of impact stars"),
+    "skills/akkan_reflect": _s("skills", "Reflect",
+        "a mirror-like curved golden barrier bouncing a red sword strike back"),
+    "skills/akkan_taunt": _s("skills", "Taunt",
+        "a glowing red angry eye with sharp insulting red rings and a pointing gauntlet"),
+    "skills/akkan_warden_sig": _s("skills", "Fortress Protocol",
+        "a small stone fortress tower behind a glowing blue hexagonal shield wall"),
+    "skills/human_bulwark_sig": _s("skills", "Bulwark Surge",
+        "a heavy shield glowing with warm golden light and rising surge lines"),
+    "skills/human_charge_guardian": _s("skills", "Shield Charge",
+        "an armoured shoulder with a round shield rushing forward with bright speed lines"),
+    "skills/human_guardian_bulwark_stance": _s("skills", "Bulwark Stance",
+        "a sturdy tower shield planted firmly on the ground with a glowing golden edge"),
+    "skills/human_guardian_ground_slam": _s("skills", "Ground Slam",
+        "two armoured fists smashing the ground with cracked earth and a bright orange ring"),
+    "skills/human_guardian_guardian_aura": _s("skills", "Guardian Aura",
+        "a warm golden aura dome ringing three small glowing shield icons"),
+    "skills/human_guardian_shield_charge": _s("skills", "Shield Ram",
+        "a heavy metal shield thrusting forward into a small cowering enemy"),
+    "skills/human_intervene": _s("skills", "Intervene",
+        "a gauntleted arm reaching out to shield a smaller armoured ally with golden light"),
+    "skills/human_last_stand": _s("skills", "Last Stand",
+        "a lone tattered warrior standing firm on a cracked rock with golden light around"),
+    "skills/human_shield_bash_guardian": _s("skills", "Shield Bash",
+        "a steel-rimmed round shield smashing into a dazed horned helmet"),
+    "skills/human_shield_toss": _s("skills", "Shield Toss",
+        "a spinning round shield flying through the air with a curved silver trail"),
+    "skills/human_shield_wall": _s("skills", "Shield Wall",
+        "a tall solid wall of interlocking glowing golden-cyan shields"),
+    "skills/human_taunt": _s("skills", "Taunt",
+        "a glowing red angry eye with sharp insulting red rings and a pointing gauntlet"),
+    "skills/human_warden_sig": _s("skills", "Shield Wall",
+        "three armoured allies standing behind a glowing wall of golden shields"),
+    "skills/synthetic_bulwark_sig": _s("skills", "Bulwark Override",
+        "a heavy glowing cyan hexagonal shield matrix with a golden lock rune"),
+    "skills/synthetic_damage_shunt": _s("skills", "Damage Shunt",
+        "a glowing blue cube core with three orange damage arrows deflected into a hexagonal lattice"),
+    "skills/synthetic_deaggro_pulse": _s("skills", "Deaggro Pulse",
+        "a soft blue-white pulse ring pushing three red targeting eyes away"),
+    "skills/synthetic_emergency_override": _s("skills", "Emergency Override",
+        "a glowing red-orange warning beacon light with a sturdy iron shield over it"),
+    "skills/synthetic_fortify": _s("skills", "Fortify",
+        "a heavy iron shield reinforced with rivets and a golden brace plate"),
+    "skills/synthetic_guardian_sig": _s("skills", "Shield Redundancy",
+        "three overlapping translucent blue and gold shield plates stacked together"),
+    "skills/synthetic_system_lockdown": _s("skills", "System Lockdown",
+        "a glowing red-orange containment ring clamping a cyan circuit core"),
+    "skills/synthetic_system_shield": _s("skills", "System Shield",
+        "a glowing cyan holographic shield with a circuit-board pattern"),
+    "skills/synthetic_threat_matrix": _s("skills", "Threat Matrix",
+        "a glowing red-orange grid of targeting reticles and an alert eye at its centre"),
+    "skills/synthetic_warden_aegis": _s("skills", "Aegis",
+        "a large layered blue-and-gold shield with a glowing white star at its centre"),
+    "skills/synthetic_warden_lockdown_field": _s("skills", "Lockdown Field",
+        "a glowing orange-cyan containment circle pinning three small shadowy figures"),
+    "skills/synthetic_warden_repulsor": _s("skills", "Repulsor",
+        "a bright blue-white blast ring pushing three small enemies outward"),
+    "skills/synthetic_warden_taunt": _s("skills", "Warden Taunt",
+        "a glowing red priority-interrupt beacon with a bold red arrow pointing inward"),
+    # -- titles (28, added 2026-12-28 for the empty TitleData.icon_path) -----
+    "titles/beastfriend": _s("titles", "Beast Friend",
+        "a braided leather bridle with three small silver beast-head charms hanging from it"),
+    "titles/bloodthirsty": _s("titles", "Bloodthirsty",
+        "a snarling iron wolf-skull pendant hanging from a torn crimson ribbon with one red blood drop"),
+    "titles/bloomwarden": _s("titles", "Bloomwarden",
+        "a warden's iron lantern holding a caged violet bloom flower behind black bars"),
+    "titles/collector": _s("titles", "Collector",
+        "a bulging tied leather pouch with a brass key and three cut gems spilling out"),
+    "titles/deepseabaron": _s("titles", "Deep Sea Baron",
+        "a tall brass crown set with dark pearls and a strip of green kelp"),
+    "titles/explorer": _s("titles", "Explorer",
+        "worn brown leather boots with a rolled map and a small brass spyglass tucked beside them"),
+    "titles/first_blood": _s("titles", "Bloodletter",
+        "a short iron knife with a single bright red blood drop on its blade tip"),
+    "titles/guild_founder": _s("titles", "Guild Founder",
+        "a tall heraldic guild banner on a wooden pole topped with a gold finial"),
+    "titles/hordebreaker": _s("titles", "Hordebreaker",
+        "a heavy iron mace smashing through a cracked violet monster skull"),
+    "titles/juggernaut": _s("titles", "Juggernaut",
+        "a massive riveted iron tower shield with two crossed iron bands and big rivets"),
+    "titles/last_light": _s("titles", "The Last Light",
+        "a stone lighthouse lantern tower with a bright golden flame burning at the top"),
+    "titles/longwatch": _s("titles", "The Long Watch",
+        "a brass telescope on a small wooden tripod beside a burning candle lantern"),
+    "titles/mvp": _s("titles", "MVP",
+        "a golden champion's trophy cup with a star engraved on it and a small laurel branch"),
+    "titles/pillarsworn": _s("titles", "Pillarsworn",
+        "a carved white stone pillar bound with three brass rings and a hanging round brass seal medallion"),
+    "titles/roadkeeper": _s("titles", "Roadkeeper",
+        "a wooden signpost with three arrow boards standing on a small cobblestone road"),
+    "titles/skykeeper": _s("titles", "Keeper of the Sky",
+        "a brass armillary sphere with a glowing white star in its centre"),
+    "titles/skywatcher": _s("titles", "Skywatcher",
+        "an open star almanac book with a glowing teal constellation rising above its pages"),
+    "titles/slayer": _s("titles", "Slayer",
+        "two crossed broadswords over a round red shield"),
+    "titles/social_butterfly": _s("titles", "Social Butterfly",
+        "two golden goblets clinking in a toast with small bright sparkles"),
+    "titles/streaker": _s("titles", "Streaker",
+        "a steel dagger wreathed in a fast trailing streak of orange flame"),
+    "titles/trader": _s("titles", "Trader",
+        "a small merchant strongbox with a brass lock and gold coins stacked beside it"),
+    "titles/unkillable": _s("titles", "Unkillable",
+        "a knight's steel breastplate glowing with golden light, a bright golden halo behind it"),
+    "titles/vault_reader": _s("titles", "Vault-Reader",
+        "a thick ancient brown tome with a glowing teal keyhole rune on its cover and a small brass key"),
+    "titles/veteran": _s("titles", "Veteran",
+        "a worn bronze officer's medal with a ribbon and three gold chevrons"),
+    "titles/veteran_account": _s("titles", "Veteran (A Year)",
+        "an hourglass with golden sand and a small brass laurel wreath around its base"),
+    "titles/wardens_word": _s("titles", "The Warden's Word",
+        "a silver warden's whistle on a chain beside a rolled parchment decree with a red wax seal"),
+    "titles/waymaker": _s("titles", "Waymaker",
+        "a glowing golden milestone stone with a carved teal arrow rune on its face"),
+    "titles/wind_rider": _s("titles", "Wind Rider",
+        "a wooden hang-glider wing with leather straps riding on a swirl of pale wind clouds"),
+    # -- npcs (20, added 2026-12-28 for the empty NPCData.icon_path) ---------
+    "npcs/armory_capital": _s("npcs", "Royal Armorer",
+        "a polished steel breastplate with a royal brass crest mounted on a wooden stand"),
+    "npcs/banker_capital": _s("npcs", "Concord Banker",
+        "a heavy iron-banded strongbox with a brass seal and neat stacked gold coins"),
+    "npcs/banker_village": _s("npcs", "Village Banker",
+        "a small wooden coin chest with a brass lock and a stack of gold coins"),
+    "npcs/black_market_fixer": _s("npcs", "Underdeck Fixer",
+        "a black leather coin purse with a slim silver dagger stuck through its strap"),
+    "npcs/blacksmith_capital": _s("npcs", "Concord Smithy",
+        "a heavy black anvil crossed with a smith's hammer and glowing orange sparks"),
+    "npcs/blacksmith_village": _s("npcs", "Village Smithy",
+        "a smith's hammer resting on a black anvil beside a horseshoe"),
+    "npcs/concord_herald": _s("npcs", "Concord Herald",
+        "a brass herald's horn with a long teal pennant hanging from it"),
+    "npcs/deep_warden": _s("npcs", "Deep Warden",
+        "a glowing molten-orange hearth brazier burning on an iron tripod"),
+    "npcs/elder_capital": _s("npcs", "Strand Keeper",
+        "a tall carved stone baywalk lantern pillar with a teal flame burning inside"),
+    "npcs/ferryman_sundered": _s("npcs", "Old Brack, the Ferryman",
+        "a wooden ferry boat's steering oar crossed with a coil of rope"),
+    "npcs/herbalist_capital": _s("npcs", "Strand Apothecary",
+        "a small rack of sea-glass potion bottles in green and blue with cork stoppers"),
+    "npcs/herbalist_village": _s("npcs", "Herbalist",
+        "a stone mortar and pestle filled with green herbs beside a tied herb bundle"),
+    "npcs/jeweler_haven": _s("npcs", "Haven Jeweler",
+        "a large iridescent blue-green abyss pearl set in a brass ring beside a kelp strand"),
+    "npcs/merchant_capital": _s("npcs", "Strand Merchant",
+        "a brass trade purse with a small square ship-coin and a folded bolt of blue cloth"),
+    "npcs/merchant_general": _s("npcs", "General Merchant",
+        "a bulging merchant's leather backpack with a bedroll and a cooking pot tied on"),
+    "npcs/salvor_wreck": _s("npcs", "Mag the Salvor",
+        "a brass diving helmet with a rusty iron anchor caught in a coil of rope"),
+    "npcs/skill_academy_capital": _s("npcs", "Master Trainer",
+        "a steel training sword crossed with an open skill book and a gold master's ribbon"),
+    "npcs/skill_academy_village": _s("npcs", "Warden Trainer",
+        "a wooden practice sword crossed with a round wooden buckler"),
+    "npcs/tidewright_fenwick": _s("npcs", "Haven Tidewright",
+        "a woodworker's saw and a wooden mallet crossed over fresh cut planks"),
+    "npcs/village_elder": _s("npcs", "Village Elder",
+        "a gnarled wooden walking staff with a hanging amber lantern and a tied scroll"),
+    # -- signs (3, added 2026-12-28 for the empty SignProfile.icon_path) -----
+    "signs/the_awakening": _s("signs", "The Awakening",
+        "a carved rune stone slab with a rising sun rune glowing gold at its centre"),
+    "signs/the_sunken_choir": _s("signs", "The Sunken Choir",
+        "a barnacle-crusted stone tablet carved with a singing mouth and wavy musical runes, dripping seawater"),
+    "signs/the_wandering_grove": _s("signs", "The Wandering Grove",
+        "a moss-covered wooden signpost shaped like a small living tree with green leaves and a spiral rune"),
+    # -- canon gear items (12, added 2026-12-28: these records pointed at
+    #    sealed_crate.png, a crate icon, as a placeholder) -------------------
+    "items/sword_canon": _s("items", "Concord Longsword",
+        "a plain silver longsword with a brass crossguard and dark leather grip, angled slightly"),
+    "items/axe_canon": _s("items", "Concord War Axe",
+        "a single-bitted iron war axe with a brass collar and leather-wrapped haft"),
+    "items/dagger_canon": _s("items", "Concord Dirk",
+        "a short steel dirk with a brass pommel and dark leather grip"),
+    "items/staff_canon": _s("items", "Concord Quarterstaff",
+        "a tall ironwood staff with a brass-banded crown and leather grip"),
+    "items/shield_canon": _s("items", "Concord Kite Shield",
+        "a steel kite shield with a brass rim and a round brass boss"),
+    "items/breastplate_canon": _s("items", "Concord Breastplate",
+        "a polished steel breastplate with a brass gorget and a leather belt strap"),
+    "items/helm_canon": _s("items", "Concord Helm",
+        "a steel dome helmet with a brass brim and a small blue cloth crest"),
+    "items/pauldrons_canon": _s("items", "Concord Pauldrons",
+        "a single steel shoulder plate with brass trim"),
+    "items/boots_canon": _s("items", "Canon Boots",
+        "a tall brown leather boot with a brass buckle on the cuff"),
+    "items/girdle_canon": _s("items", "Canon Girdle",
+        "a wide brown leather belt with a square brass buckle"),
+    "items/cloak_canon": _s("items", "Concord Cloak",
+        "a deep blue hooded travelling cloak with a folded collar"),
+    "items/harness_canon": _s("items", "Concord Harness",
+        "brown leather shoulder harness straps with steel buckles"),
 }
 
 
@@ -476,22 +1377,16 @@ def prompt_for(icon_id):
     return REF_STYLE.format(subject=SPECS[icon_id]["subject"])
 
 
-def cmd_import(icon_id, raw, url):
+def _save_import(icon_id, im, url, extra=None):
+    """Archive one RGB render for `icon_id` and append its manifest row."""
     Image = _pil()
-    if icon_id not in SPECS:
-        sys.exit("unknown icon id: %s" % icon_id)
-    src = Path(raw)
-    if not src.exists():
-        sys.exit("raw render not found: %s" % raw)
     RAW_DIR.mkdir(parents=True, exist_ok=True)
-    dst_raw = _raw_path(icon_id)
-    im = Image.open(src).convert("RGB")
-    im.save(dst_raw, "JPEG", quality=95)
+    im.save(_raw_path(icon_id), "JPEG", quality=95)
     ARCHIVE.mkdir(parents=True, exist_ok=True)
     name = icon_id.replace("/", "__") + ".webp"
     im.resize((512, 512), Image.LANCZOS).save(ARCHIVE / name, "WEBP", quality=90, method=6)
     entries = _load_manifest()
-    entries[icon_id] = {
+    row = {
         "id": icon_id,
         "kind": "icon",
         "family": SPECS[icon_id]["family"],
@@ -504,8 +1399,128 @@ def cmd_import(icon_id, raw, url):
         "prompt": prompt_for(icon_id),
         "source_url": url or "",
     }
+    if extra:
+        row.update(extra)
+    entries[icon_id] = row
     _write_manifest(entries)
     print("imported %s (%dx%d) -> %s" % (icon_id, im.size[0], im.size[1], name))
+
+
+def cmd_import(icon_id, raw, url):
+    Image = _pil()
+    if icon_id not in SPECS:
+        sys.exit("unknown icon id: %s" % icon_id)
+    src = Path(raw)
+    if not src.exists():
+        sys.exit("raw render not found: %s" % raw)
+    im = Image.open(src).convert("RGB")
+    _save_import(icon_id, im, url)
+
+
+def _sheet_bands(im, axis, expected=None, bg_tol=18, min_gap=8, min_band=24):
+    """Occupied column (axis=0) or row (axis=1) bands of a white-background sheet.
+
+    A tight 4x4 sheet can put two rows so close that a few pixels bridge the
+    gutter. When `expected` is given and too few bands come back, the tallest
+    band is split at the quietest row/column near its middle until the count
+    matches; the crop then trims 2 px on each cut edge.
+    """
+    px = im.load()
+    w, h = im.size
+    counts = []
+    if axis == 0:
+        for x in range(w):
+            c = 0
+            for y in range(h):
+                r, g, b = px[x, y]
+                if 255 - min(r, g, b) > bg_tol:
+                    c += 1
+            counts.append(c)
+    else:
+        for y in range(h):
+            c = 0
+            for x in range(w):
+                r, g, b = px[x, y]
+                if 255 - min(r, g, b) > bg_tol:
+                    c += 1
+            counts.append(c)
+    runs = []
+    start = None
+    last = None
+    for i, c in enumerate(counts):
+        if c > 1:
+            if start is None:
+                start = i
+            elif i - last > min_gap:
+                runs.append((start, last + 1))
+                start = i
+            last = i
+    if start is not None:
+        runs.append((start, last + 1))
+    runs = [(a, b) for a, b in runs if b - a >= min_band]
+    if expected:
+        while len(runs) < expected:
+            k = max(range(len(runs)), key=lambda j: runs[j][1] - runs[j][0])
+            a, b = runs[k]
+            if b - a < 48:
+                break
+            mid = (a + b) // 2
+            win = int((b - a) * 0.3)
+            lo, hi = max(a + 16, mid - win), min(b - 16, mid + win)
+            cut = min(range(lo, hi + 1), key=lambda v: (counts[v], abs(v - mid)))
+            runs[k:k + 1] = [(a, cut), (cut, b)]
+    return sorted(runs)
+
+
+def cmd_import_sheet(sheet, ids, url, cols):
+    """Slice a pure-white multi-icon sheet into cells and import them row-major.
+
+    Bands come from the white gutters (column and row projections), not from
+    fixed quarters, so a slightly off-centre cell still slices clean. Every
+    non-empty cell in reading order maps to the next id; the count must match
+    exactly, otherwise nothing is written.
+    """
+    Image = _pil()
+    src = Path(sheet)
+    if not src.exists():
+        sys.exit("sheet not found: %s" % sheet)
+    for icon_id in ids:
+        if icon_id not in SPECS:
+            sys.exit("unknown icon id: %s" % icon_id)
+    im = Image.open(src).convert("RGB")
+    w, h = im.size
+    rows_need = -(-len(ids) // cols)
+    xb = _sheet_bands(im, 0, cols)
+    yb = _sheet_bands(im, 1, rows_need)
+    px = im.load()
+    cells = []
+    for r, (y0, y1) in enumerate(yb):
+        for c, (x0, x1) in enumerate(xb):
+            dark = 0
+            for y in range(y0 + 2, y1 - 2):
+                for x in range(x0 + 2, x1 - 2):
+                    rr, gg, bb = px[x, y]
+                    if 255 - min(rr, gg, bb) > 18:
+                        dark += 1
+            if dark > 60:
+                cells.append((r, c, x0 + 2, y0 + 2, x1 - 2, y1 - 2))
+    print("sheet %s: %d columns, %d rows, %d filled cells for %d ids" % (
+        src.name, len(xb), len(yb), len(cells), len(ids)))
+    if len(xb) != cols or not (len(xb) <= len(ids) and len(yb) * len(xb) >= len(ids)):
+        sys.exit("sheet layout does not match %d columns: %s x %s" % (cols, [b - a for a, b in xb], [b - a for a, b in yb]))
+    if len(cells) != len(ids):
+        sys.exit("sheet has %d filled cells, expected %d ids" % (len(cells), len(ids)))
+    for icon_id, (r, c, x0, y0, x1, y1) in zip(ids, cells):
+        cell = im.crop((x0, y0, x1, y1))
+        # Pad with pure white so the cutout's border flood fill always has paper to key.
+        pad = 8
+        framed = Image.new("RGB", (cell.size[0] + pad * 2, cell.size[1] + pad * 2), (255, 255, 255))
+        framed.paste(cell, (pad, pad))
+        _save_import(icon_id, framed, url, {
+            "sheet": src.name,
+            "sheet_cell": [r, c],
+            "sheet_grid": [len(xb), len(yb)],
+        })
 
 
 def cmd_cut(only, force):
@@ -534,11 +1549,11 @@ def cmd_cut(only, force):
     print("cut %d icon(s)" % done)
 
 
-def cmd_review(path, tile):
+def cmd_review(path, tile, only=None):
     Image = _pil()
     from PIL import ImageDraw
-    ids = list(SPECS)
-    cols = 8
+    ids = [i for i in only if i in SPECS] if only else list(SPECS)
+    cols = 4 if (only and len(ids) <= 16) else 8
     rows = (len(ids) + cols - 1) // cols
     lab = 16
     sheet = Image.new("RGB", (cols * tile, rows * (tile + lab)), (28, 30, 35))
@@ -589,11 +1604,15 @@ def main():
     ap.add_argument("--pending", action="store_true")
     ap.add_argument("--prompt", action="store_true")
     ap.add_argument("--import", dest="imp", nargs=2, metavar=("ID", "RAW"))
+    ap.add_argument("--import-sheet", dest="imp_sheet", metavar="SHEET")
+    ap.add_argument("--ids", nargs="+")
+    ap.add_argument("--cols", type=int, default=4)
     ap.add_argument("--url")
     ap.add_argument("--cut", action="store_true")
     ap.add_argument("--only", nargs="+")
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--review", metavar="PNG")
+    ap.add_argument("--review-only", nargs="+", dest="review_only")
     ap.add_argument("--tile", type=int, default=128)
     ap.add_argument("--check", action="store_true")
     a = ap.parse_args()
@@ -603,10 +1622,14 @@ def main():
         cmd_list(a.pending, a.prompt)
     if a.imp:
         cmd_import(a.imp[0], a.imp[1], a.url)
+    if a.imp_sheet:
+        if not a.ids:
+            sys.exit("--import-sheet needs --ids ID ...")
+        cmd_import_sheet(a.imp_sheet, a.ids, a.url, a.cols)
     if a.cut:
         cmd_cut(set(a.only or []), a.force)
     if a.review:
-        cmd_review(a.review, a.tile)
+        cmd_review(a.review, a.tile, a.review_only)
     if a.check:
         cmd_check()
 

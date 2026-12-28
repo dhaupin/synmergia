@@ -1,0 +1,106 @@
+# gear_breather.sculta -- Tideworker Breather: a diving head-mask.
+#
+# Built for the Synmergia model registry (labs/prd-models.md):
+#   res://data/models/gear/gear_breather.glb   runtime asset (exported, Y-up)
+#   res://data/models/gear/gear_breather.tres  ModelData record (kind = PROP)
+#
+# Sculta is Z-up; the GLB export maps sculta (x, y, z) -> Godot (x, z, -y).
+# Mounted on the head bone like gear_helm_canon: the ORIGIN IS THE ATTACH
+# POINT at the head centre (inside the leather skull cap). Front faces
+# sculta -Y: the brass visor frame and its teal glass look forward. Fit:
+# BONE on head (single piece).
+#
+# Leather skull cap (a sphere with the visor and tank seats cut out), a
+# leather strap ring around the back with the front gap cut out, a brass
+# visor frame with top and bottom rims, a teal glass window on the frame
+# front, and two steel air cylinders at the back with brass caps and valves.
+# Every cut volume is re-used as its own part, so parts meet flush in grooves.
+#
+# Eval:
+#   sculta-3d eval --scene --critique --json \
+#     -o game/data/models/gear/gear_breather.glb \
+#     --render artifacts/art_work/gear/gear_breather.png --size 512 gear_breather.sculta
+
+# --- cut volumes (world coordinates; cut and re-used as the parts) ----------
+_visor = box(0.236, 0.069, 0.130)
+	| move(0.0, -0.0945, 0.020)
+
+_rim_top = box(0.250, 0.055, 0.024)
+	| move(0.0, -0.1135, 0.097)
+
+_rim_bottom = box(0.250, 0.055, 0.024)
+	| move(0.0, -0.1135, -0.057)
+
+_tank_left = cyl(0.036, 0.190, segs=10)
+	| move(-0.132, 0.045, 0.030)
+
+_tank_right = cyl(0.036, 0.190, segs=10)
+	| move(0.132, 0.045, 0.030)
+
+# The strap ring spans z 0.0..0.04, radii 0.104..0.112 around (0, 0.012).
+# Its front is cut away over the visor opening, and the two tank seats are
+# cut out of it with the same volumes that seat the tanks.
+_strap_gap = box(0.30, 0.13, 0.10)
+	| move(0.0, -0.140, 0.020)
+
+# --- leather skull cap: radius 0.104 (z scaled 0.92), centre (0, 0.012, 0.02)
+cap = sphere(0.104, segs=12, rings=8)
+	| scale(1.0, 1.0, 0.92)
+	| move(0.0, 0.012, 0.020)
+	| cut(_visor)
+	| cut(_tank_left)
+	| cut(_tank_right)
+	| mat("leather", color=(0.26, 0.18, 0.12), roughness=0.9)
+
+strap_band = pipe(0.112, 0.104, 0.040, segs=12)
+	| move(0.0, 0.012, 0.020)
+	| cut(_visor)
+	| cut(_strap_gap)
+	| cut(_tank_left)
+	| cut(_tank_right)
+	| mat("leather", color=(0.32, 0.22, 0.14), roughness=0.9)
+
+# --- brass visor frame, rims, teal glass ------------------------------------
+visor_frame = _visor
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
+
+visor_rim_top = _rim_top
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
+
+visor_rim_bottom = _rim_bottom
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
+
+visor_glass = box(0.200, 0.036, 0.090)
+	| mat("tide_glass", color=(0.35, 0.78, 0.82), roughness=0.25, emissive=(0.05, 0.20, 0.22))
+	| move(0.0, -0.147, 0.020)
+
+# --- air cylinders at the back with brass caps and valves -------------------
+tank_left = _tank_left
+	| mat("steel", color=(0.62, 0.66, 0.72), metallic=0.8, roughness=0.4)
+
+tank_left_top = cyl(0.040, 0.022, segs=10)
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
+	| move(-0.132, 0.045, 0.136)
+
+tank_left_valve = box(0.026, 0.026, 0.030)
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
+	| move(-0.132, 0.030, 0.162)
+
+tank_left_bot = cyl(0.040, 0.020, segs=10)
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
+	| move(-0.132, 0.045, -0.075)
+
+tank_right = _tank_right
+	| mat("steel", color=(0.62, 0.66, 0.72), metallic=0.8, roughness=0.4)
+
+tank_right_top = cyl(0.040, 0.022, segs=10)
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
+	| move(0.132, 0.045, 0.136)
+
+tank_right_valve = box(0.026, 0.026, 0.030)
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
+	| move(0.132, 0.030, 0.162)
+
+tank_right_bot = cyl(0.040, 0.020, segs=10)
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
+	| move(0.132, 0.045, -0.075)

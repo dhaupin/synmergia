@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "human_conduit_sig"
 display_name = "Bio Feedback"
 description = "SIGNATURE Synthetic Conduit translated to human biology. Converts the caster's health into mana for emergency burst healing."
+icon_path = "res://icons/skills/human_conduit_sig.png"
 skill_type = 5
 target_type = 2
 mana_cost = 0

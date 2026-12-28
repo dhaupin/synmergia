@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "human_taunt"
 display_name = "Taunt"
 description = "Provokes all enemies within range into attacking you. Essential aggro grab."
+icon_path = "res://icons/skills/human_taunt.png"
 skill_type = 0
 target_type = 2
 mana_cost = 15

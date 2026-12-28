@@ -11,6 +11,7 @@ level = 1
 faction = "friendly"
 scene_path = "res://scenes/npcs/blacksmith_village.tscn"
 model_id = "npc_blacksmith_village"
+icon_path = "res://icons/npcs/blacksmith_village.png"
 greeting = "Good to see ye, traveler. Bring me yer worn gear."
 farewell = "Safe travels, friend."
 location_type = 2

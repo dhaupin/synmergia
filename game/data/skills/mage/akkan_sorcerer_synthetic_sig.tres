@@ -8,6 +8,7 @@ damage_type = "magical"
 id = "akkan_sorcerer_synthetic_sig"
 display_name = "Void Cascade"
 description = "SIGNATURE Synthetic Sorcerer technique through Akkan void energy. Channels Akkan void into a cascading arcane attack."
+icon_path = "res://icons/skills/akkan_sorcerer_synthetic_sig.png"
 skill_type = 1
 target_type = 0
 mana_cost = 40

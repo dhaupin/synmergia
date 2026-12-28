@@ -8,6 +8,7 @@ damage_type = "magical"
 id = "akkan_sorcerer_human_sig"
 display_name = "Void Arcane"
 description = "SIGNATURE Human Sorcerer technique through Akkan void energy. Channels Akkan void into a devastating arcane attack."
+icon_path = "res://icons/skills/akkan_sorcerer_human_sig.png"
 skill_type = 1
 target_type = 0
 mana_cost = 40

@@ -14,4 +14,5 @@ rarity = 1
 unlock_method = 0
 unlock_source = "horde_breaker_5"
 is_account_title = false
+icon_path = "res://icons/titles/hordebreaker.png"
 sort_order = 70

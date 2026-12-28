@@ -13,3 +13,4 @@ damage_reflect = 0.20
 duration = 10.0
 stat_modifiers = {"wisdom": 12}
 show_in_buff_bar = true
+icon_path = "res://icons/buffs/rune_ward.png"

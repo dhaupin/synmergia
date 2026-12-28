@@ -14,3 +14,4 @@ shield_amount = 120
 heal_per_tick = 15
 tick_interval = 1.0
 show_in_buff_bar = true
+icon_path = "res://icons/buffs/ancestral_guardian.png"

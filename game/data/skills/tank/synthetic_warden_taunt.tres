@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "synthetic_warden_taunt"
 display_name = "Warden Taunt"
 description = "Broadcasts a priority-interrupt signal that forces all nearby enemies to target you."
+icon_path = "res://icons/skills/synthetic_warden_taunt.png"
 skill_type = 0
 target_type = 2
 mana_cost = 15

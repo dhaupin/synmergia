@@ -6,6 +6,7 @@
 script = ExtResource("1")
 id = "training_dummy"
 display_name = "Training Dummy"
+icon_path = "res://icons/enemies/training_dummy.png"
 description = "A sturdy straw practice target. Never fights back, never drops loot. Strike it to measure your damage, mitigation, and healing."
 enemy_type = 0
 level = 1
@@ -47,7 +48,6 @@ xp_reward = 0
 skills = []
 hitbox_profile_id = "hitbox_dummy"
 model_id = "enemy_training_dummy"
-icon_path = ""
 animation_set = ""
 respawn_time = 15.0
 despawn_time = 0.0

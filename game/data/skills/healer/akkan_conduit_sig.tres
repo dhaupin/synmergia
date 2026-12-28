@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "akkan_conduit_sig"
 display_name = "Soul Conduit"
 description = "SIGNATURE Synthetic Conduit routing through Akkan spirit energy. Drains life from all nearby enemies to heal allies."
+icon_path = "res://icons/skills/akkan_conduit_sig.png"
 skill_type = 5
 target_type = 2
 mana_cost = 130

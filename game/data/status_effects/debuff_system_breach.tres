@@ -14,3 +14,4 @@ max_stacks = 1
 can_refresh = true
 stat_modifiers = {"vitality": -18}
 show_in_buff_bar = true
+icon_path = "res://icons/status/system_breach.png"

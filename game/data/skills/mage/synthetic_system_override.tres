@@ -8,6 +8,7 @@ damage_type = "magical"
 id = "synthetic_system_override"
 display_name = "System Override"
 description = "Attempts to override the target's systems, dealing damage and silencing them."
+icon_path = "res://icons/skills/synthetic_system_override.png"
 skill_type = 1
 target_type = 0
 mana_cost = 25

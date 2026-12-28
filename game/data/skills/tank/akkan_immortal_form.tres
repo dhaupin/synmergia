@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "akkan_immortal_form"
 display_name = "Immortal Form"
 description = "SIGNATURE Akkan technique. Transforms into an unstoppable earthen titan. All damage reduced massively, enemies are rooted around you, and you generate maximum threat. Devastating group save."
+icon_path = "res://icons/skills/akkan_immortal_form.png"
 skill_type = 0
 target_type = 2
 mana_cost = 50

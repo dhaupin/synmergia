@@ -1,0 +1,75 @@
+# gear_mace.sculta -- one-hand flanged iron mace (canon gear, "Iron Mace").
+#
+# Built for the Synmergia model registry (labs/prd-models.md):
+#   res://data/models/gear/gear_mace.glb   runtime asset (exported, Y-up)
+#   res://data/models/gear/gear_mace.tres  ModelData record (kind = PROP)
+#
+# Matches gear_parts.json's canon fit law: ORIGIN IS THE GRIP (inside the
+# leather grip wrap, z -0.10..0.10), the weapon runs along sculta +Z
+# (Godot +Y up), width X, thickness Y. Sculta is Z-up; the GLB export maps
+# sculta (x, y, z) -> Godot (x, z, -y). Palette: steel / brass / leather.
+#
+# Parts stack face to face along Z (lint clean, no part interpenetration):
+# brass pommel, leather grip, brass collar, steel haft, brass haft ring,
+# one boolean-unioned flanged steel head (core + three crossed flange bars =
+# six flanges), brass head cap, steel spire. Total height 0.925 m
+# (z -0.135..0.79), head 0.24 m across.
+#
+# Eval:
+#   npx -y sculta-3d eval --scene --critique --json \
+#     -o gear_mace.glb --render gear_mace.png --size 512 gear_mace.sculta
+
+# --- grip and pommel (origin at the grip) ----------------------------------
+pommel = box(0.075, 0.075, 0.035)
+	| rot(0.0, 0.0, 45.0)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(0.0, 0.0, -0.1175)
+
+grip = box(0.046, 0.046, 0.20)
+	| mat("leather", color=(0.26, 0.18, 0.12), roughness=0.9)
+	| move(0.0, 0.0, 0.0)
+
+collar = box(0.062, 0.062, 0.03)
+	| rot(0.0, 0.0, 45.0)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(0.0, 0.0, 0.115)
+
+# --- haft ------------------------------------------------------------------
+haft = cyl(0.021, 0.33, segs=10)
+	| mat("steel", color=(0.62, 0.66, 0.72), roughness=0.4)
+	| move(0.0, 0.0, 0.295)
+
+haft_ring = box(0.066, 0.066, 0.03)
+	| rot(0.0, 0.0, 45.0)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(0.0, 0.0, 0.475)
+
+# --- head: core + six flanges (three crossed bars), boolean-unioned --------
+_core = box(0.10, 0.10, 0.20)
+	| mat("steel", color=(0.62, 0.66, 0.72), roughness=0.4)
+	| move(0.0, 0.0, 0.59)
+
+_flange_a = box(0.24, 0.034, 0.17)
+	| mat("steel", color=(0.62, 0.66, 0.72), roughness=0.4)
+	| move(0.0, 0.0, 0.59)
+
+_flange_b = box(0.24, 0.034, 0.17)
+	| rot(0.0, 0.0, 60.0)
+	| mat("steel", color=(0.62, 0.66, 0.72), roughness=0.4)
+	| move(0.0, 0.0, 0.59)
+
+_flange_c = box(0.24, 0.034, 0.17)
+	| rot(0.0, 0.0, 120.0)
+	| mat("steel", color=(0.62, 0.66, 0.72), roughness=0.4)
+	| move(0.0, 0.0, 0.59)
+
+head = union([_core, _flange_a, _flange_b, _flange_c])
+
+head_cap = box(0.088, 0.088, 0.035)
+	| rot(0.0, 0.0, 45.0)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(0.0, 0.0, 0.7075)
+
+spire = cone(0.04, 0.006, 0.065, segs=8)
+	| mat("steel", color=(0.62, 0.66, 0.72), roughness=0.4)
+	| move(0.0, 0.0, 0.7575)

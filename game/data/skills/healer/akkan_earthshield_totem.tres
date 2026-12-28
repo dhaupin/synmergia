@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "akkan_earthshield_totem"
 display_name = "Earthshield Totem"
 description = "Plants a totem that pulses healing energy to the nearest ally and reduces damage taken."
+icon_path = "res://icons/skills/akkan_earthshield_totem.png"
 skill_type = 5
 target_type = 3
 mana_cost = 30

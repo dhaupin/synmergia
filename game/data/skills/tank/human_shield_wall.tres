@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "human_shield_wall"
 display_name = "Shield Wall"
 description = "Raises your shield, dramatically reducing all damage taken for a short duration."
+icon_path = "res://icons/skills/human_shield_wall.png"
 skill_type = 0
 target_type = 2
 mana_cost = 20

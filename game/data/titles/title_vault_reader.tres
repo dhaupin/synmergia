@@ -13,4 +13,4 @@ category = 5
 rarity = 1
 unlock_method = 1
 unlock_source = "mystery_the_first_vault"
-icon_path = ""
+icon_path = "res://icons/titles/vault_reader.png"
