@@ -123,6 +123,9 @@ jobs:
         run: |
           echo "Importing resources (incremental when cache hit)..."
           godot --headless --path game/ --import
+          # R7 (CI velocity): stamp the completed import so the full-suite
+          # runner below skips its own duplicate warm import (~10 s).
+          touch game/.godot/syn_import_stamp
 
       - name: Lint Charset & Syntax
         run: |
@@ -157,6 +160,10 @@ jobs:
             sed -i "/^\[application\]$/a config/build_hash=\"$CONTENT_HASH\"" game/project.godot
           fi
           grep -q "^config/build_hash=\"$CONTENT_HASH\"" game/project.godot
+          # The build-hash line is NOT import-relevant and the import already
+          # ran above: re-stamp so the full-suite runner still skips its
+          # duplicate warm import (the sed just made project.godot newer).
+          touch game/.godot/syn_import_stamp
           echo "Stamping pck content at $CONTENT_HASH"
           echo "Exporting Web PCK bundle..."
           godot --headless --path game/ --export-pack "Web" "../web/game.pck"

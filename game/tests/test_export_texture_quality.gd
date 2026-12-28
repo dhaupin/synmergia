@@ -6,11 +6,16 @@
 ## `vram_texture_compression/for_desktop` under a preset's options:
 ##   - Web presets MUST set it true  -> VRAM-compressed 3D textures (lossy BC,
 ##     smaller pck + VRAM) = the browser cut.
-##   - Native presets MUST NOT set it true -> textures keep their .import mode
-##     (Lossless) = the GPU polish we re-enable on a native release.
+##   - Native presets MUST NOT set it true -> packed textures keep their .import
+##     mode = the GPU polish we re-enable on a native release.
 ## The per-texture *.import is untracked on purpose, so THIS preset split is the
-## only durable place the trade lives. Flipping a release to polish/the cut is a
-## one-line edit per preset -- this test keeps that intent honest.
+## durable place the trade lives for the packed textures. The ONE tracked
+## exception is the terrain skin (R4, T106-SYN-E87AX): its 15 tiles commit
+## their .import (VRAM-compressed BC3/RGTC + mipmaps, gated by
+## test_terrain_texture_import) because they are streamed out of the web pack
+## and are the runtime's biggest texture surface on native too. Flipping a
+## release to polish/the cut is a one-line edit per preset -- this test keeps
+## that intent honest.
 ##
 ## THE MODEL RECORD GUARD (#336, live web regression): the Web presets stream
 ## the actor GLBs from R2, so the exclude_filter names *.glb ONLY. The first

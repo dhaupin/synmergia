@@ -150,6 +150,7 @@ jobs:
         # The warm import is ~60-76 s of parsing and it is IDENTICAL work in
         # every matrix job. Keyed on the tree, so any .gd/.tres/.tscn change
         # busts it; restore-keys keeps a near-miss cache for a fast re-import.
+        id: godot-cache
         uses: actions/cache@v6
         with:
           path: game/.godot
@@ -157,7 +158,19 @@ jobs:
           restore-keys: |
             godot-import-${{ env.GODOT_VERSION }}-
       - name: Warm the class cache
-        run: godot --headless --path game --import
+        # R7 (CI velocity): an EXACT cache-key hit already holds the import for
+        # THIS tree (the key is hashFiles('game/**') + engine version), so the
+        # import is skipped; a near-miss restore (restore-keys) still runs it.
+        # Either path refreshes game/.godot/syn_import_stamp, the runner's
+        # freshness stamp, so the runner's own warm import (~10 s) is skipped
+        # too instead of importing a second time in the same job.
+        run: |
+          if [ "${{ steps.godot-cache.outputs.cache-hit }}" = "true" ]; then
+            echo "[ci] .godot cache exact hit: import skipped, stamp refreshed"
+          else
+            godot --headless --path game --import
+          fi
+          touch game/.godot/syn_import_stamp
       - name: Run the group
         # The output is teed so the NEXT step can name what failed. A red job
         # that says only "exit code 1" costs a lane an hour of reproduction (a

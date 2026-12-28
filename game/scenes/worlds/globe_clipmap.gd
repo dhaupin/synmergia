@@ -114,6 +114,23 @@ var _build_mutex := Mutex.new()
 var _build_results: Dictionary = {}
 var _build_next: int = 0
 var _build_jobs: Array = []
+## ASYNC COLD REBUILD (R5): a teleport past TELEPORT_BUILD_M derives the
+## lattice jobs on WorkerThreadPool and installs them on the MAIN thread
+## over the following budgeted ticks, near-first (cap, rings 0..N-1,
+## detail anchors). The old meshes stay in the tree until each new job
+## installs, so the teleport tick returns in a few ms instead of the
+## synchronous cold build's seconds. `build_all()` stays for boot + probes.
+## Workers derive against a DETACHED snapshot (`_cold_ctx`: a bare clipmap
+## copy carrying the snapped `_center_dir` + a deep copy of `_detail`),
+## never the live clipmap: a later re-centre may mutate the live lattice
+## while an older generation's tasks still run (their results are dropped).
+var _cold_pending: bool = false
+var _cold_jobs: Array = []        # [{kind, level, task, done, data, water}]
+var _cold_ctx = null              # detached derive-context snapshot
+var _cold_book: Dictionary = {}   # {mutex, results{index: [ground, water]}}
+var _cold_next_install: int = 0   # next job index to install (keeps order)
+var _cold_gen: int = 0
+var _cold_stale: Array = []       # [{task, ctx, book}]: superseded, await reap
 
 ## The per-quantized-direction ground sample (L2): ONE fused cache now
 ## serves both the height and the colour -- TerrainGen owns the memo, so
@@ -201,6 +218,9 @@ const DECK_LIFT: float = 0.15
 ## `p_provider` (optional): the world's GroundProvider. Omitted -> the main
 ## world's TerrainProvider (so existing callers keep working unchanged).
 func configure(p_radius: float, _p_target_edge: float, p_parent: Node3D, p_provider = null, p_draw_lift: float = TILE_LIFT) -> void:
+	# R5: a re-configure replaces the prop layer; release its worker tasks first.
+	if _prop_layer != null and _prop_layer.has_method("shutdown"):
+		_prop_layer.shutdown()
 	radius = p_radius
 	parent = p_parent
 	provider = p_provider if p_provider != null else TerrainProvider.new()
@@ -410,10 +430,14 @@ func update(player_pos: Vector3) -> Dictionary:
 		_center_dir = _snap_dir(pdir)
 		_push_ground_frame(_center_dir)
 		_refresh_near_anchor()
-		_queue_all()
 		if jump_m > TELEPORT_BUILD_M:
-			build_all()
+			# R5: the teleport tick only submits the cold derives; the tick
+			# path installs the meshes over the next budgeted ticks.
+			_start_cold_build()
 			cold_built = true
+		else:
+			_cold_supersede()
+			_queue_all()
 
 	# Rebuild the deck whenever the lattice re-centres: its reach cull
 	# follows the drawn ground, so a moving player keeps planks on real
@@ -459,6 +483,172 @@ func build_all() -> int:
 		_install_mesh(str(jobs[i]["kind"]), int(jobs[i]["level"]), pair[0], water)
 	_install_deck()
 	return Time.get_ticks_msec() - t0
+
+
+## -- async cold rebuild (R5) -------------------------------------------
+
+## The cold job list in install order (the SAME list build_all derives:
+## cap, rings 0..N_LEVELS-1, detail anchors).
+func _cold_job_list() -> Array:
+	var jobs: Array = [{"kind": "cap", "level": 0}]
+	for lvl in range(N_LEVELS):
+		jobs.append({"kind": "ring", "level": lvl})
+	for ai in range(_detail.size()):
+		jobs.append({"kind": "detail", "level": ai})
+	return jobs
+
+
+## A detached copy of the derive inputs. `_derive_job_arrays` and every
+## helper it calls read only these plain fields + `provider` (the terrain
+## law is thread-safe: the existing cold build already derives on worker
+## threads) and create no scene nodes, so the snapshot is safe off-thread
+## while the live clipmap re-centres.
+func _cold_snapshot():
+	var ctx = get_script().new()
+	ctx.radius = radius
+	ctx.draw_lift = draw_lift
+	ctx.terrain_on = terrain_on
+	ctx.provider = provider
+	ctx.world_seed = world_seed
+	ctx._sea = _sea
+	ctx._center_dir = _center_dir
+	ctx._near_index = _near_index
+	ctx._detail = _detail.duplicate(true)
+	return ctx
+
+
+## One WorkerThreadPool task, run on the snapshot: derive job `idx` and
+## store the arrays in the shared book. The main thread pulls them.
+func _cold_derive(book: Dictionary, idx: int, kind: String, level: int) -> void:
+	var arr: Array = _derive_job_arrays(kind, level)
+	var m: Mutex = book["mutex"]
+	m.lock()
+	(book["results"] as Dictionary)[idx] = arr
+	m.unlock()
+
+
+## Start a cold rebuild for the current `_center_dir` / `_detail`: submit
+## every job's pure derive to WorkerThreadPool, then `_advance_cold_build`
+## installs them in order on the main thread over the following ticks.
+## SUBMIT order is longest-derive-first (the detail patches, the exact
+## near-field patch first) so the long pole starts at t=0 on a pool worker;
+## INSTALL order stays the near-first `_cold_job_list()` (cap, rings, detail).
+## Returns at once.
+func _start_cold_build() -> void:
+	_cold_supersede()
+	_jobs.clear()
+	_cold_gen += 1
+	var ctx = _cold_snapshot()
+	var book: Dictionary = {"mutex": Mutex.new(), "results": {}}
+	var list: Array = _cold_job_list()
+	var jobs: Array = []
+	for i in range(list.size()):
+		jobs.append({"kind": str(list[i]["kind"]), "level": int(list[i]["level"]), "task": -1, "done": false})
+	var submit: Array = []
+	# Detail anchors first: the near patch is the exact-sample long pole.
+	if _near_index >= 0 and _near_index < _detail.size():
+		submit.append(1 + N_LEVELS + _near_index)
+	for ai in range(_detail.size()):
+		if ai != _near_index:
+			submit.append(1 + N_LEVELS + ai)
+	submit.append(0)   # the cap
+	for lvl in range(N_LEVELS):
+		submit.append(1 + lvl)
+	for i in submit:
+		var kind: String = str(jobs[i]["kind"])
+		var level: int = int(jobs[i]["level"])
+		# High priority: a rebuilt lattice under a teleported player is the
+		# most visible work on the pool, and it lets a NEW generation's jobs
+		# jump ahead of a superseded generation's not-yet-started jobs.
+		jobs[i]["task"] = WorkerThreadPool.add_task(
+			Callable(ctx, "_cold_derive").bind(book, i, kind, level),
+			true, "clipmap cold %s/%d" % [kind, level])
+	_cold_ctx = ctx
+	_cold_book = book
+	_cold_jobs = jobs
+	_cold_next_install = 0
+	_cold_pending = true
+
+
+## Drop the active cold rebuild (superseded by a newer teleport or a walk
+## re-centre): every unfinished task moves to the stale list, its result is
+## discarded, and its snapshot is released once the task has been reaped.
+func _cold_supersede() -> void:
+	if _cold_jobs.size() > 0:
+		for job in _cold_jobs:
+			var tid: int = int(job.get("task", -1))
+			if tid >= 0 and not bool(job.get("done", false)):
+				_cold_stale.append({"task": tid, "ctx": _cold_ctx, "book": _cold_book})
+	_cold_jobs = []
+	_cold_book = {}
+	_cold_ctx = null
+	_cold_next_install = 0
+	_cold_pending = false
+
+
+## Release stale tasks that have finished (never blocks on a running one).
+func _cold_reap() -> void:
+	if _cold_stale.is_empty():
+		return
+	var keep: Array = []
+	for entry in _cold_stale:
+		var tid: int = int(entry["task"])
+		if WorkerThreadPool.is_task_completed(tid):
+			WorkerThreadPool.wait_for_task_completion(tid)
+		else:
+			keep.append(entry)
+	_cold_stale = keep
+
+
+## Install ready cold-build jobs IN ORDER on the main thread, at most
+## `budget_ms` of install work per tick (the first ready job always
+## installs; a job whose derive is still running blocks the later ones so
+## near-first order holds). Returns the installed job names.
+func _advance_cold_build(budget_ms: float) -> Array:
+	var done: Array = []
+	if not _cold_pending:
+		return done
+	var deadline: int = Time.get_ticks_msec() + int(maxf(1.0, budget_ms))
+	var installed_any: bool = false
+	var m: Mutex = _cold_book["mutex"]
+	var results: Dictionary = _cold_book["results"]
+	while _cold_next_install < _cold_jobs.size():
+		var job: Dictionary = _cold_jobs[_cold_next_install]
+		if not bool(job["done"]):
+			if not WorkerThreadPool.is_task_completed(int(job["task"])):
+				break
+			WorkerThreadPool.wait_for_task_completion(int(job["task"]))
+			job["task"] = -1
+			job["done"] = true
+			m.lock()
+			var pair = results.get(_cold_next_install)
+			results.erase(_cold_next_install)
+			m.unlock()
+			if pair is Array and (pair as Array).size() >= 2:
+				job["data"] = pair[0]
+				job["water"] = pair[1]
+			else:
+				job["data"] = null
+		if installed_any and Time.get_ticks_msec() >= deadline:
+			break
+		var data = job.get("data")
+		if data != null:
+			var k: String = str(job["kind"])
+			var lv: int = int(job["level"])
+			_install_mesh(k, lv, data, job.get("water", []))
+			done.append("cap" if k == "cap" else ("detail" if k == "detail" else lv))
+		_cold_next_install += 1
+		installed_any = true
+		if Time.get_ticks_msec() >= deadline:
+			break
+	if _cold_next_install >= _cold_jobs.size():
+		_cold_pending = false
+		_cold_jobs = []
+		_cold_book = {}
+		_cold_ctx = null
+		_cold_next_install = 0
+		_install_deck()
+	return done
 
 
 ## The parallel-build gate: the retired streamer's mesh-lane setting
@@ -736,12 +926,15 @@ func visible_patch_count() -> int:
 
 
 func pending_jobs() -> int:
-	return _jobs.size()
+	return mesh_pending()
 
 
 ## Drain-wait seam: probes/tests wait for the async build queue to empty
-## by polling this (the clipmap builds incrementally through _jobs).
+## by polling this (the clipmap builds incrementally through _jobs, or
+## installs an async cold rebuild's jobs on WorkerThreadPool derives).
 func mesh_pending() -> int:
+	if _cold_pending:
+		return (_cold_jobs.size() - _cold_next_install) + _jobs.size()
 	return _jobs.size()
 
 
@@ -791,7 +984,7 @@ func _all_ground_meshes() -> Array:
 
 ## Async build-lane census (probe/bench surface).
 func lane_stats() -> Dictionary:
-	return {"pending": _jobs.size(), "lanes": 0}
+	return {"pending": mesh_pending(), "lanes": 0}
 
 
 ## The drawn ground meshes (cap + live rings) and the flora layer -- the
@@ -820,6 +1013,25 @@ func prop_prefetch_current_chunk() -> int:
 
 func async_shutdown() -> void:
 	_jobs.clear()
+	# R5: no WorkerThreadPool task may outlive the clipmap. The workers derive
+	# on detached snapshots (never on `self`), so waiting here is bookkeeping
+	# hygiene: every in-flight task completes and its pool slot is released.
+	_cold_pending = false
+	for job in _cold_jobs:
+		var tid: int = int(job.get("task", -1))
+		if tid >= 0 and not bool(job.get("done", false)):
+			WorkerThreadPool.wait_for_task_completion(tid)
+	_cold_jobs = []
+	_cold_book = {}
+	_cold_ctx = null
+	_cold_next_install = 0
+	for entry in _cold_stale:
+		WorkerThreadPool.wait_for_task_completion(int(entry["task"]))
+	_cold_stale = []
+	_cold_gen += 1
+	# The prop layer owns its own worker tasks (R5): release them too.
+	if _prop_layer != null and _prop_layer.has_method("shutdown"):
+		_prop_layer.shutdown()
 	if _deck_mesh != null and is_instance_valid(_deck_mesh):
 		_deck_mesh.queue_free()
 	_deck_mesh = null
@@ -1125,7 +1337,18 @@ func _bind_skin_array(uname: String, slots: Array, normal_map: bool) -> void:
 	if OS.has_feature("web"):
 		_bind_skin_array_web(uname, slots, normal_map)
 		return
+	# R4 (T106-SYN-E87AX): the 15 terrain .import files are tracked with VRAM
+	# compression + mipmaps (DXT5 albedo, RGTC_RG layer normals), so a
+	# compressed image that already carries its mip chain goes STRAIGHT into
+	# the array: the layers keep the compressed format in VRAM (1 B/px vs
+	# 4 B/px RGBA8; the three skin textures drop from 19.00 MB to ~4.75 MB).
+	# A compressed image with NO mip chain cannot mint one (Image.generate_mipmaps
+	# refuses compressed images), so it is unpacked and takes the old
+	# decompress -> RGBA8 -> mips path; a lossless tile takes that path too,
+	# and a mixed set is normalised to RGBA8 so the array always has ONE format.
 	var images: Array[Image] = []
+	var compressed: int = 0
+	var uncompressed: int = 0
 	for slot in slots:
 		var path := "res://data/textures/terrain/%s%s.png" % [slot, "_n" if normal_map else ""]
 		if not ResourceLoader.exists(path):
@@ -1136,6 +1359,11 @@ func _bind_skin_array(uname: String, slots: Array, normal_map: bool) -> void:
 		var img: Image = tex.get_image()
 		if img == null or img.is_empty():
 			return
+		if img.is_compressed() and img.has_mipmaps():
+			compressed += 1
+			images.append(img)
+			continue
+		uncompressed += 1
 		if img.is_compressed() and img.decompress() != OK:
 			return
 		img.convert(Image.FORMAT_RGBA8)
@@ -1144,6 +1372,20 @@ func _bind_skin_array(uname: String, slots: Array, normal_map: bool) -> void:
 		images.append(img)
 	if images.size() != slots.size():
 		return
+	if compressed > 0 and uncompressed > 0:
+		# Mixed import policy: unpack the compressed layers (decompress keeps
+		# their mip chain) so every layer has the same RGBA8 format.
+		for i in range(images.size()):
+			var mixed: Image = images[i]
+			if mixed.is_compressed():
+				if mixed.decompress() != OK:
+					return
+				images[i] = mixed
+	if images[0].is_compressed():
+		var fmt0: int = images[0].get_format()
+		for img_c in images:
+			if not img_c.is_compressed() or img_c.get_format() != fmt0:
+				return
 	var arr := Texture2DArray.new()
 	if arr.create_from_images(images) != OK:
 		return
@@ -1166,6 +1408,13 @@ func _bind_skin_texture(uname: String, path: String) -> void:
 		return
 	var img: Image = tex.get_image()
 	if img != null and not img.has_mipmaps():
+		# A lossless tile mints its runtime mip chain; a compressed tile with
+		# no chain is unpacked first (R4: the tracked terrain .import generates
+		# mips, so the compressed texture is bound directly with its chain and
+		# never rebuilt at boot).
+		if img.is_compressed() and img.decompress() != OK:
+			return
+		img.convert(Image.FORMAT_RGBA8)
 		img.generate_mipmaps()
 		tex = ImageTexture.create_from_image(img)
 	_skin_mat.set_shader_parameter(uname, tex)
@@ -1220,6 +1469,9 @@ func _new_job(kind: String, level: int) -> Dictionary:
 ## drains. Each call completes at most one grid row of work between time
 ## checks, so a cold frame stays bounded.
 func _advance_build(budget_ms: float) -> Array:
+	_cold_reap()
+	if _cold_pending:
+		return _advance_cold_build(budget_ms)
 	var done: Array = []
 	# L3: the budget is honored INSIDE a row too -- a cold ring row is
 	# 128 derives (~50 ms), so the row/rim loops check this deadline per
