@@ -65,3 +65,39 @@
 - The procedural box-house path for records without a model still exists
   and was not re-rendered; only the no-model station fallback is probed.
 - House tiers carry no LOD chain yet (328-764 triangles, 4-7 folded meshes).
+
+### Fixed
+
+- **Live globe housing placement (T096 live pass).** The real client showed
+  the demo plot unpurchasable beside its own yard ("No plot nearby." / "No
+  purchasable plot here."): `globe_world._build_globe_housing` registered the
+  planet-relative surface point instead of the world-frame centre (the world
+  root carries the floating-origin rebase). It now registers
+  `world_root.global_position + surface` and passes the plaza direction as
+  the plot's `facing`; `_maybe_shift_world` calls the new
+  `HousingService.shift_world_origin(-offset)` so stored centres move with
+  the rebase.
+- **Houses and stations stand upright on the planet.** `HousingService`
+  places plot nodes in a plot frame: parent = the `world_root_main` node,
+  +Y = surface up at the plot centre, +Z = the plot's facing (house door and
+  station yard face the plaza); planar trees (probes) keep the scene parent
+  and identity basis. `_spawn_at` seats each node at `centre + basis *
+  offset` (`_seat_node`, `_plot_frame`).
+- **Stations stand in the front yard.** `place_station` seats stations 1.5 m
+  in front of the built tier's front wall at +1.8, +3.3, -1.8, -3.3 m off
+  the door path (`_station_yard_seat`, `_free_station_slot`; freed seats are
+  reused), `build_house` re-seats existing stations for the built tier
+  (`_reseat_stations`), and `remove_station` finds nodes through
+  `_find_placed_node` (world root, current scene, root).
+- **Chat routes for `/placestation` and `/removestation`** added to
+  `ChatService._handle_command` (the service already handled them; typing
+  them fell through).
+- **Tests and receipts.** `test_housing_plot` leg K (globe frame, yard
+  seats, free-slot reuse, rebase, removal lookup): 63/63.
+  `probe_placeable_stations` walk-up leg now stands at the placed bench in
+  the yard (25 checks). `probe_housing_frames` re-run: 16/0, ink unchanged.
+  Live client frames (native Vulkan client, fresh profile per tier:
+  `/plotinfo` -> `/buyplot` -> `/buildhouse` -> `/placestation` x 4 -> `/see`,
+  plus live `/removestation` + re-place on Hall):
+  `labs/reports/T096-SYN-MMETX-live-{claim,cottage,hall}.png` and
+  `...-close.png`.

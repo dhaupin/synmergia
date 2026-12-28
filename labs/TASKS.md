@@ -13792,3 +13792,56 @@ plot costs 2500 and `house_claim` 250000, and the static server has no
 backend, so no house/station was placed in the browser.
 
 Report: [`labs/reports/T096-SYN-MMETX_HOUSING_MODELS_FOLD.md`](./reports/T096-SYN-MMETX_HOUSING_MODELS_FOLD.md).
+
+## 2026-12-28 -- T096-SYN-MMETX (cont.) -- live housing frames in the real client + globe placement fix
+
+Task T096-SYN-MMETX. A native Vulkan client (`godot --path game
+--rendering-driver vulkan --resolution 1280x720`, software Vulkan under Xvfb,
+`SYN_AGENT=1`, agent door 127.0.0.1:3789, fresh `XDG_DATA_HOME` per tier)
+ran the full housing path: Main menu -> offline Login -> Lobby -> Create hero
+(Akkan Attacker) -> Enter World -> `grant {gold: 4000000}` -> `go_to` the
+demo plot yard -> `/plotinfo` -> `/buyplot` -> `/buildhouse` -> `grant
+{item: [...]}` -> `/placestation` x 4 -> `/see` (scratch drivers
+`artifacts/art_work/t096/live/`, untracked).
+
+**Found live (before the fix).** Beside the plot yard `/plotinfo` said "No
+plot nearby." and `/buyplot` "No purchasable plot here.": the plot centre
+was registered planet-relative while the world root carries the rebase;
+nodes were parented to `current_scene` with no planet-up/facing frame;
+stations stood on the plot-centre row inside a built house; and
+`/placestation` / `/removestation` had no ChatService route.
+
+**Fixed.** `globe_world._build_globe_housing` registers the world-frame
+centre plus the plaza-facing; `_maybe_shift_world` calls the new
+`HousingService.shift_world_origin(-offset)`. `HousingService._plot_frame`
+parents into the `world_root_main` node with +Y = surface up, +Z = facing
+(planar trees keep identity); `_spawn_at` / `_seat_node` seat every plot
+node; stations stand 1.5 m in front of the built tier's wall at +1.8, +3.3,
+-1.8, -3.3 m off the door path (`_station_yard_seat`, `_free_station_slot`,
+`_reseat_stations`, `_find_placed_node`); two ChatService routes added.
+
+**Live receipts (after the fix).**
+- Claim `offline_147738`: "Plot plot_haven_1 purchased for 50000 gold." ->
+  "Claim raised! Your home stands at last." -> 4 stations placed ->
+  `/plotinfo` lists plot owner + all four stations.
+- Cottage `offline_325925`: "Cottage raised! Your home stands at last." -> 4
+  stations placed.
+- Hall `offline_137417`: "Hall raised! Your home stands at last." -> 4
+  stations placed; `/removestation blacksmith` -> "blacksmith station taken
+  back (item refunded)." -> `/placestation furn_anvil_iron` re-placed at the
+  freed slot (one anvil on the frame).
+- Frames viewed: `labs/reports/T096-SYN-MMETX-live-{claim,cottage,hall}.png`
+  and `...-close.png`; they match the probe frames
+  `T096-SYN-MMETX-{claim,cottage,hall,stations}.png` (house colours and
+  details, stations grounded in the front yard, door and yard facing the
+  plaza).
+
+**Checks.** `test_housing_plot` 63/63 (new leg K), `probe_placeable_stations`
+25, `probe_housing_models` 65/0, `test_placement_system` 65/0,
+`test_dress_merge` PASSED, `test_globe_gates_guards` 56/0, `test_agent_verbs`
+43/0, `probe_housing_frames` 16/0 (ink unchanged: 7.51 / 9.95 / 10.18 /
+9.69 %). Limits: catalog plots are panel-only (no world frame); only
+`plot_haven_1` was built live; each tier used a fresh profile (one plot per
+hero). Report:
+[`labs/reports/T096-SYN-MMETX_HOUSING_MODELS_FOLD.md`](./reports/T096-SYN-MMETX_HOUSING_MODELS_FOLD.md)
+section 6.

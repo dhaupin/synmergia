@@ -587,6 +587,10 @@ func _handle_command(sender_id: String, channel: Channel, command: String, targe
 			return _cmd_housing(sender_id, "dismissguard", args)
 		"buildhouse":
 			return _cmd_housing(sender_id, "buildhouse", args)
+		"placestation":
+			return _cmd_housing(sender_id, "placestation", args)
+		"removestation":
+			return _cmd_housing(sender_id, "removestation", args)
 		"plotinfo":
 			return _cmd_housing(sender_id, "plotinfo", args)
 		"horde":

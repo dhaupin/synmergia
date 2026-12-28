@@ -195,11 +195,116 @@ no root.
   a house; the authored models in the web export were not opened there. The
   look receipt for the models is the in-engine frame probe in section 4.
 
-## 6. Not verified / limits
+## 6. Live client pass (T096 live): real rendered frames + globe placement fix
 
-- No browser frame shows a placed house or station (reasons above). The
-  web run proves the export builds from this tree, boots and reaches the
-  world without script errors.
+A native client run (`godot --path game --rendering-driver vulkan --resolution
+1280x720`, software Vulkan under Xvfb, `SYN_AGENT=1`, agent door on
+127.0.0.1:3789, fresh `XDG_DATA_HOME` per tier so each run owns the world plot
+`plot_haven_1`) played the whole path: Main menu -> Login (offline) -> Lobby ->
+Create hero (Akkan Attacker) -> Enter World -> `grant {gold: 4000000}` ->
+`go_to` the demo plot yard -> `/plotinfo` -> `/buyplot` -> `/buildhouse
+house_<tier>` -> `grant {item: [furn_anvil_iron, furn_forge_coal,
+furn_workbench_oak, furn_cauldron_brew], qty: 1}` -> `/placestation` x 4 ->
+`/see`. Scratch drivers (untracked): `artifacts/art_work/t096/live/run_client.sh`,
+`live.py`, `flow.py`.
+
+**What read wrong in the live client (before the fix).** At the plot yard
+(9 m from spawn) `/plotinfo` answered "No plot nearby." and `/buyplot` "No
+purchasable plot here." Three causes, all fixed in this pass:
+
+1. `globe_world._build_globe_housing` registered the plot centre as the
+   planet-relative surface point without `world_root.global_position`; after
+   the floating-origin rebase the hero stands near the origin and the stored
+   centre was ~20 km away. `/placestation` and `/removestation` also had no
+   `ChatService` route (`handle_housing_command` knew them, typing them fell
+   through) -- two routes added.
+2. `HousingService._spawn_at` parented placed nodes to `tree.current_scene`
+   (GlobeWorld) with no frame: houses and stations kept world +Y as up (the
+   planet up at spawn is +X) and would have stood sideways on the globe, and
+   did not ride the world root on a rebase.
+3. Stations were seated on the plot-centre row (`slot * 1.5 m` on X), i.e.
+   inside a built house. They now stand in the front yard: 1.5 m in front of
+   the built tier's front wall, slots +1.8, +3.3, -1.8, -3.3 m off the door
+   path (clear of the 1.6 m doorway; closest station gap 0.18 m).
+
+**The fix.** `register_plot(..., facing)` stores the world-space front
+direction (`globe_world` passes plaza - plot centre, so the house door and the
+yard face the plaza). `HousingService._plot_frame(plot)`: a tree with a
+`world_root_main` node parents into that world root with basis (right, up,
+front): up = normalize(centre - world root position), front = facing projected
+on the ground plane; planar trees (probes / script mode) keep
+`current_scene`/root and `Basis.IDENTITY`. `_spawn_at` seats each node at
+`centre + basis * local_offset` (`_seat_node`). `place_station` computes the
+yard seat (`_station_yard_seat`, `_free_station_slot`), `build_house` re-seats
+existing stations for the built tier (`_reseat_stations`), `remove_station` and
+reseat find nodes through `_find_placed_node` (world root, current scene,
+root), and `globe_world._maybe_shift_world` calls the new
+`HousingService.shift_world_origin(-offset)` so stored centres move with the
+rebase (nodes under the world root ride it).
+
+**Live evidence (after the fix).** Each tier ran in its own fresh profile (one
+plot per hero):
+
+- Claim (`offline_147738`): `/plotinfo` "Plot plot_haven_1: for sale, price
+  50000" -> `/buyplot` "Plot plot_haven_1 purchased for 50000 gold." ->
+  `/buildhouse house_claim` "Claim raised! Your home stands at last." -> four
+  stations placed -> `/plotinfo` "Plot plot_haven_1: owned by offline_147738,
+  price 50000 | stations: blacksmith, crafting_forge, crafting_workbench,
+  crafting_alchemy".
+- Cottage (`offline_325925`): "Cottage raised! Your home stands at last.",
+  four stations placed, `/plotinfo` lists all four.
+- Hall (`offline_137417`): "Hall raised! Your home stands at last.", four
+  stations placed; `/removestation blacksmith` -> "blacksmith station taken
+  back (item refunded)." (`/plotinfo` lists three), `/placestation
+  furn_anvil_iron` -> placed again at the freed slot (`/plotinfo` lists four,
+  frame shows one anvil).
+
+Frames (1280 x 720, real client HUD; `/see` saves to `game/captures/agent/`),
+copied to `labs/reports/`: `T096-SYN-MMETX-live-{claim,cottage,hall}.png`
+(front, 11.5-13 m) and `T096-SYN-MMETX-live-{claim,cottage,hall}-close.png`
+(8.5-10 m). Viewed and compared with the probe frames
+`T096-SYN-MMETX-{claim,cottage,hall,stations}.png`:
+
+- Claim: khaki wall, centred open doorway with brown jambs and threshold,
+  orange lantern left of the door, teal window right, brown log ridge, right
+  roof slope lit; cauldron and workbench left of the door, anvil and forge
+  right of it, all grounded on the grass in front of the front wall.
+- Cottage: brown gable, grey-brown roof with green moss edge and grey
+  chimney, lit yellow shop window with green awning right of the door, teal
+  door edge in the opening; the same four stations grounded, none touching a
+  wall.
+- Hall: grey stone base, brown upper floor with the three green planter
+  boxes, brown double door with lintel, roof cupola with gold finial; the
+  same four stations in front of the stone base.
+- Station models, colours and lights match the probe station frame (black
+  anvil on a stump with the horn right, forge with orange coals under the
+  hood, oak workbench with papers, black cauldron with green brew). The house
+  fronts are in shade in these frames (sun behind the plot); the lit roof
+  slope and the stations read clearly. No station floats, sinks or clips a
+  wall; no house leans or floats.
+
+Focused checks after the fix: `test_housing_plot` 63/63 (new leg K pins the
+planar and globe frames, station yard seats, free-slot reuse, world-root
+removal lookup and the rebase), `probe_placeable_stations` 25 checks passed
+(walk-up leg now stands at the placed bench in the yard),
+`probe_housing_models` 65/0, `test_placement_system` 65/0, `test_dress_merge`
+PASSED, `test_globe_gates_guards` 56/0, `test_agent_verbs` 43/0, and
+`probe_housing_frames` re-run after the change: 16/0, ink 7.51% / 9.95% /
+10.18% / 9.69% (unchanged).
+
+Limits of the live pass: the catalog plots (`plot_hearthstone_meadow`, ...)
+are sold from the housing panel only (`buy_plot`) and are not placed in the
+world, so no world frame of them exists. Only the demo plot `plot_haven_1`
+was bought and built in the live client. The three tier runs used separate
+fresh offline profiles (the game allows one plot per hero); the live frames
+come from the native client, not from the web export.
+
+## 7. Not verified / limits
+
+- No browser frame shows a placed house or station (reasons above; the native
+  client frames in section 6 cover the in-world look). The web run proves the
+  export builds from this tree, boots and reaches the world without script
+  errors.
 - The frames use a fixed daylight stage, not the live sky and zone lighting.
 - The procedural box-house and placeholder-box code paths still exist for
   records without a model; only the no-model station fallback was exercised
