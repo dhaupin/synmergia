@@ -44,6 +44,9 @@ func _build_visuals() -> void:
 	var cap := CapsuleMesh.new()
 	cap.radius = 0.32
 	cap.height = 1.15
+	# T100: a 1.15 m torso stand-in: 10x5 = 360 tris, was the 64x8 default at 3,456.
+	cap.radial_segments = 10
+	cap.rings = 5
 	torso.mesh = cap
 	torso.material_override = cloth
 	torso.position = Vector3(0, 0.62, 0)
@@ -53,6 +56,9 @@ func _build_visuals() -> void:
 	var sph := SphereMesh.new()
 	sph.radius = 0.22
 	sph.height = 0.44
+	# T100: a 0.22 m head on a real visible prop: 12x6 = 168 tris, was the 64x32 default at 4,224.
+	sph.radial_segments = 12
+	sph.rings = 6
 	head.mesh = sph
 	head.material_override = skin
 	head.position = Vector3(0, 1.38, 0)
@@ -76,6 +82,9 @@ func _build_visuals() -> void:
 	var torus := TorusMesh.new()
 	torus.inner_radius = 0.20
 	torus.outer_radius = 0.32
+	# T100: a 0.32 m way-token ring: 24x10 = 480 tris, was 64x32 = 4,096.
+	torus.rings = 24
+	torus.ring_segments = 10
 	token.mesh = torus
 	token.material_override = _token_mat
 	token.position = Vector3(0, 1.95, 0)

@@ -287,6 +287,9 @@ func _mesh(handle: String) -> MeshInstance3D:
 	var mesh := SphereMesh.new()
 	mesh.radius = 0.6
 	mesh.height = 1.2
+	# T100: an agent's fallback ball: 10x5 = 120 tris, was the 64x32 default at 4,224.
+	mesh.radial_segments = 10
+	mesh.rings = 5
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = _hue_for(handle)
 	mesh.material = mat

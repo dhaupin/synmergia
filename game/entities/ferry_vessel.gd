@@ -373,6 +373,9 @@ static func _cyl(parent: Node3D, pos: Vector3, radius: float, height: float, mat
 	mesh.top_radius = radius
 	mesh.bottom_radius = radius
 	mesh.height = height
+	# T100: <=0.34 m casks, bedrolls, barrels, masts: 12x1 (72 tris, was 768).
+	mesh.radial_segments = 12
+	mesh.rings = 1
 	mi.mesh = mesh
 	mi.material_override = mat
 	mi.layers = BodyFinish.BODY_LAYER

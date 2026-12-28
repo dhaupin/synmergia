@@ -24,6 +24,8 @@ const GOLD: Color = Color(0.95, 0.78, 0.30)
 func _ready() -> void:
 	add_to_group("defend_sites")
 	_build_visuals()
+	# T100 idle ticker: the pulse / light loop only runs once the stone wakes.
+	set_process(false)
 
 
 func _build_visuals() -> void:
@@ -48,6 +50,9 @@ func _build_visuals() -> void:
 	foot_mesh.top_radius = 0.95
 	foot_mesh.bottom_radius = 1.15
 	foot_mesh.height = 0.22
+	# T100: a 1.15 m footing: 14x1 = 84 tris, was the 64x4 default at 768.
+	foot_mesh.radial_segments = 14
+	foot_mesh.rings = 1
 	foot.mesh = foot_mesh
 	foot.material_override = stone
 	foot.position = Vector3(0, 0.11, 0)
@@ -118,6 +123,7 @@ func try_interact(player) -> Dictionary:
 	var result: Dictionary = es.wake_site(str(player.entity_id), errand_id)
 	if bool(result.get("ok", false)):
 		_waking = true
+		set_process(true)
 	return result
 
 
