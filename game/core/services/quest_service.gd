@@ -88,9 +88,12 @@ const GLIDE_QUEST_TARGET: String = "glide_distance"
 ##   REACH_LEVEL  <- PlayerManager.level_up (the local body's own level change)
 ##   USE_ITEM     <- InventoryService.item_used (the consume door's own signal)
 ##   ACHIEVE_STEP <- AchievementService.achievement_unlocked (a completed step)
-## ESCORT, DEFEND and DELIVER stay OUT: nothing in the world emits an escort
-## start/finish, a defended-objective tick or an item handed to an NPC, and a
-## bridge over a guessed event would be a counter that lies.
+## Round 108 wired the last three onto REAL doors ErrandService owns (nothing
+## emits an escort finish, a defended-objective tick or an item handed to an
+## NPC by itself, so the door was built first, never a guessed counter):
+##   DELIVER      <- ErrandService.delivery_made (the NPC hand-over door)
+##   ESCORT       <- ErrandService.escort_completed (post -> destination walk)
+##   DEFEND       <- ErrandService.defend_ticked (each second held at the stone)
 const BRIDGED_OBJECTIVE_TYPES := [
 	QuestData.ObjectiveType.KILL,
 	QuestData.ObjectiveType.COLLECT,
@@ -103,6 +106,9 @@ const BRIDGED_OBJECTIVE_TYPES := [
 	QuestData.ObjectiveType.REACH_LEVEL,
 	QuestData.ObjectiveType.USE_ITEM,
 	QuestData.ObjectiveType.ACHIEVE_STEP,
+	QuestData.ObjectiveType.ESCORT,
+	QuestData.ObjectiveType.DEFEND,
+	QuestData.ObjectiveType.DELIVER,
 ]
 
 
@@ -143,6 +149,7 @@ func _ready() -> void:
 	call_deferred("_connect_glide_bridge")
 	call_deferred("_connect_craft_bridge")
 	call_deferred("_connect_milestone_bridges")
+	call_deferred("_connect_errand_bridges")
 	# The reset is NOT a poll of a day index any more. Each repeatable quest
 	# carries its own cadence (QuestData.reset_hours) and schedules it on
 	# RespawnClock -- one time line with every other return, drivable by a
@@ -313,6 +320,60 @@ func _on_achievement_unlocked_for_quest(player_id: String, achievement_id: Strin
 	if str(player_id).is_empty() or str(achievement_id).is_empty():
 		return
 	update_quest_progress(str(player_id), QuestData.ObjectiveType.ACHIEVE_STEP, str(achievement_id), 1)
+
+
+## ============================================================================
+## EVENT BRIDGES (world errands -> objectives): ESCORT, DEFEND, DELIVER
+## ============================================================================
+##
+## The last three objective types with no live event (round 108). Each one rides
+## a REAL door ErrandService owns (core/services/errand_service.gd):
+##   DELIVER  ErrandService.delivery_made(player_id, npc_id, item_id) -- the
+##            hand-over at the NPC (`NPCEntity.on_interact` -> try_deliver).
+##            The objective target is the RECEIVING NPC id verbatim (the same
+##            id style TALK uses and the one quest_map_pins resolves); the
+##            parcel is authored on the objective as "item_id".
+##   ESCORT   ErrandService.escort_completed(player_id, errand_id) -- the walk
+##            from an EscortPost to the catalog destination with the carrier
+##            in tow. The objective target is the errand id verbatim.
+##   DEFEND   ErrandService.defend_ticked(player_id, errand_id, seconds, required)
+##            -- one credit per whole second held inside the waking stone's
+##            radius. Target is the errand id verbatim; the quest author sets
+##            count to the seconds to hold (the catalog's hold_seconds).
+## ErrandService is a LATER autoload than QuestService, so the connect defers
+## (the insight/swim/glide/craft/milestone pattern); has_signal keeps it
+## optional for pack contexts without the service.
+func _connect_errand_bridges() -> void:
+	var errands = get_node_or_null("/root/ErrandService")
+	if errands == null:
+		return
+	if errands.has_signal("delivery_made") \
+			and not errands.delivery_made.is_connected(_on_delivery_made_for_quest):
+		errands.delivery_made.connect(_on_delivery_made_for_quest)
+	if errands.has_signal("escort_completed") \
+			and not errands.escort_completed.is_connected(_on_escort_completed_for_quest):
+		errands.escort_completed.connect(_on_escort_completed_for_quest)
+	if errands.has_signal("defend_ticked") \
+			and not errands.defend_ticked.is_connected(_on_defend_ticked_for_quest):
+		errands.defend_ticked.connect(_on_defend_ticked_for_quest)
+
+
+func _on_delivery_made_for_quest(player_id: String, npc_id: String, _item_id: String) -> void:
+	if str(player_id).is_empty() or str(npc_id).is_empty():
+		return
+	update_quest_progress(str(player_id), QuestData.ObjectiveType.DELIVER, str(npc_id), 1)
+
+
+func _on_escort_completed_for_quest(player_id: String, errand_id: String) -> void:
+	if str(player_id).is_empty() or str(errand_id).is_empty():
+		return
+	update_quest_progress(str(player_id), QuestData.ObjectiveType.ESCORT, str(errand_id), 1)
+
+
+func _on_defend_ticked_for_quest(player_id: String, errand_id: String, _seconds: int, _required: int) -> void:
+	if str(player_id).is_empty() or str(errand_id).is_empty():
+		return
+	update_quest_progress(str(player_id), QuestData.ObjectiveType.DEFEND, str(errand_id), 1)
 
 
 ## ============================================================================
@@ -1069,6 +1130,9 @@ func accept_quest(player_id: String, quest_id: String, from_npc_id: String = "")
 			"id": obj.get("id", str(objectives.size())),
 			"type": int(obj.get("type", QuestData.ObjectiveType.KILL)),
 			"target": str(obj.get("target", obj.get("target_id", ""))),
+			# DELIVER objectives name the parcel on "item_id"; the hand-over
+			# door reads it back from the active objective (pending_delivery).
+			"item_id": str(obj.get("item_id", "")),
 			"required": int(obj.get("count", 1)),
 			"current": 0,
 			"completed": false,
@@ -1203,6 +1267,37 @@ func _are_all_objectives_complete(objectives: Array) -> bool:
 		if not obj.get("completed", false):
 			return false
 	return true
+
+## The parcel an active DELIVER objective asks this player to hand to `npc_id`,
+## or {} when none: {quest_id, objective_id, item_id, item_name}. The ONE read
+## ErrandService.try_deliver uses before it takes the item out of the bag, so
+## the objective and the hand-over cannot disagree about the parcel.
+func pending_delivery(player_id: String, npc_id: String) -> Dictionary:
+	var player_data: Dictionary = _player_quests.get(player_id, {})
+	for quest_id in player_data:
+		var quest_state: Dictionary = player_data[quest_id]
+		if int(quest_state.get("state", QuestData.QuestState.LOCKED)) != QuestData.QuestState.IN_PROGRESS:
+			continue
+		for obj in quest_state.get("objectives", []):
+			if bool(obj.get("completed", false)):
+				continue
+			if int(obj.get("type", -1)) != QuestData.ObjectiveType.DELIVER:
+				continue
+			if str(obj.get("target", "")) != npc_id:
+				continue
+			var item_id := str(obj.get("item_id", ""))
+			var item_name := item_id
+			if item_id != "" and DataService != null:
+				var item = DataService.get_item(item_id)
+				if item != null and "display_name" in item and str(item.display_name) != "":
+					item_name = str(item.display_name)
+			return {
+				"quest_id": str(quest_id),
+				"objective_id": str(obj.get("id", "")),
+				"item_id": item_id,
+				"item_name": item_name,
+			}
+	return {}
 
 ## ============================================================================
 ## QUEST COMPLETION
@@ -1474,6 +1569,15 @@ func objective_text(obj_type: int, target: String, current: int, required: int, 
 			# The target IS the level, and a milestone is reached once: TALK's
 			# shape (no count), not a "0/1" that means nothing.
 			return "Reach level %s" % name
+		# The three errand types (round 108): ESCORT and DEFEND name the
+		# errand row, DELIVER names the receiving NPC (same id style TALK
+		# uses); each reads its verb, never the generic fallback.
+		QuestData.ObjectiveType.ESCORT:
+			return "Escort %s: %s" % [name, count]
+		QuestData.ObjectiveType.DEFEND:
+			return "Defend %s: %s" % [name, count]
+		QuestData.ObjectiveType.DELIVER:
+			return "Deliver to %s: %s" % [name, count]
 	# A CRAFT row is its recipe's own name ("Forge Copper Ingot: 0/1"): the
 	# recipe's display_name already carries the verb, so no case is added here.
 	return "%s: %s" % [name, count]
@@ -1488,11 +1592,18 @@ func _target_display(obj_type: int, target: String) -> String:
 	if target == "":
 		return ""
 	match obj_type:
-		QuestData.ObjectiveType.TALK:
+		QuestData.ObjectiveType.TALK, QuestData.ObjectiveType.DELIVER:
 			if DataService != null:
 				var npc = DataService.get_npc(target)
 				if npc != null and String(npc.display_name) != "":
 					return String(npc.display_name)
+		QuestData.ObjectiveType.ESCORT, QuestData.ObjectiveType.DEFEND:
+			# The target is an errand catalog id ("errand_..."); resolve the
+			# row's own display words instead of prettifying the id.
+			if DataService != null and DataService.has_method("get_errand"):
+				var errand: Dictionary = DataService.get_errand(target)
+				if not errand.is_empty() and str(errand.get("display_name", "")) != "":
+					return str(errand.display_name)
 		QuestData.ObjectiveType.EXPLORE:
 			if DataService != null:
 				var zone = DataService.get_zone(target)

@@ -105,11 +105,14 @@ func _run() -> void:
 			_fail("%s is NOT declared bridged" % qs.objective_type_name(int(t)))
 
 	# --- An unwired type is refused by NAME --------------------------------
-	var escort_refusal: String = qs.objective_type_refusal(qs.QuestData.ObjectiveType.ESCORT)
-	if escort_refusal.contains("ESCORT") and not qs.is_objective_type_bridged(qs.QuestData.ObjectiveType.ESCORT):
-		_ok("an unwired type is refused by name: \"%s\"" % escort_refusal)
+	# Round 108 bridged the last enum member (ESCORT/DEFEND/DELIVER), so the
+	# refusal is exercised with a type outside the enum: the door still refuses
+	# an uncounted objective by name rather than silently tracking it.
+	var unknown_refusal: String = qs.objective_type_refusal(999)
+	if unknown_refusal.contains("type 999") and not qs.is_objective_type_bridged(999):
+		_ok("an unwired type is refused by name: \"%s\"" % unknown_refusal)
 	else:
-		_fail("ESCORT is not refused by name (got \"%s\")" % escort_refusal)
+		_fail("type 999 is not refused by name (got \"%s\")" % unknown_refusal)
 	if qs.objective_type_refusal(qs.QuestData.ObjectiveType.KILL) == "":
 		_ok("a bridged type is not refused")
 	else:

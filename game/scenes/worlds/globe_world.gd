@@ -1299,9 +1299,22 @@ func _build_concord_loop() -> void:
 	var VP: GDScript = load("res://entities/village_props.gd")
 	VP.build_concord(world_root, planet_radius, TILE_LIFT, \
 		Callable(clipmap, "walk_surface_h"))
+	# THE ERRAND SITES (round 108): the escort posts and defend stones the
+	# ESCORT and DEFEND objectives count, seated from the errands catalog
+	# (`data/balance/errands.tres`) on the same meter-reach spawn frame.
+	var errand_rows: Array = []
+	var ds: Node = get_node_or_null("/root/DataService")
+	if ds != null and ds.has_method("get_errand_catalog"):
+		var catalog = ds.get_errand_catalog()
+		if catalog != null:
+			errand_rows = catalog.rows
+	if not errand_rows.is_empty():
+		VP.build_errand_sites(world_root, planet_radius, TILE_LIFT, \
+			Callable(clipmap, "walk_surface_h"), errand_rows)
 	var gl := _glog()
 	if gl:
 		gl.info("GlobeWorld: the Concord loop is live (Ancient Door + Concord Stone + Haven Waystone on the spawn plaza)")
+		gl.info("GlobeWorld: %d errand site(s) live (escort posts + defend stones)" % errand_rows.size())
 
 
 ## THE BLESSED MARKS (planar-retirement Step 1): the shard's chosen

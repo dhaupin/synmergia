@@ -105,6 +105,59 @@ static func build_concord(root: Node3D, planet_radius: float,
 		surface_lift, walk_surface_h)
 
 
+## THE ERRAND SITES (round 108): the escort posts and defend stones the
+## ESCORT and DEFEND objectives count. One node per row of the errands
+## catalog (`data/balance/errands.tres`), seated on the SAME meter-reach
+## spawn frame as the Concord belt (`_seat_dir_meters`), so the seat the
+## builder stands the node on and the seat ErrandService measures arc
+## distance from are one piece of math. An escort row also gets a gold
+## destination ring at its `destination_*` seat so a player can see where
+## the walk ends. Bad rows are skipped with a warning, never invented.
+static func build_errand_sites(root: Node3D, planet_radius: float,
+		surface_lift: float, walk_surface_h: Callable, rows: Array) -> void:
+	if root == null:
+		return
+	var spawn: Vector3 = TerrainGen.SPAWN_CENTER
+	var east: Vector3 = Vector3(0, 1, 0).cross(spawn).normalized()
+	var north: Vector3 = spawn.cross(east).normalized()
+	for row in rows:
+		if not (row is Dictionary):
+			continue
+		var kind: String = str(row.get("kind", ""))
+		var errand_id: String = str(row.get("id", ""))
+		if errand_id.is_empty():
+			continue
+		var pname: String = "Errand_" + errand_id.trim_prefix("errand_")
+		var dir: Vector3 = _seat_dir_meters(spawn, east, north,
+			float(row.get("bearing_deg", 0.0)), float(row.get("reach_m", 0.0)), planet_radius)
+		var pos: Vector3 = dir * (planet_radius + surface_lift \
+				+ float(walk_surface_h.call(dir)))
+		var node: Node3D = null
+		if kind == "escort":
+			node = _escort_post(pname, pos, dir)
+		elif kind == "defend":
+			node = _defend_site(pname, pos, dir)
+		else:
+			push_warning("VillageProps: errand '%s' has unknown kind '%s' -- skipped" % [errand_id, kind])
+			continue
+		if node == null:
+			continue
+		node.set("errand_id", errand_id)
+		node.set("display_name", str(row.get("display_name", "")))
+		if kind == "escort":
+			node.set("destination_name", str(row.get("destination_name", "")))
+		root.add_child(node)
+		if kind == "escort":
+			var ddir: Vector3 = _seat_dir_meters(spawn, east, north,
+				float(row.get("destination_bearing_deg", 0.0)),
+				float(row.get("destination_reach_m", 0.0)), planet_radius)
+			var dpos: Vector3 = ddir * (planet_radius + surface_lift \
+					+ float(walk_surface_h.call(ddir)))
+			var ring: Node3D = _errand_destination_ring(pname + "_Destination", dpos, ddir)
+			if ring != null:
+				root.add_child(ring)
+
+
 ## Build the capitol prop belt under `capitol_root` (the CapitolCity
 ## node). The plaza frame is the capitol anchor's own tangent frame
 ## (the strand law); beats ride the capitol plaza's flat.
@@ -285,6 +338,70 @@ static func _waystone(pname: String, pos: Vector3, dir: Vector3) -> Node3D:
 	stone.position = pos
 	_align_radial(stone, dir)
 	return stone
+
+
+## The escort post (entities/escort_post.gd): the entity owns its look,
+## its prompt and its E-press (adds itself to "escort_posts"); the builder
+## only SETS identity, position and radial frame.
+static func _escort_post(pname: String, pos: Vector3, dir: Vector3) -> Node3D:
+	var script: GDScript = load("res://entities/escort_post.gd")
+	if script == null:
+		return null
+	var post: Node3D = script.new()
+	post.name = pname
+	post.position = pos
+	_align_radial(post, dir)
+	return post
+
+
+## The defend stone (entities/defend_site.gd): the entity owns its look,
+## its cold-to-gold light, its prompt and its E-press (adds itself to
+## "defend_sites").
+static func _defend_site(pname: String, pos: Vector3, dir: Vector3) -> Node3D:
+	var script: GDScript = load("res://entities/defend_site.gd")
+	if script == null:
+		return null
+	var site: Node3D = script.new()
+	site.name = pname
+	site.position = pos
+	_align_radial(site, dir)
+	return site
+
+
+## The gold destination ring that marks where an escort walk ends. Pure
+## visual (no group, no interaction): a flat torus and a soft light.
+static func _errand_destination_ring(pname: String, pos: Vector3, dir: Vector3) -> Node3D:
+	var ring := Node3D.new()
+	ring.name = pname
+	ring.add_to_group("errand_destinations")
+	ring.position = pos
+	_align_radial(ring, dir)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.95, 0.78, 0.30)
+	mat.emission_enabled = true
+	mat.emission = Color(0.95, 0.78, 0.30)
+	mat.emission_energy_multiplier = 1.1
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color.a = 0.75
+	var mesh := MeshInstance3D.new()
+	mesh.name = "Ring"
+	var torus := TorusMesh.new()
+	torus.inner_radius = 1.6
+	torus.outer_radius = 2.0
+	torus.rings = 24
+	torus.ring_segments = 8
+	mesh.mesh = torus
+	mesh.material_override = mat
+	mesh.position = Vector3(0, 0.25, 0)
+	ring.add_child(mesh)
+	var light := OmniLight3D.new()
+	light.name = "RingLight"
+	light.light_color = Color(0.95, 0.80, 0.40)
+	light.light_energy = 0.6
+	light.omni_range = 5.0
+	light.position = Vector3(0, 1.0, 0)
+	ring.add_child(light)
+	return ring
 
 
 # ---- THE ANKH (core/schemas/ankh.gd, class_name Ankh) ------------------

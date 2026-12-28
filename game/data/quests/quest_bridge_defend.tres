@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_bridge_defend"
+display_name = "Hold the Waking Stone"
+description = "Elder Sela frowns toward the plaza edge. 'A waystone woke ahead of its hour and its light is loose. Stand by it and wake it with E, then hold your ground until the stone steadies.'"
+quest_type = 1
+difficulty = 0
+giver_npc_id = "npc_village_elder"
+turn_in_npc_id = "npc_village_elder"
+min_level = 1
+max_level = 100
+objectives = [{"id": "hold_the_stone", "type": 3, "target": "errand_defend_haven_stone", "count": 15}]
+rewards = [{"type": "gold", "id": "", "quantity": 50}, {"type": "experience", "id": "", "quantity": 70}]
+gold_reward = 50
+xp_reward = 70
+icon_path = "res://icons/quests/arena_trial.png"
+map_marker = "kill"

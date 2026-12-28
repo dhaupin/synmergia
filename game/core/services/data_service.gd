@@ -17,6 +17,8 @@ const EquipmentRuleData = preload("res://core/schemas/equipment_rule_data.gd")
 const GateRuleData = preload("res://core/schemas/gate_rule_data.gd")
 const AcademyBalanceData = preload("res://core/schemas/academy_balance_data.gd")
 const HousingBalanceData = preload("res://core/schemas/housing_balance_data.gd")
+const ErrandCatalogData = preload("res://core/schemas/errand_catalog_data.gd")
+const MarketBalanceData = preload("res://core/schemas/market_balance_data.gd")
 const BoutRewardsData = preload("res://core/schemas/bout_rewards_data.gd")
 const BoutRatingData = preload("res://core/schemas/bout_rating_data.gd")
 const CombatBalanceData = preload("res://core/schemas/combat_balance_data.gd")
@@ -726,6 +728,32 @@ func get_housing_catalog() -> HousingCatalogData:
 	if record is HousingCatalogData and record.is_valid():
 		return record
 	GameLog.warn("DataService: Housing catalog record not found or invalid")
+	return null
+
+## The world errand catalog (data/balance/errands.tres): the escort posts and
+## defend stones ESCORT and DEFEND objectives count. A missing or malformed
+## record means NO errand exists: ErrandService refuses by name.
+func get_errand_catalog() -> ErrandCatalogData:
+	var record = _balance.get(ErrandCatalogData.DATA_ID)
+	if record is ErrandCatalogData and record.is_valid():
+		return record
+	GameLog.warn("DataService: errand catalog record not found or invalid")
+	return null
+
+## One errand row by id, {} when the catalog has none.
+func get_errand(errand_id: String) -> Dictionary:
+	var catalog := get_errand_catalog()
+	if catalog == null:
+		return {}
+	return catalog.find(errand_id)
+
+## The market balance record (data/balance/market_balance.tres): the listing
+## clock MarketService expires stale listings on.
+func get_market_balance() -> MarketBalanceData:
+	var record = _balance.get(MarketBalanceData.DATA_ID)
+	if record is MarketBalanceData and record.is_valid():
+		return record
+	GameLog.warn("DataService: market balance record not found or invalid")
 	return null
 
 ## The bout/trial/royale payout table.

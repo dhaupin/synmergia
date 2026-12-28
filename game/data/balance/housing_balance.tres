@@ -9,3 +9,4 @@ default_plot_price = 50000
 house_guard_cost = 250000
 personal_ankh_cost = 100000
 default_house_id = "house_cottage"
+upkeep_period_hours = 168
