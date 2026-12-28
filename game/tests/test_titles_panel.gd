@@ -25,6 +25,7 @@ extends SceneTree
 const PANEL_PATH := "res://ui/components/title_ui.gd"
 const TitleData := preload("res://core/schemas/title_data.gd")
 const UIStyles := preload("res://ui/components/ui_styles.gd")
+const IconResolver := preload("res://core/utils/icon_resolver.gd")
 
 const PID := "tpanel_a"
 const EMPTY_TITLE := "No titles unlocked yet"
@@ -308,6 +309,21 @@ func _leg_unlocked() -> void:
 		"row -- Equip names the title to AT and carries its description on hover",
 		"name='%s' tooltip='%s'" % [str(equip.get("accessibility_name")) if equip else "?",
 			equip.tooltip_text if equip else ""])
+	# The painted title icon (icons/titles/<name>.png): leading the row, 32 px,
+	# non-interactive, the exact texture TitleData.icon_path names.
+	var row_icon: TextureRect = row.find_child("TitleIcon", true, false) as TextureRect
+	var explorer_tex: Texture2D = IconResolver.try_icon("res://icons/titles/explorer.png")
+	_check(row_icon != null and row_icon.visible and row_icon.texture != null
+			and explorer_tex != null and row_icon.texture.get_size() == explorer_tex.get_size()
+			and row_icon.mouse_filter == Control.MOUSE_FILTER_IGNORE
+			and row_icon.custom_minimum_size == Vector2(32, 32)
+			and row_icon.get_index() == 0,
+		"row -- TitleIcon leads the row with the painted Explorer icon and ignores the mouse",
+		"size=%s" % (str(row_icon.texture.get_size()) if row_icon != null and row_icon.texture != null else "<null>"))
+	var child_icon: Node = row.find_child("TitleIcon", true, false)
+	_check(child_icon != null and child_icon.get_parent() == row,
+		"row -- TitleIcon is a direct child of the row",
+		str(child_icon.get_path()) if child_icon != null else "<null>")
 
 	var status: Label = _node("TitlesStatus") as Label
 	_check(status != null and status.text == STATUS_PICK
@@ -357,6 +373,15 @@ func _leg_equip_dialog() -> void:
 	var suffix_lbl: Label = _node("SuffixLabel") as Label
 	_check(prefix_lbl != null and prefix_lbl.text == "[The Explorer]",
 		"equip -- the prefix slot shows the worn prefix", prefix_lbl.text if prefix_lbl else "<null>")
+	var prefix_icon: TextureRect = _node("PrefixIcon") as TextureRect
+	var explorer_slot_tex: Texture2D = IconResolver.try_icon("res://icons/titles/explorer.png")
+	_check(prefix_icon != null and prefix_icon.visible and prefix_icon.texture != null
+			and explorer_slot_tex != null and prefix_icon.texture.get_size() == explorer_slot_tex.get_size()
+			and prefix_icon.mouse_filter == Control.MOUSE_FILTER_IGNORE
+			and _node("PrefixValueRow") != null
+			and prefix_lbl != null and prefix_lbl.get_parent() == _node("PrefixValueRow"),
+		"equip -- the prefix slot shows the worn title's painted icon beside its name",
+		"size=%s" % (str(prefix_icon.texture.get_size()) if prefix_icon != null and prefix_icon.texture != null else "<null>"))
 	_check(suffix_lbl != null and suffix_lbl.text == UIStyles.EMPTY_TEXT,
 		"equip -- the suffix slot stays empty", suffix_lbl.text if suffix_lbl else "<null>")
 	var prefix_unequip: Button = _node("PrefixUnequipBtn") as Button
@@ -390,6 +415,10 @@ func _leg_unequip_and_colour() -> void:
 			and prefix_unequip.tooltip_text == "No prefix title is equipped.",
 		"unequip -- the prefix clears, the button locks again and says why",
 		"text=%s" % (prefix_lbl.text if prefix_lbl else "?"))
+	var cleared_icon: TextureRect = _node("PrefixIcon") as TextureRect
+	_check(cleared_icon != null and not cleared_icon.visible and cleared_icon.texture == null,
+		"unequip -- the prefix slot hides and clears its icon",
+		"visible=%s" % (str(cleared_icon.visible) if cleared_icon != null else "<null>"))
 	_check(preview != null and preview.text == UIStyles.PREVIEW_BASE_NAME,
 		"unequip -- the preview returns to the base name", preview.text if preview else "<null>")
 	_check(status != null and status.text == "Prefix title unequipped."

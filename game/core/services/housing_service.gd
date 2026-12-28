@@ -142,6 +142,12 @@ var _house_nodes: Dictionary = {}
 var _interior_nodes: Dictionary = {}
 var _furnishing_nodes: Dictionary = {}
 var _inside: Dictionary = {}
+## T104-SYN-5NR9H: the live placed objects this service owns (stations, guard,
+## personal ankh), so a test reset frees them and a restart finds the live ones.
+## plot_id -> {function: node} for stations, plot_id -> node for guard and ankh.
+var _station_nodes: Dictionary = {}
+var _guard_nodes: Dictionary = {}
+var _ankh_nodes: Dictionary = {}
 ## Test seam: a non-negative value pins `_now()` (Unix seconds).
 var _test_now: int = -1
 
@@ -199,9 +205,26 @@ func _release_built_nodes() -> void:
 		var house = _house_nodes[plot_id]
 		if house != null and is_instance_valid(house):
 			house.queue_free()
+	for plot_id in _station_nodes:
+		var by_fn: Dictionary = _station_nodes[plot_id]
+		for fn in by_fn:
+			var snode = by_fn[fn]
+			if snode != null and is_instance_valid(snode):
+				snode.queue_free()
+	for plot_id in _guard_nodes:
+		var gnode = _guard_nodes[plot_id]
+		if gnode != null and is_instance_valid(gnode):
+			gnode.queue_free()
+	for plot_id in _ankh_nodes:
+		var anode = _ankh_nodes[plot_id]
+		if anode != null and is_instance_valid(anode):
+			anode.queue_free()
 	_house_nodes.clear()
 	_interior_nodes.clear()
 	_furnishing_nodes.clear()
+	_station_nodes.clear()
+	_guard_nodes.clear()
+	_ankh_nodes.clear()
 
 
 ## The housing clock in Unix seconds; `set_test_now` pins it for a receipt.
@@ -259,14 +282,22 @@ func register_plot(plot_id: String, zone_id: String, center: Vector3, radius: fl
 		"price": resolved_price,
 		"owner_id": "",
 		"guard_id": "",
+		"guard_name": "",
 		"ankh_id": "",
 		"authored": false,
 		"display_name": display_name,
 		"upkeep_gold": 0,
 		"house_tier": "",
 		"furnishings": [],
+		"stations": {},
 	}
 	_plots[plot_id] = plot
+	# A scene plot (the demo ring) is re-registered on every world boot: stamp
+	# the persisted deed on it and rebuild its built state, the same as a
+	# catalog plot. Without this a restart forgot a purchased demo plot.
+	_apply_deed_to_plot(plot, plot_id)
+	if _owned.has(plot_id) and is_inside_tree():
+		call_deferred("_restore_plot", plot_id)
 	return plot
 
 ## Test seam: register a plot already owned by a player (skips cost).
@@ -394,17 +425,31 @@ func place_house_guard(player, plot_id: String, guard_name: String = "House Guar
 		return null
 	var pid := str(player.entity_id)
 	var plot: Dictionary = _plots[plot_id]
+	var guard_id := "house_guard_%s_%d" % [pid, Time.get_ticks_msec()]
+	var guard = _spawn_house_guard(plot, pid, guard_id, guard_name)
+	if guard == null:
+		return null
+	plot["guard_id"] = guard_id
+	plot["guard_name"] = guard_name
+	_guard_nodes[plot_id] = guard
+	_persist_layout(plot_id)
+	object_placed.emit(pid, plot_id, "guard", guard_id)
+	GameLog.info("HousingService: %s placed house guard on plot %s" % [pid, plot_id])
+	return guard
 
-	var data: GuardData = GuardDataScript.house_guard(
-		"house_guard_%s_%d" % [pid, Time.get_ticks_msec()],
-		guard_name, pid, [pid])
-	data.access = PlacementAccessScript.personal(pid)
+
+## Build, seat and register one personal house guard for a plot. Used by
+## place_house_guard and by the restart restore, so both paths create the same
+## actor with a stable id and the owner's personal access scope.
+func _spawn_house_guard(plot: Dictionary, owner_id: String, guard_id: String, guard_name: String):
+	var data: GuardData = GuardDataScript.house_guard(guard_id, guard_name, owner_id, [owner_id])
+	data.access = PlacementAccessScript.personal(owner_id)
 	data.post_position = plot["center"]
-
 	var guard_script: Script = load(GUARD_SCRIPT_PATH)
 	if guard_script == null:
 		return null
 	var guard = guard_script.new()
+	guard.name = guard_id
 	guard.entity_id = data.id
 	guard.display_name = guard_name
 	guard.guard_data = data
@@ -412,10 +457,7 @@ func place_house_guard(player, plot_id: String, guard_name: String = "House Guar
 	if "level" in guard:
 		guard.level = data.level
 	if _spawn_at(guard, plot):
-		plot["guard_id"] = data.id
-		_register_with_entity_service(guard, plot["zone_id"])
-		object_placed.emit(pid, plot_id, "guard", data.id)
-		GameLog.info("HousingService: %s placed house guard on plot %s" % [pid, plot_id])
+		_register_with_entity_service(guard, str(plot.get("zone_id", "")))
 		return guard
 	guard.queue_free()
 	return null
@@ -433,22 +475,36 @@ func place_personal_ankh(player, plot_id: String):
 		return null
 	var pid := str(player.entity_id)
 	var plot: Dictionary = _plots[plot_id]
-
-	var ankh_script = load(ANKH_SCRIPT_PATH)
-	var ankh = ankh_script.new()
 	var ankh_id := "ankh_plot_%s_%d" % [pid, Time.get_ticks_msec()]
+	var ankh = _spawn_personal_ankh(plot, pid, ankh_id)
+	if ankh == null:
+		return null
+	plot["ankh_id"] = ankh_id
+	_ankh_nodes[plot_id] = ankh
+	_persist_layout(plot_id)
+	object_placed.emit(pid, plot_id, "ankh", ankh_id)
+	GameLog.info("HousingService: %s placed personal ankh on plot %s" % [pid, plot_id])
+	return ankh
+
+
+## Build and seat one personal ankh on a plot. Used by place_personal_ankh
+## and by the restart restore. Node-local position is ZERO (the plot's centre
+## is applied by `_spawn_at`); setting it to the world centre double-offset the
+## ankh before T104-SYN-5NR9H.
+func _spawn_personal_ankh(plot: Dictionary, owner_id: String, ankh_id: String):
+	var ankh_script = load(ANKH_SCRIPT_PATH)
+	if ankh_script == null:
+		return null
+	var ankh = ankh_script.new()
+	ankh.name = ankh_id
 	ankh.ankh_id = ankh_id
 	ankh.display_name = "Personal Ankh"
 	ankh.description = "A private resurrection ankh bound to your plot."
 	ankh.zone_id = str(plot["zone_id"])
 	ankh.ankh_type = ankh.AnkhType.PERSONAL
-	ankh.access = PlacementAccessScript.personal(pid)
-	ankh.position = plot["center"]
-
+	ankh.access = PlacementAccessScript.personal(owner_id)
+	ankh.position = Vector3.ZERO
 	if _spawn_at(ankh, plot):
-		plot["ankh_id"] = ankh_id
-		object_placed.emit(pid, plot_id, "ankh", ankh_id)
-		GameLog.info("HousingService: %s placed personal ankh on plot %s" % [pid, plot_id])
 		return ankh
 	ankh.queue_free()
 	return null
@@ -518,6 +574,10 @@ func place_station(player, plot_id: String, furnishing_id: String) -> Dictionary
 	}
 	if plot.has("access") and plot["access"] != null:
 		station_node.set_meta("placement_access", plot["access"])
+	if not _station_nodes.has(plot_id):
+		_station_nodes[plot_id] = {}
+	_station_nodes[plot_id][function] = station_node
+	_persist_layout(plot_id)
 	object_placed.emit(pid, plot_id, "station", furnishing_id)
 	GameLog.info("HousingService: %s placed %s (%s) on plot %s" % [pid, furnishing_id, function, plot_id])
 	return {"ok": true, "station": stations[function], "function": function}
@@ -553,6 +613,8 @@ func remove_station(player, plot_id: String, function: String) -> Dictionary:
 	if node != null:
 		node.queue_free()
 	stations.erase(function)
+	if _station_nodes.has(plot_id):
+		(_station_nodes[plot_id] as Dictionary).erase(function)
 	# Refund the furnishing item (placed from the PURSE in Item shape,
 	# so it returns in Item shape through get_item).
 	var ds = _svc("DataService")
@@ -562,6 +624,7 @@ func remove_station(player, plot_id: String, function: String) -> Dictionary:
 	var as_item = ds.get_item(furnishing_id) if ds != null and ds.has_method("get_item") else null
 	if bag2 != null and as_item != null and bag2.has_method("add_item"):
 		bag2.add_item(as_item, 1)
+	_persist_layout(plot_id)
 	object_removed.emit(pid, plot_id, "station", furnishing_id)
 	GameLog.info("HousingService: %s removed station %s from plot %s" % [pid, function, plot_id])
 	return {"ok": true}
@@ -966,20 +1029,40 @@ func _register_catalog_plot(row: Dictionary) -> void:
 		"description": str(row.get("description", "")),
 		"owner_id": "",
 		"guard_id": "",
+		"guard_name": "",
 		"ankh_id": "",
 		"house_tier": "",
 		"furnishings": [],
+		"stations": {},
 	}
 	# A deed bought before this process started is stamped on at registration,
 	# so `get_nearest_plot(pos, "owned")` and the panel read one truth.
-	var deed: Dictionary = _owned.get(plot_id, {})
-	if not deed.is_empty():
-		plot["owner_id"] = str(deed.get("owner_id", ""))
-		plot["house_tier"] = str(deed.get("house_tier", ""))
-		var saved_furn: Variant = deed.get("furnishings", [])
-		if saved_furn is Array:
-			plot["furnishings"] = (saved_furn as Array).duplicate(true)
+	_apply_deed_to_plot(plot, plot_id)
 	_plots[plot_id] = plot
+
+
+## Stamp a persisted deed onto a freshly registered plot: the owner, the house
+## tier, the furnishing layout, the placed stations and the guard / ankh slots.
+## One reader for catalog plots and scene-registered plots alike.
+func _apply_deed_to_plot(plot: Dictionary, plot_id: String) -> void:
+	var deed: Dictionary = _owned.get(plot_id, {})
+	if deed.is_empty():
+		return
+	plot["owner_id"] = str(deed.get("owner_id", ""))
+	plot["house_tier"] = str(deed.get("house_tier", ""))
+	var saved_furn: Variant = deed.get("furnishings", [])
+	if saved_furn is Array:
+		plot["furnishings"] = (saved_furn as Array).duplicate(true)
+	var saved_stations: Variant = deed.get("stations", {})
+	if saved_stations is Dictionary:
+		plot["stations"] = (saved_stations as Dictionary).duplicate(true)
+	var saved_guard: Variant = deed.get("guard", {})
+	if saved_guard is Dictionary:
+		plot["guard_id"] = str((saved_guard as Dictionary).get("id", ""))
+		plot["guard_name"] = str((saved_guard as Dictionary).get("name", ""))
+	var saved_ankh: Variant = deed.get("ankh", {})
+	if saved_ankh is Dictionary:
+		plot["ankh_id"] = str((saved_ankh as Dictionary).get("id", ""))
 
 
 ## The seat for one authored plot: a direction on the BOOT frame, computed with
@@ -1077,6 +1160,11 @@ func _write_deed(plot_id: String, owner_id: String, price: int, zone_id: String,
 		# deed, so a reload restores the house and every placed furnishing.
 		"house_tier": "",
 		"furnishings": [],
+		# T104-SYN-5NR9H: placed stations, house guard and personal ankh also
+		# ride with the deed, so a reload restores every placed object.
+		"stations": {},
+		"guard": {},
+		"ankh": {},
 	}
 
 
@@ -1569,8 +1657,12 @@ func _furnishing_size(item) -> Vector3:
 	return Vector3(0.8, 0.8, 0.8)
 
 
-## One furniture node: a box of the item's own size and colour, collidable, in
-## the "placed_furnishings" group with its furnishing id and plot stamped.
+## One furniture node in the "placed_furnishings" group with its furnishing id
+## and plot stamped. When the item names an authored prop GLB (Item.model_path
+## -> data/models/props/furn_*.glb), the model is mounted folded per material
+## on the room floor and the item's furnishing_size stays the collision box
+## (the placement law reads that size). No model resolves -> the old box of
+## the item's size and colour stays.
 func _build_furnishing_node(plot_id: String, entry: Dictionary) -> StaticBody3D:
 	var furnishing_id := str(entry.get("furnishing_id", ""))
 	var ds = _svc("DataService")
@@ -1588,19 +1680,29 @@ func _build_furnishing_node(plot_id: String, entry: Dictionary) -> StaticBody3D:
 	box.size = size
 	shape.shape = box
 	node.add_child(shape)
-	var mesh := MeshInstance3D.new()
-	var box_mesh := BoxMesh.new()
-	box_mesh.size = size
-	var mat := StandardMaterial3D.new()
-	var col := Color(0.55, 0.38, 0.22, 1.0)
+	# The node origin is the collider centre (floor at local -half_height) and
+	# an authored prop sits on y = 0, so lower the folded model to the floor.
+	var model_root: Node3D = null
 	if item != null:
-		var raw_col = item.get("color")
-		if raw_col is Color:
-			col = raw_col
-	mat.albedo_color = col
-	box_mesh.material = mat
-	mesh.mesh = box_mesh
-	node.add_child(mesh)
+		var raw_path = item.get("model_path")
+		if raw_path != null:
+			model_root = _mount_model_from_path(node, str(raw_path))
+	if model_root != null:
+		model_root.position.y = -size.y * 0.5
+	else:
+		var mesh := MeshInstance3D.new()
+		var box_mesh := BoxMesh.new()
+		box_mesh.size = size
+		var mat := StandardMaterial3D.new()
+		var col := Color(0.55, 0.38, 0.22, 1.0)
+		if item != null:
+			var raw_col = item.get("color")
+			if raw_col is Color:
+				col = raw_col
+		mat.albedo_color = col
+		box_mesh.material = mat
+		mesh.mesh = box_mesh
+		node.add_child(mesh)
 	node.position = Vector3(float(entry.get("x", 0.0)), size.y * 0.5, float(entry.get("z", 0.0)))
 	return node
 
@@ -1745,8 +1847,10 @@ func take_furnishing(player, plot_id: String, index: int) -> Dictionary:
 		"message": "Took %s back into your bag." % (str(item.get("display_name")) if item != null else furnishing_id)}
 
 
-## Write the plot's house tier and furnishing layout into its persisted deed.
-## A plot with no deed (the test seam `register_test_plot`) stays runtime-only.
+## Write the plot's built state into its persisted deed: the house tier, the
+## furnishing layout, the placed stations (furnishing id + slot + node id) and
+## the guard / ankh slots. A plot with no deed (the test seam
+## `register_test_plot`) stays runtime-only.
 func _persist_layout(plot_id: String) -> void:
 	var plot: Dictionary = _plots.get(plot_id, {})
 	if plot.is_empty():
@@ -1757,6 +1861,12 @@ func _persist_layout(plot_id: String) -> void:
 	deed["house_tier"] = str(plot.get("house_tier", ""))
 	var layout = plot.get("furnishings", [])
 	deed["furnishings"] = (layout as Array).duplicate(true) if layout is Array else []
+	var saved_stations: Variant = plot.get("stations", {})
+	deed["stations"] = (saved_stations as Dictionary).duplicate(true) if saved_stations is Dictionary else {}
+	var guard_id := str(plot.get("guard_id", ""))
+	deed["guard"] = {"id": guard_id, "name": str(plot.get("guard_name", ""))} if guard_id != "" else {}
+	var ankh_id := str(plot.get("ankh_id", ""))
+	deed["ankh"] = {"id": ankh_id} if ankh_id != "" else {}
 	_owned[plot_id] = deed
 	_save_owned()
 
@@ -1782,18 +1892,101 @@ func _ensure_house_built(plot_id: String) -> Node3D:
 	return house
 
 
-## Boot restore: every plot whose deed remembers a house tier gets its house
-## node, its front door, its interior and its stored furnishing layout back.
+## Boot restore: every owned plot gets its built state back -- the house node,
+## its front door and interior when a tier is stored, every placed station,
+## the house guard and the personal ankh. Idempotent: an already-live object is
+## left alone.
 func _restore_built_plots() -> void:
 	if not is_inside_tree():
 		return
-	for plot_id in _plots:
-		var plot: Dictionary = _plots[plot_id]
-		if str(plot.get("owner_id", "")) == "" or str(plot.get("house_tier", "")) == "":
-			continue
-		if _ensure_house_built(plot_id) == null:
-			continue
+	for plot_id in _plots.keys():
+		_restore_plot(str(plot_id))
+
+
+## Restore one plot's built state from the plot record (which the deed filled
+## at registration). Safe to call more than once.
+func _restore_plot(plot_id: String) -> void:
+	if not is_inside_tree():
+		return
+	var plot: Dictionary = _plots.get(plot_id, {})
+	if plot.is_empty() or str(plot.get("owner_id", "")) == "":
+		return
+	if str(plot.get("house_tier", "")) != "" and _ensure_house_built(plot_id) != null:
 		_ensure_interior(plot_id)
+	_restore_stations(plot)
+	_restore_guard(plot)
+	_restore_ankh(plot)
+
+
+## Rebuild every stored station node at its yard seat (the node name is kept
+## from the stored node_id so remove_station still finds it after a reload).
+func _restore_stations(plot: Dictionary) -> void:
+	var plot_id := str(plot.get("id", ""))
+	var stations: Dictionary = plot.get("stations", {})
+	if stations.is_empty():
+		return
+	for function in stations.keys():
+		var entry: Variant = stations[function]
+		if not (entry is Dictionary):
+			continue
+		var fn := str(function)
+		var furnishing_id := str((entry as Dictionary).get("furnishing_id", ""))
+		if furnishing_id == "":
+			continue
+		var node_id := str((entry as Dictionary).get("node_id", ""))
+		var live = _find_placed_node(node_id) if node_id != "" else null
+		if live == null or not is_instance_valid(live):
+			var slot: int = int((entry as Dictionary).get("slot", 0))
+			var station_node := _build_station_node(furnishing_id, fn, slot)
+			if node_id != "":
+				station_node.name = node_id
+			station_node.position = _station_yard_seat(plot, slot)
+			if not _spawn_at(station_node, plot):
+				station_node.free()
+				continue
+			if node_id == "" or station_node.name != node_id:
+				(entry as Dictionary)["node_id"] = station_node.name
+				stations[function] = entry
+			live = station_node
+		var kept_id := str((entry as Dictionary).get("node_id", ""))
+		if kept_id != "" and not _station_nodes.has(plot_id):
+			_station_nodes[plot_id] = {}
+		if _station_nodes.has(plot_id):
+			(_station_nodes[plot_id] as Dictionary)[fn] = live
+		if plot.has("access") and plot["access"] != null and live.has_method("set_meta"):
+			live.set_meta("placement_access", plot["access"])
+
+
+## Rebuild the stored house guard (same id, name and owner) and register it.
+func _restore_guard(plot: Dictionary) -> void:
+	var plot_id := str(plot.get("id", ""))
+	var guard_id := str(plot.get("guard_id", ""))
+	if guard_id == "":
+		return
+	var live = _guard_nodes.get(plot_id, null)
+	if live != null and is_instance_valid(live):
+		return
+	var owner_id := str(plot.get("owner_id", ""))
+	var guard_name := str(plot.get("guard_name", ""))
+	if guard_name == "":
+		guard_name = "House Guard"
+	var guard = _spawn_house_guard(plot, owner_id, guard_id, guard_name)
+	if guard != null:
+		_guard_nodes[plot_id] = guard
+
+
+## Rebuild the stored personal ankh with the same id, access scope and zone.
+func _restore_ankh(plot: Dictionary) -> void:
+	var plot_id := str(plot.get("id", ""))
+	var ankh_id := str(plot.get("ankh_id", ""))
+	if ankh_id == "":
+		return
+	var live = _ankh_nodes.get(plot_id, null)
+	if live != null and is_instance_valid(live):
+		return
+	var ankh = _spawn_personal_ankh(plot, str(plot.get("owner_id", "")), ankh_id)
+	if ankh != null:
+		_ankh_nodes[plot_id] = ankh
 
 
 ## ------------------------------------------------------------------
@@ -2032,12 +2225,18 @@ func _cmd_dismiss_guard(sender_id: String, player, pos: Vector3) -> bool:
 	if guard == null or not is_instance_valid(guard):
 		# Registry lost the node (scene reload): just clear the slot.
 		plot["guard_id"] = ""
+		plot["guard_name"] = ""
+		_guard_nodes.erase(str(plot["id"]))
+		_persist_layout(str(plot["id"]))
 		_notify(sender_id, "Guard slot cleared.")
 		return true
 	if es != null and es.has_method("unregister_by_id"):
 		es.unregister_by_id(guard_id, "dismissed")
 	guard.queue_free()
 	plot["guard_id"] = ""
+	plot["guard_name"] = ""
+	_guard_nodes.erase(str(plot["id"]))
+	_persist_layout(str(plot["id"]))
 	object_removed.emit(sender_id, str(plot["id"]), "guard", guard_id)
 	_notify(sender_id, "House guard dismissed.")
 	GameLog.info("HousingService: %s dismissed house guard %s on plot %s" % [sender_id, guard_id, str(plot["id"])])

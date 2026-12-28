@@ -3,6 +3,7 @@ extends "res://ui/components/ui_panel.gd"
 class_name TitleUI
 
 const TitleData = preload("res://core/schemas/title_data.gd")
+const IconResolver = preload("res://core/utils/icon_resolver.gd")
 
 ## The empty state, one title and one next step (the same words the character
 ## sheet's Titles tab uses, split the way every other empty card is).
@@ -41,6 +42,10 @@ func _ink() -> Color:
 ## UI Components
 var _equipped_prefix_label: Label
 var _equipped_suffix_label: Label
+## The painted title icon beside each slot readout (icons/titles/<name>.png).
+## Hidden while the slot is empty or the record has no icon that resolves.
+var _prefix_icon: TextureRect
+var _suffix_icon: TextureRect
 var _prefix_color_btn: Button
 var _suffix_color_btn: Button
 ## Unequip is a real action only while that slot wears a title; with nothing
@@ -191,14 +196,34 @@ func _create_slot_box(slot: String) -> VBoxContainer:
 	caption.theme_type_variation = "CaptionLabel"
 	box.add_child(caption)
 
+	var value_row := HBoxContainer.new()
+	value_row.name = "PrefixValueRow" if is_prefix else "SuffixValueRow"
+	value_row.add_theme_constant_override("separation", UIStyles.space("xs"))
+	box.add_child(value_row)
+
+	# The worn title's painted icon, beside its name. 24 px, not the 32 px
+	# row icon: the slot row must stay at the value label's own height, or the
+	# Titles content minimum grows past the 800x450 floor's 92% clamp
+	# (test_settings_title_ferry_pass13). Empty slot -> hidden.
+	var slot_icon := TextureRect.new()
+	slot_icon.name = "PrefixIcon" if is_prefix else "SuffixIcon"
+	slot_icon.custom_minimum_size = Vector2(24, 24)
+	slot_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	slot_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	slot_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	slot_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slot_icon.visible = false
+	value_row.add_child(slot_icon)
+
 	var value := Label.new()
 	value.name = "PrefixLabel" if is_prefix else "SuffixLabel"
 	value.text = UIStyles.EMPTY_TEXT
 	value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	value.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	value.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	value.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	value.add_theme_color_override("font_color", UIStyles.COLORS.text_disabled)
-	box.add_child(value)
+	value_row.add_child(value)
 
 	var row := HBoxContainer.new()
 	row.name = "PrefixActions" if is_prefix else "SuffixActions"
@@ -234,10 +259,12 @@ func _create_slot_box(slot: String) -> VBoxContainer:
 		_equipped_prefix_label = value
 		_prefix_color_btn = color_btn
 		_prefix_unequip_btn = unequip_btn
+		_prefix_icon = slot_icon
 	else:
 		_equipped_suffix_label = value
 		_suffix_color_btn = color_btn
 		_suffix_unequip_btn = unequip_btn
+		_suffix_icon = slot_icon
 	return box
 
 func _create_titles_list_section() -> VBoxContainer:
@@ -360,6 +387,21 @@ func _make_title_row(title: TitleData, worn_text: String = "") -> HBoxContainer:
 		forms.append("prefix")
 	if title.has_suffix():
 		forms.append("suffix")
+
+	# The title's painted icon (icons/titles/<name>.png), leading the row like
+	# the other list rows' icons. A record with no resolvable icon hides it and
+	# the text still carries the row.
+	var icon := TextureRect.new()
+	icon.name = "TitleIcon"
+	icon.custom_minimum_size = Vector2(32, 32)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var icon_path: String = str(title.icon_path) if title != null else ""
+	icon.texture = IconResolver.try_icon(icon_path) if icon_path != "" else null
+	icon.visible = icon.texture != null
+	row.add_child(icon)
 
 	var text_col := VBoxContainer.new()
 	text_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -493,6 +535,12 @@ func _show_slot(value: Label, unequip: Button, title: TitleData, slot: String) -
 	value.text = shown
 	value.tooltip_text = shown if worn else ""
 	value.add_theme_color_override("font_color", _ink() if worn else UIStyles.COLORS.text_disabled)
+	var slot_icon: TextureRect = _prefix_icon if slot == "prefix" else _suffix_icon
+	if slot_icon != null and is_instance_valid(slot_icon):
+		var icon_path: String = str(title.icon_path) if worn else ""
+		var icon_tex: Texture2D = IconResolver.try_icon(icon_path) if icon_path != "" else null
+		slot_icon.texture = icon_tex
+		slot_icon.visible = icon_tex != null
 	if unequip == null or not is_instance_valid(unequip):
 		return
 	unequip.disabled = not worn

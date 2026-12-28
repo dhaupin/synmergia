@@ -92,7 +92,13 @@ furnishing records in `data/furnishings/` now name their GLB in `model_path`
 and their painted icon in `thumbnail_path`. `HousingService` mounts a placed
 functional station's furnishing model folded per material
 (`DressMerge.merge_imported`) with a collider box sized from the folded mesh
-AABB.
+AABB. A decorative item placed inside a house interior
+(`_build_furnishing_node`) mounts the same way on the room floor, while its
+collider box stays the item's `furnishing_size` (the placement law reads that
+size); an item with no model keeps the plain box fallback. Two decorative
+props are a little larger than their grid box: the lantern post's bracket arm
+reaches 0.08 m past +X and the megaseed's leaves stand 0.13 m above its 1 m
+box (`probe_housing_models` pins both).
 
 Three house-tier props use the same recipe, one per `HouseData` tier:
 `house_claim` (Claim Tent, 24 parts, 328 triangles), `house_cottage` (Timber

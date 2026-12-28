@@ -14363,6 +14363,87 @@ rings unwired; no LOD chain; the 14 sculta models are not in `gear_parts.json`
 `check_docs_links.py` OK, `sync_godot_data.ts` regenerated `godot_data.json`
 (models 101, titles 28, npcs 20, signs 3). Report:
 [`labs/reports/T102-SYN-PG07M_ART_LANE_GEAR_AND_RECORD_ICONS.md`](./reports/T102-SYN-PG07M_ART_LANE_GEAR_AND_RECORD_ICONS.md).
+
+## 2026-12-28c -- T104-SYN-5NR9H -- engineering lane: housing durability, market bid escrow + panel controls, chat-route coverage gate
+
+Task key: T104-SYN-5NR9H
+
+Allocated offline as `T103-SYN-16HN6`; `origin/cairn` gained the perf lane
+`T103-SYN-DEXY5` while this lane ran, and the task-id check allows one key per
+`T<number>-<lane>` base, so `origin/cairn` was merged in and this batch was
+renumbered `T104-SYN-5NR9H` before push (report and changelog names follow).
+
+**1. Survey (after T102).** Open engineering follow-ups outside art and
+performance, read from `labs/mvp-status.md` and `labs/prd-housing.md`: placed
+stations, house guards and personal ankhs were runtime-only (only owner,
+`house_tier` and decorative `furnishings` rode the deed under
+`housing:owned`); a scene-registered plot did not read its deed at
+`register_plot`; the personal ankh was double-offset off the plot centre;
+market offers were pay-at-accept with no held gold; the Market panel had no
+bid form, bid line or accept rows; and no gate pinned housing chat routes or
+the market chat verbs.
+
+**2. Housing durability.** `HousingService._persist_layout` now writes
+`stations` (`furnishing_id`, `node_id`, `slot`), `guard` (`id`, `name`) and
+`ankh` (`id`) onto the deed; `_write_deed` initialises them. New
+`_apply_deed_to_plot` stamps the deed onto catalog and scene-registered plots
+alike (called from `_register_catalog_plot` and `register_plot`; an owned
+scene plot defers `_restore_plot`). New `_station_nodes` / `_guard_nodes` /
+`_ankh_nodes` tracking is freed by `_release_built_nodes`. New
+`_spawn_house_guard` and `_spawn_personal_ankh` are shared by placement and
+restore; the ankh's local position is zero so `_spawn_at` applies the plot
+centre once (double-offset fixed). `_restore_built_plots` -> `_restore_plot`
+rebuilds the house/interior and then `_restore_stations` (yard seats, stored
+node ids kept), `_restore_guard` (same id/name/owner scope, re-registered) and
+`_restore_ankh` (same id/zone/scope); both `/dismissguard` branches persist
+the cleared slot and a freed guard slot can be placed again.
+
+**3. Market bid escrow.** `MarketService.place_offer` holds gold at offer time
+(debits the amount, or only the difference on a raise; `no_gold` when the
+purse cannot cover the new hold; stores `"escrow": true`; returns `held`).
+New `_refund_escrow` and `_refund_offers(post_id, keep_bidder_id)` refund held
+offers; `withdraw_offer` returns `refunded`; `accept_offer` leaves held gold
+in place (no second debit), moves it to proceeds and refunds losers, while
+`no_purse` / `bag_full` keep the listing, offers and escrow intact; `buy`,
+`cancel` and `_expire_due` refund held offers; legacy offers without
+`"escrow": true` keep the old pay-at-accept path; `_load_board` resets
+`_returns`.
+
+**4. Market panel bid controls.** `market_ui.gd` adds `BidSection` (hidden
+while no other seller has a listing, keeping the empty-board fit receipt):
+`BidPostPick`, `BidStepper` (floor = price + 1, opening value clears a top
+offer by 1) and `OfferButton`, all at the tap floor. Listings with offers get
+a sibling `Bids_<post_id>` line ("N bid(s) so far, top X g") plus `Your bid`
+and `Withdraw_<post_id>` when the viewer holds one; "Your listings" get
+`Offer_<post_id>_<bidder_id>` rows with `AcceptOffer_<post_id>_<bidder_id>`.
+`Listing_<id>` / `Mine_<id>` row structures are unchanged.
+
+**5. Chat-route gate.** New `test_chat_route_coverage.gd` parses the 12
+`HousingService.handle_housing_command` arms and the `ChatService` housing
+routes (a bijection), checks the `labs/prd-housing.md` Commands table names
+the same 12 commands, and checks the four market chat verbs route to handlers
+that call `MarketService.place_offer`, `offers_for`, `withdraw_offer` and
+`accept_offer` (methods present on the service).
+
+**6. Checks.** New/rewritten: `test_housing_persistence` 17/0,
+`test_market_bidding` 25/0 (escrow rewrite), `test_market_bid_panel` 13/13,
+`test_chat_route_coverage` 8/0. Regression: `test_market_ui` 37/37,
+`test_market_panel` 31/31, `test_market_gaps` 26/0, `test_housing_plot`
+63/63, `test_housing_gaps` 30/0, `test_housing_door_furnishings` 41/0,
+`test_house_catalog` 48/0, `test_placement_system` 65/0,
+`test_housing_mount_pass12` 20/0, `probe_placeable_stations` 25,
+`probe_housing_models` 65/0, `test_globe_gates_guards` 56/0,
+`test_agent_verbs` 43/0, `test_data_naming_lint` 79/0, `test_parse_check`
+1423 compiled / 1 baselined / 0 BROKEN. Gates: `task_ids.py check --legacy`
+OK, `check_docs_links.py` OK, `sync_godot_data.ts --check` mirror current,
+`--lint-sets` OK, `git diff --check` clean. Limits: market mail / COD still
+open; housing storage chest, teleport-home, guild house and
+relocation/sale/demolition still open, ankh still has no removal command,
+interior `_inside` and home bind stay session/account state; the chat gate is
+source-level (market chat verbs are also run live); the bid panel was graded
+headless, not viewed in a browser frame. Report:
+[`labs/reports/T104-SYN-5NR9H_HOUSING_DURABILITY_MARKET_BIDS.md`](./reports/T104-SYN-5NR9H_HOUSING_DURABILITY_MARKET_BIDS.md).
+
 ## 2026-12-28d -- T103-SYN-DEXY5 -- placeholder / portal / escort-post segment caps, bare 64x4 cylinder prop caps, idle actor component tickers, rendered look frames, tighter perf ceilings
 
 Task key: T103-SYN-DEXY5
@@ -14378,3 +14459,79 @@ Task key: T103-SYN-DEXY5
 **5. Verification and gates.** Runner batch of 141 tests (115-name T099 batch + 26 tests for actor components, escort post, guard/globe, NPC bodies, village/pans/ferry/capitol looks, housing gaps): 138 passed, 3 failed -- the known stale `/tmp/syn_test_*.log` permission artifacts (`test_housing_mount_pass12`, `test_housing_plot`, `test_model_lod`); direct runs pass: 20/0, 50/50, 401/0. `test_perf_receipt` 15/0, `probe_t100_look_frames` 58/0 under Xvfb + Vulkan lavapipe, wake probe 16/0. Pre-merge gates: `--lint-sets` OK (839 runnable tests, 39 pinned), `check_docs_links` OK (309 files). Merged `origin/cairn` before pushing (PR #396 gameplay `T100-SYN-T2B8J` + PR #394 art lane `T101-SYN-MMETX` / `T102-SYN-PG07M`): only `labs/TASKS.md` conflicted (both appended sections kept); the task-id check allows one key per `T<number>-<lane>` base, so the batch was renumbered T100-SYN-MG846 -> T103-SYN-DEXY5 (probe `probe_t103_look_frames.gd`, PNG/report/changelog prefixes, comments). Merged-tree gates: `task_ids check` ok (87 rows, max T103), `check_docs_links` ok (317 files), `--lint-sets` ok (845 runnable tests, 41 pinned). Merged-tree runner batch of 26 tests: 26 passed, 0 failed; merged-tree boot probe: mesh tris 376,950 (loaded mode, same as the pre-merge loaded mode), active `_process` tickers 16, physics 42; `probe_t103_look_frames` re-rendered on the merged tree 58/0. CI on `7bfaff9c` (run 52246906195): all green on the first attempt (plan, godot g1-g4, links, check, Validate & Export Web PCK; Cloudflare Pages success); no job was re-run.
 
 Report: [`labs/reports/T103-SYN-DEXY5_PERF_PLACEHOLDERS_CYLINDERS_TICKERS_LOOKS.md`](./reports/T103-SYN-DEXY5_PERF_PLACEHOLDERS_CYLINDERS_TICKERS_LOOKS.md).
+
+## 2026-12-28e -- T105-SYN-H33YF -- art lane wave 5: interior furnishing models, equipment icon wave 1 (36 icons), title row icons, interior look frames
+
+Task key: T105-SYN-H33YF (renumbered from T104-SYN-W4EK6 after origin/cairn
+merged PR #397, which took the T104-SYN base as T104-SYN-5NR9H; the branch
+merged cairn before the push and only this lane's files were renamed).
+
+**1. Survey (after T102).** Measured from the records and the T100/T101/T102
+limit lists: the 7 decorative Hearth Kit items placed inside a house interior
+drew a plain `BoxMesh` of `furnishing_size` + colour although each names a
+sculta GLB in `model_path` (`HousingService._build_furnishing_node`; T101 had
+only mounted the 4 functional stations), and T100 recorded no frame of the
+door, interior or furnishing boxes. `TitleData.icon_path` (28 icons, T102)
+had no UI widget in `title_ui.gd`. 35 of 108 weapon records (23 staves, 10
+wands, 2 relics) shared `staff_walnut.png` (weapons used 11 distinct icons);
+`item_brass_fitting` was the last `sealed_crate.png` placeholder. Issues
+#193 / #194 were re-checked and are stale: 32 enemy GLBs cover 32 enemy
+records and 6 player bodies cover 3 species.
+
+**2. Interior furnishing mount (two parallel subagents: mount, title icons).**
+`_build_furnishing_node` keeps the `BoxShape3D` collider (item
+`furnishing_size`, centred on the node origin), mounts `item.model_path` via
+`_mount_model_from_path` (folded per material into `ModelRoot`) lowered to
+local `y = -size.y * 0.5` so the base stands on the room floor, and drops the
+BoxMesh when a model resolves; the old box + colour fallback stays otherwise.
+Folded: bookshelf 28 parts -> 9 meshes, coat_rack 10 -> 7, fireplace_stone 12
+-> 7, lantern_post 7 -> 5, plank_bed 12 -> 6, potted_megaseed 13 -> 8,
+wooden_chair 13 -> 3 (95 parts -> 45 draws). `probe_housing_models.gd` 65 ->
+116 checks (new section E: folded ModelRoot, no stray box, collider size,
+base on floor, pinned bounds, footprint, group/metas, no-model fallback with
+`item_brass_fitting` -> 1 m cube). Pinned authored facts: lantern post arm
+reaches 0.08 m past +X; megaseed leaves stand 0.13 m above its 1 m box.
+
+**3. Equipment icon wave 1 (36 icons).** `scripts/icon_art.py` SPECS 526 ->
+562: 35 `items/wep_<record_id>` for the 35 staff/wand/relic records on
+`staff_walnut.png` + `items/item_brass_fitting`. Three 4 x 3 white-ground
+sheets painted from the style sheet (`artifacts/art_work/icons/raw_sheets/t104_*.jpg`),
+imported with `--import-sheet --cols 4`, cut (`--cut --only`, 64 px RGBA),
+reviewed (`labs/reports/T105-SYN-H33YF-icons-staffs_{a,b}.png`). `--check`:
+562 listed, 0 still flat, 0 bad. Archive 525 -> 561 webp, manifest +36 rows.
+Wired 35 `data/weapons/wep_*.tres` `icon_path` and `item_brass_fitting.tres`:
+weapons 11 -> 45 distinct icons; 0 records use `staff_walnut.png`; only
+`item_sealed_crate.tres` keeps the crate icon.
+
+**4. Title row icons.** `title_ui.gd`: 32 px `TitleIcon` (first child of
+`TitleRow_<id>`, `IconResolver.try_icon(title.icon_path)`, hidden when null);
+`PrefixIcon` / `SuffixIcon` (24 px: 32 px pushed the Titles content minimum
+to 419 px past the 800 x 450 floor's 414 px 92% clamp and turned CI godot g1
+red on `test_settings_title_ferry_pass13`) beside `PrefixLabel` /
+`SuffixLabel` inside `PrefixValueRow` / `SuffixValueRow`, shown for the worn
+title, hidden and cleared when empty. `test_titles_panel.gd` 54 -> 58 checks;
+`test_settings_title_ferry_pass13` 49/0.
+
+**5. Frames.** New `game/tests/probe_housing_interior_frames.gd` (pinned
+`[untriaged]` in `scripts/testsets.conf`): 12 passed, 0 failed; 1280 x 720
+A/B frames under Vulkan llvmpipe + Xvfb: hall interior with the 7 mounted
+decorations `interior_front` ink 3.48 % and `interior_back` 13.88 %, cottage
+front `HouseDoor` `door_front` 2.27 %. Frames viewed:
+`labs/reports/T105-SYN-H33YF-interior-{front,back}.png`,
+`...-door-front.png`: bookshelf with books, stone fireplace with flames,
+plank bed with pillow and blanket, chair, coat rack with green coat, lantern
+post with lit lantern, potted megaseed, exit door, dark timber front door on
+the cottage; all grounded, none clipping a wall. The staged room is lifted
+5 cm off the stage ground plane (first pass showed z-fight stripes) and lit
+by three shadowless stage OmniLights. Limits: icon waves remain (weapons 73
+records / 10 icons, armors 79 / 11, accessories 51 / 20); the two overhanging
+props; interior shell is still flat-coloured boxes; Equip dialog rows stay
+text-only; NPC/sign icons still have no UI caller. Checks:
+`probe_housing_models` 116/0, `probe_housing_interior_frames` 12/0,
+`test_housing_door_furnishings` 41/0, `test_housing_plot` 63/63,
+`probe_placeable_stations` 25, `test_titles_panel` 58/0, `test_ui_theme`
+227/0, `test_icon_paths` 21/0, `test_data_naming_lint` 79/0,
+`test_item_catalog` 13/0, `test_model_lod` 401/0, `test_parse_check` 1424
+compiled / 0 broken, `--import` rc 0, `icon_art.py --check` OK, `--lint-sets`
+OK, `task_ids.py check` OK, `check_docs_links.py` OK. Report:
+[`labs/reports/T105-SYN-H33YF_ART_LANE_INTERIOR_FURNISHINGS_AND_EQUIPMENT_ICONS.md`](./reports/T105-SYN-H33YF_ART_LANE_INTERIOR_FURNISHINGS_AND_EQUIPMENT_ICONS.md).
