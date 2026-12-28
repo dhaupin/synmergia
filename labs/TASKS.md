@@ -13854,3 +13854,84 @@ noise; evidence is the stub closure compile and the closure cut. No
 ranked-list carry-over: the T096 section 7 list is now all built.
 
 Report: [`labs/reports/T097-SYN-VGPMP_PERF_NEXT8.md`](./reports/T097-SYN-VGPMP_PERF_NEXT8.md).
+
+## 2026-12-28b -- T098-SYN-K40VK -- dress batch merge, small orb/ring segment caps, idle world tickers, rendered look frames for the T097 looks, tighter perf ceilings
+
+Task key: T098-SYN-K40VK
+
+**1. Baseline (`4623b34a`, headless globe boot, 3 frames).** nodes 3,683,
+meshes 900, mesh tris 678,229, distinct materials 300, MultiMesh 172 batches /
+39,213 instances / 343,938 tris (PlazaSkirt 30 batches / 130 inst / 3,832 tris,
+BiomeLandmarkDress 48 / 175 / 8,502, ShoreTideline 8 / 36 / 1,296; Clipmap
+85 / 38,863 / 330,290 streamed), 15 small 64x32 spheres (4,224 tris) + 4 tori
+(4,096), active `_process` tickers 49 at boot (physics 42), lights 16 / 12
+omni fade.
+
+**2. The batch, built.** (1) Dress batch merge: new
+`DressMerge.batch_multimeshes(root, min_group = 2)` in
+`game/core/world/dress_merge.gd` merges static dress MultiMesh leaves that
+share mesh + surface materials + render state into one `DressBatch<n>` per
+part shape, transforms re-expressed relative to the root, colours copied,
+union `custom_aabb`, strict key (mesh, material ids, use_colors, cast_shadow,
+layers, gi_mode, occlusion flag, extra cull margin, visibility range),
+hidden / custom-data / 2D skipped, idempotent; wrappers keep their names and
+`dress_kind` / `dress_source` metas. Wired after `fold_leaves` in
+`DetailGarnish.dress` (PlazaSkirt 30 -> 4, ShoreTideline 8 -> 2) and
+`globe_world._dress_biome_landmarks` (BiomeLandmarkDress 48 -> 13): 86 -> 19
+batches (-67 draws), nodes -48, 341 instances / 13,630 tris preserved; gates
+O1-O8 in `test_dress_merge`, B9b in `test_prop_batch`, `probe_prop_density`
+counts wrappers by meta. (2) Small primitive segments: 20 small spheres and
+rings drop from the 64x32 defaults -- `harbor_lights._lamp` 10x5 (120 tris, 4
+lamps), `ferry_vessel` stern lantern 10x5 (2), `blessed_mark` motes 8x4 (80,
+8) + halo 10x5, `sky_sun` SunDisc 24x12 (624), `village_props` torus rings
+24x10 (480, 4): -79,944 tris; whole-globe mesh tris 678,229 -> 598,297
+(-11.8%). (3) Idle tickers: `waystone`, `concord_stone`, `ancient_door`,
+`moon_gate`, `arena_gateway` sleep when >120 m from the viewer (camera, else
+local player) and wake on a 0.5 s scene-tree timer poll (no viewer keeps
+them awake; arena stones re-stamp once if moved >= `RESTAMP_M`);
+`weather_event_service` starts asleep once the `CosmicService.spark` hook is
+connected, wakes on `_open_window`, sleeps when the last aurora window
+closes. Active `_process` tickers 49 -> 40 (-9: arena_gateway 7 -> 1,
+moon_gate 4 -> 2, weather 1 -> 0; physics 42 unchanged). (4) Look frames:
+new `game/tests/probe_perf_look_frames.gd` (pinned `[untriaged]` in
+`scripts/testsets.conf`) renders and asserts the 8-tri wildflower bloom +
+6-tri stem (real `PropLayer._batch_wildflower_details`, 35 blooms, real
+foliage material), the one-MultiMesh `Stars` billboard from two camera
+angles (45 degrees off-axis), and base vs `_lod1` actor pairs for
+`npc_merchant_general` (22 m, 908 -> 444 tris) and `enemy_bandit` (21 m, 520
+-> 308 tris); 47 legs pass under Xvfb + Vulkan lavapipe; 10 PNGs in
+`labs/reports/T098-SYN-K40VK-*.png`. (5) Perf ceilings in
+`test_perf_receipt.gd` section H re-pinned: nodes <= 3,900 (measured 3,634),
+meshes <= 960 (903), MultiMesh batches <= 140 (116), instances <= 43,000
+(39,311), materials <= 340 (300-313), batched triangles <= 400,000 (349,892).
+
+**3. Re-measured (same probe, 3 frames).** nodes 3,683 -> 3,621 (-62; dress
+merge -48), meshes 900 -> 901, mesh tris 678,229 -> 598,297 (-79,932),
+materials 300 -> 300, MultiMesh 172 -> 108 batches (-64: dress -67, clipmap
+stream +3), instances 39,213 -> 39,233, MultiMesh tris 343,938 -> 345,348
+(dress 13,630 unchanged), active `_process` tickers 49 -> 40, physics 42 ->
+42. `test_perf_receipt` seat bill: nodes=3,634 meshes=903 multimeshes=116
+instances=39,311 materials=313 batch tris=349,892 (T097: 3,695 / 901 / 180 /
+39,286 / 313 / 348,356).
+
+**4. Look check (frames viewed).** Wildflower: 35 faceted yellow/pink/white/
+violet octahedron heads on thin green stalks with drop shadows, no holes or
+dark backfaces; 4x crop shows flat-shaded facets and the light/dark faces of
+the 3-sided stalk. Stars: 7 pale-blue square quads on navy sky; after the
+camera slides 24 m sideways (45 degrees, no re-aim) the same 7 still read as
+upright squares, no slivers. Actors: at the switch distance the A/B bodies
+(~40 px) read the same; 4x crop shows lod1 lost the merchant's hat brim and
+strap and the bandit's visor band (rounder helmet, thinner weapon), keeping
+silhouette, palette and pose; 6 m close pair ~180 px, no missing parts or
+black shards.
+
+**5. Verification and gates.** Runner batch of 115 tests: 112 passed; the 3
+red lines are the known stale `/tmp/syn_test_*.log` permission artifacts
+(`test_housing_mount_pass12`, `test_housing_plot`, `test_model_lod`), direct
+runs pass: 20/0, 50/50, 401/0. `test_perf_receipt` 14 passed / 0 failed,
+`test_dress_merge` passes (O1-O8), `probe_prop_density` 7/0,
+`probe_perf_look_frames` 47/0 under Xvfb + Vulkan lavapipe. Gates:
+`task_ids check` ok (82 rows, max T098), `check_docs_links` ok (306 files),
+`--lint-sets` ok. CI: (filled in after the pushed commit run).
+
+Report: [`labs/reports/T098-SYN-K40VK_PERF_DRESS_TICKERS_LOOKS.md`](./reports/T098-SYN-K40VK_PERF_DRESS_TICKERS_LOOKS.md).
