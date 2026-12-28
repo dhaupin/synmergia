@@ -254,6 +254,13 @@ func _get_recent_failed_attempts(ip: String) -> Array:
 	var recent: Array = _failed_attempts[ip].filter(func(t): return now - t < window)
 	return recent
 
+## Remember the IP behind a durable player id without changing connection
+## counts. Bans consult this map so a reconnect from the same address is
+## refused after the original peer id is gone.
+func bind_player_ip(player_id: String, ip: String) -> void:
+	if player_id != "" and ip != "" and ip != "unknown":
+		_player_ips[player_id] = ip
+
 ## Register a new connection
 func register_connection(player_id: String, ip: String) -> void:
 	_player_ips[player_id] = ip
