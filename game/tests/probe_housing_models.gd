@@ -35,6 +35,27 @@ const FURNISHINGS := [
 	"furn_plank_bed", "furn_potted_megaseed", "furn_wooden_chair",
 	"furn_workbench_oak",
 ]
+## Decorative Hearth Kit items (provides_function is not a craft/repair station):
+## placed inside a house interior through HousingService.place_furnishing.
+const DECOR := [
+	"furn_bookshelf", "furn_coat_rack", "furn_fireplace_stone",
+	"furn_lantern_post", "furn_plank_bed", "furn_potted_megaseed",
+	"furn_wooden_chair",
+]
+## Folded model AABB size (W x H x D, metres, node-local space) pinned per
+## decorative id. Two authored props are larger than the item's grid box
+## (furnishing_size): the lantern post's bracket arm reaches +0.08 m past +X
+## (x -0.19..0.58 against a 1.0 m box) and the megaseed's leaves stand 0.13 m
+## above its 1 m box. Both mount at authored scale, base on the floor.
+const DECOR_MODEL_SIZE := {
+	"furn_bookshelf": Vector3(1.5, 2.0, 0.4),
+	"furn_coat_rack": Vector3(0.83, 1.73, 0.82),
+	"furn_fireplace_stone": Vector3(1.9, 2.0, 0.72),
+	"furn_lantern_post": Vector3(0.77, 1.92, 0.38),
+	"furn_plank_bed": Vector3(1.88, 0.85, 0.92),
+	"furn_potted_megaseed": Vector3(0.79, 1.13, 0.79),
+	"furn_wooden_chair": Vector3(0.5, 0.96, 0.48),
+}
 
 var _passed: int = 0
 var _failed: int = 0
@@ -225,6 +246,97 @@ func _run() -> void:
 		holder.queue_free()
 	_check("11 furnishing props fold to one mesh per material (%d parts -> %d draws)" % [parts_total, draws_total],
 		wave_ok and parts_total > 0)
+
+	# ---- E: decorative furnishing nodes mount their authored props ------
+	# The 7 decorative Hearth Kit items placed in a house interior used to be
+	# plain boxes; each now mounts its prop GLB folded on the room floor while
+	# the collision box stays the item's furnishing_size.
+	for fid in DECOR:
+		var ditem = ds.get_item(fid)
+		var fsize := Vector3(0.8, 0.8, 0.8)
+		var glb_path := ""
+		if ditem != null:
+			var raw_size = ditem.get("furnishing_size")
+			if raw_size is Vector3 and (raw_size as Vector3).length_squared() > 0.0001:
+				fsize = raw_size as Vector3
+			var raw_mp = ditem.get("model_path")
+			if raw_mp != null:
+				glb_path = str(raw_mp)
+		var fscene: PackedScene = null
+		if not glb_path.is_empty() and ResourceLoader.exists(glb_path):
+			fscene = load(glb_path) as PackedScene
+		_check("%s: decorative item resolves and names its prop GLB (%s)" % [fid, glb_path.get_file()],
+			ditem != null and fscene != null)
+		if fscene == null:
+			continue
+		var funit: StaticBody3D = svc._build_furnishing_node("probe_plot",
+			{"uid": 1, "furnishing_id": fid, "x": 0.0, "z": 0.0})
+		root.add_child(funit)
+		var fraw := fscene.instantiate() as Node3D
+		root.add_child(fraw)
+		var fraw_meshes: Array = []
+		_collect_meshes(fraw, fraw_meshes)
+		var fraw_mats := _material_count(fraw_meshes)
+		var fraw_parts := fraw_meshes.size()
+		fraw.queue_free()
+		var froot := funit.get_node_or_null("ModelRoot")
+		var fmeshes: Array = []
+		if froot != null:
+			_collect_meshes(froot, fmeshes)
+		var stray_boxes := 0
+		for c in funit.get_children():
+			if c is MeshInstance3D and (c as MeshInstance3D).mesh is BoxMesh:
+				stray_boxes += 1
+		_check("%s: furnishing node mounts folded ModelRoot (%d parts -> %d meshes, %d materials)"
+			% [fid, fraw_parts, fmeshes.size(), fraw_mats],
+			froot != null and fmeshes.size() == fraw_mats and fmeshes.size() < fraw_parts
+			and _merged_from_total(fmeshes) == fraw_parts)
+		_check("%s: no BoxMesh fallback remains on a mounted furnishing" % fid, stray_boxes == 0)
+		var fcol := _collider_box(funit)
+		_check("%s: collider box keeps the item furnishing_size %s (got %s)"
+			% [fid, str(fsize), str(fcol.size.snapped(Vector3(0.001, 0.001, 0.001)))],
+			_size_close(fcol.size, fsize, 0.001) and _size_close(fcol.get_center(), Vector3.ZERO, 0.001))
+		var fbox := _combined_bounds(funit, fmeshes)
+		var half: Vector3 = fsize * 0.5
+		var want_size: Vector3 = DECOR_MODEL_SIZE.get(fid, Vector3.ZERO)
+		_check("%s: model base stands on the room floor (min y %.3f vs -%.3f) at authored scale (model %s, pinned %s)"
+			% [fid, fbox.position.y, half.y, str(fbox.size.snapped(Vector3(0.01, 0.01, 0.01))), str(want_size)],
+			absf(fbox.position.y + half.y) <= 0.05 and _size_close(fbox.size, want_size, 0.06))
+		# Footprint: centred on the item spot. Inside the collider footprint on
+		# x/z for every prop except the lantern post, whose bracket arm the
+		# authored data lets reach 0.08 m past +X; the megaseed's height over
+		# the 1 m box is pinned in DECOR_MODEL_SIZE above.
+		var arm_x: float = 0.08 if fid == "furn_lantern_post" else 0.0
+		_check("%s: footprint inside the collider (x %.3f..%.3f, z %.3f..%.3f vs +/-%.2f/%.2f; arm allowance %.2f)"
+			% [fid, fbox.position.x, fbox.end.x, fbox.position.z, fbox.end.z, half.x, half.z, arm_x],
+			fbox.position.x >= -half.x - 0.05 and fbox.end.x <= half.x + arm_x + 0.05
+			and fbox.position.z >= -half.z - 0.05 and fbox.end.z <= half.z + 0.05)
+		_check("%s: node keeps group, metas and stands at half_height" % fid,
+			funit.is_in_group("placed_furnishings") and str(funit.get_meta("furnishing_id", "")) == fid
+			and str(funit.get_meta("plot_id", "")) == "probe_plot" and int(funit.get_meta("uid", 0)) == 1
+			and absf(funit.position.y - half.y) <= 0.001)
+		funit.queue_free()
+
+	# Fallback: an item with no model_path keeps the box of its own size.
+	var bare = ds.get_item("item_brass_fitting")
+	var bare_mp := ""
+	if bare != null and bare.get("model_path") != null:
+		bare_mp = str(bare.get("model_path"))
+	_check("fallback: item_brass_fitting resolves with no model_path", bare != null and bare_mp.is_empty())
+	var bnode: StaticBody3D = svc._build_furnishing_node("probe_plot",
+		{"uid": 2, "furnishing_id": "item_brass_fitting", "x": 0.0, "z": 0.0})
+	root.add_child(bnode)
+	var bmeshes: Array = []
+	_collect_meshes(bnode, bmeshes)
+	var bcol := _collider_box(bnode)
+	# The Item schema defaults furnishing_size to Vector3.ONE, so a bare item
+	# falls back to a 1 m cube BoxMesh and a 1 m collider (no ModelRoot).
+	_check("fallback: no model -> one 1 m cube BoxMesh, no ModelRoot, collider 1 m",
+		bnode.get_node_or_null("ModelRoot") == null and bmeshes.size() == 1
+		and (bmeshes[0] as MeshInstance3D).mesh is BoxMesh
+		and _size_close(((bmeshes[0] as MeshInstance3D).mesh as BoxMesh).size, Vector3.ONE, 0.001)
+		and _size_close(bcol.size, Vector3.ONE, 0.001))
+	bnode.queue_free()
 
 	_finish()
 

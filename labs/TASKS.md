@@ -14378,3 +14378,74 @@ Task key: T103-SYN-DEXY5
 **5. Verification and gates.** Runner batch of 141 tests (115-name T099 batch + 26 tests for actor components, escort post, guard/globe, NPC bodies, village/pans/ferry/capitol looks, housing gaps): 138 passed, 3 failed -- the known stale `/tmp/syn_test_*.log` permission artifacts (`test_housing_mount_pass12`, `test_housing_plot`, `test_model_lod`); direct runs pass: 20/0, 50/50, 401/0. `test_perf_receipt` 15/0, `probe_t100_look_frames` 58/0 under Xvfb + Vulkan lavapipe, wake probe 16/0. Pre-merge gates: `--lint-sets` OK (839 runnable tests, 39 pinned), `check_docs_links` OK (309 files). Merged `origin/cairn` before pushing (PR #396 gameplay `T100-SYN-T2B8J` + PR #394 art lane `T101-SYN-MMETX` / `T102-SYN-PG07M`): only `labs/TASKS.md` conflicted (both appended sections kept); the task-id check allows one key per `T<number>-<lane>` base, so the batch was renumbered T100-SYN-MG846 -> T103-SYN-DEXY5 (probe `probe_t103_look_frames.gd`, PNG/report/changelog prefixes, comments). Merged-tree gates: `task_ids check` ok (87 rows, max T103), `check_docs_links` ok (317 files), `--lint-sets` ok (845 runnable tests, 41 pinned). Merged-tree runner batch of 26 tests: 26 passed, 0 failed; merged-tree boot probe: mesh tris 376,950 (loaded mode, same as the pre-merge loaded mode), active `_process` tickers 16, physics 42; `probe_t103_look_frames` re-rendered on the merged tree 58/0. CI on the pushed commit: pending at commit time; the result is recorded in a follow-up docs commit.
 
 Report: [`labs/reports/T103-SYN-DEXY5_PERF_PLACEHOLDERS_CYLINDERS_TICKERS_LOOKS.md`](./reports/T103-SYN-DEXY5_PERF_PLACEHOLDERS_CYLINDERS_TICKERS_LOOKS.md).
+
+## 2026-12-28e -- T104-SYN-W4EK6 -- art lane wave 5: interior furnishing models, equipment icon wave 1 (36 icons), title row icons, interior look frames
+
+Task key: T104-SYN-W4EK6
+
+**1. Survey (after T102).** Measured from the records and the T100/T101/T102
+limit lists: the 7 decorative Hearth Kit items placed inside a house interior
+drew a plain `BoxMesh` of `furnishing_size` + colour although each names a
+sculta GLB in `model_path` (`HousingService._build_furnishing_node`; T101 had
+only mounted the 4 functional stations), and T100 recorded no frame of the
+door, interior or furnishing boxes. `TitleData.icon_path` (28 icons, T102)
+had no UI widget in `title_ui.gd`. 35 of 108 weapon records (23 staves, 10
+wands, 2 relics) shared `staff_walnut.png` (weapons used 11 distinct icons);
+`item_brass_fitting` was the last `sealed_crate.png` placeholder. Issues
+#193 / #194 were re-checked and are stale: 32 enemy GLBs cover 32 enemy
+records and 6 player bodies cover 3 species.
+
+**2. Interior furnishing mount (two parallel subagents: mount, title icons).**
+`_build_furnishing_node` keeps the `BoxShape3D` collider (item
+`furnishing_size`, centred on the node origin), mounts `item.model_path` via
+`_mount_model_from_path` (folded per material into `ModelRoot`) lowered to
+local `y = -size.y * 0.5` so the base stands on the room floor, and drops the
+BoxMesh when a model resolves; the old box + colour fallback stays otherwise.
+Folded: bookshelf 28 parts -> 9 meshes, coat_rack 10 -> 7, fireplace_stone 12
+-> 7, lantern_post 7 -> 5, plank_bed 12 -> 6, potted_megaseed 13 -> 8,
+wooden_chair 13 -> 3 (95 parts -> 45 draws). `probe_housing_models.gd` 65 ->
+116 checks (new section E: folded ModelRoot, no stray box, collider size,
+base on floor, pinned bounds, footprint, group/metas, no-model fallback with
+`item_brass_fitting` -> 1 m cube). Pinned authored facts: lantern post arm
+reaches 0.08 m past +X; megaseed leaves stand 0.13 m above its 1 m box.
+
+**3. Equipment icon wave 1 (36 icons).** `scripts/icon_art.py` SPECS 526 ->
+562: 35 `items/wep_<record_id>` for the 35 staff/wand/relic records on
+`staff_walnut.png` + `items/item_brass_fitting`. Three 4 x 3 white-ground
+sheets painted from the style sheet (`artifacts/art_work/icons/raw_sheets/t104_*.jpg`),
+imported with `--import-sheet --cols 4`, cut (`--cut --only`, 64 px RGBA),
+reviewed (`labs/reports/T104-SYN-W4EK6-icons-staffs_{a,b}.png`). `--check`:
+562 listed, 0 still flat, 0 bad. Archive 525 -> 561 webp, manifest +36 rows.
+Wired 35 `data/weapons/wep_*.tres` `icon_path` and `item_brass_fitting.tres`:
+weapons 11 -> 45 distinct icons; 0 records use `staff_walnut.png`; only
+`item_sealed_crate.tres` keeps the crate icon.
+
+**4. Title row icons.** `title_ui.gd`: 32 px `TitleIcon` (first child of
+`TitleRow_<id>`, `IconResolver.try_icon(title.icon_path)`, hidden when null);
+`PrefixIcon` / `SuffixIcon` beside `PrefixLabel` / `SuffixLabel` inside
+`PrefixValueRow` / `SuffixValueRow`, shown for the worn title, hidden and
+cleared when empty. `test_titles_panel.gd` 54 -> 58 checks.
+
+**5. Frames.** New `game/tests/probe_housing_interior_frames.gd` (pinned
+`[untriaged]` in `scripts/testsets.conf`): 12 passed, 0 failed; 1280 x 720
+A/B frames under Vulkan llvmpipe + Xvfb: hall interior with the 7 mounted
+decorations `interior_front` ink 3.48 % and `interior_back` 13.88 %, cottage
+front `HouseDoor` `door_front` 2.27 %. Frames viewed:
+`labs/reports/T104-SYN-W4EK6-interior-{front,back}.png`,
+`...-door-front.png`: bookshelf with books, stone fireplace with flames,
+plank bed with pillow and blanket, chair, coat rack with green coat, lantern
+post with lit lantern, potted megaseed, exit door, dark timber front door on
+the cottage; all grounded, none clipping a wall. The staged room is lifted
+5 cm off the stage ground plane (first pass showed z-fight stripes) and lit
+by three shadowless stage OmniLights. Limits: icon waves remain (weapons 73
+records / 10 icons, armors 79 / 11, accessories 51 / 20); the two overhanging
+props; interior shell is still flat-coloured boxes; Equip dialog rows stay
+text-only; NPC/sign icons still have no UI caller. Checks:
+`probe_housing_models` 116/0, `probe_housing_interior_frames` 12/0,
+`test_housing_door_furnishings` 41/0, `test_housing_plot` 63/63,
+`probe_placeable_stations` 25, `test_titles_panel` 58/0, `test_ui_theme`
+227/0, `test_icon_paths` 21/0, `test_data_naming_lint` 79/0,
+`test_item_catalog` 13/0, `test_model_lod` 401/0, `test_parse_check` 1421
+compiled / 0 broken, `--import` rc 0, `icon_art.py --check` OK, `--lint-sets`
+OK, `task_ids.py check` OK, `check_docs_links.py` OK. Report:
+[`labs/reports/T104-SYN-W4EK6_ART_LANE_INTERIOR_FURNISHINGS_AND_EQUIPMENT_ICONS.md`](./reports/T104-SYN-W4EK6_ART_LANE_INTERIOR_FURNISHINGS_AND_EQUIPMENT_ICONS.md).
