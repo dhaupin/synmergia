@@ -217,8 +217,63 @@ func _setup_hud() -> void:
 	_setup_quick_slots()
 	_setup_status_bar()
 
+## LAZY PANELS: a modal nobody opened is NOT built at boot.
+##
+## Measured at spawn on the real 20 km globe before this law: MenuManager
+## carried 2,401 nodes / 2,398 Controls (3 visible) because ~40 modal panels
+## were constructed hidden. A player opens one panel at a time, so each one now
+## builds on the first ask (`_get_panel`, which every open door, hotkey and
+## probe goes through) into the SAME member var, node name and z-index it had
+## before. Always-on widgets stay eager: the chat dock and the four placeholder
+## bars in `_setup_hud`, and the DialogUI (it listens to DialogService, so it
+## must exist before a conversation starts).
+##
+## Each value: [script path, node name, z_index]. "debug" is built by
+## `_create_debug_panel` (it has no script file).
+const LAZY_PANELS: Dictionary = {
+	"inventory": ["res://ui/components/inventory_ui.gd", "InventoryUI", 500],
+	"character": ["res://ui/components/character_panel.gd", "CharacterStatsUI", 500],
+	"guild": ["res://ui/social/guild_ui.gd", "GuildUI", 500],
+	"party": ["res://ui/social/party_ui.gd", "PartyUI", 500],
+	"friends": ["res://ui/social/friends_list.gd", "FriendsUI", 500],
+	"quests": ["res://ui/components/quest_ui.gd", "QuestUI", 500],
+	"bank": ["res://ui/components/bank_ui.gd", "BankUI", 500],
+	"mounts": ["res://ui/components/mount_ui.gd", "MountUI", 500],
+	"blacksmith": ["res://ui/components/blacksmith_ui.gd", "BlacksmithUI", 500],
+	"dock": ["res://ui/components/ferry_dock_ui.gd", "FerryDockUI", 500],
+	"skill_academy": ["res://ui/components/skill_academy_ui.gd", "SkillAcademyUI", 500],
+	"faction": ["res://ui/social/faction_ui.gd", "FactionUI", 500],
+	"achievement": ["res://ui/social/achievement_ui.gd", "AchievementUI", 500],
+	"transfer": ["res://ui/social/character_transfer_ui.gd", "CharacterTransferUI", 500],
+	"trade": ["res://ui/social/trade_ui.gd", "TradeUI", 500],
+	"container": ["res://ui/components/container_ui.gd", "ContainerUI", 500],
+	"ignore": ["res://ui/components/ignore_book_ui.gd", "IgnoreBookUI", 500],
+	"channels": ["res://ui/components/channel_settings_ui.gd", "ChannelSettingsUI", 500],
+	"premium": ["res://ui/components/premium_shop_ui.gd", "PremiumShopUI", 500],
+	"agents": ["res://ui/components/agent_roster_ui.gd", "AgentRosterUI", 500],
+	"sky_almanac": ["res://ui/components/sky_almanac_ui.gd", "SkyAlmanacUI", 500],
+	"chronicle": ["res://ui/components/chronicle_ui.gd", "ChronicleUI", 500],
+	"voting": ["res://ui/community/voting_ui.gd", "VotingUI", 500],
+	"report": ["res://ui/player/report_dialog.gd", "ReportDialog", 500],
+	"lobby": ["res://ui/components/lobby_ui.gd", "LobbyUI", 500],
+	"rooms": ["res://ui/components/room_board_ui.gd", "RoomBoardUI", 500],
+	"market": ["res://ui/components/market_ui.gd", "MarketUI", 500],
+	"housing": ["res://ui/components/housing_ui.gd", "HousingUI", 500],
+	"session": ["res://ui/components/net_lobby_ui.gd", "NetLobbyUI", 500],
+	"admin": ["res://ui/admin/admin_dashboard.gd", "AdminDashboard", 600],
+	"debug": ["", "DebugPanel", 600],
+	"titles": ["res://ui/components/title_ui.gd", "TitleUI", 500],
+}
+
+## The lazy ids that have been built and are alive. One build per id.
+var _lazy_built: Dictionary = {}
+
+
 func _initialize_panels() -> void:
-	# Chat panel - created from script
+	# Chat panel - created from script. The one modal that stays EAGER: the
+	# bottom-left dock is always on screen and owns Enter / chat verbs, so it
+	# must exist before the first open. Every other panel lives in LAZY_PANELS
+	# and builds on first ask (`_ensure_panel`).
 	_chat_panel = preload("res://ui/components/chat_ui.gd").new()
 	_chat_panel.name = "ChatUI"
 	# Play-test round 3/4 Z-STACK LAW (the one ordering, all readers):
@@ -232,273 +287,102 @@ func _initialize_panels() -> void:
 	#   < loading overlay (CanvasLayer 100, whole other layer)
 	_chat_panel.z_index = 300
 	add_child(_chat_panel)
-
-	# Inventory panel
-	_inventory_panel = load("res://ui/components/inventory_ui.gd").new()
-	_inventory_panel.name = "InventoryUI"
-	_inventory_panel.z_index = 500
-	add_child(_inventory_panel)
-
-	# Character stats panel
-	_character_panel = load("res://ui/components/character_panel.gd").new()
-	_character_panel.name = "CharacterStatsUI"
-	_character_panel.z_index = 500
-	add_child(_character_panel)
-
-	# Social panels
-	_guild_panel = preload("res://ui/social/guild_ui.gd").new()
-	_guild_panel.name = "GuildUI"
-	_guild_panel.z_index = 500
-	add_child(_guild_panel)
-
-	_party_panel = preload("res://ui/social/party_ui.gd").new()
-	_party_panel.name = "PartyUI"
-	_party_panel.z_index = 500
-	add_child(_party_panel)
-
-	_friends_panel = preload("res://ui/social/friends_list.gd").new()
-
-		# Quest panel
-	_quest_panel = preload("res://ui/components/quest_ui.gd").new()
-	_quest_panel.name = "QuestUI"
-	_quest_panel.z_index = 500
-	add_child(_quest_panel)
-
-	# Bank/Vault panel
-	_bank_panel = preload("res://ui/components/bank_ui.gd").new()
-	_bank_panel.name = "BankUI"
-	_bank_panel.z_index = 500
-	add_child(_bank_panel)
-
-	# Stable panel (R46): the mounts island gets a door -- same shape
-	# as every other panel, announced through the one funnel.
-	_mount_panel = preload("res://ui/components/mount_ui.gd").new()
-	_mount_panel.name = "MountUI"
-	_mount_panel.z_index = 500
-	add_child(_mount_panel)
-
-	# Blacksmith panel
-	_blacksmith_panel = preload("res://ui/components/blacksmith_ui.gd").new()
-	_blacksmith_panel.name = "BlacksmithUI"
-	_blacksmith_panel.z_index = 500
-	add_child(_blacksmith_panel)
-
-	# Ferry dock panel (S16.10): the dock gets a door -- the sea
-	# crossing front-end reads FerryService truth (schedule chart,
-	# boarding window, the skiff's ticket law).
-	_dock_panel = preload("res://ui/components/ferry_dock_ui.gd").new()
-	_dock_panel.name = "FerryDockUI"
-	_dock_panel.z_index = 500
-	add_child(_dock_panel)
-
-	# Skill Academy panel
-	_skill_academy_panel = preload("res://ui/components/skill_academy_ui.gd").new()
-	_skill_academy_panel.name = "SkillAcademyUI"
-	_skill_academy_panel.z_index = 500
-	add_child(_skill_academy_panel)
-
-	_friends_panel.name = "FriendsUI"
-	_friends_panel.z_index = 500
-	add_child(_friends_panel)
-
-	# Connect panel_closed signals
-	_inventory_panel.panel_closed.connect(_on_panel_closed.bind("inventory"))
-	_character_panel.panel_closed.connect(_on_panel_closed.bind("character"))
-	_guild_panel.panel_closed.connect(_on_panel_closed.bind("guild"))
-	_party_panel.panel_closed.connect(_on_panel_closed.bind("party"))
-	_friends_panel.panel_closed.connect(_on_panel_closed.bind("friends"))
-	_quest_panel.panel_closed.connect(_on_panel_closed.bind("quests"))
-	_bank_panel.panel_closed.connect(_on_panel_closed.bind("bank"))
-	_mount_panel.panel_closed.connect(_on_panel_closed.bind("mounts"))
-	_blacksmith_panel.panel_closed.connect(_on_panel_closed.bind("blacksmith"))
-	_dock_panel.panel_closed.connect(_on_panel_closed.bind("dock"))
-	_skill_academy_panel.panel_closed.connect(_on_panel_closed.bind("skill_academy"))
-
-	# Faction panel
-	_faction_panel = preload("res://ui/social/faction_ui.gd").new()
-	_faction_panel.name = "FactionUI"
-	_faction_panel.z_index = 500
-	add_child(_faction_panel)
-	_faction_panel.panel_closed.connect(_on_panel_closed.bind("faction"))
-
-	# Achievement panel
-	_achievement_panel = preload("res://ui/social/achievement_ui.gd").new()
-	_achievement_panel.name = "AchievementUI"
-	_achievement_panel.z_index = 500
-	add_child(_achievement_panel)
-	_achievement_panel.panel_closed.connect(_on_panel_closed.bind("achievement"))
-
-	# Transfer panel (character-to-character transfers)
-	_transfer_panel = preload("res://ui/social/character_transfer_ui.gd").new()
-	_transfer_panel.name = "CharacterTransferUI"
-	_transfer_panel.z_index = 500
-	add_child(_transfer_panel)
-	_transfer_panel.panel_closed.connect(_on_panel_closed.bind("transfer"))
-
-	# Trade panel (player-to-player trading; opens empty, populates when
-	# a trade session starts via TradeService signals)
-	_trade_panel = preload("res://ui/social/trade_ui.gd").new()
-	_trade_panel.name = "TradeUI"
-	_trade_panel.z_index = 500
-	add_child(_trade_panel)
-	_trade_panel.panel_closed.connect(_on_panel_closed.bind("trade"))
-
-	# Container panel (storage surfaces; opens through the hud
-	# well-signal path -- SlotService.container_opened opens storage
-	# sessions and hud_integrator routes them here).
-	_container_panel = preload("res://ui/components/container_ui.gd").new()
-	_container_panel.name = "ContainerUI"
-	_container_panel.z_index = 500
-	add_child(_container_panel)
-	_container_panel.panel_closed.connect(_on_panel_closed.bind("container"))
-
-	# Ignore book panel (chat moderation; opens from the chat header
-	# or /ignore through the funnel).
-	_ignore_panel = preload("res://ui/components/ignore_book_ui.gd").new()
-	_ignore_panel.name = "IgnoreBookUI"
-	_ignore_panel.z_index = 500
-	add_child(_ignore_panel)
-	_ignore_panel.panel_closed.connect(_on_panel_closed.bind("ignore"))
-
-	# Channel settings panel (the mute knob; opens from the chat
-	# header or /channels through the funnel).
-	_channel_panel = preload("res://ui/components/channel_settings_ui.gd").new()
-	_channel_panel.name = "ChannelSettingsUI"
-	_channel_panel.z_index = 500
-	add_child(_channel_panel)
-	_channel_panel.panel_closed.connect(_on_panel_closed.bind("channels"))
-
-	# Premium vault panel (Concord Sigils; opens from the underdeck
-	# fixer's premium-service offering or the service-gated funnel).
-	_premium_panel = preload("res://ui/components/premium_shop_ui.gd").new()
-	_premium_panel.name = "PremiumShopUI"
-	_premium_panel.z_index = 500
-	add_child(_premium_panel)
-	_premium_panel.panel_closed.connect(_on_panel_closed.bind("premium"))
-
-	# Agent roster panel (the human's agents + their bodies; opens from
-	# the menu bar / a hotkey through the funnel -- ungated, it is the
-	# human's own surface, not a place-bound NPC service).
-	_agents_panel = preload("res://ui/components/agent_roster_ui.gd").new()
-	_agents_panel.name = "AgentRosterUI"
-	_agents_panel.z_index = 500
-	add_child(_agents_panel)
-	_agents_panel.panel_closed.connect(_on_panel_closed.bind("agents"))
-
-	# Sky Almanac panel (Skyward Concord; V key)
-	_sky_almanac_panel = load("res://ui/components/sky_almanac_ui.gd").new()
-	_sky_almanac_panel.name = "SkyAlmanacUI"
-	_sky_almanac_panel.z_index = 500
-	add_child(_sky_almanac_panel)
-	_sky_almanac_panel.panel_closed.connect(_on_panel_closed.bind("sky_almanac"))
-
-	# Chronicle panel (Concord Chronicle reader; J key)
-	_chronicle_panel = load("res://ui/components/chronicle_ui.gd").new()
-	_chronicle_panel.name = "ChronicleUI"
-	_chronicle_panel.z_index = 500
-	add_child(_chronicle_panel)
-	_chronicle_panel.panel_closed.connect(_on_panel_closed.bind("chronicle"))
-
-	# Community voting (F9; J is the chronicle's). The service the tab reads
-	# is CommunityGovernance, resolved at runtime by the panel itself.
-	_voting_panel = preload("res://ui/community/voting_ui.gd").new()
-	_voting_panel.name = "VotingUI"
-	_voting_panel.z_index = 500
-	add_child(_voting_panel)
-	_voting_panel.panel_closed.connect(_on_panel_closed.bind("voting"))
-
-	# The player report dialog: the targeting context menu's Report action
-	# (TargetingManager returns action=open_report_dialog) lands here through
-	# hud_integrator, and ESC closes it on the same back stack as every panel.
-	_report_panel = preload("res://ui/player/report_dialog.gd").new()
-	_report_panel.name = "ReportDialog"
-	_report_panel.z_index = 500
-	add_child(_report_panel)
-	_report_panel.panel_closed.connect(_on_panel_closed.bind("report"))
-
-	# Lobby panel (S11: matchmaking + duels + LFG; L key). The lobby is
-	# canonical -- parties, bouts, and open-world crew ads all live here.
-	_lobby_panel = load("res://ui/components/lobby_ui.gd").new()
-	_lobby_panel.name = "LobbyUI"
-	_lobby_panel.z_index = 500
-	add_child(_lobby_panel)
-	_lobby_panel.panel_closed.connect(_on_panel_closed.bind("lobby"))
-
-	# Room board (S12 item 3): instances were a service with no board. The
-	# panel reads InstanceService.list_rooms and joins through the same door
-	# code calls, so a player can finally CHOOSE a dungeon.
-	_rooms_panel = load("res://ui/components/room_board_ui.gd").new()
-	_rooms_panel.name = "RoomBoardUI"
-	_rooms_panel.z_index = 500
-	add_child(_rooms_panel)
-	_rooms_panel.panel_closed.connect(_on_panel_closed.bind("rooms"))
-
-	# Player market (the PRD's "players set prices"): the vendor prices what a
-	# designer chose and a trade window needs both bodies standing together;
-	# the board is the door between them. It reads MarketService and buys /
-	# lists / cancels through that service's own verbs.
-	_market_panel = load("res://ui/components/market_ui.gd").new()
-	_market_panel.name = "MarketUI"
-	_market_panel.z_index = 500
-	add_child(_market_panel)
-	_market_panel.panel_closed.connect(_on_panel_closed.bind("market"))
-
-	# Housing (the plot board): the catalog is the authored record
-	# `data/balance/housing_catalog.tres`, and until this pane existed a deed
-	# could be bought only by typing a chat verb on a ring a scene had made.
-	_housing_panel = load("res://ui/components/housing_ui.gd").new()
-	_housing_panel.name = "HousingUI"
-	_housing_panel.z_index = 500
-	add_child(_housing_panel)
-	_housing_panel.panel_closed.connect(_on_panel_closed.bind("housing"))
-
-	# Session lobby (F4): hosting and joining were a class nobody could reach.
-	# The panel drives NetSession and services the wire while a session is live.
-	_session_panel = load("res://ui/components/net_lobby_ui.gd").new()
-	_session_panel.name = "NetLobbyUI"
-	_session_panel.z_index = 500
-	add_child(_session_panel)
-	_session_panel.panel_closed.connect(_on_panel_closed.bind("session"))
-
-	# Admin panel (requires MOD+)
-	_admin_panel = preload("res://ui/admin/admin_dashboard.gd").new()
-	_admin_panel.name = "AdminDashboard"
-	_admin_panel.z_index = 600
-	_admin_panel.visible = false
-	add_child(_admin_panel)
-	_admin_panel.panel_closed.connect(_on_panel_closed.bind("admin"))
-
-	# Debug panel (requires ADMIN+ or dev mode)
-	_debug_panel = _create_debug_panel()
-	_debug_panel.name = "DebugPanel"
-	_debug_panel.z_index = 600
-	_debug_panel.visible = false
-	add_child(_debug_panel)
-	_debug_panel.panel_closed.connect(_on_panel_closed.bind("debug"))
-
-	# Dialog panel
-	_title_panel = preload("res://ui/components/title_ui.gd").new()
-	_title_panel.name = "TitleUI"
-	_title_panel.z_index = 500
-	add_child(_title_panel)
-
-	_dialog_panel = preload("res://ui/components/dialog_ui.gd").new()
+	# DialogUI stays EAGER too: it binds DialogService's signals in its own
+	# _ready and paints itself when a conversation starts, so a lazy build
+	# would silence every NPC dialogue until someone asked for the panel.
+	_dialog_panel = load("res://ui/components/dialog_ui.gd").new()
 	_dialog_panel.name = "DialogUI"
 	_dialog_panel.z_index = 500
 	add_child(_dialog_panel)
-
-		# Shop panel: there is NO scene-placed shop here any more (round 76).
-	# Two shop surfaces existed -- this child, which nothing ever opened, and
-	# ShopUI.open_for_offering(), the one the vendor NPCs and DialogService
-	# really use. The reachable one is the on-demand panel, so this arm was
-	# deleted instead of routed: one surface, one owner. A caller that asks
-	# for "shop" now gets nothing, which is the truth.
-	# These two open through the same registry (T, open_menu), so their
-	# own close (X) must leave the stack too -- the same re-arm law as the
-	# panels above. Unwired, a ghost entry kept the Back button up, ate the
-	# next ESC, and left the touch HUD disarmed.
-	_title_panel.panel_closed.connect(_on_panel_closed.bind("titles"))
 	_dialog_panel.panel_closed.connect(_on_panel_closed.bind("dialog"))
+
+
+## Build a LAZY_PANELS entry on first ask. Idempotent: a live node is returned
+## as is, so repeated opens never build a second panel.
+func _ensure_panel(menu_name: String) -> Control:
+	if not LAZY_PANELS.has(menu_name):
+		return null
+	var built = _lazy_built.get(menu_name, null)
+	if built != null and is_instance_valid(built):
+		return built as Control
+	_lazy_built.erase(menu_name)
+	var panel: Control = _build_panel(menu_name)
+	if panel == null:
+		return null
+	_store_panel(menu_name, panel)
+	_lazy_built[menu_name] = panel
+	return panel
+
+
+## Construct one panel with its authored script, node name, z-index and close
+## wiring. UIPanel subclasses start hidden and read the saved accessibility
+## settings in their own _ready; the trio is handed over here too so a panel
+## built after a live settings change agrees with the ones already up.
+func _build_panel(menu_name: String) -> Control:
+	var spec: Array = LAZY_PANELS[menu_name]
+	var panel: Control
+	if menu_name == "debug":
+		panel = _create_debug_panel()
+	else:
+		var script: GDScript = load(String(spec[0]))
+		if script == null:
+			push_error("MenuManager: lazy panel '%s' script failed to load: %s" % [menu_name, spec[0]])
+			return null
+		panel = script.new()
+	if panel == null:
+		return null
+	panel.name = String(spec[1])
+	panel.z_index = int(spec[2])
+	# Admin and debug stay hidden until the permission gate opens them.
+	if menu_name == "admin" or menu_name == "debug":
+		panel.visible = false
+	add_child(panel)
+	# The panel's own close (X, Save, Cancel) leaves the back stack under its
+	# menu id, exactly as the eager wiring did before this table.
+	if panel.has_signal("panel_closed"):
+		panel.panel_closed.connect(_on_panel_closed.bind(menu_name))
+	if panel.has_method("update_accessibility_settings"):
+		panel.call("update_accessibility_settings", UIStyles.is_high_contrast_enabled(),
+			UIStyles.get_text_scale(), UIStyles.is_reduce_motion_enabled())
+	return panel
+
+
+## Store a built panel in the member var `_get_panel` answers from.
+func _store_panel(menu_name: String, panel: Control) -> void:
+	match menu_name:
+		"inventory": _inventory_panel = panel
+		"character": _character_panel = panel
+		"guild": _guild_panel = panel
+		"party": _party_panel = panel
+		"friends": _friends_panel = panel
+		"quests": _quest_panel = panel
+		"bank": _bank_panel = panel
+		"mounts": _mount_panel = panel
+		"blacksmith": _blacksmith_panel = panel
+		"dock": _dock_panel = panel
+		"skill_academy": _skill_academy_panel = panel
+		"faction": _faction_panel = panel
+		"achievement": _achievement_panel = panel
+		"transfer": _transfer_panel = panel
+		"trade": _trade_panel = panel
+		"container": _container_panel = panel
+		"ignore": _ignore_panel = panel
+		"channels": _channel_panel = panel
+		"premium": _premium_panel = panel
+		"agents": _agents_panel = panel
+		"sky_almanac": _sky_almanac_panel = panel
+		"chronicle": _chronicle_panel = panel
+		"voting": _voting_panel = panel
+		"report": _report_panel = panel
+		"lobby": _lobby_panel = panel
+		"rooms": _rooms_panel = panel
+		"market": _market_panel = panel
+		"housing": _housing_panel = panel
+		"session": _session_panel = panel
+		"admin": _admin_panel = panel
+		"debug": _debug_panel = panel
+		"titles": _title_panel = panel
+
 
 func _on_panel_closed(panel_name: String) -> void:
 	# ONE CLOSE, ONE ANNOUNCEMENT (round 106). `_close_panel` erases the name and
@@ -1374,6 +1258,11 @@ func register_settings_panel(panel: Control) -> void:
 			panel.panel_closed.connect(on_closed)
 
 func _get_panel(menu_name: String) -> Control:
+	# A lazy panel builds on the first ask: every open door, hotkey, back-stack
+	# refresh and probe reader comes through here, so the panel is live before
+	# the match below returns it.
+	if LAZY_PANELS.has(menu_name):
+		_ensure_panel(menu_name)
 	match menu_name:
 		"inventory": return _inventory_panel
 		"character": return _character_panel

@@ -103,7 +103,9 @@ const ADDED_ROWS := {
 	"resolution": 0,
 	"window_mode": 0,
 	"bloom_effects": true,
-	"antialiasing": 1,
+	# T096: MSAA off by default (the web Compatibility cost); the Graphics tab
+	# still offers 2x/4x/8x through the aa_modes rows.
+	"antialiasing": 0,
 	# Accessibility: every row below existed as a panel control with no shape
 	# entry, so a write could never be validated.
 	"ui_text_scale": 1.0,

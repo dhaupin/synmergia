@@ -10,14 +10,19 @@ const ModelData = preload("res://core/schemas/model_data.gd")
 const BodyFinish = preload("res://core/world/body_finish.gd")
 const SkinMerge = preload("res://core/world/skin_merge.gd")
 const NPCOffering = preload("res://core/schemas/npc_offering.gd")
-# MenuManager is not an autoload (class_name only). on_interact()
-# calls MenuManager.open_menu(...) bare, which requires the
-# class_name registered at parse time. Preload it here. This does
-# NOT form a cycle: npc_entity -> menu_manager -> dialog_ui ->
-# dialog_service, and dialog_service no longer preloads
-# menu_manager (it loads it lazily at the call site).
-const MenuManager = preload("res://ui/components/menu_manager.gd")
-const ShopUI = preload("res://ui/components/shop_ui.gd")
+# MenuManager and ShopUI are UI scripts (T097): preloading them here dragged
+# the whole HUD/menu tree (menu_manager -> hud_layer -> chat_ui, shop_ui,
+# ui_panel, ...) into the autoload compile at boot through SpawnService ->
+# npc_entity. They load on the first interaction that opens a panel; every
+# NPC that never opens one never pays for them.
+const MENU_MANAGER_PATH := "res://ui/components/menu_manager.gd"
+const SHOP_UI_PATH := "res://ui/components/shop_ui.gd"
+
+static func _menu_manager() -> Script:
+	return load(MENU_MANAGER_PATH) as Script
+
+static func _shop_ui() -> Script:
+	return load(SHOP_UI_PATH) as Script
 ## The door table for the service legs (see npc_menu_doors.gd). It is a file
 ## of its own with no autoload names, so a --script gate can read it without
 ## compiling this script (which names DataService).
@@ -29,6 +34,12 @@ var npc_data: NPCData = null
 ## Hitbox Profile System: cached profile (null until _ready resolves).
 var _hitbox_profile_cache: HitboxProfile = null
 var _model_anim: AnimationPlayer = null
+## LOD chain (T097): level -> mounted root, the record it answers to, and each
+## skinned variant's own player. Empty when the record authors no chain.
+var _model_lod_roots: Dictionary = {}
+var _model_lod_level: int = 0
+var _lod_anims: Dictionary = {}
+var _model_lod_data: ModelData = null
 ## THE STAND LAW has run for this body (see stand_on_radial).
 var _stood_once: bool = false
 
@@ -54,6 +65,7 @@ func _ready() -> void:
 ## and it is the same one-frame stand `Enemy._stand_at_rest` does (the spawn
 ## door sets `global_position` AFTER `add_child`, so `_ready` is too early).
 func _physics_process(_delta: float) -> void:
+	_apply_model_lod()
 	if _stood_once:
 		return
 	_stood_once = true
@@ -247,6 +259,8 @@ func _mount_model() -> void:
 	# PlayerBodyModel. Without it an NPC stands with its back to the player.
 	root.rotation.y = PI
 	_model_anim = _find_anim_player(inst)
+	_model_lod_data = model
+	_mount_lod_chain(model)
 	# THE SCENE MESH IS A FALLBACK, NOT THE BODY. Every villager scene ships a
 	# bare cylinder named BodyMesh (the elder, the merchant, the deep warden),
 	# and a mount that leaves it drawn puts a robe through the person -- the
@@ -261,8 +275,16 @@ func _on_model_ready(path: String) -> void:
 	if npc_data == null or DataService == null:
 		return
 	var model: ModelData = DataService.get_model(npc_data.model_id)
-	if model != null and model.asset_path == path:
+	if model == null:
+		return
+	if model.asset_path == path:
 		_mount_model()
+		return
+	# A streamed LOD variant landed after the base: build the level now and
+	# take the level this distance earns in the same frame.
+	if model.has_lod() and path in model.lod_asset_paths and get_node_or_null("ModelRoot") != null:
+		_mount_lod_chain(model)
+		_apply_model_lod()
 
 
 ## Hide every scene-authored MeshInstance3D once a body is in the tree. The
@@ -331,6 +353,109 @@ func _play_model_idle() -> void:
 			anchor = model_root.get_child(0)
 		_normalize_anim_roots(anchor)
 	ap.play("idle")
+	_sync_lod_anim()
+
+
+## Build the record's LOD chain now, hidden (T097): the same law Enemy uses.
+## Every level mounts the record's declared variant through the SAME mount
+## door as level 0 (BodyFinish, dress accent, SkinMerge), turned and scaled
+## like the base body. A record with no chain mounts nothing.
+func _mount_lod_chain(model: ModelData) -> void:
+	if model == null or not model.has_lod():
+		return
+	var svc := get_node_or_null("/root/ModelStreamService") as ModelStreamDispatcher
+	var accent: Color = dress_accent(str(npc_data.id), str(npc_data.model_id)) if npc_data != null else Color.WHITE
+	for level in range(1, model.lod_level_count()):
+		if _model_lod_roots.has(level):
+			continue
+		var lod_path: String = model.lod_asset_for(level)
+		var packed: PackedScene = null
+		if svc != null:
+			packed = svc.packed_for(lod_path)
+			if packed == null:
+				if ModelStreamLaw.is_streamed(lod_path):
+					if not svc.model_ready.is_connected(_on_model_ready):
+						svc.model_ready.connect(_on_model_ready)
+					svc.request(lod_path)
+					continue
+				if not ResourceLoader.exists(lod_path):
+					GameLog.warn("NPCEntity: LOD %d asset missing for %s: %s" % [level, model.id, lod_path])
+					continue
+		else:
+			if not ResourceLoader.exists(lod_path):
+				GameLog.warn("NPCEntity: LOD %d asset missing for %s: %s" % [level, model.id, lod_path])
+				continue
+			packed = load(lod_path) as PackedScene
+		if packed == null:
+			GameLog.warn("NPCEntity: LOD %d failed to load for %s: %s" % [level, model.id, lod_path])
+			continue
+		var root := Node3D.new()
+		root.name = "ModelRootLOD%d" % level
+		add_child(root)
+		var inst := packed.instantiate()
+		inst.name = "%s_lod%d" % [model.id, level]
+		_normalize_anim_roots(inst)
+		root.add_child(inst)
+		BodyFinish.finish(inst)
+		BodyFinish.dress(inst, accent)
+		SkinMerge.fold_if_enabled(inst)
+		root.scale = Vector3.ONE * model.scale
+		root.rotation.y = PI
+		root.visible = false
+		_model_lod_roots[level] = root
+		var ap := _find_anim_player(inst)
+		if ap != null:
+			_lod_anims[level] = ap
+	if not _model_lod_roots.is_empty():
+		GameLog.info("NPCEntity: mounted LOD chain for %s (%d levels)" % [model.id, model.lod_level_count()])
+
+
+## Show only the level this camera distance earns (ModelData.lod_for_distance).
+func _apply_model_lod() -> void:
+	if _model_lod_roots.is_empty() or _model_lod_data == null:
+		return
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if cam == null:
+		return
+	var want: int = _model_lod_data.lod_for_distance(global_position.distance_to(cam.global_position))
+	# A level whose asset did not land falls back to the nearest mounted one.
+	while want > 0 and not _model_lod_roots.has(want):
+		want -= 1
+	if want == _model_lod_level:
+		return
+	_model_lod_level = want
+	var base := get_node_or_null("ModelRoot")
+	if base != null:
+		base.visible = want == 0
+	for level in _model_lod_roots.keys():
+		_model_lod_roots[level].visible = int(level) == want
+		var ap: AnimationPlayer = _lod_anims.get(int(level))
+		if ap != null and is_instance_valid(ap) and int(level) != want and ap.is_playing():
+			ap.stop()
+	_sync_lod_anim()
+
+
+## The level the swap currently shows (0 = full detail). Observable so a probe
+## can assert the switch without reading private state.
+func current_model_lod_level() -> int:
+	return _model_lod_level
+
+
+## Play the base body's current clip on the shown variant from the same time,
+## so a far NPC still plays its idle (T097 actor LOD).
+func _sync_lod_anim() -> void:
+	if _model_lod_level <= 0 or _model_anim == null or not is_instance_valid(_model_anim):
+		return
+	var ap: AnimationPlayer = _lod_anims.get(_model_lod_level)
+	if ap == null or not is_instance_valid(ap):
+		return
+	var clip: String = _model_anim.current_animation
+	if clip.is_empty() or not ap.has_animation(clip):
+		return
+	if ap.current_animation != clip or not ap.is_playing():
+		ap.play(clip)
+		ap.seek(_model_anim.current_animation_position, true)
+
 
 
 ## THE ONE INCLUDE A PRESS OPENS: `includes[0]`, the entry the prompt names.
@@ -436,6 +561,16 @@ func on_interact(player: Node) -> void:
 	if npc_data == null:
 		push_warning("NPCEntity: No NPC data on entity %s" % entity_id)
 		return
+	# DELIVER hand-over door (round 108): a press on an NPC standing in for a
+	# pending DELIVER objective hands the parcel over first (ErrandService
+	# takes it out of the bag and emits delivery_made -> QuestService credits
+	# DELIVER). Only when something was actually handed over is the press
+	# spent; otherwise it falls through to the NPC's ordinary single door.
+	var es: Node = get_node_or_null("/root/ErrandService") if is_inside_tree() else null
+	if es != null and es.has_method("try_deliver") and "entity_id" in player:
+		var hand: Dictionary = es.try_deliver(str(player.entity_id), entity_id)
+		if bool(hand.get("ok", false)):
+			return
 	var inc := primary_include()
 	if inc.is_empty():
 		push_warning("NPCEntity: %s has no offering to open" % entity_id)
@@ -495,11 +630,13 @@ func _dispatch_inline_offering(inc: Dictionary, player: Node) -> void:
 			else:
 				push_warning("NPCEntity: vendor include missing ref_id on NPC %s" % entity_id)
 		"quest":
-			if MenuManager:
-				MenuManager.open_menu("quests")
+			var mm_quest: Script = _menu_manager()
+			if mm_quest != null:
+				mm_quest.open_menu("quests")
 		"bank":
-			if MenuManager:
-				MenuManager.open_menu("bank")
+			var mm_bank: Script = _menu_manager()
+			if mm_bank != null:
+				mm_bank.open_menu("bank")
 		"service":
 			_dispatch_service(_inline_inc_to_offering(inc), player)
 		_:
@@ -512,23 +649,27 @@ func _dispatch_offering(offering: Resource, player: Node) -> void:
 		"vendor":
 			var offering_res := offering as Resource
 			var npc_pos := global_position if is_instance_valid(self) else Vector3.ZERO
-			ShopUI.open_for_offering(
-				str(player.entity_id) if player else "",
-				offering_res,
-				npc_data,
-				npc_pos
-			)
+			var shop_ui: Script = _shop_ui()
+			if shop_ui != null:
+				shop_ui.open_for_offering(
+					str(player.entity_id) if player else "",
+					offering_res,
+					npc_data,
+					npc_pos
+				)
 
 		"service":
 			_dispatch_service(offering, player)
 
 		"bank":
-			if MenuManager:
-				MenuManager.open_menu("bank")
+			var mm_bank: Script = _menu_manager()
+			if mm_bank != null:
+				mm_bank.open_menu("bank")
 
 		"quest":
-			if MenuManager:
-				MenuManager.open_menu("quests")
+			var mm_quest: Script = _menu_manager()
+			if mm_quest != null:
+				mm_quest.open_menu("quests")
 
 		"dialogue":
 			if not offering.dialogue_id.is_empty() and DialogService:
@@ -548,8 +689,9 @@ func _open_service_door(service_id: String) -> bool:
 	var door := MenuDoors.door_for(service_id)
 	var panel_id := str(door.get("panel_id", ""))
 	if panel_id != "":
-		if MenuManager:
-			MenuManager.open_menu(panel_id, global_position)
+		var mm: Script = _menu_manager()
+		if mm != null:
+			mm.open_menu(panel_id, global_position)
 			return true
 		_speak_unserved(service_id)
 		return false
@@ -592,13 +734,15 @@ func _dispatch_service(offering: Resource, player: Node) -> void:
 		"PremiumShopService":
 			# The premium vault rides the MenuManager registry (the
 			# same law as the smithy: service gate + walk-away close).
-			if MenuManager:
+			var mm_premium: Script = _menu_manager()
+			if mm_premium != null:
 				var npc_pos := global_position if is_instance_valid(self) else Vector3.ZERO
-				MenuManager.open_menu("premium", npc_pos)
+				mm_premium.open_menu("premium", npc_pos)
 
 		"BankService":
-			if MenuManager:
-				MenuManager.open_menu("bank")
+			var mm_bank: Script = _menu_manager()
+			if mm_bank != null:
+				mm_bank.open_menu("bank")
 
 		"ReforgeService":
 			# The smithy OWNS the forge verb (`BlacksmithService.attempt_upgrade`)
@@ -636,9 +780,10 @@ func _dispatch_service(offering: Resource, player: Node) -> void:
 			# The dock gets its own door (S16.10): the dock panel reads
 			# FerryService truth live (schedule, boarding window, the
 			# skiff's ticket law). One gate chain, same as blacksmith.
-			if MenuManager:
-				MenuManager.open_menu("dock")
-			var dock_panel := MenuManager.get_panel_node("dock") if MenuManager else null
+			var mm_dock: Script = _menu_manager()
+			if mm_dock != null:
+				mm_dock.open_menu("dock")
+			var dock_panel = mm_dock.get_panel_node("dock") if mm_dock != null else null
 			if dock_panel != null and dock_panel.has_method("open_for_player"):
 				dock_panel.open_for_player(player_id)
 

@@ -13707,9 +13707,361 @@ bodies (392-1,152 tris, 12-100-tri parts) carry no chain yet.
 
 Report: [`labs/reports/T095-SYN-YJVGB_MODEL_LOD_CHAINS.md`](./reports/T095-SYN-YJVGB_MODEL_LOD_CHAINS.md).
 
-## 2026-12-27b -- T096-SYN-MMETX -- authored house tiers (Claim Tent / Timber Cottage / Machine-Hull Hall) + folded station props: sculta sources, ModelData + HouseData.model_path records, DressMerge.merge_imported, HousingService mount, render-probe frames, web preview boot
+## 2026-12-27b -- T096-SYN-85PKE -- top 20 next performance wins: 11 built, 1 partly, 8 ranked for next (menus lazy, HUD gating, MSAA off, shadow trim + tier distance, sky incremental, material share, lazy catalogs, web pack trim, anisotropy by tier)
 
-Task key: T096-SYN-MMETX
+Task key: T096-SYN-85PKE
+
+**1. Baseline (`2ccc6943`, headless globe boot, 3 frames).** nodes 5,411
+(Controls 3,555 / 4 visible; MenuManager 2,401; HudLayer 3,609), meshes 915,
+MultiMesh 169 batches / 39,216 instances / 2.08M tris, shadow casters 892,
+distinct materials 388, processing 53, msaa_3d 2, sky PROCESS_MODE_REALTIME,
+4 DirectionalLight3D + 12 OmniLight3D, 112 autoloads, web pack 34,197,152 B
+/ 4,601 entries. `DataService.load_all_data()` 591 ms; GDScript compile of
+the autoloads is the larger boot cost (~10.5 s stub test).
+
+**2. Top 20, built (11 + 1 part).** (1) MenuManager lazy panels: 32 panels
+build on first `get_panel_node`; eager ChatUI, DialogUI, 4 bars, BackButton,
+ExpandedMenu, SettingsPanel; MenuManager nodes 2,401 -> 553. (2) Hidden HUD
+widgets process-gated: SeaBar 0.15 s Timer poll, TargetFrame
+`set_process(visible)`, DamageNumbers idle gate, Compass/Minimap skip when
+hidden, HudLayer early return; hidden processing 6 -> 3. (3) MSAA off by
+default: `msaa_3d` 2 -> 0 and account default `antialiasing` 1 -> 0 (+ JSON
+mirror + record test). (4) Shadow-caster trim: glow/mote/halo sprites and
+star signs off; casters 892 -> 866. (5) `SkyLaw.shadow_distance` HIGH 180 /
+MEDIUM 120 / LOW 80. (6) Sky `PROCESS_MODE_INCREMENTAL`. (7)
+`MaterialShare.dedupe_under` shares identical static StandardMaterial3D:
+materials 388 -> 311 (-77), 90 draw uses repointed across 27 groups. (9)
+HUD idle ticks (as 2). (11) DataService lazy catalogs: `BOOT_CATEGORIES`
+only, 36 lazy via `_ensure()`, 591 -> 18 ms, 11 catalogs never scanned. (12)
+Web pack trim round 2: excludes `tools/*`, `data/relations.json`, 4
+`card_*.webp`, 2 interior webp; 34,197,152 -> 31,215,384 B (-8.72%), 4,601
+-> 4,510 entries. (17) Anisotropy by tier: desktop 4x, web HIGH 4x,
+MEDIUM/LOW 2x. Partly: (13) star signs cast no shadow; tiny-draw merge left.
+
+**3. Next (8).** (8) idle lights: 4 DirectionalLight3D + 12 OmniLight3D.
+(10) clipmap MultiMesh primitive audit: 83 batches / 38,870 instances /
+2.08M tris. (14) `WorldRoot/<auto>` 56 meshes / 58 mats. (15) PlazaSkirt 41
+/ BiomeLandmarkDress 19. (16) perf-ceiling guard in `test_perf_receipt`.
+(18) actor LOD chains beyond the 3 marker models. (19) render scale / max
+fps wiring. (20) `prop_layer` minting dedupe. Real boot lever: autoload
+compile (GameManager 1,068 ms, HousingService 715, RegisterTypes 679,
+ZoneManager 543, DataService 357 in the stub test).
+
+**4. Re-measured, headless boot A/B (same host, back to back, 3 frames).**
+base -> after: nodes 5,411 -> 3,564 (-34.1%); Controls 3,555 -> 1,709;
+MenuManager 2,401 -> 553 (-77.0%); HudLayer 3,609 -> 1,762 (-51.2%);
+materials 388 -> 311 (-19.8%); shadow casters 892 -> 866; meshes 915 -> 915;
+MultiMesh 169 / 39,216 -> 169 / 39,209; processing 53 -> 49; boot_ms
+14,450 -> 14,250 (host noise). Web packs (noon pin): 34,199,448 ->
+31,226,588 B (-8.69%); wasm 38,820,072 B both. `--import` exits 0.
+
+**5. Freebuff cloud preview.** Preview host on port 3003 (COOP/COEP +
+Range, `/game/` shell + pack, models/audio/terrain streamed from the repo),
+after pack then base pack in the same tab at 416x693 (auto tier LOW, noon
+pin), journey Start playing -> Continue offline -> Create New -> Choose
+Human -> Play Warrior -> Enter World through `window.SynmergiaAgent`
+(`in_world: true` both; frame 818-885). Settled, same resident content
+(6.687M prims both): after 656 draws / 4,181 nodes / 25,113 objects /
+70.45 MB video mem vs base 658 draws / 6,397 nodes / 32,640 objects /
+85.40 MB video mem. An earlier after sample before settle read 723 draws /
+7.64M prims / 89.97 MB (streamed chunks, not a regression). fps read 1 under
+the software renderer (no fps claim); screenshot timed out at 25 s under the
+software renderer, so no image was taken.
+
+**6. Verification.** Combined focused batch 28 tests, 28 passed, 0 failed
+(account record, graphics service/presets, quality tier, sky look/clock,
+world atmosphere probe, export texture quality, dress merge, menu back
+stack, UI doors, quest tracker, sea bar, target frame, damage numbers,
+display readers, compass, admin data census, perf receipt, data naming,
+UI theme/buttons, village look, capitol pans, pans atoll, harbor vessel,
+prop ground, skin merge). Workers' own batches green first (34 menu/HUD
+tests etc.). First CI run: g1 195 passed, 2 failed (`test_quest_reload`,
+`test_vendor_purchase`: probe records injected into `ds._quests` /
+`ds._items` before the lazy catalog's first scan were wiped by that
+scan); both tests now warm the catalog first via `ds._ensure([...])`
+and pass locally; g2-g4, web export, links, check, plan passed on that
+run. Gates: task_ids check, docs links, `--lint-sets`.
+
+**7. Not verified.** Preview ran LOW tier at 416x693, so MEDIUM shadow
+distance (120 m) was not exercised in the browser (covered by
+`probe_world_atmosphere` and tier tests). No GPU fps number. Boot wall time
+is host noise only. 8 ranked wins remain for the next round.
+
+Report: [`labs/reports/T096-SYN-85PKE_PERF_NEXT20.md`](./reports/T096-SYN-85PKE_PERF_NEXT20.md).
+
+## 2026-12-28 -- T097-SYN-VGPMP -- the 8 remaining T096 wins: autoload compile, clipmap primitives, idle lights, dress merges, actor LOD chains, render controls + tier lookup fix, star MultiMesh + prop minting dedupe, perf ceiling (preview at MEDIUM 1024x693)
+
+Task key: T097-SYN-VGPMP
+
+**1. Baseline (`ba53d5e6`, headless globe boot, 3 frames).** nodes 3,567,
+meshes 914, mesh tris 862,193, distinct materials 309, MultiMesh 168
+batches / 39,186 instances / 2,096,478 tris (wildflower bloom 70 tris,
+stem 36; `_shared_sphere` 4,224 tris), lights 16 (15 active at noon; 0/12
+Omni distance fade), SkySigns 13 nodes / 12 meshes, PlazaSkirt 41 meshes /
+118,512 tris, BiomeLandmarkDress 19 / 60,024, `WorldRoot/<auto>` 8 roots /
+56 meshes / 22,134 tris, autoload closure 350 files / 141,863 lines, stub
+compile median 10,411 ms.
+
+**2. The 8 wins, built.** (1) Autoload compile: 28 heavy scripts (UI panels,
+chat, shops, HUD layer, combat log, arena, guard, stores, touch HUD) moved
+to first-use preloads; closure 350 files / 141,863 lines -> 318 / 122,680
+(-13.5%); stub compile median 10,411 -> 8,705 ms (-16.4%, faster 6/7
+paired rounds); `test_autoload_audit` adds closure <= 129,000 lines + 9 UI
+screens absent (13 passed). (2) Clipmap primitives: `_wildflower_bloom_mesh`
+8-tri octahedron (was 70-tri stone sphere), `_wildflower_stem_mesh` 6-tri
+3-sided tube (was 36-tri capped cylinder), `_shared_sphere` 64x32 -> 8x4
+(4,224 -> 80 tris), `_shared_cyl` 64x4 -> 8x1; MultiMesh bill 2,096,478 ->
+344,000 tris (-83.6%); gates in `test_prop_flora_round12`, `test_prop_batch`.
+(3) Idle lights: `SkyLaw.fade_omni` on 12/12 Omni lights (begin = own range,
+length = range/2); MoonLight / BounceLight / VillageFill hidden at energy
+0; noon pin: 10 of 16 active, 0 zero-energy visible; gates in
+`test_night_visibility`, `test_village_look`, `test_globe_concord_loop`.
+(4) Dress merge: `WorldRoot/<auto>` is NOT static dress (4 live enemies +
+4 live guards -> actor LOD instead); new `DressMerge.fold_leaves(root,
+min_group)` folds auto leaves across wrappers by material + state; wired
+for PlazaSkirt (41 -> 19 meshes), BiomeLandmarkDress (19 -> 15),
+ShoreTideline (8 -> 6): 28 draws saved, tris unchanged by the fold; gates
+N1-N6 in `test_dress_merge`. (5) Actor LOD: `gen_model_lod.py` actor path
+(skinned / multi-part clustering, skin + clips kept), 50 new `_lod1.glb`
+(18 NPC + 32 enemy), tris 21,358 -> 12,962 (-39.3%), bytes 2,670,132 ->
+2,259,432 (-15.4%), 50 records gain `lod_asset_paths` + `lod_distances`
+(9-30 m, median 20), registry chains 3 -> 53, `enemy.gd` + `npc_entity.gd`
+consumers; `test_model_lod` 401/0, README updated. (6) Render controls:
+glow = switch AND tier != LOW, SSAO = switch AND tier == HIGH;
+`render_scale_for` caps web at the band row (MEDIUM 0.8, LOW 0.6),
+`max_fps_for` caps web LOW at 30; `applied_state()` gains
+`quality_tier`/`glow`/`ssao`; `test_graphics_service` + probe S7.
+(7) Tiny draws + minting dedupe: 12 star MeshInstance3D / 12 draws -> one
+`Stars` MultiMeshInstance3D (1 draw, per-star pulse phase dropped); 10
+detail builders use cached materials (440 placements -> 0 minted, 260
+leaves -> 27 unique). (8) `test_perf_receipt` section H: 6 ceilings (nodes
+<= 4,100, meshes <= 1,000, batches <= 230, instances <= 44,000, materials
+<= 350, batch tris <= 480,000); 14 passed.
+
+**3. Tier lookup bug fixed (found in preview).** `DataService.load_quality()`
+looked up `medium` in a catalog keyed `q_low` / `q_medium` / `q_high`, so
+every client fell back to HIGH. New `QualityTier.catalog_key(catalog, tier)`
+used by both picks; `test_quality_tier` A4b. Browser boot log before (T096
+pack): `running 'high' (1024x693)`; after: `running 'medium' (1024x693)`.
+All tier laws were dormant before this fix.
+
+**4. After (same probe).** nodes 3,683, meshes 900, mesh tris 678,229
+(-21.3%), materials 323, MultiMesh 172 batches / 39,220 instances /
+344,000 tris, lights 16 (10 active at noon, 12/12 Omni fade), SkySigns 2
+nodes / 0 meshes / 1 MultiMesh, PlazaSkirt 19 meshes / 7,416 tris,
+BiomeLandmarkDress 15 / 10,158, `<auto>` 8 / 56 / 24,856 (LOD variants).
+`test_perf_receipt` seat bill: nodes=3,695 meshes=901 multimeshes=180
+instances=39,286 materials=313 batch tris=348,356. Web pack 31,226,588 ->
+31,241,324 B (+14,736 B, the 50 `_lod1.glb`), `game.wasm` unchanged.
+
+**5. Freebuff preview at MEDIUM tier (1024x693).** Preview host serves the
+T097 pack on port 3003; a 1024x693 page driven through
+`window.SynmergiaAgent` (Start playing -> Continue offline -> Create New ->
+Choose Human -> Play Warrior -> Enter World, `in_world: true`, Hero). T096
+pack first, same viewport and journey: boot HIGH (bug), settled 893 draws /
+7,865,859 prims / 4,211 nodes / 81.07 MB video mem. T097 pack: boot
+`running 'medium' (1024x693)`, settled three identical samples over 55 s:
+723 draws / 2,466,197 prims / 4,409 nodes / 32,072 objects / 87.26 MB video
+mem. Deltas: primitives -68.6%, draws -19.0%; nodes +198, objects +5,919,
+video mem +6.19 MB (the T097 page ran longer and held more streamed chunks
+resident, not a like-for-like VRAM pair). fps read 1 under the software
+renderer (no fps claim); the T096 tier mix (T096 booted HIGH because of the
+lookup bug) means the cut combines T097 code wins with the engaging MEDIUM
+density band. No frame image (screenshot timed out under software GL in
+T096).
+
+**6. Verification.** One runner batch of 101 tests: 94 passed; 4 red = 3
+stale `/tmp/syn_test_*.log` permission artifacts (`test_housing_plot`,
+`test_housing_mount_pass12`, `test_model_lod`; direct runs 50/50, 20/0,
+401/0) + one real gate `test_npc_stand` W4 (now counts the shown
+`ModelRootLOD*` root's visible meshes, same as `test_enemy_body_mount` E1;
+passes). `test_perf_receipt` 14/0; `test_quality_tier`,
+`test_admin_data_census`, `test_graphics_service` pass after the catalog
+key fix; `--import` exits 0. Gates: task_ids check, docs links,
+`--lint-sets`. CI run 1 on `a1038cce`: g1 red `probe_model_lod_switch`
+(its no-chain control `enemy_wolf` gained a chain; control is now the
+`waystone` prop, 42/0), g2 red `probe_ancient_loop` (read the removed
+`sky._stars`; now reads the `Stars` MultiMesh, `9 of 12-star pool`, rc 0),
+g3 red `test_horde_configs` (passes locally 3/3: 72 passed, 0 failed, 28 s;
+flaky under CI load). Run 2 on `3887d978`: all 9 checks green (g1-g4,
+plan, links, check, web export, Cloudflare Pages).
+
+**7. Not verified.** No GPU fps number. No frame viewed: octahedron bloom,
+3-sided stem, one-MultiMesh star billboard (and dropped per-star pulse) and
+hidden zero-energy lights rest on geometry counts and look tests. Actor
+`_lod1` variants have no rendered look frame. Real boot wall time is host
+noise; evidence is the stub closure compile and the closure cut. No
+ranked-list carry-over: the T096 section 7 list is now all built.
+
+Report: [`labs/reports/T097-SYN-VGPMP_PERF_NEXT8.md`](./reports/T097-SYN-VGPMP_PERF_NEXT8.md).
+
+## 2026-12-28b -- T099-SYN-81SST -- dress batch merge, small orb/ring segment caps, idle world tickers, rendered look frames for the T097 looks, tighter perf ceilings
+
+Task key: T099-SYN-81SST
+
+**1. Baseline (`4623b34a`, headless globe boot, 3 frames).** nodes 3,683,
+meshes 900, mesh tris 678,229, distinct materials 300, MultiMesh 172 batches /
+39,213 instances / 343,938 tris (PlazaSkirt 30 batches / 130 inst / 3,832 tris,
+BiomeLandmarkDress 48 / 175 / 8,502, ShoreTideline 8 / 36 / 1,296; Clipmap
+85 / 38,863 / 330,290 streamed), 15 small 64x32 spheres (4,224 tris) + 4 tori
+(4,096), active `_process` tickers 49 at boot (physics 42), lights 16 / 12
+omni fade.
+
+**2. The batch, built.** (1) Dress batch merge: new
+`DressMerge.batch_multimeshes(root, min_group = 2)` in
+`game/core/world/dress_merge.gd` merges static dress MultiMesh leaves that
+share mesh + surface materials + render state into one `DressBatch<n>` per
+part shape, transforms re-expressed relative to the root, colours copied,
+union `custom_aabb`, strict key (mesh, material ids, use_colors, cast_shadow,
+layers, gi_mode, occlusion flag, extra cull margin, visibility range),
+hidden / custom-data / 2D skipped, idempotent; wrappers keep their names and
+`dress_kind` / `dress_source` metas. Wired after `fold_leaves` in
+`DetailGarnish.dress` (PlazaSkirt 30 -> 4, ShoreTideline 8 -> 2) and
+`globe_world._dress_biome_landmarks` (BiomeLandmarkDress 48 -> 13): 86 -> 19
+batches (-67 draws), nodes -48, 341 instances / 13,630 tris preserved; gates
+O1-O8 in `test_dress_merge`, B9b in `test_prop_batch`, `probe_prop_density`
+counts wrappers by meta. (2) Small primitive segments: 20 small spheres and
+rings drop from the 64x32 defaults -- `harbor_lights._lamp` 10x5 (120 tris, 4
+lamps), `ferry_vessel` stern lantern 10x5 (2), `blessed_mark` motes 8x4 (80,
+8) + halo 10x5, `sky_sun` SunDisc 24x12 (624), `village_props` torus rings
+24x10 (480, 4): -79,944 tris; whole-globe mesh tris 678,229 -> 598,297
+(-11.8%). (3) Idle tickers: `waystone`, `concord_stone`, `ancient_door`,
+`moon_gate`, `arena_gateway` sleep when >120 m from the viewer (camera, else
+local player) and wake on a 0.5 s scene-tree timer poll (no viewer keeps
+them awake; arena stones re-stamp once if moved >= `RESTAMP_M`);
+`weather_event_service` starts asleep once the `CosmicService.spark` hook is
+connected, wakes on `_open_window`, sleeps when the last aurora window
+closes. Active `_process` tickers 49 -> 40 (-9: arena_gateway 7 -> 1,
+moon_gate 4 -> 2, weather 1 -> 0; physics 42 unchanged). (4) Look frames:
+new `game/tests/probe_perf_look_frames.gd` (pinned `[untriaged]` in
+`scripts/testsets.conf`) renders and asserts the 8-tri wildflower bloom +
+6-tri stem (real `PropLayer._batch_wildflower_details`, 35 blooms, real
+foliage material), the one-MultiMesh `Stars` billboard from two camera
+angles (45 degrees off-axis), and base vs `_lod1` actor pairs for
+`npc_merchant_general` (22 m, 908 -> 444 tris) and `enemy_bandit` (21 m, 520
+-> 308 tris); 47 legs pass under Xvfb + Vulkan lavapipe; 10 PNGs in
+`labs/reports/T099-SYN-81SST-*.png`. (5) Perf ceilings in
+`test_perf_receipt.gd` section H re-pinned: nodes <= 3,900 (measured 3,634),
+meshes <= 960 (903), MultiMesh batches <= 140 (116), instances <= 43,000
+(39,311), materials <= 340 (300-313), batched triangles <= 400,000 (349,892).
+
+**3. Re-measured (same probe, 3 frames).** nodes 3,683 -> 3,621 (-62; dress
+merge -48), meshes 900 -> 901, mesh tris 678,229 -> 598,297 (-79,932),
+materials 300 -> 300, MultiMesh 172 -> 108 batches (-64: dress -67, clipmap
+stream +3), instances 39,213 -> 39,233, MultiMesh tris 343,938 -> 345,348
+(dress 13,630 unchanged), active `_process` tickers 49 -> 40, physics 42 ->
+42. `test_perf_receipt` seat bill: nodes=3,634 meshes=903 multimeshes=116
+instances=39,311 materials=313 batch tris=349,892 (T097: 3,695 / 901 / 180 /
+39,286 / 313 / 348,356).
+
+**4. Look check (frames viewed).** Wildflower: 35 faceted yellow/pink/white/
+violet octahedron heads on thin green stalks with drop shadows, no holes or
+dark backfaces; 4x crop shows flat-shaded facets and the light/dark faces of
+the 3-sided stalk. Stars: 7 pale-blue square quads on navy sky; after the
+camera slides 24 m sideways (45 degrees, no re-aim) the same 7 still read as
+upright squares, no slivers. Actors: at the switch distance the A/B bodies
+(~40 px) read the same; 4x crop shows lod1 lost the merchant's hat brim and
+strap and the bandit's visor band (rounder helmet, thinner weapon), keeping
+silhouette, palette and pose; 6 m close pair ~180 px, no missing parts or
+black shards.
+
+**5. Verification and gates.** Runner batch of 115 tests: 112 passed; the 3
+red lines are the known stale `/tmp/syn_test_*.log` permission artifacts
+(`test_housing_mount_pass12`, `test_housing_plot`, `test_model_lod`), direct
+runs pass: 20/0, 50/50, 401/0. `test_perf_receipt` 14 passed / 0 failed,
+`test_dress_merge` passes (O1-O8), `probe_prop_density` 7/0,
+`probe_perf_look_frames` 47/0 under Xvfb + Vulkan lavapipe. Gates:
+`task_ids check` ok (82 rows, max T099), `check_docs_links` ok (306 files),
+`--lint-sets` ok. CI: (filled in after the pushed commit run).
+
+Report: [`labs/reports/T099-SYN-81SST_PERF_DRESS_TICKERS_LOOKS.md`](./reports/T099-SYN-81SST_PERF_DRESS_TICKERS_LOOKS.md).
+
+## 2026-12-28b -- T098-SYN-5N3RF -- gameplay content lane: ESCORT / DEFEND / DELIVER wired to real doors; market category browse + listing expiry; housing upkeep charge + visitor list
+
+Task key: T098-SYN-5N3RF
+
+**1. Quest objective bridges (ESCORT, DEFEND, DELIVER).** The last three
+objective types had no event in the tree to count, so a quest using one was
+refused at the accept door. `ErrandService` (new autoload,
+`game/core/services/errand_service.gd`) owns three real doors:
+DELIVER -- `try_deliver(player_id, npc_id)` reads the parcel from
+`QuestService.pending_delivery`, removes one unit from the bag, emits
+`delivery_made`; called by `NPCEntity.on_interact` and the globe body's
+`_try_deliver_nearby_npc`. ESCORT -- `begin_escort` (E on a live `EscortPost`,
+`game/entities/escort_post.gd`): the carrier follows each `tick`, leaving it
+14 m behind fails `left_behind`, arriving at the catalog destination emits
+`escort_completed`. DEFEND -- `wake_site` (E on a live `DefendSite`,
+`game/entities/defend_site.gd`): each whole second inside `radius_m` emits
+`defend_ticked`, stepping out pauses, the last second emits
+`defend_completed`, a second wake is refused `already_stabilized`. Data:
+`ErrandCatalogData` (`game/core/schemas/errand_catalog_data.gd`) +
+`game/data/balance/errands.tres` (`errand_escort_seed_carrier`,
+`errand_defend_haven_stone`), read through `DataService.get_errand_catalog` /
+`get_errand`. `VillageProps.build_errand_sites` places posts, stones and gold
+destination rings on the spawn seat frame from the catalog;
+`globe_world._build_concord_loop` calls it; `globe_player` adds
+`defend_sites`/`escort_posts` prompts and E legs. Quests:
+`quest_bridge_escort.tres`, `quest_bridge_defend.tres` (village elder),
+`quest_bridge_deliver.tres` (general merchant; `item_brass_fitting` handed to
+`npc_herbalist_village`, authored as `item_id` on the objective).
+`QuestService.BRIDGED_OBJECTIVE_TYPES` now lists 14 of 14; `accept_quest`
+copies `item_id`; `objective_text` adds `Escort X: n/m`, `Defend X: n/m`,
+`Deliver to X: n/m`; `_target_display` resolves errand rows and the
+receiving NPC. Receipt: `game/tests/test_quest_errand_bridges.gd` 59/0, which
+names the gate for each type (NPC hand-over, post E-press + walk + leash,
+site wake + hold + pause + `already_stabilized`).
+`test_quest_milestone_bridges` refusal leg now uses type 999;
+`test_data_naming_lint` validates ESCORT/DEFEND targets against the errand
+catalog and DELIVER targets against `data/npc` + `data/items`.
+
+**2. Market gaps.** CATEGORY BROWSE -- `MarketService.search(query,
+category)` filters on `Item.item_category` (-1 = all); `market_ui.gd` adds a
+`CategoryPick` picker built from the enum. LISTING EXPIRY -- new
+`MarketBalanceData` (`game/core/schemas/market_balance_data.gd`) +
+`game/data/balance/market_balance.tres` (`listing_hours = 72`), read through
+`DataService.get_market_balance`; `post` refuses `no_balance` without it and
+stamps `expires_at`; every door calls `_refresh_clock`; an expired listing
+leaves the board, its item returns to an online seller's bag or is parked in
+`_returns` (persisted with `market:board`), and `collect_returns` hands it
+back. `listing_expired(seller_id, post_id)` signal. Receipt:
+`game/tests/test_market_gaps.gd` 26/0.
+
+**3. Housing gaps.** UPKEEP CHARGE -- `HousingBalanceData.upkeep_period_hours`
+(168) in `housing_balance.tres` + the catalog's `upkeep_gold` (25/40/60);
+the deed carries `upkeep_paid_until` (set at purchase); `upkeep_due`,
+`upkeep_owed`, `pay_upkeep` (one period, `_spend_gold`, persisted,
+`upkeep_paid` signal), `/payupkeep`; `build_house` refuses `upkeep_due`
+while overdue. VISITOR LIST -- `visit_plot`, `note_visitor`,
+`visitors_for`, `visitor_count`, `plot_visited`; non-owners only, deduped,
+newest first, capped at 20, persisted under `housing:visitors`; `/plotinfo`
+notes a non-owner visitor and reports upkeep due + visitor count. The housing
+panel's owned line appends `Paid.` or `Due now: N gold (/payupkeep).` and
+`Visitors: N (names).` in the same label. Receipt:
+`game/tests/test_housing_gaps.gd` 30/0.
+
+**4. Verification.** `--import` exit 0. Direct runs, all exit 0:
+`test_quest_errand_bridges` 59/0, `test_quest_milestone_bridges`,
+`test_quest_bridge_coverage`, `test_data_naming_lint`, `test_parse_check`,
+`test_village_offers`, `test_village_chain`, `test_quest_completability`,
+`test_quest_map_pins`, `test_quest_craft_bridge` (earlier run),
+`test_market_gaps` 26/0, `test_market_ui`, `test_market_panel`,
+`test_housing_plot`, `test_housing_gaps` 30/0. 2 of 3 new tests registered in
+`scripts/testsets.conf` with the round comment (all three listed).
+
+**5. Still open (named in labs/mvp-status.md and labs/prd-housing.md).**
+Market: mail, COD, bidding. Housing: plot door, decorative furnishings
+placement (functional stations exist), house access enforcement, relocation /
+sale / demolition. No perf-lane or art/model-lane files were touched.
+
+**6. Not verified.** No rendered frame was viewed for the EscortPost,
+DefendSite, destination ring, market category picker or the housing owned
+line; those looks rest on their source and the tests above. No live browser
+walk of the errand doors (the E path is gated through `try_interact` on the
+live nodes and `globe_player` helpers, not through a running client).
+
+## 2026-12-27b -- T100-SYN-MMETX -- authored house tiers (Claim Tent / Timber Cottage / Machine-Hull Hall) + folded station props: sculta sources, ModelData + HouseData.model_path records, DressMerge.merge_imported, HousingService mount, render-probe frames, web preview boot
+
+Task key: T100-SYN-MMETX
 
 **1. Gap.** Placed stations (`HousingService._build_station_node`) still
 built a 1 x 1 x 1 `BoxMesh` + 1 m box although eleven sculta furnishing GLBs
@@ -13772,7 +14124,7 @@ owned by another session; direct runs of those two passed.
 baseline vs shown), 1280x720 FOV 60: 16 passed, 0 failed. Changed-pixel
 share: Claim 7.51% (4 meshes), Cottage 9.95% (6), Hall 10.18% (7), stations
 9.69% (4 of 4 mount `ModelRoot`). Frames
-`labs/reports/T096-SYN-MMETX-{claim,cottage,hall,stations}.png` viewed:
+`labs/reports/T100-SYN-MMETX-{claim,cottage,hall,stations}.png` viewed:
 tent with bedroll/lantern/teal clasp; cottage with moss roof, chimney,
 lit window, teal bollard; hall with bell tower, gold finial, alloy hull,
 stable bay, herb racks; station row (anvil, glowing forge, workbench, black
@@ -13791,11 +14143,11 @@ the absent WS/localhost sidecars. Limit: fresh offline hero has 500 gold, a
 plot costs 2500 and `house_claim` 250000, and the static server has no
 backend, so no house/station was placed in the browser.
 
-Report: [`labs/reports/T096-SYN-MMETX_HOUSING_MODELS_FOLD.md`](./reports/T096-SYN-MMETX_HOUSING_MODELS_FOLD.md).
+Report: [`labs/reports/T100-SYN-MMETX_HOUSING_MODELS_FOLD.md`](./reports/T100-SYN-MMETX_HOUSING_MODELS_FOLD.md).
 
-## 2026-12-28 -- T096-SYN-MMETX (cont.) -- live housing frames in the real client + globe placement fix
+## 2026-12-28 -- T100-SYN-MMETX (cont.) -- live housing frames in the real client + globe placement fix
 
-Task T096-SYN-MMETX. A native Vulkan client (`godot --path game
+Task T100-SYN-MMETX. A native Vulkan client (`godot --path game
 --rendering-driver vulkan --resolution 1280x720`, software Vulkan under Xvfb,
 `SYN_AGENT=1`, agent door 127.0.0.1:3789, fresh `XDG_DATA_HOME` per tier)
 ran the full housing path: Main menu -> offline Login -> Lobby -> Create hero
@@ -13830,9 +14182,9 @@ node; stations stand 1.5 m in front of the built tier's wall at +1.8, +3.3,
   stations placed; `/removestation blacksmith` -> "blacksmith station taken
   back (item refunded)." -> `/placestation furn_anvil_iron` re-placed at the
   freed slot (one anvil on the frame).
-- Frames viewed: `labs/reports/T096-SYN-MMETX-live-{claim,cottage,hall}.png`
+- Frames viewed: `labs/reports/T100-SYN-MMETX-live-{claim,cottage,hall}.png`
   and `...-close.png`; they match the probe frames
-  `T096-SYN-MMETX-{claim,cottage,hall,stations}.png` (house colours and
+  `T100-SYN-MMETX-{claim,cottage,hall,stations}.png` (house colours and
   details, stations grounded in the front yard, door and yard facing the
   plaza).
 
@@ -13843,12 +14195,12 @@ node; stations stand 1.5 m in front of the built tier's wall at +1.8, +3.3,
 9.69 %). Limits: catalog plots are panel-only (no world frame); only
 `plot_haven_1` was built live; each tier used a fresh profile (one plot per
 hero). Report:
-[`labs/reports/T096-SYN-MMETX_HOUSING_MODELS_FOLD.md`](./reports/T096-SYN-MMETX_HOUSING_MODELS_FOLD.md)
+[`labs/reports/T100-SYN-MMETX_HOUSING_MODELS_FOLD.md`](./reports/T100-SYN-MMETX_HOUSING_MODELS_FOLD.md)
 section 6.
 
-## 2026-12-28b -- T097-SYN-PG07M -- art lane: 14 sculta gear models, gear wiring on 228 equipment records, 63 record icons, gear library + frame probes
+## 2026-12-28b -- T101-SYN-PG07M -- art lane: 14 sculta gear models, gear wiring on 228 equipment records, 63 record icons, gear library + frame probes
 
-Task key: T097-SYN-PG07M
+Task key: T101-SYN-PG07M
 
 **1. Survey (after T096).** No open art item was left in this file and the
 open issues (#193/#194/#195) are already shipped; the gaps measured from the
@@ -13870,7 +14222,7 @@ non-manifold edges). Weapons: `gear_mace` 8 parts/232 tris, `gear_spear` 8/152,
 291,692 GLB bytes; bounds 0.07..2.46 m; canon palette (steel/brass/leather/
 cloth) plus five accent materials (wand_crystal, relic_core, haven_gem,
 rune_glow, tide_glass) and slate. Renders viewed: the 14 sculta 4-views and
-the contact sheet `labs/reports/T097-SYN-PG07M-gear_models.png`. Registry
+the contact sheet `labs/reports/T101-SYN-PG07M-gear_models.png`. Registry
 87 -> 101 records (`test_model_lod` pin updated with reason).
 
 **3. Wiring (228 records).** `gear_model_id`, `attach_bone`, `gear_fit`,
@@ -13893,7 +14245,7 @@ The 10 rings keep no model (no finger bone in the canon skeleton).
 (new `game/icons/npcs/`), 3 signs, 12 canon gear items (replacing
 `sealed_crate.png`). Painted from the style sheet in prompted white-ground
 sheets (plan `artifacts/art_work/icons/sheet_plan_t097.txt`), imported with
-`--import-sheet`, cut, reviewed (`labs/reports/T097-SYN-PG07M-icons_{titles,
+`--import-sheet`, cut, reviewed (`labs/reports/T101-SYN-PG07M-icons_{titles,
 npcs,signs_gear}.png`). Merged cells in the 12-title sheet (waymaker,
 wardens_word) were regenerated on a 2 x 2 sheet; last_light and
 blacksmith_village were re-authored there too. `--check`: 526 listed, 0 flat,
@@ -13906,7 +14258,7 @@ one real mount per new model on the human male body (pairs mount 2
 attachments). New `game/tests/probe_gear_frames.gd` (`[untriaged]` pixel
 receipt): 63 passed, 0 failed, A/B frames at 1280 x 720 under Vulkan llvmpipe
 + Xvfb, ink 7.70 / 6.84 / 5.87 / 3.04 %; frames viewed
-`labs/reports/T097-SYN-PG07M-live_{melee,ranged,bow,lineup_weapons}.png` plus
+`labs/reports/T101-SYN-PG07M-live_{melee,ranged,bow,lineup_weapons}.png` plus
 `...-live_melee_bare.png`. The frames caught `gear_bracers` climbing the upper
 arm (the lower_arm bone +Y points at the wrist): the source was flipped,
 re-evaluated and re-imported, and the second frame shows it on the forearms.
@@ -13923,4 +14275,4 @@ rings unwired; no LOD chain; the 14 sculta models are not in `gear_parts.json`
 `test_data_naming_lint` 79/0, `--lint-sets` OK, `task_ids.py check` OK,
 `check_docs_links.py` OK, `sync_godot_data.ts` regenerated `godot_data.json`
 (models 101, titles 28, npcs 20, signs 3). Report:
-[`labs/reports/T097-SYN-PG07M_ART_LANE_GEAR_AND_RECORD_ICONS.md`](./reports/T097-SYN-PG07M_ART_LANE_GEAR_AND_RECORD_ICONS.md).
+[`labs/reports/T101-SYN-PG07M_ART_LANE_GEAR_AND_RECORD_ICONS.md`](./reports/T101-SYN-PG07M_ART_LANE_GEAR_AND_RECORD_ICONS.md).

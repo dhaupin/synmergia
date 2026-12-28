@@ -25,6 +25,13 @@
 ## (Engine.max_fps, the root viewport's scaling/MSAA/shadow atlas, an
 ## Environment's glow/SSAO, a node group's visibility, content_scale_factor) is
 ## asserted for real.
+##
+## TIER LAWS ON TOP OF THE LADDER: the auto-selected QualityTier band (window
+## pixels + mobile, see QualityTier.auto_select) also bounds the web client --
+## the render scale never sits above the band's own ladder row, the LOW band is
+## capped at WEB_LOW_MAX_FPS, and glow/SSAO are only switched on where the
+## band's SkyLaw.build_environment() look carries them. Desktop keeps the
+## account ladder exactly as authored.
 extends Node
 
 ## The canvas changed because the Interface Scale moved. A pane's seat is a
@@ -34,6 +41,21 @@ extends Node
 signal canvas_scale_applied(scale: float)
 
 const PRESETS_SCRIPT_PATH := "res://core/schemas/graphics_presets_data.gd"
+const QualityTierRef = preload("res://core/world/quality_tier.gd")
+
+## Anisotropic filtering levels (Viewport.AnisotropicFilteringLevel): 2 = 4x,
+## 1 = 2x. The project authors 4x for the desktop terrain look; the shipped web
+## client (Compatibility renderer) runs 2x on every tier below HIGH, which is
+## the 720p-1080p browser band, so its ground texture fetch costs less while a
+## desktop window keeps the authored 4x.
+const ANISO_PROJECT: int = 2
+const ANISO_WEB_BELOW_HIGH: int = 1
+
+## The web client's LOW band (canvas <= 640k px, the phone and small-window
+## band) renders at most this many frames a second: the weakest GPU gets twice
+## the frame budget. Every other band and every desktop client keeps the
+## player's Max FPS.
+const WEB_LOW_MAX_FPS: int = 30
 
 ## The Graphics tab's ENGINE-BACKED keys. `show_fps_counter` and
 ## `show_health_bars` are deliberately absent: they belong to HUD widgets, and a
@@ -90,11 +112,19 @@ var _applied_window_mode: int = -1
 var _applied_vsync: bool = true
 var _applied_quality_scale: float = 1.0
 var _applied_mesh_lod: float = 1.0
+var _applied_anisotropy: int = ANISO_PROJECT
 var _applied_msaa: int = 0
 var _applied_shadow_atlas: int = 0
 var _applied_shadow_mode: int = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 var _applied_shadow_blur: float = 1.0
 var _applied_particles: bool = true
+var _applied_glow: bool = true
+var _applied_ssao: bool = true
+
+## Probe seam: -1 follows the build's feature set, 0 forces desktop and 1
+## forces web, so a headless test can prove the web laws on the APPLIED path
+## (not only in the pure functions).
+var web_override: int = -1
 
 ## A caller may hand the service an Environment (a test, or a tool with no
 ## tree). The world's own WorldEnvironment nodes are found from the tree.
@@ -168,13 +198,17 @@ func applied_state() -> Dictionary:
 		"vsync": _applied_vsync,
 		"quality_scale": _applied_quality_scale,
 		"mesh_lod_threshold": _applied_mesh_lod,
+		"anisotropy": _applied_anisotropy,
 		"msaa": _applied_msaa,
 		"shadow_atlas_size": _applied_shadow_atlas,
 		"shadow_mode": _applied_shadow_mode,
 		"shadow_blur": _applied_shadow_blur,
 		"max_fps": Engine.max_fps,
+		"quality_tier": QualityTierRef.id(),
 		"bloom": _bloom,
+		"glow": _applied_glow,
 		"ambient_occlusion": _ambient_occlusion,
+		"ssao": _applied_ssao,
 		"particles": _applied_particles,
 		"ui_scale": _ui_scale,
 	}
@@ -283,10 +317,81 @@ func _apply_quality() -> void:
 	# Quality owns the RENDER SCALE and the mesh LOD threshold. It does not own
 	# MSAA (antialiasing does) or shadows (shadow_quality does): one owner per
 	# concept, or two dropdowns fight over the same engine value.
-	_applied_quality_scale = clampf(float(row.get("render_scale", 1.0)), 0.1, 1.0)
+	var is_web: bool = _is_web_client()
+	_applied_quality_scale = clampf(
+		render_scale_for(QualityTierRef.id(), float(row.get("render_scale", 1.0)), is_web), 0.1, 1.0)
 	_applied_mesh_lod = float(row.get("mesh_lod_threshold", 1.0))
 	viewport.scaling_3d_scale = _applied_quality_scale
 	viewport.mesh_lod_threshold = _applied_mesh_lod
+	_applied_anisotropy = anisotropy_level_for(QualityTierRef.id(), is_web)
+	viewport.anisotropic_filtering_level = _applied_anisotropy
+
+
+## The render scale a chosen row resolves to: desktop renders at the account
+## row's authored scale; the web client never renders above its auto-selected
+## band's own ladder row (a 1280x720 browser runs the MEDIUM band, so the
+## default "high" account row renders at the MEDIUM 0.8 scale instead of 1.0).
+## A lower player choice still applies; nothing is raised. The band's row is
+## found by id in the same ladder record, never a literal copy of the scale.
+func render_scale_for(tier: String, row_scale: float, is_web: bool) -> float:
+	if not is_web:
+		return row_scale
+	var band: Dictionary = _band_row(tier)
+	if band.is_empty():
+		return row_scale
+	return minf(row_scale, clampf(float(band.get("render_scale", row_scale)), 0.1, 1.0))
+
+
+## The quality-ladder row of an auto-selected band (low / medium / high), found
+## by id in the presets record; {} when the record or the row is missing.
+func _band_row(tier: String) -> Dictionary:
+	var record = presets_record()
+	if record == null:
+		return {}
+	var rows = record.call("list_rows", "quality_tiers")
+	if not (rows is Array):
+		return {}
+	for band in rows:
+		if band is Dictionary and str(band.get("id", "")) == tier:
+			return band
+	return {}
+
+
+## The one anisotropy law: desktop keeps the project's 4x terrain look; on the
+## web client every band below HIGH drops to 2x. Pure, so a probe can read the
+## law for every (tier, web) pair without a browser.
+static func anisotropy_level_for(tier: String, is_web: bool) -> int:
+	if is_web and tier != QualityTierRef.HIGH:
+		return ANISO_WEB_BELOW_HIGH
+	return ANISO_PROJECT
+
+
+## The frame-rate ceiling for this client: desktop honours the account Max FPS
+## as authored; the web client's LOW band is capped at WEB_LOW_MAX_FPS. A lower
+## player setting still wins, and 0 (uncapped) becomes the cap on that band.
+## Pure, so a probe can read the law for every (tier, web) pair.
+static func max_fps_for(tier: String, wanted: int, is_web: bool) -> int:
+	var fps: int = maxi(wanted, 0)
+	if not is_web or tier != QualityTierRef.LOW:
+		return fps
+	if fps <= 0:
+		return WEB_LOW_MAX_FPS
+	return mini(fps, WEB_LOW_MAX_FPS)
+
+
+## The environment flags are the AND of the player's switch and the band's
+## capability. SkyLaw.build_environment() authors the tier look (LOW has no
+## glow and no SSAO; MEDIUM keeps glow and skips SSAO; HIGH carries both), and
+	## this service must never switch a pass on that the band left out -- before
+	## T097 it did: boot set bloom/SSAO back on after the world built a LOW or
+## MEDIUM environment. Pure, so a probe can read the law for every (tier,
+## switch) pair.
+static func glow_setting_for(tier: String, bloom: bool) -> bool:
+	return bloom and tier != QualityTierRef.LOW
+
+
+static func ssao_setting_for(tier: String, ambient_occlusion: bool) -> bool:
+	return ambient_occlusion and tier == QualityTierRef.HIGH
 
 
 func _apply_antialiasing() -> void:
@@ -328,13 +433,16 @@ func _apply_vsync() -> void:
 
 func _apply_frame_rate() -> void:
 	# Engine.max_fps is honoured with no display driver, so it is never skipped.
-	Engine.max_fps = maxi(_max_fps, 0)
+	Engine.max_fps = max_fps_for(QualityTierRef.id(), _max_fps, _is_web_client())
 
 
 func _apply_environment_flags() -> void:
+	var tier: String = QualityTierRef.id()
+	_applied_glow = glow_setting_for(tier, _bloom)
+	_applied_ssao = ssao_setting_for(tier, _ambient_occlusion)
 	for environment in _environment_targets():
-		environment.glow_enabled = _bloom
-		environment.ssao_enabled = _ambient_occlusion
+		environment.glow_enabled = _applied_glow
+		environment.ssao_enabled = _applied_ssao
 
 
 func _set_particle_visibility() -> void:
@@ -399,6 +507,13 @@ func _root_viewport() -> Viewport:
 
 func _is_headless() -> bool:
 	return DisplayServer.get_name() == "headless"
+
+
+## The web-client test: the build's feature set, or the probe seam above.
+func _is_web_client() -> bool:
+	if web_override >= 0:
+		return web_override == 1
+	return OS.has_feature("web")
 
 
 ## PlayerConfig is autoload #12 and this service is far down the list, so the

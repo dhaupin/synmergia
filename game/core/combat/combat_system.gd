@@ -16,9 +16,10 @@ const CombatMath = preload("res://core/services/combat_math.gd")
 # the autoload was removed.
 const Entity = preload("res://core/entities/entity.gd")
 # THE NET DOOR: a local body's targeted cast asks the intent law before it
-# executes (preload-only; the gate is armed by a live session, and the intent
-# kind -- damage, heal or control -- is derived from the skill).
-const SkillIntentGate = preload("res://core/net/skill_intent_gate.gd")
+# executes (the gate is armed by a live session, and the intent kind --
+# damage, heal or control -- is derived from the skill). The gate script and
+# its net session closure load on the first cast (T097), not at boot.
+const SKILL_INTENT_GATE_PATH := "res://core/net/skill_intent_gate.gd"
 signal skill_executed(caster: Entity, skill: Skill, targets: Array)
 signal skill_hit(caster: Entity, target: Entity, skill: Skill, damage: int)
 signal skill_missed(caster: Entity, skill: Skill)
@@ -188,6 +189,9 @@ func execute_skill(caster: Node, skill: Skill, target: Node = null, ground_posit
 	# control -- BEFORE anything executes. Offline play, another body's cast
 	# and a skill the gate cannot route are NOT routed (the gate says so in
 	# `skip`); a refusal stops the cast with the law's own code.
+	var SkillIntentGate: Script = load(SKILL_INTENT_GATE_PATH)
+	if SkillIntentGate == null:
+		return {"success": false, "reason": "net-gate-missing", "targets_hit": [], "damage_dealt": 0}
 	var gate: Dictionary = SkillIntentGate.gate(caster, skill, target)
 	if not bool(gate.get("ok", true)):
 		return {"success": false, "reason": str(gate.get("code", "net-refused")),

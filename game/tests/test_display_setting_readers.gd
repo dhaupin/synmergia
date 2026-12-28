@@ -173,11 +173,13 @@ func _test_minimap(hud: Node) -> void:
 	if minimap == null:
 		return
 	_ok("a disabled minimap is hidden", not bool(minimap.get("visible")))
+	_ok("a disabled minimap stops its per-frame tick", not bool(minimap.is_processing()))
 
 	_write_setting("show_minimap", true)
 	await process_frame
 	_ok("turning it back on shows the disk", bool(minimap.get("visible")),
 		"live via setting_changed")
+	_ok("turning it back on restarts the tick", bool(minimap.is_processing()))
 	_write_setting("show_minimap", true)
 
 

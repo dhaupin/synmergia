@@ -2,8 +2,6 @@
 ## Handles player stats, resources, and character data
 extends Node
 
-const BlacksmithUI = preload("res://ui/components/blacksmith_ui.gd")
-const SkillAcademyUI = preload("res://ui/components/skill_academy_ui.gd")
 const LevelCurve = preload("res://core/progression/level_curve.gd")
 const StatId = preload("res://core/schemas/stat_id.gd")
 

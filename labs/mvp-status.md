@@ -265,15 +265,32 @@ Open, with no claim attached (rounds 102-111; closures re-checked 2026-12-15):
   `A11yService._synthesize_click` pushes an `InputEventMouseMotion` at the point
   first; `test_a11y_click_point` 5 legs; three cells were selected by handle
   alone in `artifacts/look/round111/05_door_click_select.png`.
-- **Three quest objective types stay unwired.** ESCORT, DEFEND and DELIVER have
-  no event in the tree to count, so a quest with one cannot be offered (round
-  103). Still open (USE_ITEM / REACH_LEVEL / ACHIEVE_STEP now read sentences,
-  round 114).
-- **The market and housing are thin.** No mail, COD, bid, expiry or category
-  browse; a plot has no upkeep charge and no visitor list (rounds 102 and
-  103). Updated T096-SYN-MMETX: a built house draws its authored tier model
-  and a placed functional station draws its furnishing model (both folded
-  per material). The market limits stay open.
+- **CLOSED -- the last three quest objective types are wired (round 108,
+  T098-SYN-5N3RF).** ESCORT, DEFEND and DELIVER now ride real doors owned by
+  `ErrandService` (autoload): the `EscortPost` E-press + carrier walk, the
+  `DefendSite` wake + per-second hold, and the NPC hand-over
+  (`NPCEntity.on_interact` -> `try_deliver`, parcel authored as `item_id`).
+  The errand rows live in `game/data/balance/errands.tres`; three quests
+  (`quest_bridge_escort`, `quest_bridge_defend`, `quest_bridge_deliver`) are
+  offered by the village elder and the general merchant. `test_quest_errand_bridges`
+  59/0 names the gate for each type; `test_quest_bridge_coverage` and
+  `test_data_naming_lint` are green with 14 of 14 types bridged.
+- **UPDATED -- the market and housing are less thin (round 108,
+  T098-SYN-5N3RF).** CLOSED: market category browse (`search(query, category)`
+  + the panel's `CategoryPick` picker), market listing expiry
+  (`market_balance.tres` `listing_hours` 72, `expires_at`, return to bag or
+  parked `pending_returns` + `collect_returns`), housing upkeep charge
+  (`housing_balance.tres` `upkeep_period_hours` 168, `upkeep_due` /
+  `upkeep_owed` / `pay_upkeep`, `/payupkeep`, blocks `build_house` while
+  overdue) and housing visitor list (`visit_plot` / `note_visitor` /
+  `/plotinfo`, `visitors_for`, persisted under `housing:visitors`, shown on
+  the panel's owned line). Receipts: `test_market_gaps` 26/0,
+  `test_housing_gaps` 30/0, `test_market_ui` / `test_market_panel` /
+  `test_housing_plot` still green. STILL OPEN: market mail, COD and bidding;
+  a housing plot door and decorative furnishings placement (functional
+  stations already exist). Updated T100-SYN-MMETX: a built house draws its
+  authored tier model and a placed functional station draws its furnishing
+  model (both folded per material).
 - **CLOSED -- one empty word (round 114).** `UIStyles.EMPTY_TEXT` /
   `PREVIEW_BASE_NAME` own the words; `test_pane_empty_word` 22 checks (8 red if
   one pane is reverted).

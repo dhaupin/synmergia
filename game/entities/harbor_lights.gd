@@ -23,6 +23,7 @@ const DressMerge = preload("res://core/world/dress_merge.gd")
 
 const PropCollider = preload("res://entities/prop_collider.gd")
 const BodyFinish = preload("res://core/world/body_finish.gd")
+const SkyLaw = preload("res://core/world/sky_law.gd")
 
 # Seamless grain tiles (scripts/gen_village_textures.py); read-only here.
 const TEX_DIR: String = "res://data/textures/village/"
@@ -525,6 +526,9 @@ static func _lamp(parent: Node3D, pos: Vector3, radius: float) -> MeshInstance3D
 	var mesh := SphereMesh.new()
 	mesh.radius = maxf(radius, 0.2)
 	mesh.height = mesh.radius * 2.0
+	# T099: a 0.2-0.34 m lamp globe needs no 64x32 grid (4,224 -> 120 tris).
+	mesh.radial_segments = 10
+	mesh.rings = 5
 	mi.mesh = mesh
 	mi.position = pos
 	mi.material_override = _LAMP
@@ -582,6 +586,8 @@ static func _halo(parent: Node3D, pos: Vector3) -> OmniLight3D:
 	halo.omni_range = HALO_RANGE_M
 	halo.light_energy = 1.4
 	halo.shadow_enabled = false
+	# Drop out of the light list past the lamp's own reach (T097 idle lights).
+	SkyLaw.fade_omni(halo)
 	halo.position = pos
 	halo.visible = false
 	parent.add_child(halo)

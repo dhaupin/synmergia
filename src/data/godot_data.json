@@ -5,7 +5,7 @@
     "achievements": 40,
     "acts": 3,
     "armors": 79,
-    "balance": 33,
+    "balance": 35,
     "biomes": 5,
     "calibration": 5,
     "classes": 39,
@@ -37,7 +37,7 @@
     "oceans": 5,
     "physics_layers": 1,
     "quality": 3,
-    "quests": 40,
+    "quests": 43,
     "recipes": 40,
     "resources": 29,
     "roads": 2,
@@ -5857,7 +5857,7 @@
         "resolution": 0,
         "window_mode": 0,
         "bloom_effects": true,
-        "antialiasing": 1,
+        "antialiasing": 0,
         "ui_text_scale": 1,
         "colorblind_mode": false,
         "colorblind_type": 0,
@@ -6159,6 +6159,15 @@
       "_sourceFile": "game/data/balance/equipment_rules.tres",
       "_scriptClass": "EquipmentRuleData"
     },
+    "errands": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "errands",
+      "rows": "Array[Dictionary]([{",
+      "_sourceFile": "game/data/balance/errands.tres",
+      "_scriptClass": "ErrandCatalogData"
+    },
     "forge_balance": {
       "script": {
         "_extResource": "1"
@@ -6218,6 +6227,7 @@
       "house_guard_cost": 250000,
       "personal_ankh_cost": 100000,
       "default_house_id": "house_cottage",
+      "upkeep_period_hours": 168,
       "_sourceFile": "game/data/balance/housing_balance.tres",
       "_scriptClass": "HousingBalanceData"
     },
@@ -6251,6 +6261,15 @@
       "grey_level_spread": 8,
       "_sourceFile": "game/data/balance/kill_reward_balance.tres",
       "_scriptClass": "KillRewardBalanceData"
+    },
+    "market_balance": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "market_balance",
+      "listing_hours": 72,
+      "_sourceFile": "game/data/balance/market_balance.tres",
+      "_scriptClass": "MarketBalanceData"
     },
     "payment_skus": {
       "script": {
@@ -15135,6 +15154,8 @@
       },
       "generator": "scripts/gen_bandit_model.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/enemies/enemy_bandit_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(21)",
       "_sourceFile": "game/data/models/enemies/enemy_bandit.tres",
       "_scriptClass": "ModelData"
     },
@@ -15153,6 +15174,8 @@
       },
       "generator": "scripts/gen_enemy_models.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/enemies/enemy_blight_lizard_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(14)",
       "_sourceFile": "game/data/models/enemies/enemy_blight_lizard.tres",
       "_scriptClass": "ModelData"
     },
@@ -15171,6 +15194,8 @@
       },
       "generator": "scripts/gen_enemy_models.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/enemies/enemy_bloomwrought_warden_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(20)",
       "_sourceFile": "game/data/models/enemies/enemy_bloomwrought_warden.tres",
       "_scriptClass": "ModelData"
     },
@@ -15189,6 +15214,8 @@
       },
       "generator": "scripts/gen_enemy_models.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/enemies/enemy_clockwork_saint_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(20)",
       "_sourceFile": "game/data/models/enemies/enemy_clockwork_saint.tres",
       "_scriptClass": "ModelData"
     },
@@ -15207,6 +15234,8 @@
       },
       "generator": "scripts/gen_enemy_models.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/enemies/enemy_coast_pecker_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(15)",
       "_sourceFile": "game/data/models/enemies/enemy_coast_pecker.tres",
       "_scriptClass": "ModelData"
     },
@@ -15225,6 +15254,8 @@
       },
       "generator": "scripts/gen_enemy_models.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/enemies/enemy_depths_thornhide_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(14)",
       "_sourceFile": "game/data/models/enemies/enemy_depths_thornhide.tres",
       "_scriptClass": "ModelData"
     },
@@ -15243,6 +15274,8 @@
       },
       "generator": "scripts/gen_enemy_models.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/enemies/enemy_drowned_custodian_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(20)",
       "_sourceFile": "game/data/models/enemies/enemy_drowned_custodian.tres",
       "_scriptClass": "ModelData"
     },
@@ -15261,6 +15294,8 @@
       },
       "generator": "scripts/gen_enemy_models.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/enemies/enemy_feral_spore_spider_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(14)",
       "_sourceFile": "game/data/models/enemies/enemy_feral_spore_spider.tres",
       "_scriptClass": "ModelData"
     },
@@ -15279,6 +15314,8 @@
       },
       "generator": "scripts/gen_enemy_models.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/enemies/enemy_field_hopper_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(14)",
       "_sourceFile": "game/data/models/enemies/enemy_field_hopper.tres",
       "_scriptClass": "ModelData"
     },
@@ -15297,6 +15334,8 @@
       },
       "generator": "scripts/gen_enemy_models.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/enemies/enemy_gloam_polyp_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(9)",
       "_sourceFile": "game/data/models/enemies/enemy_gloam_polyp.tres",
       "_scriptClass": "ModelData"
     },
@@ -15315,6 +15354,8 @@
       },
       "generator": "scripts/gen_enemy_models.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/enemies/enemy_gloam_whisp_moth_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(15)",
       "_sourceFile": "game/data/models/enemies/enemy_gloam_whisp_moth.tres",
       "_scriptClass": "ModelData"
     },
@@ -15333,6 +15374,8 @@
       },
       "generator": "scripts/gen_enemy_models.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/enemies/enemy_gloamwood_stalker_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(14)",
       "_sourceFile": "game/data/models/enemies/enemy_gloamwood_stalker.tres",
       "_scriptClass": "ModelData"
     },
@@ -15351,6 +15394,8 @@
       },
       "generator": "scripts/gen_enemy_models.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/enemies/enemy_gull_nestmaw_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(15)",
       "_sourceFile": "game/data/models/enemies/enemy_gull_nestmaw.tres",
       "_scriptClass": "ModelData"
     },
@@ -15369,6 +15414,8 @@
       },
       "generator": "scripts/gen_enemy_models.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/enemies/enemy_ledgewarden_construct_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(20)",
       "_sourceFile": "game/data/models/enemies/enemy_ledgewarden_construct.tres",
       "_scriptClass": "ModelData"
     },
@@ -15387,6 +15434,8 @@
       },
       "generator": "scripts/gen_enemy_models.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/enemies/enemy_mirage_hound_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(14)",
       "_sourceFile": "game/data/models/enemies/enemy_mirage_hound.tres",
       "_scriptClass": "ModelData"
     },
@@ -15405,6 +15454,8 @@
       },
       "generator": "scripts/gen_enemy_models.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/enemies/enemy_mossbound_herald_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(18)",
       "_sourceFile": "game/data/models/enemies/enemy_mossbound_herald.tres",
       "_scriptClass": "ModelData"
     },
@@ -15423,6 +15474,8 @@
       },
       "generator": "scripts/gen_enemy_models.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/enemies/enemy_rootmaw_brute_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(18)",
       "_sourceFile": "game/data/models/enemies/enemy_rootmaw_brute.tres",
       "_scriptClass": "ModelData"
     },
@@ -15441,6 +15494,8 @@
       },
       "generator": "scripts/gen_enemy_models.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/enemies/enemy_rust_root_crab_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(18)",
       "_sourceFile": "game/data/models/enemies/enemy_rust_root_crab.tres",
       "_scriptClass": "ModelData"
     },
@@ -15459,6 +15514,8 @@
       },
       "generator": "scripts/gen_enemy_models.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/enemies/enemy_salt_wretch_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(20)",
       "_sourceFile": "game/data/models/enemies/enemy_salt_wretch.tres",
       "_scriptClass": "ModelData"
     },
@@ -15477,6 +15534,8 @@
       },
       "generator": "scripts/gen_enemy_models.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/enemies/enemy_shrike_owl_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(15)",
       "_sourceFile": "game/data/models/enemies/enemy_shrike_owl.tres",
       "_scriptClass": "ModelData"
     },
@@ -15495,6 +15554,8 @@
       },
       "generator": "scripts/gen_slime_model.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/enemies/enemy_slime_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(12)",
       "_sourceFile": "game/data/models/enemies/enemy_slime.tres",
       "_scriptClass": "ModelData"
     },
@@ -15513,6 +15574,8 @@
       },
       "generator": "scripts/gen_enemy_models.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/enemies/enemy_sporebound_matriarch_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(18)",
       "_sourceFile": "game/data/models/enemies/enemy_sporebound_matriarch.tres",
       "_scriptClass": "ModelData"
     },
@@ -15531,6 +15594,8 @@
       },
       "generator": "scripts/gen_thistle_boar_model.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/enemies/enemy_thistle_boar_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(19)",
       "_sourceFile": "game/data/models/enemies/enemy_thistle_boar.tres",
       "_scriptClass": "ModelData"
     },
@@ -15549,6 +15614,8 @@
       },
       "generator": "scripts/gen_enemy_models.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/enemies/enemy_tidebound_ancient_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(21)",
       "_sourceFile": "game/data/models/enemies/enemy_tidebound_ancient.tres",
       "_scriptClass": "ModelData"
     },
@@ -15567,6 +15634,8 @@
       },
       "generator": "scripts/gen_enemy_models.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/enemies/enemy_tidecursed_diver_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(20)",
       "_sourceFile": "game/data/models/enemies/enemy_tidecursed_diver.tres",
       "_scriptClass": "ModelData"
     },
@@ -15581,6 +15650,8 @@
       "scale": 1,
       "generator": "scripts/gen_training_dummy_model.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/enemies/enemy_training_dummy_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(21)",
       "_sourceFile": "game/data/models/enemies/enemy_training_dummy.tres",
       "_scriptClass": "ModelData"
     },
@@ -15599,6 +15670,8 @@
       },
       "generator": "scripts/gen_enemy_models.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/enemies/enemy_trench_sentinel_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(21)",
       "_sourceFile": "game/data/models/enemies/enemy_trench_sentinel.tres",
       "_scriptClass": "ModelData"
     },
@@ -15617,6 +15690,8 @@
       },
       "generator": "scripts/gen_enemy_models.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/enemies/enemy_troll_elite_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(18)",
       "_sourceFile": "game/data/models/enemies/enemy_troll_elite.tres",
       "_scriptClass": "ModelData"
     },
@@ -15635,6 +15710,8 @@
       },
       "generator": "scripts/gen_enemy_models.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/enemies/enemy_tusker_sow_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(18)",
       "_sourceFile": "game/data/models/enemies/enemy_tusker_sow.tres",
       "_scriptClass": "ModelData"
     },
@@ -15653,6 +15730,8 @@
       },
       "generator": "scripts/gen_enemy_models.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/enemies/enemy_vault_warden_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(21)",
       "_sourceFile": "game/data/models/enemies/enemy_vault_warden.tres",
       "_scriptClass": "ModelData"
     },
@@ -15671,6 +15750,8 @@
       },
       "generator": "scripts/gen_enemy_models.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/enemies/enemy_void_lord_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(21)",
       "_sourceFile": "game/data/models/enemies/enemy_void_lord.tres",
       "_scriptClass": "ModelData"
     },
@@ -15689,6 +15770,8 @@
       },
       "generator": "scripts/gen_wolf_model.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/enemies/enemy_wolf_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(13)",
       "_sourceFile": "game/data/models/enemies/enemy_wolf.tres",
       "_scriptClass": "ModelData"
     },
@@ -16165,6 +16248,8 @@
       },
       "generator": "scripts/gen_trainer_model.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/npcs/npc_academy_trainer_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(24)",
       "_sourceFile": "game/data/models/npcs/npc_academy_trainer.tres",
       "_scriptClass": "ModelData"
     },
@@ -16183,6 +16268,8 @@
       },
       "generator": "scripts/gen_capital_npc_models.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/npcs/npc_armory_capital_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(20)",
       "_sourceFile": "game/data/models/npcs/npc_armory_capital.tres",
       "_scriptClass": "ModelData"
     },
@@ -16201,6 +16288,8 @@
       },
       "generator": "scripts/gen_capital_npc_models.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/npcs/npc_banker_capital_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(20)",
       "_sourceFile": "game/data/models/npcs/npc_banker_capital.tres",
       "_scriptClass": "ModelData"
     },
@@ -16219,6 +16308,8 @@
       },
       "generator": "scripts/gen_trade_npc_models.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/npcs/npc_banker_village_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(20)",
       "_sourceFile": "game/data/models/npcs/npc_banker_village.tres",
       "_scriptClass": "ModelData"
     },
@@ -16237,6 +16328,8 @@
       },
       "generator": "scripts/gen_trade_npc_models.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/npcs/npc_black_market_fixer_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(21)",
       "_sourceFile": "game/data/models/npcs/npc_black_market_fixer.tres",
       "_scriptClass": "ModelData"
     },
@@ -16255,6 +16348,8 @@
       },
       "generator": "scripts/gen_blacksmith_model.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/npcs/npc_blacksmith_village_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(20)",
       "_sourceFile": "game/data/models/npcs/npc_blacksmith_village.tres",
       "_scriptClass": "ModelData"
     },
@@ -16273,6 +16368,8 @@
       },
       "generator": "scripts/gen_capital_npc_models.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/npcs/npc_concord_herald_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(21)",
       "_sourceFile": "game/data/models/npcs/npc_concord_herald.tres",
       "_scriptClass": "ModelData"
     },
@@ -16291,6 +16388,8 @@
       },
       "generator": "scripts/gen_warden_model.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/npcs/npc_deep_warden_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(21)",
       "_sourceFile": "game/data/models/npcs/npc_deep_warden.tres",
       "_scriptClass": "ModelData"
     },
@@ -16309,6 +16408,8 @@
       },
       "generator": "scripts/gen_capital_npc_models.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/npcs/npc_elder_capital_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(23)",
       "_sourceFile": "game/data/models/npcs/npc_elder_capital.tres",
       "_scriptClass": "ModelData"
     },
@@ -16327,6 +16428,8 @@
       },
       "generator": "scripts/gen_ferryman_model.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/npcs/npc_ferryman_sundered_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(30)",
       "_sourceFile": "game/data/models/npcs/npc_ferryman_sundered.tres",
       "_scriptClass": "ModelData"
     },
@@ -16345,6 +16448,8 @@
       },
       "generator": "scripts/gen_guard_model.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/npcs/npc_guard_village_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(25)",
       "_sourceFile": "game/data/models/npcs/npc_guard_village.tres",
       "_scriptClass": "ModelData"
     },
@@ -16363,6 +16468,8 @@
       },
       "generator": "scripts/gen_herbalist_model.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/npcs/npc_herbalist_village_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(21)",
       "_sourceFile": "game/data/models/npcs/npc_herbalist_village.tres",
       "_scriptClass": "ModelData"
     },
@@ -16381,6 +16488,8 @@
       },
       "generator": "scripts/gen_trade_npc_models.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/npcs/npc_jeweler_haven_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(20)",
       "_sourceFile": "game/data/models/npcs/npc_jeweler_haven.tres",
       "_scriptClass": "ModelData"
     },
@@ -16399,6 +16508,8 @@
       },
       "generator": "scripts/gen_capital_npc_models.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/npcs/npc_merchant_capital_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(20)",
       "_sourceFile": "game/data/models/npcs/npc_merchant_capital.tres",
       "_scriptClass": "ModelData"
     },
@@ -16417,6 +16528,8 @@
       },
       "generator": "scripts/gen_merchant_model.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/npcs/npc_merchant_general_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(22)",
       "_sourceFile": "game/data/models/npcs/npc_merchant_general.tres",
       "_scriptClass": "ModelData"
     },
@@ -16435,6 +16548,8 @@
       },
       "generator": "scripts/gen_trade_npc_models.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/npcs/npc_salvor_wreck_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(20)",
       "_sourceFile": "game/data/models/npcs/npc_salvor_wreck.tres",
       "_scriptClass": "ModelData"
     },
@@ -16453,6 +16568,8 @@
       },
       "generator": "scripts/gen_tidewright_model.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/npcs/npc_tidewright_fenwick_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(23)",
       "_sourceFile": "game/data/models/npcs/npc_tidewright_fenwick.tres",
       "_scriptClass": "ModelData"
     },
@@ -16471,6 +16588,8 @@
       },
       "generator": "scripts/gen_elder_model.py",
       "license": "MIT",
+      "lod_asset_paths": "PackedStringArray(\"res://data/models/npcs/npc_village_elder_lod1.glb\")",
+      "lod_distances": "PackedFloat32Array(22)",
       "_sourceFile": "game/data/models/npcs/npc_village_elder.tres",
       "_scriptClass": "ModelData"
     },
@@ -18933,7 +19052,8 @@
         {
           "type": "quest",
           "quest_ids": [
-            "quest_market_ledger"
+            "quest_market_ledger",
+            "quest_bridge_deliver"
           ]
         },
         {
@@ -19158,7 +19278,9 @@
             "quest_wings_over_haven",
             "quest_watch_the_sky",
             "quest_bridge_reach_level",
-            "quest_bridge_achieve_step"
+            "quest_bridge_achieve_step",
+            "quest_bridge_escort",
+            "quest_bridge_defend"
           ]
         }
       ],
@@ -19655,6 +19777,127 @@
       "icon_path": "res://icons/quests/arena_trial.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_bridge_achieve_step.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_bridge_defend": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_bridge_defend",
+      "display_name": "Hold the Waking Stone",
+      "description": "Elder Sela frowns toward the plaza edge. 'A waystone woke ahead of its hour and its light is loose. Stand by it and wake it with E, then hold your ground until the stone steadies.'",
+      "quest_type": 1,
+      "difficulty": 0,
+      "giver_npc_id": "npc_village_elder",
+      "turn_in_npc_id": "npc_village_elder",
+      "min_level": 1,
+      "max_level": 100,
+      "objectives": [
+        {
+          "id": "hold_the_stone",
+          "type": 3,
+          "target": "errand_defend_haven_stone",
+          "count": 15
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 50
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 70
+        }
+      ],
+      "gold_reward": 50,
+      "xp_reward": 70,
+      "icon_path": "res://icons/quests/arena_trial.png",
+      "map_marker": "kill",
+      "_sourceFile": "game/data/quests/quest_bridge_defend.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_bridge_deliver": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_bridge_deliver",
+      "display_name": "A Fitting for the Still",
+      "description": "The general merchant slides a wrapped brass fitting across the counter. 'The herbalist ordered this for her still. Carry it to her and press E at her door.'",
+      "quest_type": 1,
+      "difficulty": 0,
+      "giver_npc_id": "npc_merchant_general",
+      "turn_in_npc_id": "npc_merchant_general",
+      "min_level": 1,
+      "max_level": 100,
+      "objectives": [
+        {
+          "id": "hand_the_fitting",
+          "type": 6,
+          "target": "npc_herbalist_village",
+          "item_id": "item_brass_fitting",
+          "count": 1
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 35
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 45
+        }
+      ],
+      "gold_reward": 35,
+      "xp_reward": 45,
+      "icon_path": "res://icons/quests/arena_trial.png",
+      "map_marker": "kill",
+      "_sourceFile": "game/data/quests/quest_bridge_deliver.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_bridge_escort": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_bridge_escort",
+      "display_name": "The Seed-Carrier's Road",
+      "description": "Elder Sela points to the edge of the plaza. 'The seed-carrier waits by the old post with next season's seed, and the field road is no place to walk alone. Press E at the carrier to start, stay close, and see them to the gold ring.'",
+      "quest_type": 1,
+      "difficulty": 0,
+      "giver_npc_id": "npc_village_elder",
+      "turn_in_npc_id": "npc_village_elder",
+      "min_level": 1,
+      "max_level": 100,
+      "objectives": [
+        {
+          "id": "walk_the_carrier",
+          "type": 2,
+          "target": "errand_escort_seed_carrier",
+          "count": 1
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 45
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 60
+        }
+      ],
+      "gold_reward": 45,
+      "xp_reward": 60,
+      "icon_path": "res://icons/quests/arena_trial.png",
+      "map_marker": "kill",
+      "_sourceFile": "game/data/quests/quest_bridge_escort.tres",
       "_scriptClass": "QuestData"
     },
     "quest_bridge_reach_level": {

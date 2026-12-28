@@ -24,6 +24,7 @@ const Layers = preload("res://core/schemas/layer_profile.gd")
 const WaterKit = preload("res://core/world/water_kit.gd")
 const SkyLaw = preload("res://core/world/sky_law.gd")
 const DressMerge = preload("res://core/world/dress_merge.gd")
+const MaterialShare = preload("res://core/world/material_share.gd")
 ## The main world's sea declaration: the visible shell and the swim law read
 ## ONE `OceanVolume` (data/oceans/ocean_sundered_sea.tres).
 const SEA_VOLUME_ID: String = "ocean_sundered_sea"
@@ -399,6 +400,15 @@ func _boot_waves() -> void:
 		if OS.get_environment("BOOT_TRACE") == "1":
 			print("[bootwave] + %s (%d ms after ready)" % [str(family), Time.get_ticks_msec() - _boot_start_ms])
 		builder.build_one(family)
+	## STATIC MATERIAL SHARE + SHADOW TRIM (T096): the world is fully built, so
+	## every static draw that mints a private copy of a material another draw
+	## already holds now points at ONE instance (the full-state match and the
+	## dynamic-owner exclusions live in MaterialShare), and transparent /
+	## unshaded / near-black emitter draws stop paying a shadow pass. Both are
+	## idempotent and report into metas so the probe and the perf bill can read
+	## the boot receipt without a second walk.
+	set_meta("material_share", MaterialShare.dedupe_under(world_root))
+	set_meta("shadow_trim", MaterialShare.trim_shadow_casters(self))
 	## THE WAVES-DONE STAMP: the probe reads this meta as the honest
 	## "world is fully dressed" moment; a meta ABSENT after 90 s is the
 	## environment verdict (old boots carry no stamp at all).
@@ -1294,9 +1304,22 @@ func _build_concord_loop() -> void:
 	var VP: GDScript = load("res://entities/village_props.gd")
 	VP.build_concord(world_root, planet_radius, TILE_LIFT, \
 		Callable(clipmap, "walk_surface_h"))
+	# THE ERRAND SITES (round 108): the escort posts and defend stones the
+	# ESCORT and DEFEND objectives count, seated from the errands catalog
+	# (`data/balance/errands.tres`) on the same meter-reach spawn frame.
+	var errand_rows: Array = []
+	var ds: Node = get_node_or_null("/root/DataService")
+	if ds != null and ds.has_method("get_errand_catalog"):
+		var catalog = ds.get_errand_catalog()
+		if catalog != null:
+			errand_rows = catalog.rows
+	if not errand_rows.is_empty():
+		VP.build_errand_sites(world_root, planet_radius, TILE_LIFT, \
+			Callable(clipmap, "walk_surface_h"), errand_rows)
 	var gl := _glog()
 	if gl:
 		gl.info("GlobeWorld: the Concord loop is live (Ancient Door + Concord Stone + Haven Waystone on the spawn plaza)")
+		gl.info("GlobeWorld: %d errand site(s) live (escort posts + defend stones)" % errand_rows.size())
 
 
 ## THE BLESSED MARKS (planar-retirement Step 1): the shard's chosen
@@ -1631,6 +1654,7 @@ func _build_portal_visuals(portal: Node3D) -> void:
 	light.light_color = Color(0.58, 0.78, 0.76)
 	light.light_energy = 0.4
 	light.omni_range = 5.5
+	SkyLaw.fade_omni(light)
 	light.position = Vector3(0, 1.6, 0)
 	portal.add_child(light)
 	# The stone arch is five unnamed boxes sharing one material: fold them per
@@ -1757,7 +1781,11 @@ func _push_body_fill(phase: float) -> void:
 func _push_village_fill(phase: float) -> void:
 	if _village_fill == null or not is_instance_valid(_village_fill) or _village_law == null:
 		return
-	_village_fill.light_energy = float(_village_law.fill_energy(phase))
+	var energy: float = float(_village_law.fill_energy(phase))
+	_village_fill.light_energy = energy
+	# The daylight bounce is parked once the sky law says 0 (deep night):
+	# a visible 0.0 omni still sits in the light list (T097 idle lights).
+	_village_fill.visible = energy > 0.0
 
 
 ## Push the night fill's practical light: the law says how strong it is at this
@@ -1814,6 +1842,7 @@ func _night_lamp_for(body: Node) -> OmniLight3D:
 		lamp.light_color = SkyLaw.LAMP_COLOR
 		lamp.omni_range = SkyLaw.LAMP_RANGE_M
 		lamp.omni_attenuation = SkyLaw.LAMP_ATTENUATION
+		SkyLaw.fade_omni(lamp)
 		# A shadow pass per frame is the wrong trade for a walking light: the
 		# village props already read from the moon fill and the sun's cascades.
 		lamp.shadow_enabled = false
@@ -2042,6 +2071,12 @@ func _dress_biome_landmarks() -> void:
 			if placed != null:
 				placed.set_meta("dress_kind", int(row[i]))
 				placed.set_meta("dress_source", "landmark")
+	# Each wrapper holds one leaf per material, so the per-wrapper fold in
+	# place_detail cannot fire; fold the auto-named leaves across the wrappers
+	# and merge the static MultiMesh parts that share a mesh + material into
+	# one batch per part shape (wrappers keep their name and meta).
+	dress_root.set_meta("dress_fold", DressMerge.fold_leaves(dress_root))
+	dress_root.set_meta("dress_batch", DressMerge.batch_multimeshes(dress_root))
 
 
 ## THE PANS RUNNER (S14.5's boat): the vessel physically rides the

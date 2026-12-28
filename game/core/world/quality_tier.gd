@@ -8,6 +8,11 @@
 ##
 ## DO NOT re-inline tier numbers in a consumer. If a family needs to scale,
 ## read `QualityTier.mult("<family>")` and author the value in data/quality.
+##
+## The auto-selected band also bounds the web client's picture (T097): the
+## render scale never sits above the band's own row in the graphics ladder,
+## the LOW band is capped at 30 fps, and glow/SSAO follow the band look that
+## SkyLaw.build_environment() authors. GraphicsService is the one reader.
 extends RefCounted
 class_name QualityTier
 
@@ -55,3 +60,18 @@ static func auto_select(width: int, height: int, is_mobile: bool) -> String:
 	if px <= 2_000_000:
 		return MEDIUM
 	return HIGH
+
+
+## The catalog key a band lives under in data/quality/: the shipped records
+## carry the "q_" prefix (q_low / q_medium / q_high) while the bands are named
+## low / medium / high. Returns `tier` when the catalog already keys it that
+## way, else the key whose stripped "q_" prefix equals `tier`; "" when missing.
+## The one door DataService.load_quality() reads, so an auto-selected band is
+## actually installed instead of silently falling back to HIGH (T097).
+static func catalog_key(catalog: Dictionary, tier: String) -> String:
+	if catalog.has(tier):
+		return tier
+	for key in catalog:
+		if str(key).trim_prefix("q_") == tier:
+			return str(key)
+	return ""

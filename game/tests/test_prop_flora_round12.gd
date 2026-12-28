@@ -335,6 +335,25 @@ func _run() -> void:
 		if mmi == null or not (mmi.material_override is ShaderMaterial) or mmi.material_override.shader != sh:
 			detail_mats_ok = false
 	_check("R4i every new batch part rides the foliage wind shader", detail_mats_ok)
+	# R4j (T097 clipmap primitive audit): the wildflower parts stay on their
+	# cheap dedicated meshes -- an 8-tri bloom and a 6-tri open stem tube. The
+	# family used to ride the 70-tri stone sphere and the 36-tri capped
+	# cylinder: 18,955 blooms made those two parts 96% of the whole globe
+	# MultiMesh triangle bill (2.01M of 2.10M).
+	var wf_head: MultiMeshInstance3D = _mmi(holder, "Wildflower")
+	var wf_stem: MultiMeshInstance3D = _mmi(holder, "WildflowerStem")
+	var wf_ht: int = -1
+	var wf_st: int = -1
+	if wf_head != null and wf_head.multimesh != null and wf_head.multimesh.mesh != null:
+		wf_ht = wf_head.multimesh.mesh.get_faces().size() / 3
+	if wf_stem != null and wf_stem.multimesh != null and wf_stem.multimesh.mesh != null:
+		wf_st = wf_stem.multimesh.mesh.get_faces().size() / 3
+	_check("R4j wildflower parts ride the cheap dedicated meshes (bloom=%d stem=%d tris; bloom<=8 stem<=6)" % [wf_ht, wf_st],
+		wf_ht >= 1 and wf_ht <= 8 and wf_st >= 1 and wf_st <= 6)
+	_check("R4j the wildflower part meshes are cached (same instance on second call)",
+		wf_head != null and wf_stem != null
+		and layer._wildflower_bloom_mesh() == wf_head.multimesh.mesh
+		and layer._wildflower_stem_mesh() == wf_stem.multimesh.mesh)
 
 	# --- R5: wildflower palette and hue drift ---------------------------
 	var pal: Array = layer._wildflower_palette()

@@ -1,6 +1,6 @@
 ### Added
 
-- **Fourteen sculta-authored gear models (T097-SYN-PG07M).** Sources
+- **Fourteen sculta-authored gear models (T101-SYN-PG07M).** Sources
   `game/data/art/src/<id>/<id>.sculta` build
   `game/data/models/gear/<id>.{glb,tres}` (`kind = 1`, scale 1.0, source /
   generator `sculta 0.5.1 (npx -y sculta-3d eval --scene --critique)` /
@@ -15,7 +15,7 @@
   `gear_breather` Tideworker Breather (14 / 602), `gear_tablet` Ward Tablet
   (13 / 268). 150 parts, 4,150 triangles, 291,692 GLB bytes. The model registry
   holds 101 records (`test_model_lod` pin 87 -> 101).
-- **Gear wiring on 228 equipment records (T097-SYN-PG07M).** All 108 weapons,
+- **Gear wiring on 228 equipment records (T101-SYN-PG07M).** All 108 weapons,
   79 armors and 41 accessories in `data/weapons`, `data/armors`,
   `data/accessories` now name `gear_model_id`, `attach_bone`, `gear_fit`
   (0 BONE, 1 GIRTH, 2 HEIGHT) and, where used, `gear_region` / `gear_pair`,
@@ -27,7 +27,7 @@
   by `accessory_type` (necklace -> `gear_amulet`, bracelet -> `gear_bracelet`
   pair, breather -> `gear_breather`, tablet -> `gear_tablet`). The 10 ring
   records stay model-less (no finger bone in the canon skeleton).
-- **Sixty-three painted record icons (T097-SYN-PG07M).** `scripts/icon_art.py`
+- **Sixty-three painted record icons (T101-SYN-PG07M).** `scripts/icon_art.py`
   SPECS 463 -> 526: 28 titles (`titles/<name>`), 20 NPCs (`npcs/<name>`, new
   `game/icons/npcs/`), 3 signs (`signs/<name>`), 12 canon gear items
   (`items/*_canon`, replacing the `sealed_crate.png` placeholder). The 28

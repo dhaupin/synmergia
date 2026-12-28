@@ -40,6 +40,7 @@ func _initialize() -> void:
 	_test_moon_fill_law()
 	_test_moon_fill_points_at_the_moon()
 	_test_the_moon_light_node()
+	_test_idle_lights()
 	_finish()
 
 
@@ -286,7 +287,38 @@ func _test_the_moon_light_node() -> void:
 		is_equal_approx(light.light_energy, SkyLaw.moon_fill_energy(NIGHT_PHASE, 0.0)))
 	_assert("the node rides the moon it was handed (%s)" % str(light.basis.z),
 		light.basis.z.is_equal_approx(dir))
+	# T097 idle lights: the fill leaves the active light list when the law says 0.
+	_assert("night: the moon fill is visible", light.visible)
+	moon.call("_apply_phase_shading", DAY_PHASE)
+	_assert("noon: the moon fill is parked (visible false, energy 0.0)",
+		not light.visible and light.light_energy == 0.0)
 	moon.free()
+
+
+## T097 idle lights: a zero-energy fill is parked, and every decorative omni
+## fades out past its own range so it leaves the clustered light list.
+func _test_idle_lights() -> void:
+	var lamp := OmniLight3D.new()
+	lamp.omni_range = 9.0
+	SkyLaw.fade_omni(lamp)
+	_assert("fade_omni turns distance fade on (begin %.1f, length %.1f)" % [lamp.distance_fade_begin, lamp.distance_fade_length],
+		lamp.distance_fade_enabled and is_equal_approx(lamp.distance_fade_begin, 9.0) and is_equal_approx(lamp.distance_fade_length, 4.5))
+	var plaza := OmniLight3D.new()
+	plaza.omni_range = 70.0
+	SkyLaw.fade_omni(plaza, 55.0, 20.0)
+	_assert("fade_omni takes explicit begin and length (%.1f / %.1f)" % [plaza.distance_fade_begin, plaza.distance_fade_length],
+		is_equal_approx(plaza.distance_fade_begin, 55.0) and is_equal_approx(plaza.distance_fade_length, 20.0))
+	lamp.free()
+	plaza.free()
+	var sun_script: GDScript = load("res://entities/sky_sun.gd")
+	if sun_script == null:
+		return
+	var sun: Node3D = sun_script.new()
+	sun.call("_build_light")
+	var bounce: DirectionalLight3D = sun.get_node_or_null("BounceLight") as DirectionalLight3D
+	_assert("the bounce fill starts parked (energy 0.0, visible false)",
+		bounce != null and bounce.light_energy == 0.0 and not bounce.visible)
+	sun.free()
 
 
 func _assert(name: String, cond: bool) -> void:

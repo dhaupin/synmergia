@@ -118,6 +118,18 @@ func _run() -> void:
 		for m in meshes:
 			if (m as MeshInstance3D).is_visible_in_tree():
 				visible += 1
+		# T097: a body past its record's LOD distance draws ModelRootLOD<n>
+		# instead of ModelRoot (both are the body, one per distance). Count
+		# the shown variant's visible meshes too, so E1 still asks "is the
+		# body drawn".
+		if visible == 0 and model_root != null:
+			for c in body.get_children():
+				if str(c.name).begins_with("ModelRootLOD") and (c as Node3D).visible:
+					var lod_meshes: Array = []
+					_collect_meshes(c, lod_meshes)
+					for m in lod_meshes:
+						if (m as MeshInstance3D).is_visible_in_tree():
+							visible += 1
 		if model_root == null or visible == 0:
 			no_mount.append("%s (root=%s meshes=%d visible=%d)" % [id, str(model_root != null), meshes.size(), visible])
 		if id == "training_dummy":

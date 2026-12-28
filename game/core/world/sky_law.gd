@@ -179,8 +179,13 @@ const TONEMAP_EXPOSURE: float = 1.0
 ## The sun's shadow footprint. The clipmap's near ring is ~180 m, so a 4-split
 ## cascade ending there spends every shadow texel where the player can see the
 ## ground; beyond it the terrain is a lit heightfield, which at that distance
-## is indistinguishable.
+## is indistinguishable. HIGH keeps that planet law; MEDIUM and LOW (a web
+## client at 720-1080p, phones) end the far cascade sooner, so the shadow pass
+## draws less of the view and the far cascades stay dense instead of covering
+## sub-pixel shadows. One reader: `shadow_distance()`.
 const SHADOW_MAX_DISTANCE: float = 180.0
+const SHADOW_MAX_DISTANCE_MEDIUM: float = 120.0
+const SHADOW_MAX_DISTANCE_LOW: float = 80.0
 const SHADOW_SPLIT_1: float = 0.10
 const SHADOW_SPLIT_2: float = 0.25
 const SHADOW_SPLIT_3: float = 0.50
@@ -295,6 +300,21 @@ static func push_body_fill(light: DirectionalLight3D, cam_basis: Basis, phase: f
 	light.light_energy = body_fill_energy(phase)
 	light.light_color = body_fill_color(phase)
 	light.basis = body_fill_basis(cam_basis)
+
+
+## A decorative omni lamp's useful reach IS its `omni_range` (attenuation is
+## zero there); distance fade drops the lamp out of the clustered light list
+## once the camera is past that reach instead of keeping every harbor, forge,
+## portal and shrine lamp active world-wide (T097 idle lights). `begin_m` < 0
+## uses the light's own range; `length_m` < 0 uses half the range. The output
+## inside the range is untouched: the fade starts where attenuation reaches 0.
+static func fade_omni(light: OmniLight3D, begin_m: float = -1.0, length_m: float = -1.0) -> void:
+	if light == null:
+		return
+	var r: float = maxf(light.omni_range, 0.01)
+	light.distance_fade_enabled = true
+	light.distance_fade_begin = r if begin_m < 0.0 else begin_m
+	light.distance_fade_length = (r * 0.5) if length_m < 0.0 else length_m
 
 
 ## The direction a lamp must TRAVEL to look like moonlight: from the moon in
@@ -498,6 +518,10 @@ static func cloud_speed(tier: String = "") -> float:
 ## The sky dome: SkyLaw's own shader (gradient, sun disc + halo, drifting
 ## clouds, stars). The tier decides whether clouds exist at all; radiance is
 ## 256 because Godot's realtime sky path only supports that size.
+## The radiance map is refreshed INCREMENTALLY across frames instead of being
+## recomputed in full every frame (PROCESS_MODE_REALTIME): the day clock and the
+## cloud drift move slowly, so ambient light and reflections still follow the
+## sky while the per-frame sky cost drops.
 static func _build_sky(tier: String = "") -> Sky:
 	var t: String = tier if not tier.is_empty() else QualityTierRef.id()
 	var sky := Sky.new()
@@ -509,9 +533,21 @@ static func _build_sky(tier: String = "") -> Sky:
 	mat.set_shader_parameter("u_dusk", 0.0)
 	mat.set_shader_parameter("u_haze", SKY_HAZE)
 	sky.sky_material = mat
-	sky.process_mode = Sky.PROCESS_MODE_REALTIME
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 	sky.radiance_size = Sky.RADIANCE_SIZE_256
 	return sky
+
+
+## The sun's shadow footprint for one tier, in metres: HIGH is the authored
+## planet law, MEDIUM and LOW stop the far cascade sooner (see the constants).
+static func shadow_distance(tier: String = "") -> float:
+	var t: String = tier if not tier.is_empty() else QualityTierRef.id()
+	match t:
+		QualityTierRef.MEDIUM:
+			return SHADOW_MAX_DISTANCE_MEDIUM
+		QualityTierRef.LOW:
+			return SHADOW_MAX_DISTANCE_LOW
+	return SHADOW_MAX_DISTANCE
 
 
 ## Configure a sun light's shadows for a planet-scale clipmap. Without this the
@@ -525,7 +561,7 @@ static func configure_sun(light: DirectionalLight3D, tier: String = "") -> void:
 	if not light.shadow_enabled:
 		return
 	light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	light.directional_shadow_max_distance = SHADOW_MAX_DISTANCE
+	light.directional_shadow_max_distance = shadow_distance(t)
 	light.directional_shadow_split_1 = SHADOW_SPLIT_1
 	light.directional_shadow_split_2 = SHADOW_SPLIT_2
 	light.directional_shadow_split_3 = SHADOW_SPLIT_3

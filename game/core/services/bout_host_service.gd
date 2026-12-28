@@ -29,7 +29,9 @@
 ## arity stays 2; the book key rides the bind).
 extends Node
 
-const ArenaScene = preload("res://scenes/instances/arena_instance.gd")
+# The arena instance script is loaded when a room is actually hosted or a
+# trial opens (T097), not with the autoload compile.
+const ARENA_SCENE_PATH := "res://scenes/instances/arena_instance.gd"
 const NotifKind = preload("res://core/notifications/notification_kind.gd").NotifKind
 const Contract = preload("res://core/schemas/instance_contract.gd")
 
@@ -126,7 +128,10 @@ func _on_trial_fallback_due(zone_id: String, block: Dictionary) -> void:
 		return
 	_trial_seq += 1
 	var instance_id: String = "trial_%s_%d_%d" % [zone_id, int(Time.get_unix_time_from_system()), _trial_seq]
-	var room = ArenaScene.new()
+	var arena_script: Script = load(ARENA_SCENE_PATH)
+	if arena_script == null:
+		return
+	var room = arena_script.new()
 	room.zone_data = zone
 	room.instance_id = instance_id
 	room._trial = true
@@ -195,7 +200,10 @@ func host_room(zone_id: String, instance_id: String, team_a: Array, team_b: Arra
 	if zone == null:
 		GameLog.warn("BoutHostService: unknown zone %s; assembly dropped" % zone_id)
 		return false
-	var room = ArenaScene.new()
+	var arena_script: Script = load(ARENA_SCENE_PATH)
+	if arena_script == null:
+		return false
+	var room = arena_script.new()
 	room.zone_data = zone
 	room.instance_id = instance_id
 	# Room registers itself with ArenaRoomService on tree entry.

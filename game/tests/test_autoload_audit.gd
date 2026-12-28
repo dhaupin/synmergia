@@ -30,6 +30,28 @@ const ALLOWLIST := {
 			+ "game/core/autoload/qos_service.gd.",
 }
 
+# The autoload compile closure (T097): every .gd reachable from an autoload
+# script through preload() or a global class_name reference in code compiles
+# before the first frame. T097 moved UI screens, server-only stores and
+# rare-path scripts to first-use load(), cutting the closure by ~19k lines;
+# this scanner then read 303 files / 118,604 lines (split("\n") counts the
+# trailing newline as one more line per file). The ceiling leaves room for
+# growth but catches a UI tree slipping back in.
+const AUTOLOAD_CLOSURE_LINE_CEILING := 129000
+## UI screens that must never sit in the autoload compile closure: preloading
+## one from an entity or service drags the whole HUD/menu tree into boot.
+const AUTOLOAD_CLOSURE_BANNED := [
+	"ui/components/menu_manager.gd",
+	"ui/components/chat_ui.gd",
+	"ui/hud/hud_layer.gd",
+	"ui/components/shop_ui.gd",
+	"ui/components/ui_panel.gd",
+	"ui/components/combat_log.gd",
+	"ui/components/skill_academy_ui.gd",
+	"ui/components/blacksmith_ui.gd",
+	"ui/components/virtual_joystick.gd",
+]
+
 
 func _ok(label: String, suffix: String = "", count: String = "") -> void:
 	_passed += 1
@@ -53,6 +75,26 @@ func _init() -> void:
 
 	var class_names := _build_class_name_map()
 	_ok("scanned class_name declarations (" + str(class_names.size()) + " classes)")
+
+	# Autoload compile closure: files + lines reachable from the autoloads by
+	# preload() or by a global class_name reference in code, and the UI
+	# screens banned from it.
+	var closure := _preload_closure(autoloads, class_names)
+	var closure_lines := 0
+	for rel in closure:
+		closure_lines += int(closure[rel])
+	_ok("autoload preload closure measured", str(closure.size()) + " files, " + str(closure_lines) + " lines")
+	if closure.size() < 200:
+		_fail("autoload preload closure looks truncated", str(closure.size()) + " files")
+	if closure_lines <= AUTOLOAD_CLOSURE_LINE_CEILING:
+		_ok("autoload preload closure under ceiling", str(closure_lines), "<= " + str(AUTOLOAD_CLOSURE_LINE_CEILING))
+	else:
+		_fail("autoload preload closure over ceiling", str(closure_lines) + " > " + str(AUTOLOAD_CLOSURE_LINE_CEILING))
+	for rel in AUTOLOAD_CLOSURE_BANNED:
+		if closure.has(rel):
+			_fail("UI screen in autoload closure (load it at first use)", str(rel))
+		else:
+			_ok("not in autoload closure: " + str(rel))
 
 	# For each autoload, check if the same name has a class_name.
 	# If so, ensure it's in the allowlist.
@@ -79,6 +121,78 @@ func _init() -> void:
 	print("--- end danger zone ---")
 
 	_finish()
+
+
+# Returns { rel_path: lines } for every .gd reachable from an autoload script
+# through preload() OR a global class_name reference in code (both make the
+# compiler load that script before the first frame). Comments and string
+# literals are stripped first, so a node name like "ChatUI" or a comment that
+# names a class does not count.
+func _preload_closure(autoloads: Dictionary, class_names: Dictionary) -> Dictionary:
+	var re := RegEx.new()
+	re.compile("preload\\(\\s*\"res://([^\"]+\\.gd)\"\\s*\\)")
+	var alt := ""
+	for n in class_names.keys():
+		if alt != "":
+			alt += "|"
+		alt += str(n)
+	var cn_re := RegEx.new()
+	cn_re.compile("\\b(" + alt + ")\\b")
+	var seen: Dictionary = {}
+	var stack: Array = []
+	for k in autoloads:
+		var p: String = str(autoloads[k])
+		if p.begins_with("*"):
+			p = p.substr(1)
+		stack.append(p.trim_prefix("res://"))
+	while not stack.is_empty():
+		var rel: String = str(stack.pop_back())
+		if seen.has(rel):
+			continue
+		var txt := FileAccess.get_file_as_string("res://" + rel)
+		if txt.is_empty() and not FileAccess.file_exists("res://" + rel):
+			continue
+		seen[rel] = txt.split("\n").size()
+		for m in re.search_all(txt):
+			var dep: String = m.get_string(1)
+			if not seen.has(dep):
+				stack.append(dep)
+		var code := _code_only(txt)
+		for m in cn_re.search_all(code):
+			var cls: String = m.get_string(1)
+			var cpath: String = str(class_names.get(cls, ""))
+			if cpath == "":
+				continue
+			var crel: String = cpath.trim_prefix("res://")
+			if crel != rel and not seen.has(crel):
+				stack.append(crel)
+	return seen
+
+
+# Script text with comments and string literals blanked out (so identifiers
+# that only appear in prose or in a node-name string are not dependencies).
+func _code_only(txt: String) -> String:
+	var out := ""
+	for line in txt.split("\n"):
+		var in_str := false
+		var kept := ""
+		var i := 0
+		while i < line.length():
+			var ch := line[i]
+			if in_str:
+				if ch == "\\":
+					i += 1
+				elif ch == "\"":
+					in_str = false
+			elif ch == "\"":
+				in_str = true
+			elif ch == "#":
+				break
+			else:
+				kept += ch
+			i += 1
+		out += kept + "\n"
+	return out
 
 
 # Returns { autoload_name: script_path }.

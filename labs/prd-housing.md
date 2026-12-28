@@ -40,11 +40,15 @@ list.
 | Remove a station | `remove_station(player, plot_id, function)` | Refunds the furnishing item |
 | Plot status | `get_plot_stations` | Returns `{function: true}` for the plot |
 | Station resolve | `resolve_nearby_station(player)` | Nearest placed station within its data radius |
+| Authored catalog + deed (round 103) | `buy_plot`, `authored_plots`, `owned_by`, `owned_record` | Plots from `data/balance/housing_catalog.tres`; the deed persists under `housing:owned` |
+| Upkeep charge (round 108) | `upkeep_due`, `upkeep_owed`, `pay_upkeep` | One period (`upkeep_period_hours` in `housing_balance.tres`, 168 h) for the plot's `upkeep_gold`; `upkeep_paid_until` on the deed; blocks `build_house` with `upkeep_due` while overdue |
+| Visitor list (round 108) | `visit_plot`, `note_visitor`, `visitors_for`, `visitor_count` | Non-owners only, deduped, newest first, capped at 20, persisted under `housing:visitors` |
 
 The demo plot is registered in `game/scenes/worlds/globe_world.gd` as
 `plot_haven_1` near the spawn surface, with a 50,000 gold price. There is no
-`data/plots/` directory and no plot resource schema. A second plot requires a
-scene edit or a new registration call.
+`data/plots/` directory and no plot resource schema; authored plots live in
+`data/balance/housing_catalog.tres` (round 103) and the housing panel
+(`game/ui/components/housing_ui.gd`, round 104) lists them beside the ring.
 
 ## Commands
 
@@ -58,11 +62,15 @@ scene edit or a new registration call.
 | `/dismissguard` | Frees the guard slot; no gold refund |
 | `/placestation <furnishing_id>` | Consumes a functional furnishing item and places its station |
 | `/removestation` | Removes the first placed station and refunds the item |
+| `/payupkeep` | Pays one upkeep period on the owned plot the player stands on (round 108) |
 
 All commands are routed through `ChatService` into
 `HousingService.handle_housing_command`. The service resolves the nearest
-owned plot from the sender's current position; there is no housing UI and no
-per-plot permission command.
+owned plot from the sender's current position. `/plotinfo` on an owned plot
+notes a non-owner as a visitor and reports upkeep due and visitor count. The
+housing panel (`game/ui/components/housing_ui.gd`) is the second surface: its
+owned line shows `Paid.` or `Due now: N gold (/payupkeep).` plus the visitor
+names. There is no per-plot permission command.
 
 ## House tiers
 
@@ -157,8 +165,12 @@ Decorative Hearth Kit items (`furn_fireplace_stone`, `furn_wooden_chair`,
 their `provides_function` is blank or non-station (`lore_library`,
 `ambient_light`, `home_bind`). There is no general furniture-placement path.
 
-`FurnishingData.maintenance_cost` and `Item.maintenance_cost` exist but have no
-reader; no housing upkeep is charged today.
+`FurnishingData.maintenance_cost` and `Item.maintenance_cost` still have no
+reader. Upkeep is charged instead per plot from data: each deed carries
+`upkeep_paid_until` (round 108), started at purchase for one period of
+`upkeep_period_hours` (168 h) and extended by `pay_upkeep` for the plot's own
+`upkeep_gold` (25 / 40 / 60 in the catalog). While an upkeep is due,
+`build_house` refuses `upkeep_due`.
 
 ## Persistence and authority
 
@@ -194,11 +206,18 @@ teleport home, storage, guild houses or relocation. Those are not shipped.
 
 ## Known gaps
 
-- No plot persistence and no plot catalog. The demo plot is a scene
-  registration, not authored world data.
-- No housing UI. The only player surface is chat commands.
-- No interior/exterior customization, no general furniture placement, no
-  storage chest, no teleport-home command and no guild house.
+- **Plot catalog and deed persistence are CLOSED (rounds 103 and 108).**
+  Authored plots live in `data/balance/housing_catalog.tres`; deeds persist
+  under `housing:owned` (with `upkeep_paid_until`); visitors persist under
+  `housing:visitors`; the panel exists (`housing_ui.gd`). The demo scene plot
+  (`plot_haven_1`) is still a scene registration.
+- **Upkeep charge and visitor list are CLOSED (round 108).**
+  `test_housing_gaps.gd` is the receipt. Still open from the same thin list:
+  a housing plot door (there is no door interactable or interior) and
+  decorative furnishings placement (only functional stations can be placed;
+  Hearth Kit items still have no placement path).
+- No interior/exterior customization, no storage chest, no teleport-home
+  command and no guild house.
 - No plot access enforcement on the house structure; only guards and ankhs
   carry `PlacementAccess`.
 - No relocation, sale, abandonment or demolition. One plot per player and one
@@ -206,8 +225,8 @@ teleport home, storage, guild houses or relocation. Those are not shipped.
 - `prd.md` sec. 8 lists four house types (small/medium/large/mansion) and
   several P1 features that do not exist; the data has three tiers
   (Claim/Cottage/Hall) and the service has the narrower surface above.
-- House tier `features`, `model_path` and maintenance costs are authored but
-  unread; do not treat them as mechanics.
+- House tier `features` and `model_path` are authored but unread; do not treat
+  them as mechanics.
 - `prd-monetization.md` sec. 19's deed move, clock door, hallmark and
   chartered homestead are a designed overlay, not current behavior. This
   document is the base they must build on.

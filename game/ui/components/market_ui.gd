@@ -16,6 +16,7 @@ extends "res://ui/components/ui_panel.gd"
 class_name MarketUI
 
 const QuantityStepper = preload("res://ui/components/quantity_stepper.gd")
+const ItemScript = preload("res://core/schemas/item.gd")
 
 ## Runtime lookups only: a bare autoload identifier does not compile in a
 ## `--script` run (the house rule every panel here follows).
@@ -85,6 +86,10 @@ func _seat_in_canvas() -> void:
 ## law.
 
 var _search_edit: LineEdit
+## Category browse (round 108): index 0 is "All categories" (-1); every later
+## index maps to one `Item.item_category` enum value through `_category_ids`.
+var _category_pick: OptionButton
+var _category_ids: Array = []
 var _results: VBoxContainer
 var _status: Label
 var _bag_pick: OptionButton
@@ -166,6 +171,24 @@ func _setup_content() -> void:
 		"Type part of an item name, then press Search.")
 	_search_edit.text_submitted.connect(_on_search_submitted)
 	search_row.add_child(_search_edit)
+	# Category browse: narrow the board to one item category (or all of them).
+	_category_pick = OptionButton.new()
+	_category_pick.name = "CategoryPick"
+	_category_pick.fit_to_longest_item = false
+	_category_pick.clip_text = true
+	_category_pick.custom_minimum_size = Vector2(128, 0)
+	_category_pick.tooltip_text = "Show only one kind of item."
+	_category_pick.add_item("All categories")
+	_category_ids = [-1]
+	for key in ItemScript.ItemCategory.keys():
+		_category_pick.add_item(str(key).capitalize())
+		_category_ids.append(int(ItemScript.ItemCategory[key]))
+	_category_pick.select(0)
+	UIStyles.apply_accessibility(_category_pick, "Category",
+		"Show only one kind of item, or every category.")
+	_category_pick.item_selected.connect(_on_category_selected)
+	_fit_tap_target(_category_pick)
+	search_row.add_child(_category_pick)
 	_search_btn = create_accessible_button("Search", "List every market listing that matches")
 	_search_btn.name = "SearchButton"
 	_fit_tap_target(_search_btn)
@@ -427,6 +450,19 @@ func open_market(player_id: String) -> void:
 		refresh()
 
 
+## The category filter the picker currently selects (-1 = all categories).
+func selected_category() -> int:
+	if _category_pick == null or _category_pick.selected < 0 \
+			or _category_pick.selected >= _category_ids.size():
+		return -1
+	return int(_category_ids[_category_pick.selected])
+
+
+## Test read path: how many category rows the picker offers (All + one per enum).
+func category_count() -> int:
+	return _category_pick.item_count if _category_pick != null else 0
+
+
 ## One read of the service, one row per listing. `row_count()` is the test's
 ## read path -- it is the same list the panel renders, not a copy.
 func refresh() -> void:
@@ -438,7 +474,8 @@ func refresh() -> void:
 	_clear(_results)
 	_clear(_my_posts)
 	var query := _search_edit.text if _search_edit != null else ""
-	var rows: Array = svc.search(query)
+	var category: int = selected_category()
+	var rows: Array = svc.search(query, category)
 	if _results_head != null:
 		if rows.is_empty():
 			_results_head.text = "For sale"
@@ -446,9 +483,12 @@ func refresh() -> void:
 			_results_head.text = "For sale (%d)" % rows.size()
 	if rows.is_empty():
 		var search_text := query.strip_edges()
-		if search_text.is_empty():
+		if search_text.is_empty() and category < 0:
 			_results.add_child(_make_empty_card("No listings yet",
 				"Spare items listed by players show up below.", "ResultsEmpty"))
+		elif search_text.is_empty():
+			_results.add_child(_make_empty_card("No matches",
+				"Nothing for sale in this category yet. Try All categories.", "ResultsEmpty"))
 		else:
 			_results.add_child(_make_empty_card("No matches",
 				"Nothing for sale matches \"%s\". Try another name." % search_text, "ResultsEmpty"))
@@ -618,6 +658,12 @@ func _mine_row(row: Dictionary) -> Control:
 	label.text = "%s x%d" % [str(row["item_name"]), int(row["qty"])]
 	line.add_child(label)
 
+	# Listing expiry (round 108): the row's own tooltip says when the offer ends.
+	var ends_in: int = int(row.get("expires_in_sec", 0))
+	if ends_in > 0:
+		var hours_left: int = maxi(1, int(ceil(float(ends_in) / 3600.0)))
+		label.tooltip_text = "Expires in about %d h" % hours_left
+
 	var price := Label.new()
 	price.text = "%d g" % int(row["price"])
 	price.custom_minimum_size.x = 88.0
@@ -646,6 +692,10 @@ func _clear(box: Node) -> void:
 ## ---------- presses -------------------------------------------------------
 
 func _on_search_submitted(_text: String) -> void:
+	refresh()
+
+
+func _on_category_selected(_index: int) -> void:
 	refresh()
 
 

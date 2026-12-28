@@ -37,13 +37,23 @@ var _breath_bar: ProgressBar
 var _breath_label: Label
 var _pressure_label: Label
 
-var _poll_t: float = 0.0
 var _drown_flash: bool = false
 
 func _ready() -> void:
 	_setup_ui()
 	_setup_accessibility()
 	visible = false
+	# The heartbeat is a Timer, not a per-frame _process: a dry body (the
+	# common case) used to run a 60 Hz poll for a book that changes a few
+	# times a second. The Timer wakes at the same POLL_S cadence and calls
+	# the same poll law.
+	var poll_timer := Timer.new()
+	poll_timer.name = "SeaBarPoll"
+	poll_timer.wait_time = POLL_S
+	poll_timer.one_shot = false
+	poll_timer.timeout.connect(_poll)
+	add_child(poll_timer)
+	poll_timer.start()
 
 func _setup_accessibility() -> void:
 	UIStyles.apply_accessibility(self, "Sea state", "Your breath, depth band and pressure while swimming.")
@@ -119,11 +129,7 @@ func update_from_body(body: Node) -> void:
 ## Poll heartbeat: read the local body's book on the timer.
 ## -------------------------------------------------------------
 
-func _process(delta: float) -> void:
-	_poll_t -= delta
-	if _poll_t > 0.0:
-		return
-	_poll_t = POLL_S
+func _poll() -> void:
 	var pm = Engine.get_main_loop().root.get_node_or_null(NodePath("PlayerManager")) \
 		if Engine.get_main_loop() is SceneTree else null
 	if pm == null:

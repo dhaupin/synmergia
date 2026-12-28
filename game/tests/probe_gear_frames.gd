@@ -1,6 +1,6 @@
 ## probe_gear_frames.gd -- rendered look receipt for the T097 gear library.
 ##
-## Puts the fourteen sculta-authored gear models (T097-SYN-PG07M) on the real
+## Puts the fourteen sculta-authored gear models (T101-SYN-PG07M) on the real
 ## human male body through GearMount and on a daylight stage, then saves frames:
 ##   melee  -- mace, legs, bracers (pair), amulet + canon cloak/helm/boots
 ##   ranged -- crossbow, breather, bracelet (pair), tablet + canon chest/legs

@@ -144,6 +144,10 @@ func _disc_mesh_material() -> ShaderMaterial:
 func _set_light(energy: float) -> void:
 	if _light != null:
 		_light.light_energy = energy
+		# A zero-energy fill is not a light: keep MoonLight out of the active
+		# light list through the day instead of a visible DirectionalLight at
+		# 0.0 (T097 idle lights).
+		_light.visible = energy > 0.0
 
 
 ## Point the fill at the moon the disc is riding. A sky with no moon keeps the
@@ -293,6 +297,8 @@ func _build_light() -> void:
 	_light.name = "MoonLight"
 	_light.light_color = SkyLaw.MOON_FILL_COLOR
 	_light.light_energy = 0.0
+	# Starts parked (hidden): the first _set_light call lights it at night.
+	_light.visible = false
 	# A shadow pass per frame buys nothing at a 0.45 ceiling on a moonlit
 	# village, and the lamp already runs without one (the round-33 trade).
 	_light.shadow_enabled = false

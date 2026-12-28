@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_bridge_deliver"
+display_name = "A Fitting for the Still"
+description = "The general merchant slides a wrapped brass fitting across the counter. 'The herbalist ordered this for her still. Carry it to her and press E at her door.'"
+quest_type = 1
+difficulty = 0
+giver_npc_id = "npc_merchant_general"
+turn_in_npc_id = "npc_merchant_general"
+min_level = 1
+max_level = 100
+objectives = [{"id": "hand_the_fitting", "type": 6, "target": "npc_herbalist_village", "item_id": "item_brass_fitting", "count": 1}]
+rewards = [{"type": "gold", "id": "", "quantity": 35}, {"type": "experience", "id": "", "quantity": 45}]
+gold_reward = 35
+xp_reward = 45
+icon_path = "res://icons/quests/arena_trial.png"
+map_marker = "kill"

@@ -165,7 +165,9 @@ func _ready() -> void:
 ## the world and never leaves an orphan behind on scene changes.
 var _beacon: Node3D = null
 var _beacon_owner_id: String = ""
-const WaypointBeaconScript = preload("res://ui/components/waypoint_beacon.gd")
+# The beacon visual is loaded when a waypoint is first shown (T097), not
+# with the autoload compile.
+const WAYPOINT_BEACON_PATH := "res://ui/components/waypoint_beacon.gd"
 
 func _ensure_beacon() -> void:
 	if _beacon != null and is_instance_valid(_beacon):
@@ -176,7 +178,10 @@ func _ensure_beacon() -> void:
 	var parent_node: Node = tree.current_scene if tree.current_scene else tree.root
 	if parent_node == null or not parent_node.is_inside_tree():
 		return
-	_beacon = WaypointBeaconScript.new()
+	var beacon_script: Script = load(WAYPOINT_BEACON_PATH)
+	if beacon_script == null:
+		return
+	_beacon = beacon_script.new()
 	_beacon.name = "WaypointBeacon"
 	parent_node.add_child(_beacon)
 
