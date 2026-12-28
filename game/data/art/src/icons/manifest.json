@@ -2529,6 +2529,28 @@
       ]
     },
     {
+      "id": "items/item_brass_fitting",
+      "kind": "icon",
+      "family": "items",
+      "title": "Brass Fitting",
+      "file": "items__item_brass_fitting.webp",
+      "width": 215,
+      "height": 261,
+      "size": 64,
+      "subject": "a small square brass fitting block with one round bolt hole and a filed flat edge, warm brass shine",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a small square brass fitting block with one round bolt hole and a filed flat edge, warm brass shine. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/ba650738-0eb5-49f6-ae92-82c4625a2227.jpg",
+      "sheet": "t104_staffs_b.jpg",
+      "sheet_cell": [
+        2,
+        3
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
       "id": "items/pauldrons_canon",
       "kind": "icon",
       "family": "items",
@@ -2810,6 +2832,776 @@
       "subject": "a pillared stub of pale Concord lead stamped with a spiral soulbinder's mark",
       "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a pillared stub of pale Concord lead stamped with a spiral soulbinder's mark. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
       "source_url": "https://www.codebuff.com/api/v1/generate-image/309daa58-0876-4ce8-bae2-3eeede08efa1.jpg"
+    },
+    {
+      "id": "items/wep_cleric_staff",
+      "kind": "icon",
+      "family": "items",
+      "title": "Cleric's Ashwood Staff",
+      "file": "items__wep_cleric_staff.webp",
+      "width": 219,
+      "height": 269,
+      "size": 64,
+      "subject": "an ornate ashwood cleric staff topped with a glowing golden sun-disc halo and a white-gold gem, brass bands on the shaft",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: an ornate ashwood cleric staff topped with a glowing golden sun-disc halo and a white-gold gem, brass bands on the shaft. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/6ba5cc90-668d-4938-95b1-317e807a0308.jpg",
+      "sheet": "t104_staffs_a.jpg",
+      "sheet_cell": [
+        0,
+        1
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "items/wep_cleric_staff_starter",
+      "kind": "icon",
+      "family": "items",
+      "title": "Cleric's Ashwood Staff (Recruit)",
+      "file": "items__wep_cleric_staff_starter.webp",
+      "width": 174,
+      "height": 269,
+      "size": 64,
+      "subject": "a simple ashwood cleric staff with a small brass ring at the top and a white cloth ribbon tied under the head",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a simple ashwood cleric staff with a small brass ring at the top and a white cloth ribbon tied under the head. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/6ba5cc90-668d-4938-95b1-317e807a0308.jpg",
+      "sheet": "t104_staffs_a.jpg",
+      "sheet_cell": [
+        0,
+        0
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "items/wep_conduit_wand",
+      "kind": "icon",
+      "family": "items",
+      "title": "Conduit Channeling Wand",
+      "file": "items__wep_conduit_wand.webp",
+      "width": 242,
+      "height": 267,
+      "size": 64,
+      "subject": "a copper-wound conduit wand with two forked prongs holding a crackling teal lightning orb",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a copper-wound conduit wand with two forked prongs holding a crackling teal lightning orb. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/63aee278-c479-4dcd-9a8c-9179e33f39a1.jpg",
+      "sheet": "t104_wands_reliquary.jpg",
+      "sheet_cell": [
+        0,
+        1
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "items/wep_conduit_wand_starter",
+      "kind": "icon",
+      "family": "items",
+      "title": "Conduit Channeling Wand (Recruit)",
+      "file": "items__wep_conduit_wand_starter.webp",
+      "width": 229,
+      "height": 267,
+      "size": 64,
+      "subject": "a short plain yew wand with a tiny glowing teal orb at the tip",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a short plain yew wand with a tiny glowing teal orb at the tip. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/63aee278-c479-4dcd-9a8c-9179e33f39a1.jpg",
+      "sheet": "t104_wands_reliquary.jpg",
+      "sheet_cell": [
+        0,
+        0
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "items/wep_grand_reliquary",
+      "kind": "icon",
+      "family": "items",
+      "title": "Grand Reliquary",
+      "file": "items__wep_grand_reliquary.webp",
+      "width": 246,
+      "height": 257,
+      "size": 64,
+      "subject": "an ornate golden sunburst reliquary with eight rays, a short chain and a glowing emerald-teal core gem",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: an ornate golden sunburst reliquary with eight rays, a short chain and a glowing emerald-teal core gem. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/63aee278-c479-4dcd-9a8c-9179e33f39a1.jpg",
+      "sheet": "t104_wands_reliquary.jpg",
+      "sheet_cell": [
+        2,
+        3
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "items/wep_mythril_wand_high",
+      "kind": "icon",
+      "family": "items",
+      "title": "Mythril Wand",
+      "file": "items__wep_mythril_wand_high.webp",
+      "width": 242,
+      "height": 278,
+      "size": 64,
+      "subject": "a slim silver-blue mythril wand with a crescent cradle holding an aqua gem",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a slim silver-blue mythril wand with a crescent cradle holding an aqua gem. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/63aee278-c479-4dcd-9a8c-9179e33f39a1.jpg",
+      "sheet": "t104_wands_reliquary.jpg",
+      "sheet_cell": [
+        1,
+        1
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "items/wep_oak_reliquary",
+      "kind": "icon",
+      "family": "items",
+      "title": "Oak Reliquary",
+      "file": "items__wep_oak_reliquary.webp",
+      "width": 222,
+      "height": 257,
+      "size": 64,
+      "subject": "a simple carved oak reliquary shrine box with brass bands and a small amber gem on its face",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a simple carved oak reliquary shrine box with brass bands and a small amber gem on its face. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/63aee278-c479-4dcd-9a8c-9179e33f39a1.jpg",
+      "sheet": "t104_wands_reliquary.jpg",
+      "sheet_cell": [
+        2,
+        2
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "items/wep_overclocker_staff",
+      "kind": "icon",
+      "family": "items",
+      "title": "Overclocker Cycle Staff",
+      "file": "items__wep_overclocker_staff.webp",
+      "width": 204,
+      "height": 269,
+      "size": 64,
+      "subject": "a mechanical overclocker staff topped with a large spinning brass gear and a copper coil around a glowing teal core",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a mechanical overclocker staff topped with a large spinning brass gear and a copper coil around a glowing teal core. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/6ba5cc90-668d-4938-95b1-317e807a0308.jpg",
+      "sheet": "t104_staffs_a.jpg",
+      "sheet_cell": [
+        0,
+        3
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "items/wep_overclocker_staff_starter",
+      "kind": "icon",
+      "family": "items",
+      "title": "Overclocker Cycle Staff (Recruit)",
+      "file": "items__wep_overclocker_staff_starter.webp",
+      "width": 179,
+      "height": 269,
+      "size": 64,
+      "subject": "a plain oak staff with a small brass cog wheel strapped near the top and a copper wire wrap",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a plain oak staff with a small brass cog wheel strapped near the top and a copper wire wrap. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/6ba5cc90-668d-4938-95b1-317e807a0308.jpg",
+      "sheet": "t104_staffs_a.jpg",
+      "sheet_cell": [
+        0,
+        2
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "items/wep_psion_staff",
+      "kind": "icon",
+      "family": "items",
+      "title": "Psion's Waking Staff",
+      "file": "items__wep_psion_staff.webp",
+      "width": 219,
+      "height": 255,
+      "size": 64,
+      "subject": "a slim silver psion staff with two prongs holding a floating glowing teal mind crystal",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a slim silver psion staff with two prongs holding a floating glowing teal mind crystal. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/6ba5cc90-668d-4938-95b1-317e807a0308.jpg",
+      "sheet": "t104_staffs_a.jpg",
+      "sheet_cell": [
+        1,
+        1
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "items/wep_psion_staff_starter",
+      "kind": "icon",
+      "family": "items",
+      "title": "Psion's Waking Staff (Recruit)",
+      "file": "items__wep_psion_staff_starter.webp",
+      "width": 174,
+      "height": 255,
+      "size": 64,
+      "subject": "a simple pale ash staff with a small violet crystal shard tied at the top",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a simple pale ash staff with a small violet crystal shard tied at the top. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/6ba5cc90-668d-4938-95b1-317e807a0308.jpg",
+      "sheet": "t104_staffs_a.jpg",
+      "sheet_cell": [
+        1,
+        0
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "items/wep_rune_staff",
+      "kind": "icon",
+      "family": "items",
+      "title": "Runesmith's Inscribed Staff",
+      "file": "items__wep_rune_staff.webp",
+      "width": 204,
+      "height": 255,
+      "size": 64,
+      "subject": "a heavy dark ironwood runesmith staff covered in glowing teal carved rune bands with a flat stone head bearing a bright rune",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a heavy dark ironwood runesmith staff covered in glowing teal carved rune bands with a flat stone head bearing a bright rune. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/6ba5cc90-668d-4938-95b1-317e807a0308.jpg",
+      "sheet": "t104_staffs_a.jpg",
+      "sheet_cell": [
+        1,
+        3
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "items/wep_rune_staff_starter",
+      "kind": "icon",
+      "family": "items",
+      "title": "Runesmith's Inscribed Staff (Recruit)",
+      "file": "items__wep_rune_staff_starter.webp",
+      "width": 179,
+      "height": 255,
+      "size": 64,
+      "subject": "a simple dark ironwood staff with a single glowing teal carved rune band near the top",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a simple dark ironwood staff with a single glowing teal carved rune band near the top. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/6ba5cc90-668d-4938-95b1-317e807a0308.jpg",
+      "sheet": "t104_staffs_a.jpg",
+      "sheet_cell": [
+        1,
+        2
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "items/wep_seer_wand",
+      "kind": "icon",
+      "family": "items",
+      "title": "Seer's Voidgaze Wand",
+      "file": "items__wep_seer_wand.webp",
+      "width": 246,
+      "height": 267,
+      "size": 64,
+      "subject": "a charcoal seer wand topped with a deep violet void orb ringed by a thin silver crescent and tiny star specks",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a charcoal seer wand topped with a deep violet void orb ringed by a thin silver crescent and tiny star specks. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/63aee278-c479-4dcd-9a8c-9179e33f39a1.jpg",
+      "sheet": "t104_wands_reliquary.jpg",
+      "sheet_cell": [
+        0,
+        3
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "items/wep_seer_wand_starter",
+      "kind": "icon",
+      "family": "items",
+      "title": "Seer's Voidgaze Wand (Recruit)",
+      "file": "items__wep_seer_wand_starter.webp",
+      "width": 222,
+      "height": 267,
+      "size": 64,
+      "subject": "a short dark wand with a small violet gem at the tip",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a short dark wand with a small violet gem at the tip. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/63aee278-c479-4dcd-9a8c-9179e33f39a1.jpg",
+      "sheet": "t104_wands_reliquary.jpg",
+      "sheet_cell": [
+        0,
+        2
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "items/wep_shaman_staff",
+      "kind": "icon",
+      "family": "items",
+      "title": "Shaman's Spirit Staff",
+      "file": "items__wep_shaman_staff.webp",
+      "width": 219,
+      "height": 326,
+      "size": 64,
+      "subject": "a gnarled driftwood shaman staff with three feathers, a bone charm and a glowing green spirit orb held in twisted roots",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a gnarled driftwood shaman staff with three feathers, a bone charm and a glowing green spirit orb held in twisted roots. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/6ba5cc90-668d-4938-95b1-317e807a0308.jpg",
+      "sheet": "t104_staffs_a.jpg",
+      "sheet_cell": [
+        2,
+        1
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "items/wep_shaman_staff_starter",
+      "kind": "icon",
+      "family": "items",
+      "title": "Shaman's Spirit Staff (Recruit)",
+      "file": "items__wep_shaman_staff_starter.webp",
+      "width": 174,
+      "height": 326,
+      "size": 64,
+      "subject": "a simple driftwood staff with one green feather and a bone bead tied at the top",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a simple driftwood staff with one green feather and a bone bead tied at the top. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/6ba5cc90-668d-4938-95b1-317e807a0308.jpg",
+      "sheet": "t104_staffs_a.jpg",
+      "sheet_cell": [
+        2,
+        0
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "items/wep_sorcerer_staff",
+      "kind": "icon",
+      "family": "items",
+      "title": "Sorcerer's Focus Staff",
+      "file": "items__wep_sorcerer_staff.webp",
+      "width": 204,
+      "height": 326,
+      "size": 64,
+      "subject": "a black sorcerer staff topped with a large glowing amber-orange fire orb cradled in iron claws with brass rings on the shaft",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a black sorcerer staff topped with a large glowing amber-orange fire orb cradled in iron claws with brass rings on the shaft. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/6ba5cc90-668d-4938-95b1-317e807a0308.jpg",
+      "sheet": "t104_staffs_a.jpg",
+      "sheet_cell": [
+        2,
+        3
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "items/wep_sorcerer_staff_starter",
+      "kind": "icon",
+      "family": "items",
+      "title": "Sorcerer's Focus Staff (Recruit)",
+      "file": "items__wep_sorcerer_staff_starter.webp",
+      "width": 179,
+      "height": 326,
+      "size": 64,
+      "subject": "a plain dark staff topped with a small amber fire orb held in two little brass claws",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a plain dark staff topped with a small amber fire orb held in two little brass claws. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/6ba5cc90-668d-4938-95b1-317e807a0308.jpg",
+      "sheet": "t104_staffs_a.jpg",
+      "sheet_cell": [
+        2,
+        2
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "items/wep_starmetal_master_cleric",
+      "kind": "icon",
+      "family": "items",
+      "title": "Starmetal Battle Staff of the Cleric",
+      "file": "items__wep_starmetal_master_cleric.webp",
+      "width": 223,
+      "height": 252,
+      "size": 64,
+      "subject": "a blue-grey star-metal battle staff with brass bands and a golden sun-disc halo holding a teal gem",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a blue-grey star-metal battle staff with brass bands and a golden sun-disc halo holding a teal gem. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/ba650738-0eb5-49f6-ae92-82c4625a2227.jpg",
+      "sheet": "t104_staffs_b.jpg",
+      "sheet_cell": [
+        1,
+        0
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "items/wep_starmetal_master_conduit",
+      "kind": "icon",
+      "family": "items",
+      "title": "Starmetal Wand of the Conduit",
+      "file": "items__wep_starmetal_master_conduit.webp",
+      "width": 229,
+      "height": 257,
+      "size": 64,
+      "subject": "a short star-metal wand with brass prongs holding a bright teal orb",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a short star-metal wand with brass prongs holding a bright teal orb. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/63aee278-c479-4dcd-9a8c-9179e33f39a1.jpg",
+      "sheet": "t104_wands_reliquary.jpg",
+      "sheet_cell": [
+        2,
+        0
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "items/wep_starmetal_master_overclocker",
+      "kind": "icon",
+      "family": "items",
+      "title": "Starmetal Battle Staff of the Overclocker",
+      "file": "items__wep_starmetal_master_overclocker.webp",
+      "width": 215,
+      "height": 252,
+      "size": 64,
+      "subject": "a blue-grey star-metal battle staff with a brass gear ring and a glowing teal coil at the head",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a blue-grey star-metal battle staff with a brass gear ring and a glowing teal coil at the head. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/ba650738-0eb5-49f6-ae92-82c4625a2227.jpg",
+      "sheet": "t104_staffs_b.jpg",
+      "sheet_cell": [
+        1,
+        1
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "items/wep_starmetal_master_psion",
+      "kind": "icon",
+      "family": "items",
+      "title": "Starmetal Battle Staff of the Psion",
+      "file": "items__wep_starmetal_master_psion.webp",
+      "width": 216,
+      "height": 252,
+      "size": 64,
+      "subject": "a blue-grey star-metal battle staff with a ring of silver prongs around a floating violet crystal cluster",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a blue-grey star-metal battle staff with a ring of silver prongs around a floating violet crystal cluster. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/ba650738-0eb5-49f6-ae92-82c4625a2227.jpg",
+      "sheet": "t104_staffs_b.jpg",
+      "sheet_cell": [
+        1,
+        2
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "items/wep_starmetal_master_rune",
+      "kind": "icon",
+      "family": "items",
+      "title": "Starmetal Battle Staff of the Runesmith",
+      "file": "items__wep_starmetal_master_rune.webp",
+      "width": 215,
+      "height": 252,
+      "size": 64,
+      "subject": "a blue-grey star-metal battle staff with a flat dark stone head bearing a bright glowing teal rune",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a blue-grey star-metal battle staff with a flat dark stone head bearing a bright glowing teal rune. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/ba650738-0eb5-49f6-ae92-82c4625a2227.jpg",
+      "sheet": "t104_staffs_b.jpg",
+      "sheet_cell": [
+        1,
+        3
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "items/wep_starmetal_master_seer",
+      "kind": "icon",
+      "family": "items",
+      "title": "Starmetal Wand of the Seer",
+      "file": "items__wep_starmetal_master_seer.webp",
+      "width": 242,
+      "height": 257,
+      "size": 64,
+      "subject": "a star-metal wand with a silver ring around a dark violet iris orb with a glowing slit",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a star-metal wand with a silver ring around a dark violet iris orb with a glowing slit. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/63aee278-c479-4dcd-9a8c-9179e33f39a1.jpg",
+      "sheet": "t104_wands_reliquary.jpg",
+      "sheet_cell": [
+        2,
+        1
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "items/wep_starmetal_master_shaman",
+      "kind": "icon",
+      "family": "items",
+      "title": "Starmetal Battle Staff of the Shaman",
+      "file": "items__wep_starmetal_master_shaman.webp",
+      "width": 223,
+      "height": 261,
+      "size": 64,
+      "subject": "a blue-grey star-metal battle staff with antler forks, green feathers and a glowing green orb",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a blue-grey star-metal battle staff with antler forks, green feathers and a glowing green orb. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/ba650738-0eb5-49f6-ae92-82c4625a2227.jpg",
+      "sheet": "t104_staffs_b.jpg",
+      "sheet_cell": [
+        2,
+        0
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "items/wep_starmetal_master_sorcerer",
+      "kind": "icon",
+      "family": "items",
+      "title": "Starmetal Battle Staff of the Sorcerer",
+      "file": "items__wep_starmetal_master_sorcerer.webp",
+      "width": 215,
+      "height": 261,
+      "size": 64,
+      "subject": "a blue-grey star-metal battle staff with iron claws holding a blazing red-orange flame orb",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a blue-grey star-metal battle staff with iron claws holding a blazing red-orange flame orb. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/ba650738-0eb5-49f6-ae92-82c4625a2227.jpg",
+      "sheet": "t104_staffs_b.jpg",
+      "sheet_cell": [
+        2,
+        1
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "items/wep_starmetal_master_temporalist",
+      "kind": "icon",
+      "family": "items",
+      "title": "Starmetal Battle Staff of the Temporalist",
+      "file": "items__wep_starmetal_master_temporalist.webp",
+      "width": 216,
+      "height": 261,
+      "size": 64,
+      "subject": "a blue-grey star-metal battle staff with a brass hourglass head full of glowing golden sand",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a blue-grey star-metal battle staff with a brass hourglass head full of glowing golden sand. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/ba650738-0eb5-49f6-ae92-82c4625a2227.jpg",
+      "sheet": "t104_staffs_b.jpg",
+      "sheet_cell": [
+        2,
+        2
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "items/wep_sunforged_wand_high",
+      "kind": "icon",
+      "family": "items",
+      "title": "Sunforged Wand",
+      "file": "items__wep_sunforged_wand_high.webp",
+      "width": 222,
+      "height": 278,
+      "size": 64,
+      "subject": "a golden sunforged wand topped with a radiant sun-disc and a ring of orange flame",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a golden sunforged wand topped with a radiant sun-disc and a ring of orange flame. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/63aee278-c479-4dcd-9a8c-9179e33f39a1.jpg",
+      "sheet": "t104_wands_reliquary.jpg",
+      "sheet_cell": [
+        1,
+        2
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "items/wep_temporalist_staff",
+      "kind": "icon",
+      "family": "items",
+      "title": "Temporalist's Hourglass Staff",
+      "file": "items__wep_temporalist_staff.webp",
+      "width": 215,
+      "height": 248,
+      "size": 64,
+      "subject": "a brass-framed hourglass full of glowing golden sand mounted on a walnut staff",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a brass-framed hourglass full of glowing golden sand mounted on a walnut staff. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/ba650738-0eb5-49f6-ae92-82c4625a2227.jpg",
+      "sheet": "t104_staffs_b.jpg",
+      "sheet_cell": [
+        0,
+        1
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "items/wep_temporalist_staff_starter",
+      "kind": "icon",
+      "family": "items",
+      "title": "Temporalist's Hourglass Staff (Recruit)",
+      "file": "items__wep_temporalist_staff_starter.webp",
+      "width": 223,
+      "height": 248,
+      "size": 64,
+      "subject": "a simple wooden staff with a small brass hourglass hanging from a top hook",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a simple wooden staff with a small brass hourglass hanging from a top hook. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/ba650738-0eb5-49f6-ae92-82c4625a2227.jpg",
+      "sheet": "t104_staffs_b.jpg",
+      "sheet_cell": [
+        0,
+        0
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "items/wep_walnut_staff",
+      "kind": "icon",
+      "family": "items",
+      "title": "Walnut Staff",
+      "file": "items__wep_walnut_staff.webp",
+      "width": 216,
+      "height": 248,
+      "size": 64,
+      "subject": "a plain knotted walnut wood staff with a leather grip wrap at the middle",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a plain knotted walnut wood staff with a leather grip wrap at the middle. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/ba650738-0eb5-49f6-ae92-82c4625a2227.jpg",
+      "sheet": "t104_staffs_b.jpg",
+      "sheet_cell": [
+        0,
+        2
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "items/wep_willow_wand",
+      "kind": "icon",
+      "family": "items",
+      "title": "Willow Wand",
+      "file": "items__wep_willow_wand.webp",
+      "width": 229,
+      "height": 278,
+      "size": 64,
+      "subject": "a pale green willow wand with a fresh leaf sprout and a small soft white-green glow at the tip",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a pale green willow wand with a fresh leaf sprout and a small soft white-green glow at the tip. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/63aee278-c479-4dcd-9a8c-9179e33f39a1.jpg",
+      "sheet": "t104_wands_reliquary.jpg",
+      "sheet_cell": [
+        1,
+        0
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "items/wep_zenithforged_staff_high",
+      "kind": "icon",
+      "family": "items",
+      "title": "Zenithforged Staff",
+      "file": "items__wep_zenithforged_staff_high.webp",
+      "width": 215,
+      "height": 248,
+      "size": 64,
+      "subject": "a radiant pale gold and silver staff with a winged crossguard, a bright sky-blue crystal at the crown and a small glowing halo",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a radiant pale gold and silver staff with a winged crossguard, a bright sky-blue crystal at the crown and a small glowing halo. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/ba650738-0eb5-49f6-ae92-82c4625a2227.jpg",
+      "sheet": "t104_staffs_b.jpg",
+      "sheet_cell": [
+        0,
+        3
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "items/wep_zenithforged_wand_high",
+      "kind": "icon",
+      "family": "items",
+      "title": "Zenithforged Wand",
+      "file": "items__wep_zenithforged_wand_high.webp",
+      "width": 246,
+      "height": 278,
+      "size": 64,
+      "subject": "an ornate pale gold and silver wand with winged prongs and a bright sky-blue crystal",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: an ornate pale gold and silver wand with winged prongs and a bright sky-blue crystal. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/63aee278-c479-4dcd-9a8c-9179e33f39a1.jpg",
+      "sheet": "t104_wands_reliquary.jpg",
+      "sheet_cell": [
+        1,
+        3
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
     },
     {
       "id": "mounts/gm_skywarden",

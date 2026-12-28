@@ -1657,8 +1657,12 @@ func _furnishing_size(item) -> Vector3:
 	return Vector3(0.8, 0.8, 0.8)
 
 
-## One furniture node: a box of the item's own size and colour, collidable, in
-## the "placed_furnishings" group with its furnishing id and plot stamped.
+## One furniture node in the "placed_furnishings" group with its furnishing id
+## and plot stamped. When the item names an authored prop GLB (Item.model_path
+## -> data/models/props/furn_*.glb), the model is mounted folded per material
+## on the room floor and the item's furnishing_size stays the collision box
+## (the placement law reads that size). No model resolves -> the old box of
+## the item's size and colour stays.
 func _build_furnishing_node(plot_id: String, entry: Dictionary) -> StaticBody3D:
 	var furnishing_id := str(entry.get("furnishing_id", ""))
 	var ds = _svc("DataService")
@@ -1676,19 +1680,29 @@ func _build_furnishing_node(plot_id: String, entry: Dictionary) -> StaticBody3D:
 	box.size = size
 	shape.shape = box
 	node.add_child(shape)
-	var mesh := MeshInstance3D.new()
-	var box_mesh := BoxMesh.new()
-	box_mesh.size = size
-	var mat := StandardMaterial3D.new()
-	var col := Color(0.55, 0.38, 0.22, 1.0)
+	# The node origin is the collider centre (floor at local -half_height) and
+	# an authored prop sits on y = 0, so lower the folded model to the floor.
+	var model_root: Node3D = null
 	if item != null:
-		var raw_col = item.get("color")
-		if raw_col is Color:
-			col = raw_col
-	mat.albedo_color = col
-	box_mesh.material = mat
-	mesh.mesh = box_mesh
-	node.add_child(mesh)
+		var raw_path = item.get("model_path")
+		if raw_path != null:
+			model_root = _mount_model_from_path(node, str(raw_path))
+	if model_root != null:
+		model_root.position.y = -size.y * 0.5
+	else:
+		var mesh := MeshInstance3D.new()
+		var box_mesh := BoxMesh.new()
+		box_mesh.size = size
+		var mat := StandardMaterial3D.new()
+		var col := Color(0.55, 0.38, 0.22, 1.0)
+		if item != null:
+			var raw_col = item.get("color")
+			if raw_col is Color:
+				col = raw_col
+		mat.albedo_color = col
+		box_mesh.material = mat
+		mesh.mesh = box_mesh
+		node.add_child(mesh)
 	node.position = Vector3(float(entry.get("x", 0.0)), size.y * 0.5, float(entry.get("z", 0.0)))
 	return node
 
