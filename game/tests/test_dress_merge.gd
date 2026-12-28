@@ -30,6 +30,11 @@
 ##      a MultiMesh override joins the share; a second pass is a no-op
 ##   M  SHADOW TRIM (MaterialShare.trim_shadow_casters): transparent, unshaded
 ##      and near-black emitter draws stop casting; solid stone keeps casting
+##   O  MULTIMESH BATCH MERGE (DressMerge.batch_multimeshes): static
+##      MultiMeshInstance3D parts sharing mesh + material + visual state merge
+##      into one batch under the root; instance world transforms and colours
+##      are preserved, wrappers and their metas stay, hidden / custom-data /
+##      2D / differing-state batches never merge, and a second call is a no-op
 ## Run: godot --headless --path . --script res://tests/test_dress_merge.gd
 extends SceneTree
 
@@ -49,6 +54,7 @@ func _init() -> void:
 	_section_l_material_share()
 	_section_m_shadow_trim()
 	_section_n_fold_leaves()
+	_section_o_batch_multimeshes()
 	print("[test_dress_merge] " + ("PASSED" if _ok else "FAILED"))
 	quit(0 if _ok else 1)
 
@@ -653,3 +659,197 @@ func _section_n_fold_leaves() -> void:
 			int(rep4["meshes_before"]), str(culled_merged.get_meta("merged_from", 0) if culled_merged != null else -1),
 			culled_merged.visibility_range_end if culled_merged != null else -1.0,
 			str(is_instance_valid(fc)), str(is_instance_valid(fake_skin)), _meshes_under(root4)])
+
+
+## O -- MULTIMESH BATCH MERGE: the placed-detail wrappers hold one or two
+## static MultiMeshInstance3D parts each (a log cylinder and a moss sphere, a
+## grass blade and its plume), one instance apiece, so a 30-wrapper skirt is
+## 30-48 tiny batches that share two or three meshes. batch_multimeshes()
+## merges the parts that draw the same mesh with the same material and state
+## into one batch under the root; the wrapper keeps its name and meta.
+func _mmi_leaf(parent: Node, mesh: Mesh, mat: Material, positions: Array,
+		colors: Array = [], box_scale: Vector3 = Vector3.ONE) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = not colors.is_empty()
+	mm.mesh = mesh
+	mm.instance_count = positions.size()
+	for i in range(positions.size()):
+		mm.set_instance_transform(i, Transform3D(Basis().scaled(box_scale), positions[i] as Vector3))
+		if mm.use_colors:
+			mm.set_instance_color(i, colors[i] as Color)
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	parent.add_child(mmi)
+	return mmi
+
+
+func _mmis_under(root: Node) -> Array:
+	var out: Array = []
+	var stack: Array = [root]
+	while not stack.is_empty():
+		var c: Node = stack.pop_back()
+		if c is MultiMeshInstance3D:
+			out.append(c)
+		for k in c.get_children():
+			stack.append(k)
+	return out
+
+
+func _mmi_world_keys(mmis: Array) -> Array:
+	var out: Array = []
+	for m in mmis:
+		var mmi := m as MultiMeshInstance3D
+		var mm: MultiMesh = mmi.multimesh
+		for i in range(mm.instance_count):
+			var w: Vector3 = (mmi.global_transform * mm.get_instance_transform(i)).origin
+			var c: Color = mm.get_instance_color(i) if mm.use_colors else Color.WHITE
+			out.append("%.3f,%.3f,%.3f|%.3f,%.3f,%.3f" % [w.x, w.y, w.z, c.r, c.g, c.b])
+	out.sort()
+	return out
+
+
+func _section_o_batch_multimeshes() -> void:
+	# O1: two wrappers x two shared parts -> two merged batches under the root.
+	var log_mesh := BoxMesh.new()
+	var moss_mesh := BoxMesh.new()
+	var log_mat := StandardMaterial3D.new()
+	var root := Node3D.new()
+	root.position = Vector3(5.0, 2.0, -3.0)
+	root.rotation_degrees = Vector3(0.0, 30.0, 0.0)
+	get_root().add_child(root)
+	var w0 := Node3D.new()
+	w0.name = "Log0"
+	w0.set_meta("dress_kind", 11)
+	w0.set_meta("dress_source", "hub")
+	root.add_child(w0)
+	var w1 := Node3D.new()
+	w1.name = "Log1"
+	w1.position = Vector3(10.0, 0.0, 0.0)
+	w1.set_meta("dress_kind", 11)
+	w1.set_meta("dress_source", "hub")
+	root.add_child(w1)
+	var col_a := Color(0.30, 0.22, 0.14)
+	var col_b := Color(0.22, 0.34, 0.15)
+	_mmi_leaf(w0, log_mesh, log_mat, [Vector3(0.5, 0.0, 0.0)], [col_a], Vector3(1.0, 1.0, 2.0))
+	_mmi_leaf(w0, moss_mesh, log_mat, [Vector3(0.0, 1.0, 0.0)], [col_b])
+	_mmi_leaf(w1, log_mesh, log_mat, [Vector3(0.5, 0.0, 0.0)], [col_a], Vector3(1.0, 1.0, 2.0))
+	_mmi_leaf(w1, moss_mesh, log_mat, [Vector3(0.0, 1.0, 0.0)], [col_b])
+	var before_keys: Array = _mmi_world_keys(_mmis_under(root))
+	var rep: Dictionary = DressMerge.batch_multimeshes(root)
+	var mmis: Array = _mmis_under(root)
+	var after_keys: Array = _mmi_world_keys(mmis)
+	_check("O1 two wrappers x two shared MMI parts merge into two batches under the root (receipt)",
+		int(rep["before"]) == 4 and int(rep["after"]) == 2 and int(rep["draws_saved"]) == 2
+		and int(rep["merged_groups"]) == 2 and int(rep["batched"]) == 4 and int(rep["skipped"]) == 0
+		and mmis.size() == 2,
+		"before=%d after=%d saved=%d groups=%d batched=%d skipped=%d mmis=%d" % [int(rep["before"]),
+			int(rep["after"]), int(rep["draws_saved"]), int(rep["merged_groups"]), int(rep["batched"]),
+			int(rep["skipped"]), mmis.size()])
+	var all_direct: bool = true
+	var counts_ok: bool = true
+	var meta_ok: bool = true
+	for m in mmis:
+		var mmi := m as MultiMeshInstance3D
+		if mmi.get_parent() != root:
+			all_direct = false
+		if mmi.multimesh == null or mmi.multimesh.instance_count != 2:
+			counts_ok = false
+		if not mmi.has_meta("dress_batched") or not mmi.has_meta("batched_from") or mmi.custom_aabb.size == Vector3.ZERO:
+			meta_ok = false
+	_check("O2 merged batches sit under the root with 2 instances each, metas and a custom AABB",
+		all_direct and counts_ok and meta_ok,
+		"direct=%s counts=%s meta=%s" % [str(all_direct), str(counts_ok), str(meta_ok)])
+	_check("O3 every instance keeps its world transform and colour (root + wrappers non-identity)",
+		before_keys == after_keys,
+		"before=%s after=%s" % [str(before_keys), str(after_keys)])
+	_check("O4 wrappers keep their names and metas (only the MMI children moved)",
+		is_instance_valid(w0) and is_instance_valid(w1) and w0.get_parent() == root and w1.get_parent() == root
+		and w0.get_child_count() == 0 and w1.get_child_count() == 0
+		and int(w0.get_meta("dress_kind", -1)) == 11 and str(w1.get_meta("dress_source", "")) == "hub",
+		"w0_kids=%d w1_kids=%d w0_meta=%s w1_meta=%s" % [
+			w0.get_child_count() if is_instance_valid(w0) else -1,
+			w1.get_child_count() if is_instance_valid(w1) else -1,
+			str(w0.get_meta("dress_kind", -1) if is_instance_valid(w0) else -1),
+			str(w1.get_meta("dress_source", "") if is_instance_valid(w1) else "")])
+	# O5: idempotent -- the merged batches carry dress_batched and are left
+	# alone; the singletons stay singletons; nothing is saved the second time.
+	var rep2: Dictionary = DressMerge.batch_multimeshes(root)
+	_check("O5 a second batch pass merges nothing (idempotent)",
+		int(rep2["merged_groups"]) == 0 and int(rep2["draws_saved"]) == 0 and _mmis_under(root).size() == 2,
+		"groups=%d saved=%d mmis=%d" % [int(rep2["merged_groups"]), int(rep2["draws_saved"]), _mmis_under(root).size()])
+
+	# O6: negative controls -- state, colours, visibility and format split groups.
+	var root2 := Node3D.new()
+	get_root().add_child(root2)
+	var box2 := BoxMesh.new()
+	var m2 := StandardMaterial3D.new()
+	var m_layer := StandardMaterial3D.new()
+	var m_shadow := StandardMaterial3D.new()
+	# Two plain uncoloured batches merge into one; two coloured ones into
+	# another; a coloured and a plain one never share (use_colors is in the key).
+	_mmi_leaf(root2, box2, m2, [Vector3(0.0, 0.0, 0.0)])
+	_mmi_leaf(root2, box2, m2, [Vector3(1.0, 0.0, 0.0)])
+	_mmi_leaf(root2, box2, m2, [Vector3(2.0, 0.0, 0.0)], [Color(0.9, 0.1, 0.1)])
+	_mmi_leaf(root2, box2, m2, [Vector3(3.0, 0.0, 0.0)], [Color(0.1, 0.9, 0.1)])
+	# Differing layers and shadow flags: never merged (each own material, so
+	# the two negative pairs cannot pair with each other).
+	var layer_a := _mmi_leaf(root2, box2, m_layer, [Vector3(4.0, 0.0, 0.0)])
+	layer_a.layers = 1
+	var layer_b := _mmi_leaf(root2, box2, m_layer, [Vector3(5.0, 0.0, 0.0)])
+	layer_b.layers = 2
+	var sh_a := _mmi_leaf(root2, box2, m_shadow, [Vector3(6.0, 0.0, 0.0)])
+	sh_a.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	var sh_b := _mmi_leaf(root2, box2, m_shadow, [Vector3(7.0, 0.0, 0.0)])
+	sh_b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Hidden, custom-data and 2D formats are skipped (not merged, not freed).
+	var hidden := _mmi_leaf(root2, box2, m2, [Vector3(8.0, 0.0, 0.0)])
+	hidden.visible = false
+	var custom := MultiMeshInstance3D.new()
+	var cmm := MultiMesh.new()
+	cmm.transform_format = MultiMesh.TRANSFORM_3D
+	cmm.use_custom_data = true
+	cmm.mesh = box2
+	cmm.instance_count = 1
+	cmm.set_instance_transform(0, Transform3D.IDENTITY)
+	custom.multimesh = cmm
+	custom.material_override = m2
+	root2.add_child(custom)
+	var flat := MultiMeshInstance3D.new()
+	var fmm := MultiMesh.new()
+	fmm.transform_format = MultiMesh.TRANSFORM_2D
+	fmm.mesh = box2
+	fmm.instance_count = 1
+	fmm.set_instance_transform_2d(0, Transform2D.IDENTITY)
+	flat.multimesh = fmm
+	flat.material_override = m2
+	root2.add_child(flat)
+	var rep3: Dictionary = DressMerge.batch_multimeshes(root2)
+	var plain_mm: MultiMesh = null
+	var tint_mm: MultiMesh = null
+	for m in _mmis_under(root2):
+		var mmi := m as MultiMeshInstance3D
+		if not mmi.has_meta("dress_batched"):
+			continue
+		if mmi.multimesh.use_colors:
+			tint_mm = mmi.multimesh
+		else:
+			plain_mm = mmi.multimesh
+	_check("O6 coloured and uncoloured batches never share; differing state / material never merges",
+		int(rep3["merged_groups"]) == 2 and int(rep3["batched"]) == 4 and plain_mm != null and tint_mm != null
+		and not plain_mm.use_colors and tint_mm.use_colors
+		and plain_mm.instance_count == 2 and tint_mm.instance_count == 2
+		and is_instance_valid(layer_a) and is_instance_valid(layer_b)
+		and is_instance_valid(sh_a) and is_instance_valid(sh_b),
+		"groups=%d batched=%d plain=%s tint=%s" % [int(rep3["merged_groups"]), int(rep3["batched"]),
+			str(plain_mm != null), str(tint_mm != null)])
+	_check("O7 hidden / custom-data / 2D-format batches are skipped and stay in place",
+		int(rep3["skipped"]) == 3 and is_instance_valid(hidden) and not hidden.visible
+		and is_instance_valid(custom) and custom.multimesh.use_custom_data
+		and is_instance_valid(flat) and flat.multimesh.transform_format == MultiMesh.TRANSFORM_2D,
+		"skipped=%d hidden=%s custom=%s flat=%s" % [int(rep3["skipped"]), str(is_instance_valid(hidden)),
+			str(is_instance_valid(custom)), str(is_instance_valid(flat))])
+	_check("O8 receipt: before 8 eligible batches (4 merged + 4 singletons) -> 6 after, 2 draws saved",
+		int(rep3["before"]) == 8 and int(rep3["after"]) == 6 and int(rep3["draws_saved"]) == 2,
+		"before=%d after=%d saved=%d" % [int(rep3["before"]), int(rep3["after"]), int(rep3["draws_saved"])])

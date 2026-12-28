@@ -451,6 +451,9 @@ static func _concord_shrine(pname: String, pos: Vector3, dir: Vector3) -> Node3D
 	var band_mesh: TorusMesh = TorusMesh.new()
 	band_mesh.inner_radius = 0.52
 	band_mesh.outer_radius = 0.78
+	# T098: 0.5 m sigil ring: 24x10 (480 tris, was 4,096).
+	band_mesh.rings = 24
+	band_mesh.ring_segments = 10
 	var band_mat: StandardMaterial3D = StandardMaterial3D.new()
 	band_mat.albedo_color = Color(0.55, 0.85, 0.9)
 	band_mat.emission_enabled = true
@@ -502,6 +505,9 @@ static func _concord_shrine(pname: String, pos: Vector3, dir: Vector3) -> Node3D
 	var cm: TorusMesh = TorusMesh.new()
 	cm.inner_radius = 0.56
 	cm.outer_radius = 0.78
+	# T098: 0.5 m collar ring: 24x10 (480 tris, was 4,096).
+	cm.rings = 24
+	cm.ring_segments = 10
 	collar.mesh = cm
 	collar.material_override = stone
 	collar.position = Vector3(0, 4.42, 0)
@@ -645,6 +651,9 @@ static func _glow_column(parent: Node3D, tint: Color) -> void:
 	var ring_mesh: TorusMesh = TorusMesh.new()
 	ring_mesh.inner_radius = 0.4
 	ring_mesh.outer_radius = 0.58
+	# T098: 0.4 m gold collar ring: 24x10 (480 tris, was 4,096).
+	ring_mesh.rings = 24
+	ring_mesh.ring_segments = 10
 	ring.mesh = ring_mesh
 	ring.material_override = _rune_mat(tint)
 	ring.position = Vector3(0, 0.53, 0)

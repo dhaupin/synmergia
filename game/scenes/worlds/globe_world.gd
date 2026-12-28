@@ -2044,8 +2044,10 @@ func _dress_biome_landmarks() -> void:
 				placed.set_meta("dress_source", "landmark")
 	# Each wrapper holds one leaf per material, so the per-wrapper fold in
 	# place_detail cannot fire; fold the auto-named leaves across the wrappers
-	# (wrappers keep their name, meta and MultiMesh children).
+	# and merge the static MultiMesh parts that share a mesh + material into
+	# one batch per part shape (wrappers keep their name and meta).
 	dress_root.set_meta("dress_fold", DressMerge.fold_leaves(dress_root))
+	dress_root.set_meta("dress_batch", DressMerge.batch_multimeshes(dress_root))
 
 
 ## THE PANS RUNNER (S14.5's boat): the vessel physically rides the

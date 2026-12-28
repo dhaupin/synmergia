@@ -186,16 +186,22 @@ func _run() -> void:
 	var dressed: int = 0
 	var drawn_dress: int = 0
 	if dress_root != null:
+		# T098: leaves batch into DressBatch<n> nodes under the root and wrappers
+		# keep only their name + dress_kind meta, so count wrappers by the meta
+		# and every GeometryInstance3D in the subtree (batches + singletons).
 		for ch in dress_root.get_children():
-			dressed += 1
-			if ch is GeometryInstance3D:
+			if ch.has_meta("dress_kind"):
+				dressed += 1
+		var dress_stack: Array = [dress_root]
+		while not dress_stack.is_empty():
+			var dress_node: Node = dress_stack.pop_back()
+			if dress_node is GeometryInstance3D:
 				drawn_dress += 1
-			for sub in ch.get_children():
-				if sub is GeometryInstance3D:
-					drawn_dress += 1
+			for sub in dress_node.get_children():
+				dress_stack.append(sub)
 	_check("the biome landmarks are dressed through place_detail",
-		dress_root != null and dressed > 0 and drawn_dress >= dressed,
-		"nodes=%d drawn=%d" % [dressed, drawn_dress])
+		dress_root != null and dressed > 0 and drawn_dress > 0,
+		"wrappers=%d drawn=%d" % [dressed, drawn_dress])
 	# ISSUE #341, T077-SYN-R7BHC: ALL 22 detail kinds run live -- biome landmark
 	# sprigs + the plaza skirt (`PlazaSkirt`) + the shore tideline
 	# (`ShoreTideline`), every one placed through PropLayer.place_detail and

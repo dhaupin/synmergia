@@ -73,6 +73,14 @@ var _slab: MeshInstance3D = null
 var _body_mat: StandardMaterial3D = null
 var _pulse_time: float = 0.0
 var _registry: Object = null
+## T098 idle ticker: the glow pulse, LOD pick and night floor only read
+## while a viewer is near. A gate farther than SLEEP_RANGE_M from the
+## active camera (or the local player) applies its far state once and then
+## stops ticking; a 0.5 s timer poll wakes it again. No viewer in reach
+## (headless harness) keeps it awake.
+const SLEEP_RANGE_M: float = 120.0
+const SLEEP_POLL_S: float = 0.5
+var _asleep: bool = false
 
 
 func _ready() -> void:
@@ -81,6 +89,12 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_tick(delta)
+	if _viewer_distance_sq() > SLEEP_RANGE_M * SLEEP_RANGE_M:
+		_sleep_far()
+
+
+func _tick(delta: float) -> void:
 	MarkerBody.apply_lod(self)
 	_pulse_time += delta
 	MarkerMaterial.push_night(_body_mat, MarkerMaterial.sky_phase())
@@ -100,6 +114,46 @@ func _process(delta: float) -> void:
 		mat.emission_energy_multiplier = 0.4 + 0.3 * pulse
 	else:
 		mat.emission_energy_multiplier = 0.15
+
+
+## Squared distance to the active camera (else the local player); -1.0 when
+## no viewer exists, which keeps the ticker awake.
+func _viewer_distance_sq() -> float:
+	var vp := get_viewport()
+	if vp != null:
+		var cam := vp.get_camera_3d()
+		if cam != null:
+			return global_position.distance_squared_to(cam.global_position)
+	var tree := get_tree()
+	if tree != null and tree.root != null:
+		var pm: Node = tree.root.get_node_or_null("PlayerManager")
+		if pm != null:
+			var lp = pm.get("local_player")
+			if lp != null and is_instance_valid(lp) and lp is Node3D:
+				return global_position.distance_squared_to((lp as Node3D).global_position)
+	return -1.0
+
+
+## Far from every viewer: hold the last glow/LOD/night state and sleep.
+func _sleep_far() -> void:
+	if _asleep:
+		set_process(false)
+		return
+	_asleep = true
+	set_process(false)
+	_watch_viewer()
+
+
+func _watch_viewer() -> void:
+	while is_inside_tree():
+		await get_tree().create_timer(SLEEP_POLL_S).timeout
+		if not is_inside_tree():
+			return
+		var d: float = _viewer_distance_sq()
+		if d < 0.0 or d <= SLEEP_RANGE_M * SLEEP_RANGE_M:
+			_asleep = false
+			set_process(true)
+			return
 
 
 ## 0 unknown destination, 1 sealed by the entry law, 2 enterable.

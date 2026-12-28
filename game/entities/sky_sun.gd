@@ -150,6 +150,9 @@ func _build_disc() -> void:
 	var mesh := SphereMesh.new()
 	mesh.radius = SUN_RADIUS
 	mesh.height = SUN_RADIUS * 2.0
+	# T098: the distant sun disc: 24x12 (624 tris, was 4,224).
+	mesh.radial_segments = 24
+	mesh.rings = 12
 	_disc_mat = StandardMaterial3D.new()
 	_disc_mat.albedo_color = Color(1.0, 0.92, 0.7)
 	_disc_mat.emission_enabled = true

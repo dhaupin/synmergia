@@ -92,6 +92,15 @@ func _ready() -> void:
 ## really moved.
 var _stamped_at: Vector3 = Vector3.INF
 const RESTAMP_M: float = 1.0
+## T098 idle ticker: the re-stamp check only matters while a viewer is near
+## (the registry entry is read by locators near the stone). A stone farther
+## than SLEEP_RANGE_M from the active camera (or the local player) stops
+## ticking; a 0.5 s timer poll wakes it when the viewer comes back (the
+## first frame back re-stamps a stone that moved). No viewer in reach
+## (headless harness) keeps it awake.
+const SLEEP_RANGE_M: float = 120.0
+const SLEEP_POLL_S: float = 0.5
+var _asleep: bool = false
 
 func _register_targetable() -> void:
 	var ml := Engine.get_main_loop()
@@ -119,11 +128,56 @@ func _register_targetable() -> void:
 		stone_name, global_position, Entity.EntityType.TELEPORT)
 
 func _process(_delta: float) -> void:
+	if _viewer_distance_sq() > SLEEP_RANGE_M * SLEEP_RANGE_M:
+		_sleep_far()
+		return
 	# Only a real move re-stamps, so a still stone costs one length check.
 	if _stamped_at == Vector3.INF:
 		return
 	if global_position.distance_to(_stamped_at) >= RESTAMP_M:
 		_register_targetable()
+
+
+## Squared distance to the active camera (else the local player); -1.0 when
+## no viewer exists, which keeps the ticker awake.
+func _viewer_distance_sq() -> float:
+	var vp := get_viewport()
+	if vp != null:
+		var cam := vp.get_camera_3d()
+		if cam != null:
+			return global_position.distance_squared_to(cam.global_position)
+	var tree := get_tree()
+	if tree != null and tree.root != null:
+		var pm: Node = tree.root.get_node_or_null("PlayerManager")
+		if pm != null:
+			var lp = pm.get("local_player")
+			if lp != null and is_instance_valid(lp) and lp is Node3D:
+				return global_position.distance_squared_to((lp as Node3D).global_position)
+	return -1.0
+
+
+## Far from every viewer: re-stamp if the stone really moved, then sleep.
+func _sleep_far() -> void:
+	if _asleep:
+		set_process(false)
+		return
+	_asleep = true
+	if _stamped_at != Vector3.INF and global_position.distance_to(_stamped_at) >= RESTAMP_M:
+		_register_targetable()
+	set_process(false)
+	_watch_viewer()
+
+
+func _watch_viewer() -> void:
+	while is_inside_tree():
+		await get_tree().create_timer(SLEEP_POLL_S).timeout
+		if not is_inside_tree():
+			return
+		var d: float = _viewer_distance_sq()
+		if d < 0.0 or d <= SLEEP_RANGE_M * SLEEP_RANGE_M:
+			_asleep = false
+			set_process(true)
+			return
 
 
 func _on_tree_exiting() -> void:

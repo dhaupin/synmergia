@@ -526,6 +526,9 @@ static func _lamp(parent: Node3D, pos: Vector3, radius: float) -> MeshInstance3D
 	var mesh := SphereMesh.new()
 	mesh.radius = maxf(radius, 0.2)
 	mesh.height = mesh.radius * 2.0
+	# T098: a 0.2-0.34 m lamp globe needs no 64x32 grid (4,224 -> 120 tris).
+	mesh.radial_segments = 10
+	mesh.rings = 5
 	mi.mesh = mesh
 	mi.position = pos
 	mi.material_override = _LAMP
