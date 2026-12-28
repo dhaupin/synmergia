@@ -223,7 +223,7 @@ or station yet.
   faction hostility and entity defaults.
 
 - `game/tests/test_globe_gates_guards.gd` housing leg and
-  `game/tests/test_housing_door_furnishings.gd` (round 110, T103-SYN-PFKH1):
+  `game/tests/test_housing_door_furnishings.gd` (round 110, T104-SYN-PB802):
   the live plot centre sits on the walk surface and moves with a rebase, all
   catalog plots re-seat on the live surface, the house stands upright under
   `world_root_main`, the interior lifts 400 m along the plot frame's +Y, the
@@ -257,7 +257,7 @@ Those are not shipped.
   restart; only the deed, the house tier/interior, the door lock and the
   furnishing layout do.
 - **Globe-frame housing and interior camera are CLOSED (round 110,
-  T103-SYN-PFKH1).** `bind_planet_frame` re-seats catalog plots on the live
+  T104-SYN-PB802).** `bind_planet_frame` re-seats catalog plots on the live
   surface; `interior_view` / `clamp_house_camera` + `GlobePlayer._frame_house_camera`
   keep the camera in the room or open doorway; `ZoneManager` stands the world
   seam down inside; the room has a ceiling lamp. Live browser frames are listed

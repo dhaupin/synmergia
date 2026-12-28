@@ -1513,6 +1513,10 @@ func _build_guard_visuals(guard: Node3D) -> void:
 	var mesh := CapsuleMesh.new()
 	mesh.radius = 0.45
 	mesh.height = 1.8
+	# T103: a 1.8 m fallback capsule (hidden once the guard model mounts):
+	# 12x6 = 504 tris, was the 64x8 default at 3,456.
+	mesh.radial_segments = 12
+	mesh.rings = 6
 	mi.mesh = mesh
 	mi.material_override = mat
 	mi.position = Vector3(0, 0.9, 0)
@@ -1638,6 +1642,9 @@ func _build_portal_visuals(portal: Node3D) -> void:
 	var torus := TorusMesh.new()
 	torus.inner_radius = 1.1
 	torus.outer_radius = 1.5
+	# T103: a 0.4 m tube ring reads round at 24x10 (480 tris, was 64x32 = 4,096).
+	torus.rings = 24
+	torus.ring_segments = 10
 	ring.mesh = torus
 	ring.material_override = mat
 	ring.position = Vector3(0, 1.6, 0)
@@ -1657,6 +1664,9 @@ func _build_portal_visuals(portal: Node3D) -> void:
 	dmesh.top_radius = 1.08
 	dmesh.bottom_radius = 1.08
 	dmesh.height = 0.04
+	# T103: a flat shimmer disc needs no 64x4 grid: 24x1 = 144 tris (was 768).
+	dmesh.radial_segments = 24
+	dmesh.rings = 1
 	disc.mesh = dmesh
 	disc.material_override = shimmer_mat
 	disc.position = Vector3(0, 1.6, 0)
@@ -3048,6 +3058,10 @@ func _build_player() -> void:
 	var mesh := SphereMesh.new()
 	mesh.radius = 0.6
 	mesh.height = 1.2
+	# T103: the fallback ball the species model hides: 10x5 = 120 tris, was
+	# the 64x32 default at 4,224.
+	mesh.radial_segments = 10
+	mesh.rings = 5
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.9, 0.75, 0.3)
 	mesh.material = mat

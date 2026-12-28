@@ -1,6 +1,6 @@
 ### Added
 
-- **Market panel bid controls (T103-SYN-PFKH1).** A listing row in the market
+- **Market panel bid controls (T104-SYN-PB802).** A listing row in the market
   panel now shows its offers without a chat verb: an offer summary ("No offers
   yet." / "1 offer, top 40 g" / "2 offers, top 70 g"), the offers highest
   first (`(you)` marks your own), a gold stepper floored at listing price + 1,
@@ -14,7 +14,7 @@
   The status line shows the service's own sentence. Receipt:
   `game/tests/test_market_panel_bids.gd` (24/24, registered in
   `scripts/testsets.conf`).
-- **AgentDriver `spawn_agent` verb (T103-SYN-PFKH1).** Dev/staging seam: spawns
+- **AgentDriver `spawn_agent` verb (T104-SYN-PB802).** Dev/staging seam: spawns
   a second real player body through `/root/AgentBodyService.spawn` for
   two-player checks (stranger at the door, agent bidder); `handle` names the new
   body and is owned by the verb, not read as a principal. Receipts:
@@ -23,7 +23,7 @@
 
 ### Changed
 
-- **Housing plots re-seat on the live globe frame (T103-SYN-PFKH1).** Authored
+- **Housing plots re-seat on the live globe frame (T104-SYN-PB802).** Authored
   catalog plots are read at autoload boot before the globe exists; they sat
   20 km from the hero after the floating-origin shift. `HousingService.bind_planet_frame`
   (called by `GlobeWorld.surface_global_for_dir` / `_sync_housing_planet_frame`
@@ -32,7 +32,7 @@
   and placed nodes parent under `world_root_main`; the interior lifts 400 m
   along the plot frame's own +Y (`interior_origin` reads `_plot_frame`).
   `test_globe_gates_guards` grew to 70 checks (0 failed).
-- **House interior camera and light (T103-SYN-PFKH1).** The browser frame showed
+- **House interior camera and light (T104-SYN-PB802).** The browser frame showed
   the room shell from outside: the globe walk seat (4.5 m back, 2.2 m up) sat
   behind the 3.6 m room wall and above its 2.0 m roof, the heading carried in
   from outside pointed the view at the village, the exit door panel covered the
@@ -47,13 +47,13 @@
 
 ### Fixed
 
-- **No world-zone banner inside a house interior (T103-SYN-PFKH1).** The room
+- **No world-zone banner inside a house interior (T104-SYN-PB802).** The room
   sits 400 m off the plot and landed inside other zones' discs ("Entered: Dark
   Highlands" fired on entry). `ZoneManager.check_seamless_transition` now
   returns null while the body stands in a house interior. Receipt:
   `test_globe_gates_guards.gd` housing leg (enter/leave through the real gate,
   `_in_house_interior` true, seamless transition null).
-- **The enter sentence names the house (T103-SYN-PFKH1).** A scene plot with an
+- **The enter sentence names the house (T104-SYN-PB802).** A scene plot with an
   empty display name said "You step inside ." on the live client; it now reads
   "You step inside your house." (owner) or "You step inside the house." (listed
   visitor); an authored plot uses its display name ("You step inside

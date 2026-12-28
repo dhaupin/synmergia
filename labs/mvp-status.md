@@ -317,7 +317,7 @@ Open, with no claim attached (rounds 102-111; closures re-checked 2026-12-15):
   body 0.0 -> 6.12 m/s and back to 0.0 on release (round 114;
   `test_touch_cluster_mount` 15 legs). Still not a finger on a phone.
 - **UPDATED -- housing and market checked live; market panel bid controls
-  (round 110, T103-SYN-PFKH1).** CLOSED: catalog plots re-seat on the live
+  (round 110, T104-SYN-PB802).** CLOSED: catalog plots re-seat on the live
   globe frame (`HousingService.bind_planet_frame`), the house interior camera
   clamps to the room or open doorway lane (`interior_view` /
   `clamp_house_camera` / `GlobePlayer._frame_house_camera`), entering resets
