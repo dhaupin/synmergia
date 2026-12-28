@@ -382,7 +382,7 @@ func cancel(player_id: String, post_id: String) -> Dictionary:
 		"item_id": str(item.id)}
 
 
-## ---------- offers (bids, round 109; escrow T103-SYN-16HN6) ----------------
+## ---------- offers (bids, round 109; escrow T104-SYN-5NR9H) ----------------
 
 ## Refund one bidder's held offer gold through the one purse.
 func _refund_escrow(bidder_id: String, amount: int) -> bool:

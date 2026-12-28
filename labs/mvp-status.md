@@ -309,7 +309,7 @@ Open, with no claim attached (rounds 102-111; closures re-checked 2026-12-15):
   T101-SYN-MMETX: a built house draws its authored tier model and a placed
   functional station draws its furnishing model (both folded per material).
 - **UPDATED -- housing durability, market bid escrow and the board's bid
-  controls (T103-SYN-16HN6).** CLOSED: placed stations, the house guard and
+  controls (T104-SYN-5NR9H).** CLOSED: placed stations, the house guard and
   the personal ankh persist on the deed under `housing:owned` (`stations`,
   `guard`, `ankh`) and a restarted service rebuilds them (stations at their
   yard seats, guard re-registered with the same id/name/owner scope, ankh

@@ -1,4 +1,4 @@
-## test_market_bid_panel.gd - the Market board's bid controls (T103-SYN-16HN6).
+## test_market_bid_panel.gd - the Market board's bid controls (T104-SYN-5NR9H).
 ##
 ## The escrow and offer law lives in test_market_bidding; this gate grades the
 ## panel as the player meets it on a themed 1280x720 canvas:

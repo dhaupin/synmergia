@@ -301,6 +301,9 @@ static func _cyl(parent: Node3D, pos: Vector3, radius: float, height: float, mat
 	mesh.top_radius = radius
 	mesh.bottom_radius = radius
 	mesh.height = height
+	# T103: <=0.42 m casks, banners, discs, posts: 12x1 (72 tris, was 768).
+	mesh.radial_segments = 12
+	mesh.rings = 1
 	mi.mesh = mesh
 	mi.material_override = mat
 	mi.layers = BodyFinish.BODY_LAYER
@@ -330,6 +333,9 @@ static func _pole(parent: Node3D, pos: Vector3) -> MeshInstance3D:
 	mesh.top_radius = 0.07
 	mesh.bottom_radius = 0.09
 	mesh.height = 4.2
+	# T103: 0.09 m flagpole: 8x1 (48 tris, was 768).
+	mesh.radial_segments = 8
+	mesh.rings = 1
 	mi.mesh = mesh
 	mi.material_override = _TIMBER
 	mi.layers = BodyFinish.BODY_LAYER
@@ -592,6 +598,9 @@ static func _pier_head(capitol: Node3D, anchor: Vector3, dir: Vector3) -> void:
 		post_mesh.top_radius = 0.08
 		post_mesh.bottom_radius = 0.10
 		post_mesh.height = 1.6
+		# T103: 0.1 m mooring post: 8x1 (48 tris, was 768).
+		post_mesh.radial_segments = 8
+		post_mesh.rings = 1
 		post.mesh = post_mesh
 		post.material_override = _TIMBER
 		post.layers = BodyFinish.BODY_LAYER

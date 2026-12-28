@@ -1,5 +1,5 @@
 ## test_chat_route_coverage.gd - chat verbs and the doors behind them stay one
-## list (T103-SYN-16HN6).
+## list (T104-SYN-5NR9H).
 ##
 ## Two chat defects in the last rounds had the same shape: the service answered
 ## a command (`HousingService.handle_housing_command`, `/placestation`,

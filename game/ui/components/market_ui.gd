@@ -104,7 +104,7 @@ var _collect_btn: Button
 var _list_btn: Button
 var _sell_hint: Label
 var _search_btn: Button
-## T103-SYN-16HN6: the bid form and its listing picker. Visible only while
+## T104-SYN-5NR9H: the bid form and its listing picker. Visible only while
 ## someone else has a listing up, so an empty board keeps its old footprint.
 var _bid_section: VBoxContainer
 var _bid_head: Label
@@ -217,7 +217,7 @@ func _setup_content() -> void:
 	_results.add_theme_constant_override("separation", UIStyles.space("xs"))
 	page.add_child(_results)
 
-	# --- bids (T103-SYN-16HN6) --------------------------------------------
+	# --- bids (T104-SYN-5NR9H) --------------------------------------------
 	# Hidden while the board has no other seller's listing: the empty board's
 	# fit receipt (test_market_panel) stays exactly as it was.
 	_bid_section = VBoxContainer.new()

@@ -1,4 +1,4 @@
-## Regression test: market bidding with escrow gold (T103-SYN-16HN6, from T100).
+## Regression test: market bidding with escrow gold (T104-SYN-5NR9H, from T100).
 ##
 ##   A. OFFERS ABOVE THE LISTING PRICE, WITH GOLD HELD ON THE OFFER -- a bid
 ##      above the listing price debits the offer amount from the bidder's purse

@@ -1,6 +1,6 @@
 ### Added
 
-- **Housing durability (T103-SYN-16HN6).** The deed under `housing:owned` now
+- **Housing durability (T104-SYN-5NR9H).** The deed under `housing:owned` now
   also stores placed `stations` (`furnishing_id`, `node_id`, `slot`), `guard`
   (`id`, `name`) and `ankh` (`id`) beside `house_tier` and `furnishings`.
   `_persist_layout` writes them on every mutation; a restarted service

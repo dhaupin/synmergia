@@ -549,6 +549,9 @@ static func _concord_shrine(pname: String, pos: Vector3, dir: Vector3) -> Node3D
 	dais_mesh.top_radius = 2.4
 	dais_mesh.bottom_radius = 3.0
 	dais_mesh.height = 0.4
+	# T103: 3 m shrine dais: 16x1 (96 tris, was 768).
+	dais_mesh.radial_segments = 16
+	dais_mesh.rings = 1
 	dais.mesh = dais_mesh
 	dais.material_override = stone
 	dais.position = Vector3(0, 0.2, 0)
@@ -558,6 +561,9 @@ static func _concord_shrine(pname: String, pos: Vector3, dir: Vector3) -> Node3D
 	pillar_mesh.top_radius = 0.42
 	pillar_mesh.bottom_radius = 0.62
 	pillar_mesh.height = 5.0
+	# T103: 0.6 m shrine pillar: 12x1 (72 tris, was 768).
+	pillar_mesh.radial_segments = 12
+	pillar_mesh.rings = 1
 	pillar.mesh = pillar_mesh
 	pillar.material_override = stone
 	pillar.position = Vector3(0, 2.7, 0)
@@ -588,6 +594,9 @@ static func _concord_shrine(pname: String, pos: Vector3, dir: Vector3) -> Node3D
 	sm.top_radius = 3.05
 	sm.bottom_radius = 3.3
 	sm.height = 0.22
+	# T103: 3.3 m sigil step: 16x1 (96 tris, was 768).
+	sm.radial_segments = 16
+	sm.rings = 1
 	step_mesh.mesh = sm
 	step_mesh.material_override = stone
 	step_mesh.position = Vector3(0, 0.11, 0)
@@ -645,6 +654,9 @@ static func _concord_shrine(pname: String, pos: Vector3, dir: Vector3) -> Node3D
 	cap_mesh.top_radius = 0.55
 	cap_mesh.bottom_radius = 0.7
 	cap_mesh.height = 0.5
+	# T103: 0.6-0.7 m cap: 12x1 (72 tris, was 768).
+	cap_mesh.radial_segments = 12
+	cap_mesh.rings = 1
 	cap.mesh = cap_mesh
 	cap.material_override = stone
 	cap.position = Vector3(0, 5.35, 0)
@@ -747,6 +759,9 @@ static func _glow_column(parent: Node3D, tint: Color) -> void:
 	ped_mesh.top_radius = 0.45
 	ped_mesh.bottom_radius = 0.65
 	ped_mesh.height = 0.5
+	# T103: 0.45-0.65 m ankh pedestal: 12x1 (72 tris, was 768).
+	ped_mesh.radial_segments = 12
+	ped_mesh.rings = 1
 	ped.mesh = ped_mesh
 	ped.material_override = mat
 	ped.position = Vector3(0, 0.25, 0)
@@ -760,6 +775,9 @@ static func _glow_column(parent: Node3D, tint: Color) -> void:
 	step_mesh.top_radius = 0.82
 	step_mesh.bottom_radius = 0.98
 	step_mesh.height = 0.18
+	# T103: 0.82-0.98 m ankh step: 14x1 (84 tris, was 768).
+	step_mesh.radial_segments = 14
+	step_mesh.rings = 1
 	step.mesh = step_mesh
 	step.material_override = stone
 	step.position = Vector3(0, 0.09, 0)

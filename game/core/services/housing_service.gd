@@ -142,7 +142,7 @@ var _house_nodes: Dictionary = {}
 var _interior_nodes: Dictionary = {}
 var _furnishing_nodes: Dictionary = {}
 var _inside: Dictionary = {}
-## T103-SYN-16HN6: the live placed objects this service owns (stations, guard,
+## T104-SYN-5NR9H: the live placed objects this service owns (stations, guard,
 ## personal ankh), so a test reset frees them and a restart finds the live ones.
 ## plot_id -> {function: node} for stations, plot_id -> node for guard and ankh.
 var _station_nodes: Dictionary = {}
@@ -490,7 +490,7 @@ func place_personal_ankh(player, plot_id: String):
 ## Build and seat one personal ankh on a plot. Used by place_personal_ankh
 ## and by the restart restore. Node-local position is ZERO (the plot's centre
 ## is applied by `_spawn_at`); setting it to the world centre double-offset the
-## ankh before T103-SYN-16HN6.
+## ankh before T104-SYN-5NR9H.
 func _spawn_personal_ankh(plot: Dictionary, owner_id: String, ankh_id: String):
 	var ankh_script = load(ANKH_SCRIPT_PATH)
 	if ankh_script == null:
@@ -1160,7 +1160,7 @@ func _write_deed(plot_id: String, owner_id: String, price: int, zone_id: String,
 		# deed, so a reload restores the house and every placed furnishing.
 		"house_tier": "",
 		"furnishings": [],
-		# T103-SYN-16HN6: placed stations, house guard and personal ankh also
+		# T104-SYN-5NR9H: placed stations, house guard and personal ankh also
 		# ride with the deed, so a reload restores every placed object.
 		"stations": {},
 		"guard": {},

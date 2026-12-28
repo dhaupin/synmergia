@@ -70,6 +70,19 @@ func _ready() -> void:
 
 	# Connect death notification to EventBus
 	health_depleted.connect(_on_health_depleted)
+	_sync_process()
+
+
+## T103 idle ticker: this component only needs a frame tick while the legacy
+## respawn timer counts down (dead, not held for the respawn service) or a
+## self-rez cooldown runs. Everything else is event-driven (TickService owns
+## regen), so an idle component sleeps and wakes from its own state writers.
+func _needs_tick() -> bool:
+	return (_is_dead and not _death_hold and not _service_respawn) or _self_rez_cooldown > 0.0
+
+
+func _sync_process() -> void:
+	set_process(_needs_tick())
 
 func _on_health_depleted() -> void:
 	var entity: Node3D = get_parent()
@@ -258,6 +271,7 @@ func revive_in_place() -> void:
 	_is_dead = false
 	_killer = null
 	current_health = max_health
+	_sync_process()
 
 ## Die
 func die(killer: Node3D = null) -> void:
@@ -313,10 +327,12 @@ func die(killer: Node3D = null) -> void:
 		# is no frame in which a service-managed death falls through to
 		# the legacy timer, and a service-less death keeps it.
 		_service_respawn = false
+		_sync_process()
 		return
 
 	# Legacy self-timer (enemies/stubs without an entity_id)
 	_start_respawn()
+	_sync_process()
 
 ## Create corpse entity
 var _corpse: Corpse = null
@@ -408,6 +424,7 @@ func _do_respawn_at(position: Vector3) -> void:
 	var hub := _hub()
 	if hub:
 		hub.emit_signal("entity_spawned", entity, null)
+	_sync_process()
 
 ## Start respawn process
 func _start_respawn() -> void:
@@ -433,6 +450,7 @@ func force_respawn() -> void:
 func begin_service_respawn(delay: float = 0.0) -> void:
 	_death_hold = true
 	_respawn_timer = maxf(0.0, delay)
+	_sync_process()
 
 
 ## True while the entity is dead and held for _respawn_svc() (UI showing,
@@ -466,6 +484,7 @@ func service_respawn(position: Vector3, mode: int = -1) -> void:
 	if mode >= 0 and entity != null and "entity_id" in entity:
 		if hub:
 			hub.emit_signal("player_respawned", entity, position, mode)
+	_sync_process()
 
 func _process(delta: float) -> void:
 	# Baseline regeneration is owned by TickService so rest/combat rates
@@ -483,6 +502,7 @@ func _process(delta: float) -> void:
 	# Self-rez cooldown
 	if _self_rez_cooldown > 0:
 		_self_rez_cooldown -= delta
+	_sync_process()
 
 func _do_respawn() -> void:
 	_is_dead = false
@@ -497,6 +517,7 @@ func _do_respawn() -> void:
 	var hub := _hub()
 	if hub:
 		hub.emit_signal("entity_spawned", entity, null)
+	_sync_process()
 
 ## Set max health
 func set_max_health(new_max: int) -> void:
@@ -595,6 +616,7 @@ func use_self_rez_item(item: Item) -> Dictionary:
 
 	# Set cooldown
 	_self_rez_cooldown = item.self_rez_cooldown if item.self_rez_cooldown > 0 else GameConfig.Respawn.SELF_REZ_COOLDOWN
+	_sync_process()
 
 	# Emit signals
 	respawned.emit()

@@ -1,9 +1,15 @@
-# T103-SYN-16HN6 -- engineering lane: housing durability, market bid escrow + panel controls, chat-route coverage gate
+# T104-SYN-5NR9H -- engineering lane: housing durability, market bid escrow + panel controls, chat-route coverage gate
 
-Task key: `T103-SYN-16HN6`. Engineering pass on `cairn` after
+Task key: `T104-SYN-5NR9H`. Engineering pass on `cairn` after
 [T102-SYN-PG07M](./T102-SYN-PG07M_ART_LANE_GEAR_AND_RECORD_ICONS.md), taking the
 highest-value open follow-ups that the T098/T100/T101/T102 lanes flagged
 outside art and performance.
+
+The batch was allocated offline as `T103-SYN-16HN6`. While this work ran,
+`origin/cairn` gained the perf lane `T103-SYN-DEXY5`; the task-id check allows
+one key per `T<number>-<lane>` base (`T103-SYN`), so `origin/cairn` was merged
+in and the batch was renumbered to `T104-SYN-5NR9H` before push (report and
+changelog names follow).
 
 ## 1. What was open (survey after T102)
 
@@ -107,9 +113,11 @@ open:
 
 ## 3. Tests and checks
 
-All commands ran with Godot 4.7.2 headless after `--import` (rc 0). Each
-test was also run through `scripts/vacuous_check.sh` (all returned 0, i.e. a
-real receipt, not a compile-error exit).
+All commands ran with Godot 4.7.2 headless after `--import` (rc 0). The
+new/rewritten tests and the market/housing regression batch were re-run on the
+merged tree after `origin/cairn` was merged in. Each test was also run through
+`scripts/vacuous_check.sh` (all returned 0, i.e. a real receipt, not a
+compile-error exit).
 
 ### New / rewritten tests
 
@@ -138,13 +146,12 @@ real receipt, not a compile-error exit).
 | `test_globe_gates_guards` | 56 checks, 0 failed |
 | `test_agent_verbs` | 43 passed, 0 failed |
 | `test_data_naming_lint` | 79 passed, 0 failed |
-| `test_parse_check` | 1422 compiled, 1 baselined, 0 BROKEN |
+| `test_parse_check` | 1423 compiled, 1 baselined, 0 BROKEN |
 
 ### Gates
 
-- `python3 scripts/task_ids.py check --legacy`: OK (task keys ok; legacy
-  session-id warnings only). After this section is added the row count and max
-  cover T103-SYN-16HN6.
+- `python3 scripts/task_ids.py check --legacy`: OK on the merged tree:
+  `task keys ok (88 rows, max T104)`; legacy session-id warnings only.
 - `python3 scripts/check_docs_links.py`: Markdown links OK.
 - `npx tsx scripts/sync_godot_data.ts --check`: the web mirror is current
   (no `game/data/**/*.tres` change in this task).
@@ -186,5 +193,5 @@ real receipt, not a compile-error exit).
 - `game/tests/test_chat_route_coverage.gd` (new)
 - `scripts/testsets.conf`
 - `labs/prd-housing.md`, `labs/mvp-status.md`, `labs/TASKS.md`
-- `changelog.d/T103-SYN-16HN6-housing-durability-market-bid-escrow.md`
-- `labs/reports/T103-SYN-16HN6_HOUSING_DURABILITY_MARKET_BIDS.md` (this file)
+- `changelog.d/T104-SYN-5NR9H-housing-durability-market-bid-escrow.md`
+- `labs/reports/T104-SYN-5NR9H_HOUSING_DURABILITY_MARKET_BIDS.md` (this file)

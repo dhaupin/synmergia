@@ -1,4 +1,4 @@
-## Regression test: housing durability (T103-SYN-16HN6).
+## Regression test: housing durability (T104-SYN-5NR9H).
 ##
 ##   A. THE DEED KEEPS EVERY PLACED OBJECT -- placed functional stations
 ##      (furnishing id, slot, node id), the house guard (id + name) and the
