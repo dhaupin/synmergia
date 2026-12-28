@@ -13838,7 +13838,13 @@ stale `/tmp/syn_test_*.log` permission artifacts (`test_housing_plot`,
 passes). `test_perf_receipt` 14/0; `test_quality_tier`,
 `test_admin_data_census`, `test_graphics_service` pass after the catalog
 key fix; `--import` exits 0. Gates: task_ids check, docs links,
-`--lint-sets`.
+`--lint-sets`. CI run 1 on `a1038cce`: g1 red `probe_model_lod_switch`
+(its no-chain control `enemy_wolf` gained a chain; control is now the
+`waystone` prop, 42/0), g2 red `probe_ancient_loop` (read the removed
+`sky._stars`; now reads the `Stars` MultiMesh, `9 of 12-star pool`, rc 0),
+g3 red `test_horde_configs` (passes locally 3/3: 72 passed, 0 failed, 28 s;
+watched on the rerun). g4, plan, links, check, web export, Cloudflare
+green on run 1.
 
 **7. Not verified.** No GPU fps number. No frame viewed: octahedron bloom,
 3-sided stem, one-MultiMesh star billboard (and dropped per-star pulse) and

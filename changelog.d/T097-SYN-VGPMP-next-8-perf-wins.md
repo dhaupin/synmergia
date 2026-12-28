@@ -55,3 +55,8 @@
 - **Skin and entity gates.** `test_npc_stand.gd` W4 counts the shown
   `ModelRootLOD*` root's visible meshes; `test_enemy_body_mount.gd` E1 and
   `test_skin_merge.gd` updated for LOD roots.
+- **LOD and star probes.** `probe_model_lod_switch.gd` uses the `waystone`
+  prop as its no-chain control (every actor record gained a chain in T097);
+  `probe_ancient_loop.gd` reads the one-MultiMesh star pool
+  (`_stars_mm.visible_instance_count`) instead of the removed `_stars`
+  array.

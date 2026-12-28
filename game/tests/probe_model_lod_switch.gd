@@ -11,7 +11,8 @@
 ##   - visible MeshInstance3D nodes (draw calls) before and after: 1 -> 1
 ##   - visible triangles before and after
 ## It prints the bill for all three markers and the before/after delta.
-## A record with no chain (`enemy_wolf`) is the no-regression control.
+## A record with no chain (`waystone`, a prop; the actor records all gained
+## chains in T097) is the no-regression control.
 extends SceneTree
 
 const MarkerBody = preload("res://core/world/marker_body.gd")
@@ -21,7 +22,7 @@ const RECORDS := [
 	"res://data/models/markers/marker_ancient_door.tres",
 	"res://data/models/markers/marker_concord_stone.tres",
 ]
-const NO_CHAIN := "res://data/models/enemies/enemy_wolf.tres"
+const NO_CHAIN := "res://data/models/props/waystone.tres"
 
 var _pass := 0
 var _fail := 0

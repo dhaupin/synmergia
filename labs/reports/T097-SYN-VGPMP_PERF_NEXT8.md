@@ -252,6 +252,13 @@ software renderer in both (no fps claim).
 - `godot --headless --path game --import` exits 0.
 - Gates: `python3 scripts/task_ids.py check`, `python3 scripts/check_docs_links.py`,
   `sh scripts/godot_test_runner.sh --lint-sets`.
+- First CI run on `a1038cce`: g1 red `probe_model_lod_switch` (the
+  no-chain control `enemy_wolf` gained a chain in T097; the control is now
+  the `waystone` prop: 42 passed, 0 failed), g2 red `probe_ancient_loop`
+  (read the removed `sky._stars`; now reads the `Stars` MultiMesh:
+  `9 of 12-star pool`, exit 0), g3 red `test_horde_configs` (passes locally
+  3/3: 72 passed, 0 failed, 28 s; watched on the next run). g4, plan,
+  links, check, web export and Cloudflare Pages were green on run 1.
 
 ## 7. Not verified / caveats
 
