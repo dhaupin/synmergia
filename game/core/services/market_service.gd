@@ -23,9 +23,21 @@
 ## PENDING, and `collect_proceeds` pays it exactly once when the seller opens the
 ## panel. That is the honest law for a player who is not there to be paid.
 ##
-## Every refusal names its cause in a code AND a sentence (the house shape every
+## EVERY REFUSAL names its cause in a code AND a sentence (the house shape every
 ## other service door here uses), so the panel never invents words and a test
 ## can grade both.
+##
+## ROUND 108 (the thin-market gaps named in labs/mvp-status.md):
+##  * CATEGORY BROWSE -- `search(query, category)` narrows the board to one
+##    `Item.item_category` (enum value; -1 = every category), so a shopper
+##    looking for a weapon does not page past forty herbs;
+##  * LISTING EXPIRY -- a listing is a timed offer. `post` stamps
+##    `expires_at = now + listing_hours * 3600` from the market balance record
+##    (`data/balance/market_balance.tres`); every door first expires what is due
+##    (`_expire_due`), which takes the listing down, tries to return the held
+##    item to the seller's bag, and parks it in `_returns` (persisted with the
+##    board) when the seller is offline or their bag is full -- then
+##    `collect_returns` hands it back. No listing and no item can be lost.
 extends Node
 
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
@@ -43,14 +55,22 @@ const MAX_PRICE: int = 1000000
 const MAX_LISTINGS_PER_PLAYER: int = 20
 
 signal market_changed()
+## A listing ran out its listing_hours and left the board: (seller_id, post_id).
+signal listing_expired(seller_id: String, post_id: String)
 
 ## post_id -> {id, seller_id, seller_name, item (Item.to_dict), qty, price,
-## created}. The ITEM leaves the seller's bag and lives here, so no listing and
-## no bag can hold the same units twice.
+## created, expires_at}. The ITEM leaves the seller's bag and lives here, so no
+## listing and no bag can hold the same units twice.
 var _posts: Dictionary = {}
 ## seller_id -> gold a buyer has paid and the seller has not collected.
 var _proceeds: Dictionary = {}
+## seller_id -> Array of {item (Item.to_dict), qty, seller_name, price}: expired
+## listings whose held item could not be returned at expiry (seller offline or
+## bag full). Persisted with the board so a restart never eats the item.
+var _returns: Dictionary = {}
 var _next_id: int = 1
+## Test seam: a non-negative value pins `_now()` (Unix seconds) for expiry legs.
+var _test_now: int = -1
 
 
 func _ready() -> void:
@@ -91,16 +111,141 @@ func _move_gold(player_id: String, amount: int) -> bool:
 	return bool(svc.modify_gold(player_id, amount))
 
 
+## The market balance record (listing_hours); null when it is missing/invalid.
+func _market_balance():
+	var r := _root()
+	var ds: Node = r.get_node_or_null(NodePath("DataService")) if r != null else null
+	if ds == null or not ds.has_method("get_market_balance"):
+		return null
+	return ds.get_market_balance()
+
+
+## The board's clock in Unix seconds; `set_test_now` pins it for a receipt.
+func _now() -> int:
+	if _test_now >= 0:
+		return _test_now
+	return int(Time.get_unix_time_from_system())
+
+
+## Test seam: pin the board clock to `unix_now` seconds.
+func set_test_now(unix_now: int) -> void:
+	_test_now = unix_now
+
+
+## Test seam: move the pinned clock forward `seconds`.
+func advance_test_clock(seconds: int) -> void:
+	if _test_now < 0:
+		_test_now = int(Time.get_unix_time_from_system())
+	_test_now += seconds
+
+
+## ---------- expiry --------------------------------------------------------
+
+## Take down every listing whose `expires_at` has passed. The held item goes
+## back to the seller's bag when it can; otherwise it is parked in `_returns`
+## for `collect_returns`. Returns how many listings expired.
+func _expire_due(now: int) -> int:
+	var due: Array = []
+	for post_id in _posts.keys():
+		var record: Dictionary = _posts[post_id]
+		var expires_at := int(record.get("expires_at", 0))
+		if expires_at > 0 and expires_at <= now:
+			due.append(post_id)
+	if due.is_empty():
+		return 0
+	for post_id in due:
+		var record: Dictionary = _posts[post_id]
+		var seller_id := str(record.get("seller_id", ""))
+		_posts.erase(post_id)
+		_return_or_hold(seller_id, record)
+		listing_expired.emit(seller_id, str(post_id))
+	_save_board()
+	market_changed.emit()
+	return due.size()
+
+
+## Every door's first step: expire what is due against the board clock.
+func _refresh_clock() -> void:
+	_expire_due(_now())
+
+
+## Hand an expired listing's held item back to the seller's bag, or park it.
+func _return_or_hold(seller_id: String, record: Dictionary) -> bool:
+	var inv = _inventory_of(seller_id)
+	var item = _item_from(record)
+	var qty: int = maxi(1, int(record.get("qty", 1)))
+	if inv != null and item != null and inv.can_add(item, qty) and inv.add_item(item, qty):
+		return true
+	var held: Array = _returns.get(seller_id, [])
+	held.append({
+		"item": record.get("item", {}),
+		"qty": qty,
+		"seller_name": str(record.get("seller_name", "")),
+		"price": int(record.get("price", 0)),
+	})
+	_returns[seller_id] = held
+	return false
+
+
+## The expired-listing items still parked for a seller (not yet back in a bag).
+func pending_returns(player_id: String) -> Array:
+	_refresh_clock()
+	return (_returns.get(player_id, []) as Array).duplicate(true)
+
+
+## Hand every parked expired-listing item back into the seller's bag. Items
+## that still do not fit stay parked (and the sentence says so).
+func collect_returns(player_id: String) -> Dictionary:
+	_refresh_clock()
+	var held: Array = _returns.get(player_id, [])
+	if held.is_empty():
+		return _no("nothing", "You have no expired listings waiting to come back.")
+	var inv = _inventory_of(player_id)
+	if inv == null:
+		return _no("no_purse", "You have no bag to take them back into.")
+	var left: Array = []
+	var returned := 0
+	var full_name := ""
+	for entry in held:
+		var raw: Variant = entry.get("item", {})
+		var item = Item.from_dict(raw as Dictionary) if raw is Dictionary and not (raw as Dictionary).is_empty() else null
+		var qty: int = maxi(1, int(entry.get("qty", 1)))
+		if item != null:
+			item.current_stack = qty
+		if item != null and inv.can_add(item, qty) and inv.add_item(item, qty):
+			returned += 1
+		else:
+			left.append(entry)
+			if full_name == "" and item != null:
+				full_name = str(item.display_name)
+	if left.is_empty():
+		_returns.erase(player_id)
+	else:
+		_returns[player_id] = left
+	_save_board()
+	market_changed.emit()
+	if returned == 0:
+		return _no("bag_full", "%s would not fit back in your bag." % full_name)
+	var msg := "Took %d expired listing(s) back into your bag." % returned
+	if not left.is_empty():
+		msg += " %d still wait for room." % left.size()
+	return {"ok": true, "reason": "", "message": msg, "count": returned}
+
+
 ## ---------- posting -------------------------------------------------------
 
 ## Take `qty` of `item_id` out of the seller's bag and hold it at `price`.
 ## Returns {ok, reason, message, post_id}.
 func post(player_id: String, item_id: String, qty: int, price: int, seller_name: String = "") -> Dictionary:
+	_refresh_clock()
 	if player_id == "":
 		return _no("no_player", "Nobody is holding that bag.")
 	var inv = _inventory_of(player_id)
 	if inv == null:
 		return _no("no_purse", "You have no bag to sell from.")
+	var balance = _market_balance()
+	if balance == null:
+		return _no("no_balance", "The market clock is not set, so listing is closed.")
 	if price < MIN_PRICE or price > MAX_PRICE:
 		return _no("bad_price", "A price must be between %d and %d gold." % [MIN_PRICE, MAX_PRICE])
 	if qty <= 0:
@@ -129,6 +274,7 @@ func post(player_id: String, item_id: String, qty: int, price: int, seller_name:
 		return _no("not_in_bag", "That item is not in your bag.")
 	var post_id := "market_%d" % _next_id
 	_next_id += 1
+	var created: int = _now()
 	var record := {
 		"id": post_id,
 		"seller_id": player_id,
@@ -136,7 +282,8 @@ func post(player_id: String, item_id: String, qty: int, price: int, seller_name:
 		"item": held.to_dict(),
 		"qty": qty,
 		"price": price,
-		"created": int(Time.get_unix_time_from_system()),
+		"created": created,
+		"expires_at": created + int(balance.listing_hours) * 3600,
 	}
 	_posts[post_id] = record
 	_save_board()
@@ -156,6 +303,7 @@ func post(player_id: String, item_id: String, qty: int, price: int, seller_name:
 ## Buy a listing. Gold leaves the buyer once; the seller's share is PENDING.
 ## Returns {ok, reason, message, item_id, item_name, price}.
 func buy(buyer_id: String, post_id: String) -> Dictionary:
+	_refresh_clock()
 	if buyer_id == "":
 		return _no("no_player", "Nobody is buying.")
 	var record: Dictionary = _posts.get(post_id, {})
@@ -201,6 +349,7 @@ func buy(buyer_id: String, post_id: String) -> Dictionary:
 
 ## Take a listing back. The held item returns to the seller's bag.
 func cancel(player_id: String, post_id: String) -> Dictionary:
+	_refresh_clock()
 	var record: Dictionary = _posts.get(post_id, {})
 	if record.is_empty():
 		return _no("gone", "That listing is gone.")
@@ -232,6 +381,7 @@ func proceeds_for(player_id: String) -> int:
 
 ## Pay a seller their pending proceeds, exactly once.
 func collect_proceeds(player_id: String) -> Dictionary:
+	_refresh_clock()
 	var amount := proceeds_for(player_id)
 	if amount <= 0:
 		return _no("nothing", "You have no market proceeds waiting.")
@@ -246,10 +396,12 @@ func collect_proceeds(player_id: String) -> Dictionary:
 
 ## ---------- reading -------------------------------------------------------
 
-## Listings whose item name (or id) contains `query`, case-insensitively. An
-## empty query lists the whole board. Sorted by price, cheapest first, so the
-## panel needs no sort of its own.
-func search(query: String = "") -> Array:
+## Listings whose item name (or id) contains `query`, case-insensitively, and
+## whose `Item.item_category` equals `category` when `category` is 0 or more
+## (-1 lists every category). An empty query lists the whole board. Sorted by
+## price, cheapest first, so the panel needs no sort of its own.
+func search(query: String = "", category: int = -1) -> Array:
+	_refresh_clock()
 	var needle := query.strip_edges().to_lower()
 	var rows: Array = []
 	for post_id in _posts.keys():
@@ -260,6 +412,8 @@ func search(query: String = "") -> Array:
 		if needle != "" and not name_text.to_lower().contains(needle) \
 				and not item_id.to_lower().contains(needle):
 			continue
+		if category >= 0 and (item == null or int(item.item_category) != category):
+			continue
 		rows.append(_row(record, name_text, item_id, item))
 	rows.sort_custom(func(a, b): return int(a["price"]) < int(b["price"]))
 	return rows
@@ -267,6 +421,7 @@ func search(query: String = "") -> Array:
 
 ## Every listing a player owns, newest first.
 func my_posts(player_id: String) -> Array:
+	_refresh_clock()
 	var rows: Array = []
 	for post_id in _posts.keys():
 		var record: Dictionary = _posts[post_id]
@@ -280,10 +435,12 @@ func my_posts(player_id: String) -> Array:
 
 
 func listing_count() -> int:
+	_refresh_clock()
 	return _posts.size()
 
 
 func has_listing(post_id: String) -> bool:
+	_refresh_clock()
 	return _posts.has(post_id)
 
 
@@ -320,6 +477,7 @@ func bag_list(player_id: String) -> Array:
 
 
 func _row(record: Dictionary, name_text: String, item_id: String, item) -> Dictionary:
+	var expires_at := int(record.get("expires_at", 0))
 	var row := {
 		"id": str(record.get("id", "")),
 		"seller_id": str(record.get("seller_id", "")),
@@ -329,6 +487,8 @@ func _row(record: Dictionary, name_text: String, item_id: String, item) -> Dicti
 		"qty": int(record.get("qty", 1)),
 		"price": int(record.get("price", 0)),
 		"created": int(record.get("created", 0)),
+		"expires_at": expires_at,
+		"expires_in_sec": maxi(0, expires_at - _now()) if expires_at > 0 else 0,
 	}
 	if item != null:
 		row["rarity"] = int(item.rarity)
@@ -381,6 +541,12 @@ func _load_board() -> void:
 	if saved_proceeds is Dictionary:
 		for seller_id in saved_proceeds.keys():
 			_proceeds[str(seller_id)] = int(saved_proceeds[seller_id])
+	var saved_returns: Variant = board.get("returns", {})
+	if saved_returns is Dictionary:
+		for seller_id in saved_returns.keys():
+			var rows: Variant = saved_returns[seller_id]
+			if rows is Array:
+				_returns[str(seller_id)] = (rows as Array).duplicate(true)
 	_next_id = maxi(1, int(board.get("next_id", 1)))
 
 
@@ -392,6 +558,7 @@ func _save_board() -> void:
 	store.set_kv(_kv_key, {
 		"posts": posts,
 		"proceeds": _proceeds,
+		"returns": _returns,
 		"next_id": _next_id,
 	})
 
@@ -401,4 +568,6 @@ func _save_board() -> void:
 func reset_for_test() -> void:
 	_posts = {}
 	_proceeds = {}
+	_returns = {}
 	_next_id = 1
+	_test_now = -1

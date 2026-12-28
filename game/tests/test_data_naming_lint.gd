@@ -374,7 +374,9 @@ func _load_display_names(dir_path: String) -> Dictionary:
 ##   {"id": "...", "type": 13, "target": "glide_distance", "count": 1}
 func _objective_regex() -> RegEx:
 	var re := RegEx.new()
-	re.compile("\"type\":\\s*(\\d+),\\s*\"target\":\\s*\"([^\"]*)\"")
+	# Group 3 is the optional "item_id" a DELIVER objective authors after
+	# its target (round 108); empty for every other objective type.
+	re.compile("\"type\":\\s*(\\d+),\\s*\"target\":\\s*\"([^\"]*)\"(?:,\\s*\"item_id\":\\s*\"([^\"]*)\")?")
 	return re
 
 ## Matches a quoted skill id inside a class ref list (e.g. "akkan_rune_strike").
@@ -625,6 +627,18 @@ func _run() -> void:
 	var recipe_id_set := {}
 	for rb in recipe_ids:
 		recipe_id_set[recipe_ids[rb]] = true
+	# ESCORT / DEFEND credit the errand catalog (data/balance/errands.tres);
+	# the target must be a row id there. DELIVER names the receiving npc_
+	# id and the parcel "item_id" must resolve against data/items.
+	var errand_id_set := {}
+	var errand_re := RegEx.new()
+	errand_re.compile("\"id\":\\s*\"(errand_[a-z0-9_]+)\"")
+	for em2 in errand_re.search_all(_file_text("data/balance", "errands")):
+		errand_id_set[em2.get_string(1)] = true
+	var delivery_item_set := {}
+	var ditems := _load_ids("data/items")
+	for dk in ditems:
+		delivery_item_set[str(ditems[dk])] = true
 	var bad_objectives: Array = []
 	for base in quest_ids:
 		var qtxt := _file_text("data/quests", base)
@@ -667,6 +681,14 @@ func _run() -> void:
 					13:
 						if otarget != "glide_distance":
 							why = "GLIDE target must be 'glide_distance'"
+					2, 3:
+						if not errand_id_set.has(otarget):
+							why = "ESCORT/DEFEND target is not an errand catalog id"
+					6:
+						if not npc_id_set.has(otarget):
+							why = "DELIVER target is not an npc_ id"
+						elif not delivery_item_set.has(om.get_string(3)):
+							why = "DELIVER item_id is not a real item id"
 				if why != "":
 					bad_objectives.append("%s: %s (%s)" % [qqid, why, otarget])
 	if bad_objectives.is_empty():

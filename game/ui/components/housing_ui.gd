@@ -274,11 +274,26 @@ func refresh() -> void:
 		_owned_line.text = "You hold no deed."
 	else:
 		var deed: Dictionary = mine[0]
-		var plot: Dictionary = plots.get(str(deed.get("plot_id", "")), {})
+		var deed_plot_id := str(deed.get("plot_id", ""))
+		var plot: Dictionary = plots.get(deed_plot_id, {})
 		_owned_line.text = "Your deed: %s (%s). Upkeep %d gold." % [
 			str(plot.get("display_name", deed.get("plot_id", ""))),
 			_zone_words(str(plot.get("zone_id", deed.get("zone_id", "")))),
 			int(plot.get("upkeep_gold", 0))]
+		# Round 108: the owned line also says whether the upkeep is paid and who
+		# has visited (one label, so the pane's box never grows a new row).
+		if int(plot.get("upkeep_gold", 0)) > 0 and svc.has_method("upkeep_due"):
+			if bool(svc.upkeep_due(deed_plot_id)):
+				_owned_line.text += " Due now: %d gold (/payupkeep)." % int(plot.get("upkeep_gold", 0))
+			else:
+				_owned_line.text += " Paid."
+		if svc.has_method("visitors_for"):
+			var visitors: Array = svc.visitors_for(deed_plot_id)
+			if not visitors.is_empty():
+				var names: Array = []
+				for v in visitors:
+					names.append(str(v.get("visitor_name", v.get("visitor_id", ""))))
+				_owned_line.text += " Visitors: %d (%s)." % [visitors.size(), ", ".join(names)]
 	_fit_panel_size.call_deferred()
 
 
