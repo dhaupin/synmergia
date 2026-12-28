@@ -36,9 +36,9 @@ R6, R7. Also lands the two small follow-ups T103 left: the escort post head
 | 1 | R4 -- VRAM and `.import` compression | BUILT | 15 terrain `*.png.import` tracked with VRAM compression + mipmaps; clipmap binds the compressed images directly: skin VRAM **19.00 -> 4.71 MB** (-75 %); renderer video mem **104.83 -> 90.53 MB**; `test_terrain_texture_import` 24/0; probe `probe_t107_terrain_skin_frames` 11/0, 3 PNGs viewed |
 | 2 | R5 -- WorkerThreadPool chunk generation | BUILT | prop-layer drift + chunk derives on `WorkerThreadPool` (`gen_worker.gd`); clipmap teleport rebuild async over budgeted ticks: teleport tick **~4,193 ms -> 10.20-38.63 ms**, rebuild 165 frames / 2,896 ms, p99 tick 41.78 ms, lattice bit-identical to `build_all()`; `test_clipmap_teleport_budget` 13/0; prop derive 285.3 ms sync -> pending ticks mean 0.72 ms / max 6.98 ms, `test_prop_async_derive` 14/0 |
 | 3 | R6 -- monolith split | BUILT (terrain_gen) | authored world layout anchors extracted from `terrain_gen.gd` into `terrain_layout.gd` (214 lines) with `TerrainGen` facade wrappers and const re-exports; no behaviour change; `test_terrain_module_split` 28/0 |
-| 4 | R7 -- CI velocity | BUILT | runner skips its warm import when `game/.godot/syn_import_stamp` covers the tree (2-test batch **12 s -> 5 s**, "warm import: skipped (cache fresh...)"; saves 7-9 s per batch); CI skips its import step on an exact `.godot` cache hit and touches the stamp after its import and after the build-hash edit, so the runner never imports twice |
+| 4 | R7 -- CI velocity | BUILT | runner skips its warm import when `game/.godot/syn_import_stamp` covers the tree (2-test batch **12 s -> 5 s**, "warm import: skipped (cache fresh...)"; saves 7-9 s per batch); CI skips its import step on an exact import-cache hit and touches the stamp after its import and after the build-hash edit, so the runner never imports twice. CI cache now carries `game/.godot` plus the untracked `game/**/*.import` and `game/**/*.uid` sidecars (the first CI run of the skip failed 16-23 tests per group without them); shared key bumped to `...-sidecars-v1-...` |
 | 5 | Escort post head 14x7 | BUILT | `game/entities/escort_post.gd` head sphere `12x6 -> 14x7` (224 tris; post bill 1,064 tris); `probe_t103_look_frames` 58/0, T103 look frames re-rendered and viewed |
-| 6 | Fresh web preview pack on port 3003 | BUILT | `scripts/export_clients.sh --web-only` -> `web/game.pck` 35,713,012 B (sha256 `7f56e6ea...`), served on `0.0.0.0:3003` with COOP/COEP and `game.pck.hash` equal to the pack sha; HTTP checks OK; **wasm client boot not verified in a browser this sit** |
+| 6 | Fresh web preview pack on port 3003 | BUILT | `scripts/export_clients.sh --web-only` -> `web/game.pck` 35,713,012 B (sha256 `7f56e6ea...`), served on `0.0.0.0:3003` with COOP/COEP and `game.pck.hash` equal to the pack sha; HTTP checks OK; **booted in the cloud browser from port 3003**: main menu, offline profile, created Akkan attacker `Hero`, `in_world: true` |
 
 ## 3. What changed
 
@@ -116,17 +116,55 @@ stamp exists, the class cache exists and no import-relevant file under `game/`
 is newer, the runner prints
 `warm import: skipped (cache fresh, stamp covers the tree; last warm Ns)` and
 skips the import; the final `[runner] wall: Ns` line (new) shows the total.
-`godot-ci.yml` gives the cache step an `id`, skips `godot --import` on an
-exact cache-key hit (the key hashes `game/**` + engine version) and touches
-the stamp in both cases; `web-ci.yml` touches the stamp after its own import
-and again after the build-hash `sed`, so its full-suite runner skips the
-duplicate import.
+`godot-ci.yml` gives the import-cache step an `id` (`godot-import-cache`) and
+skips `godot --import` on an exact cache-key hit (the key hashes `game/**` +
+engine version) and touches the stamp in both cases; `web-ci.yml` touches the
+stamp after its own import and again after the build-hash `sed`, so its
+full-suite runner skips the duplicate import.
 
 | runner run | warm import | wall |
 |---|---|---|
 | 2 tests, stamp stale | 7 s | 12 s |
 | 2 tests again, stamp fresh | skipped (last warm 7 s) | 5 s |
 | 18 terrain/prop tests, stamp stale | 9 s | 91 s |
+
+First CI outings of the skip found two defects, both fixed in this PR:
+
+1. The first push (run 52384963088) was rejected as `Invalid workflow file`:
+   the new cache step reused the id `godot-cache`, which the Godot binary
+   cache step already owned. The import cache step is now
+   `godot-import-cache` (commit `5946075c`).
+2. The first real run (run 52385541737, `5946075c`) was red in all four
+   groups (16-23 tests each). Every failing test loaded a model, icon or
+   audio file, while terrain/data tests passed: on an exact cache hit the
+   skipped import never wrote the untracked `.import` / `.uid` sidecars
+   that the import creates next to assets (`.gitignore` keeps all but the 15
+   terrain `*.import` out of git), so a fresh checkout could not remap them.
+   A clean worktree with one import passed the same 20 g4 tests (200/200).
+   The import cache now also holds `game/**/*.import` and `game/**/*.uid` in
+   both workflows, and the shared key moved to `...-sidecars-v1-...` so a
+   complete entry is built (commit `3fa563a5`).
+3. The next run (run 52390755308, `3fa563a5`) was green in g1, g3 and g4
+   and red in g2 on one test only: `test_perf_receipt` (200 passed, 1
+   failed). R5's worker derives let the world load chunks faster, so the
+   test's fixed 120-frame seat held more streamed chunks than the T103
+   synchronous seat (cairn `25df7e34` at the seat: nodes 3,675 / meshes 926 /
+   MultiMesh batches 119 / instances 39,330 / batch tris 352,754; clean-tree
+   T107 runs: 3,801-3,821 / 953-958 / 192-203 / 39,944-40,044 /
+   392,132-398,620). Section H was re-pinned to the T107 seat with 10-25 %
+   headroom (nodes 4,250, meshes 1,080, batches 260, instances 44,000,
+   materials 338, batch tris 460,000, static mesh tris 410,000) and names
+   both readings; the bill keeps growing past the seat while chunks stream
+   (386 batches at +840 frames), so the ceilings bound the seat reading only.
+   `test_perf_receipt` 15 passed / 0 failed twice in a row (commit
+   `5aeadf39`).
+4. Run 52394047732 (`5aeadf39`): Godot Tests g1-g4, Web PCK & Validation,
+   Task Keys and Docs Link Gate all green.
+
+**Perf receipt re-pin (`game/tests/test_perf_receipt.gd`, R5 side effect).**
+R5's worker derives lift the fixed-seat draw bill (see R7 item 3); section H
+ceilings were re-pinned to the T107 readings with 10-25 % headroom. This is
+the only test file R5 changed a ceiling in.
 
 **Escort post head (`game/entities/escort_post.gd`).** `Head` sphere
 `12x6 -> 14x7` (224 tris; post bill 1,064 tris). The radius, height and
@@ -145,8 +183,17 @@ same-origin` / `Cross-Origin-Embedder-Policy: require-corp`, `game.pck` 200
 `Content-Length: 35713012` `application/octet-stream` (no `Content-Encoding`),
 `game.pck.hash` equals the served pack sha, `game.wasm` 200
 `application/wasm` `Content-Length: 38820072`. The tracked `web/game.pck.hash`
-is unchanged (CI refreshes it on push). Not verified: the wasm client was not
-booted in a browser from port 3003 on this runner.
+is unchanged (CI refreshes it on push).
+
+The pack was also booted in the Freebuff cloud browser through the chat's
+preview hostname: `crossOriginIsolated: true`, `window.SynmergiaAgent`
+present, the main menu painted (screenshot kept in the scratch
+`artifacts/preview_3003_boot.png`); from the in-page agent wire: Login ->
+"Continue offline" -> Lobby -> "Create New" -> Akkan attacker -> `in_world:
+true`, player `Hero` (`offline_262034`, level 1, health 100/100) with the
+HUD, minimap and hotbar up (`artifacts/preview_3003_world.png`). The server
+and the screenshots live in scratch paths (`/tmp/web3003`, `artifacts/`),
+not in git.
 
 ## 4. Checks run on the merged tree (`45e3d43a` + the renumber edits)
 
@@ -159,8 +206,17 @@ booted in a browser from port 3003 on this runner.
   (1280x720): real 20 km clipmap cold `build_all()` 2,180 ms, skin 4.71 MB,
   renderer counters above.
 - `probe_t103_look_frames` 58/0 under Xvfb + Vulkan lavapipe (1280x720).
+- `test_perf_receipt` 15/0 twice in a row after the H re-pin.
 - `task_ids.py check`, `check_docs_links.py`, `godot_test_runner.sh
   --lint-sets`: see the TASKS section for the pass line.
+- Clean-worktree full g4 group (200 tests, same runner, one import): 200
+  passed / 0 failed in 369 s; `test_perf_receipt` on cairn `25df7e34` at the
+  same seat: 15/0 (the pre-R5 bill).
+- GitHub Actions on `5aeadf39` (run 52394047732): Godot Tests g1-g4 success,
+  Web PCK & Validation CI success, Task Keys success, Docs Link Gate
+  success. Run 52390755308 (`3fa563a5`) was g1/g3/g4 green and g2 red on
+  `test_perf_receipt` only; run 52385541737 (`5946075c`) was red in all
+  groups (untracked `.import`/`.uid` sidecars, fixed in `3fa563a5`).
 
 ## 5. Frames viewed (fresh renders on the merged tree)
 
@@ -183,13 +239,15 @@ booted in a browser from port 3003 on this runner.
 
 ## 6. What was not verified / follow-ups
 
-- Web preview: HTTP serving of the fresh pack is verified, the browser boot
-  of the wasm client on port 3003 is not. The serve dir and server live in
-  `/tmp` (scratch) and do not survive a runner restart.
+- Web preview: HTTP serving and the cloud-browser boot of the fresh pack
+  were verified; the serve dir and server live in `/tmp` (scratch) and do
+  not survive a runner restart.
 - `web/game.pck.hash` (tracked) still points at the previous content hash;
   CI's own pack job refreshes it.
-- R7's CI skip path (exact `.godot` cache hit, stamp touch) has not run on
-  GitHub yet; this PR's jobs are the first run of it.
+- R7's CI skip path needed the import cache to carry the untracked
+  `.import`/`.uid` sidecars (see R7 above). The exact-hit run with the
+  `sidecars-v1` cache is the docs commit that follows `5aeadf39`; its result
+  is reported in the PR and the final summary.
 - R4 covered the terrain skin tiles only; model and prop textures still
   import lossless.
 - R5: the cold teleport rebuild still has a few heavier install ticks (the

@@ -14704,18 +14704,38 @@ import when the stamp covers the tree (`warm import: skipped (cache fresh,
 stamp covers the tree; last warm Ns)`), plus a final `[runner] wall: Ns`.
 Two-test runner batch: 12 s with a 7 s warm import -> 5 s with the import
 skipped; 18-test batch paid 9 s warm import, wall 91 s. `godot-ci.yml` gives
-the cache step an `id`, skips `godot --import` on an exact cache-key hit and
-touches the stamp in both cases; `web-ci.yml` touches the stamp after its
-import and after the build-hash `sed`.
+the import-cache step an `id` (`godot-import-cache`), skips `godot --import`
+on an exact cache-key hit and touches the stamp in both cases; `web-ci.yml`
+touches the stamp after its import and after the build-hash `sed`. Three CI
+findings, each fixed: (1) run 52384963088 was `Invalid workflow file` -- the
+new cache step reused the id `godot-cache`, now `godot-import-cache`
+(`5946075c`); (2) run 52385541737 skipped the import on an exact `.godot`
+cache hit and 16-23 tests per group went red because the untracked `.import`
+and `.uid` sidecars the import writes next to assets were not in the cache
+(clean worktree with one import: same 20 g4 tests pass, full g4 200/200);
+the cache now carries `game/.godot` + `game/**/*.import` + `game/**/*.uid`
+in both workflows, key bumped to `...-sidecars-v1-...` (`3fa563a5`);
+(3) run 52390755308 was green in g1/g3/g4 and red in g2 on `test_perf_receipt`
+only: R5's faster streaming puts more chunks in the fixed 120-frame seat
+(cairn `25df7e34`: nodes 3,675 / meshes 926 / batches 119 / instances 39,330 /
+batch tris 352,754; T107 clean tree: 3,801-3,821 / 953-958 / 192-203 /
+39,944-40,044 / 392,132-398,620). Section H re-pinned with 10-25 % headroom
+(nodes 4,250, meshes 1,080, batches 260, instances 44,000, materials 338,
+batch tris 460,000, static mesh tris 410,000); `test_perf_receipt` 15/0
+twice (`5aeadf39`). Run 52394047732 (`5aeadf39`): Godot Tests g1-g4, Web PCK
+& Validation CI, Task Keys and Docs Link Gate all green.
 
 **5. Follow-ups.** Escort post `Head` sphere 12x6 -> 14x7 (224 tris; post
 bill 1,064 tris), `probe_t103_look_frames` 58/0 and the T103 placeholder
 frames re-rendered + viewed. Fresh web preview pack: `export_clients.sh
 --web-only` -> `web/game.pck` 35,713,012 B (sha256 `7f56e6ea...`) with the
 site's `game.wasm` served on `0.0.0.0:3003` via a scratch static server
-(COOP/COEP, `game.pck.hash` = pack sha; HTTP checks OK; the wasm client boot
-in a browser was not verified this sit). Left for follow-up: browser boot of
-the 3003 preview; `web/game.pck.hash` refresh (CI does it); model/prop
-textures still lossless; detail-patch install tick budget; `prop_layer.gd`
-split; first CI run of the R7 cache-hit skip path. Report:
+(COOP/COEP, `game.pck.hash` = pack sha; HTTP checks OK); booted in the cloud
+browser from port 3003: `crossOriginIsolated: true`, `SynmergiaAgent`
+present, main menu -> Login -> Continue offline -> Lobby -> Create New ->
+Akkan attacker -> `in_world: true`, player `Hero` (`offline_262034`) with HUD
+and minimap (scratch screenshots `artifacts/preview_3003_boot.png`,
+`artifacts/preview_3003_world.png`). Left for follow-up: `web/game.pck.hash`
+refresh (CI does it); model/prop textures still lossless; detail-patch
+install tick budget; `prop_layer.gd` split. Report:
 [`labs/reports/T107-SYN-HQCQ5_PERF_R4_R5_R6_R7_ESCORT_HEAD_WEB_PACK.md`](./reports/T107-SYN-HQCQ5_PERF_R4_R5_R6_R7_ESCORT_HEAD_WEB_PACK.md).

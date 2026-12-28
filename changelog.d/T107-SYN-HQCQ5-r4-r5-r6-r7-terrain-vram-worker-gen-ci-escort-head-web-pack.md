@@ -36,8 +36,18 @@
   The runner skips its warm import when `game/.godot/syn_import_stamp` covers
   the tree (2-test batch 12 s -> 5 s), prints the saved seconds and a final
   `[runner] wall: Ns`. `godot-ci.yml` skips `godot --import` on an exact
-  `.godot` cache hit; both workflows touch the stamp after their import so
-  the runner never imports twice.
+  import-cache hit (step id `godot-import-cache`); both workflows touch the
+  stamp after their import so the runner never imports twice. The import
+  cache now carries `game/.godot` plus the untracked `game/**/*.import` and
+  `game/**/*.uid` sidecars (an exact hit without them left model, icon and
+  audio tests red), and the shared key moved to `...-sidecars-v1-...`.
+- **Perf receipt ceilings (`game/tests/test_perf_receipt.gd`).** R5's faster
+  chunk streaming puts more chunks in the fixed 120-frame seat (nodes 3,801-3,821,
+  meshes 953-958, MultiMesh batches 192-203, instances 39,944-40,044, batch
+  tris 392,132-398,620 vs cairn 3,675 / 926 / 119 / 39,330 / 352,754). Section
+  H re-pinned: nodes <= 4,250, meshes <= 1,080, batches <= 260, instances <=
+  44,000, materials <= 338, batch tris <= 460,000, static mesh tris <=
+  410,000.
 - **Escort post head 14x7 (`game/entities/escort_post.gd`).** Head sphere
   `12x6 -> 14x7` (224 tris; post bill 1,064 tris); T103 look frames
   re-rendered.
@@ -46,10 +56,10 @@
 
 - **Web preview on port 3003** now serves a pack exported from this tree
   (`web/game.pck` 35,713,012 B, sha256 `7f56e6ea...`) with COOP/COEP headers
-  and a matching `game.pck.hash`.
+  and a matching `game.pck.hash`; the pack booted in the cloud browser from
+  port 3003 into the world (`in_world: true`, player `Hero`).
 
 ### Notes
 
 - Report: `labs/reports/T107-SYN-HQCQ5_PERF_R4_R5_R6_R7_ESCORT_HEAD_WEB_PACK.md`.
-- The tracked `web/game.pck.hash` is unchanged (CI refreshes it on push); the
-  wasm client was not booted in a browser from port 3003 this sit.
+- The tracked `web/game.pck.hash` is unchanged (CI refreshes it on push).
