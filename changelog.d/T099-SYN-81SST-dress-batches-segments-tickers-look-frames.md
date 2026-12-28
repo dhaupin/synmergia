@@ -15,7 +15,7 @@
   8-tri wildflower bloom + 6-tri stem (real `PropLayer` batches), the one-
   MultiMesh `Stars` billboard from two camera angles, and base vs `_lod1`
   actor pairs for `npc_merchant_general` and `enemy_bandit`; 47 legs pass and
-  10 PNGs land in `labs/reports/T098-SYN-K40VK-*.png`.
+  10 PNGs land in `labs/reports/T099-SYN-81SST-*.png`.
 
 ### Changed
 

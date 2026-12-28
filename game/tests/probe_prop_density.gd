@@ -186,7 +186,7 @@ func _run() -> void:
 	var dressed: int = 0
 	var drawn_dress: int = 0
 	if dress_root != null:
-		# T098: leaves batch into DressBatch<n> nodes under the root and wrappers
+		# T099: leaves batch into DressBatch<n> nodes under the root and wrappers
 		# keep only their name + dress_kind meta, so count wrappers by the meta
 		# and every GeometryInstance3D in the subtree (batches + singletons).
 		for ch in dress_root.get_children():

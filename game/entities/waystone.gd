@@ -33,7 +33,7 @@ var _halo: OmniLight3D = null
 var _pulse_time: float = 0.0
 ## The PropBody PropCollider attached from the model's own bounds.
 var _body: StaticBody3D = null
-## T098 idle ticker: the halo pulse only reads while a viewer is near. A
+## T099 idle ticker: the halo pulse only reads while a viewer is near. A
 ## waystone farther than SLEEP_RANGE_M from the active camera (or the local
 ## player) holds its last halo energy and stops ticking; a 0.5 s timer poll
 ## wakes it again. No viewer in reach (headless harness) keeps it awake.

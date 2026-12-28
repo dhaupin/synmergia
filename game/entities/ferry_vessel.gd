@@ -186,7 +186,7 @@ static func build_vessel(parent: Node3D, vessel_name: String,
 	var lamp_mesh := SphereMesh.new()
 	lamp_mesh.radius = 0.16
 	lamp_mesh.height = 0.32
-	# T098: small stern lantern orb: 10x5 (120 tris, was 4,224).
+	# T099: small stern lantern orb: 10x5 (120 tris, was 4,224).
 	lamp_mesh.radial_segments = 10
 	lamp_mesh.rings = 5
 	lamp.mesh = lamp_mesh

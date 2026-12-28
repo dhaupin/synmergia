@@ -73,7 +73,7 @@ var _slab: MeshInstance3D = null
 var _body_mat: StandardMaterial3D = null
 var _pulse_time: float = 0.0
 var _registry: Object = null
-## T098 idle ticker: the glow pulse, LOD pick and night floor only read
+## T099 idle ticker: the glow pulse, LOD pick and night floor only read
 ## while a viewer is near. A gate farther than SLEEP_RANGE_M from the
 ## active camera (or the local player) applies its far state once and then
 ## stops ticking; a 0.5 s timer poll wakes it again. No viewer in reach

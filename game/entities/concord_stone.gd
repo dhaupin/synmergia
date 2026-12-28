@@ -30,7 +30,7 @@ var _pulse_time: float = 0.0
 ## The monolith's body material: it carries the shared night floor so the
 ## stone reads as moonlit stone instead of a black slab after dark.
 var _body_mat: StandardMaterial3D = null
-## T098 idle ticker: the crystal pulse, LOD pick and night floor only read
+## T099 idle ticker: the crystal pulse, LOD pick and night floor only read
 ## while a viewer is near. A stone farther than SLEEP_RANGE_M from the
 ## active camera (or the local player) stops ticking; a 0.5 s timer poll
 ## wakes it again. No viewer in reach (headless harness) keeps it awake.

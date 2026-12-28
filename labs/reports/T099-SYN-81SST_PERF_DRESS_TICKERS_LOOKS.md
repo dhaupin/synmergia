@@ -1,6 +1,6 @@
-# T098-SYN-K40VK -- dress batch merge, small-primitive segment caps, idle world tickers, and rendered look frames for the T097 looks
+# T099-SYN-81SST -- dress batch merge, small-primitive segment caps, idle world tickers, and rendered look frames for the T097 looks
 
-Task key: `T098-SYN-K40VK`. Continues
+Task key: `T099-SYN-81SST`. Continues
 [`T097-SYN-VGPMP`](./T097-SYN-VGPMP_PERF_NEXT8.md) and the open list of
 [`labs/OPTIMIZATION_NIGHT.md`](../OPTIMIZATION_NIGHT.md) (rounds R2-R7) plus the
 T097 section 7 look gaps (octahedron wildflower, one-MultiMesh star billboard,
@@ -11,7 +11,7 @@ segments, idle tickers, look-frame probe); the main thread fixed one density
 probe leg, tightened the perf ceilings, viewed every rendered frame, ran the
 combined test batch, and gated docs/changelog/task ids.
 
-## 1. Where T098 started (HEAD `4623b34a`, headless globe boot 20 km, 3 frames)
+## 1. Where T099 started (HEAD `4623b34a`, headless globe boot 20 km, 3 frames)
 
 ```
 nodes 3,683  meshes 900  mesh tris 678,229  distinct materials 300
@@ -126,9 +126,9 @@ unshaded + emissive, shadow off, QuadMesh 1.2 x 1.2; actors: both GLBs load,
 tris drop, print tri counts + switch distance.
 
 **W5: perf ceilings (`game/tests/test_perf_receipt.gd`).** Section H
-ceiling constants re-pinned to the T098 seat:
+ceiling constants re-pinned to the T099 seat:
 
-| ceiling | T097 | T098 | measured at the T098 seat |
+| ceiling | T097 | T099 | measured at the T099 seat |
 |---|---|---|---|
 | nodes | 4,100 | 3,900 | 3,634 |
 | meshes | 1,000 | 960 | 903 |
@@ -138,7 +138,7 @@ ceiling constants re-pinned to the T098 seat:
 | batched triangles | 480,000 | 400,000 | 349,892 |
 
 T097 canonical receipt at the same seat: nodes=3,695 meshes=901
-multimeshes=180 instances=39,286 materials=313 batch tris=348,356. T098
+multimeshes=180 instances=39,286 materials=313 batch tris=348,356. T099
 receipt: nodes=3,634 meshes=903 multimeshes=116 instances=39,311
 materials=313 batch tris=349,892 (the +1,536 batch tris and +2 meshes are
 streamed-chunk / actor-LOD variance between boots; the merge itself keeps
@@ -146,7 +146,7 @@ every triangle).
 
 ## 4. Re-measured: headless globe boot A/B (same probe, 3 frames)
 
-| metric | T097 end `4623b34a` | T098 after | delta |
+| metric | T097 end `4623b34a` | T099 after | delta |
 |---|---|---|---|
 | nodes | 3,683 | 3,621 | -62 (dress merge -48: 67 tiny MMI nodes out, 19 DressBatch nodes in; rest boot chunk variance) |
 | meshes | 900 | 901 | +1 |
@@ -178,12 +178,12 @@ The images sit in `labs/reports/` beside this report.
 `PropLayer._batch_wildflower_details` output** (5 patches, 35 blooms + stems,
 real foliage material, per-instance colours):
 
-- [`T098-SYN-K40VK-wildflower.png`](./T098-SYN-K40VK-wildflower.png) (1280x720):
+- [`T099-SYN-81SST-wildflower.png`](./T099-SYN-81SST-wildflower.png) (1280x720):
   35 bloated octahedron heads in yellow, pink, white and violet on thin green
   stalks across a grass plane, with drop shadows. The heads read as faceted
   diamonds, the stalks reach the ground; no holes, no dark backfaces, no
   missing heads.
-- [`T098-SYN-K40VK-wildflower-crop.png`](./T098-SYN-K40VK-wildflower-crop.png)
+- [`T099-SYN-81SST-wildflower-crop.png`](./T099-SYN-81SST-wildflower-crop.png)
   (496x880, 4x nearest crop on one head + stem): flat-shaded yellow facets of
   the octahedron read clearly; the 3-sided stalk shows a light and a dark
   face band per side and tapers to the ground. Verdict: pass. The 8-tri bloom
@@ -195,10 +195,10 @@ real foliage material, per-instance colours):
 scale 1.0: 46 m up, 30 m back, 1.2 m quads, 7 of 12 revealed; probe laid out
 the pattern with the renderer's own `_star_position` and material):
 
-- [`T098-SYN-K40VK-stars.png`](./T098-SYN-K40VK-stars.png) (1280x720): near-black
+- [`T099-SYN-81SST-stars.png`](./T099-SYN-81SST-stars.png) (1280x720): near-black
   navy sky, 7 pale-blue square quads (18-30 px) in a compact scatter around
   frame centre.
-- [`T098-SYN-K40VK-stars-side.png`](./T098-SYN-K40VK-stars-side.png): camera
+- [`T099-SYN-81SST-stars-side.png`](./T099-SYN-81SST-stars-side.png): camera
   slid 24 m sideways without re-aiming (45 degrees off-axis); the same 7
   quads all read as upright, axis-aligned squares in the left third -- no
   edge-on slivers, no skew. Verdict: pass, the billboard law holds under
@@ -211,33 +211,33 @@ the switch-distance frame plus a 6 m close pair** (a close-up, not the
 switch distance):
 
 - `npc_merchant_general` (switch distance 22 m, 908 -> 444 tris, -51.1%):
-  [`..._switch.png`](./T098-SYN-K40VK-actor_npc_merchant_general_switch.png)
+  [`..._switch.png`](./T099-SYN-81SST-actor_npc_merchant_general_switch.png)
   (two ~40 px merchants on grass with shadows; at 1:1 they read the same),
-  [`..._ab.png`](./T098-SYN-K40VK-actor_npc_merchant_general_ab.png)
+  [`..._ab.png`](./T099-SYN-81SST-actor_npc_merchant_general_ab.png)
   (base shows a wide hat brim and a diagonal strap; lod1 loses the brim
   -- reads as a flat cap -- and keeps the hat crown, beige vest, white
   apron, satchel, trousers, boots, arms and colours),
-  [`..._close.png`](./T098-SYN-K40VK-actor_npc_merchant_general_close.png)
+  [`..._close.png`](./T099-SYN-81SST-actor_npc_merchant_general_close.png)
   (both ~180 px; same proportions, pose and palette; only the brim and
   strap detail differ).
 - `enemy_bandit` (switch distance 21 m, 520 -> 308 tris, -40.8%):
-  [`..._switch.png`](./T098-SYN-K40VK-actor_enemy_bandit_switch.png)
+  [`..._switch.png`](./T099-SYN-81SST-actor_enemy_bandit_switch.png)
   (two ~40 px bandits, brown tunic, helmet, weapon at the right side,
   shadows),
-  [`..._ab.png`](./T098-SYN-K40VK-actor_enemy_bandit_ab.png)
+  [`..._ab.png`](./T099-SYN-81SST-actor_enemy_bandit_ab.png)
   (base has a dark visor band and helmet rim; lod1's helmet is rounder and
   the face reads lighter, the weapon is thinner; body, tunic, arms, legs
   and stance match),
-  [`..._close.png`](./T098-SYN-K40VK-actor_enemy_bandit_close.png)
+  [`..._close.png`](./T099-SYN-81SST-actor_enemy_bandit_close.png)
   (both ~180 px; same stance and colours, no missing parts or black
   shards).
 - Verdict: pass at the switch distance (1:1 bodies read the same); at 4x
   magnification the known losses are the merchant's hat brim and strap and
   the bandit's visor band. No broken silhouettes, no missing limbs.
 
-## 6. Freebuff cloud preview (T098 pack on port 3003)
+## 6. Freebuff cloud preview (T099 pack on port 3003)
 
-The chat preview host now serves the T098 export: `game.pck` 31,251,644 B
+The chat preview host now serves the T099 export: `game.pck` 31,251,644 B
 (T097: 31,241,324 B, +10,320 B), sha256 `239f0fbb3a6c...`; `game.wasm`
 38,820,072 B unchanged. The T097 pack was measured first in the same
 session (page opened at 1024x693 -> MEDIUM band, same journey through the
@@ -246,7 +246,7 @@ Choose Human -> Play Warrior -> Enter World): settled samples 18 s apart:
 726 draws / 2,466,917 primitives / 4,419 -> 4,454 nodes / 33,000 -> 34,673
 objects / 88.46 MB video memory (matches the T097 round's 723 / 2,466,197).
 
-After the swap to the T098 pack, a fresh page opened at 1024x693
+After the swap to the T099 pack, a fresh page opened at 1024x693
 (`window.innerWidth/Height` verified 1024x693 before load and at ready;
 709,632 px -> MEDIUM band) completed the same journey: `in_world` true at
 frame 274, the world renders under the software renderer (fps read 1, no
@@ -257,19 +257,19 @@ so the in-page draw/primitives bill did not settle to a like-for-like pair
 with the T097 sample (last two identical samples at 1024x768: 786 draws /
 2,561,363 primitives / 4,370 nodes / 33,890 objects / 96.69 MB video
 memory; later samples at the wider 1024x693 viewport still rose). No
-preview delta is claimed for T098: the canonical numbers are the headless
+preview delta is claimed for T099: the canonical numbers are the headless
 bill and `test_perf_receipt` in section 4.
 
 ## 7. Verification
 
 - One runner batch of 115 tests (the 98-name T097 batch plus 17 tests for the
-  T098-touched areas): 112 passed on the first pass. The 3 red lines are the
+  T099-touched areas): 112 passed on the first pass. The 3 red lines are the
   known stale-log permission artifacts (`test_housing_mount_pass12`,
   `test_housing_plot`, `test_model_lod`: `/tmp/syn_test_*.log` owned by
   another uid, the runner cannot overwrite them); direct runs pass:
   `test_housing_plot` 50/50, `test_housing_mount_pass12` 20 passed / 0
   failed, `test_model_lod` 401 passed / 0 failed.
-- `test_perf_receipt` with the T098 ceilings: 14 passed, 0 failed.
+- `test_perf_receipt` with the T099 ceilings: 14 passed, 0 failed.
 - `test_dress_merge` (O1-O8 added) and `test_prop_batch` pass;
   `probe_prop_density` 7 passed, 0 failed after the wrapper-count fix.
 - `probe_perf_look_frames`: 47 passed, 0 failed under Xvfb + Vulkan lavapipe.
@@ -301,6 +301,6 @@ bill and `test_perf_receipt` in section 4.
 
 Runner batch of 115 tests: 112 passed, 3 failed (the three stale-log
 artifacts above, all pass on direct runs). Gates: `task_ids check` ok (82
-rows, max T098), `check_docs_links` ok (306 files), `--lint-sets` ok.
+rows, max T099), `check_docs_links` ok (306 files), `--lint-sets` ok.
 
 CI: (pending first run on the pushed commit)

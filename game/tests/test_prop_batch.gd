@@ -328,7 +328,7 @@ func _run() -> void:
 	_check("B9 the globe dresses biome landmarks through PropLayer.place_detail",
 		world_src.contains("_dress_biome_landmarks()") and landmark_src.contains("place_detail(")
 		and landmark_src.contains("detail_record("))
-	# B9b: T098 -- the static dress MultiMesh parts that share a mesh + material
+	# B9b: T099 -- the static dress MultiMesh parts that share a mesh + material
 	# merge into one batch per part after the leaf fold, in both dress callers
 	# (globe_world._dress_biome_landmarks and detail_garnish.dress).
 	var garnish_src: String = FileAccess.get_file_as_string("res://entities/detail_garnish.gd")

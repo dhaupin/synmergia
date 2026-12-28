@@ -70,7 +70,7 @@ var _warned_no_data: bool = false
 func _ready() -> void:
 	_load_event_configs()
 	_hook_autoloads()
-	# T098 idle ticker: the only per-frame work is aurora-window expiry; the
+	# T099 idle ticker: the only per-frame work is aurora-window expiry; the
 	# spark hook is event-driven. Keep one tick until the hook lands (autoload
 	# order can put CosmicService later), then _process sleeps itself.
 	set_process(not _hooked)

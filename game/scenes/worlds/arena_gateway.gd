@@ -92,7 +92,7 @@ func _ready() -> void:
 ## really moved.
 var _stamped_at: Vector3 = Vector3.INF
 const RESTAMP_M: float = 1.0
-## T098 idle ticker: the re-stamp check only matters while a viewer is near
+## T099 idle ticker: the re-stamp check only matters while a viewer is near
 ## (the registry entry is read by locators near the stone). A stone farther
 ## than SLEEP_RANGE_M from the active camera (or the local player) stops
 ## ticking; a 0.5 s timer poll wakes it when the viewer comes back (the

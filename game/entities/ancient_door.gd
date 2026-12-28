@@ -70,7 +70,7 @@ var _slab_home: Vector3 = Vector3(0, 1.4, 0)
 ## way was open and then blocked it. The open/re-seal law now owns this
 ## shape: sealed = solid, open = passable.
 var _way_shape: CollisionShape3D = null
-## T098 idle ticker: the glow pulse, LOD pick, night floor and day-boundary
+## T099 idle ticker: the glow pulse, LOD pick, night floor and day-boundary
 ## refresh only read while a viewer is near. A door farther than
 ## SLEEP_RANGE_M from the active camera (or the local player) stops ticking;
 ## a 0.5 s timer poll wakes it again (the unlock edge is then caught on the

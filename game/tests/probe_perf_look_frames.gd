@@ -1,20 +1,20 @@
 ## probe_perf_look_frames.gd -- rendered look receipts for the T097 perf changes
-## that were count-checked only (T098-SYN-K40VK).
+## that were count-checked only (T099-SYN-81SST).
 ##
 ## Three receipts, each rendered at 1280x720 on the real node/mesh/material:
-##   1. T098-SYN-K40VK-wildflower.png + -wildflower-crop.png
+##   1. T099-SYN-81SST-wildflower.png + -wildflower-crop.png
 ##      The real PropLayer wildflower batch (`_batch_wildflower_details`: the
 ##      8-tri octahedron bloom `_wildflower_bloom_mesh` + the 6-tri 3-sided open
 ##      stem `_wildflower_stem_mesh`, the real FoliageWindShader material,
 ##      per-instance colours) staged as a clump on a grass ground. The crop is
 ##      a 4x nearest-neighbour blow-up of one bloom + stem (x4).
-##   2. T098-SYN-K40VK-stars.png + -stars-side.png
+##   2. T099-SYN-81SST-stars.png + -stars-side.png
 ##      The real `entities/sky_sign_renderer.gd` (one MultiMeshInstance3D named
 ##      `Stars`, 12 instances, one billboard material) against a night sky:
 ##      straight-on, then the camera moved 45 deg sideways without re-aiming
 ##      (a billboard still faces the camera; an un-billboarded quad would
 ##      foreshorten ~0.71x).
-##   3. T098-SYN-K40VK-actor_<name>_switch.png, -actor_<name>_ab.png and
+##   3. T099-SYN-81SST-actor_<name>_switch.png, -actor_<name>_ab.png and
 ##      -actor_<name>_close.png for two T097 actor LOD chains
 ##      (`npc_merchant_general`, `enemy_bandit`): base GLB and its `_lod1.glb`
 ##      side by side at the record's declared switch distance (base left,
@@ -32,7 +32,7 @@
 ##     LIBGL_ALWAYS_SOFTWARE=1 SYN_LOOK_FRAMES_DIR=<abs dir> \
 ##     godot --path game --rendering-driver vulkan --resolution 1280x720 \
 ##       --script res://tests/probe_perf_look_frames.gd
-## Output names are prefixed T098-SYN-K40VK-. Pinned in [untriaged] in
+## Output names are prefixed T099-SYN-81SST-. Pinned in [untriaged] in
 ## scripts/testsets.conf (needs a GL stack).
 extends SceneTree
 
@@ -40,7 +40,7 @@ const WIDTH := 1280
 const HEIGHT := 720
 const FOV := 70.0
 const EYE_HEIGHT := 1.8
-const PREFIX := "T098-SYN-K40VK-"
+const PREFIX := "T099-SYN-81SST-"
 
 const ACTORS := [
 	{"short": "npc_merchant_general", "rec": "res://data/models/npcs/npc_merchant_general.tres"},

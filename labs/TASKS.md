@@ -13855,9 +13855,9 @@ ranked-list carry-over: the T096 section 7 list is now all built.
 
 Report: [`labs/reports/T097-SYN-VGPMP_PERF_NEXT8.md`](./reports/T097-SYN-VGPMP_PERF_NEXT8.md).
 
-## 2026-12-28b -- T098-SYN-K40VK -- dress batch merge, small orb/ring segment caps, idle world tickers, rendered look frames for the T097 looks, tighter perf ceilings
+## 2026-12-28b -- T099-SYN-81SST -- dress batch merge, small orb/ring segment caps, idle world tickers, rendered look frames for the T097 looks, tighter perf ceilings
 
-Task key: T098-SYN-K40VK
+Task key: T099-SYN-81SST
 
 **1. Baseline (`4623b34a`, headless globe boot, 3 frames).** nodes 3,683,
 meshes 900, mesh tris 678,229, distinct materials 300, MultiMesh 172 batches /
@@ -13900,7 +13900,7 @@ foliage material), the one-MultiMesh `Stars` billboard from two camera
 angles (45 degrees off-axis), and base vs `_lod1` actor pairs for
 `npc_merchant_general` (22 m, 908 -> 444 tris) and `enemy_bandit` (21 m, 520
 -> 308 tris); 47 legs pass under Xvfb + Vulkan lavapipe; 10 PNGs in
-`labs/reports/T098-SYN-K40VK-*.png`. (5) Perf ceilings in
+`labs/reports/T099-SYN-81SST-*.png`. (5) Perf ceilings in
 `test_perf_receipt.gd` section H re-pinned: nodes <= 3,900 (measured 3,634),
 meshes <= 960 (903), MultiMesh batches <= 140 (116), instances <= 43,000
 (39,311), materials <= 340 (300-313), batched triangles <= 400,000 (349,892).
@@ -13931,10 +13931,10 @@ red lines are the known stale `/tmp/syn_test_*.log` permission artifacts
 runs pass: 20/0, 50/50, 401/0. `test_perf_receipt` 14 passed / 0 failed,
 `test_dress_merge` passes (O1-O8), `probe_prop_density` 7/0,
 `probe_perf_look_frames` 47/0 under Xvfb + Vulkan lavapipe. Gates:
-`task_ids check` ok (82 rows, max T098), `check_docs_links` ok (306 files),
+`task_ids check` ok (82 rows, max T099), `check_docs_links` ok (306 files),
 `--lint-sets` ok. CI: (filled in after the pushed commit run).
 
-Report: [`labs/reports/T098-SYN-K40VK_PERF_DRESS_TICKERS_LOOKS.md`](./reports/T098-SYN-K40VK_PERF_DRESS_TICKERS_LOOKS.md).
+Report: [`labs/reports/T099-SYN-81SST_PERF_DRESS_TICKERS_LOOKS.md`](./reports/T099-SYN-81SST_PERF_DRESS_TICKERS_LOOKS.md).
 
 ## 2026-12-28b -- T098-SYN-5N3RF -- gameplay content lane: ESCORT / DEFEND / DELIVER wired to real doors; market category browse + listing expiry; housing upkeep charge + visitor list
 
