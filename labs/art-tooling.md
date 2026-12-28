@@ -228,6 +228,26 @@ No API key for any third-party image service is set in the workspace env.
   `labs/reports/T105-SYN-H33YF-interior-{front,back}.png`,
   `labs/reports/T105-SYN-H33YF-door-front.png`; icon review sheets
   `labs/reports/T105-SYN-H33YF-icons-staffs_{a,b}.png`.
+- **Sixth wave (2026-12-28, T106-SYN-M9F66):** the interior shells and the
+  rest of the equipment icons. Three sculta room shells (`interior_claim` 43
+  parts, `interior_cottage` 51, `interior_hall` 56) replace the flat-coloured
+  box room behind `HouseData.interior_model_path`; the collider boxes stay.
+  187 new painted equipment icons (70 weapons, 78 armors, 39 accessories)
+  came from twelve 4 x 4 white-ground sheets on the style reference sheet.
+  Lessons for the next wave: the image tool reads "maul" as a dome or drum --
+  write "two-handed war hammer"; white or pale objects on the white ground
+  lose their bodies to `--cut`, so name a deeper colour and a dark ink
+  outline; a closed cord loop leaves an opaque white disc inside it (the
+  border flood fill cannot reach an enclosed region), so paint necklaces as
+  an open strand; and the Titles pane list needed the Market scrollbar gutter
+  (`margin_right = SCROLLBAR_WIDTH + space("xs")`) or the Equip buttons sit
+  under the bar. In-engine frames:
+  `labs/reports/T106-SYN-M9F66-titles-pane.png`,
+  `labs/reports/T106-SYN-M9F66-titles-equip-dialog.png`,
+  `labs/reports/T106-SYN-M9F66-interior-{front,back}.png`,
+  `labs/reports/T106-SYN-M9F66-door-front.png`; icon review sheets
+  `labs/reports/T106-SYN-M9F66-icons-equipment_{a,b,c,d}.png` and
+  `labs/reports/T106-SYN-M9F66-icons-fix.png`.
 
 ## 3. Blender (context)
 

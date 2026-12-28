@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ModelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/model_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "interior_claim"
+display_name = "Claim Interior Shell"
+description = "The inside of the Claim tent: plank floor boards, two-tone timber wainscot under cream plaster, corner posts, a full-height timber door frame and a beamed ceiling. Visual shell only; collision stays in HousingService."
+kind = 1
+asset_path = "res://data/models/props/interior_claim.glb"
+scale = 1.0
+source_path = "game/data/art/src/interior_claim/interior_claim.sculta"
+generator = "sculta 0.5.1 (npx -y sculta-3d eval --scene --critique)"
+license = "MIT"

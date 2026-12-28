@@ -335,6 +335,7 @@ func _leg_unlocked() -> void:
 ## 3. The equip dialog: its buttons are the theme's CTA family at the tap floor,
 ##    and a prefix press equips the title, updates the slot, preview and status.
 func _leg_equip_dialog() -> void:
+	var explorer_tex_slot: Texture2D = IconResolver.try_icon("res://icons/titles/explorer.png")
 	var equip: Button = _node("Equip_explorer") as Button
 	if equip == null:
 		_check(false, "dialog -- Equip button exists")
@@ -364,6 +365,53 @@ func _leg_equip_dialog() -> void:
 			and suffix_btn.custom_minimum_size.y >= UIStyles.tap_floor(),
 		"dialog -- Equip as Suffix is the gold button at the tap floor",
 		"variation=%s" % (String(suffix_btn.theme_type_variation) if suffix_btn else "<missing>"))
+	# The dialog's leading row carries the same 32 px painted title icon the
+	# unlocked row leads with, beside the form caption.
+	var head_icon: TextureRect = modal.find_child("EquipTitleIcon", true, false) as TextureRect
+	var head_forms: Label = modal.find_child("EquipForms", true, false) as Label
+	var head_row: Node = modal.find_child("EquipTitleRow", true, false)
+	_check(head_icon != null and head_icon.visible and head_icon.texture != null
+			and explorer_tex_slot != null and head_icon.texture == explorer_tex_slot
+			and head_icon.custom_minimum_size == Vector2(32, 32)
+			and head_icon.mouse_filter == Control.MOUSE_FILTER_IGNORE
+			and head_row != null and head_icon.get_parent() == head_row
+			and head_forms != null and head_forms.text == "Prefix and suffix title",
+		"dialog -- EquipTitleIcon leads with the 32 px painted title icon beside the form caption",
+		"size=%s caption='%s'" % [
+			str(head_icon.texture.get_size()) if head_icon != null and head_icon.texture != null else "<null>",
+			head_forms.text if head_forms != null else "<null>"])
+	# Each equip action carries the title's own icon, capped at 24 px by the
+	# Button icon_max_width constant so the painted source never grows the CTA.
+	_check(prefix_btn != null and String(prefix_btn.name) == "EquipPrefixAction"
+			and prefix_btn.icon != null and explorer_tex_slot != null and prefix_btn.icon == explorer_tex_slot
+			and not prefix_btn.expand_icon and prefix_btn.get_theme_constant("icon_max_width") == 24,
+		"dialog -- the prefix action carries the title's painted icon capped at 24 px",
+		"icon=%s cap=%s" % [
+			"set" if prefix_btn != null and prefix_btn.icon != null else "<none>",
+			str(prefix_btn.get_theme_constant("icon_max_width")) if prefix_btn != null else "?"])
+	_check(suffix_btn != null and String(suffix_btn.name) == "EquipSuffixAction"
+			and suffix_btn.icon != null and explorer_tex_slot != null and suffix_btn.icon == explorer_tex_slot
+			and not suffix_btn.expand_icon and suffix_btn.get_theme_constant("icon_max_width") == 24,
+		"dialog -- the suffix action carries the title's painted icon capped at 24 px",
+		"icon=%s cap=%s" % [
+			"set" if suffix_btn != null and suffix_btn.icon != null else "<none>",
+			str(suffix_btn.get_theme_constant("icon_max_width")) if suffix_btn != null else "?"])
+	# A title with no form and no icon: no action rows, no icon, NoForms stands.
+	var bare_title: TitleData = TitleData.new()
+	bare_title.id = "probe_bare_form"
+	bare_title.display_name = "Probe Bare"
+	var bare_box := VBoxContainer.new()
+	bare_box.name = "ProbeBareBox"
+	_pane.add_child(bare_box)
+	_pane.call("_build_equip_dialog", bare_box, null, bare_title)
+	var bare_icon: TextureRect = bare_box.find_child("EquipTitleIcon", true, false) as TextureRect
+	var bare_forms: Label = bare_box.find_child("NoForms", true, false) as Label
+	var bare_actions: Array = bare_box.find_children("Equip*Action", "Button", true, false)
+	_check(bare_icon != null and not bare_icon.visible and bare_icon.texture == null
+			and bare_actions.is_empty() and bare_forms != null,
+		"dialog -- a formless, icon-less title shows no action icon and keeps the NoForms caption",
+		"icon_visible=%s actions=%d" % [str(bare_icon.visible) if bare_icon != null else "?", bare_actions.size()])
+	bare_box.queue_free()
 	if prefix_btn == null:
 		return
 	prefix_btn.pressed.emit()
