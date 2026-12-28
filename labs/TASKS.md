@@ -13666,3 +13666,85 @@ flat face normals flat, still -55.7% bytes vs full. Enemy/NPC/hero kit
 bodies (392-1,152 tris, 12-100-tri parts) carry no chain yet.
 
 Report: [`labs/reports/T095-SYN-YJVGB_MODEL_LOD_CHAINS.md`](./reports/T095-SYN-YJVGB_MODEL_LOD_CHAINS.md).
+
+## 2026-12-27b -- T096-SYN-85PKE -- top 20 next performance wins: 11 built, 1 partly, 8 ranked for next (menus lazy, HUD gating, MSAA off, shadow trim + tier distance, sky incremental, material share, lazy catalogs, web pack trim, anisotropy by tier)
+
+Task key: T096-SYN-85PKE
+
+**1. Baseline (`2ccc6943`, headless globe boot, 3 frames).** nodes 5,411
+(Controls 3,555 / 4 visible; MenuManager 2,401; HudLayer 3,609), meshes 915,
+MultiMesh 169 batches / 39,216 instances / 2.08M tris, shadow casters 892,
+distinct materials 388, processing 53, msaa_3d 2, sky PROCESS_MODE_REALTIME,
+4 DirectionalLight3D + 12 OmniLight3D, 112 autoloads, web pack 34,197,152 B
+/ 4,601 entries. `DataService.load_all_data()` 591 ms; GDScript compile of
+the autoloads is the larger boot cost (~10.5 s stub test).
+
+**2. Top 20, built (11 + 1 part).** (1) MenuManager lazy panels: 32 panels
+build on first `get_panel_node`; eager ChatUI, DialogUI, 4 bars, BackButton,
+ExpandedMenu, SettingsPanel; MenuManager nodes 2,401 -> 553. (2) Hidden HUD
+widgets process-gated: SeaBar 0.15 s Timer poll, TargetFrame
+`set_process(visible)`, DamageNumbers idle gate, Compass/Minimap skip when
+hidden, HudLayer early return; hidden processing 6 -> 3. (3) MSAA off by
+default: `msaa_3d` 2 -> 0 and account default `antialiasing` 1 -> 0 (+ JSON
+mirror + record test). (4) Shadow-caster trim: glow/mote/halo sprites and
+star signs off; casters 892 -> 866. (5) `SkyLaw.shadow_distance` HIGH 180 /
+MEDIUM 120 / LOW 80. (6) Sky `PROCESS_MODE_INCREMENTAL`. (7)
+`MaterialShare.dedupe_under` shares identical static StandardMaterial3D:
+materials 388 -> 311 (-77), 90 draw uses repointed across 27 groups. (9)
+HUD idle ticks (as 2). (11) DataService lazy catalogs: `BOOT_CATEGORIES`
+only, 36 lazy via `_ensure()`, 591 -> 18 ms, 11 catalogs never scanned. (12)
+Web pack trim round 2: excludes `tools/*`, `data/relations.json`, 4
+`card_*.webp`, 2 interior webp; 34,197,152 -> 31,215,384 B (-8.72%), 4,601
+-> 4,510 entries. (17) Anisotropy by tier: desktop 4x, web HIGH 4x,
+MEDIUM/LOW 2x. Partly: (13) star signs cast no shadow; tiny-draw merge left.
+
+**3. Next (8).** (8) idle lights: 4 DirectionalLight3D + 12 OmniLight3D.
+(10) clipmap MultiMesh primitive audit: 83 batches / 38,870 instances /
+2.08M tris. (14) `WorldRoot/<auto>` 56 meshes / 58 mats. (15) PlazaSkirt 41
+/ BiomeLandmarkDress 19. (16) perf-ceiling guard in `test_perf_receipt`.
+(18) actor LOD chains beyond the 3 marker models. (19) render scale / max
+fps wiring. (20) `prop_layer` minting dedupe. Real boot lever: autoload
+compile (GameManager 1,068 ms, HousingService 715, RegisterTypes 679,
+ZoneManager 543, DataService 357 in the stub test).
+
+**4. Re-measured, headless boot A/B (same host, back to back, 3 frames).**
+base -> after: nodes 5,411 -> 3,564 (-34.1%); Controls 3,555 -> 1,709;
+MenuManager 2,401 -> 553 (-77.0%); HudLayer 3,609 -> 1,762 (-51.2%);
+materials 388 -> 311 (-19.8%); shadow casters 892 -> 866; meshes 915 -> 915;
+MultiMesh 169 / 39,216 -> 169 / 39,209; processing 53 -> 49; boot_ms
+14,450 -> 14,250 (host noise). Web packs (noon pin): 34,199,448 ->
+31,226,588 B (-8.69%); wasm 38,820,072 B both. `--import` exits 0.
+
+**5. Freebuff cloud preview.** Preview host on port 3003 (COOP/COEP +
+Range, `/game/` shell + pack, models/audio/terrain streamed from the repo),
+after pack then base pack in the same tab at 416x693 (auto tier LOW, noon
+pin), journey Start playing -> Continue offline -> Create New -> Choose
+Human -> Play Warrior -> Enter World through `window.SynmergiaAgent`
+(`in_world: true` both; frame 818-885). Settled, same resident content
+(6.687M prims both): after 656 draws / 4,181 nodes / 25,113 objects /
+70.45 MB video mem vs base 658 draws / 6,397 nodes / 32,640 objects /
+85.40 MB video mem. An earlier after sample before settle read 723 draws /
+7.64M prims / 89.97 MB (streamed chunks, not a regression). fps read 1 under
+the software renderer (no fps claim); screenshot timed out at 25 s under the
+software renderer, so no image was taken.
+
+**6. Verification.** Combined focused batch 28 tests, 28 passed, 0 failed
+(account record, graphics service/presets, quality tier, sky look/clock,
+world atmosphere probe, export texture quality, dress merge, menu back
+stack, UI doors, quest tracker, sea bar, target frame, damage numbers,
+display readers, compass, admin data census, perf receipt, data naming,
+UI theme/buttons, village look, capitol pans, pans atoll, harbor vessel,
+prop ground, skin merge). Workers' own batches green first (34 menu/HUD
+tests etc.). First CI run: g1 195 passed, 2 failed (`test_quest_reload`,
+`test_vendor_purchase`: probe records injected into `ds._quests` /
+`ds._items` before the lazy catalog's first scan were wiped by that
+scan); both tests now warm the catalog first via `ds._ensure([...])`
+and pass locally; g2-g4, web export, links, check, plan passed on that
+run. Gates: task_ids check, docs links, `--lint-sets`.
+
+**7. Not verified.** Preview ran LOW tier at 416x693, so MEDIUM shadow
+distance (120 m) was not exercised in the browser (covered by
+`probe_world_atmosphere` and tier tests). No GPU fps number. Boot wall time
+is host noise only. 8 ranked wins remain for the next round.
+
+Report: [`labs/reports/T096-SYN-85PKE_PERF_NEXT20.md`](./reports/T096-SYN-85PKE_PERF_NEXT20.md).

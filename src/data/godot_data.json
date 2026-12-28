@@ -5417,7 +5417,7 @@
         "resolution": 0,
         "window_mode": 0,
         "bloom_effects": true,
-        "antialiasing": 1,
+        "antialiasing": 0,
         "ui_text_scale": 1,
         "colorblind_mode": false,
         "colorblind_type": 0,

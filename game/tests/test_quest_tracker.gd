@@ -90,8 +90,11 @@ func stages() -> void:
 			trackers.append(s)
 		else:
 			journals.append(s)
-	_check("tracker -- the HUD holds ONE tracker and ONE journal, not two journals",
-		trackers.size() == 1 and journals.size() == 1,
+	# MenuManager v2 (T096) builds the journal on first ask, so at boot the HUD
+	# holds the always-on tracker and ZERO or ONE journal -- never the old twin.
+	# Section 5 opens the door and requires exactly ONE journal, visible.
+	_check("tracker -- the HUD holds ONE tracker and at most ONE journal at boot, never two journals",
+		trackers.size() == 1 and journals.size() <= 1,
 		"surfaces=%d trackers=%d journals=%d names=%s" % [surfaces.size(),
 			trackers.size(), journals.size(), str(surfaces.map(func(n): return n.name))])
 	if trackers.is_empty():
@@ -161,7 +164,19 @@ func stages() -> void:
 		mm.open_menu("quests")
 	await process_frame
 	await process_frame
-	var journal: Node = journals[0] if not journals.is_empty() else null
+	# Re-scan through the live tree: the journal is a lazy MenuManager panel and
+	# only now exists. Exactly one journal-mode QuestUI may be built.
+	var door_surfaces: Array = []
+	_surface_scripts(hud, door_surfaces)
+	var built_journals: Array = []
+	for s in door_surfaces:
+		if int(s.get("mode")) != TRACKER_MODE:
+			built_journals.append(s)
+	_check("tracker -- opening the door builds exactly ONE journal (lazy panel, no twin)",
+		built_journals.size() == 1,
+		"journals=%d names=%s" % [built_journals.size(),
+			str(door_surfaces.map(func(n): return n.name))])
+	var journal: Node = built_journals[0] if not built_journals.is_empty() else null
 	var opened := journal != null and (journal as Control).visible
 	_check("tracker -- the journal opens through its door (J) beside the tracker",
 		opened and (tracker as Control).visible,

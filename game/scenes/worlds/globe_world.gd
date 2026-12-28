@@ -24,6 +24,7 @@ const Layers = preload("res://core/schemas/layer_profile.gd")
 const WaterKit = preload("res://core/world/water_kit.gd")
 const SkyLaw = preload("res://core/world/sky_law.gd")
 const DressMerge = preload("res://core/world/dress_merge.gd")
+const MaterialShare = preload("res://core/world/material_share.gd")
 ## The main world's sea declaration: the visible shell and the swim law read
 ## ONE `OceanVolume` (data/oceans/ocean_sundered_sea.tres).
 const SEA_VOLUME_ID: String = "ocean_sundered_sea"
@@ -399,6 +400,15 @@ func _boot_waves() -> void:
 		if OS.get_environment("BOOT_TRACE") == "1":
 			print("[bootwave] + %s (%d ms after ready)" % [str(family), Time.get_ticks_msec() - _boot_start_ms])
 		builder.build_one(family)
+	## STATIC MATERIAL SHARE + SHADOW TRIM (T096): the world is fully built, so
+	## every static draw that mints a private copy of a material another draw
+	## already holds now points at ONE instance (the full-state match and the
+	## dynamic-owner exclusions live in MaterialShare), and transparent /
+	## unshaded / near-black emitter draws stop paying a shadow pass. Both are
+	## idempotent and report into metas so the probe and the perf bill can read
+	## the boot receipt without a second walk.
+	set_meta("material_share", MaterialShare.dedupe_under(world_root))
+	set_meta("shadow_trim", MaterialShare.trim_shadow_casters(self))
 	## THE WAVES-DONE STAMP: the probe reads this meta as the honest
 	## "world is fully dressed" moment; a meta ABSENT after 90 s is the
 	## environment verdict (old boots carry no stamp at all).

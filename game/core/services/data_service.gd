@@ -119,57 +119,106 @@ var _world_content: Dictionary = {}
 var _data_path: String = "res://data/"
 var _loaded: bool = false
 
+## Categories load_all_data() loads at boot. The balance records, the container
+## catalog, the quality bands and the layer profiles stay eager because their
+## loaders push records into static caches other boot code reads at once
+## (ScopeBand, NetAuthority, QualityTier, ContainerConfigData, colliders).
+## Every other catalog reads on first use (T096): the catalog scans cost
+## ~0.55 s cold on a desktop and most of them (quests, achievements, titles,
+## status effects, NPCs, furnishings, ...) are not touched by boot.
+const BOOT_CATEGORIES: Array = ["balance", "containers", "quality", "layer_profiles"]
+## Lazy category -> loader. `_ensure` runs a loader once per category.
+## "items" is one unit (weapons/armors/... plus accessories and the
+## item-scripted furnishings merge into _items in that order); "skills" also
+## scans recipes (load_skills). "furnishings" is listed after "items" so
+## loading every category never scans it twice.
+const CATEGORY_LOADERS: Dictionary = {
+	"skills": "_load_skill_catalog",
+	"recipes": "load_recipes",
+	"items": "_load_item_catalog",
+	"furnishings": "load_furnishings",
+	"enemies": "load_enemies",
+	"models": "load_models",
+	"classes": "load_classes",
+	"species": "load_species",
+	"factions": "load_factions",
+	"zones": "load_zones",
+	"territories": "load_territories",
+	"events": "load_events",
+	"houses": "load_houses",
+	"landmarks": "load_landmarks",
+	"npcs": "load_npcs",
+	"currencies": "load_currencies",
+	"mounts": "load_mounts",
+	"gates": "load_gates",
+	"security_gates": "load_security_gates",
+	"vehicles": "load_vehicles",
+	"movement_profiles": "load_movement_profiles",
+	"hitbox_profiles": "load_hitbox_profiles",
+	"calibration": "load_calibration",
+	"signs": "load_signs",
+	"roads": "load_roads",
+	"acts": "load_acts",
+	"mysteries": "load_mysteries",
+	"status_effects": "load_status_effects",
+	"quests": "load_quests",
+	"titles": "load_titles",
+	"achievements": "load_achievements",
+	"gateways": "load_gateways",
+	"hordes": "load_hordes",
+	"weather_events": "load_weather_events",
+	"spawn_tables": "load_spawn_tables",
+	"world_content": "load_world_content",
+	"balance": "load_balance",
+	"containers": "load_containers",
+	"quality": "load_quality",
+	"layer_profiles": "load_layer_profiles",
+}
+## Categories already loaded (eager or lazy). A second read never rescans.
+var _cat_loaded: Dictionary = {}
+
 func _ready() -> void:
 	load_all_data()
 
-## Load all data from data/ folder
+## Load the boot-critical data from data/. The rest of the catalog loads on
+## its first read through `_ensure` (see CATEGORY_LOADERS); every getter calls
+## it, so a caller never sees an empty catalog.
 func load_all_data() -> void:
 	if _loaded:
 		return
-
-	load_skills()
-	load_items()
-	load_enemies()
-	load_models()
-	load_balance()
-	load_containers()
-	load_classes()
-	load_species()
-	load_factions()
-	load_zones()
-	load_territories()
-	load_events()
-	load_furnishings()
-	load_houses()
-	load_quality()
-	load_landmarks()
-	load_npcs()
-	load_status_effects()
-	load_quests()
-	load_titles()
-	load_achievements()
-	load_gateways()
-	load_hordes()
-	load_weather_events()
-	load_spawn_tables()
-	load_world_content()
-	load_currencies()
-	load_mounts()
-	load_vehicles()
-	load_accessories()
-	load_movement_profiles()
-	load_hitbox_profiles()
-	load_layer_profiles()
-	load_signs()
-	load_roads()
-	load_acts()
-	load_gates()
-	load_security_gates()
-	load_mysteries()
-	load_calibration()
-
+	for cat in BOOT_CATEGORIES:
+		_ensure([cat])
 	_loaded = true
-	GameLog.info("DataService: Loaded all data")
+	GameLog.info("DataService: Loaded boot data (%d eager categories; %d lazy categories load on first read)" % [BOOT_CATEGORIES.size(), CATEGORY_LOADERS.size() - BOOT_CATEGORIES.size()])
+
+## Load the first catalog in `cats` that is not loaded yet. One gate for every
+## lazy getter: a category scan runs at most once until reset.
+func _ensure(cats: Array) -> void:
+	for cat in cats:
+		if _cat_loaded.has(cat):
+			continue
+		var loader: String = str(CATEGORY_LOADERS.get(cat, ""))
+		if loader == "":
+			GameLog.warn("DataService: unknown lazy category: " + str(cat))
+			continue
+		call(loader)
+		_cat_loaded[cat] = true
+
+## Items unit: the item sub-catalogs, the accessories and the item-scripted
+## furnishings merged into _items (in that order: load_items clears _items).
+func _load_item_catalog() -> void:
+	load_items()
+	load_accessories()
+	load_furnishings()
+	_cat_loaded["items"] = true
+	_cat_loaded["furnishings"] = true
+
+## Skills unit: skills, the shared-verb family and recipes (load_skills scans
+## all three).
+func _load_skill_catalog() -> void:
+	load_skills()
+	_cat_loaded["skills"] = true
+	_cat_loaded["recipes"] = true
 
 ## Scan directory for data resources. EXPORT-SAFE (S14-web): the
 ## exported pack converts .tres to .res + .tres.remap sidecars, so a
@@ -918,12 +967,14 @@ func load_calibration() -> void:
 	GameLog.info("DataService: Loaded %d calibration tiers" % _calibration.size())
 
 func get_calibration_tier(id: String) -> Resource:
+	_ensure(["calibration"])
 	if _calibration.has(id):
 		return _calibration.get(id)
 	GameLog.warn("DataService: Calibration tier not found: " + id)
 	return null
 
 func get_calibration_tiers() -> Dictionary:
+	_ensure(["calibration"])
 	return _calibration.duplicate()
 
 ## Load Sky Signs from data/signs/.
@@ -944,10 +995,12 @@ func load_roads() -> void:
 
 ## One authored road record by id, or null.
 func get_road(id: String) -> Resource:
+	_ensure(["roads"])
 	return _roads.get(id)
 
 
 func get_roads() -> Dictionary:
+	_ensure(["roads"])
 	return _roads
 
 ## Load Acts of the Concord Chronicle from data/acts/.
@@ -989,12 +1042,14 @@ func load_recipes() -> void:
 ## loosely (the class_name registration is editor-side; script mode
 ## parses before globals register -- the RecipeData preloads fine).
 func get_recipe(id: String):
+	_ensure(["recipes"])
 	if _recipes.has(id):
 		return _recipes.get(id)
 	GameLog.warn("DataService: Recipe not found: " + id)
 	return null
 
 func get_all_recipes() -> Array:
+	_ensure(["recipes"])
 	return _recipes.values()
 
 func load_gateways() -> void:
@@ -1046,12 +1101,14 @@ func load_world_content() -> void:
 ## the intended annotation here, which made every actual load a
 ## runtime type error once this path was finally exercised.
 func get_skill(id: String) -> SkillSchema:
+	_ensure(["skills"])
 	if _skills.has(id):
 		return _skills.get(id)
 	GameLog.warn("DataService: Skill not found: " + id)
 	return null
 
 func get_item(id: String) -> Item:
+	_ensure(["items"])
 	if _items.has(id):
 		return _items.get(id)
 	# Handle dynamically-generated SkillBook IDs (book_<skill_id>_<tier>)
@@ -1061,75 +1118,90 @@ func get_item(id: String) -> Item:
 	return null
 
 func get_enemy(id: String) -> EnemyData:
+	_ensure(["enemies"])
 	if _enemies.has(id):
 		return _enemies.get(id)
 	GameLog.warn("DataService: Enemy not found: " + id)
 	return null
 
 func get_model(id: String) -> ModelData:
+	_ensure(["models"])
 	if _models.has(id):
 		return _models.get(id)
 	GameLog.warn("DataService: Model not found: " + id)
 	return null
 
 func get_all_models() -> Dictionary:
+	_ensure(["models"])
 	return _models.duplicate()
 
 func get_character_class(id: String) -> CharacterClass:
+	_ensure(["classes"])
 	if _classes.has(id):
 		return _classes.get(id)
 	GameLog.warn("DataService: CharacterClass not found: " + id)
 	return null
 
 func get_species(id: String) -> Species:
+	_ensure(["species"])
 	if _species.has(id):
 		return _species.get(id)
 	GameLog.warn("DataService: Species not found: " + id)
 	return null
 
 func get_faction(id: String) -> Faction:
+	_ensure(["factions"])
 	if _factions.has(id):
 		return _factions.get(id)
 	GameLog.warn("DataService: Faction not found: " + id)
 	return null
 
 func get_currency(id: String) -> CurrencyData:
+	_ensure(["currencies"])
 	if _currencies.has(id):
 		return _currencies.get(id)
 	GameLog.warn("DataService: Currency not found: " + id)
 	return null
 
 func get_all_currencies() -> Array:
+	_ensure(["currencies"])
 	return _currencies.values()
 
 func get_mount(id: String) -> MountData:
+	_ensure(["mounts"])
 	if _mounts.has(id):
 		return _mounts.get(id)
 	GameLog.warn("DataService: Mount not found: " + id)
 	return null
 
 func get_gate(id: String) -> WardGateData:
+	_ensure(["gates"])
 	if _gates.has(id):
 		return _gates.get(id)
 	GameLog.warn("DataService: Ward gate not found: " + id)
 	return null
 
 func get_all_gates() -> Dictionary:
+	_ensure(["gates"])
 	return _gates
 
 func get_security_gate_rule(id: String) -> GateRuleData:
+	_ensure(["security_gates"])
 	if _security_gates.has(id):
 		return _security_gates.get(id)
 	GameLog.warn("DataService: Security gate rule not found: " + id)
 	return null
 
 func get_security_gate_rules() -> Dictionary:
+	_ensure(["security_gates"])
 	return _security_gates
 
 func get_all_mounts() -> Dictionary:
+	_ensure(["mounts"])
 	return _mounts
 
 func get_vehicle(id: String) -> VehicleData:
+	_ensure(["vehicles"])
 	if _vehicles.has(id):
 		return _vehicles.get(id)
 	GameLog.warn("DataService: Vehicle not found: " + id)
@@ -1139,33 +1211,40 @@ func get_vehicle(id: String) -> VehicleData:
 ## ids: a pin resolves to the boat whose route_gateways names it --
 ## no pin-to-boat lookup table to drift). S16.10.
 func get_all_vehicles() -> Array:
+	_ensure(["vehicles"])
 	return _vehicles.values()
 
 func get_movement_profile(id: String) -> MovementProfile:
+	_ensure(["movement_profiles"])
 	if _movement_profiles.has(id):
 		return _movement_profiles.get(id)
 	GameLog.warn("DataService: Movement profile not found: " + id)
 	return null
 
 func get_hitbox_profile(id: String) -> HitboxProfile:
+	_ensure(["hitbox_profiles"])
 	if _hitbox_profiles.has(id):
 		return _hitbox_profiles.get(id)
 	GameLog.warn("DataService: Hitbox profile not found: " + id)
 	return null
 
 func get_hitbox_profiles() -> Dictionary:
+	_ensure(["hitbox_profiles"])
 	return _hitbox_profiles
 
 func get_sign(id: String) -> SignProfile:
+	_ensure(["signs"])
 	if _signs.has(id):
 		return _signs.get(id)
 	GameLog.warn("DataService: Sign not found: " + id)
 	return null
 
 func get_signs() -> Dictionary:
+	_ensure(["signs"])
 	return _signs
 
 func get_act(id: String) -> ActProfile:
+	_ensure(["acts"])
 	if _acts.has(id):
 		return _acts.get(id)
 	GameLog.warn("DataService: Act not found: " + id)
@@ -1174,15 +1253,18 @@ func get_act(id: String) -> ActProfile:
 ## All authored acts sorted by id (act_1... -> act_2... -> act_3...):
 ## stable order for the almanac's Chronicle block.
 func get_acts() -> Dictionary:
+	_ensure(["acts"])
 	return _acts
 
 func get_mystery(id: String) -> MysteryData:
+	_ensure(["mysteries"])
 	if _mysteries.has(id):
 		return _mysteries.get(id)
 	GameLog.warn("DataService: Mystery not found: " + id)
 	return null
 
 func get_mysteries() -> Dictionary:
+	_ensure(["mysteries"])
 	return _mysteries
 
 
@@ -1194,6 +1276,7 @@ func get_mysteries() -> Dictionary:
 ## deviating from the group logs a fairness error and falls back to the
 ## group's profile.
 func resolve_player_hitbox_profile(species_id: String, fair_ids: Dictionary = {}) -> HitboxProfile:
+	_ensure(["species", "hitbox_profiles"])
 	var profile_id := "hitbox_player"
 	if fair_ids.has("__profile_id"):
 		profile_id = str(fair_ids["__profile_id"])
@@ -1214,6 +1297,7 @@ func resolve_player_hitbox_profile(species_id: String, fair_ids: Dictionary = {}
 ## dummies -> their own tiny profile) and humanoids fall back to
 ## hitbox_humanoid. No per-consumer fallback code anywhere else.
 func get_creature_hitbox_profile(data) -> HitboxProfile:
+	_ensure(["hitbox_profiles"])
 	var explicit = data.get("hitbox_profile_id") if data != null else null
 	if explicit != null and not str(explicit).is_empty():
 		return get_hitbox_profile(str(explicit))
@@ -1227,6 +1311,7 @@ func get_creature_hitbox_profile(data) -> HitboxProfile:
 			return get_hitbox_profile("hitbox_humanoid")
 
 func get_movement_profiles() -> Dictionary:
+	_ensure(["movement_profiles"])
 	return _movement_profiles
 
 
@@ -1236,6 +1321,7 @@ func get_movement_profiles() -> Dictionary:
 ## AQUATIC->aquatic, GLIDER->glider) and vehicles fall back to
 ## movement_mechanical. No per-consumer fallback code anywhere else.
 func get_mount_movement_profile(mount) -> MovementProfile:
+	_ensure(["movement_profiles"])
 	var explicit = mount.get("movement_profile_id") if mount != null else null
 	if explicit != null and not str(explicit).is_empty():
 		return get_movement_profile(str(explicit))
@@ -1252,60 +1338,71 @@ func get_mount_movement_profile(mount) -> MovementProfile:
 	return get_movement_profile("movement_mechanical")
 
 func get_zone(id: String) -> ZoneData:
+	_ensure(["zones"])
 	if _zones.has(id):
 		return _zones.get(id)
 	GameLog.warn("DataService: Zone not found: " + id)
 	return null
 
 func get_event(id: String) -> EventData:
+	_ensure(["events"])
 	if _events.has(id):
 		return _events.get(id)
 	GameLog.warn("DataService: Event not found: " + id)
 	return null
 
 func get_furnishing(id: String) -> Resource:
+	_ensure(["furnishings"])
 	if _furnishings.has(id):
 		return _furnishings.get(id)
 	GameLog.warn("DataService: Furnishing not found: " + id)
 	return null
 
 func get_house(id: String) -> Resource:
+	_ensure(["houses"])
 	if _houses.has(id):
 		return _houses.get(id)
 	GameLog.warn("DataService: House not found: " + id)
 	return null
 
 func get_all_houses() -> Array:
+	_ensure(["houses"])
 	return _houses.values()
 
 func get_landmark(id: String) -> Resource:
+	_ensure(["landmarks"])
 	if _landmarks.has(id):
 		return _landmarks.get(id)
 	GameLog.warn("DataService: Landmark not found: " + id)
 	return null
 
 func get_all_landmarks() -> Array:
+	_ensure(["landmarks"])
 	return _landmarks.values()
 
 func get_npc(id: String) -> NPCData:
+	_ensure(["npcs"])
 	if _npcs.has(id):
 		return _npcs.get(id)
 	GameLog.warn("DataService: NPC not found: " + id)
 	return null
 
 func get_status_effect(id: String) -> StatusEffectData:
+	_ensure(["status_effects"])
 	if _status_effects.has(id):
 		return _status_effects.get(id)
 	GameLog.warn("DataService: StatusEffect not found: " + id)
 	return null
 
 func get_quest(id: String) -> QuestData:
+	_ensure(["quests"])
 	if _quests.has(id):
 		return _quests.get(id)
 	GameLog.warn("DataService: Quest not found: " + id)
 	return null
 
 func get_gateway(id: String) -> GatewayData:
+	_ensure(["gateways"])
 	if _gateways.has(id):
 		return _gateways.get(id)
 	GameLog.warn("DataService: Gateway not found: " + id)
@@ -1318,6 +1415,7 @@ func get_gateway(id: String) -> GatewayData:
 ## callers may pass the file-stem form ("horde_vault_seal") -- the
 ## prefix is normalized away so both naming styles resolve.
 func get_horde(id: String):
+	_ensure(["hordes"])
 	var cid := id.strip_edges().trim_prefix("horde_")
 	if _hordes.has(cid):
 		return _hordes.get(cid)
@@ -1327,9 +1425,11 @@ func get_horde(id: String):
 	return null
 
 func get_all_hordes() -> Array:
+	_ensure(["hordes"])
 	return _hordes.values()
 
 func get_weather_event(id: String):
+	_ensure(["weather_events"])
 	var cid := id.strip_edges().trim_prefix("weather_")
 	if _weather_events.has(cid):
 		return _weather_events.get(cid)
@@ -1339,9 +1439,11 @@ func get_weather_event(id: String):
 	return null
 
 func get_all_weather_events() -> Array:
+	_ensure(["weather_events"])
 	return _weather_events.values()
 
 func get_spawn_table(id: String):
+	_ensure(["spawn_tables"])
 	var sid := id.strip_edges().trim_prefix("spawn_")
 	if _spawn_tables.has(sid):
 		return _spawn_tables.get(sid)
@@ -1354,6 +1456,7 @@ func get_spawn_table(id: String):
 ## the record does not validate -- the caller must refuse by name, never invent
 ## a roster.
 func get_world_content(world_id: String) -> WorldContentData:
+	_ensure(["world_content"])
 	var wid := world_id.strip_edges()
 	if _world_content.has(wid):
 		var record = _world_content[wid]
@@ -1365,13 +1468,16 @@ func get_world_content(world_id: String) -> WorldContentData:
 	return null
 
 func get_all_world_content() -> Array:
+	_ensure(["world_content"])
 	return _world_content.values()
 
 func get_all_spawn_tables() -> Array:
+	_ensure(["spawn_tables"])
 	return _spawn_tables.values()
 
 ## Get all of a type
 func get_all_skills() -> Array:
+	_ensure(["skills"])
 	return _skills.values()
 
 ## Every shared verb -- a skill authored under data/skills/general/ with no
@@ -1383,6 +1489,7 @@ func get_all_skills() -> Array:
 ## was given a class tag from becoming a verb the other classes can never
 ## cast. test_general_skills pins both directions.
 func get_general_skills() -> Array:
+	_ensure(["skills"])
 	var out: Array = []
 	for sk in _general_skills.values():
 		if str(sk.required_class) == "":
@@ -1391,66 +1498,84 @@ func get_general_skills() -> Array:
 	return out
 
 func get_all_items() -> Array:
+	_ensure(["items"])
 	return _items.values()
 
 func get_all_enemies() -> Array:
+	_ensure(["enemies"])
 	return _enemies.values()
 
 func get_all_classes() -> Array:
+	_ensure(["classes"])
 	return _classes.values()
 
 func get_all_species() -> Array:
+	_ensure(["species"])
 	return _species.values()
 
 func get_all_factions() -> Array:
+	_ensure(["factions"])
 	return _factions.values()
 
 func get_all_zones() -> Array:
+	_ensure(["zones"])
 	return _zones.values()
 
 func get_territory(id: String) -> Resource:
+	_ensure(["territories"])
 	if _territories.has(id):
 		return _territories.get(id)
 	GameLog.warn("DataService: Territory not found: " + id)
 	return null
 
 func get_all_territories() -> Array:
+	_ensure(["territories"])
 	return _territories.values()
 
 func get_all_events() -> Array:
+	_ensure(["events"])
 	return _events.values()
 
 func get_all_furnishings() -> Array:
+	_ensure(["furnishings"])
 	return _furnishings.values()
 
 func get_all_npcs() -> Array:
+	_ensure(["npcs"])
 	return _npcs.values()
 
 func get_all_status_effects() -> Array:
+	_ensure(["status_effects"])
 	return _status_effects.values()
 
 func get_all_quests() -> Array:
+	_ensure(["quests"])
 	return _quests.values()
 
 func get_achievement(id: String) -> AchievementData:
+	_ensure(["achievements"])
 	if _achievements.has(id):
 		return _achievements.get(id)
 	GameLog.warn("DataService: Achievement not found: " + id)
 	return null
 
 func get_all_titles() -> Array:
+	_ensure(["titles"])
 	return _titles.values()
 
 
 func get_all_achievements() -> Array:
+	_ensure(["achievements"])
 	return _achievements.values()
 
 func get_all_gateways() -> Array:
+	_ensure(["gateways"])
 	return _gateways.values()
 
 ## Reload data (for development)
 func reload_all() -> void:
 	_loaded = false
+	_cat_loaded.clear()
 	_skills.clear()
 	_general_skills.clear()
 	_items.clear()
@@ -1545,9 +1670,12 @@ func reload_category(category: String) -> void:
 			load_security_gates()
 		_:
 			GameLog.warn("DataService: Unknown category: " + category)
+			return
+	_cat_loaded[category] = true
 
 ## Get counts
 func get_counts() -> Dictionary:
+	_ensure(CATEGORY_LOADERS.keys())
 	return {
 		"skills": _skills.size(),
 		"items": _items.size(),
@@ -1572,6 +1700,7 @@ func get_counts() -> Dictionary:
 ## Construct a SkillBook from a loot-table item_id string (book_<skill_id>_<tier>).
 ## tier names: common/rare/epic/legendary/mythic -> upgrade_level 1..5.
 func _create_skill_book_from_id(item_id: String) -> Item:
+	_ensure(["skills"])
 	var parts := item_id.split("_")
 	if parts.size() < 3:
 		return null

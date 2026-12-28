@@ -179,8 +179,13 @@ const TONEMAP_EXPOSURE: float = 1.0
 ## The sun's shadow footprint. The clipmap's near ring is ~180 m, so a 4-split
 ## cascade ending there spends every shadow texel where the player can see the
 ## ground; beyond it the terrain is a lit heightfield, which at that distance
-## is indistinguishable.
+## is indistinguishable. HIGH keeps that planet law; MEDIUM and LOW (a web
+## client at 720-1080p, phones) end the far cascade sooner, so the shadow pass
+## draws less of the view and the far cascades stay dense instead of covering
+## sub-pixel shadows. One reader: `shadow_distance()`.
 const SHADOW_MAX_DISTANCE: float = 180.0
+const SHADOW_MAX_DISTANCE_MEDIUM: float = 120.0
+const SHADOW_MAX_DISTANCE_LOW: float = 80.0
 const SHADOW_SPLIT_1: float = 0.10
 const SHADOW_SPLIT_2: float = 0.25
 const SHADOW_SPLIT_3: float = 0.50
@@ -498,6 +503,10 @@ static func cloud_speed(tier: String = "") -> float:
 ## The sky dome: SkyLaw's own shader (gradient, sun disc + halo, drifting
 ## clouds, stars). The tier decides whether clouds exist at all; radiance is
 ## 256 because Godot's realtime sky path only supports that size.
+## The radiance map is refreshed INCREMENTALLY across frames instead of being
+## recomputed in full every frame (PROCESS_MODE_REALTIME): the day clock and the
+## cloud drift move slowly, so ambient light and reflections still follow the
+## sky while the per-frame sky cost drops.
 static func _build_sky(tier: String = "") -> Sky:
 	var t: String = tier if not tier.is_empty() else QualityTierRef.id()
 	var sky := Sky.new()
@@ -509,9 +518,21 @@ static func _build_sky(tier: String = "") -> Sky:
 	mat.set_shader_parameter("u_dusk", 0.0)
 	mat.set_shader_parameter("u_haze", SKY_HAZE)
 	sky.sky_material = mat
-	sky.process_mode = Sky.PROCESS_MODE_REALTIME
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 	sky.radiance_size = Sky.RADIANCE_SIZE_256
 	return sky
+
+
+## The sun's shadow footprint for one tier, in metres: HIGH is the authored
+## planet law, MEDIUM and LOW stop the far cascade sooner (see the constants).
+static func shadow_distance(tier: String = "") -> float:
+	var t: String = tier if not tier.is_empty() else QualityTierRef.id()
+	match t:
+		QualityTierRef.MEDIUM:
+			return SHADOW_MAX_DISTANCE_MEDIUM
+		QualityTierRef.LOW:
+			return SHADOW_MAX_DISTANCE_LOW
+	return SHADOW_MAX_DISTANCE
 
 
 ## Configure a sun light's shadows for a planet-scale clipmap. Without this the
@@ -525,7 +546,7 @@ static func configure_sun(light: DirectionalLight3D, tier: String = "") -> void:
 	if not light.shadow_enabled:
 		return
 	light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	light.directional_shadow_max_distance = SHADOW_MAX_DISTANCE
+	light.directional_shadow_max_distance = shadow_distance(t)
 	light.directional_shadow_split_1 = SHADOW_SPLIT_1
 	light.directional_shadow_split_2 = SHADOW_SPLIT_2
 	light.directional_shadow_split_3 = SHADOW_SPLIT_3

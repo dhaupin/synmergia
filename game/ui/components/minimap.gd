@@ -270,6 +270,15 @@ func _ready() -> void:
 	refresh_quest_pins()
 	# The house plot you own is drawn from the same first frame.
 	refresh_anchor_pins()
+	# A hidden minimap (the show_minimap setting off) has nothing to draw:
+	# visibility_changed is the one door its own visible flag uses, so the
+	# per-frame marker/clock tick stops with the widget and resumes on show.
+	visibility_changed.connect(_sync_visibility_process)
+	_sync_visibility_process()
+
+## The process gate of the disk: true while the widget is visible.
+func _sync_visibility_process() -> void:
+	set_process(visible)
 
 func _setup_accessibility() -> void:
 	UIStyles.apply_accessibility(self, "Map", "Nearby ground, pins and sky roads. M opens the full map.")
