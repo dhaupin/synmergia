@@ -257,8 +257,10 @@ software renderer in both (no fps claim).
   the `waystone` prop: 42 passed, 0 failed), g2 red `probe_ancient_loop`
   (read the removed `sky._stars`; now reads the `Stars` MultiMesh:
   `9 of 12-star pool`, exit 0), g3 red `test_horde_configs` (passes locally
-  3/3: 72 passed, 0 failed, 28 s; watched on the next run). g4, plan,
-  links, check, web export and Cloudflare Pages were green on run 1.
+  3/3: 72 passed, 0 failed, 28 s; flaky under CI load). g4, plan, links,
+  check, web export and Cloudflare Pages were green on run 1. Run 2 on
+  `3887d978`: all 9 checks green (g1-g4, plan, links, check, web export,
+  Cloudflare Pages).
 
 ## 7. Not verified / caveats
 
