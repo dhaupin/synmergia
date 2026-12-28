@@ -14363,6 +14363,87 @@ rings unwired; no LOD chain; the 14 sculta models are not in `gear_parts.json`
 `check_docs_links.py` OK, `sync_godot_data.ts` regenerated `godot_data.json`
 (models 101, titles 28, npcs 20, signs 3). Report:
 [`labs/reports/T102-SYN-PG07M_ART_LANE_GEAR_AND_RECORD_ICONS.md`](./reports/T102-SYN-PG07M_ART_LANE_GEAR_AND_RECORD_ICONS.md).
+
+## 2026-12-28c -- T104-SYN-5NR9H -- engineering lane: housing durability, market bid escrow + panel controls, chat-route coverage gate
+
+Task key: T104-SYN-5NR9H
+
+Allocated offline as `T103-SYN-16HN6`; `origin/cairn` gained the perf lane
+`T103-SYN-DEXY5` while this lane ran, and the task-id check allows one key per
+`T<number>-<lane>` base, so `origin/cairn` was merged in and this batch was
+renumbered `T104-SYN-5NR9H` before push (report and changelog names follow).
+
+**1. Survey (after T102).** Open engineering follow-ups outside art and
+performance, read from `labs/mvp-status.md` and `labs/prd-housing.md`: placed
+stations, house guards and personal ankhs were runtime-only (only owner,
+`house_tier` and decorative `furnishings` rode the deed under
+`housing:owned`); a scene-registered plot did not read its deed at
+`register_plot`; the personal ankh was double-offset off the plot centre;
+market offers were pay-at-accept with no held gold; the Market panel had no
+bid form, bid line or accept rows; and no gate pinned housing chat routes or
+the market chat verbs.
+
+**2. Housing durability.** `HousingService._persist_layout` now writes
+`stations` (`furnishing_id`, `node_id`, `slot`), `guard` (`id`, `name`) and
+`ankh` (`id`) onto the deed; `_write_deed` initialises them. New
+`_apply_deed_to_plot` stamps the deed onto catalog and scene-registered plots
+alike (called from `_register_catalog_plot` and `register_plot`; an owned
+scene plot defers `_restore_plot`). New `_station_nodes` / `_guard_nodes` /
+`_ankh_nodes` tracking is freed by `_release_built_nodes`. New
+`_spawn_house_guard` and `_spawn_personal_ankh` are shared by placement and
+restore; the ankh's local position is zero so `_spawn_at` applies the plot
+centre once (double-offset fixed). `_restore_built_plots` -> `_restore_plot`
+rebuilds the house/interior and then `_restore_stations` (yard seats, stored
+node ids kept), `_restore_guard` (same id/name/owner scope, re-registered) and
+`_restore_ankh` (same id/zone/scope); both `/dismissguard` branches persist
+the cleared slot and a freed guard slot can be placed again.
+
+**3. Market bid escrow.** `MarketService.place_offer` holds gold at offer time
+(debits the amount, or only the difference on a raise; `no_gold` when the
+purse cannot cover the new hold; stores `"escrow": true`; returns `held`).
+New `_refund_escrow` and `_refund_offers(post_id, keep_bidder_id)` refund held
+offers; `withdraw_offer` returns `refunded`; `accept_offer` leaves held gold
+in place (no second debit), moves it to proceeds and refunds losers, while
+`no_purse` / `bag_full` keep the listing, offers and escrow intact; `buy`,
+`cancel` and `_expire_due` refund held offers; legacy offers without
+`"escrow": true` keep the old pay-at-accept path; `_load_board` resets
+`_returns`.
+
+**4. Market panel bid controls.** `market_ui.gd` adds `BidSection` (hidden
+while no other seller has a listing, keeping the empty-board fit receipt):
+`BidPostPick`, `BidStepper` (floor = price + 1, opening value clears a top
+offer by 1) and `OfferButton`, all at the tap floor. Listings with offers get
+a sibling `Bids_<post_id>` line ("N bid(s) so far, top X g") plus `Your bid`
+and `Withdraw_<post_id>` when the viewer holds one; "Your listings" get
+`Offer_<post_id>_<bidder_id>` rows with `AcceptOffer_<post_id>_<bidder_id>`.
+`Listing_<id>` / `Mine_<id>` row structures are unchanged.
+
+**5. Chat-route gate.** New `test_chat_route_coverage.gd` parses the 12
+`HousingService.handle_housing_command` arms and the `ChatService` housing
+routes (a bijection), checks the `labs/prd-housing.md` Commands table names
+the same 12 commands, and checks the four market chat verbs route to handlers
+that call `MarketService.place_offer`, `offers_for`, `withdraw_offer` and
+`accept_offer` (methods present on the service).
+
+**6. Checks.** New/rewritten: `test_housing_persistence` 17/0,
+`test_market_bidding` 25/0 (escrow rewrite), `test_market_bid_panel` 13/13,
+`test_chat_route_coverage` 8/0. Regression: `test_market_ui` 37/37,
+`test_market_panel` 31/31, `test_market_gaps` 26/0, `test_housing_plot`
+63/63, `test_housing_gaps` 30/0, `test_housing_door_furnishings` 41/0,
+`test_house_catalog` 48/0, `test_placement_system` 65/0,
+`test_housing_mount_pass12` 20/0, `probe_placeable_stations` 25,
+`probe_housing_models` 65/0, `test_globe_gates_guards` 56/0,
+`test_agent_verbs` 43/0, `test_data_naming_lint` 79/0, `test_parse_check`
+1423 compiled / 1 baselined / 0 BROKEN. Gates: `task_ids.py check --legacy`
+OK, `check_docs_links.py` OK, `sync_godot_data.ts --check` mirror current,
+`--lint-sets` OK, `git diff --check` clean. Limits: market mail / COD still
+open; housing storage chest, teleport-home, guild house and
+relocation/sale/demolition still open, ankh still has no removal command,
+interior `_inside` and home bind stay session/account state; the chat gate is
+source-level (market chat verbs are also run live); the bid panel was graded
+headless, not viewed in a browser frame. Report:
+[`labs/reports/T104-SYN-5NR9H_HOUSING_DURABILITY_MARKET_BIDS.md`](./reports/T104-SYN-5NR9H_HOUSING_DURABILITY_MARKET_BIDS.md).
+
 ## 2026-12-28d -- T103-SYN-DEXY5 -- placeholder / portal / escort-post segment caps, bare 64x4 cylinder prop caps, idle actor component tickers, rendered look frames, tighter perf ceilings
 
 Task key: T103-SYN-DEXY5
