@@ -18,6 +18,8 @@
 ## PropCollider PropBody sized from the model's own meshes.
 extends Node3D
 
+const SkyLaw = preload("res://core/world/sky_law.gd")
+
 ## Range at which E resolves this waystone (mirrors ancient_doors and
 ## concord_stones; the globe body's _nearest_in_group uses its own 4 m).
 const INTERACT_RANGE: float = 4.0
@@ -126,6 +128,8 @@ func _build_visuals() -> void:
 	_halo.light_color = Color(0.45, 0.85, 0.95)
 	_halo.light_energy = 0.7
 	_halo.omni_range = 4.5
+	# Drop out of the light list past the halo's own reach (T097 idle lights).
+	SkyLaw.fade_omni(_halo)
 	_halo.position = Vector3(0, 1.35, 0)
 	add_child(_halo)
 	# The solid body, sized from the model's own meshes (PropCollider's AABB

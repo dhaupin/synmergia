@@ -105,7 +105,11 @@ func _process(_delta: float) -> void:
 		_light.light_energy = NIGHT_LIGHT_ENERGY + (DAY_LIGHT_ENERGY - NIGHT_LIGHT_ENERGY) * day
 	if _bounce != null:
 		var day_b := clampf(sin(phase * TAU) * 1.6 + 0.08, 0.0, 1.0)
-		_bounce.light_energy = BOUNCE_ENERGY * day_b
+		var bounce_energy: float = BOUNCE_ENERGY * day_b
+		_bounce.light_energy = bounce_energy
+		# Parked at night: a zero-energy fill has no reason to stay in the
+		# active light list (T097 idle lights).
+		_bounce.visible = bounce_energy > 0.0
 		var travel := Vector3(-_sun_dir.x, -0.35, -_sun_dir.z)
 		if travel.length_squared() > 0.0001:
 			_bounce.basis = Basis.looking_at(travel.normalized(), Vector3.UP)
@@ -213,6 +217,7 @@ func _build_light() -> void:
 	_bounce.name = "BounceLight"
 	_bounce.light_color = BOUNCE_COLOR
 	_bounce.light_energy = 0.0
+	_bounce.visible = false
 	_bounce.light_specular = 0.0
 	_bounce.shadow_enabled = false
 	_bounce.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY

@@ -29,6 +29,7 @@ const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
 const PropCollider = preload("res://entities/prop_collider.gd")
 const DressMerge = preload("res://core/world/dress_merge.gd")
 const BodyFinish = preload("res://core/world/body_finish.gd")
+const SkyLaw = preload("res://core/world/sky_law.gd")
 
 ## The bout stone roster: (name, zone id, tint). zone ids are the
 ## data/zones .tres ids (the gateway law's target_lookup path).
@@ -532,6 +533,8 @@ static func _concord_shrine(pname: String, pos: Vector3, dir: Vector3) -> Node3D
 	halo.light_color = Color(0.62, 0.88, 0.95)
 	halo.light_energy = 1.4
 	halo.omni_range = 9.0
+	# Drop out of the light list past the halo's own reach (T097 idle lights).
+	SkyLaw.fade_omni(halo)
 	halo.position = Vector3(0, 4.6, 0)
 	shrine.add_child(halo)
 	# THE DRESS MERGE: the 14 stone blocks and 4 rune plates fold per material

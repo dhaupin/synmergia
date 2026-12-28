@@ -26,7 +26,8 @@
 ##   H  a second fold is a no-op (the fold is idempotent)
 ##   I/J/K  `enabled()`: env override 1/0, else the quality law
 ##   L  `fold_if_enabled` is the mount door: OFF folds nothing, the law folds
-##   M  every actor mount calls the door (source text: NPC 1, enemy 2, hero 1)
+##   M  every actor mount calls the door (source text: NPC 2, enemy 2, hero 1;
+##      the second NPC call is the T097 LOD variant mount)
 ##   N  a detailed body (twice the parts) still folds to ONE mesh, verts exact
 ##   O  one offset-transform part refuses the palette stage and the per-material
 ##      fold keeps it as its own node
@@ -471,9 +472,11 @@ func _run() -> void:
 	var enemy_src: String = _source("res://entities/enemy.gd")
 	var player_src: String = _source("res://core/entities/player_body_model.gd")
 	var door: String = "SkinMerge.fold_if_enabled("
+	# T097: the NPC mount also folds its LOD variant through the same door, so
+	# the NPC file has two call sites like enemy.gd (level 0 + LOD).
 	_check("M every actor mount calls the door (npc=%d enemy=%d hero=%d)" % [
 			npc_src.count(door), enemy_src.count(door), player_src.count(door)],
-		npc_src.count(door) == 1 and enemy_src.count(door) == 2 and player_src.count(door) == 1)
+		npc_src.count(door) == 2 and enemy_src.count(door) == 2 and player_src.count(door) == 1)
 	# -- N/O: headroom for MORE DETAILED models -------------------------------
 	# Bodies are expected to grow more detailed (more parts, more vertices).
 	# N: a body with twice the parts still folds to ONE mesh per material with

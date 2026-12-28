@@ -1636,6 +1636,7 @@ func _build_portal_visuals(portal: Node3D) -> void:
 	light.light_color = Color(0.58, 0.78, 0.76)
 	light.light_energy = 0.4
 	light.omni_range = 5.5
+	SkyLaw.fade_omni(light)
 	light.position = Vector3(0, 1.6, 0)
 	portal.add_child(light)
 	# The stone arch is five unnamed boxes sharing one material: fold them per
@@ -1751,7 +1752,11 @@ func _push_body_fill(phase: float) -> void:
 func _push_village_fill(phase: float) -> void:
 	if _village_fill == null or not is_instance_valid(_village_fill) or _village_law == null:
 		return
-	_village_fill.light_energy = float(_village_law.fill_energy(phase))
+	var energy: float = float(_village_law.fill_energy(phase))
+	_village_fill.light_energy = energy
+	# The daylight bounce is parked once the sky law says 0 (deep night):
+	# a visible 0.0 omni still sits in the light list (T097 idle lights).
+	_village_fill.visible = energy > 0.0
 
 
 ## Push the night fill's practical light: the law says how strong it is at this
@@ -1808,6 +1813,7 @@ func _night_lamp_for(body: Node) -> OmniLight3D:
 		lamp.light_color = SkyLaw.LAMP_COLOR
 		lamp.omni_range = SkyLaw.LAMP_RANGE_M
 		lamp.omni_attenuation = SkyLaw.LAMP_ATTENUATION
+		SkyLaw.fade_omni(lamp)
 		# A shadow pass per frame is the wrong trade for a walking light: the
 		# village props already read from the moon fill and the sun's cascades.
 		lamp.shadow_enabled = false
@@ -2036,6 +2042,10 @@ func _dress_biome_landmarks() -> void:
 			if placed != null:
 				placed.set_meta("dress_kind", int(row[i]))
 				placed.set_meta("dress_source", "landmark")
+	# Each wrapper holds one leaf per material, so the per-wrapper fold in
+	# place_detail cannot fire; fold the auto-named leaves across the wrappers
+	# (wrappers keep their name, meta and MultiMesh children).
+	dress_root.set_meta("dress_fold", DressMerge.fold_leaves(dress_root))
 
 
 ## THE PANS RUNNER (S14.5's boat): the vessel physically rides the

@@ -302,6 +302,21 @@ static func push_body_fill(light: DirectionalLight3D, cam_basis: Basis, phase: f
 	light.basis = body_fill_basis(cam_basis)
 
 
+## A decorative omni lamp's useful reach IS its `omni_range` (attenuation is
+## zero there); distance fade drops the lamp out of the clustered light list
+## once the camera is past that reach instead of keeping every harbor, forge,
+## portal and shrine lamp active world-wide (T097 idle lights). `begin_m` < 0
+## uses the light's own range; `length_m` < 0 uses half the range. The output
+## inside the range is untouched: the fade starts where attenuation reaches 0.
+static func fade_omni(light: OmniLight3D, begin_m: float = -1.0, length_m: float = -1.0) -> void:
+	if light == null:
+		return
+	var r: float = maxf(light.omni_range, 0.01)
+	light.distance_fade_enabled = true
+	light.distance_fade_begin = r if begin_m < 0.0 else begin_m
+	light.distance_fade_length = (r * 0.5) if length_m < 0.0 else length_m
+
+
 ## The direction a lamp must TRAVEL to look like moonlight: from the moon in
 ## the sky (`moon_dir`, ground -> moon) down onto the world. Godot's
 ## DirectionalLight3D shines along its own local -Z, so the basis that carries

@@ -81,6 +81,9 @@ var _model_data_cache: ModelData = null
 ## record authors variants. Level 0 is the ModelRoot mounted by _mount_model.
 var _model_lod_roots: Dictionary = {}
 var _model_lod_level: int = 0
+## Skinned variants still animate (T097): level -> the variant's own player,
+## driven from the base body's clip so a far actor does not freeze in bind pose.
+var _model_lod_anims: Dictionary = {}
 
 ## The stand-at-rest law has run for this body (enemy.gd `_stand_at_rest`).
 var _stood_once: bool = false
@@ -386,8 +389,16 @@ func _mount_model() -> void:
 ## A streamed model landed (#336): re-mount once if this body is still bare.
 func _on_model_ready(path: String) -> void:
 	var model := _resolve_model()
-	if model != null and model.asset_path == path and get_node_or_null("ModelRoot") == null:
+	if model == null:
+		return
+	if model.asset_path == path and get_node_or_null("ModelRoot") == null:
 		_mount_model()
+		return
+	# A streamed LOD variant landed after the base: build the level now and
+	# take the level this distance earns in the same frame.
+	if model.has_lod() and path in model.lod_asset_paths and get_node_or_null("ModelRoot") != null:
+		_mount_lod_chain(model)
+		_apply_model_lod()
 
 
 ## Mount LEVEL 0 -- the record's own asset -- under ModelRoot, hide the
@@ -449,18 +460,21 @@ func _mount_base_model(model: ModelData) -> bool:
 func _mount_lod_chain(model: ModelData) -> void:
 	if model == null or not model.has_lod():
 		return
-	if not _model_lod_roots.is_empty():
-		return
 	var svc := get_node_or_null("/root/ModelStreamService") as ModelStreamDispatcher
+	var base_root := get_node_or_null("ModelRoot") as Node3D
 	for level in range(1, model.lod_level_count()):
+		if _model_lod_roots.has(level):
+			continue
 		var lod_path: String = model.lod_asset_for(level)
 		var packed: PackedScene = null
 		if svc != null:
 			packed = svc.packed_for(lod_path)
 			if packed == null:
 				if ModelStreamLaw.is_streamed(lod_path):
-					# The base model is already up; the LOD variant streams in
-					# later (no record authors a chain today).
+					# The base model is already up; the variant streams in later
+					# and _on_model_ready builds this level then.
+					if not svc.model_ready.is_connected(_on_model_ready):
+						svc.model_ready.connect(_on_model_ready)
 					svc.request(lod_path)
 					continue
 				if not ResourceLoader.exists(lod_path):
@@ -485,8 +499,15 @@ func _mount_lod_chain(model: ModelData) -> void:
 		BodyFinish.finish(inst)
 		SkinMerge.fold_if_enabled(inst)
 		root.rotation.y = PI
-		# Level 0 owns the animation player and the hitbox; a decimated
-		# variant is a silhouette and must not run a second clip.
+		if base_root != null:
+			root.scale = base_root.scale
+		# The variant keeps its own skeleton and clips (T097 actor LOD): a
+		# far actor can play the base body's clip from the same pose.
+		var ap := _find_anim_player(inst)
+		if ap != null:
+			if ap.root_node.is_absolute():
+				ap.root_node = ap.get_parent().get_path()
+			_model_lod_anims[level] = ap
 		root.visible = false
 		_model_lod_roots[level] = root
 	if not _model_lod_roots.is_empty():
@@ -513,6 +534,28 @@ func _apply_model_lod() -> void:
 		base.visible = want == 0
 	for level in _model_lod_roots.keys():
 		_model_lod_roots[level].visible = int(level) == want
+		var ap: AnimationPlayer = _model_lod_anims.get(int(level))
+		if ap != null and is_instance_valid(ap) and int(level) != want and ap.is_playing():
+			ap.stop()
+	_sync_lod_anim()
+
+
+## Play the base body's current clip on the shown variant from the same time,
+## so a skinned actor variant (T097) stands and walks like its level 0 body
+## instead of freezing in bind pose. A static variant has no player and is
+## left alone.
+func _sync_lod_anim() -> void:
+	if _model_lod_level <= 0 or _model_anim == null or not is_instance_valid(_model_anim):
+		return
+	var ap: AnimationPlayer = _model_lod_anims.get(_model_lod_level)
+	if ap == null or not is_instance_valid(ap):
+		return
+	var clip: String = _model_anim.current_animation
+	if clip.is_empty() or not ap.has_animation(clip):
+		return
+	if ap.current_animation != clip or not ap.is_playing():
+		ap.play(clip)
+		ap.seek(_model_anim.current_animation_position, true)
 
 
 ## The level the swap currently shows (0 = full detail). Observable so a
@@ -610,6 +653,8 @@ func _apply_model_scale() -> void:
 	var profile: HitboxProfile = _hitbox_profile()
 	var s: float = profile.clamp_scale(sc) if profile != null else clampf(sc, 0.25, 4.0)
 	model_root.scale = Vector3(s, s, s)
+	for level in _model_lod_roots.keys():
+		_model_lod_roots[level].scale = Vector3(s, s, s)
 
 
 func _find_anim_player(n: Node) -> AnimationPlayer:
@@ -639,6 +684,7 @@ func _update_model_anim(moving: bool) -> void:
 		return
 	if _model_anim.current_animation != wanted and _model_anim.has_animation(wanted):
 		_model_anim.play(wanted)
+		_sync_lod_anim()
 
 
 func _current_speed() -> float:

@@ -23,6 +23,7 @@ const DressMerge = preload("res://core/world/dress_merge.gd")
 
 const PropCollider = preload("res://entities/prop_collider.gd")
 const BodyFinish = preload("res://core/world/body_finish.gd")
+const SkyLaw = preload("res://core/world/sky_law.gd")
 
 # Seamless grain tiles (scripts/gen_village_textures.py); read-only here.
 const TEX_DIR: String = "res://data/textures/village/"
@@ -582,6 +583,8 @@ static func _halo(parent: Node3D, pos: Vector3) -> OmniLight3D:
 	halo.omni_range = HALO_RANGE_M
 	halo.light_energy = 1.4
 	halo.shadow_enabled = false
+	# Drop out of the light list past the lamp's own reach (T097 idle lights).
+	SkyLaw.fade_omni(halo)
 	halo.position = pos
 	halo.visible = false
 	parent.add_child(halo)

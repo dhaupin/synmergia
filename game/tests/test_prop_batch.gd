@@ -242,6 +242,32 @@ func _run() -> void:
 	_check("B7d detail_record fills defaults and honours overrides",
 		rec_auto.get("family", -1) == PropLayer.FAMILY_DETAIL and float(rec_auto.get("r_l", 0.0)) > 0.0
 		and absf(float(rec_over.get("r_l", 0.0)) - 1.0) < 0.0001)
+	# B7e (T097): the per-instance detail builders share cached materials: no
+	# leaf under a placed detail may carry a material the layer did not put in
+	# _mesh_registry (each builder used to mint a StandardMaterial3D per leaf,
+	# and mycelium a CylinderMesh per patch).
+	var cached_mats: Dictionary = {}
+	for rk in layer._mesh_registry:
+		if layer._mesh_registry[rk] is Material:
+			cached_mats[(layer._mesh_registry[rk] as Material).get_instance_id()] = true
+	var leaf_meshes: int = 0
+	var minted_mats: int = 0
+	for placed in place_root.get_children():
+		var st_pl: Array = [placed]
+		while not st_pl.is_empty():
+			var pn: Node = st_pl.pop_back()
+			for pc in pn.get_children():
+				st_pl.append(pc)
+			if pn is MeshInstance3D and (pn as MeshInstance3D).mesh != null:
+				var pm: Material = (pn as MeshInstance3D).material_override
+				if pm == null and (pn as MeshInstance3D).mesh.get_surface_count() > 0:
+					pm = (pn as MeshInstance3D).mesh.surface_get_material(0)
+				if pm != null:
+					leaf_meshes += 1
+					if not cached_mats.has(pm.get_instance_id()):
+						minted_mats += 1
+	_check("B7e every placed detail leaf rides a cached material (%d leaves, %d uncached)" % [leaf_meshes, minted_mats],
+		leaf_meshes > 0 and minted_mats == 0)
 
 	# B8: BOULDERS BATCH (issue #341): a chunk with boulders emits MultiMesh
 	# bodies/moss/collars, one climbable body per boulder, and no loose mesh.

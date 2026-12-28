@@ -45,7 +45,9 @@ const PLOT_RADIUS_M: float = 12.0
 
 const GuardDataScript = preload("res://core/schemas/guard_data.gd")
 const PlacementAccessScript = preload("res://core/schemas/placement_access.gd")
-const GuardEntityScript = preload("res://entities/guard.gd")
+# The guard actor script is loaded when a house guard is placed (T097), not
+# with the autoload compile.
+const GUARD_SCRIPT_PATH := "res://entities/guard.gd"
 const SpawnMetadataScript = preload("res://core/events/spawn_metadata.gd")
 const NotifKind = preload("res://core/notifications/notification_kind.gd").NotifKind
 const ANKH_SCRIPT_PATH := "res://core/schemas/ankh.gd"  # runtime load (class_name Ankh)
@@ -307,7 +309,10 @@ func place_house_guard(player, plot_id: String, guard_name: String = "House Guar
 	data.access = PlacementAccessScript.personal(pid)
 	data.post_position = plot["center"]
 
-	var guard = GuardEntityScript.new()
+	var guard_script: Script = load(GUARD_SCRIPT_PATH)
+	if guard_script == null:
+		return null
+	var guard = guard_script.new()
 	guard.entity_id = data.id
 	guard.display_name = guard_name
 	guard.guard_data = data

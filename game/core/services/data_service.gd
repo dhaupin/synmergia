@@ -857,12 +857,15 @@ func load_quality() -> void:
 		var mobile: bool = OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
 		tier = QualityTier.auto_select(sz.x, sz.y, mobile)
 		reason = "%dx%d%s" % [sz.x, sz.y, " mobile" if mobile else ""]
-	var rec = _quality.get(tier)
+	# The records ship as q_low / q_medium / q_high while the bands are named
+	# low / medium / high: read the key through QualityTier.catalog_key, or
+	# every non-HIGH pick silently fell back to HIGH (T097 fix).
+	var rec = _quality.get(QualityTier.catalog_key(_quality, tier))
 	if rec == null:
 		# A missing band is a data mistake: run the authored world, never a
 		# half-installed one.
 		tier = QualityTier.HIGH
-		rec = _quality.get(tier)
+		rec = _quality.get(QualityTier.catalog_key(_quality, tier))
 	var mults := {}
 	if rec != null:
 		mults = {

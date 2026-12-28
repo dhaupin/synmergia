@@ -11,7 +11,9 @@
 ##     asserted -- a loaded runner burns seconds without the code changing (the
 ##     flake law in labs/AGENTS_LOG.md);
 ##   * the counter is PROVEN live: adding one mesh with one new material must
-##     move the bill by exactly one of each, or the leg would pass on a constant.
+##     move the bill by exactly one of each, or the leg would pass on a constant;
+##   * the T097 perf ceilings pin nodes / meshes / batches / instances /
+##     materials / batched triangles so the T096/T097 wins cannot drift back.
 ##
 ## draw_calls / primitives / video_mem_mb are 0 here BY DESIGN: a headless host
 ## runs the dummy renderer. The browser read (`play.mjs perf`, the in-page hook)
@@ -27,6 +29,15 @@ const FRAME_SAMPLES: int = 120
 ## The web wire lives OUTSIDE the Godot project root (repo/web), so it is
 ## reached through the project path, never res://.
 const WIRE_HASH_NAME: String = "game.pck.hash"
+## T097 perf ceilings: each ceiling is the measured after value at this test's
+## own seat (2026-12-28) plus ~10-15% headroom for streamed chunks; the
+## pre-T097 bill is named beside each so a regression is read off the line.
+const CEIL_NODES: int = 4100          # pre-T097: 5,445 nodes
+const CEIL_MESHES: int = 1000         # pre-T097: 919 meshes
+const CEIL_MULTIMESHES: int = 230     # 168-197 batches with streamed chunks
+const CEIL_MM_INSTANCES: int = 44000  # measured 39,427
+const CEIL_MATERIALS: int = 350       # pre-T097: 366-388 materials
+const CEIL_BATCH_TRIS: int = 480000   # pre-T097: 2,095,068 tris (wildflower bill)
 
 var _pass: int = 0
 var _fail: int = 0
@@ -154,8 +165,54 @@ func _run() -> void:
 	_check("G the tracked pck hash is present (the one wire fact git carries)",
 			hash_text.length() == 64, "hash='%s'" % hash_text.substr(0, 12))
 
+	# -- H the perf ceiling: the T096/T097 wins cannot drift back -----------
+	var batch_tris: int = _batch_tris(globe)
+	_info("batch primitives", "%d tris across %d batches" % [batch_tris, int(bill["multimeshes"])])
+	_check("H1 nodes stay under the T097 ceiling", int(bill["nodes"]) <= CEIL_NODES,
+			"nodes=%d ceiling=%d" % [int(bill["nodes"]), CEIL_NODES])
+	_check("H2 meshes stay under the T097 ceiling", int(bill["meshes"]) <= CEIL_MESHES,
+			"meshes=%d ceiling=%d" % [int(bill["meshes"]), CEIL_MESHES])
+	_check("H3 MultiMesh batches stay under the T097 ceiling", int(bill["multimeshes"]) <= CEIL_MULTIMESHES,
+			"multimeshes=%d ceiling=%d" % [int(bill["multimeshes"]), CEIL_MULTIMESHES])
+	_check("H4 MultiMesh instances stay under the T097 ceiling", int(bill["multimesh_instances"]) <= CEIL_MM_INSTANCES,
+			"instances=%d ceiling=%d" % [int(bill["multimesh_instances"]), CEIL_MM_INSTANCES])
+	_check("H5 distinct materials stay under the T097 ceiling", int(bill["materials"]) <= CEIL_MATERIALS,
+			"materials=%d ceiling=%d" % [int(bill["materials"]), CEIL_MATERIALS])
+	_check("H6 batched primitives stay under the T097 ceiling", batch_tris <= CEIL_BATCH_TRIS,
+			"batch_tris=%d ceiling=%d" % [batch_tris, CEIL_BATCH_TRIS])
+
 	print(Receipt.format_block(block))
 	_finish()
+
+
+## Batched triangle bill: every MultiMeshInstance3D's mesh triangles times its
+## instance count (the wildflower/stem bill lives here). An indexed mesh packs
+## its vertex list, so the index array is read when present.
+func _batch_tris(scene_root: Node) -> int:
+	var total: int = 0
+	var stack: Array[Node] = [scene_root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		for c in n.get_children():
+			stack.append(c)
+		if n is not MultiMeshInstance3D:
+			continue
+		var mm: MultiMesh = (n as MultiMeshInstance3D).multimesh
+		if mm == null or mm.mesh == null or mm.instance_count <= 0:
+			continue
+		var mesh: Mesh = mm.mesh
+		var tris: int = 0
+		for i in range(mesh.get_surface_count()):
+			var arr: Array = mesh.surface_get_arrays(i)
+			var idx = arr[Mesh.ARRAY_INDEX]
+			if idx != null and idx.size() > 0:
+				tris += int(idx.size()) / 3
+			else:
+				var verts = arr[Mesh.ARRAY_VERTEX]
+				if verts != null:
+					tris += int(verts.size()) / 3
+		total += tris * mm.instance_count
+	return total
 
 
 func _file_bytes(path: String) -> int:

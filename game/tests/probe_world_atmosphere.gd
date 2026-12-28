@@ -24,6 +24,7 @@ extends SceneTree
 
 const SkyLaw = preload("res://core/world/sky_law.gd")
 const QualityTier = preload("res://core/world/quality_tier.gd")
+const GraphicsServiceRef = preload("res://core/services/graphics_service.gd")
 
 var _fails: int = 0
 
@@ -119,6 +120,21 @@ func _run() -> void:
 			medium.sky.process_mode == Sky.PROCESS_MODE_INCREMENTAL)
 	_check("S4 LOW fog is denser than HIGH (cheaper draw distance, more air)",
 			low.fog_density > e.fog_density)
+	# S7: the settings service agrees with the tier look. SkyLaw authors what a
+	# band carries; GraphicsService's player switches must never turn a pass
+	# back on that the band left out.
+	for tier_name in [QualityTier.LOW, QualityTier.MEDIUM, QualityTier.HIGH]:
+		var built: Environment = SkyLaw.build_environment(tier_name)
+		_check("S7 %s: the settings glow/SSAO law matches the built Environment" % tier_name,
+			GraphicsServiceRef.glow_setting_for(tier_name, true) == built.glow_enabled \
+				and GraphicsServiceRef.ssao_setting_for(tier_name, true) == built.ssao_enabled)
+	_check("S7 the player switch still turns glow/SSAO off on a band that carries them",
+			not GraphicsServiceRef.glow_setting_for(QualityTier.HIGH, false) \
+				and not GraphicsServiceRef.ssao_setting_for(QualityTier.HIGH, false))
+	var gfx_src: String = _read("res://core/services/graphics_service.gd")
+	_check("S7 the service applies the tier glow law in _apply_environment_flags",
+			gfx_src.contains("glow_setting_for(tier, _bloom)") \
+				and gfx_src.contains("ssao_setting_for(tier, _ambient_occlusion)"))
 
 	# S5: the sun's shadow footprint.
 	var light := DirectionalLight3D.new()

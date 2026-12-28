@@ -48,6 +48,7 @@ func _init() -> void:
 	_section_k_visual_group_root()
 	_section_l_material_share()
 	_section_m_shadow_trim()
+	_section_n_fold_leaves()
 	print("[test_dress_merge] " + ("PASSED" if _ok else "FAILED"))
 	quit(0 if _ok else 1)
 
@@ -508,3 +509,147 @@ func _section_m_shadow_trim() -> void:
 	_check("M3 a second trim is a no-op (idempotent)",
 		int(rep2["turned_off"]) == 0 and int(rep2["already_off"]) == 6,
 		"turned_off=%d already_off=%d" % [int(rep2["turned_off"]), int(rep2["already_off"])])
+
+
+## N -- CROSS-WRAPPER FOLD: a placed-detail tree holds one named wrapper per
+## placed kind (`Flower42`, each carrying `dress_kind` / `dress_source`), and
+## each wrapper holds one or two auto-named leaves of its own material (a
+## bloom and a stem), so the per-parent fold in merge_under() sees a group of
+## one per parent and never fires. fold_leaves() groups auto-named leaves
+## ACROSS wrappers by (material, visual state), adds the merged node to the
+## first member's wrapper (which keeps its name, meta and children) and
+## re-bases the other wrappers' leaves through the common root.
+func _section_n_fold_leaves() -> void:
+	# N1: why fold_leaves exists -- two wrappers, one leaf each of the same
+	# material: merge_under() folds nothing (the parent splits the group).
+	var bloom := StandardMaterial3D.new()
+	var stem := StandardMaterial3D.new()
+	var root := Node3D.new()
+	get_root().add_child(root)
+	for nm in ["Flower0", "Flower1"]:
+		var w := Node3D.new()
+		w.name = nm
+		w.set_meta("dress_kind", 1)
+		w.set_meta("dress_source", "hub")
+		root.add_child(w)
+		_leaf(w, bloom)
+	var per_parent: Dictionary = DressMerge.merge_under(root)
+	_check("N1 the per-parent fold cannot fire when each wrapper holds one leaf",
+		int(per_parent["groups"]) == 0 and _meshes_under(root) == 2,
+		"groups=%d meshes=%d" % [int(per_parent["groups"]), _meshes_under(root)])
+	# N2: the cross-wrapper fold: four leaves in two wrappers, two materials ->
+	# two merged nodes under ONE wrapper; both wrappers keep their name + meta;
+	# no new direct child of root appears.
+	var root2 := Node3D.new()
+	get_root().add_child(root2)
+	var w0 := Node3D.new()
+	w0.name = "Flower0"
+	w0.position = Vector3(0.0, 0.0, 0.0)
+	w0.set_meta("dress_kind", 1)
+	w0.set_meta("dress_source", "hub")
+	root2.add_child(w0)
+	var w1 := Node3D.new()
+	w1.name = "Flower1"
+	w1.position = Vector3(10.0, 0.0, 0.0)
+	w1.set_meta("dress_kind", 1)
+	w1.set_meta("dress_source", "hub")
+	root2.add_child(w1)
+	_leaf(w0, bloom, Vector3.ZERO)
+	_leaf(w0, stem, Vector3(0.0, 1.0, 0.0))
+	_leaf(w1, bloom, Vector3(2.0, 0.0, 0.0))
+	_leaf(w1, stem, Vector3(2.0, 1.0, 0.0))
+	var rep: Dictionary = DressMerge.fold_leaves(root2)
+	var merged_nodes: Array = []
+	for wp in [w0, w1]:
+		for c in wp.get_children():
+			if c is MeshInstance3D and str(c.name).begins_with("MergedDress"):
+				merged_nodes.append(c)
+	var bloom_span := 0.0
+	var stem_span := 0.0
+	for mn in merged_nodes:
+		var mi := mn as MeshInstance3D
+		var sz: Vector3 = mi.mesh.get_aabb().size
+		if mi.material_override == bloom:
+			bloom_span = sz.x
+		elif mi.material_override == stem:
+			stem_span = sz.y
+	_check("N2 four cross-wrapper leaves fold into two merged nodes in one wrapper, wrappers keep name + meta",
+		int(rep["groups"]) == 2 and int(rep["meshes_before"]) == 4 and int(rep["meshes_after"]) == 2
+		and int(rep["draws_saved"]) == 2 and int(rep["stripped"]) == 0 and int(rep["refused"]) == 0
+		and merged_nodes.size() == 2 and _meshes_under(root2) == 2
+		and root2.get_child_count() == 2
+		and is_instance_valid(w0) and is_instance_valid(w1)
+		and w0.get_parent() == root2 and w1.get_parent() == root2
+		and int(w0.get_meta("dress_kind", -1)) == 1 and int(w1.get_meta("dress_kind", -1)) == 1
+		and str(w0.get_meta("dress_source", "")) == "hub",
+		"groups=%d before=%d after=%d saved=%d merged=%d meshes=%d root_kids=%d w0_meta=%s w1_meta=%s" % [
+			int(rep["groups"]), int(rep["meshes_before"]), int(rep["meshes_after"]), int(rep["draws_saved"]),
+			merged_nodes.size(), _meshes_under(root2), root2.get_child_count(),
+			str(w0.get_meta("dress_kind", -1)), str(w1.get_meta("dress_kind", -1))])
+	# N3: geometry parity -- the leaf from the far wrapper is re-based onto the
+	# anchor wrapper: two 1 m boxes 12 m apart span 13 m in X (and stay 1 m in Y).
+	_check("N3 cross-wrapper members keep their world offsets (bloom spans 12 m, stem stays 1 m tall)",
+		absf(bloom_span - 13.0) < 0.01 and absf(stem_span - 1.0) < 0.01,
+		"bloom_span_x=%.2f stem_span_y=%.2f" % [bloom_span, stem_span])
+	# N4: idempotent + a named leaf never joins a group.
+	var rep2: Dictionary = DressMerge.fold_leaves(root2)
+	_check("N4 a second cross-wrapper fold is a no-op",
+		int(rep2["groups"]) == 0 and int(rep2["draws_saved"]) == 0 and _meshes_under(root2) == 2,
+		"groups=%d saved=%d meshes=%d" % [int(rep2["groups"]), int(rep2["draws_saved"]), _meshes_under(root2)])
+	var root3 := Node3D.new()
+	get_root().add_child(root3)
+	var named_mat := StandardMaterial3D.new()
+	var wn0 := Node3D.new()
+	wn0.name = "Bush0"
+	root3.add_child(wn0)
+	var named_leaf := _leaf(wn0, named_mat, Vector3.ZERO, true)
+	var wn1 := Node3D.new()
+	wn1.name = "Bush1"
+	root3.add_child(wn1)
+	_leaf(wn1, named_mat, Vector3.ZERO)
+	var rep3: Dictionary = DressMerge.fold_leaves(root3)
+	_check("N5 a NAMED leaf is a handle and never joins a cross-wrapper group",
+		int(rep3["groups"]) == 0 and is_instance_valid(named_leaf) and named_leaf.get_parent() == wn0
+		and _meshes_under(root3) == 2,
+		"groups=%d named_parent=%s meshes=%d" % [int(rep3["groups"]),
+			str(named_leaf.get_parent() == wn0) if is_instance_valid(named_leaf) else "freed", _meshes_under(root3)])
+	# N6: the visual state still splits the groups across wrappers: two culled
+	# leaves (120 m) fold into one culled mesh that keeps the cull; a 60 m leaf
+	# in another wrapper stays alone; a skinned leaf never folds.
+	var root4 := Node3D.new()
+	get_root().add_child(root4)
+	var cull_mat := StandardMaterial3D.new()
+	var wa := Node3D.new()
+	wa.name = "Fern0"
+	root4.add_child(wa)
+	var wb := Node3D.new()
+	wb.name = "Fern1"
+	root4.add_child(wb)
+	var wc := Node3D.new()
+	wc.name = "Fern2"
+	root4.add_child(wc)
+	var fa := _leaf(wa, cull_mat, Vector3.ZERO)
+	fa.visibility_range_end = 120.0
+	var fb := _leaf(wb, cull_mat, Vector3(1.0, 0.0, 0.0))
+	fb.visibility_range_end = 120.0
+	var fc := _leaf(wc, cull_mat, Vector3(2.0, 0.0, 0.0))
+	fc.visibility_range_end = 60.0
+	var fake_skin := _leaf(wc, cull_mat, Vector3(3.0, 0.0, 0.0))
+	fake_skin.skin = Skin.new()
+	var rep4: Dictionary = DressMerge.fold_leaves(root4)
+	var culled_merged: MeshInstance3D = null
+	for c in root4.get_children():
+		for k in c.get_children():
+			if k is MeshInstance3D and str(k.name).begins_with("MergedDress"):
+				culled_merged = k as MeshInstance3D
+	_check("N6 cull state splits cross-wrapper groups; the skinned and the odd-cull leaves survive",
+		int(rep4["groups"]) == 1 and int(rep4["meshes_before"]) == 2
+		and culled_merged != null and is_equal_approx(culled_merged.visibility_range_end, 120.0)
+		and int(culled_merged.get_meta("merged_from", 0)) == 2
+		and is_instance_valid(fc) and fc.get_parent() == wc and is_equal_approx(fc.visibility_range_end, 60.0)
+		and is_instance_valid(fake_skin) and fake_skin.skin != null
+		and _meshes_under(root4) == 3,
+		"groups=%d before=%d merged_from=%s end=%.0f odd=%s skin=%s meshes=%d" % [int(rep4["groups"]),
+			int(rep4["meshes_before"]), str(culled_merged.get_meta("merged_from", 0) if culled_merged != null else -1),
+			culled_merged.visibility_range_end if culled_merged != null else -1.0,
+			str(is_instance_valid(fc)), str(is_instance_valid(fake_skin)), _meshes_under(root4)])

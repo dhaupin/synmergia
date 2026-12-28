@@ -170,6 +170,13 @@ func _leg_globe_scene() -> void:
 	_check(sky_signs != null, "the SkySigns constellation renderer is mounted on the globe")
 	if sky_signs != null:
 		_check(sky_signs.is_in_group("sky_signs"), "the sky renderer is in the 'sky_signs' group")
+		# T097 tiny draws: the 12 star quads pool into ONE MultiMesh draw.
+		var sky_mm: MultiMesh = null
+		if sky_signs.get_child_count() == 1 and sky_signs.get_child(0) is MultiMeshInstance3D:
+			sky_mm = (sky_signs.get_child(0) as MultiMeshInstance3D).multimesh
+		_check(sky_mm != null and sky_mm.instance_count == 12 and sky_mm.mesh != null \
+				and sky_mm.mesh.get_surface_count() == 1,
+			"the constellation is one MultiMesh draw (T097 tiny draws)")
 
 	# The local body carries the interact resolution (the planar parity).
 	if player != null:

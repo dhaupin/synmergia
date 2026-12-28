@@ -26,6 +26,7 @@
 extends Node3D
 
 const NotifKind = preload("res://core/notifications/notification_kind.gd").NotifKind
+const SkyLaw = preload("res://core/world/sky_law.gd")
 
 ## Which day's Ancient this door tracks, relative to today. Default 1
 ## = TOMORROW's Ancient (the Concord fiction: completing today's code
@@ -198,6 +199,8 @@ func _play_payoff_effects() -> void:
 	flash.light_color = Color(1.0, 0.75, 0.3)
 	flash.light_energy = 0.0
 	flash.omni_range = 14.0
+	# Drop out of the light list past the flash's reach (T097 idle lights).
+	SkyLaw.fade_omni(flash)
 	flash.position = Vector3(0, 2.2, 0)
 	add_child(flash)
 	# Ramp the bloom up, hold the pillar ~4s, then fade both and clean

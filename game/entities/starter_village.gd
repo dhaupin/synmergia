@@ -405,6 +405,11 @@ static func _build_fill(village: Node3D, planet_radius: float,
 	# A fill is not a shadow caster: one extra shadow pass per frame buys
 	# nothing a soft upward bounce should show.
 	fill.shadow_enabled = false
+	# The plaza fill fades out past its own 70 m reach instead of staying in
+	# the clustered light list across the whole globe (T097 idle lights).
+	SkyLaw.fade_omni(fill)
+	# A fill built at deep night (energy 0) starts parked, not visible at 0.0.
+	fill.visible = fill.light_energy > 0.0
 	fill.position = spawn * base + spawn * FILL_HEIGHT_M
 	village.add_child(fill)
 	return fill
@@ -602,6 +607,7 @@ static func _build_forge(root: Node3D) -> void:
 	fire.omni_range = 5.5
 	fire.omni_attenuation = 1.4
 	fire.shadow_enabled = false
+	SkyLaw.fade_omni(fire)
 	fire.position = Vector3(0, 1.05, 2.0)
 	root.add_child(fire)
 	# Tool rack on the front wall (left of the ember mouth).
@@ -852,6 +858,7 @@ static func _build_harbor_dock(root: Node3D) -> void:
 	lamp.omni_range = 7.0
 	lamp.omni_attenuation = 1.5
 	lamp.shadow_enabled = false
+	SkyLaw.fade_omni(lamp)
 	lamp.position = Vector3(1.3, 2.0, 3.2)
 	root.add_child(lamp)
 	# Cargo on the wharf landing and the head of the pier.
@@ -874,6 +881,7 @@ static func _build_harbor_dock(root: Node3D) -> void:
 	head_lamp.omni_range = 8.0
 	head_lamp.omni_attenuation = 1.5
 	head_lamp.shadow_enabled = false
+	SkyLaw.fade_omni(head_lamp)
 	head_lamp.position = Vector3(1.0, 2.0, 36.2)
 	root.add_child(head_lamp)
 	# Pier-head cargo and coiled lines: the landing reads as a working quay,

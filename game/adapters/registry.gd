@@ -36,8 +36,9 @@ const MemoryStore = preload("res://adapters/memory_layer/memory_store.gd")
 
 const MemoryPersistenceStore = preload("res://adapters/persistence/memory_persistence_store.gd")
 const MemoryCacheStore = preload("res://adapters/cache/memory_cache_store.gd")
-const PostgresStore = preload("res://adapters/persistence/postgres_store.gd")
-const RedisStore = preload("res://adapters/cache/redis_store.gd")
+# PostgresStore and RedisStore are server-only backends: BackendFactory
+# loads them on demand when that backend is selected (T097), so they do
+# not compile at every client boot.
 
 
 var _persistence: Dictionary = {}  # name -> PersistenceStore

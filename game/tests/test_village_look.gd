@@ -121,6 +121,9 @@ func _run() -> void:
 		"the fill's energy is the sky law's at this phase (%.3f)" % (fill.light_energy if fill else -1.0))
 	_check(fill != null and absf(fill.omni_range - float(spec["range_m"])) < 0.0001,
 		"the fill's range is the module's (%.1f m)" % (fill.omni_range if fill else -1.0))
+	_check(fill != null and fill.distance_fade_enabled \
+			and absf(fill.distance_fade_begin - float(spec["range_m"])) < 0.0001,
+		"the fill fades out past its own range (T097 idle lights)")
 	_check(fill != null and absf(fill.omni_attenuation - float(spec["attenuation"])) < 0.0001,
 		"the fill's attenuation is the module's (%.2f)" % (fill.omni_attenuation if fill else -1.0))
 	_check(fill != null and fill.light_color.is_equal_approx(spec["color"]),

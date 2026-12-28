@@ -119,6 +119,94 @@ static func merge_under(root: Node, min_group: int = MIN_GROUP) -> Dictionary:
 	return report
 
 
+## Fold auto-named static leaves ACROSS their wrapper parents, under one root.
+##
+## A placed-detail tree (`PlazaSkirt`, `BiomeLandmarkDress`, `ShoreTideline`)
+## holds one named wrapper per placed kind (`Flower42`, `Mushroom37`, ...; the
+## `dress_kind` / `dress_source` meta carrier), and each wrapper holds one or
+## two auto-named leaves of its own material (a bloom and a stem), so the
+## per-parent fold in `merge_under()` never fires: every (parent, material)
+## group has one member. This pass groups every auto-named leaf under `root`
+## by (material, visual state) regardless of which wrapper holds it, folds
+## each group into one mesh, and adds the merged node to the FIRST member's
+## parent: that wrapper keeps its place, name, meta and children. The merged
+## node's transform is re-based onto the anchor through the common `root`, so
+## leaves taken from OTHER wrappers land where they were. The leaf rules are
+## the same as `merge_under()`: auto-named single-surface static mesh only,
+## skinned and collider-host leaves never fold, and the visual state (layers,
+## GI mode, visible, shadow flag, visibility range) splits the groups.
+## Returns {"groups", "meshes_before", "meshes_after", "draws_saved",
+## "refused", "stripped"}.
+static func fold_leaves(root: Node, min_group: int = MIN_GROUP) -> Dictionary:
+	var report: Dictionary = {"groups": 0, "meshes_before": 0, "meshes_after": 0, "draws_saved": 0, "refused": 0, "stripped": 0}
+	if root == null:
+		return report
+	var by_key: Dictionary = {}
+	var stack: Array = [root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		for c in n.get_children():
+			stack.append(c)
+		if n == root or not (n is MeshInstance3D):
+			continue
+		var mi := n as MeshInstance3D
+		if not _is_mergeable_mesh(mi):
+			continue
+		var strip: bool = false
+		if mi.get_child_count() > 0:
+			if not _is_visual_group(mi):
+				continue
+			strip = true
+		if not String(mi.name).begins_with("@"):
+			continue
+		var mat: Material = _material_of(mi)
+		if mat == null or mi.get_parent() == null:
+			continue
+		# Key on (material, visual state) only: the wrapper parent is what
+		# this pass folds ACROSS, so it must not split the group.
+		var key: String = "%d|%s" % [mat.get_instance_id(), _state_key(mi)]
+		if not by_key.has(key):
+			by_key[key] = {"material": mat, "members": [], "strip": []}
+		(by_key[key]["members"] as Array).append(mi)
+		if strip:
+			(by_key[key]["strip"] as Array).append(mi)
+	for key in by_key.keys():
+		var group: Dictionary = by_key[key]
+		var members: Array = group["members"]
+		if members.size() < min_group:
+			continue
+		var host: MeshInstance3D = members[0] as MeshInstance3D
+		var anchor: Node = host.get_parent()
+		if anchor == null or not is_instance_valid(anchor):
+			anchor = root
+		var merged: ArrayMesh = _merge_in(members, anchor, root)
+		if merged == null:
+			report["refused"] = int(report["refused"]) + 1
+			continue
+		var out := MeshInstance3D.new()
+		out.name = "MergedDress%d" % int(report["groups"])
+		out.mesh = merged
+		out.material_override = group["material"]
+		_copy_state(host, out)
+		out.set_meta("merged_from", members.size())
+		anchor.add_child(out)
+		var strip_list: Array = group["strip"]
+		for m in members:
+			if not is_instance_valid(m):
+				continue
+			if strip_list.has(m):
+				(m as MeshInstance3D).mesh = null
+				(m as MeshInstance3D).material_override = null
+				report["stripped"] = int(report["stripped"]) + 1
+			else:
+				m.free()
+		report["groups"] = int(report["groups"]) + 1
+		report["meshes_before"] = int(report["meshes_before"]) + members.size()
+		report["meshes_after"] = int(report["meshes_after"]) + 1
+	report["draws_saved"] = int(report["meshes_before"]) - int(report["meshes_after"])
+	return report
+
+
 ## A static single-surface mesh with a material. Cull range and child count are
 ## NOT judged here: the cull lives in `_state_key`, and the child count is
 ## judged by `_is_visual_group` (a collider host is not dress).
@@ -185,6 +273,28 @@ static func _merge(members: Array, root: Node) -> ArrayMesh:
 		if mi.mesh == null or mi.mesh.get_surface_count() != 1:
 			continue
 		st.append_from(mi.mesh, 0, _rel_to(mi, root))
+		appended += 1
+	if appended == 0:
+		return null
+	return st.commit()
+
+
+## Like `_merge()`, but the members may hang under DIFFERENT parents: each
+## member's transform is composed up to the common `root`, then re-based onto
+## `anchor` (the merged node's parent).
+static func _merge_in(members: Array, anchor: Node, root: Node) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var anchor_rel := Transform3D.IDENTITY
+	if anchor is Node3D:
+		anchor_rel = _rel_to(anchor as Node3D, root)
+	var inv: Transform3D = anchor_rel.affine_inverse()
+	var appended: int = 0
+	for m in members:
+		var mi := m as MeshInstance3D
+		if mi.mesh == null or mi.mesh.get_surface_count() != 1:
+			continue
+		st.append_from(mi.mesh, 0, inv * _rel_to(mi, root))
 		appended += 1
 	if appended == 0:
 		return null

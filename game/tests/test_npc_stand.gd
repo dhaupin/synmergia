@@ -18,7 +18,7 @@
 ##   W1  the world carries a town roster to judge (>= 8 bodies)
 ##   W2  every live NPC's up is its own radial (< 2 deg)
 ##   W3  every mounted NPC model carries the half turn (face +Z -> body -Z)
-##   W4  every live NPC draws at least one visible mesh
+##   W4  every live NPC draws at least one visible mesh (base or shown LOD root)
 ##   W5  every live NPC's FACE points at the plaza (the inward tangent), because
 ##       `_face_npc` used to compute a zero vector and never turned anybody
 ##
@@ -163,6 +163,14 @@ func _leg_world() -> void:
 		if model != null:
 			yaw_err = absf(wrapf((model as Node3D).rotation.y - MOUNT_YAW, -PI, PI))
 			meshes = _visible_meshes(model)
+		# T097 actor LOD: a body past its record's LOD distance draws
+		# ModelRootLOD<n> instead of ModelRoot (both are the body, one per
+		# distance). Count the shown variant's visible meshes too, so W4
+		# still asks "is the body drawn".
+		if meshes == 0:
+			for c in body.get_children():
+				if str(c.name).begins_with("ModelRootLOD") and (c as Node3D).visible:
+					meshes += _visible_meshes(c)
 		if yaw_err > MOUNT_YAW_TOL:
 			unyawed.append("%s yaw=%.3f" % [id, (model as Node3D).rotation.y if model != null else NAN])
 		if meshes == 0:

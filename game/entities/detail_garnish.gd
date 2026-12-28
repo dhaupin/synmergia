@@ -27,6 +27,7 @@ extends RefCounted
 const PropLayerRef = preload("res://core/world/prop_layer.gd")
 const TerrainGenRef = preload("res://scenes/worlds/terrain_gen.gd")
 const VillagePropsRef = preload("res://entities/village_props.gd")
+const DressMerge = preload("res://core/world/dress_merge.gd")
 
 ## Layout seeds (two independent hash streams: hub skirt, shore tideline).
 const HUB_SEED: int = 73053
@@ -354,12 +355,17 @@ static func _bump_kind(kinds: Dictionary, kind: int) -> void:
 
 ## Place both garnishes under `world_root` through `layer.place_detail` and
 ## return the receipt: {hub, shore, kinds: {kind: n}, shore_dir, shore_r_m,
-## planned_hub, planned_shore}. Paint only (no site_id, no harvest nodes,
-## no colliders). Quiet no-op ({}) on a null layer / clipmap.
+## planned_hub, planned_shore, fold_hub, fold_shore}. After placing, the
+## auto-named leaves each wrapper holds fold ACROSS the wrappers
+## (`DressMerge.fold_leaves`, draws saved in fold_hub / fold_shore); the
+## wrapper node stays with its `dress_kind` / `dress_source` meta. Paint only
+## (no site_id, no harvest nodes, no colliders). Quiet no-op ({}) on a null
+## layer / clipmap.
 static func dress(world_root: Node3D, layer, clipmap, planet_radius: float,
 		ground_lift: float, frame_seats: Array = []) -> Dictionary:
 	var out: Dictionary = {"hub": 0, "shore": 0, "kinds": {}, "planned_hub": 0,
-			"planned_shore": 0, "shore_dir": Vector3.ZERO, "shore_r_m": -1.0}
+			"planned_shore": 0, "shore_dir": Vector3.ZERO, "shore_r_m": -1.0,
+			"fold_hub": 0, "fold_shore": 0}
 	if world_root == null or layer == null or clipmap == null:
 		return out
 	if not layer.has_method("place_detail") or not clipmap.has_method("walk_surface_h"):
@@ -383,6 +389,12 @@ static func dress(world_root: Node3D, layer, clipmap, planet_radius: float,
 			node.set_meta("dress_source", "hub")
 			out["hub"] = int(out["hub"]) + 1
 			_bump_kind(out["kinds"], k)
+	# The per-wrapper fold in place_detail cannot fire: a wrapper holds one
+	# leaf per material. Fold the auto-named leaves across the wrappers now
+	# (each wrapper keeps its name, meta and MultiMesh children).
+	var hub_fold: Dictionary = DressMerge.fold_leaves(hub_root)
+	hub_root.set_meta("dress_fold", hub_fold)
+	out["fold_hub"] = int(hub_fold["draws_saved"])
 	var shore_root := Node3D.new()
 	shore_root.name = "ShoreTideline"
 	world_root.add_child(shore_root)
@@ -408,6 +420,9 @@ static func dress(world_root: Node3D, layer, clipmap, planet_radius: float,
 				node2.set_meta("dress_source", "shore")
 				out["shore"] = int(out["shore"]) + 1
 				_bump_kind(out["kinds"], k2)
+	var shore_fold: Dictionary = DressMerge.fold_leaves(shore_root)
+	shore_root.set_meta("dress_fold", shore_fold)
+	out["fold_shore"] = int(shore_fold["draws_saved"])
 	if int(out["hub"]) == 0 and hub_root.get_child_count() == 0:
 		world_root.remove_child(hub_root)
 		hub_root.queue_free()

@@ -153,12 +153,24 @@ lod_asset_paths = ["..._lod1.glb", "..._lod2.glb"]
 level, never a ragged pair). The renderer calls the record's law --
 `lod_for_distance(distance_m)` for the level, `lod_asset_for(level)` for the
 asset -- and keeps no distance literals of its own. A record with no chain is
-one level and renders exactly as before, which is every shipped asset today:
-LOD is opt-in per record, so shipping the fields cannot regress a model.
+one level and renders exactly as before: LOD is opt-in per record, so shipping
+the fields cannot regress a model.
 
-`Enemy._mount_lod_chain` builds the chain hidden at spawn (level 0 owns the
-animation player and the hitbox) and `_apply_model_lod` flips visibility in
-`_physics_process`.
+Shipped chains: the three marker monoliths (T095, static single-mesh bodies,
+vertex clustering) and every NPC and enemy actor body (T097: 18 NPCs + 32
+enemy bodies, 50 records). Player bodies stay single-level (276 tris each and
+always beside the camera). Actor variants come from `scripts/gen_model_lod.py`'s
+actor path, run on every NPC and enemy GLB with `--grid 16 --prune-below 0.12`:
+each kit part is clustered on its own (flat box faces stay flat, round parts
+lose segments), parts under 0.12 m are dropped, and the skeleton, skin,
+inverse bind matrices, materials, embedded textures and clips are kept, so the
+variant still animates on the same rig. Each actor record's distance is
+`longest bbox side / 0.08` m (9-30 m). `Enemy._mount_lod_chain` (and so Guard,
+which extends Enemy) and `NPCEntity._mount_lod_chain` build the chain hidden at
+spawn and `_apply_model_lod` flips visibility in `_physics_process`; level 0
+owns the hitbox, and the shown skinned variant plays the base body's current
+clip from the same time (`_sync_lod_anim`). A variant that streams in after
+the base is mounted by `_on_model_ready`.
 
 ## Player bodies (#194)
 

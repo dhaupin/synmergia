@@ -2169,6 +2169,42 @@ func _detail_mycelium_material() -> StandardMaterial3D:
 	return mat
 
 
+## Single-detail mycelium (place_detail path): the batch paint with the site's
+## hue colour baked in, cached per quantised colour so a placed patch never
+## mints a material of its own.
+func _mycelium_site_material(col: Color) -> StandardMaterial3D:
+	var qr: int = int(round(clampf(col.r, 0.0, 1.0) * 16.0))
+	var qg: int = int(round(clampf(col.g, 0.0, 1.0) * 16.0))
+	var qb: int = int(round(clampf(col.b, 0.0, 1.0) * 16.0))
+	var key: String = "mycelium_site_mat:%d:%d:%d" % [qr, qg, qb]
+	if _mesh_registry.has(key):
+		return _mesh_registry[key]
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(float(qr) / 16.0, float(qg) / 16.0, float(qb) / 16.0, col.a)
+	mat.emission_enabled = true
+	mat.emission = Color(0.30, 0.45, 0.75)
+	mat.emission_energy_multiplier = 1.2
+	_mesh_registry[key] = mat
+	return mat
+
+
+## The single-detail mycelium pad: one cached 10-sided thin disc per radius
+## (the builder used to mint a CylinderMesh per patch).
+func _mycelium_disc(r: float) -> CylinderMesh:
+	var rq: float = _q64(r)
+	var key: String = "mycelium_disc@%d" % int(round(rq * 64.0))
+	var hit = _mesh_registry.get(key)
+	if hit != null:
+		return hit
+	var disc := CylinderMesh.new()
+	disc.top_radius = rq
+	disc.bottom_radius = rq
+	disc.height = 0.03
+	disc.radial_segments = 10
+	_mesh_registry[key] = disc
+	return disc
+
+
 ## A unit disc (r=1, h=1, 10 sides): the mycelium batch scales it per site.
 func _detail_unit_disc() -> Mesh:
 	var key: String = "detail_disc"
@@ -2742,8 +2778,8 @@ func _batch_wildflower_details(list: Array, node: Node3D) -> void:
 			var hr: float = wildflower_head_radius(fposmod(float(k) * 0.47 + hue, 1.0))
 			head_xf.append(Transform3D(frame.scaled(Vector3(hr, hr * 0.72, hr)), foot + up * (sh + hr * 0.30)))
 			head_col.append(petal.lerp(Color(1.0, 0.97, 0.80), 0.18 * fposmod(float(k) * 0.29, 1.0)))
-	_batch_mmi("WildflowerStem", _unit_cyl(), _wildflower_material(), stem_xf, stem_col, node)
-	_batch_mmi("Wildflower", _shared_stone_mesh(), _wildflower_material(), head_xf, head_col, node)
+	_batch_mmi("WildflowerStem", _wildflower_stem_mesh(), _wildflower_material(), stem_xf, stem_col, node)
+	_batch_mmi("Wildflower", _wildflower_bloom_mesh(), _wildflower_material(), head_xf, head_col, node)
 
 
 ## Dry bunch-grass (round 15): warm golden straw clumps ("DryGrass" stalks)
@@ -3762,6 +3798,61 @@ func _shared_stone_mesh() -> Mesh:
 	return sm
 
 
+## Round 17 clipmap primitive audit: the wildflower bloom is a 22-36 cm head
+## seen in drifts of thousands (18,955 blooms on the boot seat), and the old
+## shared sphere (7x4 = 70 tris) made the two wildflower families 96% of the
+## whole MultiMesh triangle bill (2.01M of 2.10M). One 8-tri octahedron with
+## the same unit bounds and smooth sphere normals reads the same from the
+## third-person camera and costs an eighth of the triangles.
+func _wildflower_bloom_mesh() -> Mesh:
+	var key: String = "wildflower_bloom"
+	if _mesh_registry.has(key):
+		return _mesh_registry[key]
+	var eq: Array = [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)]
+	var top := Vector3(0, 1, 0)
+	var bot := Vector3(0, -1, 0)
+	var faces: Array = [[top, eq[0], eq[2]], [top, eq[2], eq[1]], [top, eq[1], eq[3]], [top, eq[3], eq[0]],
+		[bot, eq[2], eq[0]], [bot, eq[1], eq[2]], [bot, eq[3], eq[1]], [bot, eq[0], eq[3]]]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for f in faces:
+		for v in (f as Array):
+			st.set_normal((v as Vector3).normalized())
+			st.add_vertex(v as Vector3)
+	var mesh: ArrayMesh = st.commit()
+	_mesh_registry[key] = mesh
+	return mesh
+
+
+## The stalk: a 3-sided open tube (6 tris, no caps) instead of the shared
+## 6-segment capped cylinder (36 tris). A 2.2 cm stalk needs no rounder, and
+## the foliage shader is cull_disabled so both windings read.
+func _wildflower_stem_mesh() -> Mesh:
+	var key: String = "wildflower_stem"
+	if _mesh_registry.has(key):
+		return _mesh_registry[key]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var y0: float = -0.5
+	var y1: float = 0.5
+	for k in range(3):
+		var a0: float = TAU * float(k) / 3.0
+		var a1: float = TAU * float(k + 1) / 3.0
+		var d0 := Vector3(cos(a0), 0.0, sin(a0))
+		var d1 := Vector3(cos(a1), 0.0, sin(a1))
+		var v00: Vector3 = d0 + Vector3(0.0, y0, 0.0)
+		var v01: Vector3 = d0 + Vector3(0.0, y1, 0.0)
+		var v10: Vector3 = d1 + Vector3(0.0, y0, 0.0)
+		var v11: Vector3 = d1 + Vector3(0.0, y1, 0.0)
+		for tri in [[v00, d0], [v10, d1], [v11, d1], [v00, d0], [v11, d1], [v01, d0]]:
+			var pair: Array = tri
+			st.set_normal(pair[1] as Vector3)
+			st.add_vertex(pair[0] as Vector3)
+	var mesh: ArrayMesh = st.commit()
+	_mesh_registry[key] = mesh
+	return mesh
+
+
 ## Stones take their albedo from the MultiMesh's per-instance colour.
 func _stone_material() -> StandardMaterial3D:
 	var key: String = "stone_mat"
@@ -3792,16 +3883,12 @@ func _build_flower(inst: Dictionary, node: Node3D) -> void:
 	var stem := MeshInstance3D.new()
 	stem.mesh = _shared_cyl(0.022, 0.022, stem_h)
 	stem.position = Vector3(0.0, stem_h * 0.5, 0.0)
-	var smat := StandardMaterial3D.new()
-	smat.albedo_color = Color(0.25, 0.40, 0.18)
-	stem.material_override = smat
+	stem.material_override = _mat_bucket(Color(0.25, 0.40, 0.18))
 	g.add_child(stem)
 	var head := MeshInstance3D.new()
 	head.mesh = _shared_sphere(float(inst["r_h"]), 1.3)
 	head.position = Vector3(0.0, stem_h, 0.0)
-	var hmat := StandardMaterial3D.new()
-	hmat.albedo_color = _bloom_palette()[int(inst["pal"]) % _bloom_palette().size()]
-	head.material_override = hmat
+	head.material_override = _mat_bucket(_bloom_palette()[int(inst["pal"]) % _bloom_palette().size()])
 	g.add_child(head)
 	node.add_child(g)
 
@@ -3821,18 +3908,14 @@ func _build_mushroom(inst: Dictionary, node: Node3D) -> void:
 	var stem := MeshInstance3D.new()
 	stem.mesh = _shared_cyl(0.04, 0.04, stem_h)
 	stem.position = Vector3(0.0, stem_h * 0.5, 0.0)
-	var smat := StandardMaterial3D.new()
-	smat.albedo_color = Color(0.85, 0.82, 0.72)
-	stem.material_override = smat
+	stem.material_override = _mat_bucket(Color(0.85, 0.82, 0.72))
 	g.add_child(stem)
 	var cap := MeshInstance3D.new()
 	cap.mesh = _shared_sphere(float(inst["cap_r"]), 1.5)
 	cap.position = Vector3(0.0, stem_h + float(inst["cap_r"]) * 0.2, 0.0)
 	cap.scale = Vector3(1.0, 0.6, 1.0)
-	var cmat := StandardMaterial3D.new()
-	cmat.albedo_color = [Color(0.75, 0.30, 0.25), Color(0.55, 0.35, 0.70),
-			Color(0.85, 0.70, 0.30), Color(0.35, 0.55, 0.45)][int(inst["pal"]) % 4]
-	cap.material_override = cmat
+	cap.material_override = _mat_bucket([Color(0.75, 0.30, 0.25), Color(0.55, 0.35, 0.70),
+			Color(0.85, 0.70, 0.30), Color(0.35, 0.55, 0.45)][int(inst["pal"]) % 4])
 	g.add_child(cap)
 	node.add_child(g)
 
@@ -3841,20 +3924,9 @@ func _build_mycelium(inst: Dictionary, node: Node3D) -> void:
 	var dir: Vector3 = inst["dir"]
 	var mi := MeshInstance3D.new()
 	mi.name = "Mycelium%d" % node.get_child_count()
-	var r: float = float(inst["patch_r"])
-	var disc := CylinderMesh.new()
-	disc.top_radius = r
-	disc.bottom_radius = r
-	disc.height = 0.03
-	disc.radial_segments = 10
-	mi.mesh = disc
-	var mat := StandardMaterial3D.new()
+	mi.mesh = _mycelium_disc(float(inst["patch_r"]))
 	var hue: float = float(inst["hue"])
-	mat.albedo_color = Color(0.35 + 0.2 * hue, 0.30, 0.55 + 0.2 * (1.0 - hue))
-	mat.emission_enabled = true
-	mat.emission = Color(0.30, 0.45, 0.75)
-	mat.emission_energy_multiplier = 1.2
-	mi.material_override = mat
+	mi.material_override = _mycelium_site_material(Color(0.35 + 0.2 * hue, 0.30, 0.55 + 0.2 * (1.0 - hue)))
 	mi.position = dir * (radius_m + ground_lift + float(inst["h"]) + 0.03)
 	node.add_child(mi)
 
@@ -3866,9 +3938,7 @@ func _build_shell(inst: Dictionary, node: Node3D) -> void:
 	mi.name = "Shell%d" % node.get_child_count()
 	mi.mesh = _shared_sphere(r, 1.4)
 	mi.scale = Vector3(1.0, 0.5, 1.0)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.92, 0.90, 0.84)
-	mi.material_override = mat
+	mi.material_override = _mat_bucket(Color(0.92, 0.90, 0.84))
 	mi.position = dir * (radius_m + ground_lift + float(inst["h"]) + r * 0.35)
 	node.add_child(mi)
 
@@ -3880,9 +3950,7 @@ func _build_wrack(inst: Dictionary, node: Node3D) -> void:
 	mi.name = "Wrack%d" % node.get_child_count()
 	mi.mesh = _shared_sphere(r, 1.5)
 	mi.scale = Vector3(1.0, 0.7, 1.0)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.42, 0.32, 0.18).lerp(Color(0.30, 0.24, 0.14), float(inst["tint"]))
-	mi.material_override = mat
+	mi.material_override = _mat_bucket(Color(0.42, 0.32, 0.18).lerp(Color(0.30, 0.24, 0.14), float(inst["tint"])))
 	mi.position = dir * (radius_m + ground_lift + float(inst["h"]) + r * 0.25)
 	node.add_child(mi)
 
@@ -3897,16 +3965,12 @@ func _build_cattail(inst: Dictionary, node: Node3D) -> void:
 	var stalk := MeshInstance3D.new()
 	stalk.mesh = _shared_cyl(0.02, 0.02, h)
 	stalk.position = Vector3(0.0, h * 0.5, 0.0)
-	var smat := StandardMaterial3D.new()
-	smat.albedo_color = Color(0.35, 0.45, 0.25)
-	stalk.material_override = smat
+	stalk.material_override = _mat_bucket(Color(0.35, 0.45, 0.25))
 	g.add_child(stalk)
 	var head := MeshInstance3D.new()
 	head.mesh = _shared_cyl(0.05, 0.05, 0.22)
 	head.position = Vector3(0.0, h - 0.1, 0.0)
-	var hmat := StandardMaterial3D.new()
-	hmat.albedo_color = Color(0.42, 0.30, 0.16)
-	head.material_override = hmat
+	head.material_override = _mat_bucket(Color(0.42, 0.30, 0.16))
 	g.add_child(head)
 	node.add_child(g)
 
@@ -3918,9 +3982,7 @@ func _build_bush(inst: Dictionary, node: Node3D) -> void:
 	mi.name = "Bush%d" % node.get_child_count()
 	mi.mesh = _shared_sphere(r, 1.4)
 	mi.scale = Vector3(1.0, 0.8, 1.0)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(float(inst["tint_r"]), float(inst["tint_g"]), 0.22)
-	mi.material_override = mat
+	mi.material_override = _mat_bucket(Color(float(inst["tint_r"]), float(inst["tint_g"]), 0.22))
 	mi.position = dir * (radius_m + ground_lift + float(inst["h"]) + r * 0.25)
 	node.add_child(mi)
 
@@ -3931,11 +3993,7 @@ func _build_ore(inst: Dictionary, node: Node3D) -> void:
 	var mi := MeshInstance3D.new()
 	mi.name = "Ore%d" % node.get_child_count()
 	mi.mesh = _shared_sphere(r, 1.2)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.28, 0.26, 0.30)
-	mat.metallic = 0.7
-	mat.roughness = 0.4
-	mi.material_override = mat
+	mi.material_override = _detail_ore_material()
 	mi.position = dir * (radius_m + ground_lift + float(inst["h"]) + r * 0.2)
 	node.add_child(mi)
 
@@ -3947,9 +4005,7 @@ func _build_cactus(inst: Dictionary, node: Node3D) -> void:
 	g.name = "Cactus%d" % node.get_child_count()
 	g.position = base
 	var h: float = float(inst["h_c"])
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.26, 0.42, 0.24)
-	mat.roughness = 1.0
+	var mat: StandardMaterial3D = _mat_bucket(Color(0.26, 0.42, 0.24), 1.0)
 	var trunk := MeshInstance3D.new()
 	trunk.mesh = _shared_cyl(0.16, 0.19, h)
 	trunk.position = Vector3(0.0, h * 0.5, 0.0)
@@ -3975,9 +4031,7 @@ func _build_fern(inst: Dictionary, node: Node3D) -> void:
 	g.position = base
 	var frond_h: float = float(inst["frond_h"])
 	var n: int = int(inst.get("fronds", 5))
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.22, 0.40, 0.20)
-	mat.roughness = 1.0
+	var mat: StandardMaterial3D = _mat_bucket(Color(0.22, 0.40, 0.20), 1.0)
 	for k in range(n):
 		var frond := MeshInstance3D.new()
 		frond.mesh = _shared_cyl(0.015, 0.03, frond_h)
@@ -4727,6 +4781,13 @@ func _shared_cyl(top_r: float, bottom_r: float, height: float) -> CylinderMesh:
 	cm.top_radius = _q64(top_r)
 	cm.bottom_radius = _q64(bottom_r)
 	cm.height = _q64(height)
+	# T097: the near-path detail stems, cactus arms/fern fronds and near tree
+	# trunks share this cached cylinder. Godot's default is 64 sides x 4 rings
+	# (768 tris per leaf); every caller is a 2-20 cm stalk, a 14-22 cm trunk or
+	# a distant sea shape, so 8 sides x 1 ring (48 tris) reads the same and is
+	# 16x lighter. Same segment law as _unit_cyl (6x1) and _append_limb (8x1).
+	cm.radial_segments = 8
+	cm.rings = 1
 	_mesh_registry[key] = cm
 	return cm
 
@@ -4739,6 +4800,13 @@ func _shared_sphere(r: float, aspect: float) -> SphereMesh:
 	var sm := SphereMesh.new()
 	sm.radius = _q64(r)
 	sm.height = _q64(r * 2.0 * aspect)
+	# T097: blooms, mushroom caps, shells, wrack, bushes and ore are 10-80 cm
+	# balls lit by flat vertex-coloured StandardMaterial3D (no normal map, no
+	# UV read), so the default 64 x 32 sphere (4,224 tris per leaf) is waste;
+	# 8 x 4 (80 tris, smooth normals kept) is 52x lighter and keeps the round
+	# silhouette from the third-person camera.
+	sm.radial_segments = 8
+	sm.rings = 4
 	_mesh_registry[key] = sm
 	return sm
 
