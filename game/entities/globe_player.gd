@@ -2818,7 +2818,7 @@ func _handle_ankh_action(kind: String, target_id: String) -> void:
 ## none). Same order as _try_interact's prop legs; each entity owns its own
 ## words ("[E] Read the waystone", "[E] Watch the sky", ...).
 func nearest_interact_prompt() -> String:
-	for group in ["ancient_doors", "concord_stones", "waystones", "defend_sites", "escort_posts"]:
+	for group in ["ancient_doors", "concord_stones", "waystones", "defend_sites", "escort_posts", "house_doors"]:
 		var n: Node3D = _nearest_in_group(group)
 		if n != null and n.has_method("get_interaction_prompt"):
 			var text: String = str(n.call("get_interaction_prompt")).strip_edges()
@@ -2838,6 +2838,11 @@ func _try_interact() -> void:
 		var picked: Array = loot.try_pickup(self)
 		if not picked.is_empty():
 			return
+	# The plot door first: on the house front it enters, inside the house it
+	# leaves. A refusal (not_on_list, no_house, ...) is toasted and spends the
+	# press so the door can name its reason.
+	if _activate_nearby_house_door():
+		return
 	# Positional props win: standing on a station / ankh / door / stone and
 	# pressing E activates THAT prop (the player is on it, not near it).
 	if _use_nearby_placed_station():
@@ -3142,6 +3147,25 @@ func _activate_nearby_waystone() -> bool:
 			"waystone:%s:%d" % [str(best.name), Time.get_ticks_msec()],
 			{"waystone": str(best.name), "ok": bool(result.get("ok", false))}
 		)
+	return true
+
+
+## Nearest "house_doors" member within reach; E enters the house on the front
+## door or leaves through the interior exit door. The result toasts either way,
+## so a locked door (not_on_list) or a missing house names its reason.
+func _activate_nearby_house_door() -> bool:
+	var best: Node3D = _nearest_in_group("house_doors")
+	if best == null or not best.has_method("try_interact"):
+		return false
+	var result: Dictionary = best.try_interact(self)
+	var notify := _notify_svc()
+	var ok := bool(result.get("ok", false))
+	var msg := str(result.get("message", ""))
+	if notify != null and msg != "":
+		notify.notify(NotifKind.CUSTOM if ok else NotifKind.PLAYER_WARNED, msg,
+			"HouseDoor", "house_door:%s:%d" % [str(best.name), Time.get_ticks_msec()],
+			{"plot_id": str(best.get("plot_id")), "reason": str(result.get("reason", "")), "ok": ok},
+			entity_id)
 	return true
 
 

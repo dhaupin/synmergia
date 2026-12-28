@@ -587,8 +587,28 @@ func _handle_command(sender_id: String, channel: Channel, command: String, targe
 			return _cmd_housing(sender_id, "dismissguard", args)
 		"buildhouse":
 			return _cmd_housing(sender_id, "buildhouse", args)
+		"placestation":
+			return _cmd_housing(sender_id, "placestation", args)
+		"removestation":
+			return _cmd_housing(sender_id, "removestation", args)
+		"payupkeep":
+			return _cmd_housing(sender_id, "payupkeep", args)
+		"placefurnishing":
+			return _cmd_housing(sender_id, "placefurnishing", args)
+		"movefurnishing":
+			return _cmd_housing(sender_id, "movefurnishing", args)
+		"takefurnishing":
+			return _cmd_housing(sender_id, "takefurnishing", args)
 		"plotinfo":
 			return _cmd_housing(sender_id, "plotinfo", args)
+		"marketoffer":
+			return _cmd_market_offer(sender_id, args)
+		"marketoffers":
+			return _cmd_market_offers(sender_id, args)
+		"marketwithdraw":
+			return _cmd_market_withdraw(sender_id, args)
+		"marketaccept":
+			return _cmd_market_accept(sender_id, args)
 		"horde":
 			return _cmd_horde(sender_id, args)
 		"weather-event":
@@ -1574,6 +1594,75 @@ func _cmd_housing(sender_id: String, command: String, args: Array) -> bool:
 	if ds != null and ds.has_method("handle_housing_command"):
 		return ds.handle_housing_command(sender_id, command, args)
 	return false
+
+## Market bidding (round 109): /marketoffer /marketoffers /marketwithdraw
+## /marketaccept. MarketService is resolved lazily like every other autoload
+## here; every refusal is the service's own sentence.
+func _market_svc() -> Node:
+	return get_node_or_null(NodePath("/root/MarketService"))
+
+func _market_sender_name(sender_id: String) -> String:
+	var es = _entity_svc()
+	if es != null and es.has_method("get_entity"):
+		var body = es.get_entity(sender_id)
+		if body != null and is_instance_valid(body) and "display_name" in body:
+			return str(body.display_name)
+	return ""
+
+## /marketoffer <post_id> <gold>: offer above a listing's price.
+func _cmd_market_offer(sender_id: String, args: Array) -> bool:
+	if args.size() < 2 or not str(args[1]).is_valid_int():
+		_send_system_message(sender_id, "Usage: marketoffer <post_id> <gold>")
+		return true
+	var ms := _market_svc()
+	if ms == null or not ms.has_method("place_offer"):
+		return false
+	var res: Dictionary = ms.place_offer(sender_id, str(args[0]), str(args[1]).to_int(), _market_sender_name(sender_id))
+	_send_system_message(sender_id, "[market] " + str(res.get("message", "")))
+	return true
+
+## /marketoffers <post_id>: list the offers on a listing, highest first.
+func _cmd_market_offers(sender_id: String, args: Array) -> bool:
+	if args.is_empty():
+		_send_system_message(sender_id, "Usage: marketoffers <post_id>")
+		return true
+	var ms := _market_svc()
+	if ms == null or not ms.has_method("offers_for"):
+		return false
+	var post_id := str(args[0])
+	var rows: Array = ms.offers_for(post_id)
+	if rows.is_empty():
+		_send_system_message(sender_id, "[market] No offers on %s." % post_id)
+		return true
+	var parts: Array = []
+	for row in rows:
+		parts.append("%s %d g" % [str(row.get("bidder_name", row.get("bidder_id", ""))), int(row.get("amount", 0))])
+	_send_system_message(sender_id, "[market] Offers on %s: %s." % [post_id, ", ".join(parts)])
+	return true
+
+## /marketwithdraw <post_id>: take your own offer off a listing.
+func _cmd_market_withdraw(sender_id: String, args: Array) -> bool:
+	if args.is_empty():
+		_send_system_message(sender_id, "Usage: marketwithdraw <post_id>")
+		return true
+	var ms := _market_svc()
+	if ms == null or not ms.has_method("withdraw_offer"):
+		return false
+	var res: Dictionary = ms.withdraw_offer(sender_id, str(args[0]))
+	_send_system_message(sender_id, "[market] " + str(res.get("message", "")))
+	return true
+
+## /marketaccept <post_id> <bidder_id>: as the seller, accept ONE offer.
+func _cmd_market_accept(sender_id: String, args: Array) -> bool:
+	if args.size() < 2:
+		_send_system_message(sender_id, "Usage: marketaccept <post_id> <bidder_id>")
+		return true
+	var ms := _market_svc()
+	if ms == null or not ms.has_method("accept_offer"):
+		return false
+	var res: Dictionary = ms.accept_offer(sender_id, str(args[0]), str(args[1]))
+	_send_system_message(sender_id, "[market] " + str(res.get("message", "")))
+	return true
 
 ## Command: /lootrule <ffa|round|leader|master>
 ## LootRulesService is registered after ChatService: lazy resolution.

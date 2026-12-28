@@ -14026,3 +14026,82 @@ DefendSite, destination ring, market category picker or the housing owned
 line; those looks rest on their source and the tests above. No live browser
 walk of the errand doors (the E path is gated through `try_interact` on the
 live nodes and `globe_player` helpers, not through a running client).
+
+## 2026-12-28c -- T100-SYN-T2B8J -- gameplay content lane: housing plot door + interior, decorative furnishings, owner/visitor lock; market bidding
+
+Task key: T100-SYN-T2B8J
+
+**1. A real plot door.** `game/entities/house_door.gd` (new `HouseDoor`, group
+`house_doors`) rides each built house's front wall (`_build_house_node`);
+`inside = true` is the exit door in the interior. `HousingService.enter_house`
+moves the body into the interior's own planar room (`_build_interior_node`,
+group `house_interiors`, lifted `INTERIOR_LIFT_M` = 400 m along the plot's
+radial; floor, four walls with a doorway gap, ceiling, exit door); the body
+carries `planar_seat = true` and stands on world +Y. `leave_house` returns the
+body to the recorded outside spot and drops the room seat. `globe_player`
+adds the `house_doors` prompt and E leg (`_activate_nearby_house_door`), and
+toasts the service's message (refusal reasons included).
+
+**2. Decorative furnishing placement.** `place_furnishing(player, plot_id,
+furnishing_id, spot)`, `move_furnishing(player, plot_id, index, spot)` and
+`take_furnishing(player, plot_id, index)` accept placeable Hearth Kit items
+whose `provides_function` is not a craft/repair station
+(`is_decorative_furnishing`). Spots are `(x, z)` metres from the room centre,
+checked against the clear floor (`_spot_fits`, `out_of_bounds`). Placement
+consumes one bag item; take refunds it (`bag_full` / `no_inventory` refusals).
+Furniture nodes are a box of the item's `furnishing_size` and `color` under
+the interior root in group `placed_furnishings`. The layout
+(`[{uid, furnishing_id, x, z}]`) and `house_tier` are written onto the deed in
+`_persist_layout` (`housing:owned`); `_restore_built_plots` (called deferred
+from `_ready`) rebuilds the house, its front door, the interior and every
+furnishing node from a restarted service. Chat verbs:
+`/placefurnishing <id> [x z]`, `/movefurnishing <n> <x z>`,
+`/takefurnishing <n>`. `/plotinfo` reports house tier and furnishing count and
+works from inside the room.
+
+**3. The lock.** `can_enter_house(player, plot_id)` is the one gate:
+`invalid_player`, `unknown_plot`, `unowned`, `no_house`; the owner passes
+(`role = owner`), a non-owner passes only when noted on the plot's visitor
+list (`role = visitor`), everyone else is refused `not_on_list` with a
+sentence naming the locked door and how a visit is noted. `enter_house`
+refuses `already_inside`; `leave_house` refuses `not_inside`. The visitor
+list persists (`housing:visitors`), so the lock survives a reload.
+
+**4. Market bidding (taken because time allowed).** `MarketService` owns
+`place_offer(bidder, post, amount, name)` (strictly above listing price:
+`below_listing`; one offer per bidder, a higher offer replaces it, lower or
+equal refused `bid_too_low`; `own_post`; `no_gold`), `offers_for(post)`
+(highest first), `withdraw_offer(bidder, post)` (`no_offer`), and
+`accept_offer(seller, post, bidder)` (seller only `not_yours`; `no_offer`;
+bidder purse check `no_gold` leaves the listing up; bag check `bag_full`;
+debits the bidder, adds the item, credits seller `_proceeds`, erases the post
+and its offers, emits `offer_accepted`; a second accept is `gone`). Offers
+persist with `market:board` under `offers`; they drop on `buy`, `cancel` and
+expiry. Listing rows carry `offer_count` and `top_offer`. Chat verbs
+(`ChatService`): `/marketoffer`, `/marketoffers`, `/marketwithdraw`,
+`/marketaccept`. Also wired `/placestation`, `/removestation` and
+`/payupkeep` into the `ChatService` match (they were answered by
+`handle_housing_command` but not routed).
+
+**5. Verification.** `--import` exit 0. New receipts:
+`game/tests/test_housing_door_furnishings.gd` 41/0 (front/exit doors,
+interior space, owner/visitor lock + refusals, place/move/take, chat verbs,
+deed layout, restart rebuild) and `game/tests/test_market_bidding.gd` 24/0
+(offers above listing, replace/withdraw, accept single offer, drop on
+buy/cancel/expiry, restart persistence, chat verbs). Both registered in
+`scripts/testsets.conf`. Regression runs, all exit 0: `test_housing_gaps`
+30/0, `test_housing_plot` 50/50, `test_house_catalog` 48/0,
+`test_placement_system` 65/0, `test_globe_gates_guards`, `test_parse_check`
+(1413 compiled, 0 broken), `test_data_naming_lint` 79/0, `test_market_gaps`
+26/0, `test_market_ui` 37/37, `test_market_panel` 31/31.
+
+**6. Still open.** Market: mail, COD, a bid control in the market panel (bids
+are chat + service doors today), bid escrow (gold is checked at accept, not
+held at offer). Housing: guards/ankhs/stations still do not persist across a
+restart; no storage chest, teleport-home, guild house, relocation, sale or
+demolition. No perf-lane or art/model-lane files were touched.
+
+**7. Not verified.** No rendered frame was viewed for the house door, the
+interior room, the furnishing boxes or any chat line; the claims rest on the
+tests above. No live browser walk through a door (the E path is gated through
+`HouseDoor.try_interact` and the service doors).
