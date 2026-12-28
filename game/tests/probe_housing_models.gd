@@ -15,6 +15,15 @@
 ##      folded, its collider box matches the folded mesh AABB, and the old
 ##      1x1x1 placeholder box is kept only when no model resolves.
 ##   D. The whole furnishing wave (11 props) folds to one mesh per material.
+##   E. The 7 decorative Hearth Kit items mount their authored prop GLB folded
+##      on the room floor while the collision box stays the item furnishing_size.
+##   F. The house interior shell: each tier's HouseData.interior_model_path
+##      names a PROP ModelData record (interior_<tier>.glb, built with sculta)
+##      that the interior node mounts folded; the collision boxes (piece_*)
+##      keep the old law as BoxShape3D-only bodies; the folded shell's floor
+##      top sits on y = 0, the wainscot faces on the inner half extents, the
+##      ceiling underside on wall_h, the doorway volume is clear of triangles,
+##      and a tier with no interior model keeps the flat-coloured box room.
 ##
 ## Run: godot --headless --path game --script res://tests/probe_housing_models.gd
 ## Exit 0 = all legs pass.
@@ -47,6 +56,9 @@ const DECOR := [
 ## (furnishing_size): the lantern post's bracket arm reaches +0.08 m past +X
 ## (x -0.19..0.58 against a 1.0 m box) and the megaseed's leaves stand 0.13 m
 ## above its 1 m box. Both mount at authored scale, base on the floor.
+## Cross beams on the interior shell ceiling per tier (authored: claim 4,
+## cottage 6, hall 7), pinned so a beam drop or a missing beam reads red.
+const INT_BEAMS := {"house_claim": 4, "house_cottage": 6, "house_hall": 7}
 const DECOR_MODEL_SIZE := {
 	"furn_bookshelf": Vector3(1.5, 2.0, 0.4),
 	"furn_coat_rack": Vector3(0.83, 1.73, 0.82),
@@ -338,6 +350,217 @@ func _run() -> void:
 		and _size_close(bcol.size, Vector3.ONE, 0.001))
 	bnode.queue_free()
 
+	# ---- F: the house interior shell mounts its authored model ----------
+	for tier in TIERS:
+		var hdata = ds.get_house(tier)
+		var iid: String = tier.replace("house_", "interior_")
+		var imodel = ds.get_model(iid)
+		var iglb: String = "res://data/models/props/%s.glb" % iid
+		_check("%s: HouseData.interior_model_path names %s.glb" % [tier, iid],
+			hdata != null and str(hdata.interior_model_path) == iglb)
+		_check("%s: interior ModelData %s is a PROP on the same GLB, valid" % [tier, iid],
+			imodel != null and imodel.kind == ModelData.Kind.PROP and str(imodel.asset_path) == iglb
+			and ResourceLoader.exists(iglb) and imodel.validate().is_empty())
+		if hdata == null or imodel == null or not ResourceLoader.exists(iglb):
+			continue
+		var isrc: String = str(imodel.source_path)
+		var isrc_full: String = ProjectSettings.globalize_path("res://").path_join("../").path_join(isrc).simplify_path()
+		_check("%s: interior provenance source/generator/license present" % tier,
+			not isrc.is_empty() and not str(imodel.generator).is_empty()
+			and not str(imodel.license).is_empty() and FileAccess.file_exists(isrc_full))
+		var iscene := load(iglb) as PackedScene
+		_check("%s: interior GLB loads as PackedScene" % tier, iscene != null)
+		if iscene == null:
+			continue
+		var iraw := iscene.instantiate() as Node3D
+		root.add_child(iraw)
+		var iraw_meshes: Array = []
+		_collect_meshes(iraw, iraw_meshes)
+		var iraw_mats := _material_count(iraw_meshes)
+		var iraw_parts := iraw_meshes.size()
+		iraw.queue_free()
+
+		var room: Node3D = svc._build_interior_node("probe_%s" % tier, hdata)
+		root.add_child(room)
+		var mroot := room.get_node_or_null("ModelRoot")
+		var smeshes: Array = []
+		if mroot != null:
+			_collect_meshes(mroot, smeshes)
+		_check("%s: interior node mounts ModelRoot folded (%d parts -> %d meshes, %d materials)"
+			% [tier, iraw_parts, smeshes.size(), iraw_mats],
+			mroot != null and smeshes.size() == iraw_mats and smeshes.size() < iraw_parts
+			and _merged_from_total(smeshes) == iraw_parts)
+		# Collision law (HousingService._build_interior_node, unchanged):
+		# w = footprint.x - 0.4, d = footprint.z - 0.4, door_h = min(2, wall_h),
+		# a lintel piece only when wall_h - door_h > 0.05.
+		var hw: float = maxf(2.0, float(hdata.footprint.x) - 0.4) * 0.5
+		var hd: float = maxf(2.0, float(hdata.footprint.z) - 0.4) * 0.5
+		var wall_h: float = maxf(1.6, float(hdata.wall_height))
+		var door_w: float = clampf(float(hdata.door_width), 0.8, hw * 2.0 - 0.4)
+		var door_h: float = minf(2.0, wall_h)
+		var want_pieces: int = 7 + (1 if (wall_h - door_h) > 0.05 else 0)
+		var pieces := 0
+		var collider_meshes := 0
+		var stray_boxes := 0
+		for c in room.get_children():
+			if c is StaticBody3D and str(c.name).begins_with("piece_"):
+				var has_box := false
+				for cc in c.get_children():
+					if cc is CollisionShape3D and (cc as CollisionShape3D).shape is BoxShape3D:
+						has_box = true
+					if cc is MeshInstance3D:
+						collider_meshes += 1
+				if has_box:
+					pieces += 1
+			if c is MeshInstance3D and (c as MeshInstance3D).mesh is BoxMesh:
+				stray_boxes += 1
+		_check("%s: collision stays procedural: %d piece_* bodies, BoxShape3D only, no mesh on them"
+			% [tier, want_pieces], pieces == want_pieces and collider_meshes == 0)
+		_check("%s: no coloured BoxMesh fallback left on the room root" % tier, stray_boxes == 0)
+		var xdoor := room.get_node_or_null("ExitDoor")
+		_check("%s: exit HouseDoor stays at the doorway (0, %.2f, %.2f)" % [tier, door_h * 0.5, hd + 0.1],
+			xdoor != null and xdoor is Node3D
+			and (xdoor as Node3D).position.distance_to(Vector3(0.0, door_h * 0.5, hd + 0.1)) <= 0.001)
+		_check("%s: collision law kept (doorway open, wall/floor/ceiling solid)" % tier,
+			not _point_in_collision(room, Vector3(0.0, 1.0, hd + 0.1))
+			and _point_in_collision(room, Vector3(hw - 0.2, 1.0, hd + 0.1))
+			and _point_in_collision(room, Vector3(0.0, -0.1, 0.0))
+			and _point_in_collision(room, Vector3(hw + 0.1, 1.0, 0.0))
+			and _point_in_collision(room, Vector3(0.0, wall_h + 0.1, 0.0)))
+
+		# Shell geometry, measured on the folded triangles in room-local space.
+		var tris: Array = _triangles_under(room, smeshes)
+		var vs: Array = []
+		for t in tris:
+			for v in t:
+				vs.append(v)
+		# Floor: plank top at y = 0 (board gaps show the subfloor at -0.02), sampled
+		# on a 5x5 grid over the inner footprint; the subfloor slab spans the inner
+		# footprint + 0.2 outward, -0.2 .. -0.02.
+		var floor_top := -99.0
+		var floor_low := 99.0
+		var sub_min := Vector3(99, 99, 99)
+		var sub_max := Vector3(-99, -99, -99)
+		var floor_xs: Array = [0.0, hw * 0.5, -hw * 0.5, hw - 0.30, -(hw - 0.30)]
+		var floor_zs: Array = [0.0, hd * 0.5, -hd * 0.5, hd - 0.30, -(hd - 0.30)]
+		for qx in floor_xs:
+			for qz in floor_zs:
+				var top := -99.0
+				for t in tris:
+					var fa: Vector3 = t[0]
+					var fb: Vector3 = t[1]
+					var fc: Vector3 = t[2]
+					if fa.y <= 0.03 and fb.y <= 0.03 and fc.y <= 0.03 and _tri_contains_xz(t, float(qx), float(qz)):
+						top = maxf(top, maxf(fa.y, maxf(fb.y, fc.y)))
+				floor_top = maxf(floor_top, top)
+				floor_low = minf(floor_low, top)
+		for v in vs:
+			var p := v as Vector3
+			if p.y <= -0.019:
+				sub_min = Vector3(minf(sub_min.x, p.x), minf(sub_min.y, p.y), minf(sub_min.z, p.z))
+				sub_max = Vector3(maxf(sub_max.x, p.x), maxf(sub_max.y, p.y), maxf(sub_max.z, p.z))
+		var floor_ok: bool = floor_top >= -0.001 and floor_top <= 0.002 and floor_low >= -0.021 and floor_low <= 0.002 \
+			and _size_close(sub_min, Vector3(-(hw + 0.2), -0.2, -(hd + 0.2)), 0.002) \
+			and _size_close(sub_max, Vector3(hw + 0.2, -0.02, hd + 0.2), 0.002)
+		_check("%s: floor top on y = 0 (sampled %.3f .. %.3f, gaps show the subfloor), slab spans inner + 0.2 (y %.2f .. %.2f)"
+			% [tier, floor_low, floor_top, sub_min.y, sub_max.y], floor_ok)
+		# Walls: the wainscot inner faces lie flush on x = +/-hw and z = +/-hd from
+		# the floor to the waist (>= 0.60), spanning the full inner wall; the
+		# plaster band reaches half + 0.2 outward on all four walls.
+		var walls_ok := true
+		var walls_desc := ""
+		for wspec in [["x", -hw], ["x", hw], ["z", -hd], ["z", hd]]:
+			var sp: Dictionary = _plane_span(tris, str(wspec[0]), float(wspec[1]), 0.002)
+			var half_u: float = hd if str(wspec[0]) == "x" else hw
+			var wok: bool = bool(sp["found"]) and float(sp["min_y"]) <= 0.002 and float(sp["max_y"]) >= 0.60 \
+				and float(sp["min_u"]) <= -half_u + 0.003 and float(sp["max_u"]) >= half_u - 0.003
+			walls_ok = walls_ok and wok
+			walls_desc += "%s%s[%.2f..%.2f] " % [str(wspec[0]), "+" if float(wspec[1]) > 0.0 else "-", float(sp["min_y"]), float(sp["max_y"])]
+		_check("%s: wainscot faces flush at +/-half, full wall span (y spans %s)" % [tier, walls_desc], walls_ok)
+		var outer_ok := true
+		for wspec in [["x", -(hw + 0.2)], ["x", hw + 0.2], ["z", -(hd + 0.2)], ["z", hd + 0.2]]:
+			var so: Dictionary = _plane_span(tris, str(wspec[0]), float(wspec[1]), 0.002)
+			outer_ok = outer_ok and bool(so["found"]) and float(so["max_y"]) >= wall_h - 0.30
+		_check("%s: plaster band reaches half + 0.2 outward on all four walls (half %.2f/%.2f)" % [tier, hw, hd], outer_ok)
+		# Nothing intrudes into the clear air box of the room (trim <= 0.12 m, beams drop 0.10).
+		var intruders := 0
+		for v in vs:
+			var p := v as Vector3
+			if absf(p.x) <= hw - 0.121 and absf(p.z) <= hd - 0.121 and p.y >= 0.03 and p.y <= wall_h - 0.13:
+				intruders += 1
+		_check("%s: room air box clear of shell geometry (|x| <= %.2f, |z| <= %.2f, y 0.03 .. %.2f; %d intruders)"
+			% [tier, hw - 0.121, hd - 0.121, wall_h - 0.13, intruders], intruders == 0)
+		# Ceiling: slab underside at wall_h (spanning inner + 0.2), top at
+		# wall_h + 0.2, INT_BEAMS cross beams dropping to wall_h - 0.10.
+		var has_beam_bottom := false
+		var has_slab_under := false
+		var has_slab_top := false
+		var beam_mids: Dictionary = {}
+		for hp in _horiz_planes(tris, 0.002):
+			var hy: float = float(hp["y"])
+			var span_x: float = maxf(absf(float(hp["min_x"])), absf(float(hp["max_x"])))
+			if absf(hy - (wall_h - 0.10)) <= 0.002:
+				has_beam_bottom = true
+				if span_x >= hw + 0.05:
+					beam_mids[int(round(((float(hp["min_z"]) + float(hp["max_z"])) * 0.5) * 100.0))] = true
+			if absf(hy - wall_h) <= 0.002 and span_x >= hw + 0.2 - 0.003:
+				has_slab_under = true
+			if absf(hy - (wall_h + 0.20)) <= 0.002 and span_x >= hw + 0.2 - 0.003:
+				has_slab_top = true
+		var want_beams: int = int(INT_BEAMS.get(tier, 0))
+		_check("%s: ceiling underside %.2f, slab top %.2f, %d beams drop to %.2f (found %d beam bottoms)"
+			% [tier, wall_h, wall_h + 0.2, want_beams, wall_h - 0.10, beam_mids.size()],
+			has_slab_under and has_slab_top and has_beam_bottom and beam_mids.size() == want_beams)
+		# Door gap volume clear of triangles; frame posts flank it; lintel band above the door.
+		var gap_hits := 0
+		var front_band := 0
+		for t in tris:
+			var in_band := true
+			for v in t:
+				var p := v as Vector3
+				if p.z < hd - 0.12 or p.y < 0.03:
+					in_band = false
+					break
+			if not in_band:
+				continue
+			front_band += 1
+			for gx in [-(door_w * 0.5 - 0.05), 0.0, door_w * 0.5 - 0.05]:
+				for gy in [0.05, door_h * 0.5, door_h - 0.03]:
+					if _tri_contains_xy(t, float(gx), float(gy)):
+						gap_hits += 1
+		_check("%s: doorway gap volume (|x| < %.2f, y < %.2f) clear of shell triangles (%d front-band tris, %d hits)"
+			% [tier, door_w * 0.5, door_h, front_band, gap_hits], gap_hits == 0 and front_band > 0)
+		var frame_pts := 0
+		var lintel_pts := 0
+		for v in vs:
+			var p := v as Vector3
+			if p.z >= hd - 0.07 and p.z <= hd + 0.08 and absf(p.x) >= door_w * 0.5 - 0.002 \
+				and absf(p.x) <= door_w * 0.5 + 0.092 and p.y >= door_h - 0.01:
+				frame_pts += 1
+			if p.z >= hd - 0.12 and absf(p.x) <= door_w * 0.5 + 0.001 and p.y >= door_h + 0.05:
+				lintel_pts += 1
+		_check("%s: timber door frame flanks the gap to y = %.2f (%d post top verts)" % [tier, door_h, frame_pts], frame_pts > 0)
+		if (wall_h - door_h) > 0.05:
+			_check("%s: wall closes the lintel band above the door (%d verts at y >= %.2f)" % [tier, lintel_pts, door_h + 0.05], lintel_pts > 0)
+		else:
+			_check("%s: full-height doorway reaches the ceiling (no lintel band: %d verts)" % [tier, lintel_pts], lintel_pts == 0)
+		room.queue_free()
+
+		# Fallback: a tier with no interior model keeps the coloured box room.
+		var copy: HouseData = hdata.duplicate() as HouseData
+		copy.interior_model_path = ""
+		var fb_room: Node3D = svc._build_interior_node("probe_fb_%s" % tier, copy)
+		root.add_child(fb_room)
+		var fb_boxes := 0
+		for c in fb_room.get_children():
+			if str(c.name).begins_with("piece_"):
+				for cc in c.get_children():
+					if cc is MeshInstance3D and (cc as MeshInstance3D).mesh is BoxMesh:
+						fb_boxes += 1
+		_check("%s: fallback (interior_model_path empty) keeps %d coloured BoxMesh pieces, no ModelRoot"
+			% [tier, want_pieces], fb_room.get_node_or_null("ModelRoot") == null and fb_boxes == want_pieces)
+		fb_room.queue_free()
+
 	_finish()
 
 
@@ -446,3 +669,100 @@ func _point_in_collision(node: Node3D, pt: Vector3) -> bool:
 				cxf = xf * (c as Node3D).transform
 			stack.append([c, cxf])
 	return false
+
+
+## Every triangle of the given meshes in `host`-local space, as
+## [Vector3 a, Vector3 b, Vector3 c] (section F shell measurements).
+func _triangles_under(host: Node3D, meshes: Array) -> Array:
+	var out: Array = []
+	for mi in meshes:
+		var m := mi as MeshInstance3D
+		if m.mesh == null:
+			continue
+		var rel: Transform3D = _relative_xform(m, host)
+		for s in m.mesh.get_surface_count():
+			var arrays: Array = m.mesh.surface_get_arrays(s)
+			if arrays.is_empty():
+				continue
+			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var idx = arrays[Mesh.ARRAY_INDEX]
+			if idx != null and (idx as PackedInt32Array).size() >= 3:
+				var ia: PackedInt32Array = idx
+				for k in range(0, ia.size() - 2, 3):
+					out.append([rel * verts[ia[k]], rel * verts[ia[k + 1]], rel * verts[ia[k + 2]]])
+			else:
+				for k in range(0, verts.size() - 2, 3):
+					out.append([rel * verts[k], rel * verts[k + 1], rel * verts[k + 2]])
+	return out
+
+
+## True when the 2D point (px, py) lies inside the X/Y projection of a
+## [a, b, c] triangle (edge points count as inside). Section F doorway test.
+func _tri_contains_xy(tri: Array, px: float, py: float) -> bool:
+	return _tri_contains_pair(tri, px, py, 0, 1)
+
+
+## Same test on the X/Z projection (floor sampling: px = world x, py = world z).
+func _tri_contains_xz(tri: Array, px: float, pz: float) -> bool:
+	return _tri_contains_pair(tri, px, pz, 0, 2)
+
+
+func _tri_contains_pair(tri: Array, px: float, py: float, ia: int, ib: int) -> bool:
+	var a: Vector3 = tri[0]
+	var b: Vector3 = tri[1]
+	var c: Vector3 = tri[2]
+	var ax: float = a[ia]
+	var ay: float = a[ib]
+	var bx: float = b[ia]
+	var by: float = b[ib]
+	var cx: float = c[ia]
+	var cy: float = c[ib]
+	var d1: float = (px - bx) * (ay - by) - (ax - bx) * (py - by)
+	var d2: float = (px - cx) * (by - cy) - (bx - cx) * (py - cy)
+	var d3: float = (px - ax) * (cy - ay) - (cx - ax) * (py - ay)
+	var has_neg: bool = d1 < -0.000001 or d2 < -0.000001 or d3 < -0.000001
+	var has_pos: bool = d1 > 0.000001 or d2 > 0.000001 or d3 > 0.000001
+	return not (has_neg and has_pos)
+
+
+## Horizontal triangles (all three vertices at the same y within `tol`):
+## each entry is {y, min_x, max_x, min_z, max_z}. Section F ceiling test.
+func _horiz_planes(tris: Array, tol: float) -> Array:
+	var out: Array = []
+	for t in tris:
+		var a: Vector3 = t[0]
+		var b: Vector3 = t[1]
+		var c: Vector3 = t[2]
+		if absf(a.y - b.y) <= tol and absf(a.y - c.y) <= tol:
+			out.append({
+				"y": a.y,
+				"min_x": minf(a.x, minf(b.x, c.x)), "max_x": maxf(a.x, maxf(b.x, c.x)),
+				"min_z": minf(a.z, minf(b.z, c.z)), "max_z": maxf(a.z, maxf(b.z, c.z)),
+			})
+	return out
+
+
+## Union span of the triangles lying in the vertical plane `axis` = `value`
+## (axis "x" or "z") within `tol`: {found, min_u, max_u, min_y, max_y} where
+## `u` is the other horizontal coordinate (x for a z plane, z for an x plane).
+func _plane_span(tris: Array, axis: String, value: float, tol: float) -> Dictionary:
+	var out := {"found": false, "min_u": 99.0, "max_u": -99.0, "min_y": 99.0, "max_y": -99.0}
+	for t in tris:
+		var ok := true
+		for v in t:
+			var p := v as Vector3
+			var cv: float = p.x if axis == "x" else p.z
+			if absf(cv - value) > tol:
+				ok = false
+				break
+		if not ok:
+			continue
+		out["found"] = true
+		for v in t:
+			var p := v as Vector3
+			var u: float = p.z if axis == "x" else p.x
+			out["min_u"] = minf(float(out["min_u"]), u)
+			out["max_u"] = maxf(float(out["max_u"]), u)
+			out["min_y"] = minf(float(out["min_y"]), p.y)
+			out["max_y"] = maxf(float(out["max_y"]), p.y)
+	return out

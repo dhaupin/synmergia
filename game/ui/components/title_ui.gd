@@ -301,7 +301,16 @@ func _create_titles_list_section() -> VBoxContainer:
 	_titles_rows.name = "TitlesList"
 	_titles_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_titles_rows.add_theme_constant_override("separation", UIStyles.space("xs"))
-	scroll.set_content(_titles_rows)
+	# Reserve the vertical scrollbar's lane (the Market gutter law): the bar is
+	# drawn at the scroll body's right edge, so a row that filled the full width
+	# had the right end of its Equip button clipped under the bar. Measured on
+	# the T106 Titles pane frame: row right edge 884, bar lane 870..884.
+	var gutter := MarginContainer.new()
+	gutter.name = "TitlesListGutter"
+	gutter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gutter.add_theme_constant_override("margin_right", int(UIStyles.SCROLLBAR_WIDTH) + int(UIStyles.space("xs")))
+	gutter.add_child(_titles_rows)
+	scroll.set_content(gutter)
 
 	# An empty roster says so in a centred card instead of leaving a blank dark
 	# list; the hint tells a new hero how titles are earned.
@@ -612,10 +621,56 @@ func _show_equip_dialog(title: TitleData) -> void:
 	InteractionModal.show_content(self, title.display_name, title.description,
 		_build_equip_dialog.bind(title), "", false)
 
-## The equip dialog's rows: one button per form the title can wear (green for
-## the prefix, gold for the suffix -- both in the theme's CTA families and at
-## the tap floor) or a caption saying the title wears no form at all.
+## Put the title's painted icon on an equip-dialog action button, capped at
+## 24 px (the slot icon's rung) by the Button's icon_max_width constant so a
+## painted source never grows the CTA row. No resolvable icon -> no icon; the
+## button text still carries the action.
+func _apply_action_icon(btn: Button, tex: Texture2D) -> void:
+	if btn == null:
+		return
+	btn.icon = tex
+	if tex != null:
+		btn.expand_icon = false
+		btn.add_theme_constant_override("icon_max_width", 24)
+
+## The equip dialog's rows: the title's painted icon and form caption lead,
+## then one button per form the title can wear (green for the prefix, gold for
+## the suffix -- both in the theme's CTA families and at the tap floor, each
+## carrying the title's own icon) or a caption saying the title wears no form.
 func _build_equip_dialog(content: VBoxContainer, modal: Control, title: TitleData) -> void:
+	var icon_path: String = str(title.icon_path) if title != null else ""
+	var icon_tex: Texture2D = IconResolver.try_icon(icon_path) if icon_path != "" else null
+	var forms: Array[String] = []
+	if title.has_prefix():
+		forms.append("prefix")
+	if title.has_suffix():
+		forms.append("suffix")
+	# The dialog's leading row: the same 32 px painted icon the unlocked row
+	# carries (hidden when the record has no icon that resolves), beside the
+	# form caption. The modal already shows the name and description above.
+	var head_row := HBoxContainer.new()
+	head_row.name = "EquipTitleRow"
+	head_row.add_theme_constant_override("separation", UIStyles.space("sm"))
+	content.add_child(head_row)
+	var head_icon := TextureRect.new()
+	head_icon.name = "EquipTitleIcon"
+	head_icon.custom_minimum_size = Vector2(32, 32)
+	head_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	head_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	head_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head_icon.texture = icon_tex
+	head_icon.visible = icon_tex != null
+	head_row.add_child(head_icon)
+	var forms_label := Label.new()
+	forms_label.name = "EquipForms"
+	forms_label.text = _forms_caption(forms)
+	forms_label.theme_type_variation = "CaptionLabel"
+	forms_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	forms_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	forms_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	head_row.add_child(forms_label)
+
 	var equip_hbox := HBoxContainer.new()
 	equip_hbox.name = "EquipActions"
 	equip_hbox.add_theme_constant_override("separation", UIStyles.space("sm"))
@@ -624,9 +679,11 @@ func _build_equip_dialog(content: VBoxContainer, modal: Control, title: TitleDat
 		var prefix_btn := UIStyles.create_accessible_button("Equip as Prefix",
 			"Equip %s as your prefix title" % title.display_name,
 			"Your name shows as [%s] %s." % [title.prefix_form, UIStyles.PREVIEW_BASE_NAME])
+		prefix_btn.name = "EquipPrefixAction"
 		prefix_btn.theme_type_variation = "PrimaryButton"
 		prefix_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		prefix_btn.custom_minimum_size.y = UIStyles.tap_floor()
+		_apply_action_icon(prefix_btn, icon_tex)
 		prefix_btn.pressed.connect(func() -> void:
 			modal.close_modal()
 			_equip_title(title.id, "prefix")
@@ -636,9 +693,11 @@ func _build_equip_dialog(content: VBoxContainer, modal: Control, title: TitleDat
 		var suffix_btn := UIStyles.create_accessible_button("Equip as Suffix",
 			"Equip %s as your suffix title" % title.display_name,
 			"Your name shows as %s, %s." % [UIStyles.PREVIEW_BASE_NAME, title.suffix_form])
+		suffix_btn.name = "EquipSuffixAction"
 		suffix_btn.theme_type_variation = "GoldButton"
 		suffix_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		suffix_btn.custom_minimum_size.y = UIStyles.tap_floor()
+		_apply_action_icon(suffix_btn, icon_tex)
 		suffix_btn.pressed.connect(func() -> void:
 			modal.close_modal()
 			_equip_title(title.id, "suffix")

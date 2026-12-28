@@ -5,6 +5,7 @@ extends "res://ui/components/ui_panel.gd"
 class_name DialogUI
 
 const DragScroll = preload("res://ui/components/drag_scroll.gd")
+const IconResolver = preload("res://core/utils/icon_resolver.gd")
 
 # NOTE: DialogService is an autoload; reference it directly.
 
@@ -28,6 +29,11 @@ var _choice_buttons: VBoxContainer
 var _continue_btn: Button
 var _body_scroll: ScrollContainer
 var _portrait_initial: Label
+## The speaker's painted NPC icon (icons/npcs/<name>.png, through
+## IconResolver.get_npc_icon), beside the speaker name. Hidden while there is
+## no NPC record or no id; the monogram badge stands in for it.
+var _speaker_icon: TextureRect
+var _portrait_badge: PanelContainer
 
 ## A HUD holds TWO DialogUI nodes: the one `hud_layer.tscn` places and the one
 ## `MenuManager` builds in its own `_ready`. Both bound the same service
@@ -253,6 +259,20 @@ func _setup_panel() -> void:
 	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	speaker_row.add_child(badge)
+	_portrait_badge = badge
+
+	# The speaker's painted NPC icon, leading the speaker row beside the name.
+	# 32 px, the row-icon rung; the monogram badge yields to it when it shows.
+	_speaker_icon = TextureRect.new()
+	_speaker_icon.name = "SpeakerIcon"
+	_speaker_icon.custom_minimum_size = Vector2(32, 32)
+	_speaker_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_speaker_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_speaker_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_speaker_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_speaker_icon.visible = false
+	speaker_row.add_child(_speaker_icon)
+	speaker_row.move_child(_speaker_icon, 0)
 
 	_portrait_initial = Label.new()
 	_portrait_initial.name = "PortraitInitial"
@@ -361,6 +381,7 @@ func _show_unavailable(why: String) -> void:
 	_current_node = 0
 	_speaker_label.text = "Dialogue"
 	_set_badge("Dialogue")
+	_set_speaker_icon("")
 	_text_rich_label.clear()
 	_text_rich_label.append_text(why)
 	_clear_choices()
@@ -375,6 +396,25 @@ func _clear_choices() -> void:
 	for child in _choice_buttons.get_children():
 		_choice_buttons.remove_child(child)
 		child.queue_free()
+
+## The speaker's painted icon for an NPC record, through IconResolver. An
+## unknown id or a missing record hides the icon and shows the monogram badge
+## instead (the default placeholder tile is never painted for an unknown NPC).
+func _set_speaker_icon(npc_id: String) -> void:
+	if _speaker_icon == null:
+		return
+	var tex: Texture2D = null
+	if npc_id != "":
+		var tree := Engine.get_main_loop() as SceneTree
+		var ds = tree.root.get_node_or_null(NodePath("DataService")) if tree and tree.root else null
+		if ds != null and ds.has_method("get_npc"):
+			var npc = ds.get_npc(npc_id)
+			if npc != null:
+				tex = IconResolver.get_npc_icon(npc)
+	_speaker_icon.texture = tex
+	_speaker_icon.visible = tex != null
+	if _portrait_badge != null and is_instance_valid(_portrait_badge):
+		_portrait_badge.visible = tex == null
 
 ## The badge shows the speaker's first letter. An empty name is still a name
 ## slot: it shows ? rather than nothing.
@@ -410,6 +450,7 @@ func _show_node_data(node: Dictionary) -> void:
 		speaker = _npc_display_name(_current_npc_id if _current_npc_id != "" else _current_npc)
 	_speaker_label.text = speaker
 	_set_badge(speaker)
+	_set_speaker_icon(_current_npc_id if _current_npc_id != "" else _current_npc)
 	_text_rich_label.clear()
 	var text: String = node.get("text", "")
 	_text_rich_label.append_text("[color=%s]%s[/color]" % [UIStyles.COLORS.text_primary.to_html(), _esc(text)])

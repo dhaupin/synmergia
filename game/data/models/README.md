@@ -54,6 +54,9 @@ The `.tres` record is the only place a GLB path is named. Actors use
 | props | `house_claim` | `props/house_claim.glb` |
 | props | `house_cottage` | `props/house_cottage.glb` |
 | props | `house_hall` | `props/house_hall.glb` |
+| props | `interior_claim` | `props/interior_claim.glb` |
+| props | `interior_cottage` | `props/interior_cottage.glb` |
+| props | `interior_hall` | `props/interior_hall.glb` |
 
 `ModelData` owns `asset_path`, `scale`, `animation_clips`, provenance, and
 attachment points. `EnemyData`, `NPCData` and `GuardData` keep gameplay fields
@@ -110,6 +113,22 @@ centre, front on Godot +Z). The three `data/houses/house_<tier>.tres` records
 name their GLB in `model_path`; `HousingService._build_house_node` mounts it
 folded per material with collision-only wall/roof boxes.
 `game/tests/probe_housing_models.gd` holds those laws.
+
+The room inside each house tier is its own sculta shell (T106-SYN-M9F66):
+`interior_claim` (43 parts, 516 triangles, 94 KB), `interior_cottage` (51
+parts, 612 triangles, 111 KB) and `interior_hall` (56 parts, 672 triangles,
+121 KB), sources under `game/data/art/src/interior_<tier>/`, records
+`props/interior_<tier>.tres` (`kind = PROP`, 9 PBR materials, pivot at the
+room centre floor level, front door gap on Godot +Z). Each shell is an
+inside-out room: plank floor boards over a subfloor (floor top at y = 0),
+two-tone timber wainscot flush on the inner wall faces under cream plaster,
+baseboard and chair rail, corner posts, a framed doorway and a beamed ceiling
+at `wall_h`. `HouseData.interior_model_path` names the GLB in the three
+`data/houses/house_<tier>.tres`; `HousingService._build_interior_node` mounts
+it folded per material as `ModelRoot` and keeps the `piece_0..n`
+`StaticBody3D` boxes as `BoxShape3D` collision only; an empty or missing path
+rebuilds the old coloured boxes. `probe_housing_models` section F pins the
+floor, wall, ceiling, doorway-gap and fallback numbers.
 
 ## Gear built with sculta (T102-SYN-PG07M)
 

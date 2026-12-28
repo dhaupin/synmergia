@@ -12,6 +12,7 @@ extends "res://ui/components/ui_panel.gd"
 class_name SkyAlmanacUI
 
 const NotifKind = preload("res://core/notifications/notification_kind.gd").NotifKind
+const IconResolver = preload("res://core/utils/icon_resolver.gd")
 const WorldRegistry = preload("res://core/frame/srv/world_registry.gd")
 ## The schedule primitive the DOCK reads (FerryService): the page
 ## calls the same math so chart and dock cannot disagree -- one
@@ -29,6 +30,11 @@ const DragScroll = preload("res://ui/components/drag_scroll.gd")
 var _day_label: Label
 var _rows: VBoxContainer
 var _lore_label: Label
+## The current window's Sign icon and name (icons/signs/<name>.png through
+## SignProfile.icon_path), leading the lore block. The icon hides when the Sign
+## has no resolvable icon.
+var _sign_icon: TextureRect
+var _sign_name: Label
 var _door_label: Label
 var _blessed_label: Label
 var _acts_rows: VBoxContainer
@@ -101,10 +107,39 @@ func _setup_content() -> void:
 	body.add_child(HSeparator.new())
 
 	# The lore wraps and takes only the height it needs: the old 84 px floor
-	# left a blank block under a one-line "The sky is quiet.".
+	# left a blank block under a one-line "The sky is quiet.". The current
+	# Sign's painted icon and name lead the block (SignProfile.icon_path); the
+	# icon hides when the Sign has no icon that resolves.
+	var lore_row := HBoxContainer.new()
+	lore_row.name = "LoreRow"
+	lore_row.add_theme_constant_override("separation", UIStyles.space("sm"))
+	body.add_child(lore_row)
+	_sign_icon = TextureRect.new()
+	_sign_icon.name = "SignIcon"
+	_sign_icon.custom_minimum_size = Vector2(48, 48)
+	_sign_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_sign_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_sign_icon.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_sign_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sign_icon.visible = false
+	lore_row.add_child(_sign_icon)
+	var lore_text := VBoxContainer.new()
+	lore_text.name = "LoreText"
+	lore_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lore_text.add_theme_constant_override("separation", UIStyles.space("xs"))
+	lore_row.add_child(lore_text)
+	_sign_name = Label.new()
+	_sign_name.name = "SignName"
+	_sign_name.text = ""
+	_sign_name.theme_type_variation = "CaptionLabel"
+	_sign_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_sign_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_sign_name.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+	_sign_name.visible = false
+	lore_text.add_child(_sign_name)
 	_lore_label = _line("", UIStyles.COLORS.text_secondary)
 	_lore_label.name = "LoreLabel"
-	body.add_child(_lore_label)
+	lore_text.add_child(_lore_label)
 
 	body.add_child(HSeparator.new())
 
@@ -350,6 +385,14 @@ func refresh() -> void:
 		_lore_label.text = lore
 	else:
 		_lore_label.text = "The sky is quiet."
+	var sign_path: String = str(sign.icon_path) if sign != null else ""
+	var sign_tex: Texture2D = IconResolver.try_icon(sign_path) if sign_path != "" else null
+	if _sign_icon != null and is_instance_valid(_sign_icon):
+		_sign_icon.texture = sign_tex
+		_sign_icon.visible = sign_tex != null
+	if _sign_name != null and is_instance_valid(_sign_name):
+		_sign_name.text = str(sign.display_name) if sign != null else ""
+		_sign_name.visible = sign != null and _sign_name.text != ""
 
 	# Door state for TODAY + tomorrow (the payoff the tribe works toward).
 	var tomorrow := day + 1

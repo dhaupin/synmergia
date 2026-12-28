@@ -3,7 +3,9 @@
 ##
 ## T100 left the house interior, the plot door and the placed furnishing boxes
 ## unviewed; T105 mounts the seven decorative furnishing GLBs folded inside
-## the room. This probe builds the REAL nodes through HousingService
+## the room and T106 replaces the flat-coloured room boxes with the authored
+## sculta interior shells (interior_claim / interior_cottage / interior_hall).
+## This probe builds the REAL nodes through HousingService
 ## (`_build_interior_node`, `_build_furnishing_node`, `_build_house_node`) on a
 ## daylight stage and saves three frames at 1280 x 720:
 ##   interior_front  the hall room seen from the back-left corner toward the
