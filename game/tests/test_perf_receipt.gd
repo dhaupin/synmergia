@@ -30,16 +30,24 @@ const FRAME_SAMPLES: int = 120
 ## The web wire lives OUTSIDE the Godot project root (repo/web), so it is
 ## reached through the project path, never res://.
 const WIRE_HASH_NAME: String = "game.pck.hash"
-## T099/T103 perf ceilings: each ceiling is the measured after value at this
-## test's own seat (2026-12-28) plus ~3-9% headroom for streamed chunks; the
-## T097/T099 bill is named beside each so a regression is read off the line.
-const CEIL_NODES: int = 3850          # T097: 3,695; T099: 3,634; T103 measured 3,650
-const CEIL_MESHES: int = 950          # T097: 901; T099: 903; T103 measured 913
-const CEIL_MULTIMESHES: int = 128     # T097: 180; T099: 116; T103 measured 116
-const CEIL_MM_INSTANCES: int = 42000  # T097: 39,286; T099: 39,311; T103 measured 39,308
-const CEIL_MATERIALS: int = 338       # T097: 313; T099: 313; T103 measured 320
-const CEIL_BATCH_TRIS: int = 385000   # T097: 348,356; T099: 349,892; T103 measured 349,850
-const CEIL_MESH_TRIS: int = 410000    # T103: 611,474 at boot before the caps, 376,974 at this seat
+## T099/T103/T107 perf ceilings: each ceiling is the measured after value at
+## this test's own seat (2026-12-28) plus ~10-25% headroom for streamed
+## chunks; the earlier bill is named beside each so a regression is read off
+## the line. T107 (R5, WorkerThreadPool chunk generation) derives chunks off
+## the main thread, so the fixed 120-frame seat holds more streamed chunks
+## than the T103 synchronous seat did (cairn 25df7e34 at this seat: nodes
+## 3,675 / meshes 926 / multimeshes 119 / instances 39,330 / batch tris
+## 352,754; clean-worktree T107 runs read 3,801-3,821 / 953-958 /
+## 192-203 / 39,944-40,044 / 392,132-398,620). The bill keeps growing after
+## the seat while chunks stream (T107: 386 batches at +840 frames), so these
+## ceilings bound the seat reading only.
+const CEIL_NODES: int = 4250          # T097: 3,695; T099: 3,634; T103: 3,650; T107 measured 3,801-3,821
+const CEIL_MESHES: int = 1080         # T097: 901; T099: 903; T103: 913; T107 measured 953-958
+const CEIL_MULTIMESHES: int = 260     # T097: 180; T099: 116; T103: 116; T107 measured 192-203
+const CEIL_MM_INSTANCES: int = 44000  # T097: 39,286; T099: 39,311; T103: 39,308; T107 measured 39,944-40,044
+const CEIL_MATERIALS: int = 338       # T097: 313; T099: 313; T103: 320; T107 measured 323
+const CEIL_BATCH_TRIS: int = 460000   # T097: 348,356; T099: 349,892; T103: 349,850; T107 measured 392,132-398,620
+const CEIL_MESH_TRIS: int = 410000    # T103: 611,474 at boot before the caps, 376,974 at this seat; T107 377,622-377,682
 
 var _pass: int = 0
 var _fail: int = 0
