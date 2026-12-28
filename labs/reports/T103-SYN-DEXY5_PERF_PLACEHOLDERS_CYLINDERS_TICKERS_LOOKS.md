@@ -398,6 +398,8 @@ runner batch of 26 tests: 26 passed, 0 failed. Gates after the merge:
 `task_ids check` ok (87 rows, max T103), `check_docs_links` ok (317 files),
 `--lint-sets` ok (845 runnable tests, 41 pinned).
 
-CI on the pushed commit: pending when the batch was committed; the green
-rollup (or the re-run that made it green) is recorded in the follow-up docs
-commit in `labs/TASKS.md`.
+CI on `7bfaff9c` (run 52246906195): all green on the first attempt -- Godot
+Tests plan + g1, g2, g3, g4 success, Docs Link Gate (links) success, Task
+Keys (check) success, Web PCK & Validation CI (Validate & Export Web PCK)
+success, Cloudflare Pages success. 10 check runs, 0 failures, no re-run
+needed.
