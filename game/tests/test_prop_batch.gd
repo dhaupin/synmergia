@@ -328,6 +328,15 @@ func _run() -> void:
 	_check("B9 the globe dresses biome landmarks through PropLayer.place_detail",
 		world_src.contains("_dress_biome_landmarks()") and landmark_src.contains("place_detail(")
 		and landmark_src.contains("detail_record("))
+	# B9b: T099 -- the static dress MultiMesh parts that share a mesh + material
+	# merge into one batch per part after the leaf fold, in both dress callers
+	# (globe_world._dress_biome_landmarks and detail_garnish.dress).
+	var garnish_src: String = FileAccess.get_file_as_string("res://entities/detail_garnish.gd")
+	_check("B9b the dress owners batch static MultiMesh parts after fold_leaves",
+		landmark_src.contains("DressMerge.fold_leaves(dress_root)")
+		and landmark_src.contains("DressMerge.batch_multimeshes(dress_root)")
+		and garnish_src.contains("DressMerge.batch_multimeshes(hub_root)")
+		and garnish_src.contains("DressMerge.batch_multimeshes(shore_root)"))
 
 	# B10: TELEPORT REQUEUE: a recentre rebuilds the build queue around the new
 	# viewer instead of grinding through cells around the old centre first (a

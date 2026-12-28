@@ -207,6 +207,175 @@ static func fold_leaves(root: Node, min_group: int = MIN_GROUP) -> Dictionary:
 	return report
 
 
+## Merge static MultiMeshInstance3D leaves that draw the SAME mesh with the
+## SAME material into ONE batch per (mesh, material, state).
+##
+## The placed-detail dress trees (`PlazaSkirt`, `BiomeLandmarkDress`,
+## `ShoreTideline`) hold one named wrapper per placed kind and each wrapper
+## holds one or two MultiMeshInstance3D parts of its own mesh (a `Log` cylinder
+## and a `LogMoss` sphere, a `DryGrass` blade and a `DryGrassPlume`), one
+## instance each: so a 30-wrapper skirt is 30-48 tiny batches that all share
+## two or three meshes. This pass groups every mergeable MultiMeshInstance3D
+## under `root` by (mesh instance id, material ids, visual state), builds ONE
+## `DressBatch<n>` MultiMeshInstance3D under `root` per group of at least
+## `min_group` members, re-expresses every instance transform in the new
+## node's space through the common `root` (so instances land where they were),
+## copies instance colours and the host's visual state, and frees the source
+## MMI nodes. Wrapper nodes STAY with their name and `dress_kind` /
+## `dress_source` metas -- only their MultiMeshInstance3D children move.
+##
+## The key is conservative: hidden nodes, non-3D transform formats,
+## custom-data instances, nodes with different meshes / materials / layers /
+## shadow flag / visibility range / cull flags never share a batch, and
+## coloured vs uncoloured batches stay apart. A node already carrying the
+## `dress_batched` meta is left alone, so a second call merges nothing.
+## Returns {"before", "after", "draws_saved", "merged_groups", "batched",
+## "skipped"} where `before` counts the eligible source batches and `after`
+## the batches left (singletons + merged ones).
+static func batch_multimeshes(root: Node, min_group: int = MIN_GROUP) -> Dictionary:
+	var report: Dictionary = {"before": 0, "after": 0, "draws_saved": 0, "merged_groups": 0, "batched": 0, "skipped": 0}
+	if root == null:
+		return report
+	var groups: Dictionary = {}
+	var stack: Array = [root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		for c in n.get_children():
+			stack.append(c)
+		if n == root or not (n is MultiMeshInstance3D):
+			continue
+		var mmi := n as MultiMeshInstance3D
+		if mmi.has_meta("dress_batched"):
+			continue
+		var key: String = _batch_key(mmi)
+		if key.is_empty():
+			report["skipped"] = int(report["skipped"]) + 1
+			continue
+		report["before"] = int(report["before"]) + 1
+		if not groups.has(key):
+			groups[key] = {"members": [], "host": mmi}
+		(groups[key]["members"] as Array).append(mmi)
+	for key in groups.keys():
+		var members: Array = groups[key]["members"]
+		if members.size() < min_group:
+			continue
+		var host: MultiMeshInstance3D = groups[key]["host"]
+		var host_mm: MultiMesh = host.multimesh
+		var mesh: Mesh = host_mm.mesh
+		var total: int = 0
+		for m in members:
+			total += _batch_count((m as MultiMeshInstance3D).multimesh)
+		if total <= 0:
+			report["skipped"] = int(report["skipped"]) + members.size()
+			continue
+		var out := MultiMeshInstance3D.new()
+		out.name = "DressBatch%d" % int(report["merged_groups"])
+		root.add_child(out)
+		var inv: Transform3D = _rel_to(out, root).affine_inverse()
+		var merged_mm := MultiMesh.new()
+		merged_mm.transform_format = MultiMesh.TRANSFORM_3D
+		merged_mm.use_colors = host_mm.use_colors
+		merged_mm.mesh = mesh
+		merged_mm.instance_count = total
+		var write: int = 0
+		var union_aabb := AABB()
+		var has_aabb: bool = false
+		for m in members:
+			var src := m as MultiMeshInstance3D
+			var smm: MultiMesh = src.multimesh
+			var src_rel: Transform3D = inv * _rel_to(src, root)
+			var count: int = _batch_count(smm)
+			for i in range(count):
+				var xf: Transform3D = src_rel * smm.get_instance_transform(i)
+				merged_mm.set_instance_transform(write, xf)
+				if merged_mm.use_colors:
+					merged_mm.set_instance_color(write, smm.get_instance_color(i))
+				var box: AABB = xf * mesh.get_aabb()
+				if not has_aabb:
+					union_aabb = box
+					has_aabb = true
+				else:
+					union_aabb = union_aabb.merge(box)
+				write += 1
+		merged_mm.visible_instance_count = total
+		out.multimesh = merged_mm
+		_copy_batch_state(host, out)
+		if has_aabb:
+			out.custom_aabb = union_aabb.grow(0.05)
+		out.set_meta("dress_batched", total)
+		out.set_meta("batched_from", members.size())
+		for m in members:
+			if is_instance_valid(m):
+				m.free()
+		report["merged_groups"] = int(report["merged_groups"]) + 1
+		report["batched"] = int(report["batched"]) + members.size()
+	report["after"] = int(report["before"]) - int(report["batched"]) + int(report["merged_groups"])
+	report["draws_saved"] = int(report["before"]) - int(report["after"])
+	return report
+
+
+## The strict batch key of one static MultiMeshInstance3D: empty string when
+## the node is not a merge candidate (hidden, no mesh, not 3D transforms,
+## custom-data instances). Everything the merged node must reproduce
+## (mesh, material ids, colour use, visual state) is part of the key.
+static func _batch_key(mmi: MultiMeshInstance3D) -> String:
+	var mm: MultiMesh = mmi.multimesh
+	if mm == null or mm.mesh == null:
+		return ""
+	if not mmi.visible:
+		return ""
+	if mm.transform_format != MultiMesh.TRANSFORM_3D or mm.use_custom_data:
+		return ""
+	if _batch_count(mm) <= 0:
+		return ""
+	var mesh: Mesh = mm.mesh
+	var mat_key: String = "-"
+	if mmi.material_override != null:
+		mat_key = "o%d" % mmi.material_override.get_instance_id()
+	else:
+		var parts: Array = []
+		for i in mesh.get_surface_count():
+			var m: Material = mesh.surface_get_material(i)
+			parts.append(str(m.get_instance_id()) if m != null else "-")
+		mat_key = "s" + ",".join(parts)
+	return "%d|%s|%d|%d|%d|%d|%d|%.4f|%.4f|%.4f|%.4f|%.4f|%d|%d" % [
+		mesh.get_instance_id(), mat_key, int(mm.use_colors),
+		mmi.cast_shadow, mmi.layers, mmi.gi_mode,
+		int(mmi.ignore_occlusion_culling), mmi.extra_cull_margin,
+		mmi.visibility_range_begin, mmi.visibility_range_begin_margin,
+		mmi.visibility_range_end, mmi.visibility_range_end_margin,
+		mmi.visibility_range_fade_mode, int(mmi.visible)]
+
+
+## How many instances of one source batch are visible (a negative
+## `visible_instance_count` means all of them).
+static func _batch_count(mm: MultiMesh) -> int:
+	if mm == null:
+		return 0
+	var all_n: int = mm.instance_count
+	var vis: int = mm.visible_instance_count
+	if vis < 0 or vis > all_n:
+		return all_n
+	return vis
+
+
+## Copy the host batch's draw state onto the merged node (the same fields the
+## key compared).
+static func _copy_batch_state(host: MultiMeshInstance3D, out: MultiMeshInstance3D) -> void:
+	out.visible = host.visible
+	out.material_override = host.material_override
+	out.cast_shadow = host.cast_shadow
+	out.layers = host.layers
+	out.gi_mode = host.gi_mode
+	out.ignore_occlusion_culling = host.ignore_occlusion_culling
+	out.extra_cull_margin = host.extra_cull_margin
+	out.visibility_range_begin = host.visibility_range_begin
+	out.visibility_range_begin_margin = host.visibility_range_begin_margin
+	out.visibility_range_end = host.visibility_range_end
+	out.visibility_range_end_margin = host.visibility_range_end_margin
+	out.visibility_range_fade_mode = host.visibility_range_fade_mode
+
+
 ## A static single-surface mesh with a material. Cull range and child count are
 ## NOT judged here: the cull lives in `_state_key`, and the child count is
 ## judged by `_is_visual_group` (a collider host is not dress).
