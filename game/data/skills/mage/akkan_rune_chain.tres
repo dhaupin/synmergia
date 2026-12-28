@@ -8,6 +8,7 @@ damage_type = "magical"
 id = "akkan_rune_chain"
 display_name = "Rune Chain"
 description = "Chains arcane runes between up to 3 enemies, dealing damage to each and slowing them."
+icon_path = "res://icons/skills/akkan_rune_chain.png"
 skill_type = 0
 target_type = 1
 mana_cost = 25

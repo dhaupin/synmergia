@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "synthetic_seer_sig"
 display_name = "Sensor Array"
 description = "SIGNATURE Akkan Seer technique running on synthetic sensors. A perfect scan that debuffs all detected enemies."
+icon_path = "res://icons/skills/synthetic_seer_sig.png"
 skill_type = 5
 target_type = 2
 mana_cost = 80

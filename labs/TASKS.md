@@ -18,6 +18,46 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-24b -- Art lane: 374 record icons in 4x4 sheets, 11 furnishing props, 18 NPC bodies (T083-SYN-VT5E9)
+
+Task key: `T083-SYN-VT5E9`
+
+1. **RECORD ICONS (374 new, `SPECS` 88 -> 463).** 31 enemies (all 32 enemy
+   records now carry `icon_path`); 85 status-effect records (48 buff icons:
+   45 `buff_*` + 3 `stealth_*`; 37 status icons: 36 new + `status/stun` on
+   the already-painted `stun.png`); 259 skills (161 records had no field, 98
+   an empty one; all 259 now point at `res://icons/skills/<id>.png`). Every
+   icon came from one image call per white-ground sheet: 23 sheets of 16 +
+   sheet 24 of 6 = 374 icons in 24 renders. `scripts/icon_art.py` gained
+   `--import-sheet SHEET --ids ID... [--cols 4]` (row-major cells, manifest
+   keeps `sheet`/`sheet_cell`/`sheet_grid`, tallest band splits at its
+   quietest row) and `--review-only ID...`. Every kept sheet was viewed on a
+   labelled contact sheet before wiring; one frost sheet rendered from a
+   recalled prompt was discarded un-cut and rendered again from the plan
+   text. Manifest 88 -> 462 entries.
+2. **11 FURNISHING PROPS + DATA FIELDS.** `furn_anvil_iron`,
+   `furn_plank_bed`, `furn_bookshelf`, `furn_cauldron_brew`,
+   `furn_wooden_chair`, `furn_coat_rack`, `furn_fireplace_stone`,
+   `furn_forge_coal`, `furn_lantern_post`, `furn_potted_megaseed`,
+   `furn_workbench_oak`: sculta source at `game/data/art/src/<id>/`, GLB +
+   `kind = PROP` record in `game/data/models/props/` (model pin 73 -> 84 in
+   `test_model_lod`), and the 11 furnishing records now set `model_path` +
+   `thumbnail_path` (`Item` gained `thumbnail_path`).
+3. **"10 NPCs BORROW A PLAYER BODY" WAS STALE.** All 20 NPC records already
+   wear a generated NPC body over 18 GLBs (five capital bodies in
+   `gen_capital_npc_models.py`, four trade bodies in
+   `gen_trade_npc_models.py`); only smithy, herbalist and skill academy
+   (village + capital each) share. `game/data/models/README.md` and
+   `labs/mvp-status.md` now say so; no data change.
+4. **GATES.** `icon_art.py --check` -> `463 listed, 0 still flat, 0 bad`;
+   `gen_icons.py --check` -> `584 referenced, 0 mints, 584 kept, residue 0`;
+   `godot --headless --path game --import` rc=0; tests `test_icon_paths`,
+   `test_data_naming_lint`, `test_model_lod`, `test_house_catalog`,
+   `test_item_catalog`, `probe_placeable_stations`, `test_npc_anim_roots`,
+   `test_status_effect_tres`, `test_data_family_parity`, `probe_data_boot`
+   pass; `sync_godot_data.ts` rc=0. Report:
+   `labs/reports/T083-SYN-VT5E9_ART_LANE_RECORD_ICONS_PROPS_NPC.md`.
+
 ## 2026-12-24a -- Perf R0: the receipt (T082-SYN-HMRTD)
 
 Task key: `T082-SYN-HMRTD`
@@ -14027,6 +14067,302 @@ line; those looks rest on their source and the tests above. No live browser
 walk of the errand doors (the E path is gated through `try_interact` on the
 live nodes and `globe_player` helpers, not through a running client).
 
+## 2026-12-28c -- T100-SYN-T2B8J -- gameplay content lane: housing plot door + interior, decorative furnishings, owner/visitor lock; market bidding
+
+Task key: T100-SYN-T2B8J
+
+**1. A real plot door.** `game/entities/house_door.gd` (new `HouseDoor`, group
+`house_doors`) rides each built house's front wall (`_build_house_node`);
+`inside = true` is the exit door in the interior. `HousingService.enter_house`
+moves the body into the interior's own planar room (`_build_interior_node`,
+group `house_interiors`, lifted `INTERIOR_LIFT_M` = 400 m along the plot's
+radial; floor, four walls with a doorway gap, ceiling, exit door); the body
+carries `planar_seat = true` and stands on world +Y. `leave_house` returns the
+body to the recorded outside spot and drops the room seat. `globe_player`
+adds the `house_doors` prompt and E leg (`_activate_nearby_house_door`), and
+toasts the service's message (refusal reasons included).
+
+**2. Decorative furnishing placement.** `place_furnishing(player, plot_id,
+furnishing_id, spot)`, `move_furnishing(player, plot_id, index, spot)` and
+`take_furnishing(player, plot_id, index)` accept placeable Hearth Kit items
+whose `provides_function` is not a craft/repair station
+(`is_decorative_furnishing`). Spots are `(x, z)` metres from the room centre,
+checked against the clear floor (`_spot_fits`, `out_of_bounds`). Placement
+consumes one bag item; take refunds it (`bag_full` / `no_inventory` refusals).
+Furniture nodes are a box of the item's `furnishing_size` and `color` under
+the interior root in group `placed_furnishings`. The layout
+(`[{uid, furnishing_id, x, z}]`) and `house_tier` are written onto the deed in
+`_persist_layout` (`housing:owned`); `_restore_built_plots` (called deferred
+from `_ready`) rebuilds the house, its front door, the interior and every
+furnishing node from a restarted service. Chat verbs:
+`/placefurnishing <id> [x z]`, `/movefurnishing <n> <x z>`,
+`/takefurnishing <n>`. `/plotinfo` reports house tier and furnishing count and
+works from inside the room.
+
+**3. The lock.** `can_enter_house(player, plot_id)` is the one gate:
+`invalid_player`, `unknown_plot`, `unowned`, `no_house`; the owner passes
+(`role = owner`), a non-owner passes only when noted on the plot's visitor
+list (`role = visitor`), everyone else is refused `not_on_list` with a
+sentence naming the locked door and how a visit is noted. `enter_house`
+refuses `already_inside`; `leave_house` refuses `not_inside`. The visitor
+list persists (`housing:visitors`), so the lock survives a reload.
+
+**4. Market bidding (taken because time allowed).** `MarketService` owns
+`place_offer(bidder, post, amount, name)` (strictly above listing price:
+`below_listing`; one offer per bidder, a higher offer replaces it, lower or
+equal refused `bid_too_low`; `own_post`; `no_gold`), `offers_for(post)`
+(highest first), `withdraw_offer(bidder, post)` (`no_offer`), and
+`accept_offer(seller, post, bidder)` (seller only `not_yours`; `no_offer`;
+bidder purse check `no_gold` leaves the listing up; bag check `bag_full`;
+debits the bidder, adds the item, credits seller `_proceeds`, erases the post
+and its offers, emits `offer_accepted`; a second accept is `gone`). Offers
+persist with `market:board` under `offers`; they drop on `buy`, `cancel` and
+expiry. Listing rows carry `offer_count` and `top_offer`. Chat verbs
+(`ChatService`): `/marketoffer`, `/marketoffers`, `/marketwithdraw`,
+`/marketaccept`. Also wired `/placestation`, `/removestation` and
+`/payupkeep` into the `ChatService` match (they were answered by
+`handle_housing_command` but not routed).
+
+**5. Verification.** `--import` exit 0. New receipts:
+`game/tests/test_housing_door_furnishings.gd` 41/0 (front/exit doors,
+interior space, owner/visitor lock + refusals, place/move/take, chat verbs,
+deed layout, restart rebuild) and `game/tests/test_market_bidding.gd` 24/0
+(offers above listing, replace/withdraw, accept single offer, drop on
+buy/cancel/expiry, restart persistence, chat verbs). Both registered in
+`scripts/testsets.conf`. Regression runs, all exit 0: `test_housing_gaps`
+30/0, `test_housing_plot` 50/50, `test_house_catalog` 48/0,
+`test_placement_system` 65/0, `test_globe_gates_guards`, `test_parse_check`
+(1413 compiled, 0 broken), `test_data_naming_lint` 79/0, `test_market_gaps`
+26/0, `test_market_ui` 37/37, `test_market_panel` 31/31.
+
+**6. Still open.** Market: mail, COD, a bid control in the market panel (bids
+are chat + service doors today), bid escrow (gold is checked at accept, not
+held at offer). Housing: guards/ankhs/stations still do not persist across a
+restart; no storage chest, teleport-home, guild house, relocation, sale or
+demolition. No perf-lane or art/model-lane files were touched.
+
+**7. Not verified.** No rendered frame was viewed for the house door, the
+interior room, the furnishing boxes or any chat line; the claims rest on the
+tests above. No live browser walk through a door (the E path is gated through
+`HouseDoor.try_interact` and the service doors).
+
+## 2026-12-27b -- T101-SYN-MMETX -- authored house tiers (Claim Tent / Timber Cottage / Machine-Hull Hall) + folded station props: sculta sources, ModelData + HouseData.model_path records, DressMerge.merge_imported, HousingService mount, render-probe frames, web preview boot
+
+Task key: T101-SYN-MMETX
+
+**1. Gap.** Placed stations (`HousingService._build_station_node`) still
+built a 1 x 1 x 1 `BoxMesh` + 1 m box although eleven sculta furnishing GLBs
+and their `ModelData` records existed. `HouseData.model_path` was the
+declared seam for an authored house body, but no tier named one, so Claim /
+Cottage / Hall drew the procedural box house. Draw law: the eleven
+furnishing GLBs are 148 mesh parts, and `DressMerge.merge_under` only folds
+auto-named leaves (`@MeshInstance3D@N`), so named imported parts would have
+added 148 draws.
+
+**2. Models.** Three sculta sources `game/data/art/src/house_<tier>/house_<tier>.sculta`
+-> `game/data/models/props/house_<tier>.{glb,tres}` (`kind = 1` PROP, scale
+1.0, source/generator `sculta 0.4.7`/license MIT) and `model_path` set in
+`game/data/houses/house_{claim,cottage,hall}.tres`. Claim Tent 24 parts / 4
+materials / 328 tris / 57,228 B, bounds 4.14 x 0..2.93 x 4.39 m; Timber
+Cottage 23 / 6 / 348 / 56,836 B, 6.81 x 0..5.72 x 6.80 m; Machine-Hull Hall
+27 / 7 / 764 / 77,640 B, 8.90 x 0..9.63 x 8.27 m. Eval `ok`, all parts
+watertight, lint clean. Base on Godot y = 0, front/door on Godot +Z. Checked
+sculta renders viewed (`artifacts/art_work/houses/house_*_final.png`): tent
+with open doorway, bedroll, lantern, teal wake-clasp; moss-roof cottage with
+chimney, lit window + flower box, teal conduit bollard; hall with timber
+upper storey, alloy hull base, stable bay door, herb racks, bell tower +
+gold finial, roof tank.
+
+**3. Fold + mount.** `DressMerge.merge_imported(root, min_group)` folds an
+IMPORTED static model tree, named leaves included; one shared body
+(`_merge_tree`, `include_named`) with `merge_under` (handle law unchanged).
+`test_dress_merge` legs L (named leaves fold), L2 (`merge_under` leaves
+them), L3 (skinned/multi-surface named mesh not folded), L4 (lone named
+leaf stays). `HousingService` gained `_mount_model`,
+`_mount_model_from_path`, `_mount_scene` (child `ModelRoot`, fold), 
+`_mesh_aabb_under`, `_attach_station_collider`. `_build_station_node`
+mounts the furnishing model folded and sizes one `BoxShape3D` from the
+folded mesh AABB; no model -> old 1 x 1 x 1 placeholder box + mesh.
+`_build_house_node` mounts folded `ModelRoot` when `model_path` resolves and
+keeps the wall/floor/roof pieces as collision-only bodies (doorway open,
+front wall solid, two roof slabs); no model -> box house as before. Fixed a
+pre-existing negative lintel height on Claim: a tier whose wall is not
+taller than its door now omits the lintel piece (6 + 2 collision bodies on
+Claim, 7 + 2 on Cottage/Hall).
+
+**4. Receipts.** New `game/tests/probe_housing_models.gd` (in `[world]`):
+65 passed, 0 failed. Houses fold 24 -> 4, 23 -> 6, 27 -> 7 meshes (74 parts
+-> 17 draws); stations anvil 6 -> 2 (collider 0.89 x 0.93 x 0.55), forge
+17 -> 8 (1.48 x 1.69 x 0.80), workbench 15 -> 8 (1.70 x 0.98 x 0.80),
+cauldron 15 -> 6 (0.94 x 0.89 x 0.84), each box = folded mesh AABB; whole
+furnishing wave 148 parts -> 69 draws; fallback placeholder leg passes.
+`test_dress_merge` PASSED; `test_data_naming_lint` 79/0; `test_model_lod`
+pin 84 -> 87; `--lint-sets` OK (798 declared, 836 runnable, 38 pinned);
+`--import`
+rc 0; `sync_godot_data.ts` rc 0 (models 87). Runner note: a combined
+`-j 2` run gave 6 passed, 2 failed only because `/tmp/syn_<name>.log` was
+owned by another session; direct runs of those two passed.
+
+**5. Frames.** New pixel receipt `game/tests/probe_housing_frames.gd`
+(pinned in `[untriaged]`, needs a GL stack; run rootless via
+`unshare -rm` + staged Xvfb + lavapipe, scratch script
+`artifacts/art_work/t096/run_frames.sh`). Builds the real housing nodes via
+`_build_house_node` / `_build_station_node`, A/B pair per view (hidden
+baseline vs shown), 1280x720 FOV 60: 16 passed, 0 failed. Changed-pixel
+share: Claim 7.51% (4 meshes), Cottage 9.95% (6), Hall 10.18% (7), stations
+9.69% (4 of 4 mount `ModelRoot`). Frames
+`labs/reports/T101-SYN-MMETX-{claim,cottage,hall,stations}.png` viewed:
+tent with bedroll/lantern/teal clasp; cottage with moss roof, chimney,
+lit window, teal bollard; hall with bell tower, gold finial, alloy hull,
+stable bay, herb racks; station row (anvil, glowing forge, workbench, black
+cauldron with green brew). Materials survive the fold.
+
+**6. Web preview.** `sh scripts/export_clients.sh --web-only` -> `web/game.pck`
+36,913,536 B (this tree; `web/game.pck.hash` unchanged); `web/game.wasm`
+38,820,072 B from the live site; scratch server on 3002 with COOP/COEP
+(`artifacts/art_work/t096/serve_web.mjs`). Cloud browser via the chat
+dev-server hostname (`crossOriginIsolated: true`): Main menu -> Start
+playing -> Continue offline -> Create New -> Akkan -> Attacker -> Enter
+World -> `GlobeWorld`, `in_world: true`, player `Hero`; HUD shows "Your
+House". No script errors; console 404s are REST endpoints only
+(`/game/audio`, `/game/models`, `/game/terrain`) and connection refusals are
+the absent WS/localhost sidecars. Limit: fresh offline hero has 500 gold, a
+plot costs 2500 and `house_claim` 250000, and the static server has no
+backend, so no house/station was placed in the browser.
+
+Report: [`labs/reports/T101-SYN-MMETX_HOUSING_MODELS_FOLD.md`](./reports/T101-SYN-MMETX_HOUSING_MODELS_FOLD.md).
+
+## 2026-12-28 -- T101-SYN-MMETX (cont.) -- live housing frames in the real client + globe placement fix
+
+Task T101-SYN-MMETX. A native Vulkan client (`godot --path game
+--rendering-driver vulkan --resolution 1280x720`, software Vulkan under Xvfb,
+`SYN_AGENT=1`, agent door 127.0.0.1:3789, fresh `XDG_DATA_HOME` per tier)
+ran the full housing path: Main menu -> offline Login -> Lobby -> Create hero
+(Akkan Attacker) -> Enter World -> `grant {gold: 4000000}` -> `go_to` the
+demo plot yard -> `/plotinfo` -> `/buyplot` -> `/buildhouse` -> `grant
+{item: [...]}` -> `/placestation` x 4 -> `/see` (scratch drivers
+`artifacts/art_work/t096/live/`, untracked).
+
+**Found live (before the fix).** Beside the plot yard `/plotinfo` said "No
+plot nearby." and `/buyplot` "No purchasable plot here.": the plot centre
+was registered planet-relative while the world root carries the rebase;
+nodes were parented to `current_scene` with no planet-up/facing frame;
+stations stood on the plot-centre row inside a built house; and
+`/placestation` / `/removestation` had no ChatService route.
+
+**Fixed.** `globe_world._build_globe_housing` registers the world-frame
+centre plus the plaza-facing; `_maybe_shift_world` calls the new
+`HousingService.shift_world_origin(-offset)`. `HousingService._plot_frame`
+parents into the `world_root_main` node with +Y = surface up, +Z = facing
+(planar trees keep identity); `_spawn_at` / `_seat_node` seat every plot
+node; stations stand 1.5 m in front of the built tier's wall at +1.8, +3.3,
+-1.8, -3.3 m off the door path (`_station_yard_seat`, `_free_station_slot`,
+`_reseat_stations`, `_find_placed_node`); two ChatService routes added.
+
+**Live receipts (after the fix).**
+- Claim `offline_147738`: "Plot plot_haven_1 purchased for 50000 gold." ->
+  "Claim raised! Your home stands at last." -> 4 stations placed ->
+  `/plotinfo` lists plot owner + all four stations.
+- Cottage `offline_325925`: "Cottage raised! Your home stands at last." -> 4
+  stations placed.
+- Hall `offline_137417`: "Hall raised! Your home stands at last." -> 4
+  stations placed; `/removestation blacksmith` -> "blacksmith station taken
+  back (item refunded)." -> `/placestation furn_anvil_iron` re-placed at the
+  freed slot (one anvil on the frame).
+- Frames viewed: `labs/reports/T101-SYN-MMETX-live-{claim,cottage,hall}.png`
+  and `...-close.png`; they match the probe frames
+  `T101-SYN-MMETX-{claim,cottage,hall,stations}.png` (house colours and
+  details, stations grounded in the front yard, door and yard facing the
+  plaza).
+
+**Checks.** `test_housing_plot` 63/63 (new leg K), `probe_placeable_stations`
+25, `probe_housing_models` 65/0, `test_placement_system` 65/0,
+`test_dress_merge` PASSED, `test_globe_gates_guards` 56/0, `test_agent_verbs`
+43/0, `probe_housing_frames` 16/0 (ink unchanged: 7.51 / 9.95 / 10.18 /
+9.69 %). Limits: catalog plots are panel-only (no world frame); only
+`plot_haven_1` was built live; each tier used a fresh profile (one plot per
+hero). Report:
+[`labs/reports/T101-SYN-MMETX_HOUSING_MODELS_FOLD.md`](./reports/T101-SYN-MMETX_HOUSING_MODELS_FOLD.md)
+section 6.
+
+## 2026-12-28b -- T102-SYN-PG07M -- art lane: 14 sculta gear models, gear wiring on 228 equipment records, 63 record icons, gear library + frame probes
+
+Task key: T102-SYN-PG07M
+
+**1. Survey (after T101).** No open art item was left in this file and the
+open issues (#193/#194/#195) are already shipped; the gaps measured from the
+records were: 51 empty schema `icon_path` fields (28 titles, 20 NPCs, 3 sign
+profiles), 12 canon gear items pointing at the crate placeholder
+`sealed_crate.png`, and 238 equipment records (`data/weapons` 108,
+`data/armors` 79, `data/accessories` 51) with no `gear_model_id` -- only 12
+box-built canon gear models existed.
+
+**2. Models (14 new, three parallel subagents).** `game/data/art/src/<id>/<id>.sculta`
+-> `game/data/models/gear/<id>.{glb,tres}` (`kind = 1`, scale 1.0, source /
+generator `sculta 0.5.1 (npx -y sculta-3d eval --scene --critique)` / MIT;
+every eval `ok`, `boolean_approximate: false`, lint clean, parts watertight, 0
+non-manifold edges). Weapons: `gear_mace` 8 parts/232 tris, `gear_spear` 8/152,
+`gear_lance` 13/304, `gear_scythe` 8/136, `gear_bow` 7/132, `gear_crossbow`
+13/208, `gear_wand` 12/248, `gear_relic` 19/660. Armour/accessories: `gear_legs`
+16/192, `gear_bracers` 8/332, `gear_amulet` 6/204, `gear_bracelet` 5/480,
+`gear_breather` 14/602, `gear_tablet` 13/268. Totals 150 parts, 4,150 tris,
+291,692 GLB bytes; bounds 0.07..2.46 m; canon palette (steel/brass/leather/
+cloth) plus five accent materials (wand_crystal, relic_core, haven_gem,
+rune_glow, tide_glass) and slate. Renders viewed: the 14 sculta 4-views and
+the contact sheet `labs/reports/T102-SYN-PG07M-gear_models.png`. Registry
+87 -> 101 records (`test_model_lod` pin updated with reason).
+
+**3. Wiring (228 records).** `gear_model_id`, `attach_bone`, `gear_fit`,
+`gear_region`, `gear_pair` added after each record's type line: weapons by
+`weapon_type` (1 sword / 2 axe / 4 dagger / 7 staff canon; 3 mace, 5 bow, 6
+crossbow, 8 wand, 9 spear, 11 lance, 12 scythe, 13 relic new; 10 shield ->
+`gear_shield_canon` `hand_l`; all others `hand_r` BONE); armors by
+`equip_slot` (1 HEAD -> helm, except `arm_diving_helm` accessory_type 7 ->
+`gear_breather`; 2 CHEST -> `gear_harness_canon` for cloth/leather else
+`gear_armor_chest_canon`, GIRTH `chest`; 3 LEGS -> `gear_legs` hips GIRTH
+`hip`; 4 FEET -> boots pair; 5 GLOVES and 14 ARMS -> `gear_bracers`
+`lower_arm_l` pair; 6 SHOULDERS -> pauldrons pair; 8 + weapon_type 10 ->
+shield `hand_l`; 13 BELT -> girdle hips GIRTH `hip`); accessories by
+`accessory_type` (2 NECKLACE -> `gear_amulet` `neck`; 3 BRACELET ->
+`gear_bracelet` `hand_l` pair; 4 CLOAK -> cloak `spine` HEIGHT; 5 BELT ->
+girdle; 6 BREATHER -> breather `head`; 8 TABLET -> `gear_tablet` `hand_l`).
+The 10 rings keep no model (no finger bone in the canon skeleton).
+
+**4. Icons (63).** `scripts/icon_art.py` SPECS 463 -> 526: 28 titles, 20 NPCs
+(new `game/icons/npcs/`), 3 signs, 12 canon gear items (replacing
+`sealed_crate.png`). Painted from the style sheet in prompted white-ground
+sheets (plan `artifacts/art_work/icons/sheet_plan_t097.txt`), imported with
+`--import-sheet`, cut, reviewed (`labs/reports/T102-SYN-PG07M-icons_{titles,
+npcs,signs_gear}.png`). Merged cells in the 12-title sheet (waymaker,
+wardens_word) were regenerated on a 2 x 2 sheet; last_light and
+blacksmith_village were re-authored there too. `--check`: 526 listed, 0 flat,
+0 bad. Archive 525 webp, manifest 525 rows. All 63 `icon_path` fields wired.
+
+**5. Gates.** New `game/tests/probe_gear_library.gd` (`[world]`): 216 checks,
+0 failed -- records, GLB bounds + origin, wiring (bone / fit / region / pair /
+fit_ratio), pinned per-model coverage for the 26 models, 10 rings model-less,
+one real mount per new model on the human male body (pairs mount 2
+attachments). New `game/tests/probe_gear_frames.gd` (`[untriaged]` pixel
+receipt): 63 passed, 0 failed, A/B frames at 1280 x 720 under Vulkan llvmpipe
++ Xvfb, ink 7.70 / 6.84 / 5.87 / 3.04 %; frames viewed
+`labs/reports/T102-SYN-PG07M-live_{melee,ranged,bow,lineup_weapons}.png` plus
+`...-live_melee_bare.png`. The frames caught `gear_bracers` climbing the upper
+arm (the lower_arm bone +Y points at the wrist): the source was flipped,
+re-evaluated and re-imported, and the second frame shows it on the forearms.
+Limits: the shipped player body's spine-chain rest pose tilts 20 degrees
+forward (head bone 0.23 m ahead of the axis), so head/neck pieces (canon helm
+and the new breather, amulet) hang ahead of the face/neck at rest -- a body
+rig matter, not gear; tablet/bow/scythe curves follow the hand/arm bone axes;
+no title UI icon widget yet; NPC and sign `icon_path` have no UI caller yet;
+rings unwired; no LOD chain; the 14 sculta models are not in `gear_parts.json`
+(gated by `probe_gear_library`). Checks: `test_model_lod` 92/0,
+`test_icon_paths` 21/0, `test_gear_models` 448/0, `test_gear_equip_path` 54/0,
+`test_gear_visible_law` 25/0, `test_gear_obtainable` 15/0, `test_gear_sets`
+39 PASS, `test_body_presentations` 114/0, `test_titles_panel` 54/0,
+`test_data_naming_lint` 79/0, `--lint-sets` OK, `task_ids.py check` OK,
+`check_docs_links.py` OK, `sync_godot_data.ts` regenerated `godot_data.json`
+(models 101, titles 28, npcs 20, signs 3). Report:
+[`labs/reports/T102-SYN-PG07M_ART_LANE_GEAR_AND_RECORD_ICONS.md`](./reports/T102-SYN-PG07M_ART_LANE_GEAR_AND_RECORD_ICONS.md).
 ## 2026-12-28d -- T100-SYN-MG846 -- placeholder / portal / escort-post segment caps, bare 64x4 cylinder prop caps, idle actor component tickers, rendered look frames, tighter perf ceilings
 
 Task key: T100-SYN-MG846

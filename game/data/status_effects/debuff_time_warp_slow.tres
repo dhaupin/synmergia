@@ -16,3 +16,4 @@ control_type = 3
 speed_type = "slow"
 speed_percent = -25.0
 show_in_buff_bar = true
+icon_path = "res://icons/status/time_warp_slow.png"

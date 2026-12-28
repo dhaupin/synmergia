@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "akkan_overclocker_sig"
 display_name = "Frequency Surge"
 description = "SIGNATURE Synthetic Overclocker tuned to Akkan harmonic frequencies. Massively increases the speed of all nearby allies."
+icon_path = "res://icons/skills/akkan_overclocker_sig.png"
 skill_type = 5
 target_type = 2
 mana_cost = 90

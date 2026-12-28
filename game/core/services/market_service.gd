@@ -57,6 +57,8 @@ const MAX_LISTINGS_PER_PLAYER: int = 20
 signal market_changed()
 ## A listing ran out its listing_hours and left the board: (seller_id, post_id).
 signal listing_expired(seller_id: String, post_id: String)
+## Round 109: a seller accepted one buyer's offer on a listing.
+signal offer_accepted(seller_id: String, post_id: String, bidder_id: String, amount: int)
 
 ## post_id -> {id, seller_id, seller_name, item (Item.to_dict), qty, price,
 ## created, expires_at}. The ITEM leaves the seller's bag and lives here, so no
@@ -68,6 +70,11 @@ var _proceeds: Dictionary = {}
 ## listings whose held item could not be returned at expiry (seller offline or
 ## bag full). Persisted with the board so a restart never eats the item.
 var _returns: Dictionary = {}
+## Round 109: post_id -> [{bidder_id, bidder_name, amount, at}] -- offers
+## (bids) above the listing price. One offer per bidder (a higher offer
+## replaces it); the seller accepts ONE offer through `accept_offer`, which
+## closes the listing and drops the rest. Persisted with the board.
+var _offers: Dictionary = {}
 var _next_id: int = 1
 ## Test seam: a non-negative value pins `_now()` (Unix seconds) for expiry legs.
 var _test_now: int = -1
@@ -157,6 +164,7 @@ func _expire_due(now: int) -> int:
 		var record: Dictionary = _posts[post_id]
 		var seller_id := str(record.get("seller_id", ""))
 		_posts.erase(post_id)
+		_offers.erase(post_id)
 		_return_or_hold(seller_id, record)
 		listing_expired.emit(seller_id, str(post_id))
 	_save_board()
@@ -332,6 +340,7 @@ func buy(buyer_id: String, post_id: String) -> Dictionary:
 		_move_gold(buyer_id, price)
 		return _no("bag_full", "%s would not fit in your bag." % str(item.display_name))
 	_posts.erase(post_id)
+	_offers.erase(post_id)
 	_proceeds[seller_id] = int(_proceeds.get(seller_id, 0)) + price
 	_save_board()
 	market_changed.emit()
@@ -366,10 +375,139 @@ func cancel(player_id: String, post_id: String) -> Dictionary:
 	if not inv.add_item(item, int(record.get("qty", 1))):
 		return _no("bag_full", "%s would not fit back in your bag." % str(item.display_name))
 	_posts.erase(post_id)
+	_offers.erase(post_id)
 	_save_board()
 	market_changed.emit()
 	return {"ok": true, "reason": "", "message": "Took %s down." % str(item.display_name),
 		"item_id": str(item.id)}
+
+
+## ---------- offers (bids, round 109) ---------------------------------------
+
+## Make an offer above the listing price. One offer per bidder: a higher
+## offer replaces the bidder's own; a lower or equal one is refused
+## "bid_too_low". Gold is not held at offer time -- the seller's accept checks
+## the bidder's purse and bag, and a failure leaves the listing and the offer
+## in place. Returns {ok, reason, message, post_id, amount}.
+func place_offer(bidder_id: String, post_id: String, amount: int, bidder_name: String = "") -> Dictionary:
+	_refresh_clock()
+	if bidder_id == "":
+		return _no("no_player", "Nobody is making that offer.")
+	var record: Dictionary = _posts.get(post_id, {})
+	if record.is_empty():
+		return _no("gone", "That listing is gone.")
+	var seller_id := str(record.get("seller_id", ""))
+	if seller_id == bidder_id:
+		return _no("own_post", "You cannot bid on your own listing.")
+	var price := int(record.get("price", 0))
+	if amount <= price:
+		return _no("below_listing", "An offer must be above the listing price (%d gold)." % price)
+	var list: Array = _offers.get(post_id, [])
+	var existing_index := -1
+	for i in range(list.size()):
+		if str(list[i].get("bidder_id", "")) == bidder_id:
+			existing_index = i
+			break
+	if existing_index >= 0 and amount <= int(list[existing_index].get("amount", 0)):
+		return _no("bid_too_low", "Your offer is already %d gold; make a higher one." % int(list[existing_index].get("amount", 0)))
+	var purse := _purse(bidder_id)
+	if purse < amount:
+		return _no("no_gold", "You need %d gold (you have %d)." % [amount, purse])
+	var shown := bidder_name.strip_edges()
+	if shown == "":
+		shown = bidder_id
+	var entry := {"bidder_id": bidder_id, "bidder_name": shown, "amount": amount, "at": _now()}
+	if existing_index >= 0:
+		list[existing_index] = entry
+	else:
+		list.append(entry)
+	_offers[post_id] = list
+	_save_board()
+	market_changed.emit()
+	var item_name := str(record.get("item", {}).get("display_name", "item"))
+	return {"ok": true, "reason": "", "post_id": post_id, "amount": amount,
+		"message": "Offered %d gold for %s." % [amount, item_name]}
+
+
+## Every offer on a listing, highest first (copies). [] when none or gone.
+func offers_for(post_id: String) -> Array:
+	_refresh_clock()
+	var list: Array = (_offers.get(post_id, []) as Array).duplicate(true)
+	list.sort_custom(func(a, b): return int(a.get("amount", 0)) > int(b.get("amount", 0)))
+	return list
+
+
+## Take your own offer off a listing.
+func withdraw_offer(bidder_id: String, post_id: String) -> Dictionary:
+	_refresh_clock()
+	if not _posts.has(post_id):
+		return _no("gone", "That listing is gone.")
+	var list: Array = _offers.get(post_id, [])
+	var kept: Array = []
+	var removed := false
+	for entry in list:
+		if str(entry.get("bidder_id", "")) == bidder_id and not removed:
+			removed = true
+			continue
+		kept.append(entry)
+	if not removed:
+		return _no("no_offer", "You have no offer on that listing.")
+	if kept.is_empty():
+		_offers.erase(post_id)
+	else:
+		_offers[post_id] = kept
+	_save_board()
+	market_changed.emit()
+	return {"ok": true, "reason": "", "post_id": post_id, "message": "Withdrew your offer on that listing."}
+
+
+## The seller accepts ONE offer: the listing closes, the bidder pays the offer
+## amount from their purse, the item goes to the bidder's bag and the seller's
+## share waits in proceeds (the same law buy() follows). A bidder who can no
+## longer pay or carry it refuses by name and the listing stays up.
+func accept_offer(seller_id: String, post_id: String, bidder_id: String) -> Dictionary:
+	_refresh_clock()
+	var record: Dictionary = _posts.get(post_id, {})
+	if record.is_empty():
+		return _no("gone", "That listing is gone.")
+	if str(record.get("seller_id", "")) != seller_id:
+		return _no("not_yours", "That listing belongs to someone else.")
+	var list: Array = _offers.get(post_id, [])
+	var offer: Dictionary = {}
+	for entry in list:
+		if str(entry.get("bidder_id", "")) == bidder_id:
+			offer = entry
+			break
+	if offer.is_empty():
+		return _no("no_offer", "That buyer has no offer on this listing.")
+	var amount := int(offer.get("amount", 0))
+	var purse := _purse(bidder_id)
+	if purse < amount:
+		return _no("no_gold", "The buyer can only pay %d of %d gold." % [purse, amount])
+	var inv = _inventory_of(bidder_id)
+	if inv == null:
+		return _no("no_purse", "The buyer has no bag to receive it.")
+	var item = _item_from(record)
+	if item == null:
+		return _no("bad_record", "That listing's item could not be read. (bad record)")
+	var qty: int = maxi(1, int(record.get("qty", 1)))
+	if not inv.can_add(item, qty):
+		return _no("bag_full", "%s would not fit in the buyer's bag." % str(item.display_name))
+	if not _move_gold(bidder_id, -amount):
+		return _no("no_gold", "The buyer's purse refused the debit.")
+	if not inv.add_item(item, qty):
+		_move_gold(bidder_id, amount)
+		return _no("bag_full", "%s would not fit in the buyer's bag." % str(item.display_name))
+	_posts.erase(post_id)
+	_offers.erase(post_id)
+	_proceeds[seller_id] = int(_proceeds.get(seller_id, 0)) + amount
+	_save_board()
+	market_changed.emit()
+	offer_accepted.emit(seller_id, post_id, bidder_id, amount)
+	var bidder_name := str(offer.get("bidder_name", bidder_id))
+	return {"ok": true, "reason": "", "post_id": post_id, "bidder_id": bidder_id,
+		"item_id": str(item.id), "item_name": str(item.display_name), "amount": amount,
+		"message": "Accepted %s's offer of %d gold for %s." % [bidder_name, amount, str(item.display_name)]}
 
 
 ## ---------- proceeds ------------------------------------------------------
@@ -478,6 +616,10 @@ func bag_list(player_id: String) -> Array:
 
 func _row(record: Dictionary, name_text: String, item_id: String, item) -> Dictionary:
 	var expires_at := int(record.get("expires_at", 0))
+	var offers: Array = _offers.get(str(record.get("id", "")), [])
+	var top_offer := 0
+	for entry in offers:
+		top_offer = maxi(top_offer, int(entry.get("amount", 0)))
 	var row := {
 		"id": str(record.get("id", "")),
 		"seller_id": str(record.get("seller_id", "")),
@@ -489,6 +631,8 @@ func _row(record: Dictionary, name_text: String, item_id: String, item) -> Dicti
 		"created": int(record.get("created", 0)),
 		"expires_at": expires_at,
 		"expires_in_sec": maxi(0, expires_at - _now()) if expires_at > 0 else 0,
+		"offer_count": offers.size(),
+		"top_offer": top_offer,
 	}
 	if item != null:
 		row["rarity"] = int(item.rarity)
@@ -524,6 +668,7 @@ func _no(code: String, message: String) -> Dictionary:
 func _load_board() -> void:
 	_posts = {}
 	_proceeds = {}
+	_offers = {}
 	_next_id = 1
 	var store := DictStore.new()
 	var raw: Variant = store.get_kv(_kv_key)
@@ -547,6 +692,14 @@ func _load_board() -> void:
 			var rows: Variant = saved_returns[seller_id]
 			if rows is Array:
 				_returns[str(seller_id)] = (rows as Array).duplicate(true)
+	var saved_offers: Variant = board.get("offers", {})
+	if saved_offers is Dictionary:
+		for post_id in saved_offers.keys():
+			if not _posts.has(str(post_id)):
+				continue
+			var offer_rows: Variant = saved_offers[post_id]
+			if offer_rows is Array:
+				_offers[str(post_id)] = (offer_rows as Array).duplicate(true)
 	_next_id = maxi(1, int(board.get("next_id", 1)))
 
 
@@ -559,6 +712,7 @@ func _save_board() -> void:
 		"posts": posts,
 		"proceeds": _proceeds,
 		"returns": _returns,
+		"offers": _offers,
 		"next_id": _next_id,
 	})
 
@@ -569,5 +723,6 @@ func reset_for_test() -> void:
 	_posts = {}
 	_proceeds = {}
 	_returns = {}
+	_offers = {}
 	_next_id = 1
 	_test_now = -1

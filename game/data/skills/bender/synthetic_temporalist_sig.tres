@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "synthetic_temporalist_sig"
 display_name = "Clock Desync"
 description = "SIGNATURE Human Temporalist technique running on synthetic time dilation. Desynchronizes enemy processing cycles."
+icon_path = "res://icons/skills/synthetic_temporalist_sig.png"
 skill_type = 5
 target_type = 2
 mana_cost = 110

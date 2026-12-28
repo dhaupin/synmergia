@@ -6,6 +6,7 @@
 script = ExtResource("1")
 id = "sporebound_matriarch"
 display_name = "The Sporebound Matriarch"
+icon_path = "res://icons/enemies/sporebound_matriarch.png"
 description = "The Bloom's oldest node, down where the runoff pools and the elevator sleeps. A vast many-limbed mass hunched over a brood it keeps making and cannot stop making, each new creature grown to tend a garden whose gardener never came back. Violet mantle, magenta eyes by the dozen, a cracked agent-core for a heart. It is not a villain. It is a mother with no one left to raise."
 enemy_type = 3
 level = 48
@@ -48,7 +49,6 @@ xp_reward = 9000
 skills = Array[String](["monster_grip", "monster_slam"])
 movement_profile_id = ""
 hitbox_profile_id = "hitbox_beast_medium"
-icon_path = ""
 scale = 2.4
 animation_set = "troll"
 model_id = "enemy_sporebound_matriarch"

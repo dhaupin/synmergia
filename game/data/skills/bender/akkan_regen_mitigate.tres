@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "akkan_regen_mitigate"
 display_name = "Regen Mitigate"
 description = "Curse that prevents the target from regenerating health or mana for the duration."
+icon_path = "res://icons/skills/akkan_regen_mitigate.png"
 skill_type = 5
 target_type = 0
 mana_cost = 22

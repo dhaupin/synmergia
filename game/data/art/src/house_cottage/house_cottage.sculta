@@ -1,0 +1,141 @@
+# house_cottage.sculta -- tier-1 Cottage: a one-room timber cottage with a
+# moss sedum roof, a stone chimney and a door-side Aether-Conduit post.
+#
+# Built for the Synmergia model registry (labs/prd-models.md):
+#   res://data/models/props/house_cottage.glb   runtime asset (exported, Y-up)
+#   res://data/models/props/house_cottage.tres  ModelData record (kind = PROP)
+#
+# Matches game/data/houses/house_cottage.tres: footprint 6 x 6 m, wall_height
+# 3.0 m, door_width 1.4 m, roof_pitch 0.5 rad. Sculta is Z-up; the GLB export
+# maps sculta (x, y, z) -> Godot (x, z, -y), so the FRONT wall and the doorway
+# sit at sculta y = -3.0 (Godot +Z). The gable ridge runs along sculta y
+# (Godot Z), with the roof slope at the record's 0.5 rad (28.648 deg); the
+# roof underside clears the wall-top corners (3.0, 3.0) by 0.06 m.
+# Pivot: base centre (z = 0 at the ground).
+#
+# Hollow shell so a first-person camera inside never sees a filled block.
+# The two roof slabs are joined by one mesh-list union into ONE `roof` part
+# (clean ridge, one draw) and cut where the stone chimney passes through.
+#
+# Eval:
+#   npx -y sculta-3d eval --scene --critique --json \
+#     -o house_cottage.glb --render house_cottage.png --size 512 house_cottage.sculta
+
+# Helper volumes (leading underscore: local, never exported).
+# The roof and moss cap are cut where the stone chimney passes through.
+_chimney_cut = box(0.60, 0.60, 2.20)
+	| move(2.55, 1.50, 4.10)
+
+# --- timber walls (thickness 0.15, outer faces x = +-3.0, y = +-3.0) ------
+back_wall = box(6.0, 0.15, 3.0)
+	| mat("cot_timber", color=(0.55, 0.38, 0.22), roughness=0.88)
+	| move(0.0, 2.925, 1.5)
+
+side_l = box(0.15, 5.7, 3.0)
+	| mat("cot_timber", color=(0.55, 0.38, 0.22), roughness=0.88)
+	| move(-2.925, 0.0, 1.5)
+
+side_r = box(0.15, 5.7, 3.0)
+	| mat("cot_timber", color=(0.55, 0.38, 0.22), roughness=0.88)
+	| move(2.925, 0.0, 1.5)
+
+# Front wall, two panels leaving a 1.4 m doorway: x -0.7..0.7, z 0..2.05.
+front_l = box(2.3, 0.15, 3.0)
+	| mat("cot_timber", color=(0.55, 0.38, 0.22), roughness=0.88)
+	| move(-1.85, -2.925, 1.5)
+
+front_r = box(2.3, 0.15, 3.0)
+	| mat("cot_timber", color=(0.55, 0.38, 0.22), roughness=0.88)
+	| move(1.85, -2.925, 1.5)
+
+front_lintel = box(1.4, 0.15, 0.95)
+	| mat("cot_timber", color=(0.55, 0.38, 0.22), roughness=0.88)
+	| move(0.0, -2.925, 2.525)
+
+# Gable triangles over the wall top (z 3.0), apex 0.057 m under the roof
+# underside (the roof sits 0.06 m above the wall-top corners to clear them).
+gable_f = extrude2d([(-3.0, 3.0), (3.0, 3.0), (0.0, 4.6419)], -3.0, -2.85, plane="xz")
+	| mat("cot_timber", color=(0.55, 0.38, 0.22), roughness=0.88)
+
+gable_b = extrude2d([(-3.0, 3.0), (3.0, 3.0), (0.0, 4.6419)], 2.85, 3.0, plane="xz")
+	| mat("cot_timber", color=(0.55, 0.38, 0.22), roughness=0.88)
+
+# --- sedum roof (0.5 rad slope, thickness 0.12, 0.35 m eave overhang) -----
+# Each slope reaches 0.06 m past the ridge so the union closes the ridge.
+_roof_l = box(3.8773, 6.6, 0.12)
+	| rot(0.0, -28.648, 0.0)
+	| move(-1.6774, 0.0, 3.8509)
+
+_roof_r = box(3.8773, 6.6, 0.12)
+	| rot(0.0, 28.648, 0.0)
+	| move(1.6774, 0.0, 3.8509)
+
+roof = [_roof_l, _roof_r]
+	| cut(_chimney_cut)
+	| mat("cot_roof", color=(0.33, 0.22, 0.15), roughness=0.9)
+
+# Moss sedum cap slabs lying flush on the upper roof slopes.
+moss_l = box(2.1, 5.8, 0.08)
+	| rot(0.0, -28.648, 0.0)
+	| mat("cot_moss", color=(0.36, 0.49, 0.25), roughness=0.95)
+	| move(-1.8782, 0.0, 3.8609)
+
+moss_r = box(2.1, 5.8, 0.08)
+	| rot(0.0, 28.648, 0.0)
+	| move(1.8782, 0.0, 3.8609)
+	| cut(_chimney_cut)
+	| mat("cot_moss", color=(0.36, 0.49, 0.25), roughness=0.95)
+
+# --- stone chimney and cap -------------------------------------------------
+chimney = box(0.50, 0.50, 5.6)
+	| mat("cot_stone", color=(0.52, 0.52, 0.50), roughness=0.9)
+	| move(2.55, 1.50, 2.8)
+
+chimney_cap = box(0.66, 0.66, 0.12)
+	| mat("cot_stone", color=(0.52, 0.52, 0.50), roughness=0.9)
+	| move(2.55, 1.50, 5.66)
+
+# --- front window with shutters and flower box -----------------------------
+window = box(1.0, 0.06, 0.85)
+	| mat("cot_amber", color=(0.95, 0.68, 0.30), emissive=(0.90, 0.55, 0.20), roughness=0.5)
+	| move(1.80, -3.03, 1.825)
+
+shutter_l = box(0.28, 0.05, 0.85)
+	| mat("cot_roof", color=(0.33, 0.22, 0.15), roughness=0.9)
+	| move(1.12, -3.025, 1.825)
+
+shutter_r = box(0.28, 0.05, 0.85)
+	| mat("cot_roof", color=(0.33, 0.22, 0.15), roughness=0.9)
+	| move(2.48, -3.025, 1.825)
+
+flower_box = box(1.2, 0.22, 0.18)
+	| mat("cot_timber", color=(0.55, 0.38, 0.22), roughness=0.88)
+	| move(1.80, -3.11, 1.24)
+
+bloom_l = box(0.32, 0.14, 0.10)
+	| mat("cot_moss", color=(0.36, 0.49, 0.25), roughness=0.95)
+	| move(1.48, -3.15, 1.38)
+
+bloom_r = box(0.32, 0.14, 0.10)
+	| mat("cot_moss", color=(0.36, 0.49, 0.25), roughness=0.95)
+	| move(2.12, -3.15, 1.38)
+
+# --- door-side Aether-Conduit post (short stone bollard, teal panel) ------
+conduit_post = cyl(0.09, 0.85, segs=10)
+	| mat("cot_stone", color=(0.52, 0.52, 0.50), roughness=0.9)
+	| move(1.00, -3.25, 0.425)
+
+conduit_cap = box(0.20, 0.20, 0.06)
+	| mat("cot_teal", color=(0.30, 0.86, 0.95), emissive=(0.15, 0.75, 0.90), roughness=0.35)
+	| move(1.00, -3.25, 0.88)
+
+conduit_panel = box(0.12, 0.03, 0.28)
+	| mat("cot_teal", color=(0.30, 0.86, 0.95), emissive=(0.15, 0.75, 0.90), roughness=0.35)
+	| move(1.00, -3.355, 0.36)
+
+# --- stone doorstep --------------------------------------------------------
+step = box(1.6, 0.5, 0.12)
+	| mat("cot_stone", color=(0.52, 0.52, 0.50), roughness=0.9)
+	| move(0.0, -3.25, 0.06)
+
+pivot("base")

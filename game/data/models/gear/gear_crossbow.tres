@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ModelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/model_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "gear_crossbow"
+display_name = "Steel Crossbow"
+description = "A hardwood crossbow with a 0.60 m steel prod, brass prod caps and butt plate, a steel latch and a bolt rail along the stock."
+kind = 1
+asset_path = "res://data/models/gear/gear_crossbow.glb"
+scale = 1.0
+source_path = "game/data/art/src/gear_crossbow/gear_crossbow.sculta"
+generator = "sculta 0.5.1 (npx -y sculta-3d eval --scene --critique)"
+license = "MIT"

@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "akkan_tracker_sig"
 display_name = "Void Snare"
 description = "SIGNATURE Synthetic Tracker technique through Akkan void manipulation. Places a void snare that traps enemies and detonates for massive void damage."
+icon_path = "res://icons/skills/akkan_tracker_sig.png"
 skill_type = 1
 target_type = 2
 mana_cost = 60

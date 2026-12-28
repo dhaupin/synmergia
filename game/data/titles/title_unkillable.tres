@@ -14,4 +14,5 @@ rarity = 3
 unlock_method = 0
 unlock_source = "kill_streak_50"
 is_account_title = false
+icon_path = "res://icons/titles/unkillable.png"
 sort_order = 24

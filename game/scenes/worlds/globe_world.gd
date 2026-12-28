@@ -530,6 +530,11 @@ func _maybe_shift_world() -> void:
 	player.velocity = Vector3.ZERO
 	player.planet_center = planet_center
 	scene_shift_count += 1
+	# Registered housing plot centres live in the world frame too; the nodes
+	# placed on them are children of world_root and ride the shift already.
+	var dw_shift = get_node_or_null("/root/HousingService")
+	if dw_shift != null and dw_shift.has_method("shift_world_origin"):
+		dw_shift.shift_world_origin(-offset)
 	# Streamer patches are planet-relative children of world_root, so
 	# the shift moves them for free. Re-anchor the pad under the moved
 	# player now (its next move_and_slide must find ground) and reset
@@ -1680,16 +1685,27 @@ func _build_globe_housing() -> void:
 	if rows.is_empty():
 		return
 	var center: Vector3 = TerrainGenRef.SPAWN_CENTER
+	# WORLD frame (the one player.global_position speaks): the gates, the
+	# portal and the guards sit at `world_root.global_position + surface`
+	# because the world root carries the floating-origin rebase. A bare
+	# surface point was ~20 km from the hero after the first rebase, so the
+	# demo plot was unpurchasable beside its own yard (live: "No purchasable
+	# plot here.", T096 live pass).
+	var origin: Vector3 = world_root.global_position
+	# The plaza point the yard opens toward: an authored house front (+Z) and
+	# its door face it, so the hero walks up to the door.
+	var plaza_world: Vector3 = origin + _globe_angle_surface(center, 0.0, 0.0)
 	var placed: int = 0
 	for row in rows:
-		var plot_center: Vector3 = _globe_angle_surface(center, float(row["bearing_deg"]), float(row["reach_rad"]))
+		var surface: Vector3 = _globe_angle_surface(center, float(row["bearing_deg"]), float(row["reach_rad"]))
+		var plot_center: Vector3 = origin + surface
 		# The plot's YARD is a size in metres, not a distance across a sphere,
 		# so it stays authored in metres while the setback is an angle.
 		# A plot HAS no record to point at, so its id IS its node name (the record
 		# documents the same: a plot carries a node and a yard, and `ref_id` is the
 		# gateway a portal leads to).
 		dw.register_plot(str(row["node"]), GLOBE_ZONE_ID, plot_center, \
-			float(row["radius_m"]))
+			float(row["radius_m"]), -1, "", plaza_world - plot_center)
 		placed += 1
 	_log_backend("info", "GlobeWorld: %d demo plot(s) registered (stand near one, /buyplot)" % placed)
 

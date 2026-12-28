@@ -71,6 +71,20 @@ No API key for any third-party image service is set in the workspace env.
 6. **Keep raw renders out of git.** `artifacts/` is untracked scratch. The
    durable copies are the WebP archive, `manifest.json` (stores the render
    URL, prompt and subject) and the shipped PNG.
+7. **Batch 16 icons per render with a 4x4 sheet (2026-12-24).** One prompt
+   asks for a strict 4x4 grid on pure white: the same style preamble, then
+   `Row 1:` .. `Row 4:` with one sentence per icon. Store the plan in
+   `artifacts/art_work/icons/sheet_plan.txt` and use
+   `scripts/icon_art.py --import-sheet SHEET.png --ids ID... [--url URL]
+   [--cols 4]` to assign cells row-major (manifest gains `sheet`,
+   `sheet_cell`, `sheet_grid`); `--cut --only ID... --force` writes the
+   icons and `--review-only ID...` builds a labelled sheet of only those
+   ids. When two rows almost touch, the band detector splits the tallest
+   band at the quietest row near its middle (expected rows = ceil(ids/cols))
+   and the crop trims 2 px at the cut. Copy the `Row` lines from the plan
+   file, not from memory: a recalled prompt once rendered a frost sheet for
+   the wrong ids and the whole render was discarded. A busy window answers
+   "very busy" after 2-4 renders; wait about 10 minutes, then retry.
 
 ## 2. Sculta (3D modeling)
 
@@ -166,6 +180,40 @@ No API key for any third-party image service is set in the workspace env.
   work now starts from `skills/terrain/SKILL.md` and `skills/biome/SKILL.md`.
   The waystone could later carry the Waystone Ledger recall law
   (`labs/prd-monetization.md` sec 20, not built).
+- **Second wave (2026-12-24):** eleven furnishing props built the same way:
+  `furn_anvil_iron`, `furn_plank_bed`, `furn_bookshelf`, `furn_cauldron_brew`,
+  `furn_wooden_chair`, `furn_coat_rack`, `furn_fireplace_stone`,
+  `furn_forge_coal`, `furn_lantern_post`, `furn_potted_megaseed`,
+  `furn_workbench_oak`. Source `game/data/art/src/<id>/<id>.sculta`, record
+  `game/data/models/props/<id>.tres` (`kind = PROP`, pivot at base), shipped
+  GLB in the same folder; the matching furnishing records now carry
+  `model_path` and `thumbnail_path`.
+- **Third wave (2026-12-27, T101-SYN-MMETX):** three authored house tiers
+  built the same way: `house_claim` (Claim Tent), `house_cottage` (Timber
+  Cottage), `house_hall` (Machine-Hull Hall); sources
+  `game/data/art/src/house_<tier>/house_<tier>.sculta`, records
+  `game/data/models/props/house_<tier>.tres` (`kind = PROP`, clean lint), GLBs
+  57,228 / 56,836 / 77,640 B, 328 / 348 / 764 triangles. `HouseData.model_path`
+  names each GLB; `HousingService` mounts house tiers and placed functional
+  stations folded per material through `DressMerge.merge_imported` (named
+  imported leaves fold; procedural `merge_under` still keeps named leaves).
+  In-engine frames:
+  `labs/reports/T101-SYN-MMETX-{claim,cottage,hall,stations}.png`.
+- **Fourth wave (2026-12-28, T102-SYN-PG07M):** fourteen gear models built
+  with the same sculta recipe by three parallel subagents:
+  `gear_mace`, `gear_spear`, `gear_lance`, `gear_scythe`, `gear_bow`,
+  `gear_crossbow`, `gear_wand`, `gear_relic`, `gear_legs`, `gear_bracers`,
+  `gear_amulet`, `gear_bracelet`, `gear_breather`, `gear_tablet`; sources
+  `game/data/art/src/<id>/<id>.sculta`, records `game/data/models/gear/<id>.tres`
+  (`kind = 1`, clean lint, 150 parts / 4,150 tris total). Weapon origin = grip
+  and length on sculta +Z; armour centred on its attach point; paired pieces
+  radially symmetric around Z on a sided bone. Lesson from the live frames:
+  the `lower_arm` bone's local +Y points at the wrist, so a bracer sleeve
+  must run toward sculta +Z from the elbow origin (a -Z cuff climbs the upper
+  arm); weapon lineups read best turned about 28 degrees; a mounted body
+  faces Godot -Z, so the look camera stands on the -Z side. In-engine frames:
+  `labs/reports/T102-SYN-PG07M-live_{melee,ranged,bow,lineup_weapons}.png`,
+  model contact sheet `labs/reports/T102-SYN-PG07M-gear_models.png`.
 
 ## 3. Blender (context)
 

@@ -16,3 +16,4 @@ control_type = 2
 speed_type = "root"
 speed_percent = -100.0
 show_in_buff_bar = true
+icon_path = "res://icons/status/void_snare.png"

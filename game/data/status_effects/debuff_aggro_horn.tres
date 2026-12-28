@@ -13,3 +13,4 @@ is_taunt = true
 duration = 5.0
 stat_modifiers = {"agility": -8}
 show_in_buff_bar = true
+icon_path = "res://icons/status/aggro_horn.png"

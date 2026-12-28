@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "akkan_chain_heal"
 display_name = "Chain Heal"
 description = "A healing wave that mends the target; from the epic band it mends every nearby ally (uncapped at the top tiers)."
+icon_path = "res://icons/skills/akkan_chain_heal.png"
 skill_type = 5
 target_type = 3
 mana_cost = 40

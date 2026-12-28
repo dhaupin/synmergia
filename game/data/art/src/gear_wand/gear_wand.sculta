@@ -1,0 +1,70 @@
+# gear_wand.sculta -- "Aether Wand": a short spell focus for the canon gear set.
+#
+# Built for the Synmergia gear library (game/data/models/gear/):
+#   res://data/models/gear/gear_wand.glb   runtime asset (exported, Y-up)
+#   res://data/models/gear/gear_wand.tres  ModelData record (kind = PROP)
+#
+# Sculta is Z-up; the GLB export maps sculta (x, y, z) -> Godot (x, z, -y).
+# The ORIGIN IS THE GRIP. The wand stands along sculta Z (pommel z -0.140,
+# crystal apex z +0.454), 0.59 m long. Shaft segments, bands, cup, cradle
+# ring and the two crystal halves all butt flush or keep a 2-3 mm gap, so
+# no two parts interpenetrate (lint clean). Mounted on hand_r (BONE fit).
+#
+# Eval:
+#   npx -y sculta-3d eval --scene --critique --json \
+#     -o gear_wand.glb --render gear_wand.png --size 512 gear_wand.sculta
+
+# --- pommel, grip, collar (flush stack at z -0.140 .. 0.100) ---------------
+pommel = cyl(0.024, 0.050, segs=8)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(0.0, 0.0, -0.115)
+
+grip = box(0.030, 0.030, 0.160)
+	| mat("leather", color=(0.26, 0.18, 0.12), roughness=0.9)
+	| move(0.0, 0.0, -0.010)
+
+collar = cyl(0.022, 0.030, segs=8)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(0.0, 0.0, 0.085)
+
+# --- shaft in five flush segments: steel, brass band, cloth wrap, brass
+#     band, steel (z 0.100 .. 0.300) ----------------------------------------
+shaft_a = box(0.018, 0.018, 0.055)
+	| mat("steel", color=(0.62, 0.66, 0.72), roughness=0.4)
+	| move(0.0, 0.0, 0.1275)
+
+band_a = box(0.028, 0.028, 0.020)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(0.0, 0.0, 0.165)
+
+wrap = box(0.026, 0.026, 0.040)
+	| mat("cloth", color=(0.24, 0.30, 0.42), roughness=0.9)
+	| move(0.0, 0.0, 0.195)
+
+band_b = box(0.028, 0.028, 0.020)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(0.0, 0.0, 0.225)
+
+shaft_b = box(0.018, 0.018, 0.065)
+	| mat("steel", color=(0.62, 0.66, 0.72), roughness=0.4)
+	| move(0.0, 0.0, 0.2675)
+
+# --- brass crystal cup (z 0.300 .. 0.324) ----------------------------------
+cup = box(0.062, 0.062, 0.024)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(0.0, 0.0, 0.312)
+
+# --- octahedral aether crystal: two 4-sided cones, tips 2 mm clear of the
+#     cup and bases flush at z 0.394 (r 0.038 at the waist) ----------------
+crystal_low = cone(0.0, 0.038, 0.070, segs=4)
+	| mat("wand_crystal", color=(0.35, 0.85, 0.80), roughness=0.25, emissive=(0.10, 0.55, 0.52))
+	| move(0.0, 0.0, 0.359)
+
+crystal_top = cone(0.038, 0.0, 0.060, segs=4)
+	| mat("wand_crystal", color=(0.35, 0.85, 0.80), roughness=0.25, emissive=(0.10, 0.55, 0.52))
+	| move(0.0, 0.0, 0.424)
+
+# --- brass cradle ring around the crystal waist (inner r 0.040 > 0.038) ----
+cradle = pipe(0.048, 0.040, 0.022, segs=12)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(0.0, 0.0, 0.404)

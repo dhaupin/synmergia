@@ -1,0 +1,66 @@
+# furn_plank_bed.sculta -- a simple wooden plank bed with a folded wool blanket
+# and a white pillow. Units: metres, Z-up. Pivot: base centre.
+leg_a = box(0.08, 0.08, 0.35)
+	| mat("bed_wood", color=(0.45, 0.30, 0.18), roughness=0.85)
+	| move(-0.90, -0.38, 0.0)
+	| align(z, min, 0.0)
+
+leg_b = box(0.08, 0.08, 0.35)
+	| mat("bed_wood", color=(0.45, 0.30, 0.18), roughness=0.85)
+	| move(-0.90, 0.38, 0.0)
+	| align(z, min, 0.0)
+
+leg_c = box(0.08, 0.08, 0.35)
+	| mat("bed_wood", color=(0.45, 0.30, 0.18), roughness=0.85)
+	| move(0.90, -0.38, 0.0)
+	| align(z, min, 0.0)
+
+leg_d = box(0.08, 0.08, 0.35)
+	| mat("bed_wood", color=(0.45, 0.30, 0.18), roughness=0.85)
+	| move(0.90, 0.38, 0.0)
+	| align(z, min, 0.0)
+
+rail_front = box(1.72, 0.09, 0.10)
+	| mat("bed_wood_dark", color=(0.36, 0.23, 0.14), roughness=0.85)
+	| move(0.0, -0.405, 0.0)
+	| align(z, min, 0.35)
+
+rail_back = box(1.72, 0.09, 0.10)
+	| mat("bed_wood_dark", color=(0.36, 0.23, 0.14), roughness=0.85)
+	| move(0.0, 0.405, 0.0)
+	| align(z, min, 0.35)
+
+headboard = box(0.07, 0.92, 0.50)
+	| bevel(top_rim, 0.02)
+	| mat("bed_wood_dark", color=(0.36, 0.23, 0.14), roughness=0.85)
+	| move(-0.905, 0.0, 0.0)
+	| align(z, min, 0.35)
+
+footboard = box(0.06, 0.92, 0.22)
+	| bevel(top_rim, 0.02)
+	| mat("bed_wood_dark", color=(0.36, 0.23, 0.14), roughness=0.85)
+	| move(0.90, 0.0, 0.0)
+	| align(z, min, 0.35)
+
+platform = box(1.72, 0.72, 0.08)
+	| mat("bed_plank", color=(0.56, 0.42, 0.27), roughness=0.8)
+	| align(z, min, 0.37)
+
+pillow = box(0.44, 0.56, 0.12)
+	| bevel(top_rim, 0.035)
+	| mat("bed_linen", color=(0.90, 0.88, 0.80), roughness=0.95)
+	| move(-0.62, 0.0, 0.0)
+	| align(z, min, 0.45)
+
+blanket = box(0.80, 0.72, 0.05)
+	| mat("bed_wool", color=(0.62, 0.22, 0.16), roughness=0.95)
+	| move(0.46, 0.0, 0.0)
+	| align(z, min, 0.45)
+
+blanket_fold = box(0.20, 0.66, 0.08)
+	| bevel(top_rim, 0.02)
+	| mat("bed_wool_light", color=(0.74, 0.34, 0.22), roughness=0.95)
+	| move(0.70, 0.0, 0.0)
+	| align(z, min, 0.50)
+
+pivot("base")

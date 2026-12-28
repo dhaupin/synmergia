@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "akkan_stealth_deep"
 display_name = "Deep Stealth"
 description = "Melds into deep shadow. Reduces detection range by 60%. Breaks on damage or combat actions."
+icon_path = "res://icons/skills/akkan_stealth_deep.png"
 skill_type = 1
 target_type = 2
 mana_cost = 0

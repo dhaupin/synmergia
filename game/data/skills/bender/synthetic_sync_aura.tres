@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "synthetic_sync_aura"
 display_name = "Sync Aura"
 description = "Broadcasts a synchronization pulse. Allies speed up; enemies slow down."
+icon_path = "res://icons/skills/synthetic_sync_aura.png"
 skill_type = 5
 target_type = 2
 mana_cost = 40

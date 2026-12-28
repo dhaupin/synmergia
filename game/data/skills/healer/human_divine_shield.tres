@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "human_divine_shield"
 display_name = "Divine Shield"
 description = "Wraps an ally in divine protection, making them immune to all damage for a short time."
+icon_path = "res://icons/skills/human_divine_shield.png"
 skill_type = 5
 target_type = 3
 mana_cost = 50

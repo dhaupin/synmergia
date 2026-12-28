@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "akkan_rune_transfer"
 display_name = "Rune Transfer"
 description = "Channels rune energy into an ally, transferring a portion of the caster's mana to them."
+icon_path = "res://icons/skills/akkan_rune_transfer.png"
 skill_type = 0
 target_type = 3
 mana_cost = 0

@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "synthetic_redistribute"
 display_name = "Redistribute"
 description = "SIGNATURE Synthetic technique. Fully restores all allies health, mana, and removes all debuffs. 45s cooldown."
+icon_path = "res://icons/skills/synthetic_redistribute.png"
 skill_type = 5
 target_type = 2
 mana_cost = 80

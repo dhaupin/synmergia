@@ -12,3 +12,4 @@ effect_type = 0
 duration = 4.0
 stat_modifiers = {"strength": 12}
 show_in_buff_bar = true
+icon_path = "res://icons/buffs/battle_cry_dmg.png"

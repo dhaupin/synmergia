@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "human_enchant_weapon"
 display_name = "Enchant Weapon"
 description = "Enchants the warrior's weapon with arcane energy, increasing attack power for a duration."
+icon_path = "res://icons/skills/human_enchant_weapon.png"
 skill_type = 1
 target_type = 1
 mana_cost = 25

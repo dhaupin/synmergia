@@ -12,3 +12,4 @@ effect_type = 0
 duration = 3.0
 immune_all = true
 show_in_buff_bar = true
+icon_path = "res://icons/buffs/divine_shield.png"

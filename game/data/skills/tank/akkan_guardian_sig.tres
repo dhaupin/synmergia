@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "akkan_guardian_sig"
 display_name = "Last Bastion"
 description = "SIGNATURE Human Guardian fortitude expressed through Akkan endurance. Becomes immune to damage for a short time at critical health."
+icon_path = "res://icons/skills/akkan_guardian_sig.png"
 skill_type = 0
 target_type = 2
 mana_cost = 80

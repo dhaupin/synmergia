@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "akkan_ambush"
 display_name = "Ambush"
 description = "Strikes an unaware enemy from stealth for massive bonus damage."
+icon_path = "res://icons/skills/akkan_ambush.png"
 skill_type = 1
 target_type = 0
 mana_cost = 20

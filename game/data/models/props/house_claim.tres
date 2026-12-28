@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ModelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/model_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "house_claim"
+display_name = "Claim Tent"
+description = "A timber-frame salvage-canvas tent roped to a fresh plot, with a bedroll, a lantern and a teal wake-clasp on the doorpost."
+kind = 1
+asset_path = "res://data/models/props/house_claim.glb"
+scale = 1.0
+source_path = "game/data/art/src/house_claim/house_claim.sculta"
+generator = "sculta 0.4.7 (npx -y sculta-3d eval --scene --critique)"
+license = "MIT"

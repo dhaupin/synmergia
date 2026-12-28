@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "akkan_hex"
 display_name = "Hex"
 description = "Places a debilitating curse on an enemy, slowing movement and reducing damage output."
+icon_path = "res://icons/skills/akkan_hex.png"
 skill_type = 5
 target_type = 0
 mana_cost = 25

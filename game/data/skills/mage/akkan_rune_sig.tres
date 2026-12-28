@@ -8,6 +8,7 @@ damage_type = "magical"
 id = "akkan_rune_sig"
 display_name = "Rune Mastery"
 description = "SIGNATURE Akkan Mage technique. Channels void energy into devastating rune-based attacks that pierce magical barriers."
+icon_path = "res://icons/skills/akkan_rune_sig.png"
 skill_type = 1
 target_type = 0
 mana_cost = 35

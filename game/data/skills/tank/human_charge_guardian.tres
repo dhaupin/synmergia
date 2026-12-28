@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "human_charge_guardian"
 display_name = "Shield Charge"
 description = "Charges forward, slamming into enemies in your path and knocking them back."
+icon_path = "res://icons/skills/human_charge_guardian.png"
 skill_type = 0
 target_type = 5
 mana_cost = 18

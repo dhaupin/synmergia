@@ -8,6 +8,7 @@ damage_type = "magical"
 id = "akkan_exploding_rune"
 display_name = "Exploding Rune"
 description = "Plants a volatile rune at the target location. After a brief delay it detonates violently."
+icon_path = "res://icons/skills/akkan_exploding_rune.png"
 skill_type = 0
 target_type = 5
 mana_cost = 35
