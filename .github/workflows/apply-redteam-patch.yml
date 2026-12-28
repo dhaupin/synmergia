@@ -15,7 +15,7 @@ jobs:
       - name: Apply staged patch
         run: |
           set -euo pipefail
-          cat .redteam/part-00 .redteam/part-01 .redteam/part-02 .redteam/part-03 .redteam/part-04 .redteam/part-05 .redteam/part-06 | base64 -d > /tmp/redteam.patch
+          cat .redteam/p-* | base64 -d > /tmp/redteam.patch
           git apply --exclude='changelog.d/*' /tmp/redteam.patch
           git rm -r .redteam
           git rm .github/workflows/apply-redteam-patch.yml
