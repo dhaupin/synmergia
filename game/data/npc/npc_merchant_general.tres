@@ -6,6 +6,7 @@
 script = ExtResource("1")
 id = "npc_merchant_general"
 model_id = "npc_merchant_general"
+icon_path = "res://icons/npcs/merchant_general.png"
 display_name = "General Merchant"
 description = "A traveling merchant selling various goods."
 level = 1

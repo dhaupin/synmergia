@@ -105,6 +105,25 @@ name their GLB in `model_path`; `HousingService._build_house_node` mounts it
 folded per material with collision-only wall/roof boxes.
 `game/tests/probe_housing_models.gd` holds those laws.
 
+## Gear built with sculta (T097-SYN-PG07M)
+
+Fourteen gear models use the same sculta recipe beside the twelve box-built
+canon pieces (`gear_parts.json`): `gear_mace`, `gear_spear`, `gear_lance`,
+`gear_scythe`, `gear_bow`, `gear_crossbow`, `gear_wand`, `gear_relic`,
+`gear_legs`, `gear_bracers`, `gear_amulet`, `gear_bracelet`, `gear_breather`
+and `gear_tablet`. Each source is `game/data/art/src/<id>/<id>.sculta`, each
+record is `gear/<id>.tres` (`kind = 1`, scale 1.0, source / generator
+`sculta 0.5.1 (npx -y sculta-3d eval --scene --critique)` / license MIT, clean
+lint) and each GLB is `gear/<id>.glb` (150 parts, 4,150 triangles in total).
+Weapons keep the ORIGIN AT THE GRIP and run along sculta +Z; armour and
+accessory pieces are centred on their attach point with the front on sculta
+-Y (Godot +Z); paired pieces (bracers, bracelet) are radially symmetric around
+Z on a sided bone. The equipment records in `data/weapons`, `data/armors` and
+`data/accessories` name them through `gear_model_id`, `attach_bone`,
+`gear_fit`, `gear_region` and `gear_pair`. `game/tests/probe_gear_library.gd`
+gates the library (records, bounds, wiring, pinned per-model coverage, one
+real mount per model); `game/tests/probe_gear_frames.gd` is the pixel receipt.
+
 ## Eighteen bespoke NPC bodies, twenty records over them
 
 Blender 4.3.2 is installed and staged since round 43, so an NPC body is

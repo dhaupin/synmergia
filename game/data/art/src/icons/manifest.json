@@ -2288,6 +2288,72 @@
       "source_url": "https://www.codebuff.com/api/v1/generate-image/7dea8a57-f7f8-4b8f-a831-2fb7bf1f7317.jpg"
     },
     {
+      "id": "items/axe_canon",
+      "kind": "icon",
+      "family": "items",
+      "title": "Concord War Axe",
+      "file": "items__axe_canon.webp",
+      "width": 259,
+      "height": 265,
+      "size": 64,
+      "subject": "a single-bitted iron war axe with a brass collar and leather-wrapped haft",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a single-bitted iron war axe with a brass collar and leather-wrapped haft. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/cb1b5903-1490-4552-8e1d-618987f1362f.jpg",
+      "sheet": "t097_gear_a.jpg",
+      "sheet_cell": [
+        1,
+        1
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "items/boots_canon",
+      "kind": "icon",
+      "family": "items",
+      "title": "Canon Boots",
+      "file": "items__boots_canon.webp",
+      "width": 261,
+      "height": 267,
+      "size": 64,
+      "subject": "a tall brown leather boot with a brass buckle on the cuff",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a tall brown leather boot with a brass buckle on the cuff. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/cb1b5903-1490-4552-8e1d-618987f1362f.jpg",
+      "sheet": "t097_gear_a.jpg",
+      "sheet_cell": [
+        3,
+        0
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "items/breastplate_canon",
+      "kind": "icon",
+      "family": "items",
+      "title": "Concord Breastplate",
+      "file": "items__breastplate_canon.webp",
+      "width": 259,
+      "height": 258,
+      "size": 64,
+      "subject": "a polished steel breastplate with a brass gorget and a leather belt strap",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a polished steel breastplate with a brass gorget and a leather belt strap. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/cb1b5903-1490-4552-8e1d-618987f1362f.jpg",
+      "sheet": "t097_gear_a.jpg",
+      "sheet_cell": [
+        2,
+        1
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
       "id": "items/breather_abyss_pearl",
       "kind": "icon",
       "family": "items",
@@ -2327,6 +2393,28 @@
       "source_url": "https://www.codebuff.com/api/v1/generate-image/756c74ad-1af1-4ac0-b531-97ea2db91398.jpg"
     },
     {
+      "id": "items/cloak_canon",
+      "kind": "icon",
+      "family": "items",
+      "title": "Concord Cloak",
+      "file": "items__cloak_canon.webp",
+      "width": 268,
+      "height": 267,
+      "size": 64,
+      "subject": "a deep blue hooded travelling cloak with a folded collar",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a deep blue hooded travelling cloak with a folded collar. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/cb1b5903-1490-4552-8e1d-618987f1362f.jpg",
+      "sheet": "t097_gear_a.jpg",
+      "sheet_cell": [
+        3,
+        2
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
       "id": "items/coin_ancient",
       "kind": "icon",
       "family": "items",
@@ -2351,6 +2439,116 @@
       "subject": "a small wooden crate sealed with a glowing blue sky-sign stamp on its lid",
       "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a small wooden crate sealed with a glowing blue sky-sign stamp on its lid. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
       "source_url": "https://www.codebuff.com/api/v1/generate-image/d3570d5e-8c18-4caf-ba5e-4b7d12978dfc.jpg"
+    },
+    {
+      "id": "items/dagger_canon",
+      "kind": "icon",
+      "family": "items",
+      "title": "Concord Dirk",
+      "file": "items__dagger_canon.webp",
+      "width": 268,
+      "height": 265,
+      "size": 64,
+      "subject": "a short steel dirk with a brass pommel and dark leather grip",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a short steel dirk with a brass pommel and dark leather grip. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/cb1b5903-1490-4552-8e1d-618987f1362f.jpg",
+      "sheet": "t097_gear_a.jpg",
+      "sheet_cell": [
+        1,
+        2
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "items/girdle_canon",
+      "kind": "icon",
+      "family": "items",
+      "title": "Canon Girdle",
+      "file": "items__girdle_canon.webp",
+      "width": 259,
+      "height": 267,
+      "size": 64,
+      "subject": "a wide brown leather belt with a square brass buckle",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a wide brown leather belt with a square brass buckle. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/cb1b5903-1490-4552-8e1d-618987f1362f.jpg",
+      "sheet": "t097_gear_a.jpg",
+      "sheet_cell": [
+        3,
+        1
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "items/harness_canon",
+      "kind": "icon",
+      "family": "items",
+      "title": "Concord Harness",
+      "file": "items__harness_canon.webp",
+      "width": 258,
+      "height": 267,
+      "size": 64,
+      "subject": "brown leather shoulder harness straps with steel buckles",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: brown leather shoulder harness straps with steel buckles. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/cb1b5903-1490-4552-8e1d-618987f1362f.jpg",
+      "sheet": "t097_gear_a.jpg",
+      "sheet_cell": [
+        3,
+        3
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "items/helm_canon",
+      "kind": "icon",
+      "family": "items",
+      "title": "Concord Helm",
+      "file": "items__helm_canon.webp",
+      "width": 268,
+      "height": 258,
+      "size": 64,
+      "subject": "a steel dome helmet with a brass brim and a small blue cloth crest",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a steel dome helmet with a brass brim and a small blue cloth crest. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/cb1b5903-1490-4552-8e1d-618987f1362f.jpg",
+      "sheet": "t097_gear_a.jpg",
+      "sheet_cell": [
+        2,
+        2
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "items/pauldrons_canon",
+      "kind": "icon",
+      "family": "items",
+      "title": "Concord Pauldrons",
+      "file": "items__pauldrons_canon.webp",
+      "width": 258,
+      "height": 258,
+      "size": 64,
+      "subject": "a single steel shoulder plate with brass trim",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a single steel shoulder plate with brass trim. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/cb1b5903-1490-4552-8e1d-618987f1362f.jpg",
+      "sheet": "t097_gear_a.jpg",
+      "sheet_cell": [
+        2,
+        3
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
     },
     {
       "id": "items/scrap_lumber",
@@ -2392,6 +2590,28 @@
       "source_url": "https://www.codebuff.com/api/v1/generate-image/4f8776d3-5dd0-471f-84a1-21b33eb8afdb.jpg"
     },
     {
+      "id": "items/shield_canon",
+      "kind": "icon",
+      "family": "items",
+      "title": "Concord Kite Shield",
+      "file": "items__shield_canon.webp",
+      "width": 261,
+      "height": 258,
+      "size": 64,
+      "subject": "a steel kite shield with a brass rim and a round brass boss",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a steel kite shield with a brass rim and a round brass boss. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/cb1b5903-1490-4552-8e1d-618987f1362f.jpg",
+      "sheet": "t097_gear_a.jpg",
+      "sheet_cell": [
+        2,
+        0
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
       "id": "items/skiff_ticket",
       "kind": "icon",
       "family": "items",
@@ -2418,6 +2638,28 @@
       "source_url": "https://www.codebuff.com/api/v1/generate-image/e9c819fb-23da-423e-9561-838cabb1aa4d.jpg"
     },
     {
+      "id": "items/staff_canon",
+      "kind": "icon",
+      "family": "items",
+      "title": "Concord Quarterstaff",
+      "file": "items__staff_canon.webp",
+      "width": 258,
+      "height": 265,
+      "size": 64,
+      "subject": "a tall ironwood staff with a brass-banded crown and leather grip",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a tall ironwood staff with a brass-banded crown and leather grip. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/cb1b5903-1490-4552-8e1d-618987f1362f.jpg",
+      "sheet": "t097_gear_a.jpg",
+      "sheet_cell": [
+        1,
+        3
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
       "id": "items/strait_charm",
       "kind": "icon",
       "family": "items",
@@ -2429,6 +2671,28 @@
       "subject": "a small knot of rope sealed in glossy black pitch, hung as a talisman",
       "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a small knot of rope sealed in glossy black pitch, hung as a talisman. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
       "source_url": "https://www.codebuff.com/api/v1/generate-image/a56ab821-41fe-43a5-b5eb-b2bfb262f3fa.jpg"
+    },
+    {
+      "id": "items/sword_canon",
+      "kind": "icon",
+      "family": "items",
+      "title": "Concord Longsword",
+      "file": "items__sword_canon.webp",
+      "width": 261,
+      "height": 265,
+      "size": 64,
+      "subject": "a plain silver longsword with a brass crossguard and dark leather grip, angled slightly",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a plain silver longsword with a brass crossguard and dark leather grip, angled slightly. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/cb1b5903-1490-4552-8e1d-618987f1362f.jpg",
+      "sheet": "t097_gear_a.jpg",
+      "sheet_cell": [
+        1,
+        0
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
     },
     {
       "id": "items/tablet_clay",
@@ -2652,6 +2916,437 @@
       "source_url": "https://www.codebuff.com/api/v1/generate-image/42f662e8-6fcf-421d-b62c-e7f9c656739b.jpg"
     },
     {
+      "id": "npcs/armory_capital",
+      "kind": "icon",
+      "family": "npcs",
+      "title": "Royal Armorer",
+      "file": "npcs__armory_capital.webp",
+      "width": 217,
+      "height": 236,
+      "size": 64,
+      "subject": "a polished steel breastplate with a royal brass crest mounted on a wooden stand",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a polished steel breastplate with a royal brass crest mounted on a wooden stand. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/63f25c10-1bac-44d9-af58-54339347e6b7.jpg",
+      "sheet": "t097_npcs_a.jpg",
+      "sheet_cell": [
+        0,
+        0
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "npcs/banker_capital",
+      "kind": "icon",
+      "family": "npcs",
+      "title": "Concord Banker",
+      "file": "npcs__banker_capital.webp",
+      "width": 221,
+      "height": 236,
+      "size": 64,
+      "subject": "a heavy iron-banded strongbox with a brass seal and neat stacked gold coins",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a heavy iron-banded strongbox with a brass seal and neat stacked gold coins. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/63f25c10-1bac-44d9-af58-54339347e6b7.jpg",
+      "sheet": "t097_npcs_a.jpg",
+      "sheet_cell": [
+        0,
+        1
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "npcs/banker_village",
+      "kind": "icon",
+      "family": "npcs",
+      "title": "Village Banker",
+      "file": "npcs__banker_village.webp",
+      "width": 224,
+      "height": 236,
+      "size": 64,
+      "subject": "a small wooden coin chest with a brass lock and a stack of gold coins",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a small wooden coin chest with a brass lock and a stack of gold coins. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/63f25c10-1bac-44d9-af58-54339347e6b7.jpg",
+      "sheet": "t097_npcs_a.jpg",
+      "sheet_cell": [
+        0,
+        2
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "npcs/black_market_fixer",
+      "kind": "icon",
+      "family": "npcs",
+      "title": "Underdeck Fixer",
+      "file": "npcs__black_market_fixer.webp",
+      "width": 191,
+      "height": 236,
+      "size": 64,
+      "subject": "a black leather coin purse with a slim silver dagger stuck through its strap",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a black leather coin purse with a slim silver dagger stuck through its strap. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/63f25c10-1bac-44d9-af58-54339347e6b7.jpg",
+      "sheet": "t097_npcs_a.jpg",
+      "sheet_cell": [
+        0,
+        3
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "npcs/blacksmith_capital",
+      "kind": "icon",
+      "family": "npcs",
+      "title": "Concord Smithy",
+      "file": "npcs__blacksmith_capital.webp",
+      "width": 217,
+      "height": 259,
+      "size": 64,
+      "subject": "a heavy black anvil crossed with a smith's hammer and glowing orange sparks",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a heavy black anvil crossed with a smith's hammer and glowing orange sparks. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/63f25c10-1bac-44d9-af58-54339347e6b7.jpg",
+      "sheet": "t097_npcs_a.jpg",
+      "sheet_cell": [
+        1,
+        0
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "npcs/blacksmith_village",
+      "kind": "icon",
+      "family": "npcs",
+      "title": "Village Smithy",
+      "file": "npcs__blacksmith_village.webp",
+      "width": 508,
+      "height": 508,
+      "size": 64,
+      "subject": "a smith's hammer resting on a black anvil beside a horseshoe",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a smith's hammer resting on a black anvil beside a horseshoe. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/74f38010-848d-4b80-b458-d3ca89c48a20.jpg"
+    },
+    {
+      "id": "npcs/concord_herald",
+      "kind": "icon",
+      "family": "npcs",
+      "title": "Concord Herald",
+      "file": "npcs__concord_herald.webp",
+      "width": 224,
+      "height": 259,
+      "size": 64,
+      "subject": "a brass herald's horn with a long teal pennant hanging from it",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a brass herald's horn with a long teal pennant hanging from it. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/63f25c10-1bac-44d9-af58-54339347e6b7.jpg",
+      "sheet": "t097_npcs_a.jpg",
+      "sheet_cell": [
+        1,
+        2
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "npcs/deep_warden",
+      "kind": "icon",
+      "family": "npcs",
+      "title": "Deep Warden",
+      "file": "npcs__deep_warden.webp",
+      "width": 191,
+      "height": 259,
+      "size": 64,
+      "subject": "a glowing molten-orange hearth brazier burning on an iron tripod",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a glowing molten-orange hearth brazier burning on an iron tripod. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/63f25c10-1bac-44d9-af58-54339347e6b7.jpg",
+      "sheet": "t097_npcs_a.jpg",
+      "sheet_cell": [
+        1,
+        3
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "npcs/elder_capital",
+      "kind": "icon",
+      "family": "npcs",
+      "title": "Strand Keeper",
+      "file": "npcs__elder_capital.webp",
+      "width": 217,
+      "height": 235,
+      "size": 64,
+      "subject": "a tall carved stone baywalk lantern pillar with a teal flame burning inside",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a tall carved stone baywalk lantern pillar with a teal flame burning inside. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/63f25c10-1bac-44d9-af58-54339347e6b7.jpg",
+      "sheet": "t097_npcs_a.jpg",
+      "sheet_cell": [
+        2,
+        0
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "npcs/ferryman_sundered",
+      "kind": "icon",
+      "family": "npcs",
+      "title": "Old Brack, the Ferryman",
+      "file": "npcs__ferryman_sundered.webp",
+      "width": 221,
+      "height": 235,
+      "size": 64,
+      "subject": "a wooden ferry boat's steering oar crossed with a coil of rope",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a wooden ferry boat's steering oar crossed with a coil of rope. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/63f25c10-1bac-44d9-af58-54339347e6b7.jpg",
+      "sheet": "t097_npcs_a.jpg",
+      "sheet_cell": [
+        2,
+        1
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "npcs/herbalist_capital",
+      "kind": "icon",
+      "family": "npcs",
+      "title": "Strand Apothecary",
+      "file": "npcs__herbalist_capital.webp",
+      "width": 224,
+      "height": 235,
+      "size": 64,
+      "subject": "a small rack of sea-glass potion bottles in green and blue with cork stoppers",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a small rack of sea-glass potion bottles in green and blue with cork stoppers. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/63f25c10-1bac-44d9-af58-54339347e6b7.jpg",
+      "sheet": "t097_npcs_a.jpg",
+      "sheet_cell": [
+        2,
+        2
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "npcs/herbalist_village",
+      "kind": "icon",
+      "family": "npcs",
+      "title": "Herbalist",
+      "file": "npcs__herbalist_village.webp",
+      "width": 191,
+      "height": 235,
+      "size": 64,
+      "subject": "a stone mortar and pestle filled with green herbs beside a tied herb bundle",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a stone mortar and pestle filled with green herbs beside a tied herb bundle. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/63f25c10-1bac-44d9-af58-54339347e6b7.jpg",
+      "sheet": "t097_npcs_a.jpg",
+      "sheet_cell": [
+        2,
+        3
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "npcs/jeweler_haven",
+      "kind": "icon",
+      "family": "npcs",
+      "title": "Haven Jeweler",
+      "file": "npcs__jeweler_haven.webp",
+      "width": 217,
+      "height": 223,
+      "size": 64,
+      "subject": "a large iridescent blue-green abyss pearl set in a brass ring beside a kelp strand",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a large iridescent blue-green abyss pearl set in a brass ring beside a kelp strand. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/63f25c10-1bac-44d9-af58-54339347e6b7.jpg",
+      "sheet": "t097_npcs_a.jpg",
+      "sheet_cell": [
+        3,
+        0
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "npcs/merchant_capital",
+      "kind": "icon",
+      "family": "npcs",
+      "title": "Strand Merchant",
+      "file": "npcs__merchant_capital.webp",
+      "width": 221,
+      "height": 223,
+      "size": 64,
+      "subject": "a brass trade purse with a small square ship-coin and a folded bolt of blue cloth",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a brass trade purse with a small square ship-coin and a folded bolt of blue cloth. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/63f25c10-1bac-44d9-af58-54339347e6b7.jpg",
+      "sheet": "t097_npcs_a.jpg",
+      "sheet_cell": [
+        3,
+        1
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "npcs/merchant_general",
+      "kind": "icon",
+      "family": "npcs",
+      "title": "General Merchant",
+      "file": "npcs__merchant_general.webp",
+      "width": 224,
+      "height": 223,
+      "size": 64,
+      "subject": "a bulging merchant's leather backpack with a bedroll and a cooking pot tied on",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a bulging merchant's leather backpack with a bedroll and a cooking pot tied on. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/63f25c10-1bac-44d9-af58-54339347e6b7.jpg",
+      "sheet": "t097_npcs_a.jpg",
+      "sheet_cell": [
+        3,
+        2
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "npcs/salvor_wreck",
+      "kind": "icon",
+      "family": "npcs",
+      "title": "Mag the Salvor",
+      "file": "npcs__salvor_wreck.webp",
+      "width": 191,
+      "height": 223,
+      "size": 64,
+      "subject": "a brass diving helmet with a rusty iron anchor caught in a coil of rope",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a brass diving helmet with a rusty iron anchor caught in a coil of rope. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/63f25c10-1bac-44d9-af58-54339347e6b7.jpg",
+      "sheet": "t097_npcs_a.jpg",
+      "sheet_cell": [
+        3,
+        3
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "npcs/skill_academy_capital",
+      "kind": "icon",
+      "family": "npcs",
+      "title": "Master Trainer",
+      "file": "npcs__skill_academy_capital.webp",
+      "width": 261,
+      "height": 264,
+      "size": 64,
+      "subject": "a steel training sword crossed with an open skill book and a gold master's ribbon",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a steel training sword crossed with an open skill book and a gold master's ribbon. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/cb1b5903-1490-4552-8e1d-618987f1362f.jpg",
+      "sheet": "t097_gear_a.jpg",
+      "sheet_cell": [
+        0,
+        0
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "npcs/skill_academy_village",
+      "kind": "icon",
+      "family": "npcs",
+      "title": "Warden Trainer",
+      "file": "npcs__skill_academy_village.webp",
+      "width": 259,
+      "height": 264,
+      "size": 64,
+      "subject": "a wooden practice sword crossed with a round wooden buckler",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a wooden practice sword crossed with a round wooden buckler. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/cb1b5903-1490-4552-8e1d-618987f1362f.jpg",
+      "sheet": "t097_gear_a.jpg",
+      "sheet_cell": [
+        0,
+        1
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "npcs/tidewright_fenwick",
+      "kind": "icon",
+      "family": "npcs",
+      "title": "Haven Tidewright",
+      "file": "npcs__tidewright_fenwick.webp",
+      "width": 268,
+      "height": 264,
+      "size": 64,
+      "subject": "a woodworker's saw and a wooden mallet crossed over fresh cut planks",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a woodworker's saw and a wooden mallet crossed over fresh cut planks. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/cb1b5903-1490-4552-8e1d-618987f1362f.jpg",
+      "sheet": "t097_gear_a.jpg",
+      "sheet_cell": [
+        0,
+        2
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "npcs/village_elder",
+      "kind": "icon",
+      "family": "npcs",
+      "title": "Village Elder",
+      "file": "npcs__village_elder.webp",
+      "width": 258,
+      "height": 264,
+      "size": 64,
+      "subject": "a gnarled wooden walking staff with a hanging amber lantern and a tied scroll",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a gnarled wooden walking staff with a hanging amber lantern and a tied scroll. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/cb1b5903-1490-4552-8e1d-618987f1362f.jpg",
+      "sheet": "t097_gear_a.jpg",
+      "sheet_cell": [
+        0,
+        3
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
       "id": "portals/sunken_vault",
       "kind": "icon",
       "family": "portals",
@@ -2871,6 +3566,72 @@
       "subject": "a broken ship's prow with a tattered sail rising from blue waves",
       "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a broken ship's prow with a tattered sail rising from blue waves. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
       "source_url": "https://www.codebuff.com/api/v1/generate-image/7dc60a0e-a838-4a7f-8839-98a4f2bbde4f.jpg"
+    },
+    {
+      "id": "signs/the_awakening",
+      "kind": "icon",
+      "family": "signs",
+      "title": "The Awakening",
+      "file": "signs__the_awakening.webp",
+      "width": 342,
+      "height": 431,
+      "size": 64,
+      "subject": "a carved rune stone slab with a rising sun rune glowing gold at its centre",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a carved rune stone slab with a rising sun rune glowing gold at its centre. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/f6722bcf-66a7-4efc-a13c-d60f00ca499a.jpg",
+      "sheet": "t097_signs.jpg",
+      "sheet_cell": [
+        0,
+        0
+      ],
+      "sheet_grid": [
+        2,
+        2
+      ]
+    },
+    {
+      "id": "signs/the_sunken_choir",
+      "kind": "icon",
+      "family": "signs",
+      "title": "The Sunken Choir",
+      "file": "signs__the_sunken_choir.webp",
+      "width": 404,
+      "height": 431,
+      "size": 64,
+      "subject": "a barnacle-crusted stone tablet carved with a singing mouth and wavy musical runes, dripping seawater",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a barnacle-crusted stone tablet carved with a singing mouth and wavy musical runes, dripping seawater. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/f6722bcf-66a7-4efc-a13c-d60f00ca499a.jpg",
+      "sheet": "t097_signs.jpg",
+      "sheet_cell": [
+        0,
+        1
+      ],
+      "sheet_grid": [
+        2,
+        2
+      ]
+    },
+    {
+      "id": "signs/the_wandering_grove",
+      "kind": "icon",
+      "family": "signs",
+      "title": "The Wandering Grove",
+      "file": "signs__the_wandering_grove.webp",
+      "width": 342,
+      "height": 442,
+      "size": 64,
+      "subject": "a moss-covered wooden signpost shaped like a small living tree with green leaves and a spiral rune",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a moss-covered wooden signpost shaped like a small living tree with green leaves and a spiral rune. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/f6722bcf-66a7-4efc-a13c-d60f00ca499a.jpg",
+      "sheet": "t097_signs.jpg",
+      "sheet_cell": [
+        1,
+        0
+      ],
+      "sheet_grid": [
+        2,
+        2
+      ]
     },
     {
       "id": "skills/akkan_aimed_shot",
@@ -9360,6 +10121,604 @@
       "sheet_grid": [
         4,
         4
+      ]
+    },
+    {
+      "id": "titles/beastfriend",
+      "kind": "icon",
+      "family": "titles",
+      "title": "Beast Friend",
+      "file": "titles__beastfriend.webp",
+      "width": 223,
+      "height": 244,
+      "size": 64,
+      "subject": "a braided leather bridle with three small silver beast-head charms hanging from it",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a braided leather bridle with three small silver beast-head charms hanging from it. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/699c0fc3-05ed-49c2-abed-63048d726380.jpg",
+      "sheet": "t097_titles_a.jpg",
+      "sheet_cell": [
+        0,
+        0
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "titles/bloodthirsty",
+      "kind": "icon",
+      "family": "titles",
+      "title": "Bloodthirsty",
+      "file": "titles__bloodthirsty.webp",
+      "width": 216,
+      "height": 244,
+      "size": 64,
+      "subject": "a snarling iron wolf-skull pendant hanging from a torn crimson ribbon with one red blood drop",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a snarling iron wolf-skull pendant hanging from a torn crimson ribbon with one red blood drop. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/699c0fc3-05ed-49c2-abed-63048d726380.jpg",
+      "sheet": "t097_titles_a.jpg",
+      "sheet_cell": [
+        0,
+        1
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "titles/bloomwarden",
+      "kind": "icon",
+      "family": "titles",
+      "title": "Bloomwarden",
+      "file": "titles__bloomwarden.webp",
+      "width": 193,
+      "height": 244,
+      "size": 64,
+      "subject": "a warden's iron lantern holding a caged violet bloom flower behind black bars",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a warden's iron lantern holding a caged violet bloom flower behind black bars. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/699c0fc3-05ed-49c2-abed-63048d726380.jpg",
+      "sheet": "t097_titles_a.jpg",
+      "sheet_cell": [
+        0,
+        2
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "titles/collector",
+      "kind": "icon",
+      "family": "titles",
+      "title": "Collector",
+      "file": "titles__collector.webp",
+      "width": 199,
+      "height": 244,
+      "size": 64,
+      "subject": "a bulging tied leather pouch with a brass key and three cut gems spilling out",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a bulging tied leather pouch with a brass key and three cut gems spilling out. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/699c0fc3-05ed-49c2-abed-63048d726380.jpg",
+      "sheet": "t097_titles_a.jpg",
+      "sheet_cell": [
+        0,
+        3
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "titles/deepseabaron",
+      "kind": "icon",
+      "family": "titles",
+      "title": "Deep Sea Baron",
+      "file": "titles__deepseabaron.webp",
+      "width": 223,
+      "height": 235,
+      "size": 64,
+      "subject": "a tall brass crown set with dark pearls and a strip of green kelp",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a tall brass crown set with dark pearls and a strip of green kelp. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/699c0fc3-05ed-49c2-abed-63048d726380.jpg",
+      "sheet": "t097_titles_a.jpg",
+      "sheet_cell": [
+        1,
+        0
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "titles/explorer",
+      "kind": "icon",
+      "family": "titles",
+      "title": "Explorer",
+      "file": "titles__explorer.webp",
+      "width": 216,
+      "height": 235,
+      "size": 64,
+      "subject": "worn brown leather boots with a rolled map and a small brass spyglass tucked beside them",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: worn brown leather boots with a rolled map and a small brass spyglass tucked beside them. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/699c0fc3-05ed-49c2-abed-63048d726380.jpg",
+      "sheet": "t097_titles_a.jpg",
+      "sheet_cell": [
+        1,
+        1
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "titles/first_blood",
+      "kind": "icon",
+      "family": "titles",
+      "title": "Bloodletter",
+      "file": "titles__first_blood.webp",
+      "width": 193,
+      "height": 235,
+      "size": 64,
+      "subject": "a short iron knife with a single bright red blood drop on its blade tip",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a short iron knife with a single bright red blood drop on its blade tip. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/699c0fc3-05ed-49c2-abed-63048d726380.jpg",
+      "sheet": "t097_titles_a.jpg",
+      "sheet_cell": [
+        1,
+        2
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "titles/guild_founder",
+      "kind": "icon",
+      "family": "titles",
+      "title": "Guild Founder",
+      "file": "titles__guild_founder.webp",
+      "width": 199,
+      "height": 235,
+      "size": 64,
+      "subject": "a tall heraldic guild banner on a wooden pole topped with a gold finial",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a tall heraldic guild banner on a wooden pole topped with a gold finial. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/699c0fc3-05ed-49c2-abed-63048d726380.jpg",
+      "sheet": "t097_titles_a.jpg",
+      "sheet_cell": [
+        1,
+        3
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "titles/hordebreaker",
+      "kind": "icon",
+      "family": "titles",
+      "title": "Hordebreaker",
+      "file": "titles__hordebreaker.webp",
+      "width": 223,
+      "height": 240,
+      "size": 64,
+      "subject": "a heavy iron mace smashing through a cracked violet monster skull",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a heavy iron mace smashing through a cracked violet monster skull. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/699c0fc3-05ed-49c2-abed-63048d726380.jpg",
+      "sheet": "t097_titles_a.jpg",
+      "sheet_cell": [
+        2,
+        0
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "titles/juggernaut",
+      "kind": "icon",
+      "family": "titles",
+      "title": "Juggernaut",
+      "file": "titles__juggernaut.webp",
+      "width": 216,
+      "height": 240,
+      "size": 64,
+      "subject": "a massive riveted iron tower shield with two crossed iron bands and big rivets",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a massive riveted iron tower shield with two crossed iron bands and big rivets. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/699c0fc3-05ed-49c2-abed-63048d726380.jpg",
+      "sheet": "t097_titles_a.jpg",
+      "sheet_cell": [
+        2,
+        1
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "titles/last_light",
+      "kind": "icon",
+      "family": "titles",
+      "title": "The Last Light",
+      "file": "titles__last_light.webp",
+      "width": 508,
+      "height": 508,
+      "size": 64,
+      "subject": "a stone lighthouse lantern tower with a bright golden flame burning at the top",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a stone lighthouse lantern tower with a bright golden flame burning at the top. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/74f38010-848d-4b80-b458-d3ca89c48a20.jpg"
+    },
+    {
+      "id": "titles/longwatch",
+      "kind": "icon",
+      "family": "titles",
+      "title": "The Long Watch",
+      "file": "titles__longwatch.webp",
+      "width": 199,
+      "height": 240,
+      "size": 64,
+      "subject": "a brass telescope on a small wooden tripod beside a burning candle lantern",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a brass telescope on a small wooden tripod beside a burning candle lantern. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/699c0fc3-05ed-49c2-abed-63048d726380.jpg",
+      "sheet": "t097_titles_a.jpg",
+      "sheet_cell": [
+        2,
+        3
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "titles/mvp",
+      "kind": "icon",
+      "family": "titles",
+      "title": "MVP",
+      "file": "titles__mvp.webp",
+      "width": 223,
+      "height": 228,
+      "size": 64,
+      "subject": "a golden champion's trophy cup with a star engraved on it and a small laurel branch",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a golden champion's trophy cup with a star engraved on it and a small laurel branch. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/699c0fc3-05ed-49c2-abed-63048d726380.jpg",
+      "sheet": "t097_titles_a.jpg",
+      "sheet_cell": [
+        3,
+        0
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "titles/pillarsworn",
+      "kind": "icon",
+      "family": "titles",
+      "title": "Pillarsworn",
+      "file": "titles__pillarsworn.webp",
+      "width": 216,
+      "height": 228,
+      "size": 64,
+      "subject": "a carved white stone pillar bound with three brass rings and a hanging round brass seal medallion",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a carved white stone pillar bound with three brass rings and a hanging round brass seal medallion. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/699c0fc3-05ed-49c2-abed-63048d726380.jpg",
+      "sheet": "t097_titles_a.jpg",
+      "sheet_cell": [
+        3,
+        1
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "titles/roadkeeper",
+      "kind": "icon",
+      "family": "titles",
+      "title": "Roadkeeper",
+      "file": "titles__roadkeeper.webp",
+      "width": 193,
+      "height": 228,
+      "size": 64,
+      "subject": "a wooden signpost with three arrow boards standing on a small cobblestone road",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a wooden signpost with three arrow boards standing on a small cobblestone road. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/699c0fc3-05ed-49c2-abed-63048d726380.jpg",
+      "sheet": "t097_titles_a.jpg",
+      "sheet_cell": [
+        3,
+        2
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "titles/skykeeper",
+      "kind": "icon",
+      "family": "titles",
+      "title": "Keeper of the Sky",
+      "file": "titles__skykeeper.webp",
+      "width": 199,
+      "height": 228,
+      "size": 64,
+      "subject": "a brass armillary sphere with a glowing white star in its centre",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a brass armillary sphere with a glowing white star in its centre. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/699c0fc3-05ed-49c2-abed-63048d726380.jpg",
+      "sheet": "t097_titles_a.jpg",
+      "sheet_cell": [
+        3,
+        3
+      ],
+      "sheet_grid": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "titles/skywatcher",
+      "kind": "icon",
+      "family": "titles",
+      "title": "Skywatcher",
+      "file": "titles__skywatcher.webp",
+      "width": 311,
+      "height": 339,
+      "size": 64,
+      "subject": "an open star almanac book with a glowing teal constellation rising above its pages",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: an open star almanac book with a glowing teal constellation rising above its pages. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/e86a825d-607e-447b-8db4-2ed2834ae406.jpg",
+      "sheet": "t097_titles_b.jpg",
+      "sheet_cell": [
+        0,
+        0
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "titles/slayer",
+      "kind": "icon",
+      "family": "titles",
+      "title": "Slayer",
+      "file": "titles__slayer.webp",
+      "width": 253,
+      "height": 339,
+      "size": 64,
+      "subject": "two crossed broadswords over a round red shield",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: two crossed broadswords over a round red shield. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/e86a825d-607e-447b-8db4-2ed2834ae406.jpg",
+      "sheet": "t097_titles_b.jpg",
+      "sheet_cell": [
+        0,
+        1
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "titles/social_butterfly",
+      "kind": "icon",
+      "family": "titles",
+      "title": "Social Butterfly",
+      "file": "titles__social_butterfly.webp",
+      "width": 166,
+      "height": 339,
+      "size": 64,
+      "subject": "two golden goblets clinking in a toast with small bright sparkles",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: two golden goblets clinking in a toast with small bright sparkles. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/e86a825d-607e-447b-8db4-2ed2834ae406.jpg",
+      "sheet": "t097_titles_b.jpg",
+      "sheet_cell": [
+        0,
+        2
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "titles/streaker",
+      "kind": "icon",
+      "family": "titles",
+      "title": "Streaker",
+      "file": "titles__streaker.webp",
+      "width": 342,
+      "height": 339,
+      "size": 64,
+      "subject": "a steel dagger wreathed in a fast trailing streak of orange flame",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a steel dagger wreathed in a fast trailing streak of orange flame. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/e86a825d-607e-447b-8db4-2ed2834ae406.jpg",
+      "sheet": "t097_titles_b.jpg",
+      "sheet_cell": [
+        0,
+        3
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "titles/trader",
+      "kind": "icon",
+      "family": "titles",
+      "title": "Trader",
+      "file": "titles__trader.webp",
+      "width": 311,
+      "height": 339,
+      "size": 64,
+      "subject": "a small merchant strongbox with a brass lock and gold coins stacked beside it",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a small merchant strongbox with a brass lock and gold coins stacked beside it. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/e86a825d-607e-447b-8db4-2ed2834ae406.jpg",
+      "sheet": "t097_titles_b.jpg",
+      "sheet_cell": [
+        1,
+        0
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "titles/unkillable",
+      "kind": "icon",
+      "family": "titles",
+      "title": "Unkillable",
+      "file": "titles__unkillable.webp",
+      "width": 253,
+      "height": 339,
+      "size": 64,
+      "subject": "a knight's steel breastplate glowing with golden light, a bright golden halo behind it",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a knight's steel breastplate glowing with golden light, a bright golden halo behind it. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/e86a825d-607e-447b-8db4-2ed2834ae406.jpg",
+      "sheet": "t097_titles_b.jpg",
+      "sheet_cell": [
+        1,
+        1
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "titles/vault_reader",
+      "kind": "icon",
+      "family": "titles",
+      "title": "Vault-Reader",
+      "file": "titles__vault_reader.webp",
+      "width": 166,
+      "height": 339,
+      "size": 64,
+      "subject": "a thick ancient brown tome with a glowing teal keyhole rune on its cover and a small brass key",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a thick ancient brown tome with a glowing teal keyhole rune on its cover and a small brass key. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/e86a825d-607e-447b-8db4-2ed2834ae406.jpg",
+      "sheet": "t097_titles_b.jpg",
+      "sheet_cell": [
+        1,
+        2
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "titles/veteran",
+      "kind": "icon",
+      "family": "titles",
+      "title": "Veteran",
+      "file": "titles__veteran.webp",
+      "width": 342,
+      "height": 339,
+      "size": 64,
+      "subject": "a worn bronze officer's medal with a ribbon and three gold chevrons",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a worn bronze officer's medal with a ribbon and three gold chevrons. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/e86a825d-607e-447b-8db4-2ed2834ae406.jpg",
+      "sheet": "t097_titles_b.jpg",
+      "sheet_cell": [
+        1,
+        3
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "titles/veteran_account",
+      "kind": "icon",
+      "family": "titles",
+      "title": "Veteran (A Year)",
+      "file": "titles__veteran_account.webp",
+      "width": 311,
+      "height": 382,
+      "size": 64,
+      "subject": "an hourglass with golden sand and a small brass laurel wreath around its base",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: an hourglass with golden sand and a small brass laurel wreath around its base. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/e86a825d-607e-447b-8db4-2ed2834ae406.jpg",
+      "sheet": "t097_titles_b.jpg",
+      "sheet_cell": [
+        2,
+        0
+      ],
+      "sheet_grid": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "titles/wardens_word",
+      "kind": "icon",
+      "family": "titles",
+      "title": "The Warden's Word",
+      "file": "titles__wardens_word.webp",
+      "width": 404,
+      "height": 442,
+      "size": 64,
+      "subject": "a silver warden's whistle on a chain beside a rolled parchment decree with a red wax seal",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a silver warden's whistle on a chain beside a rolled parchment decree with a red wax seal. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/f6722bcf-66a7-4efc-a13c-d60f00ca499a.jpg",
+      "sheet": "t097_signs.jpg",
+      "sheet_cell": [
+        1,
+        1
+      ],
+      "sheet_grid": [
+        2,
+        2
+      ]
+    },
+    {
+      "id": "titles/waymaker",
+      "kind": "icon",
+      "family": "titles",
+      "title": "Waymaker",
+      "file": "titles__waymaker.webp",
+      "width": 508,
+      "height": 508,
+      "size": 64,
+      "subject": "a glowing golden milestone stone with a carved teal arrow rune on its face",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a glowing golden milestone stone with a carved teal arrow rune on its face. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/74f38010-848d-4b80-b458-d3ca89c48a20.jpg"
+    },
+    {
+      "id": "titles/wind_rider",
+      "kind": "icon",
+      "family": "titles",
+      "title": "Wind Rider",
+      "file": "titles__wind_rider.webp",
+      "width": 342,
+      "height": 382,
+      "size": 64,
+      "subject": "a wooden hang-glider wing with leather straps riding on a swirl of pale wind clouds",
+      "prompt": "Use the attached reference sheet ONLY for its art style: hand-painted 2D fantasy game icons with thick dark ink outlines, chunky bold silhouettes, rich saturated colours, smooth painterly shading and crisp small highlights. Draw ONE new icon in exactly that style: a wooden hang-glider wing with leather straps riding on a swirl of pale wind clouds. Centred, one standalone object filling most of the square frame, three-quarter view. Flat pure white background (#FFFFFF). No drop shadow, no ground, no outer glow, no frame, no border, no text, no letters, no watermark.",
+      "source_url": "https://www.codebuff.com/api/v1/generate-image/e86a825d-607e-447b-8db4-2ed2834ae406.jpg",
+      "sheet": "t097_titles_b.jpg",
+      "sheet_cell": [
+        2,
+        3
+      ],
+      "sheet_grid": [
+        4,
+        3
       ]
     },
     {

@@ -1,0 +1,69 @@
+# gear_bracers.sculta -- Iron Bracers: one forearm bracer, mirrored per arm.
+#
+# Built for the Synmergia model registry (labs/prd-models.md):
+#   res://data/models/gear/gear_bracers.glb   runtime asset (exported, Y-up)
+#   res://data/models/gear/gear_bracers.tres  ModelData record (kind = PROP)
+#
+# Sculta is Z-up; the GLB export maps sculta (x, y, z) -> Godot (x, z, -y).
+# Mounted on the elbow bone (lower_arm_l) and mirrored to the other arm by
+# GearMount. The ORIGIN IS THE ATTACH POINT at the elbow, and the cuff runs
+# DOWN the forearm from it: the lower_arm bone's local +Y points at the wrist,
+# and the model's +Y (sculta +Z) is the bone's +Y, so the sleeve stacks from
+# the elbow end near z 0 to the wrist flare at z +0.23 (T097 live frames: a
+# cuff built toward sculta -Z climbed the upper arm instead). Radially
+# symmetric around Z: the same un-mirrored mesh serves both arms. Front faces
+# sculta -Y.
+# Fit: BONE on lower_arm_l, pair.
+#
+# Stacked octagonal rings (flush butt joints from the elbow end to the wrist
+# end): leather cuff, brass band, steel sleeve, brass band, steel wrist flare;
+# a steel splint plate sits inside the sleeve groove cut for it, with two
+# brass rivets standing proud of the plate.
+#
+# Eval:
+#   sculta-3d eval --scene --critique --json \
+#     -o game/data/models/gear/gear_bracers.glb \
+#     --render artifacts/art_work/gear/gear_bracers.png --size 512 gear_bracers.sculta
+
+# Splint plate volume: cut from the sleeve first, then inserted as its own
+# steel part so the plate sits flush in the groove (no overlap). Front of the
+# octagonal sleeve reaches |y| ~ 0.058.
+_splint = box(0.034, 0.016, 0.118)
+	| move(0.0, -0.0620, 0.090)
+
+_rivet_top = box(0.018, 0.014, 0.018)
+	| move(0.0, -0.0770, 0.050)
+
+_rivet_low = box(0.018, 0.014, 0.018)
+	| move(0.0, -0.0770, 0.130)
+
+# --- cuff sleeve, stacked rings from the elbow end (z 0) to the wrist (+Z) ---
+leather_cuff = pipe(0.062, 0.050, 0.030, segs=8)
+	| mat("leather", color=(0.26, 0.18, 0.12), roughness=0.9)
+	| move(0.0, 0.0, -0.015)
+
+band_top = pipe(0.065, 0.050, 0.030, segs=8)
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
+	| move(0.0, 0.0, 0.015)
+
+sleeve = pipe(0.059, 0.046, 0.120, segs=8)
+	| move(0.0, 0.0, 0.090)
+	| cut(_splint)
+	| mat("steel", color=(0.62, 0.66, 0.72), metallic=0.8, roughness=0.4)
+
+splint = _splint
+	| mat("steel", color=(0.56, 0.60, 0.66), metallic=0.8, roughness=0.45)
+
+rivet_top = _rivet_top
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
+
+rivet_low = _rivet_low
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
+
+band_low = pipe(0.061, 0.046, 0.025, segs=8)
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
+	| move(0.0, 0.0, 0.1625)
+
+wrist_flare = cone(0.050, 0.062, 0.055, segs=8)
+	| mat("steel", color=(0.62, 0.66, 0.72), metallic=0.8, roughness=0.4)
+	| move(0.0, 0.0, 0.2025)

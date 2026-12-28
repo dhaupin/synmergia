@@ -98,8 +98,12 @@ func _run() -> void:
 	# them in model_path and their painted icon in thumbnail_path. 84 -> 87
 	# with the three authored house-tier props (house_claim, house_cottage,
 	# house_hall in props/, built with sculta; HouseData.model_path names
-	# them).
-	_assert(records.size() == 87, "registry holds the 87 shipped records (got %d)" % records.size())
+	# them). 87 -> 101 with the fourteen sculta-authored gear models T097
+	# added (gear_mace, gear_spear, gear_lance, gear_scythe, gear_bow,
+	# gear_crossbow, gear_wand, gear_relic, gear_legs, gear_bracers,
+	# gear_amulet, gear_bracelet, gear_breather, gear_tablet in gear/;
+	# gate: probe_gear_library).
+	_assert(records.size() == 101, "registry holds the 101 shipped records (got %d)" % records.size())
 	var bad := 0
 	for m in records:
 		var errs: PackedStringArray = m.validate()

@@ -199,6 +199,21 @@ No API key for any third-party image service is set in the workspace env.
   imported leaves fold; procedural `merge_under` still keeps named leaves).
   In-engine frames:
   `labs/reports/T096-SYN-MMETX-{claim,cottage,hall,stations}.png`.
+- **Fourth wave (2026-12-28, T097-SYN-PG07M):** fourteen gear models built
+  with the same sculta recipe by three parallel subagents:
+  `gear_mace`, `gear_spear`, `gear_lance`, `gear_scythe`, `gear_bow`,
+  `gear_crossbow`, `gear_wand`, `gear_relic`, `gear_legs`, `gear_bracers`,
+  `gear_amulet`, `gear_bracelet`, `gear_breather`, `gear_tablet`; sources
+  `game/data/art/src/<id>/<id>.sculta`, records `game/data/models/gear/<id>.tres`
+  (`kind = 1`, clean lint, 150 parts / 4,150 tris total). Weapon origin = grip
+  and length on sculta +Z; armour centred on its attach point; paired pieces
+  radially symmetric around Z on a sided bone. Lesson from the live frames:
+  the `lower_arm` bone's local +Y points at the wrist, so a bracer sleeve
+  must run toward sculta +Z from the elbow origin (a -Z cuff climbs the upper
+  arm); weapon lineups read best turned about 28 degrees; a mounted body
+  faces Godot -Z, so the look camera stands on the -Z side. In-engine frames:
+  `labs/reports/T097-SYN-PG07M-live_{melee,ranged,bow,lineup_weapons}.png`,
+  model contact sheet `labs/reports/T097-SYN-PG07M-gear_models.png`.
 
 ## 3. Blender (context)
 

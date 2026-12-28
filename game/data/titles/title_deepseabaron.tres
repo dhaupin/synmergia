@@ -14,4 +14,5 @@ rarity = 3
 unlock_method = 6
 unlock_source = "sigil_sink"
 is_account_title = false
+icon_path = "res://icons/titles/deepseabaron.png"
 sort_order = 111

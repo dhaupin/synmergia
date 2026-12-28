@@ -10,4 +10,4 @@ description = "Faint points of light arrange below the horizon line, as if a con
 glyph = "SUNKEN"
 sky_tint = Color(0.4, 0.55, 0.9, 1)
 observation_hint = "Only visible when the moon is dark."
-icon_path = ""
+icon_path = "res://icons/signs/the_sunken_choir.png"

@@ -1,0 +1,109 @@
+# gear_relic.sculta -- "Dawn Reliquary": a healer's sun-disc focus.
+#
+# Built for the Synmergia gear library (game/data/models/gear/):
+#   res://data/models/gear/gear_relic.glb   runtime asset (exported, Y-up)
+#   res://data/models/gear/gear_relic.tres  ModelData record (kind = PROP)
+#
+# Sculta is Z-up; the GLB export maps sculta (x, y, z) -> Godot (x, z, -y).
+# The ORIGIN IS THE GRIP. The relic stands along sculta Z (pommel z -0.140,
+# sun-disc rays up to z +0.649), 0.79 m tall. The sun-disc faces the front
+# (sculta -Y = Godot +Z); its ring is turned upright with rot(90, 0, 0).
+# Every part butts flush or keeps a 1-2 mm gap (no interpenetration, lint
+# clean). Mounted on hand_r (BONE fit).
+#
+# Eval:
+#   npx -y sculta-3d eval --scene --critique --json \
+#     -o gear_relic.glb --render gear_relic.png --size 512 gear_relic.sculta
+
+# --- pommel, grip, collar, shaft, socket (flush stack z -0.140 .. 0.358) ---
+pommel = cyl(0.024, 0.050, segs=8)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(0.0, 0.0, -0.115)
+
+grip = box(0.030, 0.030, 0.160)
+	| mat("leather", color=(0.26, 0.18, 0.12), roughness=0.9)
+	| move(0.0, 0.0, -0.010)
+
+collar = cyl(0.022, 0.030, segs=8)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(0.0, 0.0, 0.085)
+
+shaft = box(0.018, 0.018, 0.200)
+	| mat("steel", color=(0.62, 0.66, 0.72), roughness=0.4)
+	| move(0.0, 0.0, 0.200)
+
+socket = box(0.052, 0.052, 0.058)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(0.0, 0.0, 0.329)
+
+# --- sun-disc head centred at z 0.478: brass ring (r 0.100, tube 0.020,
+#     outer 0.120, inner 0.080), emerald core orb and four steel claws ------
+ring = torus(0.100, 0.020, segs=16, rings=8)
+	| rot(90.0, 0.0, 0.0)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(0.0, 0.0, 0.478)
+
+core = sphere(0.052, segs=12, rings=8)
+	| mat("relic_core", color=(0.55, 0.88, 0.55), roughness=0.25, emissive=(0.20, 0.55, 0.30))
+	| move(0.0, 0.0, 0.478)
+
+# The 16-gon ring's inner chord dips to r 0.078 (from the 0.080 vertex), so
+# the claws end at 0.0765 / z 0.5545: 1.5 mm clear of the ring, 2.5 mm off
+# the core orb.
+claw_e = box(0.022, 0.022, 0.016)
+	| mat("steel", color=(0.62, 0.66, 0.72), roughness=0.4)
+	| move(0.0655, 0.0, 0.478)
+
+claw_w = box(0.022, 0.022, 0.016)
+	| mat("steel", color=(0.62, 0.66, 0.72), roughness=0.4)
+	| move(-0.0655, 0.0, 0.478)
+
+claw_n = box(0.016, 0.022, 0.022)
+	| mat("steel", color=(0.62, 0.66, 0.72), roughness=0.4)
+	| move(0.0, 0.0, 0.5435)
+
+claw_s = box(0.016, 0.022, 0.022)
+	| mat("steel", color=(0.62, 0.66, 0.72), roughness=0.4)
+	| move(0.0, 0.0, 0.4125)
+
+# --- eight brass rays around the ring, rotated 22.5 deg off the axes so
+#     none runs into the socket; inner face r 0.122, 2 mm clear of the ring.
+ray_a = box(0.022, 0.030, 0.058)
+	| rot(0.0, 22.5, 0.0)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(0.0578, 0.0, 0.6175)
+
+ray_b = box(0.022, 0.030, 0.058)
+	| rot(0.0, 67.5, 0.0)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(0.1395, 0.0, 0.5358)
+
+ray_c = box(0.022, 0.030, 0.058)
+	| rot(0.0, 112.5, 0.0)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(0.1395, 0.0, 0.4202)
+
+ray_d = box(0.022, 0.030, 0.058)
+	| rot(0.0, 157.5, 0.0)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(0.0578, 0.0, 0.3385)
+
+ray_e = box(0.022, 0.030, 0.058)
+	| rot(0.0, 202.5, 0.0)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(-0.0578, 0.0, 0.3385)
+
+ray_f = box(0.022, 0.030, 0.058)
+	| rot(0.0, 247.5, 0.0)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(-0.1395, 0.0, 0.4202)
+
+ray_g = box(0.022, 0.030, 0.058)
+	| rot(0.0, 292.5, 0.0)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(-0.1395, 0.0, 0.5358)
+
+ray_h = box(0.022, 0.030, 0.058)
+	| rot(0.0, 337.5, 0.0)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(-0.0578, 0.0, 0.6175)

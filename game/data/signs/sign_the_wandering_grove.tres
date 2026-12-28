@@ -10,4 +10,4 @@ description = "A cluster of green-white lights that drifts across the sky over t
 glyph = "GROVE"
 sky_tint = Color(0.55, 0.95, 0.65, 1)
 observation_hint = "Tracked by the caravan folk; it leans toward wherever most people gathered that day."
-icon_path = ""
+icon_path = "res://icons/signs/the_wandering_grove.png"

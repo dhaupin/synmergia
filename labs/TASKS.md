@@ -13845,3 +13845,82 @@ node; stations stand 1.5 m in front of the built tier's wall at +1.8, +3.3,
 hero). Report:
 [`labs/reports/T096-SYN-MMETX_HOUSING_MODELS_FOLD.md`](./reports/T096-SYN-MMETX_HOUSING_MODELS_FOLD.md)
 section 6.
+
+## 2026-12-28b -- T097-SYN-PG07M -- art lane: 14 sculta gear models, gear wiring on 228 equipment records, 63 record icons, gear library + frame probes
+
+Task key: T097-SYN-PG07M
+
+**1. Survey (after T096).** No open art item was left in this file and the
+open issues (#193/#194/#195) are already shipped; the gaps measured from the
+records were: 51 empty schema `icon_path` fields (28 titles, 20 NPCs, 3 sign
+profiles), 12 canon gear items pointing at the crate placeholder
+`sealed_crate.png`, and 238 equipment records (`data/weapons` 108,
+`data/armors` 79, `data/accessories` 51) with no `gear_model_id` -- only 12
+box-built canon gear models existed.
+
+**2. Models (14 new, three parallel subagents).** `game/data/art/src/<id>/<id>.sculta`
+-> `game/data/models/gear/<id>.{glb,tres}` (`kind = 1`, scale 1.0, source /
+generator `sculta 0.5.1 (npx -y sculta-3d eval --scene --critique)` / MIT;
+every eval `ok`, `boolean_approximate: false`, lint clean, parts watertight, 0
+non-manifold edges). Weapons: `gear_mace` 8 parts/232 tris, `gear_spear` 8/152,
+`gear_lance` 13/304, `gear_scythe` 8/136, `gear_bow` 7/132, `gear_crossbow`
+13/208, `gear_wand` 12/248, `gear_relic` 19/660. Armour/accessories: `gear_legs`
+16/192, `gear_bracers` 8/332, `gear_amulet` 6/204, `gear_bracelet` 5/480,
+`gear_breather` 14/602, `gear_tablet` 13/268. Totals 150 parts, 4,150 tris,
+291,692 GLB bytes; bounds 0.07..2.46 m; canon palette (steel/brass/leather/
+cloth) plus five accent materials (wand_crystal, relic_core, haven_gem,
+rune_glow, tide_glass) and slate. Renders viewed: the 14 sculta 4-views and
+the contact sheet `labs/reports/T097-SYN-PG07M-gear_models.png`. Registry
+87 -> 101 records (`test_model_lod` pin updated with reason).
+
+**3. Wiring (228 records).** `gear_model_id`, `attach_bone`, `gear_fit`,
+`gear_region`, `gear_pair` added after each record's type line: weapons by
+`weapon_type` (1 sword / 2 axe / 4 dagger / 7 staff canon; 3 mace, 5 bow, 6
+crossbow, 8 wand, 9 spear, 11 lance, 12 scythe, 13 relic new; 10 shield ->
+`gear_shield_canon` `hand_l`; all others `hand_r` BONE); armors by
+`equip_slot` (1 HEAD -> helm, except `arm_diving_helm` accessory_type 7 ->
+`gear_breather`; 2 CHEST -> `gear_harness_canon` for cloth/leather else
+`gear_armor_chest_canon`, GIRTH `chest`; 3 LEGS -> `gear_legs` hips GIRTH
+`hip`; 4 FEET -> boots pair; 5 GLOVES and 14 ARMS -> `gear_bracers`
+`lower_arm_l` pair; 6 SHOULDERS -> pauldrons pair; 8 + weapon_type 10 ->
+shield `hand_l`; 13 BELT -> girdle hips GIRTH `hip`); accessories by
+`accessory_type` (2 NECKLACE -> `gear_amulet` `neck`; 3 BRACELET ->
+`gear_bracelet` `hand_l` pair; 4 CLOAK -> cloak `spine` HEIGHT; 5 BELT ->
+girdle; 6 BREATHER -> breather `head`; 8 TABLET -> `gear_tablet` `hand_l`).
+The 10 rings keep no model (no finger bone in the canon skeleton).
+
+**4. Icons (63).** `scripts/icon_art.py` SPECS 463 -> 526: 28 titles, 20 NPCs
+(new `game/icons/npcs/`), 3 signs, 12 canon gear items (replacing
+`sealed_crate.png`). Painted from the style sheet in prompted white-ground
+sheets (plan `artifacts/art_work/icons/sheet_plan_t097.txt`), imported with
+`--import-sheet`, cut, reviewed (`labs/reports/T097-SYN-PG07M-icons_{titles,
+npcs,signs_gear}.png`). Merged cells in the 12-title sheet (waymaker,
+wardens_word) were regenerated on a 2 x 2 sheet; last_light and
+blacksmith_village were re-authored there too. `--check`: 526 listed, 0 flat,
+0 bad. Archive 525 webp, manifest 525 rows. All 63 `icon_path` fields wired.
+
+**5. Gates.** New `game/tests/probe_gear_library.gd` (`[world]`): 216 checks,
+0 failed -- records, GLB bounds + origin, wiring (bone / fit / region / pair /
+fit_ratio), pinned per-model coverage for the 26 models, 10 rings model-less,
+one real mount per new model on the human male body (pairs mount 2
+attachments). New `game/tests/probe_gear_frames.gd` (`[untriaged]` pixel
+receipt): 63 passed, 0 failed, A/B frames at 1280 x 720 under Vulkan llvmpipe
++ Xvfb, ink 7.70 / 6.84 / 5.87 / 3.04 %; frames viewed
+`labs/reports/T097-SYN-PG07M-live_{melee,ranged,bow,lineup_weapons}.png` plus
+`...-live_melee_bare.png`. The frames caught `gear_bracers` climbing the upper
+arm (the lower_arm bone +Y points at the wrist): the source was flipped,
+re-evaluated and re-imported, and the second frame shows it on the forearms.
+Limits: the shipped player body's spine-chain rest pose tilts 20 degrees
+forward (head bone 0.23 m ahead of the axis), so head/neck pieces (canon helm
+and the new breather, amulet) hang ahead of the face/neck at rest -- a body
+rig matter, not gear; tablet/bow/scythe curves follow the hand/arm bone axes;
+no title UI icon widget yet; NPC and sign `icon_path` have no UI caller yet;
+rings unwired; no LOD chain; the 14 sculta models are not in `gear_parts.json`
+(gated by `probe_gear_library`). Checks: `test_model_lod` 92/0,
+`test_icon_paths` 21/0, `test_gear_models` 448/0, `test_gear_equip_path` 54/0,
+`test_gear_visible_law` 25/0, `test_gear_obtainable` 15/0, `test_gear_sets`
+39 PASS, `test_body_presentations` 114/0, `test_titles_panel` 54/0,
+`test_data_naming_lint` 79/0, `--lint-sets` OK, `task_ids.py check` OK,
+`check_docs_links.py` OK, `sync_godot_data.ts` regenerated `godot_data.json`
+(models 101, titles 28, npcs 20, signs 3). Report:
+[`labs/reports/T097-SYN-PG07M_ART_LANE_GEAR_AND_RECORD_ICONS.md`](./reports/T097-SYN-PG07M_ART_LANE_GEAR_AND_RECORD_ICONS.md).
