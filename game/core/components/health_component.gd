@@ -73,7 +73,7 @@ func _ready() -> void:
 	_sync_process()
 
 
-## T100 idle ticker: this component only needs a frame tick while the legacy
+## T103 idle ticker: this component only needs a frame tick while the legacy
 ## respawn timer counts down (dead, not held for the respawn service) or a
 ## self-rez cooldown runs. Everything else is event-driven (TickService owns
 ## regen), so an idle component sleeps and wakes from its own state writers.

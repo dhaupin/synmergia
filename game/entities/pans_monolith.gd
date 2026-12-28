@@ -615,7 +615,7 @@ static func _cyl(parent: Node3D, pos: Vector3, radius: float, height: float, mat
 	mesh.top_radius = radius
 	mesh.bottom_radius = radius
 	mesh.height = height
-	# T100: <=0.46 m drums, bollards, discs: 14x1 (84 tris, was 768).
+	# T103: <=0.46 m drums, bollards, discs: 14x1 (84 tris, was 768).
 	mesh.radial_segments = 14
 	mesh.rings = 1
 	mi.mesh = mesh
@@ -666,7 +666,7 @@ static func _pole(parent: Node3D, pos: Vector3, height: float) -> MeshInstance3D
 	mesh.top_radius = 0.08
 	mesh.bottom_radius = 0.10
 	mesh.height = height
-	# T100: 0.1 m timber pole: 8x1 (48 tris, was 768).
+	# T103: 0.1 m timber pole: 8x1 (48 tris, was 768).
 	mesh.radial_segments = 8
 	mesh.rings = 1
 	mi.mesh = mesh

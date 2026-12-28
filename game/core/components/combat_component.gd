@@ -81,7 +81,7 @@ func _ready() -> void:
 	_sync_process()
 
 
-## T100 idle ticker: the durability decay tick only runs while the component
+## T103 idle ticker: the durability decay tick only runs while the component
 ## is in combat; combat entry/exit are the only writers of `in_combat`.
 func _sync_process() -> void:
 	set_process(in_combat)

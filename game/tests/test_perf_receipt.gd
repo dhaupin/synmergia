@@ -12,9 +12,9 @@
 ##     flake law in labs/AGENTS_LOG.md);
 ##   * the counter is PROVEN live: adding one mesh with one new material must
 ##     move the bill by exactly one of each, or the leg would pass on a constant;
-##   * the T099/T100 perf ceilings pin nodes / meshes / batches / instances /
+##   * the T099/T103 perf ceilings pin nodes / meshes / batches / instances /
 ##     materials / batched triangles / static mesh triangles so the
-##     T096/T097/T099/T100 wins cannot drift back.
+##     T096/T097/T099/T103 wins cannot drift back.
 ##
 ## draw_calls / primitives / video_mem_mb are 0 here BY DESIGN: a headless host
 ## runs the dummy renderer. The browser read (`play.mjs perf`, the in-page hook)
@@ -30,16 +30,16 @@ const FRAME_SAMPLES: int = 120
 ## The web wire lives OUTSIDE the Godot project root (repo/web), so it is
 ## reached through the project path, never res://.
 const WIRE_HASH_NAME: String = "game.pck.hash"
-## T099/T100 perf ceilings: each ceiling is the measured after value at this
+## T099/T103 perf ceilings: each ceiling is the measured after value at this
 ## test's own seat (2026-12-28) plus ~3-9% headroom for streamed chunks; the
 ## T097/T099 bill is named beside each so a regression is read off the line.
-const CEIL_NODES: int = 3850          # T097: 3,695; T099: 3,634; T100 measured 3,650
-const CEIL_MESHES: int = 950          # T097: 901; T099: 903; T100 measured 913
-const CEIL_MULTIMESHES: int = 128     # T097: 180; T099: 116; T100 measured 116
-const CEIL_MM_INSTANCES: int = 42000  # T097: 39,286; T099: 39,311; T100 measured 39,308
-const CEIL_MATERIALS: int = 338       # T097: 313; T099: 313; T100 measured 320
-const CEIL_BATCH_TRIS: int = 385000   # T097: 348,356; T099: 349,892; T100 measured 349,850
-const CEIL_MESH_TRIS: int = 410000    # T100: 611,474 at boot before the caps, 376,974 at this seat
+const CEIL_NODES: int = 3850          # T097: 3,695; T099: 3,634; T103 measured 3,650
+const CEIL_MESHES: int = 950          # T097: 901; T099: 903; T103 measured 913
+const CEIL_MULTIMESHES: int = 128     # T097: 180; T099: 116; T103 measured 116
+const CEIL_MM_INSTANCES: int = 42000  # T097: 39,286; T099: 39,311; T103 measured 39,308
+const CEIL_MATERIALS: int = 338       # T097: 313; T099: 313; T103 measured 320
+const CEIL_BATCH_TRIS: int = 385000   # T097: 348,356; T099: 349,892; T103 measured 349,850
+const CEIL_MESH_TRIS: int = 410000    # T103: 611,474 at boot before the caps, 376,974 at this seat
 
 var _pass: int = 0
 var _fail: int = 0
@@ -184,7 +184,7 @@ func _run() -> void:
 			"batch_tris=%d ceiling=%d" % [batch_tris, CEIL_BATCH_TRIS])
 	var mesh_tris: int = _mesh_tris(globe)
 	_info("static mesh triangles", "%d tris across %d meshes" % [mesh_tris, int(bill["meshes"])])
-	_check("H7 static mesh triangles stay under the T100 ceiling", mesh_tris <= CEIL_MESH_TRIS,
+	_check("H7 static mesh triangles stay under the T103 ceiling", mesh_tris <= CEIL_MESH_TRIS,
 			"mesh_tris=%d ceiling=%d" % [mesh_tris, CEIL_MESH_TRIS])
 	var tickers: int = _active_tickers(globe)
 	_info("active process tickers (info only; sky clock and timers vary)", "%d" % tickers)
@@ -193,7 +193,7 @@ func _run() -> void:
 	_finish()
 
 
-## Static mesh triangle bill: every MeshInstance3D's mesh triangles (the T100
+## Static mesh triangle bill: every MeshInstance3D's mesh triangles (the T103
 ## caps cut this from ~611k to ~377k at boot; dress-merged groups carry the
 ## capped prop cylinders).
 func _mesh_tris(scene_root: Node) -> int:
@@ -208,7 +208,7 @@ func _mesh_tris(scene_root: Node) -> int:
 	return total
 
 
-## Nodes whose process tick is ON right now (T100 sleeps idle actor components;
+## Nodes whose process tick is ON right now (T103 sleeps idle actor components;
 ## reported as info only because sky and timer tickers follow the wall clock).
 func _active_tickers(scene_root: Node) -> int:
 	var n_on: int = 0

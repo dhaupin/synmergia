@@ -1,14 +1,14 @@
 ### Added
 
-- **Rendered look-frame probe (`game/tests/probe_t100_look_frames.gd`).**
+- **Rendered look-frame probe (`game/tests/probe_t103_look_frames.gd`).**
   Pinned in `scripts/testsets.conf` `[untriaged]`. Renders and asserts the
-  T100-capped primitives on the real builders: the dungeon portal (stone
+  T103-capped primitives on the real builders: the dungeon portal (stone
   arch, rune band, 24x10 torus ring, 24x1 shimmer disc) on a dusk stage, a
   ten-prop daylight line-up from the real `CylinderMesh` builders of
   `village_props`, `starter_village`, `pans_monolith`, `ferry_vessel` and
   `capitol_monolith`, and the fallback bodies side by side (player ball,
   guard capsule, real escort post, agent ball). 58 legs pass and 6 PNGs land
-  in `labs/reports/T100-SYN-MG846-*.png`.
+  in `labs/reports/T103-SYN-DEXY5-*.png`.
 
 ### Changed
 

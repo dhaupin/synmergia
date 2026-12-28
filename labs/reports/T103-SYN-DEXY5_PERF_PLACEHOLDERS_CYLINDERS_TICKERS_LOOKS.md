@@ -1,9 +1,12 @@
-# T100-SYN-MG846 -- placeholder / portal / escort-post segment caps, bare 64x4 cylinder prop caps, idle actor component tickers, and rendered look frames
+# T103-SYN-DEXY5 -- placeholder / portal / escort-post segment caps, bare 64x4 cylinder prop caps, idle actor component tickers, and rendered look frames
 
-Task key: `T100-SYN-MG846` (allocated offline with
-`python3 scripts/task_ids.py next --lane SYN --offline`; re-checked free on
-`origin/cairn` right before the push -- the gameplay lane holds
-`T100-SYN-T2B8J`). Continues
+Task key: `T103-SYN-DEXY5` (allocated offline as `T100-SYN-MG846`; the
+key was free when the work started, then `origin/cairn` merged the
+`T100-SYN-T2B8J` gameplay lane and the `T101-SYN-MMETX` / `T102-SYN-PG07M`
+art lanes -- the task-id check allows one key per `T<number>-<lane>` base,
+so `task_ids.py next --lane SYN --offline` returned `T103-SYN-DEXY5` and the
+report, PNGs, changelog, probe, comments and task section were renumbered,
+as T099 did before). Continues
 [`T099-SYN-81SST`](./T099-SYN-81SST_PERF_DRESS_TICKERS_LOOKS.md) and drains
 the three items T099 left in its bill (placeholder primitives, the dungeon
 portal torus, the bare 64x4 cylinder props) plus the 24 idle actor component
@@ -17,7 +20,7 @@ after viewing the crop, tightened the perf ceilings and added the static
 mesh-triangle ceiling, viewed every rendered frame, ran the combined test
 batch, and gated docs / changelog / task ids.
 
-## 1. Where T100 started (HEAD `fabe1865`, headless globe boot 20 km, 3 frames)
+## 1. Where T103 started (HEAD `fabe1865`, headless globe boot 20 km, 3 frames)
 
 ```
 nodes 3,632  meshes 910  mesh tris 611,474  distinct materials 307
@@ -50,7 +53,7 @@ default primitives still in the bill (probe3):
 | 1 | Placeholder / portal / escort-post primitive caps (W1) | BUILT | 8 sites in 3 files: guards 12x6 (504), portal ring 24x10 (480), disc 24x1 (144), player ball 10x5 (120), escort Torso 10x5 (360), Head 12x6 (168), WayToken 24x10 (480), agent ball 10x5 (120); -30,920 tris in the boot bill, -4,104 per spawned agent body |
 | 2 | Bare 64x4 cylinder prop caps (W2 + main) | BUILT | 23 sites in 5 files + 3 NPC scene placeholders + defend footing: cylinder instances 47 / 29,249 -> 47 / 3,725 tris (-25,524); whole-globe mesh tris 611,474 -> 376,938 (-234,536, -38.4%), because the capped cylinders also feed the T099 dress-merged groups |
 | 3 | Idle actor component tickers (W3) | BUILT | health / combat / aggro `_process` sleeps at rest and wakes from its state writers; defend_site sleeps until woken; active `_process` tickers 41 -> 16 (-25); physics 42 unchanged; wake probe 16/16 |
-| 4 | Rendered look frames (W4) | BUILT | `game/tests/probe_t100_look_frames.gd` (pinned `[untriaged]`): 58 legs OK, 6 PNGs in `labs/reports/T100-SYN-MG846-*.png`; all viewed |
+| 4 | Rendered look frames (W4) | BUILT | `game/tests/probe_t103_look_frames.gd` (pinned `[untriaged]`): 58 legs OK, 6 PNGs in `labs/reports/T103-SYN-DEXY5-*.png`; all viewed |
 | 5 | Perf ceilings (main) | BUILT | section H re-pinned + new H7 static mesh triangles <= 410,000 (measured 376,974 at the seat); `test_perf_receipt` 15 passed, 0 failed |
 
 ## 3. What changed
@@ -195,7 +198,7 @@ expect no tick; both pass); `respawn_service._apply_ui_choice` writes
 `_respawn_timer` while the service holds the death (the clock drives the
 respawn; the ticker stays asleep on purpose).
 
-**W4: look frames (`game/tests/probe_t100_look_frames.gd`).** New probe,
+**W4: look frames (`game/tests/probe_t103_look_frames.gd`).** New probe,
 pinned in `scripts/testsets.conf` `[untriaged]` beside
 `probe_perf_look_frames`. Headless run prints a note and exits 0; with a
 renderer it asserts each look and saves PNGs into `SYN_LOOK_FRAMES_DIR`.
@@ -212,12 +215,12 @@ counts back from `globe_world.gd` source with a regex and asserts them
 (10x5, 120 tris).
 
 **W5: perf ceilings (`game/tests/test_perf_receipt.gd`).** Section H
-re-pinned to the T100 seat, and a new H7 pins the static mesh triangle bill
-(the T100 win T099's ceilings could not see); the T100 header notes and an
+re-pinned to the T103 seat, and a new H7 pins the static mesh triangle bill
+(the T103 win T099's ceilings could not see); the T103 header notes and an
 info-only active-ticker line (sky clock and timers move it, so it is not
 asserted):
 
-| ceiling | T097 | T099 | T100 | measured at the T100 seat |
+| ceiling | T097 | T099 | T103 | measured at the T103 seat |
 |---|---|---|---|---|
 | nodes | 4,100 | 3,900 | 3,850 | 3,650 |
 | meshes | 1,000 | 960 | 950 | 913 |
@@ -233,7 +236,7 @@ instances=39,308 materials=320 batch tris=349,850 mesh tris=376,974.
 
 ## 4. Re-measured: headless globe boot A/B (same probe, 3 frames)
 
-| metric | clean `fabe1865` (same hour) | T100 after | delta |
+| metric | clean `fabe1865` (same hour) | T103 after | delta |
 |---|---|---|---|
 | nodes | 3,632 | 3,632 | 0 |
 | meshes | 910 | 910 | 0 |
@@ -258,7 +261,7 @@ mode before the escort Head went 10x5 -> 12x6, +48 tris.) Tickers after
 sky_sign_renderer, sky_sun, waystone, arena_gateway, globe_world, compass,
 minimap, splash_banner, hud_integrator, hud_layer. Probe3 after: default
 64x32 spheres 6 -> 4 (`SPH_TOTAL` 167,792 -> 159,344; the two 4,224-tri
-spheres are now 168 and 120), and no T100-capped mesh remains in the >= 2,500
+spheres are now 168 and 120), and no T103-capped mesh remains in the >= 2,500
 tri list (DungeonPortal ring, escort WayToken / Torso, 4 guard capsules all
 below the line). Null check: whole-globe cylinders 47 / 29,249 -> 47 / 3,725.
 
@@ -269,13 +272,13 @@ The images sit in `labs/reports/` beside this report.
 **Dungeon portal (ring 24x10 = 480 tris, disc 24x1 = 144 tris), real
 `globe_world._build_portal_visuals`, dusk stage:**
 
-- [`T100-SYN-MG846-portal.png`](./T100-SYN-MG846-portal.png) (1280x720):
+- [`T103-SYN-DEXY5-portal.png`](./T103-SYN-DEXY5-portal.png) (1280x720):
   a stone post-and-lintel arch (two pillars with caps and a lintel folded to
   one 60-tri mesh), a glowing teal rune bar on the lintel, the upright teal
   torus ring at y=1.6 with the lighter translucent shimmer disc inside, and
   the lamp shadow on dark grass. The ring reads round at 5 m, no visible
   faceting, no gaps between the ring and the arch.
-- [`T100-SYN-MG846-portal-crop.png`](./T100-SYN-MG846-portal-crop.png)
+- [`T103-SYN-DEXY5-portal-crop.png`](./T103-SYN-DEXY5-portal-crop.png)
   (688x480, 4x nearest crop of the ring's right tube edge against the
   pillar): clean curved outer silhouette and the dark inner arc where the
   disc edge sits just inside the ring wall (r 1.08 vs 1.1, the authored
@@ -284,13 +287,13 @@ The images sit in `labs/reports/` beside this report.
 **Cylinder props (10 builders, 15 `CylinderMesh` instances, 996 tris vs the
 old 64x4 bill of 11,520; max 14x1), real builders on a daylight stage:**
 
-- [`T100-SYN-MG846-cylinders.png`](./T100-SYN-MG846-cylinders.png)
+- [`T103-SYN-DEXY5-cylinders.png`](./T103-SYN-DEXY5-cylinders.png)
   (1280x720): left to right on grass with shadows -- glow column (stone
   step, pedestal, cyan torus + 4 rune blocks), oak barrel with iron hoops,
   burlap sack, dark bollard, terracotta pot, pole, lying log, sand drum with
   pole, brown drum with pole, grey stone drum with tall pole. All read round
   at 1:1; no missing parts, no holes.
-- [`T100-SYN-MG846-cylinders-crop.png`](./T100-SYN-MG846-cylinders-crop.png)
+- [`T103-SYN-DEXY5-cylinders-crop.png`](./T103-SYN-DEXY5-cylinders-crop.png)
   (1360x640, 4x nearest crop of the log end, sand drum, brown cask, grey
   drum and poles): at 4x the 14-sided sand drum and the two 12-sided drums
   show slight straight segments on the shoulders and silhouettes; the poles
@@ -301,14 +304,14 @@ old 64x4 bill of 11,520; max 14x1), real builders on a daylight stage:**
 capsule 12x6 = 504, escort post 1,008 = Torso 360 + Head 168 + WayToken 480 +
 Satchel box, agent ball 10x5 = 120), daylight stage:**
 
-- [`T100-SYN-MG846-placeholders.png`](./T100-SYN-MG846-placeholders.png)
+- [`T103-SYN-DEXY5-placeholders.png`](./T103-SYN-DEXY5-placeholders.png)
   (1280x720): left to right -- gold player fallback ball, blue guard capsule,
   the escort post (brown capsule torso, pale head, gold way-token ring
   floating above, satchel box behind), violet agent fallback ball, all with
   shadows. The guard capsule reads smooth; the two 10x5 fallback balls show
   clear low-poly facets (kite-shaped silhouette) at 1:1, and the escort head
   (12x6) reads as a small round head.
-- [`T100-SYN-MG846-placeholders-crop.png`](./T100-SYN-MG846-placeholders-crop.png)
+- [`T103-SYN-DEXY5-placeholders-crop.png`](./T103-SYN-DEXY5-placeholders-crop.png)
   (1230x948, 3x nearest crop of the guard capsule and escort post): the
   capsule and torso are smooth; the escort head's 12x6 silhouette is faintly
   polygonal at 3x, round at 1:1. Verdict: pass -- the visible props (guard
@@ -320,7 +323,7 @@ Satchel box, agent ball 10x5 = 120), daylight stage:**
 ## 6. Verification
 
 - One runner batch of 141 tests (the 115-name T099 batch plus 26 tests for
-  the T100-touched areas: actor components, escort post, guard / globe, NPC
+  the T103-touched areas: actor components, escort post, guard / globe, NPC
   bodies, village / pans / ferry / capitol looks, housing gaps): **138
   passed, 3 failed**. The 3 red lines are the known stale-log permission
   artifacts (`test_housing_mount_pass12`, `test_housing_plot`,
@@ -328,15 +331,34 @@ Satchel box, agent ball 10x5 = 120), daylight stage:**
   cannot overwrite them); direct runs pass: `test_housing_plot` 50/50,
   `test_housing_mount_pass12` 20 passed / 0 failed, `test_model_lod` 401
   passed / 0 failed.
-- `test_perf_receipt` with the T100 ceilings: 15 passed, 0 failed.
-- `probe_t100_look_frames`: 58 passed, 0 failed under Xvfb + Vulkan lavapipe.
+- Merged-tree runner batch of 26 tests after merging `origin/cairn` (PR #396
+  gameplay `T100-SYN-T2B8J` + PR #394 art lane `T101-SYN-MMETX` /
+  `T102-SYN-PG07M`; only `labs/TASKS.md` conflicted, both appended sections
+  kept; renumbered `T100-SYN-MG846` -> `T103-SYN-DEXY5`): **26 passed, 0
+  failed** (`test_perf_receipt`, `test_housing_door_furnishings`,
+  `test_market_bidding`, `test_quest_errand_bridges`, `test_guard_system`,
+  `test_village_look`, `test_village_look_round10`, `test_capitol_pans_look`,
+  `test_pans_atoll_round12`, `test_sundered_ferry_barque`,
+  `test_harbor_vessel_round10`, `test_housing_gaps`, `test_globe_concord_loop`,
+  `test_globe_gates_guards`, `test_dungeon_portal`, `test_aggro_system`,
+  `test_combat_loop`, `test_death_respawn_loop`, `test_npc_stand`,
+  `test_hero_body_mount`, `test_target_ring`, `test_world_placement`,
+  `test_hero_framing`, `test_data_naming_lint`, `test_dress_merge`,
+  `test_prop_batch`). Merged-tree boot probe: mesh tris 376,950 (loaded-chunk
+  mode, same as the pre-merge loaded mode 376,950), active `_process` tickers
+  16, physics 42. The renamed `probe_t103_look_frames.gd` was rendered again
+  on the merged tree: 58 passed, 0 failed, the 6 PNGs rewritten with the
+  `T103-SYN-DEXY5-` prefix (same byte sizes as the frames viewed above).
+- `test_perf_receipt` with the T103 ceilings: 15 passed, 0 failed.
+- `probe_t103_look_frames`: 58 passed, 0 failed under Xvfb + Vulkan lavapipe.
 - Worker batches: W1 9/9, W2 8/8, W3 18/18 (direct runs, already inside the
   141-name batch).
 - Wake probe `/tmp/perf/t100_w3_wake.gd`: 16 passed, 0 failed.
-- `sh scripts/godot_test_runner.sh --lint-sets`: OK (841 runnable tests, 40
-  pinned) -- PENDING_LINT
-- Gates: `python3 scripts/task_ids.py check`, `python3 scripts/check_docs_links.py`
-  -- PENDING_GATES
+- `sh scripts/godot_test_runner.sh --lint-sets`: OK (845 runnable tests, 41
+  pinned after the merge; 839 / 39 on the pre-merge tree).
+- Gates after the merge: `python3 scripts/task_ids.py check` OK (87 rows, max
+  T103), `python3 scripts/check_docs_links.py` OK (317 files),
+  `--lint-sets` OK.
 
 ## 7. Not verified / caveats
 
@@ -363,11 +385,19 @@ Satchel box, agent ball 10x5 = 120), daylight stage:**
 - Tests that poke `health_component._is_dead` directly (ground_loot,
   damage_return) or write `_respawn_timer` under the respawn service do not
   wake the ticker; they pass and expected no tick.
-- Still open after T100: the gameplay-lane follow-ups in `labs/TASKS.md`; the
+- Still open after T103: the gameplay-lane follow-ups in `labs/TASKS.md`; the
   unbuilt perf rounds in `labs/OPTIMIZATION_NIGHT.md` (R4 VRAM / `.import`
   compression, R5 WorkerThreadPool threaded chunk generation, R6 monolith
   split, R7 CI velocity).
 
 ## 8. Combined test batch and CI
 
-PENDING_BATCH_CI
+Runner batch of 141 tests: 138 passed, 3 failed (the three stale-log
+artifacts above, all pass on direct runs: 20/0, 50/50, 401/0). Merged-tree
+runner batch of 26 tests: 26 passed, 0 failed. Gates after the merge:
+`task_ids check` ok (87 rows, max T103), `check_docs_links` ok (317 files),
+`--lint-sets` ok (845 runnable tests, 41 pinned).
+
+CI on the pushed commit: pending when the batch was committed; the green
+rollup (or the re-run that made it green) is recorded in the follow-up docs
+commit in `labs/TASKS.md`.

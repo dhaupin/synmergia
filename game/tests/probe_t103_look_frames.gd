@@ -1,20 +1,20 @@
-## probe_t100_look_frames.gd -- rendered look receipts for the T100 perf changes
-## (T100-SYN-MG846): the capped fallback primitives and the capped cylinders.
+## probe_t103_look_frames.gd -- rendered look receipts for the T103 perf changes
+## (T103-SYN-DEXY5): the capped fallback primitives and the capped cylinders.
 ##
 ## Three receipts, each rendered at 1280x720 on the real node/mesh/material:
-##   1. T100-SYN-MG846-portal.png + -portal-crop.png
+##   1. T103-SYN-DEXY5-portal.png + -portal-crop.png
 ##      The real dungeon portal from `globe_world._build_portal_visuals(portal)`
 ##      (stone arch folded by DressMerge.merge_under, rune band BoxMesh, the
 ##      upright teal torus ring, the inner shimmer disc cylinder, the lamp) on a
 ##      dusk stage, plus a 4x nearest crop of the ring's right tube edge.
-##   2. T100-SYN-MG846-cylinders.png + -cylinders-crop.png
+##   2. T103-SYN-DEXY5-cylinders.png + -cylinders-crop.png
 ##      A prop line-up built by the real entity builders whose bare
-##      `CylinderMesh.new()` defaults T100 capped: `VillageProps._glow_column`,
+##      `CylinderMesh.new()` defaults T103 capped: `VillageProps._glow_column`,
 ##      `StarterVillage._barrel/_sack/_bollard/_pot/_pole_at/_log`,
 ##      `PansMonolith._cyl/_pole`, `FerryVessel._cyl`, `CapitolMonolith._cyl/_pole`.
 ##      The crop is a 4x nearest blow-up of the pans drum, ferry cask and
 ##      capitol drum so the 10-14 sided silhouettes are readable.
-##   3. T100-SYN-MG846-placeholders.png + -placeholders-crop.png
+##   3. T103-SYN-DEXY5-placeholders.png + -placeholders-crop.png
 ##      The capped fallback bodies side by side: the guard placeholder capsule
 ##      (`globe_world._build_guard_visuals`), a real escort post
 ##      (`entities/escort_post.gd` `_ready`: Torso capsule, Head sphere, Satchel,
@@ -35,15 +35,15 @@
 ##     VK_ICD_FILENAMES=/tmp/t096gl/root/usr/share/vulkan/icd.d/lvp_icd.json \
 ##     VK_DRIVER_FILES=$VK_ICD_FILENAMES LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe \
 ##     SYN_LOOK_FRAMES_DIR=<abs dir> godot --path game --rendering-driver vulkan \
-##     --resolution 1280x720 --script res://tests/probe_t100_look_frames.gd
-## Output names are prefixed T100-SYN-MG846-. Pinned in [untriaged] in
+##     --resolution 1280x720 --script res://tests/probe_t103_look_frames.gd
+## Output names are prefixed T103-SYN-DEXY5-. Pinned in [untriaged] in
 ## scripts/testsets.conf (needs a GL stack).
 extends SceneTree
 
 const WIDTH := 1280
 const HEIGHT := 720
 const FOV := 70.0
-const PREFIX := "T100-SYN-MG846-"
+const PREFIX := "T103-SYN-DEXY5-"
 
 var _out_dir := ""
 var _pass := 0
@@ -65,7 +65,7 @@ func _assert(cond: bool, msg: String) -> void:
 
 func _run() -> void:
 	if DisplayServer.get_name() == "headless":
-		print("T100LookFrames: headless display draws nothing; run under Xvfb + lavapipe (see header)")
+		print("T103LookFrames: headless display draws nothing; run under Xvfb + lavapipe (see header)")
 		quit(0)
 		return
 	_out_dir = OS.get_environment("SYN_LOOK_FRAMES_DIR")
@@ -81,7 +81,7 @@ func _run() -> void:
 	await _stage_cylinders()
 	print("-- placeholders + escort post (capped fallback primitives)")
 	await _stage_placeholders()
-	print("T100LookFrames: %d passed, %d failed" % [_pass, _fail])
+	print("T103LookFrames: %d passed, %d failed" % [_pass, _fail])
 	quit(0 if _fail == 0 else 1)
 
 
@@ -204,7 +204,7 @@ func _stage(kind: String, with_ground: bool = true) -> Dictionary:
 		ground.mesh = gm
 		root.add_child(ground)
 	var cam := Camera3D.new()
-	cam.name = "T100LookFrameCamera"
+	cam.name = "T103LookFrameCamera"
 	cam.fov = FOV
 	cam.current = true
 	root.add_child(cam)
@@ -529,7 +529,7 @@ func _stage_placeholders() -> void:
 		_assert(ttor.rings >= 16 and ttor.rings <= 32 and ttris > 0 and ttris <= 1000,
 			"escort WayToken torus capped: %dx%d = %d tris (the old 64x32 default was 4,096)" % [ttor.rings, ttor.ring_segments, ttris])
 		_assert(absf(ttor.inner_radius - 0.20) < 0.001 and absf(ttor.outer_radius - 0.32) < 0.001, "escort WayToken keeps r 0.20-0.32")
-	_assert(e_tris > 0 and e_tris <= 1200, "escort post mesh bill %d tris (was 4,224 + 3,456 + 4,096 = 11,776 before T100)" % e_tris)
+	_assert(e_tris > 0 and e_tris <= 1200, "escort post mesh bill %d tris (was 4,224 + 3,456 + 4,096 = 11,776 before T103)" % e_tris)
 
 	# 4) Agent placeholder sphere: the real AgentBodyService._mesh builder.
 	var abs_svc = abs_script.new()

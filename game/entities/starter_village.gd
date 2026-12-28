@@ -663,7 +663,7 @@ static func _build_forge(root: Node3D) -> void:
 	gsm.top_radius = 0.34
 	gsm.bottom_radius = 0.34
 	gsm.height = 0.14
-	# T100: 0.34 m grindstone: 12x1 (72 tris, was 768).
+	# T103: 0.34 m grindstone: 12x1 (72 tris, was 768).
 	gsm.radial_segments = 12
 	gsm.rings = 1
 	gsw.mesh = gsm
@@ -1118,7 +1118,7 @@ static func _sack(parent: Node3D, pos: Vector3, s: float = 1.0) -> void:
 	mesh.top_radius = 0.17 * s
 	mesh.bottom_radius = 0.27 * s
 	mesh.height = 0.6 * s
-	# T100: 0.27 m sack: 10x1 (60 tris, was 768).
+	# T103: 0.27 m sack: 10x1 (60 tris, was 768).
 	mesh.radial_segments = 10
 	mesh.rings = 1
 	mi.mesh = mesh
@@ -1168,7 +1168,7 @@ static func _barrel(parent: Node3D, pos: Vector3, radius: float, height: float) 
 	mesh.top_radius = radius * 0.9
 	mesh.bottom_radius = radius * 0.9
 	mesh.height = height
-	# T100: barrel body: 12x1 (72 tris, was 768).
+	# T103: barrel body: 12x1 (72 tris, was 768).
 	mesh.radial_segments = 12
 	mesh.rings = 1
 	mi.mesh = mesh
@@ -1182,7 +1182,7 @@ static func _barrel(parent: Node3D, pos: Vector3, radius: float, height: float) 
 		hm.top_radius = radius * 0.94
 		hm.bottom_radius = radius * 0.94
 		hm.height = 0.06
-		# T100: iron barrel hoop: 12x1 (72 tris, was 768).
+		# T103: iron barrel hoop: 12x1 (72 tris, was 768).
 		hm.radial_segments = 12
 		hm.rings = 1
 		hoop.mesh = hm
@@ -1199,7 +1199,7 @@ static func _bollard(parent: Node3D, pos: Vector3) -> void:
 	mesh.top_radius = 0.11
 	mesh.bottom_radius = 0.13
 	mesh.height = 0.5
-	# T100: 0.13 m bollard: 10x1 (60 tris, was 768).
+	# T103: 0.13 m bollard: 10x1 (60 tris, was 768).
 	mesh.radial_segments = 10
 	mesh.rings = 1
 	mi.mesh = mesh
@@ -1273,7 +1273,7 @@ static func _log(parent: Node3D, pos: Vector3, radius: float, length: float) -> 
 	mesh.top_radius = radius
 	mesh.bottom_radius = radius
 	mesh.height = length
-	# T100: 0.14-0.22 m log: 12x1 (72 tris, was 768).
+	# T103: 0.14-0.22 m log: 12x1 (72 tris, was 768).
 	mesh.radial_segments = 12
 	mesh.rings = 1
 	mi.mesh = mesh
@@ -1290,7 +1290,7 @@ static func _pot(parent: Node3D, pos: Vector3, radius: float, height: float) -> 
 	mesh.top_radius = radius
 	mesh.bottom_radius = radius * 0.7
 	mesh.height = height
-	# T100: 0.2-0.3 m flower pot: 10x1 (60 tris, was 768).
+	# T103: 0.2-0.3 m flower pot: 10x1 (60 tris, was 768).
 	mesh.radial_segments = 10
 	mesh.rings = 1
 	mi.mesh = mesh
@@ -1306,7 +1306,7 @@ static func _pole_at(parent: Node3D, pos: Vector3) -> void:
 	mesh.top_radius = 0.07
 	mesh.bottom_radius = 0.09
 	mesh.height = 1.9
-	# T100: 0.09 m pole: 8x1 (48 tris, was 768).
+	# T103: 0.09 m pole: 8x1 (48 tris, was 768).
 	mesh.radial_segments = 8
 	mesh.rings = 1
 	mi.mesh = mesh
@@ -1322,7 +1322,7 @@ static func _pole(parent: Node3D) -> void:
 	mesh.top_radius = 0.08
 	mesh.bottom_radius = 0.10
 	mesh.height = 2.4
-	# T100: 0.1 m pole: 8x1 (48 tris, was 768).
+	# T103: 0.1 m pole: 8x1 (48 tris, was 768).
 	mesh.radial_segments = 8
 	mesh.rings = 1
 	mi.mesh = mesh

@@ -48,7 +48,7 @@ func _ready() -> void:
 	_sync_process()
 
 
-## T100 idle ticker: the taunt expiry / threat decay loop only runs while a
+## T103 idle ticker: the taunt expiry / threat decay loop only runs while a
 ## taunt is active or the component is in combat; the state writers wake it.
 func _needs_tick() -> bool:
 	return _taunt_source != null or _is_in_combat
