@@ -1,6 +1,11 @@
 # Godot
 .godot/
 *.import
+# R4 (T107-SYN-HQCQ5): the 15 terrain skin tiles are the runtime's GPU surface, so
+# their *.import policy (VRAM-compressed BC3/RGTC + mipmaps, gated by
+# game/tests/test_terrain_texture_import.gd) is committed with the tree.
+# Everything else stays untracked and re-imports from defaults.
+!game/data/textures/terrain/*.import
 # Godot 4.4+ stable resource identifiers. Regenerated on first import.
 # We don't track them so the public repo stays clean of engine-generated
 # files; Godot will rebuild them on the first local import.

@@ -56,6 +56,8 @@ fi
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 GAME_DIR="${ROOT_DIR}/game"
 JOBS=4
+# Wall-clock origin for the final `[runner] wall: Ns` line (R7 timing gate).
+RUNNER_T0=$(date +%s)
 
 SETS_FILE="${ROOT_DIR}/scripts/testsets.conf"
 
@@ -372,6 +374,30 @@ echo "[runner] ${n_tests} tests, ${JOBS} jobs"
 # The warm import makes every CONCURRENT worker's cache lookups read-only.
 # It only helps when boots actually overlap: a single test, or JOBS=1, runs
 # one boot at a time and needs no warm-up.
+#
+# FRESHNESS (R7 CI velocity): the import costs ~9-10 s even on a warm .godot
+# cache, and it was paid AGAIN right after CI's own import step (and on every
+# local batch that changed no source). A completed import now leaves a stamp
+# in game/.godot/syn_import_stamp; when the stamp exists, the class cache
+# exists and NO import-relevant source under game/ (excluding game/.godot)
+# is newer than the stamp, the cache already covers this tree and the warm
+# boot is skipped. A missing/stale stamp runs the import exactly as before and
+# re-stamps on success. The last measured warm seconds live beside the stamp
+# so the skip line can report what it saved.
+IMPORT_STAMP="${GAME_DIR}/.godot/syn_import_stamp"
+IMPORT_LAST="${GAME_DIR}/.godot/syn_import_seconds"
+import_is_fresh() {
+	[ -f "${IMPORT_STAMP}" ] || return 1
+	[ -f "${GAME_DIR}/.godot/global_script_class_cache.cfg" ] || return 1
+	local newer
+	newer="$(find "${GAME_DIR}" -path "${GAME_DIR}/.godot" -prune -o -type f \( \
+		-name '*.gd' -o -name '*.tres' -o -name '*.tscn' -o -name '*.import' \
+		-o -name '*.gdshader' -o -name '*.glb' -o -name '*.gltf' -o -name '*.png' \
+		-o -name '*.webp' -o -name '*.jpg' -o -name '*.svg' -o -name '*.wav' \
+		-o -name '*.ogg' -o -name '*.mp3' -o -name '*.json' -o -name '*.cfg' \
+		-o -name 'project.godot' \) -newer "${IMPORT_STAMP}" -print -quit 2>/dev/null)"
+	[ -z "${newer}" ]
+}
 need_warm=0
 if [ "${JOBS}" -gt 1 ] && [ "${n_tests}" -gt 1 ]; then
 need_warm=1
@@ -379,10 +405,21 @@ fi
 if [ "${SKIP_WARM:-0}" = "1" ]; then
 echo "[runner] warm import: skipped (SKIP_WARM=1)"
 elif [ "${need_warm}" = "1" ]; then
+if import_is_fresh; then
+saved="?"
+if [ -f "${IMPORT_LAST}" ]; then saved="$(cat "${IMPORT_LAST}" 2>/dev/null)"; fi
+echo "[runner] warm import: skipped (cache fresh, stamp covers the tree; last warm ${saved}s)"
+else
 warm_t0=$(date +%s)
-"${GODOT_BIN}" --headless --path "${GAME_DIR}" --import >/tmp/syn_warm_import.log 2>&1 ||
+if "${GODOT_BIN}" --headless --path "${GAME_DIR}" --import >/tmp/syn_warm_import.log 2>&1; then
+touch "${IMPORT_STAMP}"
+else
 echo "[runner] WARN: warm import nonzero (see /tmp/syn_warm_import.log)"
-echo "[runner] warm import: $(( $(date +%s) - warm_t0 ))s"
+fi
+warm_s=$(( $(date +%s) - warm_t0 ))
+echo "${warm_s}" >"${IMPORT_LAST}" 2>/dev/null || true
+echo "[runner] warm import: ${warm_s}s"
+fi
 else
 echo "[runner] warm import: skipped (single boot)"
 fi
@@ -472,5 +509,6 @@ sort -u "${RESUME_APPEND}" >>"${resume_file}"
 fi
 rm -rf "${status_dir}"
 
+echo "[runner] wall: $(( $(date +%s) - RUNNER_T0 ))s"
 echo "[runner] ${pass} passed, ${fail} failed${failed_names:+ [${failed_names}]}${missing:+ (${missing} unresolvable names)}"
 [ "${fail}" -eq 0 ] && [ "${missing}" -eq 0 ]

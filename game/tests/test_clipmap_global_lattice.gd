@@ -103,11 +103,23 @@ func _run() -> void:
 	_check("L5 the cove still snaps within one cell (%.2f m)" % (sc.angle_to(cove) * R),
 		sc.angle_to(cove) * R <= arc_m * 1.5)
 
-	# L6: a teleport (jump far past the hysteresis ring) lands on built
-	# terrain in the SAME update: the parallel cold build runs, so the cap
-	# and detail patches are installed and no budgeted job is left queued.
+	# L6: a teleport (jump far past the hysteresis ring) re-centres at once and
+	# the cold rebuild runs ASYNC (R5): the derives run on WorkerThreadPool and
+	# the cap / rings / detail patches install on the main thread over the next
+	# budgeted ticks (mesh_pending() > 0 until the last one lands). The old
+	# synchronous build_all() in that tick was the 4 s freeze. Pump the ticks
+	# until the rebuild drains, then assert the installed cap is over `far`.
 	var far: Vector3 = Vector3(-0.6, 0.5, 0.62).normalized()
+	var tele_t0: int = Time.get_ticks_msec()
 	cm.update(far * (R + 500.0))
+	var tele_ms: int = Time.get_ticks_msec() - tele_t0
+	var pump: int = 0
+	while cm.mesh_pending() > 0 and pump < 4000:
+		cm.update(far * (R + 500.0))
+		await process_frame
+		pump += 1
+	_check("L6 the teleport update returns without the synchronous cold build (%d ms, rebuild pumped %d ticks, %d pending)" % [tele_ms, pump, cm.mesh_pending()],
+		tele_ms < 2000 and cm.mesh_pending() == 0)
 	var cj: Vector3 = cm._center_dir
 	var cap_err_j: float = 99999.0
 	if cap != null and cap.mesh != null and cap.mesh.get_surface_count() > 0:
@@ -121,7 +133,7 @@ func _run() -> void:
 			cap_err_j = mj.normalized().angle_to(far) * R
 	_check("L6 a teleport re-centres on the far direction (%.1f m)" % (cj.angle_to(far) * R),
 		cj.angle_to(far) * R <= arc_m * 1.5)
-	_check("L6 the teleport builds the cap and detail patches in that update (cap %.0f m off, %d detail patches, %d jobs left)" % [cap_err_j, cm.detail_patch_count(), cm._jobs.size()],
+	_check("L6 the teleport rebuild installs the cap and detail patches (cap %.0f m off, %d detail patches, %d jobs left)" % [cap_err_j, cm.detail_patch_count(), cm._jobs.size()],
 		cap_err_j < 1500.0 and cm.detail_patch_count() >= 1 and cm._jobs.is_empty())
 
 	print("test_clipmap_global_lattice: %d passed, %d failed" % [_pass, _fail])

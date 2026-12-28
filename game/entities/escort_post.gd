@@ -57,8 +57,10 @@ func _build_visuals() -> void:
 	sph.radius = 0.22
 	sph.height = 0.44
 	# T103: a 0.22 m head on a real visible prop: 12x6 = 168 tris, was the 64x32 default at 4,224.
-	sph.radial_segments = 12
-	sph.rings = 6
+	# T106: raised to 14x7 = 224 tris -- the T103 3x crop showed faint faceting on
+	# the silhouette; 14x7 reads round at crop magnification for +56 tris.
+	sph.radial_segments = 14
+	sph.rings = 7
 	head.mesh = sph
 	head.material_override = skin
 	head.position = Vector3(0, 1.38, 0)

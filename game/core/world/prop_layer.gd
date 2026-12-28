@@ -11,7 +11,10 @@
 ##
 ## The layer owns three things and nothing else:
 ##   1. DERIVE  -- `_derive_chunk(key)` -> an ordered list of prop instances,
-##      pure, off the main thread (worker threads, the clipmap's S6 pattern).
+##      pure, off the main thread: R5 runs the drift pass and the chunk compute
+##      as WorkerThreadPool jobs (`gen_worker.gd`); the main thread polls the
+##      finished records, merges them into the cache and never derives on a
+##      real per-frame tick.
 ##   2. CACHE   -- an LRU keyed by chunk key so overlapping viewers share one
 ##      derive.
 ##   3. APPLY   -- build the chunk's scene nodes (near: real Node3D + colliders
@@ -28,6 +31,7 @@ const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
 const PropCollider = preload("res://entities/prop_collider.gd")
 const MarkovScript = preload("res://core/frame/srv/markov.gd")
 const DressMerge = preload("res://core/world/dress_merge.gd")
+const GenWorker = preload("res://core/world/gen_worker.gd")
 ## The foliage wind shader (data/shaders/foliage_wind.gdshader): one vertex
 ## sway law shared by the grass carpet, the tuft field and the tree canopies.
 const FoliageWindShader = preload("res://data/shaders/foliage_wind.gdshader")
@@ -376,13 +380,41 @@ const _PREFETCH_LOG_CAP: int = 512
 var _drift_stage: Dictionary = {}
 var _drift_ready: Dictionary = {}
 
+## R5 async derive: pure drift + chunk compute jobs run on WorkerThreadPool
+## workers (GenWorker). The main thread only polls finished jobs, merges their
+## records into the LRU cache and inserts nodes. `_pump_stamp` is the engine
+## frame clock at the last update(): a synchronous loop of update() calls
+## inside ONE frame (tests and probes pumping without awaiting a frame) is a
+## same-frame pump and keeps the historical budgeted drift slice so the stream
+## still progresses deterministically; a real per-frame tick never slices the
+## drift on the main thread -- it waits for the worker.
+const ASYNC_INFLIGHT_MAX: int = 4
+var _worker = null                # GenWorker (lazy; null until the first job)
+var _pump_stamp: int = -1         # process + physics frame clock at the last update()
+var _same_frame_pump: bool = false
+var _async_merged: int = 0        # worker records merged into _cache
+var _async_dropped: int = 0       # worker records dropped (key already cached)
+var _in_frame_tick: bool = false  # the current update() is a real per-frame tick
+var _prefetch_pending: Dictionary = {}  # predicted keys submitted to the worker
+
 
 func configure(p_provider, p_radius: float, p_parent: Node3D, p_depth: int = PropChunk.DEFAULT_DEPTH) -> void:
+	# A reconfigure on a live layer must not leave a job reading the old
+	# provider: drain first, then point at the new ground.
+	shutdown()
+	_pump_stamp = -1
+	_same_frame_pump = false
+	_in_frame_tick = false
+	_prefetch_pending.clear()
 	provider = p_provider
 	radius_m = p_radius
 	chunk_depth = p_depth
 	_root = Node3D.new()
 	_root.name = "PropLayerRoot"
+	# R5 teardown fence: when the layer's node leaves the tree (world unload,
+	# test teardown, SceneTree finalize) reap every in-flight derive job so no
+	# worker outlives the engine or runs its script after teardown.
+	_root.tree_exiting.connect(shutdown)
 	p_parent.add_child(_root)
 	# The streaming radius scales with the globe: a 2 km world's 1600 m load
 	# radius would cover most of the sphere, so clamp to a fraction of the
@@ -434,6 +466,13 @@ func _prefetch_step(viewer_dir: Vector3, budget_ms: float = float(PREFETCH_DRIFT
 	var ang_load: float = _load_radius / maxf(radius_m, 1.0)
 	if PropChunk.chunk_center_dir(target, chunk_depth).angle_to(viewer_dir) > ang_load:
 		return
+	# R5: on a real per-frame tick the predicted cell is warmed by a worker
+	# (the same book the build queue feeds, never a second task for a key
+	# already in flight); direct callers and same-frame pumps keep the
+	# synchronous staged path below, whose budget law tests pin.
+	if _in_frame_tick and _async_ok() and _root != null and not _cache.has(target) and not _drift_ready.has(target):
+		_submit_prefetch_worker(target)
+		return
 	if not _cache.has(target):
 		# Stage the drift inside the budget; warm the cell only when ready.
 		if not _drift_ready.has(target):
@@ -446,6 +485,21 @@ func _prefetch_step(viewer_dir: Vector3, budget_ms: float = float(PREFETCH_DRIFT
 			_prefetched.erase(_prefetched.keys()[0])
 
 
+## Feed one predicted prefetch cell to the worker book (no-op when it is
+## cached, already in flight or the book is full -- the next tick retries).
+func _submit_prefetch_worker(key: int) -> void:
+	if _worker == null:
+		_worker = GenWorker.new()
+		_worker.configure(ASYNC_INFLIGHT_MAX)
+	if _worker.is_closed() or _worker.has_key(key) or _worker.full():
+		return
+	if _built.has(key) or _cache.has(key):
+		return
+	_submit_chunk_job(key)
+	if _worker.has_key(key):
+		_prefetch_pending[key] = true
+
+
 ## The streaming tick: recenter on the viewer, queue near chunks, build
 ## within budget, unload far chunks. `viewer_pos` is planet-relative.
 ## HYSTERESIS: the chunk set only re-scans when the viewer drifts past
@@ -454,6 +508,12 @@ func _prefetch_step(viewer_dir: Vector3, budget_ms: float = float(PREFETCH_DRIFT
 func update(viewer_pos: Vector3) -> void:
 	if _root == null:
 		return
+	# R5: one clock stamp per call -- the same value on two consecutive calls
+	# means a synchronous pump inside one engine frame (tests/probes).
+	var stamp: int = Engine.get_process_frames() + Engine.get_physics_frames()
+	_same_frame_pump = stamp == _pump_stamp
+	_pump_stamp = stamp
+	_in_frame_tick = not _same_frame_pump
 	var dir: Vector3 = viewer_pos.normalized() if viewer_pos.length() > 0.001 else Vector3(1, 0, 0)
 	_last_center = dir
 	# Predictive prefetch rides the SAME viewer direction: observe the
@@ -499,14 +559,24 @@ func update(viewer_pos: Vector3) -> void:
 	_update_grass_band(dir)
 
 
-## Build queued chunks within the frame budget, near first. Round 14: the
-## front chunk's flora DRIFT is derived in slices inside the same budget
-## (DRIFT_SLICE_MS) before the chunk is built, so a chunk derive never
-## lands its ~100 ms drift scan in one tick.
+## Build queued chunks within the frame budget, near first. R5: the drift pass
+## and the chunk compute run on WorkerThreadPool workers (`_submit_async`),
+## and this tick only polls finished records (`_poll_async`), builds chunks
+## whose records are already cached, and keeps promotions first. A real
+## per-frame tick never slices the drift on the main thread: it waits for the
+## pool. A same-frame pump of update() calls (tests/probes without an await)
+## and a single-core host keep the historical budgeted drift slice
+## (DRIFT_SLICE_MS) so the stream still progresses; the slice still lands its
+## ~100 ms drift scan over many ticks, never in one.
 func _advance_build(viewer_dir: Vector3) -> void:
 	var t0: int = Time.get_ticks_msec()
-	var deadline_us: int = Time.get_ticks_usec() + DRIFT_SLICE_MS * 1000
 	var guard: int = 0
+	# Merging finished worker records is cheap and must happen before the
+	# build budget is measured, so a tick that collects a result still gets
+	# the whole slice to insert its node.
+	_poll_async()
+	var deadline_us: int = Time.get_ticks_usec() + DRIFT_SLICE_MS * 1000
+	var allow_slices: bool = _same_frame_pump or not _async_ok()
 	# Promotions come FIRST: the chunk under the player's feet must carry its
 	# colliders before a chunk 800 m out is emitted. A far chunk has no trunk
 	# bodies and no authored detail forms, so walking into one must re-emit it
@@ -517,6 +587,8 @@ func _advance_build(viewer_dir: Vector3) -> void:
 			continue
 		_unload_chunk(pk)
 		_build_chunk(pk, viewer_dir)
+		if Time.get_ticks_msec() - t0 >= BUILD_BUDGET_MS:
+			break
 
 	while not _build_queue.is_empty() and guard < 64:
 		guard += 1
@@ -524,16 +596,152 @@ func _advance_build(viewer_dir: Vector3) -> void:
 		if _built.has(k):
 			_build_queue.pop_front()
 			continue
-		if not _drift_ready.has(k):
-			if Time.get_ticks_usec() >= deadline_us:
+		if not _cache.has(k):
+			# No records yet: on a real tick the chunk waits for its worker;
+			# only a same-frame pump / single-core host slices the drift here.
+			if not allow_slices:
 				break
-			if not _drift_step(k, deadline_us):
-				break
+			if not _drift_ready.has(k):
+				if Time.get_ticks_usec() >= deadline_us:
+					break
+				if not _drift_step(k, deadline_us):
+					break
+		if Time.get_ticks_usec() >= deadline_us:
+			break
 		_build_queue.pop_front()
 		_build_chunk(k, viewer_dir)
 		if Time.get_ticks_usec() >= deadline_us:
 			break
+	# Feed the pool LAST: the main-thread snapshots a job needs (face bucket,
+	# rock blockers, rock-field specs) can be expensive on a cold cell, so
+	# they never eat the build slice above and are capped per tick.
+	_submit_async()
 
+
+## True when this host can run derive jobs off the main thread (a single-core
+## host keeps the pure synchronous sliced path).
+func _async_ok() -> bool:
+	return provider != null and OS.get_processor_count() > 1
+
+
+## Collect every finished worker job: its chunk records go into the LRU cache
+## (and any partially staged drift for that key is dropped) so the next build
+## tick finds a cache hit. Main thread only; never blocks.
+func _poll_async() -> int:
+	if _worker == null:
+		return 0
+	var merged: int = 0
+	for item in _worker.poll():
+		var k: int = int(item["key"])
+		var res = item["result"]
+		if not (res is Dictionary):
+			continue
+		if _cache.has(k):
+			_async_dropped += 1
+			_prefetch_pending.erase(k)
+			continue
+		_cache_put(k, res as Dictionary)
+		_drift_stage.erase(k)
+		_drift_ready.erase(k)
+		_async_merged += 1
+		merged += 1
+		if _prefetch_pending.has(k):
+			_prefetch_pending.erase(k)
+			_prefetched[k] = true
+			while _prefetched.size() > _PREFETCH_LOG_CAP:
+				_prefetched.erase(_prefetched.keys()[0])
+	return merged
+
+
+## Keep the pool fed: submit the nearest queued chunks that are neither built,
+## cached nor already in flight (bounded by ASYNC_INFLIGHT_MAX). Main thread
+## only: the read-only snapshots a job needs are taken HERE so the worker never
+## touches the layer's dictionaries.
+func _submit_async() -> void:
+	if not _async_ok() or _build_queue.is_empty() or _root == null:
+		return
+	if _worker == null:
+		_worker = GenWorker.new()
+		_worker.configure(ASYNC_INFLIGHT_MAX)
+	if _worker.is_closed():
+		return
+	var t0: int = Time.get_ticks_usec()
+	for k in _build_queue:
+		if _worker.full():
+			break
+		var key: int = int(k)
+		if _built.has(key) or _cache.has(key) or _worker.has_key(key):
+			continue
+		_submit_chunk_job(key)
+		# At least one job per tick, then stop once the snapshot prep has
+		# spent ~2 ms: a cold cell's face bucket is a one-time cost that must
+		# not land four deep in one tick.
+		if Time.get_ticks_usec() - t0 >= 2000:
+			break
+
+
+## Snapshot one chunk's main-thread-owned inputs, then hand the pure compute
+## (staged drift + loose stones + chunk records) to a worker. The snapshots
+## are fresh arrays: the worker reads them and mutates only its own locals.
+func _submit_chunk_job(key: int) -> void:
+	# Warm the provider's lazy main-thread books (structure seats, density
+	# content record) before a worker reads them; both calls hit after the
+	# first job, so the worker only ever reads warmed provider state.
+	var centre: Vector3 = PropChunk.chunk_center_dir(key, chunk_depth)
+	if provider.has_method("scatter_refusal"):
+		provider.scatter_refusal(centre, "detail")
+	if provider.has_method("tree_density"):
+		provider.tree_density(provider.biome_id(centre))
+	var face: int = PropChunk.face_of(key)
+	_bucket_face_content(face)
+	_bucket_deep_content(face)
+	# _rock_blockers also buckets the neighbour faces (their lists are read on
+	# the main thread here, never by the worker).
+	var blockers: Array = _rock_blockers(key)
+	var rocks: Array = (_rocks_by_chunk.get(key, []) as Array).duplicate()
+	var boulders: Array = (_boulders_by_chunk.get(key, []) as Array).duplicate()
+	var deep: Array = (_deep_by_chunk.get(key, []) as Array).duplicate()
+	var field_specs: Array = (provider.rock_field_specs(key) as Array).duplicate() if provider.has_method("rock_field_specs") else []
+	var has_stone: bool = provider.has_method("stone_density")
+	# `self` is bound as an explicit argument so the Callable the pool holds
+	# keeps this RefCounted layer alive for as long as the job can run (a
+	# Callable target alone is a weak ObjectID reference).
+	_worker.submit(key, Callable(self, "_async_job_run").bind(self, key, rocks, boulders, deep, blockers, field_specs, has_stone))
+
+
+## WorkerThreadPool entry point. Pure math: the staged drift + loose-stone pass
+## (_drift_advance at an unbounded slice) and the chunk compute. Reads the
+## provider (its terrain-law caches are mutex-guarded) and the snapshots; the
+## answer lands in the slot GenWorker hands in (the callable's return value is
+## not read through wait_for_task_completion). `slot` comes FIRST because
+## Callable.bind() prepends a later bind in front of earlier ones; `keep` is
+## the layer, bound so the pool's Callable keeps it alive until the job is
+## reaped.
+func _async_job_run(slot: Dictionary, keep: Object, key: int, rocks: Array, boulders: Array, deep: Array, blockers: Array, field_specs: Array, has_stone: bool) -> void:
+	var layer = keep
+	var st: Dictionary = layer._drift_begin(key, [], true)
+	layer._drift_advance(st, 0)
+	var staged: Dictionary = {"drift": st["drift"], "stones": st["stones"] if st["stones"] != null else []}
+	slot["result"] = layer._compute_chunk(key, rocks, boulders, deep, blockers, field_specs, has_stone, staged)
+
+
+## Drain every in-flight derive job and close the book (call before the layer
+## is discarded; globe_clipmap.async_shutdown() calls this). A layer updated
+## again afterwards opens a fresh book lazily.
+func shutdown() -> void:
+	if _worker != null:
+		_worker.shutdown()
+		_worker = null
+
+
+## The one LRU insert (worker merge and the synchronous derive both use it).
+func _cache_put(key: int, out: Dictionary) -> void:
+	_cache[key] = out
+	if not _cache_order.has(key):
+		_cache_order.append(key)
+	while _cache_order.size() > _cache_cap:
+		var old = _cache_order.pop_front()
+		_cache.erase(old)
 
 ## A chunk built while far is a silhouette batch: no trunk colliders, no
 ## authored detail forms. When the viewer walks inside the near radius it has
@@ -779,55 +987,84 @@ func _grass_advance(budget_ms: float) -> void:
 			_grass_jobs.erase(key)
 
 
-## DERIVE one chunk: pure, deterministic, off-thread-safe. Returns
-## { "instances": [ {family, dir, ...}, ... ] }.
+## DERIVE one chunk (synchronous door: tests, derive_fresh, direct callers,
+## the single-core path and the same-frame pump fallback). Takes the main-thread
+## snapshots, runs the pure compute (`_compute_chunk`, the same body a worker
+## runs) and caches the result. Returns { "instances": [...], "tufts": [...],
+## "stones": [...] }.
 func _derive_chunk(key: int, allow_stage: bool = true) -> Dictionary:
 	var cached = _cache.get(key)
 	if cached != null:
 		return cached
-	var out: Dictionary = {"key": key, "instances": [], "tufts": [], "stones": []}
-	var center: Vector3 = PropChunk.chunk_center_dir(key, chunk_depth)
-	var area_km2: float = PropChunk.chunk_area_km2(radius_m, chunk_depth)
-	var bid: int = provider.biome_id(center)
-	var sea: float = provider.sea_level()
-	# Rocks + boulders (per-face specs, bucketed into this chunk).
-	_bucket_face_content(PropChunk.face_of(key))
-	for r in _rocks_by_chunk.get(key, []):
-		out["instances"].append(r)
-	for b in _boulders_by_chunk.get(key, []):
-		out["instances"].append(b)
-	# The rock FIELD (the density layer): this chunk's own rocks, derived
-	# from the chunk key so the walk law reads the same list (rock_top_height).
-	# Landmarks above are the rare hero rocks; these are the field that makes
-	# a plain, a scree apron or a highland rise read as stone.
-	if provider.has_method("rock_field_specs"):
-		var fi: int = 0
-		var facc: int = _chunk_acc(key)
-		for s in provider.rock_field_specs(key):
-			var fd: Vector3 = s.dir
-			var fh: float = provider.ground_height(fd)
-			if fh < sea - 0.6:
-				continue
-			if _in_standing_water(fd, fh):
-				continue
-			if _scatter_refused(fd, "rock") != "":
-				continue
-			var frec: Dictionary = {"family": FAMILY_ROCK, "dir": fd, "h": fh,
-					"scale": s.scale, "yaw": s.yaw, "face": PropChunk.face_of(key)}
-			_scree_for(frec, facc, fi, fd, fh, float(s.scale))
-			out["instances"].append(frec)
-			fi += 1
-	# Deep-water beds (the Sundered Sea's kelp/pearl gardens): per-face
-	# authored content, bucketed into this chunk.
-	_bucket_deep_content(PropChunk.face_of(key))
-	for bed in _deep_by_chunk.get(key, []):
-		out["instances"].append(bed)
+	# Rocks + boulders + deep beds: bucket the face on the main thread (the
+	# lazy per-face books), then snapshot this chunk's lists for the compute.
+	var face: int = PropChunk.face_of(key)
+	_bucket_face_content(face)
+	_bucket_deep_content(face)
 	# THE OCCUPANCY LAW: flora does not grow inside stone. Rocks and boulders
 	# are placed first, so their footprints are known here; every later family
 	# rejects a site that lands inside one (a tree trunk through a boulder was
 	# the visible half of "layers colliding"). Neighbour chunks are included:
 	# a rock bucketed into the next chunk still occupies this one's border.
 	var blockers: Array = _rock_blockers(key)
+	var field_specs: Array = provider.rock_field_specs(key) if provider.has_method("rock_field_specs") else []
+	var has_stone: bool = provider.has_method("stone_density")
+	# Round 14: lichen / wildflower drifts (decorative colonies, batched).
+	# A staged prep (drift + loose stones, derived in time slices inside the
+	# build budget) is consumed here; a direct derive (tests, derive_fresh)
+	# runs the same one-owner passes synchronously.
+	var staged: Dictionary = {}
+	if allow_stage and _drift_ready.has(key):
+		staged = _drift_ready[key]
+		_drift_ready.erase(key)
+		_drift_stage.erase(key)
+	else:
+		_drift_stage.erase(key)
+	var out: Dictionary = _compute_chunk(key, _rocks_by_chunk.get(key, []), _boulders_by_chunk.get(key, []),
+			_deep_by_chunk.get(key, []), blockers, field_specs, has_stone, staged)
+	_cache_put(key, out)
+	return out
+
+
+## PURE chunk compute: the body BOTH the synchronous derive and the
+## WorkerThreadPool job run. Reads the provider + the read-only snapshots it
+## is handed (rocks / boulders / deep / blockers / rock-field specs) and writes
+## only its local `out`; it never touches `_cache`, `_drift_*`, `_built` or
+## any per-face book. `staged` is the finished staged drift prep (drift +
+## stones) or {} for the direct drift pass.
+func _compute_chunk(key: int, rocks: Array, boulders: Array, deep: Array, blockers: Array,
+		field_specs: Array, has_stone: bool, staged: Dictionary) -> Dictionary:
+	var out: Dictionary = {"key": key, "instances": [], "tufts": [], "stones": []}
+	var center: Vector3 = PropChunk.chunk_center_dir(key, chunk_depth)
+	var area_km2: float = PropChunk.chunk_area_km2(radius_m, chunk_depth)
+	var bid: int = provider.biome_id(center)
+	var sea: float = provider.sea_level()
+	for r in rocks:
+		out["instances"].append(r)
+	for b in boulders:
+		out["instances"].append(b)
+	# The rock FIELD (the density layer): this chunk's own rocks, derived
+	# from the chunk key so the walk law reads the same list (rock_top_height).
+	# Landmarks above are the rare hero rocks; these are the field that makes
+	# a plain, a scree apron or a highland rise read as stone.
+	var fi: int = 0
+	var facc: int = _chunk_acc(key)
+	for s in field_specs:
+		var fd: Vector3 = s.dir
+		var fh: float = provider.ground_height(fd)
+		if fh < sea - 0.6:
+			continue
+		if _in_standing_water(fd, fh):
+			continue
+		if _scatter_refused(fd, "rock") != "":
+			continue
+		var frec: Dictionary = {"family": FAMILY_ROCK, "dir": fd, "h": fh,
+				"scale": s.scale, "yaw": s.yaw, "face": PropChunk.face_of(key)}
+		_scree_for(frec, facc, fi, fd, fh, float(s.scale))
+		out["instances"].append(frec)
+		fi += 1
+	for bed in deep:
+		out["instances"].append(bed)
 	# Trees. Count = density * area with UNBIASED stochastic rounding, so a
 	# small chunk still gets a tree some of the time and the average matches
 	# the density (a plain round() would zero every chunk below 0.5 expected).
@@ -841,17 +1078,6 @@ func _derive_chunk(key: int, allow_stage: bool = true) -> Dictionary:
 	var detail_n: int = _stochastic_count(detail_density * area_km2, _chunk_rng(key, "dcount", false))
 	if detail_n > 0:
 		_derive_details(key, detail_n, out, blockers)
-	# Round 14: lichen / wildflower drifts (decorative colonies, batched).
-	# A staged prep (drift + loose stones, derived in time slices inside the
-	# build budget) is consumed here; a direct derive (tests, derive_fresh)
-	# runs the same one-owner passes synchronously.
-	var staged: Dictionary = {}
-	if allow_stage and _drift_ready.has(key):
-		staged = _drift_ready[key]
-		_drift_ready.erase(key)
-		_drift_stage.erase(key)
-	else:
-		_drift_stage.erase(key)
 	if not staged.is_empty():
 		for rec in staged.get("drift", []):
 			# The staged pass runs WITHOUT the rock-blocker list (building it
@@ -863,7 +1089,7 @@ func _derive_chunk(key: int, allow_stage: bool = true) -> Dictionary:
 	else:
 		_derive_flora_drift(key, out, blockers)
 	# Loose stones (batched: one MultiMesh per chunk, so density is cheap).
-	if provider.has_method("stone_density"):
+	if has_stone:
 		if not staged.is_empty():
 			# Staged stones are filtered against the rocks AND the trees derived
 			# above (the sync loop sees the same blockers when it runs).
@@ -878,12 +1104,6 @@ func _derive_chunk(key: int, allow_stage: bool = true) -> Dictionary:
 			var stone_n: int = _stochastic_count(stone_density * area_km2, _chunk_rng(key, "scount"))
 			if stone_n > 0:
 				_derive_stones(key, stone_n, out, blockers)
-	# Cache (LRU).
-	_cache[key] = out
-	_cache_order.append(key)
-	while _cache_order.size() > _cache_cap:
-		var old = _cache_order.pop_front()
-		_cache.erase(old)
 	return out
 
 
