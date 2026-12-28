@@ -13930,9 +13930,17 @@ red lines are the known stale `/tmp/syn_test_*.log` permission artifacts
 (`test_housing_mount_pass12`, `test_housing_plot`, `test_model_lod`), direct
 runs pass: 20/0, 50/50, 401/0. `test_perf_receipt` 14 passed / 0 failed,
 `test_dress_merge` passes (O1-O8), `probe_prop_density` 7/0,
-`probe_perf_look_frames` 47/0 under Xvfb + Vulkan lavapipe. Gates:
-`task_ids check` ok (82 rows, max T099), `check_docs_links` ok (306 files),
-`--lint-sets` ok. CI: (filled in after the pushed commit run).
+`probe_perf_look_frames` 47/0 under Xvfb + Vulkan lavapipe. Gates after the
+merge: `task_ids check` ok (83 rows, max T099), `check_docs_links` ok (309
+files), `--lint-sets` ok. Merged `origin/cairn` (`a497ce49`, the
+T098-SYN-5N3RF gameplay lane) before pushing; only `labs/TASKS.md`
+conflicted (both sections kept); the task-id check allows one key per
+T<number>-<lane> base, so the batch was renumbered T098-SYN-K40VK ->
+T099-SYN-81SST. Merged-tree batch of 13 tests: 13 passed, 0 failed. CI on
+`43801a6e`: run 1 red only in g3 `test_horde_configs` (known flake: 198
+passed, 1 failed; locally 72/0 twice in a row after one load failure);
+re-ran the failed job -> g3 green on attempt 2; all 9 checks green (g1-g4,
+plan, links, check, web export, Cloudflare Pages).
 
 Report: [`labs/reports/T099-SYN-81SST_PERF_DRESS_TICKERS_LOOKS.md`](./reports/T099-SYN-81SST_PERF_DRESS_TICKERS_LOOKS.md).
 
