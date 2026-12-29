@@ -14833,7 +14833,10 @@ headless: cold rebuild cap tick **6.04 -> 2.81 ms**, ring ticks
 incremental re-centre ring ticks **9.71-17.35 -> 2.97-9.00 ms**; staged
 cap/ring mesh == sync mesh, staged cap 2 steps max 1.39 ms, ring 6 steps
 p50 1.01 / max 1.25 ms at a 1 ms budget. `test_detail_install_budget`
-extended to 23/0.
+extended to 23/0. `test_perf_receipt` E now settles the clipmap build lane
+(`mesh_pending()==0` + 3 stable bill frames) before the asserted draw bill:
+staged cold installs could land between the D and E bills (+4 meshes on a
+loaded host; the first CI run failed E for that reason); 4 direct runs 15/0.
 
 **2. `prop_layer.gd` split.** Streaming/async derive/prefetch/merge/harvest
 moved mechanically into new `game/core/world/prop_stream.gd` (1,931 lines)

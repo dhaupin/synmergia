@@ -32,5 +32,8 @@
   exact pre-T109 entry order; the client LOD tier is resolved once per tick.
   At 10k entities / 50 clients / 5,200-entry diff: Phase 4 392.52 -> 62.92 ms
   (7.85 -> 1.24 ms/client, -84 %), single `_compute_aoi_diff` 7.97 -> 0.91 ms.
+- **`test_perf_receipt`** settles the clipmap build lane (`mesh_pending()==0`
+  + 3 stable draw-bill frames) before the asserted D/E bill, so a staged
+  cold install cannot land between the two measurements.
 - **Web pack re-exported.** `web/game.pck` 35,713,012 -> 35,919,036 B
   (+206,024 B), sha256 `a7d5825f...d1da`; `web/game.pck.hash` left to CI.

@@ -118,6 +118,31 @@ func _run() -> void:
 			"%d samples, p50 %.2f ms" % [deltas.size(), p50])
 
 	# -- D the structural draw bill (asserted: same number everywhere) ------
+	# Settle the async build lanes before the asserted bill: T109 stages the
+	# cap/ring installs on the tick budget, so a cold-build job or a prop
+	# batch can land between D and E and move the bill by more than the
+	# probe's +1 (observed: meshes +4 on a loaded host). Wait for the lanes
+	# to report no pending work AND the bill to hold still for 3 frames.
+	var clipmap = globe.get("clipmap")
+	var settle_deadline: int = Time.get_ticks_msec() + 60000
+	var settle_frames: int = 0
+	var settle_stable: int = 0
+	var settle_prev: Dictionary = {}
+	while Time.get_ticks_msec() < settle_deadline and settle_stable < 3:
+		var pending: int = 0
+		if clipmap != null and clipmap.has_method("mesh_pending"):
+			pending = int(clipmap.mesh_pending())
+		var settle_now: Dictionary = Receipt.draw_bill(globe)
+		if pending == 0 and settle_now == settle_prev:
+			settle_stable += 1
+		else:
+			settle_stable = 0
+		settle_prev = settle_now
+		if settle_stable >= 3:
+			break
+		await process_frame
+		settle_frames += 1
+	_info("build lanes settled before the draw bill", "%d frames (stable=%d, pending=%d)" % [settle_frames, settle_stable, int(clipmap.mesh_pending()) if clipmap != null else 0])
 	var bill: Dictionary = Receipt.draw_bill(globe)
 	_info("draw bill", "nodes=%d meshes=%d multimeshes=%d instances=%d materials=%d" % [
 			int(bill["nodes"]), int(bill["meshes"]), int(bill["multimeshes"]),

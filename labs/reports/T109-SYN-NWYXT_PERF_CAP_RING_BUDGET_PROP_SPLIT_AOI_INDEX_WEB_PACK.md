@@ -68,6 +68,11 @@ cap/ring mesh is identical to the sync mesh.
 The wall-clock p50/p99/max numbers move run to run with host load; the
 measured change is the install ticks. `test_detail_install_budget` 23/0
 (D4 detail ticks 5.31 / 12.75 ms, max tick 115.11 ms).
+`test_perf_receipt` E (asserted draw bill) now waits for the clipmap build
+lane to settle (`mesh_pending()==0` plus 3 frames with an unchanged bill)
+before measuring: with staged cold installs, a cap/ring install could land
+between the D and E bills and move meshes by +4 on a loaded host (seen on
+the first CI run; 4/4 local runs 15/0 after the settle loop).
 
 **2. `prop_layer.gd` split (`game/core/world/prop_stream.gd`,
 `game/core/world/prop_builders.gd` new, `prop_layer.gd`, six source-pin
@@ -167,6 +172,8 @@ script code. No frame probe was run or viewed.
 - `test_detail_install_budget` 23/0, `test_prop_module_split` 25/0,
   `test_aoi_scale_index` 11/0 (new), `test_phase4_zone_aoi` 32/0,
   `test_tick_phase2_systems` PASS, `test_tick_n017_cleanup` PASS.
+- `test_perf_receipt` 15/0 (4 direct runs; E settles the clipmap build lane
+  before the asserted bill).
 - `test_parse_check`: 1,440 compiled, 1 baselined, 0 broken.
 - Behaviour batch: `test_prop_batch`, `test_prop_biome_dress`,
   `test_prop_ground_agreement`, `test_prop_flora_read`,
