@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = "faction_akkan"
 display_name = "Akkan Horde"
-description = "The fierce Akkan warriors. Masters of combat and conquest."
+description = "The old blood of the dark highlands, who guarded the Convergence gates in the age before the Silence. The Horde keeps its cairn-marks and means to stand guard again."
 faction_type = 0
 icon_path = "res://icons/factions/akkan.png"
 pvp_rule = 0

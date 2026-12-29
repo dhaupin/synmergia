@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = "landmark_high_tarn"
 display_name = "The High Tarn"
-description = "The mountain bowl that drains low (LAKE_DROP), fed by the ring range."
+description = "The high mountain bowl cupped in the Home Ring, where snowmelt gathers and drains low toward the plains."
 kind = 2
 dir = Vector3(0.2811, 0.2610, 0.9235)
 world_id = "main"
