@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="SkillBook" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/skill_book.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "item_skill_book_synthetic_packet_flood_epic"
+display_name = "Manual of Packet Flood III"
+description = "A weathered manual containing techniques to enhance Packet Flood. Consume 4 of the same tier to upgrade."
+icon_path = "res://icons/items/skill_book.png"
+item_category = 9
+rarity = 2
+equip_slot = 0
+stack_size = 1
+current_stack = 1
+sell_price = 30
+buy_price = 300
+required_level = 0
+book_skill_id = "synthetic_packet_flood"
+book_upgrade_level = 3

@@ -34,8 +34,14 @@ const RECORD_PATH: String = "res://data/balance/sigil_sink_catalog.tres"
 
 ## The kinds a catalog row can ride. MOUNT and TITLE resolve through
 ## RideService's ownership book and TitleService's register; RESPAWN stamps
-## `item_soulbind_ticket` copies into the rider's bag. Order matters: the
-## numeric value is what the authored rows carry.
+## copies of the row's `sink_id` item (the Soulbinder's Ticket) into the
+## rider's bag. Order matters: the numeric value is what the authored rows
+## carry.
+##
+## `sink_id` is the id of the record the row GRANTS (a mount, a title or an
+## item). `offer_id` is the unique shop key a buyer passes to `buy_sink`; it
+## defaults to `sink_id`, and the two respawn rows share the ticket item id
+## while keeping distinct offer ids for the single and x8 slice.
 enum SinkKind { MOUNT, TITLE, RESPAWN }
 
 ## The shop's row label for a kind (the panel shows this, not the number).
@@ -102,9 +108,10 @@ func validate() -> Array:
 		if sink_id.is_empty():
 			problems.append("a row has no sink_id")
 			continue
-		if seen.has(sink_id):
-			problems.append("duplicate sink_id '%s'" % sink_id)
-		seen[sink_id] = true
+		var offer_id := offer_id_of(row)
+		if seen.has(offer_id):
+			problems.append("duplicate offer_id '%s'" % offer_id)
+		seen[offer_id] = true
 		var kind = row.get("kind", -1)
 		if not (kind is int or kind is float):
 			problems.append("'%s' kind is not a number" % sink_id)
@@ -123,12 +130,23 @@ func is_valid() -> bool:
 	return validate().is_empty()
 
 
-## The row for a sink id, or {} -- the caller names the refusal.
-func get_sink(sink_id: String) -> Dictionary:
-	if sink_id.is_empty():
+## The row's unique shop key: explicit `offer_id`, else the granted record id.
+static func offer_id_of(row) -> String:
+	if not (row is Dictionary):
+		return ""
+	var offer := str(row.get("offer_id", ""))
+	return offer if not offer.is_empty() else str(row.get("sink_id", ""))
+
+
+## The row for a shop key (or legacy sink id), or {} -- caller names refusal.
+func get_sink(key: String) -> Dictionary:
+	if key.is_empty():
 		return {}
 	for row in sinks:
-		if row is Dictionary and str(row.get("sink_id", "")) == sink_id:
+		if row is Dictionary and offer_id_of(row) == key:
+			return row
+	for row in sinks:
+		if row is Dictionary and str(row.get("sink_id", "")) == key:
 			return row
 	return {}
 

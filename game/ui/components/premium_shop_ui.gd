@@ -474,7 +474,7 @@ func _refresh_sinks(player_id: String) -> void:
 		_add_sink_row(sinks, player_id, sink)
 
 func _add_sink_row(sinks, player_id: String, sink: Dictionary) -> void:
-	var sink_id := str(sink.get("sink_id", ""))
+	var sink_id := str(sink.get("offer_id", sink.get("sink_id", "")))
 	var display_name := str(sink.get("display_name", sink_id if sink_id != "" else "?"))
 	var cost := int(sink.get("sigils", 0))
 	var detail := str(sink.get("detail", ""))

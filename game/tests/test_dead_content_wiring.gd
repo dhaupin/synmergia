@@ -1,6 +1,6 @@
 extends SceneTree
 
-## Round 7 dead-content receipt (T133).
+## Round 7+8 dead-content receipt (T133 / T137).
 ##
 ## Every row from the round 6 dead list is either WIRED to a real gameplay
 ## trigger (asserted here end to end) or CUT (record gone, no references).
@@ -22,7 +22,8 @@ const STATUS_SKILLS := {
 	"debuff_void_curse": {"skill": "monster_void_bolt", "side": "victim"},
 }
 
-const CUT_IDS := ["movement_npc_ambient", "movement_lunar", "title_veteran_account"]
+const CUT_IDS := ["movement_npc_ambient", "movement_lunar", "title_veteran_account",
+	"container_inventory", "container_types"]
 
 var _pass: int = 0
 var _fail: int = 0
@@ -75,6 +76,7 @@ func _run() -> void:
 	_check_conduit_shard()
 	_check_titles()
 	_check_sink_namespace()
+	_check_round8_wiring(ds)
 	_check_cut_rows(ds)
 
 
@@ -243,6 +245,80 @@ func _check_sink_namespace() -> void:
 			bare_ok = false
 	_check(title_rows == 2 and bare_ok,
 		"every title sink row uses the bare TitleData id and resolves (%d rows)" % title_rows)
+	var respawn_rows: Array = []
+	for row in record.rows():
+		if int(row.get("kind", -1)) == 2:
+			respawn_rows.append(row)
+	var ticket_ok := respawn_rows.size() == 2
+	var offers: Array = []
+	for row in respawn_rows:
+		ticket_ok = ticket_ok and str(row.get("sink_id", "")) == "item_soulbind_ticket"
+		offers.append(str(row.get("offer_id", "")))
+	_check(ticket_ok and offers == ["respawn_soulbind_ticket", "respawn_soulbind_eight"],
+		"both respawn sink rows grant item_soulbind_ticket under distinct offer ids")
+	_check(ds_has_ticket(), "item_soulbind_ticket resolves as a real item datum")
+
+
+func ds_has_ticket() -> bool:
+	var ds = root.get_node_or_null("DataService")
+	return ds != null and ds.get_item("item_soulbind_ticket") != null
+
+
+func _check_round8_wiring(ds) -> void:
+	# Titles: route labels are gone; the purchase path is the real grant door.
+	for title_id in ["pillarsworn", "deepseabaron", "guild_founder"]:
+		var title = ds.call("get_title", title_id)
+		_check(title != null and str(title.get("unlock_source")) == "",
+			"%s title cuts its documentation-only route label" % title_id)
+	var inv_svc = root.get_node_or_null("InventoryService")
+	var sinks = load("res://core/services/sigil_sink_service.gd").singleton()
+	var ts = root.get_node_or_null("TitleService")
+	_check(inv_svc != null and sinks != null and ts != null, "round 8 title purchase doors present")
+	if inv_svc != null and sinks != null and ts != null:
+		var pid := "round8_title_buyer"
+		var inv = load("res://core/components/inventory_component.gd").new()
+		root.add_child(inv)
+		inv_svc.call("register_inventory", pid, inv)
+		inv.add_currency("currency_concord_sigil", 800)
+		var r1: Dictionary = sinks.buy_sink(pid, "pillarsworn")
+		var r2: Dictionary = sinks.buy_sink(pid, "deepseabaron")
+		_check(bool(r1.get("success", false)) and bool(r2.get("success", false))
+				and bool(ts.call("_has_title", pid, "pillarsworn"))
+				and bool(ts.call("_has_title", pid, "deepseabaron")),
+			"pillarsworn and deepseabaron unlock through SigilSinkService purchases")
+		inv_svc.call("unregister_inventory", pid)
+		inv.queue_free()
+
+	# Skill books: every loot row names a real authored SkillBook item and the
+	# loot drop path resolves it with the authored skill and tier intact.
+	var table = load("res://core/schemas/loot_table_resolver.gd").load_table("loot_skill_books")
+	var gls = root.get_node_or_null("GroundLootService")
+	_check(table != null and gls != null, "loot_skill_books and GroundLootService load")
+	if table != null and gls != null:
+		_check(table.entries.size() == 6,
+			"loot_skill_books keeps its 6 real item rows (%d)" % table.entries.size())
+		for entry in table.entries:
+			var iid := str(entry.get("item_id", ""))
+			var item = ds.call("get_item", iid)
+			var is_book: bool = item != null and item.has_method("get") and item.get("book_skill_id") != null
+			var skill_id := str(item.get("book_skill_id")) if is_book else ""
+			var level := int(item.get("book_upgrade_level")) if is_book else 0
+			var tier := "epic" if level == 3 else ("legendary" if level == 4 else "")
+			var skill = ds.call("get_skill", skill_id) if skill_id != "" else null
+			_check(is_book and str(iid).begins_with("item_skill_book_")
+					and tier != "" and str(iid).ends_with("_" + tier)
+					and skill != null and bool(skill.get("upgradable")),
+				"%s is a real upgradable SkillBook record (%s tier %s)" % [iid, skill_id, tier])
+			var drop_id: String = gls.create_drop(Vector3(120, 1, 120),
+				[{"item_id": iid, "quantity": 1}], {"source": "round8_test"})
+			var drop: Dictionary = gls.get_drop(drop_id)
+			var items: Array = drop.get("items", [])
+			_check(items.size() == 1 and items[0] != null
+					and str(items[0].get("id")) == iid
+					and str(items[0].get("book_skill_id")) == skill_id,
+				"%s resolves through the real GroundLootService drop path" % iid)
+			if not drop_id.is_empty() and gls.has_method("_remove_drop"):
+				gls._remove_drop(drop_id, "round8_cleanup")
 
 
 func _check_cut_rows(ds) -> void:
@@ -250,6 +326,8 @@ func _check_cut_rows(ds) -> void:
 		"movement_npc_ambient": "res://data/movement_profiles/movement_npc_ambient.tres",
 		"movement_lunar": "res://data/movement_profiles/movement_lunar.tres",
 		"title_veteran_account": "res://data/titles/title_veteran_account.tres",
+		"container_inventory": "res://data/containers/container_inventory.tres",
+		"container_types": "res://data/containers/container_types.tres",
 	}
 	for id in CUT_IDS:
 		_check(not ResourceLoader.exists(str(expected_absent[id])),
