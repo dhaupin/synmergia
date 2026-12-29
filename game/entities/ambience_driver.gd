@@ -36,6 +36,7 @@ const AMBIENCE_TICK_SEC: float = 2.0
 
 var _timer: Timer = null
 var _layers: Dictionary = {}
+var _state: Dictionary = {}
 var _last_source: String = ""
 var _last_state_name: String = ""
 ## The cosmic flywheel instance (created lazily on first tick; when
@@ -98,6 +99,7 @@ func _tick() -> void:
 	# one the moon orbits on.
 	var epoch: float = SignService.sky_epoch_days() if SignService != null and SignService.has_method("sky_epoch_days") else -1.0
 	var state: Dictionary = WeatherScript.resolve(ll.x, ll.y, day, _cosmic, epoch)
+	_state = state.duplicate(true)
 	var layers: Dictionary = WeatherScript.audio_layers(state)
 	audio.apply_weather(layers)
 	_layers = layers
@@ -140,6 +142,18 @@ func _player_latlon(player: Node3D) -> Vector2:
 ## Last resolved layers (HUD/debug read without re-resolving).
 func current_layers() -> Dictionary:
 	return _layers.duplicate()
+
+## Last resolved weather state (weather.gd resolve() output: name, wind,
+## aurora, source). Dialogue variants read `current_band()` off this.
+func current_state() -> Dictionary:
+	return _state.duplicate(true)
+
+
+## The resolved weather band name the player is under right now
+## ("clear", "cloudy", "rain", "storm", "aurora"), or "" before the
+## first resolve.
+func current_band() -> String:
+	return str(_state.get("name", ""))
 
 
 func _describe_source(source: String) -> String:
