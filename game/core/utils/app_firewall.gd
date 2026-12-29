@@ -9,6 +9,11 @@ const ScopeScript = preload("res://core/frame/srv/scope.gd")
 # AppFirewall surfaces ban / block / recursion-guard events to admins
 # through the typed-Kind pipeline. ADMIN_ALERT -> ALERT + HIGH.
 const NotifKind = preload("res://core/notifications/notification_kind.gd").NotifKind
+## Bans live in the KV door as well as in memory, so a server restart keeps
+## permanent bans and unexpired temporary bans (red-team issue #406).
+const DictStore = preload("res://adapters/persistence/dict_store.gd")
+const KV_PERM_BAN_PREFIX: String = "firewall_ban:"
+const KV_TEMP_BAN_PREFIX: String = "firewall_temp_ban:"
 
 ## Generic gate lookup. AppFirewall is also instantiated in script-mode
 ## receipts where autoloads are absent, so a missing GateService fails open.
@@ -120,6 +125,7 @@ func configure(block_duration: int = -1, max_failed_attempts: int = -1, max_conn
 func _ready() -> void:
 	# Initialize RulesEngine
 	_rules_engine = RulesEngineScript.new()
+	_load_bans()
 
 	# Create scopes root-first: IP_Scope is the ROOT (no parent) and each
 	# following scope is a child of the previous, so WorldScope is the
@@ -412,6 +418,7 @@ func ban_player(player_id: String, reason: String, banned_by: String = "system")
 		"banned_by": banned_by,
 		"timestamp": Time.get_unix_time_from_system()
 	}
+	_persist_ban(player_id)
 
 	var ip = _player_ips.get(player_id, "unknown")
 	ban_issued.emit(player_id, ip, reason, -1)
@@ -466,6 +473,7 @@ func temp_ban_player(player_id: String, duration_seconds: int, reason: String) -
 		_temporary_bans.erase(player_id)
 		GameLog.warn("AppFirewall: Temp ban denied by policy for %s: %s" % [player_id, result["reason"]])
 		return
+	_persist_ban(player_id)
 
 	var ip = _player_ips.get(player_id, "unknown")
 	ban_issued.emit(player_id, ip, reason, duration_seconds)
@@ -489,6 +497,7 @@ func lift_ban(player_id: String) -> void:
 
 	_permanent_bans.erase(player_id)
 	_temporary_bans.erase(player_id)
+	_clear_persisted_ban(player_id)
 
 	if was_banned:
 		ban_lifted.emit(player_id)
@@ -588,6 +597,50 @@ func get_ip_players(ip: String) -> Array:
 			result.append(player_id)
 	return result
 
+## == Persistence ============================================================
+## Bans ride the one KV door (`DictStore`) so a restart keeps them. Loading
+## drops expired temporary bans and clears their keys; a ban write replaces
+## the other kind's row for the same player, so one player has one live ban
+## row in the store.
+
+func _load_bans() -> void:
+	var store := DictStore.new()
+	var now: float = Time.get_unix_time_from_system()
+	var permanent: Dictionary = store.load_prefix(KV_PERM_BAN_PREFIX)
+	for key in permanent.keys():
+		var row: Variant = permanent[key]
+		if row is Dictionary:
+			_permanent_bans[str(key).substr(KV_PERM_BAN_PREFIX.length())] = row
+	var temporary: Dictionary = store.load_prefix(KV_TEMP_BAN_PREFIX)
+	for key in temporary.keys():
+		var row: Variant = temporary[key]
+		if not (row is Dictionary):
+			continue
+		if float((row as Dictionary).get("expires", 0.0)) > now:
+			_temporary_bans[str(key).substr(KV_TEMP_BAN_PREFIX.length())] = row
+		else:
+			store.erase(key)
+
+func _persist_ban(player_id: String) -> void:
+	var store := DictStore.new()
+	if _permanent_bans.has(player_id):
+		store.set_value(KV_PERM_BAN_PREFIX + player_id, _permanent_bans[player_id])
+		store.erase(KV_TEMP_BAN_PREFIX + player_id)
+	elif _temporary_bans.has(player_id):
+		store.set_value(KV_TEMP_BAN_PREFIX + player_id, _temporary_bans[player_id])
+		store.erase(KV_PERM_BAN_PREFIX + player_id)
+	else:
+		clear_ban_rows(player_id)
+
+func _clear_persisted_ban(player_id: String) -> void:
+	clear_ban_rows(player_id)
+
+## Erase both stored ban rows for a player (lift, expiry, or a denied ban).
+func clear_ban_rows(player_id: String) -> void:
+	var store := DictStore.new()
+	store.erase(KV_PERM_BAN_PREFIX + player_id)
+	store.erase(KV_TEMP_BAN_PREFIX + player_id)
+
 ## ============================================================================
 ## CLEANUP
 ## ============================================================================
@@ -607,6 +660,7 @@ func cleanup() -> int:
 	for player_id in _temporary_bans.keys():
 		if _temporary_bans[player_id]["expires"] <= now:
 			_temporary_bans.erase(player_id)
+			_clear_persisted_ban(player_id)
 			cleaned += 1
 
 	# Clean old flagged IPs (no activity for 1 hour)
