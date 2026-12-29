@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_elder_band_regolith"
+last_band = "biome_moon_regolith"
+lore_zone = "zone_village_center"
+dialogue_id = "village_elder_greeting"
+node_index = 4
+speaker = "Village Elder"
+priority = 1
+text = "You have set foot on the pale stone. The record says {lore_detail}. The landing flat is only the start of it, young one."

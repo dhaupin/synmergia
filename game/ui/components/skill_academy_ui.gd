@@ -121,6 +121,7 @@ var _proximity_enabled: bool = false
 
 var _buy_skill_picker: OptionButton
 var _buy_button: Button
+var _buy_shard_button: Button
 var _buy_result_label: Label
 
 
@@ -417,6 +418,17 @@ func _build_books_tab() -> Control:
 	UIStyles.apply_accessibility(_buy_button, "Buy book", "Buys one common skill book for the selected skill.")
 	_buy_button.pressed.connect(_on_buy_book_pressed)
 	buy_row.add_child(_buy_button)
+
+	_buy_shard_button = Button.new()
+	_buy_shard_button.name = "BuyMythicButton"
+	_buy_shard_button.text = "Mythic Book"
+	if svc != null:
+		_buy_shard_button.text = "Mythic Book (%d shards)" % svc.get_mythic_book_shard_price()
+	_buy_shard_button.theme_type_variation = "GhostButton"
+	_buy_shard_button.custom_minimum_size = Vector2(0, _row_floor())
+	UIStyles.apply_accessibility(_buy_shard_button, "Buy mythic book", "Buys one mythic skill book for the selected skill with Conduit Shards.")
+	_buy_shard_button.pressed.connect(_on_buy_mythic_book_pressed)
+	buy_row.add_child(_buy_shard_button)
 
 	_buy_result_label = Label.new()
 	_buy_result_label.name = "BuyResult"
@@ -1341,6 +1353,30 @@ func _on_buy_book_pressed() -> void:
 			_buy_result_label.text = "Purchased but inventory full -- gold refunded."
 			_buy_result_label.add_theme_color_override("font_color", UIStyles.COLORS.warning)
 			inventory.add_gold(result.get("cost", 0))
+	else:
+		_buy_result_label.text = result.get("reason", "Purchase failed")
+		_buy_result_label.add_theme_color_override("font_color", UIStyles.COLORS.error)
+
+func _on_buy_mythic_book_pressed() -> void:
+	if not _buy_skill_picker or _buy_skill_picker.selected < 0:
+		return
+	var skill_ids: Array = _skillacademyservice().get_catalog_skill_ids()
+	if _buy_skill_picker.selected >= skill_ids.size():
+		return
+	var skill_id: String = skill_ids[_buy_skill_picker.selected]
+	var player: Node = _entity_svc().get_entity(_player_id)
+	if not player or not player.inventory_component:
+		_buy_result_label.text = "Cannot access inventory."
+		return
+	var inventory: InventoryComponent = player.inventory_component
+	var result: Dictionary = _skillacademyservice().purchase_mythic_book_with_shards(_player_id, skill_id, inventory)
+	if result.get("success", false):
+		var book: Item = result.get("book")
+		if book:
+			_inventory_books.append(book)
+			_buy_result_label.text = "Purchased: %s" % book.display_name
+			_buy_result_label.add_theme_color_override("font_color", UIStyles.COLORS.success)
+			_refresh_books_tab()
 	else:
 		_buy_result_label.text = result.get("reason", "Purchase failed")
 		_buy_result_label.add_theme_color_override("font_color", UIStyles.COLORS.error)

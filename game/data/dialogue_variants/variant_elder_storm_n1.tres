@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_elder_storm_n1"
+weather_event = "storm_pack"
+weather_band = "storm"
+dialogue_id = "village_elder_greeting"
+node_index = 1
+speaker = "Village Elder"
+priority = 0
+text = "We are a small community, but we have weathered many storms. The Home Ring is our east wall, the High Tarn feeds our water, and Haven Shore is the one flat landing a caravan trusts in weather like this."

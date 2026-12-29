@@ -181,12 +181,22 @@ func _run() -> void:
 		if str(f).ends_with(".tres"):
 			band_tres += 1
 	var band_ids: Array = []
+	var moon_bands: Array = []
+	var underworld_bands: Array = []
 	for f in bands:
 		if str(f).ends_with(".tres"):
-			band_ids.append(str(f).get_basename())
-	_check("biome -- the conjured scatter bands are a separate family (not climate rows)",
-		band_tres == 5 and not band_ids.has("biome_grassland") and published.size() == codes.size(),
-		"bands=%d climate_rows=%d ids=%s" % [band_tres, published.size(), str(band_ids)])
+			var bid_name: String = str(f).get_basename()
+			band_ids.append(bid_name)
+			var band_rec = load("%s/%s.tres" % [BAND_DIR, bid_name])
+			if band_rec != null:
+				if str(band_rec.world_id) == "moon":
+					moon_bands.append(bid_name)
+				elif str(band_rec.world_id) == "underworld":
+					underworld_bands.append(bid_name)
+	_check("biome -- the conjured scatter bands are a separate family (5 underworld scatter bands + 3 moon band identities, no climate rows)",
+		band_tres == 8 and underworld_bands.size() == 5 and moon_bands.size() == 3
+			and not band_ids.has("biome_grassland") and published.size() == codes.size(),
+		"bands=%d underworld=%d moon=%d climate_rows=%d ids=%s" % [band_tres, underworld_bands.size(), moon_bands.size(), published.size(), str(band_ids)])
 
 	# --- 7. PALETTE CONTRAST ---------------------------------------------
 	# The AAA palette pass: every band carries its own colour, and the climate

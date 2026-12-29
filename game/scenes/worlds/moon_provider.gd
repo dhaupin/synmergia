@@ -188,6 +188,26 @@ func tree_density(_bid: int) -> float:
         return 0.0
 
 
+## The BiomeBand place id for a direction on the moon (T126): the band's own
+## biome row in world_content_moon.tres names the band record (regolith /
+## crater / rim -> biome_moon_<name>), so the arrival ledger and the surface
+## table read the same law. Empty when the row cannot be resolved.
+func band_id(dir: Vector3) -> String:
+        var bid := biome_id(dir)
+        var nm := ""
+        if _content != null:
+                nm = str(_content.biome_row(bid).get("name", "")).strip_edges()
+        if nm == "":
+                match bid:
+                        BIOME_CRATER:
+                                nm = "crater"
+                        BIOME_RIM:
+                                nm = "rim"
+                        _:
+                                nm = "regolith"
+        return "biome_moon_" + nm
+
+
 func detail_density(bid: int) -> float:
         if _content == null:
                 return 0.0

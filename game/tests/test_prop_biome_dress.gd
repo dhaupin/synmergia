@@ -235,7 +235,7 @@ func _run() -> void:
 	_check("D2c conifer tier radius narrows with tier (wide %.3f m, narrow %.3f m, small %.3f m)" % [ps_wide, ps_narrow, ps_small],
 		ps_wide >= 0.40 and ps_narrow <= 0.25 and ps_narrow >= 0.10 and ps_small >= 0.08
 		and ps_narrow < ps_wide)
-	var src: String = FileAccess.get_file_as_string("res://core/world/prop_layer.gd")
+	var src: String = (FileAccess.get_file_as_string("res://core/world/prop_layer.gd") + "\n" + FileAccess.get_file_as_string("res://core/world/prop_stream.gd") + "\n" + FileAccess.get_file_as_string("res://core/world/prop_builders.gd"))
 	var r15_src: String = src.substr(src.find("## Dry bunch-grass (round 15)"))
 	r15_src = r15_src.substr(0, r15_src.find("## Detail prop build:"))
 	_check("D2d builders read the one size/paint owners and seat through detail_seat_radial",
@@ -560,7 +560,7 @@ func _run() -> void:
 		% pf2._prefetched.size(), warmed_ok)
 	_check("D7e _prefetch_step defaults to PREFETCH_DRIFT_MS and awaits the staged drift before deriving",
 		src.contains("budget_ms: float = float(PREFETCH_DRIFT_MS)")
-		and src.contains("if not _drift_step(target, Time.get_ticks_usec() + int(budget_ms * 1000.0)):"))
+		and src.contains("if not _drift_step(layer, target, Time.get_ticks_usec() + int(budget_ms * 1000.0)):"))
 
 	print("test_prop_biome_dress: %d passed, %d failed" % [_pass, _fail])
 	quit(0 if _fail == 0 else 1)

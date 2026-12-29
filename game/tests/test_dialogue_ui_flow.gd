@@ -64,14 +64,16 @@ func _run() -> void:
 	else:
 		_ok("Continue button is visible on the choice-less node")
 
-	# The real bug: pressing Continue must ADVANCE the service and end the
-	# dialogue, not paint the demo placeholder.
+	# The real bug: pressing Continue must ADVANCE the service, not paint the
+	# demo placeholder. The village smithy tree now continues past node 4 into
+	# its second-tier answer (node 5).
 	ui._continue_btn.pressed.emit()
 	await process_frame
 	await process_frame
-	var ended: bool = svc.get_current_node().is_empty()
-	_ok("Continue advanced + ended the dialogue (current=%s)" % str(svc.get_current_node()))
-	if not ended:
+	var advanced: Dictionary = svc.get_current_node()
+	var advanced_ok: bool = str(advanced.get("text", "")).begins_with("Coal, iron")
+	_ok("Continue advanced to the next authored node (choices=%d)" % (advanced.get("choices", []) as Array).size())
+	if not advanced_ok:
 		_fail("Continue did not advance the service (demo fallback still wired)")
 	# The placeholder text must never have replaced the real node text.
 	var placeholder: bool = ui._speaker_label != null and str(ui._speaker_label.text) == "NPC"
@@ -79,6 +81,25 @@ func _run() -> void:
 		_fail("Continue painted the demo placeholder instead of advancing")
 	else:
 		_ok("Continue did not paint the demo placeholder")
+
+	# Continue past the last node ends the conversation (merchant's node 1 is
+	# choice-less and last).
+	svc.end_dialogue()
+	await process_frame
+	svc.start_dialogue("npc_merchant_general", "merchant_greeting")
+	await process_frame
+	svc.select_choice(0)
+	await process_frame
+	if not ui._continue_btn.visible:
+		_fail("Continue button not visible on the merchant's last node")
+	else:
+		ui._continue_btn.pressed.emit()
+		await process_frame
+		await process_frame
+		var ended: bool = svc.get_current_node().is_empty()
+		_ok("Continue past the last node ended the dialogue (current=%s)" % str(svc.get_current_node()))
+		if not ended:
+			_fail("Continue past the last node did not end the conversation")
 
 	ui.queue_free()
 	_finish()

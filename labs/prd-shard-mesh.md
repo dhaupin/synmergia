@@ -611,7 +611,105 @@ agent's **seat** and an agent's **executor** are different things.
   (the account's slot ledger would ride the shared state tree like every
   other cross-shard fact).
 
-Open question recorded, not answered: whether a hosted executor is billed as
-a slot (the account's slot ladder) or as its own hosting meter. The slot
+Open question recorded, not answered: whether a hosted executor is billed
+as a slot (the account's slot ladder) or as its own hosting meter. The slot
 ladder is the access floor; hosting is the compute. Keep them separable until
 the mesh lane picks it up.
+
+## 13. Player-count ceilings (scale round 1, T115-SYN-9QF4M)
+
+Three numbers used to describe how many players a session or shard holds.
+They disagreed and two of them could not be held. The honest story now has one
+meaning per number, and every guard logs and refuses by name:
+
+| Constant | Value | What it is |
+|---|---|---|
+| `NetSession.MAX_CLIENTS` | 7 | **The session room cap.** One `NetSession` host + up to 7 joined guests = 8 seats. A session is a small authoritative room (no AOI sharding, no lobby), so this is the real cap of the working net door. |
+| `GameConfig.Network.MAX_PLAYERS` = `NetworkManager.MAX_PLAYERS` = `GameConfig.Network.MAX_CONNECTIONS` | 100 | **The per-process ENet transport ceiling.** The most connections one server process can hold on its ENet transport. `MAX_CONNECTIONS` was 150 and could not be held; it now equals `MAX_PLAYERS`. |
+| `ShardManager.max_players_per_shard` | default 100, range 1..100 | **The shard's advertised player cap.** One shard process holds one transport, so the cap is bounded by the transport ceiling. It was 5000, a number no single process could ever hold. |
+
+The guards:
+
+- **NetSession:** the host listens with `MAX_CLIENTS + REFUSAL_SLOTS` ENet
+  slots. A guest past the cap is accepted at the socket and **refused at its
+  hello** with `net refused: session full (7 clients)`; it never enters the
+  roster. `refusals_sent` counts the named refusals and the refusal is logged
+  through `GameLog`. Beyond the refusal slots ENet's own backlog applies; the
+  slots exist so the first over-cap guests get a name, not a silent drop.
+- **NetworkManager:** the ENet server listens with `MAX_PLAYERS +
+  REFUSAL_SLOTS` slots. `_on_server_peer_connected` refuses a peer past
+  `MAX_PLAYERS` by name (`server full (100 players)`): the peer gets a
+  maintenance-disconnect RPC, is logged, is not added to `connected_peers`,
+  and is closed after 200 ms so the message can land.
+- **ShardManager:** `configure()` refuses a cap outside `1..MAX_PLAYERS` with
+  a named reason and applies nothing (the prior value stays).
+  `player_connected()` refuses a player at the cap (returns `false`, logs,
+  does not count past the limit). `CoordinatorService`'s default shard
+  `max_players` is the same ceiling.
+
+Gate: `game/tests/test_net_limits.gd` (in `[net]`) pins every constant, the
+bounded agreement, the shard config refusal, the shard full refusal, and the
+over-cap guest's named refusal over a real ENet socket. Load/soak harness:
+`scripts/net_scale_harness.sh` (one host process + one process per guest).
+
+Receipt: [`labs/reports/T115-SYN-9QF4M_NET_SCALE_ROUND1.md`](./reports/T115-SYN-9QF4M_NET_SCALE_ROUND1.md).
+
+## 14. The 100-slot path loaded (scale round 2, T128-SYN-HYPCJ)
+
+The 100-slot `NetworkManager`/ENet path was loaded with real ENet clients at
+7, 16, 32, 64 and 100 with guest churn on (20 s per rung, 4-core VM).
+Harness: `scripts/nm_scale_harness.sh` + `game/tests/support/nm_scale_host.gd`
+/ `nm_scale_client.gd`.
+
+- **First wall, fixed in this round:** `AppFirewall` registered
+  `connection_limit_check` with `default_allow = false`. That rule is the
+  scope-override layer and no scope overrides it, so `can_connect()` refused
+  the FIRST connection from every IP (`Too many connections from this IP`) and
+  the 100-slot server admitted 0 clients. The rule now defaults to allow; the
+  explicit per-IP count check still enforces the cap. Before: 0 / 100
+  admitted, 351 firewall blocks. After: 100 / 100 admitted, 273 joins, 0
+  blocks; the over-cap peer is still refused by name (`server full (100
+  players)`). Pinned in `test_net_limits.gd` (`_test_firewall_gate`).
+- **Ladder after the fix:** snapshot bytes per tick grows with the square of
+  the client count (6 KB at 7, 952 KB at 100, about 19 MB/s); host tick p99
+  crosses the 50 ms budget at **64 clients** (50.19 ms, 5/415 ticks) and is
+  **70.6-80.0 ms at 100** (24% ticks over budget); join p99 is 402 ms at 64
+  and **8.05 s at 100** with 8 connect failures; host RSS is flat at about
+  249 MB up to 64 and 401-637 MB at 100. Wall: 64 clients (tick budget), hard
+  wall 100 (join timeouts).
+
+Receipt: [`labs/reports/T128-SYN-HYPCJ_NET_SCALE_ROUND2.md`](./reports/T128-SYN-HYPCJ_NET_SCALE_ROUND2.md).
+
+## 15. Serialize once per tick, join pacing, and the memory soak (scale round 3, T129-SYN-FYY5V)
+
+Round 3 fixes the tick budget wall and the join tail from section 14 and
+settles the 401-637 MB memory question with 11-minute soaks. Harness:
+`scripts/nm_scale_harness.sh` (new `HOST MEM` curve every 5 s, settle window,
+join = connected + first state packet, `connect_*` separate, over-cap control
+meets the server at `HOST FULL`).
+
+- **Serialize once per tick (fix 1).** `NetworkManager.broadcast_world_state()`
+  serializes the snapshot once and sends the same chunks (`payload_bytes`,
+  not a Dictionary) to every connected peer; `_chunk_serialized()` does the
+  chunking on bytes, `_chunk_payload()` delegates to it. 100-client ladder:
+  tick p50 20.64 -> **4.82 ms**, p99 91.85 -> **9.26 ms**, ticks over 50 ms
+  217/893 -> **0/415**, host RSS 401-637 -> **244 MB**. At 64: p99 50.19 ->
+  7.35 ms, 5/415 -> 0/405 ticks over. Bytes/tick at peak is unchanged
+  (952,500 at 100).
+- **Join pacing at the cap (fix 2).** Godot's `ENetMultiplayerPeer.poll()`
+  handles one event per call and SceneTree polls once per frame (~60/s), so
+  the server admitted ~60 joins/s whatever admission cost. Server `_process()`
+  now drains up to `SERVER_POLL_BURST = 8` extra polls per frame (9 events /
+  frame, ~540 joins/s). 100-client join p99: 8,050 ms (round 2) -> 1,320-3,733
+  ms (fix 1 only) -> **87 ms** (max 100), 0 connect failures; ENet connect
+  p99 50 ms. Pinned in `test_net_limits.gd` (`_test_join_pacing`: 12-client
+  burst admitted in 1 frame).
+- **Memory verdict.** The 401-637 MB at 100 was not a leak: it was the
+  per-peer re-serialization and ENet queues under tick storms in round 2.
+  With fix 1 the host holds 243.6-247.0 MiB across an 11-minute 100-client
+  churn soak (11,777 joins, 10.8 GB sent, 0/13,217 ticks over budget; 64
+  clients: 244.6-248.3 MiB, 7,568 joins). Both soaks show one-time +3-4 MiB
+  allocator step at t~600 s, flat afterwards and not returned after peers
+  leave (no growth trend).
+
+Receipt: [`labs/reports/T129-SYN-FYY5V_NET_SCALE_ROUND3.md`](./reports/T129-SYN-FYY5V_NET_SCALE_ROUND3.md).

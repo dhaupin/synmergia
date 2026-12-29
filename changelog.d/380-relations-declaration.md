@@ -1,0 +1,3 @@
+### Fixed
+
+- **The relations declaration is regenerated, and no longer carries a key the standard refuses (#380).** `game/data/relations.json` had drifted from its own generator: three `_id` fields were undeclared (a zone reference, a loot-table reference, and a band index that is a `literal`), and a dead `npc_offerings.dialogue_id` edge was still declared - `tresridge lint` reported 3 violations. Regenerated with the pinned standard (58 families, 1298 records, 2525 edges, 0 violations at 1.2.0 and 1.3.0). The curated literal rows keep their prose in `CURATED` instead of writing `note` into the declaration, which the next tresridge release refuses as an unread key.

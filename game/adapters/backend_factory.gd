@@ -57,6 +57,10 @@ const DURABLE_STORES := [
 	# memory backend -- so the colour was gone on the next launch (measured: the
 	# pane read its default ink after a restart of the same offline character).
 	"player_titles",
+	# T116-SYN-KPH7M: guild rows (roster, ranks, bank, settings, invites,
+	# applications, audit) live in the named "guilds" store so a browser or
+	# player-session restart snapshots them; "default" was plain memory there.
+	"guilds",
 ]
 
 # Store name -> which service consumes it. Just a comment map for now;

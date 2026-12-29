@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = "landmark_sundered_strait"
 display_name = "The Sundered Strait"
-description = "The channel the barque run crosses; the sea tables' site anchor."
+description = "The channel the barque run crosses between the mainland and Gull Island, where the deep water cuts the crossing."
 kind = 3
 dir = Vector3(-0.2545, 0.7634, 0.5937)
 world_id = "main"

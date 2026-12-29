@@ -14,5 +14,4 @@ radius = 5.0
 column_height = 220.0
 strength = 0.0
 launch_speed = 32.0
-feeds_thermal_id = "thermal_coliseum_bowl"
 lore = "Two standing stones and a basin of cool fire. It waits for the shard to remember how to wake it."

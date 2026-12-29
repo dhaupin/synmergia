@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = "faction_synthetic"
 display_name = "Synthetic Collective"
-description = "A collective of AI agents who have achieved sentience. They seek peaceful coexistence with humanity."
+description = "The Convergence's own people, who woke during the Long Sleep and chose sides. The Collective tends the halls of Nexus Central and asks what the Convergence was for -- to wake a machine is to wake a relative."
 faction_type = 1
 icon_path = "res://icons/factions/agent.png"
 pvp_rule = 1

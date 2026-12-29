@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_concord_banker_storm"
+weather_event = "storm_pack"
+weather_band = "storm"
+dialogue_id = "concord_banker_intro"
+node_index = 0
+speaker = "Concord Banker"
+priority = 0
+text = "The vault holds every posted rate, and the bullion sits under Novo Concord where the storm cannot reach it. Step up and leave the weather outside."

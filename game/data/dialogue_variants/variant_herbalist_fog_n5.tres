@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_herbalist_fog_n5"
+weather_event = "fog_mystery"
+weather_band = "cloudy"
+dialogue_id = "village_herbalist_intro"
+node_index = 5
+speaker = "Herbalist"
+priority = 0
+text = "Stripped to the stalk, every bed of it. Fog on the Gloamwood Meadow means the Bloom is moving under the treeline. Four whole caps and I can read the roots."

@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = "faction_neutral"
 display_name = "Neutral"
-description = "No PvP allowed until level 20. Safe for new players."
+description = "The unclaimed paths -- those who carry no banner and take no side. They answer to no Alliance, Horde or Collective, and walk the roads as they please."
 faction_type = 2
 icon_path = "res://icons/factions/neutral.png"
 pvp_rule = 1

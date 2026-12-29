@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_herald_deed_saltwind"
+weather_event = ""
+weather_band = ""
+deed_plot = "plot_saltwind_shelf"
+dialogue_id = "concord_herald_intro"
+node_index = 0
+speaker = "Concord Herald"
+priority = 2
+visit_ordinal = 0
+text = "The Saltwind Shelf deed is yours, then? A wind-scoured shelf with few neighbors and a long view. The Concord has your name on it. That is a quiet place to build a door, and a steady hand to keep it."

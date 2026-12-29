@@ -34,9 +34,10 @@ func _run() -> void:
 		fails += 1
 	else:
 		print("dialogue id=", dlg.id, " nodes=", dlg.nodes.size())
-		if dlg.nodes.size() != 5:
-			print("FAIL expected 5 nodes, got ", dlg.nodes.size()); fails += 1
-		# Choice 1 of node 3 must be GIVE_QUEST(1) with quest_id
+		if dlg.nodes.size() != 10:
+			print("FAIL expected 10 nodes, got ", dlg.nodes.size()); fails += 1
+		# Choice 1 of node 3 must stay GIVE_QUEST(1) with quest_id (T120 kept
+		# the old choices first and appended the new second-tier questions).
 		print("RAW node3=", dlg.get_node(3))
 		var acts: Array = dlg.get_choices(3)
 		print("CHOICES size=", acts.size())

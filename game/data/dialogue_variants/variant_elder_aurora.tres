@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_elder_aurora"
+weather_event = "aurora_window"
+weather_band = "aurora"
+dialogue_id = "village_elder_greeting"
+node_index = 0
+speaker = "Village Elder"
+priority = 0
+text = "Look up before you speak, young one. When the sky writes like this, the Concord's rule is simple: stand still, and read it."

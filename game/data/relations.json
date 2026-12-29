@@ -4,305 +4,448 @@
     {
       "key": "accessories",
       "schema": "Item",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "items",
+      "codexCategory": "accessories"
     },
     {
       "key": "achievements",
       "schema": "AchievementData",
-      "idPrefix": "achievement_"
+      "idPrefix": "achievement_",
+      "category": "achievements",
+      "codexCategory": "achievements"
     },
     {
       "key": "acts",
       "schema": "ActProfile",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "acts",
+      "codexCategory": "acts"
     },
     {
       "key": "armors",
       "schema": "Item",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "items",
+      "codexCategory": "armors"
     },
     {
       "key": "balance",
       "schema": "",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "balance",
+      "codexCategory": "balance"
     },
     {
       "key": "biomes",
       "schema": "BiomeBand",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "",
+      "codexCategory": "biomes"
     },
     {
       "key": "calibration",
       "schema": "CalibrationTier",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "calibration",
+      "codexCategory": "calibration"
     },
     {
       "key": "classes",
       "schema": "",
-      "idPrefix": "class_"
+      "idPrefix": "class_",
+      "category": "classes",
+      "codexCategory": "classes"
     },
     {
       "key": "consumables",
       "schema": "Item",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "items",
+      "codexCategory": "consumables"
     },
     {
       "key": "containers",
       "schema": "",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "containers",
+      "codexCategory": "containers"
     },
     {
       "key": "content_packs",
       "schema": "ContentPackData",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "",
+      "codexCategory": "content_packs"
     },
     {
       "key": "currencies",
       "schema": "CurrencyData",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "currencies",
+      "codexCategory": "currencies"
+    },
+    {
+      "key": "dialogue_variants",
+      "schema": "DialogueVariantData",
+      "idPrefix": "",
+      "category": "dialogue_variants",
+      "codexCategory": "dialogue_variants"
     },
     {
       "key": "dialogues",
       "schema": "DialogueData",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "",
+      "codexCategory": "dialogues"
     },
     {
       "key": "enemies",
       "schema": "EnemyData",
-      "idPrefix": "enemy_"
+      "idPrefix": "enemy_",
+      "category": "enemies",
+      "codexCategory": "enemies"
     },
     {
       "key": "events",
       "schema": "EventData",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "events",
+      "codexCategory": "events"
     },
     {
       "key": "factions",
       "schema": "Faction",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "factions",
+      "codexCategory": "factions"
     },
     {
       "key": "furnishings",
       "schema": "Item",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "furnishings",
+      "codexCategory": "furnishings"
     },
     {
       "key": "gates",
       "schema": "WardGateData",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "gates",
+      "codexCategory": "gates"
     },
     {
       "key": "gateways",
       "schema": "GatewayData",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "gateways",
+      "codexCategory": "gateways"
     },
     {
       "key": "gliders",
       "schema": "MountData",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "mounts",
+      "codexCategory": "gliders"
     },
     {
       "key": "guards",
       "schema": "GuardData",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "",
+      "codexCategory": "guards"
     },
     {
       "key": "hitbox_profiles",
       "schema": "HitboxProfile",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "hitbox_profiles",
+      "codexCategory": "hitbox_profiles"
     },
     {
       "key": "hordes",
       "schema": "HordeData",
-      "idPrefix": "horde_"
+      "idPrefix": "horde_",
+      "category": "hordes",
+      "codexCategory": "hordes"
     },
     {
       "key": "houses",
       "schema": "HouseData",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "houses",
+      "codexCategory": "houses"
     },
     {
       "key": "items",
       "schema": "Item",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "items",
+      "codexCategory": "items"
     },
     {
       "key": "landmarks",
       "schema": "LandmarkData",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "landmarks",
+      "codexCategory": "landmarks"
     },
     {
       "key": "loot_tables",
       "schema": "LootTable",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "",
+      "codexCategory": "loot_tables"
     },
     {
       "key": "models",
       "schema": "ModelData",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "models",
+      "codexCategory": "models"
     },
     {
       "key": "mounts",
       "schema": "MountData",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "mounts",
+      "codexCategory": "mounts"
     },
     {
       "key": "movement_profiles",
       "schema": "MovementProfile",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "movement_profiles",
+      "codexCategory": "movement_profiles"
     },
     {
       "key": "mysteries",
       "schema": "MysteryData",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "mysteries",
+      "codexCategory": "mysteries"
     },
     {
       "key": "npc",
       "schema": "NPCData",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "npcs",
+      "codexCategory": "npcs"
     },
     {
       "key": "npc_offerings",
       "schema": "NPCOffering",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "",
+      "codexCategory": "npc_offerings"
     },
     {
       "key": "oceans",
       "schema": "OceanVolume",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "",
+      "codexCategory": "oceans"
     },
     {
       "key": "physics_layers",
       "schema": "LayerProfile",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "layer_profiles",
+      "codexCategory": "physics_layers"
     },
     {
       "key": "quality",
       "schema": "QualityProfile",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "quality",
+      "codexCategory": "quality"
     },
     {
       "key": "quests",
       "schema": "QuestData",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "quests",
+      "codexCategory": "quests"
     },
     {
       "key": "recipes",
       "schema": "RecipeData",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "recipes",
+      "codexCategory": "recipes"
     },
     {
       "key": "resources",
       "schema": "Item",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "items",
+      "codexCategory": "resources"
     },
     {
       "key": "roads",
       "schema": "RoadData",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "roads",
+      "codexCategory": "roads"
     },
     {
       "key": "roots",
       "schema": "InstanceTypeDefinition",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "",
+      "codexCategory": "roots"
     },
     {
       "key": "security",
       "schema": "GateRuleData",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "security_gates",
+      "codexCategory": "security"
     },
     {
       "key": "signs",
       "schema": "SignProfile",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "signs",
+      "codexCategory": "signs"
     },
     {
       "key": "skills",
       "schema": "SkillSchema",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "skills",
+      "codexCategory": "skills"
     },
     {
       "key": "spawn_tables",
       "schema": "SpawnTableData",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "spawn_tables",
+      "codexCategory": "spawn_tables"
     },
     {
       "key": "species",
       "schema": "Species",
-      "idPrefix": "species_"
+      "idPrefix": "species_",
+      "category": "species",
+      "codexCategory": "species"
     },
     {
       "key": "status_effects",
       "schema": "StatusEffectData",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "status_effects",
+      "codexCategory": "status_effects"
     },
     {
       "key": "targets",
       "schema": "TargetSchema",
-      "idPrefix": "target_"
+      "idPrefix": "target_",
+      "category": "",
+      "codexCategory": "targets"
     },
     {
       "key": "territories",
       "schema": "TerritoryData",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "territories",
+      "codexCategory": "territories"
     },
     {
       "key": "thermals",
       "schema": "ThermalUpdraft",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "",
+      "codexCategory": "thermals"
     },
     {
       "key": "titles",
       "schema": "TitleData",
-      "idPrefix": "title_"
+      "idPrefix": "title_",
+      "category": "titles",
+      "codexCategory": "titles"
     },
     {
       "key": "vehicles",
       "schema": "VehicleData",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "vehicles",
+      "codexCategory": "vehicles"
     },
     {
       "key": "weapons",
       "schema": "Item",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "items",
+      "codexCategory": "weapons"
     },
     {
       "key": "weather_events",
       "schema": "WeatherEventData",
-      "idPrefix": "weather_"
+      "idPrefix": "weather_",
+      "category": "weather_events",
+      "codexCategory": "weather_events"
     },
     {
       "key": "world_bosses",
       "schema": "WorldBossData",
-      "idPrefix": "world_boss_"
+      "idPrefix": "world_boss_",
+      "category": "",
+      "codexCategory": "world_bosses"
     },
     {
       "key": "world_content",
       "schema": "WorldContentData",
-      "idPrefix": "world_content_"
+      "idPrefix": "world_content_",
+      "category": "world_content",
+      "codexCategory": "world_content"
     },
     {
       "key": "worlds",
       "schema": "WorldData",
-      "idPrefix": "world_"
+      "idPrefix": "world_",
+      "category": "",
+      "codexCategory": "worlds"
     },
     {
       "key": "zones",
       "schema": "ZoneData",
-      "idPrefix": ""
+      "idPrefix": "",
+      "category": "zones",
+      "codexCategory": "zones"
     }
   ],
   "edges": [
     {
+      "family": "accessories",
+      "field": "gear_model_id",
+      "target": "models",
+      "kind": "ref",
+      "required": true
+    },
+    {
+      "family": "achievements",
+      "field": "required_achievements",
+      "target": "achievements",
+      "kind": "refs",
+      "required": true
+    },
+    {
       "family": "achievements",
       "field": "target_type",
-      "kind": "literal",
-      "note": "not a reference: enum/display text, judged by hand"
+      "kind": "literal"
     },
     {
       "family": "achievements",
       "field": "title_reward",
       "target": "titles",
+      "kind": "ref",
+      "required": true
+    },
+    {
+      "family": "armors",
+      "field": "gear_model_id",
+      "target": "models",
       "kind": "ref",
       "required": true
     },
@@ -336,9 +479,15 @@
     },
     {
       "family": "balance",
+      "field": "plots.zone_id",
+      "target": "zones",
+      "kind": "nested",
+      "required": true
+    },
+    {
+      "family": "balance",
       "field": "rolls.roll_id",
-      "kind": "literal",
-      "note": "a pull label (tide/depths), not a record id"
+      "kind": "literal"
     },
     {
       "family": "balance",
@@ -389,8 +538,7 @@
     {
       "family": "balance",
       "field": "skus.sku_id",
-      "kind": "literal",
-      "note": "a store SKU (sigil_100), not a content record"
+      "kind": "literal"
     },
     {
       "family": "biomes",
@@ -415,6 +563,13 @@
     },
     {
       "family": "consumables",
+      "field": "opens_loot_table_id",
+      "target": "loot_tables",
+      "kind": "ref",
+      "required": true
+    },
+    {
+      "family": "consumables",
       "field": "use_skill_id",
       "target": "skills",
       "kind": "ref",
@@ -423,8 +578,7 @@
     {
       "family": "containers",
       "field": "instance_id",
-      "kind": "literal",
-      "note": "always empty; a reserved slot"
+      "kind": "literal"
     },
     {
       "family": "content_packs",
@@ -448,10 +602,37 @@
       "required": true
     },
     {
+      "family": "dialogue_variants",
+      "field": "dialogue_id",
+      "target": "dialogues",
+      "kind": "ref",
+      "required": true
+    },
+    {
+      "family": "dialogue_variants",
+      "field": "last_band",
+      "target": "biomes",
+      "kind": "ref",
+      "required": false
+    },
+    {
+      "family": "dialogue_variants",
+      "field": "lore_zone",
+      "target": "zones",
+      "kind": "ref",
+      "required": false
+    },
+    {
+      "family": "dialogue_variants",
+      "field": "weather_event",
+      "target": "weather_events",
+      "kind": "ref",
+      "required": false
+    },
+    {
       "family": "dialogues",
       "field": "nodes.choices",
-      "kind": "literal",
-      "note": "not a reference: enum/display text, judged by hand"
+      "kind": "literal"
     },
     {
       "family": "dialogues",
@@ -503,6 +684,13 @@
       "field": "secondary_loot_table_id",
       "target": "loot_tables",
       "kind": "ref",
+      "required": true
+    },
+    {
+      "family": "enemies",
+      "field": "skills",
+      "target": "skills",
+      "kind": "refs",
       "required": true
     },
     {
@@ -563,12 +751,6 @@
     },
     {
       "family": "gateways",
-      "field": "dungeon_id",
-      "kind": "literal",
-      "note": "a dungeon NAME stem; the gateway record is <stem>_entrance"
-    },
-    {
-      "family": "gateways",
       "field": "reverse_gateway_id",
       "target": "gateways",
       "kind": "ref",
@@ -622,8 +804,7 @@
     {
       "family": "hordes",
       "field": "instance_scope",
-      "kind": "literal",
-      "note": "not a reference: enum/display text, judged by hand"
+      "kind": "literal"
     },
     {
       "family": "hordes",
@@ -672,9 +853,9 @@
     },
     {
       "family": "loot_tables",
-      "field": "currency_drops.currency_id",
+      "field": "currency_id",
       "target": "currencies",
-      "kind": "nested",
+      "kind": "ref",
       "required": true
     },
     {
@@ -765,13 +946,6 @@
     },
     {
       "family": "npc_offerings",
-      "field": "dialogue_id",
-      "target": "dialogues",
-      "kind": "ref",
-      "required": true
-    },
-    {
-      "family": "npc_offerings",
       "field": "quest_ids",
       "target": "quests",
       "kind": "refs",
@@ -780,8 +954,7 @@
     {
       "family": "npc_offerings",
       "field": "service_id",
-      "kind": "literal",
-      "note": "a service class name (PremiumShopService), not a record id"
+      "kind": "literal"
     },
     {
       "family": "npc",
@@ -834,9 +1007,15 @@
     },
     {
       "family": "quests",
+      "field": "objectives.item_id",
+      "target": "items",
+      "kind": "nested",
+      "required": true
+    },
+    {
+      "family": "quests",
       "field": "objectives.target",
-      "kind": "literal",
-      "note": "not a reference: enum/display text, judged by hand"
+      "kind": "literal"
     },
     {
       "family": "quests",
@@ -920,12 +1099,6 @@
       "required": true
     },
     {
-      "family": "roads",
-      "field": "deck_visual_id",
-      "kind": "literal",
-      "note": "a texture/visual stem resolved by the renderer"
-    },
-    {
       "family": "skills",
       "field": "effects.effect_id",
       "target": "status_effects",
@@ -977,14 +1150,12 @@
     {
       "family": "territories",
       "field": "active_war_id",
-      "kind": "literal",
-      "note": "empty until a war is declared"
+      "kind": "literal"
     },
     {
       "family": "territories",
       "field": "boss_ids",
-      "kind": "literal",
-      "note": "empty; bosses are named on the horde, not the territory"
+      "kind": "literal"
     },
     {
       "family": "territories",
@@ -1023,13 +1194,6 @@
     },
     {
       "family": "thermals",
-      "field": "feeds_thermal_id",
-      "target": "thermals",
-      "kind": "ref",
-      "required": true
-    },
-    {
-      "family": "thermals",
       "field": "world_id",
       "target": "worlds",
       "kind": "ref",
@@ -1064,6 +1228,13 @@
       "field": "route_gateways",
       "target": "gateways",
       "kind": "nested",
+      "required": true
+    },
+    {
+      "family": "weapons",
+      "field": "gear_model_id",
+      "target": "models",
+      "kind": "ref",
       "required": true
     },
     {
@@ -1127,8 +1298,29 @@
     },
     {
       "family": "world_content",
+      "field": "lore.band_id",
+      "target": "biomes",
+      "kind": "nested",
+      "required": true
+    },
+    {
+      "family": "world_content",
+      "field": "lore.zone_id",
+      "target": "zones",
+      "kind": "nested",
+      "required": true
+    },
+    {
+      "family": "world_content",
       "field": "structures.ref_id",
       "target": "gateways",
+      "kind": "nested",
+      "required": true
+    },
+    {
+      "family": "world_content",
+      "field": "structures.target_world",
+      "target": "worlds",
       "kind": "nested",
       "required": true
     },
@@ -1142,8 +1334,14 @@
     {
       "family": "worlds",
       "field": "terrain_backend_id",
-      "kind": "literal",
-      "note": "a terrain backend key (sundered), not a content record"
+      "kind": "literal"
+    },
+    {
+      "family": "zones",
+      "field": "biome_ids",
+      "target": "biomes",
+      "kind": "refs",
+      "required": true
     },
     {
       "family": "zones",
@@ -1205,6 +1403,201 @@
       "field": "unlock_source",
       "reason": "RULED: unlock_method 1 (QUEST) with source \"found_guild\", a SENTINEL for a guild-foundation event rather than a quest record; no quest carries that id. game/tests/test_data_naming_lint.gd accepts a \"found_\" prefix for method 1 explicitly (tsource.begins_with(\"found_\")), so the token is sanctioned by the host contract, not a typo. unlock_source is documentation-only, never read at runtime.",
       "expires": "2027-06-30"
+    }
+  ],
+  "leaves": [
+    {
+      "record": "achievements/achievement_elite_hunter_10.tres",
+      "reason": "code-owned: AchievementListeners._on_kill_rewarded tracks target_type 'elite' (achievement_listeners.gd:131); no data record points at it"
+    },
+    {
+      "record": "achievements/achievement_first_boss.tres",
+      "reason": "code-owned: AchievementListeners._on_kill_rewarded tracks target_type 'boss' (achievement_listeners.gd:129); no data record points at it"
+    },
+    {
+      "record": "achievements/achievement_first_chat.tres",
+      "reason": "code-owned: AchievementListeners._on_chat_message tracks target_type 'chat' (achievement_listeners.gd:214); no data record points at it"
+    },
+    {
+      "record": "achievements/achievement_first_pvp_kill.tres",
+      "reason": "code-owned: AchievementListeners._on_entity_killed tracks target_type 'player_kill' (achievement_listeners.gd:145); no data record points at it"
+    },
+    {
+      "record": "achievements/achievement_guild_member.tres",
+      "reason": "code-owned: AchievementListeners._on_guild_joined unlocks target_type 'guild' (achievement_listeners.gd:189); no data record points at it"
+    },
+    {
+      "record": "achievements/achievement_high_alts_100.tres",
+      "reason": "code-owned: thermal_service.gd tracks target_type 'glide_altitude' (line 216); no data record points at it"
+    },
+    {
+      "record": "achievements/achievement_royale_streak_5.tres",
+      "reason": "code-owned: BoutHostService tracks target_type 'royale_kill' (bout_host_service.gd:387); no data record points at it"
+    },
+    {
+      "record": "achievements/achievement_royale_survivor_10.tres",
+      "reason": "code-owned: BoutHostService tracks target_type 'royale_survival' (bout_host_service.gd:385); no data record points at it"
+    },
+    {
+      "record": "achievements/achievement_sky_trail_500.tres",
+      "reason": "code-owned: thermal_service.gd tracks target_type 'glide_distance' (line 214); no data record points at it"
+    },
+    {
+      "record": "achievements/achievement_trial_by_fire.tres",
+      "reason": "code-owned: BoutHostService tracks target_type 'bout_win' (bout_host_service.gd:717); no data record points at it"
+    },
+    {
+      "record": "classes/class_gm_akkan.tres",
+      "reason": "code-owned: admin class chosen by the login contract (character_class gm_akkan) and gated by CharacterData.is_gm_class (role 0, core/schemas/character_data.gd:126); no data record lists it"
+    },
+    {
+      "record": "classes/class_gm_human.tres",
+      "reason": "code-owned: admin class chosen by the login contract (character_class gm_human) and gated by CharacterData.is_gm_class (role 0, core/schemas/character_data.gd:126); no data record lists it"
+    },
+    {
+      "record": "classes/class_gm_synthetic.tres",
+      "reason": "code-owned: admin class chosen by the login contract (character_class gm_synthetic) and gated by CharacterData.is_gm_class (role 0, core/schemas/character_data.gd:126); no data record lists it"
+    },
+    {
+      "record": "consumables/elixir_gloamward.tres",
+      "reason": "sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists"
+    },
+    {
+      "record": "consumables/elixir_silver_tongue.tres",
+      "reason": "sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists"
+    },
+    {
+      "record": "consumables/elixir_swiftstep.tres",
+      "reason": "sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists"
+    },
+    {
+      "record": "consumables/potion_health_large.tres",
+      "reason": "sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists"
+    },
+    {
+      "record": "consumables/potion_mana_large.tres",
+      "reason": "sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists"
+    },
+    {
+      "record": "consumables/tea_kelp_broth.tres",
+      "reason": "sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists"
+    },
+    {
+      "record": "factions/faction_neutral.tres",
+      "reason": "referenced only as a map key in other factions' relations (factions.relations {'faction_neutral': 1}); the edge walker reads edge values, not dictionary keys, and no code selects it"
+    },
+    {
+      "record": "hitbox_profiles/hitbox_npc.tres",
+      "reason": "code-owned default: NPC bodies resolve profile_id 'hitbox_npc' in core/entities/npc_entity.gd:100; no data record names it"
+    },
+    {
+      "record": "hitbox_profiles/hitbox_player.tres",
+      "reason": "code-owned default: playable species resolve 'hitbox_player' through DataService.resolve_player_hitbox_profile (core/services/data_service.gd:1270); no data record names it"
+    },
+    {
+      "record": "items/item_soulbind_ticket.tres",
+      "reason": "code-only by design: respawn_service and sigil_sink_service spend it"
+    },
+    {
+      "record": "items/item_tallow_candle.tres",
+      "reason": "a light source with no light system to spend it: a door here would invent one"
+    },
+    {
+      "record": "models/blocks/block_ref_cube.tres",
+      "reason": "calibration asset from scripts/blender_smoke_test.sh; no runtime record places it"
+    },
+    {
+      "record": "models/markers/marker_ancient_door.tres",
+      "reason": "code-only: entities/ancient_door.gd mounts it through its exported model_id; no data record names it"
+    },
+    {
+      "record": "models/markers/marker_concord_stone.tres",
+      "reason": "code-only: entities/concord_stone.gd mounts it through its exported model_id; no data record names it"
+    },
+    {
+      "record": "models/markers/marker_moon_gate.tres",
+      "reason": "code-only: entities/moon_gate.gd mounts it through its exported model_id; no data record names it"
+    },
+    {
+      "record": "models/players/player_akkan_female.tres",
+      "reason": "code-only: BodyProfile.model_id_for selects the female presentation; no data record names it"
+    },
+    {
+      "record": "models/players/player_human_female.tres",
+      "reason": "code-only: BodyProfile.model_id_for selects the female presentation; no data record names it"
+    },
+    {
+      "record": "models/players/player_synthetic_female.tres",
+      "reason": "code-only: BodyProfile.model_id_for selects the female presentation; no data record names it"
+    },
+    {
+      "record": "models/props/waystone.tres",
+      "reason": "code-only: entities/waystone.gd mounts it through its exported model_id; no data record names it"
+    },
+    {
+      "record": "movement_profiles/movement_aquatic.tres",
+      "reason": "code-owned: DataService.get_mount_movement_profile derives MountKind.AQUATIC to movement_aquatic (core/services/data_service.gd:1323); no data record names it"
+    },
+    {
+      "record": "movement_profiles/movement_mechanical.tres",
+      "reason": "code-owned default: DataService.get_mount_movement_profile falls back to movement_mechanical (core/services/data_service.gd:1328); no data record names it"
+    },
+    {
+      "record": "movement_profiles/movement_standard.tres",
+      "reason": "code-owned default: enemy.gd:715, globe_player.gd:740, anticheat_service.gd:316 and ride_service.gd resolve movement_standard when no profile id is set; no data record names it"
+    },
+    {
+      "record": "skills/general/general_purge.tres",
+      "reason": "class-agnostic shared verb: DataService.get_general_skills grants it to every class by code; no class record lists it"
+    },
+    {
+      "record": "skills/general/general_recover.tres",
+      "reason": "class-agnostic shared verb: DataService.get_general_skills grants it to every class by code; no class record lists it"
+    },
+    {
+      "record": "skills/general/general_shield.tres",
+      "reason": "class-agnostic shared verb: DataService.get_general_skills grants it to every class by code; no class record lists it"
+    },
+    {
+      "record": "titles/title_guild_founder.tres",
+      "reason": "code-owned: GuildService.create_guild grants it to the leader through TitleService._do_unlock ('guild_founder', core/services/guild_service.gd); no data record points at it"
+    },
+    {
+      "record": "titles/title_veteran.tres",
+      "reason": "code-owned: PlayerManager.level_up -> TitleService._grant_level_titles grants LEVEL-method titles at unlock_level 50 (core/services/title_service.gd); no data record points at it"
+    },
+    {
+      "record": "worlds/world_bench.tres",
+      "reason": "code-owned: DEV_ONLY 100 m test bench booted by GlobeBoot in tests/probes ('bench'); content_world points at main and no data record targets it"
+    }
+  ],
+  "virtualFamilies": {
+    "model": "models"
+  },
+  "pathEdges": [
+    {
+      "family": "furnishings",
+      "field": "model_path",
+      "target": "models",
+      "kind": "virtual",
+      "pattern": "res://data/models/props/<model>.glb",
+      "required": true
+    },
+    {
+      "family": "houses",
+      "field": "interior_model_path",
+      "target": "models",
+      "kind": "virtual",
+      "pattern": "res://data/models/props/<model>.glb",
+      "required": true
+    },
+    {
+      "family": "houses",
+      "field": "model_path",
+      "target": "models",
+      "kind": "virtual",
+      "pattern": "res://data/models/props/<model>.glb",
+      "required": true
     }
   ]
 }

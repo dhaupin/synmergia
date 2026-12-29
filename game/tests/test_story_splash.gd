@@ -128,7 +128,12 @@ func _test_banner_playback() -> void:
 	_check("zone card shows", ok and b.visible and b.is_showing(), b.current_key())
 	_check("zone card stamps the zone name", b._title.text == "Meadowhaven", b._title.text)
 	_check("zone card kicker says ENTERING", b._kicker.text == "ENTERING", b._kicker.text)
-	_check("zone card carries its one line", b._sub.text == b.ZONE_LINES["zone_starter_plains"], b._sub.text)
+	var ds := root.get_node_or_null("DataService")
+	var plains_lore: Dictionary = ds.get_lore_for_zone("zone_starter_plains") if ds != null and ds.has_method("get_lore_for_zone") else {}
+	_check("zone card carries the zone's authored first-sight line",
+		not plains_lore.is_empty() and b._sub.text == str(plains_lore.get("first_sight", "")), b._sub.text)
+	_check("zone card title is the zone's authored lore title",
+		not plains_lore.is_empty() and b._title.text == str(plains_lore.get("title", "")), b._title.text)
 	_check("zone card paints its texture", b._art.get("_art") != null)
 	_check("zone card sits inside the canvas", b._panel.size.x <= 1280.0 and b._panel.size.y <= 720.0,
 		"%s at %s" % [str(b._panel.size), str(b._panel.position)])

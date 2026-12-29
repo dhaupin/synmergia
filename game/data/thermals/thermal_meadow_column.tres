@@ -14,5 +14,4 @@ radius = 12.0
 column_height = 120.0
 strength = 0.5
 launch_speed = 26.0
-feeds_thermal_id = ""
 lore = "Pollens and warm air braid together here; the birds learned the spiral before the people did."

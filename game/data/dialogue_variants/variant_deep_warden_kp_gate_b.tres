@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_deep_warden_kp_gate_b"
+weather_event = "kp_gate"
+weather_band = "aurora"
+dialogue_id = "deep_warden_greeting"
+node_index = 0
+speaker = "Deep Warden"
+priority = 1
+visit_ordinal = 1
+text = "The strata are bright as a forge and the green gate is open overhead. When the tempest writes on the sky, the deep answers on the wall. You are standing in the middle of it."

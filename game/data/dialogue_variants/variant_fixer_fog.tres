@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_fixer_fog"
+weather_event = "fog_mystery"
+weather_band = "cloudy"
+dialogue_id = "underdeck_fixer_intro"
+node_index = 0
+speaker = "Underdeck Fixer"
+priority = 0
+text = "Fog above, quiet below. You found this stall with nobody showing you -- that is the first thing I like about you."

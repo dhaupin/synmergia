@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_elder_cloudy"
+weather_event = "fog_mystery"
+weather_band = "cloudy"
+dialogue_id = "village_elder_greeting"
+node_index = 0
+speaker = "Village Elder"
+priority = 0
+text = "The fog has settled low on the Gloamwood this morning. Shapes watch from the treeline when it does -- the Concord says that is when the sky listens closest."

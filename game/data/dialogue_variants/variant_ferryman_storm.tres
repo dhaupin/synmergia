@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_ferryman_storm"
+weather_event = "storm_pack"
+weather_band = "storm"
+dialogue_id = "sundered_ferry_talk"
+node_index = 0
+speaker = "Old Brack"
+priority = 0
+text = "Strait's in a mood today. The barque still runs, but I'll not take her past the buoy with the wind in her teeth."

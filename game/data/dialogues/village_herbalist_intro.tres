@@ -15,6 +15,7 @@ nodes = [
             {"text": "What do you sell?", "next_node": 1},
             {"text": "You have work?", "next_node": 2},
             {"text": "What happened to the beds?", "next_node": 5},
+            {"text": "What is the Bloom?", "next_node": 9},
             {"text": "Farewell.", "next_node": -1}
         ]
     },
@@ -76,6 +77,39 @@ nodes = [
         "speaker": "Herbalist",
         "text": "Mind the tusks. A boar that has been eating mooncap roots fights harder than one that has not, and I would rather sell you the salve than use it on you.",
         "choices": [
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Herbalist",
+        "text": "The Bloom is what the Gloamwood grows when it stops grieving and starts reaching. Warm rain wakes it first -- you can smell it in the grass before you see a single cap.",
+        "choices": [
+            {"text": "How do you read it?", "next_node": 10},
+            {"text": "What should I carry?", "next_node": 11},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Herbalist",
+        "text": "I read the beds, not the sky. If the caps are stripped to the stalk and the fence is whole, the Bloom is not grazing -- it is looking for hands to take.",
+        "choices": [
+            {"text": "What do the watchers say?", "next_node": 12},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Herbalist",
+        "text": "Clean cloth over your mouth, a lantern that does not smoke, and nothing you are not willing to leave in the trees. The Bloom is patient; a heavy pack is not.",
+        "choices": [
+            {"text": "What do the watchers say?", "next_node": 12},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Herbalist",
+        "text": "The Concord Herald will tell you the Bloom is written down. The Deep Warden will tell you it is older than the roots we stand on. I only know it listens when the rain comes warm.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}
         ]
     }

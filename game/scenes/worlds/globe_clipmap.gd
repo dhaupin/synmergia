@@ -602,13 +602,20 @@ func _cold_reap() -> void:
 
 ## Install ready cold-build jobs IN ORDER on the main thread, at most
 ## `budget_ms` of install work per tick (the first ready job always
-## installs; a job whose derive is still running blocks the later ones so
-## near-first order holds). Returns the installed job names.
+## makes progress; a job whose derive is still running blocks the later ones
+## so near-first order holds). T108/T109: EVERY job's install is staged
+## across ticks -- `_install_step` advances the smooth-normal pass inside the
+## tick budget and the mesh is built + assigned once the pass completes -- so
+## a 24,576-tri detail patch (~35-57 ms) no longer lands whole in one tick,
+## and a cap/ring install (5-14 ms) is split the same way. Returns the job
+## names installed this tick.
 func _advance_cold_build(budget_ms: float) -> Array:
 	var done: Array = []
 	if not _cold_pending:
 		return done
-	var deadline: int = Time.get_ticks_msec() + int(maxf(1.0, budget_ms))
+	var budget: float = maxf(1.0, budget_ms)
+	var deadline_us: int = Time.get_ticks_usec() + int(budget * 1000.0)
+	var deadline: int = Time.get_ticks_msec() + int(budget)
 	var installed_any: bool = false
 	var m: Mutex = _cold_book["mutex"]
 	var results: Dictionary = _cold_book["results"]
@@ -629,14 +636,20 @@ func _advance_cold_build(budget_ms: float) -> Array:
 				job["water"] = pair[1]
 			else:
 				job["data"] = null
-		if installed_any and Time.get_ticks_msec() >= deadline:
+		if installed_any and Time.get_ticks_usec() >= deadline_us:
 			break
 		var data = job.get("data")
 		if data != null:
 			var k: String = str(job["kind"])
 			var lv: int = int(job["level"])
-			_install_mesh(k, lv, data, job.get("water", []))
-			done.append("cap" if k == "cap" else ("detail" if k == "detail" else lv))
+			# T109: cap, ring and detail installs all run staged.
+			var ins = job.get("install")
+			if ins == null:
+				ins = _install_begin(k, lv, data, job.get("water", []))
+				job["install"] = ins
+			if not _install_step(ins, deadline_us):
+				break
+			done.append(_installed_name(k, lv))
 		_cold_next_install += 1
 		installed_any = true
 		if Time.get_ticks_msec() >= deadline:
@@ -770,57 +783,165 @@ func _derive_job_arrays(kind: String, level: int) -> Array:
 ## instead of radial up (flat far hills) or screen-space derivatives (which
 ## quantize to stipple at 20 km planet coordinates). Radial normals stay on
 ## the water/deck surfaces and as the outward orientation reference.
-func _smooth_terrain_normals(arrays: Array) -> Array:
+## T108: the smooth-normal pass is RESUMABLE so the detail-patch install can
+## run on a tick budget. `_smooth_begin` seeds the state; `_smooth_step`
+## advances it against `deadline_us` (0 = no deadline) and returns true when
+## the shaped arrays are ready. `_smooth_terrain_normals` runs the SAME two
+## functions to completion, so the sync and budgeted paths produce the same
+## normals bit for bit (pinned by test_detail_install_budget).
+const SMOOTH_KEY_CHUNK: int = 1024
+const SMOOTH_TRI_CHUNK: int = 256
+const SMOOTH_OUT_CHUNK: int = 1024
+
+
+func _smooth_begin(arrays: Array) -> Dictionary:
+	var st: Dictionary = {"arrays": arrays, "phase": "done", "shaped": arrays}
 	if arrays == null or arrays.size() <= Mesh.ARRAY_NORMAL:
-		return arrays
+		return st
 	var verts = arrays[Mesh.ARRAY_VERTEX]
 	var nrm = arrays[Mesh.ARRAY_NORMAL]
 	if verts == null or nrm == null or verts.is_empty() or verts.size() != nrm.size():
-		return arrays
+		return st
 	var n: int = verts.size()
 	var keys: Array = []
 	keys.resize(n)
-	var acc: Dictionary = {}
-	for i in range(n):
-		var p: Vector3 = verts[i]
-		var key := Vector3i(roundi(p.x * 100.0), roundi(p.y * 100.0), roundi(p.z * 100.0))
-		keys[i] = key
-	for t in range(n / 3):
-		var i0: int = t * 3
-		var fn: Vector3 = ((verts[i0 + 1] as Vector3) - (verts[i0] as Vector3)).cross((verts[i0 + 2] as Vector3) - (verts[i0] as Vector3))
-		if fn.length_squared() <= 1.0e-12:
-			continue
-		for j in range(3):
-			var k = keys[i0 + j]
-			if acc.has(k):
-				acc[k] = (acc[k] as Vector3) + fn
+	st["verts"] = verts
+	st["nrm"] = nrm
+	st["n"] = n
+	st["keys"] = keys
+	st["acc"] = {}
+	st["i"] = 0
+	st["t"] = 0
+	st["phase"] = "keys"
+	return st
+
+
+func _smooth_step(st: Dictionary, deadline_us: int = 0) -> bool:
+	var phase: String = str(st.get("phase", "done"))
+	if phase == "done":
+		return true
+	var n: int = int(st["n"])
+	var verts = st["verts"]
+	var keys: Array = st["keys"]
+	if phase == "keys":
+		var i: int = int(st["i"])
+		while i < n:
+			var p: Vector3 = verts[i]
+			keys[i] = Vector3i(roundi(p.x * 100.0), roundi(p.y * 100.0), roundi(p.z * 100.0))
+			i += 1
+			if (i % SMOOTH_KEY_CHUNK) == 0 and deadline_us > 0 and Time.get_ticks_usec() >= deadline_us:
+				st["i"] = i
+				return false
+		st["i"] = 0
+		st["t"] = 0
+		st["phase"] = "tris"
+		phase = "tris"
+	if phase == "tris":
+		var acc: Dictionary = st["acc"]
+		var t: int = int(st["t"])
+		var ntri: int = n / 3
+		while t < ntri:
+			var i0: int = t * 3
+			var fn: Vector3 = ((verts[i0 + 1] as Vector3) - (verts[i0] as Vector3)).cross((verts[i0 + 2] as Vector3) - (verts[i0] as Vector3))
+			if fn.length_squared() > 1.0e-12:
+				for j in range(3):
+					var k = keys[i0 + j]
+					if acc.has(k):
+						acc[k] = (acc[k] as Vector3) + fn
+					else:
+						acc[k] = fn
+			t += 1
+			if (t % SMOOTH_TRI_CHUNK) == 0 and deadline_us > 0 and Time.get_ticks_usec() >= deadline_us:
+				st["t"] = t
+				return false
+		var out0 := PackedVector3Array()
+		out0.resize(n)
+		st["out"] = out0
+		st["i"] = 0
+		st["phase"] = "out"
+		phase = "out"
+	if phase == "out":
+		var acc2: Dictionary = st["acc"]
+		var out: PackedVector3Array = st["out"]
+		var nrm = st["nrm"]
+		var i2: int = int(st["i"])
+		while i2 < n:
+			var sn: Vector3 = acc2.get(keys[i2], Vector3.ZERO)
+			if sn.length_squared() <= 1.0e-14:
+				out[i2] = nrm[i2]
 			else:
-				acc[k] = fn
-	var out := PackedVector3Array()
-	out.resize(n)
-	for i in range(n):
-		var sn: Vector3 = acc.get(keys[i], Vector3.ZERO)
-		if sn.length_squared() <= 1.0e-14:
-			out[i] = nrm[i]
-			continue
-		sn = sn.normalized()
-		if sn.dot(nrm[i]) < 0.0:
-			sn = -sn
-		out[i] = sn
-	var shaped: Array = arrays.duplicate()
-	shaped[Mesh.ARRAY_NORMAL] = out
-	return shaped
+				sn = sn.normalized()
+				if sn.dot(nrm[i2]) < 0.0:
+					sn = -sn
+				out[i2] = sn
+			i2 += 1
+			if (i2 % SMOOTH_OUT_CHUNK) == 0 and deadline_us > 0 and Time.get_ticks_usec() >= deadline_us:
+				st["out"] = out
+				st["i"] = i2
+				return false
+		st["out"] = out
+		var shaped: Array = (st["arrays"] as Array).duplicate()
+		shaped[Mesh.ARRAY_NORMAL] = out
+		st["shaped"] = shaped
+		st["phase"] = "done"
+		return true
+	return true
+
+
+func _smooth_terrain_normals(arrays: Array) -> Array:
+	var st: Dictionary = _smooth_begin(arrays)
+	_smooth_step(st, 0)
+	return st.get("shaped", arrays)
+
+
+## The `loaded` name for a job kind (T109): "cap", "detail" or the ring level.
+func _installed_name(kind: String, level: int) -> Variant:
+	if kind == "cap":
+		return "cap"
+	if kind == "detail":
+		return "detail"
+	return level
+
+
+## Begin a BUDGETED mesh install (T108/T109): `_install_step` advances the
+## smooth normals against a deadline and then builds + assigns the mesh. The
+## detail patch (24,576 tris) is ~90 % smooth-normal work, so staging it keeps
+## the cold-rebuild and re-centre detail install ticks inside the frame
+## budget; cap and ring installs use the same stage (T109).
+## `_install_mesh` is the synchronous wrapper: both paths call `_apply_mesh`,
+## so the installed mesh is identical.
+func _install_begin(kind: String, level: int, arrays: Array, water_arrays: Array = []) -> Dictionary:
+	return {"kind": kind, "level": level, "arrays": arrays, "water": water_arrays,
+		"smooth": _smooth_begin(arrays), "done": false}
+
+
+func _install_step(st: Dictionary, deadline_us: int = 0) -> bool:
+	if bool(st.get("done", false)):
+		return true
+	var sm: Dictionary = st["smooth"]
+	if not _smooth_step(sm, deadline_us):
+		return false
+	st["done"] = true
+	_apply_mesh(str(st["kind"]), int(st["level"]), sm.get("shaped", st["arrays"]), st.get("water", []))
+	return true
 
 
 func _install_mesh(kind: String, level: int, arrays: Array, water_arrays: Array = []) -> void:
+	var ga: Array = _smooth_terrain_normals(arrays)
+	_apply_mesh(kind, level, ga, water_arrays)
+
+
+## Build the ArrayMesh from the smoothed arrays and assign it to the clipmap's
+## node. Shared by the synchronous `_install_mesh` and the budgeted
+## `_install_step` (T108).
+func _apply_mesh(kind: String, level: int, arrays: Array, water_arrays: Array = []) -> void:
+	var ga: Array = arrays
 	var mesh := ArrayMesh.new()
-	# Smooth lit normals from the drawn triangles (see _smooth_terrain_normals).
 	# THE CUSTOM CHANNEL (CUSTOM0 = biome tint + wetness): SurfaceTool
 	# commit_to_arrays() hands the floats back as a plain Array, while
 	# add_surface_from_arrays() wants PackedFloat32Array plus the format
 	# flag (ARRAY_CUSTOM_RGBA_FLOAT in the CUSTOM0 slot). Convert once here
 	# so every derive path (parallel, incremental, serial) shares it.
-	var ga: Array = _smooth_terrain_normals(arrays)
 	var flags: int = 0
 	if ga.size() > Mesh.ARRAY_CUSTOM0 and ga[Mesh.ARRAY_CUSTOM0] != null:
 		if not (ga[Mesh.ARRAY_CUSTOM0] is PackedFloat32Array):
@@ -1477,11 +1598,23 @@ func _advance_build(budget_ms: float) -> Array:
 	# 128 derives (~50 ms), so the row/rim loops check this deadline per
 	# cell and resume next tick. Without it a re-centre tick spiked to a
 	# whole row (probe_clipmap G5).
-	var deadline: int = Time.get_ticks_msec() + int(maxf(1.0, budget_ms))
+	var budget: float = maxf(1.0, budget_ms)
+	var deadline: int = Time.get_ticks_msec() + int(budget)
+	var deadline_us: int = Time.get_ticks_usec() + int(budget * 1000.0)
 	while _jobs.size() > 0:
 		var job: Dictionary = _jobs[0]
+		# T108: a finished detail patch hands its arrays to the budgeted
+		# install, which resumes on the next tick until the smooth-normal
+		# pass completes; only then does the job leave the queue.
+		if job.has("install"):
+			if _install_step(job["install"], deadline_us):
+				done.append(_installed_name(str(job["kind"]), int(job["level"])))
+				_jobs.pop_front()
+			if Time.get_ticks_usec() >= deadline_us:
+				break
+			continue
 		_step_job(job, done, deadline)
-		if int(job["ri"]) >= _job_rows(job) and int(job["ci"]) == 0:
+		if int(job["ri"]) >= _job_rows(job) and int(job["ci"]) == 0 and not job.has("install"):
 			_jobs.pop_front()
 		if Time.get_ticks_msec() >= deadline:
 			break
@@ -1584,7 +1717,7 @@ func _step_cap(job: Dictionary, done: Array, deadline: int) -> void:
 	if ri + 1 >= rows:
 		job["ri"] = rows
 		job["ci"] = 0
-		_commit_cap(st, stw, done)
+		_commit_cap(job, st, stw)
 
 
 ## The radial row radius of the polar cap grid (row k, fraction of r0).
@@ -1664,7 +1797,7 @@ func _step_ring(job: Dictionary, done: Array, deadline: int) -> void:
 	if int(job["ri"]) >= RSUB + 1:
 		job["ri"] = RSUB + 1
 		job["ci"] = 0
-		_commit_ring(level, st, stw, done)
+		_commit_ring(job, level, st, stw)
 
 
 func _row_radius(level: int, ri: int) -> float:
@@ -1715,14 +1848,17 @@ func _tri(st: SurfaceTool, p: Dictionary, q: Dictionary, r: Dictionary) -> void:
 		_add_vert(st, corners[i])
 
 
-func _commit_cap(st: SurfaceTool, stw: SurfaceTool, done: Array) -> void:
-	_install_mesh("cap", 0, st.commit_to_arrays(), stw.commit_to_arrays())
-	done.append("cap")
+## T109: the cap and ring installs are budgeted like the detail install --
+## the finished job hands its arrays to `_install_begin`, and `_advance_build`
+## advances the smooth-normal pass inside the tick budget on the next ticks.
+## The job stays in the queue until its install lands, and only then does its
+## name appear in `loaded`.
+func _commit_cap(job: Dictionary, st: SurfaceTool, stw: SurfaceTool) -> void:
+	job["install"] = _install_begin("cap", 0, st.commit_to_arrays(), stw.commit_to_arrays())
 
 
-func _commit_ring(level: int, st: SurfaceTool, stw: SurfaceTool, done: Array) -> void:
-	_install_mesh("ring", level, st.commit_to_arrays(), stw.commit_to_arrays())
-	done.append(level)
+func _commit_ring(job: Dictionary, level: int, st: SurfaceTool, stw: SurfaceTool) -> void:
+	job["install"] = _install_begin("ring", level, st.commit_to_arrays(), stw.commit_to_arrays())
 
 
 ## -- detail patch (the cove shelf LOD) ---------------------------------
@@ -2174,8 +2310,9 @@ func _step_detail(job: Dictionary, done: Array, deadline: int) -> void:
 	if ri + 1 >= int(a["rows"]):
 		job["ri"] = int(a["rows"])
 		job["ci"] = 0
-		_install_mesh("detail", ai, st.commit_to_arrays(), stw.commit_to_arrays())
-		done.append("detail")
+		# T108: the install is budgeted -- `_advance_build` advances it on
+		# the following ticks and appends "detail" to `done` when it lands.
+		job["install"] = _install_begin("detail", ai, st.commit_to_arrays(), stw.commit_to_arrays())
 
 
 ## The planet-relative direction for angular cell `ang` at radius `rr`,

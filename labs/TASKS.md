@@ -14739,3 +14739,1514 @@ and minimap (scratch screenshots `artifacts/preview_3003_boot.png`,
 refresh (CI does it); model/prop textures still lossless; detail-patch
 install tick budget; `prop_layer.gd` split. Report:
 [`labs/reports/T107-SYN-HQCQ5_PERF_R4_R5_R6_R7_ESCORT_HEAD_WEB_PACK.md`](./reports/T107-SYN-HQCQ5_PERF_R4_R5_R6_R7_ESCORT_HEAD_WEB_PACK.md).
+
+## 2026-12-28h -- T108-SYN-PMQH4 -- perf follow-ups: model/prop grain texture VRAM compression, detail-patch install tick budget, prop_layer split
+
+Task key: T108-SYN-PMQH4 (`task_ids.py next --lane SYN --offline`; absent from
+origin/cairn at `a078c869` before the push). Continues the performance lane
+after T107 and closes its three open follow-ups in order.
+
+**1. Model/prop grain texture VRAM compression.** The 10 grain tiles R4 left
+lossless (8 in `game/data/textures/village/`: plaster, roof, stone, wood +
+their `*_n` normals; plus `stone_grain.png` / `stone_grain_n.png` for the
+marker material) now carry the R4 terrain policy: `compress/mode=2` +
+`mipmaps/generate=true`. Opaque albedo -> DXT1 (BC1, 0.5 B/px), `*_n`
+normals -> RGTC_RG (BC5, 1 B/px), all with mip chains. `.gitignore` re-includes
+`!game/data/textures/village/*.import` and `!game/data/textures/*.import`.
+Texture VRAM **2.500 -> 0.625 MB (-75 %)** (5 x 43,690 B + 5 x 87,381 B);
+renderer counters in the probe: `RENDERING_INFO_TEXTURE_MEM_USED` 65.36 ->
+63.49 MB, `RENDER_VIDEO_MEM_USED` 84.68 -> 82.81 MB (-1.87 MB). New gate
+`test_grain_texture_import` 13/0 (policy on all 10 files, tracked rule,
+loaded formats, the real `StarterVillage` + `MarkerMaterial` materials,
+VRAM budget, RGBA8 source PNGs as the negative control). New probe
+`probe_t108_grain_texture_frames` (pinned `[untriaged]`) 8/0 under Xvfb +
+Vulkan lavapipe: five 1 m cubes wearing the real plaster/wood/stone/roof/
+marker materials, lossless and compressed frames compared;
+`labs/reports/T108-SYN-PMQH4-grain.png`, `-grain-plaster-crop.png`,
+`-grain-marker-crop.png` (all viewed: same faces, no seams, no visible
+blocking; the crops are 4x nearest from a 4.2 m view).
+
+**2. Detail-patch install on a tick budget.** `_smooth_terrain_normals` in
+`globe_clipmap.gd` is now resumable (`_smooth_begin` / `_smooth_step`, chunks
+of 1024 keys / 256 triangles / 1024 outputs against a usec deadline) and the
+install is staged (`_install_begin` / `_install_step` -> `_apply_mesh`);
+`_install_mesh` is the synchronous wrapper over the same functions, so the
+staged mesh is bit-identical to the sync one. `_advance_cold_build` advances
+a ready DETAIL job's install inside the tick budget and counts it installed
+only when the mesh lands; `_step_detail` hands the finished patch to
+`job["install"]` and `_advance_build` drains it. Detail install ticks in the
+cold rebuild: **35.2 / 51.5 ms -> 6.5 / 9.9 ms** (rebuild A) and
+**57.0 / 36.9 ms -> 10.0 / 7.8 ms** (superseding rebuild B); rebuild A tick
+p50 0.50 -> 2.58, p99 48.66 -> 33.48, max 260.32 -> 170.48 ms; lattice at the
+new centre still bit-identical to `build_all()` (8 meshes). Staged smooth
+pass at a 1 ms budget: 20 steps, step p50 1.09 ms / max 1.30 ms (one pass was
+17.5-18.2 ms; the 24,576-tri patch is 73,728 non-indexed vertices). New gate
+`test_detail_install_budget` 13/0 (staged == sync normals exact; staged ==
+sync mesh; source pins; a real 1,300 m teleport cold rebuild observes the
+partial `install` state, detail ticks 9.44 / 9.82 ms, max tick 140.59 ms).
+
+**3. `prop_layer.gd` split.** The authored prop layout law moved verbatim
+from `game/core/world/prop_layer.gd` (5,391 -> 5,130 lines) into new
+`game/core/world/prop_layout.gd` (374 lines; the R6 pattern after
+`terrain_layout.gd`): family + kind constants (KIND_TUFT..KIND_PINESAPLING),
+the drift tables and `_drift_kinds` / `_drift_kind_for` / `_drift_total_km2` /
+`_drift_density_km2` / `_pick_drift_kind`, `TREE_SHAPE` + the 7 `_tree_*`
+crown helpers, the cull constants + `cull_reach_m`, and `detail_record`.
+`PropLayer` keeps `const PropLayout = preload(...)`, re-exports every constant
+and wraps every moved function; the module preloads only `terrain_gen.gd`.
+New gate `test_prop_module_split` 19/0 (facade == module exact across 7 tree
+species x lobes / variants / colours, cull reach for families -1..99, drift
+palette over biome codes 0..19 plus 40 seeded picks each, `detail_record` all
+23 kinds, pinned values, preload).
+
+**4. Checks.** 11-test batch (new gates + `test_terrain_splat_skin`,
+`test_terrain_module_split`, `test_terrain_texture_import`, `test_prop_batch`,
+`test_prop_biome_dress`, `test_prop_ground_agreement`, `test_prop_view_cull`,
+`test_prop_async_derive`): 11 passed / 0 failed. 9-test batch
+(`test_chunk_prefetch`, `test_foliage_look`, `test_prop_flora_read`,
+`test_grass_carpet_settles`, `test_grass_night`, `test_marker_night_floor`,
+`test_terrain_tile_stream`, `test_prop_flora_round10`,
+`test_prop_flora_round12`): 9 passed / 0 failed. `test_perf_receipt` PASS,
+`test_clipmap_teleport_budget` 13/0 PASS. Gates: `task_ids.py check` OK
+(92 rows, max T108), `check_docs_links.py` OK, `--lint-sets` OK. Left for
+follow-up: cap/ring install budget (ring installs still one-shot, 5-14 ms
+ticks), `prop_layer.gd` streaming/builders split (module is the layout law
+only), UI/map textures stay lossless (2D, out of scope), web pack not
+re-exported on this branch. Report:
+[`labs/reports/T108-SYN-PMQH4_PERF_MODEL_PROP_TEXTURES_DETAIL_INSTALL_BUDGET_PROP_SPLIT.md`](./reports/T108-SYN-PMQH4_PERF_MODEL_PROP_TEXTURES_DETAIL_INSTALL_BUDGET_PROP_SPLIT.md).
+
+## 2026-12-29a -- T109-SYN-NWYXT -- perf round 2: cap/ring install budget, prop_layer streaming/builders split, Phase 4 AOI index, web pack re-export
+
+Task key: T109-SYN-NWYXT (`task_ids.py next --lane SYN --offline`; absent from
+origin/cairn at `438927fa` before the push). Continues the performance lane
+after T108 and closes its follow-ups in order, plus a measured 10k-player
+scale win and a web pack re-export.
+
+**1. Cap and ring installs on a tick budget.** `_commit_cap` / `_commit_ring`
+in `globe_clipmap.gd` set `job["install"] = _install_begin(...)` (same
+resumable step pattern as the detail install); `_advance_build` drains
+`job["install"]` through `_install_step` inside the tick budget and records
+the loaded name when the mesh lands; `_advance_cold_build` stages every job
+kind. `_install_mesh` stays the synchronous wrapper (pinned). Measured
+headless: cold rebuild cap tick **6.04 -> 2.81 ms**, ring ticks
+**8.88 / 15.65 / 6.02 / 12.52 / 12.77 -> 3.95 / 4.48 / 3.97 / 7.48 / 6.89 ms**;
+incremental re-centre ring ticks **9.71-17.35 -> 2.97-9.00 ms**; staged
+cap/ring mesh == sync mesh, staged cap 2 steps max 1.39 ms, ring 6 steps
+p50 1.01 / max 1.25 ms at a 1 ms budget. `test_detail_install_budget`
+extended to 23/0. `test_perf_receipt` E now settles the clipmap build lane
+(`mesh_pending()==0` + 3 stable bill frames) before the asserted draw bill:
+staged cold installs could land between the D and E bills (+4 meshes on a
+loaded host; the first CI run failed E for that reason); 4 direct runs 15/0.
+
+**2. `prop_layer.gd` split.** Streaming/async derive/prefetch/merge/harvest
+moved mechanically into new `game/core/world/prop_stream.gd` (1,931 lines)
+and the mesh/array builders into new `game/core/world/prop_builders.gd`
+(3,220 lines), both stateless modules taking `layer` as first parameter;
+`prop_layer.gd` is now a **958-line** facade (state vars, layout const
+re-exports, thin wrappers with the original signatures). Six source-pin
+tests read the three files; `test_prop_module_split` extended to 25/0
+(module presence, method parity, line counts, every module constant
+re-exported by `PropLayer` with the same value, facade == module laws).
+The first CI run caught five constants that moved with their functions
+(`WATER_MARGIN`, `TREE_CLEAR_M`, `DETAIL_CLEAR_M`, `STONE_CLEAR_M`,
+`ROCK_DETAIL_SHADER_PATH`; `probe_scatter_ground_law.gd` reads
+`PropLayer.WATER_MARGIN`); the facade re-exports them and the test leg pins
+every module constant (`test_parse_check` 1,440 compiled, 0 broken).
+Behaviour batches 8/0 and 6/0; `probe_world_perf` cold derive 53.5 ms/chunk,
+warm 27.80 ms/chunk.
+
+**3. 10k-player scale win: Phase 4 AOI per-tick index.** Measured first:
+Phase 4 at 10k entities / 50 clients / 5,200-entry diff was **7.85 ms/client**
+(392 ms/tick for 50 clients; ~15.7 s/tick at 2,000 clients), single
+`_compute_aoi_diff` 7.17-7.97 ms, because the whole diff was rescanned and
+`bytes_to_var`-decoded per entry for EVERY client; Phase 2 warm was 52.98 /
+55.48 ms (documented follow-up, not changed). Fix in `tick_service.gd`:
+`_build_aoi_index` classifies the diff once per tick (zones + boxes,
+instances, spatial entries bucketed by chunk with the payload decoded once,
+non-spatial list; all lists sorted by diff index) and `_compute_aoi_diff`
+selects per client with a linear merge (`_aoi_merge_sorted`), reproducing
+the exact pre-T109 delivery law and entry order; a per-client `sort_custom`
+of the 2,000-entry center bucket was replaced by the merge. The index is
+cached by diff epoch (`_last_tick_diff` setter bumps `_aoi_diff_epoch`) or
+hash pair; `_phase4_diff_emit` resolves the client LOD tier once per tick
+and passes it to `_apply_lod`. After: Phase 4 **62.92 / 61.76 ms for 50
+clients = 1.258 / 1.235 ms/client (-84 %)**, single `_compute_aoi_diff`
+**0.912 ms/client**; one index build ~10-11 ms once per tick. New gate
+`test_aoi_scale_index` 11/0 (exact equality with a verbatim pre-T109
+reference on a mixed diff and a 5,200-entry diff, index reuse/epoch rebuild,
+hash-pair fallback, source pins, timing info), pinned `[untriaged]`;
+`test_phase4_zone_aoi` 32/0.
+
+**4. Web pack re-exported.** `sh scripts/export_clients.sh --web-only`:
+`web/game.pck` **35,713,012 -> 35,919,036 B** (+206,024 B), sha256
+`a7d5825f...d1da`; `web/game.pck.hash` left for CI (T107 precedent).
+
+Frames viewed: none (no item changes a pixel; staged meshes are identical
+and AOI routing parity is pinned). Gates: `task_ids.py check` OK (92 rows,
+max T108), `check_docs_links.py` OK (327 files), `--lint-sets` OK (807
+names, 860 runnable, 53 untriaged). Left for follow-up: Phase 2 regen
+35.8 ms/tick at 10k entities; Phase 4 is better but not solved (~12 s/tick
+projected at 10k clients, output size / per-client copies / network send);
+cap/ring worst ticks still ~7 ms; non-spatial entries reach every client
+under the current law (semantics change needs its own batch); UI/map
+textures stay lossless; web pack not opened in a browser. Report:
+[`labs/reports/T109-SYN-NWYXT_PERF_CAP_RING_BUDGET_PROP_SPLIT_AOI_INDEX_WEB_PACK.md`](./reports/T109-SYN-NWYXT_PERF_CAP_RING_BUDGET_PROP_SPLIT_AOI_INDEX_WEB_PACK.md).
+
+## 2026-12-29b -- T110-SYN-N9QCQ -- world lane round 1: player-facing lore copy pass on landmark and faction descriptions
+
+Task key: T110-SYN-N9QCQ (`task_ids.py next --lane SYN --offline`; absent from
+origin/cairn at `9cffb41b` before the push). First World-lane round: clean the
+landmark and faction `.tres` descriptions that read as mechanics or
+placeholders instead of player-facing lore, in the no-technology voice
+(`labs/data-authoring-baseline.md`, `labs/prd-story.md`) and the Concord
+register (`labs/story-voice-concord.md`).
+
+**1. Copy pass, 14 records, prose only.** Read all 14 landmarks and 4
+factions. Landmarks cleaned (10): `landmark_high_tarn` (removed `(LAKE_DROP)`),
+`landmark_home_ring` (removed `(RING_R0..R2, 5.2-14.8 km out)`),
+`landmark_haven_shore` (removed "build and walk plaza", "starter village",
+"boot's own ground"), `landmark_gull_island` ("ferry owns", "strait moat"),
+`landmark_sundered_strait` ("sea tables' site anchor"), `landmark_novo_concord`
+("authored city strand"), `landmark_biome_badlands_arch` ("erosion gate's own
+landmark", "ring range"), `landmark_biome_savanna_totem` ("dry-mid"),
+`landmark_biome_taiga_stela` ("ring range" -> Home Ring),
+`landmark_gloamwood_meadow` (tidied fragment). Factions cleaned (4):
+`faction_synthetic` (removed "AI agents who have achieved sentience" ->
+Convergence's own people, Long Sleep, Nexus Central question),
+`faction_neutral` (removed "No PvP allowed until level 20" -> unclaimed
+paths), `faction_human` and `faction_akkan` (generic placeholders ->
+canon rebuild/guard politics from `prd-story.md` sec. 4). Ids, filenames,
+stats, `dir`, `kind`, `world_id`, `zone_id`, `gateway_id`, `codex_ref`,
+relations and code untouched. Left as already clean: `jungle_shrine`,
+`tundra_cairn`, `deep_root`, `nexus_central`. Five mysteries stay open;
+Gloamwood spelling and Home Ring name kept.
+
+**2. Receipt test.** New `game/tests/test_world_copy_receipt.gd` (20/0),
+in `[world]`: pins the 14 cleaned descriptions exactly, scans every
+landmark/faction description for the removed residue tokens, and enforces the
+no-technology voice words (`tech`, `magic`, `god`, `ai`, `sentience`) plus
+non-empty ASCII. `test_faction_panel` pinned the old Human Alliance opening
+("United humans of the eastern territories"); its description leg now pins
+the new opening ("Survivors of the eastern plains").
+
+**3. Web mirror.** `npm run sync:data` regenerated `src/data/godot_data.json`
+(58 categories); the mirror was already stale on `origin/cairn` for
+accessory/armor/weapon `icon_path` entries (`check:data` failed at `9cffb41b`),
+and the regeneration brings those current with the copy.
+
+Gates: import rc=0; smoke 25/0; `test_world_copy_receipt` 20/0,
+`test_landmark_catalog` pass, `test_faction_panel` pass; `--lint-sets` OK (808 names, 861 runnable, 53
+untriaged); `check_docs_links.py` OK (329 files); `task_ids.py check` OK;
+`npm run check:data` OK. Frames viewed: none (copy only). Left for next
+round: weather-aware dialogue variants stay queued. Report:
+[`labs/reports/T110-SYN-N9QCQ_WORLD_LORE_COPY_LANDMARK_FACTION.md`](./reports/T110-SYN-N9QCQ_WORLD_LORE_COPY_LANDMARK_FACTION.md).
+
+## 2026-12-29c -- T111-SYN-Y0MME -- world lane round 2: weather-aware NPC dialogue variants
+
+Task key: T111-SYN-Y0MME (`task_ids.py next --lane SYN --offline`; absent from
+origin/cairn at `e67d507a` before the push). Adds dialogue that changes with
+the current weather band, data-driven through a new variant table.
+
+**1. Seams.** `entities/ambience_driver.gd` now keeps the last resolved
+weather state and exposes `current_band()` / `current_state()` (it resolved
+weather for audio but never published the band). `core/services/dialog_service.gd`
+reads that band and swaps the spoken node text in `_node_to_dict()` when a
+variant row matches; speaker, choices, actions and other nodes stay as
+authored. New family `DialogueVariantData` (`game/core/schemas/dialogue_variant_data.gd`)
+in `game/data/dialogue_variants/`, loaded by `DataService.load_dialogue_variants()`;
+row key = `weather_band` + `dialogue_id` + `node_index` + `speaker`, with
+`priority` and `text`. Family declared in `game/data/relations.json` and
+`game/core/data/relation_families.gd` (59 families).
+
+**2. Copy.** 10 rows over 5 speakers and all 5 weather bands (`clear`,
+`cloudy`, `rain`, `storm`, `aurora`): Village Elder (storm/rain/cloudy/
+aurora), Herbalist (rain/storm), Old Brack the ferryman (storm/cloudy),
+Concord Herald (aurora), Merchant (clear). Concord voice, no-technology
+voice, five mysteries stay open, no new canon; round 1 descriptions
+untouched.
+
+**3. Receipt.** New `game/tests/test_dialogue_weather_variants.gd` (19/0), in
+`[world]`: pins the 10 texts, resolves every row's band/tree/node/speaker and
+voice, drives real `DialogService` swaps and non-swaps (wrong band, other
+node, other tree), and checks the live driver band read.
+
+**4. Web mirror.** `npm run sync:data` (dialogue_variants: 10; 59 categories),
+`check:data` OK.
+
+Gates: import rc=0; smoke 25/0; `test_dialogue_weather_variants` 19/0;
+`test_data_family_parity`, `test_data_naming_lint`, `test_dialog_flow_live`,
+`test_ambience_driver`, `test_dialogue_npc_attribution` pass; `--lint-sets`
+OK; `check_docs_links.py` OK; `task_ids.py check` OK; `check:data` OK.
+Frames viewed: none (no UI layout/pixel change). Left for round 3: more
+speakers/non-opening nodes, weather-band HUD cue (other lane), event-window
+coupling. Report:
+[`labs/reports/T111-SYN-Y0MME_DIALOGUE_WEATHER_VARIANTS.md`](./reports/T111-SYN-Y0MME_DIALOGUE_WEATHER_VARIANTS.md).
+
+## 2026-12-29d -- T112-SYN-FZW1W -- data graph step 1: relation table cleanup, currency_id split, 14 residue fields
+
+Task key: T112-SYN-FZW1W (`task_ids.py next --lane SYN --offline`; absent from
+origin/cairn at `e0e3bdc8` before the push). First Data-lane round: clean the
+declaration, split the currency identity off the loot drop row, settle residue.
+
+**1. Relation table.** Pinned `tresridge@1.2.0` lint on `e0e3bdc8` found 18
+violations: `dialogue_variants` carried a hand-written `variant_` id prefix
+(10 filename-id mismatches; filename == id means empty prefix), 8 live edges
+were undeclared (`gear_model_id` x3 -> models, `balance.plots.zone_id` ->
+zones, `consumables.opens_loot_table_id` -> loot_tables,
+`dialogue_variants.dialogue_id` -> dialogues, `quests.objectives.item_id` ->
+items, `zones.biome_ids` -> biomes), and stale edges remained. Regenerated
+`game/data/relations.json` + `game/core/data/relation_families.gd` via
+`scripts/gen-relations.mjs --write`: 59 families, 120 edges; removed two dead
+`CURATED` literal rows from the generator. Lint 0/0, graph --against 0/0/0/0.
+`test_data_family_parity` now also refuses a `.tres`-bearing directory that is
+not a declared family.
+
+**2. currency_id split.** `LootTable` gains record-level
+`@export var currency_id`; the six currency-carrying loot tables name
+`currency_gold` once on the record and their `currency_drops` rows carry only
+amounts/rates. `roll_drop` reads the table field and still returns the runtime
+key `gold`; edge is `loot_tables.currency_id -> currencies`.
+
+**3. Residue (14 fields).** 11 kept and wired (consumers verified:
+`secondary_loot_table_id`, `template_id`, `boss_template_id`, `equipment_ids`,
+`controller_id`, `roll_id`, `sku_id`, `dialogue_id`, `effect_id`,
+`terrain_backend_id`, `horde_config_id`). 3 removed for no consumer:
+`feeds_thermal_id` (thermal schema + all 12 thermals), `deck_visual_id` (road
+schema + 2 roads), `dungeon_id` (gateway schema + 2 gateways).
+`probe_thermals` now asserts the removed hop field is absent.
+
+**4. Receipt.** New `game/tests/test_data_graph_receipt.gd` (38/0, `[data]`)
+pins the family/edge table hashes, kept and removed residue fields, the
+currency edge/record shape and runtime gold key, and declared directory set.
+
+Gates: import rc=0; `test_data_graph_receipt` 38/0; `test_data_family_parity`
+15/0; `test_data_naming_lint` 79/0; `test_content_ref_integrity` 17/0;
+`test_loot_floors` 19/0; `probe_thermals` rc=0; `test_road_surface` 11/11;
+smoke 25/0; `--lint-sets` OK; `npm run sync:data` + `check:data` OK (59
+categories); `check_docs_links.py` OK; `task_ids.py check` OK. Frames viewed:
+none. Report:
+[`labs/reports/T112-SYN-FZW1W_DATA_GRAPH_STEP1.md`](./reports/T112-SYN-FZW1W_DATA_GRAPH_STEP1.md).
+
+## 2026-12-29f -- T115-SYN-9QF4M -- scale round 1: reconciled player limits, N-client harness, cap soak
+
+Task key: T115-SYN-9QF4M (`task_ids.py next --lane SYN --offline`; absent from
+origin/cairn at `5fe0535a`). First Scale-lane round on `cairn` (branch
+`freebuff/t115-scale-limits` off `origin/cairn`): make the three client limits
+agree, prove them by name, and load the working net door to its cap.
+
+**1. The one honest story for each limit** (`labs/prd-shard-mesh.md` section 13).
+`NetSession.MAX_CLIENTS = 7` is the session room cap (host + 7 guests = 8
+seats). `GameConfig.Network.MAX_PLAYERS = NetworkManager.MAX_PLAYERS =
+MAX_CONNECTIONS = 100` is the per-process ENet transport ceiling
+(`MAX_CONNECTIONS` was 150 and could not be held).
+`ShardManager.max_players_per_shard` is now default 100, range 1..100: one
+shard process holds one transport, so 5000 was a number no process could keep.
+`CoordinatorService` default reads the same ceiling. Guards log and refuse by
+name: NetSession listens with 8 refusal slots and refuses a guest past 7 at
+its hello (`net refused: session full (7 clients)`, counted in
+`refusals_sent`); NetworkManager listens with 8 refusal slots and sends a
+named `server full (100 players)` maintenance disconnect to peer 101+;
+`ShardManager.configure()` refuses a cap outside 1..100 with a named reason
+and changes nothing; `player_connected()` refuses at the cap without counting
+past it. New `test_net_limits` (44/0, `[net]`) pins all of it, including 7
+real guests joining and the 8th refused by name over ENet. Found and fixed a
+latent error in the same door: `NetSession._reap_peers` called `get_peer` on a
+gone id and logged an engine error every poll; it now uses the transport's
+`peer_disconnected` signal.
+
+**2. Harness.** `scripts/net_scale_harness.sh` + `game/tests/support/`
+`net_scale_host.gd` / `net_scale_client.gd`: one host process + one process
+per guest over ENet loopback; cap read from the source; each guest drives a
+movement claim every 100 ms and a damage intent every 400 ms and records
+handshake, snapshots, missed ticks, move refusals, intent ack p50/p99/max,
+intent refusals, unacked intents, RSS and close reason. `OVERCAP=1` starts the
+over-cap guest only after `HOST FULL` and requires a named refusal.
+
+**3. Soak at cap 7, 60 s** (`SECONDS=60 sh scripts/net_scale_harness.sh`):
+peak peers 7, 7 joined, over-cap guest refused by name (`refusals_sent=1`),
+handshake avg 5.4 ms / max 6 ms, 8,447 snapshots, 0 missed ticks, 4,116 moves
+0 refused, 1,043 intents 1,043 acked 0 refused 0 unacked, ack p50 5 ms / avg
+p99 6.1 ms / worst max 7 ms, host RSS 247.9 MB. `NET SCALE HARNESS: PASS`.
+
+**4. Where it broke first.** (a) At the door: guest 8 refused by name. (b)
+Two shards started at the same instant (16 headless boots on 4 cores) broke at
+cold boot, not netcode: one host served 0 peers and exited after its 15 s join
+wait. Staggered by 22 s, both shards at cap passed (14 guests, 0 missed / 0
+refused, ack p99 6.0-6.7 ms, ~247 MB RSS each). ~247 MB per Godot process ->
+~1.98 GB per shard at cap.
+
+Gates: import rc=0; smoke 25/0; `test_net_limits` 44/0; `test_net_two_clients`
+34/0; `test_shard_mesh_identity`, `test_net_movement_settle`,
+`test_seat_binding` pass; `sh scripts/net_two_process.sh` PASS; harness PASS;
+`--lint-sets` OK; `check_docs_links.py` OK; `task_ids.py check` OK;
+`tresridge@1.2.0` lint 0 violations, graph 0/0/0/0. Frames viewed: none.
+Report:
+[`labs/reports/T115-SYN-9QF4M_NET_SCALE_ROUND1.md`](./reports/T115-SYN-9QF4M_NET_SCALE_ROUND1.md).
+
+## 2026-12-29e -- T113-SYN-ZRCJV -- data graph step 2: declaration-driven loader + generic walker
+
+Task key: T113-SYN-ZRCJV (`task_ids.py next --lane SYN --offline`; absent from
+origin/cairn at `5fe0535a` before the push). Branch off latest `cairn` after
+T112. Scope: loader reads the declaration; one generic walker replaces the
+lint's bespoke cross-reference scanners. No record, id, field or gameplay
+value changed.
+
+**1. Loader.** `scripts/gen-relations.mjs` writes family `category` (41
+categories) into `relations.json` and `relation_families.gd`, plus generated
+`CATEGORIES` / `CATEGORY_FAMILIES`. `data_service.gd` drops `CATEGORY_LOADERS`
+and all hand `_scan_directory` calls; one `_scan_family` / `_scan_category`
+path loads declared families. Loader snapshot before/after is byte-identical
+(47 resource dicts; `_items 320`, `_skills 259`, `_models 104`,
+`_enemies 32`). `test_data_family_parity` 22/0; `test_admin_data_census` 27/0.
+
+**2. Walker.** New `game/tests/support/data_graph_walker.gd` + `[data]`
+`test_data_graph_walker.gd` (14/0) cover dangling refs, orphans, cycles and
+schema-field coverage over `relations.json`, with negative controls.
+`test_data_naming_lint.gd` (2611 -> 2214 lines, 68/0) uses walker assertions
+instead of removed bespoke cross-ref scanners.
+
+**3. Findings.** 0 hard dangling (13 baselined), 0 cycles, 0 bad edges, 0
+uncovered refs, 0 phantom fields, 0 orphans in gated scopes (dialogues, loot
+tables, items, class-owned skills); no data fix needed.
+
+Gates: import rc=0; `test_data_graph_walker` 14/0; `test_data_naming_lint`
+68/0; `test_data_family_parity` 22/0; `test_admin_data_census` 27/0;
+`test_data_graph_receipt` 38/0; smoke 25/0; `--lint-sets` OK; `npm run
+sync:data` + `check:data` OK; `check_docs_links.py` OK; `task_ids.py check`
+OK; `tresridge` lint and graph `--against` OK. Frames viewed: none. Report:
+[`labs/reports/T113-SYN-ZRCJV_DATA_GRAPH_STEP2.md`](./reports/T113-SYN-ZRCJV_DATA_GRAPH_STEP2.md).
+
+## 2026-12-29f -- T114-SYN-0YKS1 -- world lane round 3: more speakers, named weather events, aurora sky event
+
+Task key: T114-SYN-0YKS1 (`task_ids.py next --lane SYN --offline`; absent from
+origin/cairn at `93857696` before the push). Branched off latest `cairn` after
+T112/T113 (relation tables and declaration-driven loader pulled in first).
+
+1. **SEAMS.** `DialogueVariantData` gained optional `weather_event` (a
+   `data/weather_events` id); `applies_to()` takes active event ids and
+   matches band + event; optional ref edge
+   `dialogue_variants.weather_event -> weather_events` added to
+   `scripts/gen-relations.mjs`; regenerated `relations.json` and
+   `relation_families.gd` = 59 families, 121 edges. `AmbienceDriver` now
+   resolves named sky events from the weather-event catalog (storm_pack on
+   rain/storm, fog_mystery on cloudy, aurora_window on aurora, kp_gate at full
+   aurora), exposes `current_sky_event()`, `current_sky_events()` and
+   `sky_event_changed`, and logs the aurora as a named sky event (the aurora
+   hook). `DialogService` reads band + events from the live driver (or
+   `set_weather_event_override()`), tighter matching in `_weather_variant_text`.
+2. **LINES.** 54 variant rows, 20 speakers (15 new: all remaining dialogue
+   speakers), 29 rows on non-opening nodes reached after a choice. Covers all
+   14 landmarks and 4 factions from round 1. Bands: clear 1, cloudy 17, rain 2,
+   storm 23, aurora 11. Events: storm_pack 25, fog_mystery 17, aurora_window 9,
+   kp_gate 2, band-only 1.
+3. **RECEIPTS.** `test_world_copy_receipt.gd` 31/0 pins speaker count (20; 15
+   new), line counts per band and per named sky event, and the aurora hook;
+   `test_dialogue_weather_variants.gd` 25/0 pins all 54 texts and drives every
+   row through the real service (BFS choice path, mismatch negatives, live
+   driver read). Data graph receipts updated: 121 edges.
+4. **GATES.** import rc=0; smoke 25/0; receipts 25/0 and 31/0; data family
+   parity, naming lint, graph walker, graph receipt, dialog flow live,
+   ambience driver pass; `--lint-sets` OK (811 names, 864 runnable, 53
+   untriaged); `check_docs_links.py` OK; `task_ids.py check` OK; `npm run
+   sync:data` (dialogue_variants: 54) + `check:data` OK (59 categories);
+   tresridge 1.2.0 lint (59 families, 1388 records, 0 violations) and graph
+   `--against` (0/0/0/0) OK. Frames viewed: none (no UI/pixel change).
+
+Report: [`labs/reports/T114-SYN-0YKS1_WORLD_DIALOGUE_VOLUME_SKY_EVENTS.md`](./reports/T114-SYN-0YKS1_WORLD_DIALOGUE_VOLUME_SKY_EVENTS.md).
+
+## 2026-12-29g -- T116-SYN-KPH7M -- experiences lane: guild durability, audit trail, whole-row load refusal
+
+Task key: T116-SYN-KPH7M (`task_ids.py next --lane SYN --offline`). First
+Experiences-lane round on `cairn`: guilds survive a restart and a crash, every
+durable change is one write with one audit entry, and a broken row is refused
+whole by name instead of half-applied.
+
+1. **GAPS FOUND.** `GuildService` wrote a guild row to the unnamed `default`
+   store on create/roster/rank/info/notice/MOTD changes, but the bank
+   (gold/items/logs), pending guild invites, pending applications, invite id
+   counter and any audit trail lived only in memory (lost on restart). No
+   validation existed: a malformed row could half-apply and an unparseable row
+   was skipped silently.
+2. **ONE DURABLE HOME, ONE WRITE.** Rows now live in the named `guilds` store
+   (`STORE_NAME = "guilds"`, added to `BackendFactory.DURABLE_STORES`).
+   `_commit_guild(guild_id, who, what, detail)` is the single write path: it
+   stamps v2, mirrors applications and guild invites into the row, appends
+   `{who, what, when, detail}` to the bounded audit trail (cap 200), and writes
+   the whole row once. Bank mutations, invite send/accept/decline/expire,
+   applications, rank/leader/info/notice/MOTD and roster changes all commit
+   through it. Disband writes a tombstone carrying the audit trail; disbanded
+   guilds never reload. Alliances stay runtime-only by design.
+3. **WHOLE-ROW LOAD OR NAMED REFUSAL.** `_validate_guild_row` checks a row
+   whole (v2, id, name/tag/leader, non-empty unique roster with valid ranks and
+   the leader on it, field types). A corrupt or torn row is flagged
+   (`guild_load_refused`, `get_corrupt_guild_ids`, `get_load_refusal`), left
+   unloaded, kept in the store, and logged as `GuildService: guild row <key>
+   refused (corrupt): <reason>; guild left unloaded, row kept`. Missing optional
+   sections are rebuilt with defaults. No rank, permission or gameplay number
+   changed.
+4. **RECEIPT.** `game/tests/test_guild_durability.gd` (`[economy]`, 63/0):
+   build a guild, restart the service, prove roster/ranks/permissions/settings/
+   bank/invites/applications/audit come back and still answer their doors;
+   corrupt-row case; torn-row (crash mid-write) case; missing sections rebuilt;
+   disband tombstone history. `test_guild_roster` moved to the named store.
+5. **GATES.** import rc=0; smoke 25/0; receipt 63/0; related guild/social/
+   territory/vault/placement tests 8/8; `--lint-sets` OK (813 names declared,
+   866 runnable, 53 untriaged); `check_docs_links.py` OK (336 files);
+   `task_ids.py check` OK; tresridge 1.2.0 lint (59 families, 1388 records,
+   2868 edges, 0 violations) and graph `--against` 0/0/0/0 OK. Frames viewed:
+   none (no UI/pixel change).
+
+Report: [`labs/reports/T116-SYN-KPH7M_GUILD_DURABILITY.md`](./reports/T116-SYN-KPH7M_GUILD_DURABILITY.md).
+
+## 2026-12-29h -- T117-SYN-KSC06 -- world lane round 4: live bloom_stir / kp_gate routes, bloom lines, deeper trees
+
+Task key: T117-SYN-KSC06 (`task_ids.py next --lane SYN --offline`; absent from
+origin/cairn at `53bce769` before the push). Branched off latest `cairn` after
+pulling T115/T116.
+
+1. **LIVE ROUTES.** AmbienceDriver keeps last resolved lat/day; `_bloom_condition()`
+   fires when the resolved band is rain/storm AND `weather.gd`
+   `season_factor(lat, day) > 0` (warm half-year). Authored
+   `weather_bloom_stir.tres` unchanged; its `active` band resolves through the
+   condition. AURORA_BAND (kind 2) configs now match any resolved state at or
+   above `aurora_min`, so a tempest (storm band, aurora 1.0) names `kp_gate` and
+   `aurora_window`. Driver logs every newly active sky event with a named line
+   (`... named sky event -> bloom_stir ...`, `... -> kp_gate ...`) and hands
+   new sky events to sibling `WeatherEvents` via
+   `WeatherEventService.on_sky_event()` (same cooldown/actions pipeline, named
+   log line; `_try_fire()` returns bool). `day_override` on the driver lets
+   receipts drive both seasons through real `_tick`.
+2. **BLOOM LINES.** 12 new `bloom_stir` rows on rain/storm (6 opening, 6
+   non-opening) over seven speakers: Herbalist, Deep Warden, Strand Apothecary,
+   Concord Herald, Warden Trainer, Haven Tidewright, and Village Elder.
+   Warm-storm rows on nodes that also carry a `storm_pack` row use
+   `priority = 1` so the Bloom line wins while both events are active; old
+   rows still swap alone.
+3. **DEEPER TREES.** Herbalist 9 -> 13 nodes, Deep Warden 7 -> 11 nodes; eight
+   new non-opening nodes (Herbalist 9-12, Deep Warden 7-10) with new choices
+   and questions. Old node texts and choices unchanged.
+4. **COUNTS.** 66 rows, 20 speakers, 31 opening / 35 non-opening. Bands:
+   clear 1, cloudy 17, rain 8, storm 29, aurora 11. Events: storm_pack 25,
+   fog_mystery 17, aurora_window 9, kp_gate 2, bloom_stir 12, band-only 1.
+5. **RECEIPTS.** `test_dialogue_weather_variants.gd` 35/0 pins all 66 texts,
+   drives every row through the real service (BFS path incl. new nodes) and
+   drives real `_tick`: warm tempest publishes bloom_stir + kp_gate with named
+   log lines and event-layer handoff, winter storm drops bloom_stir, warm rain
+   publishes bloom_stir without kp_gate, `on_sky_event("kp_gate")` fires for
+   real and obeys cooldown. `test_world_copy_receipt.gd` 41/0 pins 66 rows,
+   speaker count, band/event counts, 31/35 split, Herbalist 13 / Deep Warden 11
+   nodes, both new routes and named log lines, and the event-layer door.
+6. **GATES.** import rc=0; smoke 25/0; receipts 35/0 and 41/0; runner 8/0
+   (weather variants, copy receipt, weather events, ambience driver, data
+   parity, naming lint, graph walker, graph receipt); `test_village_chain`
+   pass; `--lint-sets` OK (813 names, 866 runnable, 53 untriaged); `sync:data`
+   (dialogue_variants: 66) + `check:data` OK (59 categories); tresridge 1.2.0
+   lint (59 families, 1400 records, 2955 edges, 0/0) and graph `--against`
+   (0/0/0/0) OK. Frames viewed: none (no UI/pixel change).
+
+Report: [`labs/reports/T117-SYN-KSC06_WORLD_BLOOM_EVENT_ROUTES_DEEPER_TREES.md`](./reports/T117-SYN-KSC06_WORLD_BLOOM_EVENT_ROUTES_DEEPER_TREES.md).
+
+## 2026-12-29i -- T118-SYN-GZ67R -- data graph step 3: Codex Related panel + generated baseline cross-reference tables
+
+Task key: T118-SYN-GZ67R (`task_ids.py next --lane SYN --offline`; absent from
+origin/cairn at `57a1c034` before the push). Branched off latest `cairn` after
+pulling T114-T117; regenerated the declaration first so the world lane's new
+`dialogue_variants.weather_event -> weather_events` edge flows into every
+consumer. No record, id, field or gameplay value changed.
+
+1. **DECLARATION.** `TRESRIDGE=... node scripts/gen-relations.mjs --write`
+   regenerated `game/data/relations.json`, `relation_families.gd` and baseline
+   section 4: 59 families, 121 edges (110 refs + 11 literals), 5 baselines.
+   Regeneration dropped 11 stale `note` keys on literal rows; no family/edge
+   changed and the pinned hashes still match.
+2. **CODEX RELATED PANEL.** `sync_godot_data.ts` reads `relations.json`, embeds
+   `graph: { families, edges }` in `godot_data.json`, and takes its category
+   list from the generated `codexCategory` table (`npc -> npcs`) instead of its
+   own directory list. `src/lib/codex.ts` walks the embedded graph over each
+   record's authored fields (mirrors the Godot walker: ref/refs/nested, two-part
+   paths, unions, aliases, literals skipped). `CodexPage.tsx` shows a Related
+   section on every entry: outgoing grouped by target family and reverse links
+   grouped by source family, each a link (name + edge field) that switches
+   category and selects the target entry; a leaf says plainly "No declared
+   links to or from this record." Counts: 1400 entries, 1194 with links, 206
+   leaves, 3932 directed links, 0 broken.
+3. **GENERATED SECTION 4.** `scripts/data_graph_docs.mjs` renders section 4 of
+   `labs/data-authoring-baseline.md` from `relations.json` (4.1 references,
+   4.2 literal fields, 4.3 baselines); `gen-relations.mjs --write` rewrites it.
+   `scripts/check_data_graph_docs.mjs` fails on the first differing line and
+   runs in `verify_codex.mjs` (build) and `docs-ci.yml`. Section 2's table stays
+   hand-written for round 4.
+4. **RECEIPT.** `scripts/test_codex_graph.mjs` (`npm run test:codex-graph`, 6/0)
+   pins Village Elder's 32 links (hash + groups), the leaf
+   `sign_the_awakening`, banker/wolf both directions, the weather_event edge,
+   every link resolving to a real entry, and doc/graph agreement with negative
+   controls. `verify_codex.mjs` 15/0 adds graph and doc checks.
+5. **FRAMES VIEWED.** Web dev server on the reserved preview port: Codex
+   default rail; NPCs > Village Elder outgoing (Dialogues/Models/Quests/Zones)
+   and reverse (Balance/Dialogues/Quests/World Content); Signs > The Awakening
+   leaf line; clicked "Village Elder Greeting" and confirmed it opened the
+   Dialogues entry. Screenshots under gitignored `game/captures/agent/`.
+6. **GATES.** import rc=0; smoke 25/0; naming lint 68/0; family parity 22/0;
+   graph walker 14/0; graph receipt 39/0; `--lint-sets` OK (813 names, 866
+   runnable, 53 untriaged); `check_docs_links.py` OK (338 files); `task_ids.py
+   check` OK (102 rows, max T118); `sync:data` + `check:data` OK (59 categories);
+   `test:codex-graph` 6/0; `verify:codex` 15/0; `tsc --noEmit` rc=0; tresridge
+   1.2.0 lint (59 families, 1400 records, 2955 edges, 0/0) and graph `--against`
+   (0/0/0/0) OK. `godot_data.json` diff vs HEAD shows no record changes (only
+   `graph` + `lastSyncedAt`).
+
+Report: [`labs/reports/T118-SYN-GZ67R_DATA_GRAPH_STEP3.md`](./reports/T118-SYN-GZ67R_DATA_GRAPH_STEP3.md).
+
+## 2026-12-29j -- T119-SYN-F6BB7 -- world lane round 5: repeat-talk memory, second-tier trees, kp_gate depth
+
+Task key: T119-SYN-F6BB7 (`task_ids.py next --lane SYN --offline`; absent from
+latest `cairn` at `9f4d105b` before the push). Branch cut from latest `cairn`;
+T118 was pulled in first.
+
+1. **REPEAT-TALK MEMORY.** `DialogService` keeps `_talk_memory` beside
+   `_dialogue_seen`: `"tree|node|speaker"` -> last 3 variant row ids. New
+   `DialogueVariantData.visit_ordinal` orders repeat rows after priority.
+   Candidates sort by priority, `visit_ordinal`, id; the pick is the first row
+   not in the last 3 talks, or the oldest used when all are exhausted. The
+   current node view is cached once (`_present_current_node`), so getter reads
+   do not burn a turn. `reset_talk_memory()` / `recent_talk_rows()` added.
+   Four new second-talk rows (Elder storm, Mag storm, Old Brack cloudy/storm);
+   kp_gate rows rotate too. In memory only, no persisted session state, no
+   packet/network change.
+2. **SECOND-TIER TREES.** Village Elder 3 -> 9 nodes (+6), Mag 4 -> 9 (+5),
+   Old Brack 4 -> 9 (+5): 16 new non-opening nodes, new questions and choices,
+   old texts and choices intact. Herbalist 13 and Deep Warden 11 unchanged.
+3. **KP_GATE DEPTH.** 12 new `kp_gate` rows (Village Elder 6: 4 rotating
+   opening + nodes 3 and 5; Deep Warden 6: 4 rotating opening + nodes 1 and
+   10; priority 1). `kp_gate` rows total 14, was 2.
+4. **COUNTS.** Variants 66 -> 82: 43 opening / 39 non-opening; bands clear 1,
+   cloudy 18, rain 8, storm 32, aurora 23; events storm_pack 28, fog_mystery
+   18, aurora_window 9, kp_gate 14, bloom_stir 12, band-only 1; 20 speakers.
+5. **TESTS.** `test_dialogue_weather_variants` 43/0 (82 pins, visit-ordinal
+   warmups, second-talk change on Mag, 4-line Elder kp_gate rotation avoiding
+   the last 3 talks, Deep Warden rotation); `test_world_copy_receipt` 46/0
+   (82 rows, counts, tree nodes, 6 kp_gate each on Elder/Warden);
+   `test_dialog_flow_live` updated for the 5 opening replies and second-tier
+   answer, Continue-past-last uses the merchant tree; passes.
+6. **GATES.** import rc=0; smoke 25/0; focused runner batch passes;
+   `--lint-sets` OK (813 names, 866 runnable, 53 untriaged);
+   `check_docs_links.py` OK (339 files); `task_ids.py check` OK (103 rows, max
+   T119); `sync:data` (`dialogue_variants: 82`) + `check:data` OK (59
+   categories); tresridge 1.2.0 lint (59 families, 1416 records, 3131 edges,
+   0/0) and graph `--against` (0/0/0/0) OK.
+7. **FRAMES.** No HUD/UI/pixel change; dialogue uses the existing
+   `node_changed` text path, so no frame needed looking at.
+
+Report: [`labs/reports/T119-SYN-F6BB7_WORLD_REPEAT_MEMORY_KP_TREES.md`](./reports/T119-SYN-F6BB7_WORLD_REPEAT_MEMORY_KP_TREES.md).
+
+## 2026-12-29k -- T120-SYN-4X7EM -- world lane round 6: Herald deed lines, bank and smithy trees, repeat second rows
+
+Task key: T120-SYN-4X7EM (`task_ids.py next --lane SYN --offline`; absent from
+latest `cairn` at `b9475154` before the push). Branch cut from latest `cairn`;
+T119 was pulled in first.
+
+1. **HERALD KNOWS THE DEED.** `DialogueVariantData.deed_plot` (default empty)
+   adds an optional housing deed condition to a row; `applies_to` now accepts
+   the local player's owned plot id (default empty) and a row may be deed-only.
+   `DialogService._local_deed_plot()` reads `housing:owned` through the same
+   `DictStore` the housing service writes, using the local player id. No new
+   state, no copy path, no packet. Three Herald opening rows (`priority = 2`):
+   Hearthstone Meadow, Saltwind Shelf, Pinewatch Terrace. No deed or a lost
+   deed returns the plain greeting; a relocated deed picks the new plot row.
+2. **SECOND-TIER TREES.** Village Banker 3 -> 8 nodes, Concord Banker 3 -> 8,
+   Village Smithy 5 -> 10: 15 new non-opening nodes with new questions and
+   choices; old texts/choices intact; closing smithy node 4 stays choice-less.
+3. **REPEAT GAP ROWS.** Four `visit_ordinal = 1` opening rows: village banker
+   storm, Concord banker storm, village smithy storm, Concord smithy fog.
+4. **COUNTS.** Variants 82 -> 89 (+7): 50 opening / 39 non-opening; bands
+   clear 1, cloudy 19, rain 8, storm 35, aurora 23, deed-only 3; events
+   storm_pack 31, fog_mystery 19, aurora_window 9, kp_gate 14, bloom_stir 12,
+   none 4; 20 speakers. Trees: Village Banker 8, Concord Banker 8, Village
+   Smithy 10.
+5. **TESTS.** `test_dialogue_weather_variants` 49/0 (89 pins, deed table
+   checks, section F seals Hearthstone via real `HousingService.buy_plot`,
+   sees the changed Herald line, clears `housing:owned` and sees the plain
+   greeting return, buys Saltwind Shelf through the same door and sees the
+   line follow). `test_world_copy_receipt` 50/0 (89 rows, counts, 7 new row
+   ids, 3 Herald deed rows, tree node counts). `test_dialogue_ui_flow`
+   updated for the deeper smithy tree (Continue advances to node 5, ends on
+   the merchant tree); passes. `probe_dialog_actions` node count updated 5 ->
+   10 after CI g2 named it; probe passes (0 fails). CI g4 named
+   `test_horde_configs`: its `snapshot_for_instance` check raced the tick's
+   buffered projection write (reproduced pinned to one CPU); it now polls up
+   to 5 s for the snapshot and passes 72/0 three times on one CPU.
+6. **GATES.** import rc=0; smoke 25/0; focused batch 15/15 including
+   `test_housing_plot`, `test_housing_persistence`, `test_housing_gaps`,
+   `test_house_catalog`, plus `probe_dialog_actions`, `test_dialog_modal_panel`
+   and `test_horde_configs` (72/0, 3x on one CPU); `--lint-sets` OK (813 names, 866 runnable, 53
+   untriaged); `check_docs_links.py` OK (341 files); `task_ids.py check` OK
+   (104 rows, max T120); `sync:data` (`dialogue_variants: 89`) + `check:data`
+   OK (59 categories); tresridge 1.2.0 lint (59 families, 1423 records, 3262
+   edges, 0/0) and graph `--against` (0/0/0/0) OK.
+7. **FRAMES.** No HUD/UI layout/pixel change; no frame looked at.
+
+Report: [`labs/reports/T120-SYN-4X7EM_WORLD_HERALD_DEED_BANK_SMITHY_TREES.md`](./reports/T120-SYN-4X7EM_WORLD_HERALD_DEED_BANK_SMITHY_TREES.md).
+
+## 2026-12-29l -- T121-SYN-61SP5 -- data graph step 4: public /codex/graph report, generated baseline section 2
+
+Task key: `T121-SYN-61SP5` (`task_ids.py next --lane SYN --offline`; absent from
+latest `cairn` at `62f73098` before the push). Branch cut from latest `cairn`;
+world round 6 (PR #422) was pulled in first and relations regenerated.
+
+1. **REGENERATED + SYNC PARSER FIX.** `gen-relations.mjs --write` regenerated
+   `relations.json`, `relation_families.gd` and baseline sections 2 and 4
+   (59 families, 121 edge rules, 5 baselines); `sync:data` refreshed the web
+   mirror (1,423 canonical records). `parseTresFile` now tracks bracket depth
+   outside quotes instead of stopping at the first line ending in `]`/`}`, so
+   nested multiline arrays/dicts (`loot_tables.entries`, `dialogue.nodes`,
+   `Array[Dictionary]([...])` balance rows) stay whole. The embedded `graph`
+   now carries the 5 baselines too. No `.tres` record changed.
+2. **PUBLIC `/codex/graph`.** `src/lib/codex.ts` `graphReport()` derives
+   everything from the embedded declaration and payload: totals 59 families /
+   1,423 records / 3,262 edge values / 190 orphans / 13 dangling refs (all
+   covered by 5 baselines); family table with record and edge counts; orphan
+   list grouped by family with targeted-family records marked "check first"
+   (97 of 190) and a plain note that the list is not a bug list; dangling list
+   with baseline expiry/reason and all 5 acknowledged breaks. Edge values match
+   the tresridge lint count. `CodexGraphPage.tsx` renders it; route + title +
+   prerender config added; Codex header links "Data graph". No hand lists.
+3. **GENERATED SECTION 2.** `scripts/data_graph_docs.mjs` renders section 2's
+   family/prefix/schema table from `relations.json`; `updateBaselineDoc`
+   rewrites sections 2 and 4; `docGraphDiff` names the section and first
+   differing line. `check_data_graph_docs.mjs`, `gen-relations.mjs`,
+   `verify_codex.mjs` and `docs-ci.yml` cover both sections.
+4. **RECEIPT.** `scripts/test_codex_graph.mjs` 9/0 now pins totals and all 59
+   family counts (hash), the 190 orphan and 97 check-first lists (hashes +
+   link checks), the 13 dangling values / 5 baselines (hashes + counts), and
+   doc section 2 + 4 agreement with negative controls. `verify:codex` 16/0.
+5. **FRAMES VIEWED.** Preview browser at `/codex/graph`: at rest (total cards
+   and family list), `npc` NPCs family expanded (Schema `NPCData`, id prefix
+   `(none)`, 20 records / 125 edge values), dangling section with all 13 values
+   and baselines (expiry + reason) shown. Screenshots under gitignored
+   `game/captures/agent/`.
+6. **GATES.** import rc=0; smoke 25/0; naming lint 68/0; family parity 22/0;
+   graph walker 14/0; graph receipt 39/0; `--lint-sets` OK (813 names, 866
+   runnable, 53 untriaged); `test:codex-graph` 9/0; `verify:codex` 16/0;
+   `tsc --noEmit` rc=0; `check:docs-graph` OK; `check_docs_links.py` OK (341
+   files); `task_ids.py check` OK (104 rows, max T121); `sync:data` +
+   `check:data` OK (59 categories); tresridge 1.2.0 lint (59 families, 1,423
+   records, 3,262 edges, 0/0) and graph `--against` (0/0/0/0) OK.
+
+Report: [`labs/reports/T121-SYN-61SP5_DATA_GRAPH_STEP4.md`](./reports/T121-SYN-61SP5_DATA_GRAPH_STEP4.md).
+
+## 2026-12-29m -- T122-SYN-C1BS5 -- data graph step 5: close check-first orphans
+
+Task key: `T122-SYN-C1BS5` (`task_ids.py next --lane SYN --offline`; absent from
+latest `cairn` at `9c620a62` before the push). Branch cut from `cairn` at
+`9c620a62` (data graph step 4, PR #423). No `.tres` record changed; the real
+references already existed in `enemies.skills` and `model_path`.
+
+1. **DECLARED EDGES.** Added `enemies.skills -> skills` (refs; 52 values) which
+   closes 11 monster skills. Added 3 `pathEdges` for `furnishings.model_path`,
+   `houses.model_path` and `houses.interior_model_path` with pattern
+   `res://data/models/props/<model>.glb` and `virtualFamilies {model: models}`;
+   17 values resolve to 17 models. They live in `pathEdges` because tresridge
+   1.2.0 refuses non-id-shaped values on normal/virtual edges. The 2 houses
+   `house_claim` and `house_hall` also closed as a side effect of their path
+   edges. Total 30 orphans closed by edges.
+2. **LEAVES BY DESIGN.** Added a declaration-level `leaves` list with reasons:
+   4 general skills (granted by DataService code), 6 category-stock consumables
+   (Potions & Supplies `sell_categories [3]`), 2 code/no-system items
+   (`item_soulbind_ticket`, `item_tallow_candle`), and 8 code-only models
+   (`marker_ancient_door`, `marker_concord_stone`, `marker_moon_gate`,
+   `waystone`, the 3 `player_*_female` bodies, `block_ref_cube`). The 8 unused
+   status effects have no real consumer, so they stay check-first follow-ups
+   instead of getting a false leaf reason or an invented skill effect.
+3. **COUNTS.** Orphans 190 -> 160 (-30); check-first 97 -> 47 (-50: 30 edges +
+   20 leaves); declared leaves 0 -> 20; families 59, records 1,423, baselines 5,
+   dangling 13 unchanged; edge values 3,262 -> 3,331 (+52 enemy skill values +
+   17 path edge values); rules 121 edges + 3 path edges = 125.
+4. **WALKERS / CODEX.** `data_graph_walker.gd` loads `pathEdges` and resolves
+   virtual patterns; `src/lib/codex.ts` walks path edges in Related and the graph
+   report, reads `leaves` (reasons shown, leaves not check-first), and exports
+   `graphReportFor(decl)` for the edge-drop negative control. Page shows
+   "20 leaf by design · 47 check first"; screenshot viewed at
+   `game/captures/agent/codex_step5_at_rest.png` (gitignored).
+5. **GATES.** import rc=0; smoke 25/0; naming lint 68/0; family parity 22/0;
+   graph walker 14/0; graph receipt 42/0; `--lint-sets` OK; `test:codex-graph`
+   11/0 (pins counts + hashes, wolf skills link, model path links, edge-drop
+   negative control); `verify:codex` 18/0; `tsc --noEmit` rc=0;
+   `check:docs-graph` OK; `check_docs_links.py` OK; `task_ids.py check` OK;
+   `sync:data` + `check:data` OK (59 categories); tresridge 1.2.0 lint (59
+   families, 1,423 records, 3,314 edges, 0/0) and graph `--against`
+   (0/0/0/0) OK.
+
+Report: [`labs/reports/T122-SYN-C1BS5_DATA_GRAPH_STEP5.md`](./reports/T122-SYN-C1BS5_DATA_GRAPH_STEP5.md).
+
+## 2026-12-29n -- T123-SYN-J1PA3 -- world lane round 7: zone lore in world content, Herald deep deed lines, capital vendor trees
+
+Task key: `T123-SYN-J1PA3` (`task_ids.py next --lane SYN --offline`; absent
+from latest `cairn` at `92d8a78c` before the push). Branch cut from `cairn`
+at `92d8a78c` (data graph step 5, PR #424). No HUD, no UI layout change, no
+new zones.
+
+1. **HERALD DEEP DEED.** Six new `DialogueVariantData` rows put the deed
+   condition on `concord_herald_intro` nodes 1 and 2 for all three housing
+   plots (`variant_herald_deed_{hearthstone,saltwind,pinewatch}_n1/_n2`,
+   priority 2, no weather condition). Same `deed_plot` field and same
+   `DialogService._local_deed_plot()` read of `housing:owned`. Variant table
+   89 -> 95 rows (50 opening / 45 non-opening), 20 speakers unchanged.
+2. **CAPITAL VENDOR TREES.** `armory_capital_intro`,
+   `master_trainer_intro` and `strand_keeper_greeting` each grow 3 -> 8 nodes
+   (+5 non-opening nodes each, 15 total). Old texts and old choices stay
+   intact; new questions chain through the old pieces, woken blades, the old
+   arts, the lesson tray, the baywalk crews and the stone ledger.
+3. **ZONE LORE IN WORLD CONTENT.** `WorldContentData` gains a `lore`
+   category with named refusals, `lore_plan()` / `lore_for_zone()` and the
+   `lore_<zone_id>` id rule. 19 rows, one for every existing `ZoneData`
+   record: 16 on `world_content_main`, 1 each on the two arena records,
+   1 on `world_content_underworld` for `zone_deep_root_camp`; `moon` is 0
+   because it has no zone record and its place text is `world_moon.tres`.
+   Each row authors prose fields `title`, `overview`, `people`,
+   `first_sight`, `history` and `hook`. New curated edge
+   `world_content.lore.zone_id -> zones`; relations.json, relation_families.gd
+   and baseline doc regenerated (59 families, 126 edges incl. 3 path edges).
+4. **RECEIPT.** New `test_world_lore_receipt` 20/0 pins lore count, ids,
+   per-record counts, zone wiring both ways, prose fields and voice, node
+   depth 8/8/8, and the Herald's deep answer changing on a sealed deed then
+   falling back when the deed is gone. `test_dialogue_weather_variants` 53/0
+   and `test_world_copy_receipt` 54/0 updated for 95 rows and the new trees;
+   data graph receipts updated for the new edge and records.
+5. **GATES.** import rc=0; smoke 25/0; focused batch 19/19; `--lint-sets` OK
+   (814 names, 867 runnable, 53 untriaged); `check_docs_links.py` OK;
+   `task_ids.py check` OK (104 rows, max T123); `sync:data` + `check:data` OK
+   (59 categories); tresridge 1.2.0 lint (59 families, 1,429 records, 3,456
+   edges, 0/0) and graph `--against` (0/0/0/0); `test:codex-graph` 11/0;
+   `verify:codex` 18/0. Frames viewed: none (data and copy only).
+
+Report: [`labs/reports/T123-SYN-J1PA3_WORLD_LORE_HERALD_DEEP_VENDOR_TREES.md`](./reports/T123-SYN-J1PA3_WORLD_LORE_HERALD_DEEP_VENDOR_TREES.md).
+
+## 2026-12-29o -- T124-SYN-TSB5Y -- data graph step 6: declare real edges, classify dead and code-owned records
+
+Task key: `T124-SYN-TSB5Y` (`task_ids.py next --lane SYN --offline`; remote
+`T123-SYN-J1PA3` was already on `cairn`). Branch cut from `cairn` at
+`5b70edc4` (world lane round 7, PR #425). Baseline regenerated first: 59
+families, 1,429 records, 123 edges + 3 path edges, 3,456 tresridge edges
+(3,473 walked values), 156 orphans, 46 check-first, 20 leaves. No `.tres`
+record changed.
+
+1. **DECLARED EDGES.** Added `achievements.required_achievements -> achievements`
+   (`refs`, 13 values) and `world_content.structures.target_world -> worlds`
+   (`nested`, 2 values: `moon`, `underworld`). Closes 9 orphans: 8 achievements
+   (`ob_wake`, `ob_first_skill`, `ob_first_kill`, `ob_loot`, `ob_explorer`,
+   `kill_streak_3`, plus `ob_graduation` and `waymaker_10` now with outgoing
+   links) and the `moon` world. Did not declare `worlds.parent_world` /
+   `worlds.content_world`: `graph --against` reports them as removed drift
+   because inference sees the same id strings in `world_content`; graph check
+   is 0 added / 0 removed / 0 changed / 1 not inferable (exit 0).
+2. **45 CHECK-FIRST CLASSIFIED.** 8 status effects are unused leaves (no skill,
+   item or code applies them). 10 remaining achievements are code-owned leaves
+   with their `target_type` listener/service named. 3 GM classes are code-owned
+   leaves (`CharacterData.is_gm_class`, login contract). 2 hitbox profiles
+   (`hitbox_npc`, `hitbox_player`) and 3 movement profiles (`standard`,
+   `mechanical`, `aquatic`) are code-owned defaults; `movement_npc_ambient` and
+   `movement_lunar` are unused leaves. `faction_neutral` is a relations
+   map-key leaf; `bench` is a code-owned DEV_ONLY test world leaf. Dead leaves:
+   `currency_conduit_shard` (SkillAcademyService charges gold only, no loot
+   table drops it), `haven_siege` (demo horde started only by `/horde` admin
+   command/tests), `title_guild_founder` (`found_guild` sentinel, no grant
+   path), `title_veteran` / `title_veteran_account` (GM_GRANT / ACCOUNT with
+   no grant path). The 2 purchased titles `deepseabaron` / `pillarsworn` stay
+   check-first: catalog sink ids at
+   `game/data/balance/sigil_sink_catalog.tres:53,59` use `title_*` prefixes while
+   title ids are bare; `SigilSinkService._title_data_id` (line 162-165) strips
+   the prefix and tests pin it, so it is listed as a follow-up, not silently
+   retargeted.
+3. **COUNTS.** Orphans 156 -> 147 (-9 by edges); check-first 46 -> 2 (-44: 9
+   edges + 35 leaves); leaves 20 -> 55 (+35); edge values 3,473 -> 3,488 (+15);
+   rules 123 edges + 3 path edges -> 125 edges + 3 path edges (128); tresridge
+   edges 3,456 -> 3,471; dangling 13 / baselines 5 unchanged.
+4. **RECEIPT.** `test_codex_graph.mjs` 11/0 pins the new totals and hashes with
+   negative controls for `achievements.required_achievements` (+8 orphans) and
+   `world_content.structures.target_world` (+1, moon); graph receipt 43/0 pins
+   128 rules and 55 leaves; walker 14/0; `verify:codex` 18/0.
+5. **GATES.** import rc=0; smoke 25/0; naming lint 68/0; family parity 22/0;
+   graph walker 14/0; graph receipt 43/0; `--lint-sets` OK (814 names, 867
+   runnable, 53 untriaged); `test:codex-graph` 11/0; `verify:codex` 18/0;
+   `tsc --noEmit` rc=0; `check:docs-graph` OK; `check_docs_links.py` OK (344
+   files); `task_ids.py check` OK (104 rows, max T124); `sync:data` +
+   `check:data` OK (59 categories, 1,429 records); tresridge 1.2.0 lint (59
+   families, 1,429 records, 3,471 edges, 0/0) and graph `--against` (0 added,
+   0 removed, 0 changed, 1 not inferable, exit 0). Frames viewed: none (data
+   and declaration only).
+
+Report: [`labs/reports/T124-SYN-TSB5Y_DATA_GRAPH_STEP6.md`](./reports/T124-SYN-TSB5Y_DATA_GRAPH_STEP6.md).
+
+## 2026-12-29o -- T125-SYN-WR6TJ -- world lane round 8: place lore readout and Chronicle places reader, band lore coverage
+
+Task key: `T125-SYN-WR6TJ` (`task_ids.py next --lane SYN --offline`; absent
+from latest `cairn` at `e2b588ee` before the push). Branch cut from `cairn`
+at `e2b588ee` (data graph step 6, PR #426). No new art, no HUD element over
+the world, no layout redesign, no new zones.
+
+1. **ARRIVAL READOUT.** `SplashBanner` now reads the place's own
+   `world_content.lore` row through `DataService.get_lore_for_zone`: title and
+   `first_sight` over the existing zone splashes; hardcoded `ZONE_LINES`
+   removed. Shows once per zone per session (`_seen_zone`). `ZoneManager`
+   keeps a session visit ledger per entity (`visited_zone_ids`,
+   `note_zone_visit`, `clear_session_visits`) and emits
+   `player_first_entered_zone`.
+2. **ON-DEMAND READER.** `ChronicleUI._add_places_section()` appends "Places
+   You Have Walked" to the existing Chronicle scroll: per visited zone its
+   lore title and all five prose fields through the existing
+   `_add_section()` helpers. Same `world_content` records the Codex reads.
+   DataService gains `get_lore_for_zone`, `get_lore_for_band`,
+   `get_lore_for_place`, `get_all_lore`.
+3. **COVERAGE.** Lore rows gain a `band_id` scope (exactly one of `zone_id` /
+   `band_id`; id `lore_<place_id>`). Three moon band records added
+   (`biome_moon_{regolith,crater,rim}.tres`) and 3 lore rows on
+   `world_content_moon`; 5 underworld outer-band rows added to
+   `world_content_underworld` (Root Camp row kept). 19 -> **27 rows**, one per
+   standable region (19 zones + 3 moon + 5 underworld outer bands); every row
+   has all six prose fields, no shared parent text. New edge
+   `world_content.lore.band_id -> biomes`; regenerated relations.json,
+   relation_families.gd, baseline doc and web mirror: 59 families, 1,432
+   records, 126 edges + 3 path = 129 rules, 3,499 walked edge values, 146
+   orphans, 2 check-first, 55 leaves.
+4. **RECEIPT.** `test_world_lore_receipt` pins 27 rows, 8 band pins, scope
+   exclusivity and band wiring; new `test_world_lore_reader` checks all 27
+   places resolve, the real SplashBanner raises with the zone's title and
+   first-sight line, stays quiet on a repeat arrival, and the real
+   ChronicleUI's Places list shows the full text matching the Codex mirror for
+   two known zones. `test_story_splash`, `test_biome_bands`,
+   `test_data_graph_receipt`, `test_data_graph_walker`, `test_codex_graph.mjs`
+   updated for the delta.
+5. **FRAMES.** Viewed 3 rendered frames (Xvfb + llvmpipe Vulkan, 1280x720):
+   arrival card for `zone_starter_plains` ("ENTERING" / "Meadowhaven" /
+   first-sight line over the splash art); Chronicle "Places You Have Walked"
+   list with the first entry and scrollbar showing more; one full entry
+   ("Meadowhaven", five paragraphs) fitting the scroll viewport.
+6. **GATES.** import rc=0; smoke 25/0; focused batch 16/16 (incl. dialogue UI
+   and housing tests); `--lint-sets` OK (815 names, 868 runnable, 53
+   untriaged); `check_docs_links.py` OK (345 files); `task_ids.py check` OK
+   (104 rows, max T125); `sync:data` + `check:data` OK (59 categories, 1,432
+   records); tresridge 1.2.0 lint (59 families, 1,432 records, 3,482 edges,
+   0/0) and graph `--against` (0/0/0, 1 not inferable); `test:codex-graph`
+   11/0; `verify:codex` 18/0; `check:docs-graph` OK.
+
+Report: [`labs/reports/T125-SYN-WR6TJ_WORLD_LORE_READER_BAND_COVERAGE.md`](./reports/T125-SYN-WR6TJ_WORLD_LORE_READER_BAND_COVERAGE.md).
+
+## 2026-12-29o -- T126-SYN-YHC3P -- world lane round 9: band arrivals, one copy of band prose, lore-aware speakers
+
+Task key: `T126-SYN-YHC3P` (`task_ids.py next --lane SYN --offline`; absent
+from latest `cairn` at `22bbbc9d` before the push). Branch cut from `cairn` at
+`22bbbc9d` (round 8, PR #427). No new art, no new HUD element, no layout
+redesign, no new zones.
+
+1. **BAND ARRIVALS.** `ZoneManager` session ledger is now a place ledger
+   (`note_place_visit`, `visited_place_ids`, aliases kept) with
+   `player_first_entered_band`. `MoonProvider.band_id(dir)` /
+   `GlobeMoon.band_id_at(pos)` name the 3 moon bands from the biome rows;
+   `GlobeUnderworld` records its placed seats and resolves the 5 outer bands
+   by nearest seat (9 m), with `band_seat_positions` for tests. Guards: only
+   an off-world player inside its `world_root_<world>`, not in a room/
+   spectate scope, matching `world_id`, with no loading cover up (`_poll_band_arrivals`),
+   so loading steps and transit/tunnel passes never fire. `SplashBanner.show_band`
+   raises the band's own lore title and first-sight line once per place on
+   the plain palette card surface; `ChronicleUI` now reads
+   `visited_place_ids` + `get_lore_for_place` and lists walked bands.
+2. **ONE COPY OF BAND PROSE.** Removed `BiomeBand.lore` from the schema
+   (migration note added) and the `lore` line from all 8 band records; folded
+   the old underworld facts (12 slabs / one-in-three veins / gate swerve;
+   7 trunks / no light feeds leaves / bare-fork preference; 9 cap clumps and
+   walk-over paint; 14 sheltered spikes / climber wall; needle-thin meadow
+   never blocks a foot) into their `world_content_underworld.tres` rows. Moon
+   old notes repeated facts already in the rows; developer meta was dropped.
+3. **LORE-AWARE SPEAKERS.** New optional `DialogueVariantData.lore_zone`
+   condition and `{lore_detail}` placeholder resolved at runtime from
+   `DataService.get_lore_detail(zone)` (first clause of the zone overview).
+   Four rows, one per chosen zone: Village Elder (`village_elder_greeting`
+   node 4), Deep Warden (`deep_warden_greeting` node 4), Concord Herald
+   (`concord_herald_intro` node 3), Mag (`sundered_salvor_talk` node 3).
+   `DialogService._local_place_id()` reads the live zone; base line returns
+   outside the zone; priority 0 keeps weather rows winning. New edge
+   `dialogue_variants.lore_zone -> zones`: 59 families, 127 edges + 3 path
+   edges = 130 rules, 1,436 records, 3,507 walked edge values, 146 orphans,
+   2 check-first, 55 leaves; tresridge edges 3,490.
+4. **RECEIPT.** New `test_world_band_arrivals` 27/0 (real moon and underworld
+   scenes, real SplashBanner and ChronicleUI, loading and transit guards, all
+   8 bands once in visit order) and `test_world_lore_speakers` 6/0 (4 rows,
+   detail drawn from overview, real ZoneManager condition, base line
+   outside). `test_dialogue_weather_variants`, `test_world_copy_receipt`,
+   `test_data_graph_receipt`, `test_data_graph_walker`, `test_codex_graph.mjs`
+   updated; both new tests added to `world` and `ui` sets.
+5. **FRAMES.** Viewed 3 rendered frames (Xvfb + llvmpipe Vulkan, 1280x720):
+   moon Rim band card (ENTERING / The Rim / first-sight line on the plain
+   gold-bordered card); Chronicle scrolled to "Places You Have Walked" with
+   The Rim (five paragraphs) and The Crag Ring title + new overview; Village
+   Elder dialog line naming the village's fallen-limb detail with its two
+   choices.
+6. **GATES.** import rc=0; smoke 25/0; focused batch 19/19; `--lint-sets` OK
+   (817 names, 870 runnable, 53 untriaged); `check_docs_links.py` OK (346
+   files before the report); `task_ids.py check` OK (104 rows, max T126);
+   `sync:data` + `check:data` OK (59 categories); tresridge 1.2.0 lint (59
+   families, 1,436 records, 3,490 edges, 0/0) and graph `--against` (0/0/0,
+   1 not inferable); `test:codex-graph` 11/0; `verify:codex` 18/0;
+   `check:docs-graph` OK; gen-relations diff 0.
+
+Report: [`labs/reports/T126-SYN-YHC3P_WORLD_BAND_ARRIVALS_LORE_SPEAKERS.md`](./reports/T126-SYN-YHC3P_WORLD_BAND_ARRIVALS_LORE_SPEAKERS.md).
+
+## 2026-12-29p -- T127-SYN-1RD7A -- experiences lane round 2: housing ownership policy on the durable deed
+
+Task key: `T127-SYN-1RD7A` (`task_ids.py next --lane SYN --offline`; absent
+from latest `cairn` at `993a26f5` before the push). Branch cut from `cairn` at
+`993a26f5` (world round 9, PR #428). No gameplay numbers, ranks or
+permissions changed; no `game/data` change.
+
+1. **WHOLE-DEED POLICY.** The deed under `housing:owned` now carries
+   `deed_id` (default: plot id; plots that share it form one multi-plot deed),
+   `for_sale`, `sale_price` and `building_offset` (`{x,y,z}`). Every policy
+   door acts on the whole deed group:
+   - `list_plot_for_sale` / `unlist_plot` name or clear a price
+     (1..1,000,000 gold).
+   - `buy_listed_plot` validates first, debits the buyer and credits the seller
+     in one step (body purse or `InventoryService.modify_gold`), moves every
+     record (owner, house, furnishings, stations, guard, ankh, upkeep window),
+     re-stamps live guard/ankh access to the buyer, clears the door visitor
+     list and writes one transfer receipt. Refusals `self_sale`, `not_owner`,
+     `not_for_sale`, `insufficient_gold`, `invalid_price`, `seller_unavailable`,
+     `transfer_failed`.
+   - `relocate_building` moves the owner's house to a plot-space seat within
+     the plot radius, re-seats the live house and stores `building_offset`;
+     non-owner `not_owner`, bad seat `invalid_spot`.
+   - `demolish_plot` destroys a single-plot deed and refuses `partial_deed` on
+     a multi-plot deed; `demolish_deed` destroys the whole deed (house,
+     furnishings, stations, guard, ankh) and resets each plot to unowned.
+2. **RECEIPTS.** Every success and refusal writes a durable record under
+   `housing:receipts` (cap 200): id, kind, ok, reason, sentence, at, plot_id,
+   deed_id, actor, counterparty, seller/buyer, price, moved summary.
+   `receipts_for`, `get_receipt`, `format_receipt`, `/housereceipt`.
+3. **SURFACES.** Chat verbs `/sellplot <gold>`, `/unlistplot`,
+   `/buydeed <plot_id>`, `/demolish`, `/relocate <x> <z>`,
+   `/housereceipt [n]` routed in `ChatService` and documented in
+   `labs/prd-housing.md`. `HousingUI` adds Sell (price modal), Unlist, Buy
+   deed, Demolish confirmation, Transfer/Housing receipt modal and Last
+   receipt. `InteractionModal` gained an optional `input_placeholder`.
+4. **RECEIPT TEST.** New `game/tests/test_housing_ownership.gd` (25/0,
+   `[economy]`): gold+deed sale with a two-party receipt, short-purse / self /
+   not-owner / not-listed clean refusals, partial demolish of a two-plot deed
+   refused, relocate refused for someone else's building, own relocation and
+   restart showing the new owner, stored things, relocated seat and receipt.
+5. **FRAMES.** Viewed 3 rendered 1280x720 frames (Xvfb + lavapipe Vulkan):
+   sale panel ("Sell Hearthstone Meadow", focused "Price in gold" field with
+   1800, Cancel, List for sale), Transfer receipt ("Done (sale)", seller/buyer
+   /price line, "Moved: 1 plot(s), house: house_cottage", one Close door), and
+   Demolish confirmation ("Demolish Hearthstone Meadow?", cannot-be-undone
+   sentence, red Demolish). The first receipt frame had a redundant Cancel
+   beside Close; the modal now uses `show_content` with no Cancel and was
+   re-shot and viewed.
+6. **GATES.** import rc=0 (0 script/parse errors); smoke 25/0; housing batch
+   8/8; guild/economy/graph/notification-chat batch 12/12 (no mail service or
+   test exists in the tree); `test_interaction_modal` 35/0 (CI g1 caught that
+   the new placeholder label uppercased every word, so the default field name
+   read "Player Name"; only the first letter is uppercased now);
+   `--lint-sets` OK (818 names, 871 runnable, 53
+   untriaged); `check_docs_links.py` OK (347 files); `task_ids.py check` OK
+   (104 rows, max T127); `sync:data` + `check:data` OK (59 categories);
+   tresridge 1.2.0 lint (59 families, 1,436 records, 3,490 edges, 0
+   violations) and graph `--against` (0 added, 0 removed, 0 changed, 1 not
+   inferable); `git diff --check` clean.
+
+Report: [`labs/reports/T127-SYN-1RD7A_HOUSING_OWNERSHIP_POLICY.md`](./reports/T127-SYN-1RD7A_HOUSING_OWNERSHIP_POLICY.md).
+
+## 2026-12-29q -- T128-SYN-HYPCJ -- scale round 2: the 100-slot NetworkManager path, the wall at 64-100 clients, and the firewall gate fix
+
+Task key: T128-SYN-HYPCJ (`task_ids.py next --lane SYN --offline`; branch
+`freebuff/t128-scale-round2` off `origin/cairn` at `d4666252`).
+
+1. **HARNESS.** `scripts/nm_scale_harness.sh` + `game/tests/support/
+   nm_scale_host.gd` / `nm_scale_client.gd`: one host process starts the real
+   `NetworkManager.start_server` (ENet, cap read from source), sends a world
+   snapshot through `NetworkManager.send_to_peer` every 50 ms tick (20 Hz),
+   and guest OS processes hold 25 real `ENetMultiplayerPeer` clients each. It
+   records tick cost p50/p99/max, snapshot bytes and bytes/tick at peak,
+   joins/leaves churn (guest drops and rejoins every 4.5-6 s), host RSS/CPU,
+   guest join latency and connect failures. `OVERCAP=1` (default at cap) adds
+   one peer past 100 and requires the named refusal.
+2. **FIX.** `AppFirewall` registered `connection_limit_check` with
+   `default_allow = false`; no scope overrides it, so `can_connect()` refused
+   every first connection (`Too many connections from this IP`) and the
+   100-slot server admitted **0 clients** (351 firewall blocks in the 100-client
+   host log; 137 in the 7-client run). The rule is the scope-override layer;
+   the explicit per-IP count check enforces the cap, so the default is now
+   allow (`game/core/utils/app_firewall.gd`, one line plus a comment). After:
+   **100 / 100 admitted**, 273 host joins (289 churn joins), 0 failures to
+   admit, over-cap peer still refused by name (`server full (100 players)`)
+   and disconnected. Pinned in `test_net_limits.gd` (`_test_firewall_gate`:
+   fresh IP allowed, IP at its limit refused with `Too many connections`,
+   allowed again after its connections leave).
+3. **LADDER (20 s, churn on, 4 cores).** Snapshot bytes / bytes/tick at peak /
+   tick p50 / p99 / ticks over 50 ms / host RSS MB / join p99 ms / connect
+   failures: 7 = 870 / 6,090 / 0.68 / 1.26 / 0/399 / 249 / 34 / 0; 16 = 1,695 /
+   27,120 / 2.43 / 4.44 / 0/400 / 250 / 34 / 0; 32 = 3,201 / 102,432 / 8.63 /
+   17.12 / 0/403 / 249 / 50 / 0; 64 = 6,177 / 395,328 / 25.64 / 50.19 / 5/415 /
+   249 / 402 / 0; 100 = 9,525 / 952,500 / 12.11-29.26 / 70.61-79.99 / 220/924 /
+   401-637 / 8,050 / 8. Round 1's `NetSession` cap anchor re-run at 20 s: 7
+   guests, 628 ticks, 2,844 snapshots, 0 missed ticks, 0 refused, over-cap
+   guest refused by name, host RSS 250 MB.
+4. **THE WALL.** Tick p99 crosses the 50 ms budget at **64 clients**
+   (50.19 ms, 5/415 ticks over); at **100 clients** p99 is 70.6-80.0 ms
+   (24% of ticks over budget), join p99 is 8.05 s, and 8 peers fail to connect
+   in 10 s. Host RSS is flat at about 249 MB (round 1 baseline) up to 64 and
+   grows to 401-637 MB at 100. Snapshot bytes/tick grows with the square of
+   the client count (about 50 B per row per peer, 6 KB -> 952 KB), and does
+   not run away within a run.
+5. **GATES.** import rc=0; smoke 25/0; focused batch: `test_net_limits`
+   (with the firewall gate), `test_net_two_clients`, `test_shard_mesh_identity`,
+   `test_net_movement_settle`, `test_seat_binding`, `test_net_loot_authority`,
+   `test_scope_stack_order`, `test_tick_phase2_systems`: 8 passed, 0 failed
+   (47 s); scale: `net_scale_harness.sh` at cap 7 PASS, `nm_scale_harness.sh`
+   at 7/16/32/64/100 PASS with the over-cap refusal; `--lint-sets` OK (818
+   names, 871 runnable, 53 pinned); `check_docs_links.py` OK (348 files);
+   `task_ids.py check` OK (105 rows, max T128); tresridge 1.2.0 lint 0
+   violations (59 families, 1,436 records, 3,490 edges), graph `--against`
+   0 added, 0 removed, 0 changed, 1 not inferable; `git diff --check` clean.
+
+Report: [`labs/reports/T128-SYN-HYPCJ_NET_SCALE_ROUND2.md`](./reports/T128-SYN-HYPCJ_NET_SCALE_ROUND2.md).
+
+## 2026-12-29r -- T129-SYN-FYY5V -- scale round 3: serialize once per tick, join pacing at the cap, and the 11-minute memory soak
+
+Task key: T129-SYN-FYY5V (`task_ids.py next --lane SYN --offline`; branch
+`freebuff/t129-scale-round3` off `origin/cairn` at `42b84751`).
+
+1. **FIX 1: ONE SERIALIZATION PER TICK.** `NetworkManager.send_to_peer()`
+   called `_chunk_payload()` per peer, so a tick ran `JSON.stringify` on the
+   same snapshot once per connected peer (100 copies of 9,525 B at 100
+   clients) and the single chunk carried the Dictionary after JSON-sizing it.
+   `game/core/autoload/network_manager.gd`: `_chunk_serialized(bytes, type)`
+   chunks already-serialized bytes (single chunk carries `payload_bytes`),
+   `_chunk_payload()` delegates to it, `_send_chunks_to_peer()` sends one
+   chunk array to one peer, `broadcast_world_state(payload)` serializes once
+   and sends the SAME chunks to every connected peer, `_broadcast_world_state`
+   wraps it; `_root_hash_from_payload()` coerces the JSON-decoded
+   `root_hash` string back to `PackedByteArray` in the reassembly handler.
+   Harness host now calls `broadcast_world_state`.
+2. **FIX 2: JOIN PACING AT THE CAP.** After fix 1 the 100-client join tail
+   was still 1.3-3.7 s, and 0.9-1.8 s of it was the ENet handshake:
+   Godot's `ENetMultiplayerPeer.poll()` handles ONE event per call and
+   SceneTree polls once per frame (~60/s), so the server admitted ~60 joins/s
+   regardless of admission cost (0.1 ms measured). `_process()` in server
+   mode now calls `_drain_server_polls()`: up to `SERVER_POLL_BURST = 8` extra
+   `multiplayer.poll()` calls per frame (bounded: 9 events/frame = ~540
+   joins/s). A 30-client probe: 484 ms unpaced, 51 ms paced. Pinned in
+   `test_net_limits.gd` (`_test_join_pacing`: 12-client real-ENet burst
+   admitted in 1 frame; unpaced >= 11; limits test 52 passed, 0 failed).
+3. **BEFORE / AFTER, 100 CLIENTS (20 s, churn on, 4 cores).** Tick p50 /
+   p99 / max ms / ticks over 50 ms / host RSS MB / join p99 ms / connect
+   failures. Round 2 baseline: 20.64 / 91.85 / 110.09 / 217/893 / 401-637 /
+   5,650-8,050 / 8-17. Fix 1 only: 4.35-5.14 / 10.72-11.21 / 14.26-18.66 /
+   0/465-501 / 244 / 1,320-3,733 / 0. Fix 1 + fix 2 (final): 4.82 / 9.26 /
+   11.14 / 0/415 / 244 / 87 (max 100; ENet connect p50 33, p99 50) / 0.
+   Bytes/tick at peak unchanged at 952,500. Over-cap peer refused by name
+   (`server full (100 players)`), control PASS.
+4. **LADDER AFTER (fix 1 + fix 2).** Snapshot bytes / bytes/tick at peak /
+   tick p50 / p99 / ticks over 50 ms / host RSS MB / join p99 ms / connect
+   failures: 7 = 870 / 6,090 / 0.25 / 0.54 / 0/400 / 244 / 67 / 0; 16 = 1,695 /
+   27,120 / 0.55 / 1.88 / 0/399 / 244 / 70 / 0; 32 = 3,167 / 101,344 / 0.97 /
+   2.06 / 0/400 / 244 / 86 / 0; 64 = 6,111 / 391,104 / 3.88 / 7.35 / 0/405 /
+   244 / 86 / 0; 100 = 9,525 / 952,500 / 4.82 / 9.26 / 0/415 / 244 / 87 / 0.
+   (Snapshot bytes move slightly with the digit count of `tick`.) Round 2
+   before numbers: 7 = 0.68/1.26/0-399/34; 16 = 2.43/4.44/0-400/34;
+   32 = 8.63/17.12/0-403/50; 64 = 25.64/50.19/5-415/402;
+   100 = 20.64/91.85/217-893/5,650-8,050 with 8-17 failures.
+   Cap-7 `NetSession` anchor: PASS, 7 guests, 2,847 snapshots, 0 missed
+   ticks, 702 ticks, over-cap guest refused by name `session full (7
+   clients)`, host RSS 251,048 KB.
+5. **SOAK (660 s + settle to 770 s, churn on, `HOST MEM` every 5 s).**
+   64 clients: 13,232 ticks, p50 2.40 / p99 5.85 / max 34.90 ms, 0/13,232
+   over; 7,568 joins/leaves, 0 failures, join p99 83 ms; RSS 244.5-244.6 MiB
+   flat to t~600 s, one +3.7 MiB step at t=600-616 s, then 248.3 MiB flat
+   through 100 s with live=0 (not returned, not growing). 100 clients:
+   13,217 ticks, p50 4.62 / p99 10.23 / max 34.98 ms, 0/13,217 over; 11,777
+   joins, 0 failures, join p99 84 ms, over-cap PASS; RSS 243.6 MiB flat to
+   t~600 s, +3.3 MiB step to 247.0 MiB, flat through settle. **Verdict:** the
+   401-637 MB was not a leak: it was 100 per-peer serializations per tick
+   plus ENet queues under tick storms in round 2; fixed code holds 244-247
+   MiB for 11 min at 100 clients (10.8 GB sent, 11.7k joins). The +3-4 MiB
+   allocator step at ~600 s is one-time and retained after peers leave.
+6. **GATES.** import rc=0; smoke 25/0 (95 s); focused batch: `test_net_limits`
+   (with the new join pacing test), `test_net_two_clients`,
+   `test_shard_mesh_identity`, `test_net_movement_settle`, `test_seat_binding`,
+   `test_net_loot_authority`, `test_scope_stack_order`,
+   `test_tick_phase2_systems`: 8 passed, 0 failed (31 s); scale:
+   `net_scale_harness.sh` at cap 7 PASS, `nm_scale_harness.sh` at
+   7/16/32/64/100 PASS with the over-cap refusal, 64- and 100-client 11-min
+   soaks PASS; `--lint-sets` OK (818 names, 871 runnable, 53 pinned);
+   `check_docs_links.py` OK (349 files); `task_ids.py check` OK (106 rows,
+   max T129); tresridge 1.2.0 lint 0 violations (59 families, 1,436 records,
+   3,490 edges), graph `--against` 0 added, 0 removed, 0 changed, 1 not
+   inferable; `git diff --check` clean.
+
+Report: [`labs/reports/T129-SYN-FYY5V_NET_SCALE_ROUND3.md`](./reports/T129-SYN-FYY5V_NET_SCALE_ROUND3.md).
+
+## 2026-12-29s -- T130-SYN-FTCCZ -- experiences lane round 3: durable player mail, parcels, cash on delivery and expiry
+
+Task key: `T130-SYN-FTCCZ` (round 3 experiences-lane key; branch cut from
+`cairn` at `3d730fbe`, scale round 3 / PR #431). No gameplay numbers, ranks or
+permissions changed; no `game/data` change.
+
+1. **MAILBOX + DURABLE RECORDS.** New `MailService` autoload
+   (`game/core/services/mail_service.gd`, no `class_name`): each player has a
+   mailbox named by player id under `mail:mailboxes` (one DictStore key, so a
+   send/claim/expiry writes on one side of a crash). A mail holds a letter, an
+   attached item parcel (`[{item_id, quantity}]`), optional cash and an
+   optional COD price. `list_mailbox(id)` reads one list with sender, subject,
+   whether anything is attached, parcel count, cash, COD, state (unclaimed /
+   claimed / returned) and days left; `format_mailbox` is the chat line.
+2. **SENDING (ONE DOOR).** `send_mail(player, to, subject, letter, parcel,
+   cash, cod_price)` validates everything before touching a purse, a bag or a
+   mailbox. Clean refusals: `unknown_recipient`, `empty_mail` (blank letter and
+   empty parcel), `insufficient_gold` (cash over the sender purse),
+   `parcel_too_large` (>10 items), `mailbox_full` (10 unclaimed mails), plus
+   `invalid_parcel`, `invalid_amount`, `cod_requires_parcel`, `parcel_missing`,
+   `no_inventory`. Refusals write a receipt and leave mailboxes, gold and bags
+   unchanged. Claim (`claim_mail`) delivers the letter, parcel and cash intact.
+3. **CASH ON DELIVERY.** A sender sets `cod_price > 0` on a parcel. Claiming
+   debits the receiver and credits the sender in one step, then hands over the
+   parcel; a short purse is refused `insufficient_gold` with the parcel still
+   held, and a second claim is refused `already_claimed` and moves nothing.
+4. **EXPIRY.** Unclaimed mail older than `EXPIRY_DAYS` (7) returns to the
+   sender's mailbox with `returned = true` and the parcel and cash intact, and
+   writes an `expiry` receipt both parties can read; the sender claims the
+   returned mail like any other. Expiry runs on service start and before
+   mailbox reads, sends and claims.
+5. **RECEIPTS + SURFACES.** `mail:receipts` (cap 200) stores send, claim,
+   expiry and refusal records (`receipts_for`, `latest_receipt_for`,
+   `get_receipt`, `format_receipt`). Chat verbs `/mail`, `/sendmail`,
+   `/claimmail`, `/mailreceipt` route through `ChatService` to
+   `MailService.handle_mail_command`; `labs/prd-mail.md` documents them. New
+   `MailUI` panel (`mail` panel id, menu bar "Mail" row): mailbox list with
+   Claim, Send letter modal (recipient, subject, letter, parcel, cash, COD
+   price), Last receipt and Claim receipt modal.
+6. **RECEIPT TEST.** New `game/tests/test_mail_service.gd` (24/0,
+   `[economy]`): send+claim with letter, parcel and cash intact; clean
+   refusals; COD one-step gold move; short-purse refusal with parcel held;
+   double claim refused; expiry returning parcel and cash with a two-party
+   receipt; restart showing the mailbox, contents and receipts.
+7. **FRAMES.** Viewed 3 rendered 1280x720 frames (Xvfb + lavapipe Vulkan):
+   mailbox list with one letter ("Welcome to the hall", "no attachment") and
+   one parcel ("Care package", "attached: parcel: 1 item(s), cash: 15 gold,
+   COD: 120 gold", "Claim (120 g)"); Send letter modal with a parcel
+   ("furn_plank_bed x 1") and a COD price ("250") filled in; Claim receipt
+   ("Done (claim)", "Mail #2 | Subject: Care package", parcel, cash, COD 120,
+   "Gold moved: 120 gold", one Close). The first send-modal frame clipped the
+   COD field below the scroll; the form now pairs recipient+subject and
+   cash+COD price and was re-shot and viewed.
+8. **GATES.** import 0 errors; smoke 25/0; focused batch 15/15
+   (`test_mail_service`, `test_housing_ownership`, `test_housing_plot`,
+   `test_housing_persistence`, `test_guild_durability`,
+   `test_economy_wallet_rows`, `test_economy_vault_refusal`,
+   `test_chat_route_coverage`, `test_chat_settings`,
+   `test_data_graph_walker`, `test_data_graph_receipt`, `test_menu_keys`,
+   `test_panel_openers`, `test_panel_a11y`, `test_ui_theme`, `test_ui_buttons`);
+   CI g2 caught the new `MailUI` being absent from `test_panel_a11y`'s panel
+   list; `mail_ui.gd` is registered there and the gate passes (16/16).
+   `--lint-sets` OK (819 names, 872 runnable, 53 pinned);
+   `check_docs_links.py` OK; `task_ids.py check` OK; `sync:data` + `check:data`
+   OK (59 categories, mirror current); tresridge lint 0 violations (59
+   families, 1,436 records, 3,490 edges), graph `--against` 0 added, 0
+   removed, 0 changed, 1 not inferable; `git diff --check` clean.
+
+Report: [`labs/reports/T130-SYN-FTCCZ_MAIL_PARCELS_COD.md`](./reports/T130-SYN-FTCCZ_MAIL_PARCELS_COD.md).
+
+## 2026-12-29t -- T131-SYN-M0QWB -- world lane round 10: band-aware reactions and seen marks
+
+Task key: `T131-SYN-M0QWB` (round 10 world-lane key; branch cut from latest
+`cairn` at `48c1855c`, with the scale and experiences rounds pulled in first).
+No new panel, no map layer, no new art, no new zones, no copied prose.
+
+1. **BAND-AWARE REACTIONS.** `DialogueVariantData` gains an optional
+   `last_band` condition (a band id, e.g. `biome_underworld_crag_ring`) and
+   `lore_source_id()` returns `last_band` when set, else `lore_zone`.
+   `DialogService` resolves `{lore_detail}` from that source and reads the
+   live last walked place from `ZoneManager.last_visited_place_id` (new test
+   seam `set_last_band_override`). Three existing speaker rows at priority 1,
+   each reusing the same `{lore_detail}` reader with no copied text:
+   Deep Warden `deep_warden_greeting` node 4 after the Crag Ring
+   (`biome_underworld_crag_ring`, `zone_deep_root_camp`) and after the Dead
+   Grove (`biome_underworld_dead_grove`, `zone_deep_root_camp`); Haven elder
+   `village_elder_greeting` node 4 after the moon Rim (`biome_moon_rim`,
+   `zone_village_center`). A reactive line shows only when that band is the
+   last walked place; entering a zone or walking another band clears it.
+2. **SEEN MARK.** `ZoneManager` names the shared visit ledger
+   (`VISITED_STORAGE_KEY = "synmergia.visitedPlaces"`), adds
+   `visit_ledger_json()` and `web_ledger_script(payload)`, and publishes the
+   local player's ledger to web `localStorage` from `note_place_visit` and
+   `clear_session_visits`. Chronicle "Places You Have Walked" headings now
+   read `<Title> [seen]`. The web Codex (`src/lib/codex.ts`,
+   `CodexPage.tsx`) reads the same key and adds a `Places` block on
+   `world_content` entries: one small pill per place, gold `SEEN` for a
+   walked place and muted `NOT SEEN` for every other place, so a person can
+   see what they have left to find.
+3. **GRAPH + MIRROR.** New curated edge `dialogue_variants.last_band ->
+   biomes` (ref, optional) in `scripts/gen-relations.mjs`; regenerated
+   `game/data/relations.json`, `game/core/data/relation_families.gd`,
+   `labs/data-authoring-baseline.md` and `src/data/godot_data.json`.
+   Pins updated: 59 families, 1439 records, 131 rules, 3516 walked edges
+   (Codex), 3499 edges under tresridge lint, new edge and Codex family hashes;
+   `test_data_graph_receipt` also pins the optional `lore_zone -> zones` and
+   `last_band -> biomes` edges.
+4. **RECEIPTS.** New `game/tests/test_world_band_reactions.gd` (12/0,
+   `[world]` and `[ui]`): each reactive line appears only after its band is
+   the last walked place, clears after a zone or another band, resolves the
+   band's own lore detail via `{lore_detail}` with no copied band prose, and
+   the live reader agrees; the seen mark appears once on every walked place
+   title and only for walked places (unwalked places are not listed). The
+   web Codex receipt in `scripts/test_codex_graph.mjs` (12/0) checks the same
+   ledger key, `seen`/`not seen` labels and once-per-place rendering. Updated
+   `test_dialogue_weather_variants`, `test_world_copy_receipt`,
+   `test_world_lore_speakers`, `test_world_lore_reader`,
+   `test_data_graph_receipt`, `test_data_graph_walker` and
+   `scripts/test_codex_graph.mjs` pins/counts.
+5. **FRAMES.** Viewed 3 rendered 1280x720 frames: the real `DialogUI` with
+   Deep Warden saying "You came back through the crag ring. The record says
+   a ring of twelve leaning stone slabs dropped around the Root Camp. I
+   count every slab on my rounds, and now you have walked them too." after
+   the Crag Ring walk; the real `ChronicleUI` on "Places You Have Walked"
+   with gold `<Title> [seen]` headings for The Root Camp and The Crag Ring;
+   the web Codex `world_content` page "Synmergia - the spawn plaza's
+   wildlife" with Meadowhaven `SEEN` and Haven, Gloamwood Meadow, Dark
+   Highlands and The Sun Pans `NOT SEEN`.
+6. **GATES.**
+   import 0 errors; smoke 25/0; focused batch 20/20 (`test_world_band_reactions`,
+   `test_world_lore_speakers`, `test_world_lore_reader`,
+   `test_world_lore_receipt`, `test_world_band_arrivals`,
+   `test_world_copy_receipt`, `test_biome_bands`, `test_story_splash`,
+   `test_chronicle_panel`, `test_dialogue_ui_flow`, `test_dialog_flow_live`,
+   `test_dialog_modal_panel`, `test_dialogue_npc_attribution`,
+   `test_dialogue_weather_variants`, `test_housing_plot`,
+   `test_housing_persistence`, `test_housing_gaps`,
+   `test_housing_door_furnishings`, `test_data_graph_receipt`,
+   `test_data_graph_walker`; `test_world_band_arrivals` first failed on the old
+   Chronicle title expectations and was updated to expect `[seen]`); `--lint-sets`
+   OK (820 names declared, 873 runnable, 53 pinned); `check_docs_links.py` OK
+   (352 files); `task_ids.py check` OK (106 rows, max T131); `npm run
+   sync:data` + `check:data` OK (59 categories, mirror current); tresridge
+   lint 59 families, 1439 records, 3499 edges, 0 violations/0 warnings;
+   tresridge graph `--against` 0 added, 0 removed, 0 changed, 1 not
+   inferable; `test:codex-graph` 12/0; `verify:codex` 18 passed, 0 failed;
+   `npx tsc --noEmit` clean; `git diff --check` clean.
+
+Report: [`labs/reports/T131-SYN-M0QWB_WORLD_BAND_REACTIONS_SEEN_MARK.md`](./reports/T131-SYN-M0QWB_WORLD_BAND_REACTIONS_SEEN_MARK.md).
+
+## 2026-12-29u -- T132-SYN-E443N -- world lane round 11: every band has a voice, and a next unwalked place hint
+
+Task key: `T132-SYN-E443N` (`task_ids.py next --lane SYN --offline`; absent
+from latest `cairn` at `3c573cf5` before the push). Branch cut from `cairn` at
+`3c573cf5` (round 10, PR #433). No new panel, no map layer, no new art, no new
+zones, no copied band text.
+
+1. **EVERY BAND HAS A VOICE.** Round 10's three `last_band` rows now cover
+   all eight underworld and moon bands. Five new rows join them, each at
+   priority 1 on an existing speaker that fits the band, using the same
+   `{lore_detail}` reader with no copied band text:
+   - Deep Warden `deep_warden_greeting` node 4 (`zone_deep_root_camp`):
+     `biome_underworld_mycelium_field`, `biome_underworld_stalagmite_runs`,
+     `biome_underworld_odd_grasses` (joining Crag Ring and Dead Grove).
+   - Village Elder `village_elder_greeting` node 4 (`zone_village_center`):
+     `biome_moon_regolith`, `biome_moon_crater` (joining moon Rim).
+   A speaker outside the band lesson (e.g. the village blacksmith) still uses
+   its authored base line after a band walk.
+2. **NEXT UNWALKED PLACE HINT.** `src/lib/codex.ts` adds
+   `nextUnwalkedPlace(places)` and `nextUnwalkedHint(places)`; the Codex
+   `PlacesBlock` header shows `Next unwalked: <title>` (or `Every place here
+   is walked.` once all are seen), driven by the same `synmergia.visitedPlaces`
+   ledger. The hint line carries `data-next-unwalked` with the place id.
+3. **PINS + MIRROR.** Adding five rows moves the catalog to 107 dialogue
+   variants (1444 records, 3531 walked Codex edges; 3499 -> 3514 edges under
+   tresridge lint). The declaration files (`relations.json`,
+   `relation_families.gd`, baseline doc) are unchanged (regeneration wrote the
+   same content); `src/data/godot_data.json` was regenerated. The declaration
+   stays at 59 families and 131 rules (128 edges + 3 path). Updated pins in
+   `test_codex_graph.mjs`, `test_world_copy_receipt.gd`,
+   `test_dialogue_weather_variants.gd` and `test_world_band_reactions.gd`.
+4. **RECEIPTS.** `test_world_band_reactions.gd` now checks that every
+   underworld and moon band has at least one reaction row (eight in total,
+   no band left out), that each row reacts only to its own band and clears
+   after a zone or another band, and that a speaker outside the band lesson
+   keeps its base line. `scripts/test_codex_graph.mjs` adds a 13th test: the
+   next-place hint starts at Meadowhaven, moves to Haven after walking
+   Meadowhaven, moves to Gloamwood Meadow after Haven, reads `Every place
+   here is walked.` when all are walked, and ignores an unknown walked id.
+5. **FRAMES.** Viewed 3 rendered frames: the real `DialogUI` with the new
+   Deep Warden Mycelium Field reaction (not one of round 10's three), and
+   two Codex frames of "Synmergia - the spawn plaza's wildlife": before a
+   walk the Places header reads "Next unwalked: Meadowhaven" with every
+   place `NOT SEEN`; after walking Meadowhaven it reads "Next unwalked:
+   Haven" with Meadowhaven `SEEN` and Haven `NOT SEEN`.
+6. **GATES.**
+   import 0 errors; smoke 25/0; focused batch 20/20 (`test_world_band_reactions`,
+   `test_world_lore_speakers`, `test_world_lore_reader`,
+   `test_world_lore_receipt`, `test_world_band_arrivals`,
+   `test_world_copy_receipt`, `test_biome_bands`, `test_story_splash`,
+   `test_chronicle_panel`, `test_dialogue_ui_flow`, `test_dialog_flow_live`,
+   `test_dialog_modal_panel`, `test_dialogue_npc_attribution`,
+   `test_dialogue_weather_variants`, `test_housing_plot`,
+   `test_housing_persistence`, `test_housing_gaps`,
+   `test_housing_door_furnishings`, `test_data_graph_receipt`,
+   `test_data_graph_walker`); `--lint-sets` OK (820 names declared, 873
+   runnable, 53 pinned); `check_docs_links.py` OK (353 files); `task_ids.py
+   check` OK (106 rows, max T132); `npm run sync:data` + `check:data` OK (59
+   categories, mirror current); tresridge lint 59 families, 1444 records, 3514
+   edges, 0 violations/0 warnings; tresridge graph `--against` 0 added, 0
+   removed, 0 changed, 1 not inferable; `test:codex-graph` 13/0; `verify:codex`
+   18 passed, 0 failed; `npx tsc --noEmit` clean; `git diff --check` clean.
+
+Report: [`labs/reports/T132-SYN-E443N_WORLD_ALL_BAND_VOICES_NEXT_PLACE_HINT.md`](./reports/T132-SYN-E443N_WORLD_ALL_BAND_VOICES_NEXT_PLACE_HINT.md).
+
+## 2026-12-29v -- T134-SYN-A1G2T -- world lane round 12: second band voices and the Chronicle next-unwalked hint
+
+Branch cut from `cairn` at `8bea34b3` (round 11, PR #434). No new panel, no
+map layer, no new art, no new zones, no copied band text.
+
+1. **SECOND VOICE FOR EVERY BAND.** All eight underworld and moon bands now
+   have two `last_band` reactions on different speakers and different dialogue
+   nodes. Round 10/11 first voices stay on the Deep Warden
+   (`deep_warden_greeting` node 4, five underworld bands) and Village Elder
+   (`village_elder_greeting` node 4, three moon bands). Eight new rows put the
+   Concord Herald on `concord_herald_intro` node 3 (`zone_nexus_central`) with
+   priority 1, the same `{lore_detail}` reader, and no copied band prose:
+   - `variant_herald_band_crag`, `variant_herald_band_grove`,
+     `variant_herald_band_mycelium`, `variant_herald_band_stalagmite`,
+     `variant_herald_band_grasses` (underworld bands).
+   - `variant_herald_band_regolith`, `variant_herald_band_crater`,
+     `variant_herald_band_rim` (moon bands).
+2. **CHRONICLE NEXT-UNWALKED HINT.** `DataService.next_unwalked_place()` and
+   `next_unwalked_hint()` read the same authored place order as the Codex and
+   the same visit ledger, with the Codex wording: `Next unwalked: <title>` or
+   `Every place here is walked.` `ChronicleUI` adds a `NextUnwalkedHint` label
+   directly above `Places You Have Walked` (and keeps the section visible on
+   an empty ledger). Codex `PlacesBlock` now computes its hint over all places
+   while the list stays the world's rows, so both name the same next place.
+3. **PINS + MIRROR.** Adding eight rows moves the catalog to 115 dialogue
+   variants (1452 records, 3555 walked Codex edges; 3538 edges under tresridge
+   lint). The declaration files are unchanged (59 families, 131 rules);
+   `src/data/godot_data.json` was regenerated. New Codex family hash
+   `6e4971259c858aaf6bc662fb17cacddd2fb073625e07eaed49f1183930ff9d9c`.
+   Pins updated in `test_codex_graph.mjs`, `test_world_copy_receipt.gd`,
+   `test_dialogue_weather_variants.gd` and `test_world_band_reactions.gd`.
+4. **RECEIPTS.** `test_world_band_reactions.gd` checks every one of the eight
+   bands has two reactions on different speakers and different dialogue nodes
+   (16 rows total), each reacts only to its own last walked band, and the
+   Chronicle hint sits above `Places You Have Walked` for walked, empty and
+   all-walked ledgers. It also checks the Codex and Chronicle read one storage
+   key (`synmergia.visitedPlaces`), one wording and one all-place ledger and
+   give the same next unwalked place. `test_chronicle_panel.gd` checks the
+   hint placement and initial wording. `scripts/test_codex_graph.mjs` adds a
+   14th test for the global hint order and the shared Codex/Chronicle ledger
+   and wording.
+5. **FRAMES.** Viewed 2 rendered frames: the real `DialogUI` with the Concord
+   Herald's second-voice Crater reaction after the moon Crater was walked (the
+   first second-voice band frame), and the real `ChronicleUI` places section
+   reading "Next unwalked: Haven" directly above "Places You Have Walked"
+   with "The Root Camp [seen]".
+6. **GATES.** import 0 errors; smoke 25/0; focused batch 20/20 (lore, splash,
+   chronicle, dialogue UI, housing, graph); `--lint-sets` OK (820 names
+   declared, 873 runnable, 53 pinned); `check_docs_links.py` OK (353 files);
+   `task_ids.py check` OK (106 rows, max T134); `npm run sync:data` +
+   `check:data` OK (59 categories, mirror current); tresridge lint 59 families,
+   1452 records, 3538 edges, 0 violations/0 warnings; tresridge graph
+   `--against` 0 added, 0 removed, 0 changed, 1 not inferable;
+   `test:codex-graph` 14/0; `verify:codex` 18 passed, 0 failed; `npx tsc
+   --noEmit` clean; `git diff --check` clean.
+
+Report: [`labs/reports/T134-SYN-A1G2T_WORLD_SECOND_VOICES_CHRONICLE_HINT.md`](./reports/T134-SYN-A1G2T_WORLD_SECOND_VOICES_CHRONICLE_HINT.md).
+
+
+## 2026-12-29u -- T135-SYN-XCNH1 -- round 7 dead-content wiring and cuts
+
+Task key: `T135-SYN-XCNH1` (fresh key allocated on latest `cairn` at
+`31007a8b`, after rebasing over world rounds T132/T134).
+
+1. **STATUS EFFECTS WIRED (8).** Added authored buff/debuff entries to existing
+   skills so every round 6 orphan status effect has a real cast trigger:
+   `human_taunt` -> `buff_aggro_horn`, `human_sorcerer_fireball` ->
+   `dot_burn_fire`, `synthetic_system_shield` -> `buff_firewall_protect`,
+   `synthetic_stealth_deep` -> `stealth_invisibility`,
+   `akkan_stalker_venom_trap` -> `dot_poison_basic`, `general_regen` ->
+   `buff_regeneration`, `human_time_warp` -> `debuff_time_warp`,
+   `monster_void_bolt` -> `debuff_void_curse`. All flow through
+   `Skill.from_schema` -> `execute` -> `StatusEffectFactory`.
+2. **CONDUIT SHARD WIRED.** `loot_elite_ore.tres` drops
+   `currency_conduit_shard`; `GroundLootService.try_pickup` pays non-gold
+   currencies into the inventory ledger; `EnemyData.roll_loot` carries them in
+   `currencies`; `academy_balance.tres` adds `mythic_book_shard_price = 5`;
+   `SkillAcademyService.purchase_mythic_book_with_shards` sells a mythic book
+   for shards (refund on bag refusal) and the Books tab gains
+   `BuyMythicButton`.
+3. **HAVEN SIEGE WIRED.** `weather_kp_gate.tres` sets
+   `stir_horde_config = "haven_siege"`; forcing `kp_gate` runs the real
+   WeatherEventService -> HordeEventService path with a 2-wave boss-less pack.
+4. **TITLES WIRED/CUT.** `GuildService.create_guild` grants `guild_founder`
+   via TitleService; `title_veteran.tres` uses new `UnlockMethod.LEVEL = 8` and
+   `unlock_level = 50`, granted from `PlayerManager.level_up` in TitleService;
+   `title_veteran_account.tres` cut (no account-wide title scope/playtime
+   tracker). `movement_npc_ambient.tres` and `movement_lunar.tres` cut (no unit
+   selects them; stationary NPCs/guards use other data and SPACE mounts use
+   `movement_leviathan`).
+5. **SINK ID NAMESPACE FIXED.** `sigil_sink_catalog.tres` title rows now use
+   bare ids `pillarsworn` and `deepseabaron`; `SigilSinkService._title_data_id`
+   is removed and `sink_id` is used directly everywhere. Pins updated in
+   `test_sigil_sink_catalog.gd`, `test_sigil_sinks.gd` and
+   `test_movement_profiles.gd`.
+6. **GRAPH + RECEIPTS.** `scripts/gen-relations.mjs` drops the 13 closed/cut
+   leaves, marks the two code-granted title leaves as code-owned, and drops
+   the now-linked `general_regen` leaf. Regenerated graph: 1449 records, 3565
+   Codex edges, 130 orphans, 0 check-first, 41 leaves, 11 dangling (all
+   baselined). New `game/tests/test_dead_content_wiring.gd` (47/0, `[data]` and
+   `[economy]`) proves each wired row from its real trigger and each cut row is
+   absent/unreferenced. Pins updated in `scripts/test_codex_graph.mjs`,
+   `scripts/verify_codex.mjs`, `test_data_graph_receipt.gd`,
+   `test_data_graph_walker.gd`; web mirror regenerated.
+7. **GATES.** import 0 errors; smoke 25/0; focused batch 20/20; `--lint-sets`
+   OK; `check_docs_links.py` OK; `task_ids.py check` OK; `sync:data` +
+   `check:data` OK; `test:codex-graph` 14/0; `verify:codex` 18/0; tresridge
+   lint 59 families, 1449 records, 3548 edges, 0 violations/0 warnings;
+   tresridge graph `--against` 0 added, 0 removed, 0 changed, 1 not inferable.
+
+Report: [`labs/reports/T135-SYN-XCNH1_DEAD_CONTENT_WIRING.md`](./reports/T135-SYN-XCNH1_DEAD_CONTENT_WIRING.md).
+
+## 2026-12-29w -- T136-SYN-K3QW8 -- world lane round 13: the arrival readout speaks the next-unwalked hint
+
+Task key: `T136-SYN-K3QW8`. Branch cut from `cairn` at `8f762930` (data round 7,
+PR #436; world round 12 is `31007a8b`). No new panel, no map layer, no new art,
+no new zones, no copied lore prose, no new data model field.
+
+1. **WORLD SPEAKS THE SHARED HINT.** `SplashBanner.next_unwalked_hint_line()`
+   asks `DataService.next_unwalked_hint()` with the local player's
+   `ZoneManager.visited_place_ids()` ledger -- the same helper, ledger
+   (`synmergia.visitedPlaces`) and authored place order as the Chronicle and
+   Codex. A `NextUnwalkedHint` muted label under the first-sight line shows
+   `Next unwalked: <title>` or `Every place here is walked.` on both zone and
+   band arrival cards; boss cards leave it hidden. No new `.tres` rows, no new
+   condition, no relation changes.
+2. **FRESH SAVE AND ALL WALKED.** Empty ledger names `Meadowhaven`; after
+   Meadowhaven the zone card reads `Next unwalked: Haven`; after every main
+   zone the card names `Next unwalked: The Regolith`; all walked shows
+   `Every place here is walked.` cleanly.
+3. **RECEIPTS.** New `game/tests/test_world_next_place_hint.gd` (6 checks,
+   pinned in `[world]` and `[ui]`) proves the real `SplashBanner` line equals
+   `DataService.next_unwalked_hint()` for empty, partial zone, second zone,
+   band, main-zones-only and all-walked ledgers. Chronicle/Codex agreement
+   stays pinned by `test_world_band_reactions.gd` and
+   `scripts/test_codex_graph.mjs`.
+4. **FRAMES.** Viewed 2 rendered frames: real `SplashBanner` Meadowhaven zone
+   card with `Next unwalked: Haven` under the first-sight line, and real band
+   card `The Crater` with `Every place here is walked.` under its line.
+5. **GATES.** import 0 errors; smoke 25/0; focused batch 21/21
+   (`test_world_next_place_hint` plus lore, splash, chronicle, dialogue UI,
+   UI theme, data graph and dead-content receipts); `--lint-sets` OK (822
+   names declared, 875 runnable, 53 pinned); `check_docs_links.py` OK (356
+   files); `task_ids.py check` OK (106 rows, max T136); `sync:data` +
+   `check:data` OK (59 categories, mirror current); `test:codex-graph` 14/0;
+   `verify:codex` 18/0; tresridge lint 59 families, 1449 records, 3548 edges,
+   0 violations/0 warnings; tresridge graph `--against` 0 added, 0 removed,
+   0 changed, 1 not inferable; `npx tsc --noEmit` clean; `git diff --check`
+   clean.
+
+Report: [`labs/reports/T136-SYN-K3QW8_WORLD_IN_WORLD_NEXT_PLACE_HINT.md`](./reports/T136-SYN-K3QW8_WORLD_IN_WORLD_NEXT_PLACE_HINT.md).

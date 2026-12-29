@@ -132,8 +132,8 @@ func _run() -> void:
 	_check(text.begins_with(FIRST_TEXT),
 		"the first line is the authored greeting (measured '%s')" % text.substr(0, 40))
 	var texts: Array = _button_texts(ui)
-	_check(texts.size() == 3, "three replies are offered (measured %s)" % str(texts))
-	_check(texts == ["What is this place?", "Do you have work for me?", "Farewell."],
+	_check(texts.size() == 5, "five replies are offered (measured %s)" % str(texts))
+	_check(texts == ["What is this place?", "Do you have work for me?", "What does the Gloamwood hide?", "What does the Concord expect of Haven?", "Farewell."],
 		"the replies are the authored words (measured %s)" % str(texts))
 	var a11y_ok := true
 	for child in ui._choice_buttons.get_children():
@@ -161,7 +161,7 @@ func _run() -> void:
 	_check(text.begins_with(THIRD_TEXT), "reply 2 reaches the authored answer (measured '%s')" % text.substr(0, 40))
 
 	await _start()
-	ui._choice_buttons.get_child(2).pressed.emit()
+	ui._choice_buttons.get_child(4).pressed.emit()
 	await _frames(2)
 	_check(not ui.visible and not ui.is_open(),
 		"'Farewell.' closes the conversation (measured visible=%s)" % str(ui.visible))
@@ -195,7 +195,20 @@ func _run() -> void:
 	await _frames(2)
 	_check(ui.visible and ui._text_rich_label.get_parsed_text().begins_with(THIRD_TEXT),
 		"Continue advances to the next authored node")
-	_check(ui._continue_btn.visible, "the last node keeps Continue")
+	ui._continue_btn.pressed.emit()
+	await _frames(2)
+	_check(ui.visible and ui._text_rich_label.get_parsed_text().begins_with("The Gloamwood is older"),
+		"Continue reaches the new second-tier Elder answer")
+	_check(not ui._continue_btn.visible,
+		"a second-tier node offers replies, not Continue")
+	_svc.end_dialogue()
+	await _frames(2)
+	# A tree whose last node is choice-less still ends on Continue.
+	_svc.start_dialogue("npc_merchant_general", "merchant_greeting")
+	await _frames(2)
+	ui._choice_buttons.get_child(0).pressed.emit()
+	await _frames(2)
+	_check(ui.visible and ui._continue_btn.visible, "the last node keeps Continue")
 	ui._continue_btn.pressed.emit()
 	await _frames(2)
 	_check(not ui.visible and _svc.get_current_node().is_empty(),
@@ -219,7 +232,7 @@ func _run() -> void:
 
 	# --- 6) A re-open starts at the first node -----------------------------
 	await _start()
-	_check(_button_texts(ui).size() == 3 and ui._text_rich_label.get_parsed_text().begins_with(FIRST_TEXT),
+	_check(_button_texts(ui).size() == 5 and ui._text_rich_label.get_parsed_text().begins_with(FIRST_TEXT),
 		"a re-open starts at the first node, not where the last talk ended")
 	# --- 9) The panel fits the window (measured WHILE open: a hidden container
 	# does not sort, so a closed panel's size is the previous state).

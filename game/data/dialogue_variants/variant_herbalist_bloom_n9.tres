@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_herbalist_bloom_n9"
+weather_event = "bloom_stir"
+weather_band = "storm"
+dialogue_id = "village_herbalist_intro"
+node_index = 9
+speaker = "Herbalist"
+priority = 0
+text = "When the Bloom stirs, read the beds first. Stripped stalks mean it is hungry; bent stalks mean it is looking for something it lost."

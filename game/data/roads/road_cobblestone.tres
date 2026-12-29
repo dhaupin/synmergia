@@ -13,5 +13,4 @@ speed_multiplier = 1.15
 clearance_m = 700.0
 tint = Color(0.46, 0.44, 0.41, 1)
 allow_bridges = true
-deck_visual_id = "plank_simple"
 quest_followable = true

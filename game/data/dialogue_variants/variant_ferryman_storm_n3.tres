@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_ferryman_storm_n3"
+weather_event = "storm_pack"
+weather_band = "storm"
+dialogue_id = "sundered_ferry_talk"
+node_index = 3
+speaker = "Old Brack"
+priority = 0
+text = "Mag marks crates the tide keeps lifting along the shoal. When the storm stirs the strait, haul three onto the headland before the turn or the sea keeps them."

@@ -14,5 +14,4 @@ radius = 5.0
 column_height = 220.0
 strength = 0.0
 launch_speed = 30.0
-feeds_thermal_id = "thermal_meadow_column"
 lore = "Rings of old-world alloy, humming faintly. The elders say the ancients did not build stairs -- they built throws."
