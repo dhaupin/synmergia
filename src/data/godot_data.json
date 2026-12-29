@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-29T19:11:33.482Z",
+  "lastSyncedAt": "2026-12-29T19:41:57.334Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -13,7 +13,7 @@
     "containers": 3,
     "content_packs": 2,
     "currencies": 5,
-    "dialogue_variants": 102,
+    "dialogue_variants": 107,
     "dialogues": 20,
     "enemies": 32,
     "events": 1,
@@ -11945,6 +11945,36 @@
       "_sourceFile": "game/data/dialogue_variants/variant_elder_aurora.tres",
       "_scriptClass": "DialogueVariantData"
     },
+    "variant_elder_band_crater": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_elder_band_crater",
+      "last_band": "biome_moon_crater",
+      "lore_zone": "zone_village_center",
+      "dialogue_id": "village_elder_greeting",
+      "node_index": 4,
+      "speaker": "Village Elder",
+      "priority": 1,
+      "text": "You went down into the moon's bowl? The record says {lore_detail}. Cold water at the bottom, and you climbed back out.",
+      "_sourceFile": "game/data/dialogue_variants/variant_elder_band_crater.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_elder_band_regolith": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_elder_band_regolith",
+      "last_band": "biome_moon_regolith",
+      "lore_zone": "zone_village_center",
+      "dialogue_id": "village_elder_greeting",
+      "node_index": 4,
+      "speaker": "Village Elder",
+      "priority": 1,
+      "text": "You have set foot on the pale stone. The record says {lore_detail}. The landing flat is only the start of it, young one.",
+      "_sourceFile": "game/data/dialogue_variants/variant_elder_band_regolith.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
     "variant_elder_band_rim": {
       "script": {
         "_extResource": "1"
@@ -13053,6 +13083,21 @@
       "_sourceFile": "game/data/dialogue_variants/variant_warden_band_crag.tres",
       "_scriptClass": "DialogueVariantData"
     },
+    "variant_warden_band_grasses": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_warden_band_grasses",
+      "last_band": "biome_underworld_odd_grasses",
+      "lore_zone": "zone_deep_root_camp",
+      "dialogue_id": "deep_warden_greeting",
+      "node_index": 4,
+      "speaker": "Deep Warden",
+      "priority": 1,
+      "text": "You crossed the dark meadow. The record says {lore_detail}. It is the one soft stretch down here, and you walked it without a stumble.",
+      "_sourceFile": "game/data/dialogue_variants/variant_warden_band_grasses.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
     "variant_warden_band_grove": {
       "script": {
         "_extResource": "1"
@@ -13066,6 +13111,36 @@
       "priority": 1,
       "text": "You walked the dead grove. The record says {lore_detail}. I count those trunks on every circuit, and you have counted them now.",
       "_sourceFile": "game/data/dialogue_variants/variant_warden_band_grove.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_warden_band_mycelium": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_warden_band_mycelium",
+      "last_band": "biome_underworld_mycelium_field",
+      "lore_zone": "zone_deep_root_camp",
+      "dialogue_id": "deep_warden_greeting",
+      "node_index": 4,
+      "speaker": "Deep Warden",
+      "priority": 1,
+      "text": "You walked the mycelium field. The record says {lore_detail}. The caps brighten for a steady step, and you carried one through them.",
+      "_sourceFile": "game/data/dialogue_variants/variant_warden_band_mycelium.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_warden_band_stalagmite": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_warden_band_stalagmite",
+      "last_band": "biome_underworld_stalagmite_runs",
+      "lore_zone": "zone_deep_root_camp",
+      "dialogue_id": "deep_warden_greeting",
+      "node_index": 4,
+      "speaker": "Deep Warden",
+      "priority": 1,
+      "text": "You came back from the stalagmite runs. The record says {lore_detail}. Mind the lanes; the tall ones I mark myself, and you passed them clean.",
+      "_sourceFile": "game/data/dialogue_variants/variant_warden_band_stalagmite.tres",
       "_scriptClass": "DialogueVariantData"
     },
     "variant_warden_lore_camp": {

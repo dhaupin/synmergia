@@ -1,14 +1,16 @@
 # test_world_band_reactions.gd - THE BAND-REACTIVE LINE AND SEEN MARK RECEIPT (T131):
 #
-#   A. THE ROWS: three band-reactive variant rows exist (Deep Warden after the
-#      Crag Ring, Deep Warden after the Dead Grove, Village Elder after the
-#      moon Rim). Each names a real band lore row and the speaker's zone, and
-#      its text carries {lore_detail} without copying the detail.
+#   A. THE ROWS: every underworld and moon band has its own band-reactive
+#      variant row through last_band (five underworld bands on the Deep
+#      Warden, three moon bands on the Village Elder). Each names a real band
+#      lore row and the speaker's zone, and its text carries {lore_detail}
+#      without copying the detail.
 #   B. ONLY AFTER THE VISIT: standing in the speaker's zone before the band is
 #      walked shows the zone-lore line (or base line). After the shared visit
 #      ledger records that band as the last walked place, the same node shows
 #      the reactive line, resolved from the band's own overview. Walking a zone
-#      afterward or a different band clears the reaction.
+#      afterward or a different band clears the reaction, and a speaker
+#      outside the band lesson keeps its authored base line.
 #   C. THE SEEN MARK (Chronicle): every walked place title in "Places You Have
 #      Walked" carries the one "[seen]" mark, once per walked place, and an
 #      unwalked place is neither listed nor marked. A second refresh adds no
@@ -30,6 +32,21 @@ const BAND_ROWS := [
 	{"id": "variant_warden_band_grove", "band": "biome_underworld_dead_grove", "zone": "zone_deep_root_camp",
 		"tree": "deep_warden_greeting", "node": 4, "speaker": "Deep Warden",
 		"text": "You walked the dead grove. The record says {lore_detail}. I count those trunks on every circuit, and you have counted them now."},
+	{"id": "variant_warden_band_mycelium", "band": "biome_underworld_mycelium_field", "zone": "zone_deep_root_camp",
+		"tree": "deep_warden_greeting", "node": 4, "speaker": "Deep Warden",
+		"text": "You walked the mycelium field. The record says {lore_detail}. The caps brighten for a steady step, and you carried one through them."},
+	{"id": "variant_warden_band_stalagmite", "band": "biome_underworld_stalagmite_runs", "zone": "zone_deep_root_camp",
+		"tree": "deep_warden_greeting", "node": 4, "speaker": "Deep Warden",
+		"text": "You came back from the stalagmite runs. The record says {lore_detail}. Mind the lanes; the tall ones I mark myself, and you passed them clean."},
+	{"id": "variant_warden_band_grasses", "band": "biome_underworld_odd_grasses", "zone": "zone_deep_root_camp",
+		"tree": "deep_warden_greeting", "node": 4, "speaker": "Deep Warden",
+		"text": "You crossed the dark meadow. The record says {lore_detail}. It is the one soft stretch down here, and you walked it without a stumble."},
+	{"id": "variant_elder_band_regolith", "band": "biome_moon_regolith", "zone": "zone_village_center",
+		"tree": "village_elder_greeting", "node": 4, "speaker": "Village Elder",
+		"text": "You have set foot on the pale stone. The record says {lore_detail}. The landing flat is only the start of it, young one."},
+	{"id": "variant_elder_band_crater", "band": "biome_moon_crater", "zone": "zone_village_center",
+		"tree": "village_elder_greeting", "node": 4, "speaker": "Village Elder",
+		"text": "You went down into the moon's bowl? The record says {lore_detail}. Cold water at the bottom, and you climbed back out."},
 	{"id": "variant_elder_band_rim", "band": "biome_moon_rim", "zone": "zone_village_center",
 		"tree": "village_elder_greeting", "node": 4, "speaker": "Village Elder",
 		"text": "You have been up on the moon's rim? The record says {lore_detail}. The old roads reach farther than Haven's fence, young one, and you have walked one to its edge."},
@@ -162,7 +179,19 @@ func _run() -> void:
 			continue
 		band_rows[str(row.id)] = row
 	_check(band_rows.size() == BAND_ROWS.size(),
-		"three band-reactive rows exist", "%d rows" % band_rows.size())
+		"every underworld and moon band has its own reaction row", "%d rows" % band_rows.size())
+	var seen_bands: Array = []
+	for rid in band_rows:
+		seen_bands.append(str(band_rows[rid].get("last_band")))
+	var want_bands: Array = ["biome_underworld_crag_ring", "biome_underworld_dead_grove",
+		"biome_underworld_mycelium_field", "biome_underworld_stalagmite_runs",
+		"biome_underworld_odd_grasses", "biome_moon_regolith", "biome_moon_crater",
+		"biome_moon_rim"]
+	seen_bands.sort()
+	want_bands.sort()
+	_check(seen_bands == want_bands,
+		"every underworld and moon band is covered by at least one reaction, with no band left out",
+		"bands=%s" % str(seen_bands))
 	for spec in BAND_ROWS:
 		var rid := str(spec["id"])
 		var row = band_rows.get(rid)
@@ -251,7 +280,7 @@ func _run() -> void:
 		zm.clear_session_visits(PLAYER_ID)
 		zm.entity_enter_zone(body, zm.get_zone(zone))
 		await process_frame
-		var wrong_band := "biome_moon_regolith" if band != "biome_moon_regolith" else "biome_moon_crater"
+		var wrong_band := "biome_moon_rim" if zone == "zone_deep_root_camp" else "biome_underworld_crag_ring"
 		zm.note_place_visit(wrong_band, PLAYER_ID)
 		var after_wrong := _line_at(dlg, tree_id, node_idx)
 		if after_wrong != want_zone or after_wrong == want_band:
@@ -259,6 +288,21 @@ func _run() -> void:
 	_check(bad_reaction.is_empty(),
 		"each reactive line appears only after its band is the last walked place, and clears after a zone or another band",
 		str(bad_reaction))
+
+	# A speaker outside the band lesson keeps its authored base line.
+	zm.clear_session_visits(PLAYER_ID)
+	zm.entity_enter_zone(body, zm.get_zone("zone_village_center"))
+	await process_frame
+	zm.note_place_visit("biome_moon_crater", PLAYER_ID)
+	var plain_tree = dlg.get_dialogue("blacksmith_village_intro")
+	var base_want := ""
+	if plain_tree != null and plain_tree.nodes.size() > 0:
+		base_want = str(plain_tree.nodes[0].get("text", ""))
+	var base_line := _line_at(dlg, "blacksmith_village_intro", 0)
+	var crater_detail := str(ds.get_lore_detail("biome_moon_crater"))
+	_check(base_want != "" and base_line == base_want and base_line.find(crater_detail) < 0,
+		"a speaker outside the band lesson still uses its base line after a band walk",
+		"base=%s" % base_line.substr(0, 40))
 
 	# --- C. THE SEEN MARK IN THE CHRONICLE ----------------------------------
 	var lorem := zm.get_node_or_null("/root/PlayerManager")  # keep autoload lookups simple below

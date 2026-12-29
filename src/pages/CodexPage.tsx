@@ -13,6 +13,8 @@ import {
   placeMark,
   placeRows,
   readVisitedPlaces,
+  nextUnwalkedPlace,
+  nextUnwalkedHint,
 } from '../lib/codex';
 
 // The Codex: a browsable read of the world's data files. Everything here
@@ -148,14 +150,20 @@ function RelatedPanel({
 
 function PlacesBlock({ places }: { places: SeenPlace[] }) {
   if (places.length === 0) return null;
+  const next = nextUnwalkedPlace(places);
   return (
     <section className="mt-6" aria-labelledby="codex-places-heading">
-      <h3
-        id="codex-places-heading"
-        className="text-[11px] uppercase tracking-[0.24em] text-accent/80 mb-2"
-      >
-        Places
-      </h3>
+      <div className="flex items-baseline justify-between gap-3 mb-2">
+        <h3
+          id="codex-places-heading"
+          className="text-[11px] uppercase tracking-[0.24em] text-accent/80"
+        >
+          Places
+        </h3>
+        <p className="text-[11px] text-ink-soft" data-next-unwalked={next?.placeId ?? ''}>
+          {nextUnwalkedHint(places)}
+        </p>
+      </div>
       <ul className="space-y-2">
         {places.map((place) => (
           <li

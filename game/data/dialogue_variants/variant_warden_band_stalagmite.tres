@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_warden_band_stalagmite"
+last_band = "biome_underworld_stalagmite_runs"
+lore_zone = "zone_deep_root_camp"
+dialogue_id = "deep_warden_greeting"
+node_index = 4
+speaker = "Deep Warden"
+priority = 1
+text = "You came back from the stalagmite runs. The record says {lore_detail}. Mind the lanes; the tall ones I mark myself, and you passed them clean."

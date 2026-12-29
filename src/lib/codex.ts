@@ -1006,3 +1006,14 @@ export function lorePlaces(): LorePlace[] {
 export function placeRows(visited: Set<string>): SeenPlace[] {
   return lorePlaces().map((place) => ({ ...place, seen: visited.has(place.placeId) }));
 }
+
+/** The first place in the list not yet in the walked set, or null when all are walked. */
+export function nextUnwalkedPlace(places: readonly SeenPlace[]): SeenPlace | null {
+  return places.find((place) => !place.seen) ?? null;
+}
+
+/** The small next-place hint shown in the Codex Places block. */
+export function nextUnwalkedHint(places: readonly SeenPlace[]): string {
+  const next = nextUnwalkedPlace(places);
+  return next ? `Next unwalked: ${next.title}` : 'Every place here is walked.';
+}
