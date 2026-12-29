@@ -2,7 +2,7 @@
 ##
 ## Step 1 of labs/prd-tres.md is the declaration. This test freezes the
 ## cleaned artifacts so they cannot drift back:
-##   - game/data/relations.json: 59 families, 121 edges, exact canonical set
+##   - game/data/relations.json: 59 families, 122 edges + 3 path edges, exact canonical set
 ##     (sha256 of the sorted rows) and the dialogue_variants row with no
 ##     bogus id prefix.
 ##   - game/core/data/relation_families.gd is the same table the loader reads.
@@ -19,9 +19,10 @@ extends SceneTree
 const Families = preload("res://core/data/relation_families.gd")
 const DECL_PATH := "res://data/relations.json"
 const FAMILY_COUNT := 59
-const EDGE_COUNT := 121
+const EDGE_COUNT := 125
+const LEAF_COUNT := 20
 const FAMILY_HASH := "7714a8dc385afb5ace4795d054c0eadec5a9c2aca69ec0d4964474ac3bef5b23"
-const EDGE_HASH := "d1d965414d690b1c6b52a5db2db7510a811f4f2820b0e796e291696296bd4ada"
+const EDGE_HASH := "11fde86a9322c28e93fbe28243ee834cd87795986bf423b24754a7cf43f1c758"
 
 const KEPT_RESIDUE := {
 	"enemies.secondary_loot_table_id": ["ref", "loot_tables"],
@@ -113,11 +114,27 @@ func _run() -> void:
 		return
 	var decl: Dictionary = parsed
 	var families: Array = decl.get("families", [])
-	var edges: Array = decl.get("edges", [])
+	var edges: Array = []
+	edges.append_array(decl.get("edges", []))
+	edges.append_array(decl.get("pathEdges", []))
 	var baselines: Array = decl.get("baselines", [])
+	var leaves: Array = decl.get("leaves", [])
 	_check("relations.json has %d families" % FAMILY_COUNT, families.size() == FAMILY_COUNT)
 	_check("relations.json has %d edges" % EDGE_COUNT, edges.size() == EDGE_COUNT)
 	_check("relations.json keeps 5 baselines", baselines.size() == 5)
+	_check("relations.json declares %d leaves by design" % LEAF_COUNT, leaves.size() == LEAF_COUNT)
+	var bad_leaves: Array = []
+	for l in leaves:
+		if str(l.get("record", "")) == "" or str(l.get("reason", "")).strip_edges() == "":
+			bad_leaves.append(l)
+	_check("every declared leaf carries a record path and a non-empty reason", bad_leaves.is_empty())
+	# Negative control: dropping enemies.skills from the declaration fails the pin.
+	var dropped: Array = []
+	for e in edges:
+		if str(e.get("family", "")) == "enemies" and str(e.get("field", "")) == "skills":
+			continue
+		dropped.append(e)
+	_check("negative control: dropping enemies.skills drops the pinned edge count", dropped.size() == EDGE_COUNT - 1)
 
 	var fam_lines: Array = []
 	for f in families:

@@ -66,9 +66,10 @@ public.** Two laws follow:
   no edges says "No declared links to or from this record." instead of an empty box.
 - **Data graph page (`/codex/graph`).** Reads the same embedded `graph` declaration
   and shows family record/edge counts, orphan records (with targeted-family ones
-  marked "check first"), dangling references with their baselines, and the totals.
-  Edge counts match the tresridge lint's walked edge values. "Data graph" links from
-  the Codex header.
+  marked "check first" unless declared leaves with a reason), dangling references
+  with their baselines, and the totals. Edge counts include the path-valued
+  `model_path` edges in `pathEdges`; the tresridge lint walks the same records plus
+  those path edges. "Data graph" links from the Codex header.
 
 ### 2.3 Guard — `scripts/verify_codex.mjs`
 
@@ -168,3 +169,4 @@ hand. Every step reads the same `.tres` source of truth.
 | 2026-11-17 | Web Architecture Team | Initial creation. Codex became a generic `.tres` viewer; category discovery moved to a filesystem walk (37 → 55 categories, 978 → 1097 entries); canonical enum vocabulary read from `.gd` schemas; `verify_codex.mjs` guard added to the build. Balance/community surface specified as DESIGN. |
 | 2026-12-29 | Web Architecture Team | T118-SYN-GZ67R: every entry gained a graph-driven Related panel (outgoing + reverse links grouped by family, plain empty state for a leaf). `sync_godot_data.ts` embeds `relations.json` as `graph` and reads the generated `codexCategory` table. Receipt: `scripts/test_codex_graph.mjs`. |
 | 2026-12-29 | Web Architecture Team | T121-SYN-61SP5: added `/codex/graph` public data-graph report from the embedded declaration (family counts, orphans with plain "check first" flag, dangling refs with baselines, totals); fixed the `.tres` sync parser to keep nested multiline arrays/dicts whole; baseline §2 family/prefix table is generated and gated with §4. |
+| 2026-12-29 | Web Architecture Team | T122-SYN-C1BS5: Codex reads `pathEdges` (`model_path` -> `models` by path stem) and declared `leaves` (reasons shown on `/codex/graph`, leaves not marked check-first); link counts updated; receipt 11/0. |

@@ -34,6 +34,7 @@ export interface GodotGraphEdge {
   field: string;
   target?: string | string[];
   kind: string;
+  pattern?: string;
   required?: boolean;
 }
 
@@ -45,10 +46,18 @@ export interface GodotGraphBaseline {
   expires: string;
 }
 
+export interface GodotGraphLeaf {
+  record: string;
+  reason: string;
+}
+
 export interface GodotGraph {
   families: GodotGraphFamily[];
   edges: GodotGraphEdge[];
+  pathEdges: GodotGraphEdge[];
   baselines: GodotGraphBaseline[];
+  leaves: GodotGraphLeaf[];
+  virtualFamilies: Record<string, string>;
 }
 
 export interface GodotDataPayload {
@@ -421,7 +430,7 @@ export function syncGodotData(options: SyncOptions = {}): GodotDataPayload {
     lastSyncedAt: new Date().toISOString(),
     counts: {},
     vocab: { enums: {}, byClass: {}, fieldEnums: {} },
-    graph: { families: [], edges: [], baselines: [] },
+    graph: { families: [], edges: [], pathEdges: [], baselines: [], leaves: [], virtualFamilies: {} },
   };
 
   // The generated category table is game/data/relations.json. Each family row
@@ -445,7 +454,13 @@ export function syncGodotData(options: SyncOptions = {}): GodotDataPayload {
   const families: GodotGraphFamily[] = Array.isArray(declaration.families) ? declaration.families : [];
   const edges: GodotGraphEdge[] = Array.isArray(declaration.edges) ? declaration.edges : [];
   const baselines: GodotGraphBaseline[] = Array.isArray(declaration.baselines) ? declaration.baselines : [];
-  payload.graph = { families, edges, baselines };
+  const pathEdges: GodotGraphEdge[] = Array.isArray(declaration.pathEdges) ? declaration.pathEdges : [];
+  const leaves: GodotGraphLeaf[] = Array.isArray(declaration.leaves) ? declaration.leaves : [];
+  const virtualFamilies: Record<string, string> =
+    declaration.virtualFamilies && typeof declaration.virtualFamilies === 'object'
+      ? declaration.virtualFamilies
+      : {};
+  payload.graph = { families, edges, pathEdges, baselines, leaves, virtualFamilies };
   const categories = families
     .map((f) => ({ dir: String(f.key || ''), key: String(f.codexCategory || f.key || '') }))
     .filter((c) => c.dir && c.key && !['vocab', 'counts', 'lastSyncedAt', 'graph'].includes(c.key))

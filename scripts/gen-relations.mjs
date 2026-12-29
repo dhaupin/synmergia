@@ -55,6 +55,7 @@ const CURATED = {
   'hordes.waves.boss_template_id': { target: ['enemies', 'world_bosses'], kind: 'nested' },
   'spawn_tables.entries.template_id': { target: 'enemies', kind: 'nested' },
   'skills.effects.effect_id': { target: 'status_effects', kind: 'nested' },
+  'enemies.skills': { target: 'skills', kind: 'refs' },
   'territories.controller_id': { target: 'factions', kind: 'ref' },
   // Optional named weather event a dialogue variant is tied to (empty = band only).
   'dialogue_variants.weather_event': { target: 'weather_events', kind: 'ref', required: false },
@@ -173,6 +174,129 @@ const FAMILY_CATEGORY = {
   worlds: '',
 };
 
+// Records that are leaves of the id graph by design: no data record points at
+// them, and the reason says why that is not a missing link. This list never
+// changes the edge set or the orphan count; it keeps a known leaf out of the
+// "check first" likely-gap flag. A missing consumer is NOT a leaf by design and
+// stays on the check-first list as a follow-up.
+const LEAVES = [
+  {
+    record: 'consumables/elixir_gloamward.tres',
+    reason: 'sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists',
+  },
+  {
+    record: 'consumables/elixir_silver_tongue.tres',
+    reason: 'sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists',
+  },
+  {
+    record: 'consumables/elixir_swiftstep.tres',
+    reason: 'sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists',
+  },
+  {
+    record: 'consumables/potion_health_large.tres',
+    reason: 'sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists',
+  },
+  {
+    record: 'consumables/potion_mana_large.tres',
+    reason: 'sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists',
+  },
+  {
+    record: 'consumables/tea_kelp_broth.tres',
+    reason: 'sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists',
+  },
+  {
+    record: 'items/item_soulbind_ticket.tres',
+    reason: 'code-only by design: respawn_service and sigil_sink_service spend it',
+  },
+  {
+    record: 'items/item_tallow_candle.tres',
+    reason: 'a light source with no light system to spend it: a door here would invent one',
+  },
+  {
+    record: 'skills/general/general_purge.tres',
+    reason: 'class-agnostic shared verb: DataService.get_general_skills grants it to every class by code; no class record lists it',
+  },
+  {
+    record: 'skills/general/general_recover.tres',
+    reason: 'class-agnostic shared verb: DataService.get_general_skills grants it to every class by code; no class record lists it',
+  },
+  {
+    record: 'skills/general/general_regen.tres',
+    reason: 'class-agnostic shared verb: DataService.get_general_skills grants it to every class by code; no class record lists it',
+  },
+  {
+    record: 'skills/general/general_shield.tres',
+    reason: 'class-agnostic shared verb: DataService.get_general_skills grants it to every class by code; no class record lists it',
+  },
+  {
+    record: 'models/blocks/block_ref_cube.tres',
+    reason: 'calibration asset from scripts/blender_smoke_test.sh; no runtime record places it',
+  },
+  {
+    record: 'models/markers/marker_ancient_door.tres',
+    reason: 'code-only: entities/ancient_door.gd mounts it through its exported model_id; no data record names it',
+  },
+  {
+    record: 'models/markers/marker_concord_stone.tres',
+    reason: 'code-only: entities/concord_stone.gd mounts it through its exported model_id; no data record names it',
+  },
+  {
+    record: 'models/markers/marker_moon_gate.tres',
+    reason: 'code-only: entities/moon_gate.gd mounts it through its exported model_id; no data record names it',
+  },
+  {
+    record: 'models/players/player_akkan_female.tres',
+    reason: 'code-only: BodyProfile.model_id_for selects the female presentation; no data record names it',
+  },
+  {
+    record: 'models/players/player_human_female.tres',
+    reason: 'code-only: BodyProfile.model_id_for selects the female presentation; no data record names it',
+  },
+  {
+    record: 'models/players/player_synthetic_female.tres',
+    reason: 'code-only: BodyProfile.model_id_for selects the female presentation; no data record names it',
+  },
+  {
+    record: 'models/props/waystone.tres',
+    reason: 'code-only: entities/waystone.gd mounts it through its exported model_id; no data record names it',
+  },
+];
+
+// Path-valued references: the value is a resource path whose basename stem is
+// a record id, not an id-shaped value, so tresridge's id/virtual edges cannot
+// carry it (v1.2.0 refuses non-id-shaped values on every non-literal kind).
+// They live in their own declaration list; the graph walker and the web Codex
+// read both lists, and the pattern's <stem> maps through virtualFamilies.
+const PATH_EDGES = [
+  {
+    family: 'furnishings',
+    field: 'model_path',
+    target: 'models',
+    kind: 'virtual',
+    pattern: 'res://data/models/props/<model>.glb',
+    required: true,
+  },
+  {
+    family: 'houses',
+    field: 'model_path',
+    target: 'models',
+    kind: 'virtual',
+    pattern: 'res://data/models/props/<model>.glb',
+    required: true,
+  },
+  {
+    family: 'houses',
+    field: 'interior_model_path',
+    target: 'models',
+    kind: 'virtual',
+    pattern: 'res://data/models/props/<model>.glb',
+    required: true,
+  },
+];
+
+// A path edge pattern's <stem> maps to a declared family.
+const VIRTUAL_FAMILIES = { model: 'models' };
+
 // The acknowledged breaks. A baseline names the code, the record, a non-empty
 // reason, and an expiry - there is no `--ignore` (SPEC section 9).
 const BASELINES = [
@@ -250,13 +374,20 @@ for (const [key, rule] of Object.entries(CURATED)) {
   if (existing) {
     existing.target = rule.target;
     existing.kind = rule.kind;
+    if (rule.pattern) existing.pattern = rule.pattern;
     if (rule.required !== undefined) existing.required = rule.required;
   } else {
-    declaration.edges.push({ family, field, target: rule.target, kind: rule.kind, required: rule.required !== false });
+    const row = { family, field, target: rule.target, kind: rule.kind };
+    if (rule.pattern) row.pattern = rule.pattern;
+    row.required = rule.required !== false;
+    declaration.edges.push(row);
   }
 }
 
 declaration.baselines = BASELINES;
+declaration.leaves = LEAVES.slice().sort((a, b) => a.record.localeCompare(b.record));
+declaration.virtualFamilies = VIRTUAL_FAMILIES;
+declaration.pathEdges = PATH_EDGES.slice().sort((a, b) => `${a.family}.${a.field}`.localeCompare(`${b.family}.${b.field}`));
 declaration.edges.sort((a, b) => `${a.family}.${a.field}`.localeCompare(`${b.family}.${b.field}`));
 
 const json = JSON.stringify(declaration, null, 2) + '\n';
@@ -309,7 +440,7 @@ if (process.argv.includes('--write')) {
     console.error(`gen-relations: could not update ${BASELINE_DOC}: ${err.message}`);
     process.exitCode = 1;
   }
-  console.error(`wrote ${OUT}, ${GD_OUT} and the sections 2 and 4 tables of the baseline doc: ${declaration.families.length} families, ${declaration.edges.length} edges`);
+  console.error(`wrote ${OUT}, ${GD_OUT} and the sections 2 and 4 tables of the baseline doc: ${declaration.families.length} families, ${declaration.edges.length} edges + ${declaration.pathEdges.length} path edges, ${declaration.leaves.length} declared leaves`);
 } else {
   process.stdout.write(json);
 }

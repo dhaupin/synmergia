@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-29T11:20:20.389Z",
+  "lastSyncedAt": "2026-12-29T12:02:30.593Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -1537,6 +1537,13 @@
       },
       {
         "family": "enemies",
+        "field": "skills",
+        "target": "skills",
+        "kind": "refs",
+        "required": true
+      },
+      {
+        "family": "enemies",
         "field": "species_id",
         "target": "species",
         "kind": "ref",
@@ -2189,6 +2196,32 @@
         "required": true
       }
     ],
+    "pathEdges": [
+      {
+        "family": "furnishings",
+        "field": "model_path",
+        "target": "models",
+        "kind": "virtual",
+        "pattern": "res://data/models/props/<model>.glb",
+        "required": true
+      },
+      {
+        "family": "houses",
+        "field": "interior_model_path",
+        "target": "models",
+        "kind": "virtual",
+        "pattern": "res://data/models/props/<model>.glb",
+        "required": true
+      },
+      {
+        "family": "houses",
+        "field": "model_path",
+        "target": "models",
+        "kind": "virtual",
+        "pattern": "res://data/models/props/<model>.glb",
+        "required": true
+      }
+    ],
     "baselines": [
       {
         "code": "dangling-ref",
@@ -2225,7 +2258,92 @@
         "reason": "RULED: unlock_method 1 (QUEST) with source \"found_guild\", a SENTINEL for a guild-foundation event rather than a quest record; no quest carries that id. game/tests/test_data_naming_lint.gd accepts a \"found_\" prefix for method 1 explicitly (tsource.begins_with(\"found_\")), so the token is sanctioned by the host contract, not a typo. unlock_source is documentation-only, never read at runtime.",
         "expires": "2027-06-30"
       }
-    ]
+    ],
+    "leaves": [
+      {
+        "record": "consumables/elixir_gloamward.tres",
+        "reason": "sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists"
+      },
+      {
+        "record": "consumables/elixir_silver_tongue.tres",
+        "reason": "sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists"
+      },
+      {
+        "record": "consumables/elixir_swiftstep.tres",
+        "reason": "sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists"
+      },
+      {
+        "record": "consumables/potion_health_large.tres",
+        "reason": "sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists"
+      },
+      {
+        "record": "consumables/potion_mana_large.tres",
+        "reason": "sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists"
+      },
+      {
+        "record": "consumables/tea_kelp_broth.tres",
+        "reason": "sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists"
+      },
+      {
+        "record": "items/item_soulbind_ticket.tres",
+        "reason": "code-only by design: respawn_service and sigil_sink_service spend it"
+      },
+      {
+        "record": "items/item_tallow_candle.tres",
+        "reason": "a light source with no light system to spend it: a door here would invent one"
+      },
+      {
+        "record": "models/blocks/block_ref_cube.tres",
+        "reason": "calibration asset from scripts/blender_smoke_test.sh; no runtime record places it"
+      },
+      {
+        "record": "models/markers/marker_ancient_door.tres",
+        "reason": "code-only: entities/ancient_door.gd mounts it through its exported model_id; no data record names it"
+      },
+      {
+        "record": "models/markers/marker_concord_stone.tres",
+        "reason": "code-only: entities/concord_stone.gd mounts it through its exported model_id; no data record names it"
+      },
+      {
+        "record": "models/markers/marker_moon_gate.tres",
+        "reason": "code-only: entities/moon_gate.gd mounts it through its exported model_id; no data record names it"
+      },
+      {
+        "record": "models/players/player_akkan_female.tres",
+        "reason": "code-only: BodyProfile.model_id_for selects the female presentation; no data record names it"
+      },
+      {
+        "record": "models/players/player_human_female.tres",
+        "reason": "code-only: BodyProfile.model_id_for selects the female presentation; no data record names it"
+      },
+      {
+        "record": "models/players/player_synthetic_female.tres",
+        "reason": "code-only: BodyProfile.model_id_for selects the female presentation; no data record names it"
+      },
+      {
+        "record": "models/props/waystone.tres",
+        "reason": "code-only: entities/waystone.gd mounts it through its exported model_id; no data record names it"
+      },
+      {
+        "record": "skills/general/general_purge.tres",
+        "reason": "class-agnostic shared verb: DataService.get_general_skills grants it to every class by code; no class record lists it"
+      },
+      {
+        "record": "skills/general/general_recover.tres",
+        "reason": "class-agnostic shared verb: DataService.get_general_skills grants it to every class by code; no class record lists it"
+      },
+      {
+        "record": "skills/general/general_regen.tres",
+        "reason": "class-agnostic shared verb: DataService.get_general_skills grants it to every class by code; no class record lists it"
+      },
+      {
+        "record": "skills/general/general_shield.tres",
+        "reason": "class-agnostic shared verb: DataService.get_general_skills grants it to every class by code; no class record lists it"
+      }
+    ],
+    "virtualFamilies": {
+      "model": "models"
+    }
   },
   "accessories": {
     "acc_belt_high": {

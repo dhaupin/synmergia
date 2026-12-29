@@ -26,13 +26,24 @@ function baselineLabel(b: GraphBaseline): string {
 
 function OrphanRow({ orphan }: { orphan: GraphOrphan }) {
   return (
-    <li className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-sm">
-      <span className="text-ink">{orphan.name}</span>
-      <span className="font-mono text-[11px] text-ink-soft break-all">{orphan.entryId}</span>
-      {orphan.targeted && (
-        <span className="text-[10px] uppercase tracking-[0.12em] px-1.5 py-0.5 rounded border border-accent/60 text-accent">
-          check first
-        </span>
+    <li className="text-sm">
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+        <span className="text-ink">{orphan.name}</span>
+        <span className="font-mono text-[11px] text-ink-soft break-all">{orphan.entryId}</span>
+        {orphan.leaf !== null ? (
+          <span className="text-[10px] uppercase tracking-[0.12em] px-1.5 py-0.5 rounded border border-line text-ink-soft">
+            leaf by design
+          </span>
+        ) : (
+          orphan.checkFirst && (
+            <span className="text-[10px] uppercase tracking-[0.12em] px-1.5 py-0.5 rounded border border-accent/60 text-accent">
+              check first
+            </span>
+          )
+        )}
+      </div>
+      {orphan.leaf !== null && (
+        <p className="mt-0.5 text-xs text-ink-soft leading-snug">{orphan.leaf}</p>
       )}
     </li>
   );
@@ -76,7 +87,7 @@ export default function CodexGraphPage() {
     return counts;
   }, [report]);
 
-  const targetedOrphans = report.orphans.filter((o) => o.targeted).length;
+  const checkFirstOrphans = report.orphans.filter((o) => o.checkFirst).length;
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-12">
@@ -118,7 +129,11 @@ export default function CodexGraphPage() {
             value={totals.edges}
             hint="reference and literal values the declaration walks"
           />
-          <Stat label="Orphans" value={totals.orphans} hint="no links in either direction" />
+          <Stat
+            label="Orphans"
+            value={totals.orphans}
+            hint={`${totals.leaves} leaf by design · ${totals.checkFirst} check first`}
+          />
           <Stat
             label="Dangling references"
             value={totals.dangling}
@@ -138,8 +153,9 @@ export default function CodexGraphPage() {
           </p>
         </div>
         <p className="text-xs text-ink-soft mb-4 max-w-3xl">
-          Edge values count what the relation declaration walks in each family, the same count the
-          tresridge lint reports. The Related panel shows the resolved record-to-record links.
+          Edge values count what the relation declaration walks in each family, including the
+          path-valued model edges in `pathEdges`. The Related panel shows the resolved
+          record-to-record links.
         </p>
         <div className="rounded-xl border border-line bg-surface overflow-hidden">
           <div className="hidden sm:grid grid-cols-[minmax(0,1fr)_6rem_6rem] gap-2 px-4 py-2 border-b border-line text-[11px] uppercase tracking-[0.14em] text-ink-soft">
@@ -197,9 +213,14 @@ export default function CodexGraphPage() {
             placed by code), so they are expected to stand alone.
           </p>
           <p className="mt-2">
+            <span className="text-ink">Records marked “leaf by design” are declared leaves:</span>{' '}
+            no data record points at them, and the declaration gives the reason. They stay in the
+            orphan list but are not counted as likely gaps.
+          </p>
+          <p className="mt-2">
             <span className="text-ink">Records marked “check first” are in a family that other data does
             point into.</span> Their isolation is more likely to be a missing link or an empty reference
-            field worth a person's look. There are {targetedOrphans} of them below. This page does not
+            field worth a person's look. There are {checkFirstOrphans} of them below. This page does not
             fix data; it flags it plainly.
           </p>
         </div>
@@ -213,9 +234,14 @@ export default function CodexGraphPage() {
                   <span className="text-sm text-ink">{label}</span>
                   <span className="text-xs text-ink-soft">
                     {list.length} orphan{list.length === 1 ? '' : 's'}
-                    {list.some((o) => o.targeted) && (
+                    {list.some((o) => o.leaf !== null) && (
+                      <span className="ml-2">
+                        · {list.filter((o) => o.leaf !== null).length} leaf by design
+                      </span>
+                    )}
+                    {list.some((o) => o.checkFirst) && (
                       <span className="ml-2 text-accent">
-                        · {list.filter((o) => o.targeted).length} check first
+                        · {list.filter((o) => o.checkFirst).length} check first
                       </span>
                     )}
                   </span>

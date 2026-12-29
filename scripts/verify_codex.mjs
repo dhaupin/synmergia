@@ -140,6 +140,12 @@ check('graph: every family names its codex payload category',
 check('graph: baselines are embedded for the graph page',
   Array.isArray(graph.baselines) && graph.baselines.length > 0,
   `got ${Array.isArray(graph.baselines) ? graph.baselines.length : 0}`);
+check('graph: path edges are embedded for model_path references',
+  Array.isArray(graph.pathEdges) && graph.pathEdges.length === 3 && graph.pathEdges.every((e) => e.kind === 'virtual' && e.pattern),
+  `got ${Array.isArray(graph.pathEdges) ? graph.pathEdges.length : 0}`);
+check('graph: declared leaves and reasons are embedded',
+  Array.isArray(graph.leaves) && graph.leaves.length === 20 && graph.leaves.every((l) => l.record && l.reason && l.reason.trim()),
+  `got ${Array.isArray(graph.leaves) ? graph.leaves.length : 0}`);
 
 // 6. Baseline doc sections 2 and 4 are generated from relations.json: the doc
 //    and the graph must agree, or the build fails.

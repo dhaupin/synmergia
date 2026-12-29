@@ -22,5 +22,5 @@ if (diff) {
   process.exit(1);
 }
 console.log(
-  `[data-graph-docs] OK sections 2 and 4 match game/data/relations.json (${decl.families.length} families, ${decl.edges.length} edges, ${(decl.baselines || []).length} baselines)`,
+  `[data-graph-docs] OK sections 2 and 4 match game/data/relations.json (${decl.families.length} families, ${decl.edges.length} edges + ${(decl.pathEdges || []).length} path edges, ${(decl.baselines || []).length} baselines)`,
 );
