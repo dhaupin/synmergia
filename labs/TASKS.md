@@ -14925,7 +14925,9 @@ Gloamwood spelling and Home Ring name kept.
 in `[world]`: pins the 14 cleaned descriptions exactly, scans every
 landmark/faction description for the removed residue tokens, and enforces the
 no-technology voice words (`tech`, `magic`, `god`, `ai`, `sentience`) plus
-non-empty ASCII.
+non-empty ASCII. `test_faction_panel` pinned the old Human Alliance opening
+("United humans of the eastern territories"); its description leg now pins
+the new opening ("Survivors of the eastern plains").
 
 **3. Web mirror.** `npm run sync:data` regenerated `src/data/godot_data.json`
 (58 categories); the mirror was already stale on `origin/cairn` for
@@ -14933,7 +14935,7 @@ accessory/armor/weapon `icon_path` entries (`check:data` failed at `9cffb41b`),
 and the regeneration brings those current with the copy.
 
 Gates: import rc=0; smoke 25/0; `test_world_copy_receipt` 20/0,
-`test_landmark_catalog` pass; `--lint-sets` OK (808 names, 861 runnable, 53
+`test_landmark_catalog` pass, `test_faction_panel` pass; `--lint-sets` OK (808 names, 861 runnable, 53
 untriaged); `check_docs_links.py` OK (329 files); `task_ids.py check` OK;
 `npm run check:data` OK. Frames viewed: none (copy only). Left for next
 round: weather-aware dialogue variants stay queued. Report:

@@ -56,6 +56,9 @@ New `game/tests/test_world_copy_receipt.gd` (20 checks, 0 failed), added to
 
 - pins all 10 cleaned landmark descriptions and all 4 faction descriptions
   exactly (a copy change updates the pin in the same change);
+- `game/tests/test_faction_panel.gd` pinned the old Human Alliance opening
+  ("United humans of the eastern territories"); its leg now pins the new
+  opening ("Survivors of the eastern plains"), same assertions.
 - scans every description in both directories for the removed residue tokens
   (code constants, `authored`, `boot`, mechanics copy, placeholder phrases);
 - enforces the no-technology voice words (`tech`, `magic`, `god`, `ai`,
@@ -73,7 +76,8 @@ those to current along with the copy change. `npm run check:data` now passes.
 
 - `godot --headless --path game --import` rc=0 (new test file; `.uid` generated).
 - smoke set: 25 passed, 0 failed (includes `test_data_naming_lint`).
-- `test_world_copy_receipt` 20/0, `test_landmark_catalog` pass.
+- `test_world_copy_receipt` 20/0, `test_landmark_catalog` pass,
+  `test_faction_panel` pass (44/0 before the pin update; 45/0 legs after).
 - `scripts/godot_test_runner.sh --lint-sets` OK (808 names, 861 runnable, 53 untriaged).
 - `python3 scripts/check_docs_links.py` OK (329 files).
 - `python3 scripts/task_ids.py check` OK.
