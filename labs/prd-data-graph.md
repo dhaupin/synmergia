@@ -1,10 +1,10 @@
 # Synmergia — The Data Graph: A Formal `.tres` Relation System
 
 > **Status:** ACTIVE — the derivation, loader/lint graph and Codex publication
-> have shipped; the public orphan/dangling report (Step 3) remains open.
-> Measured against `cairn` @ 2026-12-29 (`57a1c034`): 1400 records, 59 families,
-> 121 declaration edges, 5 baselines. (Creation baseline: `staging` @ 2026-11-17,
-> 1097 records, 55 families, 67 schemas.)
+> have shipped, including the public orphan/dangling report (Step 3).
+> Measured against `cairn` @ 2026-12-29 (`9c620a62`): 1,423 records, 59 families,
+> 122 declaration edges + 3 path edges, 20 leaf declarations, 5 baselines.
+> (Creation baseline: `staging` @ 2026-11-17, 1097 records, 55 families, 67 schemas.)
 > **Author:** Web Architecture Team
 > **Purpose:** Replace the current implicit, hand-maintained web of `.tres`
 > cross-references with a declared, machine-checkable relation graph — one source
@@ -190,8 +190,13 @@ fields, 6 dangling.
       [`prd-codex.md`](./prd-codex.md). Shipped T121-SYN-61SP5: the page reads the
       embedded `graph` declaration and shows family record/edge counts, orphans,
       dangling references with their baselines, and the totals (59 families,
-      1,423 records, 3,262 edge values). Targeted-family orphans are marked
-      "check first" plainly.
+      1,423 records, 3,331 edge values including 3 path edges). Targeted-family
+      orphans are marked "check first" unless declared leaves, which carry a
+      reason and are not counted as likely gaps.
+- [x] Step 5 graph cleanup (T122-SYN-C1BS5): declared `enemies.skills` and the
+      three `model_path` path edges (`furnishings.model_path`, `houses.model_path`,
+      `houses.interior_model_path`) through the `pathEdges` list; added 20 leaf
+      declarations with reasons. Orphans 190 -> 160; check-first 97 -> 47.
 - [x] Generate `labs/data-authoring-baseline.md` §4 cross-reference tables from
       `relations.json` (T118-SYN-GZ67R) and §2's family/prefix table (T121-SYN-61SP5)
       with `scripts/check_data_graph_docs.mjs` failing on doc/graph drift in either
@@ -254,3 +259,4 @@ node scripts/tresridge_probe.mjs
 | 2026-11-17 | Web Architecture Team | Initial creation. Measured the implicit relation web (344 edges, 14 undeclared fields, 6 dangling) via `scripts/tresridge_probe.mjs`; specified the Family/Relation model, the five edge kinds, the resolution rule, and a four-step ladder (extract → declare → enforce → publish). |
 | 2026-12-29 | Web Architecture Team | Step 3 panel + generated tables shipped (T118-SYN-GZ67R): every Codex entry gets a graph-driven Related panel with outgoing and reverse links; baseline §4 is generated from `relations.json` and gated; `sync_godot_data.ts` reads the generated `codexCategory` table. |
 | 2026-12-29 | Web Architecture Team | Step 4 public report shipped (T121-SYN-61SP5): `/codex/graph` publishes family record/edge counts, orphans, and dangling references with baselines from the embedded declaration; baseline §2 is generated from `relations.json` and checked with §4. |
+| 2026-12-29 | Web Architecture Team | Step 5 graph cleanup (T122-SYN-C1BS5): declared `enemies.skills` and 3 path edges for `model_path`, added 20 leaf declarations with reasons; walker and Codex resolve path edges; orphans 190 -> 160, check-first 97 -> 47. No `.tres` changed. |

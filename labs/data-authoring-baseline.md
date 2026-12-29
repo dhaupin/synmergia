@@ -381,7 +381,7 @@ Every column below comes from the declaration the runtime, the loader, the
 data-graph walker and the web Codex read. A reference edge must resolve in the
 tree; a `literal` field is explicitly not a reference.
 
-### 4.1 Declared references (110)
+### 4.1 Declared references (114)
 
 | Family | Field | Kind | Target | Required |
 |---|---|---|---|---|
@@ -415,11 +415,13 @@ tree; a `literal` field is explicitly not a reference.
 | `enemies` | `model_id` | ref | `models` | yes |
 | `enemies` | `movement_profile_id` | ref | `movement_profiles` | yes |
 | `enemies` | `secondary_loot_table_id` | ref | `loot_tables` | yes |
+| `enemies` | `skills` | refs | `skills` | yes |
 | `enemies` | `species_id` | ref | `species` | yes |
 | `events` | `rewards.id` | nested | `items` | yes |
 | `factions` | `species_id` | ref | `species` | yes |
 | `furnishings` | `dismantle_returns.id` | nested | `resources` | yes |
 | `furnishings` | `event_id` | ref | `events` | yes |
+| `furnishings` | `model_path` | virtual | `models` | yes |
 | `furnishings` | `use_skill_id` | ref | `skills` | yes |
 | `gates` | `key_mounts` | nested | `mounts` | yes |
 | `gateways` | `destination_zone_id` | ref | `zones` | yes |
@@ -431,6 +433,8 @@ tree; a `literal` field is explicitly not a reference.
 | `guards` | `model_id` | ref | `models` | yes |
 | `hordes` | `boss_template_id` | ref | `enemies`, `world_bosses` | yes |
 | `hordes` | `waves.boss_template_id` | nested | `enemies`, `world_bosses` | yes |
+| `houses` | `interior_model_path` | virtual | `models` | yes |
+| `houses` | `model_path` | virtual | `models` | yes |
 | `items` | `gear_model_id` | ref | `models` | yes |
 | `items` | `quest_id` | ref | `quests` | yes |
 | `landmarks` | `gateway_id` | ref | `gateways` | yes |

@@ -1,11 +1,11 @@
 # Synmergia — `prd-tres`: adopting the tresridge standard
 
 > **Status:** ADOPTED, in progress. Steps 0 (EXTRACT), 1 (DECLARE), 2
-> (ENFORCE: loader + lint) and the Codex "Related" panel + generated baseline
-> cross-reference tables from Step 3 (PUBLISH) have shipped; the public
-> orphan/dangling report remains open.
-> Measured against `cairn` @ 2026-12-29 (`57a1c034`): **1400 records, 59
-> families, 121 declaration edges, 5 baselines** (each with an expiry).
+> (ENFORCE: loader + lint) and Step 3 (PUBLISH: Codex "Related" panel, public
+> orphan/dangling report, generated baseline tables) have shipped.
+> Measured against `cairn` @ 2026-12-29 (`9c620a62`): **1,423 records, 59
+> families, 122 declaration edges + 3 path edges, 20 leaf declarations,
+> 5 baselines** (each with an expiry).
 > **Author:** Web Architecture Team
 > **Purpose:** Bind the tresridge relation standard to Synmergia's 59 families, its
 > runtime loader, its lints and its public Codex — so the relation layer becomes
@@ -242,10 +242,12 @@ prose cross-reference rules become generated tables.
 
 **Receipt:** `scripts/test_codex_graph.mjs` pins the panel contents for the
 many-edge Village Elder record (32 links) and the leaf `sign_the_awakening`
-(0 links), checks the `dialogue_variants.weather_event` edge, pins the
-`/codex/graph` totals (59 families, 1,423 records, 3,262 edge values, 190
-orphans, 13 dangling with 5 baselines), and proves the doc/graph check fails
-on a stale section 2 or section 4 doc or a changed graph.
+(0 links), checks the `dialogue_variants.weather_event` edge and the path
+edges, pins the `/codex/graph` totals (59 families, 1,423 records, 3,331 edge
+values, 160 orphans, 47 check-first, 20 declared leaves, 13 dangling with 5
+baselines), proves the doc/graph check fails on a stale section 2 or section 4
+doc or a changed graph, and proves dropping `enemies.skills` or
+`furnishings.model_path` raises the orphan count by 11.
 
 ---
 
@@ -329,4 +331,5 @@ TRESRIDGE=$CLI node scripts/gen-relations.mjs | diff - game/data/relations.json
 | 2026-12-03 | Web Architecture Team | Step 2 slice 1: the generator also emits `game/core/data/relation_families.gd`, `DataService` refuses-by-warning an undeclared scan, `test_data_family_parity` gates both directions, and the CI lane now regenerates and diffs both artifacts. Step 2 moves from "open" to "open, slice 1 shipped". |
 | 2026-12-29 | Web Architecture Team | Step 2 loader + lint shipped (T113-SYN-ZRCJV): `relations.json`/`relation_families.gd` carry family `category` + generated category maps; `DataService` scans declared families only (loader snapshot before/after identical); `test_data_naming_lint.gd` graph checks now run through `game/tests/support/data_graph_walker.gd` + new `test_data_graph_walker.gd` (14/0). 0 hard dangling, 0 cycles, 0 schema drift, 0 gated orphans. |
 | 2026-12-29 | Web Architecture Team | Step 3 panel + generated tables shipped (T118-SYN-GZ67R): the web Codex embeds `game/data/relations.json` as `graph` and renders an outgoing + reverse "Related" panel grouped by family on every entry (plain empty state for a leaf); `data-authoring-baseline.md` §4 is generated from the graph with a check in `verify_codex.mjs` and `docs-ci.yml`; `sync_godot_data.ts` reads the generated `codexCategory` table. Receipt: `scripts/test_codex_graph.mjs`. |
+| 2026-12-29 | Web Architecture Team | Step 5 cleanup (T122-SYN-C1BS5): added `enemies.skills` and 3 `pathEdges` (`model_path` -> `models` by stem) because tresridge v1.2.0 refuses non-id-shaped values on normal/virtual edges; added `leaves` with reasons. Walker and Codex walk path edges; receipt pins 125 rules, 20 leaves, 160 orphans (47 check-first) and has edge-drop negative controls. |
 | 2026-12-03 | Web Architecture Team | Brought the doc back in line with the tree. Steps 0 and 1 are shipped (`game/data/relations.json`, `scripts/gen-relations.mjs`, the pinned `tres-ci.yml` lane with its canary, drift gate and reproducibility check), so the "not adopted yet" status and every stale count are gone: 1133 records / 57 families / 348 instances / 103 edges / 1 dangling. The residue is recorded as curated rather than pending; the `currency_id` ruling's follow-up shipped (data normalized, gate tightened, baseline removed); Step 2 is named as the remaining lane with its two numbers (45 loader scans, 2273 lint lines). |

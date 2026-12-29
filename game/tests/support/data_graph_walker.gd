@@ -13,6 +13,7 @@ const DECL_PATH := "res://data/relations.json"
 var families: Dictionary = {}      # key -> row
 var edges: Array = []              # edge rows
 var baselines: Array = []
+var virtual_families: Dictionary = {}
 var records: Dictionary = {}       # family -> Array of {id, path, rel, res, text}
 var ids: Dictionary = {}           # family -> {id: true}
 var by_id: Dictionary = {}         # family -> {id: record}
@@ -28,8 +29,11 @@ func load_declaration(path: String = DECL_PATH) -> bool:
 	families.clear()
 	for f in decl.get("families", []):
 		families[str(f.get("key", ""))] = f
-	edges = decl.get("edges", [])
+	edges = []
+	edges.append_array(decl.get("edges", []))
+	edges.append_array(decl.get("pathEdges", []))
 	baselines = decl.get("baselines", [])
+	virtual_families = decl.get("virtualFamilies", {}) if decl.get("virtualFamilies", {}) is Dictionary else {}
 	_index_schemas()
 	return true
 
@@ -191,6 +195,8 @@ func _resolve(edge: Dictionary, v: String) -> Array:
 	# Returns the matching target families (empty = dangling).
 	if str(edge.get("kind", "")) == "literal":
 		return ["literal"]
+	if str(edge.get("kind", "")) == "virtual":
+		return _resolve_virtual(edge, v)
 	if not _id_shaped(v):
 		return []
 	var hits: Array = []
@@ -198,6 +204,70 @@ func _resolve(edge: Dictionary, v: String) -> Array:
 		if ids.get(str(t), {}).has(v):
 			hits.append(str(t))
 	return hits
+
+## Virtual edge: the pattern's <stem> captures an id that must resolve in the
+## mapped family (relations.json virtualFamilies). Mirrors tresridge's
+## resolvesVirtual so the walker and the lint agree on path edges.
+func _resolve_virtual(edge: Dictionary, v: String) -> Array:
+	var pattern := str(edge.get("pattern", ""))
+	if pattern == "":
+		return []
+	var target_fams := _target_families(edge)
+	var tokens: Array = []
+	var rest := pattern
+	while rest.length() > 0:
+		var i := rest.find("<")
+		if i < 0:
+			tokens.append({"lit": rest})
+			break
+		if i > 0:
+			tokens.append({"lit": rest.substr(0, i)})
+		var j := rest.find(">", i)
+		if j < 0:
+			tokens.append({"lit": rest.substr(i)})
+			break
+		tokens.append({"stem": rest.substr(i + 1, j - i - 1)})
+		rest = rest.substr(j + 1)
+	# Backtracking match, same shape as tresridge's resolvesVirtual.
+	var memo: Dictionary = {}
+	var result: Array = _match_virtual(tokens, target_fams, v, 0, 0, memo)
+	return result
+
+func _match_virtual(tokens: Array, target_fams: Array, v: String, ti: int, vi: int, memo: Dictionary) -> Array:
+	if ti == tokens.size():
+		return target_fams if vi == v.length() else []
+	var key := ti * (v.length() + 1) + vi
+	if memo.has(key):
+		return memo[key]
+	var t: Dictionary = tokens[ti]
+	var out: Array = []
+	if t.has("lit"):
+		var lit := str(t["lit"])
+		if v.substr(vi, lit.length()) == lit:
+			out = _match_virtual(tokens, target_fams, v, ti + 1, vi + lit.length(), memo)
+	else:
+		var stem := str(t.get("stem", ""))
+		var mapped := str(virtual_families.get(stem, ""))
+		var fams: Array = []
+		if mapped != "":
+			fams = [mapped]
+		elif target_fams.size() > 0:
+			fams = target_fams
+		for end in range(vi + 1, v.length() + 1):
+			var capture := v.substr(vi, end - vi)
+			if not _id_shaped(capture):
+				continue
+			var resolves := false
+			for f in fams:
+				if ids.get(str(f), {}).has(capture):
+					resolves = true
+					break
+			if resolves:
+				out = _match_virtual(tokens, target_fams, v, ti + 1, end, memo)
+				if not out.is_empty():
+					break
+	memo[key] = out
+	return out
 
 func _id_shaped(v: String) -> bool:
 	if v == "":

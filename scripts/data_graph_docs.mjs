@@ -68,7 +68,7 @@ export function renderBaselineSection2(decl) {
 }
 
 export function renderBaselineSection(decl) {
-  const edges = (decl.edges || []).slice().sort((a, b) =>
+  const edges = [...(decl.edges || []), ...(decl.pathEdges || [])].slice().sort((a, b) =>
     `${a.family}.${a.field}`.localeCompare(`${b.family}.${b.field}`),
   );
   const refs = edges.filter((e) => e.kind !== 'literal');

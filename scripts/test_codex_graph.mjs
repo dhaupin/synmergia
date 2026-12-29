@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
-import { buildCodex, graphReport, relatedForEntry, relatedIndex } from '../src/lib/codex.ts';
+import { buildCodex, graphReport, graphReportFor, relatedForEntry, relatedIndex } from '../src/lib/codex.ts';
 import {
   BASELINE_DOC,
   DECLARATION,
@@ -85,7 +85,7 @@ test('banker and wolf panels pin both directions', () => {
   const banker = relatedForEntry('npcs:npc_banker_village');
   assert.equal(sha256(banker), 'c395cfbd43dd948590763ab22a68954cedae36b8aee3fbbc6a3c0b8ab49b2afe');
   const wolf = relatedForEntry('enemies:wolf');
-  assert.equal(sha256(wolf), 'be17a221dfbcea4f7ce7f85cf5db13f3c253e53a810de854589119901d0e71ce');
+  assert.equal(sha256(wolf), '9ab38be1fd810b9393bdea240813e36501e8a2561589b0e2eddef3699b5fb4ea');
   assert.deepEqual(
     wolf.outgoing.flatMap((g) => g.links.map((l) => l.entryId)),
     [
@@ -93,6 +93,7 @@ test('banker and wolf panels pin both directions', () => {
       'loot_tables:loot_wolf',
       'models:enemy_wolf',
       'movement_profiles:movement_quadruped',
+      'skills:monster_bite',
     ],
   );
   assert.deepEqual(
@@ -140,8 +141,10 @@ test('graph report totals and family counts match the generated declaration', ()
   assert.deepEqual(report.totals, {
     families: 59,
     records: 1423,
-    edges: 3262,
-    orphans: 190,
+    edges: 3331,
+    orphans: 160,
+    checkFirst: 47,
+    leaves: 20,
     dangling: 13,
     baselined: 13,
     unbaselined: 0,
@@ -160,18 +163,23 @@ test('graph report totals and family counts match the generated declaration', ()
   // Full family record/edge table, so any count drift fails.
   assert.equal(
     sha256(report.families.map((f) => [f.key, f.records, f.edges])),
-    '64983ac649a068a05d36ced09428d17fb8e55aa751df6f4d1262a1e9e6840479',
+    '4d69e2907d7d2f8026c14a7776f7724a6104da61eefa3eaa4318193b3a67f9df',
   );
 });
 
 test('graph report orphan list is pinned and isolated in both directions', () => {
   const report = graphReport();
-  assert.equal(report.orphans.length, 190);
-  assert.equal(report.orphans.filter((o) => o.targeted).length, 97);
-  assert.equal(sha256(report.orphans.map((o) => o.entryId)), '86856eff1ed12b8b1053b3e1f1b2daecd168b8e2c7720b85c73f6056e7e93039');
+  assert.equal(report.orphans.length, 160);
+  assert.equal(report.orphans.filter((o) => o.checkFirst).length, 47);
+  assert.equal(report.orphans.filter((o) => o.leaf !== null).length, 20);
+  assert.equal(sha256(report.orphans.map((o) => o.entryId)), 'c2512b4e690a8904e1f0d22ade167e1f381e527efdd844811e81055649f70bfd');
   assert.equal(
-    sha256(report.orphans.filter((o) => o.targeted).map((o) => o.entryId)),
-    '846585405c3300cb9365fce42b686ed341bece1f0a62d59bf953ac1f93aa5d54',
+    sha256(report.orphans.filter((o) => o.checkFirst).map((o) => o.entryId)),
+    'e22e350a1556901e914c4187be337835e9f5e27382341ff41f17c87e1f1ec9df',
+  );
+  assert.equal(
+    sha256(report.orphans.filter((o) => o.leaf !== null).map((o) => [o.entryId, o.leaf])),
+    'c9c070bce71ef67cfa0952dc6465fa3215d9453c6a40038250d28f9d45839d49',
   );
   const entries = new Set(buildCodex().flatMap((c) => c.entries.map((e) => e.id)));
   const index = relatedIndex();
@@ -179,12 +187,62 @@ test('graph report orphan list is pinned and isolated in both directions', () =>
     assert.ok(entries.has(orphan.entryId), `${orphan.entryId} exists in the Codex`);
     const related = index[orphan.entryId];
     assert.ok(!related || (related.outgoing.length === 0 && related.incoming.length === 0), `${orphan.entryId} has no links`);
+    if (orphan.leaf !== null) {
+      assert.ok(orphan.leaf.trim().length > 0, `${orphan.entryId} carries a leaf reason`);
+      assert.equal(orphan.checkFirst, false, `${orphan.entryId} is not check-first`);
+    }
   }
-  // A known targeted-family orphan is flagged for a person, not hidden.
+  // A known category-stock consumable is a declared leaf, not a likely gap.
   const elixir = report.orphans.find((o) => o.entryId === 'consumables:elixir_gloamward');
   assert.ok(elixir, 'Gloamward Elixir is listed as an orphan');
   assert.equal(elixir.targeted, true);
+  assert.equal(elixir.checkFirst, false);
+  assert.match(elixir.leaf || '', /category stock/);
   assert.equal(elixir.family, 'consumables');
+  // Every declared leaf is an orphan, so no leaf is silently ignored.
+  const decl = loadDeclaration(DECLARATION);
+  assert.equal(decl.leaves.length, 20);
+  for (const leaf of decl.leaves) {
+    const id = leaf.record.replace(/\.tres$/, '').replace(/^.*?\/([^/]+)$/, (m, stem) => stem);
+    assert.ok(report.orphans.some((o) => o.leaf === leaf.reason && o.recordId === id), `${leaf.record} is an orphan leaf`);
+  }
+});
+
+test('new declared edges close monster skills, model paths, and houses', () => {
+  const report = graphReport();
+  const decl = loadDeclaration(DECLARATION);
+  assert.ok(decl.edges.some((e) => e.family === 'enemies' && e.field === 'skills' && e.kind === 'refs' && e.target === 'skills'));
+  assert.equal(decl.pathEdges.length, 3);
+  assert.ok(decl.pathEdges.every((e) => e.kind === 'virtual' && e.pattern === 'res://data/models/props/<model>.glb'));
+  for (const id of ['skills:monster_bite', 'skills:monster_void_bolt', 'models:furn_anvil_iron', 'models:house_claim', 'models:interior_hall', 'houses:house_claim']) {
+    assert.ok(!report.orphans.some((o) => o.entryId === id), `${id} is linked, not an orphan`);
+  }
+  const furn = relatedForEntry('models:furn_anvil_iron');
+  assert.deepEqual(furn.incoming.map((g) => [g.family, g.links.map((l) => [l.entryId, l.fields])]), [
+    ['furnishings', [['furnishings:furn_anvil_iron', ['model_path']]]],
+  ]);
+  const house = relatedForEntry('houses:house_claim');
+  assert.deepEqual(house.outgoing.map((g) => [g.family, g.links.map((l) => l.entryId)]), [
+    ['models', ['models:interior_claim', 'models:house_claim']],
+  ]);
+});
+
+test('negative control: dropping an edge changes the orphan count and fails the pin', () => {
+  const report = graphReport();
+  const decl = loadDeclaration(DECLARATION);
+  const droppedEnemies = { ...decl, edges: decl.edges.filter((e) => !(e.family === 'enemies' && e.field === 'skills')) };
+  const rEnemies = graphReportFor(droppedEnemies);
+  assert.equal(rEnemies.totals.orphans, report.totals.orphans + 11);
+  assert.equal(rEnemies.totals.checkFirst, report.totals.checkFirst + 11);
+  assert.ok(rEnemies.orphans.some((o) => o.entryId === 'skills:monster_bite'));
+  const droppedPath = {
+    ...decl,
+    pathEdges: decl.pathEdges.filter((e) => !(e.family === 'furnishings' && e.field === 'model_path')),
+  };
+  const rPath = graphReportFor(droppedPath);
+  assert.equal(rPath.totals.orphans, report.totals.orphans + 11);
+  assert.equal(rPath.totals.checkFirst, report.totals.checkFirst + 11);
+  assert.ok(rPath.orphans.some((o) => o.entryId === 'models:furn_anvil_iron'));
 });
 
 test('graph report dangling list carries every baseline', () => {
@@ -224,6 +282,7 @@ test('baseline sections 2 and 4 agree with the graph and the check fails on drif
   assert.match(doc, /\| `weather_events` \| `weather_` \| `WeatherEventData` \|/);
   assert.match(doc, /\| `dialogue_variants` \| `weather_event` \| ref \| `weather_events` \| no \|/);
   assert.match(doc, /\| `recipes` \| `inputs\.item_id` \| nested \|/);
+  assert.match(doc, /\| `furnishings` \| `model_path` \| virtual \| `models` \| yes \|/);
 
   // Negative control 1: the doc loses a generated section-4 row -> the check fails.
   const editedDoc = doc.replace(/^\| `recipes` \| `inputs\.item_id` \|.*$/m, '');

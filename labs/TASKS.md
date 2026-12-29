@@ -15433,3 +15433,47 @@ world round 6 (PR #422) was pulled in first and relations regenerated.
    records, 3,262 edges, 0/0) and graph `--against` (0/0/0/0) OK.
 
 Report: [`labs/reports/T121-SYN-61SP5_DATA_GRAPH_STEP4.md`](./reports/T121-SYN-61SP5_DATA_GRAPH_STEP4.md).
+
+## 2026-12-29m -- T122-SYN-C1BS5 -- data graph step 5: close check-first orphans
+
+Task key: `T122-SYN-C1BS5` (`task_ids.py next --lane SYN --offline`; absent from
+latest `cairn` at `9c620a62` before the push). Branch cut from `cairn` at
+`9c620a62` (data graph step 4, PR #423). No `.tres` record changed; the real
+references already existed in `enemies.skills` and `model_path`.
+
+1. **DECLARED EDGES.** Added `enemies.skills -> skills` (refs; 52 values) which
+   closes 11 monster skills. Added 3 `pathEdges` for `furnishings.model_path`,
+   `houses.model_path` and `houses.interior_model_path` with pattern
+   `res://data/models/props/<model>.glb` and `virtualFamilies {model: models}`;
+   17 values resolve to 17 models. They live in `pathEdges` because tresridge
+   1.2.0 refuses non-id-shaped values on normal/virtual edges. The 2 houses
+   `house_claim` and `house_hall` also closed as a side effect of their path
+   edges. Total 30 orphans closed by edges.
+2. **LEAVES BY DESIGN.** Added a declaration-level `leaves` list with reasons:
+   4 general skills (granted by DataService code), 6 category-stock consumables
+   (Potions & Supplies `sell_categories [3]`), 2 code/no-system items
+   (`item_soulbind_ticket`, `item_tallow_candle`), and 8 code-only models
+   (`marker_ancient_door`, `marker_concord_stone`, `marker_moon_gate`,
+   `waystone`, the 3 `player_*_female` bodies, `block_ref_cube`). The 8 unused
+   status effects have no real consumer, so they stay check-first follow-ups
+   instead of getting a false leaf reason or an invented skill effect.
+3. **COUNTS.** Orphans 190 -> 160 (-30); check-first 97 -> 47 (-50: 30 edges +
+   20 leaves); declared leaves 0 -> 20; families 59, records 1,423, baselines 5,
+   dangling 13 unchanged; edge values 3,262 -> 3,331 (+52 enemy skill values +
+   17 path edge values); rules 121 edges + 3 path edges = 125.
+4. **WALKERS / CODEX.** `data_graph_walker.gd` loads `pathEdges` and resolves
+   virtual patterns; `src/lib/codex.ts` walks path edges in Related and the graph
+   report, reads `leaves` (reasons shown, leaves not check-first), and exports
+   `graphReportFor(decl)` for the edge-drop negative control. Page shows
+   "20 leaf by design · 47 check first"; screenshot viewed at
+   `game/captures/agent/codex_step5_at_rest.png` (gitignored).
+5. **GATES.** import rc=0; smoke 25/0; naming lint 68/0; family parity 22/0;
+   graph walker 14/0; graph receipt 42/0; `--lint-sets` OK; `test:codex-graph`
+   11/0 (pins counts + hashes, wolf skills link, model path links, edge-drop
+   negative control); `verify:codex` 18/0; `tsc --noEmit` rc=0;
+   `check:docs-graph` OK; `check_docs_links.py` OK; `task_ids.py check` OK;
+   `sync:data` + `check:data` OK (59 categories); tresridge 1.2.0 lint (59
+   families, 1,423 records, 3,314 edges, 0/0) and graph `--against`
+   (0/0/0/0) OK.
+
+Report: [`labs/reports/T122-SYN-C1BS5_DATA_GRAPH_STEP5.md`](./reports/T122-SYN-C1BS5_DATA_GRAPH_STEP5.md).

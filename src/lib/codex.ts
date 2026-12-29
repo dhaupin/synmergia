@@ -315,6 +315,7 @@ export interface GraphEdge {
   field: string;
   target?: string | string[];
   kind: string;
+  pattern?: string;
   required?: boolean;
 }
 
@@ -326,10 +327,22 @@ export interface GraphBaseline {
   expires: string;
 }
 
+export interface GraphLeaf {
+  record: string;
+  reason: string;
+}
+
 export interface GraphDeclaration {
   families?: GraphFamily[];
   edges?: GraphEdge[];
+  pathEdges?: GraphEdge[];
   baselines?: GraphBaseline[];
+  leaves?: GraphLeaf[];
+  virtualFamilies?: Record<string, string>;
+}
+
+function allEdges(decl: GraphDeclaration): GraphEdge[] {
+  return [...(decl.edges || []), ...(decl.pathEdges || [])];
 }
 
 export interface RelatedLink {
@@ -550,13 +563,80 @@ function collapseBucket(bucket: LinkBucket, indexes: Map<string, FamilyIndex>): 
 
 let relatedIndexCache: Record<string, CodexRelated> | null = null;
 
-function buildRelatedIndex(): Record<string, CodexRelated> {
-  const decl: GraphDeclaration = isRecordMap(DATA.graph) ? (DATA.graph as GraphDeclaration) : {};
+const VIRTUAL_PATTERNS = new Map<string, { rx: RegExp; stems: string[] } | null>();
+
+function virtualPattern(pattern: string): { rx: RegExp; stems: string[] } | null {
+  if (VIRTUAL_PATTERNS.has(pattern)) return VIRTUAL_PATTERNS.get(pattern) || null;
+  const stems: string[] = [];
+  let source = '^';
+  for (const token of String(pattern).split(/(<[^>]+>)/g)) {
+    const m = token.match(/^<([^>]+)>$/);
+    if (m) {
+      stems.push(m[1]);
+      source += '([a-z0-9][a-z0-9_.:-]*)';
+    } else {
+      source += token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+  }
+  source += '$';
+  let out: { rx: RegExp; stems: string[] } | null = null;
+  try {
+    out = { rx: new RegExp(source), stems };
+  } catch {
+    out = null;
+  }
+  VIRTUAL_PATTERNS.set(pattern, out);
+  return out;
+}
+
+/** Records an edge value resolves to, for exact ids and virtual patterns. */
+function resolveEdgeHits(
+  edge: GraphEdge,
+  value: string,
+  indexes: Map<string, FamilyIndex>,
+  virtualFamilies: Record<string, string>,
+): { record: IndexedRecord; family: FamilyIndex }[] {
+  const hits: { record: IndexedRecord; family: FamilyIndex }[] = [];
+  const targets = Array.isArray(edge.target)
+    ? edge.target.map(String)
+    : edge.target
+      ? [String(edge.target)]
+      : [];
+  if (edge.kind === 'virtual') {
+    const compiled = edge.pattern ? virtualPattern(edge.pattern) : null;
+    if (!compiled) return hits;
+    const match = compiled.rx.exec(value);
+    if (!match) return hits;
+    for (let i = 0; i < compiled.stems.length; i += 1) {
+      const stem = compiled.stems[i];
+      const familyKey = virtualFamilies[stem] || targets[0];
+      const family = familyKey ? indexes.get(familyKey) : undefined;
+      const record = family?.byId.get(match[i + 1] || '');
+      if (!family || !record) return [];
+      hits.push({ record, family });
+    }
+    return hits;
+  }
+  for (const targetFamily of targets) {
+    const familyIndex = indexes.get(targetFamily);
+    const record = familyIndex?.byId.get(value);
+    if (record && familyIndex) {
+      hits.push({ record, family: familyIndex });
+      break;
+    }
+  }
+  return hits;
+}
+
+function buildRelatedIndex(declOverride?: GraphDeclaration): Record<string, CodexRelated> {
+  const decl: GraphDeclaration =
+    declOverride ?? (isRecordMap(DATA.graph) ? (DATA.graph as GraphDeclaration) : {});
   const indexes = buildFamilyIndexes(decl);
+  const virtualFamilies = decl.virtualFamilies || {};
   const outgoing: LinkBucket = new Map();
   const incoming: LinkBucket = new Map();
 
-  for (const edge of decl.edges || []) {
+  for (const edge of allEdges(decl)) {
     if (!edge || edge.kind === 'literal') continue;
     const sourceFamily = indexes.get(String(edge.family || ''));
     if (!sourceFamily) continue;
@@ -575,20 +655,10 @@ function buildRelatedIndex(): Record<string, CodexRelated> {
       const values = edgeValues(source.raw, field);
       if (values.length === 0) continue;
       for (const value of values) {
-        let hit: IndexedRecord | undefined;
-        let hitFamily: FamilyIndex | undefined;
-        for (const targetFamily of targets) {
-          const familyIndex = indexes.get(targetFamily);
-          const record = familyIndex?.byId.get(value);
-          if (record) {
-            hit = record;
-            hitFamily = familyIndex;
-            break;
-          }
+        for (const hit of resolveEdgeHits(edge, value, indexes, virtualFamilies)) {
+          addLink(outgoing, source.entryId, hit.family.family, hit.record, field);
+          addLink(incoming, hit.record.entryId, source.family, source, field);
         }
-        if (!hit || !hitFamily) continue;
-        addLink(outgoing, source.entryId, hitFamily.family, hit, field);
-        addLink(incoming, hit.entryId, source.family, source, field);
       }
     }
   }
@@ -657,8 +727,12 @@ export interface GraphOrphan {
   recordId: string;
   name: string;
   source: string;
-  /** True when some declared edge targets this family (check these first). */
+  /** True when some declared edge targets this family. */
   targeted: boolean;
+  /** True when targeted and not declared as a leaf by design. */
+  checkFirst: boolean;
+  /** Reason from the declaration when this record is a leaf by design. */
+  leaf: string | null;
 }
 
 export interface GraphReport {
@@ -667,6 +741,8 @@ export interface GraphReport {
     records: number;
     edges: number;
     orphans: number;
+    checkFirst: number;
+    leaves: number;
     dangling: number;
     baselined: number;
     unbaselined: number;
@@ -693,13 +769,28 @@ function baselineFor(decl: GraphDeclaration, source: string, field: string): Gra
 
 let graphReportCache: GraphReport | null = null;
 
-function buildGraphReport(): GraphReport {
-  const decl: GraphDeclaration = isRecordMap(DATA.graph) ? (DATA.graph as GraphDeclaration) : {};
+function leafFor(decl: GraphDeclaration, source: string): string | null {
+  const rel = relSource(source);
+  for (const leaf of decl.leaves || []) {
+    const record = String(leaf.record || '').replace(/\\/g, '/');
+    if (!record) continue;
+    if (record === rel || rel.endsWith(`/${record}`)) {
+      const reason = String(leaf.reason || '').trim();
+      return reason || null;
+    }
+  }
+  return null;
+}
+
+function buildGraphReport(declOverride?: GraphDeclaration): GraphReport {
+  const decl: GraphDeclaration =
+    declOverride ?? (isRecordMap(DATA.graph) ? (DATA.graph as GraphDeclaration) : {});
   const indexes = buildFamilyIndexes(decl);
+  const virtualFamilies = decl.virtualFamilies || {};
   const families: GraphFamilyReport[] = [];
   const dangling: GraphDangling[] = [];
   const targetFamilies = new Set<string>();
-  for (const edge of decl.edges || []) {
+  for (const edge of allEdges(decl)) {
     if (!edge || edge.kind === 'literal') continue;
     const targets = Array.isArray(edge.target) ? edge.target.map(String) : edge.target ? [String(edge.target)] : [];
     for (const t of targets) targetFamilies.add(t);
@@ -713,7 +804,7 @@ function buildGraphReport(): GraphReport {
     for (const rec of index?.byId.values() || []) records.set(rec.entryId, rec);
 
     let edges = 0;
-    for (const edge of decl.edges || []) {
+    for (const edge of allEdges(decl)) {
       if (!edge || String(edge.family || '') !== key) continue;
       const collect = edge.kind === 'literal' ? collectLiteralStrings : collectStrings;
       const field = String(edge.field || '');
@@ -731,7 +822,7 @@ function buildGraphReport(): GraphReport {
     });
   }
 
-  for (const edge of decl.edges || []) {
+  for (const edge of allEdges(decl)) {
     if (!edge || edge.kind === 'literal') continue;
     const sourceFamily = String(edge.family || '');
     const index = indexes.get(sourceFamily);
@@ -742,14 +833,7 @@ function buildGraphReport(): GraphReport {
     for (const rec of index.byId.values()) records.set(rec.entryId, rec);
     for (const rec of records.values()) {
       for (const value of edgeValues(rec.raw, field)) {
-        let hit = false;
-        for (const t of targets) {
-          if (indexes.get(t)?.byId.has(value)) {
-            hit = true;
-            break;
-          }
-        }
-        if (hit) continue;
+        if (resolveEdgeHits(edge, value, indexes, virtualFamilies).length > 0) continue;
         const source = asText(rec.raw._sourceFile);
         dangling.push({
           family: sourceFamily,
@@ -772,7 +856,7 @@ function buildGraphReport(): GraphReport {
     `${a.sourceRel}.${a.field}.${a.value}`.localeCompare(`${b.sourceRel}.${b.field}.${b.value}`),
   );
 
-  const related = buildRelatedIndex();
+  const related = buildRelatedIndex(decl);
   const linked = new Set<string>();
   for (const [entryId, rel] of Object.entries(related)) {
     linked.add(entryId);
@@ -788,6 +872,7 @@ function buildGraphReport(): GraphReport {
     const targeted = targetFamilies.has(family);
     for (const entry of cat.entries) {
       if (linked.has(entry.id)) continue;
+      const leaf = leafFor(decl, entry.source);
       orphans.push({
         entryId: entry.id,
         categoryKey: cat.key,
@@ -798,6 +883,8 @@ function buildGraphReport(): GraphReport {
         name: entry.name,
         source: entry.source,
         targeted,
+        checkFirst: targeted && leaf === null,
+        leaf,
       });
     }
   }
@@ -815,6 +902,8 @@ function buildGraphReport(): GraphReport {
       records: families.reduce((n, f) => n + f.records, 0),
       edges: families.reduce((n, f) => n + f.edges, 0),
       orphans: orphans.length,
+      checkFirst: orphans.filter((o) => o.checkFirst).length,
+      leaves: orphans.filter((o) => o.leaf !== null).length,
       dangling: dangling.length,
       baselined,
       unbaselined: dangling.length - baselined,
@@ -831,4 +920,9 @@ function buildGraphReport(): GraphReport {
 export function graphReport(): GraphReport {
   if (!graphReportCache) graphReportCache = buildGraphReport();
   return graphReportCache;
+}
+
+/** Report for an explicit declaration, used by receipt negative controls. */
+export function graphReportFor(decl: GraphDeclaration): GraphReport {
+  return buildGraphReport(decl);
 }
