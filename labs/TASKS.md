@@ -15883,3 +15883,71 @@ Task key: T129-SYN-FYY5V (`task_ids.py next --lane SYN --offline`; branch
    inferable; `git diff --check` clean.
 
 Report: [`labs/reports/T129-SYN-FYY5V_NET_SCALE_ROUND3.md`](./reports/T129-SYN-FYY5V_NET_SCALE_ROUND3.md).
+
+## 2026-12-29s -- T130-SYN-FTCCZ -- experiences lane round 3: durable player mail, parcels, cash on delivery and expiry
+
+Task key: `T130-SYN-FTCCZ` (round 3 experiences-lane key; branch cut from
+`cairn` at `3d730fbe`, scale round 3 / PR #431). No gameplay numbers, ranks or
+permissions changed; no `game/data` change.
+
+1. **MAILBOX + DURABLE RECORDS.** New `MailService` autoload
+   (`game/core/services/mail_service.gd`, no `class_name`): each player has a
+   mailbox named by player id under `mail:mailboxes` (one DictStore key, so a
+   send/claim/expiry writes on one side of a crash). A mail holds a letter, an
+   attached item parcel (`[{item_id, quantity}]`), optional cash and an
+   optional COD price. `list_mailbox(id)` reads one list with sender, subject,
+   whether anything is attached, parcel count, cash, COD, state (unclaimed /
+   claimed / returned) and days left; `format_mailbox` is the chat line.
+2. **SENDING (ONE DOOR).** `send_mail(player, to, subject, letter, parcel,
+   cash, cod_price)` validates everything before touching a purse, a bag or a
+   mailbox. Clean refusals: `unknown_recipient`, `empty_mail` (blank letter and
+   empty parcel), `insufficient_gold` (cash over the sender purse),
+   `parcel_too_large` (>10 items), `mailbox_full` (10 unclaimed mails), plus
+   `invalid_parcel`, `invalid_amount`, `cod_requires_parcel`, `parcel_missing`,
+   `no_inventory`. Refusals write a receipt and leave mailboxes, gold and bags
+   unchanged. Claim (`claim_mail`) delivers the letter, parcel and cash intact.
+3. **CASH ON DELIVERY.** A sender sets `cod_price > 0` on a parcel. Claiming
+   debits the receiver and credits the sender in one step, then hands over the
+   parcel; a short purse is refused `insufficient_gold` with the parcel still
+   held, and a second claim is refused `already_claimed` and moves nothing.
+4. **EXPIRY.** Unclaimed mail older than `EXPIRY_DAYS` (7) returns to the
+   sender's mailbox with `returned = true` and the parcel and cash intact, and
+   writes an `expiry` receipt both parties can read; the sender claims the
+   returned mail like any other. Expiry runs on service start and before
+   mailbox reads, sends and claims.
+5. **RECEIPTS + SURFACES.** `mail:receipts` (cap 200) stores send, claim,
+   expiry and refusal records (`receipts_for`, `latest_receipt_for`,
+   `get_receipt`, `format_receipt`). Chat verbs `/mail`, `/sendmail`,
+   `/claimmail`, `/mailreceipt` route through `ChatService` to
+   `MailService.handle_mail_command`; `labs/prd-mail.md` documents them. New
+   `MailUI` panel (`mail` panel id, menu bar "Mail" row): mailbox list with
+   Claim, Send letter modal (recipient, subject, letter, parcel, cash, COD
+   price), Last receipt and Claim receipt modal.
+6. **RECEIPT TEST.** New `game/tests/test_mail_service.gd` (24/0,
+   `[economy]`): send+claim with letter, parcel and cash intact; clean
+   refusals; COD one-step gold move; short-purse refusal with parcel held;
+   double claim refused; expiry returning parcel and cash with a two-party
+   receipt; restart showing the mailbox, contents and receipts.
+7. **FRAMES.** Viewed 3 rendered 1280x720 frames (Xvfb + lavapipe Vulkan):
+   mailbox list with one letter ("Welcome to the hall", "no attachment") and
+   one parcel ("Care package", "attached: parcel: 1 item(s), cash: 15 gold,
+   COD: 120 gold", "Claim (120 g)"); Send letter modal with a parcel
+   ("furn_plank_bed x 1") and a COD price ("250") filled in; Claim receipt
+   ("Done (claim)", "Mail #2 | Subject: Care package", parcel, cash, COD 120,
+   "Gold moved: 120 gold", one Close). The first send-modal frame clipped the
+   COD field below the scroll; the form now pairs recipient+subject and
+   cash+COD price and was re-shot and viewed.
+8. **GATES.** import 0 errors; smoke 25/0; focused batch 15/15
+   (`test_mail_service`, `test_housing_ownership`, `test_housing_plot`,
+   `test_housing_persistence`, `test_guild_durability`,
+   `test_economy_wallet_rows`, `test_economy_vault_refusal`,
+   `test_chat_route_coverage`, `test_chat_settings`,
+   `test_data_graph_walker`, `test_data_graph_receipt`, `test_menu_keys`,
+   `test_panel_openers`, `test_ui_theme`, `test_ui_buttons`);
+   `--lint-sets` OK (819 names, 872 runnable, 53 pinned);
+   `check_docs_links.py` OK; `task_ids.py check` OK; `sync:data` + `check:data`
+   OK (59 categories, mirror current); tresridge lint 0 violations (59
+   families, 1,436 records, 3,490 edges), graph `--against` 0 added, 0
+   removed, 0 changed, 1 not inferable; `git diff --check` clean.
+
+Report: [`labs/reports/T130-SYN-FTCCZ_MAIL_PARCELS_COD.md`](./reports/T130-SYN-FTCCZ_MAIL_PARCELS_COD.md).

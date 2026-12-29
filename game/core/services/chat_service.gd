@@ -613,6 +613,14 @@ func _handle_command(sender_id: String, channel: Channel, command: String, targe
 			return _cmd_housing(sender_id, "housereceipt", args)
 		"plotinfo":
 			return _cmd_housing(sender_id, "plotinfo", args)
+		"mail":
+			return _cmd_mail(sender_id, "mail", args)
+		"sendmail":
+			return _cmd_mail(sender_id, "sendmail", args)
+		"claimmail":
+			return _cmd_mail(sender_id, "claimmail", args)
+		"mailreceipt":
+			return _cmd_mail(sender_id, "mailreceipt", args)
 		"marketoffer":
 			return _cmd_market_offer(sender_id, args)
 		"marketoffers":
@@ -1605,6 +1613,14 @@ func _cmd_housing(sender_id: String, command: String, args: Array) -> bool:
 	var ds = get_node_or_null(NodePath("/root/HousingService"))
 	if ds != null and ds.has_method("handle_housing_command"):
 		return ds.handle_housing_command(sender_id, command, args)
+	return false
+
+## Command: /mail /sendmail /claimmail /mailreceipt. MailService is registered
+## after ChatService: lazy resolution.
+func _cmd_mail(sender_id: String, command: String, args: Array) -> bool:
+	var ds = get_node_or_null(NodePath("/root/MailService"))
+	if ds != null and ds.has_method("handle_mail_command"):
+		return ds.handle_mail_command(sender_id, command, args)
 	return false
 
 ## Market bidding (round 109): /marketoffer /marketoffers /marketwithdraw
