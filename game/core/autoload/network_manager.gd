@@ -444,6 +444,16 @@ func send_to_server(message: Dictionary) -> bool:
 		return false
 	return _queue_send(message)
 
+## The peer that sent an any_peer RPC. Payload peer ids are data, never
+## identity. get_remote_sender_id() is 0 on a local call_local invocation
+## (the host calling its own handler), so that one case falls back to the
+## payload id.
+func _rpc_sender_peer_id(payload_peer_id: int = 1) -> int:
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	if sender_id > 0:
+		return sender_id
+	return payload_peer_id
+
 ## Server-side RPC to receive client messages.
 @rpc("any_peer", "call_local")
 func _receive_client_message(message: Dictionary) -> void:
@@ -453,24 +463,25 @@ func _receive_client_message(message: Dictionary) -> void:
 	# Forward to appropriate service based on message type
 	if message.has("type"):
 		var msg_type: String = message["type"]
+		var sender_peer: int = _rpc_sender_peer_id(int(message.get("peer_id", 1)))
 		match msg_type:
 			"input":
 				# Input is simulated client-side; a server-side client-input
 				# handler only exists if the manager grows one (issue #35: this
 				# used to call a method that never existed and threw).
 				if InputManager and InputManager.has_method("handle_client_input"):
-					InputManager.handle_client_input(message.get("peer_id", 1), message.get("data", {}))
+					InputManager.handle_client_input(sender_peer, message.get("data", {}))
 				else:
 					_warn_unrouted("input")
 			"action":
 				if InteractionLayer and InteractionLayer.has_method("handle_client_action"):
-					InteractionLayer.handle_client_action(message.get("peer_id", 1), message.get("data", {}))
+					InteractionLayer.handle_client_action(sender_peer, message.get("data", {}))
 				else:
 					_warn_unrouted("action")
 			"chat":
-				_handle_client_chat(message.get("peer_id", 1), message.get("data", {}))
+				_handle_client_chat(sender_peer, message.get("data", {}))
 			"character_select":
-				_handle_character_select(message.get("peer_id", 1), message.get("data", {}))
+				_handle_character_select(sender_peer, message.get("data", {}))
 			_:
 				_warn_unrouted(msg_type)
 
@@ -1058,14 +1069,16 @@ func _request_full_state_sync() -> void:
 func _receive_full_sync_request(requesting_peer_id: int) -> void:
 	if not is_server:
 		return
-	if not connected_peers.has(requesting_peer_id):
+	# Use the RPC sender, not the argument a caller can set.
+	var sender_peer: int = _rpc_sender_peer_id(requesting_peer_id)
+	if not connected_peers.has(sender_peer):
 		return
 
-	_log("info", "Server received full sync request from peer %d" % requesting_peer_id)
+	_log("info", "Server received full sync request from peer %d" % sender_peer)
 
 	# Delegate to TickService to send full scope snapshot
 	if TickService:
-		TickService.send_full_scope_sync(requesting_peer_id)
+		TickService.send_full_scope_sync(sender_peer)
 
 ## Get the client's local state tree (for reading predicted state)
 func get_client_state_tree() -> StateTreeScript:

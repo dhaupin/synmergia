@@ -59,6 +59,8 @@ const SALT_BYTES := 16
 const MAX_LOGIN_ATTEMPTS := 5
 const LOGIN_COOLDOWN_SEC := 10.0
 const SESSION_TOKEN_BYTES := 24
+const MAX_ACCOUNT_ID_LENGTH := 64
+const MAX_PASSWORD_LENGTH := 256
 
 ## DictStore key prefix for accounts
 const _kv_prefix := "login:account:"
@@ -89,6 +91,9 @@ func _ready() -> void:
 
 func login(account_id: String, password: String) -> bool:
 	account_id = _sanitize_id(account_id)
+	if account_id.length() > MAX_ACCOUNT_ID_LENGTH or password.length() > MAX_PASSWORD_LENGTH:
+		_fail("Incorrect password")
+		return false
 	if not _check_rate_limit(account_id):
 		_fail("Too many attempts. Please wait before trying again.")
 		return false
@@ -131,6 +136,9 @@ func register(account_id: String, password: String, display_name: String = "", e
 	if account_id == "":
 		_fail("Account name cannot be empty")
 		return false
+	if account_id.length() > MAX_ACCOUNT_ID_LENGTH:
+		_fail("Account name is too long")
+		return false
 	# The subaccount id space is reserved (sec 17.1): a human may not
 	# register an id in it (no squatting the managed lane's name).
 	if account_id.ends_with("~agent"):
@@ -141,6 +149,9 @@ func register(account_id: String, password: String, display_name: String = "", e
 		return false
 	if password.length() < 6:
 		_fail("Password must be at least 6 characters")
+		return false
+	if password.length() > MAX_PASSWORD_LENGTH:
+		_fail("Password is too long")
 		return false
 	if _store.has(account_id):
 		_fail("Account already exists")
@@ -514,10 +525,12 @@ func _verify_password(account_id: String, password: String) -> bool:
 	if actual.size() != expected.size():
 		_record_failed_attempt(account_id)
 		return false
+	var mismatch: int = 0
 	for i in range(actual.size()):
-		if actual[i] != expected[i]:
-			_record_failed_attempt(account_id)
-			return false
+		mismatch |= actual[i] ^ expected[i]
+	if mismatch != 0:
+		_record_failed_attempt(account_id)
+		return false
 	return true
 
 func _derive_hash(password: String, salt: PackedByteArray) -> PackedByteArray:
@@ -536,11 +549,8 @@ func _derive_hash(password: String, salt: PackedByteArray) -> PackedByteArray:
 	return h
 
 func _random_bytes(n: int) -> PackedByteArray:
-	var b := PackedByteArray()
-	b.resize(n)
-	for i in range(n):
-		b[i] = randi() % 256
-	return b
+	var crypto := Crypto.new()
+	return crypto.generate_random_bytes(n)
 
 func _mint_session_token() -> String:
 	return _random_bytes(SESSION_TOKEN_BYTES).hex_encode()
