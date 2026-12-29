@@ -124,8 +124,12 @@ A temporary probe drove the real `HousingUI` over a real `HousingService`
   `test_economy_vault_refusal`, `test_vault_balance`,
   `test_data_graph_receipt`, `test_data_graph_walker`,
   `test_notification_settings`, `test_notification_center`,
-  `test_chat_settings`. No mail service or test exists in the tree yet (see
-  round 3 below); the notification/chat tests stand in that area.
+  `test_chat_settings`, `test_interaction_modal` 35/0. No mail service or
+  test exists in the tree yet (see round 3 below); the notification/chat
+  tests stand in that area. CI g1 first failed `test_interaction_modal`
+  because the new placeholder label uppercased every word (field name read
+  "Player Name" instead of "Player name"); only the first letter is
+  uppercased now and it passes.
 - `--lint-sets`, `check_docs_links.py`, `task_ids.py check`, `sync:data`,
   `check:data`, tresridge lint and graph check: results in the TASKS.md
   section and the final summary.

@@ -252,7 +252,8 @@ func _build(title_text: String, body_text: String, confirm_text: String,
 		_input_field.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 		# A placeholder is a hint, not a label: it disappears on the first
 		# keystroke, so the field carries its own name.
-		UIStyles.apply_accessibility(_input_field, input_placeholder.capitalize())
+		var field_label: String = input_placeholder.substr(0, 1).to_upper() + input_placeholder.substr(1)
+		UIStyles.apply_accessibility(_input_field, field_label)
 		# Enter performs the modal's own action: a single-field dialog that
 		# ignored Return made the player reach for the mouse.
 		_input_field.text_submitted.connect(func(_text: String) -> void: _confirm())

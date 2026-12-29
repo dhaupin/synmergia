@@ -15742,7 +15742,10 @@ permissions changed; no `game/data` change.
    re-shot and viewed.
 6. **GATES.** import rc=0 (0 script/parse errors); smoke 25/0; housing batch
    8/8; guild/economy/graph/notification-chat batch 12/12 (no mail service or
-   test exists in the tree);    `--lint-sets` OK (818 names, 871 runnable, 53
+   test exists in the tree); `test_interaction_modal` 35/0 (CI g1 caught that
+   the new placeholder label uppercased every word, so the default field name
+   read "Player Name"; only the first letter is uppercased now);
+   `--lint-sets` OK (818 names, 871 runnable, 53
    untriaged); `check_docs_links.py` OK (347 files); `task_ids.py check` OK
    (104 rows, max T127); `sync:data` + `check:data` OK (59 categories);
    tresridge 1.2.0 lint (59 families, 1,436 records, 3,490 edges, 0
