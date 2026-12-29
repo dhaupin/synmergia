@@ -49,6 +49,7 @@ feature list.
 | Decorative furnishings (round 109) | `place_furnishing`, `move_furnishing`, `take_furnishing`, `furnishings_for` | Placeable Hearth Kit items that are not craft stations; spot `(x, z)` inside the room; bag item consumed/refunded; layout persisted on the deed under `furnishings` |
 | Layout restore (round 109; T104-SYN-5NR9H) | `_restore_built_plots`, `_restore_plot` | A restarted service reads the deed and rebuilds the house, door, interior, furnishing nodes, placed station nodes at their yard seats, the house guard (same id/name, registered) and the personal ankh (same id/zone/access) |
 | Placed-object durability (T104-SYN-5NR9H) | `_persist_layout`, `_apply_deed_to_plot` | The deed stores `stations` (`furnishing_id` + `slot` + `node_id`), `guard` (`id` + `name`) and `ankh` (`id`) beside `house_tier` and `furnishings`; a scene-registered plot reads the deed at `register_plot` |
+| Ownership policy (T127-SYN-1RD7A) | `list_plot_for_sale`, `unlist_plot`, `buy_listed_plot`, `demolish_plot`, `demolish_deed`, `relocate_building`, `receipts_for`, `get_receipt`, `format_receipt` | Whole-deed sale/relocate/demolish on the durable deed; receipts persist under `housing:receipts`; refusals leave deed, gold and stored things unchanged |
 
 The demo plot is registered in `game/scenes/worlds/globe_world.gd` as
 `plot_haven_1` near the spawn surface, with a 50,000 gold price. There is no
@@ -72,6 +73,12 @@ The demo plot is registered in `game/scenes/worlds/globe_world.gd` as
 | `/placefurnishing <furnishing_id> [x z]` | Places a decorative furnishing at spot `(x, z)` inside your house (round 109) |
 | `/movefurnishing <n> <x z>` | Moves furnishing #n to a new spot inside the room (round 109) |
 | `/takefurnishing <n>` | Takes furnishing #n back into your bag (round 109) |
+| `/sellplot <gold>` | Lists your whole deed for sale at the price you name (T127-SYN-1RD7A) |
+| `/unlistplot` | Takes your own deed off the sale board (T127-SYN-1RD7A) |
+| `/buydeed <plot_id>` | Buys another player's listed deed; gold and the whole deed move together (T127-SYN-1RD7A) |
+| `/demolish` | Demolishes your whole deed and its stored objects (T127-SYN-1RD7A) |
+| `/relocate <x> <z>` | Moves the building on your own plot to a plot-space seat (T127-SYN-1RD7A) |
+| `/housereceipt [n]` | Reads your latest housing receipt, or receipt #n if you are a party to it (T127-SYN-1RD7A) |
 
 All commands are routed through `ChatService` into
 `HousingService.handle_housing_command`. The service resolves the nearest
@@ -224,7 +231,41 @@ service is in the tree.
 Still runtime-only: the interior tracking (`_inside`, which player is inside
 which room) and the account-level home bind survive only as far as the player
 / `RespawnService` state persists. There is still no storage chest, teleport
-home, guild house or plot sale/relocation/demolition.
+home or guild house.
+
+## Ownership policy (T127-SYN-1RD7A)
+
+The deed carries `deed_id` (default: the plot id; plots that share a `deed_id`
+form one multi-plot deed), `for_sale`, `sale_price` and `building_offset`
+(`{x, y, z}` in plot space). Every ownership action acts on the WHOLE deed:
+
+- **Sale.** `list_plot_for_sale(player, plot_id, price)` lets the owner name a
+  price (1..1,000,000 gold); `unlist_plot` clears it. `buy_listed_plot(buyer,
+  plot_id)` validates the buyer's purse first, then debits the buyer and credits
+  the seller in one step and moves every record in the deed group (owner,
+  house, furnishings, stations, guard, ankh, upkeep window) to the buyer. Live
+  guard and ankh access scopes are re-stamped to the buyer, the door visitor
+  list is cleared, and the plot is taken off the sale board. A refusal
+  (`self_sale`, `not_for_sale`, `not_owner`, `insufficient_gold`,
+  `seller_unavailable`, `transfer_failed`) moves no gold and writes no deed.
+- **Relocate.** `relocate_building(player, plot_id, offset)` moves the house on
+  the owner's plot to a new plot-space seat within the plot radius, stores
+  `building_offset` on every record of the deed, and re-seats the live house.
+  A non-owner is refused `not_owner`; that refusal is the "someone else's
+  building" case.
+- **Demolish.** `demolish_plot(player, plot_id)` destroys a single-plot deed;
+  when the deed covers more than one plot it refuses `partial_deed` and leaves
+  everything intact. `demolish_deed(player, deed_id)` destroys the whole deed
+  (every plot, house, furnishing, station, guard and ankh) and resets each plot
+  to unowned. There is no gold refund for razed objects.
+- **Receipts.** Every success and every refusal writes one record to
+  `housing:receipts` (capped at 200): `{id, kind, ok, reason, sentence, at,
+  plot_id, deed_id, actor_id, counterparty_id, seller_id, buyer_id, price,
+  moved, ...}`. `receipts_for(player_id)` returns every receipt the player is a
+  party to (actor, counterparty, seller or buyer); `get_receipt(id)` and
+  `format_receipt(receipt)` read one; `/housereceipt` and the panel's Last
+  receipt button show them. The housing panel adds Sell (price modal), Unlist,
+  Buy deed, Demolish (confirmation modal) and the Transfer receipt modal.
 
 ## Receipts
 
@@ -258,6 +299,13 @@ home, guild house or plot sale/relocation/demolition.
   and the ankh (same id/zone/owner scope); `remove_station` and
   `/dismissguard` against restored objects; re-placing a freed guard slot; and
   a scene-registered plot reading its persisted owner on a fresh service.
+- `game/tests/test_housing_ownership.gd` (T127-SYN-1RD7A): a sale that moves
+  gold and the whole deed together with a transfer receipt both parties can
+  read, a sale refused for lack of gold (and self-sale / not-owner /
+  not-listed refusals) leaving gold, deed and stored things unchanged, a
+  one-plot demolish of a two-plot deed refused, a relocate refused for someone
+  else's building, a relocation stored and restored, and a restart that shows
+  the new owner, stored objects and receipt.
 - `game/tests/test_chat_route_coverage.gd` (T104-SYN-5NR9H, 8 checks): every
   `HousingService.handle_housing_command` arm has a `ChatService` housing route
   to the same command (a bijection), the Commands table in this document
@@ -287,8 +335,12 @@ Those are not shipped.
   the receipt.
 - No interior/exterior customization, no storage chest, no teleport-home
   command and no guild house.
-- No relocation, sale, abandonment or demolition. One plot per player and one
-  house per plot are hard rules.
+- **Ownership policy is CLOSED (T127-SYN-1RD7A).** Sale, relocation and
+  demolition act on the whole durable deed with clean refusals and durable
+  receipts. `test_housing_ownership.gd` is the receipt. One plot per player and
+  one house per plot remain the rules for a fresh purchase; a player who buys
+  another player's listed deed holds that deed as a second deed (or a
+  multi-plot deed when it covers several plots). Abandonment has no command.
 - `prd.md` sec. 8 lists four house types (small/medium/large/mansion) and
   several P1 features that do not exist; the data has three tiers
   (Claim/Cottage/Hall) and the service has the narrower surface above.

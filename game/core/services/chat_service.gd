@@ -599,6 +599,18 @@ func _handle_command(sender_id: String, channel: Channel, command: String, targe
 			return _cmd_housing(sender_id, "movefurnishing", args)
 		"takefurnishing":
 			return _cmd_housing(sender_id, "takefurnishing", args)
+		"sellplot":
+			return _cmd_housing(sender_id, "sellplot", args)
+		"unlistplot":
+			return _cmd_housing(sender_id, "unlistplot", args)
+		"buydeed":
+			return _cmd_housing(sender_id, "buydeed", args)
+		"demolish":
+			return _cmd_housing(sender_id, "demolish", args)
+		"relocate":
+			return _cmd_housing(sender_id, "relocate", args)
+		"housereceipt":
+			return _cmd_housing(sender_id, "housereceipt", args)
 		"plotinfo":
 			return _cmd_housing(sender_id, "plotinfo", args)
 		"marketoffer":
