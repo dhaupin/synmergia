@@ -141,10 +141,10 @@ test('graph report totals and family counts match the generated declaration', ()
   assert.deepEqual(report.totals, {
     families: 59,
     records: 1429,
-    edges: 3473,
-    orphans: 156,
-    checkFirst: 46,
-    leaves: 20,
+    edges: 3488,
+    orphans: 147,
+    checkFirst: 2,
+    leaves: 55,
     dangling: 13,
     baselined: 13,
     unbaselined: 0,
@@ -163,23 +163,27 @@ test('graph report totals and family counts match the generated declaration', ()
   // Full family record/edge table, so any count drift fails.
   assert.equal(
     sha256(report.families.map((f) => [f.key, f.records, f.edges])),
-    '3e251a39860d25bbb582a96952571e72df2589dea8ddc97429dc05c9ef364348',
+    '753f4eded528932ead8d36b011141cfc0c73cf0ea314bf2dd0e501f88706ffb8',
   );
 });
 
 test('graph report orphan list is pinned and isolated in both directions', () => {
   const report = graphReport();
-  assert.equal(report.orphans.length, 156);
-  assert.equal(report.orphans.filter((o) => o.checkFirst).length, 46);
-  assert.equal(report.orphans.filter((o) => o.leaf !== null).length, 20);
-  assert.equal(sha256(report.orphans.map((o) => o.entryId)), '9da2ef85ace8940ab71fdbd036f34a4c27cc90e6766e6e0ee29cb527dc269481');
+  assert.equal(report.orphans.length, 147);
+  assert.equal(report.orphans.filter((o) => o.checkFirst).length, 2);
+  assert.equal(report.orphans.filter((o) => o.leaf !== null).length, 55);
+  assert.equal(sha256(report.orphans.map((o) => o.entryId)), 'bd91d2d3876ca4cc02a927d52644c8b72ba1d745b733d370ddb4a75d98cf1726');
   assert.equal(
     sha256(report.orphans.filter((o) => o.checkFirst).map((o) => o.entryId)),
-    '2c6e6b7986fbd722f7a8828d89bf86acccdac360d6de582901dbcf1b09c75d00',
+    '54a1132379a0be4a1d57665e06a2e0fa11ca4f67bf0b3b2505d520087e90e592',
   );
+  assert.deepEqual(report.orphans.filter((o) => o.checkFirst).map((o) => o.entryId), [
+    'titles:deepseabaron',
+    'titles:pillarsworn',
+  ]);
   assert.equal(
     sha256(report.orphans.filter((o) => o.leaf !== null).map((o) => [o.entryId, o.leaf])),
-    'c9c070bce71ef67cfa0952dc6465fa3215d9453c6a40038250d28f9d45839d49',
+    'e11fe4170de0a60b84fd3f80b3c9f899fdc039e4b0f12b0c6e1e432703ab7174',
   );
   const entries = new Set(buildCodex().flatMap((c) => c.entries.map((e) => e.id)));
   const index = relatedIndex();
@@ -199,19 +203,40 @@ test('graph report orphan list is pinned and isolated in both directions', () =>
   assert.equal(elixir.checkFirst, false);
   assert.match(elixir.leaf || '', /category stock/);
   assert.equal(elixir.family, 'consumables');
+  // A status effect with no consumer is an unused leaf with a plain reason.
+  const wall = report.orphans.find((o) => o.entryId === 'status_effects:buff_firewall_protect');
+  assert.ok(wall, 'Firewall Protected is an orphan');
+  assert.equal(wall.checkFirst, false);
+  assert.match(wall.leaf || '', /^unused: no skill, item, or code applies it/);
   // Every declared leaf is an orphan, so no leaf is silently ignored.
   const decl = loadDeclaration(DECLARATION);
-  assert.equal(decl.leaves.length, 20);
+  assert.equal(decl.leaves.length, 55);
   for (const leaf of decl.leaves) {
-    const id = leaf.record.replace(/\.tres$/, '').replace(/^.*?\/([^/]+)$/, (m, stem) => stem);
-    assert.ok(report.orphans.some((o) => o.leaf === leaf.reason && o.recordId === id), `${leaf.record} is an orphan leaf`);
+    const rel = (o) => String(o.source || '').replace(/^game\/data\//, '');
+    assert.ok(report.orphans.some((o) => o.leaf === leaf.reason && rel(o) === leaf.record), `${leaf.record} is an orphan leaf`);
   }
 });
 
-test('new declared edges close monster skills, model paths, and houses', () => {
+test('new declared edges close monster skills, model paths, houses, achievements and worlds', () => {
   const report = graphReport();
   const decl = loadDeclaration(DECLARATION);
   assert.ok(decl.edges.some((e) => e.family === 'enemies' && e.field === 'skills' && e.kind === 'refs' && e.target === 'skills'));
+  assert.ok(decl.edges.some((e) => e.family === 'achievements' && e.field === 'required_achievements' && e.kind === 'refs' && e.target === 'achievements'));
+  assert.ok(decl.edges.some((e) => e.family === 'world_content' && e.field === 'structures.target_world' && e.kind === 'nested' && e.target === 'worlds'));
+  assert.ok(!decl.edges.some((e) => e.family === 'worlds' && (e.field === 'parent_world' || e.field === 'content_world')));
+  for (const id of ['achievements:ob_wake', 'achievements:ob_first_skill', 'achievements:ob_first_kill', 'achievements:ob_loot', 'achievements:ob_explorer', 'achievements:ob_graduation', 'achievements:waymaker_10', 'achievements:kill_streak_3', 'worlds:moon']) {
+    assert.ok(!report.orphans.some((o) => o.entryId === id), `${id} is linked, not an orphan`);
+  }
+  const bench = report.orphans.find((o) => o.entryId === 'worlds:bench');
+  assert.ok(bench, 'the DEV_ONLY bench world is an orphan leaf');
+  assert.equal(bench.checkFirst, false);
+  assert.match(bench.leaf || '', /DEV_ONLY 100 m test bench/);
+  assert.deepEqual(relatedForEntry('worlds:moon').incoming.map((g) => [g.family, g.links.map((l) => [l.entryId, l.fields])]), [
+    ['world_content', [['world_content:main', ['structures.target_world']]]],
+  ]);
+  assert.deepEqual(relatedForEntry('achievements:ob_first_skill').incoming.map((g) => [g.family, g.links.map((l) => l.entryId)]), [
+    ['achievements', ['achievements:ob_first_kill']],
+  ]);
   assert.equal(decl.pathEdges.length, 3);
   assert.ok(decl.pathEdges.every((e) => e.kind === 'virtual' && e.pattern === 'res://data/models/props/<model>.glb'));
   for (const id of ['skills:monster_bite', 'skills:monster_void_bolt', 'models:furn_anvil_iron', 'models:house_claim', 'models:interior_hall', 'houses:house_claim']) {
@@ -243,6 +268,17 @@ test('negative control: dropping an edge changes the orphan count and fails the 
   assert.equal(rPath.totals.orphans, report.totals.orphans + 11);
   assert.equal(rPath.totals.checkFirst, report.totals.checkFirst + 11);
   assert.ok(rPath.orphans.some((o) => o.entryId === 'models:furn_anvil_iron'));
+  const droppedAchievements = { ...decl, edges: decl.edges.filter((e) => !(e.family === 'achievements' && e.field === 'required_achievements')) };
+  const rAchievements = graphReportFor(droppedAchievements);
+  assert.equal(rAchievements.totals.orphans, report.totals.orphans + 8);
+  assert.equal(rAchievements.totals.checkFirst, report.totals.checkFirst + 8);
+  const wake = rAchievements.orphans.find((o) => o.entryId === 'achievements:ob_wake');
+  assert.ok(wake && wake.checkFirst, 'ob_wake returns to check-first when required_achievements is dropped');
+  const droppedWorlds = { ...decl, edges: decl.edges.filter((e) => !(e.family === 'world_content' && e.field === 'structures.target_world')) };
+  const rWorlds = graphReportFor(droppedWorlds);
+  assert.equal(rWorlds.totals.orphans, report.totals.orphans + 1);
+  assert.equal(rWorlds.totals.checkFirst, report.totals.checkFirst + 1);
+  assert.ok(rWorlds.orphans.some((o) => o.entryId === 'worlds:moon' && o.checkFirst));
 });
 
 test('graph report dangling list carries every baseline', () => {
@@ -278,6 +314,8 @@ test('baseline sections 2 and 4 agree with the graph and the check fails on drif
   const doc = readFileSync(BASELINE_DOC, 'utf-8');
   const decl = loadDeclaration(DECLARATION);
   assert.equal(docGraphDiff(doc, decl), null, 'current doc matches game/data/relations.json');
+  assert.match(doc, /\| `achievements` \| `required_achievements` \| refs \| `achievements` \| yes \|/);
+  assert.match(doc, /\| `world_content` \| `structures\.target_world` \| nested \| `worlds` \| yes \|/);
   assert.match(doc, /### 2\.1 Declared families \(59\)/);
   assert.match(doc, /\| `weather_events` \| `weather_` \| `WeatherEventData` \|/);
   assert.match(doc, /\| `dialogue_variants` \| `weather_event` \| ref \| `weather_events` \| no \|/);

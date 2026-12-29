@@ -15520,3 +15520,59 @@ new zones.
    `verify:codex` 18/0. Frames viewed: none (data and copy only).
 
 Report: [`labs/reports/T123-SYN-J1PA3_WORLD_LORE_HERALD_DEEP_VENDOR_TREES.md`](./reports/T123-SYN-J1PA3_WORLD_LORE_HERALD_DEEP_VENDOR_TREES.md).
+
+## 2026-12-29o -- T124-SYN-TSB5Y -- data graph step 6: declare real edges, classify dead and code-owned records
+
+Task key: `T124-SYN-TSB5Y` (`task_ids.py next --lane SYN --offline`; remote
+`T123-SYN-J1PA3` was already on `cairn`). Branch cut from `cairn` at
+`5b70edc4` (world lane round 7, PR #425). Baseline regenerated first: 59
+families, 1,429 records, 123 edges + 3 path edges, 3,456 tresridge edges
+(3,473 walked values), 156 orphans, 46 check-first, 20 leaves. No `.tres`
+record changed.
+
+1. **DECLARED EDGES.** Added `achievements.required_achievements -> achievements`
+   (`refs`, 13 values) and `world_content.structures.target_world -> worlds`
+   (`nested`, 2 values: `moon`, `underworld`). Closes 9 orphans: 8 achievements
+   (`ob_wake`, `ob_first_skill`, `ob_first_kill`, `ob_loot`, `ob_explorer`,
+   `kill_streak_3`, plus `ob_graduation` and `waymaker_10` now with outgoing
+   links) and the `moon` world. Did not declare `worlds.parent_world` /
+   `worlds.content_world`: `graph --against` reports them as removed drift
+   because inference sees the same id strings in `world_content`; graph check
+   is 0 added / 0 removed / 0 changed / 1 not inferable (exit 0).
+2. **45 CHECK-FIRST CLASSIFIED.** 8 status effects are unused leaves (no skill,
+   item or code applies them). 10 remaining achievements are code-owned leaves
+   with their `target_type` listener/service named. 3 GM classes are code-owned
+   leaves (`CharacterData.is_gm_class`, login contract). 2 hitbox profiles
+   (`hitbox_npc`, `hitbox_player`) and 3 movement profiles (`standard`,
+   `mechanical`, `aquatic`) are code-owned defaults; `movement_npc_ambient` and
+   `movement_lunar` are unused leaves. `faction_neutral` is a relations
+   map-key leaf; `bench` is a code-owned DEV_ONLY test world leaf. Dead leaves:
+   `currency_conduit_shard` (SkillAcademyService charges gold only, no loot
+   table drops it), `haven_siege` (demo horde started only by `/horde` admin
+   command/tests), `title_guild_founder` (`found_guild` sentinel, no grant
+   path), `title_veteran` / `title_veteran_account` (GM_GRANT / ACCOUNT with
+   no grant path). The 2 purchased titles `deepseabaron` / `pillarsworn` stay
+   check-first: catalog sink ids at
+   `game/data/balance/sigil_sink_catalog.tres:53,59` use `title_*` prefixes while
+   title ids are bare; `SigilSinkService._title_data_id` (line 162-165) strips
+   the prefix and tests pin it, so it is listed as a follow-up, not silently
+   retargeted.
+3. **COUNTS.** Orphans 156 -> 147 (-9 by edges); check-first 46 -> 2 (-44: 9
+   edges + 35 leaves); leaves 20 -> 55 (+35); edge values 3,473 -> 3,488 (+15);
+   rules 123 edges + 3 path edges -> 125 edges + 3 path edges (128); tresridge
+   edges 3,456 -> 3,471; dangling 13 / baselines 5 unchanged.
+4. **RECEIPT.** `test_codex_graph.mjs` 11/0 pins the new totals and hashes with
+   negative controls for `achievements.required_achievements` (+8 orphans) and
+   `world_content.structures.target_world` (+1, moon); graph receipt 43/0 pins
+   128 rules and 55 leaves; walker 14/0; `verify:codex` 18/0.
+5. **GATES.** import rc=0; smoke 25/0; naming lint 68/0; family parity 22/0;
+   graph walker 14/0; graph receipt 43/0; `--lint-sets` OK (814 names, 867
+   runnable, 53 untriaged); `test:codex-graph` 11/0; `verify:codex` 18/0;
+   `tsc --noEmit` rc=0; `check:docs-graph` OK; `check_docs_links.py` OK (344
+   files); `task_ids.py check` OK (104 rows, max T124); `sync:data` +
+   `check:data` OK (59 categories, 1,429 records); tresridge 1.2.0 lint (59
+   families, 1,429 records, 3,471 edges, 0/0) and graph `--against` (0 added,
+   0 removed, 0 changed, 1 not inferable, exit 0). Frames viewed: none (data
+   and declaration only).
+
+Report: [`labs/reports/T124-SYN-TSB5Y_DATA_GRAPH_STEP6.md`](./reports/T124-SYN-TSB5Y_DATA_GRAPH_STEP6.md).

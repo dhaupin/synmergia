@@ -2,8 +2,8 @@
 
 > **Status:** ACTIVE — the derivation, loader/lint graph and Codex publication
 > have shipped, including the public orphan/dangling report (Step 3).
-> Measured against `cairn` @ 2026-12-29 (`9c620a62`): 1,423 records, 59 families,
-> 122 declaration edges + 3 path edges, 20 leaf declarations, 5 baselines.
+> Measured against `cairn` @ 2026-12-29 (`5b70edc4`): 1,429 records, 59 families,
+> 125 declaration edges + 3 path edges, 55 leaf declarations, 5 baselines.
 > (Creation baseline: `staging` @ 2026-11-17, 1097 records, 55 families, 67 schemas.)
 > **Author:** Web Architecture Team
 > **Purpose:** Replace the current implicit, hand-maintained web of `.tres`
@@ -197,6 +197,12 @@ fields, 6 dangling.
       three `model_path` path edges (`furnishings.model_path`, `houses.model_path`,
       `houses.interior_model_path`) through the `pathEdges` list; added 20 leaf
       declarations with reasons. Orphans 190 -> 160; check-first 97 -> 47.
+- [x] Step 6 graph cleanup (T124-SYN-TSB5Y): declared
+      `achievements.required_achievements` and
+      `world_content.structures.target_world`; added 35 leaf declarations
+      (unused status effects, code-owned achievements/classes/profiles, dead
+      currency/horde/titles). Orphans 156 -> 147; check-first 46 -> 2 (the two
+      `title_*` sink-id titles stay as a reported follow-up).
 - [x] Generate `labs/data-authoring-baseline.md` §4 cross-reference tables from
       `relations.json` (T118-SYN-GZ67R) and §2's family/prefix table (T121-SYN-61SP5)
       with `scripts/check_data_graph_docs.mjs` failing on doc/graph drift in either
@@ -260,3 +266,4 @@ node scripts/tresridge_probe.mjs
 | 2026-12-29 | Web Architecture Team | Step 3 panel + generated tables shipped (T118-SYN-GZ67R): every Codex entry gets a graph-driven Related panel with outgoing and reverse links; baseline §4 is generated from `relations.json` and gated; `sync_godot_data.ts` reads the generated `codexCategory` table. |
 | 2026-12-29 | Web Architecture Team | Step 4 public report shipped (T121-SYN-61SP5): `/codex/graph` publishes family record/edge counts, orphans, and dangling references with baselines from the embedded declaration; baseline §2 is generated from `relations.json` and checked with §4. |
 | 2026-12-29 | Web Architecture Team | Step 5 graph cleanup (T122-SYN-C1BS5): declared `enemies.skills` and 3 path edges for `model_path`, added 20 leaf declarations with reasons; walker and Codex resolve path edges; orphans 190 -> 160, check-first 97 -> 47. No `.tres` changed. |
+| 2026-12-29 | Web Architecture Team | Step 6 graph cleanup (T124-SYN-TSB5Y): declared `achievements.required_achievements` and `world_content.structures.target_world`; added 35 leaf declarations (unused status effects, code-owned achievements/classes/hitbox/movement profiles, dead currency/horde/titles); orphans 156 -> 147, check-first 46 -> 2 (the two `title_*` sink-id titles remain a follow-up). No `.tres` changed. |
