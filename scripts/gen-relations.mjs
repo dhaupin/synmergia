@@ -615,6 +615,33 @@ const LEAVES = [
     record: 'physics_layers/physics_layers_main.tres',
     reason: 'code-owned: LayerProfile.resolve_main reads physics_layers_main via DataService and the admin layer census lists it',
   },
+  // Round 9: the last runtime-config roots. ShardParameters/Live readers and
+  // the OpenSeedRegistry TTL scanner consume them; the test-only tiers, sample
+  // schemas and unwired scope hierarchy were cut.
+  {
+    record: 'roots/world/parameters/disabled_content_packs.tres',
+    reason: 'runtime-config leaf: ShardParameters.load_definitions loads it and ContentPacks.disabled_set reads it through get_param',
+  },
+  {
+    record: 'roots/world/parameters/level_cap_override.tres',
+    reason: 'runtime-config leaf: ShardParameters.load_definitions loads it and ShardManager/ShardTuning.apply reads it into LevelCurve',
+  },
+  {
+    record: 'roots/world/parameters/xp_ratio_override.tres',
+    reason: 'runtime-config leaf: ShardParameters.load_definitions loads it and ShardManager/ShardTuning.apply reads it into LevelCurve',
+  },
+  {
+    record: 'roots/world/instance_types/arena.tres',
+    reason: 'runtime-config leaf: OpenSeedRegistry._load_instance_types scans it into the TTL cache; get_ttl_for_type reads arena TTL',
+  },
+  {
+    record: 'roots/world/instance_types/dungeon.tres',
+    reason: 'runtime-config leaf: OpenSeedRegistry._load_instance_types scans it into the TTL cache; LoginService.register uses default dungeon TTL',
+  },
+  {
+    record: 'roots/world/instance_types/raid.tres',
+    reason: 'runtime-config leaf: OpenSeedRegistry._load_instance_types scans it into the TTL cache; get_ttl_for_type reads raid TTL',
+  },
 ];
 
 // Path-valued references: the value is a resource path whose basename stem is

@@ -111,7 +111,7 @@ Rules for the skeleton:
 The id in the file is the file's basename without `.tres`. Filename == id,
 always, for every prefixed family.
 
-### 2.1 Declared families (59)
+### 2.1 Declared families (58)
 
 | Family dir (`game/data/`) | id prefix | Schema |
 |---|---|---|
@@ -121,7 +121,6 @@ always, for every prefixed family.
 | `armors` | (none) | `Item` |
 | `balance` | (none) | (see section 3) |
 | `biomes` | (none) | `BiomeBand` |
-| `calibration` | (none) | `CalibrationTier` |
 | `classes` | `class_` | (see section 3) |
 | `consumables` | (none) | `Item` |
 | `containers` | (none) | `ContainerConfigData` |

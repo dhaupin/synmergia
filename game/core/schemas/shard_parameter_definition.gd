@@ -9,7 +9,7 @@
 ## to critical (see labs/prd-critical-params.md US-005).
 ##
 ## Usage:
-##   var def = load("res://data/roots/world/parameters/boss_defeated.tres")
+##   var def = load("res://data/roots/world/parameters/disabled_content_packs.tres")
 ##   if def.critical:
 ##       ShardParameters.set(shard_id, def.name, value, actor_id)
 

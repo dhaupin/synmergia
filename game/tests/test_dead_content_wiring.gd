@@ -1,6 +1,6 @@
 extends SceneTree
 
-## Round 7+8 dead-content receipt (T133 / T137).
+## Round 7+8+9 dead-content receipt (T133 / T137 / T140).
 ##
 ## Every row from the round 6 dead list is either WIRED to a real gameplay
 ## trigger (asserted here end to end) or CUT (record gone, no references).
@@ -77,6 +77,7 @@ func _run() -> void:
 	_check_titles()
 	_check_sink_namespace()
 	_check_round8_wiring(ds)
+	_check_round9_cuts_and_leaves(ds)
 	_check_cut_rows(ds)
 
 
@@ -319,6 +320,54 @@ func _check_round8_wiring(ds) -> void:
 				"%s resolves through the real GroundLootService drop path" % iid)
 			if not drop_id.is_empty() and gls.has_method("_remove_drop"):
 				gls._remove_drop(drop_id, "round8_cleanup")
+
+
+func _check_round9_cuts_and_leaves(ds) -> void:
+	# Round 9 cuts: 5 test-only calibration tiers, 4 test-only shard parameter
+	# samples, 2 schema sample records and the unwired scope hierarchy plus its
+	# 4 environment resources. None is loaded or referenced by runtime data.
+	var cut_paths := [
+		"calibration/calibration_local.tres", "calibration/calibration_world.tres",
+		"calibration/calibration_system.tres", "calibration/calibration_galaxy.tres",
+		"calibration/calibration_universe.tres",
+		"roots/world/parameters/boss_defeated.tres",
+		"roots/world/parameters/respawn_rate_modifier.tres",
+		"roots/world/parameters/season_active.tres",
+		"roots/world/parameters/world_event_active.tres",
+		"roots/world/seed.tres", "roots/world/state.tres",
+		"roots/world/scope_hierarchy.tres",
+		"roots/instance/environment.tres", "roots/player/environment.tres",
+		"roots/shard/environment.tres", "roots/world/environment.tres",
+	]
+	var still_there: Array = []
+	for rel in cut_paths:
+		if ResourceLoader.exists("res://data/" + str(rel)):
+			still_there.append(rel)
+	_check(still_there.is_empty(), "all 16 round 9 cut records are absent (%s)" % str(still_there))
+	_check(ds.get_calibration_tiers().is_empty(), "no calibration tier loads at runtime")
+	for tier_id in ["calibration_local", "calibration_world", "calibration_system", "calibration_galaxy", "calibration_universe"]:
+		_check(ds.get_calibration_tier(tier_id) == null, "%s is not loaded" % tier_id)
+	var sp = root.get_node_or_null("ShardParameters")
+	var osr = root.get_node_or_null("OpenSeedRegistry")
+	_check(sp != null and osr != null, "ShardParameters and OpenSeedRegistry present")
+	if sp != null:
+		for cut_param in ["boss_defeated", "respawn_rate_modifier", "season_active", "world_event_active"]:
+			_check(sp.get_definition(cut_param) == null, "parameter %s is not loaded" % cut_param)
+		# The six remaining roots records are pure runtime-config leaves with
+		# named readers; assert their real reader sees them.
+		for live_param in ["disabled_content_packs", "level_cap_override", "xp_ratio_override"]:
+			var d = sp.get_definition(live_param)
+			_check(d != null and bool(d.critical), "parameter %s is loaded by ShardParameters as a runtime leaf" % live_param)
+		var cp = load("res://core/mesh/content_packs.gd")
+		_check(cp != null and cp.DISABLED_PARAM == "disabled_content_packs", "ContentPacks reads the disabled_content_packs leaf")
+	if osr != null:
+		_check(osr.get_ttl_for_type("dungeon") == 300000, "OpenSeedRegistry reads dungeon TTL 300000 from its leaf")
+		_check(osr.get_ttl_for_type("arena") == 180000, "OpenSeedRegistry reads arena TTL 180000 from its leaf")
+		_check(osr.get_ttl_for_type("raid") == 300000, "OpenSeedRegistry reads raid TTL 300000 from its leaf")
+	# No runtime data record names a cut calibration or parameter id.
+	var refs: Array = []
+	_scan_data("res://data", ["calibration_local", "calibration_world", "calibration_system", "calibration_galaxy", "calibration_universe", "boss_defeated", "respawn_rate_modifier", "season_active", "world_event_active"], refs)
+	_check(refs.is_empty(), "no data record references a cut round 9 id (%s)" % str(refs))
 
 
 func _check_cut_rows(ds) -> void:

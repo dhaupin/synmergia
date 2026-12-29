@@ -189,7 +189,6 @@ func _test_display_zero_params() -> void:
 	_assert(display == "[frame+player] /zone (0 params)", "zero params display: %s" % display)
 
 func _test_sample_tres_loads() -> void:
-	var res = load("res://data/roots/world/seed.tres")
-	_assert(res != null, "seed.tres loads")
-	_assert(res is Resource, "seed.tres is Resource")
-	_assert(res.get_script() != null, "seed.tres has script")
+	# Round 9: the sample .tres had no runtime reader and was cut.
+	_assert(not ResourceLoader.exists("res://data/roots/world/seed.tres"),
+		"seed.tres sample record is cut")

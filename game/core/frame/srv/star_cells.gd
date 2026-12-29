@@ -3,9 +3,9 @@
 ## Owner thesis (prd-industry-labs X2): "stars exist because their
 ## NSC-9 address says so -- derive_seed 'star:<addr>'". A star is not
 ## a spawned entity; it is a DERIVED PROPERTY of an address. The
-## galaxy tier (calibration_galaxy.tres: EVALUATE, hourly, anchored
-## "nsc9:0", derives_state) evaluates addresses, it does not tick
-## them. H0 is already declared on the universe tier for the day the
+## galaxy tier (the historical calibration_galaxy record was cut in
+## round 9 as test-only; the anchor is the NSC-9 facility) evaluates
+## addresses, it does not tick them. H0 is reserved for the day the
 ## lattice stretches.
 ##
 ## Mechanics, all closed form:
