@@ -103,6 +103,12 @@ var _current_node: int = 0
 ## the NPCData id, so dialogue_ended must carry THIS, not the tree's.
 var _current_npc_id: String = ""
 var _dialogue_seen: Dictionary = {}  # dialogue_id -> max node index reached (per-player memory, prd-dialogue sec.3)
+## Per-visit repeat-talk memory: "tree|node|speaker" -> the last few variant
+## row ids shown at that node, oldest first. In-memory beside _dialogue_seen;
+## never persisted or sent over the wire.
+var _talk_memory: Dictionary = {}
+const TALK_MEMORY_DEPTH := 3
+var _shown_node: Dictionary = {}  # the node view presented for the current step
 
 signal dialogue_started(npc_id: String, dialogue_id: String)
 signal dialogue_ended(npc_id: String, dialogue_id: String)
@@ -184,9 +190,12 @@ func _ambience_driver() -> Node:
 ## The weather-aware line for this node, or the node's own text. Reads the
 ## data/dialogue_variants table through DataService: a row applies when its
 ## weather_band (and weather_event, when set) matches the current sky and its
-## dialogue_id / node_index / speaker narrow to this line. Highest priority
-## wins; ties go to the lowest id.
-func _weather_variant_text(node: Dictionary, base_text: String) -> String:
+## dialogue_id / node_index / speaker narrow to this line. Candidate rows
+## sort by priority (high wins), visit_ordinal (low first), then id. Among the
+## rows that match, the first one not used in the last TALK_MEMORY_DEPTH talks
+## at this node wins; when all were used, the one used longest ago wins. With
+## one matching row the pick is unchanged, so repeat memory never blanks a line.
+func _weather_variant_text(node: Dictionary, base_text: String, remember := true) -> String:
 	var band := current_weather_band()
 	var events := current_weather_events()
 	if (band == "" and events.is_empty()) or _current_dialogue == null:
@@ -196,23 +205,57 @@ func _weather_variant_text(node: Dictionary, base_text: String) -> String:
 		return base_text
 	var tree_id := str(_current_dialogue.id)
 	var spk := str(node.get("speaker", ""))
-	var best = null
-	var best_rank: Array = []
+	var candidates: Array = []
 	for row in ds.get_all_dialogue_variants():
 		if row == null or not row.has_method("applies_to"):
 			continue
-		if not row.applies_to(band, events, tree_id, _current_node, spk):
-			continue
-		var rank: Array = [int(row.get("priority")), str(row.get("id"))]
-		if best == null or _variant_better(rank, best_rank):
-			best = row
-			best_rank = rank
-	return str(best.get("text")) if best != null else base_text
+		if row.applies_to(band, events, tree_id, _current_node, spk):
+			candidates.append(row)
+	if candidates.is_empty():
+		return base_text
+	candidates.sort_custom(func(a, b): return _variant_better(_variant_rank(a), _variant_rank(b)))
+	var mem_key := "%s|%d|%s" % [tree_id, _current_node, spk]
+	var recent: Array = _talk_memory.get(mem_key, [])
+	var chosen = candidates[0]
+	var fresh := false
+	for row in candidates:
+		if not recent.has(str(row.get("id"))):
+			chosen = row
+			fresh = true
+			break
+	if not fresh:
+		# Every candidate was used recently: take the one used longest ago.
+		var oldest_pos := 9999
+		for row in candidates:
+			var pos := recent.find(str(row.get("id")))
+			if pos >= 0 and pos < oldest_pos:
+				oldest_pos = pos
+				chosen = row
+	if remember:
+		var used: Array = recent.duplicate()
+		used.append(str(chosen.get("id")))
+		while used.size() > TALK_MEMORY_DEPTH:
+			used.pop_front()
+		_talk_memory[mem_key] = used
+	return str(chosen.get("text"))
+
+func _variant_rank(row) -> Array:
+	return [int(row.get("priority")), int(row.get("visit_ordinal")), str(row.get("id"))]
 
 func _variant_better(a: Array, b: Array) -> bool:
 	if int(a[0]) != int(b[0]):
 		return int(a[0]) > int(b[0])
-	return str(a[1]) < str(b[1])
+	if int(a[1]) != int(b[1]):
+		return int(a[1]) < int(b[1])
+	return str(a[2]) < str(b[2])
+
+## Clear the per-visit repeat-talk memory (tests and a fresh session).
+func reset_talk_memory() -> void:
+	_talk_memory.clear()
+
+func recent_talk_rows(tree_id: String, node_index: int, speaker: String) -> Array:
+	var mem_key := "%s|%d|%s" % [tree_id, node_index, speaker]
+	return (_talk_memory.get(mem_key, []) as Array).duplicate()
 
 func start_dialogue(npc_id: String, dialogue_id: String) -> bool:
 	# QoS: Rate limit dialogue starts
@@ -231,7 +274,7 @@ func start_dialogue(npc_id: String, dialogue_id: String) -> bool:
 	_current_node = 0
 	_mark_seen(dialogue_id, 0)
 	dialogue_started.emit(_current_npc_id, _esc(dialogue_id))
-	node_changed.emit(_current_node, _node_to_dict(dialogue.get_node(_current_node)))
+	node_changed.emit(_current_node, _present_current_node())
 	return true
 
 func advance() -> Dictionary:
@@ -248,7 +291,7 @@ func advance() -> Dictionary:
 	if _current_node < 0 or _current_node >= _current_dialogue.nodes.size():
 		end_dialogue()
 		return {}
-	var node_dict := _node_to_dict(_current_dialogue.get_node(_current_node))
+	var node_dict := _present_current_node()
 	node_changed.emit(_current_node, node_dict)
 	return node_dict
 
@@ -280,7 +323,7 @@ func select_choice(choice_index: int) -> Dictionary:
 	if _current_node < 0 or _current_node >= _current_dialogue.nodes.size():
 		end_dialogue()
 		return {}
-	var node_dict := _node_to_dict(_current_dialogue.get_node(_current_node))
+	var node_dict := _present_current_node()
 	node_changed.emit(_current_node, node_dict)
 	return node_dict
 
@@ -289,7 +332,15 @@ func get_current_node() -> Dictionary:
 		return {}
 	if _current_node < 0 or _current_node >= _current_dialogue.nodes.size():
 		return {}
-	return _node_to_dict(_current_dialogue.get_node(_current_node))
+	if not _shown_node.is_empty():
+		return _shown_node.duplicate(true)
+	return _node_to_dict(_current_dialogue.get_node(_current_node), false)
+
+## Resolve the current node ONCE for display, so a later getter read never
+## consumes another repeat-talk line.
+func _present_current_node() -> Dictionary:
+	_shown_node = _node_to_dict(_current_dialogue.get_node(_current_node))
+	return _shown_node.duplicate(true)
 
 func _has_choices(node: Dictionary) -> bool:
 	if not node.has("choices"):
@@ -297,7 +348,7 @@ func _has_choices(node: Dictionary) -> bool:
 	var choices: Array = node["choices"]
 	return not choices.is_empty()
 
-func _node_to_dict(node: Dictionary) -> Dictionary:
+func _node_to_dict(node: Dictionary, remember := true) -> Dictionary:
 	var choices: Array[Dictionary] = []
 	if node.has("choices"):
 		for choice: Dictionary in node["choices"]:
@@ -308,7 +359,7 @@ func _node_to_dict(node: Dictionary) -> Dictionary:
 	var speaker: String = str(node.get("speaker", ""))
 	return {
 		"speaker": speaker,
-		"text": _weather_variant_text(node, str(node.get("text", ""))),
+		"text": _weather_variant_text(node, str(node.get("text", "")), remember),
 		"choices": choices
 	}
 
@@ -318,6 +369,7 @@ func end_dialogue() -> void:
 	_current_dialogue = null
 	_current_npc_id = ""
 	_current_node = 0
+	_shown_node = {}
 	dialogue_ended.emit(npc_id, dialogue_id)
 
 ## Per-player conversation memory (prd-dialogue sec.3): records the

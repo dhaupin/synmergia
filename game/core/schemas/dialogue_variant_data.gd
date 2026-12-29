@@ -32,6 +32,9 @@ class_name DialogueVariantData
 @export var speaker: String = ""
 ## Higher wins when two rows match the same line; ties go by id.
 @export var priority: int = 0
+## Rotation order among rows that match the same node and sky (0 = first,
+## 1 = second talk, ...). Rows with the same ordinal tie-break by id.
+@export var visit_ordinal: int = 0
 ## The player-facing line shown in place of the node's own text.
 @export var text: String = ""
 

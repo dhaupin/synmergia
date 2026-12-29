@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_deep_warden_kp_gate_d"
+weather_event = "kp_gate"
+weather_band = "aurora"
+dialogue_id = "deep_warden_greeting"
+node_index = 0
+speaker = "Deep Warden"
+priority = 1
+visit_ordinal = 3
+text = "You came down at a loud hour. The green gate is open above the roots, and the whole wall is humming. Keep your voice low and your footing sure -- the deep notices guests on a night like this."

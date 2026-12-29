@@ -55,18 +55,24 @@ const RESIDUE_TOKENS := [
 ## The no-technology voice: forbidden words, matched case-insensitively.
 const VOICE_FORBIDDEN := ["tech", "magic", "god", "ai ", " sentience"]
 
-## T114/T117 dialogue variant counts: 20 named speakers (15 new in T114) on
-## 66 rows (31 opening nodes, 35 non-opening nodes reached after a choice).
-const VARIANT_TOTAL := 66
+## T114/T117/T119 dialogue variant counts: 20 named speakers (15 new in T114)
+## on 82 rows (43 opening nodes, 39 non-opening nodes reached after a choice).
+const VARIANT_TOTAL := 82
 const VARIANT_SPEAKERS := 20
 const VARIANT_NEW_SPEAKERS := 15
-const VARIANT_OPENING_ROWS := 31
-const VARIANT_NON_OPENING_ROWS := 35
-const VARIANT_BAND_COUNTS := {"clear": 1, "cloudy": 17, "rain": 8, "storm": 29, "aurora": 11}
-const VARIANT_EVENT_COUNTS := {"storm_pack": 25, "fog_mystery": 17, "aurora_window": 9, "kp_gate": 2, "bloom_stir": 12, "": 1}
-## T117 deeper trees: nodes added after the choices lead into more to ask.
+const VARIANT_OPENING_ROWS := 43
+const VARIANT_NON_OPENING_ROWS := 39
+const VARIANT_BAND_COUNTS := {"clear": 1, "cloudy": 18, "rain": 8, "storm": 32, "aurora": 23}
+const VARIANT_EVENT_COUNTS := {"storm_pack": 28, "fog_mystery": 18, "aurora_window": 9, "kp_gate": 14, "bloom_stir": 12, "": 1}
+## T119 kp_gate depth on the two most-visited speakers (row counts per speaker).
+const KP_GATE_ELDER := 6
+const KP_GATE_DEEP_WARDEN := 6
+## Deeper trees: nodes added after the choices lead into more to ask.
 const HERBALIST_NODES := 13
 const DEEP_WARDEN_NODES := 11
+const ELDER_NODES := 9
+const MAG_NODES := 9
+const BRACK_NODES := 9
 const VARIANT_NEW_SPEAKER_NAMES := [
 	"Concord Banker", "Concord Smithy", "Deep Warden", "Haven Jeweler",
 	"Haven Tidewright", "Mag", "Master Trainer", "Royal Armorer",
@@ -214,12 +220,29 @@ func _run() -> void:
 		opening_rows == VARIANT_OPENING_ROWS and non_opening_rows == VARIANT_NON_OPENING_ROWS)
 	_check("every variant row has a speaker, band and non-empty text: %s" % str(bad_rows), bad_rows.is_empty())
 
-	# The deeper trees: Herbalist and Deep Warden gain non-opening nodes.
+	# The deeper trees: Herbalist and Deep Warden (T117), then the three
+	# short trees (T119) gain non-opening nodes.
 	var dlg_svc = root.get_node_or_null("DialogService")
 	var herb = dlg_svc.get_dialogue("village_herbalist_intro") if dlg_svc != null else null
 	var warden = dlg_svc.get_dialogue("deep_warden_greeting") if dlg_svc != null else null
+	var elder = dlg_svc.get_dialogue("village_elder_greeting") if dlg_svc != null else null
+	var mag = dlg_svc.get_dialogue("sundered_salvor_talk") if dlg_svc != null else null
+	var brack = dlg_svc.get_dialogue("sundered_ferry_talk") if dlg_svc != null else null
 	_check("Herbalist tree has %d nodes" % HERBALIST_NODES, herb != null and herb.nodes.size() == HERBALIST_NODES)
 	_check("Deep Warden tree has %d nodes" % DEEP_WARDEN_NODES, warden != null and warden.nodes.size() == DEEP_WARDEN_NODES)
+	_check("Village Elder tree has %d nodes" % ELDER_NODES, elder != null and elder.nodes.size() == ELDER_NODES)
+	_check("Mag tree has %d nodes" % MAG_NODES, mag != null and mag.nodes.size() == MAG_NODES)
+	_check("Old Brack tree has %d nodes" % BRACK_NODES, brack != null and brack.nodes.size() == BRACK_NODES)
+	var kp_elder := 0
+	var kp_warden := 0
+	for row in variants:
+		if str(row.weather_event) == "kp_gate":
+			if str(row.speaker) == "Village Elder":
+				kp_elder += 1
+			elif str(row.speaker) == "Deep Warden":
+				kp_warden += 1
+	_check("Village Elder has %d kp_gate rows" % KP_GATE_ELDER, kp_elder == KP_GATE_ELDER)
+	_check("Deep Warden has %d kp_gate rows" % KP_GATE_DEEP_WARDEN, kp_warden == KP_GATE_DEEP_WARDEN)
 
 	# The aurora hook: the driver names the aurora as a sky event.
 	var driver_script = load("res://entities/ambience_driver.gd")
