@@ -15370,11 +15370,13 @@ T119 was pulled in first.
    line follow). `test_world_copy_receipt` 50/0 (89 rows, counts, 7 new row
    ids, 3 Herald deed rows, tree node counts). `test_dialogue_ui_flow`
    updated for the deeper smithy tree (Continue advances to node 5, ends on
-   the merchant tree); passes.
+   the merchant tree); passes. `probe_dialog_actions` node count updated 5 ->
+   10 after CI g2 named it; probe passes (0 fails).
 6. **GATES.** import rc=0; smoke 25/0; focused batch 15/15 including
    `test_housing_plot`, `test_housing_persistence`, `test_housing_gaps`,
-   `test_house_catalog`; `--lint-sets` OK (813 names, 866 runnable, 53
-   untriaged); `check_docs_links.py` OK (340 files); `task_ids.py check` OK
+   `test_house_catalog`, plus `probe_dialog_actions` and
+   `test_dialog_modal_panel`; `--lint-sets` OK (813 names, 866 runnable, 53
+   untriaged); `check_docs_links.py` OK (341 files); `task_ids.py check` OK
    (104 rows, max T120); `sync:data` (`dialogue_variants: 89`) + `check:data`
    OK (59 categories); tresridge 1.2.0 lint (59 families, 1423 records, 3262
    edges, 0/0) and graph `--against` (0/0/0/0) OK.

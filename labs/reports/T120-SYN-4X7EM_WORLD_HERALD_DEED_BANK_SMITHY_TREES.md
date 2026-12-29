@@ -107,6 +107,9 @@ rows: 3. Tree nodes: Village Banker 8, Concord Banker 8, Village Smithy 10.
 - `test_dialogue_ui_flow.gd` updated for the deeper smithy tree: Continue now
   advances from the old closing answer to the new second-tier answer, and
   the Continue-past-last-node leg uses the merchant tree. It passes.
+- `probe_dialog_actions.gd` pinned the village smithy at 5 nodes; updated to
+  the new 10-node count after CI g2 named it. Probe passes (0 fails), and
+  `test_dialog_modal_panel` still passes.
 
 ## 6. Gates
 
@@ -118,10 +121,11 @@ rows: 3. Tree nodes: Village Banker 8, Concord Banker 8, Village Smithy 10.
   `test_data_graph_walker`, `test_data_graph_receipt`,
   `test_dialog_flow_live`, `test_dialogue_ui_flow`, `test_village_chain`,
   `test_housing_plot`, `test_housing_persistence`, `test_housing_gaps`,
-  `test_house_catalog`.
+  `test_house_catalog`; plus `probe_dialog_actions` 0 fails and
+  `test_dialog_modal_panel` after the smithy node-count fix.
 - `--lint-sets` OK (813 names declared, 866 runnable tests, 53 pinned
   untriaged).
-- `python3 scripts/check_docs_links.py` OK (340 files).
+- `python3 scripts/check_docs_links.py` OK (341 files).
 - `python3 scripts/task_ids.py check` OK (104 rows, max T120).
 - `npm run sync:data` OK (`dialogue_variants: 89`, 59 categories);
   `npm run check:data` OK (web mirror current).
