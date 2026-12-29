@@ -163,6 +163,14 @@ const PINS := {
 	"variant_warden_band_stalagmite": "You came back from the stalagmite runs. The record says {lore_detail}. Mind the lanes; the tall ones I mark myself, and you passed them clean.",
 	"variant_warden_band_grasses": "You crossed the dark meadow. The record says {lore_detail}. It is the one soft stretch down here, and you walked it without a stumble.",
 	"variant_herald_lore_nexus": "The pillar's record names this place plainly: {lore_detail}. We only keep the ledger.",
+	"variant_herald_band_crag": "The Concord keeps a ledger of walked ground, and yours has a new line. It says {lore_detail}. The Warden counts the slabs on his rounds; I write the count down.",
+	"variant_herald_band_grove": "Word came up from the camp with your name on it. The ledger says {lore_detail}. The Warden walks those trunks on every circuit, and your step is recorded beside his.",
+	"variant_herald_band_mycelium": "A walk through the pale caps is now on the pillar's page. It says {lore_detail}. The caps answer a steady step, and the Concord answers a steady walk.",
+	"variant_herald_band_stalagmite": "The record has you in the stone lanes. It says {lore_detail}. The tall ones keep a walker honest, and you came back to have it written.",
+	"variant_herald_band_grasses": "The Concord writes down every path, even the soft ones. This line says {lore_detail}. A dark meadow with no harvest is still ground worth crossing.",
+	"variant_herald_band_regolith": "You have walked the pale stone, and the ledger has the line. It says {lore_detail}. The dust keeps no road, but the record keeps your track.",
+	"variant_herald_band_crater": "The record shows a path down into the moon's bowl. It says {lore_detail}. Cold water at the bottom and a long climb out, and the Concord writes both.",
+	"variant_herald_band_rim": "You stood on the moon's rim, and the pillar has the line. It says {lore_detail}. The old roads reach far; the record reaches with them.",
 	"variant_salvor_lore_strait": "The record names this water plainly: {lore_detail}. The shoal has been taking hulls since.",
 }
 

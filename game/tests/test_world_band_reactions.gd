@@ -1,21 +1,30 @@
-# test_world_band_reactions.gd - THE BAND-REACTIVE LINE AND SEEN MARK RECEIPT (T131):
+# test_world_band_reactions.gd - THE BAND-REACTIVE LINE, SECOND VOICE, SEEN MARK AND
+# NEXT-UNWALKED RECEIPT (T131, T134):
 #
-#   A. THE ROWS: every underworld and moon band has its own band-reactive
-#      variant row through last_band (five underworld bands on the Deep
-#      Warden, three moon bands on the Village Elder). Each names a real band
-#      lore row and the speaker's zone, and its text carries {lore_detail}
-#      without copying the detail.
+#   A. THE ROWS: every underworld and moon band has TWO band-reactive variant
+#      rows through last_band, on different speakers and different dialogue
+#      nodes. Round 10/11 first voices are the Deep Warden (five underworld
+#      bands) and Village Elder (three moon bands) at node 4; the T134 second
+#      voices are the Concord Herald at node 3. Each names a real band lore row
+#      and the speaker's zone, and its text carries {lore_detail} without
+#      copying the detail.
 #   B. ONLY AFTER THE VISIT: standing in the speaker's zone before the band is
 #      walked shows the zone-lore line (or base line). After the shared visit
 #      ledger records that band as the last walked place, the same node shows
 #      the reactive line, resolved from the band's own overview. Walking a zone
-#      afterward or a different band clears the reaction, and a speaker
-#      outside the band lesson keeps its authored base line.
+#      afterward or a different band clears the reaction to the zone line or
+#      the other band's own row, and a speaker outside the band lesson keeps
+#      its authored base line.
 #   C. THE SEEN MARK (Chronicle): every walked place title in "Places You Have
 #      Walked" carries the one "[seen]" mark, once per walked place, and an
 #      unwalked place is neither listed nor marked. A second refresh adds no
 #      duplicate mark.
-#   D. THE WEB LEDGER PAYLOAD: the ledger JSON is the visited-place list in
+#   D. THE NEXT-UNWALKED HINT (Chronicle + Codex): the Chronicle shows the same
+#      "Next unwalked: <title>" / "Every place here is walked." wording as the
+#      Codex above "Places You Have Walked", driven by the same visit ledger
+#      and the same authored place order. The web Codex uses the same storage
+#      key and all-place ledger, so both name the same next place.
+#   E. THE WEB LEDGER PAYLOAD: the ledger JSON is the visited-place list in
 #      visit order, last_visited_place_id answers the newest place, and the
 #      browser script writes the pinned storage key the web Codex reads.
 #
@@ -25,6 +34,8 @@ extends SceneTree
 
 const PLAYER_ID := "band_reaction_probe"
 const OTHER_ZONE := "zone_sundered_sea"
+const FIRST_NODE := 4
+const SECOND_NODE := 3
 const BAND_ROWS := [
 	{"id": "variant_warden_band_crag", "band": "biome_underworld_crag_ring", "zone": "zone_deep_root_camp",
 		"tree": "deep_warden_greeting", "node": 4, "speaker": "Deep Warden",
@@ -51,11 +62,39 @@ const BAND_ROWS := [
 		"tree": "village_elder_greeting", "node": 4, "speaker": "Village Elder",
 		"text": "You have been up on the moon's rim? The record says {lore_detail}. The old roads reach farther than Haven's fence, young one, and you have walked one to its edge."},
 ]
+const SECOND_ROWS := [
+	{"id": "variant_herald_band_crag", "band": "biome_underworld_crag_ring", "zone": "zone_nexus_central",
+		"tree": "concord_herald_intro", "node": 3, "speaker": "Concord Herald",
+		"text": "The Concord keeps a ledger of walked ground, and yours has a new line. It says {lore_detail}. The Warden counts the slabs on his rounds; I write the count down."},
+	{"id": "variant_herald_band_grove", "band": "biome_underworld_dead_grove", "zone": "zone_nexus_central",
+		"tree": "concord_herald_intro", "node": 3, "speaker": "Concord Herald",
+		"text": "Word came up from the camp with your name on it. The ledger says {lore_detail}. The Warden walks those trunks on every circuit, and your step is recorded beside his."},
+	{"id": "variant_herald_band_mycelium", "band": "biome_underworld_mycelium_field", "zone": "zone_nexus_central",
+		"tree": "concord_herald_intro", "node": 3, "speaker": "Concord Herald",
+		"text": "A walk through the pale caps is now on the pillar's page. It says {lore_detail}. The caps answer a steady step, and the Concord answers a steady walk."},
+	{"id": "variant_herald_band_stalagmite", "band": "biome_underworld_stalagmite_runs", "zone": "zone_nexus_central",
+		"tree": "concord_herald_intro", "node": 3, "speaker": "Concord Herald",
+		"text": "The record has you in the stone lanes. It says {lore_detail}. The tall ones keep a walker honest, and you came back to have it written."},
+	{"id": "variant_herald_band_grasses", "band": "biome_underworld_odd_grasses", "zone": "zone_nexus_central",
+		"tree": "concord_herald_intro", "node": 3, "speaker": "Concord Herald",
+		"text": "The Concord writes down every path, even the soft ones. This line says {lore_detail}. A dark meadow with no harvest is still ground worth crossing."},
+	{"id": "variant_herald_band_regolith", "band": "biome_moon_regolith", "zone": "zone_nexus_central",
+		"tree": "concord_herald_intro", "node": 3, "speaker": "Concord Herald",
+		"text": "You have walked the pale stone, and the ledger has the line. It says {lore_detail}. The dust keeps no road, but the record keeps your track."},
+	{"id": "variant_herald_band_crater", "band": "biome_moon_crater", "zone": "zone_nexus_central",
+		"tree": "concord_herald_intro", "node": 3, "speaker": "Concord Herald",
+		"text": "The record shows a path down into the moon's bowl. It says {lore_detail}. Cold water at the bottom and a long climb out, and the Concord writes both."},
+	{"id": "variant_herald_band_rim", "band": "biome_moon_rim", "zone": "zone_nexus_central",
+		"tree": "concord_herald_intro", "node": 3, "speaker": "Concord Herald",
+		"text": "You stood on the moon's rim, and the pillar has the line. It says {lore_detail}. The old roads reach far; the record reaches with them."},
+]
 const ZONE_ROW := {
 	"zone_deep_root_camp": {"id": "variant_warden_lore_camp", "tree": "deep_warden_greeting", "node": 4,
 		"text": "You are standing on {lore_detail}. The rest is what I keep."},
 	"zone_village_center": {"id": "variant_elder_lore_haven", "tree": "village_elder_greeting", "node": 4,
 		"text": "The record of this village says it plainly: {lore_detail}. We only keep it standing."},
+	"zone_nexus_central": {"id": "variant_herald_lore_nexus", "tree": "concord_herald_intro", "node": 3,
+		"text": "The pillar's record names this place plainly: {lore_detail}. We only keep the ledger."},
 }
 const VOICE_FORBIDDEN := ["tech", "magic", "god", "ai ", " sentience", "pvp"]
 const STORAGE_KEY := "synmergia.visitedPlaces"
@@ -157,6 +196,16 @@ func _collect_labels(node: Node, out: Array) -> void:
 		_collect_labels(child, out)
 
 
+func _direct_index(node: Node, text: String) -> int:
+	if node == null:
+		return -1
+	for i in node.get_child_count():
+		var child := node.get_child(i)
+		if child is Label and (child as Label).text == text:
+			return i
+	return -1
+
+
 func _run() -> void:
 	await process_frame
 	await process_frame
@@ -170,6 +219,10 @@ func _run() -> void:
 		_finish()
 		return
 
+	var all_specs: Array = []
+	all_specs.append_array(BAND_ROWS)
+	all_specs.append_array(SECOND_ROWS)
+
 	# --- A. THE ROWS --------------------------------------------------------
 	var band_rows := {}
 	var bad_rows: Array = []
@@ -178,21 +231,45 @@ func _run() -> void:
 		if lb == "":
 			continue
 		band_rows[str(row.id)] = row
-	_check(band_rows.size() == BAND_ROWS.size(),
-		"every underworld and moon band has its own reaction row", "%d rows" % band_rows.size())
-	var seen_bands: Array = []
-	for rid in band_rows:
-		seen_bands.append(str(band_rows[rid].get("last_band")))
+	_check(band_rows.size() == all_specs.size(),
+		"every underworld and moon band has two reaction rows (16 in total)",
+		"%d rows" % band_rows.size())
 	var want_bands: Array = ["biome_underworld_crag_ring", "biome_underworld_dead_grove",
 		"biome_underworld_mycelium_field", "biome_underworld_stalagmite_runs",
 		"biome_underworld_odd_grasses", "biome_moon_regolith", "biome_moon_crater",
 		"biome_moon_rim"]
-	seen_bands.sort()
-	want_bands.sort()
-	_check(seen_bands == want_bands,
-		"every underworld and moon band is covered by at least one reaction, with no band left out",
-		"bands=%s" % str(seen_bands))
-	for spec in BAND_ROWS:
+	var by_band := {}
+	for rid in band_rows:
+		var b := str(band_rows[rid].get("last_band"))
+		if not by_band.has(b):
+			by_band[b] = []
+		by_band[b].append(rid)
+	var pair_bad: Array = []
+	for b in want_bands:
+		var ids: Array = by_band.get(b, [])
+		if ids.size() != 2:
+			pair_bad.append("%s rows=%d" % [b, ids.size()])
+			continue
+		var r0 = band_rows[str(ids[0])]
+		var r1 = band_rows[str(ids[1])]
+		if str(r0.get("speaker")) == str(r1.get("speaker")):
+			pair_bad.append("%s same speaker" % b)
+		if str(r0.get("dialogue_id")) == str(r1.get("dialogue_id")) \
+				and int(r0.get("node_index")) == int(r1.get("node_index")):
+			pair_bad.append("%s same node" % b)
+		var first = r0 if int(r0.get("node_index")) == FIRST_NODE else r1
+		var second = r1 if first == r0 else r0
+		if int(second.get("node_index")) != SECOND_NODE or int(second.get("node_index")) == FIRST_NODE:
+			pair_bad.append("%s second node=%s" % [b, str(second.get("node_index"))])
+		if str(second.get("speaker")) == str(first.get("speaker")):
+			pair_bad.append("%s second speaker repeats first" % b)
+		if str(second.get("dialogue_id")) == str(first.get("dialogue_id")) \
+				and int(second.get("node_index")) == int(first.get("node_index")):
+			pair_bad.append("%s second repeats first node" % b)
+	_check(by_band.size() == want_bands.size() and pair_bad.is_empty(),
+		"each of the eight bands has two reactions on different speakers and different dialogue nodes",
+		"bands=%d bad=%s" % [by_band.size(), str(pair_bad)])
+	for spec in all_specs:
 		var rid := str(spec["id"])
 		var row = band_rows.get(rid)
 		if row == null:
@@ -221,7 +298,7 @@ func _run() -> void:
 		str(bad_rows))
 
 	# --- B. ONLY AFTER THE VISIT -------------------------------------------
-	var zone_ids := ["zone_deep_root_camp", "zone_village_center", OTHER_ZONE, "zone_starter_plains"]
+	var zone_ids := ["zone_deep_root_camp", "zone_village_center", "zone_nexus_central", OTHER_ZONE, "zone_starter_plains"]
 	for zid in zone_ids:
 		if zm.get_zone(zid) == null:
 			zm.register_zone(ds.get_zone(zid))
@@ -240,7 +317,7 @@ func _run() -> void:
 	dlg.set_last_band_override("")
 
 	var bad_reaction: Array = []
-	for spec in BAND_ROWS:
+	for spec in all_specs:
 		var rid := str(spec["id"])
 		var band := str(spec["band"])
 		var zone := str(spec["zone"])
@@ -276,17 +353,25 @@ func _run() -> void:
 		if after_zone != want_zone:
 			bad_reaction.append("%s after zone=%s" % [rid, after_zone.substr(0, 40)])
 
-		# A different band's visit does not trigger this speaker's line.
+		# A different band's visit does not trigger this row: it shows the
+		# zone line when that band has no row on this speaker, or the other
+		# band's own row when it does.
 		zm.clear_session_visits(PLAYER_ID)
 		zm.entity_enter_zone(body, zm.get_zone(zone))
 		await process_frame
-		var wrong_band := "biome_moon_rim" if zone == "zone_deep_root_camp" else "biome_underworld_crag_ring"
+		var wrong_band := "biome_moon_crater" if band != "biome_moon_crater" else "biome_moon_rim"
+		var wrong_expected := want_zone
+		for ospec in all_specs:
+			if str(ospec["band"]) == wrong_band and str(ospec["tree"]) == tree_id \
+					and int(ospec["node"]) == node_idx and str(ospec["zone"]) == zone:
+				var orow = band_rows[str(ospec["id"])]
+				wrong_expected = str(orow.resolved_text(str(ds.get_lore_detail(wrong_band))))
 		zm.note_place_visit(wrong_band, PLAYER_ID)
 		var after_wrong := _line_at(dlg, tree_id, node_idx)
-		if after_wrong != want_zone or after_wrong == want_band:
+		if after_wrong != wrong_expected or after_wrong == want_band:
 			bad_reaction.append("%s wrong band=%s" % [rid, after_wrong.substr(0, 40)])
 	_check(bad_reaction.is_empty(),
-		"each reactive line appears only after its band is the last walked place, and clears after a zone or another band",
+		"each reactive line appears only after its band is the last walked place, and clears after a zone or switches to another band",
 		str(bad_reaction))
 
 	# A speaker outside the band lesson keeps its authored base line.
@@ -305,7 +390,6 @@ func _run() -> void:
 		"base=%s" % base_line.substr(0, 40))
 
 	# --- C. THE SEEN MARK IN THE CHRONICLE ----------------------------------
-	var lorem := zm.get_node_or_null("/root/PlayerManager")  # keep autoload lookups simple below
 	zm.clear_session_visits(PLAYER_ID)
 	zm.entity_enter_zone(body, zm.get_zone("zone_deep_root_camp"))
 	await process_frame
@@ -372,7 +456,59 @@ func _run() -> void:
 	_check(not unwalked.is_empty() and not unwalked_seen,
 		"negative control: an unwalked place is not listed or marked in the Chronicle")
 
-	# --- D. THE WEB LEDGER PAYLOAD ------------------------------------------
+	# --- D. THE NEXT-UNWALKED HINT (Chronicle + Codex) ---------------------
+	var hint_label := chronicle._sections.get_node_or_null("NextUnwalkedHint") as Label
+	var want_hint := str(ds.next_unwalked_hint(walked))
+	var want_title := str(ds.next_unwalked_place(walked).get("title", ""))
+	var hint_idx := _direct_index(chronicle._sections, want_hint)
+	var places_idx := _direct_index(chronicle._sections, "Places You Have Walked")
+	_check(hint_label != null and hint_label.text == want_hint and want_hint == "Next unwalked: Haven" \
+			and want_title == "Haven" and hint_idx >= 0 and places_idx >= 0 and hint_idx < places_idx,
+		"the Chronicle shows the next unwalked place hint above Places You Have Walked",
+		"hint='%s' at %d, places heading at %d" % [hint_label.text if hint_label != null else "<none>", hint_idx, places_idx])
+
+	# Empty ledger: hint matches the Codex's first place (Meadowhaven).
+	zm.clear_session_visits(PLAYER_ID)
+	chronicle.refresh()
+	await _frames(1)
+	var empty_hint := chronicle._sections.get_node_or_null("NextUnwalkedHint") as Label
+	var empty_text := str(ds.next_unwalked_hint([]))
+	_check(empty_hint != null and empty_hint.text == empty_text and empty_text == "Next unwalked: Meadowhaven",
+		"an empty ledger names the first place, word for word the Codex hint",
+		empty_hint.text if empty_hint != null else "<none>")
+
+	# Every place walked: hint matches the Codex's all-walked wording.
+	for lore_row in ds.get_all_lore():
+		var place_id := str(lore_row.get("zone_id", ""))
+		if place_id == "":
+			place_id = str(lore_row.get("band_id", ""))
+		if place_id != "":
+			zm.note_place_visit(place_id, PLAYER_ID)
+	chronicle.refresh()
+	await _frames(1)
+	var done_hint := chronicle._sections.get_node_or_null("NextUnwalkedHint") as Label
+	var done_text := str(ds.next_unwalked_hint(ds.get_all_lore().map(
+		func(r): return str(r.get("zone_id", "")) if str(r.get("zone_id", "")) != "" else str(r.get("band_id", "")))))
+	_check(done_hint != null and done_hint.text == done_text and done_text == "Every place here is walked.",
+		"when every place is walked the Chronicle matches the Codex all-walked wording",
+		done_hint.text if done_hint != null else "<none>")
+
+	# The Codex and the Chronicle read one ledger and use one wording.
+	var repo_root := ProjectSettings.globalize_path("res://").path_join("..")
+	var codex_ts := FileAccess.get_file_as_string(repo_root.path_join("src/lib/codex.ts"))
+	var codex_page := FileAccess.get_file_as_string(repo_root.path_join("src/pages/CodexPage.tsx"))
+	var codex_ledger_ok: bool = codex_ts.find("VISITED_PLACES_KEY = 'synmergia.visitedPlaces'") >= 0 \
+		and codex_ts.find("Next unwalked: ${next.title}") >= 0 \
+		and codex_ts.find("'Every place here is walked.'") >= 0 \
+		and codex_page.find("nextUnwalkedPlace(allPlaces)") >= 0 \
+		and codex_page.find("nextUnwalkedHint(allPlaces)") >= 0
+	_check(codex_ledger_ok and str(zm.get_script().VISITED_STORAGE_KEY) == STORAGE_KEY \
+			and want_hint == "Next unwalked: Haven" and empty_text == "Next unwalked: Meadowhaven" \
+			and done_text == "Every place here is walked.",
+		"the Codex and the Chronicle read the same visit ledger and give the same next unwalked place",
+		"key=%s empty='%s' walked='%s' done='%s'" % [STORAGE_KEY, empty_text, want_hint, done_text])
+
+	# --- E. THE WEB LEDGER PAYLOAD ------------------------------------------
 	zm.clear_session_visits(PLAYER_ID)
 	zm.note_place_visit("zone_deep_root_camp", PLAYER_ID)
 	zm.note_place_visit("biome_underworld_dead_grove", PLAYER_ID)

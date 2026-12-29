@@ -55,18 +55,20 @@ const RESIDUE_TOKENS := [
 ## The no-technology voice: forbidden words, matched case-insensitively.
 const VOICE_FORBIDDEN := ["tech", "magic", "god", "ai ", " sentience"]
 
-## T114/T117/T119/T120/T123/T126/T131/T132 dialogue variant counts: 20 named
-## speakers (15 new in T114) on 107 rows (50 opening nodes, 57 non-opening
-## nodes after a choice). T126 adds 4 lore_zone rows on non-opening nodes;
-## T131 adds 3 band-reactive rows (last_band) on non-opening nodes; T132 adds
-## 5 more band-reactive rows so every underworld and moon band has one.
-const VARIANT_TOTAL := 107
+## T114/T117/T119/T120/T123/T126/T131/T132/T134 dialogue variant counts: 20
+## named speakers (15 new in T114) on 115 rows (50 opening nodes, 65
+## non-opening nodes after a choice). T126 adds 4 lore_zone rows on
+## non-opening nodes; T131 adds 3 band-reactive rows (last_band) on
+## non-opening nodes; T132 adds 5 more band-reactive rows so every underworld
+## and moon band has one; T134 adds 8 second-voice band rows on the Concord
+## Herald (node 3), so every band has two reactions on different speakers.
+const VARIANT_TOTAL := 115
 const VARIANT_SPEAKERS := 20
 const VARIANT_NEW_SPEAKERS := 15
 const VARIANT_OPENING_ROWS := 50
-const VARIANT_NON_OPENING_ROWS := 57
-const VARIANT_BAND_COUNTS := {"clear": 1, "cloudy": 19, "rain": 8, "storm": 35, "aurora": 23, "": 21}
-const VARIANT_EVENT_COUNTS := {"storm_pack": 31, "fog_mystery": 19, "aurora_window": 9, "kp_gate": 14, "bloom_stir": 12, "": 22}
+const VARIANT_NON_OPENING_ROWS := 65
+const VARIANT_BAND_COUNTS := {"clear": 1, "cloudy": 19, "rain": 8, "storm": 35, "aurora": 23, "": 29}
+const VARIANT_EVENT_COUNTS := {"storm_pack": 31, "fog_mystery": 19, "aurora_window": 9, "kp_gate": 14, "bloom_stir": 12, "": 30}
 ## T119 kp_gate depth on the two most-visited speakers (row counts per speaker).
 const KP_GATE_ELDER := 6
 const KP_GATE_DEEP_WARDEN := 6

@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_herald_band_rim"
+last_band = "biome_moon_rim"
+lore_zone = "zone_nexus_central"
+dialogue_id = "concord_herald_intro"
+node_index = 3
+speaker = "Concord Herald"
+priority = 1
+text = "You stood on the moon's rim, and the pillar has the line. It says {lore_detail}. The old roads reach far; the record reaches with them."

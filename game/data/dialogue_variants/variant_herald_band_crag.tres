@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_herald_band_crag"
+last_band = "biome_underworld_crag_ring"
+lore_zone = "zone_nexus_central"
+dialogue_id = "concord_herald_intro"
+node_index = 3
+speaker = "Concord Herald"
+priority = 1
+text = "The Concord keeps a ledger of walked ground, and yours has a new line. It says {lore_detail}. The Warden counts the slabs on his rounds; I write the count down."

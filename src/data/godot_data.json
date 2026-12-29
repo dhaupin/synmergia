@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-29T19:41:57.334Z",
+  "lastSyncedAt": "2026-12-29T20:11:55.539Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -13,7 +13,7 @@
     "containers": 3,
     "content_packs": 2,
     "currencies": 5,
-    "dialogue_variants": 107,
+    "dialogue_variants": 115,
     "dialogues": 20,
     "enemies": 32,
     "events": 1,
@@ -12371,6 +12371,126 @@
       "priority": 0,
       "text": "A ledger made of stone, sealed under a lit sky. The deeds and degree stakes read the same, and the Novo Concord keeps its record whether the aurora writes or not.",
       "_sourceFile": "game/data/dialogue_variants/variant_herald_aurora_n1.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_herald_band_crag": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_herald_band_crag",
+      "last_band": "biome_underworld_crag_ring",
+      "lore_zone": "zone_nexus_central",
+      "dialogue_id": "concord_herald_intro",
+      "node_index": 3,
+      "speaker": "Concord Herald",
+      "priority": 1,
+      "text": "The Concord keeps a ledger of walked ground, and yours has a new line. It says {lore_detail}. The Warden counts the slabs on his rounds; I write the count down.",
+      "_sourceFile": "game/data/dialogue_variants/variant_herald_band_crag.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_herald_band_crater": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_herald_band_crater",
+      "last_band": "biome_moon_crater",
+      "lore_zone": "zone_nexus_central",
+      "dialogue_id": "concord_herald_intro",
+      "node_index": 3,
+      "speaker": "Concord Herald",
+      "priority": 1,
+      "text": "The record shows a path down into the moon's bowl. It says {lore_detail}. Cold water at the bottom and a long climb out, and the Concord writes both.",
+      "_sourceFile": "game/data/dialogue_variants/variant_herald_band_crater.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_herald_band_grasses": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_herald_band_grasses",
+      "last_band": "biome_underworld_odd_grasses",
+      "lore_zone": "zone_nexus_central",
+      "dialogue_id": "concord_herald_intro",
+      "node_index": 3,
+      "speaker": "Concord Herald",
+      "priority": 1,
+      "text": "The Concord writes down every path, even the soft ones. This line says {lore_detail}. A dark meadow with no harvest is still ground worth crossing.",
+      "_sourceFile": "game/data/dialogue_variants/variant_herald_band_grasses.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_herald_band_grove": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_herald_band_grove",
+      "last_band": "biome_underworld_dead_grove",
+      "lore_zone": "zone_nexus_central",
+      "dialogue_id": "concord_herald_intro",
+      "node_index": 3,
+      "speaker": "Concord Herald",
+      "priority": 1,
+      "text": "Word came up from the camp with your name on it. The ledger says {lore_detail}. The Warden walks those trunks on every circuit, and your step is recorded beside his.",
+      "_sourceFile": "game/data/dialogue_variants/variant_herald_band_grove.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_herald_band_mycelium": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_herald_band_mycelium",
+      "last_band": "biome_underworld_mycelium_field",
+      "lore_zone": "zone_nexus_central",
+      "dialogue_id": "concord_herald_intro",
+      "node_index": 3,
+      "speaker": "Concord Herald",
+      "priority": 1,
+      "text": "A walk through the pale caps is now on the pillar's page. It says {lore_detail}. The caps answer a steady step, and the Concord answers a steady walk.",
+      "_sourceFile": "game/data/dialogue_variants/variant_herald_band_mycelium.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_herald_band_regolith": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_herald_band_regolith",
+      "last_band": "biome_moon_regolith",
+      "lore_zone": "zone_nexus_central",
+      "dialogue_id": "concord_herald_intro",
+      "node_index": 3,
+      "speaker": "Concord Herald",
+      "priority": 1,
+      "text": "You have walked the pale stone, and the ledger has the line. It says {lore_detail}. The dust keeps no road, but the record keeps your track.",
+      "_sourceFile": "game/data/dialogue_variants/variant_herald_band_regolith.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_herald_band_rim": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_herald_band_rim",
+      "last_band": "biome_moon_rim",
+      "lore_zone": "zone_nexus_central",
+      "dialogue_id": "concord_herald_intro",
+      "node_index": 3,
+      "speaker": "Concord Herald",
+      "priority": 1,
+      "text": "You stood on the moon's rim, and the pillar has the line. It says {lore_detail}. The old roads reach far; the record reaches with them.",
+      "_sourceFile": "game/data/dialogue_variants/variant_herald_band_rim.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_herald_band_stalagmite": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_herald_band_stalagmite",
+      "last_band": "biome_underworld_stalagmite_runs",
+      "lore_zone": "zone_nexus_central",
+      "dialogue_id": "concord_herald_intro",
+      "node_index": 3,
+      "speaker": "Concord Herald",
+      "priority": 1,
+      "text": "The record has you in the stone lanes. It says {lore_detail}. The tall ones keep a walker honest, and you came back to have it written.",
+      "_sourceFile": "game/data/dialogue_variants/variant_herald_band_stalagmite.tres",
       "_scriptClass": "DialogueVariantData"
     },
     "variant_herald_bloom": {
