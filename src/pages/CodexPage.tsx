@@ -2,7 +2,14 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Search, BookOpen, ArrowLeft } from 'lucide-react';
 
-import { buildCodex, CODEX_TOTAL, type CodexEntry, type CodexField } from '../lib/codex';
+import {
+  buildCodex,
+  relatedForEntry,
+  CODEX_TOTAL,
+  type CodexEntry,
+  type CodexField,
+  type RelatedGroup,
+} from '../lib/codex';
 
 // The Codex: a browsable read of the world's data files. Everything here
 // comes from src/data/godot_data.json, which the build regenerates from
@@ -58,7 +65,92 @@ function FieldValue({ field }: { field: CodexField }) {
   return <span className="text-sm text-ink break-words">{field.value}</span>;
 }
 
-function EntryDetail({ entry, categoryLabel }: { entry: CodexEntry; categoryLabel: string }) {
+function RelatedLinks({
+  groups,
+  onOpenEntry,
+}: {
+  groups: RelatedGroup[];
+  onOpenEntry: (categoryKey: string, entryId: string) => void;
+}) {
+  return (
+    <div className="mt-2 space-y-3">
+      {groups.map((g) => (
+        <div key={g.family}>
+          <p className="text-[11px] uppercase tracking-[0.14em] text-ink-soft">
+            {g.label} <span className="opacity-70">{g.links.length}</span>
+          </p>
+          <ul className="mt-1.5 flex flex-wrap gap-2">
+            {g.links.map((l) => (
+              <li key={l.entryId}>
+                <button
+                  type="button"
+                  onClick={() => onOpenEntry(l.categoryKey, l.entryId)}
+                  className="group text-left rounded-lg border border-line bg-surface px-2.5 py-1.5 transition-colors hover:border-accent/60"
+                >
+                  <span className="block text-sm text-ink group-hover:text-accent">{l.name}</span>
+                  <span className="block text-[10px] text-ink-soft font-mono break-all">
+                    {l.fields.join(', ')}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function RelatedPanel({
+  entry,
+  onOpenEntry,
+}: {
+  entry: CodexEntry;
+  onOpenEntry: (categoryKey: string, entryId: string) => void;
+}) {
+  const related = relatedForEntry(entry.id);
+  const total =
+    related.outgoing.reduce((n, g) => n + g.links.length, 0) +
+    related.incoming.reduce((n, g) => n + g.links.length, 0);
+  return (
+    <section className="mt-8 border-t border-line pt-5" aria-labelledby="codex-related-heading">
+      <h3
+        id="codex-related-heading"
+        className="text-[11px] uppercase tracking-[0.24em] text-accent/80 mb-2"
+      >
+        Related
+      </h3>
+      {total === 0 ? (
+        <p className="text-sm text-ink-soft">No declared links to or from this record.</p>
+      ) : (
+        <div className="space-y-4">
+          {related.outgoing.length > 0 && (
+            <div>
+              <p className="text-xs text-ink-soft">Points to</p>
+              <RelatedLinks groups={related.outgoing} onOpenEntry={onOpenEntry} />
+            </div>
+          )}
+          {related.incoming.length > 0 && (
+            <div>
+              <p className="text-xs text-ink-soft">Pointed to by</p>
+              <RelatedLinks groups={related.incoming} onOpenEntry={onOpenEntry} />
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function EntryDetail({
+  entry,
+  categoryLabel,
+  onOpenEntry,
+}: {
+  entry: CodexEntry;
+  categoryLabel: string;
+  onOpenEntry: (categoryKey: string, entryId: string) => void;
+}) {
   return (
     <article className="rounded-xl border border-line bg-surface p-6">
       <p className="text-[11px] uppercase tracking-[0.24em] text-accent/80 mb-2">{categoryLabel}</p>
@@ -77,6 +169,8 @@ function EntryDetail({ entry, categoryLabel }: { entry: CodexEntry; categoryLabe
           ))}
         </dl>
       )}
+
+      <RelatedPanel entry={entry} onOpenEntry={onOpenEntry} />
 
       <p className="mt-6 text-[11px] text-ink-soft font-mono break-all">
         {entry.id}
@@ -107,6 +201,12 @@ export default function CodexPage() {
     setCatKey(key);
     setQuery('');
     setSelectedId(null);
+  };
+
+  const openEntry = (categoryKey: string, entryId: string) => {
+    setCatKey(categoryKey);
+    setQuery('');
+    setSelectedId(entryId);
   };
 
   return (
@@ -205,7 +305,11 @@ export default function CodexPage() {
         {/* Detail column */}
         <div>
           {selected ? (
-            <EntryDetail entry={selected} categoryLabel={activeCat?.label ?? ''} />
+            <EntryDetail
+              entry={selected}
+              categoryLabel={activeCat?.label ?? ''}
+              onOpenEntry={openEntry}
+            />
           ) : (
             <div className="rounded-xl border border-line bg-surface p-8 text-center text-ink-soft">
               <BookOpen className="w-8 h-8 mx-auto mb-3 opacity-50" aria-hidden="true" />

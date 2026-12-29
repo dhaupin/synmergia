@@ -58,6 +58,12 @@ public.** Two laws follow:
   values, arrays/dicts as collapsible lists/maps, colours as swatches.
 - Entry ids are namespaced by category (`balance:combat_balance`), so the all-category
   list has no React-key or selection collisions.
+- **Related panel.** Every entry shows declared outgoing links and reverse links
+  (what points here), grouped by relation family and direction, each a link to the
+  target Codex entry. It reads the declaration embedded as `graph` in
+  `godot_data.json` from `game/data/relations.json` and walks the records' own
+  authored fields, so a new family or edge appears with no hand list. A record with
+  no edges says "No declared links to or from this record." instead of an empty box.
 
 ### 2.3 Guard — `scripts/verify_codex.mjs`
 
@@ -155,3 +161,4 @@ hand. Every step reads the same `.tres` source of truth.
 | Date | Author | Summary |
 |------|--------|---------|
 | 2026-11-17 | Web Architecture Team | Initial creation. Codex became a generic `.tres` viewer; category discovery moved to a filesystem walk (37 → 55 categories, 978 → 1097 entries); canonical enum vocabulary read from `.gd` schemas; `verify_codex.mjs` guard added to the build. Balance/community surface specified as DESIGN. |
+| 2026-12-29 | Web Architecture Team | T118-SYN-GZ67R: every entry gained a graph-driven Related panel (outgoing + reverse links grouped by family, plain empty state for a leaf). `sync_godot_data.ts` embeds `relations.json` as `graph` and reads the generated `codexCategory` table. Receipt: `scripts/test_codex_graph.mjs`. |

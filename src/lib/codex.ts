@@ -183,6 +183,8 @@ function structuredField(
 
 export interface CodexEntry {
   id: string;
+  /** Payload category key (e.g. `npcs`, `weapons`). */
+  categoryKey: string;
   name: string;
   description: string;
   /** The .tres this entry was read from (the viewer's anchor). */
@@ -200,7 +202,7 @@ export interface CodexCategory {
   entries: CodexEntry[];
 }
 
-function buildEntry(id: string, v: Raw): CodexEntry {
+function buildEntry(id: string, categoryKey: string, v: Raw): CodexEntry {
   const scriptClass = asText(v._scriptClass);
   const source = asText(v._sourceFile);
 
@@ -222,6 +224,7 @@ function buildEntry(id: string, v: Raw): CodexEntry {
 
   return {
     id,
+    categoryKey,
     name,
     description,
     source,
@@ -242,7 +245,7 @@ function buildCategory(key: string, raw: Record<string, any>): CodexCategory {
     // Namespace the id by category: ids are unique within a directory but not
     // across the tree (a weapon and an achievement can share a slug), and the
     // Codex renders every category in one list.
-    const entry = buildEntry(`${key}:${id}`, v as Raw);
+    const entry = buildEntry(`${key}:${id}`, key, v as Raw);
     const anchor = entry.source || id;
     if (!bySource.has(anchor)) bySource.set(anchor, entry);
   }
@@ -260,7 +263,7 @@ function buildCategory(key: string, raw: Record<string, any>): CodexCategory {
 
 // Categories come straight off the payload -- add a .tres directory and it
 // appears here with no code change. Meta keys are the only exclusion.
-const META_CATEGORIES = new Set(['lastSyncedAt', 'counts', 'vocab']);
+const META_CATEGORIES = new Set(['lastSyncedAt', 'counts', 'vocab', 'graph']);
 
 // The payload is bundled and immutable, so the codex is built once and shared.
 // CODEX_TOTAL (module scope here), the lander (module scope) and every mount of
@@ -288,3 +291,282 @@ export const CODEX_TOTAL = (() => {
   const cats = buildCodex();
   return cats.reduce((n, c) => n + c.entries.length, 0);
 })();
+
+// ---- related panel (data graph) ---------------------------------------
+//
+// The graph is the declaration embedded in godot_data.json from
+// game/data/relations.json (scripts/sync_godot_data.ts). Every edge is applied
+// to the records' own authored fields, so the Related panel stays correct when
+// a family or edge is added: no hand list lives here.
+
+interface GraphFamily {
+  key: string;
+  schema?: string;
+  category?: string;
+  codexCategory?: string;
+}
+
+interface GraphEdge {
+  family: string;
+  field: string;
+  target?: string | string[];
+  kind: string;
+  required?: boolean;
+}
+
+interface GraphDeclaration {
+  families?: GraphFamily[];
+  edges?: GraphEdge[];
+}
+
+export interface RelatedLink {
+  /** Target Codex entry id (`<categoryKey>:<recordId>`). */
+  entryId: string;
+  categoryKey: string;
+  recordId: string;
+  name: string;
+  /** Edge fields that created this link (sorted, de-duplicated). */
+  fields: string[];
+}
+
+export interface RelatedGroup {
+  /** Relation family of the target (outgoing) or source (incoming). */
+  family: string;
+  label: string;
+  links: RelatedLink[];
+}
+
+export interface CodexRelated {
+  outgoing: RelatedGroup[];
+  incoming: RelatedGroup[];
+}
+
+interface IndexedRecord {
+  entryId: string;
+  categoryKey: string;
+  family: string;
+  recordId: string;
+  name: string;
+  raw: Raw;
+}
+
+interface FamilyIndex {
+  family: string;
+  categoryKey: string;
+  label: string;
+  /** Authored id, payload key and aliases -> the canonical Codex entry. */
+  byId: Map<string, IndexedRecord>;
+}
+
+const isRecordMap = (v: unknown): v is Record<string, Raw> =>
+  !!v && typeof v === 'object' && !Array.isArray(v);
+
+function collectStrings(v: unknown, out: string[]): void {
+  if (typeof v === 'string') {
+    const s = v.trim();
+    if (s) out.push(s);
+    return;
+  }
+  if (Array.isArray(v)) {
+    for (const x of v) collectStrings(x, out);
+    return;
+  }
+  if (v && typeof v === 'object') {
+    for (const x of Object.values(v as Raw)) collectStrings(x, out);
+  }
+}
+
+function extractChild(parent: unknown, leaf: string, out: string[]): void {
+  if (Array.isArray(parent)) {
+    for (const x of parent) extractChild(x, leaf, out);
+    return;
+  }
+  if (!parent || typeof parent !== 'object') return;
+  const obj = parent as Raw;
+  if (Object.prototype.hasOwnProperty.call(obj, leaf)) {
+    collectStrings(obj[leaf], out);
+    return;
+  }
+  for (const x of Object.values(obj)) extractChild(x, leaf, out);
+}
+
+// Extract an edge's id values from one authored record. Mirrors the Godot
+// walker (game/tests/support/data_graph_walker.gd): one-part paths collect
+// every non-empty string in the value, two-part paths walk the parent's leaf.
+function edgeValues(record: Raw, field: string): string[] {
+  const parts = field.replace(/\[\]/g, '').split('.');
+  const out: string[] = [];
+  if (parts.length === 1) {
+    if (!Object.prototype.hasOwnProperty.call(record, parts[0])) return out;
+    const raw = record[parts[0]];
+    collectStrings(coerceStructure(raw) ?? raw, out);
+    return out;
+  }
+  if (parts.length === 2) {
+    if (!Object.prototype.hasOwnProperty.call(record, parts[0])) return out;
+    const raw = record[parts[0]];
+    extractChild(coerceStructure(raw) ?? raw, parts[1], out);
+  }
+  return out;
+}
+
+function buildFamilyIndexes(decl: GraphDeclaration): Map<string, FamilyIndex> {
+  const out = new Map<string, FamilyIndex>();
+  for (const fam of decl.families || []) {
+    const family = String(fam?.key || '');
+    if (!family) continue;
+    const categoryKey = String(fam.codexCategory || fam.key || family);
+    const rawCat = DATA[categoryKey];
+    const byId = new Map<string, IndexedRecord>();
+    if (isRecordMap(rawCat)) {
+      const bySource = new Map<string, IndexedRecord>();
+      for (const [key, v] of Object.entries(rawCat)) {
+        if (!isRecordMap(v)) continue;
+        const anchor = asText(v._sourceFile) || key;
+        const existing = bySource.get(anchor);
+        if (existing) {
+          for (const alias of [key, asText(v.id)]) {
+            if (alias && !byId.has(alias)) byId.set(alias, existing);
+          }
+          continue;
+        }
+        const record: IndexedRecord = {
+          entryId: `${categoryKey}:${key}`,
+          categoryKey,
+          family,
+          recordId: key,
+          name: asText(v.display_name) || asText(v.name) || titleCase(key),
+          raw: v,
+        };
+        bySource.set(anchor, record);
+        for (const alias of [key, asText(v.id)]) {
+          if (alias && !byId.has(alias)) byId.set(alias, record);
+        }
+      }
+    }
+    out.set(family, { family, categoryKey, label: labelFor(family), byId });
+  }
+  return out;
+}
+
+type LinkBucket = Map<string, Map<string, Map<string, { link: RelatedLink; fields: Set<string> }>>>;
+
+function addLink(
+  bucket: LinkBucket,
+  ownerEntryId: string,
+  groupFamily: string,
+  target: IndexedRecord,
+  field: string,
+): void {
+  let groups = bucket.get(ownerEntryId);
+  if (!groups) {
+    groups = new Map();
+    bucket.set(ownerEntryId, groups);
+  }
+  let links = groups.get(groupFamily);
+  if (!links) {
+    links = new Map();
+    groups.set(groupFamily, links);
+  }
+  let slot = links.get(target.entryId);
+  if (!slot) {
+    slot = {
+      link: {
+        entryId: target.entryId,
+        categoryKey: target.categoryKey,
+        recordId: target.recordId,
+        name: target.name,
+        fields: [],
+      },
+      fields: new Set(),
+    };
+    links.set(target.entryId, slot);
+  }
+  slot.fields.add(field);
+}
+
+function collapseBucket(bucket: LinkBucket, indexes: Map<string, FamilyIndex>): Map<string, RelatedGroup[]> {
+  const out = new Map<string, RelatedGroup[]>();
+  for (const [owner, groups] of bucket) {
+    const list: RelatedGroup[] = [];
+    for (const [family, links] of groups) {
+      const label = indexes.get(family)?.label ?? labelFor(family);
+      const rows = [...links.values()]
+        .map(({ link, fields }) => ({ ...link, fields: [...fields].sort() }))
+        .sort((a, b) => a.name.localeCompare(b.name) || a.entryId.localeCompare(b.entryId));
+      list.push({ family, label, links: rows });
+    }
+    list.sort((a, b) => a.label.localeCompare(b.label) || a.family.localeCompare(b.family));
+    out.set(owner, list);
+  }
+  return out;
+}
+
+let relatedIndexCache: Record<string, CodexRelated> | null = null;
+
+function buildRelatedIndex(): Record<string, CodexRelated> {
+  const decl: GraphDeclaration = isRecordMap(DATA.graph) ? (DATA.graph as GraphDeclaration) : {};
+  const indexes = buildFamilyIndexes(decl);
+  const outgoing: LinkBucket = new Map();
+  const incoming: LinkBucket = new Map();
+
+  for (const edge of decl.edges || []) {
+    if (!edge || edge.kind === 'literal') continue;
+    const sourceFamily = indexes.get(String(edge.family || ''));
+    if (!sourceFamily) continue;
+    const targets = Array.isArray(edge.target)
+      ? edge.target.map(String)
+      : edge.target
+        ? [String(edge.target)]
+        : [];
+    if (targets.length === 0) continue;
+
+    const seen = new Set<string>();
+    for (const source of sourceFamily.byId.values()) {
+      if (seen.has(source.entryId)) continue;
+      seen.add(source.entryId);
+      const field = String(edge.field || '');
+      const values = edgeValues(source.raw, field);
+      if (values.length === 0) continue;
+      for (const value of values) {
+        let hit: IndexedRecord | undefined;
+        let hitFamily: FamilyIndex | undefined;
+        for (const targetFamily of targets) {
+          const familyIndex = indexes.get(targetFamily);
+          const record = familyIndex?.byId.get(value);
+          if (record) {
+            hit = record;
+            hitFamily = familyIndex;
+            break;
+          }
+        }
+        if (!hit || !hitFamily) continue;
+        addLink(outgoing, source.entryId, hitFamily.family, hit, field);
+        addLink(incoming, hit.entryId, source.family, source, field);
+      }
+    }
+  }
+
+  const outMap = collapseBucket(outgoing, indexes);
+  const inMap = collapseBucket(incoming, indexes);
+  const result: Record<string, CodexRelated> = {};
+  for (const entryId of new Set([...outMap.keys(), ...inMap.keys()])) {
+    result[entryId] = {
+      outgoing: outMap.get(entryId) || [],
+      incoming: inMap.get(entryId) || [],
+    };
+  }
+  return result;
+}
+
+/** Related panel contents for one Codex entry (outgoing + reverse links). */
+export function relatedForEntry(entryId: string): CodexRelated {
+  if (!relatedIndexCache) relatedIndexCache = buildRelatedIndex();
+  return relatedIndexCache[entryId] ?? { outgoing: [], incoming: [] };
+}
+
+/** Whole related index, for receipts that prove every link resolves. */
+export function relatedIndex(): Record<string, CodexRelated> {
+  if (!relatedIndexCache) relatedIndexCache = buildRelatedIndex();
+  return relatedIndexCache;
+}

@@ -9,9 +9,10 @@
 // Without --write it prints the declaration to stdout for review.
 
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { BASELINE_DOC, updateBaselineDoc } from './data_graph_docs.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..');
@@ -136,6 +137,12 @@ const RETARGET = {
 // family cannot show.
 const FAMILY_ID_PREFIX = { world_content: 'world_content_' };
 
+// Which payload category the web Codex scans for a family (scripts/sync_godot_data.ts
+// reads this generated table instead of its own directory list). The npc
+// directory is exposed as the plural `npcs` key; every other family keeps its
+// directory key.
+const CODEX_CATEGORY = { npc: 'npcs' };
+
 // Which DataService category loads a family. The loader reads this table, so a
 // family is scanned because the declaration says so, never a hand list in code.
 // A family owned by a consumer outside DataService carries an empty category.
@@ -212,6 +219,7 @@ const { declaration } = JSON.parse(raw);
 for (const f of declaration.families) {
   if (FAMILY_ID_PREFIX[f.key]) f.idPrefix = FAMILY_ID_PREFIX[f.key];
   f.category = Object.prototype.hasOwnProperty.call(FAMILY_CATEGORY, f.key) ? FAMILY_CATEGORY[f.key] : f.key;
+  f.codexCategory = CODEX_CATEGORY[f.key] || f.key;
 }
 
 // Apply the retargets.
@@ -294,7 +302,14 @@ if (process.argv.includes('--write')) {
   writeFileSync(OUT, json);
   mkdirSync(dirname(GD_OUT), { recursive: true });
   writeFileSync(GD_OUT, gdTable(declaration));
-  console.error(`wrote ${OUT} and ${GD_OUT}: ${declaration.families.length} families, ${declaration.edges.length} edges`);
+  try {
+    const doc = readFileSync(BASELINE_DOC, 'utf-8');
+    writeFileSync(BASELINE_DOC, updateBaselineDoc(doc, declaration));
+  } catch (err) {
+    console.error(`gen-relations: could not update ${BASELINE_DOC}: ${err.message}`);
+    process.exitCode = 1;
+  }
+  console.error(`wrote ${OUT}, ${GD_OUT} and the section-4 tables of the baseline doc: ${declaration.families.length} families, ${declaration.edges.length} edges`);
 } else {
   process.stdout.write(json);
 }

@@ -20,14 +20,38 @@ export interface GodotVocab {
   fieldEnums: Record<string, string>;
 }
 
+export interface GodotGraphFamily {
+  key: string;
+  schema?: string;
+  idPrefix?: string;
+  category?: string;
+  /** Payload key the web Codex reads for this family (`npc` -> `npcs`). */
+  codexCategory: string;
+}
+
+export interface GodotGraphEdge {
+  family: string;
+  field: string;
+  target?: string | string[];
+  kind: string;
+  required?: boolean;
+}
+
+export interface GodotGraph {
+  families: GodotGraphFamily[];
+  edges: GodotGraphEdge[];
+}
+
 export interface GodotDataPayload {
   lastSyncedAt: string;
   counts: Record<string, number>;
   vocab: GodotVocab;
+  /** The relation declaration (game/data/relations.json), embedded for the Codex. */
+  graph: GodotGraph;
   // Every directory under game/data/ becomes a key here, discovered at sync
   // time. The interface is deliberately open: a new .tres directory must show
   // up in the payload (and so in the Codex) with no code change anywhere.
-  [category: string]: Record<string, any> | string | Record<string, number> | GodotVocab;
+  [category: string]: Record<string, any> | string | Record<string, number> | GodotVocab | GodotGraph;
 }
 
 // Helper to convert Godot values into JS primitives/objects
@@ -359,29 +383,36 @@ export function syncGodotData(options: SyncOptions = {}): GodotDataPayload {
     lastSyncedAt: new Date().toISOString(),
     counts: {},
     vocab: { enums: {}, byClass: {}, fieldEnums: {} },
+    graph: { families: [], edges: [] },
   };
 
-  // Discover categories from the filesystem, not a list. Every directory
-  // under game/data/ that holds at least one .tres becomes a payload key --
-  // balance, calibration, spawn_tables, hitbox_profiles, everything. A new
-  // data directory must reach the Codex with no code change, because the
-  // Codex is the unfiltered public view of the shipped .tres files.
-  //
-  // A dir maps to its own name, except the singular/plural pairs below where
-  // the dir name would otherwise shadow a payload key (npc -> npcs).
-  const DIR_KEY_OVERRIDES: Record<string, string> = { npc: 'npcs' };
-  const categories = fs
-    .readdirSync(dataDir, { withFileTypes: true })
-    .filter((e) => e.isDirectory())
-    .map((e) => DIR_KEY_OVERRIDES[e.name] ?? e.name)
-    // Drop anything already claimed by a non-category payload key (vocab,
-    // counts, lastSyncedAt) so a future dir cannot clobber them.
-    .filter((c) => !['vocab', 'counts', 'lastSyncedAt'].includes(c))
-    .sort();
+  // The generated category table is game/data/relations.json. Each family row
+  // names its directory and the payload key the Codex reads (`codexCategory`,
+  // normally the family key, with npc -> npcs). Reading the declaration means a
+  // new family reaches the Codex with no directory list in this script, and the
+  // graph the Codex renders is the same declaration the runtime and lint read.
+  const declarationPath = path.join(dataDir, 'relations.json');
+  let declaration: any;
+  try {
+    declaration = JSON.parse(fs.readFileSync(declarationPath, 'utf-8'));
+  } catch (err) {
+    console.error(
+      `[sync:data] FAIL cannot read the relation declaration ${declarationPath}: ${
+        err instanceof Error ? err.message : err
+      }`,
+    );
+    process.exitCode = 1;
+    return payload;
+  }
+  const families: GodotGraphFamily[] = Array.isArray(declaration.families) ? declaration.families : [];
+  const edges: GodotGraphEdge[] = Array.isArray(declaration.edges) ? declaration.edges : [];
+  payload.graph = { families, edges };
+  const categories = families
+    .map((f) => ({ dir: String(f.key || ''), key: String(f.codexCategory || f.key || '') }))
+    .filter((c) => c.dir && c.key && !['vocab', 'counts', 'lastSyncedAt', 'graph'].includes(c.key))
+    .sort((a, b) => a.key.localeCompare(b.key));
 
-  for (const cat of categories) {
-    // Reverse the override to find the on-disk directory for this key.
-    const dirName = Object.entries(DIR_KEY_OVERRIDES).find(([, k]) => k === cat)?.[0] ?? cat;
+  for (const { dir: dirName, key: cat } of categories) {
     const catDir = path.join(dataDir, dirName);
     const files = scanDir(catDir);
     if (files.length === 0) continue;

@@ -1,9 +1,11 @@
 # Synmergia — `prd-tres`: adopting the tresridge standard
 
-> **Status:** ADOPTED, in progress. Steps 0 (EXTRACT), 1 (DECLARE) and 2
-> (ENFORCE: loader + lint) have shipped; Step 3 (PUBLISH) follows.
-> Measured against `cairn` @ 2026-12-29 (`e0e3bdc8`): **1344 records, 59
-> families, 120 declaration edges, 1 dangling** (baselined, with an expiry).
+> **Status:** ADOPTED, in progress. Steps 0 (EXTRACT), 1 (DECLARE), 2
+> (ENFORCE: loader + lint) and the Codex "Related" panel + generated baseline
+> cross-reference tables from Step 3 (PUBLISH) have shipped; the public
+> orphan/dangling report remains open.
+> Measured against `cairn` @ 2026-12-29 (`57a1c034`): **1400 records, 59
+> families, 121 declaration edges, 5 baselines** (each with an expiry).
 > **Author:** Web Architecture Team
 > **Purpose:** Bind the tresridge relation standard to Synmergia's 59 families, its
 > runtime loader, its lints and its public Codex — so the relation layer becomes
@@ -215,14 +217,29 @@ spelling closed 2026-12-03.
 **Receipt:** the loader has one family source (`relation_families.gd` + parity gate) and the
 lint runs its graph checks through one generic walker.
 
-### Step 3 — PUBLISH (open)
+### Step 3 — PUBLISH (panel + generated tables shipped)
 
 The declaration feeds the Codex: a "Related" panel per record, driven by the graph, so the
 public site shows real relations instead of none. `labs/data-authoring-baseline.md` §4's
 prose cross-reference rules become generated tables.
 
-**Receipt:** the Codex renders relations; the baseline's §4 tables are generated, not
-hand-typed.
+- [x] Codex: render edges as a "Related" panel on every entry, both directions
+      (T118-SYN-GZ67R): `sync_godot_data.ts` embeds the declaration as `graph`,
+      `src/lib/codex.ts` walks it against the records' own fields, and
+      `src/pages/CodexPage.tsx` shows outgoing and reverse links grouped by
+      family, with a plain empty state for a leaf. Leaves say so plainly.
+- [ ] Public orphan/dangling report (`/codex/graph`) — open.
+- [x] Generate `labs/data-authoring-baseline.md` §4 from `relations.json`
+      (T118-SYN-GZ67R): `scripts/gen-relations.mjs --write` rewrites section 4,
+      and `scripts/check_data_graph_docs.mjs` (also in `verify_codex.mjs` and
+      `docs-ci.yml`) fails when the doc and the graph disagree.
+- [x] `sync_godot_data.ts` reads the declaration's generated category table
+      (`codexCategory` per family) instead of its own directory list.
+
+**Receipt:** `scripts/test_codex_graph.mjs` pins the panel contents for the
+many-edge Village Elder record (32 links) and the leaf `sign_the_awakening`
+(0 links), checks the `dialogue_variants.weather_event` edge, and proves the
+doc/graph check fails on a stale doc or a changed graph.
 
 ---
 
@@ -305,4 +322,5 @@ TRESRIDGE=$CLI node scripts/gen-relations.mjs | diff - game/data/relations.json
 | 2026-11-17 | Web Architecture Team | Units named after the CLI landed and measured the tree directly. "Edge" had been used for three different counts; the reconciliation is in the standard's SPEC §2 and every number here names its unit. Two shapes the rule cannot express are recorded: the union target and the non-id. |
 | 2026-12-03 | Web Architecture Team | Step 2 slice 1: the generator also emits `game/core/data/relation_families.gd`, `DataService` refuses-by-warning an undeclared scan, `test_data_family_parity` gates both directions, and the CI lane now regenerates and diffs both artifacts. Step 2 moves from "open" to "open, slice 1 shipped". |
 | 2026-12-29 | Web Architecture Team | Step 2 loader + lint shipped (T113-SYN-ZRCJV): `relations.json`/`relation_families.gd` carry family `category` + generated category maps; `DataService` scans declared families only (loader snapshot before/after identical); `test_data_naming_lint.gd` graph checks now run through `game/tests/support/data_graph_walker.gd` + new `test_data_graph_walker.gd` (14/0). 0 hard dangling, 0 cycles, 0 schema drift, 0 gated orphans. |
+| 2026-12-29 | Web Architecture Team | Step 3 panel + generated tables shipped (T118-SYN-GZ67R): the web Codex embeds `game/data/relations.json` as `graph` and renders an outgoing + reverse "Related" panel grouped by family on every entry (plain empty state for a leaf); `data-authoring-baseline.md` §4 is generated from the graph with a check in `verify_codex.mjs` and `docs-ci.yml`; `sync_godot_data.ts` reads the generated `codexCategory` table. Receipt: `scripts/test_codex_graph.mjs`. |
 | 2026-12-03 | Web Architecture Team | Brought the doc back in line with the tree. Steps 0 and 1 are shipped (`game/data/relations.json`, `scripts/gen-relations.mjs`, the pinned `tres-ci.yml` lane with its canary, drift gate and reproducibility check), so the "not adopted yet" status and every stale count are gone: 1133 records / 57 families / 348 instances / 103 edges / 1 dangling. The residue is recorded as curated rather than pending; the `currency_id` ruling's follow-up shipped (data normalized, gate tightened, baseline removed); Step 2 is named as the remaining lane with its two numbers (45 loader scans, 2273 lint lines). |
