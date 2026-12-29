@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-29T08:52:52.013Z",
+  "lastSyncedAt": "2026-12-29T09:18:36.898Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -13,7 +13,7 @@
     "containers": 3,
     "content_packs": 2,
     "currencies": 5,
-    "dialogue_variants": 82,
+    "dialogue_variants": 89,
     "dialogues": 20,
     "enemies": 32,
     "events": 1,
@@ -11252,6 +11252,23 @@
       "_sourceFile": "game/data/dialogue_variants/variant_concord_banker_storm.tres",
       "_scriptClass": "DialogueVariantData"
     },
+    "variant_concord_banker_storm_b": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_concord_banker_storm_b",
+      "weather_event": "storm_pack",
+      "weather_band": "storm",
+      "deed_plot": "",
+      "dialogue_id": "concord_banker_intro",
+      "node_index": 0,
+      "speaker": "Concord Banker",
+      "priority": 0,
+      "visit_ordinal": 1,
+      "text": "Storm on the plaza, and the rate book stays dry. The vault keeps its hours whether the sky is loud or quiet. Step up and state your business.",
+      "_sourceFile": "game/data/dialogue_variants/variant_concord_banker_storm_b.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
     "variant_concord_smithy_fog": {
       "script": {
         "_extResource": "1"
@@ -11265,6 +11282,23 @@
       "priority": 0,
       "text": "Fog on the cove and city rates all the same. Bring me what is worn -- the damp finds every seam, and the bench is warm.",
       "_sourceFile": "game/data/dialogue_variants/variant_concord_smithy_fog.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_concord_smithy_fog_b": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_concord_smithy_fog_b",
+      "weather_event": "fog_mystery",
+      "weather_band": "cloudy",
+      "deed_plot": "",
+      "dialogue_id": "concord_smithy_intro",
+      "node_index": 0,
+      "speaker": "Concord Smithy",
+      "priority": 0,
+      "visit_ordinal": 1,
+      "text": "Fog on the cove and the bellows still breathing. Bring me a piece that is worn, not a piece that is wet. The rate book does not change for weather.",
+      "_sourceFile": "game/data/dialogue_variants/variant_concord_smithy_fog_b.tres",
       "_scriptClass": "DialogueVariantData"
     },
     "variant_concord_smithy_storm_n1": {
@@ -11867,6 +11901,57 @@
       "_sourceFile": "game/data/dialogue_variants/variant_herald_bloom_n2.tres",
       "_scriptClass": "DialogueVariantData"
     },
+    "variant_herald_deed_hearthstone": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_herald_deed_hearthstone",
+      "weather_event": "",
+      "weather_band": "",
+      "deed_plot": "plot_hearthstone_meadow",
+      "dialogue_id": "concord_herald_intro",
+      "node_index": 0,
+      "speaker": "Concord Herald",
+      "priority": 2,
+      "visit_ordinal": 0,
+      "text": "You signed for the Hearthstone Meadow deed, did you? Good soil and close to the market. The Concord has your name on the page now; that means you are staying long enough to mind a fence. I will keep the ink fresh.",
+      "_sourceFile": "game/data/dialogue_variants/variant_herald_deed_hearthstone.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_herald_deed_pinewatch": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_herald_deed_pinewatch",
+      "weather_event": "",
+      "weather_band": "",
+      "deed_plot": "plot_pinewatch_terrace",
+      "dialogue_id": "concord_herald_intro",
+      "node_index": 0,
+      "speaker": "Concord Herald",
+      "priority": 2,
+      "visit_ordinal": 0,
+      "text": "You sealed the Pinewatch Terrace deed. Dark pines on the highland road, under a long sky -- a place that asks for timber and patience. The Concord has your name written there now; I will remember it when the next page is cut.",
+      "_sourceFile": "game/data/dialogue_variants/variant_herald_deed_pinewatch.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_herald_deed_saltwind": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_herald_deed_saltwind",
+      "weather_event": "",
+      "weather_band": "",
+      "deed_plot": "plot_saltwind_shelf",
+      "dialogue_id": "concord_herald_intro",
+      "node_index": 0,
+      "speaker": "Concord Herald",
+      "priority": 2,
+      "visit_ordinal": 0,
+      "text": "The Saltwind Shelf deed is yours, then? A wind-scoured shelf with few neighbors and a long view. The Concord has your name on it. That is a quiet place to build a door, and a steady hand to keep it.",
+      "_sourceFile": "game/data/dialogue_variants/variant_herald_deed_saltwind.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
     "variant_herald_kp_gate_n3": {
       "script": {
         "_extResource": "1"
@@ -12167,6 +12252,23 @@
       "_sourceFile": "game/data/dialogue_variants/variant_smithy_storm.tres",
       "_scriptClass": "DialogueVariantData"
     },
+    "variant_smithy_storm_b": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_smithy_storm_b",
+      "weather_event": "storm_pack",
+      "weather_band": "storm",
+      "deed_plot": "",
+      "dialogue_id": "blacksmith_village_intro",
+      "node_index": 0,
+      "speaker": "Village Smithy",
+      "priority": 0,
+      "visit_ordinal": 1,
+      "text": "Hear that wind off the ridge? Good weather to stand by a hot forge. If you have business with me, speak up before the bellows drown you out.",
+      "_sourceFile": "game/data/dialogue_variants/variant_smithy_storm_b.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
     "variant_strand_keeper_fog": {
       "script": {
         "_extResource": "1"
@@ -12317,6 +12419,23 @@
       "_sourceFile": "game/data/dialogue_variants/variant_village_banker_storm.tres",
       "_scriptClass": "DialogueVariantData"
     },
+    "variant_village_banker_storm_b": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_village_banker_storm_b",
+      "weather_event": "storm_pack",
+      "weather_band": "storm",
+      "deed_plot": "",
+      "dialogue_id": "village_banker_intro",
+      "node_index": 0,
+      "speaker": "Village Banker",
+      "priority": 0,
+      "visit_ordinal": 1,
+      "text": "Wind at the shutters and coin in the vault. Keep your business short and your hood up -- the keep does not open its doors twice for the same storm.",
+      "_sourceFile": "game/data/dialogue_variants/variant_village_banker_storm_b.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
     "variant_warden_trainer_aurora": {
       "script": {
         "_extResource": "1"
@@ -12408,7 +12527,7 @@
       "id": "concord_banker_intro",
       "npc_id": "npc_banker_capital",
       "display_name": "Concord Banker",
-      "nodes": "[\n{\n\"speaker\": \"Concord Banker\",\n\"text\": \"The Concord vault honors every posted rate. Deposits screened, withdrawals sealed, bullion stored below the plaza where no storm reaches it.\",\n\"choices\": [\n{\"text\": \"Open the vault.\", \"next_node\": 1, \"action_type\": 7, \"action_data\": {}},\n{\"text\": \"Below the plaza?\", \"next_node\": 2},\n{\"text\": \"Farewell.\", \"next_node\": -1}\n]",
+      "nodes": "[\n{\n\"speaker\": \"Concord Banker\",\n\"text\": \"The Concord vault honors every posted rate. Deposits screened, withdrawals sealed, bullion stored below the plaza where no storm reaches it.\",\n\"choices\": [\n{\"text\": \"Open the vault.\", \"next_node\": 1, \"action_type\": 7, \"action_data\": {}},\n{\"text\": \"Below the plaza?\", \"next_node\": 2},\n{\"text\": \"Who set the posted rates?\", \"next_node\": 3},\n{\"text\": \"Farewell.\", \"next_node\": -1}\n]",
       "_sourceFile": "game/data/dialogues/concord_banker_intro.tres",
       "_scriptClass": "DialogueData"
     },
@@ -12562,7 +12681,7 @@
       "id": "village_banker_intro",
       "npc_id": "npc_banker_village",
       "display_name": "Village Banker",
-      "nodes": "[\n{\n\"speaker\": \"Village Banker\",\n\"text\": \"Coin or keepsakes? The vault holds both. The keep's walls are older than the Concord's ledger, and they keep their word the same way.\",\n\"choices\": [\n{\"text\": \"Open the vault.\", \"next_node\": 1, \"action_type\": 7, \"action_data\": {}},\n{\"text\": \"What do you keep?\", \"next_node\": 2},\n{\"text\": \"Farewell.\", \"next_node\": -1}\n]",
+      "nodes": "[\n{\n\"speaker\": \"Village Banker\",\n\"text\": \"Coin or keepsakes? The vault holds both. The keep's walls are older than the Concord's ledger, and they keep their word the same way.\",\n\"choices\": [\n{\"text\": \"Open the vault.\", \"next_node\": 1, \"action_type\": 7, \"action_data\": {}},\n{\"text\": \"What do you keep?\", \"next_node\": 2},\n{\"text\": \"Where did the keep's walls come from?\", \"next_node\": 3},\n{\"text\": \"Farewell.\", \"next_node\": -1}\n]",
       "_sourceFile": "game/data/dialogues/village_banker_intro.tres",
       "_scriptClass": "DialogueData"
     },

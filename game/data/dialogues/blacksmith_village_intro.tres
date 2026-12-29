@@ -37,12 +37,54 @@ nodes = [
         "text": "Owe? Depends. If you came because you heard this village was worth a second look, start by meeting the people who keep it running. The academy's round the bend, and the general merchant's the sort of place you don't realize you needed until you're carrying something awkward.",
         "choices": [
             {"text": "Point me at the people who matter.", "next_node": 4, "action_type": 1, "action_data": {"quest_id": "quest_intro_core_npcs"}},
-            {"text": "I'll start with the forge.", "next_node": -1, "action_type": 6, "action_data": {"shop_id": "blacksmith_service"}}
+            {"text": "I'll start with the forge.", "next_node": -1, "action_type": 6, "action_data": {"shop_id": "blacksmith_service"}},
+            {"text": "What does the forge need to keep running?", "next_node": 5},
+            {"text": "Who taught you the trade?", "next_node": 6}
         ]
     },
     {
         "speaker": "Village Smithy",
         "text": "Smart choice. I'll be at the anvil while you do that. Come back when you've got a reason to make something that lasts longer than tonight.",
         "choices": []
+    },
+    {
+        "speaker": "Village Smithy",
+        "text": "Coal, iron, and dry timber -- the forge eats all three. The coal comes up from the pans, the iron from the salvage crews, and the timber from the edge of the Gloamwood. When one wagon is late, the fire goes small.",
+        "choices": [
+            {"text": "Where does the coal come from?", "next_node": 7},
+            {"text": "Back to the forge.", "next_node": 3}
+        ]
+    },
+    {
+        "speaker": "Village Smithy",
+        "text": "An old smith from the Home Ring road taught me. She said a blade is only as honest as the hand that quenches it. I have not proved her wrong yet.",
+        "choices": [
+            {"text": "What did she teach you?", "next_node": 8},
+            {"text": "Back to the forge.", "next_node": 3}
+        ]
+    },
+    {
+        "speaker": "Village Smithy",
+        "text": "Coal comes up from the Saltwind road, and the salvage crews bring in bar iron the sea did not keep. The timber is cut at the Gloamwood edge. I pay on the barrel head and I measure the wood myself.",
+        "choices": [
+            {"text": "What else does the forge sell?", "next_node": 9},
+            {"text": "Back.", "next_node": 5}
+        ]
+    },
+    {
+        "speaker": "Village Smithy",
+        "text": "She measured twice and hammered once. When I was slow, she made me watch the colour of the steel. Red is too cold and white burns it; the right shade is a narrow line to walk.",
+        "choices": [
+            {"text": "What else does the forge sell?", "next_node": 9},
+            {"text": "Back.", "next_node": 6}
+        ]
+    },
+    {
+        "speaker": "Village Smithy",
+        "text": "Plows, hinges, knives, and a blade for those who can pay. The village needs the first three more than the last. I keep the forge hot either way.",
+        "choices": [
+            {"text": "Back to the forge.", "next_node": 3},
+            {"text": "Farewell.", "next_node": -1}
+        ]
     }
 ]

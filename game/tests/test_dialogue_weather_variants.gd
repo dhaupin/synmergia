@@ -21,6 +21,17 @@ extends SceneTree
 
 const WeatherScript = preload("res://core/frame/srv/weather.gd")
 const SphericalScript = preload("res://core/frame/math/spherical.gd")
+const DictStore = preload("res://adapters/persistence/dict_store.gd")
+
+
+## A local body for the deed receipt: the housing door and DialogService both
+## need a local player entity id (and the purse needs gold + gold_changed).
+class DeedBody:
+	extends Node
+	signal gold_changed(new_gold: int)
+	var entity_id: String = ""
+	var display_name: String = ""
+	var gold: int = 0
 
 
 ## Feed one fresh tempest Kp into the real resolve() path.
@@ -128,6 +139,13 @@ const PINS := {
 	"variant_salvor_storm_b": "Wind on the strait and the shoal moving under it. If you mean to dive, wait for the turn; if you mean to buy, the rope is dry and the price is fair.",
 	"variant_ferryman_cloudy_b": "Fog thick enough to drink. The barque waits at the moor pin until it lifts -- I will not row blind past a buoy I cannot see.",
 	"variant_ferryman_storm_b": "Hear the wind in the rigging? The barque holds at the pin until it eases. If you want the island today, you will want patience and a dry cloak.",
+	"variant_herald_deed_hearthstone": "You signed for the Hearthstone Meadow deed, did you? Good soil and close to the market. The Concord has your name on the page now; that means you are staying long enough to mind a fence. I will keep the ink fresh.",
+	"variant_herald_deed_saltwind": "The Saltwind Shelf deed is yours, then? A wind-scoured shelf with few neighbors and a long view. The Concord has your name on it. That is a quiet place to build a door, and a steady hand to keep it.",
+	"variant_herald_deed_pinewatch": "You sealed the Pinewatch Terrace deed. Dark pines on the highland road, under a long sky -- a place that asks for timber and patience. The Concord has your name written there now; I will remember it when the next page is cut.",
+	"variant_village_banker_storm_b": "Wind at the shutters and coin in the vault. Keep your business short and your hood up -- the keep does not open its doors twice for the same storm.",
+	"variant_concord_banker_storm_b": "Storm on the plaza, and the rate book stays dry. The vault keeps its hours whether the sky is loud or quiet. Step up and state your business.",
+	"variant_smithy_storm_b": "Hear that wind off the ridge? Good weather to stand by a hot forge. If you have business with me, speak up before the bellows drown you out.",
+	"variant_concord_smithy_fog_b": "Fog on the cove and the bellows still breathing. Bring me a piece that is worn, not a piece that is wet. The rate book does not change for weather.",
 }
 
 const VOICE_FORBIDDEN := ["tech", "magic", "god", "ai ", " sentience", "pvp"]
@@ -214,6 +232,12 @@ func _run() -> void:
 	var event_ids: Array = []
 	for ev in ds.get_all_weather_events():
 		event_ids.append(str(ev.id))
+	var plot_ids: Array = []
+	if ds.has_method("get_housing_catalog"):
+		var catalog = ds.get_housing_catalog()
+		if catalog != null:
+			for pr in catalog.plots:
+				plot_ids.append(str(pr.get("id", "")))
 	_check(rows.size() == PINS.size(), "variant catalog loads (%d rows)" % rows.size())
 	var bands := _band_names()
 	var bad_fields: Array = []
@@ -226,16 +250,21 @@ func _run() -> void:
 			pinned_ok.append(vid)
 		var band := str(row.get("weather_band"))
 		var event_id := str(row.get("weather_event"))
+		var deed_plot := str(row.get("deed_plot"))
 		var tree := str(row.get("dialogue_id"))
 		var idx: int = int(row.get("node_index"))
 		var spk := str(row.get("speaker"))
 		var txt := str(row.get("text"))
-		if not bands.has(band):
+		if band != "" and not bands.has(band):
 			bad_fields.append("%s band=%s" % [vid, band])
+		if band == "" and event_id == "" and deed_plot == "":
+			bad_fields.append("%s has no condition" % vid)
 		if event_id != "" and not event_ids.has(event_id):
 			bad_fields.append("%s event=%s" % [vid, event_id])
-		if event_id == "" and band != "clear":
+		if event_id == "" and band != "" and band != "clear" and deed_plot == "":
 			bad_fields.append("%s band=%s has no named weather event" % [vid, band])
+		if deed_plot != "" and not plot_ids.has(deed_plot):
+			bad_fields.append("%s deed_plot=%s" % [vid, deed_plot])
 		if not vid.begins_with("variant_"):
 			bad_fields.append("%s id prefix" % vid)
 		if txt.strip_edges() == "" or not _ascii(txt):
@@ -253,10 +282,14 @@ func _run() -> void:
 				var node: Dictionary = tree_res.get_node(idx)
 				if str(node.get("speaker", "")) != spk:
 					bad_refs.append("%s speaker=%s (node says %s)" % [vid, spk, str(node.get("speaker", ""))])
-		if row.applies_to(band, [event_id] if event_id != "" else [], tree, idx, spk) != true:
+		if row.applies_to(band, [event_id] if event_id != "" else [], tree, idx, spk, deed_plot) != true:
 			bad_fields.append("%s does not apply to its own key" % vid)
-		if row.applies_to("fog", [event_id], tree, idx, spk) != false:
-			bad_fields.append("%s applies to an unknown band" % vid)
+		if deed_plot != "":
+			if row.applies_to(band, [], tree, idx, spk, "plot_not_held") != false:
+				bad_fields.append("%s applies without its deed" % vid)
+		else:
+			if row.applies_to("fog", [event_id], tree, idx, spk) != false:
+				bad_fields.append("%s applies to an unknown band" % vid)
 		if str(row.get("text")).length() < 20:
 			bad_fields.append("%s too short" % vid)
 	_check(pinned_ok.is_empty(), "every variant text is pinned: %s" % str(pinned_ok))
@@ -266,13 +299,26 @@ func _run() -> void:
 
 	# --- B. THE SEAM ---
 	var swap_bad: Array = []
+	var seam_pm = root.get_node_or_null("PlayerManager")
+	var seam_deed_body := DeedBody.new()
+	seam_deed_body.entity_id = "dialogue_deed_probe"
+	root.add_child(seam_deed_body)
 	for row in rows:
 		var vid := str(row.get("id"))
 		var band := str(row.get("weather_band"))
 		var event_id := str(row.get("weather_event"))
+		var deed_plot := str(row.get("deed_plot"))
 		var tree := str(row.get("dialogue_id"))
 		var idx: int = int(row.get("node_index"))
 		var tree_res = dlg.get_dialogue(tree)
+		if deed_plot != "":
+			DictStore.new().set_kv("housing:owned", {deed_plot: {"plot_id": deed_plot, "owner_id": "dialogue_deed_probe"}})
+			if seam_pm != null and seam_pm.has_method("set_local_player"):
+				seam_pm.set_local_player(seam_deed_body)
+		else:
+			DictStore.new().set_kv("housing:owned", {})
+			if seam_pm != null and seam_pm.has_method("set_local_player"):
+				seam_pm.set_local_player(null)
 		dlg.set_weather_band_override(band)
 		dlg.set_weather_event_override(event_id)
 		var path := _path_to(tree_res, idx)
@@ -308,6 +354,10 @@ func _run() -> void:
 		if (seen.get("choices", []) as Array).size() != (base_node.get("choices", []) as Array).size():
 			swap_bad.append("%s choices changed" % vid)
 		dlg.end_dialogue()
+	DictStore.new().set_kv("housing:owned", {})
+	if seam_pm != null and seam_pm.has_method("set_local_player"):
+		seam_pm.set_local_player(null)
+	seam_deed_body.queue_free()
 	dlg.reset_talk_memory()
 	_check(swap_bad.is_empty(), "every variant swaps its own node line and keeps speaker/choices: %s" % str(swap_bad))
 
@@ -489,6 +539,70 @@ func _run() -> void:
 	_check(ward_first == str(PINS["variant_deep_warden_kp_gate"])
 		and ward_second == str(PINS["variant_deep_warden_kp_gate_b"]),
 		"the Deep Warden kp_gate opening rotates on the second talk")
+	dlg.set_weather_band_override("")
+	dlg.set_weather_event_override("")
+	dlg.reset_talk_memory()
+
+	# --- F. THE HERALD KNOWS THE DEED (T120): seal a deed through the real
+	# housing door, read the Herald's changed line, then prove loss falls back
+	# to the plain greeting and relocation follows the new plot.
+	dlg.set_weather_band_override("clear")
+	dlg.set_weather_event_override("")
+	var deed_pm = root.get_node_or_null("PlayerManager")
+	var herald_body := DeedBody.new()
+	herald_body.entity_id = "herald_deed_owner"
+	herald_body.display_name = "Deed Holder"
+	herald_body.name = "HeraldDeedBody"
+	root.add_child(herald_body)
+	var Svc = load("res://core/services/housing_service.gd")
+	var house_svc = Svc.new()
+	house_svc.name = "HeraldDeedHousingSvc"
+	root.add_child(house_svc)
+	DictStore.new().set_kv("housing:owned", {})
+	house_svc.clear_test_state()
+	house_svc._ensure_catalog()
+	if deed_pm != null and deed_pm.has_method("set_local_player"):
+		deed_pm.set_local_player(herald_body)
+	var herald_base := str(dlg.get_dialogue("concord_herald_intro").get_node(0).get("text", ""))
+	dlg.reset_talk_memory()
+	dlg.start_dialogue("npc_concord_herald", "concord_herald_intro")
+	var herald_none := str(dlg.get_current_node().get("text", ""))
+	dlg.end_dialogue()
+	_check(herald_none == herald_base, "the Herald gives the plain greeting while no deed is held")
+	herald_body.gold = 9000
+	var bought_hearth: Dictionary = house_svc.buy_plot(herald_body, "plot_hearthstone_meadow")
+	_check(bool(bought_hearth.get("ok", false)), "the housing door seals the Hearthstone Meadow deed")
+	dlg.reset_talk_memory()
+	dlg.start_dialogue("npc_concord_herald", "concord_herald_intro")
+	var herald_hearth := str(dlg.get_current_node().get("text", ""))
+	dlg.end_dialogue()
+	_check(herald_hearth == str(PINS["variant_herald_deed_hearthstone"]) and herald_hearth != herald_base,
+		"the Herald's line changes after the Hearthstone Meadow deed is sealed")
+	# Lost deed: remove it from the durable deed book the housing work uses.
+	DictStore.new().set_kv("housing:owned", {})
+	dlg.reset_talk_memory()
+	dlg.start_dialogue("npc_concord_herald", "concord_herald_intro")
+	var herald_lost := str(dlg.get_current_node().get("text", ""))
+	dlg.end_dialogue()
+	_check(herald_lost == herald_base, "the Herald falls back to the plain greeting when the deed is gone")
+	# Relocated deed: a fresh sale for another plot writes the new deed.
+	house_svc.clear_test_state()
+	house_svc._ensure_catalog()
+	herald_body.gold = 9000
+	var bought_salt: Dictionary = house_svc.buy_plot(herald_body, "plot_saltwind_shelf")
+	_check(bool(bought_salt.get("ok", false)), "the housing door seals a relocated Saltwind Shelf deed")
+	dlg.reset_talk_memory()
+	dlg.start_dialogue("npc_concord_herald", "concord_herald_intro")
+	var herald_salt := str(dlg.get_current_node().get("text", ""))
+	dlg.end_dialogue()
+	_check(herald_salt == str(PINS["variant_herald_deed_saltwind"])
+		and herald_salt != herald_hearth and herald_salt != herald_base,
+		"the Herald's line follows the deed when it moves to Saltwind Shelf")
+	DictStore.new().set_kv("housing:owned", {})
+	if deed_pm != null and deed_pm.has_method("set_local_player"):
+		deed_pm.set_local_player(null)
+	house_svc.queue_free()
+	herald_body.queue_free()
 	dlg.set_weather_band_override("")
 	dlg.set_weather_event_override("")
 	dlg.reset_talk_memory()

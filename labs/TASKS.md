@@ -15338,3 +15338,46 @@ T118 was pulled in first.
    `node_changed` text path, so no frame needed looking at.
 
 Report: [`labs/reports/T119-SYN-F6BB7_WORLD_REPEAT_MEMORY_KP_TREES.md`](./reports/T119-SYN-F6BB7_WORLD_REPEAT_MEMORY_KP_TREES.md).
+
+## 2026-12-29k -- T120-SYN-4X7EM -- world lane round 6: Herald deed lines, bank and smithy trees, repeat second rows
+
+Task key: T120-SYN-4X7EM (`task_ids.py next --lane SYN --offline`; absent from
+latest `cairn` at `b9475154` before the push). Branch cut from latest `cairn`;
+T119 was pulled in first.
+
+1. **HERALD KNOWS THE DEED.** `DialogueVariantData.deed_plot` (default empty)
+   adds an optional housing deed condition to a row; `applies_to` now accepts
+   the local player's owned plot id (default empty) and a row may be deed-only.
+   `DialogService._local_deed_plot()` reads `housing:owned` through the same
+   `DictStore` the housing service writes, using the local player id. No new
+   state, no copy path, no packet. Three Herald opening rows (`priority = 2`):
+   Hearthstone Meadow, Saltwind Shelf, Pinewatch Terrace. No deed or a lost
+   deed returns the plain greeting; a relocated deed picks the new plot row.
+2. **SECOND-TIER TREES.** Village Banker 3 -> 8 nodes, Concord Banker 3 -> 8,
+   Village Smithy 5 -> 10: 15 new non-opening nodes with new questions and
+   choices; old texts/choices intact; closing smithy node 4 stays choice-less.
+3. **REPEAT GAP ROWS.** Four `visit_ordinal = 1` opening rows: village banker
+   storm, Concord banker storm, village smithy storm, Concord smithy fog.
+4. **COUNTS.** Variants 82 -> 89 (+7): 50 opening / 39 non-opening; bands
+   clear 1, cloudy 19, rain 8, storm 35, aurora 23, deed-only 3; events
+   storm_pack 31, fog_mystery 19, aurora_window 9, kp_gate 14, bloom_stir 12,
+   none 4; 20 speakers. Trees: Village Banker 8, Concord Banker 8, Village
+   Smithy 10.
+5. **TESTS.** `test_dialogue_weather_variants` 49/0 (89 pins, deed table
+   checks, section F seals Hearthstone via real `HousingService.buy_plot`,
+   sees the changed Herald line, clears `housing:owned` and sees the plain
+   greeting return, buys Saltwind Shelf through the same door and sees the
+   line follow). `test_world_copy_receipt` 50/0 (89 rows, counts, 7 new row
+   ids, 3 Herald deed rows, tree node counts). `test_dialogue_ui_flow`
+   updated for the deeper smithy tree (Continue advances to node 5, ends on
+   the merchant tree); passes.
+6. **GATES.** import rc=0; smoke 25/0; focused batch 15/15 including
+   `test_housing_plot`, `test_housing_persistence`, `test_housing_gaps`,
+   `test_house_catalog`; `--lint-sets` OK (813 names, 866 runnable, 53
+   untriaged); `check_docs_links.py` OK (340 files); `task_ids.py check` OK
+   (104 rows, max T120); `sync:data` (`dialogue_variants: 89`) + `check:data`
+   OK (59 categories); tresridge 1.2.0 lint (59 families, 1423 records, 3262
+   edges, 0/0) and graph `--against` (0/0/0/0) OK.
+7. **FRAMES.** No HUD/UI layout/pixel change; no frame looked at.
+
+Report: [`labs/reports/T120-SYN-4X7EM_WORLD_HERALD_DEED_BANK_SMITHY_TREES.md`](./reports/T120-SYN-4X7EM_WORLD_HERALD_DEED_BANK_SMITHY_TREES.md).

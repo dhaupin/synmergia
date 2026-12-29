@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_smithy_storm_b"
+weather_event = "storm_pack"
+weather_band = "storm"
+deed_plot = ""
+dialogue_id = "blacksmith_village_intro"
+node_index = 0
+speaker = "Village Smithy"
+priority = 0
+visit_ordinal = 1
+text = "Hear that wind off the ridge? Good weather to stand by a hot forge. If you have business with me, speak up before the bellows drown you out."
