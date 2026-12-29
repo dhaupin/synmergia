@@ -153,13 +153,13 @@ test('graph report totals and family counts match the generated declaration', ()
   const decl = loadDeclaration(DECLARATION);
   assert.deepEqual(report.totals, {
     families: 59,
-    records: 1452,
-    edges: 3555,
-    orphans: 146,
-    checkFirst: 2,
-    leaves: 55,
-    dangling: 13,
-    baselined: 13,
+    records: 1449,
+    edges: 3565,
+    orphans: 130,
+    checkFirst: 0,
+    leaves: 41,
+    dangling: 11,
+    baselined: 11,
     unbaselined: 0,
     baselines: 5,
   });
@@ -176,27 +176,24 @@ test('graph report totals and family counts match the generated declaration', ()
   // Full family record/edge table, so any count drift fails.
   assert.equal(
     sha256(report.families.map((f) => [f.key, f.records, f.edges])),
-    '6e4971259c858aaf6bc662fb17cacddd2fb073625e07eaed49f1183930ff9d9c',
+    '01c91331cc936999df40b10050f3a6e2d4843850e04aab298e66509acc910d96',
   );
 });
 
 test('graph report orphan list is pinned and isolated in both directions', () => {
   const report = graphReport();
-  assert.equal(report.orphans.length, 146);
-  assert.equal(report.orphans.filter((o) => o.checkFirst).length, 2);
-  assert.equal(report.orphans.filter((o) => o.leaf !== null).length, 55);
-  assert.equal(sha256(report.orphans.map((o) => o.entryId)), '7dc39627141df73bced002da2422f5a4346148b3a871b479fd619002f66ec4bc');
+  assert.equal(report.orphans.length, 130);
+  assert.equal(report.orphans.filter((o) => o.checkFirst).length, 0);
+  assert.equal(report.orphans.filter((o) => o.leaf !== null).length, 41);
+  assert.equal(sha256(report.orphans.map((o) => o.entryId)), 'b422bc6b7484966e61644111fc68725094857f1a9f543ef8653e55b0ab51dcd2');
   assert.equal(
     sha256(report.orphans.filter((o) => o.checkFirst).map((o) => o.entryId)),
-    '54a1132379a0be4a1d57665e06a2e0fa11ca4f67bf0b3b2505d520087e90e592',
+    '4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945',
   );
-  assert.deepEqual(report.orphans.filter((o) => o.checkFirst).map((o) => o.entryId), [
-    'titles:deepseabaron',
-    'titles:pillarsworn',
-  ]);
+  assert.deepEqual(report.orphans.filter((o) => o.checkFirst).map((o) => o.entryId), []);
   assert.equal(
     sha256(report.orphans.filter((o) => o.leaf !== null).map((o) => [o.entryId, o.leaf])),
-    'e11fe4170de0a60b84fd3f80b3c9f899fdc039e4b0f12b0c6e1e432703ab7174',
+    'a30cc8fc3020befbee82e16160b3d3d95cc694ce5bceb7445240371ce7b6719f',
   );
   const entries = new Set(buildCodex().flatMap((c) => c.entries.map((e) => e.id)));
   const index = relatedIndex();
@@ -216,14 +213,18 @@ test('graph report orphan list is pinned and isolated in both directions', () =>
   assert.equal(elixir.checkFirst, false);
   assert.match(elixir.leaf || '', /category stock/);
   assert.equal(elixir.family, 'consumables');
-  // A status effect with no consumer is an unused leaf with a plain reason.
+  // Round 7: a wired status effect is linked, not an unused leaf.
   const wall = report.orphans.find((o) => o.entryId === 'status_effects:buff_firewall_protect');
-  assert.ok(wall, 'Firewall Protected is an orphan');
-  assert.equal(wall.checkFirst, false);
-  assert.match(wall.leaf || '', /^unused: no skill, item, or code applies it/);
+  assert.equal(wall, undefined, 'Firewall Protected is linked by a skill, not an orphan');
+  assert.deepEqual(relatedForEntry('status_effects:buff_firewall_protect').incoming.map((g) => [g.family, g.links.map((l) => l.entryId)]), [
+    ['skills', ['skills:synthetic_system_shield']],
+  ]);
+  const vet = report.orphans.find((o) => o.entryId === 'titles:veteran');
+  assert.ok(vet, 'the code-granted veteran title is an explained leaf');
+  assert.match(vet.leaf || '', /^code-owned: PlayerManager\.level_up/);
   // Every declared leaf is an orphan, so no leaf is silently ignored.
   const decl = loadDeclaration(DECLARATION);
-  assert.equal(decl.leaves.length, 55);
+  assert.equal(decl.leaves.length, 41);
   for (const leaf of decl.leaves) {
     const rel = (o) => String(o.source || '').replace(/^game\/data\//, '');
     assert.ok(report.orphans.some((o) => o.leaf === leaf.reason && rel(o) === leaf.record), `${leaf.record} is an orphan leaf`);
@@ -275,8 +276,8 @@ test('negative control: dropping an edge changes the orphan count and fails the 
   const decl = loadDeclaration(DECLARATION);
   const droppedEnemies = { ...decl, edges: decl.edges.filter((e) => !(e.family === 'enemies' && e.field === 'skills')) };
   const rEnemies = graphReportFor(droppedEnemies);
-  assert.equal(rEnemies.totals.orphans, report.totals.orphans + 11);
-  assert.equal(rEnemies.totals.checkFirst, report.totals.checkFirst + 11);
+  assert.equal(rEnemies.totals.orphans, report.totals.orphans + 10);
+  assert.equal(rEnemies.totals.checkFirst, report.totals.checkFirst + 10);
   assert.ok(rEnemies.orphans.some((o) => o.entryId === 'skills:monster_bite'));
   const droppedPath = {
     ...decl,
@@ -303,12 +304,12 @@ test('negative control: dropping an edge changes the orphan count and fails the 
 
 test('graph report dangling list carries every baseline', () => {
   const report = graphReport();
-  assert.equal(report.dangling.length, 13);
+  assert.equal(report.dangling.length, 11);
   assert.equal(report.totals.unbaselined, 0);
   assert.ok(report.dangling.every((d) => d.baseline !== null), 'every dangling value has a baseline');
   assert.equal(
     sha256(report.dangling.map((d) => [d.sourceRel, d.field, d.value, d.baseline?.expires || null])),
-    'd0c1f97941bd66c77fcff6cfb1b965d2f3e9bee15456668cfc7cc3b9c23fbee3',
+    'e6a401fa09aa0981a8e923f4347ed289f44fb63fc3fb50ccfcdf80b530eabf14',
   );
   assert.equal(
     sha256(report.baselines.map((b) => [b.record, b.field, b.expires])),
@@ -320,7 +321,7 @@ test('graph report dangling list carries every baseline', () => {
     matched.set(key, (matched.get(key) || 0) + 1);
   }
   assert.deepEqual(Object.fromEntries(matched), {
-    'balance/sigil_sink_catalog.tres|sinks.sink_id': 4,
+    'balance/sigil_sink_catalog.tres|sinks.sink_id': 2,
     'loot_tables/loot_skill_books.tres|entries.item_id': 6,
     'titles/title_deepseabaron.tres|unlock_source': 1,
     'titles/title_guild_founder.tres|unlock_source': 1,

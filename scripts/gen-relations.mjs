@@ -233,10 +233,6 @@ const LEAVES = [
     reason: 'class-agnostic shared verb: DataService.get_general_skills grants it to every class by code; no class record lists it',
   },
   {
-    record: 'skills/general/general_regen.tres',
-    reason: 'class-agnostic shared verb: DataService.get_general_skills grants it to every class by code; no class record lists it',
-  },
-  {
     record: 'skills/general/general_shield.tres',
     reason: 'class-agnostic shared verb: DataService.get_general_skills grants it to every class by code; no class record lists it',
   },
@@ -274,38 +270,6 @@ const LEAVES = [
   },
   // Round 6: records checked against code and data; each is either unused
   // (dead data to wire or cut) or owned by a code path that names it by id.
-  {
-    record: 'status_effects/buff_aggro_horn.tres',
-    reason: 'unused: no skill, item, or code applies it; wire a consumer or cut the record',
-  },
-  {
-    record: 'status_effects/buff_firewall_protect.tres',
-    reason: 'unused: no skill, item, or code applies it; wire a consumer or cut the record',
-  },
-  {
-    record: 'status_effects/buff_regeneration.tres',
-    reason: 'unused: no skill, item, or code applies it; wire a consumer or cut the record',
-  },
-  {
-    record: 'status_effects/debuff_time_warp.tres',
-    reason: 'unused: no skill, item, or code applies it; wire a consumer or cut the record',
-  },
-  {
-    record: 'status_effects/debuff_void_curse.tres',
-    reason: 'unused: no skill, item, or code applies it; wire a consumer or cut the record',
-  },
-  {
-    record: 'status_effects/dot_burn_fire.tres',
-    reason: 'unused: no skill, item, or code applies it; wire a consumer or cut the record',
-  },
-  {
-    record: 'status_effects/dot_poison_basic.tres',
-    reason: 'unused: no skill, item, or code applies it; wire a consumer or cut the record',
-  },
-  {
-    record: 'status_effects/stealth_invisibility.tres',
-    reason: 'unused: no skill, item, or code applies it; wire a consumer or cut the record',
-  },
   {
     record: 'achievements/achievement_first_chat.tres',
     reason: "code-owned: AchievementListeners._on_chat_message tracks target_type 'chat' (achievement_listeners.gd:214); no data record points at it",
@@ -375,28 +339,12 @@ const LEAVES = [
     reason: 'code-owned default: DataService.get_mount_movement_profile falls back to movement_mechanical (core/services/data_service.gd:1328); no data record names it',
   },
   {
-    record: 'movement_profiles/movement_npc_ambient.tres',
-    reason: 'unused: no production record or code selects it; only tests/test_movement_profiles.gd names it as the ambient archetype and override probe -- wire it to ambient NPCs or cut it',
-  },
-  {
     record: 'movement_profiles/movement_standard.tres',
     reason: 'code-owned default: enemy.gd:715, globe_player.gd:740, anticheat_service.gd:316 and ride_service.gd resolve movement_standard when no profile id is set; no data record names it',
   },
   {
-    record: 'movement_profiles/movement_lunar.tres',
-    reason: "unused: no record or code selects it; data_service.gd:1324 uses movement_leviathan for MountKind.SPACE and notes movement_lunar is S16.4's Lunar Settler -- wire it to moon content or cut it",
-  },
-  {
     record: 'factions/faction_neutral.tres',
     reason: "referenced only as a map key in other factions' relations (factions.relations {'faction_neutral': 1}); the edge walker reads edge values, not dictionary keys, and no code selects it",
-  },
-  {
-    record: 'currencies/currency_conduit_shard.tres',
-    reason: 'unused: no record or code references it; its description promises elite drops and Skill Academy shard trades, but SkillAcademyService charges gold only (skill_academy_service.gd:124) and no loot table drops it',
-  },
-  {
-    record: 'hordes/horde_haven_siege.tres',
-    reason: 'unused: no zone horde_config_id or weather_event stir_horde_config names it; only the /horde admin command (chat_service.gd:1505) and tests (play_session.gd:428) start it as a demo -- wire it to a zone or cut it',
   },
   {
     record: 'worlds/world_bench.tres',
@@ -404,15 +352,11 @@ const LEAVES = [
   },
   {
     record: 'titles/title_guild_founder.tres',
-    reason: "unused: unlock_method 1 (QUEST) names sentinel 'found_guild', but no quest has that id and no code grants it on guild creation -- wire the grant or cut it",
+    reason: "code-owned: GuildService.create_guild grants it to the leader through TitleService._do_unlock ('guild_founder', core/services/guild_service.gd); no data record points at it",
   },
   {
     record: 'titles/title_veteran.tres',
-    reason: 'unused: unlock_method 5 (GM_GRANT) has no grant path; TitleService never reads unlock_method and no GM command grants it',
-  },
-  {
-    record: 'titles/title_veteran_account.tres',
-    reason: 'unused: unlock_method 7 (ACCOUNT) has no grant path; TitleService never reads unlock_method and is_account_title has no reader',
+    reason: 'code-owned: PlayerManager.level_up -> TitleService._grant_level_titles grants LEVEL-method titles at unlock_level 50 (core/services/title_service.gd); no data record points at it',
   },
 ];
 

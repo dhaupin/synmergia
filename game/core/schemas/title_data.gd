@@ -37,6 +37,7 @@ enum UnlockMethod {
 	GM_GRANT,     # Manually granted by GM
 	PURCHASE,     # Purchased from a shop
 	ACCOUNT,      # Account-level achievement
+	LEVEL,        # Unlocked on reaching a character level
 }
 
 ## Core identification
@@ -55,6 +56,8 @@ enum UnlockMethod {
 ## Unlock requirements
 @export var unlock_method: UnlockMethod = UnlockMethod.ACHIEVEMENT
 @export var unlock_source: String = ""  # achievement_id, quest_id, etc.
+## Character level that grants a LEVEL-method title (0 = not level-gated).
+@export var unlock_level: int = 0
 
 ## Title scope (character vs account)
 @export var is_account_title: bool = false

@@ -38,6 +38,33 @@ func _ready() -> void:
 	GameLog.info("TitleService: Initialized")
 	_load_title_definitions()
 	_load_player_titles()
+	_connect_level_up()
+
+## Level-up titles ride the real PlayerManager progression signal.
+func _connect_level_up() -> void:
+	var ml: MainLoop = Engine.get_main_loop()
+	if ml == null or not ml is SceneTree:
+		return
+	var pm: Node = (ml as SceneTree).root.get_node_or_null(NodePath("PlayerManager"))
+	if pm != null and pm.has_signal("level_up") and not pm.level_up.is_connected(_on_player_level_up):
+		pm.level_up.connect(_on_player_level_up)
+
+func _on_player_level_up(new_level: int) -> void:
+	var pid := get_local_player_id()
+	if pid != "":
+		_grant_level_titles(pid, new_level)
+
+## Grant every LEVEL-method title whose authored unlock_level is reached.
+func _grant_level_titles(player_id: String, level: int) -> void:
+	if player_id == "":
+		return
+	if _title_defs.is_empty():
+		_load_title_definitions()
+	for title_id in _title_defs.keys():
+		var def: TitleData = _title_defs[title_id]
+		var need := int(def.get("unlock_level"))
+		if need > 0 and level >= need and not _has_title(player_id, str(title_id)):
+			_do_unlock(player_id, str(title_id))
 
 func _load_title_definitions() -> void:
 	if DataService:
