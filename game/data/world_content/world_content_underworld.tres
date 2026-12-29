@@ -53,6 +53,56 @@ lore = [{
 "people": "The Deep Warden tends the fire and counts the tides along the wall, while a handful of travelers rest on the shelf between crossings.",
 "title": "The Root Camp",
 "zone_id": "zone_deep_root_camp"
+}, {
+"band_id": "biome_underworld_crag_ring",
+"first_sight": "Tall slabs lean over the path in a loose circle, and now and then a vein in the rock answers the strata light with a slow green glow.",
+"history": "The shell shed these stones when the shelf first cooled, and the camp grew up inside them because the ring breaks the worst of the dark wind.",
+"hook": "Find the slab with the brightest vein and pass around it, where a gap opens toward the dead grove.",
+"id": "lore_biome_underworld_crag_ring",
+"overview": "A ring of leaning stone slabs dropped around the Root Camp, the first wall a traveller meets beyond the hearth light.",
+"people": "No one lives in the ring. The Deep Warden walks its edge on the tide count, and travellers pass between the slabs on their way to the outer bands.",
+"title": "The Crag Ring",
+"zone_id": ""
+}, {
+"band_id": "biome_underworld_dead_grove",
+"first_sight": "Dark trunks stand without a leaf in every direction, their forks black against the muted shelf glow and the ash-soft ground empty beneath them.",
+"history": "The grove was green before the Root Camp was cut, and when the light went out of the shelf the trees stayed standing instead of falling.",
+"hook": "Walk between two trunks that lean together and look past them, where the shelf brightens with the glow of caps.",
+"id": "lore_biome_underworld_dead_grove",
+"overview": "A spare stand of charcoal trunks where a forest once grew, its bare forks kept as a plain record of what the green world left behind.",
+"people": "No one tends the grove. The Warden counts the trunks on each circuit and finds their bare shape more honest than any false leaf.",
+"title": "The Dead Grove",
+"zone_id": ""
+}, {
+"band_id": "biome_underworld_mycelium_field",
+"first_sight": "A soft green light rises from the floor between the stones, pooled in clusters of caps that brighten as you come near and dim as you pass.",
+"history": "The fungi took root where the shell first sweated, and the camp has kept the field cut back enough to walk without ever clearing it.",
+"hook": "Cross the middle where the caps stand thickest and follow the glow toward the pale spikes of the runs.",
+"id": "lore_biome_underworld_mycelium_field",
+"overview": "A low basin of pale caps that glow between the crags, fed by the same strata light that warms the camp's hearth.",
+"people": "Gatherers from the camp pick the outer caps by dawn light and leave the central clumps to regrow, and the glow answers each step.",
+"title": "The Mycelium Field",
+"zone_id": ""
+}, {
+"band_id": "biome_underworld_stalagmite_runs",
+"first_sight": "Pale points rise from the floor in long rows, their tips worn smooth and their bases crusted with the same salt that lines the camp shelf.",
+"history": "The spikes have grown for as long as the shell has stood, one slow bead of stone at a time, and the runs shift only when the ground does.",
+"hook": "Follow the widest lane between two tall spikes until the rows thin out and the grass begins.",
+"id": "lore_biome_underworld_stalagmite_runs",
+"overview": "Sheltered lanes of pale stone spikes that grow slow from the shell, each one standing tall enough to stop a careless walk.",
+"people": "Miners and climbers from the camp test their footing on the lanes, and the Warden marks the tallest spikes so no one strays between them in the dark.",
+"title": "The Stalagmite Runs",
+"zone_id": ""
+}, {
+"band_id": "biome_underworld_odd_grasses",
+"first_sight": "Fine blades shine faintly underfoot in every direction, needle-thin and soft enough to bend flat under a boot without breaking.",
+"history": "The grass came up after the camp's hearth was lit, and it has since seeded every band the strata light reaches.",
+"hook": "Walk out to where the glow thins and the crag ring rises again, then turn back toward the camp gates.",
+"id": "lore_biome_underworld_odd_grasses",
+"overview": "A soft spread of thin glowing grass that threads through every band of the Deep Root, the one gentle ground the dark has allowed.",
+"people": "No one harvests the grass. Travellers rest where it grows thickest, and the Warden lets it stand as a marker of ground that can be crossed without a stumble.",
+"title": "The Dark Meadow",
+"zone_id": ""
 }]
 
 # Moved here from `underworld_provider.gd` (`BIOME_DETAIL_KM2`,

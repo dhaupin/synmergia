@@ -143,20 +143,24 @@ class_name WorldContentData
 ## world that place is the world, for an arena it is the zone.
 @export var arena_covers: Array = []
 
-## The authored place lore: one Dictionary per zone (T123). A place a player
-## can stand in gets prose a person would read -- not a spec -- covering what
-## the place is, who lives and works there, what a traveller notices first,
-## what happened here before, and one hook that makes a person want to walk
-## further.
-##   {"id": String, "zone_id": String, "title": String,
+## The authored place lore: one Dictionary per place a player can stand in
+## (T123 zones, T125 bands). A place gets prose a person would read -- not a
+## spec -- covering what the place is, who lives and works there, what a
+## traveller notices first, what happened here before, and one hook that makes
+## a person want to walk further.
+##   {"id": String, "zone_id": String, "band_id": String, "title": String,
 ##    "overview": String, "people": String, "first_sight": String,
 ##    "history": String, "hook": String}
-## `id` is `lore_` plus the zone id (`lore_zone_starter_plains`), and `zone_id`
-## must name a real data/zones record (the graph edge
-## `world_content.lore.zone_id -> zones` walks it). Rows sit on the record for
+## A row is scoped by exactly ONE of `zone_id` or `band_id`: `id` is `lore_`
+## plus that scope id (`lore_zone_starter_plains`, `lore_biome_moon_regolith`).
+## A zone row's `zone_id` must name a real data/zones record (the graph edge
+## `world_content.lore.zone_id -> zones` walks it). A band row's `band_id` must
+## name a real BiomeBand record under data/biomes/ (the graph edge
+## `world_content.lore.band_id -> biomes` walks it). Rows sit on the record for
 ## the world or room they belong to: the main world record carries its own
-## zones, an arena room carries its own, the underworld carries the Root Camp.
-## A row is not a placement; it is what the place says about itself.
+## zones, an arena room carries its own, the moon carries its three bands, the
+## underworld carries the Root Camp and its five outer bands. A row is not a
+## placement; it is what the place says about itself.
 @export var lore: Array = []
 
 ## The frames a town row may ride. A typo here used to mean a whole roster
@@ -598,6 +602,7 @@ func lore_plan() -> Array:
 		var copy: Dictionary = {
 			"id": str(row.get("id", "")),
 			"zone_id": str(row.get("zone_id", "")),
+			"band_id": str(row.get("band_id", "")),
 		}
 		for field in LORE_FIELDS:
 			copy[field] = str(row.get(field, ""))
@@ -617,9 +622,26 @@ func lore_for_zone(zone_id: String) -> Dictionary:
 	return {}
 
 
-## Every lore row this record carries is wired to a zone with an id, a title
-## and all five prose fields. A missing id, empty zone, read-as-empty field, or
-## an id claimed twice is a place nobody can look up or read.
+## The lore row wired to one band, or {} when this record carries none.
+func lore_for_band(band_id: String) -> Dictionary:
+	for row in lore_plan():
+		if str(row["band_id"]) == band_id:
+			return row
+	return {}
+
+
+## The lore row for any standable place id -- a zone id or a band id.
+func lore_for_place(place_id: String) -> Dictionary:
+	var row := lore_for_zone(place_id)
+	if not row.is_empty():
+		return row
+	return lore_for_band(place_id)
+
+
+## Every lore row this record carries is scoped to exactly one real place id
+## (`zone_id` or `band_id`), with an id, a title and all five prose fields. A
+## missing id, empty scope, both scopes set, read-as-empty field, or an id
+## claimed twice is a place nobody can look up or read.
 func _lore_refusal() -> String:
 	var seen: Dictionary = {}
 	for i in lore.size():
@@ -633,8 +655,14 @@ func _lore_refusal() -> String:
 		if not row_id.begins_with("lore_"):
 			return "world_content '%s': lore %d id '%s' must start with lore_" % [id, i, row_id]
 		var zone_id := str(row.get("zone_id", "")).strip_edges()
-		if zone_id == "":
-			return "world_content '%s': lore '%s' names no zone_id" % [id, row_id]
+		var band_id := str(row.get("band_id", "")).strip_edges()
+		if zone_id == "" and band_id == "":
+			return "world_content '%s': lore '%s' names no zone_id or band_id" % [id, row_id]
+		if zone_id != "" and band_id != "":
+			return "world_content '%s': lore '%s' names both zone_id and band_id (one place per row)" % [id, row_id]
+		var scope_id := zone_id if zone_id != "" else band_id
+		if row_id != "lore_" + scope_id:
+			return "world_content '%s': lore '%s' id must be lore_%s (the place it is wired to)" % [id, row_id, scope_id]
 		for field in LORE_FIELDS:
 			if str(row.get(field, "")).strip_edges() == "":
 				return "world_content '%s': lore '%s' has no %s" % [id, row_id, field]

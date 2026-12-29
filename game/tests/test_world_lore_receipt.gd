@@ -51,15 +51,28 @@ const LORE_PINS := {
 	"zone_deep_root_camp": ["lore_zone_deep_root_camp", "The Root Camp"],
 }
 
+## The 8 BiomeBand records (T125) that are standable places too: the moon's
+## three bands and the underworld's five outer bands.
+const BAND_PINS := {
+	"biome_moon_regolith": ["lore_biome_moon_regolith", "The Regolith"],
+	"biome_moon_crater": ["lore_biome_moon_crater", "The Crater"],
+	"biome_moon_rim": ["lore_biome_moon_rim", "The Rim"],
+	"biome_underworld_crag_ring": ["lore_biome_underworld_crag_ring", "The Crag Ring"],
+	"biome_underworld_dead_grove": ["lore_biome_underworld_dead_grove", "The Dead Grove"],
+	"biome_underworld_mycelium_field": ["lore_biome_underworld_mycelium_field", "The Mycelium Field"],
+	"biome_underworld_stalagmite_runs": ["lore_biome_underworld_stalagmite_runs", "The Stalagmite Runs"],
+	"biome_underworld_odd_grasses": ["lore_biome_underworld_odd_grasses", "The Dark Meadow"],
+}
+
 ## Rows carried by each record in the world content family.
 const LORE_PER_RECORD := {
 	"main": 16,
-	"moon": 0,
-	"underworld": 1,
+	"moon": 3,
+	"underworld": 6,
 	"zone_arena_sandpit": 1,
 	"zone_arena_coliseum": 1,
 }
-const LORE_TOTAL := 19
+const LORE_TOTAL := 27
 const LORE_FIELDS := ["title", "overview", "people", "first_sight", "history", "hook"]
 const VOICE_FORBIDDEN := ["tech", "magic", "god", "ai ", " sentience", "pvp"]
 const TREE_NODES := {
@@ -121,6 +134,7 @@ func _run() -> void:
 	var total := 0
 	var by_record: Dictionary = {}
 	var rows_by_zone: Dictionary = {}
+	var rows_by_band: Dictionary = {}
 	var bad_id: Array = []
 	var bad_wire: Array = []
 	var bad_title: Array = []
@@ -136,19 +150,34 @@ func _run() -> void:
 		for row in plan:
 			var lid := str(row["id"])
 			var zid := str(row["zone_id"])
-			if lid != "lore_" + zid or seen_ids.has(lid):
+			var bid := str(row["band_id"])
+			if (zid == "") == (bid == ""):
+				bad_id.append("%s/%s scope" % [rid, lid])
+			var scope_id := zid if zid != "" else bid
+			if lid != "lore_" + scope_id or seen_ids.has(lid):
 				bad_id.append("%s/%s" % [rid, lid])
 			seen_ids[lid] = true
-			if not rows_by_zone.has(zid):
-				rows_by_zone[zid] = []
-			(rows_by_zone[zid] as Array).append(row)
-			# wired to a real zone both ways: the zone record resolves, and the
-			# row is reachable through the record's own lookup.
-			if ds.get_zone(zid) == null or str(rec.lore_for_zone(zid).get("id", "")) != lid:
-				bad_wire.append("%s -> %s" % [lid, zid])
-			var want: Array = LORE_PINS.get(zid, [])
+			if zid != "":
+				if not rows_by_zone.has(zid):
+					rows_by_zone[zid] = []
+				(rows_by_zone[zid] as Array).append(row)
+				# wired to a real zone both ways: the zone record resolves, and the
+				# row is reachable through the record's own lookup.
+				if ds.get_zone(zid) == null or str(rec.lore_for_zone(zid).get("id", "")) != lid:
+					bad_wire.append("%s -> %s" % [lid, zid])
+			var want: Array = LORE_PINS.get(zid, []) if zid != "" else BAND_PINS.get(bid, [])
 			if want.is_empty() or lid != want[0] or str(row["title"]) != want[1]:
 				bad_title.append("%s (%s)" % [lid, str(row["title"])])
+			if bid != "":
+				if not rows_by_band.has(bid):
+					rows_by_band[bid] = []
+				(rows_by_band[bid] as Array).append(row)
+				var band_rec = load("res://data/biomes/%s.tres" % bid)
+				# wired to a real band record both ways: the BiomeBand resolves and
+				# the row is reachable through the record's own band lookup.
+				if band_rec == null or str(band_rec.id) != bid \
+						or str(rec.lore_for_band(bid).get("id", "")) != lid:
+					bad_wire.append("%s -> %s" % [lid, bid])
 			for field in LORE_FIELDS:
 				var val := str(row.get(field, "")).strip_edges()
 				var too_short: bool = val.length() < 20 and field != "title"
@@ -161,33 +190,42 @@ func _run() -> void:
 				bad_copy.append(lid)
 	_check(total == LORE_TOTAL, "world lore total is %d rows" % LORE_TOTAL)
 	_check(by_record == LORE_PER_RECORD, "lore per record is pinned: %s" % str(by_record))
-	var missing_zones: Array = []
-	var extra_zones: Array = []
+	var missing_places: Array = []
+	var extra_places: Array = []
 	for zid in LORE_PINS:
 		if not rows_by_zone.has(zid):
-			missing_zones.append(zid)
+			missing_places.append(zid)
 		elif (rows_by_zone[zid] as Array).size() != 1:
-			extra_zones.append("%s x%d" % [zid, (rows_by_zone[zid] as Array).size()])
+			extra_places.append("%s x%d" % [zid, (rows_by_zone[zid] as Array).size()])
 	for zid in rows_by_zone:
 		if not LORE_PINS.has(zid):
-			extra_zones.append("unknown %s" % zid)
-	_check(missing_zones.is_empty() and extra_zones.is_empty(),
-		"every existing zone has exactly one lore row (%d zones)" % LORE_PINS.size())
-	if not missing_zones.is_empty() or not extra_zones.is_empty():
-		print("    missing=%s extra=%s" % [str(missing_zones), str(extra_zones)])
+			extra_places.append("unknown zone %s" % zid)
+	for bid in BAND_PINS:
+		if not rows_by_band.has(bid):
+			missing_places.append(bid)
+		elif (rows_by_band[bid] as Array).size() != 1:
+			extra_places.append("%s x%d" % [bid, (rows_by_band[bid] as Array).size()])
+	for bid in rows_by_band:
+		if not BAND_PINS.has(bid):
+			extra_places.append("unknown band %s" % bid)
+	_check(missing_places.is_empty() and extra_places.is_empty(),
+		"every existing zone and band has exactly one lore row (%d zones + %d bands)" % [LORE_PINS.size(), BAND_PINS.size()])
+	if not missing_places.is_empty() or not extra_places.is_empty():
+		print("    missing=%s extra=%s" % [str(missing_places), str(extra_places)])
 	_check(bad_id.is_empty() and bad_copy.is_empty(),
-		"lore ids are lore_<zone_id>, unique and ASCII: %s" % str(bad_id + bad_copy))
+		"lore ids are lore_<place_id>, unique and ASCII: %s" % str(bad_id + bad_copy))
 	_check(bad_wire.is_empty(),
-		"every lore row is wired to a real zone record: %s" % str(bad_wire))
+		"every lore row is wired to a real zone or band record: %s" % str(bad_wire))
 	_check(bad_title.is_empty(),
-		"every lore id and title matches its zone pin: %s" % str(bad_title))
+		"every lore id and title matches its place pin: %s" % str(bad_title))
 	_check(bad_fields.is_empty(),
 		"every lore row fills all five prose fields (title, overview, people, first_sight, history, hook): %s" % str(bad_fields))
 	_check(bad_voice.is_empty(),
 		"every lore row keeps the no-technology voice: %s" % str(bad_voice))
-	# Negative control: a generated id for a non-existent zone is not in the pins.
-	_check(not LORE_PINS.has("zone_new_thing") and ds.get_zone("zone_new_thing") == null,
-		"negative control: an invented zone is not in the lore pins")
+	# Negative control: a generated id for a non-existent place is not in the pins.
+	_check(not LORE_PINS.has("zone_new_thing") and ds.get_zone("zone_new_thing") == null
+		and not BAND_PINS.has("biome_new_thing") and not ResourceLoader.exists("res://data/biomes/biome_new_thing.tres"),
+		"negative control: an invented zone or band is not in the lore pins")
 
 	# --- B. THE THREE TREES --------------------------------------------------
 	for tree_id in TREE_NODES:

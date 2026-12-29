@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="BiomeBand" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/biome_band.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "biome_moon_regolith"
+display_name = "The Regolith"
+world_id = "moon"
+family = 4
+radius_inner_m = 0.0
+radius_outer_m = 1200.0
+angular_offset = 0.0
+count = 1
+sub_count = 1
+collider_mode = "paint"
+palette_dark = Color(0.66, 0.64, 0.6, 1)
+palette_accent = Color(0.77, 0.75, 0.71, 1)
+palette_emission = Color(0.66, 0.64, 0.6, 1)
+emission_energy = 0.0
+clearance_m = 0.0
+lore = "The broad grey dust plain that covers most of the pale stone. The moon's ground law reads its surface table for paint and scatter; this band record is the place identity the world lore row wires to."
+
+# The moon's three bands (T125): band identity records so the moon's lore rows
+# wire to a real band record the same way the underworld's five bands do. The
+# moon has no radial band builder -- its biome surface rows in
+# world_content_moon.tres own the paint and scatter -- so the radial fields
+# here state the whole globe span and nothing places scatter from them.

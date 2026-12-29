@@ -381,7 +381,7 @@ Every column below comes from the declaration the runtime, the loader, the
 data-graph walker and the web Codex read. A reference edge must resolve in the
 tree; a `literal` field is explicitly not a reference.
 
-### 4.1 Declared references (117)
+### 4.1 Declared references (118)
 
 | Family | Field | Kind | Target | Required |
 |---|---|---|---|---|
@@ -494,6 +494,7 @@ tree; a `literal` field is explicitly not a reference.
 | `world_content` | `biomes.biome_id` | nested | `biomes` | yes |
 | `world_content` | `enemy_batches.template_id` | nested | `enemies` | yes |
 | `world_content` | `guards.guard_id` | nested | `guards` | yes |
+| `world_content` | `lore.band_id` | nested | `biomes` | yes |
 | `world_content` | `lore.zone_id` | nested | `zones` | yes |
 | `world_content` | `structures.ref_id` | nested | `gateways` | yes |
 | `world_content` | `structures.target_world` | nested | `worlds` | yes |

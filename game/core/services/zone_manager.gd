@@ -155,6 +155,14 @@ var _definition_tree: Variant = null
 signal zone_loaded(zone_data)
 signal zone_unloaded(zone_id: String)
 signal player_entered_zone(player, zone)
+## A player's FIRST arrival in a zone this session (T125): the arrival readout
+## speaks from the place's own lore row, and the Chronicle lists every zone the
+## player has stood in. Session-scoped, per player entity id.
+signal player_first_entered_zone(player, zone)
+
+## entity_id -> {zone_id: true} for this session. Insertion order is visit
+## order, which is the order the Chronicle lists places in.
+var _session_zone_visits: Dictionary = {}
 
 
 ## One door for "a player arrived in a zone": the signal a hundred consumers
@@ -172,8 +180,44 @@ signal player_entered_zone(player, zone)
 func _announce_player_zone(entity, zone) -> void:
 	if entity != null and ("entity_type" in entity) \
 			and int(entity.entity_type) == Entity.EntityType.PLAYER:
+		var zone_id: String = str(zone.id) if zone != null and "id" in zone else ""
+		var entity_id: String = str(entity.entity_id) if "entity_id" in entity else ""
+		if note_zone_visit(zone_id, entity_id):
+			player_first_entered_zone.emit(entity, zone)
 		player_entered_zone.emit(entity, zone)
 	_apply_zone_music(zone)
+
+
+## Record that a player stood in a zone this session. True when this is the
+## first visit (the one arrival that raises the readout).
+func note_zone_visit(zone_id: String, entity_id: String = "") -> bool:
+	var zid := zone_id.strip_edges()
+	if zid == "":
+		return false
+	var visits: Dictionary = _session_zone_visits.get(entity_id, {})
+	if visits.has(zid):
+		return false
+	visits[zid] = true
+	_session_zone_visits[entity_id] = visits
+	return true
+
+
+## The zones one player has stood in this session, in visit order. The
+## Chronicle's Places list reads this -- one ledger, not a second tally.
+func visited_zone_ids(entity_id: String = "") -> Array[String]:
+	var out: Array[String] = []
+	var visits: Dictionary = _session_zone_visits.get(entity_id, {})
+	for zid in visits.keys():
+		out.append(str(zid))
+	return out
+
+
+## Clear the session visit ledger (one player, or all players when empty).
+func clear_session_visits(entity_id: String = "") -> void:
+	if entity_id == "":
+		_session_zone_visits.clear()
+	else:
+		_session_zone_visits.erase(entity_id)
 
 
 ## AudioService owns the playback rule; this only hands it the record. A zone

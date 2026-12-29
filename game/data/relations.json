@@ -1284,6 +1284,13 @@
     },
     {
       "family": "world_content",
+      "field": "lore.band_id",
+      "target": "biomes",
+      "kind": "nested",
+      "required": true
+    },
+    {
+      "family": "world_content",
       "field": "lore.zone_id",
       "target": "zones",
       "kind": "nested",

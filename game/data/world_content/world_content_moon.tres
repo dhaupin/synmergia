@@ -25,12 +25,43 @@ biomes = [{
 "ground_color": Color(0.77, 0.75, 0.71, 1),
 "name": "rim"
 }]
+lore = [{
+"band_id": "biome_moon_regolith",
+"first_sight": "The land looks flat until the light changes, when low ridges and shallow scars ripple across the grey dust all the way to the horizon.",
+"history": "The dust has lain here since the pale stone first took shape, sifted over older rock with every impact the sky sent down.",
+"hook": "Follow the shallow scuffs away from the landing flat, toward the dark bowl of the crater where the pool lies.",
+"id": "lore_biome_moon_regolith",
+"overview": "The wide grey dust plain that covers most of the pale stone, ground fine by old impacts and soft enough to hold every footprint a visitor leaves.",
+"people": "No one lives on the plain. The builders pass through on their errands and keep no camp, so the only tracks here belong to whoever walked last.",
+"title": "The Regolith",
+"zone_id": ""
+}, {
+"band_id": "biome_moon_crater",
+"first_sight": "The ground falls away at the rim and the bowl turns from pale grey to shadow, with still dark water cupped at the bottom like a held breath.",
+"history": "An old impact hollowed the bowl and the pool settled in afterward, so the water has sat in the dark since before anyone came to watch it.",
+"hook": "Walk down the inner slope to the water's edge and look up at the rim above you, where the sky fills the whole circle.",
+"id": "lore_biome_moon_crater",
+"overview": "A deep bowl carved into the pale stone, its dark basalt floor holding the cold pool the moon is known for.",
+"people": "No one keeps a watch here. The builders visit the pool's rim when the sky aligns, and the crater keeps their marks under the dust.",
+"title": "The Crater",
+"zone_id": ""
+}, {
+"band_id": "biome_moon_rim",
+"first_sight": "The ground brightens underfoot as you climb, pale stone scattered loose and shining, and the dark bowl opens below you all at once.",
+"history": "The rim was pushed up by the same impact that made the crater, and every later fall has added its own pale chips to the slope.",
+"hook": "Stand on the highest point of the lip and look back across the plain to the landing flat, then beyond it to the edge of the moon.",
+"id": "lore_biome_moon_rim",
+"overview": "The bright raised lip around the crater bowl, where pale ejecta catches the sun and the ground climbs back toward the open plain.",
+"people": "The landing flat lies just outside the rim, and the return gate is close enough that a traveller sees it from the crest.",
+"title": "The Rim",
+"zone_id": ""
+}]
 
 # Retuned surface table: warm-grey regolith dust, a cooler shadowed basalt
 # bowl, and pale sunlit rim ejecta, so the three moon bands separate by warmth
 # as well as brightness. Scatter stays sparse (detail only, no blades: the
 # pale stone grows no grass).
-
+#
 # The moon moved here from `moon_provider.gd` (`BIOME_DETAIL_KM2` and
 # `BIOME_COLOR`), which is why `BiomeBand` could not be the home: the moon has
 # no band declarations (its biomes are crater geometry), so a band-only family
@@ -38,6 +69,11 @@ biomes = [{
 #
 # Grass is zero on every row: the pale stone grows no blade carpet, and a
 # missing `grass_density` method on the provider is the same fact stated once.
+#
+# T125: the moon's three bands are standable places too. Their identity records
+# live under data/biomes/ (biome_moon_regolith, biome_moon_crater, biome_moon_rim)
+# and the lore rows above wire to them; the surface table still owns paint and
+# scatter.
 #
 # This comment sits at the END on purpose: a '#' line directly before a
 # multi-line value swallows that value in Godot 4.7.2.
