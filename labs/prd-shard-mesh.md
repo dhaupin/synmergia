@@ -653,3 +653,29 @@ over-cap guest's named refusal over a real ENet socket. Load/soak harness:
 `scripts/net_scale_harness.sh` (one host process + one process per guest).
 
 Receipt: [`labs/reports/T115-SYN-9QF4M_NET_SCALE_ROUND1.md`](./reports/T115-SYN-9QF4M_NET_SCALE_ROUND1.md).
+
+## 14. The 100-slot path loaded (scale round 2, T128-SYN-HYPCJ)
+
+The 100-slot `NetworkManager`/ENet path was loaded with real ENet clients at
+7, 16, 32, 64 and 100 with guest churn on (20 s per rung, 4-core VM).
+Harness: `scripts/nm_scale_harness.sh` + `game/tests/support/nm_scale_host.gd`
+/ `nm_scale_client.gd`.
+
+- **First wall, fixed in this round:** `AppFirewall` registered
+  `connection_limit_check` with `default_allow = false`. That rule is the
+  scope-override layer and no scope overrides it, so `can_connect()` refused
+  the FIRST connection from every IP (`Too many connections from this IP`) and
+  the 100-slot server admitted 0 clients. The rule now defaults to allow; the
+  explicit per-IP count check still enforces the cap. Before: 0 / 100
+  admitted, 351 firewall blocks. After: 100 / 100 admitted, 273 joins, 0
+  blocks; the over-cap peer is still refused by name (`server full (100
+  players)`). Pinned in `test_net_limits.gd` (`_test_firewall_gate`).
+- **Ladder after the fix:** snapshot bytes per tick grows with the square of
+  the client count (6 KB at 7, 952 KB at 100, about 19 MB/s); host tick p99
+  crosses the 50 ms budget at **64 clients** (50.19 ms, 5/415 ticks) and is
+  **70.6-80.0 ms at 100** (24% ticks over budget); join p99 is 402 ms at 64
+  and **8.05 s at 100** with 8 connect failures; host RSS is flat at about
+  249 MB up to 64 and 401-637 MB at 100. Wall: 64 clients (tick budget), hard
+  wall 100 (join timeouts).
+
+Receipt: [`labs/reports/T128-SYN-HYPCJ_NET_SCALE_ROUND2.md`](./reports/T128-SYN-HYPCJ_NET_SCALE_ROUND2.md).
