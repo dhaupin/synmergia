@@ -133,6 +133,60 @@ func _load_dialogues() -> void:
 func get_dialogue(dialogue_id: String) -> DialogueData:
 	return _dialogues.get(dialogue_id)
 
+## Test/debug override for the weather band. Empty = read the live band from
+## the world's AmbienceDriver (the node that resolves weather.gd).
+var weather_band_override: String = ""
+
+func set_weather_band_override(band: String) -> void:
+	weather_band_override = band
+
+## The weather band the player is under right now: the resolved state name
+## (clear / cloudy / rain / storm / aurora) from the world's AmbienceDriver.
+## Empty before the first resolve (no driver, lobby, headless script).
+func current_weather_band() -> String:
+	if weather_band_override != "":
+		return weather_band_override.to_lower()
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return ""
+	var drv: Node = tree.root.find_child("AmbienceDriver", true, false)
+	if drv == null and tree.current_scene != null:
+		drv = tree.current_scene.find_child("AmbienceDriver", true, false)
+	if drv != null and drv.has_method("current_band"):
+		return str(drv.current_band()).to_lower()
+	return ""
+
+## The weather-aware line for this node, or the node's own text. Reads the
+## data/dialogue_variants table through DataService: a row applies when its
+## weather_band is the current band and its dialogue_id / node_index / speaker
+## narrow to this line. Highest priority wins; ties go to the lowest id.
+func _weather_variant_text(node: Dictionary, base_text: String) -> String:
+	var band := current_weather_band()
+	if band == "" or _current_dialogue == null:
+		return base_text
+	var ds = _data_svc()
+	if ds == null or not ds.has_method("get_all_dialogue_variants"):
+		return base_text
+	var tree_id := str(_current_dialogue.id)
+	var spk := str(node.get("speaker", ""))
+	var best = null
+	var best_rank: Array = []
+	for row in ds.get_all_dialogue_variants():
+		if row == null or not row.has_method("applies_to"):
+			continue
+		if not row.applies_to(band, tree_id, _current_node, spk):
+			continue
+		var rank: Array = [int(row.get("priority")), str(row.get("id"))]
+		if best == null or _variant_better(rank, best_rank):
+			best = row
+			best_rank = rank
+	return str(best.get("text")) if best != null else base_text
+
+func _variant_better(a: Array, b: Array) -> bool:
+	if int(a[0]) != int(b[0]):
+		return int(a[0]) > int(b[0])
+	return str(a[1]) < str(b[1])
+
 func start_dialogue(npc_id: String, dialogue_id: String) -> bool:
 	# QoS: Rate limit dialogue starts
 	var player_id := get_local_player_id()
@@ -224,9 +278,10 @@ func _node_to_dict(node: Dictionary) -> Dictionary:
 				"text": choice.get("text", ""),
 				"next": choice.get("next_node", -1)
 			})
+	var speaker: String = str(node.get("speaker", ""))
 	return {
-		"speaker": node.get("speaker", ""),
-		"text": node.get("text", ""),
+		"speaker": speaker,
+		"text": _weather_variant_text(node, str(node.get("text", ""))),
 		"choices": choices
 	}
 

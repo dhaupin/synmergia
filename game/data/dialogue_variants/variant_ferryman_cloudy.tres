@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_ferryman_cloudy"
+weather_band = "cloudy"
+dialogue_id = "sundered_ferry_talk"
+node_index = 0
+speaker = "Old Brack"
+priority = 0
+text = "Fog on the shoal. I know the channel by the sound of it, but today you keep to the moor pin."

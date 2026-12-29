@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-29T03:07:29.977Z",
+  "lastSyncedAt": "2026-12-29T03:49:09.029Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -13,6 +13,7 @@
     "containers": 3,
     "content_packs": 2,
     "currencies": 5,
+    "dialogue_variants": 10,
     "dialogues": 20,
     "enemies": 32,
     "events": 1,
@@ -9807,6 +9808,148 @@
       "sort_order": 20,
       "_sourceFile": "game/data/currencies/currency_reclaimer_favor.tres",
       "_scriptClass": "CurrencyData"
+    }
+  },
+  "dialogue_variants": {
+    "variant_elder_aurora": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_elder_aurora",
+      "weather_band": "aurora",
+      "dialogue_id": "village_elder_greeting",
+      "node_index": 0,
+      "speaker": "Village Elder",
+      "priority": 0,
+      "text": "Look up before you speak, young one. When the sky writes like this, the Concord's rule is simple: stand still, and read it.",
+      "_sourceFile": "game/data/dialogue_variants/variant_elder_aurora.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_elder_cloudy": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_elder_cloudy",
+      "weather_band": "cloudy",
+      "dialogue_id": "village_elder_greeting",
+      "node_index": 0,
+      "speaker": "Village Elder",
+      "priority": 0,
+      "text": "The fog has settled low on the Gloamwood this morning. Shapes watch from the treeline when it does -- the Concord says that is when the sky listens closest.",
+      "_sourceFile": "game/data/dialogue_variants/variant_elder_cloudy.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_elder_rain": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_elder_rain",
+      "weather_band": "rain",
+      "dialogue_id": "village_elder_greeting",
+      "node_index": 0,
+      "speaker": "Village Elder",
+      "priority": 0,
+      "text": "Come in out of the wet, young one. Haven's roofs are keeping score of every drop, and the Gloamwood drinks deep on a day like this.",
+      "_sourceFile": "game/data/dialogue_variants/variant_elder_rain.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_elder_storm": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_elder_storm",
+      "weather_band": "storm",
+      "dialogue_id": "village_elder_greeting",
+      "node_index": 0,
+      "speaker": "Village Elder",
+      "priority": 0,
+      "text": "A storm is walking down off the ridge, young one. Stay out of the Gloamwood until it passes -- the sky is loud today, and the treeline is listening.",
+      "_sourceFile": "game/data/dialogue_variants/variant_elder_storm.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_ferryman_cloudy": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_ferryman_cloudy",
+      "weather_band": "cloudy",
+      "dialogue_id": "sundered_ferry_talk",
+      "node_index": 0,
+      "speaker": "Old Brack",
+      "priority": 0,
+      "text": "Fog on the shoal. I know the channel by the sound of it, but today you keep to the moor pin.",
+      "_sourceFile": "game/data/dialogue_variants/variant_ferryman_cloudy.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_ferryman_storm": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_ferryman_storm",
+      "weather_band": "storm",
+      "dialogue_id": "sundered_ferry_talk",
+      "node_index": 0,
+      "speaker": "Old Brack",
+      "priority": 0,
+      "text": "Strait's in a mood today. The barque still runs, but I'll not take her past the buoy with the wind in her teeth.",
+      "_sourceFile": "game/data/dialogue_variants/variant_ferryman_storm.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_herald_aurora": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_herald_aurora",
+      "weather_band": "aurora",
+      "dialogue_id": "concord_herald_intro",
+      "node_index": 0,
+      "speaker": "Concord Herald",
+      "priority": 0,
+      "text": "The sky is writing. You picked a good hour to stand at the pillar -- look up first, then speak.",
+      "_sourceFile": "game/data/dialogue_variants/variant_herald_aurora.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_herbalist_rain": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_herbalist_rain",
+      "weather_band": "rain",
+      "dialogue_id": "village_herbalist_intro",
+      "node_index": 0,
+      "speaker": "Herbalist",
+      "priority": 0,
+      "text": "Wet weather brings the spores up. Keep the drying sill shut and mind your breathing on the Gloamwood road.",
+      "_sourceFile": "game/data/dialogue_variants/variant_herbalist_rain.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_herbalist_storm": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_herbalist_storm",
+      "weather_band": "storm",
+      "dialogue_id": "village_herbalist_intro",
+      "node_index": 0,
+      "speaker": "Herbalist",
+      "priority": 0,
+      "text": "Hear that wind? The Bloom stirs when the sky turns loud. I have salves for what walks out of the trees after.",
+      "_sourceFile": "game/data/dialogue_variants/variant_herbalist_storm.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_merchant_clear": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_merchant_clear",
+      "weather_band": "clear",
+      "dialogue_id": "merchant_greeting",
+      "node_index": 0,
+      "speaker": "Merchant",
+      "priority": 0,
+      "text": "Sky's clear and the roads are dry. Good day to trade -- take a look around.",
+      "_sourceFile": "game/data/dialogue_variants/variant_merchant_clear.tres",
+      "_scriptClass": "DialogueVariantData"
     }
   },
   "dialogues": {

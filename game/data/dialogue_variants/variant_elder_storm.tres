@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_elder_storm"
+weather_band = "storm"
+dialogue_id = "village_elder_greeting"
+node_index = 0
+speaker = "Village Elder"
+priority = 0
+text = "A storm is walking down off the ridge, young one. Stay out of the Gloamwood until it passes -- the sky is loud today, and the treeline is listening."

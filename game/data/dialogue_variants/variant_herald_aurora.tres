@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_herald_aurora"
+weather_band = "aurora"
+dialogue_id = "concord_herald_intro"
+node_index = 0
+speaker = "Concord Herald"
+priority = 0
+text = "The sky is writing. You picked a good hour to stand at the pillar -- look up first, then speak."

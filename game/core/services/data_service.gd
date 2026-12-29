@@ -112,6 +112,7 @@ var _recipes: Dictionary = {}
 var _titles: Dictionary = {}
 var _hordes: Dictionary = {}
 var _weather_events: Dictionary = {}
+var _dialogue_variants: Dictionary = {}
 var _spawn_tables: Dictionary = {}
 ## World content (#192): one authored placement record per world, keyed by the
 ## world's own WorldData.id. No fallback roster -- see WorldContentData.
@@ -169,6 +170,7 @@ const CATEGORY_LOADERS: Dictionary = {
 	"gateways": "load_gateways",
 	"hordes": "load_hordes",
 	"weather_events": "load_weather_events",
+	"dialogue_variants": "load_dialogue_variants",
 	"spawn_tables": "load_spawn_tables",
 	"world_content": "load_world_content",
 	"balance": "load_balance",
@@ -1101,6 +1103,13 @@ func load_weather_events() -> void:
 	_weather_events = _scan_directory(_data_path + "weather_events", "weather")
 	GameLog.info("DataService: Loaded %d weather event configs" % _weather_events.size())
 
+## Load weather-aware dialogue variants from data/dialogue_variants/
+## (DialogueVariantData rows; DialogService picks one per spoken node from
+## the current weather band). Adding a line is a new .tres, no code.
+func load_dialogue_variants() -> void:
+	_dialogue_variants = _scan_directory(_data_path + "dialogue_variants", "dialogue_variant")
+	GameLog.info("DataService: Loaded %d dialogue variants" % _dialogue_variants.size())
+
 ## Load zone spawn tables from data/spawn_tables/ (the zone spawn rung:
 ## the authored enemy ladder's in-world placement). Keyed on the
 ## resource's id field, callers may pass the file-stem form
@@ -1473,6 +1482,14 @@ func get_all_weather_events() -> Array:
 	_ensure(["weather_events"])
 	return _weather_events.values()
 
+func get_dialogue_variant(id: String):
+	_ensure(["dialogue_variants"])
+	return _dialogue_variants.get(id)
+
+func get_all_dialogue_variants() -> Array:
+	_ensure(["dialogue_variants"])
+	return _dialogue_variants.values()
+
 func get_spawn_table(id: String):
 	_ensure(["spawn_tables"])
 	var sid := id.strip_edges().trim_prefix("spawn_")
@@ -1632,6 +1649,7 @@ func reload_all() -> void:
 	_gateways.clear()
 	_titles.clear()
 	_security_gates.clear()
+	_dialogue_variants.clear()
 	load_all_data()
 
 ## Reload specific category
@@ -1725,7 +1743,8 @@ func get_counts() -> Dictionary:
 		"quests": _quests.size(),
 		"achievements": _achievements.size(),
 		"gateways": _gateways.size(),
-		"security_gates": _security_gates.size()
+		"security_gates": _security_gates.size(),
+		"dialogue_variants": _dialogue_variants.size()
 	}
 
 ## Construct a SkillBook from a loot-table item_id string (book_<skill_id>_<tier>).
