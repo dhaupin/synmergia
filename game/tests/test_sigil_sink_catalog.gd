@@ -93,8 +93,11 @@ func _run() -> void:
 				_fail("the Skywarden's mount is priced: %s" % sid)
 				return
 		elif str(row.get("kind_name")) == "respawn":
-			if ds.call("get_item", "item_soulbind_ticket") == null:
+			if sid != "item_soulbind_ticket" or ds.call("get_item", sid) == null:
 				_fail("the Soulbinder's Ticket has no datum behind row %s" % sid)
+				return
+			if str(row.get("offer_id", "")) not in ["respawn_soulbind_ticket", "respawn_soulbind_eight"]:
+				_fail("respawn row %s lost its shop offer id" % sid)
 				return
 		else:
 			var title = title_svc.call("get_title", sid)

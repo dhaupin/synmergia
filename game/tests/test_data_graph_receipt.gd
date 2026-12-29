@@ -2,7 +2,7 @@
 ##
 ## Step 1 of labs/prd-tres.md is the declaration. This test freezes the
 ## cleaned artifacts so they cannot drift back:
-##   - game/data/relations.json: 59 families, 128 edges + 3 path edges, exact canonical set
+##   - game/data/relations.json: 59 families, 129 edges + 3 path edges, exact canonical set
 ##     (sha256 of the sorted rows) and the dialogue_variants row with no
 ##     bogus id prefix.
 ##   - game/core/data/relation_families.gd is the same table the loader reads.
@@ -19,10 +19,10 @@ extends SceneTree
 const Families = preload("res://core/data/relation_families.gd")
 const DECL_PATH := "res://data/relations.json"
 const FAMILY_COUNT := 59
-const EDGE_COUNT := 131
-const LEAF_COUNT := 41
-const FAMILY_HASH := "7714a8dc385afb5ace4795d054c0eadec5a9c2aca69ec0d4964474ac3bef5b23"
-const EDGE_HASH := "eb58d7cfa18d915a818c4ab6fcad9ce19cf9b1d920719334e9b6a38f2bdad15b"
+const EDGE_COUNT := 132
+const LEAF_COUNT := 105
+const FAMILY_HASH := "8e1e039ce82fdba79307abd3113746d96c3b7f4ae77906022e63a96ef4532040"
+const EDGE_HASH := "24af6fd9931d7fac92378064641cd8d06310b5be74bc4aadf7cd7d6bbfe705ae"
 
 const KEPT_RESIDUE := {
 	"enemies.secondary_loot_table_id": ["ref", "loot_tables"],
@@ -123,7 +123,7 @@ func _run() -> void:
 	var leaves: Array = decl.get("leaves", [])
 	_check("relations.json has %d families" % FAMILY_COUNT, families.size() == FAMILY_COUNT)
 	_check("relations.json has %d edges" % EDGE_COUNT, edges.size() == EDGE_COUNT)
-	_check("relations.json keeps 5 baselines", baselines.size() == 5)
+	_check("relations.json has 0 baselines (last dangling closed)", baselines.size() == 0)
 	_check("relations.json declares %d leaves by design" % LEAF_COUNT, leaves.size() == LEAF_COUNT)
 	var bad_leaves: Array = []
 	for l in leaves:

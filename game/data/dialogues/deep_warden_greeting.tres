@@ -16,6 +16,7 @@ nodes = [
             {"text": "Why is the rock glowing?", "next_node": 2},
             {"text": "Do you have work for me?", "next_node": 3},
             {"text": "What do the strata say when the Bloom stirs?", "next_node": 7},
+            {"text": "Where should I walk next?", "next_node": 11},
             {"text": "Farewell.", "next_node": -1}
         ]
     },
@@ -97,6 +98,14 @@ nodes = [
     {
         "speaker": "Deep Warden",
         "text": "Nothing loud. Stand still, count what walks out of the trees, and do not answer a voice that uses your own name. The Bloom learns faces slowly; let it not learn yours.",
+        "choices": [
+            {"text": "Back to the camp.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Deep Warden",
+        "text": "The record keeps the count of walked ground. I only keep the count.",
         "choices": [
             {"text": "Back to the camp.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}
