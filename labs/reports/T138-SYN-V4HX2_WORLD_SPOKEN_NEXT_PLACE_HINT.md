@@ -1,7 +1,8 @@
 # T138-SYN-V4HX2 -- world lane round 14: the three speakers say the next-unwalked hint
 
-Task key: `T138-SYN-V4HX2`. Branch cut from `cairn` at `f8b966f9` (data lane
-round 8; world round 13 is `f8b966f9`). No new panel, no map layer, no new art,
+Task key: `T138-SYN-V4HX2`. Branch cut from `cairn` at `f8b966f9` (world round
+13, PR #437). Data lane round 8 did not land during this round, so no rebase
+was needed. No new panel, no map layer, no new art,
 no new zones, no copied lore prose, and no bulk dialogue.
 
 ## 1. The speakers say the shared hint
