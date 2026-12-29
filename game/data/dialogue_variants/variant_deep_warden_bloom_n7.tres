@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_deep_warden_bloom_n7"
+weather_event = "bloom_stir"
+weather_band = "storm"
+dialogue_id = "deep_warden_greeting"
+node_index = 7
+speaker = "Deep Warden"
+priority = 0
+text = "Louder than rain on stone. The Bloom is walking out of the trees above, and every root between here and the Gloamwood is passing the word down."

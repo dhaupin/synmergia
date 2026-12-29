@@ -24,8 +24,13 @@
 ## Named sky events: the resolved band also names the weather event the sky
 ## is carrying (data/weather_events: storm_pack on rain/storm, fog_mystery on
 ## cloudy, aurora_window on aurora, plus kp_gate when the aurora is full).
-## Dialogue variants key off these ids; the aurora window hook announces the
-## aurora as a named sky event the moment the band turns.
+## Two events the old map could not see now have live routes: bloom_stir
+## stirs when the warm half of the year (weather.gd season_factor) meets
+## rain or storm, and kp_gate comes from the AURORA_BAND event layer (any
+## resolved state whose aurora reaches the authored threshold, tempest
+## included). Dialogue variants key off these ids; each named sky event is
+## logged when it appears, and active sky events are handed to the sibling
+## WeatherEvents service (on_sky_event).
 extends Node3D
 
 signal sky_event_changed(event_id: String)
@@ -59,6 +64,15 @@ var _last_state_name: String = ""
 ## the primary one ("" when the sky names none).
 var _sky_events: Array = []
 var _sky_event: String = ""
+## The last resolved player latitude/day the bloom-season test reads.
+var _last_lat: float = 0.0
+var _last_day: float = 0.0
+## Test/debug clock override for the sky tick (negative = SignService day).
+var day_override: float = -1.0
+## Named sky events handed to the WeatherEvents event layer, and the named
+## log lines this driver announced (receipt read).
+var _event_layer_notified: Array = []
+var _announced_lines: Array = []
 ## The cosmic flywheel instance (created lazily on first tick; when
 ## the server feeds real NOAA Kp, this object receives feed_kp()).
 var _cosmic = null
@@ -99,7 +113,7 @@ func _tick() -> void:
 		player = get_parent().get_node_or_null("GlobePlayer")
 	if player == null:
 		return
-	var day: float = float(SignService.current_day_index()) if SignService != null else 0.0
+	var day: float = day_override if day_override >= 0.0 else (float(SignService.current_day_index()) if SignService != null else 0.0)
 	var ll: Vector2 = _player_latlon(player)
 	if _cosmic == null:
 		# Consolidation seam (this session): the driver no longer builds
@@ -120,6 +134,8 @@ func _tick() -> void:
 	var epoch: float = SignService.sky_epoch_days() if SignService != null and SignService.has_method("sky_epoch_days") else -1.0
 	var state: Dictionary = WeatherScript.resolve(ll.x, ll.y, day, _cosmic, epoch)
 	_state = state.duplicate(true)
+	_last_lat = ll.x
+	_last_day = day
 	_publish_sky_event(state)
 	var layers: Dictionary = WeatherScript.audio_layers(state)
 	audio.apply_weather(layers)
@@ -185,6 +201,37 @@ func current_sky_events() -> Array:
 	return _named_events_for(_state)
 
 
+## The named log line for a sky event (receipts read the same string).
+func sky_event_log_line(event_id: String) -> String:
+	match event_id:
+		"aurora_window":
+			return "AmbienceDriver: named sky event -> aurora_window (the sky is writing)"
+		"kp_gate":
+			return "AmbienceDriver: named sky event -> kp_gate (the tempest gate is open)"
+		"bloom_stir":
+			return "AmbienceDriver: named sky event -> bloom_stir (the Bloom stirs in warm rain)"
+		"storm_pack":
+			return "AmbienceDriver: named sky event -> storm_pack (the storm stirs the wilds)"
+		"fog_mystery":
+			return "AmbienceDriver: named sky event -> fog_mystery (the treeline is watching)"
+	return "AmbienceDriver: named sky event -> %s" % event_id
+
+
+## The named log lines announced for newly active sky events (receipt read).
+func last_announced_lines() -> Array:
+	return _announced_lines.duplicate()
+
+
+## The bloom condition the world already tracks: the warm half of the year
+## at the player's latitude (weather.gd season_factor > 0) under rain or
+## storm (the resolved "active" weather).
+func _bloom_condition(state: Dictionary, lat: float, day: float) -> bool:
+	var band := str(state.get("name", "")).to_lower()
+	if band != "rain" and band != "storm":
+		return false
+	return WeatherScript.season_factor(lat, day) > 0.0
+
+
 ## The primary named weather event for the current sky (aurora_window on the
 ## aurora band, storm_pack on rain/storm, fog_mystery on cloudy), or "".
 func current_sky_event() -> String:
@@ -193,15 +240,22 @@ func current_sky_event() -> String:
 
 
 ## True when a weather event config is carried by this resolved state:
-## BAND_STATE / SPARK_BAND events match their named bands, AURORA_BAND events
-## match an aurora state at or above their aurora threshold.
+## BAND_STATE / SPARK_BAND events match their named bands (the authored
+## "active" band is the warm-season rain/storm condition), and AURORA_BAND
+## events match any resolved state at or above their aurora threshold -- the
+## event layer, so a tempest state with full aurora still names kp_gate.
 func _event_matches_state(cfg: Dictionary, state: Dictionary) -> bool:
 	var band := str(state.get("name", "")).to_lower()
 	var kinds: Array = cfg.get("trigger_kinds", [])
 	var bands: Array = cfg.get("band_names", [])
-	if (kinds.has(0) or kinds.has(1)) and bands.has(band):
-		return true
-	if kinds.has(2) and band == "aurora":
+	if kinds.has(0) or kinds.has(1):
+		for b in bands:
+			var bn := str(b).to_lower()
+			if bn == band:
+				return true
+			if bn == "active" and _bloom_condition(state, _last_lat, _last_day):
+				return true
+	if kinds.has(2):
 		return float(state.get("aurora", 0.0)) >= float(cfg.get("aurora_min", 0.5))
 	return false
 
@@ -223,27 +277,59 @@ func _named_events_for(state: Dictionary) -> Array:
 		var band := str(state.get("name", "")).to_lower()
 		for ev in FALLBACK_BAND_EVENTS.get(band, []):
 			out.append(ev)
-		if band == "aurora" and float(state.get("aurora", 0.0)) >= 1.0:
+		var aurora := float(state.get("aurora", 0.0))
+		if aurora >= 0.5 and not out.has("aurora_window"):
+			out.append("aurora_window")
+		if aurora >= 1.0:
 			out.append("kp_gate")
+		if _bloom_condition(state, _last_lat, _last_day):
+			out.append("bloom_stir")
 	out.sort()
 	return out
 
 
-## The aurora hook: publish the named sky events when the resolved state
-## changes. The aurora band announces aurora_window (and kp_gate at full
-## aurora) so dialogue variants can speak about the named sky event.
+## The sky-event hook: publish named sky events when the resolved state
+## changes, log every newly active one by name, and hand them to the
+## WeatherEvents event layer (so bloom_stir and kp_gate fire without a test
+## override). Boot events are recorded but not re-announced to the layer,
+## matching the band push's first-resolve skip.
 func _publish_sky_event(state: Dictionary) -> void:
 	var events := _named_events_for(state)
-	if events == _sky_events:
+	if events != _sky_events:
+		var previous := _sky_events.duplicate()
+		_sky_events = events
+		for ev in events:
+			if not previous.has(ev):
+				_announce_sky_event(str(ev))
+		var primary := str(events[0]) if not events.is_empty() else ""
+		if primary != _sky_event:
+			_sky_event = primary
+			sky_event_changed.emit(_sky_event)
+	if _last_state_name == "":
+		# First resolve: remember what is already up so boot is silent.
+		_event_layer_notified = events.duplicate()
 		return
-	_sky_events = events
-	var primary := str(events[0]) if not events.is_empty() else ""
-	if primary == _sky_event:
-		return
-	_sky_event = primary
-	sky_event_changed.emit(_sky_event)
-	if _sky_event == "aurora_window" or _sky_event == "kp_gate":
-		GameLog.info("AmbienceDriver: named sky event -> %s (the sky is writing)" % _sky_event)
+	for ev in events:
+		if _event_layer_notified.has(ev):
+			continue
+		_event_layer_notified.append(ev)
+		_notify_event_layer(str(ev), state)
+	for old in _event_layer_notified.duplicate():
+		if not events.has(old):
+			_event_layer_notified.erase(old)
+
+
+func _announce_sky_event(event_id: String) -> void:
+	var line := sky_event_log_line(event_id)
+	_announced_lines.append(line)
+	GameLog.info(line)
+
+
+func _notify_event_layer(event_id: String, state: Dictionary) -> void:
+	var parent := get_parent()
+	var we = parent.get_node_or_null("WeatherEvents") if parent != null else null
+	if we != null and we.has_method("on_sky_event"):
+		we.on_sky_event(event_id, state)
 
 
 func _describe_source(source: String) -> String:

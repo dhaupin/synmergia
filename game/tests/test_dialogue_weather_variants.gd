@@ -11,12 +11,34 @@
 #   C. THE LIVE READ: AmbienceDriver publishes named sky events from the
 #      resolved state (storm_pack / fog_mystery / aurora_window / kp_gate)
 #      and DialogService reads both band and events off the live driver.
+#      T117 adds the two live routes: bloom_stir from the warm-season rain/
+#      storm condition, kp_gate from the AURORA_BAND event layer (any state
+#      at full aurora), both with named log lines and driven through _tick.
 #
 # Receipt-lore: script-mode law -- services are read from root; failures
 # name the variant or dialogue id.
 extends SceneTree
 
 const WeatherScript = preload("res://core/frame/srv/weather.gd")
+const SphericalScript = preload("res://core/frame/math/spherical.gd")
+
+
+## Feed one fresh tempest Kp into the real resolve() path.
+class FreshCosmic:
+	extends RefCounted
+	var last_kp: float = 7.0
+	func has_fresh_kp(_day: float) -> bool:
+		return true
+
+
+## Records the named sky events the driver hands to its WeatherEvents sibling.
+class RecordingEvents:
+	extends Node
+	var events: Array = []
+	func on_sky_event(event_id: String, _state: Dictionary = {}) -> void:
+		events.append(event_id)
+	func on_weather_band_changed(_state: Dictionary) -> void:
+		pass
 
 var _pass: int = 0
 var _fail: int = 0
@@ -78,6 +100,18 @@ const PINS := {
 	"variant_village_banker_storm": "Storm at the walls, and the keep's walls are older than the Concord's ledger. Coin or keepsakes -- the vault holds both.",
 	"variant_warden_trainer_aurora": "Feet square, blade steady. The sky writes, and the Academy's reach is long -- the basics are taught wherever a student stands.",
 	"variant_warden_trainer_storm_n2": "Then square up. A skill is a promise about how you fight, and a storm is when the promise is tested. I will not make it for you.",
+	"variant_apothecary_bloom": "Warm rain on the Gloamwood. The Bloom wakes in weather like this, and the first spores reach the cove by morning. Keep the sea-glass sealed.",
+	"variant_apothecary_bloom_n2": "In warm rain the Bloom's spores climb the cove on the sea wind. That is why the violet seal stays on the shelf and the wax stays thick.",
+	"variant_deep_warden_bloom": "Warm rain above the roots. The wall has been humming since before you landed -- the Bloom is stirring upstairs, and the Deep Root hears it first.",
+	"variant_deep_warden_bloom_n7": "Louder than rain on stone. The Bloom is walking out of the trees above, and every root between here and the Gloamwood is passing the word down.",
+	"variant_elder_bloom_n2": "Warm rain wakes the Bloom, young one. The Gloamwood keeps its own counsel, but today it is talking. Listen, and do not go past the fence.",
+	"variant_herald_bloom": "Warm storm, and the Bloom is stirring in the Gloamwood. The pillar records it the same as any other sky -- a date, a direction, and a warning.",
+	"variant_herald_bloom_n2": "The Concord does not judge the Bloom, but it does record it. A warm storm and a stirring Gloamwood go in the same ledger as any other sky.",
+	"variant_herbalist_bloom": "Warm rain and a soft wind -- this is when the Bloom stirs. Mind the Gloamwood road; the bed caps are not the only thing walking out of the trees today.",
+	"variant_herbalist_bloom_n9": "When the Bloom stirs, read the beds first. Stripped stalks mean it is hungry; bent stalks mean it is looking for something it lost.",
+	"variant_tidewright_bloom": "Warm storm and the treeline pushing at the fence. I patch what the Bloom leans on, and I charge the same whether it is rain or roots doing the leaning.",
+	"variant_warden_trainer_bloom": "Warm rain brings the Bloom up, and the Bloom does not fight fair. Feet square, blade steady -- the old arts are what keep a spore-cloud off your skin.",
+	"variant_warden_trainer_bloom_n1": "The old arts were taught for weather like this. A Bloom stirring in warm rain is why the forms are short, clean and slow.",
 }
 
 const VOICE_FORBIDDEN := ["tech", "magic", "god", "ai ", " sentience", "pvp"]
@@ -307,6 +341,64 @@ func _run() -> void:
 		"DialogService reads the live driver band and event (rain/storm_pack row shown)")
 	dlg.end_dialogue()
 	drv.queue_free()
+
+	# --- D. THE LIVE ROUTES (T117): bloom_stir from the warm-season rain/storm
+	# condition and kp_gate from the AURORA_BAND event layer, both driven
+	# through the real _tick resolve path with named log lines.
+	var world := Node3D.new()
+	world.name = "T117SkyWorld"
+	root.add_child(world)
+	var player := Node3D.new()
+	player.name = "Player"
+	world.add_child(player)
+	var rec := RecordingEvents.new()
+	rec.name = "WeatherEvents"
+	world.add_child(rec)
+	var live = DriverScript.new()
+	live.name = "T117AmbienceDriver"
+	world.add_child(live)
+	live.day_override = 90.0  # northern midsummer: warm season at lat 45
+	live._cosmic = FreshCosmic.new()
+	live._last_state_name = "clear"
+	var lat45 := 45.0
+	player.global_position = Vector3(0.0, 0.0, lat45 / 57.2957795 * SphericalScript.PLANET_RADIUS_METERS)
+	live._tick()
+	_check(str(live.current_band()) == "storm", "warm-season tempest resolves to the storm band through _tick")
+	var warm_events: Array = live.current_sky_events()
+	_check(warm_events.has("bloom_stir"), "warm-season storm publishes bloom_stir from the real tick path: %s" % str(warm_events))
+	_check(warm_events.has("kp_gate"), "full aurora publishes kp_gate from the AURORA_BAND event layer: %s" % str(warm_events))
+	_check(warm_events.has("storm_pack") and warm_events.has("aurora_window"),
+		"the warm-season tempest also keeps storm_pack and aurora_window")
+	var lines: Array = live.last_announced_lines()
+	_check(lines.has(live.sky_event_log_line("bloom_stir")) and lines.has(live.sky_event_log_line("kp_gate")),
+		"bloom_stir and kp_gate each announce a named log line: %s" % str(lines))
+	_check(rec.events.has("bloom_stir") and rec.events.has("kp_gate"),
+		"the driver hands bloom_stir and kp_gate to the WeatherEvents event layer: %s" % str(rec.events))
+	# Cold half of the year at the same latitude: no bloom_stir.
+	live.day_override = 270.0
+	live._tick()
+	_check(not live.current_sky_events().has("bloom_stir"),
+		"winter storm does not publish bloom_stir (the season condition gates it)")
+	live.day_override = 90.0
+	live._cosmic.last_kp = 4.0  # active band -> resolved rain, aurora 0.4
+	live._tick()
+	var rain_events: Array = live.current_sky_events()
+	_check(str(live.current_band()) == "rain" and rain_events.has("bloom_stir") and not rain_events.has("kp_gate"),
+		"warm-season rain publishes bloom_stir without kp_gate: %s" % str(rain_events))
+	world.queue_free()
+	# The event layer itself fires kp_gate through the shared cooldown/action path.
+	var we_script = load("res://core/services/weather_event_service.gd")
+	var we = Node3D.new()
+	we.set_script(we_script)
+	root.add_child(we)
+	var kp_state := {"name": "storm", "wind": 0.85, "aurora": 1.0, "source": "cosmic"}
+	_check(we.on_sky_event("kp_gate", kp_state) == true, "WeatherEventService.on_sky_event fires kp_gate at the event layer")
+	_check(we.on_sky_event("kp_gate", kp_state) == false, "kp_gate obeys the event layer cooldown")
+	if we.has_method("_close_expired_aurora_windows"):
+		for mid in we._aurora_open.keys():
+			we._aurora_open[mid] = 0
+		we._close_expired_aurora_windows()
+	we.queue_free()
 
 	_finish()
 

@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-29T06:03:49.360Z",
+  "lastSyncedAt": "2026-12-29T07:54:53.026Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -13,7 +13,7 @@
     "containers": 3,
     "content_packs": 2,
     "currencies": 5,
-    "dialogue_variants": 54,
+    "dialogue_variants": 66,
     "dialogues": 20,
     "enemies": 32,
     "events": 1,
@@ -9811,6 +9811,36 @@
     }
   },
   "dialogue_variants": {
+    "variant_apothecary_bloom": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_apothecary_bloom",
+      "weather_event": "bloom_stir",
+      "weather_band": "rain",
+      "dialogue_id": "strand_apothecary_intro",
+      "node_index": 0,
+      "speaker": "Strand Apothecary",
+      "priority": 0,
+      "text": "Warm rain on the Gloamwood. The Bloom wakes in weather like this, and the first spores reach the cove by morning. Keep the sea-glass sealed.",
+      "_sourceFile": "game/data/dialogue_variants/variant_apothecary_bloom.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_apothecary_bloom_n2": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_apothecary_bloom_n2",
+      "weather_event": "bloom_stir",
+      "weather_band": "rain",
+      "dialogue_id": "strand_apothecary_intro",
+      "node_index": 2,
+      "speaker": "Strand Apothecary",
+      "priority": 0,
+      "text": "In warm rain the Bloom's spores climb the cove on the sea wind. That is why the violet seal stays on the shelf and the wax stays thick.",
+      "_sourceFile": "game/data/dialogue_variants/variant_apothecary_bloom_n2.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
     "variant_apothecary_fog_n2": {
       "script": {
         "_extResource": "1"
@@ -9961,6 +9991,36 @@
       "_sourceFile": "game/data/dialogue_variants/variant_deep_warden_aurora_n1.tres",
       "_scriptClass": "DialogueVariantData"
     },
+    "variant_deep_warden_bloom": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_deep_warden_bloom",
+      "weather_event": "bloom_stir",
+      "weather_band": "rain",
+      "dialogue_id": "deep_warden_greeting",
+      "node_index": 0,
+      "speaker": "Deep Warden",
+      "priority": 0,
+      "text": "Warm rain above the roots. The wall has been humming since before you landed -- the Bloom is stirring upstairs, and the Deep Root hears it first.",
+      "_sourceFile": "game/data/dialogue_variants/variant_deep_warden_bloom.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_deep_warden_bloom_n7": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_deep_warden_bloom_n7",
+      "weather_event": "bloom_stir",
+      "weather_band": "storm",
+      "dialogue_id": "deep_warden_greeting",
+      "node_index": 7,
+      "speaker": "Deep Warden",
+      "priority": 0,
+      "text": "Louder than rain on stone. The Bloom is walking out of the trees above, and every root between here and the Gloamwood is passing the word down.",
+      "_sourceFile": "game/data/dialogue_variants/variant_deep_warden_bloom_n7.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
     "variant_deep_warden_storm_n2": {
       "script": {
         "_extResource": "1"
@@ -9989,6 +10049,21 @@
       "priority": 0,
       "text": "Look up before you speak, young one. When the sky writes like this, the Concord's rule is simple: stand still, and read it.",
       "_sourceFile": "game/data/dialogue_variants/variant_elder_aurora.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_elder_bloom_n2": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_elder_bloom_n2",
+      "weather_event": "bloom_stir",
+      "weather_band": "rain",
+      "dialogue_id": "village_elder_greeting",
+      "node_index": 2,
+      "speaker": "Village Elder",
+      "priority": 0,
+      "text": "Warm rain wakes the Bloom, young one. The Gloamwood keeps its own counsel, but today it is talking. Listen, and do not go past the fence.",
+      "_sourceFile": "game/data/dialogue_variants/variant_elder_bloom_n2.tres",
       "_scriptClass": "DialogueVariantData"
     },
     "variant_elder_cloudy": {
@@ -10201,6 +10276,36 @@
       "_sourceFile": "game/data/dialogue_variants/variant_herald_aurora_n1.tres",
       "_scriptClass": "DialogueVariantData"
     },
+    "variant_herald_bloom": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_herald_bloom",
+      "weather_event": "bloom_stir",
+      "weather_band": "storm",
+      "dialogue_id": "concord_herald_intro",
+      "node_index": 0,
+      "speaker": "Concord Herald",
+      "priority": 0,
+      "text": "Warm storm, and the Bloom is stirring in the Gloamwood. The pillar records it the same as any other sky -- a date, a direction, and a warning.",
+      "_sourceFile": "game/data/dialogue_variants/variant_herald_bloom.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_herald_bloom_n2": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_herald_bloom_n2",
+      "weather_event": "bloom_stir",
+      "weather_band": "storm",
+      "dialogue_id": "concord_herald_intro",
+      "node_index": 2,
+      "speaker": "Concord Herald",
+      "priority": 0,
+      "text": "The Concord does not judge the Bloom, but it does record it. A warm storm and a stirring Gloamwood go in the same ledger as any other sky.",
+      "_sourceFile": "game/data/dialogue_variants/variant_herald_bloom_n2.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
     "variant_herald_kp_gate_n3": {
       "script": {
         "_extResource": "1"
@@ -10214,6 +10319,36 @@
       "priority": 0,
       "text": "The pillar keeps its own ledger. When the tempest burns green, come back with a deed to seal - not a story about one.",
       "_sourceFile": "game/data/dialogue_variants/variant_herald_kp_gate_n3.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_herbalist_bloom": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_herbalist_bloom",
+      "weather_event": "bloom_stir",
+      "weather_band": "storm",
+      "dialogue_id": "village_herbalist_intro",
+      "node_index": 0,
+      "speaker": "Herbalist",
+      "priority": 1,
+      "text": "Warm rain and a soft wind -- this is when the Bloom stirs. Mind the Gloamwood road; the bed caps are not the only thing walking out of the trees today.",
+      "_sourceFile": "game/data/dialogue_variants/variant_herbalist_bloom.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_herbalist_bloom_n9": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_herbalist_bloom_n9",
+      "weather_event": "bloom_stir",
+      "weather_band": "storm",
+      "dialogue_id": "village_herbalist_intro",
+      "node_index": 9,
+      "speaker": "Herbalist",
+      "priority": 0,
+      "text": "When the Bloom stirs, read the beds first. Stripped stalks mean it is hungry; bent stalks mean it is looking for something it lost.",
+      "_sourceFile": "game/data/dialogue_variants/variant_herbalist_bloom_n9.tres",
       "_scriptClass": "DialogueVariantData"
     },
     "variant_herbalist_fog_n1": {
@@ -10530,6 +10665,21 @@
       "_sourceFile": "game/data/dialogue_variants/variant_strand_merchant_storm.tres",
       "_scriptClass": "DialogueVariantData"
     },
+    "variant_tidewright_bloom": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_tidewright_bloom",
+      "weather_event": "bloom_stir",
+      "weather_band": "storm",
+      "dialogue_id": "tidewright_fenwick_intro",
+      "node_index": 0,
+      "speaker": "Haven Tidewright",
+      "priority": 1,
+      "text": "Warm storm and the treeline pushing at the fence. I patch what the Bloom leans on, and I charge the same whether it is rain or roots doing the leaning.",
+      "_sourceFile": "game/data/dialogue_variants/variant_tidewright_bloom.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
     "variant_tidewright_storm": {
       "script": {
         "_extResource": "1"
@@ -10603,6 +10753,36 @@
       "priority": 0,
       "text": "Feet square, blade steady. The sky writes, and the Academy's reach is long -- the basics are taught wherever a student stands.",
       "_sourceFile": "game/data/dialogue_variants/variant_warden_trainer_aurora.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_warden_trainer_bloom": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_warden_trainer_bloom",
+      "weather_event": "bloom_stir",
+      "weather_band": "rain",
+      "dialogue_id": "warden_trainer_intro",
+      "node_index": 0,
+      "speaker": "Warden Trainer",
+      "priority": 0,
+      "text": "Warm rain brings the Bloom up, and the Bloom does not fight fair. Feet square, blade steady -- the old arts are what keep a spore-cloud off your skin.",
+      "_sourceFile": "game/data/dialogue_variants/variant_warden_trainer_bloom.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_warden_trainer_bloom_n1": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_warden_trainer_bloom_n1",
+      "weather_event": "bloom_stir",
+      "weather_band": "rain",
+      "dialogue_id": "warden_trainer_intro",
+      "node_index": 1,
+      "speaker": "Warden Trainer",
+      "priority": 0,
+      "text": "The old arts were taught for weather like this. A Bloom stirring in warm rain is why the forms are short, clean and slow.",
+      "_sourceFile": "game/data/dialogue_variants/variant_warden_trainer_bloom_n1.tres",
       "_scriptClass": "DialogueVariantData"
     },
     "variant_warden_trainer_storm_n2": {
@@ -10684,7 +10864,7 @@
       "id": "deep_warden_greeting",
       "npc_id": "npc_deep_warden",
       "display_name": "Deep Warden Greeting",
-      "nodes": "[\n{\n\"speaker\": \"Deep Warden\",\n\"text\": \"A visitor. Look at that -- the strata brightened the moment you landed. The Deep Root knows when someone is watching. Welcome to the camp, traveler.\",\n\"choices\": [\n{\"text\": \"Where are we exactly?\", \"next_node\": 1},\n{\"text\": \"Why is the rock glowing?\", \"next_node\": 2},\n{\"text\": \"Do you have work for me?\", \"next_node\": 3},\n{\"text\": \"Farewell.\", \"next_node\": -1}\n]",
+      "nodes": "[\n{\n\"speaker\": \"Deep Warden\",\n\"text\": \"A visitor. Look at that -- the strata brightened the moment you landed. The Deep Root knows when someone is watching. Welcome to the camp, traveler.\",\n\"choices\": [\n{\"text\": \"Where are we exactly?\", \"next_node\": 1},\n{\"text\": \"Why is the rock glowing?\", \"next_node\": 2},\n{\"text\": \"Do you have work for me?\", \"next_node\": 3},\n{\"text\": \"What do the strata say when the Bloom stirs?\", \"next_node\": 7},\n{\"text\": \"Farewell.\", \"next_node\": -1}\n]",
       "_sourceFile": "game/data/dialogues/deep_warden_greeting.tres",
       "_scriptClass": "DialogueData"
     },
@@ -10827,7 +11007,7 @@
       "id": "village_herbalist_intro",
       "npc_id": "npc_herbalist_village",
       "display_name": "Village Herbalist",
-      "nodes": "[\n{\n\"speaker\": \"Herbalist\",\n\"text\": \"Mind the spores drying on the sill. I sell draughts, but the honest trade here is knowing what the gloam is doing before it reaches the fence.\",\n\"choices\": [\n{\"text\": \"What do you sell?\", \"next_node\": 1},\n{\"text\": \"You have work?\", \"next_node\": 2},\n{\"text\": \"What happened to the beds?\", \"next_node\": 5},\n{\"text\": \"Farewell.\", \"next_node\": -1}\n]",
+      "nodes": "[\n{\n\"speaker\": \"Herbalist\",\n\"text\": \"Mind the spores drying on the sill. I sell draughts, but the honest trade here is knowing what the gloam is doing before it reaches the fence.\",\n\"choices\": [\n{\"text\": \"What do you sell?\", \"next_node\": 1},\n{\"text\": \"You have work?\", \"next_node\": 2},\n{\"text\": \"What happened to the beds?\", \"next_node\": 5},\n{\"text\": \"What is the Bloom?\", \"next_node\": 9},\n{\"text\": \"Farewell.\", \"next_node\": -1}\n]",
       "_sourceFile": "game/data/dialogues/village_herbalist_intro.tres",
       "_scriptClass": "DialogueData"
     },

@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_deep_warden_bloom"
+weather_event = "bloom_stir"
+weather_band = "rain"
+dialogue_id = "deep_warden_greeting"
+node_index = 0
+speaker = "Deep Warden"
+priority = 0
+text = "Warm rain above the roots. The wall has been humming since before you landed -- the Bloom is stirring upstairs, and the Deep Root hears it first."
