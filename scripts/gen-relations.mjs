@@ -75,6 +75,8 @@ const CURATED = {
   // Residue the rule could not name a target for. Each is a real reference the
   // human resolves; a `literal` row above is the opposite decision.
   'achievements.title_reward': { target: 'titles', kind: 'ref' },
+  // Prerequisite chain among achievements (ob_first_skill requires ob_wake, ...).
+  'achievements.required_achievements': { target: 'achievements', kind: 'refs' },
   'armors.required_class': { target: 'classes', kind: 'ref' },
   'balance.items_by_role': { target: 'weapons', kind: 'nested' },
   'classes.skill_tree_unlocks': { target: 'skills', kind: 'nested' },
@@ -111,6 +113,8 @@ const CURATED = {
   'world_content.structures.ref_id': { target: 'gateways', kind: 'nested' },
   // Zone lore (T123): each prose entry names the real zone it speaks about.
   'world_content.lore.zone_id': { target: 'zones', kind: 'nested' },
+  // A gate structure names the world it leads to (`moon`, `underworld`).
+  'world_content.structures.target_world': { target: 'worlds', kind: 'nested' },
   // A sigil sink names a mount or a title. The two respawn_soulbind_* rows are
   // service-owned products (SigilSinkService grants them by code), named in the
   // baseline below rather than hidden by a permissive `literal`.
@@ -261,6 +265,148 @@ const LEAVES = [
   {
     record: 'models/props/waystone.tres',
     reason: 'code-only: entities/waystone.gd mounts it through its exported model_id; no data record names it',
+  },
+  // Round 6: records checked against code and data; each is either unused
+  // (dead data to wire or cut) or owned by a code path that names it by id.
+  {
+    record: 'status_effects/buff_aggro_horn.tres',
+    reason: 'unused: no skill, item, or code applies it; wire a consumer or cut the record',
+  },
+  {
+    record: 'status_effects/buff_firewall_protect.tres',
+    reason: 'unused: no skill, item, or code applies it; wire a consumer or cut the record',
+  },
+  {
+    record: 'status_effects/buff_regeneration.tres',
+    reason: 'unused: no skill, item, or code applies it; wire a consumer or cut the record',
+  },
+  {
+    record: 'status_effects/debuff_time_warp.tres',
+    reason: 'unused: no skill, item, or code applies it; wire a consumer or cut the record',
+  },
+  {
+    record: 'status_effects/debuff_void_curse.tres',
+    reason: 'unused: no skill, item, or code applies it; wire a consumer or cut the record',
+  },
+  {
+    record: 'status_effects/dot_burn_fire.tres',
+    reason: 'unused: no skill, item, or code applies it; wire a consumer or cut the record',
+  },
+  {
+    record: 'status_effects/dot_poison_basic.tres',
+    reason: 'unused: no skill, item, or code applies it; wire a consumer or cut the record',
+  },
+  {
+    record: 'status_effects/stealth_invisibility.tres',
+    reason: 'unused: no skill, item, or code applies it; wire a consumer or cut the record',
+  },
+  {
+    record: 'achievements/achievement_first_chat.tres',
+    reason: "code-owned: AchievementListeners._on_chat_message tracks target_type 'chat' (achievement_listeners.gd:214); no data record points at it",
+  },
+  {
+    record: 'achievements/achievement_high_alts_100.tres',
+    reason: "code-owned: thermal_service.gd tracks target_type 'glide_altitude' (line 216); no data record points at it",
+  },
+  {
+    record: 'achievements/achievement_elite_hunter_10.tres',
+    reason: "code-owned: AchievementListeners._on_kill_rewarded tracks target_type 'elite' (achievement_listeners.gd:131); no data record points at it",
+  },
+  {
+    record: 'achievements/achievement_first_pvp_kill.tres',
+    reason: "code-owned: AchievementListeners._on_entity_killed tracks target_type 'player_kill' (achievement_listeners.gd:145); no data record points at it",
+  },
+  {
+    record: 'achievements/achievement_royale_streak_5.tres',
+    reason: "code-owned: BoutHostService tracks target_type 'royale_kill' (bout_host_service.gd:387); no data record points at it",
+  },
+  {
+    record: 'achievements/achievement_royale_survivor_10.tres',
+    reason: "code-owned: BoutHostService tracks target_type 'royale_survival' (bout_host_service.gd:385); no data record points at it",
+  },
+  {
+    record: 'achievements/achievement_first_boss.tres',
+    reason: "code-owned: AchievementListeners._on_kill_rewarded tracks target_type 'boss' (achievement_listeners.gd:129); no data record points at it",
+  },
+  {
+    record: 'achievements/achievement_guild_member.tres',
+    reason: "code-owned: AchievementListeners._on_guild_joined unlocks target_type 'guild' (achievement_listeners.gd:189); no data record points at it",
+  },
+  {
+    record: 'achievements/achievement_sky_trail_500.tres',
+    reason: "code-owned: thermal_service.gd tracks target_type 'glide_distance' (line 214); no data record points at it",
+  },
+  {
+    record: 'achievements/achievement_trial_by_fire.tres',
+    reason: "code-owned: BoutHostService tracks target_type 'bout_win' (bout_host_service.gd:717); no data record points at it",
+  },
+  {
+    record: 'classes/class_gm_akkan.tres',
+    reason: 'code-owned: admin class chosen by the login contract (character_class gm_akkan) and gated by CharacterData.is_gm_class (role 0, core/schemas/character_data.gd:126); no data record lists it',
+  },
+  {
+    record: 'classes/class_gm_human.tres',
+    reason: 'code-owned: admin class chosen by the login contract (character_class gm_human) and gated by CharacterData.is_gm_class (role 0, core/schemas/character_data.gd:126); no data record lists it',
+  },
+  {
+    record: 'classes/class_gm_synthetic.tres',
+    reason: 'code-owned: admin class chosen by the login contract (character_class gm_synthetic) and gated by CharacterData.is_gm_class (role 0, core/schemas/character_data.gd:126); no data record lists it',
+  },
+  {
+    record: 'hitbox_profiles/hitbox_npc.tres',
+    reason: "code-owned default: NPC bodies resolve profile_id 'hitbox_npc' in core/entities/npc_entity.gd:100; no data record names it",
+  },
+  {
+    record: 'hitbox_profiles/hitbox_player.tres',
+    reason: "code-owned default: playable species resolve 'hitbox_player' through DataService.resolve_player_hitbox_profile (core/services/data_service.gd:1270); no data record names it",
+  },
+  {
+    record: 'movement_profiles/movement_aquatic.tres',
+    reason: 'code-owned: DataService.get_mount_movement_profile derives MountKind.AQUATIC to movement_aquatic (core/services/data_service.gd:1323); no data record names it',
+  },
+  {
+    record: 'movement_profiles/movement_mechanical.tres',
+    reason: 'code-owned default: DataService.get_mount_movement_profile falls back to movement_mechanical (core/services/data_service.gd:1328); no data record names it',
+  },
+  {
+    record: 'movement_profiles/movement_npc_ambient.tres',
+    reason: 'unused: no production record or code selects it; only tests/test_movement_profiles.gd names it as the ambient archetype and override probe -- wire it to ambient NPCs or cut it',
+  },
+  {
+    record: 'movement_profiles/movement_standard.tres',
+    reason: 'code-owned default: enemy.gd:715, globe_player.gd:740, anticheat_service.gd:316 and ride_service.gd resolve movement_standard when no profile id is set; no data record names it',
+  },
+  {
+    record: 'movement_profiles/movement_lunar.tres',
+    reason: "unused: no record or code selects it; data_service.gd:1324 uses movement_leviathan for MountKind.SPACE and notes movement_lunar is S16.4's Lunar Settler -- wire it to moon content or cut it",
+  },
+  {
+    record: 'factions/faction_neutral.tres',
+    reason: "referenced only as a map key in other factions' relations (factions.relations {'faction_neutral': 1}); the edge walker reads edge values, not dictionary keys, and no code selects it",
+  },
+  {
+    record: 'currencies/currency_conduit_shard.tres',
+    reason: 'unused: no record or code references it; its description promises elite drops and Skill Academy shard trades, but SkillAcademyService charges gold only (skill_academy_service.gd:124) and no loot table drops it',
+  },
+  {
+    record: 'hordes/horde_haven_siege.tres',
+    reason: 'unused: no zone horde_config_id or weather_event stir_horde_config names it; only the /horde admin command (chat_service.gd:1505) and tests (play_session.gd:428) start it as a demo -- wire it to a zone or cut it',
+  },
+  {
+    record: 'worlds/world_bench.tres',
+    reason: "code-owned: DEV_ONLY 100 m test bench booted by GlobeBoot in tests/probes ('bench'); content_world points at main and no data record targets it",
+  },
+  {
+    record: 'titles/title_guild_founder.tres',
+    reason: "unused: unlock_method 1 (QUEST) names sentinel 'found_guild', but no quest has that id and no code grants it on guild creation -- wire the grant or cut it",
+  },
+  {
+    record: 'titles/title_veteran.tres',
+    reason: 'unused: unlock_method 5 (GM_GRANT) has no grant path; TitleService never reads unlock_method and no GM command grants it',
+  },
+  {
+    record: 'titles/title_veteran_account.tres',
+    reason: 'unused: unlock_method 7 (ACCOUNT) has no grant path; TitleService never reads unlock_method and is_account_title has no reader',
   },
 ];
 

@@ -381,11 +381,12 @@ Every column below comes from the declaration the runtime, the loader, the
 data-graph walker and the web Codex read. A reference edge must resolve in the
 tree; a `literal` field is explicitly not a reference.
 
-### 4.1 Declared references (115)
+### 4.1 Declared references (117)
 
 | Family | Field | Kind | Target | Required |
 |---|---|---|---|---|
 | `accessories` | `gear_model_id` | ref | `models` | yes |
+| `achievements` | `required_achievements` | refs | `achievements` | yes |
 | `achievements` | `title_reward` | ref | `titles` | yes |
 | `armors` | `gear_model_id` | ref | `models` | yes |
 | `armors` | `required_class` | ref | `classes` | yes |
@@ -495,6 +496,7 @@ tree; a `literal` field is explicitly not a reference.
 | `world_content` | `guards.guard_id` | nested | `guards` | yes |
 | `world_content` | `lore.zone_id` | nested | `zones` | yes |
 | `world_content` | `structures.ref_id` | nested | `gateways` | yes |
+| `world_content` | `structures.target_world` | nested | `worlds` | yes |
 | `world_content` | `town_npcs.npc_id` | nested | `npc` | yes |
 | `zones` | `biome_ids` | refs | `biomes` | yes |
 | `zones` | `horde_config_id` | ref | `hordes` | yes |
