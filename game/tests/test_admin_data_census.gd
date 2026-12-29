@@ -98,6 +98,7 @@ func _run() -> void:
 	# A fresh DataService boots with BOOT_CATEGORIES only; a getter loads its
 	# own catalog on first read, and get_counts() still equals the live one.
 	var DSScript = load("res://core/services/data_service.gd")
+	var Families = load("res://core/data/relation_families.gd")
 	var fresh = DSScript.new()
 	fresh.load_all_data()
 	var boot_cats: Array = fresh._cat_loaded.keys()
@@ -122,8 +123,8 @@ func _run() -> void:
 		"one getter loads its own catalog only")
 	_check(str(fresh.get_counts()) == str(ds.get_counts()),
 		"get_counts() after lazy reads equals the live counts")
-	_check(fresh._cat_loaded.size() == DSScript.CATEGORY_LOADERS.size(),
-		"get_counts() ensures every catalog (%d of %d)" % [fresh._cat_loaded.size(), DSScript.CATEGORY_LOADERS.size()])
+	_check(fresh._cat_loaded.size() == Families.CATEGORIES.size(),
+		"get_counts() ensures every catalog (%d of %d)" % [fresh._cat_loaded.size(), Families.CATEGORIES.size()])
 	fresh.reload_all()
 	_check(fresh._cat_loaded.size() == want_cats.size() and fresh._quests.is_empty(),
 		"reload_all() resets the lazy state back to the boot band")
