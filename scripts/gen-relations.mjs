@@ -309,7 +309,7 @@ if (process.argv.includes('--write')) {
     console.error(`gen-relations: could not update ${BASELINE_DOC}: ${err.message}`);
     process.exitCode = 1;
   }
-  console.error(`wrote ${OUT}, ${GD_OUT} and the section-4 tables of the baseline doc: ${declaration.families.length} families, ${declaration.edges.length} edges`);
+  console.error(`wrote ${OUT}, ${GD_OUT} and the sections 2 and 4 tables of the baseline doc: ${declaration.families.length} families, ${declaration.edges.length} edges`);
 } else {
   process.stdout.write(json);
 }

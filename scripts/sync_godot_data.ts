@@ -37,9 +37,18 @@ export interface GodotGraphEdge {
   required?: boolean;
 }
 
+export interface GodotGraphBaseline {
+  code: string;
+  record: string;
+  field: string;
+  reason: string;
+  expires: string;
+}
+
 export interface GodotGraph {
   families: GodotGraphFamily[];
   edges: GodotGraphEdge[];
+  baselines: GodotGraphBaseline[];
 }
 
 export interface GodotDataPayload {
@@ -113,6 +122,31 @@ function parseGodotValue(rawVal: string): any {
   return trimmed;
 }
 
+// Net `{`/`[` depth of one line, ignoring brackets inside quoted strings.
+function bracketDelta(text: string): number {
+  let depth = 0;
+  let quote: string | null = null;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quote) {
+      if (ch === '\\') {
+        i += 1;
+      } else if (ch === quote) {
+        quote = null;
+      }
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === '{' || ch === '[') {
+      depth += 1;
+    } else if (ch === '}' || ch === ']') {
+      depth -= 1;
+    }
+  }
+  return depth;
+}
+
 export function parseTresFile(content: string, filePath: string): { scriptClass?: string; data: Record<string, any> } {
   const lines = content.split(/\r?\n/);
   let scriptClass: string | undefined;
@@ -136,6 +170,7 @@ export function parseTresFile(content: string, filePath: string): { scriptClass?
   let insideMultiline = false;
   let multilineCloser = '';
 
+  let depth = 0;
   for (let i = 0; i < resourceLines.length; i++) {
     const rawLine = resourceLines[i];
     const trimmed = rawLine.trim();
@@ -154,14 +189,16 @@ export function parseTresFile(content: string, filePath: string): { scriptClass?
         const key = trimmed.slice(0, eqIdx).trim();
         const valuePart = trimmed.slice(eqIdx + 1).trim();
 
-        if (valuePart.startsWith('{') && !valuePart.endsWith('}')) {
+        // A value is multiline when its opening bracket is not closed on the
+        // same line. Count bracket DEPTH rather than looking at the line end:
+        // a nested array (`"conditions": []`) ends a line with `]` while the
+        // outer array is still open, and stopping there truncated loot rows,
+        // dialogue nodes and balance tables.
+        const delta = bracketDelta(valuePart);
+        if (delta > 0) {
           insideMultiline = true;
-          multilineCloser = '}';
-          currentKey = key;
-          multilineBuffer = valuePart;
-        } else if (valuePart.startsWith('[') && !valuePart.endsWith(']')) {
-          insideMultiline = true;
-          multilineCloser = ']';
+          depth = delta;
+          multilineCloser = valuePart.startsWith('{') ? '}' : ']';
           currentKey = key;
           multilineBuffer = valuePart;
         } else {
@@ -169,8 +206,9 @@ export function parseTresFile(content: string, filePath: string): { scriptClass?
         }
       }
     } else {
-      multilineBuffer += '\n' + trimmed;
-      if (trimmed.endsWith(multilineCloser)) {
+      multilineBuffer += '\n' + rawLine;
+      depth += bracketDelta(rawLine);
+      if (depth <= 0) {
         insideMultiline = false;
         data[currentKey] = parseGodotValue(multilineBuffer);
         currentKey = '';
@@ -383,7 +421,7 @@ export function syncGodotData(options: SyncOptions = {}): GodotDataPayload {
     lastSyncedAt: new Date().toISOString(),
     counts: {},
     vocab: { enums: {}, byClass: {}, fieldEnums: {} },
-    graph: { families: [], edges: [] },
+    graph: { families: [], edges: [], baselines: [] },
   };
 
   // The generated category table is game/data/relations.json. Each family row
@@ -406,7 +444,8 @@ export function syncGodotData(options: SyncOptions = {}): GodotDataPayload {
   }
   const families: GodotGraphFamily[] = Array.isArray(declaration.families) ? declaration.families : [];
   const edges: GodotGraphEdge[] = Array.isArray(declaration.edges) ? declaration.edges : [];
-  payload.graph = { families, edges };
+  const baselines: GodotGraphBaseline[] = Array.isArray(declaration.baselines) ? declaration.baselines : [];
+  payload.graph = { families, edges, baselines };
   const categories = families
     .map((f) => ({ dir: String(f.key || ''), key: String(f.codexCategory || f.key || '') }))
     .filter((c) => c.dir && c.key && !['vocab', 'counts', 'lastSyncedAt', 'graph'].includes(c.key))

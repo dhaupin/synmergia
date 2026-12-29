@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-29T09:18:36.898Z",
+  "lastSyncedAt": "2026-12-29T11:20:20.389Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -2187,6 +2187,43 @@
         "target": "worlds",
         "kind": "ref",
         "required": true
+      }
+    ],
+    "baselines": [
+      {
+        "code": "dangling-ref",
+        "record": "loot_tables/loot_skill_books.tres",
+        "field": "entries.item_id",
+        "reason": "virtual book ids (book_<skill>_<tier>) expand at runtime; a file resolver cannot see them (SPEC section 5)",
+        "expires": "2027-01-31"
+      },
+      {
+        "code": "dangling-ref",
+        "record": "titles/title_deepseabaron.tres",
+        "field": "unlock_source",
+        "reason": "RULED: unlock_method 6 (PURCHASE) is granted outside the data, so unlock_source carries a ROUTE LABEL (\"sigil_sink\"), not a record id. The host contract in game/tests/test_data_naming_lint.gd validates sources for methods 0 and 1 only, so method 6 is deliberately unchecked. The purchase route exists in code: game/core/services/sigil_sink_service.gd lists sink_id \"title_deepseabaron\" (SinkKind.TITLE, 500 sigils) and grants it via _title_data_id(). unlock_source itself is documentation-only - game/core/schemas/title_data.gd declares the field and no runtime code reads it. Baselines record the divergence from tresridge's stricter \"every unlock_source is an id\" reading; the edge still resolves the other 23 titles.",
+        "expires": "2027-06-30"
+      },
+      {
+        "code": "dangling-ref",
+        "record": "titles/title_pillarsworn.tres",
+        "field": "unlock_source",
+        "reason": "RULED: unlock_method 6 (PURCHASE); same route-label case as title_deepseabaron. game/core/services/sigil_sink_service.gd lists sink_id \"title_pillarsworn\" (SinkKind.TITLE, 200 sigils), so the grant path exists in code rather than as a data record. unlock_source is documentation-only (declared in game/core/schemas/title_data.gd, never read at runtime), and the host contract checks sources for methods 0/1 only.",
+        "expires": "2027-06-30"
+      },
+      {
+        "code": "dangling-ref",
+        "record": "balance/sigil_sink_catalog.tres",
+        "field": "sinks.sink_id",
+        "reason": "RULED: the two respawn_soulbind_* sink rows are SERVICE-OWNED products, not records. SigilSinkService grants them by code (a respawn-soulbind grant) and no data/mounts or data/titles record carries that id. The other seven sink_ids (five mounts, two titles) are real records and DO resolve through the union edge. The baseline suppresses this field for this nine-row catalog, which is the cost of one field carrying two id spaces; edit the catalog and add a test leg in test_sigil_sinks.gd rather than trusting the suppression.",
+        "expires": "2027-06-30"
+      },
+      {
+        "code": "dangling-ref",
+        "record": "titles/title_guild_founder.tres",
+        "field": "unlock_source",
+        "reason": "RULED: unlock_method 1 (QUEST) with source \"found_guild\", a SENTINEL for a guild-foundation event rather than a quest record; no quest carries that id. game/tests/test_data_naming_lint.gd accepts a \"found_\" prefix for method 1 explicitly (tsource.begins_with(\"found_\")), so the token is sanctioned by the host contract, not a typo. unlock_source is documentation-only, never read at runtime.",
+        "expires": "2027-06-30"
       }
     ]
   },
@@ -7486,7 +7523,7 @@
         "_extResource": "1"
       },
       "id": "errands",
-      "rows": "Array[Dictionary]([{",
+      "rows": "Array[Dictionary]([{\n\"bearing_deg\": 110.0,\n\"description\": \"The seed-carrier waits at the edge of the Haven plaza with a satchel of next season's seed. Walk beside them to the field road marker.\",\n\"destination_bearing_deg\": 250.0,\n\"destination_name\": \"the field road\",\n\"destination_reach_m\": 42.0,\n\"display_name\": \"the seed-carrier to Haven\",\n\"id\": \"errand_escort_seed_carrier\",\n\"kind\": \"escort\",\n\"reach_m\": 14.0,\n\"zone_id\": \"zone_village_center\"\n}, {\n\"bearing_deg\": 300.0,\n\"description\": \"A waystone has woken and its light is still loose. Stand by it while it steadies until the stone holds gold.\",\n\"display_name\": \"the waking stone\",\n\"hold_seconds\": 15,\n\"id\": \"errand_defend_haven_stone\",\n\"kind\": \"defend\",\n\"radius_m\": 6.0,\n\"reach_m\": 16.0,\n\"zone_id\": \"zone_village_center\"\n}])",
       "_sourceFile": "game/data/balance/errands.tres",
       "_scriptClass": "ErrandCatalogData"
     },
@@ -7536,7 +7573,7 @@
         "_extResource": "1"
       },
       "id": "harvest_nodes",
-      "rows": "Array[Dictionary]([{",
+      "rows": "Array[Dictionary]([{\n\"id\": \"node_copper_seam\",\n\"display_name\": \"Copper Seam\",\n\"zone_id\": \"zone_starter_plains\",\n\"item_id\": \"res_copper_ore\",\n\"loot_table_id\": \"loot_copper_seam\",\n\"offset_m\": Vector3(-34, 0, 26),\n\"quantity\": 2,\n\"respawn_sec\": 150.0,\n\"min_depth_m\": 0.0,\n\"max_depth_m\": 0.0\n}, {\n\"id\": \"node_salvage_yard\",\n\"display_name\": \"Salvage Yard\",\n\"zone_id\": \"zone_forest_meadow\",\n\"item_id\": \"res_salvage_plate\",\n\"loot_table_id\": \"loot_salvage_yard\",\n\"offset_m\": Vector3(28, 0, 34),\n\"quantity\": 2,\n\"respawn_sec\": 240.0,\n\"min_depth_m\": 0.0,\n\"max_depth_m\": 0.0\n}])",
       "_sourceFile": "game/data/balance/harvest_nodes.tres",
       "_scriptClass": "HarvestCatalogData"
     },
@@ -7558,7 +7595,7 @@
         "_extResource": "1"
       },
       "id": "housing_catalog",
-      "plots": "Array[Dictionary]([{",
+      "plots": "Array[Dictionary]([{\n\"bearing_deg\": 40.0,\n\"description\": \"A flat meadow on the road out of the village, close to water and the market.\",\n\"display_name\": \"Hearthstone Meadow\",\n\"id\": \"plot_hearthstone_meadow\",\n\"price\": 2500,\n\"reach_rad\": 0.0009,\n\"upkeep_gold\": 25,\n\"zone_id\": \"zone_starter_plains\"\n}, {\n\"bearing_deg\": 214.0,\n\"description\": \"A wind-scoured shelf above the pans, far from neighbours.\",\n\"display_name\": \"Saltwind Shelf\",\n\"id\": \"plot_saltwind_shelf\",\n\"price\": 4000,\n\"reach_rad\": 0.0013,\n\"upkeep_gold\": 40,\n\"zone_id\": \"zone_sun_pans\"\n}, {\n\"bearing_deg\": 305.0,\n\"description\": \"A dark pine terrace on the highlands road, under a long sky.\",\n\"display_name\": \"Pinewatch Terrace\",\n\"id\": \"plot_pinewatch_terrace\",\n\"price\": 6000,\n\"reach_rad\": 0.0016,\n\"upkeep_gold\": 60,\n\"zone_id\": \"zone_dark_highlands\"\n}])",
       "_sourceFile": "game/data/balance/housing_catalog.tres",
       "_scriptClass": "HousingCatalogData"
     },
@@ -10952,8 +10989,8 @@
       "script": {
         "_extResource": "1"
       },
-      "containers": "{\n0: {\n\"name\": \"Inventory\",\n\"base_slots\": 24,\n\"max_slots\": 120,\n\"max_tier\": 8,\n\"allow_stack\": true,\n\"max_stack\": 9999,\n\"grid_cols\": 6,\n\"grid_rows\": 4,\n\"sort_order\": 0,\n\"icon\": \"res://ui/icons/inventory.png\",\n\"expandable\": true,\n\"tradable\": true,\n\"requires_permission\": false\n},\n1: {\n\"name\": \"Bank\",\n\"base_slots\": 100,\n\"max_slots\": 220,\n\"max_tier\": 10,\n\"allow_stack\": true,\n\"max_stack\": 9999,\n\"grid_cols\": 10,\n\"grid_rows\": 10,\n\"sort_order\": 1,\n\"icon\": \"res://ui/icons/bank.png\",\n\"expandable\": true,\n\"tradable\": false,\n\"requires_permission\": false\n},\n2: {\n\"name\": \"Guild Vault\",\n\"base_slots\": 200,\n\"max_slots\": 320,\n\"max_tier\": 10,\n\"allow_stack\": true,\n\"max_stack\": 9999,\n\"grid_cols\": 10,\n\"grid_rows\": 20,\n\"sort_order\": 2,\n\"icon\": \"res://ui/icons/guild_vault.png\",\n\"expandable\": true,\n\"tradable\": false,\n\"requires_permission\": true,\n\"permission_levels\": [\"view\", \"deposit\", \"withdraw\", \"manage\"]\n},\n3: {\n\"name\": \"House Storage\",\n\"base_slots\": 50,\n\"max_slots\": 170,\n\"max_tier\": 10,\n\"allow_stack\": true,\n\"max_stack\": 9999,\n\"grid_cols\": 10,\n\"grid_rows\": 5,\n\"sort_order\": 3,\n\"icon\": \"res://ui/icons/house_storage.png\",\n\"expandable\": true,\n\"tradable\": false,\n\"requires_permission\": false,\n\"owner_only\": true\n},\n4: {\n\"name\": \"Saddlebags\",\n\"base_slots\": 12,\n\"max_slots\": 36,\n\"max_tier\": 2,\n\"allow_stack\": true,\n\"max_stack\": 100,\n\"grid_cols\": 6,\n\"grid_rows\": 2,\n\"sort_order\": 4,\n\"icon\": \"res://ui/icons/mount_inventory.png\",\n\"expandable\": true,\n\"tradable\": false,\n\"requires_permission\": false\n},\n5: {\n\"name\": \"Equipment\",\n\"base_slots\": 16,\n\"max_slots\": 16,\n\"max_tier\": 0,\n\"allow_stack\": false,\n\"max_stack\": 1,\n\"grid_cols\": 4,\n\"grid_rows\": 4,\n\"sort_order\": 5,\n\"icon\": \"res://ui/icons/equipment.png\",\n\"expandable\": false,\n\"tradable\": false,\n\"requires_permission\": false\n},\n6: {\n\"name\": \"Loot\",\n\"base_slots\": 24,\n\"max_slots\": 24,\n\"max_tier\": 0,\n\"allow_stack\": false,\n\"max_stack\": 1,\n\"grid_cols\": 6,\n\"grid_rows\": 4,\n\"sort_order\": 10,\n\"icon\": \"res://ui/icons/loot.png\",\n\"expandable\": false,\n\"tradable\": false,\n\"requires_permission\": false,\n\"temporary\": true,\n\"auto_close_distance\": 10.0\n},\n7: {\n\"name\": \"Shop\",\n\"base_slots\": 0,\n\"max_slots\": 0,\n\"max_tier\": 0,\n\"allow_stack\": false,\n\"max_stack\": 1,\n\"grid_cols\": 6,\n\"grid_rows\": 0,\n\"sort_order\": 20,\n\"icon\": \"res://ui/icons/shop.png\",\n\"expandable\": false,\n\"tradable\": false,\n\"requires_permission\": false,\n\"is_vendor\": true\n},\n8: {\n\"name\": \"Trade\",\n\"base_slots\": 12,\n\"max_slots\": 12,\n\"max_tier\": 0,\n\"allow_stack\": true,\n\"max_stack\": 9999,\n\"grid_cols\": 4,\n\"grid_rows\": 3,\n\"sort_order\": 15,\n\"icon\": \"res://ui/icons/trade.png\",\n\"expandable\": false,\n\"tradable\": false,\n\"requires_permission\": false,\n\"two_sided\": true\n},\n}",
-      "expansion_costs": "[\n{\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 1000},\n{\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 2500},\n{\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 5000},\n{\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 10000},\n{\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 25000},\n{\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 50000},\n{\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 100000},\n{\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 250000},\n{\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 500000},\n{\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 1000000},\n]",
+      "containers": "{\n    0: {\n        \"name\": \"Inventory\",\n        \"base_slots\": 24,\n        \"max_slots\": 120,\n        \"max_tier\": 8,\n        \"allow_stack\": true,\n        \"max_stack\": 9999,\n        \"grid_cols\": 6,\n        \"grid_rows\": 4,\n        \"sort_order\": 0,\n        \"icon\": \"res://ui/icons/inventory.png\",\n        \"expandable\": true,\n        \"tradable\": true,\n        \"requires_permission\": false\n    },\n    1: {\n        \"name\": \"Bank\",\n        \"base_slots\": 100,\n        \"max_slots\": 220,\n        \"max_tier\": 10,\n        \"allow_stack\": true,\n        \"max_stack\": 9999,\n        \"grid_cols\": 10,\n        \"grid_rows\": 10,\n        \"sort_order\": 1,\n        \"icon\": \"res://ui/icons/bank.png\",\n        \"expandable\": true,\n        \"tradable\": false,\n        \"requires_permission\": false\n    },\n    2: {\n        \"name\": \"Guild Vault\",\n        \"base_slots\": 200,\n        \"max_slots\": 320,\n        \"max_tier\": 10,\n        \"allow_stack\": true,\n        \"max_stack\": 9999,\n        \"grid_cols\": 10,\n        \"grid_rows\": 20,\n        \"sort_order\": 2,\n        \"icon\": \"res://ui/icons/guild_vault.png\",\n        \"expandable\": true,\n        \"tradable\": false,\n        \"requires_permission\": true,\n        \"permission_levels\": [\"view\", \"deposit\", \"withdraw\", \"manage\"]\n    },\n    3: {\n        \"name\": \"House Storage\",\n        \"base_slots\": 50,\n        \"max_slots\": 170,\n        \"max_tier\": 10,\n        \"allow_stack\": true,\n        \"max_stack\": 9999,\n        \"grid_cols\": 10,\n        \"grid_rows\": 5,\n        \"sort_order\": 3,\n        \"icon\": \"res://ui/icons/house_storage.png\",\n        \"expandable\": true,\n        \"tradable\": false,\n        \"requires_permission\": false,\n        \"owner_only\": true\n    },\n    4: {\n        \"name\": \"Saddlebags\",\n        \"base_slots\": 12,\n        \"max_slots\": 36,\n        \"max_tier\": 2,\n        \"allow_stack\": true,\n        \"max_stack\": 100,\n        \"grid_cols\": 6,\n        \"grid_rows\": 2,\n        \"sort_order\": 4,\n        \"icon\": \"res://ui/icons/mount_inventory.png\",\n        \"expandable\": true,\n        \"tradable\": false,\n        \"requires_permission\": false\n    },\n    5: {\n        \"name\": \"Equipment\",\n        \"base_slots\": 16,\n        \"max_slots\": 16,\n        \"max_tier\": 0,\n        \"allow_stack\": false,\n        \"max_stack\": 1,\n        \"grid_cols\": 4,\n        \"grid_rows\": 4,\n        \"sort_order\": 5,\n        \"icon\": \"res://ui/icons/equipment.png\",\n        \"expandable\": false,\n        \"tradable\": false,\n        \"requires_permission\": false\n    },\n    6: {\n        \"name\": \"Loot\",\n        \"base_slots\": 24,\n        \"max_slots\": 24,\n        \"max_tier\": 0,\n        \"allow_stack\": false,\n        \"max_stack\": 1,\n        \"grid_cols\": 6,\n        \"grid_rows\": 4,\n        \"sort_order\": 10,\n        \"icon\": \"res://ui/icons/loot.png\",\n        \"expandable\": false,\n        \"tradable\": false,\n        \"requires_permission\": false,\n        \"temporary\": true,\n        \"auto_close_distance\": 10.0\n    },\n    7: {\n        \"name\": \"Shop\",\n        \"base_slots\": 0,\n        \"max_slots\": 0,\n        \"max_tier\": 0,\n        \"allow_stack\": false,\n        \"max_stack\": 1,\n        \"grid_cols\": 6,\n        \"grid_rows\": 0,\n        \"sort_order\": 20,\n        \"icon\": \"res://ui/icons/shop.png\",\n        \"expandable\": false,\n        \"tradable\": false,\n        \"requires_permission\": false,\n        \"is_vendor\": true\n    },\n    8: {\n        \"name\": \"Trade\",\n        \"base_slots\": 12,\n        \"max_slots\": 12,\n        \"max_tier\": 0,\n        \"allow_stack\": true,\n        \"max_stack\": 9999,\n        \"grid_cols\": 4,\n        \"grid_rows\": 3,\n        \"sort_order\": 15,\n        \"icon\": \"res://ui/icons/trade.png\",\n        \"expandable\": false,\n        \"tradable\": false,\n        \"requires_permission\": false,\n        \"two_sided\": true\n    },\n}",
+      "expansion_costs": "[\n    {\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 1000},\n    {\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 2500},\n    {\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 5000},\n    {\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 10000},\n    {\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 25000},\n    {\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 50000},\n    {\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 100000},\n    {\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 250000},\n    {\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 500000},\n    {\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 1000000},\n]",
       "id": "containers/container_configs",
       "_sourceFile": "game/data/containers/container_configs.tres",
       "_scriptClass": "ContainerConfigData"
@@ -12505,7 +12542,58 @@
       "id": "armory_capital_intro",
       "npc_id": "npc_armory_capital",
       "display_name": "Royal Armorer",
-      "nodes": "[\n{\n\"speaker\": \"Royal Armorer\",\n\"text\": \"Fine arms and armor, straight from the forge -- and the forge has been cold a long time, so everything on this rack is older than you and better kept.\",\n\"choices\": [\n{\"text\": \"Show me the rack.\", \"next_node\": 1, \"action_type\": 6, \"action_data\": {\"shop_id\": \"armory\"}},\n{\"text\": \"Who repairs this?\", \"next_node\": 2},\n{\"text\": \"Farewell.\", \"next_node\": -1}\n]",
+      "nodes": [
+        {
+          "speaker": "Royal Armorer",
+          "text": "Fine arms and armor, straight from the forge -- and the forge has been cold a long time, so everything on this rack is older than you and better kept.",
+          "choices": [
+            {
+              "text": "Show me the rack.",
+              "next_node": 1,
+              "action_type": 6,
+              "action_data": {
+                "shop_id": "armory"
+              }
+            },
+            {
+              "text": "Who repairs this?",
+              "next_node": 2
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Royal Armorer",
+          "text": "Take your time. Every piece was woken, not made new -- mended until it held again.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Royal Armorer",
+          "text": "I do. The Concord's rate book sets the price; my hands set the edge.",
+          "choices": [
+            {
+              "text": "Show me the rack.",
+              "next_node": 1,
+              "action_type": 6,
+              "action_data": {
+                "shop_id": "armory"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        }
+      ],
       "_sourceFile": "game/data/dialogues/armory_capital_intro.tres",
       "_scriptClass": "DialogueData"
     },
@@ -12516,7 +12604,155 @@
       "id": "blacksmith_village_intro",
       "npc_id": "npc_blacksmith_village",
       "display_name": "Village Smithy",
-      "nodes": "[\n{\n\"speaker\": \"Village Smithy\",\n\"text\": \"You're the first new face I've seen all cycle. Come close - let's have a proper word before the forge gets crowded.\",\n\"choices\": [\n{\"text\": \"I didn't come for talk. I came for work.\", \"next_node\": 1},\n{\"text\": \"You look like the sort of person who knows what's going on around here.\", \"next_node\": 2}\n]",
+      "nodes": [
+        {
+          "speaker": "Village Smithy",
+          "text": "You're the first new face I've seen all cycle. Come close - let's have a proper word before the forge gets crowded.",
+          "choices": [
+            {
+              "text": "I didn't come for talk. I came for work.",
+              "next_node": 1
+            },
+            {
+              "text": "You look like the sort of person who knows what's going on around here.",
+              "next_node": 2
+            }
+          ]
+        },
+        {
+          "speaker": "Village Smithy",
+          "text": "Work's the reason I keep the fire lit, sure. But around here, the steel's only as honest as the person standing at the anvil. If you want straight work, start by saying what you're looking for.",
+          "choices": [
+            {
+              "text": "I need gear that holds up.",
+              "next_node": 3
+            },
+            {
+              "text": "Fine - what does this place actually do?",
+              "next_node": 3
+            }
+          ]
+        },
+        {
+          "speaker": "Village Smithy",
+          "text": "I don't run a story shop - I run the only forge in walking distance that won't hand you a blade that bends in the first hard use. If you're new to this corner of the world, that alone is worth a conversation.",
+          "choices": [
+            {
+              "text": "You sound like there's a reason I'm here right now.",
+              "next_node": 3
+            },
+            {
+              "text": "I'll take your word for it. What do I owe you?",
+              "next_node": 3
+            }
+          ]
+        },
+        {
+          "speaker": "Village Smithy",
+          "text": "Owe? Depends. If you came because you heard this village was worth a second look, start by meeting the people who keep it running. The academy's round the bend, and the general merchant's the sort of place you don't realize you needed until you're carrying something awkward.",
+          "choices": [
+            {
+              "text": "Point me at the people who matter.",
+              "next_node": 4,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_intro_core_npcs"
+              }
+            },
+            {
+              "text": "I'll start with the forge.",
+              "next_node": -1,
+              "action_type": 6,
+              "action_data": {
+                "shop_id": "blacksmith_service"
+              }
+            },
+            {
+              "text": "What does the forge need to keep running?",
+              "next_node": 5
+            },
+            {
+              "text": "Who taught you the trade?",
+              "next_node": 6
+            }
+          ]
+        },
+        {
+          "speaker": "Village Smithy",
+          "text": "Smart choice. I'll be at the anvil while you do that. Come back when you've got a reason to make something that lasts longer than tonight.",
+          "choices": []
+        },
+        {
+          "speaker": "Village Smithy",
+          "text": "Coal, iron, and dry timber -- the forge eats all three. The coal comes up from the pans, the iron from the salvage crews, and the timber from the edge of the Gloamwood. When one wagon is late, the fire goes small.",
+          "choices": [
+            {
+              "text": "Where does the coal come from?",
+              "next_node": 7
+            },
+            {
+              "text": "Back to the forge.",
+              "next_node": 3
+            }
+          ]
+        },
+        {
+          "speaker": "Village Smithy",
+          "text": "An old smith from the Home Ring road taught me. She said a blade is only as honest as the hand that quenches it. I have not proved her wrong yet.",
+          "choices": [
+            {
+              "text": "What did she teach you?",
+              "next_node": 8
+            },
+            {
+              "text": "Back to the forge.",
+              "next_node": 3
+            }
+          ]
+        },
+        {
+          "speaker": "Village Smithy",
+          "text": "Coal comes up from the Saltwind road, and the salvage crews bring in bar iron the sea did not keep. The timber is cut at the Gloamwood edge. I pay on the barrel head and I measure the wood myself.",
+          "choices": [
+            {
+              "text": "What else does the forge sell?",
+              "next_node": 9
+            },
+            {
+              "text": "Back.",
+              "next_node": 5
+            }
+          ]
+        },
+        {
+          "speaker": "Village Smithy",
+          "text": "She measured twice and hammered once. When I was slow, she made me watch the colour of the steel. Red is too cold and white burns it; the right shade is a narrow line to walk.",
+          "choices": [
+            {
+              "text": "What else does the forge sell?",
+              "next_node": 9
+            },
+            {
+              "text": "Back.",
+              "next_node": 6
+            }
+          ]
+        },
+        {
+          "speaker": "Village Smithy",
+          "text": "Plows, hinges, knives, and a blade for those who can pay. The village needs the first three more than the last. I keep the forge hot either way.",
+          "choices": [
+            {
+              "text": "Back to the forge.",
+              "next_node": 3
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
       "_sourceFile": "game/data/dialogues/blacksmith_village_intro.tres",
       "_scriptClass": "DialogueData"
     },
@@ -12527,7 +12763,140 @@
       "id": "concord_banker_intro",
       "npc_id": "npc_banker_capital",
       "display_name": "Concord Banker",
-      "nodes": "[\n{\n\"speaker\": \"Concord Banker\",\n\"text\": \"The Concord vault honors every posted rate. Deposits screened, withdrawals sealed, bullion stored below the plaza where no storm reaches it.\",\n\"choices\": [\n{\"text\": \"Open the vault.\", \"next_node\": 1, \"action_type\": 7, \"action_data\": {}},\n{\"text\": \"Below the plaza?\", \"next_node\": 2},\n{\"text\": \"Who set the posted rates?\", \"next_node\": 3},\n{\"text\": \"Farewell.\", \"next_node\": -1}\n]",
+      "nodes": [
+        {
+          "speaker": "Concord Banker",
+          "text": "The Concord vault honors every posted rate. Deposits screened, withdrawals sealed, bullion stored below the plaza where no storm reaches it.",
+          "choices": [
+            {
+              "text": "Open the vault.",
+              "next_node": 1,
+              "action_type": 7,
+              "action_data": {}
+            },
+            {
+              "text": "Below the plaza?",
+              "next_node": 2
+            },
+            {
+              "text": "Who set the posted rates?",
+              "next_node": 3
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Concord Banker",
+          "text": "Step up. The ledger does not care who you are, only what you posted.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Concord Banker",
+          "text": "The old machine dug deep before it slept. We did not build the vault -- we only keep the door.",
+          "choices": [
+            {
+              "text": "Open the vault.",
+              "next_node": 1,
+              "action_type": 7,
+              "action_data": {}
+            },
+            {
+              "text": "What is the rate book?",
+              "next_node": 4
+            },
+            {
+              "text": "Who audits the vault?",
+              "next_node": 5
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Concord Banker",
+          "text": "The rates were set before Novo Concord had a roof. A council of traders and stonewrights wrote them, and every keeper since has read the same pages. The plaza adds no rate of its own.",
+          "choices": [
+            {
+              "text": "What is in the rate book?",
+              "next_node": 4
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Concord Banker",
+          "text": "One book, kept under glass. It names the price of a blade, the wage of a mason, and the weight of a coin. You can read it at the counter; you cannot argue with the page.",
+          "choices": [
+            {
+              "text": "Who audits the vault?",
+              "next_node": 5
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Concord Banker",
+          "text": "The Herald keeps the stone ledger, and I keep the vault's own tally. Once a season we count the bullion together. Neither of us signs for the other.",
+          "choices": [
+            {
+              "text": "What if the vault fails?",
+              "next_node": 6
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Concord Banker",
+          "text": "If the plaza shook, the door would close and the book would go down the stair first. Coin can be counted again. A torn page cannot be mended.",
+          "choices": [
+            {
+              "text": "What does the Concord owe?",
+              "next_node": 7
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Concord Banker",
+          "text": "The Concord records what it does and pays what it owes. A ledger that lies is worth less than no ledger at all. That is the whole of the rule here.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
       "_sourceFile": "game/data/dialogues/concord_banker_intro.tres",
       "_scriptClass": "DialogueData"
     },
@@ -12538,7 +12907,59 @@
       "id": "concord_herald_intro",
       "npc_id": "npc_concord_herald",
       "display_name": "Concord Herald",
-      "nodes": "[\n{\n\"speaker\": \"Concord Herald\",\n\"text\": \"You stand at the pillar. Sigils in, deeds out - that is the whole of the trade here. The Concord does not bury a coin, and it does not bless one either. It writes down what it saw.\",\n\"choices\": [\n{\"text\": \"What is this pillar, exactly?\", \"next_node\": 1},\n{\"text\": \"What does the Concord keep?\", \"next_node\": 2},\n{\"text\": \"Just looking. Farewell.\", \"next_node\": -1}\n]",
+      "nodes": [
+        {
+          "speaker": "Concord Herald",
+          "text": "You stand at the pillar. Sigils in, deeds out - that is the whole of the trade here. The Concord does not bury a coin, and it does not bless one either. It writes down what it saw.",
+          "choices": [
+            {
+              "text": "What is this pillar, exactly?",
+              "next_node": 1
+            },
+            {
+              "text": "What does the Concord keep?",
+              "next_node": 2
+            },
+            {
+              "text": "Just looking. Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Concord Herald",
+          "text": "A ledger that happens to be made of stone. Steed deeds and degree stakes are sealed at this pillar - proof you did the thing, not a promise that you will. The sigils the webhook armor delivers go out from here. Never bartered. Never buried.",
+          "choices": [
+            {
+              "text": "So you only record. You do not judge.",
+              "next_node": 2
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Concord Herald",
+          "text": "The Concord keeps attention, not verdicts. A clean sheet is a record too - we file those the same as the rest. If you want meaning, wait for the lock to come back. If you want a record, do the work and I will write it down.",
+          "choices": [
+            {
+              "text": "Then I will bring you something worth writing.",
+              "next_node": 3
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Concord Herald",
+          "text": "The pillar keeps its own ledger. Come back when you have a deed to seal - not a story about one. May your deed ride true.",
+          "choices": []
+        }
+      ],
       "_sourceFile": "game/data/dialogues/concord_herald_intro.tres",
       "_scriptClass": "DialogueData"
     },
@@ -12549,7 +12970,58 @@
       "id": "concord_smithy_intro",
       "npc_id": "npc_blacksmith_capital",
       "display_name": "Concord Smithy",
-      "nodes": "[\n{\n\"speaker\": \"Concord Smithy\",\n\"text\": \"City rates, city work. Same repair law as the village smith, better leather on the bellows. Bring me what is worn.\",\n\"choices\": [\n{\"text\": \"What do you repair?\", \"next_node\": 1},\n{\"text\": \"Show me the forge.\", \"next_node\": 2, \"action_type\": 6, \"action_data\": {\"shop_id\": \"blacksmith_service\"}},\n{\"text\": \"Farewell.\", \"next_node\": -1}\n]",
+      "nodes": [
+        {
+          "speaker": "Concord Smithy",
+          "text": "City rates, city work. Same repair law as the village smith, better leather on the bellows. Bring me what is worn.",
+          "choices": [
+            {
+              "text": "What do you repair?",
+              "next_node": 1
+            },
+            {
+              "text": "Show me the forge.",
+              "next_node": 2,
+              "action_type": 6,
+              "action_data": {
+                "shop_id": "blacksmith_service"
+              }
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Concord Smithy",
+          "text": "Blades, plate, the lot. The rate book is the Concord's, so the price does not change with the customer. Only the work does.",
+          "choices": [
+            {
+              "text": "Show me the forge.",
+              "next_node": 2,
+              "action_type": 6,
+              "action_data": {
+                "shop_id": "blacksmith_service"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Concord Smithy",
+          "text": "The bench is open. Mind the sparks -- everything here was mended once already.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        }
+      ],
       "_sourceFile": "game/data/dialogues/concord_smithy_intro.tres",
       "_scriptClass": "DialogueData"
     },
@@ -12560,7 +13032,186 @@
       "id": "deep_warden_greeting",
       "npc_id": "npc_deep_warden",
       "display_name": "Deep Warden Greeting",
-      "nodes": "[\n{\n\"speaker\": \"Deep Warden\",\n\"text\": \"A visitor. Look at that -- the strata brightened the moment you landed. The Deep Root knows when someone is watching. Welcome to the camp, traveler.\",\n\"choices\": [\n{\"text\": \"Where are we exactly?\", \"next_node\": 1},\n{\"text\": \"Why is the rock glowing?\", \"next_node\": 2},\n{\"text\": \"Do you have work for me?\", \"next_node\": 3},\n{\"text\": \"What do the strata say when the Bloom stirs?\", \"next_node\": 7},\n{\"text\": \"Farewell.\", \"next_node\": -1}\n]",
+      "nodes": [
+        {
+          "speaker": "Deep Warden",
+          "text": "A visitor. Look at that -- the strata brightened the moment you landed. The Deep Root knows when someone is watching. Welcome to the camp, traveler.",
+          "choices": [
+            {
+              "text": "Where are we exactly?",
+              "next_node": 1
+            },
+            {
+              "text": "Why is the rock glowing?",
+              "next_node": 2
+            },
+            {
+              "text": "Do you have work for me?",
+              "next_node": 3
+            },
+            {
+              "text": "What do the strata say when the Bloom stirs?",
+              "next_node": 7
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Deep Warden",
+          "text": "Under everything. The green world above has a hollow, and the hollow has a floor -- you are standing on it. That sky? Not stars. That is the INSIDE of the world over your head.",
+          "choices": [
+            {
+              "text": "That is... a lot.",
+              "next_node": 4
+            },
+            {
+              "text": "Back to the camp.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Deep Warden",
+          "text": "Strata glow. It breathes once a day -- high tide when dawn hits the surface, low tide when their sun lets the wall rest. I count the tides. Somebody has to. The veins in the wall carry it like sap.",
+          "choices": [
+            {
+              "text": "Counting tides. Noble work.",
+              "next_node": 4
+            },
+            {
+              "text": "Does the Bloom reach down here?",
+              "next_node": 9
+            },
+            {
+              "text": "Back to the camp.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Deep Warden",
+          "text": "Listen, then. Stand still at the shelf's edge and really listen -- the deep hums when you give it an ear. The old keepers called it tuning yourself to the Root. Do that, and I will know you heard it.",
+          "choices": [
+            {
+              "text": "What is that glow past the camp?",
+              "next_node": 5
+            },
+            {
+              "text": "On it.",
+              "next_node": -1
+            },
+            {
+              "text": "Back to the camp.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Deep Warden",
+          "text": "The Warden smiles. The glow tide crests, and for one breath the whole wall is ember-bright. Whatever this place is, it is not empty.",
+          "choices": [
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Deep Warden",
+          "text": "That is the Glow Cistern -- the catch-dish the glow tide pours into. The wall drinks the tide, the dish holds what the wall spills, and the water remembers every body it covers. A crossing is a count. Get one honest wet crossing -- rim to rim, halfway out the sheave bench on the low side -- and the count has your name in it.",
+          "choices": [
+            {
+              "text": "How is the water?",
+              "next_node": 6
+            },
+            {
+              "text": "I will swim it.",
+              "next_node": -1
+            },
+            {
+              "text": "Back to the camp.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Deep Warden",
+          "text": "Gentle, warm as a hearthstone that never cooled. The dish is stone, the water is shallow, and the pressure is nothing -- the deep ocean's teeth are on the far side of the world, not here. The only rule is honesty: you go in, the pool covers you, you climb out by the bench. That is the whole crossing.",
+          "choices": [
+            {
+              "text": "Then I will swim it.",
+              "next_node": -1
+            },
+            {
+              "text": "Back to the camp.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Deep Warden",
+          "text": "They hum a little sharper when the Bloom is awake. Warm rain above the roots, and the wall carries the sound down here before it reaches the camp.",
+          "choices": [
+            {
+              "text": "Does it reach the deep?",
+              "next_node": 8
+            },
+            {
+              "text": "What is the Bloom made of?",
+              "next_node": 9
+            },
+            {
+              "text": "Back to the camp.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Deep Warden",
+          "text": "It reaches. Not as a wave -- as a question. The roots ask the stone whether there is room, and the stone answers honestly. That is why the camp sits where it does.",
+          "choices": [
+            {
+              "text": "What is the Bloom made of?",
+              "next_node": 9
+            },
+            {
+              "text": "Back to the camp.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Deep Warden",
+          "text": "Something that was a network and became a patient. The old keepers would have called it a relative. I call it a neighbour we do not visit -- and I still count its tides.",
+          "choices": [
+            {
+              "text": "What should I do when it stirs?",
+              "next_node": 10
+            },
+            {
+              "text": "Back to the camp.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Deep Warden",
+          "text": "Nothing loud. Stand still, count what walks out of the trees, and do not answer a voice that uses your own name. The Bloom learns faces slowly; let it not learn yours.",
+          "choices": [
+            {
+              "text": "Back to the camp.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
       "_sourceFile": "game/data/dialogues/deep_warden_greeting.tres",
       "_scriptClass": "DialogueData"
     },
@@ -12571,7 +13222,77 @@
       "id": "jeweler_haven_intro",
       "npc_id": "npc_jeweler_haven",
       "display_name": "Haven Jeweler",
-      "nodes": "[\n{\n\"speaker\": \"Haven Jeweler\",\n\"text\": \"Do wash your hands first, dear. Half this bench is cut pearl and the other half is patience, and I have less patience than cut pearl.\",\n\"choices\": [\n{\"text\": \"What do you sell from this bench?\", \"next_node\": 1},\n{\"text\": \"You look like you know where the money is.\", \"next_node\": 2}\n]",
+      "nodes": [
+        {
+          "speaker": "Haven Jeweler",
+          "text": "Do wash your hands first, dear. Half this bench is cut pearl and the other half is patience, and I have less patience than cut pearl.",
+          "choices": [
+            {
+              "text": "What do you sell from this bench?",
+              "next_node": 1
+            },
+            {
+              "text": "You look like you know where the money is.",
+              "next_node": 2
+            }
+          ]
+        },
+        {
+          "speaker": "Haven Jeweler",
+          "text": "Rings and wards, all honest work. The tidecaller band was braided four rows deep around a smith's iron -- kelp fiber holds a setting better than people expect. The deeper pieces I only stock when the trench sends raw pearl my way, and the deep pieces are what you WISH you could afford.",
+          "choices": [
+            {
+              "text": "And you'd buy my pearls.",
+              "next_node": 3
+            },
+            {
+              "text": "Show me the bench.",
+              "next_node": 3,
+              "action_type": 6,
+              "action_data": {
+                "shop_id": "vendor_haven_jewelry"
+              }
+            }
+          ]
+        },
+        {
+          "speaker": "Haven Jeweler",
+          "text": "The money, dear, was never in the gold -- the Concord's signed gold is only worth what its ledger says the village owes. The money is in the SEA. Abyss pearl off a swept trench, cut and set, buys what a signed estoc only promises. The sigils pay for the roads; the pearls pay for the roofs.",
+          "choices": [
+            {
+              "text": "Then I'll dive for you.",
+              "next_node": 3
+            },
+            {
+              "text": "Just point me at the fence.",
+              "next_node": 3
+            }
+          ]
+        },
+        {
+          "speaker": "Haven Jeweler",
+          "text": "Bring me a raw pearl intact and I'll pay for the dive, twice over if it's the deep grade. Wreck the setting of anything you bought me and you'll owe me a season's worth of braiding. Now look at the bench, I have shanks standing in the lesson tray.",
+          "choices": [
+            {
+              "text": "I'll look at the bench.",
+              "next_node": 4,
+              "action_type": 6,
+              "action_data": {
+                "shop_id": "vendor_haven_jewelry"
+              }
+            },
+            {
+              "text": "Another time, good luck.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Haven Jeweler",
+          "text": "Look all you like. Everything that rides out of this shop has survived the sea or the Concord, and some of it survived both -- the kelp that made that ward rippled through a whole storm without a snap.",
+          "choices": []
+        }
+      ],
       "_sourceFile": "game/data/dialogues/jeweler_haven_intro.tres",
       "_scriptClass": "DialogueData"
     },
@@ -12582,7 +13303,46 @@
       "id": "master_trainer_intro",
       "npc_id": "npc_skill_academy_capital",
       "display_name": "Master Trainer",
-      "nodes": "[\n{\n\"speaker\": \"Master Trainer\",\n\"text\": \"Greetings, warrior. You have the stance of someone who has already been hit and learned from it. Good. That is the only prerequisite I trust.\",\n\"choices\": [\n{\"text\": \"What do you teach?\", \"next_node\": 1},\n{\"text\": \"I want a signature ability.\", \"next_node\": 2},\n{\"text\": \"Farewell.\", \"next_node\": -1}\n]",
+      "nodes": [
+        {
+          "speaker": "Master Trainer",
+          "text": "Greetings, warrior. You have the stance of someone who has already been hit and learned from it. Good. That is the only prerequisite I trust.",
+          "choices": [
+            {
+              "text": "What do you teach?",
+              "next_node": 1
+            },
+            {
+              "text": "I want a signature ability.",
+              "next_node": 2
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Master Trainer",
+          "text": "The old arts -- the ones the machines knew before the Silence, re-taught to hands that can hold them. Open the lesson tray when you are ready.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Master Trainer",
+          "text": "A signature is a promise about how you fight. You choose it at the tenth level, and you live with the choice. I will not choose it for you.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        }
+      ],
       "_sourceFile": "game/data/dialogues/master_trainer_intro.tres",
       "_scriptClass": "DialogueData"
     },
@@ -12593,7 +13353,27 @@
       "id": "merchant_greeting",
       "npc_id": "npc_merchant_general",
       "display_name": "Merchant Greeting",
-      "nodes": "[\n{\n\"speaker\": \"Merchant\",\n\"text\": \"Welcome to my shop! I carry only the finest goods - weapons, armor, potions. Take a look around.\",\n\"choices\": [\n{\"text\": \"Show me your wares.\", \"next_node\": 1},\n{\"text\": \"Just passing through. Farewell.\", \"next_node\": -1}\n]",
+      "nodes": [
+        {
+          "speaker": "Merchant",
+          "text": "Welcome to my shop! I carry only the finest goods - weapons, armor, potions. Take a look around.",
+          "choices": [
+            {
+              "text": "Show me your wares.",
+              "next_node": 1
+            },
+            {
+              "text": "Just passing through. Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Merchant",
+          "text": "Here, browse at your leisure. I also buy unwanted items at fair prices.",
+          "choices": []
+        }
+      ],
       "_sourceFile": "game/data/dialogues/merchant_greeting.tres",
       "_scriptClass": "DialogueData"
     },
@@ -12604,7 +13384,64 @@
       "id": "strand_apothecary_intro",
       "npc_id": "npc_herbalist_capital",
       "display_name": "Strand Apothecary",
-      "nodes": "[\n{\n\"speaker\": \"Strand Apothecary\",\n\"text\": \"Sea air needs different teas than the village draughts. Same shelf, kept in sea-glass so the salt does not get in.\",\n\"choices\": [\n{\"text\": \"What do you sell?\", \"next_node\": 1},\n{\"text\": \"Why the sea-glass?\", \"next_node\": 2},\n{\"text\": \"Farewell.\", \"next_node\": -1}\n]",
+      "nodes": [
+        {
+          "speaker": "Strand Apothecary",
+          "text": "Sea air needs different teas than the village draughts. Same shelf, kept in sea-glass so the salt does not get in.",
+          "choices": [
+            {
+              "text": "What do you sell?",
+              "next_node": 1
+            },
+            {
+              "text": "Why the sea-glass?",
+              "next_node": 2
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Strand Apothecary",
+          "text": "The same remedies the village herbalist makes, cut for the damp. Browse.",
+          "choices": [
+            {
+              "text": "Show me the shelf.",
+              "next_node": 3,
+              "action_type": 6,
+              "action_data": {
+                "shop_id": "potions"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Strand Apothecary",
+          "text": "Because the cove eats cork. Glass, wax, and a shelf out of the spray -- that is the whole trick.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Strand Apothecary",
+          "text": "Mind the ones with the violet seal. Those are for the runoff, not for you.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        }
+      ],
       "_sourceFile": "game/data/dialogues/strand_apothecary_intro.tres",
       "_scriptClass": "DialogueData"
     },
@@ -12615,7 +13452,54 @@
       "id": "strand_keeper_greeting",
       "npc_id": "npc_elder_capital",
       "display_name": "Strand Keeper Greeting",
-      "nodes": "[\n{\n\"speaker\": \"Strand Keeper\",\n\"text\": \"The baywalk keeps its own hours. I keep the ledger of who came in on the tide and who went out on it. You are the second today.\",\n\"choices\": [\n{\"text\": \"What is this place?\", \"next_node\": 1},\n{\"text\": \"What does the Concord keep here?\", \"next_node\": 2},\n{\"text\": \"Farewell.\", \"next_node\": -1}\n]",
+      "nodes": [
+        {
+          "speaker": "Strand Keeper",
+          "text": "The baywalk keeps its own hours. I keep the ledger of who came in on the tide and who went out on it. You are the second today.",
+          "choices": [
+            {
+              "text": "What is this place?",
+              "next_node": 1
+            },
+            {
+              "text": "What does the Concord keep here?",
+              "next_node": 2
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Strand Keeper",
+          "text": "Nexus Central. The old machine's ribs stand over us and the crafters work beneath them -- timber against hull, conduit under plaza. Nobody here calls it a ruin. It is a workshop that outlived its owner.",
+          "choices": [
+            {
+              "text": "And the Concord?",
+              "next_node": 2
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Strand Keeper",
+          "text": "The Concord does not rule. It records -- deeds, degrees, the rate book, sealed at the pillar and never buried. The Herald keeps the stone; I keep the street honest around it.",
+          "choices": [
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        }
+      ],
       "_sourceFile": "game/data/dialogues/strand_keeper_greeting.tres",
       "_scriptClass": "DialogueData"
     },
@@ -12626,7 +13510,49 @@
       "id": "strand_merchant_intro",
       "npc_id": "npc_merchant_capital",
       "display_name": "Strand Merchant",
-      "nodes": "[\n{\n\"speaker\": \"Strand Merchant\",\n\"text\": \"The cove carries everything, and I carry the cove. What the village store stocks, I stock at city rates -- better crates, same goods.\",\n\"choices\": [\n{\"text\": \"Show me the stock.\", \"next_node\": 1, \"action_type\": 6, \"action_data\": {\"shop_id\": \"general_store\"}},\n{\"text\": \"What do you buy?\", \"next_node\": 2},\n{\"text\": \"Farewell.\", \"next_node\": -1}\n]",
+      "nodes": [
+        {
+          "speaker": "Strand Merchant",
+          "text": "The cove carries everything, and I carry the cove. What the village store stocks, I stock at city rates -- better crates, same goods.",
+          "choices": [
+            {
+              "text": "Show me the stock.",
+              "next_node": 1,
+              "action_type": 6,
+              "action_data": {
+                "shop_id": "general_store"
+              }
+            },
+            {
+              "text": "What do you buy?",
+              "next_node": 2
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Strand Merchant",
+          "text": "Browse. The craft shelf is mine too, if you came for a bench. Mind the pier on your way out, it is slick.",
+          "choices": []
+        },
+        {
+          "speaker": "Strand Merchant",
+          "text": "Anything honest and haulable -- scrap, salvage, the odd thing the tide left you. I price by the crate, not the story.",
+          "choices": [
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        }
+      ],
       "_sourceFile": "game/data/dialogues/strand_merchant_intro.tres",
       "_scriptClass": "DialogueData"
     },
@@ -12637,7 +13563,154 @@
       "id": "sundered_ferry_talk",
       "npc_id": "npc_ferryman_sundered",
       "display_name": "Old Brack, the Ferryman",
-      "nodes": "[\n{\n\"speaker\": \"Old Brack\",\n\"text\": \"Tide's turning. You crossing, or just gawking at the wreck? The barque runs the strait six sailings a day -- moor pin to the seaward buoy and back. Two coin if you'd rather I row you out of schedule.\",\n\"choices\": [\n{\"text\": \"Tell me about the wreck shoal.\", \"next_node\": 1},\n{\"text\": \"What happened to the crossing?\", \"next_node\": 2},\n{\"text\": \"Any work going?\", \"next_node\": 3},\n{\"text\": \"Farewell.\", \"next_node\": -1}\n]",
+      "nodes": [
+        {
+          "speaker": "Old Brack",
+          "text": "Tide's turning. You crossing, or just gawking at the wreck? The barque runs the strait six sailings a day -- moor pin to the seaward buoy and back. Two coin if you'd rather I row you out of schedule.",
+          "choices": [
+            {
+              "text": "Tell me about the wreck shoal.",
+              "next_node": 1
+            },
+            {
+              "text": "What happened to the crossing?",
+              "next_node": 2
+            },
+            {
+              "text": "Any work going?",
+              "next_node": 3
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Old Brack",
+          "text": "The shoal took the barque once -- HER, the first one. Now she's the ford itself: an hour before low tide you can walk it, wet to the knee, if the sea grants it. My barque knows the channel under it better than any chart. Do not follow her in the dark.",
+          "choices": [
+            {
+              "text": "How do you read the tide?",
+              "next_node": 4
+            },
+            {
+              "text": "What did the shoal take?",
+              "next_node": 6
+            },
+            {
+              "text": "Back to the moor.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Old Brack",
+          "text": "When the strait closed, four lengths of rock wall split the sea from the harbor folk. I kept a dinghy alive through what the wall scattered. Now that it's open again, the Sundered Sea owes nobody -- but it remembers who kept sailing her.",
+          "choices": [
+            {
+              "text": "Who kept the dinghy alive?",
+              "next_node": 5
+            },
+            {
+              "text": "Does the barque run under aurora?",
+              "next_node": 7
+            },
+            {
+              "text": "Back to the moor.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Old Brack",
+          "text": "Mag marks crates the tide keeps lifting along the shoal. Haul three onto the headland before the turn and the crew splits the freight coin with you. Talk to her -- she'll rope you in.",
+          "choices": [
+            {
+              "text": "Who meets the freight crew?",
+              "next_node": 8
+            },
+            {
+              "text": "What does Mag pay?",
+              "next_node": 5
+            },
+            {
+              "text": "Back to the moor.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Old Brack",
+          "text": "The tide keeps its own ledger. I count the moor pin, the seaward buoy and the lift of the barque. When the water hangs high and flat, I do not push off. That is not fear; that is reading.",
+          "choices": [
+            {
+              "text": "What did the shoal take?",
+              "next_node": 6
+            },
+            {
+              "text": "Back to the moor.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Old Brack",
+          "text": "Four of us kept a dinghy behind the rock wall. We had no chart and a short rope. The crossing opened for those who kept rowing, and it has owed nobody since.",
+          "choices": [
+            {
+              "text": "Does the barque run under aurora?",
+              "next_node": 7
+            },
+            {
+              "text": "Back to the moor.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Old Brack",
+          "text": "HER, the first barque, and half a cargo. The shoal took the ship and kept the lane. I do not follow her in the dark, and I do not ask my crew to.",
+          "choices": [
+            {
+              "text": "Who meets the freight crew?",
+              "next_node": 8
+            },
+            {
+              "text": "Back to the moor.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Old Brack",
+          "text": "The barque runs when the strait lets her. Under an aurora the crossing reads calm, but calm water is still deep water. Keep to the moor pin and let the crew call the turn.",
+          "choices": [
+            {
+              "text": "Back to the moor.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Old Brack",
+          "text": "Mag's crew meets the crates on the headland and splits the coin clean. I only carry them across. If she marks a crate for you, she pays; I make sure the water lets you reach it.",
+          "choices": [
+            {
+              "text": "Back to the moor.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
       "_sourceFile": "game/data/dialogues/sundered_ferry_talk.tres",
       "_scriptClass": "DialogueData"
     },
@@ -12648,7 +13721,154 @@
       "id": "sundered_salvor_talk",
       "npc_id": "npc_salvor_wreck",
       "display_name": "Mag the Salvor",
-      "nodes": "[\n{\n\"speaker\": \"Mag\",\n\"text\": \"You'll be wanting rope, boots, and nerve. The shoal takes all three. I mark what the tide gives back and file what it keeps -- the good stuff is still in the barque's hold, under the wet.\",\n\"choices\": [\n{\"text\": \"The barque's hold is full?\", \"next_node\": 1},\n{\"text\": \"What do you sell?\", \"next_node\": 2},\n{\"text\": \"Any work going?\", \"next_node\": 3},\n{\"text\": \"Farewell.\", \"next_node\": -1}\n]",
+      "nodes": [
+        {
+          "speaker": "Mag",
+          "text": "You'll be wanting rope, boots, and nerve. The shoal takes all three. I mark what the tide gives back and file what it keeps -- the good stuff is still in the barque's hold, under the wet.",
+          "choices": [
+            {
+              "text": "The barque's hold is full?",
+              "next_node": 1
+            },
+            {
+              "text": "What do you sell?",
+              "next_node": 2
+            },
+            {
+              "text": "Any work going?",
+              "next_node": 3
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Mag",
+          "text": "Claims it, anyway. Nobody has paid my diving fee to find out -- and I do NOT lie about the fee. The strait keeps the first barque; timbers, fittings, half a cargo manifest, all wedged in the shoal's spine. Bring the fee and we'll both be rich or both be wet.",
+          "choices": [
+            {
+              "text": "Who sounded the shoal?",
+              "next_node": 4
+            },
+            {
+              "text": "How do you read the water?",
+              "next_node": 6
+            },
+            {
+              "text": "Back to work.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Mag",
+          "text": "Timber, ore, stone -- what the strait beats loose. Slag for the forge-minders. Salvage isn't fashion, it's patience: I sell what drifts, I buy what you haul. Prices are shoal prices -- far from anywhere, worth more.",
+          "choices": [
+            {
+              "text": "Who buys your salvage?",
+              "next_node": 5
+            },
+            {
+              "text": "Do you trade across the strait?",
+              "next_node": 7
+            },
+            {
+              "text": "Back to work.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Mag",
+          "text": "Freight. Three sealed crates the tide keeps moving along the shoal, living in the wet. Haul them up this headland before the turn of the tide and Brack's crew splits the coin. Take the ford at low water -- the barque does not slow for cargo-waders.",
+          "choices": [
+            {
+              "text": "Why the low water ford?",
+              "next_node": 8
+            },
+            {
+              "text": "Who meets the crates?",
+              "next_node": 5
+            },
+            {
+              "text": "Back to work.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Mag",
+          "text": "Brack sounded it before I could swim. He knows the channel by the sound of it and I know what the shoal gives back. The crew splits even -- that is why the crew comes back.",
+          "choices": [
+            {
+              "text": "How do you read the water?",
+              "next_node": 6
+            },
+            {
+              "text": "Back to work.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Mag",
+          "text": "Haven's store buys what it can shelf, and the city strand pays in full for the rest. I sell what drifts, I buy what you haul, and the price is the same whether the wind is up or down.",
+          "choices": [
+            {
+              "text": "Do you trade across the strait?",
+              "next_node": 7
+            },
+            {
+              "text": "Back to work.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Mag",
+          "text": "Watch the water, not the sky. The turn of the tide tells you what it will give back. If the ford is knee-deep at the moor pin, the shoal is hiding something under the barque's spine.",
+          "choices": [
+            {
+              "text": "Why the low water ford?",
+              "next_node": 8
+            },
+            {
+              "text": "Back to work.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Mag",
+          "text": "The barque carries what the strait beats loose and a few things the city would rather not ask about. It runs when the water is honest. It waits when it is not.",
+          "choices": [
+            {
+              "text": "Back to work.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Mag",
+          "text": "At low water the ford is a path; at high water it is a mouth. Take the headland before the turn and the sea keeps nothing that is yours. Wait past the turn and you are part of the freight.",
+          "choices": [
+            {
+              "text": "Back to work.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
       "_sourceFile": "game/data/dialogues/sundered_salvor_talk.tres",
       "_scriptClass": "DialogueData"
     },
@@ -12659,7 +13879,81 @@
       "id": "tidewright_fenwick_intro",
       "npc_id": "npc_tidewright_fenwick",
       "display_name": "Haven Tidewright",
-      "nodes": "[\n{\n\"speaker\": \"Haven Tidewright\",\n\"text\": \"Mind the tar bucket, the yard's wet through. Half this village's fence is my hand and the other half is what the tide takes back come the next blow, and I drink to both of them the same.\",\n\"choices\": [\n{\"text\": \"What does a plankwright sell?\", \"next_node\": 1},\n{\"text\": \"You keep the strait's moor banks in working order?\", \"next_node\": 2}\n]",
+      "nodes": [
+        {
+          "speaker": "Haven Tidewright",
+          "text": "Mind the tar bucket, the yard's wet through. Half this village's fence is my hand and the other half is what the tide takes back come the next blow, and I drink to both of them the same.",
+          "choices": [
+            {
+              "text": "What does a plankwright sell?",
+              "next_node": 1
+            },
+            {
+              "text": "You keep the strait's moor banks in working order?",
+              "next_node": 2
+            }
+          ]
+        },
+        {
+          "speaker": "Haven Tidewright",
+          "text": "Billets for your own builds, scrap for patching, and -- once a season, while the fingers still braid -- one Shorebow strung with kelp wrap. The bow is the only shelf good I'll miss selling. The billets don't care who hauls them.",
+          "choices": [
+            {
+              "text": "Show me the yard slats.",
+              "next_node": 4,
+              "action_type": 6,
+              "action_data": {
+                "shop_id": "vendor_fenwick_planks"
+              }
+            },
+            {
+              "text": "And you'd buy my haul?",
+              "next_node": 3
+            }
+          ]
+        },
+        {
+          "speaker": "Haven Tidewright",
+          "text": "The barque's deck has been my joinery six rebuilds in this span, and both strait moor banks ride one of my fences every storm the sea remembers setting. The sea chews untempered work and spits it under the pier; the shore pays for tempered. That's the whole trade.",
+          "choices": [
+            {
+              "text": "Then you'd know good timber.",
+              "next_node": 3
+            },
+            {
+              "text": "Show me the yard slats.",
+              "next_node": 4,
+              "action_type": 6,
+              "action_data": {
+                "shop_id": "vendor_fenwick_planks"
+              }
+            }
+          ]
+        },
+        {
+          "speaker": "Haven Tidewright",
+          "text": "Timber out of the reclaim I'll pay honest coin for, and salt pork if it's salted PROPERLY -- most of what comes off the ferry shelves isn't. What I won't take is warped billets prated off as straight; the fence would laugh at it, and the fence laughs at precious little.",
+          "choices": [
+            {
+              "text": "Show me the yard slats.",
+              "next_node": 4,
+              "action_type": 6,
+              "action_data": {
+                "shop_id": "vendor_fenwick_planks"
+              }
+            },
+            {
+              "text": "Keep the fence standing, Fen.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Haven Tidewright",
+          "text": "Slats are out, mind the string if you lift the bow -- kelp wrap is raw and takes a week to set a proper draw. Come storm season I repriced nothing, and the yard's still breathing.",
+          "choices": []
+        }
+      ],
       "_sourceFile": "game/data/dialogues/tidewright_fenwick_intro.tres",
       "_scriptClass": "DialogueData"
     },
@@ -12670,7 +13964,64 @@
       "id": "underdeck_fixer_intro",
       "npc_id": "npc_black_market_fixer",
       "display_name": "Underdeck Fixer",
-      "nodes": "[\n{\n\"speaker\": \"Underdeck Fixer\",\n\"text\": \"You found this stall. Nobody showed you. That is the first thing I like about you.\",\n\"choices\": [\n{\"text\": \"What do you sell?\", \"next_node\": 1},\n{\"text\": \"Who are you?\", \"next_node\": 2},\n{\"text\": \"Farewell.\", \"next_node\": -1}\n]",
+      "nodes": [
+        {
+          "speaker": "Underdeck Fixer",
+          "text": "You found this stall. Nobody showed you. That is the first thing I like about you.",
+          "choices": [
+            {
+              "text": "What do you sell?",
+              "next_node": 1
+            },
+            {
+              "text": "Who are you?",
+              "next_node": 2
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Underdeck Fixer",
+          "text": "Scrap in, scrip out. And for the sigils nobody mints, the deep ledger signs for itself. Look if you like.",
+          "choices": [
+            {
+              "text": "Show me the stock.",
+              "next_node": 3,
+              "action_type": 6,
+              "action_data": {
+                "shop_id": "black_market_ledger"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Underdeck Fixer",
+          "text": "A person who keeps the underdeck's quietest accounts. The Concord records what it sees; I record what it would rather not.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Underdeck Fixer",
+          "text": "No refunds, no names, no questions. That is the whole ledger.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        }
+      ],
       "_sourceFile": "game/data/dialogues/underdeck_fixer_intro.tres",
       "_scriptClass": "DialogueData"
     },
@@ -12681,7 +14032,140 @@
       "id": "village_banker_intro",
       "npc_id": "npc_banker_village",
       "display_name": "Village Banker",
-      "nodes": "[\n{\n\"speaker\": \"Village Banker\",\n\"text\": \"Coin or keepsakes? The vault holds both. The keep's walls are older than the Concord's ledger, and they keep their word the same way.\",\n\"choices\": [\n{\"text\": \"Open the vault.\", \"next_node\": 1, \"action_type\": 7, \"action_data\": {}},\n{\"text\": \"What do you keep?\", \"next_node\": 2},\n{\"text\": \"Where did the keep's walls come from?\", \"next_node\": 3},\n{\"text\": \"Farewell.\", \"next_node\": -1}\n]",
+      "nodes": [
+        {
+          "speaker": "Village Banker",
+          "text": "Coin or keepsakes? The vault holds both. The keep's walls are older than the Concord's ledger, and they keep their word the same way.",
+          "choices": [
+            {
+              "text": "Open the vault.",
+              "next_node": 1,
+              "action_type": 7,
+              "action_data": {}
+            },
+            {
+              "text": "What do you keep?",
+              "next_node": 2
+            },
+            {
+              "text": "Where did the keep's walls come from?",
+              "next_node": 3
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Village Banker",
+          "text": "Deposits screened, withdrawals sealed. Step up.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Village Banker",
+          "text": "Coin, and the things adventurers lose to the sea. A kept thing is a thing the tide cannot take twice.",
+          "choices": [
+            {
+              "text": "Open the vault.",
+              "next_node": 1,
+              "action_type": 7,
+              "action_data": {}
+            },
+            {
+              "text": "Who else keeps things here?",
+              "next_node": 4
+            },
+            {
+              "text": "What happens to unclaimed keepsakes?",
+              "next_node": 5
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Village Banker",
+          "text": "The keep was raised before the Concord ever posted a rate. Fisherfolk and road wardens stacked those stones to hold a winter's grain and a village's secrets. The walls have kept their word longer than any ledger.",
+          "choices": [
+            {
+              "text": "What did the walls hold?",
+              "next_node": 4
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Village Banker",
+          "text": "Captains, widows, and folk who went out to the shoal and did not come back -- someone leaves a thing here for each of them. I write the name on the tag and I do not ask why.",
+          "choices": [
+            {
+              "text": "What is kept longest?",
+              "next_node": 6
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Village Banker",
+          "text": "Unclaimed keepsakes sit a year and a day. If no hand comes for them, I read the tag aloud at the market step and pass the thing to the next keeper on the list.",
+          "choices": [
+            {
+              "text": "What happens to them after?",
+              "next_node": 7
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Village Banker",
+          "text": "Iron keys, letters tied with twine, and a carved boat or two. Small things, mostly. The small things are the ones people cannot bear to lose to the tide.",
+          "choices": [
+            {
+              "text": "What would you keep?",
+              "next_node": 7
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Village Banker",
+          "text": "After a year, a keepsake is either returned to a named kin or sold for the keep's roof fund. I write the coin in the same book as the name, so neither goes missing.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
       "_sourceFile": "game/data/dialogues/village_banker_intro.tres",
       "_scriptClass": "DialogueData"
     },
@@ -12692,7 +14176,136 @@
       "id": "village_elder_greeting",
       "npc_id": "npc_village_elder",
       "display_name": "Village Elder Greeting",
-      "nodes": "[\n{\n\"speaker\": \"Village Elder\",\n\"text\": \"Greetings, young one. You stand in the Village of Haven, a sanctuary at the edge of the Gloamwood. Few travelers find their way here.\",\n\"choices\": [\n{\"text\": \"What is this place?\", \"next_node\": 1},\n{\"text\": \"Do you have work for me?\", \"next_node\": 2},\n{\"text\": \"What does the Gloamwood hide?\", \"next_node\": 3},\n{\"text\": \"What does the Concord expect of Haven?\", \"next_node\": 6},\n{\"text\": \"Farewell.\", \"next_node\": -1}\n]",
+      "nodes": [
+        {
+          "speaker": "Village Elder",
+          "text": "Greetings, young one. You stand in the Village of Haven, a sanctuary at the edge of the Gloamwood. Few travelers find their way here.",
+          "choices": [
+            {
+              "text": "What is this place?",
+              "next_node": 1
+            },
+            {
+              "text": "Do you have work for me?",
+              "next_node": 2
+            },
+            {
+              "text": "What does the Gloamwood hide?",
+              "next_node": 3
+            },
+            {
+              "text": "What does the Concord expect of Haven?",
+              "next_node": 6
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Village Elder",
+          "text": "We are a small community, but we have weathered many storms. The Gloamwood lies to the north, and the mountain ridge to the east. Trade caravans pass through weekly.",
+          "choices": []
+        },
+        {
+          "speaker": "Village Elder",
+          "text": "Indeed we do. Speak with me again and I will tell you of the wolves that plague our livestock. A capable warrior could earn good coin.",
+          "choices": []
+        },
+        {
+          "speaker": "Village Elder",
+          "text": "The Gloamwood is older than Haven's fence and it keeps what it takes. When the Bloom wakes, the trees lean in to listen. We do not go past the fence after dark.",
+          "choices": [
+            {
+              "text": "What walks out when it stirs?",
+              "next_node": 7
+            },
+            {
+              "text": "What work needs doing first?",
+              "next_node": 4
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Village Elder",
+          "text": "The fence comes first. Stray wolves test the high pasture when the cloud sits low, and a broken rail is an open door. A steady hand on the east line spares the whole village a cold night.",
+          "choices": [
+            {
+              "text": "Who else needs hands?",
+              "next_node": 8
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Village Elder",
+          "text": "The Home Ring is our east wall, the High Tarn feeds our water, and Haven Shore is the one flat landing a caravan trusts. Lose one of the three and the other two grow thin.",
+          "choices": [
+            {
+              "text": "What did the ring hold back?",
+              "next_node": 7
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Village Elder",
+          "text": "The Concord asks for a record, not a bow. Every deed, every catch, every boundary stone goes into the ledger with a date and a witness. Keep your word and the ledger keeps it for you.",
+          "choices": [
+            {
+              "text": "What does the Herald write?",
+              "next_node": 8
+            },
+            {
+              "text": "Who holds the Home Ring?",
+              "next_node": 5
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Village Elder",
+          "text": "Wolves are one thing; a hungry Bloom is another. If the stalks are bent and the fence is whole, walk back to the gate and tell me. Do not answer a voice that knows your name.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Village Elder",
+          "text": "The Herald writes what the Concord needs to remember. If you mean to hold ground here, give the record something true to carry home. A promise kept is worth more than a tale told well.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
       "_sourceFile": "game/data/dialogues/village_elder_greeting.tres",
       "_scriptClass": "DialogueData"
     },
@@ -12703,7 +14316,214 @@
       "id": "village_herbalist_intro",
       "npc_id": "npc_herbalist_village",
       "display_name": "Village Herbalist",
-      "nodes": "[\n{\n\"speaker\": \"Herbalist\",\n\"text\": \"Mind the spores drying on the sill. I sell draughts, but the honest trade here is knowing what the gloam is doing before it reaches the fence.\",\n\"choices\": [\n{\"text\": \"What do you sell?\", \"next_node\": 1},\n{\"text\": \"You have work?\", \"next_node\": 2},\n{\"text\": \"What happened to the beds?\", \"next_node\": 5},\n{\"text\": \"What is the Bloom?\", \"next_node\": 9},\n{\"text\": \"Farewell.\", \"next_node\": -1}\n]",
+      "nodes": [
+        {
+          "speaker": "Herbalist",
+          "text": "Mind the spores drying on the sill. I sell draughts, but the honest trade here is knowing what the gloam is doing before it reaches the fence.",
+          "choices": [
+            {
+              "text": "What do you sell?",
+              "next_node": 1
+            },
+            {
+              "text": "You have work?",
+              "next_node": 2
+            },
+            {
+              "text": "What happened to the beds?",
+              "next_node": 5
+            },
+            {
+              "text": "What is the Bloom?",
+              "next_node": 9
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Herbalist",
+          "text": "Tinctures, salves, the usual -- grown or wrung, nothing conjured. Sea-glass jars if you are bound for the strand.",
+          "choices": [
+            {
+              "text": "Show me the shelf.",
+              "next_node": 3,
+              "action_type": 6,
+              "action_data": {
+                "shop_id": "potions"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Herbalist",
+          "text": "I will not go into the gloam myself -- I have seen what it does to the ones who breathe it deep. But I will pay to know. Gather gloam spores and mind your breathing.",
+          "choices": [
+            {
+              "text": "I will gather them.",
+              "next_node": 4,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_gloam_harvest"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Herbalist",
+          "text": "Take your time. Everything on this shelf was grown or wrung by hand.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Herbalist",
+          "text": "Six spores and I can start reading the corruption instead of fearing it. Come back when your hands are full.",
+          "choices": [
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Herbalist",
+          "text": "Stripped to the stalk, every bed of it, and the fence is not broken. Something rooting, not grazing. Four whole caps and I will have enough to read the roots by.",
+          "choices": [
+            {
+              "text": "I will bring the caps.",
+              "next_node": 6,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_mooncap_beds"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Herbalist",
+          "text": "Four caps, whole and not bruised. The roots tell me the shape of the mouth that took them.",
+          "choices": [
+            {
+              "text": "I have the caps.",
+              "next_node": 7,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_mooncap_beds"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Herbalist",
+          "text": "Thistle boars. Rooted clean through the bed looking for the bulbs, and they will be back tonight for the rest. Four of them and the next sowing is mine again.",
+          "choices": [
+            {
+              "text": "I will cull them.",
+              "next_node": 8,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_rooted_beds"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Herbalist",
+          "text": "Mind the tusks. A boar that has been eating mooncap roots fights harder than one that has not, and I would rather sell you the salve than use it on you.",
+          "choices": [
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Herbalist",
+          "text": "The Bloom is what the Gloamwood grows when it stops grieving and starts reaching. Warm rain wakes it first -- you can smell it in the grass before you see a single cap.",
+          "choices": [
+            {
+              "text": "How do you read it?",
+              "next_node": 10
+            },
+            {
+              "text": "What should I carry?",
+              "next_node": 11
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Herbalist",
+          "text": "I read the beds, not the sky. If the caps are stripped to the stalk and the fence is whole, the Bloom is not grazing -- it is looking for hands to take.",
+          "choices": [
+            {
+              "text": "What do the watchers say?",
+              "next_node": 12
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Herbalist",
+          "text": "Clean cloth over your mouth, a lantern that does not smoke, and nothing you are not willing to leave in the trees. The Bloom is patient; a heavy pack is not.",
+          "choices": [
+            {
+              "text": "What do the watchers say?",
+              "next_node": 12
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Herbalist",
+          "text": "The Concord Herald will tell you the Bloom is written down. The Deep Warden will tell you it is older than the roots we stand on. I only know it listens when the rain comes warm.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
       "_sourceFile": "game/data/dialogues/village_herbalist_intro.tres",
       "_scriptClass": "DialogueData"
     },
@@ -12714,7 +14534,46 @@
       "id": "warden_trainer_intro",
       "npc_id": "npc_skill_academy_village",
       "display_name": "Warden Trainer",
-      "nodes": "[\n{\n\"speaker\": \"Warden Trainer\",\n\"text\": \"Feet square, blade steady. The Academy's reach is long -- the basics are taught wherever a student stands, and I have stood here long enough.\",\n\"choices\": [\n{\"text\": \"What can you teach?\", \"next_node\": 1},\n{\"text\": \"I want to train.\", \"next_node\": 2},\n{\"text\": \"Farewell.\", \"next_node\": -1}\n]",
+      "nodes": [
+        {
+          "speaker": "Warden Trainer",
+          "text": "Feet square, blade steady. The Academy's reach is long -- the basics are taught wherever a student stands, and I have stood here long enough.",
+          "choices": [
+            {
+              "text": "What can you teach?",
+              "next_node": 1
+            },
+            {
+              "text": "I want to train.",
+              "next_node": 2
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Warden Trainer",
+          "text": "The old arts, the ones the machines knew before the Silence -- re-taught to hands that can hold them. Open the lesson tray when you are ready.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Warden Trainer",
+          "text": "Then square up. A skill is a promise about how you fight; I will not make it for you.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        }
+      ],
       "_sourceFile": "game/data/dialogues/warden_trainer_intro.tres",
       "_scriptClass": "DialogueData"
     }
@@ -17393,7 +19252,62 @@
       "id": "loot_bandit",
       "name": "Bandit Loot",
       "description": "Drops from Bandit enemies. Road-dogs rob ore carts as much as coin: their hauls carry silver and golden seam.",
-      "entries": "[{\n\"item_id\": \"potion_health_small\",\n\"min_quantity\": 1,\n\"max_quantity\": 3,\n\"drop_rate\": 0.4,\n\"rarity_weight\": 1.0,\n\"is_guaranteed\": false,\n\"conditions\": []",
+      "entries": [
+        {
+          "item_id": "potion_health_small",
+          "min_quantity": 1,
+          "max_quantity": 3,
+          "drop_rate": 0.4,
+          "rarity_weight": 1,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "item_ancient_coin",
+          "min_quantity": 5,
+          "max_quantity": 15,
+          "drop_rate": 0.7,
+          "rarity_weight": 1,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "wep_iron_sword",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.1,
+          "rarity_weight": 1,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_leather_chest",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.05,
+          "rarity_weight": 2,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "res_ore_silver",
+          "min_quantity": 1,
+          "max_quantity": 3,
+          "drop_rate": 0.25,
+          "rarity_weight": 1,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "res_ore_golden",
+          "min_quantity": 1,
+          "max_quantity": 2,
+          "drop_rate": 0.12,
+          "rarity_weight": 2,
+          "is_guaranteed": false,
+          "conditions": []
+        }
+      ],
       "currency_id": "currency_gold",
       "currency_drops": [
         {
@@ -17417,7 +19331,89 @@
       "id": "loot_black_market_depths",
       "name": "Fixer's Depths Pull",
       "description": "The Underdeck Fixer's deep pull: 12 sigils rides the pressure where the rare gear dreams.",
-      "entries": "[{\n\"item_id\": \"wep_starmetal_skysplitter\",\n\"min_quantity\": 1,\n\"max_quantity\": 1,\n\"drop_rate\": 1.0,\n\"rarity_weight\": 9.0,\n\"is_guaranteed\": false,\n\"conditions\": []",
+      "entries": [
+        {
+          "item_id": "wep_starmetal_skysplitter",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 1,
+          "rarity_weight": 9,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_starmetal_bulwark",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 1,
+          "rarity_weight": 8,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "item_ancient_coin",
+          "min_quantity": 1,
+          "max_quantity": 3,
+          "drop_rate": 1,
+          "rarity_weight": 5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "potion_soul_gem",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 1,
+          "rarity_weight": 3,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "wep_iron_sword",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 1,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "acc_ring_first_light",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 1,
+          "rarity_weight": 3,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_leather_chest",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 1,
+          "rarity_weight": 2,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "wep_wooden_bow",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 1,
+          "rarity_weight": 1,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_shield_haven_wall",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 1,
+          "rarity_weight": 1,
+          "is_guaranteed": false,
+          "conditions": []
+        }
+      ],
       "currency_drops": [],
       "base_drop_chance": 1,
       "auto_loot": false,
@@ -17436,7 +19432,71 @@
       "id": "loot_black_market_tide",
       "name": "Fixer's Tide Pull",
       "description": "The Underdeck Fixer's cheap tide-pull: 3 sigils rides the shallow wash where odds still breathe.",
-      "entries": "[{\n\"item_id\": \"potion_health_small\",\n\"min_quantity\": 1,\n\"max_quantity\": 2,\n\"drop_rate\": 1.0,\n\"rarity_weight\": 7.0,\n\"is_guaranteed\": false,\n\"conditions\": []",
+      "entries": [
+        {
+          "item_id": "potion_health_small",
+          "min_quantity": 1,
+          "max_quantity": 2,
+          "drop_rate": 1,
+          "rarity_weight": 7,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "item_ancient_coin",
+          "min_quantity": 1,
+          "max_quantity": 3,
+          "drop_rate": 1,
+          "rarity_weight": 6,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "potion_soul_gem",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 1,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "wep_wooden_bow",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 1,
+          "rarity_weight": 3,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "acc_cloak_wanderer",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 1,
+          "rarity_weight": 2,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_leather_chest",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 1,
+          "rarity_weight": 2,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_shield_haven_wall",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 1,
+          "rarity_weight": 1,
+          "is_guaranteed": false,
+          "conditions": []
+        }
+      ],
       "currency_drops": [],
       "base_drop_chance": 1,
       "auto_loot": false,
@@ -17455,7 +19515,53 @@
       "id": "loot_bloom_corruption",
       "name": "Bloom Corruption",
       "description": "What the Bloom leaves behind in the things it takes: violet-capped spores, a shard of the mycelium mantle, and the mooncap that grows wherever the runoff pools. One drop in a hundred is the ore the roots bit down past the frost line.",
-      "entries": "[{\n\"item_id\": \"res_gloam_spore\",\n\"min_quantity\": 1,\n\"max_quantity\": 3,\n\"drop_rate\": 0.40,\n\"rarity_weight\": 1.5,\n\"is_guaranteed\": false,\n\"conditions\": []",
+      "entries": [
+        {
+          "item_id": "res_gloam_spore",
+          "min_quantity": 1,
+          "max_quantity": 3,
+          "drop_rate": 0.4,
+          "rarity_weight": 1.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "res_mooncap",
+          "min_quantity": 1,
+          "max_quantity": 3,
+          "drop_rate": 0.28,
+          "rarity_weight": 1.2,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "potion_health_medium",
+          "min_quantity": 1,
+          "max_quantity": 2,
+          "drop_rate": 0.22,
+          "rarity_weight": 1,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "res_mythril_shard",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.14,
+          "rarity_weight": 0.7,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "res_ore_starmetal",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.05,
+          "rarity_weight": 0.25,
+          "is_guaranteed": false,
+          "conditions": []
+        }
+      ],
       "base_drop_chance": 1,
       "min_items_dropped": 1,
       "max_items_dropped": 3,
@@ -17470,7 +19576,17 @@
       "id": "loot_boar_tusks",
       "name": "Boar Tusk",
       "description": "A thistle boar carries one tusk worth retrieving, guaranteed: the quest that asks for six of them is a promise the world has to keep. This rolls BESIDE the gloam litter rather than replacing it, so the boar still pays what it always paid.",
-      "entries": "[{\n\"item_id\": \"item_quest_boar_tusk\",\n\"min_quantity\": 1,\n\"max_quantity\": 1,\n\"drop_rate\": 1.0,\n\"rarity_weight\": 1.0,\n\"is_guaranteed\": true,\n\"conditions\": []",
+      "entries": [
+        {
+          "item_id": "item_quest_boar_tusk",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 1,
+          "rarity_weight": 1,
+          "is_guaranteed": true,
+          "conditions": []
+        }
+      ],
       "base_drop_chance": 1,
       "min_items_dropped": 1,
       "max_items_dropped": 1,
@@ -17485,7 +19601,44 @@
       "id": "loot_coast_bounty",
       "name": "Coast Bounty",
       "description": "What the island's thieves and nesters haul together: wreck kelp, drowned pearls pried off the reef edge, and the brass the sea never counts honest. One coin in ten still carries a mint mark.",
-      "entries": "[{\n\"item_id\": \"res_kelp_fiber\",\n\"min_quantity\": 2,\n\"max_quantity\": 4,\n\"drop_rate\": 0.40,\n\"rarity_weight\": 1.5,\n\"is_guaranteed\": false,\n\"conditions\": []",
+      "entries": [
+        {
+          "item_id": "res_kelp_fiber",
+          "min_quantity": 2,
+          "max_quantity": 4,
+          "drop_rate": 0.4,
+          "rarity_weight": 1.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "potion_health_medium",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.15,
+          "rarity_weight": 0.8,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "res_abyss_pearl",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.08,
+          "rarity_weight": 0.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "item_ancient_coin",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.06,
+          "rarity_weight": 0.4,
+          "is_guaranteed": false,
+          "conditions": []
+        }
+      ],
       "base_drop_chance": 1,
       "min_items_dropped": 1,
       "max_items_dropped": 3,
@@ -17500,7 +19653,53 @@
       "id": "loot_copper_seam",
       "name": "Copper Seam",
       "description": "The low seams give up their copper a handful at a time: green-veined ore, the grit the wheel leaves, and slag the forge always keeps.",
-      "entries": "[{\n\"item_id\": \"res_copper_ore\",\n\"min_quantity\": 1,\n\"max_quantity\": 3,\n\"drop_rate\": 0.35,\n\"rarity_weight\": 1.6,\n\"is_guaranteed\": false,\n\"conditions\": []",
+      "entries": [
+        {
+          "item_id": "res_copper_ore",
+          "min_quantity": 1,
+          "max_quantity": 3,
+          "drop_rate": 0.35,
+          "rarity_weight": 1.6,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "res_iron_grit",
+          "min_quantity": 1,
+          "max_quantity": 2,
+          "drop_rate": 0.2,
+          "rarity_weight": 1.2,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "res_slag",
+          "min_quantity": 1,
+          "max_quantity": 2,
+          "drop_rate": 0.2,
+          "rarity_weight": 1,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "item_brass_fitting",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.1,
+          "rarity_weight": 0.7,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "res_copper_ingot",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.08,
+          "rarity_weight": 0.6,
+          "is_guaranteed": false,
+          "conditions": []
+        }
+      ],
       "currency_id": "currency_gold",
       "currency_drops": [
         {
@@ -17524,7 +19723,71 @@
       "id": "loot_elite_ore",
       "name": "Elite Seam Drops",
       "description": "Ore from elite and boss pursuits. The big guards carry the deep grades: troll caches hold golden and starmetal, and what a void lord sheds is beyond (starmetal always, mythril vanishingly).",
-      "entries": "[{\n\"item_id\": \"wep_golden_estoc\",\n\"min_quantity\": 1,\n\"max_quantity\": 1,\n\"drop_rate\": 0.12,\n\"rarity_weight\": 3.0,\n\"is_guaranteed\": false,\n\"conditions\": []",
+      "entries": [
+        {
+          "item_id": "wep_golden_estoc",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.12,
+          "rarity_weight": 3,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_golden_scale_chest",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.1,
+          "rarity_weight": 2.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "acc_ring_golden_signet",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.08,
+          "rarity_weight": 2,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "res_ore_golden",
+          "min_quantity": 1,
+          "max_quantity": 3,
+          "drop_rate": 0.45,
+          "rarity_weight": 1,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "res_ore_starmetal",
+          "min_quantity": 1,
+          "max_quantity": 2,
+          "drop_rate": 0.2,
+          "rarity_weight": 2,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "res_ore_mythril",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.02,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "item_gear_boots_canon",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.08,
+          "rarity_weight": 0.9,
+          "is_guaranteed": false,
+          "conditions": []
+        }
+      ],
       "currency_drops": [],
       "base_drop_chance": 1,
       "min_items_dropped": 1,
@@ -17540,7 +19803,44 @@
       "id": "loot_gloam_litter",
       "name": "Gloam Litter",
       "description": "The gloam holds what its tenants scraped up: iron out of old field burrows, silver the roots bit, and the mushrooms nobody harvests honest.",
-      "entries": "[{\n\"item_id\": \"res_iron_ore\",\n\"min_quantity\": 1,\n\"max_quantity\": 2,\n\"drop_rate\": 0.30,\n\"rarity_weight\": 1.5,\n\"is_guaranteed\": false,\n\"conditions\": []",
+      "entries": [
+        {
+          "item_id": "res_iron_ore",
+          "min_quantity": 1,
+          "max_quantity": 2,
+          "drop_rate": 0.3,
+          "rarity_weight": 1.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "res_mooncap",
+          "min_quantity": 1,
+          "max_quantity": 2,
+          "drop_rate": 0.25,
+          "rarity_weight": 1.2,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "potion_health_small",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.2,
+          "rarity_weight": 1,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "res_ore_silver",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.12,
+          "rarity_weight": 0.8,
+          "is_guaranteed": false,
+          "conditions": []
+        }
+      ],
       "base_drop_chance": 1,
       "min_items_dropped": 1,
       "max_items_dropped": 3,
@@ -17555,7 +19855,53 @@
       "id": "loot_gloam_spores",
       "name": "Gloam Spores",
       "description": "The polyps and hides of the deep bloom carry their own medicine in the gills: dried cap, brewable steep, and a pale ore the root bit down past the frost line. One gem in a hundred is real.",
-      "entries": "[{\n\"item_id\": \"potion_health_medium\",\n\"min_quantity\": 1,\n\"max_quantity\": 2,\n\"drop_rate\": 0.30,\n\"rarity_weight\": 1.2,\n\"is_guaranteed\": false,\n\"conditions\": []",
+      "entries": [
+        {
+          "item_id": "potion_health_medium",
+          "min_quantity": 1,
+          "max_quantity": 2,
+          "drop_rate": 0.3,
+          "rarity_weight": 1.2,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "res_mooncap",
+          "min_quantity": 2,
+          "max_quantity": 3,
+          "drop_rate": 0.25,
+          "rarity_weight": 1,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "tea_mooncap_steep",
+          "min_quantity": 1,
+          "max_quantity": 2,
+          "drop_rate": 0.18,
+          "rarity_weight": 0.8,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "res_ore_mythril",
+          "min_quantity": 1,
+          "max_quantity": 2,
+          "drop_rate": 0.12,
+          "rarity_weight": 0.6,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "potion_soul_gem",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 0.2,
+          "is_guaranteed": false,
+          "conditions": []
+        }
+      ],
       "base_drop_chance": 1,
       "min_items_dropped": 1,
       "max_items_dropped": 3,
@@ -17570,7 +19916,314 @@
       "id": "loot_high_marches",
       "name": "High Marches Drops",
       "description": "What the mid-high country pays out: silver and mythril gear from the lower rungs, starmetal from the deep seam, and the first of the sunforged pieces from the ones that hold the high crags.",
-      "entries": "[{\n\"item_id\": \"wep_silver_sword_high\",\n\"min_quantity\": 1,\n\"max_quantity\": 1,\n\"drop_rate\": 0.06,\n\"rarity_weight\": 2.0,\n\"is_guaranteed\": false,\n\"conditions\": []",
+      "entries": [
+        {
+          "item_id": "wep_silver_sword_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.06,
+          "rarity_weight": 2,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "wep_golden_axe_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.05,
+          "rarity_weight": 2.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "wep_mythril_crossbow_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.05,
+          "rarity_weight": 2.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "wep_mythril_wand_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.05,
+          "rarity_weight": 2.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "wep_mythril_spear_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 3,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "wep_starmetal_maul_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 3,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "wep_starmetal_sword_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 3,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "wep_starmetal_fang_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 3,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "wep_starmetal_bow_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 3,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "wep_starmetal_spear_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.03,
+          "rarity_weight": 3.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "wep_starmetal_crossbow_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.03,
+          "rarity_weight": 3.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_silver_chest_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.06,
+          "rarity_weight": 2,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_golden_boots_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.05,
+          "rarity_weight": 2.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_mythril_helm_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.05,
+          "rarity_weight": 2.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_mythril_gauntlets_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.05,
+          "rarity_weight": 2.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_mythril_legs_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 3,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_starmetal_chest_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 3,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_starmetal_helm_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 3,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_starmetal_boots_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 3,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_starmetal_legs_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.03,
+          "rarity_weight": 3.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_starmetal_gauntlets_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.03,
+          "rarity_weight": 3.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_starmetal_pauldrons_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.03,
+          "rarity_weight": 3.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "acc_ring_golden_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.05,
+          "rarity_weight": 2.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "acc_necklace_highward",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.05,
+          "rarity_weight": 2.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "acc_cloak_stormwrought",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.05,
+          "rarity_weight": 2.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "acc_bracelet_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.05,
+          "rarity_weight": 2.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "acc_belt_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.05,
+          "rarity_weight": 2.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "acc_ring_titanbone",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 3,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "acc_necklace_titanbone",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 3,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "acc_cloak_titanhide",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 3,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "acc_bracelet_titanhide",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 3,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "acc_belt_titanhide",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 3,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "acc_ring_sunforged",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.02,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "res_ore_starmetal",
+          "min_quantity": 1,
+          "max_quantity": 3,
+          "drop_rate": 0.3,
+          "rarity_weight": 1,
+          "is_guaranteed": false,
+          "conditions": []
+        }
+      ],
       "currency_drops": [],
       "base_drop_chance": 1,
       "min_items_dropped": 0,
@@ -17586,7 +20239,44 @@
       "id": "loot_meadow_litter",
       "name": "Meadow Litter",
       "description": "What the meadow's tenants carry or leave behind: dropped bite-rations, the odd shed timber, and the wild cap or petal their Owners never planted.",
-      "entries": "[{\n\"item_id\": \"potion_health_small\",\n\"min_quantity\": 1,\n\"max_quantity\": 1,\n\"drop_rate\": 0.18,\n\"rarity_weight\": 1.0,\n\"is_guaranteed\": false,\n\"conditions\": []",
+      "entries": [
+        {
+          "item_id": "potion_health_small",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.18,
+          "rarity_weight": 1,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "res_mooncap",
+          "min_quantity": 1,
+          "max_quantity": 2,
+          "drop_rate": 0.25,
+          "rarity_weight": 1.2,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "res_timber",
+          "min_quantity": 1,
+          "max_quantity": 3,
+          "drop_rate": 0.2,
+          "rarity_weight": 1,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "res_moonpetal",
+          "min_quantity": 1,
+          "max_quantity": 2,
+          "drop_rate": 0.15,
+          "rarity_weight": 0.8,
+          "is_guaranteed": false,
+          "conditions": []
+        }
+      ],
       "base_drop_chance": 1,
       "min_items_dropped": 1,
       "max_items_dropped": 3,
@@ -17601,7 +20291,44 @@
       "id": "loot_pan_dust",
       "name": "Pan Dust",
       "description": "What the salt keeps after the brine drains: silver in crust, iron in marrow, and the flat stone the pans set like coins. The hounds carry their shimmer in dust.",
-      "entries": "[{\n\"item_id\": \"res_iron_ore\",\n\"min_quantity\": 1,\n\"max_quantity\": 2,\n\"drop_rate\": 0.35,\n\"rarity_weight\": 1.5,\n\"is_guaranteed\": false,\n\"conditions\": []",
+      "entries": [
+        {
+          "item_id": "res_iron_ore",
+          "min_quantity": 1,
+          "max_quantity": 2,
+          "drop_rate": 0.35,
+          "rarity_weight": 1.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "res_ore_silver",
+          "min_quantity": 1,
+          "max_quantity": 2,
+          "drop_rate": 0.25,
+          "rarity_weight": 1,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "potion_mana_small",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.2,
+          "rarity_weight": 0.8,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "elixir_ironblood",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.1,
+          "rarity_weight": 0.5,
+          "is_guaranteed": false,
+          "conditions": []
+        }
+      ],
       "base_drop_chance": 1,
       "min_items_dropped": 1,
       "max_items_dropped": 3,
@@ -17616,7 +20343,62 @@
       "id": "loot_salvage_yard",
       "name": "Salvage Yard",
       "description": "What the wrecks leave behind: hammered plate, conduit wire pulled whole, the odd tide token, and dust the bench swept up.",
-      "entries": "[{\n\"item_id\": \"res_salvage_plate\",\n\"min_quantity\": 1,\n\"max_quantity\": 2,\n\"drop_rate\": 0.30,\n\"rarity_weight\": 1.5,\n\"is_guaranteed\": false,\n\"conditions\": []",
+      "entries": [
+        {
+          "item_id": "res_salvage_plate",
+          "min_quantity": 1,
+          "max_quantity": 2,
+          "drop_rate": 0.3,
+          "rarity_weight": 1.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "res_conduit_wire",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.15,
+          "rarity_weight": 1.1,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "res_silver_dust",
+          "min_quantity": 1,
+          "max_quantity": 2,
+          "drop_rate": 0.15,
+          "rarity_weight": 1,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "item_tide_token",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.1,
+          "rarity_weight": 0.8,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "wep_copper_cleaver",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.03,
+          "rarity_weight": 0.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "item_sealed_crate",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.35,
+          "rarity_weight": 0.6,
+          "is_guaranteed": false,
+          "conditions": []
+        }
+      ],
       "currency_id": "currency_gold",
       "currency_drops": [
         {
@@ -17640,7 +20422,62 @@
       "id": "loot_skill_books",
       "name": "Skill Book Drops",
       "description": "Drops epic/legendary skill books. Attach to elite and boss enemies. Book item ids (book_<skill>_<tier>) are expanded to runtime SkillBook items by GroundLootService via SkillAcademyService.create_book. Common and rare books are purchased at the Skill Academy.",
-      "entries": "[\n{\n\"item_id\": \"book_human_battle_cry_epic\",\n\"min_quantity\": 1,\n\"max_quantity\": 1,\n\"drop_rate\": 0.04,\n\"rarity_weight\": 0.2,\n\"is_guaranteed\": false,\n\"conditions\": []",
+      "entries": [
+        {
+          "item_id": "book_human_battle_cry_epic",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 0.2,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "book_human_rend_epic",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 0.2,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "book_akkan_rune_chain_epic",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 0.2,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "book_synthetic_packet_flood_epic",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 0.2,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "book_human_battle_cry_legendary",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.008,
+          "rarity_weight": 0.05,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "book_akkan_rune_chain_legendary",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.008,
+          "rarity_weight": 0.05,
+          "is_guaranteed": false,
+          "conditions": []
+        }
+      ],
       "currency_drops": [],
       "base_drop_chance": 0.05,
       "min_items_dropped": 0,
@@ -17663,7 +20500,35 @@
       "id": "loot_sky_crate_daily",
       "name": "Sky Crate Daily Loot",
       "description": "Rewards from the Concord's daily sky observation crate. Contents lean toward coin and soul; storm days may yet surprise.",
-      "entries": "[{\n\"item_id\": \"potion_health_small\",\n\"min_quantity\": 1,\n\"max_quantity\": 3,\n\"drop_rate\": 0.6,\n\"rarity_weight\": 1.0,\n\"is_guaranteed\": false,\n\"conditions\": []",
+      "entries": [
+        {
+          "item_id": "potion_health_small",
+          "min_quantity": 1,
+          "max_quantity": 3,
+          "drop_rate": 0.6,
+          "rarity_weight": 1,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "potion_soul_gem",
+          "min_quantity": 1,
+          "max_quantity": 2,
+          "drop_rate": 0.3,
+          "rarity_weight": 0.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "item_ancient_coin",
+          "min_quantity": 2,
+          "max_quantity": 8,
+          "drop_rate": 0.45,
+          "rarity_weight": 0.7,
+          "is_guaranteed": false,
+          "conditions": []
+        }
+      ],
       "currency_id": "currency_gold",
       "currency_drops": [
         {
@@ -17697,7 +20562,278 @@
       "id": "loot_skyward_reach",
       "name": "Skyward Reach Drops",
       "description": "The top rungs pay out: sunforged and skyforged gear from the long ascent and the outer air, carried by the few things that live that high. Salvage of the sky's own make, cut for the walk nobody comes back down from unchanged.",
-      "entries": "[{\n\"item_id\": \"wep_sunforged_crossbow_high\",\n\"min_quantity\": 1,\n\"max_quantity\": 1,\n\"drop_rate\": 0.05,\n\"rarity_weight\": 3.0,\n\"is_guaranteed\": false,\n\"conditions\": []",
+      "entries": [
+        {
+          "item_id": "wep_sunforged_crossbow_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.05,
+          "rarity_weight": 3,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "wep_sunforged_axe_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.05,
+          "rarity_weight": 3,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "wep_sunforged_wand_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.05,
+          "rarity_weight": 3,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "wep_sunforged_sword_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 3.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "wep_sunforged_spear_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 3.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "wep_skyforged_fang_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.03,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "wep_skyforged_maul_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.03,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "wep_skyforged_bow_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.03,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "wep_skyforged_sword_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.02,
+          "rarity_weight": 5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_sunforged_helm_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.05,
+          "rarity_weight": 3,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_sunforged_boots_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.05,
+          "rarity_weight": 3,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_sunforged_legs_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.05,
+          "rarity_weight": 3,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_sunforged_chest_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 3.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_sunforged_gauntlets_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 3.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_skyforged_helm_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.03,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_skyforged_boots_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.03,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_skyforged_legs_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.03,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_skyforged_chest_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.02,
+          "rarity_weight": 5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "acc_ring_sunforged",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.05,
+          "rarity_weight": 3,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "acc_necklace_sunforged",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.05,
+          "rarity_weight": 3,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "acc_cloak_sunforged",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.05,
+          "rarity_weight": 3,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "acc_bracelet_sunforged",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.05,
+          "rarity_weight": 3,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "acc_belt_sunforged",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 3.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "acc_ring_skyforged",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.03,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "acc_necklace_skyforged",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.03,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "acc_cloak_skyforged",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.03,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "acc_bracelet_skyforged",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.03,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "acc_belt_skyforged",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.02,
+          "rarity_weight": 5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "res_ore_starmetal",
+          "min_quantity": 1,
+          "max_quantity": 4,
+          "drop_rate": 0.25,
+          "rarity_weight": 1,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "res_ore_mythril",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.06,
+          "rarity_weight": 3,
+          "is_guaranteed": false,
+          "conditions": []
+        }
+      ],
       "currency_drops": [],
       "base_drop_chance": 1,
       "min_items_dropped": 0,
@@ -17713,7 +20849,44 @@
       "id": "loot_slime",
       "name": "Slime Loot",
       "description": "Drops from Slime enemies. Mostly gel and junk; even the junk includes common seam-ore (slimes sift the ground).",
-      "entries": "[{\n\"item_id\": \"potion_health_small\",\n\"min_quantity\": 1,\n\"max_quantity\": 1,\n\"drop_rate\": 0.15,\n\"rarity_weight\": 1.0,\n\"is_guaranteed\": false,\n\"conditions\": []",
+      "entries": [
+        {
+          "item_id": "potion_health_small",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.15,
+          "rarity_weight": 1,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "item_ancient_coin",
+          "min_quantity": 1,
+          "max_quantity": 3,
+          "drop_rate": 0.05,
+          "rarity_weight": 1,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "res_iron_ore",
+          "min_quantity": 1,
+          "max_quantity": 2,
+          "drop_rate": 0.1,
+          "rarity_weight": 1,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "wep_iron_sword",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.01,
+          "rarity_weight": 2,
+          "is_guaranteed": false,
+          "conditions": []
+        }
+      ],
       "currency_id": "currency_gold",
       "currency_drops": [
         {
@@ -17737,7 +20910,35 @@
       "id": "loot_sunken_salvage",
       "name": "Sunken Salvage",
       "description": "What a tidecursed body trails up and what the kelp net snagged after them. The dig-grade fibers keep their shape; the pearls stayed whole because the sea wanted them back anyway; and somewhere in the drag someone still had a vial in their teeth.",
-      "entries": "[{\n\"item_id\": \"res_kelp_fiber\",\n\"min_quantity\": 2,\n\"max_quantity\": 5,\n\"drop_rate\": 0.45,\n\"rarity_weight\": 1.0,\n\"is_guaranteed\": false,\n\"conditions\": []",
+      "entries": [
+        {
+          "item_id": "res_kelp_fiber",
+          "min_quantity": 2,
+          "max_quantity": 5,
+          "drop_rate": 0.45,
+          "rarity_weight": 1,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "res_abyss_pearl",
+          "min_quantity": 1,
+          "max_quantity": 2,
+          "drop_rate": 0.35,
+          "rarity_weight": 2,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "potion_health_medium",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.25,
+          "rarity_weight": 1.5,
+          "is_guaranteed": false,
+          "conditions": []
+        }
+      ],
       "base_drop_chance": 1,
       "min_items_dropped": 1,
       "max_items_dropped": 3,
@@ -17753,7 +20954,71 @@
       "name": "Vault Deposit",
       "description": "What a drowned strongroom still owes its last guard: silver the water never took, moonpetal grown through the seams, and the odd piece of the Concord's own kit left in the deposit box.",
       "min_items_dropped": 1,
-      "entries": "[{\n\"item_id\": \"res_ore_silver\",\n\"min_quantity\": 1,\n\"max_quantity\": 3,\n\"drop_rate\": 0.60,\n\"rarity_weight\": 1.6,\n\"is_guaranteed\": false,\n\"conditions\": []",
+      "entries": [
+        {
+          "item_id": "res_ore_silver",
+          "min_quantity": 1,
+          "max_quantity": 3,
+          "drop_rate": 0.6,
+          "rarity_weight": 1.6,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "res_moonpetal",
+          "min_quantity": 2,
+          "max_quantity": 4,
+          "drop_rate": 0.4,
+          "rarity_weight": 1.2,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "res_mythril_shard",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.12,
+          "rarity_weight": 0.8,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "potion_health_medium",
+          "min_quantity": 1,
+          "max_quantity": 2,
+          "drop_rate": 0.5,
+          "rarity_weight": 1,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "item_gear_helm_canon",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.1,
+          "rarity_weight": 0.6,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "item_gear_pauldrons_canon",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.12,
+          "rarity_weight": 0.9,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "item_gear_girdle_canon",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.12,
+          "rarity_weight": 0.9,
+          "is_guaranteed": false,
+          "conditions": []
+        }
+      ],
       "_sourceFile": "game/data/loot_tables/loot_sunken_vault.tres",
       "_scriptClass": "LootTable"
     },
@@ -17764,7 +21029,62 @@
       "id": "loot_trench_dream",
       "name": "Trench Dream Drops",
       "description": "What the Sentinel carries up from past the squeeze line. The pearl it grows around is the trench's own dream: whoever wears it hears the squeeze line loosen. The ores are the garden's debris caught in its kelp net -- the deep grades, shed honestly.",
-      "entries": "[{\n\"item_id\": \"acc_breather_pearl_sigil\",\n\"min_quantity\": 1,\n\"max_quantity\": 1,\n\"drop_rate\": 0.10,\n\"rarity_weight\": 3.0,\n\"is_guaranteed\": false,\n\"conditions\": []",
+      "entries": [
+        {
+          "item_id": "acc_breather_pearl_sigil",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.1,
+          "rarity_weight": 3,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "res_ore_starmetal",
+          "min_quantity": 1,
+          "max_quantity": 2,
+          "drop_rate": 0.3,
+          "rarity_weight": 2.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "res_ore_mythril",
+          "min_quantity": 1,
+          "max_quantity": 3,
+          "drop_rate": 0.35,
+          "rarity_weight": 2,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "res_abyss_pearl",
+          "min_quantity": 2,
+          "max_quantity": 4,
+          "drop_rate": 0.6,
+          "rarity_weight": 1.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "item_gear_breastplate_canon",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.1,
+          "rarity_weight": 0.9,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "item_gear_staff_canon",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.1,
+          "rarity_weight": 0.9,
+          "is_guaranteed": false,
+          "conditions": []
+        }
+      ],
       "base_drop_chance": 1,
       "min_items_dropped": 1,
       "max_items_dropped": 3,
@@ -17779,7 +21099,44 @@
       "id": "loot_wolf",
       "name": "Wolf Loot",
       "description": "Drops from Grey Wolf enemies. Pack carriers bite for seam-iron: copper shows up crushed in the denmaw.",
-      "entries": "[{\n\"item_id\": \"potion_health_small\",\n\"min_quantity\": 1,\n\"max_quantity\": 2,\n\"drop_rate\": 0.3,\n\"rarity_weight\": 1.0,\n\"is_guaranteed\": false,\n\"conditions\": []",
+      "entries": [
+        {
+          "item_id": "potion_health_small",
+          "min_quantity": 1,
+          "max_quantity": 2,
+          "drop_rate": 0.3,
+          "rarity_weight": 1,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "potion_soul_gem",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.05,
+          "rarity_weight": 2,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "item_ancient_coin",
+          "min_quantity": 3,
+          "max_quantity": 8,
+          "drop_rate": 0.8,
+          "rarity_weight": 1,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "res_ore_silver",
+          "min_quantity": 1,
+          "max_quantity": 2,
+          "drop_rate": 0.2,
+          "rarity_weight": 1,
+          "is_guaranteed": false,
+          "conditions": []
+        }
+      ],
       "currency_id": "currency_gold",
       "currency_drops": [
         {
@@ -17803,7 +21160,377 @@
       "id": "loot_zenith_reach",
       "name": "Zenith Reach Drops",
       "description": "What the last rung pays: the zenithforged gear the Concord signs only for hands it has watched, carried by the old-order things that still keep the highest ledges. The top of the ladder, and nothing above it.",
-      "entries": "[{\n\"item_id\": \"wep_zenithforged_sword_high\",\n\"min_quantity\": 1,\n\"max_quantity\": 1,\n\"drop_rate\": 0.04,\n\"rarity_weight\": 4.0,\n\"is_guaranteed\": false,\n\"conditions\": []",
+      "entries": [
+        {
+          "item_id": "wep_zenithforged_sword_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "wep_zenithforged_axe_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "wep_zenithforged_maul_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "wep_zenithforged_fang_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "wep_zenithforged_bow_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "wep_zenithforged_crossbow_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "wep_zenithforged_staff_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "wep_zenithforged_wand_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "wep_zenithforged_spear_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "wep_zenithforged_shield_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_zenithforged_helm_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_zenithforged_chest_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.03,
+          "rarity_weight": 4.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_zenithforged_legs_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_zenithforged_boots_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_zenithforged_gauntlets_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_zenithforged_pauldrons_high",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_zenithforged_cloth_helm",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_zenithforged_cloth_chest",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.03,
+          "rarity_weight": 4.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_zenithforged_cloth_legs",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_zenithforged_cloth_boots",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_zenithforged_cloth_gauntlets",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_zenithforged_cloth_pauldrons",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_zenithforged_leather_helm",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_zenithforged_leather_chest",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.03,
+          "rarity_weight": 4.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_zenithforged_leather_legs",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_zenithforged_leather_boots",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_zenithforged_leather_gauntlets",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_zenithforged_leather_pauldrons",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_zenithforged_mail_helm",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_zenithforged_mail_chest",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.03,
+          "rarity_weight": 4.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_zenithforged_mail_legs",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_zenithforged_mail_boots",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_zenithforged_mail_gauntlets",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "arm_zenithforged_mail_pauldrons",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.04,
+          "rarity_weight": 4,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "acc_ring_zenithforged",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.03,
+          "rarity_weight": 4.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "acc_necklace_zenithforged",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.03,
+          "rarity_weight": 4.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "acc_bracelet_zenithforged",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.03,
+          "rarity_weight": 4.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "acc_cloak_zenithforged",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.03,
+          "rarity_weight": 4.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "acc_belt_zenithforged",
+          "min_quantity": 1,
+          "max_quantity": 1,
+          "drop_rate": 0.03,
+          "rarity_weight": 4.5,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "res_ore_starmetal",
+          "min_quantity": 1,
+          "max_quantity": 4,
+          "drop_rate": 0.25,
+          "rarity_weight": 1,
+          "is_guaranteed": false,
+          "conditions": []
+        },
+        {
+          "item_id": "res_ore_mythril",
+          "min_quantity": 1,
+          "max_quantity": 2,
+          "drop_rate": 0.08,
+          "rarity_weight": 3,
+          "is_guaranteed": false,
+          "conditions": []
+        }
+      ],
       "currency_drops": [],
       "base_drop_chance": 1,
       "min_items_dropped": 0,
@@ -22730,7 +26457,7 @@
       "turn_in_npc_id": "npc_blacksmith_village",
       "min_level": 1,
       "max_level": 100,
-      "objectives": "[\n{\"id\": \"collect_copper\", \"type\": 1, \"target\": \"Copper Ore\", \"count\": 8},\n{\"id\": \"smelt_the_seam\", \"type\": 8, \"target\": \"recipe_copper_ingot\", \"count\": 1},\n]",
+      "objectives": "[\n\t{\"id\": \"collect_copper\", \"type\": 1, \"target\": \"Copper Ore\", \"count\": 8},\n\t{\"id\": \"smelt_the_seam\", \"type\": 8, \"target\": \"recipe_copper_ingot\", \"count\": 1},\n]",
       "rewards": [
         {
           "type": "gold",
@@ -28033,7 +31760,78 @@
       "required_class": "synthetic_overclocker",
       "required_role": 5,
       "charge_time_max": 2,
-      "upgrade_tiers": "[{\n\"level\": 1, \"books_required\": 4, \"tier\": \"common\",\n\"delta\": {\n\"damage_mult\": 1.12, \"cooldown_mult\": 0.95, \"cast_time_mult\": 1.05,\n\"cost_mult\": 0.97\n},\n\"unlocks\": []",
+      "upgrade_tiers": [
+        {
+          "level": 1,
+          "books_required": 4,
+          "tier": "common",
+          "delta": {
+            "damage_mult": 1.12,
+            "cooldown_mult": 0.95,
+            "cast_time_mult": 1.05,
+            "cost_mult": 0.97
+          },
+          "unlocks": []
+        },
+        {
+          "level": 2,
+          "books_required": 4,
+          "tier": "rare",
+          "delta": {
+            "damage_mult": 1.24,
+            "cooldown_mult": 0.9,
+            "cast_time_mult": 1.1,
+            "cost_mult": 0.94
+          },
+          "unlocks": []
+        },
+        {
+          "level": 3,
+          "books_required": 4,
+          "tier": "epic",
+          "delta": {
+            "damage_mult": 1.36,
+            "cooldown_mult": 0.85,
+            "cast_time_mult": 1.15,
+            "cost_mult": 0.91
+          },
+          "unlocks": []
+        },
+        {
+          "level": 4,
+          "books_required": 4,
+          "tier": "legendary",
+          "delta": {
+            "damage_mult": 1.48,
+            "cooldown_mult": 0.8,
+            "cast_time_mult": 1.2,
+            "cost_mult": 0.88
+          },
+          "unlocks": [
+            {
+              "type": "chain_count",
+              "value": 2
+            }
+          ]
+        },
+        {
+          "level": 5,
+          "books_required": 4,
+          "tier": "mythic",
+          "delta": {
+            "damage_mult": 1.6,
+            "cooldown_mult": 0.75,
+            "cast_time_mult": 1.25,
+            "cost_mult": 0.85
+          },
+          "unlocks": [
+            {
+              "type": "projectile_count",
+              "value": 2
+            }
+          ]
+        }
+      ],
       "_sourceFile": "game/data/skills/bender/synthetic_clock_surge.tres",
       "_scriptClass": "SkillSchema"
     },
@@ -29099,7 +32897,93 @@
       ],
       "required_level": 15,
       "required_class": "human_cleric",
-      "upgrade_tiers": "[{\n\"level\": 1, \"books_required\": 4, \"tier\": \"common\",\n\"delta\": {\n\"damage_mult\": 1.08, \"range_mult\": 1.05, \"cooldown_mult\": 0.95,\n\"cast_time_mult\": 1.05, \"aoe_mult\": 1.06, \"duration_mult\": 1.10,\n\"cost_mult\": 0.97\n},\n\"unlocks\": []",
+      "upgrade_tiers": [
+        {
+          "level": 1,
+          "books_required": 4,
+          "tier": "common",
+          "delta": {
+            "damage_mult": 1.08,
+            "range_mult": 1.05,
+            "cooldown_mult": 0.95,
+            "cast_time_mult": 1.05,
+            "aoe_mult": 1.06,
+            "duration_mult": 1.1,
+            "cost_mult": 0.97
+          },
+          "unlocks": []
+        },
+        {
+          "level": 2,
+          "books_required": 4,
+          "tier": "rare",
+          "delta": {
+            "damage_mult": 1.16,
+            "range_mult": 1.1,
+            "cooldown_mult": 0.9,
+            "cast_time_mult": 1.1,
+            "aoe_mult": 1.12,
+            "duration_mult": 1.2,
+            "cost_mult": 0.94
+          },
+          "unlocks": []
+        },
+        {
+          "level": 3,
+          "books_required": 4,
+          "tier": "epic",
+          "delta": {
+            "damage_mult": 1.24,
+            "range_mult": 1.15,
+            "cooldown_mult": 0.85,
+            "cast_time_mult": 1.15,
+            "aoe_mult": 1.18,
+            "duration_mult": 1.3,
+            "cost_mult": 0.91
+          },
+          "unlocks": [
+            {
+              "type": "extra_stun_target",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "level": 4,
+          "books_required": 4,
+          "tier": "legendary",
+          "delta": {
+            "damage_mult": 1.32,
+            "range_mult": 1.2,
+            "cooldown_mult": 0.8,
+            "cast_time_mult": 1.2,
+            "aoe_mult": 1.24,
+            "duration_mult": 1.4,
+            "cost_mult": 0.88
+          },
+          "unlocks": []
+        },
+        {
+          "level": 5,
+          "books_required": 4,
+          "tier": "mythic",
+          "delta": {
+            "damage_mult": 1.4,
+            "range_mult": 1.25,
+            "cooldown_mult": 0.75,
+            "cast_time_mult": 1.25,
+            "aoe_mult": 1.3,
+            "duration_mult": 1.5,
+            "cost_mult": 0.85
+          },
+          "unlocks": [
+            {
+              "type": "chain_count",
+              "value": 2
+            }
+          ]
+        }
+      ],
       "_sourceFile": "game/data/skills/healer/human_blinding_light.tres",
       "_scriptClass": "SkillSchema"
     },
@@ -35356,7 +39240,7 @@
       "speed_modifier": 1,
       "is_agent_controlled": true,
       "is_human_controlled": false,
-      "available_skin_tones": "[\nColor(0.7, 0.75, 0.8, 1),\nColor(0.3, 0.4, 0.5, 1),\nColor(0.5, 0.3, 0.5, 1),\nColor(0.2, 0.6, 0.4, 1),\nColor(0.8, 0.6, 0.2, 1),\n]",
+      "available_skin_tones": "[\n    Color(0.7, 0.75, 0.8, 1),\n    Color(0.3, 0.4, 0.5, 1),\n    Color(0.5, 0.3, 0.5, 1),\n    Color(0.2, 0.6, 0.4, 1),\n    Color(0.8, 0.6, 0.2, 1),\n]",
       "available_hair_colors": [],
       "available_eye_colors": [
         {

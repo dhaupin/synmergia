@@ -185,12 +185,17 @@ fields, 6 dangling.
       `src/lib/codex.ts` walks it from the records' own fields; `CodexPage.tsx`
       groups outgoing and reverse links by family and says so plainly when a
       record has none. All links resolve to real Codex entries.
-- [ ] Public orphan/dangling report (`/codex/graph`) — the community sees the same
+- [x] Public orphan/dangling report (`/codex/graph`) — the community sees the same
       graph we do, consistent with the unfiltered-view law in
-      [`prd-codex.md`](./prd-codex.md). Open.
+      [`prd-codex.md`](./prd-codex.md). Shipped T121-SYN-61SP5: the page reads the
+      embedded `graph` declaration and shows family record/edge counts, orphans,
+      dangling references with their baselines, and the totals (59 families,
+      1,423 records, 3,262 edge values). Targeted-family orphans are marked
+      "check first" plainly.
 - [x] Generate `labs/data-authoring-baseline.md` §4 cross-reference tables from
-      `relations.json` (T118-SYN-GZ67R) with `scripts/check_data_graph_docs.mjs`
-      failing on doc/graph drift; §2's id-prefix table is still hand-written.
+      `relations.json` (T118-SYN-GZ67R) and §2's family/prefix table (T121-SYN-61SP5)
+      with `scripts/check_data_graph_docs.mjs` failing on doc/graph drift in either
+      section.
 
 ---
 
@@ -247,4 +252,5 @@ node scripts/tresridge_probe.mjs
 | Date | Author | Summary |
 |------|--------|---------|
 | 2026-11-17 | Web Architecture Team | Initial creation. Measured the implicit relation web (344 edges, 14 undeclared fields, 6 dangling) via `scripts/tresridge_probe.mjs`; specified the Family/Relation model, the five edge kinds, the resolution rule, and a four-step ladder (extract → declare → enforce → publish). |
-| 2026-12-29 | Web Architecture Team | Step 3 panel + generated tables shipped (T118-SYN-GZ67R): every Codex entry gets a graph-driven Related panel with outgoing and reverse links; baseline §4 is generated from `relations.json` and gated; `sync_godot_data.ts` reads the generated `codexCategory` table. The public `/codex/graph` report is still open. |
+| 2026-12-29 | Web Architecture Team | Step 3 panel + generated tables shipped (T118-SYN-GZ67R): every Codex entry gets a graph-driven Related panel with outgoing and reverse links; baseline §4 is generated from `relations.json` and gated; `sync_godot_data.ts` reads the generated `codexCategory` table. |
+| 2026-12-29 | Web Architecture Team | Step 4 public report shipped (T121-SYN-61SP5): `/codex/graph` publishes family record/edge counts, orphans, and dangling references with baselines from the embedded declaration; baseline §2 is generated from `relations.json` and checked with §4. |

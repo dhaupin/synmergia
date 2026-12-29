@@ -70,6 +70,9 @@ function coerceStructure(v: unknown): any[] | Record<string, any> | null {
   try {
     return JSON.parse(
       body
+        .replace(/Vector3\(([^)]+)\)/g, '{"v3":[$1]}')
+        .replace(/Color\(([^)]+)\)/g, '{"color":[$1]}')
+        .replace(/ExtResource\([^)]+\)/g, 'null')
         .replace(/([{,]\s*)([A-Za-z_]\w*|\d+)\s*:/g, '$1"$2":')
         .replace(/,\s*([}\]])/g, '$1'),
     );
@@ -299,14 +302,15 @@ export const CODEX_TOTAL = (() => {
 // to the records' own authored fields, so the Related panel stays correct when
 // a family or edge is added: no hand list lives here.
 
-interface GraphFamily {
+export interface GraphFamily {
   key: string;
   schema?: string;
+  idPrefix?: string;
   category?: string;
   codexCategory?: string;
 }
 
-interface GraphEdge {
+export interface GraphEdge {
   family: string;
   field: string;
   target?: string | string[];
@@ -314,9 +318,18 @@ interface GraphEdge {
   required?: boolean;
 }
 
-interface GraphDeclaration {
+export interface GraphBaseline {
+  code: string;
+  record: string;
+  field: string;
+  reason: string;
+  expires: string;
+}
+
+export interface GraphDeclaration {
   families?: GraphFamily[];
   edges?: GraphEdge[];
+  baselines?: GraphBaseline[];
 }
 
 export interface RelatedLink {
@@ -376,38 +389,71 @@ function collectStrings(v: unknown, out: string[]): void {
   }
 }
 
-function extractChild(parent: unknown, leaf: string, out: string[]): void {
+// Tresridge counts the quoted runs of a literal field too, which includes a
+// dictionary's quoted keys. Reference fields resolve on string values only.
+function collectLiteralStrings(v: unknown, out: string[]): void {
+  if (typeof v === 'string') {
+    const s = v.trim();
+    if (s) out.push(s);
+    return;
+  }
+  if (Array.isArray(v)) {
+    for (const x of v) collectLiteralStrings(x, out);
+    return;
+  }
+  if (v && typeof v === 'object') {
+    for (const [k, x] of Object.entries(v as Raw)) {
+      if (k.trim()) out.push(k);
+      collectLiteralStrings(x, out);
+    }
+  }
+}
+
+function extractChild(
+  parent: unknown,
+  leaf: string,
+  out: string[],
+  collect: (v: unknown, out: string[]) => void = collectStrings,
+): void {
   if (Array.isArray(parent)) {
-    for (const x of parent) extractChild(x, leaf, out);
+    for (const x of parent) extractChild(x, leaf, out, collect);
     return;
   }
   if (!parent || typeof parent !== 'object') return;
   const obj = parent as Raw;
   if (Object.prototype.hasOwnProperty.call(obj, leaf)) {
-    collectStrings(obj[leaf], out);
+    collect(obj[leaf], out);
     return;
   }
-  for (const x of Object.values(obj)) extractChild(x, leaf, out);
+  for (const x of Object.values(obj)) extractChild(x, leaf, out, collect);
+}
+
+function edgeValuesWith(
+  record: Raw,
+  field: string,
+  collect: (v: unknown, out: string[]) => void,
+): string[] {
+  const parts = field.replace(/\[\]/g, '').split('.');
+  const out: string[] = [];
+  if (parts.length === 1) {
+    if (!Object.prototype.hasOwnProperty.call(record, parts[0])) return out;
+    const raw = record[parts[0]];
+    collect(coerceStructure(raw) ?? raw, out);
+    return out;
+  }
+  if (parts.length === 2) {
+    if (!Object.prototype.hasOwnProperty.call(record, parts[0])) return out;
+    const raw = record[parts[0]];
+    extractChild(coerceStructure(raw) ?? raw, parts[1], out, collect);
+  }
+  return out;
 }
 
 // Extract an edge's id values from one authored record. Mirrors the Godot
 // walker (game/tests/support/data_graph_walker.gd): one-part paths collect
 // every non-empty string in the value, two-part paths walk the parent's leaf.
 function edgeValues(record: Raw, field: string): string[] {
-  const parts = field.replace(/\[\]/g, '').split('.');
-  const out: string[] = [];
-  if (parts.length === 1) {
-    if (!Object.prototype.hasOwnProperty.call(record, parts[0])) return out;
-    const raw = record[parts[0]];
-    collectStrings(coerceStructure(raw) ?? raw, out);
-    return out;
-  }
-  if (parts.length === 2) {
-    if (!Object.prototype.hasOwnProperty.call(record, parts[0])) return out;
-    const raw = record[parts[0]];
-    extractChild(coerceStructure(raw) ?? raw, parts[1], out);
-  }
-  return out;
+  return edgeValuesWith(record, field, collectStrings);
 }
 
 function buildFamilyIndexes(decl: GraphDeclaration): Map<string, FamilyIndex> {
@@ -569,4 +615,220 @@ export function relatedForEntry(entryId: string): CodexRelated {
 export function relatedIndex(): Record<string, CodexRelated> {
   if (!relatedIndexCache) relatedIndexCache = buildRelatedIndex();
   return relatedIndexCache;
+}
+
+// ---- public graph report (/codex/graph) -------------------------------
+//
+// Everything on the graph page comes from the same embedded declaration the
+// Related panel reads, walked over the same records. No count or list is
+// hand-written: adding a family or a record changes the report on the next
+// sync, and the receipt pins the numbers against the declaration.
+
+export interface GraphFamilyReport {
+  key: string;
+  label: string;
+  schema: string;
+  idPrefix: string;
+  codexCategory: string;
+  records: number;
+  edges: number;
+}
+
+export interface GraphDangling {
+  family: string;
+  familyLabel: string;
+  entryId: string;
+  recordId: string;
+  name: string;
+  source: string;
+  sourceRel: string;
+  field: string;
+  value: string;
+  targets: string[];
+  baseline: GraphBaseline | null;
+}
+
+export interface GraphOrphan {
+  entryId: string;
+  categoryKey: string;
+  categoryLabel: string;
+  family: string;
+  familyLabel: string;
+  recordId: string;
+  name: string;
+  source: string;
+  /** True when some declared edge targets this family (check these first). */
+  targeted: boolean;
+}
+
+export interface GraphReport {
+  totals: {
+    families: number;
+    records: number;
+    edges: number;
+    orphans: number;
+    dangling: number;
+    baselined: number;
+    unbaselined: number;
+    baselines: number;
+  };
+  families: GraphFamilyReport[];
+  orphans: GraphOrphan[];
+  dangling: GraphDangling[];
+  baselines: GraphBaseline[];
+}
+
+const relSource = (source: string): string => source.replace(/^game\/data\//, '').replace(/\\/g, '/');
+
+function baselineFor(decl: GraphDeclaration, source: string, field: string): GraphBaseline | null {
+  const rel = relSource(source);
+  for (const b of decl.baselines || []) {
+    if (String(b.code || '') !== 'dangling-ref') continue;
+    if (String(b.field || '') !== field) continue;
+    const record = String(b.record || '').replace(/\\/g, '/');
+    if (record === rel || rel.endsWith(`/${record}`)) return b;
+  }
+  return null;
+}
+
+let graphReportCache: GraphReport | null = null;
+
+function buildGraphReport(): GraphReport {
+  const decl: GraphDeclaration = isRecordMap(DATA.graph) ? (DATA.graph as GraphDeclaration) : {};
+  const indexes = buildFamilyIndexes(decl);
+  const families: GraphFamilyReport[] = [];
+  const dangling: GraphDangling[] = [];
+  const targetFamilies = new Set<string>();
+  for (const edge of decl.edges || []) {
+    if (!edge || edge.kind === 'literal') continue;
+    const targets = Array.isArray(edge.target) ? edge.target.map(String) : edge.target ? [String(edge.target)] : [];
+    for (const t of targets) targetFamilies.add(t);
+  }
+
+  for (const fam of decl.families || []) {
+    const key = String(fam?.key || '');
+    if (!key) continue;
+    const index = indexes.get(key);
+    const records = new Map<string, IndexedRecord>();
+    for (const rec of index?.byId.values() || []) records.set(rec.entryId, rec);
+
+    let edges = 0;
+    for (const edge of decl.edges || []) {
+      if (!edge || String(edge.family || '') !== key) continue;
+      const collect = edge.kind === 'literal' ? collectLiteralStrings : collectStrings;
+      const field = String(edge.field || '');
+      for (const rec of records.values()) edges += edgeValuesWith(rec.raw, field, collect).length;
+    }
+
+    families.push({
+      key,
+      label: labelFor(index?.categoryKey || key),
+      schema: String(fam.schema || ''),
+      idPrefix: String(fam.idPrefix || ''),
+      codexCategory: String(fam.codexCategory || key),
+      records: records.size,
+      edges,
+    });
+  }
+
+  for (const edge of decl.edges || []) {
+    if (!edge || edge.kind === 'literal') continue;
+    const sourceFamily = String(edge.family || '');
+    const index = indexes.get(sourceFamily);
+    if (!index) continue;
+    const field = String(edge.field || '');
+    const targets = Array.isArray(edge.target) ? edge.target.map(String) : edge.target ? [String(edge.target)] : [];
+    const records = new Map<string, IndexedRecord>();
+    for (const rec of index.byId.values()) records.set(rec.entryId, rec);
+    for (const rec of records.values()) {
+      for (const value of edgeValues(rec.raw, field)) {
+        let hit = false;
+        for (const t of targets) {
+          if (indexes.get(t)?.byId.has(value)) {
+            hit = true;
+            break;
+          }
+        }
+        if (hit) continue;
+        const source = asText(rec.raw._sourceFile);
+        dangling.push({
+          family: sourceFamily,
+          familyLabel: index.label,
+          entryId: rec.entryId,
+          recordId: rec.recordId,
+          name: rec.name,
+          source,
+          sourceRel: relSource(source),
+          field,
+          value,
+          targets,
+          baseline: baselineFor(decl, source, field),
+        });
+      }
+    }
+  }
+
+  dangling.sort((a, b) =>
+    `${a.sourceRel}.${a.field}.${a.value}`.localeCompare(`${b.sourceRel}.${b.field}.${b.value}`),
+  );
+
+  const related = buildRelatedIndex();
+  const linked = new Set<string>();
+  for (const [entryId, rel] of Object.entries(related)) {
+    linked.add(entryId);
+    for (const groups of [rel.outgoing, rel.incoming]) {
+      for (const group of groups) for (const link of group.links) linked.add(link.entryId);
+    }
+  }
+  const categoryToFamily = new Map<string, string>();
+  for (const index of indexes.values()) categoryToFamily.set(index.categoryKey, index.family);
+  const orphans: GraphOrphan[] = [];
+  for (const cat of buildCodex()) {
+    const family = categoryToFamily.get(cat.key) || cat.key;
+    const targeted = targetFamilies.has(family);
+    for (const entry of cat.entries) {
+      if (linked.has(entry.id)) continue;
+      orphans.push({
+        entryId: entry.id,
+        categoryKey: cat.key,
+        categoryLabel: cat.label,
+        family,
+        familyLabel: indexes.get(family)?.label ?? cat.label,
+        recordId: entry.source ? entry.id.slice(cat.key.length + 1) : entry.id.slice(cat.key.length + 1),
+        name: entry.name,
+        source: entry.source,
+        targeted,
+      });
+    }
+  }
+  orphans.sort((a, b) =>
+    a.categoryLabel.localeCompare(b.categoryLabel) || a.name.localeCompare(b.name) || a.entryId.localeCompare(b.entryId),
+  );
+
+  const baselines = (decl.baselines || []).slice().sort((a, b) =>
+    `${a.record}.${a.field}`.localeCompare(`${b.record}.${b.field}`),
+  );
+  const baselined = dangling.filter((d) => d.baseline !== null).length;
+  return {
+    totals: {
+      families: families.length,
+      records: families.reduce((n, f) => n + f.records, 0),
+      edges: families.reduce((n, f) => n + f.edges, 0),
+      orphans: orphans.length,
+      dangling: dangling.length,
+      baselined,
+      unbaselined: dangling.length - baselined,
+      baselines: baselines.length,
+    },
+    families,
+    orphans,
+    dangling,
+    baselines,
+  };
+}
+
+/** Whole public graph report, computed once from the embedded declaration. */
+export function graphReport(): GraphReport {
+  if (!graphReportCache) graphReportCache = buildGraphReport();
+  return graphReportCache;
 }

@@ -211,12 +211,20 @@ export default function CodexPage() {
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-12">
-      <Link
-        to="/"
-        className="inline-flex items-center gap-1.5 text-xs text-ink-soft hover:text-accent transition-colors mb-6"
-      >
-        <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" /> Home
-      </Link>
+      <div className="flex flex-wrap items-center gap-4 mb-6">
+        <Link
+          to="/"
+          className="inline-flex items-center gap-1.5 text-xs text-ink-soft hover:text-accent transition-colors"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" /> Home
+        </Link>
+        <Link
+          to="/codex/graph"
+          className="inline-flex items-center gap-1.5 text-xs text-ink-soft hover:text-accent transition-colors"
+        >
+          Data graph
+        </Link>
+      </div>
 
       <header className="mb-8">
         <p className="text-[11px] tracking-[0.3em] uppercase text-accent/80 mb-3">The Codex</p>

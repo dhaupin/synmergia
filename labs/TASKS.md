@@ -15386,3 +15386,50 @@ T119 was pulled in first.
 7. **FRAMES.** No HUD/UI layout/pixel change; no frame looked at.
 
 Report: [`labs/reports/T120-SYN-4X7EM_WORLD_HERALD_DEED_BANK_SMITHY_TREES.md`](./reports/T120-SYN-4X7EM_WORLD_HERALD_DEED_BANK_SMITHY_TREES.md).
+
+## 2026-12-29l -- T121-SYN-61SP5 -- data graph step 4: public /codex/graph report, generated baseline section 2
+
+Task key: `T121-SYN-61SP5` (`task_ids.py next --lane SYN --offline`; absent from
+latest `cairn` at `62f73098` before the push). Branch cut from latest `cairn`;
+world round 6 (PR #422) was pulled in first and relations regenerated.
+
+1. **REGENERATED + SYNC PARSER FIX.** `gen-relations.mjs --write` regenerated
+   `relations.json`, `relation_families.gd` and baseline sections 2 and 4
+   (59 families, 121 edge rules, 5 baselines); `sync:data` refreshed the web
+   mirror (1,423 canonical records). `parseTresFile` now tracks bracket depth
+   outside quotes instead of stopping at the first line ending in `]`/`}`, so
+   nested multiline arrays/dicts (`loot_tables.entries`, `dialogue.nodes`,
+   `Array[Dictionary]([...])` balance rows) stay whole. The embedded `graph`
+   now carries the 5 baselines too. No `.tres` record changed.
+2. **PUBLIC `/codex/graph`.** `src/lib/codex.ts` `graphReport()` derives
+   everything from the embedded declaration and payload: totals 59 families /
+   1,423 records / 3,262 edge values / 190 orphans / 13 dangling refs (all
+   covered by 5 baselines); family table with record and edge counts; orphan
+   list grouped by family with targeted-family records marked "check first"
+   (97 of 190) and a plain note that the list is not a bug list; dangling list
+   with baseline expiry/reason and all 5 acknowledged breaks. Edge values match
+   the tresridge lint count. `CodexGraphPage.tsx` renders it; route + title +
+   prerender config added; Codex header links "Data graph". No hand lists.
+3. **GENERATED SECTION 2.** `scripts/data_graph_docs.mjs` renders section 2's
+   family/prefix/schema table from `relations.json`; `updateBaselineDoc`
+   rewrites sections 2 and 4; `docGraphDiff` names the section and first
+   differing line. `check_data_graph_docs.mjs`, `gen-relations.mjs`,
+   `verify_codex.mjs` and `docs-ci.yml` cover both sections.
+4. **RECEIPT.** `scripts/test_codex_graph.mjs` 9/0 now pins totals and all 59
+   family counts (hash), the 190 orphan and 97 check-first lists (hashes +
+   link checks), the 13 dangling values / 5 baselines (hashes + counts), and
+   doc section 2 + 4 agreement with negative controls. `verify:codex` 16/0.
+5. **FRAMES VIEWED.** Preview browser at `/codex/graph`: at rest (total cards
+   and family list), `npc` NPCs family expanded (Schema `NPCData`, id prefix
+   `(none)`, 20 records / 125 edge values), dangling section with all 13 values
+   and baselines (expiry + reason) shown. Screenshots under gitignored
+   `game/captures/agent/`.
+6. **GATES.** import rc=0; smoke 25/0; naming lint 68/0; family parity 22/0;
+   graph walker 14/0; graph receipt 39/0; `--lint-sets` OK (813 names, 866
+   runnable, 53 untriaged); `test:codex-graph` 9/0; `verify:codex` 16/0;
+   `tsc --noEmit` rc=0; `check:docs-graph` OK; `check_docs_links.py` OK (341
+   files); `task_ids.py check` OK (104 rows, max T121); `sync:data` +
+   `check:data` OK (59 categories); tresridge 1.2.0 lint (59 families, 1,423
+   records, 3,262 edges, 0/0) and graph `--against` (0/0/0/0) OK.
+
+Report: [`labs/reports/T121-SYN-61SP5_DATA_GRAPH_STEP4.md`](./reports/T121-SYN-61SP5_DATA_GRAPH_STEP4.md).
