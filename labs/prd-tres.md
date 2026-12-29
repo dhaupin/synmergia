@@ -228,18 +228,24 @@ prose cross-reference rules become generated tables.
       `src/lib/codex.ts` walks it against the records' own fields, and
       `src/pages/CodexPage.tsx` shows outgoing and reverse links grouped by
       family, with a plain empty state for a leaf. Leaves say so plainly.
-- [ ] Public orphan/dangling report (`/codex/graph`) — open.
+- [x] Public orphan/dangling report (`/codex/graph`) (T121-SYN-61SP5): the
+      page reads the embedded declaration and shows family record/edge counts,
+      orphans, dangling references with baselines, and the totals. `src/lib/codex.ts`
+      `graphReport()` builds it; `CodexGraphPage.tsx` renders it.
 - [x] Generate `labs/data-authoring-baseline.md` §4 from `relations.json`
-      (T118-SYN-GZ67R): `scripts/gen-relations.mjs --write` rewrites section 4,
-      and `scripts/check_data_graph_docs.mjs` (also in `verify_codex.mjs` and
+      (T118-SYN-GZ67R) and §2's family/prefix table (T121-SYN-61SP5):
+      `scripts/gen-relations.mjs --write` rewrites both sections, and
+      `scripts/check_data_graph_docs.mjs` (also in `verify_codex.mjs` and
       `docs-ci.yml`) fails when the doc and the graph disagree.
 - [x] `sync_godot_data.ts` reads the declaration's generated category table
       (`codexCategory` per family) instead of its own directory list.
 
 **Receipt:** `scripts/test_codex_graph.mjs` pins the panel contents for the
 many-edge Village Elder record (32 links) and the leaf `sign_the_awakening`
-(0 links), checks the `dialogue_variants.weather_event` edge, and proves the
-doc/graph check fails on a stale doc or a changed graph.
+(0 links), checks the `dialogue_variants.weather_event` edge, pins the
+`/codex/graph` totals (59 families, 1,423 records, 3,262 edge values, 190
+orphans, 13 dangling with 5 baselines), and proves the doc/graph check fails
+on a stale section 2 or section 4 doc or a changed graph.
 
 ---
 

@@ -104,49 +104,85 @@ Rules for the skeleton:
 
 ## 2. The id / filename law
 
+> Generated from `game/data/relations.json` by `scripts/gen-relations.mjs`.
+> Do not edit by hand. Run `npm run gen:relations` to regenerate this section,
+> and `node scripts/check_data_graph_docs.mjs` to prove the doc matches the graph.
+
 The id in the file is the file's basename without `.tres`. Filename == id,
 always, for every prefixed family.
 
-| Family dir (`game/data/`) | id prefix | Example |
-|---|---|---|
-| `resources/` | `res_` | `res_iron_ore` |
-| `items/` | `item_` (misc) / `item_quest_` (quest tokens) | `item_ancient_coin` |
-| `weapons/` | `wep_` | `wep_iron_axe` |
-| `armors/` | `arm_` | `arm_iron_mail_chest` |
-| `accessories/` | `acc_` | `acc_ring_first_light` |
-| `consumables/` | `potion_` or a bare name | `potion_health_small`, `elixir_ironblood` |
-| `recipes/` | `recipe_` | `recipe_iron_axe` |
-| `loot_tables/` | `loot_` | `loot_wolf` |
-| `quests/` | `quest_` | `quest_wolves_hunt` |
-| `npc/` | `npc_` | `npc_blacksmith_village` |
-| `zones/` | `zone_` | `zone_starter_plains` |
-| `factions/` | `faction_` | `faction_human` |
-| `territories/` | `terr_` | `terr_starter_plains` |
-| `currencies/` | `currency_` | `currency_gold` |
-| `mounts/` | `mount_` | `mount_plains_runner` |
-| `vehicles/` | `veh_` | `veh_haven_ferry` |
-| `content_packs/` | `pack_` | `pack_tide_season` |
-| `hitbox_profiles/` | `hitbox_` | `hitbox_beast_medium` |
-| `signs/` | `sign_` | `sign_the_awakening` |
-| `acts/` | `act_` | `act_1_the_first_vault` |
-| `mysteries/` | `mystery_` | `mystery_the_first_vault` |
-| `gates/` | `gate_` | a ward gate |
-| `security/gates/` | `gate_` | `gate_qos_chat` |
-| `enemies/` | bare id, file keeps `enemy_` prefix | id `wolf` in `enemy_wolf.tres` |
+### 2.1 Declared families (59)
 
-Other families (dialogues, furnishings, biomes, oceans, thermals,
-world_bosses, worlds, roads, targets, events, guards, hordes,
-movement_profiles, status_effects, species, classes, titles,
-achievements, npc_offerings, gateways, containers, roots) use bare or
-schema-prefixed ids. When in doubt, copy a neighbour in the same folder.
+| Family dir (`game/data/`) | id prefix | Schema |
+|---|---|---|
+| `accessories` | (none) | `Item` |
+| `achievements` | `achievement_` | `AchievementData` |
+| `acts` | (none) | `ActProfile` |
+| `armors` | (none) | `Item` |
+| `balance` | (none) | (see section 3) |
+| `biomes` | (none) | `BiomeBand` |
+| `calibration` | (none) | `CalibrationTier` |
+| `classes` | `class_` | (see section 3) |
+| `consumables` | (none) | `Item` |
+| `containers` | (none) | (see section 3) |
+| `content_packs` | (none) | `ContentPackData` |
+| `currencies` | (none) | `CurrencyData` |
+| `dialogue_variants` | (none) | `DialogueVariantData` |
+| `dialogues` | (none) | `DialogueData` |
+| `enemies` | `enemy_` | `EnemyData` |
+| `events` | (none) | `EventData` |
+| `factions` | (none) | `Faction` |
+| `furnishings` | (none) | `Item` |
+| `gates` | (none) | `WardGateData` |
+| `gateways` | (none) | `GatewayData` |
+| `gliders` | (none) | `MountData` |
+| `guards` | (none) | `GuardData` |
+| `hitbox_profiles` | (none) | `HitboxProfile` |
+| `hordes` | `horde_` | `HordeData` |
+| `houses` | (none) | `HouseData` |
+| `items` | (none) | `Item` |
+| `landmarks` | (none) | `LandmarkData` |
+| `loot_tables` | (none) | `LootTable` |
+| `models` | (none) | `ModelData` |
+| `mounts` | (none) | `MountData` |
+| `movement_profiles` | (none) | `MovementProfile` |
+| `mysteries` | (none) | `MysteryData` |
+| `npc` | (none) | `NPCData` |
+| `npc_offerings` | (none) | `NPCOffering` |
+| `oceans` | (none) | `OceanVolume` |
+| `physics_layers` | (none) | `LayerProfile` |
+| `quality` | (none) | `QualityProfile` |
+| `quests` | (none) | `QuestData` |
+| `recipes` | (none) | `RecipeData` |
+| `resources` | (none) | `Item` |
+| `roads` | (none) | `RoadData` |
+| `roots` | (none) | `InstanceTypeDefinition` |
+| `security` | (none) | `GateRuleData` |
+| `signs` | (none) | `SignProfile` |
+| `skills` | (none) | `SkillSchema` |
+| `spawn_tables` | (none) | `SpawnTableData` |
+| `species` | `species_` | `Species` |
+| `status_effects` | (none) | `StatusEffectData` |
+| `targets` | `target_` | `TargetSchema` |
+| `territories` | (none) | `TerritoryData` |
+| `thermals` | (none) | `ThermalUpdraft` |
+| `titles` | `title_` | `TitleData` |
+| `vehicles` | (none) | `VehicleData` |
+| `weapons` | (none) | `Item` |
+| `weather_events` | `weather_` | `WeatherEventData` |
+| `world_bosses` | `world_boss_` | `WorldBossData` |
+| `world_content` | `world_content_` | `WorldContentData` |
+| `worlds` | `world_` | `WorldData` |
+| `zones` | (none) | `ZoneData` |
+
+A family with no id prefix uses bare or schema-prefixed ids. When in doubt,
+copy a neighbour in the same folder.
 
 Ids are unique across the whole repo. Grep before you name:
 
 ```
 grep -rn 'id = "your_new_id"' game/data
 ```
-
----
 
 ## 3. Schemas
 

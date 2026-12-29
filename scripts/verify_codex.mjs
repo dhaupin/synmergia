@@ -137,14 +137,17 @@ check('graph: declaration edges embedded', Array.isArray(graph.edges) && graph.e
 check('graph: every family names its codex payload category',
   Array.isArray(graph.families) && graph.families.every((f) => typeof f.codexCategory === 'string' && f.codexCategory.length > 0),
   'a family without codexCategory would be invisible to the Codex');
+check('graph: baselines are embedded for the graph page',
+  Array.isArray(graph.baselines) && graph.baselines.length > 0,
+  `got ${Array.isArray(graph.baselines) ? graph.baselines.length : 0}`);
 
-// 6. Baseline doc section 4 is generated from relations.json: the doc and the
-//    graph must agree, or the build fails.
+// 6. Baseline doc sections 2 and 4 are generated from relations.json: the doc
+//    and the graph must agree, or the build fails.
 const baselineDoc = readFileSync(resolve(ROOT, 'labs/data-authoring-baseline.md'), 'utf-8');
 const decl = loadDeclaration(resolve(ROOT, 'game/data/relations.json'));
 const docDiff = docGraphDiff(baselineDoc, decl);
-check('docs: baseline section 4 matches game/data/relations.json', !docDiff,
-  docDiff ? `first difference at section line ${docDiff.line}: ${docDiff.got}` : '');
+check('docs: baseline sections 2 and 4 match game/data/relations.json', !docDiff,
+  docDiff ? `section ${docDiff.section || '2/4'} differs at line ${docDiff.line}: ${docDiff.got}` : '');
 
 console.log(`\n  verify:codex  ${pass} passed, ${fail} failed`);
 process.exit(fail === 0 ? 0 : 1);
