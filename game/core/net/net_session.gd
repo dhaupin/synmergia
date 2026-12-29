@@ -91,6 +91,10 @@ const MAX_CLIENTS: int = 7
 ## the hello handler and hear its named refusal.
 const REFUSAL_SLOTS: int = 8
 const DEFAULT_PORT: int = 10555
+## Longest body id a peer may claim at its handshake. A real agent id is a
+## record name, far below this; the cap keeps a bad hello from carrying an
+## unbounded string into the roster and the published state.
+const MAX_AGENT_ID_CHARS: int = 64
 ## Refusals all start with this, so a caller can tell a wire refusal from a
 ## local error without matching on prose.
 const REFUSAL_PREFIX: String = "net refused: "
@@ -585,6 +589,20 @@ func bind_seat_body(peer_id: int, body) -> Dictionary:
 		var body_id: String = str(body.get("entity_id"))
 		if not body_id.strip_edges().is_empty() and body_id != claimed:
 			return {"ok": false, "reason": REFUSAL_PREFIX + "seat body '%s' is not the body peer %d claimed ('%s')" % [body_id, peer_id, claimed]}
+	# One body, one peer. A body already seated to another peer is refused by
+	# name, so a later seat can never take a body another peer holds.
+	var seated_peers: Array = _seat_bodies.keys()
+	seated_peers.sort()
+	for raw in seated_peers:
+		var other := int(raw)
+		if other == peer_id:
+			continue
+		if _seat_bodies.get(raw) == body:
+			return {"ok": false,
+				"reason": REFUSAL_PREFIX + "seat body '%s' is already seated by peer %d" % [claimed, other]}
+		if peer_agent(other) == claimed:
+			return {"ok": false,
+				"reason": REFUSAL_PREFIX + "body id '%s' is already seated by peer %d" % [claimed, other]}
 	_seat_bodies[peer_id] = body
 	return {"ok": true, "reason": ""}
 
@@ -1331,13 +1349,41 @@ func _handle_host_message(from: int, kind: String, message: Dictionary) -> void:
 	if _peers.size() >= MAX_CLIENTS:
 		_refuse(from, "session full (%d clients)" % MAX_CLIENTS)
 		return
-	_peers[from] = {"agent": str(message.get("agent", "")), "tick": 0}
+	var claimed_agent: String = str(message.get("agent", "")).strip_edges()
+	var claim_refusal: String = _hello_refusal(from, claimed_agent)
+	if not claim_refusal.is_empty():
+		_refuse(from, claim_refusal)
+		return
+	_peers[from] = {"agent": claimed_agent, "tick": 0}
 	_send_to(from, {"type": MSG_WELCOME, "peer_id": from, "tick": _tick,
 		"version": protocol_version})
 	peer_joined.emit(from)
 	# The welcome is one peer's business; the roster is everyone's, and it is
 	# what makes a guest's seat list equal to the host's.
 	_send_roster()
+
+
+## Why the host refuses a peer's claimed body id at its handshake, or "" when
+## the claim is accepted. One body id belongs to one peer and never to the
+## host's own body: a duplicate claim would let an early peer be seated under a
+## later player's id (`bind_seat_for_body`) and cast as that player. An empty
+## claim is accepted: it seats no body at all and is only a roster row.
+func _hello_refusal(from: int, claimed_agent: String) -> String:
+	if claimed_agent.length() > MAX_AGENT_ID_CHARS:
+		return "body id claimed by peer %d is longer than %d characters" % [from, MAX_AGENT_ID_CHARS]
+	if claimed_agent.is_empty():
+		return ""
+	if claimed_agent == str(agent_id).strip_edges():
+		return "peer %d claimed the host's own body id '%s'" % [from, claimed_agent]
+	var peers: Array = _peers.keys()
+	peers.sort()
+	for raw in peers:
+		var other := int(raw)
+		if other == from:
+			continue
+		if str((_peers[raw] as Dictionary).get("agent", "")) == claimed_agent:
+			return "body id '%s' claimed by peer %d is already claimed by peer %d" % [claimed_agent, from, other]
+	return ""
 
 
 func _refuse(peer_id: int, why: String) -> void:
