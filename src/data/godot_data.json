@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-29T03:49:09.029Z",
+  "lastSyncedAt": "2026-12-29T04:29:04.186Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -12680,7 +12680,6 @@
       "min_level": 10,
       "max_level": 100,
       "combat_lockout": true,
-      "dungeon_id": "dungeon_forest_depths",
       "difficulty": 1,
       "required_party_size": 1,
       "is_two_way": true,
@@ -12715,7 +12714,6 @@
       "min_level": 20,
       "max_level": 100,
       "combat_lockout": true,
-      "dungeon_id": "dungeon_sunken_vault",
       "difficulty": 2,
       "required_party_size": 1,
       "is_two_way": true,
@@ -14851,9 +14849,9 @@
       "name": "Bandit Loot",
       "description": "Drops from Bandit enemies. Road-dogs rob ore carts as much as coin: their hauls carry silver and golden seam.",
       "entries": "[{\n\"item_id\": \"potion_health_small\",\n\"min_quantity\": 1,\n\"max_quantity\": 3,\n\"drop_rate\": 0.4,\n\"rarity_weight\": 1.0,\n\"is_guaranteed\": false,\n\"conditions\": []",
+      "currency_id": "currency_gold",
       "currency_drops": [
         {
-          "currency_id": "currency_gold",
           "min_amount": 5,
           "max_amount": 20,
           "drop_rate": 0.9,
@@ -14958,9 +14956,9 @@
       "name": "Copper Seam",
       "description": "The low seams give up their copper a handful at a time: green-veined ore, the grit the wheel leaves, and slag the forge always keeps.",
       "entries": "[{\n\"item_id\": \"res_copper_ore\",\n\"min_quantity\": 1,\n\"max_quantity\": 3,\n\"drop_rate\": 0.35,\n\"rarity_weight\": 1.6,\n\"is_guaranteed\": false,\n\"conditions\": []",
+      "currency_id": "currency_gold",
       "currency_drops": [
         {
-          "currency_id": "currency_gold",
           "min_amount": 2,
           "max_amount": 9,
           "drop_rate": 0.5,
@@ -15074,9 +15072,9 @@
       "name": "Salvage Yard",
       "description": "What the wrecks leave behind: hammered plate, conduit wire pulled whole, the odd tide token, and dust the bench swept up.",
       "entries": "[{\n\"item_id\": \"res_salvage_plate\",\n\"min_quantity\": 1,\n\"max_quantity\": 2,\n\"drop_rate\": 0.30,\n\"rarity_weight\": 1.5,\n\"is_guaranteed\": false,\n\"conditions\": []",
+      "currency_id": "currency_gold",
       "currency_drops": [
         {
-          "currency_id": "currency_gold",
           "min_amount": 5,
           "max_amount": 20,
           "drop_rate": 0.6,
@@ -15121,9 +15119,9 @@
       "name": "Sky Crate Daily Loot",
       "description": "Rewards from the Concord's daily sky observation crate. Contents lean toward coin and soul; storm days may yet surprise.",
       "entries": "[{\n\"item_id\": \"potion_health_small\",\n\"min_quantity\": 1,\n\"max_quantity\": 3,\n\"drop_rate\": 0.6,\n\"rarity_weight\": 1.0,\n\"is_guaranteed\": false,\n\"conditions\": []",
+      "currency_id": "currency_gold",
       "currency_drops": [
         {
-          "currency_id": "currency_gold",
           "min_amount": 15,
           "max_amount": 40,
           "drop_rate": 1,
@@ -15171,9 +15169,9 @@
       "name": "Slime Loot",
       "description": "Drops from Slime enemies. Mostly gel and junk; even the junk includes common seam-ore (slimes sift the ground).",
       "entries": "[{\n\"item_id\": \"potion_health_small\",\n\"min_quantity\": 1,\n\"max_quantity\": 1,\n\"drop_rate\": 0.15,\n\"rarity_weight\": 1.0,\n\"is_guaranteed\": false,\n\"conditions\": []",
+      "currency_id": "currency_gold",
       "currency_drops": [
         {
-          "currency_id": "currency_gold",
           "min_amount": 1,
           "max_amount": 4,
           "drop_rate": 0.6,
@@ -15237,9 +15235,9 @@
       "name": "Wolf Loot",
       "description": "Drops from Grey Wolf enemies. Pack carriers bite for seam-iron: copper shows up crushed in the denmaw.",
       "entries": "[{\n\"item_id\": \"potion_health_small\",\n\"min_quantity\": 1,\n\"max_quantity\": 2,\n\"drop_rate\": 0.3,\n\"rarity_weight\": 1.0,\n\"is_guaranteed\": false,\n\"conditions\": []",
+      "currency_id": "currency_gold",
       "currency_drops": [
         {
-          "currency_id": "currency_gold",
           "min_amount": 2,
           "max_amount": 8,
           "drop_rate": 0.9,
@@ -23635,7 +23633,6 @@
         "a": 1
       },
       "allow_bridges": true,
-      "deck_visual_id": "plank_simple",
       "quest_followable": true,
       "_sourceFile": "game/data/roads/road_cobblestone.tres",
       "_scriptClass": "RoadData"
@@ -23658,7 +23655,6 @@
         "a": 1
       },
       "allow_bridges": true,
-      "deck_visual_id": "plank_simple",
       "quest_followable": true,
       "_sourceFile": "game/data/roads/road_trail_dirt.tres",
       "_scriptClass": "RoadData"
@@ -35035,7 +35031,6 @@
       "column_height": 220,
       "strength": 0,
       "launch_speed": 30,
-      "feeds_thermal_id": "thermal_meadow_column",
       "lore": "Rings of old-world alloy, humming faintly. The elders say the ancients did not build stairs -- they built throws.",
       "_sourceFile": "game/data/thermals/launcher_haven_spire.tres",
       "_scriptClass": "ThermalUpdraft"
@@ -35058,7 +35053,6 @@
       "column_height": 220,
       "strength": 0,
       "launch_speed": 32,
-      "feeds_thermal_id": "thermal_coliseum_bowl",
       "lore": "Two standing stones and a basin of cool fire. It waits for the shard to remember how to wake it.",
       "_sourceFile": "game/data/thermals/launcher_meadow_gate.tres",
       "_scriptClass": "ThermalUpdraft"
@@ -35082,7 +35076,6 @@
       "column_height": 90,
       "strength": 0,
       "launch_speed": 30,
-      "feeds_thermal_id": "thermal_underworld_vent_east",
       "lore": "The ancients built one door out of the Deep Root and one throw up to it: a stone ring by the Ascent that hurls a wake rider into the deep dark, where the wings catch the East Stack and ride the wall's own currents. It sleeps until the shard says the mystery moves -- the underworld's launcher, dormant like every other piece of the old machine (prd-mystery land).",
       "_sourceFile": "game/data/thermals/thermal_ascent_thrower.tres",
       "_scriptClass": "ThermalUpdraft"
@@ -35105,7 +35098,6 @@
       "column_height": 200,
       "strength": 0.9,
       "launch_speed": 26,
-      "feeds_thermal_id": "",
       "lore": "Ten thousand shouted duels warmed the air in the bowl. The sky remembers a crowd.",
       "_sourceFile": "game/data/thermals/thermal_coliseum_bowl.tres",
       "_scriptClass": "ThermalUpdraft"
@@ -35128,7 +35120,6 @@
       "column_height": 140,
       "strength": 0.7,
       "launch_speed": 26,
-      "feeds_thermal_id": "",
       "lore": "The warm breath of the valley, rising off the hearth-stones since before the village had a name.",
       "_sourceFile": "game/data/thermals/thermal_haven_rise.tres",
       "_scriptClass": "ThermalUpdraft"
@@ -35151,7 +35142,6 @@
       "column_height": 120,
       "strength": 0.5,
       "launch_speed": 26,
-      "feeds_thermal_id": "",
       "lore": "Pollens and warm air braid together here; the birds learned the spiral before the people did.",
       "_sourceFile": "game/data/thermals/thermal_meadow_column.tres",
       "_scriptClass": "ThermalUpdraft"
@@ -35175,7 +35165,6 @@
       "column_height": 70,
       "strength": 0.55,
       "launch_speed": 26,
-      "feeds_thermal_id": "",
       "lore": "A crack in the shell that breathes upward always: the Deep Root's standing column. The wing folk circle it the way surface fliers ride the Concord lift -- the underworld's air answered the roof fell and never stopped asking why.",
       "_sourceFile": "game/data/thermals/thermal_underworld_vent_east.tres",
       "_scriptClass": "ThermalUpdraft"
@@ -35199,7 +35188,6 @@
       "column_height": 60,
       "strength": 0.45,
       "launch_speed": 26,
-      "feeds_thermal_id": "",
       "lore": "The gentle vein: a smaller crack that exhales over the mycelium field. The Warden says the flow vein is the underworld's own breath -- slow, patient, and waking nobody.",
       "_sourceFile": "game/data/thermals/thermal_underworld_vent_flow.tres",
       "_scriptClass": "ThermalUpdraft"
@@ -35222,7 +35210,6 @@
       "column_height": 120,
       "strength": 0.6,
       "launch_speed": 26,
-      "feeds_thermal_id": "",
       "lore": "A rift-draft climbing off the eastern scar. The marshals pretend they do not use it to reposition.",
       "_sourceFile": "game/data/thermals/thermal_valley_east.tres",
       "_scriptClass": "ThermalUpdraft"
@@ -35245,7 +35232,6 @@
       "column_height": 120,
       "strength": 0.6,
       "launch_speed": 26,
-      "feeds_thermal_id": "",
       "lore": "The western wall exhales at dusk. Drop-disengage, ride, and fall back into the circle before the fog forgets you.",
       "_sourceFile": "game/data/thermals/thermal_valley_west.tres",
       "_scriptClass": "ThermalUpdraft"
@@ -35269,7 +35255,6 @@
       "strength": 0.65,
       "launch_speed": 26,
       "spin_speed": 6,
-      "feeds_thermal_id": "",
       "lore": "Haven's chimneys do not all breathe straight. Two doors down from the Rise the warm air leans as it climbs -- the old folk call it the kitchen turn, and the only honest way to cross the west field without a wing is to step in and let it carry you. The Concord surveyed it as a weather habit; the gliders call it a road.",
       "_sourceFile": "game/data/thermals/vortex_haven_whirl.tres",
       "_scriptClass": "ThermalUpdraft"
@@ -35293,7 +35278,6 @@
       "strength": 0.7,
       "launch_speed": 26,
       "spin_speed": 7.5,
-      "feeds_thermal_id": "",
       "lore": "The valley's two lifts stand east and west of the bowl, and between them the air turns. The Gyre is the turn: a wide slow wheel that picks a body up and hands it to the far rim. Arena crowds swear the heat climbs in a spiral here because the valley itself remembers being a caldera; the rangers only say the grass leans one way.",
       "_sourceFile": "game/data/thermals/vortex_valley_gyre.tres",
       "_scriptClass": "ThermalUpdraft"

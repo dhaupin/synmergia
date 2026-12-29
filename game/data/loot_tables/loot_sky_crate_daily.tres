@@ -32,8 +32,8 @@ entries = [{
 "is_guaranteed": false,
 "conditions": []
 }]
+currency_id = "currency_gold"
 currency_drops = [{
-"currency_id": "currency_gold",
 "min_amount": 15,
 "max_amount": 40,
 "drop_rate": 1.0,

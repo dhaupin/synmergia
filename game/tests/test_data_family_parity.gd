@@ -87,6 +87,38 @@ func _run() -> void:
 	if not missing_dir.is_empty():
 		print("    missing dirs: " + str(missing_dir))
 
+	# The other direction: a directory that holds .tres records must be in the
+	# relation table, or a new family ships with no declaration row.
+	var undeclared_dirs: Array = []
+	var data_dir := DirAccess.open("res://data")
+	if data_dir != null:
+		data_dir.list_dir_begin()
+		var dname := data_dir.get_next()
+		while dname != "":
+			if dname != "." and dname != ".." and data_dir.current_is_dir():
+				var has_tres := false
+				var stack: Array = ["res://data/" + dname]
+				while not stack.is_empty() and not has_tres:
+					var cur: String = stack.pop_back()
+					var sub := DirAccess.open(cur)
+					if sub == null:
+						continue
+					sub.list_dir_begin()
+					var fname := sub.get_next()
+					while fname != "":
+						if fname != "." and fname != "..":
+							if sub.current_is_dir():
+								stack.append(cur + "/" + fname)
+							elif fname.ends_with(".tres"):
+								has_tres = true
+						fname = sub.get_next()
+				if has_tres and not declared.has(dname):
+					undeclared_dirs.append(dname)
+			dname = data_dir.get_next()
+	_check("every data directory holding .tres records is a declared family", undeclared_dirs.is_empty())
+	if not undeclared_dirs.is_empty():
+		print("    undeclared dirs: " + str(undeclared_dirs))
+
 	var src := FileAccess.get_file_as_string(DS_PATH)
 	_check("data_service source is readable", not src.is_empty())
 	var targets := _scan_targets(src)

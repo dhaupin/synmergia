@@ -64,7 +64,7 @@
     {
       "key": "dialogue_variants",
       "schema": "DialogueVariantData",
-      "idPrefix": "variant_"
+      "idPrefix": ""
     },
     {
       "key": "dialogues",
@@ -299,6 +299,13 @@
   ],
   "edges": [
     {
+      "family": "accessories",
+      "field": "gear_model_id",
+      "target": "models",
+      "kind": "ref",
+      "required": true
+    },
+    {
       "family": "achievements",
       "field": "target_type",
       "kind": "literal",
@@ -308,6 +315,13 @@
       "family": "achievements",
       "field": "title_reward",
       "target": "titles",
+      "kind": "ref",
+      "required": true
+    },
+    {
+      "family": "armors",
+      "field": "gear_model_id",
+      "target": "models",
       "kind": "ref",
       "required": true
     },
@@ -336,6 +350,13 @@
       "family": "balance",
       "field": "items_by_role",
       "target": "weapons",
+      "kind": "nested",
+      "required": true
+    },
+    {
+      "family": "balance",
+      "field": "plots.zone_id",
+      "target": "zones",
       "kind": "nested",
       "required": true
     },
@@ -420,6 +441,13 @@
     },
     {
       "family": "consumables",
+      "field": "opens_loot_table_id",
+      "target": "loot_tables",
+      "kind": "ref",
+      "required": true
+    },
+    {
+      "family": "consumables",
       "field": "use_skill_id",
       "target": "skills",
       "kind": "ref",
@@ -449,6 +477,13 @@
       "family": "currencies",
       "field": "faction_id",
       "target": "factions",
+      "kind": "ref",
+      "required": true
+    },
+    {
+      "family": "dialogue_variants",
+      "field": "dialogue_id",
+      "target": "dialogues",
       "kind": "ref",
       "required": true
     },
@@ -568,12 +603,6 @@
     },
     {
       "family": "gateways",
-      "field": "dungeon_id",
-      "kind": "literal",
-      "note": "a dungeon NAME stem; the gateway record is <stem>_entrance"
-    },
-    {
-      "family": "gateways",
       "field": "reverse_gateway_id",
       "target": "gateways",
       "kind": "ref",
@@ -677,9 +706,9 @@
     },
     {
       "family": "loot_tables",
-      "field": "currency_drops.currency_id",
+      "field": "currency_id",
       "target": "currencies",
-      "kind": "nested",
+      "kind": "ref",
       "required": true
     },
     {
@@ -770,13 +799,6 @@
     },
     {
       "family": "npc_offerings",
-      "field": "dialogue_id",
-      "target": "dialogues",
-      "kind": "ref",
-      "required": true
-    },
-    {
-      "family": "npc_offerings",
       "field": "quest_ids",
       "target": "quests",
       "kind": "refs",
@@ -835,6 +857,13 @@
       "field": "next_quest_id",
       "target": "quests",
       "kind": "ref",
+      "required": true
+    },
+    {
+      "family": "quests",
+      "field": "objectives.item_id",
+      "target": "items",
+      "kind": "nested",
       "required": true
     },
     {
@@ -923,12 +952,6 @@
       ],
       "kind": "nested",
       "required": true
-    },
-    {
-      "family": "roads",
-      "field": "deck_visual_id",
-      "kind": "literal",
-      "note": "a texture/visual stem resolved by the renderer"
     },
     {
       "family": "skills",
@@ -1028,13 +1051,6 @@
     },
     {
       "family": "thermals",
-      "field": "feeds_thermal_id",
-      "target": "thermals",
-      "kind": "ref",
-      "required": true
-    },
-    {
-      "family": "thermals",
       "field": "world_id",
       "target": "worlds",
       "kind": "ref",
@@ -1069,6 +1085,13 @@
       "field": "route_gateways",
       "target": "gateways",
       "kind": "nested",
+      "required": true
+    },
+    {
+      "family": "weapons",
+      "field": "gear_model_id",
+      "target": "models",
+      "kind": "ref",
       "required": true
     },
     {
@@ -1149,6 +1172,13 @@
       "field": "terrain_backend_id",
       "kind": "literal",
       "note": "a terrain backend key (sundered), not a content record"
+    },
+    {
+      "family": "zones",
+      "field": "biome_ids",
+      "target": "biomes",
+      "kind": "refs",
+      "required": true
     },
     {
       "family": "zones",
