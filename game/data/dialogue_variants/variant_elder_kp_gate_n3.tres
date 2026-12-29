@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_elder_kp_gate_n3"
+weather_event = "kp_gate"
+weather_band = "aurora"
+dialogue_id = "village_elder_greeting"
+node_index = 3
+speaker = "Village Elder"
+priority = 1
+visit_ordinal = 0
+text = "Under a green gate the Gloamwood leans closer, young one. The old roots remember the road that opened before Haven had a fence. Do not walk the treeline tonight."

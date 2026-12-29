@@ -112,6 +112,22 @@ const PINS := {
 	"variant_tidewright_bloom": "Warm storm and the treeline pushing at the fence. I patch what the Bloom leans on, and I charge the same whether it is rain or roots doing the leaning.",
 	"variant_warden_trainer_bloom": "Warm rain brings the Bloom up, and the Bloom does not fight fair. Feet square, blade steady -- the old arts are what keep a spore-cloud off your skin.",
 	"variant_warden_trainer_bloom_n1": "The old arts were taught for weather like this. A Bloom stirring in warm rain is why the forms are short, clean and slow.",
+	"variant_elder_kp_gate": "Look up, young one. The tempest has burned green over the ridge -- that is the gate, and the Concord keeps its rule steady for it. Stand still, read the sky, and do not walk into the Gloamwood tonight.",
+	"variant_elder_kp_gate_b": "The sky has turned green over the Home Ring, young one. When the tempest gate opens, the old roads listen. Stay on the near side of the fence and keep your feet quiet.",
+	"variant_elder_kp_gate_c": "You picked a rare hour to knock. The aurora is full and the tempest has opened the green gate. In weather like this Haven keeps its lamps low and its ledger close.",
+	"variant_elder_kp_gate_d": "Hear that hum under the wind? The green gate is open overhead. The Concord says stand still and read it; I say stay where I can see you until it closes.",
+	"variant_elder_kp_gate_n3": "Under a green gate the Gloamwood leans closer, young one. The old roots remember the road that opened before Haven had a fence. Do not walk the treeline tonight.",
+	"variant_elder_kp_gate_n5": "The Home Ring was raised to hold weather like this, and the green gate tests it. The east wall stands, the tarn stays cold, and Haven Shore keeps its landing. That is all the Concord needs from us tonight.",
+	"variant_deep_warden_kp_gate": "A visitor, and the sky above the Deep Root has opened. The tempest has burned green -- that is the gate, and the wall reads it before any of us. Stand clear of the cistern lip and listen.",
+	"variant_deep_warden_kp_gate_b": "The strata are bright as a forge and the green gate is open overhead. When the tempest writes on the sky, the deep answers on the wall. You are standing in the middle of it.",
+	"variant_deep_warden_kp_gate_c": "Look up through the hollow. The aurora is full and the green gate is open. The old keepers called it the hour the stone remembers; down here I call it a reason to count twice.",
+	"variant_deep_warden_kp_gate_d": "You came down at a loud hour. The green gate is open above the roots, and the whole wall is humming. Keep your voice low and your footing sure -- the deep notices guests on a night like this.",
+	"variant_deep_warden_kp_gate_n1": "The green gate is open over the hollow, and the inner wall answers. When the tempest burns like this, the whole skin of the world remembers its seam. That is what you are standing under.",
+	"variant_deep_warden_kp_gate_n10": "On a green gate night, do what the old keepers did: stand still, keep your lamp low, and count what the wall shows you. The gate is open, not broken. Let it close on its own.",
+	"variant_elder_storm_b": "The ridge is groaning, young one. Rain will follow the wind before long -- get your business done and be under a roof when it breaks.",
+	"variant_salvor_storm_b": "Wind on the strait and the shoal moving under it. If you mean to dive, wait for the turn; if you mean to buy, the rope is dry and the price is fair.",
+	"variant_ferryman_cloudy_b": "Fog thick enough to drink. The barque waits at the moor pin until it lifts -- I will not row blind past a buoy I cannot see.",
+	"variant_ferryman_storm_b": "Hear the wind in the rigging? The barque holds at the pin until it eases. If you want the island today, you will want patience and a dry cloak.",
 }
 
 const VOICE_FORBIDDEN := ["tech", "magic", "god", "ai ", " sentience", "pvp"]
@@ -259,24 +275,40 @@ func _run() -> void:
 		var tree_res = dlg.get_dialogue(tree)
 		dlg.set_weather_band_override(band)
 		dlg.set_weather_event_override(event_id)
-		if not dlg.start_dialogue(str(tree_res.npc_id), tree):
-			swap_bad.append("%s start failed" % vid)
-			continue
 		var path := _path_to(tree_res, idx)
 		if path.is_empty() and idx > 0:
 			swap_bad.append("%s unreachable node %d" % [vid, idx])
 			continue
+		dlg.reset_talk_memory()
+		# Rows with a higher visit_ordinal are reached on a later talk to the
+		# same node: walk the earlier talks first, then check this row.
+		var warm_ok := true
+		for warm in range(int(row.get("visit_ordinal"))):
+			if not dlg.start_dialogue(str(tree_res.npc_id), tree):
+				warm_ok = false
+				break
+			for ci in path:
+				dlg.select_choice(int(ci))
+			dlg.end_dialogue()
+		if not warm_ok or not dlg.start_dialogue(str(tree_res.npc_id), tree):
+			swap_bad.append("%s start failed" % vid)
+			continue
 		for ci in path:
 			dlg.select_choice(int(ci))
 		var seen: Dictionary = dlg.get_current_node()
+		# A getter read must not consume another repeat-talk line.
+		var seen_again: Dictionary = dlg.get_current_node()
 		var base_node: Dictionary = tree_res.get_node(idx)
 		if str(seen.get("text", "")) != str(PINS[vid]):
 			swap_bad.append("%s text=%s" % [vid, str(seen.get("text", "")).substr(0, 30)])
+		if str(seen_again.get("text", "")) != str(seen.get("text", "")):
+			swap_bad.append("%s changed between getter reads" % vid)
 		if str(seen.get("speaker", "")) != str(base_node.get("speaker", "")):
 			swap_bad.append("%s speaker changed" % vid)
 		if (seen.get("choices", []) as Array).size() != (base_node.get("choices", []) as Array).size():
 			swap_bad.append("%s choices changed" % vid)
 		dlg.end_dialogue()
+	dlg.reset_talk_memory()
 	_check(swap_bad.is_empty(), "every variant swaps its own node line and keeps speaker/choices: %s" % str(swap_bad))
 
 	# Band matches but the named event does not -> base line.
@@ -399,6 +431,67 @@ func _run() -> void:
 			we._aurora_open[mid] = 0
 		we._close_expired_aurora_windows()
 	we.queue_free()
+
+	# --- E. REPEAT TALK MEMORY (T119): a second talk to the same node picks a
+	# different opening row where one exists, and a node whose rows are all used
+	# does not repeat a line used in the last few talks.
+	dlg.set_weather_band_override("storm")
+	dlg.set_weather_event_override("storm_pack")
+	dlg.reset_talk_memory()
+	dlg.start_dialogue("npc_salvor_wreck", "sundered_salvor_talk")
+	var mag_first := str(dlg.get_current_node().get("text", ""))
+	var mag_read_again := str(dlg.get_current_node().get("text", ""))
+	dlg.end_dialogue()
+	dlg.start_dialogue("npc_salvor_wreck", "sundered_salvor_talk")
+	var mag_second := str(dlg.get_current_node().get("text", ""))
+	dlg.end_dialogue()
+	_check(mag_read_again == mag_first, "a getter read keeps the same line and does not burn a repeat turn")
+	_check(mag_first == str(PINS["variant_salvor_storm"]), "the first Mag storm talk opens on the first row")
+	_check(mag_second != mag_first and mag_second == str(PINS["variant_salvor_storm_b"]),
+		"the second Mag storm talk opens on a different authored row")
+	var mag_recent: Array = dlg.recent_talk_rows("sundered_salvor_talk", 0, "Mag")
+	_check(mag_recent == ["variant_salvor_storm", "variant_salvor_storm_b"],
+		"repeat memory keeps the last rows used at the node: %s" % str(mag_recent))
+
+	# An exhausted opening node with four kp_gate rows: four talks show all four
+	# distinct rows, and later talks never repeat a line used in the last 3 talks.
+	dlg.set_weather_band_override("aurora")
+	dlg.set_weather_event_override("kp_gate")
+	dlg.reset_talk_memory()
+	var elder_lines: Array = []
+	for turn in range(7):
+		dlg.start_dialogue("npc_village_elder", "village_elder_greeting")
+		elder_lines.append(str(dlg.get_current_node().get("text", "")))
+		dlg.end_dialogue()
+	var first_four := {}
+	for i in range(4):
+		first_four[elder_lines[i]] = true
+	_check(first_four.size() == 4, "four kp_gate talks show all four Elder gate lines (%d distinct)" % first_four.size())
+	_check(elder_lines[0] == str(PINS["variant_elder_kp_gate"])
+		and elder_lines[1] == str(PINS["variant_elder_kp_gate_b"])
+		and elder_lines[2] == str(PINS["variant_elder_kp_gate_c"])
+		and elder_lines[3] == str(PINS["variant_elder_kp_gate_d"]),
+		"the kp_gate rows rotate in their authored visit order")
+	var repeat_hits: Array = []
+	for i in range(4, 7):
+		for back in range(1, 4):
+			if elder_lines[i] == elder_lines[i - back]:
+				repeat_hits.append("turn %d repeats turn %d" % [i, i - back])
+	_check(repeat_hits.is_empty(), "the exhausted Elder node avoids lines from the last 3 talks: %s" % str(repeat_hits))
+	# Deep Warden rotates its own kp_gate opening rows on the same rule.
+	dlg.reset_talk_memory()
+	dlg.start_dialogue("npc_deep_warden", "deep_warden_greeting")
+	var ward_first := str(dlg.get_current_node().get("text", ""))
+	dlg.end_dialogue()
+	dlg.start_dialogue("npc_deep_warden", "deep_warden_greeting")
+	var ward_second := str(dlg.get_current_node().get("text", ""))
+	dlg.end_dialogue()
+	_check(ward_first == str(PINS["variant_deep_warden_kp_gate"])
+		and ward_second == str(PINS["variant_deep_warden_kp_gate_b"]),
+		"the Deep Warden kp_gate opening rotates on the second talk")
+	dlg.set_weather_band_override("")
+	dlg.set_weather_event_override("")
+	dlg.reset_talk_memory()
 
 	_finish()
 

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_deep_warden_kp_gate"
+weather_event = "kp_gate"
+weather_band = "aurora"
+dialogue_id = "deep_warden_greeting"
+node_index = 0
+speaker = "Deep Warden"
+priority = 1
+visit_ordinal = 0
+text = "A visitor, and the sky above the Deep Root has opened. The tempest has burned green -- that is the gate, and the wall reads it before any of us. Stand clear of the cistern lip and listen."

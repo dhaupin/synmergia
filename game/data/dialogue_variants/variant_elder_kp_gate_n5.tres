@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_elder_kp_gate_n5"
+weather_event = "kp_gate"
+weather_band = "aurora"
+dialogue_id = "village_elder_greeting"
+node_index = 5
+speaker = "Village Elder"
+priority = 1
+visit_ordinal = 0
+text = "The Home Ring was raised to hold weather like this, and the green gate tests it. The east wall stands, the tarn stays cold, and Haven Shore keeps its landing. That is all the Concord needs from us tonight."
