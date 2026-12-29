@@ -26,12 +26,18 @@ var _guilds: Dictionary = {}
 # Player to guild mapping (entity_id -> guild_id)
 var _player_guilds: Dictionary = {}
 
+## Named persistence store (STORE_MANIFEST "guilds"; listed in
+## BackendFactory.DURABLE_STORES, like TitleService's "player_titles"), so
+## every guild row lives in one store the adapters can swap or snapshot.
+const STORE_NAME := "guilds"
 ## DictStore key prefix
 const _kv_prefix := "guild:"
 ## Row format stamp ("v"). Rows written before guilds persisted their
 ## roster carry none: they are creation snapshots (leader only, never
 ## erased on disband), so the loader drops them instead of resurrecting.
 const _ROW_VERSION: int = 2
+## Bounded audit trail: one entry {who, what, when, detail} per durable change.
+const AUDIT_MAX: int = 200
 
 # Guild limits (using GameConfig for centralized configuration)
 const MAX_GUILD_NAME_LENGTH: int = GameConfig.Guild.MAX_NAME_LENGTH
@@ -87,6 +93,13 @@ var _next_alliance_invite_id: int = 1
 # Alliances (alliance_id -> {name, guild_ids})
 var _alliances: Dictionary = {}
 
+## Guild ids whose stored row the loader refused (corrupt / torn). The row is
+## kept in the store for inspection and the guild is left unloaded.
+var _corrupt_guilds: Dictionary = {}
+## Audit trails read back from disband tombstones (id -> Array), so a
+## disbanded guild's history stays readable.
+var _archived_audits: Dictionary = {}
+
 signal guild_created(guild_id: String, name: String, leader_id: String)
 signal guild_disbanded(guild_id: String)
 signal player_joined_guild(guild_id: String, player_id: String, rank: GuildRank)
@@ -109,6 +122,8 @@ signal alliance_invite_sent(alliance_id: String, from_guild_id: String, to_guild
 signal alliance_invite_accepted(alliance_id: String, to_guild_id: String)
 signal alliance_invite_declined(alliance_id: String, to_guild_id: String)
 signal alliance_invite_expired(alliance_id: String, to_guild_id: String)
+## A stored row was refused at load by name; the guild stays unloaded.
+signal guild_load_refused(guild_id: String, reason: String)
 
 func _ready() -> void:
 	GameLog.info("GuildService: Ready")
@@ -182,12 +197,15 @@ func create_guild(name: String, tag: String, leader_id: String) -> String:
 	},
 	"alliance_id": "",
 	"notice": "",
-	"motd": "Welcome to the guild!"
+		"motd": "Welcome to the guild!",
+		"applications": [],
+		"invites": [],
+		"audit": []
 	}
 
 	_guilds[guild_id] = guild
 	_player_guilds[leader_id] = guild_id
-	_persist_guild(guild_id)
+	_commit_guild(guild_id, leader_id, "guild_created", {"name": name, "tag": tag.to_upper()})
 	# A new guild owns a vault from its first day: opening the Bank's Guild
 	# tab must show the empty vault, not "No vault is open on this tab."
 	var vault := _vault_service()
@@ -227,11 +245,19 @@ func disband_guild(leader_id: String) -> bool:
 	for member in guild["members"]:
 		_player_guilds.erase(member["id"])
 
-		# Clean up applications
+		# Clean up applications and invites that pointed at this guild
 	_pending_applications.erase(guild_id)
+	for invite_id in _pending_guild_invites.keys().duplicate():
+		if str(_pending_guild_invites[invite_id].get("guild_id", "")) == guild_id:
+			_pending_guild_invites.erase(invite_id)
 
+	# One last commit: a tombstone keeps the audit trail readable and leaves
+	# no live guild behind; the loader never resurrects a disbanded row.
+	_append_audit(guild, leader_id, "guild_disbanded", {})
+	var tombstone := {"v": _ROW_VERSION, "id": guild_id, "disbanded": true, "audit": guild.get("audit", [])}
 	_guilds.erase(guild_id)
-	_persist_guild(guild_id)  # erases the stored row (no longer in _guilds)
+	_store().set_kv(_kv_prefix + guild_id, tombstone)
+	_archived_audits[guild_id] = tombstone["audit"]
 	guild_disbanded.emit(guild_id)
 	GameLog.info("GuildService: Disbanded guild %s" % guild_id)
 
@@ -412,12 +438,14 @@ func invite_player(inviter_id: String, target_id: String) -> bool:
 	var invite_id := str(_next_invite_id)
 	_next_invite_id += 1
 	_pending_guild_invites[invite_id] = {
+	"id": invite_id,
 	"guild_id": guild_id,
 	"from_id": inviter_id,
 	"to_id": target_id,
 	"created_at": Time.get_unix_time_from_system(),
 	"expires_at": Time.get_unix_time_from_system() + _INVITE_TIMEOUT_SECONDS
 	}
+	_commit_guild(guild_id, inviter_id, "invite_sent", {"invite_id": invite_id, "to_id": target_id})
 	guild_invite_sent.emit(guild_id, inviter_id, target_id)
 	GameLog.info("GuildService: %s invited %s to guild %s (invite_id: %s)" % [inviter_id, target_id, guild_id, invite_id])
 
@@ -450,6 +478,7 @@ func apply_to_guild(player_id: String, guild_id: String) -> bool:
 	"applied_at": Time.get_unix_time_from_system(),
 	"message": ""
 	})
+	_commit_guild(guild_id, player_id, "application_submitted", {"applicant_id": player_id})
 
 	GameLog.info("GuildService: %s applied to guild %s" % [player_id, guild_id])
 	return true
@@ -471,18 +500,24 @@ func accept_application(approver_id: String, applicant_id: String) -> bool:
 
 		# Remove from applications
 	var applications: Array = _pending_applications.get(guild_id, [])
-	var removed := false
+	var removed_app: Dictionary = {}
 	for i in range(applications.size()):
 		if applications[i]["id"] == applicant_id:
+			removed_app = applications[i]
 			applications.remove_at(i)
-			removed = true
 			break
 
-	if not removed:
+	if removed_app.is_empty():
 		return false
 
-		# Add to guild
-	return _add_member(guild_id, applicant_id, GuildRank.RECRUIT)
+		# Add to guild; the join commit also writes the removed application
+	if not _add_member(guild_id, applicant_id, GuildRank.RECRUIT, approver_id,
+			"application_accepted", {"applicant_id": applicant_id}):
+		# No commit happened on a refusal: restore the application in memory
+		# so memory and the stored row still agree.
+		_pending_applications[guild_id].append(removed_app)
+		return false
+	return true
 
 ## Pending guild invites for one guild. guild_ui._refresh_pending called
 ## this method before it existed -- the invite browser could never
@@ -513,16 +548,20 @@ func accept_guild_invite(invite_id: String, player_id: String) -> bool:
 	if str(inv.get("to_id", "")) != player_id:
 		return false
 	if _player_guilds.has(player_id):
+		var held_guild: String = str(inv.get("guild_id", ""))
 		_pending_guild_invites.erase(invite_id)
-		_persist_invite_erase(invite_id)
+		if _guilds.has(held_guild):
+			_commit_guild(held_guild, player_id, "invite_withdrawn", {"invite_id": invite_id})
 		return false
 
 	var guild_id: String = str(inv.get("guild_id", ""))
 	var inviter_id: String = str(inv.get("from_id", ""))
 	_pending_guild_invites.erase(invite_id)
-	_persist_invite_erase(invite_id)
 
-	if not _add_member(guild_id, player_id, GuildRank.RECRUIT):
+	if not _add_member(guild_id, player_id, GuildRank.RECRUIT, player_id,
+			"invite_accepted", {"invite_id": invite_id, "from_id": inviter_id}):
+		# No commit happened on a refusal: restore the invite in memory.
+		_pending_guild_invites[invite_id] = inv
 		return false
 
 	guild_invite_accepted.emit(guild_id, inviter_id, player_id)
@@ -541,7 +580,8 @@ func decline_guild_invite(invite_id: String, player_id: String) -> bool:
 	var guild_id: String = str(inv.get("guild_id", ""))
 	var inviter_id: String = str(inv.get("from_id", ""))
 	_pending_guild_invites.erase(invite_id)
-	_persist_invite_erase(invite_id)
+	if _guilds.has(guild_id):
+		_commit_guild(guild_id, player_id, "invite_declined", {"invite_id": invite_id, "from_id": inviter_id})
 
 	guild_invite_declined.emit(guild_id, inviter_id, player_id)
 	_notify_player(inviter_id, "%s declined your guild invite." % player_id, NotifKind.SECURITY_BLOCKED, "invite_dec_%s" % invite_id)
@@ -554,14 +594,20 @@ func decline_guild_invite(invite_id: String, player_id: String) -> bool:
 ## connect map listens on the guild one).
 func _sweep_expired_invites() -> void:
 	var now := Time.get_unix_time_from_system()
+	var expired_by_guild: Dictionary = {}
 	for invite_id in _pending_guild_invites.keys().duplicate():
 		var inv: Dictionary = _pending_guild_invites[invite_id]
 		if float(inv.get("expires_at", 0.0)) <= now:
 			var guild_id: String = str(inv.get("guild_id", ""))
 			var to_id: String = str(inv.get("to_id", ""))
 			_pending_guild_invites.erase(invite_id)
-			_persist_invite_erase(invite_id)
+			if not expired_by_guild.has(guild_id):
+				expired_by_guild[guild_id] = []
+			expired_by_guild[guild_id].append(invite_id)
 			guild_invite_expired.emit(guild_id, to_id)
+	for guild_id in expired_by_guild.keys():
+		if _guilds.has(guild_id):
+			_commit_guild(guild_id, "system", "invites_expired", {"invite_ids": expired_by_guild[guild_id]})
 	for invite_id in _pending_alliance_invites.keys().duplicate():
 		var inv: Dictionary = _pending_alliance_invites[invite_id]
 		if float(inv.get("expires_at", 0.0)) <= now:
@@ -583,8 +629,9 @@ func _process(delta: float) -> void:
 		return
 	_sweep_expired_invites()
 
-## Add member to guild
-func _add_member(guild_id: String, player_id: String, rank: GuildRank) -> bool:
+## Add member to guild. One commit writes the membership and its audit entry.
+func _add_member(guild_id: String, player_id: String, rank: GuildRank,
+		actor_id: String = "", action: String = "member_joined", detail: Dictionary = {}) -> bool:
 	var guild : Dictionary = _guilds.get(guild_id)
 	if not guild:
 		return false
@@ -602,7 +649,12 @@ func _add_member(guild_id: String, player_id: String, rank: GuildRank) -> bool:
 	})
 
 	_player_guilds[player_id] = guild_id
-	_persist_guild(guild_id)
+	var who: String = actor_id if actor_id != "" else player_id
+	var what: String = action if action != "" else "member_joined"
+	var info: Dictionary = detail.duplicate()
+	info["member_id"] = player_id
+	info["rank"] = int(rank)
+	_commit_guild(guild_id, who, what, info)
 	player_joined_guild.emit(guild_id, player_id, rank)
 
 	return true
@@ -636,7 +688,7 @@ func remove_member(remover_id: String, target_id: String) -> bool:
 	_player_guilds.erase(target_id)
 	# A seat that left is a stranger again: the next arrival is a new one.
 	_announced_online.erase(target_id)
-	_persist_guild(guild_id)
+	_commit_guild(guild_id, remover_id, "member_kicked" if remover_id != target_id else "member_left", {"member_id": target_id})
 
 	if remover_id != target_id:
 		player_kicked.emit(guild_id, target_id, remover_id)
@@ -686,7 +738,7 @@ func change_rank(changer_id: String, target_id: String, new_rank: GuildRank) -> 
 	for member in guild["members"]:
 		if member["id"] == target_id:
 			member["rank"] = new_rank
-			_persist_guild(guild_id)
+			_commit_guild(guild_id, changer_id, "rank_changed", {"member_id": target_id, "old_rank": int(old_rank), "new_rank": int(new_rank)})
 			rank_changed.emit(guild_id, target_id, old_rank, new_rank)
 			return true
 
@@ -716,7 +768,7 @@ func transfer_leadership(current_leader_id: String, new_leader_id: String) -> bo
 			member["rank"] = GuildRank.OFFICER
 		elif member["id"] == new_leader_id:
 			member["rank"] = GuildRank.GUILDMASTER
-	_persist_guild(guild_id)
+	_commit_guild(guild_id, current_leader_id, "leader_transferred", {"old_leader_id": current_leader_id, "new_leader_id": new_leader_id})
 
 	leader_changed.emit(guild_id, current_leader_id, new_leader_id)
 	GameLog.info("GuildService: Leadership transferred from %s to %s" % [current_leader_id, new_leader_id])
@@ -940,7 +992,7 @@ func set_guild_info(leader_id: String, description: String) -> bool:
 		return false
 
 	guild["info"]["description"] = description
-	_persist_guild(guild_id)
+	_commit_guild(guild_id, leader_id, "info_updated", {"description": description})
 	guild_info_updated.emit(guild_id)
 
 	return true
@@ -960,7 +1012,7 @@ func set_guild_notice(leader_id: String, notice: String) -> bool:
 		return false
 
 	guild["notice"] = notice
-	_persist_guild(guild_id)
+	_commit_guild(guild_id, leader_id, "notice_updated", {"notice": notice})
 	guild_notice_updated.emit(guild_id, notice)
 
 	return true
@@ -980,7 +1032,7 @@ func set_guild_motd(leader_id: String, motd: String) -> bool:
 		return false
 
 	guild["motd"] = motd
-	_persist_guild(guild_id)
+	_commit_guild(guild_id, leader_id, "motd_updated", {"motd": motd})
 	guildMOTD_updated.emit(guild_id, motd)
 
 	return true
@@ -1025,6 +1077,7 @@ func deposit_gold(player_id: String, amount: int) -> bool:
 		_init_guild_bank(guild)
 	guild["bank"]["gold"] += amount
 	_log_bank_transaction(guild, "deposit_gold", player_id, {"amount": amount})
+	_commit_guild(guild_id, player_id, "bank_deposit_gold", {"amount": amount})
 	GameLog.info("GuildService: %s deposited %d gold" % [player_id, amount])
 	return true
 
@@ -1042,6 +1095,7 @@ func withdraw_gold(player_id: String, amount: int) -> bool:
 		return false
 	guild["bank"]["gold"] -= amount
 	_log_bank_transaction(guild, "withdraw_gold", player_id, {"amount": amount})
+	_commit_guild(guild_id, player_id, "bank_withdraw_gold", {"amount": amount})
 	return true
 
 ## Deposit item to guild bank
@@ -1059,9 +1113,11 @@ func deposit_item(player_id: String, item_id: String, quantity: int, tab_index: 
 		if item["item_id"] == item_id:
 			item["quantity"] += quantity
 			_log_bank_transaction(guild, "deposit_item", player_id, {"item_id": item_id, "quantity": quantity})
+			_commit_guild(guild_id, player_id, "bank_deposit_item", {"item_id": item_id, "quantity": quantity, "tab": tab_index})
 			return true
 	items.append({"item_id": item_id, "quantity": quantity, "deposited_by": player_id, "deposited_at": Time.get_unix_time_from_system(), "tab": tab_index})
 	_log_bank_transaction(guild, "deposit_item", player_id, {"item_id": item_id, "quantity": quantity})
+	_commit_guild(guild_id, player_id, "bank_deposit_item", {"item_id": item_id, "quantity": quantity, "tab": tab_index})
 	return true
 
 ## Withdraw item from guild bank
@@ -1080,6 +1136,7 @@ func withdraw_item(player_id: String, item_id: String, quantity: int) -> bool:
 			if item["quantity"] <= 0:
 				items.remove_at(i)
 			_log_bank_transaction(guild, "withdraw_item", player_id, {"item_id": item_id, "quantity": quantity})
+			_commit_guild(guild_id, player_id, "bank_withdraw_item", {"item_id": item_id, "quantity": quantity})
 			return true
 	return false
 
@@ -1139,11 +1196,89 @@ func _notify_player(player_id: String, message: String, kind: int = NotifKind.SE
 		GameLog.debug("GuildService: Notified %s: %s" % [player_id, message])
 
 ## == Persistence ============================================================
+##
+## One durable home: the named "guilds" store (DictStore + adapters, listed in
+## BackendFactory.DURABLE_STORES). One row per guild under "guild:<id>".
+## The row carries roster, ranks, rank_permissions, info, settings, notice,
+## motd, bank, pending applications, pending guild invites and the bounded
+## audit trail. Every durable change goes through ONE write path
+## (_commit_guild) that appends one audit entry {who, what, when, detail} and
+## writes the whole row in one set_kv call. A crash mid-write leaves either
+## the last whole row or a torn row; the loader refuses a broken row whole
+## (whole guild loads, or it is flagged and left unloaded, row kept).
+
+func _store() -> DictStore:
+	return DictStore.new(STORE_NAME)
+
+func _append_audit(guild: Dictionary, who: String, what: String, detail: Dictionary = {}) -> void:
+	var trail: Array = guild.get("audit", []) if guild.get("audit", []) is Array else []
+	trail.append({
+		"who": who,
+		"what": what,
+		"when": Time.get_unix_time_from_system(),
+		"detail": detail.duplicate(true)
+	})
+	while trail.size() > AUDIT_MAX:
+		trail.pop_front()
+	guild["audit"] = trail
+
+## Pending guild invites that belong to one guild, as row-shaped dictionaries
+## (each carries its own id). Mirrored into the guild row on every commit so an
+## invite is durable through the same single write as the guild it points at.
+func _guild_invites(guild_id: String) -> Array:
+	var rows: Array = []
+	for invite_id in _pending_guild_invites.keys():
+		var inv: Dictionary = _pending_guild_invites[invite_id]
+		if str(inv.get("guild_id", "")) != guild_id:
+			continue
+		var row: Dictionary = inv.duplicate(true)
+		row["id"] = str(invite_id)
+		rows.append(row)
+	return rows
+
+## The ONE write path for a durable guild change. Appends the audit entry and
+## stores the whole guild row once; no caller writes a guild row any other way.
+func _commit_guild(guild_id: String, who: String, what: String, detail: Dictionary = {}) -> void:
+	var guild: Dictionary = _guilds.get(guild_id, {})
+	if guild.is_empty():
+		return
+	guild["v"] = _ROW_VERSION
+	guild["applications"] = (_pending_applications.get(guild_id, []) as Array).duplicate(true)
+	guild["invites"] = _guild_invites(guild_id)
+	_append_audit(guild, who, what, detail)
+	_store().set_kv(_kv_prefix + guild_id, guild)
+
+## Audit trail for one guild, oldest-to-newest tail, optionally including a
+## disbanded guild's tombstone history. Each row: {who, what, when, detail}.
+func get_guild_audit(guild_id: String, limit: int = 20) -> Array:
+	var trail = []
+	if _guilds.has(guild_id):
+		trail = _guilds[guild_id].get("audit", [])
+	elif _archived_audits.has(guild_id):
+		trail = _archived_audits[guild_id]
+	if not (trail is Array):
+		return []
+	var start: int = max(0, (trail as Array).size() - limit)
+	return (trail as Array).slice(start, (trail as Array).size()).duplicate(true)
+
+## Guild ids the loader refused (corrupt/torn rows), and the refusal by id.
+func get_corrupt_guild_ids() -> Array:
+	return _corrupt_guilds.keys()
+
+func get_load_refusal(guild_id: String) -> Dictionary:
+	return _corrupt_guilds.get(guild_id, {})
+
+func is_guild_flagged(guild_id: String) -> bool:
+	return _corrupt_guilds.has(guild_id)
 
 func _load_guilds() -> void:
-	var store := DictStore.new()
+	var store := _store()
 	_guilds = {}
 	_player_guilds = {}
+	_pending_applications = {}
+	_pending_guild_invites = {}
+	_corrupt_guilds = {}
+	_archived_audits = {}
 	var keys: Array = store.all_keys()
 	# Guild rows are "guild:<guild_id>" and guild ids carry no colon
 	# ("guild_<tag>_<ms>"). The old filter wanted THREE colon parts, so it
@@ -1161,35 +1296,58 @@ func _load_guilds() -> void:
 	# player_id -> [{guild_id, at}] for every roster a player sits in.
 	var seats: Dictionary = {}
 	for key in guild_keys:
-		var data = results.get(key, {})
-		if not (data is Dictionary) or (data as Dictionary).is_empty():
-			continue
-		# Unstamped rows are legacy creation snapshots: the old code wrote
-		# one per create_guild and never updated or erased it, so a store
-		# holds every guild ever made, each with only its leader. Loading
-		# them put a leader in several rosters and left ghost guilds no
-		# one could disband. Drop and erase them.
-		if int(data.get("v", 0)) < _ROW_VERSION:
-			store.erase(key)
-			continue
 		var guild_id: String = key.substr(_kv_prefix.length())
-		_guilds[guild_id] = data
+		var data = results.get(key, null)
+		if data is Dictionary:
+			var row: Dictionary = data
+			if bool(row.get("disbanded", false)):
+				# Disband tombstone: keep its audit trail, never load a guild.
+				var tomb_v = row.get("v", 0)
+				if (tomb_v is int or tomb_v is float) and int(tomb_v) >= _ROW_VERSION:
+					var tomb_audit = row.get("audit", [])
+					if tomb_audit is Array:
+						_archived_audits[guild_id] = tomb_audit
+				continue
+			# Unstamped rows are legacy creation snapshots: the old code wrote
+			# one per create_guild and never updated or erased it, so a store
+			# holds every guild ever made, each with only its leader. Loading
+			# them put a leader in several rosters and left ghost guilds no
+			# one could disband. Drop and erase them.
+			var stamp = row.get("v", null)
+			if stamp == null or ((stamp is int or stamp is float) and int(stamp) < _ROW_VERSION):
+				store.erase(key)
+				continue
+		var reason: String = _validate_guild_row(guild_id, data)
+		if reason != "":
+			_refuse_guild_row(guild_id, key, reason)
+			continue
+		var guild: Dictionary = _normalize_guild_row(data)
+		_guilds[guild_id] = guild
 		# Alliances are runtime-only (never persisted): a stored
 		# alliance_id would point at nothing and block every later
 		# create/join, so a reloaded guild starts unallied.
-		if not _alliances.has(str(data.get("alliance_id", ""))):
-			data["alliance_id"] = ""
-		# JSON stored the rank enum as a float; restore the int.
-		var info = data.get("info", {})
-		var created_at: float = float(info.get("created_at", 0.0)) if info is Dictionary else 0.0
-		for member in data.get("members", []):
-			if member is Dictionary and member.has("id"):
-				member["rank"] = int(member.get("rank", GuildRank.RECRUIT))
-				var pid := str(member["id"])
-				var at: float = float(member.get("joined_at", created_at))
-				if not seats.has(pid):
-					seats[pid] = []
-				seats[pid].append({"guild_id": guild_id, "at": at})
+		if not _alliances.has(str(guild.get("alliance_id", ""))):
+			guild["alliance_id"] = ""
+		var info: Dictionary = guild.get("info", {})
+		var created_at: float = float(info.get("created_at", 0.0))
+		for member in guild.get("members", []):
+			member["rank"] = int(member.get("rank", GuildRank.RECRUIT))
+			var pid := str(member["id"])
+			var at: float = float(member.get("joined_at", created_at))
+			if not seats.has(pid):
+				seats[pid] = []
+			seats[pid].append({"guild_id": guild_id, "at": at})
+		# Pending applications and guild invites ride the row too.
+		_pending_applications[guild_id] = guild.get("applications", []).duplicate(true)
+		for inv in guild.get("invites", []):
+			if not (inv is Dictionary):
+				continue
+			var invite_id := str(inv.get("id", ""))
+			if invite_id == "":
+				continue
+			_pending_guild_invites[invite_id] = inv
+			if invite_id.is_valid_int():
+				_next_invite_id = max(_next_invite_id, int(invite_id) + 1)
 
 	# A player belongs to one guild. Should stamped rows still disagree,
 	# keep the newest seat (joined_at, else the guild's created_at) and
@@ -1207,7 +1365,166 @@ func _load_guilds() -> void:
 				_drop_loaded_member(seat["guild_id"], pid)
 				touched[seat["guild_id"]] = true
 	for guild_id in touched.keys():
-		_persist_guild(guild_id)
+		if _guilds.has(guild_id):
+			_commit_guild(guild_id, "system", "roster_repaired", {"reason": "duplicate seat"})
+		else:
+			store.erase(_kv_prefix + guild_id)
+
+## Refuse one broken row: the guild is flagged and left unloaded; the stored
+## row is KEPT so an operator can inspect or repair it, rather than wiped.
+func _refuse_guild_row(guild_id: String, key: String, reason: String) -> void:
+	_corrupt_guilds[guild_id] = {"key": key, "reason": reason, "flagged_at": Time.get_unix_time_from_system()}
+	GameLog.error("GuildService: guild row %s refused (corrupt): %s; guild left unloaded, row kept" % [key, reason])
+	push_warning("GuildService: guild row %s refused (corrupt): %s" % [key, reason])
+	guild_load_refused.emit(guild_id, reason)
+
+## Validate a stored guild row WHOLE. Returns "" when every field present is
+## well-formed and the roster/leader core is sound, else a named reason.
+## Missing optional sections (bank/audit/applications/invites) are rebuilt by
+## _normalize_guild_row, never a refusal.
+func _validate_guild_row(guild_id: String, data) -> String:
+	if not (data is Dictionary):
+		return "row is not a dictionary (raw value: %s)" % (str(data).substr(0, 40) if data != null else "null")
+	var d: Dictionary = data
+	var stamp = d.get("v", null)
+	if stamp == null or not (stamp is int or stamp is float):
+		return "row version is missing or not a number"
+	if int(stamp) != _ROW_VERSION:
+		return "row version %s is not %d" % [str(stamp), _ROW_VERSION]
+	if not (d.get("id") is String) or str(d.get("id")) != guild_id:
+		return "id does not match the key (%s)" % str(d.get("id"))
+	if not (d.get("name") is String) or str(d.get("name")).strip_edges() == "":
+		return "name is missing or not a string"
+	if not (d.get("tag") is String) or str(d.get("tag")).strip_edges() == "":
+		return "tag is missing or not a string"
+	if not (d.get("leader_id") is String) or str(d.get("leader_id")) == "":
+		return "leader_id is missing or not a string"
+	var members = d.get("members", null)
+	if not (members is Array) or (members as Array).is_empty():
+		return "members is missing, empty or not an array"
+	var seen: Dictionary = {}
+	for row in members:
+		if not (row is Dictionary):
+			return "a member row is not a dictionary"
+		var mid = row.get("id", null)
+		if not (mid is String) or str(mid) == "":
+			return "a member row has no string id"
+		if seen.has(str(mid)):
+			return "duplicate member %s" % str(mid)
+		seen[str(mid)] = true
+		var rank = row.get("rank", null)
+		if not (rank is int or rank is float) or int(rank) < int(GuildRank.GUILDMASTER) or int(rank) > int(GuildRank.RECRUIT):
+			return "member %s has an invalid rank (%s)" % [str(mid), str(rank)]
+		if row.has("joined_at") and not (row.get("joined_at") is int or row.get("joined_at") is float):
+			return "member %s has a non-numeric joined_at" % str(mid)
+	if not seen.has(str(d.get("leader_id"))):
+		return "leader %s is not on the roster" % str(d.get("leader_id"))
+	for field in ["ranks", "rank_permissions", "info", "settings"]:
+		if d.has(field) and not (d.get(field) is Dictionary):
+			return "%s is not a dictionary" % field
+	if d.has("bank"):
+		var bank = d.get("bank", null)
+		if not (bank is Dictionary):
+			return "bank is not a dictionary"
+		var gold = bank.get("gold", 0)
+		if not (gold is int or gold is float):
+			return "bank.gold is not a number"
+		if not (bank.get("items", []) is Array):
+			return "bank.items is not an array"
+		if not (bank.get("logs", []) is Array):
+			return "bank.logs is not an array"
+		for item in bank.get("items", []):
+			if not (item is Dictionary) or not (item.get("item_id") is String):
+				return "a bank item row is malformed"
+			var qty = item.get("quantity", null)
+			if not (qty is int or qty is float):
+				return "a bank item row has a non-numeric quantity"
+	for field in ["applications", "invites", "audit"]:
+		if d.has(field) and not (d.get(field) is Array):
+			return "%s is not an array" % field
+	for app in d.get("applications", []):
+		if not (app is Dictionary) or not (app.get("id") is String) or str(app.get("id")) == "":
+			return "an application row is malformed"
+	for app in d.get("invites", []):
+		if not (app is Dictionary) or not (app.get("id") is String) or str(app.get("id")) == "":
+			return "an invite row is malformed"
+		if not (app.get("guild_id") is String) or not (app.get("to_id") is String):
+			return "an invite row has no guild or recipient"
+	for entry in d.get("audit", []):
+		if not (entry is Dictionary) or not entry.has("who") or not entry.has("what") or not (entry.get("when") is int or entry.get("when") is float):
+			return "an audit entry is malformed"
+	for field in ["notice", "motd", "alliance_id"]:
+		if d.has(field) and not (d.get(field) is String):
+			return "%s is not a string" % field
+	return ""
+
+## Restore the JSON shape to the runtime shape: ints back to int, missing
+## optional sections rebuilt with their defaults, numeric rank keys back to
+## int keys.
+func _normalize_guild_row(data: Dictionary) -> Dictionary:
+	var d: Dictionary = data
+	if not d.has("ranks") or not (d["ranks"] is Dictionary):
+		d["ranks"] = _get_default_ranks()
+	else:
+		var ranks_out: Dictionary = {}
+		for k in (d["ranks"] as Dictionary).keys():
+			var rank_key = int(str(k)) if (k is String and str(k).is_valid_int()) else k
+			ranks_out[rank_key] = str((d["ranks"] as Dictionary)[k])
+		d["ranks"] = ranks_out
+	if not d.has("rank_permissions") or not (d["rank_permissions"] is Dictionary):
+		d["rank_permissions"] = _rank_permissions.duplicate()
+	else:
+		var perms_out: Dictionary = {}
+		for k in (d["rank_permissions"] as Dictionary).keys():
+			var perm_key = int(str(k)) if (k is String and str(k).is_valid_int()) else k
+			perms_out[perm_key] = int((d["rank_permissions"] as Dictionary)[k])
+		d["rank_permissions"] = perms_out
+	var info: Dictionary = d.get("info", {}) if d.get("info", {}) is Dictionary else {}
+	info["description"] = str(info.get("description", ""))
+	info["level"] = int(info.get("level", 1))
+	info["experience"] = int(info.get("experience", 0))
+	info["gold"] = int(info.get("gold", 0))
+	info["created_at"] = float(info.get("created_at", 0.0))
+	d["info"] = info
+	var settings: Dictionary = d.get("settings", {}) if d.get("settings", {}) is Dictionary else {}
+	if not settings.has("min_invite_rank"):
+		settings["min_invite_rank"] = int(GuildRank.RECRUIT)
+	settings["min_invite_rank"] = int(settings["min_invite_rank"])
+	if not settings.has("public_applications"):
+		settings["public_applications"] = true
+	if not settings.has("allow_alts"):
+		settings["allow_alts"] = true
+	d["settings"] = settings
+	if not d.has("notice") or not (d["notice"] is String):
+		d["notice"] = ""
+	if not d.has("motd") or not (d["motd"] is String):
+		d["motd"] = "Welcome to the guild!"
+	if not d.has("alliance_id") or not (d["alliance_id"] is String):
+		d["alliance_id"] = ""
+	if not d.has("applications") or not (d["applications"] is Array):
+		d["applications"] = []
+	if not d.has("invites") or not (d["invites"] is Array):
+		d["invites"] = []
+	if not d.has("audit") or not (d["audit"] is Array):
+		d["audit"] = []
+	else:
+		for entry in d["audit"]:
+			if entry is Dictionary:
+				entry["when"] = float(entry.get("when", 0.0))
+	if d.has("bank") and d["bank"] is Dictionary:
+		var bank: Dictionary = d["bank"]
+		bank["gold"] = int(bank.get("gold", 0))
+		if not (bank.get("items", null) is Array):
+			bank["items"] = []
+		if not (bank.get("logs", null) is Array):
+			bank["logs"] = []
+		for item in bank["items"]:
+			if item is Dictionary:
+				item["quantity"] = int(item.get("quantity", 0))
+				item["tab"] = int(item.get("tab", 0))
+	d["v"] = _ROW_VERSION
+	return d
+
 
 ## Take player_id off a loaded guild's roster (load-time repair). A guild
 ## left with no members is removed; one that lost its leader passes the
@@ -1234,37 +1551,13 @@ func _drop_loaded_member(guild_id: String, player_id: String) -> void:
 	heir["rank"] = GuildRank.GUILDMASTER
 	guild["leader_id"] = str(heir.get("id", ""))
 
-func _persist_guild(guild_id: String) -> void:
-	var store := DictStore.new()
-	if _guilds.has(guild_id):
-		_guilds[guild_id]["v"] = _ROW_VERSION
-		store.set_kv(_kv_prefix + guild_id, _guilds[guild_id])
-	else:
-		store.erase(_kv_prefix + guild_id)
-
-## Persist one invite row. The old body indexed _pending_guild_invites
-## by player_id, but the dict is keyed by invite_id, so the row never
-## matched and invite writes silently did nothing. Keyed by invite_id
-## now, matching persist_all's store layout.
-func _persist_invite(invite_id: String) -> void:
-	var store := DictStore.new()
-	if _pending_guild_invites.has(invite_id):
-		store.set_kv("guild:invite:" + invite_id, _pending_guild_invites[invite_id])
-
-## Erase a persisted invite row when its live row dies (accept,
-## decline, expire). Same kv lane as _persist_invite / persist_all.
-func _persist_invite_erase(invite_id: String) -> void:
-	var store := DictStore.new()
-	store.erase("guild:invite:" + invite_id)
-
-
+## Bulk flush: rewrites every live guild row (and its mirrored applications
+## and invites) into the named store without appending an audit entry.
 func persist_all() -> void:
-	var store := DictStore.new()
-	var entries: Dictionary = {}
+	var store := _store()
 	for guild_id in _guilds.keys():
-		_guilds[guild_id]["v"] = _ROW_VERSION
-		entries[_kv_prefix + guild_id] = _guilds[guild_id]
-	for player_id in _pending_guild_invites.keys():
-		entries["guild:invite:" + player_id] = _pending_guild_invites[player_id]
-	if not entries.is_empty():
-		store.set_batch(entries)
+		var guild: Dictionary = _guilds[guild_id]
+		guild["v"] = _ROW_VERSION
+		guild["applications"] = (_pending_applications.get(guild_id, []) as Array).duplicate(true)
+		guild["invites"] = _guild_invites(guild_id)
+		store.set_kv(_kv_prefix + guild_id, guild)
