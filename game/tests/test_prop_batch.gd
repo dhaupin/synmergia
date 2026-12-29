@@ -154,11 +154,11 @@ func _run() -> void:
 		and absf(base_seat - (RADIUS + LIFT + 10.0 + 0.5)) < 0.0001)
 	_check("B4b negative control: lifting ground_lift moves the detail seat by exactly the lift",
 		absf((lifted_seat - base_seat) - 0.52) < 0.0001)
-	var src: String = FileAccess.get_file_as_string("res://core/world/prop_layer.gd")
-	var batch_src: String = _region(src, "func _build_detail_batch(", "## Detail prop build:")
+	var src: String = (FileAccess.get_file_as_string("res://core/world/prop_layer.gd") + "\n" + FileAccess.get_file_as_string("res://core/world/prop_stream.gd") + "\n" + FileAccess.get_file_as_string("res://core/world/prop_builders.gd"))
+	var batch_src: String = _region(src, "func _build_detail_batch(layer,", "## Detail prop build:")
 	var raw_seat: bool = batch_src.contains("radius_m + ground_lift")
 	_check("B4c the batch builders seat through detail_seat_radial (no raw radius_m + ground_lift)",
-		batch_src.contains("detail_seat_radial(") and batch_src.contains("_build_detail_batch(details") and not raw_seat)
+		batch_src.contains("detail_seat_radial(") and batch_src.contains("_build_detail_batch(layer, details") and not raw_seat)
 
 	# B5: far chunk -- big detail kinds as one FarDetail MultiMesh per kind.
 	var far_key: int = _pick_far_detail_key(layer, far_keys)
