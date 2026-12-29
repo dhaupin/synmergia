@@ -110,6 +110,11 @@ rows: 3. Tree nodes: Village Banker 8, Concord Banker 8, Village Smithy 10.
 - `probe_dialog_actions.gd` pinned the village smithy at 5 nodes; updated to
   the new 10-node count after CI g2 named it. Probe passes (0 fails), and
   `test_dialog_modal_panel` still passes.
+- CI g4 later named `test_horde_configs`. The failure reproduces on one CPU:
+  `snapshot_for_instance reads instance subtree` checked after a single frame
+  while the tick's buffered projection write had not landed. The test now
+  polls the snapshot for up to 5 s (same assertion, no skip); it passes 3/3
+  runs pinned to one CPU, and 72/72 assertions per run.
 
 ## 6. Gates
 
@@ -122,7 +127,9 @@ rows: 3. Tree nodes: Village Banker 8, Concord Banker 8, Village Smithy 10.
   `test_dialog_flow_live`, `test_dialogue_ui_flow`, `test_village_chain`,
   `test_housing_plot`, `test_housing_persistence`, `test_housing_gaps`,
   `test_house_catalog`; plus `probe_dialog_actions` 0 fails and
-  `test_dialog_modal_panel` after the smithy node-count fix.
+  `test_dialog_modal_panel` after the smithy node-count fix;
+  `test_horde_configs` 72/0 three times on one CPU after the projection-poll
+  fix.
 - `--lint-sets` OK (813 names declared, 866 runnable tests, 53 pinned
   untriaged).
 - `python3 scripts/check_docs_links.py` OK (341 files).

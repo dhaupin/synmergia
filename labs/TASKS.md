@@ -15371,11 +15371,14 @@ T119 was pulled in first.
    ids, 3 Herald deed rows, tree node counts). `test_dialogue_ui_flow`
    updated for the deeper smithy tree (Continue advances to node 5, ends on
    the merchant tree); passes. `probe_dialog_actions` node count updated 5 ->
-   10 after CI g2 named it; probe passes (0 fails).
+   10 after CI g2 named it; probe passes (0 fails). CI g4 named
+   `test_horde_configs`: its `snapshot_for_instance` check raced the tick's
+   buffered projection write (reproduced pinned to one CPU); it now polls up
+   to 5 s for the snapshot and passes 72/0 three times on one CPU.
 6. **GATES.** import rc=0; smoke 25/0; focused batch 15/15 including
    `test_housing_plot`, `test_housing_persistence`, `test_housing_gaps`,
-   `test_house_catalog`, plus `probe_dialog_actions` and
-   `test_dialog_modal_panel`; `--lint-sets` OK (813 names, 866 runnable, 53
+   `test_house_catalog`, plus `probe_dialog_actions`, `test_dialog_modal_panel`
+   and `test_horde_configs` (72/0, 3x on one CPU); `--lint-sets` OK (813 names, 866 runnable, 53
    untriaged); `check_docs_links.py` OK (341 files); `task_ids.py check` OK
    (104 rows, max T120); `sync:data` (`dialogue_variants: 89`) + `check:data`
    OK (59 categories); tresridge 1.2.0 lint (59 families, 1423 records, 3262
