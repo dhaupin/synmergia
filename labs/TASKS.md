@@ -15943,7 +15943,9 @@ permissions changed; no `game/data` change.
    `test_economy_wallet_rows`, `test_economy_vault_refusal`,
    `test_chat_route_coverage`, `test_chat_settings`,
    `test_data_graph_walker`, `test_data_graph_receipt`, `test_menu_keys`,
-   `test_panel_openers`, `test_ui_theme`, `test_ui_buttons`);
+   `test_panel_openers`, `test_panel_a11y`, `test_ui_theme`, `test_ui_buttons`);
+   CI g2 caught the new `MailUI` being absent from `test_panel_a11y`'s panel
+   list; `mail_ui.gd` is registered there and the gate passes (16/16).
    `--lint-sets` OK (819 names, 872 runnable, 53 pinned);
    `check_docs_links.py` OK; `task_ids.py check` OK; `sync:data` + `check:data`
    OK (59 categories, mirror current); tresridge lint 0 violations (59

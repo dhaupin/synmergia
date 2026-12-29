@@ -122,12 +122,14 @@ was deleted after the frames were viewed):
 
 - import: 0 errors.
 - smoke 25/0.
-- focused batch 15/15: `test_mail_service`, `test_housing_ownership`,
+- focused batch 16/16: `test_mail_service`, `test_housing_ownership`,
   `test_housing_plot`, `test_housing_persistence`, `test_guild_durability`,
   `test_economy_wallet_rows`, `test_economy_vault_refusal`,
   `test_chat_route_coverage`, `test_chat_settings`, `test_data_graph_walker`,
   `test_data_graph_receipt`, `test_menu_keys`, `test_panel_openers`,
-  `test_ui_theme`, `test_ui_buttons`.
+  `test_panel_a11y`, `test_ui_theme`, `test_ui_buttons`. CI g2 first failed
+  `test_panel_a11y` because the new `MailUI` was not in its panel list;
+  `mail_ui.gd` is registered there and the gate passes.
 - `--lint-sets` OK (819 names, 872 runnable, 53 pinned).
 - `check_docs_links.py` OK; `task_ids.py check` OK.
 - `npm run sync:data` + `npm run check:data` OK (59 categories, web mirror
