@@ -113,8 +113,30 @@ func _scan_model_records() -> Dictionary:
 		out[id] = {
 			"base": path.get_file().get_basename(),
 			"asset": _string_field(txt, "asset_path"),
+			"lods": _lod_assets(txt),
 			"path": path,
 		}
+	return out
+
+
+## Asset paths named in `lod_asset_paths = PackedStringArray("a", "b")` (#196).
+## A `_lod<n>.glb` variant is registered through its record's chain.
+func _lod_assets(txt: String) -> Array:
+	var out: Array = []
+	for line in txt.split("\n"):
+		var l := line.strip_edges()
+		if not l.begins_with("lod_asset_paths"):
+			continue
+		var i := 0
+		while true:
+			var a := l.find("\"", i)
+			if a < 0:
+				break
+			var b := l.find("\"", a + 1)
+			if b < 0:
+				break
+			out.append(l.substr(a + 1, b - a - 1))
+			i = b + 1
 	return out
 
 
@@ -352,7 +374,9 @@ func _load_display_names(dir_path: String) -> Dictionary:
 ##   {"id": "...", "type": 13, "target": "glide_distance", "count": 1}
 func _objective_regex() -> RegEx:
 	var re := RegEx.new()
-	re.compile("\"type\":\\s*(\\d+),\\s*\"target\":\\s*\"([^\"]*)\"")
+	# Group 3 is the optional "item_id" a DELIVER objective authors after
+	# its target (round 108); empty for every other objective type.
+	re.compile("\"type\":\\s*(\\d+),\\s*\"target\":\\s*\"([^\"]*)\"(?:,\\s*\"item_id\":\\s*\"([^\"]*)\")?")
 	return re
 
 ## Matches a quoted skill id inside a class ref list (e.g. "akkan_rune_strike").
@@ -603,6 +627,18 @@ func _run() -> void:
 	var recipe_id_set := {}
 	for rb in recipe_ids:
 		recipe_id_set[recipe_ids[rb]] = true
+	# ESCORT / DEFEND credit the errand catalog (data/balance/errands.tres);
+	# the target must be a row id there. DELIVER names the receiving npc_
+	# id and the parcel "item_id" must resolve against data/items.
+	var errand_id_set := {}
+	var errand_re := RegEx.new()
+	errand_re.compile("\"id\":\\s*\"(errand_[a-z0-9_]+)\"")
+	for em2 in errand_re.search_all(_file_text("data/balance", "errands")):
+		errand_id_set[em2.get_string(1)] = true
+	var delivery_item_set := {}
+	var ditems := _load_ids("data/items")
+	for dk in ditems:
+		delivery_item_set[str(ditems[dk])] = true
 	var bad_objectives: Array = []
 	for base in quest_ids:
 		var qtxt := _file_text("data/quests", base)
@@ -645,6 +681,14 @@ func _run() -> void:
 					13:
 						if otarget != "glide_distance":
 							why = "GLIDE target must be 'glide_distance'"
+					2, 3:
+						if not errand_id_set.has(otarget):
+							why = "ESCORT/DEFEND target is not an errand catalog id"
+					6:
+						if not npc_id_set.has(otarget):
+							why = "DELIVER target is not an npc_ id"
+						elif not delivery_item_set.has(om.get_string(3)):
+							why = "DELIVER item_id is not a real item id"
 				if why != "":
 					bad_objectives.append("%s: %s (%s)" % [qqid, why, otarget])
 	if bad_objectives.is_empty():
@@ -1100,6 +1144,14 @@ func _run() -> void:
 			bad_models.append("%s asset missing: %s" % [mid, asset])
 		else:
 			recorded_assets[asset] = true
+		for lod_asset in rec["lods"]:
+			var la := str(lod_asset)
+			if la.is_empty() or not la.begins_with("res://data/models/"):
+				bad_models.append("%s lod asset_path is not under res://data/models/" % mid)
+			elif not FileAccess.file_exists(la):
+				bad_models.append("%s lod asset missing: %s" % [mid, la])
+			else:
+				recorded_assets[la] = true
 	for glb in _glb_paths("res://data/models"):
 		if not recorded_assets.has(glb):
 			bad_models.append("unregistered model asset: " + glb)

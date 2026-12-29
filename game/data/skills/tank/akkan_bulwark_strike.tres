@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "akkan_bulwark_strike"
 display_name = "Bulwark Strike"
 description = "A devastating AoE strike that damages and slows all enemies around you."
+icon_path = "res://icons/skills/akkan_bulwark_strike.png"
 skill_type = 0
 target_type = 2
 mana_cost = 25

@@ -1,0 +1,86 @@
+# furn_forge_coal.sculta -- a charcoal forge with glowing orange coals and
+# leather bellows on its side. Units: metres, Z-up. Pivot: base centre.
+base = box(1.20, 0.80, 0.55)
+	| mat("forge_stone_dark", color=(0.29, 0.28, 0.27), roughness=0.92)
+	| align(z, min, 0.0)
+
+coal_bed = box(0.86, 0.50, 0.10)
+	| mat("forge_charcoal", color=(0.12, 0.12, 0.13), roughness=0.95)
+	| align(z, min, 0.55)
+
+side_l = box(0.14, 0.72, 0.50)
+	| mat("forge_stone", color=(0.42, 0.40, 0.37), roughness=0.9)
+	| move(-0.53, 0.0, 0.0)
+	| align(z, min, 0.55)
+
+side_r = box(0.14, 0.72, 0.50)
+	| mat("forge_stone", color=(0.42, 0.40, 0.37), roughness=0.9)
+	| move(0.53, 0.0, 0.0)
+	| align(z, min, 0.55)
+
+hood = box(1.20, 0.72, 0.14)
+	| mat("forge_stone_dark", color=(0.29, 0.28, 0.27), roughness=0.92)
+	| align(z, min, 1.05)
+
+chimney = box(0.46, 0.42, 0.50)
+	| mat("forge_stone", color=(0.42, 0.40, 0.37), roughness=0.9)
+	| move(0.0, 0.07, 0.0)
+	| align(z, min, 1.19)
+
+coal_a = box(0.14, 0.12, 0.07)
+	| mat("forge_coal_glow", color=(0.95, 0.34, 0.06), emissive=(1.0, 0.28, 0.04), roughness=0.6)
+	| move(-0.30, -0.12, 0.0)
+	| align(z, min, 0.65)
+
+coal_b = box(0.16, 0.12, 0.08)
+	| mat("forge_coal_hot", color=(1.0, 0.52, 0.10), emissive=(1.0, 0.40, 0.06), roughness=0.6)
+	| move(-0.08, -0.15, 0.0)
+	| align(z, min, 0.65)
+
+coal_c = box(0.13, 0.13, 0.06)
+	| mat("forge_coal_glow", color=(0.95, 0.34, 0.06), emissive=(1.0, 0.28, 0.04), roughness=0.6)
+	| move(0.14, -0.11, 0.0)
+	| align(z, min, 0.65)
+
+coal_d = box(0.12, 0.14, 0.07)
+	| mat("forge_coal_hot", color=(1.0, 0.52, 0.10), emissive=(1.0, 0.40, 0.06), roughness=0.6)
+	| move(0.31, -0.02, 0.0)
+	| align(z, min, 0.65)
+
+coal_e = box(0.16, 0.13, 0.09)
+	| mat("forge_coal_hot", color=(1.0, 0.52, 0.10), emissive=(1.0, 0.40, 0.06), roughness=0.6)
+	| move(0.06, 0.09, 0.0)
+	| align(z, min, 0.65)
+
+coal_f = box(0.15, 0.12, 0.06)
+	| mat("forge_coal_glow", color=(0.95, 0.34, 0.06), emissive=(1.0, 0.28, 0.04), roughness=0.6)
+	| move(-0.20, 0.10, 0.0)
+	| align(z, min, 0.65)
+
+bellows_stand = box(0.14, 0.12, 0.42)
+	| mat("forge_oak_dark", color=(0.32, 0.21, 0.12), roughness=0.88)
+	| move(-0.75, 0.01, 0.0)
+	| align(z, min, 0.0)
+
+bellows_bottom = box(0.26, 0.34, 0.04)
+	| mat("forge_oak", color=(0.46, 0.31, 0.18), roughness=0.85)
+	| move(-0.75, 0.01, 0.0)
+	| align(z, min, 0.42)
+
+bellows_leather = box(0.24, 0.32, 0.05)
+	| mat("forge_leather", color=(0.38, 0.22, 0.11), roughness=0.85)
+	| move(-0.75, 0.01, 0.0)
+	| align(z, min, 0.46)
+
+bellows_top = box(0.26, 0.34, 0.035)
+	| mat("forge_oak", color=(0.46, 0.31, 0.18), roughness=0.85)
+	| move(-0.75, 0.01, 0.0)
+	| align(z, min, 0.51)
+
+bellows_handle = box(0.04, 0.28, 0.04)
+	| bevel(vertical, 0.01)
+	| mat("forge_oak_dark", color=(0.32, 0.21, 0.12), roughness=0.88)
+	| move(-0.79, 0.12, 0.0)
+	| align(z, min, 0.545)
+
+pivot("base")

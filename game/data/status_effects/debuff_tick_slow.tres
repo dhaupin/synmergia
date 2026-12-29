@@ -13,3 +13,4 @@ duration = 8.0
 speed_type = "slow"
 speed_percent = -15.0
 show_in_buff_bar = true
+icon_path = "res://icons/status/tick_slow.png"

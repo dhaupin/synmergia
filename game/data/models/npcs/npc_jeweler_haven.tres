@@ -12,3 +12,5 @@ scale = 1.0
 animation_clips = {"idle": "idle", "walk": "walk"}
 generator = "scripts/gen_trade_npc_models.py"
 license = "MIT"
+lod_asset_paths = PackedStringArray("res://data/models/npcs/npc_jeweler_haven_lod1.glb")
+lod_distances = PackedFloat32Array(20)

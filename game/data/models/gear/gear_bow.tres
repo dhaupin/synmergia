@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ModelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/model_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "gear_bow"
+display_name = "Yew Longbow"
+description = "A tall recurve bow of dark yew with brass nocks and a leather-wrapped grip; its string runs straight behind the grip."
+kind = 1
+asset_path = "res://data/models/gear/gear_bow.glb"
+scale = 1.0
+source_path = "game/data/art/src/gear_bow/gear_bow.sculta"
+generator = "sculta 0.5.1 (npx -y sculta-3d eval --scene --critique)"
+license = "MIT"

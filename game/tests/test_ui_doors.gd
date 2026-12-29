@@ -48,6 +48,7 @@ func _run() -> void:
 	await _test_voting_opens()
 	await _test_report_opens_with_target()
 	_test_menu_registers_both()
+	await _test_lazy_panels_close_on_stack()
 	_test_hotkey_and_action_paths()
 	_test_no_island_scaffolding()
 	_test_report_action_still_exists()
@@ -141,10 +142,47 @@ func _test_menu_registers_both() -> void:
 		"MenuManager resolves the 'voting' panel id")
 	_assert(src.contains("\"report\": return _report_panel"),
 		"MenuManager resolves the 'report' panel id")
-	_assert(src.contains("_on_panel_closed.bind(\"voting\")"),
-		"the voting panel reports its close on the back stack")
-	_assert(src.contains("_on_panel_closed.bind(\"report\")"),
-		"the report panel reports its close on the back stack")
+	# MenuManager v2 builds a panel on first ask (LAZY_PANELS): the script path,
+	# the node name and the z-index live in that table, and the close signal is
+	# wired in one place for every entry. The runtime leg below proves both
+	# panels still resolve, open and leave the back stack on their own close.
+	_assert(src.contains("\"voting\": [\"res://ui/community/voting_ui.gd\", \"VotingUI\", 500]"),
+		"MenuManager's lazy table builds VotingUI under its authored name")
+	_assert(src.contains("\"report\": [\"res://ui/player/report_dialog.gd\", \"ReportDialog\", 500]"),
+		"MenuManager's lazy table builds the report dialog under its authored name")
+	_assert(src.contains("panel.panel_closed.connect(_on_panel_closed.bind(menu_name))"),
+		"every lazy panel reports its own close on the back stack")
+
+
+## The runtime half of section 4: the two panels are lazy (absent at boot),
+## build when opened through the one door, and their own close leaves the
+## back stack -- the law the source assertions above used to read as literals.
+func _test_lazy_panels_close_on_stack() -> void:
+	var hud: Node = load(HUD_SCENE_PATH).instantiate()
+	root.add_child(hud)
+	await process_frame
+	await process_frame
+	var mm = hud.get_node_or_null("MenuManager")
+	_assert(mm != null, "the HUD mounts a MenuManager for the lazy panels")
+	if mm == null:
+		hud.queue_free()
+		return
+	_assert(mm.get_node_or_null("VotingUI") == null, "VotingUI is not built at boot (lazy)")
+	_assert(mm.get_node_or_null("ReportDialog") == null, "ReportDialog is not built at boot (lazy)")
+	for id in ["voting", "report"]:
+		mm.open_menu(id)
+		await process_frame
+		var panel: Control = mm.get_panel_node(id)
+		_assert(panel != null and panel.is_inside_tree(), "%s: opening builds the panel" % id)
+		_assert(mm.get_open_panels().has(id), "%s: opening puts it on the stack" % id)
+		if panel != null:
+			panel.close()  # what its own X does
+			await process_frame
+			_assert(not mm.get_open_panels().has(id),
+				"%s: its own close leaves the back stack" % id)
+	_assert(not mm.any_ui_open(), "nothing stays open after both panels close")
+	hud.queue_free()
+	await process_frame
 
 
 func _test_hotkey_and_action_paths() -> void:

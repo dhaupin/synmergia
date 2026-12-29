@@ -12,3 +12,4 @@ effect_type = 0
 duration = 9.0
 shield_amount = 140
 show_in_buff_bar = true
+icon_path = "res://icons/buffs/system_shield.png"

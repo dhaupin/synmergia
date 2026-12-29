@@ -6,6 +6,7 @@
 script = ExtResource("1")
 id = "npc_ferryman_sundered"
 model_id = "npc_ferryman_sundered"
+icon_path = "res://icons/npcs/ferryman_sundered.png"
 display_name = "Old Brack, the Ferryman"
 description = "He kept the crossing alive when the strait closed. Now that the Sundered Sea is open again, the barque sails twice a tide -- if someone pays the crew."
 level = 1

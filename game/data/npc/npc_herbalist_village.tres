@@ -6,6 +6,7 @@
 script = ExtResource("1")
 id = "npc_herbalist_village"
 model_id = "npc_herbalist_village"
+icon_path = "res://icons/npcs/herbalist_village.png"
 display_name = "Herbalist"
 description = "A village herbalist specializing in potions and remedies."
 level = 1

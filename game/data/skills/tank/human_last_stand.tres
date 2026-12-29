@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "human_last_stand"
 display_name = "Last Stand"
 description = "SIGNATURE Human technique. Refuses to fall. Immune to death for 5 seconds while dealing increased damage and generating maximum aggro. Toggle that saves groups."
+icon_path = "res://icons/skills/human_last_stand.png"
 skill_type = 0
 target_type = 2
 mana_cost = 40

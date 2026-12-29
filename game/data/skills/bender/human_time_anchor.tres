@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "human_time_anchor"
 display_name = "Time Anchor"
 description = "Pins a moment in place around an ally, rendering them immune to all slow and speed effects for a short time."
+icon_path = "res://icons/skills/human_time_anchor.png"
 skill_type = 5
 target_type = 3
 mana_cost = 22

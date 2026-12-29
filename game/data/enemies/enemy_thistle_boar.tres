@@ -6,6 +6,7 @@
 script = ExtResource("1")
 id = "thistle_boar"
 display_name = "Thistle Boar"
+icon_path = "res://icons/enemies/thistle_boar.png"
 description = "The Gloamwood's boar wears its armor in living thistle -- the matting grows across the shoulder like a hedgerow. Farmers lose hedges and tempers to these; barbs break tools, not patience."
 enemy_type = 0
 level = 10
@@ -44,7 +45,6 @@ skills = Array[String](["monster_tusk_charge"])
 movement_profile_id = ""
 hitbox_profile_id = "hitbox_beast_medium"
 model_id = "enemy_thistle_boar"
-icon_path = ""
 animation_set = "troll"
 respawn_time = 300.0
 despawn_time = 0.0

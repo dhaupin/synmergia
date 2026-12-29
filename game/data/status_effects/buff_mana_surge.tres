@@ -13,3 +13,4 @@ mana_regen = 14.0
 duration = 10.0
 stat_modifiers = {"intelligence": 15}
 show_in_buff_bar = true
+icon_path = "res://icons/buffs/mana_surge.png"

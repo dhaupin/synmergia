@@ -1,0 +1,79 @@
+# furn_cauldron_brew.sculta -- a squat black iron cauldron of bubbling green
+# brew over a low orange flame. Units: metres, Z-up. Pivot: base centre.
+leg_a = box(0.07, 0.07, 0.30)
+	| mat("cauldron_iron", color=(0.14, 0.15, 0.17), metallic=0.6, roughness=0.55)
+	| move(0.20, 0.0, 0.0)
+	| align(z, min, 0.0)
+
+leg_b = box(0.07, 0.07, 0.30)
+	| mat("cauldron_iron", color=(0.14, 0.15, 0.17), metallic=0.6, roughness=0.55)
+	| move(-0.10, 0.173, 0.0)
+	| align(z, min, 0.0)
+
+leg_c = box(0.07, 0.07, 0.30)
+	| mat("cauldron_iron", color=(0.14, 0.15, 0.17), metallic=0.6, roughness=0.55)
+	| move(-0.10, -0.173, 0.0)
+	| align(z, min, 0.0)
+
+log_a = cyl(0.045, 0.60, segs=8)
+	| rot(90.0, 0.0, 0.0)
+	| mat("cauldron_log", color=(0.30, 0.19, 0.11), roughness=0.92)
+	| move(0.0, 0.0, 0.0)
+	| align(z, min, 0.0)
+
+log_b = cyl(0.045, 0.60, segs=8)
+	| rot(90.0, 0.0, 0.0)
+	| mat("cauldron_log", color=(0.30, 0.19, 0.11), roughness=0.92)
+	| move(0.10, 0.0, 0.0)
+	| align(z, min, 0.0)
+
+flame_main = cone(0.09, 0.005, 0.19, segs=10)
+	| mat("cauldron_flame", color=(1.0, 0.48, 0.10), emissive=(1.0, 0.38, 0.06), roughness=0.5)
+	| move(0.02, -0.02, 0.0)
+	| align(z, min, 0.10)
+
+flame_side1 = cone(0.055, 0.004, 0.13, segs=8)
+	| mat("cauldron_flame_small", color=(1.0, 0.66, 0.14), emissive=(1.0, 0.50, 0.08), roughness=0.5)
+	| move(0.15, 0.13, 0.0)
+	| align(z, min, 0.10)
+
+flame_side2 = cone(0.05, 0.004, 0.12, segs=8)
+	| mat("cauldron_flame_small", color=(1.0, 0.66, 0.14), emissive=(1.0, 0.50, 0.08), roughness=0.5)
+	| move(-0.14, 0.06, 0.0)
+	| align(z, min, 0.10)
+
+pot = revolve([(0.0, 0.30), (0.26, 0.30), (0.38, 0.40), (0.42, 0.56), (0.38, 0.72), (0.42, 0.80), (0.38, 0.84), (0.0, 0.84)], segs=20)
+	| mat("cauldron_iron", color=(0.14, 0.15, 0.17), metallic=0.6, roughness=0.55)
+
+brew = cyl(0.33, 0.03, segs=20)
+	| mat("cauldron_brew", color=(0.30, 0.82, 0.22), emissive=(0.18, 0.62, 0.12), roughness=0.35)
+	| align(z, min, 0.84)
+
+bubble_a = cyl(0.065, 0.02, segs=10)
+	| mat("cauldron_brew_light", color=(0.55, 0.95, 0.34), emissive=(0.30, 0.78, 0.16), roughness=0.3)
+	| move(0.10, 0.05, 0.0)
+	| align(z, min, 0.87)
+
+bubble_b = cyl(0.045, 0.02, segs=10)
+	| mat("cauldron_brew_light", color=(0.55, 0.95, 0.34), emissive=(0.30, 0.78, 0.16), roughness=0.3)
+	| move(-0.12, -0.08, 0.0)
+	| align(z, min, 0.87)
+
+bubble_c = cyl(0.05, 0.02, segs=10)
+	| mat("cauldron_brew_light", color=(0.55, 0.95, 0.34), emissive=(0.30, 0.78, 0.16), roughness=0.3)
+	| move(-0.03, 0.14, 0.0)
+	| align(z, min, 0.87)
+
+handle_l = cyl(0.045, 0.05, segs=10)
+	| rot(0.0, 90.0, 0.0)
+	| mat("cauldron_iron", color=(0.14, 0.15, 0.17), metallic=0.6, roughness=0.55)
+	| move(-0.445, 0.0, 0.0)
+	| align(z, center, 0.66)
+
+handle_r = cyl(0.045, 0.05, segs=10)
+	| rot(0.0, 90.0, 0.0)
+	| mat("cauldron_iron", color=(0.14, 0.15, 0.17), metallic=0.6, roughness=0.55)
+	| move(0.445, 0.0, 0.0)
+	| align(z, center, 0.66)
+
+pivot("base")

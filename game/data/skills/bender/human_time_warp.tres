@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "human_time_warp"
 display_name = "Time Warp"
 description = "Bends the moments around you, hurrying your own strikes, slowing the enemy's next swing, and folding you a short step through time. The bender's first blink, banded to cross scopes at the top tiers."
+icon_path = "res://icons/skills/human_time_warp.png"
 skill_type = 0
 target_type = 2
 mana_cost = 20

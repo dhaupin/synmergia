@@ -6,6 +6,7 @@
 script = ExtResource("1")
 id = "npc_elder_capital"
 model_id = "npc_elder_capital"
+icon_path = "res://icons/npcs/elder_capital.png"
 display_name = "Strand Keeper"
 description = "The Concord's town warden on the baywalk. The same taught-lore the village elder carries, at city reach."
 level = 1

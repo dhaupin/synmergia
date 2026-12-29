@@ -6,6 +6,7 @@
 script = ExtResource("1")
 id = "rust_root_crab"
 display_name = "Rust-Root-Crab"
+icon_path = "res://icons/enemies/rust_root_crab.png"
 description = "The mossy grazer, grown into a siege shell. One claw has overgrown into a split boulder-mace, rust flakes off torn plating, and roots wind through it tight as tendon. It scuttles in a straight line and does not turn."
 enemy_type = 0
 level = 43
@@ -43,7 +44,6 @@ xp_reward = 2950
 skills = Array[String](["monster_slam", "monster_grip"])
 movement_profile_id = "movement_quadruped"
 hitbox_profile_id = ""
-icon_path = ""
 scale = 1.2
 animation_set = "troll"
 model_id = "enemy_rust_root_crab"

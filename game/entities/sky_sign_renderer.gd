@@ -8,6 +8,11 @@
 ##
 ## Placement: instanced by world_playable as a child node. Purely
 ## visual -- zero gameplay authority lives here.
+##
+## T097 tiny draws: the pool is ONE MultiMeshInstance3D (`Stars`, 12 star
+## quads in one mesh surface, one shared material) instead of 12
+## MeshInstance3D nodes with 12 materials: one draw call for the whole
+## constellation. Hidden stars are cut with `visible_instance_count`.
 extends Node3D
 
 const SignProfileScript = preload("res://core/schemas/sign_profile.gd")
@@ -28,8 +33,12 @@ const SKY_SCALE_MAX: float = 40.0
 ## Star scale grows once the community reveals the glyph.
 const STAR_SCALE_SEALED: float = 0.35
 const STAR_SCALE_REVEALED: float = 0.8
+## Largest constellation (7 + absi(hash) % 4 = 7..10); the pool holds 12.
+const STAR_POOL: int = 12
 
-var _stars: Array[MeshInstance3D] = []
+var _stars_mm: MultiMeshInstance3D = null
+var _stars_mesh: QuadMesh = null
+var _stars_mat: StandardMaterial3D = null
 var _sky_height: float = SKY_HEIGHT
 var _sky_back: float = 30.0
 var _current_sign_id: String = ""
@@ -81,12 +90,11 @@ func _process(delta: float) -> void:
 	if sign_id != _current_sign_id:
 		_current_sign_id = sign_id
 		_arrange(sign_id, revealed)
-	# Slow breathing pulse; brighter when revealed.
+	# Slow breathing pulse; brighter when revealed. One shared material means
+	# the whole constellation breathes together (one write, no per-star loop).
 	var brightness := 1.6 if revealed else 0.45
-	for s in _stars:
-		var mat := s.get_surface_override_material(0) as StandardMaterial3D
-		if mat != null:
-			mat.emission_energy_multiplier = brightness * (0.85 + 0.15 * sin(_pulse * 1.4 + float(s.get_instance_id() % 7)))
+	if _stars_mat != null:
+		_stars_mat.emission_energy_multiplier = brightness * (0.85 + 0.15 * sin(_pulse * 1.4))
 
 
 ## Rebuild the constellation for a sign id. Sealed windows show the
@@ -104,20 +112,18 @@ func _arrange(sign_id: String, revealed: bool) -> void:
 		tint = sign.sky_tint
 		seed_hash = hash(str(sign.id) + "arrange")
 	_current_tint = tint
-	var n := _stars.size()
+	if _stars_mat != null:
+		_stars_mat.albedo_color = tint
+		_stars_mat.emission = tint
+	if _stars_mm == null or _stars_mm.multimesh == null:
+		return
+	var mm: MultiMesh = _stars_mm.multimesh
+	var n: int = mini(count, mm.instance_count)
+	var sc := STAR_SCALE_REVEALED if revealed else STAR_SCALE_SEALED
+	var basis := Basis().scaled(Vector3(sc, sc, sc))
 	for i in n:
-		var star := _stars[i]
-		if i < count:
-			star.visible = true
-			star.position = _star_position(i, count, seed_hash, revealed)
-			var mat := star.get_surface_override_material(0) as StandardMaterial3D
-			if mat != null:
-				mat.albedo_color = tint
-				mat.emission = tint
-				var sc := STAR_SCALE_REVEALED if revealed else STAR_SCALE_SEALED
-				star.scale = Vector3(sc, sc, sc)
-		else:
-			star.visible = false
+		mm.set_instance_transform(i, Transform3D(basis, _star_position(i, count, seed_hash, revealed)))
+	mm.visible_instance_count = n
 
 
 func _star_position(i: int, count: int, seed_hash: int, revealed: bool) -> Vector3:
@@ -148,36 +154,43 @@ func flash_payoff(duration: float = 3.0) -> void:
 
 
 func _set_flash_energy(extra: float) -> void:
-	for s in _stars:
-		if s == null or not is_instance_valid(s) or not s.visible:
-			continue
-		var mat := s.get_surface_override_material(0) as StandardMaterial3D
-		if mat == null:
-			continue
-		# Amber wash over the sign's own tint; extra = 0 restores it.
-		mat.albedo_color = _current_tint.lerp(Color(1.0, 0.72, 0.3), clampf(extra / 2.2, 0.0, 1.0))
-		mat.emission = mat.albedo_color
+	if _stars_mat == null:
+		return
+	# Amber wash over the sign's own tint; extra = 0 restores it.
+	_stars_mat.albedo_color = _current_tint.lerp(Color(1.0, 0.72, 0.3), clampf(extra / 2.2, 0.0, 1.0))
+	_stars_mat.emission = _stars_mat.albedo_color
 
 
 func _build_star_pool() -> void:
-	var quad := QuadMesh.new()
-	quad.size = Vector2(1.2, 1.2) * _sky_scale()
-	_sky_height = SKY_HEIGHT * _sky_scale()
-	_sky_back = 30.0 * _sky_scale()
-	for i in 12:
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(0.7, 0.8, 1.0)
-		mat.emission_enabled = true
-		mat.emission = Color(0.7, 0.8, 1.0)
-		mat.emission_energy_multiplier = 0.5
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-		var star := MeshInstance3D.new()
-		star.name = "Star%d" % i
-		star.mesh = quad
-		star.set_surface_override_material(0, mat)
-		star.visible = false
-		add_child(star)
-		_stars.append(star)
+	var sky_scale: float = _sky_scale()
+	_stars_mesh = QuadMesh.new()
+	_stars_mesh.size = Vector2(1.2, 1.2) * sky_scale
+	_sky_height = SKY_HEIGHT * sky_scale
+	_sky_back = 30.0 * sky_scale
+	_stars_mat = StandardMaterial3D.new()
+	_stars_mat.resource_name = "sky_sign_stars"
+	_stars_mat.albedo_color = Color(0.7, 0.8, 1.0)
+	_stars_mat.emission_enabled = true
+	_stars_mat.emission = Color(0.7, 0.8, 1.0)
+	_stars_mat.emission_energy_multiplier = 0.5
+	_stars_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_stars_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	_stars_mesh.material = _stars_mat
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = _stars_mesh
+	mm.instance_count = STAR_POOL
+	mm.visible_instance_count = 0
+	_stars_mm = MultiMeshInstance3D.new()
+	_stars_mm.name = "Stars"
+	_stars_mm.multimesh = mm
+	# Emissive sky cards ~1.8 km up: their silhouette shadow is invisible and
+	# only feeds the sun shadow pass (T096 shadow trim; T097 one-draw MultiMesh).
+	_stars_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Billboards turn toward the camera in the vertex shader; a generous local
+	# box keeps the constellation from being culled at the screen edge.
+	var half: float = PATTERN_RADIUS + 3.0 + 0.6 * sky_scale
+	_stars_mm.custom_aabb = AABB(Vector3(-half, -half, -half), Vector3(half * 2.0, half * 2.0, half * 2.0))
+	add_child(_stars_mm)
 	# The whole constellation rides high on the +Y, tilted toward town.
 	position = Vector3(0, _sky_height, -_sky_back)

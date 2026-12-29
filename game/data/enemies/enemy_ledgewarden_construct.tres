@@ -6,6 +6,7 @@
 script = ExtResource("1")
 id = "ledgewarden_construct"
 display_name = "The Ledgewarden"
+icon_path = "res://icons/enemies/ledgewarden_construct.png"
 description = "A riveted construct of the old order, still keeping the depths' ledges with the ledger's patience. Its joints creak a bell-tone; its orders signed so long ago that the ink thinks for itself."
 enemy_type = 1
 level = 57
@@ -45,7 +46,6 @@ xp_reward = 4800
 skills = Array[String](["monster_slam", "monster_grip"])
 movement_profile_id = ""
 hitbox_profile_id = ""
-icon_path = ""
 scale = 1.3
 animation_set = "void"
 model_id = "enemy_ledgewarden_construct"

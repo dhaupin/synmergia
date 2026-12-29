@@ -78,13 +78,16 @@ func _consume_pause_event() -> void:
 ## the world map (an interaction, not a panel) and the expanded chat dock, so
 ## ESC paused the world with the overlay still up.
 func _has_open_overlay() -> bool:
-	var mm = MenuManager.instance
-	if mm != null and is_instance_valid(mm):
-		if mm.has_method("any_ui_open") and bool(mm.any_ui_open()):
-			return true
+	# The live MenuManager node is found by name (the scene node name), not
+	# through its class_name: naming the class here made the compiler load
+	# the whole menu/HUD tree with the autoloads (T097).
 	var tree := get_tree()
 	if tree == null or tree.root == null:
 		return false
+	var mm := tree.root.find_child("MenuManager", true, false)
+	if mm != null and is_instance_valid(mm):
+		if mm.has_method("any_ui_open") and bool(mm.call("any_ui_open")):
+			return true
 	var chat := tree.root.find_child("ChatUI", true, false)
 	if chat != null and is_instance_valid(chat) and chat.has_method("is_collapsed"):
 		return not bool(chat.is_collapsed())

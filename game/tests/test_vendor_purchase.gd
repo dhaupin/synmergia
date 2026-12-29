@@ -69,6 +69,9 @@ func _run() -> void:
 	var sword := _ware("vendor_probe_sword", 1, 10, 1.0)
 	var arrow := _ware("vendor_probe_arrow", 20, 2, 0.0)
 	var anvil := _ware("vendor_probe_anvil", 1, 5, 500.0)
+	# The item catalog loads lazily since T096: warm it first so the probe
+	# wares are not wiped by the first get_item() scan.
+	ds._ensure(["items"])
 	ds._items[sword.id] = sword
 	ds._items[arrow.id] = arrow
 	ds._items[anvil.id] = anvil

@@ -6,6 +6,7 @@
 script = ExtResource("1")
 id = "tidecursed_diver"
 display_name = "Tidecursed Diver"
+icon_path = "res://icons/enemies/tidecursed_diver.png"
 description = "What the sea keeps of the divers who went past the squeeze line without a breather. It still dives when it fights -- rake, ropy drag, a hull-barnacled body that loathes the surface light. The kelp net it trails snags whatever the tide took: fibers, pearls, and the salvage that never got hauled back up."
 enemy_type = 0
 level = 40
@@ -43,7 +44,6 @@ xp_reward = 3000
 skills = Array[String](["monster_rend", "monster_howl"])
 movement_profile_id = ""
 hitbox_profile_id = ""
-icon_path = ""
 scale = 1.0
 animation_set = "humanoid"
 model_id = "enemy_tidecursed_diver"

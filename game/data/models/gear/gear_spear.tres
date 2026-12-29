@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ModelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/model_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "gear_spear"
+display_name = "Ash Spear"
+description = "A two-hand ash spear with brass rings and socket, topped by a ridged steel leaf blade."
+kind = 1
+asset_path = "res://data/models/gear/gear_spear.glb"
+scale = 1.0
+source_path = "game/data/art/src/gear_spear/gear_spear.sculta"
+generator = "sculta 0.5.1 (npx -y sculta-3d eval --scene --critique)"
+license = "MIT"

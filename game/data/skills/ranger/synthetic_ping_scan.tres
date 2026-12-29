@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "synthetic_ping_scan"
 display_name = "Ping Scan"
 description = "Sonar ping that damages and marks enemies for your party, exposing them to the tracker's follow-up."
+icon_path = "res://icons/skills/synthetic_ping_scan.png"
 skill_type = 1
 target_type = 1
 mana_cost = 15

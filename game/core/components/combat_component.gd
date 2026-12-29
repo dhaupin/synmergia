@@ -78,7 +78,13 @@ var queued_skill: Skill = null
 var _skill_queue_enabled: bool = true
 
 func _ready() -> void:
-	pass
+	_sync_process()
+
+
+## T103 idle ticker: the durability decay tick only runs while the component
+## is in combat; combat entry/exit are the only writers of `in_combat`.
+func _sync_process() -> void:
+	set_process(in_combat)
 
 func _physics_process(delta: float) -> void:
 	# Update cooldowns
@@ -566,6 +572,7 @@ func _enter_combat() -> void:
 	var evt := _hub()
 	if evt:
 		evt.emit_signal("entity_entered_combat", get_parent())
+	_sync_process()
 
 func _exit_combat() -> void:
 	if not in_combat:
@@ -578,6 +585,7 @@ func _exit_combat() -> void:
 	var evt := _hub()
 	if evt:
 		evt.emit_signal("entity_exited_combat", get_parent())
+	_sync_process()
 
 ## Called when entity deals or takes damage
 func on_damage_dealt(damage: int, target = null, damage_type: String = "physical") -> void:

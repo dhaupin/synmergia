@@ -38,6 +38,11 @@ enum Tier {
 # Presentation
 @export var icon_path: String = ""
 @export var model_path: String = ""
+# The inside of the house (the room HousingService builds 400 m off the plot):
+# an authored shell GLB in data/models/props/interior_<tier>.glb, mounted folded
+# by HousingService._build_interior_node while the collision boxes stay in code.
+# Empty -> the procedural flat-coloured box room is kept.
+@export var interior_model_path: String = ""
 @export var wall_color: Color = Color(0.55, 0.38, 0.22)
 @export var roof_color: Color = Color(0.35, 0.2, 0.14)
 

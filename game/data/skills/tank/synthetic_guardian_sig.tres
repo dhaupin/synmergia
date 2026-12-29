@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "synthetic_guardian_sig"
 display_name = "Shield Redundancy"
 description = "SIGNATURE Human Guardian technique running on synthetic failsafes. Deploys layered shields that stack up to massive absorption."
+icon_path = "res://icons/skills/synthetic_guardian_sig.png"
 skill_type = 0
 target_type = 2
 mana_cost = 120

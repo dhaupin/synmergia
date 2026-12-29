@@ -45,7 +45,18 @@ var _taunt_source = null
 var _taunt_remaining_sec: float = 0.0
 
 func _ready() -> void:
-	pass
+	_sync_process()
+
+
+## T103 idle ticker: the taunt expiry / threat decay loop only runs while a
+## taunt is active or the component is in combat; the state writers wake it.
+func _needs_tick() -> bool:
+	return _taunt_source != null or _is_in_combat
+
+
+func _sync_process() -> void:
+	set_process(_needs_tick())
+
 
 func _process(delta: float) -> void:
 	# Expire an active taunt
@@ -58,6 +69,7 @@ func _process(delta: float) -> void:
 			target_changed.emit(expired, _current_target)
 
 	if not _is_in_combat:
+		_sync_process()
 		return
 
 	# Check for out of combat
@@ -66,6 +78,7 @@ func _process(delta: float) -> void:
 		_end_combat()
 	else:
 		_decay_threat(delta)
+	_sync_process()
 
 ## Add threat for a target. amount may be negative for aggro dumps
 ## (e.g. feign-death debuffs); threat floors at 0.
@@ -163,6 +176,7 @@ func taunt(tank, duration_msec: int = 3000, sticky_threat: int = 1000) -> bool:
 	_out_of_combat_timer = 0.0
 	_set_target(tank)
 	target_changed.emit(was_target, tank)
+	_sync_process()
 	return true
 
 ## True while a taunt force-locks the target.
@@ -191,6 +205,7 @@ func clear_all_threat() -> void:
 	_threat_table.clear()
 	_taunt_source = null
 	_set_target(null)
+	_sync_process()
 
 ## Get highest threat target
 func get_highest_threat_target():
@@ -243,6 +258,7 @@ func _enter_combat(first_target) -> void:
 	# Set initial target
 	if not _current_target:
 		_set_target(first_target)
+	_sync_process()
 
 ## End combat state
 func _end_combat() -> void:
@@ -252,6 +268,7 @@ func _end_combat() -> void:
 	_taunt_source = null
 	_set_target(null)
 	out_of_combat.emit()
+	_sync_process()
 
 ## Decay threat over time (when out of combat)
 func _decay_threat(delta: float) -> void:

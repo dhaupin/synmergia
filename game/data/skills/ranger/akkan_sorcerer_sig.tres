@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "akkan_sorcerer_sig"
 display_name = "Arcane Surge"
 description = "SIGNATURE Akkan Stalker technique through Akkan arcane mastery. A devastating arcane blast that bypasses magical resistance."
+icon_path = "res://icons/skills/akkan_sorcerer_sig.png"
 skill_type = 1
 target_type = 0
 mana_cost = 40

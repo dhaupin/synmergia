@@ -6,9 +6,10 @@
 ## _ready() installs the chip (the _install_sea_bar leg), and the
 ## wet-truth legs read the INSTALLED bar -- the one the game's HUD
 ## actually carries -- plus the heartbeat through the bar's own
-## _process (the poll law, wired to PlayerManager's local body).
+## SeaBarPoll Timer (the poll law, wired to PlayerManager's local body).
 ##   1. _ready() installs SeaBar under the live HUD (named SeaBar),
-##      hidden -- a dry body never sees it;
+##      hidden -- a dry body never sees it; the heartbeat is a Timer at
+##      the POLL_S cadence, so a dry body runs no per-frame _process;
 ##   2. the installed bar tells the wet truth: band (SUBMERGED /
 ##      SQUEEZE / SURFACE SWIM), breath bar ratio, pressure pool,
 ##      the DROWNING flash, and dry hide;
@@ -78,6 +79,11 @@ func _run() -> void:
 		return
 	_check(str(sea_bar.name) == "SeaBar", "the chip is named SeaBar (the HUD dialect)")
 	_check(not sea_bar.visible, "a dry body never sees it (hidden at install)")
+	var poll_timer: Node = sea_bar.get_node_or_null("SeaBarPoll")
+	_check(poll_timer is Timer, "the heartbeat is the SeaBarPoll Timer child")
+	_check(poll_timer != null and is_equal_approx(float(poll_timer.wait_time), float(sea_bar.POLL_S)),
+		"the poll Timer keeps the POLL_S cadence (0.15 s, not 60 Hz)")
+	_check(not sea_bar.is_processing(), "a dry SeaBar runs no per-frame _process")
 
 	# --- 2. THE INSTALLED BAR TELLS THE WET TRUTH ---------------------------
 	var wet_body := _sea_body(3, 55.0)

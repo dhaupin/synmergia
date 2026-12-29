@@ -1,0 +1,50 @@
+# gear_bow.sculta -- "Yew Longbow": a tall recurve bow for the canon gear set.
+#
+# Built for the Synmergia gear library (game/data/models/gear/):
+#   res://data/models/gear/gear_bow.glb   runtime asset (exported, Y-up)
+#   res://data/models/gear/gear_bow.tres  ModelData record (kind = PROP)
+#
+# Sculta is Z-up; the GLB export maps sculta (x, y, z) -> Godot (x, z, -y).
+# The ORIGIN IS THE GRIP. The bow stands along sculta Z (+-0.653 m = 1.31 m
+# tall, thickness along X); the limb bellies sweep back toward the archer
+# (sculta +Y) and the tips recurve forward again. The string is a straight
+# line at y = 0.1815..0.1975 (brace height 0.20 m behind the grip), in two
+# halves that meet at z = 0 so no part exceeds the 45:1 aspect lint. Every
+# part butts flush against its neighbour (no interpenetration, lint clean).
+# Mounted on hand_l (BONE fit).
+#
+# Eval:
+#   npx -y sculta-3d eval --scene --critique --json \
+#     -o gear_bow.glb --render gear_bow.png --size 512 gear_bow.sculta
+
+# --- limbs (leather-brown stave, 0.036 m wide, recurved tips) -------------
+# Station table (y, z), half-width 0.023 -> 0.013:
+#   (0.000, 0.088) (0.060, 0.24) (0.130, 0.40) (0.165, 0.52) (0.125, 0.625)
+limb_u = extrude2d([(-0.023, 0.088), (0.039, 0.24), (0.111, 0.40), (0.149, 0.52), (0.112, 0.625), (0.138, 0.625), (0.181, 0.52), (0.149, 0.40), (0.081, 0.24), (0.023, 0.088)], -0.018, 0.018, plane="yz")
+	| mat("leather", color=(0.26, 0.18, 0.12), roughness=0.9)
+
+limb_l = extrude2d([(-0.023, -0.088), (0.039, -0.24), (0.111, -0.40), (0.149, -0.52), (0.112, -0.625), (0.138, -0.625), (0.181, -0.52), (0.149, -0.40), (0.081, -0.24), (0.023, -0.088)], -0.018, 0.018, plane="yz")
+	| mat("leather", color=(0.26, 0.18, 0.12), roughness=0.9)
+
+# --- grip (butts the limb bases at z = +-0.088) ----------------------------
+grip = box(0.048, 0.062, 0.176)
+	| mat("leather", color=(0.26, 0.18, 0.12), roughness=0.9)
+	| move(0.0, 0.0, 0.0)
+
+# --- brass tip caps (butt the limb tips at z = +-0.625) --------------------
+cap_u = box(0.042, 0.030, 0.028)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(0.0, 0.125, 0.639)
+
+cap_l = box(0.042, 0.030, 0.028)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(0.0, 0.125, -0.639)
+
+# --- bowstring: two straight halves on the archer side of the limbs --------
+string_u = box(0.016, 0.016, 0.52)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(0.0, 0.1895, 0.26)
+
+string_l = box(0.016, 0.016, 0.52)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(0.0, 0.1895, -0.26)

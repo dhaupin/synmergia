@@ -6,6 +6,7 @@
 script = ExtResource("1")
 id = "clockwork_saint"
 display_name = "The Clockwork Saint"
+icon_path = "res://icons/enemies/clockwork_saint.png"
 description = "A porcelain colossus of the Convergence, half-woken: a fractured clock-face core ringed by orbiting seconds-glyph shards, one magenta eye beside one hollow socket. It rises when disturbed and keeps time for no one. Half-corrupted -- the Bloom has a finger in its works."
 enemy_type = 4
 level = 10
@@ -49,7 +50,6 @@ gold_max = 1200
 xp_reward = 6000
 skills = Array[String](["monster_void_bolt", "monster_slam"])
 equipment_ids = ["wep_guardian_maul", "wep_iron_wristguard"]
-icon_path = ""
 scale = 2.2
 animation_set = ""
 model_id = "enemy_clockwork_saint"

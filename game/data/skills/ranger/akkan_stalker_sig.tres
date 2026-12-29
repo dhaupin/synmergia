@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "akkan_stalker_sig"
 display_name = "Void Mark"
 description = "SIGNATURE Akkan Ranger technique channeling pure void energy. A devastating mark that detonates on impact, dealing massive void damage and applying a stacking vulnerability debuff to all enemies in the blast radius."
+icon_path = "res://icons/skills/akkan_stalker_sig.png"
 skill_type = 1
 target_type = 2
 mana_cost = 60

@@ -168,7 +168,7 @@ func _run() -> void:
 		cw_lo >= 0.25 and cw_hi > 0.80)
 	_check("F2b bloom disc radius spans %.3f-%.3f m (28-44 cm across)" % [hr_lo, hr_hi],
 		hr_lo >= 0.12 and hr_hi <= 0.24 and hr_hi >= 0.20)
-	var src: String = FileAccess.get_file_as_string("res://core/world/prop_layer.gd")
+	var src: String = (FileAccess.get_file_as_string("res://core/world/prop_layer.gd") + "\n" + FileAccess.get_file_as_string("res://core/world/prop_stream.gd") + "\n" + FileAccess.get_file_as_string("res://core/world/prop_builders.gd"))
 	var r12_src: String = src.substr(src.find("## Pan scrub (round 12)"))
 	r12_src = r12_src.substr(0, r12_src.find("## Detail prop build:"))
 	_check("F2c builders read the one size/paint owners (lichen_crest_height, lichen_pad_col, lichen_crest_col, wildflower_head_radius)",
@@ -301,7 +301,7 @@ func _run() -> void:
 	_check("F4d a non-flora biome (forest) emits no drift (%d)" % out_f["instances"].size(),
 		out_f["instances"].is_empty())
 	_check("F4e _derive_chunk calls the drift pass after the detail ladder",
-		src.contains("_derive_flora_drift(key, out, blockers)"))
+		src.contains("_derive_flora_drift(layer, key, out, blockers)"))
 	# Border cell: centre is badlands, the rest of the cell is tundra. The
 	# centre-only gate (round 14 first cut) dropped all its lichen drift.
 	var border_pin = BorderBiome.new()
@@ -461,8 +461,8 @@ func _run() -> void:
 		pf_finish and pf._drift_ready.has(pkey) and not pf._drift_stage.has(pkey))
 	# One owner: the streaming build calls the staged step, not the sync pass.
 	_check("F7e _advance_build steps the drift stage inside DRIFT_SLICE_MS and _derive_chunk consumes staged records",
-		src.contains("_drift_step(k, deadline_us)") and src.contains("if allow_stage and _drift_ready.has(key)")
-		and src.contains("if _blocked_by_rock(rec[\"dir\"], blockers, DETAIL_CLEAR_M):"))
+		src.contains("_drift_step(layer, k, deadline_us)") and src.contains("if allow_stage and layer._drift_ready.has(key)")
+		and src.contains("if _blocked_by_rock(layer, rec[\"dir\"], blockers, DETAIL_CLEAR_M):"))
 
 	print("test_prop_flora_read: %d passed, %d failed" % [_pass, _fail])
 	quit(0 if _fail == 0 else 1)

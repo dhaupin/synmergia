@@ -92,8 +92,21 @@ func _run() -> void:
 	# NPC record wears a player species body any more. 72 -> 73 with the
 	# waystone prop (game/data/art/src/waystone/waystone.sculta ->
 	# game/data/models/props/waystone.glb via scripts/model_import.sh), the
-	# first kind = PROP record built with sculta.
-	_assert(records.size() == 73, "registry holds the 73 shipped records (got %d)" % records.size())
+	# first kind = PROP record built with sculta. 73 -> 84 with the eleven
+	# furnishing props (furn_* in props/, built with sculta from
+	# game/data/art/src/furn_*/furn_*.sculta); the 11 furnishing items now name
+	# them in model_path and their painted icon in thumbnail_path. 84 -> 87
+	# with the three authored house-tier props (house_claim, house_cottage,
+	# house_hall in props/, built with sculta; HouseData.model_path names
+	# them). 87 -> 101 with the fourteen sculta-authored gear models T097
+	# added (gear_mace, gear_spear, gear_lance, gear_scythe, gear_bow,
+	# gear_crossbow, gear_wand, gear_relic, gear_legs, gear_bracers,
+	# gear_amulet, gear_bracelet, gear_breather, gear_tablet in gear/;
+	# gate: probe_gear_library). 101 -> 104 with the three authored interior
+	# shell props (interior_claim, interior_cottage, interior_hall in props/,
+	# built with sculta from game/data/art/src/interior_*/interior_*.sculta;
+	# HouseData.interior_model_path names them).
+	_assert(records.size() == 104, "registry holds the 104 shipped records (got %d)" % records.size())
 	var bad := 0
 	for m in records:
 		var errs: PackedStringArray = m.validate()
@@ -112,12 +125,30 @@ func _run() -> void:
 			outside.append(m.resource_path)
 	_assert(outside.is_empty(), "every record lives under res://data/models/ %s" % str(outside))
 	var glbs := _walk_glbs()
-	var missing_records := []
+	# A `_lod<n>.glb` file is a VARIANT named by a record's chain (#196), not a
+	# model with a record of its own; the base GLBs still all need one.
+	var base_glbs := []
+	var variant_glbs := []
 	for g in glbs:
+		if _is_lod_variant(g):
+			variant_glbs.append(g)
+		else:
+			base_glbs.append(g)
+	var missing_records := []
+	for g in base_glbs:
 		if not ResourceLoader.exists(g.get_basename() + ".tres"):
 			missing_records.append(g)
-	_assert(glbs.size() >= 41, "the registry directory ships %d GLBs" % glbs.size())
+	_assert(base_glbs.size() >= 41, "the registry directory ships %d base GLBs" % base_glbs.size())
 	_assert(missing_records.is_empty(), "every shipped .glb has a record %s" % str(missing_records))
+	var named_variants := {}
+	for m in records:
+		for p in m.lod_asset_paths:
+			named_variants[p] = m.id
+	var orphan_variants := []
+	for v in variant_glbs:
+		if not named_variants.has(v):
+			orphan_variants.append(v)
+	_assert(orphan_variants.is_empty(), "every _lod<n>.glb variant is named by a record chain %s" % str(orphan_variants))
 	# DataService's registry is the reader every actor uses; it must agree.
 	var ds = root.get_node_or_null("DataService")
 	if ds != null and ds.has_method("get_all_models"):
@@ -239,6 +270,10 @@ func _run() -> void:
 	_assert(src.contains("lod_for_distance("), "the swap asks the RECORD for the level")
 	_assert(src.contains("_apply_model_lod()"), "the swap runs")
 	_assert(not src.contains("LOD_DISTANCE"), "no distance literal of its own (the record owns the numbers)")
+	var npc_src := FileAccess.get_file_as_string("res://core/entities/npc_entity.gd")
+	_assert(npc_src.contains("_mount_lod_chain(") and npc_src.contains("lod_for_distance("),
+		"npc_entity.gd mounts the record's chain and asks the record for the level (T097)")
+	_assert(not npc_src.contains("LOD_DISTANCE"), "npc_entity.gd carries no distance literal either")
 
 	# --- 6. the swap on a MOUNTED body ----------------------------------
 	# Sections 2 and 5 prove the law and that the source names it. Neither
@@ -309,7 +344,98 @@ func _run() -> void:
 		hole_body.global_position = Vector3(45, 0, 0)
 		hole_body._apply_model_lod()
 		_assert(hole_body.current_model_lod_level() == 0, "a holey chain falls back to the nearest mounted level")
+
+		# T097: an NPC body mounts its record's chain and switches by distance,
+		# and the skinned variant plays the base body's idle clip.
+		var npc_script: GDScript = load("res://core/entities/npc_entity.gd")
+		var npc_data_script: GDScript = load("res://core/schemas/npc_data.gd")
+		_assert(npc_script != null and npc_data_script != null, "NPC entity + data scripts load")
+		if npc_script != null and npc_data_script != null:
+			var npc = npc_script.new()
+			npc.npc_data = npc_data_script.new()
+			npc.npc_data.id = "lod_probe_npc"
+			npc.npc_data.model_id = "npc_guard_village"
+			root.add_child(npc)
+			npc.global_position = Vector3(2, 0, 0)
+			npc._apply_model_lod()
+			var npc_base: Node = npc.get_node_or_null("ModelRoot")
+			_assert(npc._model_lod_roots.size() == 1, "the NPC mount built its one variant")
+			_assert(npc.current_model_lod_level() == 0 and npc_base != null and npc_base.visible,
+				"the NPC at 2 m shows level 0")
+			npc.global_position = Vector3(400, 0, 0)
+			npc._apply_model_lod()
+			var npc_lod: Node = npc.get_node_or_null("ModelRootLOD1")
+			_assert(npc.current_model_lod_level() == 1, "the NPC at 400 m is the authored variant")
+			_assert(npc_lod != null and npc_lod.visible and not npc_base.visible,
+				"the NPC variant is drawn and full detail is hidden")
+			var npc_lod_anim: AnimationPlayer = npc._lod_anims.get(1)
+			_assert(npc_lod_anim != null and npc_lod_anim.current_animation == "idle",
+				"the NPC variant plays the base body's idle clip")
+			npc.global_position = Vector3(2, 0, 0)
+			npc._apply_model_lod()
+			_assert(npc.current_model_lod_level() == 0 and npc_base.visible and not npc_lod.visible,
+				"the NPC walking back in restores full detail")
+			npc.free()
 		print("ModelLod: %d passed, %d failed" % [_pass, _fail])
+
+	# --- 7. shipped chains (#196) -----------------------------------------
+	# The law above is proven with synthetic chains. This leg reads the
+	# records shipped on disk: each one that carries a chain must switch at
+	# ITS declared distance, and its `_lod1` asset must draw fewer triangles
+	# than level 0.
+	print("-- 7. shipped chains")
+	var chained := 0
+	for m in records:
+		if not m.has_lod():
+			continue
+		chained += 1
+		var d: float = m.lod_distances[0]
+		_assert(m.lod_distances.size() == 1 and m.lod_asset_paths.size() == 1,
+			"%s: one variant at one declared distance" % m.id)
+		_assert(m.lod_for_distance(0.0) == 0, "%s: 0 m -> level 0" % m.id)
+		_assert(m.lod_for_distance(d - 0.01) == 0,
+			"%s: %.2f m (below %.1f m) -> level 0" % [m.id, d - 0.01, d])
+		_assert(m.lod_for_distance(d) == 1,
+			"%s: %.1f m (the declared distance) -> level 1" % [m.id, d])
+		_assert(m.lod_for_distance(d + 0.01) == 1, "%s: %.2f m -> level 1" % [m.id, d + 0.01])
+		var t0 := _scene_tris(m.asset_path)
+		var t1 := _scene_tris(m.lod_asset_for(1))
+		_assert(t1 > 0 and t1 < t0,
+			"%s: _lod1 draws fewer triangles than level 0 (%d -> %d)" % [m.id, t0, t1])
+		print("    %s: LOD1 at %.0f m, tris %d -> %d (-%.1f%%)" % [m.id, d, t0, t1, 100.0 * (t0 - t1) / maxf(float(t0), 1.0)])
+	# 3 marker monoliths (T095) + every NPC and enemy actor body (T097: 18 NPCs
+	# + 32 enemy bodies, the skinned box-kit bodies and the static dummy). The
+	# player bodies stay single-level: 276 tris each and always beside the camera.
+	_assert(chained == 53, "53 shipped records carry a LOD chain (got %d)" % chained)
+	print("ModelLod: %d passed, %d failed" % [_pass, _fail])
+
+
+## True for a decimated variant file (`<name>_lod<n>.glb`), false for a model.
+func _is_lod_variant(path: String) -> bool:
+	var re := RegEx.new()
+	re.compile("_lod[0-9]+\\.glb$")
+	return re.search(path) != null
+
+
+## Triangles drawn by a packed model scene: sum of every MeshInstance3D mesh's
+## faces (3 vertices per face).
+func _scene_tris(path: String) -> int:
+	var packed = load(path) as PackedScene
+	if packed == null:
+		return -1
+	var inst: Node = packed.instantiate()
+	var t := 0
+	var stack: Array = [inst]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is MeshInstance3D:
+			var mesh: Mesh = (n as MeshInstance3D).mesh
+			if mesh != null:
+				t += mesh.get_faces().size() / 3
+		for c in n.get_children():
+			stack.append(c)
+	inst.free()
+	return t
 
 
 func _has_err(m: ModelData, needle: String) -> bool:

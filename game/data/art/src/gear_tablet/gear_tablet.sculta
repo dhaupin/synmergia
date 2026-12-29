@@ -1,0 +1,97 @@
+# gear_tablet.sculta -- Ward Tablet: a hand-held ward slate.
+#
+# Built for the Synmergia model registry (labs/prd-models.md):
+#   res://data/models/gear/gear_tablet.glb   runtime asset (exported, Y-up)
+#   res://data/models/gear/gear_tablet.tres  ModelData record (kind = PROP)
+#
+# Sculta is Z-up; the GLB export maps sculta (x, y, z) -> Godot (x, z, -y).
+# Mounted on the off-hand bone (hand_l): the ORIGIN IS THE ATTACH POINT and
+# sits at the slate's own centre (inside the stone slab). Front faces sculta
+# -Y: the glowing rune inlays sit on the front face. Fit: BONE on hand_l
+# (single piece).
+#
+# Slate slab with four brass corner caps, a brass carry loop on top and five
+# teal rune inlays. Corner caps and rune inlays are cut out of the slab first
+# and re-used as their own parts, so every piece sits flush in its socket.
+#
+# Eval:
+#   sculta-3d eval --scene --critique --json \
+#     -o game/data/models/gear/gear_tablet.glb \
+#     --render artifacts/art_work/gear/gear_tablet.png --size 512 gear_tablet.sculta
+
+# --- cut volumes: four corner caps and five rune inlays ---------------------
+_corner_tl = box(0.046, 0.066, 0.046)
+	| move(-0.085, 0.0, 0.135)
+
+_corner_tr = box(0.046, 0.066, 0.046)
+	| move(0.085, 0.0, 0.135)
+
+_corner_bl = box(0.046, 0.066, 0.046)
+	| move(-0.085, 0.0, -0.135)
+
+_corner_br = box(0.046, 0.066, 0.046)
+	| move(0.085, 0.0, -0.135)
+
+# Rune inlays: 6 mm deep in the front face (y = -0.0275), 10 mm proud.
+_rune_spine = box(0.022, 0.016, 0.130)
+	| move(0.0, -0.0295, 0.010)
+
+_rune_top = box(0.100, 0.016, 0.022)
+	| move(0.0, -0.0295, 0.086)
+
+_rune_left = box(0.022, 0.016, 0.050)
+	| move(-0.045, -0.0295, -0.055)
+
+_rune_right = box(0.022, 0.016, 0.050)
+	| move(0.045, -0.0295, -0.055)
+
+_rune_bottom = box(0.070, 0.016, 0.022)
+	| move(0.0, -0.0295, -0.100)
+
+# --- slate slab: x -0.10..0.10, y -0.0275..0.0275, z -0.15..0.15 -----------
+slab = box(0.20, 0.055, 0.30)
+	| cut(_corner_tl)
+	| cut(_corner_tr)
+	| cut(_corner_bl)
+	| cut(_corner_br)
+	| cut(_rune_spine)
+	| cut(_rune_top)
+	| cut(_rune_left)
+	| cut(_rune_right)
+	| cut(_rune_bottom)
+	| mat("slate", color=(0.42, 0.44, 0.48), roughness=0.85)
+
+# --- brass corner caps ------------------------------------------------------
+corner_tl = _corner_tl
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
+corner_tr = _corner_tr
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
+corner_bl = _corner_bl
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
+corner_br = _corner_br
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
+
+# --- brass carry loop on top (sides stand on the slab top, z 0.150) --------
+loop_left = box(0.020, 0.040, 0.030)
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
+	| move(-0.026, 0.0, 0.165)
+
+loop_right = box(0.020, 0.040, 0.030)
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
+	| move(0.026, 0.0, 0.165)
+
+loop_bar = box(0.072, 0.040, 0.020)
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
+	| move(0.0, 0.0, 0.190)
+
+# --- five teal rune inlays ---------------------------------------------------
+rune_spine = _rune_spine
+	| mat("rune_glow", color=(0.30, 0.82, 0.78), roughness=0.3, emissive=(0.08, 0.36, 0.34))
+rune_top = _rune_top
+	| mat("rune_glow", color=(0.30, 0.82, 0.78), roughness=0.3, emissive=(0.08, 0.36, 0.34))
+rune_left = _rune_left
+	| mat("rune_glow", color=(0.30, 0.82, 0.78), roughness=0.3, emissive=(0.08, 0.36, 0.34))
+rune_right = _rune_right
+	| mat("rune_glow", color=(0.30, 0.82, 0.78), roughness=0.3, emissive=(0.08, 0.36, 0.34))
+rune_bottom = _rune_bottom
+	| mat("rune_glow", color=(0.30, 0.82, 0.78), roughness=0.3, emissive=(0.08, 0.36, 0.34))

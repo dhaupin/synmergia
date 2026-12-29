@@ -6,6 +6,7 @@
 script = ExtResource("1")
 id = "shrike_owl"
 display_name = "Shrike-Owl"
+icon_path = "res://icons/enemies/shrike_owl.png"
 description = "The Data-Owl, gone sleek and cruel. Its sensor crest split into twin ears laid flat, talon cables barbed, one magenta eye-slit where two teal lenses used to watch. It stoops in silence. The cracked clock-face core in its chest still tries to keep time."
 enemy_type = 1
 level = 44
@@ -45,7 +46,6 @@ xp_reward = 3600
 skills = Array[String](["monster_void_bolt", "monster_howl"])
 movement_profile_id = "movement_aerial"
 hitbox_profile_id = "hitbox_sky_large"
-icon_path = ""
 scale = 1.3
 animation_set = ""
 model_id = "enemy_shrike_owl"

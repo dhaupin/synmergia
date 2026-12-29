@@ -12,3 +12,4 @@ effect_type = 0
 duration = 5.0
 stat_modifiers = {"vitality": 25}
 show_in_buff_bar = true
+icon_path = "res://icons/buffs/last_stand.png"

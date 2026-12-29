@@ -12,3 +12,5 @@ scale = 1.0
 animation_clips = {"idle": "idle", "walk": "walk"}
 generator = "scripts/gen_herbalist_model.py"
 license = "MIT"
+lod_asset_paths = PackedStringArray("res://data/models/npcs/npc_herbalist_village_lod1.glb")
+lod_distances = PackedFloat32Array(21)

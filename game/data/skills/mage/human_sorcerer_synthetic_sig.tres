@@ -8,6 +8,7 @@ damage_type = "magical"
 id = "human_sorcerer_synthetic_sig"
 display_name = "System Breach"
 description = "SIGNATURE Synthetic Sorcerer technique through human precision. A devastating system-level arcane attack."
+icon_path = "res://icons/skills/human_sorcerer_synthetic_sig.png"
 skill_type = 1
 target_type = 0
 mana_cost = 40

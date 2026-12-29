@@ -40,10 +40,22 @@ func _run() -> void:
 	var labels: Node = compass.get_node_or_null("DirectionLabels")
 	_check("the tape builds its eight bearing labels", labels != null and labels.get_child_count() == 8)
 
+	_check("the visible tape ticks its heading every frame", compass.is_processing())
 	compass.call("hide_compass")
 	_check("an explicit hide still hides it", not compass.visible)
+	_check("a hidden tape stops its per-frame tick", not compass.is_processing())
+	var band_layer: Node = compass.get_node_or_null("TapeBandLayer")
+	_check("a hidden tape hides its band layer at once (no frame needed)",
+		band_layer == null or not (band_layer as CanvasLayer).visible)
 	compass.call("show_compass")
 	_check("an explicit show brings it back", compass.visible)
+	_check("showing the tape restarts its tick", compass.is_processing())
+	compass.call("toggle_compass")
+	_check("toggle_compass hides a shown tape and stops its tick",
+		not compass.visible and not compass.is_processing())
+	compass.call("toggle_compass")
+	_check("a second toggle shows it and ticks again",
+		compass.visible and compass.is_processing())
 
 	compass.call("_on_waypoint_deactivated", "", "")
 	_check("deactivating a waypoint leaves the tape up", compass.visible)

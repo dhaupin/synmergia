@@ -6,6 +6,7 @@
 script = ExtResource("1")
 id = "npc_armory_capital"
 model_id = "npc_armory_capital"
+icon_path = "res://icons/npcs/armory_capital.png"
 display_name = "Royal Armorer"
 description = "The capital's premier source for weapons and armor."
 level = 1

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ModelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/model_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "furn_plank_bed"
+display_name = "Plank Bed"
+description = "A plank bed with a rolled wool blanket. Set your home bind-point here; sleep to pass the night and wake at the Hearth."
+kind = 1
+asset_path = "res://data/models/props/furn_plank_bed.glb"
+scale = 1.0
+source_path = "game/data/art/src/furn_plank_bed/furn_plank_bed.sculta"
+generator = "sculta 0.4.7 (npx -y sculta-3d eval --scene --critique)"
+license = "MIT"

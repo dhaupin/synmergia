@@ -89,7 +89,8 @@ const DialogueData = preload("res://core/schemas/dialogue_data.gd")
 # a 3-node cyclic preload that 4.7.2 rejects. MenuManager exposes a
 # static open_menu() facade, so the call site below resolves it
 # lazily via the class_name registered when menu_manager.gd loads.
-const ShopUI = preload("res://ui/components/shop_ui.gd")
+# ShopUI is a UI screen (T097): loaded on first OPEN_SHOP, not with
+# the autoload compile.
 const UIStyles = preload("res://ui/components/ui_styles.gd")
 
 var _dialogues: Dictionary = {}
@@ -348,8 +349,9 @@ func execute_action(action_type: int, action_data: Dictionary, player_id: String
 				return _follow_svc().stop_follow(player_id, "dialogue")
 		DialogActionType.OPEN_SHOP:
 			var shop_id: String = action_data.get("shop_id", "")
-			if ShopUI:
-				ShopUI.open_shop(shop_id)
+			var shop_ui: Script = load("res://ui/components/shop_ui.gd")
+			if shop_ui:
+				shop_ui.open_shop(shop_id)
 				return true
 		DialogActionType.OPEN_VAULT:
 			# The vault panel is registered as "bank" in MenuManager
@@ -360,9 +362,9 @@ func execute_action(action_type: int, action_data: Dictionary, player_id: String
 			# cyclic preload: dialog_service -> menu_manager ->
 			# dialog_ui -> dialog_service). Load it lazily at the
 			# call site instead.
-			var MenuManager = load("res://ui/components/menu_manager.gd")
-			if MenuManager:
-				MenuManager.open_menu("bank")
+			var menu_script = load("res://ui/components/menu_manager.gd")
+			if menu_script:
+				menu_script.open_menu("bank")
 				return true
 		DialogActionType.SET_WAYPOINT:
 			# Actually create the waypoint at the player's position. The old

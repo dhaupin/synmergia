@@ -12,3 +12,4 @@ effect_type = 0
 duration = 6.0
 shield_amount = 220
 show_in_buff_bar = true
+icon_path = "res://icons/buffs/shield_wall.png"

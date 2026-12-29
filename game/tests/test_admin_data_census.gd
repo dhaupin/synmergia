@@ -94,5 +94,40 @@ func _run() -> void:
 	var bad = shell.execute("data nonsense_sub", "")
 	_check(bad != null and not bad.success, "an unknown subcommand is refused (no empty table)")
 
+	# --- lazy catalogs (T096): boot loads only the eager band ---------
+	# A fresh DataService boots with BOOT_CATEGORIES only; a getter loads its
+	# own catalog on first read, and get_counts() still equals the live one.
+	var DSScript = load("res://core/services/data_service.gd")
+	var fresh = DSScript.new()
+	fresh.load_all_data()
+	var boot_cats: Array = fresh._cat_loaded.keys()
+	boot_cats.sort()
+	var want_cats: Array = DSScript.BOOT_CATEGORIES.duplicate()
+	want_cats.sort()
+	_check(str(boot_cats) == str(want_cats),
+		"load_all_data() loads only the boot band (%s)" % str(boot_cats))
+	_check(fresh._quests.is_empty() and fresh._items.is_empty() and fresh._skills.is_empty(),
+		"lazy catalogs are empty after boot (quests/items/skills)")
+	var all_q: Array = ds.get_all_quests()
+	var probe_q: String = ""
+	for q in all_q:
+		if q != null and str(q.get("id")) != "":
+			probe_q = str(q.get("id"))
+			break
+	_check(probe_q != "", "the live catalog has a quest id to probe (%s)" % probe_q)
+	var got_q = fresh.get_quest(probe_q)
+	_check(got_q != null and str(got_q.get("id")) == probe_q,
+		"get_quest() loads the quest catalog on first read")
+	_check(fresh._cat_loaded.has("quests") and fresh._items.is_empty() and fresh._skills.is_empty(),
+		"one getter loads its own catalog only")
+	_check(str(fresh.get_counts()) == str(ds.get_counts()),
+		"get_counts() after lazy reads equals the live counts")
+	_check(fresh._cat_loaded.size() == DSScript.CATEGORY_LOADERS.size(),
+		"get_counts() ensures every catalog (%d of %d)" % [fresh._cat_loaded.size(), DSScript.CATEGORY_LOADERS.size()])
+	fresh.reload_all()
+	_check(fresh._cat_loaded.size() == want_cats.size() and fresh._quests.is_empty(),
+		"reload_all() resets the lazy state back to the boot band")
+	fresh.free()
+
 	shell.queue_free()
 	_finish()

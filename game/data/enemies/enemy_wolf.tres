@@ -6,6 +6,7 @@
 script = ExtResource("1")
 id = "wolf"
 display_name = "Wolf"
+icon_path = "res://icons/enemies/wolf.png"
 description = "A fierce pack hunter found prowling the edges of forests and plains."
 enemy_type = 0
 level = 3
@@ -43,7 +44,6 @@ skills = Array[String](["monster_bite"])
 movement_profile_id = "movement_quadruped"
 hitbox_profile_id = "hitbox_beast_medium"
 model_id = "enemy_wolf"
-icon_path = ""
 animation_set = "wolf"
 respawn_time = 45.0
 despawn_time = 0.0

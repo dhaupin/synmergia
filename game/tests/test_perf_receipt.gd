@@ -11,7 +11,10 @@
 ##     asserted -- a loaded runner burns seconds without the code changing (the
 ##     flake law in labs/AGENTS_LOG.md);
 ##   * the counter is PROVEN live: adding one mesh with one new material must
-##     move the bill by exactly one of each, or the leg would pass on a constant.
+##     move the bill by exactly one of each, or the leg would pass on a constant;
+##   * the T099/T103 perf ceilings pin nodes / meshes / batches / instances /
+##     materials / batched triangles / static mesh triangles so the
+##     T096/T097/T099/T103 wins cannot drift back.
 ##
 ## draw_calls / primitives / video_mem_mb are 0 here BY DESIGN: a headless host
 ## runs the dummy renderer. The browser read (`play.mjs perf`, the in-page hook)
@@ -27,6 +30,24 @@ const FRAME_SAMPLES: int = 120
 ## The web wire lives OUTSIDE the Godot project root (repo/web), so it is
 ## reached through the project path, never res://.
 const WIRE_HASH_NAME: String = "game.pck.hash"
+## T099/T103/T107 perf ceilings: each ceiling is the measured after value at
+## this test's own seat (2026-12-28) plus ~10-25% headroom for streamed
+## chunks; the earlier bill is named beside each so a regression is read off
+## the line. T107 (R5, WorkerThreadPool chunk generation) derives chunks off
+## the main thread, so the fixed 120-frame seat holds more streamed chunks
+## than the T103 synchronous seat did (cairn 25df7e34 at this seat: nodes
+## 3,675 / meshes 926 / multimeshes 119 / instances 39,330 / batch tris
+## 352,754; clean-worktree T107 runs read 3,801-3,821 / 953-958 /
+## 192-203 / 39,944-40,044 / 392,132-398,620). The bill keeps growing after
+## the seat while chunks stream (T107: 386 batches at +840 frames), so these
+## ceilings bound the seat reading only.
+const CEIL_NODES: int = 4250          # T097: 3,695; T099: 3,634; T103: 3,650; T107 measured 3,801-3,821
+const CEIL_MESHES: int = 1080         # T097: 901; T099: 903; T103: 913; T107 measured 953-958
+const CEIL_MULTIMESHES: int = 260     # T097: 180; T099: 116; T103: 116; T107 measured 192-203
+const CEIL_MM_INSTANCES: int = 44000  # T097: 39,286; T099: 39,311; T103: 39,308; T107 measured 39,944-40,044
+const CEIL_MATERIALS: int = 338       # T097: 313; T099: 313; T103: 320; T107 measured 323
+const CEIL_BATCH_TRIS: int = 460000   # T097: 348,356; T099: 349,892; T103: 349,850; T107 measured 392,132-398,620
+const CEIL_MESH_TRIS: int = 410000    # T103: 611,474 at boot before the caps, 376,974 at this seat; T107 377,622-377,682
 
 var _pass: int = 0
 var _fail: int = 0
@@ -97,6 +118,31 @@ func _run() -> void:
 			"%d samples, p50 %.2f ms" % [deltas.size(), p50])
 
 	# -- D the structural draw bill (asserted: same number everywhere) ------
+	# Settle the async build lanes before the asserted bill: T109 stages the
+	# cap/ring installs on the tick budget, so a cold-build job or a prop
+	# batch can land between D and E and move the bill by more than the
+	# probe's +1 (observed: meshes +4 on a loaded host). Wait for the lanes
+	# to report no pending work AND the bill to hold still for 3 frames.
+	var clipmap = globe.get("clipmap")
+	var settle_deadline: int = Time.get_ticks_msec() + 60000
+	var settle_frames: int = 0
+	var settle_stable: int = 0
+	var settle_prev: Dictionary = {}
+	while Time.get_ticks_msec() < settle_deadline and settle_stable < 3:
+		var pending: int = 0
+		if clipmap != null and clipmap.has_method("mesh_pending"):
+			pending = int(clipmap.mesh_pending())
+		var settle_now: Dictionary = Receipt.draw_bill(globe)
+		if pending == 0 and settle_now == settle_prev:
+			settle_stable += 1
+		else:
+			settle_stable = 0
+		settle_prev = settle_now
+		if settle_stable >= 3:
+			break
+		await process_frame
+		settle_frames += 1
+	_info("build lanes settled before the draw bill", "%d frames (stable=%d, pending=%d)" % [settle_frames, settle_stable, int(clipmap.mesh_pending()) if clipmap != null else 0])
 	var bill: Dictionary = Receipt.draw_bill(globe)
 	_info("draw bill", "nodes=%d meshes=%d multimeshes=%d instances=%d materials=%d" % [
 			int(bill["nodes"]), int(bill["meshes"]), int(bill["multimeshes"]),
@@ -154,8 +200,92 @@ func _run() -> void:
 	_check("G the tracked pck hash is present (the one wire fact git carries)",
 			hash_text.length() == 64, "hash='%s'" % hash_text.substr(0, 12))
 
+	# -- H the perf ceiling: the T096/T097/T099 wins cannot drift back ------
+	var batch_tris: int = _batch_tris(globe)
+	_info("batch primitives", "%d tris across %d batches" % [batch_tris, int(bill["multimeshes"])])
+	_check("H1 nodes stay under the T099 ceiling", int(bill["nodes"]) <= CEIL_NODES,
+			"nodes=%d ceiling=%d" % [int(bill["nodes"]), CEIL_NODES])
+	_check("H2 meshes stay under the T099 ceiling", int(bill["meshes"]) <= CEIL_MESHES,
+			"meshes=%d ceiling=%d" % [int(bill["meshes"]), CEIL_MESHES])
+	_check("H3 MultiMesh batches stay under the T099 ceiling", int(bill["multimeshes"]) <= CEIL_MULTIMESHES,
+			"multimeshes=%d ceiling=%d" % [int(bill["multimeshes"]), CEIL_MULTIMESHES])
+	_check("H4 MultiMesh instances stay under the T099 ceiling", int(bill["multimesh_instances"]) <= CEIL_MM_INSTANCES,
+			"instances=%d ceiling=%d" % [int(bill["multimesh_instances"]), CEIL_MM_INSTANCES])
+	_check("H5 distinct materials stay under the T099 ceiling", int(bill["materials"]) <= CEIL_MATERIALS,
+			"materials=%d ceiling=%d" % [int(bill["materials"]), CEIL_MATERIALS])
+	_check("H6 batched primitives stay under the T099 ceiling", batch_tris <= CEIL_BATCH_TRIS,
+			"batch_tris=%d ceiling=%d" % [batch_tris, CEIL_BATCH_TRIS])
+	var mesh_tris: int = _mesh_tris(globe)
+	_info("static mesh triangles", "%d tris across %d meshes" % [mesh_tris, int(bill["meshes"])])
+	_check("H7 static mesh triangles stay under the T103 ceiling", mesh_tris <= CEIL_MESH_TRIS,
+			"mesh_tris=%d ceiling=%d" % [mesh_tris, CEIL_MESH_TRIS])
+	var tickers: int = _active_tickers(globe)
+	_info("active process tickers (info only; sky clock and timers vary)", "%d" % tickers)
+
 	print(Receipt.format_block(block))
 	_finish()
+
+
+## Static mesh triangle bill: every MeshInstance3D's mesh triangles (the T103
+## caps cut this from ~611k to ~377k at boot; dress-merged groups carry the
+## capped prop cylinders).
+func _mesh_tris(scene_root: Node) -> int:
+	var total: int = 0
+	var stack: Array[Node] = [scene_root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		for c in n.get_children():
+			stack.append(c)
+		if n is MeshInstance3D and (n as MeshInstance3D).mesh != null:
+			total += _one_mesh_tris((n as MeshInstance3D).mesh)
+	return total
+
+
+## Nodes whose process tick is ON right now (T103 sleeps idle actor components;
+## reported as info only because sky and timer tickers follow the wall clock).
+func _active_tickers(scene_root: Node) -> int:
+	var n_on: int = 0
+	var stack: Array[Node] = [scene_root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		for c in n.get_children():
+			stack.append(c)
+		if n.is_processing():
+			n_on += 1
+	return n_on
+
+
+func _one_mesh_tris(mesh: Mesh) -> int:
+	var tris: int = 0
+	for i in range(mesh.get_surface_count()):
+		var arr: Array = mesh.surface_get_arrays(i)
+		var idx = arr[Mesh.ARRAY_INDEX]
+		if idx != null and idx.size() > 0:
+			tris += int(idx.size()) / 3
+		else:
+			var verts = arr[Mesh.ARRAY_VERTEX]
+			if verts != null:
+				tris += int(verts.size()) / 3
+	return tris
+
+
+## Batched triangle bill: every MultiMeshInstance3D's mesh triangles times its
+## instance count (the wildflower/stem bill lives here). An indexed mesh packs
+## its vertex list, so the index array is read when present.
+func _batch_tris(scene_root: Node) -> int:
+	var total: int = 0
+	var stack: Array[Node] = [scene_root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		for c in n.get_children():
+			stack.append(c)
+		if n is not MultiMeshInstance3D:
+			continue
+		var mm: MultiMesh = (n as MultiMeshInstance3D).multimesh
+		if mm == null or mm.mesh == null or mm.instance_count <= 0:
+			continue
+		total += _one_mesh_tris(mm.mesh) * mm.instance_count
+	return total
 
 
 func _file_bytes(path: String) -> int:

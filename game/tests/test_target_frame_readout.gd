@@ -96,6 +96,8 @@ func _run() -> void:
 	root.add_child(frame)
 	await process_frame
 	_assert(frame.has_method("set_target"), "a real frame is in the tree")
+	_assert(not frame.visible and not frame.is_processing(),
+		"a hidden target frame runs no per-frame _process")
 
 	var panel: Color = UIStyles.COLORS.background_dark
 
@@ -106,6 +108,7 @@ func _run() -> void:
 	})
 	await process_frame
 	_assert(frame.visible, "an acquired target shows the frame")
+	_assert(frame.is_processing(), "showing the frame starts its _process")
 	_assert(frame._name_label.text == "Thistle Boar",
 		"the name is the payload's name ('%s')" % frame._name_label.text)
 	_assert(frame._level_label.text == "Lv.7",
@@ -254,12 +257,15 @@ func _run() -> void:
 	await process_frame
 	_assert(not frame.visible, "a lost target hides the frame")
 	_assert(String(frame._target_id) == "", "and forgets the id")
+	_assert(not frame.is_processing(), "losing the target stops its _process")
 	frame.set_target({"id": "x", "schema_id": "enemy", "name": "Boar",
 		"level": 2, "health": 5, "max_health": 5})
 	await process_frame
 	_assert(frame.visible, "a new target shows it again")
+	_assert(frame.is_processing(), "a new target restarts its _process")
 	frame.clear_target()
 	_assert(not frame.visible, "clear_target() hides it")
+	_assert(not frame.is_processing(), "clear_target() stops its _process")
 
 	# == 7. The integrator's own path exists =============================
 	_assert(frame.has_method("update_target"),
