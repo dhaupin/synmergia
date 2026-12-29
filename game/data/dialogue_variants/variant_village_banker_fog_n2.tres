@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_village_banker_fog_n2"
+weather_event = "fog_mystery"
+weather_band = "cloudy"
+dialogue_id = "village_banker_intro"
+node_index = 2
+speaker = "Village Banker"
+priority = 0
+text = "Coin, and the things adventurers lose to the sea. Fog on the Haven shore brings the salvage up, and a kept thing is a thing the tide cannot take twice."

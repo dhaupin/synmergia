@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_tidewright_storm"
+weather_event = "storm_pack"
+weather_band = "storm"
+dialogue_id = "tidewright_fenwick_intro"
+node_index = 0
+speaker = "Haven Tidewright"
+priority = 0
+text = "Mind the tar bucket, the yard is wet through. Half this village's fence is my hand, and the other half is what the storm takes back; I drink to both."

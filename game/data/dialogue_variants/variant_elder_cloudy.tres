@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1")
 id = "variant_elder_cloudy"
+weather_event = "fog_mystery"
 weather_band = "cloudy"
 dialogue_id = "village_elder_greeting"
 node_index = 0

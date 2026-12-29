@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_village_banker_storm"
+weather_event = "storm_pack"
+weather_band = "storm"
+dialogue_id = "village_banker_intro"
+node_index = 0
+speaker = "Village Banker"
+priority = 0
+text = "Storm at the walls, and the keep's walls are older than the Concord's ledger. Coin or keepsakes -- the vault holds both."

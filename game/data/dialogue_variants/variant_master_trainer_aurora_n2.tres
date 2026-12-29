@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_master_trainer_aurora_n2"
+weather_event = "aurora_window"
+weather_band = "aurora"
+dialogue_id = "master_trainer_intro"
+node_index = 2
+speaker = "Master Trainer"
+priority = 0
+text = "A signature is a promise about how you fight. You choose it at the tenth level and live with it -- even under a sky that writes."

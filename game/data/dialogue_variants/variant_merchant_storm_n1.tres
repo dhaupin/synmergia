@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_merchant_storm_n1"
+weather_event = "storm_pack"
+weather_band = "storm"
+dialogue_id = "merchant_greeting"
+node_index = 1
+speaker = "Merchant"
+priority = 0
+text = "Browse at your leisure. The storm keeps the roads quiet, so I buy unwanted items at fair prices and pay in coin, not in weather."

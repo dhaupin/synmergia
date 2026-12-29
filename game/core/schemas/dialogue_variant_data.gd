@@ -2,20 +2,28 @@
 ##
 ## One record is one row of the variant table (data/dialogue_variants/):
 ## it replaces the spoken line of ONE dialogue node while the sky is in a
-## named weather band, leaving the speaker, choices and actions alone.
-## Adding a line is a new .tres file -- no code change.
+## named weather band and/or a named weather event is active, leaving the
+## speaker, choices and actions alone. Adding a line is a new .tres file --
+## no code change.
 ##
-## Matching: weather_band must equal the current resolved weather state
-## (weather.gd STATES: clear, cloudy, rain, storm, aurora). The row then
-## narrows by dialogue_id (empty = any tree), node_index (-1 = any node)
-## and speaker (empty = any speaker). The highest priority wins; ties go
-## to the lowest id, so the pick is deterministic for every player.
+## Matching: weather_band (when set) must equal the current resolved weather
+## state (weather.gd STATES: clear, cloudy, rain, storm, aurora), and
+## weather_event (when set) must name an active weather event from
+## data/weather_events/ (storm_pack, fog_mystery, aurora_window, kp_gate,
+## bloom_stir) as published by the AmbienceDriver. A row with neither set
+## never applies. The row then narrows by dialogue_id (empty = any tree),
+## node_index (-1 = any node) and speaker (empty = any speaker). The highest
+## priority wins; ties go to the lowest id, so the pick is deterministic.
 extends Resource
 class_name DialogueVariantData
 
 @export var id: String = ""
 ## The weather band this line belongs to (clear / cloudy / rain / storm / aurora).
 @export var weather_band: String = ""
+## The named weather event this line belongs to (a data/weather_events id:
+## storm_pack / fog_mystery / aurora_window / kp_gate / bloom_stir). Empty =
+## band-only, no named event required.
+@export var weather_event: String = ""
 ## The dialogue tree the line belongs to. Empty = any tree.
 @export var dialogue_id: String = ""
 ## The node index the line replaces. -1 = any node in the tree.
@@ -28,11 +36,16 @@ class_name DialogueVariantData
 @export var text: String = ""
 
 
-## True when this row replaces the line named by (band, tree, index, speaker).
-func applies_to(band: String, tree_id: String, index: int, speaker_name: String) -> bool:
-	if text == "" or weather_band == "":
+## True when this row replaces the line named by (band, events, tree, index,
+## speaker). `events` is the active named weather event ids (may be empty).
+func applies_to(band: String, events: Array, tree_id: String, index: int, speaker_name: String) -> bool:
+	if text == "":
 		return false
-	if weather_band.to_lower() != band.to_lower():
+	if weather_band == "" and weather_event == "":
+		return false
+	if weather_band != "" and weather_band.to_lower() != band.to_lower():
+		return false
+	if weather_event != "" and not events.has(weather_event):
 		return false
 	if dialogue_id != "" and dialogue_id != tree_id:
 		return false

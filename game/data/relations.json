@@ -547,6 +547,13 @@
       "required": true
     },
     {
+      "family": "dialogue_variants",
+      "field": "weather_event",
+      "target": "weather_events",
+      "kind": "ref",
+      "required": false
+    },
+    {
       "family": "dialogues",
       "field": "nodes.choices",
       "kind": "literal",

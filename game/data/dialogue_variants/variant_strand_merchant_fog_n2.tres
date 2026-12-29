@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_strand_merchant_fog_n2"
+weather_event = "fog_mystery"
+weather_band = "cloudy"
+dialogue_id = "strand_merchant_intro"
+node_index = 2
+speaker = "Strand Merchant"
+priority = 0
+text = "Anything honest and haulable -- scrap, salvage, the odd thing the tide left you. Fog brings in flotsam from the Emberreach Arch, the Verdant Shrine, and the Pale Cairn roads alike."

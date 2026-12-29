@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_smithy_fog_n1"
+weather_event = "fog_mystery"
+weather_band = "cloudy"
+dialogue_id = "blacksmith_village_intro"
+node_index = 1
+speaker = "Village Smithy"
+priority = 0
+text = "Work's the reason I keep the fire lit. Fog brings the damp into every seam, and steel that is only as honest as the person at the anvil will not hold against it."

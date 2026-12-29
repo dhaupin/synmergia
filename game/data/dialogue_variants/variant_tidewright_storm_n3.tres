@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_tidewright_storm_n3"
+weather_event = "storm_pack"
+weather_band = "storm"
+dialogue_id = "tidewright_fenwick_intro"
+node_index = 3
+speaker = "Haven Tidewright"
+priority = 0
+text = "Timber out of the reclaim I pay honest coin for, and salt pork if it is salted PROPERLY. A storm will test every fence between here and the Sundered Strait."
