@@ -92,6 +92,8 @@ reports 3553 edges), 105 leaves. Round 8's remaining non-leaf orphans are 22
 records: 5 `calibration` tiers and 17 `roots` entries, left for round 9 to audit
 rather than guessed at now.
 
+Shipped after merging latest `origin/cairn` (`f8b966f9`, world round 13 T136); merged-tree gates below include that head.
+
 Pins updated: `game/data/relations.json` (including `baselines: []`),
 `game/core/data/relation_families.gd`, `labs/data-authoring-baseline.md`,
 `scripts/test_codex_graph.mjs` (totals, hashes, zero-baseline receipt, sample
@@ -110,7 +112,7 @@ leaf assertions), `scripts/verify_codex.mjs`, `tests/test_data_graph_receipt.gd`
   `test_guild_roster`, `test_movement_profiles`, `test_data_graph_walker`,
   `test_data_graph_receipt`, `test_data_family_parity`)
 - `--lint-sets`: OK (821 names declared, 874 runnable tests, 53 pinned)
-- `check_docs_links.py`: OK (356 files)
+- `check_docs_links.py`: OK (360 files)
 - `task_ids.py check`: OK (max T137 after this row)
 - `npm run sync:data` + `check:data`: mirror current (59 categories)
 - `npm run test:codex-graph`: 14 passed, 0 failed

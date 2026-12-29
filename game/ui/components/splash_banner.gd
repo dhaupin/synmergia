@@ -95,6 +95,7 @@ var _kicker: Label = null
 var _title: Label = null
 var _rule: ColorRect = null
 var _sub: Label = null
+var _hint: Label = null
 
 var _state: int = 0  # 0 idle, 1 fade in, 2 hold, 3 fade out
 var _t: float = 0.0
@@ -180,6 +181,23 @@ func band_lore(band_id: String) -> Dictionary:
 	return {}
 
 
+## The shared next-unwalked line (T136): the same helper and the same visit
+## ledger the Chronicle and Codex read, so the arrival readout names the same
+## place. Empty when the services are absent (a bare banner in a unit probe).
+func next_unwalked_hint_line() -> String:
+	var ds := get_node_or_null("/root/DataService")
+	if ds == null or not ds.has_method("next_unwalked_hint"):
+		return ""
+	var visited: Array = []
+	var pm := get_node_or_null("/root/PlayerManager")
+	var player = pm.get("local_player") if pm != null else null
+	var zm := get_node_or_null("/root/ZoneManager")
+	if player != null and is_instance_valid(player) and zm != null and zm.has_method("visited_place_ids"):
+		var eid := str(player.entity_id) if "entity_id" in player else ""
+		visited = zm.visited_place_ids(eid)
+	return str(ds.next_unwalked_hint(visited))
+
+
 ## Show the zone-entry card. False when the zone has no art (test zones and
 ## any zone without a splash stay silent), or after the zone's first card this
 ## session. The title and first-sight line are read from the zone's own lore
@@ -197,7 +215,8 @@ func show_zone(zone_id: String, display_name: String, hold: float = HOLD_ZONE_S)
 	if title == "":
 		title = str(ZONE_KEYS[zone_id]).capitalize()
 	var sub := str(row.get("first_sight", "")).strip_edges()
-	if not _play(zone_id, "zone", KICKER_ZONE, title, sub, art_path, hold):
+	var hint := next_unwalked_hint_line()
+	if not _play(zone_id, "zone", KICKER_ZONE, title, sub, art_path, hold, hint):
 		return false
 	_seen_zone[zone_id] = true
 	return true
@@ -219,7 +238,8 @@ func show_band(band_id: String, display_name: String = "", hold: float = HOLD_ZO
 	if title == "":
 		title = bid.capitalize()
 	var sub := str(row.get("first_sight", "")).strip_edges()
-	if not _play(bid, "band", KICKER_ZONE, title, sub, "", hold):
+	var hint := next_unwalked_hint_line()
+	if not _play(bid, "band", KICKER_ZONE, title, sub, "", hold, hint):
 		return false
 	_seen_zone[bid] = true
 	return true
@@ -367,6 +387,15 @@ func _build() -> void:
 	_sub.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	_textbox.add_child(_sub)
 
+	_hint = Label.new()
+	_hint.name = "NextUnwalkedHint"
+	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hint.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
+	_hint.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	_hint.visible = false
+	_textbox.add_child(_hint)
+
 
 func _layout() -> void:
 	if _panel == null:
@@ -389,6 +418,7 @@ func _layout() -> void:
 	_sub.custom_minimum_size = Vector2(inner_w, 0.0)
 	_title.custom_minimum_size = Vector2(inner_w, 0.0)
 	_kicker.custom_minimum_size = Vector2(inner_w, 0.0)
+	_hint.custom_minimum_size = Vector2(inner_w, 0.0)
 	_textbox.custom_minimum_size = Vector2(inner_w, 0.0)
 	_textbox.position = Vector2(PANEL_PAD, 0.0)
 	_textbox.size = Vector2(inner_w, 10.0)
@@ -399,7 +429,7 @@ func _layout() -> void:
 
 # == PLAYBACK ================================================================
 
-func _play(key: String, kind: String, kicker: String, title: String, sub: String, art_path: String, hold: float) -> bool:
+func _play(key: String, kind: String, kicker: String, title: String, sub: String, art_path: String, hold: float, hint: String = "") -> bool:
 	var tex: Texture2D = null
 	if art_path != "":
 		tex = load(art_path) as Texture2D
@@ -411,11 +441,13 @@ func _play(key: String, kind: String, kicker: String, title: String, sub: String
 	_kicker.text = kicker
 	_title.text = title
 	_sub.text = sub
+	_hint.text = hint
+	_hint.visible = hint != ""
 	_art.call("set_art", tex)
 	_art.visible = tex != null
 	if _backdrop != null:
 		_backdrop.visible = tex == null
-	UIStyles.apply_accessibility(self, title, sub)
+	UIStyles.apply_accessibility(self, title, sub if hint == "" else "%s %s" % [sub, hint])
 	_layout()
 	visible = true
 	modulate.a = 0.0
