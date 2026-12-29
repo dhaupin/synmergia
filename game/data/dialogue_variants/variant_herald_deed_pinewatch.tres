@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_herald_deed_pinewatch"
+weather_event = ""
+weather_band = ""
+deed_plot = "plot_pinewatch_terrace"
+dialogue_id = "concord_herald_intro"
+node_index = 0
+speaker = "Concord Herald"
+priority = 2
+visit_ordinal = 0
+text = "You sealed the Pinewatch Terrace deed. Dark pines on the highland road, under a long sky -- a place that asks for timber and patience. The Concord has your name written there now; I will remember it when the next page is cut."

@@ -4,6 +4,10 @@ extends Node
 # QoSService uses static shim methods (AGENTS.md allowlist); the const is required.
 const QoSService = preload("res://core/autoload/qos_service.gd")
 
+## The durable deed book the housing service writes (`housing:owned`).
+## Dialogue reads the same store instead of keeping a copy or new state.
+const DictStore = preload("res://adapters/persistence/dict_store.gd")
+
 ## Tree-safe GameLog lookup (script-mode-safe; the bare identifier
 ## fails compile when autoloads are absent -- script mode has no autoloads).
 func _glog() -> Node:
@@ -187,29 +191,51 @@ func _ambience_driver() -> Node:
 		drv = tree.current_scene.find_child("AmbienceDriver", true, false)
 	return drv
 
-## The weather-aware line for this node, or the node's own text. Reads the
-## data/dialogue_variants table through DataService: a row applies when its
-## weather_band (and weather_event, when set) matches the current sky and its
-## dialogue_id / node_index / speaker narrow to this line. Candidate rows
-## sort by priority (high wins), visit_ordinal (low first), then id. Among the
-## rows that match, the first one not used in the last TALK_MEMORY_DEPTH talks
-## at this node wins; when all were used, the one used longest ago wins. With
-## one matching row the pick is unchanged, so repeat memory never blanks a line.
+## The local player's housing deed plot id, read fresh from the durable deed
+## book the housing service writes (`housing:owned`). Empty when the player
+## holds no deed, when the deed is gone, or when it moved to another plot;
+## a deed row then stops matching and the authored greeting returns.
+func _local_deed_plot() -> String:
+	var pid := get_local_player_id()
+	if pid == "":
+		return ""
+	var raw: Variant = DictStore.new().get_kv("housing:owned")
+	if not (raw is Dictionary):
+		return ""
+	var plots: Array = (raw as Dictionary).keys()
+	plots.sort()
+	for plot_id in plots:
+		var deed: Variant = (raw as Dictionary)[plot_id]
+		if deed is Dictionary and str((deed as Dictionary).get("owner_id", "")) == pid:
+			return str(plot_id)
+	return ""
+
+## The weather- or deed-aware line for this node, or the node's own text.
+## Reads the data/dialogue_variants table through DataService: a row applies
+## when its weather_band (and weather_event, when set) matches the current sky,
+## its deed_plot (when set) matches the local player's deed from the durable
+## housing store, and its dialogue_id / node_index / speaker narrow to this
+## line. Candidate rows sort by priority (high wins), visit_ordinal (low
+## first), then id. Among the rows that match, the first one not used in the
+## last TALK_MEMORY_DEPTH talks at this node wins; when all were used, the one
+## used longest ago wins. With one matching row the pick is unchanged, so
+## repeat memory never blanks a line.
 func _weather_variant_text(node: Dictionary, base_text: String, remember := true) -> String:
 	var band := current_weather_band()
 	var events := current_weather_events()
-	if (band == "" and events.is_empty()) or _current_dialogue == null:
+	if _current_dialogue == null:
 		return base_text
 	var ds = _data_svc()
 	if ds == null or not ds.has_method("get_all_dialogue_variants"):
 		return base_text
 	var tree_id := str(_current_dialogue.id)
 	var spk := str(node.get("speaker", ""))
+	var deed_plot := _local_deed_plot()
 	var candidates: Array = []
 	for row in ds.get_all_dialogue_variants():
 		if row == null or not row.has_method("applies_to"):
 			continue
-		if row.applies_to(band, events, tree_id, _current_node, spk):
+		if row.applies_to(band, events, tree_id, _current_node, spk, deed_plot):
 			candidates.append(row)
 	if candidates.is_empty():
 		return base_text

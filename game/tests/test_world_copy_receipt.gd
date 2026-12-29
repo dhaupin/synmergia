@@ -55,24 +55,36 @@ const RESIDUE_TOKENS := [
 ## The no-technology voice: forbidden words, matched case-insensitively.
 const VOICE_FORBIDDEN := ["tech", "magic", "god", "ai ", " sentience"]
 
-## T114/T117/T119 dialogue variant counts: 20 named speakers (15 new in T114)
-## on 82 rows (43 opening nodes, 39 non-opening nodes reached after a choice).
-const VARIANT_TOTAL := 82
+## T114/T117/T119/T120 dialogue variant counts: 20 named speakers (15 new in
+## T114) on 89 rows (50 opening nodes, 39 non-opening nodes after a choice).
+const VARIANT_TOTAL := 89
 const VARIANT_SPEAKERS := 20
 const VARIANT_NEW_SPEAKERS := 15
-const VARIANT_OPENING_ROWS := 43
+const VARIANT_OPENING_ROWS := 50
 const VARIANT_NON_OPENING_ROWS := 39
-const VARIANT_BAND_COUNTS := {"clear": 1, "cloudy": 18, "rain": 8, "storm": 32, "aurora": 23}
-const VARIANT_EVENT_COUNTS := {"storm_pack": 28, "fog_mystery": 18, "aurora_window": 9, "kp_gate": 14, "bloom_stir": 12, "": 1}
+const VARIANT_BAND_COUNTS := {"clear": 1, "cloudy": 19, "rain": 8, "storm": 35, "aurora": 23, "": 3}
+const VARIANT_EVENT_COUNTS := {"storm_pack": 31, "fog_mystery": 19, "aurora_window": 9, "kp_gate": 14, "bloom_stir": 12, "": 4}
 ## T119 kp_gate depth on the two most-visited speakers (row counts per speaker).
 const KP_GATE_ELDER := 6
 const KP_GATE_DEEP_WARDEN := 6
+## T120 new rows: 3 Herald deed lines and 4 repeat-talk second rows.
+const T120_NEW_ROWS := 7
+const T120_NEW_ROW_IDS := [
+	"variant_herald_deed_hearthstone", "variant_herald_deed_saltwind",
+	"variant_herald_deed_pinewatch", "variant_village_banker_storm_b",
+	"variant_concord_banker_storm_b", "variant_smithy_storm_b",
+	"variant_concord_smithy_fog_b",
+]
+const T120_HERALD_DEED_ROWS := 3
 ## Deeper trees: nodes added after the choices lead into more to ask.
 const HERBALIST_NODES := 13
 const DEEP_WARDEN_NODES := 11
 const ELDER_NODES := 9
 const MAG_NODES := 9
 const BRACK_NODES := 9
+const VILLAGE_BANKER_NODES := 8
+const CONCORD_BANKER_NODES := 8
+const VILLAGE_SMITHY_NODES := 10
 const VARIANT_NEW_SPEAKER_NAMES := [
 	"Concord Banker", "Concord Smithy", "Deep Warden", "Haven Jeweler",
 	"Haven Tidewright", "Mag", "Master Trainer", "Royal Armorer",
@@ -203,9 +215,10 @@ func _run() -> void:
 			opening_rows += 1
 		elif idx > 0:
 			non_opening_rows += 1
-		if spk == "" or band == "" or str(row.text).strip_edges() == "":
+		var deed_plot := str(row.deed_plot)
+		if spk == "" or str(row.text).strip_edges() == "" or (band == "" and deed_plot == ""):
 			bad_rows.append(str(row.id))
-		if event_id == "" and band != "clear":
+		if event_id == "" and band != "" and band != "clear" and deed_plot == "":
 			bad_rows.append("%s missing named event" % str(row.id))
 	_check("variant table names %d distinct speakers" % VARIANT_SPEAKERS, speakers.size() == VARIANT_SPEAKERS)
 	var missing_new: Array = []
@@ -218,21 +231,40 @@ func _run() -> void:
 	_check("line count per named sky event is pinned: %s" % str(event_counts), event_counts == VARIANT_EVENT_COUNTS)
 	_check("opening/non-opening row split is pinned (%d/%d)" % [VARIANT_OPENING_ROWS, VARIANT_NON_OPENING_ROWS],
 		opening_rows == VARIANT_OPENING_ROWS and non_opening_rows == VARIANT_NON_OPENING_ROWS)
-	_check("every variant row has a speaker, band and non-empty text: %s" % str(bad_rows), bad_rows.is_empty())
+	_check("every variant row has a speaker, condition and non-empty text: %s" % str(bad_rows), bad_rows.is_empty())
+	var present_ids := {}
+	var herald_deed_rows := 0
+	for row in variants:
+		present_ids[str(row.id)] = true
+		if str(row.speaker) == "Concord Herald" and str(row.deed_plot) != "":
+			herald_deed_rows += 1
+	var missing_t120: Array = []
+	for rid in T120_NEW_ROW_IDS:
+		if not present_ids.has(rid):
+			missing_t120.append(rid)
+	_check("T120 adds %d rows (%d Herald deed rows): %s" % [T120_NEW_ROWS, T120_HERALD_DEED_ROWS, str(missing_t120)],
+		T120_NEW_ROW_IDS.size() == T120_NEW_ROWS and missing_t120.is_empty()
+			and herald_deed_rows == T120_HERALD_DEED_ROWS)
 
 	# The deeper trees: Herbalist and Deep Warden (T117), then the three
-	# short trees (T119) gain non-opening nodes.
+	# short trees (T119), then the two banks and the village smithy (T120).
 	var dlg_svc = root.get_node_or_null("DialogService")
 	var herb = dlg_svc.get_dialogue("village_herbalist_intro") if dlg_svc != null else null
 	var warden = dlg_svc.get_dialogue("deep_warden_greeting") if dlg_svc != null else null
 	var elder = dlg_svc.get_dialogue("village_elder_greeting") if dlg_svc != null else null
 	var mag = dlg_svc.get_dialogue("sundered_salvor_talk") if dlg_svc != null else null
 	var brack = dlg_svc.get_dialogue("sundered_ferry_talk") if dlg_svc != null else null
+	var vbank = dlg_svc.get_dialogue("village_banker_intro") if dlg_svc != null else null
+	var cbank = dlg_svc.get_dialogue("concord_banker_intro") if dlg_svc != null else null
+	var vsmith = dlg_svc.get_dialogue("blacksmith_village_intro") if dlg_svc != null else null
 	_check("Herbalist tree has %d nodes" % HERBALIST_NODES, herb != null and herb.nodes.size() == HERBALIST_NODES)
 	_check("Deep Warden tree has %d nodes" % DEEP_WARDEN_NODES, warden != null and warden.nodes.size() == DEEP_WARDEN_NODES)
 	_check("Village Elder tree has %d nodes" % ELDER_NODES, elder != null and elder.nodes.size() == ELDER_NODES)
 	_check("Mag tree has %d nodes" % MAG_NODES, mag != null and mag.nodes.size() == MAG_NODES)
 	_check("Old Brack tree has %d nodes" % BRACK_NODES, brack != null and brack.nodes.size() == BRACK_NODES)
+	_check("Village Banker tree has %d nodes" % VILLAGE_BANKER_NODES, vbank != null and vbank.nodes.size() == VILLAGE_BANKER_NODES)
+	_check("Concord Banker tree has %d nodes" % CONCORD_BANKER_NODES, cbank != null and cbank.nodes.size() == CONCORD_BANKER_NODES)
+	_check("Village Smithy tree has %d nodes" % VILLAGE_SMITHY_NODES, vsmith != null and vsmith.nodes.size() == VILLAGE_SMITHY_NODES)
 	var kp_elder := 0
 	var kp_warden := 0
 	for row in variants:

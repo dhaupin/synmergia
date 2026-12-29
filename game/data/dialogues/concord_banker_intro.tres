@@ -14,6 +14,7 @@ nodes = [
         "choices": [
             {"text": "Open the vault.", "next_node": 1, "action_type": 7, "action_data": {}},
             {"text": "Below the plaza?", "next_node": 2},
+            {"text": "Who set the posted rates?", "next_node": 3},
             {"text": "Farewell.", "next_node": -1}
         ]
     },
@@ -29,7 +30,50 @@ nodes = [
         "text": "The old machine dug deep before it slept. We did not build the vault -- we only keep the door.",
         "choices": [
             {"text": "Open the vault.", "next_node": 1, "action_type": 7, "action_data": {}},
+            {"text": "What is the rate book?", "next_node": 4},
+            {"text": "Who audits the vault?", "next_node": 5},
             {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Concord Banker",
+        "text": "The rates were set before Novo Concord had a roof. A council of traders and stonewrights wrote them, and every keeper since has read the same pages. The plaza adds no rate of its own.",
+        "choices": [
+            {"text": "What is in the rate book?", "next_node": 4},
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Concord Banker",
+        "text": "One book, kept under glass. It names the price of a blade, the wage of a mason, and the weight of a coin. You can read it at the counter; you cannot argue with the page.",
+        "choices": [
+            {"text": "Who audits the vault?", "next_node": 5},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Concord Banker",
+        "text": "The Herald keeps the stone ledger, and I keep the vault's own tally. Once a season we count the bullion together. Neither of us signs for the other.",
+        "choices": [
+            {"text": "What if the vault fails?", "next_node": 6},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Concord Banker",
+        "text": "If the plaza shook, the door would close and the book would go down the stair first. Coin can be counted again. A torn page cannot be mended.",
+        "choices": [
+            {"text": "What does the Concord owe?", "next_node": 7},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Concord Banker",
+        "text": "The Concord records what it does and pays what it owes. A ledger that lies is worth less than no ledger at all. That is the whole of the rule here.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
         ]
     }
 ]

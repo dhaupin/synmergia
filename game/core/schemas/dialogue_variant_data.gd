@@ -24,6 +24,9 @@ class_name DialogueVariantData
 ## storm_pack / fog_mystery / aurora_window / kp_gate / bloom_stir). Empty =
 ## band-only, no named event required.
 @export var weather_event: String = ""
+## The housing plot deed the local player must hold for this line to apply
+## (a data/balance/housing_catalog.tres plot id). Empty = no deed condition.
+@export var deed_plot: String = ""
 ## The dialogue tree the line belongs to. Empty = any tree.
 @export var dialogue_id: String = ""
 ## The node index the line replaces. -1 = any node in the tree.
@@ -40,15 +43,21 @@ class_name DialogueVariantData
 
 
 ## True when this row replaces the line named by (band, events, tree, index,
-## speaker). `events` is the active named weather event ids (may be empty).
-func applies_to(band: String, events: Array, tree_id: String, index: int, speaker_name: String) -> bool:
+## speaker, owned_deed_plot). `events` is the active named weather event ids
+## (may be empty); `owned_deed_plot` is the local player's housing deed plot
+## id (empty when no deed is held). A row needs at least one condition: a
+## weather band, a named weather event, or a deed plot. Every condition the
+## row sets must match.
+func applies_to(band: String, events: Array, tree_id: String, index: int, speaker_name: String, owned_deed_plot: String = "") -> bool:
 	if text == "":
 		return false
-	if weather_band == "" and weather_event == "":
+	if weather_band == "" and weather_event == "" and deed_plot == "":
 		return false
 	if weather_band != "" and weather_band.to_lower() != band.to_lower():
 		return false
 	if weather_event != "" and not events.has(weather_event):
+		return false
+	if deed_plot != "" and deed_plot != owned_deed_plot:
 		return false
 	if dialogue_id != "" and dialogue_id != tree_id:
 		return false

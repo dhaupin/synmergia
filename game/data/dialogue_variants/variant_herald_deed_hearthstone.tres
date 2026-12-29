@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_herald_deed_hearthstone"
+weather_event = ""
+weather_band = ""
+deed_plot = "plot_hearthstone_meadow"
+dialogue_id = "concord_herald_intro"
+node_index = 0
+speaker = "Concord Herald"
+priority = 2
+visit_ordinal = 0
+text = "You signed for the Hearthstone Meadow deed, did you? Good soil and close to the market. The Concord has your name on the page now; that means you are staying long enough to mind a fence. I will keep the ink fresh."
