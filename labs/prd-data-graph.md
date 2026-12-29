@@ -1,7 +1,10 @@
 # Synmergia — The Data Graph: A Formal `.tres` Relation System
 
-> **Status:** DESIGN — the relation layer does not exist yet. This doc specifies it.
-> Measured against `staging` @ 2026-11-17 (1097 records, 55 families, 67 schemas).
+> **Status:** ACTIVE — the derivation, loader/lint graph and Codex publication
+> have shipped; the public orphan/dangling report (Step 3) remains open.
+> Measured against `cairn` @ 2026-12-29 (`57a1c034`): 1400 records, 59 families,
+> 121 declaration edges, 5 baselines. (Creation baseline: `staging` @ 2026-11-17,
+> 1097 records, 55 families, 67 schemas.)
 > **Author:** Web Architecture Team
 > **Purpose:** Replace the current implicit, hand-maintained web of `.tres`
 > cross-references with a declared, machine-checkable relation graph — one source
@@ -177,12 +180,17 @@ fields, 6 dangling.
       `_scan_directory` calls become a loop over the Family table.
 
 ### Step 3 — PUBLISH
-- [ ] Codex: render edges as a "Related" panel on every entry, both directions.
+- [x] Codex: render edges as a "Related" panel on every entry, both directions
+      (T118-SYN-GZ67R). `sync_godot_data.ts` embeds `relations.json` as `graph`;
+      `src/lib/codex.ts` walks it from the records' own fields; `CodexPage.tsx`
+      groups outgoing and reverse links by family and says so plainly when a
+      record has none. All links resolve to real Codex entries.
 - [ ] Public orphan/dangling report (`/codex/graph`) — the community sees the same
       graph we do, consistent with the unfiltered-view law in
-      [`prd-codex.md`](./prd-codex.md).
-- [ ] Generate `labs/data-authoring-baseline.md` §2/§4 from `relations.gd` so the prose
-      cannot drift from the graph.
+      [`prd-codex.md`](./prd-codex.md). Open.
+- [x] Generate `labs/data-authoring-baseline.md` §4 cross-reference tables from
+      `relations.json` (T118-SYN-GZ67R) with `scripts/check_data_graph_docs.mjs`
+      failing on doc/graph drift; §2's id-prefix table is still hand-written.
 
 ---
 
@@ -239,3 +247,4 @@ node scripts/tresridge_probe.mjs
 | Date | Author | Summary |
 |------|--------|---------|
 | 2026-11-17 | Web Architecture Team | Initial creation. Measured the implicit relation web (344 edges, 14 undeclared fields, 6 dangling) via `scripts/tresridge_probe.mjs`; specified the Family/Relation model, the five edge kinds, the resolution rule, and a four-step ladder (extract → declare → enforce → publish). |
+| 2026-12-29 | Web Architecture Team | Step 3 panel + generated tables shipped (T118-SYN-GZ67R): every Codex entry gets a graph-driven Related panel with outgoing and reverse links; baseline §4 is generated from `relations.json` and gated; `sync_godot_data.ts` reads the generated `codexCategory` table. The public `/codex/graph` report is still open. |

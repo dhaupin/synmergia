@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-29T07:54:53.026Z",
+  "lastSyncedAt": "2026-12-29T08:27:56.725Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -868,6 +868,1327 @@
       "offline": "OfflineState",
       "pvp_mode": "PvPZoneMode"
     }
+  },
+  "graph": {
+    "families": [
+      {
+        "key": "accessories",
+        "schema": "Item",
+        "idPrefix": "",
+        "category": "items",
+        "codexCategory": "accessories"
+      },
+      {
+        "key": "achievements",
+        "schema": "AchievementData",
+        "idPrefix": "achievement_",
+        "category": "achievements",
+        "codexCategory": "achievements"
+      },
+      {
+        "key": "acts",
+        "schema": "ActProfile",
+        "idPrefix": "",
+        "category": "acts",
+        "codexCategory": "acts"
+      },
+      {
+        "key": "armors",
+        "schema": "Item",
+        "idPrefix": "",
+        "category": "items",
+        "codexCategory": "armors"
+      },
+      {
+        "key": "balance",
+        "schema": "",
+        "idPrefix": "",
+        "category": "balance",
+        "codexCategory": "balance"
+      },
+      {
+        "key": "biomes",
+        "schema": "BiomeBand",
+        "idPrefix": "",
+        "category": "",
+        "codexCategory": "biomes"
+      },
+      {
+        "key": "calibration",
+        "schema": "CalibrationTier",
+        "idPrefix": "",
+        "category": "calibration",
+        "codexCategory": "calibration"
+      },
+      {
+        "key": "classes",
+        "schema": "",
+        "idPrefix": "class_",
+        "category": "classes",
+        "codexCategory": "classes"
+      },
+      {
+        "key": "consumables",
+        "schema": "Item",
+        "idPrefix": "",
+        "category": "items",
+        "codexCategory": "consumables"
+      },
+      {
+        "key": "containers",
+        "schema": "",
+        "idPrefix": "",
+        "category": "containers",
+        "codexCategory": "containers"
+      },
+      {
+        "key": "content_packs",
+        "schema": "ContentPackData",
+        "idPrefix": "",
+        "category": "",
+        "codexCategory": "content_packs"
+      },
+      {
+        "key": "currencies",
+        "schema": "CurrencyData",
+        "idPrefix": "",
+        "category": "currencies",
+        "codexCategory": "currencies"
+      },
+      {
+        "key": "dialogue_variants",
+        "schema": "DialogueVariantData",
+        "idPrefix": "",
+        "category": "dialogue_variants",
+        "codexCategory": "dialogue_variants"
+      },
+      {
+        "key": "dialogues",
+        "schema": "DialogueData",
+        "idPrefix": "",
+        "category": "",
+        "codexCategory": "dialogues"
+      },
+      {
+        "key": "enemies",
+        "schema": "EnemyData",
+        "idPrefix": "enemy_",
+        "category": "enemies",
+        "codexCategory": "enemies"
+      },
+      {
+        "key": "events",
+        "schema": "EventData",
+        "idPrefix": "",
+        "category": "events",
+        "codexCategory": "events"
+      },
+      {
+        "key": "factions",
+        "schema": "Faction",
+        "idPrefix": "",
+        "category": "factions",
+        "codexCategory": "factions"
+      },
+      {
+        "key": "furnishings",
+        "schema": "Item",
+        "idPrefix": "",
+        "category": "furnishings",
+        "codexCategory": "furnishings"
+      },
+      {
+        "key": "gates",
+        "schema": "WardGateData",
+        "idPrefix": "",
+        "category": "gates",
+        "codexCategory": "gates"
+      },
+      {
+        "key": "gateways",
+        "schema": "GatewayData",
+        "idPrefix": "",
+        "category": "gateways",
+        "codexCategory": "gateways"
+      },
+      {
+        "key": "gliders",
+        "schema": "MountData",
+        "idPrefix": "",
+        "category": "mounts",
+        "codexCategory": "gliders"
+      },
+      {
+        "key": "guards",
+        "schema": "GuardData",
+        "idPrefix": "",
+        "category": "",
+        "codexCategory": "guards"
+      },
+      {
+        "key": "hitbox_profiles",
+        "schema": "HitboxProfile",
+        "idPrefix": "",
+        "category": "hitbox_profiles",
+        "codexCategory": "hitbox_profiles"
+      },
+      {
+        "key": "hordes",
+        "schema": "HordeData",
+        "idPrefix": "horde_",
+        "category": "hordes",
+        "codexCategory": "hordes"
+      },
+      {
+        "key": "houses",
+        "schema": "HouseData",
+        "idPrefix": "",
+        "category": "houses",
+        "codexCategory": "houses"
+      },
+      {
+        "key": "items",
+        "schema": "Item",
+        "idPrefix": "",
+        "category": "items",
+        "codexCategory": "items"
+      },
+      {
+        "key": "landmarks",
+        "schema": "LandmarkData",
+        "idPrefix": "",
+        "category": "landmarks",
+        "codexCategory": "landmarks"
+      },
+      {
+        "key": "loot_tables",
+        "schema": "LootTable",
+        "idPrefix": "",
+        "category": "",
+        "codexCategory": "loot_tables"
+      },
+      {
+        "key": "models",
+        "schema": "ModelData",
+        "idPrefix": "",
+        "category": "models",
+        "codexCategory": "models"
+      },
+      {
+        "key": "mounts",
+        "schema": "MountData",
+        "idPrefix": "",
+        "category": "mounts",
+        "codexCategory": "mounts"
+      },
+      {
+        "key": "movement_profiles",
+        "schema": "MovementProfile",
+        "idPrefix": "",
+        "category": "movement_profiles",
+        "codexCategory": "movement_profiles"
+      },
+      {
+        "key": "mysteries",
+        "schema": "MysteryData",
+        "idPrefix": "",
+        "category": "mysteries",
+        "codexCategory": "mysteries"
+      },
+      {
+        "key": "npc",
+        "schema": "NPCData",
+        "idPrefix": "",
+        "category": "npcs",
+        "codexCategory": "npcs"
+      },
+      {
+        "key": "npc_offerings",
+        "schema": "NPCOffering",
+        "idPrefix": "",
+        "category": "",
+        "codexCategory": "npc_offerings"
+      },
+      {
+        "key": "oceans",
+        "schema": "OceanVolume",
+        "idPrefix": "",
+        "category": "",
+        "codexCategory": "oceans"
+      },
+      {
+        "key": "physics_layers",
+        "schema": "LayerProfile",
+        "idPrefix": "",
+        "category": "layer_profiles",
+        "codexCategory": "physics_layers"
+      },
+      {
+        "key": "quality",
+        "schema": "QualityProfile",
+        "idPrefix": "",
+        "category": "quality",
+        "codexCategory": "quality"
+      },
+      {
+        "key": "quests",
+        "schema": "QuestData",
+        "idPrefix": "",
+        "category": "quests",
+        "codexCategory": "quests"
+      },
+      {
+        "key": "recipes",
+        "schema": "RecipeData",
+        "idPrefix": "",
+        "category": "recipes",
+        "codexCategory": "recipes"
+      },
+      {
+        "key": "resources",
+        "schema": "Item",
+        "idPrefix": "",
+        "category": "items",
+        "codexCategory": "resources"
+      },
+      {
+        "key": "roads",
+        "schema": "RoadData",
+        "idPrefix": "",
+        "category": "roads",
+        "codexCategory": "roads"
+      },
+      {
+        "key": "roots",
+        "schema": "InstanceTypeDefinition",
+        "idPrefix": "",
+        "category": "",
+        "codexCategory": "roots"
+      },
+      {
+        "key": "security",
+        "schema": "GateRuleData",
+        "idPrefix": "",
+        "category": "security_gates",
+        "codexCategory": "security"
+      },
+      {
+        "key": "signs",
+        "schema": "SignProfile",
+        "idPrefix": "",
+        "category": "signs",
+        "codexCategory": "signs"
+      },
+      {
+        "key": "skills",
+        "schema": "SkillSchema",
+        "idPrefix": "",
+        "category": "skills",
+        "codexCategory": "skills"
+      },
+      {
+        "key": "spawn_tables",
+        "schema": "SpawnTableData",
+        "idPrefix": "",
+        "category": "spawn_tables",
+        "codexCategory": "spawn_tables"
+      },
+      {
+        "key": "species",
+        "schema": "Species",
+        "idPrefix": "species_",
+        "category": "species",
+        "codexCategory": "species"
+      },
+      {
+        "key": "status_effects",
+        "schema": "StatusEffectData",
+        "idPrefix": "",
+        "category": "status_effects",
+        "codexCategory": "status_effects"
+      },
+      {
+        "key": "targets",
+        "schema": "TargetSchema",
+        "idPrefix": "target_",
+        "category": "",
+        "codexCategory": "targets"
+      },
+      {
+        "key": "territories",
+        "schema": "TerritoryData",
+        "idPrefix": "",
+        "category": "territories",
+        "codexCategory": "territories"
+      },
+      {
+        "key": "thermals",
+        "schema": "ThermalUpdraft",
+        "idPrefix": "",
+        "category": "",
+        "codexCategory": "thermals"
+      },
+      {
+        "key": "titles",
+        "schema": "TitleData",
+        "idPrefix": "title_",
+        "category": "titles",
+        "codexCategory": "titles"
+      },
+      {
+        "key": "vehicles",
+        "schema": "VehicleData",
+        "idPrefix": "",
+        "category": "vehicles",
+        "codexCategory": "vehicles"
+      },
+      {
+        "key": "weapons",
+        "schema": "Item",
+        "idPrefix": "",
+        "category": "items",
+        "codexCategory": "weapons"
+      },
+      {
+        "key": "weather_events",
+        "schema": "WeatherEventData",
+        "idPrefix": "weather_",
+        "category": "weather_events",
+        "codexCategory": "weather_events"
+      },
+      {
+        "key": "world_bosses",
+        "schema": "WorldBossData",
+        "idPrefix": "world_boss_",
+        "category": "",
+        "codexCategory": "world_bosses"
+      },
+      {
+        "key": "world_content",
+        "schema": "WorldContentData",
+        "idPrefix": "world_content_",
+        "category": "world_content",
+        "codexCategory": "world_content"
+      },
+      {
+        "key": "worlds",
+        "schema": "WorldData",
+        "idPrefix": "world_",
+        "category": "",
+        "codexCategory": "worlds"
+      },
+      {
+        "key": "zones",
+        "schema": "ZoneData",
+        "idPrefix": "",
+        "category": "zones",
+        "codexCategory": "zones"
+      }
+    ],
+    "edges": [
+      {
+        "family": "accessories",
+        "field": "gear_model_id",
+        "target": "models",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "achievements",
+        "field": "target_type",
+        "kind": "literal"
+      },
+      {
+        "family": "achievements",
+        "field": "title_reward",
+        "target": "titles",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "armors",
+        "field": "gear_model_id",
+        "target": "models",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "armors",
+        "field": "required_class",
+        "target": "classes",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "balance",
+        "field": "currency_id",
+        "target": "currencies",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "balance",
+        "field": "default_house_id",
+        "target": "houses",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "balance",
+        "field": "items_by_role",
+        "target": "weapons",
+        "kind": "nested",
+        "required": true
+      },
+      {
+        "family": "balance",
+        "field": "plots.zone_id",
+        "target": "zones",
+        "kind": "nested",
+        "required": true
+      },
+      {
+        "family": "balance",
+        "field": "rolls.roll_id",
+        "kind": "literal"
+      },
+      {
+        "family": "balance",
+        "field": "rows.item_id",
+        "target": [
+          "weapons",
+          "armors",
+          "accessories",
+          "resources",
+          "items",
+          "consumables",
+          "gliders"
+        ],
+        "kind": "nested",
+        "required": true
+      },
+      {
+        "family": "balance",
+        "field": "rows.loot_table_id",
+        "target": "loot_tables",
+        "kind": "nested",
+        "required": true
+      },
+      {
+        "family": "balance",
+        "field": "rows.seat_npc_id",
+        "target": "npc",
+        "kind": "nested",
+        "required": true
+      },
+      {
+        "family": "balance",
+        "field": "rows.zone_id",
+        "target": "zones",
+        "kind": "nested",
+        "required": true
+      },
+      {
+        "family": "balance",
+        "field": "sinks.sink_id",
+        "target": [
+          "mounts",
+          "titles"
+        ],
+        "kind": "nested",
+        "required": true
+      },
+      {
+        "family": "balance",
+        "field": "skus.sku_id",
+        "kind": "literal"
+      },
+      {
+        "family": "biomes",
+        "field": "world_id",
+        "target": "worlds",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "classes",
+        "field": "skill_tree_unlocks",
+        "target": "skills",
+        "kind": "nested",
+        "required": true
+      },
+      {
+        "family": "classes",
+        "field": "starting_skills",
+        "target": "skills",
+        "kind": "nested",
+        "required": true
+      },
+      {
+        "family": "consumables",
+        "field": "opens_loot_table_id",
+        "target": "loot_tables",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "consumables",
+        "field": "use_skill_id",
+        "target": "skills",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "containers",
+        "field": "instance_id",
+        "kind": "literal"
+      },
+      {
+        "family": "content_packs",
+        "field": "enemy_ids",
+        "target": "enemies",
+        "kind": "refs",
+        "required": true
+      },
+      {
+        "family": "content_packs",
+        "field": "quest_ids",
+        "target": "quests",
+        "kind": "refs",
+        "required": true
+      },
+      {
+        "family": "currencies",
+        "field": "faction_id",
+        "target": "factions",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "dialogue_variants",
+        "field": "dialogue_id",
+        "target": "dialogues",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "dialogue_variants",
+        "field": "weather_event",
+        "target": "weather_events",
+        "kind": "ref",
+        "required": false
+      },
+      {
+        "family": "dialogues",
+        "field": "nodes.choices",
+        "kind": "literal"
+      },
+      {
+        "family": "dialogues",
+        "field": "npc_id",
+        "target": "npc",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "enemies",
+        "field": "equipment_ids",
+        "target": [
+          "weapons",
+          "armors"
+        ],
+        "kind": "refs",
+        "required": true
+      },
+      {
+        "family": "enemies",
+        "field": "hitbox_profile_id",
+        "target": "hitbox_profiles",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "enemies",
+        "field": "loot_table_id",
+        "target": "loot_tables",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "enemies",
+        "field": "model_id",
+        "target": "models",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "enemies",
+        "field": "movement_profile_id",
+        "target": "movement_profiles",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "enemies",
+        "field": "secondary_loot_table_id",
+        "target": "loot_tables",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "enemies",
+        "field": "species_id",
+        "target": "species",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "events",
+        "field": "rewards.id",
+        "target": "items",
+        "kind": "nested",
+        "required": true
+      },
+      {
+        "family": "factions",
+        "field": "species_id",
+        "target": "species",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "furnishings",
+        "field": "dismantle_returns.id",
+        "target": "resources",
+        "kind": "nested",
+        "required": true
+      },
+      {
+        "family": "furnishings",
+        "field": "event_id",
+        "target": "events",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "furnishings",
+        "field": "use_skill_id",
+        "target": "skills",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "gates",
+        "field": "key_mounts",
+        "target": "mounts",
+        "kind": "nested",
+        "required": true
+      },
+      {
+        "family": "gateways",
+        "field": "destination_zone_id",
+        "target": "zones",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "gateways",
+        "field": "reverse_gateway_id",
+        "target": "gateways",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "gateways",
+        "field": "source_zone_id",
+        "target": "zones",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "gliders",
+        "field": "currency_id",
+        "target": "currencies",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "gliders",
+        "field": "faction_id",
+        "target": "factions",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "gliders",
+        "field": "movement_profile_id",
+        "target": "movement_profiles",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "guards",
+        "field": "model_id",
+        "target": "models",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "hordes",
+        "field": "boss_template_id",
+        "target": [
+          "enemies",
+          "world_bosses"
+        ],
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "hordes",
+        "field": "instance_scope",
+        "kind": "literal"
+      },
+      {
+        "family": "hordes",
+        "field": "waves.boss_template_id",
+        "target": [
+          "enemies",
+          "world_bosses"
+        ],
+        "kind": "nested",
+        "required": true
+      },
+      {
+        "family": "items",
+        "field": "gear_model_id",
+        "target": "models",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "items",
+        "field": "quest_id",
+        "target": "quests",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "landmarks",
+        "field": "gateway_id",
+        "target": "gateways",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "landmarks",
+        "field": "world_id",
+        "target": "worlds",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "landmarks",
+        "field": "zone_id",
+        "target": "zones",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "loot_tables",
+        "field": "currency_id",
+        "target": "currencies",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "loot_tables",
+        "field": "entries.item_id",
+        "target": [
+          "weapons",
+          "armors",
+          "accessories",
+          "resources",
+          "items",
+          "consumables",
+          "gliders"
+        ],
+        "kind": "nested",
+        "required": true
+      },
+      {
+        "family": "mounts",
+        "field": "currency_id",
+        "target": "currencies",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "mounts",
+        "field": "faction_id",
+        "target": "factions",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "mounts",
+        "field": "hitbox_profile_id",
+        "target": "hitbox_profiles",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "mounts",
+        "field": "movement_profile_id",
+        "target": "movement_profiles",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "mounts",
+        "field": "source_ref",
+        "target": "loot_tables",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "mysteries",
+        "field": "gate_act_id",
+        "target": "acts",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "mysteries",
+        "field": "reward_title_id",
+        "target": "titles",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "npc_offerings",
+        "field": "catalog_items.currency_id",
+        "target": "currencies",
+        "kind": "nested",
+        "required": true
+      },
+      {
+        "family": "npc_offerings",
+        "field": "catalog_items.item_id",
+        "target": [
+          "weapons",
+          "armors",
+          "accessories",
+          "resources",
+          "items",
+          "consumables",
+          "gliders"
+        ],
+        "kind": "nested",
+        "required": true
+      },
+      {
+        "family": "npc_offerings",
+        "field": "quest_ids",
+        "target": "quests",
+        "kind": "refs",
+        "required": true
+      },
+      {
+        "family": "npc_offerings",
+        "field": "service_id",
+        "kind": "literal"
+      },
+      {
+        "family": "npc",
+        "field": "includes.dialogue_id",
+        "target": "dialogues",
+        "kind": "nested",
+        "required": true
+      },
+      {
+        "family": "npc",
+        "field": "includes.quest_ids",
+        "target": "quests",
+        "kind": "nested",
+        "required": true
+      },
+      {
+        "family": "npc",
+        "field": "includes.ref_id",
+        "target": "npc_offerings",
+        "kind": "nested",
+        "required": true
+      },
+      {
+        "family": "npc",
+        "field": "model_id",
+        "target": "models",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "npc",
+        "field": "zone_id",
+        "target": "zones",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "quests",
+        "field": "giver_npc_id",
+        "target": "npc",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "quests",
+        "field": "next_quest_id",
+        "target": "quests",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "quests",
+        "field": "objectives.item_id",
+        "target": "items",
+        "kind": "nested",
+        "required": true
+      },
+      {
+        "family": "quests",
+        "field": "objectives.target",
+        "kind": "literal"
+      },
+      {
+        "family": "quests",
+        "field": "previous_quest_id",
+        "target": "quests",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "quests",
+        "field": "rewards.id",
+        "target": [
+          "weapons",
+          "armors",
+          "accessories",
+          "resources",
+          "items",
+          "consumables",
+          "gliders"
+        ],
+        "kind": "nested",
+        "required": true
+      },
+      {
+        "family": "quests",
+        "field": "turn_in_npc_id",
+        "target": "npc",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "quests",
+        "field": "zone_restriction",
+        "target": "zones",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "recipes",
+        "field": "byproducts.item_id",
+        "target": [
+          "weapons",
+          "armors",
+          "accessories",
+          "resources",
+          "items",
+          "consumables",
+          "gliders"
+        ],
+        "kind": "nested",
+        "required": true
+      },
+      {
+        "family": "recipes",
+        "field": "inputs.item_id",
+        "target": [
+          "weapons",
+          "armors",
+          "accessories",
+          "resources",
+          "items",
+          "consumables",
+          "gliders"
+        ],
+        "kind": "nested",
+        "required": true
+      },
+      {
+        "family": "recipes",
+        "field": "output.item_id",
+        "target": [
+          "weapons",
+          "armors",
+          "accessories",
+          "resources",
+          "items",
+          "consumables",
+          "gliders"
+        ],
+        "kind": "nested",
+        "required": true
+      },
+      {
+        "family": "skills",
+        "field": "effects.effect_id",
+        "target": "status_effects",
+        "kind": "nested",
+        "required": true
+      },
+      {
+        "family": "skills",
+        "field": "required_class",
+        "target": "classes",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "spawn_tables",
+        "field": "entries.template_id",
+        "target": "enemies",
+        "kind": "nested",
+        "required": true
+      },
+      {
+        "family": "spawn_tables",
+        "field": "zone_id",
+        "target": "zones",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "species",
+        "field": "home_faction",
+        "target": "factions",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "species",
+        "field": "home_zone",
+        "target": "zones",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "species",
+        "field": "model_id",
+        "target": "models",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "territories",
+        "field": "active_war_id",
+        "kind": "literal"
+      },
+      {
+        "family": "territories",
+        "field": "boss_ids",
+        "kind": "literal"
+      },
+      {
+        "family": "territories",
+        "field": "claimants.id",
+        "target": "factions",
+        "kind": "nested",
+        "required": true
+      },
+      {
+        "family": "territories",
+        "field": "controller_id",
+        "target": "factions",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "territories",
+        "field": "event_ids",
+        "target": "events",
+        "kind": "refs",
+        "required": true
+      },
+      {
+        "family": "territories",
+        "field": "horde_ids",
+        "target": "hordes",
+        "kind": "refs",
+        "required": true
+      },
+      {
+        "family": "territories",
+        "field": "zone_ids",
+        "target": "zones",
+        "kind": "refs",
+        "required": true
+      },
+      {
+        "family": "thermals",
+        "field": "world_id",
+        "target": "worlds",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "thermals",
+        "field": "zone_id",
+        "target": "zones",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "titles",
+        "field": "unlock_source",
+        "target": [
+          "achievements",
+          "mysteries"
+        ],
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "vehicles",
+        "field": "currency_id",
+        "target": "currencies",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "vehicles",
+        "field": "route_gateways",
+        "target": "gateways",
+        "kind": "nested",
+        "required": true
+      },
+      {
+        "family": "weapons",
+        "field": "gear_model_id",
+        "target": "models",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "weapons",
+        "field": "required_class",
+        "target": "classes",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "weather_events",
+        "field": "stir_horde_config",
+        "target": "hordes",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "weather_events",
+        "field": "zone_ids",
+        "target": "zones",
+        "kind": "refs",
+        "required": true
+      },
+      {
+        "family": "world_bosses",
+        "field": "boss_template_id",
+        "target": [
+          "enemies",
+          "world_bosses"
+        ],
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "world_bosses",
+        "field": "zone_id",
+        "target": "zones",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "world_content",
+        "field": "biomes.biome_id",
+        "target": "biomes",
+        "kind": "nested",
+        "required": true
+      },
+      {
+        "family": "world_content",
+        "field": "enemy_batches.template_id",
+        "target": "enemies",
+        "kind": "nested",
+        "required": true
+      },
+      {
+        "family": "world_content",
+        "field": "guards.guard_id",
+        "target": "guards",
+        "kind": "nested",
+        "required": true
+      },
+      {
+        "family": "world_content",
+        "field": "structures.ref_id",
+        "target": "gateways",
+        "kind": "nested",
+        "required": true
+      },
+      {
+        "family": "world_content",
+        "field": "town_npcs.npc_id",
+        "target": "npc",
+        "kind": "nested",
+        "required": true
+      },
+      {
+        "family": "worlds",
+        "field": "terrain_backend_id",
+        "kind": "literal"
+      },
+      {
+        "family": "zones",
+        "field": "biome_ids",
+        "target": "biomes",
+        "kind": "refs",
+        "required": true
+      },
+      {
+        "family": "zones",
+        "field": "horde_config_id",
+        "target": "hordes",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "zones",
+        "field": "npcs",
+        "target": [
+          "models",
+          "npc"
+        ],
+        "kind": "nested",
+        "required": true
+      },
+      {
+        "family": "zones",
+        "field": "world_id",
+        "target": "worlds",
+        "kind": "ref",
+        "required": true
+      }
+    ]
   },
   "accessories": {
     "acc_belt_high": {

@@ -6,12 +6,18 @@ on:
     paths:
       - '**/*.md'
       - 'scripts/check_docs_links.py'
+      - 'scripts/check_data_graph_docs.mjs'
+      - 'scripts/data_graph_docs.mjs'
+      - 'game/data/relations.json'
       - '.github/workflows/docs-ci.yml'
   pull_request:
     branches: [staging, main, cairn]
     paths:
       - '**/*.md'
       - 'scripts/check_docs_links.py'
+      - 'scripts/check_data_graph_docs.mjs'
+      - 'scripts/data_graph_docs.mjs'
+      - 'game/data/relations.json'
       - '.github/workflows/docs-ci.yml'
 
 permissions:
@@ -32,3 +38,8 @@ jobs:
           python-version: '3.12'
       - name: Check relative Markdown links
         run: python3 scripts/check_docs_links.py
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Baseline section 4 matches game/data/relations.json
+        run: node scripts/check_data_graph_docs.mjs

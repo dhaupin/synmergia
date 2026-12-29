@@ -15,13 +15,14 @@
 import { readFileSync, readdirSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
+import { docGraphDiff, loadDeclaration } from './data_graph_docs.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = JSON.parse(readFileSync(resolve(ROOT, 'src/data/godot_data.json'), 'utf-8'));
 
 // The viewer's own meta keys (title/prose/source) and parser scaffolding.
 const META_KEYS = new Set(['id', 'display_name', 'name', 'description', 'script', '_sourceFile', '_scriptClass']);
-const META_CATEGORIES = new Set(['lastSyncedAt', 'counts', 'vocab']);
+const META_CATEGORIES = new Set(['lastSyncedAt', 'counts', 'vocab', 'graph']);
 
 let pass = 0;
 let fail = 0;
@@ -125,6 +126,25 @@ check('fidelity: CharacterClass maps focal/resource fields to enums',
   JSON.stringify(cls));
 const withFocals = Object.values(classes).filter((v) => v && typeof v === 'object' && 'focal_stat_1' in v).length;
 check('fidelity: focal_stat_1 present on authored classes', withFocals > 0, `got ${withFocals}`);
+
+// 5. The relation graph is embedded from the generated declaration, so the
+//    Codex Related panel reads the same graph the runtime and lint read.
+const graph = DATA.graph || {};
+check('graph: declaration families embedded', Array.isArray(graph.families) && graph.families.length > 0,
+  `got ${Array.isArray(graph.families) ? graph.families.length : 0}`);
+check('graph: declaration edges embedded', Array.isArray(graph.edges) && graph.edges.length > 0,
+  `got ${Array.isArray(graph.edges) ? graph.edges.length : 0}`);
+check('graph: every family names its codex payload category',
+  Array.isArray(graph.families) && graph.families.every((f) => typeof f.codexCategory === 'string' && f.codexCategory.length > 0),
+  'a family without codexCategory would be invisible to the Codex');
+
+// 6. Baseline doc section 4 is generated from relations.json: the doc and the
+//    graph must agree, or the build fails.
+const baselineDoc = readFileSync(resolve(ROOT, 'labs/data-authoring-baseline.md'), 'utf-8');
+const decl = loadDeclaration(resolve(ROOT, 'game/data/relations.json'));
+const docDiff = docGraphDiff(baselineDoc, decl);
+check('docs: baseline section 4 matches game/data/relations.json', !docDiff,
+  docDiff ? `first difference at section line ${docDiff.line}: ${docDiff.got}` : '');
 
 console.log(`\n  verify:codex  ${pass} passed, ${fail} failed`);
 process.exit(fail === 0 ? 0 : 1);
