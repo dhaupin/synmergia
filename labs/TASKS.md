@@ -15027,10 +15027,66 @@ categories); `check_docs_links.py` OK; `task_ids.py check` OK. Frames viewed:
 none. Report:
 [`labs/reports/T112-SYN-FZW1W_DATA_GRAPH_STEP1.md`](./reports/T112-SYN-FZW1W_DATA_GRAPH_STEP1.md).
 
+## 2026-12-29f -- T115-SYN-9QF4M -- scale round 1: reconciled player limits, N-client harness, cap soak
+
+Task key: T115-SYN-9QF4M (`task_ids.py next --lane SYN --offline`; absent from
+origin/cairn at `5fe0535a`). First Scale-lane round on `cairn` (branch
+`freebuff/t115-scale-limits` off `origin/cairn`): make the three client limits
+agree, prove them by name, and load the working net door to its cap.
+
+**1. The one honest story for each limit** (`labs/prd-shard-mesh.md` section 13).
+`NetSession.MAX_CLIENTS = 7` is the session room cap (host + 7 guests = 8
+seats). `GameConfig.Network.MAX_PLAYERS = NetworkManager.MAX_PLAYERS =
+MAX_CONNECTIONS = 100` is the per-process ENet transport ceiling
+(`MAX_CONNECTIONS` was 150 and could not be held).
+`ShardManager.max_players_per_shard` is now default 100, range 1..100: one
+shard process holds one transport, so 5000 was a number no process could keep.
+`CoordinatorService` default reads the same ceiling. Guards log and refuse by
+name: NetSession listens with 8 refusal slots and refuses a guest past 7 at
+its hello (`net refused: session full (7 clients)`, counted in
+`refusals_sent`); NetworkManager listens with 8 refusal slots and sends a
+named `server full (100 players)` maintenance disconnect to peer 101+;
+`ShardManager.configure()` refuses a cap outside 1..100 with a named reason
+and changes nothing; `player_connected()` refuses at the cap without counting
+past it. New `test_net_limits` (44/0, `[net]`) pins all of it, including 7
+real guests joining and the 8th refused by name over ENet. Found and fixed a
+latent error in the same door: `NetSession._reap_peers` called `get_peer` on a
+gone id and logged an engine error every poll; it now uses the transport's
+`peer_disconnected` signal.
+
+**2. Harness.** `scripts/net_scale_harness.sh` + `game/tests/support/`
+`net_scale_host.gd` / `net_scale_client.gd`: one host process + one process
+per guest over ENet loopback; cap read from the source; each guest drives a
+movement claim every 100 ms and a damage intent every 400 ms and records
+handshake, snapshots, missed ticks, move refusals, intent ack p50/p99/max,
+intent refusals, unacked intents, RSS and close reason. `OVERCAP=1` starts the
+over-cap guest only after `HOST FULL` and requires a named refusal.
+
+**3. Soak at cap 7, 60 s** (`SECONDS=60 sh scripts/net_scale_harness.sh`):
+peak peers 7, 7 joined, over-cap guest refused by name (`refusals_sent=1`),
+handshake avg 5.4 ms / max 6 ms, 8,447 snapshots, 0 missed ticks, 4,116 moves
+0 refused, 1,043 intents 1,043 acked 0 refused 0 unacked, ack p50 5 ms / avg
+p99 6.1 ms / worst max 7 ms, host RSS 247.9 MB. `NET SCALE HARNESS: PASS`.
+
+**4. Where it broke first.** (a) At the door: guest 8 refused by name. (b)
+Two shards started at the same instant (16 headless boots on 4 cores) broke at
+cold boot, not netcode: one host served 0 peers and exited after its 15 s join
+wait. Staggered by 22 s, both shards at cap passed (14 guests, 0 missed / 0
+refused, ack p99 6.0-6.7 ms, ~247 MB RSS each). ~247 MB per Godot process ->
+~1.98 GB per shard at cap.
+
+Gates: import rc=0; smoke 25/0; `test_net_limits` 44/0; `test_net_two_clients`
+34/0; `test_shard_mesh_identity`, `test_net_movement_settle`,
+`test_seat_binding` pass; `sh scripts/net_two_process.sh` PASS; harness PASS;
+`--lint-sets` OK; `check_docs_links.py` OK; `task_ids.py check` OK;
+`tresridge@1.2.0` lint 0 violations, graph 0/0/0/0. Frames viewed: none.
+Report:
+[`labs/reports/T115-SYN-9QF4M_NET_SCALE_ROUND1.md`](./reports/T115-SYN-9QF4M_NET_SCALE_ROUND1.md).
+
 ## 2026-12-29e -- T113-SYN-ZRCJV -- data graph step 2: declaration-driven loader + generic walker
 
 Task key: T113-SYN-ZRCJV (`task_ids.py next --lane SYN --offline`; absent from
-origin/cairn at `d6f9caae` before the push). Branch off latest `cairn` after
+origin/cairn at `5fe0535a` before the push). Branch off latest `cairn` after
 T112. Scope: loader reads the declaration; one generic walker replaces the
 lint's bespoke cross-reference scanners. No record, id, field or gameplay
 value changed.
