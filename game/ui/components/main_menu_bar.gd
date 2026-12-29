@@ -664,6 +664,8 @@ func _create_expanded_panel() -> void:
 		# Housing: the plot board is data now (`data/balance/housing_catalog.tres`),
 		# and a touch or web player needs a row for it (the key is not a letter).
 		{"id": "housing", "text": "Housing"},
+		# Mail: durable player mail, parcels and cash on delivery (T130).
+		{"id": "mail", "text": "Mail"},
 		{"id": "friends", "text": "Friends"},
 		{"id": "quests", "text": "Quests"},
 		{"id": "bank", "text": "Bank/Vault"},
