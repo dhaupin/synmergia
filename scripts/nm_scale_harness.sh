@@ -10,15 +10,23 @@
 # latency, packets/bytes received and, with CHURN=1 (default), repeatedly
 # leave and rejoin while the session runs.
 #
-# With OVERCAP=1 (default when CLIENTS==cap) one extra peer is started only
-# after the host reports HOST FULL; NetworkManager must refuse it BY NAME
-# ("server full (N players)") in its log and disconnect it.
+# With OVERCAP=1 (default when CLIENTS==cap) one extra peer is booted with the
+# guests but waits on a ready file; the runner touches it when the host reports
+# HOST FULL. NetworkManager must refuse it BY NAME ("server full (N players)")
+# in its log and disconnect it, and the guest must see the refusal.
+#
+# The host also prints a memory curve: one `HOST MEM t=.. rss_kb=.. hwm_kb=..
+# live=.. joins=.. leaves=.. ticks=..` line every MEM_EVERY_MS (default 5000),
+# plus a SETTLE_MS window after the hold (for a long soak: keep the host up
+# with no peers left and show whether RSS comes back).
 #
 # Usage:
 #   sh scripts/nm_scale_harness.sh                       # cap (100) clients, 20 s
 #   CLIENTS=32 SECONDS=20 sh scripts/nm_scale_harness.sh
 #   CHURN=0 sh scripts/nm_scale_harness.sh
 #   PEERS_PER_PROC=20 sh scripts/nm_scale_harness.sh
+#   PEERS_PER_PROC=16 MEM_EVERY_MS=5000 SETTLE_MS=20000 \
+#     CLIENTS=64 SECONDS=660 sh scripts/nm_scale_harness.sh   # 11 min soak
 #   KEEP_LOGS=1 sh scripts/nm_scale_harness.sh
 set -eu
 
@@ -31,6 +39,13 @@ STAMP=$$
 LOG_DIR=${TMPDIR:-/tmp}
 HOST_LOG="$LOG_DIR/nm_scale_host.$STAMP.log"
 PEERS_PER_PROC=${PEERS_PER_PROC:-25}
+## Ms between a guest process's first connection attempts (default 0 = burst).
+STAGGER_MS=${STAGGER_MS:-0}
+## Host memory curve: one HOST MEM line every MEM_EVERY_MS (default 5000), and
+## after the clients finish, a SETTLE_MS window (default 0) keeps the host up
+## while it samples memory with no peers left (did RSS come back?).
+MEM_EVERY_MS=${MEM_EVERY_MS:-5000}
+SETTLE_MS=${SETTLE_MS:-0}
 OVERCAP=${OVERCAP:-}
 
 CAP=$(python3 - "$ROOT_DIR/game/core/autoload/network_manager.gd" <<'PY'
@@ -57,7 +72,7 @@ cleanup() {
 		fi
 	done
 	if [ "${KEEP_LOGS:-0}" != "1" ]; then
-		rm -f "$HOST_LOG" "$LOG_DIR"/nm_scale_client."$STAMP".*.log
+		rm -f "$HOST_LOG" "$LOG_DIR"/nm_scale_client."$STAMP".*.log "$LOG_DIR/nm_scale_overcap.ready.$STAMP"
 	fi
 }
 trap cleanup EXIT
@@ -127,6 +142,7 @@ echo "[nmscale] port=$PORT cap=$CAP clients=$CLIENTS seconds=$SECONDS_RUN churn=
 
 "$GODOT_BIN" --headless --path "$GAME_DIR" --script res://tests/support/nm_scale_host.gd \
 	-- --port="$PORT" --clients="$CLIENTS" --hold="$HOLD" \
+	--mem_every_ms="$MEM_EVERY_MS" --settle_ms="$SETTLE_MS" \
 	>"$HOST_LOG" 2>&1 &
 HOST_PID=$!
 wait_line "$HOST_LOG" "$HOST_PID" '^HOST READY ' 400 || refuse "the host never printed HOST READY within 40 s"
@@ -139,21 +155,27 @@ while [ "$REMAINING" -gt 0 ]; do
 	if [ "$THIS" -gt "$REMAINING" ]; then THIS=$REMAINING; fi
 	LOG="$LOG_DIR/nm_scale_client.$STAMP.$INDEX.log"
 	"$GODOT_BIN" --headless --path "$GAME_DIR" --script res://tests/support/nm_scale_client.gd \
-		-- --port="$PORT" --index="$INDEX" --peers="$THIS" --seconds="$SECONDS_RUN" --churn="$CHURN" \
+		-- --port="$PORT" --index="$INDEX" --peers="$THIS" --seconds="$SECONDS_RUN" --churn="$CHURN" --stagger_ms="$STAGGER_MS" \
 		>"$LOG" 2>&1 &
 	CLIENT_PIDS="$CLIENT_PIDS $!"
 	REMAINING=$((REMAINING - THIS))
 	INDEX=$((INDEX + 1))
 done
 
+OVERCAP_READY=""
 if [ "$OVERCAP" = "1" ]; then
-	# Start the over-cap peer only once the server really is at its cap.
-	wait_line "$HOST_LOG" "$HOST_PID" '^HOST FULL ' 400 || refuse "the host never reached its cap (no HOST FULL line)"
+	# The over-cap peer boots now but waits on a ready file; the runner touches
+	# it the moment the host reports HOST FULL, so the control meets the server
+	# while it is really at its cap (before the first churn seat frees).
+	OVERCAP_READY="$LOG_DIR/nm_scale_overcap.ready.$STAMP"
+	rm -f "$OVERCAP_READY"
 	LOG="$LOG_DIR/nm_scale_client.$STAMP.overcap.log"
 	"$GODOT_BIN" --headless --path "$GAME_DIR" --script res://tests/support/nm_scale_client.gd \
-		-- --port="$PORT" --index="overcap" --peers=1 --seconds=4 --churn=0 --overcap=1 \
+		-- --port="$PORT" --index="overcap" --peers=1 --seconds=6 --churn=0 --overcap=1 --wait_file="$OVERCAP_READY" \
 		>"$LOG" 2>&1 &
 	CLIENT_PIDS="$CLIENT_PIDS $!"
+	wait_line "$HOST_LOG" "$HOST_PID" '^HOST FULL ' 400 || refuse "the host never reached its cap (no HOST FULL line)"
+	: > "$OVERCAP_READY"
 fi
 
 for pid in $CLIENT_PIDS; do
@@ -263,8 +285,10 @@ if overcap:
     if overcap_rows:
         row = overcap_rows[0]
         check(row.get("overcap_refused") == "1",
-              "the over-cap peer was disconnected by the server, not admitted",
-              "(connected=%s refused=%s)" % (row.get("overcap_connected"), row.get("overcap_refused")))
+              "the over-cap peer was refused by the server at the cap, never kept",
+              "(connected=%s refused=%s admitted_in_churn_gap=%s attempts=%s)" % (
+                  row.get("overcap_connected"), row.get("overcap_refused"),
+                  row.get("overcap_admitted_attempts"), row.get("joins")))
     full_line = "server full (%d players)" % cap
     check(full_line in host_text,
           "the host log names the refusal it sent", "(%r)" % full_line)
@@ -279,6 +303,9 @@ guest_packets = sum(int(num(r, "packets", 0)) for r in client_rows)
 join_p50 = max([num(r, "join_p50_ms") for r in client_rows] or [-1])
 join_p99 = max([num(r, "join_p99_ms") for r in client_rows] or [-1])
 join_max = max([num(r, "join_max_ms") for r in client_rows] or [-1])
+conn_p50 = max([num(r, "connect_p50_ms") for r in client_rows] or [-1])
+conn_p99 = max([num(r, "connect_p99_ms") for r in client_rows] or [-1])
+conn_max = max([num(r, "connect_max_ms") for r in client_rows] or [-1])
 print("[nmscale] cap=%d clients=%d churn=%s overcap=%s seconds=%.0f" % (
     cap, clients, "on", overcap, seconds))
 print("[nmscale] host: peak_peers=%s joins=%s leaves=%s ticks=%s (tick budget 50 ms)" % (
@@ -291,13 +318,23 @@ print("[nmscale] snapshot: bytes_per_snapshot=%s bytes_per_tick_at_peak=%s bytes
     guest_bytes, guest_packets))
 print("[nmscale] host memory/cpu: rss_kb=%s rss_peak_kb=%s cpu_ms=%s wall_ms=%s" % (
     host.get("rss_kb"), host.get("rss_peak_kb"), host.get("cpu_ms"), host.get("wall_ms")))
-print("[nmscale] guest churn: joins=%d leaves=%d connect_failures=%d join_p50_ms=%d join_p99_ms=%d join_max_ms=%d" % (
-    joins, leaves, failures, join_p50, join_p99, join_max))
+print("[nmscale] host join/tick gaps: first_join_ms=%s last_join_ms=%s tick_gap_max_ms=%.2f" % (
+    host.get("first_join_ms"), host.get("last_join_ms"), num(host, "tick_gap_max_us") / 1000.0))
+mem_lines = [l for l in host_text.splitlines() if l.startswith("HOST MEM ")]
+print("[nmscale] host mem curve: samples=%d" % len(mem_lines))
+for line in mem_lines:
+    row = kv(line)
+    print("[nmscale] host mem t=%ss rss_mb=%.1f hwm_mb=%.1f live=%s joins=%s leaves=%s ticks=%s" % (
+        row.get("t"), num(row, "rss_kb") / 1024.0, num(row, "hwm_kb") / 1024.0,
+        row.get("live"), row.get("joins"), row.get("leaves"), row.get("ticks")))
+print("[nmscale] guest churn: joins=%d leaves=%d connect_failures=%d join_p50_ms=%d join_p99_ms=%d join_max_ms=%d enet_connect_p50_ms=%d enet_connect_p99_ms=%d enet_connect_max_ms=%d" % (
+    joins, leaves, failures, join_p50, join_p99, join_max, conn_p50, conn_p99, conn_max))
 for row in client_rows:
-    print("[nmscale] guest[%s] peers=%s joins=%s leaves=%s failures=%s join_p50=%s join_p99=%s join_max=%s packets=%s bytes=%s rss_kb=%s" % (
+    print("[nmscale] guest[%s] peers=%s joins=%s leaves=%s failures=%s join_p50=%s join_p99=%s join_max=%s enet_connect_p50=%s enet_connect_p99=%s enet_connect_max=%s packets=%s bytes=%s rss_kb=%s" % (
         row.get("index"), row.get("peers"), row.get("joins"), row.get("leaves"),
         row.get("failures"), row.get("join_p50_ms"), row.get("join_p99_ms"),
-        row.get("join_max_ms"), row.get("packets"), row.get("bytes"), row.get("rss_kb")))
+        row.get("join_max_ms"), row.get("connect_p50_ms"), row.get("connect_p99_ms"),
+        row.get("connect_max_ms"), row.get("packets"), row.get("bytes"), row.get("rss_kb")))
 
 if FAIL:
     print("REFUSED: %d check(s) failed: %s" % (len(FAIL), ", ".join(FAIL)))

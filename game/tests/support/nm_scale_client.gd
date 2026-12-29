@@ -5,8 +5,11 @@
 ##
 ## Each peer connects, drains every packet the server sends (counting bytes and
 ## packets), and -- with CHURN=1 -- repeatedly drops and rejoins while the
-## session runs. It records join latency (p50/p99/max), joins, leaves, failed
-## connections, bytes received, and RSS.
+## session runs. A JOIN is complete when the peer is connected AND has heard
+## its first state packet from the server: that proves the server admitted it,
+## so a server-side join queue counts in the measured join latency. It records
+## join latency (p50/p99/max), joins, leaves, failed connections, bytes
+## received, and RSS.
 ##
 ## With --overcap=1 it is the one peer past the cap: it must connect at the
 ## socket and be disconnected by the server's named refusal, never admitted.
@@ -28,6 +31,15 @@ var _churn: bool = true
 var _overcap: bool = false
 ## Kept as text so the over-cap run prints index=overcap (not an int 0).
 var _index_text: String = "0"
+## Optional pacing of the FIRST connection of each peer in this process (ms
+## between consecutive first attempts). Real clients arrive independently; a
+## test harness that opens 25 sockets in one millisecond creates an artificial
+## connect burst.
+var _stagger_ms: int = 0
+## If set, wait until this file exists before opening any socket (the runner
+## touches it when the host reports HOST FULL, so the over-cap control runs
+## at the cap before any churn seat has freed).
+var _wait_file: String = ""
 
 var _slots: Array = []
 var _joins: int = 0
@@ -36,8 +48,13 @@ var _failures: int = 0
 var _packets: int = 0
 var _bytes: int = 0
 var _join_latencies: Array = []
+## ENet connect only (before the first state packet proves admission).
+var _connect_latencies: Array = []
 var _overcap_connected: bool = false
 var _overcap_refused: bool = false
+## How many over-cap attempts the server admitted into a momentary churn gap
+## (each was dropped again at once so the peer could retry at the cap).
+var _overcap_admitted_attempts: int = 0
 
 
 func _initialize() -> void:
@@ -53,6 +70,13 @@ func _run() -> void:
 	_seconds = float(args.get("seconds", "12"))
 	_churn = str(args.get("churn", "1")) == "1"
 	_overcap = str(args.get("overcap", "0")) == "1"
+	_stagger_ms = int(args.get("stagger_ms", "0"))
+	_wait_file = str(args.get("wait_file", ""))
+	if _wait_file != "":
+		var wait_until: int = Time.get_ticks_msec() + 20000
+		while not FileAccess.file_exists(_wait_file) and Time.get_ticks_msec() < wait_until:
+			await process_frame
+			OS.delay_msec(2)
 	var run_ms: int = int(_seconds * 1000.0)
 	var end_ms: int = Time.get_ticks_msec() + run_ms
 	for i in range(_peers_count):
@@ -60,15 +84,22 @@ func _run() -> void:
 		_slots.append({
 			"peer": null,
 			"state": "gap",
+			"admitted": false,
 			"state_since_ms": Time.get_ticks_msec(),
 			"connect_start_ms": 0,
 			"dwell_ms": 4500 + (global_i * 137) % 1500,
-			"gap_ms": 250 + (global_i * 53) % 250,
+			"gap_ms": 100 if _overcap else 250 + (global_i * 53) % 250,
 		})
-	# Every slot opens its first connection at once.
+	# First connection: immediate unless paced by --stagger_ms.
 	var open_ms: int = Time.get_ticks_msec()
 	for i in range(_slots.size()):
-		_open_slot(_slots[i], open_ms)
+		if _stagger_ms <= 0:
+			_open_slot(_slots[i], open_ms)
+		else:
+			# A gap slot opens when now - state_since >= gap_ms; push its
+			# state_since back so the first attempt lands at open_ms + i*stagger.
+			var gap: int = int(_slots[i].get("gap_ms", 250))
+			_slots[i]["state_since_ms"] = open_ms - gap + i * _stagger_ms
 
 	var connected_once: int = 0
 	var overcap_start_ms: int = 0
@@ -78,27 +109,33 @@ func _run() -> void:
 		for i in range(_slots.size()):
 			var slot: Dictionary = _slots[i]
 			var peer: ENetMultiplayerPeer = slot.get("peer")
+			var heard: bool = false
 			if peer != null:
 				peer.poll()
 				while peer.get_available_packet_count() > 0:
 					var pkt: PackedByteArray = peer.get_packet()
 					_packets += 1
 					_bytes += pkt.size()
+					heard = true
 			var state: String = str(slot.get("state", "gap"))
 			if state == "connect" and peer != null:
 				var status: int = peer.get_connection_status()
 				if status == MultiplayerPeer.CONNECTION_CONNECTED:
 					slot["state"] = "connected"
-					slot["state_since_ms"] = now
-					_joins += 1
-					connected_once += 1
-					_join_latencies.append(now - int(slot.get("connect_start_ms", now)))
+					slot["admitted"] = false
+					_connect_latencies.append(now - int(slot.get("connect_start_ms", now)))
 					if _overcap:
 						_overcap_connected = true
 						overcap_start_ms = now
+						slot["state_since_ms"] = now
 				elif status == MultiplayerPeer.CONNECTION_DISCONNECTED \
 						or now - int(slot.get("connect_start_ms", now)) >= JOIN_TIMEOUT_MS:
-					_failures += 1
+					if _overcap:
+						# The server closed the over-cap peer before it was ever
+						# admitted: that is the refusal (it never hears state).
+						_overcap_refused = true
+					else:
+						_failures += 1
 					_close_slot(slot)
 					slot["state"] = "gap"
 					slot["state_since_ms"] = now
@@ -108,14 +145,30 @@ func _run() -> void:
 					# The server dropped us (an over-cap refusal does this).
 					if _overcap and _overcap_connected:
 						_overcap_refused = true
+					elif not bool(slot.get("admitted", false)):
+						# Connected at the socket but dropped before we heard state:
+						# never admitted.
+						_failures += 1
 					_leave_slot(slot, now)
 					continue
-				var stayed: int = now - int(slot.get("state_since_ms", now))
 				if _overcap:
-					if stayed >= 2500:
-						# Still connected after 2.5 s past the cap: not refused.
+					# A named-refusal RPC also arrives as a packet; the server then
+					# disconnects at 0.2 s. Only staying connected past 300 ms
+					# proves the server admitted us into a momentary churn gap.
+					if now - int(slot.get("state_since_ms", now)) >= 300:
+						_overcap_admitted_attempts += 1
 						_leave_slot(slot, now)
 					continue
+				if not bool(slot.get("admitted", false)) and heard:
+					# First state packet: the server admitted this peer.
+					slot["admitted"] = true
+					slot["state_since_ms"] = now
+					_joins += 1
+					connected_once += 1
+					_join_latencies.append(now - int(slot.get("connect_start_ms", now)))
+				if not bool(slot.get("admitted", false)):
+					continue
+				var stayed: int = now - int(slot.get("state_since_ms", now))
 				if _churn and stayed >= int(slot.get("dwell_ms", 4500)):
 					_leave_slot(slot, now)
 			elif state == "gap":
@@ -132,15 +185,20 @@ func _run() -> void:
 				_leaves += 1
 			slot["state"] = "closed"
 	_join_latencies.sort()
+	_connect_latencies.sort()
 	var p50: int = _pct(_join_latencies, 0.50)
 	var p99: int = _pct(_join_latencies, 0.99)
 	var worst: int = int(_join_latencies[_join_latencies.size() - 1]) \
 		if not _join_latencies.is_empty() else -1
+	var c_p50: int = _pct(_connect_latencies, 0.50)
+	var c_p99: int = _pct(_connect_latencies, 0.99)
+	var c_worst: int = int(_connect_latencies[_connect_latencies.size() - 1]) \
+		if not _connect_latencies.is_empty() else -1
 	var rss: int = _proc_rss_kb()
-	var line := "CLIENT RESULT index=%s pid=%d peers=%d joins=%d leaves=%d failures=%d join_p50_ms=%d join_p99_ms=%d join_max_ms=%d packets=%d bytes=%d overcap=%d overcap_connected=%d overcap_refused=%d rss_kb=%d" % [
+	var line := "CLIENT RESULT index=%s pid=%d peers=%d joins=%d leaves=%d failures=%d join_p50_ms=%d join_p99_ms=%d join_max_ms=%d connect_p50_ms=%d connect_p99_ms=%d connect_max_ms=%d packets=%d bytes=%d overcap=%d overcap_connected=%d overcap_refused=%d overcap_admitted_attempts=%d rss_kb=%d" % [
 		_index_text, OS.get_process_id(), _peers_count, _joins, _leaves, _failures,
-		p50, p99, worst, _packets, _bytes, int(_overcap), int(_overcap_connected),
-		int(_overcap_refused), rss]
+		p50, p99, worst, c_p50, c_p99, c_worst, _packets, _bytes, int(_overcap), int(_overcap_connected),
+		int(_overcap_refused), _overcap_admitted_attempts, rss]
 	print(line)
 	quit(0)
 
