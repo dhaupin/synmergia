@@ -44,6 +44,17 @@ biomes = [{
 "name": "odd_grasses"
 }]
 
+lore = [{
+"first_sight": "The dark opens onto a warm orange circle of hearth light, and above it the inner wall hangs like a ceiling of slow, glowing stone.",
+"history": "The camp was cut on the first shelf the old keepers could warm, and the hearth has been kept alive through every passing down here since.",
+"hook": "Take the trail beyond the camp's two gates into the bands of the Deep Root, where the crag ring leans and the shell sweats pale stone.",
+"id": "lore_zone_deep_root_camp",
+"overview": "A strata-lit shelf deep in the underworld, where the Warden keeps a hearth for travellers the sun never finds.",
+"people": "The Deep Warden tends the fire and counts the tides along the wall, while a handful of travelers rest on the shelf between crossings.",
+"title": "The Root Camp",
+"zone_id": "zone_deep_root_camp"
+}]
+
 # Moved here from `underworld_provider.gd` (`BIOME_DETAIL_KM2`,
 # `BIOME_GRASS_KM2` and `BIOME_COLOR`). The band GEOMETRY, scatter family and
 # prop palette stay in the five `BiomeBand` declarations under data/biomes/:

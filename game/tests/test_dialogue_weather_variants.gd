@@ -140,6 +140,12 @@ const PINS := {
 	"variant_ferryman_cloudy_b": "Fog thick enough to drink. The barque waits at the moor pin until it lifts -- I will not row blind past a buoy I cannot see.",
 	"variant_ferryman_storm_b": "Hear the wind in the rigging? The barque holds at the pin until it eases. If you want the island today, you will want patience and a dry cloak.",
 	"variant_herald_deed_hearthstone": "You signed for the Hearthstone Meadow deed, did you? Good soil and close to the market. The Concord has your name on the page now; that means you are staying long enough to mind a fence. I will keep the ink fresh.",
+	"variant_herald_deed_hearthstone_n1": "A ledger that happens to be made of stone. Steed deeds and degree stakes are sealed at this pillar, and your Hearthstone Meadow deed sits on the page by the market road. Proof you did the thing, not a promise that you will.",
+	"variant_herald_deed_hearthstone_n2": "The Concord keeps attention, not verdicts. Your name on the Hearthstone Meadow page means I will read that page first when you come back with the next thing worth writing. A deed is a record of staying; we file it the same as the rest.",
+	"variant_herald_deed_saltwind_n1": "A ledger that happens to be made of stone. Steed deeds and degree stakes are sealed at this pillar, and your Saltwind Shelf deed sits on the page with the long view. Proof you did the thing, not a promise that you will.",
+	"variant_herald_deed_saltwind_n2": "The Concord keeps attention, not verdicts. Your Saltwind Shelf deed is a quiet entry on a wind-scoured page, and I will keep the ink from fading while you build there. A clean sheet is a record too, but a sealed deed reads longer.",
+	"variant_herald_deed_pinewatch_n1": "A ledger that happens to be made of stone. Steed deeds and degree stakes are sealed at this pillar, and your Pinewatch Terrace deed sits on the highland page under the dark pines. Proof you did the thing, not a promise that you will.",
+	"variant_herald_deed_pinewatch_n2": "The Concord keeps attention, not verdicts. Your Pinewatch Terrace page asks for timber and patience; the Concord has your name on it, and I will remember it when the next page is cut.",
 	"variant_herald_deed_saltwind": "The Saltwind Shelf deed is yours, then? A wind-scoured shelf with few neighbors and a long view. The Concord has your name on it. That is a quiet place to build a door, and a steady hand to keep it.",
 	"variant_herald_deed_pinewatch": "You sealed the Pinewatch Terrace deed. Dark pines on the highland road, under a long sky -- a place that asks for timber and patience. The Concord has your name written there now; I will remember it when the next page is cut.",
 	"variant_village_banker_storm_b": "Wind at the shutters and coin in the vault. Keep your business short and your hood up -- the keep does not open its doors twice for the same storm.",
@@ -578,6 +584,23 @@ func _run() -> void:
 	dlg.end_dialogue()
 	_check(herald_hearth == str(PINS["variant_herald_deed_hearthstone"]) and herald_hearth != herald_base,
 		"the Herald's line changes after the Hearthstone Meadow deed is sealed")
+	# T123: the Herald's deeper answers (nodes 1 and 2) also react to the held deed.
+	var herald_deep_base_1 := str(dlg.get_dialogue("concord_herald_intro").get_node(1).get("text", ""))
+	var herald_deep_base_2 := str(dlg.get_dialogue("concord_herald_intro").get_node(2).get("text", ""))
+	dlg.reset_talk_memory()
+	dlg.start_dialogue("npc_concord_herald", "concord_herald_intro")
+	dlg.select_choice(0)
+	var herald_deep_1 := str(dlg.get_current_node().get("text", ""))
+	dlg.end_dialogue()
+	dlg.reset_talk_memory()
+	dlg.start_dialogue("npc_concord_herald", "concord_herald_intro")
+	dlg.select_choice(1)
+	var herald_deep_2 := str(dlg.get_current_node().get("text", ""))
+	dlg.end_dialogue()
+	_check(herald_deep_1 == str(PINS["variant_herald_deed_hearthstone_n1"]) and herald_deep_1 != herald_deep_base_1,
+		"the Herald's first deep answer changes on the Hearthstone Meadow deed")
+	_check(herald_deep_2 == str(PINS["variant_herald_deed_hearthstone_n2"]) and herald_deep_2 != herald_deep_base_2,
+		"the Herald's second deep answer changes on the Hearthstone Meadow deed")
 	# Lost deed: remove it from the durable deed book the housing work uses.
 	DictStore.new().set_kv("housing:owned", {})
 	dlg.reset_talk_memory()
@@ -585,6 +608,18 @@ func _run() -> void:
 	var herald_lost := str(dlg.get_current_node().get("text", ""))
 	dlg.end_dialogue()
 	_check(herald_lost == herald_base, "the Herald falls back to the plain greeting when the deed is gone")
+	dlg.reset_talk_memory()
+	dlg.start_dialogue("npc_concord_herald", "concord_herald_intro")
+	dlg.select_choice(0)
+	var herald_deep_lost_1 := str(dlg.get_current_node().get("text", ""))
+	dlg.end_dialogue()
+	dlg.reset_talk_memory()
+	dlg.start_dialogue("npc_concord_herald", "concord_herald_intro")
+	dlg.select_choice(1)
+	var herald_deep_lost_2 := str(dlg.get_current_node().get("text", ""))
+	dlg.end_dialogue()
+	_check(herald_deep_lost_1 == herald_deep_base_1 and herald_deep_lost_2 == herald_deep_base_2,
+		"the Herald's deep answers fall back to their authored lines when the deed is gone")
 	# Relocated deed: a fresh sale for another plot writes the new deed.
 	house_svc.clear_test_state()
 	house_svc._ensure_catalog()
@@ -598,6 +633,14 @@ func _run() -> void:
 	_check(herald_salt == str(PINS["variant_herald_deed_saltwind"])
 		and herald_salt != herald_hearth and herald_salt != herald_base,
 		"the Herald's line follows the deed when it moves to Saltwind Shelf")
+	dlg.reset_talk_memory()
+	dlg.start_dialogue("npc_concord_herald", "concord_herald_intro")
+	dlg.select_choice(0)
+	var herald_deep_salt_1 := str(dlg.get_current_node().get("text", ""))
+	dlg.end_dialogue()
+	_check(herald_deep_salt_1 == str(PINS["variant_herald_deed_saltwind_n1"])
+		and herald_deep_salt_1 != herald_deep_1,
+		"the Herald's deep answer follows the deed when it moves to Saltwind Shelf")
 	DictStore.new().set_kv("housing:owned", {})
 	if deed_pm != null and deed_pm.has_method("set_local_player"):
 		deed_pm.set_local_player(null)

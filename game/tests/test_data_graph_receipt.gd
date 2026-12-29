@@ -19,15 +19,16 @@ extends SceneTree
 const Families = preload("res://core/data/relation_families.gd")
 const DECL_PATH := "res://data/relations.json"
 const FAMILY_COUNT := 59
-const EDGE_COUNT := 125
+const EDGE_COUNT := 126
 const LEAF_COUNT := 20
 const FAMILY_HASH := "7714a8dc385afb5ace4795d054c0eadec5a9c2aca69ec0d4964474ac3bef5b23"
-const EDGE_HASH := "11fde86a9322c28e93fbe28243ee834cd87795986bf423b24754a7cf43f1c758"
+const EDGE_HASH := "20c47b981741d05df19ff5b10fe8c74fd5b7acbdb16faa914d8c89703689b569"
 
 const KEPT_RESIDUE := {
 	"enemies.secondary_loot_table_id": ["ref", "loot_tables"],
 	"spawn_tables.entries.template_id": ["nested", "enemies"],
 	"world_content.enemy_batches.template_id": ["nested", "enemies"],
+	"world_content.lore.zone_id": ["nested", "zones"],
 	"hordes.boss_template_id": ["ref", "enemies+world_bosses"],
 	"world_bosses.boss_template_id": ["ref", "enemies+world_bosses"],
 	"hordes.waves.boss_template_id": ["nested", "enemies+world_bosses"],

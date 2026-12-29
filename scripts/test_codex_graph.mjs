@@ -140,10 +140,10 @@ test('graph report totals and family counts match the generated declaration', ()
   const decl = loadDeclaration(DECLARATION);
   assert.deepEqual(report.totals, {
     families: 59,
-    records: 1423,
-    edges: 3331,
-    orphans: 160,
-    checkFirst: 47,
+    records: 1429,
+    edges: 3473,
+    orphans: 156,
+    checkFirst: 46,
     leaves: 20,
     dangling: 13,
     baselined: 13,
@@ -163,19 +163,19 @@ test('graph report totals and family counts match the generated declaration', ()
   // Full family record/edge table, so any count drift fails.
   assert.equal(
     sha256(report.families.map((f) => [f.key, f.records, f.edges])),
-    '4d69e2907d7d2f8026c14a7776f7724a6104da61eefa3eaa4318193b3a67f9df',
+    '3e251a39860d25bbb582a96952571e72df2589dea8ddc97429dc05c9ef364348',
   );
 });
 
 test('graph report orphan list is pinned and isolated in both directions', () => {
   const report = graphReport();
-  assert.equal(report.orphans.length, 160);
-  assert.equal(report.orphans.filter((o) => o.checkFirst).length, 47);
+  assert.equal(report.orphans.length, 156);
+  assert.equal(report.orphans.filter((o) => o.checkFirst).length, 46);
   assert.equal(report.orphans.filter((o) => o.leaf !== null).length, 20);
-  assert.equal(sha256(report.orphans.map((o) => o.entryId)), 'c2512b4e690a8904e1f0d22ade167e1f381e527efdd844811e81055649f70bfd');
+  assert.equal(sha256(report.orphans.map((o) => o.entryId)), '9da2ef85ace8940ab71fdbd036f34a4c27cc90e6766e6e0ee29cb527dc269481');
   assert.equal(
     sha256(report.orphans.filter((o) => o.checkFirst).map((o) => o.entryId)),
-    'e22e350a1556901e914c4187be337835e9f5e27382341ff41f17c87e1f1ec9df',
+    '2c6e6b7986fbd722f7a8828d89bf86acccdac360d6de582901dbcf1b09c75d00',
   );
   assert.equal(
     sha256(report.orphans.filter((o) => o.leaf !== null).map((o) => [o.entryId, o.leaf])),

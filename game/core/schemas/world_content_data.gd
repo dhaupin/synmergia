@@ -143,6 +143,22 @@ class_name WorldContentData
 ## world that place is the world, for an arena it is the zone.
 @export var arena_covers: Array = []
 
+## The authored place lore: one Dictionary per zone (T123). A place a player
+## can stand in gets prose a person would read -- not a spec -- covering what
+## the place is, who lives and works there, what a traveller notices first,
+## what happened here before, and one hook that makes a person want to walk
+## further.
+##   {"id": String, "zone_id": String, "title": String,
+##    "overview": String, "people": String, "first_sight": String,
+##    "history": String, "hook": String}
+## `id` is `lore_` plus the zone id (`lore_zone_starter_plains`), and `zone_id`
+## must name a real data/zones record (the graph edge
+## `world_content.lore.zone_id -> zones` walks it). Rows sit on the record for
+## the world or room they belong to: the main world record carries its own
+## zones, an arena room carries its own, the underworld carries the Root Camp.
+## A row is not a placement; it is what the place says about itself.
+@export var lore: Array = []
+
 ## The frames a town row may ride. A typo here used to mean a whole roster
 ## stood on the wrong plaza with no error; it is a named refusal now.
 const NPC_FRAMES := ["spawn", "capitol"]
@@ -153,7 +169,11 @@ const NPC_FRAMES := ["spawn", "capitol"]
 const STRUCTURE_KINDS := ["gate", "portal", "plot"]
 
 ## The categories this record can place, in the order the scene places them.
-const CATEGORIES := ["enemy_batches", "town_npcs", "guards", "structures", "biomes", "arena_covers"]
+const CATEGORIES := ["enemy_batches", "town_npcs", "guards", "structures", "biomes", "arena_covers", "lore"]
+
+## The prose fields every lore row must fill. A row without one of these is a
+## place that forgot to say what it is, so the record refuses it by name.
+const LORE_FIELDS := ["title", "overview", "people", "first_sight", "history", "hook"]
 
 ## The instance modes an arena cover row may name. ELIMINATION (0) and
 ## TEAM_DEATHMATCH (1) draw cover; ROYALE (2) keeps bare terrain, so a row for
@@ -338,6 +358,8 @@ func category_count(category: String) -> int:
 			return biomes.size()
 		"arena_covers":
 			return arena_covers.size()
+		"lore":
+			return lore.size()
 	return 0
 
 
@@ -405,7 +427,10 @@ func refusal() -> String:
 	var biome_refusal := _biomes_refusal()
 	if biome_refusal != "":
 		return biome_refusal
-	return _arena_covers_refusal()
+	var cover_refusal := _arena_covers_refusal()
+	if cover_refusal != "":
+		return cover_refusal
+	return _lore_refusal()
 
 
 ## A record that places nothing at all -- no roster, no structure, no biome --
@@ -415,7 +440,8 @@ func refusal() -> String:
 ## cover and nothing else -- those are a world and a room, not empty rosters.
 func _places_nothing() -> bool:
 	return enemy_batches.is_empty() and biomes.is_empty() and town_npcs.is_empty() \
-		and guards.is_empty() and structures.is_empty() and arena_covers.is_empty()
+		and guards.is_empty() and structures.is_empty() and arena_covers.is_empty() \
+		and lore.is_empty()
 
 
 ## The biome table. Every row needs the law's own id, a name a refusal can
@@ -559,6 +585,63 @@ func arena_cover(mode: int) -> Dictionary:
 				layout.append(Vector2(float(spot[0]), float(spot[1])))
 		return {"layout": layout, "rock_size": row.get("rock_size", Vector3.ZERO)}
 	return {}
+
+
+## The lore rows as normalized copies, in authored order. Never the stored
+## Dictionaries: a caller that mutates what it gets must not edit the record.
+func lore_plan() -> Array:
+	var out: Array = []
+	for entry in lore:
+		if not (entry is Dictionary):
+			continue
+		var row: Dictionary = entry
+		var copy: Dictionary = {
+			"id": str(row.get("id", "")),
+			"zone_id": str(row.get("zone_id", "")),
+		}
+		for field in LORE_FIELDS:
+			copy[field] = str(row.get(field, ""))
+		out.append(copy)
+	return out
+
+
+func lore_count() -> int:
+	return lore.size()
+
+
+## The lore row wired to one zone, or {} when this record carries none.
+func lore_for_zone(zone_id: String) -> Dictionary:
+	for row in lore_plan():
+		if str(row["zone_id"]) == zone_id:
+			return row
+	return {}
+
+
+## Every lore row this record carries is wired to a zone with an id, a title
+## and all five prose fields. A missing id, empty zone, read-as-empty field, or
+## an id claimed twice is a place nobody can look up or read.
+func _lore_refusal() -> String:
+	var seen: Dictionary = {}
+	for i in lore.size():
+		var entry = lore[i]
+		if not (entry is Dictionary):
+			return "world_content '%s': lore %d is not a dictionary" % [id, i]
+		var row: Dictionary = entry
+		var row_id := str(row.get("id", "")).strip_edges()
+		if row_id == "":
+			return "world_content '%s': lore %d names no id" % [id, i]
+		if not row_id.begins_with("lore_"):
+			return "world_content '%s': lore %d id '%s' must start with lore_" % [id, i, row_id]
+		var zone_id := str(row.get("zone_id", "")).strip_edges()
+		if zone_id == "":
+			return "world_content '%s': lore '%s' names no zone_id" % [id, row_id]
+		for field in LORE_FIELDS:
+			if str(row.get(field, "")).strip_edges() == "":
+				return "world_content '%s': lore '%s' has no %s" % [id, row_id, field]
+		if seen.has(row_id):
+			return "world_content '%s': lore '%s' duplicates lore %d" % [id, row_id, int(seen[row_id])]
+		seen[row_id] = i
+	return ""
 
 
 ## The reason this record cannot dress a room in `mode`, or "" when it can. A

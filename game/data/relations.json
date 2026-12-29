@@ -1277,6 +1277,13 @@
     },
     {
       "family": "world_content",
+      "field": "lore.zone_id",
+      "target": "zones",
+      "kind": "nested",
+      "required": true
+    },
+    {
+      "family": "world_content",
       "field": "structures.ref_id",
       "target": "gateways",
       "kind": "nested",

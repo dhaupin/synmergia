@@ -11,3 +11,13 @@ arena_covers = [{
 "layout": [[0.78, 0.0], [0.0, 0.78], [-0.78, 0.0], [0.0, -0.78], [0.55, 0.55], [-0.55, 0.55], [0.55, -0.55], [-0.55, -0.55]],
 "rock_size": Vector3(3, 7, 3)
 }]
+lore = [{
+"first_sight": "From the tunnel a traveller sees the arena floor wash out in pale light, ringed by pillars that still carry the marks of older fights.",
+"history": "Six species fought their wars here in the age before the Concord, and when the stones were reclaimed the marshals kept the arena rather than bury it.",
+"hook": "Walk the sand to the far gate and read the oldest scratchings in the stone, where a previous owner counted something that was not a score.",
+"id": "lore_zone_arena_coliseum",
+"overview": "The reclaimed arena at Haven's edge, a ring of old stone and new timber where duels are fought under one unbroken sky.",
+"people": "Marshals call the bouts and keep the shield, while fighters from the six species gather on the sand to settle old wars in small, honest groups.",
+"title": "Haven Coliseum",
+"zone_id": "zone_arena_coliseum"
+}]

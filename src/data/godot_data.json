@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-29T12:02:30.593Z",
+  "lastSyncedAt": "2026-12-29T12:40:43.345Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -13,7 +13,7 @@
     "containers": 3,
     "content_packs": 2,
     "currencies": 5,
-    "dialogue_variants": 89,
+    "dialogue_variants": 95,
     "dialogues": 20,
     "enemies": 32,
     "events": 1,
@@ -2142,6 +2142,13 @@
         "family": "world_content",
         "field": "guards.guard_id",
         "target": "guards",
+        "kind": "nested",
+        "required": true
+      },
+      {
+        "family": "world_content",
+        "field": "lore.zone_id",
+        "target": "zones",
         "kind": "nested",
         "required": true
       },
@@ -12073,6 +12080,40 @@
       "_sourceFile": "game/data/dialogue_variants/variant_herald_deed_hearthstone.tres",
       "_scriptClass": "DialogueVariantData"
     },
+    "variant_herald_deed_hearthstone_n1": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_herald_deed_hearthstone_n1",
+      "weather_event": "",
+      "weather_band": "",
+      "deed_plot": "plot_hearthstone_meadow",
+      "dialogue_id": "concord_herald_intro",
+      "node_index": 1,
+      "speaker": "Concord Herald",
+      "priority": 2,
+      "visit_ordinal": 0,
+      "text": "A ledger that happens to be made of stone. Steed deeds and degree stakes are sealed at this pillar, and your Hearthstone Meadow deed sits on the page by the market road. Proof you did the thing, not a promise that you will.",
+      "_sourceFile": "game/data/dialogue_variants/variant_herald_deed_hearthstone_n1.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_herald_deed_hearthstone_n2": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_herald_deed_hearthstone_n2",
+      "weather_event": "",
+      "weather_band": "",
+      "deed_plot": "plot_hearthstone_meadow",
+      "dialogue_id": "concord_herald_intro",
+      "node_index": 2,
+      "speaker": "Concord Herald",
+      "priority": 2,
+      "visit_ordinal": 0,
+      "text": "The Concord keeps attention, not verdicts. Your name on the Hearthstone Meadow page means I will read that page first when you come back with the next thing worth writing. A deed is a record of staying; we file it the same as the rest.",
+      "_sourceFile": "game/data/dialogue_variants/variant_herald_deed_hearthstone_n2.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
     "variant_herald_deed_pinewatch": {
       "script": {
         "_extResource": "1"
@@ -12090,6 +12131,40 @@
       "_sourceFile": "game/data/dialogue_variants/variant_herald_deed_pinewatch.tres",
       "_scriptClass": "DialogueVariantData"
     },
+    "variant_herald_deed_pinewatch_n1": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_herald_deed_pinewatch_n1",
+      "weather_event": "",
+      "weather_band": "",
+      "deed_plot": "plot_pinewatch_terrace",
+      "dialogue_id": "concord_herald_intro",
+      "node_index": 1,
+      "speaker": "Concord Herald",
+      "priority": 2,
+      "visit_ordinal": 0,
+      "text": "A ledger that happens to be made of stone. Steed deeds and degree stakes are sealed at this pillar, and your Pinewatch Terrace deed sits on the highland page under the dark pines. Proof you did the thing, not a promise that you will.",
+      "_sourceFile": "game/data/dialogue_variants/variant_herald_deed_pinewatch_n1.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_herald_deed_pinewatch_n2": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_herald_deed_pinewatch_n2",
+      "weather_event": "",
+      "weather_band": "",
+      "deed_plot": "plot_pinewatch_terrace",
+      "dialogue_id": "concord_herald_intro",
+      "node_index": 2,
+      "speaker": "Concord Herald",
+      "priority": 2,
+      "visit_ordinal": 0,
+      "text": "The Concord keeps attention, not verdicts. Your Pinewatch Terrace page asks for timber and patience; the Concord has your name on it, and I will remember it when the next page is cut.",
+      "_sourceFile": "game/data/dialogue_variants/variant_herald_deed_pinewatch_n2.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
     "variant_herald_deed_saltwind": {
       "script": {
         "_extResource": "1"
@@ -12105,6 +12180,40 @@
       "visit_ordinal": 0,
       "text": "The Saltwind Shelf deed is yours, then? A wind-scoured shelf with few neighbors and a long view. The Concord has your name on it. That is a quiet place to build a door, and a steady hand to keep it.",
       "_sourceFile": "game/data/dialogue_variants/variant_herald_deed_saltwind.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_herald_deed_saltwind_n1": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_herald_deed_saltwind_n1",
+      "weather_event": "",
+      "weather_band": "",
+      "deed_plot": "plot_saltwind_shelf",
+      "dialogue_id": "concord_herald_intro",
+      "node_index": 1,
+      "speaker": "Concord Herald",
+      "priority": 2,
+      "visit_ordinal": 0,
+      "text": "A ledger that happens to be made of stone. Steed deeds and degree stakes are sealed at this pillar, and your Saltwind Shelf deed sits on the page with the long view. Proof you did the thing, not a promise that you will.",
+      "_sourceFile": "game/data/dialogue_variants/variant_herald_deed_saltwind_n1.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_herald_deed_saltwind_n2": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_herald_deed_saltwind_n2",
+      "weather_event": "",
+      "weather_band": "",
+      "deed_plot": "plot_saltwind_shelf",
+      "dialogue_id": "concord_herald_intro",
+      "node_index": 2,
+      "speaker": "Concord Herald",
+      "priority": 2,
+      "visit_ordinal": 0,
+      "text": "The Concord keeps attention, not verdicts. Your Saltwind Shelf deed is a quiet entry on a wind-scoured page, and I will keep the ink from fading while you build there. A clean sheet is a record too, but a sealed deed reads longer.",
+      "_sourceFile": "game/data/dialogue_variants/variant_herald_deed_saltwind_n2.tres",
       "_scriptClass": "DialogueVariantData"
     },
     "variant_herald_kp_gate_n3": {
@@ -12678,6 +12787,10 @@
               "next_node": 2
             },
             {
+              "text": "Where do the old pieces come from?",
+              "next_node": 3
+            },
+            {
               "text": "Farewell.",
               "next_node": -1
             }
@@ -12706,8 +12819,94 @@
               }
             },
             {
+              "text": "What does woken mean?",
+              "next_node": 4
+            },
+            {
+              "text": "Who taught you to mend?",
+              "next_node": 5
+            },
+            {
               "text": "Back.",
               "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Royal Armorer",
+          "text": "From the old armouries, mostly. The Convergence left racks behind when it slept, and we carried them here one plate at a time -- nothing on this rack was forged in Novo Concord.",
+          "choices": [
+            {
+              "text": "What does woken mean?",
+              "next_node": 4
+            },
+            {
+              "text": "Who taught you to mend?",
+              "next_node": 5
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Royal Armorer",
+          "text": "Woken means mended, not made new. A piece is stripped, heated, beaten back into its shape and fitted where it failed. It remembers its dents.",
+          "choices": [
+            {
+              "text": "What can't be mended?",
+              "next_node": 6
+            },
+            {
+              "text": "Back.",
+              "next_node": 3
+            }
+          ]
+        },
+        {
+          "speaker": "Royal Armorer",
+          "text": "An old armorer on the Home Ring road. He made me mend a hundred buckles before he let me touch a blade, and he priced every hour by the Concord rate book.",
+          "choices": [
+            {
+              "text": "What do you refuse to sell?",
+              "next_node": 7
+            },
+            {
+              "text": "Back.",
+              "next_node": 2
+            }
+          ]
+        },
+        {
+          "speaker": "Royal Armorer",
+          "text": "A crack that runs through the core, or rust that has eaten from the inside. Heat will not save it, and I will not sell a blade that has forgotten what it was.",
+          "choices": [
+            {
+              "text": "Who taught you to mend?",
+              "next_node": 5
+            },
+            {
+              "text": "Back.",
+              "next_node": 4
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Royal Armorer",
+          "text": "I will not sell a piece that has forgotten what it was. If a soldier buys a blade from me, the blade has to remember what I taught it.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 5
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
             }
           ]
         }
@@ -13445,6 +13644,10 @@
           "text": "The old arts -- the ones the machines knew before the Silence, re-taught to hands that can hold them. Open the lesson tray when you are ready.",
           "choices": [
             {
+              "text": "Who were the machines that knew them?",
+              "next_node": 3
+            },
+            {
               "text": "Back.",
               "next_node": 0
             }
@@ -13455,8 +13658,82 @@
           "text": "A signature is a promise about how you fight. You choose it at the tenth level, and you live with the choice. I will not choose it for you.",
           "choices": [
             {
+              "text": "How should I choose it?",
+              "next_node": 4
+            },
+            {
               "text": "Back.",
               "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Master Trainer",
+          "text": "The Convergence's own people, before the Silence. They watched the old drills turn and copied every motion until it was a form a body could learn. When they slept, the forms stayed.",
+          "choices": [
+            {
+              "text": "Did anything get lost?",
+              "next_node": 5
+            },
+            {
+              "text": "Back.",
+              "next_node": 1
+            }
+          ]
+        },
+        {
+          "speaker": "Master Trainer",
+          "text": "Read the lesson tray first. A signature sharpens what you already do well; it does not repair what you never practiced. Choose the promise you can keep under a storm.",
+          "choices": [
+            {
+              "text": "What if I choose wrong?",
+              "next_node": 6
+            },
+            {
+              "text": "Back.",
+              "next_node": 2
+            }
+          ]
+        },
+        {
+          "speaker": "Master Trainer",
+          "text": "Timing, mostly. The drills never tired, so a form that took a breath to recover was never needed. That is why the old arts are short, clean and slow.",
+          "choices": [
+            {
+              "text": "What is the lesson tray?",
+              "next_node": 7
+            },
+            {
+              "text": "Back.",
+              "next_node": 3
+            }
+          ]
+        },
+        {
+          "speaker": "Master Trainer",
+          "text": "You cannot choose wrong, only early. A promise made before your feet know the stance is a promise you make twice. Train the form, then take the signature.",
+          "choices": [
+            {
+              "text": "What is the lesson tray?",
+              "next_node": 7
+            },
+            {
+              "text": "Back.",
+              "next_node": 4
+            }
+          ]
+        },
+        {
+          "speaker": "Master Trainer",
+          "text": "The lesson tray is the Academy's shelf of shared forms and signatures. Open it when you are ready; the choice is written down once, and I sign beside it.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 5
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
             }
           ]
         }
@@ -13598,6 +13875,10 @@
               "next_node": 2
             },
             {
+              "text": "Who works beneath the ribs?",
+              "next_node": 3
+            },
+            {
               "text": "Back.",
               "next_node": 0
             }
@@ -13608,12 +13889,86 @@
           "text": "The Concord does not rule. It records -- deeds, degrees, the rate book, sealed at the pillar and never buried. The Herald keeps the stone; I keep the street honest around it.",
           "choices": [
             {
+              "text": "What does the ledger hold?",
+              "next_node": 4
+            },
+            {
               "text": "Farewell.",
               "next_node": -1
             },
             {
               "text": "Back.",
               "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Strand Keeper",
+          "text": "Salvagers, mostly, and timber crews. The Synthetic Collective strips what the old hull gives up, human crafters square it into beams, and the tarp goes over whatever the weather is coming for.",
+          "choices": [
+            {
+              "text": "Do they get along?",
+              "next_node": 5
+            },
+            {
+              "text": "Back.",
+              "next_node": 1
+            }
+          ]
+        },
+        {
+          "speaker": "Strand Keeper",
+          "text": "Deeds, degrees, the rate book and every posted wage. The Herald writes what is brought to the pillar; I read it aloud on the baywalk when a new page is cut.",
+          "choices": [
+            {
+              "text": "Does anyone dispute it?",
+              "next_node": 6
+            },
+            {
+              "text": "Back.",
+              "next_node": 2
+            }
+          ]
+        },
+        {
+          "speaker": "Strand Keeper",
+          "text": "They work side by side because the hull does not care who is holding the saw. The Concord keeps the rate book so a salvage price stays a price and not a quarrel.",
+          "choices": [
+            {
+              "text": "What happens to a page?",
+              "next_node": 7
+            },
+            {
+              "text": "Back.",
+              "next_node": 3
+            }
+          ]
+        },
+        {
+          "speaker": "Strand Keeper",
+          "text": "They argue, then they read the page. A rate set before Novo Concord had a roof is hard to argue with, and the ones who try usually leave with a copy of the book.",
+          "choices": [
+            {
+              "text": "What happens to a page?",
+              "next_node": 7
+            },
+            {
+              "text": "Back.",
+              "next_node": 4
+            }
+          ]
+        },
+        {
+          "speaker": "Strand Keeper",
+          "text": "A page stays. Deeds and degrees are never buried -- they are copied into the stone ledger at the pillar, and the old page goes into the vault below.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 6
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
             }
           ]
         }
@@ -47227,6 +47582,168 @@
           "tree_km2": 0
         }
       ],
+      "lore": [
+        {
+          "first_sight": "The first thing a traveller sees is the grass bending all one way under the ridge wind, with wolf tracks and boar rootings written through it like a ledger.",
+          "history": "Before the village raised its fence this was open ground the old roads crossed without a gate; the meadow still keeps the ruts of carts that came before the Concord set its markers.",
+          "hook": "Follow the wolf tracks toward the treeline, and the mist beyond them marks the edge of Gloamwood.",
+          "id": "lore_zone_starter_plains",
+          "overview": "A wide, quiet meadow on Haven's doorstep, where the grass runs from the village fence to the first slopes of the Home Ring and every road out of the settlement has to cross it.",
+          "people": "New arrivals, smallholders and herb gatherers work these fields, with the town watch walking the lane and the Concord's carters counting every load that leaves.",
+          "title": "Meadowhaven",
+          "zone_id": "zone_starter_plains"
+        },
+        {
+          "first_sight": "A traveller walks in from the bright shore and sees the great limb curve overhead, two Aether-Conduits glowing teal in the square and laundry strung between the ribs.",
+          "history": "The limb fell in the age before the Silence and the first settlers cut their doors into it rather than clear it away, so every house here is part home and part shelter.",
+          "hook": "Ask at the smithy about the warm seam in the hull, or take the lane out toward the old Concord road.",
+          "id": "lore_zone_village_center",
+          "overview": "A village built inside the colossal fallen limb of an old machine, its metal ribs overgrown with moss and fitted with wooden shutters and amber windows.",
+          "people": "Smiths, merchants, herbalists, a jeweler and a tidewright keep the stalls and forges running, while the elder settles disputes beside the fire pit.",
+          "title": "Haven",
+          "zone_id": "zone_village_center"
+        },
+        {
+          "first_sight": "Mist lies along the ground in long bands, and whisp-moths drift above the thistle while pale eyes watch from the shade without blinking.",
+          "history": "The meadow was cleared by hand generations ago and the forest has been trying to take it back ever since; when the Bloom stirs in warm rain, the treeline moves faster than any axe.",
+          "hook": "Walk the old cutting path under the canopy toward the dark roots of the Gloamwood.",
+          "id": "lore_zone_forest_meadow",
+          "overview": "A misty meadow pressed against the edge of Gloamwood Forest, soft underfoot and quiet except for the wind turning in the high branches.",
+          "people": "Herbalists and woodcutters come out to cut beds and timber, though few stay past dusk when the grey wolves start hunting in packs along the treeline.",
+          "title": "Gloamwood Meadow",
+          "zone_id": "zone_forest_meadow"
+        },
+        {
+          "first_sight": "The road climbs between stacked cairns, each dusted with ash, while orange firelight leaks from doorways cut straight into the black stone.",
+          "history": "The highlands were the Horde's shield in the age before the Silence, and the old blood still keeps the gates their ancestors swore to watch.",
+          "hook": "Take the cairn road past the last hold, where a forgotten gate waits in the rock with its door half ajar.",
+          "id": "lore_zone_dark_highlands",
+          "overview": "A cold, wind-scoured upland of black rock and cairn-marked roads, cut by ember-lit clan holds and the long stair of the High Tarn.",
+          "people": "The Akkan clans hold these cliffs, tending their hearths and guarding the old Convergence gates with a suspicion that does not soften for strangers.",
+          "title": "Dark Highlands",
+          "zone_id": "zone_dark_highlands"
+        },
+        {
+          "first_sight": "The white pan throws the sun back like a second sky, and the heat bends the red walls into shapes that seem to move before a step is taken.",
+          "history": "The homeland never grew this climate, and the Concord's charts mark the pans as the far country -- a place reached by boat and then by stubbornness.",
+          "hook": "Cross the pan toward the gap in the volcanic wall, where the wind carries a smell of hot stone from somewhere further in.",
+          "id": "lore_zone_sun_pans",
+          "overview": "A desert atoll far across the sea, a dry salt-pan core cupped inside a ring of broken red badlands and volcanic walls, with grass only on the outer bank.",
+          "people": "Few live here; salt-cutters and chart-makers camp at the pan's edge, and the Concord's far-country surveys pass through with camels and sealed ink.",
+          "title": "The Sun Pans",
+          "zone_id": "zone_sun_pans"
+        },
+        {
+          "first_sight": "Wreck ribs break the surface where the shoal crosses the channel, and the far headland floats in haze while a ferry bell carries across the water.",
+          "history": "When the world split, four lengths of wall went into the sea and the channel kept the shape of the break; the shoal has been taking hulls ever since.",
+          "hook": "Walk the headland path to the old ferry moor, and look down at the wreck that never came home.",
+          "id": "lore_zone_sundered_sea",
+          "overview": "The strait the sundered world remembers, held between two headlands that pinch the ferry moat into one channel with a wreck shoal across its middle.",
+          "people": "Ferrymen, divers and salvage crews work the channel, and the last barques still route through when the tide and the weather allow.",
+          "title": "Sundered Sea",
+          "zone_id": "zone_sundered_sea"
+        },
+        {
+          "first_sight": "Gulls rise in a white storm from the cliff face, and the landing is black sand under a wall of old lava that still looks warm.",
+          "history": "The island was charted by the Concord after the strait settled, and the old survey cairns on the plateau are the only sign anyone meant to stay.",
+          "hook": "Climb the plateau to the highest cairn and see the whole strait laid out below -- and the smoke of something on the far shore.",
+          "id": "lore_zone_gull_island",
+          "overview": "A volcanic plateau offshore of the spawn shore, ringed by black basalt and loud with gulls that treat every ledge as their own.",
+          "people": "No one farms it; the gulls hold the rock, and the Concord's charting parties left only a few markers and a moor pin.",
+          "title": "Gull Island",
+          "zone_id": "zone_gull_island"
+        },
+        {
+          "first_sight": "The old machine's ribs arch over the roofscape, and the ground under a traveller's boots carries a faint hum that rises at every crossing.",
+          "history": "This was the Convergence's own city before the Silence; the people who woke here during the Long Sleep chose to stay and build a workshop that outlived its owner.",
+          "hook": "Descend the stair below the plaza toward the old vault, or follow the baywalk to the pillar where the Concord keeps its stone ledger.",
+          "id": "lore_zone_nexus_central",
+          "overview": "The dormant machine capital, where timber and tarp stack against hull walls the size of hills and conduit lines still hum beneath ancient plazas.",
+          "people": "Synthetic salvagers trade beside human crafters, the Skill Academy keeps its halls here, and the Concord's armory, vault, fixer stall and Herald all crowd the plaza.",
+          "title": "Nexus Central",
+          "zone_id": "zone_nexus_central"
+        },
+        {
+          "first_sight": "A traveller on the rim sees the valley floor split into dark channels and hears the wind drop as soon as they step past the boundary stones.",
+          "history": "The valley was closed when the last war ended, and the marshals have kept it empty ever since, waiting for the day a bout could safely be held inside.",
+          "hook": "Read the boundary stones at the seal, where the marshals have carved the rules of a contest that has not yet been called.",
+          "id": "lore_zone_royale_valley",
+          "overview": "A rift-scarred valley kept sealed since the last war, its floor cut by old wounds in the land and its far edges lost in fog.",
+          "people": "No one lives in the valley; the marshals maintain the bounds and walk them between seasons, keeping the seal and the tally of those who may enter.",
+          "title": "The Sundered Valley",
+          "zone_id": "zone_royale_valley"
+        },
+        {
+          "first_sight": "The arch shows first as a dark line on the sky, then as a worn span whose shadow reaches clear across the trail.",
+          "history": "The wind wore the way through the stone long before any road was marked, and every survey since has kept the arch as the boundary of the far country.",
+          "hook": "Stand under the arch and look through it -- the far side shows a shimmer of white that is the Sun Pans salt, if the heat allows.",
+          "id": "lore_zone_biome_badlands_arch",
+          "overview": "Broken red badlands beyond the Home Ring, where hoodoo spines crowd around a wind-cut sandstone arch that spans the road.",
+          "people": "Scavengers and travellers pass under the arch on their way to the pans, though no clan claims the red country and no one builds there.",
+          "title": "The Emberreach Arch",
+          "zone_id": "zone_biome_badlands_arch"
+        },
+        {
+          "first_sight": "The light turns green and soft within a few steps, and the shrine's carved stones show through the leaves like bones under skin.",
+          "history": "The shrine was raised when the belt was young and has never been abandoned; each generation simply adds its own cut stones and lets the older ones weather.",
+          "hook": "Follow the worn steps past the shrine into the wet dark, where the canopy opens onto a path no cart has ever taken.",
+          "id": "lore_zone_biome_jungle_shrine",
+          "overview": "A dense warm rainforest belt where the canopy closes overhead and a vine-wrapped shrine sits half-swallowed in the green.",
+          "people": "Pilgrims and herb gatherers visit the shrine's outer court, and a few caretakers keep the clearing cut back without disturbing the growth.",
+          "title": "The Verdant Shrine",
+          "zone_id": "zone_biome_jungle_shrine"
+        },
+        {
+          "first_sight": "The grass runs gold to the horizon, and the totem's stacked faces look down at the trail with the sun behind them.",
+          "history": "The totem was carved before the Concord drew its first rate book, and the herders say its rings mark every year the grass has not failed.",
+          "hook": "Walk around the totem to its shaded side, where the carvings turn toward the jungle and the old path starts.",
+          "id": "lore_zone_biome_savanna_totem",
+          "overview": "An open golden savanna between the jungle and the desert, where the grass stands tall and one carved totem pole holds the middle ground.",
+          "people": "Veldt herders bring their animals to the high grass in the dry months, and the totem is tended by the herders who pass its base.",
+          "title": "The Golden Veldt Totem",
+          "zone_id": "zone_biome_savanna_totem"
+        },
+        {
+          "first_sight": "The pines give way one at a time until there is one tall stone standing alone, its carved face dark with frost and its footing ringed with pebbles.",
+          "history": "The stela was raised when the snowline was lower, and though the snow has climbed since, the stone still marks the old boundary between the taiga and the tundra.",
+          "hook": "Climb past the stela onto the bare shoulder, where the trees run out and the path to the Pale Cairn begins.",
+          "id": "lore_zone_biome_taiga_stela",
+          "overview": "The cold blue-green shoulder of the Home Ring, where the pines grow thin and a carved standing stone marks the line against the snow.",
+          "people": "Trappers and woodcutters work the lower stands, and the stela is kept clear by whoever passes that way in the first snow.",
+          "title": "The Frostpine Stela",
+          "zone_id": "zone_biome_taiga_stela"
+        },
+        {
+          "first_sight": "A stacked stone cairn stands on the white plain with a dark ribbon tied at its top, snapping hard in the wind.",
+          "history": "The cairn was built as a waymark on the old road over the Home Ring, and every traveller who reaches it adds one stone to keep the road alive.",
+          "hook": "Add a stone to the top and follow the cairn's shadow downhill; it points toward the highland road and the lit holds of the Akkan.",
+          "id": "lore_zone_biome_tundra_cairn",
+          "overview": "A high frozen tundra plateau above the treeline at the edge of the snows, where the wind carries nothing but chalk dust and cold.",
+          "people": "No one stays on the plateau; climbers and pilgrims rest at the cairn and move on before the weather turns.",
+          "title": "The Pale Cairn",
+          "zone_id": "zone_biome_tundra_cairn"
+        },
+        {
+          "first_sight": "A traveller steps into a root-lined throat of stone, where pale fungus shows the path and something moves in the mud beyond the torch.",
+          "history": "The caverns were hollowed out by the old root system long ago, and the vault door the looters pry at was sealed by people who meant it to stay shut.",
+          "hook": "Follow the roots deeper to the sealed chamber, where the vault's keepers are still at their post.",
+          "id": "lore_zone_dungeon_forest_depths",
+          "overview": "The dark heart of Gloamwood Forest, where ancient roots twist through cavern walls and the air stays cold and wet.",
+          "people": "Looters and cultists have made their lair among the roots, drawn by what the forest swallowed and never gave back.",
+          "title": "Gloamwood Depths",
+          "zone_id": "zone_dungeon_forest_depths"
+        },
+        {
+          "first_sight": "A water line rings the stone at a traveller's chest, and above it the ledger hangs nailed to the door, ink run but still readable.",
+          "history": "The water came in through a seam nobody signed off on, and whatever was left to guard the deposit has waited in the dark ever since.",
+          "hook": "Read the ledger before the door, and look for the clerk's mark beside the one deposit that was never collected.",
+          "id": "lore_zone_dungeon_sunken_vault",
+          "overview": "A flooded strongroom under the old coast road, its ledger still nailed to a drowned door and its floor lost under black water.",
+          "people": "The things left to guard the deposit kept their orders, and the vault's drowned clerks are the only record of who signed for the store.",
+          "title": "The Sunken Vault",
+          "zone_id": "zone_dungeon_sunken_vault"
+        }
+      ],
       "_sourceFile": "game/data/world_content/world_content_main.tres",
       "_scriptClass": "WorldContentData"
     },
@@ -47375,6 +47892,18 @@
           "name": "odd_grasses"
         }
       ],
+      "lore": [
+        {
+          "first_sight": "The dark opens onto a warm orange circle of hearth light, and above it the inner wall hangs like a ceiling of slow, glowing stone.",
+          "history": "The camp was cut on the first shelf the old keepers could warm, and the hearth has been kept alive through every passing down here since.",
+          "hook": "Take the trail beyond the camp's two gates into the bands of the Deep Root, where the crag ring leans and the shell sweats pale stone.",
+          "id": "lore_zone_deep_root_camp",
+          "overview": "A strata-lit shelf deep in the underworld, where the Warden keeps a hearth for travellers the sun never finds.",
+          "people": "The Deep Warden tends the fire and counts the tides along the wall, while a handful of travelers rest on the shelf between crossings.",
+          "title": "The Root Camp",
+          "zone_id": "zone_deep_root_camp"
+        }
+      ],
       "_sourceFile": "game/data/world_content/world_content_underworld.tres",
       "_scriptClass": "WorldContentData"
     },
@@ -47430,6 +47959,18 @@
           }
         }
       ],
+      "lore": [
+        {
+          "first_sight": "From the tunnel a traveller sees the arena floor wash out in pale light, ringed by pillars that still carry the marks of older fights.",
+          "history": "Six species fought their wars here in the age before the Concord, and when the stones were reclaimed the marshals kept the arena rather than bury it.",
+          "hook": "Walk the sand to the far gate and read the oldest scratchings in the stone, where a previous owner counted something that was not a score.",
+          "id": "lore_zone_arena_coliseum",
+          "overview": "The reclaimed arena at Haven's edge, a ring of old stone and new timber where duels are fought under one unbroken sky.",
+          "people": "Marshals call the bouts and keep the shield, while fighters from the six species gather on the sand to settle old wars in small, honest groups.",
+          "title": "Haven Coliseum",
+          "zone_id": "zone_arena_coliseum"
+        }
+      ],
       "_sourceFile": "game/data/world_content/world_content_zone_arena_coliseum.tres",
       "_scriptClass": "WorldContentData"
     },
@@ -47483,6 +48024,18 @@
               3
             ]
           }
+        }
+      ],
+      "lore": [
+        {
+          "first_sight": "A low bowl of pale sand opens between slabs of cover, with the marshals' shield shimmering faintly at the edges and old scuffs showing where bouts ended.",
+          "history": "The pit began as a practice yard for the Coliseum and was widened when the marshals saw how many fighters wanted a fair field without a full duel's stake.",
+          "hook": "Take the gate beside the pit up into the Coliseum, and ask a marshal what the day's card holds.",
+          "id": "lore_zone_arena_sandpit",
+          "overview": "The training pit beside the Coliseum, widened into a bout ground with rock cover set for two parties to fight around.",
+          "people": "The marshals run the pit and keep its shield, while fighters from every species come to test a new party before they step onto the Coliseum sand.",
+          "title": "Haven Sandpit",
+          "zone_id": "zone_arena_sandpit"
         }
       ],
       "_sourceFile": "game/data/world_content/world_content_zone_arena_sandpit.tres",

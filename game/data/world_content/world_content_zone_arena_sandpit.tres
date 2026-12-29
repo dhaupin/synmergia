@@ -11,3 +11,13 @@ arena_covers = [{
 "layout": [[0.45, 0.35], [-0.45, 0.35], [0.45, -0.35], [-0.45, -0.35], [0.15, -0.45], [-0.15, 0.45], [0.3, 0.0], [-0.3, 0.0]],
 "rock_size": Vector3(6, 5, 3)
 }]
+lore = [{
+"first_sight": "A low bowl of pale sand opens between slabs of cover, with the marshals' shield shimmering faintly at the edges and old scuffs showing where bouts ended.",
+"history": "The pit began as a practice yard for the Coliseum and was widened when the marshals saw how many fighters wanted a fair field without a full duel's stake.",
+"hook": "Take the gate beside the pit up into the Coliseum, and ask a marshal what the day's card holds.",
+"id": "lore_zone_arena_sandpit",
+"overview": "The training pit beside the Coliseum, widened into a bout ground with rock cover set for two parties to fight around.",
+"people": "The marshals run the pit and keep its shield, while fighters from every species come to test a new party before they step onto the Coliseum sand.",
+"title": "Haven Sandpit",
+"zone_id": "zone_arena_sandpit"
+}]
