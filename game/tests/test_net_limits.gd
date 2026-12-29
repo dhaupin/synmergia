@@ -30,6 +30,7 @@ func _run() -> void:
 	await process_frame
 	print("=== NET LIMITS ===")
 	_test_constants()
+	_test_firewall_gate()
 	_test_shard_config_refusal()
 	_test_shard_player_cap()
 	_test_session_room_cap()
@@ -64,6 +65,40 @@ func _test_constants() -> void:
 		var info: Dictionary = coord.get_shard_info("shard_default_cap_probe")
 		_assert(int(info.get("max_players", 0)) == cfg_players,
 			"the coordinator's default shard max_players is the ceiling (%s)" % str(info.get("max_players")))
+
+
+## T128-SYN-HYPCJ: the firewall must ADMIT the first connection from an IP.
+## The `connection_limit_check` rule is the scope-override layer and defaults
+## to allow; the per-IP cap is the explicit count check. When the rule defaulted
+## to deny, NetworkManager refused every peer with "Too many connections from
+## this IP" and the 100-slot server admitted 0 clients.
+func _test_firewall_gate() -> void:
+	var fw = root.get_node_or_null("AppFirewall")
+	if fw == null:
+		_assert(false, "AppFirewall autoload present")
+		return
+	var stamp: int = Time.get_ticks_msec()
+	var fresh_ip: String = "probe_fresh_%d" % stamp
+	var first: Dictionary = fw.can_connect(fresh_ip)
+	_assert(bool(first.get("allowed", false)),
+		"the firewall admits the first connection from a fresh IP ('%s')" % str(first.get("reason", "")))
+	var max_conns: int = int(fw._max_connections_per_ip)
+	var limit_ip: String = "probe_limit_%d" % stamp
+	var ids: Array = []
+	for i in range(max_conns):
+		var pid: String = "probe_limit_%d_%d" % [stamp, i]
+		ids.append(pid)
+		fw.register_connection(pid, limit_ip)
+	var at_cap: Dictionary = fw.can_connect(limit_ip)
+	_assert(not bool(at_cap.get("allowed", true)),
+		"the firewall refuses an IP at its per-IP limit (%d)" % max_conns)
+	_assert(str(at_cap.get("reason", "")).contains("Too many connections"),
+		"the refusal names the per-IP limit ('%s')" % str(at_cap.get("reason", "")))
+	for pid in ids:
+		fw.unregister_connection(pid)
+	var after_leave: Dictionary = fw.can_connect(limit_ip)
+	_assert(bool(after_leave.get("allowed", false)),
+		"the firewall admits the IP again after its connections leave")
 
 
 func _test_shard_config_refusal() -> void:
