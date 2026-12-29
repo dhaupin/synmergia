@@ -42,6 +42,14 @@ const OWNED_KEY: String = "housing:owned"
 const VISITORS_KEY: String = "housing:visitors"
 ## A plot keeps the newest MAX_VISITORS_PER_PLOT distinct visitors.
 const MAX_VISITORS_PER_PLOT: int = 20
+## T127-SYN-1RD7A: the durable receipt book. One record per ownership action
+## (sale, list, unlist, demolish, relocate), success or refusal, readable by
+## both parties. Kept under its own key so a refusal writes nothing to the deed.
+const RECEIPTS_KEY: String = "housing:receipts"
+const MAX_RECEIPTS: int = 200
+## A sale price obeys the same gold floor and ceiling as a market listing.
+const MIN_SALE_PRICE: int = 1
+const MAX_SALE_PRICE: int = 1000000
 
 ## The canon planet radius the seat math needs (the world record's radius; the
 ## boot world IS Synmergia at 20 km -- AGENTS.md).
@@ -78,6 +86,12 @@ signal house_left(player_id: String, plot_id: String)
 signal furnishing_placed(player_id: String, plot_id: String, index: int, furnishing_id: String)
 signal furnishing_moved(player_id: String, plot_id: String, index: int)
 signal furnishing_taken(player_id: String, plot_id: String, index: int, furnishing_id: String)
+## T127-SYN-1RD7A: ownership policy signals.
+signal plot_listed(player_id: String, plot_id: String, price: int)
+signal plot_unlisted(player_id: String, plot_id: String)
+signal plot_sold(plot_id: String, seller_id: String, buyer_id: String, price: int, receipt_id: int)
+signal deed_demolished(player_id: String, deed_id: String, plot_ids: Array)
+signal building_relocated(player_id: String, plot_id: String, offset: Vector3)
 
 ## Round 109 constants: the door node script, the house interior is its own
 ## planar space lifted off the plot, and the node groups the E chain reads.
@@ -150,6 +164,9 @@ var _guard_nodes: Dictionary = {}
 var _ankh_nodes: Dictionary = {}
 ## Test seam: a non-negative value pins `_now()` (Unix seconds).
 var _test_now: int = -1
+## T127-SYN-1RD7A: the receipt book (newest last) and its next id.
+var _receipts: Array = []
+var _next_receipt_id: int = 1
 
 ## The function -> RecipeData.Station map (the placed-station arm of
 ## the station law; NPCData.get_crafting_station is the NPC arm).
@@ -162,6 +179,7 @@ const STATION_FUNCTIONS: Dictionary = {
 func _ready() -> void:
 	_load_owned()
 	_load_visitors()
+	_load_receipts()
 	_ensure_catalog()
 	# A house whose tier the deed remembers is rebuilt once the tree is up, so
 	# the door, the interior and the stored layout survive a reload.
@@ -188,6 +206,8 @@ func clear_test_state() -> void:
 	_owned.clear()
 	_visitors.clear()
 	_inside.clear()
+	_receipts.clear()
+	_next_receipt_id = 1
 	_test_overrides.clear()
 	_catalog_read = false
 	_catalog_problems = []
@@ -290,6 +310,10 @@ func register_plot(plot_id: String, zone_id: String, center: Vector3, radius: fl
 		"house_tier": "",
 		"furnishings": [],
 		"stations": {},
+		"deed_id": plot_id,
+		"for_sale": false,
+		"sale_price": 0,
+		"building_offset": Vector3.ZERO,
 	}
 	_plots[plot_id] = plot
 	# A scene plot (the demo ring) is re-registered on every world boot: stamp
@@ -987,6 +1011,18 @@ const PURCHASE_WORDS: Dictionary = {
 	"already_owns_plot": "You already hold a deed. One plot to a name.",
 	"insufficient_gold": "You cannot afford this deed.",
 	"catalog_invalid": "The housing catalog cannot be read, so no deed can be sold.",
+	# T127-SYN-1RD7A: ownership policy refusals (sale, relocate, demolish).
+	"not_owner": "You do not hold this deed.",
+	"not_for_sale": "This deed is not up for sale.",
+	"already_listed": "This deed is already up for sale.",
+	"self_sale": "You cannot buy your own deed.",
+	"invalid_price": "Name a price between 1 and 1000000 gold.",
+	"partial_deed": "A deed that covers more than one plot must be acted on whole, not one plot at a time.",
+	"no_building": "No building stands on this plot to move.",
+	"invalid_spot": "That spot is outside the plot.",
+	"unknown_deed": "No deed is known under that name.",
+	"seller_unavailable": "The seller has no purse to receive the payment.",
+	"transfer_failed": "The gold transfer failed, so the deed did not move.",
 }
 
 
@@ -1034,6 +1070,10 @@ func _register_catalog_plot(row: Dictionary) -> void:
 		"house_tier": "",
 		"furnishings": [],
 		"stations": {},
+		"deed_id": plot_id,
+		"for_sale": false,
+		"sale_price": 0,
+		"building_offset": Vector3.ZERO,
 	}
 	# A deed bought before this process started is stamped on at registration,
 	# so `get_nearest_plot(pos, "owned")` and the panel read one truth.
@@ -1049,6 +1089,10 @@ func _apply_deed_to_plot(plot: Dictionary, plot_id: String) -> void:
 	if deed.is_empty():
 		return
 	plot["owner_id"] = str(deed.get("owner_id", ""))
+	plot["deed_id"] = str(deed.get("deed_id", plot_id))
+	plot["for_sale"] = bool(deed.get("for_sale", false))
+	plot["sale_price"] = int(deed.get("sale_price", 0))
+	plot["building_offset"] = _offset_from_deed(deed.get("building_offset", null))
 	plot["house_tier"] = str(deed.get("house_tier", ""))
 	var saved_furn: Variant = deed.get("furnishings", [])
 	if saved_furn is Array:
@@ -1145,7 +1189,7 @@ func catalog_problems() -> Array:
 	return _catalog_problems.duplicate()
 
 
-func _write_deed(plot_id: String, owner_id: String, price: int, zone_id: String, upkeep_gold: int = 0) -> void:
+func _write_deed(plot_id: String, owner_id: String, price: int, zone_id: String, upkeep_gold: int = 0, deed_id: String = "") -> void:
 	var period: int = _upkeep_period_sec() if upkeep_gold > 0 else 0
 	var bought_at: int = _now()
 	_owned[plot_id] = {
@@ -1165,6 +1209,13 @@ func _write_deed(plot_id: String, owner_id: String, price: int, zone_id: String,
 		"stations": {},
 		"guard": {},
 		"ankh": {},
+		# T127-SYN-1RD7A: ownership policy fields. deed_id groups the plots one
+		# deed covers (default: the plot itself); for_sale/sale_price list the
+		# whole deed; building_offset is the plot-space seat of the house.
+		"deed_id": deed_id if deed_id != "" else plot_id,
+		"for_sale": false,
+		"sale_price": 0,
+		"building_offset": {"x": 0.0, "y": 0.0, "z": 0.0},
 	}
 
 
@@ -1892,6 +1943,8 @@ func _ensure_house_built(plot_id: String) -> Node3D:
 	if data == null:
 		return null
 	var house := _build_house_node(plot_id, plot["center"], data)
+	# T127-SYN-1RD7A: a relocated building comes back at its stored plot seat.
+	house.position = _plot_building_offset(plot)
 	if not _spawn_at(house, plot):
 		house.free()
 		return null
@@ -1998,6 +2051,579 @@ func _restore_ankh(plot: Dictionary) -> void:
 
 
 ## ------------------------------------------------------------------
+## OWNERSHIP POLICY (T127-SYN-1RD7A): sale, relocate, demolish
+##
+## The deed is durable (`housing:owned`). These doors act on the WHOLE deed:
+## a deed_id groups the plots one deed covers (default: the plot itself).
+## Every success and every refusal writes one receipt to `housing:receipts`,
+## readable by both parties. A refusal validates before touching gold, deed or
+## stored objects, so nothing moves when an action is refused.
+## ------------------------------------------------------------------
+
+func _deed_id_of(plot_id: String) -> String:
+	var deed: Dictionary = _owned.get(plot_id, {})
+	if deed.is_empty():
+		return ""
+	return str(deed.get("deed_id", plot_id))
+
+## Every plot id one deed covers, sorted.
+func deed_plot_ids(deed_id: String) -> Array:
+	var out: Array = []
+	if deed_id == "":
+		return out
+	for plot_id in _owned:
+		if _deed_id_of(str(plot_id)) == deed_id:
+			out.append(str(plot_id))
+	out.sort()
+	return out
+
+func _plot_building_offset(plot: Dictionary) -> Vector3:
+	return _offset_from_deed(plot.get("building_offset", null))
+
+func _offset_from_deed(raw) -> Vector3:
+	if raw is Vector3:
+		return raw
+	if raw is Dictionary:
+		return Vector3(float(raw.get("x", 0.0)), float(raw.get("y", 0.0)), float(raw.get("z", 0.0)))
+	return Vector3.ZERO
+
+func _offset_to_deed(offset: Vector3) -> Dictionary:
+	return {"x": offset.x, "y": offset.y, "z": offset.z}
+
+
+## ---------- receipts -------------------------------------------------------
+
+func _save_receipts() -> void:
+	DictStore.new().set_kv(RECEIPTS_KEY, _receipts)
+
+func _load_receipts() -> void:
+	_receipts.clear()
+	_next_receipt_id = 1
+	var raw: Variant = DictStore.new().get_kv(RECEIPTS_KEY, null)
+	if raw is Dictionary:
+		raw = (raw as Dictionary).get("receipts", [])
+	if not (raw is Array):
+		return
+	for entry in (raw as Array):
+		if entry is Dictionary and int((entry as Dictionary).get("id", 0)) > 0:
+			_receipts.append((entry as Dictionary).duplicate(true))
+			_next_receipt_id = maxi(_next_receipt_id, int((entry as Dictionary).get("id", 0)) + 1)
+
+func _write_receipt(kind: String, ok: bool, reason: String, sentence: String,
+		plot_id: String, deed_id: String, actor_id: String, counterparty_id: String = "",
+		extra: Dictionary = {}) -> Dictionary:
+	var receipt: Dictionary = {
+		"id": _next_receipt_id,
+		"kind": kind,
+		"ok": ok,
+		"reason": reason,
+		"sentence": sentence,
+		"at": _now(),
+		"plot_id": plot_id,
+		"deed_id": deed_id,
+		"actor_id": actor_id,
+		"counterparty_id": counterparty_id,
+	}
+	for key in extra:
+		receipt[key] = extra[key]
+	_next_receipt_id += 1
+	_receipts.append(receipt)
+	while _receipts.size() > MAX_RECEIPTS:
+		_receipts.pop_front()
+	_save_receipts()
+	return receipt
+
+func _refusal_receipt(code: String, kind: String, plot_id: String, actor_id: String,
+		counterparty_id: String = "", deed_id: String = "", extra: Dictionary = {}) -> Dictionary:
+	var sentence := str(PURCHASE_WORDS.get(code, "The deed action was refused."))
+	if plot_id != "":
+		sentence = "%s (%s)" % [sentence, plot_id]
+	var receipt := _write_receipt(kind, false, code, sentence, plot_id, deed_id,
+		actor_id, counterparty_id, extra)
+	return {"ok": false, "reason": code, "sentence": sentence, "plot_id": plot_id,
+		"deed_id": deed_id, "receipt": receipt, "receipt_id": int(receipt["id"])}
+
+## One receipt for one party, or {}.
+func get_receipt(receipt_id: int) -> Dictionary:
+	for entry in _receipts:
+		if int((entry as Dictionary).get("id", -1)) == receipt_id:
+			return (entry as Dictionary).duplicate(true)
+	return {}
+
+## Every receipt a player is a party to (actor or counterparty), oldest first.
+func receipts_for(player_id: String) -> Array:
+	var out: Array = []
+	if player_id == "":
+		return out
+	for entry in _receipts:
+		var r: Dictionary = entry
+		if str(r.get("actor_id", "")) == player_id \
+				or str(r.get("counterparty_id", "")) == player_id \
+				or str(r.get("seller_id", "")) == player_id \
+				or str(r.get("buyer_id", "")) == player_id:
+			out.append(r.duplicate(true))
+	return out
+
+func latest_receipt_for(player_id: String) -> Dictionary:
+	var list: Array = receipts_for(player_id)
+	return (list[list.size() - 1] as Dictionary) if not list.is_empty() else {}
+
+## The words a panel or chat line shows for one receipt.
+func format_receipt(receipt: Dictionary) -> String:
+	if receipt.is_empty():
+		return ""
+	var status := "Done" if bool(receipt.get("ok", false)) else "Refused"
+	var lines: Array = []
+	lines.append("%s (%s)" % [status, str(receipt.get("kind", "receipt"))])
+	lines.append(str(receipt.get("sentence", "")))
+	lines.append("Receipt #%d at %d" % [int(receipt.get("id", 0)), int(receipt.get("at", 0))])
+	var price := int(receipt.get("price", 0))
+	if price > 0 and str(receipt.get("seller_id", "")) != "" and str(receipt.get("buyer_id", "")) != "":
+		lines.append("Seller: %s | Buyer: %s | Price: %d gold" % [
+			str(receipt.get("seller_id", "")), str(receipt.get("buyer_id", "")), price])
+	var moved = receipt.get("moved", null)
+	if moved is Dictionary and int((moved as Dictionary).get("plots", 0)) > 0:
+		var m: Dictionary = moved
+		var bits: Array = ["%d plot(s)" % int(m.get("plots", 0))]
+		var tiers = m.get("house_tiers", [])
+		if tiers is Array and not (tiers as Array).is_empty():
+			bits.append("house: " + ", ".join(tiers))
+		if int(m.get("furnishings", 0)) > 0:
+			bits.append("%d furnishing(s)" % int(m.get("furnishings", 0)))
+		if int(m.get("stations", 0)) > 0:
+			bits.append("%d station(s)" % int(m.get("stations", 0)))
+		if bool(m.get("guard", false)):
+			bits.append("house guard")
+		if bool(m.get("ankh", false)):
+			bits.append("personal ankh")
+		lines.append("Moved: " + ", ".join(bits))
+	if str(receipt.get("reason", "")) != "":
+		lines.append("Reason: " + str(receipt.get("reason", "")))
+	return "\n".join(lines)
+
+
+## ---------- gold (body purse or the one InventoryService purse) ------------
+
+func _live_body(player_id: String):
+	if player_id == "":
+		return null
+	var es = _svc("EntityService")
+	if es != null and es.has_method("get_entity"):
+		var body = es.get_entity(player_id)
+		if body != null and is_instance_valid(body):
+			return body
+	return null
+
+func _shows_gold(body) -> bool:
+	return body != null and ("gold" in body)
+
+func _read_gold(player_id: String, body) -> int:
+	if _shows_gold(body):
+		return int(body.gold)
+	var inv = _svc("InventoryService")
+	if inv != null and inv.has_method("get_gold"):
+		return int(inv.get_gold(player_id))
+	return -1
+
+func _debit_gold(player_id: String, body, amount: int) -> bool:
+	if amount <= 0:
+		return true
+	if _shows_gold(body):
+		if int(body.gold) < amount:
+			return false
+		body.gold = int(body.gold) - amount
+		if "gold_changed" in body and body.gold_changed is Signal:
+			body.gold_changed.emit(body.gold)
+		return true
+	var inv = _svc("InventoryService")
+	if inv != null and inv.has_method("modify_gold"):
+		return bool(inv.modify_gold(player_id, -amount))
+	return false
+
+func _credit_gold(player_id: String, body, amount: int) -> bool:
+	if amount <= 0:
+		return true
+	if _shows_gold(body):
+		body.gold = int(body.gold) + amount
+		if "gold_changed" in body and body.gold_changed is Signal:
+			body.gold_changed.emit(body.gold)
+		return true
+	var inv = _svc("InventoryService")
+	if inv != null and inv.has_method("modify_gold"):
+		return bool(inv.modify_gold(player_id, amount))
+	return false
+
+func _has_purse(player_id: String, body) -> bool:
+	if _shows_gold(body):
+		return true
+	var inv = _svc("InventoryService")
+	return inv != null and inv.has_method("modify_gold") and inv.has_method("get_inventory") and inv.get_inventory(player_id) != null
+
+
+## ---------- the deed's stored contents (for receipts) ----------------------
+
+func _deed_contents(plot_ids: Array) -> Dictionary:
+	var out := {"plots": plot_ids.size(), "plot_ids": [], "house_tiers": [],
+		"furnishings": 0, "stations": 0, "guard": false, "ankh": false}
+	for raw_id in plot_ids:
+		var pid := str(raw_id)
+		var deed: Dictionary = _owned.get(pid, {})
+		(out["plot_ids"] as Array).append(pid)
+		var tier := str(deed.get("house_tier", ""))
+		if tier != "":
+			(out["house_tiers"] as Array).append(tier)
+		var furn = deed.get("furnishings", [])
+		if furn is Array:
+			out["furnishings"] = int(out["furnishings"]) + (furn as Array).size()
+		var st = deed.get("stations", {})
+		if st is Dictionary:
+			out["stations"] = int(out["stations"]) + (st as Dictionary).size()
+		var guard = deed.get("guard", {})
+		if guard is Dictionary and str((guard as Dictionary).get("id", "")) != "":
+			out["guard"] = true
+		var ankh = deed.get("ankh", {})
+		if ankh is Dictionary and str((ankh as Dictionary).get("id", "")) != "":
+			out["ankh"] = true
+	return out
+
+
+## ---------- sale -----------------------------------------------------------
+
+## Put a deed you own up for sale at a price you name. Lists the WHOLE deed.
+func list_plot_for_sale(player, plot_id: String, price: int) -> Dictionary:
+	if player == null or not ("entity_id" in player):
+		return _refusal_receipt("invalid_player", "list", plot_id, "")
+	_ensure_catalog()
+	var pid := str(player.entity_id)
+	var plot: Dictionary = _plots.get(plot_id, {})
+	if plot.is_empty():
+		return _refusal_receipt("unknown_plot", "list", plot_id, pid)
+	var owner := str(plot.get("owner_id", ""))
+	var deed: Dictionary = _owned.get(plot_id, {})
+	if owner != pid or deed.is_empty():
+		return _refusal_receipt("not_owner", "list", plot_id, pid, owner, _deed_id_of(plot_id))
+	if price < MIN_SALE_PRICE or price > MAX_SALE_PRICE:
+		return _refusal_receipt("invalid_price", "list", plot_id, pid, "", _deed_id_of(plot_id), {"price": price})
+	var deed_id := _deed_id_of(plot_id)
+	var ids: Array = deed_plot_ids(deed_id)
+	for raw_id in ids:
+		var rec: Dictionary = _owned[str(raw_id)]
+		if bool(rec.get("for_sale", false)):
+			return _refusal_receipt("already_listed", "list", plot_id, pid, "", deed_id, {"plot_ids": ids})
+	for raw_id in ids:
+		var rec2: Dictionary = _owned[str(raw_id)]
+		rec2["for_sale"] = true
+		rec2["sale_price"] = price
+		rec2["listed_at"] = _now()
+		_owned[str(raw_id)] = rec2
+		var p: Dictionary = _plots.get(str(raw_id), {})
+		if not p.is_empty():
+			p["for_sale"] = true
+			p["sale_price"] = price
+	_save_owned()
+	var plot_name := str(plot.get("display_name", plot_id))
+	var sentence := "%s is up for sale at %d gold." % [plot_name, price]
+	var receipt := _write_receipt("list", true, "", sentence, plot_id, deed_id, pid, "",
+		{"price": price, "plot_ids": ids})
+	plot_listed.emit(pid, plot_id, price)
+	return {"ok": true, "reason": "", "sentence": sentence, "plot_id": plot_id,
+		"deed_id": deed_id, "price": price, "receipt": receipt, "receipt_id": int(receipt["id"])}
+
+## Take your own deed off the sale board.
+func unlist_plot(player, plot_id: String) -> Dictionary:
+	if player == null or not ("entity_id" in player):
+		return _refusal_receipt("invalid_player", "unlist", plot_id, "")
+	_ensure_catalog()
+	var pid := str(player.entity_id)
+	var plot: Dictionary = _plots.get(plot_id, {})
+	if plot.is_empty():
+		return _refusal_receipt("unknown_plot", "unlist", plot_id, pid)
+	var owner := str(plot.get("owner_id", ""))
+	var deed: Dictionary = _owned.get(plot_id, {})
+	if owner != pid or deed.is_empty():
+		return _refusal_receipt("not_owner", "unlist", plot_id, pid, owner, _deed_id_of(plot_id))
+	var deed_id := _deed_id_of(plot_id)
+	var ids: Array = deed_plot_ids(deed_id)
+	if not bool(deed.get("for_sale", false)):
+		return _refusal_receipt("not_for_sale", "unlist", plot_id, pid, "", deed_id)
+	for raw_id in ids:
+		var rec: Dictionary = _owned[str(raw_id)]
+		rec["for_sale"] = false
+		rec["sale_price"] = 0
+		_owned[str(raw_id)] = rec
+		var p: Dictionary = _plots.get(str(raw_id), {})
+		if not p.is_empty():
+			p["for_sale"] = false
+			p["sale_price"] = 0
+	_save_owned()
+	var sentence := "%s is no longer for sale." % str(plot.get("display_name", plot_id))
+	var receipt := _write_receipt("unlist", true, "", sentence, plot_id, deed_id, pid, "",
+		{"plot_ids": ids})
+	plot_unlisted.emit(pid, plot_id)
+	return {"ok": true, "reason": "", "sentence": sentence, "plot_id": plot_id,
+		"deed_id": deed_id, "receipt": receipt, "receipt_id": int(receipt["id"])}
+
+## Buy a listed deed. Gold and the WHOLE deed move in one step; both parties
+## get one receipt. Refuses self-sale, an unlisted deed and a short purse.
+func buy_listed_plot(buyer, plot_id: String) -> Dictionary:
+	if buyer == null or not ("entity_id" in buyer):
+		return _refusal_receipt("invalid_player", "sale", plot_id, "")
+	_ensure_catalog()
+	var buyer_id := str(buyer.entity_id)
+	var plot: Dictionary = _plots.get(plot_id, {})
+	if plot.is_empty():
+		return _refusal_receipt("unknown_plot", "sale", plot_id, buyer_id)
+	var deed: Dictionary = _owned.get(plot_id, {})
+	if deed.is_empty():
+		return _refusal_receipt("not_for_sale", "sale", plot_id, buyer_id)
+	var deed_id := _deed_id_of(plot_id)
+	var seller_id := str(deed.get("owner_id", ""))
+	if seller_id == "":
+		return _refusal_receipt("not_for_sale", "sale", plot_id, buyer_id, "", deed_id)
+	if seller_id == buyer_id:
+		return _refusal_receipt("self_sale", "sale", plot_id, buyer_id, seller_id, deed_id)
+	if not bool(deed.get("for_sale", false)):
+		return _refusal_receipt("not_for_sale", "sale", plot_id, buyer_id, seller_id, deed_id)
+	var price := int(deed.get("sale_price", 0))
+	if price < MIN_SALE_PRICE or price > MAX_SALE_PRICE:
+		return _refusal_receipt("invalid_price", "sale", plot_id, buyer_id, seller_id, deed_id, {"price": price})
+	var ids: Array = deed_plot_ids(deed_id)
+	if ids.is_empty():
+		return _refusal_receipt("not_for_sale", "sale", plot_id, buyer_id, seller_id, deed_id)
+	var buyer_gold := _read_gold(buyer_id, buyer)
+	if buyer_gold < 0 or buyer_gold < price:
+		return _refusal_receipt("insufficient_gold", "sale", plot_id, buyer_id, seller_id, deed_id, {"price": price, "gold": buyer_gold})
+	var seller_body = _live_body(seller_id)
+	if not _has_purse(seller_id, seller_body):
+		return _refusal_receipt("seller_unavailable", "sale", plot_id, buyer_id, seller_id, deed_id, {"price": price})
+	# Gold and deed move together: every validation is done; apply the debit,
+	# then the credit (rolled back if it cannot land), then the deed write.
+	if not _debit_gold(buyer_id, buyer, price):
+		return _refusal_receipt("insufficient_gold", "sale", plot_id, buyer_id, seller_id, deed_id, {"price": price})
+	if not _credit_gold(seller_id, seller_body, price):
+		_credit_gold(buyer_id, buyer, price)
+		return _refusal_receipt("transfer_failed", "sale", plot_id, buyer_id, seller_id, deed_id, {"price": price})
+	var moved := _deed_contents(ids)
+	for raw_id in ids:
+		var pid_s := str(raw_id)
+		var rec: Dictionary = _owned[pid_s]
+		rec["previous_owner_id"] = seller_id
+		rec["owner_id"] = buyer_id
+		rec["for_sale"] = false
+		rec["sale_price"] = 0
+		rec["sold_at"] = _now()
+		_owned[pid_s] = rec
+		var p: Dictionary = _plots.get(pid_s, {})
+		if not p.is_empty():
+			p["owner_id"] = buyer_id
+			p["for_sale"] = false
+			p["sale_price"] = 0
+			_transfer_plot_access(pid_s, p, buyer_id)
+		_visitors.erase(pid_s)
+	_save_owned()
+	_save_visitors()
+	var plot_name := str(plot.get("display_name", plot_id))
+	var buyer_name := str(buyer.display_name) if "display_name" in buyer and str(buyer.display_name) != "" else buyer_id
+	var sentence := "Sold %s to %s for %d gold; the whole deed moved." % [plot_name, buyer_name, price]
+	var receipt := _write_receipt("sale", true, "", sentence, plot_id, deed_id, buyer_id, seller_id,
+		{"seller_id": seller_id, "buyer_id": buyer_id, "price": price, "moved": moved})
+	plot_sold.emit(plot_id, seller_id, buyer_id, price, int(receipt["id"]))
+	GameLog.info("HousingService: %s sold deed %s (%d plot(s)) to %s for %d gold (receipt #%d)" % [
+		seller_id, deed_id, ids.size(), buyer_id, price, int(receipt["id"])])
+	return {"ok": true, "reason": "", "sentence": sentence, "plot_id": plot_id,
+		"deed_id": deed_id, "plot_ids": ids, "seller_id": seller_id, "buyer_id": buyer_id,
+		"price": price, "moved": moved, "receipt": receipt, "receipt_id": int(receipt["id"])}
+
+## Stamp the new owner on the plot's access scope and its live guard / ankh.
+func _transfer_plot_access(plot_id: String, plot: Dictionary, new_owner: String) -> void:
+	if plot.has("access") and plot["access"] != null:
+		plot["access"].owner_id = new_owner
+	var guard_id := str(plot.get("guard_id", ""))
+	if guard_id != "":
+		var guard = _guard_nodes.get(plot_id, null)
+		if guard == null:
+			guard = _live_body(guard_id)
+		if guard != null and is_instance_valid(guard) and "guard_data" in guard and guard.guard_data != null:
+			guard.guard_data.owner_id = new_owner
+			guard.guard_data.allowed_player_ids = [new_owner]
+			guard.guard_data.access = PlacementAccessScript.personal(new_owner)
+	var ankh = _ankh_nodes.get(plot_id, null)
+	if ankh == null and str(plot.get("ankh_id", "")) != "":
+		ankh = _find_placed_node(str(plot.get("ankh_id", "")))
+	if ankh != null and is_instance_valid(ankh) and "access" in ankh:
+		ankh.access = PlacementAccessScript.personal(new_owner)
+
+
+## ---------- demolish -------------------------------------------------------
+
+## Demolish the deed that covers this plot, when it covers ONE plot. A partial
+## demolish (one plot of a multi-plot deed) is refused whole.
+func demolish_plot(player, plot_id: String) -> Dictionary:
+	if player == null or not ("entity_id" in player):
+		return _refusal_receipt("invalid_player", "demolish", plot_id, "")
+	_ensure_catalog()
+	var pid := str(player.entity_id)
+	var plot: Dictionary = _plots.get(plot_id, {})
+	if plot.is_empty():
+		return _refusal_receipt("unknown_plot", "demolish", plot_id, pid)
+	var deed: Dictionary = _owned.get(plot_id, {})
+	if deed.is_empty() or str(plot.get("owner_id", "")) != pid:
+		return _refusal_receipt("not_owner", "demolish", plot_id, pid, str(plot.get("owner_id", "")), _deed_id_of(plot_id))
+	var deed_id := _deed_id_of(plot_id)
+	var ids: Array = deed_plot_ids(deed_id)
+	if ids.size() > 1:
+		return _refusal_receipt("partial_deed", "demolish", plot_id, pid, "", deed_id, {"plot_ids": ids})
+	return _demolish_group(pid, plot_id, deed_id, ids)
+
+## Demolish a WHOLE deed, however many plots it covers.
+func demolish_deed(player, deed_id: String) -> Dictionary:
+	if player == null or not ("entity_id" in player):
+		return _refusal_receipt("invalid_player", "demolish", "", "", "", deed_id)
+	var pid := str(player.entity_id)
+	var ids: Array = deed_plot_ids(deed_id)
+	if ids.is_empty():
+		return _refusal_receipt("unknown_deed", "demolish", "", pid, "", deed_id)
+	for raw_id in ids:
+		var rec: Dictionary = _owned.get(str(raw_id), {})
+		if str(rec.get("owner_id", "")) != pid:
+			return _refusal_receipt("not_owner", "demolish", str(raw_id), pid,
+				str(rec.get("owner_id", "")), deed_id, {"plot_ids": ids})
+	return _demolish_group(pid, str(ids[0]), deed_id, ids)
+
+func _demolish_group(pid: String, plot_id: String, deed_id: String, ids: Array) -> Dictionary:
+	var moved := _deed_contents(ids)
+	for raw_id in ids:
+		var pid_s := str(raw_id)
+		_teardown_plot(pid_s)
+		_owned.erase(pid_s)
+		_visitors.erase(pid_s)
+		var p: Dictionary = _plots.get(pid_s, {})
+		if not p.is_empty():
+			p["owner_id"] = ""
+			p["deed_id"] = pid_s
+			p["for_sale"] = false
+			p["sale_price"] = 0
+			p["guard_id"] = ""
+			p["guard_name"] = ""
+			p["ankh_id"] = ""
+			p["house_id"] = ""
+			p["house_tier"] = ""
+			p["furnishings"] = []
+			p["stations"] = {}
+			p["building_offset"] = Vector3.ZERO
+			if p.has("access") and p["access"] != null:
+				p["access"].owner_id = ""
+	_save_owned()
+	_save_visitors()
+	var plot_name := str(_plots.get(plot_id, {}).get("display_name", plot_id))
+	var sentence := "Demolished the deed for %s (%d plot(s))." % [plot_name, ids.size()]
+	var receipt := _write_receipt("demolish", true, "", sentence, plot_id, deed_id, pid, "",
+		{"plot_ids": ids, "moved": moved})
+	deed_demolished.emit(pid, deed_id, ids)
+	GameLog.info("HousingService: %s demolished deed %s (%d plot(s)); receipt #%d" % [pid, deed_id, ids.size(), int(receipt["id"])])
+	return {"ok": true, "reason": "", "sentence": sentence, "plot_id": plot_id,
+		"deed_id": deed_id, "plot_ids": ids, "moved": moved,
+		"receipt": receipt, "receipt_id": int(receipt["id"])}
+
+## Remove every live object and stored layout one plot carries. Called only
+## after the whole-demolish validation passed.
+func _teardown_plot(plot_id: String) -> void:
+	var plot: Dictionary = _plots.get(plot_id, {})
+	if plot.is_empty():
+		return
+	var es = _svc("EntityService")
+	var guard_id := str(plot.get("guard_id", ""))
+	if guard_id != "":
+		if es != null and es.has_method("unregister_by_id"):
+			es.unregister_by_id(guard_id, "demolished")
+		var gnode = _guard_nodes.get(plot_id, null)
+		if gnode == null:
+			gnode = _live_body(guard_id)
+		if gnode != null and is_instance_valid(gnode):
+			gnode.queue_free()
+	_guard_nodes.erase(plot_id)
+	var ankh_id := str(plot.get("ankh_id", ""))
+	if ankh_id != "":
+		var anode = _ankh_nodes.get(plot_id, null)
+		if anode == null:
+			anode = _find_placed_node(ankh_id)
+		if anode != null and is_instance_valid(anode):
+			anode.queue_free()
+	_ankh_nodes.erase(plot_id)
+	var stations: Dictionary = plot.get("stations", {})
+	for fn in stations:
+		var entry = stations[fn]
+		if entry is Dictionary:
+			var node_id := str((entry as Dictionary).get("node_id", ""))
+			var snode = _find_placed_node(node_id) if node_id != "" else null
+			if snode != null and is_instance_valid(snode):
+				snode.queue_free()
+	if _station_nodes.has(plot_id):
+		var by_fn: Dictionary = _station_nodes[plot_id]
+		for fn2 in by_fn:
+			var snode2 = by_fn[fn2]
+			if snode2 != null and is_instance_valid(snode2):
+				snode2.queue_free()
+	_station_nodes.erase(plot_id)
+	var interior = _interior_nodes.get(plot_id, null)
+	if interior != null and is_instance_valid(interior):
+		interior.queue_free()
+	_interior_nodes.erase(plot_id)
+	_furnishing_nodes.erase(plot_id)
+	var house = _house_nodes.get(plot_id, null)
+	if house != null and is_instance_valid(house):
+		house.queue_free()
+	_house_nodes.erase(plot_id)
+
+
+## ---------- relocate -------------------------------------------------------
+
+## Move the building on your own plot to a new plot-space seat. Acts on the
+## WHOLE deed: every plot in the deed gets the new seat and the stored offset.
+func relocate_building(player, plot_id: String, offset: Vector3) -> Dictionary:
+	if player == null or not ("entity_id" in player):
+		return _refusal_receipt("invalid_player", "relocate", plot_id, "")
+	_ensure_catalog()
+	var pid := str(player.entity_id)
+	var plot: Dictionary = _plots.get(plot_id, {})
+	if plot.is_empty():
+		return _refusal_receipt("unknown_plot", "relocate", plot_id, pid)
+	var owner := str(plot.get("owner_id", ""))
+	var deed: Dictionary = _owned.get(plot_id, {})
+	if owner != pid or deed.is_empty():
+		return _refusal_receipt("not_owner", "relocate", plot_id, pid, owner, _deed_id_of(plot_id))
+	var deed_id := _deed_id_of(plot_id)
+	var ids: Array = deed_plot_ids(deed_id)
+	if str(plot.get("house_tier", "")) == "":
+		return _refusal_receipt("no_building", "relocate", plot_id, pid, "", deed_id)
+	var radius := float(plot.get("radius", PLOT_RADIUS_M))
+	if offset.length() > maxf(0.0, radius - 1.0):
+		return _refusal_receipt("invalid_spot", "relocate", plot_id, pid, "", deed_id,
+			{"offset": _offset_to_deed(offset)})
+	for raw_id in ids:
+		var pid_s := str(raw_id)
+		var rec: Dictionary = _owned[pid_s]
+		rec["building_offset"] = _offset_to_deed(offset)
+		rec["relocated_at"] = _now()
+		_owned[pid_s] = rec
+		var p: Dictionary = _plots.get(pid_s, {})
+		if not p.is_empty():
+			p["building_offset"] = offset
+			var live = _house_nodes.get(pid_s, null)
+			if live != null and is_instance_valid(live):
+				_seat_node(live, p, offset)
+	_save_owned()
+	var plot_name := str(plot.get("display_name", plot_id))
+	var sentence := "Moved the building on %s to (%.1f, %.1f)." % [plot_name, offset.x, offset.z]
+	var receipt := _write_receipt("relocate", true, "", sentence, plot_id, deed_id, pid, "",
+		{"plot_ids": ids, "offset": _offset_to_deed(offset)})
+	building_relocated.emit(pid, plot_id, offset)
+	return {"ok": true, "reason": "", "sentence": sentence, "plot_id": plot_id,
+		"deed_id": deed_id, "plot_ids": ids, "offset": offset,
+		"receipt": receipt, "receipt_id": int(receipt["id"])}
+
+
+## ------------------------------------------------------------------
 ## CHAT COMMANDS (/buyplot /placeguard /placeankh /plotinfo)
 ## ------------------------------------------------------------------
 
@@ -2040,6 +2666,18 @@ func handle_housing_command(sender_id: String, command: String, args: Array) -> 
 			return _cmd_move_furnishing(sender_id, player, args)
 		"takefurnishing":
 			return _cmd_take_furnishing(sender_id, player, args)
+		"sellplot":
+			return _cmd_sell_plot(sender_id, player, args)
+		"unlistplot":
+			return _cmd_unlist_plot(sender_id, player)
+		"buydeed":
+			return _cmd_buy_deed(sender_id, player, args)
+		"demolish":
+			return _cmd_demolish(sender_id, player)
+		"relocate":
+			return _cmd_relocate(sender_id, player, args)
+		"housereceipt":
+			return _cmd_housing_receipt(sender_id, args)
 		"plotinfo":
 			var plot := get_nearest_plot(pos, "")
 			# Inside the house the plot is 400 m under the room, so read the
@@ -2179,6 +2817,91 @@ func _cmd_take_furnishing(sender_id: String, player, args: Array) -> bool:
 	return true
 
 
+## T127-SYN-1RD7A: the ownership-policy chat verbs. Every one answers the
+## service's own sentence and names its receipt id, refusal or not.
+func _receipt_notice(result: Dictionary) -> String:
+	var sentence := str(result.get("sentence", ""))
+	var rid := int(result.get("receipt_id", 0))
+	if rid > 0:
+		sentence += " (receipt #%d)" % rid
+	return sentence
+
+## /sellplot <price>: put your whole deed up for sale at a price you name.
+func _cmd_sell_plot(sender_id: String, player, args: Array) -> bool:
+	if args.is_empty() or not str(args[0]).strip_edges().is_valid_int():
+		_notify(sender_id, "Usage: sellplot <gold>")
+		return true
+	var plot := _owned_plot_for(sender_id)
+	if plot.is_empty():
+		_notify(sender_id, "You hold no deed.")
+		return true
+	var result := list_plot_for_sale(player, str(plot["id"]), int(str(args[0]).strip_edges()))
+	_notify(sender_id, _receipt_notice(result))
+	return true
+
+## /unlistplot: take your own deed off the sale board.
+func _cmd_unlist_plot(sender_id: String, player) -> bool:
+	var plot := _owned_plot_for(sender_id)
+	if plot.is_empty():
+		_notify(sender_id, "You hold no deed.")
+		return true
+	var result := unlist_plot(player, str(plot["id"]))
+	_notify(sender_id, _receipt_notice(result))
+	return true
+
+## /buydeed <plot_id>: buy another player's listed deed.
+func _cmd_buy_deed(sender_id: String, player, args: Array) -> bool:
+	if args.is_empty() or str(args[0]).strip_edges() == "":
+		_notify(sender_id, "Usage: buydeed <plot_id>")
+		return true
+	var result := buy_listed_plot(player, str(args[0]).strip_edges())
+	_notify(sender_id, _receipt_notice(result))
+	return true
+
+## /demolish: demolish your WHOLE deed (every plot it covers).
+func _cmd_demolish(sender_id: String, player) -> bool:
+	var plot := _owned_plot_for(sender_id)
+	if plot.is_empty():
+		_notify(sender_id, "You hold no deed.")
+		return true
+	var result := demolish_deed(player, _deed_id_of(str(plot["id"])))
+	_notify(sender_id, _receipt_notice(result))
+	return true
+
+## /relocate <x> <z>: move the building on your own plot to a plot-space seat.
+func _cmd_relocate(sender_id: String, player, args: Array) -> bool:
+	if args.size() < 2 or not str(args[0]).is_valid_float() or not str(args[1]).is_valid_float():
+		_notify(sender_id, "Usage: relocate <x> <z>")
+		return true
+	var plot := _owned_plot_for(sender_id)
+	if plot.is_empty():
+		_notify(sender_id, "You hold no deed.")
+		return true
+	var offset := Vector3(str(args[0]).to_float(), 0.0, str(args[1]).to_float())
+	var result := relocate_building(player, str(plot["id"]), offset)
+	_notify(sender_id, _receipt_notice(result))
+	return true
+
+## /housereceipt [n]: read your latest receipt or one by number.
+func _cmd_housing_receipt(sender_id: String, args: Array) -> bool:
+	if args.is_empty():
+		var latest := latest_receipt_for(sender_id)
+		if latest.is_empty():
+			_notify(sender_id, "No housing receipts yet.")
+		else:
+			_notify(sender_id, format_receipt(latest))
+		return true
+	if not str(args[0]).strip_edges().is_valid_int():
+		_notify(sender_id, "Usage: housereceipt [n]")
+		return true
+	var receipt := get_receipt(int(str(args[0]).strip_edges()))
+	if receipt.is_empty() or not receipts_for(sender_id).any(func(r): return int(r.get("id", -1)) == int(receipt.get("id", -2))):
+		_notify(sender_id, "No receipt with that number belongs to you.")
+		return true
+	_notify(sender_id, format_receipt(receipt))
+	return true
+
+
 ## /removestation <function>: take a placed station back (item
 ## refunded to the purse).
 func _cmd_remove_station(sender_id: String, player, pos: Vector3) -> bool:
@@ -2285,6 +3008,7 @@ func build_house(player, plot_id: String, house_id: String = "") -> Dictionary:
 		return {"ok": false, "reason": "insufficient_gold"}
 
 	var house := _build_house_node(str(plot["id"]), plot["center"], house_data)
+	house.position = _plot_building_offset(plot)
 	if not _spawn_at(house, plot):
 		house.queue_free()
 		return {"ok": false, "reason": "spawn_failed"}
