@@ -55,6 +55,8 @@ const CURATED = {
   'spawn_tables.entries.template_id': { target: 'enemies', kind: 'nested' },
   'skills.effects.effect_id': { target: 'status_effects', kind: 'nested' },
   'territories.controller_id': { target: 'factions', kind: 'ref' },
+  // Optional named weather event a dialogue variant is tied to (empty = band only).
+  'dialogue_variants.weather_event': { target: 'weather_events', kind: 'ref', required: false },
   // Host-owned, not references:
   'npc_offerings.service_id': { literal: true, note: 'a service class name (PremiumShopService), not a record id' },
   'worlds.terrain_backend_id': { literal: true, note: 'a terrain backend key (sundered), not a content record' },
@@ -237,8 +239,9 @@ for (const [key, rule] of Object.entries(CURATED)) {
   if (existing) {
     existing.target = rule.target;
     existing.kind = rule.kind;
+    if (rule.required !== undefined) existing.required = rule.required;
   } else {
-    declaration.edges.push({ family, field, target: rule.target, kind: rule.kind, required: true });
+    declaration.edges.push({ family, field, target: rule.target, kind: rule.kind, required: rule.required !== false });
   }
 }
 

@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_apothecary_storm"
+weather_event = "storm_pack"
+weather_band = "storm"
+dialogue_id = "strand_apothecary_intro"
+node_index = 0
+speaker = "Strand Apothecary"
+priority = 0
+text = "Storm coming over the cove. Sea air needs different teas than the village draughts -- keep the glass waxed and the salt out."

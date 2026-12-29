@@ -1,15 +1,16 @@
-# test_dialogue_weather_variants.gd - THE WEATHER DIALOGUE RECEIPT (T111):
+# test_dialogue_weather_variants.gd - THE WEATHER DIALOGUE RECEIPT (T111, T114):
 #
 #   A. THE TABLE: DataService loads data/dialogue_variants/ and every row
 #      names a real dialogue tree, an in-range node, that node's speaker,
-#      and a weather band from weather.gd STATES. The cleaned texts are
-#      pinned by id; the no-technology voice and ASCII are enforced.
-#   B. THE SEAM: DialogService swaps the spoken line for the matching row
-#      when the weather band matches, and leaves the base line, speaker,
-#      choices and other nodes alone when it does not.
-#   C. THE LIVE READ: AmbienceDriver exposes current_band() from the last
-#      resolved state, and DialogService reads it off the live driver
-#      when no test override is set.
+#      a weather band from weather.gd STATES and (when set) a real named
+#      weather event from data/weather_events/. Cleaned texts are pinned
+#      by id; the no-technology voice and ASCII are enforced.
+#   B. THE SEAM: DialogService swaps the spoken line when the band and the
+#      named event match, and leaves the base line, speaker, choices and
+#      other nodes alone when either does not.
+#   C. THE LIVE READ: AmbienceDriver publishes named sky events from the
+#      resolved state (storm_pack / fog_mystery / aurora_window / kp_gate)
+#      and DialogService reads both band and events off the live driver.
 #
 # Receipt-lore: script-mode law -- services are read from root; failures
 # name the variant or dialogue id.
@@ -23,16 +24,60 @@ var _fail: int = 0
 ## The authored variant table, pinned by id. Changing a line updates its pin
 ## in the same change; adding a line adds a pin.
 const PINS := {
-	"variant_elder_storm": "A storm is walking down off the ridge, young one. Stay out of the Gloamwood until it passes -- the sky is loud today, and the treeline is listening.",
-	"variant_elder_rain": "Come in out of the wet, young one. Haven's roofs are keeping score of every drop, and the Gloamwood drinks deep on a day like this.",
-	"variant_elder_cloudy": "The fog has settled low on the Gloamwood this morning. Shapes watch from the treeline when it does -- the Concord says that is when the sky listens closest.",
+	"variant_apothecary_fog_n2": "Because the cove eats cork. Fog keeps the spray on the glass, and sea air needs different teas than the village draughts -- that is the whole trick.",
+	"variant_apothecary_storm": "Storm coming over the cove. Sea air needs different teas than the village draughts -- keep the glass waxed and the salt out.",
+	"variant_armorer_aurora": "The rack does not mind a lit sky. Every piece here was mended in a cold forge, and it will hold under an aurora the same as under a storm.",
+	"variant_armorer_storm_n2": "I do. The Concord's rate book sets the price; my hands set the edge. The old machine ribs of Nexus Central have held worse than a storm.",
+	"variant_concord_banker_fog_n2": "The old machine dug deep before it slept. Fog above Novo Concord changes nothing below the plaza -- we only keep the door.",
+	"variant_concord_banker_storm": "The vault holds every posted rate, and the bullion sits under Novo Concord where the storm cannot reach it. Step up and leave the weather outside.",
+	"variant_concord_smithy_fog": "Fog on the cove and city rates all the same. Bring me what is worn -- the damp finds every seam, and the bench is warm.",
+	"variant_concord_smithy_storm_n1": "Blades, plate, the lot. The rate book is the Concord's, and the price does not change with the customer -- storm wind just pulls the bellows harder.",
+	"variant_deep_warden_aurora": "A visitor, and the sky above the Deep Root is writing. The strata brightened before you landed; they always read the aurora first.",
+	"variant_deep_warden_aurora_n1": "Under everything. The green world above has a hollow, and when the sky over the Deep Root lights, the whole inner wall answers.",
+	"variant_deep_warden_storm_n2": "Strata glow. They breathe once a day, and they hum louder when a storm rolls over the Deep Root. The Akkan Horde kept the highland cairns; down here I keep the tide count.",
 	"variant_elder_aurora": "Look up before you speak, young one. When the sky writes like this, the Concord's rule is simple: stand still, and read it.",
+	"variant_elder_cloudy": "The fog has settled low on the Gloamwood this morning. Shapes watch from the treeline when it does -- the Concord says that is when the sky listens closest.",
+	"variant_elder_fog_n2": "Fog on the Gloamwood, so the wolves will be bolder at the fence. A capable hand could earn good coin before the cloud lifts.",
+	"variant_elder_rain": "Come in out of the wet, young one. Haven's roofs are keeping score of every drop, and the Gloamwood drinks deep on a day like this.",
+	"variant_elder_storm": "A storm is walking down off the ridge, young one. Stay out of the Gloamwood until it passes -- the sky is loud today, and the treeline is listening.",
+	"variant_elder_storm_n1": "We are a small community, but we have weathered many storms. The Home Ring is our east wall, the High Tarn feeds our water, and Haven Shore is the one flat landing a caravan trusts in weather like this.",
+	"variant_ferryman_aurora_n2": "When the strait closed, four lengths of rock wall split the sea from the harbor folk. Under an aurora the Gull Island crossing reads calm, but the strait still remembers.",
+	"variant_ferryman_cloudy": "Fog on the shoal. I know the channel by the sound of it, but today you keep to the moor pin.",
+	"variant_ferryman_fog_n1": "The shoal took the barque once -- HER, the first one. In fog I know the channel by the sound of it, and I still say do not follow her in the dark.",
+	"variant_ferryman_storm": "Strait's in a mood today. The barque still runs, but I'll not take her past the buoy with the wind in her teeth.",
+	"variant_ferryman_storm_n3": "Mag marks crates the tide keeps lifting along the shoal. When the storm stirs the strait, haul three onto the headland before the turn or the sea keeps them.",
+	"variant_fixer_fog": "Fog above, quiet below. You found this stall with nobody showing you -- that is the first thing I like about you.",
+	"variant_fixer_storm_n1": "Scrap in, scrip out. When the storm shuts the upper markets, the deep ledger signs for itself. The Neutral roads carry what the Concord would rather not see. Look if you like.",
+	"variant_herald_aurora": "The sky is writing. You picked a good hour to stand at the pillar -- look up first, then speak.",
+	"variant_herald_aurora_n1": "A ledger made of stone, sealed under a lit sky. The deeds and degree stakes read the same, and the Novo Concord keeps its record whether the aurora writes or not.",
+	"variant_herald_kp_gate_n3": "The pillar keeps its own ledger. When the tempest burns green, come back with a deed to seal - not a story about one.",
+	"variant_herbalist_fog_n1": "Tinctures, salves, the usual -- grown or wrung, nothing conjured. Sea-glass jars for the strand, and keep the lids waxed while fog lifts the spores off the Gloamwood.",
+	"variant_herbalist_fog_n5": "Stripped to the stalk, every bed of it. Fog on the Gloamwood Meadow means the Bloom is moving under the treeline. Four whole caps and I can read the roots.",
 	"variant_herbalist_rain": "Wet weather brings the spores up. Keep the drying sill shut and mind your breathing on the Gloamwood road.",
 	"variant_herbalist_storm": "Hear that wind? The Bloom stirs when the sky turns loud. I have salves for what walks out of the trees after.",
-	"variant_ferryman_storm": "Strait's in a mood today. The barque still runs, but I'll not take her past the buoy with the wind in her teeth.",
-	"variant_ferryman_cloudy": "Fog on the shoal. I know the channel by the sound of it, but today you keep to the moor pin.",
-	"variant_herald_aurora": "The sky is writing. You picked a good hour to stand at the pillar -- look up first, then speak.",
+	"variant_herbalist_storm_n8": "Mind the tusks. A boar that has been eating mooncap roots fights harder, and a storm will push them down from the Gloamwood Meadow in droves.",
+	"variant_jeweler_fog": "Do wash your hands first, dear. Fog on the Haven shore brings salt to the bench, and salt is the enemy of cut pearl.",
+	"variant_jeweler_fog_n2": "The money, dear, was never in the gold -- it is in the sea. Fog over the trench brings abyss pearl up, and a Frostpine Stela setting pays for the Haven Shore roofs.",
+	"variant_master_trainer_aurora_n2": "A signature is a promise about how you fight. You choose it at the tenth level and live with it -- even under a sky that writes.",
+	"variant_master_trainer_fog": "Fog on the strand and your stance is still your own. Good. I teach the old arts the same in grey weather as in bright.",
 	"variant_merchant_clear": "Sky's clear and the roads are dry. Good day to trade -- take a look around.",
+	"variant_merchant_storm_n1": "Browse at your leisure. The storm keeps the roads quiet, so I buy unwanted items at fair prices and pay in coin, not in weather.",
+	"variant_salvor_fog_n2": "Timber, ore, stone -- what the strait beats loose. Fog hides the wrecks, and the Golden Veldt Totem trade pays for what the shoal gives back.",
+	"variant_salvor_storm": "The storm is stirring the Sundered Strait, and the shoal keeps what it takes. Rope, boots, and nerve -- you will want all three before the barque sails.",
+	"variant_salvor_storm_n1": "Claims it, anyway. The storm keeps the first barque wedged in the shoal's spine. Nobody has paid my diving fee to find out -- and I do NOT lie about the fee.",
+	"variant_smithy_fog_n1": "Work's the reason I keep the fire lit. Fog brings the damp into every seam, and steel that is only as honest as the person at the anvil will not hold against it.",
+	"variant_smithy_storm": "Wind coming down off the Home Ring. Good weather for a hot forge -- Human Alliance steel is built to outlast the storm, not to shine in it. Come close and let's have a proper word.",
+	"variant_strand_keeper_fog": "Fog sits on the baywalk and hides who comes in on the tide. I keep the ledger of every arrival, and today I am writing carefully.",
+	"variant_strand_keeper_kp_gate_n2": "The Concord does not rule. It records. When the tempest burns green over the cove, the Herald keeps the stone and I keep the street honest around it.",
+	"variant_strand_keeper_storm_n1": "Nexus Central. The Synthetic Collective works beneath the old machine's ribs -- timber against hull, conduit under plaza. In a storm the plaza keeps the water, and the workshop outlives its owner still.",
+	"variant_strand_merchant_fog_n2": "Anything honest and haulable -- scrap, salvage, the odd thing the tide left you. Fog brings in flotsam from the Emberreach Arch, the Verdant Shrine, and the Pale Cairn roads alike.",
+	"variant_strand_merchant_storm": "The cove carries everything, and a storm makes the crates dearer. What the village store stocks, I stock at city rates -- if the barque runs.",
+	"variant_tidewright_storm": "Mind the tar bucket, the yard is wet through. Half this village's fence is my hand, and the other half is what the storm takes back; I drink to both.",
+	"variant_tidewright_storm_n3": "Timber out of the reclaim I pay honest coin for, and salt pork if it is salted PROPERLY. A storm will test every fence between here and the Sundered Strait.",
+	"variant_village_banker_fog_n2": "Coin, and the things adventurers lose to the sea. Fog on the Haven shore brings the salvage up, and a kept thing is a thing the tide cannot take twice.",
+	"variant_village_banker_storm": "Storm at the walls, and the keep's walls are older than the Concord's ledger. Coin or keepsakes -- the vault holds both.",
+	"variant_warden_trainer_aurora": "Feet square, blade steady. The sky writes, and the Academy's reach is long -- the basics are taught wherever a student stands.",
+	"variant_warden_trainer_storm_n2": "Then square up. A skill is a promise about how you fight, and a storm is when the promise is tested. I will not make it for you.",
 }
 
 const VOICE_FORBIDDEN := ["tech", "magic", "god", "ai ", " sentience", "pvp"]
@@ -76,6 +121,35 @@ func _voice_hits(desc: String) -> Array:
 	return hits
 
 
+## Shortest choice path from node 0 to `target` that does not open a panel.
+func _path_to(tree_res, target: int) -> Array:
+	if target == 0:
+		return []
+	var queue: Array = [[0, []]]
+	var seen := {0: true}
+	while not queue.is_empty():
+		var item: Array = queue.pop_front()
+		var at: int = int(item[0])
+		var path: Array = item[1]
+		var choices: Array = tree_res.get_choices(at)
+		for ci in range(choices.size()):
+			var ch: Dictionary = choices[ci]
+			var nxt: int = int(ch.get("next_node", -1))
+			if nxt < 0 or nxt >= tree_res.nodes.size():
+				continue
+			var atype: int = int(ch.get("action_type", 0))
+			if atype in [6, 7, 17]:
+				continue
+			var np: Array = path.duplicate()
+			np.append(ci)
+			if nxt == target:
+				return np
+			if not seen.has(nxt):
+				seen[nxt] = true
+				queue.append([nxt, np])
+	return []
+
+
 func _run() -> void:
 	var ds = root.get_node_or_null("DataService")
 	var dlg = root.get_node_or_null("DialogService")
@@ -87,6 +161,9 @@ func _run() -> void:
 
 	# --- A. THE TABLE ---
 	var rows: Array = ds.get_all_dialogue_variants()
+	var event_ids: Array = []
+	for ev in ds.get_all_weather_events():
+		event_ids.append(str(ev.id))
 	_check(rows.size() == PINS.size(), "variant catalog loads (%d rows)" % rows.size())
 	var bands := _band_names()
 	var bad_fields: Array = []
@@ -98,12 +175,17 @@ func _run() -> void:
 		if not PINS.has(vid) or str(row.get("text")) != str(PINS[vid]):
 			pinned_ok.append(vid)
 		var band := str(row.get("weather_band"))
+		var event_id := str(row.get("weather_event"))
 		var tree := str(row.get("dialogue_id"))
 		var idx: int = int(row.get("node_index"))
 		var spk := str(row.get("speaker"))
 		var txt := str(row.get("text"))
 		if not bands.has(band):
 			bad_fields.append("%s band=%s" % [vid, band])
+		if event_id != "" and not event_ids.has(event_id):
+			bad_fields.append("%s event=%s" % [vid, event_id])
+		if event_id == "" and band != "clear":
+			bad_fields.append("%s band=%s has no named weather event" % [vid, band])
 		if not vid.begins_with("variant_"):
 			bad_fields.append("%s id prefix" % vid)
 		if txt.strip_edges() == "" or not _ascii(txt):
@@ -121,12 +203,14 @@ func _run() -> void:
 				var node: Dictionary = tree_res.get_node(idx)
 				if str(node.get("speaker", "")) != spk:
 					bad_refs.append("%s speaker=%s (node says %s)" % [vid, spk, str(node.get("speaker", ""))])
-		if row.applies_to(band, tree, idx, spk) != true:
+		if row.applies_to(band, [event_id] if event_id != "" else [], tree, idx, spk) != true:
 			bad_fields.append("%s does not apply to its own key" % vid)
-		if row.applies_to("fog", tree, idx, spk) != false:
+		if row.applies_to("fog", [event_id], tree, idx, spk) != false:
 			bad_fields.append("%s applies to an unknown band" % vid)
+		if str(row.get("text")).length() < 20:
+			bad_fields.append("%s too short" % vid)
 	_check(pinned_ok.is_empty(), "every variant text is pinned: %s" % str(pinned_ok))
-	_check(bad_fields.is_empty(), "every variant row names a real band/prefix/ASCII text: %s" % str(bad_fields))
+	_check(bad_fields.is_empty(), "every variant row names a real band/event/prefix/ASCII text: %s" % str(bad_fields))
 	_check(bad_refs.is_empty(), "every variant row resolves its dialogue, node and speaker: %s" % str(bad_refs))
 	_check(bad_voice.is_empty(), "every variant line keeps the no-technology voice: %s" % str(bad_voice))
 
@@ -135,20 +219,21 @@ func _run() -> void:
 	for row in rows:
 		var vid := str(row.get("id"))
 		var band := str(row.get("weather_band"))
+		var event_id := str(row.get("weather_event"))
 		var tree := str(row.get("dialogue_id"))
 		var idx: int = int(row.get("node_index"))
 		var tree_res = dlg.get_dialogue(tree)
 		dlg.set_weather_band_override(band)
+		dlg.set_weather_event_override(event_id)
 		if not dlg.start_dialogue(str(tree_res.npc_id), tree):
 			swap_bad.append("%s start failed" % vid)
 			continue
-		# walk to the pinned node through the real choices/advance path
-		var guard: int = 0
-		while int(dlg._current_node) < idx and guard < tree_res.nodes.size():
-			var moved: Dictionary = dlg.select_choice(0)
-			if moved.is_empty():
-				dlg.advance()
-			guard += 1
+		var path := _path_to(tree_res, idx)
+		if path.is_empty() and idx > 0:
+			swap_bad.append("%s unreachable node %d" % [vid, idx])
+			continue
+		for ci in path:
+			dlg.select_choice(int(ci))
 		var seen: Dictionary = dlg.get_current_node()
 		var base_node: Dictionary = tree_res.get_node(idx)
 		if str(seen.get("text", "")) != str(PINS[vid]):
@@ -158,52 +243,68 @@ func _run() -> void:
 		if (seen.get("choices", []) as Array).size() != (base_node.get("choices", []) as Array).size():
 			swap_bad.append("%s choices changed" % vid)
 		dlg.end_dialogue()
-	_check(swap_bad.is_empty(), "every variant swaps the spoken line and keeps speaker/choices: %s" % str(swap_bad))
+	_check(swap_bad.is_empty(), "every variant swaps its own node line and keeps speaker/choices: %s" % str(swap_bad))
 
-	# Clear band: no row on the elder's storm line -> base text comes back.
-	dlg.set_weather_band_override("clear")
+	# Band matches but the named event does not -> base line.
+	dlg.set_weather_band_override("storm")
+	dlg.set_weather_event_override("fog_mystery")
 	dlg.start_dialogue("npc_village_elder", "village_elder_greeting")
 	var base_first := str(dlg.get_dialogue("village_elder_greeting").get_node(0).get("text", ""))
-	var clear_text := str(dlg.get_current_node().get("text", ""))
-	_check(clear_text == base_first, "a band with no matching row keeps the authored line")
-	_check(clear_text.begins_with("Greetings, young one."), "the elder's base line is the authored greeting")
-	# Node 1 has no variant: storm on node 0 does not leak to node 1.
-	dlg.set_weather_band_override("storm")
+	var wrong_event := str(dlg.get_current_node().get("text", ""))
+	_check(wrong_event == base_first, "matching band with a mismatched named event keeps the authored line")
 	dlg.end_dialogue()
+	# Event matches but the band does not -> base line.
+	dlg.set_weather_band_override("clear")
+	dlg.set_weather_event_override("storm_pack")
 	dlg.start_dialogue("npc_village_elder", "village_elder_greeting")
-	var storm_first := str(dlg.get_current_node().get("text", ""))
-	dlg.select_choice(0)
-	var second := str(dlg.get_current_node().get("text", ""))
-	var base_second := str(dlg.get_dialogue("village_elder_greeting").get_node(1).get("text", ""))
-	_check(storm_first == str(PINS["variant_elder_storm"]), "storm swaps the first line")
-	_check(second == base_second, "a variant never leaks to another node")
+	_check(str(dlg.get_current_node().get("text", "")) == base_first, "matching event with a mismatched band keeps the authored line")
 	dlg.end_dialogue()
-	# A band mismatch on another tree keeps that tree's own line.
+	# Band-only clear row swaps with no named event.
+	dlg.set_weather_band_override("clear")
+	dlg.set_weather_event_override("")
+	dlg.start_dialogue("npc_merchant_general", "merchant_greeting")
+	_check(str(dlg.get_current_node().get("text", "")) == str(PINS["variant_merchant_clear"]), "the band-only clear row swaps without a named event")
+	dlg.end_dialogue()
+	# Wrong band on another tree keeps that tree's own line.
 	dlg.set_weather_band_override("aurora")
+	dlg.set_weather_event_override("aurora_window")
 	dlg.start_dialogue("npc_blacksmith_village", "blacksmith_village_intro")
 	var smith_text := str(dlg.get_current_node().get("text", ""))
 	var smith_base := str(dlg.get_dialogue("blacksmith_village_intro").get_node(0).get("text", ""))
 	_check(smith_text == smith_base, "a tree with no aurora row keeps its authored line")
 	dlg.end_dialogue()
 	dlg.set_weather_band_override("")
+	dlg.set_weather_event_override("")
 
 	# --- C. THE LIVE READ ---
 	var DriverScript = load("res://entities/ambience_driver.gd")
 	var drv = DriverScript.new()
 	_check(drv.has_method("current_band"), "AmbienceDriver exposes current_band()")
 	_check(drv.has_method("current_state"), "AmbienceDriver exposes current_state()")
+	_check(drv.has_method("current_sky_event"), "AmbienceDriver exposes current_sky_event()")
+	_check(drv.has_method("current_sky_events"), "AmbienceDriver exposes current_sky_events()")
+	_check(drv.has_signal("sky_event_changed"), "AmbienceDriver exposes the sky_event_changed aurora hook")
 	_check(str(drv.current_band()) == "", "a fresh driver has no band yet")
 	drv._state = {"name": "rain", "wind": 0.55, "aurora": 0.0, "source": "trad"}
 	_check(str(drv.current_band()) == "rain", "driver current_band() reads the resolved state name")
+	_check(str(drv.current_sky_event()) == "storm_pack", "rain names the storm_pack weather event")
 	var copy: Dictionary = drv.current_state()
 	copy["name"] = "mutated"
 	_check(str(drv.current_band()) == "rain", "current_state() returns a copy")
+	drv._state = {"name": "aurora", "wind": 0.25, "aurora": 0.6, "source": "cosmic"}
+	_check(str(drv.current_sky_event()) == "aurora_window", "the aurora band names the aurora_window sky event")
+	_check(not drv.current_sky_events().has("kp_gate"), "a partial aurora does not name kp_gate")
+	drv._state = {"name": "aurora", "wind": 0.25, "aurora": 1.0, "source": "cosmic"}
+	_check(drv.current_sky_events().has("kp_gate"), "a full aurora names kp_gate beside aurora_window")
 	# Park the driver under the name DialogService looks for, no override set.
+	drv._sky_events = []
+	drv._sky_event = ""
+	drv._state = {"name": "rain", "wind": 0.55, "aurora": 0.0, "source": "trad"}
 	drv.name = "AmbienceDriver"
 	root.add_child(drv)
 	dlg.start_dialogue("npc_village_elder", "village_elder_greeting")
 	_check(str(dlg.get_current_node().get("text", "")) == str(PINS["variant_elder_rain"]),
-		"DialogService reads the live driver band (rain row shown)")
+		"DialogService reads the live driver band and event (rain/storm_pack row shown)")
 	dlg.end_dialogue()
 	drv.queue_free()
 

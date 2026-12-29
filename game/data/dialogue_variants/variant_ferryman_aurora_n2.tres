@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_ferryman_aurora_n2"
+weather_event = "aurora_window"
+weather_band = "aurora"
+dialogue_id = "sundered_ferry_talk"
+node_index = 2
+speaker = "Old Brack"
+priority = 0
+text = "When the strait closed, four lengths of rock wall split the sea from the harbor folk. Under an aurora the Gull Island crossing reads calm, but the strait still remembers."

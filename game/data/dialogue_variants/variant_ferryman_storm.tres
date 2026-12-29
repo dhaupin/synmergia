@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1")
 id = "variant_ferryman_storm"
+weather_event = "storm_pack"
 weather_band = "storm"
 dialogue_id = "sundered_ferry_talk"
 node_index = 0

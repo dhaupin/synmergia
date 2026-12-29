@@ -2,7 +2,7 @@
 ##
 ## Step 1 of labs/prd-tres.md is the declaration. This test freezes the
 ## cleaned artifacts so they cannot drift back:
-##   - game/data/relations.json: 59 families, 120 edges, exact canonical set
+##   - game/data/relations.json: 59 families, 121 edges, exact canonical set
 ##     (sha256 of the sorted rows) and the dialogue_variants row with no
 ##     bogus id prefix.
 ##   - game/core/data/relation_families.gd is the same table the loader reads.
@@ -19,9 +19,9 @@ extends SceneTree
 const Families = preload("res://core/data/relation_families.gd")
 const DECL_PATH := "res://data/relations.json"
 const FAMILY_COUNT := 59
-const EDGE_COUNT := 120
+const EDGE_COUNT := 121
 const FAMILY_HASH := "7714a8dc385afb5ace4795d054c0eadec5a9c2aca69ec0d4964474ac3bef5b23"
-const EDGE_HASH := "43f817ae52ff1006947f785328b490448d9dc0dd187e9b145f62d897896fd67e"
+const EDGE_HASH := "d1d965414d690b1c6b52a5db2db7510a811f4f2820b0e796e291696296bd4ada"
 
 const KEPT_RESIDUE := {
 	"enemies.secondary_loot_table_id": ["ref", "loot_tables"],
@@ -156,6 +156,9 @@ func _run() -> void:
 		_check("kept residue edge %s -> %s" % [key, want[0]],
 			not got.is_empty() and got[0] == want[0] and got[1] == want[1]
 			and bool(got[2]) == (not is_literal))
+
+	_check("dialogue variants carry an optional weather_event -> weather_events ref",
+		edge_map.get("dialogue_variants.weather_event", []) == ["ref", "weather_events", false])
 
 	_check("currency split: loot_tables.currency_id -> currencies ref",
 		edge_map.get("loot_tables.currency_id", []) == ["ref", "currencies", true])

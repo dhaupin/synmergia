@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-29T05:14:11.889Z",
+  "lastSyncedAt": "2026-12-29T06:03:49.360Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -13,7 +13,7 @@
     "containers": 3,
     "content_packs": 2,
     "currencies": 5,
-    "dialogue_variants": 10,
+    "dialogue_variants": 54,
     "dialogues": 20,
     "enemies": 32,
     "events": 1,
@@ -9811,11 +9811,177 @@
     }
   },
   "dialogue_variants": {
+    "variant_apothecary_fog_n2": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_apothecary_fog_n2",
+      "weather_event": "storm_pack",
+      "weather_band": "storm",
+      "dialogue_id": "strand_apothecary_intro",
+      "node_index": 2,
+      "speaker": "Strand Apothecary",
+      "priority": 0,
+      "text": "Because the cove eats cork. Fog keeps the spray on the glass, and sea air needs different teas than the village draughts -- that is the whole trick.",
+      "_sourceFile": "game/data/dialogue_variants/variant_apothecary_fog_n2.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_apothecary_storm": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_apothecary_storm",
+      "weather_event": "storm_pack",
+      "weather_band": "storm",
+      "dialogue_id": "strand_apothecary_intro",
+      "node_index": 0,
+      "speaker": "Strand Apothecary",
+      "priority": 0,
+      "text": "Storm coming over the cove. Sea air needs different teas than the village draughts -- keep the glass waxed and the salt out.",
+      "_sourceFile": "game/data/dialogue_variants/variant_apothecary_storm.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_armorer_aurora": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_armorer_aurora",
+      "weather_event": "aurora_window",
+      "weather_band": "aurora",
+      "dialogue_id": "armory_capital_intro",
+      "node_index": 0,
+      "speaker": "Royal Armorer",
+      "priority": 0,
+      "text": "The rack does not mind a lit sky. Every piece here was mended in a cold forge, and it will hold under an aurora the same as under a storm.",
+      "_sourceFile": "game/data/dialogue_variants/variant_armorer_aurora.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_armorer_storm_n2": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_armorer_storm_n2",
+      "weather_event": "storm_pack",
+      "weather_band": "storm",
+      "dialogue_id": "armory_capital_intro",
+      "node_index": 2,
+      "speaker": "Royal Armorer",
+      "priority": 0,
+      "text": "I do. The Concord's rate book sets the price; my hands set the edge. The old machine ribs of Nexus Central have held worse than a storm.",
+      "_sourceFile": "game/data/dialogue_variants/variant_armorer_storm_n2.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_concord_banker_fog_n2": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_concord_banker_fog_n2",
+      "weather_event": "fog_mystery",
+      "weather_band": "cloudy",
+      "dialogue_id": "concord_banker_intro",
+      "node_index": 2,
+      "speaker": "Concord Banker",
+      "priority": 0,
+      "text": "The old machine dug deep before it slept. Fog above Novo Concord changes nothing below the plaza -- we only keep the door.",
+      "_sourceFile": "game/data/dialogue_variants/variant_concord_banker_fog_n2.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_concord_banker_storm": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_concord_banker_storm",
+      "weather_event": "storm_pack",
+      "weather_band": "storm",
+      "dialogue_id": "concord_banker_intro",
+      "node_index": 0,
+      "speaker": "Concord Banker",
+      "priority": 0,
+      "text": "The vault holds every posted rate, and the bullion sits under Novo Concord where the storm cannot reach it. Step up and leave the weather outside.",
+      "_sourceFile": "game/data/dialogue_variants/variant_concord_banker_storm.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_concord_smithy_fog": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_concord_smithy_fog",
+      "weather_event": "fog_mystery",
+      "weather_band": "cloudy",
+      "dialogue_id": "concord_smithy_intro",
+      "node_index": 0,
+      "speaker": "Concord Smithy",
+      "priority": 0,
+      "text": "Fog on the cove and city rates all the same. Bring me what is worn -- the damp finds every seam, and the bench is warm.",
+      "_sourceFile": "game/data/dialogue_variants/variant_concord_smithy_fog.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_concord_smithy_storm_n1": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_concord_smithy_storm_n1",
+      "weather_event": "storm_pack",
+      "weather_band": "storm",
+      "dialogue_id": "concord_smithy_intro",
+      "node_index": 1,
+      "speaker": "Concord Smithy",
+      "priority": 0,
+      "text": "Blades, plate, the lot. The rate book is the Concord's, and the price does not change with the customer -- storm wind just pulls the bellows harder.",
+      "_sourceFile": "game/data/dialogue_variants/variant_concord_smithy_storm_n1.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_deep_warden_aurora": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_deep_warden_aurora",
+      "weather_event": "aurora_window",
+      "weather_band": "aurora",
+      "dialogue_id": "deep_warden_greeting",
+      "node_index": 0,
+      "speaker": "Deep Warden",
+      "priority": 0,
+      "text": "A visitor, and the sky above the Deep Root is writing. The strata brightened before you landed; they always read the aurora first.",
+      "_sourceFile": "game/data/dialogue_variants/variant_deep_warden_aurora.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_deep_warden_aurora_n1": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_deep_warden_aurora_n1",
+      "weather_event": "aurora_window",
+      "weather_band": "aurora",
+      "dialogue_id": "deep_warden_greeting",
+      "node_index": 1,
+      "speaker": "Deep Warden",
+      "priority": 0,
+      "text": "Under everything. The green world above has a hollow, and when the sky over the Deep Root lights, the whole inner wall answers.",
+      "_sourceFile": "game/data/dialogue_variants/variant_deep_warden_aurora_n1.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_deep_warden_storm_n2": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_deep_warden_storm_n2",
+      "weather_event": "storm_pack",
+      "weather_band": "storm",
+      "dialogue_id": "deep_warden_greeting",
+      "node_index": 2,
+      "speaker": "Deep Warden",
+      "priority": 0,
+      "text": "Strata glow. They breathe once a day, and they hum louder when a storm rolls over the Deep Root. The Akkan Horde kept the highland cairns; down here I keep the tide count.",
+      "_sourceFile": "game/data/dialogue_variants/variant_deep_warden_storm_n2.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
     "variant_elder_aurora": {
       "script": {
         "_extResource": "1"
       },
       "id": "variant_elder_aurora",
+      "weather_event": "aurora_window",
       "weather_band": "aurora",
       "dialogue_id": "village_elder_greeting",
       "node_index": 0,
@@ -9830,6 +9996,7 @@
         "_extResource": "1"
       },
       "id": "variant_elder_cloudy",
+      "weather_event": "fog_mystery",
       "weather_band": "cloudy",
       "dialogue_id": "village_elder_greeting",
       "node_index": 0,
@@ -9839,11 +10006,27 @@
       "_sourceFile": "game/data/dialogue_variants/variant_elder_cloudy.tres",
       "_scriptClass": "DialogueVariantData"
     },
+    "variant_elder_fog_n2": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_elder_fog_n2",
+      "weather_event": "fog_mystery",
+      "weather_band": "cloudy",
+      "dialogue_id": "village_elder_greeting",
+      "node_index": 2,
+      "speaker": "Village Elder",
+      "priority": 0,
+      "text": "Fog on the Gloamwood, so the wolves will be bolder at the fence. A capable hand could earn good coin before the cloud lifts.",
+      "_sourceFile": "game/data/dialogue_variants/variant_elder_fog_n2.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
     "variant_elder_rain": {
       "script": {
         "_extResource": "1"
       },
       "id": "variant_elder_rain",
+      "weather_event": "storm_pack",
       "weather_band": "rain",
       "dialogue_id": "village_elder_greeting",
       "node_index": 0,
@@ -9858,6 +10041,7 @@
         "_extResource": "1"
       },
       "id": "variant_elder_storm",
+      "weather_event": "storm_pack",
       "weather_band": "storm",
       "dialogue_id": "village_elder_greeting",
       "node_index": 0,
@@ -9867,11 +10051,42 @@
       "_sourceFile": "game/data/dialogue_variants/variant_elder_storm.tres",
       "_scriptClass": "DialogueVariantData"
     },
+    "variant_elder_storm_n1": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_elder_storm_n1",
+      "weather_event": "storm_pack",
+      "weather_band": "storm",
+      "dialogue_id": "village_elder_greeting",
+      "node_index": 1,
+      "speaker": "Village Elder",
+      "priority": 0,
+      "text": "We are a small community, but we have weathered many storms. The Home Ring is our east wall, the High Tarn feeds our water, and Haven Shore is the one flat landing a caravan trusts in weather like this.",
+      "_sourceFile": "game/data/dialogue_variants/variant_elder_storm_n1.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_ferryman_aurora_n2": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_ferryman_aurora_n2",
+      "weather_event": "aurora_window",
+      "weather_band": "aurora",
+      "dialogue_id": "sundered_ferry_talk",
+      "node_index": 2,
+      "speaker": "Old Brack",
+      "priority": 0,
+      "text": "When the strait closed, four lengths of rock wall split the sea from the harbor folk. Under an aurora the Gull Island crossing reads calm, but the strait still remembers.",
+      "_sourceFile": "game/data/dialogue_variants/variant_ferryman_aurora_n2.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
     "variant_ferryman_cloudy": {
       "script": {
         "_extResource": "1"
       },
       "id": "variant_ferryman_cloudy",
+      "weather_event": "fog_mystery",
       "weather_band": "cloudy",
       "dialogue_id": "sundered_ferry_talk",
       "node_index": 0,
@@ -9881,11 +10096,27 @@
       "_sourceFile": "game/data/dialogue_variants/variant_ferryman_cloudy.tres",
       "_scriptClass": "DialogueVariantData"
     },
+    "variant_ferryman_fog_n1": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_ferryman_fog_n1",
+      "weather_event": "fog_mystery",
+      "weather_band": "cloudy",
+      "dialogue_id": "sundered_ferry_talk",
+      "node_index": 1,
+      "speaker": "Old Brack",
+      "priority": 0,
+      "text": "The shoal took the barque once -- HER, the first one. In fog I know the channel by the sound of it, and I still say do not follow her in the dark.",
+      "_sourceFile": "game/data/dialogue_variants/variant_ferryman_fog_n1.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
     "variant_ferryman_storm": {
       "script": {
         "_extResource": "1"
       },
       "id": "variant_ferryman_storm",
+      "weather_event": "storm_pack",
       "weather_band": "storm",
       "dialogue_id": "sundered_ferry_talk",
       "node_index": 0,
@@ -9895,11 +10126,57 @@
       "_sourceFile": "game/data/dialogue_variants/variant_ferryman_storm.tres",
       "_scriptClass": "DialogueVariantData"
     },
+    "variant_ferryman_storm_n3": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_ferryman_storm_n3",
+      "weather_event": "storm_pack",
+      "weather_band": "storm",
+      "dialogue_id": "sundered_ferry_talk",
+      "node_index": 3,
+      "speaker": "Old Brack",
+      "priority": 0,
+      "text": "Mag marks crates the tide keeps lifting along the shoal. When the storm stirs the strait, haul three onto the headland before the turn or the sea keeps them.",
+      "_sourceFile": "game/data/dialogue_variants/variant_ferryman_storm_n3.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_fixer_fog": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_fixer_fog",
+      "weather_event": "fog_mystery",
+      "weather_band": "cloudy",
+      "dialogue_id": "underdeck_fixer_intro",
+      "node_index": 0,
+      "speaker": "Underdeck Fixer",
+      "priority": 0,
+      "text": "Fog above, quiet below. You found this stall with nobody showing you -- that is the first thing I like about you.",
+      "_sourceFile": "game/data/dialogue_variants/variant_fixer_fog.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_fixer_storm_n1": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_fixer_storm_n1",
+      "weather_event": "storm_pack",
+      "weather_band": "storm",
+      "dialogue_id": "underdeck_fixer_intro",
+      "node_index": 1,
+      "speaker": "Underdeck Fixer",
+      "priority": 0,
+      "text": "Scrap in, scrip out. When the storm shuts the upper markets, the deep ledger signs for itself. The Neutral roads carry what the Concord would rather not see. Look if you like.",
+      "_sourceFile": "game/data/dialogue_variants/variant_fixer_storm_n1.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
     "variant_herald_aurora": {
       "script": {
         "_extResource": "1"
       },
       "id": "variant_herald_aurora",
+      "weather_event": "aurora_window",
       "weather_band": "aurora",
       "dialogue_id": "concord_herald_intro",
       "node_index": 0,
@@ -9909,11 +10186,72 @@
       "_sourceFile": "game/data/dialogue_variants/variant_herald_aurora.tres",
       "_scriptClass": "DialogueVariantData"
     },
+    "variant_herald_aurora_n1": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_herald_aurora_n1",
+      "weather_event": "aurora_window",
+      "weather_band": "aurora",
+      "dialogue_id": "concord_herald_intro",
+      "node_index": 1,
+      "speaker": "Concord Herald",
+      "priority": 0,
+      "text": "A ledger made of stone, sealed under a lit sky. The deeds and degree stakes read the same, and the Novo Concord keeps its record whether the aurora writes or not.",
+      "_sourceFile": "game/data/dialogue_variants/variant_herald_aurora_n1.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_herald_kp_gate_n3": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_herald_kp_gate_n3",
+      "weather_event": "kp_gate",
+      "weather_band": "aurora",
+      "dialogue_id": "concord_herald_intro",
+      "node_index": 3,
+      "speaker": "Concord Herald",
+      "priority": 0,
+      "text": "The pillar keeps its own ledger. When the tempest burns green, come back with a deed to seal - not a story about one.",
+      "_sourceFile": "game/data/dialogue_variants/variant_herald_kp_gate_n3.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_herbalist_fog_n1": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_herbalist_fog_n1",
+      "weather_event": "fog_mystery",
+      "weather_band": "cloudy",
+      "dialogue_id": "village_herbalist_intro",
+      "node_index": 1,
+      "speaker": "Herbalist",
+      "priority": 0,
+      "text": "Tinctures, salves, the usual -- grown or wrung, nothing conjured. Sea-glass jars for the strand, and keep the lids waxed while fog lifts the spores off the Gloamwood.",
+      "_sourceFile": "game/data/dialogue_variants/variant_herbalist_fog_n1.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_herbalist_fog_n5": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_herbalist_fog_n5",
+      "weather_event": "fog_mystery",
+      "weather_band": "cloudy",
+      "dialogue_id": "village_herbalist_intro",
+      "node_index": 5,
+      "speaker": "Herbalist",
+      "priority": 0,
+      "text": "Stripped to the stalk, every bed of it. Fog on the Gloamwood Meadow means the Bloom is moving under the treeline. Four whole caps and I can read the roots.",
+      "_sourceFile": "game/data/dialogue_variants/variant_herbalist_fog_n5.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
     "variant_herbalist_rain": {
       "script": {
         "_extResource": "1"
       },
       "id": "variant_herbalist_rain",
+      "weather_event": "storm_pack",
       "weather_band": "rain",
       "dialogue_id": "village_herbalist_intro",
       "node_index": 0,
@@ -9928,6 +10266,7 @@
         "_extResource": "1"
       },
       "id": "variant_herbalist_storm",
+      "weather_event": "storm_pack",
       "weather_band": "storm",
       "dialogue_id": "village_herbalist_intro",
       "node_index": 0,
@@ -9935,6 +10274,81 @@
       "priority": 0,
       "text": "Hear that wind? The Bloom stirs when the sky turns loud. I have salves for what walks out of the trees after.",
       "_sourceFile": "game/data/dialogue_variants/variant_herbalist_storm.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_herbalist_storm_n8": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_herbalist_storm_n8",
+      "weather_event": "storm_pack",
+      "weather_band": "storm",
+      "dialogue_id": "village_herbalist_intro",
+      "node_index": 8,
+      "speaker": "Herbalist",
+      "priority": 0,
+      "text": "Mind the tusks. A boar that has been eating mooncap roots fights harder, and a storm will push them down from the Gloamwood Meadow in droves.",
+      "_sourceFile": "game/data/dialogue_variants/variant_herbalist_storm_n8.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_jeweler_fog": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_jeweler_fog",
+      "weather_event": "fog_mystery",
+      "weather_band": "cloudy",
+      "dialogue_id": "jeweler_haven_intro",
+      "node_index": 0,
+      "speaker": "Haven Jeweler",
+      "priority": 0,
+      "text": "Do wash your hands first, dear. Fog on the Haven shore brings salt to the bench, and salt is the enemy of cut pearl.",
+      "_sourceFile": "game/data/dialogue_variants/variant_jeweler_fog.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_jeweler_fog_n2": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_jeweler_fog_n2",
+      "weather_event": "fog_mystery",
+      "weather_band": "cloudy",
+      "dialogue_id": "jeweler_haven_intro",
+      "node_index": 2,
+      "speaker": "Haven Jeweler",
+      "priority": 0,
+      "text": "The money, dear, was never in the gold -- it is in the sea. Fog over the trench brings abyss pearl up, and a Frostpine Stela setting pays for the Haven Shore roofs.",
+      "_sourceFile": "game/data/dialogue_variants/variant_jeweler_fog_n2.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_master_trainer_aurora_n2": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_master_trainer_aurora_n2",
+      "weather_event": "aurora_window",
+      "weather_band": "aurora",
+      "dialogue_id": "master_trainer_intro",
+      "node_index": 2,
+      "speaker": "Master Trainer",
+      "priority": 0,
+      "text": "A signature is a promise about how you fight. You choose it at the tenth level and live with it -- even under a sky that writes.",
+      "_sourceFile": "game/data/dialogue_variants/variant_master_trainer_aurora_n2.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_master_trainer_fog": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_master_trainer_fog",
+      "weather_event": "fog_mystery",
+      "weather_band": "cloudy",
+      "dialogue_id": "master_trainer_intro",
+      "node_index": 0,
+      "speaker": "Master Trainer",
+      "priority": 0,
+      "text": "Fog on the strand and your stance is still your own. Good. I teach the old arts the same in grey weather as in bright.",
+      "_sourceFile": "game/data/dialogue_variants/variant_master_trainer_fog.tres",
       "_scriptClass": "DialogueVariantData"
     },
     "variant_merchant_clear": {
@@ -9949,6 +10363,261 @@
       "priority": 0,
       "text": "Sky's clear and the roads are dry. Good day to trade -- take a look around.",
       "_sourceFile": "game/data/dialogue_variants/variant_merchant_clear.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_merchant_storm_n1": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_merchant_storm_n1",
+      "weather_event": "storm_pack",
+      "weather_band": "storm",
+      "dialogue_id": "merchant_greeting",
+      "node_index": 1,
+      "speaker": "Merchant",
+      "priority": 0,
+      "text": "Browse at your leisure. The storm keeps the roads quiet, so I buy unwanted items at fair prices and pay in coin, not in weather.",
+      "_sourceFile": "game/data/dialogue_variants/variant_merchant_storm_n1.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_salvor_fog_n2": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_salvor_fog_n2",
+      "weather_event": "fog_mystery",
+      "weather_band": "cloudy",
+      "dialogue_id": "sundered_salvor_talk",
+      "node_index": 2,
+      "speaker": "Mag",
+      "priority": 0,
+      "text": "Timber, ore, stone -- what the strait beats loose. Fog hides the wrecks, and the Golden Veldt Totem trade pays for what the shoal gives back.",
+      "_sourceFile": "game/data/dialogue_variants/variant_salvor_fog_n2.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_salvor_storm": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_salvor_storm",
+      "weather_event": "storm_pack",
+      "weather_band": "storm",
+      "dialogue_id": "sundered_salvor_talk",
+      "node_index": 0,
+      "speaker": "Mag",
+      "priority": 0,
+      "text": "The storm is stirring the Sundered Strait, and the shoal keeps what it takes. Rope, boots, and nerve -- you will want all three before the barque sails.",
+      "_sourceFile": "game/data/dialogue_variants/variant_salvor_storm.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_salvor_storm_n1": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_salvor_storm_n1",
+      "weather_event": "storm_pack",
+      "weather_band": "storm",
+      "dialogue_id": "sundered_salvor_talk",
+      "node_index": 1,
+      "speaker": "Mag",
+      "priority": 0,
+      "text": "Claims it, anyway. The storm keeps the first barque wedged in the shoal's spine. Nobody has paid my diving fee to find out -- and I do NOT lie about the fee.",
+      "_sourceFile": "game/data/dialogue_variants/variant_salvor_storm_n1.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_smithy_fog_n1": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_smithy_fog_n1",
+      "weather_event": "fog_mystery",
+      "weather_band": "cloudy",
+      "dialogue_id": "blacksmith_village_intro",
+      "node_index": 1,
+      "speaker": "Village Smithy",
+      "priority": 0,
+      "text": "Work's the reason I keep the fire lit. Fog brings the damp into every seam, and steel that is only as honest as the person at the anvil will not hold against it.",
+      "_sourceFile": "game/data/dialogue_variants/variant_smithy_fog_n1.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_smithy_storm": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_smithy_storm",
+      "weather_event": "storm_pack",
+      "weather_band": "storm",
+      "dialogue_id": "blacksmith_village_intro",
+      "node_index": 0,
+      "speaker": "Village Smithy",
+      "priority": 0,
+      "text": "Wind coming down off the Home Ring. Good weather for a hot forge -- Human Alliance steel is built to outlast the storm, not to shine in it. Come close and let's have a proper word.",
+      "_sourceFile": "game/data/dialogue_variants/variant_smithy_storm.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_strand_keeper_fog": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_strand_keeper_fog",
+      "weather_event": "fog_mystery",
+      "weather_band": "cloudy",
+      "dialogue_id": "strand_keeper_greeting",
+      "node_index": 0,
+      "speaker": "Strand Keeper",
+      "priority": 0,
+      "text": "Fog sits on the baywalk and hides who comes in on the tide. I keep the ledger of every arrival, and today I am writing carefully.",
+      "_sourceFile": "game/data/dialogue_variants/variant_strand_keeper_fog.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_strand_keeper_kp_gate_n2": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_strand_keeper_kp_gate_n2",
+      "weather_event": "kp_gate",
+      "weather_band": "aurora",
+      "dialogue_id": "strand_keeper_greeting",
+      "node_index": 2,
+      "speaker": "Strand Keeper",
+      "priority": 0,
+      "text": "The Concord does not rule. It records. When the tempest burns green over the cove, the Herald keeps the stone and I keep the street honest around it.",
+      "_sourceFile": "game/data/dialogue_variants/variant_strand_keeper_kp_gate_n2.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_strand_keeper_storm_n1": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_strand_keeper_storm_n1",
+      "weather_event": "storm_pack",
+      "weather_band": "storm",
+      "dialogue_id": "strand_keeper_greeting",
+      "node_index": 1,
+      "speaker": "Strand Keeper",
+      "priority": 0,
+      "text": "Nexus Central. The Synthetic Collective works beneath the old machine's ribs -- timber against hull, conduit under plaza. In a storm the plaza keeps the water, and the workshop outlives its owner still.",
+      "_sourceFile": "game/data/dialogue_variants/variant_strand_keeper_storm_n1.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_strand_merchant_fog_n2": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_strand_merchant_fog_n2",
+      "weather_event": "fog_mystery",
+      "weather_band": "cloudy",
+      "dialogue_id": "strand_merchant_intro",
+      "node_index": 2,
+      "speaker": "Strand Merchant",
+      "priority": 0,
+      "text": "Anything honest and haulable -- scrap, salvage, the odd thing the tide left you. Fog brings in flotsam from the Emberreach Arch, the Verdant Shrine, and the Pale Cairn roads alike.",
+      "_sourceFile": "game/data/dialogue_variants/variant_strand_merchant_fog_n2.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_strand_merchant_storm": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_strand_merchant_storm",
+      "weather_event": "storm_pack",
+      "weather_band": "storm",
+      "dialogue_id": "strand_merchant_intro",
+      "node_index": 0,
+      "speaker": "Strand Merchant",
+      "priority": 0,
+      "text": "The cove carries everything, and a storm makes the crates dearer. What the village store stocks, I stock at city rates -- if the barque runs.",
+      "_sourceFile": "game/data/dialogue_variants/variant_strand_merchant_storm.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_tidewright_storm": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_tidewright_storm",
+      "weather_event": "storm_pack",
+      "weather_band": "storm",
+      "dialogue_id": "tidewright_fenwick_intro",
+      "node_index": 0,
+      "speaker": "Haven Tidewright",
+      "priority": 0,
+      "text": "Mind the tar bucket, the yard is wet through. Half this village's fence is my hand, and the other half is what the storm takes back; I drink to both.",
+      "_sourceFile": "game/data/dialogue_variants/variant_tidewright_storm.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_tidewright_storm_n3": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_tidewright_storm_n3",
+      "weather_event": "storm_pack",
+      "weather_band": "storm",
+      "dialogue_id": "tidewright_fenwick_intro",
+      "node_index": 3,
+      "speaker": "Haven Tidewright",
+      "priority": 0,
+      "text": "Timber out of the reclaim I pay honest coin for, and salt pork if it is salted PROPERLY. A storm will test every fence between here and the Sundered Strait.",
+      "_sourceFile": "game/data/dialogue_variants/variant_tidewright_storm_n3.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_village_banker_fog_n2": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_village_banker_fog_n2",
+      "weather_event": "fog_mystery",
+      "weather_band": "cloudy",
+      "dialogue_id": "village_banker_intro",
+      "node_index": 2,
+      "speaker": "Village Banker",
+      "priority": 0,
+      "text": "Coin, and the things adventurers lose to the sea. Fog on the Haven shore brings the salvage up, and a kept thing is a thing the tide cannot take twice.",
+      "_sourceFile": "game/data/dialogue_variants/variant_village_banker_fog_n2.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_village_banker_storm": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_village_banker_storm",
+      "weather_event": "storm_pack",
+      "weather_band": "storm",
+      "dialogue_id": "village_banker_intro",
+      "node_index": 0,
+      "speaker": "Village Banker",
+      "priority": 0,
+      "text": "Storm at the walls, and the keep's walls are older than the Concord's ledger. Coin or keepsakes -- the vault holds both.",
+      "_sourceFile": "game/data/dialogue_variants/variant_village_banker_storm.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_warden_trainer_aurora": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_warden_trainer_aurora",
+      "weather_event": "aurora_window",
+      "weather_band": "aurora",
+      "dialogue_id": "warden_trainer_intro",
+      "node_index": 0,
+      "speaker": "Warden Trainer",
+      "priority": 0,
+      "text": "Feet square, blade steady. The sky writes, and the Academy's reach is long -- the basics are taught wherever a student stands.",
+      "_sourceFile": "game/data/dialogue_variants/variant_warden_trainer_aurora.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_warden_trainer_storm_n2": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_warden_trainer_storm_n2",
+      "weather_event": "storm_pack",
+      "weather_band": "storm",
+      "dialogue_id": "warden_trainer_intro",
+      "node_index": 2,
+      "speaker": "Warden Trainer",
+      "priority": 0,
+      "text": "Then square up. A skill is a promise about how you fight, and a storm is when the promise is tested. I will not make it for you.",
+      "_sourceFile": "game/data/dialogue_variants/variant_warden_trainer_storm_n2.tres",
       "_scriptClass": "DialogueVariantData"
     }
   },
