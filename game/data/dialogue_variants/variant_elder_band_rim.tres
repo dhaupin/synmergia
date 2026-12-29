@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_elder_band_rim"
+last_band = "biome_moon_rim"
+lore_zone = "zone_village_center"
+dialogue_id = "village_elder_greeting"
+node_index = 4
+speaker = "Village Elder"
+priority = 1
+text = "You have been up on the moon's rim? The record says {lore_detail}. The old roads reach farther than Haven's fence, young one, and you have walked one to its edge."

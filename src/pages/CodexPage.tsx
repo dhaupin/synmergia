@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Search, BookOpen, ArrowLeft } from 'lucide-react';
 
@@ -9,6 +9,10 @@ import {
   type CodexEntry,
   type CodexField,
   type RelatedGroup,
+  type SeenPlace,
+  placeMark,
+  placeRows,
+  readVisitedPlaces,
 } from '../lib/codex';
 
 // The Codex: a browsable read of the world's data files. Everything here
@@ -142,15 +146,60 @@ function RelatedPanel({
   );
 }
 
+function PlacesBlock({ places }: { places: SeenPlace[] }) {
+  if (places.length === 0) return null;
+  return (
+    <section className="mt-6" aria-labelledby="codex-places-heading">
+      <h3
+        id="codex-places-heading"
+        className="text-[11px] uppercase tracking-[0.24em] text-accent/80 mb-2"
+      >
+        Places
+      </h3>
+      <ul className="space-y-2">
+        {places.map((place) => (
+          <li
+            key={place.placeId}
+            className="rounded-lg border border-line px-3 py-2"
+            data-place-id={place.placeId}
+          >
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="text-sm text-ink">{place.title}</span>
+              <span
+                className={`text-[10px] uppercase tracking-[0.12em] px-1.5 py-0.5 rounded border shrink-0 ${
+                  place.seen
+                    ? 'border-accent/60 text-accent'
+                    : 'border-line text-ink-soft'
+                }`}
+              >
+                {placeMark(place.seen)}
+              </span>
+            </div>
+            {place.overview && (
+              <p className="mt-1 text-xs text-ink-soft leading-relaxed">{place.overview}</p>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function EntryDetail({
   entry,
   categoryLabel,
   onOpenEntry,
+  places,
 }: {
   entry: CodexEntry;
   categoryLabel: string;
   onOpenEntry: (categoryKey: string, entryId: string) => void;
+  places: SeenPlace[];
 }) {
+  const worldKey = entry.categoryKey === 'world_content'
+    ? entry.id.slice(entry.categoryKey.length + 1)
+    : '';
+  const entryPlaces = places.filter((p) => p.world === worldKey);
   return (
     <article className="rounded-xl border border-line bg-surface p-6">
       <p className="text-[11px] uppercase tracking-[0.24em] text-accent/80 mb-2">{categoryLabel}</p>
@@ -158,6 +207,8 @@ function EntryDetail({
       {entry.description && (
         <p className="mt-3 text-sm text-ink-soft leading-relaxed">{entry.description}</p>
       )}
+
+      <PlacesBlock places={entryPlaces} />
 
       {entry.fields.length > 0 && (
         <dl className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
@@ -185,6 +236,14 @@ export default function CodexPage() {
   const [catKey, setCatKey] = useState(categories[0]?.key ?? '');
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [visited, setVisited] = useState<Set<string>>(() => new Set());
+  const places = useMemo(() => placeRows(visited), [visited]);
+
+  // Read the walked place ids the game wrote to browser storage after mount,
+  // so the static prerender never touches window storage.
+  useEffect(() => {
+    setVisited(readVisitedPlaces());
+  }, []);
 
   const activeCat = categories.find((c) => c.key === catKey) ?? categories[0];
 
@@ -317,6 +376,7 @@ export default function CodexPage() {
               entry={selected}
               categoryLabel={activeCat?.label ?? ''}
               onOpenEntry={openEntry}
+              places={places}
             />
           ) : (
             <div className="rounded-xl border border-line bg-surface p-8 text-center text-ink-soft">

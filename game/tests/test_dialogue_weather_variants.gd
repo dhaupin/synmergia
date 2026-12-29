@@ -153,7 +153,10 @@ const PINS := {
 	"variant_smithy_storm_b": "Hear that wind off the ridge? Good weather to stand by a hot forge. If you have business with me, speak up before the bellows drown you out.",
 	"variant_concord_smithy_fog_b": "Fog on the cove and the bellows still breathing. Bring me a piece that is worn, not a piece that is wet. The rate book does not change for weather.",
 	"variant_elder_lore_haven": "The record of this village says it plainly: {lore_detail}. We only keep it standing.",
+	"variant_elder_band_rim": "You have been up on the moon's rim? The record says {lore_detail}. The old roads reach farther than Haven's fence, young one, and you have walked one to its edge.",
 	"variant_warden_lore_camp": "You are standing on {lore_detail}. The rest is what I keep.",
+	"variant_warden_band_crag": "You came back through the crag ring. The record says {lore_detail}. I count every slab on my rounds, and now you have walked them too.",
+	"variant_warden_band_grove": "You walked the dead grove. The record says {lore_detail}. I count those trunks on every circuit, and you have counted them now.",
 	"variant_herald_lore_nexus": "The pillar's record names this place plainly: {lore_detail}. We only keep the ledger.",
 	"variant_salvor_lore_strait": "The record names this water plainly: {lore_detail}. The shoal has been taking hulls since.",
 }
@@ -262,13 +265,14 @@ func _run() -> void:
 		var event_id := str(row.get("weather_event"))
 		var deed_plot := str(row.get("deed_plot"))
 		var lore_zone := str(row.get("lore_zone"))
+		var last_band := str(row.get("last_band"))
 		var tree := str(row.get("dialogue_id"))
 		var idx: int = int(row.get("node_index"))
 		var spk := str(row.get("speaker"))
 		var txt := str(row.get("text"))
 		if band != "" and not bands.has(band):
 			bad_fields.append("%s band=%s" % [vid, band])
-		if band == "" and event_id == "" and deed_plot == "" and lore_zone == "":
+		if band == "" and event_id == "" and deed_plot == "" and lore_zone == "" and last_band == "":
 			bad_fields.append("%s has no condition" % vid)
 		if event_id != "" and not event_ids.has(event_id):
 			bad_fields.append("%s event=%s" % [vid, event_id])
@@ -283,6 +287,13 @@ func _run() -> void:
 				bad_fields.append("%s lore line has no {lore_detail}" % vid)
 			if not ds.has_method("get_lore_detail") or str(ds.get_lore_detail(lore_zone)) == "":
 				bad_fields.append("%s lore detail empty" % vid)
+		if last_band != "":
+			if ds.get_lore_for_place(last_band).is_empty():
+				bad_fields.append("%s last_band=%s" % [vid, last_band])
+			if txt.find("{lore_detail}") < 0:
+				bad_fields.append("%s band line has no {lore_detail}" % vid)
+			if not ds.has_method("get_lore_detail") or str(ds.get_lore_detail(last_band)) == "":
+				bad_fields.append("%s band detail empty" % vid)
 		if not vid.begins_with("variant_"):
 			bad_fields.append("%s id prefix" % vid)
 		if txt.strip_edges() == "" or not _ascii(txt):
@@ -300,9 +311,16 @@ func _run() -> void:
 				var node: Dictionary = tree_res.get_node(idx)
 				if str(node.get("speaker", "")) != spk:
 					bad_refs.append("%s speaker=%s (node says %s)" % [vid, spk, str(node.get("speaker", ""))])
-		if row.applies_to(band, [event_id] if event_id != "" else [], tree, idx, spk, deed_plot, lore_zone) != true:
+		if row.applies_to(band, [event_id] if event_id != "" else [], tree, idx, spk, deed_plot, lore_zone, last_band) != true:
 			bad_fields.append("%s does not apply to its own key" % vid)
-		if deed_plot != "":
+		if last_band != "":
+			if row.applies_to(band, [], tree, idx, spk, "", lore_zone, "") != false:
+				bad_fields.append("%s applies with no walked band" % vid)
+			if row.applies_to(band, [], tree, idx, spk, "", lore_zone, "biome_moon_regolith") != false:
+				bad_fields.append("%s applies after a different band" % vid)
+			if row.applies_to(band, [], tree, idx, spk, "", "zone_not_here", last_band) != false:
+				bad_fields.append("%s applies outside its lore zone" % vid)
+		elif deed_plot != "":
 			if row.applies_to(band, [], tree, idx, spk, "plot_not_held", lore_zone) != false:
 				bad_fields.append("%s applies without its deed" % vid)
 		elif lore_zone != "":
@@ -332,6 +350,7 @@ func _run() -> void:
 		var event_id := str(row.get("weather_event"))
 		var deed_plot := str(row.get("deed_plot"))
 		var lore_zone := str(row.get("lore_zone"))
+		var last_band := str(row.get("last_band"))
 		var tree := str(row.get("dialogue_id"))
 		var idx: int = int(row.get("node_index"))
 		var tree_res = dlg.get_dialogue(tree)
@@ -344,6 +363,7 @@ func _run() -> void:
 			if seam_pm != null and seam_pm.has_method("set_local_player"):
 				seam_pm.set_local_player(null)
 		dlg.set_local_place_override(lore_zone)
+		dlg.set_last_band_override(last_band)
 		dlg.set_weather_band_override(band)
 		dlg.set_weather_event_override(event_id)
 		var path := _path_to(tree_res, idx)
@@ -371,7 +391,9 @@ func _run() -> void:
 		var seen_again: Dictionary = dlg.get_current_node()
 		var base_node: Dictionary = tree_res.get_node(idx)
 		var expected_text: String = str(PINS[vid])
-		if lore_zone != "":
+		if last_band != "":
+			expected_text = row.resolved_text(str(ds.get_lore_detail(last_band)))
+		elif lore_zone != "":
 			expected_text = row.resolved_text(str(ds.get_lore_detail(lore_zone)))
 		if str(seen.get("text", "")) != expected_text:
 			swap_bad.append("%s text=%s" % [vid, str(seen.get("text", "")).substr(0, 30)])
@@ -386,6 +408,7 @@ func _run() -> void:
 	if seam_pm != null and seam_pm.has_method("set_local_player"):
 		seam_pm.set_local_player(null)
 	dlg.set_local_place_override("")
+	dlg.set_last_band_override("")
 	seam_deed_body.queue_free()
 	dlg.reset_talk_memory()
 	_check(swap_bad.is_empty(), "every variant swaps its own node line and keeps speaker/choices: %s" % str(swap_bad))

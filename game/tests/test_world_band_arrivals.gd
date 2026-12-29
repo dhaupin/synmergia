@@ -287,13 +287,13 @@ func _run() -> void:
 	var rim_row: Dictionary = ds.get_lore_for_band("biome_moon_rim")
 	var crag_row: Dictionary = ds.get_lore_for_band("biome_underworld_crag_ring")
 	_check(labels.has("Places You Have Walked"), "the Chronicle lists the places you have walked")
-	_check(labels.has(str(rim_row.get("title", ""))) and labels.has(str(rim_row.get("overview", ""))),
-		"the Chronicle lists a walked moon band with its lore text", str(rim_row.get("title", "")))
-	_check(labels.has(str(crag_row.get("title", ""))) and labels.has(str(crag_row.get("overview", ""))),
-		"the Chronicle lists a walked underworld band with its lore text", str(crag_row.get("title", "")))
+	_check(labels.has("%s [seen]" % str(rim_row.get("title", ""))) and labels.has(str(rim_row.get("overview", ""))),
+		"the Chronicle lists a walked moon band with its lore text and seen mark", str(rim_row.get("title", "")))
+	_check(labels.has("%s [seen]" % str(crag_row.get("title", ""))) and labels.has(str(crag_row.get("overview", ""))),
+		"the Chronicle lists a walked underworld band with its lore text and seen mark", str(crag_row.get("title", "")))
 	var all_band_titles := true
 	for bid in expected_order:
-		if not labels.has(_band_title(ds, bid)):
+		if not labels.has("%s [seen]" % _band_title(ds, bid)):
 			all_band_titles = false
 	_check(all_band_titles, "the Chronicle lists all eight walked bands by their lore titles")
 

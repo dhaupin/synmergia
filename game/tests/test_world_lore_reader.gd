@@ -221,8 +221,8 @@ func _run() -> void:
 	var labels: Array = []
 	_collect_labels(chronicle._sections, labels)
 	_check(labels.has("Places You Have Walked"), "the Chronicle lists the places you have walked")
-	_check(labels.has(str(lore_a.get("title", ""))) and labels.has(str(lore_b.get("title", ""))),
-		"the Chronicle lists both walked places by their lore titles")
+	_check(labels.has("%s [seen]" % str(lore_a.get("title", ""))) and labels.has("%s [seen]" % str(lore_b.get("title", ""))),
+		"the Chronicle lists both walked places by their lore titles with the seen mark")
 
 	var codex_path := ProjectSettings.globalize_path("res://").trim_suffix("/").get_base_dir().path_join("src/data/godot_data.json")
 	var codex_raw := FileAccess.get_file_as_string(codex_path)

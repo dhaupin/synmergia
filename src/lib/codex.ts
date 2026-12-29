@@ -926,3 +926,83 @@ export function graphReport(): GraphReport {
 export function graphReportFor(decl: GraphDeclaration): GraphReport {
   return buildGraphReport(decl);
 }
+
+// ---- place lore and the walk ledger (T131) ----------------------------
+//
+// Place lore lives on the world_content records: one row per standable place,
+// scoped by zone_id or band_id. The in-game visit ledger (ZoneManager) writes
+// the walked place ids to browser storage under VISITED_PLACES_KEY, and the
+// Codex reads that same list to mark a place "seen" or "not seen". There is
+// no second count and no per-place field in the data.
+
+/** Must match ZoneManager.VISITED_STORAGE_KEY in the game. */
+export const VISITED_PLACES_KEY = 'synmergia.visitedPlaces';
+
+export interface LorePlace {
+  /** zone_id or band_id: the id the in-game visit ledger records. */
+  placeId: string;
+  /** The world_content payload key the place row lives on. */
+  world: string;
+  title: string;
+  overview: string;
+}
+
+export interface SeenPlace extends LorePlace {
+  seen: boolean;
+}
+
+/** The one mark a place row shows: seen or not seen. */
+export const placeMark = (seen: boolean): string => (seen ? 'seen' : 'not seen');
+
+/** Read the walked place ids the game wrote to browser storage. */
+export function readVisitedPlaces(
+  storage?: { getItem(key: string): string | null } | null,
+): Set<string> {
+  try {
+    const store = storage ?? (typeof window !== 'undefined' ? window.localStorage : null);
+    if (!store) return new Set();
+    const raw = store.getItem(VISITED_PLACES_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(
+      parsed.filter((id): id is string => typeof id === 'string' && id.trim() !== ''),
+    );
+  } catch {
+    return new Set();
+  }
+}
+
+let lorePlacesCache: LorePlace[] | null = null;
+
+/** Every place lore row, in authored record order, read from world_content. */
+export function lorePlaces(): LorePlace[] {
+  if (lorePlacesCache) return lorePlacesCache;
+  const out: LorePlace[] = [];
+  const worlds = DATA.world_content;
+  if (isRecordMap(worlds)) {
+    for (const [world, rec] of Object.entries(worlds)) {
+      if (!isRecordMap(rec)) continue;
+      const rows = coerceStructure(rec.lore) ?? rec.lore;
+      if (!Array.isArray(rows)) continue;
+      for (const row of rows) {
+        if (!isRecordMap(row)) continue;
+        const placeId = asText(row.zone_id) || asText(row.band_id);
+        if (!placeId) continue;
+        out.push({
+          placeId,
+          world,
+          title: asText(row.title) || titleCase(placeId),
+          overview: asText(row.overview),
+        });
+      }
+    }
+  }
+  lorePlacesCache = out;
+  return out;
+}
+
+/** Place rows with the one seen mark, driven by the walked place ids. */
+export function placeRows(visited: Set<string>): SeenPlace[] {
+  return lorePlaces().map((place) => ({ ...place, seen: visited.has(place.placeId) }));
+}

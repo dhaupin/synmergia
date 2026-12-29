@@ -32,6 +32,12 @@ class_name DialogueVariantData
 ## resolved from that zone's world_content lore overview by DialogService.
 ## Empty = no lore condition.
 @export var lore_zone: String = ""
+## The band the local player walked most recently (T131): applies only when
+## the last place in the shared session visit ledger is this band id. `text`
+## may carry `{lore_detail}`, filled from THIS band's own world_content row
+## (the band wins over lore_zone as the detail source). Empty = no band
+## condition.
+@export var last_band: String = ""
 ## The dialogue tree the line belongs to. Empty = any tree.
 @export var dialogue_id: String = ""
 ## The node index the line replaces. -1 = any node in the tree.
@@ -48,16 +54,18 @@ class_name DialogueVariantData
 
 
 ## True when this row replaces the line named by (band, events, tree, index,
-## speaker, owned_deed_plot, current_place). `events` is the active named
-## weather event ids (may be empty); `owned_deed_plot` is the local player's
-## housing deed plot id (empty when no deed is held); `current_place` is the
-## zone the local player stands in (empty when outside every zone). A row
-## needs at least one condition: a weather band, a named weather event, a deed
-## plot, or a lore zone. Every condition the row sets must match.
-func applies_to(band: String, events: Array, tree_id: String, index: int, speaker_name: String, owned_deed_plot: String = "", current_place: String = "") -> bool:
+## speaker, owned_deed_plot, current_place, last_band_walked). `events` is the
+## active named weather event ids (may be empty); `owned_deed_plot` is the
+## local player's housing deed plot id (empty when no deed is held);
+## `current_place` is the zone the local player stands in (empty when outside
+## every zone); `last_band_walked` is the last place in the session visit
+## ledger (a band id when the last walked place was a band). A row needs at
+## least one condition: a weather band, a named weather event, a deed plot, a
+## lore zone, or a last band. Every condition the row sets must match.
+func applies_to(band: String, events: Array, tree_id: String, index: int, speaker_name: String, owned_deed_plot: String = "", current_place: String = "", last_band_walked: String = "") -> bool:
 	if text == "":
 		return false
-	if weather_band == "" and weather_event == "" and deed_plot == "" and lore_zone == "":
+	if weather_band == "" and weather_event == "" and deed_plot == "" and lore_zone == "" and last_band == "":
 		return false
 	if weather_band != "" and weather_band.to_lower() != band.to_lower():
 		return false
@@ -66,6 +74,8 @@ func applies_to(band: String, events: Array, tree_id: String, index: int, speake
 	if deed_plot != "" and deed_plot != owned_deed_plot:
 		return false
 	if lore_zone != "" and lore_zone != current_place:
+		return false
+	if last_band != "" and last_band != last_band_walked:
 		return false
 	if dialogue_id != "" and dialogue_id != tree_id:
 		return false
@@ -76,7 +86,15 @@ func applies_to(band: String, events: Array, tree_id: String, index: int, speake
 	return true
 
 
-## The spoken text with `{lore_detail}` filled from the zone's own lore row.
+## The place whose lore overview fills `{lore_detail}` for this row: the band
+## when the row reacts to a walked band, otherwise the standing zone.
+func lore_source_id() -> String:
+	if last_band != "":
+		return last_band
+	return lore_zone
+
+
+## The spoken text with `{lore_detail}` filled from the place's own lore row.
 ## A row without the placeholder returns its text unchanged.
 func resolved_text(lore_detail: String = "") -> String:
 	if text.find("{lore_detail}") < 0:

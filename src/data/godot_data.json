@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-29T14:22:57.957Z",
+  "lastSyncedAt": "2026-12-29T19:11:33.482Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -13,7 +13,7 @@
     "containers": 3,
     "content_packs": 2,
     "currencies": 5,
-    "dialogue_variants": 99,
+    "dialogue_variants": 102,
     "dialogues": 20,
     "enemies": 32,
     "events": 1,
@@ -1477,6 +1477,13 @@
         "target": "dialogues",
         "kind": "ref",
         "required": true
+      },
+      {
+        "family": "dialogue_variants",
+        "field": "last_band",
+        "target": "biomes",
+        "kind": "ref",
+        "required": false
       },
       {
         "family": "dialogue_variants",
@@ -11938,6 +11945,21 @@
       "_sourceFile": "game/data/dialogue_variants/variant_elder_aurora.tres",
       "_scriptClass": "DialogueVariantData"
     },
+    "variant_elder_band_rim": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_elder_band_rim",
+      "last_band": "biome_moon_rim",
+      "lore_zone": "zone_village_center",
+      "dialogue_id": "village_elder_greeting",
+      "node_index": 4,
+      "speaker": "Village Elder",
+      "priority": 1,
+      "text": "You have been up on the moon's rim? The record says {lore_detail}. The old roads reach farther than Haven's fence, young one, and you have walked one to its edge.",
+      "_sourceFile": "game/data/dialogue_variants/variant_elder_band_rim.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
     "variant_elder_bloom_n2": {
       "script": {
         "_extResource": "1"
@@ -13014,6 +13036,36 @@
       "visit_ordinal": 1,
       "text": "Wind at the shutters and coin in the vault. Keep your business short and your hood up -- the keep does not open its doors twice for the same storm.",
       "_sourceFile": "game/data/dialogue_variants/variant_village_banker_storm_b.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_warden_band_crag": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_warden_band_crag",
+      "last_band": "biome_underworld_crag_ring",
+      "lore_zone": "zone_deep_root_camp",
+      "dialogue_id": "deep_warden_greeting",
+      "node_index": 4,
+      "speaker": "Deep Warden",
+      "priority": 1,
+      "text": "You came back through the crag ring. The record says {lore_detail}. I count every slab on my rounds, and now you have walked them too.",
+      "_sourceFile": "game/data/dialogue_variants/variant_warden_band_crag.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_warden_band_grove": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_warden_band_grove",
+      "last_band": "biome_underworld_dead_grove",
+      "lore_zone": "zone_deep_root_camp",
+      "dialogue_id": "deep_warden_greeting",
+      "node_index": 4,
+      "speaker": "Deep Warden",
+      "priority": 1,
+      "text": "You walked the dead grove. The record says {lore_detail}. I count those trunks on every circuit, and you have counted them now.",
+      "_sourceFile": "game/data/dialogue_variants/variant_warden_band_grove.tres",
       "_scriptClass": "DialogueVariantData"
     },
     "variant_warden_lore_camp": {
