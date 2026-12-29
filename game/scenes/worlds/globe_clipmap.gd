@@ -603,11 +603,12 @@ func _cold_reap() -> void:
 ## Install ready cold-build jobs IN ORDER on the main thread, at most
 ## `budget_ms` of install work per tick (the first ready job always
 ## makes progress; a job whose derive is still running blocks the later ones
-## so near-first order holds). T108: a DETAIL job's install is staged across
-## ticks -- `_install_step` advances the smooth-normal pass inside the tick
-## budget and the mesh is built + assigned once the pass completes -- so a
-## 24,576-tri patch no longer lands whole in one ~50 ms tick. Returns the
-## job names installed this tick.
+## so near-first order holds). T108/T109: EVERY job's install is staged
+## across ticks -- `_install_step` advances the smooth-normal pass inside the
+## tick budget and the mesh is built + assigned once the pass completes -- so
+## a 24,576-tri detail patch (~35-57 ms) no longer lands whole in one tick,
+## and a cap/ring install (5-14 ms) is split the same way. Returns the job
+## names installed this tick.
 func _advance_cold_build(budget_ms: float) -> Array:
 	var done: Array = []
 	if not _cold_pending:
@@ -641,16 +642,14 @@ func _advance_cold_build(budget_ms: float) -> Array:
 		if data != null:
 			var k: String = str(job["kind"])
 			var lv: int = int(job["level"])
-			if k == "detail":
-				var ins = job.get("install")
-				if ins == null:
-					ins = _install_begin(k, lv, data, job.get("water", []))
-					job["install"] = ins
-				if not _install_step(ins, deadline_us):
-					break
-			else:
-				_install_mesh(k, lv, data, job.get("water", []))
-			done.append("cap" if k == "cap" else ("detail" if k == "detail" else lv))
+			# T109: cap, ring and detail installs all run staged.
+			var ins = job.get("install")
+			if ins == null:
+				ins = _install_begin(k, lv, data, job.get("water", []))
+				job["install"] = ins
+			if not _install_step(ins, deadline_us):
+				break
+			done.append(_installed_name(k, lv))
 		_cold_next_install += 1
 		installed_any = true
 		if Time.get_ticks_msec() >= deadline:
@@ -895,10 +894,20 @@ func _smooth_terrain_normals(arrays: Array) -> Array:
 	return st.get("shaped", arrays)
 
 
-## Begin a BUDGETED mesh install (T108): `_install_step` advances the smooth
-## normals against a deadline and then builds + assigns the mesh. The detail
-## patch (24,576 tris) is ~90 % smooth-normal work, so staging it keeps the
-## cold-rebuild and re-centre detail install ticks inside the frame budget.
+## The `loaded` name for a job kind (T109): "cap", "detail" or the ring level.
+func _installed_name(kind: String, level: int) -> Variant:
+	if kind == "cap":
+		return "cap"
+	if kind == "detail":
+		return "detail"
+	return level
+
+
+## Begin a BUDGETED mesh install (T108/T109): `_install_step` advances the
+## smooth normals against a deadline and then builds + assigns the mesh. The
+## detail patch (24,576 tris) is ~90 % smooth-normal work, so staging it keeps
+## the cold-rebuild and re-centre detail install ticks inside the frame
+## budget; cap and ring installs use the same stage (T109).
 ## `_install_mesh` is the synchronous wrapper: both paths call `_apply_mesh`,
 ## so the installed mesh is identical.
 func _install_begin(kind: String, level: int, arrays: Array, water_arrays: Array = []) -> Dictionary:
@@ -1599,7 +1608,7 @@ func _advance_build(budget_ms: float) -> Array:
 		# pass completes; only then does the job leave the queue.
 		if job.has("install"):
 			if _install_step(job["install"], deadline_us):
-				done.append("detail")
+				done.append(_installed_name(str(job["kind"]), int(job["level"])))
 				_jobs.pop_front()
 			if Time.get_ticks_usec() >= deadline_us:
 				break
@@ -1708,7 +1717,7 @@ func _step_cap(job: Dictionary, done: Array, deadline: int) -> void:
 	if ri + 1 >= rows:
 		job["ri"] = rows
 		job["ci"] = 0
-		_commit_cap(st, stw, done)
+		_commit_cap(job, st, stw)
 
 
 ## The radial row radius of the polar cap grid (row k, fraction of r0).
@@ -1788,7 +1797,7 @@ func _step_ring(job: Dictionary, done: Array, deadline: int) -> void:
 	if int(job["ri"]) >= RSUB + 1:
 		job["ri"] = RSUB + 1
 		job["ci"] = 0
-		_commit_ring(level, st, stw, done)
+		_commit_ring(job, level, st, stw)
 
 
 func _row_radius(level: int, ri: int) -> float:
@@ -1839,14 +1848,17 @@ func _tri(st: SurfaceTool, p: Dictionary, q: Dictionary, r: Dictionary) -> void:
 		_add_vert(st, corners[i])
 
 
-func _commit_cap(st: SurfaceTool, stw: SurfaceTool, done: Array) -> void:
-	_install_mesh("cap", 0, st.commit_to_arrays(), stw.commit_to_arrays())
-	done.append("cap")
+## T109: the cap and ring installs are budgeted like the detail install --
+## the finished job hands its arrays to `_install_begin`, and `_advance_build`
+## advances the smooth-normal pass inside the tick budget on the next ticks.
+## The job stays in the queue until its install lands, and only then does its
+## name appear in `loaded`.
+func _commit_cap(job: Dictionary, st: SurfaceTool, stw: SurfaceTool) -> void:
+	job["install"] = _install_begin("cap", 0, st.commit_to_arrays(), stw.commit_to_arrays())
 
 
-func _commit_ring(level: int, st: SurfaceTool, stw: SurfaceTool, done: Array) -> void:
-	_install_mesh("ring", level, st.commit_to_arrays(), stw.commit_to_arrays())
-	done.append(level)
+func _commit_ring(job: Dictionary, level: int, st: SurfaceTool, stw: SurfaceTool) -> void:
+	job["install"] = _install_begin("ring", level, st.commit_to_arrays(), stw.commit_to_arrays())
 
 
 ## -- detail patch (the cove shelf LOD) ---------------------------------

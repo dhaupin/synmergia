@@ -297,7 +297,7 @@ func _run() -> void:
 	# Headless MultiMesshes do not keep per-instance buffers, so the seat law
 	# is pinned from the builder source: every new builder seats through
 	# detail_seat_radial and raises its stems/crests with _y_scaled_basis.
-	var pl_src: String = FileAccess.get_file_as_string("res://core/world/prop_layer.gd")
+	var pl_src: String = (FileAccess.get_file_as_string("res://core/world/prop_layer.gd") + "\n" + FileAccess.get_file_as_string("res://core/world/prop_stream.gd") + "\n" + FileAccess.get_file_as_string("res://core/world/prop_builders.gd"))
 	var r12_src: String = pl_src.substr(pl_src.find("## Pan scrub (round 12)"))
 	r12_src = r12_src.substr(0, r12_src.find("## Detail prop build:"))
 	_check("R4e every round-12 builder seats through detail_seat_radial and no raw radius + lift",
@@ -390,9 +390,12 @@ func _run() -> void:
 		layer._register_land_harvest(rec2)
 	_check("R6 new kinds are decorative and register NO harvest node (%d -> %d)" % [
 		before_reg, layer._land_registered.size()], layer._land_registered.size() == before_reg)
-	var src: String = FileAccess.get_file_as_string("res://core/world/prop_layer.gd")
-	var harvest_src: String = src.substr(src.find("func _register_land_harvest("))
-	harvest_src = harvest_src.substr(0, harvest_src.find("\nfunc ", 10))
+	var src: String = (FileAccess.get_file_as_string("res://core/world/prop_layer.gd") + "\n" + FileAccess.get_file_as_string("res://core/world/prop_stream.gd") + "\n" + FileAccess.get_file_as_string("res://core/world/prop_builders.gd"))
+	var harvest_src: String = src.substr(src.find("func _register_land_harvest(layer,"))
+	var hcut: int = harvest_src.find("\nfunc ", 10)
+	if hcut < 0:
+		hcut = harvest_src.find("\nstatic func ", 10)
+	harvest_src = harvest_src.substr(0, hcut)
 	_check("R6b harvest law still lists only MUSHROOM/ORE/BUSH",
 		harvest_src.contains("KIND_MUSHROOM") and harvest_src.contains("KIND_ORE")
 		and harvest_src.contains("KIND_BUSH")

@@ -200,6 +200,53 @@ func _init() -> void:
 	_check("prop_layer.gd keeps the facade preload of prop_layout.gd",
 		src.contains("const PropLayout = preload(\"res://core/world/prop_layout.gd\")"))
 
+	# -- 6. T109: streaming + builders modules ------------------------------
+	var STREAM_PATH := "res://core/world/prop_stream.gd"
+	var BUILDERS_PATH := "res://core/world/prop_builders.gd"
+	var Stream = load(STREAM_PATH)
+	var Builders = load(BUILDERS_PATH)
+	_check("T109 modules exist and load (%s, %s)" % [STREAM_PATH, BUILDERS_PATH],
+		Stream != null and Builders != null
+			and FileAccess.file_exists(ProjectSettings.globalize_path(STREAM_PATH))
+			and FileAccess.file_exists(ProjectSettings.globalize_path(BUILDERS_PATH)))
+	_check("T109 modules are distinct from the facade and from each other",
+		Stream != Layer and Builders != Layer and Stream != Builders)
+	if Stream != null and Builders != null:
+		var facade_names: Dictionary = {}
+		for m in Layer.get_script_method_list():
+			facade_names[str(m.get("name", ""))] = true
+		var t109_missing: Array = []
+		var t109_total: int = 0
+		for pair in [[Stream, "stream"], [Builders, "builders"]]:
+			for m in (pair[0] as Script).get_script_method_list():
+				var mn: String = str(m.get("name", ""))
+				if mn == "":
+					continue
+				t109_total += 1
+				if not facade_names.has(mn):
+					t109_missing.append(str(pair[1]) + ":" + mn)
+		_check("T109 PropLayer exposes a facade method for every module function (%d checked, missing=%s)" % [t109_total, str(t109_missing)],
+			t109_missing.is_empty() and t109_total > 150)
+		var lsrc: String = FileAccess.get_file_as_string(LAYER_PATH)
+		var lcount: int = lsrc.split("\n").size() - 1
+		var scount: int = FileAccess.get_file_as_string(STREAM_PATH).split("\n").size() - 1
+		var bcount: int = FileAccess.get_file_as_string(BUILDERS_PATH).split("\n").size() - 1
+		_check("T109 prop_layer.gd preloads both modules and stays a small facade (%d lines; stream %d, builders %d; was 5,130)" % [lcount, scount, bcount],
+			lsrc.contains("const PropStream = preload(\"res://core/world/prop_stream.gd\")")
+				and lsrc.contains("const PropBuilders = preload(\"res://core/world/prop_builders.gd\")")
+				and lcount <= 1200 and scount > 1000 and bcount > 1000)
+		var inst2 = Layer.new()
+		var dir_t: Vector3 = Vector3(0.3, 0.5, -0.8).normalized()
+		var st_eq: bool = Layer.lichen_pad_col(0.4, 0.6) == Builders.lichen_pad_col(0.4, 0.6) \
+			and Layer.drygrass_stalk_height(0.8, 0.3) == Builders.drygrass_stalk_height(0.8, 0.3) \
+			and Layer.broadleaf_leaf_len(1.1, 0.2) == Builders.broadleaf_leaf_len(1.1, 0.2) \
+			and Layer.pinesapling_tier_radius(1.4, 0.5) == Builders.pinesapling_tier_radius(1.4, 0.5) \
+			and Layer._q64(3.14159) == Builders._q64(3.14159) \
+			and inst2._tangent_basis(dir_t, 0.7) == Builders._tangent_basis(inst2, dir_t, 0.7) \
+			and inst2.detail_seat_radial(10.0, 0.5) == Stream.detail_seat_radial(inst2, 10.0, 0.5)
+		_check("T109 facade answers identically to the modules (static colour/size law + instance basis/seat law)", st_eq)
+		inst2 = null
+
 	layer = null
 	_finish()
 
