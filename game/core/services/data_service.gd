@@ -130,54 +130,17 @@ var _loaded: bool = false
 ## ~0.55 s cold on a desktop and most of them (quests, achievements, titles,
 ## status effects, NPCs, furnishings, ...) are not touched by boot.
 const BOOT_CATEGORIES: Array = ["balance", "containers", "quality", "layer_profiles"]
-## Lazy category -> loader. `_ensure` runs a loader once per category.
-## "items" is one unit (weapons/armors/... plus accessories and the
-## item-scripted furnishings merge into _items in that order); "skills" also
-## scans recipes (load_skills). "furnishings" is listed after "items" so
-## loading every category never scans it twice.
-const CATEGORY_LOADERS: Dictionary = {
-	"skills": "_load_skill_catalog",
-	"recipes": "load_recipes",
-	"items": "_load_item_catalog",
-	"furnishings": "load_furnishings",
-	"enemies": "load_enemies",
-	"models": "load_models",
-	"classes": "load_classes",
-	"species": "load_species",
-	"factions": "load_factions",
-	"zones": "load_zones",
-	"territories": "load_territories",
-	"events": "load_events",
-	"houses": "load_houses",
-	"landmarks": "load_landmarks",
-	"npcs": "load_npcs",
-	"currencies": "load_currencies",
-	"mounts": "load_mounts",
-	"gates": "load_gates",
-	"security_gates": "load_security_gates",
-	"vehicles": "load_vehicles",
-	"movement_profiles": "load_movement_profiles",
-	"hitbox_profiles": "load_hitbox_profiles",
-	"calibration": "load_calibration",
-	"signs": "load_signs",
-	"roads": "load_roads",
-	"acts": "load_acts",
-	"mysteries": "load_mysteries",
-	"status_effects": "load_status_effects",
-	"quests": "load_quests",
-	"titles": "load_titles",
-	"achievements": "load_achievements",
-	"gateways": "load_gateways",
-	"hordes": "load_hordes",
-	"weather_events": "load_weather_events",
-	"dialogue_variants": "load_dialogue_variants",
-	"spawn_tables": "load_spawn_tables",
-	"world_content": "load_world_content",
-	"balance": "load_balance",
-	"containers": "load_containers",
-	"quality": "load_quality",
-	"layer_profiles": "load_layer_profiles",
-}
+
+## EXPORT-SAFE (S14-web): the exported pack converts .tres to .res +
+## .tres.remap sidecars, so a by-extension scan finds NOTHING. ResourceScan
+## handles all forms and dedupes them; only the id extraction stays local.
+const ResourceScan = preload("res://core/frame/srv/resource_scan.gd")
+
+## The declaration's generated family/category table (from data/relations.json).
+## The loader scans declared families and derives every category from this
+## table; a family or category that is not declared is refused by warning.
+const RelationFamilies = preload("res://core/data/relation_families.gd")
+
 ## Categories already loaded (eager or lazy). A second read never rescans.
 var _cat_loaded: Dictionary = {}
 
@@ -185,15 +148,15 @@ func _ready() -> void:
 	load_all_data()
 
 ## Load the boot-critical data from data/. The rest of the catalog loads on
-## its first read through `_ensure` (see CATEGORY_LOADERS); every getter calls
-## it, so a caller never sees an empty catalog.
+## its first read through `_ensure`; every getter calls it, so a caller never
+## sees an empty catalog.
 func load_all_data() -> void:
 	if _loaded:
 		return
 	for cat in BOOT_CATEGORIES:
 		_ensure([cat])
 	_loaded = true
-	GameLog.info("DataService: Loaded boot data (%d eager categories; %d lazy categories load on first read)" % [BOOT_CATEGORIES.size(), CATEGORY_LOADERS.size() - BOOT_CATEGORIES.size()])
+	GameLog.info("DataService: Loaded boot data (%d eager categories; %d lazy categories load on first read)" % [BOOT_CATEGORIES.size(), RelationFamilies.CATEGORIES.size() - BOOT_CATEGORIES.size()])
 
 ## Load the first catalog in `cats` that is not loaded yet. One gate for every
 ## lazy getter: a category scan runs at most once until reset.
@@ -201,41 +164,26 @@ func _ensure(cats: Array) -> void:
 	for cat in cats:
 		if _cat_loaded.has(cat):
 			continue
-		var loader: String = str(CATEGORY_LOADERS.get(cat, ""))
-		if loader == "":
+		if not RelationFamilies.CATEGORIES.has(cat):
 			GameLog.warn("DataService: unknown lazy category: " + str(cat))
 			continue
-		call(loader)
+		_load_category(str(cat))
 		_cat_loaded[cat] = true
 
-## Items unit: the item sub-catalogs, the accessories and the item-scripted
-## furnishings merged into _items (in that order: load_items clears _items).
-func _load_item_catalog() -> void:
-	load_items()
-	load_accessories()
-	load_furnishings()
-	_cat_loaded["items"] = true
-	_cat_loaded["furnishings"] = true
-
-## Skills unit: skills, the shared-verb family and recipes (load_skills scans
-## all three).
-func _load_skill_catalog() -> void:
-	load_skills()
-	_cat_loaded["skills"] = true
-	_cat_loaded["recipes"] = true
-
-## Scan directory for data resources. EXPORT-SAFE (S14-web): the
-## exported pack converts .tres to .res + .tres.remap sidecars, so a
-## by-extension scan finds NOTHING -- the boot showed "Loaded 0
-## species" inside the web client. ResourceScan handles all forms
-## and dedupes them; only the id extraction stays local.
-const ResourceScan = preload("res://core/frame/srv/resource_scan.gd")
-
-## The declaration's family table (generated from data/relations.json). The
-## per-family ASSIGNMENTS below still live here, but the LIST of families does
-## not: a scan of a directory the declaration does not know warns at boot and
-## fails test_data_family_parity. See labs/prd-tres.md, step 2.
-const RelationFamilies = preload("res://core/data/relation_families.gd")
+## One declared category's loader. Every category has a `load_<category>`
+## method; items also pull furnishings (item-scripted records merge into
+## _items), skills also pull recipes, as before.
+func _load_category(cat: String) -> void:
+	match cat:
+		"items":
+			load_items()
+			load_furnishings()
+			_cat_loaded["furnishings"] = true
+		"skills":
+			load_skills()
+			_cat_loaded["recipes"] = true
+		_:
+			call("load_" + cat)
 
 ## True when `key` names a family the .tres declaration knows. Reads the
 ## generated table, never a local list.
@@ -245,15 +193,27 @@ func is_declared_family(key: String) -> bool:
 			return true
 	return false
 
-func _scan_directory(path: String, resource_type: String) -> Dictionary:
-	var family: String = path.trim_prefix(_data_path).split("/")[0]
-	if not is_declared_family(family):
-		GameLog.warn("DataService: scanning undeclared data family: " + family)
+## THE declared-family scan. Every catalog scan goes through here: the family
+## key must be declared, and its directory comes from the declaration name.
+## `subdir` reads a declared sub-folder inside the family (skills/general).
+func _scan_family(key: String, subdir: String = "") -> Dictionary:
+	if not is_declared_family(key):
+		GameLog.warn("DataService: scanning undeclared data family: " + key)
+	var path: String = _data_path + key
+	if subdir != "":
+		path += "/" + subdir
 	var results := ResourceScan.load_dir(path, func(res: Resource, p: String):
 		return _get_resource_id(res, p.get_file()))
 	if results.is_empty() and DirAccess.open(path) == null:
 		GameLog.warn("DataService: Cannot open directory: " + path)
 	return results
+
+## Scan every declared family of one category (the declaration owns the list).
+func _scan_category(cat: String) -> Dictionary:
+	var out: Dictionary = {}
+	for fam in RelationFamilies.CATEGORY_FAMILIES.get(cat, []):
+		out.merge(_scan_family(str(fam)))
+	return out
 
 ## Load a single resource
 func load_resource(path: String) -> Resource:
@@ -274,16 +234,14 @@ func _get_resource_id(resource: Resource, filename: String) -> String:
 
 ## Load skills + recipes (data/skills/, data/recipes/)
 func load_skills() -> void:
-	_skills = _scan_directory(_data_path + "skills", "skill")
-	# The shared verbs are their own family under the same tree, so they ride
-	# the same scan shape. `_scan_directory` resolves the family from the
-	# path's first segment after data/ ("skills"), which the relation
-	# declaration knows, so this reads as a family, not a loose directory.
-	_general_skills = _scan_directory(_data_path + "skills/general", "skill")
-	_recipes = _scan_directory(_data_path + "recipes", "recipe")
+	_skills = _scan_category("skills")
+	# The shared verbs are their own folder under the declared skills family,
+	# read by the same declared-family scan.
+	_general_skills = _scan_family("skills", "general")
+	_recipes = _scan_category("recipes")
 	GameLog.info("DataService: Loaded %d skills" % _skills.size())
 
-## Load items from categorized subdirectories
+## Load items from every declared family in the items category.
 func load_items() -> void:
 	_items.clear()
 	_weapons.clear()
@@ -292,45 +250,38 @@ func load_items() -> void:
 	_resources.clear()
 	_misc.clear()
 
-	var weapon_paths := _scan_directory(_data_path + "weapons", "item")
-	_items.merge(weapon_paths)
-	_weapons = weapon_paths
-	var armor_paths := _scan_directory(_data_path + "armors", "item")
-	_items.merge(armor_paths)
-	_armors = armor_paths
-
-	var consumable_paths := _scan_directory(_data_path + "consumables", "item")
-	_items.merge(consumable_paths)
-	_consumables = consumable_paths
-
-	var resource_paths := _scan_directory(_data_path + "resources", "item")
-	_items.merge(resource_paths)
-	_resources = resource_paths
-
-	# data/items/ holds every leftover item class: coins, quest tokens,
-	# vanity, garbage loot. item_quest_* files are quest items (the
-	# naming lint enforces their quest_id ref).
-	var item_paths := _scan_directory(_data_path + "items", "item")
-	_items.merge(item_paths)
-	_misc = item_paths
+	for fam in RelationFamilies.CATEGORY_FAMILIES.get("items", []):
+		var recs := _scan_family(str(fam))
+		_items.merge(recs)
+		match str(fam):
+			"weapons":
+				_weapons = recs
+			"armors":
+				_armors = recs
+			"consumables":
+				_consumables = recs
+			"resources":
+				_resources = recs
+			"items":
+				_misc = recs
 
 	GameLog.info("DataService: Loaded %d items" % _items.size())
 
 ## Load enemies from data/enemies/
 func load_enemies() -> void:
-	_enemies = _scan_directory(_data_path + "enemies", "enemy")
+	_enemies = _scan_category("enemies")
 	GameLog.info("DataService: Loaded %d enemies" % _enemies.size())
 
 ## Load model records from data/models/. ResourceScan is recursive, so
 ## the family directories are one registry; the .glb assets are not resources.
 func load_models() -> void:
-	_models = _scan_directory(_data_path + "models", "model")
+	_models = _scan_category("models")
 	GameLog.info("DataService: Loaded %d models" % _models.size())
 
 ## Load balance records from data/balance/. Each record carries its own
 ## domain schema; the service consumes the record by id.
 func load_balance() -> void:
-	_balance = _scan_directory(_data_path + "balance", "balance")
+	_balance = _scan_category("balance")
 	GameLog.info("DataService: Loaded %d balance records" % _balance.size())
 	_install_scope_bands()
 	_install_intent_bounds()
@@ -819,33 +770,33 @@ func get_payment_sku_catalog() -> PaymentSkuCatalogData:
 
 ## Load classes from data/classes/
 func load_classes() -> void:
-	_classes = _scan_directory(_data_path + "classes", "class")
+	_classes = _scan_category("classes")
 	GameLog.info("DataService: Loaded %d classes" % _classes.size())
 
 ## Load species from data/species/
 func load_species() -> void:
-	_species = _scan_directory(_data_path + "species", "species")
+	_species = _scan_category("species")
 	GameLog.info("DataService: Loaded %d species" % _species.size())
 
 ## Load factions from data/factions/
 func load_factions() -> void:
-	_factions = _scan_directory(_data_path + "factions", "faction")
+	_factions = _scan_category("factions")
 	GameLog.info("DataService: Loaded %d factions" % _factions.size())
 
 ## Load zones from data/zones/
 func load_zones() -> void:
-	_zones = _scan_directory(_data_path + "zones", "zone")
+	_zones = _scan_category("zones")
 	GameLog.info("DataService: Loaded %d zones" % _zones.size())
 
 ## Load territories from data/territories/. A territory groups zones and
 ## owns faction/guild control; ZoneData stays geography-only.
 func load_territories() -> void:
-	_territories = _scan_directory(_data_path + "territories", "territory")
+	_territories = _scan_category("territories")
 	GameLog.info("DataService: Loaded %d territories" % _territories.size())
 
 ## Load events from data/events/
 func load_events() -> void:
-	_events = _scan_directory(_data_path + "events", "event")
+	_events = _scan_category("events")
 	GameLog.info("DataService: Loaded %d events" % _events.size())
 
 ## Load furnishings from data/furnishings/. Item-scripted furnishings (the
@@ -854,7 +805,7 @@ func load_events() -> void:
 ## Items, so placeable stations are bought/held/crafted goods. Pure
 ## FurnishingData entries stay furnishing-only.
 func load_furnishings() -> void:
-	var furnishing_paths := _scan_directory(_data_path + "furnishings", "furnishing")
+	var furnishing_paths := _scan_category("furnishings")
 	_furnishings = furnishing_paths
 	var furnishing_items := 0
 	for id in furnishing_paths:
@@ -868,7 +819,7 @@ func load_furnishings() -> void:
 ## HousingService.build_house raises). Unlike furnishings these are pure
 ## HouseData resources, never merged into _items.
 func load_houses() -> void:
-	_houses = _scan_directory(_data_path + "houses", "house")
+	_houses = _scan_category("houses")
 	GameLog.info("DataService: Loaded %d house tiers" % _houses.size())
 
 
@@ -879,7 +830,7 @@ func load_houses() -> void:
 ## A headless run (tests, server) installs HIGH: nothing is drawn, so the
 ## authored band is the honest answer.
 func load_quality() -> void:
-	_quality = _scan_directory(_data_path + "quality", "quality")
+	_quality = _scan_category("quality")
 	var tier: String = QualityTier.HIGH
 	var reason: String = "headless"
 	if DisplayServer.get_name() != "headless":
@@ -921,17 +872,17 @@ func get_quality_profile(id: String) -> Resource:
 ## A landmark is identity (name, direction, kind, zone); it is never travel
 ## and never a player pin. A travel-capable landmark names its gateway.
 func load_landmarks() -> void:
-	_landmarks = _scan_directory(_data_path + "landmarks", "landmark")
+	_landmarks = _scan_category("landmarks")
 	GameLog.info("DataService: Loaded %d landmarks" % _landmarks.size())
 
 ## Load NPCs from data/npc/
 func load_npcs() -> void:
-	_npcs = _scan_directory(_data_path + "npc", "npc")
+	_npcs = _scan_category("npcs")
 	GameLog.info("DataService: Loaded %d NPCs" % _npcs.size())
 
 ## Load currencies from data/currencies/
 func load_currencies() -> void:
-	_currencies = _scan_directory(_data_path + "currencies", "currency")
+	_currencies = _scan_category("currencies")
 	GameLog.info("DataService: Loaded %d currencies" % _currencies.size())
 
 ## Load mounts from data/mounts/ + data/gliders/ (S12.4: a sewn
@@ -939,13 +890,12 @@ func load_currencies() -> void:
 ## craft/ride/ledger paths resolve it through the same get_mount
 ## door; no second registry to drift).
 func load_mounts() -> void:
-	_mounts = _scan_directory(_data_path + "mounts", "mount")
-	_mounts.merge(_scan_directory(_data_path + "gliders", "mount"))
+	_mounts = _scan_category("mounts")
 	GameLog.info("DataService: Loaded %d mounts (incl. gliders)" % _mounts.size())
 
 ## Load ward gates from data/gates/ (the hard gate registry).
 func load_gates() -> void:
-	_gates = _scan_directory(_data_path + "gates", "gate")
+	_gates = _scan_category("gates")
 	GameLog.info("DataService: Loaded %d ward gates" % _gates.size())
 
 ## Load generic security gates from data/security/gates/. This is a
@@ -953,34 +903,34 @@ func load_gates() -> void:
 ## two families separate prevents an admin-keying record from ever being
 ## interpreted as a flood rule (or the reverse).
 func load_security_gates() -> void:
-	_security_gates = _scan_directory(_data_path + "security/gates", "gate_rule")
+	_security_gates = _scan_category("security_gates")
 	GameLog.info("DataService: Loaded %d security gate rules" % _security_gates.size())
 
 ## Load vehicles from data/vehicles/
 func load_vehicles() -> void:
-	_vehicles = _scan_directory(_data_path + "vehicles", "vehicle")
+	_vehicles = _scan_category("vehicles")
 	GameLog.info("DataService: Loaded %d vehicles" % _vehicles.size())
 
 ## Load accessories (rings, necklaces, cloaks, belts) from data/accessories/.
 ## Merged into _items so inventory/equip paths see them as plain Items.
 func load_accessories() -> void:
-	var acc_paths := _scan_directory(_data_path + "accessories", "item")
+	var acc_paths := _scan_family("accessories")
 	_items.merge(acc_paths)
 	GameLog.info("DataService: Loaded %d accessories" % acc_paths.size())
 
 ## Load movement profiles from data/movement_profiles/.
 func load_movement_profiles() -> void:
-	_movement_profiles = _scan_directory(_data_path + "movement_profiles", "movement")
+	_movement_profiles = _scan_category("movement_profiles")
 	GameLog.info("DataService: Loaded %d movement profiles" % _movement_profiles.size())
 
 ## Load hitbox profiles from data/hitbox_profiles/.
 func load_hitbox_profiles() -> void:
-	_hitbox_profiles = _scan_directory(_data_path + "hitbox_profiles", "hitbox")
+	_hitbox_profiles = _scan_category("hitbox_profiles")
 	GameLog.info("DataService: Loaded %d hitbox profiles" % _hitbox_profiles.size())
 
 ## Load layer profiles from data/physics_layers/ (named collision bits).
 func load_layer_profiles() -> void:
-	_layer_profiles = _scan_directory(_data_path + "physics_layers", "physics")
+	_layer_profiles = _scan_category("layer_profiles")
 	GameLog.info("DataService: Loaded %d layer profiles" % _layer_profiles.size())
 
 func get_layer_profile(id: String) -> Resource:
@@ -996,7 +946,7 @@ func get_layer_profiles() -> Dictionary:
 ## substrate, prd-industry-labs.md: time/space/state aligned to the
 ## Linux epoch, declared as data for the OSS frame).
 func load_calibration() -> void:
-	_calibration = _scan_directory(_data_path + "calibration", "calibration")
+	_calibration = _scan_category("calibration")
 	GameLog.info("DataService: Loaded %d calibration tiers" % _calibration.size())
 
 func get_calibration_tier(id: String) -> Resource:
@@ -1012,7 +962,7 @@ func get_calibration_tiers() -> Dictionary:
 
 ## Load Sky Signs from data/signs/.
 func load_signs() -> void:
-	_signs = _scan_directory(_data_path + "signs", "sign")
+	_signs = _scan_category("signs")
 	GameLog.info("DataService: Loaded %d signs" % _signs.size())
 
 ## Load the cartway records from data/roads/. These were DECLARED in
@@ -1022,7 +972,7 @@ func load_signs() -> void:
 ## family with no loader is a record that reads as data and behaves as a
 ## comment.
 func load_roads() -> void:
-	_roads = _scan_directory(_data_path + "roads", "road")
+	_roads = _scan_category("roads")
 	GameLog.info("DataService: Loaded %d roads" % _roads.size())
 
 
@@ -1038,37 +988,37 @@ func get_roads() -> Dictionary:
 
 ## Load Acts of the Concord Chronicle from data/acts/.
 func load_acts() -> void:
-	_acts = _scan_directory(_data_path + "acts", "act")
+	_acts = _scan_category("acts")
 	GameLog.info("DataService: Loaded %d acts" % _acts.size())
 
 ## Load Chronicle mysteries from data/mysteries/.
 func load_mysteries() -> void:
-	_mysteries = _scan_directory(_data_path + "mysteries", "mystery")
+	_mysteries = _scan_category("mysteries")
 	GameLog.info("DataService: Loaded %d mysteries" % _mysteries.size())
 
 ## Load status effects from data/status_effects/
 func load_status_effects() -> void:
-	_status_effects = _scan_directory(_data_path + "status_effects", "status_effect")
+	_status_effects = _scan_category("status_effects")
 	GameLog.info("DataService: Loaded %d status effects" % _status_effects.size())
 
 ## Load quests from data/quests/
 func load_quests() -> void:
-	_quests = _scan_directory(_data_path + "quests", "quest")
+	_quests = _scan_category("quests")
 	GameLog.info("DataService: Loaded %d quests" % _quests.size())
 
 ## Load titles from data/titles/
 func load_titles() -> void:
-	_titles = _scan_directory(_data_path + "titles", "title")
+	_titles = _scan_category("titles")
 	GameLog.info("DataService: Loaded %d titles" % _titles.size())
 
 ## Load achievements from data/achievements/
 func load_achievements() -> void:
-	_achievements = _scan_directory(_data_path + "achievements", "achievement")
+	_achievements = _scan_category("achievements")
 	GameLog.info("DataService: Loaded %d achievements" % _achievements.size())
 
 ## Load gateways from data/gateways/
 func load_recipes() -> void:
-	_recipes = _scan_directory(_data_path + "recipes", "recipe")
+	_recipes = _scan_category("recipes")
 	GameLog.info("DataService: Loaded %d recipes" % _recipes.size())
 
 ## One recipe by id (data/recipes/*.tres, the catalog law). Typed
@@ -1086,12 +1036,12 @@ func get_all_recipes() -> Array:
 	return _recipes.values()
 
 func load_gateways() -> void:
-	_gateways = _scan_directory(_data_path + "gateways", "gateway")
+	_gateways = _scan_category("gateways")
 	GameLog.info("DataService: Loaded %d gateways" % _gateways.size())
 
 ## Load horde event configs from data/hordes/
 func load_hordes() -> void:
-	_hordes = _scan_directory(_data_path + "hordes", "horde")
+	_hordes = _scan_category("hordes")
 	GameLog.info("DataService: Loaded %d horde configs" % _hordes.size())
 
 ## Load weather-triggered event configs from data/weather_events/
@@ -1100,14 +1050,14 @@ func load_hordes() -> void:
 ## id field, callers may pass the file-stem form (weather_<id>), same
 ## normalization as get_horde.
 func load_weather_events() -> void:
-	_weather_events = _scan_directory(_data_path + "weather_events", "weather")
+	_weather_events = _scan_category("weather_events")
 	GameLog.info("DataService: Loaded %d weather event configs" % _weather_events.size())
 
 ## Load weather-aware dialogue variants from data/dialogue_variants/
 ## (DialogueVariantData rows; DialogService picks one per spoken node from
 ## the current weather band). Adding a line is a new .tres, no code.
 func load_dialogue_variants() -> void:
-	_dialogue_variants = _scan_directory(_data_path + "dialogue_variants", "dialogue_variant")
+	_dialogue_variants = _scan_category("dialogue_variants")
 	GameLog.info("DataService: Loaded %d dialogue variants" % _dialogue_variants.size())
 
 ## Load zone spawn tables from data/spawn_tables/ (the zone spawn rung:
@@ -1115,14 +1065,14 @@ func load_dialogue_variants() -> void:
 ## resource's id field, callers may pass the file-stem form
 ## (spawn_<id>), same normalization as get_horde.
 func load_spawn_tables() -> void:
-	_spawn_tables = _scan_directory(_data_path + "spawn_tables", "spawn")
+	_spawn_tables = _scan_category("spawn_tables")
 	GameLog.info("DataService: Loaded %d spawn tables" % _spawn_tables.size())
 
 ## The authored world placements (#192). This registry is the ROSTER: a world
 ## with no record here places no authored wildlife, and the scene says so by
 ## name rather than falling back to a literal table in code.
 func load_world_content() -> void:
-	_world_content = _scan_directory(_data_path + "world_content", "world")
+	_world_content = _scan_category("world_content")
 	var malformed: Array = []
 	for key in _world_content.keys():
 		var record = _world_content[key]
@@ -1724,7 +1674,7 @@ func reload_category(category: String) -> void:
 
 ## Get counts
 func get_counts() -> Dictionary:
-	_ensure(CATEGORY_LOADERS.keys())
+	_ensure(RelationFamilies.CATEGORIES)
 	return {
 		"skills": _skills.size(),
 		"items": _items.size(),

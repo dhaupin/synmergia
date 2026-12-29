@@ -15026,3 +15026,36 @@ smoke 25/0; `--lint-sets` OK; `npm run sync:data` + `check:data` OK (59
 categories); `check_docs_links.py` OK; `task_ids.py check` OK. Frames viewed:
 none. Report:
 [`labs/reports/T112-SYN-FZW1W_DATA_GRAPH_STEP1.md`](./reports/T112-SYN-FZW1W_DATA_GRAPH_STEP1.md).
+
+## 2026-12-29e -- T113-SYN-ZRCJV -- data graph step 2: declaration-driven loader + generic walker
+
+Task key: T113-SYN-ZRCJV (`task_ids.py next --lane SYN --offline`; absent from
+origin/cairn at `d6f9caae` before the push). Branch off latest `cairn` after
+T112. Scope: loader reads the declaration; one generic walker replaces the
+lint's bespoke cross-reference scanners. No record, id, field or gameplay
+value changed.
+
+**1. Loader.** `scripts/gen-relations.mjs` writes family `category` (41
+categories) into `relations.json` and `relation_families.gd`, plus generated
+`CATEGORIES` / `CATEGORY_FAMILIES`. `data_service.gd` drops `CATEGORY_LOADERS`
+and all hand `_scan_directory` calls; one `_scan_family` / `_scan_category`
+path loads declared families. Loader snapshot before/after is byte-identical
+(47 resource dicts; `_items 320`, `_skills 259`, `_models 104`,
+`_enemies 32`). `test_data_family_parity` 22/0; `test_admin_data_census` 27/0.
+
+**2. Walker.** New `game/tests/support/data_graph_walker.gd` + `[data]`
+`test_data_graph_walker.gd` (14/0) cover dangling refs, orphans, cycles and
+schema-field coverage over `relations.json`, with negative controls.
+`test_data_naming_lint.gd` (2611 -> 2214 lines, 68/0) uses walker assertions
+instead of removed bespoke cross-ref scanners.
+
+**3. Findings.** 0 hard dangling (13 baselined), 0 cycles, 0 bad edges, 0
+uncovered refs, 0 phantom fields, 0 orphans in gated scopes (dialogues, loot
+tables, items, class-owned skills); no data fix needed.
+
+Gates: import rc=0; `test_data_graph_walker` 14/0; `test_data_naming_lint`
+68/0; `test_data_family_parity` 22/0; `test_admin_data_census` 27/0;
+`test_data_graph_receipt` 38/0; smoke 25/0; `--lint-sets` OK; `npm run
+sync:data` + `check:data` OK; `check_docs_links.py` OK; `task_ids.py check`
+OK; `tresridge` lint and graph `--against` OK. Frames viewed: none. Report:
+[`labs/reports/T113-SYN-ZRCJV_DATA_GRAPH_STEP2.md`](./reports/T113-SYN-ZRCJV_DATA_GRAPH_STEP2.md).
