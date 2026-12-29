@@ -2,7 +2,7 @@
 ##
 ## Step 1 of labs/prd-tres.md is the declaration. This test freezes the
 ## cleaned artifacts so they cannot drift back:
-##   - game/data/relations.json: 59 families, 126 edges + 3 path edges, exact canonical set
+##   - game/data/relations.json: 59 families, 127 edges + 3 path edges, exact canonical set
 ##     (sha256 of the sorted rows) and the dialogue_variants row with no
 ##     bogus id prefix.
 ##   - game/core/data/relation_families.gd is the same table the loader reads.
@@ -19,10 +19,10 @@ extends SceneTree
 const Families = preload("res://core/data/relation_families.gd")
 const DECL_PATH := "res://data/relations.json"
 const FAMILY_COUNT := 59
-const EDGE_COUNT := 129
+const EDGE_COUNT := 130
 const LEAF_COUNT := 55
 const FAMILY_HASH := "7714a8dc385afb5ace4795d054c0eadec5a9c2aca69ec0d4964474ac3bef5b23"
-const EDGE_HASH := "0f770bc18fc092f4f8c952616515e2974f65cd5915cca3189780611a367dbb14"
+const EDGE_HASH := "1298a776f9272aac87988bfd826da920c56753f60339d3ee262110b62b73b8f1"
 
 const KEPT_RESIDUE := {
 	"enemies.secondary_loot_table_id": ["ref", "loot_tables"],

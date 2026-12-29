@@ -19,7 +19,6 @@ palette_accent = Color(0.77, 0.75, 0.71, 1)
 palette_emission = Color(0.66, 0.64, 0.6, 1)
 emission_energy = 0.0
 clearance_m = 0.0
-lore = "The broad grey dust plain that covers most of the pale stone. The moon's ground law reads its surface table for paint and scatter; this band record is the place identity the world lore row wires to."
 
 # The moon's three bands (T125): band identity records so the moon's lore rows
 # wire to a real band record the same way the underworld's five bands do. The

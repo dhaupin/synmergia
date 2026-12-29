@@ -62,6 +62,10 @@ var _visitors: Dictionary = {}
 var _provider = null            # UnderworldProvider: the ground law
 var _clipmap = null             # GlobeClipmap: the drawn terrain
 var _pad = null                 # SurfacePad: the terrain-conforming collider
+## band_id -> Array of world-root-local seat positions (T126). The five outer
+## bands stand where their scatter seats are; band_id_at reads these seats so
+## the arrival ledger and readout see the same bands the builders placed.
+var _band_seats: Dictionary = {}
 
 
 func _ready() -> void:
@@ -670,6 +674,57 @@ func _wire_bands() -> Dictionary:
 
 ## Band palette resolves: null band (missing declaration) keeps the
 ## literal the builder names.
+## Record one placed seat under its band id (T126). Builders call this once
+## per seat they actually place, so a cleared apron never claims the band.
+func _note_band_seat(band, seat: Vector3) -> void:
+	if band == null or not ("id" in band):
+		return
+	var bid := str(band.id)
+	if bid == "":
+		return
+	if not _band_seats.has(bid):
+		_band_seats[bid] = []
+	(_band_seats[bid] as Array).append(seat)
+
+
+## The nearest seat reach for an outer band (m): a body within this reach of
+## a band's own placed seat stands in that band. Inside the camp shelf (near
+## CAMP_HEAD_POS) every band seat is farther than this, so the camp never
+## claims a band.
+const BAND_REACH_M: float = 9.0
+
+
+## The underworld outer band the visitor stands in (T126), or "" at camp or
+## between seats. Reads the seats the wilds builders placed.
+func band_id_at(global_pos: Vector3) -> String:
+	if _band_seats.is_empty() or world_root == null:
+		return ""
+	var local: Vector3 = global_pos - world_root.global_position
+	var flat := Vector3(local.x, 0.0, local.z)
+	var best := ""
+	var best_d: float = BAND_REACH_M
+	for bid in _band_seats.keys():
+		for s in (_band_seats[bid] as Array):
+			var d: float = flat.distance_to(Vector3(s.x, 0.0, s.z))
+			if d < best_d:
+				best_d = d
+				best = str(bid)
+	return best
+
+
+## World-space positions of a band's placed seats (read-only accessor for
+## receipts and the live probes). Empty when the band placed no seats.
+func band_seat_positions(band_id: String) -> Array:
+	var out: Array = []
+	if world_root == null:
+		return out
+	for s in (_band_seats.get(band_id, []) as Array):
+		out.append(world_root.global_position + s)
+	return out
+
+
+## Band palette resolves: null band (missing declaration) keeps the
+## literal the builder names.
 func _band_dark(band, fallback: Color) -> Color:
 	return band.palette_dark if band != null else fallback
 
@@ -820,6 +875,7 @@ func _build_crag_ring(wilds: Node3D, ground: float, band) -> void:
 				or seat.distance_to(CAMP_HEAD_POS + Vector3(-4.0, 0.0, 4.0)) < apron \
 				or (Vector3(seat.x, 0.0, seat.z) - Vector3(12.0, 0.0, 0.0)).length() < 8.0:
 			continue
+		_note_band_seat(band, seat)
 		var crag := MeshInstance3D.new()
 		var h: float = 3.0 + 4.0 * _wilds_drift(i, 2.0)
 		var w: float = 2.0 + 2.0 * _wilds_drift(i, 3.0)
@@ -848,6 +904,7 @@ func _build_dead_grove(wilds: Node3D, ground: float, band) -> void:
 		var a: float = TAU * float(i) / float(total) + phase
 		var rad: float = _band_span(_wilds_drift(i, 11.0), inner, outer)
 		var seat := CAMP_HEAD_POS + Vector3(cos(a) * rad, 0.0, sin(a) * rad)
+		_note_band_seat(band, seat)
 		var h: float = 5.0 + 3.0 * _wilds_drift(i, 12.0)
 		var trunk := MeshInstance3D.new()
 		var cyl := CylinderMesh.new()
@@ -894,6 +951,7 @@ func _build_mycelium_field(wilds: Node3D, ground: float, band) -> void:
 		var a: float = TAU * float(i) / float(total) + phase
 		var rad: float = _band_span(_wilds_drift(i, 21.0), inner, outer)
 		var seat := CAMP_HEAD_POS + Vector3(cos(a) * rad, 0.0, sin(a) * rad)
+		_note_band_seat(band, seat)
 		var host := Node3D.new()
 		host.name = "MyceliumClump_%d" % i
 		host.position = seat
@@ -924,6 +982,7 @@ func _build_stalagmite_runs(wilds: Node3D, ground: float, band) -> void:
 		var a: float = TAU * float(i) / float(total) + phase
 		var rad: float = _band_span(_wilds_drift(i, 31.0), inner, outer)
 		var seat := CAMP_HEAD_POS + Vector3(cos(a) * rad, 0.0, sin(a) * rad)
+		_note_band_seat(band, seat)
 		var h: float = 0.9 + 2.2 * _wilds_drift(i, 32.0)
 		var spike := MeshInstance3D.new()
 		var w: float = 0.7 + 0.3 * _wilds_drift(i, 33.0)
@@ -957,6 +1016,7 @@ func _build_odd_grasses(wilds: Node3D, ground: float, band) -> void:
 		var a: float = TAU * float(i) / float(total) + phase
 		var rad: float = _band_span(_wilds_drift(i, 41.0), inner, outer)
 		var seat := CAMP_HEAD_POS + Vector3(cos(a) * rad, 0.0, sin(a) * rad)
+		_note_band_seat(band, seat)
 		var tuft := Node3D.new()
 		tuft.name = "WildGrass_%d" % i
 		tuft.position = seat

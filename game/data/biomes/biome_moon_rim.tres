@@ -19,7 +19,6 @@ palette_accent = Color(0.86, 0.84, 0.8, 1)
 palette_emission = Color(0.77, 0.75, 0.71, 1)
 emission_energy = 0.0
 clearance_m = 0.0
-lore = "The bright raised lip around the crater bowl, where pale ejecta catches the sun and the ground climbs back to the open plain. Its band identity record; the moon's own surface table paints the lip."
 
 # The moon's rim band identity (T125), paired with the rim surface row in
 # world_content_moon.tres.

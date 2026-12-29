@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-29T13:38:16.821Z",
+  "lastSyncedAt": "2026-12-29T14:22:57.957Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -13,7 +13,7 @@
     "containers": 3,
     "content_packs": 2,
     "currencies": 5,
-    "dialogue_variants": 95,
+    "dialogue_variants": 99,
     "dialogues": 20,
     "enemies": 32,
     "events": 1,
@@ -1477,6 +1477,13 @@
         "target": "dialogues",
         "kind": "ref",
         "required": true
+      },
+      {
+        "family": "dialogue_variants",
+        "field": "lore_zone",
+        "target": "zones",
+        "kind": "ref",
+        "required": false
       },
       {
         "family": "dialogue_variants",
@@ -8409,7 +8416,6 @@
       },
       "emission_energy": 0,
       "clearance_m": 0,
-      "lore": "The deep bowl carved into the pale stone, its cool shadowed floor holding the cold pool the moon is known for. Its band identity record; the moon's own surface table paints the bowl.",
       "_sourceFile": "game/data/biomes/biome_moon_crater.tres",
       "_scriptClass": "BiomeBand"
     },
@@ -8447,7 +8453,6 @@
       },
       "emission_energy": 0,
       "clearance_m": 0,
-      "lore": "The broad grey dust plain that covers most of the pale stone. The moon's ground law reads its surface table for paint and scatter; this band record is the place identity the world lore row wires to.",
       "_sourceFile": "game/data/biomes/biome_moon_regolith.tres",
       "_scriptClass": "BiomeBand"
     },
@@ -8485,7 +8490,6 @@
       },
       "emission_energy": 0,
       "clearance_m": 0,
-      "lore": "The bright raised lip around the crater bowl, where pale ejecta catches the sun and the ground climbs back to the open plain. Its band identity record; the moon's own surface table paints the lip.",
       "_sourceFile": "game/data/biomes/biome_moon_rim.tres",
       "_scriptClass": "BiomeBand"
     },
@@ -8523,7 +8527,6 @@
       },
       "emission_energy": 0.6,
       "clearance_m": 6,
-      "lore": "The ring ridge: twelve leaning slabs the shell dropped on its own doorstep. One in three carries veins the strata lights, so the ring reads even when the tide sleeps. Every third leaning slab keeps a stone-sweet swerve away from the camp's two gates.",
       "_sourceFile": "game/data/biomes/biome_underworld_crag_ring.tres",
       "_scriptClass": "BiomeBand"
     },
@@ -8561,7 +8564,6 @@
       },
       "emission_energy": 0,
       "clearance_m": 0,
-      "lore": "The green world's bones: seven charcoal trunks standing where a forest once had a claim. The Deep Root keeps them bare -- no light under the strata feeds leaves, and the Warden finds bare forks more honest than fake color.",
       "_sourceFile": "game/data/biomes/biome_underworld_dead_grove.tres",
       "_scriptClass": "BiomeBand"
     },
@@ -8599,7 +8601,6 @@
       },
       "emission_energy": 0.85,
       "clearance_m": 0,
-      "lore": "The understory light: nine clumps of glow caps pooled between the crags. The strata feeds the shelf and the fungi answer -- a body walking the field steps over the glow, never through it, and the caps never block a boot.",
       "_sourceFile": "game/data/biomes/biome_underworld_mycelium_field.tres",
       "_scriptClass": "BiomeBand"
     },
@@ -8637,7 +8638,6 @@
       },
       "emission_energy": 0.75,
       "clearance_m": 0,
-      "lore": "The Deep Root's one honest soft edge: odd luminous grasses scattered through every band, thin as needles and gentle as a promise. The dark meadow has no other purpose than to be walked through -- grass never blocks a foot.",
       "_sourceFile": "game/data/biomes/biome_underworld_odd_grasses.tres",
       "_scriptClass": "BiomeBand"
     },
@@ -8675,7 +8675,6 @@
       },
       "emission_energy": 0,
       "clearance_m": 0,
-      "lore": "Where the shell sweats, pale stone grows slow and patient: fourteen spikes in sheltered lanes. Each stands as a wall a climber can own, not a shrub a body pushes through -- the shell's patience is PropCollider law.",
       "_sourceFile": "game/data/biomes/biome_underworld_stalagmite_runs.tres",
       "_scriptClass": "BiomeBand"
     }
@@ -12080,6 +12079,20 @@
       "_sourceFile": "game/data/dialogue_variants/variant_elder_kp_gate_n5.tres",
       "_scriptClass": "DialogueVariantData"
     },
+    "variant_elder_lore_haven": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_elder_lore_haven",
+      "lore_zone": "zone_village_center",
+      "dialogue_id": "village_elder_greeting",
+      "node_index": 4,
+      "speaker": "Village Elder",
+      "priority": 0,
+      "text": "The record of this village says it plainly: {lore_detail}. We only keep it standing.",
+      "_sourceFile": "game/data/dialogue_variants/variant_elder_lore_haven.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
     "variant_elder_rain": {
       "script": {
         "_extResource": "1"
@@ -12506,6 +12519,20 @@
       "_sourceFile": "game/data/dialogue_variants/variant_herald_kp_gate_n3.tres",
       "_scriptClass": "DialogueVariantData"
     },
+    "variant_herald_lore_nexus": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_herald_lore_nexus",
+      "lore_zone": "zone_nexus_central",
+      "dialogue_id": "concord_herald_intro",
+      "node_index": 3,
+      "speaker": "Concord Herald",
+      "priority": 0,
+      "text": "The pillar's record names this place plainly: {lore_detail}. We only keep the ledger.",
+      "_sourceFile": "game/data/dialogue_variants/variant_herald_lore_nexus.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
     "variant_herbalist_bloom": {
       "script": {
         "_extResource": "1"
@@ -12713,6 +12740,20 @@
       "priority": 0,
       "text": "Timber, ore, stone -- what the strait beats loose. Fog hides the wrecks, and the Golden Veldt Totem trade pays for what the shoal gives back.",
       "_sourceFile": "game/data/dialogue_variants/variant_salvor_fog_n2.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_salvor_lore_strait": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_salvor_lore_strait",
+      "lore_zone": "zone_sundered_sea",
+      "dialogue_id": "sundered_salvor_talk",
+      "node_index": 3,
+      "speaker": "Mag",
+      "priority": 0,
+      "text": "The record names this water plainly: {lore_detail}. The shoal has been taking hulls since.",
+      "_sourceFile": "game/data/dialogue_variants/variant_salvor_lore_strait.tres",
       "_scriptClass": "DialogueVariantData"
     },
     "variant_salvor_storm": {
@@ -12973,6 +13014,20 @@
       "visit_ordinal": 1,
       "text": "Wind at the shutters and coin in the vault. Keep your business short and your hood up -- the keep does not open its doors twice for the same storm.",
       "_sourceFile": "game/data/dialogue_variants/variant_village_banker_storm_b.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_warden_lore_camp": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_warden_lore_camp",
+      "lore_zone": "zone_deep_root_camp",
+      "dialogue_id": "deep_warden_greeting",
+      "node_index": 4,
+      "speaker": "Deep Warden",
+      "priority": 0,
+      "text": "You are standing on {lore_detail}. The rest is what I keep.",
+      "_sourceFile": "game/data/dialogue_variants/variant_warden_lore_camp.tres",
       "_scriptClass": "DialogueVariantData"
     },
     "variant_warden_trainer_aurora": {
@@ -48216,10 +48271,10 @@
         {
           "band_id": "biome_underworld_crag_ring",
           "first_sight": "Tall slabs lean over the path in a loose circle, and now and then a vein in the rock answers the strata light with a slow green glow.",
-          "history": "The shell shed these stones when the shelf first cooled, and the camp grew up inside them because the ring breaks the worst of the dark wind.",
+          "history": "The shell shed these stones when the shelf first cooled, and the camp grew up inside them because the ring breaks the worst of the dark wind. Every third slab keeps a stone-sweet swerve away from the camp's two gates, so the ring never walls a door.",
           "hook": "Find the slab with the brightest vein and pass around it, where a gap opens toward the dead grove.",
           "id": "lore_biome_underworld_crag_ring",
-          "overview": "A ring of leaning stone slabs dropped around the Root Camp, the first wall a traveller meets beyond the hearth light.",
+          "overview": "A ring of twelve leaning stone slabs dropped around the Root Camp, the first wall a traveller meets beyond the hearth light. One in three carries veins the strata lights, so the ring reads even when the tide sleeps.",
           "people": "No one lives in the ring. The Deep Warden walks its edge on the tide count, and travellers pass between the slabs on their way to the outer bands.",
           "title": "The Crag Ring",
           "zone_id": ""
@@ -48227,10 +48282,10 @@
         {
           "band_id": "biome_underworld_dead_grove",
           "first_sight": "Dark trunks stand without a leaf in every direction, their forks black against the muted shelf glow and the ash-soft ground empty beneath them.",
-          "history": "The grove was green before the Root Camp was cut, and when the light went out of the shelf the trees stayed standing instead of falling.",
+          "history": "The grove was green before the Root Camp was cut, and when the light went out of the shelf the trees stayed standing instead of falling. No light under the strata feeds leaves now, and the Warden finds bare forks more honest than fake color.",
           "hook": "Walk between two trunks that lean together and look past them, where the shelf brightens with the glow of caps.",
           "id": "lore_biome_underworld_dead_grove",
-          "overview": "A spare stand of charcoal trunks where a forest once grew, its bare forks kept as a plain record of what the green world left behind.",
+          "overview": "A spare stand of seven charcoal trunks where a forest once grew, its bare forks kept as a plain record of what the green world left behind.",
           "people": "No one tends the grove. The Warden counts the trunks on each circuit and finds their bare shape more honest than any false leaf.",
           "title": "The Dead Grove",
           "zone_id": ""
@@ -48238,10 +48293,10 @@
         {
           "band_id": "biome_underworld_mycelium_field",
           "first_sight": "A soft green light rises from the floor between the stones, pooled in clusters of caps that brighten as you come near and dim as you pass.",
-          "history": "The fungi took root where the shell first sweated, and the camp has kept the field cut back enough to walk without ever clearing it.",
+          "history": "The fungi took root where the shell first sweated, and the camp has kept the field cut back enough to walk without ever clearing it. The strata feeds the shelf and the fungi answer; a body walking the field steps over the glow, never through it, and the caps never block a boot.",
           "hook": "Cross the middle where the caps stand thickest and follow the glow toward the pale spikes of the runs.",
           "id": "lore_biome_underworld_mycelium_field",
-          "overview": "A low basin of pale caps that glow between the crags, fed by the same strata light that warms the camp's hearth.",
+          "overview": "A low basin of nine clumps of pale glow caps pooled between the crags, fed by the same strata light that warms the camp's hearth.",
           "people": "Gatherers from the camp pick the outer caps by dawn light and leave the central clumps to regrow, and the glow answers each step.",
           "title": "The Mycelium Field",
           "zone_id": ""
@@ -48249,10 +48304,10 @@
         {
           "band_id": "biome_underworld_stalagmite_runs",
           "first_sight": "Pale points rise from the floor in long rows, their tips worn smooth and their bases crusted with the same salt that lines the camp shelf.",
-          "history": "The spikes have grown for as long as the shell has stood, one slow bead of stone at a time, and the runs shift only when the ground does.",
+          "history": "The spikes have grown for as long as the shell has stood, one slow bead of stone at a time, and the runs shift only when the ground does. Each spike stands as a wall a climber can own, not a shrub a body pushes through.",
           "hook": "Follow the widest lane between two tall spikes until the rows thin out and the grass begins.",
           "id": "lore_biome_underworld_stalagmite_runs",
-          "overview": "Sheltered lanes of pale stone spikes that grow slow from the shell, each one standing tall enough to stop a careless walk.",
+          "overview": "Sheltered lanes of fourteen pale stone spikes that grow slow from the shell, each one standing tall enough to stop a careless walk.",
           "people": "Miners and climbers from the camp test their footing on the lanes, and the Warden marks the tallest spikes so no one strays between them in the dark.",
           "title": "The Stalagmite Runs",
           "zone_id": ""
@@ -48260,7 +48315,7 @@
         {
           "band_id": "biome_underworld_odd_grasses",
           "first_sight": "Fine blades shine faintly underfoot in every direction, needle-thin and soft enough to bend flat under a boot without breaking.",
-          "history": "The grass came up after the camp's hearth was lit, and it has since seeded every band the strata light reaches.",
+          "history": "The grass came up after the camp's hearth was lit, and it has since seeded every band the strata light reaches. Thin as needles and gentle as a promise, it is the Deep Root's one honest soft edge: the dark meadow has no other purpose than to be walked through, and grass never blocks a foot.",
           "hook": "Walk out to where the glow thins and the crag ring rises again, then turn back toward the camp gates.",
           "id": "lore_biome_underworld_odd_grasses",
           "overview": "A soft spread of thin glowing grass that threads through every band of the Deep Root, the one gentle ground the dark has allowed.",
