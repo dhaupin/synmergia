@@ -48,7 +48,10 @@ const MSG_REGISTER := "mesh_register"
 const MSG_UNREGISTER := "mesh_unregister"
 const _RATE_LIMIT_WINDOW_SEC: float = 1.0
 const _RATE_LIMIT_MAX_QUERIES: int = 10
-const _DEFAULT_MAX_PLAYERS_PER_SHARD: int = 5000
+## One shard process holds one ENet transport, so the default and ceiling
+## for a shard's advertised player cap are GameConfig.Network.MAX_PLAYERS.
+const GameConfigScript = preload("res://core/autoload/game_config.gd")
+const _DEFAULT_MAX_PLAYERS_PER_SHARD: int = GameConfigScript.Network.MAX_PLAYERS
 const _DEFAULT_SHARD_STATUS: String = "online"
 
 ## All active shard IDs and their configurations

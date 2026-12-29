@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_deep_warden_storm_n2"
+weather_event = "storm_pack"
+weather_band = "storm"
+dialogue_id = "deep_warden_greeting"
+node_index = 2
+speaker = "Deep Warden"
+priority = 0
+text = "Strata glow. They breathe once a day, and they hum louder when a storm rolls over the Deep Root. The Akkan Horde kept the highland cairns; down here I keep the tide count."

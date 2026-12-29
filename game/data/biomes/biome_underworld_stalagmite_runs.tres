@@ -19,4 +19,3 @@ palette_accent = Color(0.72, 0.67, 0.58, 1)
 palette_emission = Color(0.6, 0.78, 0.66, 1)
 emission_energy = 0.0
 clearance_m = 0.0
-lore = "Where the shell sweats, pale stone grows slow and patient: fourteen spikes in sheltered lanes. Each stands as a wall a climber can own, not a shrub a body pushes through -- the shell's patience is PropCollider law."

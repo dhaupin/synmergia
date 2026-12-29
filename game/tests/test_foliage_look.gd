@@ -268,8 +268,8 @@ func _test_polish_laws(layer) -> void:
 	var rec := {"dir": dir, "h": 12.0, "r_b": 0.5, "asp": 1.12, "tint_r": 0.22, "tint_g": 0.42}
 	layer._batch_bush_details([rec, rec], chunk)
 	var node = chunk.get_node_or_null("Bush")
-	var src: String = FileAccess.get_file_as_string("res://core/world/prop_layer.gd")
-	var bsrc: String = src.substr(src.find("func _batch_bush_details("))
+	var src: String = (FileAccess.get_file_as_string("res://core/world/prop_layer.gd") + "\n" + FileAccess.get_file_as_string("res://core/world/prop_stream.gd") + "\n" + FileAccess.get_file_as_string("res://core/world/prop_builders.gd"))
+	var bsrc: String = src.substr(src.find("func _batch_bush_details(layer,"))
 	bsrc = bsrc.substr(0, bsrc.find("func _batch_wrack_details("))
 	var green: Color = layer._detail_bush_col(rec)
 	var ok_b: bool = node is MultiMeshInstance3D and node.multimesh != null \
@@ -279,7 +279,7 @@ func _test_polish_laws(layer) -> void:
 	_check("L2 the bush batch is one MultiMesh of the cluster mesh with per-site colours", ok_b)
 	_check("L2 the bush batch seats through detail_seat_radial(r*0.25) and paints the site's green (%s)" % str(green),
 		bsrc.contains("detail_seat_radial(float(d[\"h\"]), r * 0.25)")
-		and bsrc.contains("_detail_bush_col(d)") and bsrc.contains("_shared_bush_mesh()")
+		and bsrc.contains("_detail_bush_col(layer, d)") and bsrc.contains("_shared_bush_mesh(layer)")
 		and green.g > green.r and green.b > 0.20)
 	chunk.queue_free()
 	await process_frame

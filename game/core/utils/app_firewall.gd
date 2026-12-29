@@ -142,7 +142,11 @@ func _ready() -> void:
 	_rules_engine.register_rule("failed_attempt_check", RulesEngineScript.TOP_WINS, false)
 	_rules_engine.register_rule("block_ip", RulesEngineScript.TOP_WINS, true)
 	_rules_engine.register_rule("ban_player", RulesEngineScript.BOTTOM_WINS, true)
-	_rules_engine.register_rule("connection_limit_check", RulesEngineScript.TOP_WINS, false)
+	# The limit itself is enforced explicitly below (conn_count >=
+	# _max_connections_per_ip). This rule is the scope override layer: with no
+	# scope override it MUST allow, or every first connection is refused as
+	# "Too many connections from this IP" and the server admits nobody.
+	_rules_engine.register_rule("connection_limit_check", RulesEngineScript.TOP_WINS, true)
 
 	# RecursionGuard is the security layer 0 (per docs/architecture/security.md).
 	# AppFirewall owns the canonical instance and routes block events to

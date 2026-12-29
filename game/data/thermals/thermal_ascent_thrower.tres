@@ -15,5 +15,4 @@ radius = 5.0
 column_height = 90.0
 strength = 0.0
 launch_speed = 30.0
-feeds_thermal_id = "thermal_underworld_vent_east"
 lore = "The ancients built one door out of the Deep Root and one throw up to it: a stone ring by the Ascent that hurls a wake rider into the deep dark, where the wings catch the East Stack and ride the wall's own currents. It sleeps until the shard says the mystery moves -- the underworld's launcher, dormant like every other piece of the old machine (prd-mystery land)."

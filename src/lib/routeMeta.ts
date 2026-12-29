@@ -6,6 +6,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   '/': 'Synmergia | A free and open source spherical-world MMORPG',
   '/experiences': 'What to expect | Synmergia',
   '/codex': 'Codex | Synmergia',
+  '/codex/graph': 'Data graph | Synmergia',
   '/lore': 'Lore | Synmergia',
   '/opensource': 'Open Source | Synmergia',
   '/play': 'Play Synmergia in your browser',

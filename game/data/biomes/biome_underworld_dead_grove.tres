@@ -19,4 +19,3 @@ palette_accent = Color(0.25, 0.19, 0.14, 1)
 palette_emission = Color(0.55, 0.75, 0.6, 1)
 emission_energy = 0.0
 clearance_m = 0.0
-lore = "The green world's bones: seven charcoal trunks standing where a forest once had a claim. The Deep Root keeps them bare -- no light under the strata feeds leaves, and the Warden finds bare forks more honest than fake color."

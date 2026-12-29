@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_elder_rain"
+weather_event = "storm_pack"
+weather_band = "rain"
+dialogue_id = "village_elder_greeting"
+node_index = 0
+speaker = "Village Elder"
+priority = 0
+text = "Come in out of the wet, young one. Haven's roofs are keeping score of every drop, and the Gloamwood drinks deep on a day like this."

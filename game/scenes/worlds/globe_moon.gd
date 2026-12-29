@@ -473,6 +473,18 @@ func _deliver_swim(body: Node, delta: float) -> void:
 	svc.tick_swimmer(pid, local, delta)
 
 
+## The moon band the visitor stands in (T126): the provider's biome law names
+## the BiomeBand place id, so the arrival readout and ledger see the same
+## three bands the surface table paints. Empty before the provider exists.
+func band_id_at(global_pos: Vector3) -> String:
+	if _provider == null:
+		return ""
+	var d: Vector3 = global_pos - world_root.global_position
+	if d.length() < 1.0:
+		return ""
+	return str(_provider.band_id(d))
+
+
 func _moon_data():
 	var scope = get_node_or_null("/root/ScopeService")
 	if scope != null and scope.has_method("world_data"):

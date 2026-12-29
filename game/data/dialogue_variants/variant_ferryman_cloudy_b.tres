@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_ferryman_cloudy_b"
+weather_event = "fog_mystery"
+weather_band = "cloudy"
+dialogue_id = "sundered_ferry_talk"
+node_index = 0
+speaker = "Old Brack"
+priority = 0
+visit_ordinal = 1
+text = "Fog thick enough to drink. The barque waits at the moor pin until it lifts -- I will not row blind past a buoy I cannot see."

@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_strand_keeper_kp_gate_n2"
+weather_event = "kp_gate"
+weather_band = "aurora"
+dialogue_id = "strand_keeper_greeting"
+node_index = 2
+speaker = "Strand Keeper"
+priority = 0
+text = "The Concord does not rule. It records. When the tempest burns green over the cove, the Herald keeps the stone and I keep the street honest around it."

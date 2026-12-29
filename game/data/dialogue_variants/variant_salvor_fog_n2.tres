@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_salvor_fog_n2"
+weather_event = "fog_mystery"
+weather_band = "cloudy"
+dialogue_id = "sundered_salvor_talk"
+node_index = 2
+speaker = "Mag"
+priority = 0
+text = "Timber, ore, stone -- what the strait beats loose. Fog hides the wrecks, and the Golden Veldt Totem trade pays for what the shoal gives back."

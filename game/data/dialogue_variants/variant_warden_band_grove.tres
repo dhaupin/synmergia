@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_warden_band_grove"
+last_band = "biome_underworld_dead_grove"
+lore_zone = "zone_deep_root_camp"
+dialogue_id = "deep_warden_greeting"
+node_index = 4
+speaker = "Deep Warden"
+priority = 1
+text = "You walked the dead grove. The record says {lore_detail}. I count those trunks on every circuit, and you have counted them now."

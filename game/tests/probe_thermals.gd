@@ -72,8 +72,8 @@ func _run() -> void:
 	var burst: float = ts.sample_launch(spire.position + Vector3(0, 1, 0))
 	_check("launch burst throws near launch_speed at the base", \
 		burst >= 26.0 * 0.25 and burst <= 30.0)
-	_check("launcher feeds a real thermal (the intended hop)", \
-		str(spire.feeds_thermal_id) == "thermal_meadow_column" \
+	_check("launcher carries no unconsumed hop field", \
+		spire.get("feeds_thermal_id") == null \
 		and _by_id(ts, "thermal_meadow_column") != null)
 
 	# ---- E. Glide stats + achievement routing ------------------------------

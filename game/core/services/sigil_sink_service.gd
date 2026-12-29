@@ -133,7 +133,7 @@ func _owned(player_id: String, row: Dictionary) -> bool:
 		SinkKind.TITLE:
 			var hgw = _title_svc()
 			if hgw != null:
-				return bool(hgw.call("_has_title", player_id, _title_data_id(row.get("sink_id"))))
+				return bool(hgw.call("_has_title", player_id, str(row.get("sink_id"))))
 	return false
 
 func _ride_svc() -> Node:
@@ -159,11 +159,6 @@ func _title_unlock(player_id: String, title_id: String) -> bool:
 		return false
 	return bool(gw.call("_do_unlock", player_id, title_id))
 
-func _title_data_id(sink_id: String) -> String:
-	# Catalog title rows ride the TitleData id with the "title_" file
-	# convention stripped -- one name space, no aliasing.
-	return sink_id.trim_prefix("title_")
-
 ## THE BUY LEG. Refuses (named) before any book moves, debits once, grants
 ## once, refunds on a failed grant, settles the audit line last. Returns
 ## {success, reason?, granted?} -- the panel toasts either way.
@@ -185,7 +180,7 @@ func buy_sink(player_id: String, sink_id: String) -> Dictionary:
 	var rs = _ride_svc() if sink.get("kind") == SinkKind.MOUNT else null
 	if sink.get("kind") == SinkKind.MOUNT and (rs == null or not rs.has_method("grant_mount")):
 		return refused.merged({"reason": "the mounted-stable door is not available"})
-	if sink.get("kind") == SinkKind.TITLE and _title_data_id(sink_id).is_empty():
+	if sink.get("kind") == SinkKind.TITLE and sink_id.is_empty():
 		return refused.merged({"reason": "no such degree"})
 	var ds := _data_svc()
 	if sink.get("kind") == SinkKind.RESPAWN and (ds == null or not ds.has_method("get_item") or ds.call("get_item", SOULBIND_ITEM_ID) == null):
@@ -234,7 +229,7 @@ func buy_sink(player_id: String, sink_id: String) -> Dictionary:
 			granted = bool(rs.call("grant_mount", player_id, sink_id))
 			grant_detail = "stable"
 		SinkKind.TITLE:
-			granted = _title_unlock(player_id, _title_data_id(sink_id))
+			granted = _title_unlock(player_id, sink_id)
 			grant_detail = "herald"
 		SinkKind.RESPAWN:
 			var ticket = ds.call("get_item", SOULBIND_ITEM_ID)

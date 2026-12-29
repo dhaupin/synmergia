@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_jeweler_fog"
+weather_event = "fog_mystery"
+weather_band = "cloudy"
+dialogue_id = "jeweler_haven_intro"
+node_index = 0
+speaker = "Haven Jeweler"
+priority = 0
+text = "Do wash your hands first, dear. Fog on the Haven shore brings salt to the bench, and salt is the enemy of cut pearl."

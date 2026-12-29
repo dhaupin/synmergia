@@ -25,6 +25,8 @@
     "test:see-parity": "node --test scripts/test_see_parity.mjs",
     "test:agent-play-rig": "node --test scripts/test_agent_play_rig.mjs",
     "verify:codex": "node scripts/verify_codex.mjs",
+    "check:docs-graph": "node scripts/check_data_graph_docs.mjs",
+    "test:codex-graph": "node --import tsx --test scripts/test_codex_graph.mjs",
     "gen:relations": "node scripts/gen-relations.mjs --write",
     "docs:build": "cd docs && bundle exec jekyll build && cd .. && node node_modules/freestruct/bin/freestruct.mjs --strict",
     "docs:serve": "cd docs && bundle exec jekyll serve --host 0.0.0.0 --port 4000",

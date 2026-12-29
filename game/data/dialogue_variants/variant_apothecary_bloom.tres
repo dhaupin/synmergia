@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_apothecary_bloom"
+weather_event = "bloom_stir"
+weather_band = "rain"
+dialogue_id = "strand_apothecary_intro"
+node_index = 0
+speaker = "Strand Apothecary"
+priority = 0
+text = "Warm rain on the Gloamwood. The Bloom wakes in weather like this, and the first spores reach the cove by morning. Keep the sea-glass sealed."

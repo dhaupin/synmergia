@@ -22,6 +22,8 @@ nodes = [
         "speaker": "Mag",
         "text": "Claims it, anyway. Nobody has paid my diving fee to find out -- and I do NOT lie about the fee. The strait keeps the first barque; timbers, fittings, half a cargo manifest, all wedged in the shoal's spine. Bring the fee and we'll both be rich or both be wet.",
         "choices": [
+            {"text": "Who sounded the shoal?", "next_node": 4},
+            {"text": "How do you read the water?", "next_node": 6},
             {"text": "Back to work.", "next_node": 0}
         ]
     },
@@ -29,6 +31,8 @@ nodes = [
         "speaker": "Mag",
         "text": "Timber, ore, stone -- what the strait beats loose. Slag for the forge-minders. Salvage isn't fashion, it's patience: I sell what drifts, I buy what you haul. Prices are shoal prices -- far from anywhere, worth more.",
         "choices": [
+            {"text": "Who buys your salvage?", "next_node": 5},
+            {"text": "Do you trade across the strait?", "next_node": 7},
             {"text": "Back to work.", "next_node": 0}
         ]
     },
@@ -36,7 +40,49 @@ nodes = [
         "speaker": "Mag",
         "text": "Freight. Three sealed crates the tide keeps moving along the shoal, living in the wet. Haul them up this headland before the turn of the tide and Brack's crew splits the coin. Take the ford at low water -- the barque does not slow for cargo-waders.",
         "choices": [
+            {"text": "Why the low water ford?", "next_node": 8},
+            {"text": "Who meets the crates?", "next_node": 5},
             {"text": "Back to work.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Mag",
+        "text": "Brack sounded it before I could swim. He knows the channel by the sound of it and I know what the shoal gives back. The crew splits even -- that is why the crew comes back.",
+        "choices": [
+            {"text": "How do you read the water?", "next_node": 6},
+            {"text": "Back to work.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Mag",
+        "text": "Haven's store buys what it can shelf, and the city strand pays in full for the rest. I sell what drifts, I buy what you haul, and the price is the same whether the wind is up or down.",
+        "choices": [
+            {"text": "Do you trade across the strait?", "next_node": 7},
+            {"text": "Back to work.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Mag",
+        "text": "Watch the water, not the sky. The turn of the tide tells you what it will give back. If the ford is knee-deep at the moor pin, the shoal is hiding something under the barque's spine.",
+        "choices": [
+            {"text": "Why the low water ford?", "next_node": 8},
+            {"text": "Back to work.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Mag",
+        "text": "The barque carries what the strait beats loose and a few things the city would rather not ask about. It runs when the water is honest. It waits when it is not.",
+        "choices": [
+            {"text": "Back to work.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Mag",
+        "text": "At low water the ford is a path; at high water it is a mouth. Take the headland before the turn and the sea keeps nothing that is yours. Wait past the turn and you are part of the freight.",
+        "choices": [
+            {"text": "Back to work.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
         ]
     }
 ]

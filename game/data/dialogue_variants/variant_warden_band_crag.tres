@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_warden_band_crag"
+last_band = "biome_underworld_crag_ring"
+lore_zone = "zone_deep_root_camp"
+dialogue_id = "deep_warden_greeting"
+node_index = 4
+speaker = "Deep Warden"
+priority = 1
+text = "You came back through the crag ring. The record says {lore_detail}. I count every slab on my rounds, and now you have walked them too."

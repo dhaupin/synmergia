@@ -218,18 +218,31 @@ func on_weather_band_changed(state: Dictionary) -> void:
 ## always allowed (last_fired_ms==0 is the cold-engine sentinel:
 ## get_ticks_msec starts near 0 in fresh harnesses and would otherwise
 ## gate the world silent for a full cooldown).
-func _try_fire(eid: String) -> void:
+func _try_fire(eid: String) -> bool:
 	var entry: Dictionary = _events.get(eid, {})
 	if entry.is_empty():
-		return
+		return false
 	var ecfg = entry["cfg"]  # Dictionary (built-in) or WeatherEventData (.tres)
 	var now := Time.get_ticks_msec()
 	var cooldown_ms := int(float(ecfg.get("cooldown_sec", 240.0)) * 1000.0)
 	if cooldown_ms > 0 and int(entry["last_fired_ms"]) != 0 \
 			and now - int(entry["last_fired_ms"]) < cooldown_ms:
-		return
+		return false
 	_events[eid]["last_fired_ms"] = now
 	_actions(ecfg)
+	return true
+
+
+## Fire one named weather event selected by the sky layer (AmbienceDriver).
+## The same cooldown and _actions pipeline as every other trigger path; a
+## named log line records the event when it fires. Returns true when it ran.
+func on_sky_event(event_id: String, _state: Dictionary = {}) -> bool:
+	if not _events.has(event_id):
+		return false
+	var fired := _try_fire(event_id)
+	if fired:
+		GameLog.info("WeatherEventService: named weather event -> %s" % event_id)
+	return fired
 
 
 ## Event actions in a fixed order: stir -> window -> notify.

@@ -20,14 +20,56 @@ export interface GodotVocab {
   fieldEnums: Record<string, string>;
 }
 
+export interface GodotGraphFamily {
+  key: string;
+  schema?: string;
+  idPrefix?: string;
+  category?: string;
+  /** Payload key the web Codex reads for this family (`npc` -> `npcs`). */
+  codexCategory: string;
+}
+
+export interface GodotGraphEdge {
+  family: string;
+  field: string;
+  target?: string | string[];
+  kind: string;
+  pattern?: string;
+  required?: boolean;
+}
+
+export interface GodotGraphBaseline {
+  code: string;
+  record: string;
+  field: string;
+  reason: string;
+  expires: string;
+}
+
+export interface GodotGraphLeaf {
+  record: string;
+  reason: string;
+}
+
+export interface GodotGraph {
+  families: GodotGraphFamily[];
+  edges: GodotGraphEdge[];
+  pathEdges: GodotGraphEdge[];
+  baselines: GodotGraphBaseline[];
+  leaves: GodotGraphLeaf[];
+  virtualFamilies: Record<string, string>;
+}
+
 export interface GodotDataPayload {
   lastSyncedAt: string;
   counts: Record<string, number>;
   vocab: GodotVocab;
+  /** The relation declaration (game/data/relations.json), embedded for the Codex. */
+  graph: GodotGraph;
   // Every directory under game/data/ becomes a key here, discovered at sync
   // time. The interface is deliberately open: a new .tres directory must show
   // up in the payload (and so in the Codex) with no code change anywhere.
-  [category: string]: Record<string, any> | string | Record<string, number> | GodotVocab;
+  [category: string]: Record<string, any> | string | Record<string, number> | GodotVocab | GodotGraph;
 }
 
 // Helper to convert Godot values into JS primitives/objects
@@ -89,6 +131,31 @@ function parseGodotValue(rawVal: string): any {
   return trimmed;
 }
 
+// Net `{`/`[` depth of one line, ignoring brackets inside quoted strings.
+function bracketDelta(text: string): number {
+  let depth = 0;
+  let quote: string | null = null;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quote) {
+      if (ch === '\\') {
+        i += 1;
+      } else if (ch === quote) {
+        quote = null;
+      }
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === '{' || ch === '[') {
+      depth += 1;
+    } else if (ch === '}' || ch === ']') {
+      depth -= 1;
+    }
+  }
+  return depth;
+}
+
 export function parseTresFile(content: string, filePath: string): { scriptClass?: string; data: Record<string, any> } {
   const lines = content.split(/\r?\n/);
   let scriptClass: string | undefined;
@@ -112,6 +179,7 @@ export function parseTresFile(content: string, filePath: string): { scriptClass?
   let insideMultiline = false;
   let multilineCloser = '';
 
+  let depth = 0;
   for (let i = 0; i < resourceLines.length; i++) {
     const rawLine = resourceLines[i];
     const trimmed = rawLine.trim();
@@ -130,14 +198,16 @@ export function parseTresFile(content: string, filePath: string): { scriptClass?
         const key = trimmed.slice(0, eqIdx).trim();
         const valuePart = trimmed.slice(eqIdx + 1).trim();
 
-        if (valuePart.startsWith('{') && !valuePart.endsWith('}')) {
+        // A value is multiline when its opening bracket is not closed on the
+        // same line. Count bracket DEPTH rather than looking at the line end:
+        // a nested array (`"conditions": []`) ends a line with `]` while the
+        // outer array is still open, and stopping there truncated loot rows,
+        // dialogue nodes and balance tables.
+        const delta = bracketDelta(valuePart);
+        if (delta > 0) {
           insideMultiline = true;
-          multilineCloser = '}';
-          currentKey = key;
-          multilineBuffer = valuePart;
-        } else if (valuePart.startsWith('[') && !valuePart.endsWith(']')) {
-          insideMultiline = true;
-          multilineCloser = ']';
+          depth = delta;
+          multilineCloser = valuePart.startsWith('{') ? '}' : ']';
           currentKey = key;
           multilineBuffer = valuePart;
         } else {
@@ -145,8 +215,9 @@ export function parseTresFile(content: string, filePath: string): { scriptClass?
         }
       }
     } else {
-      multilineBuffer += '\n' + trimmed;
-      if (trimmed.endsWith(multilineCloser)) {
+      multilineBuffer += '\n' + rawLine;
+      depth += bracketDelta(rawLine);
+      if (depth <= 0) {
         insideMultiline = false;
         data[currentKey] = parseGodotValue(multilineBuffer);
         currentKey = '';
@@ -359,29 +430,43 @@ export function syncGodotData(options: SyncOptions = {}): GodotDataPayload {
     lastSyncedAt: new Date().toISOString(),
     counts: {},
     vocab: { enums: {}, byClass: {}, fieldEnums: {} },
+    graph: { families: [], edges: [], pathEdges: [], baselines: [], leaves: [], virtualFamilies: {} },
   };
 
-  // Discover categories from the filesystem, not a list. Every directory
-  // under game/data/ that holds at least one .tres becomes a payload key --
-  // balance, calibration, spawn_tables, hitbox_profiles, everything. A new
-  // data directory must reach the Codex with no code change, because the
-  // Codex is the unfiltered public view of the shipped .tres files.
-  //
-  // A dir maps to its own name, except the singular/plural pairs below where
-  // the dir name would otherwise shadow a payload key (npc -> npcs).
-  const DIR_KEY_OVERRIDES: Record<string, string> = { npc: 'npcs' };
-  const categories = fs
-    .readdirSync(dataDir, { withFileTypes: true })
-    .filter((e) => e.isDirectory())
-    .map((e) => DIR_KEY_OVERRIDES[e.name] ?? e.name)
-    // Drop anything already claimed by a non-category payload key (vocab,
-    // counts, lastSyncedAt) so a future dir cannot clobber them.
-    .filter((c) => !['vocab', 'counts', 'lastSyncedAt'].includes(c))
-    .sort();
+  // The generated category table is game/data/relations.json. Each family row
+  // names its directory and the payload key the Codex reads (`codexCategory`,
+  // normally the family key, with npc -> npcs). Reading the declaration means a
+  // new family reaches the Codex with no directory list in this script, and the
+  // graph the Codex renders is the same declaration the runtime and lint read.
+  const declarationPath = path.join(dataDir, 'relations.json');
+  let declaration: any;
+  try {
+    declaration = JSON.parse(fs.readFileSync(declarationPath, 'utf-8'));
+  } catch (err) {
+    console.error(
+      `[sync:data] FAIL cannot read the relation declaration ${declarationPath}: ${
+        err instanceof Error ? err.message : err
+      }`,
+    );
+    process.exitCode = 1;
+    return payload;
+  }
+  const families: GodotGraphFamily[] = Array.isArray(declaration.families) ? declaration.families : [];
+  const edges: GodotGraphEdge[] = Array.isArray(declaration.edges) ? declaration.edges : [];
+  const baselines: GodotGraphBaseline[] = Array.isArray(declaration.baselines) ? declaration.baselines : [];
+  const pathEdges: GodotGraphEdge[] = Array.isArray(declaration.pathEdges) ? declaration.pathEdges : [];
+  const leaves: GodotGraphLeaf[] = Array.isArray(declaration.leaves) ? declaration.leaves : [];
+  const virtualFamilies: Record<string, string> =
+    declaration.virtualFamilies && typeof declaration.virtualFamilies === 'object'
+      ? declaration.virtualFamilies
+      : {};
+  payload.graph = { families, edges, pathEdges, baselines, leaves, virtualFamilies };
+  const categories = families
+    .map((f) => ({ dir: String(f.key || ''), key: String(f.codexCategory || f.key || '') }))
+    .filter((c) => c.dir && c.key && !['vocab', 'counts', 'lastSyncedAt', 'graph'].includes(c.key))
+    .sort((a, b) => a.key.localeCompare(b.key));
 
-  for (const cat of categories) {
-    // Reverse the override to find the on-disk directory for this key.
-    const dirName = Object.entries(DIR_KEY_OVERRIDES).find(([, k]) => k === cat)?.[0] ?? cat;
+  for (const { dir: dirName, key: cat } of categories) {
     const catDir = path.join(dataDir, dirName);
     const files = scanDir(catDir);
     if (files.length === 0) continue;

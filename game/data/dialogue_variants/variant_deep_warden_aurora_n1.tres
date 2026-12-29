@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_deep_warden_aurora_n1"
+weather_event = "aurora_window"
+weather_band = "aurora"
+dialogue_id = "deep_warden_greeting"
+node_index = 1
+speaker = "Deep Warden"
+priority = 0
+text = "Under everything. The green world above has a hollow, and when the sky over the Deep Root lights, the whole inner wall answers."

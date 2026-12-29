@@ -14,6 +14,7 @@ nodes = [
         "choices": [
             {"text": "Open the vault.", "next_node": 1, "action_type": 7, "action_data": {}},
             {"text": "What do you keep?", "next_node": 2},
+            {"text": "Where did the keep's walls come from?", "next_node": 3},
             {"text": "Farewell.", "next_node": -1}
         ]
     },
@@ -29,7 +30,50 @@ nodes = [
         "text": "Coin, and the things adventurers lose to the sea. A kept thing is a thing the tide cannot take twice.",
         "choices": [
             {"text": "Open the vault.", "next_node": 1, "action_type": 7, "action_data": {}},
+            {"text": "Who else keeps things here?", "next_node": 4},
+            {"text": "What happens to unclaimed keepsakes?", "next_node": 5},
             {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Village Banker",
+        "text": "The keep was raised before the Concord ever posted a rate. Fisherfolk and road wardens stacked those stones to hold a winter's grain and a village's secrets. The walls have kept their word longer than any ledger.",
+        "choices": [
+            {"text": "What did the walls hold?", "next_node": 4},
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Village Banker",
+        "text": "Captains, widows, and folk who went out to the shoal and did not come back -- someone leaves a thing here for each of them. I write the name on the tag and I do not ask why.",
+        "choices": [
+            {"text": "What is kept longest?", "next_node": 6},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Village Banker",
+        "text": "Unclaimed keepsakes sit a year and a day. If no hand comes for them, I read the tag aloud at the market step and pass the thing to the next keeper on the list.",
+        "choices": [
+            {"text": "What happens to them after?", "next_node": 7},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Village Banker",
+        "text": "Iron keys, letters tied with twine, and a carved boat or two. Small things, mostly. The small things are the ones people cannot bear to lose to the tide.",
+        "choices": [
+            {"text": "What would you keep?", "next_node": 7},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Village Banker",
+        "text": "After a year, a keepsake is either returned to a named kin or sold for the keep's roof fund. I write the coin in the same book as the name, so neither goes missing.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
         ]
     }
 ]

@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_warden_trainer_storm_n2"
+weather_event = "storm_pack"
+weather_band = "storm"
+dialogue_id = "warden_trainer_intro"
+node_index = 2
+speaker = "Warden Trainer"
+priority = 0
+text = "Then square up. A skill is a promise about how you fight, and a storm is when the promise is tested. I will not make it for you."

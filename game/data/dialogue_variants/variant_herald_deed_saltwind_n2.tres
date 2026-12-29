@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_herald_deed_saltwind_n2"
+weather_event = ""
+weather_band = ""
+deed_plot = "plot_saltwind_shelf"
+dialogue_id = "concord_herald_intro"
+node_index = 2
+speaker = "Concord Herald"
+priority = 2
+visit_ordinal = 0
+text = "The Concord keeps attention, not verdicts. Your Saltwind Shelf deed is a quiet entry on a wind-scoured page, and I will keep the ink from fading while you build there. A clean sheet is a record too, but a sealed deed reads longer."
