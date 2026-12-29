@@ -109,6 +109,8 @@ const CURATED = {
   'world_content.town_npcs.npc_id': { target: 'npc', kind: 'nested' },
   'world_content.guards.guard_id': { target: 'guards', kind: 'nested' },
   'world_content.structures.ref_id': { target: 'gateways', kind: 'nested' },
+  // Zone lore (T123): each prose entry names the real zone it speaks about.
+  'world_content.lore.zone_id': { target: 'zones', kind: 'nested' },
   // A sigil sink names a mount or a title. The two respawn_soulbind_* rows are
   // service-owned products (SigilSinkService grants them by code), named in the
   // baseline below rather than hidden by a permissive `literal`.

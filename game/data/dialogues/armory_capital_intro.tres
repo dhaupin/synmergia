@@ -14,6 +14,7 @@ nodes = [
         "choices": [
             {"text": "Show me the rack.", "next_node": 1, "action_type": 6, "action_data": {"shop_id": "armory"}},
             {"text": "Who repairs this?", "next_node": 2},
+            {"text": "Where do the old pieces come from?", "next_node": 3},
             {"text": "Farewell.", "next_node": -1}
         ]
     },
@@ -29,7 +30,51 @@ nodes = [
         "text": "I do. The Concord's rate book sets the price; my hands set the edge.",
         "choices": [
             {"text": "Show me the rack.", "next_node": 1, "action_type": 6, "action_data": {"shop_id": "armory"}},
+            {"text": "What does woken mean?", "next_node": 4},
+            {"text": "Who taught you to mend?", "next_node": 5},
             {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Royal Armorer",
+        "text": "From the old armouries, mostly. The Convergence left racks behind when it slept, and we carried them here one plate at a time -- nothing on this rack was forged in Novo Concord.",
+        "choices": [
+            {"text": "What does woken mean?", "next_node": 4},
+            {"text": "Who taught you to mend?", "next_node": 5},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Royal Armorer",
+        "text": "Woken means mended, not made new. A piece is stripped, heated, beaten back into its shape and fitted where it failed. It remembers its dents.",
+        "choices": [
+            {"text": "What can't be mended?", "next_node": 6},
+            {"text": "Back.", "next_node": 3}
+        ]
+    },
+    {
+        "speaker": "Royal Armorer",
+        "text": "An old armorer on the Home Ring road. He made me mend a hundred buckles before he let me touch a blade, and he priced every hour by the Concord rate book.",
+        "choices": [
+            {"text": "What do you refuse to sell?", "next_node": 7},
+            {"text": "Back.", "next_node": 2}
+        ]
+    },
+    {
+        "speaker": "Royal Armorer",
+        "text": "A crack that runs through the core, or rust that has eaten from the inside. Heat will not save it, and I will not sell a blade that has forgotten what it was.",
+        "choices": [
+            {"text": "Who taught you to mend?", "next_node": 5},
+            {"text": "Back.", "next_node": 4},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Royal Armorer",
+        "text": "I will not sell a piece that has forgotten what it was. If a soldier buys a blade from me, the blade has to remember what I taught it.",
+        "choices": [
+            {"text": "Back.", "next_node": 5},
+            {"text": "Farewell.", "next_node": -1}
         ]
     }
 ]

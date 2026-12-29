@@ -55,15 +55,15 @@ const RESIDUE_TOKENS := [
 ## The no-technology voice: forbidden words, matched case-insensitively.
 const VOICE_FORBIDDEN := ["tech", "magic", "god", "ai ", " sentience"]
 
-## T114/T117/T119/T120 dialogue variant counts: 20 named speakers (15 new in
-## T114) on 89 rows (50 opening nodes, 39 non-opening nodes after a choice).
-const VARIANT_TOTAL := 89
+## T114/T117/T119/T120/T123 dialogue variant counts: 20 named speakers (15 new
+## in T114) on 95 rows (50 opening nodes, 45 non-opening nodes after a choice).
+const VARIANT_TOTAL := 95
 const VARIANT_SPEAKERS := 20
 const VARIANT_NEW_SPEAKERS := 15
 const VARIANT_OPENING_ROWS := 50
-const VARIANT_NON_OPENING_ROWS := 39
-const VARIANT_BAND_COUNTS := {"clear": 1, "cloudy": 19, "rain": 8, "storm": 35, "aurora": 23, "": 3}
-const VARIANT_EVENT_COUNTS := {"storm_pack": 31, "fog_mystery": 19, "aurora_window": 9, "kp_gate": 14, "bloom_stir": 12, "": 4}
+const VARIANT_NON_OPENING_ROWS := 45
+const VARIANT_BAND_COUNTS := {"clear": 1, "cloudy": 19, "rain": 8, "storm": 35, "aurora": 23, "": 9}
+const VARIANT_EVENT_COUNTS := {"storm_pack": 31, "fog_mystery": 19, "aurora_window": 9, "kp_gate": 14, "bloom_stir": 12, "": 10}
 ## T119 kp_gate depth on the two most-visited speakers (row counts per speaker).
 const KP_GATE_ELDER := 6
 const KP_GATE_DEEP_WARDEN := 6
@@ -76,6 +76,15 @@ const T120_NEW_ROW_IDS := [
 	"variant_concord_smithy_fog_b",
 ]
 const T120_HERALD_DEED_ROWS := 3
+## T123 new rows: 6 Herald deed rows on the two deeper answer nodes (nodes 1
+## and 2) for the three housing plots; total Herald deed rows are 9.
+const T123_NEW_ROWS := 6
+const T123_NEW_ROW_IDS := [
+	"variant_herald_deed_hearthstone_n1", "variant_herald_deed_hearthstone_n2",
+	"variant_herald_deed_saltwind_n1", "variant_herald_deed_saltwind_n2",
+	"variant_herald_deed_pinewatch_n1", "variant_herald_deed_pinewatch_n2",
+]
+const T123_HERALD_DEED_ROWS := 9
 ## Deeper trees: nodes added after the choices lead into more to ask.
 const HERBALIST_NODES := 13
 const DEEP_WARDEN_NODES := 11
@@ -85,6 +94,9 @@ const BRACK_NODES := 9
 const VILLAGE_BANKER_NODES := 8
 const CONCORD_BANKER_NODES := 8
 const VILLAGE_SMITHY_NODES := 10
+const ARMORY_NODES := 8
+const MASTER_TRAINER_NODES := 8
+const STRAND_KEEPER_NODES := 8
 const VARIANT_NEW_SPEAKER_NAMES := [
 	"Concord Banker", "Concord Smithy", "Deep Warden", "Haven Jeweler",
 	"Haven Tidewright", "Mag", "Master Trainer", "Royal Armorer",
@@ -244,7 +256,13 @@ func _run() -> void:
 			missing_t120.append(rid)
 	_check("T120 adds %d rows (%d Herald deed rows): %s" % [T120_NEW_ROWS, T120_HERALD_DEED_ROWS, str(missing_t120)],
 		T120_NEW_ROW_IDS.size() == T120_NEW_ROWS and missing_t120.is_empty()
-			and herald_deed_rows == T120_HERALD_DEED_ROWS)
+			and herald_deed_rows == T123_HERALD_DEED_ROWS)
+	var missing_t123: Array = []
+	for rid in T123_NEW_ROW_IDS:
+		if not present_ids.has(rid):
+			missing_t123.append(rid)
+	_check("T123 adds %d Herald deep deed rows (%d total): %s" % [T123_NEW_ROWS, T123_HERALD_DEED_ROWS, str(missing_t123)],
+		T123_NEW_ROW_IDS.size() == T123_NEW_ROWS and missing_t123.is_empty())
 
 	# The deeper trees: Herbalist and Deep Warden (T117), then the three
 	# short trees (T119), then the two banks and the village smithy (T120).
@@ -257,6 +275,9 @@ func _run() -> void:
 	var vbank = dlg_svc.get_dialogue("village_banker_intro") if dlg_svc != null else null
 	var cbank = dlg_svc.get_dialogue("concord_banker_intro") if dlg_svc != null else null
 	var vsmith = dlg_svc.get_dialogue("blacksmith_village_intro") if dlg_svc != null else null
+	var armory = dlg_svc.get_dialogue("armory_capital_intro") if dlg_svc != null else null
+	var trainer = dlg_svc.get_dialogue("master_trainer_intro") if dlg_svc != null else null
+	var keeper = dlg_svc.get_dialogue("strand_keeper_greeting") if dlg_svc != null else null
 	_check("Herbalist tree has %d nodes" % HERBALIST_NODES, herb != null and herb.nodes.size() == HERBALIST_NODES)
 	_check("Deep Warden tree has %d nodes" % DEEP_WARDEN_NODES, warden != null and warden.nodes.size() == DEEP_WARDEN_NODES)
 	_check("Village Elder tree has %d nodes" % ELDER_NODES, elder != null and elder.nodes.size() == ELDER_NODES)
@@ -265,6 +286,9 @@ func _run() -> void:
 	_check("Village Banker tree has %d nodes" % VILLAGE_BANKER_NODES, vbank != null and vbank.nodes.size() == VILLAGE_BANKER_NODES)
 	_check("Concord Banker tree has %d nodes" % CONCORD_BANKER_NODES, cbank != null and cbank.nodes.size() == CONCORD_BANKER_NODES)
 	_check("Village Smithy tree has %d nodes" % VILLAGE_SMITHY_NODES, vsmith != null and vsmith.nodes.size() == VILLAGE_SMITHY_NODES)
+	_check("Armory tree has %d nodes" % ARMORY_NODES, armory != null and armory.nodes.size() == ARMORY_NODES)
+	_check("Master Trainer tree has %d nodes" % MASTER_TRAINER_NODES, trainer != null and trainer.nodes.size() == MASTER_TRAINER_NODES)
+	_check("Strand Keeper tree has %d nodes" % STRAND_KEEPER_NODES, keeper != null and keeper.nodes.size() == STRAND_KEEPER_NODES)
 	var kp_elder := 0
 	var kp_warden := 0
 	for row in variants:
