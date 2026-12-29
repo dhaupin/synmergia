@@ -65,7 +65,13 @@ entries = [{
 "is_guaranteed": false,
 "conditions": []
 }]
-currency_drops = []
+currency_id = "currency_conduit_shard"
+currency_drops = [{
+"min_amount": 1,
+"max_amount": 2,
+"drop_rate": 0.5,
+"is_guaranteed": false
+}]
 base_drop_chance = 1.0
 min_items_dropped = 1
 max_items_dropped = 2

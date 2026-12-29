@@ -213,9 +213,22 @@ func create_guild(name: String, tag: String, leader_id: String) -> String:
 		vault.init_guild_vault(guild_id, leader_id)
 
 	guild_created.emit(guild_id, name, leader_id)
+	_grant_guild_founder_title(leader_id)
 	GameLog.info("GuildService: Created guild %s (%s)" % [name, guild_id])
 
 	return guild_id
+
+## Founders earn the guild_founder title through the real creation door.
+func _grant_guild_founder_title(leader_id: String) -> void:
+	if leader_id.is_empty():
+		return
+	var ml: MainLoop = Engine.get_main_loop()
+	if ml == null or not ml is SceneTree:
+		return
+	var ts: Node = (ml as SceneTree).root.get_node_or_null(NodePath("TitleService"))
+	if ts == null or not ts.has_method("_do_unlock"):
+		return
+	ts.call("_do_unlock", leader_id, "guild_founder")
 
 ## Get default ranks
 func _get_default_ranks() -> Dictionary:

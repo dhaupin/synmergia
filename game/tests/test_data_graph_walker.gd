@@ -68,7 +68,7 @@ func _run() -> void:
 	var hard: Array = dr["hard"]
 	var baselined: Array = dr["baselined"]
 	_check("all declared references resolve (%d hard dangling; %d baselined)" % [hard.size(), baselined.size()],
-		hard.is_empty() and baselined.size() == 13)
+		hard.is_empty() and baselined.size() == 11)
 	if not hard.is_empty():
 		var sample: Array = []
 		for row in hard.slice(0, 8):

@@ -45,7 +45,9 @@ const MOUNT_SOURCE_VENDOR := 2
 
 ## The nine `const SINKS` rows as the service carried them, transcribed from
 ## `git show` of the service at the commit before this extraction. A row that
-## differs here is a retune, and the issue asked for a move.
+## differs here is a retune, and the issue asked for a move. The two title
+## sink ids are the bare TitleData ids (T133: one id namespace everywhere;
+## the old `title_*` sink ids were stripped on grant and split the namespace).
 const FORMER_ROWS := [
 	{"sink_id": "respawn_soulbind_ticket", "kind": 2, "sigils": 25, "quantity": 1,
 		"display_name": "Soulbinder's Ticket",
@@ -68,10 +70,10 @@ const FORMER_ROWS := [
 	{"sink_id": "mount_storm_lancer", "kind": 0, "sigils": 900, "quantity": 1,
 		"display_name": "Storm Lancer",
 		"detail": "The sky lancer of the storm roads -- fly over the storm, not into it."},
-	{"sink_id": "title_pillarsworn", "kind": 1, "sigils": 200, "quantity": 1,
+	{"sink_id": "pillarsworn", "kind": 1, "sigils": 200, "quantity": 1,
 		"display_name": "Title: Pillarsworn",
 		"detail": "Equips as a prefix or suffix; the Concord's sworn pillar attendee."},
-	{"sink_id": "title_deepseabaron", "kind": 1, "sigils": 500, "quantity": 1,
+	{"sink_id": "deepseabaron", "kind": 1, "sigils": 500, "quantity": 1,
 		"display_name": "Title: Deep Sea Baron",
 		"detail": "Equips as a prefix or suffix; a tallow-crown merchant of the Sundered Sea."},
 ]
@@ -160,7 +162,7 @@ func _run() -> void:
 						elif source == MOUNT_SOURCE_VENDOR:
 							mounts_vendor += 1
 			1:
-				if ResourceLoader.exists(TITLES_DIR + sink_id + ".tres"):
+				if ResourceLoader.exists(TITLES_DIR + "title_" + sink_id + ".tres"):
 					resolved += 1
 					titles += 1
 			2:

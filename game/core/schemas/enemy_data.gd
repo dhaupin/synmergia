@@ -256,7 +256,8 @@ func roll_loot(rng: RandomNumberGenerator = null) -> Dictionary:
 	var loot := {
 		"gold": gold_roll,
 		"xp": xp_reward,
-		"items": []
+		"items": [],
+		"currencies": {}
 	}
 
 	# Roll against loot table if configured. loot_table_id is a bare
@@ -269,7 +270,7 @@ func roll_loot(rng: RandomNumberGenerator = null) -> Dictionary:
 			var roll_result: Dictionary = table.roll_drop(rng)
 			loot["items"] = roll_result.get("items", [])
 			if roll_result.get("currency"):
-				loot["gold"] += roll_result["currency"].get("gold", 0)
+				_merge_roll_currency(loot, roll_result["currency"])
 	## The secondary seam (elites/bosses): a SECOND table rolled and
 	## APPENDED. Its items join the primary roll, its currency merges
 	## into gold. Same resolver law: bare id through the data
@@ -281,8 +282,23 @@ func roll_loot(rng: RandomNumberGenerator = null) -> Dictionary:
 			for it in seam_roll.get("items", []):
 				loot["items"].append(it)
 			if seam_roll.get("currency"):
-				loot["gold"] += seam_roll["currency"].get("gold", 0)
+				_merge_roll_currency(loot, seam_roll["currency"])
 	return loot
+
+## Merge a table roll's currency dictionary: gold stays under "gold", every
+## other currency (Conduit Shards, scrip) lands in "currencies" keyed by id.
+func _merge_roll_currency(loot: Dictionary, rolled: Dictionary) -> void:
+	for cid in rolled:
+		var amount := int(rolled[cid])
+		if amount <= 0:
+			continue
+		var key := str(cid)
+		if key == "" or key == "gold" or key == "currency_gold":
+			loot["gold"] = int(loot.get("gold", 0)) + amount
+		else:
+			var extra: Dictionary = loot.get("currencies", {})
+			extra[key] = int(extra.get(key, 0)) + amount
+			loot["currencies"] = extra
 
 ## Get display info for UI
 func get_info() -> Dictionary:

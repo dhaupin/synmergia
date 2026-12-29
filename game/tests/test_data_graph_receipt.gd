@@ -20,7 +20,7 @@ const Families = preload("res://core/data/relation_families.gd")
 const DECL_PATH := "res://data/relations.json"
 const FAMILY_COUNT := 59
 const EDGE_COUNT := 131
-const LEAF_COUNT := 55
+const LEAF_COUNT := 41
 const FAMILY_HASH := "7714a8dc385afb5ace4795d054c0eadec5a9c2aca69ec0d4964474ac3bef5b23"
 const EDGE_HASH := "eb58d7cfa18d915a818c4ab6fcad9ce19cf9b1d920719334e9b6a38f2bdad15b"
 
@@ -197,6 +197,8 @@ func _run() -> void:
 	_tres_files_under("res://data/loot_tables", loot_files)
 	var split_bad: Array = []
 	var carrying := 0
+	var non_gold := 0
+	var allowed_currencies := ["currency_gold", "currency_conduit_shard"]
 	for path in loot_files:
 		var rec = load(str(path))
 		if rec == null:
@@ -206,13 +208,15 @@ func _run() -> void:
 		if drops.is_empty():
 			continue
 		carrying += 1
-		if str(rec.currency_id) != "currency_gold":
+		if str(rec.currency_id) == "currency_conduit_shard":
+			non_gold += 1
+		if not allowed_currencies.has(str(rec.currency_id)):
 			split_bad.append("%s: currency_id='%s'" % [path, str(rec.currency_id)])
 		for row in drops:
 			if row.has("currency_id"):
 				split_bad.append("%s: row still embeds currency_id" % path)
-	_check("all 6 currency-carrying loot tables name currency_gold on the record and no row embeds it",
-		carrying == 6 and split_bad.is_empty())
+	_check("all 7 currency-carrying loot tables name their currency once on the record (1 conduit shard) and no row embeds it",
+		carrying == 7 and non_gold == 1 and split_bad.is_empty())
 	if not split_bad.is_empty():
 		print("    split issues: " + str(split_bad))
 

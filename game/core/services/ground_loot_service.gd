@@ -359,18 +359,33 @@ func pickup_for(player, drop_id: String = "") -> Dictionary:
 		else:
 			failed.append(item)
 
-	# Currency lands via the duck-typed add_gold path (the player body
-	# mirrors PlayerManager.add_gold). The coins are consumed from the drop the
-	# moment they are paid -- even when items remain (bag full) -- so a
-	# re-press of E cannot collect the same gold twice.
+	# Currency: gold rides the player's add_gold door; every other currency
+	# (elite Conduit Shards, scrip, sigils) lands in the ONE ledger
+	# (InventoryComponent.add_currency). Each coin is consumed the moment it is
+	# paid -- even when items remain (bag full) -- so a re-press of E cannot
+	# collect the same coin twice.
 	var currency: Dictionary = drop.get("currency", {})
-	if not currency.is_empty() and "add_gold" in player and player.has_method("add_gold"):
-		var total: int = 0
+	if not currency.is_empty():
+		var gold_total: int = 0
+		var can_gold: bool = "add_gold" in player and player.has_method("add_gold")
+		var remaining: Dictionary = {}
 		for coin_id in currency:
-			total += int(currency[coin_id])
-		if total > 0:
-			player.add_gold(total)
-		drop["currency"] = {}
+			var amount: int = int(currency[coin_id])
+			if amount <= 0:
+				continue
+			var cid := str(coin_id)
+			if cid == "" or cid == "gold" or cid == "currency_gold":
+				if can_gold:
+					gold_total += amount
+				else:
+					remaining[cid] = int(remaining.get(cid, 0)) + amount
+			elif inventory.has_method("add_currency") and inventory.add_currency(cid, amount):
+				pass
+			else:
+				remaining[cid] = int(remaining.get(cid, 0)) + amount
+		if gold_total > 0:
+			player.add_gold(gold_total)
+		drop["currency"] = remaining
 		_refresh_visual(drop)
 
 	if picked.is_empty():
@@ -382,6 +397,8 @@ func pickup_for(player, drop_id: String = "") -> Dictionary:
 				{})
 			return _pickup_refusal(CODE_FULL,
 				"the bags cannot take the drop's items", drop_ident)
+		if not drop.get("currency", {}).is_empty():
+			return _pickup_refusal(CODE_FULL, "the purse refused part of the drop's currency", drop_ident)
 		# Currency-only drop: the coins were paid above and the drop is now
 		# empty, so consume it. Returning without removing it let the player
 		# re-press E and farm the same gold forever -- an infinite-gold exploit

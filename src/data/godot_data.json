@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-29T20:11:55.539Z",
+  "lastSyncedAt": "2026-12-29T20:28:36.671Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -31,7 +31,7 @@
     "loot_tables": 23,
     "models": 104,
     "mounts": 11,
-    "movement_profiles": 14,
+    "movement_profiles": 12,
     "mysteries": 5,
     "npc_offerings": 22,
     "npcs": 20,
@@ -52,7 +52,7 @@
     "targets": 8,
     "territories": 3,
     "thermals": 12,
-    "titles": 28,
+    "titles": 27,
     "vehicles": 4,
     "weapons": 108,
     "weather_events": 5,
@@ -637,7 +637,8 @@
         "EVENT",
         "GM_GRANT",
         "PURCHASE",
-        "ACCOUNT"
+        "ACCOUNT",
+        "LEVEL"
       ],
       "VehicleKind": [
         "CARAVAN",
@@ -2379,10 +2380,6 @@
         "reason": "sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists"
       },
       {
-        "record": "currencies/currency_conduit_shard.tres",
-        "reason": "unused: no record or code references it; its description promises elite drops and Skill Academy shard trades, but SkillAcademyService charges gold only (skill_academy_service.gd:124) and no loot table drops it"
-      },
-      {
         "record": "factions/faction_neutral.tres",
         "reason": "referenced only as a map key in other factions' relations (factions.relations {'faction_neutral': 1}); the edge walker reads edge values, not dictionary keys, and no code selects it"
       },
@@ -2393,10 +2390,6 @@
       {
         "record": "hitbox_profiles/hitbox_player.tres",
         "reason": "code-owned default: playable species resolve 'hitbox_player' through DataService.resolve_player_hitbox_profile (core/services/data_service.gd:1270); no data record names it"
-      },
-      {
-        "record": "hordes/horde_haven_siege.tres",
-        "reason": "unused: no zone horde_config_id or weather_event stir_horde_config names it; only the /horde admin command (chat_service.gd:1505) and tests (play_session.gd:428) start it as a demo -- wire it to a zone or cut it"
       },
       {
         "record": "items/item_soulbind_ticket.tres",
@@ -2443,16 +2436,8 @@
         "reason": "code-owned: DataService.get_mount_movement_profile derives MountKind.AQUATIC to movement_aquatic (core/services/data_service.gd:1323); no data record names it"
       },
       {
-        "record": "movement_profiles/movement_lunar.tres",
-        "reason": "unused: no record or code selects it; data_service.gd:1324 uses movement_leviathan for MountKind.SPACE and notes movement_lunar is S16.4's Lunar Settler -- wire it to moon content or cut it"
-      },
-      {
         "record": "movement_profiles/movement_mechanical.tres",
         "reason": "code-owned default: DataService.get_mount_movement_profile falls back to movement_mechanical (core/services/data_service.gd:1328); no data record names it"
-      },
-      {
-        "record": "movement_profiles/movement_npc_ambient.tres",
-        "reason": "unused: no production record or code selects it; only tests/test_movement_profiles.gd names it as the ambient archetype and override probe -- wire it to ambient NPCs or cut it"
       },
       {
         "record": "movement_profiles/movement_standard.tres",
@@ -2467,56 +2452,16 @@
         "reason": "class-agnostic shared verb: DataService.get_general_skills grants it to every class by code; no class record lists it"
       },
       {
-        "record": "skills/general/general_regen.tres",
-        "reason": "class-agnostic shared verb: DataService.get_general_skills grants it to every class by code; no class record lists it"
-      },
-      {
         "record": "skills/general/general_shield.tres",
         "reason": "class-agnostic shared verb: DataService.get_general_skills grants it to every class by code; no class record lists it"
       },
       {
-        "record": "status_effects/buff_aggro_horn.tres",
-        "reason": "unused: no skill, item, or code applies it; wire a consumer or cut the record"
-      },
-      {
-        "record": "status_effects/buff_firewall_protect.tres",
-        "reason": "unused: no skill, item, or code applies it; wire a consumer or cut the record"
-      },
-      {
-        "record": "status_effects/buff_regeneration.tres",
-        "reason": "unused: no skill, item, or code applies it; wire a consumer or cut the record"
-      },
-      {
-        "record": "status_effects/debuff_time_warp.tres",
-        "reason": "unused: no skill, item, or code applies it; wire a consumer or cut the record"
-      },
-      {
-        "record": "status_effects/debuff_void_curse.tres",
-        "reason": "unused: no skill, item, or code applies it; wire a consumer or cut the record"
-      },
-      {
-        "record": "status_effects/dot_burn_fire.tres",
-        "reason": "unused: no skill, item, or code applies it; wire a consumer or cut the record"
-      },
-      {
-        "record": "status_effects/dot_poison_basic.tres",
-        "reason": "unused: no skill, item, or code applies it; wire a consumer or cut the record"
-      },
-      {
-        "record": "status_effects/stealth_invisibility.tres",
-        "reason": "unused: no skill, item, or code applies it; wire a consumer or cut the record"
-      },
-      {
         "record": "titles/title_guild_founder.tres",
-        "reason": "unused: unlock_method 1 (QUEST) names sentinel 'found_guild', but no quest has that id and no code grants it on guild creation -- wire the grant or cut it"
-      },
-      {
-        "record": "titles/title_veteran_account.tres",
-        "reason": "unused: unlock_method 7 (ACCOUNT) has no grant path; TitleService never reads unlock_method and is_account_title has no reader"
+        "reason": "code-owned: GuildService.create_guild grants it to the leader through TitleService._do_unlock ('guild_founder', core/services/guild_service.gd); no data record points at it"
       },
       {
         "record": "titles/title_veteran.tres",
-        "reason": "unused: unlock_method 5 (GM_GRANT) has no grant path; TitleService never reads unlock_method and no GM command grants it"
+        "reason": "code-owned: PlayerManager.level_up -> TitleService._grant_level_titles grants LEVEL-method titles at unlock_level 50 (core/services/title_service.gd); no data record points at it"
       },
       {
         "record": "worlds/world_bench.tres",
@@ -7482,6 +7427,7 @@
       },
       "id": "academy_balance",
       "common_book_price": 100,
+      "mythic_book_shard_price": 5,
       "skill_respec_base_cost": 500,
       "skill_respec_gold_per_point": 20,
       "stat_respec_base_cost": 500,
@@ -8160,14 +8106,14 @@
           "detail": "The sky lancer of the storm roads -- fly over the storm, not into it."
         },
         {
-          "sink_id": "title_pillarsworn",
+          "sink_id": "pillarsworn",
           "kind": 1,
           "sigils": 200,
           "display_name": "Title: Pillarsworn",
           "detail": "Equips as a prefix or suffix; the Concord's sworn pillar attendee."
         },
         {
-          "sink_id": "title_deepseabaron",
+          "sink_id": "deepseabaron",
           "kind": 1,
           "sigils": 500,
           "display_name": "Title: Deep Sea Baron",
@@ -20838,7 +20784,15 @@
           "conditions": []
         }
       ],
-      "currency_drops": [],
+      "currency_id": "currency_conduit_shard",
+      "currency_drops": [
+        {
+          "min_amount": 1,
+          "max_amount": 2,
+          "drop_rate": 0.5,
+          "is_guaranteed": false
+        }
+      ],
       "base_drop_chance": 1,
       "min_items_dropped": 1,
       "max_items_dropped": 2,
@@ -24996,35 +24950,6 @@
       "_sourceFile": "game/data/movement_profiles/movement_leviathan.tres",
       "_scriptClass": "MovementProfile"
     },
-    "movement_lunar": {
-      "script": {
-        "_extResource": "1"
-      },
-      "id": "movement_lunar",
-      "display_name": "Lunar Settler",
-      "locomotion_class": 0,
-      "walk_speed": 3.2,
-      "run_speed": 5,
-      "sprint_speed": 7,
-      "crouch_speed": 2,
-      "swim_speed": 3,
-      "jump_force": 4.6,
-      "gravity_force": 6,
-      "terminal_fall_speed": 14,
-      "air_control": 1,
-      "ground_acceleration": 18,
-      "ground_deceleration": 26,
-      "air_acceleration": 7,
-      "turn_grip": 0.85,
-      "sprint_stamina_cost": 8,
-      "dodge_force": 2.2,
-      "backward_speed_multiplier": 0.6,
-      "allow_jump": true,
-      "allow_crouch": true,
-      "allow_sprint": true,
-      "_sourceFile": "game/data/movement_profiles/movement_lunar.tres",
-      "_scriptClass": "MovementProfile"
-    },
     "movement_mechanical": {
       "script": {
         "_extResource": "1"
@@ -25052,35 +24977,6 @@
       "allow_crouch": false,
       "allow_sprint": true,
       "_sourceFile": "game/data/movement_profiles/movement_mechanical.tres",
-      "_scriptClass": "MovementProfile"
-    },
-    "movement_npc_ambient": {
-      "script": {
-        "_extResource": "1"
-      },
-      "id": "movement_npc_ambient",
-      "display_name": "Ambient NPC (No Sprint, No Jump)",
-      "locomotion_class": 0,
-      "walk_speed": 3.2,
-      "run_speed": 4.5,
-      "sprint_speed": 6,
-      "crouch_speed": 2,
-      "swim_speed": 2.5,
-      "jump_force": 0,
-      "gravity_force": 20,
-      "terminal_fall_speed": 55,
-      "air_control": 0.6,
-      "ground_acceleration": 25,
-      "ground_deceleration": 35,
-      "air_acceleration": 6,
-      "turn_grip": 0.85,
-      "sprint_stamina_cost": 0,
-      "dodge_force": 0,
-      "backward_speed_multiplier": 0.8,
-      "allow_jump": false,
-      "allow_crouch": false,
-      "allow_sprint": false,
-      "_sourceFile": "game/data/movement_profiles/movement_npc_ambient.tres",
       "_scriptClass": "MovementProfile"
     },
     "movement_quadruped": {
@@ -32765,6 +32661,11 @@
           "value": 20
         },
         {
+          "type": "debuff",
+          "effect_id": "debuff_time_warp",
+          "duration": 6
+        },
+        {
           "type": "teleport",
           "value": 15
         }
@@ -33405,6 +33306,11 @@
           "value": 12,
           "duration": 12,
           "tick_interval": 2
+        },
+        {
+          "type": "buff",
+          "effect_id": "buff_regeneration",
+          "duration": 10
         }
       ],
       "required_level": 1,
@@ -35877,6 +35783,11 @@
           "type": "damage_over_time",
           "value": 7,
           "duration": 6
+        },
+        {
+          "type": "debuff",
+          "effect_id": "dot_burn_fire",
+          "duration": 6
         }
       ],
       "required_level": 10,
@@ -37243,6 +37154,11 @@
         {
           "type": "damage",
           "value": 34
+        },
+        {
+          "type": "debuff",
+          "effect_id": "debuff_void_curse",
+          "duration": 10
         }
       ],
       "required_level": 1,
@@ -37542,6 +37458,11 @@
           "type": "damage_over_time",
           "value": 9,
           "duration": 10
+        },
+        {
+          "type": "debuff",
+          "effect_id": "dot_poison_basic",
+          "duration": 8
         }
       ],
       "required_level": 20,
@@ -38247,6 +38168,11 @@
           "type": "buff",
           "effect_id": "stealth_deep",
           "duration": 0
+        },
+        {
+          "type": "buff",
+          "effect_id": "stealth_invisibility",
+          "duration": 8
         }
       ],
       "required_level": 10,
@@ -39220,6 +39146,11 @@
           "type": "debuff",
           "effect_id": "debuff_taunt",
           "duration": 4
+        },
+        {
+          "type": "buff",
+          "effect_id": "buff_aggro_horn",
+          "duration": 5
         }
       ],
       "required_level": 5,
@@ -39504,6 +39435,11 @@
           "type": "buff",
           "effect_id": "buff_system_shield",
           "duration": 9
+        },
+        {
+          "type": "buff",
+          "effect_id": "buff_firewall_protect",
+          "duration": 8
         }
       ],
       "required_level": 5,
@@ -43209,31 +43145,13 @@
       "suffix_form": "the veteran",
       "category": 0,
       "rarity": 1,
-      "unlock_method": 5,
+      "unlock_method": 8,
       "unlock_source": "",
+      "unlock_level": 50,
       "is_account_title": false,
       "icon_path": "res://icons/titles/veteran.png",
       "sort_order": 3,
       "_sourceFile": "game/data/titles/title_veteran.tres",
-      "_scriptClass": "TitleData"
-    },
-    "veteran_account": {
-      "script": {
-        "_extResource": "1"
-      },
-      "id": "veteran_account",
-      "display_name": "Veteran",
-      "description": "Played for over a year",
-      "prefix_form": "Veteran",
-      "suffix_form": "the veteran",
-      "category": 6,
-      "rarity": 3,
-      "unlock_method": 7,
-      "unlock_source": "",
-      "is_account_title": true,
-      "icon_path": "res://icons/titles/veteran_account.png",
-      "sort_order": 100,
-      "_sourceFile": "game/data/titles/title_veteran_account.tres",
       "_scriptClass": "TitleData"
     },
     "wardens_word": {
@@ -47568,7 +47486,7 @@
       "aurora_min": 1,
       "cooldown_sec": 3600,
       "zone_ids": "Array[String]([])",
-      "stir_horde_config": "",
+      "stir_horde_config": "haven_siege",
       "stir_waves": 2,
       "open_window_sec": 900,
       "notify_message": "The tempest burns green - the gate is open. Answer it.",
