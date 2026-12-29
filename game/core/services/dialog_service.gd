@@ -213,10 +213,17 @@ func _local_deed_plot() -> String:
 ## Test / script seam: pin the local place id without a live ZoneManager.
 ## Empty clears the override and restores the live zone lookup.
 var _local_place_override: String = ""
+## Test / script seam: pin the last walked place id without a live ledger.
+## Empty clears the override and restores the live ZoneManager lookup.
+var _last_band_override: String = ""
 
 
 func set_local_place_override(place_id: String) -> void:
 	_local_place_override = place_id.strip_edges()
+
+
+func set_last_band_override(place_id: String) -> void:
+	_last_band_override = place_id.strip_edges()
 
 
 ## The zone the local player stands in, or "" outside every zone.
@@ -234,14 +241,33 @@ func _local_place_id() -> String:
 	return ""
 
 
+## The last place the local player walked this session, from the shared
+## ZoneManager visit ledger (T131). A band id when the last walked place was
+## a band; a zone id when it was a zone; "" with no walk yet.
+func _local_last_band_id() -> String:
+	if _last_band_override != "":
+		return _last_band_override
+	var pm := _pmgr()
+	var player = pm.get_local_player() if pm != null and pm.has_method("get_local_player") else null
+	if player == null or not is_instance_valid(player):
+		return ""
+	var tree := Engine.get_main_loop() as SceneTree
+	var zm = tree.root.get_node_or_null("ZoneManager") if tree and tree.root else null
+	if zm != null and zm.has_method("last_visited_place_id"):
+		var eid := str(player.entity_id) if "entity_id" in player else ""
+		return str(zm.last_visited_place_id(eid))
+	return ""
+
+
 ## The weather-, deed- or lore-aware line for this node, or the node's own
 ## text. Reads the data/dialogue_variants table through DataService: a row
 ## applies when its weather_band (and weather_event, when set) matches the
 ## current sky, its deed_plot (when set) matches the local player's deed from
 ## the durable housing store, its lore_zone (when set) matches the zone the
-## local player stands in, and its dialogue_id / node_index / speaker narrow
-## to this line. A lore row's `{lore_detail}` is filled from that zone's own
-## world_content lore overview. Candidate rows sort by priority (high wins),
+## local player stands in, its last_band (when set) matches the last place in
+## the shared visit ledger, and its dialogue_id / node_index / speaker narrow
+## to this line. A row's `{lore_detail}` is filled from its lore source (the
+## walked band, else the standing zone) world_content overview. Candidate rows sort by priority (high wins),
 ## visit_ordinal (low first), then id. Among the rows that match, the first
 ## one not used in the last TALK_MEMORY_DEPTH talks at this node wins; when all
 ## were used, the one used longest ago wins. With one matching row the pick is
@@ -258,11 +284,12 @@ func _weather_variant_text(node: Dictionary, base_text: String, remember := true
 	var spk := str(node.get("speaker", ""))
 	var deed_plot := _local_deed_plot()
 	var current_place := _local_place_id()
+	var last_band_walked := _local_last_band_id()
 	var candidates: Array = []
 	for row in ds.get_all_dialogue_variants():
 		if row == null or not row.has_method("applies_to"):
 			continue
-		if row.applies_to(band, events, tree_id, _current_node, spk, deed_plot, current_place):
+		if row.applies_to(band, events, tree_id, _current_node, spk, deed_plot, current_place, last_band_walked):
 			candidates.append(row)
 	if candidates.is_empty():
 		return base_text
@@ -290,9 +317,11 @@ func _weather_variant_text(node: Dictionary, base_text: String, remember := true
 		while used.size() > TALK_MEMORY_DEPTH:
 			used.pop_front()
 		_talk_memory[mem_key] = used
-	var lore_zone := str(chosen.get("lore_zone")) if chosen.get("lore_zone") != null else ""
-	if lore_zone != "" and ds.has_method("get_lore_detail"):
-		return str(chosen.resolved_text(str(ds.get_lore_detail(lore_zone))))
+	var lore_source := str(chosen.lore_source_id()) if chosen.has_method("lore_source_id") else ""
+	if lore_source == "":
+		lore_source = str(chosen.get("lore_zone")) if chosen.get("lore_zone") != null else ""
+	if lore_source != "" and ds.has_method("get_lore_detail"):
+		return str(chosen.resolved_text(str(ds.get_lore_detail(lore_source))))
 	return str(chosen.get("text"))
 
 func _variant_rank(row) -> Array:

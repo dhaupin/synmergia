@@ -295,7 +295,9 @@ func _on_mystery_submit(mystery_id: String, input: LineEdit) -> void:
 ## The places this player has stood in this session (T125). Every entry is the
 ## place's own authored lore row from world_content -- the same record the
 ## Codex reads -- listed in visit order with its full text: title, then the
-## five prose fields (overview, people, first sight, history, hook).
+## five prose fields (overview, people, first sight, history, hook). Each
+## visited title carries the one seen mark the shared visit ledger drives
+## (T131), so it matches the "seen" mark the Codex place rows use.
 func _add_places_section() -> void:
 	var zm := get_node_or_null("/root/ZoneManager")
 	var ds := get_node_or_null("/root/DataService")
@@ -316,7 +318,7 @@ func _add_places_section() -> void:
 			var line := str(row.get(field, "")).strip_edges()
 			if line != "":
 				lines.append(line)
-		_add_section(str(row.get("title", str(pid))), lines)
+		_add_section("%s [seen]" % str(row.get("title", str(pid))), lines)
 
 
 ## The living part of the world: a short pointer into the Concord loop.

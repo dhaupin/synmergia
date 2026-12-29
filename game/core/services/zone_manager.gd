@@ -77,6 +77,10 @@ enum ZoneType {
 }
 
 const _kv_prefix := "zone:"
+## Browser storage key for the visited-place ledger (T131): the web Codex
+## reads the same list to mark a place "seen" or "not seen". The TypeScript
+## side names the same key in src/lib/codex.ts and a receipt pins the match.
+const VISITED_STORAGE_KEY := "synmergia.visitedPlaces"
 
 # All loaded zones (zone_id -> zone_data)
 var _zones: Dictionary = {}
@@ -204,6 +208,7 @@ func note_place_visit(place_id: String, entity_id: String = "") -> bool:
 		return false
 	visits[pid] = true
 	_session_zone_visits[entity_id] = visits
+	_publish_visit_ledger(entity_id)
 	return true
 
 
@@ -227,12 +232,50 @@ func visited_zone_ids(entity_id: String = "") -> Array[String]:
 	return visited_place_ids(entity_id)
 
 
+## The last place (zone or band) one player walked this session, in visit
+## order, or "" when the ledger is empty. A band id means the last walked
+## place was an outer band (T131).
+func last_visited_place_id(entity_id: String = "") -> String:
+	var visits: Dictionary = _session_zone_visits.get(entity_id, {})
+	var keys: Array = visits.keys()
+	if keys.is_empty():
+		return ""
+	return str(keys[keys.size() - 1])
+
+
+## The visited-place ledger as a JSON array string, in visit order. This is
+## the exact payload the web bridge writes to browser storage.
+func visit_ledger_json(entity_id: String = "") -> String:
+	return JSON.stringify(visited_place_ids(entity_id))
+
+
+## The browser-storage statement for a ledger payload. Built once so a test
+## can read the exact script the web build evaluates.
+static func web_ledger_script(payload_json: String) -> String:
+	return "window.localStorage.setItem(%s, %s);" % [
+		JSON.stringify(VISITED_STORAGE_KEY), JSON.stringify(payload_json)]
+
+
+## Write the ledger to browser storage on the web build (no-op elsewhere),
+## so the Codex place pages read the same walked list the game keeps.
+func _publish_visit_ledger(entity_id: String = "") -> void:
+	if not OS.has_feature("web"):
+		return
+	if not Engine.has_singleton("JavaScriptBridge"):
+		return
+	var js = Engine.get_singleton("JavaScriptBridge")
+	if js == null or not js.has_method("eval"):
+		return
+	js.eval(web_ledger_script(visit_ledger_json(entity_id)), true)
+
+
 ## Clear the session visit ledger (one player, or all players when empty).
 func clear_session_visits(entity_id: String = "") -> void:
 	if entity_id == "":
 		_session_zone_visits.clear()
 	else:
 		_session_zone_visits.erase(entity_id)
+	_publish_visit_ledger(entity_id)
 
 
 ## AudioService owns the playback rule; this only hands it the record. A zone

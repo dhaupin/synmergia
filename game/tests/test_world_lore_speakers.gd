@@ -109,7 +109,9 @@ func _run() -> void:
 	var bad_rows: Array = []
 	for row in ds.get_all_dialogue_variants():
 		var lz := str(row.get("lore_zone"))
-		if lz == "":
+		# Pure zone-lore rows only: band-reactive rows also carry lore_zone
+		# (their detail source is last_band) and are covered by T131's receipt.
+		if lz == "" or str(row.get("last_band")) != "":
 			continue
 		lore_rows.append(row)
 		if zones_seen.has(lz):

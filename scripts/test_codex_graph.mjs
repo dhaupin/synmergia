@@ -14,7 +14,18 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
-import { buildCodex, graphReport, graphReportFor, relatedForEntry, relatedIndex } from '../src/lib/codex.ts';
+import {
+  buildCodex,
+  graphReport,
+  graphReportFor,
+  lorePlaces,
+  placeMark,
+  placeRows,
+  readVisitedPlaces,
+  relatedForEntry,
+  relatedIndex,
+  VISITED_PLACES_KEY,
+} from '../src/lib/codex.ts';
 import {
   BASELINE_DOC,
   DECLARATION,
@@ -140,8 +151,8 @@ test('graph report totals and family counts match the generated declaration', ()
   const decl = loadDeclaration(DECLARATION);
   assert.deepEqual(report.totals, {
     families: 59,
-    records: 1436,
-    edges: 3507,
+    records: 1439,
+    edges: 3516,
     orphans: 146,
     checkFirst: 2,
     leaves: 55,
@@ -163,7 +174,7 @@ test('graph report totals and family counts match the generated declaration', ()
   // Full family record/edge table, so any count drift fails.
   assert.equal(
     sha256(report.families.map((f) => [f.key, f.records, f.edges])),
-    'ac39b49cad55d810c26af0cda0846ec6d5c2a9a4420c6664676dcaa845dc33d0',
+    '9dc0fe168e2e3ff5b672569cc26c8ba6d78d73b13321220b20ee1098f83c653d',
   );
 });
 
@@ -354,4 +365,38 @@ test('baseline sections 2 and 4 agree with the graph and the check fails on drif
   const declDiff = docGraphDiff(doc, editedDecl);
   assert.ok(declDiff, 'a doc that still names a removed edge must be refused');
   assert.equal(updateBaselineDoc(editedDoc, decl), doc, 'regeneration restores the doc exactly');
+});
+
+test('Codex place rows mark seen once and only for walked places', () => {
+  const places = lorePlaces();
+  assert.equal(places.length, 27);
+  assert.equal(new Set(places.map((p) => p.placeId)).size, 27);
+  assert.ok(places.some((p) => p.placeId === 'zone_starter_plains' && p.title === 'Meadowhaven'));
+  assert.ok(places.some((p) => p.placeId === 'biome_moon_rim' && p.title === 'The Rim'));
+  const store = (raw) => ({ getItem: (key) => (key === VISITED_PLACES_KEY ? raw : null) });
+  const walked = readVisitedPlaces(
+    store(JSON.stringify(['zone_starter_plains', 'biome_moon_rim', 'zone_not_real'])),
+  );
+  const rows = placeRows(walked);
+  assert.equal(rows.length, places.length);
+  assert.deepEqual(
+    rows.filter((r) => r.seen).map((r) => r.placeId),
+    ['zone_starter_plains', 'biome_moon_rim'],
+  );
+  assert.equal(rows.filter((r) => r.seen).length, 2);
+  assert.equal(placeMark(true), 'seen');
+  assert.equal(placeMark(false), 'not seen');
+  assert.ok(rows.every((r) => typeof r.seen === 'boolean' && placeMark(r.seen).length > 0));
+  // Negative controls: no store, empty list, bad JSON, wrong shape mark nothing.
+  for (const raw of [null, '[]', 'not json', '{"zone_starter_plains": true}', '"zone_starter_plains"']) {
+    const none = placeRows(readVisitedPlaces(store(raw)));
+    assert.equal(none.filter((r) => r.seen).length, 0, `raw ${String(raw)} marks nothing`);
+  }
+  // The storage key is the same constant the game's visit ledger writes.
+  const zoneSrc = readFileSync(
+    new URL('../game/core/services/zone_manager.gd', import.meta.url),
+    'utf-8',
+  );
+  assert.match(zoneSrc, /const VISITED_STORAGE_KEY := "synmergia\.visitedPlaces"/);
+  assert.equal(VISITED_PLACES_KEY, 'synmergia.visitedPlaces');
 });

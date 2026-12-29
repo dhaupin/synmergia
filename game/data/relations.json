@@ -610,6 +610,13 @@
     },
     {
       "family": "dialogue_variants",
+      "field": "last_band",
+      "target": "biomes",
+      "kind": "ref",
+      "required": false
+    },
+    {
+      "family": "dialogue_variants",
       "field": "lore_zone",
       "target": "zones",
       "kind": "ref",
