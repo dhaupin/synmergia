@@ -1469,6 +1469,54 @@ func get_all_world_content() -> Array:
 	_ensure(["world_content"])
 	return _world_content.values()
 
+## The authored lore row for one zone, searched across every world_content
+## record (T125). One reader for the arrival readout and the Chronicle reader,
+## so the two can never show different words for the same place.
+func get_lore_for_zone(zone_id: String) -> Dictionary:
+	_ensure(["world_content"])
+	var zid := zone_id.strip_edges()
+	if zid == "":
+		return {}
+	for rec in _world_content.values():
+		if rec == null or not (rec is WorldContentData):
+			continue
+		var row: Dictionary = (rec as WorldContentData).lore_for_zone(zid)
+		if not row.is_empty():
+			return row
+	return {}
+
+## The authored lore row for one BiomeBand record, searched across every
+## world_content record (T125).
+func get_lore_for_band(band_id: String) -> Dictionary:
+	_ensure(["world_content"])
+	var bid := band_id.strip_edges()
+	if bid == "":
+		return {}
+	for rec in _world_content.values():
+		if rec == null or not (rec is WorldContentData):
+			continue
+		var row: Dictionary = (rec as WorldContentData).lore_for_band(bid)
+		if not row.is_empty():
+			return row
+	return {}
+
+## The authored lore row for any standable place id -- a zone id or a band id.
+func get_lore_for_place(place_id: String) -> Dictionary:
+	var row := get_lore_for_zone(place_id)
+	if not row.is_empty():
+		return row
+	return get_lore_for_band(place_id)
+
+## Every authored lore row in authored record order, as normalized copies.
+func get_all_lore() -> Array:
+	_ensure(["world_content"])
+	var out: Array = []
+	for rec in _world_content.values():
+		if rec == null or not (rec is WorldContentData):
+			continue
+		out.append_array((rec as WorldContentData).lore_plan())
+	return out
+
 func get_all_spawn_tables() -> Array:
 	_ensure(["spawn_tables"])
 	return _spawn_tables.values()

@@ -93,6 +93,7 @@ func refresh() -> void:
 	_floor_controls.clear()
 	_add_acts_section()
 	_add_mysteries_section()
+	_add_places_section()
 	_add_concord_hint()
 	_refresh_floor()
 
@@ -289,6 +290,33 @@ func _on_mystery_submit(mystery_id: String, input: LineEdit) -> void:
 		else:
 			audio.play_ui("ui_click", -8.0)
 	refresh()
+
+
+## The places this player has stood in this session (T125). Every entry is the
+## place's own authored lore row from world_content -- the same record the
+## Codex reads -- listed in visit order with its full text: title, then the
+## five prose fields (overview, people, first sight, history, hook).
+func _add_places_section() -> void:
+	var zm := get_node_or_null("/root/ZoneManager")
+	var ds := get_node_or_null("/root/DataService")
+	if zm == null or ds == null:
+		return
+	if not zm.has_method("visited_zone_ids") or not ds.has_method("get_lore_for_zone"):
+		return
+	var visited: Array = zm.visited_zone_ids(_observer_id())
+	if visited.is_empty():
+		return
+	_add_section("Places You Have Walked", [])
+	for zid in visited:
+		var row: Dictionary = ds.get_lore_for_zone(str(zid))
+		if row.is_empty():
+			continue
+		var lines: Array = []
+		for field in ["overview", "people", "first_sight", "history", "hook"]:
+			var line := str(row.get(field, "")).strip_edges()
+			if line != "":
+				lines.append(line)
+		_add_section(str(row.get("title", str(zid))), lines)
 
 
 ## The living part of the world: a short pointer into the Concord loop.

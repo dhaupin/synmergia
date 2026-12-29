@@ -1,12 +1,12 @@
 {
-  "lastSyncedAt": "2026-12-29T13:08:33.647Z",
+  "lastSyncedAt": "2026-12-29T13:38:16.821Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
     "acts": 3,
     "armors": 79,
     "balance": 35,
-    "biomes": 5,
+    "biomes": 8,
     "calibration": 5,
     "classes": 39,
     "consumables": 13,
@@ -2149,6 +2149,13 @@
         "family": "world_content",
         "field": "guards.guard_id",
         "target": "guards",
+        "kind": "nested",
+        "required": true
+      },
+      {
+        "family": "world_content",
+        "field": "lore.band_id",
+        "target": "biomes",
         "kind": "nested",
         "required": true
       },
@@ -8368,6 +8375,120 @@
     }
   },
   "biomes": {
+    "biome_moon_crater": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "biome_moon_crater",
+      "display_name": "The Crater",
+      "world_id": "moon",
+      "family": 0,
+      "radius_inner_m": 0,
+      "radius_outer_m": 1200,
+      "angular_offset": 0,
+      "count": 1,
+      "sub_count": 1,
+      "collider_mode": "stone",
+      "palette_dark": {
+        "r": 0.35,
+        "g": 0.37,
+        "b": 0.43,
+        "a": 1
+      },
+      "palette_accent": {
+        "r": 0.45,
+        "g": 0.47,
+        "b": 0.53,
+        "a": 1
+      },
+      "palette_emission": {
+        "r": 0.35,
+        "g": 0.37,
+        "b": 0.43,
+        "a": 1
+      },
+      "emission_energy": 0,
+      "clearance_m": 0,
+      "lore": "The deep bowl carved into the pale stone, its cool shadowed floor holding the cold pool the moon is known for. Its band identity record; the moon's own surface table paints the bowl.",
+      "_sourceFile": "game/data/biomes/biome_moon_crater.tres",
+      "_scriptClass": "BiomeBand"
+    },
+    "biome_moon_regolith": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "biome_moon_regolith",
+      "display_name": "The Regolith",
+      "world_id": "moon",
+      "family": 4,
+      "radius_inner_m": 0,
+      "radius_outer_m": 1200,
+      "angular_offset": 0,
+      "count": 1,
+      "sub_count": 1,
+      "collider_mode": "paint",
+      "palette_dark": {
+        "r": 0.66,
+        "g": 0.64,
+        "b": 0.6,
+        "a": 1
+      },
+      "palette_accent": {
+        "r": 0.77,
+        "g": 0.75,
+        "b": 0.71,
+        "a": 1
+      },
+      "palette_emission": {
+        "r": 0.66,
+        "g": 0.64,
+        "b": 0.6,
+        "a": 1
+      },
+      "emission_energy": 0,
+      "clearance_m": 0,
+      "lore": "The broad grey dust plain that covers most of the pale stone. The moon's ground law reads its surface table for paint and scatter; this band record is the place identity the world lore row wires to.",
+      "_sourceFile": "game/data/biomes/biome_moon_regolith.tres",
+      "_scriptClass": "BiomeBand"
+    },
+    "biome_moon_rim": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "biome_moon_rim",
+      "display_name": "The Rim",
+      "world_id": "moon",
+      "family": 0,
+      "radius_inner_m": 0,
+      "radius_outer_m": 1200,
+      "angular_offset": 0,
+      "count": 1,
+      "sub_count": 1,
+      "collider_mode": "stone",
+      "palette_dark": {
+        "r": 0.77,
+        "g": 0.75,
+        "b": 0.71,
+        "a": 1
+      },
+      "palette_accent": {
+        "r": 0.86,
+        "g": 0.84,
+        "b": 0.8,
+        "a": 1
+      },
+      "palette_emission": {
+        "r": 0.77,
+        "g": 0.75,
+        "b": 0.71,
+        "a": 1
+      },
+      "emission_energy": 0,
+      "clearance_m": 0,
+      "lore": "The bright raised lip around the crater bowl, where pale ejecta catches the sun and the ground climbs back to the open plain. Its band identity record; the moon's own surface table paints the lip.",
+      "_sourceFile": "game/data/biomes/biome_moon_rim.tres",
+      "_scriptClass": "BiomeBand"
+    },
     "biome_underworld_crag_ring": {
       "script": {
         "_extResource": "1"
@@ -47951,6 +48072,41 @@
           "name": "rim"
         }
       ],
+      "lore": [
+        {
+          "band_id": "biome_moon_regolith",
+          "first_sight": "The land looks flat until the light changes, when low ridges and shallow scars ripple across the grey dust all the way to the horizon.",
+          "history": "The dust has lain here since the pale stone first took shape, sifted over older rock with every impact the sky sent down.",
+          "hook": "Follow the shallow scuffs away from the landing flat, toward the dark bowl of the crater where the pool lies.",
+          "id": "lore_biome_moon_regolith",
+          "overview": "The wide grey dust plain that covers most of the pale stone, ground fine by old impacts and soft enough to hold every footprint a visitor leaves.",
+          "people": "No one lives on the plain. The builders pass through on their errands and keep no camp, so the only tracks here belong to whoever walked last.",
+          "title": "The Regolith",
+          "zone_id": ""
+        },
+        {
+          "band_id": "biome_moon_crater",
+          "first_sight": "The ground falls away at the rim and the bowl turns from pale grey to shadow, with still dark water cupped at the bottom like a held breath.",
+          "history": "An old impact hollowed the bowl and the pool settled in afterward, so the water has sat in the dark since before anyone came to watch it.",
+          "hook": "Walk down the inner slope to the water's edge and look up at the rim above you, where the sky fills the whole circle.",
+          "id": "lore_biome_moon_crater",
+          "overview": "A deep bowl carved into the pale stone, its dark basalt floor holding the cold pool the moon is known for.",
+          "people": "No one keeps a watch here. The builders visit the pool's rim when the sky aligns, and the crater keeps their marks under the dust.",
+          "title": "The Crater",
+          "zone_id": ""
+        },
+        {
+          "band_id": "biome_moon_rim",
+          "first_sight": "The ground brightens underfoot as you climb, pale stone scattered loose and shining, and the dark bowl opens below you all at once.",
+          "history": "The rim was pushed up by the same impact that made the crater, and every later fall has added its own pale chips to the slope.",
+          "hook": "Stand on the highest point of the lip and look back across the plain to the landing flat, then beyond it to the edge of the moon.",
+          "id": "lore_biome_moon_rim",
+          "overview": "The bright raised lip around the crater bowl, where pale ejecta catches the sun and the ground climbs back toward the open plain.",
+          "people": "The landing flat lies just outside the rim, and the return gate is close enough that a traveller sees it from the crest.",
+          "title": "The Rim",
+          "zone_id": ""
+        }
+      ],
       "_sourceFile": "game/data/world_content/world_content_moon.tres",
       "_scriptClass": "WorldContentData"
     },
@@ -48056,6 +48212,61 @@
           "people": "The Deep Warden tends the fire and counts the tides along the wall, while a handful of travelers rest on the shelf between crossings.",
           "title": "The Root Camp",
           "zone_id": "zone_deep_root_camp"
+        },
+        {
+          "band_id": "biome_underworld_crag_ring",
+          "first_sight": "Tall slabs lean over the path in a loose circle, and now and then a vein in the rock answers the strata light with a slow green glow.",
+          "history": "The shell shed these stones when the shelf first cooled, and the camp grew up inside them because the ring breaks the worst of the dark wind.",
+          "hook": "Find the slab with the brightest vein and pass around it, where a gap opens toward the dead grove.",
+          "id": "lore_biome_underworld_crag_ring",
+          "overview": "A ring of leaning stone slabs dropped around the Root Camp, the first wall a traveller meets beyond the hearth light.",
+          "people": "No one lives in the ring. The Deep Warden walks its edge on the tide count, and travellers pass between the slabs on their way to the outer bands.",
+          "title": "The Crag Ring",
+          "zone_id": ""
+        },
+        {
+          "band_id": "biome_underworld_dead_grove",
+          "first_sight": "Dark trunks stand without a leaf in every direction, their forks black against the muted shelf glow and the ash-soft ground empty beneath them.",
+          "history": "The grove was green before the Root Camp was cut, and when the light went out of the shelf the trees stayed standing instead of falling.",
+          "hook": "Walk between two trunks that lean together and look past them, where the shelf brightens with the glow of caps.",
+          "id": "lore_biome_underworld_dead_grove",
+          "overview": "A spare stand of charcoal trunks where a forest once grew, its bare forks kept as a plain record of what the green world left behind.",
+          "people": "No one tends the grove. The Warden counts the trunks on each circuit and finds their bare shape more honest than any false leaf.",
+          "title": "The Dead Grove",
+          "zone_id": ""
+        },
+        {
+          "band_id": "biome_underworld_mycelium_field",
+          "first_sight": "A soft green light rises from the floor between the stones, pooled in clusters of caps that brighten as you come near and dim as you pass.",
+          "history": "The fungi took root where the shell first sweated, and the camp has kept the field cut back enough to walk without ever clearing it.",
+          "hook": "Cross the middle where the caps stand thickest and follow the glow toward the pale spikes of the runs.",
+          "id": "lore_biome_underworld_mycelium_field",
+          "overview": "A low basin of pale caps that glow between the crags, fed by the same strata light that warms the camp's hearth.",
+          "people": "Gatherers from the camp pick the outer caps by dawn light and leave the central clumps to regrow, and the glow answers each step.",
+          "title": "The Mycelium Field",
+          "zone_id": ""
+        },
+        {
+          "band_id": "biome_underworld_stalagmite_runs",
+          "first_sight": "Pale points rise from the floor in long rows, their tips worn smooth and their bases crusted with the same salt that lines the camp shelf.",
+          "history": "The spikes have grown for as long as the shell has stood, one slow bead of stone at a time, and the runs shift only when the ground does.",
+          "hook": "Follow the widest lane between two tall spikes until the rows thin out and the grass begins.",
+          "id": "lore_biome_underworld_stalagmite_runs",
+          "overview": "Sheltered lanes of pale stone spikes that grow slow from the shell, each one standing tall enough to stop a careless walk.",
+          "people": "Miners and climbers from the camp test their footing on the lanes, and the Warden marks the tallest spikes so no one strays between them in the dark.",
+          "title": "The Stalagmite Runs",
+          "zone_id": ""
+        },
+        {
+          "band_id": "biome_underworld_odd_grasses",
+          "first_sight": "Fine blades shine faintly underfoot in every direction, needle-thin and soft enough to bend flat under a boot without breaking.",
+          "history": "The grass came up after the camp's hearth was lit, and it has since seeded every band the strata light reaches.",
+          "hook": "Walk out to where the glow thins and the crag ring rises again, then turn back toward the camp gates.",
+          "id": "lore_biome_underworld_odd_grasses",
+          "overview": "A soft spread of thin glowing grass that threads through every band of the Deep Root, the one gentle ground the dark has allowed.",
+          "people": "No one harvests the grass. Travellers rest where it grows thickest, and the Warden lets it stand as a marker of ground that can be crossed without a stumble.",
+          "title": "The Dark Meadow",
+          "zone_id": ""
         }
       ],
       "_sourceFile": "game/data/world_content/world_content_underworld.tres",

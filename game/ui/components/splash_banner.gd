@@ -50,28 +50,9 @@ const ZONE_KEYS := {
 	"zone_sundered_sea": "sundered_sea",
 }
 
-## zone_id -> the one line under the name
-const ZONE_LINES := {
-	"zone_starter_plains": "Where every journey wakes.",
-	"zone_forest_meadow": "Grey wolves hunt beneath the violet-veined pines.",
-	"zone_village_center": "The one warm hearth on the starter continent.",
-	"zone_dungeon_forest_depths": "Root-wrapped steps descend into spore-haze.",
-	"zone_dark_highlands": "Akkan banners over ember-lit stone.",
-	"zone_nexus_central": "The dormant machine capital keeps its own time.",
-	"zone_arena_coliseum": "Duels under one unbroken sky.",
-	"zone_arena_sandpit": "First to twenty takes the sand.",
-	"zone_biome_badlands_arch": "Red badlands under a wind-cut span.",
-	"zone_biome_jungle_shrine": "The canopy closes over an old shrine.",
-	"zone_biome_savanna_totem": "Golden grass around a carved totem.",
-	"zone_biome_taiga_stela": "A cold stela on the frostpine shoulder.",
-	"zone_biome_tundra_cairn": "A pale cairn above the treeline.",
-	"zone_deep_root_camp": "A hearth where the sun never reaches.",
-	"zone_dungeon_sunken_vault": "The ledger is still nailed to the drowned door.",
-	"zone_gull_island": "The gulls hold the plateau; the ferry brings the rest.",
-	"zone_royale_valley": "A rift-scarred valley sealed since the war.",
-	"zone_sun_pans": "White salt flats inside a ring of red walls.",
-	"zone_sundered_sea": "The wreck shoal guards the strait.",
-}
+## The zone card's own words come from the place's authored lore row
+## (`world_content.lore_for_zone`): the title and the first-sight line. No
+## second copy of the copy lives here -- the Codex reads the same record.
 
 ## boss_id -> [arrival name, the one line under it]
 const BOSS_LINES := {
@@ -89,8 +70,6 @@ const FADE_IN_S := 0.35
 const HOLD_ZONE_S := 3.4
 const HOLD_BOSS_S := 4.6
 const FADE_OUT_S := 0.6
-## A zone card may repeat (walking back and forth), but not this fast.
-const REPEAT_GUARD_MS := 8000
 ## How long the banner waits for the local player to get a zone on world load.
 const INITIAL_ZONE_WAIT_S := 20.0
 
@@ -122,7 +101,9 @@ var _hold: float = HOLD_ZONE_S
 var _key: String = ""
 var _kind: String = ""
 var _seen_boss: Dictionary = {}
-var _last_shown_ms: Dictionary = {}
+## A zone arrival card shows once per zone per session (T125): the first time
+## a player arrives, not every crossing and not a repeat inside a timer.
+var _seen_zone: Dictionary = {}
 var _connections_done: bool = false
 var _initial_zone_checked: bool = false
 var _initial_zone_wait: float = 0.0
@@ -182,24 +163,34 @@ static func _plain_name(s: String) -> String:
 	return out
 
 
+## The authored lore row for a zone, or {} when the data has none.
+func zone_lore(zone_id: String) -> Dictionary:
+	var ds := get_node_or_null("/root/DataService")
+	if ds != null and ds.has_method("get_lore_for_zone"):
+		return ds.get_lore_for_zone(zone_id)
+	return {}
+
+
 ## Show the zone-entry card. False when the zone has no art (test zones and
-## any zone without a splash stay silent).
+## any zone without a splash stay silent), or after the zone's first card this
+## session. The title and first-sight line are read from the zone's own lore
+## row, the same data the Codex and the Chronicle read.
 func show_zone(zone_id: String, display_name: String, hold: float = HOLD_ZONE_S) -> bool:
 	var art_path := zone_art_path(zone_id)
 	if art_path == "" or not ResourceLoader.exists(art_path):
 		return false
-	if _state != 0 and _key == zone_id:
+	if _seen_zone.has(zone_id):
 		return false
-	var now := Time.get_ticks_msec()
-	if _last_shown_ms.has(zone_id) and now - int(_last_shown_ms[zone_id]) < REPEAT_GUARD_MS:
-		return false
-	var title := display_name.strip_edges()
+	var row: Dictionary = zone_lore(zone_id)
+	var title := str(row.get("title", "")).strip_edges()
+	if title == "":
+		title = display_name.strip_edges()
 	if title == "":
 		title = str(ZONE_KEYS[zone_id]).capitalize()
-	var sub := str(ZONE_LINES.get(zone_id, ""))
+	var sub := str(row.get("first_sight", "")).strip_edges()
 	if not _play(zone_id, "zone", KICKER_ZONE, title, sub, art_path, hold):
 		return false
-	_last_shown_ms[zone_id] = now
+	_seen_zone[zone_id] = true
 	return true
 
 

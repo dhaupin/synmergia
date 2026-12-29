@@ -113,6 +113,8 @@ const CURATED = {
   'world_content.structures.ref_id': { target: 'gateways', kind: 'nested' },
   // Zone lore (T123): each prose entry names the real zone it speaks about.
   'world_content.lore.zone_id': { target: 'zones', kind: 'nested' },
+  // Band lore (T125): an outer band's prose entry names its BiomeBand record.
+  'world_content.lore.band_id': { target: 'biomes', kind: 'nested' },
   // A gate structure names the world it leads to (`moon`, `underworld`).
   'world_content.structures.target_world': { target: 'worlds', kind: 'nested' },
   // A sigil sink names a mount or a title. The two respawn_soulbind_* rows are

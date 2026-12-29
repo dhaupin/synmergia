@@ -140,9 +140,9 @@ test('graph report totals and family counts match the generated declaration', ()
   const decl = loadDeclaration(DECLARATION);
   assert.deepEqual(report.totals, {
     families: 59,
-    records: 1429,
-    edges: 3488,
-    orphans: 147,
+    records: 1432,
+    edges: 3499,
+    orphans: 146,
     checkFirst: 2,
     leaves: 55,
     dangling: 13,
@@ -163,16 +163,16 @@ test('graph report totals and family counts match the generated declaration', ()
   // Full family record/edge table, so any count drift fails.
   assert.equal(
     sha256(report.families.map((f) => [f.key, f.records, f.edges])),
-    '753f4eded528932ead8d36b011141cfc0c73cf0ea314bf2dd0e501f88706ffb8',
+    'e423d054b9c6245ce876ca6161ce573d61f0249bd112e71e5c499154b8ca1457',
   );
 });
 
 test('graph report orphan list is pinned and isolated in both directions', () => {
   const report = graphReport();
-  assert.equal(report.orphans.length, 147);
+  assert.equal(report.orphans.length, 146);
   assert.equal(report.orphans.filter((o) => o.checkFirst).length, 2);
   assert.equal(report.orphans.filter((o) => o.leaf !== null).length, 55);
-  assert.equal(sha256(report.orphans.map((o) => o.entryId)), 'bd91d2d3876ca4cc02a927d52644c8b72ba1d745b733d370ddb4a75d98cf1726');
+  assert.equal(sha256(report.orphans.map((o) => o.entryId)), '7dc39627141df73bced002da2422f5a4346148b3a871b479fd619002f66ec4bc');
   assert.equal(
     sha256(report.orphans.filter((o) => o.checkFirst).map((o) => o.entryId)),
     '54a1132379a0be4a1d57665e06a2e0fa11ca4f67bf0b3b2505d520087e90e592',
@@ -232,6 +232,11 @@ test('new declared edges close monster skills, model paths, houses, achievements
   assert.equal(bench.checkFirst, false);
   assert.match(bench.leaf || '', /DEV_ONLY 100 m test bench/);
   assert.deepEqual(relatedForEntry('worlds:moon').incoming.map((g) => [g.family, g.links.map((l) => [l.entryId, l.fields])]), [
+    ['biomes', [
+      ['biomes:biome_moon_crater', ['world_id']],
+      ['biomes:biome_moon_regolith', ['world_id']],
+      ['biomes:biome_moon_rim', ['world_id']],
+    ]],
     ['world_content', [['world_content:main', ['structures.target_world']]]],
   ]);
   assert.deepEqual(relatedForEntry('achievements:ob_first_skill').incoming.map((g) => [g.family, g.links.map((l) => l.entryId)]), [
@@ -274,11 +279,13 @@ test('negative control: dropping an edge changes the orphan count and fails the 
   assert.equal(rAchievements.totals.checkFirst, report.totals.checkFirst + 8);
   const wake = rAchievements.orphans.find((o) => o.entryId === 'achievements:ob_wake');
   assert.ok(wake && wake.checkFirst, 'ob_wake returns to check-first when required_achievements is dropped');
-  const droppedWorlds = { ...decl, edges: decl.edges.filter((e) => !(e.family === 'world_content' && e.field === 'structures.target_world')) };
-  const rWorlds = graphReportFor(droppedWorlds);
-  assert.equal(rWorlds.totals.orphans, report.totals.orphans + 1);
-  assert.equal(rWorlds.totals.checkFirst, report.totals.checkFirst + 1);
-  assert.ok(rWorlds.orphans.some((o) => o.entryId === 'worlds:moon' && o.checkFirst));
+  // T125: the moon world content record is held in the graph by its lore band
+  // edges (the moon has band records, no zone rows). Dropping them orphans it.
+  const droppedLoreBands = { ...decl, edges: decl.edges.filter((e) => !(e.family === 'world_content' && e.field === 'lore.band_id')) };
+  const rLoreBands = graphReportFor(droppedLoreBands);
+  assert.equal(rLoreBands.totals.orphans, report.totals.orphans + 1);
+  assert.equal(rLoreBands.totals.checkFirst, report.totals.checkFirst);
+  assert.ok(rLoreBands.orphans.some((o) => o.entryId === 'world_content:moon' && !o.checkFirst));
 });
 
 test('graph report dangling list carries every baseline', () => {
