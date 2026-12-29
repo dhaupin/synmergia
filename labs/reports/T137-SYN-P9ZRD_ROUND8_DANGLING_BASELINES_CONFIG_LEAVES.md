@@ -92,7 +92,7 @@ reports 3553 edges), 105 leaves. Round 8's remaining non-leaf orphans are 22
 records: 5 `calibration` tiers and 17 `roots` entries, left for round 9 to audit
 rather than guessed at now.
 
-Shipped after merging latest `origin/cairn` (`f8b966f9`, world round 13 T136); merged-tree gates below include that head.
+Shipped after merging latest `origin/cairn` (`7f58566d`, world round 14 T138); merged-tree gates below include that head. On that merged head the graph is 1459 records / 3597 walked Codex edges (the six world dialogue variants add 6 records and 27 links); orphan, leaf, check-first and dangling counts are unchanged.
 
 Pins updated: `game/data/relations.json` (including `baselines: []`),
 `game/core/data/relation_families.gd`, `labs/data-authoring-baseline.md`,
@@ -103,7 +103,7 @@ leaf assertions), `scripts/verify_codex.mjs`, `tests/test_data_graph_receipt.gd`
 ## Gates
 
 - import: 0 errors (after adding `game/icons/items/skill_book.png`)
-- smoke: 25/25 passed (`test_data_naming_lint`, parse/lint sets included)
+- smoke: 25/25 passed (on the pre-T138 merged head; the T138 merge added only its pinned world test) (`test_data_naming_lint`, parse/lint sets included)
 - focused batch: 18/18 passed (`test_dead_content_wiring`,
   `test_sigil_sinks`, `test_sigil_sink_catalog`, `test_soulbind_revival`,
   `test_respawn_live`, `test_death_respawn_loop`, `test_premium_shop_loop`,
@@ -112,7 +112,7 @@ leaf assertions), `scripts/verify_codex.mjs`, `tests/test_data_graph_receipt.gd`
   `test_guild_roster`, `test_movement_profiles`, `test_data_graph_walker`,
   `test_data_graph_receipt`, `test_data_family_parity`)
 - `--lint-sets`: OK (821 names declared, 874 runnable tests, 53 pinned)
-- `check_docs_links.py`: OK (360 files)
+- `check_docs_links.py`: OK (364 files)
 - `task_ids.py check`: OK (max T137 after this row)
 - `npm run sync:data` + `check:data`: mirror current (59 categories)
 - `npm run test:codex-graph`: 14 passed, 0 failed

@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_elder_next_place_done"
+next_unwalked = "none"
+dialogue_id = "village_elder_greeting"
+node_index = 9
+speaker = "Village Elder"
+priority = -1
+text = "You have walked every place the record keeps, young one. The record says: {next_unwalked}."

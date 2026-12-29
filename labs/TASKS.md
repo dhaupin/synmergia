@@ -16253,7 +16253,7 @@ Report: [`labs/reports/T136-SYN-K3QW8_WORLD_IN_WORLD_NEXT_PLACE_HINT.md`](./repo
 
 ## 2026-12-29w -- T137-SYN-P9ZRD -- round 8 dangling baselines closed and runtime-config tranche classified
 
-Task key: `T137-SYN-P9ZRD`.
+Task key: `T137-SYN-P9ZRD` (shipped after merging latest `cairn` at `7f58566d`, world round 14 T138).
 
 1. **DANGLING BASELINES CLOSED (11 -> 0).** All five baseline entries removed:
    - `balance/sigil_sink_catalog.tres | sinks.sink_id` (2 respawn rows): rows
@@ -16293,7 +16293,7 @@ Task key: `T137-SYN-P9ZRD`.
    `test_data_graph_walker.gd`, `test_data_graph_receipt.gd`,
    `test_sigil_sinks.gd`, `test_sigil_sink_catalog.gd` and the web mirror.
 4. **GATES.** import 0 errors; smoke 25/0; focused batch 18/18; `--lint-sets` OK
-   (822 declared, 875 runnable, 53 pinned); `check_docs_links.py` OK;
+   (823 declared, 876 runnable, 53 pinned); `check_docs_links.py` OK;
    `task_ids.py check` OK (max T137); `sync:data` + `check:data` OK;
    `test:codex-graph` 14/0; `verify:codex` 18/0; tresridge lint 59 families,
    1453 records, 3553 edges, 0 violations/0 warnings; graph `--against`
@@ -16301,3 +16301,42 @@ Task key: `T137-SYN-P9ZRD`.
    `npx tsc --noEmit` clean.
 
 Report: [`labs/reports/T137-SYN-P9ZRD_ROUND8_DANGLING_BASELINES_CONFIG_LEAVES.md`](./reports/T137-SYN-P9ZRD_ROUND8_DANGLING_BASELINES_CONFIG_LEAVES.md).
+
+## 2026-12-29x -- T138-SYN-V4HX2 -- world lane round 14: the three speakers say the next-unwalked hint
+
+Task key: `T138-SYN-V4HX2`. Branch cut from `cairn` at `f8b966f9` (world round
+13, PR #437). Data lane round 8 did not land during this round, so no rebase
+was needed. No new panel, no map layer, no new art,
+no new zones, no copied lore prose, no bulk dialogue.
+
+1. **SPEAKERS SAY THE SHARED HINT.** Deep Warden, Village Elder and Concord
+   Herald each get one `Where should I walk next?` opening choice and one small
+   node (node 11 / 9 / 4) whose six `.tres` rows read
+   `DataService.next_unwalked_hint()` over the same
+   `ZoneManager.visited_place_ids()` ledger as the card, Chronicle and Codex.
+   Existing `next_unwalked` condition (`some` / `none`) plus `{next_unwalked}`
+   placeholder in `DialogueVariantData`; `DialogService` computes the state and
+   hint once per line. Priority -1 keeps weather/deed rows ahead. Existing
+   greetings, choices and quest flow unchanged; all-walked reads
+   `Every place here is walked.` cleanly.
+2. **RECEIPTS.** New `game/tests/test_world_next_place_speech.gd` (7 checks,
+   pinned in `[world]` and `[ui]`) proves row shape/wiring, that all three
+   spoken lines, the arrival card hint, the Chronicle hint and the Codex hint
+   equal `DataService.next_unwalked_hint()` for empty, partial and all-walked
+   ledgers, that weather still wins, and the shared ledger key. Updated
+   `test_dialogue_weather_variants`, `test_world_copy_receipt`,
+   `test_dialog_flow_live` and `scripts/test_codex_graph.mjs` pins.
+3. **FRAMES.** Viewed 3 rendered frames in real `DialogUI` via `HudLayer`:
+   Deep Warden with partial ledger (`Next unwalked: Gloamwood Meadow`),
+   Village Elder with one zone walked (`Next unwalked: Haven`), Concord Herald
+   with all walked (`Every place here is walked.`). Temporary probe deleted.
+4. **GATES.** import 0 errors; smoke 25/0; focused batch 25/25;
+   `--lint-sets` OK (823 names declared, 876 runnable, 53 pinned);
+   `check_docs_links.py` OK; `task_ids.py check` OK; `sync:data` +
+   `check:data` OK (59 categories, 121 dialogue variants, mirror current);
+   `test:codex-graph` 14/0; `verify:codex` 18/0; tresridge lint 59 families,
+   1455 records, 3575 edges, 0 violations/0 warnings; tresridge graph
+   `--against` 0 added, 0 removed, 0 changed, 1 not inferable;
+   `npx tsc --noEmit` clean; `git diff --check` clean.
+
+Report: [`labs/reports/T138-SYN-V4HX2_WORLD_SPOKEN_NEXT_PLACE_HINT.md`](./reports/T138-SYN-V4HX2_WORLD_SPOKEN_NEXT_PLACE_HINT.md).
