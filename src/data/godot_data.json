@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-29T20:28:36.671Z",
+  "lastSyncedAt": "2026-12-29T21:59:00.172Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -13,7 +13,7 @@
     "containers": 3,
     "content_packs": 2,
     "currencies": 5,
-    "dialogue_variants": 115,
+    "dialogue_variants": 121,
     "dialogues": 20,
     "enemies": 32,
     "events": 1,
@@ -12091,6 +12091,34 @@
       "_sourceFile": "game/data/dialogue_variants/variant_elder_lore_haven.tres",
       "_scriptClass": "DialogueVariantData"
     },
+    "variant_elder_next_place": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_elder_next_place",
+      "next_unwalked": "some",
+      "dialogue_id": "village_elder_greeting",
+      "node_index": 9,
+      "speaker": "Village Elder",
+      "priority": -1,
+      "text": "There is still ground beyond Haven's fence that you have not walked, young one. Read it plainly: {next_unwalked}.",
+      "_sourceFile": "game/data/dialogue_variants/variant_elder_next_place.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_elder_next_place_done": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_elder_next_place_done",
+      "next_unwalked": "none",
+      "dialogue_id": "village_elder_greeting",
+      "node_index": 9,
+      "speaker": "Village Elder",
+      "priority": -1,
+      "text": "You have walked every place the record keeps, young one. The record says: {next_unwalked}.",
+      "_sourceFile": "game/data/dialogue_variants/variant_elder_next_place_done.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
     "variant_elder_rain": {
       "script": {
         "_extResource": "1"
@@ -12649,6 +12677,34 @@
       "priority": 0,
       "text": "The pillar's record names this place plainly: {lore_detail}. We only keep the ledger.",
       "_sourceFile": "game/data/dialogue_variants/variant_herald_lore_nexus.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_herald_next_place": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_herald_next_place",
+      "next_unwalked": "some",
+      "dialogue_id": "concord_herald_intro",
+      "node_index": 4,
+      "speaker": "Concord Herald",
+      "priority": -1,
+      "text": "The Concord keeps a record of every place a walker has stood. The record says: {next_unwalked}. The pillar writes the next line when you earn it.",
+      "_sourceFile": "game/data/dialogue_variants/variant_herald_next_place.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_herald_next_place_done": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_herald_next_place_done",
+      "next_unwalked": "none",
+      "dialogue_id": "concord_herald_intro",
+      "node_index": 4,
+      "speaker": "Concord Herald",
+      "priority": -1,
+      "text": "The pillar has a line for every place the record keeps, and yours are all written. The record says: {next_unwalked}.",
+      "_sourceFile": "game/data/dialogue_variants/variant_herald_next_place_done.tres",
       "_scriptClass": "DialogueVariantData"
     },
     "variant_herbalist_bloom": {
@@ -13223,6 +13279,34 @@
       "_sourceFile": "game/data/dialogue_variants/variant_warden_lore_camp.tres",
       "_scriptClass": "DialogueVariantData"
     },
+    "variant_warden_next_place": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_warden_next_place",
+      "next_unwalked": "some",
+      "dialogue_id": "deep_warden_greeting",
+      "node_index": 11,
+      "speaker": "Deep Warden",
+      "priority": -1,
+      "text": "I keep the count of walked ground. The record says: {next_unwalked}. Go put your feet on it, and the count follows.",
+      "_sourceFile": "game/data/dialogue_variants/variant_warden_next_place.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_warden_next_place_done": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_warden_next_place_done",
+      "next_unwalked": "none",
+      "dialogue_id": "deep_warden_greeting",
+      "node_index": 11,
+      "speaker": "Deep Warden",
+      "priority": -1,
+      "text": "I keep the count of walked ground. The record says: {next_unwalked}. You have done what the camp asks.",
+      "_sourceFile": "game/data/dialogue_variants/variant_warden_next_place_done.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
     "variant_warden_trainer_aurora": {
       "script": {
         "_extResource": "1"
@@ -13761,6 +13845,10 @@
               "next_node": 2
             },
             {
+              "text": "Where should I walk next?",
+              "next_node": 4
+            },
+            {
               "text": "Just looking. Farewell.",
               "next_node": -1
             }
@@ -13797,6 +13885,11 @@
         {
           "speaker": "Concord Herald",
           "text": "The pillar keeps its own ledger. Come back when you have a deed to seal - not a story about one. May your deed ride true.",
+          "choices": []
+        },
+        {
+          "speaker": "Concord Herald",
+          "text": "The pillar keeps a line for every place walked. Ask again when the record is quiet.",
           "choices": []
         }
       ],
@@ -13892,6 +13985,10 @@
             {
               "text": "What do the strata say when the Bloom stirs?",
               "next_node": 7
+            },
+            {
+              "text": "Where should I walk next?",
+              "next_node": 11
             },
             {
               "text": "Farewell.",
@@ -14040,6 +14137,20 @@
         {
           "speaker": "Deep Warden",
           "text": "Nothing loud. Stand still, count what walks out of the trees, and do not answer a voice that uses your own name. The Bloom learns faces slowly; let it not learn yours.",
+          "choices": [
+            {
+              "text": "Back to the camp.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Deep Warden",
+          "text": "The record keeps the count of walked ground. I only keep the count.",
           "choices": [
             {
               "text": "Back to the camp.",
@@ -15194,6 +15305,10 @@
               "next_node": 6
             },
             {
+              "text": "Where should I walk next?",
+              "next_node": 9
+            },
+            {
               "text": "Farewell.",
               "next_node": -1
             }
@@ -15290,6 +15405,20 @@
         {
           "speaker": "Village Elder",
           "text": "The Herald writes what the Concord needs to remember. If you mean to hold ground here, give the record something true to carry home. A promise kept is worth more than a tale told well.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Village Elder",
+          "text": "The record keeps every path beyond the fence, young one. Read it, and walk what is left.",
           "choices": [
             {
               "text": "Back.",
