@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_jeweler_fog_n2"
+weather_event = "fog_mystery"
+weather_band = "cloudy"
+dialogue_id = "jeweler_haven_intro"
+node_index = 2
+speaker = "Haven Jeweler"
+priority = 0
+text = "The money, dear, was never in the gold -- it is in the sea. Fog over the trench brings abyss pearl up, and a Frostpine Stela setting pays for the Haven Shore roofs."

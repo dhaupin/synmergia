@@ -133,6 +133,87 @@ func _load_dialogues() -> void:
 func get_dialogue(dialogue_id: String) -> DialogueData:
 	return _dialogues.get(dialogue_id)
 
+## Test/debug override for the weather band. Empty = read the live band from
+## the world's AmbienceDriver (the node that resolves weather.gd).
+var weather_band_override: String = ""
+## Test/debug override for the named weather event (a weather_events id).
+## Empty = read the active events from the live AmbienceDriver.
+var weather_event_override: String = ""
+
+func set_weather_band_override(band: String) -> void:
+	weather_band_override = band
+
+func set_weather_event_override(event_id: String) -> void:
+	weather_event_override = event_id.to_lower()
+
+## The weather band the player is under right now: the resolved state name
+## (clear / cloudy / rain / storm / aurora) from the world's AmbienceDriver.
+## Empty before the first resolve (no driver, lobby, headless script).
+func current_weather_band() -> String:
+	if weather_band_override != "":
+		return weather_band_override.to_lower()
+	var drv := _ambience_driver()
+	if drv != null and drv.has_method("current_band"):
+		return str(drv.current_band()).to_lower()
+	return ""
+
+## The active named weather event ids right now (storm_pack, fog_mystery,
+## aurora_window, kp_gate, bloom_stir), read from the AmbienceDriver.
+func current_weather_events() -> Array:
+	if weather_event_override != "":
+		return [weather_event_override.to_lower()]
+	var drv := _ambience_driver()
+	if drv != null and drv.has_method("current_sky_events"):
+		return drv.current_sky_events()
+	return []
+
+## The primary named weather event, or "" when the sky names none.
+func current_weather_event() -> String:
+	var evs := current_weather_events()
+	return str(evs[0]) if not evs.is_empty() else ""
+
+func _ambience_driver() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return null
+	var drv: Node = tree.root.find_child("AmbienceDriver", true, false)
+	if drv == null and tree.current_scene != null:
+		drv = tree.current_scene.find_child("AmbienceDriver", true, false)
+	return drv
+
+## The weather-aware line for this node, or the node's own text. Reads the
+## data/dialogue_variants table through DataService: a row applies when its
+## weather_band (and weather_event, when set) matches the current sky and its
+## dialogue_id / node_index / speaker narrow to this line. Highest priority
+## wins; ties go to the lowest id.
+func _weather_variant_text(node: Dictionary, base_text: String) -> String:
+	var band := current_weather_band()
+	var events := current_weather_events()
+	if (band == "" and events.is_empty()) or _current_dialogue == null:
+		return base_text
+	var ds = _data_svc()
+	if ds == null or not ds.has_method("get_all_dialogue_variants"):
+		return base_text
+	var tree_id := str(_current_dialogue.id)
+	var spk := str(node.get("speaker", ""))
+	var best = null
+	var best_rank: Array = []
+	for row in ds.get_all_dialogue_variants():
+		if row == null or not row.has_method("applies_to"):
+			continue
+		if not row.applies_to(band, events, tree_id, _current_node, spk):
+			continue
+		var rank: Array = [int(row.get("priority")), str(row.get("id"))]
+		if best == null or _variant_better(rank, best_rank):
+			best = row
+			best_rank = rank
+	return str(best.get("text")) if best != null else base_text
+
+func _variant_better(a: Array, b: Array) -> bool:
+	if int(a[0]) != int(b[0]):
+		return int(a[0]) > int(b[0])
+	return str(a[1]) < str(b[1])
+
 func start_dialogue(npc_id: String, dialogue_id: String) -> bool:
 	# QoS: Rate limit dialogue starts
 	var player_id := get_local_player_id()
@@ -224,9 +305,10 @@ func _node_to_dict(node: Dictionary) -> Dictionary:
 				"text": choice.get("text", ""),
 				"next": choice.get("next_node", -1)
 			})
+	var speaker: String = str(node.get("speaker", ""))
 	return {
-		"speaker": node.get("speaker", ""),
-		"text": node.get("text", ""),
+		"speaker": speaker,
+		"text": _weather_variant_text(node, str(node.get("text", ""))),
 		"choices": choices
 	}
 

@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = "landmark_biome_badlands_arch"
 display_name = "The Emberreach Arch"
-description = "A wind-cut sandstone arch ringed by hoodoo spines in the broken red country beyond the ring range -- the badlands erosion gate's own landmark."
+description = "A wind-cut sandstone arch ringed by hoodoo spines in the broken red country beyond the Home Ring, where the wind has worn a way through the stone."
 kind = 7
 dir = Vector3(0.923262, 0.311513, -0.224825)
 world_id = "main"

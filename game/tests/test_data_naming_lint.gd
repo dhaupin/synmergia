@@ -1,6 +1,7 @@
 extends SceneTree
 
 const ResourceScan = preload("res://core/frame/srv/resource_scan.gd")
+const DataGraphWalker = preload("res://tests/support/data_graph_walker.gd")
 
 ## Where an item may be NAMED by a door that can actually hand it out.
 ## `data/items` is deliberately absent: an item must not vouch for itself
@@ -484,6 +485,61 @@ func _run() -> void:
 	var faction_ids := _load_ids("data/factions")
 	var enemy_ids := _load_ids("data/enemies")
 	var dialogue_ids := _load_ids("data/dialogues")
+	var zone_id_set := {}
+	for zbase in zone_ids:
+		zone_id_set[zone_ids[zbase]] = true
+	var npc_id_set := {}
+	for nbase in npc_ids:
+		npc_id_set[npc_ids[nbase]] = true
+	var ach_ids := _load_ids("data/achievements")
+	var title_ids_all := _load_ids("data/titles")
+	var species_ids := _load_ids("data/species")
+	var gateway_files := _load_ids("data/gateways").keys()
+
+	# --- Generic data-graph walker: one pass over relations.json -------------
+	# Every declared reference, orphan, cycle and schema-field rule lives in
+	# tests/support/data_graph_walker.gd; the bespoke cross-ref scanners are gone.
+	var graph = DataGraphWalker.new()
+	if not graph.load_declaration():
+		_fail("relations.json parses for the generic walker")
+	else:
+		graph.build_index()
+		if graph.load_errors.is_empty():
+			_ok("Data graph: every declared family loads with no resource errors")
+		else:
+			_fail("Data graph: resource load errors: %s" % str(graph.load_errors.slice(0, 6)))
+		var dangling: Dictionary = graph.dangling_refs()
+		if (dangling["hard"] as Array).is_empty():
+			_ok("Data graph: declared references resolve (0 hard dangling; %d baselined)" % (dangling["baselined"] as Array).size())
+		else:
+			var dbad: Array = []
+			for row in dangling["hard"]:
+				dbad.append("%s.%s %s -> %s" % [row["record"], row["field"], row["id"], row["target"]])
+			_fail("Data graph: dangling refs: %s" % ", ".join(dbad))
+		var gated_orphans: Array = []
+		var class_skill_orphans: Array = []
+		for o in graph.orphans(ITEM_EXEMPT):
+			var fam2 := str(o["family"])
+			if ["loot_tables", "dialogues", "items"].has(fam2):
+				gated_orphans.append("%s/%s" % [fam2, o["id"]])
+			elif fam2 == "skills":
+				var rec2: Dictionary = graph.by_id.get(fam2, {}).get(o["id"], {})
+				if not rec2.is_empty() and str((rec2["res"] as Resource).get("required_class")) != "":
+					class_skill_orphans.append(str(o["id"]))
+		if gated_orphans.is_empty() and class_skill_orphans.is_empty():
+			_ok("Data graph: no orphan dialogues, loot tables, items, or class-owned skills")
+		else:
+			_fail("Data graph: orphan records: %s" % ", ".join(gated_orphans + class_skill_orphans))
+		var cyc: Array = graph.cycles()
+		if cyc.is_empty():
+			_ok("Data graph: declared relation graph is acyclic (0 cycles)")
+		else:
+			_fail("Data graph: relation cycles: %s" % str(cyc.slice(0, 6)))
+		var sf: Dictionary = graph.schema_field_findings()
+		if (sf["bad_edges"] as Array).is_empty() and (sf["uncovered"] as Array).is_empty() and (sf["phantom"] as Array).is_empty():
+			_ok("Data graph: edge and record fields match schemas (0 bad edges, 0 uncovered refs, 0 phantom fields)")
+		else:
+			_fail("Data graph schema drift: bad=%s uncovered=%s phantom=%s" % [str((sf["bad_edges"] as Array).slice(0, 4)), str((sf["uncovered"] as Array).slice(0, 4)), str((sf["phantom"] as Array).slice(0, 4))])
 
 	# --- Style: prefixed categories, filename == id ---
 	_has_prefix(npc_ids, "npc_", "NPCs")
@@ -506,55 +562,6 @@ func _run() -> void:
 		_ok("Enemies: bare ids, enemy_ file prefix, %d files" % enemy_ids.size())
 	else:
 		_fail("Enemy style violations: %s" % ", ".join(bad_enemies))
-
-	# --- NPC zone_id references resolve ---
-	var zone_id_set := {}
-	for base in zone_ids:
-		zone_id_set[zone_ids[base]] = true
-	var bad_zones: Array = []
-	for base in npc_ids:
-		var txt := _file_text("data/npc", base)
-		for line in txt.split("\n"):
-			if line.begins_with("zone_id = \"") and not line.begins_with("zone_id = \"\""):
-				var zid := line.strip_edges().trim_prefix("zone_id = \"").trim_suffix("\"")
-				if not zone_id_set.has(zid):
-					bad_zones.append("%s -> %s" % [str(npc_ids[base]), zid])
-	if bad_zones.is_empty():
-		_ok("NPC zone_id refs all resolve")
-	else:
-		_fail("Phantom zone refs: %s" % ", ".join(bad_zones))
-
-	# --- Quest cross-refs (chain + giver/turn_in) ---
-	var npc_id_set := {}
-	for base in npc_ids:
-		npc_id_set[npc_ids[base]] = true
-	var bad_quest_refs: Array = []
-	for base in quest_ids:
-		var txt := _file_text("data/quests", base)
-		var qid := str(quest_ids[base])
-		for line in txt.split("\n"):
-			var t := line.strip_edges()
-			if t.begins_with("giver_npc_id = \"") and t != "giver_npc_id = \"\"":
-				var v := t.trim_prefix("giver_npc_id = \"").trim_suffix("\"")
-				if not npc_id_set.has(v):
-					bad_quest_refs.append("%s giver -> %s" % [qid, v])
-			elif t.begins_with("turn_in_npc_id = \"") and t != "turn_in_npc_id = \"\"":
-				var v2 := t.trim_prefix("turn_in_npc_id = \"").trim_suffix("\"")
-				if not npc_id_set.has(v2):
-					bad_quest_refs.append("%s turn_in -> %s" % [qid, v2])
-			elif t.begins_with("next_quest_id = \"") and t != "next_quest_id = \"\"":
-				var v3 := t.trim_prefix("next_quest_id = \"").trim_suffix("\"")
-				if not quest_ids.values().has(v3):
-					bad_quest_refs.append("%s next -> %s" % [qid, v3])
-			elif t.begins_with("required_quests = [") and t != "required_quests = []":
-				for req in t.trim_prefix("required_quests = [").trim_suffix("]").split(","):
-					var rv := req.strip_edges().trim_prefix("\"").trim_suffix("\"")
-					if rv != "" and not quest_ids.values().has(rv):
-						bad_quest_refs.append("%s requires missing %s" % [qid, rv])
-	if bad_quest_refs.is_empty():
-		_ok("Quest chain + giver/turn_in refs all resolve")
-	else:
-		_fail("Phantom quest refs: %s" % ", ".join(bad_quest_refs))
 
 	# --- Quest chain symmetry ---
 	# The authored chain is bidirectional: a quest that names the next link
@@ -733,28 +740,6 @@ func _run() -> void:
 	else:
 		_fail("Item rewards naming a phantom id: %s" % ", ".join(bad_rewards))
 
-	# --- Offering quest_ids + dialogue npc_id refs ---
-	var bad_offering_refs: Array = []
-	var odir := DirAccess.open("res://data/npc_offerings")
-	if odir != null:
-		odir.list_dir_begin()
-		var of := odir.get_next()
-		while of != "":
-			if of.ends_with(".tres"):
-				var otxt := FileAccess.get_file_as_string("res://data/npc_offerings/" + of)
-				for line in otxt.split("\n"):
-					var t := line.strip_edges()
-					if t.begins_with("quest_ids = [") and t != "quest_ids = []":
-						for qref in t.trim_prefix("quest_ids = [").trim_suffix("]").split(","):
-							var qv := qref.strip_edges().trim_prefix("\"").trim_suffix("\"")
-							if qv != "" and not quest_ids.values().has(qv):
-								bad_offering_refs.append("%s -> %s" % [of, qv])
-			of = odir.get_next()
-	if bad_offering_refs.is_empty():
-		_ok("Offering quest_ids all resolve")
-	else:
-		_fail("Phantom offering quest refs: %s" % ", ".join(bad_offering_refs))
-
 	# --- NPC inline quest includes: shape + refs ---
 	# The inline quest include shape is {"type": "quest", "quest_ids": [...]}.
 	# A ref-based "quest" entry ({"type": "quest", "ref_id": ...}) is wrong:
@@ -874,55 +859,6 @@ func _run() -> void:
 	else:
 		_fail("Dialogue include parity: %s" % ", ".join(bad_dialogue_includes))
 
-	# --- Orphan dialogue budget: an authored tree no NPC offers is dead ---
-	# The mute-NPC pass authored eight trees; this keeps a future tree from
-	# shipping unreferenced (the mirror of the orphan-quest reachability law).
-	var referenced_dialogues := {}
-	for base in npc_ids:
-		for inc_did in _dialogue_ids_in(_file_text("data/npc", base)):
-			referenced_dialogues[inc_did] = true
-	for base in _load_ids("data/npc_offerings"):
-		for inc_did in _dialogue_ids_in(_file_text("data/npc_offerings", base)):
-			referenced_dialogues[inc_did] = true
-	var orphan_dialogues: Array = []
-	for base in dialogue_ids:
-		var did := str(dialogue_ids[base])
-		if not referenced_dialogues.has(did):
-			orphan_dialogues.append(did)
-	if orphan_dialogues.is_empty():
-		_ok("No orphan dialogue trees (every tree is offered by some NPC)")
-	else:
-		_fail("Orphan dialogue trees (no NPC offers them): %s" % ", ".join(orphan_dialogues))
-
-	# --- Orphan item budget: an item no door can hand out is a lie -------
-	# 21 of 29 item records were named nowhere when this leg was written. A
-	# reference counts by ID or by DISPLAY NAME, because quest COLLECT
-	# objectives credit the display name QuestService reads. Exemptions are
-	# named, and each names the gate or system that owns the item instead.
-	var item_bases := _load_ids("data/items")
-	var door_corpus := _item_door_corpus()
-	var orphan_items: Array = []
-	var exempt_hits: Array = []
-	for base in item_bases:
-		var iid := str(item_bases[base])
-		if iid.begins_with("item_gear_"):
-			exempt_hits.append(iid + " (test_gear_obtainable)")
-			continue
-		if ITEM_EXEMPT.has(iid):
-			exempt_hits.append(iid)
-			continue
-		var itxt := _file_text("data/items", base)
-		var idn := _string_field(itxt, "display_name")
-		var named := door_corpus.find(iid) != -1
-		if not named and idn != "" and door_corpus.find(idn) != -1:
-			named = true
-		if not named:
-			orphan_items.append(iid)
-	if orphan_items.is_empty():
-		_ok("No orphan items (every item is named by a quest, reward, table, recipe or code site; %d named exemptions)" % exempt_hits.size())
-	else:
-		_fail("Orphan items (no door names them): %s" % ", ".join(orphan_items))
-
 	# --- Chain reachability: a quest's next_quest_id must be offerable ---
 	# The reachability pass above checks MAIN/SIDE offers; this one catches a
 	# CHAIN whose sequel is authored but offered by nobody (quest_tideline_kelp
@@ -984,51 +920,6 @@ func _run() -> void:
 	else:
 		_fail("'Gloomwood' spelling survives (canon is 'Gloamwood'): %s" % ", ".join(gloom_hits))
 
-	# --- Zone rosters reference real NPC ids ---
-	var bad_rosters: Array = []
-	for base in zone_ids:
-		var ztxt := _file_text("data/zones", base)
-		for line in ztxt.split("\n"):
-			var t := line.strip_edges()
-			if t.begins_with("npcs = [") and t != "npcs = []":
-				for nref in t.trim_prefix("npcs = [").trim_suffix("]").split(","):
-					var nv := nref.strip_edges().trim_prefix("\"").trim_suffix("\"")
-					if nv != "" and not npc_id_set.has(nv):
-						bad_rosters.append("%s -> %s" % [base, nv])
-	if bad_rosters.is_empty():
-		_ok("Zone npc rosters all resolve")
-	else:
-		_fail("Phantom roster npcs: %s" % ", ".join(bad_rosters))
-
-	# --- Gateway cross-refs (zone ids + reverse gateway id) ---
-	var gateway_files: Array = []
-	var gdir := DirAccess.open("res://data/gateways")
-	if gdir != null:
-		gdir.list_dir_begin()
-		var gf := gdir.get_next()
-		while gf != "":
-			if gf.ends_with(".tres"):
-				gateway_files.append(gf.trim_suffix(".tres"))
-			gf = gdir.get_next()
-	var bad_gateway_refs: Array = []
-	for gbase in gateway_files:
-		var gtxt := _file_text("data/gateways", gbase)
-		for line in gtxt.split("\n"):
-			var t := line.strip_edges()
-			if t.begins_with("source_zone_id = \"") or t.begins_with("destination_zone_id = \""):
-				var zref := t.substr(t.find("\"") + 1)
-				zref = zref.trim_suffix("\"")
-				if zref != "" and not zone_id_set.has(zref):
-					bad_gateway_refs.append("%s -> %s" % [gbase, zref])
-			elif t.begins_with("reverse_gateway_id = \"") and t != "reverse_gateway_id = \"\"":
-				var rref := t.trim_prefix("reverse_gateway_id = \"").trim_suffix("\"")
-				if not gateway_files.has(rref):
-					bad_gateway_refs.append("%s reverse -> %s" % [gbase, rref])
-	if bad_gateway_refs.is_empty():
-		_ok("Gateway zone/reverse refs all resolve (%d gateways)" % gateway_files.size())
-	else:
-		_fail("Phantom gateway refs: %s" % ", ".join(bad_gateway_refs))
-
 	# --- New economy/transport categories ---
 	var currency_ids := _load_ids("data/currencies")
 	var mount_ids := _load_ids("data/mounts")
@@ -1078,35 +969,6 @@ func _run() -> void:
 		_ok("Mount/vehicle currency+faction+route refs all resolve")
 	else:
 		_fail("Phantom cost refs: %s" % ", ".join(bad_cost_refs))
-
-	# --- Quest items carry a resolvable quest_id ---
-	var quest_id_set := {}
-	for qb in quest_ids:
-		quest_id_set[quest_ids[qb]] = true
-	var bad_quest_items: Array = []
-	for item_dir in ["data/misc", "data/accessories"]:
-		var idir := DirAccess.open("res://" + item_dir)
-		if idir == null:
-			continue
-		idir.list_dir_begin()
-		var iff := idir.get_next()
-		while iff != "":
-			if iff.ends_with(".tres"):
-				var itxt := FileAccess.get_file_as_string("res://%s/%s" % [item_dir, iff])
-				if itxt.contains("is_quest_item = true"):
-					var found_qid := ""
-					for line in itxt.split("\n"):
-						var t3 := line.strip_edges()
-						if t3.begins_with("quest_id = \"") and t3 != "quest_id = \"\"":
-							found_qid = t3.trim_prefix("quest_id = \"").trim_suffix("\"")
-							break
-					if found_qid == "" or not quest_id_set.has(found_qid):
-						bad_quest_items.append("%s/%s -> %s" % [item_dir, iff, found_qid if found_qid != "" else "<none>"])
-			iff = idir.get_next()
-	if bad_quest_items.is_empty():
-		_ok("Quest items all carry resolvable quest_id refs")
-	else:
-		_fail("Phantom quest-item refs: %s" % ", ".join(bad_quest_items))
 
 	# --- Items (data/items): item_ prefix, quest items item_quest_* ---
 	var item_ids := _load_ids("data/items")
@@ -1207,28 +1069,6 @@ func _run() -> void:
 		_ok("Hitbox profiles: all %d ids use 'hitbox_' prefix, filename == id" % hitbox_ids.size())
 	else:
 		_fail("Hitbox profile style violations: %s" % ", ".join(bad_hitboxes))
-
-	# --- Hitbox profile refs resolve (enemies + npcs + species) ---
-	var bad_hitbox_refs: Array = []
-	for hb_dir in ["data/enemies", "data/npc", "data/species"]:
-		var hdir := DirAccess.open("res://" + hb_dir)
-		if hdir == null:
-			continue
-		hdir.list_dir_begin()
-		var hf := hdir.get_next()
-		while hf != "":
-			if hf.ends_with(".tres"):
-				var htxt := FileAccess.get_file_as_string("res://%s/%s" % [hb_dir, hf])
-				for line in htxt.split("\n"):
-					if line.begins_with("hitbox_profile_id = \"") and not line.begins_with("hitbox_profile_id = \"\""):
-						var hv := line.strip_edges().trim_prefix("hitbox_profile_id = \"").trim_suffix("\"")
-						if not hitbox_ids.values().has(hv):
-							bad_hitbox_refs.append("%s/%s -> %s" % [hb_dir, hf, hv])
-			hf = hdir.get_next()
-	if bad_hitbox_refs.is_empty():
-		_ok("Hitbox profile refs all resolve")
-	else:
-		_fail("Phantom hitbox profile refs: %s" % ", ".join(bad_hitbox_refs))
 
 	# --- SPECIES HITBOX FAIRNESS RULE: playable species share ONE hitbox ---
 	# Every species without a GM/agent-only marker must reference the same
@@ -1447,44 +1287,6 @@ func _run() -> void:
 	else:
 		_fail("Same-class duplicate skill names: %s" % ", ".join(dup_class_names))
 
-	# --- Skill buff/debuff effect_ids must resolve to a status effect ---
-	# A skill's {"type": "buff"/"debuff", "effect_id": X} resolves X through
-	# StatusEffectFactory -> data/status_effects/*.tres at cast time. A
-	# dangling X is a silent no-op (the cast succeeds, the buff never lands)
-	# -- 27 shipped this way. No other check sees it.
-	var status_effect_ids := _load_ids("data/status_effects")
-	var bad_effect_refs: Array = []
-	var effect_ref_count := 0
-	if sdir2 != null:
-		sdir2.list_dir_begin()
-		var esub := sdir2.get_next()
-		while esub != "":
-			var sub2 := esub
-			esub = sdir2.get_next()
-			if sub2 == "" or sub2.begins_with("."):
-				continue
-			var edir := DirAccess.open("res://data/skills/%s" % sub2)
-			if edir == null:
-				continue
-			edir.list_dir_begin()
-			var ef := edir.get_next()
-			while ef != "":
-				if ef.ends_with(".tres"):
-					var etxt := FileAccess.get_file_as_string("res://data/skills/%s/%s" % [sub2, ef])
-					var parts := etxt.split("\"effect_id\": \"")
-					for pi in range(1, parts.size()):
-						var eid := parts[pi].split("\"")[0]
-						if eid == "":
-							continue
-						effect_ref_count += 1
-						if not status_effect_ids.values().has(eid):
-							bad_effect_refs.append("%s -> %s" % [ef.trim_suffix(".tres"), eid])
-				ef = edir.get_next()
-	if bad_effect_refs.is_empty():
-		_ok("Skills: all %d buff/debuff effect_ids resolve to a status effect" % effect_ref_count)
-	else:
-		_fail("Phantom skill effect_id refs (silent no-op buffs): %s" % ", ".join(bad_effect_refs))
-
 	var bad_skill_refs: Array = []
 	var empty_kits: Array = []
 	var referenced_owned: Dictionary = {}
@@ -1577,76 +1379,6 @@ func _run() -> void:
 		_ok("No class-owned skill is orphaned (all reachable via a class kit)")
 	else:
 		_fail("Class-owned skills referenced by no class: %s" % ", ".join(orphans))
-
-	# --- Achievement rewards: title_reward must name a real title ---
-	# AchievementService._do_unlock routes title_reward through
-	# TitleService.unlock, which WARNS and returns false on an unknown id --
-	# the player completes the achievement and silently receives no title.
-	# Seven defs shipped exactly this way (streaker, bloodthirsty,
-	# juggernaut, unkillable, wind_rider, Hordebreaker, MVP); the header
-	# promised this check but no code implemented it.
-	var ach_ids := _load_ids("data/achievements")
-	var title_ids_all := _load_ids("data/titles")
-	var bad_ach_titles: Array = []
-	var ach_title_refs: Dictionary = {}
-	for ab in ach_ids:
-		var atxt := _file_text("data/achievements", ab)
-		var areward := ""
-		for line in atxt.split("\n"):
-			var lt := line.strip_edges()
-			if lt.begins_with("title_reward = \"") and lt != "title_reward = \"\"":
-				areward = lt.trim_prefix("title_reward = \"").trim_suffix("\"")
-		if areward == "":
-			continue
-		ach_title_refs[areward] = str(ach_ids[ab])
-		if not title_ids_all.values().has(areward):
-			bad_ach_titles.append("%s title_reward -> missing title %s" % [str(ach_ids[ab]), areward])
-	if bad_ach_titles.is_empty():
-		_ok("Achievements: all %d title_reward refs resolve" % ach_title_refs.size())
-	else:
-		_fail("Achievement title rewards naming no title: %s" % ", ".join(bad_ach_titles))
-
-	# --- Achievement chains: required_achievements must resolve and be acyclic ---
-	# AchievementService._requirements_met gates a def on its required_achievements
-	# (each must be unlocked first). Nothing validated them: a typo names a
-	# prereq that can never unlock, and a cycle deadlocks every def in it --
-	# both silently lock the achievement forever, the same two-sided-contract
-	# failure as the title bug. This is the chain gate for the achievement graph.
-	var ach_id_set: Array = ach_ids.values()
-	var bad_reqs: Array = []
-	var req_map: Dictionary = {}
-	for ab in ach_ids:
-		var areqs: Array = []
-		var atxt2 := _file_text("data/achievements", ab)
-		var rline := ""
-		for line in atxt2.split("\n"):
-			var lt := line.strip_edges()
-			if lt.begins_with("required_achievements = ["):
-				rline = lt
-				break
-		if rline != "":
-			var inner := rline.trim_prefix("required_achievements = [").trim_suffix("]")
-			for piece in inner.split(","):
-				var rid := piece.strip_edges().trim_prefix("\"").trim_suffix("\"")
-				if rid != "":
-					areqs.append(rid)
-		req_map[str(ach_ids[ab])] = areqs
-		for rid in areqs:
-			if not ach_id_set.has(rid):
-				bad_reqs.append("%s requires unknown %s" % [str(ach_ids[ab]), rid])
-			elif rid == str(ach_ids[ab]):
-				bad_reqs.append("%s requires itself" % str(ach_ids[ab]))
-	# Cycle detection (DFS colouring) over the resolvable edges.
-	var colour: Dictionary = {}
-	for aid in req_map:
-		colour[aid] = 0
-	for aid in req_map:
-		if int(colour[aid]) == 0:
-			_ach_cycle_dfs(aid, req_map, colour, bad_reqs)
-	if bad_reqs.is_empty():
-		_ok("Achievements: required_achievements all resolve and are acyclic")
-	else:
-		_fail("Bad achievement chains: %s" % ", ".join(bad_reqs))
 
 	# --- Titles: filename == id, bare ids, and every achievement/quest
 	# unlock_source names a real target ---
@@ -1856,62 +1588,6 @@ func _run() -> void:
 		_ok("No stray dict-pair lines in any .tres (a depth-0 key/value pair is a silent drop)")
 	else:
 		_fail("Stray dict-pair lines (fields silently dropped on load): %s" % ", ".join(stray_pairs))
-
-	# --- Phantom fields: a top-level key no schema declares ---
-	# Godot drops undeclared properties on load. A key with no @export in its
-	# resource's own schema script is dead weight at best, a silently ignored
-	# authoring mistake at worst (the NPC trio npc_type/shop_title/services was
-	# exactly this class; K3 removed them, this freezes the result). The schema
-	# is resolved from the [ext_resource] script path the .tres names -- the
-	# authoritative link -- NOT the script_class label, which five shipped
-	# resources carry stale (CharacterClassSchema, ContainerTypes, ...). Nested
-	# dict keys (loot entry fields, stat names) are NOT checked -- depth-0 only.
-	var schema_fields: Dictionary = {}
-	for sch in _gd_paths_under("core/schemas"):
-		var sflds: Array = []
-		for sfline in FileAccess.get_file_as_string("res://" + sch).split("\n"):
-			var em := _declared_field_re().search(sfline)
-			if em != null:
-				sflds.append(em.get_string(1))
-		schema_fields[sch] = sflds
-	var phantoms: Array = []
-	for pp in _tres_paths_under("data"):
-		var ptxt := FileAccess.get_file_as_string("res://" + pp)
-		var sm := _schema_path_re().search(ptxt)
-		if sm == null:
-			continue
-		var spath := sm.get_string(1)
-		if not schema_fields.has(spath):
-			continue
-		var pdepth := 0
-		for pline in _resource_body(ptxt).split("\n"):
-			var ps := pline.strip_edges()
-			if pdepth == 0:
-				var km := _top_key_re().search(ps)
-				if km != null and km.get_string(1) != "script" and not schema_fields[spath].has(km.get_string(1)):
-					phantoms.append("%s: %s" % [pp, km.get_string(1)])
-			pdepth += ps.count("{") + ps.count("[") - ps.count("}") - ps.count("]")
-	if phantoms.is_empty():
-		_ok("No phantom fields (every depth-0 .tres key is a declared property)")
-	else:
-		_fail("Phantom fields (undeclared, dropped on load): %s" % ", ".join(phantoms))
-
-	# --- Species home_zone must name a real zone (the Akkan phantom) ---
-	# character_select copies species.home_zone into CharacterData.zone_id; a
-	# phantom there is a dead-end character (the lane-C bug: dark_highlands named
-	# no file). The creation path now falls back, but the DATA must still be
-	# sound -- author the zone or repoint the species.
-	var species_ids := _load_ids("data/species")
-	var bad_home_zones: Array = []
-	for sb in species_ids:
-		var stxt := _file_text("data/species", sb)
-		var hz := _string_field(stxt, "home_zone")
-		if hz != "" and not zone_id_set.has(hz):
-			bad_home_zones.append("%s -> %s" % [str(species_ids[sb]), hz])
-	if bad_home_zones.is_empty():
-		_ok("Species home_zone refs all resolve (%d species)" % species_ids.size())
-	else:
-		_fail("Phantom species home_zone refs: %s" % ", ".join(bad_home_zones))
 
 	# --- Faction relations must name real factions, symmetrically ---
 	# A relation to a faction that does not exist (elf_faction/dwarf_faction were
@@ -2485,69 +2161,6 @@ func _run() -> void:
 		_ok("Resources: the comment lint fails a mid-file block and passes a tail block")
 	else:
 		_fail("the comment lint cannot tell a mid-file block from a tail block")
-
-	# --- Loot tables: the rows a drop pays, and the tables a door can reach --
-	# The baseline (section 4) says every entries[].item_id must resolve and that
-	# `book_<skill_id>_<tier>` ids are legal with no file. Nothing asserted it, so
-	# a typo in a loot row stayed invisible until a body died: the roll pays
-	# nothing and the kill reads as bad luck. The second half is the orphan
-	# budget this lint already applies to items, quests and dialogues: a table no
-	# door names is content no player can ever roll (found this round:
-	# loot_sky_crate_daily was rolled by a probe and by no runtime path).
-	var loot_ids := _load_ids("data/loot_tables")
-	var loot_item_set := {}
-	for cat_dir2 in ["data/items", "data/resources", "data/consumables",
-			"data/accessories", "data/misc", "data/weapons", "data/armors",
-			"data/containers", "data/furnishings", "data/gliders"]:
-		var cat2 := _load_ids(cat_dir2)
-		for b2 in cat2:
-			loot_item_set[str(cat2[b2])] = true
-	var bad_loot_rows: Array = []
-	for lb in loot_ids:
-		var ltxt := _file_text("data/loot_tables", lb)
-		var at2 := 0
-		while true:
-			at2 = ltxt.find("\"item_id\": \"", at2)
-			if at2 == -1:
-				break
-			var s0 := at2 + "\"item_id\": \"".length()
-			var s1 := ltxt.find("\"", s0)
-			if s1 == -1:
-				break
-			var rid := ltxt.substr(s0, s1 - s0)
-			at2 = s1
-			if rid == "" or loot_item_set.has(rid):
-				continue
-			# A book id is expanded at runtime, so it needs no file -- but its
-			# SKILL must exist, or the row can never become an item.
-			var book_ok := false
-			if rid.begins_with("book_"):
-				var body := rid.substr(5)
-				var cut := body.rfind("_")
-				if cut > 0:
-					book_ok = _skill_text_by_id(body.substr(0, cut)) != ""
-			if not book_ok:
-				bad_loot_rows.append("%s -> %s" % [str(loot_ids[lb]), rid])
-	if bad_loot_rows.is_empty():
-		_ok("Loot rows all resolve (%d tables; book ids checked against data/skills)" % loot_ids.size())
-	else:
-		_fail("Loot rows naming a phantom item or skill: %s" % ", ".join(bad_loot_rows))
-
-	var loot_corpus := ""
-	for rel2 in _tres_paths_under("data"):
-		if not str(rel2).begins_with("data/loot_tables/"):
-			loot_corpus += FileAccess.get_file_as_string("res://" + str(rel2))
-	for root_dir2 in ["core", "entities", "scenes", "ui"]:
-		for p2 in _gd_paths_under(root_dir2):
-			loot_corpus += FileAccess.get_file_as_string("res://" + str(p2))
-	var orphan_loot: Array = []
-	for lb in loot_ids:
-		if loot_corpus.find(str(loot_ids[lb])) == -1:
-			orphan_loot.append(str(loot_ids[lb]))
-	if orphan_loot.is_empty():
-		_ok("No orphan loot tables (every table is named by data or code)")
-	else:
-		_fail("Orphan loot tables (no door names them): %s" % ", ".join(orphan_loot))
 
 	_finish()
 

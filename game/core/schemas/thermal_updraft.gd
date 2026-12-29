@@ -55,8 +55,6 @@ enum Activation {
 ## way the launch burst does. 0.0 = no swirl, so every other kind reads
 ## a zero push and nothing has to special-case the axis.
 @export var spin_speed: float = 0.0
-## The thermal this launcher feeds (id) -- the intended hop.
-@export var feeds_thermal_id: String = ""
 ## Flavor: what the ancients built this for.
 @export var lore: String = ""
 

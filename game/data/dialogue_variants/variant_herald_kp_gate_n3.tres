@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_herald_kp_gate_n3"
+weather_event = "kp_gate"
+weather_band = "aurora"
+dialogue_id = "concord_herald_intro"
+node_index = 3
+speaker = "Concord Herald"
+priority = 0
+text = "The pillar keeps its own ledger. When the tempest burns green, come back with a deed to seal - not a story about one."

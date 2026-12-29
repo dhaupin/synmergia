@@ -234,7 +234,7 @@ func _leg_summary_and_rows() -> void:
 			war != null and war.tooltip_text == war.text)
 		var desc := _label(human, "RowDescription")
 		_check("the faction description is shown and wraps",
-			desc != null and desc.text.begins_with("United humans of the eastern territories")
+			desc != null and desc.text.begins_with("Survivors of the eastern plains")
 				and desc.autowrap_mode == TextServer.AUTOWRAP_WORD_SMART
 				and String(desc.theme_type_variation) == "CaptionLabel",
 			desc.text if desc != null else "<no desc>")

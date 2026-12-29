@@ -19,7 +19,6 @@ icon_path = "res://icons/portals/sunken_vault.png"
 min_level = 20
 max_level = 100
 combat_lockout = true
-dungeon_id = "dungeon_sunken_vault"
 difficulty = 2
 required_party_size = 1
 is_two_way = true

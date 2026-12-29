@@ -22,7 +22,7 @@ class_name RoadSurfaceLaw
 ##
 ## Read this from anything that needs to know the surface: the walk speed
 ## (`GlobeWorldPlayer`), a future beast-aggression belt (`clearance_m`), the
-## deck builder (`allow_bridges` / `deck_visual_id`), a pathing quest
+## deck builder (`allow_bridges`), a pathing quest
 ## (`quest_followable`), the vertex paint (`tint`, with the law's built-in
 ## palette as the fallback it already has).
 

@@ -14,5 +14,4 @@ radius = 14.0
 column_height = 140.0
 strength = 0.7
 launch_speed = 26.0
-feeds_thermal_id = ""
 lore = "The warm breath of the valley, rising off the hearth-stones since before the village had a name."
