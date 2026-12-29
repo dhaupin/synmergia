@@ -530,6 +530,12 @@ func _handle_character_select(peer_id: int, data: Dictionary) -> void:
 
 	_log("info", "Character select: peer %d selected character %s" % [peer_id, character_id])
 
+	if _firewall and _firewall.is_banned(character_id):
+		_log("warn", "Character select: refusing banned character %s from peer %d" % [character_id, peer_id])
+		if multiplayer.multiplayer_peer:
+			multiplayer.multiplayer_peer.disconnect_peer(peer_id, true)
+		return
+
 	if LoginService:
 		var receipt: Resource = LoginService.on_character_selected(character_id, peer_id)
 		if receipt:
@@ -603,11 +609,10 @@ func start_server(port: int = DEFAULT_PORT) -> bool:
 	return true
 
 func _on_server_peer_connected(id: int) -> void:
-	# Get IP from peer (if available)
-	var ip := "unknown"
-	if multiplayer.multiplayer_peer and multiplayer.multiplayer_peer.get_peer(id):
-		# ENet doesn't expose IP directly in Godot 4, use peer ID as identifier
-		ip = "peer_%d" % id
+	# Resolve the peer's remote address when the transport exposes it. The old
+	# path used "peer_N" as the IP, so bans and per-IP limits never matched a
+	# reconnecting client.
+	var ip := _peer_remote_address(id)
 
 	# Check firewall
 	var fw_check := _firewall.can_connect(ip)
@@ -913,6 +918,7 @@ func block_player(player_id: String, reason: String, duration_seconds: int) -> v
 func ban_player(player_id: String, reason: String, banned_by: String = "system") -> void:
 	if _firewall:
 		var ip = _player_ip_from_id(player_id)
+		_firewall.bind_player_ip(player_id, ip)
 		_firewall.issue_ban(player_id, reason, banned_by, -1)
 		_log("info", "Permanently banned %s: %s" % [player_id, reason])
 
@@ -948,8 +954,24 @@ func kick_player_by_character_id(character_id: String, reason: String = "New ses
 		return true
 	return false
 
+func _peer_remote_address(id: int) -> String:
+	var mp = multiplayer.multiplayer_peer
+	if mp and mp.has_method("get_peer"):
+		var packet_peer = mp.get_peer(id)
+		if packet_peer and packet_peer.has_method("get_remote_address"):
+			var addr: String = str(packet_peer.get_remote_address())
+			if addr != "":
+				return addr
+	return "peer_%d" % id
+
 func _player_ip_from_id(player_id: String) -> String:
-	# Look up IP from connected peers
+	# A player_id is a character id in the admin and anticheat ban paths.
+	# Resolve the live peer for that character, then fall back to a peer-keyed
+	# lookup for legacy callers that pass "peer_N".
+	for peer_id in connected_peers:
+		var peer_data: Dictionary = connected_peers[peer_id]
+		if peer_data.get("player_id", "") == player_id:
+			return peer_data.get("ip", "unknown")
 	for peer_id in connected_peers:
 		if "peer_%d" % peer_id == player_id:
 			return connected_peers[peer_id].get("ip", "unknown")
@@ -1226,6 +1248,8 @@ func _find_peer_for_character(character_id: String) -> int:
 func associate_peer_with_character(peer_id: int, character_id: String) -> void:
 	if connected_peers.has(peer_id):
 		connected_peers[peer_id]["player_id"] = character_id
+		if _firewall:
+			_firewall.bind_player_ip(character_id, connected_peers[peer_id].get("ip", "unknown"))
 		_persist_peer_mapping(peer_id, character_id)
 
 ## Loads stored client seeds for a character (for state verification).
