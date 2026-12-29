@@ -17,7 +17,6 @@ const Walker = preload("res://tests/support/data_graph_walker.gd")
 
 ## Named exemptions, never silence (the item gate owns these three).
 const ITEM_EXEMPT := {
-	"item_soulbind_ticket": "code-only by design: respawn_service and sigil_sink_service spend it",
 	"item_tallow_candle": "a light source with no light system to spend it: a door here would invent one",
 	"item_event_xp_token": "an event reward token, and no event grants XP tokens yet: the event system owns the door",
 }
@@ -50,9 +49,9 @@ func _run() -> void:
 	if w.families.is_empty():
 		_finish()
 		return
-	_check("declaration is non-vacuous (59 families, 131 edges including 3 path edges)",
-		w.families.size() == 59 and w.edges.size() == 131)
-	_check("declaration carries 5 baselines", w.baselines.size() == 5)
+	_check("declaration is non-vacuous (59 families, 132 edges including 3 path edges)",
+		w.families.size() == 59 and w.edges.size() == 132)
+	_check("declaration carries no baselines", w.baselines.size() == 0)
 	w.build_index()
 	_check("every declared family loads with no resource errors", w.load_errors.is_empty())
 	if not w.load_errors.is_empty():
@@ -68,7 +67,7 @@ func _run() -> void:
 	var hard: Array = dr["hard"]
 	var baselined: Array = dr["baselined"]
 	_check("all declared references resolve (%d hard dangling; %d baselined)" % [hard.size(), baselined.size()],
-		hard.is_empty() and baselined.size() == 11)
+		hard.is_empty() and baselined.size() == 0)
 	if not hard.is_empty():
 		var sample: Array = []
 		for row in hard.slice(0, 8):

@@ -259,6 +259,21 @@ func _local_last_band_id() -> String:
 	return ""
 
 
+## The places the local player has walked this session, from the shared
+## ZoneManager visit ledger (T138). Empty when no local player is set.
+func _local_visited_place_ids() -> Array:
+	var pm := _pmgr()
+	var player = pm.get_local_player() if pm != null and pm.has_method("get_local_player") else null
+	if player == null or not is_instance_valid(player):
+		return []
+	var tree := Engine.get_main_loop() as SceneTree
+	var zm = tree.root.get_node_or_null("ZoneManager") if tree and tree.root else null
+	if zm != null and zm.has_method("visited_place_ids"):
+		var eid := str(player.entity_id) if "entity_id" in player else ""
+		return zm.visited_place_ids(eid)
+	return []
+
+
 ## The weather-, deed- or lore-aware line for this node, or the node's own
 ## text. Reads the data/dialogue_variants table through DataService: a row
 ## applies when its weather_band (and weather_event, when set) matches the
@@ -285,11 +300,19 @@ func _weather_variant_text(node: Dictionary, base_text: String, remember := true
 	var deed_plot := _local_deed_plot()
 	var current_place := _local_place_id()
 	var last_band_walked := _local_last_band_id()
+	# T138: whether an unwalked place exists, and the shared hint sentence,
+	# both from the same helper and ledger the card, Chronicle and Codex read.
+	var next_visited := _local_visited_place_ids()
+	var next_state := ""
+	var next_hint := ""
+	if ds.has_method("next_unwalked_place") and ds.has_method("next_unwalked_hint"):
+		next_state = "none" if ds.next_unwalked_place(next_visited).is_empty() else "some"
+		next_hint = str(ds.next_unwalked_hint(next_visited))
 	var candidates: Array = []
 	for row in ds.get_all_dialogue_variants():
 		if row == null or not row.has_method("applies_to"):
 			continue
-		if row.applies_to(band, events, tree_id, _current_node, spk, deed_plot, current_place, last_band_walked):
+		if row.applies_to(band, events, tree_id, _current_node, spk, deed_plot, current_place, last_band_walked, next_state):
 			candidates.append(row)
 	if candidates.is_empty():
 		return base_text
@@ -320,8 +343,11 @@ func _weather_variant_text(node: Dictionary, base_text: String, remember := true
 	var lore_source := str(chosen.lore_source_id()) if chosen.has_method("lore_source_id") else ""
 	if lore_source == "":
 		lore_source = str(chosen.get("lore_zone")) if chosen.get("lore_zone") != null else ""
+	var lore_detail := ""
 	if lore_source != "" and ds.has_method("get_lore_detail"):
-		return str(chosen.resolved_text(str(ds.get_lore_detail(lore_source))))
+		lore_detail = str(ds.get_lore_detail(lore_source))
+	if chosen.has_method("resolved_text"):
+		return str(chosen.resolved_text(lore_detail, next_hint))
 	return str(chosen.get("text"))
 
 func _variant_rank(row) -> Array:

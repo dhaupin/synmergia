@@ -172,6 +172,12 @@ const PINS := {
 	"variant_herald_band_crater": "The record shows a path down into the moon's bowl. It says {lore_detail}. Cold water at the bottom and a long climb out, and the Concord writes both.",
 	"variant_herald_band_rim": "You stood on the moon's rim, and the pillar has the line. It says {lore_detail}. The old roads reach far; the record reaches with them.",
 	"variant_salvor_lore_strait": "The record names this water plainly: {lore_detail}. The shoal has been taking hulls since.",
+	"variant_warden_next_place": "I keep the count of walked ground. The record says: {next_unwalked}. Go put your feet on it, and the count follows.",
+	"variant_warden_next_place_done": "I keep the count of walked ground. The record says: {next_unwalked}. You have done what the camp asks.",
+	"variant_elder_next_place": "There is still ground beyond Haven's fence that you have not walked, young one. Read it plainly: {next_unwalked}.",
+	"variant_elder_next_place_done": "You have walked every place the record keeps, young one. The record says: {next_unwalked}.",
+	"variant_herald_next_place": "The Concord keeps a record of every place a walker has stood. The record says: {next_unwalked}. The pillar writes the next line when you earn it.",
+	"variant_herald_next_place_done": "The pillar has a line for every place the record keeps, and yours are all written. The record says: {next_unwalked}.",
 }
 
 const VOICE_FORBIDDEN := ["tech", "magic", "god", "ai ", " sentience", "pvp"]
@@ -279,14 +285,19 @@ func _run() -> void:
 		var deed_plot := str(row.get("deed_plot"))
 		var lore_zone := str(row.get("lore_zone"))
 		var last_band := str(row.get("last_band"))
+		var next_unwalked := str(row.get("next_unwalked"))
 		var tree := str(row.get("dialogue_id"))
 		var idx: int = int(row.get("node_index"))
 		var spk := str(row.get("speaker"))
 		var txt := str(row.get("text"))
 		if band != "" and not bands.has(band):
 			bad_fields.append("%s band=%s" % [vid, band])
-		if band == "" and event_id == "" and deed_plot == "" and lore_zone == "" and last_band == "":
+		if band == "" and event_id == "" and deed_plot == "" and lore_zone == "" and last_band == "" and next_unwalked == "":
 			bad_fields.append("%s has no condition" % vid)
+		if next_unwalked != "" and next_unwalked not in ["some", "none"]:
+			bad_fields.append("%s next_unwalked=%s" % [vid, next_unwalked])
+		if next_unwalked != "" and txt.find("{next_unwalked}") < 0:
+			bad_fields.append("%s next line has no {next_unwalked}" % vid)
 		if event_id != "" and not event_ids.has(event_id):
 			bad_fields.append("%s event=%s" % [vid, event_id])
 		if event_id == "" and band != "" and band != "clear" and deed_plot == "":
@@ -324,7 +335,7 @@ func _run() -> void:
 				var node: Dictionary = tree_res.get_node(idx)
 				if str(node.get("speaker", "")) != spk:
 					bad_refs.append("%s speaker=%s (node says %s)" % [vid, spk, str(node.get("speaker", ""))])
-		if row.applies_to(band, [event_id] if event_id != "" else [], tree, idx, spk, deed_plot, lore_zone, last_band) != true:
+		if row.applies_to(band, [event_id] if event_id != "" else [], tree, idx, spk, deed_plot, lore_zone, last_band, next_unwalked) != true:
 			bad_fields.append("%s does not apply to its own key" % vid)
 		if last_band != "":
 			if row.applies_to(band, [], tree, idx, spk, "", lore_zone, "") != false:
@@ -342,6 +353,10 @@ func _run() -> void:
 				bad_fields.append("%s applies outside its lore zone" % vid)
 			if row.applies_to("fog", [], tree, idx, spk, "", lore_zone) != true:
 				bad_fields.append("%s does not apply in its lore zone" % vid)
+		elif next_unwalked != "":
+			var other_state := "none" if next_unwalked == "some" else "some"
+			if row.applies_to(band, [], tree, idx, spk, "", lore_zone, "", other_state) != false:
+				bad_fields.append("%s applies to the other unwalked state" % vid)
 		else:
 			if row.applies_to("fog", [event_id], tree, idx, spk) != false:
 				bad_fields.append("%s applies to an unknown band" % vid)
@@ -365,17 +380,26 @@ func _run() -> void:
 		var deed_plot := str(row.get("deed_plot"))
 		var lore_zone := str(row.get("lore_zone"))
 		var last_band := str(row.get("last_band"))
+		var next_unwalked := str(row.get("next_unwalked"))
 		var tree := str(row.get("dialogue_id"))
 		var idx: int = int(row.get("node_index"))
 		var tree_res = dlg.get_dialogue(tree)
 		if deed_plot != "":
 			DictStore.new().set_kv("housing:owned", {deed_plot: {"plot_id": deed_plot, "owner_id": "dialogue_deed_probe"}})
-			if seam_pm != null and seam_pm.has_method("set_local_player"):
-				seam_pm.set_local_player(seam_deed_body)
 		else:
 			DictStore.new().set_kv("housing:owned", {})
-			if seam_pm != null and seam_pm.has_method("set_local_player"):
-				seam_pm.set_local_player(null)
+		if seam_pm != null and seam_pm.has_method("set_local_player"):
+			seam_pm.set_local_player(seam_deed_body if deed_plot != "" or next_unwalked != "" else null)
+		var seam_zm = root.get_node_or_null("ZoneManager")
+		if seam_zm != null and seam_zm.has_method("clear_session_visits"):
+			seam_zm.clear_session_visits("dialogue_deed_probe")
+			if next_unwalked == "none":
+				for lore_row in ds.get_all_lore():
+					var place_id := str(lore_row.get("zone_id", ""))
+					if place_id == "":
+						place_id = str(lore_row.get("band_id", ""))
+					if place_id != "":
+						seam_zm.note_place_visit(place_id, "dialogue_deed_probe")
 		dlg.set_local_place_override(lore_zone)
 		dlg.set_last_band_override(last_band)
 		dlg.set_weather_band_override(band)
@@ -385,6 +409,12 @@ func _run() -> void:
 			swap_bad.append("%s unreachable node %d" % [vid, idx])
 			continue
 		dlg.reset_talk_memory()
+		var seam_qos = root.get_node_or_null("QoSService")
+		if seam_qos != null and "_rate_limit_buckets" in seam_qos:
+			seam_qos._rate_limit_buckets.erase("dialogue_deed_probe")
+		var seam_gate = root.get_node_or_null("GateService")
+		if seam_gate != null and seam_gate.has_method("reset"):
+			seam_gate.reset("dialogue_deed_probe", "qos", "dialogue")
 		# Rows with a higher visit_ordinal are reached on a later talk to the
 		# same node: walk the earlier talks first, then check this row.
 		var warm_ok := true
@@ -409,6 +439,9 @@ func _run() -> void:
 			expected_text = row.resolved_text(str(ds.get_lore_detail(last_band)))
 		elif lore_zone != "":
 			expected_text = row.resolved_text(str(ds.get_lore_detail(lore_zone)))
+		if next_unwalked != "":
+			var seam_visited: Array = seam_zm.visited_place_ids("dialogue_deed_probe") if seam_zm != null else []
+			expected_text = row.resolved_text("", str(ds.next_unwalked_hint(seam_visited)))
 		if str(seen.get("text", "")) != expected_text:
 			swap_bad.append("%s text=%s" % [vid, str(seen.get("text", "")).substr(0, 30)])
 		if str(seen_again.get("text", "")) != str(seen.get("text", "")):

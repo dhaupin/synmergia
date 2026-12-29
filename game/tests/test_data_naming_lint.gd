@@ -10,14 +10,13 @@ const ITEM_DOOR_DIRS := [
 	"data/quests", "data/npc", "data/npc_offerings", "data/loot_tables",
 	"data/recipes", "data/enemies", "data/gates", "data/gateways",
 	"data/world_content", "data/spawn_tables", "data/containers",
-	"data/furnishings", "data/achievements",
+	"data/furnishings", "data/achievements", "data/balance",
 ]
 
 ## Named exemptions, never silence. Gear has its own gate
 ## (`test_gear_obtainable`), so this sweep points at that gate instead of
 ## grading the same items twice with two rules that could drift.
 const ITEM_EXEMPT := {
-	"item_soulbind_ticket": "code-only by design: respawn_service and sigil_sink_service spend it",
 	"item_tallow_candle": "a light source with no light system to spend it: a door here would invent one",
 	"item_event_xp_token": "an event reward token, and no event grants XP tokens yet: the event system owns the door",
 }

@@ -1,0 +1,3 @@
+### Changed
+
+- **Round 8 closed the last dangling baselines and classified the runtime-config orphan tranche (T137-SYN-P9ZRD).** Respawn sink rows now target the real `item_soulbind_ticket` item with distinct `offer_id` shop keys, the six loot-table skill books are authored `SkillBook` records, and the three title route labels are cut; all 5 baseline entries are gone. 67 orphan records audited: 2 stale container prototypes cut and 65 code-owned config leaves declared (27 balance configs, 15 security gates, physics layers, containers, oceans, quality, roads, signs, targets). Graph: 1453 records, 3570 Codex edges, 127 orphans, 105 leaves, 0 dangling; `test_dead_content_wiring` 51/0.

@@ -16250,3 +16250,93 @@ no new zones, no copied lore prose, no new data model field.
    clean.
 
 Report: [`labs/reports/T136-SYN-K3QW8_WORLD_IN_WORLD_NEXT_PLACE_HINT.md`](./reports/T136-SYN-K3QW8_WORLD_IN_WORLD_NEXT_PLACE_HINT.md).
+
+## 2026-12-29w -- T137-SYN-P9ZRD -- round 8 dangling baselines closed and runtime-config tranche classified
+
+Task key: `T137-SYN-P9ZRD` (shipped after merging latest `cairn` at `7f58566d`, world round 14 T138).
+
+1. **DANGLING BASELINES CLOSED (11 -> 0).** All five baseline entries removed:
+   - `balance/sigil_sink_catalog.tres | sinks.sink_id` (2 respawn rows): rows
+     now grant the real item `item_soulbind_ticket` through `sink_id`, keep
+     distinct shop keys `offer_id` (`respawn_soulbind_ticket`,
+     `respawn_soulbind_eight`), and the `balance.sinks.sink_id` union includes
+     `items`. `SigilSinkCatalogData.offer_id_of/get_sink` and
+     `SigilSinkService` use the target item record; premium shop submits the
+     offer key. `item_soulbind_ticket` is now graph-linked; its old leaf is gone.
+   - `loot_tables/loot_skill_books.tres | entries.item_id` (6 rows): authored
+     six real `SkillBook` item records (`data/items/item_skill_book_*.tres`),
+     exported `book_skill_id`/`book_upgrade_level` on `SkillBook`, and pointed
+     the loot table at them. New inferred edge `items.book_skill_id -> skills`.
+   - `titles/title_deepseabaron.tres`, `title_pillarsworn.tres`,
+     `title_guild_founder.tres | unlock_source` (3 labels): cut the
+     documentation-only route/sentinel labels; grants are the sigil sink
+     purchase rows and `GuildService.create_guild` respectively.
+   - `baselines` in `relations.json` is now `[]`; removed the obsolete
+     `containers.instance_id` literal rule.
+2. **NEXT ORPHAN TRANCHE AUDITED (67 records).** Cut 2 stale container
+   prototypes (`container_inventory.tres`, `container_types.tres`, old
+   `container_schema.gd`; live config is `container_configs.tres`). Declared 65
+   leaf-by-design records with code evidence: 27 `balance/*` configs (loaded by
+   `DataService` or read by their owning service), 15 `security/gates/*`
+   (`GateService` installs by scope/action; PermissionManager, QoS,
+   InventoryComponent, SecurityService, AppFirewall consumers), 1
+   `physics_layers/physics_layers_main.tres`, plus the already-classified 22
+   leaves in `containers/container_configs`, `oceans/*` (5), `quality/*` (3),
+   `roads/*` (2), `signs/*` (3), `targets/*` (8). No gameplay invented.
+3. **GRAPH + RECEIPTS.** Regenerated with tresridge 1.2.0: 1453 records, 3570
+   walked Codex edges, 127 orphans, 0 check-first, 105 leaves, 0 dangling /
+   0 baselined / 0 baselines (from 1449 / 3565 / 130 / 41 leaves / 11 dangling
+   / 5 baselines). `test_dead_content_wiring.gd` now 51/0, proving the respawn
+   item grant, both title purchases and all six authored skill books through
+   `GroundLootService.create_drop`, plus absence of both cut containers. Pins
+   updated in `test_codex_graph.mjs`, `verify_codex.mjs`,
+   `test_data_graph_walker.gd`, `test_data_graph_receipt.gd`,
+   `test_sigil_sinks.gd`, `test_sigil_sink_catalog.gd` and the web mirror.
+4. **GATES.** import 0 errors; smoke 25/0; focused batch 18/18; `--lint-sets` OK
+   (823 declared, 876 runnable, 53 pinned); `check_docs_links.py` OK;
+   `task_ids.py check` OK (max T137); `sync:data` + `check:data` OK;
+   `test:codex-graph` 14/0; `verify:codex` 18/0; tresridge lint 59 families,
+   1453 records, 3553 edges, 0 violations/0 warnings; graph `--against`
+   1 added (`items.book_skill_id`), 0 removed, 0 changed, 1 not inferable;
+   `npx tsc --noEmit` clean.
+
+Report: [`labs/reports/T137-SYN-P9ZRD_ROUND8_DANGLING_BASELINES_CONFIG_LEAVES.md`](./reports/T137-SYN-P9ZRD_ROUND8_DANGLING_BASELINES_CONFIG_LEAVES.md).
+
+## 2026-12-29x -- T138-SYN-V4HX2 -- world lane round 14: the three speakers say the next-unwalked hint
+
+Task key: `T138-SYN-V4HX2`. Branch cut from `cairn` at `f8b966f9` (world round
+13, PR #437). Data lane round 8 did not land during this round, so no rebase
+was needed. No new panel, no map layer, no new art,
+no new zones, no copied lore prose, no bulk dialogue.
+
+1. **SPEAKERS SAY THE SHARED HINT.** Deep Warden, Village Elder and Concord
+   Herald each get one `Where should I walk next?` opening choice and one small
+   node (node 11 / 9 / 4) whose six `.tres` rows read
+   `DataService.next_unwalked_hint()` over the same
+   `ZoneManager.visited_place_ids()` ledger as the card, Chronicle and Codex.
+   Existing `next_unwalked` condition (`some` / `none`) plus `{next_unwalked}`
+   placeholder in `DialogueVariantData`; `DialogService` computes the state and
+   hint once per line. Priority -1 keeps weather/deed rows ahead. Existing
+   greetings, choices and quest flow unchanged; all-walked reads
+   `Every place here is walked.` cleanly.
+2. **RECEIPTS.** New `game/tests/test_world_next_place_speech.gd` (7 checks,
+   pinned in `[world]` and `[ui]`) proves row shape/wiring, that all three
+   spoken lines, the arrival card hint, the Chronicle hint and the Codex hint
+   equal `DataService.next_unwalked_hint()` for empty, partial and all-walked
+   ledgers, that weather still wins, and the shared ledger key. Updated
+   `test_dialogue_weather_variants`, `test_world_copy_receipt`,
+   `test_dialog_flow_live` and `scripts/test_codex_graph.mjs` pins.
+3. **FRAMES.** Viewed 3 rendered frames in real `DialogUI` via `HudLayer`:
+   Deep Warden with partial ledger (`Next unwalked: Gloamwood Meadow`),
+   Village Elder with one zone walked (`Next unwalked: Haven`), Concord Herald
+   with all walked (`Every place here is walked.`). Temporary probe deleted.
+4. **GATES.** import 0 errors; smoke 25/0; focused batch 25/25;
+   `--lint-sets` OK (823 names declared, 876 runnable, 53 pinned);
+   `check_docs_links.py` OK; `task_ids.py check` OK; `sync:data` +
+   `check:data` OK (59 categories, 121 dialogue variants, mirror current);
+   `test:codex-graph` 14/0; `verify:codex` 18/0; tresridge lint 59 families,
+   1455 records, 3575 edges, 0 violations/0 warnings; tresridge graph
+   `--against` 0 added, 0 removed, 0 changed, 1 not inferable;
+   `npx tsc --noEmit` clean; `git diff --check` clean.
+
+Report: [`labs/reports/T138-SYN-V4HX2_WORLD_SPOKEN_NEXT_PLACE_HINT.md`](./reports/T138-SYN-V4HX2_WORLD_SPOKEN_NEXT_PLACE_HINT.md).

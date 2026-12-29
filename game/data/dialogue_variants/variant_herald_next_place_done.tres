@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_herald_next_place_done"
+next_unwalked = "none"
+dialogue_id = "concord_herald_intro"
+node_index = 4
+speaker = "Concord Herald"
+priority = -1
+text = "The pillar has a line for every place the record keeps, and yours are all written. The record says: {next_unwalked}."

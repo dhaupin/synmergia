@@ -16,6 +16,7 @@ nodes = [
             {"text": "Do you have work for me?", "next_node": 2},
             {"text": "What does the Gloamwood hide?", "next_node": 3},
             {"text": "What does the Concord expect of Haven?", "next_node": 6},
+            {"text": "Where should I walk next?", "next_node": 9},
             {"text": "Farewell.", "next_node": -1}
         ]
     },
@@ -74,6 +75,14 @@ nodes = [
     {
         "speaker": "Village Elder",
         "text": "The Herald writes what the Concord needs to remember. If you mean to hold ground here, give the record something true to carry home. A promise kept is worth more than a tale told well.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Village Elder",
+        "text": "The record keeps every path beyond the fence, young one. Read it, and walk what is left.",
         "choices": [
             {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}
