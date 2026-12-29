@@ -153,10 +153,15 @@ const PINS := {
 	"variant_smithy_storm_b": "Hear that wind off the ridge? Good weather to stand by a hot forge. If you have business with me, speak up before the bellows drown you out.",
 	"variant_concord_smithy_fog_b": "Fog on the cove and the bellows still breathing. Bring me a piece that is worn, not a piece that is wet. The rate book does not change for weather.",
 	"variant_elder_lore_haven": "The record of this village says it plainly: {lore_detail}. We only keep it standing.",
+	"variant_elder_band_regolith": "You have set foot on the pale stone. The record says {lore_detail}. The landing flat is only the start of it, young one.",
+	"variant_elder_band_crater": "You went down into the moon's bowl? The record says {lore_detail}. Cold water at the bottom, and you climbed back out.",
 	"variant_elder_band_rim": "You have been up on the moon's rim? The record says {lore_detail}. The old roads reach farther than Haven's fence, young one, and you have walked one to its edge.",
 	"variant_warden_lore_camp": "You are standing on {lore_detail}. The rest is what I keep.",
 	"variant_warden_band_crag": "You came back through the crag ring. The record says {lore_detail}. I count every slab on my rounds, and now you have walked them too.",
 	"variant_warden_band_grove": "You walked the dead grove. The record says {lore_detail}. I count those trunks on every circuit, and you have counted them now.",
+	"variant_warden_band_mycelium": "You walked the mycelium field. The record says {lore_detail}. The caps brighten for a steady step, and you carried one through them.",
+	"variant_warden_band_stalagmite": "You came back from the stalagmite runs. The record says {lore_detail}. Mind the lanes; the tall ones I mark myself, and you passed them clean.",
+	"variant_warden_band_grasses": "You crossed the dark meadow. The record says {lore_detail}. It is the one soft stretch down here, and you walked it without a stumble.",
 	"variant_herald_lore_nexus": "The pillar's record names this place plainly: {lore_detail}. We only keep the ledger.",
 	"variant_salvor_lore_strait": "The record names this water plainly: {lore_detail}. The shoal has been taking hulls since.",
 }
@@ -316,7 +321,8 @@ func _run() -> void:
 		if last_band != "":
 			if row.applies_to(band, [], tree, idx, spk, "", lore_zone, "") != false:
 				bad_fields.append("%s applies with no walked band" % vid)
-			if row.applies_to(band, [], tree, idx, spk, "", lore_zone, "biome_moon_regolith") != false:
+			var other_band := "biome_moon_crater" if last_band != "biome_moon_crater" else "biome_moon_rim"
+			if row.applies_to(band, [], tree, idx, spk, "", lore_zone, other_band) != false:
 				bad_fields.append("%s applies after a different band" % vid)
 			if row.applies_to(band, [], tree, idx, spk, "", "zone_not_here", last_band) != false:
 				bad_fields.append("%s applies outside its lore zone" % vid)

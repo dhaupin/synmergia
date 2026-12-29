@@ -22,6 +22,8 @@ import {
   placeMark,
   placeRows,
   readVisitedPlaces,
+  nextUnwalkedPlace,
+  nextUnwalkedHint,
   relatedForEntry,
   relatedIndex,
   VISITED_PLACES_KEY,
@@ -151,8 +153,8 @@ test('graph report totals and family counts match the generated declaration', ()
   const decl = loadDeclaration(DECLARATION);
   assert.deepEqual(report.totals, {
     families: 59,
-    records: 1439,
-    edges: 3516,
+    records: 1444,
+    edges: 3531,
     orphans: 146,
     checkFirst: 2,
     leaves: 55,
@@ -174,7 +176,7 @@ test('graph report totals and family counts match the generated declaration', ()
   // Full family record/edge table, so any count drift fails.
   assert.equal(
     sha256(report.families.map((f) => [f.key, f.records, f.edges])),
-    '9dc0fe168e2e3ff5b672569cc26c8ba6d78d73b13321220b20ee1098f83c653d',
+    '5c26794e581b23d5349f99d65300e76680e93466720c1ee2e41ff5eefe51c034',
   );
 });
 
@@ -399,4 +401,24 @@ test('Codex place rows mark seen once and only for walked places', () => {
   );
   assert.match(zoneSrc, /const VISITED_STORAGE_KEY := "synmergia\.visitedPlaces"/);
   assert.equal(VISITED_PLACES_KEY, 'synmergia.visitedPlaces');
+});
+
+test('Codex next unwalked hint moves to the next place after a walk', () => {
+  const store = (raw) => ({ getItem: (key) => (key === VISITED_PLACES_KEY ? raw : null) });
+  const mainPlaces = (raw) => placeRows(readVisitedPlaces(store(raw))).filter((p) => p.world === 'main');
+  const before = mainPlaces(null);
+  assert.equal(nextUnwalkedPlace(before)?.placeId, 'zone_starter_plains');
+  assert.equal(nextUnwalkedHint(before), 'Next unwalked: Meadowhaven');
+  const afterWalk = mainPlaces(JSON.stringify(['zone_starter_plains']));
+  assert.equal(nextUnwalkedPlace(afterWalk)?.placeId, 'zone_village_center');
+  assert.equal(nextUnwalkedHint(afterWalk), 'Next unwalked: Haven');
+  const afterTwo = mainPlaces(JSON.stringify(['zone_starter_plains', 'zone_village_center']));
+  assert.equal(nextUnwalkedPlace(afterTwo)?.placeId, 'zone_forest_meadow');
+  assert.equal(nextUnwalkedHint(afterTwo), 'Next unwalked: Gloamwood Meadow');
+  const allIds = JSON.stringify(before.map((p) => p.placeId));
+  const allWalked = mainPlaces(allIds);
+  assert.equal(nextUnwalkedPlace(allWalked), null);
+  assert.equal(nextUnwalkedHint(allWalked), 'Every place here is walked.');
+  const junk = mainPlaces(JSON.stringify(['zone_not_real']));
+  assert.equal(nextUnwalkedPlace(junk)?.placeId, 'zone_starter_plains');
 });
