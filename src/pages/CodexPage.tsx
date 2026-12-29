@@ -148,9 +148,11 @@ function RelatedPanel({
   );
 }
 
-function PlacesBlock({ places }: { places: SeenPlace[] }) {
+function PlacesBlock({ places, allPlaces }: { places: SeenPlace[]; allPlaces: SeenPlace[] }) {
   if (places.length === 0) return null;
-  const next = nextUnwalkedPlace(places);
+  // The hint names the next unwalked place across the whole walked ledger,
+  // matching the Chronicle hint word for word; the list stays this world's rows.
+  const next = nextUnwalkedPlace(allPlaces);
   return (
     <section className="mt-6" aria-labelledby="codex-places-heading">
       <div className="flex items-baseline justify-between gap-3 mb-2">
@@ -161,7 +163,7 @@ function PlacesBlock({ places }: { places: SeenPlace[] }) {
           Places
         </h3>
         <p className="text-[11px] text-ink-soft" data-next-unwalked={next?.placeId ?? ''}>
-          {nextUnwalkedHint(places)}
+          {nextUnwalkedHint(allPlaces)}
         </p>
       </div>
       <ul className="space-y-2">
@@ -216,7 +218,7 @@ function EntryDetail({
         <p className="mt-3 text-sm text-ink-soft leading-relaxed">{entry.description}</p>
       )}
 
-      <PlacesBlock places={entryPlaces} />
+      <PlacesBlock places={entryPlaces} allPlaces={places} />
 
       {entry.fields.length > 0 && (
         <dl className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">

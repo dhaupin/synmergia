@@ -297,7 +297,9 @@ func _on_mystery_submit(mystery_id: String, input: LineEdit) -> void:
 ## Codex reads -- listed in visit order with its full text: title, then the
 ## five prose fields (overview, people, first sight, history, hook). Each
 ## visited title carries the one seen mark the shared visit ledger drives
-## (T131), so it matches the "seen" mark the Codex place rows use.
+## (T131), so it matches the "seen" mark the Codex place rows use. Above
+## the section sits the same next-unwalked hint the Codex shows (T134),
+## word for word, from the same ledger and the same authored place order.
 func _add_places_section() -> void:
 	var zm := get_node_or_null("/root/ZoneManager")
 	var ds := get_node_or_null("/root/DataService")
@@ -306,8 +308,10 @@ func _add_places_section() -> void:
 	if not zm.has_method("visited_place_ids") or not ds.has_method("get_lore_for_place"):
 		return
 	var visited: Array = zm.visited_place_ids(_observer_id())
-	if visited.is_empty():
-		return
+	if ds.has_method("next_unwalked_hint"):
+		var hint := _body_line(str(ds.next_unwalked_hint(visited)))
+		hint.name = "NextUnwalkedHint"
+		_sections.add_child(hint)
 	_add_section("Places You Have Walked", [])
 	for pid in visited:
 		var row: Dictionary = ds.get_lore_for_place(str(pid))

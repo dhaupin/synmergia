@@ -1540,6 +1540,29 @@ func get_all_lore() -> Array:
 		out.append_array((rec as WorldContentData).lore_plan())
 	return out
 
+## The first authored lore place not in the walked set, or {} when every
+## place is walked (T134). Same order as the Codex lorePlaces(): world_content
+## records in authored order, then each record's lore rows.
+func next_unwalked_place(visited_ids: Array) -> Dictionary:
+	var walked: Dictionary = {}
+	for pid in visited_ids:
+		walked[str(pid)] = true
+	for row in get_all_lore():
+		var place_id := str(row.get("zone_id", ""))
+		if place_id == "":
+			place_id = str(row.get("band_id", ""))
+		if place_id == "" or walked.has(place_id):
+			continue
+		return {"place_id": place_id, "title": str(row.get("title", place_id))}
+	return {}
+
+## The one-line next-place hint (T134), word for word the Codex hint.
+func next_unwalked_hint(visited_ids: Array) -> String:
+	var next: Dictionary = next_unwalked_place(visited_ids)
+	if next.is_empty():
+		return "Every place here is walked."
+	return "Next unwalked: %s" % str(next.get("title", ""))
+
 func get_all_spawn_tables() -> Array:
 	_ensure(["spawn_tables"])
 	return _spawn_tables.values()

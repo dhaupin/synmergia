@@ -153,8 +153,8 @@ test('graph report totals and family counts match the generated declaration', ()
   const decl = loadDeclaration(DECLARATION);
   assert.deepEqual(report.totals, {
     families: 59,
-    records: 1444,
-    edges: 3531,
+    records: 1452,
+    edges: 3555,
     orphans: 146,
     checkFirst: 2,
     leaves: 55,
@@ -176,7 +176,7 @@ test('graph report totals and family counts match the generated declaration', ()
   // Full family record/edge table, so any count drift fails.
   assert.equal(
     sha256(report.families.map((f) => [f.key, f.records, f.edges])),
-    '5c26794e581b23d5349f99d65300e76680e93466720c1ee2e41ff5eefe51c034',
+    '6e4971259c858aaf6bc662fb17cacddd2fb073625e07eaed49f1183930ff9d9c',
   );
 });
 
@@ -421,4 +421,33 @@ test('Codex next unwalked hint moves to the next place after a walk', () => {
   assert.equal(nextUnwalkedHint(allWalked), 'Every place here is walked.');
   const junk = mainPlaces(JSON.stringify(['zone_not_real']));
   assert.equal(nextUnwalkedPlace(junk)?.placeId, 'zone_starter_plains');
+});
+
+test('Codex and Chronicle next unwalked hint read one ledger and name the same place', () => {
+  const store = (raw) => ({ getItem: (key) => (key === VISITED_PLACES_KEY ? raw : null) });
+  const rowsFor = (ids) => placeRows(readVisitedPlaces(store(JSON.stringify(ids))));
+  const all = placeRows(readVisitedPlaces(store(null)));
+  assert.equal(all.length, 27);
+  // Same ledger, same global place order the Chronicle reads from the game.
+  assert.equal(nextUnwalkedHint(all), 'Next unwalked: Meadowhaven');
+  const mainIds = all.filter((p) => p.world === 'main').map((p) => p.placeId);
+  assert.equal(nextUnwalkedHint(rowsFor(mainIds)), 'Next unwalked: The Regolith');
+  assert.equal(nextUnwalkedHint(rowsFor(mainIds.concat(['biome_moon_regolith', 'biome_moon_crater', 'biome_moon_rim']))), 'Next unwalked: The Root Camp');
+  assert.equal(nextUnwalkedHint(rowsFor(all.slice(0, -1).map((p) => p.placeId))), 'Next unwalked: Haven Sandpit');
+  assert.equal(nextUnwalkedHint(rowsFor(all.map((p) => p.placeId))), 'Every place here is walked.');
+  // Both sides name one storage key, one wording, and one all-place ledger.
+  const codexSrc = readFileSync(new URL('../src/lib/codex.ts', import.meta.url), 'utf-8');
+  const pageSrc = readFileSync(new URL('../src/pages/CodexPage.tsx', import.meta.url), 'utf-8');
+  const dataSrc = readFileSync(new URL('../game/core/services/data_service.gd', import.meta.url), 'utf-8');
+  const chronicleSrc = readFileSync(new URL('../game/ui/components/chronicle_ui.gd', import.meta.url), 'utf-8');
+  const zoneSrc = readFileSync(new URL('../game/core/services/zone_manager.gd', import.meta.url), 'utf-8');
+  assert.match(codexSrc, /VISITED_PLACES_KEY = 'synmergia\.visitedPlaces'/);
+  assert.match(zoneSrc, /const VISITED_STORAGE_KEY := "synmergia\.visitedPlaces"/);
+  assert.match(dataSrc, /func next_unwalked_hint\(visited_ids: Array\) -> String/);
+  assert.match(dataSrc, /"Next unwalked: %s" % str\(next\.get\("title", ""\)\)/);
+  assert.ok(dataSrc.includes('Every place here is walked.'));
+  assert.match(chronicleSrc, /ds\.next_unwalked_hint\(visited\)/);
+  assert.match(pageSrc, /nextUnwalkedPlace\(allPlaces\)/);
+  assert.match(pageSrc, /nextUnwalkedHint\(allPlaces\)/);
+  assert.match(pageSrc, /<PlacesBlock places=\{entryPlaces\} allPlaces=\{places\} \/>/);
 });
