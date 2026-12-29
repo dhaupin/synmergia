@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = "landmark_novo_concord"
 display_name = "Novo Concord"
-description = "The authored city strand across the cove; the monolith crowns it."
+description = "The city strand across the cove from Haven, where the Concord monolith crowns the waterfront."
 kind = 0
 dir = Vector3(0.9988, 0.0488, 0)
 world_id = "main"
