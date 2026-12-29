@@ -19,7 +19,6 @@ palette_accent = Color(0.45, 0.47, 0.53, 1)
 palette_emission = Color(0.35, 0.37, 0.43, 1)
 emission_energy = 0.0
 clearance_m = 0.0
-lore = "The deep bowl carved into the pale stone, its cool shadowed floor holding the cold pool the moon is known for. Its band identity record; the moon's own surface table paints the bowl."
 
 # The moon's crater band identity (T125), paired with the crater surface row in
 # world_content_moon.tres.

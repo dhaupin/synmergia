@@ -210,16 +210,42 @@ func _local_deed_plot() -> String:
 			return str(plot_id)
 	return ""
 
-## The weather- or deed-aware line for this node, or the node's own text.
-## Reads the data/dialogue_variants table through DataService: a row applies
-## when its weather_band (and weather_event, when set) matches the current sky,
-## its deed_plot (when set) matches the local player's deed from the durable
-## housing store, and its dialogue_id / node_index / speaker narrow to this
-## line. Candidate rows sort by priority (high wins), visit_ordinal (low
-## first), then id. Among the rows that match, the first one not used in the
-## last TALK_MEMORY_DEPTH talks at this node wins; when all were used, the one
-## used longest ago wins. With one matching row the pick is unchanged, so
-## repeat memory never blanks a line.
+## Test / script seam: pin the local place id without a live ZoneManager.
+## Empty clears the override and restores the live zone lookup.
+var _local_place_override: String = ""
+
+
+func set_local_place_override(place_id: String) -> void:
+	_local_place_override = place_id.strip_edges()
+
+
+## The zone the local player stands in, or "" outside every zone.
+func _local_place_id() -> String:
+	if _local_place_override != "":
+		return _local_place_override
+	var pm := _pmgr()
+	var player = pm.get_local_player() if pm != null and pm.has_method("get_local_player") else null
+	if player == null or not is_instance_valid(player):
+		return ""
+	var tree := Engine.get_main_loop() as SceneTree
+	var zm = tree.root.get_node_or_null("ZoneManager") if tree and tree.root else null
+	if zm != null and zm.has_method("get_entity_zone_id"):
+		return str(zm.get_entity_zone_id(player))
+	return ""
+
+
+## The weather-, deed- or lore-aware line for this node, or the node's own
+## text. Reads the data/dialogue_variants table through DataService: a row
+## applies when its weather_band (and weather_event, when set) matches the
+## current sky, its deed_plot (when set) matches the local player's deed from
+## the durable housing store, its lore_zone (when set) matches the zone the
+## local player stands in, and its dialogue_id / node_index / speaker narrow
+## to this line. A lore row's `{lore_detail}` is filled from that zone's own
+## world_content lore overview. Candidate rows sort by priority (high wins),
+## visit_ordinal (low first), then id. Among the rows that match, the first
+## one not used in the last TALK_MEMORY_DEPTH talks at this node wins; when all
+## were used, the one used longest ago wins. With one matching row the pick is
+## unchanged, so repeat memory never blanks a line.
 func _weather_variant_text(node: Dictionary, base_text: String, remember := true) -> String:
 	var band := current_weather_band()
 	var events := current_weather_events()
@@ -231,11 +257,12 @@ func _weather_variant_text(node: Dictionary, base_text: String, remember := true
 	var tree_id := str(_current_dialogue.id)
 	var spk := str(node.get("speaker", ""))
 	var deed_plot := _local_deed_plot()
+	var current_place := _local_place_id()
 	var candidates: Array = []
 	for row in ds.get_all_dialogue_variants():
 		if row == null or not row.has_method("applies_to"):
 			continue
-		if row.applies_to(band, events, tree_id, _current_node, spk, deed_plot):
+		if row.applies_to(band, events, tree_id, _current_node, spk, deed_plot, current_place):
 			candidates.append(row)
 	if candidates.is_empty():
 		return base_text
@@ -263,6 +290,9 @@ func _weather_variant_text(node: Dictionary, base_text: String, remember := true
 		while used.size() > TALK_MEMORY_DEPTH:
 			used.pop_front()
 		_talk_memory[mem_key] = used
+	var lore_zone := str(chosen.get("lore_zone")) if chosen.get("lore_zone") != null else ""
+	if lore_zone != "" and ds.has_method("get_lore_detail"):
+		return str(chosen.resolved_text(str(ds.get_lore_detail(lore_zone))))
 	return str(chosen.get("text"))
 
 func _variant_rank(row) -> Array:

@@ -59,6 +59,8 @@ const CURATED = {
   'territories.controller_id': { target: 'factions', kind: 'ref' },
   // Optional named weather event a dialogue variant is tied to (empty = band only).
   'dialogue_variants.weather_event': { target: 'weather_events', kind: 'ref', required: false },
+  // Optional zone whose lore row a dialogue variant draws on (T126; empty = no lore line).
+  'dialogue_variants.lore_zone': { target: 'zones', kind: 'ref', required: false },
   // Host-owned, not references:
   'npc_offerings.service_id': { literal: true, note: 'a service class name (PremiumShopService), not a record id' },
   'worlds.terrain_backend_id': { literal: true, note: 'a terrain backend key (sundered), not a content record' },

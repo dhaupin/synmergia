@@ -50,8 +50,8 @@ func _run() -> void:
 	if w.families.is_empty():
 		_finish()
 		return
-	_check("declaration is non-vacuous (59 families, 129 edges including 3 path edges)",
-		w.families.size() == 59 and w.edges.size() == 129)
+	_check("declaration is non-vacuous (59 families, 130 edges including 3 path edges)",
+		w.families.size() == 59 and w.edges.size() == 130)
 	_check("declaration carries 5 baselines", w.baselines.size() == 5)
 	w.build_index()
 	_check("every declared family loads with no resource errors", w.load_errors.is_empty())

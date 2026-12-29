@@ -1507,6 +1507,29 @@ func get_lore_for_place(place_id: String) -> Dictionary:
 		return row
 	return get_lore_for_band(place_id)
 
+
+## A short spoken detail taken from a place's own lore row (T126): the first
+## clause of `overview`, trimmed and lowercased at the head so a speaker can
+## name it in a line without copying the prose into the variant table.
+func get_lore_detail(place_id: String) -> String:
+	var row: Dictionary = get_lore_for_place(place_id)
+	var text := str(row.get("overview", "")).strip_edges()
+	if text == "":
+		return ""
+	var dot := text.find(". ")
+	if dot > 0:
+		text = text.substr(0, dot)
+	text = text.trim_suffix(".")
+	for sep in [", ", "; ", " -- "]:
+		var cut := text.find(sep)
+		if cut >= 20:
+			text = text.substr(0, cut)
+			break
+	text = text.strip_edges()
+	if text == "":
+		return ""
+	return text.substr(0, 1).to_lower() + text.substr(1)
+
 ## Every authored lore row in authored record order, as normalized copies.
 func get_all_lore() -> Array:
 	_ensure(["world_content"])

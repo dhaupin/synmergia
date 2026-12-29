@@ -47,8 +47,10 @@ enum Family {
 ## gates/landmark keeps so a crag never walls an arrival in (0 = no
 ## keep-clear).
 @export var clearance_m: float = 0.0
-## Worldbuilding notes (what this band is FOR).
-@export_multiline var lore: String = ""
+## Migration note (T126): the old `BiomeBand.lore` prose field was removed.
+## Every band's player-facing prose lives once in its world_content lore row
+## (`world_content_moon.tres` / `world_content_underworld.tres`, wired by
+## band_id); the BiomeBand record keeps only geometry, family and palette.
 
 
 ## The seat count for this band's placement loop (never below one).

@@ -19,4 +19,3 @@ palette_accent = Color(0.64, 0.86, 0.74, 1)
 palette_emission = Color(0.22, 0.86, 0.7, 1)
 emission_energy = 0.85
 clearance_m = 0.0
-lore = "The understory light: nine clumps of glow caps pooled between the crags. The strata feeds the shelf and the fungi answer -- a body walking the field steps over the glow, never through it, and the caps never block a boot."

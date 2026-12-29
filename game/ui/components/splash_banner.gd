@@ -88,6 +88,7 @@ signal splash_finished(key: String)
 
 var _scrim: ColorRect = null
 var _panel: Control = null
+var _backdrop: Panel = null
 var _art: Control = null
 var _textbox: VBoxContainer = null
 var _kicker: Label = null
@@ -171,6 +172,14 @@ func zone_lore(zone_id: String) -> Dictionary:
 	return {}
 
 
+## The authored lore row for a band, or {} when the data has none.
+func band_lore(band_id: String) -> Dictionary:
+	var ds := get_node_or_null("/root/DataService")
+	if ds != null and ds.has_method("get_lore_for_band"):
+		return ds.get_lore_for_band(band_id)
+	return {}
+
+
 ## Show the zone-entry card. False when the zone has no art (test zones and
 ## any zone without a splash stay silent), or after the zone's first card this
 ## session. The title and first-sight line are read from the zone's own lore
@@ -191,6 +200,28 @@ func show_zone(zone_id: String, display_name: String, hold: float = HOLD_ZONE_S)
 	if not _play(zone_id, "zone", KICKER_ZONE, title, sub, art_path, hold):
 		return false
 	_seen_zone[zone_id] = true
+	return true
+
+
+## Show a band-entry card (T126): the same card as a zone arrival, spoken from
+## the band's own lore row (title + first_sight). A band has no painted render,
+## so it stands on the plain card surface. Once per band per session.
+func show_band(band_id: String, display_name: String = "", hold: float = HOLD_ZONE_S) -> bool:
+	var bid := band_id.strip_edges()
+	if bid == "" or _seen_zone.has(bid):
+		return false
+	var row: Dictionary = band_lore(bid)
+	if row.is_empty():
+		return false
+	var title := str(row.get("title", "")).strip_edges()
+	if title == "":
+		title = display_name.strip_edges()
+	if title == "":
+		title = bid.capitalize()
+	var sub := str(row.get("first_sight", "")).strip_edges()
+	if not _play(bid, "band", KICKER_ZONE, title, sub, "", hold):
+		return false
+	_seen_zone[bid] = true
 	return true
 
 
@@ -279,6 +310,17 @@ func _build() -> void:
 	_panel.clip_contents = true
 	add_child(_panel)
 
+	# A band card owns no painted render (T126): the same card layout stands on
+	# the plain palette card surface instead of borrowing another place's art.
+	_backdrop = Panel.new()
+	_backdrop.name = "Backdrop"
+	_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_backdrop.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		UIStyles.COLORS.background, UIStyles.COLORS.accent_gold, 2, "lg", "md"))
+	_backdrop.visible = false
+	_panel.add_child(_backdrop)
+	_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
 	_art = CardArtScript.new()
 	_art.name = "Art"
 	_art.set("top_veil", 0.18)
@@ -358,9 +400,11 @@ func _layout() -> void:
 # == PLAYBACK ================================================================
 
 func _play(key: String, kind: String, kicker: String, title: String, sub: String, art_path: String, hold: float) -> bool:
-	var tex := load(art_path) as Texture2D
-	if tex == null:
-		return false
+	var tex: Texture2D = null
+	if art_path != "":
+		tex = load(art_path) as Texture2D
+		if tex == null:
+			return false
 	_key = key
 	_kind = kind
 	_hold = maxf(0.0, hold)
@@ -368,6 +412,9 @@ func _play(key: String, kind: String, kicker: String, title: String, sub: String
 	_title.text = title
 	_sub.text = sub
 	_art.call("set_art", tex)
+	_art.visible = tex != null
+	if _backdrop != null:
+		_backdrop.visible = tex == null
 	UIStyles.apply_accessibility(self, title, sub)
 	_layout()
 	visible = true
@@ -490,6 +537,9 @@ func _connect_sources() -> void:
 	if zm != null and zm.has_signal("player_entered_zone") \
 			and not zm.player_entered_zone.is_connected(_on_player_entered_zone):
 		zm.player_entered_zone.connect(_on_player_entered_zone)
+	if zm != null and zm.has_signal("player_first_entered_band") \
+			and not zm.player_first_entered_band.is_connected(_on_player_first_entered_band):
+		zm.player_first_entered_band.connect(_on_player_first_entered_band)
 	var hub := get_node_or_null("/root/EventHub")
 	if hub != null and hub.has_signal("entity_spawned") \
 			and not hub.entity_spawned.is_connected(_on_entity_spawned):
@@ -516,6 +566,19 @@ func _on_player_entered_zone(player, zone) -> void:
 	if display == "" or display == "Unknown Zone":
 		display = str(ZONE_KEYS[zone_id]).capitalize()
 	show_zone(zone_id, display)
+
+
+func _on_player_first_entered_band(player, band_id: String) -> void:
+	if str(band_id) == "":
+		return
+	var pm := get_node_or_null("/root/PlayerManager")
+	var local_id: String = ""
+	if pm != null and pm.has_method("get_local_player_id"):
+		local_id = str(pm.get_local_player_id())
+	var pid: String = str(player.get("entity_id")) if player != null else ""
+	if local_id != "" and pid != "" and pid != local_id:
+		return
+	show_band(str(band_id))
 
 
 func _on_entity_spawned(entity, metadata) -> void:

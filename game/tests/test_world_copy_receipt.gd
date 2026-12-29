@@ -55,15 +55,16 @@ const RESIDUE_TOKENS := [
 ## The no-technology voice: forbidden words, matched case-insensitively.
 const VOICE_FORBIDDEN := ["tech", "magic", "god", "ai ", " sentience"]
 
-## T114/T117/T119/T120/T123 dialogue variant counts: 20 named speakers (15 new
-## in T114) on 95 rows (50 opening nodes, 45 non-opening nodes after a choice).
-const VARIANT_TOTAL := 95
+## T114/T117/T119/T120/T123/T126 dialogue variant counts: 20 named speakers
+## (15 new in T114) on 99 rows (50 opening nodes, 49 non-opening nodes after a
+## choice). T126 adds 4 lore_zone rows on non-opening nodes.
+const VARIANT_TOTAL := 99
 const VARIANT_SPEAKERS := 20
 const VARIANT_NEW_SPEAKERS := 15
 const VARIANT_OPENING_ROWS := 50
-const VARIANT_NON_OPENING_ROWS := 45
-const VARIANT_BAND_COUNTS := {"clear": 1, "cloudy": 19, "rain": 8, "storm": 35, "aurora": 23, "": 9}
-const VARIANT_EVENT_COUNTS := {"storm_pack": 31, "fog_mystery": 19, "aurora_window": 9, "kp_gate": 14, "bloom_stir": 12, "": 10}
+const VARIANT_NON_OPENING_ROWS := 49
+const VARIANT_BAND_COUNTS := {"clear": 1, "cloudy": 19, "rain": 8, "storm": 35, "aurora": 23, "": 13}
+const VARIANT_EVENT_COUNTS := {"storm_pack": 31, "fog_mystery": 19, "aurora_window": 9, "kp_gate": 14, "bloom_stir": 12, "": 14}
 ## T119 kp_gate depth on the two most-visited speakers (row counts per speaker).
 const KP_GATE_ELDER := 6
 const KP_GATE_DEEP_WARDEN := 6
@@ -228,7 +229,8 @@ func _run() -> void:
 		elif idx > 0:
 			non_opening_rows += 1
 		var deed_plot := str(row.deed_plot)
-		if spk == "" or str(row.text).strip_edges() == "" or (band == "" and deed_plot == ""):
+		var lore_zone := str(row.get("lore_zone"))
+		if spk == "" or str(row.text).strip_edges() == "" or (band == "" and deed_plot == "" and lore_zone == ""):
 			bad_rows.append(str(row.id))
 		if event_id == "" and band != "" and band != "clear" and deed_plot == "":
 			bad_rows.append("%s missing named event" % str(row.id))

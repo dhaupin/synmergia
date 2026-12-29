@@ -301,14 +301,14 @@ func _add_places_section() -> void:
 	var ds := get_node_or_null("/root/DataService")
 	if zm == null or ds == null:
 		return
-	if not zm.has_method("visited_zone_ids") or not ds.has_method("get_lore_for_zone"):
+	if not zm.has_method("visited_place_ids") or not ds.has_method("get_lore_for_place"):
 		return
-	var visited: Array = zm.visited_zone_ids(_observer_id())
+	var visited: Array = zm.visited_place_ids(_observer_id())
 	if visited.is_empty():
 		return
 	_add_section("Places You Have Walked", [])
-	for zid in visited:
-		var row: Dictionary = ds.get_lore_for_zone(str(zid))
+	for pid in visited:
+		var row: Dictionary = ds.get_lore_for_place(str(pid))
 		if row.is_empty():
 			continue
 		var lines: Array = []
@@ -316,7 +316,7 @@ func _add_places_section() -> void:
 			var line := str(row.get(field, "")).strip_edges()
 			if line != "":
 				lines.append(line)
-		_add_section(str(row.get("title", str(zid))), lines)
+		_add_section(str(row.get("title", str(pid))), lines)
 
 
 ## The living part of the world: a short pointer into the Concord loop.
