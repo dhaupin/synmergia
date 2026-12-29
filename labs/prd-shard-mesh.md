@@ -679,3 +679,37 @@ Harness: `scripts/nm_scale_harness.sh` + `game/tests/support/nm_scale_host.gd`
   wall 100 (join timeouts).
 
 Receipt: [`labs/reports/T128-SYN-HYPCJ_NET_SCALE_ROUND2.md`](./reports/T128-SYN-HYPCJ_NET_SCALE_ROUND2.md).
+
+## 15. Serialize once per tick, join pacing, and the memory soak (scale round 3, T129-SYN-FYY5V)
+
+Round 3 fixes the tick budget wall and the join tail from section 14 and
+settles the 401-637 MB memory question with 11-minute soaks. Harness:
+`scripts/nm_scale_harness.sh` (new `HOST MEM` curve every 5 s, settle window,
+join = connected + first state packet, `connect_*` separate, over-cap control
+meets the server at `HOST FULL`).
+
+- **Serialize once per tick (fix 1).** `NetworkManager.broadcast_world_state()`
+  serializes the snapshot once and sends the same chunks (`payload_bytes`,
+  not a Dictionary) to every connected peer; `_chunk_serialized()` does the
+  chunking on bytes, `_chunk_payload()` delegates to it. 100-client ladder:
+  tick p50 20.64 -> **4.82 ms**, p99 91.85 -> **9.26 ms**, ticks over 50 ms
+  217/893 -> **0/415**, host RSS 401-637 -> **244 MB**. At 64: p99 50.19 ->
+  7.35 ms, 5/415 -> 0/405 ticks over. Bytes/tick at peak is unchanged
+  (952,500 at 100).
+- **Join pacing at the cap (fix 2).** Godot's `ENetMultiplayerPeer.poll()`
+  handles one event per call and SceneTree polls once per frame (~60/s), so
+  the server admitted ~60 joins/s whatever admission cost. Server `_process()`
+  now drains up to `SERVER_POLL_BURST = 8` extra polls per frame (9 events /
+  frame, ~540 joins/s). 100-client join p99: 8,050 ms (round 2) -> 1,320-3,733
+  ms (fix 1 only) -> **87 ms** (max 100), 0 connect failures; ENet connect
+  p99 50 ms. Pinned in `test_net_limits.gd` (`_test_join_pacing`: 12-client
+  burst admitted in 1 frame).
+- **Memory verdict.** The 401-637 MB at 100 was not a leak: it was the
+  per-peer re-serialization and ENet queues under tick storms in round 2.
+  With fix 1 the host holds 243.6-247.0 MiB across an 11-minute 100-client
+  churn soak (11,777 joins, 10.8 GB sent, 0/13,217 ticks over budget; 64
+  clients: 244.6-248.3 MiB, 7,568 joins). Both soaks show one-time +3-4 MiB
+  allocator step at t~600 s, flat afterwards and not returned after peers
+  leave (no growth trend).
+
+Receipt: [`labs/reports/T129-SYN-FYY5V_NET_SCALE_ROUND3.md`](./reports/T129-SYN-FYY5V_NET_SCALE_ROUND3.md).

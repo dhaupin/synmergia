@@ -31,6 +31,7 @@ func _run() -> void:
 	print("=== NET LIMITS ===")
 	_test_constants()
 	_test_firewall_gate()
+	await _test_join_pacing()
 	_test_shard_config_refusal()
 	_test_shard_player_cap()
 	_test_session_room_cap()
@@ -99,6 +100,60 @@ func _test_firewall_gate() -> void:
 	var after_leave: Dictionary = fw.can_connect(limit_ip)
 	_assert(bool(after_leave.get("allowed", false)),
 		"the firewall admits the IP again after its connections leave")
+
+
+## T129-SYN-FYY5V: server join pacing. Godot's ENetMultiplayerPeer.poll()
+## handles ONE ENet event per call and SceneTree polls it once per frame, so
+## an unpaced 100-slot server admits about 60 joins per second (a 12-client
+## burst spans >= 11 frames). NetworkManager._process drains up to
+## SERVER_POLL_BURST extra polls per frame in server mode: the same burst must
+## be admitted in a handful of frames, not one peer per frame.
+func _test_join_pacing() -> void:
+	var nm = root.get_node_or_null("NetworkManager")
+	if nm == null:
+		_assert(false, "NetworkManager autoload present")
+		return
+	var burst_polls: int = int(nm.SERVER_POLL_BURST)
+	_assert(burst_polls >= 4,
+		"the server drains extra transport polls per frame (SERVER_POLL_BURST=%d)" % burst_polls)
+	var port: int = PORT + 2
+	if not nm.start_server(port):
+		_assert(false, "NetworkManager.start_server(%d) for the pacing probe" % port)
+		return
+	var burst: int = 12
+	var peers: Array = []
+	for i in range(burst):
+		var p := ENetMultiplayerPeer.new()
+		if p.create_client("127.0.0.1", port) == OK:
+			peers.append(p)
+	_assert(peers.size() == burst, "all %d burst probe sockets opened (%d)" % [burst, peers.size()])
+	var frame: int = 0
+	var first_frame: int = -1
+	var last_frame: int = -1
+	var admitted: int = 0
+	while frame < 900 and admitted < burst:
+		await process_frame
+		for p in peers:
+			p.poll()
+		frame += 1
+		admitted = nm.connected_peers.size()
+		if admitted > 0 and first_frame < 0:
+			first_frame = frame
+		if admitted >= burst:
+			last_frame = frame
+	var spread_frames: int = last_frame - first_frame if last_frame >= 0 else -1
+	_assert(admitted == burst,
+		"all %d burst clients admitted over real ENet (%d)" % [burst, admitted])
+	_assert(spread_frames >= 0 and spread_frames <= 8,
+		"the %d-client join burst drained in %d frames (unpaced would take >= %d)" % [
+			burst, spread_frames, burst - 1])
+	for p in peers:
+		p.close()
+	for i in range(120):
+		await process_frame
+		if nm.connected_peers.is_empty():
+			break
+	nm.stop_server()
 
 
 func _test_shard_config_refusal() -> void:

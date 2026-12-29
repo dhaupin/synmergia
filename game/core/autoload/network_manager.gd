@@ -24,6 +24,15 @@ var DEFAULT_PORT: int = 10555
 ## never dropped silently by the engine.
 var MAX_PLAYERS: int = 100
 const REFUSAL_SLOTS: int = 8
+## SERVER JOIN PACING. Godot's ENetMultiplayerPeer.poll() handles ONE ENet
+## event per call and SceneTree polls it once per frame (~60/s at 60 fps), so
+## a 100-seat join wave was handshaken at ~60 joins/s: the last guests waited
+## 1.5-3.7 s for their first state packet even with the host tick at 5 ms.
+## In server mode _process drains up to SERVER_POLL_BURST extra polls per
+## frame (bounded: 9 events/frame = ~540 joins/s). That is the pacing: a
+## burst is drained fast, but a single frame never handles more than
+## 1 + SERVER_POLL_BURST transport events.
+const SERVER_POLL_BURST: int = 8
 const SERVER_IP: String = "127.0.0.1"
 
 ## Edge transport (shard mesh Phase 2). "enet" is the default UDP
@@ -209,9 +218,20 @@ func _process(_delta: float) -> void:
 			_check_connection_health()
 			_flush_send_buffer()
 		ConnectionState.SERVER:
-			# TickService drives the authoritative tick loop
-			# NetworkManager only handles transport
-			pass
+			# TickService drives the authoritative tick loop; NetworkManager
+			# handles transport and drains extra transport polls (join pacing).
+			_drain_server_polls()
+
+
+## SERVER: drain up to SERVER_POLL_BURST extra transport polls per frame.
+## SceneTree already polls once per frame; each ENetMultiplayerPeer.poll()
+## handles one event, so without this a 100-client join wave (or churn
+## reconnect cluster) is admitted at one peer per frame.
+func _drain_server_polls() -> void:
+	if not is_server or multiplayer.multiplayer_peer == null:
+		return
+	for i in range(SERVER_POLL_BURST):
+		multiplayer.poll()
 
 
 ## ============================================================================
@@ -231,8 +251,16 @@ func _estimate_packet_size(payload: Dictionary) -> int:
 
 ## Splits a large payload into chunks that fit within MAX_PACKET_SIZE.
 ## Returns an array of chunk payloads (each a Dictionary with chunk metadata).
+## Serializes once; use `_chunk_serialized` directly to fan one serialization
+## out to every peer of a broadcast.
 func _chunk_payload(payload: Dictionary, chunk_type: int) -> Array:
-	var serialized: PackedByteArray = _serialize_payload(payload)
+	return _chunk_serialized(_serialize_payload(payload), chunk_type)
+
+## Splits ALREADY-SERIALIZED payload bytes into chunks that fit in one packet.
+## The single-packet chunk carries the serialized BYTES: the old form carried
+## the Dictionary (after JSON-sizing it and throwing the bytes away), so the
+## RPC layer re-encoded the whole Dictionary per peer on the wire.
+func _chunk_serialized(serialized: PackedByteArray, chunk_type: int) -> Array:
 	var total_size: int = serialized.size()
 
 	if total_size <= MAX_CHUNK_PAYLOAD:
@@ -243,7 +271,7 @@ func _chunk_payload(payload: Dictionary, chunk_type: int) -> Array:
 			"chunk_id": 0,
 			"total_chunks": 1,
 			"is_final": true,
-			"payload": payload
+			"payload_bytes": serialized
 		}
 		return [single_chunk]
 
@@ -499,6 +527,15 @@ func _handle_character_select(peer_id: int, data: Dictionary) -> void:
 			_log("error", "Character select: failed to build seed receipt for %s" % character_id)
 			rpc_id(peer_id, "_receive_seed_receipt_failed", "Failed to build seed receipt")
 
+## SERVER: Send already-built chunks to one connected peer.
+func _send_chunks_to_peer(peer_id: int, chunks: Array) -> void:
+	if not is_server:
+		return
+	if not connected_peers.has(peer_id):
+		return
+	for chunk in chunks:
+		rpc_id(peer_id, "_receive_chunked_world_state", chunk)
+
 ## SERVER: Send chunked world state to a specific peer.
 func _send_chunked_to_peer(peer_id: int, diff_payload: Dictionary, chunk_type: int) -> void:
 	if not is_server:
@@ -506,9 +543,7 @@ func _send_chunked_to_peer(peer_id: int, diff_payload: Dictionary, chunk_type: i
 	if not connected_peers.has(peer_id):
 		return
 
-	var chunks: Array = _chunk_payload(diff_payload, chunk_type)
-	for chunk in chunks:
-		rpc_id(peer_id, "_receive_chunked_world_state", chunk)
+	_send_chunks_to_peer(peer_id, _chunk_payload(diff_payload, chunk_type))
 
 ## CLIENT: RPC to receive a chunked world state piece.
 @rpc("reliable", "call_local")
@@ -633,16 +668,32 @@ func send_to_peer(peer_id: int, diff_payload: Dictionary) -> void:
 	_send_chunked_to_peer(peer_id, diff_payload, chunk_type)
 
 ## Broadcast a world state diff to all connected peers.
-## Used for full-state sync on join or critical updates.
-## Uses chunking to enforce MAX_PACKET_SIZE (64KB) for WASM safety.
-func _broadcast_world_state(diff_payload: Dictionary) -> void:
+## Serializes the payload ONCE per call and fans the SAME chunks (the same
+## bytes) out to every connected peer. Per-peer re-serialization inside
+## `_chunk_payload` grew with the square of the client count: at 100 clients a
+## tick spent most of its 50 ms budget re-encoding 100 copies of one snapshot.
+## Returns {peers: int, bytes: int, chunks: int} for a caller that measures.
+func broadcast_world_state(diff_payload: Dictionary) -> Dictionary:
 	if not is_server:
-		return
+		return {"peers": 0, "bytes": 0, "chunks": 0}
 	var chunk_type: int = CHUNK_TYPE_DIFF
 	if diff_payload.get("diff", []).is_empty():
 		chunk_type = CHUNK_TYPE_FULL_STATE
-	for peer_id in connected_peers:
-		_send_chunked_to_peer(peer_id, diff_payload, chunk_type)
+	var serialized: PackedByteArray = _serialize_payload(diff_payload)
+	var chunks: Array = _chunk_serialized(serialized, chunk_type)
+	var sent: int = 0
+	for raw in connected_peers.keys():
+		if not connected_peers.has(raw):
+			continue
+		_send_chunks_to_peer(int(raw), chunks)
+		sent += 1
+	return {"peers": sent, "bytes": serialized.size(), "chunks": chunks.size()}
+
+## Broadcast a world state diff to all connected peers.
+## Used for full-state sync on join or critical updates.
+## Uses chunking to enforce MAX_PACKET_SIZE (64KB) for WASM safety.
+func _broadcast_world_state(diff_payload: Dictionary) -> void:
+	broadcast_world_state(diff_payload)
 
 ## CLIENT FUNCTIONS
 
@@ -928,10 +979,33 @@ func _receive_world_state(payload: Dictionary) -> void:
 
 	_process_reassembled_world_state(payload)
 
+## JSON carries a PackedByteArray as the string "[1, 2, 3, 4]", so a payload
+## that crossed the JSON chunk wire arrives with the root hash as a String (or
+## an Array). Coerce it back to bytes instead of failing the typed assignment.
+func _root_hash_from_payload(raw: Variant) -> PackedByteArray:
+	if raw is PackedByteArray:
+		return raw
+	if raw is Array:
+		var out := PackedByteArray()
+		for value in raw:
+			out.append(int(value))
+		return out
+	if raw is String:
+		var body: String = (raw as String).strip_edges()
+		if body.begins_with("[") and body.ends_with("]"):
+			body = body.substr(1, body.length() - 2)
+		var out := PackedByteArray()
+		for token in body.split(",", false):
+			var piece: String = token.strip_edges()
+			if piece.is_valid_int():
+				out.append(int(piece))
+		return out
+	return PackedByteArray()
+
 ## Processes a fully reassembled world state payload (chunked or legacy).
 func _process_reassembled_world_state(payload: Dictionary) -> void:
-	var tick: int = payload.get("tick", 0)
-	var root_hash: PackedByteArray = payload.get("root_hash", PackedByteArray())
+	var tick: int = int(payload.get("tick", 0))
+	var root_hash: PackedByteArray = _root_hash_from_payload(payload.get("root_hash", PackedByteArray()))
 	var diff: Array = payload.get("diff", [])
 	var lod_level: int = payload.get("lod_level", 0)
 	var is_full_sync: bool = payload.get("is_full_sync", false)
