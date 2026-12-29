@@ -56,9 +56,7 @@ const CURATED = {
   'skills.effects.effect_id': { target: 'status_effects', kind: 'nested' },
   'territories.controller_id': { target: 'factions', kind: 'ref' },
   // Host-owned, not references:
-  'gateways.dungeon_id': { literal: true, note: 'a dungeon NAME stem; the gateway record is <stem>_entrance' },
   'npc_offerings.service_id': { literal: true, note: 'a service class name (PremiumShopService), not a record id' },
-  'roads.deck_visual_id': { literal: true, note: 'a texture/visual stem resolved by the renderer' },
   'worlds.terrain_backend_id': { literal: true, note: 'a terrain backend key (sundered), not a content record' },
   'containers.instance_id': { literal: true, note: 'always empty; a reserved slot' },
   'territories.active_war_id': { literal: true, note: 'empty until a war is declared' },

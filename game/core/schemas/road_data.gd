@@ -42,10 +42,9 @@ enum RoadSurface {
 ## Banded tint the vertex law can blend to (surface fallback paint).
 @export var tint: Color = Color(0.5, 0.38, 0.26, 1.0)
 
-## Bridges on this road class: deck law + deck visual id (the mesh
-## builder owns shapes later; v1 decks are walk law + plank tint).
+## Bridges on this road class: deck law (the mesh builder owns shapes
+## later; v1 decks are walk law + plank tint).
 @export var allow_bridges: bool = true
-@export var deck_visual_id: String = "plank_simple"
 
 ## Quest tie-in hooks (the pathing quests can follow a road id).
 @export var quest_followable: bool = true

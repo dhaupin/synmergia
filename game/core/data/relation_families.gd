@@ -23,7 +23,7 @@ const FAMILIES: Array = [
 	{"key": "containers", "schema": "", "id_prefix": ""},
 	{"key": "content_packs", "schema": "ContentPackData", "id_prefix": ""},
 	{"key": "currencies", "schema": "CurrencyData", "id_prefix": ""},
-	{"key": "dialogue_variants", "schema": "DialogueVariantData", "id_prefix": "variant_"},
+	{"key": "dialogue_variants", "schema": "DialogueVariantData", "id_prefix": ""},
 	{"key": "dialogues", "schema": "DialogueData", "id_prefix": ""},
 	{"key": "enemies", "schema": "EnemyData", "id_prefix": "enemy_"},
 	{"key": "events", "schema": "EventData", "id_prefix": ""},

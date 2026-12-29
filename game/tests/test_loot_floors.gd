@@ -296,10 +296,11 @@ func _run() -> void:
 						var iid := str(entry.get("item_id", ""))
 						if not iid.is_empty() and ds.get_item(iid) == null:
 							phantom.append("%s: %s" % [table_file, iid])
-					for entry in table.currency_drops:
-						var cid := str(entry.get("currency_id", ""))
-						if not cid.is_empty() and ds.get_currency(cid) == null:
-							phantom.append("%s: currency %s" % [table_file, cid])
+					var cid := str(table.currency_id)
+					if not table.currency_drops.is_empty() and cid.is_empty():
+						phantom.append("%s: currency_drops with no table currency_id" % table_file)
+					if not cid.is_empty() and ds.get_currency(cid) == null:
+						phantom.append("%s: currency %s" % [table_file, cid])
 			table_file = ids.get_next()
 		ids.list_dir_end()
 	_check(tables >= 20, "every loot table on disk is read", "%d tables" % tables)
