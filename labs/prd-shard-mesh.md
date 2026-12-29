@@ -611,7 +611,45 @@ agent's **seat** and an agent's **executor** are different things.
   (the account's slot ledger would ride the shared state tree like every
   other cross-shard fact).
 
-Open question recorded, not answered: whether a hosted executor is billed as
-a slot (the account's slot ladder) or as its own hosting meter. The slot
+Open question recorded, not answered: whether a hosted executor is billed
+as a slot (the account's slot ladder) or as its own hosting meter. The slot
 ladder is the access floor; hosting is the compute. Keep them separable until
 the mesh lane picks it up.
+
+## 13. Player-count ceilings (scale round 1, T113-SYN-H76SD)
+
+Three numbers used to describe how many players a session or shard holds.
+They disagreed and two of them could not be held. The honest story now has one
+meaning per number, and every guard logs and refuses by name:
+
+| Constant | Value | What it is |
+|---|---|---|
+| `NetSession.MAX_CLIENTS` | 7 | **The session room cap.** One `NetSession` host + up to 7 joined guests = 8 seats. A session is a small authoritative room (no AOI sharding, no lobby), so this is the real cap of the working net door. |
+| `GameConfig.Network.MAX_PLAYERS` = `NetworkManager.MAX_PLAYERS` = `GameConfig.Network.MAX_CONNECTIONS` | 100 | **The per-process ENet transport ceiling.** The most connections one server process can hold on its ENet transport. `MAX_CONNECTIONS` was 150 and could not be held; it now equals `MAX_PLAYERS`. |
+| `ShardManager.max_players_per_shard` | default 100, range 1..100 | **The shard's advertised player cap.** One shard process holds one transport, so the cap is bounded by the transport ceiling. It was 5000, a number no single process could ever hold. |
+
+The guards:
+
+- **NetSession:** the host listens with `MAX_CLIENTS + REFUSAL_SLOTS` ENet
+  slots. A guest past the cap is accepted at the socket and **refused at its
+  hello** with `net refused: session full (7 clients)`; it never enters the
+  roster. `refusals_sent` counts the named refusals and the refusal is logged
+  through `GameLog`. Beyond the refusal slots ENet's own backlog applies; the
+  slots exist so the first over-cap guests get a name, not a silent drop.
+- **NetworkManager:** the ENet server listens with `MAX_PLAYERS +
+  REFUSAL_SLOTS` slots. `_on_server_peer_connected` refuses a peer past
+  `MAX_PLAYERS` by name (`server full (100 players)`): the peer gets a
+  maintenance-disconnect RPC, is logged, is not added to `connected_peers`,
+  and is closed after 200 ms so the message can land.
+- **ShardManager:** `configure()` refuses a cap outside `1..MAX_PLAYERS` with
+  a named reason and applies nothing (the prior value stays).
+  `player_connected()` refuses a player at the cap (returns `false`, logs,
+  does not count past the limit). `CoordinatorService`'s default shard
+  `max_players` is the same ceiling.
+
+Gate: `game/tests/test_net_limits.gd` (in `[net]`) pins every constant, the
+bounded agreement, the shard config refusal, the shard full refusal, and the
+over-cap guest's named refusal over a real ENet socket. Load/soak harness:
+`scripts/net_scale_harness.sh` (one host process + one process per guest).
+
+Receipt: [`labs/reports/T113-SYN-H76SD_NET_SCALE_ROUND1.md`](./reports/T113-SYN-H76SD_NET_SCALE_ROUND1.md).

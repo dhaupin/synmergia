@@ -18,7 +18,12 @@ signal full_state_sync_received(tick: int, scope_size: int)  # Client received f
 var _firewall: AppFirewall
 
 var DEFAULT_PORT: int = 10555
+## THE PER-PROCESS ENet CEILING (mirrors GameConfig.Network.MAX_PLAYERS = 100).
+## The server listens with REFUSAL_SLOTS on top so the peer past the cap is
+## accepted at the socket and refused by name in _on_server_peer_connected,
+## never dropped silently by the engine.
 var MAX_PLAYERS: int = 100
+const REFUSAL_SLOTS: int = 8
 const SERVER_IP: String = "127.0.0.1"
 
 ## Edge transport (shard mesh Phase 2). "enet" is the default UDP
@@ -149,7 +154,7 @@ func _make_server_peer(port: int) -> MultiplayerPeer:
 			return null
 		return ws
 	var enet := ENetMultiplayerPeer.new()
-	if enet.create_server(port, MAX_PLAYERS) != OK:
+	if enet.create_server(port, MAX_PLAYERS + REFUSAL_SLOTS) != OK:
 		return null
 	return enet
 
@@ -565,6 +570,21 @@ func _on_server_peer_connected(id: int) -> void:
 		multiplayer.multiplayer_peer.disconnect_peer(id, true)
 		return
 
+	# THE TRANSPORT CEILING. The refusal slot lets this peer reach the handler
+	# so it hears a NAMED refusal (and the server logs it); a silent engine
+	# drop is exactly what this guard exists to stop.
+	if connected_peers.size() >= MAX_PLAYERS:
+		var full_reason := "server full (%d players)" % MAX_PLAYERS
+		_log("warn", "Refusing peer %d: %s" % [id, full_reason])
+		rpc_id(id, "_receive_maintenance_disconnect", full_reason)
+		var t := Timer.new()
+		t.one_shot = true
+		t.wait_time = 0.2
+		add_child(t)
+		t.timeout.connect(_disconnect_overflow_peer.bind(id))
+		t.start()
+		return
+
 	_log("info", "Client connected: %d" % id)
 	connected_peers[id] = {"joined": Time.get_ticks_msec(), "ip": ip}
 	_firewall.register_connection("peer_%d" % id, ip)
@@ -574,6 +594,13 @@ func _on_server_peer_connected(id: int) -> void:
 	# Register client with TickService for diff emission
 	if TickService:
 		TickService.register_client(id)
+
+## Finish a named overflow refusal: the peer was never in connected_peers.
+func _disconnect_overflow_peer(id: int) -> void:
+	if not is_server or multiplayer.multiplayer_peer == null:
+		return
+	if not connected_peers.has(id):
+		multiplayer.multiplayer_peer.disconnect_peer(id, true)
 
 func _on_server_peer_disconnected(id: int) -> void:
 	_log("info", "Client disconnected: %d" % id)
