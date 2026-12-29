@@ -16210,3 +16210,43 @@ Task key: `T135-SYN-XCNH1` (fresh key allocated on latest `cairn` at
    tresridge graph `--against` 0 added, 0 removed, 0 changed, 1 not inferable.
 
 Report: [`labs/reports/T135-SYN-XCNH1_DEAD_CONTENT_WIRING.md`](./reports/T135-SYN-XCNH1_DEAD_CONTENT_WIRING.md).
+
+## 2026-12-29w -- T136-SYN-K3QW8 -- world lane round 13: the arrival readout speaks the next-unwalked hint
+
+Task key: `T136-SYN-K3QW8`. Branch cut from `cairn` at `8f762930` (data round 7,
+PR #436; world round 12 is `31007a8b`). No new panel, no map layer, no new art,
+no new zones, no copied lore prose, no new data model field.
+
+1. **WORLD SPEAKS THE SHARED HINT.** `SplashBanner.next_unwalked_hint_line()`
+   asks `DataService.next_unwalked_hint()` with the local player's
+   `ZoneManager.visited_place_ids()` ledger -- the same helper, ledger
+   (`synmergia.visitedPlaces`) and authored place order as the Chronicle and
+   Codex. A `NextUnwalkedHint` muted label under the first-sight line shows
+   `Next unwalked: <title>` or `Every place here is walked.` on both zone and
+   band arrival cards; boss cards leave it hidden. No new `.tres` rows, no new
+   condition, no relation changes.
+2. **FRESH SAVE AND ALL WALKED.** Empty ledger names `Meadowhaven`; after
+   Meadowhaven the zone card reads `Next unwalked: Haven`; after every main
+   zone the card names `Next unwalked: The Regolith`; all walked shows
+   `Every place here is walked.` cleanly.
+3. **RECEIPTS.** New `game/tests/test_world_next_place_hint.gd` (6 checks,
+   pinned in `[world]` and `[ui]`) proves the real `SplashBanner` line equals
+   `DataService.next_unwalked_hint()` for empty, partial zone, second zone,
+   band, main-zones-only and all-walked ledgers. Chronicle/Codex agreement
+   stays pinned by `test_world_band_reactions.gd` and
+   `scripts/test_codex_graph.mjs`.
+4. **FRAMES.** Viewed 2 rendered frames: real `SplashBanner` Meadowhaven zone
+   card with `Next unwalked: Haven` under the first-sight line, and real band
+   card `The Crater` with `Every place here is walked.` under its line.
+5. **GATES.** import 0 errors; smoke 25/0; focused batch 21/21
+   (`test_world_next_place_hint` plus lore, splash, chronicle, dialogue UI,
+   UI theme, data graph and dead-content receipts); `--lint-sets` OK (822
+   names declared, 875 runnable, 53 pinned); `check_docs_links.py` OK (356
+   files); `task_ids.py check` OK (106 rows, max T136); `sync:data` +
+   `check:data` OK (59 categories, mirror current); `test:codex-graph` 14/0;
+   `verify:codex` 18/0; tresridge lint 59 families, 1449 records, 3548 edges,
+   0 violations/0 warnings; tresridge graph `--against` 0 added, 0 removed,
+   0 changed, 1 not inferable; `npx tsc --noEmit` clean; `git diff --check`
+   clean.
+
+Report: [`labs/reports/T136-SYN-K3QW8_WORLD_IN_WORLD_NEXT_PLACE_HINT.md`](./reports/T136-SYN-K3QW8_WORLD_IN_WORLD_NEXT_PLACE_HINT.md).
