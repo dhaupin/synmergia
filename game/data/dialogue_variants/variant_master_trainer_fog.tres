@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_master_trainer_fog"
+weather_event = "fog_mystery"
+weather_band = "cloudy"
+dialogue_id = "master_trainer_intro"
+node_index = 0
+speaker = "Master Trainer"
+priority = 0
+text = "Fog on the strand and your stance is still your own. Good. I teach the old arts the same in grey weather as in bright."

@@ -1,7 +1,7 @@
-# T113-SYN-H76SD -- scale round 1: reconciled player limits and a real N-client harness
+# T115-SYN-9QF4M -- scale round 1: reconciled player limits and a real N-client harness
 
-Task key: `T113-SYN-H76SD` (`task_ids.py next --lane SYN --offline`; absent
-from `origin/cairn` at `d6f9caae` before the push). First Scale-lane round on
+Task key: `T115-SYN-9QF4M` (`task_ids.py next --lane SYN --offline`; absent
+from `origin/cairn` at `5fe0535a` before the push). First Scale-lane round on
 `cairn` (branch `freebuff/t115-scale-limits` off `origin/cairn`). Scope: make
 the three client limits agree, add the guards, build the headless N-client
 harness, soak it at the cap, and record where it broke first.

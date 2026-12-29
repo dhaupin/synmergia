@@ -15027,10 +15027,10 @@ categories); `check_docs_links.py` OK; `task_ids.py check` OK. Frames viewed:
 none. Report:
 [`labs/reports/T112-SYN-FZW1W_DATA_GRAPH_STEP1.md`](./reports/T112-SYN-FZW1W_DATA_GRAPH_STEP1.md).
 
-## 2026-12-29e -- T113-SYN-H76SD -- scale round 1: reconciled player limits, N-client harness, cap soak
+## 2026-12-29f -- T115-SYN-9QF4M -- scale round 1: reconciled player limits, N-client harness, cap soak
 
-Task key: T113-SYN-H76SD (`task_ids.py next --lane SYN --offline`; absent from
-origin/cairn at `d6f9caae`). First Scale-lane round on `cairn` (branch
+Task key: T115-SYN-9QF4M (`task_ids.py next --lane SYN --offline`; absent from
+origin/cairn at `5fe0535a`). First Scale-lane round on `cairn` (branch
 `freebuff/t115-scale-limits` off `origin/cairn`): make the three client limits
 agree, prove them by name, and load the working net door to its cap.
 
@@ -15081,4 +15081,75 @@ Gates: import rc=0; smoke 25/0; `test_net_limits` 44/0; `test_net_two_clients`
 `--lint-sets` OK; `check_docs_links.py` OK; `task_ids.py check` OK;
 `tresridge@1.2.0` lint 0 violations, graph 0/0/0/0. Frames viewed: none.
 Report:
-[`labs/reports/T113-SYN-H76SD_NET_SCALE_ROUND1.md`](./reports/T113-SYN-H76SD_NET_SCALE_ROUND1.md).
+[`labs/reports/T115-SYN-9QF4M_NET_SCALE_ROUND1.md`](./reports/T115-SYN-9QF4M_NET_SCALE_ROUND1.md).
+
+## 2026-12-29e -- T113-SYN-ZRCJV -- data graph step 2: declaration-driven loader + generic walker
+
+Task key: T113-SYN-ZRCJV (`task_ids.py next --lane SYN --offline`; absent from
+origin/cairn at `5fe0535a` before the push). Branch off latest `cairn` after
+T112. Scope: loader reads the declaration; one generic walker replaces the
+lint's bespoke cross-reference scanners. No record, id, field or gameplay
+value changed.
+
+**1. Loader.** `scripts/gen-relations.mjs` writes family `category` (41
+categories) into `relations.json` and `relation_families.gd`, plus generated
+`CATEGORIES` / `CATEGORY_FAMILIES`. `data_service.gd` drops `CATEGORY_LOADERS`
+and all hand `_scan_directory` calls; one `_scan_family` / `_scan_category`
+path loads declared families. Loader snapshot before/after is byte-identical
+(47 resource dicts; `_items 320`, `_skills 259`, `_models 104`,
+`_enemies 32`). `test_data_family_parity` 22/0; `test_admin_data_census` 27/0.
+
+**2. Walker.** New `game/tests/support/data_graph_walker.gd` + `[data]`
+`test_data_graph_walker.gd` (14/0) cover dangling refs, orphans, cycles and
+schema-field coverage over `relations.json`, with negative controls.
+`test_data_naming_lint.gd` (2611 -> 2214 lines, 68/0) uses walker assertions
+instead of removed bespoke cross-ref scanners.
+
+**3. Findings.** 0 hard dangling (13 baselined), 0 cycles, 0 bad edges, 0
+uncovered refs, 0 phantom fields, 0 orphans in gated scopes (dialogues, loot
+tables, items, class-owned skills); no data fix needed.
+
+Gates: import rc=0; `test_data_graph_walker` 14/0; `test_data_naming_lint`
+68/0; `test_data_family_parity` 22/0; `test_admin_data_census` 27/0;
+`test_data_graph_receipt` 38/0; smoke 25/0; `--lint-sets` OK; `npm run
+sync:data` + `check:data` OK; `check_docs_links.py` OK; `task_ids.py check`
+OK; `tresridge` lint and graph `--against` OK. Frames viewed: none. Report:
+[`labs/reports/T113-SYN-ZRCJV_DATA_GRAPH_STEP2.md`](./reports/T113-SYN-ZRCJV_DATA_GRAPH_STEP2.md).
+
+## 2026-12-29f -- T114-SYN-0YKS1 -- world lane round 3: more speakers, named weather events, aurora sky event
+
+Task key: T114-SYN-0YKS1 (`task_ids.py next --lane SYN --offline`; absent from
+origin/cairn at `93857696` before the push). Branched off latest `cairn` after
+T112/T113 (relation tables and declaration-driven loader pulled in first).
+
+1. **SEAMS.** `DialogueVariantData` gained optional `weather_event` (a
+   `data/weather_events` id); `applies_to()` takes active event ids and
+   matches band + event; optional ref edge
+   `dialogue_variants.weather_event -> weather_events` added to
+   `scripts/gen-relations.mjs`; regenerated `relations.json` and
+   `relation_families.gd` = 59 families, 121 edges. `AmbienceDriver` now
+   resolves named sky events from the weather-event catalog (storm_pack on
+   rain/storm, fog_mystery on cloudy, aurora_window on aurora, kp_gate at full
+   aurora), exposes `current_sky_event()`, `current_sky_events()` and
+   `sky_event_changed`, and logs the aurora as a named sky event (the aurora
+   hook). `DialogService` reads band + events from the live driver (or
+   `set_weather_event_override()`), tighter matching in `_weather_variant_text`.
+2. **LINES.** 54 variant rows, 20 speakers (15 new: all remaining dialogue
+   speakers), 29 rows on non-opening nodes reached after a choice. Covers all
+   14 landmarks and 4 factions from round 1. Bands: clear 1, cloudy 17, rain 2,
+   storm 23, aurora 11. Events: storm_pack 25, fog_mystery 17, aurora_window 9,
+   kp_gate 2, band-only 1.
+3. **RECEIPTS.** `test_world_copy_receipt.gd` 31/0 pins speaker count (20; 15
+   new), line counts per band and per named sky event, and the aurora hook;
+   `test_dialogue_weather_variants.gd` 25/0 pins all 54 texts and drives every
+   row through the real service (BFS choice path, mismatch negatives, live
+   driver read). Data graph receipts updated: 121 edges.
+4. **GATES.** import rc=0; smoke 25/0; receipts 25/0 and 31/0; data family
+   parity, naming lint, graph walker, graph receipt, dialog flow live,
+   ambience driver pass; `--lint-sets` OK (811 names, 864 runnable, 53
+   untriaged); `check_docs_links.py` OK; `task_ids.py check` OK; `npm run
+   sync:data` (dialogue_variants: 54) + `check:data` OK (59 categories);
+   tresridge 1.2.0 lint (59 families, 1388 records, 0 violations) and graph
+   `--against` (0/0/0/0) OK. Frames viewed: none (no UI/pixel change).
+
+Report: [`labs/reports/T114-SYN-0YKS1_WORLD_DIALOGUE_VOLUME_SKY_EVENTS.md`](./reports/T114-SYN-0YKS1_WORLD_DIALOGUE_VOLUME_SKY_EVENTS.md).

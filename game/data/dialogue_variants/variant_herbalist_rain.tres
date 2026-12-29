@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1")
 id = "variant_herbalist_rain"
+weather_event = "storm_pack"
 weather_band = "rain"
 dialogue_id = "village_herbalist_intro"
 node_index = 0

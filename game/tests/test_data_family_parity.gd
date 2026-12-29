@@ -1,13 +1,15 @@
-## Receipt: the loader's family list and the declaration's are one list.
+## Receipt: the loader scans only declared families and derives every category
+## from the declaration.
 ##
 ## Step 2 of labs/prd-tres.md is "the loader reads the declaration". This gates
-## its first half: game/core/data/relation_families.gd is GENERATED from
-## game/data/relations.json, DataService scans nothing the declaration does not
-## know, and every declared family is a real directory.
+## it: game/core/data/relation_families.gd is GENERATED from
+## game/data/relations.json (key, schema, id prefix, category), DataService
+## scans declared families through one `_scan_family` door, and its category
+## list is the generated CATEGORIES table, never a hand list in code.
 ##
-## Without it, the 44 hand-written _scan_directory calls are a second family
-## list: a new data directory is simply never loaded, and a directory renamed on
-## one side only is an empty registry at boot with no error.
+## Without it, the loader is a second family/category list: a new data directory
+## is simply never loaded, and a directory renamed on one side only is an empty
+## registry at boot with no error.
 extends SceneTree
 
 const Families = preload("res://core/data/relation_families.gd")
@@ -34,10 +36,10 @@ func _declared() -> Dictionary:
 		out[str(row.get("key", ""))] = row
 	return out
 
-## Every `_scan_directory(_data_path + "x", ...)` literal in the service source.
-func _scan_targets(src: String) -> PackedStringArray:
+## Every literal `_scan_family("x"` / `_scan_family("x", "subdir"` call.
+func _scan_family_keys(src: String) -> PackedStringArray:
 	var out := PackedStringArray()
-	var needle := "_scan_directory(_data_path + \""
+	var needle := "_scan_family(\""
 	var at := src.find(needle)
 	while at >= 0:
 		var start := at + needle.length()
@@ -67,17 +69,47 @@ func _run() -> void:
 				same_keys = false
 		_check("generated table and relations.json declare the same families", same_keys)
 		var drifted: Array = []
+		var cat_bad: Array = []
+		var by_cat := {}
+		for row in decl.get("families", []):
+			var ck := str(row.get("category", ""))
+			if ck != "":
+				if not by_cat.has(ck):
+					by_cat[ck] = []
+				by_cat[ck].append(str(row.get("key", "")))
 		for key in from_json:
 			if not declared.has(key):
 				continue
 			var a: Dictionary = from_json[key]
 			var b: Dictionary = declared[key]
 			if str(a.get("schema", "")) != str(b.get("schema", "")) \
-					or str(a.get("idPrefix", "")) != str(b.get("id_prefix", "")):
+					or str(a.get("idPrefix", "")) != str(b.get("id_prefix", "")) \
+					or str(a.get("category", "")) != str(b.get("category", "")):
 				drifted.append(key)
+			var cval := str(a.get("category", ""))
+			if cval != "" and not Families.CATEGORIES.has(cval):
+				cat_bad.append(key)
 		_check("no family row differs between the two artifacts", drifted.is_empty())
 		if not drifted.is_empty():
 			print("    drifted rows: " + str(drifted))
+		_check("every family category is a declared category", cat_bad.is_empty())
+		if not cat_bad.is_empty():
+			print("    bad categories: " + str(cat_bad))
+		var decl_cats: Array = by_cat.keys()
+		decl_cats.sort()
+		var gen_cats: Array = Families.CATEGORIES.duplicate()
+		gen_cats.sort()
+		_check("the generated CATEGORIES matches the families' categories", str(decl_cats) == str(gen_cats))
+		var map_bad: Array = []
+		for ck in decl_cats:
+			var want: Array = by_cat[ck].duplicate()
+			want.sort()
+			var got: Array = Families.CATEGORY_FAMILIES.get(ck, []).duplicate()
+			if str(want) != str(got):
+				map_bad.append(ck)
+		_check("the generated CATEGORY_FAMILIES matches the declaration", map_bad.is_empty())
+		if not map_bad.is_empty():
+			print("    category map drift: " + str(map_bad))
 
 	var missing_dir: Array = []
 	for key in declared:
@@ -121,16 +153,25 @@ func _run() -> void:
 
 	var src := FileAccess.get_file_as_string(DS_PATH)
 	_check("data_service source is readable", not src.is_empty())
-	var targets := _scan_targets(src)
-	_check("the source leg found the scan calls (non-vacuous)", targets.size() >= 40)
+	_check("the hand path scan (_scan_directory) is gone", not src.contains("_scan_directory("))
+	_check("the hand category map (CATEGORY_LOADERS) is gone", not src.contains("CATEGORY_LOADERS"))
+	_check("the declared-family scan door exists", src.contains("func _scan_family("))
+	var targets := _scan_family_keys(src)
+	_check("the source leg found the family scan calls (non-vacuous)", targets.size() >= 2)
 	var undeclared: Array = []
 	for target in targets:
-		var top: String = target.split("/")[0]
-		if not declared.has(top):
+		if not declared.has(target):
 			undeclared.append(target)
 	_check("every scanned directory is a declared family", undeclared.is_empty())
 	if not undeclared.is_empty():
 		print("    undeclared scans: " + str(undeclared))
+	var missing_loader: Array = []
+	for cat in Families.CATEGORIES:
+		if not src.contains("func load_" + str(cat) + "("):
+			missing_loader.append(cat)
+	_check("every declared category has a load_<category> method", missing_loader.is_empty())
+	if not missing_loader.is_empty():
+		print("    categories without loader: " + str(missing_loader))
 
 	# Negative controls: the gate can fail, and the runtime helper agrees.
 	_check("negative control: an invented family is not declared", not declared.has("not_a_family"))

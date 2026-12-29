@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_apothecary_fog_n2"
+weather_event = "storm_pack"
+weather_band = "storm"
+dialogue_id = "strand_apothecary_intro"
+node_index = 2
+speaker = "Strand Apothecary"
+priority = 0
+text = "Because the cove eats cork. Fog keeps the spray on the glass, and sea air needs different teas than the village draughts -- that is the whole trick."

@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1")
 id = "variant_herald_aurora"
+weather_event = "aurora_window"
 weather_band = "aurora"
 dialogue_id = "concord_herald_intro"
 node_index = 0

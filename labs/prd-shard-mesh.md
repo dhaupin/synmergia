@@ -616,7 +616,7 @@ as a slot (the account's slot ladder) or as its own hosting meter. The slot
 ladder is the access floor; hosting is the compute. Keep them separable until
 the mesh lane picks it up.
 
-## 13. Player-count ceilings (scale round 1, T113-SYN-H76SD)
+## 13. Player-count ceilings (scale round 1, T115-SYN-9QF4M)
 
 Three numbers used to describe how many players a session or shard holds.
 They disagreed and two of them could not be held. The honest story now has one
@@ -652,4 +652,4 @@ bounded agreement, the shard config refusal, the shard full refusal, and the
 over-cap guest's named refusal over a real ENet socket. Load/soak harness:
 `scripts/net_scale_harness.sh` (one host process + one process per guest).
 
-Receipt: [`labs/reports/T113-SYN-H76SD_NET_SCALE_ROUND1.md`](./reports/T113-SYN-H76SD_NET_SCALE_ROUND1.md).
+Receipt: [`labs/reports/T115-SYN-9QF4M_NET_SCALE_ROUND1.md`](./reports/T115-SYN-9QF4M_NET_SCALE_ROUND1.md).
