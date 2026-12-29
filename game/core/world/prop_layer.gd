@@ -92,6 +92,14 @@ const PREFETCH_DRIFT_MS: int = 2
 const _DRIFT_READY_CAP: int = 64
 const _DRIFT_STAGE_CAP: int = 4
 
+## T109: constants that stayed with the moved streaming/builder functions keep
+## their PropLayer names so subclasses and probes resolve them as before.
+const WATER_MARGIN: float = PropStream.WATER_MARGIN
+const TREE_CLEAR_M: float = PropStream.TREE_CLEAR_M
+const DETAIL_CLEAR_M: float = PropStream.DETAIL_CLEAR_M
+const STONE_CLEAR_M: float = PropStream.STONE_CLEAR_M
+const ROCK_DETAIL_SHADER_PATH: String = PropBuilders.ROCK_DETAIL_SHADER_PATH
+
 const FAMILY_DEEP: int = PropLayout.FAMILY_DEEP
 ## Deep-bed tuning: respawn windows, the seat embed and the gather reach.
 ## THE FLOOR SEAT (2026-12-22): a bed sits on the DRAWN sea floor, never at a

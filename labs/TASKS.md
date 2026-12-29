@@ -14839,10 +14839,16 @@ extended to 23/0.
 moved mechanically into new `game/core/world/prop_stream.gd` (1,931 lines)
 and the mesh/array builders into new `game/core/world/prop_builders.gd`
 (3,220 lines), both stateless modules taking `layer` as first parameter;
-`prop_layer.gd` is now a **950-line** facade (state vars, layout const
+`prop_layer.gd` is now a **958-line** facade (state vars, layout const
 re-exports, thin wrappers with the original signatures). Six source-pin
-tests read the three files; `test_prop_module_split` extended to 24/0
-(module presence, method parity, line counts, facade == module laws).
+tests read the three files; `test_prop_module_split` extended to 25/0
+(module presence, method parity, line counts, every module constant
+re-exported by `PropLayer` with the same value, facade == module laws).
+The first CI run caught five constants that moved with their functions
+(`WATER_MARGIN`, `TREE_CLEAR_M`, `DETAIL_CLEAR_M`, `STONE_CLEAR_M`,
+`ROCK_DETAIL_SHADER_PATH`; `probe_scatter_ground_law.gd` reads
+`PropLayer.WATER_MARGIN`); the facade re-exports them and the test leg pins
+every module constant (`test_parse_check` 1,440 compiled, 0 broken).
 Behaviour batches 8/0 and 6/0; `probe_world_perf` cold derive 53.5 ms/chunk,
 warm 27.80 ms/chunk.
 
@@ -14869,8 +14875,8 @@ hash-pair fallback, source pins, timing info), pinned `[untriaged]`;
 `test_phase4_zone_aoi` 32/0.
 
 **4. Web pack re-exported.** `sh scripts/export_clients.sh --web-only`:
-`web/game.pck` **35,713,012 -> 35,918,828 B** (+205,816 B), sha256
-`bf8095eb...e83c`; `web/game.pck.hash` left for CI (T107 precedent).
+`web/game.pck` **35,713,012 -> 35,919,036 B** (+206,024 B), sha256
+`a7d5825f...d1da`; `web/game.pck.hash` left for CI (T107 precedent).
 
 Frames viewed: none (no item changes a pixel; staged meshes are identical
 and AOI routing parity is pinned). Gates: `task_ids.py check` OK (92 rows,

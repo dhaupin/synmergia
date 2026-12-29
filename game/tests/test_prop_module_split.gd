@@ -246,6 +246,26 @@ func _init() -> void:
 			and inst2.detail_seat_radial(10.0, 0.5) == Stream.detail_seat_radial(inst2, 10.0, 0.5)
 		_check("T109 facade answers identically to the modules (static colour/size law + instance basis/seat law)", st_eq)
 		inst2 = null
+		# Every non-script constant a moved function still reads must stay
+		# reachable as `PropLayer.<NAME>` (probe_scatter_ground_law reads
+		# PropLayer.WATER_MARGIN; subclasses inherit the facade constants).
+		var lconsts: Dictionary = Layer.get_script_constant_map()
+		var missing_consts: Array = []
+		for pair in [[Stream, "stream"], [Builders, "builders"]]:
+			var mconsts: Dictionary = (pair[0] as Script).get_script_constant_map()
+			for cn in mconsts:
+				var v: Variant = mconsts[cn]
+				if v is Script or v is StringName:
+					continue
+				if not lconsts.has(cn):
+					missing_consts.append(str(pair[1]) + ":" + str(cn))
+				elif lconsts[cn] != v:
+					missing_consts.append(str(pair[1]) + ":" + str(cn) + "(value)")
+		_check("T109 every module constant is re-exported by PropLayer with the same value (missing/mismatch=%s)" % str(missing_consts),
+			missing_consts.is_empty() and Layer.WATER_MARGIN == 0.08
+				and Layer.TREE_CLEAR_M == 0.55 and Layer.DETAIL_CLEAR_M == 0.20
+				and Layer.STONE_CLEAR_M == 0.05
+				and Layer.ROCK_DETAIL_SHADER_PATH == "res://data/shaders/rock_detail.gdshader")
 
 	layer = null
 	_finish()

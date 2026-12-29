@@ -36,9 +36,9 @@ re-exports the web pack because the tree changed what it contains.
 | # | Follow-up | Status | Receipt |
 |---|---|---|---|
 | 1 | Cap and ring installs on a tick budget | BUILT | `_commit_cap`/`_commit_ring` produce `_install_begin` states drained by `_advance_build`; cold rebuild stages all job kinds. Cold cap tick **6.04 -> 2.81 ms**, ring ticks **8.88-15.65 -> 3.95-7.48 ms**, incremental re-centre ring ticks **2.97-9.00 ms** (was 9.71-17.35); staged == sync mesh; `test_detail_install_budget` 23/0 |
-| 2 | Split `prop_layer.gd` streaming + builders | BUILT | `prop_stream.gd` (1,931 lines) + `prop_builders.gd` (3,220 lines) hold static modules; `prop_layer.gd` is a 950-line facade; behaviour batches 8/0 and 6/0; `test_prop_module_split` 24/0 |
+| 2 | Split `prop_layer.gd` streaming + builders | BUILT | `prop_stream.gd` (1,931 lines) + `prop_builders.gd` (3,220 lines) hold static modules; `prop_layer.gd` is a 958-line facade; behaviour batches 8/0 and 6/0; `test_prop_module_split` 25/0 |
 | 3 | 10k-player scale win | BUILT | Phase 4 per-tick AOI index + linear merge + LOD tier reuse: **7.85 -> 1.24 ms/client** warm (**-84 %**), single `_compute_aoi_diff` **7.97 -> 0.91 ms/client**, routing level with pre-T109 on mixed + 5,200-entry diffs; `test_aoi_scale_index` 11/0, `test_phase4_zone_aoi` 32/0 |
-| 4 | Re-export web pack | BUILT | `web/game.pck` 35,713,012 -> 35,918,828 B (+205,816 B), sha256 `bf8095eb...e83c`; `web/game.pck.hash` left to CI (T107 precedent) |
+| 4 | Re-export web pack | BUILT | `web/game.pck` 35,713,012 -> 35,919,036 B (+206,024 B), sha256 `a7d5825f...d1da`; `web/game.pck.hash` left to CI (T107 precedent) |
 
 ## 3. What changed
 
@@ -72,7 +72,7 @@ measured change is the install ticks. `test_detail_install_budget` 23/0
 **2. `prop_layer.gd` split (`game/core/world/prop_stream.gd`,
 `game/core/world/prop_builders.gd` new, `prop_layer.gd`, six source-pin
 tests, `test_prop_module_split.gd`).** `prop_layer.gd` went from 5,130 lines
-to **950**; the code moved verbatim (mechanical transform, behaviour
+to **958**; the code moved verbatim (mechanical transform, behaviour
 unchanged) into two stateless modules that take `layer` as the first
 parameter:
 
@@ -89,8 +89,14 @@ that pinned source text of `prop_layer.gd` now read the concatenation
 `prop_layer.gd + prop_stream.gd + prop_builders.gd` and match the
 transformed call text. `test_prop_module_split` extended with T109 legs
 (modules exist and are distinct, every module method has a facade method,
-line counts, facade == module parity for the static and instance laws):
-24/0. Behaviour batches: 8/0 (`test_prop_module_split`, `test_prop_batch`,
+line counts, every module constant re-exported by `PropLayer` with the same
+value, facade == module parity for the static and instance laws): 25/0. The
+first CI run caught five constants that moved with their functions
+(`WATER_MARGIN`, `TREE_CLEAR_M`, `DETAIL_CLEAR_M`, `STONE_CLEAR_M`,
+`ROCK_DETAIL_SHADER_PATH`; `probe_scatter_ground_law.gd` reads
+`PropLayer.WATER_MARGIN`); the facade now re-exports them and the new test
+leg pins every module constant, and `test_parse_check` is 1,440 compiled /
+0 broken. Behaviour batches: 8/0 (`test_prop_module_split`, `test_prop_batch`,
 `test_prop_biome_dress`, `test_prop_ground_agreement`, `test_prop_flora_read`,
 `test_prop_flora_round12`, `test_foliage_look`, `test_prop_view_cull`) and
 6/0 (`test_prop_async_derive`, `test_chunk_prefetch`, `test_prop_chunk_near`,
@@ -141,8 +147,8 @@ and routes through `_build_aoi_index`; phase 4 resolves LOD once). The
 existing `test_phase4_zone_aoi` gate is 32/0.
 
 **4. Web pack re-export.** `sh scripts/export_clients.sh --web-only` with the
-pinned Godot 4 binary wrote `web/game.pck`: **35,713,012 -> 35,918,828 B**
-(+205,816 B), sha256 `bf8095eb7bc7333fcb6ec4bc99eedea74323d8093b9a069e2ba6dc7bd867e83c`.
+pinned Godot 4 binary wrote `web/game.pck`: **35,713,012 -> 35,919,036 B**
+(+206,024 B), sha256 `a7d5825ff417367c268cb28b1614a44d2a3e080d285e260a4e14317f5f75d1da`.
 The pack now carries the split prop modules, the tick_service and clipmap
 changes and the T108 grain `.import` policy. `web/game.pck.hash` is still
 `01a8be17...e33c` and is left for CI to refresh (T107 precedent); the pack
@@ -158,9 +164,10 @@ script code. No frame probe was run or viewed.
 
 ## 5. Checks
 
-- `test_detail_install_budget` 23/0, `test_prop_module_split` 24/0,
+- `test_detail_install_budget` 23/0, `test_prop_module_split` 25/0,
   `test_aoi_scale_index` 11/0 (new), `test_phase4_zone_aoi` 32/0,
   `test_tick_phase2_systems` PASS, `test_tick_n017_cleanup` PASS.
+- `test_parse_check`: 1,440 compiled, 1 baselined, 0 broken.
 - Behaviour batch: `test_prop_batch`, `test_prop_biome_dress`,
   `test_prop_ground_agreement`, `test_prop_flora_read`,
   `test_prop_flora_round12`, `test_foliage_look`, `test_prop_view_cull` 8/0
@@ -174,7 +181,7 @@ script code. No frame probe was run or viewed.
   27.80 ms/chunk, near chunk 35 nodes / 21 MultiMesh / 9,686 instances /
   8 unique materials.
 - Web export: `sh scripts/export_clients.sh --web-only` exit 0;
-  `web/game.pck` 35,918,828 B, sha256 `bf8095eb...e83c`.
+  `web/game.pck` 35,919,036 B, sha256 `a7d5825f...d1da`.
 - Gates: `python3 scripts/task_ids.py check` -> `task keys ok (92 rows, max
   T108)`; `python3 scripts/check_docs_links.py` -> Markdown links OK (327
   files); `sh scripts/godot_test_runner.sh --lint-sets` -> set lint OK
@@ -198,7 +205,7 @@ script code. No frame probe was run or viewed.
 - Cap/ring cold ticks still reach ~7 ms for the larger ring levels (ring
   level 3/4: 7.48 / 6.89 ms) and the ring install step at a 1 ms budget
   takes 6 steps; a smaller step chunk would lower the worst tick further.
-- `prop_layer.gd` is now a 950-line facade; `prop_stream.gd` and
+- `prop_layer.gd` is now a 958-line facade; `prop_stream.gd` and
   `prop_builders.gd` are still 1.9k / 3.2k lines and use `layer.` access
   through the facade, so a future cleanup could narrow the state they touch.
 - `web/game.pck.hash` was not refreshed locally; CI owns that file. The

@@ -22,9 +22,9 @@
   `_advance_cold_build` stages every job kind. Cold rebuild cap tick
   6.04 -> 2.81 ms, ring ticks 8.88-15.65 -> 3.95-7.48 ms; incremental
   re-centre ring ticks 9.71-17.35 -> 2.97-9.00 ms; staged mesh == sync mesh.
-- **`prop_layer.gd` shrinks 5,130 -> 950 lines** into the two modules above;
-  no behaviour change (facade == module parity gated by
-  `test_prop_module_split`, 24 checks).
+- **`prop_layer.gd` shrinks 5,130 -> 958 lines** into the two modules above;
+  no behaviour change (facade == module parity and every module constant
+  re-exported by `PropLayer`, gated by `test_prop_module_split`, 25 checks).
 - **Phase 4 AOI per-tick index (`tick_service.gd`).** `_build_aoi_index`
   classifies the tick diff once (zones + boxes, instances, spatial buckets by
   chunk with one `bytes_to_var` per entry, non-spatial list) and
@@ -32,5 +32,5 @@
   exact pre-T109 entry order; the client LOD tier is resolved once per tick.
   At 10k entities / 50 clients / 5,200-entry diff: Phase 4 392.52 -> 62.92 ms
   (7.85 -> 1.24 ms/client, -84 %), single `_compute_aoi_diff` 7.97 -> 0.91 ms.
-- **Web pack re-exported.** `web/game.pck` 35,713,012 -> 35,918,828 B
-  (+205,816 B), sha256 `bf8095eb...e83c`; `web/game.pck.hash` left to CI.
+- **Web pack re-exported.** `web/game.pck` 35,713,012 -> 35,919,036 B
+  (+206,024 B), sha256 `a7d5825f...d1da`; `web/game.pck.hash` left to CI.
