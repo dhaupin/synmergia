@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="NPCData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/npc_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "npc_highlands_gateward"
+model_id = "npc_concord_herald"
+icon_path = "res://icons/npcs/concord_herald.png"
+display_name = "Bran, the Gateward"
+description = "He watches the old Convergence gates on the Dark Highlands road. Strangers get a long look before he gives them a word."
+level = 1
+faction = "friendly"
+scene_path = "res://scenes/npcs/merchant_general.tscn"
+greeting = "You walk the cairn road like someone who means to reach the gate. Say what you want first."
+farewell = "Keep to the cairns past the last hold, and do not pull at a door that waits half ajar."
+location_type = 1
+buy_multiplier = 0.5
+sell_multiplier = 1.0
+spawn_offset = Vector3(-5, 0, 3)
+zone_id = "zone_dark_highlands"
+zone_anchor = "zone"
+includes = [
+  {"type": "dialogue", "dialogue_id": "highlands_gateward_talk"}
+]

@@ -144,7 +144,7 @@ func _run() -> void:
 					by_zone[zone][mid] = true
 				else:
 					by_zone[zone][mid] = true
-	_check(record_count == 20, "the NPC registry is the authored 20 (found %d)" % record_count)
+	_check(record_count == 24, "the NPC registry is the authored 24 (found %d)" % record_count)
 	_check(bodiless.is_empty(), "every NPC record authors a model_id (no body: %s)" % ", ".join(bodiless))
 	_check(unresolved.is_empty(),
 		"every NPC model_id resolves to a ModelData (misses: %s)" % ", ".join(unresolved))

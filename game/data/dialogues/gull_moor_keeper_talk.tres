@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "gull_moor_keeper_talk"
+npc_id = "npc_gull_moor_keeper"
+display_name = "Corin, the Moor Keeper"
+nodes = [
+    {
+        "speaker": "Moor Keeper",
+        "text": "Mind the gulls on the cliff face. They hold this rock tighter than any chart does.",
+        "choices": [
+            {"text": "What is Gull Island?", "next_node": 1},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Moor Keeper",
+        "text": "Gull Island is a volcanic plateau offshore of the spawn shore, ringed by black basalt and loud with gulls that treat every ledge as their own. Nobody farms it -- the gulls hold the rock, and the Concord's charting parties left only a few markers and a moor pin. The barque brings you in on black sand under a wall of old lava, and the old survey cairns on the plateau are the only sign anyone meant to stay.",
+        "place_id": "zone_gull_island",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    }
+]
