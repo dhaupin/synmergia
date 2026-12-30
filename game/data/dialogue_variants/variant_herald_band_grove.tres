@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_herald_band_grove"
+last_band = "biome_underworld_dead_grove"
+lore_zone = "zone_nexus_central"
+dialogue_id = "concord_herald_intro"
+node_index = 3
+speaker = "Concord Herald"
+priority = 1
+text = "Word came up from the camp with your name on it. The ledger says {lore_detail}. The Warden walks those trunks on every circuit, and your step is recorded beside his."

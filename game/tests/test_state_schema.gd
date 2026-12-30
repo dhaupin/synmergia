@@ -210,7 +210,6 @@ func _test_display_other_types() -> void:
 	_assert(display == "[other] e1", "other display: %s" % display)
 
 func _test_sample_tres_loads() -> void:
-	var res = load("res://data/roots/world/state.tres")
-	_assert(res != null, "state.tres loads")
-	_assert(res is Resource, "state.tres is Resource")
-	_assert(res.get_script() != null, "state.tres has script")
+	# Round 9: the sample .tres had no runtime reader and was cut.
+	_assert(not ResourceLoader.exists("res://data/roots/world/state.tres"),
+		"state.tres sample record is cut")

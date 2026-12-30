@@ -11,3 +11,5 @@ asset_path = "res://data/models/enemies/enemy_training_dummy.glb"
 scale = 1.0
 generator = "scripts/gen_training_dummy_model.py"
 license = "MIT"
+lod_asset_paths = PackedStringArray("res://data/models/enemies/enemy_training_dummy_lod1.glb")
+lod_distances = PackedFloat32Array(21)

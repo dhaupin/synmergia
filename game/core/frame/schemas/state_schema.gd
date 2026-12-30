@@ -2,7 +2,8 @@
 ##
 ## Specification: labs/prd-state-schema.md
 ## Architecture: labs/world-building-arch.md §8.1
-## Sample: game/data/roots/world/state.tres (covers 4-5 state types)
+## The old sample .tres (game/data/roots/world/state.tres) was cut in round 9;
+## runtime callers build StateSchema.new().
 ##
 ## State tree payload schema. Defines type (position/inventory/health/
 ## faction/status/quest/social/behavior_state/other) and canonical

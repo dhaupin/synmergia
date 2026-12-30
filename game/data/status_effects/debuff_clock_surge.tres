@@ -13,3 +13,4 @@ duration = 5.0
 speed_type = "slow"
 speed_percent = -20.0
 show_in_buff_bar = true
+icon_path = "res://icons/status/clock_surge.png"

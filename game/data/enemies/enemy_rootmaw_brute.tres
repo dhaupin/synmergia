@@ -6,6 +6,7 @@
 script = ExtResource("1")
 id = "rootmaw_brute"
 display_name = "Rootmaw Brute"
+icon_path = "res://icons/enemies/rootmaw_brute.png"
 description = "Root Camp's own tall problem: troll-kin who cleared their mouths on roots and never learned to stop. The camp's deep wardens feed the roots else the roots feed."
 enemy_type = 1
 level = 30
@@ -45,7 +46,6 @@ xp_reward = 570
 skills = Array[String](["monster_cleave", "monster_slam"])
 movement_profile_id = ""
 hitbox_profile_id = ""
-icon_path = ""
 scale = 1.4
 animation_set = "troll"
 model_id = "enemy_rootmaw_brute"

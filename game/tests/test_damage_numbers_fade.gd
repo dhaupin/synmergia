@@ -15,6 +15,11 @@ var _failed := 0
 
 
 func _init() -> void:
+	call_deferred("_run_all")
+
+
+func _run_all() -> void:
+	await process_frame
 	_test_fade_is_modulate()
 	_test_crit_size_is_cached()
 	_test_finished_number_is_retired()
@@ -22,6 +27,7 @@ func _init() -> void:
 	_test_crit_shadow_fades_with_the_number()
 	_test_no_camera_draws_nothing()
 	_test_active_cap_retires_the_oldest()
+	await _test_idle_process_gate()
 	print("test_damage_numbers_fade: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 
@@ -174,6 +180,34 @@ func _test_active_cap_retires_the_oldest() -> void:
 	anims.append(_anim(Label.new(), 0.05, false))
 	_check("the new number fits the pool again", anims.size() == cap, "%d" % anims.size())
 	dn.queue_free()
+
+
+## The layer idles with process off and wakes on the first spawned number, then
+## sleeps again when the last glyph is retired (no per-frame poll on an empty
+## layer). A real Camera3D is current so show_damage draws a number.
+func _test_idle_process_gate() -> void:
+	var dn: CanvasLayer = DamageNumbersScript.new()
+	dn.set("_font_size", 32)
+	root.add_child(dn)
+	await process_frame
+	_check("the empty layer runs no per-frame _process", not dn.is_processing())
+	var cam := Camera3D.new()
+	cam.position = Vector3(0, 0, 5)
+	root.add_child(cam)
+	cam.current = true
+	var target := Node3D.new()
+	root.add_child(target)
+	await process_frame
+	dn.call("show_damage", target, 7, false, "physical")
+	var n: int = (dn.get("_active_numbers") as Array).size()
+	_check("the first spawned number wakes the layer", n == 1 and dn.is_processing(),
+		"active=%d processing=%s" % [n, str(dn.is_processing())])
+	dn.call("clear_all")
+	_check("retiring the last number puts the layer back to sleep", not dn.is_processing())
+	cam.queue_free()
+	target.queue_free()
+	dn.queue_free()
+	await process_frame
 
 
 func _anim(label: Label, elapsed: float, is_crit: bool) -> Dictionary:

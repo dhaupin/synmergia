@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "human_bulwark_sig"
 display_name = "Bulwark Surge"
 description = "SIGNATURE Akkan Bulwark technique channeled through human resilience. A massive defensive surge that absorbs incoming damage and reflects a portion back to attackers."
+icon_path = "res://icons/skills/human_bulwark_sig.png"
 skill_type = 0
 target_type = 2
 mana_cost = 120

@@ -61,6 +61,7 @@ extends RefCounted
 
 const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
 const PropCollider = preload("res://entities/prop_collider.gd")
+const DressMerge = preload("res://core/world/dress_merge.gd")
 const SkyLaw = preload("res://core/world/sky_law.gd")
 const BodyFinish = preload("res://core/world/body_finish.gd")
 ## The record's schema, not the class_name global: this file is const-preloaded
@@ -88,6 +89,14 @@ static func build(parent: Node3D, planet_radius: float, surface_lift: float,
 	_build_harbor(village, planet_radius, surface_lift, walk_surface_h)
 	if not (report.get("built", []) as Array).is_empty():
 		_build_fill(village, planet_radius, surface_lift, walk_surface_h)
+	# THE DRESS MERGE: every structure is ~70-350 unnamed boxes, prisms and tori
+	# sharing a handful of palette materials. Folded per material (DressMerge) a
+	# structure is a dozen draws: the iron rings, rope coils, davit sheave and
+	# awning valance drops carry no names, so they fold into their material's draw
+	# too and the look gates count dress WEIGHT per material. Runs after every
+	# collider attaches: a node with children (a structure root, a PropBody) is
+	# never folded.
+	DressMerge.merge_under(village)
 	for refused in (report["refused"] as Array):
 		push_warning("StarterVillage: %s" % str(refused))
 	village.set_meta("village_frames", report)
@@ -396,6 +405,11 @@ static func _build_fill(village: Node3D, planet_radius: float,
 	# A fill is not a shadow caster: one extra shadow pass per frame buys
 	# nothing a soft upward bounce should show.
 	fill.shadow_enabled = false
+	# The plaza fill fades out past its own 70 m reach instead of staying in
+	# the clustered light list across the whole globe (T097 idle lights).
+	SkyLaw.fade_omni(fill)
+	# A fill built at deep night (energy 0) starts parked, not visible at 0.0.
+	fill.visible = fill.light_energy > 0.0
 	fill.position = spawn * base + spawn * FILL_HEIGHT_M
 	village.add_child(fill)
 	return fill
@@ -593,6 +607,7 @@ static func _build_forge(root: Node3D) -> void:
 	fire.omni_range = 5.5
 	fire.omni_attenuation = 1.4
 	fire.shadow_enabled = false
+	SkyLaw.fade_omni(fire)
 	fire.position = Vector3(0, 1.05, 2.0)
 	root.add_child(fire)
 	# Tool rack on the front wall (left of the ember mouth).
@@ -648,6 +663,9 @@ static func _build_forge(root: Node3D) -> void:
 	gsm.top_radius = 0.34
 	gsm.bottom_radius = 0.34
 	gsm.height = 0.14
+	# T103: 0.34 m grindstone: 12x1 (72 tris, was 768).
+	gsm.radial_segments = 12
+	gsm.rings = 1
 	gsw.mesh = gsm
 	gsw.material_override = _STONE
 	gsw.layers = BodyFinish.BODY_LAYER
@@ -843,6 +861,7 @@ static func _build_harbor_dock(root: Node3D) -> void:
 	lamp.omni_range = 7.0
 	lamp.omni_attenuation = 1.5
 	lamp.shadow_enabled = false
+	SkyLaw.fade_omni(lamp)
 	lamp.position = Vector3(1.3, 2.0, 3.2)
 	root.add_child(lamp)
 	# Cargo on the wharf landing and the head of the pier.
@@ -865,6 +884,7 @@ static func _build_harbor_dock(root: Node3D) -> void:
 	head_lamp.omni_range = 8.0
 	head_lamp.omni_attenuation = 1.5
 	head_lamp.shadow_enabled = false
+	SkyLaw.fade_omni(head_lamp)
 	head_lamp.position = Vector3(1.0, 2.0, 36.2)
 	root.add_child(head_lamp)
 	# Pier-head cargo and coiled lines: the landing reads as a working quay,
@@ -1098,6 +1118,9 @@ static func _sack(parent: Node3D, pos: Vector3, s: float = 1.0) -> void:
 	mesh.top_radius = 0.17 * s
 	mesh.bottom_radius = 0.27 * s
 	mesh.height = 0.6 * s
+	# T103: 0.27 m sack: 10x1 (60 tris, was 768).
+	mesh.radial_segments = 10
+	mesh.rings = 1
 	mi.mesh = mesh
 	mi.material_override = _SACK
 	mi.layers = BodyFinish.BODY_LAYER
@@ -1145,6 +1168,9 @@ static func _barrel(parent: Node3D, pos: Vector3, radius: float, height: float) 
 	mesh.top_radius = radius * 0.9
 	mesh.bottom_radius = radius * 0.9
 	mesh.height = height
+	# T103: barrel body: 12x1 (72 tris, was 768).
+	mesh.radial_segments = 12
+	mesh.rings = 1
 	mi.mesh = mesh
 	mi.material_override = _CRATE
 	mi.layers = BodyFinish.BODY_LAYER
@@ -1156,6 +1182,9 @@ static func _barrel(parent: Node3D, pos: Vector3, radius: float, height: float) 
 		hm.top_radius = radius * 0.94
 		hm.bottom_radius = radius * 0.94
 		hm.height = 0.06
+		# T103: iron barrel hoop: 12x1 (72 tris, was 768).
+		hm.radial_segments = 12
+		hm.rings = 1
 		hoop.mesh = hm
 		hoop.material_override = _IRON
 		hoop.layers = BodyFinish.BODY_LAYER
@@ -1170,6 +1199,9 @@ static func _bollard(parent: Node3D, pos: Vector3) -> void:
 	mesh.top_radius = 0.11
 	mesh.bottom_radius = 0.13
 	mesh.height = 0.5
+	# T103: 0.13 m bollard: 10x1 (60 tris, was 768).
+	mesh.radial_segments = 10
+	mesh.rings = 1
 	mi.mesh = mesh
 	mi.material_override = _TIMBER
 	mi.layers = BodyFinish.BODY_LAYER
@@ -1241,6 +1273,9 @@ static func _log(parent: Node3D, pos: Vector3, radius: float, length: float) -> 
 	mesh.top_radius = radius
 	mesh.bottom_radius = radius
 	mesh.height = length
+	# T103: 0.14-0.22 m log: 12x1 (72 tris, was 768).
+	mesh.radial_segments = 12
+	mesh.rings = 1
 	mi.mesh = mesh
 	mi.material_override = _CRATE
 	mi.layers = BodyFinish.BODY_LAYER
@@ -1255,6 +1290,9 @@ static func _pot(parent: Node3D, pos: Vector3, radius: float, height: float) -> 
 	mesh.top_radius = radius
 	mesh.bottom_radius = radius * 0.7
 	mesh.height = height
+	# T103: 0.2-0.3 m flower pot: 10x1 (60 tris, was 768).
+	mesh.radial_segments = 10
+	mesh.rings = 1
 	mi.mesh = mesh
 	mi.material_override = _TERRA
 	mi.layers = BodyFinish.BODY_LAYER
@@ -1268,6 +1306,9 @@ static func _pole_at(parent: Node3D, pos: Vector3) -> void:
 	mesh.top_radius = 0.07
 	mesh.bottom_radius = 0.09
 	mesh.height = 1.9
+	# T103: 0.09 m pole: 8x1 (48 tris, was 768).
+	mesh.radial_segments = 8
+	mesh.rings = 1
 	mi.mesh = mesh
 	mi.material_override = _TIMBER
 	mi.layers = BodyFinish.BODY_LAYER
@@ -1281,6 +1322,9 @@ static func _pole(parent: Node3D) -> void:
 	mesh.top_radius = 0.08
 	mesh.bottom_radius = 0.10
 	mesh.height = 2.4
+	# T103: 0.1 m pole: 8x1 (48 tris, was 768).
+	mesh.radial_segments = 8
+	mesh.rings = 1
 	mi.mesh = mesh
 	mi.material_override = _TIMBER
 	mi.layers = BodyFinish.BODY_LAYER

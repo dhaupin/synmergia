@@ -188,9 +188,8 @@ func _test_display_all_9_combos() -> void:
 
 
 func _test_tres_loads() -> void:
-	var res := load("res://data/roots/world/seed.tres")
-	_assert(res != null, "seed.tres loads")
-	_assert_eq(res.get("seed_type"), "locked", "seed_type loaded from .tres")
+	# Round 9: the sample .tres had no runtime reader and was cut.
+	_assert(not ResourceLoader.exists("res://data/roots/world/seed.tres"), "seed.tres sample record is cut")
 
 
 func _test_canonical_deep_path() -> void:

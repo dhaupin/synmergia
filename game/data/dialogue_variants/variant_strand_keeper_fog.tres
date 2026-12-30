@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_strand_keeper_fog"
+weather_event = "fog_mystery"
+weather_band = "cloudy"
+dialogue_id = "strand_keeper_greeting"
+node_index = 0
+speaker = "Strand Keeper"
+priority = 0
+text = "Fog sits on the baywalk and hides who comes in on the tide. I keep the ledger of every arrival, and today I am writing carefully."

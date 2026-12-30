@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "human_warrior_sig"
 display_name = "Warrior's Fury"
 description = "SIGNATURE Human Warrior technique. A devastating strike that deals massive damage and increases the warrior's attack power."
+icon_path = "res://icons/skills/human_warrior_sig.png"
 skill_type = 0
 target_type = 0
 mana_cost = 30

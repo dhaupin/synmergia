@@ -9,9 +9,10 @@
 // Without --write it prints the declaration to stdout for review.
 
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { BASELINE_DOC, updateBaselineDoc } from './data_graph_docs.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..');
@@ -23,6 +24,9 @@ const OUT = join(DATA, 'relations.json');
 // labs/prd-tres.md); the lane diffs BOTH files, so the table cannot rot between
 // the gate and the build.
 const GD_OUT = join(REPO, 'game', 'core', 'data', 'relation_families.gd');
+// The checked-in leaf manifest: every declared leaf's path, its runtime reader
+// (file + symbol), the reason, and the round that declared it.
+const LEAF_MANIFEST = join(DATA, 'leaf_manifest.json');
 // Invoke the sibling's PUBLIC CLI, never its internals - the interop law is
 // "no host imports a sibling to check a sibling; it invokes the sibling's CLI".
 // The standard is public on npm (`tresridge@1.2.0`, the version CI pins), but
@@ -54,17 +58,22 @@ const CURATED = {
   'hordes.waves.boss_template_id': { target: ['enemies', 'world_bosses'], kind: 'nested' },
   'spawn_tables.entries.template_id': { target: 'enemies', kind: 'nested' },
   'skills.effects.effect_id': { target: 'status_effects', kind: 'nested' },
+  'enemies.skills': { target: 'skills', kind: 'refs' },
   'territories.controller_id': { target: 'factions', kind: 'ref' },
+  // Optional named weather event a dialogue variant is tied to (empty = band only).
+  'dialogue_variants.weather_event': { target: 'weather_events', kind: 'ref', required: false },
+  // Optional zone whose lore row a dialogue variant draws on (T126; empty = no lore line).
+  'dialogue_variants.lore_zone': { target: 'zones', kind: 'ref', required: false },
+  // Optional band the local player walked most recently for a reactive line (T131).
+  'dialogue_variants.last_band': { target: 'biomes', kind: 'ref', required: false },
   // Host-owned, not references:
-  'gateways.dungeon_id': { literal: true, note: 'a dungeon NAME stem; the gateway record is <stem>_entrance' },
   'npc_offerings.service_id': { literal: true, note: 'a service class name (PremiumShopService), not a record id' },
-  'roads.deck_visual_id': { literal: true, note: 'a texture/visual stem resolved by the renderer' },
   'worlds.terrain_backend_id': { literal: true, note: 'a terrain backend key (sundered), not a content record' },
-  'containers.instance_id': { literal: true, note: 'always empty; a reserved slot' },
   'territories.active_war_id': { literal: true, note: 'empty until a war is declared' },
   'territories.boss_ids': { literal: true, note: 'empty; bosses are named on the horde, not the territory' },
   'balance.rolls.roll_id': { literal: true, note: 'a pull label (tide/depths), not a record id' },
   'balance.skus.sku_id': { literal: true, note: 'a store SKU (sigil_100), not a content record' },
+  'balance.sinks.offer_id': { literal: true, note: 'a shop offer key (respawn_soulbind_ticket), not a content record; sink_id is the grant target' },
   'achievements.target_type': { literal: true, note: 'not a reference: enum/display text, judged by hand' },
   'dialogues.nodes.choices': { literal: true, note: 'not a reference: enum/display text, judged by hand' },
   'hordes.instance_scope': { literal: true, note: 'not a reference: enum/display text, judged by hand' },
@@ -73,6 +82,8 @@ const CURATED = {
   // Residue the rule could not name a target for. Each is a real reference the
   // human resolves; a `literal` row above is the opposite decision.
   'achievements.title_reward': { target: 'titles', kind: 'ref' },
+  // Prerequisite chain among achievements (ob_first_skill requires ob_wake, ...).
+  'achievements.required_achievements': { target: 'achievements', kind: 'refs' },
   'armors.required_class': { target: 'classes', kind: 'ref' },
   'balance.items_by_role': { target: 'weapons', kind: 'nested' },
   'classes.skill_tree_unlocks': { target: 'skills', kind: 'nested' },
@@ -92,9 +103,8 @@ const CURATED = {
   'species.home_faction': { target: 'factions', kind: 'ref' },
   'species.home_zone': { target: 'zones', kind: 'ref' },
   'territories.claimants.id': { target: 'factions', kind: 'nested' },
-  // Route labels, not record ids: the host contract validates unlock_source for
-  // methods 0/1 only, and nothing reads the field at runtime. The 23 titles whose
-  // source IS an id resolve through the `achievements`/`mysteries` union.
+  // Achievement/quest source ids. Purchase and level titles leave the field
+  // empty; their real grants are the sigil sink rows and TitleService level hook.
   'titles.unlock_source': { target: ['achievements', 'mysteries'], kind: 'ref' },
   'vehicles.route_gateways': { target: 'gateways', kind: 'nested' },
   'weapons.required_class': { target: 'classes', kind: 'ref' },
@@ -107,10 +117,16 @@ const CURATED = {
   'world_content.town_npcs.npc_id': { target: 'npc', kind: 'nested' },
   'world_content.guards.guard_id': { target: 'guards', kind: 'nested' },
   'world_content.structures.ref_id': { target: 'gateways', kind: 'nested' },
-  // A sigil sink names a mount or a title. The two respawn_soulbind_* rows are
-  // service-owned products (SigilSinkService grants them by code), named in the
-  // baseline below rather than hidden by a permissive `literal`.
-  'balance.sinks.sink_id': { target: ['mounts', 'titles'], kind: 'nested' },
+  // Zone lore (T123): each prose entry names the real zone it speaks about.
+  'world_content.lore.zone_id': { target: 'zones', kind: 'nested' },
+  // Band lore (T125): an outer band's prose entry names its BiomeBand record.
+  'world_content.lore.band_id': { target: 'biomes', kind: 'nested' },
+  // A gate structure names the world it leads to (`moon`, `underworld`).
+  'world_content.structures.target_world': { target: 'worlds', kind: 'nested' },
+  // A sigil sink names the record it grants: a mount, a title or the
+  // Soulbinder's Ticket item. Respawn rows share the item id and keep distinct
+  // offer_id product keys for the single ticket and the x8 slice.
+  'balance.sinks.sink_id': { target: ['mounts', 'titles', 'items'], kind: 'nested' },
 };
 
 // Edges the rule guessed at one family, but which are really a union.
@@ -136,51 +152,720 @@ const RETARGET = {
 // family cannot show.
 const FAMILY_ID_PREFIX = { world_content: 'world_content_' };
 
-// The acknowledged breaks. A baseline names the code, the record, a non-empty
-// reason, and an expiry - there is no `--ignore` (SPEC section 9).
-const BASELINES = [
+// Which payload category the web Codex scans for a family (scripts/sync_godot_data.ts
+// reads this generated table instead of its own directory list). The npc
+// directory is exposed as the plural `npcs` key; every other family keeps its
+// directory key.
+const CODEX_CATEGORY = { npc: 'npcs' };
+
+// Which DataService category loads a family. The loader reads this table, so a
+// family is scanned because the declaration says so, never a hand list in code.
+// A family owned by a consumer outside DataService carries an empty category.
+// Any family not named here is its own category (`key`).
+const FAMILY_CATEGORY = {
+  accessories: 'items',
+  armors: 'items',
+  consumables: 'items',
+  items: 'items',
+  resources: 'items',
+  weapons: 'items',
+  gliders: 'mounts',
+  npc: 'npcs',
+  physics_layers: 'layer_profiles',
+  security: 'security_gates',
+  // Consumer-owned families: not DataService catalogs.
+  biomes: '',
+  content_packs: '',
+  dialogues: '',
+  guards: '',
+  loot_tables: '',
+  npc_offerings: '',
+  oceans: '',
+  roots: '',
+  targets: '',
+  thermals: '',
+  world_bosses: '',
+  worlds: '',
+};
+
+// Records that are leaves of the id graph by design: no data record points at
+// them, and the reason says why that is not a missing link. This list never
+// changes the edge set or the orphan count; it keeps a known leaf out of the
+// "check first" likely-gap flag. A missing consumer is NOT a leaf by design and
+// stays on the check-first list as a follow-up.
+const LEAVES = [
   {
-    code: 'dangling-ref',
-    record: 'loot_tables/loot_skill_books.tres',
-    field: 'entries.item_id',
-    reason: 'virtual book ids (book_<skill>_<tier>) expand at runtime; a file resolver cannot see them (SPEC section 5)',
-    expires: '2027-01-31',
+    record: "consumables/elixir_gloamward.tres",
+    reason: "sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists",
+    reader: { file: "game/core/services/vendor_service.gd", symbol: "_get_items_by_categories" },
+    round: 5,
   },
   {
-    code: 'dangling-ref',
-    record: 'titles/title_deepseabaron.tres',
-    field: 'unlock_source',
-    reason: 'RULED: unlock_method 6 (PURCHASE) is granted outside the data, so unlock_source carries a ROUTE LABEL ("sigil_sink"), not a record id. The host contract in game/tests/test_data_naming_lint.gd validates sources for methods 0 and 1 only, so method 6 is deliberately unchecked. The purchase route exists in code: game/core/services/sigil_sink_service.gd lists sink_id "title_deepseabaron" (SinkKind.TITLE, 500 sigils) and grants it via _title_data_id(). unlock_source itself is documentation-only - game/core/schemas/title_data.gd declares the field and no runtime code reads it. Baselines record the divergence from tresridge\'s stricter "every unlock_source is an id" reading; the edge still resolves the other 23 titles.',
-    expires: '2027-06-30',
+    record: "consumables/elixir_silver_tongue.tres",
+    reason: "sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists",
+    reader: { file: "game/core/services/vendor_service.gd", symbol: "_get_items_by_categories" },
+    round: 5,
   },
   {
-    code: 'dangling-ref',
-    record: 'titles/title_pillarsworn.tres',
-    field: 'unlock_source',
-    reason: 'RULED: unlock_method 6 (PURCHASE); same route-label case as title_deepseabaron. game/core/services/sigil_sink_service.gd lists sink_id "title_pillarsworn" (SinkKind.TITLE, 200 sigils), so the grant path exists in code rather than as a data record. unlock_source is documentation-only (declared in game/core/schemas/title_data.gd, never read at runtime), and the host contract checks sources for methods 0/1 only.',
-    expires: '2027-06-30',
+    record: "consumables/elixir_swiftstep.tres",
+    reason: "sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists",
+    reader: { file: "game/core/services/vendor_service.gd", symbol: "_get_items_by_categories" },
+    round: 5,
   },
   {
-    code: 'dangling-ref',
-    record: 'balance/sigil_sink_catalog.tres',
-    field: 'sinks.sink_id',
-    reason: 'RULED: the two respawn_soulbind_* sink rows are SERVICE-OWNED products, not records. SigilSinkService grants them by code (a respawn-soulbind grant) and no data/mounts or data/titles record carries that id. The other seven sink_ids (five mounts, two titles) are real records and DO resolve through the union edge. The baseline suppresses this field for this nine-row catalog, which is the cost of one field carrying two id spaces; edit the catalog and add a test leg in test_sigil_sinks.gd rather than trusting the suppression.',
-    expires: '2027-06-30',
+    record: "consumables/potion_health_large.tres",
+    reason: "sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists",
+    reader: { file: "game/core/services/vendor_service.gd", symbol: "_get_items_by_categories" },
+    round: 5,
   },
   {
-    code: 'dangling-ref',
-    record: 'titles/title_guild_founder.tres',
-    field: 'unlock_source',
-    reason: 'RULED: unlock_method 1 (QUEST) with source "found_guild", a SENTINEL for a guild-foundation event rather than a quest record; no quest carries that id. game/tests/test_data_naming_lint.gd accepts a "found_" prefix for method 1 explicitly (tsource.begins_with("found_")), so the token is sanctioned by the host contract, not a typo. unlock_source is documentation-only, never read at runtime.',
-    expires: '2027-06-30',
+    record: "consumables/potion_mana_large.tres",
+    reason: "sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists",
+    reader: { file: "game/core/services/vendor_service.gd", symbol: "_get_items_by_categories" },
+    round: 5,
+  },
+  {
+    record: "consumables/tea_kelp_broth.tres",
+    reason: "sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists",
+    reader: { file: "game/core/services/vendor_service.gd", symbol: "_get_items_by_categories" },
+    round: 5,
+  },
+  {
+    record: "skills/general/general_purge.tres",
+    reason: "class-agnostic shared verb: DataService.get_general_skills grants it to every class by code; no class record lists it",
+    reader: { file: "game/core/services/data_service.gd", symbol: "get_general_skills" },
+    round: 5,
+  },
+  {
+    record: "skills/general/general_recover.tres",
+    reason: "class-agnostic shared verb: DataService.get_general_skills grants it to every class by code; no class record lists it",
+    reader: { file: "game/core/services/data_service.gd", symbol: "get_general_skills" },
+    round: 5,
+  },
+  {
+    record: "skills/general/general_shield.tres",
+    reason: "class-agnostic shared verb: DataService.get_general_skills grants it to every class by code; no class record lists it",
+    reader: { file: "game/core/services/data_service.gd", symbol: "get_general_skills" },
+    round: 5,
+  },
+  {
+    record: "models/markers/marker_ancient_door.tres",
+    reason: "code-only: entities/ancient_door.gd mounts it through its exported model_id; no data record names it",
+    reader: { file: "game/entities/ancient_door.gd", symbol: "_build_visuals" },
+    round: 5,
+  },
+  {
+    record: "models/markers/marker_concord_stone.tres",
+    reason: "code-only: entities/concord_stone.gd mounts it through its exported model_id; no data record names it",
+    reader: { file: "game/entities/concord_stone.gd", symbol: "_build_visuals" },
+    round: 5,
+  },
+  {
+    record: "models/markers/marker_moon_gate.tres",
+    reason: "code-only: entities/moon_gate.gd mounts it through its exported model_id; no data record names it",
+    reader: { file: "game/entities/moon_gate.gd", symbol: "_build_visuals" },
+    round: 5,
+  },
+  {
+    record: "models/players/player_akkan_female.tres",
+    reason: "code-only: BodyProfile.model_id_for selects the female presentation; no data record names it",
+    reader: { file: "game/core/entities/player_body_model.gd", symbol: "record_for_body" },
+    round: 5,
+  },
+  {
+    record: "models/players/player_human_female.tres",
+    reason: "code-only: BodyProfile.model_id_for selects the female presentation; no data record names it",
+    reader: { file: "game/core/entities/player_body_model.gd", symbol: "record_for_body" },
+    round: 5,
+  },
+  {
+    record: "models/players/player_synthetic_female.tres",
+    reason: "code-only: BodyProfile.model_id_for selects the female presentation; no data record names it",
+    reader: { file: "game/core/entities/player_body_model.gd", symbol: "record_for_body" },
+    round: 5,
+  },
+  {
+    record: "models/props/waystone.tres",
+    reason: "code-only: entities/waystone.gd mounts it through its exported model_id; no data record names it",
+    reader: { file: "game/entities/waystone.gd", symbol: "_build_visuals" },
+    round: 5,
+  },
+  {
+    record: "achievements/achievement_first_chat.tres",
+    reason: "code-owned: AchievementListeners._on_chat_message tracks target_type 'chat' (achievement_listeners.gd:214); no data record points at it",
+    reader: { file: "game/core/services/achievement_listeners.gd", symbol: "_on_chat_message" },
+    round: 6,
+  },
+  {
+    record: "achievements/achievement_high_alts_100.tres",
+    reason: "code-owned: thermal_service.gd tracks target_type 'glide_altitude' (line 216); no data record points at it",
+    reader: { file: "game/core/services/thermal_service.gd", symbol: "push_glide_achievements" },
+    round: 6,
+  },
+  {
+    record: "achievements/achievement_elite_hunter_10.tres",
+    reason: "code-owned: AchievementListeners._on_kill_rewarded tracks target_type 'elite' (achievement_listeners.gd:131); no data record points at it",
+    reader: { file: "game/core/services/achievement_listeners.gd", symbol: "_on_kill_rewarded" },
+    round: 6,
+  },
+  {
+    record: "achievements/achievement_first_pvp_kill.tres",
+    reason: "code-owned: AchievementListeners._on_entity_killed tracks target_type 'player_kill' (achievement_listeners.gd:145); no data record points at it",
+    reader: { file: "game/core/services/achievement_listeners.gd", symbol: "_on_entity_killed" },
+    round: 6,
+  },
+  {
+    record: "achievements/achievement_royale_streak_5.tres",
+    reason: "code-owned: BoutHostService tracks target_type 'royale_kill' (bout_host_service.gd:387); no data record points at it",
+    reader: { file: "game/core/services/bout_host_service.gd", symbol: "_pay_royale" },
+    round: 6,
+  },
+  {
+    record: "achievements/achievement_royale_survivor_10.tres",
+    reason: "code-owned: BoutHostService tracks target_type 'royale_survival' (bout_host_service.gd:385); no data record points at it",
+    reader: { file: "game/core/services/bout_host_service.gd", symbol: "_pay_royale" },
+    round: 6,
+  },
+  {
+    record: "achievements/achievement_first_boss.tres",
+    reason: "code-owned: AchievementListeners._on_kill_rewarded tracks target_type 'boss' (achievement_listeners.gd:129); no data record points at it",
+    reader: { file: "game/core/services/achievement_listeners.gd", symbol: "_on_kill_rewarded" },
+    round: 6,
+  },
+  {
+    record: "achievements/achievement_guild_member.tres",
+    reason: "code-owned: AchievementListeners._on_guild_joined unlocks target_type 'guild' (achievement_listeners.gd:189); no data record points at it",
+    reader: { file: "game/core/services/achievement_listeners.gd", symbol: "_on_guild_joined" },
+    round: 6,
+  },
+  {
+    record: "achievements/achievement_sky_trail_500.tres",
+    reason: "code-owned: thermal_service.gd tracks target_type 'glide_distance' (line 214); no data record points at it",
+    reader: { file: "game/core/services/thermal_service.gd", symbol: "push_glide_achievements" },
+    round: 6,
+  },
+  {
+    record: "achievements/achievement_trial_by_fire.tres",
+    reason: "code-owned: BoutHostService tracks target_type 'bout_win' (bout_host_service.gd:717); no data record points at it",
+    reader: { file: "game/core/services/bout_host_service.gd", symbol: "_credit_trial_win" },
+    round: 6,
+  },
+  {
+    record: "classes/class_gm_akkan.tres",
+    reason: "code-owned: admin class chosen by the login contract (character_class gm_akkan) and gated by CharacterData.is_gm_class (role 0, core/schemas/character_data.gd:126); no data record lists it",
+    reader: { file: "game/core/schemas/character_data.gd", symbol: "is_gm_class" },
+    round: 6,
+  },
+  {
+    record: "classes/class_gm_human.tres",
+    reason: "code-owned: admin class chosen by the login contract (character_class gm_human) and gated by CharacterData.is_gm_class (role 0, core/schemas/character_data.gd:126); no data record lists it",
+    reader: { file: "game/core/schemas/character_data.gd", symbol: "is_gm_class" },
+    round: 6,
+  },
+  {
+    record: "classes/class_gm_synthetic.tres",
+    reason: "code-owned: admin class chosen by the login contract (character_class gm_synthetic) and gated by CharacterData.is_gm_class (role 0, core/schemas/character_data.gd:126); no data record lists it",
+    reader: { file: "game/core/schemas/character_data.gd", symbol: "is_gm_class" },
+    round: 6,
+  },
+  {
+    record: "hitbox_profiles/hitbox_npc.tres",
+    reason: "code-owned default: NPC bodies resolve profile_id 'hitbox_npc' in core/entities/npc_entity.gd:100; no data record names it",
+    reader: { file: "game/core/entities/npc_entity.gd", symbol: "_apply_hitbox_profile" },
+    round: 6,
+  },
+  {
+    record: "hitbox_profiles/hitbox_player.tres",
+    reason: "code-owned default: playable species resolve 'hitbox_player' through DataService.resolve_player_hitbox_profile (core/services/data_service.gd:1270); no data record names it",
+    reader: { file: "game/core/services/data_service.gd", symbol: "resolve_player_hitbox_profile" },
+    round: 6,
+  },
+  {
+    record: "movement_profiles/movement_aquatic.tres",
+    reason: "code-owned: DataService.get_mount_movement_profile derives MountKind.AQUATIC to movement_aquatic (core/services/data_service.gd:1323); no data record names it",
+    reader: { file: "game/core/services/data_service.gd", symbol: "get_mount_movement_profile" },
+    round: 6,
+  },
+  {
+    record: "movement_profiles/movement_mechanical.tres",
+    reason: "code-owned default: DataService.get_mount_movement_profile falls back to movement_mechanical (core/services/data_service.gd:1328); no data record names it",
+    reader: { file: "game/core/services/data_service.gd", symbol: "get_mount_movement_profile" },
+    round: 6,
+  },
+  {
+    record: "movement_profiles/movement_standard.tres",
+    reason: "code-owned default: enemy.gd:715, globe_player.gd:740, anticheat_service.gd:316 and ride_service.gd resolve movement_standard when no profile id is set; no data record names it",
+    reader: { file: "game/entities/enemy.gd", symbol: "_movement_profile" },
+    round: 6,
+  },
+  {
+    record: "factions/faction_neutral.tres",
+    reason: "referenced as a map key in other factions' relations and shown by FactionUI._refresh_factions via FactionManager.get_all_factions; no data record points at it",
+    reader: { file: "game/ui/social/faction_ui.gd", symbol: "_refresh_factions" },
+    round: 6,
+  },
+  {
+    record: "worlds/world_bench.tres",
+    reason: "code-owned: DEV_ONLY 100 m test bench booted by GlobeBoot in tests/probes ('bench'); content_world points at main and no data record targets it",
+    reader: { file: "game/tests/support/globe_boot.gd", symbol: "boot" },
+    round: 6,
+  },
+  {
+    record: "titles/title_guild_founder.tres",
+    reason: "code-owned: GuildService.create_guild grants it to the leader through TitleService._do_unlock ('guild_founder', core/services/guild_service.gd); no data record points at it",
+    reader: { file: "game/core/services/guild_service.gd", symbol: "create_guild" },
+    round: 6,
+  },
+  {
+    record: "titles/title_veteran.tres",
+    reason: "code-owned: PlayerManager.level_up -> TitleService._grant_level_titles grants LEVEL-method titles at unlock_level 50 (core/services/title_service.gd); no data record points at it",
+    reader: { file: "game/core/services/title_service.gd", symbol: "_grant_level_titles" },
+    round: 6,
+  },
+  {
+    record: "containers/container_configs.tres",
+    reason: "code-owned: DataService.load_containers installs ContainerConfigData.current(); SlotService and InventoryComponent read it by ContainerType, no data record names it",
+    reader: { file: "game/core/services/data_service.gd", symbol: "load_containers" },
+    round: 8,
+  },
+  {
+    record: "oceans/lava_underglow_lake.tres",
+    reason: "code-owned: OceanService scans data/oceans and resolves volumes by id; no data record names it",
+    reader: { file: "game/core/services/ocean_service.gd", symbol: "ensure_loaded" },
+    round: 8,
+  },
+  {
+    record: "oceans/ocean_deep_root_pool.tres",
+    reason: "code-owned: OceanService scans data/oceans and resolves volumes by id; no data record names it",
+    reader: { file: "game/core/services/ocean_service.gd", symbol: "ensure_loaded" },
+    round: 8,
+  },
+  {
+    record: "oceans/ocean_haven_shelf.tres",
+    reason: "code-owned: OceanService scans data/oceans and resolves volumes by id; no data record names it",
+    reader: { file: "game/core/services/ocean_service.gd", symbol: "ensure_loaded" },
+    round: 8,
+  },
+  {
+    record: "oceans/ocean_lunar_crater.tres",
+    reason: "code-owned: OceanService scans data/oceans and resolves volumes by id; no data record names it",
+    reader: { file: "game/core/services/ocean_service.gd", symbol: "ensure_loaded" },
+    round: 8,
+  },
+  {
+    record: "oceans/ocean_sundered_sea.tres",
+    reason: "code-owned: OceanService scans data/oceans and resolves volumes by id; no data record names it",
+    reader: { file: "game/core/services/ocean_service.gd", symbol: "ensure_loaded" },
+    round: 8,
+  },
+  {
+    record: "quality/q_high.tres",
+    reason: "code-owned: DataService installs the selected QualityProfile by catalog key (q_high); no data record names it",
+    reader: { file: "game/core/services/data_service.gd", symbol: "load_quality" },
+    round: 8,
+  },
+  {
+    record: "quality/q_low.tres",
+    reason: "code-owned: DataService installs the selected QualityProfile by catalog key (q_low); no data record names it",
+    reader: { file: "game/core/services/data_service.gd", symbol: "load_quality" },
+    round: 8,
+  },
+  {
+    record: "quality/q_medium.tres",
+    reason: "code-owned: DataService installs the selected QualityProfile by catalog key (q_medium); no data record names it",
+    reader: { file: "game/core/services/data_service.gd", symbol: "load_quality" },
+    round: 8,
+  },
+  {
+    record: "roads/road_cobblestone.tres",
+    reason: "code-owned: DataService loads data/roads and RoadSurface.record_for_kind resolves by world_kind; no data record names it",
+    reader: { file: "game/core/world/road_surface.gd", symbol: "record_for_kind" },
+    round: 8,
+  },
+  {
+    record: "roads/road_trail_dirt.tres",
+    reason: "code-owned: DataService loads data/roads and RoadSurface.record_for_kind resolves by world_kind; no data record names it",
+    reader: { file: "game/core/world/road_surface.gd", symbol: "record_for_kind" },
+    round: 8,
+  },
+  {
+    record: "signs/sign_the_awakening.tres",
+    reason: "code-owned: SignService loads DataService.get_signs() from data/signs and selects by calendar window; no data record names it",
+    reader: { file: "game/core/services/sign_service.gd", symbol: "sign_for_window" },
+    round: 8,
+  },
+  {
+    record: "signs/sign_the_sunken_choir.tres",
+    reason: "code-owned: SignService loads DataService.get_signs() from data/signs and selects by calendar window; no data record names it",
+    reader: { file: "game/core/services/sign_service.gd", symbol: "sign_for_window" },
+    round: 8,
+  },
+  {
+    record: "signs/sign_the_wandering_grove.tres",
+    reason: "code-owned: SignService loads DataService.get_signs() from data/signs and selects by calendar window; no data record names it",
+    reader: { file: "game/core/services/sign_service.gd", symbol: "sign_for_window" },
+    round: 8,
+  },
+  {
+    record: "targets/target_ankh.tres",
+    reason: "code-owned: TargetingManager._load_schemas scans data/targets and selects schema by entity type/schema id; no data record names it",
+    reader: { file: "game/core/schemas/ankh.gd", symbol: "_register_targetable" },
+    round: 8,
+  },
+  {
+    record: "targets/target_bout_stone.tres",
+    reason: "code-owned: TargetingManager._load_schemas scans data/targets and selects schema by entity type/schema id; no data record names it",
+    reader: { file: "game/scenes/worlds/arena_gateway.gd", symbol: "_register_targetable" },
+    round: 8,
+  },
+  {
+    record: "targets/target_enemy.tres",
+    reason: "code-owned: TargetingManager._load_schemas scans data/targets and selects schema by entity type/schema id; no data record names it",
+    reader: { file: "game/core/services/spawn_service.gd", symbol: "spawn_enemy" },
+    round: 8,
+  },
+  {
+    record: "targets/target_gateway.tres",
+    reason: "code-owned: TargetingManager._load_schemas scans data/targets and selects schema by entity type/schema id; no data record names it",
+    reader: { file: "game/scenes/worlds/globe_world.gd", symbol: "_build_globe_portal" },
+    round: 8,
+  },
+  {
+    record: "targets/target_loot.tres",
+    reason: "code-owned: A11y loot targets use schema_id 'loot' and ActionMenu._published_action_ids reads the schema (entity_type 64, 5 m, loot action); no data record names it",
+    reader: { file: "game/ui/components/action_menu.gd", symbol: "_published_action_ids" },
+    round: 8,
+  },
+  {
+    record: "targets/target_npc.tres",
+    reason: "code-owned: TargetingManager._load_schemas scans data/targets and selects schema by entity type/schema id; no data record names it",
+    reader: { file: "game/core/services/spawn_service.gd", symbol: "spawn_npc_entity" },
+    round: 8,
+  },
+  {
+    record: "targets/target_player.tres",
+    reason: "code-owned: TargetingManager._load_schemas scans data/targets and selects schema by entity type/schema id; no data record names it",
+    reader: { file: "game/scenes/worlds/globe_world.gd", symbol: "_register_player" },
+    round: 8,
+  },
+  {
+    record: "balance/a11y_exposure.tres",
+    reason: "code-owned: DataService.get_a11y_exposure reads it; A11yService consumes the authored reach",
+    reader: { file: "game/core/services/a11y_service.gd", symbol: "world_radius" },
+    round: 8,
+  },
+  {
+    record: "balance/academy_balance.tres",
+    reason: "code-owned: DataService.load_balance installs it and SkillAcademyService reads get_academy_balance",
+    reader: { file: "game/core/services/skill_academy_service.gd", symbol: "_balance_data" },
+    round: 8,
+  },
+  {
+    record: "balance/account_settings_defaults.tres",
+    reason: "code-owned: DataService installs AccountSettingsData; PlayerConfig and TargetingManager read its defaults",
+    reader: { file: "game/core/services/player_config.gd", symbol: "_account_defaults" },
+    round: 8,
+  },
+  {
+    record: "balance/agent_slots.tres",
+    reason: "code-owned: DataService.get_agent_slot_balance reads it; AgentRoster consumes the slot ladder",
+    reader: { file: "game/core/services/agent_roster.gd", symbol: "_balance_data" },
+    round: 8,
+  },
+  {
+    record: "balance/audio_mix.tres",
+    reason: "code-owned: DataService installs AudioMixData; AudioService reads its crossfade and mix law",
+    reader: { file: "game/core/autoload/audio_service.gd", symbol: "_apply_audio_mix" },
+    round: 8,
+  },
+  {
+    record: "balance/ui_theme.tres",
+    reason: "code-owned: DataService.get_ui_theme reads it; UITheme and UI styles consume the token set",
+    reader: { file: "game/core/ui/ui_theme.gd", symbol: "resolve_data" },
+    round: 8,
+  },
+  {
+    record: "balance/blessing_balance.tres",
+    reason: "code-owned: DataService.get_blessing_balance reads it; SignService consumes the blessing multipliers",
+    reader: { file: "game/core/services/sign_service.gd", symbol: "get_blessing_balance" },
+    round: 8,
+  },
+  {
+    record: "balance/bout_ratings.tres",
+    reason: "code-owned: DataService.get_bout_ratings reads it; BoutHostService consumes the ranked ladder",
+    reader: { file: "game/core/services/bout_host_service.gd", symbol: "_rating_data" },
+    round: 8,
+  },
+  {
+    record: "balance/bout_rewards.tres",
+    reason: "code-owned: DataService.get_bout_rewards reads it; BoutHostService consumes the payout table",
+    reader: { file: "game/core/services/bout_host_service.gd", symbol: "_rewards_data" },
+    round: 8,
+  },
+  {
+    record: "balance/capitol_quarters.tres",
+    reason: "code-owned: DataService installs CapitolQuarterData; CapitolMonolith and get_capitol_quarters read it",
+    reader: { file: "game/entities/capitol_monolith.gd", symbol: "quarter_rows" },
+    round: 8,
+  },
+  {
+    record: "balance/combat_balance.tres",
+    reason: "code-owned: DataService.get_combat_balance reads it; CombatMath and TickService consume the tuning",
+    reader: { file: "game/core/services/combat_math.gd", symbol: "_balance" },
+    round: 8,
+  },
+  {
+    record: "balance/cooldown_balance.tres",
+    reason: "code-owned: DataService and CooldownService read the cooldown ladder via CooldownBalanceData",
+    reader: { file: "game/core/services/cooldown_service.gd", symbol: "get_cooldown_duration" },
+    round: 8,
+  },
+  {
+    record: "balance/equipment_capacity.tres",
+    reason: "code-owned: DataService.get_equipment_capacity reads it; InventoryComponent consumes the capacity table",
+    reader: { file: "game/core/components/inventory_component.gd", symbol: "get_equipment_capacity" },
+    round: 8,
+  },
+  {
+    record: "balance/equipment_rules.tres",
+    reason: "code-owned: DataService.get_equipment_rules reads it; InventoryComponent consumes the equip rules",
+    reader: { file: "game/core/components/inventory_component.gd", symbol: "get_equipment_rules" },
+    round: 8,
+  },
+  {
+    record: "balance/forge_balance.tres",
+    reason: "code-owned: BlacksmithService loads data/balance/forge_balance.tres directly for the forge gamble",
+    reader: { file: "game/core/services/blacksmith_service.gd", symbol: "_balance" },
+    round: 8,
+  },
+  {
+    record: "balance/graphics_presets.tres",
+    reason: "code-owned: GraphicsPresetsData.current reads it; GraphicsService and SettingsPanel consume the quality ladders",
+    reader: { file: "game/core/services/graphics_service.gd", symbol: "presets_record" },
+    round: 8,
+  },
+  {
+    record: "balance/intent_bounds.tres",
+    reason: "code-owned: DataService._install_intent_bounds installs it into NetAuthority; NetAuthority reads the bands",
+    reader: { file: "game/core/services/data_service.gd", symbol: "_install_intent_bounds" },
+    round: 8,
+  },
+  {
+    record: "balance/kill_reward_balance.tres",
+    reason: "code-owned: DataService installs KillRewardBalanceData; KillRewards reads the kill reward curve",
+    reader: { file: "game/core/services/kill_rewards.gd", symbol: "_balance" },
+    round: 8,
+  },
+  {
+    record: "balance/market_balance.tres",
+    reason: "code-owned: DataService.get_market_balance reads it; MarketService consumes the listing clock",
+    reader: { file: "game/core/services/market_service.gd", symbol: "_market_balance" },
+    round: 8,
+  },
+  {
+    record: "balance/payment_skus.tres",
+    reason: "code-owned: DataService.get_payment_sku_catalog reads it; PaymentProvider and PremiumShopService consume the SKU board",
+    reader: { file: "game/core/economy/payment_provider.gd", symbol: "_sku_catalog" },
+    round: 8,
+  },
+  {
+    record: "balance/player_lock_config.tres",
+    reason: "code-owned: DataService.get_player_lock_config reads it; PlayerLockService consumes the lock policy",
+    reader: { file: "game/core/services/player_lock_service.gd", symbol: "_policy" },
+    round: 8,
+  },
+  {
+    record: "balance/repair_balance.tres",
+    reason: "code-owned: DataService installs RepairBalanceData; BlacksmithService reads the pricing table",
+    reader: { file: "game/core/services/blacksmith_service.gd", symbol: "_pricing" },
+    round: 8,
+  },
+  {
+    record: "balance/scope_bands.tres",
+    reason: "code-owned: DataService.get_scope_bands reads it; ScopeBand and combat skills consume the reach ladder",
+    reader: { file: "game/core/combat/scope_band.gd", symbol: "install" },
+    round: 8,
+  },
+  {
+    record: "balance/storm_balance.tres",
+    reason: "code-owned: DataService installs StormBalanceData; get_storm_balance and InstanceContract read the storm ladder",
+    reader: { file: "game/core/schemas/instance_contract.gd", symbol: "storm_phases" },
+    round: 8,
+  },
+  {
+    record: "balance/vault_balance.tres",
+    reason: "code-owned: DataService and VaultService read VaultBalanceData.current for the vault table",
+    reader: { file: "game/core/services/vault_service.gd", symbol: "_balance" },
+    round: 8,
+  },
+  {
+    record: "balance/vendor_balance.tres",
+    reason: "code-owned: DataService and VendorService read VendorBalanceData.current for the price ladder",
+    reader: { file: "game/core/services/vendor_service.gd", symbol: "_get_location_multiplier" },
+    round: 8,
+  },
+  {
+    record: "balance/water_features.tres",
+    reason: "code-owned: DataService installs WaterFeatureData.current; WaterKit consumes the river look law",
+    reader: { file: "game/scenes/worlds/globe_world.gd", symbol: "_build_rivers" },
+    round: 8,
+  },
+  {
+    record: "security/gates/gate_admin_command.tres",
+    reason: "code-owned: GateService loads every GateRuleData by scope/action; PermissionManager asks admin/command",
+    reader: { file: "game/core/admin/permission_manager.gd", symbol: "_check_generic_gate" },
+    round: 8,
+  },
+  {
+    record: "security/gates/gate_global_default.tres",
+    reason: "code-owned: GateService.reload_from_data loads it as the */* fallback rule",
+    reader: { file: "game/core/services/gate_service.gd", symbol: "get_rule" },
+    round: 8,
+  },
+  {
+    record: "security/gates/gate_qos_chat.tres",
+    reason: "code-owned: GateService loads it by scope/action; QoS._rate_limit_impl asks qos/chat",
+    reader: { file: "game/core/services/chat_service.gd", symbol: "send_message" },
+    round: 8,
+  },
+  {
+    record: "security/gates/gate_qos_combat.tres",
+    reason: "code-owned: GateService loads it by scope/action; QoS._rate_limit_impl asks qos/combat",
+    reader: { file: "game/core/components/combat_component.gd", symbol: "execute_skill" },
+    round: 8,
+  },
+  {
+    record: "security/gates/gate_qos_default.tres",
+    reason: "code-owned: GateService.get_rule loads it as the qos/* fallback rule",
+    reader: { file: "game/core/autoload/qos_service.gd", symbol: "_rate_limit_impl" },
+    round: 8,
+  },
+  {
+    record: "security/gates/gate_qos_gold_transfer.tres",
+    reason: "code-owned: GateService loads it by scope/action; QoS._rate_limit_impl asks qos/gold_transfer",
+    reader: { file: "game/core/services/inventory_service.gd", symbol: "transfer_gold" },
+    round: 8,
+  },
+  {
+    record: "security/gates/gate_qos_guild.tres",
+    reason: "code-owned: GateService loads it by scope/action; QoS._rate_limit_impl asks qos/guild",
+    reader: { file: "game/core/services/guild_service.gd", symbol: "create_guild" },
+    round: 8,
+  },
+  {
+    record: "security/gates/gate_qos_inventory_trade.tres",
+    reason: "code-owned: GateService loads it by scope/action; QoS._rate_limit_impl asks qos/inventory_trade",
+    reader: { file: "game/core/services/inventory_service.gd", symbol: "execute_trade" },
+    round: 8,
+  },
+  {
+    record: "security/gates/gate_qos_inventory_transfer.tres",
+    reason: "code-owned: GateService loads it by scope/action; QoS._rate_limit_impl asks qos/inventory_transfer",
+    reader: { file: "game/core/services/inventory_service.gd", symbol: "transfer_item" },
+    round: 8,
+  },
+  {
+    record: "security/gates/gate_qos_party.tres",
+    reason: "code-owned: GateService loads it by scope/action; QoS._rate_limit_impl asks qos/party",
+    reader: { file: "game/core/services/party_service.gd", symbol: "create_party" },
+    round: 8,
+  },
+  {
+    record: "security/gates/gate_security_equipment_transition.tres",
+    reason: "code-owned: GateService loads it by scope/action; InventoryComponent asks security/equipment_transition",
+    reader: { file: "game/core/components/inventory_component.gd", symbol: "_gate_equipment_transition" },
+    round: 8,
+  },
+  {
+    record: "security/gates/gate_security_failed_attempt.tres",
+    reason: "code-owned: GateService loads it by scope/action; AppFirewall asks security/failed_attempt",
+    reader: { file: "game/core/utils/app_firewall.gd", symbol: "record_failed_attempt" },
+    round: 8,
+  },
+  {
+    record: "security/gates/gate_security_item_creation.tres",
+    reason: "code-owned: GateService loads it by scope/action; SecurityService asks security/item_creation",
+    reader: { file: "game/core/services/security_service.gd", symbol: "check_item_duplication" },
+    round: 8,
+  },
+  {
+    record: "physics_layers/physics_layers_main.tres",
+    reason: "code-owned: LayerProfile.get_profile reads physics_layers_main via DataService; layer_bit/group_mask and the admin layer census consume it",
+    reader: { file: "game/core/schemas/layer_profile.gd", symbol: "get_profile" },
+    round: 8,
+  },
+  {
+    record: "roots/world/parameters/disabled_content_packs.tres",
+    reason: "runtime-config leaf: ShardParameters.load_definitions loads it and ContentPacks.disabled_set reads it through get_param",
+    reader: { file: "game/core/mesh/content_packs.gd", symbol: "disabled_set" },
+    round: 9,
+  },
+  {
+    record: "roots/world/parameters/level_cap_override.tres",
+    reason: "runtime-config leaf: ShardParameters.load_definitions loads it and ShardManager/ShardTuning.apply reads it into LevelCurve",
+    reader: { file: "game/core/progression/shard_tuning.gd", symbol: "apply" },
+    round: 9,
+  },
+  {
+    record: "roots/world/parameters/xp_ratio_override.tres",
+    reason: "runtime-config leaf: ShardParameters.load_definitions loads it and ShardManager/ShardTuning.apply reads it into LevelCurve",
+    reader: { file: "game/core/progression/shard_tuning.gd", symbol: "apply" },
+    round: 9,
+  },
+  {
+    record: "roots/world/instance_types/dungeon.tres",
+    reason: "runtime-config leaf: OpenSeedRegistry._load_instance_types loads it into the TTL cache; OpenSeedRegistry.register defaults instance type to dungeon for LoginService",
+    reader: { file: "game/core/services/open_seed_registry.gd", symbol: "register" },
+    round: 9,
   },
 ];
+
+// Path-valued references: the value is a resource path whose basename stem is
+// a record id, not an id-shaped value, so tresridge's id/virtual edges cannot
+// carry it (v1.2.0 refuses non-id-shaped values on every non-literal kind).
+// They live in their own declaration list; the graph walker and the web Codex
+// read both lists, and the pattern's <stem> maps through virtualFamilies.
+const PATH_EDGES = [
+  {
+    family: 'furnishings',
+    field: 'model_path',
+    target: 'models',
+    kind: 'virtual',
+    pattern: 'res://data/models/props/<model>.glb',
+    required: true,
+  },
+  {
+    family: 'houses',
+    field: 'model_path',
+    target: 'models',
+    kind: 'virtual',
+    pattern: 'res://data/models/props/<model>.glb',
+    required: true,
+  },
+  {
+    family: 'houses',
+    field: 'interior_model_path',
+    target: 'models',
+    kind: 'virtual',
+    pattern: 'res://data/models/props/<model>.glb',
+    required: true,
+  },
+];
+
+// A path edge pattern's <stem> maps to a declared family.
+const VIRTUAL_FAMILIES = { model: 'models' };
+
+// The acknowledged breaks. A baseline names the code, the record, a non-empty
+// reason, and an expiry - there is no `--ignore` (SPEC section 9).
+const BASELINES = [];
 
 const raw = execFileSync(process.execPath, [CLI, 'graph', DATA, '--json'], { encoding: 'utf8' });
 const { declaration } = JSON.parse(raw);
 
 for (const f of declaration.families) {
   if (FAMILY_ID_PREFIX[f.key]) f.idPrefix = FAMILY_ID_PREFIX[f.key];
+  f.category = Object.prototype.hasOwnProperty.call(FAMILY_CATEGORY, f.key) ? FAMILY_CATEGORY[f.key] : f.key;
+  f.codexCategory = CODEX_CATEGORY[f.key] || f.key;
 }
 
 // Apply the retargets.
@@ -211,28 +896,62 @@ for (const [key, rule] of Object.entries(CURATED)) {
   if (existing) {
     existing.target = rule.target;
     existing.kind = rule.kind;
+    if (rule.pattern) existing.pattern = rule.pattern;
+    if (rule.required !== undefined) existing.required = rule.required;
   } else {
-    declaration.edges.push({ family, field, target: rule.target, kind: rule.kind, required: true });
+    const row = { family, field, target: rule.target, kind: rule.kind };
+    if (rule.pattern) row.pattern = rule.pattern;
+    row.required = rule.required !== false;
+    declaration.edges.push(row);
   }
 }
 
+const seenLeafRecords = new Set();
+for (const leaf of LEAVES) {
+  if (!leaf.record || !leaf.reason || !leaf.reason.trim()) {
+    throw new Error(`gen-relations: leaf entry needs record and reason: ${JSON.stringify(leaf)}`);
+  }
+  if (!leaf.reader || !leaf.reader.file || !leaf.reader.symbol) {
+    throw new Error(`gen-relations: leaf ${leaf.record} needs reader.file and reader.symbol`);
+  }
+  if (!Number.isInteger(leaf.round) || leaf.round < 1) {
+    throw new Error(`gen-relations: leaf ${leaf.record} needs an integer round`);
+  }
+  if (seenLeafRecords.has(leaf.record)) {
+    throw new Error(`gen-relations: duplicate leaf record ${leaf.record}`);
+  }
+  seenLeafRecords.add(leaf.record);
+}
+
+// The graph declaration keeps only the record and reason (the shape the
+// runtime, Codex and graph walker already read). The manifest carries the
+// full reader/round record and is written beside it.
 declaration.baselines = BASELINES;
+declaration.leaves = LEAVES.slice()
+  .sort((a, b) => a.record.localeCompare(b.record))
+  .map(({ record, reason }) => ({ record, reason }));
+declaration.virtualFamilies = VIRTUAL_FAMILIES;
+declaration.pathEdges = PATH_EDGES.slice().sort((a, b) => `${a.family}.${a.field}`.localeCompare(`${b.family}.${b.field}`));
 declaration.edges.sort((a, b) => `${a.family}.${a.field}`.localeCompare(`${b.family}.${b.field}`));
 
 const json = JSON.stringify(declaration, null, 2) + '\n';
 
 function gdTable(decl) {
-  const rows = decl.families
-    .slice()
-    .sort((a, b) => a.key.localeCompare(b.key))
-    .map((f) => `\t{"key": ${JSON.stringify(f.key)}, "schema": ${JSON.stringify(f.schema || '')}, "id_prefix": ${JSON.stringify(f.idPrefix || '')}},`);
+  const sorted = decl.families.slice().sort((a, b) => a.key.localeCompare(b.key));
+  const rows = sorted.map((f) => `\t{"key": ${JSON.stringify(f.key)}, "schema": ${JSON.stringify(f.schema || '')}, "id_prefix": ${JSON.stringify(f.idPrefix || '')}, "category": ${JSON.stringify(f.category || '')}},`);
+  const categories = [...new Set(sorted.map((f) => f.category).filter(Boolean))].sort();
+  const byCat = {};
+  for (const key of categories) {
+    byCat[key] = sorted.filter((f) => f.category === key).map((f) => f.key).sort();
+  }
+  const byCatRows = categories.map((key) => `\t${JSON.stringify(key)}: ${JSON.stringify(byCat[key])},`);
   return [
     '## Generated by scripts/gen-relations.mjs from game/data/relations.json.',
     '## DO NOT EDIT; run `npm run gen:relations` and commit both files.',
     '##',
     '## The engine reads this table so the loader and the declaration cannot',
-    '## drift: DataService warns on a scanned directory that is not a family,',
-    '## and game/tests/test_data_family_parity.gd fails in both directions.',
+    '## drift: DataService scans declared families (one row per family) and',
+    '## derives its categories from this table, never a hand list in code.',
     '## The JSON stays the source of truth; this is build output',
     '## (labs/prd-tres.md, ruling 3).',
     'extends RefCounted',
@@ -243,14 +962,43 @@ function gdTable(decl) {
     ...rows,
     ']',
     '',
+    '## Every DataService category, derived from the non-empty family categories.',
+    `const CATEGORIES: Array = ${JSON.stringify(categories)}`,
+    '',
+    '## category -> the declared families it scans.',
+    'const CATEGORY_FAMILIES: Dictionary = {',
+    ...byCatRows,
+    '}',
+    '',
   ].join('\n');
+}
+
+function leafManifest(leaves) {
+  const rows = leaves
+    .slice()
+    .sort((a, b) => a.record.localeCompare(b.record))
+    .map((leaf) => ({
+      path: `game/data/${leaf.record}`,
+      reader: { file: leaf.reader.file, symbol: leaf.reader.symbol },
+      reason: leaf.reason,
+      round: leaf.round,
+    }));
+  return JSON.stringify({ schemaVersion: 1, leaves: rows }, null, 2) + '\n';
 }
 
 if (process.argv.includes('--write')) {
   writeFileSync(OUT, json);
+  writeFileSync(LEAF_MANIFEST, leafManifest(LEAVES));
   mkdirSync(dirname(GD_OUT), { recursive: true });
   writeFileSync(GD_OUT, gdTable(declaration));
-  console.error(`wrote ${OUT} and ${GD_OUT}: ${declaration.families.length} families, ${declaration.edges.length} edges`);
+  try {
+    const doc = readFileSync(BASELINE_DOC, 'utf-8');
+    writeFileSync(BASELINE_DOC, updateBaselineDoc(doc, declaration));
+  } catch (err) {
+    console.error(`gen-relations: could not update ${BASELINE_DOC}: ${err.message}`);
+    process.exitCode = 1;
+  }
+  console.error(`wrote ${OUT}, ${LEAF_MANIFEST}, ${GD_OUT} and the sections 2 and 4 tables of the baseline doc: ${declaration.families.length} families, ${declaration.edges.length} edges + ${declaration.pathEdges.length} path edges, ${declaration.leaves.length} declared leaves`);
 } else {
   process.stdout.write(json);
 }

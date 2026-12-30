@@ -87,28 +87,31 @@ The intended layout is:
 `persist_all` exists for a bulk write. The live dictionaries remain the
 source of truth while the process runs.
 
-This area has **verified gaps**. They are recorded here so a future round
-does not mistake the presence of a method for durable behavior:
+**As built (T116-SYN-KPH7M):** guild rows live in the named `guilds` store
+(`GuildService.STORE_NAME = "guilds"`, listed in
+`BackendFactory.DURABLE_STORES`). One write path, `GuildService._commit_guild`,
+stamps the row, mirrors pending applications and guild invites into it, appends
+one audit entry `{who, what, when, detail}` to the bounded `audit` trail
+(cap 200) and writes the whole row once with `DictStore.set_kv`. `disband_guild`
+writes a tombstone row (`disbanded: true` plus the audit trail) so a disbanded
+guild never resurrects and its history stays readable. `persist_all` is a bulk
+flush of the live rows without audit entries.
 
-- `_load_guilds` accepts only keys with at least three colon-separated
-  parts (`parts.size() >= 3`) and reconstructs an id from parts 1 and 2.
-  `create_guild` writes a two-part key (`guild:guild_...`), so that write is
-  not read back by the current loader. Treat guild durability as open until
-  a receipt covers create -> restart -> roster.
-- Roster, rank, bank, notice and MOTD mutations do not call `_persist_guild`
-  after creation. `persist_all` has no caller in the service tree.
-- `_persist_invite` is defined but never called. Accept/decline/expire erase
-  `guild:invite:<id>` rows that were never written. `persist_all` also keys
-  pending invites by player id while the live dictionary is keyed by invite
-  id.
-- `remove_member` erases `{"id": target_id}` from `members`. That partial
-  dictionary is not the stored member row (which also carries `rank` and
-  `joined_at`), so the player->guild mapping is removed but the roster row
-  may remain. This needs a focused receipt before roster management is
-  described as durable.
-- `_alliances` is in memory only. Faction-guild alliances live in
-  `FactionManager` under `faction:alliance:<guild_id>`; these are two
-  different alliance concepts and must not be conflated.
+The row carries roster, ranks, `rank_permissions`, `info`, `settings`, notice,
+MOTD, bank (gold, items, logs), pending applications, pending guild invites and
+the audit trail. `_load_guilds` validates every row whole: a parseable but
+broken row (bad roster, leader off the roster, invalid rank, wrong field types)
+or a torn row (unparseable JSON from a crash mid-write) is flagged
+(`get_corrupt_guild_ids`, `get_load_refusal`, `guild_load_refused` signal), left
+unloaded, and kept in the store for repair, with the named log line
+`GuildService: guild row <key> refused (corrupt): <reason>; guild left unloaded,
+row kept`. Missing optional sections (bank, audit, applications, invites,
+settings) are rebuilt with defaults instead of refusing the guild.
+
+`_alliances` and pending alliance invites remain in memory only by design; they
+are not guild membership state. Faction-guild alliances live in
+`FactionManager` under `faction:alliance:<guild_id>`; these are two different
+alliance concepts and must not be conflated.
 
 None of these gaps affect the territory overlay, which has its own
 `DictStore` round-trip receipt and does not depend on guild persistence.
@@ -121,17 +124,21 @@ None of these gaps affect the territory overlay, which has its own
   `TerritoryService` reload. It also covers the command surface.
 - `game/tests/test_data_naming_lint.gd` validates faction and species
   references, including the absence of the retired `controlled_zones` field.
-- There is no standalone `test_guild_service.gd`. The persistence and roster
-  gaps above are read from the implementation, not certified by a test.
+- `game/tests/test_guild_durability.gd` (T116-SYN-KPH7M, `[economy]`) is the
+  durability receipt: build a guild, restart the service, prove roster, ranks,
+  settings, bank, invitations, applications and audit come back; corrupt-row
+  refusal; torn-row (crash mid-write) refusal; missing optional sections rebuilt;
+  and disband tombstone history.
 
 ## Open decisions
 
-1. Make guild state durable: define one key layout, persist every mutation,
-   and add a create -> mutate -> reload receipt.
-2. Decide whether `remove_member` should repair the roster or whether the
-   roster is rebuilt from the player mapping. Do not leave both shapes.
-3. Add a guild war record only when there is a stake, a resolution rule and
-   a way to read the result. A `/gwar` command without those is a label.
+1. ~~Make guild state durable~~ (done, T116-SYN-KPH7M: one row per guild in the
+   named `guilds` store, one `_commit_guild` write path, audit trail, whole-row
+   refusal).
+2. ~~Decide whether `remove_member` should repair the roster~~ (done: the roster
+   row is removed by id; `test_guild_roster` and `test_guild_durability` pin it).
+3. Add a guild war record only when there is a stake, a resolution rule and a
+   way to read the result. A `/gwar` command without those is a label.
 4. Unify or explicitly separate guild alliances (`GuildService._alliances`)
    and faction-guild alliances (`FactionManager._guild_alliances`).
 5. Decide who may spend guild gold: `WITHDRAW_GOLD` is defined but the

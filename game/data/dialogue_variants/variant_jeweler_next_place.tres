@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_jeweler_next_place"
+next_unwalked = "some"
+dialogue_id = "jeweler_haven_intro"
+node_index = 5
+speaker = "Haven Jeweler"
+priority = -1
+text = "Where should you walk, dear? I know where the sea pays and where the bench pays, and neither one is a road. The record says: {next_unwalked}. Go and see what it is worth."

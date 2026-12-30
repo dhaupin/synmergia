@@ -6,6 +6,7 @@
 script = ExtResource("1")
 id = "bandit"
 display_name = "Bandit"
+icon_path = "res://icons/enemies/bandit.png"
 description = "A desperate outlaw who preys on travelers and merchants. Wields a rusty blade."
 enemy_type = 0
 level = 5
@@ -43,7 +44,6 @@ skills = Array[String](["monster_cleave"])
 equipment_ids = ["wep_iron_axe", "arm_leather_chest", "wep_iron_wristguard"]
 hitbox_profile_id = "hitbox_humanoid"
 model_id = "enemy_bandit"
-icon_path = ""
 animation_set = "humanoid"
 respawn_time = 60.0
 despawn_time = 0.0

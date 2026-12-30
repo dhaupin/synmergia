@@ -81,8 +81,20 @@ const TICK_HZ: float = 20.0
 ## list changes a handful of times a session, so this is a heal for a lost
 ## packet, not a stream.
 const ROSTER_RESEND_SEC: float = 1.0
+## THE SESSION ROOM CAP: one host + up to MAX_CLIENTS joined guests (8 seats).
+## The host listens with REFUSAL_SLOTS on top of this cap so a guest past the
+## cap is accepted at the socket and REFUSED BY NAME at its hello
+## ("net refused: session full (7 clients)"), never dropped silently. It must
+## stay below GameConfig.Network.MAX_PLAYERS (the per-process ENet ceiling).
 const MAX_CLIENTS: int = 7
+## Extra ENet listen slots past the cap: each lets one over-cap guest reach
+## the hello handler and hear its named refusal.
+const REFUSAL_SLOTS: int = 8
 const DEFAULT_PORT: int = 10555
+## Longest body id a peer may claim at its handshake. A real agent id is a
+## record name, far below this; the cap keeps a bad hello from carrying an
+## unbounded string into the roster and the published state.
+const MAX_AGENT_ID_CHARS: int = 64
 ## Refusals all start with this, so a caller can tell a wire refusal from a
 ## local error without matching on prose.
 const REFUSAL_PREFIX: String = "net refused: "
@@ -220,7 +232,16 @@ var last_move_error: String = ""
 ## {mode, gap_before, gap_after, at} ({} before one, and after a refusal).
 var last_settle: Dictionary = {}
 
+## Named refusals this host has sent over the wire (hello cap, secret,
+## version, bad packet). A soak reads this to separate a refusal from a drop.
+var refusals_sent: int = 0
+
 var _peer: ENetMultiplayerPeer = null
+## Peer ids ENet reported gone since the last reap. The transport emits
+## `peer_disconnected` during poll; reading `get_peer(id)` for a peer that has
+## already gone logs an engine error (ENet's own `!peers.has(p_id)` guard), so
+## the signal is the one honest source of truth for a leave.
+var _gone_peers: Array = []
 var _secret: String = ""
 var _tick: int = 0
 ## The host's own last accepted intent tick. The host is a row of its own
@@ -270,10 +291,12 @@ func host(port: int = DEFAULT_PORT, secret: String = "") -> Dictionary:
 	if is_live():
 		return {"ok": false, "reason": "net refused: this session is already live"}
 	var peer := ENetMultiplayerPeer.new()
-	var err: int = peer.create_server(port, MAX_CLIENTS)
+	var err: int = peer.create_server(port, MAX_CLIENTS + REFUSAL_SLOTS)
 	if err != OK:
 		return {"ok": false, "reason": "net refused: cannot bind port %d (%s)" % [port, error_string(err)]}
 	_peer = peer
+	_gone_peers.clear()
+	peer.peer_disconnected.connect(_on_enet_peer_disconnected)
 	_secret = secret
 	role = Role.HOSTING
 	_tick = 0
@@ -285,6 +308,7 @@ func host(port: int = DEFAULT_PORT, secret: String = "") -> Dictionary:
 	_roster_resend_accum = 0.0
 	roster_revision = 0
 	roster_messages = 0
+	refusals_sent = 0
 	last_error = ""
 	close_reason = ""
 	return {"ok": true, "reason": ""}
@@ -565,6 +589,20 @@ func bind_seat_body(peer_id: int, body) -> Dictionary:
 		var body_id: String = str(body.get("entity_id"))
 		if not body_id.strip_edges().is_empty() and body_id != claimed:
 			return {"ok": false, "reason": REFUSAL_PREFIX + "seat body '%s' is not the body peer %d claimed ('%s')" % [body_id, peer_id, claimed]}
+	# One body, one peer. A body already seated to another peer is refused by
+	# name, so a later seat can never take a body another peer holds.
+	var seated_peers: Array = _seat_bodies.keys()
+	seated_peers.sort()
+	for raw in seated_peers:
+		var other := int(raw)
+		if other == peer_id:
+			continue
+		if _seat_bodies.get(raw) == body:
+			return {"ok": false,
+				"reason": REFUSAL_PREFIX + "seat body '%s' is already seated by peer %d" % [claimed, other]}
+		if peer_agent(other) == claimed:
+			return {"ok": false,
+				"reason": REFUSAL_PREFIX + "body id '%s' is already seated by peer %d" % [claimed, other]}
 	_seat_bodies[peer_id] = body
 	return {"ok": true, "reason": ""}
 
@@ -971,6 +1009,7 @@ func close(reason: String = "closed by caller") -> void:
 	if _peer != null:
 		_peer.close()
 		_peer = null
+	_gone_peers.clear()
 	role = Role.OFFLINE
 	_joined_ok = false
 	_awaiting_welcome = false
@@ -1125,17 +1164,35 @@ func _send_to(peer_id: int, message: Dictionary) -> void:
 	_peer.put_packet(var_to_bytes(message))
 
 
+## Log a refusal through GameLog when this session runs inside a tree with the
+## autoload; a bare RefCounted probe has none, so the refusal still goes out on
+## the wire and is counted in `refusals_sent`.
+func _refusal_log(level: String, message: String) -> void:
+	var ml := Engine.get_main_loop()
+	if not (ml is SceneTree):
+		return
+	var gl = (ml as SceneTree).root.get_node_or_null("GameLog")
+	if gl != null:
+		gl.call(level, message)
+
+
+func _on_enet_peer_disconnected(peer_id: int) -> void:
+	if not _gone_peers.has(peer_id):
+		_gone_peers.append(peer_id)
+
+
 func _reap_peers() -> void:
 	if _peer == null:
 		return
 	var lost: bool = false
-	for id in _peers.keys():
-		var p: ENetPacketPeer = _peer.get_peer(id)
-		if p == null or p.get_state() != ENetPacketPeer.STATE_CONNECTED:
+	for raw_id in _gone_peers:
+		var id: int = int(raw_id)
+		if _peers.has(id):
 			_peers.erase(id)
 			_last_move.erase(id)
 			lost = true
 			peer_left.emit(id)
+	_gone_peers.clear()
 	if lost:
 		_send_roster()
 	# A peer that is gone cannot keep a body the host resolves effects on.
@@ -1287,7 +1344,17 @@ func _handle_host_message(from: int, kind: String, message: Dictionary) -> void:
 	if secret != _secret:
 		_refuse(from, "wrong secret")
 		return
-	_peers[from] = {"agent": str(message.get("agent", "")), "tick": 0}
+	# THE ROOM CAP. A guest past MAX_CLIENTS is refused by name; it never
+	# enters the roster and the host logs the refusal.
+	if _peers.size() >= MAX_CLIENTS:
+		_refuse(from, "session full (%d clients)" % MAX_CLIENTS)
+		return
+	var claimed_agent: String = str(message.get("agent", "")).strip_edges()
+	var claim_refusal: String = _hello_refusal(from, claimed_agent)
+	if not claim_refusal.is_empty():
+		_refuse(from, claim_refusal)
+		return
+	_peers[from] = {"agent": claimed_agent, "tick": 0}
 	_send_to(from, {"type": MSG_WELCOME, "peer_id": from, "tick": _tick,
 		"version": protocol_version})
 	peer_joined.emit(from)
@@ -1296,10 +1363,35 @@ func _handle_host_message(from: int, kind: String, message: Dictionary) -> void:
 	_send_roster()
 
 
+## Why the host refuses a peer's claimed body id at its handshake, or "" when
+## the claim is accepted. One body id belongs to one peer and never to the
+## host's own body: a duplicate claim would let an early peer be seated under a
+## later player's id (`bind_seat_for_body`) and cast as that player. An empty
+## claim is accepted: it seats no body at all and is only a roster row.
+func _hello_refusal(from: int, claimed_agent: String) -> String:
+	if claimed_agent.length() > MAX_AGENT_ID_CHARS:
+		return "body id claimed by peer %d is longer than %d characters" % [from, MAX_AGENT_ID_CHARS]
+	if claimed_agent.is_empty():
+		return ""
+	if claimed_agent == str(agent_id).strip_edges():
+		return "peer %d claimed the host's own body id '%s'" % [from, claimed_agent]
+	var peers: Array = _peers.keys()
+	peers.sort()
+	for raw in peers:
+		var other := int(raw)
+		if other == from:
+			continue
+		if str((_peers[raw] as Dictionary).get("agent", "")) == claimed_agent:
+			return "body id '%s' claimed by peer %d is already claimed by peer %d" % [claimed_agent, from, other]
+	return ""
+
+
 func _refuse(peer_id: int, why: String) -> void:
 	var reason: String = REFUSAL_PREFIX + why
 	_send_to(peer_id, {"type": MSG_REFUSED, "reason": reason})
 	last_error = reason
+	refusals_sent += 1
+	_refusal_log("warn", "NetSession: refused peer %d: %s" % [peer_id, reason])
 	# The host keeps its own world; it only stops speaking to this peer.
 	_peers.erase(peer_id)
 	_seat_bodies.erase(peer_id)

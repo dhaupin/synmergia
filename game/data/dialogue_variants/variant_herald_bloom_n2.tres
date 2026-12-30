@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_herald_bloom_n2"
+weather_event = "bloom_stir"
+weather_band = "storm"
+dialogue_id = "concord_herald_intro"
+node_index = 2
+speaker = "Concord Herald"
+priority = 0
+text = "The Concord does not judge the Bloom, but it does record it. A warm storm and a stirring Gloamwood go in the same ledger as any other sky."

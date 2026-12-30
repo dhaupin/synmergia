@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "akkan_storm_aura"
 display_name = "Storm Aura"
 description = "Summons a storm aura that damages nearby enemies and provides an attack speed buff to allies."
+icon_path = "res://icons/skills/akkan_storm_aura.png"
 skill_type = 5
 target_type = 2
 mana_cost = 45

@@ -6,6 +6,7 @@
 script = ExtResource("1")
 id = "salt_wretch"
 display_name = "Salt Wretch"
+icon_path = "res://icons/enemies/salt_wretch.png"
 description = "A pan-crusted thing with shimmering brine for skin, half-dissolved out of a skin by the salt it hoards. Wanderers say the wretch's face is always a crowd's worth of closed eyes."
 enemy_type = 0
 level = 20
@@ -43,7 +44,6 @@ xp_reward = 425
 skills = Array[String](["monster_grip"])
 movement_profile_id = ""
 hitbox_profile_id = ""
-icon_path = ""
 scale = 1.0
 animation_set = "humanoid"
 model_id = "enemy_salt_wretch"

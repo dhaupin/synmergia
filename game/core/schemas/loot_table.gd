@@ -11,6 +11,10 @@ class_name LootTable
 
 # Drop configuration -- serializable arrays for .tres files
 @export var entries: Array[Dictionary] = []
+## The CurrencyData record this table's currency rows pay ("" = the default
+## wallet). The currency identity lives once on the record; each row in
+## `currency_drops` carries only amounts and rates.
+@export var currency_id: String = ""
 @export var currency_drops: Array[Dictionary] = []
 
 # Drop rate modifiers
@@ -143,13 +147,12 @@ func roll_drop(rng: RandomNumberGenerator = null, drop_multiplier: float = 1.0) 
 	for d in currency_drops:
 		if d.get("is_guaranteed", false) or rng.randf() <= minf(float(d.get("drop_rate", 1.0)) * drop_multiplier, 1.0):
 			var amount := rng.randi_range(d.get("min_amount", 0), d.get("max_amount", 0))
-			var cid: String = d.get("currency_id", "gold")
-			# Gold has one canonical result key. Data may spell it either
-			# "gold" or the full resource id "currency_gold"; the consumers
-			# (enemy_data.roll_loot, GroundLootService) read gold as "gold", so
-			# a "currency_gold" entry used to be silently dropped as a phantom
-			# currency. Normalize at the source.
-			if cid == "currency_gold":
+			# The table names its currency once (`currency_id`); the drop rows
+			# carry only amounts and rates. Gold has one canonical result key:
+			# the consumers (enemy_data.roll_loot, GroundLootService) read gold
+			# as "gold", so normalize the record id at the source.
+			var cid: String = currency_id
+			if cid.is_empty() or cid == "currency_gold":
 				cid = "gold"
 			result.currency[cid] = result.currency.get(cid, 0) + amount
 			result.got_any = true

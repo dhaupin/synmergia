@@ -109,7 +109,7 @@ func _run() -> void:
 	_check("the derived sky spans several classes (a one-class galaxy would be a broken map)", \
 		saw_class.size() >= 3)
 
-	# ---- D. The galaxy tier's own anchor evaluates -------------------------------
+	# ---- D. The galaxy anchor facet evaluates ----------------------------------
 	var ds = root.get_node_or_null("DataService")
 	_check("DataService present in script mode", ds != null)
 	if ds == null:
@@ -117,10 +117,11 @@ func _run() -> void:
 		return
 	if not ds._loaded:
 		ds.load_all_data()
-	var galaxy = ds.get_calibration_tier("calibration_galaxy")
-	_check("the galaxy tier anchors on an NSC-9 facility", \
-		str(galaxy.anchor).begins_with("nsc9:"))
-	var fac: int = int(str(galaxy.anchor).trim_prefix("nsc9:").to_int())
+	# Round 9: calibration_galaxy is cut (test-only tier); the anchor is the
+	# NSC-9 facility the star cell primitive uses.
+	_check("calibration_galaxy is cut (no runtime reader)",
+		ds.get_calibration_tier("calibration_galaxy") == null)
+	var fac: int = int(str("nsc9:0").trim_prefix("nsc9:").to_int())
 	var sky = SC.new(128)
 	var galaxy_universe: PackedByteArray = reg.universe_seed()
 	var visible: int = sky.observe_facet(galaxy_universe, fac, 1, "probe")
@@ -156,11 +157,9 @@ func _run() -> void:
 	_check("a found star's record carries its address", \
 		hit.is_empty() or int(hit["address"]) == nsc9.encode_int(0, 1, 0))
 
-	# ---- G. The cosmic constants are reachable -------------------------------------
-	var uni = ds.get_calibration_tier("calibration_universe")
-	_check("c is declared where the ladder will consume it", uni.light_speed_m_s == 299792458.0)
-	_check("H0 is declared for the day the lattice stretches", \
-		uni.expansion_rate_h0_km_s_mpc == 67.4)
+	# ---- G. The cut universe tier leaves no record behind ---------------------------
+	_check("calibration_universe is cut (no runtime reader)",
+		ds.get_calibration_tier("calibration_universe") == null)
 
 	# ---- H. QC: the phantom-star law (out-of-domain coordinates refused) ----------
 	# Facility/axis only span 0..999 in the NSC-9 decimal format. A

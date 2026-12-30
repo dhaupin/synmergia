@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "human_marksman_sig"
 display_name = "Predator Strike"
 description = "SIGNATURE Human Ranger technique adapted for human reflexes. Marks a target for increased damage from all sources, revealing stealthed enemies."
+icon_path = "res://icons/skills/human_marksman_sig.png"
 skill_type = 1
 target_type = 2
 mana_cost = 60

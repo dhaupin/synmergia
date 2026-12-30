@@ -312,8 +312,10 @@ func _webhook_call(webhook, purchase_for: String, event: String, secret: String,
 	var bytes: PackedByteArray = JSON.stringify({"purchase_id": body_purchase, "event": event, "ts": ts}).to_utf8_buffer()
 	var headers := {}
 	if variant in [1, 2, 3, 4, 5]:
-		var signed := _hmac_hex(secret if variant != 1 else "WRONG_NEVER_SEALED", bytes)
-		headers = {"x-synmergia-signature": "t=%d, v1=%s" % [ts, signed]}
+		var ts_text := str(int(ts))
+		var signed_bytes: PackedByteArray = (ts_text + ".").to_utf8_buffer() + bytes
+		var signed := _hmac_hex(secret if variant != 1 else "WRONG_NEVER_SEALED", signed_bytes)
+		headers = {"x-synmergia-signature": "t=%s, v1=%s" % [ts_text, signed]}
 	return webhook.handle_webhook(bytes, headers)
 
 func _hmac_hex(secret: String, bytes: PackedByteArray) -> String:

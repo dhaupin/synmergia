@@ -6,6 +6,7 @@
 script = ExtResource("1")
 id = "drowned_custodian"
 display_name = "Drowned Custodian"
+icon_path = "res://icons/enemies/drowned_custodian.png"
 description = "The sea keeps her clerks too: a custodian who went under with her ledger and never stopped filing. She writes the accounts of what the tide takes and demands payment on the spot."
 enemy_type = 0
 level = 55
@@ -43,7 +44,6 @@ xp_reward = 4600
 skills = Array[String](["monster_slam", "monster_wail"])
 movement_profile_id = ""
 hitbox_profile_id = ""
-icon_path = ""
 scale = 1.1
 animation_set = "humanoid"
 model_id = "enemy_drowned_custodian"

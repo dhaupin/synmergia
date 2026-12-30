@@ -4,6 +4,10 @@ extends Node
 # QoSService uses static shim methods (AGENTS.md allowlist); the const is required.
 const QoSService = preload("res://core/autoload/qos_service.gd")
 
+## The durable deed book the housing service writes (`housing:owned`).
+## Dialogue reads the same store instead of keeping a copy or new state.
+const DictStore = preload("res://adapters/persistence/dict_store.gd")
+
 ## Tree-safe GameLog lookup (script-mode-safe; the bare identifier
 ## fails compile when autoloads are absent -- script mode has no autoloads).
 func _glog() -> Node:
@@ -89,7 +93,8 @@ const DialogueData = preload("res://core/schemas/dialogue_data.gd")
 # a 3-node cyclic preload that 4.7.2 rejects. MenuManager exposes a
 # static open_menu() facade, so the call site below resolves it
 # lazily via the class_name registered when menu_manager.gd loads.
-const ShopUI = preload("res://ui/components/shop_ui.gd")
+# ShopUI is a UI screen (T097): loaded on first OPEN_SHOP, not with
+# the autoload compile.
 const UIStyles = preload("res://ui/components/ui_styles.gd")
 
 var _dialogues: Dictionary = {}
@@ -102,6 +107,17 @@ var _current_node: int = 0
 ## the NPCData id, so dialogue_ended must carry THIS, not the tree's.
 var _current_npc_id: String = ""
 var _dialogue_seen: Dictionary = {}  # dialogue_id -> max node index reached (per-player memory, prd-dialogue sec.3)
+## Per-visit repeat-talk memory: "tree|node|speaker" -> the last few variant
+## row ids shown at that node, oldest first. In-memory beside _dialogue_seen;
+## never persisted or sent over the wire.
+var _talk_memory: Dictionary = {}
+const TALK_MEMORY_DEPTH := 3
+## Pending next-unwalked hint per dialogue tree (T142): tree_id ->
+## {"place_id": String, "title": String}, recorded when a next_unwalked
+## "some" row is spoken and cleared when its callback row is shown or the
+## talk memory resets. In-memory; never persisted or sent over the wire.
+var _hint_choices: Dictionary = {}
+var _shown_node: Dictionary = {}  # the node view presented for the current step
 
 signal dialogue_started(npc_id: String, dialogue_id: String)
 signal dialogue_ended(npc_id: String, dialogue_id: String)
@@ -132,6 +148,264 @@ func _load_dialogues() -> void:
 func get_dialogue(dialogue_id: String) -> DialogueData:
 	return _dialogues.get(dialogue_id)
 
+## Test/debug override for the weather band. Empty = read the live band from
+## the world's AmbienceDriver (the node that resolves weather.gd).
+var weather_band_override: String = ""
+## Test/debug override for the named weather event (a weather_events id).
+## Empty = read the active events from the live AmbienceDriver.
+var weather_event_override: String = ""
+
+func set_weather_band_override(band: String) -> void:
+	weather_band_override = band
+
+func set_weather_event_override(event_id: String) -> void:
+	weather_event_override = event_id.to_lower()
+
+## The weather band the player is under right now: the resolved state name
+## (clear / cloudy / rain / storm / aurora) from the world's AmbienceDriver.
+## Empty before the first resolve (no driver, lobby, headless script).
+func current_weather_band() -> String:
+	if weather_band_override != "":
+		return weather_band_override.to_lower()
+	var drv := _ambience_driver()
+	if drv != null and drv.has_method("current_band"):
+		return str(drv.current_band()).to_lower()
+	return ""
+
+## The active named weather event ids right now (storm_pack, fog_mystery,
+## aurora_window, kp_gate, bloom_stir), read from the AmbienceDriver.
+func current_weather_events() -> Array:
+	if weather_event_override != "":
+		return [weather_event_override.to_lower()]
+	var drv := _ambience_driver()
+	if drv != null and drv.has_method("current_sky_events"):
+		return drv.current_sky_events()
+	return []
+
+## The primary named weather event, or "" when the sky names none.
+func current_weather_event() -> String:
+	var evs := current_weather_events()
+	return str(evs[0]) if not evs.is_empty() else ""
+
+func _ambience_driver() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return null
+	var drv: Node = tree.root.find_child("AmbienceDriver", true, false)
+	if drv == null and tree.current_scene != null:
+		drv = tree.current_scene.find_child("AmbienceDriver", true, false)
+	return drv
+
+## The local player's housing deed plot id, read fresh from the durable deed
+## book the housing service writes (`housing:owned`). Empty when the player
+## holds no deed, when the deed is gone, or when it moved to another plot;
+## a deed row then stops matching and the authored greeting returns.
+func _local_deed_plot() -> String:
+	var pid := get_local_player_id()
+	if pid == "":
+		return ""
+	var raw: Variant = DictStore.new().get_kv("housing:owned")
+	if not (raw is Dictionary):
+		return ""
+	var plots: Array = (raw as Dictionary).keys()
+	plots.sort()
+	for plot_id in plots:
+		var deed: Variant = (raw as Dictionary)[plot_id]
+		if deed is Dictionary and str((deed as Dictionary).get("owner_id", "")) == pid:
+			return str(plot_id)
+	return ""
+
+## Test / script seam: pin the local place id without a live ZoneManager.
+## Empty clears the override and restores the live zone lookup.
+var _local_place_override: String = ""
+## Test / script seam: pin the last walked place id without a live ledger.
+## Empty clears the override and restores the live ZoneManager lookup.
+var _last_band_override: String = ""
+
+
+func set_local_place_override(place_id: String) -> void:
+	_local_place_override = place_id.strip_edges()
+
+
+func set_last_band_override(place_id: String) -> void:
+	_last_band_override = place_id.strip_edges()
+
+
+## The zone the local player stands in, or "" outside every zone.
+func _local_place_id() -> String:
+	if _local_place_override != "":
+		return _local_place_override
+	var pm := _pmgr()
+	var player = pm.get_local_player() if pm != null and pm.has_method("get_local_player") else null
+	if player == null or not is_instance_valid(player):
+		return ""
+	var tree := Engine.get_main_loop() as SceneTree
+	var zm = tree.root.get_node_or_null("ZoneManager") if tree and tree.root else null
+	if zm != null and zm.has_method("get_entity_zone_id"):
+		return str(zm.get_entity_zone_id(player))
+	return ""
+
+
+## The last place the local player walked this session, from the shared
+## ZoneManager visit ledger (T131). A band id when the last walked place was
+## a band; a zone id when it was a zone; "" with no walk yet.
+func _local_last_band_id() -> String:
+	if _last_band_override != "":
+		return _last_band_override
+	var pm := _pmgr()
+	var player = pm.get_local_player() if pm != null and pm.has_method("get_local_player") else null
+	if player == null or not is_instance_valid(player):
+		return ""
+	var tree := Engine.get_main_loop() as SceneTree
+	var zm = tree.root.get_node_or_null("ZoneManager") if tree and tree.root else null
+	if zm != null and zm.has_method("last_visited_place_id"):
+		var eid := str(player.entity_id) if "entity_id" in player else ""
+		return str(zm.last_visited_place_id(eid))
+	return ""
+
+
+## The places the local player has walked this session, from the shared
+## ZoneManager visit ledger (T138). Empty when no local player is set.
+func _local_visited_place_ids() -> Array:
+	var pm := _pmgr()
+	var player = pm.get_local_player() if pm != null and pm.has_method("get_local_player") else null
+	if player == null or not is_instance_valid(player):
+		return []
+	var tree := Engine.get_main_loop() as SceneTree
+	var zm = tree.root.get_node_or_null("ZoneManager") if tree and tree.root else null
+	if zm != null and zm.has_method("visited_place_ids"):
+		var eid := str(player.entity_id) if "entity_id" in player else ""
+		return zm.visited_place_ids(eid)
+	return []
+
+
+## The weather-, deed- or lore-aware line for this node, or the node's own
+## text. Reads the data/dialogue_variants table through DataService: a row
+## applies when its weather_band (and weather_event, when set) matches the
+## current sky, its deed_plot (when set) matches the local player's deed from
+## the durable housing store, its lore_zone (when set) matches the zone the
+## local player stands in, its last_band (when set) matches the last place in
+## the shared visit ledger, and its dialogue_id / node_index / speaker narrow
+## to this line. A row's `{lore_detail}` is filled from its lore source (the
+## walked band, else the standing zone) world_content overview. Candidate rows sort by priority (high wins),
+## visit_ordinal (low first), then id. Among the rows that match, the first
+## one not used in the last TALK_MEMORY_DEPTH talks at this node wins; when all
+## were used, the one used longest ago wins. With one matching row the pick is
+## unchanged, so repeat memory never blanks a line.
+func _weather_variant_text(node: Dictionary, base_text: String, remember := true) -> String:
+	var band := current_weather_band()
+	var events := current_weather_events()
+	if _current_dialogue == null:
+		return base_text
+	var ds = _data_svc()
+	if ds == null or not ds.has_method("get_all_dialogue_variants"):
+		return base_text
+	var tree_id := str(_current_dialogue.id)
+	var spk := str(node.get("speaker", ""))
+	var deed_plot := _local_deed_plot()
+	var current_place := _local_place_id()
+	var last_band_walked := _local_last_band_id()
+	# T138: whether an unwalked place exists, and the shared hint sentence,
+	# both from the same helper and ledger the card, Chronicle and Codex read.
+	var next_visited := _local_visited_place_ids()
+	var next_state := ""
+	var next_hint := ""
+	if ds.has_method("next_unwalked_place") and ds.has_method("next_unwalked_hint"):
+		next_state = "none" if ds.next_unwalked_place(next_visited).is_empty() else "some"
+		next_hint = str(ds.next_unwalked_hint(next_visited))
+	# T142: the callback state for this tree's pending hint. "arrived" when the
+	# place this tree hinted is now in the visited ledger; the title fills the
+	# callback line's `{hinted_place}`.
+	var hint_state := ""
+	var hinted_title := ""
+	var pending_hint: Dictionary = _hint_choices.get(tree_id, {})
+	if not pending_hint.is_empty():
+		var hinted_id := str(pending_hint.get("place_id", ""))
+		if hinted_id != "" and next_visited.has(hinted_id):
+			hint_state = "arrived"
+			hinted_title = str(pending_hint.get("title", hinted_id))
+	var candidates: Array = []
+	for row in ds.get_all_dialogue_variants():
+		if row == null or not row.has_method("applies_to"):
+			continue
+		if row.applies_to(band, events, tree_id, _current_node, spk, deed_plot, current_place, last_band_walked, next_state, hint_state):
+			candidates.append(row)
+	if candidates.is_empty():
+		return base_text
+	candidates.sort_custom(func(a, b): return _variant_better(_variant_rank(a), _variant_rank(b)))
+	var mem_key := "%s|%d|%s" % [tree_id, _current_node, spk]
+	var recent: Array = _talk_memory.get(mem_key, [])
+	var chosen = candidates[0]
+	var fresh := false
+	for row in candidates:
+		if not recent.has(str(row.get("id"))):
+			chosen = row
+			fresh = true
+			break
+	if not fresh:
+		# Every candidate was used recently: take the one used longest ago.
+		var oldest_pos := 9999
+		for row in candidates:
+			var pos := recent.find(str(row.get("id")))
+			if pos >= 0 and pos < oldest_pos:
+				oldest_pos = pos
+				chosen = row
+	if remember:
+		var used: Array = recent.duplicate()
+		used.append(str(chosen.get("id")))
+		while used.size() > TALK_MEMORY_DEPTH:
+			used.pop_front()
+		_talk_memory[mem_key] = used
+		# T142: a spoken next-unwalked hint becomes this tree's pending hint;
+		# a spoken callback consumes it, so the receipt fires once per choice.
+		if str(chosen.get("next_unwalked")) == "some" and ds.has_method("next_unwalked_place"):
+			var nxt: Dictionary = ds.next_unwalked_place(next_visited)
+			if not nxt.is_empty():
+				note_hint_choice(tree_id, str(nxt.get("place_id", "")), str(nxt.get("title", "")))
+		elif str(chosen.get("hint_return")) == "arrived":
+			_hint_choices.erase(tree_id)
+	var lore_source := str(chosen.lore_source_id()) if chosen.has_method("lore_source_id") else ""
+	if lore_source == "":
+		lore_source = str(chosen.get("lore_zone")) if chosen.get("lore_zone") != null else ""
+	var lore_detail := ""
+	if lore_source != "" and ds.has_method("get_lore_detail"):
+		lore_detail = str(ds.get_lore_detail(lore_source))
+	if chosen.has_method("resolved_text"):
+		return str(chosen.resolved_text(lore_detail, next_hint, hinted_title))
+	return str(chosen.get("text"))
+
+func _variant_rank(row) -> Array:
+	return [int(row.get("priority")), int(row.get("visit_ordinal")), str(row.get("id"))]
+
+func _variant_better(a: Array, b: Array) -> bool:
+	if int(a[0]) != int(b[0]):
+		return int(a[0]) > int(b[0])
+	if int(a[1]) != int(b[1]):
+		return int(a[1]) < int(b[1])
+	return str(a[2]) < str(b[2])
+
+## Record the next-unwalked hint a tree just gave, so its opening node can
+## acknowledge the walk when the local player arrives (T142). Also a test
+## seam for rows that need a pending hint without walking the tree.
+func note_hint_choice(tree_id: String, place_id: String, title: String) -> void:
+	if tree_id == "" or place_id == "":
+		return
+	_hint_choices[tree_id] = {"place_id": place_id, "title": title if title != "" else place_id}
+
+## The pending next-unwalked hint for a tree, or {} when none is pending.
+func pending_hint_choice(tree_id: String) -> Dictionary:
+	return (_hint_choices.get(tree_id, {}) as Dictionary).duplicate()
+
+## Clear the per-visit repeat-talk memory and pending hint receipts (tests
+## and a fresh session).
+func reset_talk_memory() -> void:
+	_talk_memory.clear()
+	_hint_choices.clear()
+
+func recent_talk_rows(tree_id: String, node_index: int, speaker: String) -> Array:
+	var mem_key := "%s|%d|%s" % [tree_id, node_index, speaker]
+	return (_talk_memory.get(mem_key, []) as Array).duplicate()
+
 func start_dialogue(npc_id: String, dialogue_id: String) -> bool:
 	# QoS: Rate limit dialogue starts
 	var player_id := get_local_player_id()
@@ -149,7 +423,7 @@ func start_dialogue(npc_id: String, dialogue_id: String) -> bool:
 	_current_node = 0
 	_mark_seen(dialogue_id, 0)
 	dialogue_started.emit(_current_npc_id, _esc(dialogue_id))
-	node_changed.emit(_current_node, _node_to_dict(dialogue.get_node(_current_node)))
+	node_changed.emit(_current_node, _present_current_node())
 	return true
 
 func advance() -> Dictionary:
@@ -166,7 +440,7 @@ func advance() -> Dictionary:
 	if _current_node < 0 or _current_node >= _current_dialogue.nodes.size():
 		end_dialogue()
 		return {}
-	var node_dict := _node_to_dict(_current_dialogue.get_node(_current_node))
+	var node_dict := _present_current_node()
 	node_changed.emit(_current_node, node_dict)
 	return node_dict
 
@@ -198,7 +472,7 @@ func select_choice(choice_index: int) -> Dictionary:
 	if _current_node < 0 or _current_node >= _current_dialogue.nodes.size():
 		end_dialogue()
 		return {}
-	var node_dict := _node_to_dict(_current_dialogue.get_node(_current_node))
+	var node_dict := _present_current_node()
 	node_changed.emit(_current_node, node_dict)
 	return node_dict
 
@@ -207,7 +481,15 @@ func get_current_node() -> Dictionary:
 		return {}
 	if _current_node < 0 or _current_node >= _current_dialogue.nodes.size():
 		return {}
-	return _node_to_dict(_current_dialogue.get_node(_current_node))
+	if not _shown_node.is_empty():
+		return _shown_node.duplicate(true)
+	return _node_to_dict(_current_dialogue.get_node(_current_node), false)
+
+## Resolve the current node ONCE for display, so a later getter read never
+## consumes another repeat-talk line.
+func _present_current_node() -> Dictionary:
+	_shown_node = _node_to_dict(_current_dialogue.get_node(_current_node))
+	return _shown_node.duplicate(true)
 
 func _has_choices(node: Dictionary) -> bool:
 	if not node.has("choices"):
@@ -215,7 +497,7 @@ func _has_choices(node: Dictionary) -> bool:
 	var choices: Array = node["choices"]
 	return not choices.is_empty()
 
-func _node_to_dict(node: Dictionary) -> Dictionary:
+func _node_to_dict(node: Dictionary, remember := true) -> Dictionary:
 	var choices: Array[Dictionary] = []
 	if node.has("choices"):
 		for choice: Dictionary in node["choices"]:
@@ -223,9 +505,10 @@ func _node_to_dict(node: Dictionary) -> Dictionary:
 				"text": choice.get("text", ""),
 				"next": choice.get("next_node", -1)
 			})
+	var speaker: String = str(node.get("speaker", ""))
 	return {
-		"speaker": node.get("speaker", ""),
-		"text": node.get("text", ""),
+		"speaker": speaker,
+		"text": _weather_variant_text(node, str(node.get("text", "")), remember),
 		"choices": choices
 	}
 
@@ -235,6 +518,7 @@ func end_dialogue() -> void:
 	_current_dialogue = null
 	_current_npc_id = ""
 	_current_node = 0
+	_shown_node = {}
 	dialogue_ended.emit(npc_id, dialogue_id)
 
 ## Per-player conversation memory (prd-dialogue sec.3): records the
@@ -348,8 +632,9 @@ func execute_action(action_type: int, action_data: Dictionary, player_id: String
 				return _follow_svc().stop_follow(player_id, "dialogue")
 		DialogActionType.OPEN_SHOP:
 			var shop_id: String = action_data.get("shop_id", "")
-			if ShopUI:
-				ShopUI.open_shop(shop_id)
+			var shop_ui: Script = load("res://ui/components/shop_ui.gd")
+			if shop_ui:
+				shop_ui.open_shop(shop_id)
 				return true
 		DialogActionType.OPEN_VAULT:
 			# The vault panel is registered as "bank" in MenuManager
@@ -360,9 +645,9 @@ func execute_action(action_type: int, action_data: Dictionary, player_id: String
 			# cyclic preload: dialog_service -> menu_manager ->
 			# dialog_ui -> dialog_service). Load it lazily at the
 			# call site instead.
-			var MenuManager = load("res://ui/components/menu_manager.gd")
-			if MenuManager:
-				MenuManager.open_menu("bank")
+			var menu_script = load("res://ui/components/menu_manager.gd")
+			if menu_script:
+				menu_script.open_menu("bank")
 				return true
 		DialogActionType.SET_WAYPOINT:
 			# Actually create the waypoint at the player's position. The old

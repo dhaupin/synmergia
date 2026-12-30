@@ -15,3 +15,4 @@ can_refresh = true
 stat_modifiers = {"strength": 10}
 stat_multipliers = {"cooldown_reduction": 0.2, "mana_regen": 6.0, "effect_duration_mult": 0.2}
 show_in_buff_bar = true
+icon_path = "res://icons/buffs/rally_dd.png"

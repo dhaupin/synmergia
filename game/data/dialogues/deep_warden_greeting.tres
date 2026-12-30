@@ -15,6 +15,8 @@ nodes = [
             {"text": "Where are we exactly?", "next_node": 1},
             {"text": "Why is the rock glowing?", "next_node": 2},
             {"text": "Do you have work for me?", "next_node": 3},
+            {"text": "What do the strata say when the Bloom stirs?", "next_node": 7},
+            {"text": "Where should I walk next?", "next_node": 11},
             {"text": "Farewell.", "next_node": -1}
         ]
     },
@@ -31,6 +33,7 @@ nodes = [
         "text": "Strata glow. It breathes once a day -- high tide when dawn hits the surface, low tide when their sun lets the wall rest. I count the tides. Somebody has to. The veins in the wall carry it like sap.",
         "choices": [
             {"text": "Counting tides. Noble work.", "next_node": 4},
+            {"text": "Does the Bloom reach down here?", "next_node": 9},
             {"text": "Back to the camp.", "next_node": 0}
         ]
     },
@@ -65,6 +68,47 @@ nodes = [
         "choices": [
             {"text": "Then I will swim it.", "next_node": -1},
             {"text": "Back to the camp.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Deep Warden",
+        "text": "They hum a little sharper when the Bloom is awake. Warm rain above the roots, and the wall carries the sound down here before it reaches the camp.",
+        "choices": [
+            {"text": "Does it reach the deep?", "next_node": 8},
+            {"text": "What is the Bloom made of?", "next_node": 9},
+            {"text": "Back to the camp.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Deep Warden",
+        "text": "It reaches. Not as a wave -- as a question. The roots ask the stone whether there is room, and the stone answers honestly. That is why the camp sits where it does.",
+        "choices": [
+            {"text": "What is the Bloom made of?", "next_node": 9},
+            {"text": "Back to the camp.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Deep Warden",
+        "text": "Something that was a network and became a patient. The old keepers would have called it a relative. I call it a neighbour we do not visit -- and I still count its tides.",
+        "choices": [
+            {"text": "What should I do when it stirs?", "next_node": 10},
+            {"text": "Back to the camp.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Deep Warden",
+        "text": "Nothing loud. Stand still, count what walks out of the trees, and do not answer a voice that uses your own name. The Bloom learns faces slowly; let it not learn yours.",
+        "choices": [
+            {"text": "Back to the camp.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Deep Warden",
+        "text": "The record keeps the count of walked ground. I only keep the count.",
+        "choices": [
+            {"text": "Back to the camp.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
         ]
     }
 ]

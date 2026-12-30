@@ -13,6 +13,8 @@
 extends SceneTree
 
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
+## GuildService now persists into the named "guilds" store (T116-SYN-KPH7M).
+const GUILD_STORE := "guilds"
 
 var _fails: int = 0
 var _checks: int = 0
@@ -105,7 +107,7 @@ func _run() -> void:
 	# The old code wrote a leader-only row on create and never erased it,
 	# so a live store holds one row per guild ever created. Two of those
 	# for one leader used to load as two guilds holding the same leader.
-	var store := DictStore.new()
+	var store := DictStore.new(GUILD_STORE)
 	var legacy := "groster_legacy"
 	store.set_kv("guild:guild_lga_1001", _row("guild_lga_1001", legacy, [_seat(legacy, 0, 1001.0)], 0))
 	store.set_kv("guild:guild_lgb_1002", _row("guild_lgb_1002", legacy, [_seat(legacy, 0, 1002.0)], 0))

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ModelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/model_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "furn_potted_megaseed"
+display_name = "Potted Megaseed"
+description = "A megaseed sprout in a gear-cog planter, curling a slow green shoot toward the light. Decoration with a grower's patience."
+kind = 1
+asset_path = "res://data/models/props/furn_potted_megaseed.glb"
+scale = 1.0
+source_path = "game/data/art/src/furn_potted_megaseed/furn_potted_megaseed.sculta"
+generator = "sculta 0.4.7 (npx -y sculta-3d eval --scene --critique)"
+license = "MIT"

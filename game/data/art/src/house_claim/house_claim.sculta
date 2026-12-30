@@ -1,0 +1,127 @@
+# house_claim.sculta -- tier-0 Claim: a timber-frame salvage-canvas tent.
+#
+# Built for the Synmergia model registry (labs/prd-models.md):
+#   res://data/models/props/house_claim.glb   runtime asset (exported, Y-up)
+#   res://data/models/props/house_claim.tres  ModelData record (kind = PROP)
+#
+# Matches game/data/houses/house_claim.tres: footprint 4 x 4 m, wall_height
+# 2.0 m, door_width 1.2 m. Sculta is Z-up; the GLB export maps sculta
+# (x, y, z) -> Godot (x, z, -y), so the FRONT wall and the doorway sit at
+# sculta y = -2.0 (Godot +Z). Pivot: base centre (z = 0 at the ground).
+#
+# Hollow shell so a first-person camera inside never sees a filled block:
+# five wall slabs + two gable triangles + two roof slabs, a timber frame
+# (corner posts, back ridge post, front lintel, doorway posts, ridge pole),
+# a bedroll visible through the flap, a lantern on the front wall, and the
+# teal wake-clasp on the right doorpost.
+#
+# Eval:
+#   npx -y sculta-3d eval --scene --critique --json \
+#     -o house_claim.glb --render house_claim.png --size 512 house_claim.sculta
+
+# --- canvas shell (front = sculta -Y == Godot +Z) --------------------------
+back_lower = box(4.0, 0.05, 2.0)
+	| mat("tent_canvas", color=(0.74, 0.68, 0.52), roughness=0.92)
+	| move(0.0, 1.975, 1.0)
+
+side_l = box(0.05, 3.9, 2.0)
+	| mat("tent_canvas", color=(0.74, 0.68, 0.52), roughness=0.92)
+	| move(-1.975, 0.0, 1.0)
+
+side_r = box(0.05, 3.9, 2.0)
+	| mat("tent_canvas", color=(0.74, 0.68, 0.52), roughness=0.92)
+	| move(1.975, 0.0, 1.0)
+
+# Front wall, two panels leaving a 1.2 m doorway: x -0.6..0.6, z 0..2.0.
+front_l = box(1.4, 0.05, 2.0)
+	| mat("tent_canvas", color=(0.74, 0.68, 0.52), roughness=0.92)
+	| move(-1.3, -1.975, 1.0)
+
+front_r = box(1.4, 0.05, 2.0)
+	| mat("tent_canvas", color=(0.74, 0.68, 0.52), roughness=0.92)
+	| move(1.3, -1.975, 1.0)
+
+# Gable triangles over the wall top (z 2.0) up to the ridge (z 2.75).
+gable_f = extrude2d([(-2.0, 2.0), (2.0, 2.0), (0.0, 2.75)], -2.0, -1.95, plane="xz")
+	| mat("tent_canvas", color=(0.74, 0.68, 0.52), roughness=0.92)
+
+gable_b = extrude2d([(-2.0, 2.0), (2.0, 2.0), (0.0, 2.75)], 1.95, 2.0, plane="xz")
+	| mat("tent_canvas", color=(0.74, 0.68, 0.52), roughness=0.92)
+
+# Roof: two sloped canvas slabs from the ridge (0, 2.75) through the wall-top
+# corners (2.0, 2.0) to a 0.05 m eave at x = 2.05, z = 1.981. Angle 20.556 deg.
+roof_l = box(2.1894, 4.24, 0.06)
+	| rot(0.0, -20.556, 0.0)
+	| mat("tent_canvas", color=(0.74, 0.68, 0.52), roughness=0.92)
+	| move(-1.0355, 0.0, 2.3937)
+
+roof_r = box(2.1894, 4.24, 0.06)
+	| rot(0.0, 20.556, 0.0)
+	| mat("tent_canvas", color=(0.74, 0.68, 0.52), roughness=0.92)
+	| move(1.0355, 0.0, 2.3937)
+
+# --- timber frame ----------------------------------------------------------
+post_fl = box(0.10, 0.10, 2.0)
+	| mat("tent_timber", color=(0.40, 0.29, 0.17), roughness=0.88)
+	| move(-1.90, -1.90, 1.0)
+
+post_fr = box(0.10, 0.10, 2.0)
+	| mat("tent_timber", color=(0.40, 0.29, 0.17), roughness=0.88)
+	| move(1.90, -1.90, 1.0)
+
+post_bl = box(0.10, 0.10, 2.0)
+	| mat("tent_timber", color=(0.40, 0.29, 0.17), roughness=0.88)
+	| move(-1.90, 1.90, 1.0)
+
+post_br = box(0.10, 0.10, 2.0)
+	| mat("tent_timber", color=(0.40, 0.29, 0.17), roughness=0.88)
+	| move(1.90, 1.90, 1.0)
+
+post_bc = box(0.10, 0.10, 2.70)
+	| mat("tent_timber", color=(0.40, 0.29, 0.17), roughness=0.88)
+	| move(0.0, 1.90, 1.35)
+
+lintel = box(3.4, 0.10, 0.10)
+	| mat("tent_timber", color=(0.40, 0.29, 0.17), roughness=0.88)
+	| move(0.0, -1.90, 2.05)
+
+doorpost_l = box(0.10, 0.10, 2.0)
+	| mat("tent_timber", color=(0.40, 0.29, 0.17), roughness=0.88)
+	| move(-0.65, -1.90, 1.0)
+
+doorpost_r = box(0.10, 0.10, 2.0)
+	| mat("tent_timber", color=(0.40, 0.29, 0.17), roughness=0.88)
+	| move(0.65, -1.90, 1.0)
+
+ridge_pole = cyl(0.06, 4.30, segs=10)
+	| rot(90.0, 0.0, 0.0)
+	| mat("tent_timber", color=(0.40, 0.29, 0.17), roughness=0.88)
+	| move(0.0, 0.0, 2.874)
+
+# --- claim markers and interior -------------------------------------------
+wake_clasp = box(0.12, 0.05, 0.18)
+	| mat("tent_teal", color=(0.30, 0.86, 0.95), emissive=(0.15, 0.75, 0.90), roughness=0.35)
+	| move(0.66, -2.025, 1.09)
+
+lantern_arm = box(0.05, 0.24, 0.05)
+	| mat("tent_timber", color=(0.40, 0.29, 0.17), roughness=0.88)
+	| move(-1.20, -2.12, 1.70)
+
+lantern_hook = box(0.03, 0.03, 0.06)
+	| mat("tent_timber", color=(0.40, 0.29, 0.17), roughness=0.88)
+	| move(-1.20, -2.12, 1.645)
+
+lantern = box(0.14, 0.14, 0.20)
+	| mat("tent_amber", color=(0.95, 0.68, 0.30), emissive=(0.90, 0.55, 0.20), roughness=0.5)
+	| move(-1.20, -2.12, 1.515)
+
+bedroll_mat = box(0.90, 1.90, 0.04)
+	| mat("tent_timber", color=(0.40, 0.29, 0.17), roughness=0.88)
+	| move(-1.00, 0.55, 0.02)
+
+bedroll = cyl(0.15, 0.80, segs=10)
+	| rot(0.0, 90.0, 0.0)
+	| mat("tent_canvas", color=(0.74, 0.68, 0.52), roughness=0.92)
+	| move(-1.00, 0.75, 0.19)
+
+pivot("base")

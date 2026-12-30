@@ -23,6 +23,8 @@ const Layers = preload("res://core/schemas/layer_profile.gd")
 ## twin of the swim law (the moon/underworld draw their water the same way).
 const WaterKit = preload("res://core/world/water_kit.gd")
 const SkyLaw = preload("res://core/world/sky_law.gd")
+const DressMerge = preload("res://core/world/dress_merge.gd")
+const MaterialShare = preload("res://core/world/material_share.gd")
 ## The main world's sea declaration: the visible shell and the swim law read
 ## ONE `OceanVolume` (data/oceans/ocean_sundered_sea.tres).
 const SEA_VOLUME_ID: String = "ocean_sundered_sea"
@@ -398,6 +400,15 @@ func _boot_waves() -> void:
 		if OS.get_environment("BOOT_TRACE") == "1":
 			print("[bootwave] + %s (%d ms after ready)" % [str(family), Time.get_ticks_msec() - _boot_start_ms])
 		builder.build_one(family)
+	## STATIC MATERIAL SHARE + SHADOW TRIM (T096): the world is fully built, so
+	## every static draw that mints a private copy of a material another draw
+	## already holds now points at ONE instance (the full-state match and the
+	## dynamic-owner exclusions live in MaterialShare), and transparent /
+	## unshaded / near-black emitter draws stop paying a shadow pass. Both are
+	## idempotent and report into metas so the probe and the perf bill can read
+	## the boot receipt without a second walk.
+	set_meta("material_share", MaterialShare.dedupe_under(world_root))
+	set_meta("shadow_trim", MaterialShare.trim_shadow_casters(self))
 	## THE WAVES-DONE STAMP: the probe reads this meta as the honest
 	## "world is fully dressed" moment; a meta ABSENT after 90 s is the
 	## environment verdict (old boots carry no stamp at all).
@@ -519,6 +530,11 @@ func _maybe_shift_world() -> void:
 	player.velocity = Vector3.ZERO
 	player.planet_center = planet_center
 	scene_shift_count += 1
+	# Registered housing plot centres live in the world frame too; the nodes
+	# placed on them are children of world_root and ride the shift already.
+	var dw_shift = get_node_or_null("/root/HousingService")
+	if dw_shift != null and dw_shift.has_method("shift_world_origin"):
+		dw_shift.shift_world_origin(-offset)
 	# Streamer patches are planet-relative children of world_root, so
 	# the shift moves them for free. Re-anchor the pad under the moved
 	# player now (its next move_and_slide must find ground) and reset
@@ -1288,9 +1304,22 @@ func _build_concord_loop() -> void:
 	var VP: GDScript = load("res://entities/village_props.gd")
 	VP.build_concord(world_root, planet_radius, TILE_LIFT, \
 		Callable(clipmap, "walk_surface_h"))
+	# THE ERRAND SITES (round 108): the escort posts and defend stones the
+	# ESCORT and DEFEND objectives count, seated from the errands catalog
+	# (`data/balance/errands.tres`) on the same meter-reach spawn frame.
+	var errand_rows: Array = []
+	var ds: Node = get_node_or_null("/root/DataService")
+	if ds != null and ds.has_method("get_errand_catalog"):
+		var catalog = ds.get_errand_catalog()
+		if catalog != null:
+			errand_rows = catalog.rows
+	if not errand_rows.is_empty():
+		VP.build_errand_sites(world_root, planet_radius, TILE_LIFT, \
+			Callable(clipmap, "walk_surface_h"), errand_rows)
 	var gl := _glog()
 	if gl:
 		gl.info("GlobeWorld: the Concord loop is live (Ancient Door + Concord Stone + Haven Waystone on the spawn plaza)")
+		gl.info("GlobeWorld: %d errand site(s) live (escort posts + defend stones)" % errand_rows.size())
 
 
 ## THE BLESSED MARKS (planar-retirement Step 1): the shard's chosen
@@ -1471,6 +1500,10 @@ func _build_guard_visuals(guard: Node3D) -> void:
 	var mesh := CapsuleMesh.new()
 	mesh.radius = 0.45
 	mesh.height = 1.8
+	# T103: a 1.8 m fallback capsule (hidden once the guard model mounts):
+	# 12x6 = 504 tris, was the 64x8 default at 3,456.
+	mesh.radial_segments = 12
+	mesh.rings = 6
 	mi.mesh = mesh
 	mi.material_override = mat
 	mi.position = Vector3(0, 0.9, 0)
@@ -1596,6 +1629,9 @@ func _build_portal_visuals(portal: Node3D) -> void:
 	var torus := TorusMesh.new()
 	torus.inner_radius = 1.1
 	torus.outer_radius = 1.5
+	# T103: a 0.4 m tube ring reads round at 24x10 (480 tris, was 64x32 = 4,096).
+	torus.rings = 24
+	torus.ring_segments = 10
 	ring.mesh = torus
 	ring.material_override = mat
 	ring.position = Vector3(0, 1.6, 0)
@@ -1615,6 +1651,9 @@ func _build_portal_visuals(portal: Node3D) -> void:
 	dmesh.top_radius = 1.08
 	dmesh.bottom_radius = 1.08
 	dmesh.height = 0.04
+	# T103: a flat shimmer disc needs no 64x4 grid: 24x1 = 144 tris (was 768).
+	dmesh.radial_segments = 24
+	dmesh.rings = 1
 	disc.mesh = dmesh
 	disc.material_override = shimmer_mat
 	disc.position = Vector3(0, 1.6, 0)
@@ -1625,8 +1664,13 @@ func _build_portal_visuals(portal: Node3D) -> void:
 	light.light_color = Color(0.58, 0.78, 0.76)
 	light.light_energy = 0.4
 	light.omni_range = 5.5
+	SkyLaw.fade_omni(light)
 	light.position = Vector3(0, 1.6, 0)
 	portal.add_child(light)
+	# The stone arch is five unnamed boxes sharing one material: fold them per
+	# material. The ring, band and shimmer disc each carry their own material and
+	# stay their own nodes.
+	DressMerge.merge_under(portal)
 
 
 ## PLANAR-RETIREMENT STEP 3: the demo housing plot, ported from
@@ -1641,16 +1685,27 @@ func _build_globe_housing() -> void:
 	if rows.is_empty():
 		return
 	var center: Vector3 = TerrainGenRef.SPAWN_CENTER
+	# WORLD frame (the one player.global_position speaks): the gates, the
+	# portal and the guards sit at `world_root.global_position + surface`
+	# because the world root carries the floating-origin rebase. A bare
+	# surface point was ~20 km from the hero after the first rebase, so the
+	# demo plot was unpurchasable beside its own yard (live: "No purchasable
+	# plot here.", T096 live pass).
+	var origin: Vector3 = world_root.global_position
+	# The plaza point the yard opens toward: an authored house front (+Z) and
+	# its door face it, so the hero walks up to the door.
+	var plaza_world: Vector3 = origin + _globe_angle_surface(center, 0.0, 0.0)
 	var placed: int = 0
 	for row in rows:
-		var plot_center: Vector3 = _globe_angle_surface(center, float(row["bearing_deg"]), float(row["reach_rad"]))
+		var surface: Vector3 = _globe_angle_surface(center, float(row["bearing_deg"]), float(row["reach_rad"]))
+		var plot_center: Vector3 = origin + surface
 		# The plot's YARD is a size in metres, not a distance across a sphere,
 		# so it stays authored in metres while the setback is an angle.
 		# A plot HAS no record to point at, so its id IS its node name (the record
 		# documents the same: a plot carries a node and a yard, and `ref_id` is the
 		# gateway a portal leads to).
 		dw.register_plot(str(row["node"]), GLOBE_ZONE_ID, plot_center, \
-			float(row["radius_m"]))
+			float(row["radius_m"]), -1, "", plaza_world - plot_center)
 		placed += 1
 	_log_backend("info", "GlobeWorld: %d demo plot(s) registered (stand near one, /buyplot)" % placed)
 
@@ -1713,8 +1768,24 @@ func _process(_delta: float) -> void:
 	if _env == null:
 		return
 	SkyLaw.apply(_env, phase)
+	_push_sky_moon(phase)
 	_push_trail_fill(phase)
 	_push_night_lamp(phase)
+
+
+## Feed the live moon into the sky's glow (SkyLaw.apply_moon): the disc's
+## direction and lit fraction paint a silver-blue halo on the moon's half of
+## the night sky. No moon node (or no moon data yet) drops the glow to zero.
+func _push_sky_moon(phase: float) -> void:
+	if _env == null:
+		return
+	var moon := get_node_or_null("SkyMoon")
+	if moon == null and player != null:
+		moon = player.get_node_or_null("SkyMoon")
+	if moon != null and moon.has_method("moon_direction") and moon.has_method("lit_fraction"):
+		SkyLaw.apply_moon(_env, phase, moon.moon_direction(), moon.lit_fraction())
+	else:
+		SkyLaw.apply_moon(_env, phase, Vector3.ZERO, 0.0)
 
 
 ## Feed the character fill light the active camera's frame and the sky phase.
@@ -1736,7 +1807,11 @@ func _push_body_fill(phase: float) -> void:
 func _push_village_fill(phase: float) -> void:
 	if _village_fill == null or not is_instance_valid(_village_fill) or _village_law == null:
 		return
-	_village_fill.light_energy = float(_village_law.fill_energy(phase))
+	var energy: float = float(_village_law.fill_energy(phase))
+	_village_fill.light_energy = energy
+	# The daylight bounce is parked once the sky law says 0 (deep night):
+	# a visible 0.0 omni still sits in the light list (T097 idle lights).
+	_village_fill.visible = energy > 0.0
 
 
 ## Push the night fill's practical light: the law says how strong it is at this
@@ -1793,6 +1868,7 @@ func _night_lamp_for(body: Node) -> OmniLight3D:
 		lamp.light_color = SkyLaw.LAMP_COLOR
 		lamp.omni_range = SkyLaw.LAMP_RANGE_M
 		lamp.omni_attenuation = SkyLaw.LAMP_ATTENUATION
+		SkyLaw.fade_omni(lamp)
 		# A shadow pass per frame is the wrong trade for a walking light: the
 		# village props already read from the moon fill and the sun's cascades.
 		lamp.shadow_enabled = false
@@ -2021,6 +2097,12 @@ func _dress_biome_landmarks() -> void:
 			if placed != null:
 				placed.set_meta("dress_kind", int(row[i]))
 				placed.set_meta("dress_source", "landmark")
+	# Each wrapper holds one leaf per material, so the per-wrapper fold in
+	# place_detail cannot fire; fold the auto-named leaves across the wrappers
+	# and merge the static MultiMesh parts that share a mesh + material into
+	# one batch per part shape (wrappers keep their name and meta).
+	dress_root.set_meta("dress_fold", DressMerge.fold_leaves(dress_root))
+	dress_root.set_meta("dress_batch", DressMerge.batch_multimeshes(dress_root))
 
 
 ## THE PANS RUNNER (S14.5's boat): the vessel physically rides the
@@ -2970,6 +3052,10 @@ func _build_player() -> void:
 	var mesh := SphereMesh.new()
 	mesh.radius = 0.6
 	mesh.height = 1.2
+	# T103: the fallback ball the species model hides: 10x5 = 120 tris, was
+	# the 64x32 default at 4,224.
+	mesh.radial_segments = 10
+	mesh.rings = 5
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.9, 0.75, 0.3)
 	mesh.material = mat

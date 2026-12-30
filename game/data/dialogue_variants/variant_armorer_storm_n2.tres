@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_armorer_storm_n2"
+weather_event = "storm_pack"
+weather_band = "storm"
+dialogue_id = "armory_capital_intro"
+node_index = 2
+speaker = "Royal Armorer"
+priority = 0
+text = "I do. The Concord's rate book sets the price; my hands set the edge. The old machine ribs of Nexus Central have held worse than a storm."

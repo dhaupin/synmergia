@@ -6,6 +6,7 @@
 script = ExtResource("1")
 id = "depths_thornhide"
 display_name = "Depths Thornhide"
+icon_path = "res://icons/enemies/depths_thornhide.png"
 description = "A hound-shaped shadow stitched out of thorn and moss, wearing the undergrowth like a second hide. From the wrong angle it is a hovel; from the right angle it is already walking at you."
 enemy_type = 0
 level = 45
@@ -43,7 +44,6 @@ xp_reward = 3250
 skills = Array[String](["monster_rend", "monster_spore_burst"])
 movement_profile_id = ""
 hitbox_profile_id = ""
-icon_path = ""
 scale = 1.1
 animation_set = "wolf"
 model_id = "enemy_depths_thornhide"

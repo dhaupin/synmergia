@@ -21,6 +21,7 @@ nodes = [
         "speaker": "Master Trainer",
         "text": "The old arts -- the ones the machines knew before the Silence, re-taught to hands that can hold them. Open the lesson tray when you are ready.",
         "choices": [
+            {"text": "Who were the machines that knew them?", "next_node": 3},
             {"text": "Back.", "next_node": 0}
         ]
     },
@@ -28,7 +29,48 @@ nodes = [
         "speaker": "Master Trainer",
         "text": "A signature is a promise about how you fight. You choose it at the tenth level, and you live with the choice. I will not choose it for you.",
         "choices": [
+            {"text": "How should I choose it?", "next_node": 4},
             {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Master Trainer",
+        "text": "The Convergence's own people, before the Silence. They watched the old drills turn and copied every motion until it was a form a body could learn. When they slept, the forms stayed.",
+        "choices": [
+            {"text": "Did anything get lost?", "next_node": 5},
+            {"text": "Back.", "next_node": 1}
+        ]
+    },
+    {
+        "speaker": "Master Trainer",
+        "text": "Read the lesson tray first. A signature sharpens what you already do well; it does not repair what you never practiced. Choose the promise you can keep under a storm.",
+        "choices": [
+            {"text": "What if I choose wrong?", "next_node": 6},
+            {"text": "Back.", "next_node": 2}
+        ]
+    },
+    {
+        "speaker": "Master Trainer",
+        "text": "Timing, mostly. The drills never tired, so a form that took a breath to recover was never needed. That is why the old arts are short, clean and slow.",
+        "choices": [
+            {"text": "What is the lesson tray?", "next_node": 7},
+            {"text": "Back.", "next_node": 3}
+        ]
+    },
+    {
+        "speaker": "Master Trainer",
+        "text": "You cannot choose wrong, only early. A promise made before your feet know the stance is a promise you make twice. Train the form, then take the signature.",
+        "choices": [
+            {"text": "What is the lesson tray?", "next_node": 7},
+            {"text": "Back.", "next_node": 4}
+        ]
+    },
+    {
+        "speaker": "Master Trainer",
+        "text": "The lesson tray is the Academy's shelf of shared forms and signatures. Open it when you are ready; the choice is written down once, and I sign beside it.",
+        "choices": [
+            {"text": "Back.", "next_node": 5},
+            {"text": "Farewell.", "next_node": -1}
         ]
     }
 ]

@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "akkan_battle_cry"
 display_name = "Battle Cry"
 description = "Lets out a primal roar that taunts nearby enemies and boosts your own damage briefly."
+icon_path = "res://icons/skills/akkan_battle_cry.png"
 skill_type = 0
 target_type = 2
 mana_cost = 15

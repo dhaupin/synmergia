@@ -19,4 +19,3 @@ palette_accent = Color(0.26, 0.23, 0.31, 1)
 palette_emission = Color(0.3, 0.86, 0.6, 1)
 emission_energy = 0.6
 clearance_m = 6.0
-lore = "The ring ridge: twelve leaning slabs the shell dropped on its own doorstep. One in three carries veins the strata lights, so the ring reads even when the tide sleeps. Every third leaning slab keeps a stone-sweet swerve away from the camp's two gates."

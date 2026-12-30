@@ -287,24 +287,21 @@ func _initialize() -> void:
 		return
 	print("[OK] open door prompt + interact readback")
 
-	# 5. Sky renderer built its star pool and reacts to reveal state.
-	var stars: Array = sky._stars
-	if stars.size() < 7:
-		push_error("FAIL: sky star pool too small: %d" % stars.size())
+	# 5. Sky renderer built its star pool (T097: one MultiMesh, `_stars_mm`)
+	# and shows the current window's constellation.
+	var stars_mm: MultiMesh = sky._stars_mm.multimesh if sky._stars_mm != null else null
+	if stars_mm == null or stars_mm.instance_count < 7:
+		push_error("FAIL: sky star pool missing or too small")
 		_globe.free()
 		quit(1)
 		return
-	var any_visible := false
-	for s in stars:
-		if s.visible:
-			any_visible = true
-			break
-	if not any_visible:
-		push_error("FAIL: sky shows no stars for the current window")
+	var shown: int = stars_mm.visible_instance_count
+	if not sky._stars_mm.visible or shown < 7:
+		push_error("FAIL: sky shows no stars for the current window (%d shown)" % shown)
 		_globe.free()
 		quit(1)
 		return
-	print("[OK] sky constellation visible (%d-star pool)" % stars.size())
+	print("[OK] sky constellation visible (%d of %d-star pool)" % [shown, stars_mm.instance_count])
 
 	# 6. Almanac panel builds and honors the tribal rule.
 	var ui_script = load("res://ui/components/sky_almanac_ui.gd")

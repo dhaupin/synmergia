@@ -109,19 +109,23 @@ func _test_configurable_ttl() -> void:
 	var seed_d := _make_seed(50)
 	var seed_a := _make_seed(60)
 
-	# arena has 180_000 ms (3m) TTL, dungeon has 300_000 ms (5m)
+	# Round 10 cut the arena/raid instance-type leaves; only dungeon keeps an
+	# authored TTL. A removed type falls back to the 300_000 ms default, while
+	# an explicit custom_ttl_ms still wins for a caller that asks for one.
+	_assert(registry.get_ttl_for_type("dungeon") == 300000, "Dungeon leaf TTL is 300s")
+	_assert(registry.get_ttl_for_type("arena") == 300000, "Arena without a record falls back to the 300s default")
 	registry.register(char_dungeon, seed_d, "dungeon")
-	registry.register(char_arena, seed_a, "arena")
+	registry.register(char_arena, seed_a, "arena", 180000)
 
 	var t0 := 1000000
 	registry.touch_logout(char_dungeon, t0)
 	registry.touch_logout(char_arena, t0)
 
-	# At t0 + 200_000 ms (> arena's 180s, but < dungeon's 300s):
+	# At t0 + 200_000 ms (> the 180s override, but < dungeon's 300s):
 	var found_arena = registry.lookup(char_arena, t0 + 200000)
 	var found_dung = registry.lookup(char_dungeon, t0 + 200000)
 
-	_assert(found_arena.is_empty(), "Arena TTL expires at 180s")
+	_assert(found_arena.is_empty(), "Explicit 180s custom TTL expires at 180s")
 	_assert(found_dung == seed_d, "Dungeon seed still valid at 200s")
 
 func _test_state_finalization() -> void:

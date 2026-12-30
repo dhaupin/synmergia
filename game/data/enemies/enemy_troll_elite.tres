@@ -6,6 +6,7 @@
 script = ExtResource("1")
 id = "troll_elite"
 display_name = "Elite Cave Troll"
+icon_path = "res://icons/enemies/troll_elite.png"
 description = "A hulking cave troll marked by arcane ritual. Guards valuable caches of magical knowledge."
 enemy_type = 1
 level = 35
@@ -43,7 +44,6 @@ gold_min = 60
 gold_max = 120
 xp_reward = 450
 skills = Array[String](["monster_slam"])
-icon_path = ""
 scale = 1.3
 animation_set = "troll"
 model_id = "enemy_troll_elite"

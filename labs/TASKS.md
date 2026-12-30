@@ -18,6 +18,46 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-24b -- Art lane: 374 record icons in 4x4 sheets, 11 furnishing props, 18 NPC bodies (T083-SYN-VT5E9)
+
+Task key: `T083-SYN-VT5E9`
+
+1. **RECORD ICONS (374 new, `SPECS` 88 -> 463).** 31 enemies (all 32 enemy
+   records now carry `icon_path`); 85 status-effect records (48 buff icons:
+   45 `buff_*` + 3 `stealth_*`; 37 status icons: 36 new + `status/stun` on
+   the already-painted `stun.png`); 259 skills (161 records had no field, 98
+   an empty one; all 259 now point at `res://icons/skills/<id>.png`). Every
+   icon came from one image call per white-ground sheet: 23 sheets of 16 +
+   sheet 24 of 6 = 374 icons in 24 renders. `scripts/icon_art.py` gained
+   `--import-sheet SHEET --ids ID... [--cols 4]` (row-major cells, manifest
+   keeps `sheet`/`sheet_cell`/`sheet_grid`, tallest band splits at its
+   quietest row) and `--review-only ID...`. Every kept sheet was viewed on a
+   labelled contact sheet before wiring; one frost sheet rendered from a
+   recalled prompt was discarded un-cut and rendered again from the plan
+   text. Manifest 88 -> 462 entries.
+2. **11 FURNISHING PROPS + DATA FIELDS.** `furn_anvil_iron`,
+   `furn_plank_bed`, `furn_bookshelf`, `furn_cauldron_brew`,
+   `furn_wooden_chair`, `furn_coat_rack`, `furn_fireplace_stone`,
+   `furn_forge_coal`, `furn_lantern_post`, `furn_potted_megaseed`,
+   `furn_workbench_oak`: sculta source at `game/data/art/src/<id>/`, GLB +
+   `kind = PROP` record in `game/data/models/props/` (model pin 73 -> 84 in
+   `test_model_lod`), and the 11 furnishing records now set `model_path` +
+   `thumbnail_path` (`Item` gained `thumbnail_path`).
+3. **"10 NPCs BORROW A PLAYER BODY" WAS STALE.** All 20 NPC records already
+   wear a generated NPC body over 18 GLBs (five capital bodies in
+   `gen_capital_npc_models.py`, four trade bodies in
+   `gen_trade_npc_models.py`); only smithy, herbalist and skill academy
+   (village + capital each) share. `game/data/models/README.md` and
+   `labs/mvp-status.md` now say so; no data change.
+4. **GATES.** `icon_art.py --check` -> `463 listed, 0 still flat, 0 bad`;
+   `gen_icons.py --check` -> `584 referenced, 0 mints, 584 kept, residue 0`;
+   `godot --headless --path game --import` rc=0; tests `test_icon_paths`,
+   `test_data_naming_lint`, `test_model_lod`, `test_house_catalog`,
+   `test_item_catalog`, `probe_placeable_stations`, `test_npc_anim_roots`,
+   `test_status_effect_tres`, `test_data_family_parity`, `probe_data_boot`
+   pass; `sync_godot_data.ts` rc=0. Report:
+   `labs/reports/T083-SYN-VT5E9_ART_LANE_RECORD_ICONS_PROPS_NPC.md`.
+
 ## 2026-12-24a -- Perf R0: the receipt (T082-SYN-HMRTD)
 
 Task key: `T082-SYN-HMRTD`
@@ -12768,29 +12808,44 @@ Task key: T085-SYN-G9N7K
 
 Report: [`labs/reports/T085-SYN-G9N7K_DRESS_MERGE.md`](./reports/T085-SYN-G9N7K_DRESS_MERGE.md).
 
-## OPEN -- test_room_party_clear is load-sensitive, and RNG is NOT the cause
+## RESOLVED (T093-SYN-5M5SH) -- test_room_party_clear: the party killed its own tank
 
-Task key: (unallocated -- allocate before a branch starts)
+Task key: see the 2026-12-26 T093 session section below (was unallocated).
 
-Evidence gathered 2026-12-24:
-- CI fails on DIFFERENT legs across runs: E "tank damage taken=0" (the boss never
-  landed a blow) and F "the tank died, two heroes survived" (the fight ran to a
-  wipe). Both on the `e1bfebd`/`0f36def` runs; the docs-only commit `e3712ec`
-  passed.
-- Locally: 4/4 pass. Then six seeds of the global RNG (0x5A17E5, 0x1234, 1, 2, 3,
-  4) -- ALL pass with all three heroes alive. **So combat rolls are not the
-  mechanism**; the seed fix was written, measured, and reverted.
-- Remaining hypothesis: frame pacing under `Engine.time_scale = 5.0`. The fight
-  loop awaits `physics_frame` and adds `frame_s = delta * TIME_SCALE` to its own
-  sim clock, while skill cooldowns and AI timers advance on their own `delta`.
-  On a loaded runner the physics step is clamped
-  (`physics/common/max_physics_steps_per_frame`), so the two clocks drift apart:
-  either the boss's cooldown never comes up inside the test's window (leg E) or
-  the healers fall behind the boss's damage (leg F). Both symptoms match.
-- Next step: log, inside the test, the boss's and each hero's cooldown state and
-  the two clocks (test sim s vs summed unscaled delta) on a loaded run
-  (`taskset -c 0` or a background CPU burner), then make the fight drive on ONE
-  clock -- the sim clock -- instead of relying on `time_scale` to keep two in step.
+**Root cause (measured 2026-12-26; not RNG and not the clock).** Party members hurt
+each other. Every hero body carries `team_id = 0` (no arena side), so the hitbox
+team guard (`entity.team_id == hitbox.team_id and hitbox.team_id != 0`) never
+protected a dungeon party: the DPS's Whirlwind ring (4.5 m around the boss) hit
+the tank for 100-135 and killed it ("You have been slain by party_dps", "Karma -5
+(Killed by party_dps)"). Every zero-damage skill's hitbox also dealt its caster's
+attack power to every body in reach, because `Skill.calculate_damage` adds attack
+power even when the damage band is (0, 0): the tank's 8 m Taunt hit its healer,
+its DPS and the boss for 40, and the healer's Renew cast on the tank hit the tank
+for 40. Probes: a solo run failed leg F (boss 450 -> 106 HP in 18.6 sim s, tank
+dead at 14 HP, alive=[healer, dps]); one instrumented probe failed the same way
+(whirlwind 135 killed the tank at t=10.02); a 4-way parallel batch passed 4/4
+with tank min HP 124-129. The test runs at 1x; the clock hypothesis below was
+wrong.
+
+**Fix.** `CombatSystem._party_blocks_hit` (a hitbox sweep skips entities in the
+same PartyService party as the owner) and `CombatSystem._apply_hit` (a skill with
+a zero damage band sweeps for its effects but rolls and deals no damage). Test:
+new leg G pins both in the live fight (party hits=0, zero-band-skill hits=0 from
+`CombatSystem.damage_dealt`); leg E is staged before the burn (the burn stun-locks
+the boss -- Shield Toss 1.5 s, Guardian Bash 1.5 s, Shield Bash 2.0 s -- so
+whether the boss got one swing was a roll: 1 of 4 parallel runs measured zero boss
+swings in 8 s; the tank's basic tap now engages the brain, the brain lands a real
+blow, the healer mends with its own heal). After the fix: 35 runs green (runner, 4
+parallel, 30 probes); burn 8-10 sim s with tank min HP 116-190 in 34 of them, one
+parallel run at 29.8 sim s with tank min HP 26 (all alive, leg G clean, not
+reproduced).
+
+Old hypothesis (2026-12-24, superseded): "load-sensitive through `time_scale`" --
+CI failed on legs E and F, six local RNG seeds passed at 5x, and frame-clock drift
+under `max_physics_steps_per_frame` was suspected. The failure reproduces solo at
+1x and the probe shows friendly fire; the 1x clock stays.
+
+Report: [`labs/reports/T093-SYN-5M5SH_LOAD_SENSITIVE_TEST_FLAKES.md`](./reports/T093-SYN-5M5SH_LOAD_SENSITIVE_TEST_FLAKES.md).
 
 ## 2026-12-24 -- T086-SYN-AJVD7 (R4, cont.) -- the SKINNED fold: proved, gated, NOT wired
 
@@ -12921,3 +12976,3563 @@ leave alone; `mult()` answers 1.0 when nothing is installed, so the fold is on b
 default) and keeps `SYN_SKIN_MERGE=1/0` as a native A/B override only. The spawn
 gate calls the reader, so web gets the fold without any deployment step.
 `test_skin_merge` legs I/J/K pin the reader: 1 on, 0 off, unset = the law.
+
+## 2026-12-26 -- T087-SYN-H4JF7 (R4, cont.) -- the SKINNED fold at EVERY mount, the parity fix, the first rendered frames
+
+Task key: T087-SYN-H4JF7
+
+Continues T086-SYN-AJVD7 (helper + NPC-only wiring, above). Uncommitted in the
+working tree; nothing pushed.
+
+**1. The "settled fold" handoff was wrong -- the fix is the OTHER mounts.**
+Census of the 25 boot bodies with the old NPC-only fold: 17 NPC bodies (137
+parts, already folded singletons) + hero 23 + 4 guards x 54 + boar 38 + 2
+wolves x 27 = **331 parts that never called the fold**. Wiring the hero, enemy
+level-0 and enemy LOD mounts folds those 331 -> 55 parts: 137 + 55 = **192**,
+0 refusals. No deferred/settled pass is needed and no attach-time singleton
+existed on the folded bodies.
+
+**2. A real visual defect in the helper, found and fixed.** `_fold_body`
+grouped by the RAW mesh material (`mi.mesh.surface_get_material(si)`) and built
+merged nodes without host state. `BodyFinish.finish/dress` work through
+override materials (albedo lift, rim, NPC dress accent) and set
+`layers |= BODY_LAYER` (bit 2, camera fill light); after the old fold the
+merged nodes had `layers=1` and no override (raw GLB albedo; probe: host 54
+parts layers=3 + overrides, 8 merged nodes layers=1 + 0 overrides; an NPC kept
+its override only on the one singleton). Fixed: group by
+`mi.get_active_material(si)`, copy `layers`, `gi_mode`, `visible`,
+`cast_shadow` and the four `visibility_range_*` fields to the merged node, and
+refuse any group whose parts are not at the host's local transform.
+
+**3. One mount door.** `SkinMerge.fold_if_enabled(root)` (quality law
+`skin_merge`, native `SYN_SKIN_MERGE=1/0` A/B override). Called after
+`BodyFinish.finish`/`dress` in `npc_entity.gd` `_mount_model`,
+`enemy.gd` `_mount_base_model` + `_mount_lod_chain`, and
+`player_body_model.gd` `mount_record`.
+
+**Receipts (headless).** Parts, 25 boot bodies: 1,079 raw -> 468 (old default)
+-> **192** (default now, 0 unfolded, 0 refused). `test_perf_receipt` draw bill,
+same tree: `SYN_SKIN_MERGE=0` nodes 9,107 / meshes 4,597 / materials 511 /
+instances 39,292; default nodes 8,198 / meshes **3,710** / materials 516 /
+instances 39,295; **-887 meshes = 1,079 - 192 exactly**; multimeshes 182 both.
+
+**Rendered frames (first pixels).** Godot 4.7.2, Vulkan llvmpipe under Xvfb,
+`scripts/play_native.sh 480 270`, driven through the agent door
+(Start playing -> Continue offline -> Create New -> Choose Human -> Play
+Warrior -> Enter World; `go_to npc_village_elder stand 3.0`; `look yaw 1300
+pitch -120`; `POST /see`). Fold ON default (frame 734) and fold OFF
+`SYN_SKIN_MERGE=0` (frame 873) both show the Village Elder in the green robe
+and hat, the hero in the blue tunic with white hair, sun and ground shadows --
+visually agreeing colours, cloth and light. Not pixel-identical scenes (camera
+angle/time differ slightly, HUD wave banner only in the ON frame). Software
+rasterizer ~1 fps at 480x270: NOT a perf receipt, only the picture. Frames
+are in the report.
+
+**Enemy close-up A/B (800x450).** Follow-up frames with the QA sky pin
+`SYN_SKY_PHASE=0.25` (noon; the live sky clock was at night): Town Guard
+(`world:entity_41`; `guard.gd` extends `enemy.gd`, so its `rig_guard` body
+folds 54 -> 8) at `go_to stand 0.8`, orbit -49 deg. Fold ON (frame 376) vs
+fold OFF `SYN_SKIN_MERGE=0` (frame 390) agree in armour colours (grey-blue
+helmet, dark pauldrons with gold trim, cream breastplate, blue-grey legs),
+rim highlights and ground shadow; extra frames show the hero from the front
+with the Town Guard + Gate Guard, and a two-guard fold-OFF detail close-up.
+Same layout, not a pixel-identical camera (stand 0.8 vs 1.1, orbit -49 vs -46
+deg, patrol pose). A one-off headless boot probe (not kept) counted 104
+skinned bodies in the live globe, every one folded, every skinned mesh
+layers=3: wolves 27 -> 5 parts, boar 38 -> 7, guards 54 -> 8, hero 23 -> 6,
+NPCs 6-10. Frames are in the report (section 5.1).
+
+**Gates.** `test_skin_merge` 17 passed, 0 failed (new legs B3, G, H2, L1, L2,
+M; leg A: "25 bodies, 192 parts, 0 unfolded"); `test_model_orientation
+test_enemy_body_mount test_hero_body_mount test_npc_stand test_dress_merge
+test_npc_dress_aaa` 6 passed, 0 failed; `test_perf_receipt` PASS in both
+switch states.
+
+**Still open:** browser spawn-seat `perf()` receipt (harness gone, web export
+templates not staged; not attempted).
+
+Report: [`labs/reports/T087-SYN-H4JF7_SKIN_FOLD_ALL_MOUNTS.md`](./reports/T087-SYN-H4JF7_SKIN_FOLD_ALL_MOUNTS.md).
+
+## 2026-12-26 -- T088-SYN-63H04 (R4, cont.) -- the DRESS fold at every remaining owner, skinned-fold headroom, the BROWSER perf() receipt
+
+Task key: T088-SYN-63H04
+
+Continues T087-SYN-H4JF7 (above) and the R4 line of
+[`labs/OPTIMIZATION_NIGHT.md`](./OPTIMIZATION_NIGHT.md). Task key allocated
+offline (`task_ids.py next --lane SYN --offline`, gh absent).
+
+**1. The remaining mesh bill was the dress, not the props.** Census of the
+default boot globe after T087 (3,708 `MeshInstance3D`): 192 skinned parts
+(fixed), **2,046 auto-named static leaves in 183 same-parent same-material
+groups of >= 3** under builders that never called `DressMerge` (StarterVillage
+794, CapitolMonolith 833, PansMonolith 251, PierBeacon body 90, MoorGuide 29,
+both StraitBuoys 44, DungeonPortal 5), and 696 named reference handles
+(`SunRay*`, `Quoin*`, `StelaRune*`, ...) left alone by the name rule.
+
+**2. DressMerge wired at those owners + parity fix.** `dress_merge.gd` now
+copies `layers` (dress pieces set `BodyFinish.BODY_LAYER`, the camera fill
+light), `gi_mode`, `visible`, `cast_shadow` and the four `visibility_range_*`
+fields from the host member, and REFUSES a group whose members disagree on
+them (`refused`, new legs H/H2/I in `test_dress_merge`). Call sites:
+`starter_village.gd` (whole `StarterVillage` at end of `build()`, after
+colliders; iron rings, rope coils, davit sheave and valance drops named as
+reference handles so the look gates' torus/prism legs still pin them),
+`capitol_monolith.gd` (root after `PropCollider.attach`; each quarter and the
+pier head while still detached, before their deferred add/collider),
+`pans_monolith.gd` (whole `pans` root, replacing atoll-dress-only),
+`harbor_lights.gd` (beacon, moor guide and both strait buoys whole node after
+`_detail`), `village_props.gd` (each bout-stone arch cluster), and
+`globe_world.gd` `_build_portal_visuals` (stone arch). Tests re-authored to
+count dress WEIGHT (`merged_from`), never deleted: `test_village_look_round10`,
+`test_village_look`, `test_capitol_pans_look` (M4 measures the merged mesh
+AABB), `test_pans_atoll_round12`, `test_sundered_ferry_barque`.
+
+**3. Skinned-fold headroom for more detailed models.** Measured on
+`npc_merchant_general.glb` with parts duplicated under the same skeleton (p50
+of 4 merges): 57 parts / 1,704 verts -> 1.1-1.2 ms; 114 -> 1.6 ms; 228 ->
+3.2-5.1 ms; 456 parts / 13,632 verts -> 5.2-6.7 ms (linear). All 54 authored
+skinned GLBs put every part at ONE local transform (0 refused today).
+`SkinMerge._fold_body` now keys groups by `(skin, active material, local
+transform)`: an offset part no longer loses the whole material group's fold
+(the aligned members fold, the offset part stays its own node), and `_concat`
+copies the first piece's index buffer in one `append_array` call.
+`test_skin_merge` legs N (114-part body -> 10 parts, 3,408 verts exact,
+folded=114, refused=0) and O (one part moved 0.01 m: 57 -> 11 parts,
+merged=8, moved part kept, verts exact).
+
+**4. Receipts (headless, `test_perf_receipt`, real 20 km globe boot).**
+Before (T087): nodes 8,198 / meshes 3,710 / multimeshes 182 / instances
+39,395 / materials 516. After: **nodes 6,439 / meshes 1,944 (-1,766, -47.6%)
+/ multimeshes 187 / instances 39,334 / materials 516**. Per builder: hall
+149 -> 18, forge 79 -> 15, signpost 20 -> 6, store 124 -> 31, harbor 354 ->
+34, capitol 1,004 -> 355 (quarters 144 -> 61 and 125 -> 59, pier head 43 ->
+6), pans 702 -> 471, beacon 190 -> 18, guide 33 -> 10, buoy 28 -> 12, portal
+8 -> 4; 0 foldable leftovers in those builders.
+
+**5. BROWSER spawn-seat `perf()` receipt (the T087 open item is CLOSED).**
+The shipped web client (checkout `web/` shell, live `game.wasm` 38,820,072
+bytes, `/game/models|audio|terrain` proxied to the deployed site, COOP/COEP)
+was driven in a real browser (Freebuff cloud preview, viewport 1024x693)
+through `window.SynmergiaAgent.observe/act/perf`: Start playing -> Continue
+offline -> Create New -> Choose Human -> Play Warrior -> Enter World,
+in_world true, hero at spawn `(0.0, -0.9997, -0.2532)`. Both packs exported
+with the QA sky pin `world/sky_phase=0.25` (noon) so sun and shadow passes
+match: base = tree `ab628a6f` (deployed content, T082..T086), new = this tree
+(T087+T088).
+
+| sample | draw_calls | primitives | nodes | objects | video_mem_mb |
+|---|---|---|---|---|---|
+| base `ab628a6f` + noon | 2,242 | 7,237,099 | 9,399 | 35,643 | 86.42 |
+| **new + noon** | **1,071** | **7,238,215** | **7,377** | **33,273** | **86.78** |
+| delta | **-1,171 (-52.2%)** | +1,116 (+0.02%) | **-2,022** | -2,370 | +0.36 |
+
+Repeat calls read the same pair (base 2,242 draws / 9,396-9,399 nodes; new
+1,071 / 7,371-7,377 nodes). Primitives are unchanged (the fold removes draws,
+not triangles). Software GL: fps=1 / frame_ms=1000 is the host, NOT a claim.
+The live clock moves 0.125 sky phase per 15 real minutes, so unpinned runs
+drifted across shadow passes (base live-clock 4,078-4,175 draws @ 9,399-9,416
+nodes; new live-clock 1,386-1,559 @ 7,357-7,377) -- hence the noon pin. A
+live-clock night screenshot of the new client is in the report; a noon
+screenshot timed out under the software renderer.
+
+**Gates.** `test_skin_merge` 19 passed, 0 failed; `test_dress_merge`,
+`test_village_look_round10`, `test_village_look`, `test_capitol_pans_look`,
+`test_pans_atoll_round12`, `test_harbor_vessel_round10`,
+`test_sundered_ferry_barque`, `test_prop_ground_agreement`,
+`test_perf_receipt` 9 passed, 0 failed; smoke set 25/25 incl. lint charset /
+indentation / general / syntax / autoload.
+
+**Next levers.** 696 named leaves (PansMonolith 248, CapitolMonolith 186,
+biome landmarks ~190, vessels 26) need per-site handle decisions; 10
+multi-surface, 30 with-children and 90 culled static meshes stay unfolded by
+rule; wasm trim needs export templates.
+
+Report: [`labs/reports/T088-SYN-63H04_DRESS_FOLD_REMAINING_WEB_RECEIPT.md`](./reports/T088-SYN-63H04_DRESS_FOLD_REMAINING_WEB_RECEIPT.md).
+
+## 2026-12-26 -- T089-SYN-X60TF (R4/R1, cont.) -- named-leaf cleanup, DressMerge v2 rules, the web pack trim
+
+Task key: T089-SYN-X60TF
+
+Continues T088-SYN-63H04 (above) and takes the levers it listed as left.
+
+**1. Census (three read-only probes on the default boot globe).**
+Named leaves: 1,056 authored names fail only the name rule -- 652 REAL HANDLES
+(read by name in tests/runtime: Quoin 64, Reed 60, Shard 60, ShingleCourse 40,
+EaveBracket 32, GlyphBar 32, SunRay 32, ...) and 404 BUILDER-ONLY (no reader):
+biome_landmark 195, pans_monolith 108, StarterVillage 36 (shape-gated),
+WatchGear 28 (child-count gated), capitol 9, blessed_mark 9 (animated motes),
+water 13 (unique material each), marker GLB Body 5. Multi-surface: 10 meshes,
+all named, 0 joinable (nothing to fold). With children: 30 nodes, 22 auto
+visual group roots (children all MeshInstance3D). Culled: 90 meshes, all same
+cull (end 120 margin 15); 6 groups / 28 leaves fold if cull is in the key --
+they come from PropLayer.place_detail (no fold call existed). Mixed state:
+6 bout-stone gateway groups (3 leaves layers 1 + 1 leaf layers 2 same
+material). Leftover auto groups: 8 groups / 51 meshes (ConcordSinkShrine 19,
+CapitolMoonGate 16, VillageMoonGate 16). wasm trim: no Godot 4.7.2 export
+templates here; official web builds already optimize=size; live wire is
+38,820,072 B raw -> 9,812,567 B br (25.3%). Adjacent R1 finding: preset.0
+"Web" had lost the `captures/*, tests/*` exclude filter; the shipped pack
+baked game/tests (1,618 entries).
+
+**2. Change.**
+- `game/core/world/dress_merge.gd` v2: group key = (parent, material, visual
+  state: layers, gi_mode, visible, cast_shadow, visibility_range begin/end,
+  margins, fade mode). Mixed groups split by state (merged node copies all
+  fields). Culled meshes fold only with the same cull; merged node keeps it.
+  Auto-named MeshInstance3D whose children are ALL MeshInstance3D = visual
+  group root: its mesh joins the parent's group, node stays (mesh = null);
+  collider hosts untouched. Report adds `stripped`.
+- `entities/biome_landmark.gd`: helpers do not name leaves; build() folds
+  after PropCollider.attach. 195 leaves -> 24 merged + 6 single = 30 nodes.
+- `entities/pans_monolith.gd`: 16 decorative `.name =` lines removed
+  (PillarBase/Step/Drum/Abacus, Stake*, BannerRod, PlaqueStep/Stand/Cap,
+  BrazierBase/Column/Rim, LintelInlay); pillars fold (5 groups, weight 26).
+- `entities/capitol_monolith.gd`: AtticFrame 8 + PierLampBracket 1 unnamed.
+- `entities/village_props.gd`: `_moongate` folds the 16-block approach (3
+  draws); `_concord_shrine` folds (2 merged + named SigilBand / PillarCollar
+  tori so R6 keeps its torus shapes).
+- `core/world/prop_layer.gd`: `place_detail` folds the built prop AFTER
+  `_cull_since`; fern fronds / cactus trunk+arms become one culled draw.
+- `core/utils/perf_receipt.gd`: `draw_bill` does not count a MeshInstance3D
+  with mesh == null as a mesh (still a node).
+- `export_presets.cfg`: both Web presets exclude `captures/*, tests/*,
+  data/art/*` (+ existing); `test_export_texture_quality` pins it
+  (data/art has .gdignore and never entered the pack -- locked in).
+- Tests: test_dress_merge legs E/H2/J/J2/K/K2; R6 and pans signature count
+  dress weight / skip auto names (tests had to count weight, not nodes).
+- `probe_biome_landmark` B1 (caught by CI g2): counted ">= 8 named mesh parts"
+  and "every part is named"; re-authored to dress WEIGHT (merged_from, >= 8),
+  root name BiomeLandmark_<kind>, at least one fold output with weight > 1,
+  and only fold outputs named (loose leaves auto-named).
+
+**3. Receipts.**
+- Headless bill (test_perf_receipt, base = clean worktree at 98d6297e vs
+  T089, same machine): nodes 6,439 -> 6,170 (-269); meshes 1,944 -> 1,662
+  (-282, -14.5%); multimeshes 187 -> 187; instances 39,336 -> 39,337;
+  materials 516 -> 516. -282 draws = 269 fewer nodes + 13 stripped roots
+  kept as empty group roots. Per lever: landmarks 195 -> 30 (-165); pans
+  pillars (-21); moon gates + sink shrine (-42); AtticFrame + PierLamp (-9);
+  bout-stone layer split (-12); culled detail props 28 -> 6 (-22); 13
+  stripped roots (-13).
+- Web pack (`--export-pack "Web"`, headless): base worktree 39,827,632 B ->
+  T089 34,094,500 B (-5,733,132, -14.4%). Developer checkout with local
+  captures: 45,839,368 -> 34,094,036.
+- Browser boot check (Freebuff cloud preview, T089 pack on port 3003 with
+  checkout web/ shell + live game.wasm 38,820,072 B, COOP/COEP): tab booted
+  crossOriginIsolated true to MainMenu; journey Start playing -> Continue
+  offline -> Create New -> Choose Human -> Play Warrior -> Enter World ->
+  GlobeWorld, in_world true, hero at spawn (0.0, -0.9997, -0.2532). perf()
+  twice, LIVE clock (not noon-pinned, NOT comparable with T088's pinned 1,071
+  pair): draw_calls 917, primitives 6,125,513, nodes 7,088 / 7,092, objects
+  31,447 / 31,630, video_mem_mb 84.92, fps 1 (software GL, not a claim).
+  Screenshot `labs/reports/T089-SYN-X60TF-web-spawn.png` viewed: night frame,
+  HUD, minimap, "Haven" card, hero at spawn, moon gate slab behind.
+
+**Gates.** 13-test set (test_dress_merge, test_village_look_round10,
+test_village_look, test_capitol_pans_look, test_pans_atoll_round12,
+test_harbor_vessel_round10, test_sundered_ferry_barque,
+test_prop_ground_agreement, test_skin_merge, test_export_texture_quality,
+test_prop_batch, test_biome_sites, test_perf_receipt) 13 passed, 0 failed;
+smoke set 25/25 incl. lint charset / indentation / general / syntax autoload.
+
+**What is still left.** 652 real-handle named leaves; StarterVillage 36 +
+WatchGear 28 need their look gates re-authored to count weight; BlessedMark
+motes animated; water corridors unique material; marker GLB Body; 10
+multi-surface all named with 0 joinable; 220 auto leaves in groups of 2 and
+62 culled singles stay by rule; wasm trim needs export templates / a custom
+build (wire already br 9.81 MB).
+
+Report: [`labs/reports/T089-SYN-X60TF_NAMED_LEAVES_RULE_EXTENSIONS_PCK_TRIM.md`](./reports/T089-SYN-X60TF_NAMED_LEAVES_RULE_EXTENSIONS_PCK_TRIM.md).
+
+## 2026-12-26 -- T090-SYN-J9Z5E (R4, cont.) -- StarterVillage + WatchGear fold, MIN_GROUP 2, the gap census
+
+Task key: T090-SYN-J9Z5E
+
+Continues T089-SYN-X60TF (above). Takes the two named owners T089 left, then
+the gap census of what is still unfolded.
+
+**1. Census (boot globe).** StarterVillage: 36 handle names over 104 mesh nodes
+(IronRing 5, ValanceDrop 9, RopeCoil 21, Sheave 1); weights hall 149 / forge
+79 / signpost 20 / store 124 / harbor 354 = 726. WatchGear: 4 guards on the
+watch, 112 named mesh nodes (27-part spear / 29-part halberd plans), 19
+distinct materials per gear (keyed colour+finish).
+
+**2. Change.**
+- `entities/starter_village.gd`: `_wheel`, `_rope_coil`, `_iron_ring` and the
+  store valance drops no longer name leaves; fold comment updated. Structures
+  104 -> 68 nodes at MIN_GROUP 3 -> 63 at MIN_GROUP 2; weight unchanged 726;
+  per-colour weight unchanged (iron 10/20/11/54, canvas 10, stripe 11, rope
+  41).
+- `entities/guard.gd`: `build_watch_gear` drops node names (plan names stay
+  plan labels), adds `WATCH_FINISH` (one finish per fixed colour: iron
+  0.40/0.52, steel 0.68/0.34, brass 0.70/0.34, leather 0/0.90, leather_dark
+  0/0.88, wood 0/0.80, lamp 0/0.40; palette stripe/trim/cloth/cloth_dark take
+  their first part's finish), keys materials by colour+emission and folds with
+  `DressMerge.merge_under(root)`. Per gear: 27/29 parts -> 12 nodes (11 at
+  MIN_GROUP 2), weight exact, materials 19 -> 11. Four guards: 112 -> 44 nodes,
+  76 -> 44 materials.
+- `tests/test_town_watch_round12.gd`: helpers `_weight`, `_names_sig`,
+  `_colour_weight`, `_plan_colour_weight`, `_plan_has`; `_vertex_total`
+  counts ArrayMesh surfaces. W3a weight 27 == plan across 12 nodes; W3d 11
+  resources for 27 parts (8..12); W3e fold names + 854 verts; W4b weight 27
+  across 12 nodes; W4d built colour-weight map == plan part-for-part; W4g,
+  W5a, W6 weight-based.
+- `tests/test_village_look_round10.gd`: R1 iron 10, R2 iron 20, R4 canvas 10 +
+  stripe 11 and iron 11, R5 rope 41 + iron 54 (weight per colour replaces
+  TorusMesh / PrismMesh node counts; R6 prop tori keep their named handles).
+- `tests/test_village_look.gd` 4c: harbor rope weight 41 + iron weight 54
+  instead of counting tori.
+- `core/world/dress_merge.gd`: MIN_GROUP 3 -> 2 (a pair of same-material
+  leaves is two draws for the same geometry; only a lone leaf stays).
+  `tests/test_dress_merge.gd`: F lone leaf; new F2 pair folds (merged_from 2);
+  J2 one culled leaf at 120 m and one at 60 m; K kids use distinct materials.
+
+**3. Receipts.**
+- Headless bill (`test_perf_receipt`, back-to-back, base = clean worktree at
+  6c24596d vs T090): base nodes 6,167 meshes 1,662 multimeshes 185 instances
+  39,312 materials 516; T090 nodes 5,986 meshes 1,475 multimeshes 185
+  instances 39,320 materials 482. Deltas: nodes -181, meshes -187 (-11.2%),
+  materials -34 (-6.6%), multimeshes 0, instances +8 (stream noise).
+  Attribution exact: meshes -41 village (36 handles + 5 pairs) -68 gear (64
+  folded + 4 pairs) -78 other MIN_GROUP 2 pairs = -187; nodes -41 -68 -72
+  (87 folds, 6 stripped roots stay nodes) = -181; materials -32 gear -2 noise.
+- Second-pass probe on a booted pre-MIN tree (threshold 2): 87 groups, 174
+  leaves -> 87 draws, stripped 6, refused 0; meshes 1,556 -> 1,469, nodes
+  5,979 -> 5,898 (-81), materials 476 -> 476.
+- Boot 1-frame category probe: Village 104 -> 63, WatchGear 112 -> 44,
+  GlobePlayer 31 -> 31, WorldRoot 1,410 -> 1,334 (stream noise), materials
+  512 -> 482. Named MeshInstance3D nodes on boot: 1,004 -> 855.
+- Bill drift note: same tree varies between runs (meshes 1,662..1,666,
+  multimeshes 185..206, materials 512..516, instances 39,312..39,476) with
+  async prop streaming / sky clock; take A/B pairs back-to-back.
+
+**4. Gap census / next lever (T091 candidate).** 855 named mesh nodes remain:
+Skeleton3D GLB model parts ~192 (not dress); houses 145 (Quoin 64,
+ShingleCourse 40, EaveBracket 32, FlowerBox 8, HallCupola 1); PansMonolith 80
+(CrownFrieze 20, EdgeBand 12, HaloFin 8, SunRay 32, Waystone 4, CapstoneDisc 2,
+OfferingBowl 2); CapitolMonolith 46 (EdgeBand 16, SunRayFin 8, PierPlank 6,
+LampStandard 4, ReliefTablet 4, CrownMedallion 2, HangingBanner 2, ShaftWreath
+2, BodyMesh 2); SaltCrystal Shard 60; ReedClump Reed 60; TatteredBanner
+Streamer 24; GlyphPlaque GlyphBar 32 + face/frame 16; ferry ReefBand 6 +
+SailPatch 6. All are pinned by name in test_capitol_pans_look,
+test_pans_atoll_round12, test_harbor_vessel_round10 (pier planks also
+probe_starter_village). Re-authoring those gates to weight and dropping the
+names is ~-380 draws. Singles/animated/probe handles stay (SkySigns 12, sky
+discs 3, WaterCorridor 12 unique materials, WaterFalls 6 multi-surface,
+WaterShell 1, BlessedMark 9 animated, markers 6, dummy 1, BodyMesh
+placeholders, BiomeLandmarkDress 9). wasm trim still blocked (no templates).
+
+**Gates.** 16-test set (test_dress_merge, test_village_look_round10,
+test_village_look, test_capitol_pans_look, test_pans_atoll_round12,
+test_harbor_vessel_round10, test_sundered_ferry_barque,
+test_prop_ground_agreement, test_skin_merge, test_export_texture_quality,
+test_prop_batch, test_biome_sites, test_perf_receipt,
+test_town_watch_round12, test_village_frames, test_bench_boot_law): 16
+passed, 0 failed; smoke set 25/25; probe_starter_village ALL PASS;
+probe_biome_landmark 89/0.
+
+Report: [`labs/reports/T090-SYN-J9Z5E_STARTER_VILLAGE_WATCH_GEAR_FOLD_MIN_GROUP_2.md`](./reports/T090-SYN-J9Z5E_STARTER_VILLAGE_WATCH_GEAR_FOLD_MIN_GROUP_2.md).
+
+## 2026-12-26 -- T092-SYN-W8DJA (R4/R1, cont.) -- capitol, pans and ferry named-leaf fold; draw bill; web export receipt
+
+Task key: T092-SYN-W8DJA
+
+Continues T090-SYN-J9Z5E (above) and takes the lever it listed. Also installs
+Godot outside /tmp so the engine and the web export templates survive the
+/tmp wipe.
+
+**1. Census (from T090).** Look-gate buckets left: houses 145 (Quoin 64,
+ShingleCourse 40, EaveBracket 32, FlowerBox 8, HallCupola 1), capitol
+round-10 dress 38 (LampStandard 4, HangingBanner 2, ShaftWreath 2,
+ReliefTablet 4, EdgeBand 16, SunRayFin 8, CrownMedallion 2), pier planks 6
+(kept), Pans round-10 dress 80 (OfferingBowl 2, Waystone 4, EdgeBand 12,
+SunRay 32, CrownFrieze 20, HaloFin 8, CapstoneDisc 2), atoll dress Shard 60 +
+Reed 60 + Streamer 24 + GlyphPlaque 48 + brazier pieces 15, ferry ReefBand 6
++ SailPatch 6.
+
+**2. Change (T090 pattern: unnamed leaves fold per material; gates count
+dress weight, `merged_from` aware).**
+- `entities/capitol_monolith.gd`: drops the 5 quarter leaf names and the 7
+  monolith round-10 leaf names; names the tiers `CapitolPlinth`,
+  `CapitolShaft`, `CapitolCapstone` (+3 draws) so gates read each tier.
+  Quarter: ConcordHall 54 -> 18 nodes, houses 52 -> 17; capitol 319 -> 140
+  mesh nodes; weight 1,004 unchanged (hall 144, houses 125).
+  `tests/test_capitol_pans_look.gd`: M2/M3/M5 exact per-tier / per-quarter
+  material census (plinth 126: stone 32, gold 4, bronze 34, iron 40, window
+  4, dark 4, glow 8; shaft 171: mono 7, gold 38, glow 88, stone 11, banner
+  4, bronze 23; capstone 26: stone 5, gold 10, bronze 11; hall 144, houses
+  125; pans plinth 80, shaft 199, capstone 26, moor 19); banner AABB
+  (shaft-local |z| 1.39, y 2.55..4.08) and lamp iron AABB (plinth-local
+  |x| 4.16, |z| 1.91, y 0.70..1.83); M4 no house-only material on the root;
+  M6 waystone AABB from the plinth `_SAND` children group (merged_from 8,
+  reach |x| 5.56 |z| 5.51, top y 0.68); helpers `_weight`, `_mat_weight`,
+  `_census`, `_mat_mesh`.
+- `entities/pans_monolith.gd`: names `PansPlinth`, `PansShaft`,
+  `PansCapstone`; drops round-10 leaf names (OfferingBowl, Waystone,
+  EdgeBand, SunRay, CrownFrieze, HaloFin, CapstoneDisc) and atoll leaf names
+  (Shard, Streamer, Reed, PlaqueFrame/Face, GlyphBar, BrazierBowl/Ember/
+  Prong). Kept: moor, bollard, ring, the six dress group roots, per-item
+  group nodes, PillarCapital/PillarBreach. Pans all mesh nodes 426 -> 214,
+  draw-bearing 417 -> 206 (-211); `PansAtollDress` 287 -> 155 (-132);
+  weight 702 unchanged. `tests/test_pans_atoll_round12.gd`: A2 shard weight
+  per cluster 4..6 / total 60 (mint 40, amber 20) + winding from
+  `_shard_mesh`; A4 banner scorch 2 + timber 2 (16/16); A5 clump `_REED` 6
+  (60 total) + folded AABB low check; A6 plaque glow 4 / bronze 1 / gilt 1;
+  A7 brazier glow 1 / bronze 1 / iron 3 / gilt 1 / sandcut 2 + ember
+  emissive; A8 pinned `PLAN_PLINTH`/`PLAN_SHAFT`/`PLAN_CAPSTONE`, dress
+  weight 328 >= 280, pans 702 >= 650.
+- `entities/ferry_vessel.gd`: `_sail_detail` drops `ReefBand%d` and
+  `SailPatch2/3/4`; SailDetail per vessel 14 leaves -> 3 nodes (canvas shade
+  3, rope 8, patch 3, weight 14). `tests/test_harbor_vessel_round10.gd`
+  R1/R2: names removed; `_CANVAS_SHADE` 3 and `_PATCH` 3 on SailDetail of
+  both vessels; `_meshes(sail) >= 14` kept.
+
+**3. Receipts.**
+- Headless bill (`test_perf_receipt`, back-to-back, base `4e9411a1` vs T092):
+  base nodes 5,992 / meshes 1,475 / multimeshes 189 / instances 39,370 /
+  materials 482; T092 nodes 5,587 / meshes 1,079 / multimeshes 185 /
+  instances 39,319 / materials 482. Deltas: meshes **-396 (-26.8%)**, nodes
+  -405, materials 0; multimeshes and instances are stream noise. Attribution:
+  houses -141, capitol round-10 -38 (+3 named tier meshes = -35), pans
+  round-10 + atoll -211, ferry sails -8, remainder -1 root-group change.
+  Same runs: static memory 396.87 -> 390.92 MB, objects 30,866 -> 29,859.
+- Godot outside /tmp: engine `~/tools/godot/godot` (4.7.2.stable.official
+  .ed1daf0bf) symlinked `~/.local/bin/godot`; web export templates
+  `~/.local/share/godot/export_templates/4.7.2.stable` (35 files, 2.0 GB).
+- Web export receipt (`--export-release "Web"` to a temp dir, exit 0):
+  `game.wasm` 38,820,072 B (same byte count as the live wire; official
+  template, so trimming wasm still needs a custom engine build); `game.pck`
+  34,092,516 B vs live wire 39,785,376 B -> -5,692,860 B (-14.3%): the T089
+  pack trim reaches the wire on the next deploy.
+
+**4. Gates.** 18-test set (test_dress_merge, test_village_look_round10,
+test_village_look, test_capitol_pans_look, test_pans_atoll_round12,
+test_harbor_vessel_round10, test_sundered_ferry_barque,
+test_prop_ground_agreement, test_skin_merge, test_export_texture_quality,
+test_prop_batch, test_biome_sites, test_perf_receipt,
+test_town_watch_round12, test_village_frames, test_bench_boot_law,
+test_capitol_reach, test_globe_concord_loop): 18 passed, 0 failed;
+test_capitol_pans_look 41/0; test_pans_atoll_round12 36/0;
+test_harbor_vessel_round10 51/0; smoke set 25/25; probe_starter_village ALL
+PASS; probe_biome_landmark 89/0. No rendered frame was viewed (headless
+weight/AABB gates and the draw bill only).
+
+**5. What remains (next lever).** Skeleton3D GLB model parts (~192 named
+mesh nodes, imported model data) and the kept handles: pier planks 6, the
+atoll group / item nodes and pillar handles, tier nodes, moor bollard/ring.
+wasm trim needs a custom emsdk/Godot build (live wire 38,820,072 B raw ->
+9,812,567 B br, 25.3%). pck: fresh export 34.1 MB; wire updates on the next
+deploy.
+
+Report: [`labs/reports/T092-SYN-W8DJA_CAPITOL_PANS_FERRY_NAMED_LEAF_FOLD.md`](./reports/T092-SYN-W8DJA_CAPITOL_PANS_FERRY_NAMED_LEAF_FOLD.md).
+
+## 2026-12-26 -- T093-SYN-5M5SH (R1) -- g1 load-sensitive flakes: party friendly fire, zero-damage hitboxes, spawn settle
+
+Task key: T093-SYN-5M5SH
+
+PR #381's g1 shard failed twice on different legs (`test_room_party_clear`,
+then `test_seat_binding`) before a rerun passed. Both causes reproduced locally
+without load; the failed-leg CI logs could not be read (platform truncation).
+
+**1. test_room_party_clear (legs E/F).** Party members hurt each other: hero
+`team_id = 0` bypassed the sweep team guard, so Whirlwind hit the tank for
+100-135 (killed by party_dps in a solo run and a probe run); zero-band hitboxes
+(Taunt, Renew on the tank, Battle Cry, Shield Wall) dealt attack power (40) to
+every body in reach because `calculate_damage` adds attack power with a (0, 0)
+band. Fixed in `core/combat/combat_system.gd`: `_party_blocks_hit` (PartyService,
+duck-typed) and damage only when `get_damage_range().y > 0`. Test: header
+rewritten, leg G counts party-on-party and zero-band hits from `damage_dealt`
+(both 0), leg E staged before the stun-locked burn. After: 35 runs green (burn
+8-10 s, tank min HP 116-190; one 29.8 s tail with tank at 26 HP, all alive, leg G
+clean).
+
+**2. test_seat_binding.** The spawned/respawned body is not seated at once: it
+spawns 1.6 m above the human and the snap puts it on the walk surface in one
+physics frame; on a slope it then slides downhill for tens of frames (probe: 1.9 m
+over 99 frames). Three `await process_frame` waits are not a settle: an idle host
+runs zero physics steps in three frames, a loaded host can run the 1.6 m snap
+after the last mark -> "Out of range". Test: `_settle_body` (physics frames until
+glued to the walk surface for 2 frames and last step < 0.1 m, cap 360; a first
+cut that asked for "still 5 frames < 2 mm" went red on the CI g1 of PR #385
+attempt 1, respawn leg, while `test_room_party_clear` passed there), state-driven
+handshake (15 s) and departure (5 s) budgets. 44/0 idle 38 s, 44/0 under 4 CPU
+burners 58 s, 44/0 in a forced-slide probe (last step 0.052 m, cast landed).
+`AgentBodyService.spawn` unchanged (spawn is global and correct).
+
+**3. Gates.** `test_room_party_clear` + `test_seat_binding` runner pass; 12
+related combat/instances tests pass (`-j 4`); task_ids and docs-link checks.
+
+**4. Next (not this PR).** The 192 named mesh nodes are Skeleton3D GLB model
+parts (imported model data, not dress); kept handles: pier planks, atoll group
+nodes, pillar capital/breach, tier nodes, bollard/ring. wasm trim needs a custom
+emsdk + Godot build (official 4.7.2 template is already `optimize=size`; wire
+wasm 38,820,072 B raw / 9,812,567 B br).
+
+Report: [`labs/reports/T093-SYN-5M5SH_LOAD_SENSITIVE_TEST_FLAKES.md`](./reports/T093-SYN-5M5SH_LOAD_SENSITIVE_TEST_FLAKES.md).
+
+## 2026-12-26 -- T094-SYN-DQ841 (R4/R1, cont.) -- the 192 skinned model parts: census, per-material headroom 0, per-body palette fold, draw bill
+
+Task key: T094-SYN-DQ841
+
+Takes the "what remains" lever of T092 (Skeleton3D GLB model parts ~192, not
+dress).
+
+**1. Census (boot globe, 20 km, `Receipt.draw_bill` + tree walk).** The 192
+named `MeshInstance3D` under a `Skeleton3D` are **25 skinned bodies** (21 NPC
+bodies = 169 parts, 3 wildlife = 17, hero = 6; 18 models; 30,680 verts):
+`npc_guard_village` x4 (8 parts each), `npc_herbalist_village` x2 (9),
+`npc_academy_trainer` x2 (8), `npc_blacksmith_village` x2 (6),
+`enemy_wolf` x2 (5), `enemy_thistle_boar` (7), single NPC bodies 6-10 parts
+each (merchant_general 10; jeweler_haven, armory_capital,
+black_market_fixer 9; tidewright_fenwick, banker_capital, merchant_capital,
+elder_capital, village_elder 8; concord_herald, banker_village 7), hero
+`player_human_male` 6. They are already the OUTPUT of the per-material fold
+(1,042 `merged_from` + 37 singletons = 1,079 source parts). Per-material
+headroom is 0: every body has parts == distinct active materials (0 groups of
+>= 2; also 0 equal-value pairs), 145 material instances in all. Kept handles
+(pier planks, atoll group nodes, pillar capital/breach, tier nodes, bollard/
+ring) are static dress outside any Skeleton3D and are not touched.
+
+**2. Palette stage (`core/world/skin_merge.gd`).** The 145 finished materials
+are texture-free StandardMaterial3D that differ only in albedo (105 values),
+roughness (16), metallic (9), emission (4; enabled on 8 parts) and
+resource_name; everything else is constant (opaque, cull back, per-pixel,
+rim 0.55 / tint 0.35, specular 0.5, emission energy 1.0). New
+`_try_palette_fold` runs before the per-material grouping: when a body's parts
+share skeleton, skin, parent, transform and draw state, every surface is
+palette-flat (`_is_palette_flat`: no `Texture` in any storage property, opaque,
+MIX, ADD emission or off, energy 1.0, UV identity) and all siblings agree on
+every other material property (`_palette_sig`), the body folds into ONE mesh
+with three one-row RGBA8 palette textures (albedo; ORM with roughness in G and
+metallic in B; additive emission), UV = texel centre, NEAREST filter. Textured
+/ transparent / differing / offset bodies fall back to the per-material fold.
+`SYN_SKIN_PALETTE=1/0` is the native A/B switch; otherwise it follows the
+`skin_merge` quality law. `_spawn_merged` factored; `_concat` takes an optional
+per-item UV override.
+
+**3. Receipts.** Draw bill, back-to-back, same tree: `SYN_SKIN_PALETTE=0`
+nodes 5,565 / meshes 1,076 / multimeshes 171 / instances 39,207 / materials
+482 (skinned 25 bodies, 192 parts, 145 mats); default nodes 5,398 / meshes
+909 / multimeshes 171 / instances 39,204 / materials 362 (skinned 25 / 25 /
+25). Deltas: meshes **-167 (-15.5% = 192 - 25)**, nodes -167, materials -120
+(= 145 - 25); multimeshes 0, instances -3 (stream noise). Attribution exact.
+
+**4. Gates.** `test_skin_merge` **24 passed, 0 failed** (new legs A2 roster is
+one palette draw per body, G palette reproduces every ACTIVE material within
+one 8-bit step, G2 finish kept, N 114 parts -> 1, O offset part refuses the
+palette, P `SYN_SKIN_PALETTE=0` per-material fold keeps active materials, Q/R
+textured material and rim sibling fall back; C/F updated). Runner: perf_receipt
++ dress_merge + enemy_body_mount + hero_body_mount PASS; model_orientation +
+body_presentations + gear_visible_law + hero_framing + town_watch_round12 +
+model_stream + npc_anim_roots + body_seat_law PASS; pans_atoll_round12 +
+harbor_vessel_round10 + capitol_pans_look PASS. Here `test_model_orientation`
+first failed on `enemy_slime.glb` because the restored import cache lacked the
+extracted `enemy_slime_Palette*.webp` siblings; a fresh `--import` regenerates
+them (untracked) and it passes. Not verified: no rendered frame at that point
+(headless only); palette parity is numeric within one 8-bit step. Rendered
+frames added in 6.
+
+**5. CI triage (first push, run 52028989071).** g1 red on `test_seat_binding`
+("the seat alone resolved the caster (464 -> 464)") and g3 red on
+`test_threat_applied` ("threat=49 delta=15" on both tables); g2/g4 and the
+other six checks green. Both are fixture races, not T094: the shared hit table
+rolls a MISS for `1 - hit_chance`, and the seated guest body carries 0.9725
+against a level-1 mark (hit_base 0.95 + 0.0225 haste; probed 113 misses in
+4,000 rolls), so one of its three casts whiffs in ~1 run of 36; and
+`test_threat_applied` read `prey_delta` after `await process_frame` while
+TickService's %-of-max regen on the 100000-HP sturdy boar heals 30-45 HP per
+tick (reproduced locally 4 of 6 runs under `-j 2`: landed 58, read delta 14).
+Its ShieldStub also lacked `is_expired()` / `is_active`, so TickService's
+decay pass raised a script error every tick and aborted for every body.
+Fixes in the two test fixtures only: `_pin_hit_rating` sets hit_rating 100000
+on the guest body and its respawn; leg 6 reads delta and both tables
+synchronously before the awaited frame; the stub answers `is_active = true` /
+`is_expired() -> false`. Both tests pass 5/5 repeated runs under `-j 2` with
+the `is_expired` error count at 0.
+
+**6. Rendered frames (palette ON vs OFF, 800x450, Xvfb + lavapipe).** Real
+client (`godot --path game --rendering-driver vulkan --resolution 800x450`)
+with the agent door, `SYN_AGENT=1 SYN_SKY_PHASE=0.25`, two boots of the same
+tree: `SYN_SKIN_PALETTE=1` and `SYN_SKIN_PALETTE=0`. Same door recipe in both:
+menu journey to `Enter World`, `/see` at spawn, `go_to` Village Elder (stand
+3.0) + `look` 520/-70, `go_to at` 3 m from the wolf-2 seat then `go_to` handle
+`world:entity_38` stand 3.2. Hero pair: tunic box (386,267)-(413,320) in both
+frames (1,218 px), mean `#6387ae` ON vs `#6387af` OFF, body box mean abs diff
+2.2/255 (96.7% pixels within 6/255). Elder pair (same crop boxes): robe low
+`#97c49e` vs `#99c6a0`, robe upper `#759e77` vs `#77a079`, hat `#7d9775` vs
+`#7e9876`, staff `#4f674b` vs `#50674b` (<= 2.2/255). Wolf pair (different
+angles/light: ON close-up in shade, OFF 3 m side view): body `#a6a6af` vs
+`#aaaab3`, ridge `#7d7d7d` both, amber eye `#b29627`/`#b29728` vs `#d7bb41`.
+Colours match. Frames are not pixel-identical scenes: HUD name (Hero 9 vs
+Hero 11, each boot made its own offline character), horde banner on the ON
+elder/wolf frames, HP 57 vs 70 in the wolf pair, swaying grass. Frames live
+beside the report as `labs/reports/T094-SYN-DQ841-{hero,elder,wolf}-{on,off,ab}.png`.
+
+**7. Next.** Nothing left to fold inside skinned bodies on the boot roster
+(25 draws for 25 bodies). The 909-mesh bill is 25 skinned + 884 others (kept
+handles, atoll groups, tiers, pier planks, singles, water, sky). wasm trim
+stays a custom emsdk + Godot build (official 4.7.2 template is already
+`optimize=size`).
+
+Report: [`labs/reports/T094-SYN-DQ841_SKINNED_MODEL_PARTS_PALETTE_FOLD.md`](./reports/T094-SYN-DQ841_SKINNED_MODEL_PARTS_PALETTE_FOLD.md).
+
+## 2026-12-27 -- T095-SYN-YJVGB (R3) -- #196: decimated _lod1 variants for the largest shipped models, LOD chains in their records, switch probe, rendered switch frames, live client LOD frames, ancient door detail prune, flat-face normals for _lod1 (tone fix)
+
+Task key: T095-SYN-YJVGB
+
+**1. Gap on #196.** The LOD law (ModelData.lod_asset_paths / lod_distances /
+lod_for_distance / lod_asset_for, validate, enemy.gd consumer, test_model_lod)
+was already on cairn; no shipped record carried a chain and no `_lod<n>.glb`
+existed, so no model ever switched. Registry: 73 GLBs, 32,566 tris. The three
+largest shipped models are the marker monoliths: `marker_moon_gate` 4,116
+tris / 8,232 verts / 486,712 B, `marker_ancient_door` 2,652 / 5,272 /
+312,828 B, `marker_concord_stone` 1,476 / 2,952 / 175,188 B (then
+`enemy_slime` 1,152). They are static single-mesh bodies, seen from far away.
+
+**2. Change.** `scripts/gen_model_lod.py` (vertex clustering, `--grid` cells
+on the longest bbox axis; each cell keeps one vertex at the mean position,
+**one vertex per normal group**: source normals in a cell within 30 deg of
+the group's running mean share a vertex (mean normal, mean tangent, first
+colour from that group), a larger angle starts a new vertex, so flat box
+faces keep their face normal at an edge and smooth curves still average;
+collapsed AND duplicate tris dropped; one single-mesh `_lod1.glb` with
+POSITION/NORMAL/TANGENT/COLOR_0). First build grids 48 / 36 / 24 failed the
+rendered look check; retuned to 64 / 112 / 36. Grid 112 alone cut the
+ancient door only 2,652 -> 2,540 (-4.2%) because its grille bars need the
+fine grid, so the script got a detail prune: `--prune-below M` drops welded
+connected components whose largest bbox side is under M unless their centre
+is in a `--keep-box` region. Door command: `--grid 112 --prune-below 0.22
+--keep-box -0.42,-0.86,0.20,0.42,0.80,0.30 --keep-box
+-0.42,-0.86,-0.30,0.42,0.80,-0.20` (drops 128 of 215 components / 1,536 tris:
+vines, moss/lichen, rubble, pillar glyphs/chevrons, lintel carvings, corner
+bosses; keeps 87 comps / 1,116 tris including all 44 grille bar boxes ->
+1,100 after clustering). **Normal-group rule (tone fix)**: the first build
+kept ONE mean normal per cell; at box edges/corners that blended the big
+flat face with the side and bevel faces, so the door's old `_lod1` had 490
+of 716 vertices on cube-corner diagonals (moon gate 444/1,213, concord
+stone 268/554) and the slab front face (2 tris) tilted away from the sun.
+Final variants: moon gate grid 64 -> 1,904 tris (-53.7%), verts 3,394
+(-58.8%), 202,628 B; ancient door grid 112 + prune < 0.22 m -> 1,100 tris
+(-58.5%, grille cut kept), verts 2,158 (-59.1%), 128,588 B; concord stone
+grid 36 -> 940 (-36.3%), verts 1,667 (-43.5%), 100,128 B. Total 8,244 ->
+3,944 tris (-52.2%), 16,456 -> 7,219 verts (-56.1%), 974,728 -> 431,344 B
+(-55.7%).
+Records carry `lod_asset_paths` + `lod_distances` 55 / 35 / 25 m (body ~0.08
+rad across at the switch). `MarkerBody` mounts hidden `ModelRootLOD<n>`
+roots beside `ModelRoot` (same material, seat, layers, scale) and
+`MarkerBody.apply_lod(host)` flips visibility with `lod_for_distance`;
+`moon_gate.gd`, `ancient_door.gd`, `concord_stone.gd` call it at the top of
+`_process`. No chain -> nothing mounted. Tests: `test_model_lod` leg 1
+separates `_lod<n>.glb` variants from base GLBs (every variant must be named
+by a record chain); leg 7 "shipped chains" checks the switch at each
+declared distance + fewer tris; new probe `game/tests/probe_model_lod_switch.gd`
+(in `[data]`).
+
+**3. Receipts.** Probe (42 passed, 0 failed): each marker at d - 0.5 m is
+level 0, at d is level 1, at 3d stays level 1, back below is level 0; visible
+meshes 1 -> 1; visible tris 4,116 -> 1,904, 2,652 -> 1,100, 1,476 -> 940.
+Bill for the three: before 3 draws / 8,244 tris, after 3 draws / 3,944 tris,
+delta draws 0, tris -4,300 (-52.2%). No-chain control (`enemy_wolf`): no LOD
+root, level 0 at 2 km. `test_model_lod` 92 passed, 0 failed (leg 7: 55 m
+4116 -> 1904, 35 m 2652 -> 1100, 25 m 1476 -> 940);
+`test_data_naming_lint` 79/0 (registers `lod_asset_paths`); `--lint-sets` OK.
+
+**4. Rendered frames (look check).** New pixel receipt
+`game/tests/probe_model_lod_frames.gd` (pinned in `[untriaged]`; Vulkan
+llvmpipe under Xvfb, 1280x720, FOV 70, eye 1.8 m) boots the real marker nodes
+(`moon_gate.gd` / `ancient_door.gd` / `concord_stone.gd`, real `MarkerBody`
+mount and material), moves the camera to d - 0.5 m (inside, level 0) and
+d + 0.5 m (beyond, level 1) and also forces the full mesh at the beyond
+camera as a same-view control. Final pass 33 passed, 0 failed (54.50/55.50 m
+L0/L1, 34.50/35.50 m, 24.50/25.50 m). First grids 48 / 36 / 24 looked too
+coarse: moon gate top row of dark holes and blotchy recessed face, ancient
+door top grille smeared and lower grille a black block with ragged pilasters,
+concord stone dark bulge on the lower shaft and a collapsed plinth. Final
+frames: moon gate keeps the slab, glow bar, dark recessed face and stepped
+base (a few dark specks on the side frames); the ancient door keeps the
+frame, gold bar and both grille panels (the pruned variant has plain
+pilasters with a dark rune-recess groove); the concord stone keeps crystal,
+taper and plinth (waist bands/plinth tiers read as harder lines). That
+build still showed a darker `_lod1` door; the cause was the cell-averaged
+normals (490/716 door vertices on cube-corner diagonals), NOT merged
+vertex colours (front-face mean colour 0.692 full vs 0.701 old `_lod1`).
+Probe same-camera full_at vs beyond, door box mean luma: old 117.0 -> 109.6
+(-6.3%), lower band 111.8 -> 90.3 (-19.2%), upper band 114.3 -> 119.4
+(+4.5%); moon gate 118.6 -> 109.6 (-7.6%), concord stone 134.7 -> 129.1
+(-4.2%). After the normal-group split (regenerated all three, frames
+retaken): silhouette overlap 0.998 / 1.000 / 0.996, pixels changed > 8/255
+41 / 56 / 32, mean abs diff over full-mesh ink 1.3 / 1.6 / 1.5 per 255, box
+luma 122.0 -> 122.3 (+0.2%) / 120.0 -> 120.6 (+0.5%; lower band +0.9%,
+upper -0.1%) / 136.3 -> 136.2 (0.0%). Glow strips pulse on a timer. Frames
++ 6x A/B strips in
+`labs/reports/T095-SYN-YJVGB-{moon_gate,ancient_door,concord_stone}-{inside,beyond,ab}.png`.
+
+**5. Live client frames.** Real client booted at 1280x720 (Vulkan llvmpipe
+under Xvfb, `SYN_AGENT=1 SYN_AGENT_DOOR_PORT=3789 SYN_SKY_PHASE=0.25`), driven
+through the agent door HTTP API: menu -> CharacterSelect -> Enter World ->
+Lobby -> GlobeWorld (Hero 12). The globe uses a floating-origin rebase
+(`_maybe_shift_world`): world_root, planet_center and the bodies shift
+together, so the door's planet-space vector `door - planet_center =
+(20028.5195, -4.5059, -5.3700)` stays fixed. Player placed with
+`go_to {"at":...}` on the door's great circle (front face = local +Z),
+iterated until the camera distance (camera seat law: P + up*2.2 -
+forward*4.5, pitch 0, from `/observe` position / planet_center / facing_deg)
+matched the target. Inside: camera 34.50 m (34.5006 m) from the door; beyond:
+35.50 m (35.5006 m). Both frames show the door 24 px wide at columns
+628..651, rows 219..271. **Retaken with the normal-group `_lod1`**: inside
+(L0) is light grey speckled stone with both grille panels, gold bar and
+plinth; beyond (L1) has the same silhouette and the same light grey facade
+tone, trim bands, gold bar and both grille panels still readable, narrow
+dark rune grooves on the plain pilasters (probe inside / beyond, live
+inside / beyond 8x panel:
+`labs/reports/T095-SYN-YJVGB-live_client-ancient_door-crops.png`). Door
+region inside vs beyond (best alignment dx 0, dy -1): before the normal fix
+562 of 1,272 px changed > 8/255, mean abs 9.37/255; now 322 of 1,272 px,
+mean abs 7.86/255; door mean luma 76.1 -> 80.0 (+5.1%) instead of the
+visible lower-panel darkening. (The live pair moves the camera 1 m and
+clouds drift -- cloud area top right changed 20% luma in the same pair -- so
+the same-camera probe is the clean tone measurement. One earlier retake was
+thrown away: its inside shot had a grey haze and a 45% darker wall.) Live
+frames:
+`labs/reports/T095-SYN-YJVGB-live_client-ancient_door-{inside,beyond}.png`.
+
+**6. Not verified.** `/observe` does not report the marker's LOD level, so
+the live level is inferred from the measured camera distance (35.50 m >
+35 m) and the frame matching the probe `_lod1` frame. Probe frames use a
+fixed daylight stage; glow strips and crystal pulse on a timer. The
+normal-group split raises `_lod1` verts/bytes (2,483 -> 7,219 verts, 166,384
+-> 431,344 B over the three; tris 3,990 -> 3,944) -- the cost of keeping
+flat face normals flat, still -55.7% bytes vs full. Enemy/NPC/hero kit
+bodies (392-1,152 tris, 12-100-tri parts) carry no chain yet.
+
+Report: [`labs/reports/T095-SYN-YJVGB_MODEL_LOD_CHAINS.md`](./reports/T095-SYN-YJVGB_MODEL_LOD_CHAINS.md).
+
+## 2026-12-27b -- T096-SYN-85PKE -- top 20 next performance wins: 11 built, 1 partly, 8 ranked for next (menus lazy, HUD gating, MSAA off, shadow trim + tier distance, sky incremental, material share, lazy catalogs, web pack trim, anisotropy by tier)
+
+Task key: T096-SYN-85PKE
+
+**1. Baseline (`2ccc6943`, headless globe boot, 3 frames).** nodes 5,411
+(Controls 3,555 / 4 visible; MenuManager 2,401; HudLayer 3,609), meshes 915,
+MultiMesh 169 batches / 39,216 instances / 2.08M tris, shadow casters 892,
+distinct materials 388, processing 53, msaa_3d 2, sky PROCESS_MODE_REALTIME,
+4 DirectionalLight3D + 12 OmniLight3D, 112 autoloads, web pack 34,197,152 B
+/ 4,601 entries. `DataService.load_all_data()` 591 ms; GDScript compile of
+the autoloads is the larger boot cost (~10.5 s stub test).
+
+**2. Top 20, built (11 + 1 part).** (1) MenuManager lazy panels: 32 panels
+build on first `get_panel_node`; eager ChatUI, DialogUI, 4 bars, BackButton,
+ExpandedMenu, SettingsPanel; MenuManager nodes 2,401 -> 553. (2) Hidden HUD
+widgets process-gated: SeaBar 0.15 s Timer poll, TargetFrame
+`set_process(visible)`, DamageNumbers idle gate, Compass/Minimap skip when
+hidden, HudLayer early return; hidden processing 6 -> 3. (3) MSAA off by
+default: `msaa_3d` 2 -> 0 and account default `antialiasing` 1 -> 0 (+ JSON
+mirror + record test). (4) Shadow-caster trim: glow/mote/halo sprites and
+star signs off; casters 892 -> 866. (5) `SkyLaw.shadow_distance` HIGH 180 /
+MEDIUM 120 / LOW 80. (6) Sky `PROCESS_MODE_INCREMENTAL`. (7)
+`MaterialShare.dedupe_under` shares identical static StandardMaterial3D:
+materials 388 -> 311 (-77), 90 draw uses repointed across 27 groups. (9)
+HUD idle ticks (as 2). (11) DataService lazy catalogs: `BOOT_CATEGORIES`
+only, 36 lazy via `_ensure()`, 591 -> 18 ms, 11 catalogs never scanned. (12)
+Web pack trim round 2: excludes `tools/*`, `data/relations.json`, 4
+`card_*.webp`, 2 interior webp; 34,197,152 -> 31,215,384 B (-8.72%), 4,601
+-> 4,510 entries. (17) Anisotropy by tier: desktop 4x, web HIGH 4x,
+MEDIUM/LOW 2x. Partly: (13) star signs cast no shadow; tiny-draw merge left.
+
+**3. Next (8).** (8) idle lights: 4 DirectionalLight3D + 12 OmniLight3D.
+(10) clipmap MultiMesh primitive audit: 83 batches / 38,870 instances /
+2.08M tris. (14) `WorldRoot/<auto>` 56 meshes / 58 mats. (15) PlazaSkirt 41
+/ BiomeLandmarkDress 19. (16) perf-ceiling guard in `test_perf_receipt`.
+(18) actor LOD chains beyond the 3 marker models. (19) render scale / max
+fps wiring. (20) `prop_layer` minting dedupe. Real boot lever: autoload
+compile (GameManager 1,068 ms, HousingService 715, RegisterTypes 679,
+ZoneManager 543, DataService 357 in the stub test).
+
+**4. Re-measured, headless boot A/B (same host, back to back, 3 frames).**
+base -> after: nodes 5,411 -> 3,564 (-34.1%); Controls 3,555 -> 1,709;
+MenuManager 2,401 -> 553 (-77.0%); HudLayer 3,609 -> 1,762 (-51.2%);
+materials 388 -> 311 (-19.8%); shadow casters 892 -> 866; meshes 915 -> 915;
+MultiMesh 169 / 39,216 -> 169 / 39,209; processing 53 -> 49; boot_ms
+14,450 -> 14,250 (host noise). Web packs (noon pin): 34,199,448 ->
+31,226,588 B (-8.69%); wasm 38,820,072 B both. `--import` exits 0.
+
+**5. Freebuff cloud preview.** Preview host on port 3003 (COOP/COEP +
+Range, `/game/` shell + pack, models/audio/terrain streamed from the repo),
+after pack then base pack in the same tab at 416x693 (auto tier LOW, noon
+pin), journey Start playing -> Continue offline -> Create New -> Choose
+Human -> Play Warrior -> Enter World through `window.SynmergiaAgent`
+(`in_world: true` both; frame 818-885). Settled, same resident content
+(6.687M prims both): after 656 draws / 4,181 nodes / 25,113 objects /
+70.45 MB video mem vs base 658 draws / 6,397 nodes / 32,640 objects /
+85.40 MB video mem. An earlier after sample before settle read 723 draws /
+7.64M prims / 89.97 MB (streamed chunks, not a regression). fps read 1 under
+the software renderer (no fps claim); screenshot timed out at 25 s under the
+software renderer, so no image was taken.
+
+**6. Verification.** Combined focused batch 28 tests, 28 passed, 0 failed
+(account record, graphics service/presets, quality tier, sky look/clock,
+world atmosphere probe, export texture quality, dress merge, menu back
+stack, UI doors, quest tracker, sea bar, target frame, damage numbers,
+display readers, compass, admin data census, perf receipt, data naming,
+UI theme/buttons, village look, capitol pans, pans atoll, harbor vessel,
+prop ground, skin merge). Workers' own batches green first (34 menu/HUD
+tests etc.). First CI run: g1 195 passed, 2 failed (`test_quest_reload`,
+`test_vendor_purchase`: probe records injected into `ds._quests` /
+`ds._items` before the lazy catalog's first scan were wiped by that
+scan); both tests now warm the catalog first via `ds._ensure([...])`
+and pass locally; g2-g4, web export, links, check, plan passed on that
+run. Gates: task_ids check, docs links, `--lint-sets`.
+
+**7. Not verified.** Preview ran LOW tier at 416x693, so MEDIUM shadow
+distance (120 m) was not exercised in the browser (covered by
+`probe_world_atmosphere` and tier tests). No GPU fps number. Boot wall time
+is host noise only. 8 ranked wins remain for the next round.
+
+Report: [`labs/reports/T096-SYN-85PKE_PERF_NEXT20.md`](./reports/T096-SYN-85PKE_PERF_NEXT20.md).
+
+## 2026-12-28 -- T097-SYN-VGPMP -- the 8 remaining T096 wins: autoload compile, clipmap primitives, idle lights, dress merges, actor LOD chains, render controls + tier lookup fix, star MultiMesh + prop minting dedupe, perf ceiling (preview at MEDIUM 1024x693)
+
+Task key: T097-SYN-VGPMP
+
+**1. Baseline (`ba53d5e6`, headless globe boot, 3 frames).** nodes 3,567,
+meshes 914, mesh tris 862,193, distinct materials 309, MultiMesh 168
+batches / 39,186 instances / 2,096,478 tris (wildflower bloom 70 tris,
+stem 36; `_shared_sphere` 4,224 tris), lights 16 (15 active at noon; 0/12
+Omni distance fade), SkySigns 13 nodes / 12 meshes, PlazaSkirt 41 meshes /
+118,512 tris, BiomeLandmarkDress 19 / 60,024, `WorldRoot/<auto>` 8 roots /
+56 meshes / 22,134 tris, autoload closure 350 files / 141,863 lines, stub
+compile median 10,411 ms.
+
+**2. The 8 wins, built.** (1) Autoload compile: 28 heavy scripts (UI panels,
+chat, shops, HUD layer, combat log, arena, guard, stores, touch HUD) moved
+to first-use preloads; closure 350 files / 141,863 lines -> 318 / 122,680
+(-13.5%); stub compile median 10,411 -> 8,705 ms (-16.4%, faster 6/7
+paired rounds); `test_autoload_audit` adds closure <= 129,000 lines + 9 UI
+screens absent (13 passed). (2) Clipmap primitives: `_wildflower_bloom_mesh`
+8-tri octahedron (was 70-tri stone sphere), `_wildflower_stem_mesh` 6-tri
+3-sided tube (was 36-tri capped cylinder), `_shared_sphere` 64x32 -> 8x4
+(4,224 -> 80 tris), `_shared_cyl` 64x4 -> 8x1; MultiMesh bill 2,096,478 ->
+344,000 tris (-83.6%); gates in `test_prop_flora_round12`, `test_prop_batch`.
+(3) Idle lights: `SkyLaw.fade_omni` on 12/12 Omni lights (begin = own range,
+length = range/2); MoonLight / BounceLight / VillageFill hidden at energy
+0; noon pin: 10 of 16 active, 0 zero-energy visible; gates in
+`test_night_visibility`, `test_village_look`, `test_globe_concord_loop`.
+(4) Dress merge: `WorldRoot/<auto>` is NOT static dress (4 live enemies +
+4 live guards -> actor LOD instead); new `DressMerge.fold_leaves(root,
+min_group)` folds auto leaves across wrappers by material + state; wired
+for PlazaSkirt (41 -> 19 meshes), BiomeLandmarkDress (19 -> 15),
+ShoreTideline (8 -> 6): 28 draws saved, tris unchanged by the fold; gates
+N1-N6 in `test_dress_merge`. (5) Actor LOD: `gen_model_lod.py` actor path
+(skinned / multi-part clustering, skin + clips kept), 50 new `_lod1.glb`
+(18 NPC + 32 enemy), tris 21,358 -> 12,962 (-39.3%), bytes 2,670,132 ->
+2,259,432 (-15.4%), 50 records gain `lod_asset_paths` + `lod_distances`
+(9-30 m, median 20), registry chains 3 -> 53, `enemy.gd` + `npc_entity.gd`
+consumers; `test_model_lod` 401/0, README updated. (6) Render controls:
+glow = switch AND tier != LOW, SSAO = switch AND tier == HIGH;
+`render_scale_for` caps web at the band row (MEDIUM 0.8, LOW 0.6),
+`max_fps_for` caps web LOW at 30; `applied_state()` gains
+`quality_tier`/`glow`/`ssao`; `test_graphics_service` + probe S7.
+(7) Tiny draws + minting dedupe: 12 star MeshInstance3D / 12 draws -> one
+`Stars` MultiMeshInstance3D (1 draw, per-star pulse phase dropped); 10
+detail builders use cached materials (440 placements -> 0 minted, 260
+leaves -> 27 unique). (8) `test_perf_receipt` section H: 6 ceilings (nodes
+<= 4,100, meshes <= 1,000, batches <= 230, instances <= 44,000, materials
+<= 350, batch tris <= 480,000); 14 passed.
+
+**3. Tier lookup bug fixed (found in preview).** `DataService.load_quality()`
+looked up `medium` in a catalog keyed `q_low` / `q_medium` / `q_high`, so
+every client fell back to HIGH. New `QualityTier.catalog_key(catalog, tier)`
+used by both picks; `test_quality_tier` A4b. Browser boot log before (T096
+pack): `running 'high' (1024x693)`; after: `running 'medium' (1024x693)`.
+All tier laws were dormant before this fix.
+
+**4. After (same probe).** nodes 3,683, meshes 900, mesh tris 678,229
+(-21.3%), materials 323, MultiMesh 172 batches / 39,220 instances /
+344,000 tris, lights 16 (10 active at noon, 12/12 Omni fade), SkySigns 2
+nodes / 0 meshes / 1 MultiMesh, PlazaSkirt 19 meshes / 7,416 tris,
+BiomeLandmarkDress 15 / 10,158, `<auto>` 8 / 56 / 24,856 (LOD variants).
+`test_perf_receipt` seat bill: nodes=3,695 meshes=901 multimeshes=180
+instances=39,286 materials=313 batch tris=348,356. Web pack 31,226,588 ->
+31,241,324 B (+14,736 B, the 50 `_lod1.glb`), `game.wasm` unchanged.
+
+**5. Freebuff preview at MEDIUM tier (1024x693).** Preview host serves the
+T097 pack on port 3003; a 1024x693 page driven through
+`window.SynmergiaAgent` (Start playing -> Continue offline -> Create New ->
+Choose Human -> Play Warrior -> Enter World, `in_world: true`, Hero). T096
+pack first, same viewport and journey: boot HIGH (bug), settled 893 draws /
+7,865,859 prims / 4,211 nodes / 81.07 MB video mem. T097 pack: boot
+`running 'medium' (1024x693)`, settled three identical samples over 55 s:
+723 draws / 2,466,197 prims / 4,409 nodes / 32,072 objects / 87.26 MB video
+mem. Deltas: primitives -68.6%, draws -19.0%; nodes +198, objects +5,919,
+video mem +6.19 MB (the T097 page ran longer and held more streamed chunks
+resident, not a like-for-like VRAM pair). fps read 1 under the software
+renderer (no fps claim); the T096 tier mix (T096 booted HIGH because of the
+lookup bug) means the cut combines T097 code wins with the engaging MEDIUM
+density band. No frame image (screenshot timed out under software GL in
+T096).
+
+**6. Verification.** One runner batch of 101 tests: 94 passed; 4 red = 3
+stale `/tmp/syn_test_*.log` permission artifacts (`test_housing_plot`,
+`test_housing_mount_pass12`, `test_model_lod`; direct runs 50/50, 20/0,
+401/0) + one real gate `test_npc_stand` W4 (now counts the shown
+`ModelRootLOD*` root's visible meshes, same as `test_enemy_body_mount` E1;
+passes). `test_perf_receipt` 14/0; `test_quality_tier`,
+`test_admin_data_census`, `test_graphics_service` pass after the catalog
+key fix; `--import` exits 0. Gates: task_ids check, docs links,
+`--lint-sets`. CI run 1 on `a1038cce`: g1 red `probe_model_lod_switch`
+(its no-chain control `enemy_wolf` gained a chain; control is now the
+`waystone` prop, 42/0), g2 red `probe_ancient_loop` (read the removed
+`sky._stars`; now reads the `Stars` MultiMesh, `9 of 12-star pool`, rc 0),
+g3 red `test_horde_configs` (passes locally 3/3: 72 passed, 0 failed, 28 s;
+flaky under CI load). Run 2 on `3887d978`: all 9 checks green (g1-g4,
+plan, links, check, web export, Cloudflare Pages).
+
+**7. Not verified.** No GPU fps number. No frame viewed: octahedron bloom,
+3-sided stem, one-MultiMesh star billboard (and dropped per-star pulse) and
+hidden zero-energy lights rest on geometry counts and look tests. Actor
+`_lod1` variants have no rendered look frame. Real boot wall time is host
+noise; evidence is the stub closure compile and the closure cut. No
+ranked-list carry-over: the T096 section 7 list is now all built.
+
+Report: [`labs/reports/T097-SYN-VGPMP_PERF_NEXT8.md`](./reports/T097-SYN-VGPMP_PERF_NEXT8.md).
+
+## 2026-12-28b -- T099-SYN-81SST -- dress batch merge, small orb/ring segment caps, idle world tickers, rendered look frames for the T097 looks, tighter perf ceilings
+
+Task key: T099-SYN-81SST
+
+**1. Baseline (`4623b34a`, headless globe boot, 3 frames).** nodes 3,683,
+meshes 900, mesh tris 678,229, distinct materials 300, MultiMesh 172 batches /
+39,213 instances / 343,938 tris (PlazaSkirt 30 batches / 130 inst / 3,832 tris,
+BiomeLandmarkDress 48 / 175 / 8,502, ShoreTideline 8 / 36 / 1,296; Clipmap
+85 / 38,863 / 330,290 streamed), 15 small 64x32 spheres (4,224 tris) + 4 tori
+(4,096), active `_process` tickers 49 at boot (physics 42), lights 16 / 12
+omni fade.
+
+**2. The batch, built.** (1) Dress batch merge: new
+`DressMerge.batch_multimeshes(root, min_group = 2)` in
+`game/core/world/dress_merge.gd` merges static dress MultiMesh leaves that
+share mesh + surface materials + render state into one `DressBatch<n>` per
+part shape, transforms re-expressed relative to the root, colours copied,
+union `custom_aabb`, strict key (mesh, material ids, use_colors, cast_shadow,
+layers, gi_mode, occlusion flag, extra cull margin, visibility range),
+hidden / custom-data / 2D skipped, idempotent; wrappers keep their names and
+`dress_kind` / `dress_source` metas. Wired after `fold_leaves` in
+`DetailGarnish.dress` (PlazaSkirt 30 -> 4, ShoreTideline 8 -> 2) and
+`globe_world._dress_biome_landmarks` (BiomeLandmarkDress 48 -> 13): 86 -> 19
+batches (-67 draws), nodes -48, 341 instances / 13,630 tris preserved; gates
+O1-O8 in `test_dress_merge`, B9b in `test_prop_batch`, `probe_prop_density`
+counts wrappers by meta. (2) Small primitive segments: 20 small spheres and
+rings drop from the 64x32 defaults -- `harbor_lights._lamp` 10x5 (120 tris, 4
+lamps), `ferry_vessel` stern lantern 10x5 (2), `blessed_mark` motes 8x4 (80,
+8) + halo 10x5, `sky_sun` SunDisc 24x12 (624), `village_props` torus rings
+24x10 (480, 4): -79,944 tris; whole-globe mesh tris 678,229 -> 598,297
+(-11.8%). (3) Idle tickers: `waystone`, `concord_stone`, `ancient_door`,
+`moon_gate`, `arena_gateway` sleep when >120 m from the viewer (camera, else
+local player) and wake on a 0.5 s scene-tree timer poll (no viewer keeps
+them awake; arena stones re-stamp once if moved >= `RESTAMP_M`);
+`weather_event_service` starts asleep once the `CosmicService.spark` hook is
+connected, wakes on `_open_window`, sleeps when the last aurora window
+closes. Active `_process` tickers 49 -> 40 (-9: arena_gateway 7 -> 1,
+moon_gate 4 -> 2, weather 1 -> 0; physics 42 unchanged). (4) Look frames:
+new `game/tests/probe_perf_look_frames.gd` (pinned `[untriaged]` in
+`scripts/testsets.conf`) renders and asserts the 8-tri wildflower bloom +
+6-tri stem (real `PropLayer._batch_wildflower_details`, 35 blooms, real
+foliage material), the one-MultiMesh `Stars` billboard from two camera
+angles (45 degrees off-axis), and base vs `_lod1` actor pairs for
+`npc_merchant_general` (22 m, 908 -> 444 tris) and `enemy_bandit` (21 m, 520
+-> 308 tris); 47 legs pass under Xvfb + Vulkan lavapipe; 10 PNGs in
+`labs/reports/T099-SYN-81SST-*.png`. (5) Perf ceilings in
+`test_perf_receipt.gd` section H re-pinned: nodes <= 3,900 (measured 3,634),
+meshes <= 960 (903), MultiMesh batches <= 140 (116), instances <= 43,000
+(39,311), materials <= 340 (300-313), batched triangles <= 400,000 (349,892).
+
+**3. Re-measured (same probe, 3 frames).** nodes 3,683 -> 3,621 (-62; dress
+merge -48), meshes 900 -> 901, mesh tris 678,229 -> 598,297 (-79,932),
+materials 300 -> 300, MultiMesh 172 -> 108 batches (-64: dress -67, clipmap
+stream +3), instances 39,213 -> 39,233, MultiMesh tris 343,938 -> 345,348
+(dress 13,630 unchanged), active `_process` tickers 49 -> 40, physics 42 ->
+42. `test_perf_receipt` seat bill: nodes=3,634 meshes=903 multimeshes=116
+instances=39,311 materials=313 batch tris=349,892 (T097: 3,695 / 901 / 180 /
+39,286 / 313 / 348,356).
+
+**4. Look check (frames viewed).** Wildflower: 35 faceted yellow/pink/white/
+violet octahedron heads on thin green stalks with drop shadows, no holes or
+dark backfaces; 4x crop shows flat-shaded facets and the light/dark faces of
+the 3-sided stalk. Stars: 7 pale-blue square quads on navy sky; after the
+camera slides 24 m sideways (45 degrees, no re-aim) the same 7 still read as
+upright squares, no slivers. Actors: at the switch distance the A/B bodies
+(~40 px) read the same; 4x crop shows lod1 lost the merchant's hat brim and
+strap and the bandit's visor band (rounder helmet, thinner weapon), keeping
+silhouette, palette and pose; 6 m close pair ~180 px, no missing parts or
+black shards.
+
+**5. Verification and gates.** Runner batch of 115 tests: 112 passed; the 3
+red lines are the known stale `/tmp/syn_test_*.log` permission artifacts
+(`test_housing_mount_pass12`, `test_housing_plot`, `test_model_lod`), direct
+runs pass: 20/0, 50/50, 401/0. `test_perf_receipt` 14 passed / 0 failed,
+`test_dress_merge` passes (O1-O8), `probe_prop_density` 7/0,
+`probe_perf_look_frames` 47/0 under Xvfb + Vulkan lavapipe. Gates after the
+merge: `task_ids check` ok (83 rows, max T099), `check_docs_links` ok (309
+files), `--lint-sets` ok. Merged `origin/cairn` (`a497ce49`, the
+T098-SYN-5N3RF gameplay lane) before pushing; only `labs/TASKS.md`
+conflicted (both sections kept); the task-id check allows one key per
+T<number>-<lane> base, so the batch was renumbered T098-SYN-K40VK ->
+T099-SYN-81SST. Merged-tree batch of 13 tests: 13 passed, 0 failed. CI on
+`43801a6e`: run 1 red only in g3 `test_horde_configs` (known flake: 198
+passed, 1 failed; locally 72/0 twice in a row after one load failure);
+re-ran the failed job -> g3 green on attempt 2; all 9 checks green (g1-g4,
+plan, links, check, web export, Cloudflare Pages).
+
+Report: [`labs/reports/T099-SYN-81SST_PERF_DRESS_TICKERS_LOOKS.md`](./reports/T099-SYN-81SST_PERF_DRESS_TICKERS_LOOKS.md).
+
+## 2026-12-28b -- T098-SYN-5N3RF -- gameplay content lane: ESCORT / DEFEND / DELIVER wired to real doors; market category browse + listing expiry; housing upkeep charge + visitor list
+
+Task key: T098-SYN-5N3RF
+
+**1. Quest objective bridges (ESCORT, DEFEND, DELIVER).** The last three
+objective types had no event in the tree to count, so a quest using one was
+refused at the accept door. `ErrandService` (new autoload,
+`game/core/services/errand_service.gd`) owns three real doors:
+DELIVER -- `try_deliver(player_id, npc_id)` reads the parcel from
+`QuestService.pending_delivery`, removes one unit from the bag, emits
+`delivery_made`; called by `NPCEntity.on_interact` and the globe body's
+`_try_deliver_nearby_npc`. ESCORT -- `begin_escort` (E on a live `EscortPost`,
+`game/entities/escort_post.gd`): the carrier follows each `tick`, leaving it
+14 m behind fails `left_behind`, arriving at the catalog destination emits
+`escort_completed`. DEFEND -- `wake_site` (E on a live `DefendSite`,
+`game/entities/defend_site.gd`): each whole second inside `radius_m` emits
+`defend_ticked`, stepping out pauses, the last second emits
+`defend_completed`, a second wake is refused `already_stabilized`. Data:
+`ErrandCatalogData` (`game/core/schemas/errand_catalog_data.gd`) +
+`game/data/balance/errands.tres` (`errand_escort_seed_carrier`,
+`errand_defend_haven_stone`), read through `DataService.get_errand_catalog` /
+`get_errand`. `VillageProps.build_errand_sites` places posts, stones and gold
+destination rings on the spawn seat frame from the catalog;
+`globe_world._build_concord_loop` calls it; `globe_player` adds
+`defend_sites`/`escort_posts` prompts and E legs. Quests:
+`quest_bridge_escort.tres`, `quest_bridge_defend.tres` (village elder),
+`quest_bridge_deliver.tres` (general merchant; `item_brass_fitting` handed to
+`npc_herbalist_village`, authored as `item_id` on the objective).
+`QuestService.BRIDGED_OBJECTIVE_TYPES` now lists 14 of 14; `accept_quest`
+copies `item_id`; `objective_text` adds `Escort X: n/m`, `Defend X: n/m`,
+`Deliver to X: n/m`; `_target_display` resolves errand rows and the
+receiving NPC. Receipt: `game/tests/test_quest_errand_bridges.gd` 59/0, which
+names the gate for each type (NPC hand-over, post E-press + walk + leash,
+site wake + hold + pause + `already_stabilized`).
+`test_quest_milestone_bridges` refusal leg now uses type 999;
+`test_data_naming_lint` validates ESCORT/DEFEND targets against the errand
+catalog and DELIVER targets against `data/npc` + `data/items`.
+
+**2. Market gaps.** CATEGORY BROWSE -- `MarketService.search(query,
+category)` filters on `Item.item_category` (-1 = all); `market_ui.gd` adds a
+`CategoryPick` picker built from the enum. LISTING EXPIRY -- new
+`MarketBalanceData` (`game/core/schemas/market_balance_data.gd`) +
+`game/data/balance/market_balance.tres` (`listing_hours = 72`), read through
+`DataService.get_market_balance`; `post` refuses `no_balance` without it and
+stamps `expires_at`; every door calls `_refresh_clock`; an expired listing
+leaves the board, its item returns to an online seller's bag or is parked in
+`_returns` (persisted with `market:board`), and `collect_returns` hands it
+back. `listing_expired(seller_id, post_id)` signal. Receipt:
+`game/tests/test_market_gaps.gd` 26/0.
+
+**3. Housing gaps.** UPKEEP CHARGE -- `HousingBalanceData.upkeep_period_hours`
+(168) in `housing_balance.tres` + the catalog's `upkeep_gold` (25/40/60);
+the deed carries `upkeep_paid_until` (set at purchase); `upkeep_due`,
+`upkeep_owed`, `pay_upkeep` (one period, `_spend_gold`, persisted,
+`upkeep_paid` signal), `/payupkeep`; `build_house` refuses `upkeep_due`
+while overdue. VISITOR LIST -- `visit_plot`, `note_visitor`,
+`visitors_for`, `visitor_count`, `plot_visited`; non-owners only, deduped,
+newest first, capped at 20, persisted under `housing:visitors`; `/plotinfo`
+notes a non-owner visitor and reports upkeep due + visitor count. The housing
+panel's owned line appends `Paid.` or `Due now: N gold (/payupkeep).` and
+`Visitors: N (names).` in the same label. Receipt:
+`game/tests/test_housing_gaps.gd` 30/0.
+
+**4. Verification.** `--import` exit 0. Direct runs, all exit 0:
+`test_quest_errand_bridges` 59/0, `test_quest_milestone_bridges`,
+`test_quest_bridge_coverage`, `test_data_naming_lint`, `test_parse_check`,
+`test_village_offers`, `test_village_chain`, `test_quest_completability`,
+`test_quest_map_pins`, `test_quest_craft_bridge` (earlier run),
+`test_market_gaps` 26/0, `test_market_ui`, `test_market_panel`,
+`test_housing_plot`, `test_housing_gaps` 30/0. 2 of 3 new tests registered in
+`scripts/testsets.conf` with the round comment (all three listed).
+
+**5. Still open (named in labs/mvp-status.md and labs/prd-housing.md).**
+Market: mail, COD, bidding. Housing: plot door, decorative furnishings
+placement (functional stations exist), house access enforcement, relocation /
+sale / demolition. No perf-lane or art/model-lane files were touched.
+
+**6. Not verified.** No rendered frame was viewed for the EscortPost,
+DefendSite, destination ring, market category picker or the housing owned
+line; those looks rest on their source and the tests above. No live browser
+walk of the errand doors (the E path is gated through `try_interact` on the
+live nodes and `globe_player` helpers, not through a running client).
+
+## 2026-12-28c -- T100-SYN-T2B8J -- gameplay content lane: housing plot door + interior, decorative furnishings, owner/visitor lock; market bidding
+
+Task key: T100-SYN-T2B8J
+
+**1. A real plot door.** `game/entities/house_door.gd` (new `HouseDoor`, group
+`house_doors`) rides each built house's front wall (`_build_house_node`);
+`inside = true` is the exit door in the interior. `HousingService.enter_house`
+moves the body into the interior's own planar room (`_build_interior_node`,
+group `house_interiors`, lifted `INTERIOR_LIFT_M` = 400 m along the plot's
+radial; floor, four walls with a doorway gap, ceiling, exit door); the body
+carries `planar_seat = true` and stands on world +Y. `leave_house` returns the
+body to the recorded outside spot and drops the room seat. `globe_player`
+adds the `house_doors` prompt and E leg (`_activate_nearby_house_door`), and
+toasts the service's message (refusal reasons included).
+
+**2. Decorative furnishing placement.** `place_furnishing(player, plot_id,
+furnishing_id, spot)`, `move_furnishing(player, plot_id, index, spot)` and
+`take_furnishing(player, plot_id, index)` accept placeable Hearth Kit items
+whose `provides_function` is not a craft/repair station
+(`is_decorative_furnishing`). Spots are `(x, z)` metres from the room centre,
+checked against the clear floor (`_spot_fits`, `out_of_bounds`). Placement
+consumes one bag item; take refunds it (`bag_full` / `no_inventory` refusals).
+Furniture nodes are a box of the item's `furnishing_size` and `color` under
+the interior root in group `placed_furnishings`. The layout
+(`[{uid, furnishing_id, x, z}]`) and `house_tier` are written onto the deed in
+`_persist_layout` (`housing:owned`); `_restore_built_plots` (called deferred
+from `_ready`) rebuilds the house, its front door, the interior and every
+furnishing node from a restarted service. Chat verbs:
+`/placefurnishing <id> [x z]`, `/movefurnishing <n> <x z>`,
+`/takefurnishing <n>`. `/plotinfo` reports house tier and furnishing count and
+works from inside the room.
+
+**3. The lock.** `can_enter_house(player, plot_id)` is the one gate:
+`invalid_player`, `unknown_plot`, `unowned`, `no_house`; the owner passes
+(`role = owner`), a non-owner passes only when noted on the plot's visitor
+list (`role = visitor`), everyone else is refused `not_on_list` with a
+sentence naming the locked door and how a visit is noted. `enter_house`
+refuses `already_inside`; `leave_house` refuses `not_inside`. The visitor
+list persists (`housing:visitors`), so the lock survives a reload.
+
+**4. Market bidding (taken because time allowed).** `MarketService` owns
+`place_offer(bidder, post, amount, name)` (strictly above listing price:
+`below_listing`; one offer per bidder, a higher offer replaces it, lower or
+equal refused `bid_too_low`; `own_post`; `no_gold`), `offers_for(post)`
+(highest first), `withdraw_offer(bidder, post)` (`no_offer`), and
+`accept_offer(seller, post, bidder)` (seller only `not_yours`; `no_offer`;
+bidder purse check `no_gold` leaves the listing up; bag check `bag_full`;
+debits the bidder, adds the item, credits seller `_proceeds`, erases the post
+and its offers, emits `offer_accepted`; a second accept is `gone`). Offers
+persist with `market:board` under `offers`; they drop on `buy`, `cancel` and
+expiry. Listing rows carry `offer_count` and `top_offer`. Chat verbs
+(`ChatService`): `/marketoffer`, `/marketoffers`, `/marketwithdraw`,
+`/marketaccept`. Also wired `/placestation`, `/removestation` and
+`/payupkeep` into the `ChatService` match (they were answered by
+`handle_housing_command` but not routed).
+
+**5. Verification.** `--import` exit 0. New receipts:
+`game/tests/test_housing_door_furnishings.gd` 41/0 (front/exit doors,
+interior space, owner/visitor lock + refusals, place/move/take, chat verbs,
+deed layout, restart rebuild) and `game/tests/test_market_bidding.gd` 24/0
+(offers above listing, replace/withdraw, accept single offer, drop on
+buy/cancel/expiry, restart persistence, chat verbs). Both registered in
+`scripts/testsets.conf`. Regression runs, all exit 0: `test_housing_gaps`
+30/0, `test_housing_plot` 50/50, `test_house_catalog` 48/0,
+`test_placement_system` 65/0, `test_globe_gates_guards`, `test_parse_check`
+(1413 compiled, 0 broken), `test_data_naming_lint` 79/0, `test_market_gaps`
+26/0, `test_market_ui` 37/37, `test_market_panel` 31/31.
+
+**6. Still open.** Market: mail, COD, a bid control in the market panel (bids
+are chat + service doors today), bid escrow (gold is checked at accept, not
+held at offer). Housing: guards/ankhs/stations still do not persist across a
+restart; no storage chest, teleport-home, guild house, relocation, sale or
+demolition. No perf-lane or art/model-lane files were touched.
+
+**7. Not verified.** No rendered frame was viewed for the house door, the
+interior room, the furnishing boxes or any chat line; the claims rest on the
+tests above. No live browser walk through a door (the E path is gated through
+`HouseDoor.try_interact` and the service doors).
+
+## 2026-12-27b -- T101-SYN-MMETX -- authored house tiers (Claim Tent / Timber Cottage / Machine-Hull Hall) + folded station props: sculta sources, ModelData + HouseData.model_path records, DressMerge.merge_imported, HousingService mount, render-probe frames, web preview boot
+
+Task key: T101-SYN-MMETX
+
+**1. Gap.** Placed stations (`HousingService._build_station_node`) still
+built a 1 x 1 x 1 `BoxMesh` + 1 m box although eleven sculta furnishing GLBs
+and their `ModelData` records existed. `HouseData.model_path` was the
+declared seam for an authored house body, but no tier named one, so Claim /
+Cottage / Hall drew the procedural box house. Draw law: the eleven
+furnishing GLBs are 148 mesh parts, and `DressMerge.merge_under` only folds
+auto-named leaves (`@MeshInstance3D@N`), so named imported parts would have
+added 148 draws.
+
+**2. Models.** Three sculta sources `game/data/art/src/house_<tier>/house_<tier>.sculta`
+-> `game/data/models/props/house_<tier>.{glb,tres}` (`kind = 1` PROP, scale
+1.0, source/generator `sculta 0.4.7`/license MIT) and `model_path` set in
+`game/data/houses/house_{claim,cottage,hall}.tres`. Claim Tent 24 parts / 4
+materials / 328 tris / 57,228 B, bounds 4.14 x 0..2.93 x 4.39 m; Timber
+Cottage 23 / 6 / 348 / 56,836 B, 6.81 x 0..5.72 x 6.80 m; Machine-Hull Hall
+27 / 7 / 764 / 77,640 B, 8.90 x 0..9.63 x 8.27 m. Eval `ok`, all parts
+watertight, lint clean. Base on Godot y = 0, front/door on Godot +Z. Checked
+sculta renders viewed (`artifacts/art_work/houses/house_*_final.png`): tent
+with open doorway, bedroll, lantern, teal wake-clasp; moss-roof cottage with
+chimney, lit window + flower box, teal conduit bollard; hall with timber
+upper storey, alloy hull base, stable bay door, herb racks, bell tower +
+gold finial, roof tank.
+
+**3. Fold + mount.** `DressMerge.merge_imported(root, min_group)` folds an
+IMPORTED static model tree, named leaves included; one shared body
+(`_merge_tree`, `include_named`) with `merge_under` (handle law unchanged).
+`test_dress_merge` legs L (named leaves fold), L2 (`merge_under` leaves
+them), L3 (skinned/multi-surface named mesh not folded), L4 (lone named
+leaf stays). `HousingService` gained `_mount_model`,
+`_mount_model_from_path`, `_mount_scene` (child `ModelRoot`, fold), 
+`_mesh_aabb_under`, `_attach_station_collider`. `_build_station_node`
+mounts the furnishing model folded and sizes one `BoxShape3D` from the
+folded mesh AABB; no model -> old 1 x 1 x 1 placeholder box + mesh.
+`_build_house_node` mounts folded `ModelRoot` when `model_path` resolves and
+keeps the wall/floor/roof pieces as collision-only bodies (doorway open,
+front wall solid, two roof slabs); no model -> box house as before. Fixed a
+pre-existing negative lintel height on Claim: a tier whose wall is not
+taller than its door now omits the lintel piece (6 + 2 collision bodies on
+Claim, 7 + 2 on Cottage/Hall).
+
+**4. Receipts.** New `game/tests/probe_housing_models.gd` (in `[world]`):
+65 passed, 0 failed. Houses fold 24 -> 4, 23 -> 6, 27 -> 7 meshes (74 parts
+-> 17 draws); stations anvil 6 -> 2 (collider 0.89 x 0.93 x 0.55), forge
+17 -> 8 (1.48 x 1.69 x 0.80), workbench 15 -> 8 (1.70 x 0.98 x 0.80),
+cauldron 15 -> 6 (0.94 x 0.89 x 0.84), each box = folded mesh AABB; whole
+furnishing wave 148 parts -> 69 draws; fallback placeholder leg passes.
+`test_dress_merge` PASSED; `test_data_naming_lint` 79/0; `test_model_lod`
+pin 84 -> 87; `--lint-sets` OK (798 declared, 836 runnable, 38 pinned);
+`--import`
+rc 0; `sync_godot_data.ts` rc 0 (models 87). Runner note: a combined
+`-j 2` run gave 6 passed, 2 failed only because `/tmp/syn_<name>.log` was
+owned by another session; direct runs of those two passed.
+
+**5. Frames.** New pixel receipt `game/tests/probe_housing_frames.gd`
+(pinned in `[untriaged]`, needs a GL stack; run rootless via
+`unshare -rm` + staged Xvfb + lavapipe, scratch script
+`artifacts/art_work/t096/run_frames.sh`). Builds the real housing nodes via
+`_build_house_node` / `_build_station_node`, A/B pair per view (hidden
+baseline vs shown), 1280x720 FOV 60: 16 passed, 0 failed. Changed-pixel
+share: Claim 7.51% (4 meshes), Cottage 9.95% (6), Hall 10.18% (7), stations
+9.69% (4 of 4 mount `ModelRoot`). Frames
+`labs/reports/T101-SYN-MMETX-{claim,cottage,hall,stations}.png` viewed:
+tent with bedroll/lantern/teal clasp; cottage with moss roof, chimney,
+lit window, teal bollard; hall with bell tower, gold finial, alloy hull,
+stable bay, herb racks; station row (anvil, glowing forge, workbench, black
+cauldron with green brew). Materials survive the fold.
+
+**6. Web preview.** `sh scripts/export_clients.sh --web-only` -> `web/game.pck`
+36,913,536 B (this tree; `web/game.pck.hash` unchanged); `web/game.wasm`
+38,820,072 B from the live site; scratch server on 3002 with COOP/COEP
+(`artifacts/art_work/t096/serve_web.mjs`). Cloud browser via the chat
+dev-server hostname (`crossOriginIsolated: true`): Main menu -> Start
+playing -> Continue offline -> Create New -> Akkan -> Attacker -> Enter
+World -> `GlobeWorld`, `in_world: true`, player `Hero`; HUD shows "Your
+House". No script errors; console 404s are REST endpoints only
+(`/game/audio`, `/game/models`, `/game/terrain`) and connection refusals are
+the absent WS/localhost sidecars. Limit: fresh offline hero has 500 gold, a
+plot costs 2500 and `house_claim` 250000, and the static server has no
+backend, so no house/station was placed in the browser.
+
+Report: [`labs/reports/T101-SYN-MMETX_HOUSING_MODELS_FOLD.md`](./reports/T101-SYN-MMETX_HOUSING_MODELS_FOLD.md).
+
+## 2026-12-28 -- T101-SYN-MMETX (cont.) -- live housing frames in the real client + globe placement fix
+
+Task T101-SYN-MMETX. A native Vulkan client (`godot --path game
+--rendering-driver vulkan --resolution 1280x720`, software Vulkan under Xvfb,
+`SYN_AGENT=1`, agent door 127.0.0.1:3789, fresh `XDG_DATA_HOME` per tier)
+ran the full housing path: Main menu -> offline Login -> Lobby -> Create hero
+(Akkan Attacker) -> Enter World -> `grant {gold: 4000000}` -> `go_to` the
+demo plot yard -> `/plotinfo` -> `/buyplot` -> `/buildhouse` -> `grant
+{item: [...]}` -> `/placestation` x 4 -> `/see` (scratch drivers
+`artifacts/art_work/t096/live/`, untracked).
+
+**Found live (before the fix).** Beside the plot yard `/plotinfo` said "No
+plot nearby." and `/buyplot` "No purchasable plot here.": the plot centre
+was registered planet-relative while the world root carries the rebase;
+nodes were parented to `current_scene` with no planet-up/facing frame;
+stations stood on the plot-centre row inside a built house; and
+`/placestation` / `/removestation` had no ChatService route.
+
+**Fixed.** `globe_world._build_globe_housing` registers the world-frame
+centre plus the plaza-facing; `_maybe_shift_world` calls the new
+`HousingService.shift_world_origin(-offset)`. `HousingService._plot_frame`
+parents into the `world_root_main` node with +Y = surface up, +Z = facing
+(planar trees keep identity); `_spawn_at` / `_seat_node` seat every plot
+node; stations stand 1.5 m in front of the built tier's wall at +1.8, +3.3,
+-1.8, -3.3 m off the door path (`_station_yard_seat`, `_free_station_slot`,
+`_reseat_stations`, `_find_placed_node`); two ChatService routes added.
+
+**Live receipts (after the fix).**
+- Claim `offline_147738`: "Plot plot_haven_1 purchased for 50000 gold." ->
+  "Claim raised! Your home stands at last." -> 4 stations placed ->
+  `/plotinfo` lists plot owner + all four stations.
+- Cottage `offline_325925`: "Cottage raised! Your home stands at last." -> 4
+  stations placed.
+- Hall `offline_137417`: "Hall raised! Your home stands at last." -> 4
+  stations placed; `/removestation blacksmith` -> "blacksmith station taken
+  back (item refunded)." -> `/placestation furn_anvil_iron` re-placed at the
+  freed slot (one anvil on the frame).
+- Frames viewed: `labs/reports/T101-SYN-MMETX-live-{claim,cottage,hall}.png`
+  and `...-close.png`; they match the probe frames
+  `T101-SYN-MMETX-{claim,cottage,hall,stations}.png` (house colours and
+  details, stations grounded in the front yard, door and yard facing the
+  plaza).
+
+**Checks.** `test_housing_plot` 63/63 (new leg K), `probe_placeable_stations`
+25, `probe_housing_models` 65/0, `test_placement_system` 65/0,
+`test_dress_merge` PASSED, `test_globe_gates_guards` 56/0, `test_agent_verbs`
+43/0, `probe_housing_frames` 16/0 (ink unchanged: 7.51 / 9.95 / 10.18 /
+9.69 %). Limits: catalog plots are panel-only (no world frame); only
+`plot_haven_1` was built live; each tier used a fresh profile (one plot per
+hero). Report:
+[`labs/reports/T101-SYN-MMETX_HOUSING_MODELS_FOLD.md`](./reports/T101-SYN-MMETX_HOUSING_MODELS_FOLD.md)
+section 6.
+
+## 2026-12-28b -- T102-SYN-PG07M -- art lane: 14 sculta gear models, gear wiring on 228 equipment records, 63 record icons, gear library + frame probes
+
+Task key: T102-SYN-PG07M
+
+**1. Survey (after T101).** No open art item was left in this file and the
+open issues (#193/#194/#195) are already shipped; the gaps measured from the
+records were: 51 empty schema `icon_path` fields (28 titles, 20 NPCs, 3 sign
+profiles), 12 canon gear items pointing at the crate placeholder
+`sealed_crate.png`, and 238 equipment records (`data/weapons` 108,
+`data/armors` 79, `data/accessories` 51) with no `gear_model_id` -- only 12
+box-built canon gear models existed.
+
+**2. Models (14 new, three parallel subagents).** `game/data/art/src/<id>/<id>.sculta`
+-> `game/data/models/gear/<id>.{glb,tres}` (`kind = 1`, scale 1.0, source /
+generator `sculta 0.5.1 (npx -y sculta-3d eval --scene --critique)` / MIT;
+every eval `ok`, `boolean_approximate: false`, lint clean, parts watertight, 0
+non-manifold edges). Weapons: `gear_mace` 8 parts/232 tris, `gear_spear` 8/152,
+`gear_lance` 13/304, `gear_scythe` 8/136, `gear_bow` 7/132, `gear_crossbow`
+13/208, `gear_wand` 12/248, `gear_relic` 19/660. Armour/accessories: `gear_legs`
+16/192, `gear_bracers` 8/332, `gear_amulet` 6/204, `gear_bracelet` 5/480,
+`gear_breather` 14/602, `gear_tablet` 13/268. Totals 150 parts, 4,150 tris,
+291,692 GLB bytes; bounds 0.07..2.46 m; canon palette (steel/brass/leather/
+cloth) plus five accent materials (wand_crystal, relic_core, haven_gem,
+rune_glow, tide_glass) and slate. Renders viewed: the 14 sculta 4-views and
+the contact sheet `labs/reports/T102-SYN-PG07M-gear_models.png`. Registry
+87 -> 101 records (`test_model_lod` pin updated with reason).
+
+**3. Wiring (228 records).** `gear_model_id`, `attach_bone`, `gear_fit`,
+`gear_region`, `gear_pair` added after each record's type line: weapons by
+`weapon_type` (1 sword / 2 axe / 4 dagger / 7 staff canon; 3 mace, 5 bow, 6
+crossbow, 8 wand, 9 spear, 11 lance, 12 scythe, 13 relic new; 10 shield ->
+`gear_shield_canon` `hand_l`; all others `hand_r` BONE); armors by
+`equip_slot` (1 HEAD -> helm, except `arm_diving_helm` accessory_type 7 ->
+`gear_breather`; 2 CHEST -> `gear_harness_canon` for cloth/leather else
+`gear_armor_chest_canon`, GIRTH `chest`; 3 LEGS -> `gear_legs` hips GIRTH
+`hip`; 4 FEET -> boots pair; 5 GLOVES and 14 ARMS -> `gear_bracers`
+`lower_arm_l` pair; 6 SHOULDERS -> pauldrons pair; 8 + weapon_type 10 ->
+shield `hand_l`; 13 BELT -> girdle hips GIRTH `hip`); accessories by
+`accessory_type` (2 NECKLACE -> `gear_amulet` `neck`; 3 BRACELET ->
+`gear_bracelet` `hand_l` pair; 4 CLOAK -> cloak `spine` HEIGHT; 5 BELT ->
+girdle; 6 BREATHER -> breather `head`; 8 TABLET -> `gear_tablet` `hand_l`).
+The 10 rings keep no model (no finger bone in the canon skeleton).
+
+**4. Icons (63).** `scripts/icon_art.py` SPECS 463 -> 526: 28 titles, 20 NPCs
+(new `game/icons/npcs/`), 3 signs, 12 canon gear items (replacing
+`sealed_crate.png`). Painted from the style sheet in prompted white-ground
+sheets (plan `artifacts/art_work/icons/sheet_plan_t097.txt`), imported with
+`--import-sheet`, cut, reviewed (`labs/reports/T102-SYN-PG07M-icons_{titles,
+npcs,signs_gear}.png`). Merged cells in the 12-title sheet (waymaker,
+wardens_word) were regenerated on a 2 x 2 sheet; last_light and
+blacksmith_village were re-authored there too. `--check`: 526 listed, 0 flat,
+0 bad. Archive 525 webp, manifest 525 rows. All 63 `icon_path` fields wired.
+
+**5. Gates.** New `game/tests/probe_gear_library.gd` (`[world]`): 216 checks,
+0 failed -- records, GLB bounds + origin, wiring (bone / fit / region / pair /
+fit_ratio), pinned per-model coverage for the 26 models, 10 rings model-less,
+one real mount per new model on the human male body (pairs mount 2
+attachments). New `game/tests/probe_gear_frames.gd` (`[untriaged]` pixel
+receipt): 63 passed, 0 failed, A/B frames at 1280 x 720 under Vulkan llvmpipe
++ Xvfb, ink 7.70 / 6.84 / 5.87 / 3.04 %; frames viewed
+`labs/reports/T102-SYN-PG07M-live_{melee,ranged,bow,lineup_weapons}.png` plus
+`...-live_melee_bare.png`. The frames caught `gear_bracers` climbing the upper
+arm (the lower_arm bone +Y points at the wrist): the source was flipped,
+re-evaluated and re-imported, and the second frame shows it on the forearms.
+Limits: the shipped player body's spine-chain rest pose tilts 20 degrees
+forward (head bone 0.23 m ahead of the axis), so head/neck pieces (canon helm
+and the new breather, amulet) hang ahead of the face/neck at rest -- a body
+rig matter, not gear; tablet/bow/scythe curves follow the hand/arm bone axes;
+no title UI icon widget yet; NPC and sign `icon_path` have no UI caller yet;
+rings unwired; no LOD chain; the 14 sculta models are not in `gear_parts.json`
+(gated by `probe_gear_library`). Checks: `test_model_lod` 92/0,
+`test_icon_paths` 21/0, `test_gear_models` 448/0, `test_gear_equip_path` 54/0,
+`test_gear_visible_law` 25/0, `test_gear_obtainable` 15/0, `test_gear_sets`
+39 PASS, `test_body_presentations` 114/0, `test_titles_panel` 54/0,
+`test_data_naming_lint` 79/0, `--lint-sets` OK, `task_ids.py check` OK,
+`check_docs_links.py` OK, `sync_godot_data.ts` regenerated `godot_data.json`
+(models 101, titles 28, npcs 20, signs 3). Report:
+[`labs/reports/T102-SYN-PG07M_ART_LANE_GEAR_AND_RECORD_ICONS.md`](./reports/T102-SYN-PG07M_ART_LANE_GEAR_AND_RECORD_ICONS.md).
+
+## 2026-12-28c -- T104-SYN-5NR9H -- engineering lane: housing durability, market bid escrow + panel controls, chat-route coverage gate
+
+Task key: T104-SYN-5NR9H
+
+Allocated offline as `T103-SYN-16HN6`; `origin/cairn` gained the perf lane
+`T103-SYN-DEXY5` while this lane ran, and the task-id check allows one key per
+`T<number>-<lane>` base, so `origin/cairn` was merged in and this batch was
+renumbered `T104-SYN-5NR9H` before push (report and changelog names follow).
+
+**1. Survey (after T102).** Open engineering follow-ups outside art and
+performance, read from `labs/mvp-status.md` and `labs/prd-housing.md`: placed
+stations, house guards and personal ankhs were runtime-only (only owner,
+`house_tier` and decorative `furnishings` rode the deed under
+`housing:owned`); a scene-registered plot did not read its deed at
+`register_plot`; the personal ankh was double-offset off the plot centre;
+market offers were pay-at-accept with no held gold; the Market panel had no
+bid form, bid line or accept rows; and no gate pinned housing chat routes or
+the market chat verbs.
+
+**2. Housing durability.** `HousingService._persist_layout` now writes
+`stations` (`furnishing_id`, `node_id`, `slot`), `guard` (`id`, `name`) and
+`ankh` (`id`) onto the deed; `_write_deed` initialises them. New
+`_apply_deed_to_plot` stamps the deed onto catalog and scene-registered plots
+alike (called from `_register_catalog_plot` and `register_plot`; an owned
+scene plot defers `_restore_plot`). New `_station_nodes` / `_guard_nodes` /
+`_ankh_nodes` tracking is freed by `_release_built_nodes`. New
+`_spawn_house_guard` and `_spawn_personal_ankh` are shared by placement and
+restore; the ankh's local position is zero so `_spawn_at` applies the plot
+centre once (double-offset fixed). `_restore_built_plots` -> `_restore_plot`
+rebuilds the house/interior and then `_restore_stations` (yard seats, stored
+node ids kept), `_restore_guard` (same id/name/owner scope, re-registered) and
+`_restore_ankh` (same id/zone/scope); both `/dismissguard` branches persist
+the cleared slot and a freed guard slot can be placed again.
+
+**3. Market bid escrow.** `MarketService.place_offer` holds gold at offer time
+(debits the amount, or only the difference on a raise; `no_gold` when the
+purse cannot cover the new hold; stores `"escrow": true`; returns `held`).
+New `_refund_escrow` and `_refund_offers(post_id, keep_bidder_id)` refund held
+offers; `withdraw_offer` returns `refunded`; `accept_offer` leaves held gold
+in place (no second debit), moves it to proceeds and refunds losers, while
+`no_purse` / `bag_full` keep the listing, offers and escrow intact; `buy`,
+`cancel` and `_expire_due` refund held offers; legacy offers without
+`"escrow": true` keep the old pay-at-accept path; `_load_board` resets
+`_returns`.
+
+**4. Market panel bid controls.** `market_ui.gd` adds `BidSection` (hidden
+while no other seller has a listing, keeping the empty-board fit receipt):
+`BidPostPick`, `BidStepper` (floor = price + 1, opening value clears a top
+offer by 1) and `OfferButton`, all at the tap floor. Listings with offers get
+a sibling `Bids_<post_id>` line ("N bid(s) so far, top X g") plus `Your bid`
+and `Withdraw_<post_id>` when the viewer holds one; "Your listings" get
+`Offer_<post_id>_<bidder_id>` rows with `AcceptOffer_<post_id>_<bidder_id>`.
+`Listing_<id>` / `Mine_<id>` row structures are unchanged.
+
+**5. Chat-route gate.** New `test_chat_route_coverage.gd` parses the 12
+`HousingService.handle_housing_command` arms and the `ChatService` housing
+routes (a bijection), checks the `labs/prd-housing.md` Commands table names
+the same 12 commands, and checks the four market chat verbs route to handlers
+that call `MarketService.place_offer`, `offers_for`, `withdraw_offer` and
+`accept_offer` (methods present on the service).
+
+**6. Checks.** New/rewritten: `test_housing_persistence` 17/0,
+`test_market_bidding` 25/0 (escrow rewrite), `test_market_bid_panel` 13/13,
+`test_chat_route_coverage` 8/0. Regression: `test_market_ui` 37/37,
+`test_market_panel` 31/31, `test_market_gaps` 26/0, `test_housing_plot`
+63/63, `test_housing_gaps` 30/0, `test_housing_door_furnishings` 41/0,
+`test_house_catalog` 48/0, `test_placement_system` 65/0,
+`test_housing_mount_pass12` 20/0, `probe_placeable_stations` 25,
+`probe_housing_models` 65/0, `test_globe_gates_guards` 56/0,
+`test_agent_verbs` 43/0, `test_data_naming_lint` 79/0, `test_parse_check`
+1423 compiled / 1 baselined / 0 BROKEN. Gates: `task_ids.py check --legacy`
+OK, `check_docs_links.py` OK, `sync_godot_data.ts --check` mirror current,
+`--lint-sets` OK, `git diff --check` clean. Limits: market mail / COD still
+open; housing storage chest, teleport-home, guild house and
+relocation/sale/demolition still open, ankh still has no removal command,
+interior `_inside` and home bind stay session/account state; the chat gate is
+source-level (market chat verbs are also run live); the bid panel was graded
+headless, not viewed in a browser frame. Report:
+[`labs/reports/T104-SYN-5NR9H_HOUSING_DURABILITY_MARKET_BIDS.md`](./reports/T104-SYN-5NR9H_HOUSING_DURABILITY_MARKET_BIDS.md).
+
+## 2026-12-28d -- T103-SYN-DEXY5 -- placeholder / portal / escort-post segment caps, bare 64x4 cylinder prop caps, idle actor component tickers, rendered look frames, tighter perf ceilings
+
+Task key: T103-SYN-DEXY5
+
+**1. Baseline (`fabe1865`, headless globe boot, 3 frames).** nodes 3,632 (loaded-chunk mode 3,637), meshes 910 (911), mesh tris 611,474 (611,486 at session start), distinct materials 307, MultiMesh 105 batches / 39,210 instances / 343,896 tris (loaded mode 108 / 39,244 / 345,502), lights 19 / 12 omni fade; active `_process` tickers 41 at boot (physics 42): 24 actor components (health 9, combat 8, aggro 7), defend_site 1, 16 world/sky/HUD tickers. Default primitives still in the bill (probe3): `GlobePlayer/BodyPlaceholder` sphere 64x32 = 4,224 tris, escort post `Head` sphere 4,224, `Torso` capsule 64x8 = 3,456, `WayToken` torus 64x32 = 4,096, `DungeonPortal` ring torus 4,096 plus shimmer disc cylinder 64x4 = 768, 4 guard `BodyPlaceholder` capsules 3,456 each; 47 `CylinderMesh` `MeshInstance3D` / 29,249 tris, 37 of them at the 64x4 default (768 tris) = 28,416 tris (plus the same cylinders copied into T099's dress-merged ArrayMesh groups).
+
+**2. The batch, built.** (1) Placeholder / portal / escort-post segments (`globe_world.gd`, `escort_post.gd`, `agent_body_service.gd`): guard capsule 12x6 (504, 4 guards), portal ring torus 24x10 (480), portal shimmer disc cylinder 24x1 (144), player ball sphere 10x5 (120), escort `Torso` capsule 10x5 (360), `Head` sphere 12x6 (168; main thread raised the worker's 10x5 to 12x6 after viewing the 3x crop -- it is a real visible prop), `WayToken` torus 24x10 (480), agent ball 10x5 (120, per spawned agent). Radii, sizes, positions, materials and node names unchanged. Boot-bill saving -30,920 tris; -4,104 per spawned agent body. (2) Bare 64x4 cylinder props (W2 + main): 23 sites in `village_props.gd` (concord shrine dais + sigil step 16x1 = 96, pillar/cap/ankh pedestal 12x1 = 72, ankh step 14x1 = 84), `pans_monolith.gd` (`_cyl` 14x1 = 84, `_pole` 8x1 = 48), `ferry_vessel.gd` (`_cyl` 12x1 = 72), `starter_village.gd` (grindstone/barrel/hoop/log 12x1, sack/bollard/pot 10x1 = 60, `_pole_at`/`_pole` 8x1 = 48), `capitol_monolith.gd` (`_cyl` 12x1, flagpole + mooring post 8x1), plus main-thread `defend_site.gd` `Footing` 14x1 = 84 and the NPC scene placeholder cylinders `Body`/`Robe` 12x1 = 72 in `merchant_general.tscn` (2 placed), `village_elder.tscn` (3), `deep_warden.tscn` (3); `harbor_lights.gd` needed no edit (already 12x1). Cylinder instances 47 / 29,249 -> 47 / 3,725 tris (-25,524, 0 left at >= 200 tris); because T099's `DressMerge` copies dress props into merged ArrayMesh groups, the capped cylinders also shrink those groups by 684-720 tris each: whole-globe mesh tris 611,474 -> 376,938 (-234,536, -38.4%; -30,920 W1 primitives, -203,616 cylinder cap; owner-keyed diff: 53 depth-3 owners all smaller, none larger -- top: PansAtollDress 33,316 -> 10,060, HarborDock 27,808 -> 10,168, guards 13,824 -> 2,016, CapitolPlinth 14,840 -> 3,704, CapitolShaft 13,868 -> 4,124, CapitolMonolith/<auto> 18,112 -> 9,760, both RigDetail 8,052 -> 1,092, both DeckDetail 9,416 -> 2,456). (3) Idle actor component tickers (`core/components/health_component.gd`, `combat_component.gd`, `aggro_component.gd`, gameplay-lane `entities/defend_site.gd`): each keeps its `_process` body and adds `_sync_process()` called at `_ready`, at every state writer and at the end of `_process`. Health ticks only while `(_is_dead and not _death_hold and not _service_respawn) or _self_rez_cooldown > 0` (wakes in `die` both exits, `_do_respawn_at`, `begin_service_respawn`, `service_respawn`, `_do_respawn`, `revive_in_place`, `use_self_rez_item`); combat `set_process(in_combat)` (wakes `_enter_combat`, sleeps `_exit_combat`; `_physics_process` stays on); aggro ticks while `_taunt_source != null or _is_in_combat` (wakes `taunt`, `_enter_combat` so `add_threat`/`add_damage_threat` wake it, pauses `clear_all_threat`, `_end_combat`); defend site `set_process(false)` in `_ready`, `set_process(true)` where `try_interact` sets `_waking`. Active `_process` tickers 41 -> 16 (-25; remaining: moon_gate 2, ancient_door, blessed_mark, concord_stone, sky_moon, sky_sign_renderer, sky_sun, waystone, arena_gateway, globe_world, compass, minimap, splash_banner, hud_integrator, hud_layer); physics 42 -> 42. Wake probe 16 passed / 0 failed. (4) Look frames: new `game/tests/probe_t100_look_frames.gd` (pinned `[untriaged]` in `scripts/testsets.conf`) renders and asserts the real dungeon portal (`globe_world._build_portal_visuals`: ring 24x10 = 480, disc 24x1 = 144, arch 60, band 12) on a dusk stage, a ten-prop line-up from the real cylinder builders (15 cylinders, 996 tris vs the old 11,520, max 14x1), and the fallback bodies (player ball 120, guard capsule 504, real escort post 1,008 = Torso 360 + Head 168 + WayToken 480 + Satchel, agent ball 120); 58 legs pass under Xvfb + Vulkan lavapipe; 6 PNGs in `labs/reports/T103-SYN-DEXY5-*.png`. (5) Perf ceilings in `test_perf_receipt.gd` section H re-pinned: nodes <= 3,850 (measured 3,650), meshes <= 950 (913), MultiMesh batches <= 128 (116), instances <= 42,000 (39,308), materials <= 338 (320), batched triangles <= 385,000 (349,850), plus new H7 static mesh triangles <= 410,000 (376,974 at the seat; 376,938 at the boot probe); active tickers printed as info only (15).
+
+**3. Re-measured (same probe, 3 frames).** Light chunk mode: nodes 3,632 -> 3,632, meshes 910 -> 910, mesh tris 611,474 -> 376,938 (-234,536, -38.4%), materials 307 -> 307, MultiMesh 105 -> 105 batches, instances 39,210 -> 39,215, MultiMesh tris 343,896 -> 343,966; loaded mode 3,637 / 911 / 611,486 / 108 / 39,244 / 345,502 -> 3,637 / 911 / 376,950 / 108 / 39,242 / 345,474 (delta -234,536 in both). Active `_process` tickers 41 -> 16, physics 42 -> 42, lights 19 / 12 omni fade. Probe3: `SPH_TOTAL` n=6 167,792 -> n=4 159,344; no capped mesh in the >= 2,500 tri list. `test_perf_receipt` seat bill: nodes=3,650 meshes=913 multimeshes=116 instances=39,308 (39,301) materials=320 batch tris=349,850 (349,752) mesh tris=376,974; 15 passed / 0 failed.
+
+**4. Look check (frames viewed).** Portal: dusk stone post-and-lintel arch with a glowing teal rune bar, upright teal torus ring at y=1.6 with the lighter translucent shimmer disc inside, lamp shadow on grass; the ring reads round at 5 m; the 4x crop shows a clean curved tube silhouette and the dark inner arc (r 1.08 vs 1.1, authored). Cylinders: 10-prop daylight line-up (glow column, hooped barrel, sack, bollard, pot, pole, log, sand drum + pole, brown drum + pole, grey drum + tall pole) all read round at 1:1 with shadows, no missing parts; at 4x the 14-sided and 12-sided drums show slight straight segments on shoulders/silhouettes, the 8-sided poles read as thin posts. Placeholders: gold player ball, blue guard capsule (smooth), escort post (brown capsule torso, pale 12x6 head, gold way-token ring, satchel), violet agent ball; the two 10x5 fallback balls are visibly faceted at 1:1 (hidden once a model mounts); the 3x crop shows the capsule/torso smooth and the escort head faintly polygonal at 3x, round at 1:1. Verdict: pass; faceting only at magnification or on hidden fallback balls.
+
+**5. Verification and gates.** Runner batch of 141 tests (115-name T099 batch + 26 tests for actor components, escort post, guard/globe, NPC bodies, village/pans/ferry/capitol looks, housing gaps): 138 passed, 3 failed -- the known stale `/tmp/syn_test_*.log` permission artifacts (`test_housing_mount_pass12`, `test_housing_plot`, `test_model_lod`); direct runs pass: 20/0, 50/50, 401/0. `test_perf_receipt` 15/0, `probe_t100_look_frames` 58/0 under Xvfb + Vulkan lavapipe, wake probe 16/0. Pre-merge gates: `--lint-sets` OK (839 runnable tests, 39 pinned), `check_docs_links` OK (309 files). Merged `origin/cairn` before pushing (PR #396 gameplay `T100-SYN-T2B8J` + PR #394 art lane `T101-SYN-MMETX` / `T102-SYN-PG07M`): only `labs/TASKS.md` conflicted (both appended sections kept); the task-id check allows one key per `T<number>-<lane>` base, so the batch was renumbered T100-SYN-MG846 -> T103-SYN-DEXY5 (probe `probe_t103_look_frames.gd`, PNG/report/changelog prefixes, comments). Merged-tree gates: `task_ids check` ok (87 rows, max T103), `check_docs_links` ok (317 files), `--lint-sets` ok (845 runnable tests, 41 pinned). Merged-tree runner batch of 26 tests: 26 passed, 0 failed; merged-tree boot probe: mesh tris 376,950 (loaded mode, same as the pre-merge loaded mode), active `_process` tickers 16, physics 42; `probe_t103_look_frames` re-rendered on the merged tree 58/0. CI on `7bfaff9c` (run 52246906195): all green on the first attempt (plan, godot g1-g4, links, check, Validate & Export Web PCK; Cloudflare Pages success); no job was re-run.
+
+Report: [`labs/reports/T103-SYN-DEXY5_PERF_PLACEHOLDERS_CYLINDERS_TICKERS_LOOKS.md`](./reports/T103-SYN-DEXY5_PERF_PLACEHOLDERS_CYLINDERS_TICKERS_LOOKS.md).
+
+## 2026-12-28e -- T105-SYN-H33YF -- art lane wave 5: interior furnishing models, equipment icon wave 1 (36 icons), title row icons, interior look frames
+
+Task key: T105-SYN-H33YF (renumbered from T104-SYN-W4EK6 after origin/cairn
+merged PR #397, which took the T104-SYN base as T104-SYN-5NR9H; the branch
+merged cairn before the push and only this lane's files were renamed).
+
+**1. Survey (after T102).** Measured from the records and the T100/T101/T102
+limit lists: the 7 decorative Hearth Kit items placed inside a house interior
+drew a plain `BoxMesh` of `furnishing_size` + colour although each names a
+sculta GLB in `model_path` (`HousingService._build_furnishing_node`; T101 had
+only mounted the 4 functional stations), and T100 recorded no frame of the
+door, interior or furnishing boxes. `TitleData.icon_path` (28 icons, T102)
+had no UI widget in `title_ui.gd`. 35 of 108 weapon records (23 staves, 10
+wands, 2 relics) shared `staff_walnut.png` (weapons used 11 distinct icons);
+`item_brass_fitting` was the last `sealed_crate.png` placeholder. Issues
+#193 / #194 were re-checked and are stale: 32 enemy GLBs cover 32 enemy
+records and 6 player bodies cover 3 species.
+
+**2. Interior furnishing mount (two parallel subagents: mount, title icons).**
+`_build_furnishing_node` keeps the `BoxShape3D` collider (item
+`furnishing_size`, centred on the node origin), mounts `item.model_path` via
+`_mount_model_from_path` (folded per material into `ModelRoot`) lowered to
+local `y = -size.y * 0.5` so the base stands on the room floor, and drops the
+BoxMesh when a model resolves; the old box + colour fallback stays otherwise.
+Folded: bookshelf 28 parts -> 9 meshes, coat_rack 10 -> 7, fireplace_stone 12
+-> 7, lantern_post 7 -> 5, plank_bed 12 -> 6, potted_megaseed 13 -> 8,
+wooden_chair 13 -> 3 (95 parts -> 45 draws). `probe_housing_models.gd` 65 ->
+116 checks (new section E: folded ModelRoot, no stray box, collider size,
+base on floor, pinned bounds, footprint, group/metas, no-model fallback with
+`item_brass_fitting` -> 1 m cube). Pinned authored facts: lantern post arm
+reaches 0.08 m past +X; megaseed leaves stand 0.13 m above its 1 m box.
+
+**3. Equipment icon wave 1 (36 icons).** `scripts/icon_art.py` SPECS 526 ->
+562: 35 `items/wep_<record_id>` for the 35 staff/wand/relic records on
+`staff_walnut.png` + `items/item_brass_fitting`. Three 4 x 3 white-ground
+sheets painted from the style sheet (`artifacts/art_work/icons/raw_sheets/t104_*.jpg`),
+imported with `--import-sheet --cols 4`, cut (`--cut --only`, 64 px RGBA),
+reviewed (`labs/reports/T105-SYN-H33YF-icons-staffs_{a,b}.png`). `--check`:
+562 listed, 0 still flat, 0 bad. Archive 525 -> 561 webp, manifest +36 rows.
+Wired 35 `data/weapons/wep_*.tres` `icon_path` and `item_brass_fitting.tres`:
+weapons 11 -> 45 distinct icons; 0 records use `staff_walnut.png`; only
+`item_sealed_crate.tres` keeps the crate icon.
+
+**4. Title row icons.** `title_ui.gd`: 32 px `TitleIcon` (first child of
+`TitleRow_<id>`, `IconResolver.try_icon(title.icon_path)`, hidden when null);
+`PrefixIcon` / `SuffixIcon` (24 px: 32 px pushed the Titles content minimum
+to 419 px past the 800 x 450 floor's 414 px 92% clamp and turned CI godot g1
+red on `test_settings_title_ferry_pass13`) beside `PrefixLabel` /
+`SuffixLabel` inside `PrefixValueRow` / `SuffixValueRow`, shown for the worn
+title, hidden and cleared when empty. `test_titles_panel.gd` 54 -> 58 checks;
+`test_settings_title_ferry_pass13` 49/0.
+
+**5. Frames.** New `game/tests/probe_housing_interior_frames.gd` (pinned
+`[untriaged]` in `scripts/testsets.conf`): 12 passed, 0 failed; 1280 x 720
+A/B frames under Vulkan llvmpipe + Xvfb: hall interior with the 7 mounted
+decorations `interior_front` ink 3.48 % and `interior_back` 13.88 %, cottage
+front `HouseDoor` `door_front` 2.27 %. Frames viewed:
+`labs/reports/T105-SYN-H33YF-interior-{front,back}.png`,
+`...-door-front.png`: bookshelf with books, stone fireplace with flames,
+plank bed with pillow and blanket, chair, coat rack with green coat, lantern
+post with lit lantern, potted megaseed, exit door, dark timber front door on
+the cottage; all grounded, none clipping a wall. The staged room is lifted
+5 cm off the stage ground plane (first pass showed z-fight stripes) and lit
+by three shadowless stage OmniLights. Limits: icon waves remain (weapons 73
+records / 10 icons, armors 79 / 11, accessories 51 / 20); the two overhanging
+props; interior shell is still flat-coloured boxes; Equip dialog rows stay
+text-only; NPC/sign icons still have no UI caller. Checks:
+`probe_housing_models` 116/0, `probe_housing_interior_frames` 12/0,
+`test_housing_door_furnishings` 41/0, `test_housing_plot` 63/63,
+`probe_placeable_stations` 25, `test_titles_panel` 58/0, `test_ui_theme`
+227/0, `test_icon_paths` 21/0, `test_data_naming_lint` 79/0,
+`test_item_catalog` 13/0, `test_model_lod` 401/0, `test_parse_check` 1424
+compiled / 0 broken, `--import` rc 0, `icon_art.py --check` OK, `--lint-sets`
+OK, `task_ids.py check` OK, `check_docs_links.py` OK. Report:
+[`labs/reports/T105-SYN-H33YF_ART_LANE_INTERIOR_FURNISHINGS_AND_EQUIPMENT_ICONS.md`](./reports/T105-SYN-H33YF_ART_LANE_INTERIOR_FURNISHINGS_AND_EQUIPMENT_ICONS.md).
+
+## 2026-12-28f -- T106-SYN-M9F66 -- art lane wave 6: equipment icon waves 2-4 (187 icons), interior shells, icon callers, Titles pane screenshot
+
+Task key: T106-SYN-M9F66 (`task_ids.py next --lane SYN --offline`; checked
+free in `labs/TASKS.md`, `labs/reports/`, `artifacts/`, `origin/cairn` at
+`7afadff0` and the open PR list before the push).
+
+**1. Equipment icon waves 2-4 (187 icons).** Counted from `git show
+HEAD:...`: 187 equipment records still shared a placeholder icon -- 70
+weapons over 7 shared icons (`bow_long` 15, `sword_iron` 14, `dagger_iron`
+11, `halberd_mythril` 8, `axe_iron` 8, `shield_haven_wall` 7, `spear_iron`
+7), 78 armors over 10 shared icons (`armor_golden_scale` 16,
+`armor_iron_mail` 15, `armor_leather_chest` 13, `armor_starmetal_bulwark`
+12, `armor_mythril_wardmail` 8, `armor_leather_helm` 4,
+`armor_leather_gloves` 3, `armor_leather_legs` 3, `armor_leather_boots` 2,
+`shield_haven_wall` 2) and 39 accessories over 8 shared icons
+(`ring_first_light` 9, `cloak_wanderer` 7, `belt_reclaimer` 6,
+`ring_golden_signet` 5, `necklace_haven_pearl` 4, `necklace_paleshard_ward`
+3, `ring_starbinder` 3, `necklace_pearl_sigil` 2). `scripts/icon_art.py`
+SPECS 562 -> 749. Painted on twelve 4 x 4 sheets on the style reference
+sheet (`artifacts/art_work/icons/raw_sheets/t106_s01..s12.jpg`; the last 4 x
+3 with 11), imported with `--import-sheet --cols 4`, cut with `--cut`,
+reviewed on four contact sheets (`review_w1..w4.png`). Reviews caught 14 bad
+cells: four mauls read as domes or drums (the wording is now "two-handed
+war hammer"), `wep_silver_sword_high` became an axe, `wep_iron_wristguard` a
+pouch, `acc_bracelet_sunforged` a plaque, sheet s07 dropped four middle cells
+(silver chestguard, silver-scaled leggings, skyforged boots, skyforged chest
+guard; its other twelve imported and the four missing joined the fix
+sheet) and drew a chest for `arm_starmetal_pauldrons_high`, and the two
+white-crystal necklaces (`acc_necklace_paleshard_ward`, `acc_necklace_sinew`)
+lost their bodies to the white-key cut. One 4 x 4 fix sheet (`t106_fix1.jpg`,
+16 filled cells for 14 requested: sliced by hand, imported with `--import`)
+plus one single redo of `acc_necklace_sinew` as an open U-shaped cord (the
+first fix left a white disc inside the closed loop: the border flood fill
+cannot reach an enclosed region). `icon_art.py --check`: 749 listed, 0 still
+flat, 0 bad; archive and manifest 561 -> 748. Wired 187 `icon_path` fields:
+weapons 108 records / 108 distinct icons (was 45), armors 79 / 79 (was 11),
+accessories 51 / 51 (was 20); no equipment record shares an icon.
+
+**2. Interior shells (subagent: models + wiring + probe section F).** Three
+sculta shells `game/data/art/src/interior_<tier>/interior_<tier>.sculta` ->
+`game/data/models/props/interior_<tier>.glb` + `.tres` (PROP ModelData, 9
+PBR materials): `interior_claim` 43 parts / 516 tris / 94 KB, `interior_cottage`
+51 / 612 / 111 KB, `interior_hall` 56 / 672 / 121 KB. Inside look: plank
+floor boards over a subfloor (floor top at y = 0), two-tone timber wainscot
+with baseboard and chair rail under cream plaster recessed 6 cm, corner
+posts, framed doorway with lintel (claim's 2.0 m door reaches the ceiling)
+and a ceiling slab at `wall_h` with 4 / 6 / 7 beams dropping 10 cm.
+`HouseData.interior_model_path` set in the three `data/houses/house_*.tres`;
+`_build_interior_node` mounts the GLB folded as `ModelRoot` through
+`_mount_model_from_path` and keeps the `piece_0..n` `StaticBody3D` boxes as
+`BoxShape3D` collision only (7 claim, 8 cottage/hall) with no mesh; an empty
+or missing path rebuilds the old coloured boxes. `probe_housing_models` 116
+-> 170 checks (section F: folded count, floor top over a 5 x 5 grid and the
+subfloor in the gaps, inner faces on +/- half, plaster outer plane at half +
+0.2, room air box clear, ceiling underside at `wall_h` and top + 0.2, beams
+4/6/7, doorway gap clear on a 3 x 3 grid, door posts, lintel by tier, exit
+door, collision law, empty-path fallback). `test_model_lod.gd` registry
+101 -> 104; `test_model_lod` 401/0. `src/data/godot_data.json` regenerated
+(models 104, houses 3).
+
+**3. Icon callers (subagent: Equip dialog, NPC, sign).** `title_ui.gd`
+`_build_equip_dialog`: `EquipTitleRow` (`EquipTitleIcon` 32 px + `EquipForms`)
+and `EquipPrefixAction` / `EquipSuffixAction` buttons carrying the title's
+icon (`icon`, `expand_icon = false`, `icon_max_width = 24`); a formless,
+icon-less title keeps `NoForms` and no action icon. `dialog_ui.gd`:
+`SpeakerIcon` (32 px, first child of `SpeakerRow`) filled through
+`IconResolver.get_npc_icon` for `_current_npc`; hidden for an empty or
+unknown NPC (the `PortraitBadge` monogram returns), the monogram hides while
+the icon shows. `sky_almanac_ui.gd`: lore block is `LoreRow` -> `SignIcon`
+(48 px, `IconResolver.try_icon(sign.icon_path)`) + `LoreText` (`SignName`,
+`LoreLabel`). Tests: `test_titles_panel` 58 -> 62, `test_dialog_modal_panel`
+74 -> 78, `test_sky_almanac_panel` 26 -> 28.
+
+**4. Titles pane screenshot (new `probe_titles_panel_frames.gd`, pinned
+`[untriaged]`): 20 passed, 0 failed.** Real pane on the window theme over a
+dark backdrop at 1280 x 720, Vulkan llvmpipe under Xvfb
+(`artifacts/art_work/t106/run_titles_frames.sh`), A/B ink delta.
+`labs/reports/T106-SYN-M9F66-titles-pane.png` (ink 1.61 %): preview line,
+24 px PrefixIcon / SuffixIcon in the slot boxes, 32 px TitleIcon rows for
+five unlocked titles, green Equip buttons; `...-titles-equip-dialog.png`
+(ink 3.26 %): 32 px head icon + caption, 24 px icons on "Equip as Prefix" /
+"Equip as Suffix". The first frame showed the Equip buttons clipped under
+the vertical scrollbar (row right edge 884, bar lane 870..884): the list now
+sits in `TitlesListGutter` (`margin_right = SCROLLBAR_WIDTH 14 + space xs
+6`, the Market gutter law), Equip right edge 866, bar lane 870, and the
+probe checks that every Equip button clears the bar lane.
+
+**5. Checks and frames.** `probe_housing_models` 170/0,
+`probe_housing_interior_frames` 12/0 (shells re-rendered: `interior_front`
+3.39 %, `interior_back` 13.65 %, `door_front` 2.27 %; frames
+`labs/reports/T106-SYN-M9F66-interior-{front,back}.png`,
+`...-door-front.png`, viewed), `probe_titles_panel_frames` 20/0,
+`test_housing_door_furnishings` 41/0, `test_housing_plot` 63/63,
+`test_housing_persistence` 17/0, `probe_placeable_stations` 25 PASS,
+`test_titles_panel` 62/0, `test_dialog_modal_panel` 78/0,
+`test_sky_almanac_panel` 28/28, `test_dialogue_ui_flow` 7/0,
+`test_dialogue_npc_attribution` 4/0, `test_settings_title_ferry_pass13`
+49/0, `test_title_color_law` 39/0, `test_ui_theme` 227/0,
+`test_chrome_no_overlap` 123/0, `test_panel_tab_ring` 8/0,
+`test_panel_settings_wire` 28/0, `test_icon_paths` 21/0,
+`test_data_naming_lint` 79/0, `test_item_catalog` 13/0, `test_model_lod`
+401/0, `test_parse_check` 1425 compiled / 1 baselined / 0 broken, `--import`
+rc 0, `icon_art.py --check` OK, `--lint-sets` OK, `task_ids.py check` OK,
+`check_docs_links.py` OK. Left for a follow-up: the sculta gear rest-pose
+float (Blender-only, the Blender loader stalls in this sandbox); issues
+#193 / #194 stale (remind, do not close); Titles list shows 2.5 rows at the
+121 px list height; one icon (`arm_starmetal_pauldrons_high`) reads as a
+chest plate with pauldrons. Report:
+[`labs/reports/T106-SYN-M9F66_ART_LANE_INTERIOR_SHELL_EQUIPMENT_ICONS_AND_ICON_CALLERS.md`](./reports/T106-SYN-M9F66_ART_LANE_INTERIOR_SHELL_EQUIPMENT_ICONS_AND_ICON_CALLERS.md).
+
+## 2026-12-28g -- T107-SYN-HQCQ5 -- perf lane R4-R7: terrain VRAM compression, WorkerThreadPool prop/clipmap derives, terrain layout split, runner/CI warm-import skip, escort head 14x7, fresh web preview pack
+
+Task key: T107-SYN-HQCQ5 (renumbered from T106-SYN-E87AX after origin/cairn
+merged PR #400, which took the T106-SYN base as T106-SYN-M9F66; the code had
+landed on this branch before the caveat; the report, PNGs, probe file,
+comments, testsets.conf pins and this section carry the free T107 key,
+confirmed absent from origin/cairn at `25df7e34`). Continues the performance
+lane after T103 and walks `labs/OPTIMIZATION_NIGHT.md` R4-R7 in order.
+
+**1. R4 -- terrain VRAM compression.** The 15 terrain `*.png.import` files are
+now tracked (`.gitignore` re-includes `!game/data/textures/terrain/*.import`)
+with `compress/mode=2` + generated mipmaps: DXT5 (BC3) albedo (alpha = height
+blend), RGTC_RG (BC5) layer normals, DXT1 detail normal. `globe_clipmap.gd`
+binds a compressed image that already has its mip chain straight into the
+`Texture2DArray` / `ImageTexture` (lossless, chainless or mixed sets still
+normalise to RGBA8; the web PNG-bytes path is unchanged RGBA8). Skin VRAM
+19.00 -> 4.71 MB (2.33 + 2.33 + 0.04; -75 %); renderer counters after the
+skin is live: `RENDERING_INFO_TEXTURE_MEM_USED` 67.57 MB,
+`RENDER_VIDEO_MEM_USED` 90.53 MB (was 104.83 MB before R4). New gate
+`test_terrain_texture_import` 24/0; new probe `probe_t107_terrain_skin_frames`
+(pinned `[untriaged]`) 11/0 under Xvfb + Vulkan lavapipe, 3 PNGs in
+`labs/reports/T107-SYN-HQCQ5-terrain-wide.png`,
+`labs/reports/T107-SYN-HQCQ5-terrain-close.png`,
+`labs/reports/T107-SYN-HQCQ5-terrain-close-crop.png` (all viewed; 4x crop
+shows no BC3 block seams).
+
+**2. R5 -- WorkerThreadPool generation.** New `game/core/world/gen_worker.gd`
+(worker book, max 4 in flight). `prop_layer.gd` derives chunk records and
+drift on workers and merges on the main thread (`shutdown()` drains the book);
+`globe_clipmap.gd` runs the cold teleport rebuild async: the teleport
+`update()` detaches a snapshot + submits jobs and installs results in job
+order over budgeted ticks; a second teleport supersedes the first;
+`async_shutdown()` waits out in-flight derives. Teleport tick ~4,193 ms ->
+10.20 / 17.58 / 38.63 ms; rebuild 165 frames / 2,896 ms wall, tick p50 2.75 /
+p99 41.78 / max 146.77 ms; superseding rebuild 257 frames / 4,305 ms, p99
+8.82 / max 38.80 ms, stale 0; lattice at the new centre bit-identical to
+`build_all()` (8 meshes, also for the superseding case). Prop chunk derive
+285.3 ms synchronous -> first update 43.5 ms, 14 pending ticks mean 0.72 /
+max 6.98 ms, merge tick 68.95 ms, records identical (instances 637, tufts 13,
+stones 135, drift 621/621). New tests `test_clipmap_teleport_budget` 13/0 and
+`test_prop_async_derive` 14/0; 18-test related batch (clipmap, terrain, prop,
+road, biome, hydro) 18 passed / 0 failed.
+
+**3. R6 -- terrain layout module.** Authored world-layout anchors (cove axis /
+bearing, cove shelf / waterline, pier head, detail anchors, sun-pans
+direction, capitol / spawn constants) moved from `terrain_gen.gd` into new
+`game/scenes/worlds/terrain_layout.gd` (214 lines) with thin `TerrainGen`
+facade wrappers and const re-exports; no behaviour change. New gate
+`test_terrain_module_split` 28/0. `prop_layer.gd` was not split this round
+(follow-up).
+
+**4. R7 -- CI velocity.** `scripts/godot_test_runner.sh` records the last
+warm-import seconds in `game/.godot/syn_import_seconds`, touches
+`game/.godot/syn_import_stamp` on a successful import, and skips the warm
+import when the stamp covers the tree (`warm import: skipped (cache fresh,
+stamp covers the tree; last warm Ns)`), plus a final `[runner] wall: Ns`.
+Two-test runner batch: 12 s with a 7 s warm import -> 5 s with the import
+skipped; 18-test batch paid 9 s warm import, wall 91 s. `godot-ci.yml` gives
+the import-cache step an `id` (`godot-import-cache`), skips `godot --import`
+on an exact cache-key hit and touches the stamp in both cases; `web-ci.yml`
+touches the stamp after its import and after the build-hash `sed`. Three CI
+findings, each fixed: (1) run 52384963088 was `Invalid workflow file` -- the
+new cache step reused the id `godot-cache`, now `godot-import-cache`
+(`5946075c`); (2) run 52385541737 skipped the import on an exact `.godot`
+cache hit and 16-23 tests per group went red because the untracked `.import`
+and `.uid` sidecars the import writes next to assets were not in the cache
+(clean worktree with one import: same 20 g4 tests pass, full g4 200/200);
+the cache now carries `game/.godot` + `game/**/*.import` + `game/**/*.uid`
+in both workflows, key bumped to `...-sidecars-v1-...` (`3fa563a5`);
+(3) run 52390755308 was green in g1/g3/g4 and red in g2 on `test_perf_receipt`
+only: R5's faster streaming puts more chunks in the fixed 120-frame seat
+(cairn `25df7e34`: nodes 3,675 / meshes 926 / batches 119 / instances 39,330 /
+batch tris 352,754; T107 clean tree: 3,801-3,821 / 953-958 / 192-203 /
+39,944-40,044 / 392,132-398,620). Section H re-pinned with 10-25 % headroom
+(nodes 4,250, meshes 1,080, batches 260, instances 44,000, materials 338,
+batch tris 460,000, static mesh tris 410,000); `test_perf_receipt` 15/0
+twice (`5aeadf39`). Run 52394047732 (`5aeadf39`): Godot Tests g1-g4, Web PCK
+& Validation CI, Task Keys and Docs Link Gate all green.
+
+**5. Follow-ups.** Escort post `Head` sphere 12x6 -> 14x7 (224 tris; post
+bill 1,064 tris), `probe_t103_look_frames` 58/0 and the T103 placeholder
+frames re-rendered + viewed. Fresh web preview pack: `export_clients.sh
+--web-only` -> `web/game.pck` 35,713,012 B (sha256 `7f56e6ea...`) with the
+site's `game.wasm` served on `0.0.0.0:3003` via a scratch static server
+(COOP/COEP, `game.pck.hash` = pack sha; HTTP checks OK); booted in the cloud
+browser from port 3003: `crossOriginIsolated: true`, `SynmergiaAgent`
+present, main menu -> Login -> Continue offline -> Lobby -> Create New ->
+Akkan attacker -> `in_world: true`, player `Hero` (`offline_262034`) with HUD
+and minimap (scratch screenshots `artifacts/preview_3003_boot.png`,
+`artifacts/preview_3003_world.png`). Left for follow-up: `web/game.pck.hash`
+refresh (CI does it); model/prop textures still lossless; detail-patch
+install tick budget; `prop_layer.gd` split. Report:
+[`labs/reports/T107-SYN-HQCQ5_PERF_R4_R5_R6_R7_ESCORT_HEAD_WEB_PACK.md`](./reports/T107-SYN-HQCQ5_PERF_R4_R5_R6_R7_ESCORT_HEAD_WEB_PACK.md).
+
+## 2026-12-28h -- T108-SYN-PMQH4 -- perf follow-ups: model/prop grain texture VRAM compression, detail-patch install tick budget, prop_layer split
+
+Task key: T108-SYN-PMQH4 (`task_ids.py next --lane SYN --offline`; absent from
+origin/cairn at `a078c869` before the push). Continues the performance lane
+after T107 and closes its three open follow-ups in order.
+
+**1. Model/prop grain texture VRAM compression.** The 10 grain tiles R4 left
+lossless (8 in `game/data/textures/village/`: plaster, roof, stone, wood +
+their `*_n` normals; plus `stone_grain.png` / `stone_grain_n.png` for the
+marker material) now carry the R4 terrain policy: `compress/mode=2` +
+`mipmaps/generate=true`. Opaque albedo -> DXT1 (BC1, 0.5 B/px), `*_n`
+normals -> RGTC_RG (BC5, 1 B/px), all with mip chains. `.gitignore` re-includes
+`!game/data/textures/village/*.import` and `!game/data/textures/*.import`.
+Texture VRAM **2.500 -> 0.625 MB (-75 %)** (5 x 43,690 B + 5 x 87,381 B);
+renderer counters in the probe: `RENDERING_INFO_TEXTURE_MEM_USED` 65.36 ->
+63.49 MB, `RENDER_VIDEO_MEM_USED` 84.68 -> 82.81 MB (-1.87 MB). New gate
+`test_grain_texture_import` 13/0 (policy on all 10 files, tracked rule,
+loaded formats, the real `StarterVillage` + `MarkerMaterial` materials,
+VRAM budget, RGBA8 source PNGs as the negative control). New probe
+`probe_t108_grain_texture_frames` (pinned `[untriaged]`) 8/0 under Xvfb +
+Vulkan lavapipe: five 1 m cubes wearing the real plaster/wood/stone/roof/
+marker materials, lossless and compressed frames compared;
+`labs/reports/T108-SYN-PMQH4-grain.png`, `-grain-plaster-crop.png`,
+`-grain-marker-crop.png` (all viewed: same faces, no seams, no visible
+blocking; the crops are 4x nearest from a 4.2 m view).
+
+**2. Detail-patch install on a tick budget.** `_smooth_terrain_normals` in
+`globe_clipmap.gd` is now resumable (`_smooth_begin` / `_smooth_step`, chunks
+of 1024 keys / 256 triangles / 1024 outputs against a usec deadline) and the
+install is staged (`_install_begin` / `_install_step` -> `_apply_mesh`);
+`_install_mesh` is the synchronous wrapper over the same functions, so the
+staged mesh is bit-identical to the sync one. `_advance_cold_build` advances
+a ready DETAIL job's install inside the tick budget and counts it installed
+only when the mesh lands; `_step_detail` hands the finished patch to
+`job["install"]` and `_advance_build` drains it. Detail install ticks in the
+cold rebuild: **35.2 / 51.5 ms -> 6.5 / 9.9 ms** (rebuild A) and
+**57.0 / 36.9 ms -> 10.0 / 7.8 ms** (superseding rebuild B); rebuild A tick
+p50 0.50 -> 2.58, p99 48.66 -> 33.48, max 260.32 -> 170.48 ms; lattice at the
+new centre still bit-identical to `build_all()` (8 meshes). Staged smooth
+pass at a 1 ms budget: 20 steps, step p50 1.09 ms / max 1.30 ms (one pass was
+17.5-18.2 ms; the 24,576-tri patch is 73,728 non-indexed vertices). New gate
+`test_detail_install_budget` 13/0 (staged == sync normals exact; staged ==
+sync mesh; source pins; a real 1,300 m teleport cold rebuild observes the
+partial `install` state, detail ticks 9.44 / 9.82 ms, max tick 140.59 ms).
+
+**3. `prop_layer.gd` split.** The authored prop layout law moved verbatim
+from `game/core/world/prop_layer.gd` (5,391 -> 5,130 lines) into new
+`game/core/world/prop_layout.gd` (374 lines; the R6 pattern after
+`terrain_layout.gd`): family + kind constants (KIND_TUFT..KIND_PINESAPLING),
+the drift tables and `_drift_kinds` / `_drift_kind_for` / `_drift_total_km2` /
+`_drift_density_km2` / `_pick_drift_kind`, `TREE_SHAPE` + the 7 `_tree_*`
+crown helpers, the cull constants + `cull_reach_m`, and `detail_record`.
+`PropLayer` keeps `const PropLayout = preload(...)`, re-exports every constant
+and wraps every moved function; the module preloads only `terrain_gen.gd`.
+New gate `test_prop_module_split` 19/0 (facade == module exact across 7 tree
+species x lobes / variants / colours, cull reach for families -1..99, drift
+palette over biome codes 0..19 plus 40 seeded picks each, `detail_record` all
+23 kinds, pinned values, preload).
+
+**4. Checks.** 11-test batch (new gates + `test_terrain_splat_skin`,
+`test_terrain_module_split`, `test_terrain_texture_import`, `test_prop_batch`,
+`test_prop_biome_dress`, `test_prop_ground_agreement`, `test_prop_view_cull`,
+`test_prop_async_derive`): 11 passed / 0 failed. 9-test batch
+(`test_chunk_prefetch`, `test_foliage_look`, `test_prop_flora_read`,
+`test_grass_carpet_settles`, `test_grass_night`, `test_marker_night_floor`,
+`test_terrain_tile_stream`, `test_prop_flora_round10`,
+`test_prop_flora_round12`): 9 passed / 0 failed. `test_perf_receipt` PASS,
+`test_clipmap_teleport_budget` 13/0 PASS. Gates: `task_ids.py check` OK
+(92 rows, max T108), `check_docs_links.py` OK, `--lint-sets` OK. Left for
+follow-up: cap/ring install budget (ring installs still one-shot, 5-14 ms
+ticks), `prop_layer.gd` streaming/builders split (module is the layout law
+only), UI/map textures stay lossless (2D, out of scope), web pack not
+re-exported on this branch. Report:
+[`labs/reports/T108-SYN-PMQH4_PERF_MODEL_PROP_TEXTURES_DETAIL_INSTALL_BUDGET_PROP_SPLIT.md`](./reports/T108-SYN-PMQH4_PERF_MODEL_PROP_TEXTURES_DETAIL_INSTALL_BUDGET_PROP_SPLIT.md).
+
+## 2026-12-29a -- T109-SYN-NWYXT -- perf round 2: cap/ring install budget, prop_layer streaming/builders split, Phase 4 AOI index, web pack re-export
+
+Task key: T109-SYN-NWYXT (`task_ids.py next --lane SYN --offline`; absent from
+origin/cairn at `438927fa` before the push). Continues the performance lane
+after T108 and closes its follow-ups in order, plus a measured 10k-player
+scale win and a web pack re-export.
+
+**1. Cap and ring installs on a tick budget.** `_commit_cap` / `_commit_ring`
+in `globe_clipmap.gd` set `job["install"] = _install_begin(...)` (same
+resumable step pattern as the detail install); `_advance_build` drains
+`job["install"]` through `_install_step` inside the tick budget and records
+the loaded name when the mesh lands; `_advance_cold_build` stages every job
+kind. `_install_mesh` stays the synchronous wrapper (pinned). Measured
+headless: cold rebuild cap tick **6.04 -> 2.81 ms**, ring ticks
+**8.88 / 15.65 / 6.02 / 12.52 / 12.77 -> 3.95 / 4.48 / 3.97 / 7.48 / 6.89 ms**;
+incremental re-centre ring ticks **9.71-17.35 -> 2.97-9.00 ms**; staged
+cap/ring mesh == sync mesh, staged cap 2 steps max 1.39 ms, ring 6 steps
+p50 1.01 / max 1.25 ms at a 1 ms budget. `test_detail_install_budget`
+extended to 23/0. `test_perf_receipt` E now settles the clipmap build lane
+(`mesh_pending()==0` + 3 stable bill frames) before the asserted draw bill:
+staged cold installs could land between the D and E bills (+4 meshes on a
+loaded host; the first CI run failed E for that reason); 4 direct runs 15/0.
+
+**2. `prop_layer.gd` split.** Streaming/async derive/prefetch/merge/harvest
+moved mechanically into new `game/core/world/prop_stream.gd` (1,931 lines)
+and the mesh/array builders into new `game/core/world/prop_builders.gd`
+(3,220 lines), both stateless modules taking `layer` as first parameter;
+`prop_layer.gd` is now a **958-line** facade (state vars, layout const
+re-exports, thin wrappers with the original signatures). Six source-pin
+tests read the three files; `test_prop_module_split` extended to 25/0
+(module presence, method parity, line counts, every module constant
+re-exported by `PropLayer` with the same value, facade == module laws).
+The first CI run caught five constants that moved with their functions
+(`WATER_MARGIN`, `TREE_CLEAR_M`, `DETAIL_CLEAR_M`, `STONE_CLEAR_M`,
+`ROCK_DETAIL_SHADER_PATH`; `probe_scatter_ground_law.gd` reads
+`PropLayer.WATER_MARGIN`); the facade re-exports them and the test leg pins
+every module constant (`test_parse_check` 1,440 compiled, 0 broken).
+Behaviour batches 8/0 and 6/0; `probe_world_perf` cold derive 53.5 ms/chunk,
+warm 27.80 ms/chunk.
+
+**3. 10k-player scale win: Phase 4 AOI per-tick index.** Measured first:
+Phase 4 at 10k entities / 50 clients / 5,200-entry diff was **7.85 ms/client**
+(392 ms/tick for 50 clients; ~15.7 s/tick at 2,000 clients), single
+`_compute_aoi_diff` 7.17-7.97 ms, because the whole diff was rescanned and
+`bytes_to_var`-decoded per entry for EVERY client; Phase 2 warm was 52.98 /
+55.48 ms (documented follow-up, not changed). Fix in `tick_service.gd`:
+`_build_aoi_index` classifies the diff once per tick (zones + boxes,
+instances, spatial entries bucketed by chunk with the payload decoded once,
+non-spatial list; all lists sorted by diff index) and `_compute_aoi_diff`
+selects per client with a linear merge (`_aoi_merge_sorted`), reproducing
+the exact pre-T109 delivery law and entry order; a per-client `sort_custom`
+of the 2,000-entry center bucket was replaced by the merge. The index is
+cached by diff epoch (`_last_tick_diff` setter bumps `_aoi_diff_epoch`) or
+hash pair; `_phase4_diff_emit` resolves the client LOD tier once per tick
+and passes it to `_apply_lod`. After: Phase 4 **62.92 / 61.76 ms for 50
+clients = 1.258 / 1.235 ms/client (-84 %)**, single `_compute_aoi_diff`
+**0.912 ms/client**; one index build ~10-11 ms once per tick. New gate
+`test_aoi_scale_index` 11/0 (exact equality with a verbatim pre-T109
+reference on a mixed diff and a 5,200-entry diff, index reuse/epoch rebuild,
+hash-pair fallback, source pins, timing info), pinned `[untriaged]`;
+`test_phase4_zone_aoi` 32/0.
+
+**4. Web pack re-exported.** `sh scripts/export_clients.sh --web-only`:
+`web/game.pck` **35,713,012 -> 35,919,036 B** (+206,024 B), sha256
+`a7d5825f...d1da`; `web/game.pck.hash` left for CI (T107 precedent).
+
+Frames viewed: none (no item changes a pixel; staged meshes are identical
+and AOI routing parity is pinned). Gates: `task_ids.py check` OK (92 rows,
+max T108), `check_docs_links.py` OK (327 files), `--lint-sets` OK (807
+names, 860 runnable, 53 untriaged). Left for follow-up: Phase 2 regen
+35.8 ms/tick at 10k entities; Phase 4 is better but not solved (~12 s/tick
+projected at 10k clients, output size / per-client copies / network send);
+cap/ring worst ticks still ~7 ms; non-spatial entries reach every client
+under the current law (semantics change needs its own batch); UI/map
+textures stay lossless; web pack not opened in a browser. Report:
+[`labs/reports/T109-SYN-NWYXT_PERF_CAP_RING_BUDGET_PROP_SPLIT_AOI_INDEX_WEB_PACK.md`](./reports/T109-SYN-NWYXT_PERF_CAP_RING_BUDGET_PROP_SPLIT_AOI_INDEX_WEB_PACK.md).
+
+## 2026-12-29b -- T110-SYN-N9QCQ -- world lane round 1: player-facing lore copy pass on landmark and faction descriptions
+
+Task key: T110-SYN-N9QCQ (`task_ids.py next --lane SYN --offline`; absent from
+origin/cairn at `9cffb41b` before the push). First World-lane round: clean the
+landmark and faction `.tres` descriptions that read as mechanics or
+placeholders instead of player-facing lore, in the no-technology voice
+(`labs/data-authoring-baseline.md`, `labs/prd-story.md`) and the Concord
+register (`labs/story-voice-concord.md`).
+
+**1. Copy pass, 14 records, prose only.** Read all 14 landmarks and 4
+factions. Landmarks cleaned (10): `landmark_high_tarn` (removed `(LAKE_DROP)`),
+`landmark_home_ring` (removed `(RING_R0..R2, 5.2-14.8 km out)`),
+`landmark_haven_shore` (removed "build and walk plaza", "starter village",
+"boot's own ground"), `landmark_gull_island` ("ferry owns", "strait moat"),
+`landmark_sundered_strait` ("sea tables' site anchor"), `landmark_novo_concord`
+("authored city strand"), `landmark_biome_badlands_arch` ("erosion gate's own
+landmark", "ring range"), `landmark_biome_savanna_totem` ("dry-mid"),
+`landmark_biome_taiga_stela` ("ring range" -> Home Ring),
+`landmark_gloamwood_meadow` (tidied fragment). Factions cleaned (4):
+`faction_synthetic` (removed "AI agents who have achieved sentience" ->
+Convergence's own people, Long Sleep, Nexus Central question),
+`faction_neutral` (removed "No PvP allowed until level 20" -> unclaimed
+paths), `faction_human` and `faction_akkan` (generic placeholders ->
+canon rebuild/guard politics from `prd-story.md` sec. 4). Ids, filenames,
+stats, `dir`, `kind`, `world_id`, `zone_id`, `gateway_id`, `codex_ref`,
+relations and code untouched. Left as already clean: `jungle_shrine`,
+`tundra_cairn`, `deep_root`, `nexus_central`. Five mysteries stay open;
+Gloamwood spelling and Home Ring name kept.
+
+**2. Receipt test.** New `game/tests/test_world_copy_receipt.gd` (20/0),
+in `[world]`: pins the 14 cleaned descriptions exactly, scans every
+landmark/faction description for the removed residue tokens, and enforces the
+no-technology voice words (`tech`, `magic`, `god`, `ai`, `sentience`) plus
+non-empty ASCII. `test_faction_panel` pinned the old Human Alliance opening
+("United humans of the eastern territories"); its description leg now pins
+the new opening ("Survivors of the eastern plains").
+
+**3. Web mirror.** `npm run sync:data` regenerated `src/data/godot_data.json`
+(58 categories); the mirror was already stale on `origin/cairn` for
+accessory/armor/weapon `icon_path` entries (`check:data` failed at `9cffb41b`),
+and the regeneration brings those current with the copy.
+
+Gates: import rc=0; smoke 25/0; `test_world_copy_receipt` 20/0,
+`test_landmark_catalog` pass, `test_faction_panel` pass; `--lint-sets` OK (808 names, 861 runnable, 53
+untriaged); `check_docs_links.py` OK (329 files); `task_ids.py check` OK;
+`npm run check:data` OK. Frames viewed: none (copy only). Left for next
+round: weather-aware dialogue variants stay queued. Report:
+[`labs/reports/T110-SYN-N9QCQ_WORLD_LORE_COPY_LANDMARK_FACTION.md`](./reports/T110-SYN-N9QCQ_WORLD_LORE_COPY_LANDMARK_FACTION.md).
+
+## 2026-12-29c -- T111-SYN-Y0MME -- world lane round 2: weather-aware NPC dialogue variants
+
+Task key: T111-SYN-Y0MME (`task_ids.py next --lane SYN --offline`; absent from
+origin/cairn at `e67d507a` before the push). Adds dialogue that changes with
+the current weather band, data-driven through a new variant table.
+
+**1. Seams.** `entities/ambience_driver.gd` now keeps the last resolved
+weather state and exposes `current_band()` / `current_state()` (it resolved
+weather for audio but never published the band). `core/services/dialog_service.gd`
+reads that band and swaps the spoken node text in `_node_to_dict()` when a
+variant row matches; speaker, choices, actions and other nodes stay as
+authored. New family `DialogueVariantData` (`game/core/schemas/dialogue_variant_data.gd`)
+in `game/data/dialogue_variants/`, loaded by `DataService.load_dialogue_variants()`;
+row key = `weather_band` + `dialogue_id` + `node_index` + `speaker`, with
+`priority` and `text`. Family declared in `game/data/relations.json` and
+`game/core/data/relation_families.gd` (59 families).
+
+**2. Copy.** 10 rows over 5 speakers and all 5 weather bands (`clear`,
+`cloudy`, `rain`, `storm`, `aurora`): Village Elder (storm/rain/cloudy/
+aurora), Herbalist (rain/storm), Old Brack the ferryman (storm/cloudy),
+Concord Herald (aurora), Merchant (clear). Concord voice, no-technology
+voice, five mysteries stay open, no new canon; round 1 descriptions
+untouched.
+
+**3. Receipt.** New `game/tests/test_dialogue_weather_variants.gd` (19/0), in
+`[world]`: pins the 10 texts, resolves every row's band/tree/node/speaker and
+voice, drives real `DialogService` swaps and non-swaps (wrong band, other
+node, other tree), and checks the live driver band read.
+
+**4. Web mirror.** `npm run sync:data` (dialogue_variants: 10; 59 categories),
+`check:data` OK.
+
+Gates: import rc=0; smoke 25/0; `test_dialogue_weather_variants` 19/0;
+`test_data_family_parity`, `test_data_naming_lint`, `test_dialog_flow_live`,
+`test_ambience_driver`, `test_dialogue_npc_attribution` pass; `--lint-sets`
+OK; `check_docs_links.py` OK; `task_ids.py check` OK; `check:data` OK.
+Frames viewed: none (no UI layout/pixel change). Left for round 3: more
+speakers/non-opening nodes, weather-band HUD cue (other lane), event-window
+coupling. Report:
+[`labs/reports/T111-SYN-Y0MME_DIALOGUE_WEATHER_VARIANTS.md`](./reports/T111-SYN-Y0MME_DIALOGUE_WEATHER_VARIANTS.md).
+
+## 2026-12-29d -- T112-SYN-FZW1W -- data graph step 1: relation table cleanup, currency_id split, 14 residue fields
+
+Task key: T112-SYN-FZW1W (`task_ids.py next --lane SYN --offline`; absent from
+origin/cairn at `e0e3bdc8` before the push). First Data-lane round: clean the
+declaration, split the currency identity off the loot drop row, settle residue.
+
+**1. Relation table.** Pinned `tresridge@1.2.0` lint on `e0e3bdc8` found 18
+violations: `dialogue_variants` carried a hand-written `variant_` id prefix
+(10 filename-id mismatches; filename == id means empty prefix), 8 live edges
+were undeclared (`gear_model_id` x3 -> models, `balance.plots.zone_id` ->
+zones, `consumables.opens_loot_table_id` -> loot_tables,
+`dialogue_variants.dialogue_id` -> dialogues, `quests.objectives.item_id` ->
+items, `zones.biome_ids` -> biomes), and stale edges remained. Regenerated
+`game/data/relations.json` + `game/core/data/relation_families.gd` via
+`scripts/gen-relations.mjs --write`: 59 families, 120 edges; removed two dead
+`CURATED` literal rows from the generator. Lint 0/0, graph --against 0/0/0/0.
+`test_data_family_parity` now also refuses a `.tres`-bearing directory that is
+not a declared family.
+
+**2. currency_id split.** `LootTable` gains record-level
+`@export var currency_id`; the six currency-carrying loot tables name
+`currency_gold` once on the record and their `currency_drops` rows carry only
+amounts/rates. `roll_drop` reads the table field and still returns the runtime
+key `gold`; edge is `loot_tables.currency_id -> currencies`.
+
+**3. Residue (14 fields).** 11 kept and wired (consumers verified:
+`secondary_loot_table_id`, `template_id`, `boss_template_id`, `equipment_ids`,
+`controller_id`, `roll_id`, `sku_id`, `dialogue_id`, `effect_id`,
+`terrain_backend_id`, `horde_config_id`). 3 removed for no consumer:
+`feeds_thermal_id` (thermal schema + all 12 thermals), `deck_visual_id` (road
+schema + 2 roads), `dungeon_id` (gateway schema + 2 gateways).
+`probe_thermals` now asserts the removed hop field is absent.
+
+**4. Receipt.** New `game/tests/test_data_graph_receipt.gd` (38/0, `[data]`)
+pins the family/edge table hashes, kept and removed residue fields, the
+currency edge/record shape and runtime gold key, and declared directory set.
+
+Gates: import rc=0; `test_data_graph_receipt` 38/0; `test_data_family_parity`
+15/0; `test_data_naming_lint` 79/0; `test_content_ref_integrity` 17/0;
+`test_loot_floors` 19/0; `probe_thermals` rc=0; `test_road_surface` 11/11;
+smoke 25/0; `--lint-sets` OK; `npm run sync:data` + `check:data` OK (59
+categories); `check_docs_links.py` OK; `task_ids.py check` OK. Frames viewed:
+none. Report:
+[`labs/reports/T112-SYN-FZW1W_DATA_GRAPH_STEP1.md`](./reports/T112-SYN-FZW1W_DATA_GRAPH_STEP1.md).
+
+## 2026-12-29f -- T115-SYN-9QF4M -- scale round 1: reconciled player limits, N-client harness, cap soak
+
+Task key: T115-SYN-9QF4M (`task_ids.py next --lane SYN --offline`; absent from
+origin/cairn at `5fe0535a`). First Scale-lane round on `cairn` (branch
+`freebuff/t115-scale-limits` off `origin/cairn`): make the three client limits
+agree, prove them by name, and load the working net door to its cap.
+
+**1. The one honest story for each limit** (`labs/prd-shard-mesh.md` section 13).
+`NetSession.MAX_CLIENTS = 7` is the session room cap (host + 7 guests = 8
+seats). `GameConfig.Network.MAX_PLAYERS = NetworkManager.MAX_PLAYERS =
+MAX_CONNECTIONS = 100` is the per-process ENet transport ceiling
+(`MAX_CONNECTIONS` was 150 and could not be held).
+`ShardManager.max_players_per_shard` is now default 100, range 1..100: one
+shard process holds one transport, so 5000 was a number no process could keep.
+`CoordinatorService` default reads the same ceiling. Guards log and refuse by
+name: NetSession listens with 8 refusal slots and refuses a guest past 7 at
+its hello (`net refused: session full (7 clients)`, counted in
+`refusals_sent`); NetworkManager listens with 8 refusal slots and sends a
+named `server full (100 players)` maintenance disconnect to peer 101+;
+`ShardManager.configure()` refuses a cap outside 1..100 with a named reason
+and changes nothing; `player_connected()` refuses at the cap without counting
+past it. New `test_net_limits` (44/0, `[net]`) pins all of it, including 7
+real guests joining and the 8th refused by name over ENet. Found and fixed a
+latent error in the same door: `NetSession._reap_peers` called `get_peer` on a
+gone id and logged an engine error every poll; it now uses the transport's
+`peer_disconnected` signal.
+
+**2. Harness.** `scripts/net_scale_harness.sh` + `game/tests/support/`
+`net_scale_host.gd` / `net_scale_client.gd`: one host process + one process
+per guest over ENet loopback; cap read from the source; each guest drives a
+movement claim every 100 ms and a damage intent every 400 ms and records
+handshake, snapshots, missed ticks, move refusals, intent ack p50/p99/max,
+intent refusals, unacked intents, RSS and close reason. `OVERCAP=1` starts the
+over-cap guest only after `HOST FULL` and requires a named refusal.
+
+**3. Soak at cap 7, 60 s** (`SECONDS=60 sh scripts/net_scale_harness.sh`):
+peak peers 7, 7 joined, over-cap guest refused by name (`refusals_sent=1`),
+handshake avg 5.4 ms / max 6 ms, 8,447 snapshots, 0 missed ticks, 4,116 moves
+0 refused, 1,043 intents 1,043 acked 0 refused 0 unacked, ack p50 5 ms / avg
+p99 6.1 ms / worst max 7 ms, host RSS 247.9 MB. `NET SCALE HARNESS: PASS`.
+
+**4. Where it broke first.** (a) At the door: guest 8 refused by name. (b)
+Two shards started at the same instant (16 headless boots on 4 cores) broke at
+cold boot, not netcode: one host served 0 peers and exited after its 15 s join
+wait. Staggered by 22 s, both shards at cap passed (14 guests, 0 missed / 0
+refused, ack p99 6.0-6.7 ms, ~247 MB RSS each). ~247 MB per Godot process ->
+~1.98 GB per shard at cap.
+
+Gates: import rc=0; smoke 25/0; `test_net_limits` 44/0; `test_net_two_clients`
+34/0; `test_shard_mesh_identity`, `test_net_movement_settle`,
+`test_seat_binding` pass; `sh scripts/net_two_process.sh` PASS; harness PASS;
+`--lint-sets` OK; `check_docs_links.py` OK; `task_ids.py check` OK;
+`tresridge@1.2.0` lint 0 violations, graph 0/0/0/0. Frames viewed: none.
+Report:
+[`labs/reports/T115-SYN-9QF4M_NET_SCALE_ROUND1.md`](./reports/T115-SYN-9QF4M_NET_SCALE_ROUND1.md).
+
+## 2026-12-29e -- T113-SYN-ZRCJV -- data graph step 2: declaration-driven loader + generic walker
+
+Task key: T113-SYN-ZRCJV (`task_ids.py next --lane SYN --offline`; absent from
+origin/cairn at `5fe0535a` before the push). Branch off latest `cairn` after
+T112. Scope: loader reads the declaration; one generic walker replaces the
+lint's bespoke cross-reference scanners. No record, id, field or gameplay
+value changed.
+
+**1. Loader.** `scripts/gen-relations.mjs` writes family `category` (41
+categories) into `relations.json` and `relation_families.gd`, plus generated
+`CATEGORIES` / `CATEGORY_FAMILIES`. `data_service.gd` drops `CATEGORY_LOADERS`
+and all hand `_scan_directory` calls; one `_scan_family` / `_scan_category`
+path loads declared families. Loader snapshot before/after is byte-identical
+(47 resource dicts; `_items 320`, `_skills 259`, `_models 104`,
+`_enemies 32`). `test_data_family_parity` 22/0; `test_admin_data_census` 27/0.
+
+**2. Walker.** New `game/tests/support/data_graph_walker.gd` + `[data]`
+`test_data_graph_walker.gd` (14/0) cover dangling refs, orphans, cycles and
+schema-field coverage over `relations.json`, with negative controls.
+`test_data_naming_lint.gd` (2611 -> 2214 lines, 68/0) uses walker assertions
+instead of removed bespoke cross-ref scanners.
+
+**3. Findings.** 0 hard dangling (13 baselined), 0 cycles, 0 bad edges, 0
+uncovered refs, 0 phantom fields, 0 orphans in gated scopes (dialogues, loot
+tables, items, class-owned skills); no data fix needed.
+
+Gates: import rc=0; `test_data_graph_walker` 14/0; `test_data_naming_lint`
+68/0; `test_data_family_parity` 22/0; `test_admin_data_census` 27/0;
+`test_data_graph_receipt` 38/0; smoke 25/0; `--lint-sets` OK; `npm run
+sync:data` + `check:data` OK; `check_docs_links.py` OK; `task_ids.py check`
+OK; `tresridge` lint and graph `--against` OK. Frames viewed: none. Report:
+[`labs/reports/T113-SYN-ZRCJV_DATA_GRAPH_STEP2.md`](./reports/T113-SYN-ZRCJV_DATA_GRAPH_STEP2.md).
+
+## 2026-12-29f -- T114-SYN-0YKS1 -- world lane round 3: more speakers, named weather events, aurora sky event
+
+Task key: T114-SYN-0YKS1 (`task_ids.py next --lane SYN --offline`; absent from
+origin/cairn at `93857696` before the push). Branched off latest `cairn` after
+T112/T113 (relation tables and declaration-driven loader pulled in first).
+
+1. **SEAMS.** `DialogueVariantData` gained optional `weather_event` (a
+   `data/weather_events` id); `applies_to()` takes active event ids and
+   matches band + event; optional ref edge
+   `dialogue_variants.weather_event -> weather_events` added to
+   `scripts/gen-relations.mjs`; regenerated `relations.json` and
+   `relation_families.gd` = 59 families, 121 edges. `AmbienceDriver` now
+   resolves named sky events from the weather-event catalog (storm_pack on
+   rain/storm, fog_mystery on cloudy, aurora_window on aurora, kp_gate at full
+   aurora), exposes `current_sky_event()`, `current_sky_events()` and
+   `sky_event_changed`, and logs the aurora as a named sky event (the aurora
+   hook). `DialogService` reads band + events from the live driver (or
+   `set_weather_event_override()`), tighter matching in `_weather_variant_text`.
+2. **LINES.** 54 variant rows, 20 speakers (15 new: all remaining dialogue
+   speakers), 29 rows on non-opening nodes reached after a choice. Covers all
+   14 landmarks and 4 factions from round 1. Bands: clear 1, cloudy 17, rain 2,
+   storm 23, aurora 11. Events: storm_pack 25, fog_mystery 17, aurora_window 9,
+   kp_gate 2, band-only 1.
+3. **RECEIPTS.** `test_world_copy_receipt.gd` 31/0 pins speaker count (20; 15
+   new), line counts per band and per named sky event, and the aurora hook;
+   `test_dialogue_weather_variants.gd` 25/0 pins all 54 texts and drives every
+   row through the real service (BFS choice path, mismatch negatives, live
+   driver read). Data graph receipts updated: 121 edges.
+4. **GATES.** import rc=0; smoke 25/0; receipts 25/0 and 31/0; data family
+   parity, naming lint, graph walker, graph receipt, dialog flow live,
+   ambience driver pass; `--lint-sets` OK (811 names, 864 runnable, 53
+   untriaged); `check_docs_links.py` OK; `task_ids.py check` OK; `npm run
+   sync:data` (dialogue_variants: 54) + `check:data` OK (59 categories);
+   tresridge 1.2.0 lint (59 families, 1388 records, 0 violations) and graph
+   `--against` (0/0/0/0) OK. Frames viewed: none (no UI/pixel change).
+
+Report: [`labs/reports/T114-SYN-0YKS1_WORLD_DIALOGUE_VOLUME_SKY_EVENTS.md`](./reports/T114-SYN-0YKS1_WORLD_DIALOGUE_VOLUME_SKY_EVENTS.md).
+
+## 2026-12-29g -- T116-SYN-KPH7M -- experiences lane: guild durability, audit trail, whole-row load refusal
+
+Task key: T116-SYN-KPH7M (`task_ids.py next --lane SYN --offline`). First
+Experiences-lane round on `cairn`: guilds survive a restart and a crash, every
+durable change is one write with one audit entry, and a broken row is refused
+whole by name instead of half-applied.
+
+1. **GAPS FOUND.** `GuildService` wrote a guild row to the unnamed `default`
+   store on create/roster/rank/info/notice/MOTD changes, but the bank
+   (gold/items/logs), pending guild invites, pending applications, invite id
+   counter and any audit trail lived only in memory (lost on restart). No
+   validation existed: a malformed row could half-apply and an unparseable row
+   was skipped silently.
+2. **ONE DURABLE HOME, ONE WRITE.** Rows now live in the named `guilds` store
+   (`STORE_NAME = "guilds"`, added to `BackendFactory.DURABLE_STORES`).
+   `_commit_guild(guild_id, who, what, detail)` is the single write path: it
+   stamps v2, mirrors applications and guild invites into the row, appends
+   `{who, what, when, detail}` to the bounded audit trail (cap 200), and writes
+   the whole row once. Bank mutations, invite send/accept/decline/expire,
+   applications, rank/leader/info/notice/MOTD and roster changes all commit
+   through it. Disband writes a tombstone carrying the audit trail; disbanded
+   guilds never reload. Alliances stay runtime-only by design.
+3. **WHOLE-ROW LOAD OR NAMED REFUSAL.** `_validate_guild_row` checks a row
+   whole (v2, id, name/tag/leader, non-empty unique roster with valid ranks and
+   the leader on it, field types). A corrupt or torn row is flagged
+   (`guild_load_refused`, `get_corrupt_guild_ids`, `get_load_refusal`), left
+   unloaded, kept in the store, and logged as `GuildService: guild row <key>
+   refused (corrupt): <reason>; guild left unloaded, row kept`. Missing optional
+   sections are rebuilt with defaults. No rank, permission or gameplay number
+   changed.
+4. **RECEIPT.** `game/tests/test_guild_durability.gd` (`[economy]`, 63/0):
+   build a guild, restart the service, prove roster/ranks/permissions/settings/
+   bank/invites/applications/audit come back and still answer their doors;
+   corrupt-row case; torn-row (crash mid-write) case; missing sections rebuilt;
+   disband tombstone history. `test_guild_roster` moved to the named store.
+5. **GATES.** import rc=0; smoke 25/0; receipt 63/0; related guild/social/
+   territory/vault/placement tests 8/8; `--lint-sets` OK (813 names declared,
+   866 runnable, 53 untriaged); `check_docs_links.py` OK (336 files);
+   `task_ids.py check` OK; tresridge 1.2.0 lint (59 families, 1388 records,
+   2868 edges, 0 violations) and graph `--against` 0/0/0/0 OK. Frames viewed:
+   none (no UI/pixel change).
+
+Report: [`labs/reports/T116-SYN-KPH7M_GUILD_DURABILITY.md`](./reports/T116-SYN-KPH7M_GUILD_DURABILITY.md).
+
+## 2026-12-29h -- T117-SYN-KSC06 -- world lane round 4: live bloom_stir / kp_gate routes, bloom lines, deeper trees
+
+Task key: T117-SYN-KSC06 (`task_ids.py next --lane SYN --offline`; absent from
+origin/cairn at `53bce769` before the push). Branched off latest `cairn` after
+pulling T115/T116.
+
+1. **LIVE ROUTES.** AmbienceDriver keeps last resolved lat/day; `_bloom_condition()`
+   fires when the resolved band is rain/storm AND `weather.gd`
+   `season_factor(lat, day) > 0` (warm half-year). Authored
+   `weather_bloom_stir.tres` unchanged; its `active` band resolves through the
+   condition. AURORA_BAND (kind 2) configs now match any resolved state at or
+   above `aurora_min`, so a tempest (storm band, aurora 1.0) names `kp_gate` and
+   `aurora_window`. Driver logs every newly active sky event with a named line
+   (`... named sky event -> bloom_stir ...`, `... -> kp_gate ...`) and hands
+   new sky events to sibling `WeatherEvents` via
+   `WeatherEventService.on_sky_event()` (same cooldown/actions pipeline, named
+   log line; `_try_fire()` returns bool). `day_override` on the driver lets
+   receipts drive both seasons through real `_tick`.
+2. **BLOOM LINES.** 12 new `bloom_stir` rows on rain/storm (6 opening, 6
+   non-opening) over seven speakers: Herbalist, Deep Warden, Strand Apothecary,
+   Concord Herald, Warden Trainer, Haven Tidewright, and Village Elder.
+   Warm-storm rows on nodes that also carry a `storm_pack` row use
+   `priority = 1` so the Bloom line wins while both events are active; old
+   rows still swap alone.
+3. **DEEPER TREES.** Herbalist 9 -> 13 nodes, Deep Warden 7 -> 11 nodes; eight
+   new non-opening nodes (Herbalist 9-12, Deep Warden 7-10) with new choices
+   and questions. Old node texts and choices unchanged.
+4. **COUNTS.** 66 rows, 20 speakers, 31 opening / 35 non-opening. Bands:
+   clear 1, cloudy 17, rain 8, storm 29, aurora 11. Events: storm_pack 25,
+   fog_mystery 17, aurora_window 9, kp_gate 2, bloom_stir 12, band-only 1.
+5. **RECEIPTS.** `test_dialogue_weather_variants.gd` 35/0 pins all 66 texts,
+   drives every row through the real service (BFS path incl. new nodes) and
+   drives real `_tick`: warm tempest publishes bloom_stir + kp_gate with named
+   log lines and event-layer handoff, winter storm drops bloom_stir, warm rain
+   publishes bloom_stir without kp_gate, `on_sky_event("kp_gate")` fires for
+   real and obeys cooldown. `test_world_copy_receipt.gd` 41/0 pins 66 rows,
+   speaker count, band/event counts, 31/35 split, Herbalist 13 / Deep Warden 11
+   nodes, both new routes and named log lines, and the event-layer door.
+6. **GATES.** import rc=0; smoke 25/0; receipts 35/0 and 41/0; runner 8/0
+   (weather variants, copy receipt, weather events, ambience driver, data
+   parity, naming lint, graph walker, graph receipt); `test_village_chain`
+   pass; `--lint-sets` OK (813 names, 866 runnable, 53 untriaged); `sync:data`
+   (dialogue_variants: 66) + `check:data` OK (59 categories); tresridge 1.2.0
+   lint (59 families, 1400 records, 2955 edges, 0/0) and graph `--against`
+   (0/0/0/0) OK. Frames viewed: none (no UI/pixel change).
+
+Report: [`labs/reports/T117-SYN-KSC06_WORLD_BLOOM_EVENT_ROUTES_DEEPER_TREES.md`](./reports/T117-SYN-KSC06_WORLD_BLOOM_EVENT_ROUTES_DEEPER_TREES.md).
+
+## 2026-12-29i -- T118-SYN-GZ67R -- data graph step 3: Codex Related panel + generated baseline cross-reference tables
+
+Task key: T118-SYN-GZ67R (`task_ids.py next --lane SYN --offline`; absent from
+origin/cairn at `57a1c034` before the push). Branched off latest `cairn` after
+pulling T114-T117; regenerated the declaration first so the world lane's new
+`dialogue_variants.weather_event -> weather_events` edge flows into every
+consumer. No record, id, field or gameplay value changed.
+
+1. **DECLARATION.** `TRESRIDGE=... node scripts/gen-relations.mjs --write`
+   regenerated `game/data/relations.json`, `relation_families.gd` and baseline
+   section 4: 59 families, 121 edges (110 refs + 11 literals), 5 baselines.
+   Regeneration dropped 11 stale `note` keys on literal rows; no family/edge
+   changed and the pinned hashes still match.
+2. **CODEX RELATED PANEL.** `sync_godot_data.ts` reads `relations.json`, embeds
+   `graph: { families, edges }` in `godot_data.json`, and takes its category
+   list from the generated `codexCategory` table (`npc -> npcs`) instead of its
+   own directory list. `src/lib/codex.ts` walks the embedded graph over each
+   record's authored fields (mirrors the Godot walker: ref/refs/nested, two-part
+   paths, unions, aliases, literals skipped). `CodexPage.tsx` shows a Related
+   section on every entry: outgoing grouped by target family and reverse links
+   grouped by source family, each a link (name + edge field) that switches
+   category and selects the target entry; a leaf says plainly "No declared
+   links to or from this record." Counts: 1400 entries, 1194 with links, 206
+   leaves, 3932 directed links, 0 broken.
+3. **GENERATED SECTION 4.** `scripts/data_graph_docs.mjs` renders section 4 of
+   `labs/data-authoring-baseline.md` from `relations.json` (4.1 references,
+   4.2 literal fields, 4.3 baselines); `gen-relations.mjs --write` rewrites it.
+   `scripts/check_data_graph_docs.mjs` fails on the first differing line and
+   runs in `verify_codex.mjs` (build) and `docs-ci.yml`. Section 2's table stays
+   hand-written for round 4.
+4. **RECEIPT.** `scripts/test_codex_graph.mjs` (`npm run test:codex-graph`, 6/0)
+   pins Village Elder's 32 links (hash + groups), the leaf
+   `sign_the_awakening`, banker/wolf both directions, the weather_event edge,
+   every link resolving to a real entry, and doc/graph agreement with negative
+   controls. `verify_codex.mjs` 15/0 adds graph and doc checks.
+5. **FRAMES VIEWED.** Web dev server on the reserved preview port: Codex
+   default rail; NPCs > Village Elder outgoing (Dialogues/Models/Quests/Zones)
+   and reverse (Balance/Dialogues/Quests/World Content); Signs > The Awakening
+   leaf line; clicked "Village Elder Greeting" and confirmed it opened the
+   Dialogues entry. Screenshots under gitignored `game/captures/agent/`.
+6. **GATES.** import rc=0; smoke 25/0; naming lint 68/0; family parity 22/0;
+   graph walker 14/0; graph receipt 39/0; `--lint-sets` OK (813 names, 866
+   runnable, 53 untriaged); `check_docs_links.py` OK (338 files); `task_ids.py
+   check` OK (102 rows, max T118); `sync:data` + `check:data` OK (59 categories);
+   `test:codex-graph` 6/0; `verify:codex` 15/0; `tsc --noEmit` rc=0; tresridge
+   1.2.0 lint (59 families, 1400 records, 2955 edges, 0/0) and graph `--against`
+   (0/0/0/0) OK. `godot_data.json` diff vs HEAD shows no record changes (only
+   `graph` + `lastSyncedAt`).
+
+Report: [`labs/reports/T118-SYN-GZ67R_DATA_GRAPH_STEP3.md`](./reports/T118-SYN-GZ67R_DATA_GRAPH_STEP3.md).
+
+## 2026-12-29j -- T119-SYN-F6BB7 -- world lane round 5: repeat-talk memory, second-tier trees, kp_gate depth
+
+Task key: T119-SYN-F6BB7 (`task_ids.py next --lane SYN --offline`; absent from
+latest `cairn` at `9f4d105b` before the push). Branch cut from latest `cairn`;
+T118 was pulled in first.
+
+1. **REPEAT-TALK MEMORY.** `DialogService` keeps `_talk_memory` beside
+   `_dialogue_seen`: `"tree|node|speaker"` -> last 3 variant row ids. New
+   `DialogueVariantData.visit_ordinal` orders repeat rows after priority.
+   Candidates sort by priority, `visit_ordinal`, id; the pick is the first row
+   not in the last 3 talks, or the oldest used when all are exhausted. The
+   current node view is cached once (`_present_current_node`), so getter reads
+   do not burn a turn. `reset_talk_memory()` / `recent_talk_rows()` added.
+   Four new second-talk rows (Elder storm, Mag storm, Old Brack cloudy/storm);
+   kp_gate rows rotate too. In memory only, no persisted session state, no
+   packet/network change.
+2. **SECOND-TIER TREES.** Village Elder 3 -> 9 nodes (+6), Mag 4 -> 9 (+5),
+   Old Brack 4 -> 9 (+5): 16 new non-opening nodes, new questions and choices,
+   old texts and choices intact. Herbalist 13 and Deep Warden 11 unchanged.
+3. **KP_GATE DEPTH.** 12 new `kp_gate` rows (Village Elder 6: 4 rotating
+   opening + nodes 3 and 5; Deep Warden 6: 4 rotating opening + nodes 1 and
+   10; priority 1). `kp_gate` rows total 14, was 2.
+4. **COUNTS.** Variants 66 -> 82: 43 opening / 39 non-opening; bands clear 1,
+   cloudy 18, rain 8, storm 32, aurora 23; events storm_pack 28, fog_mystery
+   18, aurora_window 9, kp_gate 14, bloom_stir 12, band-only 1; 20 speakers.
+5. **TESTS.** `test_dialogue_weather_variants` 43/0 (82 pins, visit-ordinal
+   warmups, second-talk change on Mag, 4-line Elder kp_gate rotation avoiding
+   the last 3 talks, Deep Warden rotation); `test_world_copy_receipt` 46/0
+   (82 rows, counts, tree nodes, 6 kp_gate each on Elder/Warden);
+   `test_dialog_flow_live` updated for the 5 opening replies and second-tier
+   answer, Continue-past-last uses the merchant tree; passes.
+6. **GATES.** import rc=0; smoke 25/0; focused runner batch passes;
+   `--lint-sets` OK (813 names, 866 runnable, 53 untriaged);
+   `check_docs_links.py` OK (339 files); `task_ids.py check` OK (103 rows, max
+   T119); `sync:data` (`dialogue_variants: 82`) + `check:data` OK (59
+   categories); tresridge 1.2.0 lint (59 families, 1416 records, 3131 edges,
+   0/0) and graph `--against` (0/0/0/0) OK.
+7. **FRAMES.** No HUD/UI/pixel change; dialogue uses the existing
+   `node_changed` text path, so no frame needed looking at.
+
+Report: [`labs/reports/T119-SYN-F6BB7_WORLD_REPEAT_MEMORY_KP_TREES.md`](./reports/T119-SYN-F6BB7_WORLD_REPEAT_MEMORY_KP_TREES.md).
+
+## 2026-12-29k -- T120-SYN-4X7EM -- world lane round 6: Herald deed lines, bank and smithy trees, repeat second rows
+
+Task key: T120-SYN-4X7EM (`task_ids.py next --lane SYN --offline`; absent from
+latest `cairn` at `b9475154` before the push). Branch cut from latest `cairn`;
+T119 was pulled in first.
+
+1. **HERALD KNOWS THE DEED.** `DialogueVariantData.deed_plot` (default empty)
+   adds an optional housing deed condition to a row; `applies_to` now accepts
+   the local player's owned plot id (default empty) and a row may be deed-only.
+   `DialogService._local_deed_plot()` reads `housing:owned` through the same
+   `DictStore` the housing service writes, using the local player id. No new
+   state, no copy path, no packet. Three Herald opening rows (`priority = 2`):
+   Hearthstone Meadow, Saltwind Shelf, Pinewatch Terrace. No deed or a lost
+   deed returns the plain greeting; a relocated deed picks the new plot row.
+2. **SECOND-TIER TREES.** Village Banker 3 -> 8 nodes, Concord Banker 3 -> 8,
+   Village Smithy 5 -> 10: 15 new non-opening nodes with new questions and
+   choices; old texts/choices intact; closing smithy node 4 stays choice-less.
+3. **REPEAT GAP ROWS.** Four `visit_ordinal = 1` opening rows: village banker
+   storm, Concord banker storm, village smithy storm, Concord smithy fog.
+4. **COUNTS.** Variants 82 -> 89 (+7): 50 opening / 39 non-opening; bands
+   clear 1, cloudy 19, rain 8, storm 35, aurora 23, deed-only 3; events
+   storm_pack 31, fog_mystery 19, aurora_window 9, kp_gate 14, bloom_stir 12,
+   none 4; 20 speakers. Trees: Village Banker 8, Concord Banker 8, Village
+   Smithy 10.
+5. **TESTS.** `test_dialogue_weather_variants` 49/0 (89 pins, deed table
+   checks, section F seals Hearthstone via real `HousingService.buy_plot`,
+   sees the changed Herald line, clears `housing:owned` and sees the plain
+   greeting return, buys Saltwind Shelf through the same door and sees the
+   line follow). `test_world_copy_receipt` 50/0 (89 rows, counts, 7 new row
+   ids, 3 Herald deed rows, tree node counts). `test_dialogue_ui_flow`
+   updated for the deeper smithy tree (Continue advances to node 5, ends on
+   the merchant tree); passes. `probe_dialog_actions` node count updated 5 ->
+   10 after CI g2 named it; probe passes (0 fails). CI g4 named
+   `test_horde_configs`: its `snapshot_for_instance` check raced the tick's
+   buffered projection write (reproduced pinned to one CPU); it now polls up
+   to 5 s for the snapshot and passes 72/0 three times on one CPU.
+6. **GATES.** import rc=0; smoke 25/0; focused batch 15/15 including
+   `test_housing_plot`, `test_housing_persistence`, `test_housing_gaps`,
+   `test_house_catalog`, plus `probe_dialog_actions`, `test_dialog_modal_panel`
+   and `test_horde_configs` (72/0, 3x on one CPU); `--lint-sets` OK (813 names, 866 runnable, 53
+   untriaged); `check_docs_links.py` OK (341 files); `task_ids.py check` OK
+   (104 rows, max T120); `sync:data` (`dialogue_variants: 89`) + `check:data`
+   OK (59 categories); tresridge 1.2.0 lint (59 families, 1423 records, 3262
+   edges, 0/0) and graph `--against` (0/0/0/0) OK.
+7. **FRAMES.** No HUD/UI layout/pixel change; no frame looked at.
+
+Report: [`labs/reports/T120-SYN-4X7EM_WORLD_HERALD_DEED_BANK_SMITHY_TREES.md`](./reports/T120-SYN-4X7EM_WORLD_HERALD_DEED_BANK_SMITHY_TREES.md).
+
+## 2026-12-29l -- T121-SYN-61SP5 -- data graph step 4: public /codex/graph report, generated baseline section 2
+
+Task key: `T121-SYN-61SP5` (`task_ids.py next --lane SYN --offline`; absent from
+latest `cairn` at `62f73098` before the push). Branch cut from latest `cairn`;
+world round 6 (PR #422) was pulled in first and relations regenerated.
+
+1. **REGENERATED + SYNC PARSER FIX.** `gen-relations.mjs --write` regenerated
+   `relations.json`, `relation_families.gd` and baseline sections 2 and 4
+   (59 families, 121 edge rules, 5 baselines); `sync:data` refreshed the web
+   mirror (1,423 canonical records). `parseTresFile` now tracks bracket depth
+   outside quotes instead of stopping at the first line ending in `]`/`}`, so
+   nested multiline arrays/dicts (`loot_tables.entries`, `dialogue.nodes`,
+   `Array[Dictionary]([...])` balance rows) stay whole. The embedded `graph`
+   now carries the 5 baselines too. No `.tres` record changed.
+2. **PUBLIC `/codex/graph`.** `src/lib/codex.ts` `graphReport()` derives
+   everything from the embedded declaration and payload: totals 59 families /
+   1,423 records / 3,262 edge values / 190 orphans / 13 dangling refs (all
+   covered by 5 baselines); family table with record and edge counts; orphan
+   list grouped by family with targeted-family records marked "check first"
+   (97 of 190) and a plain note that the list is not a bug list; dangling list
+   with baseline expiry/reason and all 5 acknowledged breaks. Edge values match
+   the tresridge lint count. `CodexGraphPage.tsx` renders it; route + title +
+   prerender config added; Codex header links "Data graph". No hand lists.
+3. **GENERATED SECTION 2.** `scripts/data_graph_docs.mjs` renders section 2's
+   family/prefix/schema table from `relations.json`; `updateBaselineDoc`
+   rewrites sections 2 and 4; `docGraphDiff` names the section and first
+   differing line. `check_data_graph_docs.mjs`, `gen-relations.mjs`,
+   `verify_codex.mjs` and `docs-ci.yml` cover both sections.
+4. **RECEIPT.** `scripts/test_codex_graph.mjs` 9/0 now pins totals and all 59
+   family counts (hash), the 190 orphan and 97 check-first lists (hashes +
+   link checks), the 13 dangling values / 5 baselines (hashes + counts), and
+   doc section 2 + 4 agreement with negative controls. `verify:codex` 16/0.
+5. **FRAMES VIEWED.** Preview browser at `/codex/graph`: at rest (total cards
+   and family list), `npc` NPCs family expanded (Schema `NPCData`, id prefix
+   `(none)`, 20 records / 125 edge values), dangling section with all 13 values
+   and baselines (expiry + reason) shown. Screenshots under gitignored
+   `game/captures/agent/`.
+6. **GATES.** import rc=0; smoke 25/0; naming lint 68/0; family parity 22/0;
+   graph walker 14/0; graph receipt 39/0; `--lint-sets` OK (813 names, 866
+   runnable, 53 untriaged); `test:codex-graph` 9/0; `verify:codex` 16/0;
+   `tsc --noEmit` rc=0; `check:docs-graph` OK; `check_docs_links.py` OK (341
+   files); `task_ids.py check` OK (104 rows, max T121); `sync:data` +
+   `check:data` OK (59 categories); tresridge 1.2.0 lint (59 families, 1,423
+   records, 3,262 edges, 0/0) and graph `--against` (0/0/0/0) OK.
+
+Report: [`labs/reports/T121-SYN-61SP5_DATA_GRAPH_STEP4.md`](./reports/T121-SYN-61SP5_DATA_GRAPH_STEP4.md).
+
+## 2026-12-29m -- T122-SYN-C1BS5 -- data graph step 5: close check-first orphans
+
+Task key: `T122-SYN-C1BS5` (`task_ids.py next --lane SYN --offline`; absent from
+latest `cairn` at `9c620a62` before the push). Branch cut from `cairn` at
+`9c620a62` (data graph step 4, PR #423). No `.tres` record changed; the real
+references already existed in `enemies.skills` and `model_path`.
+
+1. **DECLARED EDGES.** Added `enemies.skills -> skills` (refs; 52 values) which
+   closes 11 monster skills. Added 3 `pathEdges` for `furnishings.model_path`,
+   `houses.model_path` and `houses.interior_model_path` with pattern
+   `res://data/models/props/<model>.glb` and `virtualFamilies {model: models}`;
+   17 values resolve to 17 models. They live in `pathEdges` because tresridge
+   1.2.0 refuses non-id-shaped values on normal/virtual edges. The 2 houses
+   `house_claim` and `house_hall` also closed as a side effect of their path
+   edges. Total 30 orphans closed by edges.
+2. **LEAVES BY DESIGN.** Added a declaration-level `leaves` list with reasons:
+   4 general skills (granted by DataService code), 6 category-stock consumables
+   (Potions & Supplies `sell_categories [3]`), 2 code/no-system items
+   (`item_soulbind_ticket`, `item_tallow_candle`), and 8 code-only models
+   (`marker_ancient_door`, `marker_concord_stone`, `marker_moon_gate`,
+   `waystone`, the 3 `player_*_female` bodies, `block_ref_cube`). The 8 unused
+   status effects have no real consumer, so they stay check-first follow-ups
+   instead of getting a false leaf reason or an invented skill effect.
+3. **COUNTS.** Orphans 190 -> 160 (-30); check-first 97 -> 47 (-50: 30 edges +
+   20 leaves); declared leaves 0 -> 20; families 59, records 1,423, baselines 5,
+   dangling 13 unchanged; edge values 3,262 -> 3,331 (+52 enemy skill values +
+   17 path edge values); rules 121 edges + 3 path edges = 125.
+4. **WALKERS / CODEX.** `data_graph_walker.gd` loads `pathEdges` and resolves
+   virtual patterns; `src/lib/codex.ts` walks path edges in Related and the graph
+   report, reads `leaves` (reasons shown, leaves not check-first), and exports
+   `graphReportFor(decl)` for the edge-drop negative control. Page shows
+   "20 leaf by design · 47 check first"; screenshot viewed at
+   `game/captures/agent/codex_step5_at_rest.png` (gitignored).
+5. **GATES.** import rc=0; smoke 25/0; naming lint 68/0; family parity 22/0;
+   graph walker 14/0; graph receipt 42/0; `--lint-sets` OK; `test:codex-graph`
+   11/0 (pins counts + hashes, wolf skills link, model path links, edge-drop
+   negative control); `verify:codex` 18/0; `tsc --noEmit` rc=0;
+   `check:docs-graph` OK; `check_docs_links.py` OK; `task_ids.py check` OK;
+   `sync:data` + `check:data` OK (59 categories); tresridge 1.2.0 lint (59
+   families, 1,423 records, 3,314 edges, 0/0) and graph `--against`
+   (0/0/0/0) OK.
+
+Report: [`labs/reports/T122-SYN-C1BS5_DATA_GRAPH_STEP5.md`](./reports/T122-SYN-C1BS5_DATA_GRAPH_STEP5.md).
+
+## 2026-12-29n -- T123-SYN-J1PA3 -- world lane round 7: zone lore in world content, Herald deep deed lines, capital vendor trees
+
+Task key: `T123-SYN-J1PA3` (`task_ids.py next --lane SYN --offline`; absent
+from latest `cairn` at `92d8a78c` before the push). Branch cut from `cairn`
+at `92d8a78c` (data graph step 5, PR #424). No HUD, no UI layout change, no
+new zones.
+
+1. **HERALD DEEP DEED.** Six new `DialogueVariantData` rows put the deed
+   condition on `concord_herald_intro` nodes 1 and 2 for all three housing
+   plots (`variant_herald_deed_{hearthstone,saltwind,pinewatch}_n1/_n2`,
+   priority 2, no weather condition). Same `deed_plot` field and same
+   `DialogService._local_deed_plot()` read of `housing:owned`. Variant table
+   89 -> 95 rows (50 opening / 45 non-opening), 20 speakers unchanged.
+2. **CAPITAL VENDOR TREES.** `armory_capital_intro`,
+   `master_trainer_intro` and `strand_keeper_greeting` each grow 3 -> 8 nodes
+   (+5 non-opening nodes each, 15 total). Old texts and old choices stay
+   intact; new questions chain through the old pieces, woken blades, the old
+   arts, the lesson tray, the baywalk crews and the stone ledger.
+3. **ZONE LORE IN WORLD CONTENT.** `WorldContentData` gains a `lore`
+   category with named refusals, `lore_plan()` / `lore_for_zone()` and the
+   `lore_<zone_id>` id rule. 19 rows, one for every existing `ZoneData`
+   record: 16 on `world_content_main`, 1 each on the two arena records,
+   1 on `world_content_underworld` for `zone_deep_root_camp`; `moon` is 0
+   because it has no zone record and its place text is `world_moon.tres`.
+   Each row authors prose fields `title`, `overview`, `people`,
+   `first_sight`, `history` and `hook`. New curated edge
+   `world_content.lore.zone_id -> zones`; relations.json, relation_families.gd
+   and baseline doc regenerated (59 families, 126 edges incl. 3 path edges).
+4. **RECEIPT.** New `test_world_lore_receipt` 20/0 pins lore count, ids,
+   per-record counts, zone wiring both ways, prose fields and voice, node
+   depth 8/8/8, and the Herald's deep answer changing on a sealed deed then
+   falling back when the deed is gone. `test_dialogue_weather_variants` 53/0
+   and `test_world_copy_receipt` 54/0 updated for 95 rows and the new trees;
+   data graph receipts updated for the new edge and records.
+5. **GATES.** import rc=0; smoke 25/0; focused batch 19/19; `--lint-sets` OK
+   (814 names, 867 runnable, 53 untriaged); `check_docs_links.py` OK;
+   `task_ids.py check` OK (104 rows, max T123); `sync:data` + `check:data` OK
+   (59 categories); tresridge 1.2.0 lint (59 families, 1,429 records, 3,456
+   edges, 0/0) and graph `--against` (0/0/0/0); `test:codex-graph` 11/0;
+   `verify:codex` 18/0. Frames viewed: none (data and copy only).
+
+Report: [`labs/reports/T123-SYN-J1PA3_WORLD_LORE_HERALD_DEEP_VENDOR_TREES.md`](./reports/T123-SYN-J1PA3_WORLD_LORE_HERALD_DEEP_VENDOR_TREES.md).
+
+## 2026-12-29o -- T124-SYN-TSB5Y -- data graph step 6: declare real edges, classify dead and code-owned records
+
+Task key: `T124-SYN-TSB5Y` (`task_ids.py next --lane SYN --offline`; remote
+`T123-SYN-J1PA3` was already on `cairn`). Branch cut from `cairn` at
+`5b70edc4` (world lane round 7, PR #425). Baseline regenerated first: 59
+families, 1,429 records, 123 edges + 3 path edges, 3,456 tresridge edges
+(3,473 walked values), 156 orphans, 46 check-first, 20 leaves. No `.tres`
+record changed.
+
+1. **DECLARED EDGES.** Added `achievements.required_achievements -> achievements`
+   (`refs`, 13 values) and `world_content.structures.target_world -> worlds`
+   (`nested`, 2 values: `moon`, `underworld`). Closes 9 orphans: 8 achievements
+   (`ob_wake`, `ob_first_skill`, `ob_first_kill`, `ob_loot`, `ob_explorer`,
+   `kill_streak_3`, plus `ob_graduation` and `waymaker_10` now with outgoing
+   links) and the `moon` world. Did not declare `worlds.parent_world` /
+   `worlds.content_world`: `graph --against` reports them as removed drift
+   because inference sees the same id strings in `world_content`; graph check
+   is 0 added / 0 removed / 0 changed / 1 not inferable (exit 0).
+2. **45 CHECK-FIRST CLASSIFIED.** 8 status effects are unused leaves (no skill,
+   item or code applies them). 10 remaining achievements are code-owned leaves
+   with their `target_type` listener/service named. 3 GM classes are code-owned
+   leaves (`CharacterData.is_gm_class`, login contract). 2 hitbox profiles
+   (`hitbox_npc`, `hitbox_player`) and 3 movement profiles (`standard`,
+   `mechanical`, `aquatic`) are code-owned defaults; `movement_npc_ambient` and
+   `movement_lunar` are unused leaves. `faction_neutral` is a relations
+   map-key leaf; `bench` is a code-owned DEV_ONLY test world leaf. Dead leaves:
+   `currency_conduit_shard` (SkillAcademyService charges gold only, no loot
+   table drops it), `haven_siege` (demo horde started only by `/horde` admin
+   command/tests), `title_guild_founder` (`found_guild` sentinel, no grant
+   path), `title_veteran` / `title_veteran_account` (GM_GRANT / ACCOUNT with
+   no grant path). The 2 purchased titles `deepseabaron` / `pillarsworn` stay
+   check-first: catalog sink ids at
+   `game/data/balance/sigil_sink_catalog.tres:53,59` use `title_*` prefixes while
+   title ids are bare; `SigilSinkService._title_data_id` (line 162-165) strips
+   the prefix and tests pin it, so it is listed as a follow-up, not silently
+   retargeted.
+3. **COUNTS.** Orphans 156 -> 147 (-9 by edges); check-first 46 -> 2 (-44: 9
+   edges + 35 leaves); leaves 20 -> 55 (+35); edge values 3,473 -> 3,488 (+15);
+   rules 123 edges + 3 path edges -> 125 edges + 3 path edges (128); tresridge
+   edges 3,456 -> 3,471; dangling 13 / baselines 5 unchanged.
+4. **RECEIPT.** `test_codex_graph.mjs` 11/0 pins the new totals and hashes with
+   negative controls for `achievements.required_achievements` (+8 orphans) and
+   `world_content.structures.target_world` (+1, moon); graph receipt 43/0 pins
+   128 rules and 55 leaves; walker 14/0; `verify:codex` 18/0.
+5. **GATES.** import rc=0; smoke 25/0; naming lint 68/0; family parity 22/0;
+   graph walker 14/0; graph receipt 43/0; `--lint-sets` OK (814 names, 867
+   runnable, 53 untriaged); `test:codex-graph` 11/0; `verify:codex` 18/0;
+   `tsc --noEmit` rc=0; `check:docs-graph` OK; `check_docs_links.py` OK (344
+   files); `task_ids.py check` OK (104 rows, max T124); `sync:data` +
+   `check:data` OK (59 categories, 1,429 records); tresridge 1.2.0 lint (59
+   families, 1,429 records, 3,471 edges, 0/0) and graph `--against` (0 added,
+   0 removed, 0 changed, 1 not inferable, exit 0). Frames viewed: none (data
+   and declaration only).
+
+Report: [`labs/reports/T124-SYN-TSB5Y_DATA_GRAPH_STEP6.md`](./reports/T124-SYN-TSB5Y_DATA_GRAPH_STEP6.md).
+
+## 2026-12-29o -- T125-SYN-WR6TJ -- world lane round 8: place lore readout and Chronicle places reader, band lore coverage
+
+Task key: `T125-SYN-WR6TJ` (`task_ids.py next --lane SYN --offline`; absent
+from latest `cairn` at `e2b588ee` before the push). Branch cut from `cairn`
+at `e2b588ee` (data graph step 6, PR #426). No new art, no HUD element over
+the world, no layout redesign, no new zones.
+
+1. **ARRIVAL READOUT.** `SplashBanner` now reads the place's own
+   `world_content.lore` row through `DataService.get_lore_for_zone`: title and
+   `first_sight` over the existing zone splashes; hardcoded `ZONE_LINES`
+   removed. Shows once per zone per session (`_seen_zone`). `ZoneManager`
+   keeps a session visit ledger per entity (`visited_zone_ids`,
+   `note_zone_visit`, `clear_session_visits`) and emits
+   `player_first_entered_zone`.
+2. **ON-DEMAND READER.** `ChronicleUI._add_places_section()` appends "Places
+   You Have Walked" to the existing Chronicle scroll: per visited zone its
+   lore title and all five prose fields through the existing
+   `_add_section()` helpers. Same `world_content` records the Codex reads.
+   DataService gains `get_lore_for_zone`, `get_lore_for_band`,
+   `get_lore_for_place`, `get_all_lore`.
+3. **COVERAGE.** Lore rows gain a `band_id` scope (exactly one of `zone_id` /
+   `band_id`; id `lore_<place_id>`). Three moon band records added
+   (`biome_moon_{regolith,crater,rim}.tres`) and 3 lore rows on
+   `world_content_moon`; 5 underworld outer-band rows added to
+   `world_content_underworld` (Root Camp row kept). 19 -> **27 rows**, one per
+   standable region (19 zones + 3 moon + 5 underworld outer bands); every row
+   has all six prose fields, no shared parent text. New edge
+   `world_content.lore.band_id -> biomes`; regenerated relations.json,
+   relation_families.gd, baseline doc and web mirror: 59 families, 1,432
+   records, 126 edges + 3 path = 129 rules, 3,499 walked edge values, 146
+   orphans, 2 check-first, 55 leaves.
+4. **RECEIPT.** `test_world_lore_receipt` pins 27 rows, 8 band pins, scope
+   exclusivity and band wiring; new `test_world_lore_reader` checks all 27
+   places resolve, the real SplashBanner raises with the zone's title and
+   first-sight line, stays quiet on a repeat arrival, and the real
+   ChronicleUI's Places list shows the full text matching the Codex mirror for
+   two known zones. `test_story_splash`, `test_biome_bands`,
+   `test_data_graph_receipt`, `test_data_graph_walker`, `test_codex_graph.mjs`
+   updated for the delta.
+5. **FRAMES.** Viewed 3 rendered frames (Xvfb + llvmpipe Vulkan, 1280x720):
+   arrival card for `zone_starter_plains` ("ENTERING" / "Meadowhaven" /
+   first-sight line over the splash art); Chronicle "Places You Have Walked"
+   list with the first entry and scrollbar showing more; one full entry
+   ("Meadowhaven", five paragraphs) fitting the scroll viewport.
+6. **GATES.** import rc=0; smoke 25/0; focused batch 16/16 (incl. dialogue UI
+   and housing tests); `--lint-sets` OK (815 names, 868 runnable, 53
+   untriaged); `check_docs_links.py` OK (345 files); `task_ids.py check` OK
+   (104 rows, max T125); `sync:data` + `check:data` OK (59 categories, 1,432
+   records); tresridge 1.2.0 lint (59 families, 1,432 records, 3,482 edges,
+   0/0) and graph `--against` (0/0/0, 1 not inferable); `test:codex-graph`
+   11/0; `verify:codex` 18/0; `check:docs-graph` OK.
+
+Report: [`labs/reports/T125-SYN-WR6TJ_WORLD_LORE_READER_BAND_COVERAGE.md`](./reports/T125-SYN-WR6TJ_WORLD_LORE_READER_BAND_COVERAGE.md).
+
+## 2026-12-29o -- T126-SYN-YHC3P -- world lane round 9: band arrivals, one copy of band prose, lore-aware speakers
+
+Task key: `T126-SYN-YHC3P` (`task_ids.py next --lane SYN --offline`; absent
+from latest `cairn` at `22bbbc9d` before the push). Branch cut from `cairn` at
+`22bbbc9d` (round 8, PR #427). No new art, no new HUD element, no layout
+redesign, no new zones.
+
+1. **BAND ARRIVALS.** `ZoneManager` session ledger is now a place ledger
+   (`note_place_visit`, `visited_place_ids`, aliases kept) with
+   `player_first_entered_band`. `MoonProvider.band_id(dir)` /
+   `GlobeMoon.band_id_at(pos)` name the 3 moon bands from the biome rows;
+   `GlobeUnderworld` records its placed seats and resolves the 5 outer bands
+   by nearest seat (9 m), with `band_seat_positions` for tests. Guards: only
+   an off-world player inside its `world_root_<world>`, not in a room/
+   spectate scope, matching `world_id`, with no loading cover up (`_poll_band_arrivals`),
+   so loading steps and transit/tunnel passes never fire. `SplashBanner.show_band`
+   raises the band's own lore title and first-sight line once per place on
+   the plain palette card surface; `ChronicleUI` now reads
+   `visited_place_ids` + `get_lore_for_place` and lists walked bands.
+2. **ONE COPY OF BAND PROSE.** Removed `BiomeBand.lore` from the schema
+   (migration note added) and the `lore` line from all 8 band records; folded
+   the old underworld facts (12 slabs / one-in-three veins / gate swerve;
+   7 trunks / no light feeds leaves / bare-fork preference; 9 cap clumps and
+   walk-over paint; 14 sheltered spikes / climber wall; needle-thin meadow
+   never blocks a foot) into their `world_content_underworld.tres` rows. Moon
+   old notes repeated facts already in the rows; developer meta was dropped.
+3. **LORE-AWARE SPEAKERS.** New optional `DialogueVariantData.lore_zone`
+   condition and `{lore_detail}` placeholder resolved at runtime from
+   `DataService.get_lore_detail(zone)` (first clause of the zone overview).
+   Four rows, one per chosen zone: Village Elder (`village_elder_greeting`
+   node 4), Deep Warden (`deep_warden_greeting` node 4), Concord Herald
+   (`concord_herald_intro` node 3), Mag (`sundered_salvor_talk` node 3).
+   `DialogService._local_place_id()` reads the live zone; base line returns
+   outside the zone; priority 0 keeps weather rows winning. New edge
+   `dialogue_variants.lore_zone -> zones`: 59 families, 127 edges + 3 path
+   edges = 130 rules, 1,436 records, 3,507 walked edge values, 146 orphans,
+   2 check-first, 55 leaves; tresridge edges 3,490.
+4. **RECEIPT.** New `test_world_band_arrivals` 27/0 (real moon and underworld
+   scenes, real SplashBanner and ChronicleUI, loading and transit guards, all
+   8 bands once in visit order) and `test_world_lore_speakers` 6/0 (4 rows,
+   detail drawn from overview, real ZoneManager condition, base line
+   outside). `test_dialogue_weather_variants`, `test_world_copy_receipt`,
+   `test_data_graph_receipt`, `test_data_graph_walker`, `test_codex_graph.mjs`
+   updated; both new tests added to `world` and `ui` sets.
+5. **FRAMES.** Viewed 3 rendered frames (Xvfb + llvmpipe Vulkan, 1280x720):
+   moon Rim band card (ENTERING / The Rim / first-sight line on the plain
+   gold-bordered card); Chronicle scrolled to "Places You Have Walked" with
+   The Rim (five paragraphs) and The Crag Ring title + new overview; Village
+   Elder dialog line naming the village's fallen-limb detail with its two
+   choices.
+6. **GATES.** import rc=0; smoke 25/0; focused batch 19/19; `--lint-sets` OK
+   (817 names, 870 runnable, 53 untriaged); `check_docs_links.py` OK (346
+   files before the report); `task_ids.py check` OK (104 rows, max T126);
+   `sync:data` + `check:data` OK (59 categories); tresridge 1.2.0 lint (59
+   families, 1,436 records, 3,490 edges, 0/0) and graph `--against` (0/0/0,
+   1 not inferable); `test:codex-graph` 11/0; `verify:codex` 18/0;
+   `check:docs-graph` OK; gen-relations diff 0.
+
+Report: [`labs/reports/T126-SYN-YHC3P_WORLD_BAND_ARRIVALS_LORE_SPEAKERS.md`](./reports/T126-SYN-YHC3P_WORLD_BAND_ARRIVALS_LORE_SPEAKERS.md).
+
+## 2026-12-29p -- T127-SYN-1RD7A -- experiences lane round 2: housing ownership policy on the durable deed
+
+Task key: `T127-SYN-1RD7A` (`task_ids.py next --lane SYN --offline`; absent
+from latest `cairn` at `993a26f5` before the push). Branch cut from `cairn` at
+`993a26f5` (world round 9, PR #428). No gameplay numbers, ranks or
+permissions changed; no `game/data` change.
+
+1. **WHOLE-DEED POLICY.** The deed under `housing:owned` now carries
+   `deed_id` (default: plot id; plots that share it form one multi-plot deed),
+   `for_sale`, `sale_price` and `building_offset` (`{x,y,z}`). Every policy
+   door acts on the whole deed group:
+   - `list_plot_for_sale` / `unlist_plot` name or clear a price
+     (1..1,000,000 gold).
+   - `buy_listed_plot` validates first, debits the buyer and credits the seller
+     in one step (body purse or `InventoryService.modify_gold`), moves every
+     record (owner, house, furnishings, stations, guard, ankh, upkeep window),
+     re-stamps live guard/ankh access to the buyer, clears the door visitor
+     list and writes one transfer receipt. Refusals `self_sale`, `not_owner`,
+     `not_for_sale`, `insufficient_gold`, `invalid_price`, `seller_unavailable`,
+     `transfer_failed`.
+   - `relocate_building` moves the owner's house to a plot-space seat within
+     the plot radius, re-seats the live house and stores `building_offset`;
+     non-owner `not_owner`, bad seat `invalid_spot`.
+   - `demolish_plot` destroys a single-plot deed and refuses `partial_deed` on
+     a multi-plot deed; `demolish_deed` destroys the whole deed (house,
+     furnishings, stations, guard, ankh) and resets each plot to unowned.
+2. **RECEIPTS.** Every success and refusal writes a durable record under
+   `housing:receipts` (cap 200): id, kind, ok, reason, sentence, at, plot_id,
+   deed_id, actor, counterparty, seller/buyer, price, moved summary.
+   `receipts_for`, `get_receipt`, `format_receipt`, `/housereceipt`.
+3. **SURFACES.** Chat verbs `/sellplot <gold>`, `/unlistplot`,
+   `/buydeed <plot_id>`, `/demolish`, `/relocate <x> <z>`,
+   `/housereceipt [n]` routed in `ChatService` and documented in
+   `labs/prd-housing.md`. `HousingUI` adds Sell (price modal), Unlist, Buy
+   deed, Demolish confirmation, Transfer/Housing receipt modal and Last
+   receipt. `InteractionModal` gained an optional `input_placeholder`.
+4. **RECEIPT TEST.** New `game/tests/test_housing_ownership.gd` (25/0,
+   `[economy]`): gold+deed sale with a two-party receipt, short-purse / self /
+   not-owner / not-listed clean refusals, partial demolish of a two-plot deed
+   refused, relocate refused for someone else's building, own relocation and
+   restart showing the new owner, stored things, relocated seat and receipt.
+5. **FRAMES.** Viewed 3 rendered 1280x720 frames (Xvfb + lavapipe Vulkan):
+   sale panel ("Sell Hearthstone Meadow", focused "Price in gold" field with
+   1800, Cancel, List for sale), Transfer receipt ("Done (sale)", seller/buyer
+   /price line, "Moved: 1 plot(s), house: house_cottage", one Close door), and
+   Demolish confirmation ("Demolish Hearthstone Meadow?", cannot-be-undone
+   sentence, red Demolish). The first receipt frame had a redundant Cancel
+   beside Close; the modal now uses `show_content` with no Cancel and was
+   re-shot and viewed.
+6. **GATES.** import rc=0 (0 script/parse errors); smoke 25/0; housing batch
+   8/8; guild/economy/graph/notification-chat batch 12/12 (no mail service or
+   test exists in the tree); `test_interaction_modal` 35/0 (CI g1 caught that
+   the new placeholder label uppercased every word, so the default field name
+   read "Player Name"; only the first letter is uppercased now);
+   `--lint-sets` OK (818 names, 871 runnable, 53
+   untriaged); `check_docs_links.py` OK (347 files); `task_ids.py check` OK
+   (104 rows, max T127); `sync:data` + `check:data` OK (59 categories);
+   tresridge 1.2.0 lint (59 families, 1,436 records, 3,490 edges, 0
+   violations) and graph `--against` (0 added, 0 removed, 0 changed, 1 not
+   inferable); `git diff --check` clean.
+
+Report: [`labs/reports/T127-SYN-1RD7A_HOUSING_OWNERSHIP_POLICY.md`](./reports/T127-SYN-1RD7A_HOUSING_OWNERSHIP_POLICY.md).
+
+## 2026-12-29q -- T128-SYN-HYPCJ -- scale round 2: the 100-slot NetworkManager path, the wall at 64-100 clients, and the firewall gate fix
+
+Task key: T128-SYN-HYPCJ (`task_ids.py next --lane SYN --offline`; branch
+`freebuff/t128-scale-round2` off `origin/cairn` at `d4666252`).
+
+1. **HARNESS.** `scripts/nm_scale_harness.sh` + `game/tests/support/
+   nm_scale_host.gd` / `nm_scale_client.gd`: one host process starts the real
+   `NetworkManager.start_server` (ENet, cap read from source), sends a world
+   snapshot through `NetworkManager.send_to_peer` every 50 ms tick (20 Hz),
+   and guest OS processes hold 25 real `ENetMultiplayerPeer` clients each. It
+   records tick cost p50/p99/max, snapshot bytes and bytes/tick at peak,
+   joins/leaves churn (guest drops and rejoins every 4.5-6 s), host RSS/CPU,
+   guest join latency and connect failures. `OVERCAP=1` (default at cap) adds
+   one peer past 100 and requires the named refusal.
+2. **FIX.** `AppFirewall` registered `connection_limit_check` with
+   `default_allow = false`; no scope overrides it, so `can_connect()` refused
+   every first connection (`Too many connections from this IP`) and the
+   100-slot server admitted **0 clients** (351 firewall blocks in the 100-client
+   host log; 137 in the 7-client run). The rule is the scope-override layer;
+   the explicit per-IP count check enforces the cap, so the default is now
+   allow (`game/core/utils/app_firewall.gd`, one line plus a comment). After:
+   **100 / 100 admitted**, 273 host joins (289 churn joins), 0 failures to
+   admit, over-cap peer still refused by name (`server full (100 players)`)
+   and disconnected. Pinned in `test_net_limits.gd` (`_test_firewall_gate`:
+   fresh IP allowed, IP at its limit refused with `Too many connections`,
+   allowed again after its connections leave).
+3. **LADDER (20 s, churn on, 4 cores).** Snapshot bytes / bytes/tick at peak /
+   tick p50 / p99 / ticks over 50 ms / host RSS MB / join p99 ms / connect
+   failures: 7 = 870 / 6,090 / 0.68 / 1.26 / 0/399 / 249 / 34 / 0; 16 = 1,695 /
+   27,120 / 2.43 / 4.44 / 0/400 / 250 / 34 / 0; 32 = 3,201 / 102,432 / 8.63 /
+   17.12 / 0/403 / 249 / 50 / 0; 64 = 6,177 / 395,328 / 25.64 / 50.19 / 5/415 /
+   249 / 402 / 0; 100 = 9,525 / 952,500 / 12.11-29.26 / 70.61-79.99 / 220/924 /
+   401-637 / 8,050 / 8. Round 1's `NetSession` cap anchor re-run at 20 s: 7
+   guests, 628 ticks, 2,844 snapshots, 0 missed ticks, 0 refused, over-cap
+   guest refused by name, host RSS 250 MB.
+4. **THE WALL.** Tick p99 crosses the 50 ms budget at **64 clients**
+   (50.19 ms, 5/415 ticks over); at **100 clients** p99 is 70.6-80.0 ms
+   (24% of ticks over budget), join p99 is 8.05 s, and 8 peers fail to connect
+   in 10 s. Host RSS is flat at about 249 MB (round 1 baseline) up to 64 and
+   grows to 401-637 MB at 100. Snapshot bytes/tick grows with the square of
+   the client count (about 50 B per row per peer, 6 KB -> 952 KB), and does
+   not run away within a run.
+5. **GATES.** import rc=0; smoke 25/0; focused batch: `test_net_limits`
+   (with the firewall gate), `test_net_two_clients`, `test_shard_mesh_identity`,
+   `test_net_movement_settle`, `test_seat_binding`, `test_net_loot_authority`,
+   `test_scope_stack_order`, `test_tick_phase2_systems`: 8 passed, 0 failed
+   (47 s); scale: `net_scale_harness.sh` at cap 7 PASS, `nm_scale_harness.sh`
+   at 7/16/32/64/100 PASS with the over-cap refusal; `--lint-sets` OK (818
+   names, 871 runnable, 53 pinned); `check_docs_links.py` OK (348 files);
+   `task_ids.py check` OK (105 rows, max T128); tresridge 1.2.0 lint 0
+   violations (59 families, 1,436 records, 3,490 edges), graph `--against`
+   0 added, 0 removed, 0 changed, 1 not inferable; `git diff --check` clean.
+
+Report: [`labs/reports/T128-SYN-HYPCJ_NET_SCALE_ROUND2.md`](./reports/T128-SYN-HYPCJ_NET_SCALE_ROUND2.md).
+
+## 2026-12-29r -- T129-SYN-FYY5V -- scale round 3: serialize once per tick, join pacing at the cap, and the 11-minute memory soak
+
+Task key: T129-SYN-FYY5V (`task_ids.py next --lane SYN --offline`; branch
+`freebuff/t129-scale-round3` off `origin/cairn` at `42b84751`).
+
+1. **FIX 1: ONE SERIALIZATION PER TICK.** `NetworkManager.send_to_peer()`
+   called `_chunk_payload()` per peer, so a tick ran `JSON.stringify` on the
+   same snapshot once per connected peer (100 copies of 9,525 B at 100
+   clients) and the single chunk carried the Dictionary after JSON-sizing it.
+   `game/core/autoload/network_manager.gd`: `_chunk_serialized(bytes, type)`
+   chunks already-serialized bytes (single chunk carries `payload_bytes`),
+   `_chunk_payload()` delegates to it, `_send_chunks_to_peer()` sends one
+   chunk array to one peer, `broadcast_world_state(payload)` serializes once
+   and sends the SAME chunks to every connected peer, `_broadcast_world_state`
+   wraps it; `_root_hash_from_payload()` coerces the JSON-decoded
+   `root_hash` string back to `PackedByteArray` in the reassembly handler.
+   Harness host now calls `broadcast_world_state`.
+2. **FIX 2: JOIN PACING AT THE CAP.** After fix 1 the 100-client join tail
+   was still 1.3-3.7 s, and 0.9-1.8 s of it was the ENet handshake:
+   Godot's `ENetMultiplayerPeer.poll()` handles ONE event per call and
+   SceneTree polls once per frame (~60/s), so the server admitted ~60 joins/s
+   regardless of admission cost (0.1 ms measured). `_process()` in server
+   mode now calls `_drain_server_polls()`: up to `SERVER_POLL_BURST = 8` extra
+   `multiplayer.poll()` calls per frame (bounded: 9 events/frame = ~540
+   joins/s). A 30-client probe: 484 ms unpaced, 51 ms paced. Pinned in
+   `test_net_limits.gd` (`_test_join_pacing`: 12-client real-ENet burst
+   admitted in 1 frame; unpaced >= 11; limits test 52 passed, 0 failed).
+3. **BEFORE / AFTER, 100 CLIENTS (20 s, churn on, 4 cores).** Tick p50 /
+   p99 / max ms / ticks over 50 ms / host RSS MB / join p99 ms / connect
+   failures. Round 2 baseline: 20.64 / 91.85 / 110.09 / 217/893 / 401-637 /
+   5,650-8,050 / 8-17. Fix 1 only: 4.35-5.14 / 10.72-11.21 / 14.26-18.66 /
+   0/465-501 / 244 / 1,320-3,733 / 0. Fix 1 + fix 2 (final): 4.82 / 9.26 /
+   11.14 / 0/415 / 244 / 87 (max 100; ENet connect p50 33, p99 50) / 0.
+   Bytes/tick at peak unchanged at 952,500. Over-cap peer refused by name
+   (`server full (100 players)`), control PASS.
+4. **LADDER AFTER (fix 1 + fix 2).** Snapshot bytes / bytes/tick at peak /
+   tick p50 / p99 / ticks over 50 ms / host RSS MB / join p99 ms / connect
+   failures: 7 = 870 / 6,090 / 0.25 / 0.54 / 0/400 / 244 / 67 / 0; 16 = 1,695 /
+   27,120 / 0.55 / 1.88 / 0/399 / 244 / 70 / 0; 32 = 3,167 / 101,344 / 0.97 /
+   2.06 / 0/400 / 244 / 86 / 0; 64 = 6,111 / 391,104 / 3.88 / 7.35 / 0/405 /
+   244 / 86 / 0; 100 = 9,525 / 952,500 / 4.82 / 9.26 / 0/415 / 244 / 87 / 0.
+   (Snapshot bytes move slightly with the digit count of `tick`.) Round 2
+   before numbers: 7 = 0.68/1.26/0-399/34; 16 = 2.43/4.44/0-400/34;
+   32 = 8.63/17.12/0-403/50; 64 = 25.64/50.19/5-415/402;
+   100 = 20.64/91.85/217-893/5,650-8,050 with 8-17 failures.
+   Cap-7 `NetSession` anchor: PASS, 7 guests, 2,847 snapshots, 0 missed
+   ticks, 702 ticks, over-cap guest refused by name `session full (7
+   clients)`, host RSS 251,048 KB.
+5. **SOAK (660 s + settle to 770 s, churn on, `HOST MEM` every 5 s).**
+   64 clients: 13,232 ticks, p50 2.40 / p99 5.85 / max 34.90 ms, 0/13,232
+   over; 7,568 joins/leaves, 0 failures, join p99 83 ms; RSS 244.5-244.6 MiB
+   flat to t~600 s, one +3.7 MiB step at t=600-616 s, then 248.3 MiB flat
+   through 100 s with live=0 (not returned, not growing). 100 clients:
+   13,217 ticks, p50 4.62 / p99 10.23 / max 34.98 ms, 0/13,217 over; 11,777
+   joins, 0 failures, join p99 84 ms, over-cap PASS; RSS 243.6 MiB flat to
+   t~600 s, +3.3 MiB step to 247.0 MiB, flat through settle. **Verdict:** the
+   401-637 MB was not a leak: it was 100 per-peer serializations per tick
+   plus ENet queues under tick storms in round 2; fixed code holds 244-247
+   MiB for 11 min at 100 clients (10.8 GB sent, 11.7k joins). The +3-4 MiB
+   allocator step at ~600 s is one-time and retained after peers leave.
+6. **GATES.** import rc=0; smoke 25/0 (95 s); focused batch: `test_net_limits`
+   (with the new join pacing test), `test_net_two_clients`,
+   `test_shard_mesh_identity`, `test_net_movement_settle`, `test_seat_binding`,
+   `test_net_loot_authority`, `test_scope_stack_order`,
+   `test_tick_phase2_systems`: 8 passed, 0 failed (31 s); scale:
+   `net_scale_harness.sh` at cap 7 PASS, `nm_scale_harness.sh` at
+   7/16/32/64/100 PASS with the over-cap refusal, 64- and 100-client 11-min
+   soaks PASS; `--lint-sets` OK (818 names, 871 runnable, 53 pinned);
+   `check_docs_links.py` OK (349 files); `task_ids.py check` OK (106 rows,
+   max T129); tresridge 1.2.0 lint 0 violations (59 families, 1,436 records,
+   3,490 edges), graph `--against` 0 added, 0 removed, 0 changed, 1 not
+   inferable; `git diff --check` clean.
+
+Report: [`labs/reports/T129-SYN-FYY5V_NET_SCALE_ROUND3.md`](./reports/T129-SYN-FYY5V_NET_SCALE_ROUND3.md).
+
+## 2026-12-29s -- T130-SYN-FTCCZ -- experiences lane round 3: durable player mail, parcels, cash on delivery and expiry
+
+Task key: `T130-SYN-FTCCZ` (round 3 experiences-lane key; branch cut from
+`cairn` at `3d730fbe`, scale round 3 / PR #431). No gameplay numbers, ranks or
+permissions changed; no `game/data` change.
+
+1. **MAILBOX + DURABLE RECORDS.** New `MailService` autoload
+   (`game/core/services/mail_service.gd`, no `class_name`): each player has a
+   mailbox named by player id under `mail:mailboxes` (one DictStore key, so a
+   send/claim/expiry writes on one side of a crash). A mail holds a letter, an
+   attached item parcel (`[{item_id, quantity}]`), optional cash and an
+   optional COD price. `list_mailbox(id)` reads one list with sender, subject,
+   whether anything is attached, parcel count, cash, COD, state (unclaimed /
+   claimed / returned) and days left; `format_mailbox` is the chat line.
+2. **SENDING (ONE DOOR).** `send_mail(player, to, subject, letter, parcel,
+   cash, cod_price)` validates everything before touching a purse, a bag or a
+   mailbox. Clean refusals: `unknown_recipient`, `empty_mail` (blank letter and
+   empty parcel), `insufficient_gold` (cash over the sender purse),
+   `parcel_too_large` (>10 items), `mailbox_full` (10 unclaimed mails), plus
+   `invalid_parcel`, `invalid_amount`, `cod_requires_parcel`, `parcel_missing`,
+   `no_inventory`. Refusals write a receipt and leave mailboxes, gold and bags
+   unchanged. Claim (`claim_mail`) delivers the letter, parcel and cash intact.
+3. **CASH ON DELIVERY.** A sender sets `cod_price > 0` on a parcel. Claiming
+   debits the receiver and credits the sender in one step, then hands over the
+   parcel; a short purse is refused `insufficient_gold` with the parcel still
+   held, and a second claim is refused `already_claimed` and moves nothing.
+4. **EXPIRY.** Unclaimed mail older than `EXPIRY_DAYS` (7) returns to the
+   sender's mailbox with `returned = true` and the parcel and cash intact, and
+   writes an `expiry` receipt both parties can read; the sender claims the
+   returned mail like any other. Expiry runs on service start and before
+   mailbox reads, sends and claims.
+5. **RECEIPTS + SURFACES.** `mail:receipts` (cap 200) stores send, claim,
+   expiry and refusal records (`receipts_for`, `latest_receipt_for`,
+   `get_receipt`, `format_receipt`). Chat verbs `/mail`, `/sendmail`,
+   `/claimmail`, `/mailreceipt` route through `ChatService` to
+   `MailService.handle_mail_command`; `labs/prd-mail.md` documents them. New
+   `MailUI` panel (`mail` panel id, menu bar "Mail" row): mailbox list with
+   Claim, Send letter modal (recipient, subject, letter, parcel, cash, COD
+   price), Last receipt and Claim receipt modal.
+6. **RECEIPT TEST.** New `game/tests/test_mail_service.gd` (24/0,
+   `[economy]`): send+claim with letter, parcel and cash intact; clean
+   refusals; COD one-step gold move; short-purse refusal with parcel held;
+   double claim refused; expiry returning parcel and cash with a two-party
+   receipt; restart showing the mailbox, contents and receipts.
+7. **FRAMES.** Viewed 3 rendered 1280x720 frames (Xvfb + lavapipe Vulkan):
+   mailbox list with one letter ("Welcome to the hall", "no attachment") and
+   one parcel ("Care package", "attached: parcel: 1 item(s), cash: 15 gold,
+   COD: 120 gold", "Claim (120 g)"); Send letter modal with a parcel
+   ("furn_plank_bed x 1") and a COD price ("250") filled in; Claim receipt
+   ("Done (claim)", "Mail #2 | Subject: Care package", parcel, cash, COD 120,
+   "Gold moved: 120 gold", one Close). The first send-modal frame clipped the
+   COD field below the scroll; the form now pairs recipient+subject and
+   cash+COD price and was re-shot and viewed.
+8. **GATES.** import 0 errors; smoke 25/0; focused batch 15/15
+   (`test_mail_service`, `test_housing_ownership`, `test_housing_plot`,
+   `test_housing_persistence`, `test_guild_durability`,
+   `test_economy_wallet_rows`, `test_economy_vault_refusal`,
+   `test_chat_route_coverage`, `test_chat_settings`,
+   `test_data_graph_walker`, `test_data_graph_receipt`, `test_menu_keys`,
+   `test_panel_openers`, `test_panel_a11y`, `test_ui_theme`, `test_ui_buttons`);
+   CI g2 caught the new `MailUI` being absent from `test_panel_a11y`'s panel
+   list; `mail_ui.gd` is registered there and the gate passes (16/16).
+   `--lint-sets` OK (819 names, 872 runnable, 53 pinned);
+   `check_docs_links.py` OK; `task_ids.py check` OK; `sync:data` + `check:data`
+   OK (59 categories, mirror current); tresridge lint 0 violations (59
+   families, 1,436 records, 3,490 edges), graph `--against` 0 added, 0
+   removed, 0 changed, 1 not inferable; `git diff --check` clean.
+
+Report: [`labs/reports/T130-SYN-FTCCZ_MAIL_PARCELS_COD.md`](./reports/T130-SYN-FTCCZ_MAIL_PARCELS_COD.md).
+
+## 2026-12-29t -- T131-SYN-M0QWB -- world lane round 10: band-aware reactions and seen marks
+
+Task key: `T131-SYN-M0QWB` (round 10 world-lane key; branch cut from latest
+`cairn` at `48c1855c`, with the scale and experiences rounds pulled in first).
+No new panel, no map layer, no new art, no new zones, no copied prose.
+
+1. **BAND-AWARE REACTIONS.** `DialogueVariantData` gains an optional
+   `last_band` condition (a band id, e.g. `biome_underworld_crag_ring`) and
+   `lore_source_id()` returns `last_band` when set, else `lore_zone`.
+   `DialogService` resolves `{lore_detail}` from that source and reads the
+   live last walked place from `ZoneManager.last_visited_place_id` (new test
+   seam `set_last_band_override`). Three existing speaker rows at priority 1,
+   each reusing the same `{lore_detail}` reader with no copied text:
+   Deep Warden `deep_warden_greeting` node 4 after the Crag Ring
+   (`biome_underworld_crag_ring`, `zone_deep_root_camp`) and after the Dead
+   Grove (`biome_underworld_dead_grove`, `zone_deep_root_camp`); Haven elder
+   `village_elder_greeting` node 4 after the moon Rim (`biome_moon_rim`,
+   `zone_village_center`). A reactive line shows only when that band is the
+   last walked place; entering a zone or walking another band clears it.
+2. **SEEN MARK.** `ZoneManager` names the shared visit ledger
+   (`VISITED_STORAGE_KEY = "synmergia.visitedPlaces"`), adds
+   `visit_ledger_json()` and `web_ledger_script(payload)`, and publishes the
+   local player's ledger to web `localStorage` from `note_place_visit` and
+   `clear_session_visits`. Chronicle "Places You Have Walked" headings now
+   read `<Title> [seen]`. The web Codex (`src/lib/codex.ts`,
+   `CodexPage.tsx`) reads the same key and adds a `Places` block on
+   `world_content` entries: one small pill per place, gold `SEEN` for a
+   walked place and muted `NOT SEEN` for every other place, so a person can
+   see what they have left to find.
+3. **GRAPH + MIRROR.** New curated edge `dialogue_variants.last_band ->
+   biomes` (ref, optional) in `scripts/gen-relations.mjs`; regenerated
+   `game/data/relations.json`, `game/core/data/relation_families.gd`,
+   `labs/data-authoring-baseline.md` and `src/data/godot_data.json`.
+   Pins updated: 59 families, 1439 records, 131 rules, 3516 walked edges
+   (Codex), 3499 edges under tresridge lint, new edge and Codex family hashes;
+   `test_data_graph_receipt` also pins the optional `lore_zone -> zones` and
+   `last_band -> biomes` edges.
+4. **RECEIPTS.** New `game/tests/test_world_band_reactions.gd` (12/0,
+   `[world]` and `[ui]`): each reactive line appears only after its band is
+   the last walked place, clears after a zone or another band, resolves the
+   band's own lore detail via `{lore_detail}` with no copied band prose, and
+   the live reader agrees; the seen mark appears once on every walked place
+   title and only for walked places (unwalked places are not listed). The
+   web Codex receipt in `scripts/test_codex_graph.mjs` (12/0) checks the same
+   ledger key, `seen`/`not seen` labels and once-per-place rendering. Updated
+   `test_dialogue_weather_variants`, `test_world_copy_receipt`,
+   `test_world_lore_speakers`, `test_world_lore_reader`,
+   `test_data_graph_receipt`, `test_data_graph_walker` and
+   `scripts/test_codex_graph.mjs` pins/counts.
+5. **FRAMES.** Viewed 3 rendered 1280x720 frames: the real `DialogUI` with
+   Deep Warden saying "You came back through the crag ring. The record says
+   a ring of twelve leaning stone slabs dropped around the Root Camp. I
+   count every slab on my rounds, and now you have walked them too." after
+   the Crag Ring walk; the real `ChronicleUI` on "Places You Have Walked"
+   with gold `<Title> [seen]` headings for The Root Camp and The Crag Ring;
+   the web Codex `world_content` page "Synmergia - the spawn plaza's
+   wildlife" with Meadowhaven `SEEN` and Haven, Gloamwood Meadow, Dark
+   Highlands and The Sun Pans `NOT SEEN`.
+6. **GATES.**
+   import 0 errors; smoke 25/0; focused batch 20/20 (`test_world_band_reactions`,
+   `test_world_lore_speakers`, `test_world_lore_reader`,
+   `test_world_lore_receipt`, `test_world_band_arrivals`,
+   `test_world_copy_receipt`, `test_biome_bands`, `test_story_splash`,
+   `test_chronicle_panel`, `test_dialogue_ui_flow`, `test_dialog_flow_live`,
+   `test_dialog_modal_panel`, `test_dialogue_npc_attribution`,
+   `test_dialogue_weather_variants`, `test_housing_plot`,
+   `test_housing_persistence`, `test_housing_gaps`,
+   `test_housing_door_furnishings`, `test_data_graph_receipt`,
+   `test_data_graph_walker`; `test_world_band_arrivals` first failed on the old
+   Chronicle title expectations and was updated to expect `[seen]`); `--lint-sets`
+   OK (820 names declared, 873 runnable, 53 pinned); `check_docs_links.py` OK
+   (352 files); `task_ids.py check` OK (106 rows, max T131); `npm run
+   sync:data` + `check:data` OK (59 categories, mirror current); tresridge
+   lint 59 families, 1439 records, 3499 edges, 0 violations/0 warnings;
+   tresridge graph `--against` 0 added, 0 removed, 0 changed, 1 not
+   inferable; `test:codex-graph` 12/0; `verify:codex` 18 passed, 0 failed;
+   `npx tsc --noEmit` clean; `git diff --check` clean.
+
+Report: [`labs/reports/T131-SYN-M0QWB_WORLD_BAND_REACTIONS_SEEN_MARK.md`](./reports/T131-SYN-M0QWB_WORLD_BAND_REACTIONS_SEEN_MARK.md).
+
+## 2026-12-29u -- T132-SYN-E443N -- world lane round 11: every band has a voice, and a next unwalked place hint
+
+Task key: `T132-SYN-E443N` (`task_ids.py next --lane SYN --offline`; absent
+from latest `cairn` at `3c573cf5` before the push). Branch cut from `cairn` at
+`3c573cf5` (round 10, PR #433). No new panel, no map layer, no new art, no new
+zones, no copied band text.
+
+1. **EVERY BAND HAS A VOICE.** Round 10's three `last_band` rows now cover
+   all eight underworld and moon bands. Five new rows join them, each at
+   priority 1 on an existing speaker that fits the band, using the same
+   `{lore_detail}` reader with no copied band text:
+   - Deep Warden `deep_warden_greeting` node 4 (`zone_deep_root_camp`):
+     `biome_underworld_mycelium_field`, `biome_underworld_stalagmite_runs`,
+     `biome_underworld_odd_grasses` (joining Crag Ring and Dead Grove).
+   - Village Elder `village_elder_greeting` node 4 (`zone_village_center`):
+     `biome_moon_regolith`, `biome_moon_crater` (joining moon Rim).
+   A speaker outside the band lesson (e.g. the village blacksmith) still uses
+   its authored base line after a band walk.
+2. **NEXT UNWALKED PLACE HINT.** `src/lib/codex.ts` adds
+   `nextUnwalkedPlace(places)` and `nextUnwalkedHint(places)`; the Codex
+   `PlacesBlock` header shows `Next unwalked: <title>` (or `Every place here
+   is walked.` once all are seen), driven by the same `synmergia.visitedPlaces`
+   ledger. The hint line carries `data-next-unwalked` with the place id.
+3. **PINS + MIRROR.** Adding five rows moves the catalog to 107 dialogue
+   variants (1444 records, 3531 walked Codex edges; 3499 -> 3514 edges under
+   tresridge lint). The declaration files (`relations.json`,
+   `relation_families.gd`, baseline doc) are unchanged (regeneration wrote the
+   same content); `src/data/godot_data.json` was regenerated. The declaration
+   stays at 59 families and 131 rules (128 edges + 3 path). Updated pins in
+   `test_codex_graph.mjs`, `test_world_copy_receipt.gd`,
+   `test_dialogue_weather_variants.gd` and `test_world_band_reactions.gd`.
+4. **RECEIPTS.** `test_world_band_reactions.gd` now checks that every
+   underworld and moon band has at least one reaction row (eight in total,
+   no band left out), that each row reacts only to its own band and clears
+   after a zone or another band, and that a speaker outside the band lesson
+   keeps its base line. `scripts/test_codex_graph.mjs` adds a 13th test: the
+   next-place hint starts at Meadowhaven, moves to Haven after walking
+   Meadowhaven, moves to Gloamwood Meadow after Haven, reads `Every place
+   here is walked.` when all are walked, and ignores an unknown walked id.
+5. **FRAMES.** Viewed 3 rendered frames: the real `DialogUI` with the new
+   Deep Warden Mycelium Field reaction (not one of round 10's three), and
+   two Codex frames of "Synmergia - the spawn plaza's wildlife": before a
+   walk the Places header reads "Next unwalked: Meadowhaven" with every
+   place `NOT SEEN`; after walking Meadowhaven it reads "Next unwalked:
+   Haven" with Meadowhaven `SEEN` and Haven `NOT SEEN`.
+6. **GATES.**
+   import 0 errors; smoke 25/0; focused batch 20/20 (`test_world_band_reactions`,
+   `test_world_lore_speakers`, `test_world_lore_reader`,
+   `test_world_lore_receipt`, `test_world_band_arrivals`,
+   `test_world_copy_receipt`, `test_biome_bands`, `test_story_splash`,
+   `test_chronicle_panel`, `test_dialogue_ui_flow`, `test_dialog_flow_live`,
+   `test_dialog_modal_panel`, `test_dialogue_npc_attribution`,
+   `test_dialogue_weather_variants`, `test_housing_plot`,
+   `test_housing_persistence`, `test_housing_gaps`,
+   `test_housing_door_furnishings`, `test_data_graph_receipt`,
+   `test_data_graph_walker`); `--lint-sets` OK (820 names declared, 873
+   runnable, 53 pinned); `check_docs_links.py` OK (353 files); `task_ids.py
+   check` OK (106 rows, max T132); `npm run sync:data` + `check:data` OK (59
+   categories, mirror current); tresridge lint 59 families, 1444 records, 3514
+   edges, 0 violations/0 warnings; tresridge graph `--against` 0 added, 0
+   removed, 0 changed, 1 not inferable; `test:codex-graph` 13/0; `verify:codex`
+   18 passed, 0 failed; `npx tsc --noEmit` clean; `git diff --check` clean.
+
+Report: [`labs/reports/T132-SYN-E443N_WORLD_ALL_BAND_VOICES_NEXT_PLACE_HINT.md`](./reports/T132-SYN-E443N_WORLD_ALL_BAND_VOICES_NEXT_PLACE_HINT.md).
+
+## 2026-12-29v -- T134-SYN-A1G2T -- world lane round 12: second band voices and the Chronicle next-unwalked hint
+
+Branch cut from `cairn` at `8bea34b3` (round 11, PR #434). No new panel, no
+map layer, no new art, no new zones, no copied band text.
+
+1. **SECOND VOICE FOR EVERY BAND.** All eight underworld and moon bands now
+   have two `last_band` reactions on different speakers and different dialogue
+   nodes. Round 10/11 first voices stay on the Deep Warden
+   (`deep_warden_greeting` node 4, five underworld bands) and Village Elder
+   (`village_elder_greeting` node 4, three moon bands). Eight new rows put the
+   Concord Herald on `concord_herald_intro` node 3 (`zone_nexus_central`) with
+   priority 1, the same `{lore_detail}` reader, and no copied band prose:
+   - `variant_herald_band_crag`, `variant_herald_band_grove`,
+     `variant_herald_band_mycelium`, `variant_herald_band_stalagmite`,
+     `variant_herald_band_grasses` (underworld bands).
+   - `variant_herald_band_regolith`, `variant_herald_band_crater`,
+     `variant_herald_band_rim` (moon bands).
+2. **CHRONICLE NEXT-UNWALKED HINT.** `DataService.next_unwalked_place()` and
+   `next_unwalked_hint()` read the same authored place order as the Codex and
+   the same visit ledger, with the Codex wording: `Next unwalked: <title>` or
+   `Every place here is walked.` `ChronicleUI` adds a `NextUnwalkedHint` label
+   directly above `Places You Have Walked` (and keeps the section visible on
+   an empty ledger). Codex `PlacesBlock` now computes its hint over all places
+   while the list stays the world's rows, so both name the same next place.
+3. **PINS + MIRROR.** Adding eight rows moves the catalog to 115 dialogue
+   variants (1452 records, 3555 walked Codex edges; 3538 edges under tresridge
+   lint). The declaration files are unchanged (59 families, 131 rules);
+   `src/data/godot_data.json` was regenerated. New Codex family hash
+   `6e4971259c858aaf6bc662fb17cacddd2fb073625e07eaed49f1183930ff9d9c`.
+   Pins updated in `test_codex_graph.mjs`, `test_world_copy_receipt.gd`,
+   `test_dialogue_weather_variants.gd` and `test_world_band_reactions.gd`.
+4. **RECEIPTS.** `test_world_band_reactions.gd` checks every one of the eight
+   bands has two reactions on different speakers and different dialogue nodes
+   (16 rows total), each reacts only to its own last walked band, and the
+   Chronicle hint sits above `Places You Have Walked` for walked, empty and
+   all-walked ledgers. It also checks the Codex and Chronicle read one storage
+   key (`synmergia.visitedPlaces`), one wording and one all-place ledger and
+   give the same next unwalked place. `test_chronicle_panel.gd` checks the
+   hint placement and initial wording. `scripts/test_codex_graph.mjs` adds a
+   14th test for the global hint order and the shared Codex/Chronicle ledger
+   and wording.
+5. **FRAMES.** Viewed 2 rendered frames: the real `DialogUI` with the Concord
+   Herald's second-voice Crater reaction after the moon Crater was walked (the
+   first second-voice band frame), and the real `ChronicleUI` places section
+   reading "Next unwalked: Haven" directly above "Places You Have Walked"
+   with "The Root Camp [seen]".
+6. **GATES.** import 0 errors; smoke 25/0; focused batch 20/20 (lore, splash,
+   chronicle, dialogue UI, housing, graph); `--lint-sets` OK (820 names
+   declared, 873 runnable, 53 pinned); `check_docs_links.py` OK (353 files);
+   `task_ids.py check` OK (106 rows, max T134); `npm run sync:data` +
+   `check:data` OK (59 categories, mirror current); tresridge lint 59 families,
+   1452 records, 3538 edges, 0 violations/0 warnings; tresridge graph
+   `--against` 0 added, 0 removed, 0 changed, 1 not inferable;
+   `test:codex-graph` 14/0; `verify:codex` 18 passed, 0 failed; `npx tsc
+   --noEmit` clean; `git diff --check` clean.
+
+Report: [`labs/reports/T134-SYN-A1G2T_WORLD_SECOND_VOICES_CHRONICLE_HINT.md`](./reports/T134-SYN-A1G2T_WORLD_SECOND_VOICES_CHRONICLE_HINT.md).
+
+
+## 2026-12-29u -- T135-SYN-XCNH1 -- round 7 dead-content wiring and cuts
+
+Task key: `T135-SYN-XCNH1` (fresh key allocated on latest `cairn` at
+`31007a8b`, after rebasing over world rounds T132/T134).
+
+1. **STATUS EFFECTS WIRED (8).** Added authored buff/debuff entries to existing
+   skills so every round 6 orphan status effect has a real cast trigger:
+   `human_taunt` -> `buff_aggro_horn`, `human_sorcerer_fireball` ->
+   `dot_burn_fire`, `synthetic_system_shield` -> `buff_firewall_protect`,
+   `synthetic_stealth_deep` -> `stealth_invisibility`,
+   `akkan_stalker_venom_trap` -> `dot_poison_basic`, `general_regen` ->
+   `buff_regeneration`, `human_time_warp` -> `debuff_time_warp`,
+   `monster_void_bolt` -> `debuff_void_curse`. All flow through
+   `Skill.from_schema` -> `execute` -> `StatusEffectFactory`.
+2. **CONDUIT SHARD WIRED.** `loot_elite_ore.tres` drops
+   `currency_conduit_shard`; `GroundLootService.try_pickup` pays non-gold
+   currencies into the inventory ledger; `EnemyData.roll_loot` carries them in
+   `currencies`; `academy_balance.tres` adds `mythic_book_shard_price = 5`;
+   `SkillAcademyService.purchase_mythic_book_with_shards` sells a mythic book
+   for shards (refund on bag refusal) and the Books tab gains
+   `BuyMythicButton`.
+3. **HAVEN SIEGE WIRED.** `weather_kp_gate.tres` sets
+   `stir_horde_config = "haven_siege"`; forcing `kp_gate` runs the real
+   WeatherEventService -> HordeEventService path with a 2-wave boss-less pack.
+4. **TITLES WIRED/CUT.** `GuildService.create_guild` grants `guild_founder`
+   via TitleService; `title_veteran.tres` uses new `UnlockMethod.LEVEL = 8` and
+   `unlock_level = 50`, granted from `PlayerManager.level_up` in TitleService;
+   `title_veteran_account.tres` cut (no account-wide title scope/playtime
+   tracker). `movement_npc_ambient.tres` and `movement_lunar.tres` cut (no unit
+   selects them; stationary NPCs/guards use other data and SPACE mounts use
+   `movement_leviathan`).
+5. **SINK ID NAMESPACE FIXED.** `sigil_sink_catalog.tres` title rows now use
+   bare ids `pillarsworn` and `deepseabaron`; `SigilSinkService._title_data_id`
+   is removed and `sink_id` is used directly everywhere. Pins updated in
+   `test_sigil_sink_catalog.gd`, `test_sigil_sinks.gd` and
+   `test_movement_profiles.gd`.
+6. **GRAPH + RECEIPTS.** `scripts/gen-relations.mjs` drops the 13 closed/cut
+   leaves, marks the two code-granted title leaves as code-owned, and drops
+   the now-linked `general_regen` leaf. Regenerated graph: 1449 records, 3565
+   Codex edges, 130 orphans, 0 check-first, 41 leaves, 11 dangling (all
+   baselined). New `game/tests/test_dead_content_wiring.gd` (47/0, `[data]` and
+   `[economy]`) proves each wired row from its real trigger and each cut row is
+   absent/unreferenced. Pins updated in `scripts/test_codex_graph.mjs`,
+   `scripts/verify_codex.mjs`, `test_data_graph_receipt.gd`,
+   `test_data_graph_walker.gd`; web mirror regenerated.
+7. **GATES.** import 0 errors; smoke 25/0; focused batch 20/20; `--lint-sets`
+   OK; `check_docs_links.py` OK; `task_ids.py check` OK; `sync:data` +
+   `check:data` OK; `test:codex-graph` 14/0; `verify:codex` 18/0; tresridge
+   lint 59 families, 1449 records, 3548 edges, 0 violations/0 warnings;
+   tresridge graph `--against` 0 added, 0 removed, 0 changed, 1 not inferable.
+
+Report: [`labs/reports/T135-SYN-XCNH1_DEAD_CONTENT_WIRING.md`](./reports/T135-SYN-XCNH1_DEAD_CONTENT_WIRING.md).
+
+## 2026-12-29w -- T136-SYN-K3QW8 -- world lane round 13: the arrival readout speaks the next-unwalked hint
+
+Task key: `T136-SYN-K3QW8`. Branch cut from `cairn` at `8f762930` (data round 7,
+PR #436; world round 12 is `31007a8b`). No new panel, no map layer, no new art,
+no new zones, no copied lore prose, no new data model field.
+
+1. **WORLD SPEAKS THE SHARED HINT.** `SplashBanner.next_unwalked_hint_line()`
+   asks `DataService.next_unwalked_hint()` with the local player's
+   `ZoneManager.visited_place_ids()` ledger -- the same helper, ledger
+   (`synmergia.visitedPlaces`) and authored place order as the Chronicle and
+   Codex. A `NextUnwalkedHint` muted label under the first-sight line shows
+   `Next unwalked: <title>` or `Every place here is walked.` on both zone and
+   band arrival cards; boss cards leave it hidden. No new `.tres` rows, no new
+   condition, no relation changes.
+2. **FRESH SAVE AND ALL WALKED.** Empty ledger names `Meadowhaven`; after
+   Meadowhaven the zone card reads `Next unwalked: Haven`; after every main
+   zone the card names `Next unwalked: The Regolith`; all walked shows
+   `Every place here is walked.` cleanly.
+3. **RECEIPTS.** New `game/tests/test_world_next_place_hint.gd` (6 checks,
+   pinned in `[world]` and `[ui]`) proves the real `SplashBanner` line equals
+   `DataService.next_unwalked_hint()` for empty, partial zone, second zone,
+   band, main-zones-only and all-walked ledgers. Chronicle/Codex agreement
+   stays pinned by `test_world_band_reactions.gd` and
+   `scripts/test_codex_graph.mjs`.
+4. **FRAMES.** Viewed 2 rendered frames: real `SplashBanner` Meadowhaven zone
+   card with `Next unwalked: Haven` under the first-sight line, and real band
+   card `The Crater` with `Every place here is walked.` under its line.
+5. **GATES.** import 0 errors; smoke 25/0; focused batch 21/21
+   (`test_world_next_place_hint` plus lore, splash, chronicle, dialogue UI,
+   UI theme, data graph and dead-content receipts); `--lint-sets` OK (822
+   names declared, 875 runnable, 53 pinned); `check_docs_links.py` OK (356
+   files); `task_ids.py check` OK (106 rows, max T136); `sync:data` +
+   `check:data` OK (59 categories, mirror current); `test:codex-graph` 14/0;
+   `verify:codex` 18/0; tresridge lint 59 families, 1449 records, 3548 edges,
+   0 violations/0 warnings; tresridge graph `--against` 0 added, 0 removed,
+   0 changed, 1 not inferable; `npx tsc --noEmit` clean; `git diff --check`
+   clean.
+
+Report: [`labs/reports/T136-SYN-K3QW8_WORLD_IN_WORLD_NEXT_PLACE_HINT.md`](./reports/T136-SYN-K3QW8_WORLD_IN_WORLD_NEXT_PLACE_HINT.md).
+
+## 2026-12-29w -- T137-SYN-P9ZRD -- round 8 dangling baselines closed and runtime-config tranche classified
+
+Task key: `T137-SYN-P9ZRD` (shipped after merging latest `cairn` at `7f58566d`, world round 14 T138).
+
+1. **DANGLING BASELINES CLOSED (11 -> 0).** All five baseline entries removed:
+   - `balance/sigil_sink_catalog.tres | sinks.sink_id` (2 respawn rows): rows
+     now grant the real item `item_soulbind_ticket` through `sink_id`, keep
+     distinct shop keys `offer_id` (`respawn_soulbind_ticket`,
+     `respawn_soulbind_eight`), and the `balance.sinks.sink_id` union includes
+     `items`. `SigilSinkCatalogData.offer_id_of/get_sink` and
+     `SigilSinkService` use the target item record; premium shop submits the
+     offer key. `item_soulbind_ticket` is now graph-linked; its old leaf is gone.
+   - `loot_tables/loot_skill_books.tres | entries.item_id` (6 rows): authored
+     six real `SkillBook` item records (`data/items/item_skill_book_*.tres`),
+     exported `book_skill_id`/`book_upgrade_level` on `SkillBook`, and pointed
+     the loot table at them. New inferred edge `items.book_skill_id -> skills`.
+   - `titles/title_deepseabaron.tres`, `title_pillarsworn.tres`,
+     `title_guild_founder.tres | unlock_source` (3 labels): cut the
+     documentation-only route/sentinel labels; grants are the sigil sink
+     purchase rows and `GuildService.create_guild` respectively.
+   - `baselines` in `relations.json` is now `[]`; removed the obsolete
+     `containers.instance_id` literal rule.
+2. **NEXT ORPHAN TRANCHE AUDITED (67 records).** Cut 2 stale container
+   prototypes (`container_inventory.tres`, `container_types.tres`, old
+   `container_schema.gd`; live config is `container_configs.tres`). Declared 65
+   leaf-by-design records with code evidence: 27 `balance/*` configs (loaded by
+   `DataService` or read by their owning service), 15 `security/gates/*`
+   (`GateService` installs by scope/action; PermissionManager, QoS,
+   InventoryComponent, SecurityService, AppFirewall consumers), 1
+   `physics_layers/physics_layers_main.tres`, plus the already-classified 22
+   leaves in `containers/container_configs`, `oceans/*` (5), `quality/*` (3),
+   `roads/*` (2), `signs/*` (3), `targets/*` (8). No gameplay invented.
+3. **GRAPH + RECEIPTS.** Regenerated with tresridge 1.2.0: 1453 records, 3570
+   walked Codex edges, 127 orphans, 0 check-first, 105 leaves, 0 dangling /
+   0 baselined / 0 baselines (from 1449 / 3565 / 130 / 41 leaves / 11 dangling
+   / 5 baselines). `test_dead_content_wiring.gd` now 51/0, proving the respawn
+   item grant, both title purchases and all six authored skill books through
+   `GroundLootService.create_drop`, plus absence of both cut containers. Pins
+   updated in `test_codex_graph.mjs`, `verify_codex.mjs`,
+   `test_data_graph_walker.gd`, `test_data_graph_receipt.gd`,
+   `test_sigil_sinks.gd`, `test_sigil_sink_catalog.gd` and the web mirror.
+4. **GATES.** import 0 errors; smoke 25/0; focused batch 18/18; `--lint-sets` OK
+   (823 declared, 876 runnable, 53 pinned); `check_docs_links.py` OK;
+   `task_ids.py check` OK (max T137); `sync:data` + `check:data` OK;
+   `test:codex-graph` 14/0; `verify:codex` 18/0; tresridge lint 59 families,
+   1453 records, 3553 edges, 0 violations/0 warnings; graph `--against`
+   1 added (`items.book_skill_id`), 0 removed, 0 changed, 1 not inferable;
+   `npx tsc --noEmit` clean.
+
+Report: [`labs/reports/T137-SYN-P9ZRD_ROUND8_DANGLING_BASELINES_CONFIG_LEAVES.md`](./reports/T137-SYN-P9ZRD_ROUND8_DANGLING_BASELINES_CONFIG_LEAVES.md).
+
+## 2026-12-29x -- T138-SYN-V4HX2 -- world lane round 14: the three speakers say the next-unwalked hint
+
+Task key: `T138-SYN-V4HX2`. Branch cut from `cairn` at `f8b966f9` (world round
+13, PR #437). Data lane round 8 did not land during this round, so no rebase
+was needed. No new panel, no map layer, no new art,
+no new zones, no copied lore prose, no bulk dialogue.
+
+1. **SPEAKERS SAY THE SHARED HINT.** Deep Warden, Village Elder and Concord
+   Herald each get one `Where should I walk next?` opening choice and one small
+   node (node 11 / 9 / 4) whose six `.tres` rows read
+   `DataService.next_unwalked_hint()` over the same
+   `ZoneManager.visited_place_ids()` ledger as the card, Chronicle and Codex.
+   Existing `next_unwalked` condition (`some` / `none`) plus `{next_unwalked}`
+   placeholder in `DialogueVariantData`; `DialogService` computes the state and
+   hint once per line. Priority -1 keeps weather/deed rows ahead. Existing
+   greetings, choices and quest flow unchanged; all-walked reads
+   `Every place here is walked.` cleanly.
+2. **RECEIPTS.** New `game/tests/test_world_next_place_speech.gd` (7 checks,
+   pinned in `[world]` and `[ui]`) proves row shape/wiring, that all three
+   spoken lines, the arrival card hint, the Chronicle hint and the Codex hint
+   equal `DataService.next_unwalked_hint()` for empty, partial and all-walked
+   ledgers, that weather still wins, and the shared ledger key. Updated
+   `test_dialogue_weather_variants`, `test_world_copy_receipt`,
+   `test_dialog_flow_live` and `scripts/test_codex_graph.mjs` pins.
+3. **FRAMES.** Viewed 3 rendered frames in real `DialogUI` via `HudLayer`:
+   Deep Warden with partial ledger (`Next unwalked: Gloamwood Meadow`),
+   Village Elder with one zone walked (`Next unwalked: Haven`), Concord Herald
+   with all walked (`Every place here is walked.`). Temporary probe deleted.
+4. **GATES.** import 0 errors; smoke 25/0; focused batch 25/25;
+   `--lint-sets` OK (823 names declared, 876 runnable, 53 pinned);
+   `check_docs_links.py` OK; `task_ids.py check` OK; `sync:data` +
+   `check:data` OK (59 categories, 121 dialogue variants, mirror current);
+   `test:codex-graph` 14/0; `verify:codex` 18/0; tresridge lint 59 families,
+   1455 records, 3575 edges, 0 violations/0 warnings; tresridge graph
+   `--against` 0 added, 0 removed, 0 changed, 1 not inferable;
+   `npx tsc --noEmit` clean; `git diff --check` clean.
+
+Report: [`labs/reports/T138-SYN-V4HX2_WORLD_SPOKEN_NEXT_PLACE_HINT.md`](./reports/T138-SYN-V4HX2_WORLD_SPOKEN_NEXT_PLACE_HINT.md).
+
+## 2026-12-29y -- T140-SYN-KX3ND -- data lane round 9: finish the orphan tranche
+
+Task key: `T140-SYN-KX3ND`. Branch cut from latest `cairn` at `f164fc35`
+(carries World round 14 `07ffbb13` and doc fix `7f58566d`).
+
+1. **AUDIT THE LAST 22 NON-LEAF ORPHANS.** The five `calibration` tiers were
+   read only by `probe_calibration.gd` / `test_star_cells.gd` (the tier loader
+   `DataService.get_calibration_tier` has no runtime caller) so all five are
+   **cut**. Four shard-parameter samples (`boss_defeated`,
+   `respawn_rate_modifier`, `season_active`, `world_event_active`) had no
+   runtime reader (tests only) and are **cut**. The seed/state sample `.tres`
+   records are test-only and **cut**; the unwired `scope_hierarchy.tres` and
+   its four `environment.tres` files have no runtime caller (`ScopeEngine` is
+   test-only) and are **cut**. Three parameters
+   (`disabled_content_packs`, `level_cap_override`, `xp_ratio_override`) and
+   three instance-type TTL definitions (`arena`, `dungeon`, `raid`) are
+   **declared runtime-config leaves** with named readers. Total: 22 audited =
+   16 cut + 6 leaves + 0 wired, 0 new edges. `baselines` stays `[]`.
+2. **RECEIPTS + CUTS.** `test_dead_content_wiring.gd` now 71/0, proving all 16
+   cut records absent/unloaded/unreferenced and each new leaf's real reader.
+   `probe_calibration.gd` 7/0 proves the cut and keeps the clock/horizon laws;
+   `test_star_cells`, `test_critical_params` (synthetic non-critical defs),
+   `test_seed_schema`/`test_state_schema`, frame schema tests and
+   `probe_hierarchy_roundtrip` (temp path) updated. Round 8 SkillBook/sink
+   checks and inferred edges stay pinned.
+3. **GRAPH + PINS.** 59 -> 58 families (calibration directory removed), 1459
+   -> 1443 records, 3597 walked Codex edges, 127 -> 111 orphans, 105 -> 111
+   leaves, check-first 0, non-leaf orphans 22 -> 0, dangling 0, baselines 0.
+   Pins updated in `test_codex_graph.mjs`, `verify_codex.mjs`,
+   `test_data_graph_receipt.gd`, `test_data_graph_walker.gd` and the web mirror.
+4. **GATES.** import 0 script errors; smoke 25/0; `--lint-sets` OK (825
+   declared, 878 runnable, 53 pinned); `check_docs_links.py` OK (365 files);
+   `task_ids.py check` OK (max T140 after this row); `sync:data` + `check:data`
+   OK (58 categories); `test:codex-graph` 14/0; `verify:codex` 18/0; tresridge
+   lint 58 families, 1443 records, 3580 edges, 0 violations/0 warnings; graph
+   `--against` 0 added, 0 removed, 0 changed, 1 not inferable; `tsc --noEmit`
+   clean.
+
+Report: [`labs/reports/T140-SYN-KX3ND_ROUND9_FINISH_ORPHAN_TRANCHE.md`](./reports/T140-SYN-KX3ND_ROUND9_FINISH_ORPHAN_TRANCHE.md).
+
+## 2026-12-30 -- T141-SYN-M8BQZ -- data lane round 10: leaf manifest guard and dead-reader scan
+
+Task key: `T141-SYN-M8BQZ`. Branch cut from latest `cairn` at `32e0fd8a`
+(carries World round 14 and the four red-team fixes).
+
+1. **BUILD THE LEAF MANIFEST + DRIFT GUARD.** Added checked-in
+   `game/data/leaf_manifest.json` (`schemaVersion: 1`, 104 leaves) generated
+   from `scripts/gen-relations.mjs` with each leaf's `path`, `reader.file`,
+   `reader.symbol`, `reason`, and `round` (rounds: 16 from round 5, 22 from
+   round 6, 62 from round 8, 4 from round 9). Added
+   `scripts/check_leaf_manifest.mjs` (`npm run check:leaf-manifest`), chained
+   into `npm run check:data`; it builds a fresh payload from the live tree and
+   fails on an undeclared new leaf, a gone record, a missing reader file or
+   symbol, or a leaf that picked up a real graph edge.
+2. **BREAK PROOF.** Deliberately broke all failure classes at once (new orphan
+   consumable, deleted ocean record, bad reader file + bad reader symbol in the
+   manifest, and an armor `gear_model_id` pointed at `marker_ancient_door`):
+   guard exited 1 with 5 named failures for the new leaf, gone record, missing
+   reader file, missing reader symbol, and leaf-with-a-graph-edge. Restored
+   tree: guard exited 0 (104 manifest leaves, 104 declared leaves, 104 graph
+   orphans).
+3. **SCAN 111 LEAVES; CUT 7 DEAD READERS.** Cut `item_tallow_candle.tres`,
+   `block_ref_cube.tres` + its unregistered smoke `.glb`, `target_dwelling.tres`,
+   `gate_qos_trade.tres`, `gate_qos_item_action.tres`, and the `arena`/`raid`
+   instance-type TTL leaves. Code/fixture changes: removed stale test
+   exemptions; redirected `scripts/blender_smoke_test.sh` to stage the
+   calibration cube at `game/blender_smoke_cube.glb` and clean it up; updated
+   `test_model_lod` registry pin 104 -> 103 and the models README; removed
+   `8: "dwelling"` from `TargetingManager.TYPE_DEFAULT`; updated target-schema
+   comments/fixtures, TTL fallback tests, and the dead-content receipt. Corrected
+   non-dead reader metadata for `physics_layers_main` (`LayerProfile.get_profile`),
+   `faction_neutral` (`FactionUI._refresh_factions`), `target_loot`
+   (`ActionMenu._published_action_ids`), and `dungeon`
+   (`OpenSeedRegistry.register`). The other 104 leaves are reader-owned runtime
+   config (including the DEV_ONLY `world_bench` test fixture via `GlobeBoot.boot`).
+4. **GRAPH + PINS.** 58 families (unchanged), 1443 -> 1436 records, 3597 Codex
+   edges, 111 -> 104 orphans/leaves, check-first 0, non-leaf orphans 0, dangling
+   0, baselines `[]`; SkillBook/sigil sink relations and inferred edges stay
+   pinned. Pins updated in `test_codex_graph.mjs`, `verify_codex.mjs`,
+   `test_data_graph_receipt.gd` (LEAF_COUNT 104), and the web mirror.
+5. **GATES.** import 0 script errors; smoke 25/25; `--lint-sets` OK (825
+   declared, 878 runnable, 53 pinned); `check_docs_links.py` OK (367 files);
+   `task_ids.py check` OK (106 rows, max T141 after this row); `sync:data` +
+   `check:data` OK (58 categories; leaf manifest 104/104); `test:codex-graph`
+   14/0; `verify:codex` 18/0; tresridge lint 58 families, 1436 records, 3580
+   edges, 0 violations/0 warnings; graph `--against` 0 added, 0 removed, 0
+   changed, 1 not inferable; `tsc --noEmit` clean; `test_dead_content_wiring`
+   81/0 and focused graph/frame/seed receipts all exit 0.
+
+Report: [`labs/reports/T141-SYN-M8BQZ_ROUND10_LEAF_MANIFEST_GUARD.md`](./reports/T141-SYN-M8BQZ_ROUND10_LEAF_MANIFEST_GUARD.md).
+
+## 2026-12-30a -- T142-SYN-W7NDQ -- world lane round 15: the next-walk choice gets a receipt and a second voice
+
+Task key: `T142-SYN-W7NDQ`. Branch cut from `cairn` at `3b91b9a5`
+(round 14 merge `07ffbb13`, doc fix `7f58566d`, Data lane round 10 `3b91b9a5`).
+No terrain, shaders, sky or atmosphere files touched. No new leaves (the 13
+new dialogue-variant rows are edge-carrying records; leaf manifest 104/104).
+
+1. **TWO MORE SPEAKERS SAY THE HINT.** Read "depth-2 and depth-3 tree" as
+   dialogue trees whose longest choice walk ends two or three choices down.
+   Old Brack the Ferryman (`sundered_ferry_talk`, depth-2 tree, 9 -> 10
+   nodes, new node 9) and the Haven Jeweler (`jeweler_haven_intro`, depth-3
+   tree, 5 -> 6 nodes, new node 5) gain the opening `Where should I walk
+   next?` choice and own-voice `next_unwalked` rows (`some`, `none`) over
+   the shared helper and `{next_unwalked}` placeholder at priority -1. The
+   T138 six rows stay untouched. Why them: Old Brack works the crossing and
+   reads the tide for travellers; the Jeweler already sizes up where the
+   money is and gives the depth-3 tier a sharp, dry voice.
+2. **THE CHOICE GETS A RECEIPT.** `DialogueVariantData` adds
+   `hint_return = "arrived"` and `{hinted_place}`; `DialogService` keeps
+   in-memory `_hint_choices` per tree, records the place from a spoken
+   `next_unwalked = "some"` row, turns the state `arrived` once that place
+   is in the visited ledger, and consumes the pending hint on callback show
+   so it fires once per choice (getter reads do not consume; reset clears).
+   Five speakers (Deep Warden, Village Elder, Concord Herald, Old Brack,
+   Haven Jeweler) carry an own-voice callback on node 0 at priority 3.
+3. **SECOND WALK DOES NOT REPEAT.** `visit_ordinal = 1` alternates on Old
+   Brack and the Jeweler: hint `some` alternate
+   (`variant_ferryman_next_place_b`, `variant_jeweler_next_place_b`) and
+   callback alternate (`variant_ferryman_hint_back_b`,
+   `variant_jeweler_hint_back_b`). 13 new rows: 121 -> 134 variants, 20
+   speakers unchanged, opening/non-opening 50/71 -> 57/77.
+4. **RECEIPTS.** New `game/tests/test_world_next_place_return.gd` (pinned
+   `[world]` + `[ui]`) proves row shape/wiring, the greeting -> hint ->
+   greeting-before-walk -> one callback naming the hinted place -> greeting
+   sequence for all five speakers, the consumed pending hint and reset,
+   alternate hint + alternate callback on a second walk for the two new
+   speakers, and weather winning only when no callback is pending. Updated
+   `test_world_next_place_speech` (12 rows, 5 speakers),
+   `test_world_copy_receipt`, `test_dialogue_weather_variants`,
+   `scripts/test_codex_graph.mjs` (1449 records, 3625 edges, new family
+   hash) and the web mirror (134 dialogue variants).
+5. **GATES.** import 0 errors; smoke 25/0; focused batch 8/8
+   (`test_world_next_place_return`, `test_world_next_place_speech`,
+   `test_world_copy_receipt`, `test_dialogue_weather_variants`,
+   `test_dialog_flow_live`, `test_world_next_place_hint`,
+   `test_data_graph_receipt`, `test_data_graph_walker`); `--lint-sets` OK
+   (827 declared, 880 runnable, 53 pinned after merging `cairn` at
+   `8424c4d1`); `check_docs_links.py` OK (373 files); `task_ids.py check` OK
+   (106 rows, max T142); `sync:data` +
+   `check:data` OK (58 categories, 134 dialogue variants, leaf manifest
+   104/104); `test:codex-graph` 14/0; `verify:codex` 18/0; tresridge lint 58
+   families, 1449 records, 3608 edges, 0 violations/0 warnings; graph
+   `--against` 0 added, 0 removed, 0 changed, 1 not inferable; `tsc --noEmit`
+   clean. No rendered frames viewed; receipts are through the real
+   `DialogService` and visit ledger.
+
+Report: [`labs/reports/T142-SYN-W7NDQ_WORLD_NEXT_WALK_CALLBACK.md`](./reports/T142-SYN-W7NDQ_WORLD_NEXT_WALK_CALLBACK.md).
+## 2026-12-30a -- T139-SYN-QW7RM -- world look round 1: atmosphere sky, AgX look and scanned CC0 ground
+
+Task key: `T139-SYN-QW7RM`. Branch cut from `cairn` at `7f58566d`, merged with
+latest `cairn` (`32e0fd8a`, PR #443) for the final frames and gates, then
+merged `3b91b9a5` (PR #444) before the push. No
+grass, no world content, no dialogue, no data records touched.
+
+1. **ATMOSPHERE + SUN + MOON.** `SkyLaw.sun_direction(phase)` tilts the arc
+   about east-west (dawn east, noon high south, dusk west); `SkySun`, the
+   `SkyMoon` terminator and `sky_dome.gdshader` all read it. The dome now
+   integrates single-scattering Rayleigh + Mie (5 view x 3 light steps, no
+   new samplers) blended over the painted ramp by `u_scatter`; stars fade
+   with `1 - u_scatter`. Sun key light colour/energy come from
+   `sun_light_color` / `sun_light_energy`; `apply_moon()` paints the sky moon
+   glow and sky light from the live `SkyMoon` (pushed by `globe_world.gd`).
+2. **LOOK + TIERS.** Exponential depth fog plus height fog (per-tier height
+   and density, dusk tint), `TONE_MAPPER_AGX` (white 16, contrast 1.12),
+   clock exposure (day 1.12 / night 1.2), adjustments grade (1.0 / 1.04 /
+   1.10). `GraphicsService` gains `ssil_setting_for(tier, ao)` beside the
+   SSAO law and reports `ssil`. LOW: fog only; MEDIUM: fog + glow + grade;
+   HIGH: adds SSAO (radius 1.6, intensity 1.8) + SSIL (radius 3.0, intensity
+   1.0). SSAO/SSIL stay Forward+ and HIGH only. The runtime environment is
+   still built in code by `SkyLaw.build_environment()`; the cut
+   `game/data/roots/world/environment.tres` stub stays absent.
+3. **SCANNED GROUND.** Seven terrain slots rebuilt from CC0 scans (ambientCG
+   Grass007; Poly Haven brown_mud_dry, rock_face_03, sand_01,
+   forest_leaves_02, rocks_ground_02, snow_02) as 512 px RGBA albedo (height
+   in alpha) + RGB OpenGL normal maps; `detail_n.png`, `.import` policy, splat
+   law and biome tints untouched. 14 slot PNGs 5.72 -> 8.88 MB (+3.16 MB;
+   native pack only, web presets exclude `data/textures/terrain/*`).
+   `CREDITS.md` lists every source and licence.
+4. **FRAMES + PERF.** Viewed 4 before/after cards (noon, dusk, night, dawn;
+   spawn + hill) at 1280x720 MEDIUM on lavapipe: scanned meadow and textured
+   trail, hazy scattering sky, dusk/dawn twilight colour, moonlit night with
+   the warm trail fill kept. Perf, before -> after (spawn / hill): 1476.6 ->
+   1343.4 / 1352.5 ms and 1245.7 -> 1654.1 / 1329.4 ms (two after runs;
+   software rasteriser, noise-dominated); video mem flat 142.31 / 144.88 MB;
+   draw calls 724 -> 931/986 and 536 -> 607/586 (receipt not node-matched).
+5. **GATES.** import 0 errors; smoke 25/0; `test_world_look_t139` 64/0 (new),
+   `probe_world_atmosphere` all pass, `test_sky_look_aaa` 41/0,
+   `test_graphics_service` 66/0, `test_night_visibility` 63/0,
+   `test_dead_content_wiring` 81/0, `test_terrain_texture_import` 24/0,
+   `test_terrain_splat_skin` exit 0; `--lint-sets` OK; `check_docs_links.py`
+   OK; `task_ids.py check` OK; `npm run check:data` OK; web export OK with
+   `web/game.pck.hash` updated.
+
+Report: [`labs/reports/T139-SYN-QW7RM_WORLD_LOOK_ATMOSPHERE_SCANNED_GROUND.md`](./reports/T139-SYN-QW7RM_WORLD_LOOK_ATMOSPHERE_SCANNED_GROUND.md).

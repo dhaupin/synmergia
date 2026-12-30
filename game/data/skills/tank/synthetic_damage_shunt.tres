@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "synthetic_damage_shunt"
 display_name = "Damage Shunt"
 description = "Reroutes incoming damage away from the Warden's core, redistributing it into local shields so the hit lands softer."
+icon_path = "res://icons/skills/synthetic_damage_shunt.png"
 skill_type = 0
 target_type = 2
 mana_cost = 28

@@ -106,6 +106,7 @@ function lazyPage(load: () => Promise<PageModule>): LazyPage {
 const LanderPage = lazyPage(() => import('./pages/LanderPage'));
 const PlayPage = lazyPage(() => import('./pages/PlayPage'));
 const CodexPage = lazyPage(() => import('./pages/CodexPage'));
+const CodexGraphPage = lazyPage(() => import('./pages/CodexGraphPage'));
 const ExperiencesPage = lazyPage(() => import('./pages/ExperiencesPage'));
 const LorePage = lazyPage(() => import('./pages/LorePage'));
 const OpenSourcePage = lazyPage(() => import('./pages/OpenSourcePage'));
@@ -126,6 +127,7 @@ const ROUTES: Array<{ path: string; page: LazyPage; idle?: false }> = [
   { path: '/', page: LanderPage, idle: false },
   { path: '/experiences', page: ExperiencesPage, idle: false },
   { path: '/codex', page: CodexPage, idle: false },
+  { path: '/codex/graph', page: CodexGraphPage, idle: false },
   { path: '/lore', page: LorePage },
   { path: '/opensource', page: OpenSourcePage },
   { path: '/play', page: PlayPage },

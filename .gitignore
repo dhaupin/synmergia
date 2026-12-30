@@ -1,6 +1,16 @@
 # Godot
 .godot/
 *.import
+# R4 (T107-SYN-HQCQ5): the 15 terrain skin tiles are the runtime's GPU surface, so
+# their *.import policy (VRAM-compressed BC3/RGTC + mipmaps, gated by
+# game/tests/test_terrain_texture_import.gd) is committed with the tree.
+# Everything else stays untracked and re-imports from defaults.
+!game/data/textures/terrain/*.import
+# T108: the model/prop grain tiles (4 village albedo + 4 village normals +
+# the stone_grain albedo/normal pair) carry the same policy (DXT1 albedo,
+# RGTC_RG normals, mipmaps), gated by game/tests/test_grain_texture_import.gd.
+!game/data/textures/village/*.import
+!game/data/textures/*.import
 # Godot 4.4+ stable resource identifiers. Regenerated on first import.
 # We don't track them so the public repo stays clean of engine-generated
 # files; Godot will rebuild them on the first local import.

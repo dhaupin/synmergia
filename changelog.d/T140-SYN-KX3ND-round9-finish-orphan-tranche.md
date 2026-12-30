@@ -1,0 +1,3 @@
+### Changed
+
+- **Round 9 finished the orphan tranche (T140-SYN-KX3ND).** Audited the last 22 non-leaf orphans against real runtime readers: cut 16 test-only or unread records (5 calibration tiers, 4 shard-parameter samples, seed/state sample schemas, unwired scope hierarchy and its 4 environment resources) and declared 6 remaining runtime-config leaves (3 shard parameters, 3 instance-type TTL definitions). Non-leaf orphans 22 -> 0; 111 orphans are all documented leaves with named readers. Graph: 58 families, 1443 records, 3597 Codex edges, 111 leaves, 0 dangling, 0 baselines; `test_dead_content_wiring` 71/0.

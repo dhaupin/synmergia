@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "human_mana_surge"
 display_name = "Mana Surge"
 description = "Channels arcane energy through the caster and nearby allies, dramatically accelerating mana regeneration for all affected."
+icon_path = "res://icons/skills/human_mana_surge.png"
 skill_type = 5
 target_type = 3
 mana_cost = 35

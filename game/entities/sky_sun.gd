@@ -32,12 +32,14 @@ const SUN_RADIUS: float = 14.0
 ## Round 10 halo: a soft additive corona billboard around the disc (about 2.6x
 ## the disc radius) so the sun reads as a light source, not a painted coin.
 const SUN_HALO_RADIUS: float = 36.0
-## Arc tilt: degrees the sun's daily plane tips south of zenith.
-const ARC_TILT_DEG: float = 28.0
+## Arc tilt: degrees the sun's daily plane tips south of zenith. The law owns
+## the arc now (SkyLaw.sun_direction); this is the old constant's name kept as
+## an alias for readers of this file.
+const ARC_TILT_DEG: float = SkyLaw.ARC_TILT_DEG
 ## Ambient floor at deep night (never pure black; the Concord sky
 ## glows faintly -- prd-psy: the sky is machinery, not void).
-const NIGHT_LIGHT_ENERGY: float = 0.18
-const DAY_LIGHT_ENERGY: float = 1.20
+const NIGHT_LIGHT_ENERGY: float = SkyLaw.SUN_LIGHT_NIGHT
+const DAY_LIGHT_ENERGY: float = SkyLaw.SUN_LIGHT_DAY
 ## WARM BOUNCE FILL: the sun sits near overhead at noon, so a steep hillside
 ## facing away from its slight horizontal offset got no sun term at all and
 ## read as a dark cold wall. A shadowless warm light from the side opposite
@@ -101,11 +103,17 @@ func _process(_delta: float) -> void:
 	if _light != null:
 		_light.position = global_position + _sun_dir * SUN_DISTANCE
 		_light.look_at_from_position(_light.position, global_position, Vector3.UP)
-		var day := clampf(sin(phase * TAU) * 1.6 + 0.08, 0.0, 1.0)
-		_light.light_energy = NIGHT_LIGHT_ENERGY + (DAY_LIGHT_ENERGY - NIGHT_LIGHT_ENERGY) * day
+		# T139: the light's energy and colour are the scattering law's: the old
+		# day curve, warmed to amber and trimmed as the sun crosses more air.
+		_light.light_energy = SkyLaw.sun_light_energy(phase)
+		_light.light_color = SkyLaw.sun_light_color(phase)
 	if _bounce != null:
 		var day_b := clampf(sin(phase * TAU) * 1.6 + 0.08, 0.0, 1.0)
-		_bounce.light_energy = BOUNCE_ENERGY * day_b
+		var bounce_energy: float = BOUNCE_ENERGY * day_b
+		_bounce.light_energy = bounce_energy
+		# Parked at night: a zero-energy fill has no reason to stay in the
+		# active light list (T097 idle lights).
+		_bounce.visible = bounce_energy > 0.0
 		var travel := Vector3(-_sun_dir.x, -0.35, -_sun_dir.z)
 		if travel.length_squared() > 0.0001:
 			_bounce.basis = Basis.looking_at(travel.normalized(), Vector3.UP)
@@ -124,13 +132,11 @@ func _day_phase() -> float:
 	return fposmod(_epoch_days(), 1.0)
 
 
-## Direction on the daily arc: east-west sweep around the world's Y,
-## tilted by ARC_TILT_DEG so noon sits south of overhead.
+## Direction on the daily arc: the law owns it (SkyLaw.sun_direction: dawn
+## east at phase 0.0, noon high and south-tilted at 0.25, dusk west at 0.5),
+## so the disc, the dome's scattering and the moon's terminator share one arc.
 func _direction_for_phase(phase: float) -> Vector3:
-	var angle: float = phase * TAU
-	var dir := Vector3(cos(angle), sin(angle), 0.0)
-	var tilt := Basis(Vector3(0, 0, 1), deg_to_rad(-ARC_TILT_DEG))
-	return (tilt * dir).normalized()
+	return SkyLaw.sun_direction(phase)
 
 
 func _epoch_days() -> float:
@@ -146,6 +152,9 @@ func _build_disc() -> void:
 	var mesh := SphereMesh.new()
 	mesh.radius = SUN_RADIUS
 	mesh.height = SUN_RADIUS * 2.0
+	# T099: the distant sun disc: 24x12 (624 tris, was 4,224).
+	mesh.radial_segments = 24
+	mesh.rings = 12
 	_disc_mat = StandardMaterial3D.new()
 	_disc_mat.albedo_color = Color(1.0, 0.92, 0.7)
 	_disc_mat.emission_enabled = true
@@ -201,7 +210,7 @@ func _build_halo() -> void:
 func _build_light() -> void:
 	_light = DirectionalLight3D.new()
 	_light.name = "SunLight"
-	_light.light_color = Color(1.0, 0.92, 0.78)
+	_light.light_color = SkyLaw.SUN_LIGHT_DAY_COLOR
 	_light.light_energy = DAY_LIGHT_ENERGY
 	# The shadow footprint is a PLANET law, not a per-light guess: the
 	# default 100 m cascade leaves every rock and trunk shadowless a stone's
@@ -213,6 +222,7 @@ func _build_light() -> void:
 	_bounce.name = "BounceLight"
 	_bounce.light_color = BOUNCE_COLOR
 	_bounce.light_energy = 0.0
+	_bounce.visible = false
 	_bounce.light_specular = 0.0
 	_bounce.shadow_enabled = false
 	_bounce.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY

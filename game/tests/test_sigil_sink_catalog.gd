@@ -93,11 +93,14 @@ func _run() -> void:
 				_fail("the Skywarden's mount is priced: %s" % sid)
 				return
 		elif str(row.get("kind_name")) == "respawn":
-			if ds.call("get_item", "item_soulbind_ticket") == null:
+			if sid != "item_soulbind_ticket" or ds.call("get_item", sid) == null:
 				_fail("the Soulbinder's Ticket has no datum behind row %s" % sid)
 				return
+			if str(row.get("offer_id", "")) not in ["respawn_soulbind_ticket", "respawn_soulbind_eight"]:
+				_fail("respawn row %s lost its shop offer id" % sid)
+				return
 		else:
-			var title = title_svc.call("get_title", sinks._title_data_id(sid))
+			var title = title_svc.call("get_title", sid)
 			if title == null:
 				_fail("a phantom degree rides the catalog: %s" % sid)
 				return
@@ -150,7 +153,7 @@ func _run() -> void:
 	print("[OK] the stable leg: one Pacer for exactly 150, dupe refused without a second debit")
 
 	# The herald leg.
-	var herald: Dictionary = sinks.buy_sink("sink_probe", "title_pillarsworn")
+	var herald: Dictionary = sinks.buy_sink("sink_probe", "pillarsworn")
 	if not bool(herald.get("success")):
 		_fail("the honest degree was refused: " + str(herald.get("reason")))
 		return
@@ -160,7 +163,7 @@ func _run() -> void:
 	if not bool(title_svc.call("_has_title", "sink_probe", "pillarsworn")):
 		_fail("TitleService's register denies the purchase it granted")
 		return
-	var dupe2: Dictionary = sinks.buy_sink("sink_probe", "title_pillarsworn")
+	var dupe2: Dictionary = sinks.buy_sink("sink_probe", "pillarsworn")
 	if bool(dupe2.get("success")) or not str(dupe2.get("reason")).contains("already owned"):
 		_fail("the second degree was sold: " + str(dupe2))
 		return
@@ -227,7 +230,7 @@ func _run() -> void:
 	if not purse.call("add_currency", CURRENCY_ID, 500):
 		_fail("the refund seed purse refused its topping")
 		return
-	var refund2: Dictionary = cold.buy_sink("sink_probe", "title_deepseabaron")
+	var refund2: Dictionary = cold.buy_sink("sink_probe", "deepseabaron")
 	if bool(refund2.get("success")) or not str(refund2.get("reason")).contains("refunded"):
 		_fail("the refused herald leg did not name the refund: " + str(refund2))
 		return
@@ -271,7 +274,7 @@ func _run() -> void:
 	if str(heard[0].get("sink_id")) != "mount_meadow_pacer" or int(heard[0].get("sigils")) != 150:
 		_fail("the voice mispriced the pacer: " + str(heard[0]))
 		return
-	if str(heard[1].get("sink_id")) != "title_pillarsworn" or int(heard[1].get("sigils")) != 200:
+	if str(heard[1].get("sink_id")) != "pillarsworn" or int(heard[1].get("sigils")) != 200:
 		_fail("the voice mispriced the degree: " + str(heard[1]))
 		return
 	if str(heard[2].get("sink_id")) != "respawn_soulbind_ticket" or int(heard[2].get("sigils")) != 25:

@@ -186,6 +186,9 @@ static func build_vessel(parent: Node3D, vessel_name: String,
 	var lamp_mesh := SphereMesh.new()
 	lamp_mesh.radius = 0.16
 	lamp_mesh.height = 0.32
+	# T099: small stern lantern orb: 10x5 (120 tris, was 4,224).
+	lamp_mesh.radial_segments = 10
+	lamp_mesh.rings = 5
 	lamp.mesh = lamp_mesh
 	lamp.material_override = _LANTERN
 	lamp.layers = BodyFinish.BODY_LAYER
@@ -370,6 +373,9 @@ static func _cyl(parent: Node3D, pos: Vector3, radius: float, height: float, mat
 	mesh.top_radius = radius
 	mesh.bottom_radius = radius
 	mesh.height = height
+	# T103: <=0.34 m casks, bedrolls, barrels, masts: 12x1 (72 tris, was 768).
+	mesh.radial_segments = 12
+	mesh.rings = 1
 	mi.mesh = mesh
 	mi.material_override = mat
 	mi.layers = BodyFinish.BODY_LAYER
@@ -722,7 +728,10 @@ static func _stern_lantern_detail(vessel: Node3D) -> void:
 
 ## ROUND-10 SAIL DRESS: reef bands across the lateen canvas, a bolt rope
 ## along the leech, a clew outhaul and three more mended patches. Lives
-## under the canted yard so the cloth follows the spar's own frame.
+## under the canted yard so the cloth follows the spar's own frame. No
+## leaf is named: DressMerge folds them per material under SailDetail
+## (reef bands 3 -> one _CANVAS_SHADE draw, patches 3 -> one _PATCH draw,
+## rope stays one _ROPE draw).
 static func _sail_detail(yard: Node3D) -> void:
 	if yard == null:
 		return
@@ -734,18 +743,14 @@ static func _sail_detail(yard: Node3D) -> void:
 		var tw: float = 0.5 + 4.2 * pow(tt, 0.85)
 		var ty: float = -4.7 + 6.3 * tt
 		var bx: float = 0.16 * sin(PI * tt) + 0.045
-		var band := _box(g, Vector3(bx, ty, -tw * 0.5), Vector3(0.03, 0.05, tw * 0.94), _CANVAS_SHADE)
-		band.name = "ReefBand%d" % k
+		_box(g, Vector3(bx, ty, -tw * 0.5), Vector3(0.03, 0.05, tw * 0.94), _CANVAS_SHADE)
 		for rz in [0.25, 0.75]:
 			_cyl(g, Vector3(bx + 0.02, ty, -tw * rz), 0.022, 0.14, _ROPE, Vector3(PI * 0.5, 0.0, 0.0))
 	_strut(g, Vector3(0.0, -4.72, -0.5), Vector3(0.0, 1.62, -4.72), 0.035, _ROPE)
 	_strut(g, Vector3(0.04, -4.7, -0.52), Vector3(0.0, -4.92, 0.12), 0.03, _ROPE)
-	var p1 := _box(g, Vector3(0.18, -0.79, -2.1), Vector3(0.03, 0.5, 0.6), _PATCH)
-	p1.name = "SailPatch2"
-	var p2 := _box(g, Vector3(0.13, 0.34, -2.5), Vector3(0.03, 0.4, 0.46), _PATCH)
-	p2.name = "SailPatch3"
-	var p3 := _box(g, Vector3(0.18, -2.31, -1.35), Vector3(0.03, 0.38, 0.42), _PATCH)
-	p3.name = "SailPatch4"
+	_box(g, Vector3(0.18, -0.79, -2.1), Vector3(0.03, 0.5, 0.6), _PATCH)
+	_box(g, Vector3(0.13, 0.34, -2.5), Vector3(0.03, 0.4, 0.46), _PATCH)
+	_box(g, Vector3(0.18, -2.31, -1.35), Vector3(0.03, 0.38, 0.42), _PATCH)
 
 
 ## ROUND-10 BOW DRESS: bowsprit with gammoning and stays, a furled jib

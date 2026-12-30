@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_jeweler_hint_back"
+hint_return = "arrived"
+dialogue_id = "jeweler_haven_intro"
+node_index = 0
+speaker = "Haven Jeweler"
+priority = 3
+text = "You went to {hinted_place}? Good. A road walked is worth more than a road talked about, and I do not say that to everyone who leans on this bench."

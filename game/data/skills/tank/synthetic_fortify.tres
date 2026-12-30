@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "synthetic_fortify"
 display_name = "Fortify"
 description = "Hardens local defenses, granting a significant armor and resistance boost to yourself and nearby allies. Self-only at first; from the epic band it covers the whole party, uncapped at the top tiers."
+icon_path = "res://icons/skills/synthetic_fortify.png"
 skill_type = 0
 target_type = 2
 mana_cost = 25

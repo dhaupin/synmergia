@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_concord_smithy_storm_n1"
+weather_event = "storm_pack"
+weather_band = "storm"
+dialogue_id = "concord_smithy_intro"
+node_index = 1
+speaker = "Concord Smithy"
+priority = 0
+text = "Blades, plate, the lot. The rate book is the Concord's, and the price does not change with the customer -- storm wind just pulls the bellows harder."

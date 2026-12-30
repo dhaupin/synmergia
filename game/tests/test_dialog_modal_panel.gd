@@ -31,6 +31,7 @@ extends SceneTree
 
 const DialogServiceClass = preload("res://core/services/dialog_service.gd")
 const UIStyles := preload("res://ui/components/ui_styles.gd")
+const IconResolver := preload("res://core/utils/icon_resolver.gd")
 const NPC_ID := "npc_blacksmith_village"
 const DIALOGUE_ID := "blacksmith_village_intro"
 const FLOOR_W: float = 800.0 * 0.92
@@ -172,6 +173,24 @@ func _leg_dialogue_parts() -> void:
 	_check("the badge sits on the same row as the speaker",
 		badge != null and speaker != null and badge.get_parent() == speaker.get_parent())
 
+	# The speaker's painted NPC icon (icons/npcs/<name>.png): the record's own
+	# icon beside the name, and the monogram badge yields to it.
+	var speaker_icon := _ui.find_child("SpeakerIcon", true, false) as TextureRect
+	var ds = root.get_node_or_null("DataService")
+	var npc_rec = ds.get_npc(NPC_ID) if ds != null and ds.has_method("get_npc") else null
+	var want_tex: Texture2D = IconResolver.get_npc_icon(npc_rec) if npc_rec != null else null
+	_check("the speaker row shows the NPC's painted icon (SpeakerIcon)",
+		speaker_icon != null and speaker_icon.visible and speaker_icon.texture != null
+			and want_tex != null and speaker_icon.texture == want_tex
+			and speaker_icon.custom_minimum_size == Vector2(32, 32)
+			and speaker_icon.mouse_filter == Control.MOUSE_FILTER_IGNORE
+			and speaker_icon.get_parent() == speaker.get_parent(),
+		"tex=%s want=%s" % [
+			str(speaker_icon.texture.resource_path) if speaker_icon != null and speaker_icon.texture != null else "<none>",
+			str(npc_rec.icon_path) if npc_rec != null else "<no record>"])
+	_check("the monogram badge yields to the painted speaker icon",
+		badge != null and not badge.visible)
+
 	# Close chip: the shared one, reachable and named.
 	var close_btn := _ui.find_child("CloseButton", true, false) as Button
 	_check("the bar carries its close chip",
@@ -303,6 +322,24 @@ func _leg_dialogue_refresh_and_empty() -> void:
 	_check("the empty state titles the speaker 'Dialogue' with a D badge",
 		speaker.text == "Dialogue" and initial != null and initial.text == "D",
 		"%s / %s" % [speaker.text, initial.text if initial != null else "?"])
+	var badge := _ui.find_child("PortraitBadge", true, false) as PanelContainer
+	var speaker_icon := _ui.find_child("SpeakerIcon", true, false) as TextureRect
+	_check("the empty state hides the speaker icon and shows the monogram badge",
+		speaker_icon != null and not speaker_icon.visible and speaker_icon.texture == null
+			and badge != null and badge.visible)
+
+	# An unknown NPC id: no record, so the icon hides (no placeholder tile) and
+	# the monogram badge stands in.
+	_ui._current_npc = ""
+	_ui._current_npc_id = ""
+	_ui._show_node_data({"speaker": "", "text": "Anyone there?", "choices": []})
+	_check("an unknown NPC hides the speaker icon and shows the monogram badge",
+		speaker_icon != null and not speaker_icon.visible and speaker_icon.texture == null
+			and badge != null and badge.visible and speaker.text == "NPC"
+			and initial != null and initial.text == "N",
+		"icon_visible=%s badge_visible=%s" % [
+			str(speaker_icon.visible) if speaker_icon != null else "?",
+			str(badge.visible) if badge != null else "?"])
 
 	_ui.queue_free()
 	_ui = null

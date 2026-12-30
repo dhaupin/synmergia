@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="ErrandCatalogData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/errand_catalog_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "errands"
+rows = Array[Dictionary]([{
+"bearing_deg": 110.0,
+"description": "The seed-carrier waits at the edge of the Haven plaza with a satchel of next season's seed. Walk beside them to the field road marker.",
+"destination_bearing_deg": 250.0,
+"destination_name": "the field road",
+"destination_reach_m": 42.0,
+"display_name": "the seed-carrier to Haven",
+"id": "errand_escort_seed_carrier",
+"kind": "escort",
+"reach_m": 14.0,
+"zone_id": "zone_village_center"
+}, {
+"bearing_deg": 300.0,
+"description": "A waystone has woken and its light is still loose. Stand by it while it steadies until the stone holds gold.",
+"display_name": "the waking stone",
+"hold_seconds": 15,
+"id": "errand_defend_haven_stone",
+"kind": "defend",
+"radius_m": 6.0,
+"reach_m": 16.0,
+"zone_id": "zone_village_center"
+}])

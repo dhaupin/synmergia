@@ -162,11 +162,57 @@ func _run() -> void:
 	_check(all_wrap, "every moon, sailing and act line wraps to the page column", str(unwrapped))
 
 	# --- 5. the lore takes only the height it needs -------------------------
-	var lore: Label = body.get_node_or_null("LoreLabel")
+	var lore: Label = body.find_child("LoreLabel", true, false) as Label
 	_check(lore != null and lore.custom_minimum_size.y <= 0.0
 		and lore.autowrap_mode != TextServer.AUTOWRAP_OFF,
 		"the lore has no fixed height floor and wraps",
 		"min_h=%.1f" % (lore.custom_minimum_size.y if lore != null else -1.0))
+
+	# --- 5b. the lore block leads with the current Sign's icon and name -----
+	# SignProfile.icon_path (icons/signs/<name>.png) had no UI caller: the
+	# block now rides a LoreRow with the SignIcon beside the SignName.
+	var lore_row: Node = body.get_node_or_null("LoreRow")
+	var sign_icon: TextureRect = body.find_child("SignIcon", true, false) as TextureRect
+	var sign_name: Label = body.find_child("SignName", true, false) as Label
+	var cur_sign = sign_svc._signs.get(str(cur.get("sign_id", "")))
+	var want_sign_tex: Texture2D = null
+	if cur_sign != null and str(cur_sign.icon_path) != "":
+		want_sign_tex = load(str(cur_sign.icon_path))
+	_check(lore_row != null and sign_icon != null and sign_icon.get_parent() == lore_row
+			and cur_sign != null and want_sign_tex != null and sign_icon.visible
+			and sign_icon.texture == want_sign_tex
+			and sign_icon.custom_minimum_size == Vector2(48, 48)
+			and sign_icon.mouse_filter == Control.MOUSE_FILTER_IGNORE
+			and sign_name != null and sign_name.visible
+			and sign_name.text == str(cur_sign.display_name),
+		"the lore block leads with the current Sign's painted icon and name",
+		"tex=%s name='%s'" % [
+			str(sign_icon.texture.resource_path) if sign_icon != null and sign_icon.texture != null else "<none>",
+			sign_name.text if sign_name != null else "<none>"])
+	var cur_sid: String = str(cur.get("sign_id", ""))
+	if cur_sid != "" and cur_sign != null:
+		# A Sign with an empty icon_path: the icon hides; name and lore remain.
+		var SignProfileScript = load("res://core/schemas/sign_profile.gd")
+		var bare = SignProfileScript.new()
+		bare.display_name = "Quiet Sign"
+		bare.id = cur_sid
+		bare.description = "No icon is painted for this Sign."
+		sign_svc._signs[cur_sid] = bare
+		panel.refresh()
+		await process_frame
+		var bare_icon: TextureRect = body.find_child("SignIcon", true, false) as TextureRect
+		var bare_name: Label = body.find_child("SignName", true, false) as Label
+		var bare_lore: Label = body.find_child("LoreLabel", true, false) as Label
+		_check(bare_icon != null and not bare_icon.visible and bare_icon.texture == null
+				and bare_name != null and bare_name.visible and bare_name.text == "Quiet Sign"
+				and bare_lore != null and bare_lore.text == "No icon is painted for this Sign.",
+			"a Sign with an empty icon_path hides SignIcon and keeps the name and lore",
+			"icon_visible=%s name='%s'" % [
+				str(bare_icon.visible) if bare_icon != null else "?",
+				bare_name.text if bare_name != null else "<none>"])
+		sign_svc._signs[cur_sid] = cur_sign
+		panel.refresh()
+		await process_frame
 
 	# --- 6. the three actions share one footer row in the button families ---
 	var actions: Node = body.get_node_or_null("AlmanacActions")

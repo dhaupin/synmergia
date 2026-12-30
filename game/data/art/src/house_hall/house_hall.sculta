@@ -1,0 +1,168 @@
+# house_hall.sculta -- tier-2 Hall: a two-story home built against the flank
+# of a half-buried machine hull, with a bell tower and a gold finial.
+#
+# Built for the Synmergia model registry (labs/prd-models.md):
+#   res://data/models/props/house_hall.glb   runtime asset (exported, Y-up)
+#   res://data/models/props/house_hall.tres  ModelData record (kind = PROP)
+#
+# Matches game/data/houses/house_hall.tres: footprint 8 x 7 m, wall_height
+# 4.5 m, door_width 1.6 m, roof_pitch 0.45 rad. Sculta is Z-up; the GLB export
+# maps sculta (x, y, z) -> Godot (x, z, -y), so the FRONT wall and the doorway
+# sit at sculta y = -3.5 (Godot +Z). The gable ridge runs along sculta y
+# (Godot Z), with the roof slope at the record's 0.45 rad (25.783 deg); the
+# roof underside clears the wall-top corners (4.0, 4.5) by 0.07 m.
+# Pivot: base centre (z = 0 at the ground).
+#
+# Hollow shell so a first-person camera inside never sees a filled block:
+# stone lower story (z 0..2.5), timber upper story (z 2.5..4.5), one unioned
+# `roof` part cut for the bell tower and the alloy hull, a timber bell tower
+# with a gold finial, the alloy hull flank emerging through the back roof,
+# a framed stable-bay door and herb racks on the front wall.
+#
+# Eval:
+#   npx -y sculta-3d eval --scene --critique --json \
+#     -o house_hall.glb --render house_hall.png --size 512 house_hall.sculta
+
+# Helper volumes (leading underscore: local, never exported).
+# Roof cut where the bell tower passes through (tower x -0.6..0.6,
+# y -2.5..-1.3): 0.02 m seam all around.
+_tower_cut = box(1.24, 1.24, 3.0)
+	| move(0.0, -1.90, 6.50)
+
+# Hull cutter: the alloy drum (radius 1.25, axis along x at y 3.3, z 5.9)
+# passes through the back roof and the back gable with a 0.03 m seam.
+_hull_cut = cyl(1.28, 5.06, segs=14)
+	| rot(0.0, 90.0, 0.0)
+	| move(-0.30, 3.30, 5.90)
+
+# --- stone lower story (z 0..2.5, outer faces x = +-4.0, y = +-3.5) ------
+back_lower = box(8.0, 0.20, 2.5)
+	| mat("hall_stone", color=(0.52, 0.52, 0.50), roughness=0.9)
+	| move(0.0, 3.40, 1.25)
+
+side_l_lower = box(0.20, 6.6, 2.5)
+	| mat("hall_stone", color=(0.52, 0.52, 0.50), roughness=0.9)
+	| move(-3.90, 0.0, 1.25)
+
+side_r_lower = box(0.20, 6.6, 2.5)
+	| mat("hall_stone", color=(0.52, 0.52, 0.50), roughness=0.9)
+	| move(3.90, 0.0, 1.25)
+
+# Front lower wall, two panels leaving a 1.6 m doorway: x -0.8..0.8, z 0..2.05.
+front_l_lower = box(3.2, 0.20, 2.5)
+	| mat("hall_stone", color=(0.52, 0.52, 0.50), roughness=0.9)
+	| move(-2.40, -3.40, 1.25)
+
+front_r_lower = box(3.2, 0.20, 2.5)
+	| mat("hall_stone", color=(0.52, 0.52, 0.50), roughness=0.9)
+	| move(2.40, -3.40, 1.25)
+
+front_lintel = box(1.6, 0.20, 0.45)
+	| mat("hall_stone", color=(0.52, 0.52, 0.50), roughness=0.9)
+	| move(0.0, -3.40, 2.275)
+
+# --- timber upper story (z 2.5..4.5) --------------------------------------
+back_upper = box(8.0, 0.20, 2.0)
+	| mat("hall_timber", color=(0.48, 0.34, 0.20), roughness=0.88)
+	| move(0.0, 3.40, 3.5)
+
+side_l_upper = box(0.20, 6.6, 2.0)
+	| mat("hall_timber", color=(0.48, 0.34, 0.20), roughness=0.88)
+	| move(-3.90, 0.0, 3.5)
+
+side_r_upper = box(0.20, 6.6, 2.0)
+	| mat("hall_timber", color=(0.48, 0.34, 0.20), roughness=0.88)
+	| move(3.90, 0.0, 3.5)
+
+front_upper = box(8.0, 0.20, 2.0)
+	| mat("hall_timber", color=(0.48, 0.34, 0.20), roughness=0.88)
+	| move(0.0, -3.40, 3.5)
+
+# Gable triangles over the wall top (z 4.5), apex 0.065 m under the roof
+# underside (the roof sits 0.07 m above the wall-top corners to clear them).
+gable_f = extrude2d([(-4.0, 4.5), (4.0, 4.5), (0.0, 6.435)], -3.5, -3.3, plane="xz")
+	| mat("hall_timber", color=(0.48, 0.34, 0.20), roughness=0.88)
+
+gable_b = extrude2d([(-4.0, 4.5), (4.0, 4.5), (0.0, 6.435)], 3.3, 3.5, plane="xz")
+	| cut(_hull_cut)
+	| mat("hall_timber", color=(0.48, 0.34, 0.20), roughness=0.88)
+
+# --- roof (0.45 rad slope, thickness 0.12, 0.4 m eave overhang) ----------
+# Each slope reaches 0.08 m past the ridge so the union closes the ridge.
+_roof_l = box(4.9665, 7.5, 0.12)
+	| rot(0.0, -25.783, 0.0)
+	| move(-2.1901, 0.0, 5.5088)
+
+_roof_r = box(4.9665, 7.5, 0.12)
+	| rot(0.0, 25.783, 0.0)
+	| move(2.1901, 0.0, 5.5088)
+
+roof = [_roof_l, _roof_r]
+	| cut(_tower_cut)
+	| cut(_hull_cut)
+	| mat("hall_roof", color=(0.30, 0.18, 0.13), roughness=0.9)
+
+# --- bell tower with belfry cap and gold finial ---------------------------
+tower = box(1.2, 1.2, 3.5)
+	| mat("hall_timber", color=(0.48, 0.34, 0.20), roughness=0.88)
+	| move(0.0, -1.90, 6.25)
+
+tower_cap = cone(1.0607, 0.03, 0.95, segs=4)
+	| rot(0.0, 0.0, 45.0)
+	| mat("hall_roof", color=(0.30, 0.18, 0.13), roughness=0.9)
+	| move(0.0, -1.90, 8.475)
+
+finial_ball = sphere(0.14, segs=12)
+	| mat("hall_gold", color=(0.86, 0.68, 0.32), metallic=0.7, roughness=0.3)
+	| move(0.0, -1.90, 9.09)
+
+finial_spike = cone(0.05, 0.01, 0.40, segs=8)
+	| mat("hall_gold", color=(0.86, 0.68, 0.32), metallic=0.7, roughness=0.3)
+	| move(0.0, -1.90, 9.43)
+
+# --- half-buried machine hull emerging through the back roof --------------
+hull = cyl(1.25, 5.0, segs=14)
+	| rot(0.0, 90.0, 0.0)
+	| mat("hall_alloy", color=(0.42, 0.46, 0.50), metallic=0.5, roughness=0.55)
+	| move(-0.30, 3.30, 5.90)
+
+hull_moss = cyl(0.25, 2.4, segs=10)
+	| rot(0.0, 90.0, 0.0)
+	| mat("hall_moss", color=(0.36, 0.49, 0.25), roughness=0.95)
+	| move(-0.50, 3.30, 7.40)
+
+# --- stable bay on the front lower wall (framed double door) --------------
+stable_door = box(1.8, 0.04, 2.05)
+	| mat("hall_dark", color=(0.26, 0.18, 0.12), roughness=0.9)
+	| move(2.55, -3.52, 1.025)
+
+stable_lintel = box(2.0, 0.10, 0.14)
+	| mat("hall_timber", color=(0.48, 0.34, 0.20), roughness=0.88)
+	| move(2.55, -3.55, 2.12)
+
+stable_crossbar = box(1.7, 0.05, 0.10)
+	| mat("hall_timber", color=(0.48, 0.34, 0.20), roughness=0.88)
+	| move(2.55, -3.565, 1.30)
+
+# --- herb racks on the front upper wall ------------------------------------
+herb_rack1 = box(1.8, 0.14, 0.10)
+	| mat("hall_timber", color=(0.48, 0.34, 0.20), roughness=0.88)
+	| move(2.60, -3.57, 2.75)
+
+herb_rack2 = box(1.8, 0.14, 0.10)
+	| mat("hall_timber", color=(0.48, 0.34, 0.20), roughness=0.88)
+	| move(2.60, -3.57, 3.25)
+
+herb_a = box(0.36, 0.10, 0.22)
+	| mat("hall_moss", color=(0.36, 0.49, 0.25), roughness=0.95)
+	| move(1.95, -3.57, 2.91)
+
+herb_b = box(0.36, 0.10, 0.22)
+	| mat("hall_moss", color=(0.36, 0.49, 0.25), roughness=0.95)
+	| move(2.75, -3.57, 2.91)
+
+herb_c = box(0.36, 0.10, 0.22)
+	| mat("hall_moss", color=(0.36, 0.49, 0.25), roughness=0.95)
+	| move(2.35, -3.57, 3.41)
+
+pivot("base")

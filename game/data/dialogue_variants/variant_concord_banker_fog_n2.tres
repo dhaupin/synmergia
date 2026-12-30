@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_concord_banker_fog_n2"
+weather_event = "fog_mystery"
+weather_band = "cloudy"
+dialogue_id = "concord_banker_intro"
+node_index = 2
+speaker = "Concord Banker"
+priority = 0
+text = "The old machine dug deep before it slept. Fog above Novo Concord changes nothing below the plaza -- we only keep the door."

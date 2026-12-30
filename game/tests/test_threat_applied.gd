@@ -36,7 +36,11 @@
 ## The fixture is a spawned thistle boar: it authors armor 12 and a level above
 ## the attacker, it is not a training dummy (a dummy carries NO aggro component
 ## by design -- `enemy.gd` gives every other enemy one), and every read happens
-## in the same frame as the blow so nothing decays under the measurement.
+## in the same frame as the blow so nothing decays under the measurement --
+## leg 6 reads its delta and both tables synchronously, before the awaited
+## frame, because the %-of-max regen on the 100000-HP sturdy body heals 30-45
+## HP per tick and one tick inside that frame turned a landed 58 into a read
+## delta of 14 (T094 CI triage; CI g3 read 15 against 49).
 extends SceneTree
 
 const ZONE: String = "zone_starter_plains"
@@ -50,8 +54,16 @@ class ShieldStub:
 	# reads; without it every frame printed "Invalid access ... 'tick_behavior'"
 	# (measured).
 	var tick_behavior: int = 0
+	# TickService._decay_effects asks every carried effect `is_expired()` and
+	# `not is_active` each tick. Without these two the stub raised "Nonexistent
+	# function 'is_expired'" on every tick while it lived and aborted the decay
+	# pass for EVERY body in that tick (measured: CI g3 and a local log, twice a
+	# run). The stub never expires.
+	var is_active: bool = true
 	func absorb_damage(_amount: int) -> int:
 		return 0
+	func is_expired() -> bool:
+		return false
 ## Above the boar's armor and level gap, so the trimmed hit is still a hit.
 const REQUEST: int = 100
 ## Far above any counterattack a leg lasts through (see `_spawn`).
@@ -254,10 +266,17 @@ func _run() -> void:
 				swings += 1
 				ai.call("_perform_attack")
 			hunter.combat_component = kit_component
-			await process_frame
+			# READ BEFORE THE FRAME (T094 CI triage): the swing lands inside
+			# `_perform_attack`, so the delta and both tables are in hand the
+			# moment the loop ends. TickService's baseline regen is a percentage
+			# of MAX health and the sturdy fixture carries 100000 of it, so one
+			# tick heals 30-45 HP back. A loaded runner ran that tick inside the
+			# awaited frame: the delta read 14 against a landed 58 (CI g3: 15
+			# against 49) while both tables honestly held the 58 the blow took.
 			var prey_delta: int = prey_hp - _hp(prey)
 			var prey_threat: int = int(prey.aggro_component.get_threat(hunter))
 			var wolf_threat: int = int(hunter.aggro_component.get_threat(prey))
+			await process_frame
 			print("  AI swing: prey health %d -> %d (delta %d), wolf table %d, prey table %d" % [
 				prey_hp, _hp(prey), prey_delta, wolf_threat, prey_threat])
 			_check(prey_delta > 0,

@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_elder_band_crater"
+last_band = "biome_moon_crater"
+lore_zone = "zone_village_center"
+dialogue_id = "village_elder_greeting"
+node_index = 4
+speaker = "Village Elder"
+priority = 1
+text = "You went down into the moon's bowl? The record says {lore_detail}. Cold water at the bottom, and you climbed back out."

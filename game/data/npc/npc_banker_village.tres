@@ -6,6 +6,7 @@
 script = ExtResource("1")
 id = "npc_banker_village"
 model_id = "npc_banker_village"
+icon_path = "res://icons/npcs/banker_village.png"
 display_name = "Village Banker"
 description = "The keep's vault keeper. Deposits, withdrawals, and the safe-keeping of coin that adventurers lose to the sea."
 level = 1

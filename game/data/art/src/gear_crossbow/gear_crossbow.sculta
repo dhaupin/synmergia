@@ -1,0 +1,77 @@
+# gear_crossbow.sculta -- "Steel Crossbow": a crossbow for the canon gear set.
+#
+# Built for the Synmergia gear library (game/data/models/gear/):
+#   res://data/models/gear/gear_crossbow.glb   runtime asset (exported, Y-up)
+#   res://data/models/gear/gear_crossbow.tres  ModelData record (kind = PROP)
+#
+# Sculta is Z-up; the GLB export maps sculta (x, y, z) -> Godot (x, z, -y).
+# The ORIGIN IS THE GRIP. The stock runs along sculta Z (butt plate at
+# z -0.360, prod at z +0.400), the 0.60 m steel prod spans X and bows toward
+# the bolt direction (sculta +Z). The bolt rail rides the back face (+Y) and
+# the latch, prod caps and the two string runs sit on the front face (-Y).
+# Every part butts flush against its neighbour (no interpenetration, lint
+# clean); the string runs stop 1 cm short of the latch and caps.
+# Mounted on hand_r (BONE fit).
+#
+# Eval:
+#   npx -y sculta-3d eval --scene --critique --json \
+#     -o gear_crossbow.glb --render gear_crossbow.png --size 512 gear_crossbow.sculta
+
+# --- stock in three flush segments: back, grip (thicker), front ------------
+stock_back = box(0.060, 0.085, 0.17)
+	| mat("leather", color=(0.26, 0.18, 0.12), roughness=0.9)
+	| move(0.0, 0.010, -0.155)
+
+grip = box(0.070, 0.095, 0.14)
+	| mat("leather", color=(0.26, 0.18, 0.12), roughness=0.9)
+	| move(0.0, 0.0, 0.0)
+
+stock_front = box(0.060, 0.085, 0.33)
+	| mat("leather", color=(0.26, 0.18, 0.12), roughness=0.9)
+	| move(0.0, 0.010, 0.235)
+
+# --- butt and brass butt plate (behind the stock, flush at z = -0.24) ------
+butt = box(0.075, 0.115, 0.10)
+	| mat("leather", color=(0.26, 0.18, 0.12), roughness=0.9)
+	| move(0.0, 0.020, -0.29)
+
+butt_plate = box(0.080, 0.120, 0.020)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(0.0, 0.020, -0.35)
+
+# --- steel prod: 0.60 m span, flat back at z 0.400 seated on the stock -----
+prod = extrude2d([(-0.30, 0.322), (-0.22, 0.352), (-0.12, 0.382), (-0.04, 0.400), (0.04, 0.400), (0.12, 0.382), (0.22, 0.352), (0.30, 0.322), (0.30, 0.358), (0.22, 0.388), (0.12, 0.418), (0.04, 0.436), (0.0, 0.440), (-0.04, 0.436), (-0.12, 0.418), (-0.22, 0.388), (-0.30, 0.358)], -0.019, 0.019, plane="xz")
+	| mat("steel", color=(0.62, 0.66, 0.72), roughness=0.4)
+
+# --- brass prod caps (butt the prod ends at x = +-0.30) --------------------
+cap_l = box(0.030, 0.070, 0.050)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(-0.315, -0.020, 0.340)
+
+cap_r = box(0.030, 0.070, 0.050)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(0.315, -0.020, 0.340)
+
+# --- string: two straight runs in the y = -0.045 plane, 1 cm clear of ends --
+str_r = box(0.014, 0.014, 0.330)
+	| rot(0.0, 48.43, 0.0)
+	| mat("steel", color=(0.62, 0.66, 0.72), roughness=0.4)
+	| move(0.1675, -0.045, 0.2225)
+
+str_l = box(0.014, 0.014, 0.330)
+	| rot(0.0, -48.43, 0.0)
+	| mat("steel", color=(0.62, 0.66, 0.72), roughness=0.4)
+	| move(-0.1675, -0.045, 0.2225)
+
+# --- latch on the stock front, trigger lever and bolt rail on the back -----
+latch = box(0.070, 0.025, 0.050)
+	| mat("steel", color=(0.62, 0.66, 0.72), roughness=0.4)
+	| move(0.0, -0.045, 0.105)
+
+trigger = box(0.018, 0.026, 0.100)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(0.0, 0.0655, -0.085)
+
+rail = box(0.030, 0.020, 0.300)
+	| mat("steel", color=(0.62, 0.66, 0.72), roughness=0.4)
+	| move(0.0, 0.0625, 0.235)

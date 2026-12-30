@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_warden_lore_camp"
+lore_zone = "zone_deep_root_camp"
+dialogue_id = "deep_warden_greeting"
+node_index = 4
+speaker = "Deep Warden"
+priority = 0
+text = "You are standing on {lore_detail}. The rest is what I keep."

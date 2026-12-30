@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "synthetic_aimed_shot"
 display_name = "Aimed Shot"
 description = "Precisely calibrated energy shot at extreme range."
+icon_path = "res://icons/skills/synthetic_aimed_shot.png"
 skill_type = 1
 target_type = 0
 mana_cost = 25

@@ -1,0 +1,47 @@
+# gear_amulet.sculta -- Haven Amulet: a brass torc collar with a teal gem.
+#
+# Built for the Synmergia model registry (labs/prd-models.md):
+#   res://data/models/gear/gear_amulet.glb   runtime asset (exported, Y-up)
+#   res://data/models/gear/gear_amulet.tres  ModelData record (kind = PROP)
+#
+# Sculta is Z-up; the GLB export maps sculta (x, y, z) -> Godot (x, z, -y).
+# Mounted on the neck bone: the ORIGIN IS THE ATTACH POINT and sits at the
+# centre of the neck hole on the neck axis (inside the ring). Front faces
+# sculta -Y: the chain and the gem pendant hang at the front. Fit: BONE on
+# neck (single piece).
+#
+# Brass torc ring (0.214 wide, 0.038 thick), two chain links, a brass bezel
+# with a drop tip and a raised teal-cyan gem on its front face. Every part is
+# a flush butt joint (no overlapping volume).
+#
+# Eval:
+#   sculta-3d eval --scene --critique --json \
+#     -o game/data/models/gear/gear_amulet.glb \
+#     --render artifacts/art_work/gear/gear_amulet.png --size 512 gear_amulet.sculta
+
+# --- brass torc ring around the neck axis: tube spans z -0.019..0.019 --------
+torc = torus(0.088, 0.019, segs=12, rings=6)
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
+	| move(0.0, 0.0, 0.0)
+
+# --- chain links hanging from the front of the torc -------------------------
+link_top = box(0.026, 0.020, 0.030)
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
+	| move(0.0, -0.088, -0.034)
+
+link_low = box(0.022, 0.018, 0.032)
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
+	| move(0.0, -0.088, -0.065)
+
+# --- bezel, gem (raised on the bezel front), drop tip -----------------------
+bezel = box(0.082, 0.030, 0.078)
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
+	| move(0.0, -0.088, -0.120)
+
+gem = box(0.054, 0.020, 0.050)
+	| mat("haven_gem", color=(0.30, 0.80, 0.78), roughness=0.25, emissive=(0.06, 0.26, 0.25))
+	| move(0.0, -0.113, -0.120)
+
+bezel_tip = box(0.026, 0.026, 0.030)
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
+	| move(0.0, -0.088, -0.174)

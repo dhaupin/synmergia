@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = "landmark_home_ring"
 display_name = "The Home Ring"
-description = "The home-anchored mountain band (RING_R0..R2, 5.2-14.8 km out) -- a range, not a point."
+description = "The mountain range that rings the homeland, rising from the near slopes to the far wall of peaks -- a band of ridgelines, not a single point."
 kind = 1
 dir = Vector3(0, 0, 0)
 world_id = "main"

@@ -7,7 +7,8 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 3000",
     "sync:data": "tsx scripts/sync_godot_data.ts",
-    "check:data": "tsx scripts/sync_godot_data.ts --check",
+    "check:leaf-manifest": "node --import tsx scripts/check_leaf_manifest.mjs",
+    "check:data": "tsx scripts/sync_godot_data.ts --check && node --import tsx scripts/check_leaf_manifest.mjs",
     "smoke:3d": "sh ./scripts/blender_smoke_test.sh",
     "build": "npm run sync:data && npm run verify:codex && tsc && node scripts/prestruct-build.mjs",
     "build:web": "npm run sync:data && npm run verify:codex && tsc && vite build",
@@ -25,6 +26,8 @@
     "test:see-parity": "node --test scripts/test_see_parity.mjs",
     "test:agent-play-rig": "node --test scripts/test_agent_play_rig.mjs",
     "verify:codex": "node scripts/verify_codex.mjs",
+    "check:docs-graph": "node scripts/check_data_graph_docs.mjs",
+    "test:codex-graph": "node --import tsx --test scripts/test_codex_graph.mjs",
     "gen:relations": "node scripts/gen-relations.mjs --write",
     "docs:build": "cd docs && bundle exec jekyll build && cd .. && node node_modules/freestruct/bin/freestruct.mjs --strict",
     "docs:serve": "cd docs && bundle exec jekyll serve --host 0.0.0.0 --port 4000",

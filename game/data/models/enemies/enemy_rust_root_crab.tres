@@ -12,3 +12,5 @@ scale = 1.2
 animation_clips = {"idle": "idle", "walk": "walk"}
 generator = "scripts/gen_enemy_models.py"
 license = "MIT"
+lod_asset_paths = PackedStringArray("res://data/models/enemies/enemy_rust_root_crab_lod1.glb")
+lod_distances = PackedFloat32Array(18)

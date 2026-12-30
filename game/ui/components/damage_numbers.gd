@@ -43,6 +43,10 @@ func _ready() -> void:
 		_font_size = UIStyles.font_rung("title")
 	_init_pool()
 	_apply_account_settings()
+	# No number is in flight at boot: the layer idles with process off and
+	# wakes in show_damage (the first append), then sleeps again when the
+	# last glyph is retired.
+	set_process(false)
 	var pc := get_node_or_null("/root/PlayerConfig")
 	if pc != null and pc.has_signal("setting_changed") \
 			and not pc.setting_changed.is_connected(_on_account_setting_changed):
@@ -142,6 +146,8 @@ func _retire(anim: Dictionary) -> void:
 		anim.outline.visible = false
 		anim.outline.queue_free()
 	_active_numbers.erase(anim)
+	if _active_numbers.is_empty():
+		set_process(false)
 
 ## ============================================================================
 ## PUBLIC API
@@ -285,6 +291,8 @@ func _spawn_number(target: Node3D, text: String, color: Color, is_crit: bool, nu
 	}
 
 	_active_numbers.append(anim_data)
+	if not is_processing():
+		set_process(true)
 
 	# Crit effects. The growth is gated by "Scale Damage Numbers": off means the
 	# crit still reads as a crit (colour + outline + prefix) at the authored rung,

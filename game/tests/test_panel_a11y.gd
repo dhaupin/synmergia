@@ -72,6 +72,9 @@ const PANELS := [
 	# Buttons built through `create_accessible_button`, so it is surveyed like
 	# the rest; the coverage leg names it the day it lands.
 	"res://ui/components/housing_ui.gd",
+	# The player mailbox (T130-SYN-FTCCZ): a UIPanel subclass whose rows and
+	# actions are named through `create_accessible_button`.
+	"res://ui/components/mail_ui.gd",
 	"res://ui/components/skill_academy_ui.gd",
 	"res://ui/components/ferry_dock_ui.gd",
 	"res://ui/components/channel_settings_ui.gd",

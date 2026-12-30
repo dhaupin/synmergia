@@ -12,9 +12,9 @@
 ##     editions declare UnlockMethod.PURCHASE -- a schema value that existed
 ##     at birth and now earns its emit-leg).
 ##   - Resurrection: the Soulbinder's Ticket. The RESPAWN kind's grant leg
-##     stamps `item_soulbind_ticket` copies into the rider's BAG (InventoryService
-##     -- the one purse law holds; ticket stacks are stamped as per-slot
-##     duplicates like every bag add). The ticket itself is a PREPAID permit:
+##     stamps copies of the row's `sink_id` item into the rider's BAG
+##     (InventoryService -- the one purse law holds; ticket stacks are stamped
+##     as per-slot duplicates like every bag add). The ticket itself is a PREPAID permit:
 ##     it is consumed by RespawnService's death cycle (SELF_REVIVE at the
 ##     death screen, or the party lifeline in start_revival), never by
 ##     hand at the bag's use door -- an inert book is honest for a permit.
@@ -54,7 +54,6 @@ static func singleton():
 
 const PremiumShopServiceScript = preload("res://core/services/premium_shop_service.gd")
 const CURRENCY_ID := "currency_concord_sigil"
-const SOULBIND_ITEM_ID := "item_soulbind_ticket"
 const RATE_LIMIT_ACTION := "sigil_sink_purchase"
 
 ## The kinds a catalog row can ride -- the SCHEMA owns the vocabulary now
@@ -105,6 +104,7 @@ func get_catalog(player_id: String = "") -> Array:
 		return rows
 	for sink in record.rows():
 		var row: Dictionary = {
+			"offer_id": CatalogSchema.offer_id_of(sink),
 			"sink_id": str(sink.get("sink_id")),
 			"kind": sink.get("kind"),
 			"kind_name": CatalogSchema.kind_name(int(sink.get("kind", -1))),
@@ -133,7 +133,7 @@ func _owned(player_id: String, row: Dictionary) -> bool:
 		SinkKind.TITLE:
 			var hgw = _title_svc()
 			if hgw != null:
-				return bool(hgw.call("_has_title", player_id, _title_data_id(row.get("sink_id"))))
+				return bool(hgw.call("_has_title", player_id, str(row.get("sink_id"))))
 	return false
 
 func _ride_svc() -> Node:
@@ -159,11 +159,6 @@ func _title_unlock(player_id: String, title_id: String) -> bool:
 		return false
 	return bool(gw.call("_do_unlock", player_id, title_id))
 
-func _title_data_id(sink_id: String) -> String:
-	# Catalog title rows ride the TitleData id with the "title_" file
-	# convention stripped -- one name space, no aliasing.
-	return sink_id.trim_prefix("title_")
-
 ## THE BUY LEG. Refuses (named) before any book moves, debits once, grants
 ## once, refunds on a failed grant, settles the audit line last. Returns
 ## {success, reason?, granted?} -- the panel toasts either way.
@@ -179,27 +174,28 @@ func buy_sink(player_id: String, sink_id: String) -> Dictionary:
 	var sink := get_sink(sink_id)
 	if sink.is_empty():
 		return refused.merged({"reason": "unknown sink '%s'" % sink_id})
+	var target_id := str(sink.get("sink_id", ""))
 
 	# GATE BEFORE BOOKS: the grant door must be available BEFORE the debit
 	# leg moves (a wallet cannot afford a service that does not exist here).
 	var rs = _ride_svc() if sink.get("kind") == SinkKind.MOUNT else null
 	if sink.get("kind") == SinkKind.MOUNT and (rs == null or not rs.has_method("grant_mount")):
 		return refused.merged({"reason": "the mounted-stable door is not available"})
-	if sink.get("kind") == SinkKind.TITLE and _title_data_id(sink_id).is_empty():
+	if sink.get("kind") == SinkKind.TITLE and sink_id.is_empty():
 		return refused.merged({"reason": "no such degree"})
 	var ds := _data_svc()
-	if sink.get("kind") == SinkKind.RESPAWN and (ds == null or not ds.has_method("get_item") or ds.call("get_item", SOULBIND_ITEM_ID) == null):
+	if sink.get("kind") == SinkKind.RESPAWN and (ds == null or not ds.has_method("get_item") or ds.call("get_item", target_id) == null):
 		return refused.merged({"reason": "the Soulbinder's Ticket has no datum"})
 	# ALREADY OWNED: the truth exists and the dupe refuses BEFORE the
 	# debit. Respawn permits are stackable charges, not one-per-rider
 	# prizes -- a raider buys tickets three times and holds three.
-	if sink.get("kind") != SinkKind.RESPAWN and _owned(player_id, {"kind": sink.get("kind"), "sink_id": sink_id}):
+	if sink.get("kind") != SinkKind.RESPAWN and _owned(player_id, {"kind": sink.get("kind"), "sink_id": target_id}):
 		return refused.merged({"reason": "already owned"})
 
 	# The GM wyrd mount is never purchasable (one gate EARLIER than the
 	# service's fail-closed -- the buyer never gets within a debit of it).
 	if sink.get("kind") == SinkKind.MOUNT and ds != null and ds.has_method("get_mount"):
-		var mount = ds.call("get_mount", sink_id)
+		var mount = ds.call("get_mount", target_id)
 		if mount == null:
 			return refused.merged({"reason": "no such steed"})
 		if int(mount.get("source")) == 5:  # MountSource.GM
@@ -231,13 +227,13 @@ func buy_sink(player_id: String, sink_id: String) -> Dictionary:
 	var grant_detail := ""
 	match sink.get("kind"):
 		SinkKind.MOUNT:
-			granted = bool(rs.call("grant_mount", player_id, sink_id))
+			granted = bool(rs.call("grant_mount", player_id, target_id))
 			grant_detail = "stable"
 		SinkKind.TITLE:
-			granted = _title_unlock(player_id, _title_data_id(sink_id))
+			granted = _title_unlock(player_id, target_id)
 			grant_detail = "herald"
 		SinkKind.RESPAWN:
-			var ticket = ds.call("get_item", SOULBIND_ITEM_ID)
+			var ticket = ds.call("get_item", target_id)
 			granted = bool(inv.add_item(ticket, int(sink.get("quantity", 1))))
 			grant_detail = "bag"
 	if not granted:

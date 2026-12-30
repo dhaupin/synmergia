@@ -13,3 +13,5 @@ scale = 1.0
 source_path = "game/tools/gen_marker_models.gd"
 generator = "game/tools/gen_marker_models.gd"
 license = "MIT"
+lod_asset_paths = PackedStringArray("res://data/models/markers/marker_moon_gate_lod1.glb")
+lod_distances = PackedFloat32Array(55)

@@ -9,10 +9,11 @@ class_name SkillBook
 
 const GameTier = preload("res://core/schemas/game_tier.gd")
 
-## Runtime metadata (not exported: books are runtime-generated items,
-## the academy catalog + loot rolls are the only producers).
-var book_skill_id: String = ""
-var book_upgrade_level: int = 0
+## Book identity. Authored loot-table books carry these fields in their
+## .tres; runtime books from SkillAcademyService/SkillBook.create set them
+## directly. Exported so both paths load the same SkillBook contract.
+@export var book_skill_id: String = ""
+@export var book_upgrade_level: int = 0
 
 
 static func create(skill_id: String, upgrade_level: int, skill_display_name: String) -> SkillBook:

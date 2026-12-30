@@ -83,7 +83,6 @@ enum ActivationRequirement {
 @export var completes_quest_id: String = ""     # Using this completes a quest
 
 # Dungeon specific
-@export var dungeon_id: String = ""              # For dungeon entries
 @export var difficulty: int = 1                 # Dungeon difficulty level
 @export var reset_on_death: bool = true          # Dungeon resets on death
 @export var required_party_size: int = 0         # 0 = soloable

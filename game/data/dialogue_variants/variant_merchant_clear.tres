@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_merchant_clear"
+weather_band = "clear"
+dialogue_id = "merchant_greeting"
+node_index = 0
+speaker = "Merchant"
+priority = 0
+text = "Sky's clear and the roads are dry. Good day to trade -- take a look around."

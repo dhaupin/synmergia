@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "synthetic_shield_all"
 display_name = "Shield All"
 description = "Deploys energy barriers on all nearby allies simultaneously, absorbing incoming damage."
+icon_path = "res://icons/skills/synthetic_shield_all.png"
 skill_type = 5
 target_type = 2
 mana_cost = 45

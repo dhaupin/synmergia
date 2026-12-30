@@ -1,0 +1,82 @@
+# gear_lance.sculta -- couched knight lance with a hand-guard vamplate (canon
+# gear, "Couched Lance").
+#
+# Built for the Synmergia model registry (labs/prd-models.md):
+#   res://data/models/gear/gear_lance.glb   runtime asset (exported, Y-up)
+#   res://data/models/gear/gear_lance.tres  ModelData record (kind = PROP)
+#
+# Matches gear_parts.json's canon fit law: ORIGIN IS THE GRIP (inside the
+# leather wrap, z -0.097..0.097), the weapon runs along sculta +Z (Godot +Y
+# up), width X, thickness Y. Sculta is Z-up; the GLB export maps sculta
+# (x, y, z) -> Godot (x, z, -y). Palette: steel / brass / leather.
+#
+# Parts stack face to face along Z (lint clean): brass butt, rear shaft,
+# brass grip collar, leather grip, brass grip collar, leather neck, steel
+# vamplate disc (round hand guard, z 0.149..0.171) with a brass rim pipe
+# around its edge, mid shaft, brass band, front shaft, brass socket, steel
+# tip cone. Total length 2.46 m (z -1.15..1.31); the vamplate sits 0.16 m
+# above the grip.
+#
+# Eval:
+#   npx -y sculta-3d eval --scene --critique --json \
+#     -o gear_lance.glb --render gear_lance.png --size 512 gear_lance.sculta
+
+# --- butt and rear shaft ---------------------------------------------------
+butt = box(0.052, 0.052, 0.06)
+	| rot(0.0, 0.0, 45.0)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(0.0, 0.0, -1.12)
+
+shaft_rear = box(0.052, 0.052, 0.965)
+	| mat("leather", color=(0.26, 0.18, 0.12), roughness=0.9)
+	| move(0.0, 0.0, -0.6075)
+
+# --- grip (origin) ---------------------------------------------------------
+grip_collar_b = box(0.072, 0.072, 0.028)
+	| rot(0.0, 0.0, 45.0)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(0.0, 0.0, -0.111)
+
+grip = box(0.062, 0.062, 0.194)
+	| mat("leather", color=(0.26, 0.18, 0.12), roughness=0.9)
+	| move(0.0, 0.0, 0.0)
+
+grip_collar_a = box(0.072, 0.072, 0.028)
+	| rot(0.0, 0.0, 45.0)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(0.0, 0.0, 0.111)
+
+# --- neck and vamplate: round hand-guard disc with a brass rim pipe --------
+neck = box(0.050, 0.050, 0.024)
+	| mat("leather", color=(0.26, 0.18, 0.12), roughness=0.9)
+	| move(0.0, 0.0, 0.137)
+
+vamplate = cyl(0.13, 0.022, segs=12)
+	| mat("steel", color=(0.62, 0.66, 0.72), roughness=0.4)
+	| move(0.0, 0.0, 0.16)
+
+vamplate_rim = pipe(0.143, 0.131, 0.022, segs=12)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(0.0, 0.0, 0.16)
+
+# --- mid shaft, band, front shaft, socket, tip -----------------------------
+shaft_mid = box(0.050, 0.050, 0.529)
+	| mat("leather", color=(0.26, 0.18, 0.12), roughness=0.9)
+	| move(0.0, 0.0, 0.4355)
+
+band = box(0.064, 0.064, 0.03)
+	| rot(0.0, 0.0, 45.0)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(0.0, 0.0, 0.715)
+
+shaft_front = box(0.040, 0.040, 0.32)
+	| mat("leather", color=(0.26, 0.18, 0.12), roughness=0.9)
+	| move(0.0, 0.0, 0.89)
+
+socket = cyl(0.030, 0.06, segs=8)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(0.0, 0.0, 1.08)
+
+tip = cone(0.042, 0.004, 0.20, segs=8)
+	| mat("steel", color=(0.62, 0.66, 0.72), roughness=0.4)
+	| move(0.0, 0.0, 1.21)

@@ -15,10 +15,18 @@
 ## resolved INTENT (applied_state()), which is the most a headless boot can
 ## honestly observe.
 ##
+## The tier legs: glow/SSAO are the AND of the player switch and the band that
+## SkyLaw.build_environment() authors (LOW: neither, MEDIUM: glow only, HIGH:
+## both); on the web the auto-selected band bounds the render scale (never
+## above the band's ladder row) and caps LOW at 30 fps. `web_override` stands
+## in for OS.has_feature("web") so the applied path is proved headlessly.
+##
 ##   sh ./scripts/godot_test_runner.sh test_graphics_service -j 1
 ##
 ## Exit 0 = all checks pass. Failures print FAIL lines and exit 1.
 extends SceneTree
+
+const QualityTierRef = preload("res://core/world/quality_tier.gd")
 
 var _pass := 0
 var _fail := 0
@@ -48,6 +56,9 @@ func _initialize() -> void:
 
 	_test_shape()
 	_test_record()
+	_test_anisotropy()
+	_test_tier_glow_law()
+	_test_tier_web_scale_and_fps()
 	_test_settings_move_their_consumers()
 	_test_windows_and_vsync_intent()
 	await _test_environment()
@@ -111,6 +122,123 @@ func _test_record() -> void:
 	_ok("an unknown ladder name answers empty", _gfx.preset_row("no_such_ladder", 0).is_empty())
 	_ok("an out-of-range index answers empty", _gfx.preset_row("quality_tiers", 99).is_empty())
 	_ok("no refusal with a valid record", _gfx.last_refusal() == "", str(_gfx.last_refusal()))
+
+
+## MSAA default and anisotropy by tier. The engine default is MSAA off
+## (project setting); the account setting's AA row turns 2x/4x/8x on. Anisotropy
+## keeps the project 4x on desktop and on web HIGH, and drops the web client
+## below HIGH (the 720p-1080p browser band) to 2x.
+func _test_anisotropy() -> void:
+	print("--- MSAA default / anisotropy by tier ---")
+	_ok("the project's engine default is MSAA off",
+		int(ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d")) == Viewport.MSAA_DISABLED,
+		"project msaa_3d=%s" % str(ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d")))
+	_gfx.refresh_graphics_settings()
+	_ok("desktop / headless keeps the project 4x anisotropy",
+		int(root.anisotropic_filtering_level) == int(_gfx.ANISO_PROJECT) \
+			and int(_gfx.applied_state().anisotropy) == int(_gfx.ANISO_PROJECT),
+		"anisotropic_filtering_level=%d applied=%s" % [int(root.anisotropic_filtering_level), str(_gfx.applied_state().anisotropy)])
+	_ok("anisotropy law: desktop stays 4x on every tier",
+		int(_gfx.anisotropy_level_for("high", false)) == 2 \
+			and int(_gfx.anisotropy_level_for("medium", false)) == 2 \
+			and int(_gfx.anisotropy_level_for("low", false)) == 2)
+	_ok("anisotropy law: web HIGH keeps 4x, web MEDIUM/LOW drop to 2x",
+		int(_gfx.anisotropy_level_for("high", true)) == 2 \
+			and int(_gfx.anisotropy_level_for("medium", true)) == 1 \
+			and int(_gfx.anisotropy_level_for("low", true)) == 1)
+
+
+## Glow and SSAO by tier: the player switch is ANDed with the band's capability
+## that SkyLaw.build_environment() authors. The service must never turn a pass
+## back on that the world's band left out.
+func _test_tier_glow_law() -> void:
+	print("--- glow / SSAO by tier (the switch never overrides the band) ---")
+	_ok("glow law: LOW never glows, MEDIUM/HIGH follow the switch",
+		not _gfx.glow_setting_for("low", true) \
+			and _gfx.glow_setting_for("medium", true) \
+			and _gfx.glow_setting_for("high", true) \
+			and not _gfx.glow_setting_for("high", false))
+	_ok("SSAO law: HIGH only, and only with the switch on",
+		_gfx.ssao_setting_for("high", true) \
+			and not _gfx.ssao_setting_for("high", false) \
+			and not _gfx.ssao_setting_for("medium", true) \
+			and not _gfx.ssao_setting_for("low", true))
+	var env := Environment.new()
+	_gfx.set_environment_target(env)
+	_write("bloom_effects", true)
+	_write("ambient_occlusion", true)
+	QualityTierRef.install("low", {}, "test")
+	_gfx.refresh_graphics_settings()
+	_ok("LOW band: bloom switch on still leaves glow and SSAO off",
+		env.glow_enabled == false and env.ssao_enabled == false \
+			and bool(_gfx.applied_state().get("glow", true)) == false \
+			and bool(_gfx.applied_state().get("ssao", true)) == false,
+		"glow=%s ssao=%s" % [str(env.glow_enabled), str(env.ssao_enabled)])
+	QualityTierRef.install("medium", {}, "test")
+	_gfx.refresh_graphics_settings()
+	_ok("MEDIUM band: glow comes back, SSAO stays off",
+		env.glow_enabled == true and env.ssao_enabled == false \
+			and bool(_gfx.applied_state().get("glow", false)) == true \
+			and bool(_gfx.applied_state().get("ssao", true)) == false,
+		"glow=%s ssao=%s" % [str(env.glow_enabled), str(env.ssao_enabled)])
+	QualityTierRef.install("high", {}, "test-restore")
+	_gfx.refresh_graphics_settings()
+	_ok("HIGH band: both follow the switches, applied_state names the band",
+		env.glow_enabled == true and env.ssao_enabled == true \
+			and str(_gfx.applied_state().get("quality_tier", "")) == QualityTierRef.HIGH,
+		"tier=%s" % str(_gfx.applied_state().get("quality_tier")))
+	_gfx.set_environment_target(null)
+
+
+## Web tier wiring: on the web the auto-selected band bounds the render scale
+## (never above the band's own ladder row) and caps the LOW band at 30 fps;
+## desktop keeps the account row and the player's Max FPS untouched.
+func _test_tier_web_scale_and_fps() -> void:
+	print("--- web tier wiring: render scale cap + LOW frame cap ---")
+	var low_scale: float = float(GraphicsPresetsData.row("quality_tiers", 0).get("render_scale", -1.0))
+	var medium_scale: float = float(GraphicsPresetsData.row("quality_tiers", 1).get("render_scale", -1.0))
+	_ok("render scale law: web never renders above the band's row (medium %.2f, low %.2f)" % [medium_scale, low_scale],
+		is_equal_approx(_gfx.render_scale_for("medium", 1.0, true), medium_scale) \
+			and is_equal_approx(_gfx.render_scale_for("low", 1.0, true), low_scale) \
+			and is_equal_approx(_gfx.render_scale_for("high", 1.0, true), 1.0))
+	_ok("render scale law: a lower player choice still applies, desktop is uncapped",
+		is_equal_approx(_gfx.render_scale_for("medium", 0.5, true), 0.5) \
+			and is_equal_approx(_gfx.render_scale_for("low", low_scale, false), low_scale) \
+			and is_equal_approx(_gfx.render_scale_for("medium", 1.0, false), 1.0))
+	_ok("frame cap law: web LOW caps at %d fps, lower wins, MEDIUM/desktop untouched" % int(_gfx.WEB_LOW_MAX_FPS),
+		int(_gfx.max_fps_for("low", 60, true)) == int(_gfx.WEB_LOW_MAX_FPS) \
+			and int(_gfx.max_fps_for("low", 24, true)) == 24 \
+			and int(_gfx.max_fps_for("low", 0, true)) == int(_gfx.WEB_LOW_MAX_FPS) \
+			and int(_gfx.max_fps_for("medium", 60, true)) == 60 \
+			and int(_gfx.max_fps_for("low", 60, false)) == 60 \
+			and int(_gfx.max_fps_for("high", 0, true)) == 0)
+	# The applied path, as a browser sees it (web_override stands in for
+	# OS.has_feature("web"), which a headless run cannot flip).
+	_gfx.web_override = 1
+	_write("graphics_quality", 2)
+	_write("max_fps", 60)
+	QualityTierRef.install("medium", {}, "test")
+	_gfx.refresh_graphics_settings()
+	_ok("web MEDIUM band + default high account row applies the MEDIUM render scale",
+		is_equal_approx(float(root.scaling_3d_scale), medium_scale) \
+			and is_equal_approx(float(_gfx.applied_state().quality_scale), medium_scale),
+		"scaling_3d_scale=%f want=%f" % [root.scaling_3d_scale, medium_scale])
+	_ok("web MEDIUM band keeps the player's 60 fps", Engine.max_fps == 60,
+		"Engine.max_fps=%d" % Engine.max_fps)
+	QualityTierRef.install("low", {}, "test")
+	_gfx.refresh_graphics_settings()
+	_ok("web LOW band applies the LOW render scale and the %d fps cap" % int(_gfx.WEB_LOW_MAX_FPS),
+		is_equal_approx(float(root.scaling_3d_scale), low_scale) \
+			and Engine.max_fps == int(_gfx.WEB_LOW_MAX_FPS),
+		"scaling_3d_scale=%f Engine.max_fps=%d" % [root.scaling_3d_scale, Engine.max_fps])
+	_write("max_fps", 20)
+	_ok("web LOW band: a 20 fps player choice is not raised to the cap", Engine.max_fps == 20,
+		"Engine.max_fps=%d" % Engine.max_fps)
+	_write("max_fps", 60)
+	_gfx.web_override = -1
+	QualityTierRef.install("high", {}, "test-restore")
+	_write("graphics_quality", 2)
+	_gfx.refresh_graphics_settings()
 
 
 ## graphics_quality, antialiasing, shadow_quality, max_fps: each moves a real

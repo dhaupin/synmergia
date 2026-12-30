@@ -87,6 +87,20 @@ func _run() -> void:
 	_check("A4 the bands are ordered", low.grass_density_mult < high.grass_density_mult
 		and low.detail_density_mult < high.detail_density_mult)
 
+	# A4b: the catalog keys the records q_low / q_medium / q_high while the
+	# bands are named low / medium / high. catalog_key is the one door, so
+	# auto-select installs the band it picked instead of falling back to HIGH.
+	var medium = load("res://data/quality/q_medium.tres")
+	var catalog := {"q_low": low, "q_medium": medium, "q_high": high}
+	_check("A4b catalog_key finds the q_<band> records",
+		medium != null
+		and QualityTier.catalog_key(catalog, QualityTier.LOW) == "q_low"
+		and QualityTier.catalog_key(catalog, QualityTier.MEDIUM) == "q_medium"
+		and QualityTier.catalog_key(catalog, QualityTier.HIGH) == "q_high")
+	_check("A4b catalog_key keeps a plainly keyed catalog and refuses a missing band",
+		QualityTier.catalog_key({"medium": medium}, QualityTier.MEDIUM) == "medium"
+		and QualityTier.catalog_key(catalog, "ultra") == "")
+
 	# A5/A6: the prop layer derives fewer props on the low band -- the
 	# multiplier is actually READ, not just stored.
 	var layer = _make_layer()

@@ -15,3 +15,4 @@ speed_percent = 25.0
 stat_modifiers = {"strength": 10}
 stat_multipliers = {"cooldown_reduction": 0.25, "mana_regen": 8.0, "effect_duration_mult": 0.25}
 show_in_buff_bar = true
+icon_path = "res://icons/buffs/overcharge.png"

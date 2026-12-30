@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_strand_keeper_storm_n1"
+weather_event = "storm_pack"
+weather_band = "storm"
+dialogue_id = "strand_keeper_greeting"
+node_index = 1
+speaker = "Strand Keeper"
+priority = 0
+text = "Nexus Central. The Synthetic Collective works beneath the old machine's ribs -- timber against hull, conduit under plaza. In a storm the plaza keeps the water, and the workshop outlives its owner still."

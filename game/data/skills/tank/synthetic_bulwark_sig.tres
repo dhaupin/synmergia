@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "synthetic_bulwark_sig"
 display_name = "Bulwark Override"
 description = "SIGNATURE Akkan Bulwark technique filtered through synthetic precision. An impenetrable defensive matrix that scales with the user's maximum health."
+icon_path = "res://icons/skills/synthetic_bulwark_sig.png"
 skill_type = 3
 target_type = 2
 mana_cost = 150

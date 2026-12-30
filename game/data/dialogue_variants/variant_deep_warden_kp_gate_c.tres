@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_deep_warden_kp_gate_c"
+weather_event = "kp_gate"
+weather_band = "aurora"
+dialogue_id = "deep_warden_greeting"
+node_index = 0
+speaker = "Deep Warden"
+priority = 1
+visit_ordinal = 2
+text = "Look up through the hollow. The aurora is full and the green gate is open. The old keepers called it the hour the stone remembers; down here I call it a reason to count twice."

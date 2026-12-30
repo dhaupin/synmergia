@@ -55,6 +55,16 @@ export default {
       },
     },
     {
+      path: '/codex/graph',
+      priority: '0.6',
+      changefreq: 'weekly',
+      meta: {
+        title: 'Data graph | Synmergia',
+        description:
+          'The public data graph of Synmergia: every declared family with its record and edge counts, orphan records, and dangling references with their acknowledged baselines — read straight from the same relation declaration the Codex uses.',
+      },
+    },
+    {
       path: '/lore',
       priority: '0.7',
       changefreq: 'monthly',

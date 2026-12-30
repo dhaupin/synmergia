@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_herald_deed_saltwind_n1"
+weather_event = ""
+weather_band = ""
+deed_plot = "plot_saltwind_shelf"
+dialogue_id = "concord_herald_intro"
+node_index = 1
+speaker = "Concord Herald"
+priority = 2
+visit_ordinal = 0
+text = "A ledger that happens to be made of stone. Steed deeds and degree stakes are sealed at this pillar, and your Saltwind Shelf deed sits on the page with the long view. Proof you did the thing, not a promise that you will."

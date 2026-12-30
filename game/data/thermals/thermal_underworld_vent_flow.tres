@@ -15,5 +15,4 @@ radius = 8.0
 column_height = 60.0
 strength = 0.45
 launch_speed = 26.0
-feeds_thermal_id = ""
 lore = "The gentle vein: a smaller crack that exhales over the mycelium field. The Warden says the flow vein is the underworld's own breath -- slow, patient, and waking nobody."

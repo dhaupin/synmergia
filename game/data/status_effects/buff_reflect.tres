@@ -13,3 +13,4 @@ damage_reflect = 0.30
 duration = 8.0
 stat_modifiers = {"vitality": 10}
 show_in_buff_bar = true
+icon_path = "res://icons/buffs/reflect.png"

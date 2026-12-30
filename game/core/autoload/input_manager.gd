@@ -42,13 +42,15 @@ var _camera_move: Vector2 = Vector2.ZERO
 ## TouchHud component (res://ui/components/virtual_joystick.gd).
 ## The identifier must never collide with Godot's native VirtualJoystick
 ## class, which the old script's class_name shadowed until parse.
-const TouchHud = preload("res://ui/components/virtual_joystick.gd")
+## It is a touch-only UI screen (T097): loaded when the touch HUD mounts,
+## not with the autoload compile.
+const TOUCH_HUD_PATH := "res://ui/components/virtual_joystick.gd"
 const PointerLaw = preload("res://core/input/pointer_law.gd")
 ## The ONE shape of the Settings > Controls keybind rows: setting key -> the
 ## InputMap action it drives + the authored default. Resolved by SCRIPT PATH so
 ## a tree whose class cache predates the file still parses.
 const KeybindLaw = preload("res://core/input/keybind_law.gd")
-var _virtual_joystick: TouchHud = null
+var _virtual_joystick = null
 
 ## The touch HUD's mount override. `1` forces it, `0` refuses it, anything else
 ## is refused BY NAME (see parse_touch_hud_env) and the capability answer rules.
@@ -278,7 +280,7 @@ func touch_hud_gate() -> Dictionary:
 ## Panels opened/closed (MenuManager funnel). Forwards to the touch HUD
 ## so it yields while any panel is up (feedback #3: panels over touch).
 func set_touch_hud_panels_open(open_now: bool) -> void:
-	var vj := get_virtual_joystick()
+	var vj = get_virtual_joystick()
 	if vj != null and vj.has_method("set_panels_open"):
 		vj.set_panels_open(open_now)
 
@@ -410,8 +412,11 @@ func _on_joy_connection_changed(device: int, connected: bool) -> void:
 func _create_virtual_joystick() -> void:
 	if _virtual_joystick:
 		return
+	var touch_hud: Script = load(TOUCH_HUD_PATH)
+	if touch_hud == null:
+		return
 
-	_virtual_joystick = TouchHud.new()
+	_virtual_joystick = touch_hud.new()
 	add_child(_virtual_joystick)
 	_virtual_joystick.joystick_moved.connect(_on_virtual_joystick_moved)
 	_virtual_joystick.joystick_released.connect(_on_virtual_joystick_released)
@@ -735,8 +740,10 @@ func set_touch_ui_visible(visible: bool) -> void:
 		PlayerConfig.set_account_setting("touch_controls", visible)
 
 ## Direct access for scenes that bridge touch-HUD signals (world_playable
-## connects camera_look into the player's ThirdPersonCamera).
-func get_virtual_joystick() -> TouchHud:
+## connects camera_look into the player's ThirdPersonCamera). Untyped on
+## purpose: naming TouchHud here made the compiler load the touch HUD with
+## the autoloads (T097); the script loads only when the touch HUD mounts.
+func get_virtual_joystick():
 	return _virtual_joystick
 
 ## Install every saved keycode into InputMap. Returns how many rows applied.

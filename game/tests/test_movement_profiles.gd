@@ -2,8 +2,7 @@ extends SceneTree
 
 ## Movement Design System smoke test: profiles load from
 ## data/movement_profiles/, values resolve, and the archetypes differ in
-## the ways gameplay depends on (ambient NPCs can't sprint; mechanical
-## can't jump). Run: godot --headless --path . --script res://tests/test_movement_profiles.gd
+## the ways gameplay depends on (mechanical bodies can't jump). Run: godot --headless --path . --script res://tests/test_movement_profiles.gd
 ##
 ## NOTE: use _initialize(), not _init() -- _init runs before autoloads
 ## are attached to root, so DataService would not be resolvable yet.
@@ -34,9 +33,8 @@ func _initialize() -> void:
 	var standard = _ds.get_movement_profile("movement_standard")
 	var quadruped = _ds.get_movement_profile("movement_quadruped")
 	var mechanical = _ds.get_movement_profile("movement_mechanical")
-	var ambient = _ds.get_movement_profile("movement_npc_ambient")
 
-	for p in [standard, quadruped, mechanical, ambient]:
+	for p in [standard, quadruped, mechanical]:
 		if p == null:
 			push_error("FAIL: a canonical profile is missing")
 			ok = false
@@ -69,9 +67,9 @@ func _initialize() -> void:
 		ok = false
 	else:
 		print("[OK] flying mount kind-derives to movement_aerial")
-	gullwing.movement_profile_id = "movement_npc_ambient"
+	gullwing.movement_profile_id = "movement_quadruped"
 	resolved = _ds.get_mount_movement_profile(gullwing)
-	if resolved == null or resolved.id != "movement_npc_ambient":
+	if resolved == null or resolved.id != "movement_quadruped":
 		push_error("FAIL: explicit mount override lost")
 		ok = false
 	else:
@@ -106,15 +104,12 @@ func _initialize() -> void:
 		else:
 			print("[OK] quadruped outpaces standard (%.1f vs %.1f)" % [quadruped.sprint_speed, standard.sprint_speed])
 
-		# 3. capability gates: ambient NPCs never sprint/jump; machines never jump
-		if ambient.allow_sprint or ambient.allow_jump:
-			push_error("FAIL: ambient NPC profile must disable sprint+jump")
-			ok = false
-		elif mechanical.allow_jump:
+		# 3. capability gate: machines never jump
+		if mechanical.allow_jump:
 			push_error("FAIL: mechanical profile must disable jump")
 			ok = false
 		else:
-			print("[OK] capability gates correct (ambient: no sprint/jump; mechanical: no jump)")
+			print("[OK] capability gate correct (mechanical: no jump)")
 
 		# 4. speeds resolve through the stance helper
 		var walk: float = standard.get_ground_speed("walk")

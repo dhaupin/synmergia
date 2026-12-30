@@ -12,3 +12,4 @@ effect_type = 4
 duration = 6.0
 stat_modifiers = {"strength": -12}
 show_in_buff_bar = true
+icon_path = "res://icons/status/hex.png"

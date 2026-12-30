@@ -14,6 +14,7 @@ nodes = [
         "choices": [
             {"text": "What is this pillar, exactly?", "next_node": 1},
             {"text": "What does the Concord keep?", "next_node": 2},
+            {"text": "Where should I walk next?", "next_node": 4},
             {"text": "Just looking. Farewell.", "next_node": -1}
         ]
     },
@@ -36,6 +37,11 @@ nodes = [
     {
         "speaker": "Concord Herald",
         "text": "The pillar keeps its own ledger. Come back when you have a deed to seal - not a story about one. May your deed ride true.",
+        "choices": []
+    },
+    {
+        "speaker": "Concord Herald",
+        "text": "The pillar keeps a line for every place walked. Ask again when the record is quiet.",
         "choices": []
     }
 ]

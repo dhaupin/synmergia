@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "human_tracker_sig"
 display_name = "Adaptive Trap"
 description = "SIGNATURE Synthetic Tracker technique through human adaptability. Deploys an adaptive trap that identifies and exploits the weakest resistance of caught enemies."
+icon_path = "res://icons/skills/human_tracker_sig.png"
 skill_type = 1
 target_type = 2
 mana_cost = 80

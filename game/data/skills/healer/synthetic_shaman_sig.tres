@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "synthetic_shaman_sig"
 display_name = "Redundancy Link"
 description = "SIGNATURE Akkan Shaman technique filtered through synthetic logic. A failsafe healing network that prioritizes the most critical ally."
+icon_path = "res://icons/skills/synthetic_shaman_sig.png"
 skill_type = 5
 target_type = 2
 mana_cost = 130
