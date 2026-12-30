@@ -17763,9 +17763,9 @@ Task key (same key as round 8): T151-SYN-16B6T. Branch
    passed). CI mesh-soak job PASS on `086abf50` (run 52758918708, job
    163294364625, 3 min 24 s, 7 rungs, artifact `ci_086abf50/mesh-soak.log`,
    log ends `[ci-soak] all requested mesh rungs PASS`); final PR head checks
-   are the merge gate. `check_docs_links.py` OK (403 files); `task_ids.py
-   check --legacy` OK (114 rows, max T151; legacy warnings only); `git diff
-   --check` clean; changed files ASCII and no tabs.
+   are the merge gate. `check_docs_links.py` OK (after merging `cairn`);
+   `task_ids.py check --legacy` OK (114 rows, max T152; legacy warnings
+   only); `git diff --check` clean; changed files ASCII and no tabs.
 
 Report: [`labs/reports/T151-SYN-16B6T_NET_SCALE_ROUND9.md`](./reports/T151-SYN-16B6T_NET_SCALE_ROUND9.md).
 
