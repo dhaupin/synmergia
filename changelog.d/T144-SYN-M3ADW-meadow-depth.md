@@ -42,8 +42,11 @@
 
 ### Changed
 
-- **Web pack.** `web/game.pck` 36,378,668 bytes (+10,016), hash
-  `7c45dba1df70fa7fc72729b460ba2a8436f9b73f3d52cb42ebac208eb0d2e863` (was
+- **Web pack.** `web/game.pck` 36,387,576 bytes (+18,924 over round 2's
+  36,368,652; pre-merge 36,378,668), hash
+  `f0e2b136779160674acf528dc66c52945ac2892744a7064735921752d940faf1`
+  (re-exported after merging `cairn` `bb81aac4`; pre-merge
+  `7c45dba1df70fa7fc72729b460ba2a8436f9b73f3d52cb42ebac208eb0d2e863`; round 2
   `3fe150f31e58f3d7c957f95a40573aecc2816f68598ae8a79e22fda5df545ac6`).
 
 ### Notes

@@ -16842,8 +16842,9 @@ Report: [`labs/reports/T143-SYN-G7RSC_GRASS_CARPET.md`](./reports/T143-SYN-G7RSC
 ## 2026-12-30e -- T144-SYN-M3ADW -- world look round 3: meadow depth
 
 Task key: `T144-SYN-M3ADW`. Branch cut from `cairn` at `efaf29ed` (PR #451,
-round 2). No sky, atmosphere, fog, tonemap, splat texture, `CREDITS.md` or
-data record touched; no new binary texture; no new config leaf.
+round 2), merged with `origin/cairn` `bb81aac4` (PR #452, PR #453) before the
+final gates and export. No sky, atmosphere, fog, tonemap, splat texture,
+`CREDITS.md` or data record touched; no new binary texture; no new config leaf.
 
 1. **DEPTH LAW.** `grass_carpet.gd` tiers: MEDIUM 740k sites/km2 / cap 60,000
    (field 518k with the 0.7 grass mult, was 164k), HIGH 760k / 62,000 (was
@@ -16877,17 +16878,21 @@ data record touched; no new binary texture; no new config leaf.
    2.67M -> 6.20M, 145.52 -> 148.12 MB, 14,689 -> 47,127 instances. MEDIUM
    spawn band 21,422 base clumps (was 6,856; control 37,791). HIGH 136-139k
    instances / 17.9-18.3M primitives; LOW 1.2-1.4k instances / 1.43-1.66M.
-6. **GATES.** import 0 errors; smoke 25/0 (131 s); touched 8/0
-   (`test_meadow_depth_t144` new 48/0, `test_grass_carpet_t143` 61/0,
-   `test_terrain_splat_skin` 135 green, `test_prop_module_split`,
-   `test_foliage_look`, `test_grass_carpet_settles`, `test_grass_night`,
-   `test_quality_tier`); `--lint-sets` OK (831 names, 884 runnable, 53
-   pinned); `check_docs_links.py` OK; `task_ids.py check` OK; `npm run
-   check:data` OK (58 categories, 104 leaves); `sync:data` timestamp-only
-   change reverted; `test:codex-graph` 14/0; `verify:codex` 18/0; tsc exit 0;
-   tresridge lint 1,449 records / 3,608 edges, 0/0, graph 0/0/0 (1 not
-   inferable); web shell runtime + check OK; web export OK, pack 36,378,668
-   bytes (+10,016), `web/game.pck.hash` `7c45dba1df70fa7fc72729b460ba2a8436f9b73f3d52cb42ebac208eb0d2e863`.
+6. **GATES.** import 0 errors; smoke 25/0 (131 s; 25/0 again after the merge,
+   186 s); touched 8/0 (`test_meadow_depth_t144` new 48/0,
+   `test_grass_carpet_t143` 61/0, `test_terrain_splat_skin` 135 green,
+   `test_prop_module_split`, `test_foliage_look`, `test_grass_carpet_settles`,
+   `test_grass_night`, `test_quality_tier`); `--lint-sets` OK (832 names, 885
+   runnable, 53 pinned after the merge; 831 / 884 before);
+   `check_docs_links.py` OK (385 files); `task_ids.py check` OK (110 rows, max
+   T145); `npm run check:data` OK (58 categories, 104 leaves); `sync:data`
+   timestamp-only change reverted; `test:codex-graph` 14/0; `verify:codex`
+   18/0; tsc exit 0; tresridge lint 1,449 records / 3,608 edges, 0/0, graph
+   0/0/0 (1 not inferable); web shell runtime + check OK; web export OK
+   (re-exported after the merge), pack 36,387,576 bytes (pre-merge 36,378,668;
+   round 2 36,368,652), `web/game.pck.hash`
+   `f0e2b136779160674acf528dc66c52945ac2892744a7064735921752d940faf1`
+   (pre-merge `7c45dba1...`).
 
 ## 2026-12-30f -- T145-SYN-4BFK9 -- scale round 4 item 4: real-network path, two-runner attempt, churn mesh rungs
 

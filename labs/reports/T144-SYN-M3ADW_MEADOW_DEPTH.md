@@ -1,7 +1,11 @@
 # T144-SYN-M3ADW -- world look round 3: meadow depth
 
 Task key: `T144-SYN-M3ADW`. Branch `feat/T144-SYN-M3ADW` cut from `cairn`
-`efaf29ed` (PR #451, round 2). This round closes the five gaps the round-2
+`efaf29ed` (PR #451, round 2), then merged with `origin/cairn` `bb81aac4`
+(PR #452 `T144-SYN-EMGD9`, PR #453 `T145-SYN-4BFK9`) before the final gates
+and export; the merge touched no file of this round (it added mesh and
+coordinator scripts and tests, appended `labs/TASKS.md` and one
+`scripts/testsets.conf` line). This round closes the five gaps the round-2
 report ([T143-SYN-G7RSC](./T143-SYN-G7RSC_GRASS_CARPET.md), section 7) listed,
 in that order: near-field coverage at MEDIUM plus the cut-cell face-diagonal
 fold; plants that read as plants at 20 m (plumes, flower heads, drifts, sparse
@@ -197,7 +201,10 @@ sparse flat-shaded tufts, no sparse layers (595 clumps at spawn, 688 at hill).
 
 `web.jpg` (1920x1080 capture of the 1280x719 CSS cloud-browser tab): the web
 export (`web/game.pck` hash `7c45dba1...`, the site home page showed
-"current build · 7c45dba") served by the Vite dev server at `/game/index.html`
+"current build · 7c45dba" -- the frame predates the `cairn` merge; the final
+re-exported pack is `f0e2b136...`, and the merge only added the mesh and
+coordinator scripts and their test, which the globe view does not load)
+served by the Vite dev server at `/game/index.html`
 in the Freebuff cloud browser (Chromium, WebGL2, `crossOriginIsolated` true).
 Reached the world through the page's own `window.SynmergiaAgent` wire
 (Start playing -> Continue offline -> Play -> GlobeWorld), noon via a JS
@@ -285,11 +292,13 @@ Reading:
 All run on the final working tree, Godot 4.7.2 (headless), on 2026-12-30.
 
 - import (`/tmp/godot --headless --path game --import`): exit 0, 0 errors.
-- smoke set: **25 passed, 0 failed** (131 s).
-- touched tests (runner, 8 at once, 26 s): `test_meadow_depth_t144` (new),
-  `test_grass_carpet_t143`, `test_terrain_splat_skin`, `test_prop_module_split`,
-  `test_foliage_look`, `test_grass_carpet_settles`, `test_grass_night`,
-  `test_quality_tier`: **8 passed, 0 failed**.
+- smoke set: **25 passed, 0 failed** (131 s; 25 passed, 0 failed again after
+  the `cairn` merge, 186 s).
+- touched tests (runner, 8 at once, 26 s before the merge, 57 s after):
+  `test_meadow_depth_t144` (new), `test_grass_carpet_t143`,
+  `test_terrain_splat_skin`, `test_prop_module_split`, `test_foliage_look`,
+  `test_grass_carpet_settles`, `test_grass_night`, `test_quality_tier`:
+  **8 passed, 0 failed**.
 - `test_meadow_depth_t144` (new, `game/tests/test_meadow_depth_t144.gd`,
   registered in the `[world]` set next to `test_grass_carpet_t143`):
   **48 checks, 48 passed, 0 failed** on a direct run. Covers: tier ordering,
@@ -314,8 +323,9 @@ All run on the final working tree, Godot 4.7.2 (headless), on 2026-12-30.
   own site budgets now exceed the old 250k probe and would all hit the same
   cap), and T9 accepts a reed that either stands on the land band with splat
   grass or wades the shallow rim (`wade_ok`).
-- `--lint-sets`: OK (831 names declared, 884 runnable tests on disk, 53
-  pinned `[untriaged]`).
+- `--lint-sets`: OK (832 names declared, 885 runnable tests on disk, 53
+  pinned `[untriaged]` after the merge added `test_mesh_coordinator_tick`;
+  831 / 884 before the merge).
 - `scripts/check_docs_links.py`: OK (379 files).
 - `scripts/task_ids.py check`: OK after this report and the TASKS row were
   added (max T144).
@@ -335,10 +345,18 @@ All run on the final working tree, Godot 4.7.2 (headless), on 2026-12-30.
   asset, 14 listed, 2 R2-served). `python3 scripts/check_web_shell.py`: OK
   (12 tracked shell files, 2 R2-served files absent).
 - web export (`/tmp/godot --headless --path game --export-pack "Web Default"
-  ../web/game.pck`): exit 0. Pack **36,378,668 bytes** (+10,016 over round
-  2's 36,368,652). `web/game.pck.hash` =
-  `7c45dba1df70fa7fc72729b460ba2a8436f9b73f3d52cb42ebac208eb0d2e863` (was
-  `3fe150f31e58f3d7c957f95a40573aecc2816f68598ae8a79e22fda5df545ac6`).
+  ../web/game.pck`): exit 0, re-exported after the merge. Pack **36,387,576
+  bytes** (+18,924 over round 2's 36,368,652; the pre-merge export of this
+  round was 36,378,668, +10,016). `web/game.pck.hash` =
+  `f0e2b136779160674acf528dc66c52945ac2892744a7064735921752d940faf1`
+  (pre-merge `7c45dba1df70fa7fc72729b460ba2a8436f9b73f3d52cb42ebac208eb0d2e863`;
+  round 2 `3fe150f31e58f3d7c957f95a40573aecc2816f68598ae8a79e22fda5df545ac6`).
+- merged-cairn confirmation: import exit 0 (only the two pre-existing
+  Fontconfig warnings), `--lint-sets` OK, web shell runtime gate and
+  `check_web_shell.py` OK on the new hash, the 8 touched tests 8/0 and the
+  smoke set 25/0 as above. `check:data`, `sync:data`, codex graph, `tsc` and
+  tresridge were run before the merge; the merged commits touched no data
+  record, TS file or `game/data` file.
 
 Test-lane note: the runner writes its per-test logs to `/tmp/syn_*.log`;
 files from other chats in the shared `/tmp` are owned by other users, so a
