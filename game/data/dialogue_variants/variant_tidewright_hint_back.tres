@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_tidewright_hint_back"
+hint_return = "arrived"
+dialogue_id = "tidewright_fenwick_intro"
+node_index = 0
+speaker = "Haven Tidewright"
+priority = 3
+text = "You asked where to walk and came back from {hinted_place}. Good. I have fitted a fence to less sure feet than yours. Sit by the tar bucket and tell me what the road is like."

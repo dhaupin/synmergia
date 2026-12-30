@@ -37,13 +37,19 @@ const SPEAKERS := [
 		"some": "variant_ferryman_next_place", "none": "variant_ferryman_next_place_done"},
 	{"tree": "jeweler_haven_intro", "speaker": "Haven Jeweler", "node": 5,
 		"some": "variant_jeweler_next_place", "none": "variant_jeweler_next_place_done"},
+	{"tree": "sundered_salvor_talk", "speaker": "Mag", "node": 9,
+		"some": "variant_salvor_next_place", "none": "variant_salvor_next_place_done"},
+	{"tree": "tidewright_fenwick_intro", "speaker": "Haven Tidewright", "node": 5,
+		"some": "variant_tidewright_next_place", "none": "variant_tidewright_next_place_done"},
 ]
 const NEXT_ROWS := [
-	"variant_warden_next_place", "variant_warden_next_place_done",
-	"variant_elder_next_place", "variant_elder_next_place_done",
-	"variant_herald_next_place", "variant_herald_next_place_done",
+	"variant_warden_next_place", "variant_warden_next_place_b", "variant_warden_next_place_done",
+	"variant_elder_next_place", "variant_elder_next_place_b", "variant_elder_next_place_done",
+	"variant_herald_next_place", "variant_herald_next_place_b", "variant_herald_next_place_done",
 	"variant_ferryman_next_place", "variant_ferryman_next_place_b", "variant_ferryman_next_place_done",
 	"variant_jeweler_next_place", "variant_jeweler_next_place_b", "variant_jeweler_next_place_done",
+	"variant_salvor_next_place", "variant_salvor_next_place_done",
+	"variant_tidewright_next_place", "variant_tidewright_next_place_done",
 ]
 
 var _pass: int = 0
@@ -182,7 +188,7 @@ func _run() -> void:
 			next_rows.append(row)
 			rows_by_id[str(row.id)] = row
 	_check(next_rows.size() == NEXT_ROWS.size(),
-		"exactly twelve rows carry the next_unwalked condition", "%d rows" % next_rows.size())
+		"exactly nineteen rows carry the next_unwalked condition", "%d rows" % next_rows.size())
 	var bad_rows: Array = []
 	for rid in NEXT_ROWS:
 		if not rows_by_id.has(rid):
@@ -214,7 +220,7 @@ func _run() -> void:
 					or str(row.get("next_unwalked")) != state:
 				speaker_bad.append("%s wiring" % rid)
 	_check(speaker_bad.is_empty(),
-		"the five named speakers each own one some row and one none row on their Where should I walk next node", str(speaker_bad))
+		"the seven named speakers each own one some row and one none row on their Where should I walk next node", str(speaker_bad))
 	_check(bad_rows.is_empty(),
 		"every row carries the condition, the shared placeholder and clean ASCII voice", str(bad_rows))
 

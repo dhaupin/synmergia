@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_salvor_next_place_done"
+next_unwalked = "none"
+dialogue_id = "sundered_salvor_talk"
+node_index = 9
+speaker = "Mag"
+priority = -1
+text = "Every place the record keeps has seen your boots, and I have nothing left to haul from it. The record says: {next_unwalked}. Sit down before the tide changes its mind."

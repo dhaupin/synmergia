@@ -191,6 +191,15 @@ const PINS := {
 	"variant_ferryman_hint_back_b": "You took the road I named -- {hinted_place}. Dry ground under your boots and a story for the crossing. I will take that trade.",
 	"variant_jeweler_hint_back": "You went to {hinted_place}? Good. A road walked is worth more than a road talked about, and I do not say that to everyone who leans on this bench.",
 	"variant_jeweler_hint_back_b": "Back from {hinted_place}, dear? Then you have seen something worth the walking. Do not drip on the pearl.",
+	"variant_warden_next_place_b": "You ask again, and the record still keeps an unwalked place. It says: {next_unwalked}. I count what is walked; only your boots can make the count move.",
+	"variant_elder_next_place_b": "Still restless, young one? There is ground past the fence that has not met your feet. Read it plainly: {next_unwalked}.",
+	"variant_herald_next_place_b": "The pillar does not change its answer for a second asking. The record says: {next_unwalked}. A walked place writes its own line.",
+	"variant_salvor_next_place": "Where should you walk? I only know what the tide gives back, and that is no road. The record says: {next_unwalked}. Walk it on dry ground and come back with something to show.",
+	"variant_salvor_next_place_done": "Every place the record keeps has seen your boots, and I have nothing left to haul from it. The record says: {next_unwalked}. Sit down before the tide changes its mind.",
+	"variant_salvor_hint_back": "You asked where to walk and you went to {hinted_place}. Good. I trust a pair of boots that come back muddy more than a promise that stays dry.",
+	"variant_tidewright_next_place": "Where should you walk? I know the yard and the moor bank and the fence that keeps them apart, and that is about the reach of me. The record says: {next_unwalked}. Go and see what stands there, and come back with your boots dry.",
+	"variant_tidewright_next_place_done": "You have walked every place the record keeps -- more ground than my fence ever held. The record says: {next_unwalked}. Rest your boots while the timber dries.",
+	"variant_tidewright_hint_back": "You asked where to walk and came back from {hinted_place}. Good. I have fitted a fence to less sure feet than yours. Sit by the tar bucket and tell me what the road is like.",
 }
 
 const VOICE_FORBIDDEN := ["tech", "magic", "god", "ai ", " sentience", "pvp"]

@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-30T02:13:41.338Z",
+  "lastSyncedAt": "2026-12-30T10:59:44.654Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -12,7 +12,7 @@
     "containers": 1,
     "content_packs": 2,
     "currencies": 5,
-    "dialogue_variants": 134,
+    "dialogue_variants": 143,
     "dialogues": 20,
     "enemies": 32,
     "events": 1,
@@ -12214,6 +12214,21 @@
       "_sourceFile": "game/data/dialogue_variants/variant_elder_next_place.tres",
       "_scriptClass": "DialogueVariantData"
     },
+    "variant_elder_next_place_b": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_elder_next_place_b",
+      "next_unwalked": "some",
+      "dialogue_id": "village_elder_greeting",
+      "node_index": 9,
+      "speaker": "Village Elder",
+      "priority": -1,
+      "visit_ordinal": 1,
+      "text": "Still restless, young one? There is ground past the fence that has not met your feet. Read it plainly: {next_unwalked}.",
+      "_sourceFile": "game/data/dialogue_variants/variant_elder_next_place_b.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
     "variant_elder_next_place_done": {
       "script": {
         "_extResource": "1"
@@ -12888,6 +12903,21 @@
       "_sourceFile": "game/data/dialogue_variants/variant_herald_next_place.tres",
       "_scriptClass": "DialogueVariantData"
     },
+    "variant_herald_next_place_b": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_herald_next_place_b",
+      "next_unwalked": "some",
+      "dialogue_id": "concord_herald_intro",
+      "node_index": 4,
+      "speaker": "Concord Herald",
+      "priority": -1,
+      "visit_ordinal": 1,
+      "text": "The pillar does not change its answer for a second asking. The record says: {next_unwalked}. A walked place writes its own line.",
+      "_sourceFile": "game/data/dialogue_variants/variant_herald_next_place_b.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
     "variant_herald_next_place_done": {
       "script": {
         "_extResource": "1"
@@ -13183,6 +13213,20 @@
       "_sourceFile": "game/data/dialogue_variants/variant_salvor_fog_n2.tres",
       "_scriptClass": "DialogueVariantData"
     },
+    "variant_salvor_hint_back": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_salvor_hint_back",
+      "hint_return": "arrived",
+      "dialogue_id": "sundered_salvor_talk",
+      "node_index": 0,
+      "speaker": "Mag",
+      "priority": 3,
+      "text": "You asked where to walk and you went to {hinted_place}. Good. I trust a pair of boots that come back muddy more than a promise that stays dry.",
+      "_sourceFile": "game/data/dialogue_variants/variant_salvor_hint_back.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
     "variant_salvor_lore_strait": {
       "script": {
         "_extResource": "1"
@@ -13195,6 +13239,34 @@
       "priority": 0,
       "text": "The record names this water plainly: {lore_detail}. The shoal has been taking hulls since.",
       "_sourceFile": "game/data/dialogue_variants/variant_salvor_lore_strait.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_salvor_next_place": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_salvor_next_place",
+      "next_unwalked": "some",
+      "dialogue_id": "sundered_salvor_talk",
+      "node_index": 9,
+      "speaker": "Mag",
+      "priority": -1,
+      "text": "Where should you walk? I only know what the tide gives back, and that is no road. The record says: {next_unwalked}. Walk it on dry ground and come back with something to show.",
+      "_sourceFile": "game/data/dialogue_variants/variant_salvor_next_place.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_salvor_next_place_done": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_salvor_next_place_done",
+      "next_unwalked": "none",
+      "dialogue_id": "sundered_salvor_talk",
+      "node_index": 9,
+      "speaker": "Mag",
+      "priority": -1,
+      "text": "Every place the record keeps has seen your boots, and I have nothing left to haul from it. The record says: {next_unwalked}. Sit down before the tide changes its mind.",
+      "_sourceFile": "game/data/dialogue_variants/variant_salvor_next_place_done.tres",
       "_scriptClass": "DialogueVariantData"
     },
     "variant_salvor_storm": {
@@ -13378,6 +13450,48 @@
       "priority": 1,
       "text": "Warm storm and the treeline pushing at the fence. I patch what the Bloom leans on, and I charge the same whether it is rain or roots doing the leaning.",
       "_sourceFile": "game/data/dialogue_variants/variant_tidewright_bloom.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_tidewright_hint_back": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_tidewright_hint_back",
+      "hint_return": "arrived",
+      "dialogue_id": "tidewright_fenwick_intro",
+      "node_index": 0,
+      "speaker": "Haven Tidewright",
+      "priority": 3,
+      "text": "You asked where to walk and came back from {hinted_place}. Good. I have fitted a fence to less sure feet than yours. Sit by the tar bucket and tell me what the road is like.",
+      "_sourceFile": "game/data/dialogue_variants/variant_tidewright_hint_back.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_tidewright_next_place": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_tidewright_next_place",
+      "next_unwalked": "some",
+      "dialogue_id": "tidewright_fenwick_intro",
+      "node_index": 5,
+      "speaker": "Haven Tidewright",
+      "priority": -1,
+      "text": "Where should you walk? I know the yard and the moor bank and the fence that keeps them apart, and that is about the reach of me. The record says: {next_unwalked}. Go and see what stands there, and come back with your boots dry.",
+      "_sourceFile": "game/data/dialogue_variants/variant_tidewright_next_place.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_tidewright_next_place_done": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_tidewright_next_place_done",
+      "next_unwalked": "none",
+      "dialogue_id": "tidewright_fenwick_intro",
+      "node_index": 5,
+      "speaker": "Haven Tidewright",
+      "priority": -1,
+      "text": "You have walked every place the record keeps -- more ground than my fence ever held. The record says: {next_unwalked}. Rest your boots while the timber dries.",
+      "_sourceFile": "game/data/dialogue_variants/variant_tidewright_next_place_done.tres",
       "_scriptClass": "DialogueVariantData"
     },
     "variant_tidewright_storm": {
@@ -13572,6 +13686,21 @@
       "priority": -1,
       "text": "I keep the count of walked ground. The record says: {next_unwalked}. Go put your feet on it, and the count follows.",
       "_sourceFile": "game/data/dialogue_variants/variant_warden_next_place.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_warden_next_place_b": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_warden_next_place_b",
+      "next_unwalked": "some",
+      "dialogue_id": "deep_warden_greeting",
+      "node_index": 11,
+      "speaker": "Deep Warden",
+      "priority": -1,
+      "visit_ordinal": 1,
+      "text": "You ask again, and the record still keeps an unwalked place. It says: {next_unwalked}. I count what is walked; only your boots can make the count move.",
+      "_sourceFile": "game/data/dialogue_variants/variant_warden_next_place_b.tres",
       "_scriptClass": "DialogueVariantData"
     },
     "variant_warden_next_place_done": {
@@ -15159,6 +15288,10 @@
               "next_node": 3
             },
             {
+              "text": "Where should I walk next?",
+              "next_node": 9
+            },
+            {
               "text": "Farewell.",
               "next_node": -1
             }
@@ -15193,6 +15326,10 @@
             {
               "text": "Do you trade across the strait?",
               "next_node": 7
+            },
+            {
+              "text": "What is the lamp on the headland?",
+              "next_node": 10
             },
             {
               "text": "Back to work.",
@@ -15287,6 +15424,34 @@
               "next_node": -1
             }
           ]
+        },
+        {
+          "speaker": "Mag",
+          "text": "Where should you walk? I only know what the tide gives back, and that is no road. The record keeps the land roads for you.",
+          "choices": [
+            {
+              "text": "Back to work.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Mag",
+          "text": "A lantern on a post with a strip of purple crystal lashed to the rail. The tide brings the crystal up out of the shoal, and I tie the best pieces where the waders can see them. It marks the ford when the fog is down, and it tells anyone who thinks the water is kind to think again.",
+          "choices": [
+            {
+              "text": "Back to work.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
         }
       ],
       "_sourceFile": "game/data/dialogues/sundered_salvor_talk.tres",
@@ -15311,6 +15476,10 @@
             {
               "text": "You keep the strait's moor banks in working order?",
               "next_node": 2
+            },
+            {
+              "text": "Where should I walk next?",
+              "next_node": 5
             }
           ]
         },
@@ -15372,6 +15541,20 @@
           "speaker": "Haven Tidewright",
           "text": "Slats are out, mind the string if you lift the bow -- kelp wrap is raw and takes a week to set a proper draw. Come storm season I repriced nothing, and the yard's still breathing.",
           "choices": []
+        },
+        {
+          "speaker": "Haven Tidewright",
+          "text": "Where should you walk? I know the yard and the moor bank and the fence between them, and that is about the reach of me. The record keeps the rest.",
+          "choices": [
+            {
+              "text": "Back to the yard.",
+              "next_node": 0
+            },
+            {
+              "text": "Keep the fence standing, Fen.",
+              "next_node": -1
+            }
+          ]
         }
       ],
       "_sourceFile": "game/data/dialogues/tidewright_fenwick_intro.tres",
