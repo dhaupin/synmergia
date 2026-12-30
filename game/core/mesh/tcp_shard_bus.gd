@@ -1,0 +1,152 @@
+## TcpShardBus - cross-process shard transport over the mesh-broker TCP sidecar.
+##
+## The mailbox protocol is a line-delimited JSON TCP session with the broker
+## (srv/mesh-broker/main.py):
+##   hello / sub / unsub / pub, one JSON object per line.
+## The broker fans a publish out to every OTHER connection subscribed to the
+## topic; incoming lines are {"topic": t, "message": m} and land in per-topic
+## inbox arrays until poll(topic) drains them.
+##
+## Env: MESH_BROKER_HOST (default 127.0.0.1), MESH_BROKER_PORT (default 8095).
+## open() connects and fails honestly (non-zero, unhealthy) when no broker
+## answers. publish() returns 1 when the line was written to the socket and 0
+## on transport failure (the broker protocol has no per-publish ack).
+extends "res://core/mesh/shard_bus.gd"
+
+const CONNECT_TIMEOUT_MS: int = 2000
+const RX_BUFFER_MAX_BYTES: int = 8 * 1024 * 1024
+
+var _peer: StreamPeerTCP = null
+var _healthy: bool = false
+var _rx_buf: PackedByteArray = PackedByteArray()
+var _inbox: Dictionary = {}  # topic -> Array of messages
+
+func get_id() -> String:
+	return "tcp"
+
+func get_display_name() -> String:
+	return "TCP mesh broker bus"
+
+func open(config: Dictionary) -> int:
+	var host: String = str(config.get("host", OS.get_environment("MESH_BROKER_HOST"))).strip_edges()
+	if host.is_empty():
+		host = "127.0.0.1"
+	var port_raw: String = str(config.get("port", OS.get_environment("MESH_BROKER_PORT"))).strip_edges()
+	var port: int = int(port_raw) if port_raw != "" else 8095
+	_rx_buf = PackedByteArray()
+	_inbox = {}
+	_healthy = false
+	_peer = StreamPeerTCP.new()
+	if _peer.connect_to_host(host, port) != OK:
+		_peer = null
+		return 1
+	var deadline: int = Time.get_ticks_msec() + CONNECT_TIMEOUT_MS
+	while Time.get_ticks_msec() < deadline:
+		_peer.poll()
+		var status: int = _peer.get_status()
+		if status == StreamPeerTCP.STATUS_CONNECTED:
+			_peer.set_no_delay(true)
+			_healthy = true
+			break
+		if status == StreamPeerTCP.STATUS_ERROR or status == StreamPeerTCP.STATUS_NONE:
+			break
+		OS.delay_msec(1)
+	if not _healthy:
+		_peer = null
+		return 1
+	if not _self_id.is_empty():
+		_send_line({"op": "hello", "id": _self_id})
+	return 0
+
+func close() -> void:
+	if _peer != null:
+		if _peer.get_status() == StreamPeerTCP.STATUS_CONNECTED:
+			_peer.disconnect_from_host()
+		_peer = null
+	_healthy = false
+	_rx_buf = PackedByteArray()
+	_inbox = {}
+
+func healthy() -> bool:
+	if _peer == null:
+		return false
+	if _peer.get_status() != StreamPeerTCP.STATUS_CONNECTED:
+		_healthy = false
+		return false
+	return _healthy
+
+func set_self_id(id: String) -> void:
+	_self_id = id
+	if healthy():
+		_send_line({"op": "hello", "id": _self_id})
+
+func subscribe(topic: String) -> void:
+	if healthy():
+		_send_line({"op": "sub", "topic": topic})
+
+func unsubscribe(topic: String) -> void:
+	if healthy():
+		_send_line({"op": "unsub", "topic": topic})
+
+func publish(topic: String, message: Variant) -> int:
+	if not healthy():
+		return 0
+	if not _send_line({"op": "pub", "topic": topic, "message": message}):
+		return 0
+	_peer.poll()
+	return 1
+
+func poll(topic: String) -> Array:
+	if _peer == null:
+		return []
+	_read_available()
+	var out: Array = []
+	var box: Array = _inbox.get(topic, [])
+	var take: int = mini(box.size(), MAX_DRAIN)
+	for _i in range(take):
+		out.append(box.pop_front())
+	if box.is_empty():
+		_inbox.erase(topic)
+	return out
+
+func _send_line(obj: Dictionary) -> bool:
+	if _peer == null or _peer.get_status() != StreamPeerTCP.STATUS_CONNECTED:
+		return false
+	var data: PackedByteArray = (JSON.stringify(obj) + "\n").to_utf8_buffer()
+	return _peer.put_data(data) == OK
+
+## Non-blocking socket drain: append available bytes, split complete lines,
+## parse {"topic": t, "message": m} envelopes into per-topic inboxes.
+func _read_available() -> void:
+	if _peer == null:
+		return
+	_peer.poll()
+	if _peer.get_status() != StreamPeerTCP.STATUS_CONNECTED:
+		_healthy = false
+		return
+	var avail: int = _peer.get_available_bytes()
+	while avail > 0:
+		var chunk: Array = _peer.get_partial_data(avail)
+		if int(chunk[0]) != OK:
+			break
+		var bytes: PackedByteArray = chunk[1]
+		if bytes.is_empty():
+			break
+		_rx_buf.append_array(bytes)
+		if _rx_buf.size() > RX_BUFFER_MAX_BYTES:
+			_rx_buf = PackedByteArray()
+			return
+		avail = _peer.get_available_bytes()
+	var nl: int = _rx_buf.find(10)
+	while nl >= 0:
+		var line_bytes: PackedByteArray = _rx_buf.slice(0, nl)
+		_rx_buf = _rx_buf.slice(nl + 1)
+		var line: String = line_bytes.get_string_from_utf8().strip_edges()
+		if not line.is_empty():
+			var parsed: Variant = JSON.parse_string(line)
+			if parsed is Dictionary and parsed.has("topic") and parsed.has("message"):
+				var t: String = str(parsed.get("topic", ""))
+				if not _inbox.has(t):
+					_inbox[t] = []
+				_inbox[t].append(parsed.get("message"))
+		nl = _rx_buf.find(10)
