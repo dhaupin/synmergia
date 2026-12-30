@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_shrine_outer_briars"
+display_name = "Briars in the Outer Court"
+description = "Blight lizards have pushed into the outer court of the Verdant Shrine and are nesting between the cut stones. Oren, the Shrine Keeper, asks for three of them to be cleared out."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_jungle_shrine_keeper"
+turn_in_npc_id = "npc_jungle_shrine_keeper"
+next_quest_id = "quest_shrine_old_stone_moss"
+previous_quest_id = ""
+min_level = 1
+max_level = 10
+objectives = [{"id": "cull_lizards", "type": 0, "target": "blight_lizard", "record_id": "blight_lizard", "count": 3, "description": "Clear 3 blight lizards from the outer court"}]
+rewards = [{"type": "gold", "id": "", "quantity": 60}, {"type": "experience", "id": "", "quantity": 150}]
+gold_reward = 60
+xp_reward = 150
+completion_reaction = "The outer court breathes again. The old stones are clear enough to sweep."
+icon_path = "res://icons/quests/tide_salvage.png"
+map_marker = "kill"

@@ -19,7 +19,8 @@ nodes = [
             {"text": "What grows under the Gloamwood?", "next_node": 12},
             {"text": "What is the Root Camp?", "next_node": 13},
             {"text": "Where should I walk next?", "next_node": 11},
-            {"text": "Farewell.", "next_node": -1}
+            {"text": "Farewell.", "next_node": -1},
+            {"text": "Have you another chain of work for me?", "next_node": 14}
         ]
     },
     {
@@ -128,6 +129,65 @@ nodes = [
         "place_id": "zone_deep_root_camp",
         "choices": [
             {"text": "Back to the camp.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Deep Warden",
+        "text": "The hearth here is cold. Two glow spores from the moss would feed it, and a warm camp is easier to count than a dark one. A Note by the Camp Hearth says why the glow matters.",
+        "choices": [
+            {"text": "I will gather the glow spores.", "next_node": 15, "action_type": 1, "action_data": {"quest_id": "quest_root_moss_light"}},
+            {"text": "I have the spores.", "next_node": 16, "action_type": 2, "action_data": {"quest_id": "quest_root_moss_light"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Deep Warden",
+        "text": "The moss grows where the strata light falls softest, past the shelf edge on the cistern side.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Deep Warden",
+        "text": "The hearth takes the glow. The camp reads warmer already, and the roots have noticed. Rust root crabs are scraping the shelf and carrying off my glow shards. Two of them would be two fewer claws in the camp.",
+        "choices": [
+            {"text": "I will drive off the crabs.", "next_node": 17, "action_type": 1, "action_data": {"quest_id": "quest_root_crab_count"}},
+            {"text": "The crabs are driven off.", "next_node": 18, "action_type": 2, "action_data": {"quest_id": "quest_root_crab_count"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Deep Warden",
+        "text": "They come up from the cistern lip when the tide dims. Keep your torch low and your feet sure.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Deep Warden",
+        "text": "The shelf holds quiet again. The shards will stand another night. A depths thornhide has come up to the cistern lip. It shakes the shelf when it presses, and the hearth cannot stand another night of it.",
+        "choices": [
+            {"text": "I will deal with the thornhide.", "next_node": 19, "action_type": 1, "action_data": {"quest_id": "quest_root_thornhide_lip"}},
+            {"text": "The thornhide is down.", "next_node": 20, "action_type": 2, "action_data": {"quest_id": "quest_root_thornhide_lip"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Deep Warden",
+        "text": "It waits where the cistern water meets the dark root wall. Strike when it turns toward the glow.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Deep Warden",
+        "text": "The Deep Root is quiet again, and the hearth is safe. The Alliance will hear that someone kept the camp shelf whole.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}
         ]
     }

@@ -266,6 +266,14 @@ func _run() -> void:
 	# --- D. MAP MARKER: offered -> active objective -> turn-in -> cleared ----
 	var sea_q := "quest_sea_wreck_word"
 	var sea_giver := "npc_sundered_wreck_diver"
+	# The map caps pins nearest-first (MAX_PINS) and round 24 adds five more
+	# hub givers with offers, so stand the player at the Sea giver before
+	# asking the map for the Sea offer pin (the map is a local picture).
+	for op in _pins.offer_pins(PLAYER_ID):
+		if str(op.get("npc_id", "")) == sea_giver and op.get("position") is Vector3:
+			_body.global_position = op.get("position")
+			break
+	await process_frame
 	var offer_before := false
 	for p in _pins.pins_for(PLAYER_ID):
 		if str(p.get("kind", "")) == "offer" and str(p.get("npc_id", "")) == sea_giver:

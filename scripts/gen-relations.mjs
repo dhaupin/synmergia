@@ -87,6 +87,13 @@ const CURATED = {
   // T157: the scalar reputation reward names a faction record; legacy quests
   // leave it empty, so the edge stays optional.
   'quests.faction_reward': { target: 'factions', kind: 'ref', required: false },
+  // T159 (round 24): hub notice boards name their zone; lore sources name
+  // their hub, and optionally the quest / NPC / faction their prose ties to.
+  'notice_boards.zone_id': { target: 'zones', kind: 'ref' },
+  'lore_sources.zone_id': { target: 'zones', kind: 'ref' },
+  'lore_sources.quest_id': { target: 'quests', kind: 'ref', required: false },
+  'lore_sources.npc_id': { target: 'npc', kind: 'ref', required: false },
+  'lore_sources.faction_id': { target: 'factions', kind: 'ref', required: false },
 
   // Residue the rule could not name a target for. Each is a real reference the
   // human resolves; a `literal` row above is the opposite decision.

@@ -85,6 +85,9 @@ const PANELS := [
 	"res://ui/components/loading_ui.gd",
 	"res://ui/components/quick_access_bar.gd",
 	"res://ui/components/settings_panel.gd",
+	# Round 24: the hub notice board and the readable lore panel/shelf.
+	"res://ui/components/notice_board_ui.gd",
+	"res://ui/components/lore_ui.gd",
 ]
 
 ## The wider UI: the social, menu, respawn, community, admin and targeting

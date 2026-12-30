@@ -20,5 +20,6 @@ sell_multiplier = 1.0
 spawn_offset = Vector3(-5, 0, 3)
 zone_id = "zone_dark_highlands"
 includes = [
-  {"type": "dialogue", "dialogue_id": "highlands_gateward_talk"}
+  {"type": "dialogue", "dialogue_id": "highlands_gateward_talk"},
+  {"type": "quest", "quest_ids": ["quest_highlands_cairn_count", "quest_highlands_ember_iron", "quest_highlands_gate_oath"]}
 ]

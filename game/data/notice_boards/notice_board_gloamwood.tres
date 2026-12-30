@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="NoticeBoardData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/notice_board_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "notice_board_gloamwood"
+display_name = "Gloamwood Meadow Notice Board"
+zone_id = "zone_forest_meadow"
+intro = "Work posted for Gloamwood Meadow. Ask the giver named below; the board keeps only the list."
+mount_kind = "board"
+world_offset = Vector3(18, 0, 22)

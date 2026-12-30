@@ -8,7 +8,7 @@
 ## (labs/prd-tres.md, ruling 3).
 extends RefCounted
 
-const FAMILY_COUNT: int = 58
+const FAMILY_COUNT: int = 60
 
 const FAMILIES: Array = [
 	{"key": "accessories", "schema": "Item", "id_prefix": "", "category": "items"},
@@ -38,10 +38,12 @@ const FAMILIES: Array = [
 	{"key": "items", "schema": "", "id_prefix": "", "category": "items"},
 	{"key": "landmarks", "schema": "LandmarkData", "id_prefix": "", "category": "landmarks"},
 	{"key": "loot_tables", "schema": "LootTable", "id_prefix": "", "category": ""},
+	{"key": "lore_sources", "schema": "LoreSourceData", "id_prefix": "", "category": "lore_sources"},
 	{"key": "models", "schema": "ModelData", "id_prefix": "", "category": "models"},
 	{"key": "mounts", "schema": "MountData", "id_prefix": "", "category": "mounts"},
 	{"key": "movement_profiles", "schema": "MovementProfile", "id_prefix": "", "category": "movement_profiles"},
 	{"key": "mysteries", "schema": "MysteryData", "id_prefix": "", "category": "mysteries"},
+	{"key": "notice_boards", "schema": "NoticeBoardData", "id_prefix": "", "category": "notice_boards"},
 	{"key": "npc", "schema": "NPCData", "id_prefix": "", "category": "npcs"},
 	{"key": "npc_offerings", "schema": "NPCOffering", "id_prefix": "", "category": ""},
 	{"key": "oceans", "schema": "OceanVolume", "id_prefix": "", "category": ""},
@@ -72,7 +74,7 @@ const FAMILIES: Array = [
 ]
 
 ## Every DataService category, derived from the non-empty family categories.
-const CATEGORIES: Array = ["achievements","acts","balance","classes","containers","currencies","dialogue_variants","enemies","events","factions","furnishings","gates","gateways","hitbox_profiles","hordes","houses","items","landmarks","layer_profiles","models","mounts","movement_profiles","mysteries","npcs","quality","quests","recipes","roads","security_gates","signs","skills","spawn_tables","species","status_effects","territories","titles","vehicles","weather_events","world_content","zones"]
+const CATEGORIES: Array = ["achievements","acts","balance","classes","containers","currencies","dialogue_variants","enemies","events","factions","furnishings","gates","gateways","hitbox_profiles","hordes","houses","items","landmarks","layer_profiles","lore_sources","models","mounts","movement_profiles","mysteries","notice_boards","npcs","quality","quests","recipes","roads","security_gates","signs","skills","spawn_tables","species","status_effects","territories","titles","vehicles","weather_events","world_content","zones"]
 
 ## category -> the declared families it scans.
 const CATEGORY_FAMILIES: Dictionary = {
@@ -95,10 +97,12 @@ const CATEGORY_FAMILIES: Dictionary = {
 	"items": ["accessories","armors","consumables","items","resources","weapons"],
 	"landmarks": ["landmarks"],
 	"layer_profiles": ["physics_layers"],
+	"lore_sources": ["lore_sources"],
 	"models": ["models"],
 	"mounts": ["gliders","mounts"],
 	"movement_profiles": ["movement_profiles"],
 	"mysteries": ["mysteries"],
+	"notice_boards": ["notice_boards"],
 	"npcs": ["npc"],
 	"quality": ["quality"],
 	"quests": ["quests"],
