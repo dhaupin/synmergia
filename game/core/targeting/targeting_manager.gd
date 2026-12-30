@@ -343,7 +343,6 @@ const TYPE_DEFAULT := {
 	1: "player",
 	2: "enemy",
 	4: "npc",
-	8: "dwelling",
 	32: "gateway",
 	64: "loot",
 }

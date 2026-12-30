@@ -1561,7 +1561,7 @@
     },
     {
       "record": "factions/faction_neutral.tres",
-      "reason": "referenced only as a map key in other factions' relations (factions.relations {'faction_neutral': 1}); the edge walker reads edge values, not dictionary keys, and no code selects it"
+      "reason": "referenced as a map key in other factions' relations and shown by FactionUI._refresh_factions via FactionManager.get_all_factions; no data record points at it"
     },
     {
       "record": "hitbox_profiles/hitbox_npc.tres",
@@ -1570,14 +1570,6 @@
     {
       "record": "hitbox_profiles/hitbox_player.tres",
       "reason": "code-owned default: playable species resolve 'hitbox_player' through DataService.resolve_player_hitbox_profile (core/services/data_service.gd:1270); no data record names it"
-    },
-    {
-      "record": "items/item_tallow_candle.tres",
-      "reason": "a light source with no light system to spend it: a door here would invent one"
-    },
-    {
-      "record": "models/blocks/block_ref_cube.tres",
-      "reason": "calibration asset from scripts/blender_smoke_test.sh; no runtime record places it"
     },
     {
       "record": "models/markers/marker_ancient_door.tres",
@@ -1641,7 +1633,7 @@
     },
     {
       "record": "physics_layers/physics_layers_main.tres",
-      "reason": "code-owned: LayerProfile.resolve_main reads physics_layers_main via DataService and the admin layer census lists it"
+      "reason": "code-owned: LayerProfile.get_profile reads physics_layers_main via DataService; layer_bit/group_mask and the admin layer census consume it"
     },
     {
       "record": "quality/q_high.tres",
@@ -1664,16 +1656,8 @@
       "reason": "code-owned: DataService loads data/roads and RoadSurface.record_for_kind resolves by world_kind; no data record names it"
     },
     {
-      "record": "roots/world/instance_types/arena.tres",
-      "reason": "runtime-config leaf: OpenSeedRegistry._load_instance_types scans it into the TTL cache; get_ttl_for_type reads arena TTL"
-    },
-    {
       "record": "roots/world/instance_types/dungeon.tres",
-      "reason": "runtime-config leaf: OpenSeedRegistry._load_instance_types scans it into the TTL cache; LoginService.register uses default dungeon TTL"
-    },
-    {
-      "record": "roots/world/instance_types/raid.tres",
-      "reason": "runtime-config leaf: OpenSeedRegistry._load_instance_types scans it into the TTL cache; get_ttl_for_type reads raid TTL"
+      "reason": "runtime-config leaf: OpenSeedRegistry._load_instance_types loads it into the TTL cache; OpenSeedRegistry.register defaults instance type to dungeon for LoginService"
     },
     {
       "record": "roots/world/parameters/disabled_content_packs.tres",
@@ -1724,16 +1708,8 @@
       "reason": "code-owned: GateService loads it by scope/action; QoS._rate_limit_impl asks qos/inventory_transfer"
     },
     {
-      "record": "security/gates/gate_qos_item_action.tres",
-      "reason": "code-owned: GateService loads it by scope/action; QoS._rate_limit_impl asks qos/item_action"
-    },
-    {
       "record": "security/gates/gate_qos_party.tres",
       "reason": "code-owned: GateService loads it by scope/action; QoS._rate_limit_impl asks qos/party"
-    },
-    {
-      "record": "security/gates/gate_qos_trade.tres",
-      "reason": "code-owned: GateService loads it by scope/action; QoS._rate_limit_impl asks qos/trade"
     },
     {
       "record": "security/gates/gate_security_equipment_transition.tres",
@@ -1780,10 +1756,6 @@
       "reason": "code-owned: TargetingManager._load_schemas scans data/targets and selects schema by entity type/schema id; no data record names it"
     },
     {
-      "record": "targets/target_dwelling.tres",
-      "reason": "code-owned: TargetingManager._load_schemas scans data/targets and selects schema by entity type/schema id; no data record names it"
-    },
-    {
       "record": "targets/target_enemy.tres",
       "reason": "code-owned: TargetingManager._load_schemas scans data/targets and selects schema by entity type/schema id; no data record names it"
     },
@@ -1793,7 +1765,7 @@
     },
     {
       "record": "targets/target_loot.tres",
-      "reason": "code-owned: TargetingManager._load_schemas scans data/targets and selects schema by entity type/schema id; no data record names it"
+      "reason": "code-owned: A11y loot targets use schema_id 'loot' and ActionMenu._published_action_ids reads the schema (entity_type 64, 5 m, loot action); no data record names it"
     },
     {
       "record": "targets/target_npc.tres",

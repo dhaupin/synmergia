@@ -15,9 +15,9 @@
 ## 2. **An empty bar needs a trough.** `apply_bar_styles` defaults the trough
 ##    to TRANSPARENT, so a nearly dead target was a sliver of colour on the
 ##    world with no slot around it.
-## 3. **`show_level` is authored and was unread.** Six of the eight shipped
-##    records say `show_level = false` (an ankh, a loot bag, a dwelling, a
-##    gateway, an NPC, the bout stone); the frame drew "Lv.1" over all of them.
+## 3. **`show_level` is authored and was unread.** Five of the seven shipped
+##    records say `show_level = false` (an ankh, a loot bag, a gateway, an
+##    NPC, the bout stone); the frame drew "Lv.1" over all of them.
 ## 4. **Mana was invented.** No producer in the tree writes a `mana` key, and
 ##    the frame defaulted to 50/50, so every enemy showed a blue bar and
 ##    "MP: 50 / 50" that no body owned.

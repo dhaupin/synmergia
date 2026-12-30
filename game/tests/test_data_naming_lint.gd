@@ -17,7 +17,6 @@ const ITEM_DOOR_DIRS := [
 ## (`test_gear_obtainable`), so this sweep points at that gate instead of
 ## grading the same items twice with two rules that could drift.
 const ITEM_EXEMPT := {
-	"item_tallow_candle": "a light source with no light system to spend it: a door here would invent one",
 	"item_event_xp_token": "an event reward token, and no event grants XP tokens yet: the event system owns the door",
 }
 
