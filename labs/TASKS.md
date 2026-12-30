@@ -19307,3 +19307,40 @@ Local receipts: smoke 26/26 (122 s), `--lint-sets` OK, docs links OK (427
 files), every workflow file parses, `--count --set all` = 831.
 
 Report: [`labs/reports/T162-SYN-8FVFD_CI_SPEED.md`](./reports/T162-SYN-8FVFD_CI_SPEED.md).
+
+### Round 2 (2026-12-30x) -- one required name, and the mesh work consolidated in the nightly
+
+Renumbered this round: the security lane holds `T160-SYN-0P5QA` and
+`scripts/task_ids.py check` allows one task per base, so the key is now
+`T162-SYN-8FVFD`. Branch `ci/T160-SYN-DNRZP-pr-gate-speed` keeps its round-1
+name so PR #478 is not orphaned; rebased onto `cairn` `50a03576` (PR #477).
+
+1. **REBASED ONTO `cairn` `50a03576` AND RECONCILED #477.** The scale lane added
+   two steps to the soak job in `godot-ci.yml`
+   (`python3 scripts/mesh_bug_broker_test.py`,
+   `python3 scripts/check_mesh_prod_profile.py`). The rebase left them in the
+   PR gate, un-gated -- they would have run on every PR, which is the opposite
+   of the nightly split. Both now live in `ci-nightly.yml` next to the soak
+   rungs and AFTER Godot is on PATH (the profile check boots the staged
+   project). Nothing dropped, nothing left in the PR gate.
+2. **ONE REQUIRED NAME: `Godot Tests`.** `godot-ci.yml` ends in a `gate` job
+   with that name, `needs: [plan, test, mesh-soak]`, `if: always()`. It passes
+   only when every group passed; `skipped` counts as pass for the matrix and the
+   soak, a failure never does. `always()` is load-bearing: without it a failed
+   group SKIPS the gate, so the required name never reports and the merge is
+   blocked instead of failed. The step's own shell was run against all six
+   states (all-green 0, one group red 1, soak red 1, plan red 1, nothing-to-run
+   0, cancelled 1), not reasoned about.
+3. **THE OTHER HALF: THE GATE MUST ALWAYS POST.** `pull_request` is no longer
+   path-filtered. A path-filtered workflow posts no check for a diff outside its
+   paths -- the same "no `Godot Tests` run" as #198, from the other side (this
+   PR proved it: a docs-only commit left its head with no `Godot Tests`). The
+   selector decides what runs; a diff touching no game or script path gets
+   `smoke` (~2 min). Pushes stay filtered.
+4. **AGENTS.md: "Lane working rules"** -- push before you gate (and
+   `git ls-remote` first), one set at a time with `JOBS=2`, no full sweep on a
+   lane box, never re-run a flaky red (it is a bug in the test), stop a command
+   that hangs past a few minutes and report it. A lane lost a round to a dead
+   sandbox; these are the rules that make that cost a re-clone.
+
+Report: [`labs/reports/T162-SYN-8FVFD_CI_SPEED.md`](./reports/T162-SYN-8FVFD_CI_SPEED.md), section 9.

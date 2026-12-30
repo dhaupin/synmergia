@@ -284,28 +284,17 @@ task-key gate, and the PCK export. No test was weakened, skipped or shrunk.
 1. **Nothing is required today.** `GET /branches/{cairn,staging,main}` reports
    `required_status_checks: []`, `enforcement_level: off` on all three. So no
    check name can break -- and nothing mechanically blocks a red merge either.
-   If you want the gate to bind, read the next paragraph first: **the
-   per-group names cannot be required.**
-2. **A required check must have a STABLE name that always reports.** Two facts
-   make `godot (g1..gN)` unsafe as a required set:
-   - The names are SIZED BY THE DIFF: a 341-test PR posts `g1..g4`, an 831-test
-     PR posts `g1..g8`. A required `godot (g5)` would never appear on the first
-     and would block that merge forever.
-   - The workflow is PATH-FILTERED: a commit that touches no `game/**` or
-     `scripts/**` path posts no `Godot Tests` check at all, and GitHub holds a
-     required-but-unreported check at "Expected", which also blocks. This PR
-     demonstrated it -- its last commit is docs-only and the head has no
-     `Godot Tests` run, while the code was verified green at `5e7ed9a2`.
-   The safe shape is a single always-on aggregator job (or a ruleset that
-   requires the WORKFLOW rather than a job name), which is a follow-up, not this
-   PR. Until then the gate binds by convention.
-3. **Scheduled workflows register from the default branch.** `main` is the
+   **Set exactly one required check: `Godot Tests`.** Settings -> Branches ->
+   branch protection for `cairn` (and `staging`) -> Require status checks to
+   pass before merging -> add `Godot Tests`. Nothing else. Section 8 explains
+   what that job is and why the other names are wrong (section 9).
+2. **Scheduled workflows register from the default branch.** `main` is the
    default branch, so `ci-nightly.yml` and `pr-gate-rescue.yml` will not run on
    their crons until they are promoted. `workflow_dispatch` works immediately
    from `cairn`. If you want the rescue lane live before the next promotion,
    the choice is either to promote these two files or to point the schedules at
    `cairn` (a repository setting, not a file).
-4. **Workflow permission.** `pr-gate-rescue.yml` asks for `checks: write`. If the
+3. **Workflow permission.** `pr-gate-rescue.yml` asks for `checks: write`. If the
    repository's Actions settings pin the default token to read-only *and* the
    organisation forbids the per-workflow override, the check-run POST will 403.
    The workflow's `permissions:` block is the request; the repo setting is the
@@ -386,3 +375,57 @@ Two runs, two different load-sensitive tests, both proven and both fixed
 without weakening an assertion. That is the shape of the "merge with weaker
 evidence" problem this lane exists to fix: an `all`-selection gate on a 2-core
 runner was red at random, so re-running until green was the rational response.
+
+## 9. Round 2: the one required name (`Godot Tests`)
+
+The per-group names cannot be required: they are sized by the diff (a 341-test
+PR posts `g1..g4`, an 831-test one posts `g1..g8`), so a rule naming `g5` holds
+that merge at "Expected" forever. `godot-ci.yml` now ends in one aggregator:
+
+```yaml
+gate:
+  name: Godot Tests
+  needs: [plan, test, mesh-soak]
+  if: always()
+```
+
+- It passes only when every group passed. `plan`, `test` (the matrix) and
+  `mesh-soak` must each be `success`, and `skipped` counts as pass for the
+  matrix and the soak -- a skipped group means there was nothing to run, and a
+  failure is never reported as "skipped".
+- `if: always()` is load-bearing: without it the job is SKIPPED when a group
+  fails, so the required name never reports and the merge is blocked instead of
+  failed. It is also what posts when the matrix is empty.
+- The six states were run through the step's own shell (not reasoned about):
+  all-green 0, one group red 1, soak red 1, plan red 1, nothing-to-run 0, group
+  cancelled 1.
+
+**The other half of a required check is that it always posts, so
+`pull_request` is no longer path-filtered.** A path-filtered workflow posts no
+check run for a diff outside its paths -- which is exactly the "no `Godot
+Tests` run" that #198 is about, seen from the other side (this PR demonstrated
+it: a docs-only commit on its branch left the head with no `Godot Tests`). The
+selector now decides what to run instead, and a diff that touches no game or
+script path gets `smoke` (`scripts/test_select.sh`'s law): ~2 min, and it
+proves the tree still boots. Pushes to `cairn`/`staging` stay path-filtered --
+they are not the merge gate.
+
+### The mesh work moved with the soak
+
+PR #477 (scale round 11) added two steps to the soak job in `godot-ci.yml`:
+`python3 scripts/mesh_bug_broker_test.py` and
+`python3 scripts/check_mesh_prod_profile.py`. Both live in `ci-nightly.yml`
+now, next to the soak rungs and AFTER Godot is on PATH (the profile check boots
+the staged project). The rebase left them in the PR gate, un-gated, which would
+have run them on every PR -- the opposite of the nightly split. Nothing was
+dropped and nothing stays in the PR gate.
+
+### Housekeeping this round
+
+- The task key moved `T160-SYN-DNRZP` -> `T162-SYN-8FVFD`: the security lane
+  holds `T160-SYN-0P5QA` on `cairn` and `scripts/task_ids.py check` allows one
+  task per base (`T160-SYN`). The BRANCH keeps its round-1 name so PR #478 is
+  not orphaned; every doc, the report and the changelog carry the new key.
+- `AGENTS.md` gained "Lane working rules" (push before you gate; one set at a
+  time with `JOBS=2`; no full sweep on a lane box; never re-run a flaky red;
+  stop a hung command), because a lane lost a round to a dead sandbox.

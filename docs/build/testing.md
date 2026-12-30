@@ -63,6 +63,16 @@ That runs Jekyll, then freestruct with `--strict`. The docs deploy lane also run
 | `ci-nightly.yml` | The heavy tier on a schedule and on demand: the whole suite including `[world-slow]` and `[perf]`, every mesh-soak rung, and the full wasm export |
 | `pr-gate-rescue.yml` | Runs the Godot gate for a PR whose events GitHub suppressed (issue #198) |
 
+**The one check to require is `Godot Tests`.** `godot-ci.yml` ends in a `gate`
+job with exactly that name: it depends on the plan, every test group and the
+mesh soak, and it passes only when all of them passed (a skipped group counts
+as pass; a failure never does). The per-group names (`godot (g1)` ... `godot
+(gN)`) are sized by the diff and must NOT be required -- a 341-test PR posts
+`g1..g4` and an 831-test one posts `g1..g8`, so a required `g5` would hold that
+merge at "Expected" forever. For the same reason the `pull_request` trigger is
+not path-filtered: a skipped workflow posts no check at all. A PR that touches
+only docs still runs smoke, which is ~2 minutes and proves the tree boots.
+
 A PR's gate is the fast half by design: it finishes in single-digit minutes and
 the slow work (the mesh soak, the wasm export, the slow and perf sets) runs
 nightly instead. See

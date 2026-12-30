@@ -16,6 +16,13 @@
 >   `ci-nightly.yml` (schedule + `workflow_dispatch`).
 > - `godot-ci.yml` now measures the diff against the PR's own base branch, which
 >   is what made every `cairn` PR run the whole 831-test suite.
+> - `godot-ci.yml` ends in a `gate` job named **`Godot Tests`** -- the ONE name a
+>   branch rule may require. The per-group names are sized by the diff, and the
+>   `pull_request` trigger is no longer path-filtered, so the gate always posts.
+> - The mesh work is nightly: `ci-nightly.yml` runs the soak rungs AND the two
+>   checks #477 added (`scripts/mesh_bug_broker_test.py`,
+>   `scripts/check_mesh_prod_profile.py`). The PR gate keeps only a step-gated
+>   soak for diffs that touch the mesh surface.
 >
 > The `|| true` audit table below is still worth reading; two of its rows name
 > line numbers that have since moved.
