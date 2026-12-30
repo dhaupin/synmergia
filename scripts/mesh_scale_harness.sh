@@ -123,15 +123,33 @@ CHURN=${CHURN:-0}
 ## a nice-10 guest let shard ticks stall 60-80 ms in scheduling preemption
 ## (T148-SYN-12RGA soak diagnosis); shards keep OTHER_NICE so they win CPU
 ## over the load generator.
+## Round 11 (T157-SYN-ZPJ83): BROKER_NICE defaults to OTHER_NICE but can be
+## lowered independently (e.g. BROKER_NICE=10 with OTHER_NICE=0) so the
+## Python broker yields CPU0 to the coordinator tick while shards keep nice 0.
 OTHER_NICE=${OTHER_NICE:-10}
+BROKER_NICE=${BROKER_NICE:-$OTHER_NICE}
 GUEST_NICE=${GUEST_NICE:-19}
+## T157-SYN-ZPJ83 round 11: optional CPU placement (taskset -c) so a 2-core
+## host can give the shard process(es) and the coordinator/guest/broker separate
+## cores instead of preempting each other mid-tick. Empty disables pinning.
+## Example on a 2-core host with packed shards: COORD_CPU=0 GUEST_CPU=0
+## BROKER_CPU=0 SHARD_CPU=1. On a larger host leave all empty or give each
+## packed shard process its own CPU via SHARD_CPU (taskset cpu list).
+COORD_CPU=${COORD_CPU:-}
+SHARD_CPU=${SHARD_CPU:-}
+GUEST_CPU=${GUEST_CPU:-}
+BROKER_CPU=${BROKER_CPU:-}
 ## Idle poll delay between frames in each shard process. 4 ms cuts the
 ## 108-autoload per-frame CPU that caused 50-80 ms scheduling stalls on 2
 ## cores while still polling ENet at ~250 Hz (T148-SYN-12RGA).
 SHARD_LOOP_DELAY_MS=${SHARD_LOOP_DELAY_MS:-4}
 ## Per-tick wall budget for scoped broadcast peer slicing (T148-SYN-12RGA).
-## 0 disables slicing; 1..999 clamps to 1000 us in mesh_shard.gd.
-TICK_SLICE_US=${TICK_SLICE_US:-6000}
+## 0 disables slicing; 1..249 clamps to 250 us in the shard scripts.
+## Round 11 defaults to 3000 us so one shard tick stays short and the
+## remaining broadcast work carries across slices instead of filling 6 ms
+## every tick on a 2-core host. A strict isolated soak may use 500 us so the
+## packed shard process keeps CPU headroom for the 50 ms wall gate.
+TICK_SLICE_US=${TICK_SLICE_US:-3000}
 ## T151-SYN-16B6T round 10: hard total per-tick work budget for shard ticks,
 ## in microseconds. Default and max 50000 (50 ms); unfinished broadcast,
 ## routed and route-emit work carries to the next tick. Harness runs use
@@ -242,10 +260,23 @@ case "$OTHER_NICE" in ''|*[!0-9]*) refuse "OTHER_NICE must be an integer 0..19 (
 if [ "$OTHER_NICE" -gt 19 ]; then
 	refuse "OTHER_NICE=$OTHER_NICE is outside 0..19 (nice range)"
 fi
+case "$BROKER_NICE" in ''|*[!0-9]*) refuse "BROKER_NICE must be an integer 0..19 (got '$BROKER_NICE')" ;; esac
+if [ "$BROKER_NICE" -gt 19 ]; then
+	refuse "BROKER_NICE=$BROKER_NICE is outside 0..19 (nice range)"
+fi
 case "$GUEST_NICE" in ''|*[!0-9]*) refuse "GUEST_NICE must be an integer 0..19 (got '$GUEST_NICE')" ;; esac
 if [ "$GUEST_NICE" -gt 19 ]; then
 	refuse "GUEST_NICE=$GUEST_NICE is outside 0..19 (nice range)"
 fi
+for _cpu_var in COORD_CPU SHARD_CPU GUEST_CPU BROKER_CPU; do
+	_cpu_val=$(eval "printf '%s' \"\${$_cpu_var}\"")
+	case "$_cpu_val" in
+		,*|*,|*,,*|*[!0-9,-]*) refuse "$_cpu_var must be empty or a taskset CPU list like 0 or 0,1 (got '$_cpu_val')" ;;
+	esac
+	if [ -n "$_cpu_val" ] && ! command -v taskset >/dev/null 2>&1; then
+		refuse "$_cpu_var is set but taskset is not installed"
+	fi
+done
 case "$SHARD_LOOP_DELAY_MS" in ''|*[!0-9]*) refuse "SHARD_LOOP_DELAY_MS must be an integer 0..20 (got '$SHARD_LOOP_DELAY_MS')" ;; esac
 case "$TICK_BUDGET_US" in ''|*[!0-9]*) refuse "TICK_BUDGET_US must be an integer 1000..50000 (got '$TICK_BUDGET_US')" ;; esac
 if [ "$TICK_BUDGET_US" -lt 1000 ] || [ "$TICK_BUDGET_US" -gt 50000 ]; then
@@ -394,10 +425,18 @@ SELF_ROUTED=0
 if [ "$SHARDS" -eq 1 ]; then
 	SELF_ROUTED=1
 fi
-echo "[meshscale] config: shards=$SHARDS shards_per_process=$SHARDS_PER_PROCESS shard_processes=$SHARD_PROCESSES packed=$PACKED_SHARDS clients_per_shard=$CLIENTS_PER_SHARD total_real_clients=$TOTAL_CLIENTS full_target_clients=5000 events_per_sec_per_shard=$EVENTS_PER_SEC total_events_per_sec=$((SHARDS * EVENTS_PER_SEC)) seconds=$SECONDS_RUN churn=$CHURN aoi_radius=$AOI_RADIUS delta=$DELTA base_cap=$CAP seat_cap=$CLIENTS_PER_SHARD broker_host=$MESH_BROKER_HOST broker_bind=$MESH_BROKER_BIND broker_port=$BROKER_PORT guest_host=${GUEST_HOST:-127.0.0.1} guest_project=$GUEST_PROJECT guest_script=$GUEST_SCRIPT shard_project=$SHARD_PROJECT shard_script=$SHARD_SCRIPT shard_pack_script=$SHARD_PACK_SCRIPT coord_project=$COORD_PROJECT coord_script=$COORD_SCRIPT combined_guest=$COMBINED_GUEST self_routed=$SELF_ROUTED other_nice=$OTHER_NICE guest_nice=$GUEST_NICE shard_loop_delay_ms=$SHARD_LOOP_DELAY_MS tick_slice_us=$TICK_SLICE_US tick_budget_us=$TICK_BUDGET_US stall_ms=$STALL_MS stall_at_s=$STALL_AT_S stall_shard_index=$STALL_SHARD_INDEX stall_shard_indexes=$STALL_SHARD_INDEXES_EFFECTIVE stall_repeat=$STALL_REPEAT stall_interval_s=$STALL_INTERVAL_S stall_expected=$STALL_EXPECTED"
+COORD_PIN=""
+SHARD_PIN=""
+GUEST_PIN=""
+BROKER_PIN=""
+[ -n "$COORD_CPU" ] && COORD_PIN="taskset -c $COORD_CPU"
+[ -n "$SHARD_CPU" ] && SHARD_PIN="taskset -c $SHARD_CPU"
+[ -n "$GUEST_CPU" ] && GUEST_PIN="taskset -c $GUEST_CPU"
+[ -n "$BROKER_CPU" ] && BROKER_PIN="taskset -c $BROKER_CPU"
+echo "[meshscale] config: shards=$SHARDS shards_per_process=$SHARDS_PER_PROCESS shard_processes=$SHARD_PROCESSES packed=$PACKED_SHARDS clients_per_shard=$CLIENTS_PER_SHARD total_real_clients=$TOTAL_CLIENTS full_target_clients=5000 events_per_sec_per_shard=$EVENTS_PER_SEC total_events_per_sec=$((SHARDS * EVENTS_PER_SEC)) seconds=$SECONDS_RUN churn=$CHURN aoi_radius=$AOI_RADIUS delta=$DELTA base_cap=$CAP seat_cap=$CLIENTS_PER_SHARD broker_host=$MESH_BROKER_HOST broker_bind=$MESH_BROKER_BIND broker_port=$BROKER_PORT guest_host=${GUEST_HOST:-127.0.0.1} guest_project=$GUEST_PROJECT guest_script=$GUEST_SCRIPT shard_project=$SHARD_PROJECT shard_script=$SHARD_SCRIPT shard_pack_script=$SHARD_PACK_SCRIPT coord_project=$COORD_PROJECT coord_script=$COORD_SCRIPT combined_guest=$COMBINED_GUEST self_routed=$SELF_ROUTED other_nice=$OTHER_NICE broker_nice=$BROKER_NICE guest_nice=$GUEST_NICE coord_cpu=${COORD_CPU:-none} shard_cpu=${SHARD_CPU:-none} guest_cpu=${GUEST_CPU:-none} broker_cpu=${BROKER_CPU:-none} shard_loop_delay_ms=$SHARD_LOOP_DELAY_MS tick_slice_us=$TICK_SLICE_US tick_budget_us=$TICK_BUDGET_US stall_ms=$STALL_MS stall_at_s=$STALL_AT_S stall_shard_index=$STALL_SHARD_INDEX stall_shard_indexes=$STALL_SHARD_INDEXES_EFFECTIVE stall_repeat=$STALL_REPEAT stall_interval_s=$STALL_INTERVAL_S stall_expected=$STALL_EXPECTED"
 
 MESH_BROKER_HOST="$MESH_BROKER_HOST" MESH_BROKER_BIND="$MESH_BROKER_BIND" MESH_BROKER_PORT="$BROKER_PORT" \
-	nice -n "$OTHER_NICE" python3 "$ROOT_DIR/srv/mesh-broker/main.py" >"$BROKER_LOG" 2>&1 &
+	$BROKER_PIN nice -n "$BROKER_NICE" python3 "$ROOT_DIR/srv/mesh-broker/main.py" >"$BROKER_LOG" 2>&1 &
 BROKER_PID=$!
 wait_line "$BROKER_LOG" "$BROKER_PID" '^MESH BROKER READY' 100 || refuse "the mesh broker never became ready"
 
@@ -407,7 +446,7 @@ wait_line "$BROKER_LOG" "$BROKER_PID" '^MESH BROKER READY' 100 || refuse "the me
 READY_WAIT_TRIES=$((400 + SHARDS * 30))
 COORD_HOLD=$((SECONDS_RUN + 90 + SHARDS * 5))
 START_MODE=coordinator SHARD_BUS_BACKEND=tcp MESH_BROKER_HOST="$MESH_BROKER_HOST" MESH_BROKER_PORT="$BROKER_PORT" \
-	"$GODOT_BIN" --headless --path "$COORD_PROJECT" --script "$COORD_SCRIPT" \
+	$COORD_PIN "$GODOT_BIN" --headless --path "$COORD_PROJECT" --script "$COORD_SCRIPT" \
 	-- --shards="$SHARDS" --hold="$COORD_HOLD" --tick_ms=50 --mem_every_ms="$MEM_EVERY_MS" \
 	--stall_gap_us="$STALL_GAP_ACTIVE" --stall_expected="$STALL_EXPECTED" \
 	>"$COORD_LOG" 2>&1 &
@@ -429,7 +468,7 @@ while [ "$g" -le "$SHARD_PROCESSES" ]; do
 		TICK_PHASE_US=$(( (i - 1) * 50000 / SHARDS ))
 		SHARD_ID="shard_$i" SHARD_NAME="shard_$i" SHARD_BUS_BACKEND=tcp \
 			MESH_BROKER_HOST="$MESH_BROKER_HOST" MESH_BROKER_PORT="$BROKER_PORT" \
-			nice -n "$OTHER_NICE" "$GODOT_BIN" --headless --path "$SHARD_PROJECT" --script "$SHARD_SCRIPT" \
+			$SHARD_PIN nice -n "$OTHER_NICE" "$GODOT_BIN" --headless --path "$SHARD_PROJECT" --script "$SHARD_SCRIPT" \
 			-- --shard_id="shard_$i" --port="$PORT_I" --clients="$CLIENTS_PER_SHARD" \
 			--seat_cap="$CLIENTS_PER_SHARD" --tick_slice_us="$TICK_SLICE_US" --tick_budget_us="$TICK_BUDGET_US" \
 			--tick_phase_us="$TICK_PHASE_US" --loop_delay_ms="$SHARD_LOOP_DELAY_MS" \
@@ -467,7 +506,7 @@ while [ "$g" -le "$SHARD_PROCESSES" ]; do
 		# CoordinatorService autoload stays on its memory bus; the packed
 		# script opens one real TcpShardBus per logical shard itself.
 		MESH_BROKER_HOST="$MESH_BROKER_HOST" MESH_BROKER_PORT="$BROKER_PORT" \
-			nice -n "$OTHER_NICE" "$GODOT_BIN" --headless --path "$SHARD_PROJECT" --script "$SHARD_PACK_SCRIPT" \
+			$SHARD_PIN nice -n "$OTHER_NICE" "$GODOT_BIN" --headless --path "$SHARD_PROJECT" --script "$SHARD_PACK_SCRIPT" \
 			-- --shard_ids="$P_SHARD_IDS" --ports="$P_PORTS_LIST" \
 			--target_shards="$P_TARGETS" --tick_phases_us="$P_PHASES" \
 			--clients="$CLIENTS_PER_SHARD" --seat_cap="$CLIENTS_PER_SHARD" \
@@ -516,7 +555,7 @@ if [ "$COMBINED_GUEST" = "1" ]; then
 		i=$((i + 1))
 	done
 	CLOG="$LOG_DIR/mesh_client.$STAMP.1.log"
-	nice -n "$GUEST_NICE" "$GODOT_BIN" --headless --path "$GUEST_PROJECT" --script "$GUEST_SCRIPT" \
+	$GUEST_PIN nice -n "$GUEST_NICE" "$GODOT_BIN" --headless --path "$GUEST_PROJECT" --script "$GUEST_SCRIPT" \
 		-- --targets="$TARGETS" --index=0 --seconds="$SECONDS_RUN" --churn="$CHURN" --stagger_ms=0 --mem_every_ms="$MEM_EVERY_MS" $GUEST_HOST_ARG \
 		>"$CLOG" 2>&1 &
 	CLIENT_PIDS="$CLIENT_PIDS $!"
@@ -525,7 +564,7 @@ else
 	while [ "$i" -le "$SHARDS" ]; do
 		PORT_I=$(echo "$PORTS" | cut -d' ' -f$((i + 1)))
 		CLOG="$LOG_DIR/mesh_client.$STAMP.$i.log"
-		nice -n "$GUEST_NICE" "$GODOT_BIN" --headless --path "$GUEST_PROJECT" --script "$GUEST_SCRIPT" \
+		$GUEST_PIN nice -n "$GUEST_NICE" "$GODOT_BIN" --headless --path "$GUEST_PROJECT" --script "$GUEST_SCRIPT" \
 			-- --port="$PORT_I" --index="$i" --peers="$CLIENTS_PER_SHARD" \
 			--seconds="$SECONDS_RUN" --churn="$CHURN" --stagger_ms=0 --mem_every_ms="$MEM_EVERY_MS" $GUEST_HOST_ARG \
 			>"$CLOG" 2>&1 &
@@ -1049,6 +1088,17 @@ else:
           "the coordinator tick budget holds over all ticks: p50 and p99 are under 50 ms with 0 ticks over",
           "(p50=%.3f ms p99=%.3f ms max=%.3f ms over=%d/%d)" % (
               tick_p50 / 1000.0, tick_p99 / 1000.0, tick_max / 1000.0, over, ticks))
+    if "tick_budget_us" in coord:
+        pre_mesh = int(num(coord, "pending_mesh_end_preflush", 0))
+        pre_route = int(num(coord, "pending_route_end_preflush", 0))
+        pre_publish = int(num(coord, "pending_publish_end_preflush", 0))
+        check(pre_mesh == 0 and pre_route == 0 and pre_publish == 0,
+              "the coordinator drained carried mesh/route/publish work with 0 pending before the exit flush",
+              "(pending=%d/%d/%d deferred_ticks=%d pending_route_max=%d pending_publish_max=%d)" % (
+                  pre_mesh, pre_route, pre_publish,
+                  int(num(coord, "tick_budget_deferred_ticks", 0)),
+                  int(num(coord, "tick_pending_route_max", 0)),
+                  int(num(coord, "tick_pending_publish_max", 0))))
 coord_stall = stall_view(coord)
 coord_stall_seen = coord_stall["seen"]
 coord_stall_gap = coord_stall["gap_max"]
@@ -1113,8 +1163,8 @@ if stall_on:
           "(shard_tick_p99_max=%.1f us shard_tick_max=%.1f us over=%d/%d)" % (
               shard_tick_p99, shard_tick_max, shard_over, shard_ticks))
 else:
-    check(shard_tick_p99 >= 0 and shard_tick_p99 <= budget_us,
-          "every shard tick p99 is under 50 ms (tick work is budgeted; wall ticks over 50 ms from host scheduling pauses are reported, not hidden)",
+    check(shard_tick_p99 >= 0 and shard_tick_p99 <= budget_us and shard_over == 0,
+          "every shard tick p99 is under 50 ms with 0 wall ticks over 50 ms",
           "(shard_tick_p99_max=%.1f us shard_tick_max=%.1f us over=%d/%d)" % (
               shard_tick_p99, shard_tick_max, shard_over, shard_ticks))
 if stall_on:

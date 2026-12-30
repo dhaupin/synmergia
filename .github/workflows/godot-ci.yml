@@ -269,6 +269,15 @@ jobs:
             godot --headless --path game --import
           fi
           touch game/.godot/syn_import_stamp
+      - name: Mesh broker regression tests
+        # T157-SYN-ZPJ83: slow/dead subscriber isolation and oversized-line
+        # framing fixes in srv/mesh-broker/main.py.
+        run: python3 scripts/mesh_bug_broker_test.py
+      - name: Production shard profile agrees with game project
+        # T157-SYN-ZPJ83: the staged production shard profile is derived from
+        # game/project.godot; this fails on added/renamed autoloads, real-script
+        # dependency drift, missing hook methods, or a staged boot failure.
+        run: python3 scripts/check_mesh_prod_profile.py
       - name: Run short soak and wide mesh rungs
         env:
           SOAK_SECONDS: '60'
