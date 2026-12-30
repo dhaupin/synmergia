@@ -380,7 +380,7 @@ Every column below comes from the declaration the runtime, the loader, the
 data-graph walker and the web Codex read. A reference edge must resolve in the
 tree; a `literal` field is explicitly not a reference.
 
-### 4.1 Declared references (123)
+### 4.1 Declared references (124)
 
 | Family | Field | Kind | Target | Required |
 |---|---|---|---|---|
@@ -461,6 +461,7 @@ tree; a `literal` field is explicitly not a reference.
 | `npc` | `includes.ref_id` | nested | `npc_offerings` | yes |
 | `npc` | `model_id` | ref | `models` | yes |
 | `npc` | `zone_id` | ref | `zones` | yes |
+| `quests` | `faction_reward` | ref | `factions` | no |
 | `quests` | `giver_npc_id` | ref | `npc` | yes |
 | `quests` | `next_quest_id` | ref | `quests` | yes |
 | `quests` | `objectives.item_id` | nested | `items` | yes |

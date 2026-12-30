@@ -84,6 +84,9 @@ const CURATED = {
   // T156: canonical record/place reference for a quest step (enemy, item,
   // zone, biome, NPC or recipe id); optional for legacy authored steps.
   'quests.objectives.record_id': { target: [...ITEM_FAMILIES, 'enemies', 'zones', 'biomes', 'npc', 'recipes'], kind: 'nested', required: false },
+  // T157: the scalar reputation reward names a faction record; legacy quests
+  // leave it empty, so the edge stays optional.
+  'quests.faction_reward': { target: 'factions', kind: 'ref', required: false },
 
   // Residue the rule could not name a target for. Each is a real reference the
   // human resolves; a `literal` row above is the opposite decision.
@@ -412,8 +415,8 @@ const LEAVES = [
   },
   {
     record: "worlds/world_bench.tres",
-    reason: "code-owned: DEV_ONLY 100 m test bench booted by GlobeBoot in tests/probes ('bench'); content_world points at main and no data record targets it",
-    reader: { file: "game/tests/support/globe_boot.gd", symbol: "boot" },
+    reason: "DEV_ONLY 100 m test bench: WorldService._bind_registry_seed calls WorldRegistry.load_worlds, which scans data/worlds at boot; GlobeWorld._world_data reads it when a test boots world id 'bench' (content_world points at main and no data record targets it)",
+    reader: { file: "game/core/frame/srv/world_registry.gd", symbol: "load_worlds" },
     round: 6,
   },
   {
