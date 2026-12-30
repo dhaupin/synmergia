@@ -12,6 +12,7 @@ extends SceneTree
 ##   godot --headless --path . --script res://tests/test_ban_source.gd
 
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
+const DurableRestart = preload("res://tests/durable_restart.gd")
 const BanAuthority = preload("res://core/admin/ban_authority.gd")
 
 const ACCOUNT := "acct_ban_receipt"
@@ -28,7 +29,50 @@ var _failures: Array = []
 
 
 func _initialize() -> void:
+	# A child of DurableRestart runs ONE phase and quits; the suite only runs in
+	# the parent, so a two-process receipt cannot recurse.
+	var scenario := DurableRestart.child_scenario()
+	if not scenario.is_empty():
+		_run_child.call_deferred(scenario)
+		return
 	_run.call_deferred()
+
+
+## One phase of the restart receipt: `ban <id>` writes the row, `read <id>`
+## looks for it in a LATER process. The ban goes to the named "bans" store and a
+## control row to the UNNAMED store, so the same two processes prove both
+## halves: what crosses the boundary, and what does not.
+func _run_child(scenario: Array) -> void:
+	OS.set_environment("SYN_DURABLE", "1")
+	var bf = root.get_node_or_null("BackendFactory")
+	if bf != null and bf.has_method("boot_defaults"):
+		# The autoloads may have booted before the env was read; boot again so
+		# the named stores open their snapshot in THIS process.
+		bf.boot_defaults()
+	var fw = root.get_node_or_null("AppFirewall")
+	if fw == null:
+		DurableRestart.child_answer({"error": "no AppFirewall autoload"})
+		quit(1)
+		return
+	var mode := str(scenario[0])
+	var who := str(scenario[1])
+	var control_key := "ban_receipt_control:" + who
+	var answer: Dictionary = {
+		"mode": mode,
+		"who": who,
+		"snapshots": DurableRestart.snapshots_on("bans", root),
+	}
+	if mode == "ban":
+		fw.ban_player(who, "restart receipt", "receipt")
+		DictStore.new().set_kv(control_key, "plain memory row")
+		answer["banned"] = bool(fw.is_banned(who))
+		answer["control_written"] = DictStore.new().has_key(control_key)
+	else:
+		fw._load_bans()
+		answer["banned"] = bool(fw.is_banned(who))
+		answer["control_seen"] = DictStore.new().has_key(control_key)
+	DurableRestart.child_answer(answer)
+	quit(0)
 
 
 func _fail(msg: String) -> void:
@@ -60,6 +104,7 @@ func _run() -> void:
 		return
 
 	_seed_accounts()
+	_leg_restart_outlives_the_process()
 	_leg_store_is_named_and_durable()
 	_leg_account_keying()
 	_leg_door_before_join()
@@ -76,7 +121,7 @@ func _run() -> void:
 
 func _finish() -> void:
 	if _failures.is_empty():
-		print("PASS test_ban_source (%d legs)" % 12)
+		print("PASS test_ban_source (%d legs)" % 13)
 		quit(0)
 	else:
 		print("FAIL test_ban_source: %d leg(s) red" % _failures.size())
@@ -95,6 +140,35 @@ func _seed_accounts() -> void:
 	_fw.lift_ban(ACCOUNT)
 	_fw.lift_ban(ACCOUNT_B)
 
+
+## LEG 0 -- a ban crosses a PROCESS boundary. This is the leg the whole round
+## exists for: the defect was that a ban died with the process, and a second
+## service INSTANCE in one process shares the same RAM, so only a real second
+## process proves it. The control row in the UNNAMED store must NOT survive.
+func _leg_restart_outlives_the_process() -> void:
+	var nonce := "%d_%d" % [int(Time.get_unix_time_from_system()), OS.get_process_id()]
+	var snap_root := "user://durable_receipts/ban_%s" % nonce
+	var who := "char_ban_restart_" + nonce
+	var w := DurableRestart.run("res://tests/test_ban_source.gd", ["ban", who], snap_root)
+	var r := DurableRestart.run("res://tests/test_ban_source.gd", ["read", who], snap_root)
+	var wr: Dictionary = w.get("result", {})
+	var rr: Dictionary = r.get("result", {})
+	var w_pid := int(w.get("pid", -1))
+	var r_pid := int(r.get("pid", -1))
+	var two_processes := w_pid > 0 and r_pid > 0 and w_pid != r_pid and r_pid != OS.get_process_id()
+	if not bool(wr.get("banned", false)):
+		_fail("leg 0: the writer process did not record the ban (%s)" % str(w.get("lines", [])))
+		return
+	if not bool(rr.get("banned", false)):
+		_fail("leg 0: a LATER process admitted a banned account -- the row did not survive (%s)" % str(r.get("lines", [])))
+		return
+	if not two_processes:
+		_fail("leg 0: the read did not come from a second process (write pid %d, read pid %d)" % [w_pid, r_pid])
+		return
+	if bool(rr.get("control_seen", false)):
+		_fail("leg 0: the control row in the UNNAMED store survived too, so the receipt proves nothing")
+		return
+	_ok("leg 0: process %d banned the account, process %d refused it; the unnamed store lost its control row" % [w_pid, r_pid])
 
 ## LEG 1 -- the ledger is the NAMED durable store, not "default".
 ## Fails if anyone reverts `_ban_store()` to `DictStore.new()`: the row then
