@@ -290,11 +290,25 @@ All run on the final working tree, Godot 4.7.2 (headless), 2026-12-30.
   asset, 14 listed, 2 R2-served). `python3 scripts/check_web_shell.py`: OK
   (12 tracked shell files, 2 R2-served files absent).
 - web export (`$GODOT --headless --path game --export-pack "Web Default"
-  ../web/game.pck`): exit 0, re-exported on the final tree after deleting the
-  two temporary probe scripts. Pack **36,412,512 bytes** (round 18:
-  36,387,576; +24,936). `web/game.pck.hash` =
-  `43bf28aac0f7d95f58302539c04e6464034d21183269e83ef9a997c0bef46cf7`
-  (round 18: `f0e2b136779160674acf528dc66c52945ac2892744a7064735921752d940faf1`).
+  ../web/game.pck`): exit 0. Pre-merge pack (after deleting the two temporary
+  probe scripts) was 36,412,512 bytes, hash `43bf28aac0f7d95f58302539c04e6464034d21183269e83ef9a997c0bef46cf7`.
+- **After merging `origin/cairn` `27cab60f`** (PR #455 T146-SYN-EZ9TX and PR
+  #456 T147-SYN-FJ4ZX, scale rounds 5 and 6): the merge touched only network
+  code, mesh tests, `labs/TASKS.md` (one conflict, both sections kept) and
+  docs; import exit 0 (0 errors), `--lint-sets` OK, `check_docs_links.py` OK
+  (392 files), `task_ids.py check` OK (112 rows, max T147); the 4-test run
+  gave 3 passed + `test_detail_install_budget` 22/1 on its D4 wall-clock
+  check (max tick 252.76 ms against the 250 ms threshold while three other
+  Godot test processes ran in parallel); the same test is **23 passed, 0
+  failed** on a direct run and **23/0 at `-j 1`**, and it passed 4/4 in the
+  pre-merge run, so this is parallel-load noise, not a code change. Web pack
+  re-exported after the merge: **36,417,664 bytes** (round 18: 36,387,576;
+  +30,088), `web/game.pck.hash` =
+  `eaeed120c5b2fa28bf84a6081ae255c70d4bfb1dcec3caed473e9fdf9f1a9e0b` (round 18:
+  `f0e2b136779160674acf528dc66c52945ac2892744a7064735921752d940faf1`; pre-merge
+  `43bf28aac0f7d95f58302539c04e6464034d21183269e83ef9a997c0bef46cf7`). `check:data`, codex graph,
+  `verify:codex`, `tsc` and tresridge ran before the merge; the merged
+  commits touched no data record, TS file or `game/data` file.
 
 ## 8. Where it still falls short
 

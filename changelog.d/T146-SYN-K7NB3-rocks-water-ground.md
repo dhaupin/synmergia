@@ -56,10 +56,11 @@
   1,150,000, cap 88,000 (was 62k); `GRASS_PER_CHUNK_CAP` 90,000 (was 64,000);
   `GRASS_BUDGET_MS` stays 3.0. MEDIUM spawn band 31,386 base clumps (83 % of
   the 37,791 control; round 18 was 21,441 = 57 %), 65,806 instances.
-- **Web pack.** `web/game.pck` 36,412,512 bytes (+24,936 over round 18's
+- **Web pack.** `web/game.pck` 36,417,664 bytes (+30,088 over round 18's
   36,387,576), hash
-  `43bf28aac0f7d95f58302539c04e6464034d21183269e83ef9a997c0bef46cf7`
-  (round 18 `f0e2b136779160674acf528dc66c52945ac2892744a7064735921752d940faf1`).
+  `eaeed120c5b2fa28bf84a6081ae255c70d4bfb1dcec3caed473e9fdf9f1a9e0b` (re-exported after merging `cairn` `27cab60f`;
+  pre-merge 36,412,512 bytes, `43bf28aac0f7d95f58302539c04e6464034d21183269e83ef9a997c0bef46cf7`; round 18
+  `f0e2b136779160674acf528dc66c52945ac2892744a7064735921752d940faf1`).
 
 ### Notes
 

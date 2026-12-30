@@ -17253,16 +17253,23 @@ shaders with zero sampler uniforms; no new config leaf.
    130.83 -> 146.45 MB video mem; hill 2057 -> 2366 ms, 7.52M -> 8.38M,
    133.80 -> 149.55 MB; dry 1693 -> 2067 ms, 5.53M -> 5.78M, 130.77 ->
    145.70 MB; lake 1350 -> 1858 ms, 1.97M -> 2.53M, 130.34 -> 148.14 MB.
-6. **GATES.** import exit 0 (0 ERROR); runner 4/4
+6. **GATES.** import exit 0 (0 ERROR); runner 4/4 pre-merge
    (`test_meadow_rocks_t146` new 28/0, `test_meadow_depth_t144`,
    `test_grass_carpet_t143`, `test_detail_install_budget`, 53 s);
    `--lint-sets` OK (833 names, 886 runnable, 53 pinned);
    `check_docs_links.py` OK; `task_ids.py check` OK; `npm run check:data` OK
    (58 categories, 104 leaves); `test:codex-graph` 14/0; `verify:codex`
    18/0; tsc exit 0; tresridge lint 0/0, graph 0/0/0 (1 not inferable); web
-   shell runtime + check OK; web export pack 36,412,512 bytes (+24,936 over
-   round 18), `web/game.pck.hash`
-   `43bf28aac0f7d95f58302539c04e6464034d21183269e83ef9a997c0bef46cf7`.
+   shell runtime + check OK. Merged `cairn` `27cab60f` (scale rounds 5 and 6;
+   net code + mesh tests + TASKS.md conflict resolved): import 0 errors,
+   `--lint-sets` OK, docs links OK (392 files), task ids OK (112 rows, max
+   T147), 4-test run 3/4 (`test_detail_install_budget` 22/1 on its D4
+   wall-clock check: 252.76 ms against 250 ms under parallel load; 23/0
+   direct and 23/0 at -j 1). Web export re-exported after the merge:
+   36,417,664 bytes (+30,088 over round 18; pre-merge 36,412,512),
+   `web/game.pck.hash`
+   `eaeed120c5b2fa28bf84a6081ae255c70d4bfb1dcec3caed473e9fdf9f1a9e0b` (pre-merge
+   `43bf28aac0f7d95f58302539c04e6464034d21183269e83ef9a997c0bef46cf7`).
    Still short: the in-browser WebGL2 frame (Gull Island hillside 710.9 m
    from spawn, noon) shows the placeholder hero and NO derived carpet at
    1 fps on SwiftShader; the foam line and wet-base stones are not visible in
