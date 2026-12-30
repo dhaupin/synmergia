@@ -306,6 +306,15 @@ catalog and refusal do not depend on gold).
 - web export: PASS (`Web Default` pack written, 37,096,220 bytes; deleted after
   the check).
 
+CI note (PR #479 head `2747b2d3`): `links`, `check`, `plan`, Cloudflare Pages,
+`Validate & Export Web PCK`, godot g1, g3 and g4 passed. Two unrelated jobs
+failed on the CI runner: `godot (g2)` on `test_room_afk_damage`, which passes
+locally 7/0 (timing-sensitive room test from another lane), and `mesh soak
+(6x100 + wide)`, the fixed-workload network scale job that also failed on
+`cairn` `9c71367f` and on another open branch in the same window and does not
+exercise faction or data-graph code. This branch does not change either test or
+the mesh code.
+
 ## 10. What a human should check in a running client
 
 1. Walk Haven and open the Factions pane (J or the menu row) at low standing:
