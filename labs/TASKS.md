@@ -17666,7 +17666,7 @@ manifest).
 2. **SECOND STORIES.** Four new appended beat nodes with `place_id` give the
    four single-story places a second voice and a different real fact:
    Herbalist (`village_herbalist_intro` node 14) -> Gloamwood Depths;
-   Village Smithy (`blacksmith_village_intro` node 10) -> Haven Coliseum;
+   Strand Keeper (`strand_keeper_greeting` node 9) -> Haven Coliseum;
    Strand Keeper (`strand_keeper_greeting` node 8) -> The Sundered Valley;
    Village Banker (`village_banker_intro` node 8) -> The Sunken Vault. All
    seven standable places now have exactly two beats on different trees and
@@ -17685,8 +17685,8 @@ manifest).
    NPCs, 24 dialogue trees).
 5. **GATES.** import 0 errors; smoke 25/0; focused batch 21/21; `--lint-sets`
    OK (835 declared, 888 runnable, 53 pinned); docs links OK (403 files); task
-   IDs OK; `sync:data` + `check:data` OK (mirror current, leaf manifest
-   104/104); `test:codex-graph` 15/0; `verify:codex` 18/0; tresridge lint 58
+   IDs OK (405 docs files); `sync:data` + `check:data` OK (mirror current, leaf
+   manifest 104/104); `test:codex-graph` 15/0; `verify:codex` 18/0; tresridge lint 58
    families, 1466 records, 3813 edges, 0/0; graph `--against` 0/0/0, 1 not
    inferable; `tsc --noEmit` clean; web export pack `DONE`. No rendered frames
    viewed (headless shell); no UI interaction or audio run (none changed).

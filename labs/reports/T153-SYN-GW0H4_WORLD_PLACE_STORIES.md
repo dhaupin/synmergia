@@ -97,16 +97,19 @@ post.
 
 Existing voice: Village Elder (`village_elder_greeting` node 10) -- ring of old
 stone and new timber, six species settling old wars, marshals call bouts and
-keep the shield. Second voice: Village Smithy (`blacksmith_village_intro` node
-10, choice `What is the ring of stone at Haven's edge?`), new facts: the
-reclaimed arena at Haven's edge, six species fought wars here once, duels
-under one unbroken sky, twelve fighters to a bout in six-a-side parties.
+keep the shield. Second voice: Strand Keeper (same tree
+`strand_keeper_greeting` node 9, choice `What does the ledger say of the
+Haven Coliseum?`), new facts: the reclaimed arena at Haven's edge, six
+species fought wars here once, duels under one unbroken sky, twelve fighters
+to a bout in six-a-side parties. The Village Smithy tree was left untouched
+because its two opening replies are pinned by the dialogue UI receipts.
 
-> The Haven Coliseum is the reclaimed arena at Haven's edge. Six species
-> fought their wars here once, and now it hosts duels under one unbroken sky,
-> twelve fighters to a bout in full six-a-side parties. The marshals call the
-> bouts and keep the shield, and the sand is the one thing at Haven's edge I
-> do not get asked to mend.
+> The Haven Coliseum is the reclaimed arena at Haven's edge, where six
+> species fought their wars once and now duel under one unbroken sky. The
+> marshals call the bouts and keep the shield; a bout takes twelve fighters,
+> six to a side. The Concord keeps the page on every one of them, and the
+> sand is the one ground at Haven's edge I never have to write a claim
+> against.
 
 ### The Sundered Valley (`zone_royale_valley`)
 
@@ -189,17 +192,21 @@ links. `src/data/godot_data.json` was resynced (24 NPCs, 24 dialogues, 143
 dialogue variants unchanged).
 
 Updated pins: `test_world_copy_receipt.gd` (Herbalist 15, Old Brack 10,
-Haven Tidewright 6, Concord Herald 6, Village Banker 9, Village Smithy 11;
+Haven Tidewright 6, Concord Herald 6, Village Banker 9, Strand Keeper 10;
 Deep Warden 14, Village Elder 11, Mag 12, Haven Jeweler 6, Concord Banker 8,
-Armory 8, Master Trainer 8, Strand Keeper 9 unchanged), and the old remote
-Gull Island / Dark Highlands beat assertions were replaced in
-`test_world_place_stories.gd` and `scripts/test_codex_graph.mjs`.
+Armory 8, Master Trainer 8, Village Smithy 10 unchanged),
+`test_world_lore_receipt.gd` (Strand Keeper 10), `test_npc_anim_roots.gd`
+(authored NPC registry 24), and the old remote Gull Island / Dark Highlands
+beat assertions were replaced in `test_world_place_stories.gd` and
+`scripts/test_codex_graph.mjs`.
 
 ## 5. Gates
 
 - import: 0 errors
 - smoke (`scripts/godot_test_runner.sh --set smoke -j 4`): 25 passed, 0 failed
-- focused batch: 21 passed, 0 failed (`test_world_place_stories`,
+- focused batch: 21 passed, 0 failed, followed by a 9-test re-run (9 passed,
+  0 failed) after moving the Haven Coliseum beat off the UI-pinned Village
+  Smithy tree to Strand Keeper (`test_world_place_stories`,
   `test_dialogue_weather_variants`, `test_world_copy_receipt`,
   `test_world_next_place_return`, `test_world_next_place_more_speakers`,
   `test_world_next_place_speech`, `test_data_graph_receipt`,
@@ -208,9 +215,10 @@ Gull Island / Dark Highlands beat assertions were replaced in
   `test_world_lore_speakers`, `test_world_band_reactions`,
   `test_village_chain`, `test_dead_content_wiring`, `test_npc_seats`,
   `test_seat_frame`, `test_zone_containment_arc`, `test_quest_completability`,
-  `test_first_hour`, `test_agent_go_to`)
+  `test_first_hour`, `test_agent_go_to`, plus the CI-caught batch
+  `test_npc_anim_roots`, `test_dialogue_ui_flow`, `test_dialog_modal_panel`)
 - `--lint-sets`: OK (835 declared, 888 runnable, 53 pinned)
-- docs links: OK (403 files)
+- docs links: OK (405 files)
 - task IDs: OK (114 rows, max T152 before this row; T153 added)
 - `npm run sync:data` + `npm run check:data`: OK, web mirror current, leaf
   manifest 104/104

@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-30T13:46:59.931Z",
+  "lastSyncedAt": "2026-12-30T14:22:45.685Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -13960,10 +13960,6 @@
             {
               "text": "You look like the sort of person who knows what's going on around here.",
               "next_node": 2
-            },
-            {
-              "text": "What is the ring of stone at Haven's edge?",
-              "next_node": 10
             }
           ]
         },
@@ -14093,21 +14089,6 @@
             {
               "text": "Back to the forge.",
               "next_node": 3
-            },
-            {
-              "text": "Farewell.",
-              "next_node": -1
-            }
-          ]
-        },
-        {
-          "speaker": "Village Smithy",
-          "text": "The Haven Coliseum is the reclaimed arena at Haven's edge. Six species fought their wars here once, and now it hosts duels under one unbroken sky, twelve fighters to a bout in full six-a-side parties. The marshals call the bouts and keep the shield, and the sand is the one thing at Haven's edge I do not get asked to mend.",
-          "place_id": "zone_arena_coliseum",
-          "choices": [
-            {
-              "text": "Back to the forge.",
-              "next_node": 0
             },
             {
               "text": "Farewell.",
@@ -15169,6 +15150,10 @@
               "next_node": 8
             },
             {
+              "text": "What does the ledger say of the Haven Coliseum?",
+              "next_node": 9
+            },
+            {
               "text": "Farewell.",
               "next_node": -1
             }
@@ -15284,6 +15269,21 @@
           "speaker": "Strand Keeper",
           "text": "The Sundered Valley was closed when the last war ended, and the marshals have kept it empty ever since. They dream of a bout where thirty enter and one walks out, and the bounds themselves will close in -- but the contest has not been called. Read the boundary stones at the seal; the rules are carved there already.",
           "place_id": "zone_royale_valley",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Strand Keeper",
+          "text": "The Haven Coliseum is the reclaimed arena at Haven's edge, where six species fought their wars once and now duel under one unbroken sky. The marshals call the bouts and keep the shield; a bout takes twelve fighters, six to a side. The Concord keeps the page on every one of them, and the sand is the one ground at Haven's edge I never have to write a claim against.",
+          "place_id": "zone_arena_coliseum",
           "choices": [
             {
               "text": "Back.",

@@ -153,7 +153,7 @@ test('place story beats: dialogue trees link to their real place records', () =>
     ['dialogues:deep_warden_greeting', 'zones:zone_dungeon_forest_depths', 'Gloamwood Depths'],
     ['dialogues:village_herbalist_intro', 'zones:zone_dungeon_forest_depths', 'Gloamwood Depths'],
     ['dialogues:village_elder_greeting', 'zones:zone_arena_coliseum', 'Haven Coliseum'],
-    ['dialogues:blacksmith_village_intro', 'zones:zone_arena_coliseum', 'Haven Coliseum'],
+    ['dialogues:strand_keeper_greeting', 'zones:zone_arena_coliseum', 'Haven Coliseum'],
     ['dialogues:concord_herald_intro', 'zones:zone_royale_valley', 'The Sundered Valley'],
     ['dialogues:strand_keeper_greeting', 'zones:zone_royale_valley', 'The Sundered Valley'],
     ['dialogues:sundered_salvor_talk', 'zones:zone_dungeon_sunken_vault', 'The Sunken Vault'],
