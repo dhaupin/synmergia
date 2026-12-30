@@ -1,0 +1,37 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "gloamwood_woodcutter_talk"
+npc_id = "npc_gloamwood_woodcutter"
+display_name = "Edda, the Woodcutter"
+nodes = [
+    {
+        "speaker": "Gloamwood Woodcutter",
+        "text": "Mind the axe and stay on the path. The mist is thick at the treeline today, and I am not done counting the grey wolves. Say what you came to ask.",
+        "choices": [
+            {"text": "What is Gloamwood Meadow?", "next_node": 1},
+            {"text": "Where should I walk next?", "next_node": 2},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Gloamwood Woodcutter",
+        "text": "Gloamwood Meadow is the misty meadow pressed against the edge of Gloamwood Forest, soft underfoot and quiet except for the wind turning in the high branches. The meadow was cleared by hand generations ago, and the forest has been trying to take it back ever since; when the Bloom stirs in warm rain, the treeline moves faster than any axe. I cut timber out here by day and leave before dusk, when the grey wolves start hunting in packs along the treeline and pale eyes watch from the shade.",
+        "place_id": "zone_forest_meadow",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Gloamwood Woodcutter",
+        "text": "Where should you walk? I know the cutting paths and the treeline, and the rest lies beyond my axe. Read the record before the mist thickens.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    }
+]

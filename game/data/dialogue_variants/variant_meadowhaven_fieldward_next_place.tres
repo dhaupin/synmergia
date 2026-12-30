@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_meadowhaven_fieldward_next_place"
+next_unwalked = "some"
+dialogue_id = "meadowhaven_fieldward_talk"
+node_index = 2
+speaker = "Meadowhaven Fieldward"
+priority = -1
+text = "Where should you walk? I know the fence, the lane and the wolf tracks through the grass, and the record keeps the rest of the ground. It says: {next_unwalked}. Walk it, then come back and tell me what the wind left there."

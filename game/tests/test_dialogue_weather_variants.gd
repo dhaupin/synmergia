@@ -212,6 +212,21 @@ const PINS := {
 	"variant_stair_keeper_next_place": "The stair climbs higher than my lantern reaches, and the record keeps the places beyond it. Read what it says: {next_unwalked}. Go and walk it, then warm your hands by the embers.",
 	"variant_stair_keeper_next_place_done": "You have walked every place the record keeps, higher and lower than my stair. The record says: {next_unwalked}. Rest by the embers; the wind can wait for once.",
 	"variant_stair_keeper_hint_back": "You went out to {hinted_place} -- {hinted_detail}. The embers had burned low by the time you came back. Sit down and tell me what the road showed you.",
+	"variant_haven_hull_keeper_next_place": "Where should you walk? I know the rib line and the amber windows, and the lane out toward the old Concord road, but the record keeps the rest. Read it: {next_unwalked}. Go and see what stands beyond the fence, then come back and tell me whether the shutters held.",
+	"variant_haven_hull_keeper_next_place_done": "You have walked every place the record keeps, and more ground than the hull ever sheltered. The record says: {next_unwalked}. Rest here by the rib line while the lamps burn low.",
+	"variant_haven_hull_keeper_hint_back": "You asked where to walk, and you went to {hinted_place} -- {hinted_detail}. The lamps in the amber windows were still lit when you came back. Sit on the step and tell me what the road showed you.",
+	"variant_meadowhaven_fieldward_next_place": "Where should you walk? I know the fence, the lane and the wolf tracks through the grass, and the record keeps the rest of the ground. It says: {next_unwalked}. Walk it, then come back and tell me what the wind left there.",
+	"variant_meadowhaven_fieldward_next_place_done": "Every place the record keeps has felt your boots, and the meadow has fewer tracks left to show you. The record says: {next_unwalked}. Stay out of the grass a while and let the ridge wind pass.",
+	"variant_meadowhaven_fieldward_hint_back": "You asked where to walk, and you went to {hinted_place} -- {hinted_detail}. The wolf tracks were still fresh when you came back. Tell me what the road showed you.",
+	"variant_gloamwood_woodcutter_next_place": "Where should you walk? I know the cutting paths and the treeline, and the mist hides the rest from me. The record says: {next_unwalked}. Walk it before dusk, then come back and tell me what you saw.",
+	"variant_gloamwood_woodcutter_next_place_done": "You have walked every place the record keeps, and the forest has no path left to hide from you. The record says: {next_unwalked}. Rest your legs while the mist thins.",
+	"variant_gloamwood_woodcutter_hint_back": "You went out to {hinted_place} -- {hinted_detail}. The mist had lifted a little when you came back. Sit on the woodpile and tell me what the path was like.",
+	"variant_wreck_diver_next_place": "Where should you walk? I know the channel, the shoal and the headland path, and the rest is dry ground I leave to you. The record says: {next_unwalked}. Walk it and come back with the salt still on your boots.",
+	"variant_wreck_diver_next_place_done": "You have walked every place the record keeps, and the channel has fewer secrets than your boots have miles. The record says: {next_unwalked}. Sit on the moor post and watch the tide turn.",
+	"variant_wreck_diver_hint_back": "You asked where to walk, and you went to {hinted_place} -- {hinted_detail}. The ferry bell was still carrying when you came back. Tell me what the dry road showed you.",
+	"variant_veldt_herder_next_place": "Where should you walk? I know the veldt and the totem and the road the herders take, but the record keeps the rest of the ground. It says: {next_unwalked}. Walk it, then come back and tell me what grew there.",
+	"variant_veldt_herder_next_place_done": "You have walked every place the record keeps, and the grass has seen more of you than it has of my herd. The record says: {next_unwalked}. Rest by the totem while the animals graze.",
+	"variant_veldt_herder_hint_back": "You asked where to walk, and you went to {hinted_place} -- {hinted_detail}. The herd had moved to the high grass by the time you came back. Sit and tell me what the road showed you.",
 }
 
 const VOICE_FORBIDDEN := ["tech", "magic", "god", "ai ", " sentience", "pvp"]

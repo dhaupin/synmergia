@@ -81,13 +81,18 @@ const VOICE_FORBIDDEN := ["tech", "magic", "god", "ai ", " sentience"]
 ## Highlands Gateward, High Tarn Stair Keeper) each gain a Where should I walk
 ## next node with a some row and a none row (8 non-opening rows) and a
 ## hint_return "arrived" callback on node 0 (4 opening rows).
-const VARIANT_TOTAL := 155
-const VARIANT_SPEAKERS := 24
-const VARIANT_NEW_SPEAKERS := 19
-const VARIANT_OPENING_ROWS := 63
-const VARIANT_NON_OPENING_ROWS := 92
-const VARIANT_BAND_COUNTS := {"clear": 1, "cloudy": 19, "rain": 8, "storm": 35, "aurora": 23, "": 69}
-const VARIANT_EVENT_COUNTS := {"storm_pack": 31, "fog_mystery": 19, "aurora_window": 9, "kp_gate": 14, "bloom_stir": 12, "": 70}
+## T155 adds 15 rows: four new local residents (Haven Hull Keeper,
+## Meadowhaven Fieldward, Gloamwood Woodcutter, Wreck Diver) plus the Veldt
+## Herder each gain a Where should I walk next node with a some row and a
+## none row (10 non-opening rows) and a hint_return "arrived" callback on
+## node 0 (5 opening rows).
+const VARIANT_TOTAL := 170
+const VARIANT_SPEAKERS := 29
+const VARIANT_NEW_SPEAKERS := 24
+const VARIANT_OPENING_ROWS := 68
+const VARIANT_NON_OPENING_ROWS := 102
+const VARIANT_BAND_COUNTS := {"clear": 1, "cloudy": 19, "rain": 8, "storm": 35, "aurora": 23, "": 84}
+const VARIANT_EVENT_COUNTS := {"storm_pack": 31, "fog_mystery": 19, "aurora_window": 9, "kp_gate": 14, "bloom_stir": 12, "": 85}
 ## T119 kp_gate depth on the two most-visited speakers (row counts per speaker).
 const KP_GATE_ELDER := 6
 const KP_GATE_DEEP_WARDEN := 6
@@ -114,10 +119,10 @@ const HERBALIST_NODES := 15
 const DEEP_WARDEN_NODES := 14
 const ELDER_NODES := 11
 const MAG_NODES := 12
-const BRACK_NODES := 10
+const BRACK_NODES := 11
 const JEWELER_NODES := 6
 const TIDEWRIGHT_NODES := 6
-const HERALD_NODES := 6
+const HERALD_NODES := 7
 const VILLAGE_BANKER_NODES := 9
 const CONCORD_BANKER_NODES := 8
 const VILLAGE_SMITHY_NODES := 10
@@ -126,10 +131,12 @@ const MASTER_TRAINER_NODES := 8
 const STRAND_KEEPER_NODES := 10
 const VARIANT_NEW_SPEAKER_NAMES := [
 	"Cairn Watcher", "Concord Banker", "Concord Smithy", "Deep Warden",
-	"Haven Jeweler", "Haven Tidewright", "High Tarn Stair Keeper",
-	"Highlands Gateward", "Mag", "Master Trainer", "Moor Keeper",
+	"Gloamwood Woodcutter", "Haven Hull Keeper", "Haven Jeweler",
+	"Haven Tidewright", "High Tarn Stair Keeper", "Highlands Gateward",
+	"Mag", "Master Trainer", "Meadowhaven Fieldward", "Moor Keeper",
 	"Royal Armorer", "Strand Apothecary", "Strand Keeper", "Strand Merchant",
-	"Underdeck Fixer", "Village Banker", "Village Smithy", "Warden Trainer",
+	"Underdeck Fixer", "Veldt Herder", "Village Banker", "Village Smithy",
+	"Warden Trainer", "Wreck Diver",
 ]
 
 

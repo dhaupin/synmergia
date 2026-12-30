@@ -1,0 +1,47 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "haven_hull_keeper_talk"
+npc_id = "npc_haven_hull_keeper"
+display_name = "Tamsin, the Hull Keeper"
+nodes = [
+    {
+        "speaker": "Haven Hull Keeper",
+        "text": "Mind the step at the rib line. Half this village lives inside a fallen machine limb, and I keep the shutters and amber windows tight against the weather. Ask what you came to ask.",
+        "choices": [
+            {"text": "What is Haven?", "next_node": 1},
+            {"text": "What is the Haven Sandpit?", "next_node": 3},
+            {"text": "Where should I walk next?", "next_node": 2},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Haven Hull Keeper",
+        "text": "Haven is a village built inside the colossal fallen limb of an old machine, its metal ribs overgrown with moss and fitted with wooden shutters and amber windows. The limb fell in the age before the Silence, and the first settlers cut their doors into it rather than clear it away, so every house here is part home and part shelter. I tend the rib line and the windows, and from the square you can see two Aether-Conduits glowing teal and laundry strung between the ribs.",
+        "place_id": "zone_village_center",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Haven Hull Keeper",
+        "text": "Where should you walk? I know the rib line and the windows and the lane out to the old road, and that is about the reach of me. The record keeps the rest.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Haven Hull Keeper",
+        "text": "The Haven Sandpit is the training pit beside the Coliseum, widened into a bout ground with rock cover set for two parties to fight around. The pit began as a practice yard for the Coliseum and was widened when the marshals saw how many fighters wanted a fair field without a full duel's stake. The marshals run the pit and keep its shield, and fighters from every species come to test a new party there before they step onto the Coliseum sand.",
+        "place_id": "zone_arena_sandpit",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    }
+]

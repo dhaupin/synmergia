@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_wreck_diver_hint_back"
+hint_return = "arrived"
+dialogue_id = "sundered_wreck_diver_talk"
+node_index = 0
+speaker = "Wreck Diver"
+priority = 3
+text = "You asked where to walk, and you went to {hinted_place} -- {hinted_detail}. The ferry bell was still carrying when you came back. Tell me what the dry road showed you."

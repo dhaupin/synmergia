@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_veldt_herder_hint_back"
+hint_return = "arrived"
+dialogue_id = "savanna_veldt_herder_talk"
+node_index = 0
+speaker = "Veldt Herder"
+priority = 3
+text = "You asked where to walk, and you went to {hinted_place} -- {hinted_detail}. The herd had moved to the high grass by the time you came back. Sit and tell me what the road showed you."

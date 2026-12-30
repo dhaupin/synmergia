@@ -168,6 +168,14 @@ test('place story beats: dialogue trees link to their real place records', () =>
     ['dialogues:savanna_veldt_herder_talk', 'zones:zone_biome_savanna_totem', 'The Golden Veldt Totem'],
     ['dialogues:taiga_stela_trapper_talk', 'zones:zone_biome_taiga_stela', 'The Frostpine Stela'],
     ['dialogues:highlands_stair_keeper_talk', 'zones:zone_biome_tundra_cairn', 'The Pale Cairn'],
+    ['dialogues:meadowhaven_fieldward_talk', 'zones:zone_starter_plains', 'Meadowhaven'],
+    ['dialogues:haven_hull_keeper_talk', 'zones:zone_village_center', 'Haven'],
+    ['dialogues:gloamwood_woodcutter_talk', 'zones:zone_forest_meadow', 'Gloamwood Meadow'],
+    ['dialogues:sundered_wreck_diver_talk', 'zones:zone_sundered_sea', 'Sundered Sea'],
+    ['dialogues:concord_herald_intro', 'zones:zone_nexus_central', 'Nexus Central'],
+    ['dialogues:sundered_ferry_talk', 'zones:zone_sun_pans', 'The Sun Pans'],
+    ['dialogues:savanna_veldt_herder_talk', 'zones:zone_biome_badlands_arch', 'The Emberreach Arch'],
+    ['dialogues:haven_hull_keeper_talk', 'zones:zone_arena_sandpit', 'Haven Sandpit'],
   ];
   for (const [dialogueId, placeId, placeName] of beats) {
     const related = relatedForEntry(dialogueId);
@@ -184,8 +192,8 @@ test('graph report totals and family counts match the generated declaration', ()
   const decl = loadDeclaration(DECLARATION);
   assert.deepEqual(report.totals, {
     families: 58,
-    records: 1484,
-    edges: 3942,
+    records: 1507,
+    edges: 4113,
     orphans: 104,
     checkFirst: 0,
     leaves: 104,
@@ -207,7 +215,7 @@ test('graph report totals and family counts match the generated declaration', ()
   // Full family record/edge table, so any count drift fails.
   assert.equal(
     sha256(report.families.map((f) => [f.key, f.records, f.edges])),
-    'e3e2bb7fdf142458f77f08efa47f080b9549329cc00cc3d0e8a0ab0732d68cd7',
+    '89327856170a0a4d8d5f114fb0cab15e4c3d398e1d8ed0f9168039fce142d671',
   );
 });
 

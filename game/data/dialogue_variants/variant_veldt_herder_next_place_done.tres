@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_veldt_herder_next_place_done"
+next_unwalked = "none"
+dialogue_id = "savanna_veldt_herder_talk"
+node_index = 2
+speaker = "Veldt Herder"
+priority = -1
+text = "You have walked every place the record keeps, and the grass has seen more of you than it has of my herd. The record says: {next_unwalked}. Rest by the totem while the animals graze."

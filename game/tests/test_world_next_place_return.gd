@@ -71,6 +71,21 @@ const SPEAKERS := [
 	{"tree": "highlands_stair_keeper_talk", "speaker": "High Tarn Stair Keeper", "node": 2,
 		"some": "variant_stair_keeper_next_place", "none": "variant_stair_keeper_next_place_done",
 		"back": "variant_stair_keeper_hint_back", "back_b": ""},
+	{"tree": "haven_hull_keeper_talk", "speaker": "Haven Hull Keeper", "node": 2,
+		"some": "variant_haven_hull_keeper_next_place", "none": "variant_haven_hull_keeper_next_place_done",
+		"back": "variant_haven_hull_keeper_hint_back", "back_b": ""},
+	{"tree": "meadowhaven_fieldward_talk", "speaker": "Meadowhaven Fieldward", "node": 2,
+		"some": "variant_meadowhaven_fieldward_next_place", "none": "variant_meadowhaven_fieldward_next_place_done",
+		"back": "variant_meadowhaven_fieldward_hint_back", "back_b": ""},
+	{"tree": "gloamwood_woodcutter_talk", "speaker": "Gloamwood Woodcutter", "node": 2,
+		"some": "variant_gloamwood_woodcutter_next_place", "none": "variant_gloamwood_woodcutter_next_place_done",
+		"back": "variant_gloamwood_woodcutter_hint_back", "back_b": ""},
+	{"tree": "sundered_wreck_diver_talk", "speaker": "Wreck Diver", "node": 2,
+		"some": "variant_wreck_diver_next_place", "none": "variant_wreck_diver_next_place_done",
+		"back": "variant_wreck_diver_hint_back", "back_b": ""},
+	{"tree": "savanna_veldt_herder_talk", "speaker": "Veldt Herder", "node": 2,
+		"some": "variant_veldt_herder_next_place", "none": "variant_veldt_herder_next_place_done",
+		"back": "variant_veldt_herder_hint_back", "back_b": ""},
 ]
 const T142_ROWS := [
 	"variant_ferryman_next_place", "variant_ferryman_next_place_b", "variant_ferryman_next_place_done",
@@ -180,7 +195,7 @@ func _run() -> void:
 	for row in ds.get_all_dialogue_variants():
 		if str(row.get("hint_return")) != "":
 			hint_back_rows.append(row)
-	_check(hint_back_rows.size() == 13, "exactly thirteen rows carry the hint_return condition",
+	_check(hint_back_rows.size() == 18, "exactly eighteen rows carry the hint_return condition",
 		"%d rows" % hint_back_rows.size())
 	var bad_rows: Array = []
 	for rid in T142_ROWS:

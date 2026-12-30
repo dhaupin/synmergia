@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="NPCData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/npc_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "npc_sundered_wreck_diver"
+model_id = "npc_salvor_wreck"
+icon_path = "res://icons/npcs/salvor_wreck.png"
+display_name = "Corwin, the Wreck Diver"
+description = "He dives the wreck ribs where the shoal crosses the channel and works the ferry moor when the tide turns."
+level = 1
+faction = "friendly"
+scene_path = "res://scenes/npcs/merchant_general.tscn"
+greeting = "Mind the wet gear. The tide is low enough to see the wreck ribs from here, and I have not yet made my dive. Say what you came to ask."
+farewell = "Hold to the moor post until the tide turns."
+location_type = 1
+buy_multiplier = 0.5
+sell_multiplier = 1.0
+spawn_offset = Vector3(5, 0, 3)
+zone_id = "zone_sundered_sea"
+includes = [
+  {"type": "dialogue", "dialogue_id": "sundered_wreck_diver_talk"}
+]
