@@ -71,7 +71,10 @@
 - **Pin follow-ups:** `test_npc_anim_roots.gd` (24/0) expects 35 NPCs;
   `test_item_catalog.gd` (13/0) passes with quartermaster `stock_qty = 99`;
   `test_world_place_stories.gd` (10/0) expects 34 placed offering NPCs and the
-  Gloamwood quartermaster stood within the 40 m landing walk.
+  Gloamwood quartermaster stood within the 40 m landing walk;
+  `test_room_afk_damage.gd` (7/0, also under 4 CPU burners) pauses the
+  service's 1 s sweep timer for the blow window so a loaded runner cannot
+  return the hero before the measured hit.
 - **Receipts and frames:** new `test_world_factions.gd` (64/0) and updated
   `test_faction_panel.gd` (47/0); `test_quest_availability.gd` (16/0) now picks
   an ungated level-1 quest since faction-gated quests exist. New `probe_faction_frames.gd` (20/0) saves 7

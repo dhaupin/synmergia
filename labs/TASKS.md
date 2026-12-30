@@ -18623,7 +18623,10 @@ Task key: `T160-SYN-D313V`. Branch `freebuff/t160-syn-d313v` off `cairn` at
    moved to `Vector3(10, 0, -4)` so its landing walk is inside 40 m. (The CI
    `mesh soak` job also failed; it is a fixed-workload network scale job that
    failed on cairn and other branches at the same time and does not touch this
-   data.)
+   data.) `test_room_afk_damage` failed on loaded CI runners because the 1 s
+   sweep timer returned the hero before the measured blow; the test now pauses
+   that timer for the D blow window (E/F manual sweeps unchanged, 7/0 under 4
+   CPU burners); `mesh soak` passed on retry head `c6ce3d4e`.
 
 Report: [`labs/reports/T160-SYN-D313V_WORLD_FACTIONS.md`](./reports/T160-SYN-D313V_WORLD_FACTIONS.md).
 ## 2026-12-30s -- T159-SYN-RAMPF -- art & models round 1: mount models

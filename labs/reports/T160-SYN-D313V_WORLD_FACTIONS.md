@@ -234,6 +234,11 @@ catalog and refusal do not depend on gold).
   (10/0) expects 34 placed offering NPC records and the Gloamwood quartermaster
   `spawn_offset` moved to `Vector3(10, 0, -4)` so it stands inside the zone
   disc within the 40 m landing walk.
+- CI timing fix in `test_room_afk_damage.gd` (7/0, also 7/0 under 4 CPU
+  burners): the service's 1 s sweep timer is paused for the D blow window so a
+  loaded runner cannot return the hero (121 m home, boss freed) before the
+  Clockwork Saint lands the measured blow. The E/F manual sweeps and every
+  assertion are unchanged.
 - Other affected tests verified on the existing behavior: `test_world_quests`,
   `test_world_boards_and_lore`, `test_vendor_shop`, `test_vendor_levels`,
   `test_vendor_purchase`, `test_vendor_balance`, `test_quest_accept_law`,
@@ -306,14 +311,12 @@ catalog and refusal do not depend on gold).
 - web export: PASS (`Web Default` pack written, 37,096,220 bytes; deleted after
   the check).
 
-CI note (PR #479 head `2747b2d3`): `links`, `check`, `plan`, Cloudflare Pages,
-`Validate & Export Web PCK`, godot g1, g3 and g4 passed. Two unrelated jobs
-failed on the CI runner: `godot (g2)` on `test_room_afk_damage`, which passes
-locally 7/0 (timing-sensitive room test from another lane), and `mesh soak
-(6x100 + wide)`, the fixed-workload network scale job that also failed on
-`cairn` `9c71367f` and on another open branch in the same window and does not
-exercise faction or data-graph code. This branch does not change either test or
-the mesh code.
+CI note (PR #479): on head `2747b2d3`, `links`, `check`, `plan`, Cloudflare
+Pages, `Validate & Export Web PCK`, godot g1, g3 and g4 passed; `mesh soak
+(6x100 + wide)` failed on that run (it also failed on `cairn` `9c71367f` and
+another open branch in the same window) and then passed on retry at head
+`c6ce3d4e`. `godot (g2)` failed on `test_room_afk_damage` under CI load; the
+sweep-timer pause described above fixes it and still passes under CPU load.
 
 ## 10. What a human should check in a running client
 
