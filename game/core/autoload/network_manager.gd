@@ -77,6 +77,10 @@ var is_server: bool = false
 var is_client: bool = false
 var peer_id: int = 0
 var connected_peers: Dictionary = {}
+## Per-peer baseline for scoped broadcasts: peer_id -> {row path: row JSON
+## string} of the last rows that peer was sent. Pruned on disconnect and on
+## stop_server; empty while broadcast_world_state_scoped runs with delta=false.
+var _aoi_baselines: Dictionary = {}
 
 var _cache: CacheWrapper = CacheWrapper.new()
 const _kv_prefix := "peer:"
@@ -660,6 +664,7 @@ func _on_server_peer_disconnected(id: int) -> void:
 	_firewall.unregister_connection("peer_%d" % id)
 	_persist_peer_mapping(id, "")
 	connected_peers.erase(id)
+	_aoi_baselines.erase(id)
 	peer_disconnected.emit(id)
 
 	# Unregister client from TickService
@@ -710,6 +715,243 @@ func broadcast_world_state(diff_payload: Dictionary) -> Dictionary:
 ## Uses chunking to enforce MAX_PACKET_SIZE (64KB) for WASM safety.
 func _broadcast_world_state(diff_payload: Dictionary) -> void:
 	broadcast_world_state(diff_payload)
+
+## Accepts a Vector3 or an [x, y, z] Array as a world position; null when the
+## value is neither (no position known).
+static func _aoi_vec3(raw: Variant) -> Variant:
+	if raw is Vector3:
+		return raw
+	if raw is Array and raw.size() >= 3:
+		return Vector3(float(raw[0]), float(raw[1]), float(raw[2]))
+	return null
+
+## Rows one peer can see in a scoped broadcast, in original payload order.
+## A row whose path is not in row_anchors is GLOBAL and always visible. A
+## peer_view of null or an aoi_radius <= 0 sees every row. An anchored row is
+## visible when its distance to the peer view is <= aoi_radius (own and
+## co-located rows are distance 0, so they stay visible).
+func scoped_visible_rows(diff_payload: Dictionary, peer_view: Variant, row_anchors: Dictionary, aoi_radius: float) -> Array:
+	var rows: Array = diff_payload.get("diff", [])
+	var view: Variant = _aoi_vec3(peer_view)
+	if view == null or aoi_radius <= 0.0:
+		return rows.duplicate()
+	var out: Array = []
+	var view_v: Vector3 = view
+	for row in rows:
+		if not (row is Dictionary):
+			out.append(row)
+			continue
+		var path: String = str(row.get("path", ""))
+		if path == "" or not row_anchors.has(path):
+			out.append(row)
+			continue
+		var anchor: Variant = _aoi_vec3(row_anchors.get(path))
+		if anchor == null:
+			out.append(row)
+			continue
+		if (anchor as Vector3).distance_to(view_v) <= aoi_radius:
+			out.append(row)
+	return out
+
+## One tick of per-peer delta rows against that peer's baseline.
+## prev_baseline is {path: row JSON string}. Returns
+## {"diff": Array, "baseline": Dictionary}.
+## - A visible row whose JSON differs from the baseline (or is new, or has no
+##   path) is sent, in visible order; the baseline keeps its row JSON.
+## - A baseline path no longer visible sends {"op": "del", "path": path}
+##   (sorted) so the client drops rows that left its view.
+## - Rows without a path are always sent and never stored in the baseline.
+## Inputs are never mutated. row_json_cache (optional, filled by the caller)
+## holds {path: row JSON} so a row shared by many peers is stringified once
+## per tick instead of once per peer.
+static func scoped_delta_rows(prev_baseline: Dictionary, visible_rows: Array, row_json_cache: Dictionary = {}) -> Dictionary:
+	var out: Array = []
+	var baseline: Dictionary = {}
+	var seen: Dictionary = {}
+	var cache: Dictionary = row_json_cache
+	for row in visible_rows:
+		if not (row is Dictionary):
+			out.append(row)
+			continue
+		var path: String = str(row.get("path", ""))
+		if path == "":
+			out.append(row)
+			continue
+		seen[path] = true
+		var row_json: String = ""
+		if cache.has(path):
+			row_json = str(cache[path])
+		else:
+			row_json = JSON.stringify(row)
+			cache[path] = row_json
+		if not prev_baseline.has(path) or str(prev_baseline[path]) != row_json:
+			out.append(row)
+		baseline[path] = row_json
+	var removed: Array = []
+	for raw_path in prev_baseline.keys():
+		var path: String = str(raw_path)
+		if not seen.has(path):
+			removed.append(path)
+	removed.sort()
+	for path in removed:
+		out.append({"op": "del", "path": path})
+	return {"diff": out, "baseline": baseline}
+
+## JSON text for one scoped row; path rows are cached for the tick so a row
+## shared by several peers is encoded once.
+static func _scoped_row_json(row: Variant, cache: Dictionary) -> String:
+	if row is Dictionary:
+		var path: String = str(row.get("path", ""))
+		if path != "":
+			if cache.has(path):
+				return str(cache[path])
+			var text: String = JSON.stringify(row)
+			cache[path] = text
+			return text
+	return JSON.stringify(row)
+
+## Per-peer AOI/diff scoped broadcast of one world snapshot.
+##
+## diff_payload has the same shape as broadcast_world_state: {"tick",
+## "root_hash", "diff": Array, "lod_level"}. Each row may carry a world
+## position through row_anchors[path]; a row without an anchor is global.
+## peer_views maps peer_id -> Vector3 or [x, y, z] (a peer missing from
+## peer_views falls back to every row, never to a blackout). A peer receives
+## only the rows within aoi_radius of its view (plus every global row).
+##
+## With delta=true each peer's last-sent rows are kept in _aoi_baselines and
+## only rows that changed or entered its view are sent, plus {"op": "del",
+## "path": path} rows for rows that left its view; a peer with nothing new is
+## skipped (no packet). A peer with no baseline yet (a join) gets its whole
+## visible set. An is_full_sync payload bypasses delta and clears baselines.
+## With delta=false every peer gets its full visible set each tick.
+##
+## Rows are sent through the existing chunk path (MAX_PACKET_SIZE) and the
+## caller's payload and rows are never mutated. Returns
+## {peers, bytes, chunks, rows, rows_full, peer_bytes_max, skipped, mode}:
+## bytes is the total serialized payload bytes sent to all peers this tick.
+func broadcast_world_state_scoped(diff_payload: Dictionary, peer_views: Dictionary, row_anchors: Dictionary, aoi_radius: float, delta: bool = true) -> Dictionary:
+	var mode: String = "aoi_delta" if delta else "aoi"
+	var rows_full: int = (diff_payload.get("diff", []) as Array).size()
+	var stats: Dictionary = {
+		"peers": 0, "bytes": 0, "chunks": 0, "rows": 0,
+		"rows_full": rows_full, "peer_bytes_max": 0, "skipped": 0, "mode": mode
+	}
+	if not is_server:
+		return stats
+	# Drop baselines of peers that are gone (disconnect already prunes; this
+	# also guards a missed signal and a stopped/restarted server).
+	for raw in _aoi_baselines.keys():
+		if not connected_peers.has(raw):
+			_aoi_baselines.erase(raw)
+	var full_sync: bool = bool(diff_payload.get("is_full_sync", false))
+	var live: Array = connected_peers.keys()
+	live.sort()
+	# Resolve row anchors ONCE per tick into flat float arrays: the per-peer
+	# visibility test is then a plain squared-distance compare (the old path
+	# called _aoi_vec3 and distance_to for every row x peer = 10k calls/tick).
+	var diff_rows: Array = diff_payload.get("diff", [])
+	var row_count: int = diff_rows.size()
+	var row_anchored: PackedByteArray = PackedByteArray()
+	row_anchored.resize(row_count)
+	var row_ax: PackedFloat64Array = PackedFloat64Array()
+	var row_ay: PackedFloat64Array = PackedFloat64Array()
+	var row_az: PackedFloat64Array = PackedFloat64Array()
+	row_ax.resize(row_count)
+	row_ay.resize(row_count)
+	row_az.resize(row_count)
+	for i in range(row_count):
+		var row: Variant = diff_rows[i]
+		if row is Dictionary:
+			var row_path: String = str(row.get("path", ""))
+			if row_path != "" and row_anchors.has(row_path):
+				var anchor_raw: Variant = _aoi_vec3(row_anchors[row_path])
+				if anchor_raw != null:
+					var av: Vector3 = anchor_raw
+					row_anchored[i] = 1
+					row_ax[i] = av.x
+					row_ay[i] = av.y
+					row_az[i] = av.z
+	var radius_sq: float = aoi_radius * aoi_radius
+	# Encode each row ONCE per tick and splice the per-peer diff into one
+	# template serialization: JSON.stringify of the whole dictionary per peer
+	# (plus one stringify per row per peer) was the tick-cost bill.
+	var row_json_cache: Dictionary = {}
+	var del_json_cache: Dictionary = {}
+	var template: Dictionary = diff_payload.duplicate()
+	template["diff"] = []
+	var template_str: String = JSON.stringify(template)
+	var marker: String = "\"diff\":[]"
+	var marker_at: int = template_str.find(marker)
+	var splice_ok: bool = marker_at >= 0
+	var prefix: String = ""
+	var suffix: String = ""
+	if splice_ok:
+		prefix = template_str.substr(0, marker_at + marker.length() - 1)
+		suffix = template_str.substr(marker_at + marker.length() - 1)
+	for raw in live:
+		if not connected_peers.has(raw):
+			continue
+		var peer_id: int = int(raw)
+		var view: Variant = null
+		if peer_views.has(peer_id):
+			view = peer_views[peer_id]
+		elif peer_views.has(raw):
+			view = peer_views[raw]
+		var visible: Array = []
+		var view_raw: Variant = _aoi_vec3(view)
+		if view_raw == null or aoi_radius <= 0.0:
+			visible = diff_rows.duplicate()
+		else:
+			var vv: Vector3 = view_raw
+			if row_count == diff_rows.size():
+				for i in range(row_count):
+					if row_anchored[i] == 0:
+						visible.append(diff_rows[i])
+					else:
+						var dx: float = row_ax[i] - vv.x
+						var dy: float = row_ay[i] - vv.y
+						var dz: float = row_az[i] - vv.z
+						if dx * dx + dy * dy + dz * dz <= radius_sq:
+							visible.append(diff_rows[i])
+		var outgoing: Array = visible
+		if delta and not full_sync:
+			var prev: Dictionary = _aoi_baselines.get(peer_id, {})
+			var step: Dictionary = scoped_delta_rows(prev, visible, row_json_cache)
+			outgoing = step["diff"]
+			_aoi_baselines[peer_id] = step["baseline"]
+			if outgoing.is_empty():
+				stats["skipped"] = int(stats["skipped"]) + 1
+				continue
+		else:
+			_aoi_baselines.erase(peer_id)
+		var chunk_type: int = CHUNK_TYPE_DIFF if not outgoing.is_empty() else CHUNK_TYPE_FULL_STATE
+		var serialized: PackedByteArray
+		if splice_ok:
+			var pieces: PackedStringArray = PackedStringArray()
+			for row in outgoing:
+				if row is Dictionary and str(row.get("op", "")) == "del" and row.has("path"):
+					var del_path: String = str(row["path"])
+					if not del_json_cache.has(del_path):
+						del_json_cache[del_path] = JSON.stringify({"op": "del", "path": del_path})
+					pieces.append(str(del_json_cache[del_path]))
+				else:
+					pieces.append(_scoped_row_json(row, row_json_cache))
+			serialized = (prefix + ",".join(pieces) + suffix).to_utf8_buffer()
+		else:
+			var peer_payload: Dictionary = diff_payload.duplicate()
+			peer_payload["diff"] = outgoing
+			serialized = _serialize_payload(peer_payload)
+		var chunks: Array = _chunk_serialized(serialized, chunk_type)
+		_send_chunks_to_peer(peer_id, chunks)
+		var size: int = serialized.size()
+		stats["peers"] = int(stats["peers"]) + 1
+		stats["bytes"] = int(stats["bytes"]) + size
+		stats["chunks"] = int(stats["chunks"]) + chunks.size()
+		stats["rows"] = int(stats["rows"]) + outgoing.size()
+		if size > int(stats["peer_bytes_max"]):
+			stats["peer_bytes_max"] = size
+	return stats
 
 ## CLIENT FUNCTIONS
 
@@ -844,6 +1086,7 @@ func stop_server() -> void:
 	connection_state = ConnectionState.DISCONNECTED
 	is_server = false
 	connected_peers.clear()
+	_aoi_baselines.clear()
 
 	_log("info", "Server stopped")
 	server_stopped.emit()

@@ -9,7 +9,8 @@
 ## its first state packet from the server: that proves the server admitted it,
 ## so a server-side join queue counts in the measured join latency. It records
 ## join latency (p50/p99/max), joins, leaves, failed connections, bytes
-## received, and RSS.
+## received, RSS and guest CPU ms (round 4: cpu_ms from /proc/self/stat over
+## the run window, so the bytes/tick win can be read beside guest cost).
 ##
 ## With --overcap=1 it is the one peer past the cap: it must connect at the
 ## socket and be disconnected by the server's named refusal, never admitted.
@@ -77,6 +78,7 @@ func _run() -> void:
 		while not FileAccess.file_exists(_wait_file) and Time.get_ticks_msec() < wait_until:
 			await process_frame
 			OS.delay_msec(2)
+	var cpu_start_ms: int = _proc_cpu_ms()
 	var run_ms: int = int(_seconds * 1000.0)
 	var end_ms: int = Time.get_ticks_msec() + run_ms
 	for i in range(_peers_count):
@@ -195,10 +197,14 @@ func _run() -> void:
 	var c_worst: int = int(_connect_latencies[_connect_latencies.size() - 1]) \
 		if not _connect_latencies.is_empty() else -1
 	var rss: int = _proc_rss_kb()
-	var line := "CLIENT RESULT index=%s pid=%d peers=%d joins=%d leaves=%d failures=%d join_p50_ms=%d join_p99_ms=%d join_max_ms=%d connect_p50_ms=%d connect_p99_ms=%d connect_max_ms=%d packets=%d bytes=%d overcap=%d overcap_connected=%d overcap_refused=%d overcap_admitted_attempts=%d rss_kb=%d" % [
+	var cpu_end_ms: int = _proc_cpu_ms()
+	var cpu_ms: int = -1
+	if cpu_start_ms >= 0 and cpu_end_ms >= 0:
+		cpu_ms = max(0, cpu_end_ms - cpu_start_ms)
+	var line := "CLIENT RESULT index=%s pid=%d peers=%d joins=%d leaves=%d failures=%d join_p50_ms=%d join_p99_ms=%d join_max_ms=%d connect_p50_ms=%d connect_p99_ms=%d connect_max_ms=%d packets=%d bytes=%d overcap=%d overcap_connected=%d overcap_refused=%d overcap_admitted_attempts=%d rss_kb=%d cpu_ms=%d" % [
 		_index_text, OS.get_process_id(), _peers_count, _joins, _leaves, _failures,
 		p50, p99, worst, c_p50, c_p99, c_worst, _packets, _bytes, int(_overcap), int(_overcap_connected),
-		int(_overcap_refused), _overcap_admitted_attempts, rss]
+		int(_overcap_refused), _overcap_admitted_attempts, rss, cpu_ms]
 	print(line)
 	quit(0)
 
@@ -237,6 +243,23 @@ func _pct(values: Array, fraction: float) -> int:
 	var index: int = int(round(float(values.size() - 1) * fraction))
 	index = clampi(index, 0, values.size() - 1)
 	return int(values[index])
+
+
+## Guest CPU ms over the run window: /proc/self/stat utime + stime (fields 14
+## and 15, USER_HZ=100 => ticks * 10 ms). -1 when /proc is unavailable.
+func _proc_cpu_ms() -> int:
+	var f := FileAccess.open("/proc/self/stat", FileAccess.READ)
+	if f == null:
+		return -1
+	var line: String = f.get_line()
+	var close_paren: int = line.rfind(")")
+	if close_paren < 0:
+		return -1
+	var rest: PackedStringArray = line.substr(close_paren + 2).split(" ", false)
+	if rest.size() < 13:
+		return -1
+	var ticks: int = int(rest[11]) + int(rest[12])
+	return ticks * 10
 
 
 func _proc_rss_kb() -> int:
