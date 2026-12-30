@@ -57,7 +57,10 @@ static func rung_for(action: String) -> int:
 		ACTION_PERMANENT_BAN:
 			return ADMIN_RUNG
 		ACTION_TEMP_BAN:
-			return GM_RUNG
+			# The guide rung IS the temp-ban rung; what separates guide from gm
+			# is the DURATION ceiling below, not admission. Reading the rung as
+			# GM here refused a guide outright (leg 9 caught it).
+			return GUIDE_RUNG
 		ACTION_UNBAN:
 			return ADMIN_RUNG
 	return -1

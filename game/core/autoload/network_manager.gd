@@ -1652,15 +1652,18 @@ func block_player(player_id: String, reason: String, duration_seconds: int) -> v
 ## Issue a permanent ban (admin function). The ban binds the ACCOUNT and drops
 ## every live session of it, so a player cannot keep playing until they happen
 ## to reconnect (the reconnect is refused by the same row at the door).
-func ban_player(player_id: String, reason: String, banned_by: String = "system") -> void:
+## Returns how many live sessions the ban dropped (0 when it could not be
+## recorded at all), so a caller and a receipt both see the enforcement.
+func ban_player(player_id: String, reason: String, banned_by: String = "system") -> int:
 	if _firewall == null:
 		_log("error", "ban_player: no ban ledger; refusing to pretend %s was banned" % player_id)
-		return
+		return 0
 	var ip = _player_ip_from_id(player_id)
 	_firewall.bind_player_ip(player_id, ip)
 	_firewall.issue_ban(player_id, reason, banned_by, -1)
 	var dropped := enforce_ban(player_id)
 	_log("info", "Permanently banned %s: %s (%d live session(s) dropped)" % [player_id, reason, dropped])
+	return dropped
 
 ## Flag an IP for suspicious activity
 func flag_ip(ip: String, flag_type: String, count: int = 1) -> void:
