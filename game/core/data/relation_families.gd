@@ -8,7 +8,7 @@
 ## (labs/prd-tres.md, ruling 3).
 extends RefCounted
 
-const FAMILY_COUNT: int = 59
+const FAMILY_COUNT: int = 58
 
 const FAMILIES: Array = [
 	{"key": "accessories", "schema": "Item", "id_prefix": "", "category": "items"},
@@ -17,7 +17,6 @@ const FAMILIES: Array = [
 	{"key": "armors", "schema": "Item", "id_prefix": "", "category": "items"},
 	{"key": "balance", "schema": "", "id_prefix": "", "category": "balance"},
 	{"key": "biomes", "schema": "BiomeBand", "id_prefix": "", "category": ""},
-	{"key": "calibration", "schema": "CalibrationTier", "id_prefix": "", "category": "calibration"},
 	{"key": "classes", "schema": "", "id_prefix": "class_", "category": "classes"},
 	{"key": "consumables", "schema": "Item", "id_prefix": "", "category": "items"},
 	{"key": "containers", "schema": "ContainerConfigData", "id_prefix": "", "category": "containers"},
@@ -73,14 +72,13 @@ const FAMILIES: Array = [
 ]
 
 ## Every DataService category, derived from the non-empty family categories.
-const CATEGORIES: Array = ["achievements","acts","balance","calibration","classes","containers","currencies","dialogue_variants","enemies","events","factions","furnishings","gates","gateways","hitbox_profiles","hordes","houses","items","landmarks","layer_profiles","models","mounts","movement_profiles","mysteries","npcs","quality","quests","recipes","roads","security_gates","signs","skills","spawn_tables","species","status_effects","territories","titles","vehicles","weather_events","world_content","zones"]
+const CATEGORIES: Array = ["achievements","acts","balance","classes","containers","currencies","dialogue_variants","enemies","events","factions","furnishings","gates","gateways","hitbox_profiles","hordes","houses","items","landmarks","layer_profiles","models","mounts","movement_profiles","mysteries","npcs","quality","quests","recipes","roads","security_gates","signs","skills","spawn_tables","species","status_effects","territories","titles","vehicles","weather_events","world_content","zones"]
 
 ## category -> the declared families it scans.
 const CATEGORY_FAMILIES: Dictionary = {
 	"achievements": ["achievements"],
 	"acts": ["acts"],
 	"balance": ["balance"],
-	"calibration": ["calibration"],
 	"classes": ["classes"],
 	"containers": ["containers"],
 	"currencies": ["currencies"],

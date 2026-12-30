@@ -44,13 +44,6 @@
       "codexCategory": "biomes"
     },
     {
-      "key": "calibration",
-      "schema": "CalibrationTier",
-      "idPrefix": "",
-      "category": "calibration",
-      "codexCategory": "calibration"
-    },
-    {
       "key": "classes",
       "schema": "",
       "idPrefix": "class_",
@@ -1669,6 +1662,30 @@
     {
       "record": "roads/road_trail_dirt.tres",
       "reason": "code-owned: DataService loads data/roads and RoadSurface.record_for_kind resolves by world_kind; no data record names it"
+    },
+    {
+      "record": "roots/world/instance_types/arena.tres",
+      "reason": "runtime-config leaf: OpenSeedRegistry._load_instance_types scans it into the TTL cache; get_ttl_for_type reads arena TTL"
+    },
+    {
+      "record": "roots/world/instance_types/dungeon.tres",
+      "reason": "runtime-config leaf: OpenSeedRegistry._load_instance_types scans it into the TTL cache; LoginService.register uses default dungeon TTL"
+    },
+    {
+      "record": "roots/world/instance_types/raid.tres",
+      "reason": "runtime-config leaf: OpenSeedRegistry._load_instance_types scans it into the TTL cache; get_ttl_for_type reads raid TTL"
+    },
+    {
+      "record": "roots/world/parameters/disabled_content_packs.tres",
+      "reason": "runtime-config leaf: ShardParameters.load_definitions loads it and ContentPacks.disabled_set reads it through get_param"
+    },
+    {
+      "record": "roots/world/parameters/level_cap_override.tres",
+      "reason": "runtime-config leaf: ShardParameters.load_definitions loads it and ShardManager/ShardTuning.apply reads it into LevelCurve"
+    },
+    {
+      "record": "roots/world/parameters/xp_ratio_override.tres",
+      "reason": "runtime-config leaf: ShardParameters.load_definitions loads it and ShardManager/ShardTuning.apply reads it into LevelCurve"
     },
     {
       "record": "security/gates/gate_admin_command.tres",

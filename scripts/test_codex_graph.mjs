@@ -152,12 +152,12 @@ test('graph report totals and family counts match the generated declaration', ()
   const report = graphReport();
   const decl = loadDeclaration(DECLARATION);
   assert.deepEqual(report.totals, {
-    families: 59,
-    records: 1459,
+    families: 58,
+    records: 1443,
     edges: 3597,
-    orphans: 127,
+    orphans: 111,
     checkFirst: 0,
-    leaves: 105,
+    leaves: 111,
     dangling: 0,
     baselined: 0,
     unbaselined: 0,
@@ -176,16 +176,16 @@ test('graph report totals and family counts match the generated declaration', ()
   // Full family record/edge table, so any count drift fails.
   assert.equal(
     sha256(report.families.map((f) => [f.key, f.records, f.edges])),
-    'ad2605a83efc92f95a170c6ec0984102ea377621b7c684dd2f407763a1d86e4e',
+    'fd4e07fc277345d4e3ce37b987d3a0e309aa7afe9517e8d5d0c13c4abda8e911',
   );
 });
 
 test('graph report orphan list is pinned and isolated in both directions', () => {
   const report = graphReport();
-  assert.equal(report.orphans.length, 127);
+  assert.equal(report.orphans.length, 111);
   assert.equal(report.orphans.filter((o) => o.checkFirst).length, 0);
-  assert.equal(report.orphans.filter((o) => o.leaf !== null).length, 105);
-  assert.equal(sha256(report.orphans.map((o) => o.entryId)), '27d9a4059a3aa0a8c96eb95a8178d6c76e0843e4779f8fead2f98a55736a885a');
+  assert.equal(report.orphans.filter((o) => o.leaf !== null).length, 111);
+  assert.equal(sha256(report.orphans.map((o) => o.entryId)), 'aeefe3f92d310b7341dce44b66e6d3e8b7fbcb6f7fb85c4940d10f08ae83822b');
   assert.equal(
     sha256(report.orphans.filter((o) => o.checkFirst).map((o) => o.entryId)),
     '4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945',
@@ -193,7 +193,7 @@ test('graph report orphan list is pinned and isolated in both directions', () =>
   assert.deepEqual(report.orphans.filter((o) => o.checkFirst).map((o) => o.entryId), []);
   assert.equal(
     sha256(report.orphans.filter((o) => o.leaf !== null).map((o) => [o.entryId, o.leaf])),
-    '0bb4edd8877ffc0616219a6617aefb130dd4f147ba1619cf5c713072fe1be43d',
+    'e31d70714eed23254dbd8fc4341aa7760034f31157be10b8c06df6639bcf0f70',
   );
   const entries = new Set(buildCodex().flatMap((c) => c.entries.map((e) => e.id)));
   const index = relatedIndex();
@@ -228,9 +228,22 @@ test('graph report orphan list is pinned and isolated in both directions', () =>
   const qosChat = report.orphans.find((o) => o.entryId === 'security:gate_qos_chat');
   assert.ok(qosChat, 'gate_qos_chat is a declared leaf');
   assert.match(qosChat.leaf || '', /QoS\._rate_limit_impl/);
+  // Round 9: the last six runtime-config roots leaves name their readers.
+  for (const [id, reader] of [
+    ['roots:parameters/disabled_content_packs', 'ContentPacks.disabled_set'],
+    ['roots:parameters/level_cap_override', 'ShardTuning.apply'],
+    ['roots:parameters/xp_ratio_override', 'ShardTuning.apply'],
+    ['roots:instance_types/dungeon', 'OpenSeedRegistry._load_instance_types'],
+    ['roots:instance_types/arena', 'OpenSeedRegistry._load_instance_types'],
+    ['roots:instance_types/raid', 'OpenSeedRegistry._load_instance_types'],
+  ]) {
+    const row = report.orphans.find((o) => o.entryId === id);
+    assert.ok(row && row.leaf, `${id} is a declared leaf`);
+    assert.match(row.leaf, new RegExp(reader.replace('.', '\\.')));
+  }
   // Every declared leaf is an orphan, so no leaf is silently ignored.
   const decl = loadDeclaration(DECLARATION);
-  assert.equal(decl.leaves.length, 105);
+  assert.equal(decl.leaves.length, 111);
   for (const leaf of decl.leaves) {
     const rel = (o) => String(o.source || '').replace(/^game\/data\//, '');
     assert.ok(report.orphans.some((o) => o.leaf === leaf.reason && rel(o) === leaf.record), `${leaf.record} is an orphan leaf`);
@@ -333,7 +346,7 @@ test('baseline sections 2 and 4 agree with the graph and the check fails on drif
   assert.equal(docGraphDiff(doc, decl), null, 'current doc matches game/data/relations.json');
   assert.match(doc, /\| `achievements` \| `required_achievements` \| refs \| `achievements` \| yes \|/);
   assert.match(doc, /\| `world_content` \| `structures\.target_world` \| nested \| `worlds` \| yes \|/);
-  assert.match(doc, /### 2\.1 Declared families \(59\)/);
+  assert.match(doc, /### 2\.1 Declared families \(58\)/);
   assert.match(doc, /\| `weather_events` \| `weather_` \| `WeatherEventData` \|/);
   assert.match(doc, /\| `dialogue_variants` \| `weather_event` \| ref \| `weather_events` \| no \|/);
   assert.match(doc, /\| `recipes` \| `inputs\.item_id` \| nested \|/);
