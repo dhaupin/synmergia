@@ -235,6 +235,13 @@ uniform float u_meadow_far_end : hint_range(2.0, 800.0) = 210.0;
 // (dry savanna gold/olive, lush near water, cold grey-green high ground, warm
 // gravel on the sand/litter strip). Bound by the clipmap at 1.0.
 uniform float u_ground_mix : hint_range(0.0, 1.0) = 1.0;
+// CLIFF CRACKS (T149): dark crack lines running down steep rock faces, and
+// the stronger bedded strata bands in the crag block.
+uniform float u_cliff_cracks : hint_range(0.0, 1.0) = 0.55;
+// SANDY BEACH STRIP (T149): a pale sand band at the sea water edge, metres
+// above the sea line, low slope only. 0 disables.
+uniform float u_beach_strip : hint_range(0.0, 1.0) = 1.0;
+uniform float u_beach_strip_m : hint_range(0.2, 6.0) = 1.4;
 
 varying vec3 v_world_pos;
 varying vec3 v_view_pos;
@@ -584,6 +591,18 @@ void fragment() {
 		albedo.rgb *= mix(vec3(1.0), vec3(0.82 + 0.34 * ledge_alt), crag * u_strata_alt);
 		float seep = _macro_tone(vec2(ground.x * 0.42 + ground.y * 0.35, alt * 0.045) + vec2(9.4, 1.3));
 		albedo.rgb *= mix(1.0, 0.84, smoothstep(0.58, 0.86, seep) * crag * u_strata_alt);
+		// T149 BEDDED STRATA + CRACKS: distinct horizontal beds on the wall's
+		// own height axis (warm/cool mineral bands with a dark seam between),
+		// and thin dark cracks running down the face. A vertical cliff shows
+		// layered, cracked stone instead of one flat colour.
+		float bed = _macro_tone(vec2(alt * 0.95 + warp * 1.4, ground.x * 0.016 + ground.y * 0.021) + vec2(4.3, 7.9));
+		float bed_k = smoothstep(0.32, 0.68, bed);
+		albedo.rgb *= mix(vec3(1.0), mix(vec3(0.80, 0.83, 0.88), vec3(1.16, 1.09, 0.96), bed_k), crag * 0.55);
+		float bed_seam = 1.0 - smoothstep(0.0, 0.045, abs(bed - 0.5));
+		albedo.rgb *= 1.0 - bed_seam * crag * 0.30;
+		float crack_n = _macro_tone(vec2(ground.x * 0.52 + ground.y * 0.46, alt * 0.085) + vec2(2.7, 9.1));
+		float crack = 1.0 - smoothstep(0.0, 0.030, abs(crack_n - 0.50));
+		albedo.rgb *= 1.0 - crack * u_cliff_cracks * 0.52 * smoothstep(0.42, 0.78, slope) * smoothstep(0.25, 0.70, w.b);
 	}
 	// THE SKIN SATURATION: lift the low-contrast tiles so grass, dirt and
 	// rock separate by hue instead of reading as one pale wash.
@@ -715,6 +734,15 @@ void fragment() {
 		float shallow = (1.0 - smoothstep(-2.2, 0.05, above)) * u_shore_mix * shore_dry;
 		if (shallow > 0.001) {
 			albedo.rgb = mix(albedo.rgb, u_shore_tint + albedo.rgb * vec3(0.30, 0.46, 0.42), shallow * 0.80);
+		}
+		// T149 SANDY BEACH STRIP: a pale sand band along the sea water edge,
+		// noise broken and low-slope only, so the coast reads as a real beach
+		// strip above the wet band instead of grass running into the surf.
+		if (u_beach_strip > 0.001) {
+			float bn = _macro_tone(field_p / 9.0 + vec2(2.4, 6.8));
+			float beach_w = (1.0 - smoothstep(u_beach_strip_m * 0.50, u_beach_strip_m, above)) * smoothstep(-0.20, 0.02, above)
+				* (1.0 - smoothstep(0.08, 0.30, slope)) * u_beach_strip * shore_dry * (0.72 + 0.28 * bn);
+			albedo.rgb = mix(albedo.rgb, sand.rgb * vec3(1.20, 1.09, 0.86), clamp(beach_w, 0.0, 1.0) * 0.86);
 		}
 		// Lapping waterline: the wet band breathes with one slow surge.
 		if (above > -0.10 && above < u_shore_wet_m * 1.4) {

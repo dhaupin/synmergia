@@ -38,6 +38,11 @@ uniform float u_ripple_amp : hint_range(0.0, 1.0) = 0.30;
 uniform float u_ripple_scale : hint_range(0.05, 4.0) = 0.55;
 uniform float u_sparkle : hint_range(0.0, 1.0) = 0.55;
 uniform float u_roughness : hint_range(0.02, 1.0) = 0.08;
+// T149 DEEP LIGHT SHAFTS: bright drifting wedges in the underwater branch,
+// strongest in the deep kelp band, so a deep frame reads as sunlit water
+// with a blue-green falloff instead of one flat teal sheet.
+uniform float u_light_shafts : hint_range(0.0, 1.0) = 0.62;
+uniform vec3 u_shaft_color : source_color = vec3(0.72, 0.93, 0.84);
 
 varying float v_depth;
 varying vec2 v_loc;
@@ -104,8 +109,17 @@ void fragment() {
 	// The underwater side: seen from below the sheet leans to the blue-green
 	// falloff and thickens, so the kelp bed reads through coloured water.
 	if (!FRONT_FACING) {
-		alb = mix(alb, u_deep_tint * 1.15 + vec3(0.02, 0.10, 0.08), u_under_deep_mix);
-		alpha = clamp(alpha + u_under_alpha_add, 0.0, 0.95);
+		// T149: the deep falloff follows the sheet's own depth (teal at the
+		// kelp edge, deep blue-green at KELP_MAX_DEPTH), not the surface band.
+		vec3 deep_col = mix(u_teal_tint, u_deep_tint, smoothstep(1.0, 2.8, depth));
+		alb = mix(alb, deep_col * 1.35 + vec3(0.02, 0.10, 0.08), clamp(u_under_deep_mix * (0.45 + 0.55 * smoothstep(0.3, 2.2, depth)), 0.0, 0.92));
+		// Light shafts: long soft wedges drifting across the sheet from below.
+		float sh_n = _w_fbm(vec2(v_loc.x * 0.42 + t * 0.16, v_loc.y * 0.16 - t * 0.05));
+		float sh_n2 = _w_noise(vec2(v_loc.x * 1.05 - t * 0.12, v_loc.y * 0.38 + t * 0.04));
+		float shaft = smoothstep(0.50, 0.80, sh_n * 0.65 + sh_n2 * 0.35);
+		shaft *= u_light_shafts * smoothstep(0.8, 2.4, depth);
+		alpha = clamp(alpha + u_under_alpha_add * (0.55 + 0.45 * smoothstep(0.4, 2.4, depth)) + shaft * 0.20, 0.0, 0.95);
+		alb = mix(alb, u_shaft_color * (0.9 + 0.3 * sh_n), shaft * 0.55);
 	}
 	ALBEDO = alb;
 	ALPHA = clamp(alpha, 0.0, 0.96);
