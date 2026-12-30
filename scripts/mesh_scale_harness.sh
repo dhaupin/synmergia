@@ -45,10 +45,13 @@
 # is not $GAME_DIR).
 #
 # Scheduling isolation (T146-SYN-EZ9TX): the coordinator process runs at the
-# default priority while the broker, shard processes and guest processes are
-# launched with `nice -n $OTHER_NICE` (default 10). On a 2-core runner the 10
-# shard/guest processes otherwise preempt the control-plane coordinator tick
-# for 50-66 ms; the budget, tick rate, event rate and workload are unchanged.
+# default priority while the broker and shard processes are launched with
+# `nice -n $OTHER_NICE` (default 10). On a 2-core runner the shard/guest
+# processes otherwise preempt the control-plane coordinator tick for 50-66 ms;
+# the budget, tick rate, event rate and workload are unchanged. Scale round 7
+# (T148-SYN-12RGA) also runs the load guest at `nice -n $GUEST_NICE` (default
+# 19) and staggers each shard's 20 Hz tick phase by (i-1)*50ms/SHARDS so 6+
+# shard processes on 2 cores do not all wake in the same instant.
 #
 # Cross-shard routing is real and cross-process: a shard publishes a route
 # request to the broker topic coordinator:route -> the coordinator tick
@@ -94,11 +97,20 @@ EVENTS_PER_SEC=${EVENTS_PER_SEC:-100}
 AOI_RADIUS=${AOI_RADIUS:-25}
 DELTA=${DELTA:-1}
 CHURN=${CHURN:-0}
-## Nice level for the broker, shards and guests (coordinator stays at 0).
+## Nice level for the broker and shards (coordinator stays at 0). The load
+## guests default to the lowest priority (19): under 6x100 churn on 2 cores
+## a nice-10 guest let shard ticks stall 60-80 ms in scheduling preemption
+## (T148-SYN-12RGA soak diagnosis); shards keep OTHER_NICE so they win CPU
+## over the load generator.
 OTHER_NICE=${OTHER_NICE:-10}
+GUEST_NICE=${GUEST_NICE:-19}
+## Idle poll delay between frames in each shard process. 4 ms cuts the
+## 108-autoload per-frame CPU that caused 50-80 ms scheduling stalls on 2
+## cores while still polling ENet at ~250 Hz (T148-SYN-12RGA).
+SHARD_LOOP_DELAY_MS=${SHARD_LOOP_DELAY_MS:-4}
 ## Per-tick wall budget for scoped broadcast peer slicing (T148-SYN-12RGA).
 ## 0 disables slicing; 1..999 clamps to 1000 us in mesh_shard.gd.
-TICK_SLICE_US=${TICK_SLICE_US:-12000}
+TICK_SLICE_US=${TICK_SLICE_US:-6000}
 MESH_BROKER_HOST=${MESH_BROKER_HOST:-127.0.0.1}
 MESH_BROKER_BIND=${MESH_BROKER_BIND:-$MESH_BROKER_HOST}
 GUEST_HOST=${GUEST_HOST:-}
@@ -170,6 +182,14 @@ fi
 case "$OTHER_NICE" in ''|*[!0-9]*) refuse "OTHER_NICE must be an integer 0..19 (got '$OTHER_NICE')" ;; esac
 if [ "$OTHER_NICE" -gt 19 ]; then
 	refuse "OTHER_NICE=$OTHER_NICE is outside 0..19 (nice range)"
+fi
+case "$GUEST_NICE" in ''|*[!0-9]*) refuse "GUEST_NICE must be an integer 0..19 (got '$GUEST_NICE')" ;; esac
+if [ "$GUEST_NICE" -gt 19 ]; then
+	refuse "GUEST_NICE=$GUEST_NICE is outside 0..19 (nice range)"
+fi
+case "$SHARD_LOOP_DELAY_MS" in ''|*[!0-9]*) refuse "SHARD_LOOP_DELAY_MS must be an integer 0..20 (got '$SHARD_LOOP_DELAY_MS')" ;; esac
+if [ "$SHARD_LOOP_DELAY_MS" -gt 20 ]; then
+	refuse "SHARD_LOOP_DELAY_MS=$SHARD_LOOP_DELAY_MS is outside 0..20 ms"
 fi
 case "$CHURN" in 0|1) ;; *) refuse "CHURN must be 0 or 1 (got '$CHURN')" ;; esac
 case "$COMBINED_GUEST" in 0|1) ;; *) refuse "COMBINED_GUEST must be 0 or 1 (got '$COMBINED_GUEST')" ;; esac
@@ -250,7 +270,7 @@ SELF_ROUTED=0
 if [ "$SHARDS" -eq 1 ]; then
 	SELF_ROUTED=1
 fi
-echo "[meshscale] config: shards=$SHARDS clients_per_shard=$CLIENTS_PER_SHARD total_real_clients=$TOTAL_CLIENTS full_target_clients=5000 events_per_sec_per_shard=$EVENTS_PER_SEC total_events_per_sec=$((SHARDS * EVENTS_PER_SEC)) seconds=$SECONDS_RUN churn=$CHURN aoi_radius=$AOI_RADIUS delta=$DELTA base_cap=$CAP seat_cap=$CLIENTS_PER_SHARD broker_host=$MESH_BROKER_HOST broker_bind=$MESH_BROKER_BIND broker_port=$BROKER_PORT guest_host=${GUEST_HOST:-127.0.0.1} guest_project=$GUEST_PROJECT guest_script=$GUEST_SCRIPT combined_guest=$COMBINED_GUEST self_routed=$SELF_ROUTED other_nice=$OTHER_NICE tick_slice_us=$TICK_SLICE_US"
+echo "[meshscale] config: shards=$SHARDS clients_per_shard=$CLIENTS_PER_SHARD total_real_clients=$TOTAL_CLIENTS full_target_clients=5000 events_per_sec_per_shard=$EVENTS_PER_SEC total_events_per_sec=$((SHARDS * EVENTS_PER_SEC)) seconds=$SECONDS_RUN churn=$CHURN aoi_radius=$AOI_RADIUS delta=$DELTA base_cap=$CAP seat_cap=$CLIENTS_PER_SHARD broker_host=$MESH_BROKER_HOST broker_bind=$MESH_BROKER_BIND broker_port=$BROKER_PORT guest_host=${GUEST_HOST:-127.0.0.1} guest_project=$GUEST_PROJECT guest_script=$GUEST_SCRIPT combined_guest=$COMBINED_GUEST self_routed=$SELF_ROUTED other_nice=$OTHER_NICE guest_nice=$GUEST_NICE shard_loop_delay_ms=$SHARD_LOOP_DELAY_MS tick_slice_us=$TICK_SLICE_US"
 
 MESH_BROKER_HOST="$MESH_BROKER_HOST" MESH_BROKER_BIND="$MESH_BROKER_BIND" MESH_BROKER_PORT="$BROKER_PORT" \
 	nice -n "$OTHER_NICE" python3 "$ROOT_DIR/srv/mesh-broker/main.py" >"$BROKER_LOG" 2>&1 &
@@ -269,11 +289,13 @@ while [ "$i" -le "$SHARDS" ]; do
 	PORT_I=$(echo "$PORTS" | cut -d' ' -f$((i + 1)))
 	NEXT=$((i % SHARDS + 1))
 	SLOG="$LOG_DIR/mesh_shard.$STAMP.$i.log"
+	TICK_PHASE_US=$(( (i - 1) * 50000 / SHARDS ))
 	SHARD_ID="shard_$i" SHARD_NAME="shard_$i" SHARD_BUS_BACKEND=tcp \
 		MESH_BROKER_HOST="$MESH_BROKER_HOST" MESH_BROKER_PORT="$BROKER_PORT" \
 		nice -n "$OTHER_NICE" "$GODOT_BIN" --headless --path "$GAME_DIR" --script res://tests/support/mesh_shard.gd \
 		-- --shard_id="shard_$i" --port="$PORT_I" --clients="$CLIENTS_PER_SHARD" \
 		--seat_cap="$CLIENTS_PER_SHARD" --tick_slice_us="$TICK_SLICE_US" \
+		--tick_phase_us="$TICK_PHASE_US" --loop_delay_ms="$SHARD_LOOP_DELAY_MS" \
 		--hold="$((SECONDS_RUN + 45))" --events_per_sec="$EVENTS_PER_SEC" \
 		--target_shard="shard_$NEXT" --aoi_radius="$AOI_RADIUS" --delta="$DELTA" \
 		--churn="$CHURN" --mem_every_ms="$MEM_EVERY_MS" --settle_ms=1500 \
@@ -308,7 +330,7 @@ if [ "$COMBINED_GUEST" = "1" ]; then
 		i=$((i + 1))
 	done
 	CLOG="$LOG_DIR/mesh_client.$STAMP.1.log"
-	nice -n "$OTHER_NICE" "$GODOT_BIN" --headless --path "$GUEST_PROJECT" --script "$GUEST_SCRIPT" \
+	nice -n "$GUEST_NICE" "$GODOT_BIN" --headless --path "$GUEST_PROJECT" --script "$GUEST_SCRIPT" \
 		-- --targets="$TARGETS" --index=0 --seconds="$SECONDS_RUN" --churn="$CHURN" --stagger_ms=0 --mem_every_ms="$MEM_EVERY_MS" $GUEST_HOST_ARG \
 		>"$CLOG" 2>&1 &
 	CLIENT_PIDS="$CLIENT_PIDS $!"
@@ -317,7 +339,7 @@ else
 	while [ "$i" -le "$SHARDS" ]; do
 		PORT_I=$(echo "$PORTS" | cut -d' ' -f$((i + 1)))
 		CLOG="$LOG_DIR/mesh_client.$STAMP.$i.log"
-		nice -n "$OTHER_NICE" "$GODOT_BIN" --headless --path "$GUEST_PROJECT" --script "$GUEST_SCRIPT" \
+		nice -n "$GUEST_NICE" "$GODOT_BIN" --headless --path "$GUEST_PROJECT" --script "$GUEST_SCRIPT" \
 			-- --port="$PORT_I" --index="$i" --peers="$CLIENTS_PER_SHARD" \
 			--seconds="$SECONDS_RUN" --churn="$CHURN" --stagger_ms=0 --mem_every_ms="$MEM_EVERY_MS" $GUEST_HOST_ARG \
 			>"$CLOG" 2>&1 &

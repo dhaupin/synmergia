@@ -30,10 +30,14 @@
 ##   --shard_id for a 1-shard self-routed rung; received routes are then
 ##   counted as routed_same_source, not routed_foreign.
 ##   --tick_slice_us=<n> (T148-SYN-12RGA: per-tick wall budget for scoped
-##   broadcast; default 12000, values 1..999 clamp to 1000, 0 disables
+##   broadcast; default 6000, values 1..999 clamp to 1000, 0 disables
 ##   slicing. A slice stops between peers when the budget elapses and resumes
 ##   at the saved cursor on the next tick, so a peer keeps its baseline until
 ##   visited again and no rows are lost.)
+##   --tick_phase_us=<n> (0..49999 offset inside the 50 ms tick period; the
+##   harness spreads shards evenly so 6+ shards on 2 cores do not collide)
+##   --loop_delay_ms=<n> (0..20 idle poll delay between frames; harness uses 4
+##   to cut 108-autoload per-frame CPU while still polling ENet ~250 Hz)
 ##   --stop_file=<path> (optional: keep running until this file exists, so
 ##   the harness can drain every routed event before any shard unregisters;
 ##   without it the shard exits on the old settle rule)
@@ -100,9 +104,19 @@ var _prev_tick_us: int = 0
 var _tick_gap_max_us: int = 0
 var _tick_us: Array = []
 ## T148-SYN-12RGA: sliced scoped broadcast state and telemetry.
-const TICK_SLICE_DEFAULT_US: int = 12000
+const TICK_SLICE_DEFAULT_US: int = 6000
 const TICK_SLOW_LOG_US: int = 25000
 var _tick_slice_us: int = TICK_SLICE_DEFAULT_US
+var _tick_phase_us: int = 0
+## Harness idle poll delay between frames (default 1 ms). A larger value
+## keeps all 108 project autoloads from processing ~1000 frames/s per shard
+## under a 6-shard soak while still polling ENet much faster than the 20 Hz
+## tick (T148-SYN-12RGA).
+var _loop_delay_ms: int = 1
+## Harness idle poll delay between frames (default 1 ms). A larger value
+## keeps all 108 project autoloads from processing ~1000 frames/s per shard
+## under a 6-shard soak while still polling ENet much faster than the 20 Hz
+## tick (T148-SYN-12RGA).
 var _tick_slice_state: Dictionary = {"cursor": 0, "done": true}
 var _tick_slices_deferred: int = 0
 var _tick_peers_deferred_max: int = 0
@@ -174,6 +188,8 @@ func _run() -> void:
 		_tick_slice_us = 0
 	elif _tick_slice_us > 0 and _tick_slice_us < 1000:
 		_tick_slice_us = 1000
+	_tick_phase_us = clampi(int(args.get("tick_phase_us", "0")), 0, TICK_USEC - 1)
+	_loop_delay_ms = clampi(int(args.get("loop_delay_ms", "1")), 0, 20)
 	_churn = str(args.get("churn", "0")) == "1"
 	_aoi_radius_text = str(args.get("aoi_radius", "25")).strip_edges()
 	if _aoi_radius_text == "":
@@ -257,7 +273,7 @@ func _run() -> void:
 
 	var deadline_ms: int = started_ms + int(_hold_sec) * 1000
 	_next_mem_ms = started_ms
-	var next_tick_us: int = Time.get_ticks_usec() + TICK_USEC
+	var next_tick_us: int = Time.get_ticks_usec() + TICK_USEC + _tick_phase_us
 	var empty_since_ms: int = -1
 	while Time.get_ticks_msec() < deadline_ms:
 		await process_frame
@@ -298,7 +314,8 @@ func _run() -> void:
 			empty_since_ms = -1
 		if _joins == 0 and Time.get_ticks_msec() - started_ms >= JOIN_WAIT_MS:
 			break
-		OS.delay_msec(1)
+		if _loop_delay_ms > 0:
+			OS.delay_msec(_loop_delay_ms)
 
 	_sample_mem(Time.get_ticks_msec() - started_ms)
 	var wall_ms: int = Time.get_ticks_msec() - started_ms

@@ -266,4 +266,13 @@ jobs:
         env:
           SOAK_SECONDS: '60'
           WIDE_SECONDS: '12'
-        run: sh ./scripts/mesh_soak_ci.sh
+        run: |
+          set -o pipefail
+          sh ./scripts/mesh_soak_ci.sh 2>&1 | tee mesh-soak.log
+      - name: Upload mesh soak receipt
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mesh-soak-receipt
+          path: mesh-soak.log
+          if-no-files-found: warn
