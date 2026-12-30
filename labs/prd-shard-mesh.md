@@ -1008,3 +1008,93 @@ real-internet test stays PENDING in
 [`labs/reports/T145-SYN-4BFK9_REAL_INTERNET_PENDING_RECEIPT.md`](./reports/T145-SYN-4BFK9_REAL_INTERNET_PENDING_RECEIPT.md).
 
 Report: [`labs/reports/T147-SYN-FJ4ZX_NET_SCALE_ROUND6.md`](./reports/T147-SYN-FJ4ZX_NET_SCALE_ROUND6.md).
+
+## 22. Tick slicing, 30-minute soak, wide mesh (scale round 7, T148-SYN-12RGA)
+
+**Tick spikes and fix.** Round 6 left 1-8 shard ticks over 50 ms per
+484-1,806 tick rung (max 53.5-72.3 ms). Cause: per-peer scoped broadcast ran
+in one tick, all shard ticks shared one 20 Hz phase, the load guest ran at
+nice 10 (same as shards), and each full-project shard ran 108 autoloads and
+polled every 1 ms on 2 cores. `NetworkManager.broadcast_world_state_scoped`
+now takes a time budget and a persistent slice cursor (resumes at the next
+live peer, wraps, updates baselines only for visited/skipped peers, returns
+processed/deferred/slice_done/cursor; `budget_us=0` is the old full pass).
+`mesh_shard.gd` keeps the cursor across ticks (default 6000 us budget),
+logs `SHARD SLOW` phase timings and slice telemetry, and the tick loop skips
+missed cadence instead of bursting. The harness staggers tick phase evenly
+(`--tick_phase_us=(i-1)*50000/SHARDS`), runs the guest at nice 19, sets the
+shard idle poll delay to 4 ms, and gates every shard tick p99 under 50 ms
+while reporting over-50 ticks. `test_net_aoi_scope.gd` 85/0 (20 new slicing
+assertions). Local final-code rungs: 1 x 300 p99 16.6 ms / max 24.6 ms
+(0/486 over, was p99 43.5 / 66.8, 4/484), 2 x 250 p99 12.9 / 21.2 ms
+(0/974, was 44.9 / 62.9, 5/1,045), 5 x 100 p99 23.7 / 42.9 ms (0/1,566,
+was 34.8 / 53.5, 1/1,511), 6 x 100 local 60 s p99 15.9 / 29.6 ms (0/7,589),
+6 x 100 CI 60 s p99 6.4 / 7.6 ms (0/7,540), 10 x 60 local p99 14.4 / 25.9
+ms (0/3,001).
+
+**30-minute soak (600 clients, CHURN=1, 600 events/s, local 2-core / 3.9 GiB).**
+60 s local and CI soaks pass with 0 over; the 30-minute run is reported
+honestly: 187,916 joins / 0 failures (0.000% refusals), 1,079,305 routed /
+0 dropped, route tick p50 1.717 ms / p99 6.722 ms / max 80.734 ms
+(3/34,781 over), all-tick p99 6.629 ms (3/36,574 over), shard p99 20.045 ms
+/ max 194.122 ms (143/216,301 over, 0.066%; 11 >= 100 ms), 145,263 ticks
+deferred (5,821,052 peer deferrals), engine noise 0. RSS drift: coordinator
++5.8 MB, shards +18.3 MB, guest +15.2 MB (load-probe latency arrays), total
++39.4 MB (+1.82%); all drift thresholds pass. **The strict 0-over harness
+gate FAILED** on those 3 coordinator ticks. 115/143 over-50 shard ticks
+visited <= 10 peers, slow lines are spread across phases, and hypervisor
+steal time was observed, so the outliers are host scheduling pauses and the
+long tick's peer work is sliced/deferred; 30-minute 0-over is NOT claimed.
+CI runs a 60 s 6 x 100 soak plus 12 s 10 x 60 and 20 x 30 wide rungs
+(`mesh soak (6x100 + wide)`, 3 min 19 s on `ded09393`); CI 60 s 6 x 100:
+0 failures, 0 dropped, route p99 1.837 ms, shard p99 6.4 / max 7.6 ms
+(0/7,540), 1.89 GB (3.15 MB/client), 0 drift, 0 noise.
+
+**Wide mesh (CI `ubuntu-latest`, 600 clients, 600 events/s, CHURN=1, 12 s).**
+10 x 60 and 20 x 30 both PASS with 0 over, 0 dropped, 0 failures, 0 noise.
+
+| Rung (host) | Route p99 (max) | All p99 (max) | Shard p99 (max) | Shard over | RSS | Per client | Coord RSS | Broker CPU / RSS |
+|---|---|---|---|---|---|---|---|---|
+| 10 x 60 CI | 2.880 ms (6.236) | 1.819 ms (6.236) | 3.602 ms (8.000) | 0/3,061 | 2.90 GB | 4.84 MB | 252,612 KB | 459 ms / 13,844 KB |
+| 20 x 30 CI | 3.311 ms (9.131) | 1.614 ms (16.205) | 2.097 ms (6.440) | 0/6,075 | 5.43 GB | 9.05 MB | 252,712 KB | 625 ms / 13,800 KB |
+| 10 x 60 local | 6.524 ms (10.172) | 4.491 ms (13.010) | 14.398 ms (25.888) | 0/3,001 | 3.31 GB | 5.51 MB | 285,532 KB | 642 ms / 16,100 KB |
+
+Coordinator cost is flat as shards double at fixed clients/events: route p50
+1.054 -> 1.092 ms, p99 2.880 -> 3.311 ms, all-tick p99 1.819 -> 1.614 ms,
+RSS +100 KB, batch max 516 -> 518. Broker RSS is flat (13,844 -> 13,800 KB);
+CPU 459 -> 625 ms (+36%) because per-shard tick batches double (20 -> 40
+route batches/tick at the same total events), published 7,923 -> 12,741
+and delivered 8,058 -> 13,312; per-shard CPU falls 45.9 -> 31.3 ms, so total
+growth is sublinear. `Broker.remove` now cleans only the leaving handler's
+topics (O(handler topics)) instead of scanning all topics (O(shards));
+broker stats add `cpu_ms`/`rss_kb` on graceful shutdown. 20 x 30 ran only on
+CI (5.43 GB total RSS does not fit the local 3.9 GiB runner); local 10 x 60
+fits at 3.31 GB.
+
+**Updated capacity table** (final code, full event rate = 1 cross-shard
+event/seat/s, CHURN=1; route p99 with max; shard p99 with max; refusals are
+guest failures / joins).
+
+| Rung (host, duration) | Clients | Events/s | Route p99 (max) | Shard p99 (max) | Shard over 50 ms | Refusals | RSS | Per client |
+|---|---|---|---|---|---|---|---|---|
+| 1 x 300 self-routed (local, 12 s) | 300 | 300 | 3.40 ms (6.55) | 16.6 ms (24.6) | 0/486 | 0/729 | 0.72 GB | 2.39 MB |
+| 2 x 250 (local, 12 s) | 500 | 500 | 4.05 ms (4.40) | 12.9 ms (21.2) | 0/974 | 0/1,232 | 1.01 GB | 2.02 MB |
+| 5 x 100 (local, 12 s) | 500 | 500 | 7.79 ms (12.19) | 23.7 ms (42.9) | 0/1,566 | 0/1,301 | 1.87 GB | 3.74 MB |
+| 6 x 100 (local, 60 s) | 600 | 600 | 6.39 ms (13.06) | 15.9 ms (29.6) | 0/7,589 | 0/6,572 | 2.16 GB | 3.61 MB |
+| 6 x 100 (local, 30 min) | 600 | 600 | 6.72 ms (80.73, 3/34,781 over) | 20.0 ms (194.1) | 143/216,301 | 0/187,916 | 2.20 GB (+39.4 MB drift) | 3.66 MB |
+| 6 x 100 (CI, 60 s) | 600 | 600 | 1.84 ms (6.83) | 6.4 ms (7.6) | 0/7,540 | 0/6,630 | 1.89 GB | 3.15 MB |
+| 10 x 60 (local, 12 s) | 600 | 600 | 6.52 ms (10.17) | 14.4 ms (25.9) | 0/3,001 | 0/1,565 | 3.31 GB | 5.51 MB |
+| 10 x 60 (CI, 12 s) | 600 | 600 | 2.88 ms (6.24) | 3.6 ms (8.0) | 0/3,061 | 0/1,603 | 2.90 GB | 4.84 MB |
+| 20 x 30 (CI, 12 s) | 600 | 600 | 3.31 ms (9.13) | 2.1 ms (6.4) | 0/6,075 | 0/1,611 | 5.43 GB | 9.05 MB |
+
+**Honest limits.** The 30-minute run FAILED the strict 0-over coordinator
+gate (3/36,574; max 80.7 ms) and had 143/216,301 shard ticks over 50 ms
+(max 194.1 ms) from host scheduling pauses; 30-minute 0-over is not claimed.
+20 x 30 was run only on CI (does not fit local 3.9 GiB); 50 x 100 = 5,000
+clients was NOT run and is NOT claimed; 7 x 100+ not run. 1 x 300 is
+self-routed, not cross-shard; 2 x 250, 5 x 100, 6 x 100, 10 x 60 and 20 x 30
+are real cross-shard. Production MAX_PLAYERS stays 100. The real-internet
+item 4 remains PENDING in
+[`labs/reports/T145-SYN-4BFK9_REAL_INTERNET_PENDING_RECEIPT.md`](./reports/T145-SYN-4BFK9_REAL_INTERNET_PENDING_RECEIPT.md).
+
+Report: [`labs/reports/T148-SYN-12RGA_NET_SCALE_ROUND7.md`](./reports/T148-SYN-12RGA_NET_SCALE_ROUND7.md).

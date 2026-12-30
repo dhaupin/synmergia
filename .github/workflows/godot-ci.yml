@@ -209,3 +209,70 @@ jobs:
           for t in ${fails}; do
             echo "::error::FAILED TEST ${t} (${{ matrix.name }})"
           done
+
+  mesh-soak:
+    # T148-SYN-12RGA: short version of the 6x100 @ 600 events/s churn soak
+    # plus the wide-mesh rungs (10x60 and 20x30, 600 clients each). Runs in
+    # parallel with the Godot test groups and does not wait for plan: its
+    # workload is fixed, not selected from the diff. The 60 s soak rung and
+    # the two 12 s wide rungs fit well inside the 20 min job budget.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    name: mesh soak (6x100 + wide)
+    env:
+      GODOT_VERSION: '4.7.2'
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install runtime libs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends unzip libfontconfig1
+      - name: Cache the Godot binary
+        id: godot-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/godot-bin
+          key: godot-${{ env.GODOT_VERSION }}-linux-x86_64
+      - name: Install Godot
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$HOME/godot-bin"
+          curl -fsSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d "$HOME/godot-bin"
+          mv "$HOME/godot-bin/Godot_v${GODOT_VERSION}-stable_linux.x86_64" "$HOME/godot-bin/godot"
+          chmod +x "$HOME/godot-bin/godot"
+      - name: Put Godot on PATH
+        run: echo "$HOME/godot-bin" >> "$GITHUB_PATH"
+      - name: Cache the Godot import
+        id: godot-import-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            game/.godot
+            game/**/*.import
+            game/**/*.uid
+          key: godot-import-${{ env.GODOT_VERSION }}-sidecars-v1-${{ hashFiles('game/**') }}
+          restore-keys: |
+            godot-import-${{ env.GODOT_VERSION }}-
+      - name: Warm the class cache
+        run: |
+          if [ "${{ steps.godot-import-cache.outputs.cache-hit }}" = "true" ]; then
+            echo "[ci] .godot cache exact hit: import skipped, stamp refreshed"
+          else
+            godot --headless --path game --import
+          fi
+          touch game/.godot/syn_import_stamp
+      - name: Run short soak and wide mesh rungs
+        env:
+          SOAK_SECONDS: '60'
+          WIDE_SECONDS: '12'
+        run: |
+          set -o pipefail
+          sh ./scripts/mesh_soak_ci.sh 2>&1 | tee mesh-soak.log
+      - name: Upload mesh soak receipt
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mesh-soak-receipt
+          path: mesh-soak.log
+          if-no-files-found: warn

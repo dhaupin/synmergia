@@ -1089,12 +1089,23 @@ func _scoped_visible_indexed(index: Dictionary, peer_view: Variant, aoi_radius: 
 ## caller's payload and rows are never mutated. Returns
 ## {peers, bytes, chunks, rows, rows_full, peer_bytes_max, skipped, mode}:
 ## bytes is the total serialized payload bytes sent to all peers this tick.
-func broadcast_world_state_scoped(diff_payload: Dictionary, peer_views: Dictionary, row_anchors: Dictionary, aoi_radius: float, delta: bool = true) -> Dictionary:
+## Time-budgeted slicing (scale round 7, T148-SYN-12RGA): optional trailing
+## args budget_us and slice_state. budget_us <= 0 keeps the original full-pass
+## behavior. With budget_us > 0 the call processes live peers in sorted order
+## from slice_state.cursor, stops once budget_us has elapsed after at least
+## one visited peer, and saves the next peer id and done flag in slice_state;
+## the next call resumes there (if that peer left, it continues from the first
+## live peer >= cursor, wrapping to the start). Only processed/skipped peers
+## update their baselines; an unvisited peer keeps its old baseline and gets
+## its normal delta next time it is visited. The caller's payload/rows are
+## never mutated either way.
+func broadcast_world_state_scoped(diff_payload: Dictionary, peer_views: Dictionary, row_anchors: Dictionary, aoi_radius: float, delta: bool = true, budget_us: int = 0, slice_state: Dictionary = {}) -> Dictionary:
 	var mode: String = "aoi_delta" if delta else "aoi"
 	var rows_full: int = (diff_payload.get("diff", []) as Array).size()
 	var stats: Dictionary = {
 		"peers": 0, "bytes": 0, "chunks": 0, "rows": 0,
-		"rows_full": rows_full, "peer_bytes_max": 0, "skipped": 0, "mode": mode
+		"rows_full": rows_full, "peer_bytes_max": 0, "skipped": 0, "mode": mode,
+		"processed": 0, "deferred": 0, "slice_done": true, "cursor": 0
 	}
 	if not is_server:
 		return stats
@@ -1106,6 +1117,27 @@ func broadcast_world_state_scoped(diff_payload: Dictionary, peer_views: Dictiona
 	var full_sync: bool = bool(diff_payload.get("is_full_sync", false))
 	var live: Array = connected_peers.keys()
 	live.sort()
+	var slice_enabled: bool = budget_us > 0
+	var start_idx: int = 0
+	if slice_enabled:
+		var start_cursor: int = int(slice_state.get("cursor", 0))
+		var prior_done: bool = bool(slice_state.get("done", true))
+		if not prior_done and start_cursor > 0:
+			start_idx = -1
+			for k in range(live.size()):
+				if int(live[k]) >= start_cursor:
+					start_idx = k
+					break
+			if start_idx < 0:
+				start_idx = 0
+	elif not slice_state.is_empty():
+		slice_state["cursor"] = 0
+		slice_state["done"] = true
+	var processed: int = 0
+	var deferred_count: int = 0
+	var next_cursor: int = 0
+	var slice_done: bool = true
+	var slice_t0: int = Time.get_ticks_usec()
 	# Build the spatial row index ONCE per tick, then let each peer test only
 	# rows in its 3x3 neighbour cells (plus global rows). This keeps the
 	# per-tick cost near-linear in seats instead of peers x all rows (~90k
@@ -1134,10 +1166,21 @@ func broadcast_world_state_scoped(diff_payload: Dictionary, peer_views: Dictiona
 	var mp_peer: MultiplayerPeer = multiplayer.multiplayer_peer
 	if mp_peer is ENetMultiplayerPeer:
 		enet_server = mp_peer as ENetMultiplayerPeer
-	for raw in live:
+	for li in range(start_idx, live.size()):
+		# Check the slice budget between peers (never mid-peer): a peer that
+		# continued above (unchanged delta / disconnecting) still advances the
+		# cursor and the budget check on the next iteration.
+		if slice_enabled and li > start_idx and processed > 0 \
+				and Time.get_ticks_usec() - slice_t0 >= budget_us:
+			next_cursor = int(live[li])
+			deferred_count = live.size() - li
+			slice_done = false
+			break
+		var raw: Variant = live[li]
 		if not connected_peers.has(raw):
 			continue
 		var peer_id: int = int(raw)
+		processed += 1
 		# Skip a peer whose ENet connection is already in the disconnect
 		# handshake: it cannot take packets, and sending would log engine
 		# noise. Its baseline stays untouched until peer_disconnected cleanup.
@@ -1191,6 +1234,13 @@ func broadcast_world_state_scoped(diff_payload: Dictionary, peer_views: Dictiona
 		stats["rows"] = int(stats["rows"]) + outgoing.size()
 		if size > int(stats["peer_bytes_max"]):
 			stats["peer_bytes_max"] = size
+	stats["processed"] = processed
+	stats["deferred"] = deferred_count
+	stats["slice_done"] = slice_done
+	stats["cursor"] = next_cursor
+	if slice_enabled and not slice_state.is_empty():
+		slice_state["cursor"] = next_cursor
+		slice_state["done"] = slice_done
 	return stats
 
 ## CLIENT FUNCTIONS
@@ -1714,7 +1764,7 @@ func _store_client_seeds(character_id: String, receipt: Resource) -> void:
 func _connect_seed_receipt_signal() -> void:
 	if not is_server:
 		return
-	if LoginService:
+	if LoginService and not LoginService.seed_receipt_ready.is_connected(_on_seed_receipt_ready):
 		LoginService.seed_receipt_ready.connect(_on_seed_receipt_ready)
 
 func _on_seed_receipt_ready(character_id: String, receipt: Resource) -> void:
