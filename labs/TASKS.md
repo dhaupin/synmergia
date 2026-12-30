@@ -16432,6 +16432,63 @@ Task key: `T141-SYN-M8BQZ`. Branch cut from latest `cairn` at `32e0fd8a`
 
 Report: [`labs/reports/T141-SYN-M8BQZ_ROUND10_LEAF_MANIFEST_GUARD.md`](./reports/T141-SYN-M8BQZ_ROUND10_LEAF_MANIFEST_GUARD.md).
 
+## 2026-12-30a -- T142-SYN-W7NDQ -- world lane round 15: the next-walk choice gets a receipt and a second voice
+
+Task key: `T142-SYN-W7NDQ`. Branch cut from `cairn` at `3b91b9a5`
+(round 14 merge `07ffbb13`, doc fix `7f58566d`, Data lane round 10 `3b91b9a5`).
+No terrain, shaders, sky or atmosphere files touched. No new leaves (the 13
+new dialogue-variant rows are edge-carrying records; leaf manifest 104/104).
+
+1. **TWO MORE SPEAKERS SAY THE HINT.** Read "depth-2 and depth-3 tree" as
+   dialogue trees whose longest choice walk ends two or three choices down.
+   Old Brack the Ferryman (`sundered_ferry_talk`, depth-2 tree, 9 -> 10
+   nodes, new node 9) and the Haven Jeweler (`jeweler_haven_intro`, depth-3
+   tree, 5 -> 6 nodes, new node 5) gain the opening `Where should I walk
+   next?` choice and own-voice `next_unwalked` rows (`some`, `none`) over
+   the shared helper and `{next_unwalked}` placeholder at priority -1. The
+   T138 six rows stay untouched. Why them: Old Brack works the crossing and
+   reads the tide for travellers; the Jeweler already sizes up where the
+   money is and gives the depth-3 tier a sharp, dry voice.
+2. **THE CHOICE GETS A RECEIPT.** `DialogueVariantData` adds
+   `hint_return = "arrived"` and `{hinted_place}`; `DialogService` keeps
+   in-memory `_hint_choices` per tree, records the place from a spoken
+   `next_unwalked = "some"` row, turns the state `arrived` once that place
+   is in the visited ledger, and consumes the pending hint on callback show
+   so it fires once per choice (getter reads do not consume; reset clears).
+   Five speakers (Deep Warden, Village Elder, Concord Herald, Old Brack,
+   Haven Jeweler) carry an own-voice callback on node 0 at priority 3.
+3. **SECOND WALK DOES NOT REPEAT.** `visit_ordinal = 1` alternates on Old
+   Brack and the Jeweler: hint `some` alternate
+   (`variant_ferryman_next_place_b`, `variant_jeweler_next_place_b`) and
+   callback alternate (`variant_ferryman_hint_back_b`,
+   `variant_jeweler_hint_back_b`). 13 new rows: 121 -> 134 variants, 20
+   speakers unchanged, opening/non-opening 50/71 -> 57/77.
+4. **RECEIPTS.** New `game/tests/test_world_next_place_return.gd` (pinned
+   `[world]` + `[ui]`) proves row shape/wiring, the greeting -> hint ->
+   greeting-before-walk -> one callback naming the hinted place -> greeting
+   sequence for all five speakers, the consumed pending hint and reset,
+   alternate hint + alternate callback on a second walk for the two new
+   speakers, and weather winning only when no callback is pending. Updated
+   `test_world_next_place_speech` (12 rows, 5 speakers),
+   `test_world_copy_receipt`, `test_dialogue_weather_variants`,
+   `scripts/test_codex_graph.mjs` (1449 records, 3625 edges, new family
+   hash) and the web mirror (134 dialogue variants).
+5. **GATES.** import 0 errors; smoke 25/0; focused batch 8/8
+   (`test_world_next_place_return`, `test_world_next_place_speech`,
+   `test_world_copy_receipt`, `test_dialogue_weather_variants`,
+   `test_dialog_flow_live`, `test_world_next_place_hint`,
+   `test_data_graph_receipt`, `test_data_graph_walker`); `--lint-sets` OK
+   (827 declared, 880 runnable, 53 pinned after merging `cairn` at
+   `8424c4d1`); `check_docs_links.py` OK (373 files); `task_ids.py check` OK
+   (106 rows, max T142); `sync:data` +
+   `check:data` OK (58 categories, 134 dialogue variants, leaf manifest
+   104/104); `test:codex-graph` 14/0; `verify:codex` 18/0; tresridge lint 58
+   families, 1449 records, 3608 edges, 0 violations/0 warnings; graph
+   `--against` 0 added, 0 removed, 0 changed, 1 not inferable; `tsc --noEmit`
+   clean. No rendered frames viewed; receipts are through the real
+   `DialogService` and visit ledger.
+
+Report: [`labs/reports/T142-SYN-W7NDQ_WORLD_NEXT_WALK_CALLBACK.md`](./reports/T142-SYN-W7NDQ_WORLD_NEXT_WALK_CALLBACK.md).
 ## 2026-12-30a -- T139-SYN-QW7RM -- world look round 1: atmosphere sky, AgX look and scanned CC0 ground
 
 Task key: `T139-SYN-QW7RM`. Branch cut from `cairn` at `7f58566d`, merged with
@@ -16479,3 +16536,69 @@ grass, no world content, no dialogue, no data records touched.
    `web/game.pck.hash` updated.
 
 Report: [`labs/reports/T139-SYN-QW7RM_WORLD_LOOK_ATMOSPHERE_SCANNED_GROUND.md`](./reports/T139-SYN-QW7RM_WORLD_LOOK_ATMOSPHERE_SCANNED_GROUND.md).
+
+## 2026-12-30b -- T142-SYN-2MWMJ -- scale round 4: per-peer AOI/delta scoped broadcast
+
+Task key: T142-SYN-2MWMJ. Branch `freebuff/t142-syn-2mwmj-net-scale-round4`
+off `cairn` at `8424c4d1` (scale round 4 item 1: bandwidth, the next square
+from `T129-SYN-FYY5V_NET_SCALE_ROUND3.md`).
+
+1. **NETWORKMANAGER.** `broadcast_world_state_scoped(diff_payload, peer_views,
+   row_anchors, aoi_radius, delta = true)` sends each peer only the rows near
+   it (anchored rows within `aoi_radius` of the peer's view; unanchored rows
+   are global; a missing view falls back to all rows). With `delta = true`
+   each peer keeps a baseline (`_aoi_baselines`, pruned on disconnect and in
+   `stop_server`): the first tick sends its visible set, later ticks send only
+   changed/new rows plus sorted `{"op": "del", "path": ...}` rows for rows
+   that left its view, and an unchanged peer gets no packet (`is_full_sync`
+   bypasses delta). Returns `{peers, bytes, chunks, rows, rows_full,
+   peer_bytes_max, skipped, mode}`. Helpers: `scoped_visible_rows`,
+   `scoped_delta_rows` (with per-tick row JSON cache). Rows travel through
+   the existing `MAX_PACKET_SIZE` chunk path; the caller payload is never
+   mutated. Existing `broadcast_world_state` / `send_to_peer` / receive code
+   is unchanged.
+2. **TICK COST.** The first cut spent p50 19.16 / p99 38.34 ms at 100 with
+   1/441 tick over 50 ms (64: 8.55 / 18.95 ms, 1 over). Resolving row anchors
+   once per tick into flat float arrays, caching row JSON once per tick, and
+   splicing each peer's diff into one template serialization moved 100 clients
+   to p50 6.62 / p99 24.99 ms (max 34.43) with 0/437 ticks over budget; 64
+   clients 3.17 / 13.04 ms, 0/403 over.
+3. **HARNESS + GUEST CPU.** `scripts/nm_scale_harness.sh` gains `AOI_RADIUS`
+   (default 0 = legacy full broadcast) and `DELTA` (default 1); the host rows
+   now sit on a deterministic 10x10 grid 12 m apart (`slot = peer_id % 100`,
+   about 10% of rows step 0.25 m every 10 ticks, tick only in the envelope);
+   the guest reports its own `cpu_ms` from `/proc/self/stat`; the runner adds
+   a `[nmscale] scope:` line, a `[nmscale] guest cpu:` line and checks for
+   guest CPU, positive bytes and scoped bytes/tick below full broadcast.
+   Loopback firewall note: current `cairn` reads the real remote address, so
+   loopback guests share 127.0.0.1 and hit the per-IP cap of 3; the harness
+   host lifts that cap to `cap + 16` for its own process only. The firewall
+   gate stays pinned by `test_net_limits` (52/0) and the over-cap peer is
+   still refused by name `server full (100 players)`.
+4. **LADDER (20 s, churn on, 2 cores / 3.9 GiB this runner; round 3 ran on
+   4 cores / 15 GiB).** At 100 clients: full broadcast peak 941,900 bytes/tick
+   (avg 772,684, 15.45 MB/s at 20 Hz; new harness; round 3's old harness
+   measured 952,500) -> scoped AOI+delta peak 47,187 (avg 15,889, 0.32 MB/s):
+   **20.0x lower peak, 48.6x lower average**; bytes sent in 20 s 322,981,996
+   -> 6,943,736 (46.5x lower). AOI only (`DELTA=0`) at 100: peak 138,709,
+   avg 105,470 (6.8x / 7.3x lower); delta adds 3.0x peak / 6.6x average.
+   Scoped peak/avg by rung: 7: 2,580 / 267; 16: 5,554 / 993; 32: 11,028 /
+   2,581; 64: 35,637 / 8,093; 100: 47,187 / 15,889. Full baseline by rung:
+   6,111 / 5,454; 27,264 / 23,961; 101,792 / 88,340; 390,848 / 329,323;
+   941,900 / 772,684. Guest CPU total (4 procs, 20 s): 4,330 -> 3,480 ms
+   (-20%; noisy on 2 cores: 3,010 / 4,100 / 3,480 ms across scoped runs; the
+   guest only drains ENet packets and does not parse JSON). Host CPU 4,860 ->
+   6,120 ms; host RSS about 285 MB both modes; join p99 105 -> 103 ms; 0
+   connect failures; over-cap peer refused by name in all 100-client runs.
+5. **RECEIPTS.** `test_net_aoi_scope` 50/0 (new, `[net]`),
+   `test_net_limits` 52/0. Focused net batch (10 named tests): 10 passed, 0
+   failed (66 s). Smoke: 25 passed, 0 failed (218 s). `--lint-sets` OK (827
+   names, 880 runnable, 53 pinned); `sync_godot_data.ts --check` current (58
+   categories); `check_docs_links.py` OK (371 files); `task_ids.py check
+   --legacy` OK (107 rows, max T142); `git diff --check` clean; no non-ASCII
+   in the changed `.gd` files; `sh -n` on the runner OK. Scale harness: full
+   at 7/16/32/64/100 PASS, scoped AOI+delta at 7/16/32/64/100 PASS, AOI-only
+   at 100 PASS; over-cap peer refused by name `server full (100 players)` at
+   100 in all three 100-client runs.
+
+Report: [`labs/reports/T142-SYN-2MWMJ_NET_SCALE_ROUND4.md`](./reports/T142-SYN-2MWMJ_NET_SCALE_ROUND4.md).

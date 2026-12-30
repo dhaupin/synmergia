@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_jeweler_next_place_b"
+next_unwalked = "some"
+dialogue_id = "jeweler_haven_intro"
+node_index = 5
+speaker = "Haven Jeweler"
+priority = -1
+visit_ordinal = 1
+text = "You are asking a jeweler where to walk? Walk where the ground has not seen you yet, dear. The record says: {next_unwalked}. Lift your heels and come back with something to show."

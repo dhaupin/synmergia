@@ -4,11 +4,15 @@
 # Loads the REAL NetworkManager ENet server (start_server, MAX_PLAYERS slots
 # read from the source) with real ENet clients from a handful of guest OS
 # processes (PEERS_PER_PROC peers each, so 100 clients run from 4-5 processes).
-# Each tick (20 Hz) the host sends a state snapshot to every connected peer
-# through NetworkManager.send_to_peer and records tick cost p50/p99/max, the
-# snapshot bytes per tick, joins/leaves, RSS and CPU. Guests measure join
-# latency, packets/bytes received and, with CHURN=1 (default), repeatedly
-# leave and rejoin while the session runs.
+# Each tick (20 Hz) the host sends the state snapshot through the real
+# NetworkManager door and records tick cost p50/p99/max, the bytes queued per
+# tick, joins/leaves, RSS and CPU. Round 4 (T142-SYN-2MWMJ): AOI_RADIUS=0
+# (default) keeps the full broadcast baseline (broadcast_world_state, one
+# snapshot x every peer); AOI_RADIUS=25 sends each peer only rows within 25 m
+# of its seat (plus global rows) through broadcast_world_state_scoped, and
+# DELTA=1 (default) sends only rows changed since that peer's previous tick.
+# Guests measure join latency, packets/bytes received, guest CPU ms and, with
+# CHURN=1 (default), repeatedly leave and rejoin while the session runs.
 #
 # With OVERCAP=1 (default when CLIENTS==cap) one extra peer is booted with the
 # guests but waits on a ready file; the runner touches it when the host reports
@@ -27,6 +31,8 @@
 #   PEERS_PER_PROC=20 sh scripts/nm_scale_harness.sh
 #   PEERS_PER_PROC=16 MEM_EVERY_MS=5000 SETTLE_MS=20000 \
 #     CLIENTS=64 SECONDS=660 sh scripts/nm_scale_harness.sh   # 11 min soak
+#   AOI_RADIUS=25 sh scripts/nm_scale_harness.sh            # per-peer AOI + delta
+#   AOI_RADIUS=25 DELTA=0 sh scripts/nm_scale_harness.sh    # AOI rows, no delta
 #   KEEP_LOGS=1 sh scripts/nm_scale_harness.sh
 set -eu
 
@@ -47,6 +53,10 @@ STAGGER_MS=${STAGGER_MS:-0}
 MEM_EVERY_MS=${MEM_EVERY_MS:-5000}
 SETTLE_MS=${SETTLE_MS:-0}
 OVERCAP=${OVERCAP:-}
+## Round 4 scoping: AOI_RADIUS=0 is the legacy full broadcast; > 0 scopes each
+## peer to rows near it (metres); DELTA=1 sends only changed rows per peer.
+AOI_RADIUS=${AOI_RADIUS:-0}
+DELTA=${DELTA:-1}
 
 CAP=$(python3 - "$ROOT_DIR/game/core/autoload/network_manager.gd" <<'PY'
 import re, sys
@@ -138,11 +148,12 @@ if [ -z "${PORT:-}" ]; then
 	PORT=$(free_port) || refuse "no free UDP port in 18320-18460"
 fi
 HOLD=$((SECONDS_RUN + 90))
-echo "[nmscale] port=$PORT cap=$CAP clients=$CLIENTS seconds=$SECONDS_RUN churn=$CHURN overcap=$OVERCAP peers_per_proc=$PEERS_PER_PROC"
+echo "[nmscale] port=$PORT cap=$CAP clients=$CLIENTS seconds=$SECONDS_RUN churn=$CHURN overcap=$OVERCAP peers_per_proc=$PEERS_PER_PROC aoi_radius=$AOI_RADIUS delta=$DELTA"
 
 "$GODOT_BIN" --headless --path "$GAME_DIR" --script res://tests/support/nm_scale_host.gd \
 	-- --port="$PORT" --clients="$CLIENTS" --hold="$HOLD" \
 	--mem_every_ms="$MEM_EVERY_MS" --settle_ms="$SETTLE_MS" \
+	--aoi_radius="$AOI_RADIUS" --delta="$DELTA" \
 	>"$HOST_LOG" 2>&1 &
 HOST_PID=$!
 wait_line "$HOST_LOG" "$HOST_PID" '^HOST READY ' 400 || refuse "the host never printed HOST READY within 40 s"
@@ -278,6 +289,18 @@ check(all(int(num(r, "joins", 0)) >= 1 for r in client_rows),
       "(connect failures %d)" % failures)
 check(all(r.get("join_p50_ms") not in (None, "-1") for r in joins_done),
       "every guest process completed joins with a measured latency")
+check(all(r.get("cpu_ms") not in (None, "-1") for r in client_rows),
+      "every guest process reported guest CPU (cpu_ms)",
+      "(%s)" % ",".join(str(r.get("cpu_ms")) for r in client_rows))
+check(num(host, "bytes_per_tick_peak", 0) > 0 and num(host, "bytes_sent", 0) > 0,
+      "the host queued a positive number of bytes",
+      "(bytes_per_tick_peak=%s bytes_sent=%s)" % (
+          host.get("bytes_per_tick_peak"), host.get("bytes_sent")))
+if host.get("mode") in ("aoi", "aoi_delta"):
+    check(num(host, "bytes_per_tick_peak", 0) < num(host, "full_broadcast_bytes_per_tick", 0),
+          "AOI/delta scoping sends fewer bytes per tick than full broadcast",
+          "(peak %s vs full %s)" % (
+              host.get("bytes_per_tick_peak"), host.get("full_broadcast_bytes_per_tick")))
 
 if overcap:
     check(len(overcap_rows) == 1, "the over-cap peer reported a result",
@@ -316,6 +339,13 @@ print("[nmscale] snapshot: bytes_per_snapshot=%s bytes_per_tick_at_peak=%s bytes
     host.get("snap_bytes_peak"), host.get("bytes_per_tick_peak"),
     host.get("bytes_per_tick_max"), host.get("bytes_sent"),
     guest_bytes, guest_packets))
+print("[nmscale] scope: mode=%s aoi_radius=%s delta=%s bytes_per_tick_peak=%s bytes_per_tick_avg=%s full_broadcast_bytes_per_tick=%s" % (
+    host.get("mode"), host.get("aoi_radius"), host.get("delta"),
+    host.get("bytes_per_tick_peak"), host.get("bytes_per_tick_avg"),
+    host.get("full_broadcast_bytes_per_tick")))
+guest_cpu_total = sum(int(num(r, "cpu_ms", 0)) for r in client_rows)
+print("[nmscale] guest cpu: total_ms=%d per_proc_ms=%s" % (
+    guest_cpu_total, ",".join(str(r.get("cpu_ms")) for r in client_rows)))
 print("[nmscale] host memory/cpu: rss_kb=%s rss_peak_kb=%s cpu_ms=%s wall_ms=%s" % (
     host.get("rss_kb"), host.get("rss_peak_kb"), host.get("cpu_ms"), host.get("wall_ms")))
 print("[nmscale] host join/tick gaps: first_join_ms=%s last_join_ms=%s tick_gap_max_ms=%.2f" % (
@@ -330,11 +360,12 @@ for line in mem_lines:
 print("[nmscale] guest churn: joins=%d leaves=%d connect_failures=%d join_p50_ms=%d join_p99_ms=%d join_max_ms=%d enet_connect_p50_ms=%d enet_connect_p99_ms=%d enet_connect_max_ms=%d" % (
     joins, leaves, failures, join_p50, join_p99, join_max, conn_p50, conn_p99, conn_max))
 for row in client_rows:
-    print("[nmscale] guest[%s] peers=%s joins=%s leaves=%s failures=%s join_p50=%s join_p99=%s join_max=%s enet_connect_p50=%s enet_connect_p99=%s enet_connect_max=%s packets=%s bytes=%s rss_kb=%s" % (
+    print("[nmscale] guest[%s] peers=%s joins=%s leaves=%s failures=%s join_p50=%s join_p99=%s join_max=%s enet_connect_p50=%s enet_connect_p99=%s enet_connect_max=%s packets=%s bytes=%s rss_kb=%s cpu_ms=%s" % (
         row.get("index"), row.get("peers"), row.get("joins"), row.get("leaves"),
         row.get("failures"), row.get("join_p50_ms"), row.get("join_p99_ms"),
         row.get("join_max_ms"), row.get("connect_p50_ms"), row.get("connect_p99_ms"),
-        row.get("connect_max_ms"), row.get("packets"), row.get("bytes"), row.get("rss_kb")))
+        row.get("connect_max_ms"), row.get("packets"), row.get("bytes"), row.get("rss_kb"),
+        row.get("cpu_ms")))
 
 if FAIL:
     print("REFUSED: %d check(s) failed: %s" % (len(FAIL), ", ".join(FAIL)))

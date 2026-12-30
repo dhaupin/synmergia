@@ -112,6 +112,11 @@ var _dialogue_seen: Dictionary = {}  # dialogue_id -> max node index reached (pe
 ## never persisted or sent over the wire.
 var _talk_memory: Dictionary = {}
 const TALK_MEMORY_DEPTH := 3
+## Pending next-unwalked hint per dialogue tree (T142): tree_id ->
+## {"place_id": String, "title": String}, recorded when a next_unwalked
+## "some" row is spoken and cleared when its callback row is shown or the
+## talk memory resets. In-memory; never persisted or sent over the wire.
+var _hint_choices: Dictionary = {}
 var _shown_node: Dictionary = {}  # the node view presented for the current step
 
 signal dialogue_started(npc_id: String, dialogue_id: String)
@@ -308,11 +313,22 @@ func _weather_variant_text(node: Dictionary, base_text: String, remember := true
 	if ds.has_method("next_unwalked_place") and ds.has_method("next_unwalked_hint"):
 		next_state = "none" if ds.next_unwalked_place(next_visited).is_empty() else "some"
 		next_hint = str(ds.next_unwalked_hint(next_visited))
+	# T142: the callback state for this tree's pending hint. "arrived" when the
+	# place this tree hinted is now in the visited ledger; the title fills the
+	# callback line's `{hinted_place}`.
+	var hint_state := ""
+	var hinted_title := ""
+	var pending_hint: Dictionary = _hint_choices.get(tree_id, {})
+	if not pending_hint.is_empty():
+		var hinted_id := str(pending_hint.get("place_id", ""))
+		if hinted_id != "" and next_visited.has(hinted_id):
+			hint_state = "arrived"
+			hinted_title = str(pending_hint.get("title", hinted_id))
 	var candidates: Array = []
 	for row in ds.get_all_dialogue_variants():
 		if row == null or not row.has_method("applies_to"):
 			continue
-		if row.applies_to(band, events, tree_id, _current_node, spk, deed_plot, current_place, last_band_walked, next_state):
+		if row.applies_to(band, events, tree_id, _current_node, spk, deed_plot, current_place, last_band_walked, next_state, hint_state):
 			candidates.append(row)
 	if candidates.is_empty():
 		return base_text
@@ -340,6 +356,14 @@ func _weather_variant_text(node: Dictionary, base_text: String, remember := true
 		while used.size() > TALK_MEMORY_DEPTH:
 			used.pop_front()
 		_talk_memory[mem_key] = used
+		# T142: a spoken next-unwalked hint becomes this tree's pending hint;
+		# a spoken callback consumes it, so the receipt fires once per choice.
+		if str(chosen.get("next_unwalked")) == "some" and ds.has_method("next_unwalked_place"):
+			var nxt: Dictionary = ds.next_unwalked_place(next_visited)
+			if not nxt.is_empty():
+				note_hint_choice(tree_id, str(nxt.get("place_id", "")), str(nxt.get("title", "")))
+		elif str(chosen.get("hint_return")) == "arrived":
+			_hint_choices.erase(tree_id)
 	var lore_source := str(chosen.lore_source_id()) if chosen.has_method("lore_source_id") else ""
 	if lore_source == "":
 		lore_source = str(chosen.get("lore_zone")) if chosen.get("lore_zone") != null else ""
@@ -347,7 +371,7 @@ func _weather_variant_text(node: Dictionary, base_text: String, remember := true
 	if lore_source != "" and ds.has_method("get_lore_detail"):
 		lore_detail = str(ds.get_lore_detail(lore_source))
 	if chosen.has_method("resolved_text"):
-		return str(chosen.resolved_text(lore_detail, next_hint))
+		return str(chosen.resolved_text(lore_detail, next_hint, hinted_title))
 	return str(chosen.get("text"))
 
 func _variant_rank(row) -> Array:
@@ -360,9 +384,23 @@ func _variant_better(a: Array, b: Array) -> bool:
 		return int(a[1]) < int(b[1])
 	return str(a[2]) < str(b[2])
 
-## Clear the per-visit repeat-talk memory (tests and a fresh session).
+## Record the next-unwalked hint a tree just gave, so its opening node can
+## acknowledge the walk when the local player arrives (T142). Also a test
+## seam for rows that need a pending hint without walking the tree.
+func note_hint_choice(tree_id: String, place_id: String, title: String) -> void:
+	if tree_id == "" or place_id == "":
+		return
+	_hint_choices[tree_id] = {"place_id": place_id, "title": title if title != "" else place_id}
+
+## The pending next-unwalked hint for a tree, or {} when none is pending.
+func pending_hint_choice(tree_id: String) -> Dictionary:
+	return (_hint_choices.get(tree_id, {}) as Dictionary).duplicate()
+
+## Clear the per-visit repeat-talk memory and pending hint receipts (tests
+## and a fresh session).
 func reset_talk_memory() -> void:
 	_talk_memory.clear()
+	_hint_choices.clear()
 
 func recent_talk_rows(tree_id: String, node_index: int, speaker: String) -> Array:
 	var mem_key := "%s|%d|%s" % [tree_id, node_index, speaker]
