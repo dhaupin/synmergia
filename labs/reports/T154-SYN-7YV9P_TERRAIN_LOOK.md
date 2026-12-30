@@ -7,9 +7,10 @@ stone base and foam line at the actual water edge with close frames, the
 under-derived grass after a receipt, and frames retaken on the final tree
 with the river corridor fade in effect.
 
-`cairn` moved on twice while this branch was in flight: T156, T157, T158
-(`6f1e60d6`) and T159 (`9fd066d2`). The branch was merged with both, and
-the web pack was re-exported on the final merged tree (section 6). The T154
+`cairn` moved on three times while this branch was in flight: T156, T157,
+T158 (`6f1e60d6`); T159 (`9fd066d2`); and T159-SYN-RAMPF mount models
+(`0992e745` + `a242780b`). The branch was merged with each, and the web
+pack was re-exported on the final merged tree (section 6). The T154
 changes themselves are unchanged by those merges. Only `labs/TASKS.md`
 conflicted each time (both sides appended); all sections are kept.
 
@@ -279,7 +280,8 @@ All run on the final working tree (Godot 4.7.2 headless, 2026-12-30):
   (T159, `9fd066d2`) it was re-exported again: **36,743,844 bytes**, sha256
   `9e0e588872a8a0a9e7349c93045a689d0b0827818f6cab2e55652c0c0c13ea75`
   (`web/game.pck.hash`). Round 20 was 36,488,176 bytes (`0212ac99...a5c4`):
-  +255,668 bytes (+0.70 %).
+  +255,668 bytes (+0.70 %); on the `a242780b` merged tree it is
+  37,051,168 bytes (see the last bullet).
 - Final merged tree (with T159, `9fd066d2`): import 0 errors, smoke 25/0,
   `test_terrain_splat_skin` 135 ALL GREEN, `check:data` OK (60 categories,
   leaf manifest 104/104, reader reachability OK), `test:codex-graph` 17/0,
@@ -287,6 +289,28 @@ All run on the final working tree (Godot 4.7.2 headless, 2026-12-30):
   edges 0/0, graph `--against` 0/0/0 + 1 not inferable, `tsc --noEmit` exit
   0, docs links OK (425 files), task keys ok (114 rows, max T159),
   `--lint-sets` OK.
+- Final merged tree (with T159-SYN-RAMPF, `a242780b`): web pack re-exported
+  again, `web/game.pck` **37,051,168 bytes**, sha256
+  `14203fa52de68f00a566742ebfec08d885b5215902b5a6f51e6c1b60245df971`
+  (`web/game.pck.hash`) (+307,324 bytes against the T159 tree, from the
+  eleven mount GLBs). Gates: import 0 errors, smoke 25/0,
+  `test_terrain_splat_skin` 135 ALL GREEN, `check:data` OK (60 categories,
+  leaf manifest 104/104, reader reachability OK), `tsc --noEmit` exit 0,
+  docs links OK (427 files), task keys ok (114 rows, max T159),
+  `--lint-sets` OK, `git diff --check` clean.
+- Three local gates are red on `cairn` `a242780b` itself and are inherited
+  by this merge; they are not caused by T154 (which touches no data record,
+  no relation and no graph pin): `test:codex-graph` (pinned totals 1559
+  records / 5213 edges against 1570 / 5224 actual; `pathEdges` pin 3
+  against 4), `verify:codex` (`path edges are embedded for model_path
+  references`: 3 against 4) and tresridge `graph --against` (0 added,
+  1 removed, 0 changed, 1 not inferable: `gates.key_mounts -> "mounts"`
+  is no longer resolved because the new `game/data/models/mounts/` model
+  records share the `mounts` family directory name). All three come from
+  the eleven mount records and the fourth path edge added in `0992e745`
+  (T159-SYN-RAMPF), which left those receipts un-repinned. Left to that
+  lane; the T154-only tree and the `9fd066d2` merged tree both passed
+  these gates.
 
 ## 7. Where it still falls short
 

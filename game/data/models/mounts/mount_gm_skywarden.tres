@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ModelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/model_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "mount_gm_skywarden"
+display_name = "Skywarden"
+description = "The warden's own sky beast: four legs, a brass harness over a moss back, teal flank seams, a purple crystal crown and a wide wing pair. Base at the hooves, saddle pad at 1.35 m."
+kind = 0
+asset_path = "res://data/models/mounts/mount_gm_skywarden.glb"
+scale = 1.0
+source_path = "game/data/art/src/mount_gm_skywarden/mount_gm_skywarden.sculta"
+attachment_points = {"seat_driver": Vector3(0, 1.35, 0)}
+generator = "sculta 0.6.0 (npx sculta-3d eval --scene --critique)"
+license = "MIT"

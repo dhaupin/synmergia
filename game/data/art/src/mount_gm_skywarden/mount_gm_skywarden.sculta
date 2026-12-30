@@ -1,0 +1,67 @@
+# mount_gm_skywarden.sculta -- "Skywarden": the warden's own sky mount.
+#
+# Built for the Synmergia model registry (labs/prd-models.md):
+#   res://data/models/mounts/mount_gm_skywarden.glb   runtime asset (Y-up)
+#   res://data/models/mounts/mount_gm_skywarden.tres  ModelData record
+#
+# The GM mount (RideService grants it to a warden on world entry): a four-leg
+# sky beast wearing a brass harness over a moss back, teal conduit seams on
+# the flanks and a purple crystal crown. It is the largest of the winged set.
+#
+# THE SEAT FRAME (catalog law): the saddle pad top is z = 1.35 m, the rider's
+# hip line once the body rides SADDLE_LIFT above the walk surface. Sculta is
+# Z-up; the GLB export maps (x, y, z) -> Godot (x, z, -y), so the HEAD at
+# sculta +Y faces Godot -Z = the body's forward with no yaw at mount time.
+# Pivot: base centre (z = 0, all four hooves flat).
+#
+# Eval:
+#   sculta eval --scene --critique --json -o mount_gm_skywarden.glb \
+#     --render mount_gm_skywarden.png --size 512 mount_gm_skywarden.sculta
+
+# --- four legs (hoof, shin, tech band, thigh) ---------------------------
+hoof_fr = box(0.18, 0.20, 0.10) | bevel(top_rim, 0.02) | mat("warden_stone", color=(0.38, 0.40, 0.40), roughness=0.9) | align(z, min, 0.0) | move(0.26, 0.45, 0.0)
+shin_fr = cyl(0.078, 0.45, segs=10) | mat("warden_hide", color=(0.24, 0.26, 0.30), roughness=0.85) | align(z, min, 0.10) | move(0.26, 0.45, 0.0)
+band_fr = cyl(0.090, 0.05, segs=10) | mat("warden_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 0.55) | move(0.26, 0.45, 0.0)
+thigh_fr = cone(0.120, 0.100, 0.20, segs=10) | mat("warden_hide", color=(0.24, 0.26, 0.30), roughness=0.85) | align(z, min, 0.60) | move(0.26, 0.45, 0.0)
+hoof_fl = box(0.18, 0.20, 0.10) | bevel(top_rim, 0.02) | mat("warden_stone", color=(0.38, 0.40, 0.40), roughness=0.9) | align(z, min, 0.0) | move(-0.26, 0.45, 0.0)
+shin_fl = cyl(0.078, 0.45, segs=10) | mat("warden_hide", color=(0.24, 0.26, 0.30), roughness=0.85) | align(z, min, 0.10) | move(-0.26, 0.45, 0.0)
+band_fl = cyl(0.090, 0.05, segs=10) | mat("warden_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 0.55) | move(-0.26, 0.45, 0.0)
+thigh_fl = cone(0.120, 0.100, 0.20, segs=10) | mat("warden_hide", color=(0.24, 0.26, 0.30), roughness=0.85) | align(z, min, 0.60) | move(-0.26, 0.45, 0.0)
+hoof_rr = box(0.19, 0.21, 0.10) | bevel(top_rim, 0.02) | mat("warden_stone", color=(0.38, 0.40, 0.40), roughness=0.9) | align(z, min, 0.0) | move(0.26, -0.45, 0.0)
+shin_rr = cyl(0.085, 0.45, segs=10) | mat("warden_hide", color=(0.24, 0.26, 0.30), roughness=0.85) | align(z, min, 0.10) | move(0.26, -0.45, 0.0)
+band_rr = cyl(0.097, 0.05, segs=10) | mat("warden_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 0.55) | move(0.26, -0.45, 0.0)
+thigh_rr = cone(0.135, 0.110, 0.20, segs=10) | mat("warden_hide", color=(0.24, 0.26, 0.30), roughness=0.85) | align(z, min, 0.60) | move(0.26, -0.45, 0.0)
+hoof_rl = box(0.19, 0.21, 0.10) | bevel(top_rim, 0.02) | mat("warden_stone", color=(0.38, 0.40, 0.40), roughness=0.9) | align(z, min, 0.0) | move(-0.26, -0.45, 0.0)
+shin_rl = cyl(0.085, 0.45, segs=10) | mat("warden_hide", color=(0.24, 0.26, 0.30), roughness=0.85) | align(z, min, 0.10) | move(-0.26, -0.45, 0.0)
+band_rl = cyl(0.097, 0.05, segs=10) | mat("warden_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 0.55) | move(-0.26, -0.45, 0.0)
+thigh_rl = cone(0.135, 0.110, 0.20, segs=10) | mat("warden_hide", color=(0.24, 0.26, 0.30), roughness=0.85) | align(z, min, 0.60) | move(-0.26, -0.45, 0.0)
+
+# --- body (0.80 -> 1.14), chest, moss back, brass harness, saddle ------
+body = box(0.56, 1.10, 0.34) | bevel(vertical, 0.09) | mat("warden_hide", color=(0.30, 0.33, 0.38), roughness=0.85) | align(z, min, 0.80)
+chest = box(0.46, 0.18, 0.26) | bevel(vertical, 0.05) | mat("warden_hide", color=(0.24, 0.26, 0.30), roughness=0.85) | align(z, min, 0.84) | move(0.0, 0.64, 0.0)
+back = box(0.42, 0.70, 0.06) | bevel(top_rim, 0.02) | mat("warden_moss", color=(0.22, 0.34, 0.16), roughness=0.95) | align(z, min, 1.14)
+harness = box(0.50, 0.62, 0.02) | mat("warden_brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.35) | align(z, min, 1.20)
+saddle = box(0.46, 0.56, 0.10) | bevel(top_rim, 0.03) | mat("warden_leather", color=(0.24, 0.17, 0.12), roughness=0.9) | align(z, min, 1.22)
+seat = box(0.40, 0.50, 0.03) | mat("warden_leather", color=(0.20, 0.14, 0.10), roughness=0.88) | align(z, min, 1.32)
+
+# --- neck, head, crystal crown, eyes -----------------------------------
+neck = box(0.24, 0.24, 0.30) | bevel(vertical, 0.04) | mat("warden_hide", color=(0.24, 0.26, 0.30), roughness=0.85) | align(z, min, 1.02) | move(0.0, 0.85, 0.0)
+head = box(0.24, 0.30, 0.22) | bevel(vertical, 0.04) | mat("warden_hide", color=(0.30, 0.33, 0.38), roughness=0.85) | align(z, min, 1.10) | move(0.0, 1.12, 0.0)
+crown = cyl(0.055, 0.20, segs=6) | mat("warden_crystal", color=(0.40, 0.20, 0.70), emissive=(0.55, 0.30, 0.90), roughness=0.2) | align(z, min, 1.32) | move(0.0, 1.12, 0.0)
+eye_r = box(0.02, 0.06, 0.05) | mat("warden_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 1.16) | move(0.13, 1.16, 0.0)
+eye_l = box(0.02, 0.06, 0.05) | mat("warden_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 1.16) | move(-0.13, 1.16, 0.0)
+
+# --- wing pair (inner membrane + teal tip vane, inner edge on the body) -
+wing_r = extrude2d([(0.28, 0.48), (0.80, 0.20), (0.80, -0.34), (0.28, -0.50)], 1.05, 1.11, plane="xy") | mat("warden_wing", color=(0.28, 0.31, 0.36), roughness=0.9)
+tip_r = extrude2d([(0.80, 0.20), (1.10, 0.04), (1.14, -0.24), (0.80, -0.34)], 1.05, 1.11, plane="xy") | mat("warden_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35)
+wing_l = extrude2d([(-0.28, 0.48), (-0.80, 0.20), (-0.80, -0.34), (-0.28, -0.50)], 1.05, 1.11, plane="xy") | mat("warden_wing", color=(0.28, 0.31, 0.36), roughness=0.9)
+tip_l = extrude2d([(-0.80, 0.20), (-1.10, 0.04), (-1.14, -0.24), (-0.80, -0.34)], 1.05, 1.11, plane="xy") | mat("warden_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35)
+
+# --- tail fan (butts the body rear face at y = -0.55) -------------------
+tail = extrude2d([(-0.24, -0.55), (0.24, -0.55), (0.17, -1.05), (-0.17, -1.05)], 1.00, 1.05, plane="xy") | mat("warden_wing", color=(0.28, 0.31, 0.36), roughness=0.9)
+
+# --- teal flank seams, flush against the body sides (x = +-0.28) --------
+seam_r = box(0.02, 0.66, 0.05) | mat("warden_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 0.90) | move(0.29, 0.0, 0.0)
+seam_l = box(0.02, 0.66, 0.05) | mat("warden_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 0.90) | move(-0.29, 0.0, 0.0)
+
+pivot("base")

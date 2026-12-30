@@ -93,6 +93,33 @@ paths are `res://data/models/...`, `res://data/brand/...`,
 `res://data/shaders/...`, and `res://data/textures/...`. The later repo-root
 `/data` split preserves this relative shape.
 
+### 2.5 Mounts: the ridden body
+
+A mount is a `MountData` record (`game/data/mounts/`) whose `model_path` names
+its `ModelData` record. The model lives in the `mounts` family beside every
+other model, and the path edge
+(`mounts.model_path -> models/mounts/<id>.glb`) is declared in
+`scripts/gen-relations.mjs`, so the graph sees the reference the way it sees
+`HouseData.model_path` and `EnemyData.model_id`.
+
+- **The seat is one authored number.** A mount's `attachment_points.seat_driver`
+  is where the rider sits above the model base (1.35 m for all eleven round-1
+  mounts, a horse's back). `MountVisual.seat_height()` reads it and the body's
+  `saddle_lift()` is that same number, so the humanoid rides at
+  `SKIN + seat` above the ground the walk surface gives it. No consumer
+  hardcodes a seat.
+- **The model's base is the ground.** A mount model pivots at its base
+  (`+Y` up, `-Z` forward); `MountVisual` sits the whole model at the body's
+  ground point (`-(SKIN + seat)` from the body origin), so the saddle pad lands
+  exactly under the rider's soles.
+- **A mount is worn, not spawned.** `MountVisual` is a child of the body, so a
+  rider keeps its own collision, camera pivot and physics; mounting changes the
+  lift law and what is drawn, never the body. A dismount clears the model and
+  hands back the humanoid lift.
+- **Gates:** `test_mount_visual` (record -> registry -> mesh -> seat -> body, in
+  isolation) and `probe_mount_models` (the same chain at the hero's real seat in
+  Haven through the real `RideService` whistle).
+
 ## 3. The `ModelData` schema
 
 ```gdscript
@@ -211,6 +238,28 @@ The three marker records are GENERATED boxes, not sculpted art:
 to build by hand, so the world layout did not move. They exist so a marker has
 a registry record and a mount law (`core/world/marker_body.gd`); the art gap is
 still open and this table must gain a real row when it closes.
+
+### The mounts family (art/models round 1)
+
+Eleven `MountData` records now name a model; every one is sculta-authored
+(`game/data/art/src/<id>/<id>.sculta`), imported through
+`scripts/model_import.sh`, with `attachment_points.seat_driver` at 1.35 m and
+a saddle pad on the back. Review sheets:
+`labs/reports/T159-SYN-RAMPF-mount_<name>.png` (four views each).
+
+| Mount id | Family | Form |
+|---|---|---|
+| `mount_plains_runner` | GROUND | lean quadruped, long neck, low saddle blanket |
+| `mount_meadow_pacer` | GROUND | sturdier quadruped, deep chest, packed saddlebags |
+| `mount_storm_lancer` | GROUND | tall armoured quadruped, plate chanfron, lance socket |
+| `mount_gm_skywarden` | FLYING | broad-winged sky beast, gold trim (role-0 only) |
+| `mount_gullwing` | FLYING | gull-winged flier, swept wings, tail fan |
+| `mount_moonwing_moth` | FLYING | pale moth, four wings, antennae |
+| `mount_skyreef_soarer` | FLYING | reef-crest glider, fin keel and dorsal sails |
+| `mount_vesper_whale` | AQUATIC | leviathan, pectoral fins, fluke, howdah seat |
+| `mount_trench_wyrm` | AQUATIC | segmented serpent, dorsal ridge, tapering tail |
+| `mount_pearl_ray` | AQUATIC | broad flat ray, wing-fins, whip tail |
+| `mount_reef_glider` | AQUATIC | low reef skimmer, swept fins |
 
 ## 8. FOSS provenance
 

@@ -18474,8 +18474,40 @@ at `6f1e60d6` (PR #471, round 23 merged).
    `--lint-sets` OK; web export DONE.
 
 Report: [`labs/reports/T159-SYN-T12QY_WORLD_BOARDS_AND_LORE.md`](./reports/T159-SYN-T12QY_WORLD_BOARDS_AND_LORE.md).
+## 2026-12-30s -- T159-SYN-RAMPF -- art & models round 1: mount models
 
-## 2026-12-30s -- T154-SYN-7YV9P -- world look round 6: cliff read at distance, water edge, grass stall fix
+Task key: `T159-SYN-RAMPF`. Branch `cairn` off `6f1e60d6`.
+
+Eleven `MountData` records summoned an invisible mount: `model_path` had no
+reader and no `models/mounts` family existed.
+
+- **Modelled** all eleven mounts with sculta (`game/data/art/src/<id>/<id>.sculta`),
+  imported to `game/data/models/mounts/` via `scripts/model_import.sh`, seat
+  socket `attachment_points.seat_driver` = 1.35 m, base pivot, `-Z` forward.
+- **Declared** the `models/mounts` virtual family + `mounts.model_path` path
+  edge in `scripts/gen-relations.mjs` (3 -> 4 path edges); registry
+  103 -> 114 records; repinned `test_data_graph_receipt`,
+  `test_data_graph_walker`, `test_model_lod`.
+- **Read the path**: `game/entities/mount_visual.gd` (record -> model -> mesh
+  at the ground point) worn by `globe_player.gd`; `saddle_lift()` is the
+  record's seat, and the snap lifts the body by `SKIN + saddle_lift()`.
+- **Gates**: `test_mount_visual` (36 legs, `data` set) and
+  `probe_mount_models` (13 legs, `world` set: the real globe, Haven, real
+  RideService; pad under soles measured 0.000 m).
+- **Pixel receipt**: `probe_mount_frames` (81 legs, pinned untriaged -- needs a
+  GL stack) renders every mount under the real body, 1280x720 Vulkan llvmpipe
+  under Xvfb, 3.86-6.60% A/B ink each; frames in
+  `labs/reports/T159-SYN-RAMPF-frame_mount_*.png`. The pixels caught what the
+  numbers could not: the host must sit `SKIN + seat` up, and the body model's
+  feet are `SKIN` below its origin. They also show the rider STANDING on the
+  pad -- a sit pose is the next step.
+- Docs: `labs/prd-models.md` 2.5 + mounts registry table, `labs/art-tooling.md`
+  seventh wave, report `labs/reports/T159-SYN-RAMPF_MOUNT_MODELS.md`, review
+  sheets `labs/reports/T159-SYN-RAMPF-mount_<name>.png`.
+- Next: in-engine pixel receipt for a mounted rider; the six `glider_*`
+  records still author no model.
+
+## 2026-12-30t -- T154-SYN-7YV9P -- world look round 6: cliff read at distance, water edge, grass stall fix
 
 Task key: `T154-SYN-7YV9P`. Branch `feat/T154-SYN-7YV9P` cut from `cairn`
 `531eb121` (round-20 / T149, PR #465). No sky, atmosphere, fog, tonemap or
@@ -18590,7 +18622,24 @@ paths; no new draw call, pass or texture.
    `verify:codex` 19/0; tresridge lint 60 families / 1559 records / 5131
    edges 0/0; graph `--against` 0/0/0 + 1 not inferable; `tsc --noEmit`
    exit 0; docs links OK (425 files); task keys ok (114 rows, max T159);
-   `--lint-sets` OK.
+   `--lint-sets` OK. `cairn` moved again to `a242780b` (T159-SYN-RAMPF
+   mount models, `0992e745` + `a242780b`); merged again, only
+   `labs/TASKS.md` conflicted (T159-SYN-RAMPF kept as `2026-12-30s`, this
+   section is `2026-12-30t`), web pack re-exported on the final merged
+   tree: `web/game.pck` **37,051,168 bytes**, sha256
+   `14203fa52de68f00a566742ebfec08d885b5215902b5a6f51e6c1b60245df971`.
+   Final merged-tree gates: import 0 errors; smoke 25/0;
+   `test_terrain_splat_skin` 135 ALL GREEN; `check:data` OK (60 categories,
+   leaf manifest 104/104, reader reachability OK); `tsc --noEmit` exit 0;
+   docs links OK (427 files); task keys ok (114 rows, max T159);
+   `--lint-sets` OK; `git diff --check` clean. Three local gates are red on
+   `a242780b` itself from `0992e745` (T159-SYN-RAMPF) and inherited here,
+   not from T154: `test:codex-graph` (pins 1559/5213 against 1570/5224;
+   pathEdges 3 against 4), `verify:codex` (path edges 3 against 4) and
+   tresridge graph `--against` (0 added, 1 removed, 0 changed, 1 not
+   inferable: `gates.key_mounts -> "mounts"` unresolved because the new
+   `game/data/models/mounts/` records share the `mounts` family directory
+   name). The T154-only tree and the `9fd066d2` tree passed all three.
 
 Report: [`labs/reports/T154-SYN-7YV9P_TERRAIN_LOOK.md`](./reports/T154-SYN-7YV9P_TERRAIN_LOOK.md).
 Changelog: `changelog.d/T154-SYN-7YV9P-terrain-look-round6.md`.
