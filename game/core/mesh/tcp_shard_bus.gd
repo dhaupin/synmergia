@@ -15,10 +15,18 @@ extends "res://core/mesh/shard_bus.gd"
 
 const CONNECT_TIMEOUT_MS: int = 2000
 const RX_BUFFER_MAX_BYTES: int = 8 * 1024 * 1024
+## Round 11 (T157-SYN-ZPJ83): writes use a user-space FIFO flushed with
+## non-blocking put_partial_data. StreamPeer.put_data() can spin/wait when a
+## full TCP send buffer meets a busy broker (40-110 ms publish stalls in the
+## 30 min soak); queueing the line here keeps the publish phase a memcpy.
+const TX_BUFFER_MAX_BYTES: int = 8 * 1024 * 1024
 
 var _peer: StreamPeerTCP = null
 var _healthy: bool = false
 var _rx_buf: PackedByteArray = PackedByteArray()
+var _tx_buf: PackedByteArray = PackedByteArray()
+var _tx_offset: int = 0
+var _tx_pending_max: int = 0
 var _inbox: Dictionary = {}  # topic -> Array of messages
 ## Debug timings of the last _read_available() call (T146-SYN-EZ9TX): split
 ## socket I/O from line parsing so a slow coordinator tick can be attributed.
@@ -51,6 +59,8 @@ func get_poll_debug() -> Dictionary:
 		"budget_stopped": _poll_budget_stopped_last,
 		"deferred_bytes": _poll_deferred_bytes_last,
 		"deferred_bytes_max": _poll_deferred_bytes_max,
+		"tx_pending_bytes": _tx_buf.size() - _tx_offset,
+		"tx_pending_max": _tx_pending_max,
 	}
 
 func get_id() -> String:
@@ -68,6 +78,8 @@ func open(config: Dictionary) -> int:
 	_rx_buf = PackedByteArray()
 	_inbox = {}
 	_healthy = false
+	_tx_buf = PackedByteArray()
+	_tx_offset = 0
 	_peer = StreamPeerTCP.new()
 	if _peer.connect_to_host(host, port) != OK:
 		_peer = null
@@ -97,6 +109,8 @@ func close() -> void:
 		_peer = null
 	_healthy = false
 	_rx_buf = PackedByteArray()
+	_tx_buf = PackedByteArray()
+	_tx_offset = 0
 	_inbox = {}
 
 func healthy() -> bool:
@@ -131,21 +145,113 @@ func publish(topic: String, message: Variant) -> int:
 func poll(topic: String, budget_us: int = 0) -> Array:
 	if _peer == null:
 		return []
+	_flush_tx()
 	_read_available(budget_us)
-	var out: Array = []
-	var box: Array = _inbox.get(topic, [])
-	var take: int = mini(box.size(), MAX_DRAIN)
-	for _i in range(take):
-		out.append(box.pop_front())
-	if box.is_empty():
-		_inbox.erase(topic)
+	return _take_inbox(topic)
+
+## Drain several topics after ONE socket read/parse budget. The coordinator
+## uses this for mesh mail plus route traffic so one tick pays one poll/syscall
+## and one line-parser pass instead of two. Topics are drained independently
+## in FIFO order; a topic larger than MAX_DRAIN keeps its tail for the next
+## call. Returns {topic: Array}.
+func poll_many(topics: Array, budget_us: int = 0) -> Dictionary:
+	var out: Dictionary = {}
+	if _peer == null:
+		for topic in topics:
+			out[str(topic)] = []
+		return out
+	_flush_tx()
+	_read_available(budget_us)
+	for topic in topics:
+		out[str(topic)] = _take_inbox(str(topic))
 	return out
 
-func _send_line(obj: Dictionary) -> bool:
+func _take_inbox(topic: String) -> Array:
+	var box: Array = _inbox.get(topic, [])
+	var take: int = mini(box.size(), MAX_DRAIN)
+	if take <= 0:
+		return []
+	var out: Array
+	if take == box.size():
+		out = box
+		_inbox.erase(topic)
+	else:
+		out = box.slice(0, take)
+		_inbox[topic] = box.slice(take)
+	return out
+
+func _flush_tx() -> int:
+	if _peer == null or _peer.get_status() != StreamPeerTCP.STATUS_CONNECTED:
+		return 0
+	var total_sent: int = 0
+	var guard: int = 0
+	while _tx_offset < _tx_buf.size() and guard < 64:
+		guard += 1
+		var chunk: PackedByteArray = _tx_buf.slice(_tx_offset) if _tx_offset > 0 else _tx_buf
+		var res: Array = _peer.put_partial_data(chunk)
+		var err: int = int(res[0]) if res.size() > 0 else FAILED
+		var sent: int = int(res[1]) if res.size() > 1 else 0
+		if sent > 0:
+			_tx_offset += sent
+			total_sent += sent
+		if err != OK or sent <= 0:
+			break
+	if _tx_offset >= _tx_buf.size():
+		_tx_buf = PackedByteArray()
+		_tx_offset = 0
+	elif _tx_offset > 65536:
+		_tx_buf = _tx_buf.slice(_tx_offset)
+		_tx_offset = 0
+	var pending: int = _tx_buf.size() - _tx_offset
+	if pending > _tx_pending_max:
+		_tx_pending_max = pending
+	return total_sent
+
+func _queue_line(data: PackedByteArray) -> bool:
 	if _peer == null or _peer.get_status() != StreamPeerTCP.STATUS_CONNECTED:
 		return false
+	if _tx_buf.size() - _tx_offset + data.size() > TX_BUFFER_MAX_BYTES:
+		_flush_tx()
+		if _tx_buf.size() - _tx_offset + data.size() > TX_BUFFER_MAX_BYTES:
+			return false
+	_tx_buf.append_array(data)
+	_flush_tx()
+	return true
+
+func _send_line(obj: Dictionary) -> bool:
 	var data: PackedByteArray = (JSON.stringify(obj) + "\n").to_utf8_buffer()
-	return _peer.put_data(data) == OK
+	return _queue_line(data)
+
+## Publish several (topic, message) entries with ONE socket write and ONE
+## peer poll. entries = [[topic, message], ...]. Returns one int per entry
+## (1 = line queued on the connected socket, 0 = transport failure). The
+## coordinator uses this to avoid one syscall per target shard per tick.
+func publish_many(entries: Array) -> Array:
+	var results: Array = []
+	results.resize(entries.size())
+	results.fill(0)
+	if entries.is_empty():
+		return results
+	if _peer == null or _peer.get_status() != StreamPeerTCP.STATUS_CONNECTED:
+		return results
+	var data: PackedByteArray = PackedByteArray()
+	var valid_indices: Array = []
+	for i in range(entries.size()):
+		var entry: Variant = entries[i]
+		if not (entry is Array) or (entry as Array).size() < 2:
+			continue
+		var e: Array = entry
+		var line: PackedByteArray = (JSON.stringify({
+			"op": "pub", "topic": str(e[0]), "message": e[1],
+		}) + "\n").to_utf8_buffer()
+		data.append_array(line)
+		valid_indices.append(i)
+	if data.is_empty() or not _queue_line(data):
+		return results
+	_peer.poll()
+	for idx in valid_indices:
+		results[int(idx)] = 1
+	return results
 
 ## Non-blocking socket drain: append available bytes, split complete lines,
 ## parse {"topic": t, "message": m} envelopes into per-topic inboxes.
@@ -168,11 +274,18 @@ func _read_available(budget_us: int = 0) -> void:
 	var bytes_read: int = 0
 	var read_chunks: int = 0
 	var budget_stopped: bool = false
+	# Read in bounded chunks. A huge available-byte burst is split so the
+	# deadline can stop the next chunk and defer the rest on the socket; the
+	# unread bytes stay in the kernel/broker buffer, never split or dropped.
 	while avail > 0:
 		if budget_us > 0 and read_chunks > 0 and Time.get_ticks_usec() >= deadline:
 			budget_stopped = true
 			break
-		var chunk: Array = _peer.get_partial_data(avail)
+		if budget_us > 0 and read_chunks == 0 and Time.get_ticks_usec() >= deadline:
+			budget_stopped = true
+			break
+		var want: int = mini(avail, 65536)
+		var chunk: Array = _peer.get_partial_data(want)
 		if int(chunk[0]) != OK:
 			break
 		var bytes: PackedByteArray = chunk[1]
@@ -193,7 +306,7 @@ func _read_available(budget_us: int = 0) -> void:
 	var start: int = 0
 	var nl: int = _rx_buf.find(10)
 	while nl >= 0:
-		if budget_us > 0 and lines > 0 and Time.get_ticks_usec() >= deadline:
+		if budget_us > 0 and Time.get_ticks_usec() >= deadline:
 			budget_stopped = true
 			break
 		var line_bytes: PackedByteArray = _rx_buf.slice(start, nl)
@@ -209,7 +322,7 @@ func _read_available(budget_us: int = 0) -> void:
 				_inbox[t].append(parsed.get("message"))
 		nl = _rx_buf.find(10, start)
 	if start > 0:
-		_rx_buf = _rx_buf.slice(start)
+		_rx_buf = _rx_buf.slice(start) if start < _rx_buf.size() else PackedByteArray()
 	var deferred_bytes: int = _rx_buf.size() if budget_stopped else 0
 	if deferred_bytes > _poll_deferred_bytes_max:
 		_poll_deferred_bytes_max = deferred_bytes

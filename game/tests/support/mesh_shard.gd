@@ -44,6 +44,8 @@
 ##   harness spreads shards evenly so 6+ shards on 2 cores do not collide)
 ##   --loop_delay_ms=<n> (0..20 idle poll delay between frames; harness uses 4
 ##   to cut 108-autoload per-frame CPU while still polling ENet ~250 Hz)
+##   --game_log=warn|info|debug (harness GameLog level; default warn suppresses
+##   per-join INFO stdout writes. Direct SHARD lines and engine errors stay.)
 ##   --stop_file=<path> (optional: keep running until this file exists, so
 ##   the harness can drain every routed event before any shard unregisters;
 ##   without it the shard exits on the old settle rule)
@@ -64,7 +66,9 @@
 ##                roster_removes, bus_id, target_shard, events_per_sec,
 ##                churn, rss_kb, wall_ms, tick_slice_budget_us,
 ##                tick_slices_deferred, tick_peers_deferred_max,
-##                tick_peers_deferred_total, tick_processed_total
+##                tick_peers_deferred_total, tick_processed_total,
+##                tick_phase_bundle_max_us, tick_phase_broadcast_max_us,
+##                tick_phase_poll_max_us, tick_phase_emit_max_us
 ##   SHARD SLOW tick, total_us, bundle_us, broadcast_us, poll_us, emit_us,
 ##              live, visited, deferred (printed when a tick takes >= 25 ms)
 extends SceneTree
@@ -73,6 +77,7 @@ const TICK_USEC: int = 50000
 const TICK_BUDGET_US: int = 50000
 const TICK_BUDGET_MIN_US: int = 1000
 const ShardTickBudget = preload("res://core/mesh/shard_tick_budget.gd")
+const TickLatencyHist = preload("res://core/mesh/tick_latency_hist.gd")
 const QUIET_EXIT_MS: int = 3000
 ## No-join bailout. Must leave room for every shard and guest Godot process
 ## to boot on a 2-core runner (five niced 100-seat guests can take ~30 s on a
@@ -110,7 +115,9 @@ var _first_join_ms: int = -1
 var _last_join_rel_ms: int = -1
 var _prev_tick_us: int = 0
 var _tick_gap_max_us: int = 0
-var _tick_us: Array = []
+## Round 11: fixed-memory histograms (no per-tick Array growth).
+var _tick_hist = TickLatencyHist.new()
+var _tick_over_budget: int = 0
 ## T148-SYN-12RGA: sliced scoped broadcast state and telemetry.
 const TICK_SLICE_DEFAULT_US: int = 6000
 const TICK_SLOW_LOG_US: int = 25000
@@ -120,6 +127,14 @@ var _tick_budget_us: int = TICK_BUDGET_US
 var _tick_budget = null
 var _routed_apply_cb: Callable = Callable()
 var _bus_rx_deferred_max: int = 0
+## Round 11: one bundle snapshot is reused across the deferred slices of one
+## broadcast pass; per-phase maxima make over-budget attribution explicit.
+var _tick_bundle_state: Dictionary = {}
+var _tick_bundle_built: bool = false
+var _tick_bundle_max_us: int = 0
+var _tick_broadcast_max_us: int = 0
+var _tick_poll_max_us: int = 0
+var _tick_emit_max_us: int = 0
 var _tick_phase_us: int = 0
 ## Harness idle poll delay between frames (default 1 ms). A larger value
 ## keeps all 108 project autoloads from processing ~1000 frames/s per shard
@@ -145,12 +160,12 @@ var _stall_seen: bool = false
 var _stall_count: int = 0
 var _stall_gap_max_us: int = 0
 var _stall_gaps_us: Array = []
-var _post_stall_tick_us: Array = []
+var _post_stall_tick_hist = TickLatencyHist.new()
 var _post_stall_over_budget: int = 0
 ## First RECOVERY_TICKS ticks after the FIRST stall (legacy fields; the
 ## multi-stall gate uses the worst-of-windows counters below).
 const RECOVERY_TICKS: int = 20
-var _recovery_tick_us: Array = []
+var _recovery_tick_hist = TickLatencyHist.new()
 var _recovery_over_budget: int = 0
 var _recovery_current: Array = []
 var _recovery_active: bool = false
@@ -225,8 +240,8 @@ func _run() -> void:
 	_tick_slice_us = int(args.get("tick_slice_us", str(TICK_SLICE_DEFAULT_US)))
 	if _tick_slice_us < 0:
 		_tick_slice_us = 0
-	elif _tick_slice_us > 0 and _tick_slice_us < 1000:
-		_tick_slice_us = 1000
+	elif _tick_slice_us > 0 and _tick_slice_us < 250:
+		_tick_slice_us = 250
 	var budget_raw: String = str(args.get("tick_budget_us", OS.get_environment("TICK_BUDGET_US"))).strip_edges()
 	if budget_raw == "":
 		budget_raw = str(TICK_BUDGET_US)
@@ -246,6 +261,19 @@ func _run() -> void:
 	_delta = str(args.get("delta", "1")) == "1"
 	await process_frame
 	await process_frame
+	# Harness-only log level: per-join INFO lines (Client connected /
+	# disconnected) are synchronous formatted stdout writes at churn rate and
+	# were a measured hot-path I/O cost. --game_log=info|debug restores them
+	# for diagnostics; direct SHARD lines and engine errors are unaffected.
+	var game_log_mode: String = str(args.get("game_log", OS.get_environment("MESH_GAME_LOG_LEVEL"))).strip_edges().to_lower()
+	var game_log = root.get_node_or_null("GameLog")
+	if game_log != null and game_log.has_method("set_log_level"):
+		if game_log_mode == "debug":
+			game_log.set_log_level(0)
+		elif game_log_mode == "info":
+			game_log.set_log_level(1)
+		else:
+			game_log.set_log_level(2)
 	_nm = root.get_node_or_null("NetworkManager")
 	_coord = root.get_node_or_null("CoordinatorService")
 	if _nm == null or _coord == null:
@@ -343,7 +371,7 @@ func _run() -> void:
 					if not _stall_seen:
 						_stall_seen = true
 					print("SHARD STALL pid=%d shard_id=%s tick=%d stall_index=%d gap_us=%d threshold_us=%d" % [
-						OS.get_process_id(), _shard_id, _tick_us.size() + 1,
+						OS.get_process_id(), _shard_id, _tick_hist.count + 1,
 						_stall_count, gap_us, _stall_gap_us])
 					_open_recovery_window()
 			_prev_tick_us = now_us
@@ -357,7 +385,7 @@ func _run() -> void:
 		if _joins >= _expected and live == 0 and _joins > 0 and not _idle_printed:
 			_idle_printed = true
 			print("SHARD IDLE pid=%d shard_id=%s live=0 joins=%d leaves=%d ticks=%d" % [
-				OS.get_process_id(), _shard_id, _joins, _leaves, _tick_us.size()])
+				OS.get_process_id(), _shard_id, _joins, _leaves, _tick_hist.count])
 		if _stop_file != "":
 			# Harness-controlled barrier: stay alive (polls still drain routed
 			# traffic) until every guest is done and the drain window passed,
@@ -389,26 +417,20 @@ func _run() -> void:
 	var tick_pending_emit_end: int = int(floor(_emit_credit)) if _emit_credit >= 1.0 else 0
 	var tick_budget_deferred_ticks: int = _tick_budget.deferred_ticks_total
 	var tick_pending_routed_max: int = _tick_budget.pending_routed_max
-	_tick_us.sort()
-	_post_stall_tick_us.sort()
-	_recovery_tick_us.sort()
-	var ticks: int = _tick_us.size()
-	var p50: int = _pct(_tick_us, 0.50)
-	var p99: int = _pct(_tick_us, 0.99)
-	var worst: int = int(_tick_us[ticks - 1]) if ticks > 0 else 0
-	var over: int = 0
-	for us in _tick_us:
-		if int(us) > TICK_BUDGET_US:
-			over += 1
-	var post_ticks: int = _post_stall_tick_us.size()
-	var post_p50: int = _pct(_post_stall_tick_us, 0.50)
-	var post_p99: int = _pct(_post_stall_tick_us, 0.99)
-	var post_worst: int = int(_post_stall_tick_us[post_ticks - 1]) if post_ticks > 0 else 0
-	var rec_ticks: int = _recovery_tick_us.size()
-	var rec_p50: int = _pct(_recovery_tick_us, 0.50)
-	var rec_p99: int = _pct(_recovery_tick_us, 0.99)
-	var rec_worst: int = int(_recovery_tick_us[rec_ticks - 1]) if rec_ticks > 0 else 0
-	print("SHARD RESULT pid=%d shard_id=%s port=%d cap=%d base_cap=%d expected=%d peak_peers=%d joins=%d leaves=%d ticks=%d tick_us=%d tick_p50_us=%d tick_p99_us=%d tick_max_us=%d tick_over_budget=%d routed_received=%d routed_foreign=%d routed_same_source=%d routed_batches_max=%d routed_by_player_rx=%d routed_by_shard_rx=%d route_emitted=%d route_by_player_tx=%d route_by_shard_tx=%d route_publish_fail=%d roster_adds=%d roster_removes=%d bus_id=%s target_shard=%s events_per_sec=%d churn=%d rss_kb=%d wall_ms=%d tick_slice_budget_us=%d tick_slices_deferred=%d tick_peers_deferred_max=%d tick_peers_deferred_total=%d tick_processed_total=%d stall_seen=%d stall_gap_max_us=%d stall_threshold_us=%d post_stall_ticks=%d post_stall_tick_p50_us=%d post_stall_tick_p99_us=%d post_stall_tick_max_us=%d post_stall_tick_over_budget=%d recovery_ticks=%d recovery_tick_p50_us=%d recovery_tick_p99_us=%d recovery_tick_max_us=%d recovery_tick_over_budget=%d stall_expected=%d stall_count=%d recovery_windows_started=%d recovery_windows_complete=%d recovery_min_ticks=%d recovery_p99_max_us=%d recovery_max_us=%d recovery_over_total=%d tick_budget_us=%d tick_budget_deferred_ticks=%d tick_pending_routed_max=%d tick_pending_routed_end=%d tick_pending_emit_end=%d tick_bus_rx_deferred_max=%d proc_group=%d proc_shards=1 proc_rss_kb=%d" % [
+	var ticks: int = _tick_hist.count
+	var p50: int = _tick_hist.percentile(0.50)
+	var p99: int = _tick_hist.percentile(0.99)
+	var worst: int = _tick_hist.max_us if ticks > 0 else 0
+	var over: int = _tick_over_budget
+	var post_ticks: int = _post_stall_tick_hist.count
+	var post_p50: int = _post_stall_tick_hist.percentile(0.50)
+	var post_p99: int = _post_stall_tick_hist.percentile(0.99)
+	var post_worst: int = _post_stall_tick_hist.max_us if post_ticks > 0 else 0
+	var rec_ticks: int = _recovery_tick_hist.count
+	var rec_p50: int = _recovery_tick_hist.percentile(0.50)
+	var rec_p99: int = _recovery_tick_hist.percentile(0.99)
+	var rec_worst: int = _recovery_tick_hist.max_us if rec_ticks > 0 else 0
+	print("SHARD RESULT pid=%d shard_id=%s port=%d cap=%d base_cap=%d expected=%d peak_peers=%d joins=%d leaves=%d ticks=%d tick_us=%d tick_p50_us=%d tick_p99_us=%d tick_max_us=%d tick_over_budget=%d routed_received=%d routed_foreign=%d routed_same_source=%d routed_batches_max=%d routed_by_player_rx=%d routed_by_shard_rx=%d route_emitted=%d route_by_player_tx=%d route_by_shard_tx=%d route_publish_fail=%d roster_adds=%d roster_removes=%d bus_id=%s target_shard=%s events_per_sec=%d churn=%d rss_kb=%d wall_ms=%d tick_slice_budget_us=%d tick_slices_deferred=%d tick_peers_deferred_max=%d tick_peers_deferred_total=%d tick_processed_total=%d stall_seen=%d stall_gap_max_us=%d stall_threshold_us=%d post_stall_ticks=%d post_stall_tick_p50_us=%d post_stall_tick_p99_us=%d post_stall_tick_max_us=%d post_stall_tick_over_budget=%d recovery_ticks=%d recovery_tick_p50_us=%d recovery_tick_p99_us=%d recovery_tick_max_us=%d recovery_tick_over_budget=%d stall_expected=%d stall_count=%d recovery_windows_started=%d recovery_windows_complete=%d recovery_min_ticks=%d recovery_p99_max_us=%d recovery_max_us=%d recovery_over_total=%d tick_budget_us=%d tick_budget_deferred_ticks=%d tick_pending_routed_max=%d tick_pending_routed_end=%d tick_pending_emit_end=%d tick_bus_rx_deferred_max=%d tick_phase_bundle_max_us=%d tick_phase_broadcast_max_us=%d tick_phase_poll_max_us=%d tick_phase_emit_max_us=%d proc_group=%d proc_shards=1 proc_rss_kb=%d" % [
 		OS.get_process_id(), _shard_id, _port, _cap, cap_base, _expected, _peak_peers,
 		_joins, _leaves, ticks, ticks, p50, p99, worst, over,
 		_routed_received, _routed_foreign, _routed_same_source, _routed_batches_max,
@@ -426,7 +448,8 @@ func _run() -> void:
 		_recovery_max_us, _recovery_over_total, _tick_budget_us,
 		tick_budget_deferred_ticks, tick_pending_routed_max,
 		tick_pending_routed_end, tick_pending_emit_end, _bus_rx_deferred_max,
-		_proc_group, _rss_kb])
+		_tick_bundle_max_us, _tick_broadcast_max_us, _tick_poll_max_us,
+		_tick_emit_max_us, _proc_group, _rss_kb])
 	_nm.stop_server()
 	if _coord.has_method("announce_unregister_to_mesh"):
 		_coord.announce_unregister_to_mesh(_shard_id)
@@ -442,7 +465,7 @@ func _sample_mem(rel_ms: int) -> void:
 	_snapshot_proc()
 	_mem_samples += 1
 	print("SHARD MEM t=%d rss_kb=%d live=%d joins=%d leaves=%d ticks=%d routed_received=%d" % [
-		rel_ms, _rss_kb, _live_peers(), _joins, _leaves, _tick_us.size(),
+		rel_ms, _rss_kb, _live_peers(), _joins, _leaves, _tick_hist.count,
 		_routed_received])
 
 
@@ -542,21 +565,26 @@ func _run_tick() -> void:
 	var t_bundle_end: int = t0
 	var t_broadcast_end: int = t0
 	if not ids.is_empty():
-		if _tick_budget.expired(1000):
+		if _tick_budget.expired(ShardTickBudget.DRAIN_RESERVE_US):
 			_tick_budget.note_deferred()
 		else:
 			ids.sort()
-			# Build payload rows, peer views and row anchors in ONE pass so each
-			# seat position is computed once per tick instead of three times.
-			var state: Dictionary = _build_state_bundle(ids)
+			# Build payload rows, peer views and row anchors in ONE pass per
+			# broadcast pass, not once per deferred slice. NetworkManager
+			# reuses the same payload snapshot while the cursor is mid-pass.
+			var slice_done_before: bool = bool(_tick_slice_state.get("done", true))
+			if slice_done_before or not _tick_bundle_built or _tick_bundle_state.is_empty():
+				_tick_bundle_state = _build_state_bundle(ids)
+				_tick_bundle_built = true
 			t_bundle_end = Time.get_ticks_usec()
-			var rem_b: int = _tick_budget.remaining_us()
-			if rem_b < 1000:
+			var state: Dictionary = _tick_bundle_state
+			var rem_b: int = _tick_budget.remaining_us() - ShardTickBudget.DRAIN_RESERVE_US
+			if rem_b <= 0:
 				_tick_budget.note_deferred()
 			else:
 				# T148-SYN-12RGA: process peers under a wall budget; an unfinished
 				# slice resumes at its saved cursor next tick. The slice budget is
-				# capped by the remaining total tick budget.
+				# capped by the remaining total tick budget (leaving epilogue reserve).
 				var slice_budget: int = rem_b
 				if _tick_slice_us > 0 and _tick_slice_us < slice_budget:
 					slice_budget = _tick_slice_us
@@ -571,18 +599,28 @@ func _run_tick() -> void:
 					_tick_peers_deferred_total += deferred
 					if deferred > _tick_peers_deferred_max:
 						_tick_peers_deferred_max = deferred
-					if _tick_budget.expired():
-						_tick_budget.note_deferred()
-				t_broadcast_end = Time.get_ticks_usec()
+				if bool(slice_stats.get("slice_done", true)):
+					_tick_bundle_built = false
+					_tick_bundle_state = {}
+				elif _tick_budget.expired():
+					_tick_budget.note_deferred()
+		t_broadcast_end = Time.get_ticks_usec()
 	else:
 		visited = 0
+		if _tick_bundle_built or not bool(_tick_slice_state.get("done", true)):
+			_tick_bundle_built = false
+			_tick_bundle_state = {}
+			_tick_slice_state["cursor"] = 0
+			_tick_slice_state["done"] = true
+			_tick_slice_state.erase("_prep")
+		t_broadcast_end = t_bundle_end
 	# Drain cross-shard routed traffic for THIS shard only. The coordinator
 	# publishes one Array of routed envelopes per target per tick; flatten it
 	# into the carry queue and process as many messages as the budget allows.
 	var bus = _coord.bus()
 	var t_poll_end: int = t_broadcast_end
 	if bus != null:
-		var rem_poll: int = _tick_budget.remaining_us()
+		var rem_poll: int = _tick_budget.remaining_us() - ShardTickBudget.DRAIN_RESERVE_US
 		if rem_poll > 0:
 			var raw_batch: Array = bus.poll(_shard_topic, rem_poll)
 			if bus.has_method("get_poll_debug"):
@@ -621,7 +659,7 @@ func _run_tick() -> void:
 		var tx_player: int = 0
 		var tx_shard: int = 0
 		while _emit_credit >= 1.0:
-			if _tick_budget.expired(1000):
+			if _tick_budget.expired(ShardTickBudget.DRAIN_RESERVE_US):
 				_tick_budget.note_deferred()
 				break
 			_emit_credit -= 1.0
@@ -640,14 +678,27 @@ func _run_tick() -> void:
 	var t_end: int = Time.get_ticks_usec()
 	_tick_budget.finish_tick()
 	var cost: int = t_end - t0
+	var bundle_cost: int = t_bundle_end - t0
+	var broadcast_cost: int = t_broadcast_end - t_bundle_end
+	var poll_cost: int = t_poll_end - t_broadcast_end
+	var emit_cost: int = t_end - t_poll_end
+	if bundle_cost > _tick_bundle_max_us:
+		_tick_bundle_max_us = bundle_cost
+	if broadcast_cost > _tick_broadcast_max_us:
+		_tick_broadcast_max_us = broadcast_cost
+	if poll_cost > _tick_poll_max_us:
+		_tick_poll_max_us = poll_cost
+	if emit_cost > _tick_emit_max_us:
+		_tick_emit_max_us = emit_cost
 	if cost >= TICK_SLOW_LOG_US:
 		print("SHARD SLOW tick=%d total_us=%d bundle_us=%d broadcast_us=%d poll_us=%d emit_us=%d live=%d visited=%d deferred=%d budget_deferred=%d pending_routed=%d" % [
-			_tick, cost, t_bundle_end - t0, t_broadcast_end - t_bundle_end,
-			t_poll_end - t_broadcast_end, t_end - t_poll_end, live_n, visited,
+			_tick, cost, bundle_cost, broadcast_cost, poll_cost, emit_cost, live_n, visited,
 			deferred, int(_tick_budget.deferred_this_tick), _tick_budget.pending_routed_count()])
-	_tick_us.append(cost)
+	_tick_hist.add(cost)
+	if cost > TICK_BUDGET_US:
+		_tick_over_budget += 1
 	if _stall_seen:
-		_post_stall_tick_us.append(cost)
+		_post_stall_tick_hist.add(cost)
 		if cost > TICK_BUDGET_US:
 			_post_stall_over_budget += 1
 		_record_recovery_tick(cost)
@@ -731,7 +782,7 @@ func _record_recovery_tick(cost: int) -> void:
 		return
 	_recovery_current.append(cost)
 	if _stall_count == 1:
-		_recovery_tick_us.append(cost)
+		_recovery_tick_hist.add(cost)
 		if cost > TICK_BUDGET_US:
 			_recovery_over_budget += 1
 	if _recovery_current.size() >= RECOVERY_TICKS:

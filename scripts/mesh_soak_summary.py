@@ -15,7 +15,14 @@ Usage:
   python3 scripts/mesh_soak_summary.py --dir /path/to/logs \
       [--prefix mesh] [--stamp 12345] \
       [--max-rss-drift-mb 64] [--max-coordinator-drift-mb 32] \
-      [--max-shard-drift-mb 64] [--max-guest-drift-mb 32]
+      [--max-shard-drift-mb 64] [--max-guest-drift-mb 32] \
+      [--max-rss-drift-pct 2.0] [--max-post5-drift-pct 1.0] \
+      [--post5-min-drift-mb 1.0]
+
+For long soaks (wall >= 300 s) the summary also enforces the round 11 memory
+law: every RSS series must drift less than 2 percent from its t>=30 s baseline
+to the end, and must not keep growing after the first 5 minutes (first sample
+at/after t=300 s to the last sample stays within max(1 MiB, 1 percent)).
 """
 from __future__ import annotations
 
@@ -122,6 +129,42 @@ def series_stats(series: list, process_series: list, wall_ms: float) -> dict | N
     }
 
 
+def post_five_stats(series: list, min_t_ms: float = 300000.0) -> dict | None:
+    """Compare the first sample at/after 5 minutes with the final sample."""
+    if not series:
+        return None
+    after = [(t, rss) for t, rss in series if t >= min_t_ms]
+    if not after:
+        return None
+    first_t, first = after[0]
+    last_t, last = series[-1]
+    drift_kb = last - first
+    pct = (drift_kb / first * 100.0) if first > 0.0 else 0.0
+    return {
+        "t_first": first_t,
+        "t_last": last_t,
+        "first": first,
+        "last": last,
+        "drift_kb": drift_kb,
+        "drift_mb": drift_kb / 1000.0,
+        "pct": pct,
+    }
+
+
+def print_post5(label: str, stats: dict | None) -> None:
+    if stats is None:
+        print("[soak] rss post5 %s: no sample at/after t=300000 ms" % label)
+        return
+    print(
+        "[soak] rss post5 %s: t=%.0f..%.0f ms first=%.0f KB last=%.0f KB "
+        "drift=%+.1f MB (%+.2f%%)"
+        % (
+            label, stats["t_first"], stats["t_last"], stats["first"],
+            stats["last"], stats["drift_mb"], stats["pct"],
+        )
+    )
+
+
 def print_rss(label: str, stats: dict | None, has_process_max: bool) -> None:
     if stats is None:
         print("[soak] rss %s: no MEM samples" % label)
@@ -155,6 +198,12 @@ def main() -> int:
                     help="shard-group RSS drift threshold in MB (default 64)")
     ap.add_argument("--max-guest-drift-mb", type=float, default=32.0,
                     help="guest-group RSS drift threshold in MB (default 32)")
+    ap.add_argument("--max-rss-drift-pct", type=float, default=2.0,
+                    help="long-soak RSS drift limit in percent after 30 s (default 2.0)")
+    ap.add_argument("--max-post5-drift-pct", type=float, default=1.0,
+                    help="long-soak post-5-minute RSS growth limit in percent (default 1.0)")
+    ap.add_argument("--post5-min-drift-mb", type=float, default=1.0,
+                    help="minimum post-5-minute RSS growth allowance in MB (default 1.0)")
     args = ap.parse_args()
 
     log_dir = args.dir
@@ -288,6 +337,22 @@ def main() -> int:
           "coordinator all-tick p99 is under 50 ms with 0 ticks over",
           "(p99=%.3f ms max=%.3f ms over=%d)" % (
               tick_p99 / 1000.0, tick_max / 1000.0, tick_over))
+    if "tick_budget_us" in coord:
+        pre_mesh = int(num(coord, "pending_mesh_end_preflush", 0))
+        pre_route = int(num(coord, "pending_route_end_preflush", 0))
+        pre_publish = int(num(coord, "pending_publish_end_preflush", 0))
+        coord_deferred = int(num(coord, "tick_budget_deferred_ticks", 0))
+        coord_pending_route_max = int(num(coord, "tick_pending_route_max", 0))
+        coord_pending_publish_max = int(num(coord, "tick_pending_publish_max", 0))
+        print("[soak] coordinator tick budget: budget_us=%s deferred_ticks=%d "
+              "pending_route_max=%d pending_publish_max=%d "
+              "pending_end_preflush=%d/%d/%d" % (
+                  coord.get("tick_budget_us"), coord_deferred,
+                  coord_pending_route_max, coord_pending_publish_max,
+                  pre_mesh, pre_route, pre_publish))
+        check(pre_mesh == 0 and pre_route == 0 and pre_publish == 0,
+              "coordinator drained carried mesh/route/publish work with 0 pending before the exit flush",
+              "(pending=%d/%d/%d)" % (pre_mesh, pre_route, pre_publish))
 
     # --- shard tick cost ---
     shard_p50 = max([num(r, "tick_p50_us", -1.0) for r in shard_rows] or [-1.0])
@@ -328,10 +393,16 @@ def main() -> int:
               "every shard drained carried routed and emit work with 0 pending at exit",
               "(pending_routed_end=%d pending_emit_end=%d)" % (
                   pending_routed_end, pending_emit_end))
-    check(shard_p99 >= 0 and shard_p99 <= budget_us,
-          "every shard tick p99 is under 50 ms (tick work is budgeted; wall ticks over 50 ms from host scheduling pauses are reported, not hidden)",
-          "(shard_tick_p99_max=%.1f us shard_tick_max=%.1f us over=%d/%d)" % (
-              shard_p99, shard_max, shard_over, shard_ticks))
+    if int(num(coord, "stall_seen", 0)) > 0:
+        check(shard_p99 >= 0 and shard_p99 <= budget_us,
+              "stall run: every shard tick p99 is under 50 ms (freeze ticks reported)",
+              "(shard_tick_p99_max=%.1f us shard_tick_max=%.1f us over=%d/%d)" % (
+                  shard_p99, shard_max, shard_over, shard_ticks))
+    else:
+        check(shard_p99 >= 0 and shard_p99 <= budget_us and shard_over == 0,
+              "every shard tick p99 is under 50 ms with 0 wall ticks over 50 ms",
+              "(shard_tick_p99_max=%.1f us shard_tick_max=%.1f us over=%d/%d)" % (
+                  shard_p99, shard_max, shard_over, shard_ticks))
 
     # --- broker stats ---
     broker_line = first_line(broker_text, "MESH BROKER STATS ")
@@ -404,6 +475,36 @@ def main() -> int:
         print("[soak] note: no SHARD MEM samples; shard drift not checked")
     if client_stats is None:
         print("[soak] note: no CLIENT MEM samples; guest drift not checked")
+
+    # --- long-soak memory law: <2% drift and flat after the first 5 minutes ---
+    long_soak = wall_ms >= 300000.0
+    if long_soak:
+        for label, stats in (("coordinator", coord_stats), ("shards", shard_stats),
+                             ("guests", client_stats), ("total", total_stats)):
+            if stats is not None:
+                check(stats["pct"] < args.max_rss_drift_pct,
+                      "%s RSS drift after 30 s is under %.2f%%" % (
+                          label, args.max_rss_drift_pct),
+                      "(%+.2f%% < %.2f%%)" % (stats["pct"], args.max_rss_drift_pct))
+        print("[soak] post-5-minute RSS growth limit: max(%.1f MB, %.2f%%)" % (
+            args.post5_min_drift_mb, args.max_post5_drift_pct))
+        for label, series in (("coordinator", coord_series), ("shards", shard_group),
+                              ("guests", client_group), ("total", total_series)):
+            p5 = post_five_stats(series)
+            print_post5(label, p5)
+            if p5 is None:
+                check(False, "%s has RSS samples through the first 5 minutes" % label,
+                      "(wall=%.1f s)" % (wall_ms / 1000.0))
+                continue
+            limit_kb = max(args.post5_min_drift_mb * 1000.0,
+                           p5["first"] * args.max_post5_drift_pct / 100.0)
+            check(p5["drift_kb"] <= limit_kb,
+                  "%s RSS does not grow after the first 5 minutes" % label,
+                  "(%+.1f MB / %+.2f%% <= %.1f MB limit)" % (
+                      p5["drift_mb"], p5["pct"], limit_kb / 1000.0))
+    else:
+        print("[soak] note: short run (wall=%.1f s < 300 s); 2%% and post-5-minute memory gates skipped" % (
+            wall_ms / 1000.0))
 
     # --- engine noise (same two signatures the harness gates) ---
     noise_needles = {
