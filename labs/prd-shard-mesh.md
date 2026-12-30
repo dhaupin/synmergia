@@ -713,3 +713,26 @@ meets the server at `HOST FULL`).
   leave (no growth trend).
 
 Receipt: [`labs/reports/T129-SYN-FYY5V_NET_SCALE_ROUND3.md`](./reports/T129-SYN-FYY5V_NET_SCALE_ROUND3.md).
+
+## 16. Per-peer AOI/delta scoped broadcast (scale round 4, T142-SYN-2MWMJ)
+
+Round 4 fixes the bandwidth square from section 15 (one snapshot per tick to
+every client: 952,500 bytes/tick at 100 clients). `NetworkManager.broadcast_world_state_scoped(diff_payload, peer_views, row_anchors, aoi_radius, delta = true)`
+sends each peer only the rows within `aoi_radius` of its view (rows without an
+anchor are global; a peer without a view falls back to all rows). With delta on
+(`_aoi_baselines`, pruned on disconnect and `stop_server`) a peer's first tick
+sends its visible set, later ticks send only changed/new rows plus `{"op":"del",
+"path":...}` for rows that left its view, and an unchanged peer gets no packet.
+Harness: `AOI_RADIUS` / `DELTA` env, rows on a 10x10 grid 12 m apart with about
+10% of rows moving per tick, guest `cpu_ms`. 100-client ladder (20 s, churn on,
+2 cores): peak bytes/tick 941,900 (full broadcast on the new harness; round 3
+old harness 952,500) -> **47,187** (AOI+delta), avg 772,684 -> **15,889**
+(15.45 -> 0.32 MB/s); AOI only is peak 138,709 / avg 105,470. Guest CPU total
+4,330 -> 3,480 ms (noisy; guest only drains packets). Host tick p50 3.89 ->
+6.62 ms, p99 11.45 -> 24.99 ms, 0/437 ticks over 50 ms; join p99 103 ms, 0
+connect failures, over-cap refused by name. `TickService`'s per-client AOI
+path is untouched; the scoped door consumes flat `{"op","path","state"}`
+snapshot rows, not T3 diff entries. Open: join queue + long soak, shard mesh
+receipt, real network.
+
+Receipt: [`labs/reports/T142-SYN-2MWMJ_NET_SCALE_ROUND4.md`](./reports/T142-SYN-2MWMJ_NET_SCALE_ROUND4.md).
