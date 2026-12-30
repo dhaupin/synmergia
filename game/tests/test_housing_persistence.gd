@@ -20,6 +20,9 @@
 
 extends SceneTree
 
+const StoreProbe = preload("res://tests/store_probe.gd")
+const HOUSING_SVC := "res://core/services/housing_service.gd"
+
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
 const InvComp = preload("res://core/components/inventory_component.gd")
 const SVC_PATH := "res://core/services/housing_service.gd"
@@ -122,8 +125,8 @@ func _run() -> void:
 		_fail("housing_service.gd did not load")
 		_finish()
 		return
-	DictStore.new().set_kv("housing:owned", {})
-	DictStore.new().set_kv("housing:visitors", {})
+	StoreProbe.of(HOUSING_SVC).set_kv("housing:owned", {})
+	StoreProbe.of(HOUSING_SVC).set_kv("housing:visitors", {})
 	var stub := EntityStub.new()
 	var svc = Svc.new()
 	svc.name = "HousingPersistSvc"
@@ -202,7 +205,7 @@ func _run() -> void:
 		"the personal ankh sits at the plot centre (not double-offset by the world centre)",
 		"ankh at %s, plot centre %s" % [str(ankh.global_position) if ankh != null else "<null>", str(centre)])
 
-	var raw_deed: Dictionary = DictStore.new().get_kv("housing:owned")
+	var raw_deed: Dictionary = StoreProbe.of(HOUSING_SVC).get_kv("housing:owned")
 	var saved_deed: Dictionary = (raw_deed as Dictionary).get(PLOT_ID, {}) if raw_deed is Dictionary else {}
 	var saved_stations: Dictionary = saved_deed.get("stations", {})
 	var saved_guard: Dictionary = saved_deed.get("guard", {})
@@ -297,7 +300,7 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	var r_bench_after = restart._find_placed_node(r_bench_id)
-	var deed_after_remove: Dictionary = DictStore.new().get_kv("housing:owned")
+	var deed_after_remove: Dictionary = StoreProbe.of(HOUSING_SVC).get_kv("housing:owned")
 	var stations_after: Dictionary = ((deed_after_remove as Dictionary).get(PLOT_ID, {}) as Dictionary).get("stations", {})
 	_check(bool(removed.get("ok", false)) and r_bench_after == null
 			and int(bag.count_item("furn_workbench_oak")) == 2
@@ -312,7 +315,7 @@ func _run() -> void:
 	owner.global_position = centre
 	var dismissed_ok: bool = restart.handle_housing_command(owner_id, "dismissguard", [])
 	await process_frame
-	var deed_after_dismiss: Dictionary = DictStore.new().get_kv("housing:owned")
+	var deed_after_dismiss: Dictionary = StoreProbe.of(HOUSING_SVC).get_kv("housing:owned")
 	var guard_after: Dictionary = ((deed_after_dismiss as Dictionary).get(PLOT_ID, {}) as Dictionary).get("guard", {})
 	var r_guard_after = restart._find_placed_node(guard_id)
 	_check(dismissed_ok and str(restart.get_plot(PLOT_ID).get("guard_id", "")) == ""
@@ -333,16 +336,16 @@ func _run() -> void:
 
 	# --- D. a scene-registered plot reads its deed ---------------------------
 	# Drop the meadow deed first so the fresh service restores only the probe.
-	var owned_probe: Dictionary = DictStore.new().get_kv("housing:owned")
+	var owned_probe: Dictionary = StoreProbe.of(HOUSING_SVC).get_kv("housing:owned")
 	owned_probe.erase(PLOT_ID)
-	DictStore.new().set_kv("housing:owned", owned_probe)
+	StoreProbe.of(HOUSING_SVC).set_kv("housing:owned", owned_probe)
 	var buyer_id := "persist_scene_buyer"
 	var buyer := _body(root_node, buyer_id, "Scene Buyer", 1000)
 	svc.register_plot(SCENE_PLOT, "zone_village_center", Vector3(200, 0, 0), 12.0, 500)
 	var scene_buy: Dictionary = svc.purchase_plot(buyer, SCENE_PLOT)
-	var bought_deed: Dictionary = DictStore.new().get_kv("housing:owned")
+	var bought_deed: Dictionary = StoreProbe.of(HOUSING_SVC).get_kv("housing:owned")
 	bought_deed.erase(PLOT_ID)
-	DictStore.new().set_kv("housing:owned", bought_deed)
+	StoreProbe.of(HOUSING_SVC).set_kv("housing:owned", bought_deed)
 	svc.clear_test_state()
 	await process_frame
 	await process_frame
@@ -377,6 +380,6 @@ func _run() -> void:
 			if n.get_parent() != null:
 				n.get_parent().remove_child(n)
 			n.free()
-	DictStore.new().set_kv("housing:owned", {})
-	DictStore.new().set_kv("housing:visitors", {})
+	StoreProbe.of(HOUSING_SVC).set_kv("housing:owned", {})
+	StoreProbe.of(HOUSING_SVC).set_kv("housing:visitors", {})
 	_finish()
