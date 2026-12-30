@@ -120,10 +120,11 @@ A receipt found a real bug here: the temp-ban rung was read as GM, so a guide
 was refused outright instead of being held to its ceiling. The rung is the
 guide rung; **the ceiling is what separates guide from gm**.
 
-## Receipts (`game/tests/test_ban_source.gd`, 12 legs, filed in `[net]`)
+## Receipts (`game/tests/test_ban_source.gd`, 13 legs, filed in `[net]`)
 
 | leg | rule it pins |
 |---|---|
+| 0 | **a real PROCESS boundary**: `DurableRestart` runs the engine twice -- process 1 bans, process 2 refuses -- and a control row written to the UNNAMED store in the same pair is gone (measured: pid 82221 banned, pid 82358 refused) |
 | 1 | the row is in the named `"bans"` store and **not** in `"default"`; a freshly booted firewall reads it back |
 | 2 | the key is the account: banning `char_ban_one` bans `char_ban_two` |
 | 3 | the door refuses the banned account **with the ledger's reason** and admits a bystander account |
@@ -137,6 +138,19 @@ guide rung; **the ceiling is what separates guide from gm**.
 | 9 | the layered gate: 10 authored cases (class key, rungs, guide ceiling, banned caller, own account, unknown action) |
 | 10 | a banned GM cannot unban their own account -- and the refusal is the **ban** leg, not merely the own-account leg |
 
+### Two gates caught this round, and both were right
+
+1. **`test_durable_stores` refused `"bans"` as "declared durable, no
+   consumer".** The gate finds a store's writer by scanning for a
+   `STORE_NAME ... = "<name>"` const; my const was spelled `BAN_STORE`, so
+   the writer existed and the gate could not see it. Renamed to
+   `BAN_STORE_NAME` -- the convention, not an entry in the test's pinned
+   "unconsumed" list (pinning would have hidden the next real one).
+2. **`test_firewall_ban_persist` went red on six legs, correctly.** It was
+   written for the old contract (rows in the unnamed `"default"` store), so
+   it was pinning the defect. It now reads `DictStore.new("bans")` and gained
+   A4: the row must NOT be in the unnamed store.
+
 ### Fails first: nine guards, each removed in turn
 
 `scripts/security/fails_first_ban.py` applies one broken guard at a time,
@@ -145,7 +159,7 @@ from git. Result (full log kept in the round's session notes):
 
 | guard removed | expected red | observed |
 |---|---|---|
-| G1 `_ban_store()` -> `DictStore.new()` | leg 1 | red, names leg 1 |
+| G1 `_ban_store()` -> `DictStore.new()` | leg 1 (and leg 0) | red, names leg 1 |
 | G2 `ban_key()` -> `return id` | leg 2 | red, names leg 2 |
 | G3 `ban_refusal_for` -> always admit | leg 3 | red, names leg 3 |
 | G4 the `LoginService` gate | leg 4 | red, names leg 4 |
