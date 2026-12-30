@@ -13,17 +13,37 @@ signal server_stopped
 signal world_state_received(tick: int, diff: Array)
 signal full_state_sync_requested  # Client requested full resync due to hash divergence
 signal full_state_sync_received(tick: int, scope_size: int)  # Client received full resync
+## Join queue at the hard cap (scale round 4 item 2): a guest that arrives
+## while the session is full waits in a bounded FIFO queue; the oldest waiter
+## is promoted as soon as a seat frees, or refused by name on timeout.
+signal peer_queued(peer_id: int)
+signal peer_queue_promoted(peer_id: int)
+signal peer_queue_refused(peer_id: int, reason: String, timed_out: bool)
 
 # Firewall instance
 var _firewall: AppFirewall
 
 var DEFAULT_PORT: int = 10555
 ## THE PER-PROCESS ENet CEILING (mirrors GameConfig.Network.MAX_PLAYERS = 100).
-## The server listens with REFUSAL_SLOTS on top so the peer past the cap is
-## accepted at the socket and refused by name in _on_server_peer_connected,
-## never dropped silently by the engine.
+## The server listens with REFUSAL_SLOTS on top so a peer past the cap is
+## accepted at the socket, queued or refused by name in
+## _on_server_peer_connected, never dropped silently by the engine.
 var MAX_PLAYERS: int = 100
 const REFUSAL_SLOTS: int = 8
+## JOIN QUEUE AT THE CAP (scale round 4 item 2). A guest that arrives while
+## connected_peers is at MAX_PLAYERS waits in a bounded FIFO queue
+## (max_join_queue entries) until a seat frees (the oldest waiter is admitted
+## through the same _admit_peer door), or until join_queue_timeout_ms passes
+## and it gets the named refusal "server full (N players)". A guest that
+## arrives with the queue already full gets the same named refusal at once.
+const DEFAULT_JOIN_QUEUE_TIMEOUT_MS: int = 2000
+var join_queue_timeout_ms: int = DEFAULT_JOIN_QUEUE_TIMEOUT_MS
+var max_join_queue: int = REFUSAL_SLOTS
+var _join_queue: Array = []  # waiting peer ids, oldest first
+var _waiting_peers: Dictionary = {}  # peer_id -> {since, deadline, ip}
+## Set while disconnect_all_peers is draining: no queue promotion may run
+## between the maintenance RPC and the force-close timer.
+var _close_all_pending: bool = false
 ## SERVER JOIN PACING. Godot's ENetMultiplayerPeer.poll() handles ONE ENet
 ## event per call and SceneTree polls it once per frame (~60/s at 60 fps), so
 ## a 100-seat join wave was handshaken at ~60 joins/s: the last guests waited
@@ -225,6 +245,8 @@ func _process(_delta: float) -> void:
 			# TickService drives the authoritative tick loop; NetworkManager
 			# handles transport and drains extra transport polls (join pacing).
 			_drain_server_polls()
+			_expire_join_queue()
+			_drain_join_queue()
 
 
 ## SERVER: drain up to SERVER_POLL_BURST extra transport polls per frame.
@@ -612,6 +634,96 @@ func start_server(port: int = DEFAULT_PORT) -> bool:
 	server_started.emit()
 	return true
 
+## The ONE named refusal for a full server; carried by queue timeout and
+## queue-full refusals (the scale harness gates on this exact phrase).
+func _server_full_reason() -> String:
+	return "server full (%d players)" % MAX_PLAYERS
+
+## Waiting-queue position of a peer, 1 = oldest; -1 when not queued.
+func get_join_queue_position(peer_id: int) -> int:
+	var index: int = _join_queue.find(peer_id)
+	if index < 0:
+		return -1
+	return index + 1
+
+func get_join_queue_size() -> int:
+	return _join_queue.size()
+
+## Drop a peer from the waiting queue without admitting it.
+func _remove_waiting_peer(id: int) -> void:
+	_join_queue.erase(id)
+	_waiting_peers.erase(id)
+
+## One admission door for a free seat: used by _on_server_peer_connected and
+## by queue promotion (_drain_join_queue), so both take the same path.
+func _admit_peer(id: int, ip: String) -> void:
+	_log("info", "Client connected: %d" % id)
+	connected_peers[id] = {"joined": Time.get_ticks_msec(), "ip": ip}
+	_firewall.register_connection("peer_%d" % id, ip)
+	_persist_peer_mapping(id, "")
+	peer_connected.emit(id)
+
+	# Register client with TickService for diff emission
+	if TickService:
+		TickService.register_client(id)
+
+## Send the named refusal RPC to a peer that was never admitted, emit the
+## refusal signal, and disconnect it after 0.2 s so the RPC can arrive.
+func _refuse_queued_peer(id: int, timed_out: bool) -> void:
+	var full_reason: String = _server_full_reason()
+	if timed_out:
+		_log("warn", "Refusing peer %d after join queue timeout (%d ms): %s" % [
+			id, join_queue_timeout_ms, full_reason])
+	else:
+		_log("warn", "Refusing peer %d: %s (join queue full)" % [id, full_reason])
+	peer_queue_refused.emit(id, full_reason, timed_out)
+	if multiplayer.multiplayer_peer != null:
+		rpc_id(id, "_receive_maintenance_disconnect", full_reason)
+	var t := Timer.new()
+	t.one_shot = true
+	t.wait_time = 0.2
+	add_child(t)
+	t.timeout.connect(_disconnect_overflow_peer.bind(id))
+	t.timeout.connect(t.queue_free)
+	t.start()
+
+## SERVER: a waiter whose deadline passed gets the named refusal and leaves
+## the queue. Runs every server frame from _process.
+func _expire_join_queue() -> void:
+	if _join_queue.is_empty():
+		return
+	var now: int = Time.get_ticks_msec()
+	for raw in _join_queue.duplicate():
+		var id: int = int(raw)
+		if not _waiting_peers.has(id):
+			_join_queue.erase(id)
+			continue
+		var wait: Dictionary = _waiting_peers[id]
+		if now >= int(wait.get("deadline", 0)):
+			_remove_waiting_peer(id)
+			_refuse_queued_peer(id, true)
+
+## SERVER: seat reservation. While a seat is free, pop the oldest waiter and
+## admit it through _admit_peer; expansion of a freed seat happens in
+## _on_server_peer_disconnected. Expired waiters are refused first so a
+## timeout is never turned into an admission.
+func _drain_join_queue() -> void:
+	if _join_queue.is_empty() or connected_peers.size() >= MAX_PLAYERS:
+		return
+	if _close_all_pending:
+		return
+	_expire_join_queue()
+	while connected_peers.size() < MAX_PLAYERS and not _join_queue.is_empty():
+		var id: int = int(_join_queue.pop_front())
+		var wait: Dictionary = _waiting_peers.get(id, {})
+		_waiting_peers.erase(id)
+		if wait.is_empty():
+			continue
+		_log("info", "Promoting peer %d from join queue (waited %d ms)" % [
+			id, Time.get_ticks_msec() - int(wait.get("since", 0))])
+		_admit_peer(id, str(wait.get("ip", "unknown")))
+		peer_queue_promoted.emit(id)
+
 func _on_server_peer_connected(id: int) -> void:
 	# Resolve the peer's remote address when the transport exposes it. The old
 	# path used "peer_N" as the IP, so bans and per-IP limits never matched a
@@ -625,30 +737,26 @@ func _on_server_peer_connected(id: int) -> void:
 		multiplayer.multiplayer_peer.disconnect_peer(id, true)
 		return
 
-	# THE TRANSPORT CEILING. The refusal slot lets this peer reach the handler
-	# so it hears a NAMED refusal (and the server logs it); a silent engine
-	# drop is exactly what this guard exists to stop.
+	# THE TRANSPORT CEILING. The refusal slots let this peer reach the handler
+	# so it waits in the bounded join queue, or is refused by name when the
+	# queue is full; a silent engine drop is what this guard exists to stop.
 	if connected_peers.size() >= MAX_PLAYERS:
-		var full_reason := "server full (%d players)" % MAX_PLAYERS
-		_log("warn", "Refusing peer %d: %s" % [id, full_reason])
-		rpc_id(id, "_receive_maintenance_disconnect", full_reason)
-		var t := Timer.new()
-		t.one_shot = true
-		t.wait_time = 0.2
-		add_child(t)
-		t.timeout.connect(_disconnect_overflow_peer.bind(id))
-		t.start()
+		if _join_queue.size() < max_join_queue:
+			var now: int = Time.get_ticks_msec()
+			_join_queue.append(id)
+			_waiting_peers[id] = {
+				"since": now,
+				"deadline": now + join_queue_timeout_ms,
+				"ip": ip,
+			}
+			_log("info", "Queueing peer %d: %s, queue position %d, timeout %d ms" % [
+				id, _server_full_reason(), _join_queue.size(), join_queue_timeout_ms])
+			peer_queued.emit(id)
+			return
+		_refuse_queued_peer(id, false)
 		return
 
-	_log("info", "Client connected: %d" % id)
-	connected_peers[id] = {"joined": Time.get_ticks_msec(), "ip": ip}
-	_firewall.register_connection("peer_%d" % id, ip)
-	_persist_peer_mapping(id, "")
-	peer_connected.emit(id)
-
-	# Register client with TickService for diff emission
-	if TickService:
-		TickService.register_client(id)
+	_admit_peer(id, ip)
 
 ## Finish a named overflow refusal: the peer was never in connected_peers.
 func _disconnect_overflow_peer(id: int) -> void:
@@ -658,6 +766,18 @@ func _disconnect_overflow_peer(id: int) -> void:
 		multiplayer.multiplayer_peer.disconnect_peer(id, true)
 
 func _on_server_peer_disconnected(id: int) -> void:
+	# A waiter that closed before admission leaves the queue quietly: it was
+	# never admitted, so no peer_disconnected, firewall or TickService cleanup.
+	if _waiting_peers.has(id) or _join_queue.has(id):
+		_remove_waiting_peer(id)
+		_log("info", "Queued peer %d left before admission" % id)
+		return
+	# A peer refused from the queue (timeout or queue full) is disconnected
+	# here by the 0.2 s timer; it was never in connected_peers, so it must not
+	# emit peer_disconnected, touch the firewall registry, or free a seat.
+	if not connected_peers.has(id):
+		_log("info", "Refused peer %d disconnected" % id)
+		return
 	_log("info", "Client disconnected: %d" % id)
 	# Cleanup firewall tracking
 	var ip = connected_peers.get(id, {}).get("ip", "unknown")
@@ -670,6 +790,9 @@ func _on_server_peer_disconnected(id: int) -> void:
 	# Unregister client from TickService
 	if TickService:
 		TickService.unregister_client(id)
+
+	# Seat reservation: the freed seat goes to the oldest waiting guest now.
+	_drain_join_queue()
 
 ## SERVER TRANSPORT METHODS (called by TickService)
 
@@ -1087,6 +1210,9 @@ func stop_server() -> void:
 	is_server = false
 	connected_peers.clear()
 	_aoi_baselines.clear()
+	_join_queue.clear()
+	_waiting_peers.clear()
+	_close_all_pending = false
 
 	_log("info", "Server stopped")
 	server_stopped.emit()
@@ -1100,10 +1226,14 @@ func disconnect_all_peers(reason: String = "Server maintenance: world state rest
 
 	_log("info", "NetworkManager: Disconnecting all peers: %s" % reason)
 
-	# Send maintenance disconnect RPC to all peers before closing
+	# Send maintenance disconnect RPC to all peers before closing (admitted
+	# peers and waiting-queue guests alike).
+	_close_all_pending = true
 	for peer_id in connected_peers:
 		if connected_peers.has(peer_id):
 			rpc_id(peer_id, "_receive_maintenance_disconnect", reason)
+	for peer_id in _join_queue.duplicate():
+		rpc_id(int(peer_id), "_receive_maintenance_disconnect", reason)
 
 	# Brief delay to let RPCs deliver, then force close
 	var t = Timer.new()
@@ -1126,7 +1256,13 @@ func _force_close_all_peers() -> void:
 	for peer_id in connected_peers:
 		if multiplayer.multiplayer_peer:
 			multiplayer.multiplayer_peer.disconnect_peer(peer_id, true)
+	for peer_id in _join_queue.duplicate():
+		if multiplayer.multiplayer_peer:
+			multiplayer.multiplayer_peer.disconnect_peer(int(peer_id), true)
 	connected_peers.clear()
+	_join_queue.clear()
+	_waiting_peers.clear()
+	_close_all_pending = false
 	_log("info", "NetworkManager: All peers force-disconnected")
 
 func is_multiplayer_active() -> bool:
@@ -1139,6 +1275,7 @@ func get_connection_info() -> Dictionary:
 		"is_client": is_client,
 		"peer_id": peer_id,
 		"connected_peers": connected_peers.size(),
+		"join_queue": _join_queue.size(),
 		"edge_transport": edge_transport
 	}
 

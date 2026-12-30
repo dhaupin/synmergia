@@ -32,9 +32,13 @@
 ##     serialized payload bytes sent in one tick across all peers (full mode:
 ##     snapshot x peers; scoped mode: the scoped door's returned bytes);
 ##   - joins and leaves (churn) through NetworkManager's own signals;
-##   - host RSS / peak RSS and CPU ms over the run.
-## A peer past the cap is refused by NetworkManager by name ("server full
-## (N players)"); the runner reads that line from this log.
+##   - host RSS / peak RSS and CPU ms over the run;
+##   - join-queue counters (round 4 item 2, T143-SYN-JJCNW): a peer past the
+##     cap is queued (peer_queued) for up to NetworkManager.join_queue_timeout_ms;
+##     a freed seat promotes the oldest waiter (peer_queue_promoted); a timeout
+##     refuses by name ("server full (N players)") and disconnects after 0.2 s
+##     (peer_queue_refused with timed_out=true); a full queue refuses at once
+##     (timed_out=false). The runner reads the named line from this log.
 ##
 ## Loopback firewall note: every guest socket shares 127.0.0.1, and the
 ## production AppFirewall per-IP cap is 3 connections. This load harness lifts
@@ -60,14 +64,18 @@
 ##               bytes_per_tick_max, bytes_per_tick_avg,
 ##               full_broadcast_bytes_per_tick, mode, aoi_radius, delta,
 ##               bytes_sent, rss_kb, rss_peak_kb, cpu_ms, wall_ms,
-##               host_mem_samples
+##               host_mem_samples, queue_queued, queue_promoted,
+##               queue_refused_timeout, queue_refused_full, queue_peak,
+##               queue_max, join_queue_timeout_ms
 ## snap_bytes / snap_bytes_peak are the FULL-broadcast snapshot size at the
 ## peak live count (cached; the same measure as round 3). In scoped mode that
 ## is the comparison baseline, not what was queued; bytes_per_tick_peak is
 ## always the real peak bytes queued in one tick, and bytes_per_tick_avg is
 ## bytes_sent / ticks.
-## --settle_ms=<n> keeps the loop alive <n> ms past --hold so the memory
-## curve shows the post-run settle with no peers left.
+## --settle_ms=<n> keeps the host alive <n> ms AFTER the last peer leaves so
+## the memory curve shows the post-run settle with no peers left (it no
+## longer waits out the 90 s hold pad: a 30-minute soak ends ~SETTLE_MS after
+## its clients finish).
 extends SceneTree
 
 const TICK_USEC: int = 50000
@@ -115,6 +123,12 @@ var _delta: bool = true
 var _rss_kb: int = -1
 var _rss_peak_kb: int = -1
 var _cpu_ms_end: int = -1
+## Join-queue counters (T143-SYN-JJCNW).
+var _queue_queued: int = 0
+var _queue_promoted: int = 0
+var _queue_refused_timeout: int = 0
+var _queue_refused_full: int = 0
+var _queue_peak: int = 0
 
 
 func _initialize() -> void:
@@ -158,6 +172,12 @@ func _run() -> void:
 	_root_hash.fill(7)
 	_nm.peer_connected.connect(_on_peer_joined)
 	_nm.peer_disconnected.connect(_on_peer_left)
+	if _nm.has_signal("peer_queued"):
+		_nm.peer_queued.connect(_on_peer_queued)
+	if _nm.has_signal("peer_queue_promoted"):
+		_nm.peer_queue_promoted.connect(_on_peer_promoted)
+	if _nm.has_signal("peer_queue_refused"):
+		_nm.peer_queue_refused.connect(_on_peer_refused)
 	var started_ms: int = Time.get_ticks_msec()
 	_ready_ms = started_ms
 	var cpu_start: int = _proc_cpu_ms()
@@ -169,18 +189,21 @@ func _run() -> void:
 	_next_mem_ms = started_ms
 	var settle_deadline_ms: int = deadline_ms + _settle_ms
 	var next_tick_us: int = Time.get_ticks_usec() + TICK_USEC
-	var quiet_since_ms: int = -1
+	# With --settle_ms > 0 the host stays SETTLE_MS after the last peer leaves
+	# (empty_since_ms), not until deadline + settle: a 30-minute soak must show
+	# its post-run window without also waiting out the 90 s hold pad.
+	var empty_since_ms: int = -1
 	while Time.get_ticks_msec() < deadline_ms or Time.get_ticks_msec() < settle_deadline_ms:
 		await process_frame
 		var now_us: int = Time.get_ticks_usec()
 		var now_ms: int = Time.get_ticks_msec()
+		if _nm.has_method("get_join_queue_size"):
+			var qs: int = int(_nm.get_join_queue_size())
+			if qs > _queue_peak:
+				_queue_peak = qs
 		if now_ms >= _next_mem_ms:
 			_next_mem_ms = now_ms + _mem_every_ms
 			_sample_mem(now_ms - started_ms)
-		if now_ms >= deadline_ms and _settle_ms > 0 and _live_peers() == 0:
-			# Everyone left: keep sampling until settle_deadline_ms so the
-			# curve shows whether RSS returns after the queue drains.
-			pass
 		if now_us >= next_tick_us:
 			if _prev_tick_us > 0:
 				var gap_us: int = now_us - _prev_tick_us
@@ -197,15 +220,20 @@ func _run() -> void:
 		if not _full_printed and live >= _cap:
 			_full_printed = true
 			print("HOST FULL live=%d" % live)
-		# Stop early once every expected peer has joined and the session has
-		# been empty for a quiet window (churn gaps are far shorter than this).
-		if _settle_ms <= 0 and _joins >= _expected and live == 0 and _joins > 0:
-			if quiet_since_ms < 0:
-				quiet_since_ms = Time.get_ticks_msec()
-			elif Time.get_ticks_msec() - quiet_since_ms >= QUIET_EXIT_MS:
+		# Stop once every expected peer has joined and the session has been
+		# empty for its settle window (with --settle_ms > 0) or the quiet window
+		# (churn gaps are far shorter than either).
+		if _joins >= _expected and live == 0 and _joins > 0:
+			if empty_since_ms < 0:
+				empty_since_ms = now_ms
+			var empty_for_ms: int = now_ms - empty_since_ms
+			if _settle_ms > 0:
+				if empty_for_ms >= _settle_ms:
+					break
+			elif empty_for_ms >= QUIET_EXIT_MS:
 				break
 		else:
-			quiet_since_ms = -1
+			empty_since_ms = -1
 		# Nobody ever came: stop at the join wait instead of burning the hold.
 		if _joins == 0 and Time.get_ticks_msec() - started_ms >= JOIN_WAIT_MS:
 			break
@@ -230,13 +258,19 @@ func _run() -> void:
 	var mode: String = "full"
 	if _aoi_radius > 0.0:
 		mode = "aoi_delta" if _delta else "aoi"
-	print("HOST RESULT pid=%d port=%d cap=%d expected=%d peak_peers=%d joins=%d leaves=%d ticks=%d tick_us=%d tick_p50_us=%d tick_p99_us=%d tick_max_us=%d tick_over_budget=%d tick_gap_max_us=%d first_join_ms=%d last_join_ms=%d snap_bytes=%d snap_bytes_peak=%d bytes_per_tick_peak=%d bytes_per_tick_max=%d bytes_per_tick_avg=%d full_broadcast_bytes_per_tick=%d mode=%s aoi_radius=%s delta=%d bytes_sent=%d rss_kb=%d rss_peak_kb=%d cpu_ms=%d wall_ms=%d host_mem_samples=%d" % [
+	var qmax_raw: Variant = _nm.get("max_join_queue")
+	var queue_max: int = int(qmax_raw) if qmax_raw != null else -1
+	var qt_raw: Variant = _nm.get("join_queue_timeout_ms")
+	var join_timeout_ms: int = int(qt_raw) if qt_raw != null else -1
+	print("HOST RESULT pid=%d port=%d cap=%d expected=%d peak_peers=%d joins=%d leaves=%d ticks=%d tick_us=%d tick_p50_us=%d tick_p99_us=%d tick_max_us=%d tick_over_budget=%d tick_gap_max_us=%d first_join_ms=%d last_join_ms=%d snap_bytes=%d snap_bytes_peak=%d bytes_per_tick_peak=%d bytes_per_tick_max=%d bytes_per_tick_avg=%d full_broadcast_bytes_per_tick=%d mode=%s aoi_radius=%s delta=%d bytes_sent=%d rss_kb=%d rss_peak_kb=%d cpu_ms=%d wall_ms=%d host_mem_samples=%d queue_queued=%d queue_promoted=%d queue_refused_timeout=%d queue_refused_full=%d queue_peak=%d queue_max=%d join_queue_timeout_ms=%d" % [
 		OS.get_process_id(), _port, _cap, _expected, _peak_peers, _joins, _leaves,
 		ticks, ticks, p50, p99, worst, over, _tick_gap_max_us,
 		_first_join_ms, _last_join_rel_ms, snap_peak,
 		snap_peak, _bytes_per_tick_max, _bytes_per_tick_max, per_tick_avg,
 		full_per_tick_peak, mode, _aoi_radius_text, int(_delta),
-		_bytes_sent, _rss_kb, _rss_peak_kb, _cpu_ms_end, wall_ms, _mem_samples])
+		_bytes_sent, _rss_kb, _rss_peak_kb, _cpu_ms_end, wall_ms, _mem_samples,
+		_queue_queued, _queue_promoted, _queue_refused_timeout, _queue_refused_full,
+		_queue_peak, queue_max, join_timeout_ms])
 	_nm.stop_server()
 	quit(0)
 
@@ -266,6 +300,21 @@ func _on_peer_joined(_id: int) -> void:
 
 func _on_peer_left(_id: int) -> void:
 	_leaves += 1
+
+
+func _on_peer_queued(_id: int) -> void:
+	_queue_queued += 1
+
+
+func _on_peer_promoted(_id: int) -> void:
+	_queue_promoted += 1
+
+
+func _on_peer_refused(_id: int, _reason: String, timed_out: bool) -> void:
+	if timed_out:
+		_queue_refused_timeout += 1
+	else:
+		_queue_refused_full += 1
 
 
 ## One host tick: build the state snapshot from the live peers and hand it to
