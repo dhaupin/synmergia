@@ -120,6 +120,7 @@ var _applied_shadow_blur: float = 1.0
 var _applied_particles: bool = true
 var _applied_glow: bool = true
 var _applied_ssao: bool = true
+var _applied_ssil: bool = true
 
 ## Probe seam: -1 follows the build's feature set, 0 forces desktop and 1
 ## forces web, so a headless test can prove the web laws on the APPLIED path
@@ -209,6 +210,7 @@ func applied_state() -> Dictionary:
 		"glow": _applied_glow,
 		"ambient_occlusion": _ambient_occlusion,
 		"ssao": _applied_ssao,
+		"ssil": _applied_ssil,
 		"particles": _applied_particles,
 		"ui_scale": _ui_scale,
 	}
@@ -394,6 +396,13 @@ static func ssao_setting_for(tier: String, ambient_occlusion: bool) -> bool:
 	return ambient_occlusion and tier == QualityTierRef.HIGH
 
 
+## Screen-space indirect light (SSIL) follows the same tier law as SSAO: HIGH
+## only, and only with the player's ambient-occlusion switch on. It is a
+## Forward+ pass; the web's Compatibility client (LOW/MEDIUM) never carries it.
+static func ssil_setting_for(tier: String, ambient_occlusion: bool) -> bool:
+	return ambient_occlusion and tier == QualityTierRef.HIGH
+
+
 func _apply_antialiasing() -> void:
 	var row: Dictionary = preset_row("aa_modes", _antialiasing)
 	if row.is_empty():
@@ -440,9 +449,11 @@ func _apply_environment_flags() -> void:
 	var tier: String = QualityTierRef.id()
 	_applied_glow = glow_setting_for(tier, _bloom)
 	_applied_ssao = ssao_setting_for(tier, _ambient_occlusion)
+	_applied_ssil = ssil_setting_for(tier, _ambient_occlusion)
 	for environment in _environment_targets():
 		environment.glow_enabled = _applied_glow
 		environment.ssao_enabled = _applied_ssao
+		environment.ssil_enabled = _applied_ssil
 
 
 func _set_particle_visibility() -> void:

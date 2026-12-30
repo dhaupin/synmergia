@@ -1768,8 +1768,24 @@ func _process(_delta: float) -> void:
 	if _env == null:
 		return
 	SkyLaw.apply(_env, phase)
+	_push_sky_moon(phase)
 	_push_trail_fill(phase)
 	_push_night_lamp(phase)
+
+
+## Feed the live moon into the sky's glow (SkyLaw.apply_moon): the disc's
+## direction and lit fraction paint a silver-blue halo on the moon's half of
+## the night sky. No moon node (or no moon data yet) drops the glow to zero.
+func _push_sky_moon(phase: float) -> void:
+	if _env == null:
+		return
+	var moon := get_node_or_null("SkyMoon")
+	if moon == null and player != null:
+		moon = player.get_node_or_null("SkyMoon")
+	if moon != null and moon.has_method("moon_direction") and moon.has_method("lit_fraction"):
+		SkyLaw.apply_moon(_env, phase, moon.moon_direction(), moon.lit_fraction())
+	else:
+		SkyLaw.apply_moon(_env, phase, Vector3.ZERO, 0.0)
 
 
 ## Feed the character fill light the active camera's frame and the sky phase.
