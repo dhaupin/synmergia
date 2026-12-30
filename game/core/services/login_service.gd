@@ -27,6 +27,12 @@ const SeedChainScript = preload("res://core/frame/kv/seed_chain.gd")
 const SESSION_TTL_SEC := 86400  # 24 hours
 const _session_cache_name := "session_cache"
 const _session_key_prefix := "session:"
+## The session EPOCH. Every token row carries the epoch it was minted in,
+## and invalidate-all simply bumps this counter: every older token fails
+## the epoch check at once, across every process sharing the cache. (The
+## cache interface has no key scan, so a per-account index would still
+## miss a token minted by another shard; the epoch cannot miss one.)
+const _session_epoch_key := "session_epoch"
 
 ## Helper functions to safely resolve autoloads (avoids parse-time "Identifier not declared")
 func _adapter_registry() -> Variant:
@@ -74,6 +80,9 @@ static var instance: LoginService
 # In-memory state
 var _current_account_id: String = ""
 var _current_session_token: String = ""
+## Why the last build_seed_receipt refused ("" when it did not). The peer
+## hears this by name instead of a bare "failed to build".
+var seed_receipt_refusal: String = ""
 var _failed_attempts: Dictionary = {}   # account_id -> [timestamps]
 var _offline: bool = false              # the current session is a local profile
 
@@ -121,7 +130,8 @@ func login(account_id: String, password: String) -> bool:
 	var ar = _adapter_registry()
 	var session_cache: CacheStore = ar.get_cache(_session_cache_name) if ar else null
 	if session_cache:
-		session_cache.store(_session_key_prefix + _current_session_token, account_id, SESSION_TTL_SEC)
+		session_cache.store(_session_key_prefix + _current_session_token,
+			{"account": account_id, "epoch": _session_epoch(session_cache)}, SESSION_TTL_SEC)
 
 	if AccountService:
 		AccountService.update_last_login(account_id)
@@ -209,16 +219,19 @@ func logout() -> void:
 	GameLog.info("LoginService: %s logged out" % prev)
 	logged_out.emit()
 
-## Invalidates all session tokens (called on manifest restore)
-## Clears current session and forces all clients to re-authenticate
+## Invalidates ALL session tokens (called on manifest restore). Bumping the
+## epoch retires every token minted before now -- including one minted by
+## another process, and one this process forgot when it crashed. Deleting
+## only the current token (the old body) left every other live session
+## working through a "restore invalidated every session" event.
 func invalidate_all_tokens() -> void:
 	GameLog.info("LoginService: Invalidating all session tokens")
 
-	# Clear current session from cache
-	if _current_session_token != "":
-		var ar = _adapter_registry()
-		var session_cache: CacheStore = ar.get_cache(_session_cache_name) if ar else null
-		if session_cache:
+	var ar = _adapter_registry()
+	var session_cache: CacheStore = ar.get_cache(_session_cache_name) if ar else null
+	if session_cache:
+		session_cache.store(_session_epoch_key, _session_epoch(session_cache) + 1, 0)
+		if _current_session_token != "":
 			session_cache.delete(_session_key_prefix + _current_session_token)
 
 	# Clear current session
@@ -237,6 +250,38 @@ func is_logged_in() -> bool:
 
 func get_current_account_id() -> String:
 	return _current_account_id
+
+## The door a peer binding will ask: which account does this token belong
+## to? "" means unknown, expired, logged out, or minted before the last
+## invalidate-all. A stored row is {"account", "epoch"} (a bare account
+## string is a pre-epoch row, i.e. epoch 0).
+func validate_session(token: String) -> String:
+	if token.strip_edges() == "":
+		return ""
+	var ar = _adapter_registry()
+	var session_cache: CacheStore = ar.get_cache(_session_cache_name) if ar else null
+	if session_cache == null:
+		return ""
+	var row = session_cache.fetch(_session_key_prefix + token)
+	if row == null:
+		return ""
+	var epoch := 0
+	var account := ""
+	if row is Dictionary:
+		epoch = int((row as Dictionary).get("epoch", 0))
+		account = str((row as Dictionary).get("account", ""))
+	else:
+		account = str(row)
+	if epoch != _session_epoch(session_cache):
+		return ""
+	return account
+
+
+## The cache's current session epoch (0 before the first invalidate-all).
+func _session_epoch(session_cache: CacheStore) -> int:
+	var row = session_cache.fetch(_session_epoch_key)
+	return int(row) if row != null else 0
+
 
 func get_current_session_token() -> String:
 	return _current_session_token
@@ -310,6 +355,15 @@ func has_account(account_id: String) -> bool:
 ## the server key, and emits seed_receipt_ready.
 ## Returns the SeedReceipt resource, or null if character not found.
 func build_seed_receipt(character_id: String) -> Resource:
+	seed_receipt_refusal = ""
+	# FAIL CLOSED, and first: with no signing key there is no receipt to
+	# build, and every later step would be work done for a refusal.
+	var server_key := _get_server_hmac_key()
+	if server_key.is_empty():
+		seed_receipt_refusal = "the server signing key is not configured"
+		GameLog.warn("LoginService: no SeedReceipt signing key configured (set Security.SERVER_HMAC_KEY or SYN_SERVER_HMAC_KEY); refusing to build a receipt")
+		return null
+
 	if not AccountService:
 		GameLog.warn("LoginService: AccountService not available")
 		return null
@@ -329,12 +383,6 @@ func build_seed_receipt(character_id: String) -> Resource:
 	var nm = _network_manager()
 	if nm and nm.is_server:
 		nm.kick_player_by_character_id(character_id, "New login for character")
-
-	# Get server HMAC key from config
-	var server_key := _get_server_hmac_key()
-	if server_key.is_empty():
-		GameLog.warn("LoginService: Server HMAC key not configured")
-		return null
 
 	# Build scope stack for this character: [player_seed, shard_seed, world_seed]
 	# The seeds are derived from the character's persistent scope tree
@@ -390,19 +438,29 @@ func on_character_selected(character_id: String, peer_id: int) -> Resource:
 	# Build seed receipt (includes kick check for Edge Case B)
 	return build_seed_receipt(character_id)
 
+## The receipt signing key, or EMPTY when none is configured. There is
+## deliberately NO derived fallback: the old one hashed a public constant
+## ("synmergia_dev_hmac_key") that also shipped in the client, so anyone
+## could forge a receipt the client half would happily verify. Two doors,
+## both operator-owned: the authored `Security.SERVER_HMAC_KEY`, then the
+## `SYN_SERVER_HMAC_KEY` env secret (hex) -- the same env idiom
+## PAYMENT_WEBHOOK_SECRET uses. A malformed value is EMPTY, never a
+## half-decoded key.
 func _get_server_hmac_key() -> PackedByteArray:
-	# In production, load from secure config file (srv/config/server.key)
-	# For dev, use a deterministic key based on game config
+	var key_str := ""
 	if GameConfig and GameConfig.has_method("get_server_hmac_key"):
-		var key_str: String = GameConfig.get_server_hmac_key()
-		if key_str != "":
-			return key_str.hex_decode()
+		key_str = str(GameConfig.get_server_hmac_key())
+	if key_str == "":
+		key_str = OS.get_environment("SYN_SERVER_HMAC_KEY")
+	return _decode_hex_key(key_str)
 
-	# Fallback: derive from a known constant (dev only)
-	var ctx := HashingContext.new()
-	ctx.start(HashingContext.HASH_SHA256)
-	ctx.update("synmergia_dev_hmac_key".to_utf8_buffer())
-	return ctx.finish()
+
+## Hex text -> key bytes, or EMPTY for anything that is not clean hex.
+func _decode_hex_key(text: String) -> PackedByteArray:
+	var key_str := text.strip_edges()
+	if key_str == "" or key_str.length() % 2 != 0 or not key_str.is_valid_hex_number():
+		return PackedByteArray()
+	return key_str.hex_decode()
 
 func _build_scope_stack(account_id: String, character_id: String) -> Array[PackedByteArray]:
 	# Stack order: [player_seed, shard_seed, world_seed] (top to bottom)

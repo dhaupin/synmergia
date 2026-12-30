@@ -1455,7 +1455,88 @@ No version bump or publish.
 
 Report: [`labs/reports/T151-SYN-16B6T_NET_SCALE_ROUND10.md`](./reports/T151-SYN-16B6T_NET_SCALE_ROUND10.md).
 
-## 26. Coordinator over-tick closed on 4 cores, 50 x 100 = 5,000 clients cross-shard (scale round 11, T151-SYN-16B6T)
+## 26. Strict 0-over ticks, 16 x 100 30-minute soak, flat memory, production profile drift guard (scale round 11, T157-SYN-ZPJ83)
+
+**Strict 0-over gate and 16 x 100 soak.** Packed 16 x 100 (1,600 clients / 1,600 events/s, CHURN=1, 1,803,701 ms) routed 2,783,235 / 0 dropped / 0 publish failures with 385,278 guest joins / 0 failures (0.000%), 0 close timeouts, 0 engine noise and flat memory. **Strict 0-wall-over FAILED for both coordinator and shard on the shared 2-core host:** coordinator 8/36,058 all ticks over 50 ms (route 4/34,583, max 119.995 ms, p99 17.6-17.9 ms); shards 12/557,464 wall over (max 267.951 ms, p99_max 6.600 ms). Every over tick is a single-phase 50-268 ms host pause with tiny work and pending 0 at exit; short 60 s runs at the same code pass 0 over (coordinator max 24.976 ms, shard max 31.069 ms). Memory passes: after 30 s coordinator +0.0 MB (+0.00%), shards +0.0 MB (+0.02%), guests +0.4 MB (+0.21%), total +0.5 MB (+0.09%); post-5-min drift 0.0 MB for all four (+0.00/+0.02/+0.00/+0.01%); final 529,076 KB (0.50 GiB) / 330.7 KB per client.
+
+**Memory leak fixed.** Unbounded per-tick latency Arrays in coordinator/shard
+harnesses grew ~460 KB/min at 16 packed shards (earlier soak: shards +13.6 MB,
+coordinator +1.9 MB). New `game/core/mesh/tick_latency_hist.gd` keeps fixed
+100 us bins (0..1 s) plus exact max; guest join/connect/close use fixed 1 ms
+bins (0..60000 ms) with bounded RTT. Final 30-minute soak RSS: coordinator 146,080 KB flat, shards 192,572 -> 192,620 KB (+0.02%), guests 189,968 -> 190,376 KB (+0.21%), total 528,620 -> 529,076 KB (+0.5 MB / +0.09%); all <2% after 30 s and flat after 5 min (0.0 MB / +0.00% to +0.02% within max(1.0 MB, 1.00%)).
+
+**Coordinator budget, carry and publish fix.** `CoordinatorService` now bounds
+every tick phase under a 25 ms work deadline (50% of the 50 ms budget;
+reserve clamp 90% for small budgets), with FIFO carry queues for mesh mail,
+route requests and publish groups, budgeted line-boundary bus poll, exit-only
+lossless drain folded into totals, and `publish_many` batches (final 12 groups
+/ 144 events; groups split at 96). `TcpShardBus` now uses a bounded 8 MB TX
+FIFO flushed with `put_partial_data` at 4 MB backpressure (no dropped carry),
+a close drain, and no per-batch poll, removing the 40-112 ms blocking
+`StreamPeer.put_data()` publish stalls; tuned runs use `BROKER_NICE=0`. The
+30-minute soak below ran on the intermediate 10 ms deadline / 4-group /
+48-event tuning; after merging cairn's 25 x 100 / 50 x 100 CI rungs, CI run
+52855399525 passed 6 x 100 60 s, wide, hard-stall, production and 25 x 100
+with strict 0-over, then 50 x 100 showed the TX FIFO overflow drop; the final
+tuning fixed it (local 25 x 100 12 s: 30,545 routed / 0 dropped / received ==
+routed / pending 0/0/0, one shard wall tick over from a host pause).
+`network_manager.gd` caches spatial index, template, row/delete JSON and
+packed row JSON across deferred broadcast slices and computes visibility by
+row index; shard scripts reuse one state bundle across slices, clamp
+`TICK_SLICE_US` to at least 250 us, and report phase maxima. Tests:
+tick-budget probe 9/9 (digest
+`d625ad83a6ad1088d9ceb36f5c527885f511e63a8b29aba0cd473bc07c88e11f`), coordinator
+tick test 43/0, short tuned 16 x 100 60 s coordinator p99 14.1 / max 24.976 ms,
+0 wall over 50 ms.
+
+**Broker bugs fixed.** Slow/non-reading subscribers could block fan-out or
+deadlock two publishers at `send_lock`; `send_bytes` is now non-blocking
+(`MSG_DONTWAIT` + `select`) with bounded per-send wait
+(`MESH_BROKER_SEND_TIMEOUT_MS`, default 250 ms) and `Broker.publish` removes
+and aborts the slow handler. Oversized lines now discard their tail to the
+next newline instead of parsing the tail as a command.
+`scripts/mesh_bug_broker_test.py` passes. **Production shard profile:**
+`scripts/check_mesh_prod_profile.py` now owns the policy/drift check and
+staging derives the override from real `game/project.godot` every run; real
+`AppFirewall` gets new `stub_notification_service.gd` (`notify`/`send_event`);
+kept real-script closure autoload/method drift and headless boot are checked:
+`PASS autoloads=115 real=5 hooks=6 noop=104 stubbed=110 keep_tick=0`.
+**Harness/summary/CI:** validated CPU placement env (empty/unset = no
+pinning), independent
+`BROKER_NICE`, strict 0-wall-over coordinator and shard gates, long-soak
+memory law (<2.00% drift after 30 s; no growth after 5 min beyond max(1.0 MB,
+1.00%)). CI runs the broker test and production profile check before the mesh
+soak job.
+
+****Final capacity table (all local round 11 measured rungs).** Event rate is configured aggregate events/s; RSS is coordinator + deduped shard RSS + guests; tuned rows use slice 250, OTHER_NICE=0, BROKER_NICE=0, unpacked spread over CPUs 0,1 and packed CPU 0 (coord/guest/broker) / CPU 1 (shard).**
+
+| Rung | Clients | Rate | Coord route p99 / max (over) | Shard p99 / max (over) | Drops | Joins / failures | RSS / per client | Gate |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| Production shard 6 x 100 (60 s) | 600 | 600/s | 14.3 / 37.988 ms (0/1,115) | 13.3 / 46.196 ms (0/7,506) | 0 | 5,060 / 0 | 1,202,316 KB / 2,003.9 KB | PASS |
+| Packed 16 x 100, 16/proc (60 s) | 1,600 | 1,600/s | 14.0 / 24.976 ms (0/1,173) | 5.7 / 31.069 ms (0/20,055) | 0 | 13,769 / 0 | 529,632 KB / 331.0 KB | PASS |
+| Slim 10 x 100 (60 s) | 1,000 | 1,000/s | 20.3 / 165.285 ms (1/1,072) | 27.8 / 364.598 ms (24/12,433) | 0 | 8,176 / 0 | 1,785,844 KB / 1,785.8 KB | FAIL (host burst) |
+| Packed 10 x 60, 5/proc (12 s) | 600 | 600/s | 10.6 / 12.377 ms (0/240) | 9.8 / 68.396 ms (1/2,873) | 0 | 1,254 / 0 | 593,392 KB / 989.0 KB | FAIL (1 over) |
+| Packed 20 x 30, 5/proc (12 s) | 600 | 600/s | 12.0 / 14.761 ms (0/239) | 23.9 / 51.925 ms (1/5,796) | 0 | 1,419 / 0 | 894,832 KB / 1,491.4 KB | FAIL (1 over) |
+| Packed 16 x 100 30-minute soak | 1,600 | 1,600/s | 17.6 / 89.265 ms (4/34,583) | 6.6 / 267.951 ms (12/557,464) | 0 | 385,278 / 0 | 529,076 KB / 330.7 KB | FAIL (strict wall; memory PASS) |
+
+All rows have 0 drops and 0 guest join failures; the 30-minute row passes all
+memory-law gates (2% and post-5-minute) but fails the strict wall 0-over
+gates.
+
+**Limits.** The strict shard and 30-minute coordinator 0-wall-over gates failed on host
+vCPU pause bursts; short tuned 60 s runs pass. The coordinator over ticks are
+also host pauses (single phase 50-120 ms with tiny work), not publish stall
+backlog; the fixed publish path holds in short runs. Production client boot
+is unchanged; packed production-profile shards and full production
+coordinator/guest were not run. This T157 round did not run 50 x 100 = 5,000 clients; the merged T151
+round 11 section 27 covers its 4-core packed 25 x 100 / 50 x 100 rungs.
+Hard stalls were not rerun by T157 after the final code change.
+Real-internet item 4 remains PENDING / NOT MEASURED / NOT CLAIMED in
+[`labs/reports/T145-SYN-4BFK9_REAL_INTERNET_PENDING_RECEIPT.md`](./reports/T145-SYN-4BFK9_REAL_INTERNET_PENDING_RECEIPT.md).
+No version bump or publish.
+
+Report: [`labs/reports/T157-SYN-ZPJ83_NET_SCALE_ROUND11.md`](./reports/T157-SYN-ZPJ83_NET_SCALE_ROUND11.md).
+## 27. Coordinator over-tick closed on 4 cores, 50 x 100 = 5,000 clients cross-shard (scale round 11, T151-SYN-16B6T)
 
 **The round-10 coordinator over-tick was host scheduling on 2 cores, and it
 is closed by evidence on 4 cores.** The unchanged 30-minute 10 x 100 churn

@@ -7,9 +7,17 @@
 # CoordinatorService, GameConfig, AppFirewall and NetworkManager. This script
 # stages a project rooted at the real game/ tree (symlinks to every entry,
 # copied project.godot, symlinked .godot cache) with an override.cfg that
-# keeps those five production autoloads real and replaces the other autoloads
-# with inert stubs. The real production NetworkManager, CoordinatorService,
-# TcpShardBus, GameConfig, GameLog and AppFirewall all load from game/core/.
+# keeps those five production autoloads real, maps the client hooks the kept
+# real scripts name (ChatService, InputManager, InteractionLayer,
+# LoginService, NotificationService, TickService) to minimal stubs, and
+# replaces every other autoload in project.godot with stub_noop.gd. The
+# autoload rows always come from the real game/project.godot, so the profile
+# stays in step when the project adds or renames autoloads.
+#
+# The policy and drift check live in scripts/check_mesh_prod_profile.py; run
+#   python3 scripts/check_mesh_prod_profile.py
+# after any autoload or real transport script change to verify the staged
+# project against the real project and boot it headlessly.
 #
 # Usage:
 #   sh scripts/mesh_prod_shard_project.sh <outdir>
@@ -67,58 +75,12 @@ cp -- "$PROJECT_FILE" "$OUT_DIR/project.godot"
 ln -s -- "$GAME_DIR/.godot" "$OUT_DIR/.godot"
 ln -s -- "$ROOT_DIR/srv" "$OUT_DIR/srv"
 
-# Build override.cfg: keep the five real production transport autoloads,
-# map the client-only hooks NetworkManager names to the existing minimal
-# stubs, and replace every other game autoload with stub_noop.gd.
-COUNTS=$(python3 - "$PROJECT_FILE" "$OUT_DIR/override.cfg" "$KEEP_TICK" <<'PY'
-import re
-import sys
-
-project_path, override_path, keep_tick = sys.argv[1:4]
-text = open(project_path, "r", encoding="utf-8").read()
-m = re.search(r"(?ms)^\[autoload\]\n(.*?)(?=^\[|\Z)", text)
-if not m:
-    raise SystemExit("REFUSED: no [autoload] section in %s" % project_path)
-rows = []
-for raw in m.group(1).splitlines():
-    line = raw.strip()
-    if not line or line.startswith(";") or "=" not in line:
-        continue
-    name, value = line.split("=", 1)
-    name = name.strip()
-    value = value.strip()
-    if name:
-        rows.append((name, value))
-real = {"GameLog", "CoordinatorService", "GameConfig", "AppFirewall", "NetworkManager"}
-if keep_tick == "1":
-    real.add("TickService")
-hooks = {
-    "ChatService": "stub_chat_service.gd",
-    "InputManager": "stub_input_manager.gd",
-    "InteractionLayer": "stub_interaction_layer.gd",
-    "LoginService": "stub_login_service.gd",
-    "TickService": "stub_tick_service.gd",
-}
-seen = {name for name, _value in rows}
-missing = sorted({"GameLog", "CoordinatorService", "GameConfig", "AppFirewall", "NetworkManager"} - seen)
-if missing:
-    raise SystemExit("REFUSED: production project missing required autoloads: %s" % ",".join(missing))
-out = ["[autoload]"]
-stubbed = 0
-for name, value in rows:
-    if name in real:
-        out.append('%s=%s' % (name, value))
-    elif name in hooks:
-        out.append('%s="*res://srv/scale_shard/%s"' % (name, hooks[name]))
-        stubbed += 1
-    else:
-        out.append('%s="*res://srv/scale_shard/stub_noop.gd"' % name)
-        stubbed += 1
-with open(override_path, "w", encoding="utf-8") as handle:
-    handle.write("\n".join(out) + "\n")
-print("%d %d %d" % (len(rows), len(rows) - stubbed, stubbed))
-PY
-) || exit 1
+# Build override.cfg through the shared policy in check_mesh_prod_profile.py:
+# keep the five real transport autoloads, map the client hooks to minimal
+# stubs, and replace every other project autoload with stub_noop.gd.
+COUNTS=$(python3 "$ROOT_DIR/scripts/check_mesh_prod_profile.py" stage \
+	"$PROJECT_FILE" "$OUT_DIR/override.cfg" "$KEEP_TICK" \
+	"$ROOT_DIR/srv/scale_shard" "$GAME_DIR") || exit 1
 set -- $COUNTS
 TOTAL_AUTOLOADS=$1
 REAL_AUTOLOADS=$2

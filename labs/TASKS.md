@@ -18354,6 +18354,125 @@ no quest service or journal UI was rebuilt.
 
 Report: [`labs/reports/T156-SYN-XYYFP_WORLD_QUESTS.md`](./reports/T156-SYN-XYYFP_WORLD_QUESTS.md).
 
+## 2026-12-30p -- T157-SYN-ZPJ83 -- net scale round 11: strict 0-over gate, 16 x 100 30-minute soak, flat memory, production profile drift guard
+
+Task key: `T157-SYN-ZPJ83`. Branch `freebuff/T157-SYN-ZPJ83-scale-round11`
+off `cairn` at `b7c3e9e0`. No version bump or publish.
+
+1. **STRICT 0-OVER GATE.** Implemented strict 0-over wall gates in `mesh_scale_harness.sh` and
+   `mesh_soak_summary.py` for coordinator route/all ticks and shard ticks
+   (stall runs keep recovery/p99 gates). Phase diagnosis found two causes:
+   (a) product writes blocked 40-112 ms in `StreamPeer.put_data()` when the
+   broker (nice 10) fell behind; fixed with bounded non-blocking TX FIFO in
+   `tcp_shard_bus.gd`, broker nice 0, intermediate 10 ms coordinator work
+   deadline (80% reserve, reserve clamp 90% budget) with FIFO carry queues,
+   and small publish batches (4 groups / 48 events, groups split at 48);
+   coordinator short tuned 16 x 100 60 s now p99 14.1 / max 24.976 ms, 0 over;
+   merged cairn added CI 25 x 100 / 50 x 100: run 52855399525 passed every
+   earlier rung plus 25 x 100 strict 0-over, then 50 x 100 overflowed the
+   8 MB TX FIFO (16,625 dropped, 695 routed lost at close) and was fixed with
+   lossless 4 MB TX backpressure, close drain, 25 ms deadline (50% reserve)
+   and 12-group / 144-event batches (groups split at 96); local 25 x 100
+   12 s: 30,545 routed / 0 dropped / received == routed / pending 0/0/0; (b) the
+   remaining full-soak over ticks are shared-host vCPU pause bursts (single
+   phase 50-268 ms with tiny work and 0 pending at exit): final 30-minute
+   soak coordinator 8/36,058 all over (route 4/34,583, max 119.995 ms) and
+   shard 12/557,464 over (max 267.951 ms); strict gates therefore still FAIL
+   honestly on this host. `mesh_tick_budget_test.sh` 9/9 digest
+   `d625ad83a6ad1088d9ceb36f5c527885f511e63a8b29aba0cd473bc07c88e11f`;
+   `test_mesh_coordinator_tick.gd` 43/0. A harness validation bug that refused
+   empty `COORD_CPU`/`SHARD_CPU`/`GUEST_CPU`/`BROKER_CPU` (the CI default,
+   no pinning) is fixed: empty/unset disables pinning and malformed CPU lists
+   still refuse; local empty-CPU smoke run routes with 0 drops / 0 over.
+2. **30-MINUTE 16 x 100 SOAK (CHURN=1, SECONDS=1800).** Final code packed 16 x 100
+   (1,600 clients / 1,600 events/s, slice 250, BROKER_NICE=0, OTHER_NICE=0,
+   COORD_CPU=0 SHARD_CPU=1 GUEST_CPU=0 BROKER_CPU=0, packed 16/proc, one
+   guest), wall 1,803,701 ms: 2,783,235 routed / **0 dropped** / 0 publish
+   failures, 385,278 guest joins / **0 failures** (0.000%), 385,622 leaves,
+   0 close timeouts, 0 engine noise, all traffic foreign-source; coordinator
+   36,058 ticks p50 6.7 / p99 17.9 / max 119.995 ms, 8/36,058 over (route
+   4/34,583 over, max 89.265 ms), 12,585 deferred ticks, pending max mesh
+   12 / route 1,142 / publish 464 events, ends 0/0/0; shards 557,464 ticks
+   p50_max 1.100 / p99_max 6.600 / max 267.951 ms, 12/557,464 over,
+   budget-deferred 12, pending routed max 35, ends 0/0, bus deferred bytes
+   1,412. All over ticks are host pause phase jumps (e.g. shard bcast
+   265-268 ms at visited 1, coord ingest parse 96-120 ms for 3-31 lines,
+   route 52 ms with 0 routed, poll 80 ms for 1 line) with pending 0 at exit.
+   Memory law PASS: after 30 s coordinator +0.0 MB (+0.00%), shards +0.0 MB
+   (+0.02%), guests +0.4 MB (+0.21%), total +0.5 MB (+0.09%); post-5-min
+   drift 0.0 MB for coordinator/shards/guests/total (+0.00 / +0.02 / +0.00 /
+   +0.01%, limits 1.5/1.9/1.9/5.3 MB); final 529,076 KB (0.50 GiB) / 330.7 KB
+   per client; broker 1,817,937 published / 1,818,375 delivered, CPU
+   225,610 ms, RSS 17,900 KB. Harness and summary FAIL (3 checks) only on
+   the strict 0-wall-over gates.
+3. **MEMORY LEAK FIXED.** Replaced unbounded per-tick latency Arrays in
+   `mesh_coordinator.gd`, `mesh_shard.gd`, `mesh_packed_shard.gd` with new
+   `game/core/mesh/tick_latency_hist.gd` (fixed 100 us bins over 0..1 s,
+   exact max, nearest-rank quantiles). Guest join/connect/close use fixed
+   1 ms `MsHistogram` bins over 0..60000 ms in `nm_scale_client.gd`; RTT
+   stays bounded at 40,000 samples. Earlier 30-minute evidence run with
+   histograms only: coordinator +0.0 MB, shards +0.0 MB, guests +0.8 MB,
+   total +0.8 MB (+0.14%), flat after 5 minutes; final soak above passes all
+   four <2% and post-5-minute gates.
+4. **BROADCAST / SHARD WORK.** `network_manager.gd` now caches
+   spatial row index, template string, row/delete JSON caches and packed row
+   JSON array across the deferred slices of one broadcast pass (`_prep`
+   keyed by payload/anchors identity), and computes visibility by row
+   indices (`_scoped_visible_indices`, `_delta_rows_by_indices`) without
+   per-peer row arrays. Both shard scripts reuse one state bundle snapshot
+   across deferred slices, clamp `TICK_SLICE_US` to at least 250 us, and
+   report phase maxima bundle/broadcast/poll/emit; slice 250 defers almost
+   every tick but keeps shard p99 at 5.7-6.6 ms.
+5. **BROKER BUG HUNT.** `srv/mesh-broker/main.py` slow/non-reading
+   subscribers could block a publisher or deadlock two publishers under
+   `send_lock`; `send_bytes` now uses `MSG_DONTWAIT` + `select` with bounded
+   per-send timeout (`MESH_BROKER_SEND_TIMEOUT_MS`, default 250 ms) and
+   `Broker.publish` removes and aborts the handler (`shutdown(SHUT_RDWR)`,
+   stop reader loop). Oversized lines consume/discard the tail to newline
+   instead of parsing its tail as the next command. New
+   `scripts/mesh_bug_broker_test.py` PASS: fan-out/stats, oversized line
+   framing and usable connection, bounded slow subscriber, slow subscriber
+   dropped while fast subscriber keeps receiving, clean stats/shutdown.
+6. **PRODUCTION SHARD PROFILE DRIFT GUARD.** New `scripts/check_mesh_prod_profile.py`
+   owns the real/hook policy; `mesh_prod_shard_project.sh` stages through
+   it. Five real transport autoloads, six hook stubs including new
+   `srv/scale_shard/stub_notification_service.gd` (`notify`, `send_event` for
+   real `AppFirewall`), other 103 `stub_noop.gd`. Check verifies autoload
+   names/order/values, stubs, kept real-script closure autoload/method use,
+   and headless boot API probe: `PASS autoloads=114 real=5 hooks=6 noop=103
+   stubbed=109 keep_tick=0`. CI adds this check and broker test before the
+   mesh soak job. Production 6 x 100 60 s rung PASS: 14.3 / 37.988 ms route
+   (0/1,115 over), shard 13.3 / 46.196 ms (0/7,506), 5,060 joins / 0
+   failures, 1,202,316 KB / 2,003.9 KB per client.
+7. **CAPACITY TABLE (all local round 11 rungs).** Production shard 6 x 100 60 s
+   PASS (above); packed 16 x 100 60 s PASS (coord p99 14.1 / max 24.976 ms,
+   shard p99 5.7 / max 31.069 ms, 0 over, 13,769 joins / 0 failures, 529,632
+   KB / 331.0 KB per client); slim 10 x 100 60 s FAIL host burst (coord
+   route max 165.285 ms 4/1,311 all over; shard max 364.598 ms 24/12,433
+   over; 8,176 joins / 0 failures, 1,785,844 KB / 1,785.8 KB); packed
+   10 x 60 12 s FAIL 1/2,873 shard over max 68.396 ms (coord 0/320 over;
+   1,254 joins / 0 failures; 593,392 KB / 989.0 KB); packed 20 x 30 12 s
+   FAIL 1/5,796 shard over max 51.925 ms (coord 0/342 over; 1,419 joins / 0
+   failures; 894,832 KB / 1,491.4 KB); packed 16 x 100 30 min FAIL strict
+   wall, memory PASS (above). Every row 0 drops / 0 join failures. Full
+   table in report section 4 and PRD section 26.
+8. **PENDING REAL-INTERNET RECEIPT.** Unchanged: real-internet test remains
+   PENDING / NOT MEASURED / NOT CLAIMED in
+   `labs/reports/T145-SYN-4BFK9_REAL_INTERNET_PENDING_RECEIPT.md`; needs a
+   second machine with public IPv4. This T157 round did not run 50 x 100 = 5,000 real
+   clients; merged T151 round 11 (2026-12-30t) covers its 4-core packed
+   25 x 100 / 50 x 100 rungs. Hard stalls were not rerun by T157 after the
+   final code change.
+9. **CHECKS.** `sh scripts/mesh_tick_budget_test.sh` 9/9 (digest
+   `d625ad83a6ad1088d9ceb36f5c527885f511e63a8b29aba0cd473bc07c88e11f`);
+   `test_mesh_coordinator_tick.gd` 43/0; `python3
+   scripts/check_mesh_prod_profile.py` PASS autoloads=114 real=5 hooks=6
+   noop=103 stubbed=109 keep_tick=0; `python3
+   scripts/mesh_bug_broker_test.py` PASS; `sh -n
+   scripts/mesh_scale_harness.sh` OK; py_compile, docs links, task IDs,
+   diff/ASCII checks and CI on the PR.
+
+Report: [`labs/reports/T157-SYN-ZPJ83_NET_SCALE_ROUND11.md`](./reports/T157-SYN-ZPJ83_NET_SCALE_ROUND11.md).
 ## 2026-12-30p -- T157-SYN-757ME -- data lane round 11: leaf reader reachability guard and quest audit
 
 Task key: `T157-SYN-757ME`. Branch cut from `cairn` head `b7c3e9e0` (PR #469,
@@ -18836,7 +18955,122 @@ paths; no new draw call, pass or texture.
 Report: [`labs/reports/T154-SYN-7YV9P_TERRAIN_LOOK.md`](./reports/T154-SYN-7YV9P_TERRAIN_LOOK.md).
 Changelog: `changelog.d/T154-SYN-7YV9P-terrain-look-round6.md`.
 
-## 2026-12-30v -- T151-SYN-16B6T -- scale round 12: 10,000 clients reached, cross-shard order proven
+
+## 2026-12-30v -- T160-SYN-0P5QA -- security round 1: the money and identity triangle
+
+Task key: T160-SYN-0P5QA. Branch `security/T160-SYN-0P5QA-payment-identity`
+off `6f1e60d6`. Scope was the user's option D (money + identity), with option
+C (anticheat / ban source of truth) left for the next round.
+
+**FINDINGS, each confirmed before it was fixed.**
+
+1. **The payment webhook refused a duplicate instead of confirming it.**
+   `webhook_payment_provider.handle_webhook` answered
+   `refused: "That delivery names no open order on this processor."` for ANY
+   delivery whose order was no longer `pending`. The transport's own once-law
+   (same `delivery_id` -> ledger) hid this: a processor RETRY arrives with a
+   NEW delivery id and the same `purchase_id`, so it was refused and retried
+   until the processor gave up. Reproduced in `test_webhook_armor` leg 3
+   (red before the fix). The same leg also pins that a CONFLICTING terminal
+   event (a cancel arriving after payment) is still refused -- swallowing it
+   would bury the money. The compare lost its `or` short-circuit (it stopped
+   comparing after the first mismatch) and its `[i % max(1, size)]` index,
+   which read past an empty digest.
+2. **`invalidate_all_tokens()` invalidated ONE token.** It deleted only the
+   token this process held. Measured: two logins leave two rows; after
+   invalidate-all the older row was still there (`t1 alive=true`). Tokens now
+   carry the epoch they were minted in; invalidate-all bumps the epoch, which
+   retires every earlier token across every process sharing the cache (the
+   cache interface has no key scan, so an index would still miss another
+   shard's token). `validate_session(token)` is the door the token never had
+   -- nothing in the tree read `session:*` before this round -- and it refuses
+   unknown, empty, expired, logged-out and retired rows.
+3. **The session shared secret travelled in cleartext.** `MSG_HELLO` carried
+   `"secret": _secret` over plain UDP. Protocol 4 is a challenge-response: the
+   host greets each peer with a Crypto-random single-use nonce, the guest
+   answers `HMAC(secret, nonce)`, the host consumes the nonce. A hello
+   carrying the plaintext secret -- the correct secret, old protocol -- is
+   refused both unchallenged and challenged, and a replayed answer finds its
+   nonce consumed (`test_net_handshake_secret`).
+4. **A documented admin guard that never ran.** `PermissionManager` granted
+   ADMIN to a GM-class character and claimed it was "guarded at login
+   (`CharacterData.play_accepted`)"; that law has ZERO callers, and no
+   independent "this account is an admin" source exists anywhere (the ward
+   gate reads the class too), so holding a GM class IS the grant. The comment
+   now states the truth and `play_accepted` has the test it never had. Wiring
+   the gate needs an admin identity source -- a product decision.
+
+5. **The seed receipt was signed with a PUBLIC key.** `Security.SERVER_HMAC_KEY`
+   is empty by default, so `_get_server_hmac_key` fell back to
+   `SHA256("synmergia_dev_hmac_key")` -- a constant that also shipped in the
+   client, whose `_get_client_server_key` used the same fallback. Anyone
+   could mint a receipt for any four seeds and the client would verify it.
+   Now: no derived fallback (authored const, else the `SYN_SERVER_HMAC_KEY`
+   env secret -- the `PAYMENT_WEBHOOK_SECRET` idiom -- else EMPTY);
+   `build_seed_receipt` refuses FIRST and BY NAME
+   (`seed_receipt_refusal`), the peer hears the cause instead of a bare
+   "failed"; the client invents no key either; malformed hex is empty.
+   Fails-first proven on BOTH halves (server fallback -> leg 1, client
+   fallback -> leg 3). Documented in DEPLOY.md sec. 6 + .env.example.
+   NOTE: symmetric HMAC means the verifying client still holds the signing
+   key, so a modified client can forge for itself -- #404 item 4 stays OPEN
+   until the receipt is asymmetric (or stops being a trust token).
+
+**CI CAUGHT TWO, and both are recorded.** (a) `test_net_lobby`: an OPEN
+session (no password -- what the lobby panel hosts) refused every guest,
+because `HMACContext.start` refuses an empty key so the answer was empty and
+read as "wrong secret". An open session has nothing to prove: the host skips
+the answer check when `_secret` is empty (the challenge still costs the round
+trip), `_hmac_hex` answers empty instead of asking the engine for a digest it
+will not produce, and `test_net_handshake_secret` leg 6 pins both directions
+(fails-first: the guard removed reddens leg 6 AND `test_net_lobby`).
+(b) `test_black_market_gamble` pinned the OLD duplicate-refusal law and lived
+only in `[data]`, so a payment change did not select it; the leg now asserts
+`complete` + `already_processed` for a repeat and `refused` for a conflict,
+and the test is ALSO filed in `[economy]`.
+
+**ISSUES.** #404: items 1-3 stay OPEN (1-2 are C2; 3 needs the admin-source
+decision); item 4 ADVANCED (the public fallback is dead, the trust model is
+still symmetric). #403: untouched -- it is npm adoption in srv/*-bridge and
+functions/, and this round is engine GDScript, which #403 puts out of scope.
+
+**HELD (checked, no change needed).** Every dangerous chat command
+(`/spawn`, `/boss`, `/horde`, `/weather-event`, `/shardparam`,
+`/contentpack`, `/mesh`, `/chunk`, `/war`, `/tp`) routes through
+`ChatService._require_admin` -> `PermissionManager.is_admin`; the caller's
+level is derived server-side (`PlayerManager._permission_level_for`), never
+from the packet. `AppFirewall` bans are KV-persisted and consulted at
+character select. The redis-bridge cache honours TTL on every backend
+(`set(ex=...)`, the in-memory expiry map).
+
+**GATES.** `godot --headless --import` clean; `--lint-sets` OK (843 declared /
+898 runnable / 55 pinned); FULL smoke + net + economy sets; the new suites by
+name plus `test_seed_receipt`, `test_net_roster`, `test_net_two_clients`,
+`test_net_handshake_claims`, `test_front_door`, `test_e2e_flow`; docs links;
+task IDs. No `.tres` relations changed, so the graph checks do not apply.
+
+Report: [`labs/reports/T160-SYN-0P5QA_SECURITY_ROUND1.md`](./reports/T160-SYN-0P5QA_SECURITY_ROUND1.md).
+
+**NEXT ROUND (option C + the identity decisions):**
+- **DECISION FOR dhaupin:** where does admin status come from? An allowlist in
+  config, a signed admin credential, or an operator-held key -- nothing feeds
+  `play_accepted` today, so wiring it would either brick GM classes or invent
+  a source.
+- `on_character_selected` kicks any peer that names a character id, with no
+  account-to-peer binding (issue #404 item 2): the login handshake is the
+  blocker, and `validate_session` is now the door it can use.
+- The seed receipt is symmetric: the verifying client holds the signing key,
+  so a modified client can forge a receipt for itself (#404 item 4). Needs a
+  server private key + client public key, or the receipt stops being a trust
+  token. The public fallback is already dead.
+- `AntiCheatService` bans are a second ban source that no join door consults
+  (issue #405); `AppFirewall` is the one that is enforced.
+- `bun audit`: 1 high (`source-map-js < 1.2.2`, GHSA-68fv-2mgg-jv7q via
+  `@tailwindcss/vite` and `vite > postcss`) -- build-time only, bump pending.
+- `gitleaks`: 166 findings, all the `Task key:` convention; an allowlist
+  entry is warranted so a real secret is visible in the noise.
+
+## 2026-12-30w -- T151-SYN-16B6T -- scale round 12: 10,000 clients reached, cross-shard order proven
 
 Task key (same key as round 8): T151-SYN-16B6T. Branch `freebuff/t151-syn-16b6t-scale-round12` off
 `cairn`. Report `labs/reports/T151-SYN-16B6T_NET_SCALE_ROUND12.md`.

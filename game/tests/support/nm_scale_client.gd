@@ -50,6 +50,12 @@
 ##
 ## Prints one `CLIENT RESULT ...` line (including host=, rtt_p50_ms=,
 ## rtt_p99_ms=, rtt_max_ms=, rtt_samples=, enet_loss_pct_max=).
+##
+## Memory model: a long churn soak collects hundreds of thousands of joins,
+## connects and closes. The three latency distributions are fixed-size 1 ms
+## histograms (0..60000 ms, overflow clamped) so their memory never grows with
+## churn; the exact max is tracked separately. RTT samples stay in a bounded
+## array of 40,000 entries (filled in the first seconds, then flat).
 extends SceneTree
 
 const JOIN_TIMEOUT_MS: int = 10000
@@ -85,15 +91,52 @@ var _stagger_ms: int = 0
 ## at the cap before any churn seat has freed).
 var _wait_file: String = ""
 
+## Fixed-memory millisecond histogram for join/connect/close latency.
+class MsHistogram:
+	extends RefCounted
+
+	const MAX_MS: int = 60000
+	var bins: PackedInt32Array = PackedInt32Array()
+	var count: int = 0
+	var max_ms: int = 0
+	var max_bin: int = 0
+
+	func _init() -> void:
+		bins.resize(MAX_MS + 1)
+		bins.fill(0)
+
+	func add(ms: int) -> void:
+		var v: int = clampi(ms, 0, MAX_MS)
+		bins[v] = bins[v] + 1
+		count += 1
+		if ms > max_ms:
+			max_ms = ms
+		if v > max_bin:
+			max_bin = v
+
+	## Same nearest-rank quantile index the previous sorted-array helper used.
+	func percentile(fraction: float) -> int:
+		if count <= 0:
+			return -1
+		var rank: int = int(round(float(count - 1) * fraction))
+		rank = clampi(rank, 0, count - 1)
+		var acc: int = 0
+		for i in range(max_bin + 1):
+			acc += bins[i]
+			if acc > rank:
+				return i
+		return max_bin
+
+
 var _slots: Array = []
 var _joins: int = 0
 var _leaves: int = 0
 var _failures: int = 0
 var _packets: int = 0
 var _bytes: int = 0
-var _join_latencies: Array = []
+var _join_latency_hist: MsHistogram = MsHistogram.new()
 ## ENet connect only (before the first state packet proves admission).
-var _connect_latencies: Array = []
+var _connect_latency_hist: MsHistogram = MsHistogram.new()
 var _overcap_connected: bool = false
 var _overcap_refused: bool = false
 ## How many over-cap attempts the server admitted into a freed churn seat
@@ -109,7 +152,7 @@ var _rtt_max_samples: int = 40000
 var _rtt_next_ms: int = 0
 var _enet_loss_pct_max: float = 0.0
 ## Graceful close telemetry: observed close durations and forced closes.
-var _close_latencies: Array = []
+var _close_latency_hist: MsHistogram = MsHistogram.new()
 var _close_timeouts: int = 0
 ## Multi-target slots (T147-SYN-FJ4ZX): one entry {port, count} per target
 ## port; single-target runs have one entry built from --port/--peers.
@@ -212,7 +255,7 @@ func _run() -> void:
 					slot["state"] = "connected"
 					slot["admitted"] = false
 					slot["connected_at_ms"] = now
-					_connect_latencies.append(now - int(slot.get("connect_start_ms", now)))
+					_connect_latency_hist.add(now - int(slot.get("connect_start_ms", now)))
 					var first_ref: ENetPacketPeer = peer.get_peer(1)
 					if first_ref != null:
 						first_ref.ping()
@@ -272,7 +315,7 @@ func _run() -> void:
 					slot["state_since_ms"] = now
 					_joins += 1
 					connected_once += 1
-					_join_latencies.append(now - int(slot.get("connect_start_ms", now)))
+					_join_latency_hist.add(now - int(slot.get("connect_start_ms", now)))
 				if not bool(slot.get("admitted", false)):
 					continue
 				var stayed: int = now - int(slot.get("state_since_ms", now))
@@ -325,27 +368,24 @@ func _run() -> void:
 			if str(slot.get("state", "")) == "connected":
 				_leaves += 1
 			slot["state"] = "closed"
-	_join_latencies.sort()
-	_connect_latencies.sort()
 	_rtt_samples.sort()
-	_close_latencies.sort()
-	var cl_p50: int = _pct(_close_latencies, 0.50)
-	var cl_p99: int = _pct(_close_latencies, 0.99)
-	var cl_worst: int = int(_close_latencies[_close_latencies.size() - 1]) \
-		if not _close_latencies.is_empty() else -1
+	var cl_p50: int = _close_latency_hist.percentile(0.50)
+	var cl_p99: int = _close_latency_hist.percentile(0.99)
+	var cl_worst: int = _close_latency_hist.max_ms \
+		if _close_latency_hist.count > 0 else -1
 	var r_p50: float = _pct_float(_rtt_samples, 0.50)
 	var r_p99: float = _pct_float(_rtt_samples, 0.99)
 	var r_worst: float = float(_rtt_samples[_rtt_samples.size() - 1]) \
 		if not _rtt_samples.is_empty() else -1.0
 	var r_count: int = _rtt_samples.size()
-	var p50: int = _pct(_join_latencies, 0.50)
-	var p99: int = _pct(_join_latencies, 0.99)
-	var worst: int = int(_join_latencies[_join_latencies.size() - 1]) \
-		if not _join_latencies.is_empty() else -1
-	var c_p50: int = _pct(_connect_latencies, 0.50)
-	var c_p99: int = _pct(_connect_latencies, 0.99)
-	var c_worst: int = int(_connect_latencies[_connect_latencies.size() - 1]) \
-		if not _connect_latencies.is_empty() else -1
+	var p50: int = _join_latency_hist.percentile(0.50)
+	var p99: int = _join_latency_hist.percentile(0.99)
+	var worst: int = _join_latency_hist.max_ms \
+		if _join_latency_hist.count > 0 else -1
+	var c_p50: int = _connect_latency_hist.percentile(0.50)
+	var c_p99: int = _connect_latency_hist.percentile(0.99)
+	var c_worst: int = _connect_latency_hist.max_ms \
+		if _connect_latency_hist.count > 0 else -1
 	var rss: int = _proc_rss_kb()
 	var cpu_end_ms: int = _proc_cpu_ms()
 	var cpu_ms: int = -1
@@ -432,7 +472,7 @@ func _leave_slot(slot: Dictionary, now: int) -> void:
 
 func _finish_close_slot(slot: Dictionary, now: int, timed_out: bool) -> void:
 	var start_ms: int = int(slot.get("close_start_ms", now))
-	_close_latencies.append(max(0, now - start_ms))
+	_close_latency_hist.add(max(0, now - start_ms))
 	if timed_out:
 		_close_timeouts += 1
 	_close_slot(slot)
@@ -449,14 +489,6 @@ func _sample_mem(run_start_ms: int) -> void:
 	var rel_ms: int = Time.get_ticks_msec() - run_start_ms
 	print("CLIENT MEM t=%d rss_kb=%d joins=%d leaves=%d failures=%d connected=%d" % [
 		rel_ms, _proc_rss_kb(), _joins, _leaves, _failures, connected])
-
-
-func _pct(values: Array, fraction: float) -> int:
-	if values.is_empty():
-		return -1
-	var index: int = int(round(float(values.size() - 1) * fraction))
-	index = clampi(index, 0, values.size() - 1)
-	return int(values[index])
 
 
 func _pct_float(values: Array, fraction: float) -> float:
