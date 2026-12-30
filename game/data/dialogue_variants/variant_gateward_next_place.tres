@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_gateward_next_place"
+next_unwalked = "some"
+dialogue_id = "highlands_gateward_talk"
+node_index = 2
+speaker = "Highlands Gateward"
+priority = -1
+text = "The gate is watched, not the whole road. I know the cairns and the holds, and the record keeps the rest: {next_unwalked}. Walk it, and the gate will hear your boots on the way back."

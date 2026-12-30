@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_moor_keeper_next_place_done"
+next_unwalked = "none"
+dialogue_id = "gull_moor_keeper_talk"
+node_index = 2
+speaker = "Moor Keeper"
+priority = -1
+text = "You have walked every place the record keeps, and the gulls have seen more of it than I have. The record says: {next_unwalked}. Sit by the moor pin and let the wind rest you."

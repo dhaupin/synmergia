@@ -13,6 +13,8 @@ nodes = [
         "text": "The wind scours the stair clean by morning. Rest by the embers before you climb.",
         "choices": [
             {"text": "Tell me about the Dark Highlands.", "next_node": 1},
+            {"text": "What is the Pale Cairn?", "next_node": 3},
+            {"text": "Where should I walk next?", "next_node": 2},
             {"text": "Farewell.", "next_node": -1}
         ]
     },
@@ -20,6 +22,23 @@ nodes = [
         "speaker": "High Tarn Stair Keeper",
         "text": "The Dark Highlands were the Horde's shield in the age before the Silence, and the old blood still keeps the gates their ancestors swore to watch. The Akkan clans tend their hearths beneath the long stair of the High Tarn, where orange firelight leaks from doorways cut straight into the black stone. Take the cairn road past the last hold, and the old Convergence gate waits in the rock with its door half ajar.",
         "place_id": "zone_dark_highlands",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "High Tarn Stair Keeper",
+        "text": "The stair only climbs to the High Tarn. The record keeps the places beyond it, so read what it says.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "High Tarn Stair Keeper",
+        "text": "The Pale Cairn is a stacked stone cairn on the high frozen tundra plateau above the treeline, with a dark ribbon tied at its top that snaps in the wind. It was built as a waymark on the old road over the Home Ring, and every traveller who reaches it adds one stone to keep the road alive. No one stays on the plateau; climbers and pilgrims rest at the cairn and move on before the weather turns. From my stair you can follow the cairn's shadow downhill toward the highland road and the lit holds of the Akkan.",
+        "place_id": "zone_biome_tundra_cairn",
         "choices": [
             {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}

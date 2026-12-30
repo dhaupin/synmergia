@@ -13,6 +13,7 @@ nodes = [
         "text": "You climbed off the black sand, good. The plateau is quieter once the cliff gulls settle.",
         "choices": [
             {"text": "What is Gull Island?", "next_node": 1},
+            {"text": "Where should I walk next?", "next_node": 2},
             {"text": "Farewell.", "next_node": -1}
         ]
     },
@@ -20,6 +21,14 @@ nodes = [
         "speaker": "Cairn Watcher",
         "text": "Gull Island is a volcanic plateau ringed by black basalt, where gulls rise in a white storm from the cliff face and the landing is black sand under a wall of old lava that still looks warm. The island was charted by the Concord after the strait settled, and the old survey cairns on the plateau are the only sign anyone meant to stay. Climb to the highest cairn and the whole strait lies below you, with the smoke of something on the far shore.",
         "place_id": "zone_gull_island",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Cairn Watcher",
+        "text": "The cairns do not move, but the record keeps every place that has not seen you. Read it, and I will watch the strait.",
         "choices": [
             {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}

@@ -77,13 +77,17 @@ const VOICE_FORBIDDEN := ["tech", "magic", "god", "ai ", " sentience"]
 ## gain a hint_return "arrived" callback on node 0 (2 opening rows), and the
 ## round 14 three (Deep Warden, Village Elder, Concord Herald) each gain a
 ## second-talk some alternate (3 non-opening rows).
-const VARIANT_TOTAL := 143
-const VARIANT_SPEAKERS := 20
-const VARIANT_NEW_SPEAKERS := 15
-const VARIANT_OPENING_ROWS := 59
-const VARIANT_NON_OPENING_ROWS := 84
-const VARIANT_BAND_COUNTS := {"clear": 1, "cloudy": 19, "rain": 8, "storm": 35, "aurora": 23, "": 57}
-const VARIANT_EVENT_COUNTS := {"storm_pack": 31, "fog_mystery": 19, "aurora_window": 9, "kp_gate": 14, "bloom_stir": 12, "": 58}
+## T154 adds 12 rows: the four round 19 residents (Moor Keeper, Cairn Watcher,
+## Highlands Gateward, High Tarn Stair Keeper) each gain a Where should I walk
+## next node with a some row and a none row (8 non-opening rows) and a
+## hint_return "arrived" callback on node 0 (4 opening rows).
+const VARIANT_TOTAL := 155
+const VARIANT_SPEAKERS := 24
+const VARIANT_NEW_SPEAKERS := 19
+const VARIANT_OPENING_ROWS := 63
+const VARIANT_NON_OPENING_ROWS := 92
+const VARIANT_BAND_COUNTS := {"clear": 1, "cloudy": 19, "rain": 8, "storm": 35, "aurora": 23, "": 69}
+const VARIANT_EVENT_COUNTS := {"storm_pack": 31, "fog_mystery": 19, "aurora_window": 9, "kp_gate": 14, "bloom_stir": 12, "": 70}
 ## T119 kp_gate depth on the two most-visited speakers (row counts per speaker).
 const KP_GATE_ELDER := 6
 const KP_GATE_DEEP_WARDEN := 6
@@ -121,10 +125,11 @@ const ARMORY_NODES := 8
 const MASTER_TRAINER_NODES := 8
 const STRAND_KEEPER_NODES := 10
 const VARIANT_NEW_SPEAKER_NAMES := [
-	"Concord Banker", "Concord Smithy", "Deep Warden", "Haven Jeweler",
-	"Haven Tidewright", "Mag", "Master Trainer", "Royal Armorer",
-	"Strand Apothecary", "Strand Keeper", "Strand Merchant", "Underdeck Fixer",
-	"Village Banker", "Village Smithy", "Warden Trainer",
+	"Cairn Watcher", "Concord Banker", "Concord Smithy", "Deep Warden",
+	"Haven Jeweler", "Haven Tidewright", "High Tarn Stair Keeper",
+	"Highlands Gateward", "Mag", "Master Trainer", "Moor Keeper",
+	"Royal Armorer", "Strand Apothecary", "Strand Keeper", "Strand Merchant",
+	"Underdeck Fixer", "Village Banker", "Village Smithy", "Warden Trainer",
 ]
 
 

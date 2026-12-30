@@ -164,6 +164,10 @@ test('place story beats: dialogue trees link to their real place records', () =>
     ['dialogues:gull_cairn_watcher_talk', 'zones:zone_gull_island', 'Gull Island'],
     ['dialogues:highlands_gateward_talk', 'zones:zone_dark_highlands', 'Dark Highlands'],
     ['dialogues:highlands_stair_keeper_talk', 'zones:zone_dark_highlands', 'Dark Highlands'],
+    ['dialogues:jungle_shrine_keeper_talk', 'zones:zone_biome_jungle_shrine', 'The Verdant Shrine'],
+    ['dialogues:savanna_veldt_herder_talk', 'zones:zone_biome_savanna_totem', 'The Golden Veldt Totem'],
+    ['dialogues:taiga_stela_trapper_talk', 'zones:zone_biome_taiga_stela', 'The Frostpine Stela'],
+    ['dialogues:highlands_stair_keeper_talk', 'zones:zone_biome_tundra_cairn', 'The Pale Cairn'],
   ];
   for (const [dialogueId, placeId, placeName] of beats) {
     const related = relatedForEntry(dialogueId);
@@ -180,8 +184,8 @@ test('graph report totals and family counts match the generated declaration', ()
   const decl = loadDeclaration(DECLARATION);
   assert.deepEqual(report.totals, {
     families: 58,
-    records: 1466,
-    edges: 3830,
+    records: 1484,
+    edges: 3942,
     orphans: 104,
     checkFirst: 0,
     leaves: 104,
@@ -203,7 +207,7 @@ test('graph report totals and family counts match the generated declaration', ()
   // Full family record/edge table, so any count drift fails.
   assert.equal(
     sha256(report.families.map((f) => [f.key, f.records, f.edges])),
-    '5b711e0d5dc55a583a4032f2fe9eac4d638eb18b96e0a81b1c878214663a1f7d',
+    'e3e2bb7fdf142458f77f08efa47f080b9549329cc00cc3d0e8a0ab0732d68cd7',
   );
 });
 

@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "jungle_shrine_keeper_talk"
+npc_id = "npc_jungle_shrine_keeper"
+display_name = "Oren, the Shrine Keeper"
+nodes = [
+    {
+        "speaker": "Shrine Keeper",
+        "text": "The stones remember every hand that set them. Step softly in the green.",
+        "choices": [
+            {"text": "What is the Verdant Shrine?", "next_node": 1},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Shrine Keeper",
+        "text": "The Verdant Shrine is a vine-wrapped shrine in the warm rainforest belt, half-swallowed by the green where the canopy closes overhead. The shrine was raised when the belt was young and has never been abandoned; each generation adds its own cut stones and lets the older ones weather. My family keeps the outer court cut back for pilgrims and herb gatherers without disturbing the growth.",
+        "place_id": "zone_biome_jungle_shrine",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    }
+]
