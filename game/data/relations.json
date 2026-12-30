@@ -755,9 +755,9 @@
     },
     {
       "family": "gates",
-      "field": "key_mounts",
+      "field": "key_mount_ids",
       "target": "mounts",
-      "kind": "nested",
+      "kind": "refs",
       "required": true
     },
     {

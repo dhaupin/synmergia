@@ -229,7 +229,7 @@ written in the **same order** the schema exports them.
 | `security/gates/` | `gate_rule_data.gd` |
 
 The two gate families are deliberately separate. `gates/` is the
-`WardGateData` admin-key registry (`key_role`, `key_mounts`, `key_items`,
+`WardGateData` admin-key registry (`key_role`, `key_mount_ids`, `key_items`,
 `opens`). `security/gates/` is the generic `GateRuleData` flood/security
 policy family. Do not put a WardGateData record in `security/gates/`, or a
 GateRuleData record in `gates/`.
@@ -429,7 +429,7 @@ tree; a `literal` field is explicitly not a reference.
 | `furnishings` | `event_id` | ref | `events` | yes |
 | `furnishings` | `model_path` | virtual | `models` | yes |
 | `furnishings` | `use_skill_id` | ref | `skills` | yes |
-| `gates` | `key_mounts` | nested | `mounts` | yes |
+| `gates` | `key_mount_ids` | refs | `mounts` | yes |
 | `gateways` | `destination_zone_id` | ref | `zones` | yes |
 | `gateways` | `reverse_gateway_id` | ref | `gateways` | yes |
 | `gateways` | `source_zone_id` | ref | `zones` | yes |
