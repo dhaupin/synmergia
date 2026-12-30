@@ -18,6 +18,7 @@
 extends RefCounted
 
 const Tier = preload("res://core/world/quality_tier.gd")
+const PropChunk = preload("res://core/frame/geometry/prop_chunk.gd")
 
 ## Species ids (the builders pick the mesh + paint law from these).
 const SPECIES_LUSH: int = 0
@@ -25,25 +26,34 @@ const SPECIES_OLIVE: int = 1
 const SPECIES_GOLD: int = 2
 const SPECIES_REED: int = 3
 
-## Wildflower mix (third layer).
+## Wildflower mix (third layer). HEATH is the old pink-to-purple pick;
+## PINK and PURPLE are the T144 drift kinds (small pink and purple heads
+## that fill a patch together with white daisies).
 const BLOOM_NONE: int = 0
 const BLOOM_DAISY: int = 1
 const BLOOM_BUTTER: int = 2
 const BLOOM_HEATH: int = 3
+const BLOOM_PINK: int = 4
+const BLOOM_PURPLE: int = 5
 
 ## Tier law: each tier owns its instance budget (`sites_km2`, scaled again by
 ## the tier's own grass mult in data/quality/q_*.tres), its stop radius in
 ## metres around the viewer, its detail scale for the sparse layers and
 ## whether the flatter LOW look is used (flat shader, no sparse layers).
 ## `cap` is the per-chunk budget ceiling (sites in one full square cell, edge
-## x edge = 2 x chunk_area_km2): about 8k LOW, 17.8k MEDIUM, 30.2k HIGH before
-## the tier grass mult in data/quality/q_*.tres (0.35 / 0.7 / 1.0). What a
-## player sees around them is the tier's share of that field inside the stop
-## disc: about 1.2k clumps LOW, 8.8k MEDIUM, 36k HIGH.
+## x edge = 2 x chunk_area_km2): 9k LOW, 60k MEDIUM, 62k HIGH before the tier
+## grass mult in data/quality/q_*.tres (0.35 / 0.7 / 1.0). T144 raised MEDIUM
+## and HIGH from the T143 235k/20k and 280k/31k: in-game MEDIUM's per-area
+## field is 518k sites/km2 (was 164k), HIGH's 760k (was 280k): HIGH is +47%
+## over MEDIUM where T143 had +70%, and the larger HIGH disc (210 m vs 130 m)
+## then carries the denser tier. A full MEDIUM cell asks 55.9k sites (under
+## its 60k cap); a full HIGH cell asks 82.1k and is capped at 62k. Measured
+## base clumps in the stop disc (section 5 of the T144 report): about 1.0k
+## LOW, 21.4k MEDIUM (was 6.9k base; control 37.8k), 63.8k HIGH.
 const TIER := {
 	"low": {"radius_m": 70.0, "sites_km2": 150000.0, "detail": 0.30, "flat": true, "cap": 9000},
-	"medium": {"radius_m": 130.0, "sites_km2": 235000.0, "detail": 0.65, "flat": false, "cap": 20000},
-	"high": {"radius_m": 210.0, "sites_km2": 280000.0, "detail": 1.00, "flat": false, "cap": 31000},
+	"medium": {"radius_m": 130.0, "sites_km2": 740000.0, "detail": 0.65, "flat": false, "cap": 60000},
+	"high": {"radius_m": 210.0, "sites_km2": 760000.0, "detail": 1.00, "flat": false, "cap": 62000},
 }
 const TIER_FALLBACK: String = "high"
 
@@ -76,6 +86,13 @@ const SPLAT_MAX_DIRT: float = 0.40
 ## reeds replace the field grass.
 const REED_GAP_M: float = 1.6
 const REED_SHORE_MIN: float = 0.35
+## T144 wading reeds: a reed may stand inside shallow standing water deeper
+## than REED_WADE_MIN_M and no deeper than REED_WADE_MAX_M (metres), on a
+## cell that touches grass-splat shore (the sand-floored lake bed is refused
+## to field grass, never to the reed fringe). The water sheet's own 0.35 m
+## clearance rule is unchanged: the lower wade band is the soft waterline.
+const REED_WADE_MIN_M: float = 0.10
+const REED_WADE_MAX_M: float = 1.00
 
 ## Dryness law: golden at/above DRY_GOLD, olive at/above DRY_OLIVE, lush below.
 const DRY_GOLD: float = 0.58
@@ -98,13 +115,16 @@ const ATTEMPTS_PER_SITE: int = 3
 
 ## Ground lattice: the chunk's splat/wetness law sampled on a LAT_N x LAT_N
 ## node grid and bilinearly read for every candidate (flat buffer: LAT_STRIDE
-## floats per node, in LAT_FIELDS order). A lattice node whose own gap to
-## water is inside LAT_NEAR_WATER_M flags its cell, and candidates in a
-## flagged cell take an exact ground read so the reed line sits on the real
-## waterline, not on an interpolated one.
-const LAT_N: int = 9
+## floats per node, in LAT_FIELDS order). T144: 13 x 13 nodes (about 27 m
+## spacing at depth 6, was 41 m at 9 x 9). Two node flags mark cells that
+## take an exact ground read per candidate: near water (LAT_NEAR_WATER_M),
+## and mixed cells (splat gate, density weight or species differs between
+## the cell's corners -- see lattice_mixed_flags), so exact reads are not
+## limited to the waterline and placed blades.
+const LAT_N: int = 13
 const LAT_STRIDE: int = 16
 const LAT_NEAR_WATER_M: float = 25.0
+const BLEND_MIX_DW: float = 0.08
 const LAT_FIELDS := ["grass", "dirt", "rock", "sand", "litter", "scree", "snow",
 	"wet", "tr", "tg", "tb", "sea_gap", "water_gap", "moisture", "height"]
 
@@ -178,9 +198,14 @@ static func splat_share(g: Dictionary) -> float:
 
 
 ## Placement weight of an accepted site: pure grass fields are full density,
-## mixed savanna / meadow edges thin out.
+## mixed savanna / meadow edges thin out. T144 soft shoreline edge: a site
+## inside the reed band thins toward the band's outer rim, so the reed fringe
+## fades into the field grass instead of ending on a ring.
 static func density_w(g: Dictionary) -> float:
-	return clampf(0.30 + 0.90 * splat_share(g), 0.0, 1.0)
+	var base: float = clampf(0.30 + 0.90 * splat_share(g), 0.0, 1.0)
+	if float(g.get("grass", 0.0)) >= SPLAT_MIN_GRASS and shore_k(g) >= REED_SHORE_MIN:
+		return base * (0.45 + 0.55 * clampf(shore_k(g), 0.0, 1.0))
+	return base
 
 
 ## 1 at the sea / standing-water line, 0 at REED_GAP_M and beyond.
@@ -216,7 +241,36 @@ static func dry_factor(g: Dictionary, patch: float) -> float:
 	return clampf(base + wobble, 0.0, 1.0)
 
 
+## T144 wading law: depth of standing water over the ground in metres, 0
+## outside the wade band [REED_WADE_MIN_M, REED_WADE_MAX_M]. The sea is never
+## waded (sea_gap <= 0 is refused; the sea shore keeps its land reed band).
+static func wade_depth(g: Dictionary) -> float:
+	var wg: float = float(g.get("water_gap", 99.0))
+	if float(g.get("sea_gap", 99.0)) <= 0.0:
+		return 0.0
+	var d: float = -wg
+	if d < REED_WADE_MIN_M or d > REED_WADE_MAX_M:
+		return 0.0
+	return d
+
+
+static func wade_ok(g: Dictionary) -> bool:
+	return wade_depth(g) > 0.0
+
+
+## Soft water edge: densest at the water's edge, thinning to 0.15 at the
+## deepest wade line so the reed stand dissolves into open water.
+static func wade_weight(g: Dictionary) -> float:
+	var d: float = wade_depth(g)
+	if d <= 0.0:
+		return 0.0
+	var k: float = (d - REED_WADE_MIN_M) / (REED_WADE_MAX_M - REED_WADE_MIN_M)
+	return clampf(1.0 - 0.85 * k, 0.15, 1.0)
+
+
 static func species_for(g: Dictionary, dry: float) -> int:
+	if wade_ok(g):
+		return SPECIES_REED
 	if float(g.get("grass", 0.0)) < SPLAT_MIN_GRASS:
 		return SPECIES_LUSH
 	if shore_k(g) >= REED_SHORE_MIN:
@@ -252,11 +306,30 @@ static func site_rolls(dir: Vector3, yaw: float) -> Dictionary:
 	}
 
 
-static func bloom_kind(sp: int, roll: float, pick: float, detail: float = 1.0) -> int:
+## T144 flower drifts: a slow ~40 m field of 0..1 patches. Where it rises
+## past 0.60 a wildflower drift opens (about 2x the bloom rate, a daisy /
+## pink / purple / butter mix); between drifts the rate drops to a quarter
+## and the old daisy-dominant mix stays. Pure hash of the direction, no RNG.
+static func drift_roll(dir: Vector3) -> float:
+	var a: float = dir.dot(Vector3(0.83, 0.31, 0.46)) * 2600.0 + dir.dot(Vector3(-0.37, 0.78, 0.50)) * 1400.0
+	var b: float = dir.dot(Vector3(0.22, -0.64, 0.74)) * 4400.0 + dir.dot(Vector3(0.61, 0.55, -0.57)) * 2200.0
+	return clampf(0.5 + 0.30 * sin(a) + 0.20 * sin(b * 1.7 + 1.3), 0.0, 1.0)
+
+
+static func bloom_kind(sp: int, roll: float, pick: float, detail: float = 1.0, drift: float = 0.5) -> int:
 	if sp == SPECIES_REED:
 		return BLOOM_NONE
-	if roll >= float(BLOOM_P.get(sp, 0.0)) * detail:
+	var patch: float = smoothstep(0.60, 0.84, clampf(drift, 0.0, 1.0))
+	if roll >= float(BLOOM_P.get(sp, 0.0)) * detail * (0.24 + 1.75 * patch):
 		return BLOOM_NONE
+	if patch > 0.55:
+		if pick < 0.42:
+			return BLOOM_DAISY
+		if pick < 0.62:
+			return BLOOM_PINK
+		if pick < 0.80:
+			return BLOOM_BUTTER
+		return BLOOM_PURPLE
 	if pick < BLOOM_DAISY_SHARE:
 		return BLOOM_DAISY
 	if pick < BLOOM_BUTTER_SHARE:
@@ -286,7 +359,7 @@ static func classify(dir: Vector3, g: Dictionary, yaw: float, detail: float) -> 
 	elif float(g.get("moisture", 0.0)) >= 0.68:
 		dry = minf(dry, 0.20)
 	var seed: bool = seed_head(sp, float(rolls["seed"]), detail)
-	var bloom: int = bloom_kind(sp, float(rolls["bloom"]), float(rolls["pick"]), detail)
+	var bloom: int = bloom_kind(sp, float(rolls["bloom"]), float(rolls["pick"]), detail, drift_roll(dir))
 	var red: bool = red_accent(sp, float(rolls["red"]), detail)
 	var size: float = float(rolls["size"])
 	return {"species": sp, "tone": float(rolls["tone"]), "dry": dry, "seed": seed,
@@ -315,6 +388,27 @@ static func lattice_dir(lat_dirs: PackedVector3Array, u: float, v: float) -> Vec
 	var top: Vector3 = lat_dirs[a].lerp(lat_dirs[a + 1], tx)
 	var bot: Vector3 = lat_dirs[a + n].lerp(lat_dirs[a + n + 1], tx)
 	return top.lerp(bot, ty).normalized()
+
+
+## T144 grass point on a chunk cell: identical to PropChunk.cell_point on
+## every full square cell; on a face-diagonal CUT cell (i + j == n - 1, the
+## real cell is the triangle u + v <= 1) the over-diagonal half is folded
+## back across the face edge instead of collapsing onto the hypotenuse.
+## The old collapse mapped half the cell onto the diagonal line: every
+## candidate there stacked into a dense seam and the 9 x 9 lattice there
+## read collapsed nodes. The fold maps the unit square 2-to-1 onto the
+## triangle, so the grass density stays uniform over the real cell area.
+static func grass_point(key: int, u: float, v: float, depth: int = PropChunk.DEFAULT_DEPTH) -> Vector3:
+	var cell: Vector2i = PropChunk.cell_of(key)
+	var n: int = PropChunk.cells_per_edge(depth)
+	if cell.x + cell.y != n - 1:
+		return PropChunk.cell_point(key, u, v, depth)
+	var uu: float = clampf(u, 0.0, 1.0)
+	var vv: float = clampf(v, 0.0, 1.0)
+	if uu + vv > 1.0:
+		uu = 1.0 - uu
+		vv = 1.0 - vv
+	return PropChunk.cell_point(key, uu, vv, depth)
 
 
 ## Bilinear field read of the chunk ground lattice into `out` (a reused
@@ -358,8 +452,94 @@ static func lattice_near_water(lat_buf: PackedFloat32Array) -> PackedByteArray:
 
 
 static func lattice_cell_near_water(flags: PackedByteArray, u: float, v: float) -> bool:
+	return lattice_cell_flag(flags, u, v)
+
+
+## True when any corner of the lattice cell holding (u, v) is flagged.
+static func lattice_cell_flag(flags: PackedByteArray, u: float, v: float) -> bool:
 	var n: int = LAT_N
+	if flags.size() < n * n:
+		return false
 	var i0: int = mini(int(clampf(u, 0.0, 1.0) * float(n - 1)), n - 2)
 	var j0: int = mini(int(clampf(v, 0.0, 1.0) * float(n - 1)), n - 2)
 	return flags[j0 * n + i0] != 0 or flags[j0 * n + i0 + 1] != 0 \
 		or flags[(j0 + 1) * n + i0] != 0 or flags[(j0 + 1) * n + i0 + 1] != 0
+
+
+## T144 mixed-cell flags: a lattice node is flagged when any cell that touches
+## it has corners that disagree -- one corner passes the splat gate and
+## another does not, their density weight differs by more than BLEND_MIX_DW,
+## or their species differ. Candidates in a flagged cell take an exact
+## ground read (not only near water and placed blades), so gate, density and
+## species boundaries follow the real ground at about 27 m, not a 27 m cell.
+static func lattice_mixed_flags(lat_buf: PackedFloat32Array, near: PackedByteArray) -> PackedByteArray:
+	var n: int = LAT_N
+	var stride: int = LAT_STRIDE
+	var count: int = n * n
+	var out := PackedByteArray()
+	out.resize(count)
+	if lat_buf.size() < count * stride:
+		return out
+	var ok := PackedByteArray()
+	var dw := PackedFloat32Array()
+	var sp := PackedInt32Array()
+	ok.resize(count)
+	dw.resize(count)
+	sp.resize(count)
+	var probe: Dictionary = {}
+	for k in range(count):
+		var base: int = k * stride
+		for f in range(LAT_FIELDS.size()):
+			probe[LAT_FIELDS[f]] = lat_buf[base + f]
+		var accepted: bool = splat_ok(probe)
+		ok[k] = 1 if accepted else 0
+		dw[k] = density_w(probe) if accepted else 0.0
+		sp[k] = species_for(probe, dry_base(probe)) if accepted else -1
+	var near_ok: bool = near.size() >= count
+	for j in range(n - 1):
+		for i in range(n - 1):
+			var k00: int = j * n + i
+			var k10: int = k00 + 1
+			var k01: int = k00 + n
+			var k11: int = k01 + 1
+			var mixed: bool = false
+			var any_ok: bool = ok[k00] != 0 or ok[k10] != 0 or ok[k01] != 0 or ok[k11] != 0
+			var all_ok: bool = ok[k00] != 0 and ok[k10] != 0 and ok[k01] != 0 and ok[k11] != 0
+			if any_ok and not all_ok:
+				mixed = true
+			elif all_ok:
+				var lo: float = minf(minf(dw[k00], dw[k10]), minf(dw[k01], dw[k11]))
+				var hi: float = maxf(maxf(dw[k00], dw[k10]), maxf(dw[k01], dw[k11]))
+				if hi - lo > BLEND_MIX_DW:
+					mixed = true
+				elif sp[k00] != sp[k10] or sp[k00] != sp[k01] or sp[k00] != sp[k11]:
+					mixed = true
+			if not mixed and near_ok and (near[k00] != 0 or near[k10] != 0 or near[k01] != 0 or near[k11] != 0):
+				# Near-water cells already take exact reads; fold them in so
+				# one flag array covers both laws in the candidate loop.
+				mixed = true
+			if mixed:
+				out[k00] = 1
+				out[k10] = 1
+				out[k01] = 1
+				out[k11] = 1
+	return out
+
+
+## T144 wading shore test: the largest grass weight among the four lattice
+## corners of the candidate's cell. A wading reed needs a grass-splat shore
+## in its own cell (>= SPLAT_MIN_GRASS), so open-water cells in the middle of
+## a pond grow nothing.
+static func lattice_shore_grass(lat_buf: PackedFloat32Array, u: float, v: float) -> float:
+	var n: int = LAT_N
+	var stride: int = LAT_STRIDE
+	if lat_buf.size() < n * n * stride:
+		return 0.0
+	var i_g: int = LAT_FIELDS.find("grass")
+	var i0: int = mini(int(clampf(u, 0.0, 1.0) * float(n - 1)), n - 2)
+	var j0: int = mini(int(clampf(v, 0.0, 1.0) * float(n - 1)), n - 2)
+	var a: int = (j0 * n + i0) * stride + i_g
+	var b: int = a + stride
+	var c: int = a + n * stride
+	var d: int = c + stride
+	return maxf(maxf(lat_buf[a], lat_buf[b]), maxf(lat_buf[c], lat_buf[d]))
