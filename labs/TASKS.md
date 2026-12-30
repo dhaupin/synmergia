@@ -16380,3 +16380,50 @@ Task key: `T140-SYN-KX3ND`. Branch cut from latest `cairn` at `f164fc35`
    clean.
 
 Report: [`labs/reports/T140-SYN-KX3ND_ROUND9_FINISH_ORPHAN_TRANCHE.md`](./reports/T140-SYN-KX3ND_ROUND9_FINISH_ORPHAN_TRANCHE.md).
+
+## 2026-12-30a -- T139-SYN-QW7RM -- world look round 1: atmosphere sky, AgX look and scanned CC0 ground
+
+Task key: `T139-SYN-QW7RM`. Branch cut from `cairn` at `7f58566d`, merged with
+latest `cairn` (`32e0fd8a`, PR #443) before the final frames and gates. No
+grass, no world content, no dialogue, no data records touched.
+
+1. **ATMOSPHERE + SUN + MOON.** `SkyLaw.sun_direction(phase)` tilts the arc
+   about east-west (dawn east, noon high south, dusk west); `SkySun`, the
+   `SkyMoon` terminator and `sky_dome.gdshader` all read it. The dome now
+   integrates single-scattering Rayleigh + Mie (5 view x 3 light steps, no
+   new samplers) blended over the painted ramp by `u_scatter`; stars fade
+   with `1 - u_scatter`. Sun key light colour/energy come from
+   `sun_light_color` / `sun_light_energy`; `apply_moon()` paints the sky moon
+   glow and sky light from the live `SkyMoon` (pushed by `globe_world.gd`).
+2. **LOOK + TIERS.** Exponential depth fog plus height fog (per-tier height
+   and density, dusk tint), `TONE_MAPPER_AGX` (white 16, contrast 1.12),
+   clock exposure (day 1.12 / night 1.2), adjustments grade (1.0 / 1.04 /
+   1.10). `GraphicsService` gains `ssil_setting_for(tier, ao)` beside the
+   SSAO law and reports `ssil`. LOW: fog only; MEDIUM: fog + glow + grade;
+   HIGH: adds SSAO (radius 1.6, intensity 1.8) + SSIL (radius 3.0, intensity
+   1.0). SSAO/SSIL stay Forward+ and HIGH only. The runtime environment is
+   still built in code by `SkyLaw.build_environment()`; the cut
+   `game/data/roots/world/environment.tres` stub stays absent.
+3. **SCANNED GROUND.** Seven terrain slots rebuilt from CC0 scans (ambientCG
+   Grass007; Poly Haven brown_mud_dry, rock_face_03, sand_01,
+   forest_leaves_02, rocks_ground_02, snow_02) as 512 px RGBA albedo (height
+   in alpha) + RGB OpenGL normal maps; `detail_n.png`, `.import` policy, splat
+   law and biome tints untouched. 14 slot PNGs 5.72 -> 8.88 MB (+3.16 MB;
+   native pack only, web presets exclude `data/textures/terrain/*`).
+   `CREDITS.md` lists every source and licence.
+4. **FRAMES + PERF.** Viewed 4 before/after cards (noon, dusk, night, dawn;
+   spawn + hill) at 1280x720 MEDIUM on lavapipe: scanned meadow and textured
+   trail, hazy scattering sky, dusk/dawn twilight colour, moonlit night with
+   the warm trail fill kept. Perf, before -> after (spawn / hill): 1476.6 ->
+   1343.4 / 1352.5 ms and 1245.7 -> 1654.1 / 1329.4 ms (two after runs;
+   software rasteriser, noise-dominated); video mem flat 142.31 / 144.88 MB;
+   draw calls 724 -> 931/986 and 536 -> 607/586 (receipt not node-matched).
+5. **GATES.** import 0 errors; smoke 25/0; `test_world_look_t139` 64/0 (new),
+   `probe_world_atmosphere` all pass, `test_sky_look_aaa` 41/0,
+   `test_graphics_service` 66/0, `test_night_visibility` 63/0,
+   `test_dead_content_wiring` 71/0, `test_terrain_texture_import` 24/0,
+   `test_terrain_splat_skin` exit 0; `--lint-sets` OK; `check_docs_links.py`
+   OK; `task_ids.py check` OK; `npm run check:data` OK; web export OK with
+   `web/game.pck.hash` updated.
+
+Report: [`labs/reports/T139-SYN-QW7RM_WORLD_LOOK_ATMOSPHERE_SCANNED_GROUND.md`](./reports/T139-SYN-QW7RM_WORLD_LOOK_ATMOSPHERE_SCANNED_GROUND.md).
