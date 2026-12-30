@@ -9,9 +9,9 @@ autoloads and 902 resources.
 Run a shard or coordinator with the absolute entry-script path:
 
 ```
-godot --headless --path game/tests/support/scale_shard \
+godot --headless --path srv/scale_shard \
   --script "$PWD/game/tests/support/mesh_coordinator.gd" -- --shards=1 --hold=8
-godot --headless --path game/tests/support/scale_shard \
+godot --headless --path srv/scale_shard \
   --script "$PWD/game/tests/support/mesh_shard.gd" -- --shard_id=shard_1 ...
 ```
 

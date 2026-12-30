@@ -11,7 +11,7 @@
 ; because NetworkManager.gd names those identifiers; the firewall stub keeps
 ; configure/can_connect/register_connection, and none of the stub behavior is
 ; on the scale shard/coordinator transport path.
-;   godot --headless --path game/tests/support/scale_shard \
+;   godot --headless --path srv/scale_shard \
 ;     --script <absolute path>/game/tests/support/mesh_shard.gd -- <args>
 config_version=5
 

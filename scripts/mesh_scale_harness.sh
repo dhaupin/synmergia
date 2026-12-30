@@ -139,13 +139,13 @@ GUEST_PROJECT=${GUEST_PROJECT:-$GAME_DIR/tests/support/scale_guest}
 GUEST_SCRIPT=${GUEST_SCRIPT:-$GAME_DIR/tests/support/nm_scale_client.gd}
 COMBINED_GUEST=${COMBINED_GUEST:-1}
 ## Scale round 8 (T151-SYN-16B6T): shards and the coordinator run in the
-## minimal game/tests/support/scale_shard project (real NetworkManager,
+## minimal srv/scale_shard project (real NetworkManager,
 ## CoordinatorService, TcpShardBus, GameConfig, GameLog; six inert autoload
 ## stubs) instead of booting all 108 full-game autoloads per process. That
 ## cuts the fixed per-process RSS from ~253 MB to about the headless engine
 ## floor. Set SHARD_PROJECT=$GAME_DIR COORD_PROJECT=$GAME_DIR (and the script
 ## paths) to run the old full-project behavior.
-SHARD_PROJECT=${SHARD_PROJECT:-$GAME_DIR/tests/support/scale_shard}
+SHARD_PROJECT=${SHARD_PROJECT:-$ROOT_DIR/srv/scale_shard}
 COORD_PROJECT=${COORD_PROJECT:-$SHARD_PROJECT}
 SHARD_SCRIPT=${SHARD_SCRIPT:-$GAME_DIR/tests/support/mesh_shard.gd}
 COORD_SCRIPT=${COORD_SCRIPT:-$GAME_DIR/tests/support/mesh_coordinator.gd}
