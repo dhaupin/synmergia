@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_deep_warden_kp_gate_n10"
+weather_event = "kp_gate"
+weather_band = "aurora"
+dialogue_id = "deep_warden_greeting"
+node_index = 10
+speaker = "Deep Warden"
+priority = 1
+visit_ordinal = 0
+text = "On a green gate night, do what the old keepers did: stand still, keep your lamp low, and count what the wall shows you. The gate is open, not broken. Let it close on its own."

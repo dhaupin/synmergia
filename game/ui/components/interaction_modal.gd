@@ -74,9 +74,10 @@ var _v_sep: int = 0
 ## to this script in every mode.
 static func show_modal(host: Node, title_text: String, body_text: String,
 		confirm_text: String = "OK", show_input: bool = false,
-		on_confirm: Callable = Callable(), destructive: bool = false):
+		on_confirm: Callable = Callable(), destructive: bool = false,
+		input_placeholder: String = "player name"):
 	return show_content(host, title_text, body_text, Callable(), confirm_text,
-			true, show_input, on_confirm, destructive)
+			true, show_input, on_confirm, destructive, input_placeholder)
 
 
 ## The general door. `body_builder(content, modal)` fills a VBoxContainer with
@@ -90,11 +91,12 @@ static func show_modal(host: Node, title_text: String, body_text: String,
 static func show_content(host: Node, title_text: String, body_text: String,
 		body_builder: Callable = Callable(), confirm_text: String = "OK",
 		with_cancel: bool = true, show_input: bool = false,
-		on_confirm: Callable = Callable(), destructive: bool = false):
+		on_confirm: Callable = Callable(), destructive: bool = false,
+		input_placeholder: String = "player name"):
 	var modal = new()
 	modal._on_confirm = on_confirm
 	modal._build(title_text, body_text, confirm_text, show_input, body_builder,
-			with_cancel, destructive)
+			with_cancel, destructive, input_placeholder)
 	_layer_for(host).add_child(modal)
 	modal._register()
 	return modal
@@ -116,7 +118,8 @@ static func _layer_for(host: Node) -> Node:
 
 func _build(title_text: String, body_text: String, confirm_text: String,
 		show_input: bool, body_builder: Callable = Callable(),
-		with_cancel: bool = true, destructive: bool = false) -> void:
+		with_cancel: bool = true, destructive: bool = false,
+		input_placeholder: String = "player name") -> void:
 	_title_text = title_text
 	_body_text = body_text
 	# Panels in the MenuManager layer sit at z 500+ (stacked panels push each
@@ -244,12 +247,13 @@ func _build(title_text: String, body_text: String, confirm_text: String,
 	if show_input:
 		_input_field = LineEdit.new()
 		_input_field.name = "InputField"
-		_input_field.placeholder_text = "player name"
+		_input_field.placeholder_text = input_placeholder
 		_input_field.custom_minimum_size = Vector2(0, chip)
 		_input_field.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 		# A placeholder is a hint, not a label: it disappears on the first
 		# keystroke, so the field carries its own name.
-		UIStyles.apply_accessibility(_input_field, "Player name")
+		var field_label: String = input_placeholder.substr(0, 1).to_upper() + input_placeholder.substr(1)
+		UIStyles.apply_accessibility(_input_field, field_label)
 		# Enter performs the modal's own action: a single-field dialog that
 		# ignored Return made the player reach for the mouse.
 		_input_field.text_submitted.connect(func(_text: String) -> void: _confirm())

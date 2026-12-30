@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "human_eagle_eye"
 display_name = "Eagle Eye"
 description = "A precise shot that guarantees a critical hit."
+icon_path = "res://icons/skills/human_eagle_eye.png"
 skill_type = 1
 target_type = 0
 mana_cost = 25

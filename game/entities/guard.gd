@@ -17,6 +17,7 @@ extends "res://entities/enemy.gd"
 
 const GuardData = preload("res://core/schemas/guard_data.gd")
 const GuardAI = preload("res://core/ai/guard_ai.gd")
+const DressMerge = preload("res://core/world/dress_merge.gd")
 # ModelData is Enemy's own const (inherited): a second preload here is a
 # duplicate member, which the parser refuses.
 
@@ -92,9 +93,10 @@ func _model_refusal() -> String:
 ## The law is pure and deterministic: `watch_seed` folds the guard's identity
 ## into one integer, `watch_palette` maps the watch group to its colours,
 ## `watch_polearm` picks the weapon, `watch_gear_plan` is the whole part list,
-## and `build_watch_gear` turns the plan into named MeshInstance3D children
-## under one `WatchGear` parent (materials shared per colour, no colliders, no
-## lights, no scale/facing change to the body).
+## and `build_watch_gear` turns the plan into MeshInstance3D children under one
+## `WatchGear` parent, then folds them per colour (DressMerge: one draw and one
+## material per colour; no colliders, no lights, no scale/facing change to the
+## body). The plan part names are labels only, never node handles.
 ## ============================================================================
 
 const WATCH_GEAR_NAME: String = "WatchGear"
@@ -118,6 +120,20 @@ const WATCH_PALETTES: Dictionary = {
 	"arena": [Color(0.55, 0.36, 0.12), Color(0.70, 0.20, 0.16)],
 }
 const WATCH_PALETTE_ORDER: Array[String] = ["haven", "capitol", "gate", "house", "arena"]
+
+## One finish per fixed watch colour: the gear shares ONE material per colour
+## (one draw per colour after the fold), so every iron part is the same iron,
+## every steel part the same steel. Palette colours (stripe, trim, cloth,
+## cloth_dark) take their finish from the first plan part that wears them.
+const WATCH_FINISH: Dictionary = {
+	WATCH_IRON: Vector2(0.40, 0.52),
+	WATCH_STEEL: Vector2(0.68, 0.34),
+	WATCH_BRASS: Vector2(0.70, 0.34),
+	WATCH_LEATHER: Vector2(0.0, 0.90),
+	WATCH_LEATHER_DARK: Vector2(0.0, 0.88),
+	WATCH_WOOD: Vector2(0.0, 0.80),
+	WATCH_LAMP: Vector2(0.0, 0.40),
+}
 
 
 ## Which faction palette a watch group wears; "" when the group is unknown.
@@ -183,7 +199,8 @@ static func _gear_sphere(name: String, radius: float, pos: Vector3, colour: Colo
 ## The whole watch gear part plan. Coordinates are ModelRoot-local metres:
 ## +X is the guard's right, +Y is up from the soles, +Z is the guard's own
 ## forward (ModelRoot carries the half turn that faces the entity -Z).
-## Every part name is unique under the WatchGear parent.
+## Every part name is a unique plan label (node names are auto-generated: the
+## builder folds the parts per colour).
 static func watch_gear_plan(seed: int, watch_group: String) -> Array:
 	var pal: Dictionary = watch_palette(watch_group, seed)
 	var stripe: Color = pal["stripe"]
@@ -284,7 +301,8 @@ static func _watch_material(col: Color, metallic: float, roughness: float, emiss
 
 
 ## Build one guard's watch gear under a single `WatchGear` Node3D. Pure and
-## deterministic; materials are shared per colour+finish across the parts.
+## deterministic; materials are shared per colour (one per colour+emission) and
+## the parts fold per colour, so a gear is ~11 draws carrying the plan's weight.
 static func build_watch_gear(seed: int, watch_group: String) -> Node3D:
 	var root := Node3D.new()
 	root.name = WATCH_GEAR_NAME
@@ -301,24 +319,25 @@ static func build_watch_gear(seed: int, watch_group: String) -> Node3D:
 			continue
 		var d: Dictionary = spec
 		var mi := MeshInstance3D.new()
-		mi.name = str(d["name"])
 		mi.mesh = _watch_mesh(d)
 		if mi.mesh == null:
 			mi.free()
 			continue
 		var col: Color = d["colour"]
-		var metallic: float = float(d["metallic"])
-		var roughness: float = float(d["roughness"])
 		var emission: float = float(d["emission"])
-		var key: String = "%s|%.2f|%.2f|%.2f" % [str(col), metallic, roughness, emission]
+		var key: String = "%s|%.2f" % [col.to_html(false), emission]
 		if not mats.has(key):
-			mats[key] = _watch_material(col, metallic, roughness, emission)
+			var fin: Vector2 = WATCH_FINISH.get(col, Vector2(float(d["metallic"]), float(d["roughness"])))
+			mats[key] = _watch_material(col, fin.x, fin.y, emission)
 		mi.material_override = mats[key]
 		mi.position = d["pos"]
 		mi.rotation = d["rot"]
 		mi.layers = mi.layers | BodyFinish.BODY_LAYER
 		mi.set_meta("watch_gear", true)
 		root.add_child(mi)
+	# THE DRESS FOLD: one draw and one material per colour. Only auto-named
+	# leaves exist, so the merged nodes carry the whole plan's weight.
+	DressMerge.merge_under(root)
 	return root
 
 

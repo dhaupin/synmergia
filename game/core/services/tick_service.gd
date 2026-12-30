@@ -131,7 +131,23 @@ var _current_root_hash: PackedByteArray = PackedByteArray()
 ## Diff computed by Phase 3 for THIS tick, consumed by Phase 4.
 ## Phase 3 rotates _previous_root_hash at the end, so Phase 4 can no
 ## longer recover the tick's diff from the hash pair; it reads this.
-var _last_tick_diff: Array = []
+## T109: the setter bumps `_aoi_diff_epoch`, so the per-tick AOI index
+## rebuilds whenever the diff array is replaced (including direct
+## assignment from tests and probes).
+var _aoi_diff_epoch: int = 0
+var _last_tick_diff: Array = []:
+	set(value):
+		_last_tick_diff = value
+		_aoi_diff_epoch += 1
+
+## T109: the AOI index built ONCE per tick from the diff (zone lists + boxes,
+## instance lists, spatial entries bucketed by chunk key with the payload
+## decoded once, and the non-spatial entries). Phase 4 used to rescan and
+## re-decode the whole diff for EVERY client: at 50 clients x 5,200 entries
+## that was 7.85 ms/client, so 2,000 clients paid ~15.7 s per tick.
+var _aoi_index_key: String = ""
+var _aoi_index: Dictionary = {}
+var _aoi_index_diff: Array = []
 
 ## Flywheel momentum and sub-meters
 var _flywheel_momentum: float = 0.0
@@ -925,12 +941,15 @@ func _phase4_diff_emit() -> Dictionary:
 
 	for client_id in _connected_clients:
 		var emit_start := Time.get_ticks_msec()
+		# T109: resolve the client's LOD tier ONCE per tick (it walked the
+		# horde/zone services twice: once in _apply_lod, once in the payload).
+		var lod_level: int = _get_client_lod_level(client_id)
 
 		# Compute AOI diff for this client
 		var client_diff = _compute_aoi_diff(client_id)
 
 		# Apply LOD - distant clients get L1 summaries, not L0 detail
-		var lod_diff = _apply_lod(client_id, client_diff)
+		var lod_diff = _apply_lod(client_id, client_diff, lod_level)
 
 		# Flatten chunked AOI diff into T3 diff entry array for network transport
 		var diff_entries: Array = _flatten_aoi_diff(lod_diff)
@@ -941,7 +960,7 @@ func _phase4_diff_emit() -> Dictionary:
 				"tick": _tick_number,
 				"root_hash": _current_root_hash,
 				"diff": diff_entries,
-				"lod_level": _get_client_lod_level(client_id)
+				"lod_level": lod_level
 			}
 			NetworkManager.send_to_peer(client_id, payload)
 			client_count += 1
@@ -1121,21 +1140,98 @@ func _compute_aoi_diff(client_id: int) -> Dictionary:
 		if zid != null:
 			player_zone = str(zid)
 
-	# Prefer the diff Phase 3 computed for this tick (the hash pair is
-	# rotated at the end of Phase 3, so the recompute below only serves
-	# direct Phase 4 entry that never ran Phase 3 -- e.g. tests that set
-	# the hash pair by hand).
+	# T109: ONE index per tick. Prefer the diff Phase 3 computed for this tick
+	# (the hash pair is rotated at the end of Phase 3, so the recompute below
+	# only serves direct Phase 4 entry that never ran Phase 3 -- e.g. tests
+	# that set the hash pair by hand). The index is keyed by the diff epoch
+	# (a stash replacement) or the hash pair (a direct-entry recompute).
 	var full_diff: Array = _last_tick_diff
+	var index_key: String = "stash:%d" % _aoi_diff_epoch
 	if full_diff.is_empty() and _previous_root_hash.size() > 0 and _current_root_hash.size() > 0 and _previous_root_hash != _current_root_hash:
-		full_diff = _state_tree.diff_states(_previous_root_hash, _current_root_hash)
+		index_key = "pair:%s:%s" % [str(_previous_root_hash), str(_current_root_hash)]
+		if _aoi_index_key == index_key:
+			full_diff = _aoi_index_diff
+		else:
+			full_diff = _state_tree.diff_states(_previous_root_hash, _current_root_hash)
+	elif full_diff.is_empty():
+		full_diff = []
+	if _aoi_index_key != index_key:
+		_aoi_index = _build_aoi_index(full_diff)
+		_aoi_index_key = index_key
+		_aoi_index_diff = full_diff
+	var index: Dictionary = _aoi_index
 
 	var result: Dictionary = {}
 	for cx in range(min_cx, max_cx + 1):
 		for cz in range(min_cz, max_cz + 1):
 			result["%d_%d" % [cx, cz]] = []
 
-	var zone_boxes: Dictionary = {}
-	for entry in full_diff:
+	# The entries that ride the client's center chunk: its own zone, an
+	# overlapping zone box, the instance it is pinned to, and every
+	# non-spatial entry (the one delivery law, unchanged).
+	# Every list below is sorted by diff index; they are MERGED (linear), not
+	# sorted per client -- a 2,000-entry center list sorted per client was the
+	# remaining 3 ms/client.
+	var center_items: Array = []
+	var zones: Dictionary = index.get("zones", {})
+	for zone_id in zones:
+		var zd: Dictionary = zones[zone_id]
+		var box: Array = zd["box"]
+		var include: bool = (str(zone_id) == player_zone)
+		if not include and not box.is_empty() and _chunk_boxes_overlap(box, aoi_box):
+			include = true
+		if include:
+			center_items = _aoi_merge_sorted(center_items, zd["items"])
+
+	var instances: Dictionary = index.get("instances", {})
+	if not instances.is_empty():
+		# Deliver when the client's player is pinned to this instance
+		# (horde participants): ONE override lookup per client, not per entry.
+		var proj := get_node_or_null("/root/WorldStateProjection")
+		if proj != null and proj.has_method("get_entity_scope_override"):
+			var player_override: String = str(proj.get_entity_scope_override(player_id))
+			if player_override.begins_with("instance:"):
+				var scope_want: String = player_override.trim_prefix("instance:")
+				if instances.has(scope_want):
+					center_items = _aoi_merge_sorted(center_items, instances[scope_want])
+	# Every non-spatial entry always reaches the client (the one law, unchanged),
+	# even when no zone or instance entry matched.
+	center_items = _aoi_merge_sorted(center_items, index.get("nonspatial", []))
+
+	# Bucket [diff_index, entry] per chunk: spatial entries only for the AOI
+	# chunks that actually have any (the index is keyed by chunk), merged with
+	# the center list on the center chunk. The merge restores the exact
+	# pre-T109 diff order.
+	for cx in range(min_cx, max_cx + 1):
+		for cz in range(min_cz, max_cz + 1):
+			var ck: String = "%d_%d" % [cx, cz]
+			var items: Array = index["spatial"].get(ck, []) if index.get("spatial", {}).has(ck) else []
+			if ck == center_key and not center_items.is_empty():
+				items = _aoi_merge_sorted(items, center_items)
+			if items.is_empty():
+				continue
+			var bucket: Array = []
+			for it in items:
+				bucket.append(it[1])
+			result[ck] = bucket
+
+	return result
+
+
+## T109: build the per-tick AOI index from the diff. Every entry is classified
+## ONCE per tick (was once per client): zone entries keep their zone box and
+## ordered item list, instance entries their scope list, spatial entries are
+## decoded once and bucketed by their chunk key, and non-spatial entries ride
+## one list. Behaviour of the delivery law is unchanged; only WHERE the work
+## happens moves (from per-client to per-tick).
+func _build_aoi_index(diff: Array) -> Dictionary:
+	var zones: Dictionary = {}      # zone_id -> {"box": Array, "items": [[idx, entry]]}
+	var instances: Dictionary = {}  # scope -> [[idx, entry]]
+	var spatial: Dictionary = {}    # "cx_cz" -> [[idx, entry]]
+	var nonspatial: Array = []      # [[idx, entry]]
+	var n: int = 0
+	for entry in diff:
+		n += 1
 		if not entry is Array or entry.size() < 4:
 			continue
 		# T3 diff paths carry no leading slash (e.g. "world/zones/...");
@@ -1143,44 +1239,25 @@ func _compute_aoi_diff(client_id: int) -> Dictionary:
 		var path: String = str(entry[0])
 		if not path.begins_with("/"):
 			path = "/" + path
-
-		# --- Zone-scoped half (horde entities + player live state) ---
 		if path.begins_with("/world/zones/"):
 			var zone_id: String = _zone_id_from_path(path)
 			if zone_id == "":
 				continue
-			if not zone_boxes.has(zone_id):
-				zone_boxes[zone_id] = _zone_chunk_box(zone_id)
-			var box: Array = zone_boxes[zone_id]
-			var include: bool = zone_id == player_zone
-			if not include and not box.is_empty() and _chunk_boxes_overlap(box, aoi_box):
-				include = true
-			if include:
-				if not result.has(center_key):
-					result[center_key] = []
-				result[center_key].append(entry)
+			if not zones.has(zone_id):
+				zones[zone_id] = {"box": _zone_chunk_box(zone_id), "items": []}
+			(zones[zone_id]["items"] as Array).append([n, entry])
 			continue
-
-		# --- Instance-scoped half (dungeon/arena hordes) ---
 		if path.begins_with("/world/instances/"):
 			var scope: String = _instance_scope_from_path(path)
 			if scope == "":
 				continue
-			# Deliver when the client's player is pinned to this instance
-			# (horde participants) or inside it via zone membership
-			# (ZoneManager tracks dungeon zones as instance:<scope> for
-			# these hordes' residents). Everyone else never sees it.
-			var pinned: String = "instance:" + scope
-			var proj := get_node_or_null("/root/WorldStateProjection")
-			if proj != null and proj.has_method("get_entity_scope_override"):
-				var player_override: String = str(proj.get_entity_scope_override(player_id))
-				if player_override == pinned:
-					if not result.has(center_key):
-						result[center_key] = []
-					result[center_key].append(entry)
+			if not instances.has(scope):
+				instances[scope] = []
+			(instances[scope] as Array).append([n, entry])
 			continue
-
-		# --- Everything else ---
+		# Everything else: decode the payload ONCE (not per client) to learn
+		# whether the entry is spatial; a position-bearing entry rides its
+		# chunk key, a non-spatial entry always reaches the client.
 		var value_bytes: PackedByteArray = entry[3]
 		if value_bytes == null or value_bytes.size() == 0:
 			continue
@@ -1188,21 +1265,42 @@ func _compute_aoi_diff(client_id: int) -> Dictionary:
 		if value is Dictionary and value.has("position_x"):
 			var ex: float = float(value.get("position_x", 0.0))
 			var ez: float = float(value.get("position_z", 0.0))
-			var cx := int(floor(ex / float(CHUNK_SIZE)))
-			var cz := int(floor(ez / float(CHUNK_SIZE)))
-			if cx >= min_cx and cx <= max_cx and cz >= min_cz and cz <= max_cz:
-				var key: String = "%d_%d" % [cx, cz]
-				if not result.has(key):
-					result[key] = []
-				result[key].append(entry)
+			var key: String = "%d_%d" % [int(floor(ex / float(CHUNK_SIZE))), int(floor(ez / float(CHUNK_SIZE)))]
+			if not spatial.has(key):
+				spatial[key] = []
+			(spatial[key] as Array).append([n, entry])
 		else:
-			# Character progress and other non-spatial state always
-			# reaches its owner.
-			if not result.has(center_key):
-				result[center_key] = []
-			result[center_key].append(entry)
+			nonspatial.append([n, entry])
+	return {"zones": zones, "instances": instances, "spatial": spatial, "nonspatial": nonspatial}
 
-	return result
+
+## T109: merge two [diff_index, entry] lists that are each sorted by index.
+## Linear in the output; returns an input list unchanged when the other is empty.
+static func _aoi_merge_sorted(a: Array, b: Array) -> Array:
+	if a.is_empty():
+		return b
+	if b.is_empty():
+		return a
+	var out: Array = []
+	var na: int = a.size()
+	var nb: int = b.size()
+	var ia: int = 0
+	var ib: int = 0
+	while ia < na and ib < nb:
+		if int((a[ia] as Array)[0]) <= int((b[ib] as Array)[0]):
+			out.append(a[ia])
+			ia += 1
+		else:
+			out.append(b[ib])
+			ib += 1
+	while ia < na:
+		out.append(a[ia])
+		ia += 1
+	while ib < nb:
+		out.append(b[ib])
+		ib += 1
+	return out
+
 
 ## Extract the zone id from a zone-scoped tree path:
 ## "/world/zones/<zone>/..." -> "<zone>" ("" when the shape is wrong).
@@ -1253,8 +1351,8 @@ func _chunk_boxes_overlap(a: Array, b: Array) -> bool:
 			and int(a[2]) <= int(b[3]) and int(b[2]) <= int(a[3])
 
 ## Apply LOD to a diff - distant/degraded clients get L1 summaries.
-func _apply_lod(client_id: int, diff: Dictionary) -> Dictionary:
-	var level := _get_client_lod_level(client_id)
+func _apply_lod(client_id: int, diff: Dictionary, lod_level: int = -1) -> Dictionary:
+	var level: int = lod_level if lod_level >= 0 else _get_client_lod_level(client_id)
 	if level <= 0:
 		return diff
 	# L1 summary: strip payload bytes on the high-volume live half

@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "human_prayer_of_mending"
 display_name = "Prayer of Mending"
 description = "A prayer that mends the target and, from the epic band up, every nearby ally as well (uncapped at the top tiers)."
+icon_path = "res://icons/skills/human_prayer_of_mending.png"
 skill_type = 5
 target_type = 0
 mana_cost = 35

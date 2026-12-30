@@ -297,7 +297,7 @@ func _run() -> void:
 	# Headless MultiMesshes do not keep per-instance buffers, so the seat law
 	# is pinned from the builder source: every new builder seats through
 	# detail_seat_radial and raises its stems/crests with _y_scaled_basis.
-	var pl_src: String = FileAccess.get_file_as_string("res://core/world/prop_layer.gd")
+	var pl_src: String = (FileAccess.get_file_as_string("res://core/world/prop_layer.gd") + "\n" + FileAccess.get_file_as_string("res://core/world/prop_stream.gd") + "\n" + FileAccess.get_file_as_string("res://core/world/prop_builders.gd"))
 	var r12_src: String = pl_src.substr(pl_src.find("## Pan scrub (round 12)"))
 	r12_src = r12_src.substr(0, r12_src.find("## Detail prop build:"))
 	_check("R4e every round-12 builder seats through detail_seat_radial and no raw radius + lift",
@@ -335,6 +335,25 @@ func _run() -> void:
 		if mmi == null or not (mmi.material_override is ShaderMaterial) or mmi.material_override.shader != sh:
 			detail_mats_ok = false
 	_check("R4i every new batch part rides the foliage wind shader", detail_mats_ok)
+	# R4j (T097 clipmap primitive audit): the wildflower parts stay on their
+	# cheap dedicated meshes -- an 8-tri bloom and a 6-tri open stem tube. The
+	# family used to ride the 70-tri stone sphere and the 36-tri capped
+	# cylinder: 18,955 blooms made those two parts 96% of the whole globe
+	# MultiMesh triangle bill (2.01M of 2.10M).
+	var wf_head: MultiMeshInstance3D = _mmi(holder, "Wildflower")
+	var wf_stem: MultiMeshInstance3D = _mmi(holder, "WildflowerStem")
+	var wf_ht: int = -1
+	var wf_st: int = -1
+	if wf_head != null and wf_head.multimesh != null and wf_head.multimesh.mesh != null:
+		wf_ht = wf_head.multimesh.mesh.get_faces().size() / 3
+	if wf_stem != null and wf_stem.multimesh != null and wf_stem.multimesh.mesh != null:
+		wf_st = wf_stem.multimesh.mesh.get_faces().size() / 3
+	_check("R4j wildflower parts ride the cheap dedicated meshes (bloom=%d stem=%d tris; bloom<=8 stem<=6)" % [wf_ht, wf_st],
+		wf_ht >= 1 and wf_ht <= 8 and wf_st >= 1 and wf_st <= 6)
+	_check("R4j the wildflower part meshes are cached (same instance on second call)",
+		wf_head != null and wf_stem != null
+		and layer._wildflower_bloom_mesh() == wf_head.multimesh.mesh
+		and layer._wildflower_stem_mesh() == wf_stem.multimesh.mesh)
 
 	# --- R5: wildflower palette and hue drift ---------------------------
 	var pal: Array = layer._wildflower_palette()
@@ -371,9 +390,12 @@ func _run() -> void:
 		layer._register_land_harvest(rec2)
 	_check("R6 new kinds are decorative and register NO harvest node (%d -> %d)" % [
 		before_reg, layer._land_registered.size()], layer._land_registered.size() == before_reg)
-	var src: String = FileAccess.get_file_as_string("res://core/world/prop_layer.gd")
-	var harvest_src: String = src.substr(src.find("func _register_land_harvest("))
-	harvest_src = harvest_src.substr(0, harvest_src.find("\nfunc ", 10))
+	var src: String = (FileAccess.get_file_as_string("res://core/world/prop_layer.gd") + "\n" + FileAccess.get_file_as_string("res://core/world/prop_stream.gd") + "\n" + FileAccess.get_file_as_string("res://core/world/prop_builders.gd"))
+	var harvest_src: String = src.substr(src.find("func _register_land_harvest(layer,"))
+	var hcut: int = harvest_src.find("\nfunc ", 10)
+	if hcut < 0:
+		hcut = harvest_src.find("\nstatic func ", 10)
+	harvest_src = harvest_src.substr(0, hcut)
 	_check("R6b harvest law still lists only MUSHROOM/ORE/BUSH",
 		harvest_src.contains("KIND_MUSHROOM") and harvest_src.contains("KIND_ORE")
 		and harvest_src.contains("KIND_BUSH")

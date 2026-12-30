@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "akkan_pounce"
 display_name = "Pounce"
 description = "Leaps at a target and strikes, dealing massive melee damage and briefly stunning."
+icon_path = "res://icons/skills/akkan_pounce.png"
 skill_type = 1
 target_type = 0
 mana_cost = 22

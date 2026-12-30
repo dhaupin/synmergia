@@ -176,11 +176,82 @@ const FOG_SKY_AFFECT: float = 0.35
 const TONEMAP_WHITE: float = 5.4
 const TONEMAP_EXPOSURE: float = 1.0
 
+## --- T139: the real atmosphere -------------------------------------------------
+## SkyLaw is the ONE author of the world's Environment: build_environment()
+## writes the HIGH look from the constants below, apply()/apply_moon() drive the
+## clock half (sky, fog, exposure, grade, moon) every frame. The old
+## data/roots/world/environment.tres stub had no runtime reader (the runtime
+## Environment was always built here) and T140 cut it as an orphan; nothing
+## loads that path now.
+## AgX holds the sunlit snow and the sun disc without the filmic curve's hard
+## shoulder: white point and contrast are the AgX dials (ignored by FILMIC).
+const TONEMAP_MODE: int = Environment.TONE_MAPPER_AGX
+const AGX_WHITE: float = 16.0
+const AGX_CONTRAST: float = 1.12
+## Exposure follows the one clock: 1.12 at high day (AgX holds midtones a
+## touch low against the old filmic curve), 1.2 at night so the moonlit ground
+## stays readable without washing the sky.
+const EXPOSURE_DAY: float = 1.12
+const EXPOSURE_NIGHT: float = 1.2
+## Light grade (brightness / contrast / saturation) on the rendered frame.
+## AgX desaturates highlights; a small saturation lift keeps the meadow and
+## the trail colours alive without tinting the whole world.
+const GRADE_BRIGHTNESS: float = 1.0
+const GRADE_CONTRAST: float = 1.04
+const GRADE_SATURATION: float = 1.10
+
+## Height fog: ground mist that pools in valleys and thins on the hill line
+## (Godot's fog_height / fog_height_density, exponential fog mode). The height
+## is in world Y metres of the globe's local frame (spawn plaza is y = 0).
+## Distance fog still does the aerial perspective; height fog adds the low
+## layer the eye reads as air near the ground. The density is a gentle low
+## mist: at 0.008 a path 2.5 m below fog_height adds under 1% per 10 m, so
+## the near view stays crisp and only hollows and sea-level distance soften.
+const FOG_HEIGHT: Dictionary = {
+	QualityTierRef.LOW: 2.0,
+	QualityTierRef.MEDIUM: 2.5,
+	QualityTierRef.HIGH: 3.0,
+}
+const FOG_HEIGHT_DENSITY: Dictionary = {
+	QualityTierRef.LOW: 0.006,
+	QualityTierRef.MEDIUM: 0.008,
+	QualityTierRef.HIGH: 0.010,
+}
+## Fog warms toward the sun: the low sun scatters in the haze on its side.
+const FOG_SUN_SCATTER: float = 0.12
+## The fog's dusk light: the amber hour the physical sky paints near the
+## horizon, so the far ridge sinks into warm air instead of cold blue.
+const FOG_DUSK: Color = Color(0.86, 0.50, 0.30)
+
+## The sun's arc: one day per phase, dawn east at 0.0, noon at 0.25 (high,
+## tilted south), dusk west at 0.5, night below the horizon. The tilt is about
+## the EAST-WEST axis, so the horizon crossings stay at phase 0.0 and 0.5.
+const ARC_TILT_DEG: float = 28.0
+## The sun light: energy and colour are the scattering's own story -- the
+## floor and noon ceiling are unchanged from the old sun, the low sun loses
+## energy and warms to amber as its light crosses more air.
+const SUN_LIGHT_NIGHT: float = 0.18
+const SUN_LIGHT_DAY: float = 1.20
+const SUN_LIGHT_DAY_COLOR: Color = Color(1.0, 0.955, 0.87)
+const SUN_LIGHT_LOW_COLOR: Color = Color(1.0, 0.60, 0.32)
+
+## The moon's paint in the sky: a silver-blue halo and a broad lift on the
+## moon's half of the night sky, driven by the same fill energy the moon light
+## rides (a new moon keeps a floor, so the night sky is never dead black).
+const MOON_SKY_COLOR: Color = Color(0.62, 0.72, 0.95)
+const MOON_SKY_FLOOR: float = 0.22
+const MOON_SKY_RAMP_HI: float = 0.45
+
 ## The sun's shadow footprint. The clipmap's near ring is ~180 m, so a 4-split
 ## cascade ending there spends every shadow texel where the player can see the
 ## ground; beyond it the terrain is a lit heightfield, which at that distance
-## is indistinguishable.
+## is indistinguishable. HIGH keeps that planet law; MEDIUM and LOW (a web
+## client at 720-1080p, phones) end the far cascade sooner, so the shadow pass
+## draws less of the view and the far cascades stay dense instead of covering
+## sub-pixel shadows. One reader: `shadow_distance()`.
 const SHADOW_MAX_DISTANCE: float = 180.0
+const SHADOW_MAX_DISTANCE_MEDIUM: float = 120.0
+const SHADOW_MAX_DISTANCE_LOW: float = 80.0
 const SHADOW_SPLIT_1: float = 0.10
 const SHADOW_SPLIT_2: float = 0.25
 const SHADOW_SPLIT_3: float = 0.50
@@ -231,7 +302,10 @@ static func night_factor(phase: float) -> float:
 ## colour is the fill, because a night sky is a black sheet). Continuous in
 ## between, so dusk fades rather than switching source.
 static func ambient_sky_contribution(phase: float) -> float:
-	return smoothstep(0.0, 0.35, day_factor(phase))
+	# T139: the window reaches higher than the old 0.35 so a low golden-hour sun
+	# (day 0.38) blends toward the moon-blue fill instead of handing the ground
+	# the full, now physically bright, twilight sky radiance; noon is still 1.0.
+	return smoothstep(0.02, 0.55, day_factor(phase))
 
 
 ## The practical lamp's energy at a phase: exactly 0.0 through the day (a dark
@@ -295,6 +369,21 @@ static func push_body_fill(light: DirectionalLight3D, cam_basis: Basis, phase: f
 	light.light_energy = body_fill_energy(phase)
 	light.light_color = body_fill_color(phase)
 	light.basis = body_fill_basis(cam_basis)
+
+
+## A decorative omni lamp's useful reach IS its `omni_range` (attenuation is
+## zero there); distance fade drops the lamp out of the clustered light list
+## once the camera is past that reach instead of keeping every harbor, forge,
+## portal and shrine lamp active world-wide (T097 idle lights). `begin_m` < 0
+## uses the light's own range; `length_m` < 0 uses half the range. The output
+## inside the range is untouched: the fade starts where attenuation reaches 0.
+static func fade_omni(light: OmniLight3D, begin_m: float = -1.0, length_m: float = -1.0) -> void:
+	if light == null:
+		return
+	var r: float = maxf(light.omni_range, 0.01)
+	light.distance_fade_enabled = true
+	light.distance_fade_begin = r if begin_m < 0.0 else begin_m
+	light.distance_fade_length = (r * 0.5) if length_m < 0.0 else length_m
 
 
 ## The direction a lamp must TRAVEL to look like moonlight: from the moon in
@@ -392,29 +481,48 @@ static func lamp_offset_refusal(body: Node3D) -> String:
 
 
 ## Build the world's Environment. Call once at world build; drive it with
-## `apply()`. The tier decides which of the expensive halves exist at all.
+## `apply()`/`apply_moon()`. Every call builds a fresh Environment with its own
+## Sky and ShaderMaterial, so two worlds never share shader uniforms. The HIGH
+## row is authored here in full (AgX + exposure, light grade, distance + height
+## fog, glow, SSAO and SSIL); the cheaper bands take only the cuts their row
+## names: fog density and height by tier, glow and grade off on LOW, SSAO and
+## SSIL only on HIGH (Forward+; the web's Compatibility client never enables
+## them).
 static func build_environment(tier: String = "") -> Environment:
 	var t: String = tier if not tier.is_empty() else QualityTierRef.id()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_SKY
-	e.sky = _build_sky(t)
+	e.sky = authored_sky(t)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	# The colour the sky-contribution blend falls back to at night; high day
 	# keeps contribution 1.0, so this is the moon fill, not a day tint.
 	e.ambient_light_color = MOON_AMBIENT
 	e.ambient_light_sky_contribution = 1.0
 	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	# Tone curve: AgX holds the sunlit snowfield and the sun disc without the
+	# filmic shoulder's cut. Exposure is pushed per frame (SkyLaw.apply).
+	e.tonemap_mode = TONEMAP_MODE
 	e.tonemap_white = TONEMAP_WHITE
-	e.tonemap_exposure = TONEMAP_EXPOSURE
-	# Aerial perspective: the far clipmap ring fades into the sky it sits under.
+	e.tonemap_exposure = EXPOSURE_DAY
+	e.tonemap_agx_white = AGX_WHITE
+	e.tonemap_agx_contrast = AGX_CONTRAST
+	# Light grade: a small contrast and saturation lift (AgX is gentle).
+	e.adjustment_enabled = true
+	e.adjustment_brightness = GRADE_BRIGHTNESS
+	e.adjustment_contrast = GRADE_CONTRAST
+	e.adjustment_saturation = GRADE_SATURATION
+	# Aerial perspective + height fog: the far clipmap ring fades into the sky
+	# it sits under, and low ground mist pools below fog_height.
 	e.fog_enabled = true
 	e.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	e.fog_density = float(FOG_DENSITY.get(t, FOG_DENSITY[QualityTierRef.HIGH]))
-	e.fog_light_color = horizon_color(0.25)
+	e.fog_light_color = fog_light_color(0.25)
 	e.fog_light_energy = 1.0
 	e.fog_aerial_perspective = AERIAL_PERSPECTIVE
 	e.fog_sky_affect = FOG_SKY_AFFECT
+	e.fog_height = float(FOG_HEIGHT.get(t, FOG_HEIGHT[QualityTierRef.HIGH]))
+	e.fog_height_density = float(FOG_HEIGHT_DENSITY.get(t, FOG_HEIGHT_DENSITY[QualityTierRef.HIGH]))
+	e.fog_sun_scatter = FOG_SUN_SCATTER
 	if t != QualityTierRef.LOW:
 		# Bloom: the sun, the moon and every emissive prop read as light rather
 		# than as painted colour. Cheap (a few mip passes), so MEDIUM carries it.
@@ -423,12 +531,29 @@ static func build_environment(tier: String = "") -> Environment:
 		e.glow_bloom = 0.04
 		e.glow_hdr_threshold = 1.0
 		e.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	else:
+		# LOW: no bloom and no grade pass.
+		e.glow_enabled = false
+		e.adjustment_enabled = false
 	if t == QualityTierRef.HIGH:
 		# Grounding: a rock or a trunk sits IN the terrain instead of on it.
 		e.ssao_enabled = true
-		e.ssao_radius = 1.4
-		e.ssao_intensity = 1.6
+		e.ssao_radius = 1.6
+		e.ssao_intensity = 1.8
 		e.ssao_power = 1.5
+		e.ssao_detail = 0.5
+		e.ssao_horizon = 0.06
+		e.ssao_light_affect = 0.12
+		# SSIL: one bounce of indirect colour off the lit ground and walls, so
+		# shade picks up the meadow instead of pure blue sky fill.
+		e.ssil_enabled = true
+		e.ssil_radius = 3.0
+		e.ssil_intensity = 1.0
+		e.ssil_sharpness = 0.98
+		e.ssil_normal_rejection = 1.0
+	# Seed the clock uniforms at noon so the built Environment carries concrete
+	# values from frame zero (globe_world calls apply() on the same frame).
+	apply(e, 0.25)
 	return e
 
 
@@ -443,7 +568,8 @@ static func apply(e: Environment, phase: float) -> void:
 	# blend (the reason the village is not a field of black cutouts).
 	e.ambient_light_color = MOON_AMBIENT
 	e.ambient_light_sky_contribution = ambient_sky_contribution(phase)
-	e.fog_light_color = horizon
+	e.fog_light_color = fog_light_color(phase)
+	e.tonemap_exposure = exposure_for(phase)
 	if e.sky == null or e.sky.sky_material == null:
 		return
 	var mat = e.sky.sky_material
@@ -460,11 +586,105 @@ static func apply(e: Environment, phase: float) -> void:
 		mat.set_shader_parameter("u_cloud_shade", cloud_shade_color(phase))
 		mat.set_shader_parameter("u_sun_color", sun_paint_color(phase))
 		mat.set_shader_parameter("u_dusk", dusk_factor(day_factor(phase)))
+		# One owner for the sun direction and the scattering weight (the shader
+		# needs no clock of its own).
+		mat.set_shader_parameter("u_sun_dir", sun_direction(phase))
+		mat.set_shader_parameter("u_scatter", scatter_weight(phase))
+		mat.set_shader_parameter("u_moon_color", MOON_SKY_COLOR)
 	elif mat is ProceduralSkyMaterial:
 		mat.sky_top_color = zenith_color(phase)
 		mat.sky_horizon_color = horizon
 		mat.ground_horizon_color = horizon.darkened(0.25)
 		mat.ground_bottom_color = horizon.darkened(GROUND_TINT)
+
+
+## The fog's light colour at a phase: day blue lifted toward the warm haze,
+## dusk amber (matching the scattering horizon), night deep blue. Distance fog
+## takes this colour at full aerial perspective, so the far ridge always meets
+## air of the same hour as the sky behind it.
+static func fog_light_color(phase: float) -> Color:
+	var day: float = day_factor(phase)
+	var base: Color = NIGHT_BG.lerp(DAY_BG, day)
+	return base.lerp(FOG_DUSK, dusk_factor(day) * 0.72).lerp(DAY_HAZE, day * 0.2)
+
+
+## Push the live moon into the sky: a silver-blue halo and a broad lift on the
+## moon's half of the night sky, weighted by the same fill energy the moon
+## light rides (`moon_fill_energy`), so the glow is brightest at full moon and
+## still present at a new moon. A zero direction means no moon is up: the glow
+## drops to 0 and the stars carry the night. Idempotent and cheap.
+static func apply_moon(e: Environment, phase: float, moon_dir: Vector3, lit_fraction: float) -> void:
+	if e == null or e.sky == null or not (e.sky.sky_material is ShaderMaterial):
+		return
+	var mat: ShaderMaterial = e.sky.sky_material
+	if moon_dir.length_squared() <= 0.000001:
+		mat.set_shader_parameter("u_moon_dir", Vector3.ZERO)
+		mat.set_shader_parameter("u_moon_glow", 0.0)
+		return
+	mat.set_shader_parameter("u_moon_dir", moon_dir.normalized())
+	mat.set_shader_parameter("u_moon_color", MOON_SKY_COLOR)
+	mat.set_shader_parameter("u_moon_glow", moon_sky_glow(phase, lit_fraction))
+
+
+## The moon's weight in the night sky in [0, 1]: filled by the moon's lit
+## fraction with a floor at a new moon, and ramped in with the night weight.
+static func moon_sky_glow(phase: float, lit_fraction: float) -> float:
+	var lit: float = clampf(lit_fraction, 0.0, 1.0)
+	var shape: float = MOON_SKY_FLOOR + (1.0 - MOON_SKY_FLOOR) * lit
+	return shape * smoothstep(0.0, MOON_SKY_RAMP_HI, night_factor(phase))
+
+
+## The sun's direction on its daily arc (unit vector, ground -> sun). One
+## owner: SkySun rides it, the dome's scattering reads it, the moon's
+## terminator reads it. Dawn east at phase 0.0, noon high at 0.25 (tilted
+## south by ARC_TILT_DEG about the east-west axis, so the horizon crossings
+## stay at 0.0 and 0.5), dusk west at 0.5, below the horizon at night.
+static func sun_direction(phase: float) -> Vector3:
+	var angle: float = fposmod(phase, 1.0) * TAU
+	var tilt: float = deg_to_rad(ARC_TILT_DEG)
+	return Vector3(cos(angle), sin(angle) * cos(tilt), sin(angle) * sin(tilt)).normalized()
+
+
+## The sun's elevation in [-1, 1] at a phase (the y of sun_direction). 0 at
+## dawn and dusk, cos(ARC_TILT_DEG) at noon, negative through the night.
+static func sun_elevation(phase: float) -> float:
+	return sin(fposmod(phase, 1.0) * TAU) * cos(deg_to_rad(ARC_TILT_DEG))
+
+
+## How warm the sun's own light is at a phase: 1 at the horizon, 0 once it is
+## well up. Drives both the sun light's colour and the sky's scattering weight.
+static func sun_warmth(phase: float) -> float:
+	return 1.0 - smoothstep(0.06, 0.62, sun_elevation(phase))
+
+
+## The sun light's colour: near-white gold at noon, amber low over the
+## horizon (the same extinction that reddens a sunset).
+static func sun_light_color(phase: float) -> Color:
+	return SUN_LIGHT_DAY_COLOR.lerp(SUN_LIGHT_LOW_COLOR, sun_warmth(phase) * 0.9)
+
+
+## The sun light's energy at a phase: the old floor/ceiling, with the low-sun
+## share trimmed by air mass so a golden hour is dimmer and warmer, not the
+## same white key painted orange. Noon is exactly SUN_LIGHT_DAY, night floor.
+static func sun_light_energy(phase: float) -> float:
+	var day: float = day_factor(phase)
+	var high: float = smoothstep(0.06, 0.62, sun_elevation(phase))
+	# Low sun crosses far more air: at the horizon the key keeps 35% of its
+	# altitude share (~41% at golden hour), so dusk reads as failing light.
+	return SUN_LIGHT_NIGHT + (SUN_LIGHT_DAY - SUN_LIGHT_NIGHT) * day * (0.35 + 0.65 * high)
+
+
+## How much of the dome is the physical scattering at a phase: 1 through day
+## and golden hour, 0 by the time the sun is well under the horizon (then the
+## painted night sky, stars and moon take over). Continuous, never a switch.
+static func scatter_weight(phase: float) -> float:
+	return smoothstep(-0.14, 0.04, sun_elevation(phase))
+
+
+## Exposure at a phase: EXPOSURE_DAY at high day, lifted to EXPOSURE_NIGHT at
+## deep night, smooth through dusk so nothing pops.
+static func exposure_for(phase: float) -> float:
+	return lerpf(EXPOSURE_NIGHT, EXPOSURE_DAY, smoothstep(0.0, 0.5, day_factor(phase)))
 
 
 ## Cloud paint at a phase: day white, dusk amber, night slate. The amber pass
@@ -495,10 +715,15 @@ static func cloud_speed(tier: String = "") -> float:
 	return float(CLOUD_SPEED.get(t, CLOUD_SPEED[QualityTierRef.HIGH]))
 
 
-## The sky dome: SkyLaw's own shader (gradient, sun disc + halo, drifting
-## clouds, stars). The tier decides whether clouds exist at all; radiance is
-## 256 because Godot's realtime sky path only supports that size.
-static func _build_sky(tier: String = "") -> Sky:
+## The sky dome: SkyLaw's own shader (scattering atmosphere, sun disc + halo,
+## moon glow, drifting clouds, stars). The tier decides whether clouds exist at
+## all; radiance is 256 because Godot's realtime sky path only supports that
+## size.
+## The radiance map is refreshed INCREMENTALLY across frames instead of being
+## recomputed in full every frame (PROCESS_MODE_REALTIME): the day clock and the
+## cloud drift move slowly, so ambient light and reflections still follow the
+## sky while the per-frame sky cost drops.
+static func authored_sky(tier: String = "") -> Sky:
 	var t: String = tier if not tier.is_empty() else QualityTierRef.id()
 	var sky := Sky.new()
 	var mat := ShaderMaterial.new()
@@ -508,10 +733,25 @@ static func _build_sky(tier: String = "") -> Sky:
 	mat.set_shader_parameter("u_sun_color", SUN_PAINT_DAY)
 	mat.set_shader_parameter("u_dusk", 0.0)
 	mat.set_shader_parameter("u_haze", SKY_HAZE)
+	mat.set_shader_parameter("u_star_richness", 1.0)
+	mat.set_shader_parameter("u_moon_dir", Vector3.ZERO)
+	mat.set_shader_parameter("u_moon_glow", 0.0)
 	sky.sky_material = mat
-	sky.process_mode = Sky.PROCESS_MODE_REALTIME
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 	sky.radiance_size = Sky.RADIANCE_SIZE_256
 	return sky
+
+
+## The sun's shadow footprint for one tier, in metres: HIGH is the authored
+## planet law, MEDIUM and LOW stop the far cascade sooner (see the constants).
+static func shadow_distance(tier: String = "") -> float:
+	var t: String = tier if not tier.is_empty() else QualityTierRef.id()
+	match t:
+		QualityTierRef.MEDIUM:
+			return SHADOW_MAX_DISTANCE_MEDIUM
+		QualityTierRef.LOW:
+			return SHADOW_MAX_DISTANCE_LOW
+	return SHADOW_MAX_DISTANCE
 
 
 ## Configure a sun light's shadows for a planet-scale clipmap. Without this the
@@ -525,7 +765,7 @@ static func configure_sun(light: DirectionalLight3D, tier: String = "") -> void:
 	if not light.shadow_enabled:
 		return
 	light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	light.directional_shadow_max_distance = SHADOW_MAX_DISTANCE
+	light.directional_shadow_max_distance = shadow_distance(t)
 	light.directional_shadow_split_1 = SHADOW_SPLIT_1
 	light.directional_shadow_split_2 = SHADOW_SPLIT_2
 	light.directional_shadow_split_3 = SHADOW_SPLIT_3

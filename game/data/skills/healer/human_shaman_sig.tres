@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "human_shaman_sig"
 display_name = "Soul Link"
 description = "SIGNATURE Akkan Shaman technique through human connection. Links multiple allies to share incoming healing and damage."
+icon_path = "res://icons/skills/human_shaman_sig.png"
 skill_type = 5
 target_type = 2
 mana_cost = 140

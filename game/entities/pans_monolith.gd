@@ -58,12 +58,15 @@ static func build(parent: Node3D, planet_radius: float, surface_lift: float,
 	## THE PLINTH: a broad sun-baked step, half-sunk in the pan (the
 	## climbing bank's first hold).
 	var plinth := _box(pans, Vector3(0, 0.5, 0), Vector3(6.4, 1.0, 6.4), _SAND)
+	plinth.name = "PansPlinth"
 	## THE OBELISK: the desert's own marker -- a tapered shaft, 13.55 m
 	## tall, its band rows carved with the salt-wind cuts.
 	var shaft := _frustum(pans, Vector3(0, (SHAFT_BASE_Y + SHAFT_TOP_Y) * 0.5, 0),
 		SHAFT_TOP_Y - SHAFT_BASE_Y, SHAFT_BASE_W, SHAFT_TOP_W, _SANDCUT)
+	shaft.name = "PansShaft"
 	## THE CAPSTONE: a low bronze prism crowning the shaft (Concord capsule).
 	var capstone := _prism(pans, Vector3(0, 15.2, 0), Vector3(3.0, 1.3, 3.0), _BRONZE)
+	capstone.name = "PansCapstone"
 	_pans_detail(plinth, shaft, capstone)
 	## THE GUIDESTONES: two squat cairns flanking the approach arc
 	## (the cartway's dyslexic cousins -- the pans is far country).
@@ -129,12 +132,14 @@ static func build(parent: Node3D, planet_radius: float, surface_lift: float,
 	## ROUND 12: the atoll dress around the apron -- salt crystals, a broken
 	## colonnade, wind stakes, dry reeds, glyph plaques and brazier points.
 	_atoll_dress(pans)
-	# THE DRESS MERGE: the atoll dress is ~700 unnamed primitives, one draw each.
-	# Folded per material (DressMerge) it is a handful of draws; a NAMED part (a
-	# brazier prong, a crystal) is a reference handle and is left alone.
-	DressMerge.merge_under(pans.get_node_or_null("PansAtollDress") if pans.get_node_or_null("PansAtollDress") != null else pans)
-
+	# THE DRESS MERGE: the atoll dress, the moor and the obelisk's detail are ~900
+	# primitives, one draw each. Folded per material (DressMerge) the whole install
+	# is a handful of draws. Only structural handles stay named: the three monolith
+	# nodes (PansPlinth, PansShaft, PansCapstone), the moor with its bollard and
+	# ring, the atoll dress root and its per-piece group nodes, and each pillar's
+	# capital or breach. After attach so the collider's AABB is the authored one.
 	PropCollider.attach(pans)
+	DressMerge.merge_under(pans)
 	return pans
 
 
@@ -235,8 +240,7 @@ static func _pans_detail(plinth: Node3D, shaft: Node3D, capstone: Node3D) -> voi
 			_box(plinth, Vector3(sx * 4.34, -0.31, sz * 4.34), Vector3(0.7, 0.06, 0.7), _BRONZE)
 	# Bronze offering bowls on the plinth shoulders, embers glowing.
 	for sx in [-1.0, 1.0]:
-		var bowl := _cyl(plinth, Vector3(sx * 2.78, 0.66, 0), 0.22, 0.32, _SANDCUT)
-		bowl.name = "OfferingBowl%d" % (0 if sx < 0.0 else 1)
+		_cyl(plinth, Vector3(sx * 2.78, 0.66, 0), 0.22, 0.32, _SANDCUT)
 		_cyl(plinth, Vector3(sx * 2.78, 0.87, 0), 0.32, 0.14, _BRONZE)
 		_torus(plinth, Vector3(sx * 2.78, 0.95, 0), 0.27, 0.36, _GILT)
 		_sphere(plinth, Vector3(sx * 2.78, 0.95, 0), 0.15, _GLOW)
@@ -245,8 +249,7 @@ static func _pans_detail(plinth: Node3D, shaft: Node3D, capstone: Node3D) -> voi
 	for wi in range(wps.size()):
 		var wp: Vector2 = wps[wi]
 		var wy: float = -0.5
-		var stone := _box(plinth, Vector3(wp.x, wy + 0.34, wp.y), Vector3(0.62, 0.68, 0.62), _SAND)
-		stone.name = "Waystone%d" % wi
+		_box(plinth, Vector3(wp.x, wy + 0.34, wp.y), Vector3(0.62, 0.68, 0.62), _SAND)
 		_box(plinth, Vector3(wp.x, wy + 0.72, wp.y), Vector3(0.7, 0.1, 0.7), _SANDCUT)
 		_sphere(plinth, Vector3(wp.x, wy + 0.82, wp.y), 0.09, _BRONZE)
 		var inward: Vector2 = -wp.normalized()
@@ -255,33 +258,25 @@ static func _pans_detail(plinth: Node3D, shaft: Node3D, capstone: Node3D) -> voi
 		else:
 			_box(plinth, Vector3(wp.x + inward.x * 0.34, wy + 0.38, wp.y + inward.y * 0.34), Vector3(0.3, 0.26, 0.05), _GLOW)
 	# Gilt corner edge bands in three segments that follow the taper.
-	var peb_i: int = 0
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
 			for ey in [2.8, 7.4, 12.0]:
 				var hwe: float = _shaft_half_world(ey)
-				var eb := _box(shaft, Vector3(sx * hwe, ey - 8.125, sz * hwe), Vector3(0.09, 1.7, 0.09), _GILT)
-				eb.name = "EdgeBand%d" % peb_i
-				peb_i += 1
+				_box(shaft, Vector3(sx * hwe, ey - 8.125, sz * hwe), Vector3(0.09, 1.7, 0.09), _GILT)
 	# Gilt sun-ray bursts around the four bronze sun discs (root y 10.2).
 	var hwr: float = _shaft_half_world(10.2)
-	var pray_i: int = 0
 	for sz in [-1.0, 1.0]:
 		for k in range(8):
 			var ang: float = TAU * float(k) / 8.0
 			var ray := _box(shaft, Vector3(cos(ang) * 0.52, 10.2 - 8.125 + sin(ang) * 0.52, sz * (hwr + 0.06)),
 				Vector3(0.22, 0.06, 0.06), _GILT)
 			ray.rotation.z = ang
-			ray.name = "SunRay%d" % pray_i
-			pray_i += 1
 	for sx in [-1.0, 1.0]:
 		for k in range(8):
 			var ang2: float = TAU * float(k) / 8.0
 			var ray2 := _box(shaft, Vector3(sx * (hwr + 0.06), 10.2 - 8.125 + sin(ang2) * 0.52, cos(ang2) * 0.52),
 				Vector3(0.06, 0.06, 0.22), _GILT)
 			ray2.rotation.x = -ang2
-			ray2.name = "SunRay%d" % pray_i
-			pray_i += 1
 	# Gilt diamond studs along three band rows.
 	for by in [5.7, 8.8, 11.9]:
 		var bs: float = _shaft_half_world(by) + 0.07
@@ -294,29 +289,22 @@ static func _pans_detail(plinth: Node3D, shaft: Node3D, capstone: Node3D) -> voi
 				var st2 := _box(shaft, Vector3(sx * bs, by - 8.125, gz), Vector3(0.04, 0.09, 0.09), _GILT)
 				st2.rotation.x = PI / 4.0
 	# Ember diamond frieze under the crown band.
-	var pfr_i: int = 0
 	for sz in [-1.0, 1.0]:
 		for gx in [-0.42, -0.21, 0.0, 0.21, 0.42]:
 			var fr := _box(shaft, Vector3(gx, 14.02 - 8.125, sz * (_shaft_half_world(14.02) + 0.03)), Vector3(0.11, 0.11, 0.04), _GLOW)
 			fr.rotation.z = PI / 4.0
-			fr.name = "CrownFrieze%d" % pfr_i
-			pfr_i += 1
 	for sx in [-1.0, 1.0]:
 		for gz in [-0.42, -0.21, 0.0, 0.21, 0.42]:
 			var fr2 := _box(shaft, Vector3(sx * (_shaft_half_world(14.02) + 0.03), 14.02 - 8.125, gz), Vector3(0.04, 0.11, 0.11), _GLOW)
 			fr2.rotation.x = PI / 4.0
-			fr2.name = "CrownFrieze%d" % pfr_i
-			pfr_i += 1
 	# Gilt sun-ray halo around the crown orb and sun discs on the gables.
 	for k in range(8):
 		var ha: float = TAU * float(k) / 8.0
 		var hd := Vector2(cos(ha), sin(ha))
 		var fin := _box(capstone, Vector3(hd.x * 0.56, 1.05, hd.y * 0.56), Vector3(0.3, 0.055, 0.07), _GILT)
 		fin.rotation.y = -ha
-		fin.name = "HaloFin%d" % k
 	for sz in [-1.0, 1.0]:
-		var cm := _rot_cyl(capstone, Vector3(0, -0.1, sz * 1.51), 0.24, 0.08, _SCORCH, Vector3(PI / 2.0, 0, 0))
-		cm.name = "CapstoneDisc%d" % (0 if sz < 0.0 else 1)
+		_rot_cyl(capstone, Vector3(0, -0.1, sz * 1.51), 0.24, 0.08, _SCORCH, Vector3(PI / 2.0, 0, 0))
 		_rot_cyl(capstone, Vector3(0, -0.1, sz * 1.555), 0.12, 0.03, _GILT, Vector3(PI / 2.0, 0, 0))
 
 
@@ -372,7 +360,7 @@ static func _atoll_dress(pans: Node3D) -> void:
 				sr = 0.12 + 0.03 * float((s + k) % 2)
 				lean = 0.22 + 0.06 * float(s % 2)
 			var mat: StandardMaterial3D = _CRYSTAL_MINT if ((k + s) % 3 != 1) else _CRYSTAL_AMBER
-			var shard := _crystal_shard(cluster, "Shard%d" % s, Vector3(sx, 0.0, sz),
+			var shard := _crystal_shard(cluster, Vector3(sx, 0.0, sz),
 				sr, h, 5 + (shard_i % 2), mat)
 			if s > 0:
 				shard.rotation = Vector3(lean * sin(lean_a), 0.0, -lean * cos(lean_a))
@@ -389,18 +377,18 @@ static func _atoll_dress(pans: Node3D) -> void:
 		var pillar := _dress_node(col, "BrokenPillar%02d" % k)
 		pillar.position = Vector3(cos(ang) * pillar_r, 0.0, sin(ang) * pillar_r)
 		pillar.rotation.y = -ang + 0.15 * float(k % 3)
-		var base := _box(pillar, Vector3(0, 0.05, 0), Vector3(1.16, 0.4, 1.16), _SANDCUT)
-		base.name = "PillarBase"
-		_box(pillar, Vector3(0, 0.28, 0), Vector3(0.98, 0.1, 0.98), _SAND).name = "PillarStep"
+		# Decorative pieces stay auto-named (no reader); handles keep names:
+		# PillarCapital, PillarBreach, BrokenPillarN.
+		_box(pillar, Vector3(0, 0.05, 0), Vector3(1.16, 0.4, 1.16), _SANDCUT)
+		_box(pillar, Vector3(0, 0.28, 0), Vector3(0.98, 0.1, 0.98), _SAND)
 		var full_drums: int = int(floor((h - 0.33) / 0.86))
 		var y: float = 0.33
 		for di in range(full_drums):
-			var drum := _cyl(pillar, Vector3(0, y + 0.43, 0), 0.42 - 0.015 * float(di % 2), 0.86, _SAND)
-			drum.name = "PillarDrum%d" % di
+			_cyl(pillar, Vector3(0, y + 0.43, 0), 0.42 - 0.015 * float(di % 2), 0.86, _SAND)
 			y += 0.86
 		if h >= 4.5:
 			_box(pillar, Vector3(0, y + 0.12, 0), Vector3(1.12, 0.24, 1.12), _SANDCUT).name = "PillarCapital"
-			_box(pillar, Vector3(0, y + 0.3, 0), Vector3(1.3, 0.12, 1.3), _SAND).name = "PillarAbacus"
+			_box(pillar, Vector3(0, y + 0.3, 0), Vector3(1.3, 0.12, 1.3), _SAND)
 		else:
 			var rem: float = maxf(h - y - 0.05, 0.16)
 			var breach := _box(pillar, Vector3(0.08, y + rem * 0.5, -0.05), Vector3(0.66, rem, 0.72), _SANDCUT)
@@ -420,7 +408,7 @@ static func _atoll_dress(pans: Node3D) -> void:
 		Vector3(0.62, 0.42, 2.72), _SANDCUT)
 	lint0.name = "LintelFragment0"
 	lint0.rotation = Vector3(0.0, 2.59, 0.0)
-	_box(lint0, Vector3(0, 0.0, 0.0), Vector3(0.68, 0.06, 2.2), _SCORCH).name = "LintelInlay"
+	_box(lint0, Vector3(0, 0.0, 0.0), Vector3(0.68, 0.06, 2.2), _SCORCH)
 	var lint1 := _box(col, Vector3(cos(-0.56) * 8.5, 0.24, sin(-0.56) * 8.5),
 		Vector3(0.58, 0.36, 1.7), _SANDCUT)
 	lint1.name = "LintelFragment1"
@@ -433,13 +421,13 @@ static func _atoll_dress(pans: Node3D) -> void:
 		var stake := _dress_node(stakes, "BoundaryStake%02d" % k)
 		stake.position = Vector3(cos(ang) * 12.8, 0.0, sin(ang) * 12.8)
 		stake.rotation.y = -ang + TAU * 0.25
-		_box(stake, Vector3(0, 1.08, 0), Vector3(0.14, 2.36, 0.14), _TIMBER).name = "StakePost"
-		_box(stake, Vector3(0, 0.02, 0), Vector3(0.42, 0.22, 0.42), _SANDCUT).name = "StakeBase"
-		_box(stake, Vector3(0, 2.28, 0), Vector3(0.22, 0.09, 0.22), _BRONZE).name = "StakeCap"
-		_torus(stake, Vector3(0, 1.72, 0), 0.09, 0.17, _BRONZE).name = "StakeCollar"
+		_box(stake, Vector3(0, 1.08, 0), Vector3(0.14, 2.36, 0.14), _TIMBER)
+		_box(stake, Vector3(0, 0.02, 0), Vector3(0.42, 0.22, 0.42), _SANDCUT)
+		_box(stake, Vector3(0, 2.28, 0), Vector3(0.22, 0.09, 0.22), _BRONZE)
+		_torus(stake, Vector3(0, 1.72, 0), 0.09, 0.17, _BRONZE)
 		var banner := _dress_node(stake, "TatteredBanner")
 		banner.position = Vector3(0.36, 1.98, 0.0)
-		_box(banner, Vector3(0, 0.16, 0), Vector3(0.94, 0.05, 0.05), _TIMBER).name = "BannerRod"
+		_box(banner, Vector3(0, 0.16, 0), Vector3(0.94, 0.05, 0.05), _TIMBER)
 		var strip_len: Array = [0.46, 0.34, 0.28]
 		var strip_y: Array = [0.0, 0.06, 0.09]
 		var strip_x: Array = [0.14, 0.39, 0.61]
@@ -447,7 +435,6 @@ static func _atoll_dress(pans: Node3D) -> void:
 			var strip := _box(banner, Vector3(float(strip_x[s]), float(strip_y[s]) - float(strip_len[s]) * 0.5, 0.0),
 				Vector3(0.22 if s == 0 else (0.19 if s == 1 else 0.12), float(strip_len[s]), 0.03),
 				_SCORCH if s != 1 else _TIMBER)
-			strip.name = "Streamer%d" % s
 			strip.rotation.z = 0.07 * float(s) - 0.05
 
 	# --- DRY REED CLUMPS on the pan ---------------------------------------
@@ -464,7 +451,6 @@ static func _atoll_dress(pans: Node3D) -> void:
 			var bh: float = 0.72 + 0.17 * float((b * 2 + k) % 4)
 			var blade := _cyl(clump, Vector3(cos(ba) * br, bh * 0.5 - 0.06, sin(ba) * br),
 				0.028, bh, _REED)
-			blade.name = "Reed%d" % b
 			blade.mesh = _blade_mesh(0.03, 0.012, bh)
 			blade.rotation = Vector3(sin(ba) * 0.24, 0.0, -cos(ba) * 0.24)
 
@@ -478,15 +464,14 @@ static func _atoll_dress(pans: Node3D) -> void:
 		var plaque := _dress_node(plaques, "GlyphPlaque%02d" % k)
 		plaque.position = Vector3(side * 2.7, 0.0, -6.0 - 1.15 * float(row))
 		plaque.rotation.y = side * -0.16
-		_box(plaque, Vector3(0, 0.04, 0), Vector3(1.08, 0.2, 0.54), _SAND).name = "PlaqueStep"
-		_box(plaque, Vector3(0, 0.48, 0), Vector3(0.9, 0.72, 0.34), _SANDCUT).name = "PlaqueStand"
-		_box(plaque, Vector3(0, 1.1, 0.13), Vector3(0.82, 0.64, 0.1), _GILT).name = "PlaqueFrame"
-		_box(plaque, Vector3(0, 1.1, 0.16), Vector3(0.7, 0.52, 0.08), _BRONZE).name = "PlaqueFace"
-		_box(plaque, Vector3(0, 1.44, 0.15), Vector3(0.94, 0.08, 0.22), _SAND).name = "PlaqueCap"
+		_box(plaque, Vector3(0, 0.04, 0), Vector3(1.08, 0.2, 0.54), _SAND)
+		_box(plaque, Vector3(0, 0.48, 0), Vector3(0.9, 0.72, 0.34), _SANDCUT)
+		_box(plaque, Vector3(0, 1.1, 0.13), Vector3(0.82, 0.64, 0.1), _GILT)
+		_box(plaque, Vector3(0, 1.1, 0.16), Vector3(0.7, 0.52, 0.08), _BRONZE)
+		_box(plaque, Vector3(0, 1.44, 0.15), Vector3(0.94, 0.08, 0.22), _SAND)
 		for b in range(4):
-			var bar := _box(plaque, Vector3(float(bar_x[b]), 1.25 - 0.09 * float(b), 0.205),
+			_box(plaque, Vector3(float(bar_x[b]), 1.25 - 0.09 * float(b), 0.205),
 				Vector3(float(bar_w[b]), 0.055, 0.03), _GLOW)
-			bar.name = "GlyphBar%d" % b
 
 	# --- BRAZIER GLOW POINTS around the pan ring ---------------------------
 	var braziers := _dress_node(dress, "BrazierPoints")
@@ -494,24 +479,22 @@ static func _atoll_dress(pans: Node3D) -> void:
 		var ang: float = PI / 3.0 + float(k) * TAU / float(DRESS_BRAZIERS)
 		var braz := _dress_node(braziers, "BrazierPoint%d" % k)
 		braz.position = Vector3(cos(ang) * 7.8, 0.0, sin(ang) * 7.8)
-		_cyl(braz, Vector3(0, 0.06, 0), 0.44, 0.34, _SANDCUT).name = "BrazierBase"
-		_cyl(braz, Vector3(0, 0.62, 0), 0.2, 0.86, _SANDCUT).name = "BrazierColumn"
-		_cyl(braz, Vector3(0, 1.14, 0), 0.46, 0.24, _BRONZE).name = "BrazierBowl"
-		_torus(braz, Vector3(0, 1.27, 0), 0.42, 0.54, _GILT).name = "BrazierRim"
-		_sphere(braz, Vector3(0, 1.27, 0), 0.2, _GLOW).name = "BrazierEmber"
+		_cyl(braz, Vector3(0, 0.06, 0), 0.44, 0.34, _SANDCUT)
+		_cyl(braz, Vector3(0, 0.62, 0), 0.2, 0.86, _SANDCUT)
+		_cyl(braz, Vector3(0, 1.14, 0), 0.46, 0.24, _BRONZE)
+		_torus(braz, Vector3(0, 1.27, 0), 0.42, 0.54, _GILT)
+		_sphere(braz, Vector3(0, 1.27, 0), 0.2, _GLOW)
 		for p in range(3):
 			var pa: float = TAU * float(p) / 3.0 + float(k) * 0.4
 			var prong := _box(braz, Vector3(cos(pa) * 0.34, 1.3, sin(pa) * 0.34), Vector3(0.05, 0.34, 0.05), _IRON)
-			prong.name = "BrazierProng%d" % p
 			prong.rotation = Vector3(sin(pa) * 0.3, 0.0, -cos(pa) * 0.3)
 
 
 ## One faceted salt shard: a pointed prism with flat-shaded faces and a
 ## sunk base, so it sits in the pan without a gap.
-static func _crystal_shard(parent: Node3D, node_name: String, pos: Vector3,
+static func _crystal_shard(parent: Node3D, pos: Vector3,
 		radius: float, height: float, sides: int, mat: Material) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	mi.name = node_name
 	mi.mesh = _shard_mesh(radius, height, sides)
 	mi.material_override = mat
 	mi.position = pos
@@ -632,6 +615,9 @@ static func _cyl(parent: Node3D, pos: Vector3, radius: float, height: float, mat
 	mesh.top_radius = radius
 	mesh.bottom_radius = radius
 	mesh.height = height
+	# T103: <=0.46 m drums, bollards, discs: 14x1 (84 tris, was 768).
+	mesh.radial_segments = 14
+	mesh.rings = 1
 	mi.mesh = mesh
 	mi.material_override = mat
 	mi.position = pos
@@ -680,6 +666,9 @@ static func _pole(parent: Node3D, pos: Vector3, height: float) -> MeshInstance3D
 	mesh.top_radius = 0.08
 	mesh.bottom_radius = 0.10
 	mesh.height = height
+	# T103: 0.1 m timber pole: 8x1 (48 tris, was 768).
+	mesh.radial_segments = 8
+	mesh.rings = 1
 	mi.mesh = mesh
 	mi.material_override = _TIMBER
 	mi.position = pos

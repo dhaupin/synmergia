@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "synthetic_stealth_vanish"
 display_name = "Vanish"
 description = "Complete removal from enemy awareness. Zero detection radius. Breaks only on taking direct damage."
+icon_path = "res://icons/skills/synthetic_stealth_vanish.png"
 skill_type = 1
 target_type = 2
 mana_cost = 0

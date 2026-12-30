@@ -12,3 +12,5 @@ scale = 1.0
 animation_clips = {"idle": "idle", "walk": "walk"}
 generator = "scripts/gen_slime_model.py"
 license = "MIT"
+lod_asset_paths = PackedStringArray("res://data/models/enemies/enemy_slime_lod1.glb")
+lod_distances = PackedFloat32Array(12)

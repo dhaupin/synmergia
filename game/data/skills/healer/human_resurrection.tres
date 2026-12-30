@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "human_resurrection"
 display_name = "Resurrection"
 description = "SIGNATURE Divine technique. Channels sacred light to resurrect a fallen ally with partial health. Essential in any group."
+icon_path = "res://icons/skills/human_resurrection.png"
 skill_type = 8
 target_type = 4
 mana_cost = 80

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ModelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/model_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "furn_bookshelf"
+display_name = "Salvage Bookshelf"
+description = "Shelves of mixed salvage board holding a codex's worth of loose leaves. Interact to read your collected lore at home."
+kind = 1
+asset_path = "res://data/models/props/furn_bookshelf.glb"
+scale = 1.0
+source_path = "game/data/art/src/furn_bookshelf/furn_bookshelf.sculta"
+generator = "sculta 0.4.7 (npx -y sculta-3d eval --scene --critique)"
+license = "MIT"

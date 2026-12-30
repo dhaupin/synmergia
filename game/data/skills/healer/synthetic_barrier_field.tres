@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "synthetic_barrier_field"
 display_name = "Barrier Field"
 description = "Generates a localized barrier around an ally that absorbs a large amount of damage before shattering."
+icon_path = "res://icons/skills/synthetic_barrier_field.png"
 skill_type = 5
 target_type = 3
 mana_cost = 50

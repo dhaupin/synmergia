@@ -6,6 +6,7 @@
 script = ExtResource("1")
 id = "npc_skill_academy_village"
 model_id = "npc_academy_trainer"
+icon_path = "res://icons/npcs/skill_academy_village.png"
 display_name = "Warden Trainer"
 description = "A retired campaign warden who drills the village's young fighters. The Academy's reach is long -- the basics are taught wherever a student stands."
 level = 40

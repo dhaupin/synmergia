@@ -1,0 +1,63 @@
+# gear_scythe.sculta -- two-hand reaping scythe (canon gear, "Reaper Scythe").
+#
+# Built for the Synmergia model registry (labs/prd-models.md):
+#   res://data/models/gear/gear_scythe.glb   runtime asset (exported, Y-up)
+#   res://data/models/gear/gear_scythe.tres  ModelData record (kind = PROP)
+#
+# Matches gear_parts.json's canon fit law: ORIGIN IS THE GRIP (inside the
+# leather wrap, z -0.094..0.094), the shaft runs along sculta +Z (Godot +Y
+# up), width X, thickness Y. Sculta is Z-up; the GLB export maps sculta
+# (x, y, z) -> Godot (x, z, -y). The blade sweeps toward sculta -Y (Godot
+# +Z, the weapon's front). Palette: steel / brass / leather.
+#
+# Parts stack face to face along Z (lint clean): brass butt, lower shaft,
+# brass collar, leather grip, brass collar, upper shaft, brass snath
+# collar, steel crescent blade (extruded profile in the YZ plane, 24 mm
+# thick) resting on the collar top. Total height 1.775 m (z -0.755..1.02);
+# the blade tip reaches 0.70 m forward of the shaft.
+#
+# Eval:
+#   npx -y sculta-3d eval --scene --critique --json \
+#     -o gear_scythe.glb --render gear_scythe.png --size 512 gear_scythe.sculta
+
+# --- butt and lower shaft --------------------------------------------------
+butt = box(0.052, 0.052, 0.05)
+	| rot(0.0, 0.0, 45.0)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(0.0, 0.0, -0.73)
+
+shaft_lower = box(0.042, 0.042, 0.585)
+	| mat("leather", color=(0.26, 0.18, 0.12), roughness=0.9)
+	| move(0.0, 0.0, -0.4125)
+
+# --- grip (origin) ---------------------------------------------------------
+collar_b = box(0.062, 0.062, 0.026)
+	| rot(0.0, 0.0, 45.0)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(0.0, 0.0, -0.107)
+
+grip = box(0.050, 0.050, 0.188)
+	| mat("leather", color=(0.26, 0.18, 0.12), roughness=0.9)
+	| move(0.0, 0.0, 0.0)
+
+collar_a = box(0.062, 0.062, 0.026)
+	| rot(0.0, 0.0, 45.0)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(0.0, 0.0, 0.107)
+
+# --- upper shaft and snath collar ------------------------------------------
+shaft_upper = box(0.040, 0.040, 0.72)
+	| mat("leather", color=(0.26, 0.18, 0.12), roughness=0.9)
+	| move(0.0, 0.0, 0.48)
+
+snath_collar = cyl(0.042, 0.11, segs=8)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(0.0, 0.0, 0.895)
+
+# --- blade: crescent profile in the YZ plane (forward = sculta -Y) ---------
+# The root rests on the collar top (z 0.95, y -0.05..0.04, clear of the
+# 0.042 m collar circle); the outer edge arcs up and forward to the tip at
+# (-0.70, 0.78), the inner cutting edge returns a hand's width inside it.
+# 24 mm thick, |x| <= 0.012.
+blade = extrude2d([(0.04, 0.95), (0.06, 1.00), (-0.14, 1.02), (-0.36, 0.99), (-0.54, 0.92), (-0.70, 0.78), (-0.56, 0.84), (-0.38, 0.90), (-0.16, 0.935), (-0.05, 0.95)], -0.012, 0.012, plane="yz")
+	| mat("steel", color=(0.62, 0.66, 0.72), roughness=0.4)

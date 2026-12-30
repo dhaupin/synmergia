@@ -1,5 +1,5 @@
-## Regenerates data/roots/world/scope_hierarchy.tres with the standalone
-## ScopeNode class and verifies the save/load roundtrip. (Diagnostic tool.)
+## Round 9: the unwired data/roots/world/scope_hierarchy.tres record was cut.
+## This probe keeps the standalone ScopeNode save/load roundtrip on a temp path.
 extends SceneTree
 
 const ScopeHierarchy = preload("res://core/frame/srv/scope_hierarchy.gd")
@@ -39,7 +39,7 @@ func _init() -> void:
 		nodes.append(node)
 	hierarchy.nodes = nodes
 
-	var path := "res://data/roots/world/scope_hierarchy.tres"
+	var path := "user://scope_hierarchy_roundtrip.tres"
 	var save_err := ResourceSaver.save(hierarchy, path)
 	print("save err: ", save_err)
 

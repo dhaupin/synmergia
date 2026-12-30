@@ -6,14 +6,16 @@
 script = ExtResource("1")
 id = "sigil_sink_catalog"
 sinks = [{
-"sink_id": "respawn_soulbind_ticket",
+"sink_id": "item_soulbind_ticket",
+"offer_id": "respawn_soulbind_ticket",
 "kind": 2,
 "sigils": 25,
 "quantity": 1,
 "display_name": "Soulbinder's Ticket",
 "detail": "One in-place resurrection: stand up where you fell (the sea's spot pays back a safe ground nearby), or pay it at a fallen ally when no healer reaches."
 }, {
-"sink_id": "respawn_soulbind_eight",
+"sink_id": "item_soulbind_ticket",
+"offer_id": "respawn_soulbind_eight",
 "kind": 2,
 "sigils": 150,
 "quantity": 8,
@@ -50,13 +52,13 @@ sinks = [{
 "display_name": "Storm Lancer",
 "detail": "The sky lancer of the storm roads -- fly over the storm, not into it."
 }, {
-"sink_id": "title_pillarsworn",
+"sink_id": "pillarsworn",
 "kind": 1,
 "sigils": 200,
 "display_name": "Title: Pillarsworn",
 "detail": "Equips as a prefix or suffix; the Concord's sworn pillar attendee."
 }, {
-"sink_id": "title_deepseabaron",
+"sink_id": "deepseabaron",
 "kind": 1,
 "sigils": 500,
 "display_name": "Title: Deep Sea Baron",

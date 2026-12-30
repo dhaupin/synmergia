@@ -6,6 +6,7 @@
 script = ExtResource("1")
 id = "tusker_sow"
 display_name = "Tusker Sow"
+icon_path = "res://icons/enemies/tusker_sow.png"
 description = "A broad-shouldered sow with curling tusks and a grudge against anything that walks too close to her rooting ground. The homestead bounties call her problem; the children call her neighbor."
 enemy_type = 0
 level = 5
@@ -43,7 +44,6 @@ xp_reward = 75
 skills = Array[String](["monster_sow_bristle"])
 movement_profile_id = ""
 hitbox_profile_id = ""
-icon_path = ""
 scale = 1.0
 animation_set = "troll"
 model_id = "enemy_tusker_sow"

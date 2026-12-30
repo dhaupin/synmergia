@@ -77,6 +77,10 @@ enum ZoneType {
 }
 
 const _kv_prefix := "zone:"
+## Browser storage key for the visited-place ledger (T131): the web Codex
+## reads the same list to mark a place "seen" or "not seen". The TypeScript
+## side names the same key in src/lib/codex.ts and a receipt pins the match.
+const VISITED_STORAGE_KEY := "synmergia.visitedPlaces"
 
 # All loaded zones (zone_id -> zone_data)
 var _zones: Dictionary = {}
@@ -155,6 +159,19 @@ var _definition_tree: Variant = null
 signal zone_loaded(zone_data)
 signal zone_unloaded(zone_id: String)
 signal player_entered_zone(player, zone)
+## A player's FIRST arrival in a zone this session (T125): the arrival readout
+## speaks from the place's own lore row, and the Chronicle lists every zone the
+## player has stood in. Session-scoped, per player entity id.
+signal player_first_entered_zone(player, zone)
+## A player's FIRST arrival in an outer band this session (T126): the arrival
+## readout raises the band's own lore card. Fired only when the player stands
+## in a settled off-world band -- never during a loading cover or transit.
+signal player_first_entered_band(player, band_id: String)
+
+## entity_id -> {place_id: true} for this session. A place is a zone id or a
+## band id; insertion order is visit order, which is the order the Chronicle
+## lists places in. One ledger for zones and bands alike.
+var _session_zone_visits: Dictionary = {}
 
 
 ## One door for "a player arrived in a zone": the signal a hundred consumers
@@ -172,8 +189,93 @@ signal player_entered_zone(player, zone)
 func _announce_player_zone(entity, zone) -> void:
 	if entity != null and ("entity_type" in entity) \
 			and int(entity.entity_type) == Entity.EntityType.PLAYER:
+		var zone_id: String = str(zone.id) if zone != null and "id" in zone else ""
+		var entity_id: String = str(entity.entity_id) if "entity_id" in entity else ""
+		if note_zone_visit(zone_id, entity_id):
+			player_first_entered_zone.emit(entity, zone)
 		player_entered_zone.emit(entity, zone)
 	_apply_zone_music(zone)
+
+
+## Record that a player stood in a place (zone or band) this session. True
+## when this is the first visit (the one arrival that raises the readout).
+func note_place_visit(place_id: String, entity_id: String = "") -> bool:
+	var pid := place_id.strip_edges()
+	if pid == "":
+		return false
+	var visits: Dictionary = _session_zone_visits.get(entity_id, {})
+	if visits.has(pid):
+		return false
+	visits[pid] = true
+	_session_zone_visits[entity_id] = visits
+	_publish_visit_ledger(entity_id)
+	return true
+
+
+## Back-compat alias (T125 callers and receipts): a zone visit is a place visit.
+func note_zone_visit(zone_id: String, entity_id: String = "") -> bool:
+	return note_place_visit(zone_id, entity_id)
+
+
+## The places (zones and bands) one player has stood in this session, in visit
+## order. The Chronicle's Places list reads this -- one ledger, no second tally.
+func visited_place_ids(entity_id: String = "") -> Array[String]:
+	var out: Array[String] = []
+	var visits: Dictionary = _session_zone_visits.get(entity_id, {})
+	for pid in visits.keys():
+		out.append(str(pid))
+	return out
+
+
+## Back-compat alias: the session ledger, now including band arrivals.
+func visited_zone_ids(entity_id: String = "") -> Array[String]:
+	return visited_place_ids(entity_id)
+
+
+## The last place (zone or band) one player walked this session, in visit
+## order, or "" when the ledger is empty. A band id means the last walked
+## place was an outer band (T131).
+func last_visited_place_id(entity_id: String = "") -> String:
+	var visits: Dictionary = _session_zone_visits.get(entity_id, {})
+	var keys: Array = visits.keys()
+	if keys.is_empty():
+		return ""
+	return str(keys[keys.size() - 1])
+
+
+## The visited-place ledger as a JSON array string, in visit order. This is
+## the exact payload the web bridge writes to browser storage.
+func visit_ledger_json(entity_id: String = "") -> String:
+	return JSON.stringify(visited_place_ids(entity_id))
+
+
+## The browser-storage statement for a ledger payload. Built once so a test
+## can read the exact script the web build evaluates.
+static func web_ledger_script(payload_json: String) -> String:
+	return "window.localStorage.setItem(%s, %s);" % [
+		JSON.stringify(VISITED_STORAGE_KEY), JSON.stringify(payload_json)]
+
+
+## Write the ledger to browser storage on the web build (no-op elsewhere),
+## so the Codex place pages read the same walked list the game keeps.
+func _publish_visit_ledger(entity_id: String = "") -> void:
+	if not OS.has_feature("web"):
+		return
+	if not Engine.has_singleton("JavaScriptBridge"):
+		return
+	var js = Engine.get_singleton("JavaScriptBridge")
+	if js == null or not js.has_method("eval"):
+		return
+	js.eval(web_ledger_script(visit_ledger_json(entity_id)), true)
+
+
+## Clear the session visit ledger (one player, or all players when empty).
+func clear_session_visits(entity_id: String = "") -> void:
+	if entity_id == "":
+		_session_zone_visits.clear()
+	else:
+		_session_zone_visits.erase(entity_id)
+	_publish_visit_ledger(entity_id)
 
 
 ## AudioService owns the playback rule; this only hands it the record. A zone
@@ -213,6 +315,91 @@ func _physics_process(delta: float) -> void:
 		return
 	process_seamless_transitions()
 	_detect_new_entity_zone_entries()
+	_poll_band_arrivals()
+
+
+## Poll the local player for an outer-band arrival (T126). Guarded: only an
+## off-world player who is inside the settled world root and not under a
+## loading cover counts, so a transit tunnel or a loading step never raises a
+## band card.
+func _poll_band_arrivals() -> void:
+	if _loading_cover_visible():
+		return
+	var pm := get_node_or_null("/root/PlayerManager")
+	if pm == null or not pm.has_method("get_local_player"):
+		return
+	var player = pm.get_local_player()
+	if player == null or not is_instance_valid(player):
+		return
+	poll_band_arrival(player)
+
+
+## True while a loading overlay covers the tree. A band arrival waits for the
+## overlay to lift (the player is then standing at the real destination, not
+## passing through on a loading step).
+func _loading_cover_visible() -> bool:
+	var tree := get_tree()
+	if tree == null or tree.root == null:
+		return false
+	var boot := tree.root.get_node_or_null("BootLoadingLayer/BootLoadingOverlay") as CanvasItem
+	if boot != null and boot.visible:
+		return true
+	var lui = LoadingUI.instance
+	if lui != null and is_instance_valid(lui) and lui.visible and lui.is_inside_tree():
+		return true
+	return false
+
+
+## The band the entity stands in on a conjured globe, asked of the globe
+## itself (`band_id_at`). Returns "" for the main world, rooms/spectate scopes,
+## bodies not yet inside the globe world root, or a stale world id. Does not
+## touch the ledger.
+func band_id_under(entity) -> String:
+	if entity == null or not is_instance_valid(entity):
+		return ""
+	if not ("entity_type" in entity) or int(entity.entity_type) != Entity.EntityType.PLAYER:
+		return ""
+	if not (entity is Node3D) or not entity.is_inside_tree():
+		return ""
+	if _in_room_scope(entity):
+		return ""
+	var scope := _room_scope_service()
+	if scope == null or not scope.has_method("world_of"):
+		return ""
+	var world := str(scope.world_of(str(entity.entity_id)))
+	if world == "" or world == "main":
+		return ""
+	if "world_id" in entity:
+		var wid := str(entity.world_id)
+		if wid != "" and wid != world:
+			return ""
+	var tree := get_tree()
+	if tree == null:
+		return ""
+	var world_root := tree.get_first_node_in_group("world_root_" + world)
+	if world_root == null or not (world_root is Node3D):
+		return ""
+	if not world_root.is_ancestor_of(entity):
+		return ""
+	var host = world_root.get_parent()
+	if host == null or not host.has_method("band_id_at"):
+		return ""
+	return str(host.band_id_at((entity as Node3D).global_position))
+
+
+## Record a first band arrival for an entity: one signal per place per player
+## per session. Returns the band id when this call was the first visit.
+func poll_band_arrival(entity) -> String:
+	if entity == null or not is_instance_valid(entity):
+		return ""
+	var band_id := band_id_under(entity)
+	if band_id == "":
+		return ""
+	var entity_id: String = str(entity.entity_id) if "entity_id" in entity else ""
+	if not note_place_visit(band_id, entity_id):
+		return ""
+	player_first_entered_band.emit(entity, band_id)
+	return band_id
 
 ## Initialize SpatialFragmenter, Fragmenter, and NSC-9 bridge instances.
 func _init_spatial_fragmenter() -> void:

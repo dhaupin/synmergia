@@ -32,6 +32,7 @@ extends "res://ui/components/ui_panel.gd"
 class_name HousingUI
 
 const ZoneLabelLaw = preload("res://core/world/zone_label_law.gd")
+const Modal = preload("res://ui/components/interaction_modal.gd")
 
 ## The board's authored width, and the list's height band: the list is exactly
 ## as tall as its rows until it would crowd the pane, then it scrolls. A list
@@ -110,6 +111,15 @@ var _note: Label
 var _body: Node = null
 ## plot_id -> the Buy button this refresh built, so affordability can be read.
 var _buy_buttons: Dictionary = {}
+## T127-SYN-1RD7A: ownership-policy controls and the modals the frame probe reads.
+var _sell_buttons: Dictionary = {}
+var _demolish_buttons: Dictionary = {}
+var _buy_deed_buttons: Dictionary = {}
+var _unlist_buttons: Dictionary = {}
+var _receipt_btn: Button = null
+var _last_sale_modal: Control = null
+var _last_receipt_modal: Control = null
+var _last_demolish_modal: Control = null
 
 
 func set_player_body(body: Node) -> void:
@@ -161,6 +171,16 @@ func _setup_content() -> void:
 
 	_owned_line = _wrapped("OwnedLine", "You hold no deed.")
 	main.add_child(_owned_line)
+
+	# T127-SYN-1RD7A: both parties of a sale can read its receipt here.
+	_receipt_btn = create_accessible_button("Last receipt", "Show your latest housing receipt")
+	_receipt_btn.name = "LastReceipt"
+	_receipt_btn.theme_type_variation = "GhostButton"
+	_receipt_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_receipt_btn.custom_minimum_size = Vector2(120.0, maxf(36.0, UIStyles.tap_floor()))
+	_receipt_btn.visible = false
+	_receipt_btn.pressed.connect(_on_receipt_button_pressed)
+	main.add_child(_receipt_btn)
 
 	_status = _wrapped("HousingStatus", STATUS_HINT)
 	_status.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
@@ -251,6 +271,10 @@ func refresh() -> void:
 		return
 	_clear(_rows)
 	_buy_buttons.clear()
+	_sell_buttons.clear()
+	_demolish_buttons.clear()
+	_buy_deed_buttons.clear()
+	_unlist_buttons.clear()
 	var problems: Array = svc.catalog_problems()
 	if not problems.is_empty():
 		_rows.add_child(_muted("The catalog cannot be read: " + str(problems[0])))
@@ -274,11 +298,34 @@ func refresh() -> void:
 		_owned_line.text = "You hold no deed."
 	else:
 		var deed: Dictionary = mine[0]
-		var plot: Dictionary = plots.get(str(deed.get("plot_id", "")), {})
+		var deed_plot_id := str(deed.get("plot_id", ""))
+		var plot: Dictionary = plots.get(deed_plot_id, {})
 		_owned_line.text = "Your deed: %s (%s). Upkeep %d gold." % [
 			str(plot.get("display_name", deed.get("plot_id", ""))),
 			_zone_words(str(plot.get("zone_id", deed.get("zone_id", "")))),
 			int(plot.get("upkeep_gold", 0))]
+		# Round 108: the owned line also says whether the upkeep is paid and who
+		# has visited (one label, so the pane's box never grows a new row).
+		if int(plot.get("upkeep_gold", 0)) > 0 and svc.has_method("upkeep_due"):
+			if bool(svc.upkeep_due(deed_plot_id)):
+				_owned_line.text += " Due now: %d gold (/payupkeep)." % int(plot.get("upkeep_gold", 0))
+			else:
+				_owned_line.text += " Paid."
+		if svc.has_method("visitors_for"):
+			var visitors: Array = svc.visitors_for(deed_plot_id)
+			if not visitors.is_empty():
+				var names: Array = []
+				for v in visitors:
+					names.append(str(v.get("visitor_name", v.get("visitor_id", ""))))
+				_owned_line.text += " Visitors: %d (%s)." % [visitors.size(), ", ".join(names)]
+		if bool(plot.get("for_sale", false)):
+			_owned_line.text += " Listed for sale at %d gold." % int(plot.get("sale_price", 0))
+	if _receipt_btn != null:
+		var has_receipt := false
+		if _player_id != "" and svc.has_method("latest_receipt_for"):
+			var latest = svc.latest_receipt_for(_player_id)
+			has_receipt = latest is Dictionary and not (latest as Dictionary).is_empty()
+		_receipt_btn.visible = has_receipt
 	_fit_panel_size.call_deferred()
 
 
@@ -310,9 +357,13 @@ func _plot_row(plot: Dictionary, gold: int) -> Control:
 	var sub := Label.new()
 	sub.name = "Sub"
 	var owner := str(plot.get("owner_id", ""))
+	var for_sale := bool(plot.get("for_sale", false))
+	var sale_price := int(plot.get("sale_price", 0))
 	var state := "For sale"
 	if owner != "":
 		state = "Yours" if owner == _player_id else "Owned"
+		if for_sale:
+			state += " | listed at %d gold" % sale_price
 	sub.text = "%s | %s | upkeep %d gold" % [_zone_words(str(plot.get("zone_id", ""))), state,
 		int(plot.get("upkeep_gold", 0))]
 	# Metadata line: the theme's MutedLabel vocabulary (body rung, secondary
@@ -379,7 +430,49 @@ func _plot_row(plot: Dictionary, gold: int) -> Control:
 		# and no Buy at all (the pane's whole point, missing).
 		line.add_child(buy)
 		_buy_buttons[plot_id] = buy
+	elif owner == _player_id:
+		# T127-SYN-1RD7A: your own deed. Sell (price modal) / Unlist, and a
+		# Demolish button that always asks first.
+		if for_sale:
+			var unlist := _row_action("Unlist", "Unlist_%s" % plot_id,
+				"Take %s off the sale board" % _plot_name(plot), "GhostButton")
+			unlist.pressed.connect(_on_unlist_pressed.bind(plot_id))
+			line.add_child(unlist)
+			_unlist_buttons[plot_id] = unlist
+		else:
+			var sell := _row_action("Sell", "Sell_%s" % plot_id,
+				"Put %s up for sale at a price you name" % _plot_name(plot), "PrimaryButton")
+			sell.pressed.connect(_on_sell_pressed.bind(plot_id))
+			line.add_child(sell)
+			_sell_buttons[plot_id] = sell
+		var demolish := _row_action("Demolish", "Demolish_%s" % plot_id,
+			"Demolish the deed for %s" % _plot_name(plot), "DangerButton")
+		demolish.pressed.connect(_on_demolish_pressed.bind(plot_id))
+		line.add_child(demolish)
+		_demolish_buttons[plot_id] = demolish
+	elif for_sale:
+		# Another player's listed deed: buy it at their price.
+		var buy_deed := _row_action("Buy deed", "BuyDeed_%s" % plot_id,
+			"Buy %s for %d gold" % [_plot_name(plot), sale_price], "PrimaryButton")
+		if gold >= 0 and sale_price > gold:
+			var shortage := _refusal_words("insufficient_gold")
+			buy_deed.disabled = true
+			buy_deed.tooltip_text = shortage
+			UIStyles.apply_accessibility(buy_deed, "Buy %s, locked" % _plot_name(plot), shortage)
+		buy_deed.pressed.connect(_on_buy_deed_pressed.bind(plot_id))
+		line.add_child(buy_deed)
+		_buy_deed_buttons[plot_id] = buy_deed
 	return line
+
+
+## One compact row action at the tap floor.
+func _row_action(text: String, node_name: String, tooltip: String, variation: String) -> Button:
+	var btn := create_accessible_button(text, tooltip)
+	btn.name = node_name
+	btn.theme_type_variation = variation
+	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	btn.custom_minimum_size = Vector2(72.0, maxf(36.0, UIStyles.tap_floor()))
+	return btn
 
 
 ## The plot's own name. An authored plot always carries one; a scene ring has
@@ -432,6 +525,124 @@ func _on_buy_pressed(plot_id: String) -> void:
 		return
 	_show(svc.buy_plot(body, plot_id))
 	refresh()
+
+
+## ---------- ownership-policy doors (T127-SYN-1RD7A) -----------------------
+
+func sell_button(plot_id: String) -> Button:
+	var b = _sell_buttons.get(plot_id, null)
+	return b if b is Button else null
+
+func unlist_button(plot_id: String) -> Button:
+	var b = _unlist_buttons.get(plot_id, null)
+	return b if b is Button else null
+
+func buy_deed_button(plot_id: String) -> Button:
+	var b = _buy_deed_buttons.get(plot_id, null)
+	return b if b is Button else null
+
+func demolish_button(plot_id: String) -> Button:
+	var b = _demolish_buttons.get(plot_id, null)
+	return b if b is Button else null
+
+func sale_modal() -> Control:
+	return _last_sale_modal if _last_sale_modal != null and is_instance_valid(_last_sale_modal) else null
+
+func receipt_modal() -> Control:
+	return _last_receipt_modal if _last_receipt_modal != null and is_instance_valid(_last_receipt_modal) else null
+
+func demolish_modal() -> Control:
+	return _last_demolish_modal if _last_demolish_modal != null and is_instance_valid(_last_demolish_modal) else null
+
+func latest_receipt_button() -> Button:
+	return _receipt_btn
+
+## Seller pressed Sell on an owned plot: open the sale panel (a price field).
+func _on_sell_pressed(plot_id: String) -> void:
+	var svc := _housing()
+	if svc == null or _player_body() == null:
+		_show({"ok": false, "sentence": "No body is standing in the world to sell a deed."})
+		return
+	var plot: Dictionary = svc.get_plot(plot_id) if svc.has_method("get_plot") else {}
+	var plot_name := _plot_name(plot) if not plot.is_empty() else plot_id
+	_last_sale_modal = Modal.show_modal(self, "Sell %s" % plot_name,
+		"Name a price in gold. The buyer pays you in one step, and the whole deed moves: every plot, the house, furnishings, stations, guard and ankh.",
+		"List for sale", true, Callable(self, "_on_sale_price_confirmed").bind(plot_id), false,
+		"Price in gold")
+
+func _on_sale_price_confirmed(text: String, plot_id: String) -> void:
+	var svc := _housing()
+	var body := _player_body()
+	if svc == null or body == null:
+		_show({"ok": false, "sentence": "No body is standing in the world to sell a deed."})
+		return
+	var price := int(text) if text.strip_edges().is_valid_int() else 0
+	var answer: Dictionary = svc.list_plot_for_sale(body, plot_id, price)
+	_show(answer)
+	if bool(answer.get("ok", false)):
+		refresh()
+
+func _on_unlist_pressed(plot_id: String) -> void:
+	var svc := _housing()
+	var body := _player_body()
+	if svc == null or body == null:
+		return
+	var answer: Dictionary = svc.unlist_plot(body, plot_id)
+	_show(answer)
+	refresh()
+
+func _on_buy_deed_pressed(plot_id: String) -> void:
+	var svc := _housing()
+	var body := _player_body()
+	if svc == null or body == null:
+		_show({"ok": false, "sentence": "No body is standing in the world to sign a deed."})
+		return
+	var answer: Dictionary = svc.buy_listed_plot(body, plot_id)
+	_show(answer)
+	refresh()
+	if bool(answer.get("ok", false)):
+		_open_receipt_modal(answer.get("receipt", {}), "Transfer receipt")
+
+func _on_demolish_pressed(plot_id: String) -> void:
+	var svc := _housing()
+	if svc == null or _player_body() == null:
+		_show({"ok": false, "sentence": "No body is standing in the world to demolish a deed."})
+		return
+	var plot: Dictionary = svc.get_plot(plot_id) if svc.has_method("get_plot") else {}
+	var plot_name := _plot_name(plot) if not plot.is_empty() else plot_id
+	_last_demolish_modal = Modal.show_modal(self, "Demolish %s?" % plot_name,
+		"This destroys the whole deed. The plot, house, furnishings, stations, house guard and ankh are removed. This cannot be undone.",
+		"Demolish", false, Callable(self, "_on_demolish_confirmed").bind(plot_id), true)
+
+func _on_demolish_confirmed(_text: String, plot_id: String) -> void:
+	var svc := _housing()
+	var body := _player_body()
+	if svc == null or body == null:
+		return
+	var answer: Dictionary = svc.demolish_plot(body, plot_id)
+	_show(answer)
+	refresh()
+	if bool(answer.get("ok", false)):
+		_open_receipt_modal(answer.get("receipt", {}), "Demolish receipt")
+
+func _on_receipt_button_pressed() -> void:
+	var svc := _housing()
+	if svc == null or _player_id == "" or not svc.has_method("latest_receipt_for"):
+		return
+	var receipt = svc.latest_receipt_for(_player_id)
+	if receipt is Dictionary and not (receipt as Dictionary).is_empty():
+		_open_receipt_modal(receipt, "Housing receipt")
+
+func _open_receipt_modal(receipt: Dictionary, title_text: String) -> Control:
+	if receipt.is_empty():
+		return null
+	var svc := _housing()
+	var text := str(receipt.get("sentence", ""))
+	if svc != null and svc.has_method("format_receipt"):
+		text = str(svc.format_receipt(receipt))
+	# A receipt is read and closed: one Close door, no Cancel twin beside it.
+	_last_receipt_modal = Modal.show_content(self, title_text, text, Callable(), "Close", false, false, Callable(), false)
+	return _last_receipt_modal
 
 
 ## The body whose purse pays: the one the panel was opened for, else the local

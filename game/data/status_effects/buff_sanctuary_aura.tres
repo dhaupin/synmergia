@@ -13,3 +13,4 @@ duration = 15.0
 heal_per_tick = 20
 tick_interval = 1.0
 show_in_buff_bar = true
+icon_path = "res://icons/buffs/sanctuary_aura.png"

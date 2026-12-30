@@ -6,6 +6,7 @@
 script = ExtResource("1")
 id = "slime"
 display_name = "Slime"
+icon_path = "res://icons/enemies/slime.png"
 description = "A basic slime creature found in meadows and forests."
 enemy_type = 0
 level = 1
@@ -42,7 +43,6 @@ xp_reward = 15
 skills = Array[String](["monster_ooze"])
 hitbox_profile_id = "hitbox_blob"
 model_id = "enemy_slime"
-icon_path = "res://icons/enemies/slime.png"
 animation_set = "slime"
 respawn_time = 30.0
 despawn_time = 0.0

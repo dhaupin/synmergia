@@ -13,3 +13,4 @@ duration = 15.0
 speed_type = "haste"
 speed_percent = 15.0
 show_in_buff_bar = true
+icon_path = "res://icons/buffs/storm_aura.png"

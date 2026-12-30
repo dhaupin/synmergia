@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "synthetic_warp_point"
 display_name = "Warp Point"
 description = "Folds local space to blink the caster forward, leaving a surge that quickens nearby allies."
+icon_path = "res://icons/skills/synthetic_warp_point.png"
 skill_type = 5
 target_type = 2
 mana_cost = 30

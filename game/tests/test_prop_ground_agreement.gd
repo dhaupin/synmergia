@@ -138,7 +138,7 @@ func _run() -> void:
 
 	# A9: the deep bed builds every strand through that ONE frame. A raw
 	# `Basis(...)` at the strand site is the defect this leg exists for.
-	var layer_src: String = FileAccess.get_file_as_string("res://core/world/prop_layer.gd")
+	var layer_src: String = (FileAccess.get_file_as_string("res://core/world/prop_layer.gd") + "\n" + FileAccess.get_file_as_string("res://core/world/prop_stream.gd") + "\n" + FileAccess.get_file_as_string("res://core/world/prop_builders.gd"))
 	# Code lines only: a comment may spell the old shape to explain the fix.
 	var raw_strand: bool = false
 	for line in layer_src.split("\n"):
@@ -148,7 +148,7 @@ func _run() -> void:
 		if code_line.contains("Basis(east, d_k, north)"):
 			raw_strand = true
 	_check("A9 the deep-bed strand rides _tangent_basis (no raw basis at the seat)",
-		(layer_src.contains("_tangent_basis(d_k,") or layer_src.contains("_tangent_stretch(d_k,")) and not raw_strand)
+		(layer_src.contains("_tangent_basis(layer, d_k,") or layer_src.contains("_tangent_stretch(layer, d_k,")) and not raw_strand)
 	# A10: the deep-bed HEIGHT stretch must grow along the radial only.
 	# `Basis.scaled(Vector3(1, h, 1))` scales in the parent frame: on a tilted
 	# seat it bent the radial column toward world +Y (kelp strands and pearl

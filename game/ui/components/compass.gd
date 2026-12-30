@@ -117,6 +117,11 @@ func _ready() -> void:
 	# A full-width strip must never eat a world drag: nothing here is
 	# interactive.
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# A hidden tape ticks nothing: visibility_changed and the show/hide
+	# doors below are the only writers of `visible`, so the heading update
+	# runs exactly while the tape is on screen.
+	visibility_changed.connect(_sync_visibility_process)
+	_sync_visibility_process()
 
 	# Connect to WaypointService
 	if WaypointService:
@@ -247,6 +252,11 @@ func _setup_ui() -> void:
 ## edge with nothing under it.
 func _tape_width() -> float:
 	return minf(size.x, TAPE_MAX_WIDTH)
+
+## The process gate of the tape: true while it is visible on screen.
+func _sync_visibility_process() -> void:
+	set_process(visible and _is_visible)
+
 
 func _process(_delta: float) -> void:
 	# The band rides another layer, so hiding the compass must hide it too.
@@ -434,14 +444,21 @@ func _format_distance(distance: float) -> String:
 func show_compass() -> void:
 	visible = true
 	_is_visible = true
+	_sync_visibility_process()
 
 func hide_compass() -> void:
 	visible = false
 	_is_visible = false
+	# _process stops with the hide, so the band (another layer) is cleared here.
+	if _band_layer != null:
+		_band_layer.visible = false
+	_sync_visibility_process()
 
 func toggle_compass() -> void:
-	visible = not visible
-	_is_visible = visible
+	if visible:
+		hide_compass()
+	else:
+		show_compass()
 
 func set_player_position(position: Vector3) -> void:
 	_player_position = position

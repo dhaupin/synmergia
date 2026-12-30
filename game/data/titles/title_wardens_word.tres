@@ -13,4 +13,4 @@ category = 5
 rarity = 0
 unlock_method = 1
 unlock_source = "mystery_the_watcher_tally"
-icon_path = ""
+icon_path = "res://icons/titles/wardens_word.png"

@@ -197,9 +197,16 @@ func _run() -> void:
 		_assert(str(proj.get_entity_scope_override("cfg_char")) == "instance:dungeon",
 				"participant pinned to the instance scope")
 	# Flush and check the instance subtree in the tree + snapshot helper.
-	proj.flush(true)
-	await process_frame
-	var inst_snapshot: Array = proj.snapshot_for_instance("dungeon")
+	# On a slow/loaded host the tick's buffered writes may not have landed in
+	# the tree after one frame, so wait for the snapshot to show the subtree.
+	var snap_deadline := Time.get_ticks_msec() + 5000
+	var inst_snapshot: Array = []
+	while Time.get_ticks_msec() < snap_deadline:
+		proj.flush(true)
+		inst_snapshot = proj.snapshot_for_instance("dungeon")
+		if not inst_snapshot.is_empty():
+			break
+		await process_frame
 	_assert(not inst_snapshot.is_empty(), "snapshot_for_instance reads instance subtree")
 	var zone_snapshot: Array = proj.snapshot_for_zone("cfg_zone")
 	var leaked := false

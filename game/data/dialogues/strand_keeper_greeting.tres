@@ -22,6 +22,7 @@ nodes = [
         "text": "Nexus Central. The old machine's ribs stand over us and the crafters work beneath them -- timber against hull, conduit under plaza. Nobody here calls it a ruin. It is a workshop that outlived its owner.",
         "choices": [
             {"text": "And the Concord?", "next_node": 2},
+            {"text": "Who works beneath the ribs?", "next_node": 3},
             {"text": "Back.", "next_node": 0}
         ]
     },
@@ -29,8 +30,49 @@ nodes = [
         "speaker": "Strand Keeper",
         "text": "The Concord does not rule. It records -- deeds, degrees, the rate book, sealed at the pillar and never buried. The Herald keeps the stone; I keep the street honest around it.",
         "choices": [
+            {"text": "What does the ledger hold?", "next_node": 4},
             {"text": "Farewell.", "next_node": -1},
             {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Strand Keeper",
+        "text": "Salvagers, mostly, and timber crews. The Synthetic Collective strips what the old hull gives up, human crafters square it into beams, and the tarp goes over whatever the weather is coming for.",
+        "choices": [
+            {"text": "Do they get along?", "next_node": 5},
+            {"text": "Back.", "next_node": 1}
+        ]
+    },
+    {
+        "speaker": "Strand Keeper",
+        "text": "Deeds, degrees, the rate book and every posted wage. The Herald writes what is brought to the pillar; I read it aloud on the baywalk when a new page is cut.",
+        "choices": [
+            {"text": "Does anyone dispute it?", "next_node": 6},
+            {"text": "Back.", "next_node": 2}
+        ]
+    },
+    {
+        "speaker": "Strand Keeper",
+        "text": "They work side by side because the hull does not care who is holding the saw. The Concord keeps the rate book so a salvage price stays a price and not a quarrel.",
+        "choices": [
+            {"text": "What happens to a page?", "next_node": 7},
+            {"text": "Back.", "next_node": 3}
+        ]
+    },
+    {
+        "speaker": "Strand Keeper",
+        "text": "They argue, then they read the page. A rate set before Novo Concord had a roof is hard to argue with, and the ones who try usually leave with a copy of the book.",
+        "choices": [
+            {"text": "What happens to a page?", "next_node": 7},
+            {"text": "Back.", "next_node": 4}
+        ]
+    },
+    {
+        "speaker": "Strand Keeper",
+        "text": "A page stays. Deeds and degrees are never buried -- they are copied into the stone ledger at the pillar, and the old page goes into the vault below.",
+        "choices": [
+            {"text": "Back.", "next_node": 6},
+            {"text": "Farewell.", "next_node": -1}
         ]
     }
 ]

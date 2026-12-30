@@ -90,19 +90,19 @@ func _run() -> void:
 							bad_books.append("%s: %s" % [fn, iid])
 					elif ds.get_item(iid) == null:
 						bad_items.append("%s: %s" % [fn, iid])
+				# The table names its currency once, as a record id. The runtime
+				# alias (loot_table.gd normalizes currency_gold -> gold for the
+				# result key) is a READER convenience, not an authoring
+				# allowance. Rows carry only amounts; a row that still embeds a
+				# currency_id is the old glued shape.
+				var tcid: String = str(t.currency_id)
+				if not t.currency_drops.is_empty() and tcid.is_empty():
+					bad_curr.append("%s: currency_drops with empty table currency_id" % fn)
+				if not tcid.is_empty() and ds.get_currency(tcid) == null:
+					bad_curr.append("%s: %s" % [fn, tcid])
 				for cd in t.currency_drops:
-					# One spelling, and it must name a record: the runtime alias
-					# (loot_table.gd normalizes currency_gold -> gold for the
-					# result key) is a READER convenience, not an authoring
-					# allowance. Bare "gold" used to pass this leg; it does not
-					# now, because the edge targets `currencies` and only the
-					# record id can be judged.
-					var cid: String = str(cd.get("currency_id", ""))
-					if cid.is_empty():
-						bad_curr.append("%s: currency row with empty currency_id" % fn)
-						continue
-					if ds.get_currency(cid) == null:
-						bad_curr.append("%s: %s" % [fn, cid])
+					if cd.has("currency_id"):
+						bad_curr.append("%s: currency_drops row embeds currency_id; move it to the table" % fn)
 		fn = dir.get_next()
 
 	_check("every loot-table entry item id resolves through DataService (%d tables)" % tables, bad_items.is_empty())

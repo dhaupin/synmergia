@@ -6,6 +6,7 @@
 script = ExtResource("1")
 id = "academy_balance"
 common_book_price = 100
+mythic_book_shard_price = 5
 skill_respec_base_cost = 500
 skill_respec_gold_per_point = 20
 stat_respec_base_cost = 500

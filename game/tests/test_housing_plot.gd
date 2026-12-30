@@ -16,6 +16,15 @@
 ##      sentence.
 ##   F. THE DOOR.     KeybindLaw routes `open_housing` to the `housing` panel on
 ##      a key nothing else claims.
+##   K. THE GLOBE FRAME (T101 live pass). The live client showed the demo plot
+##      unpurchasable beside its own yard ("No purchasable plot here.") and
+##      would have stood a house SIDEWAYS on the planet: the registered centre
+##      was planet-relative while the world root carries the floating-origin
+##      rebase, and placed nodes were parented to the scene with no frame. A
+##      globe plot now parents into the world root (`world_root_main`), +Y is
+##      the surface up at the plot centre, +Z the plot's facing; stations sit
+##      in the front yard flanking the door path; `shift_world_origin` moves
+##      every stored centre with the rebase. Planar trees keep identity.
 ##   G. THE FRAME.    A live 800x450 frame (round 104) found four things the
 ##      other sections could not see: the zone column printed raw ids
 ##      (`zone_starter_plains`); a SCENE's ring appeared in the list as
@@ -616,6 +625,97 @@ func _run() -> void:
 	_check(KeybindLaw.duplicate_keys().is_empty(),
 		"door -- no two bindings claim one key",
 		"duplicates=%s" % str(KeybindLaw.duplicate_keys()))
+
+	# --- K. the globe frame (T101 live pass) -------------------------------
+	# Planar tree (no world_root_main node): identity basis under the root.
+	var planar_plot: Dictionary = _svc.register_test_plot("probe_planar_frame", "zone_village_center", "housing_alice", Vector3(200, 0, 0), 12.0)
+	var planar_node := Node3D.new()
+	planar_node.name = "probe_planar_node"
+	planar_node.position = Vector3(1.5, 0, 0)
+	_svc._spawn_at(planar_node, planar_plot)
+	_check(planar_node.get_parent() == root and planar_node.global_position.is_equal_approx(Vector3(201.5, 0, 0)),
+		"frame -- planar tree: a spawned node lands at plot centre + offset under the root",
+		"parent=%s pos=%s" % [str(planar_node.get_parent()), str(planar_node.global_position)])
+	planar_node.queue_free()
+	await process_frame
+
+	# Globe tree: a world root 20 km west of the plot, the plot on its +X shell.
+	var wroot := Node3D.new()
+	wroot.name = "WorldRootProbe"
+	wroot.add_to_group("world_root_main")
+	root.add_child(wroot)
+	wroot.position = Vector3(-20000, 0, 0)
+	var gcenter := Vector3(10, 8, -5)
+	var gfacing := Vector3(-1, -0.6, 0.4)  # toward the plaza; not unit, not square to up
+	var gplot: Dictionary = _svc.register_plot("probe_globe_frame", "zone_village_center", gcenter, 10.0, 50000, "", gfacing)
+	var gframe: Dictionary = _svc._plot_frame(gplot)
+	var gup: Vector3 = (gcenter - wroot.position).normalized()
+	var gfront: Vector3 = (gfacing - gup * gfacing.dot(gup)).normalized()
+	var gbasis: Basis = gframe.get("basis", Basis.IDENTITY)
+	_check(gframe.get("parent") == wroot,
+		"globe frame -- the plot frame parents into the world root (rides the rebase)")
+	_check(gbasis.y.is_equal_approx(gup) and gbasis.z.is_equal_approx(gfront)
+			and gbasis.x.is_equal_approx(gup.cross(gfront)) and absf(gbasis.determinant() - 1.0) < 0.001,
+		"globe frame -- +Y is the surface up at the centre, +Z the plot's facing, +X right-handed",
+		"y=%s z=%s det=%.3f" % [str(gbasis.y.snapped(Vector3.ONE * 0.001)), str(gbasis.z.snapped(Vector3.ONE * 0.001)), gbasis.determinant()])
+	_check(_svc._station_yard_seat(gplot, 0).is_equal_approx(Vector3(1.8, 0, 3.5))
+			and _svc._station_yard_seat(gplot, 1).is_equal_approx(Vector3(3.3, 0, 3.5))
+			and _svc._station_yard_seat(gplot, 2).is_equal_approx(Vector3(-1.8, 0, 3.5))
+			and _svc._station_yard_seat(gplot, 3).is_equal_approx(Vector3(-3.3, 0, 3.5)),
+		"yard -- four station seats flank the door path, 1.5 m in front of the default wall",
+		"seats=%s %s %s %s" % [str(_svc._station_yard_seat(gplot, 0)), str(_svc._station_yard_seat(gplot, 1)),
+			str(_svc._station_yard_seat(gplot, 2)), str(_svc._station_yard_seat(gplot, 3))])
+	_check(_svc._free_station_slot({}) == 0
+			and _svc._free_station_slot({"a": {"slot": 0}, "b": {"slot": 1}}) == 2
+			and _svc._free_station_slot({"a": {"slot": 0}, "c": {"slot": 2}}) == 1,
+		"yard -- a freed seat is reused by the next station")
+
+	# A placed node takes the plot frame: upright on the planet, 3.5 m in front
+	# of the centre (+Z), 1.8 m to its right (+X).
+	var seat: Vector3 = _svc._station_yard_seat(gplot, 0)
+	var snode := Node3D.new()
+	snode.name = "station_probe_frame"
+	snode.position = seat
+	_check(_svc._spawn_at(snode, gplot), "globe frame -- a station spawns")
+	_check(snode.get_parent() == wroot,
+		"globe frame -- the placed station hangs off the world root")
+	# 1 cm tolerance: global_position is float32 and the world root sits 20 km
+	# from the origin, where one step is ~2 mm.
+	_check(snode.global_position.distance_to(gcenter + gbasis * seat) < 0.01
+			and snode.global_transform.basis.y.dot(gup) > 0.9999,
+		"globe frame -- the station stands upright at the plot centre + turned yard offset",
+		"pos=%s want=%s" % [str(snode.global_position.snapped(Vector3.ONE * 0.001)),
+			str((gcenter + gbasis * seat).snapped(Vector3.ONE * 0.001))])
+	var rel: Vector3 = snode.global_position - gcenter
+	_check(absf(rel.dot(gbasis.z) - 3.5) < 0.001 and absf(rel.dot(gbasis.x) - 1.8) < 0.001
+			and absf(rel.dot(gbasis.y)) < 0.001,
+		"globe frame -- the station is 3.5 m in FRONT of the centre, 1.8 m right, on the ground plane",
+		"front=%.3f right=%.3f up=%.3f" % [rel.dot(gbasis.z), rel.dot(gbasis.x), rel.dot(gbasis.y)])
+	_check(_svc._find_placed_node("station_probe_frame") == snode,
+		"globe frame -- removal lookup finds a node parented under the world root")
+
+	# Floating-origin rebase: the world root and every stored centre move
+	# together; a node under the root rides along and keeps its upright frame.
+	var rdelta := Vector3(-42.0, 0.0, 17.0)
+	var rbefore: Vector3 = snode.global_position
+	wroot.position += rdelta
+	_svc.shift_world_origin(rdelta)
+	_check((gplot["center"] as Vector3).distance_to(gcenter + rdelta) < 0.01,
+		"rebase -- shift_world_origin moves the stored plot centre with the world root",
+		"center=%s" % str(gplot["center"]))
+	_check(snode.global_position.distance_to(rbefore + rdelta) < 0.01
+			and (_svc._plot_frame(gplot).get("basis", Basis.IDENTITY) as Basis).y.dot(gup) > 0.9999,
+		"rebase -- the station rides the world root and keeps its upright frame",
+		"pos=%s" % str(snode.global_position.snapped(Vector3.ONE * 0.001)))
+
+	snode.queue_free()
+	await process_frame
+	_check(_svc._find_placed_node("station_probe_frame") == null,
+		"globe frame -- a freed station no longer resolves")
+	wroot.queue_free()
+	await process_frame
+	_svc._plots.erase("probe_globe_frame")
+	_svc._plots.erase("probe_planar_frame")
 
 	# Leave the shared store clean for the next run.
 	DictStore.new().set_kv("housing:owned", {})

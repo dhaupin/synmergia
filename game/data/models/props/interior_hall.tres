@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ModelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/model_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "interior_hall"
+display_name = "Hall Interior Shell"
+description = "The inside of the machine-hull Hall: fourteen dark walnut floor boards, two-tone wainscot under plaster, corner posts, a framed doorway and cross beams on the ceiling. Visual shell only; collision stays in HousingService."
+kind = 1
+asset_path = "res://data/models/props/interior_hall.glb"
+scale = 1.0
+source_path = "game/data/art/src/interior_hall/interior_hall.sculta"
+generator = "sculta 0.5.1 (npx -y sculta-3d eval --scene --critique)"
+license = "MIT"

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_elder_kp_gate"
+weather_event = "kp_gate"
+weather_band = "aurora"
+dialogue_id = "village_elder_greeting"
+node_index = 0
+speaker = "Village Elder"
+priority = 1
+visit_ordinal = 0
+text = "Look up, young one. The tempest has burned green over the ridge -- that is the gate, and the Concord keeps its rule steady for it. Stand still, read the sky, and do not walk into the Gloamwood tonight."

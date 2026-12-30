@@ -16,9 +16,10 @@ const CombatMath = preload("res://core/services/combat_math.gd")
 # the autoload was removed.
 const Entity = preload("res://core/entities/entity.gd")
 # THE NET DOOR: a local body's targeted cast asks the intent law before it
-# executes (preload-only; the gate is armed by a live session, and the intent
-# kind -- damage, heal or control -- is derived from the skill).
-const SkillIntentGate = preload("res://core/net/skill_intent_gate.gd")
+# executes (the gate is armed by a live session, and the intent kind --
+# damage, heal or control -- is derived from the skill). The gate script and
+# its net session closure load on the first cast (T097), not at boot.
+const SKILL_INTENT_GATE_PATH := "res://core/net/skill_intent_gate.gd"
 signal skill_executed(caster: Entity, skill: Skill, targets: Array)
 signal skill_hit(caster: Entity, target: Entity, skill: Skill, damage: int)
 signal skill_missed(caster: Entity, skill: Skill)
@@ -188,6 +189,9 @@ func execute_skill(caster: Node, skill: Skill, target: Node = null, ground_posit
 	# control -- BEFORE anything executes. Offline play, another body's cast
 	# and a skill the gate cannot route are NOT routed (the gate says so in
 	# `skip`); a refusal stops the cast with the law's own code.
+	var SkillIntentGate: Script = load(SKILL_INTENT_GATE_PATH)
+	if SkillIntentGate == null:
+		return {"success": false, "reason": "net-gate-missing", "targets_hit": [], "damage_dealt": 0}
 	var gate: Dictionary = SkillIntentGate.gate(caster, skill, target)
 	if not bool(gate.get("ok", true)):
 		return {"success": false, "reason": str(gate.get("code", "net-refused")),
@@ -371,6 +375,13 @@ func _process_hitboxes(_delta: float) -> void:
 			if entity.team_id == hitbox.team_id and hitbox.team_id != 0:
 				continue
 
+			# Party members never hurt each other either. The team row above
+			# cannot speak for a dungeon party: a hero body's team_id is 0
+			# (no arena side), so the DPS's Whirlwind ring and the tank's Taunt
+			# used to splash their own party.
+			if _party_blocks_hit(hitbox, entity):
+				continue
+
 			# Check if already dead
 			if not _is_alive(entity):
 				continue
@@ -416,38 +427,71 @@ func _is_alive(node) -> bool:
 		return not node.is_dead()
 	return is_instance_valid(node)
 
+## Is `entity` in the same PartyService party as the hitbox's owner?
+## Duck-typed through /root/PartyService so a bench with no service (or a
+## non-player body, which has no party) is unchanged.
+func _party_blocks_hit(hitbox: HitboxData, entity) -> bool:
+	if hitbox == null or hitbox.owner_id == "" or entity == null or not is_instance_valid(entity):
+		return false
+	if not ("entity_id" in entity):
+		return false
+	var eid: String = str(entity.entity_id)
+	if eid == "" or eid == hitbox.owner_id:
+		return false
+	var ps: Node = get_node_or_null("/root/PartyService")
+	if ps == null or not ps.has_method("get_player_party"):
+		return false
+	var mine: Dictionary = ps.get_player_party(hitbox.owner_id)
+	if mine.is_empty():
+		return false
+	var pid: String = str(mine.get("id", ""))
+	if pid == "":
+		return false
+	var theirs: Dictionary = ps.get_player_party(eid)
+	return not theirs.is_empty() and str(theirs.get("id", "")) == pid
+
 func _apply_hit(hitbox: HitboxData, target) -> void:
 	var caster = get_entity(str(hitbox.owner_id)) if hitbox.owner_id != "" else null
 
-	# Calculate and apply damage through the hit table. calculate_damage
-	# runs the MWo roll (miss/dodge/parry/block/crit) and returns 0 on
-	# miss-family outcomes.
+	# A skill with NO damage payload (a taunt, a guard, a rally, a heal cast
+	# on an ally) still sweeps for its effects, but it deals NO damage.
+	# calculate_damage adds the caster's attack power unconditionally, so a
+	# zero-band hitbox used to hit every body in reach for it: the tank's
+	# Taunt dealt 40 to its own healer, its DPS and the boss, and the healer's
+	# Renew hit the tank it was mending for 40.
+	var deals_damage: bool = false
 	var damage: int = 0
 	var outcome: Dictionary = {}
-	if caster:
+	if caster and hitbox.skill != null and hitbox.skill.get_damage_range().y > 0:
+		deals_damage = true
+		# Calculate and apply damage through the hit table. calculate_damage
+		# runs the MWo roll (miss/dodge/parry/block/crit) and returns 0 on
+		# miss-family outcomes.
 		damage = hitbox.skill.calculate_damage(caster, target)
 		outcome = hitbox.skill._last_hit_result
 
-	var is_whiff := CombatMath.is_whiff(int(outcome.get("hit_result", CombatMath.HitResult.HIT)))
+	# No damage payload, no roll to whiff: the sweep lands its effects.
+	var is_whiff := deals_damage and CombatMath.is_whiff(int(outcome.get("hit_result", CombatMath.HitResult.HIT)))
 
-	if not is_whiff:
+	if not is_whiff and deals_damage:
 		# Crit flag rides with the hit: Enemy/Entity.take_damage forwards it
 		# onto EventHub.damage_dealt so the HUD can style the number. The
 		# skill's damage_type picks armor vs resist on the target.
 		target.take_damage(damage, caster, hitbox.skill.damage_type, hitbox.skill._last_was_crit)
 
-	# The HUD bridge turns whiffs into Miss/Dodge/Parry floats and landed
-	# blocks into partial-damage floats. Emitted for both outcomes.
-	EventHub.hit_resolved.emit(caster, target, outcome, hitbox.skill, damage)
+	if deals_damage:
+		# The HUD bridge turns whiffs into Miss/Dodge/Parry floats and landed
+		# blocks into partial-damage floats. Emitted for both outcomes.
+		EventHub.hit_resolved.emit(caster, target, outcome, hitbox.skill, damage)
 
-	# Emit signals (the landed-hit path only; the miss leg now gets
-	# its own announcement -- skill_missed had zero emitters for the
-	# whole scaffolding era while CombatLog.log_miss sat waiting).
-	if caster and not is_whiff:
-		skill_hit.emit(caster, target, hitbox.skill, damage)
-		damage_dealt.emit(caster, target, damage, hitbox.skill)
-	elif caster:
-		skill_missed.emit(caster, hitbox.skill)
+		# Emit signals (the landed-hit path only; the miss leg now gets
+		# its own announcement -- skill_missed had zero emitters for the
+		# whole scaffolding era while CombatLog.log_miss sat waiting).
+		if caster and not is_whiff:
+			skill_hit.emit(caster, target, hitbox.skill, damage)
+			damage_dealt.emit(caster, target, damage, hitbox.skill)
+		elif caster:
+			skill_missed.emit(caster, hitbox.skill)
 
 	# Apply additional effects from skill (landed hits only: a stunned
 	# target should not eat CC off a dodged swing)

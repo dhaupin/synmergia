@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "akkan_earthwall"
 display_name = "Earthwall"
 description = "Raises an earthen barrier that blocks enemy movement and protects nearby allies."
+icon_path = "res://icons/skills/akkan_earthwall.png"
 skill_type = 0
 target_type = 5
 mana_cost = 30

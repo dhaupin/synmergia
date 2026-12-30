@@ -23,7 +23,9 @@ const Layers = preload("res://core/schemas/layer_profile.gd")
 ## The live session's own door (an installed NetSession), read through the
 ## gate that already owns "which session is live in this process". A body door
 ## must not invent a second session registry (AGENTS: one source per concept).
-const NetGate = preload("res://core/net/skill_intent_gate.gd")
+## Loaded on the first seat bind/unbind (T097): the gate plus its net session
+## closure stay out of the autoload compile.
+const NET_GATE_PATH := "res://core/net/skill_intent_gate.gd"
 
 ## The body script (globe_player.gd). Loaded at runtime, not preloaded: a
 ## parse-time preload of a game script fights the autoload registration order
@@ -209,7 +211,8 @@ func handle_for_entity(entity_id: String) -> String:
 ## non-seat: {ok: false, reason: "no hosted session"} that does not fail the
 ## spawn. The returned reason is the session's own NAMED refusal.
 func _seat_body(body) -> Dictionary:
-	var session = NetGate.session()
+	var gate_script: Script = load(NET_GATE_PATH)
+	var session = gate_script.session() if gate_script != null else null
 	if session == null or not is_instance_valid(session):
 		return {"ok": false, "reason": "no hosted session (offline)", "peer_id": 0}
 	if not session.has_method("bind_seat_for_body"):
@@ -221,7 +224,8 @@ func _seat_body(body) -> Dictionary:
 
 ## Drop any seat pointing at `body` (despawn / replacement).
 func _unseat_body(body) -> void:
-	var session = NetGate.session()
+	var gate_script: Script = load(NET_GATE_PATH)
+	var session = gate_script.session() if gate_script != null else null
 	if session == null or not is_instance_valid(session):
 		return
 	if session.has_method("unbind_seat_for_body"):
@@ -283,6 +287,9 @@ func _mesh(handle: String) -> MeshInstance3D:
 	var mesh := SphereMesh.new()
 	mesh.radius = 0.6
 	mesh.height = 1.2
+	# T103: an agent's fallback ball: 10x5 = 120 tris, was the 64x32 default at 4,224.
+	mesh.radial_segments = 10
+	mesh.rings = 5
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = _hue_for(handle)
 	mesh.material = mat

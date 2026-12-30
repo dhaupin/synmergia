@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ModelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/model_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "furn_anvil_iron"
+display_name = "Iron Anvil"
+description = "A blacksmith's anvil for your hall. Repair worn blades at home -- no more hauling to the village smithy. Interact once placed to open the smithy at this anvil."
+kind = 1
+asset_path = "res://data/models/props/furn_anvil_iron.glb"
+scale = 1.0
+source_path = "game/data/art/src/furn_anvil_iron/furn_anvil_iron.sculta"
+generator = "sculta 0.4.7 (npx -y sculta-3d eval --scene --critique)"
+license = "MIT"

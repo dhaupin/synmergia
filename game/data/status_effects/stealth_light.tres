@@ -15,3 +15,4 @@ stealth_type = 1
 break_on_damage = true
 break_on_action = false
 detection_radius = 8.0
+icon_path = "res://icons/buffs/stealth_light.png"

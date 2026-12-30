@@ -154,11 +154,11 @@ func _run() -> void:
 		and absf(base_seat - (RADIUS + LIFT + 10.0 + 0.5)) < 0.0001)
 	_check("B4b negative control: lifting ground_lift moves the detail seat by exactly the lift",
 		absf((lifted_seat - base_seat) - 0.52) < 0.0001)
-	var src: String = FileAccess.get_file_as_string("res://core/world/prop_layer.gd")
-	var batch_src: String = _region(src, "func _build_detail_batch(", "## Detail prop build:")
+	var src: String = (FileAccess.get_file_as_string("res://core/world/prop_layer.gd") + "\n" + FileAccess.get_file_as_string("res://core/world/prop_stream.gd") + "\n" + FileAccess.get_file_as_string("res://core/world/prop_builders.gd"))
+	var batch_src: String = _region(src, "func _build_detail_batch(layer,", "## Detail prop build:")
 	var raw_seat: bool = batch_src.contains("radius_m + ground_lift")
 	_check("B4c the batch builders seat through detail_seat_radial (no raw radius_m + ground_lift)",
-		batch_src.contains("detail_seat_radial(") and batch_src.contains("_build_detail_batch(details") and not raw_seat)
+		batch_src.contains("detail_seat_radial(") and batch_src.contains("_build_detail_batch(layer, details") and not raw_seat)
 
 	# B5: far chunk -- big detail kinds as one FarDetail MultiMesh per kind.
 	var far_key: int = _pick_far_detail_key(layer, far_keys)
@@ -242,6 +242,32 @@ func _run() -> void:
 	_check("B7d detail_record fills defaults and honours overrides",
 		rec_auto.get("family", -1) == PropLayer.FAMILY_DETAIL and float(rec_auto.get("r_l", 0.0)) > 0.0
 		and absf(float(rec_over.get("r_l", 0.0)) - 1.0) < 0.0001)
+	# B7e (T097): the per-instance detail builders share cached materials: no
+	# leaf under a placed detail may carry a material the layer did not put in
+	# _mesh_registry (each builder used to mint a StandardMaterial3D per leaf,
+	# and mycelium a CylinderMesh per patch).
+	var cached_mats: Dictionary = {}
+	for rk in layer._mesh_registry:
+		if layer._mesh_registry[rk] is Material:
+			cached_mats[(layer._mesh_registry[rk] as Material).get_instance_id()] = true
+	var leaf_meshes: int = 0
+	var minted_mats: int = 0
+	for placed in place_root.get_children():
+		var st_pl: Array = [placed]
+		while not st_pl.is_empty():
+			var pn: Node = st_pl.pop_back()
+			for pc in pn.get_children():
+				st_pl.append(pc)
+			if pn is MeshInstance3D and (pn as MeshInstance3D).mesh != null:
+				var pm: Material = (pn as MeshInstance3D).material_override
+				if pm == null and (pn as MeshInstance3D).mesh.get_surface_count() > 0:
+					pm = (pn as MeshInstance3D).mesh.surface_get_material(0)
+				if pm != null:
+					leaf_meshes += 1
+					if not cached_mats.has(pm.get_instance_id()):
+						minted_mats += 1
+	_check("B7e every placed detail leaf rides a cached material (%d leaves, %d uncached)" % [leaf_meshes, minted_mats],
+		leaf_meshes > 0 and minted_mats == 0)
 
 	# B8: BOULDERS BATCH (issue #341): a chunk with boulders emits MultiMesh
 	# bodies/moss/collars, one climbable body per boulder, and no loose mesh.
@@ -302,6 +328,15 @@ func _run() -> void:
 	_check("B9 the globe dresses biome landmarks through PropLayer.place_detail",
 		world_src.contains("_dress_biome_landmarks()") and landmark_src.contains("place_detail(")
 		and landmark_src.contains("detail_record("))
+	# B9b: T099 -- the static dress MultiMesh parts that share a mesh + material
+	# merge into one batch per part after the leaf fold, in both dress callers
+	# (globe_world._dress_biome_landmarks and detail_garnish.dress).
+	var garnish_src: String = FileAccess.get_file_as_string("res://entities/detail_garnish.gd")
+	_check("B9b the dress owners batch static MultiMesh parts after fold_leaves",
+		landmark_src.contains("DressMerge.fold_leaves(dress_root)")
+		and landmark_src.contains("DressMerge.batch_multimeshes(dress_root)")
+		and garnish_src.contains("DressMerge.batch_multimeshes(hub_root)")
+		and garnish_src.contains("DressMerge.batch_multimeshes(shore_root)"))
 
 	# B10: TELEPORT REQUEUE: a recentre rebuilds the build queue around the new
 	# viewer instead of grinding through cells around the old centre first (a

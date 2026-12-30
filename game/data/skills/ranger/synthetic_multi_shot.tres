@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "synthetic_multi_shot"
 display_name = "Multi-Shot"
 description = "Fires a spread of targeted projectiles hitting up to 4 enemies."
+icon_path = "res://icons/skills/synthetic_multi_shot.png"
 skill_type = 1
 target_type = 1
 mana_cost = 35

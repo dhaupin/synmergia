@@ -103,6 +103,11 @@ func _ready() -> void:
 			{"label": "Target actions", "callable": func() -> void: _open_target_menu(get_global_rect().position)})
 	SecondaryGesture.attach(self, func(_pos: Vector2) -> void: _open_target_menu(get_global_rect().position))
 	hide()
+	# Hidden is the resting state (nothing targeted), so the frame polls
+	# nothing until it is shown. show()/hide() emit visibility_changed, so
+	# this one sync covers set_target, clear_target and _on_target_cleared.
+	visibility_changed.connect(_sync_visibility_process)
+	_sync_visibility_process()
 
 func _setup_accessibility() -> void:
 	UIStyles.apply_accessibility(self, "Target", "Who you have targeted: name, level, health and effects.")
@@ -921,6 +926,12 @@ func interrupt_cast() -> void:
 
 
 ## == Effect Timer Updates =================================================
+
+## A hidden target frame has nothing to tick: its _process only advances the
+## cast bar and the effect timers of a SHOWN frame.
+func _sync_visibility_process() -> void:
+	set_process(visible)
+
 
 func _process(delta: float) -> void:
 	if not visible:

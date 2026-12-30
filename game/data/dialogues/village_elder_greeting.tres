@@ -14,6 +14,9 @@ nodes = [
         "choices": [
             {"text": "What is this place?", "next_node": 1},
             {"text": "Do you have work for me?", "next_node": 2},
+            {"text": "What does the Gloamwood hide?", "next_node": 3},
+            {"text": "What does the Concord expect of Haven?", "next_node": 6},
+            {"text": "Where should I walk next?", "next_node": 9},
             {"text": "Farewell.", "next_node": -1}
         ]
     },
@@ -26,5 +29,63 @@ nodes = [
         "speaker": "Village Elder",
         "text": "Indeed we do. Speak with me again and I will tell you of the wolves that plague our livestock. A capable warrior could earn good coin.",
         "choices": []
+    },
+    {
+        "speaker": "Village Elder",
+        "text": "The Gloamwood is older than Haven's fence and it keeps what it takes. When the Bloom wakes, the trees lean in to listen. We do not go past the fence after dark.",
+        "choices": [
+            {"text": "What walks out when it stirs?", "next_node": 7},
+            {"text": "What work needs doing first?", "next_node": 4},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Village Elder",
+        "text": "The fence comes first. Stray wolves test the high pasture when the cloud sits low, and a broken rail is an open door. A steady hand on the east line spares the whole village a cold night.",
+        "choices": [
+            {"text": "Who else needs hands?", "next_node": 8},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Village Elder",
+        "text": "The Home Ring is our east wall, the High Tarn feeds our water, and Haven Shore is the one flat landing a caravan trusts. Lose one of the three and the other two grow thin.",
+        "choices": [
+            {"text": "What did the ring hold back?", "next_node": 7},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Village Elder",
+        "text": "The Concord asks for a record, not a bow. Every deed, every catch, every boundary stone goes into the ledger with a date and a witness. Keep your word and the ledger keeps it for you.",
+        "choices": [
+            {"text": "What does the Herald write?", "next_node": 8},
+            {"text": "Who holds the Home Ring?", "next_node": 5},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Village Elder",
+        "text": "Wolves are one thing; a hungry Bloom is another. If the stalks are bent and the fence is whole, walk back to the gate and tell me. Do not answer a voice that knows your name.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Village Elder",
+        "text": "The Herald writes what the Concord needs to remember. If you mean to hold ground here, give the record something true to carry home. A promise kept is worth more than a tale told well.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Village Elder",
+        "text": "The record keeps every path beyond the fence, young one. Read it, and walk what is left.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
     }
 ]

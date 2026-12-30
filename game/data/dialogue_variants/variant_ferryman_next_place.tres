@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_ferryman_next_place"
+next_unwalked = "some"
+dialogue_id = "sundered_ferry_talk"
+node_index = 9
+speaker = "Old Brack"
+priority = -1
+text = "Where should you walk? I know the ford, the moor pin and the seaward buoy -- those are water's roads, not yours. The record says: {next_unwalked}. Walk it on foot and tell me what the tide missed."

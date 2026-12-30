@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "akkan_reflect"
 display_name = "Reflect"
 description = "Raises a barrier that reflects a portion of melee damage back to attackers."
+icon_path = "res://icons/skills/akkan_reflect.png"
 skill_type = 0
 target_type = 2
 mana_cost = 22

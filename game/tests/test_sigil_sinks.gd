@@ -38,6 +38,7 @@ const RECORD_PATH := "res://data/balance/sigil_sink_catalog.tres"
 const SOULBIND_ITEM_PATH := "res://data/items/item_soulbind_ticket.tres"
 const MOUNTS_DIR := "res://data/mounts/"
 const TITLES_DIR := "res://data/titles/"
+const ITEMS_DIR := "res://data/items/"
 
 ## MountSource.DROP / .VENDOR (core/schemas/mount_data.gd).
 const MOUNT_SOURCE_DROP := 0
@@ -45,12 +46,14 @@ const MOUNT_SOURCE_VENDOR := 2
 
 ## The nine `const SINKS` rows as the service carried them, transcribed from
 ## `git show` of the service at the commit before this extraction. A row that
-## differs here is a retune, and the issue asked for a move.
+## differs here is a retune, and the issue asked for a move. The two title
+## sink ids are the bare TitleData ids (T133: one id namespace everywhere;
+## the old `title_*` sink ids were stripped on grant and split the namespace).
 const FORMER_ROWS := [
-	{"sink_id": "respawn_soulbind_ticket", "kind": 2, "sigils": 25, "quantity": 1,
+	{"sink_id": "item_soulbind_ticket", "offer_id": "respawn_soulbind_ticket", "kind": 2, "sigils": 25, "quantity": 1,
 		"display_name": "Soulbinder's Ticket",
 		"detail": "One in-place resurrection: stand up where you fell (the sea's spot pays back a safe ground nearby), or pay it at a fallen ally when no healer reaches."},
-	{"sink_id": "respawn_soulbind_eight", "kind": 2, "sigils": 150, "quantity": 8,
+	{"sink_id": "item_soulbind_ticket", "offer_id": "respawn_soulbind_eight", "kind": 2, "sigils": 150, "quantity": 8,
 		"display_name": "Soulbinder's Slice (x8)",
 		"detail": "Eight Soulbinder's Tickets for the price of six -- the raider's pocket set."},
 	{"sink_id": "mount_meadow_pacer", "kind": 0, "sigils": 150, "quantity": 1,
@@ -68,10 +71,10 @@ const FORMER_ROWS := [
 	{"sink_id": "mount_storm_lancer", "kind": 0, "sigils": 900, "quantity": 1,
 		"display_name": "Storm Lancer",
 		"detail": "The sky lancer of the storm roads -- fly over the storm, not into it."},
-	{"sink_id": "title_pillarsworn", "kind": 1, "sigils": 200, "quantity": 1,
+	{"sink_id": "pillarsworn", "kind": 1, "sigils": 200, "quantity": 1,
 		"display_name": "Title: Pillarsworn",
 		"detail": "Equips as a prefix or suffix; the Concord's sworn pillar attendee."},
-	{"sink_id": "title_deepseabaron", "kind": 1, "sigils": 500, "quantity": 1,
+	{"sink_id": "deepseabaron", "kind": 1, "sigils": 500, "quantity": 1,
 		"display_name": "Title: Deep Sea Baron",
 		"detail": "Equips as a prefix or suffix; a tallow-crown merchant of the Sundered Sea."},
 ]
@@ -100,6 +103,7 @@ func _norm(row) -> Dictionary:
 	if not (row is Dictionary):
 		return {}
 	return {
+		"offer_id": str(row.get("offer_id", row.get("sink_id", ""))),
 		"sink_id": str(row.get("sink_id", "")),
 		"kind": int(row.get("kind", -1)),
 		"sigils": int(row.get("sigils", 0)),
@@ -160,13 +164,16 @@ func _run() -> void:
 						elif source == MOUNT_SOURCE_VENDOR:
 							mounts_vendor += 1
 			1:
-				if ResourceLoader.exists(TITLES_DIR + sink_id + ".tres"):
+				if ResourceLoader.exists(TITLES_DIR + "title_" + sink_id + ".tres"):
 					resolved += 1
 					titles += 1
 			2:
-				if ResourceLoader.exists(SOULBIND_ITEM_PATH):
+				var item_path: String = ITEMS_DIR + sink_id + ".tres"
+				if ResourceLoader.exists(item_path):
 					resolved += 1
 					respawns += 1
+				else:
+					printerr("  %s rides a missing item %s" % [sink_id, item_path])
 			_:
 				printerr("  %s rides kind %d, which has no grant leg" % [sink_id, int(shaped["kind"])])
 	_check(resolved == authored.size(),
@@ -174,6 +181,17 @@ func _run() -> void:
 			resolved, authored.size(), mounts_drop + mounts_vendor, titles, respawns])
 	_check(priced == authored.size(),
 		"every row carries a positive price (%d/%d)" % [priced, authored.size()])
+	var respawn_targets: Array = []
+	var respawn_offers: Array = []
+	for row in authored:
+		var rshape := _norm(row)
+		if int(rshape["kind"]) == 2:
+			respawn_targets.append(str(rshape["sink_id"]))
+			respawn_offers.append(str(rshape["offer_id"]))
+	_check(respawn_targets == ["item_soulbind_ticket", "item_soulbind_ticket"]
+			and respawn_offers == ["respawn_soulbind_ticket", "respawn_soulbind_eight"]
+			and ResourceLoader.exists(SOULBIND_ITEM_PATH),
+		"both respawn rows grant the real item_soulbind_ticket item under distinct offer ids")
 	# The open design call, REPORTED and not asserted (#186).
 	print("[report] priced mounts by their own source: %d DROP, %d VENDOR (the catalog's copy said VENDOR only)" % [
 		mounts_drop, mounts_vendor])
@@ -187,8 +205,8 @@ func _run() -> void:
 	# --- the record's lookups ----------------------------------------------
 	var looked_up: int = 0
 	for row in authored:
-		var sink_id := str(_norm(row)["sink_id"])
-		if record.get_sink(sink_id) == row:
+		var offer_id := str(_norm(row)["offer_id"])
+		if record.get_sink(offer_id) == row:
 			looked_up += 1
 	_check(looked_up == authored.size(),
 		"get_sink returns the authored row for every sink id (%d/%d)" % [looked_up, authored.size()])
@@ -210,9 +228,9 @@ func _run() -> void:
 	var dup_problems: Array = dup.validate()
 	var dupe_named: bool = false
 	for problem in dup_problems:
-		if str(problem).contains("duplicate sink_id"):
+		if str(problem).contains("duplicate offer_id"):
 			dupe_named = true
-	_check(not dup.is_valid() and dupe_named, "a duplicate sink id refuses by name")
+	_check(not dup.is_valid() and dupe_named, "a duplicate offer id refuses by name")
 
 	var free = record.duplicate(true)
 	free.sinks[0]["sigils"] = 0
@@ -271,8 +289,8 @@ func _run() -> void:
 		"the service prices the authored catalog (%d rows)" % catalog_rows.size())
 	var wallet_free: int = 0
 	for row in catalog_rows:
-		var sink_id := str(row.get("sink_id"))
-		var authored_row = record.get_sink(sink_id)
+		var offer_id := str(row.get("offer_id", row.get("sink_id", "")))
+		var authored_row = record.get_sink(offer_id)
 		if not authored_row.is_empty() \
 			and int(row.get("sigils", -1)) == int(authored_row.get("sigils", -2)) \
 			and str(row.get("display_name", "")) == str(authored_row.get("display_name", "")) \

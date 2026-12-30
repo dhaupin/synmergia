@@ -12,9 +12,11 @@
 ##      environment (PAYMENT_WEBHOOK_SECRET) on every verification; it
 ##      is never written in this repo and the provider RUNS NOTHING if
 ##      it is absent: unsigned payloads die at the door.
-##   2. SIGNATURE ALLOMORPH -- HMAC-SHA256 over the raw payload bytes;
-##      the signature arrives in the reserved header (x-synmergia-signature
-##      = "t=<unix_ts>,v1=<hex-digest>"). Tampered payloads die here.
+##   2. SIGNATURE ALLOMORPH -- HMAC-SHA256 over the signed timestamp, a
+##      dot, and the raw payload bytes: HMAC(secret, "<t>." + raw_body).
+##      The signature arrives in the reserved header (x-synmergia-signature
+##      = "t=<unix_ts>,v1=<hex-digest>"). Tampered payloads and altered
+##      timestamps die here.
 ##   3. FRESHNESS -- the signed timestamp must sit inside a 5-minute
 ##      window; older envelopes die, which kills transcript-replay.
 ##   4. ORDER BINDING -- the payload's purchase_id must name a PENDING
@@ -168,18 +170,21 @@ func handle_webhook(payload_bytes: PackedByteArray, headers: Dictionary) -> Dict
 	if t_part == "" or v_part == "":
 		return {"status": "refused", "reason": "The signature header is malformed; refusing."}
 
-	# 2. HMAC-SHA256 over the RAW bytes. A secret that cannot derive a
-	# signature is a DEAD secret, never a skipped gate: refuse (fail
-	# closed) rather than let an unsigned payload past the door.
-	var expected := _hmac_hex(secret, payload_bytes)
+	# 2. HMAC-SHA256 over "<t>." + RAW bytes. The timestamp is inside the
+	# signed material, so a captured envelope cannot be replayed with a
+	# fresh t. A secret that cannot derive a signature is a DEAD secret,
+	# never a skipped gate: refuse (fail closed) rather than let an
+	# unsigned payload past the door.
+	var expected := _hmac_hex(secret, _signed_material(t_part, payload_bytes))
 	if expected.is_empty():
 		return {"status": "refused", "reason": "The verification could not be sealed; refusing (fail closed)."}
 	if not _constant_time_equal(expected, v_part):
 		return {"status": "refused", "reason": "Signature mismatch; the payload died at the door."}
 
-	# 3. Freshness window (replay kill).
+	# 3. Freshness window (replay kill). Reject non-finite values (nan,
+	# inf) and anything that is not a plain decimal timestamp.
 	var sent_ts := float(t_part) if t_part.is_valid_float() else -1.0
-	if sent_ts < 0.0 or abs(Time.get_unix_time_from_system() - sent_ts) > FRESHNESS_SEC:
+	if not is_finite(sent_ts) or sent_ts <= 0.0 or abs(Time.get_unix_time_from_system() - sent_ts) > FRESHNESS_SEC:
 		return {"status": "refused", "reason": "The envelope is stale (or its clock is lying); refusing."}
 
 	# 4. Parse + ORDER BINDING: the payload must name a pending order
@@ -224,6 +229,13 @@ func _sku_for(sku_id: String, catalog: Array) -> Dictionary:
 		if str(sku.get("sku_id", "")) == sku_id:
 			return sku
 	return {}
+
+## The signed material: "<t>." followed by the raw payload bytes.
+func _signed_material(t_part: String, payload_bytes: PackedByteArray) -> PackedByteArray:
+	var out := PackedByteArray()
+	out.append_array((t_part + ".").to_utf8_buffer())
+	out.append_array(payload_bytes)
+	return out
 
 func _hmac_hex(secret: String, bytes: PackedByteArray) -> String:
 	if secret.is_empty():

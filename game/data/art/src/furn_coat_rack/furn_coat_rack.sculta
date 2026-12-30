@@ -1,0 +1,53 @@
+# furn_coat_rack.sculta -- a coat rack grown from a curling wooden root holding
+# a green cloak and a leather satchel. Units: metres, Z-up. Pivot: base centre.
+root_base = cyl(0.36, 0.08, segs=12)
+	| mat("rack_root_dark", color=(0.28, 0.18, 0.11), roughness=0.9)
+	| align(z, min, 0.0)
+
+root_step = cyl(0.26, 0.10, segs=12)
+	| mat("rack_root", color=(0.40, 0.26, 0.15), roughness=0.9)
+	| align(z, min, 0.08)
+
+post = cone(0.11, 0.05, 1.55, segs=10)
+	| mat("rack_root", color=(0.40, 0.26, 0.15), roughness=0.9)
+	| align(z, min, 0.18)
+
+peg_left = box(0.305, 0.05, 0.055)
+	| mat("rack_peg", color=(0.46, 0.31, 0.18), roughness=0.85)
+	| move(-0.2175, 0.0, 0.0)
+	| align(z, min, 1.45)
+
+peg_right = box(0.305, 0.05, 0.055)
+	| mat("rack_peg", color=(0.46, 0.31, 0.18), roughness=0.85)
+	| move(0.2175, 0.0, 0.0)
+	| align(z, min, 1.45)
+
+peg_front = box(0.05, 0.30, 0.055)
+	| mat("rack_peg", color=(0.46, 0.31, 0.18), roughness=0.85)
+	| move(0.0, 0.21, 0.0)
+	| align(z, min, 1.45)
+
+cloak = box(0.07, 0.34, 0.785)
+	| bevel(vertical, 0.02)
+	| mat("rack_cloak", color=(0.20, 0.42, 0.23), roughness=0.92)
+	| move(-0.405, 0.0, 0.0)
+	| align(z, min, 0.72)
+
+cloak_collar = box(0.10, 0.26, 0.13)
+	| bevel(top_rim, 0.02)
+	| mat("rack_cloak_dark", color=(0.14, 0.30, 0.17), roughness=0.92)
+	| move(-0.41, 0.0, 0.0)
+	| align(z, min, 1.505)
+
+satchel = box(0.22, 0.10, 0.18)
+	| bevel(vertical, 0.02)
+	| mat("rack_leather", color=(0.46, 0.28, 0.13), roughness=0.8)
+	| move(0.0, 0.41, 0.0)
+	| align(z, min, 1.20)
+
+satchel_strap = box(0.04, 0.04, 0.07)
+	| mat("rack_leather_dark", color=(0.32, 0.19, 0.09), roughness=0.85)
+	| move(0.0, 0.365, 0.0)
+	| align(z, min, 1.38)
+
+pivot("base")

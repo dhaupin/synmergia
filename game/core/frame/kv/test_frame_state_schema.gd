@@ -217,9 +217,8 @@ func _test_display_all_types() -> void:
 
 
 func _test_tres_loads() -> void:
-	var res := load("res://data/roots/world/state.tres")
-	_assert(res != null, "state.tres loads")
-	_assert_eq(res.get("type"), "position", "state.tres type loaded")
+	# Round 9: the sample .tres had no runtime reader and was cut.
+	_assert(not ResourceLoader.exists("res://data/roots/world/state.tres"), "state.tres sample record is cut")
 
 
 func _test_validate_empty_dict() -> void:

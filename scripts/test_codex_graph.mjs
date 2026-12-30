@@ -1,0 +1,496 @@
+// Receipt: the web Codex "Related" panel is driven by the embedded relation
+// declaration, and labs/data-authoring-baseline.md section 4 is generated from
+// the same graph.
+//
+// Pins the panel contents for a known many-edge record (Village Elder, 32
+// links) and a leaf (sign_the_awakening, 0 links), checks the new world-lane
+// weather_event edge, proves every link resolves to a real Codex entry, and
+// gates the doc/graph agreement with negative controls.
+//
+// Run: node --import tsx --test scripts/test_codex_graph.mjs
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+
+import {
+  buildCodex,
+  graphReport,
+  graphReportFor,
+  lorePlaces,
+  placeMark,
+  placeRows,
+  readVisitedPlaces,
+  nextUnwalkedPlace,
+  nextUnwalkedHint,
+  relatedForEntry,
+  relatedIndex,
+  VISITED_PLACES_KEY,
+} from '../src/lib/codex.ts';
+import {
+  BASELINE_DOC,
+  DECLARATION,
+  docGraphDiff,
+  loadDeclaration,
+  updateBaselineDoc,
+} from './data_graph_docs.mjs';
+
+const sha256 = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+
+test('many-edge record: Village Elder panel contents are pinned', () => {
+  const related = relatedForEntry('npcs:npc_village_elder');
+  assert.deepEqual(
+    related.outgoing.map((g) => [g.family, g.links.length]),
+    [
+      ['dialogues', 1],
+      ['models', 1],
+      ['quests', 13],
+      ['zones', 1],
+    ],
+  );
+  assert.deepEqual(
+    related.incoming.map((g) => [g.family, g.links.length]),
+    [
+      ['balance', 1],
+      ['dialogues', 1],
+      ['quests', 13],
+      ['world_content', 1],
+    ],
+  );
+  const total =
+    related.outgoing.reduce((n, g) => n + g.links.length, 0) +
+    related.incoming.reduce((n, g) => n + g.links.length, 0);
+  assert.equal(total, 32);
+  // Full contents, so any link, field, name or ordering drift fails.
+  assert.equal(sha256(related), '01ee9855870a1bc82d3db8744e26b6f3c01404b5902cb66924b60cad0e72fcf2');
+
+  const byId = (groups, entryId) => groups.flatMap((g) => g.links).find((l) => l.entryId === entryId);
+  assert.deepEqual(byId(related.outgoing, 'quests:quest_wolves_hunt'), {
+    entryId: 'quests:quest_wolves_hunt',
+    categoryKey: 'quests',
+    recordId: 'quest_wolves_hunt',
+    name: 'Wolf Hunt',
+    fields: ['includes.quest_ids'],
+  });
+  assert.deepEqual(byId(related.incoming, 'quests:quest_wolves_hunt')?.fields, [
+    'giver_npc_id',
+    'turn_in_npc_id',
+  ]);
+  assert.deepEqual(byId(related.incoming, 'world_content:main')?.fields, ['town_npcs.npc_id']);
+});
+
+test('leaf record: sign_the_awakening has no links and renders the plain empty state', () => {
+  const related = relatedForEntry('signs:sign_the_awakening');
+  assert.deepEqual(related, { outgoing: [], incoming: [] });
+  const total =
+    related.outgoing.reduce((n, g) => n + g.links.length, 0) +
+    related.incoming.reduce((n, g) => n + g.links.length, 0);
+  assert.equal(total, 0);
+  const entry = buildCodex()
+    .flatMap((c) => c.entries)
+    .find((e) => e.id === 'signs:sign_the_awakening');
+  assert.ok(entry, 'leaf entry exists in the Codex');
+  assert.equal(entry.categoryKey, 'signs');
+});
+
+test('banker and wolf panels pin both directions', () => {
+  const banker = relatedForEntry('npcs:npc_banker_village');
+  assert.equal(sha256(banker), 'c395cfbd43dd948590763ab22a68954cedae36b8aee3fbbc6a3c0b8ab49b2afe');
+  const wolf = relatedForEntry('enemies:wolf');
+  assert.equal(sha256(wolf), '9ab38be1fd810b9393bdea240813e36501e8a2561589b0e2eddef3699b5fb4ea');
+  assert.deepEqual(
+    wolf.outgoing.flatMap((g) => g.links.map((l) => l.entryId)),
+    [
+      'hitbox_profiles:hitbox_beast_medium',
+      'loot_tables:loot_wolf',
+      'models:enemy_wolf',
+      'movement_profiles:movement_quadruped',
+      'skills:monster_bite',
+    ],
+  );
+  assert.deepEqual(
+    wolf.incoming.flatMap((g) => g.links.map((l) => l.entryId)),
+    ['spawn_tables:spawn_starter_plains', 'world_content:main'],
+  );
+});
+
+test('the world-lane weather_event edge appears in the Related panel', () => {
+  const variant = relatedForEntry('dialogue_variants:variant_apothecary_bloom');
+  assert.deepEqual(
+    variant.outgoing.map((g) => [g.family, g.links.map((l) => l.entryId)]),
+    [
+      ['dialogues', ['dialogues:strand_apothecary_intro']],
+      ['weather_events', ['weather_events:bloom_stir']],
+    ],
+  );
+  assert.deepEqual(variant.incoming, []);
+  assert.deepEqual(variant.outgoing[1].links[0].fields, ['weather_event']);
+});
+
+test('every panel link resolves to a real Codex entry and groups are non-empty', () => {
+  const entries = new Set(buildCodex().flatMap((c) => c.entries.map((e) => e.id)));
+  const index = relatedIndex();
+  let links = 0;
+  for (const [entryId, related] of Object.entries(index)) {
+    assert.ok(entries.has(entryId), `related owner ${entryId} is a Codex entry`);
+    for (const groups of [related.outgoing, related.incoming]) {
+      for (const group of groups) {
+        assert.ok(group.links.length > 0, `${entryId} ${group.family} group is not empty`);
+        for (const link of group.links) {
+          links += 1;
+          assert.ok(entries.has(link.entryId), `${entryId} -> ${link.entryId} exists in the Codex`);
+          assert.ok(link.fields.length > 0, `${link.entryId} carries its edge field`);
+        }
+      }
+    }
+  }
+  assert.ok(links > 3000, `expected the full graph, got ${links} links`);
+});
+
+test('graph report totals and family counts match the generated declaration', () => {
+  const report = graphReport();
+  const decl = loadDeclaration(DECLARATION);
+  assert.deepEqual(report.totals, {
+    families: 58,
+    records: 1449,
+    edges: 3625,
+    orphans: 104,
+    checkFirst: 0,
+    leaves: 104,
+    dangling: 0,
+    baselined: 0,
+    unbaselined: 0,
+    baselines: 0,
+  });
+  assert.equal(report.families.length, decl.families.length);
+  assert.deepEqual(
+    report.families.map((f) => f.key),
+    decl.families.map((f) => f.key),
+    'every declared family is listed, in declaration order',
+  );
+  assert.equal(report.families.reduce((n, f) => n + f.records, 0), report.totals.records);
+  assert.equal(report.families.reduce((n, f) => n + f.edges, 0), report.totals.edges);
+  assert.equal(report.totals.records, buildCodex().flatMap((c) => c.entries).length);
+  assert.equal(report.baselines.length, decl.baselines.length);
+  // Full family record/edge table, so any count drift fails.
+  assert.equal(
+    sha256(report.families.map((f) => [f.key, f.records, f.edges])),
+    '3e287cca66dc11552649ed3b5271a1e82c7fffc12ec95865d7bb9bacfda6e8d8',
+  );
+});
+
+test('graph report orphan list is pinned and isolated in both directions', () => {
+  const report = graphReport();
+  assert.equal(report.orphans.length, 104);
+  assert.equal(report.orphans.filter((o) => o.checkFirst).length, 0);
+  assert.equal(report.orphans.filter((o) => o.leaf !== null).length, 104);
+  assert.equal(sha256(report.orphans.map((o) => o.entryId)), 'fa9fd981f3ee92c09aaa461881b19e1561fab203a1608805d64597fb8162b597');
+  assert.equal(
+    sha256(report.orphans.filter((o) => o.checkFirst).map((o) => o.entryId)),
+    '4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945',
+  );
+  assert.deepEqual(report.orphans.filter((o) => o.checkFirst).map((o) => o.entryId), []);
+  assert.equal(
+    sha256(report.orphans.filter((o) => o.leaf !== null).map((o) => [o.entryId, o.leaf])),
+    'aaa7c662a170ceef8d786642447c27fba67fcdc918a24b35fa0ebba24ee0980b',
+  );
+  const entries = new Set(buildCodex().flatMap((c) => c.entries.map((e) => e.id)));
+  const index = relatedIndex();
+  for (const orphan of report.orphans) {
+    assert.ok(entries.has(orphan.entryId), `${orphan.entryId} exists in the Codex`);
+    const related = index[orphan.entryId];
+    assert.ok(!related || (related.outgoing.length === 0 && related.incoming.length === 0), `${orphan.entryId} has no links`);
+    if (orphan.leaf !== null) {
+      assert.ok(orphan.leaf.trim().length > 0, `${orphan.entryId} carries a leaf reason`);
+      assert.equal(orphan.checkFirst, false, `${orphan.entryId} is not check-first`);
+    }
+  }
+  // A known category-stock consumable is a declared leaf, not a likely gap.
+  const elixir = report.orphans.find((o) => o.entryId === 'consumables:elixir_gloamward');
+  assert.ok(elixir, 'Gloamward Elixir is listed as an orphan');
+  assert.equal(elixir.targeted, true);
+  assert.equal(elixir.checkFirst, false);
+  assert.match(elixir.leaf || '', /category stock/);
+  assert.equal(elixir.family, 'consumables');
+  // Round 7: a wired status effect is linked, not an unused leaf.
+  const wall = report.orphans.find((o) => o.entryId === 'status_effects:buff_firewall_protect');
+  assert.equal(wall, undefined, 'Firewall Protected is linked by a skill, not an orphan');
+  assert.deepEqual(relatedForEntry('status_effects:buff_firewall_protect').incoming.map((g) => [g.family, g.links.map((l) => l.entryId)]), [
+    ['skills', ['skills:synthetic_system_shield']],
+  ]);
+  const vet = report.orphans.find((o) => o.entryId === 'titles:veteran');
+  assert.ok(vet, 'the code-granted veteran title is an explained leaf');
+  assert.match(vet.leaf || '', /^code-owned: PlayerManager\.level_up/);
+  const combatBalance = report.orphans.find((o) => o.entryId === 'balance:combat_balance');
+  assert.ok(combatBalance, 'combat_balance is a declared leaf');
+  assert.match(combatBalance.leaf || '', /CombatMath/);
+  const qosChat = report.orphans.find((o) => o.entryId === 'security:gate_qos_chat');
+  assert.ok(qosChat, 'gate_qos_chat is a declared leaf');
+  assert.match(qosChat.leaf || '', /QoS\._rate_limit_impl/);
+  const decl = loadDeclaration(DECLARATION);
+  // Round 9/10: the four remaining runtime-config roots leaves name their readers.
+  for (const [id, reader] of [
+    ['roots:parameters/disabled_content_packs', 'ContentPacks.disabled_set'],
+    ['roots:parameters/level_cap_override', 'ShardTuning.apply'],
+    ['roots:parameters/xp_ratio_override', 'ShardTuning.apply'],
+    ['roots:instance_types/dungeon', 'OpenSeedRegistry.register'],
+  ]) {
+    const row = report.orphans.find((o) => o.entryId === id);
+    assert.ok(row && row.leaf, `${id} is a declared leaf`);
+    assert.match(row.leaf, new RegExp(reader.replace('.', '\\.')));
+  }
+  // Round 10 cuts: the seven dead leaves are gone from the graph and manifest.
+  for (const id of [
+    'items:item_tallow_candle',
+    'models:block_ref_cube',
+    'targets:target_dwelling',
+    'security:gate_qos_item_action',
+    'security:gate_qos_trade',
+    'roots:instance_types/arena',
+    'roots:instance_types/raid',
+  ]) {
+    assert.equal(report.orphans.find((o) => o.entryId === id), undefined, `${id} is cut`);
+  }
+  const cutRecords = [
+    'items/item_tallow_candle.tres',
+    'models/blocks/block_ref_cube.tres',
+    'targets/target_dwelling.tres',
+    'security/gates/gate_qos_item_action.tres',
+    'security/gates/gate_qos_trade.tres',
+    'roots/world/instance_types/arena.tres',
+    'roots/world/instance_types/raid.tres',
+  ];
+  for (const record of cutRecords) {
+    assert.ok(!decl.leaves.some((l) => l.record === record), `${record} is not declared`);
+  }
+  const manifest = JSON.parse(readFileSync(new URL('../game/data/leaf_manifest.json', import.meta.url), 'utf-8'));
+  assert.equal(manifest.leaves.length, 104, 'leaf manifest carries all 104 leaves');
+  assert.equal(decl.leaves.length, 104);
+  for (const record of cutRecords) {
+    assert.ok(!manifest.leaves.some((l) => l.path === `game/data/${record}`), `${record} is absent from the manifest`);
+  }
+  for (const leaf of manifest.leaves) {
+    assert.ok(decl.leaves.some((d) => `game/data/${d.record}` === leaf.path && d.reason === leaf.reason), `${leaf.path} matches relations.json`);
+    assert.ok(leaf.reader && leaf.reader.file && leaf.reader.symbol, `${leaf.path} names its reader`);
+    assert.ok(Number.isInteger(leaf.round) && leaf.round >= 5, `${leaf.path} names its round`);
+  }
+  // Every declared leaf is an orphan, so no leaf is silently ignored.
+  assert.equal(decl.leaves.length, 104);
+  for (const leaf of decl.leaves) {
+    const rel = (o) => String(o.source || '').replace(/^game\/data\//, '');
+    assert.ok(report.orphans.some((o) => o.leaf === leaf.reason && rel(o) === leaf.record), `${leaf.record} is an orphan leaf`);
+  }
+});
+
+test('new declared edges close monster skills, model paths, houses, achievements and worlds', () => {
+  const report = graphReport();
+  const decl = loadDeclaration(DECLARATION);
+  assert.ok(decl.edges.some((e) => e.family === 'enemies' && e.field === 'skills' && e.kind === 'refs' && e.target === 'skills'));
+  assert.ok(decl.edges.some((e) => e.family === 'achievements' && e.field === 'required_achievements' && e.kind === 'refs' && e.target === 'achievements'));
+  assert.ok(decl.edges.some((e) => e.family === 'world_content' && e.field === 'structures.target_world' && e.kind === 'nested' && e.target === 'worlds'));
+  assert.ok(!decl.edges.some((e) => e.family === 'worlds' && (e.field === 'parent_world' || e.field === 'content_world')));
+  for (const id of ['achievements:ob_wake', 'achievements:ob_first_skill', 'achievements:ob_first_kill', 'achievements:ob_loot', 'achievements:ob_explorer', 'achievements:ob_graduation', 'achievements:waymaker_10', 'achievements:kill_streak_3', 'worlds:moon']) {
+    assert.ok(!report.orphans.some((o) => o.entryId === id), `${id} is linked, not an orphan`);
+  }
+  const bench = report.orphans.find((o) => o.entryId === 'worlds:bench');
+  assert.ok(bench, 'the DEV_ONLY bench world is an orphan leaf');
+  assert.equal(bench.checkFirst, false);
+  assert.match(bench.leaf || '', /DEV_ONLY 100 m test bench/);
+  assert.deepEqual(relatedForEntry('worlds:moon').incoming.map((g) => [g.family, g.links.map((l) => [l.entryId, l.fields])]), [
+    ['biomes', [
+      ['biomes:biome_moon_crater', ['world_id']],
+      ['biomes:biome_moon_regolith', ['world_id']],
+      ['biomes:biome_moon_rim', ['world_id']],
+    ]],
+    ['world_content', [['world_content:main', ['structures.target_world']]]],
+  ]);
+  assert.deepEqual(relatedForEntry('achievements:ob_first_skill').incoming.map((g) => [g.family, g.links.map((l) => l.entryId)]), [
+    ['achievements', ['achievements:ob_first_kill']],
+  ]);
+  assert.equal(decl.pathEdges.length, 3);
+  assert.ok(decl.pathEdges.every((e) => e.kind === 'virtual' && e.pattern === 'res://data/models/props/<model>.glb'));
+  for (const id of ['skills:monster_bite', 'skills:monster_void_bolt', 'models:furn_anvil_iron', 'models:house_claim', 'models:interior_hall', 'houses:house_claim']) {
+    assert.ok(!report.orphans.some((o) => o.entryId === id), `${id} is linked, not an orphan`);
+  }
+  const furn = relatedForEntry('models:furn_anvil_iron');
+  assert.deepEqual(furn.incoming.map((g) => [g.family, g.links.map((l) => [l.entryId, l.fields])]), [
+    ['furnishings', [['furnishings:furn_anvil_iron', ['model_path']]]],
+  ]);
+  const house = relatedForEntry('houses:house_claim');
+  assert.deepEqual(house.outgoing.map((g) => [g.family, g.links.map((l) => l.entryId)]), [
+    ['models', ['models:interior_claim', 'models:house_claim']],
+  ]);
+});
+
+test('negative control: dropping an edge changes the orphan count and fails the pin', () => {
+  const report = graphReport();
+  const decl = loadDeclaration(DECLARATION);
+  const droppedEnemies = { ...decl, edges: decl.edges.filter((e) => !(e.family === 'enemies' && e.field === 'skills')) };
+  const rEnemies = graphReportFor(droppedEnemies);
+  assert.equal(rEnemies.totals.orphans, report.totals.orphans + 10);
+  assert.equal(rEnemies.totals.checkFirst, report.totals.checkFirst + 10);
+  assert.ok(rEnemies.orphans.some((o) => o.entryId === 'skills:monster_bite'));
+  const droppedPath = {
+    ...decl,
+    pathEdges: decl.pathEdges.filter((e) => !(e.family === 'furnishings' && e.field === 'model_path')),
+  };
+  const rPath = graphReportFor(droppedPath);
+  assert.equal(rPath.totals.orphans, report.totals.orphans + 11);
+  assert.equal(rPath.totals.checkFirst, report.totals.checkFirst + 11);
+  assert.ok(rPath.orphans.some((o) => o.entryId === 'models:furn_anvil_iron'));
+  const droppedAchievements = { ...decl, edges: decl.edges.filter((e) => !(e.family === 'achievements' && e.field === 'required_achievements')) };
+  const rAchievements = graphReportFor(droppedAchievements);
+  assert.equal(rAchievements.totals.orphans, report.totals.orphans + 8);
+  assert.equal(rAchievements.totals.checkFirst, report.totals.checkFirst + 8);
+  const wake = rAchievements.orphans.find((o) => o.entryId === 'achievements:ob_wake');
+  assert.ok(wake && wake.checkFirst, 'ob_wake returns to check-first when required_achievements is dropped');
+  // T125: the moon world content record is held in the graph by its lore band
+  // edges (the moon has band records, no zone rows). Dropping them orphans it.
+  const droppedLoreBands = { ...decl, edges: decl.edges.filter((e) => !(e.family === 'world_content' && e.field === 'lore.band_id')) };
+  const rLoreBands = graphReportFor(droppedLoreBands);
+  assert.equal(rLoreBands.totals.orphans, report.totals.orphans + 1);
+  assert.equal(rLoreBands.totals.checkFirst, report.totals.checkFirst);
+  assert.ok(rLoreBands.orphans.some((o) => o.entryId === 'world_content:moon' && !o.checkFirst));
+});
+
+test('graph report carries no dangling values and no baselines', () => {
+  const report = graphReport();
+  assert.equal(report.dangling.length, 0);
+  assert.equal(report.baselines.length, 0);
+  assert.equal(report.totals.unbaselined, 0);
+  assert.equal(report.totals.baselined, 0);
+  assert.equal(
+    sha256(report.dangling.map((d) => [d.sourceRel, d.field, d.value, d.baseline?.expires || null])),
+    '4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945',
+  );
+  assert.equal(
+    sha256(report.baselines.map((b) => [b.record, b.field, b.expires])),
+    '4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945',
+  );
+  const decl = loadDeclaration(DECLARATION);
+  assert.deepEqual(decl.baselines, []);
+});
+
+
+test('baseline sections 2 and 4 agree with the graph and the check fails on drift', () => {
+  const doc = readFileSync(BASELINE_DOC, 'utf-8');
+  const decl = loadDeclaration(DECLARATION);
+  assert.equal(docGraphDiff(doc, decl), null, 'current doc matches game/data/relations.json');
+  assert.match(doc, /\| `achievements` \| `required_achievements` \| refs \| `achievements` \| yes \|/);
+  assert.match(doc, /\| `world_content` \| `structures\.target_world` \| nested \| `worlds` \| yes \|/);
+  assert.match(doc, /### 2\.1 Declared families \(58\)/);
+  assert.match(doc, /\| `weather_events` \| `weather_` \| `WeatherEventData` \|/);
+  assert.match(doc, /\| `dialogue_variants` \| `weather_event` \| ref \| `weather_events` \| no \|/);
+  assert.match(doc, /\| `recipes` \| `inputs\.item_id` \| nested \|/);
+  assert.match(doc, /\| `furnishings` \| `model_path` \| virtual \| `models` \| yes \|/);
+
+  // Negative control 1: the doc loses a generated section-4 row -> the check fails.
+  const editedDoc = doc.replace(/^\| `recipes` \| `inputs\.item_id` \|.*$/m, '');
+  assert.notEqual(editedDoc, doc);
+  const docDiff = docGraphDiff(editedDoc, decl);
+  assert.ok(docDiff, 'a stale section 4 doc must be refused');
+  assert.equal(docDiff.section, '4');
+  assert.ok(docDiff.line > 0);
+
+  // Negative control 2: the doc loses a generated section-2 family row -> the
+  // check fails against section 2, not silently passes.
+  const editedSection2 = doc.replace(/^\| `weather_events` \| `weather_` \|.*$/m, '');
+  assert.notEqual(editedSection2, doc);
+  const docDiff2 = docGraphDiff(editedSection2, decl);
+  assert.ok(docDiff2, 'a stale section 2 doc must be refused');
+  assert.equal(docDiff2.section, '2');
+
+  // Negative control 3: the graph changes (an edge is removed) while the doc
+  // stays -> the check fails, and regenerating restores the exact doc.
+  const editedDecl = {
+    ...decl,
+    edges: decl.edges.filter((e) => !(e.family === 'dialogue_variants' && e.field === 'weather_event')),
+  };
+  const declDiff = docGraphDiff(doc, editedDecl);
+  assert.ok(declDiff, 'a doc that still names a removed edge must be refused');
+  assert.equal(updateBaselineDoc(editedDoc, decl), doc, 'regeneration restores the doc exactly');
+});
+
+test('Codex place rows mark seen once and only for walked places', () => {
+  const places = lorePlaces();
+  assert.equal(places.length, 27);
+  assert.equal(new Set(places.map((p) => p.placeId)).size, 27);
+  assert.ok(places.some((p) => p.placeId === 'zone_starter_plains' && p.title === 'Meadowhaven'));
+  assert.ok(places.some((p) => p.placeId === 'biome_moon_rim' && p.title === 'The Rim'));
+  const store = (raw) => ({ getItem: (key) => (key === VISITED_PLACES_KEY ? raw : null) });
+  const walked = readVisitedPlaces(
+    store(JSON.stringify(['zone_starter_plains', 'biome_moon_rim', 'zone_not_real'])),
+  );
+  const rows = placeRows(walked);
+  assert.equal(rows.length, places.length);
+  assert.deepEqual(
+    rows.filter((r) => r.seen).map((r) => r.placeId),
+    ['zone_starter_plains', 'biome_moon_rim'],
+  );
+  assert.equal(rows.filter((r) => r.seen).length, 2);
+  assert.equal(placeMark(true), 'seen');
+  assert.equal(placeMark(false), 'not seen');
+  assert.ok(rows.every((r) => typeof r.seen === 'boolean' && placeMark(r.seen).length > 0));
+  // Negative controls: no store, empty list, bad JSON, wrong shape mark nothing.
+  for (const raw of [null, '[]', 'not json', '{"zone_starter_plains": true}', '"zone_starter_plains"']) {
+    const none = placeRows(readVisitedPlaces(store(raw)));
+    assert.equal(none.filter((r) => r.seen).length, 0, `raw ${String(raw)} marks nothing`);
+  }
+  // The storage key is the same constant the game's visit ledger writes.
+  const zoneSrc = readFileSync(
+    new URL('../game/core/services/zone_manager.gd', import.meta.url),
+    'utf-8',
+  );
+  assert.match(zoneSrc, /const VISITED_STORAGE_KEY := "synmergia\.visitedPlaces"/);
+  assert.equal(VISITED_PLACES_KEY, 'synmergia.visitedPlaces');
+});
+
+test('Codex next unwalked hint moves to the next place after a walk', () => {
+  const store = (raw) => ({ getItem: (key) => (key === VISITED_PLACES_KEY ? raw : null) });
+  const mainPlaces = (raw) => placeRows(readVisitedPlaces(store(raw))).filter((p) => p.world === 'main');
+  const before = mainPlaces(null);
+  assert.equal(nextUnwalkedPlace(before)?.placeId, 'zone_starter_plains');
+  assert.equal(nextUnwalkedHint(before), 'Next unwalked: Meadowhaven');
+  const afterWalk = mainPlaces(JSON.stringify(['zone_starter_plains']));
+  assert.equal(nextUnwalkedPlace(afterWalk)?.placeId, 'zone_village_center');
+  assert.equal(nextUnwalkedHint(afterWalk), 'Next unwalked: Haven');
+  const afterTwo = mainPlaces(JSON.stringify(['zone_starter_plains', 'zone_village_center']));
+  assert.equal(nextUnwalkedPlace(afterTwo)?.placeId, 'zone_forest_meadow');
+  assert.equal(nextUnwalkedHint(afterTwo), 'Next unwalked: Gloamwood Meadow');
+  const allIds = JSON.stringify(before.map((p) => p.placeId));
+  const allWalked = mainPlaces(allIds);
+  assert.equal(nextUnwalkedPlace(allWalked), null);
+  assert.equal(nextUnwalkedHint(allWalked), 'Every place here is walked.');
+  const junk = mainPlaces(JSON.stringify(['zone_not_real']));
+  assert.equal(nextUnwalkedPlace(junk)?.placeId, 'zone_starter_plains');
+});
+
+test('Codex and Chronicle next unwalked hint read one ledger and name the same place', () => {
+  const store = (raw) => ({ getItem: (key) => (key === VISITED_PLACES_KEY ? raw : null) });
+  const rowsFor = (ids) => placeRows(readVisitedPlaces(store(JSON.stringify(ids))));
+  const all = placeRows(readVisitedPlaces(store(null)));
+  assert.equal(all.length, 27);
+  // Same ledger, same global place order the Chronicle reads from the game.
+  assert.equal(nextUnwalkedHint(all), 'Next unwalked: Meadowhaven');
+  const mainIds = all.filter((p) => p.world === 'main').map((p) => p.placeId);
+  assert.equal(nextUnwalkedHint(rowsFor(mainIds)), 'Next unwalked: The Regolith');
+  assert.equal(nextUnwalkedHint(rowsFor(mainIds.concat(['biome_moon_regolith', 'biome_moon_crater', 'biome_moon_rim']))), 'Next unwalked: The Root Camp');
+  assert.equal(nextUnwalkedHint(rowsFor(all.slice(0, -1).map((p) => p.placeId))), 'Next unwalked: Haven Sandpit');
+  assert.equal(nextUnwalkedHint(rowsFor(all.map((p) => p.placeId))), 'Every place here is walked.');
+  // Both sides name one storage key, one wording, and one all-place ledger.
+  const codexSrc = readFileSync(new URL('../src/lib/codex.ts', import.meta.url), 'utf-8');
+  const pageSrc = readFileSync(new URL('../src/pages/CodexPage.tsx', import.meta.url), 'utf-8');
+  const dataSrc = readFileSync(new URL('../game/core/services/data_service.gd', import.meta.url), 'utf-8');
+  const chronicleSrc = readFileSync(new URL('../game/ui/components/chronicle_ui.gd', import.meta.url), 'utf-8');
+  const zoneSrc = readFileSync(new URL('../game/core/services/zone_manager.gd', import.meta.url), 'utf-8');
+  assert.match(codexSrc, /VISITED_PLACES_KEY = 'synmergia\.visitedPlaces'/);
+  assert.match(zoneSrc, /const VISITED_STORAGE_KEY := "synmergia\.visitedPlaces"/);
+  assert.match(dataSrc, /func next_unwalked_hint\(visited_ids: Array\) -> String/);
+  assert.match(dataSrc, /"Next unwalked: %s" % str\(next\.get\("title", ""\)\)/);
+  assert.ok(dataSrc.includes('Every place here is walked.'));
+  assert.match(chronicleSrc, /ds\.next_unwalked_hint\(visited\)/);
+  assert.match(pageSrc, /nextUnwalkedPlace\(allPlaces\)/);
+  assert.match(pageSrc, /nextUnwalkedHint\(allPlaces\)/);
+  assert.match(pageSrc, /<PlacesBlock places=\{entryPlaces\} allPlaces=\{places\} \/>/);
+});

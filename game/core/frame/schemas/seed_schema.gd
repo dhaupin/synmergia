@@ -2,7 +2,8 @@
 ##
 ## Specification: labs/prd-seed-schema.md
 ## Architecture: labs/world-building-arch.md §7.1
-## Sample: game/data/roots/world/seed.tres (covers all 9 type x scope combos)
+## The old sample .tres (game/data/roots/world/seed.tres) was cut in round 9;
+## runtime callers build SeedSchema.new().
 ##
 ## Seed tree payload schema. Defines seed_type (locked/open/frame),
 ## visibility_scope (world/shard/instance/player), and canonical

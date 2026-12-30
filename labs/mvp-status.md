@@ -142,10 +142,12 @@ Open, with no claim attached (closures re-checked 2026-12-15 against
   modifier; `gen_player_models.py` aliases `box = model_primitives.box`.
   `py_compile` OK; asset regeneration was NOT run (the staged Blender binary
   lacks `libSM`/`libICE` on this host).
-- **The rest of the cast still reuses player bodies.** Nine bespoke NPC bodies
-  exist (guard, elder, merchant, trainer, blacksmith, herbalist, ferryman,
-  tidewright, Deep Warden); the other NPC records still mount a species body,
-  and faces and gear are coarse blocks.
+- **CLOSED -- every NPC record wears a generated NPC body (rounds 83-84).**
+  Eighteen bespoke NPC bodies exist: the nine originals (guard, elder,
+  merchant, trainer, blacksmith, herbalist, ferryman, tidewright, Deep
+  Warden), five capital bodies and four trade bodies. The 20 NPC records map
+  onto them with three shared bodies (smithy, herbalist, skill academy); no
+  record borrows a player species body. Faces and gear are coarse blocks.
 - **A body still draws as many detached blocks, and that is now a number.**
   Connected ink islands in a 400x480 preview silhouette: all nine NPC bodies
   read 1 island after round 93's box fix; the trade NPCs read 12-16.
@@ -263,13 +265,71 @@ Open, with no claim attached (rounds 102-111; closures re-checked 2026-12-15):
   `A11yService._synthesize_click` pushes an `InputEventMouseMotion` at the point
   first; `test_a11y_click_point` 5 legs; three cells were selected by handle
   alone in `artifacts/look/round111/05_door_click_select.png`.
-- **Three quest objective types stay unwired.** ESCORT, DEFEND and DELIVER have
-  no event in the tree to count, so a quest with one cannot be offered (round
-  103). Still open (USE_ITEM / REACH_LEVEL / ACHIEVE_STEP now read sentences,
-  round 114).
-- **The market and housing are thin.** No mail, COD, bid, expiry or category
-  browse; a plot has no door, no furnishings, no upkeep charge and no visitor
-  list (rounds 102 and 103). Still open.
+- **CLOSED -- the last three quest objective types are wired (round 108,
+  T098-SYN-5N3RF).** ESCORT, DEFEND and DELIVER now ride real doors owned by
+  `ErrandService` (autoload): the `EscortPost` E-press + carrier walk, the
+  `DefendSite` wake + per-second hold, and the NPC hand-over
+  (`NPCEntity.on_interact` -> `try_deliver`, parcel authored as `item_id`).
+  The errand rows live in `game/data/balance/errands.tres`; three quests
+  (`quest_bridge_escort`, `quest_bridge_defend`, `quest_bridge_deliver`) are
+  offered by the village elder and the general merchant. `test_quest_errand_bridges`
+  59/0 names the gate for each type; `test_quest_bridge_coverage` and
+  `test_data_naming_lint` are green with 14 of 14 types bridged.
+- **UPDATED -- the market and housing are less thin (round 108,
+  T098-SYN-5N3RF).** CLOSED: market category browse (`search(query, category)`
+  + the panel's `CategoryPick` picker), market listing expiry
+  (`market_balance.tres` `listing_hours` 72, `expires_at`, return to bag or
+  parked `pending_returns` + `collect_returns`), housing upkeep charge
+  (`housing_balance.tres` `upkeep_period_hours` 168, `upkeep_due` /
+  `upkeep_owed` / `pay_upkeep`, `/payupkeep`, blocks `build_house` while
+  overdue) and housing visitor list (`visit_plot` / `note_visitor` /
+  `/plotinfo`, `visitors_for`, persisted under `housing:visitors`, shown on
+  the panel's owned line). Receipts: `test_market_gaps` 26/0,
+  `test_housing_gaps` 30/0, `test_market_ui` / `test_market_panel` /
+  `test_housing_plot` still green.
+- **UPDATED -- the housing gaps a player feels are closed, and market bidding
+  (round 109, T100-SYN-T2B8J).** CLOSED: a real housing plot door
+  (`game/entities/house_door.gd`, E enters a house interior in its own planar
+  space lifted 400 m off the plot, with an exit door back to the spot the body
+  came from); decorative furnishing placement (`place_furnishing` /
+  `move_furnishing` / `take_furnishing`, bag item consumed/refunded, layout
+  stored on the deed under `housing:owned` and rebuilt after a reload); the
+  house lock (`can_enter_house`: owner or a listed visitor only, refusals name
+  `not_on_list`, `unowned`, `no_house`, `unknown_plot`); and market bidding
+  (`place_offer` above listing price, one offer per bidder, `offers_for`,
+  `withdraw_offer`, `accept_offer` one winner via `MarketService` with
+  `offer_accepted`, offers persisted with `market:board`; chat verbs
+  `/marketoffer`, `/marketoffers`, `/marketwithdraw`, `/marketaccept`).
+  Receipts: `test_housing_door_furnishings` 41/0, `test_market_bidding` 24/0,
+  and `test_housing_gaps` / `test_housing_plot` / `test_house_catalog` /
+  `test_market_gaps` / `test_market_ui` / `test_market_panel` still green.
+  STILL OPEN: market mail, COD, a bid button in the market panel and offer
+  escrow; guards/ankhs/stations still do not persist, and there is no storage
+  chest, teleport-home, guild house or house move/sale. Updated
+  T101-SYN-MMETX: a built house draws its authored tier model and a placed
+  functional station draws its furnishing model (both folded per material).
+- **UPDATED -- housing durability, market bid escrow and the board's bid
+  controls (T104-SYN-5NR9H).** CLOSED: placed stations, the house guard and
+  the personal ankh persist on the deed under `housing:owned` (`stations`,
+  `guard`, `ankh`) and a restarted service rebuilds them (stations at their
+  yard seats, guard re-registered with the same id/name/owner scope, ankh
+  with the same id/zone/scope); scene-registered plots read their deed at
+  `register_plot`; the personal ankh no longer double-offsets off the plot
+  centre; market offers hold their gold in escrow at offer time (raise debits
+  only the difference; withdraw, losing accept, buy, cancel and expiry refund
+  it; accept moves the held gold into proceeds; legacy non-escrow offers keep
+  the old path); the Market board has a bid form (listing picker, bid
+  stepper, Offer), per-listing bid line + Withdraw and per-offer Accept rows;
+  a new source gate pins every housing command arm to a `ChatService` route
+  and the Commands table, and the market chat verbs to real service methods.
+  Receipts: `test_housing_persistence` 17/0, `test_market_bidding` 25/0,
+  `test_market_bid_panel` 13/13, `test_chat_route_coverage` 8/0, and
+  `test_market_ui` / `test_market_panel` / `test_market_gaps` /
+  `test_housing_plot` / `test_housing_gaps` / `test_housing_door_furnishings` /
+  `test_house_catalog` / `test_placement_system` still green. STILL OPEN:
+  market mail and COD; no storage chest, teleport-home, guild house or house
+  relocation/sale/demolition; no ankh removal command; account-level home bind
+  and in-interior tracking are still session state.
 - **CLOSED -- one empty word (round 114).** `UIStyles.EMPTY_TEXT` /
   `PREVIEW_BASE_NAME` own the words; `test_pane_empty_word` 22 checks (8 red if
   one pane is reverted).

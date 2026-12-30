@@ -34,15 +34,21 @@ class Network:
 
 
 
-	## Maximum players allowed per server instance
+	## THE PER-PROCESS TRANSPORT CEILING. Maximum players one server
+	## process holds on its ENet transport (NetworkManager listens with a
+	## small refusal backlog on top so an over-cap peer is refused by name).
+	## ShardManager.max_players_per_shard may not exceed this number: one
+	## shard process has one transport.
 
 	const MAX_PLAYERS: int = 100
 
 
 
-	## Maximum concurrent connections (hard limit)
+	## Maximum concurrent connections (hard limit). Same number as
+	## MAX_PLAYERS: 150 connections could never be held by a 100-slot
+	## transport, so the two must agree.
 
-	const MAX_CONNECTIONS: int = 150
+	const MAX_CONNECTIONS: int = MAX_PLAYERS
 
 
 

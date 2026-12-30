@@ -6,10 +6,10 @@
 script = ExtResource("1")
 id = "loot_skill_books"
 name = "Skill Book Drops"
-description = "Drops epic/legendary skill books. Attach to elite and boss enemies. Book item ids (book_<skill>_<tier>) are expanded to runtime SkillBook items by GroundLootService via SkillAcademyService.create_book. Common and rare books are purchased at the Skill Academy."
+description = "Drops epic/legendary skill books. Attach to elite and boss enemies. Every entry names a real authored SkillBook item (data/items/item_skill_book_*.tres); GroundLootService still expands runtime book_<skill>_<tier> ids through SkillAcademyService.create_book. Common and rare books are purchased at the Skill Academy."
 entries = [
 {
-"item_id": "book_human_battle_cry_epic",
+"item_id": "item_skill_book_human_battle_cry_epic",
 "min_quantity": 1,
 "max_quantity": 1,
 "drop_rate": 0.04,
@@ -18,7 +18,7 @@ entries = [
 "conditions": []
 },
 {
-"item_id": "book_human_rend_epic",
+"item_id": "item_skill_book_human_rend_epic",
 "min_quantity": 1,
 "max_quantity": 1,
 "drop_rate": 0.04,
@@ -27,7 +27,7 @@ entries = [
 "conditions": []
 },
 {
-"item_id": "book_akkan_rune_chain_epic",
+"item_id": "item_skill_book_akkan_rune_chain_epic",
 "min_quantity": 1,
 "max_quantity": 1,
 "drop_rate": 0.04,
@@ -36,7 +36,7 @@ entries = [
 "conditions": []
 },
 {
-"item_id": "book_synthetic_packet_flood_epic",
+"item_id": "item_skill_book_synthetic_packet_flood_epic",
 "min_quantity": 1,
 "max_quantity": 1,
 "drop_rate": 0.04,
@@ -45,7 +45,7 @@ entries = [
 "conditions": []
 },
 {
-"item_id": "book_human_battle_cry_legendary",
+"item_id": "item_skill_book_human_battle_cry_legendary",
 "min_quantity": 1,
 "max_quantity": 1,
 "drop_rate": 0.008,
@@ -54,7 +54,7 @@ entries = [
 "conditions": []
 },
 {
-"item_id": "book_akkan_rune_chain_legendary",
+"item_id": "item_skill_book_akkan_rune_chain_legendary",
 "min_quantity": 1,
 "max_quantity": 1,
 "drop_rate": 0.008,

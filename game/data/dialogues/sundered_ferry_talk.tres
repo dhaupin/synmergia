@@ -15,6 +15,7 @@ nodes = [
             {"text": "Tell me about the wreck shoal.", "next_node": 1},
             {"text": "What happened to the crossing?", "next_node": 2},
             {"text": "Any work going?", "next_node": 3},
+            {"text": "Where should I walk next?", "next_node": 9},
             {"text": "Farewell.", "next_node": -1}
         ]
     },
@@ -22,6 +23,8 @@ nodes = [
         "speaker": "Old Brack",
         "text": "The shoal took the barque once -- HER, the first one. Now she's the ford itself: an hour before low tide you can walk it, wet to the knee, if the sea grants it. My barque knows the channel under it better than any chart. Do not follow her in the dark.",
         "choices": [
+            {"text": "How do you read the tide?", "next_node": 4},
+            {"text": "What did the shoal take?", "next_node": 6},
             {"text": "Back to the moor.", "next_node": 0}
         ]
     },
@@ -29,6 +32,8 @@ nodes = [
         "speaker": "Old Brack",
         "text": "When the strait closed, four lengths of rock wall split the sea from the harbor folk. I kept a dinghy alive through what the wall scattered. Now that it's open again, the Sundered Sea owes nobody -- but it remembers who kept sailing her.",
         "choices": [
+            {"text": "Who kept the dinghy alive?", "next_node": 5},
+            {"text": "Does the barque run under aurora?", "next_node": 7},
             {"text": "Back to the moor.", "next_node": 0}
         ]
     },
@@ -36,7 +41,57 @@ nodes = [
         "speaker": "Old Brack",
         "text": "Mag marks crates the tide keeps lifting along the shoal. Haul three onto the headland before the turn and the crew splits the freight coin with you. Talk to her -- she'll rope you in.",
         "choices": [
+            {"text": "Who meets the freight crew?", "next_node": 8},
+            {"text": "What does Mag pay?", "next_node": 5},
             {"text": "Back to the moor.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Old Brack",
+        "text": "The tide keeps its own ledger. I count the moor pin, the seaward buoy and the lift of the barque. When the water hangs high and flat, I do not push off. That is not fear; that is reading.",
+        "choices": [
+            {"text": "What did the shoal take?", "next_node": 6},
+            {"text": "Back to the moor.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Old Brack",
+        "text": "Four of us kept a dinghy behind the rock wall. We had no chart and a short rope. The crossing opened for those who kept rowing, and it has owed nobody since.",
+        "choices": [
+            {"text": "Does the barque run under aurora?", "next_node": 7},
+            {"text": "Back to the moor.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Old Brack",
+        "text": "HER, the first barque, and half a cargo. The shoal took the ship and kept the lane. I do not follow her in the dark, and I do not ask my crew to.",
+        "choices": [
+            {"text": "Who meets the freight crew?", "next_node": 8},
+            {"text": "Back to the moor.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Old Brack",
+        "text": "The barque runs when the strait lets her. Under an aurora the crossing reads calm, but calm water is still deep water. Keep to the moor pin and let the crew call the turn.",
+        "choices": [
+            {"text": "Back to the moor.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Old Brack",
+        "text": "Mag's crew meets the crates on the headland and splits the coin clean. I only carry them across. If she marks a crate for you, she pays; I make sure the water lets you reach it.",
+        "choices": [
+            {"text": "Back to the moor.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Old Brack",
+        "text": "Where should you walk? I know the moor pin, the seaward buoy and the ford -- those are water's roads, not yours. The record keeps the land roads. Go and see which one is still unwalked.",
+        "choices": [
+            {"text": "Back to the moor.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
         ]
     }
 ]

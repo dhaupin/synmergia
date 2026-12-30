@@ -50,28 +50,9 @@ const ZONE_KEYS := {
 	"zone_sundered_sea": "sundered_sea",
 }
 
-## zone_id -> the one line under the name
-const ZONE_LINES := {
-	"zone_starter_plains": "Where every journey wakes.",
-	"zone_forest_meadow": "Grey wolves hunt beneath the violet-veined pines.",
-	"zone_village_center": "The one warm hearth on the starter continent.",
-	"zone_dungeon_forest_depths": "Root-wrapped steps descend into spore-haze.",
-	"zone_dark_highlands": "Akkan banners over ember-lit stone.",
-	"zone_nexus_central": "The dormant machine capital keeps its own time.",
-	"zone_arena_coliseum": "Duels under one unbroken sky.",
-	"zone_arena_sandpit": "First to twenty takes the sand.",
-	"zone_biome_badlands_arch": "Red badlands under a wind-cut span.",
-	"zone_biome_jungle_shrine": "The canopy closes over an old shrine.",
-	"zone_biome_savanna_totem": "Golden grass around a carved totem.",
-	"zone_biome_taiga_stela": "A cold stela on the frostpine shoulder.",
-	"zone_biome_tundra_cairn": "A pale cairn above the treeline.",
-	"zone_deep_root_camp": "A hearth where the sun never reaches.",
-	"zone_dungeon_sunken_vault": "The ledger is still nailed to the drowned door.",
-	"zone_gull_island": "The gulls hold the plateau; the ferry brings the rest.",
-	"zone_royale_valley": "A rift-scarred valley sealed since the war.",
-	"zone_sun_pans": "White salt flats inside a ring of red walls.",
-	"zone_sundered_sea": "The wreck shoal guards the strait.",
-}
+## The zone card's own words come from the place's authored lore row
+## (`world_content.lore_for_zone`): the title and the first-sight line. No
+## second copy of the copy lives here -- the Codex reads the same record.
 
 ## boss_id -> [arrival name, the one line under it]
 const BOSS_LINES := {
@@ -89,8 +70,6 @@ const FADE_IN_S := 0.35
 const HOLD_ZONE_S := 3.4
 const HOLD_BOSS_S := 4.6
 const FADE_OUT_S := 0.6
-## A zone card may repeat (walking back and forth), but not this fast.
-const REPEAT_GUARD_MS := 8000
 ## How long the banner waits for the local player to get a zone on world load.
 const INITIAL_ZONE_WAIT_S := 20.0
 
@@ -109,12 +88,14 @@ signal splash_finished(key: String)
 
 var _scrim: ColorRect = null
 var _panel: Control = null
+var _backdrop: Panel = null
 var _art: Control = null
 var _textbox: VBoxContainer = null
 var _kicker: Label = null
 var _title: Label = null
 var _rule: ColorRect = null
 var _sub: Label = null
+var _hint: Label = null
 
 var _state: int = 0  # 0 idle, 1 fade in, 2 hold, 3 fade out
 var _t: float = 0.0
@@ -122,7 +103,9 @@ var _hold: float = HOLD_ZONE_S
 var _key: String = ""
 var _kind: String = ""
 var _seen_boss: Dictionary = {}
-var _last_shown_ms: Dictionary = {}
+## A zone arrival card shows once per zone per session (T125): the first time
+## a player arrives, not every crossing and not a repeat inside a timer.
+var _seen_zone: Dictionary = {}
 var _connections_done: bool = false
 var _initial_zone_checked: bool = false
 var _initial_zone_wait: float = 0.0
@@ -182,24 +165,83 @@ static func _plain_name(s: String) -> String:
 	return out
 
 
+## The authored lore row for a zone, or {} when the data has none.
+func zone_lore(zone_id: String) -> Dictionary:
+	var ds := get_node_or_null("/root/DataService")
+	if ds != null and ds.has_method("get_lore_for_zone"):
+		return ds.get_lore_for_zone(zone_id)
+	return {}
+
+
+## The authored lore row for a band, or {} when the data has none.
+func band_lore(band_id: String) -> Dictionary:
+	var ds := get_node_or_null("/root/DataService")
+	if ds != null and ds.has_method("get_lore_for_band"):
+		return ds.get_lore_for_band(band_id)
+	return {}
+
+
+## The shared next-unwalked line (T136): the same helper and the same visit
+## ledger the Chronicle and Codex read, so the arrival readout names the same
+## place. Empty when the services are absent (a bare banner in a unit probe).
+func next_unwalked_hint_line() -> String:
+	var ds := get_node_or_null("/root/DataService")
+	if ds == null or not ds.has_method("next_unwalked_hint"):
+		return ""
+	var visited: Array = []
+	var pm := get_node_or_null("/root/PlayerManager")
+	var player = pm.get("local_player") if pm != null else null
+	var zm := get_node_or_null("/root/ZoneManager")
+	if player != null and is_instance_valid(player) and zm != null and zm.has_method("visited_place_ids"):
+		var eid := str(player.entity_id) if "entity_id" in player else ""
+		visited = zm.visited_place_ids(eid)
+	return str(ds.next_unwalked_hint(visited))
+
+
 ## Show the zone-entry card. False when the zone has no art (test zones and
-## any zone without a splash stay silent).
+## any zone without a splash stay silent), or after the zone's first card this
+## session. The title and first-sight line are read from the zone's own lore
+## row, the same data the Codex and the Chronicle read.
 func show_zone(zone_id: String, display_name: String, hold: float = HOLD_ZONE_S) -> bool:
 	var art_path := zone_art_path(zone_id)
 	if art_path == "" or not ResourceLoader.exists(art_path):
 		return false
-	if _state != 0 and _key == zone_id:
+	if _seen_zone.has(zone_id):
 		return false
-	var now := Time.get_ticks_msec()
-	if _last_shown_ms.has(zone_id) and now - int(_last_shown_ms[zone_id]) < REPEAT_GUARD_MS:
-		return false
-	var title := display_name.strip_edges()
+	var row: Dictionary = zone_lore(zone_id)
+	var title := str(row.get("title", "")).strip_edges()
+	if title == "":
+		title = display_name.strip_edges()
 	if title == "":
 		title = str(ZONE_KEYS[zone_id]).capitalize()
-	var sub := str(ZONE_LINES.get(zone_id, ""))
-	if not _play(zone_id, "zone", KICKER_ZONE, title, sub, art_path, hold):
+	var sub := str(row.get("first_sight", "")).strip_edges()
+	var hint := next_unwalked_hint_line()
+	if not _play(zone_id, "zone", KICKER_ZONE, title, sub, art_path, hold, hint):
 		return false
-	_last_shown_ms[zone_id] = now
+	_seen_zone[zone_id] = true
+	return true
+
+
+## Show a band-entry card (T126): the same card as a zone arrival, spoken from
+## the band's own lore row (title + first_sight). A band has no painted render,
+## so it stands on the plain card surface. Once per band per session.
+func show_band(band_id: String, display_name: String = "", hold: float = HOLD_ZONE_S) -> bool:
+	var bid := band_id.strip_edges()
+	if bid == "" or _seen_zone.has(bid):
+		return false
+	var row: Dictionary = band_lore(bid)
+	if row.is_empty():
+		return false
+	var title := str(row.get("title", "")).strip_edges()
+	if title == "":
+		title = display_name.strip_edges()
+	if title == "":
+		title = bid.capitalize()
+	var sub := str(row.get("first_sight", "")).strip_edges()
+	var hint := next_unwalked_hint_line()
+	if not _play(bid, "band", KICKER_ZONE, title, sub, "", hold, hint):
+		return false
+	_seen_zone[bid] = true
 	return true
 
 
@@ -288,6 +330,17 @@ func _build() -> void:
 	_panel.clip_contents = true
 	add_child(_panel)
 
+	# A band card owns no painted render (T126): the same card layout stands on
+	# the plain palette card surface instead of borrowing another place's art.
+	_backdrop = Panel.new()
+	_backdrop.name = "Backdrop"
+	_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_backdrop.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		UIStyles.COLORS.background, UIStyles.COLORS.accent_gold, 2, "lg", "md"))
+	_backdrop.visible = false
+	_panel.add_child(_backdrop)
+	_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
 	_art = CardArtScript.new()
 	_art.name = "Art"
 	_art.set("top_veil", 0.18)
@@ -334,6 +387,15 @@ func _build() -> void:
 	_sub.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	_textbox.add_child(_sub)
 
+	_hint = Label.new()
+	_hint.name = "NextUnwalkedHint"
+	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hint.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
+	_hint.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	_hint.visible = false
+	_textbox.add_child(_hint)
+
 
 func _layout() -> void:
 	if _panel == null:
@@ -356,6 +418,7 @@ func _layout() -> void:
 	_sub.custom_minimum_size = Vector2(inner_w, 0.0)
 	_title.custom_minimum_size = Vector2(inner_w, 0.0)
 	_kicker.custom_minimum_size = Vector2(inner_w, 0.0)
+	_hint.custom_minimum_size = Vector2(inner_w, 0.0)
 	_textbox.custom_minimum_size = Vector2(inner_w, 0.0)
 	_textbox.position = Vector2(PANEL_PAD, 0.0)
 	_textbox.size = Vector2(inner_w, 10.0)
@@ -366,18 +429,25 @@ func _layout() -> void:
 
 # == PLAYBACK ================================================================
 
-func _play(key: String, kind: String, kicker: String, title: String, sub: String, art_path: String, hold: float) -> bool:
-	var tex := load(art_path) as Texture2D
-	if tex == null:
-		return false
+func _play(key: String, kind: String, kicker: String, title: String, sub: String, art_path: String, hold: float, hint: String = "") -> bool:
+	var tex: Texture2D = null
+	if art_path != "":
+		tex = load(art_path) as Texture2D
+		if tex == null:
+			return false
 	_key = key
 	_kind = kind
 	_hold = maxf(0.0, hold)
 	_kicker.text = kicker
 	_title.text = title
 	_sub.text = sub
+	_hint.text = hint
+	_hint.visible = hint != ""
 	_art.call("set_art", tex)
-	UIStyles.apply_accessibility(self, title, sub)
+	_art.visible = tex != null
+	if _backdrop != null:
+		_backdrop.visible = tex == null
+	UIStyles.apply_accessibility(self, title, sub if hint == "" else "%s %s" % [sub, hint])
 	_layout()
 	visible = true
 	modulate.a = 0.0
@@ -499,6 +569,9 @@ func _connect_sources() -> void:
 	if zm != null and zm.has_signal("player_entered_zone") \
 			and not zm.player_entered_zone.is_connected(_on_player_entered_zone):
 		zm.player_entered_zone.connect(_on_player_entered_zone)
+	if zm != null and zm.has_signal("player_first_entered_band") \
+			and not zm.player_first_entered_band.is_connected(_on_player_first_entered_band):
+		zm.player_first_entered_band.connect(_on_player_first_entered_band)
 	var hub := get_node_or_null("/root/EventHub")
 	if hub != null and hub.has_signal("entity_spawned") \
 			and not hub.entity_spawned.is_connected(_on_entity_spawned):
@@ -525,6 +598,19 @@ func _on_player_entered_zone(player, zone) -> void:
 	if display == "" or display == "Unknown Zone":
 		display = str(ZONE_KEYS[zone_id]).capitalize()
 	show_zone(zone_id, display)
+
+
+func _on_player_first_entered_band(player, band_id: String) -> void:
+	if str(band_id) == "":
+		return
+	var pm := get_node_or_null("/root/PlayerManager")
+	var local_id: String = ""
+	if pm != null and pm.has_method("get_local_player_id"):
+		local_id = str(pm.get_local_player_id())
+	var pid: String = str(player.get("entity_id")) if player != null else ""
+	if local_id != "" and pid != "" and pid != local_id:
+		return
+	show_band(str(band_id))
 
 
 func _on_entity_spawned(entity, metadata) -> void:

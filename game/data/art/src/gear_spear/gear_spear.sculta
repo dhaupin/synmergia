@@ -1,0 +1,65 @@
+# gear_spear.sculta -- two-hand ash spear with a leaf blade (canon gear,
+# "Ash Spear").
+#
+# Built for the Synmergia model registry (labs/prd-models.md):
+#   res://data/models/gear/gear_spear.glb   runtime asset (exported, Y-up)
+#   res://data/models/gear/gear_spear.tres  ModelData record (kind = PROP)
+#
+# Matches gear_parts.json's canon fit law: ORIGIN IS THE GRIP (inside the
+# leather wrap, z -0.099..0.099), the weapon runs along sculta +Z (Godot +Y
+# up), width X, thickness Y. Sculta is Z-up; the GLB export maps sculta
+# (x, y, z) -> Godot (x, z, -y). Palette: steel / brass / leather (the dark
+# leather reads as the ash-wood shaft).
+#
+# Parts stack face to face along Z (lint clean): brass butt cap, lower
+# shaft, brass grip ring, leather grip, brass grip ring, upper shaft, brass
+# socket, one boolean-unioned steel leaf spearhead (extruded profile + a
+# central ridge). Total length 2.315 m (z -0.975..1.34); blade 0.144 m wide.
+#
+# Eval:
+#   npx -y sculta-3d eval --scene --critique --json \
+#     -o gear_spear.glb --render gear_spear.png --size 512 gear_spear.sculta
+
+# --- butt and lower shaft --------------------------------------------------
+butt_cap = box(0.052, 0.052, 0.05)
+	| rot(0.0, 0.0, 45.0)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(0.0, 0.0, -0.95)
+
+shaft_lower = box(0.036, 0.036, 0.80)
+	| mat("leather", color=(0.26, 0.18, 0.12), roughness=0.9)
+	| move(0.0, 0.0, -0.525)
+
+# --- grip (origin) ---------------------------------------------------------
+grip_ring_b = box(0.056, 0.056, 0.026)
+	| rot(0.0, 0.0, 45.0)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(0.0, 0.0, -0.112)
+
+grip = box(0.044, 0.044, 0.198)
+	| mat("leather", color=(0.26, 0.18, 0.12), roughness=0.9)
+	| move(0.0, 0.0, 0.0)
+
+grip_ring_a = box(0.056, 0.056, 0.026)
+	| rot(0.0, 0.0, 45.0)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(0.0, 0.0, 0.112)
+
+# --- upper shaft and socket ------------------------------------------------
+shaft_upper = box(0.036, 0.036, 0.75)
+	| mat("leather", color=(0.26, 0.18, 0.12), roughness=0.9)
+	| move(0.0, 0.0, 0.50)
+
+socket = cyl(0.036, 0.10, segs=8)
+	| mat("brass", color=(0.72, 0.58, 0.28), roughness=0.4)
+	| move(0.0, 0.0, 0.925)
+
+# --- leaf spearhead: profile in the XZ plane, 24 mm thick, with a ridge ----
+_blade = extrude2d([(-0.030, 0.975), (-0.072, 1.10), (0.0, 1.34), (0.072, 1.10), (0.030, 0.975)], -0.012, 0.012, plane="xz")
+	| mat("steel", color=(0.62, 0.66, 0.72), roughness=0.4)
+
+_ridge = box(0.018, 0.030, 0.32)
+	| mat("steel", color=(0.62, 0.66, 0.72), roughness=0.4)
+	| move(0.0, 0.0, 1.135)
+
+spearhead = union([_blade, _ridge])

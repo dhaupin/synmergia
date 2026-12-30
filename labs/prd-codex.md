@@ -58,6 +58,18 @@ public.** Two laws follow:
   values, arrays/dicts as collapsible lists/maps, colours as swatches.
 - Entry ids are namespaced by category (`balance:combat_balance`), so the all-category
   list has no React-key or selection collisions.
+- **Related panel.** Every entry shows declared outgoing links and reverse links
+  (what points here), grouped by relation family and direction, each a link to the
+  target Codex entry. It reads the declaration embedded as `graph` in
+  `godot_data.json` from `game/data/relations.json` and walks the records' own
+  authored fields, so a new family or edge appears with no hand list. A record with
+  no edges says "No declared links to or from this record." instead of an empty box.
+- **Data graph page (`/codex/graph`).** Reads the same embedded `graph` declaration
+  and shows family record/edge counts, orphan records (with targeted-family ones
+  marked "check first" unless declared leaves with a reason), dangling references
+  with their baselines, and the totals. Edge counts include the path-valued
+  `model_path` edges in `pathEdges`; the tresridge lint walks the same records plus
+  those path edges. "Data graph" links from the Codex header.
 
 ### 2.3 Guard — `scripts/verify_codex.mjs`
 
@@ -155,3 +167,11 @@ hand. Every step reads the same `.tres` source of truth.
 | Date | Author | Summary |
 |------|--------|---------|
 | 2026-11-17 | Web Architecture Team | Initial creation. Codex became a generic `.tres` viewer; category discovery moved to a filesystem walk (37 → 55 categories, 978 → 1097 entries); canonical enum vocabulary read from `.gd` schemas; `verify_codex.mjs` guard added to the build. Balance/community surface specified as DESIGN. |
+| 2026-12-29 | Web Architecture Team | T118-SYN-GZ67R: every entry gained a graph-driven Related panel (outgoing + reverse links grouped by family, plain empty state for a leaf). `sync_godot_data.ts` embeds `relations.json` as `graph` and reads the generated `codexCategory` table. Receipt: `scripts/test_codex_graph.mjs`. |
+| 2026-12-29 | Web Architecture Team | T121-SYN-61SP5: added `/codex/graph` public data-graph report from the embedded declaration (family counts, orphans with plain "check first" flag, dangling refs with baselines, totals); fixed the `.tres` sync parser to keep nested multiline arrays/dicts whole; baseline §2 family/prefix table is generated and gated with §4. |
+| 2026-12-29 | Web Architecture Team | T122-SYN-C1BS5: Codex reads `pathEdges` (`model_path` -> `models` by path stem) and declared `leaves` (reasons shown on `/codex/graph`, leaves not marked check-first); link counts updated; receipt 11/0. |
+| 2026-12-29 | Web Architecture Team | T124-SYN-TSB5Y: `/codex/graph` now derives 147 orphans / 2 check-first / 55 leaves from the regenerated declaration (new `achievements.required_achievements` and `world_content.structures.target_world` edges, 35 new leaf reasons); receipt 11/0. |
+| 2026-12-29 | Web Architecture Team | Round 7 dead-content wiring/cuts (T135-SYN-XCNH1): `/codex/graph` derives 130 orphans / 0 check-first / 41 leaves / 11 baselined dangling from the regenerated declaration; wired status effects and bare-id title sinks now resolve as real Related links; receipt 14/0. |
+| 2026-12-29 | Web Architecture Team | Round 8 baseline cleanup and config tranche (T137-SYN-P9ZRD): `/codex/graph` derives 127 orphans / 0 check-first / 105 leaves / 0 baselined dangling from the regenerated declaration; respawn sink rows and authored skill books now resolve as real Related links, title route labels cut; receipt 14/0. |
+| 2026-12-29 | Web Architecture Team | Round 9 finished the orphan tranche (T140-SYN-KX3ND): audited the last 22 non-leaf orphans (5 calibration tiers + 17 roots records), cut 16 test-only/unread records and declared 6 runtime-config leaves. `/codex/graph` derives 58 families / 1443 records / 3597 edges / 111 orphans / 111 leaves / 0 check-first / 0 dangling; receipt 14/0. |
+| 2026-12-30 | Web Architecture Team | Round 10 leaf manifest guard (T141-SYN-M8BQZ): added checked-in `game/data/leaf_manifest.json` (104 leaves: path, reader file + symbol, reason, round) and a tree-reading drift guard chained into `check:data`; cut 7 dead leaves. `/codex/graph` derives 58 families / 1436 records / 3597 edges / 104 orphans / 104 leaves / 0 check-first / 0 dangling; receipt 14/0. |

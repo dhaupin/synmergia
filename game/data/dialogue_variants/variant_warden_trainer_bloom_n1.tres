@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_warden_trainer_bloom_n1"
+weather_event = "bloom_stir"
+weather_band = "rain"
+dialogue_id = "warden_trainer_intro"
+node_index = 1
+speaker = "Warden Trainer"
+priority = 0
+text = "The old arts were taught for weather like this. A Bloom stirring in warm rain is why the forms are short, clean and slow."

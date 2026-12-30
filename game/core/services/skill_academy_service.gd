@@ -143,6 +143,50 @@ func purchase_book(player_id: String, skill_id: String, gold: int) -> Dictionary
 		"cost": price
 	}
 
+const SHARD_CURRENCY_ID := "currency_conduit_shard"
+
+## The Academy's deep trade: a mythic-tier skill book priced in Conduit
+## Shards (elite enemies and the old machines shed them). The price is
+## authored in data/balance/academy_balance.tres.
+func get_mythic_book_shard_price() -> int:
+	var balance := _balance_data()
+	return balance.mythic_book_shard_price if balance != null else 0
+
+## Buy a mythic skill book with Conduit Shards. Debits the one ledger, creates
+## the mythic book and puts it in the bag; a failed bag add refunds the shards.
+func purchase_mythic_book_with_shards(player_id: String, skill_id: String, inventory = null) -> Dictionary:
+	var price := get_mythic_book_shard_price()
+	if price <= 0:
+		return {"success": false, "reason": "Academy shard pricing unavailable"}
+	if not _catalog.has(skill_id):
+		return {"success": false, "reason": "Unknown skill"}
+	if not "schema" in _catalog[skill_id]:
+		return {"success": false, "reason": "Skill not upgradable"}
+	var inv = inventory
+	if inv == null:
+		var isvc := _inventory_service()
+		if isvc != null and isvc.has_method("get_inventory"):
+			inv = isvc.get_inventory(player_id)
+	if inv == null:
+		return {"success": false, "reason": "No inventory"}
+	var have: int = int(inv.get_currency_amount(SHARD_CURRENCY_ID))
+	if have < price:
+		return {"success": false, "reason": "Not enough Conduit Shards (need %d, have %d)" % [price, have]}
+	var book: SkillBook = create_mythic_book(skill_id)
+	if not book:
+		return {"success": false, "reason": "Book generation failed"}
+	if not inv.remove_currency(SHARD_CURRENCY_ID, price):
+		return {"success": false, "reason": "Could not take the shards"}
+	if not inv.add_item(book):
+		inv.add_currency(SHARD_CURRENCY_ID, price)
+		return {"success": false, "reason": "Inventory full -- shards refunded"}
+	return {
+		"success": true,
+		"book": book,
+		"cost": price,
+		"currency_id": SHARD_CURRENCY_ID,
+	}
+
 ## ============================================================================
 ## STAT REQUIREMENT CHECKS
 ## ============================================================================

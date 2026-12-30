@@ -1,0 +1,88 @@
+# gear_legs.sculta -- Steel Tassets: hip-and-thigh armour worn from the hips.
+#
+# Built for the Synmergia model registry (labs/prd-models.md):
+#   res://data/models/gear/gear_legs.glb   runtime asset (exported, Y-up)
+#   res://data/models/gear/gear_legs.tres  ModelData record (kind = PROP)
+#
+# Sculta is Z-up; the GLB export maps sculta (x, y, z) -> Godot (x, z, -y).
+# Mounted on the hip bone, like gear_girdle_canon: the ORIGIN IS THE ATTACH
+# POINT (the piece's own centre, origin inside the hip band). Front faces
+# sculta -Y (Godot +Z). Fit: GIRTH on region "hip".
+#
+# Every part is a butt joint (faces meet, no overlapping volume): leather
+# hip band, two brass rim strips, a brass buckle with a leather tongue, a
+# steel front tasset, two steel side tassets and a steel back tasset, each
+# with its brass rim strip and stud.
+#
+# Eval:
+#   sculta-3d eval --scene --critique --json \
+#     -o game/data/models/gear/gear_legs.glb \
+#     --render artifacts/art_work/gear/gear_legs.png --size 512 gear_legs.sculta
+
+# --- hip band: z -0.015..0.055, y -0.13..0.13, x -0.18..0.18 ----------------
+hip_band = box(0.36, 0.26, 0.07)
+	| mat("leather", color=(0.26, 0.18, 0.12), roughness=0.9)
+	| move(0.0, 0.0, 0.02)
+
+band_rim_top = box(0.37, 0.27, 0.016)
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
+	| move(0.0, 0.0, 0.063)
+
+band_rim_bottom = box(0.37, 0.27, 0.016)
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
+	| move(0.0, 0.0, -0.023)
+
+buckle = box(0.085, 0.03, 0.06)
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
+	| move(0.0, -0.145, 0.02)
+
+buckle_tongue = box(0.03, 0.012, 0.03)
+	| mat("leather", color=(0.26, 0.18, 0.12), roughness=0.9)
+	| move(0.0, -0.166, 0.02)
+
+# --- front tasset: hangs from the lower rim (z -0.031 down to -0.311) ------
+tasset_front = box(0.16, 0.035, 0.28)
+	| mat("steel", color=(0.62, 0.66, 0.72), metallic=0.8, roughness=0.4)
+	| move(0.0, -0.125, -0.171)
+
+tasset_front_rim = box(0.17, 0.045, 0.035)
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
+	| move(0.0, -0.125, -0.3285)
+
+tasset_front_stud = box(0.05, 0.016, 0.05)
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
+	| move(0.0, -0.1505, -0.100)
+
+# --- side tassets: x = +-0.158 (outer faces +-0.1755), z -0.291..-0.031 -----
+tasset_left = box(0.035, 0.22, 0.26)
+	| mat("steel", color=(0.62, 0.66, 0.72), metallic=0.8, roughness=0.4)
+	| move(-0.158, 0.0, -0.161)
+
+tasset_left_rim = box(0.045, 0.23, 0.035)
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
+	| move(-0.158, 0.0, -0.3085)
+
+tasset_left_stud = box(0.016, 0.04, 0.04)
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
+	| move(-0.1835, 0.0, -0.075)
+
+tasset_right = box(0.035, 0.22, 0.26)
+	| mat("steel", color=(0.62, 0.66, 0.72), metallic=0.8, roughness=0.4)
+	| move(0.158, 0.0, -0.161)
+
+tasset_right_rim = box(0.045, 0.23, 0.035)
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
+	| move(0.158, 0.0, -0.3085)
+
+tasset_right_stud = box(0.016, 0.04, 0.04)
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
+	| move(0.1835, 0.0, -0.075)
+
+# --- back tasset: hangs from the lower rim (z -0.031 down to -0.271) --------
+tasset_back = box(0.16, 0.035, 0.24)
+	| mat("steel", color=(0.62, 0.66, 0.72), metallic=0.8, roughness=0.4)
+	| move(0.0, 0.12, -0.151)
+
+tasset_back_rim = box(0.17, 0.045, 0.035)
+	| mat("brass", color=(0.72, 0.58, 0.28), metallic=0.8, roughness=0.4)
+	| move(0.0, 0.12, -0.2885)

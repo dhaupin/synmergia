@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "human_aimed_shot"
 display_name = "Aimed Shot"
 description = "Carefully aimed long-range shot that deals high damage."
+icon_path = "res://icons/skills/human_aimed_shot.png"
 skill_type = 1
 target_type = 0
 mana_cost = 25

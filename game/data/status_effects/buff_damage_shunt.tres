@@ -13,3 +13,4 @@ damage_reduction = 0.25
 duration = 8.0
 stat_modifiers = {"vitality": 12}
 show_in_buff_bar = true
+icon_path = "res://icons/buffs/damage_shunt.png"

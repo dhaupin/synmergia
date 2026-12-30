@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_herald_next_place"
+next_unwalked = "some"
+dialogue_id = "concord_herald_intro"
+node_index = 4
+speaker = "Concord Herald"
+priority = -1
+text = "The Concord keeps a record of every place a walker has stood. The record says: {next_unwalked}. The pillar writes the next line when you earn it."

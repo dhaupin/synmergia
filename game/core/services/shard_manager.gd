@@ -5,6 +5,11 @@ const DictStore = preload("res://adapters/persistence/dict_store.gd")
 const MeshRole = preload("res://core/mesh/mesh_role.gd")
 const ShardTuning = preload("res://core/progression/shard_tuning.gd")
 const LevelCurveScript = preload("res://core/progression/level_curve.gd")
+## The one ceiling a shard process can hold: its ENet transport
+## (GameConfig.Network.MAX_PLAYERS = 100). One shard process = one transport,
+## so a cap above this is a number the process cannot keep.
+const GameConfigScript = preload("res://core/autoload/game_config.gd")
+const MAX_PLAYERS_PER_SHARD_CEILING: int = GameConfigScript.Network.MAX_PLAYERS
 
 # Shard identification
 var shard_id: String = "shard_1"
@@ -14,7 +19,11 @@ var is_primary: bool = true
 # World configuration
 var world_name: String = "Synmergia"
 var world_size_km2: float = 200.0  # ~200 sq km default (bigger than RYL2, massive)
-var max_players_per_shard: int = 5000  # Soft cap per shard
+## The shard's player cap. It starts at the transport ceiling (100), never
+## 5000: one process cannot hold 5000 ENet connections. configure() refuses a
+## cap above MAX_PLAYERS_PER_SHARD_CEILING by name, and player_connected()
+## refuses a player at the cap instead of counting past it.
+var max_players_per_shard: int = MAX_PLAYERS_PER_SHARD_CEILING
 
 # Shard state
 var _online_players: int = 0
@@ -128,16 +137,25 @@ static func _env_bool(name: String, default: bool) -> bool:
 		return default
 	return raw in ["1", "true", "yes", "on"]
 
-## Configure this shard
-func configure(config: Dictionary) -> void:
+## Configure this shard. Returns {ok, reason}; a cap outside
+## 1..MAX_PLAYERS_PER_SHARD_CEILING is REFUSED by name and nothing changes,
+## so a shard can never advertise a player count its transport cannot hold.
+func configure(config: Dictionary) -> Dictionary:
+	var requested: int = int(config.get("max_players_per_shard", MAX_PLAYERS_PER_SHARD_CEILING))
+	if requested < 1 or requested > MAX_PLAYERS_PER_SHARD_CEILING:
+		var why := "max_players_per_shard %d is outside 1..%d (one shard process holds one transport of %d slots); keeping %d" % [
+			requested, MAX_PLAYERS_PER_SHARD_CEILING, MAX_PLAYERS_PER_SHARD_CEILING, max_players_per_shard]
+		GameLog.error("ShardManager: refused config: %s" % why)
+		return {"ok": false, "reason": why}
 	shard_id = config.get("shard_id", "shard_1")
 	shard_name = config.get("shard_name", "Alpha")
 	is_primary = config.get("is_primary", true)
 	world_name = config.get("world_name", "Synmergia")
 	world_size_km2 = config.get("world_size_km2", 200.0)
-	max_players_per_shard = config.get("max_players_per_shard", 5000)
+	max_players_per_shard = requested
 
-	GameLog.info("ShardManager: Configured as %s (%s), world size: %.0f km2" % [shard_id, shard_name, world_size_km2])
+	GameLog.info("ShardManager: Configured as %s (%s), world size: %.0f km2, player cap: %d" % [shard_id, shard_name, world_size_km2, max_players_per_shard])
+	return {"ok": true, "reason": ""}
 
 ## Start the shard server (initialize state, accept players)
 func start_server() -> void:
@@ -146,10 +164,15 @@ func start_server() -> void:
 	GameLog.info("ShardManager: Server started for %s" % shard_id)
 
 
-## Player tracking
-func player_connected() -> void:
+## Player tracking. A player at the cap is REFUSED by name (returns false and
+## logs) instead of being counted past the limit the shard can hold.
+func player_connected() -> bool:
+	if is_full():
+		GameLog.warn("ShardManager: shard %s is full (cap %d); refusing player" % [shard_id, max_players_per_shard])
+		return false
 	_online_players += 1
 	player_count_changed.emit(_online_players)
+	return true
 
 func player_disconnected() -> void:
 	_online_players = max(0, _online_players - 1)
@@ -213,7 +236,7 @@ func can_transfer_to(target_shard_id: String) -> bool:
 		return false
 
 	var info = _shard_info.get(target_shard_id, {})
-	return info.get("status", "") == "online" and info.get("players", 0) < info.get("max_players", 5000)
+	return info.get("status", "") == "online" and info.get("players", 0) < info.get("max_players", MAX_PLAYERS_PER_SHARD_CEILING)
 
 ## World coordinates (for seamless world)
 # Converts local position to world-wide coordinates

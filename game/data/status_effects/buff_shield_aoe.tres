@@ -14,3 +14,4 @@ max_stacks = 1
 can_refresh = true
 shield_amount = 200
 show_in_buff_bar = true
+icon_path = "res://icons/buffs/shield_aoe.png"

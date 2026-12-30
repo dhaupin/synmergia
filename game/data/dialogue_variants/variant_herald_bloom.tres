@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_herald_bloom"
+weather_event = "bloom_stir"
+weather_band = "storm"
+dialogue_id = "concord_herald_intro"
+node_index = 0
+speaker = "Concord Herald"
+priority = 0
+text = "Warm storm, and the Bloom is stirring in the Gloamwood. The pillar records it the same as any other sky -- a date, a direction, and a warning."

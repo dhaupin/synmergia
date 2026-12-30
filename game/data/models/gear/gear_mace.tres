@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ModelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/model_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "gear_mace"
+display_name = "Iron Mace"
+description = "A one-hand flanged iron mace: leather-wrapped grip, brass collars, a six-flanged steel head and a short spire."
+kind = 1
+asset_path = "res://data/models/gear/gear_mace.glb"
+scale = 1.0
+source_path = "game/data/art/src/gear_mace/gear_mace.sculta"
+generator = "sculta 0.5.1 (npx -y sculta-3d eval --scene --critique)"
+license = "MIT"

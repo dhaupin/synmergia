@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_herbalist_bloom"
+weather_event = "bloom_stir"
+weather_band = "storm"
+dialogue_id = "village_herbalist_intro"
+node_index = 0
+speaker = "Herbalist"
+priority = 1
+text = "Warm rain and a soft wind -- this is when the Bloom stirs. Mind the Gloamwood road; the bed caps are not the only thing walking out of the trees today."

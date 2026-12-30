@@ -51,6 +51,9 @@ func _run() -> void:
 	quest.reset_hours = 24.0
 	quest.objectives = [{"id": "o1", "type": QuestData.ObjectiveType.KILL, "target": "Reload Wolf", "count": 2}]
 	quest.gold_reward = 7
+	# The quest catalog loads lazily since T096: warm it first so the probe
+	# quest is not wiped by the first get_quest() scan.
+	ds._ensure(["quests"])
 	ds._quests[quest.id] = quest
 
 	var pid := "quest_reload_player"

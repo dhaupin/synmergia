@@ -3,13 +3,13 @@
 ##
 ## `TargetInfo` has carried `schema_id` all along. The frame threw it away and
 ## ran a hardcoded match on `entity_type` (PLAYER -> player, NPC -> npc,
-## anything else -> enemy), so an ankh, a loot bag, a dwelling or a gateway was
+## anything else -> enemy), so an ankh, a loot bag or a gateway was
 ## rendered as an ENEMY: a health bar at a default 100/100, an "HP: 100 / 100"
 ## readout, a tooltip carrying health, and a screen reader announcing a
 ## percentage of health for a thing that has none.
 ##
 ## The authored data was already right and unread: `target_ankh.tres`,
-## `target_loot.tres` and `target_dwelling.tres` each author
+## `target_loot.tres` and `target_gateway.tres` each author
 ## `show_health = false`, and `target_schema.gd` documents the field as "Show
 ## health bar in tooltip". Nothing in `game/` read it.
 ##

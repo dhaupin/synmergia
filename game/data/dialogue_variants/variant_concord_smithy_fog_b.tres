@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_concord_smithy_fog_b"
+weather_event = "fog_mystery"
+weather_band = "cloudy"
+deed_plot = ""
+dialogue_id = "concord_smithy_intro"
+node_index = 0
+speaker = "Concord Smithy"
+priority = 0
+visit_ordinal = 1
+text = "Fog on the cove and the bellows still breathing. Bring me a piece that is worn, not a piece that is wet. The rate book does not change for weather."

@@ -24,6 +24,7 @@ extends SceneTree
 
 const SkyLaw = preload("res://core/world/sky_law.gd")
 const QualityTier = preload("res://core/world/quality_tier.gd")
+const GraphicsServiceRef = preload("res://core/services/graphics_service.gd")
 
 var _fails: int = 0
 
@@ -55,6 +56,9 @@ func _run() -> void:
 			float(high_clouds) if high_clouds != null else -1.0, float(low_mat.get_shader_parameter("u_clouds"))],
 			high_clouds != null and float(high_clouds) > 0.2 \
 			and float(low_mat.get_shader_parameter("u_clouds")) == 0.0)
+	_check("S1 the sky radiance refreshes incrementally, not every frame (process_mode %d)" % sky.process_mode,
+			sky.process_mode == Sky.PROCESS_MODE_INCREMENTAL \
+			and sky.process_mode != Sky.PROCESS_MODE_REALTIME)
 
 	# S2: the haze, as numbers. Transmittance = exp(-density * metres).
 	var d: float = e.fog_density
@@ -108,8 +112,29 @@ func _run() -> void:
 	var low: Environment = SkyLaw.build_environment(QualityTier.LOW)
 	_check("S4 LOW carries no glow and no SSAO", not low.glow_enabled and not low.ssao_enabled)
 	_check("S4 HIGH carries glow and SSAO", e.glow_enabled and e.ssao_enabled)
+	# MEDIUM is the 720p-1080p web band: bloom stays (it is the shipped web
+	# look), SSAO is HIGH only, and the sky radiance is cheap on every band.
+	var medium: Environment = SkyLaw.build_environment(QualityTier.MEDIUM)
+	_check("S4 MEDIUM keeps bloom and skips SSAO", medium.glow_enabled and not medium.ssao_enabled)
+	_check("S4 MEDIUM sky refreshes incrementally too",
+			medium.sky.process_mode == Sky.PROCESS_MODE_INCREMENTAL)
 	_check("S4 LOW fog is denser than HIGH (cheaper draw distance, more air)",
 			low.fog_density > e.fog_density)
+	# S7: the settings service agrees with the tier look. SkyLaw authors what a
+	# band carries; GraphicsService's player switches must never turn a pass
+	# back on that the band left out.
+	for tier_name in [QualityTier.LOW, QualityTier.MEDIUM, QualityTier.HIGH]:
+		var built: Environment = SkyLaw.build_environment(tier_name)
+		_check("S7 %s: the settings glow/SSAO law matches the built Environment" % tier_name,
+			GraphicsServiceRef.glow_setting_for(tier_name, true) == built.glow_enabled \
+				and GraphicsServiceRef.ssao_setting_for(tier_name, true) == built.ssao_enabled)
+	_check("S7 the player switch still turns glow/SSAO off on a band that carries them",
+			not GraphicsServiceRef.glow_setting_for(QualityTier.HIGH, false) \
+				and not GraphicsServiceRef.ssao_setting_for(QualityTier.HIGH, false))
+	var gfx_src: String = _read("res://core/services/graphics_service.gd")
+	_check("S7 the service applies the tier glow law in _apply_environment_flags",
+			gfx_src.contains("glow_setting_for(tier, _bloom)") \
+				and gfx_src.contains("ssao_setting_for(tier, _ambient_occlusion)"))
 
 	# S5: the sun's shadow footprint.
 	var light := DirectionalLight3D.new()
@@ -119,6 +144,20 @@ func _run() -> void:
 	_check("S5 the footprint is the planet law (%.0f m, not Godot's 100)" % light.directional_shadow_max_distance,
 			absf(light.directional_shadow_max_distance - SkyLaw.SHADOW_MAX_DISTANCE) < 0.01 \
 			and light.directional_shadow_max_distance > 100.0)
+	# The footprint shortens by tier: MEDIUM (the 720p-1080p web band) stops the
+	# far cascade at 120 m, LOW at 80 m and pays no shadow pass at all.
+	var medium_light := DirectionalLight3D.new()
+	SkyLaw.configure_sun(medium_light, QualityTier.MEDIUM)
+	_check("S5 MEDIUM shortens the footprint to %.0f m (< HIGH %.0f m)" % [
+			medium_light.directional_shadow_max_distance, light.directional_shadow_max_distance],
+			medium_light.shadow_enabled \
+			and absf(medium_light.directional_shadow_max_distance - SkyLaw.SHADOW_MAX_DISTANCE_MEDIUM) < 0.01 \
+			and medium_light.directional_shadow_max_distance < light.directional_shadow_max_distance)
+	_check("S5 the tier table is ordered (HIGH > MEDIUM > LOW)",
+			SkyLaw.shadow_distance(QualityTier.HIGH) > SkyLaw.shadow_distance(QualityTier.MEDIUM) \
+			and SkyLaw.shadow_distance(QualityTier.MEDIUM) > SkyLaw.shadow_distance(QualityTier.LOW) \
+			and SkyLaw.shadow_distance(QualityTier.LOW) > 0.0)
+	medium_light.free()
 	_check("S5 bias is tuned (no acne, no peter-panning)",
 			light.shadow_bias > 0.0 and light.shadow_normal_bias > 0.0)
 	# The atlas is a RenderingServer allocation, not a DirectionalLight3D field.

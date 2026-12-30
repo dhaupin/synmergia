@@ -18,8 +18,9 @@
 // the real facet tilt from the screen-space derivatives of the view-space
 // position, and every wall projection uses an orthonormal tangent frame
 // (east/north of the ground plane), so no world axis is ever degenerate.
-// License note: textures are original procedural tiles;
-// Quixel scans slot into these seven slots when claimed.
+// License note (T139): the seven tiles are real CC0 scanned PBR sets from
+// Poly Haven and ambientCG (albedo + height alpha, OpenGL tangent normal),
+// resampled to 512 px; per-slot sources and licences are in CREDITS.md.
 shader_type spatial;
 
 // WEBGL2 SAFE LAYER ARRAYS: the old shader declared fifteen sampler2D

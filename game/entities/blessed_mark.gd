@@ -155,6 +155,9 @@ func _build_visuals() -> void:
 	var mote_mesh := SphereMesh.new()
 	mote_mesh.radius = 0.05
 	mote_mesh.height = 0.1
+	# T099: 5 cm glow motes: 8x4 (80 tris each, was 4,224).
+	mote_mesh.radial_segments = 8
+	mote_mesh.rings = 4
 	for i in MOTE_COUNT:
 		var mote := MeshInstance3D.new()
 		mote.name = "Mote%d" % i
@@ -173,6 +176,9 @@ func _build_visuals() -> void:
 	var halo_mesh := SphereMesh.new()
 	halo_mesh.radius = 0.34
 	halo_mesh.height = 0.5
+	# T099: 34 cm flattened halo: 10x5 (120 tris, was 4,224).
+	halo_mesh.radial_segments = 10
+	halo_mesh.rings = 5
 	_halo = MeshInstance3D.new()
 	_halo.name = "Halo"
 	_halo.mesh = halo_mesh

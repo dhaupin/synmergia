@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "human_shield_toss"
 display_name = "Shield Toss"
 description = "Hurls your shield at a foe, dealing damage, reducing their armor, and briefly stunning them. The tank's first grab, a control ring from the first tier."
+icon_path = "res://icons/skills/human_shield_toss.png"
 skill_type = 0
 target_type = 0
 mana_cost = 15

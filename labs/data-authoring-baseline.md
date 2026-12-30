@@ -104,49 +104,84 @@ Rules for the skeleton:
 
 ## 2. The id / filename law
 
+> Generated from `game/data/relations.json` by `scripts/gen-relations.mjs`.
+> Do not edit by hand. Run `npm run gen:relations` to regenerate this section,
+> and `node scripts/check_data_graph_docs.mjs` to prove the doc matches the graph.
+
 The id in the file is the file's basename without `.tres`. Filename == id,
 always, for every prefixed family.
 
-| Family dir (`game/data/`) | id prefix | Example |
-|---|---|---|
-| `resources/` | `res_` | `res_iron_ore` |
-| `items/` | `item_` (misc) / `item_quest_` (quest tokens) | `item_ancient_coin` |
-| `weapons/` | `wep_` | `wep_iron_axe` |
-| `armors/` | `arm_` | `arm_iron_mail_chest` |
-| `accessories/` | `acc_` | `acc_ring_first_light` |
-| `consumables/` | `potion_` or a bare name | `potion_health_small`, `elixir_ironblood` |
-| `recipes/` | `recipe_` | `recipe_iron_axe` |
-| `loot_tables/` | `loot_` | `loot_wolf` |
-| `quests/` | `quest_` | `quest_wolves_hunt` |
-| `npc/` | `npc_` | `npc_blacksmith_village` |
-| `zones/` | `zone_` | `zone_starter_plains` |
-| `factions/` | `faction_` | `faction_human` |
-| `territories/` | `terr_` | `terr_starter_plains` |
-| `currencies/` | `currency_` | `currency_gold` |
-| `mounts/` | `mount_` | `mount_plains_runner` |
-| `vehicles/` | `veh_` | `veh_haven_ferry` |
-| `content_packs/` | `pack_` | `pack_tide_season` |
-| `hitbox_profiles/` | `hitbox_` | `hitbox_beast_medium` |
-| `signs/` | `sign_` | `sign_the_awakening` |
-| `acts/` | `act_` | `act_1_the_first_vault` |
-| `mysteries/` | `mystery_` | `mystery_the_first_vault` |
-| `gates/` | `gate_` | a ward gate |
-| `security/gates/` | `gate_` | `gate_qos_chat` |
-| `enemies/` | bare id, file keeps `enemy_` prefix | id `wolf` in `enemy_wolf.tres` |
+### 2.1 Declared families (58)
 
-Other families (dialogues, furnishings, biomes, oceans, thermals,
-world_bosses, worlds, roads, targets, events, guards, hordes,
-movement_profiles, status_effects, species, classes, titles,
-achievements, npc_offerings, gateways, containers, roots) use bare or
-schema-prefixed ids. When in doubt, copy a neighbour in the same folder.
+| Family dir (`game/data/`) | id prefix | Schema |
+|---|---|---|
+| `accessories` | (none) | `Item` |
+| `achievements` | `achievement_` | `AchievementData` |
+| `acts` | (none) | `ActProfile` |
+| `armors` | (none) | `Item` |
+| `balance` | (none) | (see section 3) |
+| `biomes` | (none) | `BiomeBand` |
+| `classes` | `class_` | (see section 3) |
+| `consumables` | (none) | `Item` |
+| `containers` | (none) | `ContainerConfigData` |
+| `content_packs` | (none) | `ContentPackData` |
+| `currencies` | (none) | `CurrencyData` |
+| `dialogue_variants` | (none) | `DialogueVariantData` |
+| `dialogues` | (none) | `DialogueData` |
+| `enemies` | `enemy_` | `EnemyData` |
+| `events` | (none) | `EventData` |
+| `factions` | (none) | `Faction` |
+| `furnishings` | (none) | `Item` |
+| `gates` | (none) | `WardGateData` |
+| `gateways` | (none) | `GatewayData` |
+| `gliders` | (none) | `MountData` |
+| `guards` | (none) | `GuardData` |
+| `hitbox_profiles` | (none) | `HitboxProfile` |
+| `hordes` | `horde_` | `HordeData` |
+| `houses` | (none) | `HouseData` |
+| `items` | (none) | (see section 3) |
+| `landmarks` | (none) | `LandmarkData` |
+| `loot_tables` | (none) | `LootTable` |
+| `models` | (none) | `ModelData` |
+| `mounts` | (none) | `MountData` |
+| `movement_profiles` | (none) | `MovementProfile` |
+| `mysteries` | (none) | `MysteryData` |
+| `npc` | (none) | `NPCData` |
+| `npc_offerings` | (none) | `NPCOffering` |
+| `oceans` | (none) | `OceanVolume` |
+| `physics_layers` | (none) | `LayerProfile` |
+| `quality` | (none) | `QualityProfile` |
+| `quests` | (none) | `QuestData` |
+| `recipes` | (none) | `RecipeData` |
+| `resources` | (none) | `Item` |
+| `roads` | (none) | `RoadData` |
+| `roots` | (none) | `InstanceTypeDefinition` |
+| `security` | (none) | `GateRuleData` |
+| `signs` | (none) | `SignProfile` |
+| `skills` | (none) | `SkillSchema` |
+| `spawn_tables` | (none) | `SpawnTableData` |
+| `species` | `species_` | `Species` |
+| `status_effects` | (none) | `StatusEffectData` |
+| `targets` | `target_` | `TargetSchema` |
+| `territories` | (none) | `TerritoryData` |
+| `thermals` | (none) | `ThermalUpdraft` |
+| `titles` | `title_` | `TitleData` |
+| `vehicles` | (none) | `VehicleData` |
+| `weapons` | (none) | `Item` |
+| `weather_events` | `weather_` | `WeatherEventData` |
+| `world_bosses` | `world_boss_` | `WorldBossData` |
+| `world_content` | `world_content_` | `WorldContentData` |
+| `worlds` | `world_` | `WorldData` |
+| `zones` | (none) | `ZoneData` |
+
+A family with no id prefix uses bare or schema-prefixed ids. When in doubt,
+copy a neighbour in the same folder.
 
 Ids are unique across the whole repo. Grep before you name:
 
 ```
 grep -rn 'id = "your_new_id"' game/data
 ```
-
----
 
 ## 3. Schemas
 
@@ -337,58 +372,160 @@ future cap raise appends a rung, it does not renumber this one.
 
 ## 4. Cross-reference rules
 
-Every reference you write must resolve to a real `.tres` id. The gate
-checks these; so does `game/tests/test_item_catalog.gd`.
+> Generated from `game/data/relations.json` by `scripts/gen-relations.mjs`.
+> Do not edit by hand. Run `npm run gen:relations` to regenerate this section,
+> and `node scripts/check_data_graph_docs.mjs` to prove the doc matches the graph.
 
-- **Recipe** (`recipe_data.gd`): `station` is `0 NONE` (hand-craft), `1
-  FORGE`, `2 WORKBENCH`, `3 ALCHEMY`. Every `item_id` in `inputs`,
-  `output`, and `byproducts` must resolve to an item id. A crafted mount
-  (a glider) is a legal output: it resolves in `data/gliders/`.
+Every column below comes from the declaration the runtime, the loader, the
+data-graph walker and the web Codex read. A reference edge must resolve in the
+tree; a `literal` field is explicitly not a reference.
 
-```
-inputs = [{"item_id": "res_iron_ingot", "qty": 3}, {"item_id": "res_timber", "qty": 1}]
-output = {"item_id": "wep_iron_axe", "qty": 1}
-byproducts = [{"item_id": "res_slag", "qty": 1}]
-```
+### 4.1 Declared references (121)
 
-- **Loot table** (`loot_table.gd`): every `entries[].item_id` must
-  resolve. Skill-book ids of the form `book_<skill_id>_<tier>` are legal
-  even though no file exists: `GroundLootService` expands them at runtime,
-  but the `<skill_id>` must name a real skill. A table must also be
-  REACHABLE: some data record or code site names its id, or no player can
-  ever roll it (a crate names its table through the item's
-  `opens_loot_table_id`).
+| Family | Field | Kind | Target | Required |
+|---|---|---|---|---|
+| `accessories` | `gear_model_id` | ref | `models` | yes |
+| `achievements` | `required_achievements` | refs | `achievements` | yes |
+| `achievements` | `title_reward` | ref | `titles` | yes |
+| `armors` | `gear_model_id` | ref | `models` | yes |
+| `armors` | `required_class` | ref | `classes` | yes |
+| `balance` | `currency_id` | ref | `currencies` | yes |
+| `balance` | `default_house_id` | ref | `houses` | yes |
+| `balance` | `items_by_role` | nested | `weapons` | yes |
+| `balance` | `plots.zone_id` | nested | `zones` | yes |
+| `balance` | `rows.item_id` | nested | `weapons`, `armors`, `accessories`, `resources`, `items`, `consumables`, `gliders` | yes |
+| `balance` | `rows.loot_table_id` | nested | `loot_tables` | yes |
+| `balance` | `rows.seat_npc_id` | nested | `npc` | yes |
+| `balance` | `rows.zone_id` | nested | `zones` | yes |
+| `balance` | `sinks.sink_id` | nested | `mounts`, `titles`, `items` | yes |
+| `biomes` | `world_id` | ref | `worlds` | yes |
+| `classes` | `skill_tree_unlocks` | nested | `skills` | yes |
+| `classes` | `starting_skills` | nested | `skills` | yes |
+| `consumables` | `opens_loot_table_id` | ref | `loot_tables` | yes |
+| `consumables` | `use_skill_id` | ref | `skills` | yes |
+| `content_packs` | `enemy_ids` | refs | `enemies` | yes |
+| `content_packs` | `quest_ids` | refs | `quests` | yes |
+| `currencies` | `faction_id` | ref | `factions` | yes |
+| `dialogue_variants` | `dialogue_id` | ref | `dialogues` | yes |
+| `dialogue_variants` | `last_band` | ref | `biomes` | no |
+| `dialogue_variants` | `lore_zone` | ref | `zones` | no |
+| `dialogue_variants` | `weather_event` | ref | `weather_events` | no |
+| `dialogues` | `npc_id` | ref | `npc` | yes |
+| `enemies` | `equipment_ids` | refs | `weapons`, `armors` | yes |
+| `enemies` | `hitbox_profile_id` | ref | `hitbox_profiles` | yes |
+| `enemies` | `loot_table_id` | ref | `loot_tables` | yes |
+| `enemies` | `model_id` | ref | `models` | yes |
+| `enemies` | `movement_profile_id` | ref | `movement_profiles` | yes |
+| `enemies` | `secondary_loot_table_id` | ref | `loot_tables` | yes |
+| `enemies` | `skills` | refs | `skills` | yes |
+| `enemies` | `species_id` | ref | `species` | yes |
+| `events` | `rewards.id` | nested | `items` | yes |
+| `factions` | `species_id` | ref | `species` | yes |
+| `furnishings` | `dismantle_returns.id` | nested | `resources` | yes |
+| `furnishings` | `event_id` | ref | `events` | yes |
+| `furnishings` | `model_path` | virtual | `models` | yes |
+| `furnishings` | `use_skill_id` | ref | `skills` | yes |
+| `gates` | `key_mounts` | nested | `mounts` | yes |
+| `gateways` | `destination_zone_id` | ref | `zones` | yes |
+| `gateways` | `reverse_gateway_id` | ref | `gateways` | yes |
+| `gateways` | `source_zone_id` | ref | `zones` | yes |
+| `gliders` | `currency_id` | ref | `currencies` | yes |
+| `gliders` | `faction_id` | ref | `factions` | yes |
+| `gliders` | `movement_profile_id` | ref | `movement_profiles` | yes |
+| `guards` | `model_id` | ref | `models` | yes |
+| `hordes` | `boss_template_id` | ref | `enemies`, `world_bosses` | yes |
+| `hordes` | `waves.boss_template_id` | nested | `enemies`, `world_bosses` | yes |
+| `houses` | `interior_model_path` | virtual | `models` | yes |
+| `houses` | `model_path` | virtual | `models` | yes |
+| `items` | `book_skill_id` | ref | `skills` | yes |
+| `items` | `gear_model_id` | ref | `models` | yes |
+| `items` | `quest_id` | ref | `quests` | yes |
+| `landmarks` | `gateway_id` | ref | `gateways` | yes |
+| `landmarks` | `world_id` | ref | `worlds` | yes |
+| `landmarks` | `zone_id` | ref | `zones` | yes |
+| `loot_tables` | `currency_id` | ref | `currencies` | yes |
+| `loot_tables` | `entries.item_id` | nested | `weapons`, `armors`, `accessories`, `resources`, `items`, `consumables`, `gliders` | yes |
+| `mounts` | `currency_id` | ref | `currencies` | yes |
+| `mounts` | `faction_id` | ref | `factions` | yes |
+| `mounts` | `hitbox_profile_id` | ref | `hitbox_profiles` | yes |
+| `mounts` | `movement_profile_id` | ref | `movement_profiles` | yes |
+| `mounts` | `source_ref` | ref | `loot_tables` | yes |
+| `mysteries` | `gate_act_id` | ref | `acts` | yes |
+| `mysteries` | `reward_title_id` | ref | `titles` | yes |
+| `npc_offerings` | `catalog_items.currency_id` | nested | `currencies` | yes |
+| `npc_offerings` | `catalog_items.item_id` | nested | `weapons`, `armors`, `accessories`, `resources`, `items`, `consumables`, `gliders` | yes |
+| `npc_offerings` | `quest_ids` | refs | `quests` | yes |
+| `npc` | `includes.dialogue_id` | nested | `dialogues` | yes |
+| `npc` | `includes.quest_ids` | nested | `quests` | yes |
+| `npc` | `includes.ref_id` | nested | `npc_offerings` | yes |
+| `npc` | `model_id` | ref | `models` | yes |
+| `npc` | `zone_id` | ref | `zones` | yes |
+| `quests` | `giver_npc_id` | ref | `npc` | yes |
+| `quests` | `next_quest_id` | ref | `quests` | yes |
+| `quests` | `objectives.item_id` | nested | `items` | yes |
+| `quests` | `previous_quest_id` | ref | `quests` | yes |
+| `quests` | `rewards.id` | nested | `weapons`, `armors`, `accessories`, `resources`, `items`, `consumables`, `gliders` | yes |
+| `quests` | `turn_in_npc_id` | ref | `npc` | yes |
+| `quests` | `zone_restriction` | ref | `zones` | yes |
+| `recipes` | `byproducts.item_id` | nested | `weapons`, `armors`, `accessories`, `resources`, `items`, `consumables`, `gliders` | yes |
+| `recipes` | `inputs.item_id` | nested | `weapons`, `armors`, `accessories`, `resources`, `items`, `consumables`, `gliders` | yes |
+| `recipes` | `output.item_id` | nested | `weapons`, `armors`, `accessories`, `resources`, `items`, `consumables`, `gliders` | yes |
+| `skills` | `effects.effect_id` | nested | `status_effects` | yes |
+| `skills` | `required_class` | ref | `classes` | yes |
+| `spawn_tables` | `entries.template_id` | nested | `enemies` | yes |
+| `spawn_tables` | `zone_id` | ref | `zones` | yes |
+| `species` | `home_faction` | ref | `factions` | yes |
+| `species` | `home_zone` | ref | `zones` | yes |
+| `species` | `model_id` | ref | `models` | yes |
+| `territories` | `claimants.id` | nested | `factions` | yes |
+| `territories` | `controller_id` | ref | `factions` | yes |
+| `territories` | `event_ids` | refs | `events` | yes |
+| `territories` | `horde_ids` | refs | `hordes` | yes |
+| `territories` | `zone_ids` | refs | `zones` | yes |
+| `thermals` | `world_id` | ref | `worlds` | yes |
+| `thermals` | `zone_id` | ref | `zones` | yes |
+| `titles` | `unlock_source` | ref | `achievements`, `mysteries` | yes |
+| `vehicles` | `currency_id` | ref | `currencies` | yes |
+| `vehicles` | `route_gateways` | nested | `gateways` | yes |
+| `weapons` | `gear_model_id` | ref | `models` | yes |
+| `weapons` | `required_class` | ref | `classes` | yes |
+| `weather_events` | `stir_horde_config` | ref | `hordes` | yes |
+| `weather_events` | `zone_ids` | refs | `zones` | yes |
+| `world_bosses` | `boss_template_id` | ref | `enemies`, `world_bosses` | yes |
+| `world_bosses` | `zone_id` | ref | `zones` | yes |
+| `world_content` | `biomes.biome_id` | nested | `biomes` | yes |
+| `world_content` | `enemy_batches.template_id` | nested | `enemies` | yes |
+| `world_content` | `guards.guard_id` | nested | `guards` | yes |
+| `world_content` | `lore.band_id` | nested | `biomes` | yes |
+| `world_content` | `lore.zone_id` | nested | `zones` | yes |
+| `world_content` | `structures.ref_id` | nested | `gateways` | yes |
+| `world_content` | `structures.target_world` | nested | `worlds` | yes |
+| `world_content` | `town_npcs.npc_id` | nested | `npc` | yes |
+| `zones` | `biome_ids` | refs | `biomes` | yes |
+| `zones` | `horde_config_id` | ref | `hordes` | yes |
+| `zones` | `npcs` | nested | `models`, `npc` | yes |
+| `zones` | `world_id` | ref | `worlds` | yes |
 
-- **Quest** (`quest_data.gd`): `giver_npc_id` and `turn_in_npc_id` must
-  name a real `data/npc/` id. `next_quest_id`, `previous_quest_id`, and
-  `required_quests[]` must name real quest ids. Each objective's `target`
-  must resolve against the catalog its credit bridge reads:
+### 4.2 Literal fields (not references) (11)
 
-  | Objective type | target resolves against |
-  |---|---|
-  | 0 `KILL` | an enemy `display_name` in `data/enemies/` |
-  | 1 `COLLECT` | an item `display_name` |
-  | 4 `EXPLORE` | a `data/zones/` id |
-  | 5 `TALK` | a `data/npc/` id |
-  | 11 `RECORD_INSIGHT` | the literal `sky_insight` |
-  | 12 `SWIM` | a `data/oceans/` id |
-  | 13 `GLIDE` | the literal `glide_distance` |
+| Family | Field |
+|---|---|
+| `achievements` | `target_type` |
+| `balance` | `rolls.roll_id` |
+| `balance` | `sinks.offer_id` |
+| `balance` | `skus.sku_id` |
+| `dialogues` | `nodes.choices` |
+| `hordes` | `instance_scope` |
+| `npc_offerings` | `service_id` |
+| `quests` | `objectives.target` |
+| `territories` | `active_war_id` |
+| `territories` | `boss_ids` |
+| `worlds` | `terrain_backend_id` |
 
-  Objective dicts are inline:
+### 4.3 Acknowledged breaks (0)
 
-  ```
-  objectives = [{"id": "kill_wolves", "type": 0, "target": "Wolf", "count": 5}]
-  ```
-
-  KILL targets a display name, not an id. Register the quest in the
-  matching `data/npc_offerings/*.tres` by adding its id to that offering's
-  `quest_ids` array, and reference that offering from the NPC's
-  `includes[]` so the quest board can reach it.
-
-- **Offering** (`npc_offering.gd`): `catalog_items[].item_id` and
-  `quest_ids[]` must resolve.
-
----
+| Code | Record | Field | Expires | Reason |
+|---|---|---|---|---|
 
 ## 5. The gate
 

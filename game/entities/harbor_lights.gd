@@ -23,6 +23,7 @@ const DressMerge = preload("res://core/world/dress_merge.gd")
 
 const PropCollider = preload("res://entities/prop_collider.gd")
 const BodyFinish = preload("res://core/world/body_finish.gd")
+const SkyLaw = preload("res://core/world/sky_law.gd")
 
 # Seamless grain tiles (scripts/gen_village_textures.py); read-only here.
 const TEX_DIR: String = "res://data/textures/village/"
@@ -167,8 +168,9 @@ static func build_pier_beacon(parent: Node3D, planet_radius: float, surface_lift
 	PropCollider.attach(node)
 	# Round-10 dress is added AFTER attach so the collider AABB stays the authored one.
 	_beacon_detail(node)
-	# The beacon's dress is ~190 unnamed primitives; fold them per material.
-	DressMerge.merge_under(node.get_node_or_null("BeaconDetail") if node.get_node_or_null("BeaconDetail") != null else node)
+	# The column body + BeaconDetail are ~330 unnamed primitives; fold the whole node
+	# per material (named handles -- BeaconDetail, the lantern glass panes -- stay).
+	DressMerge.merge_under(node)
 	return node
 
 
@@ -206,6 +208,8 @@ static func build_moor_guide(parent: Node3D, planet_radius: float, surface_lift:
 	node.set_meta("halo", _halo(node, Vector3(0, 0.7, 0.5)))
 	PropCollider.attach(node)
 	_guide_detail(node)
+	# Fold the guide's unnamed dress per material (named GuideDetail / GuideSunRing stay).
+	DressMerge.merge_under(node)
 	return node
 
 
@@ -260,6 +264,8 @@ static func build_strait_buoys(parent: Node3D, planet_radius: float,
 		node.set_meta("halo", _halo(node, Vector3(0, 2.62, 0)))
 		PropCollider.attach(node)
 		_buoy_detail(node)
+		# Fold the buoy's unnamed dress per material (named BuoyDetail / panes stay).
+		DressMerge.merge_under(node)
 		out.append(node)
 	return out
 
@@ -520,6 +526,9 @@ static func _lamp(parent: Node3D, pos: Vector3, radius: float) -> MeshInstance3D
 	var mesh := SphereMesh.new()
 	mesh.radius = maxf(radius, 0.2)
 	mesh.height = mesh.radius * 2.0
+	# T099: a 0.2-0.34 m lamp globe needs no 64x32 grid (4,224 -> 120 tris).
+	mesh.radial_segments = 10
+	mesh.rings = 5
 	mi.mesh = mesh
 	mi.position = pos
 	mi.material_override = _LAMP
@@ -577,6 +586,8 @@ static func _halo(parent: Node3D, pos: Vector3) -> OmniLight3D:
 	halo.omni_range = HALO_RANGE_M
 	halo.light_energy = 1.4
 	halo.shadow_enabled = false
+	# Drop out of the light list past the lamp's own reach (T097 idle lights).
+	SkyLaw.fade_omni(halo)
 	halo.position = pos
 	halo.visible = false
 	parent.add_child(halo)

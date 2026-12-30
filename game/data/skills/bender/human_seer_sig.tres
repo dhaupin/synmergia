@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "human_seer_sig"
 display_name = "Farsight"
 description = "SIGNATURE Akkan Seer technique amplified by human insight. Reveals all enemies in a vast area and reduces their defenses."
+icon_path = "res://icons/skills/human_seer_sig.png"
 skill_type = 5
 target_type = 2
 mana_cost = 70

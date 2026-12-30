@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = "landmark_biome_savanna_totem"
 display_name = "The Golden Veldt Totem"
-description = "A carved totem pole standing in the open golden grass of the hot dry-mid veldt, where the savanna holds between the jungle and the desert."
+description = "A carved totem pole standing in the open golden grass of the veldt, where the hot savanna holds its ground between the rainforest and the desert."
 kind = 4
 dir = Vector3(0.952556, -0.214713, -0.215722)
 world_id = "main"

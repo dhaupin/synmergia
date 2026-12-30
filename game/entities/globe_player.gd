@@ -2818,7 +2818,7 @@ func _handle_ankh_action(kind: String, target_id: String) -> void:
 ## none). Same order as _try_interact's prop legs; each entity owns its own
 ## words ("[E] Read the waystone", "[E] Watch the sky", ...).
 func nearest_interact_prompt() -> String:
-	for group in ["ancient_doors", "concord_stones", "waystones"]:
+	for group in ["ancient_doors", "concord_stones", "waystones", "defend_sites", "escort_posts", "house_doors"]:
 		var n: Node3D = _nearest_in_group(group)
 		if n != null and n.has_method("get_interaction_prompt"):
 			var text: String = str(n.call("get_interaction_prompt")).strip_edges()
@@ -2838,6 +2838,11 @@ func _try_interact() -> void:
 		var picked: Array = loot.try_pickup(self)
 		if not picked.is_empty():
 			return
+	# The plot door first: on the house front it enters, inside the house it
+	# leaves. A refusal (not_on_list, no_house, ...) is toasted and spends the
+	# press so the door can name its reason.
+	if _activate_nearby_house_door():
+		return
 	# Positional props win: standing on a station / ankh / door / stone and
 	# pressing E activates THAT prop (the player is on it, not near it).
 	if _use_nearby_placed_station():
@@ -2849,6 +2854,15 @@ func _try_interact() -> void:
 	if _activate_nearby_concord_stone():
 		return
 	if _activate_nearby_waystone():
+		return
+	# THE ERRAND DOORS (round 108): a defend stone wakes, an escort post starts
+	# the walk (both on E), and a pending DELIVER parcel is handed to the NPC
+	# in reach before the action menu opens.
+	if _activate_nearby_defend_site():
+		return
+	if _activate_nearby_escort_post():
+		return
+	if _try_deliver_nearby_npc():
 		return
 	# THE ACTION MENU for NPCs/gates in arm's reach (the walk-up-and-press
 	# loop beat): nearest-in-range resolve + centered menu, no cursor needed.
@@ -3134,6 +3148,83 @@ func _activate_nearby_waystone() -> bool:
 			{"waystone": str(best.name), "ok": bool(result.get("ok", false))}
 		)
 	return true
+
+
+## Nearest "house_doors" member within reach; E enters the house on the front
+## door or leaves through the interior exit door. The result toasts either way,
+## so a locked door (not_on_list) or a missing house names its reason.
+func _activate_nearby_house_door() -> bool:
+	var best: Node3D = _nearest_in_group("house_doors")
+	if best == null or not best.has_method("try_interact"):
+		return false
+	var result: Dictionary = best.try_interact(self)
+	var notify := _notify_svc()
+	var ok := bool(result.get("ok", false))
+	var msg := str(result.get("message", ""))
+	if notify != null and msg != "":
+		notify.notify(NotifKind.CUSTOM if ok else NotifKind.PLAYER_WARNED, msg,
+			"HouseDoor", "house_door:%s:%d" % [str(best.name), Time.get_ticks_msec()],
+			{"plot_id": str(best.get("plot_id")), "reason": str(result.get("reason", "")), "ok": ok},
+			entity_id)
+	return true
+
+
+## Nearest "defend_sites" member within reach; E wakes the stone through
+## ErrandService (a refusal is toasted, a success is toasted by the service).
+func _activate_nearby_defend_site() -> bool:
+	var best: Node3D = _nearest_in_group("defend_sites")
+	if best == null or not best.has_method("try_interact"):
+		return false
+	var result: Dictionary = best.try_interact(self)
+	if not bool(result.get("ok", false)):
+		var notify := _notify_svc()
+		if notify != null and str(result.get("message", "")) != "":
+			notify.notify(NotifKind.PLAYER_WARNED, str(result.get("message", "")), "Errand",
+				"defend_site:%s:%d" % [str(best.name), Time.get_ticks_msec()],
+				{"defend_site": str(best.name), "reason": str(result.get("reason", ""))})
+	return true
+
+
+## Nearest "escort_posts" member within reach; E starts the walk through
+## ErrandService (a refusal is toasted, a success is toasted by the service).
+func _activate_nearby_escort_post() -> bool:
+	var best: Node3D = _nearest_in_group("escort_posts")
+	if best == null or not best.has_method("try_interact"):
+		return false
+	var result: Dictionary = best.try_interact(self)
+	if not bool(result.get("ok", false)):
+		var notify := _notify_svc()
+		if notify != null and str(result.get("message", "")) != "":
+			notify.notify(NotifKind.PLAYER_WARNED, str(result.get("message", "")), "Errand",
+				"escort_post:%s:%d" % [str(best.name), Time.get_ticks_msec()],
+				{"escort_post": str(best.name), "reason": str(result.get("reason", ""))})
+	return true
+
+
+## The globe's DELIVER hand-over door: the nearest NPC in reach takes the
+## parcel a pending DELIVER objective names (ErrandService.try_deliver takes
+## it out of the bag and emits delivery_made -> QuestService credits DELIVER).
+## Returns true only when the parcel was handed over (the press is spent); a
+## refusal for a missing parcel is toasted and the press falls through to the
+## NPC's action menu.
+func _try_deliver_nearby_npc() -> bool:
+	var es: Node = get_node_or_null("/root/ErrandService")
+	if es == null or not es.has_method("try_deliver") or not ("entity_id" in self):
+		return false
+	var best: Node3D = _nearest_in_group("offering_npcs")
+	if best == null or not ("entity_id" in best):
+		return false
+	var pid: String = str(entity_id)
+	var hand: Dictionary = es.try_deliver(pid, str(best.entity_id))
+	if bool(hand.get("ok", false)):
+		return true
+	if str(hand.get("reason", "")) == "missing_item" and str(hand.get("message", "")) != "":
+		var notify := _notify_svc()
+		if notify != null:
+			notify.notify(NotifKind.PLAYER_WARNED, str(hand.get("message", "")), "Errand",
+				"deliver_refuse:%s:%d" % [str(best.entity_id), Time.get_ticks_msec()],
+				{"npc_id": str(best.entity_id), "reason": "missing_item"}, pid)
+	return false
 
 
 ## Nearest live group member within CONCORD_INTERACT_RANGE, or null.

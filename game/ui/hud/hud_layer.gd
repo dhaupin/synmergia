@@ -164,6 +164,11 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	# A hidden HUD (menu, loading, cutscene) has nothing to yield or prompt:
+	# GameManager hides this layer outside play, and both syncs are reads of
+	# a visible HUD's state.
+	if not visible:
+		return
 	_sync_hotbar_yield()
 	_sync_interact_prompt()
 

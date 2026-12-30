@@ -144,12 +144,36 @@ reserved door with no grant path yet -- leave it, do not delete.
     "recipe_"-prefixed id verbatim. Deferred connect; optional.
     The Copper Seam (the smith's quest) uses it: collect 8 ore,
     then smelt the ingot -- the payoff its description promised.
-  - **Wired set (8 of 14):** KILL, COLLECT, TALK, EXPLORE,
-    RECORD_INSIGHT, SWIM, GLIDE, CRAFT. The other 6 (ESCORT,
-    DEFEND, DELIVER, USE_ITEM, REACH_LEVEL, ACHIEVE_STEP) have NO
-    bridge yet -- they are await-callers (update_quest_progress)
-    for the systems that own them (InventoryService.use_item for
-    USE_ITEM, etc.). Wire on first use, test like the others.
+  - REACH_LEVEL <- PlayerManager.level_up (round 103); USE_ITEM <-
+    InventoryService.item_used (round 103); ACHIEVE_STEP <-
+    AchievementService.achievement_unlocked (round 103).
+  - DELIVER <- ErrandService.delivery_made (round 108). The hand-over is
+    a real door: `ErrandService.try_deliver(player_id, npc_id)` is called
+    by `NPCEntity.on_interact` and by the globe body's
+    `_try_deliver_nearby_npc`; it reads the parcel from
+    `QuestService.pending_delivery`, removes one unit from the bag, then
+    emits `delivery_made`. The objective target is the RECEIVING npc id
+    verbatim; the parcel is authored on the objective as `item_id`
+    (validated against `data/items` by `test_data_naming_lint`).
+  - ESCORT <- ErrandService.escort_completed (round 108). A live
+    `EscortPost` (`game/entities/escort_post.gd`, placed by
+    `VillageProps.build_errand_sites` from `data/balance/errands.tres`)
+    answers E with `begin_escort`; each tick the carrier follows the
+    player (leaving it 14 m behind fails `left_behind`), and reaching the
+    catalog destination with the carrier in tow emits `escort_completed`.
+    Target is the errand id verbatim.
+  - DEFEND <- ErrandService.defend_ticked (round 108). A live
+    `DefendSite` (`game/entities/defend_site.gd`, same catalog) answers E
+    with `wake_site`; each whole second inside the row's `radius_m` emits
+    `defend_ticked` (target = errand id verbatim, count = seconds to hold);
+    stepping out pauses, the last second emits `defend_completed`, a second
+    wake is refused `already_stabilized`.
+  - **Wired set (14 of 14):** KILL, COLLECT, TALK, EXPLORE,
+    RECORD_INSIGHT, SWIM, GLIDE, CRAFT, REACH_LEVEL, USE_ITEM,
+    ACHIEVE_STEP, ESCORT, DEFEND, DELIVER. The errand rows are data
+    (`game/data/balance/errands.tres`, `ErrandCatalogData`); the bridge
+    receipt is `game/tests/test_quest_errand_bridges.gd`, which names the
+    gate for each of the three errand types.
   - **Coverage gate:** `game/tests/test_quest_bridge_coverage.gd`
     asserts that every objective type used in `game/data/quests/*.tres`
     has a live bridge in QuestService (a reference to the enum member
@@ -157,7 +181,8 @@ reserved door with no grant path yet -- leave it, do not delete.
     fails CI instead of shipping a dead counter. The bridge tests
     (`test_quest_lore_bridges`, `test_quest_explore_bridge`,
     `test_quest_swim_bridge`, `test_quest_glide_bridge`,
-    `test_quest_craft_bridge`) are in DEFAULT_SET alongside it.
+    `test_quest_craft_bridge`, `test_quest_milestone_bridges`,
+    `test_quest_errand_bridges`) are in DEFAULT_SET alongside it.
 - **Data:** `game/data/quests/*.tres` (QuestData schema: objectives
   array of {id, type, target, count}, rewards array, chain fields
   next_quest_id/previous_quest_id, required_quests, repeatable +

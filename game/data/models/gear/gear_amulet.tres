@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ModelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/model_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "gear_amulet"
+display_name = "Haven Amulet"
+description = "A brass torc collar with a two-link chain and a teal gem pendant in a brass bezel."
+kind = 1
+asset_path = "res://data/models/gear/gear_amulet.glb"
+scale = 1.0
+source_path = "game/data/art/src/gear_amulet/gear_amulet.sculta"
+generator = "sculta 0.5.1 (npx -y sculta-3d eval --scene --critique)"
+license = "MIT"

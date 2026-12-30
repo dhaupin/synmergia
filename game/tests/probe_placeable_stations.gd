@@ -232,9 +232,11 @@ func _run() -> void:
 	var opened_far: bool = walker._use_nearby_placed_station()
 	_check("the E-key path far away opens NO bench", not opened_far)
 
-	# Walk onto the plot: E resolves the node and the bench opens at
-	# the WORKBENCH station (station law, proximity-resolved).
-	walker.global_position = housing_svc.get_plot("probe_plot_craft")["center"]
+	# Walk up to the placed workbench: a placed station stands in the plot's
+	# FRONT YARD (flanking the door path, in front of the house wall), not on
+	# the plot centre where a built house stands. E resolves the node and the
+	# bench opens at the WORKBENCH station (station law, proximity-resolved).
+	walker.global_position = (station_node as Node3D).global_position + Vector3(0.5, 0, 0.8)
 	var hit: Dictionary = housing_svc.resolve_nearby_station(walker)
 	_check("E in range resolves the placed node with its function", \
 		bool(hit.get("ok")) and str(hit.get("function")) == "crafting_workbench")

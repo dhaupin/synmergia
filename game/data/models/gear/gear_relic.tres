@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ModelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/model_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "gear_relic"
+display_name = "Dawn Reliquary"
+description = "A brass sun-disc reliquary on a short steel staff: eight rays around an emerald core orb held by four steel claws."
+kind = 1
+asset_path = "res://data/models/gear/gear_relic.glb"
+scale = 1.0
+source_path = "game/data/art/src/gear_relic/gear_relic.sculta"
+generator = "sculta 0.5.1 (npx -y sculta-3d eval --scene --critique)"
+license = "MIT"

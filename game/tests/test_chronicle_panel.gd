@@ -188,6 +188,18 @@ func _leg_closed_chronicle() -> void:
 	_check("the closing Concord hint is a section",
 		_title_with("The Skyward Concord") != null)
 
+	# T134: the next unwalked hint sits above "Places You Have Walked" with
+	# the same wording the Codex uses, even before any place is walked.
+	var places_heading := _title_with("Places You Have Walked")
+	var next_hint := _ui._sections.get_node_or_null("NextUnwalkedHint") as Label
+	_check("the next unwalked hint sits above Places You Have Walked",
+		places_heading != null and next_hint != null
+			and next_hint.get_index() < places_heading.get_index()
+			and next_hint.text == "Next unwalked: Meadowhaven",
+		"%s at %d, heading at %d" % [next_hint.text if next_hint != null else "<none>",
+			next_hint.get_index() if next_hint != null else -1,
+			places_heading.get_index() if places_heading != null else -1])
+
 	# ONE heading style: the gold accent on the label rung, wrapped, on every
 	# section title (raw gold at the body size and private spacers are gone).
 	var bad_style := 0

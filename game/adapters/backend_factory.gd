@@ -31,11 +31,11 @@ const PersistenceStore = preload("res://adapters/persistence/persistence_store.g
 const CacheStore = preload("res://adapters/cache/cache_store.gd")
 
 const MemoryCacheStore = preload("res://adapters/cache/memory_cache_store.gd")
-const RedisStore = preload("res://adapters/cache/redis_store.gd")
 const MigrationRunner = preload("res://adapters/migrations/migration_runner.gd")
 
 const MemoryPersistenceStore = preload("res://adapters/persistence/memory_persistence_store.gd")
-const PostgresStore = preload("res://adapters/persistence/postgres_store.gd")
+# PostgresStore and RedisStore are server-only backends: loaded on demand
+# when that backend is selected (T097), not with every client boot.
 ## KV view helpers. Their static registry hook must be pointed at the
 ## AdapterRegistry at boot, or every DictStore/CacheWrapper falls through
 ## to a process-local memory fallback (see boot_defaults).
@@ -57,6 +57,10 @@ const DURABLE_STORES := [
 	# memory backend -- so the colour was gone on the next launch (measured: the
 	# pane read its default ink after a restart of the same offline character).
 	"player_titles",
+	# T116-SYN-KPH7M: guild rows (roster, ranks, bank, settings, invites,
+	# applications, audit) live in the named "guilds" store so a browser or
+	# player-session restart snapshots them; "default" was plain memory there.
+	"guilds",
 ]
 
 # Store name -> which service consumes it. Just a comment map for now;
@@ -253,7 +257,10 @@ func _make_persistence(backend: String) -> PersistenceStore:
 			s.open({})
 			return s
 		"postgres":
-			var s: PostgresStore = PostgresStore.new()
+			var pg_script: Script = load("res://adapters/persistence/postgres_store.gd")
+			if pg_script == null:
+				return null
+			var s: PersistenceStore = pg_script.new()
 			var url := OS.get_environment("PG_BRIDGE_URL")
 			if url == "":
 				url = "http://localhost:8080"
@@ -271,7 +278,10 @@ func _make_cache(backend: String) -> CacheStore:
 			s.open({})
 			return s
 		"redis":
-			var s: RedisStore = RedisStore.new()
+			var redis_script: Script = load("res://adapters/cache/redis_store.gd")
+			if redis_script == null:
+				return null
+			var s: CacheStore = redis_script.new()
 			var url := OS.get_environment("REDIS_BRIDGE_URL")
 			if url == "":
 				url = "http://localhost:8081"

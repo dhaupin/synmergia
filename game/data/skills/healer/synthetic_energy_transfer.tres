@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "synthetic_energy_transfer"
 display_name = "Energy Transfer"
 description = "Routes energy through the conduit to restore a large portion of an ally's mana and mend them. The healer's first mend, banded from the epic tier up."
+icon_path = "res://icons/skills/synthetic_energy_transfer.png"
 skill_type = 5
 target_type = 3
 mana_cost = 20

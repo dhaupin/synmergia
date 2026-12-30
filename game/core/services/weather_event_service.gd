@@ -70,6 +70,10 @@ var _warned_no_data: bool = false
 func _ready() -> void:
 	_load_event_configs()
 	_hook_autoloads()
+	# T099 idle ticker: the only per-frame work is aurora-window expiry; the
+	# spark hook is event-driven. Keep one tick until the hook lands (autoload
+	# order can put CosmicService later), then _process sleeps itself.
+	set_process(not _hooked)
 
 
 func _load_event_configs() -> void:
@@ -155,9 +159,11 @@ func _ready_or_null(node_name: String) -> Node:
 
 func _hook_autoloads() -> void:
 	var cs = _ready_or_null("CosmicService")
-	if cs != null and cs.has_signal("spark") and not cs.spark.is_connected(_on_cosmic_spark):
-		cs.spark.connect(_on_cosmic_spark)
-		GameLog.info("WeatherEventService: watching the cosmic wheel (the sky stirs the world)")
+	if cs != null and cs.has_signal("spark"):
+		_hooked = true
+		if not cs.spark.is_connected(_on_cosmic_spark):
+			cs.spark.connect(_on_cosmic_spark)
+			GameLog.info("WeatherEventService: watching the cosmic wheel (the sky stirs the world)")
 
 
 ## A cosmic spark (real Kp crossing the flywheel threshold). Fires
@@ -212,18 +218,31 @@ func on_weather_band_changed(state: Dictionary) -> void:
 ## always allowed (last_fired_ms==0 is the cold-engine sentinel:
 ## get_ticks_msec starts near 0 in fresh harnesses and would otherwise
 ## gate the world silent for a full cooldown).
-func _try_fire(eid: String) -> void:
+func _try_fire(eid: String) -> bool:
 	var entry: Dictionary = _events.get(eid, {})
 	if entry.is_empty():
-		return
+		return false
 	var ecfg = entry["cfg"]  # Dictionary (built-in) or WeatherEventData (.tres)
 	var now := Time.get_ticks_msec()
 	var cooldown_ms := int(float(ecfg.get("cooldown_sec", 240.0)) * 1000.0)
 	if cooldown_ms > 0 and int(entry["last_fired_ms"]) != 0 \
 			and now - int(entry["last_fired_ms"]) < cooldown_ms:
-		return
+		return false
 	_events[eid]["last_fired_ms"] = now
 	_actions(ecfg)
+	return true
+
+
+## Fire one named weather event selected by the sky layer (AmbienceDriver).
+## The same cooldown and _actions pipeline as every other trigger path; a
+## named log line records the event when it fires. Returns true when it ran.
+func on_sky_event(event_id: String, _state: Dictionary = {}) -> bool:
+	if not _events.has(event_id):
+		return false
+	var fired := _try_fire(event_id)
+	if fired:
+		GameLog.info("WeatherEventService: named weather event -> %s" % event_id)
+	return fired
 
 
 ## Event actions in a fixed order: stir -> window -> notify.
@@ -294,6 +313,7 @@ func _open_window(ecfg: Dictionary) -> String:
 		var sec_total := float(ecfg.get("open_window_sec", 1800.0))
 		_aurora_totals[picked] = sec_total
 		_aurora_open[picked] = now + int(sec_total * 1000.0)
+		set_process(true)
 		aurora_window_time.emit(picked, sec_total, sec_total)
 		# Sign tie-in: the CURRENT sky window is aurora-lit — its glyph
 		# reveals at half the tribal threshold while the sky glows (the
@@ -309,6 +329,8 @@ func _open_window(ecfg: Dictionary) -> String:
 func _process(_delta: float) -> void:
 	_hook_autoloads_once()
 	_close_expired_aurora_windows()
+	if _hooked and _aurora_open.is_empty():
+		set_process(false)
 
 
 var _hooked: bool = false
@@ -336,6 +358,8 @@ func _close_expired_aurora_windows() -> void:
 			GameLog.info("WeatherEventService: aurora window closes on %s" % str(mid))
 			aurora_window_closed.emit(mid)
 			_aurora_totals.erase(mid)
+	if _aurora_open.is_empty():
+		set_process(false)
 
 
 ## May a mystery be attempted right now (aurora-window verdict)?
