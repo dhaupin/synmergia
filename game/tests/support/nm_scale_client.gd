@@ -39,6 +39,15 @@
 ##   godot --headless --path game --script res://tests/support/nm_scale_client.gd \
 ##     -- --port=18320 --host=127.0.0.1 --index=0 --peers=8 --seconds=12 --churn=1
 ##
+## Scale round 6 (T147-SYN-FJ4ZX): one guest process can hold peers for
+## several shard ports in one process with
+##   --targets=PORT:COUNT,PORT:COUNT
+## (for example --targets=18401:100,18402:100 forms 200 peers split 100/100).
+## --port/--peers stays the single-target form and its output fields are
+## unchanged (CLIENT RESULT appends target_ports=<n>). Run this script from
+## the minimal project game/tests/support/scale_guest (absolute --script path)
+## to skip the game autoloads: guest RSS is ~134 MB instead of ~286 MB.
+##
 ## Prints one `CLIENT RESULT ...` line (including host=, rtt_p50_ms=,
 ## rtt_p99_ms=, rtt_max_ms=, rtt_samples=, enet_loss_pct_max=).
 extends SceneTree
@@ -102,6 +111,10 @@ var _enet_loss_pct_max: float = 0.0
 ## Graceful close telemetry: observed close durations and forced closes.
 var _close_latencies: Array = []
 var _close_timeouts: int = 0
+## Multi-target slots (T147-SYN-FJ4ZX): one entry {port, count} per target
+## port; single-target runs have one entry built from --port/--peers.
+var _targets: Array = []
+var _target_ports: int = 1
 
 
 func _initialize() -> void:
@@ -117,6 +130,15 @@ func _run() -> void:
 	_index_text = str(args.get("index", "0"))
 	var index_num: int = int(_index_text) if _index_text.is_valid_int() else 0
 	_peers_count = int(args.get("peers", "8"))
+	var targets_raw: String = str(args.get("targets", "")).strip_edges()
+	if targets_raw != "":
+		if not _parse_targets(targets_raw):
+			print("CLIENT REFUSED: bad --targets='%s' (want PORT:COUNT,PORT:COUNT)" % targets_raw)
+			quit(1)
+			return
+	else:
+		_targets.append({"port": _port, "count": _peers_count})
+	_target_ports = _targets.size()
 	_seconds = float(args.get("seconds", "12"))
 	_churn = str(args.get("churn", "1")) == "1"
 	_overcap = str(args.get("overcap", "0")) == "1"
@@ -130,18 +152,24 @@ func _run() -> void:
 	var cpu_start_ms: int = _proc_cpu_ms()
 	var run_ms: int = int(_seconds * 1000.0)
 	var end_ms: int = Time.get_ticks_msec() + run_ms
-	for i in range(_peers_count):
-		var global_i: int = index_num * _peers_count + i
-		_slots.append({
-			"peer": null,
-			"state": "gap",
-			"admitted": false,
-			"state_since_ms": Time.get_ticks_msec(),
-			"connect_start_ms": 0,
-			"connected_at_ms": 0,
-			"dwell_ms": 4500 + (global_i * 137) % 1500,
-			"gap_ms": 100 if _overcap else 250 + (global_i * 53) % 250,
-		})
+	var slot_i: int = 0
+	for target in _targets:
+		var target_port: int = int(target.get("port", _port))
+		var target_count: int = int(target.get("count", 0))
+		for _j in range(target_count):
+			var global_i: int = index_num * _peers_count + slot_i
+			_slots.append({
+				"peer": null,
+				"port": target_port,
+				"state": "gap",
+				"admitted": false,
+				"state_since_ms": Time.get_ticks_msec(),
+				"connect_start_ms": 0,
+				"connected_at_ms": 0,
+				"dwell_ms": 4500 + (global_i * 137) % 1500,
+				"gap_ms": 100 if _overcap else 250 + (global_i * 53) % 250,
+			})
+			slot_i += 1
 	# First connection: immediate unless paced by --stagger_ms.
 	var open_ms: int = Time.get_ticks_msec()
 	for i in range(_slots.size()):
@@ -312,19 +340,42 @@ func _run() -> void:
 	var cpu_ms: int = -1
 	if cpu_start_ms >= 0 and cpu_end_ms >= 0:
 		cpu_ms = max(0, cpu_end_ms - cpu_start_ms)
-	var line := "CLIENT RESULT index=%s host=%s pid=%d peers=%d joins=%d leaves=%d failures=%d join_p50_ms=%d join_p99_ms=%d join_max_ms=%d connect_p50_ms=%d connect_p99_ms=%d connect_max_ms=%d rtt_p50_ms=%.3f rtt_p99_ms=%.3f rtt_max_ms=%.3f rtt_samples=%d enet_loss_pct_max=%.2f packets=%d bytes=%d overcap=%d overcap_connected=%d overcap_refused=%d overcap_admitted_attempts=%d overcap_wait_ms_max=%d close_p50_ms=%d close_p99_ms=%d close_max_ms=%d close_timeouts=%d rss_kb=%d cpu_ms=%d" % [
+	var line := "CLIENT RESULT index=%s host=%s pid=%d peers=%d joins=%d leaves=%d failures=%d join_p50_ms=%d join_p99_ms=%d join_max_ms=%d connect_p50_ms=%d connect_p99_ms=%d connect_max_ms=%d rtt_p50_ms=%.3f rtt_p99_ms=%.3f rtt_max_ms=%.3f rtt_samples=%d enet_loss_pct_max=%.2f packets=%d bytes=%d overcap=%d overcap_connected=%d overcap_refused=%d overcap_admitted_attempts=%d overcap_wait_ms_max=%d close_p50_ms=%d close_p99_ms=%d close_max_ms=%d close_timeouts=%d rss_kb=%d cpu_ms=%d target_ports=%d" % [
 		_index_text, _host, OS.get_process_id(), _peers_count, _joins, _leaves, _failures,
 		p50, p99, worst, c_p50, c_p99, c_worst, r_p50, r_p99, r_worst, r_count,
 		_enet_loss_pct_max, _packets, _bytes, int(_overcap), int(_overcap_connected),
 		int(_overcap_refused), _overcap_admitted_attempts, _overcap_wait_ms_max,
-		cl_p50, cl_p99, cl_worst, _close_timeouts, rss, cpu_ms]
+		cl_p50, cl_p99, cl_worst, _close_timeouts, rss, cpu_ms, _target_ports]
 	print(line)
 	quit(0)
 
 
+func _parse_targets(raw: String) -> bool:
+	_targets.clear()
+	var total: int = 0
+	for part in raw.split(",", false):
+		var fields: PackedStringArray = part.split(":", false)
+		if fields.size() != 2:
+			return false
+		var ptext: String = fields[0].strip_edges()
+		var ctext: String = fields[1].strip_edges()
+		if not ptext.is_valid_int() or not ctext.is_valid_int():
+			return false
+		var port: int = int(ptext)
+		var count: int = int(ctext)
+		if port < 1 or port > 65535 or count < 1:
+			return false
+		_targets.append({"port": port, "count": count})
+		total += count
+	if _targets.is_empty() or total < 1:
+		return false
+	_peers_count = total
+	return true
+
+
 func _open_slot(slot: Dictionary, now: int) -> void:
 	var peer := ENetMultiplayerPeer.new()
-	var err: int = peer.create_client(_host, _port)
+	var err: int = peer.create_client(_host, int(slot.get("port", _port)))
 	if err != OK:
 		_failures += 1
 		slot["state"] = "gap"
