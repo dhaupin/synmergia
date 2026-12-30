@@ -8,11 +8,14 @@ on:
       - 'scripts/**'
       - '.github/workflows/godot-ci.yml'
   pull_request:
+    # NOT path-filtered, on purpose (T162-SYN-8FVFD). A path-filtered workflow
+    # posts NO check run for a diff outside its paths, so a required check sits
+    # at "Expected" and blocks the merge -- and a PR that only touches docs got
+    # no gate at all. The selector decides what to run instead: a diff that
+    # touches no game or script path gets smoke (scripts/test_select.sh's law),
+    # which is ~2 min, and the `Godot Tests` gate below then has something to
+    # report. Pushes stay filtered: they are not the merge gate.
     branches: [staging, main, cairn]
-    paths:
-      - 'game/**'
-      - 'scripts/**'
-      - '.github/workflows/godot-ci.yml'
   workflow_dispatch:
     inputs:
       sets:
@@ -322,15 +325,6 @@ jobs:
             godot --headless --path game --import
           fi
           touch game/.godot/syn_import_stamp
-      - name: Mesh broker regression tests
-        # T157-SYN-ZPJ83: slow/dead subscriber isolation and oversized-line
-        # framing fixes in srv/mesh-broker/main.py.
-        run: python3 scripts/mesh_bug_broker_test.py
-      - name: Production shard profile agrees with game project
-        # T157-SYN-ZPJ83: the staged production shard profile is derived from
-        # game/project.godot; this fails on added/renamed autoloads, real-script
-        # dependency drift, missing hook methods, or a staged boot failure.
-        run: python3 scripts/check_mesh_prod_profile.py
       - name: Run short soak and wide mesh rungs
         if: steps.owed.outputs.run == 'true'
         env:
@@ -346,3 +340,51 @@ jobs:
           name: mesh-soak-receipt
           path: mesh-soak.log
           if-no-files-found: warn
+
+  gate:
+    # THE ONE NAME A BRANCH RULE MAY REQUIRE.
+    #
+    # The per-group names are SIZED BY THE DIFF -- g1..g4 on a 341-test PR,
+    # g1..g8 on an 831-test one -- so a rule requiring `godot (g5)` would hold
+    # that merge at "Expected" forever. This job depends on every group and
+    # reports ONE check, `Godot Tests`, which passes only when all of them did.
+    #
+    # `always()` is load-bearing twice over: without it the job is skipped when
+    # a group fails (so the required name never reports, which blocks a merge
+    # instead of failing it), and it is also what posts when the matrix is
+    # empty. Skipped counts as pass for the matrix and the soak: a skipped
+    # group means there was nothing to run, and a failure is never "skipped".
+    name: Godot Tests
+    needs: [plan, test, mesh-soak]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every group passed
+        env:
+          PLAN: ${{ needs.plan.result }}
+          GROUPS: ${{ needs.test.result }}
+          SOAK: ${{ needs.mesh-soak.result }}
+          SETS: ${{ needs.plan.outputs.sets }}
+          MATRIX: ${{ needs.plan.outputs.groups }}
+        run: |
+          set -uo pipefail
+          echo "[gate] plan=${PLAN} groups=${GROUPS} soak=${SOAK}"
+          echo "[gate] sets='${SETS}' matrix=${MATRIX}"
+          fail=0
+          if [ "${PLAN}" != "success" ]; then
+            echo "::error::the plan (selection, coverage lint, icon drift) did not pass: ${PLAN}"
+            fail=1
+          fi
+          case "${GROUPS}" in
+            success|skipped) ;;
+            *) echo "::error::a test group did not pass: ${GROUPS}"; fail=1 ;;
+          esac
+          case "${SOAK}" in
+            success|skipped) ;;
+            *) echo "::error::the mesh soak did not pass: ${SOAK}"; fail=1 ;;
+          esac
+          if [ "${fail}" = "0" ]; then
+            echo "[gate] every group passed (or there was nothing to run)"
+          fi
+          exit "${fail}"
