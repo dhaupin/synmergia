@@ -19272,6 +19272,18 @@ not orphaned; off `cairn` at `932919ac`, rebased onto `50a03576` in round 2.
    drift gates, the docs link gate, the task-key gate and the PCK export are
    unchanged.
 
+8. **THE FIRST RUN OF THE NEW GATE WENT RED ON ONE TEST, AND IT WAS A REAL
+   FLAKE.** 831 tests in 8 groups: 830 passed, `test_combat_feedback_bridge`
+   failed on `godot (g5)` with `rows=10` -- one miss row and NINE `heal you 1`
+   rows. Leg 4 damages the hero (to prove a heal row is written) and a body
+   below full health regenerates one point per tick; leg 5 clears the log and
+   asserts `== 1` after one `await process_frame`, but a frame is not a tick and
+   a loaded 2-core runner spanned nine of them. Reproduced byte for byte by
+   widening that window to 0.5 s on the unchanged test; the fix (top the hero
+   up first -- full health writes no heal row) passes the SAME widened window,
+   and the assertion is still `== 1`. Not this PR's code, but a gate that fails
+   at random is not an honest gate, so it is fixed here.
+
 Local receipts: smoke 26/26 (122 s), `--lint-sets` OK, docs links OK (427
 files), every workflow file parses, `--count --set all` = 831.
 

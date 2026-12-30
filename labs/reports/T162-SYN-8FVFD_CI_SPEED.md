@@ -287,3 +287,33 @@ task-key gate, and the PCK export. No test was weakened, skipped or shrunk.
 - Every workflow file parses (`python3 -c 'yaml.safe_load(...)'`).
 - The local smoke set: 26 passed, 0 failed.
 - This PR's own `Godot Tests` run: present and green (the #198 live control).
+
+## Appendix: the first run of this PR's own gate found a real flake
+
+The first `Godot Tests` run of this PR (8 groups, 831 tests, worst case) went
+red on exactly one test: `test_combat_feedback_bridge`, `godot (g5)`,
+`103 passed, 1 failed`:
+
+```
+FAIL  a whiff against the hero writes one log row
+      (rows=10 ["miss Training Dummy's attack (Miss vs Training Dummy)",
+                "heal you 1", "heal you 1", ... x9])
+```
+
+Not caused by this PR -- and not a mystery either. Leg 4 damages the hero to
+prove a heal row is written, and a hero below full health regenerates **one
+point per tick**, which is a `heal you 1` row. Leg 5 clears the log and asserts
+`_row_count() == 1` after a single `await process_frame` -- but one frame is not
+one tick: on a loaded 2-core runner the frame spanned nine ticks and the window
+counted nine heals. The file already states this law two legs earlier ("the hero
+also regenerates every tick, so the check counts the row under test").
+
+**Reproduced deterministically, then fixed.** Widening the window to 0.5 s on
+the UNCHANGED test reproduces the CI message byte for byte (`rows=10`, nine
+heals). With the fix (top the hero up first -- full health writes no heal row)
+the same widened window passes. The one-frame window passes 3/3 before and
+after, which is why this was invisible locally.
+
+This is the honest-gate problem in miniature: a gate that fails at random
+teaches lanes to re-run until green. The fix removes environmental noise from a
+window; it does not weaken the assertion (it is the same `== 1`).
