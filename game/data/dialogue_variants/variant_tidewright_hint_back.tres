@@ -10,4 +10,4 @@ dialogue_id = "tidewright_fenwick_intro"
 node_index = 0
 speaker = "Haven Tidewright"
 priority = 3
-text = "You asked where to walk and came back from {hinted_place}. Good. I have fitted a fence to less sure feet than yours. Sit by the tar bucket and tell me what the road is like."
+text = "You asked where to walk and came back from {hinted_place} -- {hinted_detail}. Good. I have fitted a fence to less sure feet than yours. Sit by the tar bucket and tell me what the road is like."

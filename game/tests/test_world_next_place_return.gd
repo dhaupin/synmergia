@@ -294,7 +294,7 @@ func _run() -> void:
 		# Walk the hinted place and arrive back at the speaker.
 		zm.note_place_visit(FIRST_PLACE_ID, PLAYER_ID)
 		var back_row = rows_by_id[str(spec.back)]
-		var want_back := str(back_row.resolved_text("", "", FIRST_PLACE_TITLE))
+		var want_back := str(back_row.resolved_text("", "", FIRST_PLACE_TITLE, ds.get_place_detail(FIRST_PLACE_ID)))
 		if not _start(dlg, tree):
 			receipt_bad.append("%s start for callback" % tree)
 			continue
@@ -357,7 +357,7 @@ func _run() -> void:
 		zm.note_place_visit(SECOND_PLACE_ID, PLAYER_ID)
 		_start(dlg, tree)
 		var second_back := str(dlg.get_current_node().get("text", ""))
-		var want_second_back := str(rows_by_id[str(spec.back_b)].resolved_text("", "", SECOND_PLACE_TITLE))
+		var want_second_back := str(rows_by_id[str(spec.back_b)].resolved_text("", "", SECOND_PLACE_TITLE, ds.get_place_detail(SECOND_PLACE_ID)))
 		if second_back != want_second_back or second_back == first_back or second_back.find(SECOND_PLACE_TITLE) < 0:
 			second_bad.append("%s second callback '%s'" % [tree, second_back.substr(0, 40)])
 		dlg.end_dialogue()
