@@ -16478,8 +16478,9 @@ new dialogue-variant rows are edge-carrying records; leaf manifest 104/104).
    `test_world_copy_receipt`, `test_dialogue_weather_variants`,
    `test_dialog_flow_live`, `test_world_next_place_hint`,
    `test_data_graph_receipt`, `test_data_graph_walker`); `--lint-sets` OK
-   (826 declared, 879 runnable, 53 pinned); `check_docs_links.py` OK (369
-   files); `task_ids.py check` OK (106 rows, max T142); `sync:data` +
+   (827 declared, 880 runnable, 53 pinned after merging `cairn` at
+   `8424c4d1`); `check_docs_links.py` OK (373 files); `task_ids.py check` OK
+   (106 rows, max T142); `sync:data` +
    `check:data` OK (58 categories, 134 dialogue variants, leaf manifest
    104/104); `test:codex-graph` 14/0; `verify:codex` 18/0; tresridge lint 58
    families, 1449 records, 3608 edges, 0 violations/0 warnings; graph

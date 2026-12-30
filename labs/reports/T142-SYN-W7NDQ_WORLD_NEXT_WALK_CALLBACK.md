@@ -145,8 +145,9 @@ All gates green on the final tree:
   `test_dialogue_weather_variants`, `test_dialog_flow_live`,
   `test_world_next_place_hint`, `test_data_graph_receipt`,
   `test_data_graph_walker`.
-- `--lint-sets` OK (826 names declared, 879 runnable, 53 pinned).
-- `check_docs_links.py` OK (369 files); `task_ids.py check` OK (106 rows,
+- `--lint-sets` OK (827 names declared, 880 runnable, 53 pinned after
+  merging `cairn` at `8424c4d1`).
+- `check_docs_links.py` OK (373 files); `task_ids.py check` OK (106 rows,
   max T142).
 - `npm run sync:data` + `npm run check:data` OK (58 categories, 134 dialogue
   variants; leaf manifest 104 manifest / 104 declared / 104 graph orphans).
