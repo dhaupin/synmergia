@@ -18950,3 +18950,49 @@ Report: [`labs/reports/T160-SYN-0P5QA_SECURITY_ROUND1.md`](./reports/T160-SYN-0P
   `@tailwindcss/vite` and `vite > postcss`) -- build-time only, bump pending.
 - `gitleaks`: 166 findings, all the `Task key:` convention; an allowlist
   entry is warranted so a real secret is visible in the noise.
+
+## T160-SYN-DBX68 -- the saddle width law (seated rider, round 2)
+
+**Task key:** T160-SYN-DBX68. Branch `freebuff/t160-syn-dbx68-seat-width`.
+
+T161 landed the seat: the pelvis meets the pad on all 11 mounts. The frames it
+produced showed the NEXT defect, which is not the seat at all -- `ride_sit`
+bakes one stance at the 0.44 m back its angles were tuned on, so on a 0.66 m
+plains runner both legs sat inside the barrel (a sliver of blue, no foot), and
+a 0.56 m skywarden swallowed the shins. The pose was not wrong; it was the
+WRONG WIDTH for most of the catalog.
+
+- **The mount's number is DATA.** `seat_width_m` on `ModelData`, measured off
+  each mesh: the x span of the widest band inside the seat line, monotone from
+  hips to knee (a wing or fin below the knee is not a saddle width). 11 mounts
+  authored; a mesh with no measured band falls back to the record's value, and
+  a record with none falls back to the pose's own `base_width_m` (0.44).
+- **The stance is a MODIFIER.** `core/rig/seat_splay.gd` (`SeatSplay`) moves
+  each thigh joint by half the width difference about the leg's own fore-aft
+  axis and leaves the rest of the held pose alone. It composes with the clip
+  rather than replacing it, so a re-authored `ride_sit` cannot be silently
+  overwritten by a pose written in code.
+- **A joint offset, not a parent-space rotation.** A raw rotation of the thigh
+  about the body's forward axis pivots the joint's own offset and swings the
+  knee out of the socket (measured dx/theta 0.173 m/rad against the parent's
+  0.020). The offset form leaves the hip where the pose put it.
+- **Measured, in the rendered pipeline** (`probe_mount_frames`, software
+  Vulkan): knees 0.664 m for a 0.660 m runner, 0.464 m for a 0.460 m wyrm,
+  0.444 m for a 0.440 m moth; pelvis-on-pad offset 0.0000 m with the splay on;
+  the baked-vs-authored pair moves 0.86% of the frame on the runner (the legs
+  are small and partly occluded by the barrel, which is why that leg has its
+  own ink bar).
+- **`gates.key_mounts` -> `key_mount_ids`.** The declared `gates -> mounts` edge
+  was never inferred because tresridge reads the FIELD NAME; the rename makes
+  inference agree with the declaration (86 edges inferred, 5131 resolved, 0
+  violations) and the declared kind follows it (`refs`, not `nested`).
+
+Gates: `test_ride_seat` 0 failed (S1-S7), `probe_mount_frames` 65/65,
+`test_ward_gate_closed` 30/30, `test_data_naming_lint` 68/68, `verify:codex`
+19/19, `check:data` current, tresridge lint 0 violations, smoke+data sets
+84/84.
+
+**Open:** `_seat_splay` is wired on the globe body; the same modifier should be
+applied wherever else a body is seated (the arena/instance doors use the same
+`ride_sit` hold). A mount with a real saddle MESH should author `seat_width_m`
+from the saddle, not from the barrel.

@@ -789,6 +789,24 @@ next to a styled one. The audit and the migration ladder live in
   same handler, guarded by `is_connected` and idempotent through `ensure`. A
   world feature needs a caller on the body, not only a law in a helper.
 
+- **A pose bakes ONE stance; the saddle is DATA, so the stance is a
+  MODIFIER.** `ride_sit` holds a single astride pose, and its thigh angles
+  fit the 0.44 m back it was authored against -- on a 0.66 m plains runner
+  both legs sat INSIDE the barrel (a frame showed only a sliver of blue and
+  no foot). `ModelData.seat_width_m` (measured off each mount mesh: the x
+  span of the widest band inside the seat line, monotone hips-to-knee) is
+  the mount's own number, and `SeatSplay` (`core/rig/seat_splay.gd`) is the
+  modifier that reads it: each thigh joint moves by HALF the width
+  difference, about the leg's own fore-aft axis, so the knees land on the
+  flank the record was measured at (0.664 m measured for a 0.660 m authored
+  width). A `SkeletonModifier3D` writes the pose SKINNING uses, which is
+  `get_bone_global_pose_no_override()` -- `get_bone_global_pose()` answers
+  the pose BEFORE the modifier, so a measurement that reads it reports every
+  splay as no change. The width is a stance, never a seat: the pelvis stays
+  on the pad (asserted with the splay on). `test_ride_seat` S5/S6 pin the
+  span and the pad; `probe_mount_frames` shoots side/behind frames per mount
+  as a baked-vs-authored pair.
+
 ## READ FIRST
 
 Four things that have caused repeated agent damage in this
