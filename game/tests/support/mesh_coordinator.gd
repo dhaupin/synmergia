@@ -39,6 +39,10 @@ var _route_tick_us: Array = []
 var _route_over_budget: int = 0
 var _prev_tick_us: int = 0
 var _tick_gap_max_us: int = 0
+var _phase_ingest_max_us: int = 0
+var _phase_poll_max_us: int = 0
+var _phase_route_max_us: int = 0
+var _phase_publish_max_us: int = 0
 var _over_budget: int = 0
 var _shards_seen: int = 0
 var _roster_peak: int = 0
@@ -110,6 +114,7 @@ func _run() -> void:
 			var t0: int = Time.get_ticks_usec()
 			var res: Dictionary = _coord.coordinator_tick()
 			var cost: int = Time.get_ticks_usec() - t0
+			var tick_no: int = _tick_us.size() + 1
 			_tick_us.append(cost)
 			var route_events: int = int(res.get("routed", 0)) + int(res.get("dropped", 0))
 			if route_events > 0:
@@ -118,6 +123,28 @@ func _run() -> void:
 					_route_over_budget += 1
 			if cost > TICK_BUDGET_US:
 				_over_budget += 1
+			var p_ingest: int = int(res.get("ingest_us", 0))
+			var p_poll: int = int(res.get("poll_us", 0))
+			var p_route: int = int(res.get("route_us", 0))
+			var p_publish: int = int(res.get("publish_us", 0))
+			if p_ingest > _phase_ingest_max_us:
+				_phase_ingest_max_us = p_ingest
+			if p_poll > _phase_poll_max_us:
+				_phase_poll_max_us = p_poll
+			if p_route > _phase_route_max_us:
+				_phase_route_max_us = p_route
+			if p_publish > _phase_publish_max_us:
+				_phase_publish_max_us = p_publish
+			if cost >= 10000:
+				print("COORDINATOR SLOW tick=%d total_us=%d ingest_us=%d ingest_io_us=%d ingest_parse_us=%d ingest_lines=%d ingest_bytes=%d poll_us=%d read_io_us=%d read_parse_us=%d read_lines=%d read_bytes=%d route_us=%d publish_us=%d batch=%d routed=%d dropped=%d roster=%d" % [
+					tick_no, cost, p_ingest, int(res.get("ingest_io_us", 0)),
+					int(res.get("ingest_parse_us", 0)), int(res.get("ingest_lines", 0)),
+					int(res.get("ingest_bytes", 0)), p_poll,
+					int(res.get("read_io_us", 0)), int(res.get("read_parse_us", 0)),
+					int(res.get("read_lines", 0)), int(res.get("read_bytes", 0)),
+					p_route, p_publish,
+					int(res.get("batch", 0)), int(res.get("routed", 0)),
+					int(res.get("dropped", 0)), int(res.get("roster", 0))])
 			var st: Dictionary = _coord.get_coordinator_stats()
 			var reg: int = int(st.get("registered_shards", 0))
 			if reg > _shards_seen:
@@ -159,10 +186,12 @@ func _run() -> void:
 	var shard_ids: String = ",".join(ids_parts)
 	if shard_ids == "":
 		shard_ids = "none"
-	print("COORDINATOR RESULT pid=%d bus=%s ticks=%d tick_us=%d tick_p50_us=%d tick_p99_us=%d tick_max_us=%d tick_over_budget=%d route_ticks=%d route_tick_p50_us=%d route_tick_p99_us=%d route_tick_max_us=%d route_tick_over_budget=%d budget_ms=%.1f tick_gap_max_us=%d routed_total=%d dropped_total=%d by_player_total=%d by_shard_total=%d roster_messages=%d batch_max=%d shards_seen=%d roster_peak=%d registered_shards=%d roster_players=%d shard_ids=%s rss_kb=%d rss_peak_kb=%d wall_ms=%d" % [
+	print("COORDINATOR RESULT pid=%d bus=%s ticks=%d tick_us=%d tick_p50_us=%d tick_p99_us=%d tick_max_us=%d tick_over_budget=%d route_ticks=%d route_tick_p50_us=%d route_tick_p99_us=%d route_tick_max_us=%d route_tick_over_budget=%d budget_ms=%.1f tick_gap_max_us=%d phase_ingest_max_us=%d phase_poll_max_us=%d phase_route_max_us=%d phase_publish_max_us=%d routed_total=%d dropped_total=%d by_player_total=%d by_shard_total=%d roster_messages=%d batch_max=%d shards_seen=%d roster_peak=%d registered_shards=%d roster_players=%d shard_ids=%s rss_kb=%d rss_peak_kb=%d wall_ms=%d" % [
 		OS.get_process_id(), bus_id, ticks, ticks, p50, p99, worst,
 		_over_budget, route_ticks, route_p50, route_p99, route_worst,
 		_route_over_budget, budget_final, _tick_gap_max_us,
+		_phase_ingest_max_us, _phase_poll_max_us, _phase_route_max_us,
+		_phase_publish_max_us,
 		int(st_end.get("routed_total", 0)), int(st_end.get("dropped_total", 0)),
 		int(st_end.get("by_player_total", 0)), int(st_end.get("by_shard_total", 0)),
 		int(st_end.get("roster_messages", 0)), int(st_end.get("batch_max", 0)),

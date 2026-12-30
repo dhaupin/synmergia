@@ -872,3 +872,56 @@ remain NOT run and NOT claimed; the item 3 CHURN=0 5,000 events/s receipt
 stands unchanged.
 
 Report: [`labs/reports/T145-SYN-4BFK9_NET_SCALE_ROUND4_ITEM4_REAL_NETWORK.md`](./reports/T145-SYN-4BFK9_NET_SCALE_ROUND4_ITEM4_REAL_NETWORK.md).
+
+## 20. Route-tick tail, churn join handoff, 500-client ceiling (scale round 5, T146-SYN-EZ9TX)
+
+**Route tick at 5 x 100 = 500 clients / 500 events/s (CHURN=1, 12 s).**
+Phase timing showed the coordinator was not slow at routing: normal route work
+is 0.9-1.1 ms p50, and a slow 33.7 ms tick had only 951 us summed across
+phases with a zero-byte socket poll stalled 13.9 ms; the coordinator was
+CPU-starved by 10 equal-priority shard/guest Godot processes plus broker on 2
+cores. The TCP shard bus now parses lines with an offset scan and one final
+slice (no O(n^2) per-line buffer copy), and the coordinator routes through
+compact per-target buckets with phase timings in the tick result and stats;
+the 50 ms budget and 20 Hz tick are unchanged. The mesh harness launches the
+broker, shards and guests with `nice -n 10` (configurable `OTHER_NICE`, 0
+restores equal priority) and leaves the coordinator at default priority;
+`COORDINATOR SLOW` logs ticks >= 10 ms with phase fields. Route-tick
+p50/p99/max falls from 0.987/17.747/65.984 ms (1/498 over 50 ms) before to
+0.830-1.201 / 3.914-7.699 / 5.132-21.703 ms with 0/1,138 route ticks over
+50 ms (0/4,053 all-ticks over) across three repeats; 19,140 routed, 0
+dropped, RSS 3.14 GB. 6 x 100 was not attempted: extrapolated ~3.71 GB.
+
+**Churn join handoff.** A churn leave now closes gracefully
+(`ENetPacketPeer.peer_disconnect()`, polled `closing` state until DISCONNECTED
+or 1,000 ms) instead of an immediate `peer.close()` that could drop the
+DISCONNECT datagram; the server frees the seat on disconnect and promotes the
+oldest queue waiter. A refused join retries after 20 ms instead of the full
+churn gap. The 100-seat cap, 2,000 ms queue timeout and named refusal contract
+are unchanged. Guest join refusals: 4 x 100 @ 400/s falls from 0.48-0.96%
+(5/1,040 and 10/1,037) to 0/1,035; 5 x 100 @ 500/s falls from 0.31%
+(4/1,296) to 1/3,769 (0.03%) across three runs (0, 1, 0 failures; one 1,003
+ms close timeout followed by a 2,000 ms queue wait during a synchronized
+dwell wave); 2 x 100 and 3 x 100 have 0 failures.
+
+**Capacity table (2 cores / 3.9 GiB, 100 seats/shard, full event rate = 1
+cross-shard event/seat/s, 12 s, CHURN=1, all `MESH SCALE HARNESS: PASS`, 0
+dropped, 0 ticks over 50 ms).**
+
+| Clients | Event rate | Route p99 (max) | Refusals | RSS |
+|---|---|---|---|---|
+| 200 (2 x 100) | 200 events/s | 3.49 ms (4.26 ms) | 0 / 522 (0.00%) | 1.43 GB |
+| 300 (3 x 100) | 300 events/s | 3.60 ms (4.13 ms) | 0 / 782 (0.00%) | 2.00 GB |
+| 400 (4 x 100) | 400 events/s | 4.66 ms (10.65 ms) | 0 / 1,035 (0.00%) | 2.57 GB |
+| 500 (5 x 100) | 500 events/s | 3.91-7.70 ms (5.13-21.70 ms) | 1 / 3,769 (0.03%) | 3.14 GB |
+
+The safe ceiling on this runner rises from 400 to 500 real clients at the
+full 1 event/seat/s rate. 5 x 100 CHURN=0 passes (route p99 3.432 ms, 0/267
+over, 3.14 GB). A 6th shard would need ~570 MB more (extrapolated ~3.71 GB /
+~3.46 GiB) and was not attempted on a 3.9 GiB no-swap runner. 50 x 100 =
+5,000 real clients (~28.9 GB, 101 Godot processes + broker) was NOT run and
+is NOT claimed. The real-internet half of round 4 item 4 remains PENDING
+(second runner with a public IP):
+[`labs/reports/T145-SYN-4BFK9_REAL_INTERNET_PENDING_RECEIPT.md`](./reports/T145-SYN-4BFK9_REAL_INTERNET_PENDING_RECEIPT.md).
+
+Report: [`labs/reports/T146-SYN-EZ9TX_NET_SCALE_ROUND5.md`](./reports/T146-SYN-EZ9TX_NET_SCALE_ROUND5.md).

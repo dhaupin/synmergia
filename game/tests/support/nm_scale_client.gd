@@ -18,6 +18,15 @@
 ## received, RSS and guest CPU ms (round 4: cpu_ms from /proc/self/stat over
 ## the run window, so the bytes/tick win can be read beside guest cost).
 ##
+## Scale round 5 (T146-SYN-EZ9TX): a churn leave closes GRACEFULLY. The slot
+## calls ENetPacketPeer.peer_disconnect() and stays in state "closing", polling
+## the peer until ENet's DISCONNECT command is acknowledged (connection status
+## DISCONNECTED) or CLOSE_TIMEOUT_MS passes, so the server frees the seat in
+## milliseconds instead of waiting for a lost disconnect datagram / peer
+## timeout. A join refused before admission retries after 20 ms instead of
+## waiting the full churn gap. CLIENT RESULT also carries close_p50_ms,
+## close_p99_ms, close_max_ms and close_timeouts.
+##
 ## With --overcap=1 it is the one peer past the cap: it meets the bounded join
 ## queue. At a stationary full session it stays connected with no state until
 ## the queue timeout refusal (the server sends the named RPC and disconnects
@@ -36,6 +45,13 @@ extends SceneTree
 
 const JOIN_TIMEOUT_MS: int = 10000
 const POLL_DELAY_MS: int = 1
+## Graceful churn close: poll the peer until ENet completes DISCONNECT, at
+## most this long before forcing close (the server join queue timeout is
+## 2000 ms, so a slow close still frees the seat well inside it).
+const CLOSE_TIMEOUT_MS: int = 1000
+## A join refused before admission (queue timeout / queue full) retries soon
+## instead of waiting the full churn gap.
+const RETRY_AFTER_REFUSAL_MS: int = 20
 ## A world-state chunk packet is at least this big (the smallest scoped delta
 ## payload + RPC framing is > 300 bytes; a refusal RPC for "server full (N
 ## players)" is < 100 bytes). SceneMultiplayer control frames (6-byte peer
@@ -83,6 +99,9 @@ var _rtt_samples: Array = []
 var _rtt_max_samples: int = 40000
 var _rtt_next_ms: int = 0
 var _enet_loss_pct_max: float = 0.0
+## Graceful close telemetry: observed close durations and forced closes.
+var _close_latencies: Array = []
+var _close_timeouts: int = 0
 
 
 func _initialize() -> void:
@@ -189,6 +208,9 @@ func _run() -> void:
 						# never admitted.
 						_failures += 1
 					_leave_slot(slot, now)
+					if str(slot.get("state", "")) == "gap":
+						# Retry the refused join soon instead of waiting the gap.
+						slot["state_since_ms"] = now - int(slot.get("gap_ms", 250)) + RETRY_AFTER_REFUSAL_MS
 					continue
 				if _overcap:
 					# The over-cap guest meets the bounded join queue. A state-sized
@@ -221,6 +243,16 @@ func _run() -> void:
 				var stayed: int = now - int(slot.get("state_since_ms", now))
 				if _churn and stayed >= int(slot.get("dwell_ms", 4500)):
 					_leave_slot(slot, now)
+			elif state == "closing":
+				if peer == null:
+					slot["state"] = "gap"
+					slot["state_since_ms"] = now
+				else:
+					var status_c: int = peer.get_connection_status()
+					if status_c == MultiplayerPeer.CONNECTION_DISCONNECTED:
+						_finish_close_slot(slot, now, false)
+					elif now - int(slot.get("close_start_ms", now)) >= CLOSE_TIMEOUT_MS:
+						_finish_close_slot(slot, now, true)
 			elif state == "gap":
 				if now - int(slot.get("state_since_ms", now)) >= int(slot.get("gap_ms", 250)):
 					_open_slot(slot, now)
@@ -257,6 +289,11 @@ func _run() -> void:
 	_join_latencies.sort()
 	_connect_latencies.sort()
 	_rtt_samples.sort()
+	_close_latencies.sort()
+	var cl_p50: int = _pct(_close_latencies, 0.50)
+	var cl_p99: int = _pct(_close_latencies, 0.99)
+	var cl_worst: int = int(_close_latencies[_close_latencies.size() - 1]) \
+		if not _close_latencies.is_empty() else -1
 	var r_p50: float = _pct_float(_rtt_samples, 0.50)
 	var r_p99: float = _pct_float(_rtt_samples, 0.99)
 	var r_worst: float = float(_rtt_samples[_rtt_samples.size() - 1]) \
@@ -275,11 +312,12 @@ func _run() -> void:
 	var cpu_ms: int = -1
 	if cpu_start_ms >= 0 and cpu_end_ms >= 0:
 		cpu_ms = max(0, cpu_end_ms - cpu_start_ms)
-	var line := "CLIENT RESULT index=%s host=%s pid=%d peers=%d joins=%d leaves=%d failures=%d join_p50_ms=%d join_p99_ms=%d join_max_ms=%d connect_p50_ms=%d connect_p99_ms=%d connect_max_ms=%d rtt_p50_ms=%.3f rtt_p99_ms=%.3f rtt_max_ms=%.3f rtt_samples=%d enet_loss_pct_max=%.2f packets=%d bytes=%d overcap=%d overcap_connected=%d overcap_refused=%d overcap_admitted_attempts=%d overcap_wait_ms_max=%d rss_kb=%d cpu_ms=%d" % [
+	var line := "CLIENT RESULT index=%s host=%s pid=%d peers=%d joins=%d leaves=%d failures=%d join_p50_ms=%d join_p99_ms=%d join_max_ms=%d connect_p50_ms=%d connect_p99_ms=%d connect_max_ms=%d rtt_p50_ms=%.3f rtt_p99_ms=%.3f rtt_max_ms=%.3f rtt_samples=%d enet_loss_pct_max=%.2f packets=%d bytes=%d overcap=%d overcap_connected=%d overcap_refused=%d overcap_admitted_attempts=%d overcap_wait_ms_max=%d close_p50_ms=%d close_p99_ms=%d close_max_ms=%d close_timeouts=%d rss_kb=%d cpu_ms=%d" % [
 		_index_text, _host, OS.get_process_id(), _peers_count, _joins, _leaves, _failures,
 		p50, p99, worst, c_p50, c_p99, c_worst, r_p50, r_p99, r_worst, r_count,
 		_enet_loss_pct_max, _packets, _bytes, int(_overcap), int(_overcap_connected),
-		int(_overcap_refused), _overcap_admitted_attempts, _overcap_wait_ms_max, rss, cpu_ms]
+		int(_overcap_refused), _overcap_admitted_attempts, _overcap_wait_ms_max,
+		cl_p50, cl_p99, cl_worst, _close_timeouts, rss, cpu_ms]
 	print(line)
 	quit(0)
 
@@ -305,9 +343,37 @@ func _close_slot(slot: Dictionary) -> void:
 	slot["peer"] = null
 
 
+## Start a graceful churn leave: ask ENet to disconnect and keep the peer in
+## state "closing" (still polled each frame) until DISCONNECT is acknowledged
+## or CLOSE_TIMEOUT_MS passes. This lets ENet retransmit a lost DISCONNECT
+## command so the server frees the seat at once instead of holding it until a
+## peer timeout while queued joins run out their 2 s queue timeout.
 func _leave_slot(slot: Dictionary, now: int) -> void:
-	_close_slot(slot)
 	_leaves += 1
+	var peer: ENetMultiplayerPeer = slot.get("peer")
+	if peer == null:
+		slot["state"] = "gap"
+		slot["state_since_ms"] = now
+		return
+	if peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+		var ep: ENetPacketPeer = peer.get_peer(1)
+		if ep != null:
+			ep.peer_disconnect()
+			slot["state"] = "closing"
+			slot["close_start_ms"] = now
+			slot["state_since_ms"] = now
+			return
+	_close_slot(slot)
+	slot["state"] = "gap"
+	slot["state_since_ms"] = now
+
+
+func _finish_close_slot(slot: Dictionary, now: int, timed_out: bool) -> void:
+	var start_ms: int = int(slot.get("close_start_ms", now))
+	_close_latencies.append(max(0, now - start_ms))
+	if timed_out:
+		_close_timeouts += 1
+	_close_slot(slot)
 	slot["state"] = "gap"
 	slot["state_since_ms"] = now
 
