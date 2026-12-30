@@ -1,0 +1,15 @@
+# T151-SYN-16B6T -- Scale round 12: 10,000 clients reached, cross-shard order proven
+
+Task key: T151-SYN-16B6T.
+
+### Added
+
+- **Cross-shard correctness probe, the point of the round (T151-SYN-16B6T).** Round 11 proved 5,000 clients route without loss (counts); this proves the property those counts only imply. `scripts/mesh_order_probe.sh` drives the real mesh (broker + coordinator + real ENet shards + real TcpShardBus) with `ORDER_PROBE=1`, so each shard emits a fixed rate of sequenced route requests (alternating move/chat) and records per SOURCE shard whether the seqs arrived in order with no dups/gaps. `scripts/mesh_order_verify.py` fails on the first lost/duplicated/reordered event. Three cases pass: **2 shards** (each receives the other's stream in order 0..N-1, delivery == emit, 153/154 events, 0 dups/0 gaps); **single-shard control** (self-routed, the same canonical ordered stream, 156 events); **500 ms stall** of the coordinator + a shard (per-pair order kept on resume, 176/190, 0 dups/gaps). Wired into `scripts/mesh_soak_ci.sh` (`RUN_ORDER=1`, ~3 min, inside the 20-min mesh-soak job). `game/tests/support/mesh_shard.gd` gains the ORDER_PROBE sequencer/verifier (off by default, production soak unchanged).
+- **10,000 clients (100 x 100), packed (T151-SYN-16B6T), reached.** 10,000 real ENet seats, 0 join failures, up to 92,620 events routed with 0 dropped (real cross-shard), 1.44-1.98 GB total (144-198 KB per client). At the packed SPP=20 layout **every coordinator and shard tick stays under 50 ms** (coordinator max 38.7 ms, shard max 30.3 ms, 0 over across 25,651 ticks). The full 10,000 events/s is NOT reachable on 4 cores: per-process broadcast defers route emission, so the sustained rate is ~3,100-4,700 events/s (31-47%) and the rung cannot also clear the 40%-rate gate. The 100 x 100 rung is therefore a **manual diagnostic** (`RUN_SCALE100=0`); the largest fully-green rung stays 5,000 clients (round 11). The wall is CPU, not memory/sockets/fd.
+
+### Changed
+
+- **Unpacked oversubscription is now a refusal, not a broken measurement (T151-SYN-16B6T).** `scripts/mesh_scale_harness.sh` counts the concurrent worker processes a rung will spawn (1 broker + 1 coordinator + shard processes + guest processes) and refuses, with the count and the fix, when it exceeds `MAX_PROC_PER_CORE * cores` (default 8). So 50 unpacked shard processes (53 workers) are refused on a 4-core box instead of starving the coordinator. Every packed CI rung stays under the budget; the profile is unchanged.
+- **The coordinator exits on the harness STOP_FILE (T151-SYN-16B6T).** Written after every shard drains, so a rung whose packed-shard unregister does not fully land no longer holds its full `--hold` budget (measured at 100 shards: one logical shard lingered, holding 605 s). The COORDINATOR RESULT line is still printed; a run that never drains still ends at `--hold`.
+
+Report: `labs/reports/T151-SYN-16B6T_NET_SCALE_ROUND12.md`. The real-internet test remains PENDING / NOT CLAIMED. Cloudflare Pages is red on this head but red on `cairn`'s own mount-model commits too; out of scope (web-build lane), untouched. No version bump or publish.

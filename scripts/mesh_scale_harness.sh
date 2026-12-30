@@ -351,6 +351,32 @@ fi
 if [ "$CLIENTS_PER_SHARD" -lt 1 ] || [ "$CLIENTS_PER_SHARD" -gt "$HARNESS_MAX_SEATS" ]; then
 	refuse "CLIENTS_PER_SHARD=$CLIENTS_PER_SHARD is outside 1..$HARNESS_MAX_SEATS (harness seat cap; NetworkManager base default $CAP)"
 fi
+## Round 12 (T151-SYN-16B6T): refuse a rung that oversubscribes the host.
+## A starved coordinator produces a broken measurement; a clear refusal is
+## worth more than a bad number. Count the concurrent worker processes this
+## rung will spawn (1 broker + 1 coordinator + SHARD_PROCESSES shard processes
+## + the guest processes) and refuse when that exceeds
+## MAX_PROC_PER_CORE * cores. Packed rungs pack many logical shards into one
+## process, so they stay under the budget; the unpacked 50-process profile
+## (SHARDS=50 SHARDS_PER_PROCESS=1) does not fit a 4-core box and is refused
+## here instead of starving the coordinator.
+GUEST_PROCESSES=1
+if [ "$COMBINED_GUEST" != "1" ]; then
+	GUEST_PROCESSES=$SHARDS
+fi
+WORKER_PROCESSES=$(( 2 + SHARD_PROCESSES + GUEST_PROCESSES ))
+HOST_CORES=$(getconf _NPROCESSORS_ONLN 2>/dev/null || nproc 2>/dev/null || echo 1)
+case "$HOST_CORES" in ''|*[!0-9]*) HOST_CORES=1 ;; esac
+if [ "$HOST_CORES" -lt 1 ]; then
+	HOST_CORES=1
+fi
+MAX_PROC_PER_CORE=${MAX_PROC_PER_CORE:-8}
+case "$MAX_PROC_PER_CORE" in ''|*[!0-9]*) refuse "MAX_PROC_PER_CORE must be a positive integer (got '$MAX_PROC_PER_CORE')" ;; esac
+PROC_BUDGET=$(( HOST_CORES * MAX_PROC_PER_CORE ))
+if [ "$WORKER_PROCESSES" -gt "$PROC_BUDGET" ]; then
+	refuse "oversubscribed rung refused: it would spawn $WORKER_PROCESSES concurrent worker processes (1 broker + 1 coordinator + $SHARD_PROCESSES shard + $GUEST_PROCESSES guest) on $HOST_CORES cores, over the $PROC_BUDGET budget ($MAX_PROC_PER_CORE per core). Oversubscription starves the coordinator and yields a broken measurement. Pack more logical shards per process (raise SHARDS_PER_PROCESS), shrink the rung, run on a host with more cores, or raise MAX_PROC_PER_CORE to override."
+fi
+echo "[meshscale] processes: worker_processes=$WORKER_PROCESSES host_cores=$HOST_CORES budget=$PROC_BUDGET max_per_core=$MAX_PROC_PER_CORE (broker=1 coordinator=1 shard_processes=$SHARD_PROCESSES guest_processes=$GUEST_PROCESSES)"
 if [ ! -d "$GUEST_PROJECT" ]; then
 	refuse "GUEST_PROJECT=$GUEST_PROJECT is not a directory"
 fi
@@ -449,6 +475,7 @@ START_MODE=coordinator SHARD_BUS_BACKEND=tcp MESH_BROKER_HOST="$MESH_BROKER_HOST
 	$COORD_PIN "$GODOT_BIN" --headless --path "$COORD_PROJECT" --script "$COORD_SCRIPT" \
 	-- --shards="$SHARDS" --hold="$COORD_HOLD" --tick_ms=50 --mem_every_ms="$MEM_EVERY_MS" \
 	--stall_gap_us="$STALL_GAP_ACTIVE" --stall_expected="$STALL_EXPECTED" \
+	--stop_file="$STOP_FILE" \
 	>"$COORD_LOG" 2>&1 &
 COORD_PID=$!
 wait_line "$COORD_LOG" "$COORD_PID" '^COORDINATOR READY ' 400 || refuse "the coordinator never printed COORDINATOR READY"

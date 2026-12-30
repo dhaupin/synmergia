@@ -100,6 +100,13 @@ func _run() -> void:
 	_mem_every_ms = int(args.get("mem_every_ms", "5000"))
 	_stall_gap_us = max(0, int(args.get("stall_gap_us", "0")))
 	_stall_expected = max(1, int(args.get("stall_expected", "1")))
+	## T151-SYN-16B6T round 12: the harness writes STOP_FILE once every shard
+	## has drained (no live peers). Without this the coordinator can hold for
+	## its full --hold budget when a packed shard's unregister does not land
+	## (measured at 100 shards: one logical shard lingered, holding 605 s). The
+	## stop file bounds every rung to its drain time while still printing the
+	## COORDINATOR RESULT line; a run that never drains still ends at --hold.
+	var stop_file: String = str(args.get("stop_file", ""))
 	await process_frame
 	await process_frame
 	_coord = root.get_node_or_null("CoordinatorService")
@@ -133,6 +140,8 @@ func _run() -> void:
 		await process_frame
 		var now_us: int = Time.get_ticks_usec()
 		var now_ms: int = Time.get_ticks_msec()
+		if stop_file != "" and FileAccess.file_exists(stop_file):
+			break
 		if now_us >= next_tick_us:
 			var tick_no: int = _tick_hist.count + 1
 			if _prev_tick_us > 0:

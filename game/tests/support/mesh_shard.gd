@@ -201,6 +201,20 @@ var _routed_same_source: int = 0
 var _routed_batches_max: int = 0
 var _routed_by_player_rx: int = 0
 var _routed_by_shard_rx: int = 0
+# T151-SYN-16B6T round 12: deterministic cross-shard ordering probe. When
+# ORDER_PROBE=1 each shard emits a fixed rate of sequenced route requests and
+# every receiving shard records, per SOURCE shard, whether the seqs arrive in
+# strictly increasing order with no duplicates or gaps. This is the correctness
+# proof (per-pair ordered, lossless, duplicate-free delivery across shards, and
+# recovery of that order after a stall), not a throughput measurement. Off by
+# default, so the production soak path is byte-for-byte unchanged.
+var _order_probe: bool = false
+var _order_last: Dictionary = {}
+var _order_recv: Dictionary = {}
+var _order_dups: Dictionary = {}
+var _order_gaps: Dictionary = {}
+var _order_unordered: Dictionary = {}
+var _order_first: Dictionary = {}
 # Real roster: each admitted peer gets a free seat slot 0..cap-1 and a
 # stable player id p_<shard>_<slot>; add/remove is published to the
 # coordinator on the route topic so it can resolve target_player routing.
@@ -254,6 +268,7 @@ func _run() -> void:
 	_stall_expected = max(1, int(args.get("stall_expected", "1")))
 	_proc_group = max(1, int(args.get("proc_group", "1")))
 	_churn = str(args.get("churn", "0")) == "1"
+	_order_probe = OS.get_environment("ORDER_PROBE") == "1"
 	_aoi_radius_text = str(args.get("aoi_radius", "25")).strip_edges()
 	if _aoi_radius_text == "":
 		_aoi_radius_text = "25"
@@ -450,6 +465,18 @@ func _run() -> void:
 		tick_pending_routed_end, tick_pending_emit_end, _bus_rx_deferred_max,
 		_tick_bundle_max_us, _tick_broadcast_max_us, _tick_poll_max_us,
 		_tick_emit_max_us, _proc_group, _rss_kb])
+	if _order_probe:
+		print("ORDER-EMIT shard_id=%s emitted=%d" % [_shard_id, _route_emitted])
+		for src in _order_recv.keys():
+			var recv_n: int = int(_order_recv[src])
+			var last_n: int = int(_order_last[src])
+			var dups_n: int = int(_order_dups[src])
+			var gaps_n: int = int(_order_gaps[src])
+			var unord_n: int = int(_order_unordered[src])
+			var first_n: int = int(_order_first.get(src, -1))
+			var ordered: int = 1 if (dups_n == 0 and gaps_n == 0 and first_n == 0 and recv_n == last_n + 1) else 0
+			print("ORDER-PROBE shard_id=%s source=%s first=%d last=%d received=%d dups=%d gaps=%d unordered=%d ordered=%d" % [
+				_shard_id, src, first_n, last_n, recv_n, dups_n, gaps_n, unord_n, ordered])
 	_nm.stop_server()
 	if _coord.has_method("announce_unregister_to_mesh"):
 		_coord.announce_unregister_to_mesh(_shard_id)
@@ -546,6 +573,39 @@ func _apply_routed_message(raw: Variant) -> void:
 		_routed_by_player_rx += 1
 	elif by == "shard":
 		_routed_by_shard_rx += 1
+	if _order_probe:
+		_record_order(msg)
+
+
+## T151-SYN-16B6T round 12: record one routed event's seq against its source
+## shard. A correct mesh delivers each source's seqs in strictly increasing
+## order with no duplicates and no gaps; any of those faults is counted so the
+## harness can refuse a run that lost, duplicated or reordered an event.
+func _record_order(msg: Dictionary) -> void:
+	var src: String = str(msg.get("source_shard", ""))
+	var payload: Variant = msg.get("payload", {})
+	var seq: int = -1
+	if payload is Dictionary:
+		seq = int((payload as Dictionary).get("seq", -1))
+	if src == "" or seq < 0:
+		return
+	if not _order_recv.has(src):
+		_order_recv[src] = 0
+		_order_last[src] = -1
+		_order_dups[src] = 0
+		_order_gaps[src] = 0
+		_order_unordered[src] = 0
+		_order_first[src] = seq
+	var last: int = int(_order_last[src])
+	if seq <= last:
+		_order_dups[src] = int(_order_dups[src]) + 1
+		_order_unordered[src] = int(_order_unordered[src]) + 1
+	elif seq > last + 1:
+		_order_gaps[src] = int(_order_gaps[src]) + 1
+		_order_last[src] = seq
+	else:
+		_order_last[src] = seq
+	_order_recv[src] = int(_order_recv[src]) + 1
 
 
 ## One shard tick at 20 Hz: scoped world-state broadcast (only when live
@@ -713,8 +773,10 @@ func _append_route(out: Array) -> bool:
 		"kind": "mesh_event",
 		"seq": seq,
 		"target_shard": _target_shard,
-		"data": {"seq": seq, "k": "mesh"},
+		"data": {"seq": seq, "k": ("move" if (seq % 2) == 0 else "chat") if _order_probe else "mesh"},
 	}
+	if _order_probe:
+		payload["probe_pair"] = "%s->%s" % [_shard_id, _target_shard]
 	var is_player_route: bool = (seq % 2) == 0
 	if is_player_route:
 		# Player-targeted: the coordinator resolves target_player through its
