@@ -54,10 +54,10 @@ uniform float u_sea_radius = 0.0;
 // Height of the wet / damp band above the sea surface, in metres.
 uniform float u_wet_band_m : hint_range(0.05, 8.0) = 1.1;
 // Height of the wet dark band above a LOCAL waterline (metres, T146).
-uniform float u_local_wet_band : hint_range(0.02, 2.0) = 0.36;
+uniform float u_local_wet_band : hint_range(0.02, 2.0) = 0.46;
 // How much the wet band darkens the stone (0..1) and its wet roughness.
-uniform float u_wet_darken : hint_range(0.0, 1.0) = 0.54;
-uniform float u_wet_roughness : hint_range(0.05, 1.0) = 0.34;
+uniform float u_wet_darken : hint_range(0.0, 1.0) = 0.62;
+uniform float u_wet_roughness : hint_range(0.05, 1.0) = 0.28;
 // Dry stone roughness and rim sheen.
 uniform float u_roughness : hint_range(0.3, 1.0) = 0.94;
 uniform float u_specular : hint_range(0.0, 1.0) = 0.32;
@@ -135,11 +135,15 @@ void fragment() {
 
 	// Wet base line above the sea surface.
 	float wet = 0.0;
+	float collar = 0.0;
 	if (u_sea_radius > 0.0 && u_planet_radius > 0.0) {
 		float above = length(rel) - u_sea_radius;
 		wet = 1.0 - smoothstep(0.0, max(u_wet_band_m, 0.01), above);
 		// Below the waterline a stone stays wet (fades out in the kelp depth).
 		wet = max(wet, 1.0 - smoothstep(-2.5, 0.0, above));
+		// T154 sea foam collar: a thin white ring where the sea surface touches
+		// the stone (rewild_9 wet dark bases with surf lapping the rock).
+		collar = max(collar, (1.0 - smoothstep(0.015, 0.065, abs(above))) * smoothstep(-0.30, -0.10, above));
 	}
 	// T146: wet dark base at the LOCAL waterline (lake, pond, stream): the
 	// rock batch passes the water surface above the instance origin (metres)
@@ -148,6 +152,15 @@ void fragment() {
 		float above_w = (length(rel) - v_origin_rad) - v_water_above;
 		float wl = 1.0 - smoothstep(-0.04, max(u_local_wet_band, 0.02), above_w);
 		wet = max(wet, wl);
+		// T154 local foam collar: the same white ring on a stone standing in a
+		// pond, lake or stream (rewild_1 / rewild_5 lapping at boulder bases).
+		collar = max(collar, (1.0 - smoothstep(0.015, 0.060, abs(above_w - 0.005))) * smoothstep(-0.25, -0.06, above_w));
+	}
+	// T154: the collar is torn foam, not a painted band: break it with two
+	// scales of noise so the ring reads as lapping froth on wet rock.
+	if (collar > 0.001) {
+		float collar_n = rock_fbm(p * 3.1 + vec3(1.7, 4.3, 8.2)) * 0.62 + rock_noise(p * 9.0 + vec3(5.0, 2.0, 3.0)) * 0.38;
+		collar *= smoothstep(0.28, 0.60, collar_n);
 	}
 
 	// Moss on radial-up faces, patchy, thinner on dry rust / sandstone tints.
@@ -173,14 +186,19 @@ void fragment() {
 	vec3 moss_col = u_moss_tint * (0.72 + 0.56 * g1) * mix(0.62, 1.0, g2);
 	albedo = mix(albedo, moss_col, moss);
 	albedo *= mix(1.0, 1.0 - u_wet_darken, wet);
+	// T154: the wet band is darker still right under the foam ring so the
+	// stone base reads as soaked rock, then the white collar sits on top.
+	albedo *= 1.0 - 0.22 * wet * (1.0 - collar);
+	albedo = mix(albedo, vec3(0.93, 0.96, 0.97), collar * 0.88);
 
 	float rough = mix(u_roughness, u_wet_roughness, wet);
+	rough = mix(rough, 0.62, collar);
 	rough = mix(rough, 0.88, lich * 0.55);
 	rough = mix(rough, 0.86, moss * 0.6);
 
 	ALBEDO = albedo;
 	ROUGHNESS = clamp(rough, 0.05, 1.0);
-	SPECULAR = u_specular;
+	SPECULAR = mix(u_specular, 0.62, wet * (1.0 - collar));
 	METALLIC = 0.0;
 	NORMAL = normalize((VIEW_MATRIX * vec4(bumped, 0.0)).xyz);
 }

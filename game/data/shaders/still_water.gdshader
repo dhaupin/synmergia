@@ -99,6 +99,16 @@ void fragment() {
 	float fn = _w_fbm(v_loc * 1.9 + vec2(t * 0.35, t * 0.11)) * 0.6
 		+ _w_noise(v_loc * 5.3 + vec2(t * 0.22, 2.1)) * 0.4;
 	float foam = clamp(foam_band * smoothstep(0.30, 0.62, fn) * u_foam_alpha, 0.0, u_foam_alpha);
+	// T154 CRISP WATER-EDGE FOAM: a solid froth lip right on the land contact
+	// (depth 0.03-0.20 m) plus a wider broken lace band behind it, so the
+	// white line along the bank reads at a glance from a low close camera
+	// instead of a faint noise-gated wedge.
+	float lip_w = 0.13 + 0.09 * lap;
+	float lip = (1.0 - smoothstep(lip_w * 0.45, lip_w, depth)) * smoothstep(0.0, 0.035, depth + 0.02);
+	float lace_w = u_foam_depth_m * (1.55 + 0.75 * lap);
+	float lace = (1.0 - smoothstep(band * 0.8, lace_w, depth)) * smoothstep(0.36, 0.60, fn);
+	float edge_foam = clamp(max(lip * (0.78 + 0.22 * smoothstep(0.25, 0.75, fn)), lace * 0.82), 0.0, 1.0);
+	foam = clamp(max(foam, edge_foam) * u_foam_alpha, 0.0, 1.0);
 	// Open-water sparkle: fine glints fade in past the shallows.
 	float sp = smoothstep(0.74, 0.97, _w_noise(v_loc * 6.5 + vec2(t * 0.9, t * -0.6)) * 0.6
 		+ _w_noise(v_loc * 17.0 + vec2(t * -1.3, t * 0.7)) * 0.4);
