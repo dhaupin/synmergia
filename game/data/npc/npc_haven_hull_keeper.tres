@@ -20,5 +20,6 @@ sell_multiplier = 1.0
 spawn_offset = Vector3(7, 0, 3)
 zone_id = "zone_village_center"
 includes = [
-  {"type": "dialogue", "dialogue_id": "haven_hull_keeper_talk"}
+  {"type": "dialogue", "dialogue_id": "haven_hull_keeper_talk"},
+  {"type": "quest", "quest_ids": ["quest_haven_rib_line", "quest_haven_rib_timber", "quest_haven_rib_watch"]}
 ]

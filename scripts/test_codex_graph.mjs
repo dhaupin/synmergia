@@ -63,7 +63,7 @@ test('many-edge record: Village Elder panel contents are pinned', () => {
     related.incoming.reduce((n, g) => n + g.links.length, 0);
   assert.equal(total, 32);
   // Full contents, so any link, field, name or ordering drift fails.
-  assert.equal(sha256(related), '01ee9855870a1bc82d3db8744e26b6f3c01404b5902cb66924b60cad0e72fcf2');
+  assert.equal(sha256(related), '4e065d326358d1a780b7384f0973b90d6c498791d3109d5991d6773693d914d4');
 
   const byId = (groups, entryId) => groups.flatMap((g) => g.links).find((l) => l.entryId === entryId);
   assert.deepEqual(byId(related.outgoing, 'quests:quest_wolves_hunt'), {
@@ -98,7 +98,7 @@ test('banker and wolf panels pin both directions', () => {
   const banker = relatedForEntry('npcs:npc_banker_village');
   assert.equal(sha256(banker), 'c395cfbd43dd948590763ab22a68954cedae36b8aee3fbbc6a3c0b8ab49b2afe');
   const wolf = relatedForEntry('enemies:wolf');
-  assert.equal(sha256(wolf), '9ab38be1fd810b9393bdea240813e36501e8a2561589b0e2eddef3699b5fb4ea');
+  assert.equal(sha256(wolf), '7faae47d47c7f4d0730cd71e16e8c7e2a4f0b11ed33dbcdebae9c9aea2362a49');
   assert.deepEqual(
     wolf.outgoing.flatMap((g) => g.links.map((l) => l.entryId)),
     [
@@ -111,8 +111,40 @@ test('banker and wolf panels pin both directions', () => {
   );
   assert.deepEqual(
     wolf.incoming.flatMap((g) => g.links.map((l) => l.entryId)),
-    ['spawn_tables:spawn_starter_plains', 'world_content:main'],
+    ['quests:quest_haven_rib_watch', 'spawn_tables:spawn_starter_plains', 'world_content:main'],
   );
+});
+
+test('round 22 world quest chains link giver npcs and objective target records', () => {
+  const quests = {
+    'quests:quest_haven_rib_line': ['npc', 'npcs:npc_blacksmith_village'],
+    'quests:quest_haven_rib_timber': ['resources', 'resources:res_timber'],
+    'quests:quest_haven_rib_watch': ['enemies', 'enemies:wolf'],
+    'quests:quest_meadow_walk_edge': ['zones', 'zones:zone_forest_meadow'],
+    'quests:quest_meadow_thin_hoppers': ['enemies', 'enemies:field_hopper'],
+    'quests:quest_meadow_moonpetal': ['resources', 'resources:res_moonpetal'],
+    'quests:quest_gloam_boar_cull': ['enemies', 'enemies:thistle_boar'],
+    'quests:quest_gloam_iron_seam': ['resources', 'resources:res_iron_ore'],
+    'quests:quest_gloam_warn_lane': ['npc', 'npcs:npc_meadowhaven_fieldward'],
+  };
+  for (const [questId, [targetFamily, targetId]] of Object.entries(quests)) {
+    const related = relatedForEntry(questId);
+    const giver = related.outgoing
+      .flatMap((g) => g.links)
+      .find((l) => l.fields.includes('giver_npc_id') && l.fields.includes('turn_in_npc_id'));
+    assert.ok(giver, `${questId} has a giver/turn-in NPC link`);
+    assert.ok(giver.entryId.startsWith('npcs:npc_'), `${questId} giver is an NPC record`);
+    const target = related.outgoing.find((g) => g.family === targetFamily);
+    assert.ok(target, `${questId} links its objective target family ${targetFamily}`);
+    const step = target.links.find((l) => l.entryId === targetId);
+    assert.ok(step, `${questId} objective step links to ${targetId}`);
+    assert.ok(step.fields.includes('objectives.record_id'), `${questId} step carries objectives.record_id`);
+    const npcBack = related.incoming.find((g) => g.family === 'npc');
+    assert.ok(
+      npcBack?.links.some((l) => l.fields.includes('includes.quest_ids')),
+      `${questId} is offered by its NPC include`,
+    );
+  }
 });
 
 test('the world-lane weather_event edge appears in the Related panel', () => {
@@ -192,8 +224,8 @@ test('graph report totals and family counts match the generated declaration', ()
   const decl = loadDeclaration(DECLARATION);
   assert.deepEqual(report.totals, {
     families: 58,
-    records: 1507,
-    edges: 4113,
+    records: 1516,
+    edges: 4408,
     orphans: 104,
     checkFirst: 0,
     leaves: 104,
@@ -215,7 +247,7 @@ test('graph report totals and family counts match the generated declaration', ()
   // Full family record/edge table, so any count drift fails.
   assert.equal(
     sha256(report.families.map((f) => [f.key, f.records, f.edges])),
-    '89327856170a0a4d8d5f114fb0cab15e4c3d398e1d8ed0f9168039fce142d671',
+    '036165e02c200b60ab6400a3d4921e64b938aa78331c958afdfc78c026991498',
   );
 });
 

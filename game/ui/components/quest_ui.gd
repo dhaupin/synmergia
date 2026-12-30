@@ -890,6 +890,19 @@ func _show_quest_detail(quest_id: String) -> void:
 	desc.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	_quest_detail.add_child(desc)
 
+	# Reaction line: the giver's own words when the last step completed,
+	# shown beside the finished objectives so the journal keeps the moment.
+	var reaction: String = str(data.completion_reaction) if data and "completion_reaction" in data else ""
+	if reaction.strip_edges() != "" and (state == QuestData.QuestState.COMPLETE or state == QuestData.QuestState.REWARDED):
+		var reaction_label := Label.new()
+		reaction_label.name = "QuestReaction"
+		reaction_label.text = reaction
+		reaction_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		reaction_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		reaction_label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+		UIStyles.apply_accessibility(reaction_label, "Quest reaction", reaction, Control.FOCUS_NONE)
+		_quest_detail.add_child(reaction_label)
+
 	# Objectives header
 	var obj_header := Label.new()
 	obj_header.text = "Objectives:"

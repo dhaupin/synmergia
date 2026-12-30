@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_gloam_warn_lane"
+display_name = "Word to the Fieldward"
+description = "Edda will not leave the cutting path before dusk. Carry word to Maren, the Fieldward, in Meadowhaven that the treeline is moving again."
+quest_type = 1
+difficulty = 1
+giver_npc_id = "npc_gloamwood_woodcutter"
+turn_in_npc_id = "npc_gloamwood_woodcutter"
+next_quest_id = ""
+previous_quest_id = "quest_gloam_iron_seam"
+min_level = 1
+max_level = 10
+required_quests = ["quest_gloam_iron_seam"]
+objectives = [{"id": "warn_fieldward", "type": 5, "target": "npc_meadowhaven_fieldward", "record_id": "npc_meadowhaven_fieldward", "count": 1, "description": "Tell Maren the treeline is moving"}]
+rewards = [{"type": "gold", "id": "", "quantity": 60}, {"type": "experience", "id": "", "quantity": 140}, {"type": "item", "id": "potion_health_small", "quantity": 1, "chance": 1.0}]
+gold_reward = 60
+xp_reward = 140
+completion_reaction = "Maren has the word now. Keep to the lane when the mist comes down."
+icon_path = "res://icons/quests/waypoint.png"
+map_marker = "talk"
