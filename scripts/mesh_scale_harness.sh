@@ -102,6 +102,14 @@ SHARDS=${SHARDS:-2}
 ## process. 1 keeps one process per shard (the round 8 behavior and the
 ## production-project comparison); 5 packs 5 shards per process so 20 x 30
 ## runs 4 shard processes and 10 x 60 runs 2 instead of 20 / 10.
+##
+## Round 11 (T151-SYN-16B6T): the full 5,000-client target runs PACKED on a
+## 4-core host -- SHARDS=50 SHARDS_PER_PROCESS=5 = 10 shard processes. 50
+## unpacked shard processes plus the combined guest oversubscribe 4 cores and
+## starve the coordinator (measured: coordinator route-tick p99 136.6 ms,
+## 30/327 ticks over 50 ms, shard p99 71.5 ms), so the packed layout is the
+## one the CI soak runs. Packed 50 x 100 passes every gate (coordinator p99
+## 23.4 ms, shard p99 23.1 ms, 0 dropped, 0 join failures, 1.55 GB total).
 SHARDS_PER_PROCESS=${SHARDS_PER_PROCESS:-1}
 CLIENTS_PER_SHARD=${CLIENTS_PER_SHARD:-100}
 HARNESS_MAX_SEATS=${HARNESS_MAX_SEATS:-512}
