@@ -1853,5 +1853,14 @@
       "pattern": "res://data/models/props/<model>.glb",
       "required": true
     }
+  ],
+  "deepEdges": [
+    {
+      "family": "dialogues",
+      "field": "nodes.choices.action_data.quest_id",
+      "target": "quests",
+      "kind": "nested",
+      "required": false
+    }
   ]
 }

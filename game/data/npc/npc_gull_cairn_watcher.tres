@@ -20,5 +20,6 @@ sell_multiplier = 1.0
 spawn_offset = Vector3(5, 0, -3)
 zone_id = "zone_gull_island"
 includes = [
-  {"type": "dialogue", "dialogue_id": "gull_cairn_watcher_talk"}
+  {"type": "dialogue", "dialogue_id": "gull_cairn_watcher_talk"},
+  {"type": "quest", "quest_ids": ["quest_gull_cliff_count", "quest_gull_kelp_catch", "quest_gull_nest_break"]}
 ]

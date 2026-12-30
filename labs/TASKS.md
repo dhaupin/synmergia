@@ -18339,3 +18339,68 @@ world lane round 22; includes terrain round 20 #465 and world round 21 #468).
    or look change).
 
 Report: [`labs/reports/T157-SYN-757ME_DATA_LEAF_REACHABILITY.md`](./reports/T157-SYN-757ME_DATA_LEAF_REACHABILITY.md).
+
+## 2026-12-30q -- T158-SYN-ETZ54 -- world lane round 23: quest finding (icons, markers, giver badge, faction standing)
+
+Task key: `T158-SYN-ETZ54`. Branch `freebuff/t158-syn-round23` off `cairn` at
+`259637d1d7a75fd5e112704b63da7eb8c18627b3` (data round 11).
+
+1. **QUEST FINDING READERS.** `QuestUI.quest_icon_texture()` loads
+   `QuestData.icon_path` with a real waypoint icon default and shared
+   placeholder fallback; journal ACTIVE/COMPLETE row buttons draw the icon and
+   the detail adds a direct `QuestIcon` TextureRect. `QuestMapPins.marker_for`
+   reads `map_marker` (kill/collect/explore/talk, derived from objective type
+   when blank), `marker_color` feeds both minimap and WorldMap quest pins, and
+   `quest_place_text` names the target zone in plain language (spawn/loot->
+   enemy->spawn zone, NPC/zone target, giver-zone fallback; prefers giver zone
+   when a target spawns in several). QuestUI detail shows `Where: <zone>`.
+   Collection/craft pin law stays at the quest door (existing P6).
+2. **GIVER BADGE.** New `game/core/world/quest_giver_marker.gd` keeps a gold
+   billboard `Label3D` named `QuestGiverMarker` ("!") over the NPC nameplate
+   while `QuestService.get_available_quests` names that NPC as giver; hidden
+   otherwise and reused per node. `NPCEntity` binds quest signals + 0.5 s poll.
+3. **TWO NEW CHAINS (Gull Island, Sundered Sea).** Six quest records added:
+   `quest_gull_cliff_count` (KILL coast_pecker x3, 45g/120xp),
+   `quest_gull_kelp_catch` (COLLECT res_kelp_fiber x3, 55g/140xp),
+   `quest_gull_nest_break` (KILL gull_nestmaw x1, 80g/220xp, potion,
+   faction_human +25), `quest_sea_wreck_word` (TALK npc_salvor_wreck,
+   55g/160xp), `quest_sea_diver_count` (KILL tidecursed_diver x2, 70g/180xp),
+   `quest_sea_pearl_tally` (COLLECT res_abyss_pearl x2, 100g/260xp, potion,
+   faction_human +30). Own-voice offer/reminder/turn-in nodes appended to
+   `gull_cairn_watcher_talk` and `sundered_wreck_diver_talk` (existing nodes
+   0-2 preserved, new root work choice) with GIVE_QUEST/COMPLETE_QUEST
+   `action_data.quest_id`; NPC quest includes; chain links and required_quests
+   symmetric; one reaction line per step. Final faction reward is visible in
+   the existing `FactionUI` (live row 0 -> 25 reputation in the frame). No new
+   panel or leaf.
+4. **CODEX GRAPH.** Added `dialogues.nodes.choices.action_data.quest_id ->
+   quests` (nested, optional) in a generated `deepEdges` list beside
+   `pathEdges`, because tresridge v1.2.0 lint refuses fields deeper than one
+   dict level; `src/lib/codex.ts`, `data_graph_walker.gd`,
+   `sync_godot_data.ts`, `data_graph_docs.mjs` and `verify_codex` read it.
+   Both walkers now walk arbitrary-depth paths through arrays/dicts. Relations:
+   58 families, 132 edges + 3 path edges + 1 deep edge (136 total), 0
+   baselines, 104 leaves unchanged. Codex graph: 1522 records, 4643 edges,
+   104 orphans/leaves, 0 dangling; family hash
+   `ce04d119ee5eb6fa38e9ac20fa80f87c4fc37f9433ef648417d79f3081336662`.
+   Receipt EDGE_COUNT 136, edge hash
+   `019793e8179ec7d219e5ddf93feae1d39497ef63a55ef502642afe20a58a00a1`;
+   `test_codex_graph.mjs` 17/0 gains round-23 edge/quest checks.
+5. **RECEIPT AND FRAMES.** New `test_world_quest_finding.gd` proves all 58
+   quests' icons load as Texture2D, bad/empty paths fall back, every quest
+   marker/place resolves, giver badge on/off through the Gull chain and final
+   turn-in, active map pin appears only while held and clears after turn-in,
+   and FactionUI shows Human Alliance 0 -> 25. New
+   `probe_quest_finding_frames.gd` (31/0) saves seven 1280x720 frames in
+   gitignored `game/captures/agent/round23_frames/`; all seven were viewed:
+   journal active icons, journal complete icons, giver marker on, giver marker
+   off, map active marker (WorldMap Flat view), faction before, faction after.
+6. **GATES.** import 0; smoke 25/0; focused 8/0 (receipt/walker/quests/finding
+   re-run 4/0 after deepEdges); `check:data` OK (104/104 leaves reachable);
+   `sync:data` OK; `test:codex-graph` 17/0; `verify:codex` 19/0; tresridge
+   lint 58 families, 1522 records, 4591 edges, 0/0; graph `--against` 0/0/0 +
+   1 not inferable; `tsc --noEmit` clean; docs links OK (419 files);
+   `check:docs-graph` OK; task IDs OK; `--lint-sets` OK (838 declared / 893
+   runnable / 55 pinned); web export pack DONE.
+
+Report: [`labs/reports/T158-SYN-ETZ54_WORLD_QUEST_FINDING.md`](./reports/T158-SYN-ETZ54_WORLD_QUEST_FINDING.md).
