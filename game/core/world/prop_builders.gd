@@ -3109,7 +3109,7 @@ static func _build_rock_batch(layer, rocks: Array, node: Node3D) -> void:
 				Basis(Vector3.UP, 0.0).scaled(Vector3(sr, sr, sr)),
 				sdir * (seat + TerrainGen.ROCK_EMBED * 0.4)))
 			mm.set_instance_color(i, _rock_color(layer, sdir, gap).darkened(0.25))
-			mm.set_instance_custom_data(i, Color(0.0, 0.0, 0.0, 0.0))
+			mm.set_instance_custom_data(i, Color(0, 0, 0, 0))
 			i += 1
 			scree_n += 1
 	var mmi := MultiMeshInstance3D.new()

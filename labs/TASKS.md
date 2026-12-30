@@ -17268,8 +17268,12 @@ shaders with zero sampler uniforms; no new config leaf.
    direct and 23/0 at -j 1). Web export re-exported after the merge:
    36,417,664 bytes (+30,088 over round 18; pre-merge 36,412,512),
    `web/game.pck.hash`
-   `eaeed120c5b2fa28bf84a6081ae255c70d4bfb1dcec3caed473e9fdf9f1a9e0b` (pre-merge
+   `a83f41a621996c22c7a644c1361309c8967768f4ebe260d59b38e82879d828f9` (pre-merge
    `43bf28aac0f7d95f58302539c04e6464034d21183269e83ef9a997c0bef46cf7`).
+   CI on head be305a4d failed only `test_ui_theme` on the veil scanner
+   (zero MultiMesh custom data written `Color(0.0, 0.0, 0.0, 0.0)`); now
+   `Color(0, 0, 0, 0)`, `test_ui_theme` 227/0 and T146 28/0 locally, pack
+   re-exported (hash `a83f41a621996c22c7a644c1361309c8967768f4ebe260d59b38e82879d828f9`).
    Still short: the in-browser WebGL2 frame (Gull Island hillside 710.9 m
    from spawn, noon) shows the placeholder hero and NO derived carpet at
    1 fps on SwiftShader; the foam line and wet-base stones are not visible in

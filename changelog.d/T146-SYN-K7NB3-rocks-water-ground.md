@@ -58,7 +58,7 @@
   the 37,791 control; round 18 was 21,441 = 57 %), 65,806 instances.
 - **Web pack.** `web/game.pck` 36,417,664 bytes (+30,088 over round 18's
   36,387,576), hash
-  `eaeed120c5b2fa28bf84a6081ae255c70d4bfb1dcec3caed473e9fdf9f1a9e0b` (re-exported after merging `cairn` `27cab60f`;
+  `a83f41a621996c22c7a644c1361309c8967768f4ebe260d59b38e82879d828f9` (re-exported after merging `cairn` `27cab60f`;
   pre-merge 36,412,512 bytes, `43bf28aac0f7d95f58302539c04e6464034d21183269e83ef9a997c0bef46cf7`; round 18
   `f0e2b136779160674acf528dc66c52945ac2892744a7064735921752d940faf1`).
 
@@ -74,6 +74,10 @@
   5.78M; lake 1350 -> 1858 ms, 1.97M -> 2.53M. HIGH booted at 1920x1080
   (`tier=high`): spawn 194,510 instances, 27.0M primitives, 8137 ms; rock
   162,777 instances, 23.0M primitives. No GPU number.
+- CI follow-up: the zero MultiMesh custom data in `prop_builders.gd` is
+  written `Color(0, 0, 0, 0)` (was `Color(0.0, 0.0, 0.0, 0.0)`), which the
+  `test_ui_theme` veil scanner flagged; `test_ui_theme` 227/0 and
+  `test_meadow_rocks_t146` 28/0 locally, pack re-exported (same bytes).
 - Still short: the in-browser WebGL2 frame at the Gull Island hillside is not
   settled (placeholder hero, carpet not derived at 1 fps on SwiftShader); the
   foam line and wet-base stones are not visible in the captured frames; the

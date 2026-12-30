@@ -304,11 +304,19 @@ All run on the final working tree, Godot 4.7.2 (headless), 2026-12-30.
   pre-merge run, so this is parallel-load noise, not a code change. Web pack
   re-exported after the merge: **36,417,664 bytes** (round 18: 36,387,576;
   +30,088), `web/game.pck.hash` =
-  `eaeed120c5b2fa28bf84a6081ae255c70d4bfb1dcec3caed473e9fdf9f1a9e0b` (round 18:
+  `a83f41a621996c22c7a644c1361309c8967768f4ebe260d59b38e82879d828f9` (round 18:
   `f0e2b136779160674acf528dc66c52945ac2892744a7064735921752d940faf1`; pre-merge
   `43bf28aac0f7d95f58302539c04e6464034d21183269e83ef9a997c0bef46cf7`). `check:data`, codex graph,
   `verify:codex`, `tsc` and tresridge ran before the merge; the merged
   commits touched no data record, TS file or `game/data` file.
+- **CI on head `be305a4d`:** `godot (g3)` failed only `test_ui_theme`, on its
+  veil scanner ("no ui or core script hand-authors a veil"): the zero
+  MultiMesh custom data in `prop_builders.gd` was written
+  `Color(0.0, 0.0, 0.0, 0.0)` and matched the scanner's `Color(0, 0, 0, a)`
+  regex. It is now `Color(0, 0, 0, 0)` (same value); `test_ui_theme` is
+  **227 passed, 0 failed** and `test_meadow_rocks_t146` 28/0 locally, the
+  pack is re-exported (same 36,417,664 bytes, hash
+  `a83f41a621996c22c7a644c1361309c8967768f4ebe260d59b38e82879d828f9`).
 
 ## 8. Where it still falls short
 
