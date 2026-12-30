@@ -18474,3 +18474,73 @@ at `6f1e60d6` (PR #471, round 23 merged).
    `--lint-sets` OK; web export DONE.
 
 Report: [`labs/reports/T159-SYN-T12QY_WORLD_BOARDS_AND_LORE.md`](./reports/T159-SYN-T12QY_WORLD_BOARDS_AND_LORE.md).
+
+## 2026-12-30s -- T160-SYN-D313V -- world lane round 25: faction ranks, quartermasters, gated chains and standing sources
+
+Task key: `T160-SYN-D313V`. Branch `freebuff/t160-syn-d313v` off `cairn` at
+`9fd066d2` (PR #472, round 24 merged).
+
+1. **RANKS AND FACTION IDENTITY.** `Faction` now carries `purpose` and a named
+   `ranks` ladder (thresholds 0/100/250/500) with rank helpers; four
+   `faction_*.tres` records updated with names, purposes and top-rank
+   `shop_discount` (0.05 Human/Akkan/Synthetic, 0.03 Neutral). `FactionManager`
+   resolves ranks from data, persists reputation on modify/set
+   (`faction:rep:<player>`), and `FactionUI` shows the rank name, the next
+   rank and what is left (`Next rank: Honoured at 250 reputation (150 more).`
+   or `Top rank reached (Allied).`) plus the top-rank quartermaster perk.
+2. **QUARTERMASTERS (4 hubs).** New NPCs `npc_haven_quartermaster`,
+   `npc_highlands_quartermaster`, `npc_nexus_quartermaster`,
+   `npc_gloamwood_quartermaster`; new trees `*_quartermaster_talk`; new
+   offerings `vendor_quartermaster_human/akkan/synthetic/neutral` with wares at
+   ranks 0-3, one-time and repeatable. `NPCOffering.faction_id` and catalog
+   `min_rank`/`one_time` fields; `VendorService` refuses below-rank and
+   repeat one-time buys (`vendor:once:<player>`), charges the top-rank discount
+   only at the matching quartermaster, and reports `rank_name`,
+   `rank_locked`, `one_time`, `purchased`, `offer_mode`, `discount_reason`.
+   `ShopUI` shows the rank requirement, cadence and refusal/discount lines.
+3. **GATED CHAINS (2 chains, 6 quests; 73 -> 79 total).** Human at Tamsin
+   (`quest_haven_alliance_ore`, `_banker`, `_oath`) gated Trusted; Akkan at
+   Bran (`quest_akkan_ash_oath_count`, `_forge`, `_quartermaster`) gated
+   Cairn-Sworn. `QuestService` enforces `required_faction` +
+   `required_faction_rank` in availability, roster and accept and returns
+   `faction_gated` with a plain reason; `DialogService` filters choices with
+   `faction_id`/`min_rank`/`max_rank`; givers got a sworn-work root choice,
+   hub/refusal/ack/turn-in nodes in their own voice; `NoticeBoardLaw` and
+   `NoticeBoardUI` show gated offers greyed with a `Locked` badge and reason.
+4. **REPUTATION SOURCES (8).** New `ReputationSourceData` schema and
+   `reputation_sources` family: four repeatable 24 h hand-ins (+15 for 2 iron
+   ore at Haven/Dark Highlands, 1 conduit wire at Nexus, 1 ancient coin at
+   Gloamwood) and four one-time ancient-coin deeds (+40). `FactionManager`
+   ledger (`faction:source:<player>`), cadence refusal, status and turn-in;
+   `DialogService` `TURN_IN_REPUTATION` and `requires_rep_source` visibility.
+5. **CODEX GRAPH.** Curated `npc_offerings.faction_id -> factions` and
+   `reputation_sources.{faction_id,npc_id,item_id,lore_source_id}`; removed
+   `faction_neutral` leaf. Relations: 61 families, 142 edges + 3 path + 1 deep
+   (146), 0 baselines, 103 leaves (no new leaf entry needed: sources have
+   outgoing edges). Codex graph: 1585 records, 5749 edges, 103 orphans/leaves,
+   0 dangling; family hash `fe49b11e616f3a47f9dcd536ac0112bac9d515fddcea788b69897982fab30ca6`.
+   Receipt FAMILY_COUNT 61, EDGE_COUNT 146, LEAF_COUNT 103; walker 61/146;
+   `test_codex_graph.mjs` totals 61/1585/5749/103 plus banker/wolf objective
+   pins; baseline doc sections 2 and 4 regenerated; Godot data mirror updated
+   (`reputation_sources` 8, quests 79).
+6. **RECEIPTS AND FRAMES.** New `test_world_factions.gd` (64/0) covers ranks,
+   all four quartermasters' rank gates, one-time and repeatable wares, exact
+   discounts (48/400 -> 45/380, Neutral 60 -> 58), both gated chains (refusal,
+   board greyed row with reason, dialogue accept), all eight sources with
+   cadence refusals, dialogue source visibility, and purpose in quartermaster
+   and giver text plus tied lore. `test_faction_panel.gd` (47/0) updated for
+   ranks/progress/perks. New `probe_faction_frames.gd` (20/0) saved 7 frames in
+   gitignored `game/captures/agent/round25_frames/`; all 7 were opened in the
+   image reader (Factions before/after promotion, quartermaster rank-locked
+   ware, giver refusal, post-promotion offer, accept ack, greyed gated board
+   rows).
+7. **GATES.** import 0; smoke 25/0; focused 25/0 (including `test_quest_availability`,
+   updated to pick an ungated level-1 quest now that faction-gated quests
+   exist); `check:data` OK (103/103/103 leaves, 115 autoloads); `sync:data`
+   OK; `test:codex-graph` 17/0; `verify:codex` 19/0; tresridge lint 61 families
+   / 1585 records / 5655 edges / 0/0; graph `--against` 5 added / 0 removed /
+   0 changed / 1 not inferable; `tsc --noEmit` clean; docs links OK (423
+   files); docs graph OK; task IDs OK (114 rows, max T160); `--lint-sets` OK
+   (840 names declared, 897 runnable, 57 pinned); web export DONE.
+
+Report: [`labs/reports/T160-SYN-D313V_WORLD_FACTIONS.md`](./reports/T160-SYN-D313V_WORLD_FACTIONS.md).

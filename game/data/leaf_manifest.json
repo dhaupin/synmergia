@@ -425,15 +425,6 @@
       "round": 8
     },
     {
-      "path": "game/data/factions/faction_neutral.tres",
-      "reader": {
-        "file": "game/ui/social/faction_ui.gd",
-        "symbol": "_refresh_factions"
-      },
-      "reason": "referenced as a map key in other factions' relations and shown by FactionUI._refresh_factions via FactionManager.get_all_factions; no data record points at it",
-      "round": 6
-    },
-    {
       "path": "game/data/hitbox_profiles/hitbox_npc.tres",
       "reader": {
         "file": "game/core/entities/npc_entity.gd",

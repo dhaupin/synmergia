@@ -111,7 +111,7 @@ Rules for the skeleton:
 The id in the file is the file's basename without `.tres`. Filename == id,
 always, for every prefixed family.
 
-### 2.1 Declared families (60)
+### 2.1 Declared families (61)
 
 | Family dir (`game/data/`) | id prefix | Schema |
 |---|---|---|
@@ -155,6 +155,7 @@ always, for every prefixed family.
 | `quality` | (none) | `QualityProfile` |
 | `quests` | (none) | `QuestData` |
 | `recipes` | (none) | `RecipeData` |
+| `reputation_sources` | (none) | `ReputationSourceData` |
 | `resources` | (none) | `Item` |
 | `roads` | (none) | `RoadData` |
 | `roots` | (none) | `InstanceTypeDefinition` |
@@ -382,7 +383,7 @@ Every column below comes from the declaration the runtime, the loader, the
 data-graph walker and the web Codex read. A reference edge must resolve in the
 tree; a `literal` field is explicitly not a reference.
 
-### 4.1 Declared references (130)
+### 4.1 Declared references (135)
 
 | Family | Field | Kind | Target | Required |
 |---|---|---|---|---|
@@ -463,6 +464,7 @@ tree; a `literal` field is explicitly not a reference.
 | `notice_boards` | `zone_id` | ref | `zones` | yes |
 | `npc_offerings` | `catalog_items.currency_id` | nested | `currencies` | yes |
 | `npc_offerings` | `catalog_items.item_id` | nested | `weapons`, `armors`, `accessories`, `resources`, `items`, `consumables`, `gliders` | yes |
+| `npc_offerings` | `faction_id` | ref | `factions` | no |
 | `npc_offerings` | `quest_ids` | refs | `quests` | yes |
 | `npc` | `includes.dialogue_id` | nested | `dialogues` | yes |
 | `npc` | `includes.quest_ids` | nested | `quests` | yes |
@@ -481,6 +483,10 @@ tree; a `literal` field is explicitly not a reference.
 | `recipes` | `byproducts.item_id` | nested | `weapons`, `armors`, `accessories`, `resources`, `items`, `consumables`, `gliders` | yes |
 | `recipes` | `inputs.item_id` | nested | `weapons`, `armors`, `accessories`, `resources`, `items`, `consumables`, `gliders` | yes |
 | `recipes` | `output.item_id` | nested | `weapons`, `armors`, `accessories`, `resources`, `items`, `consumables`, `gliders` | yes |
+| `reputation_sources` | `faction_id` | ref | `factions` | yes |
+| `reputation_sources` | `item_id` | nested | `weapons`, `armors`, `accessories`, `resources`, `items`, `consumables`, `gliders` | yes |
+| `reputation_sources` | `lore_source_id` | ref | `lore_sources` | no |
+| `reputation_sources` | `npc_id` | ref | `npc` | yes |
 | `skills` | `effects.effect_id` | nested | `status_effects` | yes |
 | `skills` | `required_class` | ref | `classes` | yes |
 | `spawn_tables` | `entries.template_id` | nested | `enemies` | yes |

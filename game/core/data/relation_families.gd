@@ -8,7 +8,7 @@
 ## (labs/prd-tres.md, ruling 3).
 extends RefCounted
 
-const FAMILY_COUNT: int = 60
+const FAMILY_COUNT: int = 61
 
 const FAMILIES: Array = [
 	{"key": "accessories", "schema": "Item", "id_prefix": "", "category": "items"},
@@ -51,6 +51,7 @@ const FAMILIES: Array = [
 	{"key": "quality", "schema": "QualityProfile", "id_prefix": "", "category": "quality"},
 	{"key": "quests", "schema": "QuestData", "id_prefix": "", "category": "quests"},
 	{"key": "recipes", "schema": "RecipeData", "id_prefix": "", "category": "recipes"},
+	{"key": "reputation_sources", "schema": "ReputationSourceData", "id_prefix": "", "category": "reputation_sources"},
 	{"key": "resources", "schema": "Item", "id_prefix": "", "category": "items"},
 	{"key": "roads", "schema": "RoadData", "id_prefix": "", "category": "roads"},
 	{"key": "roots", "schema": "InstanceTypeDefinition", "id_prefix": "", "category": ""},
@@ -74,7 +75,7 @@ const FAMILIES: Array = [
 ]
 
 ## Every DataService category, derived from the non-empty family categories.
-const CATEGORIES: Array = ["achievements","acts","balance","classes","containers","currencies","dialogue_variants","enemies","events","factions","furnishings","gates","gateways","hitbox_profiles","hordes","houses","items","landmarks","layer_profiles","lore_sources","models","mounts","movement_profiles","mysteries","notice_boards","npcs","quality","quests","recipes","roads","security_gates","signs","skills","spawn_tables","species","status_effects","territories","titles","vehicles","weather_events","world_content","zones"]
+const CATEGORIES: Array = ["achievements","acts","balance","classes","containers","currencies","dialogue_variants","enemies","events","factions","furnishings","gates","gateways","hitbox_profiles","hordes","houses","items","landmarks","layer_profiles","lore_sources","models","mounts","movement_profiles","mysteries","notice_boards","npcs","quality","quests","recipes","reputation_sources","roads","security_gates","signs","skills","spawn_tables","species","status_effects","territories","titles","vehicles","weather_events","world_content","zones"]
 
 ## category -> the declared families it scans.
 const CATEGORY_FAMILIES: Dictionary = {
@@ -107,6 +108,7 @@ const CATEGORY_FAMILIES: Dictionary = {
 	"quality": ["quality"],
 	"quests": ["quests"],
 	"recipes": ["recipes"],
+	"reputation_sources": ["reputation_sources"],
 	"roads": ["roads"],
 	"security_gates": ["security"],
 	"signs": ["signs"],

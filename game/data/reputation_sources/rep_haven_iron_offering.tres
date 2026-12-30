@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ReputationSourceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/reputation_source_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "rep_haven_iron_offering"
+display_name = "Haven iron for the hull stores"
+description = "The quartermaster takes gathered goods for the faction stores and records the standing it earns."
+faction_id = "faction_human"
+npc_id = "npc_haven_quartermaster"
+item_id = "res_iron_ore"
+item_qty = 2
+reputation = 15
+kind = "hand_in"
+once = false
+cooldown_hours = 24.0
+lore_source_id = "lore_haven_hull_notice"

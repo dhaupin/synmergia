@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="NPCData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/npc_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "npc_haven_quartermaster"
+model_id = "npc_jeweler_haven"
+icon_path = "res://icons/npcs/jeweler_haven.png"
+display_name = "Maren, the Haven Quartermaster"
+description = "She keeps the Haven stores and measures every traveller by what they have already given the Alliance."
+level = 1
+faction = "friendly"
+scene_path = "res://scenes/npcs/merchant_general.tscn"
+greeting = "The Alliance keeps its stores here for those who have earned a place at the bench. Ask to see the wares, or bring what you have gathered."
+farewell = "Walk steady, and keep your ledger clean."
+location_type = 0
+buy_multiplier = 0.5
+sell_multiplier = 1.0
+spawn_offset = Vector3(11, 0, -4)
+zone_id = "zone_village_center"
+includes = [
+  {"type": "dialogue", "dialogue_id": "human_quartermaster_talk"},
+  {"type": "offering", "ref_id": "vendor_quartermaster_human"}
+]
