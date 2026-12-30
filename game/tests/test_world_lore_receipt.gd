@@ -78,7 +78,7 @@ const VOICE_FORBIDDEN := ["tech", "magic", "god", "ai ", " sentience", "pvp"]
 const TREE_NODES := {
 	"armory_capital_intro": 8,
 	"master_trainer_intro": 8,
-	"strand_keeper_greeting": 9,
+	"strand_keeper_greeting": 10,
 }
 const HERALD_BASE_N1 := "A ledger that happens to be made of stone. Steed deeds and degree stakes are sealed at this pillar - proof you did the thing, not a promise that you will. The sigils the webhook armor delivers go out from here. Never bartered. Never buried."
 const HERALD_BASE_N2 := "The Concord keeps attention, not verdicts. A clean sheet is a record too - we file those the same as the rest. If you want meaning, wait for the lock to come back. If you want a record, do the work and I will write it down."

@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-30T12:54:18.930Z",
+  "lastSyncedAt": "2026-12-30T14:22:45.685Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -13,7 +13,7 @@
     "content_packs": 2,
     "currencies": 5,
     "dialogue_variants": 143,
-    "dialogues": 20,
+    "dialogues": 24,
     "enemies": 32,
     "events": 1,
     "factions": 4,
@@ -33,7 +33,7 @@
     "movement_profiles": 12,
     "mysteries": 5,
     "npc_offerings": 22,
-    "npcs": 20,
+    "npcs": 24,
     "oceans": 5,
     "physics_layers": 1,
     "quality": 3,
@@ -14269,10 +14269,6 @@
               "next_node": 5
             },
             {
-              "text": "What does the Concord keep of the Dark Highlands?",
-              "next_node": 6
-            },
-            {
               "text": "Where should I walk next?",
               "next_node": 4
             },
@@ -14324,17 +14320,6 @@
           "speaker": "Concord Herald",
           "text": "The Sundered Valley. A rift-scarred valley kept sealed since the last war, its floor cut by old wounds in the land and its far edges lost in fog. No one lives there -- the marshals walk the bounds between seasons and keep the tally of those who may enter, and the Concord writes both down.",
           "place_id": "zone_royale_valley",
-          "choices": [
-            {
-              "text": "Farewell.",
-              "next_node": -1
-            }
-          ]
-        },
-        {
-          "speaker": "Concord Herald",
-          "text": "Dark Highlands. A cold, wind-scoured upland of black rock and cairn-marked roads, cut by ember-lit clan holds and the long stair of the High Tarn. The road climbs between stacked cairns dusted with ash, while firelight leaks from doorways cut straight into the black stone. The Akkan clans hold those cliffs and guard the old Convergence gates with a suspicion that does not soften for strangers; the Concord keeps the page, not the peace.",
-          "place_id": "zone_dark_highlands",
           "choices": [
             {
               "text": "Farewell.",
@@ -14652,6 +14637,170 @@
         }
       ],
       "_sourceFile": "game/data/dialogues/deep_warden_greeting.tres",
+      "_scriptClass": "DialogueData"
+    },
+    "gull_cairn_watcher_talk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gull_cairn_watcher_talk",
+      "npc_id": "npc_gull_cairn_watcher",
+      "display_name": "Nessa, the Cairn Watcher",
+      "nodes": [
+        {
+          "speaker": "Cairn Watcher",
+          "text": "You climbed off the black sand, good. The plateau is quieter once the cliff gulls settle.",
+          "choices": [
+            {
+              "text": "What is Gull Island?",
+              "next_node": 1
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Cairn Watcher",
+          "text": "Gull Island is a volcanic plateau ringed by black basalt, where gulls rise in a white storm from the cliff face and the landing is black sand under a wall of old lava that still looks warm. The island was charted by the Concord after the strait settled, and the old survey cairns on the plateau are the only sign anyone meant to stay. Climb to the highest cairn and the whole strait lies below you, with the smoke of something on the far shore.",
+          "place_id": "zone_gull_island",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/dialogues/gull_cairn_watcher_talk.tres",
+      "_scriptClass": "DialogueData"
+    },
+    "gull_moor_keeper_talk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gull_moor_keeper_talk",
+      "npc_id": "npc_gull_moor_keeper",
+      "display_name": "Corin, the Moor Keeper",
+      "nodes": [
+        {
+          "speaker": "Moor Keeper",
+          "text": "Mind the gulls on the cliff face. They hold this rock tighter than any chart does.",
+          "choices": [
+            {
+              "text": "What is Gull Island?",
+              "next_node": 1
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Moor Keeper",
+          "text": "Gull Island is a volcanic plateau offshore of the spawn shore, ringed by black basalt and loud with gulls that treat every ledge as their own. Nobody farms it -- the gulls hold the rock, and the Concord's charting parties left only a few markers and a moor pin. The barque brings you in on black sand under a wall of old lava, and the old survey cairns on the plateau are the only sign anyone meant to stay.",
+          "place_id": "zone_gull_island",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/dialogues/gull_moor_keeper_talk.tres",
+      "_scriptClass": "DialogueData"
+    },
+    "highlands_gateward_talk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "highlands_gateward_talk",
+      "npc_id": "npc_highlands_gateward",
+      "display_name": "Bran, the Gateward",
+      "nodes": [
+        {
+          "speaker": "Highlands Gateward",
+          "text": "You walk the cairn road like someone who means to reach the gate. Say what you want first.",
+          "choices": [
+            {
+              "text": "Tell me about the Dark Highlands.",
+              "next_node": 1
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Highlands Gateward",
+          "text": "The Dark Highlands are a cold, wind-scoured upland of black rock and cairn-marked roads, cut by ember-lit clan holds and the long stair of the High Tarn. The Akkan clans hold these cliffs and guard the old Convergence gates with a suspicion that does not soften for strangers. The road climbs between stacked cairns dusted with ash, and past the last hold a forgotten gate waits in the rock with its door half ajar.",
+          "place_id": "zone_dark_highlands",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/dialogues/highlands_gateward_talk.tres",
+      "_scriptClass": "DialogueData"
+    },
+    "highlands_stair_keeper_talk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "highlands_stair_keeper_talk",
+      "npc_id": "npc_highlands_stair_keeper",
+      "display_name": "Ysolde, the Stair Keeper",
+      "nodes": [
+        {
+          "speaker": "High Tarn Stair Keeper",
+          "text": "The wind scours the stair clean by morning. Rest by the embers before you climb.",
+          "choices": [
+            {
+              "text": "Tell me about the Dark Highlands.",
+              "next_node": 1
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "High Tarn Stair Keeper",
+          "text": "The Dark Highlands were the Horde's shield in the age before the Silence, and the old blood still keeps the gates their ancestors swore to watch. The Akkan clans tend their hearths beneath the long stair of the High Tarn, where orange firelight leaks from doorways cut straight into the black stone. Take the cairn road past the last hold, and the old Convergence gate waits in the rock with its door half ajar.",
+          "place_id": "zone_dark_highlands",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/dialogues/highlands_stair_keeper_talk.tres",
       "_scriptClass": "DialogueData"
     },
     "jeweler_haven_intro": {
@@ -14997,8 +15146,12 @@
               "next_node": 2
             },
             {
-              "text": "What does the ledger say of the Dark Highlands?",
+              "text": "What does the ledger say of the Sundered Valley?",
               "next_node": 8
+            },
+            {
+              "text": "What does the ledger say of the Haven Coliseum?",
+              "next_node": 9
             },
             {
               "text": "Farewell.",
@@ -15114,8 +15267,23 @@
         },
         {
           "speaker": "Strand Keeper",
-          "text": "The Dark Highlands. A cold, wind-scoured upland of black rock and cairn-marked roads, cut by ember-lit clan holds and the long stair of the High Tarn. The highlands were the Horde's shield before the Silence, and the Akkan clans still keep the old Convergence gates their ancestors swore to watch. Take the cairn road past the last hold and the gate waits in the rock with its door half ajar.",
-          "place_id": "zone_dark_highlands",
+          "text": "The Sundered Valley was closed when the last war ended, and the marshals have kept it empty ever since. They dream of a bout where thirty enter and one walks out, and the bounds themselves will close in -- but the contest has not been called. Read the boundary stones at the seal; the rules are carved there already.",
+          "place_id": "zone_royale_valley",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Strand Keeper",
+          "text": "The Haven Coliseum is the reclaimed arena at Haven's edge, where six species fought their wars once and now duel under one unbroken sky. The marshals call the bouts and keep the shield; a bout takes twelve fighters, six to a side. The Concord keeps the page on every one of them, and the sand is the one ground at Haven's edge I never have to write a claim against.",
+          "place_id": "zone_arena_coliseum",
           "choices": [
             {
               "text": "Back.",
@@ -15207,10 +15375,6 @@
             {
               "text": "Any work going?",
               "next_node": 3
-            },
-            {
-              "text": "What is Gull Island?",
-              "next_node": 10
             },
             {
               "text": "Where should I walk next?",
@@ -15349,21 +15513,6 @@
         {
           "speaker": "Old Brack",
           "text": "Where should you walk? I know the moor pin, the seaward buoy and the ford -- those are water's roads, not yours. The record keeps the land roads. Go and see which one is still unwalked.",
-          "choices": [
-            {
-              "text": "Back to the moor.",
-              "next_node": 0
-            },
-            {
-              "text": "Farewell.",
-              "next_node": -1
-            }
-          ]
-        },
-        {
-          "speaker": "Old Brack",
-          "text": "Gull Island. A volcanic plateau offshore of the spawn shore, ringed by black basalt and loud with gulls that treat every ledge as their own. Nobody farms it -- the gulls hold the rock, and the Concord's charting parties left only a few markers and a moor pin. The barque brings you in on black sand under a wall of old lava, and the old survey cairns on the plateau are the only sign anyone meant to stay.",
-          "place_id": "zone_gull_island",
           "choices": [
             {
               "text": "Back to the moor.",
@@ -15613,10 +15762,6 @@
               "next_node": 2
             },
             {
-              "text": "What do you know of Gull Island?",
-              "next_node": 6
-            },
-            {
               "text": "Where should I walk next?",
               "next_node": 5
             }
@@ -15684,21 +15829,6 @@
         {
           "speaker": "Haven Tidewright",
           "text": "Where should you walk? I know the yard and the moor bank and the fence between them, and that is about the reach of me. The record keeps the rest.",
-          "choices": [
-            {
-              "text": "Back to the yard.",
-              "next_node": 0
-            },
-            {
-              "text": "Keep the fence standing, Fen.",
-              "next_node": -1
-            }
-          ]
-        },
-        {
-          "speaker": "Haven Tidewright",
-          "text": "Gull Island? A volcanic plateau offshore of the spawn shore, ringed by black basalt and loud with gulls that treat every ledge as their own. No one farms it -- the Concord's charting parties left only a few markers and a moor pin, and a moor pin is the one thing on that rock a plankwright would call work. The landing is black sand under a wall of old lava that still looks warm.",
-          "place_id": "zone_gull_island",
           "choices": [
             {
               "text": "Back to the yard.",
@@ -15809,6 +15939,10 @@
               "next_node": 3
             },
             {
+              "text": "What lies under the old coast road?",
+              "next_node": 8
+            },
+            {
               "text": "Farewell.",
               "next_node": -1
             }
@@ -15911,6 +16045,21 @@
         {
           "speaker": "Village Banker",
           "text": "After a year, a keepsake is either returned to a named kin or sold for the keep's roof fund. I write the coin in the same book as the name, so neither goes missing.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Village Banker",
+          "text": "The Sunken Vault is a flooded strongroom under the old coast road, and the water line rings the stone at a traveller's chest. The ledger still hangs nailed to the drowned door, ink run but still readable, and the vault's drowned clerks are the only record of who signed for the store. Read it before the door, and look for the clerk's mark beside the one deposit that was never collected.",
+          "place_id": "zone_dungeon_sunken_vault",
           "choices": [
             {
               "text": "Back.",
@@ -16136,6 +16285,10 @@
               "next_node": 13
             },
             {
+              "text": "What grows beneath the Gloamwood?",
+              "next_node": 14
+            },
+            {
               "text": "Farewell.",
               "next_node": -1
             }
@@ -16325,6 +16478,21 @@
           "speaker": "Herbalist",
           "text": "The Root Camp? A strata-lit shelf deep in the underworld, where the Warden keeps a hearth for travellers the sun never finds. The old keepers cut the camp on the first shelf they could warm, and the hearth has stayed lit through every passing since. I have never taken that road myself -- the roots I know end at the Gloamwood fence -- but I know the Warden's name, and I would trust a fire he keeps.",
           "place_id": "zone_deep_root_camp",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Herbalist",
+          "text": "The Gloamwood Depths are the dark heart of the forest, where the old roots hollowed out the caverns long ago. Pale fungus shows the path down a root-lined throat of stone, and the vault door the looters pry at was sealed by people who meant it to stay shut. Follow the roots deeper to the sealed chamber, where the vault's keepers are still at their post.",
+          "place_id": "zone_dungeon_forest_depths",
           "choices": [
             {
               "text": "Back.",
@@ -27152,6 +27320,72 @@
       "_sourceFile": "game/data/npc/npc_ferryman_sundered.tres",
       "_scriptClass": "NPCData"
     },
+    "npc_gull_cairn_watcher": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_gull_cairn_watcher",
+      "model_id": "npc_tidewright_fenwick",
+      "icon_path": "res://icons/npcs/tidewright_fenwick.png",
+      "display_name": "Nessa, the Cairn Watcher",
+      "description": "She walks the old survey cairns on the Gull Island plateau. From the highest cairn she can name every shoal in the strait.",
+      "level": 1,
+      "faction": "friendly",
+      "scene_path": "res://scenes/npcs/merchant_general.tscn",
+      "greeting": "You climbed off the black sand, good. The plateau is quieter once the cliff gulls settle.",
+      "farewell": "Climb to the highest cairn before you leave. You can see the whole strait from there.",
+      "location_type": 1,
+      "buy_multiplier": 0.5,
+      "sell_multiplier": 1,
+      "spawn_offset": {
+        "x": 5,
+        "y": 0,
+        "z": -3
+      },
+      "zone_id": "zone_gull_island",
+      "zone_anchor": "zone",
+      "includes": [
+        {
+          "type": "dialogue",
+          "dialogue_id": "gull_cairn_watcher_talk"
+        }
+      ],
+      "_sourceFile": "game/data/npc/npc_gull_cairn_watcher.tres",
+      "_scriptClass": "NPCData"
+    },
+    "npc_gull_moor_keeper": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_gull_moor_keeper",
+      "model_id": "npc_ferryman_sundered",
+      "icon_path": "res://icons/npcs/ferryman_sundered.png",
+      "display_name": "Corin, the Moor Keeper",
+      "description": "He keeps the moor pin on Gull Island and knows every ledge the gulls claim. The barque's crews ask him where the landing is safe.",
+      "level": 1,
+      "faction": "friendly",
+      "scene_path": "res://scenes/npcs/merchant_general.tscn",
+      "greeting": "Mind the gulls on the cliff face. They hold this rock tighter than any chart does.",
+      "farewell": "Keep to the black sand when you land, and watch the old lava wall.",
+      "location_type": 1,
+      "buy_multiplier": 0.5,
+      "sell_multiplier": 1,
+      "spawn_offset": {
+        "x": -4,
+        "y": 0,
+        "z": 2
+      },
+      "zone_id": "zone_gull_island",
+      "zone_anchor": "zone",
+      "includes": [
+        {
+          "type": "dialogue",
+          "dialogue_id": "gull_moor_keeper_talk"
+        }
+      ],
+      "_sourceFile": "game/data/npc/npc_gull_moor_keeper.tres",
+      "_scriptClass": "NPCData"
+    },
     "npc_herbalist_capital": {
       "script": {
         "_extResource": "1"
@@ -27238,6 +27472,72 @@
         }
       ],
       "_sourceFile": "game/data/npc/npc_herbalist_village.tres",
+      "_scriptClass": "NPCData"
+    },
+    "npc_highlands_gateward": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_highlands_gateward",
+      "model_id": "npc_concord_herald",
+      "icon_path": "res://icons/npcs/concord_herald.png",
+      "display_name": "Bran, the Gateward",
+      "description": "He watches the old Convergence gates on the Dark Highlands road. Strangers get a long look before he gives them a word.",
+      "level": 1,
+      "faction": "friendly",
+      "scene_path": "res://scenes/npcs/merchant_general.tscn",
+      "greeting": "You walk the cairn road like someone who means to reach the gate. Say what you want first.",
+      "farewell": "Keep to the cairns past the last hold, and do not pull at a door that waits half ajar.",
+      "location_type": 1,
+      "buy_multiplier": 0.5,
+      "sell_multiplier": 1,
+      "spawn_offset": {
+        "x": -5,
+        "y": 0,
+        "z": 3
+      },
+      "zone_id": "zone_dark_highlands",
+      "zone_anchor": "zone",
+      "includes": [
+        {
+          "type": "dialogue",
+          "dialogue_id": "highlands_gateward_talk"
+        }
+      ],
+      "_sourceFile": "game/data/npc/npc_highlands_gateward.tres",
+      "_scriptClass": "NPCData"
+    },
+    "npc_highlands_stair_keeper": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_highlands_stair_keeper",
+      "model_id": "npc_herbalist_village",
+      "icon_path": "res://icons/npcs/herbalist_village.png",
+      "display_name": "Ysolde, the Stair Keeper",
+      "description": "She keeps the long stair of the High Tarn and the hearths along it. Every clan hold on the black rock sends her word when the road changes.",
+      "level": 1,
+      "faction": "friendly",
+      "scene_path": "res://scenes/npcs/merchant_general.tscn",
+      "greeting": "The wind scours the stair clean by morning. Rest by the embers before you climb.",
+      "farewell": "Mind the ash on the stacked cairns. It tells you which way the wind came down.",
+      "location_type": 1,
+      "buy_multiplier": 0.5,
+      "sell_multiplier": 1,
+      "spawn_offset": {
+        "x": 6,
+        "y": 0,
+        "z": -4
+      },
+      "zone_id": "zone_dark_highlands",
+      "zone_anchor": "zone",
+      "includes": [
+        {
+          "type": "dialogue",
+          "dialogue_id": "highlands_stair_keeper_talk"
+        }
+      ],
+      "_sourceFile": "game/data/npc/npc_highlands_stair_keeper.tres",
       "_scriptClass": "NPCData"
     },
     "npc_jeweler_haven": {
@@ -49948,7 +50248,10 @@
         "y": 0,
         "z": 50
       },
-      "npcs": [],
+      "npcs": [
+        "npc_highlands_gateward",
+        "npc_highlands_stair_keeper"
+      ],
       "loot_multiplier": 1,
       "xp_multiplier": 1.15,
       "world_id": "main",
@@ -50264,6 +50567,10 @@
         "y": 0,
         "z": -24.757892
       },
+      "npcs": [
+        "npc_gull_moor_keeper",
+        "npc_gull_cairn_watcher"
+      ],
       "_sourceFile": "game/data/zones/zone_gull_island.tres",
       "_scriptClass": "ZoneData"
     },

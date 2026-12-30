@@ -14,7 +14,8 @@ nodes = [
         "choices": [
             {"text": "What is this place?", "next_node": 1},
             {"text": "What does the Concord keep here?", "next_node": 2},
-            {"text": "What does the ledger say of the Dark Highlands?", "next_node": 8},
+            {"text": "What does the ledger say of the Sundered Valley?", "next_node": 8},
+            {"text": "What does the ledger say of the Haven Coliseum?", "next_node": 9},
             {"text": "Farewell.", "next_node": -1}
         ]
     },
@@ -78,8 +79,17 @@ nodes = [
     },
     {
         "speaker": "Strand Keeper",
-        "text": "The Dark Highlands. A cold, wind-scoured upland of black rock and cairn-marked roads, cut by ember-lit clan holds and the long stair of the High Tarn. The highlands were the Horde's shield before the Silence, and the Akkan clans still keep the old Convergence gates their ancestors swore to watch. Take the cairn road past the last hold and the gate waits in the rock with its door half ajar.",
-        "place_id": "zone_dark_highlands",
+        "text": "The Sundered Valley was closed when the last war ended, and the marshals have kept it empty ever since. They dream of a bout where thirty enter and one walks out, and the bounds themselves will close in -- but the contest has not been called. Read the boundary stones at the seal; the rules are carved there already.",
+        "place_id": "zone_royale_valley",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Strand Keeper",
+        "text": "The Haven Coliseum is the reclaimed arena at Haven's edge, where six species fought their wars once and now duel under one unbroken sky. The marshals call the bouts and keep the shield; a bout takes twelve fighters, six to a side. The Concord keeps the page on every one of them, and the sand is the one ground at Haven's edge I never have to write a claim against.",
+        "place_id": "zone_arena_coliseum",
         "choices": [
             {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}

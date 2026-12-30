@@ -106,20 +106,20 @@ const T123_NEW_ROW_IDS := [
 ]
 const T123_HERALD_DEED_ROWS := 9
 ## Deeper trees: nodes added after the choices lead into more to ask.
-const HERBALIST_NODES := 14
+const HERBALIST_NODES := 15
 const DEEP_WARDEN_NODES := 14
 const ELDER_NODES := 11
 const MAG_NODES := 12
-const BRACK_NODES := 11
+const BRACK_NODES := 10
 const JEWELER_NODES := 6
-const TIDEWRIGHT_NODES := 7
-const HERALD_NODES := 7
-const VILLAGE_BANKER_NODES := 8
+const TIDEWRIGHT_NODES := 6
+const HERALD_NODES := 6
+const VILLAGE_BANKER_NODES := 9
 const CONCORD_BANKER_NODES := 8
 const VILLAGE_SMITHY_NODES := 10
 const ARMORY_NODES := 8
 const MASTER_TRAINER_NODES := 8
-const STRAND_KEEPER_NODES := 9
+const STRAND_KEEPER_NODES := 10
 const VARIANT_NEW_SPEAKER_NAMES := [
 	"Concord Banker", "Concord Smithy", "Deep Warden", "Haven Jeweler",
 	"Haven Tidewright", "Mag", "Master Trainer", "Royal Armorer",

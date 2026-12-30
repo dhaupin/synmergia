@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="NPCData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/npc_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "npc_highlands_stair_keeper"
+model_id = "npc_herbalist_village"
+icon_path = "res://icons/npcs/herbalist_village.png"
+display_name = "Ysolde, the Stair Keeper"
+description = "She keeps the long stair of the High Tarn and the hearths along it. Every clan hold on the black rock sends her word when the road changes."
+level = 1
+faction = "friendly"
+scene_path = "res://scenes/npcs/merchant_general.tscn"
+greeting = "The wind scours the stair clean by morning. Rest by the embers before you climb."
+farewell = "Mind the ash on the stacked cairns. It tells you which way the wind came down."
+location_type = 1
+buy_multiplier = 0.5
+sell_multiplier = 1.0
+spawn_offset = Vector3(6, 0, -4)
+zone_id = "zone_dark_highlands"
+zone_anchor = "zone"
+includes = [
+  {"type": "dialogue", "dialogue_id": "highlands_stair_keeper_talk"}
+]
