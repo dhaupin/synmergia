@@ -2818,7 +2818,7 @@ func _handle_ankh_action(kind: String, target_id: String) -> void:
 ## none). Same order as _try_interact's prop legs; each entity owns its own
 ## words ("[E] Read the waystone", "[E] Watch the sky", ...).
 func nearest_interact_prompt() -> String:
-	for group in ["ancient_doors", "concord_stones", "waystones", "defend_sites", "escort_posts", "house_doors"]:
+	for group in ["ancient_doors", "concord_stones", "waystones", "readables", "defend_sites", "escort_posts", "house_doors"]:
 		var n: Node3D = _nearest_in_group(group)
 		if n != null and n.has_method("get_interaction_prompt"):
 			var text: String = str(n.call("get_interaction_prompt")).strip_edges()
@@ -2854,6 +2854,8 @@ func _try_interact() -> void:
 	if _activate_nearby_concord_stone():
 		return
 	if _activate_nearby_waystone():
+		return
+	if _activate_nearby_readable():
 		return
 	# THE ERRAND DOORS (round 108): a defend stone wakes, an escort post starts
 	# the walk (both on E), and a pending DELIVER parcel is handed to the NPC
@@ -3147,6 +3149,23 @@ func _activate_nearby_waystone() -> bool:
 			"waystone:%s:%d" % [str(best.name), Time.get_ticks_msec()],
 			{"waystone": str(best.name), "ok": bool(result.get("ok", false))}
 		)
+	return true
+
+
+## ROUND 24: nearest "readables" member in reach (notice board or lore
+## source). The prop owns its panel door through MenuManager; a refusal is
+## toasted with its named reason.
+func _activate_nearby_readable() -> bool:
+	var best: Node3D = _nearest_in_group("readables")
+	if best == null or not best.has_method("try_interact"):
+		return false
+	var result: Dictionary = best.try_interact(self)
+	if not bool(result.get("ok", false)):
+		var notify := _notify_svc()
+		if notify != null and str(result.get("message", "")) != "":
+			notify.notify(NotifKind.PLAYER_WARNED, str(result.get("message", "")), "Readable",
+				"readable:%s:%d" % [str(best.name), Time.get_ticks_msec()],
+				{"readable": str(best.name), "reason": str(result.get("reason", ""))}, entity_id)
 	return true
 
 

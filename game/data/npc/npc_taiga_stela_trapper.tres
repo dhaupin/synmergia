@@ -20,5 +20,6 @@ sell_multiplier = 1.0
 spawn_offset = Vector3(-5, 0, 3)
 zone_id = "zone_biome_taiga_stela"
 includes = [
-  {"type": "dialogue", "dialogue_id": "taiga_stela_trapper_talk"}
+  {"type": "dialogue", "dialogue_id": "taiga_stela_trapper_talk"},
+  {"type": "quest", "quest_ids": ["quest_stela_owl_count", "quest_stela_trap_timber", "quest_stela_snowline_word"]}
 ]

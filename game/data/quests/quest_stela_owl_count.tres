@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_stela_owl_count"
+display_name = "Shrikes Over the Lower Stands"
+description = "Shrike owls are taking coneys and trap bait from Torv lower stands below the Frostpine Stela. He asks for three of them to be culled before the snowline drops."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_taiga_stela_trapper"
+turn_in_npc_id = "npc_taiga_stela_trapper"
+next_quest_id = "quest_stela_trap_timber"
+previous_quest_id = ""
+min_level = 1
+max_level = 10
+objectives = [{"id": "cull_owls", "type": 0, "target": "shrike_owl", "record_id": "shrike_owl", "count": 3, "description": "Cull 3 shrike owls in the lower stands"}]
+rewards = [{"type": "gold", "id": "", "quantity": 70}, {"type": "experience", "id": "", "quantity": 160}]
+gold_reward = 70
+xp_reward = 160
+completion_reaction = "The trap line is quiet again. The lower stands will keep their catch."
+icon_path = "res://icons/quests/tide_salvage.png"
+map_marker = "kill"

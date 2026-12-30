@@ -18,11 +18,11 @@ extends SceneTree
 
 const Families = preload("res://core/data/relation_families.gd")
 const DECL_PATH := "res://data/relations.json"
-const FAMILY_COUNT := 58
-const EDGE_COUNT := 136
+const FAMILY_COUNT := 60
+const EDGE_COUNT := 141
 const LEAF_COUNT := 104
-const FAMILY_HASH := "1677976a68b0578827bc1b771047c4f8b88ebf807026e202006d5a244cf34eb4"
-const EDGE_HASH := "019793e8179ec7d219e5ddf93feae1d39497ef63a55ef502642afe20a58a00a1"
+const FAMILY_HASH := "efae8e4e6ed59fede6cd7450491db08de99cc17f2e77b6164c64277ea97aa78f"
+const EDGE_HASH := "d2ea2845a6d5a772dbb5a322361f434108027978d9a526b71b8f58a6b3871e75"
 
 const KEPT_RESIDUE := {
 	"enemies.secondary_loot_table_id": ["ref", "loot_tables"],

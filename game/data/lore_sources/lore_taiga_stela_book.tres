@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="LoreSourceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/lore_source_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "lore_taiga_stela_book"
+display_name = "Torv's Winter Book"
+kind = "book"
+zone_id = "zone_biome_taiga_stela"
+quest_id = "quest_stela_owl_count"
+npc_id = "npc_taiga_stela_trapper"
+faction_id = ""
+body = "Torv, the Stela Trapper, keeps this book wrapped in oilcloth at the foot of the Frostpine Stela. Shrike owls have been taking coneys and trap bait from the lower stands, so he marks three of them for culling before the snowline drops. A stack of dry trap timber is worth two warm meals on this shoulder of the Home Ring. The Stela was raised when the snowline was lower, and Torv still clears the pebbles from its footing after the first snow. Respect the stone and the pines will keep you hidden; ignore it and the cold will teach you the same lesson faster."
+world_offset = Vector3(7, 0, -13)
