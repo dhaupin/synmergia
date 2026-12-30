@@ -18364,10 +18364,16 @@ off `cairn` at `b7c3e9e0`. No version bump or publish.
    (stall runs keep recovery/p99 gates). Phase diagnosis found two causes:
    (a) product writes blocked 40-112 ms in `StreamPeer.put_data()` when the
    broker (nice 10) fell behind; fixed with bounded non-blocking TX FIFO in
-   `tcp_shard_bus.gd`, broker nice 0, 10 ms coordinator work deadline (80%
-   reserve, reserve clamp 90% budget) with FIFO carry queues, and small
-   publish batches (4 groups / 48 events, groups split at 48); coordinator
-   short tuned 16 x 100 60 s now p99 14.1 / max 24.976 ms, 0 over; (b) the
+   `tcp_shard_bus.gd`, broker nice 0, intermediate 10 ms coordinator work
+   deadline (80% reserve, reserve clamp 90% budget) with FIFO carry queues,
+   and small publish batches (4 groups / 48 events, groups split at 48);
+   coordinator short tuned 16 x 100 60 s now p99 14.1 / max 24.976 ms, 0 over;
+   merged cairn added CI 25 x 100 / 50 x 100: run 52855399525 passed every
+   earlier rung plus 25 x 100 strict 0-over, then 50 x 100 overflowed the
+   8 MB TX FIFO (16,625 dropped, 695 routed lost at close) and was fixed with
+   lossless 4 MB TX backpressure, close drain, 25 ms deadline (50% reserve)
+   and 12-group / 144-event batches (groups split at 96); local 25 x 100
+   12 s: 30,545 routed / 0 dropped / received == routed / pending 0/0/0; (b) the
    remaining full-soak over ticks are shared-host vCPU pause bursts (single
    phase 50-268 ms with tiny work and 0 pending at exit): final 30-minute
    soak coordinator 8/36,058 all over (route 4/34,583, max 119.995 ms) and

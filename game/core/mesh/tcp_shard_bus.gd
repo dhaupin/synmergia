@@ -20,6 +20,9 @@ const RX_BUFFER_MAX_BYTES: int = 8 * 1024 * 1024
 ## full TCP send buffer meets a busy broker (40-110 ms publish stalls in the
 ## 30 min soak); queueing the line here keeps the publish phase a memcpy.
 const TX_BUFFER_MAX_BYTES: int = 8 * 1024 * 1024
+## Stop starting new coordinator publish batches above this much queued TX
+## so the FIFO never overflows into dropped messages (lossless backpressure).
+const TX_BACKPRESSURE_BYTES: int = TX_BUFFER_MAX_BYTES / 2
 
 var _peer: StreamPeerTCP = null
 var _healthy: bool = false
@@ -102,9 +105,32 @@ func open(config: Dictionary) -> int:
 		_send_line({"op": "hello", "id": _self_id})
 	return 0
 
+func tx_backpressure() -> bool:
+	return _tx_buf.size() - _tx_offset >= TX_BACKPRESSURE_BYTES
+
+func tx_pending_bytes() -> int:
+	return _tx_buf.size() - _tx_offset
+
+## Flush queued TX until it falls to low_water_bytes or max_ms elapses.
+## Used for lossless exit flush / backpressure waits, never in a tick body.
+func wait_tx_drain(max_ms: int = 1000, low_water_bytes: int = 0) -> int:
+	var deadline: int = Time.get_ticks_msec() + maxi(1, max_ms)
+	while _peer != null and _peer.get_status() == StreamPeerTCP.STATUS_CONNECTED:
+		_peer.poll()
+		_flush_tx()
+		var pending: int = _tx_buf.size() - _tx_offset
+		if pending <= low_water_bytes:
+			return pending
+		if Time.get_ticks_msec() >= deadline:
+			return pending
+		OS.delay_msec(1)
+	return _tx_buf.size() - _tx_offset
+
 func close() -> void:
 	if _peer != null:
 		if _peer.get_status() == StreamPeerTCP.STATUS_CONNECTED:
+			if _tx_buf.size() - _tx_offset > 0:
+				wait_tx_drain(2000, 0)
 			_peer.disconnect_from_host()
 		_peer = null
 	_healthy = false
@@ -248,7 +274,6 @@ func publish_many(entries: Array) -> Array:
 		valid_indices.append(i)
 	if data.is_empty() or not _queue_line(data):
 		return results
-	_peer.poll()
 	for idx in valid_indices:
 		results[int(idx)] = 1
 	return results

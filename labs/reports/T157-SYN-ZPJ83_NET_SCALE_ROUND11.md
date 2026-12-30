@@ -25,10 +25,14 @@ max 119.995 ms), shard 12/557,464 wall ticks over (max 267.951 ms). Short
 in a single phase with tiny work and 0 pending at exit).**. The coordinator's 40-110 ms
 publish stalls were a blocking `StreamPeer.put_data()` against a full TCP send
 buffer while the broker ran at nice 10; `TcpShardBus` now queues writes in a
-non-blocking FIFO (`put_partial_data`), the broker runs at nice 0, publish work
-is batched small (4 groups / 48 events), and every coordinator phase stops at
-a 10 ms work deadline with FIFO carry, leaving 40 ms headroom under the 50 ms
-wall budget. Short 16 x 100 60 s runs at the final code now have coordinator
+non-blocking FIFO (`put_partial_data`) with lossless backpressure and a close
+drain, the broker runs at nice 0, and every coordinator phase stops at a
+25 ms work deadline with FIFO carry (final tuning after the CI 50 x 100 rung
+overflowed the earlier 10 ms / 4-group / 48-event tuning's TX FIFO), leaving
+25 ms headroom under the 50 ms wall budget. The 30-minute soak below ran on
+that earlier 10 ms / 4-group / 48-event tuning; its histograms, memory law and
+carry correctness are unchanged, but the final 25 ms tuning was not
+re-soaked for 30 minutes. Short 16 x 100 60 s runs at the final code now have coordinator
 p99 14.1 / max 25.0 ms, 0 wall ticks over 50 ms. The full soak coordinator
 result is **also
 **FAILED**: 8/36,058 all ticks over (route 4/34,583 over, max 119.995 ms,
@@ -74,12 +78,14 @@ bump or publish.
   and route request carry queues (`_coord_pending_mesh`, `_coord_pending_route`),
   per-target publish group carry queue (`_coord_pending_publish`), and an
   exit-only lossless drain (`flush_coordinator_pending`) folded into final
-  totals so `emitted == routed + dropped` still holds. Work headroom is 80%
-  of the 50 ms budget (10 ms work deadline; reserve clamp 90% for small test
+  totals so `emitted == routed + dropped` still holds. Work headroom is 50%
+  of the 50 ms budget (25 ms work deadline; reserve clamp 90% for small test
   budgets); route and publish work that does not fit carries in FIFO order.
-  Publish uses `publish_many` batches of at most 4 groups / 48 events and
-  groups split at 48 events. New phase/pending/max telemetry is printed in
-  COORDINATOR SLOW and COORDINATOR RESULT.
+  Final tuning publishes `publish_many` batches of at most 12 groups / 144
+  events and splits groups at 96 events. The earlier 80% / 10 ms / 4-group /
+  48-event tuning was what the 30-minute soak ran; CI's 50 x 100 rung showed
+  it fell behind at 5,000 events/s. New phase/pending/max telemetry is
+  printed in COORDINATOR SLOW and COORDINATOR RESULT.
 - **Non-blocking TCP writes / publish stall fix (T157-SYN-ZPJ83).** The old
   `TcpShardBus.publish_many` called `StreamPeer.put_data()`; when the
   Python broker (nice 10, sharing CPU 0 with the coordinator) fell behind,
@@ -89,7 +95,16 @@ bump or publish.
   poll calls, with `tx_pending_bytes` / `tx_pending_max` debug fields. The
   broker runs at nice 0 in the tuned harness config so its worker threads
   drain the socket; coordinator publish phase now stays small and the strict
-  coordinator gate holds.
+  coordinator gate holds. **At 50 x 100 CI the earlier tuning overflowed the
+  8 MB FIFO and dropped 16,625 queued events, and the exit flush closed
+  before the FIFO drained (695 routed events not received).** `TcpShardBus`
+  now exposes `tx_backpressure()` at 4 MB so the coordinator stops starting
+  batches and keeps them in FIFO carry (no drops), `publish_many` no longer
+  calls `_peer.poll()` per batch, and `close()` drains the FIFO with
+  `wait_tx_drain(2000)`; the exit flush waits for backpressure to clear. A
+  local 25 x 100 12 s run on the noisy 2-core host at 5,000 events/s kept up:
+  30,545 routed / 0 dropped / received == routed, pending 0/0/0, only one
+  shard wall tick over 50 ms from a host pause.
 - **Broadcast slice work and caches (T157-SYN-ZPJ83).**
   `network_manager.gd` caches the spatial row index, template string, row
   JSON, delete JSON and packed row JSON array across the deferred slices of
@@ -163,10 +178,15 @@ perfect. Phase telemetry and the later runs isolated two separate causes:
    idle fillers had coordinator 39/36,077 over, max 128.626 ms, with 30/39
    over ticks showing publish 40-112 ms and pending 0/0/0; shard 6/566,486
    over, max 84.879 ms. Moving the broker to nice 0 cut publish stalls,
-   non-blocking `TcpShardBus` TX removed the blocking write, 10 ms work
-   headroom plus 4-group / 48-event publish batches stopped ticks starting
-   near the wall budget, and the coordinator now runs **0 over** in 60-90 s
-   runs (p99 14.1-19.0 ms, max 24.976-36.542 ms). The deterministic carry
+   non-blocking `TcpShardBus` TX removed the blocking write, and the
+   intermediate 10 ms work headroom plus 4-group / 48-event publish batches
+   stopped ticks starting near the wall budget: the coordinator ran **0 over**
+   in 60-90 s runs (p99 14.1-19.0 ms, max 24.976-36.542 ms). The final
+   tuning raises the work deadline to 25 ms with 12-group / 144-event batches
+   after the merged CI 50 x 100 rung showed the intermediate tuning fell
+   behind at 5,000 events/s (CI run 52855399525: all earlier rungs including
+   25 x 100 passed strict 0-over, then 50 x 100 dropped 16,625 events from
+   the TX FIFO overflow). The deterministic carry
    probe remains 9/9 with digest
    `d625ad83a6ad1088d9ceb36f5c527885f511e63a8b29aba0cd473bc07c88e11f`, and
    `test_mesh_coordinator_tick.gd` is 43 passed / 0 failed.

@@ -1466,13 +1466,20 @@ coordinator +1.9 MB). New `game/core/mesh/tick_latency_hist.gd` keeps fixed
 bins (0..60000 ms) with bounded RTT. Final 30-minute soak RSS: coordinator 146,080 KB flat, shards 192,572 -> 192,620 KB (+0.02%), guests 189,968 -> 190,376 KB (+0.21%), total 528,620 -> 529,076 KB (+0.5 MB / +0.09%); all <2% after 30 s and flat after 5 min (0.0 MB / +0.00% to +0.02% within max(1.0 MB, 1.00%)).
 
 **Coordinator budget, carry and publish fix.** `CoordinatorService` now bounds
-every tick phase under a 10 ms work deadline (80% of the 50 ms budget;
+every tick phase under a 25 ms work deadline (50% of the 50 ms budget;
 reserve clamp 90% for small budgets), with FIFO carry queues for mesh mail,
 route requests and publish groups, budgeted line-boundary bus poll, exit-only
-lossless drain folded into totals, and small `publish_many` batches (4 groups
-/ 48 events; groups split at 48). `TcpShardBus` now uses a bounded 8 MB TX FIFO
-flushed with `put_partial_data`, removing the 40-112 ms blocking
-`StreamPeer.put_data()` publish stalls; tuned runs use `BROKER_NICE=0`.
+lossless drain folded into totals, and `publish_many` batches (final 12 groups
+/ 144 events; groups split at 96). `TcpShardBus` now uses a bounded 8 MB TX
+FIFO flushed with `put_partial_data` at 4 MB backpressure (no dropped carry),
+a close drain, and no per-batch poll, removing the 40-112 ms blocking
+`StreamPeer.put_data()` publish stalls; tuned runs use `BROKER_NICE=0`. The
+30-minute soak below ran on the intermediate 10 ms deadline / 4-group /
+48-event tuning; after merging cairn's 25 x 100 / 50 x 100 CI rungs, CI run
+52855399525 passed 6 x 100 60 s, wide, hard-stall, production and 25 x 100
+with strict 0-over, then 50 x 100 showed the TX FIFO overflow drop; the final
+tuning fixed it (local 25 x 100 12 s: 30,545 routed / 0 dropped / received ==
+routed / pending 0/0/0, one shard wall tick over from a host pause).
 `network_manager.gd` caches spatial index, template, row/delete JSON and
 packed row JSON across deferred broadcast slices and computes visibility by
 row index; shard scripts reuse one state bundle across slices, clamp

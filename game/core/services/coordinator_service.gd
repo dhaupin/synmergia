@@ -57,19 +57,21 @@ const COORDINATOR_TICK_BUDGET_US: int = 50000
 const COORDINATOR_DRAIN_RESERVE_US: int = 2000
 ## Round 11 strict wall gate: stop starting new coordinator work well before
 ## the 50 ms wall budget so OS scheduling jitter or a host pause cannot push a
-## tick over. At the default 50 ms budget 80% reserve leaves a 10 ms work
-## deadline; excess route/publish work carries in FIFO order and drains on the
-## next ticks (the 6 ms median leaves spare capacity). Shards keep their
-## 50 ms budget and rely on a short broadcast slice + carry queues.
-const COORDINATOR_WORK_HEADROOM_PCT: int = 80
+## tick over. At the default 50 ms budget 50% reserve leaves a 25 ms work
+## deadline so 5,000 events/s stays inside the budget; excess route/publish
+## work carries in FIFO order and drains on the next ticks (the 6 ms median
+## leaves spare capacity). Shards keep their 50 ms budget and rely on a short
+## broadcast slice + carry queues.
+const COORDINATOR_WORK_HEADROOM_PCT: int = 50
 const COORDINATOR_MESH_POLL_MAX_US: int = 2000
 ## Publish at most this many route groups / events per publish_many syscall
-## so one batch can never swallow the whole tick deadline.
-const COORDINATOR_PUBLISH_BATCH_GROUPS: int = 4
-const COORDINATOR_PUBLISH_BATCH_EVENTS: int = 48
+## so one batch can never swallow the whole tick deadline while keeping the
+## syscall count low at 5,000 events/s / 50 target shards.
+const COORDINATOR_PUBLISH_BATCH_GROUPS: int = 12
+const COORDINATOR_PUBLISH_BATCH_EVENTS: int = 144
 ## A per-target routed group is split after this many events so one publish
 ## call stays small under a backlog drain.
-const COORDINATOR_PUBLISH_GROUP_MAX: int = 48
+const COORDINATOR_PUBLISH_GROUP_MAX: int = 96
 const MSG_SHARD_ROUTE := "shard_route"
 const MSG_SHARD_ROUTED := "shard_routed"
 const _RATE_LIMIT_WINDOW_SEC: float = 1.0
@@ -846,6 +848,8 @@ func _publish_pending_under(deadline_us: int, budgeted: bool, active, out: Dicti
 	while i < n:
 		if budgeted and Time.get_ticks_usec() >= deadline_us:
 			break
+		if active.has_method("tx_backpressure") and bool(active.tx_backpressure()):
+			break
 		if use_many:
 			var entries: Array = []
 			var entry_indices: Array = []
@@ -1033,6 +1037,10 @@ func flush_coordinator_pending() -> Dictionary:
 		var guard: int = 0
 		while (not _coord_pending_route.is_empty() or not _coord_pending_publish.is_empty()) and guard < 10000:
 			guard += 1
+			if active.has_method("tx_backpressure") and bool(active.tx_backpressure()):
+				if active.has_method("wait_tx_drain"):
+					active.wait_tx_drain(50, 0)
+				continue
 			_publish_pending_under(0, false, active, out)
 			_route_pending_under(0, false, out)
 			_publish_pending_under(0, false, active, out)
