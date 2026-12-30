@@ -1454,12 +1454,18 @@ static func _build_grass_batch(layer, blades: Array, node: Node3D, key: int = -1
 	var lush: Array = []
 	var gold: Array = []
 	var reed: Array = []
+	var kelp: Array = []
+	var ripples: Array = []
 	for b in blades:
+		if bool(b.get("ripple", false)):
+			ripples.append(b)
 		match int(b.get("species", GrassCarpet.SPECIES_LUSH)):
 			GrassCarpet.SPECIES_GOLD, GrassCarpet.SPECIES_OLIVE:
 				gold.append(b)
 			GrassCarpet.SPECIES_REED:
 				reed.append(b)
+			GrassCarpet.SPECIES_KELP:
+				kelp.append(b)
 			_:
 				lush.append(b)
 	var flat: bool = not blades.is_empty() and bool(blades[0].get("flat", false))
@@ -1484,6 +1490,17 @@ static func _build_grass_batch(layer, blades: Array, node: Node3D, key: int = -1
 		built.append("GrassReeds")
 		if head == null:
 			head = rnode
+	if not kelp.is_empty():
+		# T146 submerged kelp / weed bed (standing water 1.0-2.8 m deep).
+		var knode: Node3D = _grass_instances(layer, node, key, "GrassKelp", kelp, _shared_kelp_mesh(layer),
+			_meadow_kelp_material(layer, flat), "_grass_kelp")
+		built.append("GrassKelp")
+		if head == null:
+			head = knode
+	if not ripples.is_empty():
+		# T146: ripple rings at the waterline of every wading reed.
+		_ripple_instances(layer, node, key, ripples)
+		built.append("GrassRipples")
 	if not flat:
 		var seeds: Array = []
 		var blooms: Array = []
@@ -1577,6 +1594,8 @@ static func _grass_instances(layer, node: Node3D, key: int, child_name: String, 
 				sc = float(b.get("red_scale", 1.0))
 				use_yaw = float(b.get("head_yaw", yaw))
 				col = _red_accent_tone_color(tone)
+			"_grass_kelp":
+				col = _kelp_tone_color(tone)
 		var basis := Basis(east, up, east.cross(up)).rotated(up, use_yaw).scaled(Vector3.ONE * sc)
 		mm.set_instance_transform(i, Transform3D(basis, seat))
 		mm.set_instance_color(i, col)
@@ -1807,6 +1826,79 @@ static func _shared_reed_mesh(layer) -> Mesh:
 			st.set_normal(blade_normal)
 			st.set_color(tip_col)
 			st.add_vertex(tip)
+	layer._mesh_registry[key] = st.commit()
+	return layer._mesh_registry[key]
+
+
+
+## T146 KELP / submerged weed bed: 6 broad ribbon blades (0.55-1.55 m) over a
+## 0.26 m root disc, each blade a two-segment curved ribbon (root -> mid ->
+## tip, 4 tris a side), root dark olive green -> sunlit green tip, every
+## normal the ground's (0, 1, 0). 48 tris, 108 verts. Zero textures; the
+## still-water sheet's depth falloff reads it as the blue-green kelp bed.
+static func _shared_kelp_mesh(layer) -> Mesh:
+	var key: String = "kelp_mesh"
+	if layer._mesh_registry.has(key):
+		return layer._mesh_registry[key]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 0x4E1B77
+	var nrm := Vector3.UP
+	var root_col := Color(0.035, 0.085, 0.045)
+	var mid_col := Color(0.10, 0.24, 0.10)
+	var tip_a := Color(0.20, 0.42, 0.16)
+	var tip_b := Color(0.34, 0.52, 0.20)
+	var blades: int = 6
+	for b in range(blades):
+		var ang: float = TAU * (float(b) + rng.randf_range(-0.25, 0.25)) / float(blades)
+		var radial := Vector3(cos(ang), 0.0, sin(ang))
+		var side := Vector3(-sin(ang), 0.0, cos(ang))
+		var root: Vector3 = radial * rng.randf_range(0.02, 0.24)
+		var h: float = rng.randf_range(0.55, 1.55)
+		var lean: float = rng.randf_range(0.10, 0.36)
+		var wide: float = rng.randf_range(0.055, 0.105)
+		var tone: float = rng.randf()
+		var mid: Vector3 = root + radial * (lean * 0.35) + Vector3(0.0, h * 0.55, 0.0)
+		var tip: Vector3 = root + radial * lean + Vector3(0.0, h, 0.0)
+		var tip_col: Color = tip_a.lerp(tip_b, tone)
+		for plane in range(2):
+			var wv: Vector3 = (side * (wide * 0.55)) if plane == 0 else (radial * (wide * 0.45))
+			var wm: Vector3 = wv * 1.45
+			# root -> mid (a quad)
+			for tri in [[root - wv, root + wv, mid + wm], [root - wv, mid + wm, mid - wm]]:
+				var cols: Array = [root_col, root_col, mid_col]
+				for k in range(3):
+					st.set_normal(nrm)
+					st.set_color(cols[k])
+					st.add_vertex(tri[k])
+			# mid -> tip (a triangle)
+			for tri in [[mid - wm, mid + wm, tip]]:
+				var cols2: Array = [mid_col, mid_col, tip_col]
+				for k in range(3):
+					st.set_normal(nrm)
+					st.set_color(cols2[k])
+					st.add_vertex(tri[k])
+	layer._mesh_registry[key] = st.commit()
+	return layer._mesh_registry[key]
+
+
+
+## T146 REED RIPPLE quad: one flat 1 m quad in the model XZ plane (model +Y
+## up), 4 verts / 2 tris, normal +Y. The ripple shader draws two expanding
+## rings from the reed base; each wading reed scales it 0.7-1.2 m.
+static func _shared_ripple_mesh(layer) -> Mesh:
+	var key: String = "reed_ripple_mesh"
+	if layer._mesh_registry.has(key):
+		return layer._mesh_registry[key]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var nrm := Vector3.UP
+	var corners: Array = [Vector3(-0.5, 0.0, -0.5), Vector3(0.5, 0.0, -0.5), Vector3(0.5, 0.0, 0.5), Vector3(-0.5, 0.0, 0.5)]
+	for idx in [0, 1, 2, 0, 2, 3]:
+		st.set_normal(nrm)
+		st.set_color(Color.WHITE)
+		st.add_vertex(corners[idx])
 	layer._mesh_registry[key] = st.commit()
 	return layer._mesh_registry[key]
 
@@ -2254,6 +2346,86 @@ static func _blossom_material(layer) -> ShaderMaterial:
 static func _red_accent_material(layer) -> ShaderMaterial:
 	return _blade_material(layer, "redaccent_mat", Color.WHITE,
 		0.11, 0.46, 0.35, 1.4, 3.9, 0.6, 0.0, 0.0, false)
+
+
+
+## T146 kelp material: the grass-blade wind shader with a slow underwater
+## sway and a cool blue-green tint on the blades (the still-water sheet's depth
+## falloff adds the rest). Zero textures, WebGL2 safe.
+static func _meadow_kelp_material(layer, flat: bool = false) -> ShaderMaterial:
+	return _blade_material(layer, "kelp_mat_flat" if flat else "kelp_mat", Color(0.62, 0.86, 0.84),
+		0.20, 1.25, 0.30, 0.85, 4.6, 0.9, 0.0, 0.0, flat)
+
+
+
+## T146 kelp per-instance paint: deep green -> teal, never dry.
+static func _kelp_tone_color(tone: float) -> Color:
+	var a := Color(0.26, 0.46, 0.30)
+	var b := Color(0.44, 0.62, 0.40)
+	return a.lerp(b, clampf(tone, 0.0, 1.0))
+
+
+
+## T146 reed ripple material: data/shaders/reed_ripple.gdshader (unshaded
+## blend, zero textures); falls back to null when the file is absent.
+const REED_RIPPLE_SHADER_PATH: String = "res://data/shaders/reed_ripple.gdshader"
+
+static func _ripple_material(layer) -> Material:
+	var key: String = "reed_ripple_mat"
+	if layer._mesh_registry.has(key):
+		return layer._mesh_registry[key]
+	var mat: Material = null
+	if ResourceLoader.exists(REED_RIPPLE_SHADER_PATH):
+		var sh: Shader = load(REED_RIPPLE_SHADER_PATH) as Shader
+		if sh != null:
+			var sm := ShaderMaterial.new()
+			sm.shader = sh
+			sm.set_meta("reed_ripple", true)
+			mat = sm
+	layer._mesh_registry[key] = mat
+	return mat
+
+
+
+## T146: build the GrassRipples child of a grass chunk: one flat ring quad per
+## wading reed seated 3.5 cm above its own water surface (the blade's "ws").
+static func _ripple_instances(layer, node: Node3D, key: int, ripples: Array) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = _shared_ripple_mesh(layer)
+	mm.instance_count = ripples.size()
+	for i in range(ripples.size()):
+		var b: Dictionary = ripples[i]
+		var dir: Vector3 = b["dir"]
+		var up: Vector3 = dir
+		var hint := Vector3(0, 1, 0)
+		if absf(up.dot(hint)) > 0.999:
+			hint = Vector3(1, 0, 0)
+		var east: Vector3 = (hint - up * hint.dot(up)).normalized()
+		var ws: float = float(b.get("ws", b.get("h", 0.0)))
+		var seat: Vector3 = dir * (layer.radius_m + layer.ground_lift + ws + 0.035)
+		var sc: float = 0.70 + 0.55 * float(b.get("tone", 0.5))
+		var basis := Basis(east, up, east.cross(up)).rotated(up, float(b.get("yaw", 0.0))).scaled(Vector3.ONE * sc)
+		mm.set_instance_transform(i, Transform3D(basis, seat))
+		mm.set_instance_color(i, Color.WHITE)
+	var old = layer._chunk_child(key, "GrassRipples") if key >= 0 else null
+	if old == null:
+		old = node.get_node_or_null("GrassRipples")
+	if old != null:
+		if is_instance_valid(old):
+			if old.get_parent() != null:
+				old.get_parent().remove_child(old)
+			old.queue_free()
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "GrassRipples"
+	mmi.multimesh = mm
+	mmi.material_override = _ripple_material(layer)
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.add_child(mmi)
+	if key >= 0:
+		layer._chunk_child_set(key, "GrassRipples", mmi)
+	return mmi
 
 
 
@@ -2842,23 +3014,41 @@ static func _build_pinesapling(layer, inst: Dictionary, node: Node3D) -> void:
 ## T009 polish: a per-site tonal + warm/cool drift rides the biome hue, so a
 ## rock field batched behind one MultiMesh reads as many stones of one
 ## geology instead of one tint cloned across the hillside.
-static func _rock_color(layer, dir: Vector3) -> Color:
+static func _rock_color(layer, dir: Vector3, shore_gap: float = 9.0) -> Color:
 	var base: Color = Color(0.45, 0.42, 0.40)
 	match layer.provider.biome_id(dir):
 		TerrainGen.BiomeId.ALPINE, TerrainGen.BiomeId.TUNDRA:
-			base = Color(0.52, 0.54, 0.58)
+			base = Color(0.50, 0.52, 0.56)
 		TerrainGen.BiomeId.BADLANDS:
-			base = Color(0.52, 0.33, 0.24)
+			base = Color(0.52, 0.34, 0.25)
 		TerrainGen.BiomeId.DESERT:
-			base = Color(0.60, 0.52, 0.38)
+			base = Color(0.62, 0.54, 0.40)
 		TerrainGen.BiomeId.SWAMP:
-			base = Color(0.36, 0.40, 0.30)
+			base = Color(0.34, 0.38, 0.28)
+		TerrainGen.BiomeId.GRASSLAND, TerrainGen.BiomeId.SAVANNA, TerrainGen.BiomeId.STEPPE:
+			# T146 dry fields: gold-grey stone (warm, so the rock shader's moss
+			# law keeps most of its top faces bare).
+			base = Color(0.55, 0.50, 0.40)
+		TerrainGen.BiomeId.ALPINE_MEADOW:
+			base = Color(0.50, 0.49, 0.42)
+		TerrainGen.BiomeId.FOREST, TerrainGen.BiomeId.JUNGLE:
+			base = Color(0.44, 0.43, 0.38)
+		TerrainGen.BiomeId.SHORE:
+			base = Color(0.48, 0.46, 0.41)
 	var t: float = fposmod(sin(dir.x * 91.7 + dir.y * 37.3 + dir.z * 57.9 + 1.3) * 43758.5453, 1.0)
 	var warm: float = fposmod(sin(dir.x * 23.9 + dir.y * 71.1 + dir.z * 41.3 + 0.7) * 24634.6345, 1.0)
 	var c: Color = base.lerp(base.lightened(0.20), 0.18 + 0.64 * t)
-	return Color(clampf(c.r * (0.97 + 0.09 * warm), 0.0, 1.0),
+	c = Color(clampf(c.r * (0.97 + 0.09 * warm), 0.0, 1.0),
 		clampf(c.g * (0.98 + 0.04 * (1.0 - warm)), 0.0, 1.0),
 		clampf(c.b * (0.93 + 0.09 * (1.0 - warm)), 0.0, 1.0))
+	# T146 near water: darker and mossier. shore_gap is ground minus water
+	# surface (metres; negative above the line, positive under water). Within
+	# 2.5 m of the waterline the stone darkens and leans moss green, and the
+	# rock shader's moss law (cooler, darker tint) greens its top faces.
+	if shore_gap < 2.5:
+		var wet_k: float = clampf(1.0 - shore_gap / 2.5, 0.0, 1.0)
+		c = c.darkened(0.30 * wet_k).lerp(Color(0.33, 0.41, 0.29), 0.38 * wet_k)
+	return c
 
 
 
@@ -2890,6 +3080,10 @@ static func _build_rock_batch(layer, rocks: Array, node: Node3D) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
+	# T146: the custom channel carries the LOCAL waterline for the rock detail
+	# shader's wet dark base: x = water surface above the instance origin (m),
+	# y = 1 when the stone stands in or at local water (0 = dry).
+	mm.use_custom_data = true
 	mm.mesh = _rock_mesh(layer, 1.0, 2.0, 3)
 	mm.instance_count = total
 	var i: int = 0
@@ -2901,7 +3095,10 @@ static func _build_rock_batch(layer, rocks: Array, node: Node3D) -> void:
 		var r: float = TerrainGen.ROCK_RADIUS * float(inst["scale"])
 		mm.set_instance_transform(i, Transform3D(_rock_batch_basis(layer, dir, float(inst["yaw"]), r),
 			dir * (seat + TerrainGen.ROCK_EMBED)))
-		mm.set_instance_color(i, _rock_color(layer, dir))
+		var gap: float = float(inst.get("shore_gap", 9.0))
+		var water: float = float(inst.get("water", 0.0))
+		mm.set_instance_color(i, _rock_color(layer, dir, gap))
+		mm.set_instance_custom_data(i, Color(water - TerrainGen.ROCK_EMBED, 1.0 if water > 0.0 else 0.0, 0.0, 0.0))
 		i += 1
 		rocks_n += 1
 		# The scree collar (v7): rubble on the rock's rim, two tints darker.
@@ -2911,7 +3108,8 @@ static func _build_rock_batch(layer, rocks: Array, node: Node3D) -> void:
 			mm.set_instance_transform(i, Transform3D(
 				Basis(Vector3.UP, 0.0).scaled(Vector3(sr, sr, sr)),
 				sdir * (seat + TerrainGen.ROCK_EMBED * 0.4)))
-			mm.set_instance_color(i, _rock_color(layer, sdir).darkened(0.25))
+			mm.set_instance_color(i, _rock_color(layer, sdir, gap).darkened(0.25))
+			mm.set_instance_custom_data(i, Color(0.0, 0.0, 0.0, 0.0))
 			i += 1
 			scree_n += 1
 	var mmi := MultiMeshInstance3D.new()

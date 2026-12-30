@@ -1,0 +1,123 @@
+// STILL WATER -- T146: the standing-water sheet (lakes, ponds, rivers) on the
+// clipmap's second surface. Replaces the flat tinted StandardMaterial3D that
+// drew from 0.35 m up as one glass plate.
+//
+// Vertex contract (built by globe_clipmap._add_water / _water_arrays_for):
+//   COLOR  = provider.water_tint(climate + depth)   the climate tint
+//   UV.x   = water depth over the ground at this corner, in metres
+//   NORMAL = the radial up at the sheet
+// Depth drives everything: opacity, colour falloff and the foam line.
+//   * Shallow (0.10 m .. CLEAR_DEPTH): nearly clear so the bed, its stones and
+//     the green weed read through the sheet.
+//   * Deep: teal then deep blue-green; thick.
+//   * Foam: a broken white line where the sheet meets the land (depth <
+//     FOAM_DEPTH_M), breathing with one lapping harmonic.
+//   * Ripples: two drifting wave trains perturb the normal so the sun glints
+//     (specular sparkle on open water, never a flat sheet).
+//   * Seen from below (back face): the sheet thickens and leans deep blue-green
+//     -- the underwater light falloff of the kelp bed (rewild_6).
+// WebGL2 / Compatibility safe: zero texture units, no screen or depth reads.
+shader_type spatial;
+render_mode blend_mix, depth_draw_never, cull_disabled, specular_schlick_ggx, shadows_disabled;
+
+// Mirrors core/world/water_clarity.gd (pinned by test_meadow_rocks_t146.gd).
+uniform float u_min_depth : hint_range(0.02, 1.0) = 0.10;
+uniform float u_clear_depth : hint_range(0.1, 4.0) = 0.90;
+uniform float u_deep_depth : hint_range(0.5, 12.0) = 3.20;
+uniform float u_clear_alpha : hint_range(0.0, 1.0) = 0.14;
+uniform float u_deep_alpha : hint_range(0.0, 1.0) = 0.90;
+uniform float u_alpha_power : hint_range(0.2, 2.0) = 0.62;
+uniform vec3 u_teal_tint : source_color = vec3(0.09, 0.33, 0.31);
+uniform vec3 u_deep_tint : source_color = vec3(0.05, 0.17, 0.22);
+uniform float u_foam_depth_m : hint_range(0.02, 1.0) = 0.16;
+uniform vec3 u_foam_color : source_color = vec3(0.90, 0.94, 0.95);
+uniform float u_foam_alpha : hint_range(0.0, 1.0) = 0.92;
+uniform float u_under_alpha_add : hint_range(0.0, 0.6) = 0.30;
+uniform float u_under_deep_mix : hint_range(0.0, 1.0) = 0.55;
+uniform float u_ripple_amp : hint_range(0.0, 1.0) = 0.30;
+uniform float u_ripple_scale : hint_range(0.05, 4.0) = 0.55;
+uniform float u_sparkle : hint_range(0.0, 1.0) = 0.55;
+uniform float u_roughness : hint_range(0.02, 1.0) = 0.08;
+
+varying float v_depth;
+varying vec2 v_loc;
+varying vec3 v_up;
+
+float _w_hash(vec2 p) {
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+float _w_noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	float a = _w_hash(i);
+	float b = _w_hash(i + vec2(1.0, 0.0));
+	float c = _w_hash(i + vec2(0.0, 1.0));
+	float d = _w_hash(i + vec2(1.0, 1.0));
+	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+float _w_fbm(vec2 p) {
+	return 0.55 * _w_noise(p) + 0.30 * _w_noise(p * 2.07 + vec2(3.1, 1.7))
+		+ 0.15 * _w_noise(p * 4.30 + vec2(7.7, 2.9));
+}
+
+void vertex() {
+	v_depth = UV.x;
+	v_loc = VERTEX.xz;
+	v_up = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+
+void fragment() {
+	float depth = max(v_depth, 0.0);
+	vec3 tint = COLOR.rgb;
+	// Depth colour falloff: clear climate tint -> teal -> deep blue-green.
+	vec3 c = mix(tint, u_teal_tint, smoothstep(u_clear_depth * 0.35, u_clear_depth * 1.6, depth));
+	c = mix(c, u_deep_tint, smoothstep(u_deep_depth, u_deep_depth * 1.9, depth));
+	// Opacity: clear shallow water (bed, stones, weed), thick deep water.
+	float k = clamp((depth - u_min_depth) / max(u_deep_depth - u_min_depth, 0.01), 0.0, 1.0);
+	float a = mix(u_clear_alpha, u_deep_alpha, pow(k, u_alpha_power));
+	if (depth <= u_min_depth) {
+		a = 0.0;
+	}
+	// Ripple trains: two drifting harmonics perturb the normal.
+	vec2 w = v_loc * u_ripple_scale;
+	float t = TIME;
+	vec2 g1 = vec2(cos(w.x * 0.9 + w.y * 0.4 + t * 1.7), cos(w.x * -0.3 + w.y * 1.1 + t * 1.3));
+	vec2 g2 = vec2(cos(w.x * 2.3 - w.y * 1.7 + t * 2.9 + 1.7), cos(w.x * 0.8 + w.y * 2.7 - t * 2.3 + 0.4));
+	vec2 g = (g1 * 0.62 + g2 * 0.38) * u_ripple_amp;
+	// Foam line at the land contact: depth < band, broken, lapping.
+	float lap = 0.5 + 0.5 * sin(t * 1.35 + v_loc.x * 0.11 + v_loc.y * 0.07);
+	float band = u_foam_depth_m * (0.80 + 0.50 * lap);
+	float foam_band = 1.0 - smoothstep(0.0, band, depth);
+	float fn = _w_fbm(v_loc * 1.9 + vec2(t * 0.35, t * 0.11)) * 0.6
+		+ _w_noise(v_loc * 5.3 + vec2(t * 0.22, 2.1)) * 0.4;
+	float foam = clamp(foam_band * smoothstep(0.30, 0.62, fn) * u_foam_alpha, 0.0, u_foam_alpha);
+	// Open-water sparkle: fine glints fade in past the shallows.
+	float sp = smoothstep(0.74, 0.97, _w_noise(v_loc * 6.5 + vec2(t * 0.9, t * -0.6)) * 0.6
+		+ _w_noise(v_loc * 17.0 + vec2(t * -1.3, t * 0.7)) * 0.4);
+	float spark = sp * u_sparkle * smoothstep(0.35, 1.2, depth) * (1.0 - foam_band);
+	vec3 alb = mix(c, u_foam_color, foam);
+	alb = mix(alb, vec3(0.95, 0.97, 0.98), spark * 0.55);
+	float alpha = max(a, foam * 0.95);
+	// The underwater side: seen from below the sheet leans to the blue-green
+	// falloff and thickens, so the kelp bed reads through coloured water.
+	if (!FRONT_FACING) {
+		alb = mix(alb, u_deep_tint * 1.15 + vec3(0.02, 0.10, 0.08), u_under_deep_mix);
+		alpha = clamp(alpha + u_under_alpha_add, 0.0, 0.95);
+	}
+	ALBEDO = alb;
+	ALPHA = clamp(alpha, 0.0, 0.96);
+	vec3 up = normalize(v_up);
+	vec3 ref = abs(up.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+	vec3 ea = normalize(cross(ref, up));
+	vec3 nb = cross(up, ea);
+	vec3 wn = normalize(up + ea * g.x + nb * g.y);
+	if (!FRONT_FACING) {
+		wn = -wn;
+	}
+	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
+	ROUGHNESS = clamp(mix(u_roughness + (1.0 - sp) * 0.05, 0.55, foam), 0.02, 1.0);
+	SPECULAR = 0.62;
+}

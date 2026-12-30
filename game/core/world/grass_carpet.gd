@@ -19,12 +19,16 @@ extends RefCounted
 
 const Tier = preload("res://core/world/quality_tier.gd")
 const PropChunk = preload("res://core/frame/geometry/prop_chunk.gd")
+const WaterClarity = preload("res://core/world/water_clarity.gd")
 
 ## Species ids (the builders pick the mesh + paint law from these).
 const SPECIES_LUSH: int = 0
 const SPECIES_OLIVE: int = 1
 const SPECIES_GOLD: int = 2
 const SPECIES_REED: int = 3
+## T146: submerged kelp / weed bed, standing water deeper than the wading
+## reed line (see water_clarity.gd KELP_MIN_DEPTH .. KELP_MAX_DEPTH).
+const SPECIES_KELP: int = 4
 
 ## Wildflower mix (third layer). HEATH is the old pink-to-purple pick;
 ## PINK and PURPLE are the T144 drift kinds (small pink and purple heads
@@ -41,25 +45,28 @@ const BLOOM_PURPLE: int = 5
 ## metres around the viewer, its detail scale for the sparse layers and
 ## whether the flatter LOW look is used (flat shader, no sparse layers).
 ## `cap` is the per-chunk budget ceiling (sites in one full square cell, edge
-## x edge = 2 x chunk_area_km2): 9k LOW, 60k MEDIUM, 62k HIGH before the tier
+## x edge = 2 x chunk_area_km2): 9k LOW, 82k MEDIUM, 88k HIGH before the tier
 ## grass mult in data/quality/q_*.tres (0.35 / 0.7 / 1.0). T144 raised MEDIUM
-## and HIGH from the T143 235k/20k and 280k/31k: in-game MEDIUM's per-area
-## field is 518k sites/km2 (was 164k), HIGH's 760k (was 280k): HIGH is +47%
-## over MEDIUM where T143 had +70%, and the larger HIGH disc (210 m vs 130 m)
-## then carries the denser tier. A full MEDIUM cell asks 55.9k sites (under
-## its 60k cap); a full HIGH cell asks 82.1k and is capped at 62k. Measured
-## base clumps in the stop disc (section 5 of the T144 report): about 1.0k
-## LOW, 21.4k MEDIUM (was 6.9k base; control 37.8k), 63.8k HIGH.
+## and HIGH from the T143 235k/20k and 280k/31k; T146 raised them again to
+## close the round-18 gap (MEDIUM base clumps were 57% of the control):
+## in-game MEDIUM's per-area field is 770k sites/km2 (was 518k), HIGH's 1.15M
+## (was 760k): HIGH is +49% over MEDIUM, and the larger HIGH disc (210 m vs
+## 130 m) carries the denser tier. A full MEDIUM cell asks 83.1k sites and is
+## capped at 82k; a full HIGH cell asks 86.9k (under its 88k cap). Measured
+## base clumps in the stop disc: about 1.0k LOW, 31-32k MEDIUM (was 21.4k;
+## control 37.8k), 88-96k HIGH.
 const TIER := {
 	"low": {"radius_m": 70.0, "sites_km2": 150000.0, "detail": 0.30, "flat": true, "cap": 9000},
-	"medium": {"radius_m": 130.0, "sites_km2": 740000.0, "detail": 0.65, "flat": false, "cap": 60000},
-	"high": {"radius_m": 210.0, "sites_km2": 760000.0, "detail": 1.00, "flat": false, "cap": 62000},
+	"medium": {"radius_m": 130.0, "sites_km2": 1100000.0, "detail": 0.65, "flat": false, "cap": 82000},
+	"high": {"radius_m": 210.0, "sites_km2": 1150000.0, "detail": 1.00, "flat": false, "cap": 88000},
 }
 const TIER_FALLBACK: String = "high"
 
 ## The chunk child nodes a grass carpet can own. "Grass" is the base lush
-## carpet (the pinned node name); the rest are the T143 layers.
-const CHILD_NAMES := ["Grass", "GrassLush", "GrassGold", "GrassReeds", "GrassSeeds", "GrassBlooms", "GrassRed"]
+## carpet (the pinned node name); the rest are the T143 layers. T146 adds the
+## submerged kelp / weed bed ("GrassKelp") and the ripple rings wading reeds
+## put on the water they stand in ("GrassRipples").
+const CHILD_NAMES := ["Grass", "GrassLush", "GrassGold", "GrassReeds", "GrassSeeds", "GrassBlooms", "GrassRed", "GrassKelp", "GrassRipples"]
 
 ## Chunk band: a chunk is enqueued when its centre is inside
 ## max(near_floor, radius + BAND_PAD) and dropped when it leaves
@@ -268,9 +275,37 @@ static func wade_weight(g: Dictionary) -> float:
 	return clampf(1.0 - 0.85 * k, 0.15, 1.0)
 
 
+## T146 kelp law: depth of standing water over the ground in metres when it
+## lies in the submerged weed band (deeper than the wading reed line, no
+## deeper than KELP_MAX_DEPTH); 0 outside. The sea is never kelp here (the
+## opaque sea shell hides the sea bed; this bed is the lake / pond sheet).
+static func kelp_depth(g: Dictionary) -> float:
+	if float(g.get("sea_gap", 99.0)) <= 0.0:
+		return 0.0
+	var d: float = -float(g.get("water_gap", 99.0))
+	if not WaterClarity.kelp_depth_ok(d):
+		return 0.0
+	return d
+
+
+static func kelp_ok(g: Dictionary) -> bool:
+	return kelp_depth(g) > 0.0
+
+
+## Kelp placement weight at a site: 0 outside the kelp band, peaked over the
+## 1.2-1.9 m bed and thinning toward both edges (water_clarity.kelp_weight).
+static func kelp_weight(g: Dictionary) -> float:
+	var d: float = kelp_depth(g)
+	if d <= 0.0:
+		return 0.0
+	return WaterClarity.kelp_weight(d)
+
+
 static func species_for(g: Dictionary, dry: float) -> int:
 	if wade_ok(g):
 		return SPECIES_REED
+	if kelp_ok(g):
+		return SPECIES_KELP
 	if float(g.get("grass", 0.0)) < SPLAT_MIN_GRASS:
 		return SPECIES_LUSH
 	if shore_k(g) >= REED_SHORE_MIN:
@@ -317,7 +352,7 @@ static func drift_roll(dir: Vector3) -> float:
 
 
 static func bloom_kind(sp: int, roll: float, pick: float, detail: float = 1.0, drift: float = 0.5) -> int:
-	if sp == SPECIES_REED:
+	if sp == SPECIES_REED or sp == SPECIES_KELP:
 		return BLOOM_NONE
 	var patch: float = smoothstep(0.60, 0.84, clampf(drift, 0.0, 1.0))
 	if roll >= float(BLOOM_P.get(sp, 0.0)) * detail * (0.24 + 1.75 * patch):
@@ -342,7 +377,7 @@ static func seed_head(sp: int, roll: float, detail: float) -> bool:
 
 
 static func red_accent(sp: int, roll: float, detail: float) -> bool:
-	if sp == SPECIES_REED:
+	if sp == SPECIES_REED or sp == SPECIES_KELP:
 		return false
 	return roll < float(RED_P.get(sp, 0.0)) * detail
 
@@ -356,6 +391,9 @@ static func classify(dir: Vector3, g: Dictionary, yaw: float, detail: float) -> 
 	if sp == SPECIES_REED:
 		# Reeds at the waterline stay green even on a dry shoreline.
 		dry *= 0.35
+	elif sp == SPECIES_KELP:
+		# Submerged weed stays deep green; no sparse layers ride it.
+		dry = 0.0
 	elif float(g.get("moisture", 0.0)) >= 0.68:
 		dry = minf(dry, 0.20)
 	var seed: bool = seed_head(sp, float(rolls["seed"]), detail)

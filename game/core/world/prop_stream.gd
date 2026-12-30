@@ -51,7 +51,7 @@ const BUILD_BUDGET_MS: int = 3
 ## 62,000-site chunk budget and MEDIUM's 60,000-site budget fit under it (the
 ## T143 ceiling would have clamped both back to 32,000). The per-frame derive
 ## slice (GRASS_BUDGET_MS 3.0 ms) is unchanged.
-const GRASS_PER_CHUNK_CAP: int = 64000
+const GRASS_PER_CHUNK_CAP: int = 90000
 const TREE_SHAPE := PropLayout.TREE_SHAPE
 const NEAR_RADIUS_M: float = 220.0
 const GRASS_NEAR_M: float = 260.0
@@ -771,7 +771,9 @@ static func _grass_lattice_step(layer, key: int, job: Dictionary, t0: int, budge
 	var accept_sum: float = 0.0
 	var inside: int = 0
 	for k in range(total):
-		for f in range(7):
+		# T146: all LAT_FIELDS (not just the 7 splat weights), so the kelp law
+		# below can read sea_gap / water_gap from the node.
+		for f in range(nf):
 			probe[fields[f]] = buf[k * stride + f]
 		var fw: float = 1.0
 		if viewer != Vector3.ZERO:
@@ -783,6 +785,14 @@ static func _grass_lattice_step(layer, key: int, job: Dictionary, t0: int, budge
 			var dw: float = GrassCarpet.density_w(probe)
 			grass_sum += dw
 			accept_sum += fw * dw
+		elif GrassCarpet.kelp_ok(probe):
+			# T146 kelp / submerged weed bed: open-water nodes in the 1.0-2.8 m
+			# band count toward the chunk budget too (at half weight, so a
+			# kelp stand stays inside the grass tier's triangle budget), or
+			# the grass-only grass_sum starves a lake chunk of its bed.
+			var kw: float = GrassCarpet.kelp_weight(probe) * 0.5
+			grass_sum += kw
+			accept_sum += fw * kw
 	grass_sum /= float(total)
 	accept_sum /= float(total)
 	# Only the chunk's own slice of the disc is planted: the target is the
@@ -868,6 +878,7 @@ static func _grass_advance(layer, budget_ms: float) -> void:
 					continue
 				var site: Dictionary = job["site"]
 				var is_wade: bool = false
+				var is_kelp: bool = false
 				var dweight: float = 1.0
 				# T144: near-water and mixed cells take the exact ground read
 				# (real gate, density, species, waterline) instead of the
@@ -881,6 +892,13 @@ static func _grass_advance(layer, budget_ms: float) -> void:
 						if GrassCarpet.wade_ok(site) and GrassCarpet.lattice_shore_grass(job["lat_buf"], u, v) >= GrassCarpet.SPLAT_MIN_GRASS:
 							is_wade = true
 							dweight = GrassCarpet.wade_weight(site)
+						elif GrassCarpet.kelp_ok(site) and float(site["height"]) >= sea - 0.6:
+							# T146 submerged kelp / weed bed: standing water deeper
+							# than the wade line (1.0-2.8 m) grows the kelp layer on
+							# any near-water cell; the sheet's depth falloff reads it
+							# as the blue-green bed.
+							is_kelp = true
+							dweight = GrassCarpet.kelp_weight(site)
 						else:
 							continue
 					elif not GrassCarpet.splat_ok(site):
@@ -908,17 +926,20 @@ static func _grass_advance(layer, budget_ms: float) -> void:
 				var c: Dictionary = GrassCarpet.classify(dir, site, yaw_v, detail)
 				var sp: int = int(c["species"])
 				var sp_here: float = 1.0 if viewer == Vector3.ZERO else clampf(1.0 - d_m / maxf(radius, 1.0), 0.0, 1.0)
-				var tall: float = 1.10 if sp == GrassCarpet.SPECIES_REED else 1.0
+				var tall: float = 1.10 if sp == GrassCarpet.SPECIES_REED else (1.15 if sp == GrassCarpet.SPECIES_KELP else 1.0)
 				if is_wade:
 					# Wading reeds rise taller out of the deeper water so the
 					# stand clears the sheet instead of drowning in it.
 					tall += 0.45 * GrassCarpet.wade_depth(site)
 				blades.append({
 					"dir": dir, "h": h, "scale": scale_v * (0.86 + 0.22 * sp_here) * tall, "yaw": yaw_v,
-					"tone": c["tone"], "dry": c["dry"], "species": sp, "seed": c["seed"],
+					"tone": c["tone"], "dry": c["dry"], "species": sp, "seed": c["seed"] if not is_kelp else false,
 					"bloom": c["bloom"], "red": c["red"], "size": c["size"], "hue": c["hue"],
 					"seed_scale": c["seed_scale"], "bloom_scale": c["bloom_scale"],
 					"red_scale": c["red_scale"], "head_yaw": c["head_yaw"], "flat": flat_tier,
+					# T146: a wading reed carries its water-surface height so the
+					# chunk builds a ripple ring at the waterline it stands in.
+					"ripple": is_wade, "ws": (h - float(site["water_gap"])) if is_wade else 0.0,
 				})
 			else:
 				var u2: float = rng.randf()
@@ -1015,12 +1036,22 @@ static func _compute_chunk(layer, key: int, rocks: Array, boulders: Array, deep:
 		var fh: float = layer.provider.ground_height(fd)
 		if fh < sea - 0.6:
 			continue
-		if _in_standing_water(layer, fd, fh):
+		# T146: stones may stand in SHALLOW standing water (river and lake
+		# stones with a wet dark base, up to ROCK_WATER_MAX_M); deeper water
+		# still refuses them. `shore_gap` = ground height - water surface
+		# (negative above the waterline) drives the darker, mossier tint
+		# near water; `water` is the depth the stone actually stands in.
+		var ws_here: float = -1.0e9
+		if layer.provider.has_method("water_surface"):
+			ws_here = float(layer.provider.water_surface(fd))
+		var depth_here: float = ws_here - fh if ws_here > -1.0e8 else -1.0e9
+		if depth_here > TerrainGen.ROCK_WATER_MAX_M:
 			continue
 		if _scatter_refused(layer, fd, "rock") != "":
 			continue
 		var frec: Dictionary = {"family": FAMILY_ROCK, "dir": fd, "h": fh,
-				"scale": s.scale, "yaw": s.yaw, "face": PropChunk.face_of(key)}
+				"scale": s.scale, "yaw": s.yaw, "face": PropChunk.face_of(key),
+				"water": maxf(depth_here, 0.0), "shore_gap": depth_here if ws_here > -1.0e8 else 9.0}
 		_scree_for(layer, frec, facc, fi, fd, fh, float(s.scale))
 		out["instances"].append(frec)
 		fi += 1

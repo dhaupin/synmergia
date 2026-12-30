@@ -729,6 +729,14 @@ func _grass_gold_material(flat: bool = false) -> ShaderMaterial:
 func _reed_material(flat: bool = false) -> ShaderMaterial:
 	return PropBuilders._reed_material(self, flat)
 
+
+func _meadow_kelp_material(flat: bool = false) -> ShaderMaterial:
+	return PropBuilders._meadow_kelp_material(self, flat)
+
+
+func _ripple_material() -> Material:
+	return PropBuilders._ripple_material(self)
+
 func _seed_head_material() -> ShaderMaterial:
 	return PropBuilders._seed_head_material(self)
 
@@ -750,6 +758,14 @@ func _shared_grass_gold_mesh() -> Mesh:
 
 func _shared_reed_mesh() -> Mesh:
 	return PropBuilders._shared_reed_mesh(self)
+
+
+func _shared_kelp_mesh() -> Mesh:
+	return PropBuilders._shared_kelp_mesh(self)
+
+
+func _shared_ripple_mesh() -> Mesh:
+	return PropBuilders._shared_ripple_mesh(self)
 
 func _shared_seed_head_mesh() -> Mesh:
 	return PropBuilders._shared_seed_head_mesh(self)
@@ -871,8 +887,8 @@ func _build_broadleaf(inst: Dictionary, node: Node3D) -> void:
 func _build_pinesapling(inst: Dictionary, node: Node3D) -> void:
 	PropBuilders._build_pinesapling(self, inst, node)
 
-func _rock_color(dir: Vector3) -> Color:
-	return PropBuilders._rock_color(self, dir)
+func _rock_color(dir: Vector3, shore_gap: float = 9.0) -> Color:
+	return PropBuilders._rock_color(self, dir, shore_gap)
 
 func _rock_batch_basis(dir: Vector3, yaw: float, r: float) -> Basis:
 	return PropBuilders._rock_batch_basis(self, dir, yaw, r)
