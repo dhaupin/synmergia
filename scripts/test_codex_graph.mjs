@@ -145,6 +145,14 @@ test('round 22 world quest chains link giver npcs and objective target records',
       `${questId} is offered by its NPC include`,
     );
   }
+  // T157: the two quests that pay Alliance reputation name the faction through
+  // the declared faction_reward edge, not an unchecked string.
+  for (const questId of ['quests:quest_haven_rib_watch', 'quests:quest_meadow_moonpetal']) {
+    const faction = relatedForEntry(questId).outgoing.find((g) => g.family === 'factions');
+    assert.ok(faction, `${questId} links its faction reward`);
+    assert.equal(faction.links[0].entryId, 'factions:faction_human');
+    assert.deepEqual(faction.links[0].fields, ['faction_reward']);
+  }
 });
 
 test('the world-lane weather_event edge appears in the Related panel', () => {
@@ -225,7 +233,7 @@ test('graph report totals and family counts match the generated declaration', ()
   assert.deepEqual(report.totals, {
     families: 58,
     records: 1516,
-    edges: 4408,
+    edges: 4410,
     orphans: 104,
     checkFirst: 0,
     leaves: 104,
@@ -247,7 +255,7 @@ test('graph report totals and family counts match the generated declaration', ()
   // Full family record/edge table, so any count drift fails.
   assert.equal(
     sha256(report.families.map((f) => [f.key, f.records, f.edges])),
-    '036165e02c200b60ab6400a3d4921e64b938aa78331c958afdfc78c026991498',
+    'a2c34c0171dd72186e8845f77be30e61f170a0eff2cf34863852a1f10abf11bb',
   );
 });
 
@@ -264,7 +272,7 @@ test('graph report orphan list is pinned and isolated in both directions', () =>
   assert.deepEqual(report.orphans.filter((o) => o.checkFirst).map((o) => o.entryId), []);
   assert.equal(
     sha256(report.orphans.filter((o) => o.leaf !== null).map((o) => [o.entryId, o.leaf])),
-    'aaa7c662a170ceef8d786642447c27fba67fcdc918a24b35fa0ebba24ee0980b',
+    '49cafe4373a23481f7301abee9203eca813856df5bd3bd4ef4587b6d553fded6',
   );
   const entries = new Set(buildCodex().flatMap((c) => c.entries.map((e) => e.id)));
   const index = relatedIndex();
@@ -346,6 +354,14 @@ test('graph report orphan list is pinned and isolated in both directions', () =>
     assert.ok(leaf.reader && leaf.reader.file && leaf.reader.symbol, `${leaf.path} names its reader`);
     assert.ok(Number.isInteger(leaf.round) && leaf.round >= 5, `${leaf.path} names its round`);
   }
+  // Round 11: the DEV_ONLY bench leaf names its real runtime scanner reader,
+  // not the test-only GlobeBoot helper that merely uses it in probes.
+  const benchLeaf = manifest.leaves.find((l) => l.path === 'game/data/worlds/world_bench.tres');
+  assert.deepEqual(benchLeaf?.reader, {
+    file: 'game/core/frame/srv/world_registry.gd',
+    symbol: 'load_worlds',
+  });
+  assert.match(benchLeaf?.reason || '', /WorldRegistry\.load_worlds/);
   // Every declared leaf is an orphan, so no leaf is silently ignored.
   assert.equal(decl.leaves.length, 104);
   for (const leaf of decl.leaves) {

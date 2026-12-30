@@ -1004,6 +1004,13 @@
     },
     {
       "family": "quests",
+      "field": "faction_reward",
+      "target": "factions",
+      "kind": "ref",
+      "required": false
+    },
+    {
+      "family": "quests",
       "field": "giver_npc_id",
       "target": "npc",
       "kind": "ref",
@@ -1815,7 +1822,7 @@
     },
     {
       "record": "worlds/world_bench.tres",
-      "reason": "code-owned: DEV_ONLY 100 m test bench booted by GlobeBoot in tests/probes ('bench'); content_world points at main and no data record targets it"
+      "reason": "DEV_ONLY 100 m test bench: WorldService._bind_registry_seed calls WorldRegistry.load_worlds, which scans data/worlds at boot; GlobeWorld._world_data reads it when a test boots world id 'bench' (content_world points at main and no data record targets it)"
     }
   ],
   "virtualFamilies": {

@@ -182,6 +182,10 @@ func _load_category(cat: String) -> void:
 		"skills":
 			load_skills()
 			_cat_loaded["recipes"] = true
+		"containers":
+			load_containers()
+		"quality":
+			load_quality()
 		_:
 			call("load_" + cat)
 
