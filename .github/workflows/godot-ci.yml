@@ -215,11 +215,14 @@ jobs:
     # events/s churn soak, the 250 ms coordinator+shard freeze recovery rung,
     # the packed wide-mesh rungs (10x60 and 20x30, 5 shards per process,
     # 600 clients each), the hard-stall rungs (3 x 500 ms freeze of
-    # coordinator + two shards at 10x100 and packed 20x30), and the
-    # 10x100 = 1,000 clients @ 1,000 events/s rung. Runs in parallel with the
+    # coordinator + two shards at 10x100 and packed 20x30), the
+    # 10x100 = 1,000 clients @ 1,000 events/s rung, and the round 10
+    # production shard rung (6x100, real production game transport autoloads
+    # via the staged shard boot profile + RSS summary). Every shard runs with
+    # the round 10 50 ms per-tick work budget. Runs in parallel with the
     # Godot test groups and does not wait for plan: its workload is fixed,
-    # not selected from the diff. All rungs use the minimal scale shard
-    # project and fit inside the 20 min job budget.
+    # not selected from the diff. The packed and flat rungs use the minimal
+    # scale shard project and all eight rungs fit inside the 20 min budget.
     runs-on: ubuntu-latest
     timeout-minutes: 20
     name: mesh soak (6x100 + wide)

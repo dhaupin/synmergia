@@ -22,10 +22,16 @@
 #      SECONDS=${WIDE_SECONDS:-12} (scale round 8);
 #   6. hard stalls (round 9): 3 x 500 ms freezes of coordinator + two shards
 #      at 10 x 100 (18 s, unpacked) and 20 x 30 (18 s, packed wide layout
-#      with STALL_SHARD_INDEXES=2,7 freezing two shard processes).
+#      with STALL_SHARD_INDEXES=2,7 freezing two shard processes);
+#   7. 10 x 100 = 1,000 clients @ 1,000 events/s (WIDE_SECONDS);
+#   8. production shard profile (round 10): 6 x 100, CHURN=1,
+#      SECONDS=${PROD_SECONDS:-12}, running the real production game
+#      transport autoloads through the staged mesh shard boot profile
+#      (scripts/mesh_prod_shard_project.sh) and summarizing RSS drift.
 # Set RUN_WIDE=0 to skip the wide rungs, RUN_STALL=0 to skip the stall rungs,
-# or RUN_10X100=0 to skip the 1,000-client rung. Logs live in a fresh mktemp
-# dir and are removed on success; on failure the path is printed for inspection.
+# RUN_10X100=0 to skip the 1,000-client rung, or RUN_PROD=0 to skip the
+# production shard rung. Logs live in a fresh mktemp dir and are removed on
+# success; on failure the path is printed for inspection.
 set -eu
 
 ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -37,14 +43,21 @@ SOAK_SECONDS=${SOAK_SECONDS:-60}
 STALL_SECONDS=${STALL_SECONDS:-12}
 WIDE_SECONDS=${WIDE_SECONDS:-12}
 PACK_WIDE_SPP=${PACK_WIDE_SPP:-5}
+PROD_SECONDS=${PROD_SECONDS:-12}
 RUN_WIDE=${RUN_WIDE:-1}
 RUN_STALL=${RUN_STALL:-1}
 RUN_10X100=${RUN_10X100:-1}
+RUN_PROD=${RUN_PROD:-1}
 MAX_RSS_DRIFT_MB=${MAX_RSS_DRIFT_MB:-64}
 MAX_COORDINATOR_DRIFT_MB=${MAX_COORDINATOR_DRIFT_MB:-32}
 MAX_SHARD_DRIFT_MB=${MAX_SHARD_DRIFT_MB:-64}
 MAX_GUEST_DRIFT_MB=${MAX_GUEST_DRIFT_MB:-32}
 LOGROOT=$(mktemp -d "${TMPDIR:-/tmp}/mesh-soak-ci.XXXXXX")
+# Round 10 (T151-SYN-16B6T): deterministic proof that the 50 ms shard tick
+# budget carries pending work and leaves the same final world state after a
+# 500 ms external stall as with no stall. Runs before the live mesh rungs.
+echo "[ci-soak] === tick budget world-state probe ==="
+sh "$ROOT_DIR/scripts/mesh_tick_budget_test.sh"
 rc=0
 trap 'rc=$?; if [ "$rc" -ne 0 ]; then echo "[ci-soak] FAILED: logs kept at $LOGROOT"; else rm -rf "$LOGROOT"; fi' EXIT
 
@@ -80,6 +93,53 @@ run_rung() {
 	if [ "$_summary_rc" -ne 0 ]; then
 		echo "[ci-soak] summary failed for $_name (exit $_summary_rc; logs in $_rundir)"
 		for _f in "$_rundir"/mesh_coordinator.*.log "$_rundir"/mesh_client.*.log; do
+			if [ -f "$_f" ]; then
+				echo "--- tail $(basename "$_f") ---"
+				tail -n 15 "$_f" || true
+			fi
+		done
+		exit 1
+	fi
+}
+
+run_prod_rung() {
+	_name=$1
+	_rundir="$LOGROOT/$_name"
+	mkdir -p "$_rundir"
+	if [ ! -f "$ROOT_DIR/scripts/mesh_prod_shard_project.sh" ]; then
+		echo "[ci-soak] missing production shard profile script: $ROOT_DIR/scripts/mesh_prod_shard_project.sh"
+		exit 1
+	fi
+	echo "[ci-soak] === $_name: shards=6 clients_per_shard=100 events_per_shard_per_sec=100 seconds=$PROD_SECONDS churn=1 shard_project=staged_production_profile coord_project=srv/scale_shard ==="
+	if ! sh "$ROOT_DIR/scripts/mesh_prod_shard_project.sh" "$_rundir/prod_project"; then
+		echo "[ci-soak] production shard project staging failed for $_name (logs in $_rundir)"
+		exit 1
+	fi
+	_hlog="$_rundir/harness.log"
+	if ! TMPDIR="$_rundir" KEEP_LOGS=1 SHARDS=6 CLIENTS_PER_SHARD=100 \
+		EVENTS_PER_SEC=100 SECONDS="$PROD_SECONDS" CHURN=1 \
+		SHARD_PROJECT="$_rundir/prod_project" \
+		SHARD_SCRIPT="$ROOT_DIR/game/tests/support/mesh_shard.gd" \
+		COORD_PROJECT="$ROOT_DIR/srv/scale_shard" \
+		COORD_SCRIPT="$ROOT_DIR/game/tests/support/mesh_coordinator.gd" \
+		sh "$ROOT_DIR/scripts/mesh_scale_harness.sh" >"$_hlog" 2>&1; then
+		cat "$_hlog" || true
+		echo "[ci-soak] harness failed for $_name (logs in $_rundir)"
+		exit 1
+	fi
+	cat "$_hlog"
+	_slog="$_rundir/summary.log"
+	_summary_rc=0
+	python3 "$ROOT_DIR/scripts/mesh_soak_summary.py" --dir "$_rundir" \
+		--max-rss-drift-mb "$MAX_RSS_DRIFT_MB" \
+		--max-coordinator-drift-mb "$MAX_COORDINATOR_DRIFT_MB" \
+		--max-shard-drift-mb "$MAX_SHARD_DRIFT_MB" \
+		--max-guest-drift-mb "$MAX_GUEST_DRIFT_MB" \
+		>"$_slog" 2>&1 || _summary_rc=$?
+	cat "$_slog" || true
+	if [ "$_summary_rc" -ne 0 ]; then
+		echo "[ci-soak] summary failed for $_name (exit $_summary_rc; logs in $_rundir)"
+		for _f in "$_rundir"/mesh_coordinator.*.log "$_rundir"/mesh_shard.*.log "$_rundir"/mesh_client.*.log; do
 			if [ -f "$_f" ]; then
 				echo "--- tail $(basename "$_f") ---"
 				tail -n 15 "$_f" || true
@@ -140,5 +200,8 @@ if [ "$RUN_STALL" = "1" ]; then
 fi
 if [ "$RUN_10X100" = "1" ]; then
 	run_rung "wide_10x100" 10 100 100 "$WIDE_SECONDS" 1
+fi
+if [ "$RUN_PROD" = "1" ]; then
+	run_prod_rung "prod_6x100"
 fi
 echo "[ci-soak] all requested mesh rungs PASS"

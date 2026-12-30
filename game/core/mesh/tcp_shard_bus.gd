@@ -30,6 +30,13 @@ var _poll_io_max_us: int = 0
 var _poll_parse_max_us: int = 0
 var _poll_lines_max: int = 0
 var _poll_bytes_max: int = 0
+## T151-SYN-16B6T round 10: budgeted poll telemetry. When poll(topic,
+## budget_us) stops with complete lines still in _rx_buf, deferred_bytes is
+## the unparsed suffix kept for the next poll. deferred_bytes_max is the high
+## water mark over the connection.
+var _poll_budget_stopped_last: bool = false
+var _poll_deferred_bytes_last: int = 0
+var _poll_deferred_bytes_max: int = 0
 
 func get_poll_debug() -> Dictionary:
 	return {
@@ -41,6 +48,9 @@ func get_poll_debug() -> Dictionary:
 		"parse_max_us": _poll_parse_max_us,
 		"lines_max": _poll_lines_max,
 		"bytes_max": _poll_bytes_max,
+		"budget_stopped": _poll_budget_stopped_last,
+		"deferred_bytes": _poll_deferred_bytes_last,
+		"deferred_bytes_max": _poll_deferred_bytes_max,
 	}
 
 func get_id() -> String:
@@ -118,10 +128,10 @@ func publish(topic: String, message: Variant) -> int:
 	_peer.poll()
 	return 1
 
-func poll(topic: String) -> Array:
+func poll(topic: String, budget_us: int = 0) -> Array:
 	if _peer == null:
 		return []
-	_read_available()
+	_read_available(budget_us)
 	var out: Array = []
 	var box: Array = _inbox.get(topic, [])
 	var take: int = mini(box.size(), MAX_DRAIN)
@@ -139,17 +149,29 @@ func _send_line(obj: Dictionary) -> bool:
 
 ## Non-blocking socket drain: append available bytes, split complete lines,
 ## parse {"topic": t, "message": m} envelopes into per-topic inboxes.
-func _read_available() -> void:
+## With budget_us > 0 (T151-SYN-16B6T round 10) the read loop and line parser
+## stop at the deadline after making progress; complete lines left unparsed
+## stay in _rx_buf at a line boundary for the next poll, so no line is split
+## and no message is lost. budget_us <= 0 keeps the old unbounded behavior.
+func _read_available(budget_us: int = 0) -> void:
 	if _peer == null:
 		return
 	var t0: int = Time.get_ticks_usec()
+	var deadline: int = t0 + budget_us if budget_us > 0 else 0
+	_poll_budget_stopped_last = false
+	_poll_deferred_bytes_last = 0
 	_peer.poll()
 	if _peer.get_status() != StreamPeerTCP.STATUS_CONNECTED:
 		_healthy = false
 		return
 	var avail: int = _peer.get_available_bytes()
 	var bytes_read: int = 0
+	var read_chunks: int = 0
+	var budget_stopped: bool = false
 	while avail > 0:
+		if budget_us > 0 and read_chunks > 0 and Time.get_ticks_usec() >= deadline:
+			budget_stopped = true
+			break
 		var chunk: Array = _peer.get_partial_data(avail)
 		if int(chunk[0]) != OK:
 			break
@@ -158,6 +180,7 @@ func _read_available() -> void:
 			break
 		_rx_buf.append_array(bytes)
 		bytes_read += bytes.size()
+		read_chunks += 1
 		if _rx_buf.size() > RX_BUFFER_MAX_BYTES:
 			_rx_buf = PackedByteArray()
 			return
@@ -170,6 +193,9 @@ func _read_available() -> void:
 	var start: int = 0
 	var nl: int = _rx_buf.find(10)
 	while nl >= 0:
+		if budget_us > 0 and lines > 0 and Time.get_ticks_usec() >= deadline:
+			budget_stopped = true
+			break
 		var line_bytes: PackedByteArray = _rx_buf.slice(start, nl)
 		start = nl + 1
 		lines += 1
@@ -184,6 +210,11 @@ func _read_available() -> void:
 		nl = _rx_buf.find(10, start)
 	if start > 0:
 		_rx_buf = _rx_buf.slice(start)
+	var deferred_bytes: int = _rx_buf.size() if budget_stopped else 0
+	if deferred_bytes > _poll_deferred_bytes_max:
+		_poll_deferred_bytes_max = deferred_bytes
+	_poll_budget_stopped_last = budget_stopped
+	_poll_deferred_bytes_last = deferred_bytes
 	var t2: int = Time.get_ticks_usec()
 	_poll_io_last_us = t1 - t0
 	_poll_parse_last_us = t2 - t1
