@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-30T20:36:35.936Z",
+  "lastSyncedAt": "2026-12-30T21:32:13.498Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -29,7 +29,7 @@
     "landmarks": 14,
     "loot_tables": 23,
     "lore_sources": 11,
-    "models": 103,
+    "models": 114,
     "mounts": 11,
     "movement_profiles": 12,
     "mysteries": 5,
@@ -2350,6 +2350,14 @@
         "target": "models",
         "kind": "virtual",
         "pattern": "res://data/models/props/<model>.glb",
+        "required": true
+      },
+      {
+        "family": "mounts",
+        "field": "model_path",
+        "target": "models",
+        "kind": "virtual",
+        "pattern": "res://data/models/mounts/<model>.glb",
         "required": true
       }
     ],
@@ -27339,6 +27347,281 @@
       "_sourceFile": "game/data/models/markers/marker_moon_gate.tres",
       "_scriptClass": "ModelData"
     },
+    "mount_gm_skywarden": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "mount_gm_skywarden",
+      "display_name": "Skywarden",
+      "description": "The warden's own sky beast: four legs, a brass harness over a moss back, teal flank seams, a purple crystal crown and a wide wing pair. Base at the hooves, saddle pad at 1.35 m.",
+      "kind": 0,
+      "asset_path": "res://data/models/mounts/mount_gm_skywarden.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/mount_gm_skywarden/mount_gm_skywarden.sculta",
+      "attachment_points": {
+        "seat_driver": {
+          "v3": [
+            0,
+            1.35,
+            0
+          ]
+        }
+      },
+      "generator": "sculta 0.6.0 (npx sculta-3d eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/mounts/mount_gm_skywarden.tres",
+      "_scriptClass": "ModelData"
+    },
+    "mount_gullwing": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "mount_gullwing",
+      "display_name": "Gullwing",
+      "description": "A pale cliff gull: two taloned legs, light hide body, a tall leather saddle tree, wide wings with teal tip vanes and a purple breast gem. Base at the talons, saddle pad at 1.35 m.",
+      "kind": 0,
+      "asset_path": "res://data/models/mounts/mount_gullwing.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/mount_gullwing/mount_gullwing.sculta",
+      "attachment_points": {
+        "seat_driver": {
+          "v3": [
+            0,
+            1.35,
+            0
+          ]
+        }
+      },
+      "generator": "sculta 0.6.0 (npx sculta-3d eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/mounts/mount_gullwing.tres",
+      "_scriptClass": "ModelData"
+    },
+    "mount_meadow_pacer": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "mount_meadow_pacer",
+      "display_name": "Meadow Pacer",
+      "description": "A low, wide boar-ox: short stone legs, fat hide barrel, mossy spine, bone jaw plates and a teal snout ring. Base at the feet, saddle pad at 1.35 m.",
+      "kind": 0,
+      "asset_path": "res://data/models/mounts/mount_meadow_pacer.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/mount_meadow_pacer/mount_meadow_pacer.sculta",
+      "attachment_points": {
+        "seat_driver": {
+          "v3": [
+            0,
+            1.35,
+            0
+          ]
+        }
+      },
+      "generator": "sculta 0.6.0 (npx sculta-3d eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/mounts/mount_meadow_pacer.tres",
+      "_scriptClass": "ModelData"
+    },
+    "mount_moonwing_moth": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "mount_moonwing_moth",
+      "display_name": "Moonwing",
+      "description": "A vast moon moth: four stubby legs, furred thorax and abdomen, two pairs of purple crystal wings with teal leading seams and crystal-tipped antennae. Base at the feet, saddle pad at 1.35 m.",
+      "kind": 0,
+      "asset_path": "res://data/models/mounts/mount_moonwing_moth.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/mount_moonwing_moth/mount_moonwing_moth.sculta",
+      "attachment_points": {
+        "seat_driver": {
+          "v3": [
+            0,
+            1.35,
+            0
+          ]
+        }
+      },
+      "generator": "sculta 0.6.0 (npx sculta-3d eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/mounts/mount_moonwing_moth.tres",
+      "_scriptClass": "ModelData"
+    },
+    "mount_pearl_ray": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "mount_pearl_ray",
+      "display_name": "Pearl Ray",
+      "description": "A broad shelf ray: flat hide body, wide wing sheets, a pearl-white howdah column with teal conduit rings, a long tail whip and a purple prow crystal. Belly flat, saddle pad at 1.35 m.",
+      "kind": 0,
+      "asset_path": "res://data/models/mounts/mount_pearl_ray.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/mount_pearl_ray/mount_pearl_ray.sculta",
+      "attachment_points": {
+        "seat_driver": {
+          "v3": [
+            0,
+            1.35,
+            0
+          ]
+        }
+      },
+      "generator": "sculta 0.6.0 (npx sculta-3d eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/mounts/mount_pearl_ray.tres",
+      "_scriptClass": "ModelData"
+    },
+    "mount_plains_runner": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "mount_plains_runner",
+      "display_name": "Plains Runner",
+      "description": "A stone-hoofed courser: hide barrel, moss back, leather saddle, teal shin bands and one purple shoulder crystal. Base at the hooves, saddle pad at 1.35 m.",
+      "kind": 0,
+      "asset_path": "res://data/models/mounts/mount_plains_runner.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/mount_plains_runner/mount_plains_runner.sculta",
+      "attachment_points": {
+        "seat_driver": {
+          "v3": [
+            0,
+            1.35,
+            0
+          ]
+        }
+      },
+      "generator": "sculta 0.6.0 (npx sculta-3d eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/mounts/mount_plains_runner.tres",
+      "_scriptClass": "ModelData"
+    },
+    "mount_reef_glider": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "mount_reef_glider",
+      "display_name": "Reef Glider",
+      "description": "A sewn-wing skiff: hide hull, a leather membrane on stone ribs, a banded leather saddle tree, moss along the spine and a purple prow crystal. Hull flat, saddle pad at 1.35 m.",
+      "kind": 0,
+      "asset_path": "res://data/models/mounts/mount_reef_glider.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/mount_reef_glider/mount_reef_glider.sculta",
+      "attachment_points": {
+        "seat_driver": {
+          "v3": [
+            0,
+            1.35,
+            0
+          ]
+        }
+      },
+      "generator": "sculta 0.6.0 (npx sculta-3d eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/mounts/mount_reef_glider.tres",
+      "_scriptClass": "ModelData"
+    },
+    "mount_skyreef_soarer": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "mount_skyreef_soarer",
+      "display_name": "Skyreef Soarer",
+      "description": "A high-reef manta: flat hide body under stone reef plates and moss, wide wing sheets, a stone howdah column banded with teal conduit, a purple prow crystal. Belly at the surface, saddle pad at 1.35 m.",
+      "kind": 0,
+      "asset_path": "res://data/models/mounts/mount_skyreef_soarer.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/mount_skyreef_soarer/mount_skyreef_soarer.sculta",
+      "attachment_points": {
+        "seat_driver": {
+          "v3": [
+            0,
+            1.35,
+            0
+          ]
+        }
+      },
+      "generator": "sculta 0.6.0 (npx sculta-3d eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/mounts/mount_skyreef_soarer.tres",
+      "_scriptClass": "ModelData"
+    },
+    "mount_storm_lancer": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "mount_storm_lancer",
+      "display_name": "Storm Lancer",
+      "description": "A two-legged sky raptor: stone talons, swept wings with teal tip vanes, a bone beak, a purple crest crystal and a lancer's saddle. Base at the talons, saddle pad at 1.35 m.",
+      "kind": 0,
+      "asset_path": "res://data/models/mounts/mount_storm_lancer.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/mount_storm_lancer/mount_storm_lancer.sculta",
+      "attachment_points": {
+        "seat_driver": {
+          "v3": [
+            0,
+            1.35,
+            0
+          ]
+        }
+      },
+      "generator": "sculta 0.6.0 (npx sculta-3d eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/mounts/mount_storm_lancer.tres",
+      "_scriptClass": "ModelData"
+    },
+    "mount_trench_wyrm": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "mount_trench_wyrm",
+      "display_name": "Trench Wyrm",
+      "description": "A three-segment deep serpent: stone-banded hide rings, purple crystal spines along the crown, side fins, a vertical tail fin and teal flank seams. Segments flat, saddle pad at 1.35 m.",
+      "kind": 0,
+      "asset_path": "res://data/models/mounts/mount_trench_wyrm.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/mount_trench_wyrm/mount_trench_wyrm.sculta",
+      "attachment_points": {
+        "seat_driver": {
+          "v3": [
+            0,
+            1.35,
+            0
+          ]
+        }
+      },
+      "generator": "sculta 0.6.0 (npx sculta-3d eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/mounts/mount_trench_wyrm.tres",
+      "_scriptClass": "ModelData"
+    },
+    "mount_vesper_whale": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "mount_vesper_whale",
+      "display_name": "Vesper",
+      "description": "A void leviathan: hide body, side fins, a horizontal fluke, teal conduit flank seams, purple crystal barnacles and a leather saddle tree. Belly flat, saddle pad at 1.35 m.",
+      "kind": 0,
+      "asset_path": "res://data/models/mounts/mount_vesper_whale.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/mount_vesper_whale/mount_vesper_whale.sculta",
+      "attachment_points": {
+        "seat_driver": {
+          "v3": [
+            0,
+            1.35,
+            0
+          ]
+        }
+      },
+      "generator": "sculta 0.6.0 (npx sculta-3d eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/mounts/mount_vesper_whale.tres",
+      "_scriptClass": "ModelData"
+    },
     "npc_academy_trainer": {
       "script": {
         "_extResource": "1"
@@ -28141,7 +28424,7 @@
       "display_name": "Skywarden",
       "description": "The stewards' wind given a body. It does not belong to the wilds and was never wild -- it answered the first warden's whistle before there was a word for whistle, and it has answered every warden since. No vendor sells it, no drop carries it, and no quest ends with it: it simply arrives, the way the law arrives.",
       "icon_path": "res://icons/mounts/gm_skywarden.png",
-      "model_path": "",
+      "model_path": "res://data/models/mounts/mount_gm_skywarden.glb",
       "kind": 1,
       "speed_multiplier": 1,
       "stamina": 500,
@@ -28175,7 +28458,7 @@
       "display_name": "Gullwing",
       "description": "A coastal sky-swimmer, half bird and half old-world alloy. Flies the Nexus Central harbor circuit when the wind is honest.",
       "icon_path": "res://icons/mounts/gullwing.png",
-      "model_path": "",
+      "model_path": "res://data/models/mounts/mount_gullwing.glb",
       "kind": 1,
       "speed_multiplier": 1.9,
       "stamina": 120,
@@ -28203,7 +28486,7 @@
       "display_name": "Meadow Pacer",
       "description": "The starter stable's gentlest pacer. Every rider's first horse -- slow, sure, and always glad to see you.",
       "icon_path": "res://icons/mounts/meadow_pacer.png",
-      "model_path": "",
+      "model_path": "res://data/models/mounts/mount_meadow_pacer.glb",
       "kind": 0,
       "speed_multiplier": 1.15,
       "stamina": 110,
@@ -28231,7 +28514,7 @@
       "display_name": "Moonwing",
       "description": "A vast pale moth out of the Watched Stone's crater gardens, dusted with regolith glow. It falls like a sigh and turns like a thought. Whoever it follows was trusted by something that does not explain itself.",
       "icon_path": "res://icons/mounts/moonwing_moth.png",
-      "model_path": "",
+      "model_path": "res://data/models/mounts/mount_moonwing_moth.glb",
       "kind": 1,
       "speed_multiplier": 1,
       "stamina": 170,
@@ -28265,7 +28548,7 @@
       "display_name": "Pearl Ray",
       "description": "A wide manta that flies underwater the way gulls fly in air -- steady, unhurried, faster than it has any right to be. Its wingbeat steadies the diver: six meters of squeeze, gone.",
       "icon_path": "res://icons/mounts/pearl_ray.png",
-      "model_path": "",
+      "model_path": "res://data/models/mounts/mount_pearl_ray.glb",
       "kind": 2,
       "speed_multiplier": 1,
       "stamina": 160,
@@ -28299,7 +28582,7 @@
       "display_name": "Plains Runner",
       "description": "A shaggy courser bred on the starter plains. Sure-footed, honest, and faster than it looks.",
       "icon_path": "res://icons/mounts/plains_runner.png",
-      "model_path": "",
+      "model_path": "res://data/models/mounts/mount_plains_runner.glb",
       "kind": 0,
       "speed_multiplier": 1.35,
       "stamina": 130,
@@ -28327,7 +28610,7 @@
       "display_name": "Reef Glider",
       "description": "A grabby reef octopus that moves in jet bursts, siphon first. It holds its line in any current -- the sea argues with it and loses. The kelp-forest divers' first friend.",
       "icon_path": "res://icons/mounts/reef_glider.png",
-      "model_path": "",
+      "model_path": "res://data/models/mounts/mount_reef_glider.glb",
       "kind": 2,
       "speed_multiplier": 1,
       "stamina": 90,
@@ -28361,7 +28644,7 @@
       "display_name": "Skyreef Soarer",
       "description": "A manta of the high air, wings wide as a dockyard door, cruising the thermal ring where the reef gardens shimmer far below. It bonds to one rider in its whole long life, and only across a crossing made together.",
       "icon_path": "res://icons/mounts/skyreef_soarer.png",
-      "model_path": "",
+      "model_path": "res://data/models/mounts/mount_skyreef_soarer.glb",
       "kind": 1,
       "speed_multiplier": 1,
       "stamina": 150,
@@ -28395,7 +28678,7 @@
       "display_name": "Storm Lancer",
       "description": "A raptor the color of falling weather. It was born in the ROYALE storm's skirt and never really left -- riders say the lightning follows it out of jealousy. The fastest creature anyone has tamed, and the one that has tamed the fewest riders.",
       "icon_path": "res://icons/mounts/storm_lancer.png",
-      "model_path": "",
+      "model_path": "res://data/models/mounts/mount_storm_lancer.glb",
       "kind": 1,
       "speed_multiplier": 1,
       "stamina": 160,
@@ -28429,7 +28712,7 @@
       "display_name": "Trench Wyrm",
       "description": "The leviathan of the Sundered trench, and the only body the deep stone has ever made room for. Thirty meters of rated depth: where every other creature is squeezed to paste, the wyrm swims on, patient and unbothered.",
       "icon_path": "res://icons/mounts/trench_wyrm.png",
-      "model_path": "",
+      "model_path": "res://data/models/mounts/mount_trench_wyrm.glb",
       "kind": 2,
       "speed_multiplier": 1,
       "stamina": 220,
@@ -28463,7 +28746,7 @@
       "display_name": "Vesper",
       "description": "A shadow the size of a harbor that swims the dark between the world's curve and the Watched Stone. The crater gardens sent the moth down; the leviathans stayed. When one answers a whistle it keeps the low road home in its bones -- it does not fall, it remembers the way down. Nobody has ever seen two at once, and nobody who has ridden one will say where it goes when the whistle fades.",
       "icon_path": "res://icons/mounts/vesper_whale.png",
-      "model_path": "",
+      "model_path": "res://data/models/mounts/mount_vesper_whale.glb",
       "kind": 3,
       "speed_multiplier": 1,
       "stamina": 300,

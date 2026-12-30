@@ -18474,8 +18474,41 @@ at `6f1e60d6` (PR #471, round 23 merged).
    `--lint-sets` OK; web export DONE.
 
 Report: [`labs/reports/T159-SYN-T12QY_WORLD_BOARDS_AND_LORE.md`](./reports/T159-SYN-T12QY_WORLD_BOARDS_AND_LORE.md).
+## 2026-12-30s -- T159-SYN-RAMPF -- art & models round 1: mount models
 
-## 2026-12-30s -- T151-SYN-16B6T -- scale round 11: coordinator over-tick closed on 4 cores, 50 x 100 = 5,000 clients
+Task key: `T159-SYN-RAMPF`. Branch `cairn` off `6f1e60d6`.
+
+Eleven `MountData` records summoned an invisible mount: `model_path` had no
+reader and no `models/mounts` family existed.
+
+- **Modelled** all eleven mounts with sculta (`game/data/art/src/<id>/<id>.sculta`),
+  imported to `game/data/models/mounts/` via `scripts/model_import.sh`, seat
+  socket `attachment_points.seat_driver` = 1.35 m, base pivot, `-Z` forward.
+- **Declared** the `models/mounts` virtual family + `mounts.model_path` path
+  edge in `scripts/gen-relations.mjs` (3 -> 4 path edges); registry
+  103 -> 114 records; repinned `test_data_graph_receipt`,
+  `test_data_graph_walker`, `test_model_lod`.
+- **Read the path**: `game/entities/mount_visual.gd` (record -> model -> mesh
+  at the ground point) worn by `globe_player.gd`; `saddle_lift()` is the
+  record's seat, and the snap lifts the body by `SKIN + saddle_lift()`.
+- **Gates**: `test_mount_visual` (36 legs, `data` set) and
+  `probe_mount_models` (13 legs, `world` set: the real globe, Haven, real
+  RideService; pad under soles measured 0.000 m).
+- **Pixel receipt**: `probe_mount_frames` (81 legs, pinned untriaged -- needs a
+  GL stack) renders every mount under the real body, 1280x720 Vulkan llvmpipe
+  under Xvfb, 3.86-6.60% A/B ink each; frames in
+  `labs/reports/T159-SYN-RAMPF-frame_mount_*.png`. The pixels caught what the
+  numbers could not: the host must sit `SKIN + seat` up, and the body model's
+  feet are `SKIN` below its origin. They also show the rider STANDING on the
+  pad -- a sit pose is the next step.
+- Docs: `labs/prd-models.md` 2.5 + mounts registry table, `labs/art-tooling.md`
+  seventh wave, report `labs/reports/T159-SYN-RAMPF_MOUNT_MODELS.md`, review
+  sheets `labs/reports/T159-SYN-RAMPF-mount_<name>.png`.
+- Next: in-engine pixel receipt for a mounted rider; the six `glider_*`
+  records still author no model.
+
+
+## 2026-12-30t -- T151-SYN-16B6T -- scale round 11: coordinator over-tick closed on 4 cores, 50 x 100 = 5,000 clients
 
 Task key (same key as round 8): T151-SYN-16B6T. Branch
 `freebuff/t151-syn-16b6t-scale-round11` off `cairn` at `6f1e60d`. PR #474.
