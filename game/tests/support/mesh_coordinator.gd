@@ -55,20 +55,31 @@ var _mem_samples: int = 0
 var _next_mem_ms: int = 0
 var _rss_kb: int = -1
 var _rss_peak_kb: int = -1
-## T151-SYN-16B6T: external-freeze probe. 0 disables; when >0, the first tick
-## start gap >= this threshold marks a stall, and every tick that starts from
-## there on is recorded separately as a post-stall tick for the recovery gate.
+## T151-SYN-16B6T/T151-SYN-16B6T round 9: external-freeze probe. 0 disables;
+## when >0, each tick start gap >= this threshold marks a stall, and every
+## tick from the first stall on is recorded as a post-stall tick. Each stall
+## opens its own RECOVERY_TICKS window; the worst window stats feed the gate.
+var _stall_expected: int = 1
 var _stall_gap_us: int = 0
 var _stall_seen: bool = false
+var _stall_count: int = 0
 var _stall_gap_max_us: int = 0
+var _stall_gaps_us: Array = []
 var _post_stall_tick_us: Array = []
 var _post_stall_over_budget: int = 0
-## First RECOVERY_TICKS ticks after the stall: the window where backlog
-## drain / catch-up burst would land. Gated strictly; the larger post-stall
-## set above also reports normal host preemption after recovery.
+## First RECOVERY_TICKS ticks after the FIRST stall (legacy fields; the
+## multi-stall gate uses the worst-of-windows counters below).
 const RECOVERY_TICKS: int = 20
 var _recovery_tick_us: Array = []
 var _recovery_over_budget: int = 0
+var _recovery_current: Array = []
+var _recovery_active: bool = false
+var _recovery_windows_started: int = 0
+var _recovery_windows_complete: int = 0
+var _recovery_min_ticks: int = -1
+var _recovery_p99_max_us: int = -1
+var _recovery_max_us: int = 0
+var _recovery_over_total: int = 0
 
 
 func _initialize() -> void:
@@ -84,6 +95,7 @@ func _run() -> void:
 		_tick_ms = 50
 	_mem_every_ms = int(args.get("mem_every_ms", "5000"))
 	_stall_gap_us = max(0, int(args.get("stall_gap_us", "0")))
+	_stall_expected = max(1, int(args.get("stall_expected", "1")))
 	await process_frame
 	await process_frame
 	_coord = root.get_node_or_null("CoordinatorService")
@@ -124,11 +136,15 @@ func _run() -> void:
 				if gap_us > _tick_gap_max_us:
 					_tick_gap_max_us = gap_us
 				if _stall_gap_us > 0 and gap_us >= _stall_gap_us:
+					_stall_count += 1
+					_stall_gaps_us.append(gap_us)
 					if gap_us > _stall_gap_max_us:
 						_stall_gap_max_us = gap_us
 					if not _stall_seen:
 						_stall_seen = true
-						print("COORDINATOR STALL tick=%d gap_us=%d threshold_us=%d" % [tick_no, gap_us, _stall_gap_us])
+					print("COORDINATOR STALL tick=%d stall_index=%d gap_us=%d threshold_us=%d" % [
+						tick_no, _stall_count, gap_us, _stall_gap_us])
+					_open_recovery_window()
 			_prev_tick_us = now_us
 			next_tick_us += tick_usec
 			if next_tick_us < now_us - tick_usec:
@@ -141,10 +157,7 @@ func _run() -> void:
 				_post_stall_tick_us.append(cost)
 				if cost > TICK_BUDGET_US:
 					_post_stall_over_budget += 1
-				if _recovery_tick_us.size() < RECOVERY_TICKS:
-					_recovery_tick_us.append(cost)
-					if cost > TICK_BUDGET_US:
-						_recovery_over_budget += 1
+				_record_recovery_tick(cost)
 			var route_events: int = int(res.get("routed", 0)) + int(res.get("dropped", 0))
 			if route_events > 0:
 				_route_tick_us.append(cost)
@@ -196,6 +209,7 @@ func _run() -> void:
 	var wall_ms: int = Time.get_ticks_msec() - started_ms
 	_snapshot_proc()
 	var st_end: Dictionary = _coord.get_coordinator_stats()
+	_finalize_recovery_window()
 	_tick_us.sort()
 	_route_tick_us.sort()
 	_post_stall_tick_us.sort()
@@ -225,7 +239,7 @@ func _run() -> void:
 	var shard_ids: String = ",".join(ids_parts)
 	if shard_ids == "":
 		shard_ids = "none"
-	print("COORDINATOR RESULT pid=%d bus=%s ticks=%d tick_us=%d tick_p50_us=%d tick_p99_us=%d tick_max_us=%d tick_over_budget=%d route_ticks=%d route_tick_p50_us=%d route_tick_p99_us=%d route_tick_max_us=%d route_tick_over_budget=%d budget_ms=%.1f tick_gap_max_us=%d phase_ingest_max_us=%d phase_poll_max_us=%d phase_route_max_us=%d phase_publish_max_us=%d routed_total=%d dropped_total=%d by_player_total=%d by_shard_total=%d roster_messages=%d batch_max=%d shards_seen=%d roster_peak=%d registered_shards=%d roster_players=%d shard_ids=%s rss_kb=%d rss_peak_kb=%d wall_ms=%d stall_seen=%d stall_gap_max_us=%d stall_threshold_us=%d post_stall_ticks=%d post_stall_tick_p50_us=%d post_stall_tick_p99_us=%d post_stall_tick_max_us=%d post_stall_tick_over_budget=%d recovery_ticks=%d recovery_tick_p50_us=%d recovery_tick_p99_us=%d recovery_tick_max_us=%d recovery_tick_over_budget=%d" % [
+	print("COORDINATOR RESULT pid=%d bus=%s ticks=%d tick_us=%d tick_p50_us=%d tick_p99_us=%d tick_max_us=%d tick_over_budget=%d route_ticks=%d route_tick_p50_us=%d route_tick_p99_us=%d route_tick_max_us=%d route_tick_over_budget=%d budget_ms=%.1f tick_gap_max_us=%d phase_ingest_max_us=%d phase_poll_max_us=%d phase_route_max_us=%d phase_publish_max_us=%d routed_total=%d dropped_total=%d by_player_total=%d by_shard_total=%d roster_messages=%d batch_max=%d shards_seen=%d roster_peak=%d registered_shards=%d roster_players=%d shard_ids=%s rss_kb=%d rss_peak_kb=%d wall_ms=%d stall_seen=%d stall_gap_max_us=%d stall_threshold_us=%d post_stall_ticks=%d post_stall_tick_p50_us=%d post_stall_tick_p99_us=%d post_stall_tick_max_us=%d post_stall_tick_over_budget=%d recovery_ticks=%d recovery_tick_p50_us=%d recovery_tick_p99_us=%d recovery_tick_max_us=%d recovery_tick_over_budget=%d stall_expected=%d stall_count=%d recovery_windows_started=%d recovery_windows_complete=%d recovery_min_ticks=%d recovery_p99_max_us=%d recovery_max_us=%d recovery_over_total=%d" % [
 		OS.get_process_id(), bus_id, ticks, ticks, p50, p99, worst,
 		_over_budget, route_ticks, route_p50, route_p99, route_worst,
 		_route_over_budget, budget_final, _tick_gap_max_us,
@@ -238,7 +252,10 @@ func _run() -> void:
 		int(st_end.get("roster_players", 0)), shard_ids, _rss_kb,
 		_rss_peak_kb, wall_ms, int(_stall_seen), _stall_gap_max_us, _stall_gap_us,
 		post_ticks, post_p50, post_p99, post_worst, _post_stall_over_budget,
-		rec_ticks, rec_p50, rec_p99, rec_worst, _recovery_over_budget])
+		rec_ticks, rec_p50, rec_p99, rec_worst, _recovery_over_budget,
+		_stall_expected, _stall_count, _recovery_windows_started,
+		_recovery_windows_complete, _recovery_min_ticks, _recovery_p99_max_us,
+		_recovery_max_us, _recovery_over_total])
 	quit(0)
 
 
@@ -250,6 +267,52 @@ func _sample_mem(rel_ms: int) -> void:
 		rel_ms, _rss_kb, int(st.get("registered_shards", 0)),
 		int(st.get("roster_players", 0)), int(st.get("routed_total", 0)),
 		int(st.get("dropped_total", 0))])
+
+
+func _open_recovery_window() -> void:
+	if _recovery_active:
+		_finalize_recovery_window()
+	_recovery_current = []
+	_recovery_active = true
+	_recovery_windows_started += 1
+
+
+func _record_recovery_tick(cost: int) -> void:
+	if not _recovery_active:
+		return
+	_recovery_current.append(cost)
+	if _stall_count == 1:
+		_recovery_tick_us.append(cost)
+		if cost > TICK_BUDGET_US:
+			_recovery_over_budget += 1
+	if _recovery_current.size() >= RECOVERY_TICKS:
+		_finalize_recovery_window()
+
+
+func _finalize_recovery_window() -> void:
+	if not _recovery_active:
+		return
+	var n: int = _recovery_current.size()
+	if n > 0:
+		var sorted: Array = _recovery_current.duplicate()
+		sorted.sort()
+		var p99: int = _pct(sorted, 0.99)
+		var worst: int = int(sorted[n - 1])
+		var over: int = 0
+		for c in sorted:
+			if int(c) > TICK_BUDGET_US:
+				over += 1
+		if _recovery_min_ticks < 0 or n < _recovery_min_ticks:
+			_recovery_min_ticks = n
+		if p99 > _recovery_p99_max_us:
+			_recovery_p99_max_us = p99
+		if worst > _recovery_max_us:
+			_recovery_max_us = worst
+		_recovery_over_total += over
+		if n >= RECOVERY_TICKS:
+			_recovery_windows_complete += 1
+	_recovery_active = false
+	_recovery_current = []
 
 
 func _pct(values: Array, fraction: float) -> int:

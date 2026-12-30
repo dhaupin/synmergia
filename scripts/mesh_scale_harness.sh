@@ -98,6 +98,11 @@ ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 GAME_DIR="$ROOT_DIR/game"
 GODOT_BIN=${GODOT_BIN:-godot}
 SHARDS=${SHARDS:-2}
+## Round 9 (T151-SYN-16B6T): pack several logical shards into one Godot
+## process. 1 keeps one process per shard (the round 8 behavior and the
+## production-project comparison); 5 packs 5 shards per process so 20 x 30
+## runs 4 shard processes and 10 x 60 runs 2 instead of 20 / 10.
+SHARDS_PER_PROCESS=${SHARDS_PER_PROCESS:-1}
 CLIENTS_PER_SHARD=${CLIENTS_PER_SHARD:-100}
 HARNESS_MAX_SEATS=${HARNESS_MAX_SEATS:-512}
 SECONDS_RUN=${SECONDS:-20}
@@ -119,13 +124,18 @@ SHARD_LOOP_DELAY_MS=${SHARD_LOOP_DELAY_MS:-4}
 ## Per-tick wall budget for scoped broadcast peer slicing (T148-SYN-12RGA).
 ## 0 disables slicing; 1..999 clamps to 1000 us in mesh_shard.gd.
 TICK_SLICE_US=${TICK_SLICE_US:-6000}
-## T151-SYN-16B6T: external-freeze test. 0 disables. With STALL_MS>0 the
-## harness freezes the coordinator and STALL_SHARD_INDEX for STALL_MS ms, at
-## STALL_AT_S seconds after the load guest starts, with SIGSTOP/SIGCONT on
-## explicit PIDs; processes record post-stall ticks for the recovery gate.
+## T151-SYN-16B6T (round 8 + round 9): external-freeze test. 0 disables. With
+## STALL_MS>0 the harness freezes the coordinator and every shard index in
+## STALL_SHARD_INDEXES (default STALL_SHARD_INDEX) together for STALL_MS ms,
+## STALL_REPEAT times in a row, starting at STALL_AT_S seconds after the load
+## guest starts and then every STALL_INTERVAL_S seconds, with SIGSTOP/SIGCONT
+## on explicit PIDs; processes record per-stall 20-tick recovery windows.
 STALL_MS=${STALL_MS:-0}
 STALL_AT_S=${STALL_AT_S:-5}
 STALL_SHARD_INDEX=${STALL_SHARD_INDEX:-2}
+STALL_SHARD_INDEXES=${STALL_SHARD_INDEXES:-}
+STALL_REPEAT=${STALL_REPEAT:-1}
+STALL_INTERVAL_S=${STALL_INTERVAL_S:-4}
 STALL_GAP_US=${STALL_GAP_US:-150000}
 MESH_BROKER_HOST=${MESH_BROKER_HOST:-127.0.0.1}
 MESH_BROKER_BIND=${MESH_BROKER_BIND:-$MESH_BROKER_HOST}
@@ -148,6 +158,7 @@ COMBINED_GUEST=${COMBINED_GUEST:-1}
 SHARD_PROJECT=${SHARD_PROJECT:-$ROOT_DIR/srv/scale_shard}
 COORD_PROJECT=${COORD_PROJECT:-$SHARD_PROJECT}
 SHARD_SCRIPT=${SHARD_SCRIPT:-$GAME_DIR/tests/support/mesh_shard.gd}
+SHARD_PACK_SCRIPT=${SHARD_PACK_SCRIPT:-$GAME_DIR/tests/support/mesh_packed_shard.gd}
 COORD_SCRIPT=${COORD_SCRIPT:-$GAME_DIR/tests/support/mesh_coordinator.gd}
 MEM_EVERY_MS=${MEM_EVERY_MS:-5000}
 MEM_EVERY_MS=${MEM_EVERY_MS:-5000}
@@ -162,13 +173,13 @@ COORD_PID=""
 SHARD_PIDS=""
 CLIENT_PIDS=""
 FREEZER_PID=""
-STALL_TARGET_PID=""
+STALL_TARGET_PIDS=""
 
 cleanup() {
 	# If a stall freeze is active, resume stopped targets (SIGTERM does not
 	# run on a SIGSTOPped process) and stop the freezer by explicit PID.
-	if [ -n "$STALL_TARGET_PID" ] && [ -n "$COORD_PID" ]; then
-		kill -CONT "$COORD_PID" "$STALL_TARGET_PID" 2>/dev/null || true
+	if [ -n "$STALL_TARGET_PIDS" ] && [ -n "$COORD_PID" ]; then
+		kill -CONT "$COORD_PID" $STALL_TARGET_PIDS 2>/dev/null || true
 	fi
 	# Kill by explicit PID only, never by pattern.
 	for pid in $FREEZER_PID $CLIENT_PIDS $SHARD_PIDS "$COORD_PID" "$BROKER_PID"; do
@@ -229,20 +240,43 @@ fi
 case "$STALL_MS" in ''|*[!0-9]*) refuse "STALL_MS must be an integer 0..5000 (got '$STALL_MS')" ;; esac
 case "$STALL_AT_S" in ''|*[!0-9]*) refuse "STALL_AT_S must be an integer (got '$STALL_AT_S')" ;; esac
 case "$STALL_SHARD_INDEX" in ''|*[!0-9]*) refuse "STALL_SHARD_INDEX must be an integer (got '$STALL_SHARD_INDEX')" ;; esac
+case "$STALL_SHARD_INDEXES" in *[!0-9,]*|,*|*,|*,,*) refuse "STALL_SHARD_INDEXES must be a comma-separated list of shard indexes (got '$STALL_SHARD_INDEXES')" ;; esac
+case "$STALL_REPEAT" in ''|*[!0-9]*) refuse "STALL_REPEAT must be an integer 1..10 (got '$STALL_REPEAT')" ;; esac
+case "$STALL_INTERVAL_S" in ''|*[!0-9]*) refuse "STALL_INTERVAL_S must be an integer >= 1 (got '$STALL_INTERVAL_S')" ;; esac
 case "$STALL_GAP_US" in ''|*[!0-9]*) refuse "STALL_GAP_US must be an integer (got '$STALL_GAP_US')" ;; esac
 if [ "$STALL_MS" -gt 5000 ]; then
 	refuse "STALL_MS=$STALL_MS is outside 0..5000 ms"
 fi
+if [ "$STALL_REPEAT" -lt 1 ] || [ "$STALL_REPEAT" -gt 10 ]; then
+	refuse "STALL_REPEAT=$STALL_REPEAT is outside 1..10"
+fi
+if [ "$STALL_INTERVAL_S" -lt 1 ]; then
+	refuse "STALL_INTERVAL_S=$STALL_INTERVAL_S must be >= 1"
+fi
+STALL_SHARD_INDEXES_EFFECTIVE="$STALL_SHARD_INDEXES"
+if [ -z "$STALL_SHARD_INDEXES_EFFECTIVE" ]; then
+	STALL_SHARD_INDEXES_EFFECTIVE="$STALL_SHARD_INDEX"
+fi
+STALL_EXPECTED="$STALL_REPEAT"
 STALL_GAP_ACTIVE=0
 if [ "$STALL_MS" -gt 0 ]; then
 	if [ "$STALL_AT_S" -lt 1 ] || [ "$STALL_AT_S" -ge "$SECONDS_RUN" ]; then
 		refuse "STALL_AT_S must be 1..SECONDS-1 for stall mode (got STALL_AT_S=$STALL_AT_S SECONDS=$SECONDS_RUN)"
 	fi
-	if [ "$STALL_SHARD_INDEX" -lt 1 ] || [ "$STALL_SHARD_INDEX" -gt "$SHARDS" ]; then
-		refuse "STALL_SHARD_INDEX=$STALL_SHARD_INDEX is outside 1..$SHARDS"
-	fi
+	for _stall_idx in $(printf '%s\n' "$STALL_SHARD_INDEXES_EFFECTIVE" | tr ',' ' '); do
+		case "$_stall_idx" in ''|*[!0-9]*) refuse "bad shard index '$_stall_idx' in STALL_SHARD_INDEXES=$STALL_SHARD_INDEXES_EFFECTIVE" ;; esac
+		if [ "$_stall_idx" -lt 1 ] || [ "$_stall_idx" -gt "$SHARDS" ]; then
+			refuse "stall shard index $_stall_idx is outside 1..$SHARDS"
+		fi
+	done
 	if [ "$STALL_GAP_US" -lt 50000 ]; then
 		refuse "STALL_GAP_US=$STALL_GAP_US must be >= 50000"
+	fi
+	_last_stall_start=$((STALL_AT_S + (STALL_REPEAT - 1) * STALL_INTERVAL_S))
+	_last_stall_end_ms=$((_last_stall_start * 1000 + STALL_MS + 1000))
+	_run_ms=$((SECONDS_RUN * 1000))
+	if [ "$_last_stall_end_ms" -gt "$_run_ms" ]; then
+		refuse "stall schedule needs last freeze start + STALL_MS + 1s recovery <= SECONDS (last_start=${_last_stall_start}s stall_ms=$STALL_MS seconds=$SECONDS_RUN)"
 	fi
 	STALL_GAP_ACTIVE=$STALL_GAP_US
 fi
@@ -253,6 +287,18 @@ if [ -z "$MESH_BROKER_HOST" ] || [ -z "$MESH_BROKER_BIND" ]; then
 fi
 if [ "$SHARDS" -lt 1 ]; then
 	refuse "SHARDS=$SHARDS must be >= 1"
+fi
+case "$SHARDS_PER_PROCESS" in ''|*[!0-9]*) refuse "SHARDS_PER_PROCESS must be a positive integer (got '$SHARDS_PER_PROCESS')" ;; esac
+if [ "$SHARDS_PER_PROCESS" -lt 1 ] || [ "$SHARDS_PER_PROCESS" -gt "$SHARDS" ]; then
+	refuse "SHARDS_PER_PROCESS=$SHARDS_PER_PROCESS is outside 1..$SHARDS"
+fi
+SHARD_PROCESSES=$(( (SHARDS + SHARDS_PER_PROCESS - 1) / SHARDS_PER_PROCESS ))
+PACKED_SHARDS=0
+if [ "$SHARDS_PER_PROCESS" -gt 1 ]; then
+	PACKED_SHARDS=1
+fi
+if [ "$PACKED_SHARDS" = "1" ] && [ ! -f "$SHARD_PACK_SCRIPT" ]; then
+	refuse "missing packed shard script: SHARD_PACK_SCRIPT=$SHARD_PACK_SCRIPT"
 fi
 if [ "$CLIENTS_PER_SHARD" -lt 1 ] || [ "$CLIENTS_PER_SHARD" -gt "$HARNESS_MAX_SEATS" ]; then
 	refuse "CLIENTS_PER_SHARD=$CLIENTS_PER_SHARD is outside 1..$HARNESS_MAX_SEATS (harness seat cap; NetworkManager base default $CAP)"
@@ -331,7 +377,7 @@ SELF_ROUTED=0
 if [ "$SHARDS" -eq 1 ]; then
 	SELF_ROUTED=1
 fi
-echo "[meshscale] config: shards=$SHARDS clients_per_shard=$CLIENTS_PER_SHARD total_real_clients=$TOTAL_CLIENTS full_target_clients=5000 events_per_sec_per_shard=$EVENTS_PER_SEC total_events_per_sec=$((SHARDS * EVENTS_PER_SEC)) seconds=$SECONDS_RUN churn=$CHURN aoi_radius=$AOI_RADIUS delta=$DELTA base_cap=$CAP seat_cap=$CLIENTS_PER_SHARD broker_host=$MESH_BROKER_HOST broker_bind=$MESH_BROKER_BIND broker_port=$BROKER_PORT guest_host=${GUEST_HOST:-127.0.0.1} guest_project=$GUEST_PROJECT guest_script=$GUEST_SCRIPT shard_project=$SHARD_PROJECT shard_script=$SHARD_SCRIPT coord_project=$COORD_PROJECT coord_script=$COORD_SCRIPT combined_guest=$COMBINED_GUEST self_routed=$SELF_ROUTED other_nice=$OTHER_NICE guest_nice=$GUEST_NICE shard_loop_delay_ms=$SHARD_LOOP_DELAY_MS tick_slice_us=$TICK_SLICE_US stall_ms=$STALL_MS stall_at_s=$STALL_AT_S stall_shard_index=$STALL_SHARD_INDEX"
+echo "[meshscale] config: shards=$SHARDS shards_per_process=$SHARDS_PER_PROCESS shard_processes=$SHARD_PROCESSES packed=$PACKED_SHARDS clients_per_shard=$CLIENTS_PER_SHARD total_real_clients=$TOTAL_CLIENTS full_target_clients=5000 events_per_sec_per_shard=$EVENTS_PER_SEC total_events_per_sec=$((SHARDS * EVENTS_PER_SEC)) seconds=$SECONDS_RUN churn=$CHURN aoi_radius=$AOI_RADIUS delta=$DELTA base_cap=$CAP seat_cap=$CLIENTS_PER_SHARD broker_host=$MESH_BROKER_HOST broker_bind=$MESH_BROKER_BIND broker_port=$BROKER_PORT guest_host=${GUEST_HOST:-127.0.0.1} guest_project=$GUEST_PROJECT guest_script=$GUEST_SCRIPT shard_project=$SHARD_PROJECT shard_script=$SHARD_SCRIPT shard_pack_script=$SHARD_PACK_SCRIPT coord_project=$COORD_PROJECT coord_script=$COORD_SCRIPT combined_guest=$COMBINED_GUEST self_routed=$SELF_ROUTED other_nice=$OTHER_NICE guest_nice=$GUEST_NICE shard_loop_delay_ms=$SHARD_LOOP_DELAY_MS tick_slice_us=$TICK_SLICE_US stall_ms=$STALL_MS stall_at_s=$STALL_AT_S stall_shard_index=$STALL_SHARD_INDEX stall_shard_indexes=$STALL_SHARD_INDEXES_EFFECTIVE stall_repeat=$STALL_REPEAT stall_interval_s=$STALL_INTERVAL_S stall_expected=$STALL_EXPECTED"
 
 MESH_BROKER_HOST="$MESH_BROKER_HOST" MESH_BROKER_BIND="$MESH_BROKER_BIND" MESH_BROKER_PORT="$BROKER_PORT" \
 	nice -n "$OTHER_NICE" python3 "$ROOT_DIR/srv/mesh-broker/main.py" >"$BROKER_LOG" 2>&1 &
@@ -346,42 +392,97 @@ COORD_HOLD=$((SECONDS_RUN + 90 + SHARDS * 5))
 START_MODE=coordinator SHARD_BUS_BACKEND=tcp MESH_BROKER_HOST="$MESH_BROKER_HOST" MESH_BROKER_PORT="$BROKER_PORT" \
 	"$GODOT_BIN" --headless --path "$COORD_PROJECT" --script "$COORD_SCRIPT" \
 	-- --shards="$SHARDS" --hold="$COORD_HOLD" --tick_ms=50 --mem_every_ms="$MEM_EVERY_MS" \
-	--stall_gap_us="$STALL_GAP_ACTIVE" \
+	--stall_gap_us="$STALL_GAP_ACTIVE" --stall_expected="$STALL_EXPECTED" \
 	>"$COORD_LOG" 2>&1 &
 COORD_PID=$!
 wait_line "$COORD_LOG" "$COORD_PID" '^COORDINATOR READY ' 400 || refuse "the coordinator never printed COORDINATOR READY"
 
-i=1
-while [ "$i" -le "$SHARDS" ]; do
-	PORT_I=$(echo "$PORTS" | cut -d' ' -f$((i + 1)))
-	NEXT=$((i % SHARDS + 1))
-	SLOG="$LOG_DIR/mesh_shard.$STAMP.$i.log"
-	TICK_PHASE_US=$(( (i - 1) * 50000 / SHARDS ))
-	SHARD_ID="shard_$i" SHARD_NAME="shard_$i" SHARD_BUS_BACKEND=tcp \
+g=1
+while [ "$g" -le "$SHARD_PROCESSES" ]; do
+	START=$(( (g - 1) * SHARDS_PER_PROCESS + 1 ))
+	END=$(( g * SHARDS_PER_PROCESS ))
+	if [ "$END" -gt "$SHARDS" ]; then
+		END=$SHARDS
+	fi
+	SLOG="$LOG_DIR/mesh_shard.$STAMP.$g.log"
+	if [ "$PACKED_SHARDS" = "0" ]; then
+		i=$g
+		PORT_I=$(echo "$PORTS" | cut -d' ' -f$((i + 1)))
+		NEXT=$((i % SHARDS + 1))
+		TICK_PHASE_US=$(( (i - 1) * 50000 / SHARDS ))
+		SHARD_ID="shard_$i" SHARD_NAME="shard_$i" SHARD_BUS_BACKEND=tcp \
+			MESH_BROKER_HOST="$MESH_BROKER_HOST" MESH_BROKER_PORT="$BROKER_PORT" \
+			nice -n "$OTHER_NICE" "$GODOT_BIN" --headless --path "$SHARD_PROJECT" --script "$SHARD_SCRIPT" \
+			-- --shard_id="shard_$i" --port="$PORT_I" --clients="$CLIENTS_PER_SHARD" \
+			--seat_cap="$CLIENTS_PER_SHARD" --tick_slice_us="$TICK_SLICE_US" \
+			--tick_phase_us="$TICK_PHASE_US" --loop_delay_ms="$SHARD_LOOP_DELAY_MS" \
+			--hold="$((SECONDS_RUN + 45))" --events_per_sec="$EVENTS_PER_SEC" \
+			--stall_gap_us="$STALL_GAP_ACTIVE" --stall_expected="$STALL_EXPECTED" \
+			--proc_group="$g" \
+			--target_shard="shard_$NEXT" --aoi_radius="$AOI_RADIUS" --delta="$DELTA" \
+			--churn="$CHURN" --mem_every_ms="$MEM_EVERY_MS" --settle_ms=1500 \
+			--stop_file="$STOP_FILE" \
+			>"$SLOG" 2>&1 &
+		SHARD_PIDS="$SHARD_PIDS $!"
+	else
+		P_SHARD_IDS=""
+		P_PORTS_LIST=""
+		P_TARGETS=""
+		P_PHASES=""
+		i=$START
+		while [ "$i" -le "$END" ]; do
+			PORT_I=$(echo "$PORTS" | cut -d' ' -f$((i + 1)))
+			NEXT=$((i % SHARDS + 1))
+			TICK_PHASE_US=$(( (i - 1) * 50000 / SHARDS ))
+			if [ -n "$P_SHARD_IDS" ]; then
+				P_SHARD_IDS="$P_SHARD_IDS,"
+				P_PORTS_LIST="$P_PORTS_LIST,"
+				P_TARGETS="$P_TARGETS,"
+				P_PHASES="$P_PHASES,"
+			fi
+			P_SHARD_IDS="${P_SHARD_IDS}shard_$i"
+			P_PORTS_LIST="${P_PORTS_LIST}${PORT_I}"
+			P_TARGETS="${P_TARGETS}shard_$NEXT"
+			P_PHASES="${P_PHASES}${TICK_PHASE_US}"
+			i=$((i + 1))
+		done
+		# Packed processes leave SHARD_BUS_BACKEND unset so the unused
+		# CoordinatorService autoload stays on its memory bus; the packed
+		# script opens one real TcpShardBus per logical shard itself.
 		MESH_BROKER_HOST="$MESH_BROKER_HOST" MESH_BROKER_PORT="$BROKER_PORT" \
-		nice -n "$OTHER_NICE" "$GODOT_BIN" --headless --path "$SHARD_PROJECT" --script "$SHARD_SCRIPT" \
-		-- --shard_id="shard_$i" --port="$PORT_I" --clients="$CLIENTS_PER_SHARD" \
-		--seat_cap="$CLIENTS_PER_SHARD" --tick_slice_us="$TICK_SLICE_US" \
-		--tick_phase_us="$TICK_PHASE_US" --loop_delay_ms="$SHARD_LOOP_DELAY_MS" \
-		--hold="$((SECONDS_RUN + 45))" --events_per_sec="$EVENTS_PER_SEC" \
-		--stall_gap_us="$STALL_GAP_ACTIVE" \
-		--target_shard="shard_$NEXT" --aoi_radius="$AOI_RADIUS" --delta="$DELTA" \
-		--churn="$CHURN" --mem_every_ms="$MEM_EVERY_MS" --settle_ms=1500 \
-		--stop_file="$STOP_FILE" \
-		>"$SLOG" 2>&1 &
-	SHARD_PIDS="$SHARD_PIDS $!"
-	i=$((i + 1))
+			nice -n "$OTHER_NICE" "$GODOT_BIN" --headless --path "$SHARD_PROJECT" --script "$SHARD_PACK_SCRIPT" \
+			-- --shard_ids="$P_SHARD_IDS" --ports="$P_PORTS_LIST" \
+			--target_shards="$P_TARGETS" --tick_phases_us="$P_PHASES" \
+			--clients="$CLIENTS_PER_SHARD" --seat_cap="$CLIENTS_PER_SHARD" \
+			--tick_slice_us="$TICK_SLICE_US" --loop_delay_ms="$SHARD_LOOP_DELAY_MS" \
+			--hold="$((SECONDS_RUN + 45))" --events_per_sec="$EVENTS_PER_SEC" \
+			--stall_gap_us="$STALL_GAP_ACTIVE" --stall_expected="$STALL_EXPECTED" \
+			--proc_group="$g" --aoi_radius="$AOI_RADIUS" --delta="$DELTA" \
+			--churn="$CHURN" --mem_every_ms="$MEM_EVERY_MS" --settle_ms=1500 \
+			--stop_file="$STOP_FILE" \
+			>"$SLOG" 2>&1 &
+		SHARD_PIDS="$SHARD_PIDS $!"
+	fi
+	g=$((g + 1))
 done
 
-i=1
+g=1
 for pid in $SHARD_PIDS; do
-	SLOG="$LOG_DIR/mesh_shard.$STAMP.$i.log"
-	wait_line "$SLOG" "$pid" '^SHARD READY ' "$READY_WAIT_TRIES" || {
-		echo "--- shard_$i log ---"
-		tail -n 15 "$SLOG" 2>/dev/null || true
-		refuse "shard_$i never printed SHARD READY"
-	}
-	i=$((i + 1))
+	SLOG="$LOG_DIR/mesh_shard.$STAMP.$g.log"
+	if [ "$PACKED_SHARDS" = "1" ]; then
+		wait_line "$SLOG" "$pid" '^SHARD POOL READY ' "$READY_WAIT_TRIES" || {
+			echo "--- packed shard group $g log ---"
+			tail -n 15 "$SLOG" 2>/dev/null || true
+			refuse "packed shard group $g never printed SHARD POOL READY"
+		}
+	else
+		wait_line "$SLOG" "$pid" '^SHARD READY ' "$READY_WAIT_TRIES" || {
+			echo "--- shard_$g log ---"
+			tail -n 15 "$SLOG" 2>/dev/null || true
+			refuse "shard_$g never printed SHARD READY"
+		}
+	fi
+	g=$((g + 1))
 done
 # Let broker-side mesh registration and target-topic subscriptions settle.
 sleep 1
@@ -417,20 +518,27 @@ else
 fi
 
 if [ "$STALL_MS" -gt 0 ]; then
-	STALL_TARGET_PID=""
-	_idx=1
-	for _spid in $SHARD_PIDS; do
-		if [ "$_idx" -eq "$STALL_SHARD_INDEX" ]; then
-			STALL_TARGET_PID=$_spid
+	STALL_TARGET_PIDS=""
+	for _want in $(printf '%s\n' "$STALL_SHARD_INDEXES_EFFECTIVE" | tr ',' ' '); do
+		_grp=$(( (_want - 1) / SHARDS_PER_PROCESS + 1 ))
+		_pid=$(printf '%s\n' $SHARD_PIDS | sed -n "${_grp}p")
+		if [ -z "$_pid" ]; then
+			refuse "cannot resolve shard index $_want to process group $_grp"
 		fi
-		_idx=$((_idx + 1))
+		case " $STALL_TARGET_PIDS " in
+			*" $_pid "*) ;;
+			*) STALL_TARGET_PIDS="$STALL_TARGET_PIDS $_pid" ;;
+		esac
 	done
-	if [ -z "$STALL_TARGET_PID" ]; then
-		refuse "cannot resolve shard $STALL_SHARD_INDEX for the stall freeze"
+	STALL_TARGET_PIDS=$(printf '%s' "$STALL_TARGET_PIDS" | sed 's/^ *//')
+	if [ -z "$STALL_TARGET_PIDS" ]; then
+		refuse "cannot resolve shard indexes $STALL_SHARD_INDEXES_EFFECTIVE for the stall freeze"
 	fi
-	# Python sleeps in-process (no child sleep to orphan) and resumes both
-	# targets in a finally block; cleanup kills this PID and SIGCONTs targets.
-	python3 - "$STALL_AT_S" "$STALL_MS" "$COORD_PID" "$STALL_TARGET_PID" "$STALL_SHARD_INDEX" <<'PY' &
+	# Python sleeps in-process (no child sleep to orphan), freezes the
+	# coordinator and every target shard together each round, and resumes
+	# all of them in a finally block; cleanup kills this PID and SIGCONTs all
+	# targets.
+	python3 - "$STALL_AT_S" "$STALL_MS" "$STALL_REPEAT" "$STALL_INTERVAL_S" "$COORD_PID" "$STALL_TARGET_PIDS" "$STALL_SHARD_INDEXES_EFFECTIVE" <<'PY' &
 import os
 import signal
 import sys
@@ -438,30 +546,47 @@ import time
 
 at_s = float(sys.argv[1])
 stall_ms = int(sys.argv[2])
-coord_pid = int(sys.argv[3])
-shard_pid = int(sys.argv[4])
-shard_index = int(sys.argv[5])
+repeat = int(sys.argv[3])
+interval_s = float(sys.argv[4])
+coord_pid = int(sys.argv[5])
+shard_pids = [int(x) for x in sys.argv[6].split()]
+shard_indexes = sys.argv[7]
+targets = [coord_pid] + shard_pids
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
 time.sleep(at_s)
-try:
-    os.kill(coord_pid, 0)
-    os.kill(shard_pid, 0)
-except OSError:
-    print("[meshscale] stall: skip freeze (a target exited before at_s=%g)" % at_s, flush=True)
-    sys.exit(0)
-print("[meshscale] stall: freeze start ms=%d coordinator_pid=%d shard_index=%d shard_pid=%d at_s=%g" % (
-    stall_ms, coord_pid, shard_index, shard_pid, at_s), flush=True)
-try:
-    os.kill(coord_pid, signal.SIGSTOP)
-    os.kill(shard_pid, signal.SIGSTOP)
-    time.sleep(stall_ms / 1000.0)
-finally:
-    for pid in (coord_pid, shard_pid):
-        try:
-            os.kill(pid, signal.SIGCONT)
-        except OSError:
-            pass
-print("[meshscale] stall: freeze end ms=%d coordinator_pid=%d shard_index=%d shard_pid=%d" % (
-    stall_ms, coord_pid, shard_index, shard_pid), flush=True)
+for rnd in range(1, repeat + 1):
+    dead = [pid for pid in targets if not alive(pid)]
+    if dead:
+        print("[meshscale] stall: skip round %d/%d (targets exited: %s)" % (
+            rnd, repeat, ",".join(str(p) for p in dead)), flush=True)
+        break
+    print("[meshscale] stall: round %d/%d freeze start ms=%d coordinator_pid=%d shard_indexes=%s shard_pids=%s at_s=%g" % (
+        rnd, repeat, stall_ms, coord_pid, shard_indexes,
+        ",".join(str(p) for p in shard_pids), at_s), flush=True)
+    try:
+        for pid in targets:
+            os.kill(pid, signal.SIGSTOP)
+        time.sleep(stall_ms / 1000.0)
+    finally:
+        for pid in targets:
+            try:
+                os.kill(pid, signal.SIGCONT)
+            except OSError:
+                pass
+    print("[meshscale] stall: round %d/%d freeze end ms=%d coordinator_pid=%d shard_indexes=%s shard_pids=%s" % (
+        rnd, repeat, stall_ms, coord_pid, shard_indexes,
+        ",".join(str(p) for p in shard_pids)), flush=True)
+    if rnd < repeat:
+        gap_s = interval_s - stall_ms / 1000.0
+        if gap_s > 0.0:
+            time.sleep(gap_s)
 PY
 	FREEZER_PID=$!
 fi
@@ -486,12 +611,17 @@ fi
 DRAIN_TRIES=0
 while [ "$DRAIN_TRIES" -lt 200 ]; do
 	ALL_IDLE=1
-	i=1
-	while [ "$i" -le "$SHARDS" ]; do
-		if ! grep -q '^SHARD IDLE ' "$LOG_DIR/mesh_shard.$STAMP.$i.log" 2>/dev/null; then
+	g=1
+	while [ "$g" -le "$SHARD_PROCESSES" ]; do
+		if [ "$PACKED_SHARDS" = "1" ]; then
+			_idle_pat='^SHARD POOL IDLE '
+		else
+			_idle_pat='^SHARD IDLE '
+		fi
+		if ! grep -q "$_idle_pat" "$LOG_DIR/mesh_shard.$STAMP.$g.log" 2>/dev/null; then
 			ALL_IDLE=0
 		fi
-		i=$((i + 1))
+		g=$((g + 1))
 	done
 	if [ "$ALL_IDLE" = "1" ]; then
 		break
@@ -499,7 +629,7 @@ while [ "$DRAIN_TRIES" -lt 200 ]; do
 	DRAIN_TRIES=$((DRAIN_TRIES + 1))
 	sleep 0.1
 done
-echo "[meshscale] drain: waited $((DRAIN_TRIES * 100)) ms for every shard to report SHARD IDLE"
+echo "[meshscale] drain: waited $((DRAIN_TRIES * 100)) ms for every shard process to report idle"
 sleep 1
 : > "$STOP_FILE"
 
@@ -527,7 +657,7 @@ if [ -n "$BROKER_PID" ] && kill -0 "$BROKER_PID" 2>/dev/null; then
 fi
 BROKER_PID=""
 
-python3 - "$COORD_LOG" "$BROKER_LOG" "$LOG_DIR" "$STAMP" "$SHARDS" "$CLIENTS_PER_SHARD" "$CAP" "$SECONDS_RUN" "$EVENTS_PER_SEC" "$CHURN" "$AOI_RADIUS" "$DELTA" "$BROKER_PORT" "$MESH_BROKER_HOST" "$MESH_BROKER_BIND" "${GUEST_HOST:-127.0.0.1}" "$OTHER_NICE" "$GUEST_PROJECT" "$GUEST_SCRIPT" "$COMBINED_GUEST" "$TICK_SLICE_US" "$STALL_MS" "$STALL_AT_S" "$STALL_SHARD_INDEX" "$STALL_GAP_US" <<'PY'
+python3 - "$COORD_LOG" "$BROKER_LOG" "$LOG_DIR" "$STAMP" "$SHARDS" "$CLIENTS_PER_SHARD" "$CAP" "$SECONDS_RUN" "$EVENTS_PER_SEC" "$CHURN" "$AOI_RADIUS" "$DELTA" "$BROKER_PORT" "$MESH_BROKER_HOST" "$MESH_BROKER_BIND" "${GUEST_HOST:-127.0.0.1}" "$OTHER_NICE" "$GUEST_PROJECT" "$GUEST_SCRIPT" "$COMBINED_GUEST" "$TICK_SLICE_US" "$STALL_MS" "$STALL_AT_S" "$STALL_SHARD_INDEX" "$STALL_GAP_US" "$STALL_REPEAT" "$STALL_INTERVAL_S" "$STALL_SHARD_INDEXES_EFFECTIVE" "$SHARDS_PER_PROCESS" <<'PY'
 import os
 import re
 import sys
@@ -536,13 +666,32 @@ import sys
  events_per_sec, churn, aoi_radius, delta, broker_port, broker_host,
  broker_bind, guest_host, other_nice, guest_project, guest_script,
  combined_guest_text, tick_slice_us, stall_ms_text, stall_at_s_text,
- stall_shard_index_text, stall_gap_us_text) = sys.argv[1:]
+ stall_shard_index_text, stall_gap_us_text, stall_repeat_text,
+ stall_interval_s_text, stall_shard_indexes_text,
+ shards_per_process_text) = sys.argv[1:]
 combined_guest = combined_guest_text == "1"
 stall_ms = int(stall_ms_text)
 stall_at_s = int(stall_at_s_text)
 stall_shard_index = int(stall_shard_index_text)
 stall_gap_us = int(stall_gap_us_text)
+stall_repeat = int(stall_repeat_text)
+stall_interval_s = int(stall_interval_s_text)
 stall_on = stall_ms > 0
+stall_expected = stall_repeat if stall_on else 1
+shards_per_process = int(shards_per_process_text)
+if shards_per_process < 1:
+    shards_per_process = 1
+shard_process_count = (int(shards) + shards_per_process - 1) // shards_per_process
+targeted_indexes = []
+for tok in stall_shard_indexes_text.split(","):
+    tok = tok.strip()
+    if not tok:
+        continue
+    idx = int(tok)
+    if idx not in targeted_indexes:
+        targeted_indexes.append(idx)
+if not targeted_indexes:
+    targeted_indexes = [stall_shard_index]
 shards = int(shards)
 cps = int(cps)
 base_cap = int(base_cap)
@@ -580,6 +729,37 @@ def num(row, key, default=-1.0):
         return default
 
 
+def stall_view(row):
+    """Normalize old single-stall fields and new multi-stall fields."""
+    seen = int(num(row, "stall_seen", 0))
+    gap_max = int(num(row, "stall_gap_max_us", 0))
+    if "stall_count" in row:
+        count = int(num(row, "stall_count", 0))
+        return {
+            "seen": seen,
+            "count": count,
+            "gap_max": gap_max,
+            "started": int(num(row, "recovery_windows_started", 0)),
+            "complete": int(num(row, "recovery_windows_complete", 0)),
+            "min_ticks": int(num(row, "recovery_min_ticks", -1)),
+            "p99_max": num(row, "recovery_p99_max_us", -1),
+            "max": num(row, "recovery_max_us", -1),
+            "over": int(num(row, "recovery_over_total", -1)),
+        }
+    rec_ticks = int(num(row, "recovery_ticks", 0))
+    return {
+        "seen": seen,
+        "count": seen,
+        "gap_max": gap_max,
+        "started": seen,
+        "complete": 1 if (seen and rec_ticks >= 20) else 0,
+        "min_ticks": rec_ticks,
+        "p99_max": num(row, "recovery_tick_p99_us", -1),
+        "max": num(row, "recovery_tick_max_us", -1),
+        "over": int(num(row, "recovery_tick_over_budget", 0)),
+    }
+
+
 def check(ok, label, detail=""):
     print(("PASS: " if ok else "FAIL: ") + label + (" " + detail if detail else ""))
     if not ok:
@@ -603,15 +783,31 @@ if coord_line is None:
                  [coord_log, broker_log])
 coord = kv(coord_line)
 
-shard_rows = []
-for i in range(1, shards + 1):
+raw_shard_rows = []
+shard_log_texts = []
+for i in range(1, shard_process_count + 1):
     path = os.path.join(log_dir, "mesh_shard.%s.%d.log" % (stamp, i))
     text = read(path)
-    line = first_line(text, "SHARD RESULT ")
-    if line is None:
-        fail_refused("shard log %s holds no SHARD RESULT line" % path,
-                     [path, coord_log])
-    shard_rows.append(kv(line))
+    shard_log_texts.append(text)
+    for line in text.splitlines():
+        if line.startswith("SHARD RESULT "):
+            raw_shard_rows.append(kv(line))
+by_shard_id = {}
+for row in raw_shard_rows:
+    by_shard_id[str(row.get("shard_id", ""))] = row
+shard_rows = []
+missing_shards = []
+for i in range(1, shards + 1):
+    sid = "shard_%d" % i
+    if sid in by_shard_id:
+        shard_rows.append(by_shard_id[sid])
+    else:
+        missing_shards.append(sid)
+if missing_shards:
+    fail_refused("shard logs hold no SHARD RESULT for %s (got %d result lines across %d process logs)" % (
+        ",".join(missing_shards), len(raw_shard_rows), shard_process_count),
+        [os.path.join(log_dir, "mesh_shard.%s.%d.log" % (stamp, i))
+         for i in range(1, shard_process_count + 1)] + [coord_log])
 
 client_rows = []
 guest_processes = 1 if combined_guest else shards
@@ -633,8 +829,8 @@ noise_needles = {
 }
 noise_counts = {key: 0 for key in noise_needles}
 noise_texts = [coord_text, broker_text]
-for i in range(1, shards + 1):
-    noise_texts.append(read(os.path.join(log_dir, "mesh_shard.%s.%d.log" % (stamp, i))))
+for text in shard_log_texts:
+    noise_texts.append(text)
 for i in range(1, guest_processes + 1):
     noise_texts.append(read(os.path.join(log_dir, "mesh_client.%s.%d.log" % (stamp, i))))
 for text in noise_texts:
@@ -643,8 +839,8 @@ for text in noise_texts:
 noise_total = sum(noise_counts.values())
 
 # --- results, bus, cap -----------------------------------------------------
-check(True, "one coordinator result, %d shard results and %d guest results parsed" % (
-    len(shard_rows), len(client_rows)))
+check(True, "one coordinator result, %d shard results (%d shard processes, %d shards/process) and %d guest results parsed" % (
+    len(shard_rows), shard_process_count, shards_per_process, len(client_rows)))
 check(coord.get("bus") == "tcp" and all(r.get("bus_id") == "tcp" for r in shard_rows),
       "the coordinator and every shard ran on the real TCP mesh broker bus",
       "(coord=%s shards=%s)" % (coord.get("bus"), ",".join(str(r.get("bus_id")) for r in shard_rows)))
@@ -668,7 +864,7 @@ check(noise_total == 0,
           noise_counts["unable_to_send_packet"], noise_total))
 check(all(int(num(r, "cap", 0)) == cps for r in shard_rows)
       and all(int(num(r, "base_cap", 0)) == base_cap for r in shard_rows),
-      "every shard process advertises the requested %d-seat cap (base NetworkManager default %d)" % (cps, base_cap),
+      "every shard advertises the requested %d-seat cap (base NetworkManager default %d)" % (cps, base_cap),
       "(per-shard cap=%s base_cap=%s)" % (
           ",".join(str(r.get("cap")) for r in shard_rows),
           ",".join(str(r.get("base_cap")) for r in shard_rows)))
@@ -737,7 +933,7 @@ if churn_on:
 shards_seen = int(num(coord, "shards_seen", 0))
 roster_peak = int(num(coord, "roster_peak", 0))
 check(shards_seen == shards,
-      "the coordinator mesh registry saw all %d shard processes" % shards,
+      "the coordinator mesh registry saw all %d shards" % shards,
       "(shards_seen=%d, final registered=%s)" % (shards_seen, coord.get("registered_shards")))
 if churn_on:
     check((total_clients * 9) // 10 <= roster_peak <= total_clients,
@@ -768,19 +964,19 @@ check(routed + dropped == emitted,
 check(dropped == 0, "the coordinator dropped no route requests",
       "(dropped=%d)" % dropped)
 check(received == routed,
-      "every routed event reached its target shard process",
+      "every routed event reached its target shard",
       "(coordinator routed=%d sum shard received=%d)" % (routed, received))
 same_source = sum(int(num(r, "routed_same_source", 0)) for r in shard_rows)
 if self_routed:
     check(foreign == 0 and same_source == received
           and all(int(num(r, "routed_received", 0)) > 0 for r in shard_rows),
-          "every routed event returned to the same shard process (self-routed rung, NOT cross-shard traffic)",
+          "every routed event returned to the same shard (self-routed rung, NOT cross-shard traffic)",
           "(same_source=%d foreign=%d received=%d per-shard=%s)" % (
               same_source, foreign, received,
               ",".join(str(r.get("routed_received")) for r in shard_rows)))
 else:
     check(foreign == received and all(int(num(r, "routed_received", 0)) > 0 for r in shard_rows),
-          "every received event came from another shard process (real cross-shard traffic)",
+          "every received event came from another shard (real cross-shard traffic)",
           "(foreign=%d received=%d per-shard=%s)" % (
               foreign, received, ",".join(str(r.get("routed_received")) for r in shard_rows)))
 check(by_player > 0 and by_shard > 0,
@@ -835,28 +1031,32 @@ else:
           "the coordinator tick budget holds over all ticks: p50 and p99 are under 50 ms with 0 ticks over",
           "(p50=%.3f ms p99=%.3f ms max=%.3f ms over=%d/%d)" % (
               tick_p50 / 1000.0, tick_p99 / 1000.0, tick_max / 1000.0, over, ticks))
-coord_stall_seen = int(num(coord, "stall_seen", 0))
-coord_stall_gap = int(num(coord, "stall_gap_max_us", 0))
+coord_stall = stall_view(coord)
+coord_stall_seen = coord_stall["seen"]
+coord_stall_gap = coord_stall["gap_max"]
 coord_post_ticks = int(num(coord, "post_stall_ticks", 0))
 coord_post_p99 = num(coord, "post_stall_tick_p99_us", -1)
 coord_post_max = num(coord, "post_stall_tick_max_us", -1)
 coord_post_over = int(num(coord, "post_stall_tick_over_budget", 0))
 coord_rec_ticks = int(num(coord, "recovery_ticks", 0))
-coord_rec_p99 = num(coord, "recovery_tick_p99_us", -1)
-coord_rec_max = num(coord, "recovery_tick_max_us", -1)
-coord_rec_over = int(num(coord, "recovery_tick_over_budget", 0))
 min_stall_gap = max(stall_gap_us, int(stall_ms * 1000 * 0.7)) if stall_on else 0
 if stall_on:
-    check(coord_stall_seen == 1 and coord_stall_gap >= min_stall_gap,
-          "coordinator observed the injected freeze",
-          "(stall_seen=%d stall_gap_max_us=%d threshold_us=%d min_expected_gap_us=%d)" % (
-              coord_stall_seen, coord_stall_gap, stall_gap_us, min_stall_gap))
-    check(coord_rec_ticks >= 20 and coord_rec_p99 >= 0 and coord_rec_p99 <= budget_us
-          and coord_rec_max <= budget_us and coord_rec_over == 0,
-          "coordinator had no tick burst over 50 ms in the first 20 ticks after the stall",
-          "(recovery_ticks=%d recovery_p99=%.3f ms recovery_max=%.3f ms recovery_over=%d)" % (
-              coord_rec_ticks, coord_rec_p99 / 1000.0, coord_rec_max / 1000.0,
-              coord_rec_over))
+    check(coord_stall_seen == 1 and coord_stall["count"] == stall_expected
+          and coord_stall_gap >= min_stall_gap,
+          "coordinator observed all %d injected freezes" % stall_expected,
+          "(expected=%d stall_seen=%d stall_count=%d stall_gap_max_us=%d threshold_us=%d min_expected_gap_us=%d)" % (
+              stall_expected, coord_stall_seen, coord_stall["count"],
+              coord_stall_gap, stall_gap_us, min_stall_gap))
+    check(coord_stall["started"] >= stall_expected
+          and coord_stall["complete"] >= stall_expected
+          and coord_stall["min_ticks"] >= 20
+          and coord_stall["p99_max"] >= 0 and coord_stall["p99_max"] <= budget_us
+          and coord_stall["max"] <= budget_us and coord_stall["over"] == 0,
+          "coordinator had no tick burst over 50 ms in the first 20 ticks after each stall",
+          "(windows_started=%d windows_complete=%d min_ticks=%d worst_p99=%.3f ms worst_max=%.3f ms over_total=%d)" % (
+              coord_stall["started"], coord_stall["complete"],
+              coord_stall["min_ticks"], coord_stall["p99_max"] / 1000.0,
+              coord_stall["max"] / 1000.0, coord_stall["over"]))
     check(coord_post_ticks >= coord_rec_ticks and coord_post_p99 >= 0 and coord_post_p99 <= budget_us,
           "coordinator post-stall ticks keep p99 under 50 ms (full tail max/over reported honestly)",
           "(post_stall_ticks=%d post_stall_p99=%.3f ms post_stall_max=%.3f ms post_stall_over=%d)" % (
@@ -874,57 +1074,68 @@ check(shard_tick_p99 >= 0 and shard_tick_p99 <= budget_us,
       "(shard_tick_p99_max=%.1f us shard_tick_max=%.1f us over=%d/%d)" % (
           shard_tick_p99, shard_tick_max, shard_over, shard_ticks))
 if stall_on:
-    stalled = shard_rows[stall_shard_index - 1]
-    stalled_seen = int(num(stalled, "stall_seen", 0))
-    stalled_gap = int(num(stalled, "stall_gap_max_us", 0))
-    stalled_post_ticks = int(num(stalled, "post_stall_ticks", 0))
-    stalled_post_p99 = num(stalled, "post_stall_tick_p99_us", -1)
-    stalled_post_max = num(stalled, "post_stall_tick_max_us", -1)
-    stalled_post_over = int(num(stalled, "post_stall_tick_over_budget", 0))
-    stalled_rec_ticks = int(num(stalled, "recovery_ticks", 0))
-    stalled_rec_p99 = num(stalled, "recovery_tick_p99_us", -1)
-    stalled_rec_max = num(stalled, "recovery_tick_max_us", -1)
-    stalled_rec_over = int(num(stalled, "recovery_tick_over_budget", 0))
-    check(stalled_seen == 1 and stalled_gap >= min_stall_gap,
-          "stalled shard observed the injected freeze",
-          "(shard_%d stall_seen=%d stall_gap_max_us=%d min_expected_gap_us=%d)" % (
-              stall_shard_index, stalled_seen, stalled_gap, min_stall_gap))
-    check(stalled_rec_ticks >= 20 and stalled_rec_p99 >= 0 and stalled_rec_p99 <= budget_us
-          and stalled_rec_max <= budget_us and stalled_rec_over == 0,
-          "stalled shard had no tick burst over 50 ms in the first 20 ticks after the stall",
-          "(shard_%d recovery_ticks=%d recovery_p99=%.3f ms recovery_max=%.3f ms recovery_over=%d)" % (
-              stall_shard_index, stalled_rec_ticks, stalled_rec_p99 / 1000.0,
-              stalled_rec_max / 1000.0, stalled_rec_over))
-    check(stalled_post_ticks >= stalled_rec_ticks and stalled_post_p99 >= 0
-          and stalled_post_p99 <= budget_us,
-          "stalled shard post-stall ticks keep p99 under 50 ms (full tail max/over reported honestly)",
-          "(shard_%d post_stall_ticks=%d post_stall_p99=%.3f ms post_stall_max=%.3f ms post_stall_over=%d)" % (
-              stall_shard_index, stalled_post_ticks, stalled_post_p99 / 1000.0,
-              stalled_post_max / 1000.0, stalled_post_over))
+    for stall_idx in targeted_indexes:
+        stalled = shard_rows[stall_idx - 1]
+        sv = stall_view(stalled)
+        stalled_post_ticks = int(num(stalled, "post_stall_ticks", 0))
+        stalled_post_p99 = num(stalled, "post_stall_tick_p99_us", -1)
+        stalled_post_max = num(stalled, "post_stall_tick_max_us", -1)
+        stalled_post_over = int(num(stalled, "post_stall_tick_over_budget", 0))
+        stalled_rec_ticks = int(num(stalled, "recovery_ticks", 0))
+        check(sv["seen"] == 1 and sv["count"] == stall_expected
+              and sv["gap_max"] >= min_stall_gap,
+              "stalled shard_%d observed all %d injected freezes" % (stall_idx, stall_expected),
+              "(expected=%d stall_seen=%d stall_count=%d stall_gap_max_us=%d min_expected_gap_us=%d)" % (
+                  stall_expected, sv["seen"], sv["count"], sv["gap_max"], min_stall_gap))
+        check(sv["started"] >= stall_expected
+              and sv["complete"] >= stall_expected
+              and sv["min_ticks"] >= 20
+              and sv["p99_max"] >= 0 and sv["p99_max"] <= budget_us
+              and sv["max"] <= budget_us and sv["over"] == 0,
+              "stalled shard_%d had no tick burst over 50 ms in the first 20 ticks after each stall" % stall_idx,
+              "(windows_started=%d windows_complete=%d min_ticks=%d worst_p99=%.3f ms worst_max=%.3f ms over_total=%d)" % (
+                  sv["started"], sv["complete"], sv["min_ticks"],
+                  sv["p99_max"] / 1000.0, sv["max"] / 1000.0, sv["over"]))
+        check(stalled_post_ticks >= stalled_rec_ticks and stalled_post_p99 >= 0
+              and stalled_post_p99 <= budget_us,
+              "stalled shard_%d post-stall ticks keep p99 under 50 ms (full tail max/over reported honestly)" % stall_idx,
+              "(post_stall_ticks=%d post_stall_p99=%.3f ms post_stall_max=%.3f ms post_stall_over=%d)" % (
+                  stalled_post_ticks, stalled_post_p99 / 1000.0,
+                  stalled_post_max / 1000.0, stalled_post_over))
     bad_rec = []
     for idx, r in enumerate(shard_rows, 1):
-        rt = int(num(r, "recovery_ticks", 0))
-        if rt > 0:
-            rp99 = num(r, "recovery_tick_p99_us", -1)
-            rmax = num(r, "recovery_tick_max_us", -1)
-            rover = int(num(r, "recovery_tick_over_budget", 0))
-            if rp99 < 0 or rp99 > budget_us or rmax > budget_us or rover != 0:
-                bad_rec.append("shard_%d:recovery_ticks=%d:p99=%.1f:max=%.1f:over=%d" % (
-                    idx, rt, rp99, rmax, rover))
-    check(not bad_rec, "no shard had a tick over 50 ms in the first 20 ticks after a stall",
+        v = stall_view(r)
+        if v["count"] > 0:
+            ok_rec = (v["started"] >= v["count"] and v["complete"] >= v["count"]
+                      and v["min_ticks"] >= 20 and v["p99_max"] >= 0
+                      and v["p99_max"] <= budget_us and v["max"] <= budget_us
+                      and v["over"] == 0)
+            if not ok_rec:
+                bad_rec.append("shard_%d:count=%d:windows=%d/%d:min_ticks=%d:p99_max=%.1f:max=%.1f:over=%d" % (
+                    idx, v["count"], v["started"], v["complete"],
+                    v["min_ticks"], v["p99_max"], v["max"], v["over"]))
+    check(not bad_rec,
+          "every shard that observed a stall had no tick burst over 50 ms in any 20-tick recovery window",
           "(bad=%s)" % (",".join(bad_rec) if bad_rec else "none"))
 guest_join_p50 = max([num(r, "join_p50_ms", -1) for r in client_rows] or [-1])
 guest_join_p99 = max([num(r, "join_p99_ms", -1) for r in client_rows] or [-1])
 guest_join_max = max([num(r, "join_max_ms", -1) for r in client_rows] or [-1])
 coord_rss = int(num(coord, "rss_kb", -1))
-shard_rss = sum(int(num(r, "rss_kb", 0)) for r in shard_rows)
+proc_rss_map = {}
+for idx, r in enumerate(shard_rows, 1):
+    key = str(r.get("proc_group", "shard_%d" % idx))
+    val = int(num(r, "proc_rss_kb", num(r, "rss_kb", 0)))
+    if key not in proc_rss_map or val > proc_rss_map[key]:
+        proc_rss_map[key] = val
+shard_rss = sum(proc_rss_map.values())
+shard_rss_processes = len(proc_rss_map)
 guest_rss = sum(int(num(r, "rss_kb", 0)) for r in client_rows)
-print("[meshscale] target: shards=%d clients_per_shard=%d total_real_clients=%d full_target_clients=5000 events_per_sec_per_shard=%d total_events_per_sec=%d events_target_for_run=%d churn=%s aoi_radius=%s delta=%s base_cap=%d seat_cap=%d broker_host=%s broker_bind=%s broker_port=%s guest_host=%s guest_project=%s guest_script=%s combined_guest=%s self_routed=%s other_nice=%s tick_slice_us=%s" % (
-    shards, cps, total_clients, events_per_sec, shards * events_per_sec,
-    total_events_target, "on" if churn_on else "off", aoi_radius,
-    delta, base_cap, cps, broker_host, broker_bind, broker_port, guest_host,
-    guest_project, guest_script, combined_guest, self_routed, other_nice,
-    tick_slice_us))
+print("[meshscale] target: shards=%d shards_per_process=%d shard_processes=%d clients_per_shard=%d total_real_clients=%d full_target_clients=5000 events_per_sec_per_shard=%d total_events_per_sec=%d events_target_for_run=%d churn=%s aoi_radius=%s delta=%s base_cap=%d seat_cap=%d broker_host=%s broker_bind=%s broker_port=%s guest_host=%s guest_project=%s guest_script=%s combined_guest=%s self_routed=%s other_nice=%s tick_slice_us=%s" % (
+    shards, shards_per_process, shard_process_count, cps, total_clients, events_per_sec,
+    shards * events_per_sec, total_events_target, "on" if churn_on else "off",
+    aoi_radius, delta, base_cap, cps, broker_host, broker_bind, broker_port,
+    guest_host, guest_project, guest_script, combined_guest, self_routed,
+    other_nice, tick_slice_us))
 print("[meshscale] churn: enabled=%s guest_joins=%d guest_leaves=%d guest_failures=%d shard_joins=%d shard_leaves=%d roster_adds=%d roster_removes=%d roster_peak=%d" % (
     churn_on, guest_joins, guest_leaves, guest_failures, joins_sum,
     leaves_sum, shard_roster_adds, shard_roster_removes, roster_peak))
@@ -949,18 +1160,26 @@ shard_slice_budget = max([num(r, "tick_slice_budget_us", -1) for r in shard_rows
 print("[meshscale] shards tick_us: p50_max=%.1f p99_max=%.1f max=%.1f over_budget_total=%d/%d" % (
     shard_tick_p50, shard_tick_p99, shard_tick_max, shard_over, shard_ticks))
 if stall_on:
-    _st = shard_rows[stall_shard_index - 1]
-    print("[meshscale] stall: coordinator_seen=%d coordinator_gap_us=%d coordinator_recovery_ticks=%s coordinator_recovery_p99_us=%s coordinator_recovery_max_us=%s coordinator_recovery_over=%s coordinator_post_ticks=%s coordinator_post_p99_us=%s coordinator_post_max_us=%s coordinator_post_over=%s shard_index=%d shard_seen=%s shard_gap_us=%s shard_recovery_ticks=%s shard_recovery_p99_us=%s shard_recovery_max_us=%s shard_recovery_over=%s shard_post_ticks=%s shard_post_p99_us=%s shard_post_max_us=%s shard_post_over=%s" % (
-        coord_stall_seen, coord_stall_gap, coord.get("recovery_ticks"),
-        coord.get("recovery_tick_p99_us"), coord.get("recovery_tick_max_us"),
-        coord.get("recovery_tick_over_budget"), coord.get("post_stall_ticks"),
+    print("[meshscale] stall: repeat=%d interval_s=%d expected=%d shard_indexes=%s coordinator_seen=%d coordinator_count=%d coordinator_gap_us=%d coordinator_windows_started=%d coordinator_windows_complete=%d coordinator_min_ticks=%d coordinator_worst_p99_us=%s coordinator_worst_max_us=%s coordinator_over_total=%s coordinator_post_ticks=%s coordinator_post_p99_us=%s coordinator_post_max_us=%s coordinator_post_over=%s all_tick_over=%d/%d" % (
+        stall_repeat, stall_interval_s, stall_expected,
+        ",".join(str(i) for i in targeted_indexes),
+        coord_stall_seen, coord_stall["count"], coord_stall_gap,
+        coord_stall["started"], coord_stall["complete"], coord_stall["min_ticks"],
+        coord.get("recovery_p99_max_us"), coord.get("recovery_max_us"),
+        coord.get("recovery_over_total"), coord.get("post_stall_ticks"),
         coord.get("post_stall_tick_p99_us"), coord.get("post_stall_tick_max_us"),
-        coord.get("post_stall_tick_over_budget"), stall_shard_index,
-        _st.get("stall_seen"), _st.get("stall_gap_max_us"),
-        _st.get("recovery_ticks"), _st.get("recovery_tick_p99_us"),
-        _st.get("recovery_tick_max_us"), _st.get("recovery_tick_over_budget"),
-        _st.get("post_stall_ticks"), _st.get("post_stall_tick_p99_us"),
-        _st.get("post_stall_tick_max_us"), _st.get("post_stall_tick_over_budget")))
+        coord.get("post_stall_tick_over_budget"), over, ticks))
+    for stall_idx in targeted_indexes:
+        _st = shard_rows[stall_idx - 1]
+        _v = stall_view(_st)
+        print("[meshscale] stall shard_%d: count=%d gap_us=%s windows_started=%d windows_complete=%d min_ticks=%d worst_p99_us=%s worst_max_us=%s over_total=%s post_ticks=%s post_p99_us=%s post_max_us=%s post_over=%s tick_over=%s/%s" % (
+            stall_idx, _v["count"], _st.get("stall_gap_max_us"),
+            _v["started"], _v["complete"], _v["min_ticks"],
+            _st.get("recovery_p99_max_us"), _st.get("recovery_max_us"),
+            _st.get("recovery_over_total"), _st.get("post_stall_ticks"),
+            _st.get("post_stall_tick_p99_us"), _st.get("post_stall_tick_max_us"),
+            _st.get("post_stall_tick_over_budget"), _st.get("tick_over_budget"),
+            _st.get("ticks")))
 print("[meshscale] shards slice: budget_us=%.0f ticks_deferred=%d peers_deferred_max=%d peers_deferred_total=%d processed_total=%d" % (
     shard_slice_budget, shard_deferred, shard_deferred_peers_max,
     shard_deferred_peers_total, shard_processed_total))
@@ -968,8 +1187,8 @@ print("[meshscale] guests: joins=%d leaves=%d failures=%d join_p50_ms_max=%s joi
     guest_joins, guest_leaves, guest_failures, guest_join_p50, guest_join_p99, guest_join_max))
 total_rss = coord_rss + shard_rss + guest_rss
 per_client_kb = total_rss / float(total_clients) if total_clients > 0 else -1.0
-print("[meshscale] memory: coordinator_rss_kb=%d shards_rss_kb_sum=%d guests_rss_kb_sum=%d total_rss_kb=%d per_client_kb=%.1f broker_rss_kb=%s" % (
-    coord_rss, shard_rss, guest_rss, total_rss, per_client_kb,
+print("[meshscale] memory: coordinator_rss_kb=%d shards_rss_kb_sum=%d shard_processes=%d guests_rss_kb_sum=%d total_rss_kb=%d per_client_kb=%.1f broker_rss_kb=%s" % (
+    coord_rss, shard_rss, shard_rss_processes, guest_rss, total_rss, per_client_kb,
     broker_row.get("rss_kb")))
 print("[meshscale] broker: published=%s delivered=%s subscriptions=%s topics=%s clients=%s cpu_ms=%s rss_kb=%s" % (
     broker_row.get("published"), broker_row.get("delivered"),

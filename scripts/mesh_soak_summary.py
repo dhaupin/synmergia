@@ -198,8 +198,16 @@ def main() -> int:
         return 1
     shard_texts = [read(p) for p in shard_paths]
     client_texts = [read(p) for p in client_paths]
-    shard_rows = [kv(first_line(t, "SHARD RESULT ")) for t in shard_texts
-                  if first_line(t, "SHARD RESULT ") is not None]
+    shard_rows = []
+    for text in shard_texts:
+        for line in lines_with(text, "SHARD RESULT "):
+            shard_rows.append(kv(line))
+    by_shard_id = {}
+    for row in shard_rows:
+        by_shard_id[str(row.get("shard_id", ""))] = row
+    if all(("shard_%d" % i) in by_shard_id for i in range(1, len(by_shard_id) + 1)):
+        shard_rows = [by_shard_id["shard_%d" % i]
+                      for i in range(1, len(by_shard_id) + 1)]
     client_rows = [kv(first_line(t, "CLIENT RESULT ")) for t in client_texts
                    if first_line(t, "CLIENT RESULT ") is not None]
 
@@ -214,8 +222,8 @@ def main() -> int:
     if wall_ms < 0.0:
         walls = [num(r, "wall_ms", -1.0) for r in shard_rows]
         wall_ms = max(walls) if walls and max(walls) > 0 else 0.0
-    print("[soak] files: dir=%s stamp=%s coordinator=yes shards=%d clients=%d broker=%s" % (
-        log_dir, stamp, len(shard_rows), len(client_rows),
+    print("[soak] files: dir=%s stamp=%s coordinator=yes shard_processes=%d shards=%d clients=%d broker=%s" % (
+        log_dir, stamp, len(shard_paths), len(shard_rows), len(client_rows),
         "yes" if broker_text else "no"))
 
     # --- churn / refusals ---
