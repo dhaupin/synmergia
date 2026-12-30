@@ -97,6 +97,24 @@ Facts from that log that still shape every round:
   construction. Re-deriving `ensure_ascii` escaping and float repr in Rust is a
   second copy of a contract that can only drift. The same shape applies here:
   a native lane may own assembly, never a second serializer.
+- **A player row needs a NAMED store, and a named store needs ONE reader.**
+  `DictStore.new()` with no name is the `"default"` store, which
+  `BackendFactory` registers with PLAIN memory even when every named store is
+  durable -- so a mailbox or a deed written through it dies with the client
+  process, and a "restart" receipt that builds a second service instance in the
+  SAME process proves nothing (same RAM). Mail and housing now name their stores
+  (`STORE_NAME` = `"mail"` / `"housing"`, both in `DURABLE_STORES`), commit their
+  whole row set in ONE `_commit()` (`save_batch`) and read it in ONE
+  `_load_all()` (`get_many`), so a crash cannot split a deed from its receipt.
+  `test_durable_stores` is the gate: a durable name must have a CONSUMER, and no
+  file may write a named service's key prefix through the unnamed store --
+  `DialogService`'s deed reader did exactly that, and the Concord Herald went
+  blind to a held deed the moment housing named its store (on a memory backend
+  the two names only alias by accident). A durability receipt is
+  `game/tests/durable_restart.gd`: the engine runs AGAIN (`--quiet`, its answer
+  written to a file, `SYN_DURABLE=1`, a per-run `SYN_SNAPSHOT_ROOT`) and the
+  second process reads the row back; the same two processes on `"default"` must
+  LOSE it, which is what makes the receipt non-vacuous.
 
 ## How an agent plays, in every mode (READ BEFORE SAYING "NOTHING WAS SEEN")
 
