@@ -178,6 +178,19 @@ const PINS := {
 	"variant_elder_next_place_done": "You have walked every place the record keeps, young one. The record says: {next_unwalked}.",
 	"variant_herald_next_place": "The Concord keeps a record of every place a walker has stood. The record says: {next_unwalked}. The pillar writes the next line when you earn it.",
 	"variant_herald_next_place_done": "The pillar has a line for every place the record keeps, and yours are all written. The record says: {next_unwalked}.",
+	"variant_ferryman_next_place": "Where should you walk? I know the ford, the moor pin and the seaward buoy -- those are water's roads, not yours. The record says: {next_unwalked}. Walk it on foot and tell me what the tide missed.",
+	"variant_ferryman_next_place_b": "You ask a ferryman for dry roads? Fair enough -- I hear where travellers are headed before they say it. The record says: {next_unwalked}. Go on, then.",
+	"variant_ferryman_next_place_done": "You have walked every place the record keeps -- more than the barque can say. The record says: {next_unwalked}. Rest your boots at the moor pin.",
+	"variant_jeweler_next_place": "Where should you walk, dear? I know where the sea pays and where the bench pays, and neither one is a road. The record says: {next_unwalked}. Go and see what it is worth.",
+	"variant_jeweler_next_place_b": "You are asking a jeweler where to walk? Walk where the ground has not seen you yet, dear. The record says: {next_unwalked}. Lift your heels and come back with something to show.",
+	"variant_jeweler_next_place_done": "Every place the record keeps has seen your heels, dear. The record says: {next_unwalked}. That is a rarer thing than a clean pearl.",
+	"variant_warden_hint_back": "You asked where to walk, and you went to {hinted_place}. I keep the count of walked ground, and the count has moved since you stood here. That is how it should be.",
+	"variant_elder_hint_back": "You went out to {hinted_place}, young one? The fence looks different after a walk like that. Come in and tell me what you saw.",
+	"variant_herald_hint_back": "You asked the pillar where to walk, and {hinted_place} is on your page now. The Concord writes a walked place the same as any other, but I remember who asked first.",
+	"variant_ferryman_hint_back": "Back at the moor pin already? You walked to {hinted_place}, then. Good. The tide keeps its word for those who keep theirs.",
+	"variant_ferryman_hint_back_b": "You took the road I named -- {hinted_place}. Dry ground under your boots and a story for the crossing. I will take that trade.",
+	"variant_jeweler_hint_back": "You went to {hinted_place}? Good. A road walked is worth more than a road talked about, and I do not say that to everyone who leans on this bench.",
+	"variant_jeweler_hint_back_b": "Back from {hinted_place}, dear? Then you have seen something worth the walking. Do not drip on the pearl.",
 }
 
 const VOICE_FORBIDDEN := ["tech", "magic", "god", "ai ", " sentience", "pvp"]
@@ -286,18 +299,23 @@ func _run() -> void:
 		var lore_zone := str(row.get("lore_zone"))
 		var last_band := str(row.get("last_band"))
 		var next_unwalked := str(row.get("next_unwalked"))
+		var hint_return := str(row.get("hint_return"))
 		var tree := str(row.get("dialogue_id"))
 		var idx: int = int(row.get("node_index"))
 		var spk := str(row.get("speaker"))
 		var txt := str(row.get("text"))
 		if band != "" and not bands.has(band):
 			bad_fields.append("%s band=%s" % [vid, band])
-		if band == "" and event_id == "" and deed_plot == "" and lore_zone == "" and last_band == "" and next_unwalked == "":
+		if band == "" and event_id == "" and deed_plot == "" and lore_zone == "" and last_band == "" and next_unwalked == "" and hint_return == "":
 			bad_fields.append("%s has no condition" % vid)
 		if next_unwalked != "" and next_unwalked not in ["some", "none"]:
 			bad_fields.append("%s next_unwalked=%s" % [vid, next_unwalked])
 		if next_unwalked != "" and txt.find("{next_unwalked}") < 0:
 			bad_fields.append("%s next line has no {next_unwalked}" % vid)
+		if hint_return != "" and hint_return not in ["arrived"]:
+			bad_fields.append("%s hint_return=%s" % [vid, hint_return])
+		if hint_return != "" and txt.find("{hinted_place}") < 0:
+			bad_fields.append("%s callback line has no {hinted_place}" % vid)
 		if event_id != "" and not event_ids.has(event_id):
 			bad_fields.append("%s event=%s" % [vid, event_id])
 		if event_id == "" and band != "" and band != "clear" and deed_plot == "":
@@ -335,7 +353,7 @@ func _run() -> void:
 				var node: Dictionary = tree_res.get_node(idx)
 				if str(node.get("speaker", "")) != spk:
 					bad_refs.append("%s speaker=%s (node says %s)" % [vid, spk, str(node.get("speaker", ""))])
-		if row.applies_to(band, [event_id] if event_id != "" else [], tree, idx, spk, deed_plot, lore_zone, last_band, next_unwalked) != true:
+		if row.applies_to(band, [event_id] if event_id != "" else [], tree, idx, spk, deed_plot, lore_zone, last_band, next_unwalked, hint_return) != true:
 			bad_fields.append("%s does not apply to its own key" % vid)
 		if last_band != "":
 			if row.applies_to(band, [], tree, idx, spk, "", lore_zone, "") != false:
@@ -357,6 +375,9 @@ func _run() -> void:
 			var other_state := "none" if next_unwalked == "some" else "some"
 			if row.applies_to(band, [], tree, idx, spk, "", lore_zone, "", other_state) != false:
 				bad_fields.append("%s applies to the other unwalked state" % vid)
+		elif hint_return != "":
+			if row.applies_to(band, [], tree, idx, spk, "", "", "", "", "") != false:
+				bad_fields.append("%s applies with no pending hint or visited place" % vid)
 		else:
 			if row.applies_to("fog", [event_id], tree, idx, spk) != false:
 				bad_fields.append("%s applies to an unknown band" % vid)
@@ -381,6 +402,7 @@ func _run() -> void:
 		var lore_zone := str(row.get("lore_zone"))
 		var last_band := str(row.get("last_band"))
 		var next_unwalked := str(row.get("next_unwalked"))
+		var hint_return := str(row.get("hint_return"))
 		var tree := str(row.get("dialogue_id"))
 		var idx: int = int(row.get("node_index"))
 		var tree_res = dlg.get_dialogue(tree)
@@ -389,8 +411,9 @@ func _run() -> void:
 		else:
 			DictStore.new().set_kv("housing:owned", {})
 		if seam_pm != null and seam_pm.has_method("set_local_player"):
-			seam_pm.set_local_player(seam_deed_body if deed_plot != "" or next_unwalked != "" else null)
+			seam_pm.set_local_player(seam_deed_body if deed_plot != "" or next_unwalked != "" or hint_return != "" else null)
 		var seam_zm = root.get_node_or_null("ZoneManager")
+		var seam_hint_place: Dictionary = ds.next_unwalked_place([]) if hint_return != "" else {}
 		if seam_zm != null and seam_zm.has_method("clear_session_visits"):
 			seam_zm.clear_session_visits("dialogue_deed_probe")
 			if next_unwalked == "none":
@@ -400,6 +423,8 @@ func _run() -> void:
 						place_id = str(lore_row.get("band_id", ""))
 					if place_id != "":
 						seam_zm.note_place_visit(place_id, "dialogue_deed_probe")
+			if hint_return != "":
+				seam_zm.note_place_visit(str(seam_hint_place.get("place_id", "")), "dialogue_deed_probe")
 		dlg.set_local_place_override(lore_zone)
 		dlg.set_last_band_override(last_band)
 		dlg.set_weather_band_override(band)
@@ -419,12 +444,16 @@ func _run() -> void:
 		# same node: walk the earlier talks first, then check this row.
 		var warm_ok := true
 		for warm in range(int(row.get("visit_ordinal"))):
+			if hint_return != "":
+				dlg.note_hint_choice(tree, str(seam_hint_place.get("place_id", "")), str(seam_hint_place.get("title", "")))
 			if not dlg.start_dialogue(str(tree_res.npc_id), tree):
 				warm_ok = false
 				break
 			for ci in path:
 				dlg.select_choice(int(ci))
 			dlg.end_dialogue()
+		if hint_return != "":
+			dlg.note_hint_choice(tree, str(seam_hint_place.get("place_id", "")), str(seam_hint_place.get("title", "")))
 		if not warm_ok or not dlg.start_dialogue(str(tree_res.npc_id), tree):
 			swap_bad.append("%s start failed" % vid)
 			continue
@@ -442,6 +471,8 @@ func _run() -> void:
 		if next_unwalked != "":
 			var seam_visited: Array = seam_zm.visited_place_ids("dialogue_deed_probe") if seam_zm != null else []
 			expected_text = row.resolved_text("", str(ds.next_unwalked_hint(seam_visited)))
+		if hint_return != "":
+			expected_text = row.resolved_text("", "", str(seam_hint_place.get("title", "")))
 		if str(seen.get("text", "")) != expected_text:
 			swap_bad.append("%s text=%s" % [vid, str(seen.get("text", "")).substr(0, 30)])
 		if str(seen_again.get("text", "")) != str(seen.get("text", "")):

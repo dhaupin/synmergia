@@ -15,6 +15,7 @@ nodes = [
             {"text": "Tell me about the wreck shoal.", "next_node": 1},
             {"text": "What happened to the crossing?", "next_node": 2},
             {"text": "Any work going?", "next_node": 3},
+            {"text": "Where should I walk next?", "next_node": 9},
             {"text": "Farewell.", "next_node": -1}
         ]
     },
@@ -80,6 +81,14 @@ nodes = [
     {
         "speaker": "Old Brack",
         "text": "Mag's crew meets the crates on the headland and splits the coin clean. I only carry them across. If she marks a crate for you, she pays; I make sure the water lets you reach it.",
+        "choices": [
+            {"text": "Back to the moor.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Old Brack",
+        "text": "Where should you walk? I know the moor pin, the seaward buoy and the ford -- those are water's roads, not yours. The record keeps the land roads. Go and see which one is still unwalked.",
         "choices": [
             {"text": "Back to the moor.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}

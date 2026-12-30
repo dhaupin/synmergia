@@ -1,13 +1,16 @@
 # test_world_next_place_speech.gd - THE SPOKEN NEXT-UNWALKED RECEIPT (T138):
 #
-#   A. THE ROWS: exactly six rows -- Deep Warden (deep_warden_greeting node 11),
-#      Village Elder (village_elder_greeting node 9) and Concord Herald
-#      (concord_herald_intro node 4), the nodes reached from each opening
-#      "Where should I walk next?" choice; each has one "some" row and one
-#      "none" row. Every row carries the next_unwalked condition, the
+#   A. THE ROWS: exactly twelve rows -- Deep Warden (deep_warden_greeting
+#      node 11), Village Elder (village_elder_greeting node 9), Concord
+#      Herald (concord_herald_intro node 4), Old Brack (sundered_ferry_talk
+#      node 9) and Haven Jeweler (jeweler_haven_intro node 5), the nodes
+#      reached from each opening "Where should I walk next?" choice. Each
+#      speaker has one "some" row and one "none" row; Old Brack and the
+#      Jeweler (T142) also have a second-walk "some" alternate
+#      (visit_ordinal 1). Every row carries the next_unwalked condition, the
 #      {next_unwalked} placeholder, ASCII text and the no-technology voice.
 #      Priority -1 keeps every weather line ahead of them, so a storm still
-#      speaks its own line.
+#      speaks its own line. The T138 three keep their original six rows.
 #   B. ONE HELPER, FOUR VOICES: for an empty ledger, a partial ledger and an
 #      all-walked ledger the spoken line at each of the three speakers, the
 #      arrival card hint, the Chronicle NextUnwalkedHint label and the Codex
@@ -30,11 +33,17 @@ const SPEAKERS := [
 		"some": "variant_elder_next_place", "none": "variant_elder_next_place_done"},
 	{"tree": "concord_herald_intro", "speaker": "Concord Herald", "node": 4,
 		"some": "variant_herald_next_place", "none": "variant_herald_next_place_done"},
+	{"tree": "sundered_ferry_talk", "speaker": "Old Brack", "node": 9,
+		"some": "variant_ferryman_next_place", "none": "variant_ferryman_next_place_done"},
+	{"tree": "jeweler_haven_intro", "speaker": "Haven Jeweler", "node": 5,
+		"some": "variant_jeweler_next_place", "none": "variant_jeweler_next_place_done"},
 ]
 const NEXT_ROWS := [
 	"variant_warden_next_place", "variant_warden_next_place_done",
 	"variant_elder_next_place", "variant_elder_next_place_done",
 	"variant_herald_next_place", "variant_herald_next_place_done",
+	"variant_ferryman_next_place", "variant_ferryman_next_place_b", "variant_ferryman_next_place_done",
+	"variant_jeweler_next_place", "variant_jeweler_next_place_b", "variant_jeweler_next_place_done",
 ]
 
 var _pass: int = 0
@@ -173,7 +182,7 @@ func _run() -> void:
 			next_rows.append(row)
 			rows_by_id[str(row.id)] = row
 	_check(next_rows.size() == NEXT_ROWS.size(),
-		"exactly six rows carry the next_unwalked condition", "%d rows" % next_rows.size())
+		"exactly twelve rows carry the next_unwalked condition", "%d rows" % next_rows.size())
 	var bad_rows: Array = []
 	for rid in NEXT_ROWS:
 		if not rows_by_id.has(rid):
@@ -205,7 +214,7 @@ func _run() -> void:
 					or str(row.get("next_unwalked")) != state:
 				speaker_bad.append("%s wiring" % rid)
 	_check(speaker_bad.is_empty(),
-		"the three named speakers each own one some row and one none row on their Where should I walk next node", str(speaker_bad))
+		"the five named speakers each own one some row and one none row on their Where should I walk next node", str(speaker_bad))
 	_check(bad_rows.is_empty(),
 		"every row carries the condition, the shared placeholder and clean ASCII voice", str(bad_rows))
 
