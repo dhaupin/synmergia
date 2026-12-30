@@ -1,0 +1,165 @@
+name: PR Gate Rescue
+
+# Fixes #198: a PR whose events GitHub suppressed still gets its gate RUN.
+#
+# WHY. GitHub starts no workflow for an event caused by the repository's own
+# GITHUB_TOKEN (its recursion guard). A branch pushed and a PR opened by that
+# token therefore shows the checks of every external App and none of this
+# repo's, and a green tick beside it means "nothing ran". The triggers were
+# never wrong: a human token, an App token or a PAT fires normally, which is
+# why the bug is total on some PRs and invisible on others.
+#
+# HOW. `schedule` is the one trigger that is not an event from a token, so it
+# cannot be suppressed. Every 30 minutes this lane asks
+# `scripts/pr_gate_rescue.py` which open PRs into `cairn` have no `Godot Tests`
+# run for their exact head SHA, and for each one it checks the head out, runs
+# the same set selection and the same runner the PR gate runs, and posts a
+# `Godot Tests` check run on that SHA carrying the verdict. A PR that already
+# has a run is never touched, so the lane cannot double the bill.
+#
+# SAFETY. `checks: write` is a write scope, so this lane only ever checks out a
+# head that lives in THIS repository (the detector refuses a fork head). No
+# secret is used, and there is no `pull_request_target`: untrusted code never
+# runs with a token beyond the read-only GITHUB_TOKEN plus the check it posts.
+#
+# REGISTRATION. GitHub schedules workflows that exist on the DEFAULT branch
+# only. Until this file is on it, `workflow_dispatch` works from any branch
+# that has it and the cron does not fire. That is the one step only the owner
+# can complete (see labs/reports/T162-SYN-8FVFD_CI_SPEED.md).
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Only list the PRs that owe the gate'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  checks: write
+  pull-requests: read
+
+concurrency:
+  group: pr-gate-rescue
+  cancel-in-progress: false
+
+env:
+  GODOT_VERSION: '4.7.2'
+
+jobs:
+  rescue:
+    name: run the gate for PRs whose events were suppressed
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # test_select.sh needs the PR's base commit to diff against.
+          fetch-depth: 0
+
+      - name: Install runtime libs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends unzip libfontconfig1 jq
+
+      - name: Cache the Godot binary
+        id: godot-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/godot-bin
+          key: godot-${{ env.GODOT_VERSION }}-linux-x86_64
+      - name: Install Godot
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$HOME/godot-bin"
+          curl -fsSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d "$HOME/godot-bin"
+          mv "$HOME/godot-bin/Godot_v${GODOT_VERSION}-stable_linux.x86_64" "$HOME/godot-bin/godot"
+          chmod +x "$HOME/godot-bin/godot"
+      - name: Put Godot on PATH
+        run: echo "$HOME/godot-bin" >> "$GITHUB_PATH"
+
+      - name: Which PRs owe the gate?
+        id: find
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          prs="$(python3 scripts/pr_gate_rescue.py --repo "${GITHUB_REPOSITORY}" --base cairn --list)"
+          count="$(printf '%s' "${prs}" | jq 'length')"
+          echo "[rescue] ${count} PR(s) owe the gate"
+          {
+            echo "prs<<RESCUE_EOF"
+            echo "${prs}"
+            echo "RESCUE_EOF"
+            echo "count=${count}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Run the gate for each rescued PR
+        # A single job with a loop, not a dynamic matrix: an empty matrix is an
+        # error in GitHub Actions, and "nothing to rescue" is the normal answer.
+        if: steps.find.outputs.count != '0' && inputs.dry_run != true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PRS: ${{ steps.find.outputs.prs }}
+        run: |
+          # pipefail is load-bearing: `if ! runner | tee log` reports TEE's
+          # status, so without it every rescue would post conclusion=success.
+          set -uo pipefail
+          failed=0
+          for row in $(printf '%s' "${PRS}" | jq -r '.[] | @base64'); do
+            _jq() { printf '%s' "${row}" | base64 --decode | jq -r "$1"; }
+            number="$(_jq .number)"
+            sha="$(_jq .sha)"
+            base_sha="$(_jq .base_sha)"
+            echo "::group::rescue PR #${number} (${sha:0:7})"
+            git fetch --no-tags origin "pull/${number}/head:refs/rescue/${number}"
+            git checkout -q --detach "refs/rescue/${number}"
+            sets="$(sh ./scripts/test_select.sh --base "${base_sha}")"
+            [ -z "${sets}" ] && sets="smoke"
+            echo "[rescue] PR #${number} sets: ${sets}"
+            args=""
+            for s in ${sets}; do args="${args} --set ${s}"; done
+            log="${RUNNER_TEMP:-/tmp}/rescue-${number}.log"
+            conclusion="success"
+            if ! sh ./scripts/godot_test_runner.sh ${args} 2>&1 | tee "${log}"; then
+              conclusion="failure"
+            fi
+            summary="$(grep -E '^\[runner\] [0-9]+ passed, [0-9]+ failed' "${log}" | tail -1 || true)"
+            if [ "${conclusion}" = "failure" ]; then
+              failed=1
+              for t in $(grep -E '^\[runner\][[:space:]]+FAIL ' "${log}" | sed -E 's/^\[runner\][[:space:]]+FAIL ([^ ]+).*/\1/' | sort -u); do
+                echo "::error::PR #${number} FAILED TEST ${t}"
+              done
+            fi
+            # The check run is what a reviewer sees. It is posted by this step
+            # (not by the PR's own scripts), against the PR's head SHA, so it
+            # lands on the PR the same way the real gate's checks do.
+            jq -n --arg name 'Godot Tests' --arg sha "${sha}" --arg conclusion "${conclusion}" \
+              --arg title "rescue gate: ${conclusion}" --arg summary "sets: ${sets} | ${summary:-no summary line}" \
+              '{name: $name, head_sha: $sha, status: "completed", conclusion: $conclusion,
+                output: {title: $title, summary: $summary}}' \
+              | gh api "repos/${REPO}/check-runs" --method POST --input -
+            echo "::endgroup::"
+          done
+          exit "${failed}"
+
+      - name: Say what was rescued
+        if: always()
+        env:
+          PRS: ${{ steps.find.outputs.prs }}
+        run: |
+          echo "### PR gate rescue" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          count="$(printf '%s' "${PRS:-[]}" | jq 'length')"
+          if [ "${count}" = "0" ]; then
+            echo "Every open PR into \`cairn\` already has a \`Godot Tests\` run." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Rescued ${count} PR(s) with no \`Godot Tests\` run for their head:" >> "$GITHUB_STEP_SUMMARY"
+            printf '%s' "${PRS}" | jq -r '.[] | "- #\(.number) (`\(.sha[0:7])`)"' >> "$GITHUB_STEP_SUMMARY"
+          fi

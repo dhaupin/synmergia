@@ -19193,3 +19193,86 @@ Task key (same key as round 8): T151-SYN-16B6T. Branch `freebuff/t151-syn-16b6t-
   shard lingered, holding 605 s).
 - Cloudflare Pages is red on this head but red on `cairn`'s own mount-model
   commits too; out of scope (web-build lane), untouched.
+## 2026-12-30x -- T162-SYN-8FVFD -- CI lane round 1: the PR gate measures the right diff, and the heavy tier moves to the night
+
+Task key: T162-SYN-8FVFD (allocated in round 2: the security lane holds
+`T160-SYN-0P5QA` on cairn, and the task-key gate allows one task per base).
+Branch `ci/T160-SYN-DNRZP-pr-gate-speed` keeps its round-1 name so PR #478 is
+not orphaned; off `cairn` at `932919ac`, rebased onto `50a03576` in round 2.
+
+1. **THE 40 MINUTES WERE A WRONG DIFF BASE, NOT A SLOW TEST.** `godot-ci.yml`
+   selected sets with `test_select.sh --base $(git merge-base HEAD
+   origin/staging)`. A PR based on `cairn` therefore carried every commit
+   `cairn` has and staging lacks: measured 449 files on
+   `freebuff/t159-syn-experiences-round4` (#475) and 472 on
+   `feat/T154-SYN-7YV9P`, both of which selected `all` -- **831 tests** -- for a
+   change of a few files. Measured over 7 days a PR's `Godot Tests` run was
+   **752 s median / 822 s p90 / 1122 s max** (n=286), and the per-group median
+   was 519-592 s, which is 208 tests in 4 boots at ~11.5 s per wave. The base
+   is now the PR's own (`pull_request.base.sha`, or a push's `before`), and a
+   selector that cannot read the diff selects `all` instead of narrowing.
+
+2. **THE MATRIX IS SIZED FROM THE COUNT, NOT FROM "DID IT SELECT `all`".** A
+   grown area set was the critical path (world is 211 tests, ui 261) and ran as
+   ONE group. `godot_test_runner.sh` gained `--count`, and CI asks for
+   `ceil(tests / 100)` groups capped at 8. Group split proved by round-trip on
+   the whole suite: 1/4/8 groups each resolve 831 names, unique 831,
+   `covers-all=True`, 0 dupes, sizes 831 / 208x3+207 / 104x7+103.
+
+3. **THE CONCURRENCY HYPOTHESIS WAS FALSIFIED, AND THE CHANGE DOES NOT RELY ON
+   IT.** Same selection, same 4-vCPU box: `-j 4` = 148 s / 59 passed and
+   `-j 8` = 149 s / 59 passed. Eight boots time-share four cores, so more boots
+   per runner is a null result (and a GitHub runner is also 4 cores). The lever
+   that works is more GROUPS -- more runners, same cores each -- which is what
+   shipped.
+
+4. **THE HEAVY TIER MOVED TO `ci-nightly.yml` (schedule + dispatch).** The mesh
+   soak (225 s median / 604 s max on every PR) and the full wasm export (~800 MB
+   of templates + a whole-tree pack) sat in parallel, so they bought no wall
+   time and cost a runner each. A PR now runs the soak only when its diff
+   touches `game/core/frame`, `game/core/net`, `core/services/coordinator*`,
+   `game/adapters`, `srv/`, `scripts/mesh_*` or `scale_guest`, and the wasm
+   export only on `game/project.godot`, `game/export_presets.cfg`, `web/**` or
+   the export scripts. Both are STEP gates, never job gates: a path-skipped job
+   never posts its check run, which blocks a required check instead of passing
+   it. The export and the templates install each have ONE owner
+   (`scripts/export_web_wasm.sh`, `scripts/install_web_templates.sh`) called by
+   both lanes. Verified by running each gate's own shell: the T154 branch gives
+   `341 tests -> 4 groups`, `mesh=false`, `wasm=false`; a committed `web/` edit
+   flips `wasm=true`; a zero `before` and a dispatch both owe it.
+
+5. **ISSUE #198 FIXED BY RUNNING THE GATE, NOT BY RE-TRIGGERING IT.** GitHub
+   starts no workflow for an event caused by the repository's own
+   `GITHUB_TOKEN`, so an agent-opened PR shows external App checks and no
+   `Godot Tests` (measured today: `freebuff-web[bot]` and `dhaupin` runs fire
+   normally, which is why the bug is total on some PRs). `schedule` is the one
+   trigger a token cannot suppress, so `pr-gate-rescue.yml` every 30 minutes
+   finds open PRs into `cairn` with no `Godot Tests` run for their exact head
+   SHA, runs the same selection and runner, and posts a `Godot Tests` check run
+   on that head. `scripts/pr_gate_rescue.py` carries `--self-test`: six
+   fixtures including the negative controls (a run already exists, a draft, a
+   fork head, a docs-only PR, and a head whose only run is a DIFFERENT
+   workflow), no network, no token. A pipefail defect in the first draft was
+   caught and fixed: `if ! runner | tee log` reports TEE's status, so every
+   rescue would have posted `success`.
+
+6. **TWO COVERAGE GAPS CLOSED, ONE CHECK-NAME RISK RULED OUT.** Lane CI
+   (gamestruct) and the Web Lockfile Guard listed `branches: [staging, main]`
+   only, so a `web/**` or `bun.lock` change on `cairn` ran neither; both now
+   include `cairn`. And `GET /branches/{cairn,staging,main}` reports
+   `required_status_checks: []` with `enforcement_level: off` on all three, so
+   no check name can break -- while also meaning nothing mechanically blocks a
+   red merge today.
+
+7. **WHAT A PR CAN NO LONGER CATCH, SAID OUT LOUD.** A shard-mesh regression on
+   a diff that does not touch the mesh paths, a wasm-export-only breakage, and a
+   `[world-slow]`/`[perf]` regression are now caught by the nightly (up to 24 h
+   later). Nothing was weakened: the selector's unknown-path-to-`all` law, the
+   smoke gate, `--lint-sets`, the parse gate, the data/naming lints, the icon
+   drift gates, the docs link gate, the task-key gate and the PCK export are
+   unchanged.
+
+Local receipts: smoke 26/26 (122 s), `--lint-sets` OK, docs links OK (427
+files), every workflow file parses, `--count --set all` = 831.
+
+Report: [`labs/reports/T162-SYN-8FVFD_CI_SPEED.md`](./reports/T162-SYN-8FVFD_CI_SPEED.md).

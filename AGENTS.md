@@ -1810,9 +1810,18 @@ sh ./scripts/godot_test_runner.sh test_foo               # one named test
 
 **Pick the set from the diff, not from habit.** `scripts/test_select.sh`
 maps changed paths to the sets that can see them (`smoke` always included),
-and `godot-ci.yml` uses it: a PR runs smoke + its area, a push to `staging`
-runs `all`. An unclassified path under `game/` selects `all` on purpose --
-guessing narrow on code nobody filed is how a regression ships untested.
+and `godot-ci.yml` uses it: a PR runs smoke + the sets its diff touches. The
+diff is taken against the branch the change is FOR (`pull_request.base.sha`,
+or a push's `before`), never against `staging` -- a `cairn`-based PR measured
+against staging carries every commit cairn has, which selected `all` (831
+tests, ~10 min) for a two-file change on every PR until T162-SYN-8FVFD. The
+matrix is sized from `--count` at <=100 tests per group (max 8), so an area
+set that grows fans out instead of becoming the critical path. An unclassified
+path under `game/` selects `all` on purpose -- guessing narrow on code nobody
+filed is how a regression ships untested. The heavy tier (the mesh soak, the
+full wasm export, `[all-heavy]`) lives in `ci-nightly.yml` on a schedule and
+`workflow_dispatch`; a PR runs the soak or the export only when its diff
+touches what they cover.
 
 **A test nobody registers is a test nobody runs.** `--lint-sets` is the
 coverage gate (plan-only, no Godot, seconds): every runnable test on disk --

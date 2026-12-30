@@ -1,0 +1,234 @@
+name: CI Nightly (heavy tier)
+
+# The heavy half of CI, moved off every PR (T162-SYN-8FVFD).
+#
+# Before this file, three things ran on EVERY pull request:
+#   * the multi-shard mesh soak (225 s median, 604 s max on a PR),
+#   * the full wasm export (~800 MB of templates + a whole-tree pack),
+#   * the whole 831-test sweep, because the selector diffed against staging
+#     instead of the PR's own base (godot-ci.yml now diffs the real base).
+# Measured over the last 7 days, a PR's Godot Tests run was 752 s median and
+# 1122 s max; the wall was one job's worth of tests, and the rest was cost.
+#
+# Nothing here is deleted: every job keeps its gate, its scripts and its
+# receipts. It runs on a schedule (which no token can suppress, see
+# pr-gate-rescue.yml) and on demand. How a failure is noticed: the run is red
+# in the Actions list for this workflow, and the workflow is the one place a
+# nightly red is read; the owner (dhaupin) triages it the next working day,
+# and the lane that last touched the failing area fixes it.
+#
+# NOTE ON REGISTRATION: GitHub only schedules workflows that exist on the
+# DEFAULT branch. Until this file reaches it, `workflow_dispatch` works from
+# any branch that has it and the cron does not fire.
+
+on:
+  schedule:
+    # 06:00 UTC nightly, matching the slot the old godot-ci schedule held.
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+    inputs:
+      groups:
+        description: 'Parallel groups for the full sweep (1-8)'
+        required: false
+        default: '4'
+      soak_seconds:
+        description: 'Mesh soak seconds per rung'
+        required: false
+        default: '120'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-nightly
+  cancel-in-progress: false
+
+env:
+  GODOT_VERSION: '4.7.2'
+
+jobs:
+  full-sweep:
+    name: full sweep (all-heavy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install runtime libs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends unzip libfontconfig1
+      - name: Cache the Godot binary
+        id: godot-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/godot-bin
+          key: godot-${{ env.GODOT_VERSION }}-linux-x86_64
+      - name: Install Godot
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$HOME/godot-bin"
+          curl -fsSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d "$HOME/godot-bin"
+          mv "$HOME/godot-bin/Godot_v${GODOT_VERSION}-stable_linux.x86_64" "$HOME/godot-bin/godot"
+          chmod +x "$HOME/godot-bin/godot"
+      - name: Put Godot on PATH
+        run: echo "$HOME/godot-bin" >> "$GITHUB_PATH"
+      - name: Cache the Godot import
+        id: godot-import-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            game/.godot
+            game/**/*.import
+            game/**/*.uid
+          key: godot-import-${{ env.GODOT_VERSION }}-sidecars-v1-${{ hashFiles('game/**') }}
+          restore-keys: |
+            godot-import-${{ env.GODOT_VERSION }}-
+      - name: Warm the class cache
+        run: |
+          if [ "${{ steps.godot-import-cache.outputs.cache-hit }}" = "true" ]; then
+            echo "[ci] .godot cache exact hit: import skipped, stamp refreshed"
+          else
+            godot --headless --path game --import
+          fi
+          touch game/.godot/syn_import_stamp
+      - name: Run the whole suite, including the slow and perf sets
+        # [all-heavy] is [all] plus [world-slow] and [perf]: the two sets that
+        # are too slow (and too host-sensitive) to be a PR gate.
+        run: |
+          set -o pipefail
+          sh ./scripts/godot_test_runner.sh --set all-heavy -j 4 2>&1 | tee full-sweep.log
+      - name: Upload the sweep log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-full-sweep
+          path: full-sweep.log
+          retention-days: 7
+          if-no-files-found: warn
+
+  mesh-soak:
+    name: mesh soak (nightly)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install runtime libs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends unzip libfontconfig1
+      - name: Cache the Godot binary
+        id: godot-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/godot-bin
+          key: godot-${{ env.GODOT_VERSION }}-linux-x86_64
+      - name: Install Godot
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$HOME/godot-bin"
+          curl -fsSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d "$HOME/godot-bin"
+          mv "$HOME/godot-bin/Godot_v${GODOT_VERSION}-stable_linux.x86_64" "$HOME/godot-bin/godot"
+          chmod +x "$HOME/godot-bin/godot"
+      - name: Put Godot on PATH
+        run: echo "$HOME/godot-bin" >> "$GITHUB_PATH"
+      - name: Cache the Godot import
+        id: godot-import-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            game/.godot
+            game/**/*.import
+            game/**/*.uid
+          key: godot-import-${{ env.GODOT_VERSION }}-sidecars-v1-${{ hashFiles('game/**') }}
+          restore-keys: |
+            godot-import-${{ env.GODOT_VERSION }}-
+      - name: Warm the class cache
+        run: |
+          if [ "${{ steps.godot-import-cache.outputs.cache-hit }}" = "true" ]; then
+            echo "[ci] .godot cache exact hit: import skipped, stamp refreshed"
+          else
+            godot --headless --path game --import
+          fi
+          touch game/.godot/syn_import_stamp
+      - name: Run every soak rung
+        # Longer than the PR rung (60/12 s): the nightly is where a slow leak
+        # or a drift that needs minutes to show has room to show.
+        env:
+          SOAK_SECONDS: ${{ inputs.soak_seconds || '120' }}
+          WIDE_SECONDS: '20'
+          STALL_SECONDS: '15'
+          PROD_SECONDS: '20'
+          SCALE_SECONDS: '20'
+        run: |
+          set -o pipefail
+          sh ./scripts/mesh_soak_ci.sh 2>&1 | tee mesh-soak.log
+      - name: Upload the soak receipt
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-mesh-soak
+          path: mesh-soak.log
+          retention-days: 7
+          if-no-files-found: warn
+
+  web-wasm-export:
+    name: web wasm export (nightly)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Cache Godot Headless Binary
+        id: cache-godot
+        uses: actions/cache@v6
+        with:
+          path: /home/runner/godot-bin
+          key: godot-headless-${{ env.GODOT_VERSION }}-linux-x86_64
+      - name: Download Godot (if not cached)
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p /home/runner/godot-bin
+          curl -fsSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /home/runner/godot-bin/
+          mv "/home/runner/godot-bin/Godot_v${GODOT_VERSION}-stable_linux.x86_64" /home/runner/godot-bin/godot
+          chmod +x /home/runner/godot-bin/godot
+          rm -f /tmp/godot.zip
+      - name: Add Godot to PATH
+        run: echo "/home/runner/godot-bin" >> $GITHUB_PATH
+      - name: Cache Web Export Templates
+        id: cache-templates
+        uses: actions/cache@v6
+        with:
+          path: /home/runner/.local/share/godot/export_templates/${{ env.GODOT_VERSION }}.stable
+          key: godot-web-templates-${{ env.GODOT_VERSION }}
+      - name: Install Web export templates
+        if: steps.cache-templates.outputs.cache-hit != 'true'
+        run: sh scripts/install_web_templates.sh
+      - name: Cache the Godot import
+        uses: actions/cache@v6
+        with:
+          path: |
+            game/.godot
+            game/**/*.import
+            game/**/*.uid
+          key: godot-import-${{ env.GODOT_VERSION }}-sidecars-v1-${{ hashFiles('game/**') }}
+          restore-keys: |
+            godot-import-${{ env.GODOT_VERSION }}-
+      - name: Import resources
+        run: |
+          godot --headless --path game/ --import
+          touch game/.godot/syn_import_stamp
+      - name: Export the full wasm bundle
+        run: sh scripts/export_web_wasm.sh
+      - name: Upload the bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-web-wasm
+          path: |
+            web/game.js
+            web/game.wasm
+            web/game.png
+            web/game.pck
+          retention-days: 7
+          if-no-files-found: warn

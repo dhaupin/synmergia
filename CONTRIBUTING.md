@@ -198,8 +198,15 @@ probe suite; run it locally before pushing so CI is not your first signal.
 **A note for automation-opened PRs.** GitHub suppresses workflow runs for events
 caused by the default `GITHUB_TOKEN`, so a PR opened by a bot or an agent can
 show only `Cloudflare Pages` -- no `Godot Tests`. A
-green tick on such a PR is not a verified PR: run the affected tests locally and
-say which ones in the description (see issue #198).
+green tick on such a PR is not a verified PR.
+
+`pr-gate-rescue.yml` closes that hole for branches in this repository: every 30
+minutes it finds open PRs into `cairn` whose head has no `Godot Tests` run,
+runs the same selection and runner, and posts a `Godot Tests` check on that
+head (issue #198). It does not cover a **fork** head, because it holds
+`checks: write` and will not check out untrusted code. So: if you opened the PR
+with a token that suppresses events and your branch lives in a fork, run the
+affected tests locally and say which ones in the description.
 
 ### Commit messages
 

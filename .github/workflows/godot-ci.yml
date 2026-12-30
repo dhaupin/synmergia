@@ -13,9 +13,6 @@ on:
       - 'game/**'
       - 'scripts/**'
       - '.github/workflows/godot-ci.yml'
-  schedule:
-    # The nightly/perf lane: the 100 s+ world probes and the perf probes.
-    - cron: '0 6 * * *'
   workflow_dispatch:
     inputs:
       sets:
@@ -23,9 +20,9 @@ on:
         required: false
         default: 'smoke'
       groups:
-        description: 'Parallel groups (1-4)'
+        description: 'Parallel groups (blank = sized from the test count, <=100 tests per group, max 8)'
         required: false
-        default: '1'
+        default: ''
 
 permissions:
   contents: read
@@ -41,10 +38,13 @@ jobs:
     outputs:
       groups: ${{ steps.plan.outputs.groups }}
       sets: ${{ steps.plan.outputs.sets }}
+      # true when the diff can move the multi-shard mesh, so the soak below is
+      # owed. The nightly lane runs it unconditionally.
+      mesh: ${{ steps.plan.outputs.mesh }}
     steps:
       - uses: actions/checkout@v7
         with:
-          # The selector diffs against the merge-base with staging, which a
+          # The selector diffs against the PR's own base commit, which a
           # shallow clone cannot compute.
           fetch-depth: 0
       - name: Placeholder icons exist for every named path
@@ -67,54 +67,89 @@ jobs:
         run: sh ./scripts/godot_test_runner.sh --lint-sets
       - name: Choose the sets, and fan them out
         id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          INPUT_SETS: ${{ inputs.sets }}
+          INPUT_GROUPS: ${{ inputs.groups }}
         run: |
           set -eu
-          event="${{ github.event_name }}"
-          if [ "${event}" = "workflow_dispatch" ]; then
-            sets="${{ inputs.sets }}"
-            groups_n="${{ inputs.groups }}"
-            [ -z "${sets}" ] && sets="smoke"
-          elif [ "${event}" = "schedule" ]; then
-            # The nightly/perf lane. The 100 s+ world probes and the perf
-            # probes read the host as much as the game, so they are not a PR
-            # or staging gate; [all-heavy] is [all] plus those two sets.
-            sets="all-heavy"
-            groups_n=2
+          # A CI group costs ~2.9 s/test on a 4-core runner plus ~1 min of
+          # setup, so 100 tests is a ~6 min group. The matrix is sized from the
+          # COUNT, not from whether "all" happened to be selected: an area set
+          # that grows (world is 211) fans out on its own instead of becoming
+          # the critical path.
+          PER_GROUP=100
+          MAX_GROUPS=8
+          base=""
+          groups_n=""
+          if [ "${EVENT}" = "workflow_dispatch" ]; then
+            sets="${INPUT_SETS:-smoke}"
+            groups_n="${INPUT_GROUPS:-}"
           else
-            # A push to staging and every PR run the smoke gate plus the area
-            # the diff touched. The heavy sets (world-slow, perf) live in the
-            # nightly lane; [all] no longer includes them.
-            git fetch --no-tags origin staging >/dev/null 2>&1 || true
-            base="$(git merge-base HEAD origin/staging 2>/dev/null || true)"
-            if [ -z "${base}" ]; then
-              # Never guess narrow when the diff cannot be computed.
-              sets="all"
+            # MEASURED AGAINST THE BRANCH THE CHANGE IS FOR. This used to diff
+            # against the merge-base with staging, so every PR into cairn
+            # carried every cairn commit staging lacks: 449 changed files on
+            # one PR, `all` selected, 831 tests, ~10-14 min of Godot for a
+            # 2-file change. base.sha is the PR's real base; a push carries its
+            # own `before`.
+            if [ "${EVENT}" = "pull_request" ]; then
+              base="${PR_BASE_SHA}"
             else
-              sets="$(sh ./scripts/test_select.sh --base "${base}" --explain)"
+              base="${PUSH_BEFORE}"
             fi
-            [ -z "${sets}" ] && sets="smoke"
-            # smoke + one area is a couple of minutes in ONE boot swarm.
-            # Fanning that out would cost more in setup (checkout, Godot
-            # download, warm import ~90 s per job) than it saves. A full
-            # selection is the whole suite (~782 tests, ~44 min in one job):
-            # the 45 min job timeout cancelled it on PR #358, so it fans out
-            # to 4 groups (~197 tests each, the budget in testsets.conf).
-            case " ${sets} " in
-              *" all "*) groups_n=4 ;;
-              *) groups_n=1 ;;
+            # A zero SHA is a brand-new branch (no parent) and an empty one is
+            # not a diff at all; neither can narrow a selection.
+            case "${base}" in
+              ""|0000000000000000000000000000000000000000) base="" ;;
             esac
+            if [ -z "${base}" ]; then
+              sets="all"
+            elif ! sets="$(sh ./scripts/test_select.sh --base "${base}" --explain)"; then
+              # A selector that cannot read the diff must not narrow anything.
+              echo "[ci] the selector failed on base ${base} -- selecting all"
+              sets="all"
+            fi
+            # Empty is a real answer only for a diff that touches no game or
+            # script path (this workflow's own file); smoke is the gate for it.
+            [ -z "${sets}" ] && sets="smoke"
           fi
           args=""
           for s in ${sets}; do args="${args} --set ${s}"; done
+          if [ -z "${groups_n}" ]; then
+            n="$(sh ./scripts/godot_test_runner.sh --count ${args})"
+            groups_n=$(( (n + PER_GROUP - 1) / PER_GROUP ))
+            [ "${groups_n}" -lt 1 ] && groups_n=1
+            [ "${groups_n}" -gt "${MAX_GROUPS}" ] && groups_n="${MAX_GROUPS}"
+            echo "[ci] ${n} tests -> ${groups_n} group(s) of <=${PER_GROUP}"
+          fi
           echo "[ci] sets: ${sets} -> ${groups_n} group(s)"
           groups="$(sh ./scripts/godot_test_runner.sh --groups "${groups_n}" ${args})"
           echo "groups=${groups}" >> "$GITHUB_OUTPUT"
           echo "sets=${sets}" >> "$GITHUB_OUTPUT"
+          # The soak is owed only when the diff can move the shard mesh. It is
+          # a step gate, not a job gate, so the check run still reports: a
+          # path-skipped JOB leaves a required check unreported and blocks the
+          # merge instead of passing it.
+          mesh="false"
+          if [ -n "${base}" ]; then
+            if git diff --name-only "${base}...HEAD" 2>/dev/null \
+              | grep -qE '^(game/core/frame/|game/core/net/|game/core/services/coordinator|game/core/services/agent_coordinator|game/adapters/|srv/|scripts/mesh_|game/tests/support/scale_guest/)'; then
+              mesh="true"
+            fi
+          else
+            mesh="true"
+          fi
+          echo "[ci] mesh soak owed: ${mesh}"
+          echo "mesh=${mesh}" >> "$GITHUB_OUTPUT"
 
   test:
     needs: plan
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # A group is <=100 tests (~6 min) plus setup. 30 min is the outer bound,
+    # not a budget: a group that reaches it is hung, not slow.
+    timeout-minutes: 30
     name: godot (${{ matrix.name }})
     strategy:
       fail-fast: false
@@ -211,18 +246,21 @@ jobs:
           done
 
   mesh-soak:
-    # T148-SYN-12RGA + T151-SYN-16B6T: short version of the 6x100 @ 600
-    # events/s churn soak, the 250 ms coordinator+shard freeze recovery rung,
-    # the packed wide-mesh rungs (10x60 and 20x30, 5 shards per process,
-    # 600 clients each), the hard-stall rungs (3 x 500 ms freeze of
-    # coordinator + two shards at 10x100 and packed 20x30), the
-    # 10x100 = 1,000 clients @ 1,000 events/s rung, and the round 10
-    # production shard rung (6x100, real production game transport autoloads
-    # via the staged shard boot profile + RSS summary). Every shard runs with
-    # the round 10 50 ms per-tick work budget. Runs in parallel with the
-    # Godot test groups and does not wait for plan: its workload is fixed,
-    # not selected from the diff. The packed and flat rungs use the minimal
-    # scale shard project and all eight rungs fit inside the 20 min budget.
+    # T148-SYN-12RGA + T151-SYN-16B6T: the multi-shard scale soak -- the 6x100
+    # @ 600 events/s churn soak, the coordinator+shard freeze recovery rungs,
+    # the packed wide-mesh rungs (10x60, 20x30), the 1,000-client rung, the
+    # production shard profile, and the 2,500/5,000-client cross-shard rungs.
+    #
+    # IT IS A SCALE BENCHMARK, NOT A PR GATE. It measured 225 s median / 604 s
+    # max on every PR while the test groups were the same size, so it bought no
+    # wall time and cost a full runner for four minutes on changes that cannot
+    # touch the mesh. It now runs on a PR only when the diff touches the mesh
+    # surface (plan.mesh), and unconditionally in ci-nightly.yml.
+    #
+    # The gate is a STEP, not a job `if:`, on purpose: a path-skipped job never
+    # posts its check run, and a required check that is never reported blocks
+    # the merge rather than passing it.
+    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 20
     name: mesh soak (6x100 + wide)
@@ -230,18 +268,30 @@ jobs:
       GODOT_VERSION: '4.7.2'
     steps:
       - uses: actions/checkout@v7
+      - name: Is the soak owed by this diff?
+        id: owed
+        run: |
+          if [ "${{ needs.plan.outputs.mesh }}" = "true" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "[ci] the diff touches the mesh/scale surface -- running the soak"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "[ci] no mesh/scale surface in this diff -- ci-nightly.yml owns the soak"
+          fi
       - name: Install runtime libs
+        if: steps.owed.outputs.run == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends unzip libfontconfig1
       - name: Cache the Godot binary
+        if: steps.owed.outputs.run == 'true'
         id: godot-cache
         uses: actions/cache@v6
         with:
           path: ~/godot-bin
           key: godot-${{ env.GODOT_VERSION }}-linux-x86_64
       - name: Install Godot
-        if: steps.godot-cache.outputs.cache-hit != 'true'
+        if: steps.owed.outputs.run == 'true' && steps.godot-cache.outputs.cache-hit != 'true'
         run: |
           mkdir -p "$HOME/godot-bin"
           curl -fsSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" -o /tmp/godot.zip
@@ -249,8 +299,10 @@ jobs:
           mv "$HOME/godot-bin/Godot_v${GODOT_VERSION}-stable_linux.x86_64" "$HOME/godot-bin/godot"
           chmod +x "$HOME/godot-bin/godot"
       - name: Put Godot on PATH
+        if: steps.owed.outputs.run == 'true'
         run: echo "$HOME/godot-bin" >> "$GITHUB_PATH"
       - name: Cache the Godot import
+        if: steps.owed.outputs.run == 'true'
         id: godot-import-cache
         uses: actions/cache@v6
         with:
@@ -262,6 +314,7 @@ jobs:
           restore-keys: |
             godot-import-${{ env.GODOT_VERSION }}-
       - name: Warm the class cache
+        if: steps.owed.outputs.run == 'true'
         run: |
           if [ "${{ steps.godot-import-cache.outputs.cache-hit }}" = "true" ]; then
             echo "[ci] .godot cache exact hit: import skipped, stamp refreshed"
@@ -279,6 +332,7 @@ jobs:
         # dependency drift, missing hook methods, or a staged boot failure.
         run: python3 scripts/check_mesh_prod_profile.py
       - name: Run short soak and wide mesh rungs
+        if: steps.owed.outputs.run == 'true'
         env:
           SOAK_SECONDS: '60'
           WIDE_SECONDS: '12'
@@ -286,7 +340,7 @@ jobs:
           set -o pipefail
           sh ./scripts/mesh_soak_ci.sh 2>&1 | tee mesh-soak.log
       - name: Upload mesh soak receipt
-        if: always()
+        if: always() && steps.owed.outputs.run == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: mesh-soak-receipt

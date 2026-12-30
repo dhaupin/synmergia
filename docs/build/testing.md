@@ -55,10 +55,19 @@ That runs Jekyll, then freestruct with `--strict`. The docs deploy lane also run
 
 | Workflow | What it verifies |
 |---|---|
-| `godot-ci.yml` | The default Godot regression set on PRs to `staging`/`main` and staging pushes |
-| `web-ci.yml` | Web validation, the PCK export, and the client build path |
+| `godot-ci.yml` | The Godot gate on PRs and pushes to `cairn`/`staging`/`main`: smoke plus the sets your diff touches, measured against the branch you are targeting, in groups of at most 100 tests |
+| `web-ci.yml` | Web shell gates, the PCK export, and (when the diff can move it) the full wasm export |
 | `docs-ci.yml` | Relative Markdown links across the repository |
 | `docs.yml` | Jekyll, freestruct, pagefind, and the GitHub Pages artifact |
+| `task-ids.yml` | Every branch and PR carries a task key |
+| `ci-nightly.yml` | The heavy tier on a schedule and on demand: the whole suite including `[world-slow]` and `[perf]`, every mesh-soak rung, and the full wasm export |
+| `pr-gate-rescue.yml` | Runs the Godot gate for a PR whose events GitHub suppressed (issue #198) |
+
+A PR's gate is the fast half by design: it finishes in single-digit minutes and
+the slow work (the mesh soak, the wasm export, the slow and perf sets) runs
+nightly instead. See
+[`labs/reports/T162-SYN-8FVFD_CI_SPEED.md`](https://github.com/dhaupin/synmergia/blob/cairn/labs/reports/T162-SYN-8FVFD_CI_SPEED.md)
+for the measurements and for what a PR can no longer catch.
 
 The default Godot set is green on current staging. The full `--all` set still
 includes environment-only legs (agent driver, full boot, and the web/UI probes)
