@@ -1,7 +1,7 @@
 # T151-SYN-16B6T -- Net scale round 11: the coordinator over-tick closed on 4 cores, and 50 x 100 = 5,000 clients cross-shard
 
 Task key: T151-SYN-16B6T. Branch `freebuff/t151-syn-16b6t-scale-round11` off
-`cairn` at `6f1e60d`. PR: see the round-11 PR into `cairn`.
+`cairn` at `6f1e60d`. PR #474.
 
 Box this round: **4 vCPU (2 physical cores x 2 threads, AMD EPYC 9B14),
 15 GiB RAM, no swap, 25 GiB disk**, Godot 4.7.2. Round 10 ran on 2 cores /
