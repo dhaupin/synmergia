@@ -14,6 +14,7 @@ nodes = [
         "choices": [
             {"text": "What is Sundered Sea?", "next_node": 1},
             {"text": "Where should I walk next?", "next_node": 2},
+            {"text": "Have you work for a traveller?", "next_node": 3},
             {"text": "Farewell.", "next_node": -1}
         ]
     },
@@ -29,6 +30,65 @@ nodes = [
     {
         "speaker": "Wreck Diver",
         "text": "Where should you walk? I know the channel and the shoal and the headland path, and the rest of the road is dry work. Read the record.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Wreck Diver",
+        "text": "The tide is right and the wreck ribs are bare, but Mag needs to know the shoal is open before she books another dive. Carry the word to her at the moor.",
+        "choices": [
+            {"text": "I will tell Mag.", "next_node": 4, "action_type": 1, "action_data": {"quest_id": "quest_sea_wreck_word"}},
+            {"text": "Mag has the word.", "next_node": 5, "action_type": 2, "action_data": {"quest_id": "quest_sea_wreck_word"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Wreck Diver",
+        "text": "She keeps the salvage stock by the moor post. She will want it plain.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Wreck Diver",
+        "text": "Mag has the word. Then the dive is on, and the tidecursed divers are already in the channel. Two of them have been raking the ribs where I need to work.",
+        "choices": [
+            {"text": "I will cull the divers.", "next_node": 6, "action_type": 1, "action_data": {"quest_id": "quest_sea_diver_count"}},
+            {"text": "The divers are dealt with.", "next_node": 7, "action_type": 2, "action_data": {"quest_id": "quest_sea_diver_count"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Wreck Diver",
+        "text": "They come up from the shoal at slack water. Do not let them drag you past the squeeze line.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Wreck Diver",
+        "text": "That gives me a clear window on the ribs. The kelp net they trailed still snags abyss pearls. Two whole pearls from the wreck shoal will settle my debt with the barque and yours with the Alliance.",
+        "choices": [
+            {"text": "I will bring two pearls.", "next_node": 8, "action_type": 1, "action_data": {"quest_id": "quest_sea_pearl_tally"}},
+            {"text": "I have the pearls.", "next_node": 9, "action_type": 2, "action_data": {"quest_id": "quest_sea_pearl_tally"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Wreck Diver",
+        "text": "The tidecursed divers and the drowned custodians both bring the pearls up. Check what the channel leaves.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Wreck Diver",
+        "text": "Two clean pearls, and the shoal is quieter with them. Take this, and know the Alliance counts you a friend of the channel.",
         "choices": [
             {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}

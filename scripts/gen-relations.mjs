@@ -864,6 +864,22 @@ const PATH_EDGES = [
 // A path edge pattern's <stem> maps to a declared family.
 const VIRTUAL_FAMILIES = { model: 'models' };
 
+// Deep nested-path references: tresridge v1.2.0 lint only accepts a top-level
+// field or ONE dict level, so a path through two list-of-dict layers lives in
+// its own declaration list (same pattern as PATH_EDGES). The graph walker and
+// the web Codex read all three lists; the runtime and docs checks read the
+// generated declaration. T158: a dialogue choice action can offer or turn in
+// a quest through action_data.quest_id; every authored quest_id resolves.
+const DEEP_EDGES = [
+  {
+    family: 'dialogues',
+    field: 'nodes.choices.action_data.quest_id',
+    target: 'quests',
+    kind: 'nested',
+    required: false,
+  },
+];
+
 // The acknowledged breaks. A baseline names the code, the record, a non-empty
 // reason, and an expiry - there is no `--ignore` (SPEC section 9).
 const BASELINES = [];
@@ -941,6 +957,7 @@ declaration.leaves = LEAVES.slice()
   .map(({ record, reason }) => ({ record, reason }));
 declaration.virtualFamilies = VIRTUAL_FAMILIES;
 declaration.pathEdges = PATH_EDGES.slice().sort((a, b) => `${a.family}.${a.field}`.localeCompare(`${b.family}.${b.field}`));
+declaration.deepEdges = DEEP_EDGES.slice().sort((a, b) => `${a.family}.${a.field}`.localeCompare(`${b.family}.${b.field}`));
 declaration.edges.sort((a, b) => `${a.family}.${a.field}`.localeCompare(`${b.family}.${b.field}`));
 
 const json = JSON.stringify(declaration, null, 2) + '\n';
@@ -1007,7 +1024,7 @@ if (process.argv.includes('--write')) {
     console.error(`gen-relations: could not update ${BASELINE_DOC}: ${err.message}`);
     process.exitCode = 1;
   }
-  console.error(`wrote ${OUT}, ${LEAF_MANIFEST}, ${GD_OUT} and the sections 2 and 4 tables of the baseline doc: ${declaration.families.length} families, ${declaration.edges.length} edges + ${declaration.pathEdges.length} path edges, ${declaration.leaves.length} declared leaves`);
+  console.error(`wrote ${OUT}, ${LEAF_MANIFEST}, ${GD_OUT} and the sections 2 and 4 tables of the baseline doc: ${declaration.families.length} families, ${declaration.edges.length} edges + ${declaration.pathEdges.length} path edges + ${declaration.deepEdges.length} deep edges, ${declaration.leaves.length} declared leaves`);
 } else {
   process.stdout.write(json);
 }

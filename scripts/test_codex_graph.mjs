@@ -155,6 +155,45 @@ test('round 22 world quest chains link giver npcs and objective target records',
   }
 });
 
+test('round 23 dialogue actions link their quests through action_data.quest_id', () => {
+  const actionDialogueQuests = [
+    ['dialogues:gull_cairn_watcher_talk', 'quests:quest_gull_cliff_count'],
+    ['dialogues:gull_cairn_watcher_talk', 'quests:quest_gull_nest_break'],
+    ['dialogues:sundered_wreck_diver_talk', 'quests:quest_sea_wreck_word'],
+    ['dialogues:sundered_wreck_diver_talk', 'quests:quest_sea_pearl_tally'],
+    ['dialogues:haven_hull_keeper_talk', 'quests:quest_haven_rib_watch'],
+  ];
+  for (const [dialogueId, questId] of actionDialogueQuests) {
+    const group = relatedForEntry(dialogueId).outgoing.find((g) => g.family === 'quests');
+    const link = group?.links.find((l) => l.entryId === questId);
+    assert.ok(link, `${dialogueId} action links ${questId}`);
+    assert.ok(link.fields.includes('nodes.choices.action_data.quest_id'), `${dialogueId} -> ${questId} uses the action edge`);
+  }
+  for (const questId of [
+    'quests:quest_gull_cliff_count',
+    'quests:quest_gull_kelp_catch',
+    'quests:quest_gull_nest_break',
+    'quests:quest_sea_wreck_word',
+    'quests:quest_sea_diver_count',
+    'quests:quest_sea_pearl_tally',
+  ]) {
+    const related = relatedForEntry(questId);
+    const giver = related.outgoing.flatMap((g) => g.links).find((l) => l.fields.includes('giver_npc_id'));
+    assert.ok(giver, `${questId} has a giver NPC link`);
+    const dialogue = related.incoming.find((g) => g.family === 'dialogues');
+    assert.ok(
+      dialogue?.links.some((l) => l.fields.includes('nodes.choices.action_data.quest_id')),
+      `${questId} is referenced by its dialogue action`,
+    );
+  }
+  for (const questId of ['quests:quest_gull_nest_break', 'quests:quest_sea_pearl_tally']) {
+    const faction = relatedForEntry(questId).outgoing.find((g) => g.family === 'factions');
+    assert.ok(faction, `${questId} links its faction reward`);
+    assert.equal(faction.links[0].entryId, 'factions:faction_human');
+    assert.deepEqual(faction.links[0].fields, ['faction_reward']);
+  }
+});
+
 test('the world-lane weather_event edge appears in the Related panel', () => {
   const variant = relatedForEntry('dialogue_variants:variant_apothecary_bloom');
   assert.deepEqual(
@@ -232,8 +271,8 @@ test('graph report totals and family counts match the generated declaration', ()
   const decl = loadDeclaration(DECLARATION);
   assert.deepEqual(report.totals, {
     families: 58,
-    records: 1516,
-    edges: 4410,
+    records: 1522,
+    edges: 4643,
     orphans: 104,
     checkFirst: 0,
     leaves: 104,
@@ -255,7 +294,7 @@ test('graph report totals and family counts match the generated declaration', ()
   // Full family record/edge table, so any count drift fails.
   assert.equal(
     sha256(report.families.map((f) => [f.key, f.records, f.edges])),
-    'a2c34c0171dd72186e8845f77be30e61f170a0eff2cf34863852a1f10abf11bb',
+    'ce04d119ee5eb6fa38e9ac20fa80f87c4fc37f9433ef648417d79f3081336662',
   );
 });
 
@@ -397,6 +436,15 @@ test('new declared edges close monster skills, model paths, houses, achievements
   ]);
   assert.equal(decl.pathEdges.length, 3);
   assert.ok(decl.pathEdges.every((e) => e.kind === 'virtual' && e.pattern === 'res://data/models/props/<model>.glb'));
+  assert.deepEqual(decl.deepEdges, [
+    {
+      family: 'dialogues',
+      field: 'nodes.choices.action_data.quest_id',
+      target: 'quests',
+      kind: 'nested',
+      required: false,
+    },
+  ]);
   for (const id of ['skills:monster_bite', 'skills:monster_void_bolt', 'models:furn_anvil_iron', 'models:house_claim', 'models:interior_hall', 'houses:house_claim']) {
     assert.ok(!report.orphans.some((o) => o.entryId === id), `${id} is linked, not an orphan`);
   }
