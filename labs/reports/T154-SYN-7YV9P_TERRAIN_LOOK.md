@@ -298,19 +298,29 @@ All run on the final working tree (Godot 4.7.2 headless, 2026-12-30):
   leaf manifest 104/104, reader reachability OK), `tsc --noEmit` exit 0,
   docs links OK (427 files), task keys ok (114 rows, max T159),
   `--lint-sets` OK, `git diff --check` clean.
-- Three local gates are red on `cairn` `a242780b` itself and are inherited
-  by this merge; they are not caused by T154 (which touches no data record,
-  no relation and no graph pin): `test:codex-graph` (pinned totals 1559
-  records / 5213 edges against 1570 / 5224 actual; `pathEdges` pin 3
-  against 4), `verify:codex` (`path edges are embedded for model_path
-  references`: 3 against 4) and tresridge `graph --against` (0 added,
-  1 removed, 0 changed, 1 not inferable: `gates.key_mounts -> "mounts"`
-  is no longer resolved because the new `game/data/models/mounts/` model
-  records share the `mounts` family directory name). All three come from
-  the eleven mount records and the fourth path edge added in `0992e745`
-  (T159-SYN-RAMPF), which left those receipts un-repinned. Left to that
-  lane; the T154-only tree and the `9fd066d2` merged tree both passed
-  these gates.
+- Three local gates were red on `cairn` `a242780b` itself and were
+  inherited by this merge; they were not caused by T154 (which touches no
+  data record, no relation and no graph pin): `test:codex-graph` (pinned
+  totals 1559 records / 5213 edges against 1570 / 5224 actual; `pathEdges`
+  pin 3 against 4), `verify:codex` (`path edges are embedded for
+  model_path references`: 3 against 4) and tresridge `graph --against`
+  (0 added, 1 removed, 0 changed, 1 not inferable: `gates.key_mounts ->
+  "mounts"` is no longer resolved because the new
+  `game/data/models/mounts/` model records share the `mounts` family
+  directory name). All three come from the eleven mount records and the
+  fourth path edge added in `0992e745` (T159-SYN-RAMPF), which left those
+  receipts un-repinned; the T154-only tree and the `9fd066d2` merged tree
+  both passed these gates.
+- Repinned on this branch in a follow-up commit so `npm run build` (the
+  Cloudflare Pages build) and the npm gates run again: `scripts/verify_codex.mjs`
+  path-edge count 3 -> 4; `scripts/test_codex_graph.mjs` totals 1559 ->
+  1570 records, 5213 -> 5224 edges, `pathEdges` 3 -> 4 with the props or
+  mounts model pattern, family edge-table hash `d4084775...` ->
+  `d4f1a5380f7a9e26fa9a7089e21b04ef7d2349dd2678f9e51b88309d5351292a`.
+  `verify:codex` 19/0, `test:codex-graph` 17/0. `tresridge graph
+  --against` still reports 1 removed (`gates.key_mounts -> "mounts"`) from
+  the `game/data/models/mounts/` directory-name collision; that one is
+  left to the T159-SYN-RAMPF lane.
 
 ## 7. Where it still falls short
 

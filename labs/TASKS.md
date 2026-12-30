@@ -18632,14 +18632,21 @@ paths; no new draw call, pass or texture.
    `test_terrain_splat_skin` 135 ALL GREEN; `check:data` OK (60 categories,
    leaf manifest 104/104, reader reachability OK); `tsc --noEmit` exit 0;
    docs links OK (427 files); task keys ok (114 rows, max T159);
-   `--lint-sets` OK; `git diff --check` clean. Three local gates are red on
-   `a242780b` itself from `0992e745` (T159-SYN-RAMPF) and inherited here,
-   not from T154: `test:codex-graph` (pins 1559/5213 against 1570/5224;
-   pathEdges 3 against 4), `verify:codex` (path edges 3 against 4) and
-   tresridge graph `--against` (0 added, 1 removed, 0 changed, 1 not
-   inferable: `gates.key_mounts -> "mounts"` unresolved because the new
-   `game/data/models/mounts/` records share the `mounts` family directory
-   name). The T154-only tree and the `9fd066d2` tree passed all three.
+   `--lint-sets` OK; `git diff --check` clean. Three local gates were red
+   on `a242780b` itself from `0992e745` (T159-SYN-RAMPF) and inherited
+   here, not from T154: `test:codex-graph` (pins 1559/5213 against
+   1570/5224; pathEdges 3 against 4), `verify:codex` (path edges 3 against
+   4) and tresridge graph `--against` (0 added, 1 removed, 0 changed, 1
+   not inferable: `gates.key_mounts -> "mounts"` unresolved because the
+   new `game/data/models/mounts/` records share the `mounts` family
+   directory name). Repinned the two npm receipts on this branch in a
+   follow-up commit (`scripts/verify_codex.mjs` path edges 3 -> 4;
+   `scripts/test_codex_graph.mjs` 1570 records / 5224 edges, pathEdges 4,
+   family edge-table hash `d4f1a538...1292a`): `verify:codex` 19/0,
+   `test:codex-graph` 17/0, so `npm run build` (Cloudflare Pages) runs
+   again. `tresridge graph --against` stays 1 removed and is left to the
+   T159-SYN-RAMPF lane. The T154-only tree and the `9fd066d2` tree passed
+   all three gates.
 
 Report: [`labs/reports/T154-SYN-7YV9P_TERRAIN_LOOK.md`](./reports/T154-SYN-7YV9P_TERRAIN_LOOK.md).
 Changelog: `changelog.d/T154-SYN-7YV9P-terrain-look-round6.md`.
