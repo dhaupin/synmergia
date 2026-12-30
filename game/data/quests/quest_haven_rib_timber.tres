@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_haven_rib_timber"
+display_name = "Timber for the Rib Seam"
+description = "The hull seam needs four sound lengths of timber before the next rain. Field hoppers and sows in Meadowhaven shed it from the meadow litter, and any timber that comes back whole will do."
+quest_type = 1
+difficulty = 0
+giver_npc_id = "npc_haven_hull_keeper"
+turn_in_npc_id = "npc_haven_hull_keeper"
+next_quest_id = "quest_haven_rib_watch"
+previous_quest_id = "quest_haven_rib_line"
+min_level = 1
+max_level = 10
+required_quests = ["quest_haven_rib_line"]
+objectives = [{"id": "gather_timber", "type": 1, "target": "res_timber", "record_id": "res_timber", "count": 4, "description": "Gather 4 Timber from the meadow"}]
+rewards = [{"type": "gold", "id": "", "quantity": 35}, {"type": "experience", "id": "", "quantity": 65}]
+gold_reward = 35
+xp_reward = 65
+completion_reaction = "That timber will hold. One more thing is chewing at the lower rib."
+icon_path = "res://icons/quests/herb.png"
+map_marker = "collect"

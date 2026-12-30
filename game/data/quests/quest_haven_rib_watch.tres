@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_haven_rib_watch"
+display_name = "Teeth at the Lower Rib"
+description = "Wolves have been working at the lower rib of Haven where the old metal meets the meadow. Cull three of them and the seam can be closed in peace."
+quest_type = 1
+difficulty = 1
+giver_npc_id = "npc_haven_hull_keeper"
+turn_in_npc_id = "npc_haven_hull_keeper"
+next_quest_id = ""
+previous_quest_id = "quest_haven_rib_timber"
+min_level = 1
+max_level = 10
+required_quests = ["quest_haven_rib_timber"]
+objectives = [{"id": "cull_wolves", "type": 0, "target": "wolf", "record_id": "wolf", "count": 3, "description": "Cull 3 wolves at the meadow edge"}]
+rewards = [{"type": "gold", "id": "", "quantity": 50}, {"type": "experience", "id": "", "quantity": 100}, {"type": "item", "id": "potion_health_small", "quantity": 1, "chance": 1.0}]
+gold_reward = 50
+xp_reward = 100
+faction_reward = "faction_human"
+faction_amount = 25
+completion_reaction = "That will keep the teeth off the rib line. Haven owes you a warm window."
+icon_path = "res://icons/quests/wolf_hunt.png"
+map_marker = "kill"

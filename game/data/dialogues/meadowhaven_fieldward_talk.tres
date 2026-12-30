@@ -14,6 +14,7 @@ nodes = [
         "choices": [
             {"text": "What is Meadowhaven?", "next_node": 1},
             {"text": "Where should I walk next?", "next_node": 2},
+            {"text": "Any work for the watch?", "next_node": 3},
             {"text": "Farewell.", "next_node": -1}
         ]
     },
@@ -29,6 +30,65 @@ nodes = [
     {
         "speaker": "Meadowhaven Fieldward",
         "text": "Where should you walk? I know this meadow from fence to ridge, and the record keeps the rest. Read it before you pick a road.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Meadowhaven Fieldward",
+        "text": "The mist is creeping down from the Gloamwood treeline and I need eyes on how far it has come. Walk the Gloamwood Meadow treeline and then come back and tell me what you saw.",
+        "choices": [
+            {"text": "I will walk the treeline.", "next_node": 4, "action_type": 1, "action_data": {"quest_id": "quest_meadow_walk_edge"}},
+            {"text": "I have walked the treeline.", "next_node": 5, "action_type": 2, "action_data": {"quest_id": "quest_meadow_walk_edge"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Meadowhaven Fieldward",
+        "text": "Take the lane south from the fence until the grass gives way to the first trees. Look at the mist line, not the sky.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Meadowhaven Fieldward",
+        "text": "So you saw it: the mist is at the treeline, and the hoppers are down in the lane already. Four of them will strip the grass before the watch can mend the fence. Cull four.",
+        "choices": [
+            {"text": "I will thin the hoppers.", "next_node": 6, "action_type": 1, "action_data": {"quest_id": "quest_meadow_thin_hoppers"}},
+            {"text": "The hoppers are thinned.", "next_node": 7, "action_type": 2, "action_data": {"quest_id": "quest_meadow_thin_hoppers"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Meadowhaven Fieldward",
+        "text": "They scatter when pressed. Keep after them and mind the long legs.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Meadowhaven Fieldward",
+        "text": "The lane will hold for a day. The watch still needs two fresh Moonpetal Flowers for its poultices, and they open after dusk in the grass.",
+        "choices": [
+            {"text": "I will bring the petals.", "next_node": 8, "action_type": 1, "action_data": {"quest_id": "quest_meadow_moonpetal"}},
+            {"text": "I have the petals.", "next_node": 9, "action_type": 2, "action_data": {"quest_id": "quest_meadow_moonpetal"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Meadowhaven Fieldward",
+        "text": "Fresh petals only. Day-old ones are just salad, as the alchemist says.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Meadowhaven Fieldward",
+        "text": "Fresh petals and a quiet lane. The watch will walk easier tonight, and the Alliance will remember the hand.",
         "choices": [
             {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}

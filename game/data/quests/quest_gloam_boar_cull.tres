@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_gloam_boar_cull"
+display_name = "Tusks at the Treeline"
+description = "Thistle boars have been rooting the cutting paths and pushing the treeline into Edda's clearing. Put down two of them before they break the next stack of timber."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_gloamwood_woodcutter"
+turn_in_npc_id = "npc_gloamwood_woodcutter"
+next_quest_id = "quest_gloam_iron_seam"
+previous_quest_id = ""
+min_level = 1
+max_level = 10
+objectives = [{"id": "cull_boars", "type": 0, "target": "thistle_boar", "record_id": "thistle_boar", "count": 2, "description": "Cull 2 thistle boars"}]
+rewards = [{"type": "gold", "id": "", "quantity": 40}, {"type": "experience", "id": "", "quantity": 120}]
+gold_reward = 40
+xp_reward = 120
+completion_reaction = "Two fewer snouts in the thistle. The roots are still carrying iron up with them."
+icon_path = "res://icons/quests/wolf_hunt.png"
+map_marker = "kill"

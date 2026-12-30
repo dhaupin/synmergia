@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_meadow_moonpetal"
+display_name = "Petals for the Watch"
+description = "Maren's watch walks the fence with tired ankles and asks for two fresh Moonpetal Flowers. They open after dusk in the meadow grass."
+quest_type = 1
+difficulty = 1
+giver_npc_id = "npc_meadowhaven_fieldward"
+turn_in_npc_id = "npc_meadowhaven_fieldward"
+next_quest_id = ""
+previous_quest_id = "quest_meadow_thin_hoppers"
+min_level = 1
+max_level = 10
+required_quests = ["quest_meadow_thin_hoppers"]
+objectives = [{"id": "gather_moonpetal", "type": 1, "target": "res_moonpetal", "record_id": "res_moonpetal", "count": 2, "description": "Gather 2 Moonpetal Flowers"}]
+rewards = [{"type": "gold", "id": "", "quantity": 50}, {"type": "experience", "id": "", "quantity": 100}, {"type": "item", "id": "potion_health_small", "quantity": 1, "chance": 1.0}]
+gold_reward = 50
+xp_reward = 100
+faction_reward = "faction_human"
+faction_amount = 25
+completion_reaction = "Fresh petals, by the look of them. The watch will walk easier tonight."
+icon_path = "res://icons/quests/herb.png"
+map_marker = "collect"

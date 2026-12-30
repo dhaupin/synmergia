@@ -81,6 +81,9 @@ const CURATED = {
   'dialogues.nodes.choices': { literal: true, note: 'not a reference: enum/display text, judged by hand' },
   'hordes.instance_scope': { literal: true, note: 'not a reference: enum/display text, judged by hand' },
   'quests.objectives.target': { literal: true, note: 'not a reference: enum/display text, judged by hand' },
+  // T156: canonical record/place reference for a quest step (enemy, item,
+  // zone, biome, NPC or recipe id); optional for legacy authored steps.
+  'quests.objectives.record_id': { target: [...ITEM_FAMILIES, 'enemies', 'zones', 'biomes', 'npc', 'recipes'], kind: 'nested', required: false },
 
   // Residue the rule could not name a target for. Each is a real reference the
   // human resolves; a `literal` row above is the opposite decision.

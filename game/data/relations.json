@@ -1025,6 +1025,26 @@
     },
     {
       "family": "quests",
+      "field": "objectives.record_id",
+      "target": [
+        "weapons",
+        "armors",
+        "accessories",
+        "resources",
+        "items",
+        "consumables",
+        "gliders",
+        "enemies",
+        "zones",
+        "biomes",
+        "npc",
+        "recipes"
+      ],
+      "kind": "nested",
+      "required": false
+    },
+    {
+      "family": "quests",
       "field": "objectives.target",
       "kind": "literal"
     },

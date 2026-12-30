@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_meadow_thin_hoppers"
+display_name = "Hoppers in the Lane"
+description = "Field hoppers are down from the ridge and stripping the lane grass before the watch can mend the fence. Thin four of them from the meadow."
+quest_type = 1
+difficulty = 1
+giver_npc_id = "npc_meadowhaven_fieldward"
+turn_in_npc_id = "npc_meadowhaven_fieldward"
+next_quest_id = "quest_meadow_moonpetal"
+previous_quest_id = "quest_meadow_walk_edge"
+min_level = 1
+max_level = 10
+required_quests = ["quest_meadow_walk_edge"]
+objectives = [{"id": "cull_hoppers", "type": 0, "target": "field_hopper", "record_id": "field_hopper", "count": 4, "description": "Cull 4 field hoppers"}]
+rewards = [{"type": "gold", "id": "", "quantity": 35}, {"type": "experience", "id": "", "quantity": 65}]
+gold_reward = 35
+xp_reward = 65
+completion_reaction = "The lane will hold for a day. The watch still needs a poultice for its walk."
+icon_path = "res://icons/quests/wolf_hunt.png"
+map_marker = "kill"
