@@ -17457,7 +17457,7 @@ records; leaf manifest 104/104).
 
 Report: [`labs/reports/T150-SYN-W7N4K_WORLD_NEXT_WALK_MORE_SPEAKERS.md`](./reports/T150-SYN-W7N4K_WORLD_NEXT_WALK_MORE_SPEAKERS.md).
 
-## 2026-12-30j -- T151-SYN-16B6T -- scale round 8: stall freeze recovery, slim mesh shard, 10x100
+## 2026-12-30k -- T151-SYN-16B6T -- scale round 8: stall freeze recovery, slim mesh shard, 10x100
 
 Task key: T151-SYN-16B6T. Branch `freebuff/t151-syn-16b6t-scale-round8` off
 `cairn` at `1d57b1e0`. PR #461.
@@ -17564,3 +17564,45 @@ Task key: T151-SYN-16B6T. Branch `freebuff/t151-syn-16b6t-scale-round8` off
    files.
 
 Report: [`labs/reports/T151-SYN-16B6T_NET_SCALE_ROUND8.md`](./reports/T151-SYN-16B6T_NET_SCALE_ROUND8.md).
+
+## 2026-12-30j -- T151-SYN-ZJT98 -- world lane round 17: four place lore beats wired to real place records and hinted detail callbacks
+
+Task key: `T151-SYN-ZJT98`. Branch cut from the latest `cairn` at
+`108081435e558ad9b3b6f7e7785afd45779c586f` (round 16 merge PR #459). No
+terrain, props, shaders or UI touched. No new leaves (104/104 manifest).
+
+1. **FOUR LANDMARK STORIES.** One own-voice 2-4 line beat appended to four
+   walk-next speakers in four zones, each reached from a new choice on node 0
+   and each carrying an optional `place_id` node key naming a real ZoneData
+   record no speaker named yet: Deep Warden (node 12) -> Gloamwood Depths
+   (`zone_dungeon_forest_depths`); Village Elder (node 10) -> Haven Coliseum
+   (`zone_arena_coliseum`); Concord Herald (node 5) -> The Sundered Valley
+   (`zone_royale_valley`); Mag (node 11) -> The Sunken Vault
+   (`zone_dungeon_sunken_vault`).
+2. **WIRED LINK.** New optional nested edge `dialogues.nodes.place_id ->
+   zones/biomes` in `scripts/gen-relations.mjs`, following the
+   `dialogue_variants.lore_zone` pattern; relations regenerated (58 families,
+   130 edges + 3 path, 0 baselines, 104 leaves); all four links resolve in
+   the codex graph.
+3. **HINT CALLBACKS WITH PLACE DETAIL.** `DataService.get_place_detail()`
+   trims a short true clause from the arrived place's lore overview;
+   `resolved_text()` gains a fourth argument and `{hinted_detail}`;
+   `DialogService` fills it on `hint_return = "arrived"`. Deep Warden,
+   Village Elder, Concord Herald, Mag and Haven Tidewright name that detail;
+   Old Brack and the Haven Jeweler keep their round 16 rows.
+4. **RECEIPT.** New `game/tests/test_world_place_stories.gd` (pinned
+   `[world]`) proves the four beats resolve their zone and lore records, the
+   edge declaration and resolutions exist, all seven callbacks fire once per
+   choice with the five detail clauses, and the round 16 alternates plus T138
+   six rows are untouched. Updated callback text pins, resolved_text calls,
+   node counts, graph receipt edge hash, graph walker count, live dialog
+   reply list (seven replies, farewell at child 6) and codex graph totals.
+5. **GATES.** import 0 errors; smoke 25/0; focused batch 10/10; `--lint-sets`
+   OK (835 declared, 888 runnable, 53 pinned); docs links 394 files; task IDs
+   112 rows max T151; `sync:data` + `check:data` OK (leaf manifest 104/104);
+   `test:codex-graph` 15/0; `verify:codex` 18/0; tresridge lint 58 families,
+   1458 records, 3681 edges, 0/0; graph `--against` 0/0/0, 1 not inferable;
+   `tsc --noEmit` clean; web export pack `DONE savepack`. No frames viewed
+   (no speech panel change).
+
+Report: [`labs/reports/T151-SYN-ZJT98_WORLD_PLACE_STORIES.md`](./reports/T151-SYN-ZJT98_WORLD_PLACE_STORIES.md).

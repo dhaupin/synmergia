@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-30T10:59:44.654Z",
+  "lastSyncedAt": "2026-12-30T11:45:03.538Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -1497,6 +1497,16 @@
         "family": "dialogues",
         "field": "nodes.choices",
         "kind": "literal"
+      },
+      {
+        "family": "dialogues",
+        "field": "nodes.place_id",
+        "target": [
+          "zones",
+          "biomes"
+        ],
+        "kind": "nested",
+        "required": false
       },
       {
         "family": "dialogues",
@@ -12086,7 +12096,7 @@
       "node_index": 0,
       "speaker": "Village Elder",
       "priority": 3,
-      "text": "You went out to {hinted_place}, young one? The fence looks different after a walk like that. Come in and tell me what you saw.",
+      "text": "You went out to {hinted_place} -- {hinted_detail} -- and came back, young one? The fence looks different after a walk like that. Come in and tell me what you saw.",
       "_sourceFile": "game/data/dialogue_variants/variant_elder_hint_back.tres",
       "_scriptClass": "DialogueVariantData"
     },
@@ -12856,7 +12866,7 @@
       "node_index": 0,
       "speaker": "Concord Herald",
       "priority": 3,
-      "text": "You asked the pillar where to walk, and {hinted_place} is on your page now. The Concord writes a walked place the same as any other, but I remember who asked first.",
+      "text": "You asked the pillar where to walk, and {hinted_place} is on your page now -- {hinted_detail}. The Concord writes a walked place the same as any other, but I remember who asked first.",
       "_sourceFile": "game/data/dialogue_variants/variant_herald_hint_back.tres",
       "_scriptClass": "DialogueVariantData"
     },
@@ -13223,7 +13233,7 @@
       "node_index": 0,
       "speaker": "Mag",
       "priority": 3,
-      "text": "You asked where to walk and you went to {hinted_place}. Good. I trust a pair of boots that come back muddy more than a promise that stays dry.",
+      "text": "You asked where to walk and you went to {hinted_place} -- {hinted_detail}. Good. I trust a pair of boots that come back muddy more than a promise that stays dry.",
       "_sourceFile": "game/data/dialogue_variants/variant_salvor_hint_back.tres",
       "_scriptClass": "DialogueVariantData"
     },
@@ -13462,7 +13472,7 @@
       "node_index": 0,
       "speaker": "Haven Tidewright",
       "priority": 3,
-      "text": "You asked where to walk and came back from {hinted_place}. Good. I have fitted a fence to less sure feet than yours. Sit by the tar bucket and tell me what the road is like.",
+      "text": "You asked where to walk and came back from {hinted_place} -- {hinted_detail}. Good. I have fitted a fence to less sure feet than yours. Sit by the tar bucket and tell me what the road is like.",
       "_sourceFile": "game/data/dialogue_variants/variant_tidewright_hint_back.tres",
       "_scriptClass": "DialogueVariantData"
     },
@@ -13656,7 +13666,7 @@
       "node_index": 0,
       "speaker": "Deep Warden",
       "priority": 3,
-      "text": "You asked where to walk, and you went to {hinted_place}. I keep the count of walked ground, and the count has moved since you stood here. That is how it should be.",
+      "text": "You asked where to walk, and you went to {hinted_place} -- {hinted_detail}. I keep the count of walked ground, and the count has moved since you stood here. That is how it should be.",
       "_sourceFile": "game/data/dialogue_variants/variant_warden_hint_back.tres",
       "_scriptClass": "DialogueVariantData"
     },
@@ -14255,6 +14265,10 @@
               "next_node": 2
             },
             {
+              "text": "What does the Concord keep of the Sundered Valley?",
+              "next_node": 5
+            },
+            {
               "text": "Where should I walk next?",
               "next_node": 4
             },
@@ -14301,6 +14315,17 @@
           "speaker": "Concord Herald",
           "text": "The pillar keeps a line for every place walked. Ask again when the record is quiet.",
           "choices": []
+        },
+        {
+          "speaker": "Concord Herald",
+          "text": "The Sundered Valley. A rift-scarred valley kept sealed since the last war, its floor cut by old wounds in the land and its far edges lost in fog. No one lives there -- the marshals walk the bounds between seasons and keep the tally of those who may enter, and the Concord writes both down.",
+          "place_id": "zone_royale_valley",
+          "choices": [
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
         }
       ],
       "_sourceFile": "game/data/dialogues/concord_herald_intro.tres",
@@ -14395,6 +14420,10 @@
             {
               "text": "What do the strata say when the Bloom stirs?",
               "next_node": 7
+            },
+            {
+              "text": "What grows under the Gloamwood?",
+              "next_node": 12
             },
             {
               "text": "Where should I walk next?",
@@ -14561,6 +14590,21 @@
         {
           "speaker": "Deep Warden",
           "text": "The record keeps the count of walked ground. I only keep the count.",
+          "choices": [
+            {
+              "text": "Back to the camp.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Deep Warden",
+          "text": "The Gloamwood Depths. Ancient roots come down from the green world above and twist through the cavern walls, and the air stays cold and wet. Looters and cultists have made a lair among them, drawn by what the forest swallowed and never gave back. The roots ask the stone whether there is room, and the stone answers honestly -- I count them on my rounds.",
+          "place_id": "zone_dungeon_forest_depths",
           "choices": [
             {
               "text": "Back to the camp.",
@@ -15288,6 +15332,10 @@
               "next_node": 3
             },
             {
+              "text": "What lies under the old coast road?",
+              "next_node": 11
+            },
+            {
               "text": "Where should I walk next?",
               "next_node": 9
             },
@@ -15442,6 +15490,21 @@
         {
           "speaker": "Mag",
           "text": "A lantern on a post with a strip of purple crystal lashed to the rail. The tide brings the crystal up out of the shoal, and I tie the best pieces where the waders can see them. It marks the ford when the fog is down, and it tells anyone who thinks the water is kind to think again.",
+          "choices": [
+            {
+              "text": "Back to work.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Mag",
+          "text": "The Sunken Vault. A flooded strongroom under the old coast road, its ledger still nailed to a drowned door. The water came in through a seam nobody signed off on, and the things left to guard the deposit kept their orders. I have not been down to check the fee -- and I do NOT lie about the fee.",
+          "place_id": "zone_dungeon_sunken_vault",
           "choices": [
             {
               "text": "Back to work.",
@@ -15801,6 +15864,10 @@
               "next_node": 6
             },
             {
+              "text": "What is the ring of stone at Haven's edge?",
+              "next_node": 10
+            },
+            {
               "text": "Where should I walk next?",
               "next_node": 9
             },
@@ -15915,6 +15982,21 @@
         {
           "speaker": "Village Elder",
           "text": "The record keeps every path beyond the fence, young one. Read it, and walk what is left.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Village Elder",
+          "text": "The Haven Coliseum, young one -- a ring of old stone and new timber where the six species settle old wars in small, honest groups. The marshals call the bouts and keep the shield. It is the one place at Haven's edge where nobody asks which side you were born to.",
+          "place_id": "zone_arena_coliseum",
           "choices": [
             {
               "text": "Back.",

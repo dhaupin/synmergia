@@ -66,6 +66,9 @@ const CURATED = {
   'dialogue_variants.lore_zone': { target: 'zones', kind: 'ref', required: false },
   // Optional band the local player walked most recently for a reactive line (T131).
   'dialogue_variants.last_band': { target: 'biomes', kind: 'ref', required: false },
+  // Optional place a dialogue beat speaks about (T151): a ZoneData or a
+  // BiomeBand id held on the node dict; empty/absent = no place beat.
+  'dialogues.nodes.place_id': { target: ['zones', 'biomes'], kind: 'nested', required: false },
   // Host-owned, not references:
   'npc_offerings.service_id': { literal: true, note: 'a service class name (PremiumShopService), not a record id' },
   'worlds.terrain_backend_id': { literal: true, note: 'a terrain backend key (sundered), not a content record' },

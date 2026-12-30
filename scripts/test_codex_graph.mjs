@@ -148,13 +148,30 @@ test('every panel link resolves to a real Codex entry and groups are non-empty',
   assert.ok(links > 3000, `expected the full graph, got ${links} links`);
 });
 
+test('place story beats: four dialogue trees link to their real place records', () => {
+  const beats = [
+    ['dialogues:deep_warden_greeting', 'zones:zone_dungeon_forest_depths', 'Gloamwood Depths'],
+    ['dialogues:village_elder_greeting', 'zones:zone_arena_coliseum', 'Haven Coliseum'],
+    ['dialogues:concord_herald_intro', 'zones:zone_royale_valley', 'The Sundered Valley'],
+    ['dialogues:sundered_salvor_talk', 'zones:zone_dungeon_sunken_vault', 'The Sunken Vault'],
+  ];
+  for (const [dialogueId, placeId, placeName] of beats) {
+    const related = relatedForEntry(dialogueId);
+    const zoneGroup = related.outgoing.find((g) => g.family === 'zones');
+    const link = zoneGroup?.links.find((l) => l.entryId === placeId);
+    assert.ok(link, `${dialogueId} links to ${placeId}`);
+    assert.deepEqual(link.fields, ['nodes.place_id']);
+    assert.equal(link.name, placeName);
+  }
+});
+
 test('graph report totals and family counts match the generated declaration', () => {
   const report = graphReport();
   const decl = loadDeclaration(DECLARATION);
   assert.deepEqual(report.totals, {
     families: 58,
     records: 1458,
-    edges: 3661,
+    edges: 3698,
     orphans: 104,
     checkFirst: 0,
     leaves: 104,
@@ -176,7 +193,7 @@ test('graph report totals and family counts match the generated declaration', ()
   // Full family record/edge table, so any count drift fails.
   assert.equal(
     sha256(report.families.map((f) => [f.key, f.records, f.edges])),
-    'f05c336476003cfd39206806b87407d718b1a032ecf88067f3c55c1123eaf959',
+    'c150d37b0e14615e74e7de873051b1a8d94907c4c7acb32d38918f814001f70d',
   );
 });
 

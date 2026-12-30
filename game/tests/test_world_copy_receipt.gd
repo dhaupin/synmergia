@@ -107,12 +107,13 @@ const T123_NEW_ROW_IDS := [
 const T123_HERALD_DEED_ROWS := 9
 ## Deeper trees: nodes added after the choices lead into more to ask.
 const HERBALIST_NODES := 13
-const DEEP_WARDEN_NODES := 12
-const ELDER_NODES := 10
-const MAG_NODES := 11
+const DEEP_WARDEN_NODES := 13
+const ELDER_NODES := 11
+const MAG_NODES := 12
 const BRACK_NODES := 10
 const JEWELER_NODES := 6
 const TIDEWRIGHT_NODES := 6
+const HERALD_NODES := 6
 const VILLAGE_BANKER_NODES := 8
 const CONCORD_BANKER_NODES := 8
 const VILLAGE_SMITHY_NODES := 10
@@ -300,6 +301,7 @@ func _run() -> void:
 	var brack = dlg_svc.get_dialogue("sundered_ferry_talk") if dlg_svc != null else null
 	var jeweler = dlg_svc.get_dialogue("jeweler_haven_intro") if dlg_svc != null else null
 	var tidewright = dlg_svc.get_dialogue("tidewright_fenwick_intro") if dlg_svc != null else null
+	var herald = dlg_svc.get_dialogue("concord_herald_intro") if dlg_svc != null else null
 	var vbank = dlg_svc.get_dialogue("village_banker_intro") if dlg_svc != null else null
 	var cbank = dlg_svc.get_dialogue("concord_banker_intro") if dlg_svc != null else null
 	var vsmith = dlg_svc.get_dialogue("blacksmith_village_intro") if dlg_svc != null else null
@@ -313,6 +315,7 @@ func _run() -> void:
 	_check("Old Brack tree has %d nodes" % BRACK_NODES, brack != null and brack.nodes.size() == BRACK_NODES)
 	_check("Haven Jeweler tree has %d nodes" % JEWELER_NODES, jeweler != null and jeweler.nodes.size() == JEWELER_NODES)
 	_check("Haven Tidewright tree has %d nodes" % TIDEWRIGHT_NODES, tidewright != null and tidewright.nodes.size() == TIDEWRIGHT_NODES)
+	_check("Concord Herald tree has %d nodes" % HERALD_NODES, herald != null and herald.nodes.size() == HERALD_NODES)
 	_check("Village Banker tree has %d nodes" % VILLAGE_BANKER_NODES, vbank != null and vbank.nodes.size() == VILLAGE_BANKER_NODES)
 	_check("Concord Banker tree has %d nodes" % CONCORD_BANKER_NODES, cbank != null and cbank.nodes.size() == CONCORD_BANKER_NODES)
 	_check("Village Smithy tree has %d nodes" % VILLAGE_SMITHY_NODES, vsmith != null and vsmith.nodes.size() == VILLAGE_SMITHY_NODES)

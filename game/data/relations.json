@@ -630,6 +630,16 @@
     },
     {
       "family": "dialogues",
+      "field": "nodes.place_id",
+      "target": [
+        "zones",
+        "biomes"
+      ],
+      "kind": "nested",
+      "required": false
+    },
+    {
+      "family": "dialogues",
       "field": "npc_id",
       "target": "npc",
       "kind": "ref",

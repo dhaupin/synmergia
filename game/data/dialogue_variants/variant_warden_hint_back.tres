@@ -10,4 +10,4 @@ dialogue_id = "deep_warden_greeting"
 node_index = 0
 speaker = "Deep Warden"
 priority = 3
-text = "You asked where to walk, and you went to {hinted_place}. I keep the count of walked ground, and the count has moved since you stood here. That is how it should be."
+text = "You asked where to walk, and you went to {hinted_place} -- {hinted_detail}. I keep the count of walked ground, and the count has moved since you stood here. That is how it should be."
