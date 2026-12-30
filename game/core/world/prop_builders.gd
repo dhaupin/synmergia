@@ -10,6 +10,10 @@ const SeedChain = preload("res://core/frame/kv/seed_chain.gd")
 const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
 const PropCollider = preload("res://entities/prop_collider.gd")
 const FoliageWindShader = preload("res://data/shaders/foliage_wind.gdshader")
+## T143: the grass-carpet layer shader (zero textures, WebGL2 safe) and its
+## pure law module (species ids, bloom kinds, tier profile).
+const GrassBladeShader = preload("res://data/shaders/grass_blade.gdshader")
+const GrassCarpet = preload("res://core/world/grass_carpet.gd")
 const PropLayout = preload("res://core/world/prop_layout.gd")
 const KIND_FLOWER: int = PropLayout.KIND_FLOWER
 const KIND_MUSHROOM: int = PropLayout.KIND_MUSHROOM
@@ -1027,6 +1031,62 @@ static func _clump_dry(dir: Vector3, yaw: float) -> float:
 
 
 
+## T143 dry-species paint: olive through wheat gold to sun-cured tan. The
+## gold mesh carries the dry-palette vertex gradient (straw root, wheat tip);
+## this multiplier shifts a clump between olive hollows and golden rises.
+static func _gold_tone_color(tone: float, dry: float) -> Color:
+	var t: float = clampf(tone, 0.0, 1.0)
+	var d: float = clampf(dry, 0.0, 1.0)
+	var olive := Color(0.74 + 0.16 * t, 0.84 + 0.10 * t, 0.52 + 0.08 * (1.0 - t))
+	var wheat := Color(0.96 + 0.10 * t, 0.86 + 0.08 * (1.0 - t), 0.58 + 0.09 * t)
+	var tan := Color(1.06 + 0.08 * t, 0.82 + 0.10 * (1.0 - t), 0.42 + 0.08 * t)
+	var c: Color = olive.lerp(wheat, smoothstep(0.22, 0.60, d))
+	return c.lerp(tan, smoothstep(0.62, 0.95, d) * (0.35 + 0.45 * t))
+
+
+
+## Shoreline reeds: deep green blades that straw off toward a dry bank.
+static func _reed_tone_color(tone: float, dry: float) -> Color:
+	var t: float = clampf(tone, 0.0, 1.0)
+	var green := Color(0.80 + 0.20 * t, 0.94 + 0.10 * t, 0.70 + 0.18 * (1.0 - t))
+	var straw := Color(0.98 + 0.06 * t, 0.92 + 0.06 * (1.0 - t), 0.64 + 0.10 * t)
+	return green.lerp(straw, clampf(dry, 0.0, 1.0) * 0.45)
+
+
+
+## Seed-head paint: wheat gold over dry fields, pale green-cream in lush
+## grass, cream-tan plumes on the reeds.
+static func _seed_tone_color(sp: int, tone: float, dry: float) -> Color:
+	var t: float = clampf(tone, 0.0, 1.0)
+	var d: float = clampf(dry, 0.0, 1.0)
+	match sp:
+		GrassCarpet.SPECIES_REED:
+			return Color(0.98 + 0.06 * t, 0.94 + 0.05 * t, 0.78 + 0.08 * (1.0 - t))
+		GrassCarpet.SPECIES_GOLD, GrassCarpet.SPECIES_OLIVE:
+			return Color(0.96 + 0.08 * t, 0.90 + 0.08 * (1.0 - t), 0.78 + 0.08 * d)
+	return Color(0.86 + 0.10 * t, 0.92 + 0.06 * t, 0.74 + 0.10 * (1.0 - t))
+
+
+
+## Wildflower paint: white daisies, butter-yellow, and a pink-to-purple heath
+## mix on the one blossom mesh (the mesh's petals are white, its eye yellow).
+static func _bloom_tone_color(kind: int, pick: float) -> Color:
+	match kind:
+		GrassCarpet.BLOOM_BUTTER:
+			return Color(1.0, 0.84, 0.26).lerp(Color(1.0, 0.92, 0.42), clampf((pick - 0.60) / 0.20, 0.0, 1.0))
+		GrassCarpet.BLOOM_HEATH:
+			return Color(0.96, 0.60, 0.74).lerp(Color(0.64, 0.36, 0.84), clampf((pick - 0.80) / 0.20, 0.0, 1.0))
+	return Color(1.0, 0.985, 0.95)
+
+
+
+## Red accent plant paint: near-white multiplier, the crimson lives in the mesh.
+static func _red_accent_tone_color(tone: float) -> Color:
+	var t: float = clampf(tone, 0.0, 1.0)
+	return Color(0.92 + 0.12 * t, 0.90 + 0.14 * t, 0.90 + 0.10 * t)
+
+
+
 ## The tuft field: one MultiMesh per chunk (a node per blade would flood
 ## the tree; the retired streamer paints the field the same way).
 static func _build_tuft_batch(layer, tufts: Array, node: Node3D) -> void:
@@ -1373,42 +1433,160 @@ static func _build_far_detail_batch(layer, details: Array, node: Node3D) -> void
 ## The grass carpet: one MultiMesh per chunk (a node per blade would flood
 ## the tree; the retired streamer paints the field the same way). The mesh is a
 ## shared 3-blade cluster; per-site variance rides the transform (scale/yaw).
+##
+## T143: the carpet is a SET of layers over the same accepted sites:
+##   "Grass"      lush green clumps (the pinned round-12 mesh + material)
+##   "GrassLush"  the tall wide lush clump over the same sites
+##   "GrassGold"  olive / golden / tan dry-species clumps (grass_blade.gdshader)
+##   "GrassReeds" shoreline reeds (broad tall blades)
+##   "GrassSeeds" sparse seed heads (second layer)
+##   "GrassBlooms" sparse wildflower mix: white daisies, butter, pink/purple
+##   "GrassRed"   a few red accent plants
+## On the flat LOW tier only the three base layers are built. A layer node is
+## only created when it has instances; a layer that vanished between the
+## partial and the finished carpet is removed, so replacements never stack.
 static func _build_grass_batch(layer, blades: Array, node: Node3D, key: int = -1) -> Node3D:
+	var lush: Array = []
+	var gold: Array = []
+	var reed: Array = []
+	for b in blades:
+		match int(b.get("species", GrassCarpet.SPECIES_LUSH)):
+			GrassCarpet.SPECIES_GOLD, GrassCarpet.SPECIES_OLIVE:
+				gold.append(b)
+			GrassCarpet.SPECIES_REED:
+				reed.append(b)
+			_:
+				lush.append(b)
+	var flat: bool = not blades.is_empty() and bool(blades[0].get("flat", false))
+	var built: Array = []
+	var head: Node3D = null
+	if not lush.is_empty():
+		head = _grass_instances(layer, node, key, "Grass", lush, _shared_grass_mesh(layer),
+			_grass_material(layer), "_grass_pinned")
+		built.append("Grass")
+		_grass_instances(layer, node, key, "GrassLush", lush, _shared_grass_lush_mesh(layer),
+			_grass_lush_material(layer, flat), "_grass_lush")
+		built.append("GrassLush")
+	if not gold.is_empty():
+		var gnode: Node3D = _grass_instances(layer, node, key, "GrassGold", gold, _shared_grass_gold_mesh(layer),
+			_grass_gold_material(layer, flat), "_grass_gold")
+		built.append("GrassGold")
+		if head == null:
+			head = gnode
+	if not reed.is_empty():
+		var rnode: Node3D = _grass_instances(layer, node, key, "GrassReeds", reed, _shared_reed_mesh(layer),
+			_reed_material(layer, flat), "_grass_reed")
+		built.append("GrassReeds")
+		if head == null:
+			head = rnode
+	if not flat:
+		var seeds: Array = []
+		var blooms: Array = []
+		var reds: Array = []
+		for b in blades:
+			if bool(b.get("seed", false)):
+				seeds.append(b)
+			if int(b.get("bloom", GrassCarpet.BLOOM_NONE)) != GrassCarpet.BLOOM_NONE:
+				blooms.append(b)
+			if bool(b.get("red", false)):
+				reds.append(b)
+		if not seeds.is_empty():
+			_grass_instances(layer, node, key, "GrassSeeds", seeds, _shared_seed_head_mesh(layer),
+				_seed_head_material(layer), "_grass_seed")
+			built.append("GrassSeeds")
+		if not blooms.is_empty():
+			_grass_instances(layer, node, key, "GrassBlooms", blooms, _shared_blossom_mesh(layer),
+				_blossom_material(layer), "_grass_bloom")
+			built.append("GrassBlooms")
+		if not reds.is_empty():
+			_grass_instances(layer, node, key, "GrassRed", reds, _shared_red_accent_mesh(layer),
+				_red_accent_material(layer), "_grass_red")
+			built.append("GrassRed")
+	# A grass child the new carpet does not own is stale (partial -> finished).
+	for cn in GrassCarpet.CHILD_NAMES:
+		if built.has(cn):
+			continue
+		var stale = layer._chunk_child(key, cn) if key >= 0 else null
+		if stale == null:
+			stale = node.get_node_or_null(cn)
+		if stale != null:
+			if is_instance_valid(stale):
+				if stale.get_parent() != null:
+					stale.get_parent().remove_child(stale)
+				stale.queue_free()
+			if key >= 0:
+				layer._chunk_child_set(key, cn, null)
+	return head
+
+
+
+## Build ONE grass layer's MultiMeshInstance3D from the site records and
+## install it under the pinned child name. The pinned lush layer keeps the
+## round-12 transform + `_grass_tone_color` law byte-for-byte; the T143
+## layers read their scale / head yaw / paint from the classified record.
+static func _grass_instances(layer, node: Node3D, key: int, child_name: String, items: Array,
+		mesh: Mesh, mat: Material, mode: String) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
-	mm.mesh = _shared_grass_mesh(layer)
-	mm.instance_count = blades.size()
-	for i in range(blades.size()):
-		var b: Dictionary = blades[i]
+	mm.mesh = mesh
+	mm.instance_count = items.size()
+	for i in range(items.size()):
+		var b: Dictionary = items[i]
 		var dir: Vector3 = b["dir"]
 		var up: Vector3 = dir
 		var hint := Vector3(0, 1, 0)
 		if absf(up.dot(hint)) > 0.999:
 			hint = Vector3(1, 0, 0)
 		var east: Vector3 = (hint - up * hint.dot(up)).normalized()
-		var basis := Basis(east, up, east.cross(up)).rotated(up, float(b["yaw"])).scaled(Vector3.ONE * float(b["scale"]))
-		mm.set_instance_transform(i, Transform3D(basis, dir * (layer.radius_m + layer.ground_lift + float(b["h"]))))
-		# One clump tint per site: a meadow reads as many greens, never one flat
-		# sheet. `tone` is absent on callers that hand-place a blade -> 0.5;
-		# the dry factor is derived from the site when absent.
+		var seat: Vector3 = dir * (layer.radius_m + layer.ground_lift + float(b["h"]))
+		var yaw: float = float(b["yaw"])
 		var tone: float = float(b.get("tone", 0.5))
-		var dry: float = float(b.get("dry", _clump_dry(dir, float(b["yaw"]))))
-		mm.set_instance_color(i, _grass_tone_color(tone, dry))
-	var old = layer._chunk_child(key, "Grass") if key >= 0 else null
+		var dry: float = float(b.get("dry", _clump_dry(dir, yaw)))
+		var sc: float = float(b["scale"])
+		var use_yaw: float = yaw
+		var col: Color = _grass_tone_color(tone, dry)
+		match mode:
+			"_grass_lush":
+				col = _grass_tone_color(tone, dry)
+			"_grass_gold":
+				col = _gold_tone_color(tone, dry)
+			"_grass_reed":
+				col = _reed_tone_color(tone, dry)
+			"_grass_seed":
+				sc = float(b.get("seed_scale", 0.9))
+				use_yaw = float(b.get("head_yaw", yaw))
+				col = _seed_tone_color(int(b.get("species", GrassCarpet.SPECIES_LUSH)), tone, dry)
+			"_grass_bloom":
+				sc = float(b.get("bloom_scale", 1.0))
+				use_yaw = float(b.get("head_yaw", yaw))
+				col = _bloom_tone_color(int(b.get("bloom", GrassCarpet.BLOOM_DAISY)), float(b.get("hue", 0.5)))
+			"_grass_red":
+				sc = float(b.get("red_scale", 1.0))
+				use_yaw = float(b.get("head_yaw", yaw))
+				col = _red_accent_tone_color(tone)
+		var basis := Basis(east, up, east.cross(up)).rotated(up, use_yaw).scaled(Vector3.ONE * sc)
+		mm.set_instance_transform(i, Transform3D(basis, seat))
+		mm.set_instance_color(i, col)
+	var old = layer._chunk_child(key, child_name) if key >= 0 else null
 	if old == null:
-		old = node.get_node_or_null("Grass")
+		old = node.get_node_or_null(child_name)
 	if old != null:
 		# Detach before freeing: a queued node keeps its name until the frame
-		# ends, so the new carpet would be renamed and the band (which looks
-		# up "Grass") would re-derive the chunk forever, stacking carpets.
-		node.remove_child(old)
-		old.queue_free()
+		# ends, so the new layer would be renamed and the band (which looks
+		# the layer up by name) would re-derive the chunk forever, stacking
+		# carpets.
+		if is_instance_valid(old):
+			if old.get_parent() != null:
+				old.get_parent().remove_child(old)
+			old.queue_free()
 	var mmi := MultiMeshInstance3D.new()
-	mmi.name = "Grass"
+	mmi.name = child_name
 	mmi.multimesh = mm
-	mmi.material_override = _grass_material(layer)
+	mmi.material_override = mat
 	node.add_child(mmi)
+	if key >= 0:
+		layer._chunk_child_set(key, child_name, mmi)
 	return mmi
 
 
@@ -1478,6 +1656,359 @@ static func _shared_grass_mesh(layer) -> Mesh:
 			st.set_normal(blade_normal)
 			st.set_color(tip_col * hue)
 			st.add_vertex(tip)
+	layer._mesh_registry[key] = st.commit()
+	return layer._mesh_registry[key]
+
+
+
+## T143 dry-species clump: the same crossed-plane clump law as the lush
+## carpet (13 blades x 2 planes = 26 tris, 78 verts, every normal the ground's
+## (0, 1, 0), one colour per vertex), but taller and painted in the dry palette:
+## straw-dark root -> wheat / tan tip. The per-instance `_gold_tone_color`
+## multiplier shifts a clump from olive hollows to golden rises.
+static func _shared_grass_gold_mesh(layer) -> Mesh:
+	var key: String = "grass_gold_mesh"
+	if layer._mesh_registry.has(key):
+		return layer._mesh_registry[key]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 0x6D1D61
+	var blade_normal := Vector3.UP
+	var root_col := Color(0.24, 0.19, 0.09)
+	var tip_a := Color(0.64, 0.50, 0.24)
+	var tip_b := Color(0.88, 0.72, 0.40)
+	var blades: int = 13
+	for b in range(blades):
+		var ang: float = TAU * (float(b) + rng.randf_range(-0.24, 0.24)) / float(blades)
+		var radial := Vector3(cos(ang), 0.0, sin(ang))
+		var side := Vector3(-sin(ang), 0.0, cos(ang))
+		var tall: bool = (b % 2) == 0
+		var ring: float = rng.randf_range(0.02, 0.34) if tall else rng.randf_range(0.0, 0.16)
+		var h: float = rng.randf_range(0.56, 1.02) if tall else rng.randf_range(0.26, 0.50)
+		var lean: float = rng.randf_range(0.10, 0.38) if tall else rng.randf_range(0.04, 0.16)
+		var wide: float = rng.randf_range(0.030, 0.054) if tall else rng.randf_range(0.020, 0.036)
+		var tone: float = rng.randf()
+		var root: Vector3 = radial * ring
+		var tip: Vector3 = root + radial * lean + Vector3(0.0, h, 0.0)
+		var tip_col: Color = tip_a.lerp(tip_b, tone)
+		var hue := Color(1.0 + (tone - 0.5) * 0.20, 1.0, 1.0 - (tone - 0.5) * 0.20)
+		for plane in range(2):
+			var wv: Vector3 = (side * wide) if plane == 0 else (radial * wide * 0.9)
+			st.set_normal(blade_normal)
+			st.set_color(root_col * hue)
+			st.add_vertex(root - wv)
+			st.set_normal(blade_normal)
+			st.set_color(root_col * hue)
+			st.add_vertex(root + wv)
+			st.set_normal(blade_normal)
+			st.set_color(tip_col * hue)
+			st.add_vertex(tip)
+	layer._mesh_registry[key] = st.commit()
+	return layer._mesh_registry[key]
+
+
+
+## T143 tall lush clump: the pinned 7-blade "Grass" clump carries the round-12
+## contract, and this taller, finer 13-blade clump (26 tris, 78 verts) rides
+## the same lush sites on grass_blade.gdshader so a green meadow reads as
+## tall grass, not short turf. Same dry-tone paint as the pinned clump.
+static func _shared_grass_lush_mesh(layer) -> Mesh:
+	var key: String = "grass_lush_mesh"
+	if layer._mesh_registry.has(key):
+		return layer._mesh_registry[key]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 0x6C5A61
+	var blade_normal := Vector3.UP
+	var root_col := Color(0.10, 0.20, 0.07)
+	var tip_a := Color(0.30, 0.48, 0.16)
+	var tip_b := Color(0.50, 0.62, 0.26)
+	var blades: int = 13
+	for b in range(blades):
+		var ang: float = TAU * (float(b) + rng.randf_range(-0.24, 0.24)) / float(blades)
+		var radial := Vector3(cos(ang), 0.0, sin(ang))
+		var side := Vector3(-sin(ang), 0.0, cos(ang))
+		var tall: bool = (b % 2) == 0
+		var ring: float = rng.randf_range(0.02, 0.34) if tall else rng.randf_range(0.0, 0.16)
+		var h: float = rng.randf_range(0.52, 0.98) if tall else rng.randf_range(0.24, 0.48)
+		var lean: float = rng.randf_range(0.10, 0.36) if tall else rng.randf_range(0.04, 0.16)
+		var wide: float = rng.randf_range(0.030, 0.052) if tall else rng.randf_range(0.020, 0.036)
+		var tone: float = rng.randf()
+		var root: Vector3 = radial * ring
+		var tip: Vector3 = root + radial * lean + Vector3(0.0, h, 0.0)
+		var tip_col: Color = tip_a.lerp(tip_b, tone)
+		var hue := Color(1.0 + (tone - 0.5) * 0.18, 1.0, 1.0 - (tone - 0.5) * 0.24)
+		for plane in range(2):
+			var wv: Vector3 = (side * wide) if plane == 0 else (radial * wide * 0.9)
+			st.set_normal(blade_normal)
+			st.set_color(root_col * hue)
+			st.add_vertex(root - wv)
+			st.set_normal(blade_normal)
+			st.set_color(root_col * hue)
+			st.add_vertex(root + wv)
+			st.set_normal(blade_normal)
+			st.set_color(tip_col * hue)
+			st.add_vertex(tip)
+	layer._mesh_registry[key] = st.commit()
+	return layer._mesh_registry[key]
+
+
+
+## T143 shoreline reed clump: 5 broad tall blades (10 tris), deep green root
+## to green-straw tips; the plumes ride the seed-head layer.
+static func _shared_reed_mesh(layer) -> Mesh:
+	var key: String = "reed_mesh"
+	if layer._mesh_registry.has(key):
+		return layer._mesh_registry[key]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 0x2EED51
+	var blade_normal := Vector3.UP
+	var root_col := Color(0.10, 0.17, 0.07)
+	var tip_a := Color(0.34, 0.48, 0.20)
+	var tip_b := Color(0.58, 0.60, 0.30)
+	var blades: int = 5
+	for b in range(blades):
+		var ang: float = TAU * (float(b) + rng.randf_range(-0.20, 0.20)) / float(blades)
+		var radial := Vector3(cos(ang), 0.0, sin(ang))
+		var side := Vector3(-sin(ang), 0.0, cos(ang))
+		var ring: float = rng.randf_range(0.0, 0.14)
+		var h: float = rng.randf_range(0.74, 1.24)
+		var lean: float = rng.randf_range(0.12, 0.38)
+		var wide: float = rng.randf_range(0.048, 0.084)
+		var tone: float = rng.randf()
+		var root: Vector3 = radial * ring
+		var tip: Vector3 = root + radial * lean + Vector3(0.0, h, 0.0)
+		var tip_col: Color = tip_a.lerp(tip_b, tone)
+		for plane in range(2):
+			var wv: Vector3 = (side * wide) if plane == 0 else (radial * wide * 0.85)
+			st.set_normal(blade_normal)
+			st.set_color(root_col)
+			st.add_vertex(root - wv)
+			st.set_normal(blade_normal)
+			st.set_color(root_col)
+			st.add_vertex(root + wv)
+			st.set_normal(blade_normal)
+			st.set_color(tip_col)
+			st.add_vertex(tip)
+	layer._mesh_registry[key] = st.commit()
+	return layer._mesh_registry[key]
+
+
+
+## T143 seed head: one thin stem (two crossed planes) and a feathery panicle
+## of 8 tapered sprigs + 2 crown awns (12 tris, 36 verts). Painted in wheat /
+## cream tones; the per-instance `_seed_tone_color` sets wheat, pale green or
+## reed-plume cream.
+static func _shared_seed_head_mesh(layer) -> Mesh:
+	var key: String = "seed_head_mesh"
+	if layer._mesh_registry.has(key):
+		return layer._mesh_registry[key]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 0x5EEDCA
+	var nrm := Vector3.UP
+	var stem_h: float = 0.60
+	var stem_root := Color(0.32, 0.26, 0.13)
+	var stem_top := Color(0.68, 0.60, 0.34)
+	for plane in range(2):
+		var w: Vector3 = Vector3(0.012, 0.0, 0.0) if plane == 0 else Vector3(0.0, 0.0, 0.012)
+		st.set_normal(nrm)
+		st.set_color(stem_root)
+		st.add_vertex(-w)
+		st.set_normal(nrm)
+		st.set_color(stem_root)
+		st.add_vertex(w)
+		st.set_normal(nrm)
+		st.set_color(stem_top)
+		st.add_vertex(Vector3(0.0, stem_h, 0.0) + w * 0.7)
+	var base_col := Color(0.80, 0.72, 0.46)
+	var tip_col := Color(0.98, 0.90, 0.64)
+	var sprigs: int = 8
+	for s in range(sprigs):
+		var ang: float = TAU * (float(s) + rng.randf_range(-0.30, 0.30)) / float(sprigs)
+		var radial := Vector3(cos(ang), 0.0, sin(ang))
+		var side := Vector3(-sin(ang), 0.0, cos(ang))
+		var y0: float = rng.randf_range(0.44, 0.60)
+		var reach: float = rng.randf_range(0.07, 0.13)
+		var lift: float = rng.randf_range(0.16, 0.27)
+		var base: Vector3 = Vector3(0.0, y0, 0.0)
+		var tip: Vector3 = base + radial * reach + Vector3(0.0, lift, 0.0)
+		var half: Vector3 = side * rng.randf_range(0.010, 0.018)
+		st.set_normal(nrm)
+		st.set_color(base_col)
+		st.add_vertex(base - half)
+		st.set_normal(nrm)
+		st.set_color(base_col)
+		st.add_vertex(base + half)
+		st.set_normal(nrm)
+		st.set_color(tip_col.lerp(base_col, rng.randf_range(0.0, 0.3)))
+		st.add_vertex(tip)
+	for a in range(2):
+		var ang2: float = TAU * (0.25 + 0.5 * float(a)) + rng.randf_range(-0.3, 0.3)
+		var radial2 := Vector3(cos(ang2), 0.0, sin(ang2))
+		var side2 := Vector3(-sin(ang2), 0.0, cos(ang2))
+		var base2: Vector3 = Vector3(0.0, stem_h, 0.0)
+		var tip2: Vector3 = base2 + radial2 * 0.035 + Vector3(0.0, 0.24, 0.0)
+		var half2: Vector3 = side2 * 0.010
+		st.set_normal(nrm)
+		st.set_color(tip_col)
+		st.add_vertex(base2 - half2)
+		st.set_normal(nrm)
+		st.set_color(tip_col)
+		st.add_vertex(base2 + half2)
+		st.set_normal(nrm)
+		st.set_color(tip_col * 1.06)
+		st.add_vertex(tip2)
+	layer._mesh_registry[key] = st.commit()
+	return layer._mesh_registry[key]
+
+
+
+## T143 wildflower head: a thin stem (0.58 m) and a daisy-like head of 6
+## white petals around a yellow eye, tilted 22 degrees so the face reads from
+## eye level (12 tris, 36 verts). Painted white so the per-instance
+## `_bloom_tone_color` turns it white (daisy), butter yellow or pink/purple.
+static func _shared_blossom_mesh(layer) -> Mesh:
+	var key: String = "blossom_mesh"
+	if layer._mesh_registry.has(key):
+		return layer._mesh_registry[key]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 0xD4157
+	var nrm := Vector3.UP
+	var stem_top_y: float = 0.58
+	var stem_root := Color(0.14, 0.26, 0.09)
+	var stem_top := Color(0.30, 0.44, 0.17)
+	for plane in range(2):
+		var w: Vector3 = Vector3(0.010, 0.0, 0.0) if plane == 0 else Vector3(0.0, 0.0, 0.010)
+		st.set_normal(nrm)
+		st.set_color(stem_root)
+		st.add_vertex(-w)
+		st.set_normal(nrm)
+		st.set_color(stem_root)
+		st.add_vertex(w)
+		st.set_normal(nrm)
+		st.set_color(stem_top)
+		st.add_vertex(Vector3(0.0, stem_top_y, 0.0) + w * 0.5)
+	var c := Vector3(0.0, 0.60, 0.0)
+	var pu := Vector3(1.0, 0.0, 0.0)
+	var tilt: float = deg_to_rad(22.0)
+	var pv := Vector3(0.0, sin(tilt), cos(tilt))
+	var an: Vector3 = pu.cross(pv).normalized()
+	var petal_base := Color(0.97, 0.96, 0.90)
+	var petal_tip := Color(1.0, 0.99, 0.94)
+	var petals: int = 6
+	for p in range(petals):
+		var ang: float = TAU * (float(p) + rng.randf_range(-0.15, 0.15)) / float(petals)
+		var d: Vector3 = pu * cos(ang) + pv * sin(ang)
+		var perp: Vector3 = -pu * sin(ang) + pv * cos(ang)
+		var b0: Vector3 = c + d * 0.010 - perp * 0.011
+		var b1: Vector3 = c + d * 0.010 + perp * 0.011
+		var tp: Vector3 = c + d * rng.randf_range(0.052, 0.064)
+		st.set_normal(nrm)
+		st.set_color(petal_base)
+		st.add_vertex(b0)
+		st.set_normal(nrm)
+		st.set_color(petal_base)
+		st.add_vertex(b1)
+		st.set_normal(nrm)
+		st.set_color(petal_tip)
+		st.add_vertex(tp)
+	var ec: Vector3 = c + an * 0.006
+	var eye_c := Color(0.98, 0.82, 0.20)
+	var eye_r := Color(0.90, 0.70, 0.14)
+	var ring: int = 4
+	for p in range(ring):
+		var a0: float = TAU * float(p) / float(ring)
+		var a1: float = TAU * float(p + 1) / float(ring)
+		var r0: Vector3 = ec + (pu * cos(a0) + pv * sin(a0)) * 0.019
+		var r1: Vector3 = ec + (pu * cos(a1) + pv * sin(a1)) * 0.019
+		st.set_normal(nrm)
+		st.set_color(eye_c)
+		st.add_vertex(ec)
+		st.set_normal(nrm)
+		st.set_color(eye_r)
+		st.add_vertex(r0)
+		st.set_normal(nrm)
+		st.set_color(eye_r)
+		st.add_vertex(r1)
+	layer._mesh_registry[key] = st.commit()
+	return layer._mesh_registry[key]
+
+
+
+## T143 red accent plant: a crimson rosette of 7 pointed leaves and 3 short
+## stems with small red heads (19 tris, 57 verts). Sparse by law (a few per
+## chunk), so the carpet carries scattered red accents like the references.
+static func _shared_red_accent_mesh(layer) -> Mesh:
+	var key: String = "red_accent_mesh"
+	if layer._mesh_registry.has(key):
+		return layer._mesh_registry[key]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 0x2EDACC
+	var nrm := Vector3.UP
+	var leaf_base := Color(0.40, 0.07, 0.05)
+	var leaf_tip := Color(0.86, 0.16, 0.10)
+	for l in range(7):
+		var ang: float = TAU * (float(l) + rng.randf_range(-0.22, 0.22)) / 7.0
+		var radial := Vector3(cos(ang), 0.0, sin(ang))
+		var side := Vector3(-sin(ang), 0.0, cos(ang))
+		var r0: float = rng.randf_range(0.02, 0.05)
+		var r1: float = rng.randf_range(0.14, 0.24)
+		var y1: float = rng.randf_range(0.10, 0.24)
+		var w: float = rng.randf_range(0.018, 0.030)
+		var b0: Vector3 = radial * r0 - side * w + Vector3(0.0, 0.02, 0.0)
+		var b1: Vector3 = radial * r0 + side * w + Vector3(0.0, 0.02, 0.0)
+		var tp: Vector3 = radial * r1 + Vector3(0.0, y1, 0.0)
+		st.set_normal(nrm)
+		st.set_color(leaf_base)
+		st.add_vertex(b0)
+		st.set_normal(nrm)
+		st.set_color(leaf_base)
+		st.add_vertex(b1)
+		st.set_normal(nrm)
+		st.set_color(leaf_tip)
+		st.add_vertex(tp)
+	var stem_col := Color(0.24, 0.20, 0.10)
+	var head_col := Color(0.94, 0.16, 0.10)
+	for s in range(3):
+		var ang: float = TAU * (float(s) + rng.randf_range(0.1, 0.5)) / 3.0
+		var radial := Vector3(cos(ang), 0.0, sin(ang))
+		var side := Vector3(-sin(ang), 0.0, cos(ang))
+		var top_y: float = rng.randf_range(0.30, 0.42)
+		var foot: Vector3 = radial * 0.04
+		var neck: Vector3 = radial * rng.randf_range(0.06, 0.11) + Vector3(0.0, top_y, 0.0)
+		var sw: Vector3 = side * 0.008
+		st.set_normal(nrm)
+		st.set_color(stem_col)
+		st.add_vertex(foot - sw)
+		st.set_normal(nrm)
+		st.set_color(stem_col)
+		st.add_vertex(foot + sw)
+		st.set_normal(nrm)
+		st.set_color(head_col)
+		st.add_vertex(neck)
+		for hp in range(3):
+			var ha: float = ang + TAU * float(hp) / 3.0
+			var hd := Vector3(cos(ha), 0.25, sin(ha)).normalized()
+			var hperp := Vector3(-sin(ha), 0.0, cos(ha))
+			st.set_normal(nrm)
+			st.set_color(head_col * 0.85)
+			st.add_vertex(neck - hperp * 0.010)
+			st.set_normal(nrm)
+			st.set_color(head_col * 0.85)
+			st.add_vertex(neck + hperp * 0.010)
+			st.set_normal(nrm)
+			st.set_color(head_col * 1.08)
+			st.add_vertex(neck + hd * 0.045)
 	layer._mesh_registry[key] = st.commit()
 	return layer._mesh_registry[key]
 
@@ -1573,6 +2104,76 @@ static func _pinesapling_material(layer) -> ShaderMaterial:
 ## tint, so a meadow still reads as many greens.
 static func _grass_material(layer) -> ShaderMaterial:
 	return _foliage_material(layer, "grass_mat", Color.WHITE, 0.115, 0.0, 0.55, 0.38, 1.75)
+
+
+
+## T143: one cached grass_blade.gdshader material (zero texture units, WebGL2
+## safe). `wind_dir` / `wind_gust_dir` / `gust` are the SAME constants the
+## base carpet material above sets, so every grass layer reads one wind
+## direction and one global TIME. `flat` selects the flatter LOW-tier look
+## (one sway harmonic, no flutter, shallow bend, steadier gust).
+static func _blade_material(layer, key: String, tint: Color, strength: float, span: float,
+		translucency: float, speed: float, phase: float, bend: float,
+		far_start: float, far_end: float, flat: bool) -> ShaderMaterial:
+	if layer._mesh_registry.has(key):
+		return layer._mesh_registry[key]
+	var mat := ShaderMaterial.new()
+	mat.shader = GrassBladeShader
+	mat.set_shader_parameter("tint", tint)
+	mat.set_shader_parameter("wind_strength", strength)
+	mat.set_shader_parameter("root_y", 0.0)
+	mat.set_shader_parameter("wind_height", span)
+	mat.set_shader_parameter("wind_speed", speed)
+	mat.set_shader_parameter("wind_dir", Vector2(1.0, 0.25))
+	mat.set_shader_parameter("wind_gust_dir", Vector2(0.35, -0.85))
+	mat.set_shader_parameter("gust", 0.6)
+	mat.set_shader_parameter("wind_phase", phase)
+	mat.set_shader_parameter("wind_flat", 1.0 if flat else 0.0)
+	mat.set_shader_parameter("bend", bend)
+	mat.set_shader_parameter("translucency", translucency)
+	mat.set_shader_parameter("roughness", 1.0)
+	mat.set_shader_parameter("specular", 0.1)
+	mat.set_shader_parameter("far_fade_start", far_start)
+	mat.set_shader_parameter("far_fade_end", far_end)
+	mat.set_shader_parameter("far_fade_tint", Color(0.46, 0.48, 0.28))
+	layer._mesh_registry[key] = mat
+	return mat
+
+
+
+static func _grass_gold_material(layer, flat: bool = false) -> ShaderMaterial:
+	return _blade_material(layer, "grass_gold_mat_flat" if flat else "grass_gold_mat", Color.WHITE,
+		0.14, 0.90, 0.42, 1.55, 0.9, 1.0, 0.0, 0.0, flat)
+
+
+
+static func _grass_lush_material(layer, flat: bool = false) -> ShaderMaterial:
+	return _blade_material(layer, "grass_lush_mat_flat" if flat else "grass_lush_mat", Color.WHITE,
+		0.13, 0.95, 0.40, 1.70, 0.3, 1.0, 0.0, 0.0, flat)
+
+
+
+static func _reed_material(layer, flat: bool = false) -> ShaderMaterial:
+	return _blade_material(layer, "reed_mat_flat" if flat else "reed_mat", Color.WHITE,
+		0.17, 1.25, 0.36, 1.35, 1.7, 1.0, 0.0, 0.0, flat)
+
+
+
+static func _seed_head_material(layer) -> ShaderMaterial:
+	return _blade_material(layer, "seedhead_mat", Color.WHITE,
+		0.20, 0.88, 0.55, 1.5, 2.4, 1.0, 0.0, 0.0, false)
+
+
+
+static func _blossom_material(layer) -> ShaderMaterial:
+	return _blade_material(layer, "blossom_mat", Color.WHITE,
+		0.16, 0.62, 0.50, 1.6, 3.1, 0.5, 24.0, 64.0, false)
+
+
+
+static func _red_accent_material(layer) -> ShaderMaterial:
+	return _blade_material(layer, "redaccent_mat", Color.WHITE,
+		0.11, 0.46, 0.35, 1.4, 3.9, 0.6, 0.0, 0.0, false)
 
 
 

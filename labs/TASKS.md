@@ -16689,7 +16689,7 @@ off `cairn` at `96e6762f` (scale round 4 item 2 from
 
 Report: [`labs/reports/T143-SYN-JJCNW_NET_SCALE_ROUND4_ITEM2_JOIN_QUEUE_SOAK.md`](./reports/T143-SYN-JJCNW_NET_SCALE_ROUND4_ITEM2_JOIN_QUEUE_SOAK.md).
 
-## 2026-12-30d -- T144-SYN-EMGD9 -- scale round 4 item 3: mesh receipt (TCP broker, coordinator tick, bounded 50x100 harness)
+## 2026-12-30e -- T144-SYN-EMGD9 -- scale round 4 item 3: mesh receipt (TCP broker, coordinator tick, bounded 50x100 harness)
 
 Task key: T144-SYN-EMGD9. Branch `freebuff/t144-syn-emgd9-scale-round4-item3-mesh-receipt`
 off `cairn` at `1d344753` (scale round 4 item 3 from
@@ -16783,3 +16783,58 @@ off `cairn` at `1d344753` (scale round 4 item 3 from
    stays open; full 50 x 100 = 5000 real-client run needs a bigger host.
 
 Report: [`labs/reports/T144-SYN-EMGD9_NET_SCALE_ROUND4_ITEM3_MESH_RECEIPT.md`](./reports/T144-SYN-EMGD9_NET_SCALE_ROUND4_ITEM3_MESH_RECEIPT.md).
+## 2026-12-30d -- T143-SYN-G7RSC -- world look round 2: the grass carpet
+
+Task key: `T143-SYN-G7RSC`. Branch cut from `cairn` at `8424c4d1` (PR #445),
+merged with latest `cairn` (`96e6762f`, PR #449) and then `1d344753` (PR #450)
+before the final gates and web export. No sky, atmosphere, fog, tonemap, splat texture, `CREDITS.md` or
+data record touched; no new config leaf.
+
+1. **THE LAW.** New pure `game/core/world/grass_carpet.gd`: tier profiles
+   (LOW radius 70 / 150k sites/km2 / cap 9k / flat look; MEDIUM 130 / 235k /
+   20k; HIGH 210 / 280k / 31k, each scaled by the tier grass mult 0.35 / 0.7
+   / 1.0), splat gate (`splat_ok`: grass weight >= 0.38 and dominant over
+   sand/rock/scree, snow/litter/dirt ceilings; `density_w` = 0.30 + 0.90 x
+   grass share), species from the splat weights + wetness (lush / olive /
+   gold at dryness 0.24 / 0.58, reeds at shore_k >= 0.35 inside 1.6 m of the
+   sea or water table), falloff `(1 - d/radius)^1`, sparse rolls (seed heads
+   8.5-46%, wildflowers 8.5-11%, red accents 0.6-0.8%, x tier detail) and a
+   9x9 ground lattice with exact reads near water and for placed blades.
+2. **STREAMING.** `PropStream` streams grass per chunk in a band
+   `max(260, radius + 240)` m, drops past band + 60 m, caps chunks at
+   `GRASS_PER_CHUNK_CAP` 32,000 and advances the derive on a 3 ms/frame
+   budget with a 150-blade first draw; `PropLayer` re-exports every constant
+   (the facade `GRASS_PER_CHUNK_CAP` now reads the stream law) and wrappers;
+   legacy stub providers keep the old path.
+3. **BUILDERS + SHADER.** `PropBuilders` adds `GrassLush` (13-blade, 26 tris)
+   beside the pinned `Grass`, `GrassGold`, `GrassReeds` (tall 1.10 scale),
+   `GrassSeeds`, `GrassBlooms`, `GrassRed`; new `grass_blade.gdshader`: zero
+   textures, `TIME` only, the same `wind_dir` / `wind_gust_dir` / gust waves
+   as `foliage_wind.gdshader`, `wind_flat` for LOW; WebGL2 safe.
+4. **FRAMES + PERF.** Viewed 4 before/after cards (noon, dusk, night, noon
+   close-ups) at 1280x720 MEDIUM on lavapipe: before = short sparse tufts,
+   after = knee-high two-layer tussocks, wildflower specks, reed clumps with
+   seed heads on the marsh shore. Perf before -> after (run A / run B), spawn
+   / hill: frame ms 1634.4 -> 893.0 / 1083.8 and 878.3 -> 1056.4 / 1207.4
+   (noise-dominated, shared VM); draw calls 856 -> 1086 / 1015 and 614 -> 655
+   / 655; primitives 3.69M -> 2.86M / 2.64M and 2.74M -> 3.11M / 2.67M; video
+   mem 144.61 -> 143.19 MB and 146.02 -> 145.77 MB; grass instances 37,791 ->
+   14,480 (spawn) and 18,896 -> 14,689 (hill, 2 chunks -> 4 chunks). Short of
+   the references: lower coverage than the control, stylised 13-card clumps,
+   speck-sized heads/flowers, reeds on the flooded marsh flat with no open
+   water at the line, no distant meadow blend, no HIGH/LOW frame.
+5. **GATES.** import 0 errors; smoke 25/0 (146 s); `test_grass_carpet_t143`
+   61/0 (new), `test_prop_module_split` 25/0, `test_foliage_look` 36/0,
+   `test_grass_carpet_settles` all pass, `test_grass_night` 13/0,
+   `test_quality_tier` all pass, `probe_scatter_ground_law` PASS,
+   `probe_spawn_dressing` PASS, `test_prop_flora_round10` 22/0,
+   `test_world_look_t139` 64/0, `test_terrain_splat_skin` 135 checks green;
+   `--lint-sets` OK; `check_docs_links.py` OK; `task_ids.py check` OK;
+   `npm run check:data` OK (58 categories, 104 leaves); `npm run sync:data`
+   (timestamp-only change reverted); `npm run test:codex-graph` 14/0;
+   `npm run verify:codex` 18/0; tresridge lint 1,449 records / 3,608 edges,
+   0 violations, graph 0/0/0; `tsc --noEmit` exit 0; web export OK, pack
+   36,368,652 bytes (+66,412 over T139), `web/game.pck.hash` `3fe150f3...`
+   (was `7ad106d6...`).
+
+Report: [`labs/reports/T143-SYN-G7RSC_GRASS_CARPET.md`](./reports/T143-SYN-G7RSC_GRASS_CARPET.md).

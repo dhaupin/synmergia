@@ -209,6 +209,30 @@ func surface_sample(dir: Vector3) -> Dictionary:
 		"splat2": skin.get("splat2", Vector2.ZERO), "tint": skin.get("tint", Color(1, 1, 1, 0))}
 
 
+## T143: the grass site read. One ground sample + the terrain's OWN splat
+## skin (the same weights the terrain shader paints), plus the wetness and
+## the gap to sea level / the standing-water surface. `steep` is the local
+## slope (rise over run) the lattice measured; it feeds the splat's own
+## slope-rock factor, so cliffs refuse grass exactly where the paint is rock.
+## The grass carpet reads species, colour and the splat gate from this one
+## dictionary -- never from a second map.
+func grass_ground(dir: Vector3, steep: float = 0.0) -> Dictionary:
+	var gs = TerrainGen.ground_sample(dir, _seed)
+	var skin: Dictionary = TerrainGen.splat_skin_from(gs, _seed, gs.height, clampf(steep, 0.0, 1.0))
+	var splat: Color = skin["splat"]
+	var splat2: Vector2 = skin.get("splat2", Vector2.ZERO)
+	var aux: Vector2 = skin["aux"]
+	var tint: Color = skin.get("tint", Color(1, 1, 1, 0))
+	var water_gap: float = 99.0
+	if gs.water_surface > -1.0e8:
+		water_gap = gs.height - gs.water_surface
+	return {"grass": splat.r, "dirt": splat.g, "rock": splat.b, "sand": splat.a,
+		"litter": splat2.x, "scree": splat2.y, "snow": aux.x,
+		"wet": tint.a, "tr": tint.r, "tg": tint.g, "tb": tint.b,
+		"sea_gap": gs.height - gs.sea, "water_gap": water_gap,
+		"moisture": gs.moisture, "height": gs.height, "steep": steep}
+
+
 func spawn_dir() -> Vector3:
 	return TerrainGen.SPAWN_CENTER
 

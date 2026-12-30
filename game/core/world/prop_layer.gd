@@ -36,6 +36,9 @@ const GenWorker = preload("res://core/world/gen_worker.gd")
 ## sway law shared by the grass carpet, the tuft field and the tree canopies.
 const FoliageWindShader = preload("res://data/shaders/foliage_wind.gdshader")
 
+## T143: the grass-carpet layer shader (zero-texture, same wind constants).
+const GrassBladeShader = preload("res://data/shaders/grass_blade.gdshader")
+
 ## T108: the authored prop layout law lives in core/world/prop_layout.gd (the
 ## R6 module-split pattern, after scenes/worlds/terrain_layout.gd): families,
 ## detail kinds, drift tables, the tree shape table, the draw-call cull reach
@@ -122,7 +125,7 @@ const BUILD_BUDGET_MS: int = 3
 ## The grass carpet's per-chunk ceiling: even a very dense biome caps its
 ## blades per chunk so the derive stays bounded (the near view still reads
 ## as a carpet; the far view never pays for it).
-const GRASS_PER_CHUNK_CAP: int = 16000
+const GRASS_PER_CHUNK_CAP: int = PropStream.GRASS_PER_CHUNK_CAP
 
 ## Near/far split: chunks within this many meters of the viewer build real
 ## nodes (colliders, harvest); beyond, batched MultiMesh; beyond
@@ -206,6 +209,12 @@ var _build_queue: Array = []      # keys awaiting build (nearest first)
 var _near_flags: Dictionary = {}  # key -> built as near nodes (colliders/harvest forms)
 var _promote_queue: Array = []    # far-built keys the viewer walked into
 var _grass_jobs: Dictionary = {}   # key -> resumable near-field carpet
+## T143: the viewer direction the grass band last streamed for. Blade
+## placement measures its distance falloff and near-viewer size against it;
+## Vector3.ZERO (direct probe calls that never ran the band) means "no
+## viewer-dependent falloff", so a carpet built by a probe still fills the
+## chunk under the legacy law.
+var _grass_viewer: Vector3 = Vector3.ZERO
 ## One cache for every per-chunk child a band may ask for ("Grass", "Details",
 ## ...). The per-frame band used to walk each chunk's node with
 ## get_node_or_null; this answers from the dict the installer already filled.
@@ -349,6 +358,15 @@ func _grass_enqueue(key: int, node: Node3D) -> void:
 
 func _grass_advance(budget_ms: float) -> void:
 	PropStream._grass_advance(self, budget_ms)
+
+func _grass_any_child(key: int):
+	return PropStream._grass_any_child(self, key)
+
+func _grass_free_children(key: int) -> void:
+	PropStream._grass_free_children(self, key)
+
+func _grass_lattice_step(key: int, job: Dictionary, t0: int, budget_ms: float) -> bool:
+	return PropStream._grass_lattice_step(self, key, job, t0, budget_ms)
 
 func _derive_chunk(key: int, allow_stage: bool = true) -> Dictionary:
 	return PropStream._derive_chunk(self, key, allow_stage)
@@ -611,6 +629,21 @@ static func _tuft_tone_color(tone: float, dry: float) -> Color:
 static func _clump_dry(dir: Vector3, yaw: float) -> float:
 	return PropBuilders._clump_dry(dir, yaw)
 
+static func _gold_tone_color(tone: float, dry: float) -> Color:
+	return PropBuilders._gold_tone_color(tone, dry)
+
+static func _reed_tone_color(tone: float, dry: float) -> Color:
+	return PropBuilders._reed_tone_color(tone, dry)
+
+static func _seed_tone_color(sp: int, tone: float, dry: float) -> Color:
+	return PropBuilders._seed_tone_color(sp, tone, dry)
+
+static func _bloom_tone_color(kind: int, pick: float) -> Color:
+	return PropBuilders._bloom_tone_color(kind, pick)
+
+static func _red_accent_tone_color(tone: float) -> Color:
+	return PropBuilders._red_accent_tone_color(tone)
+
 func _build_tuft_batch(tufts: Array, node: Node3D) -> void:
 	PropBuilders._build_tuft_batch(self, tufts, node)
 
@@ -681,6 +714,51 @@ func _pinesapling_material() -> ShaderMaterial:
 
 func _grass_material() -> ShaderMaterial:
 	return PropBuilders._grass_material(self)
+
+func _blade_material(key: String, tint: Color, strength: float, span: float,
+		translucency: float, speed: float, phase: float, bend: float,
+		far_start: float, far_end: float, flat: bool) -> ShaderMaterial:
+	return PropBuilders._blade_material(self, key, tint, strength, span, translucency, speed, phase, bend, far_start, far_end, flat)
+
+func _grass_lush_material(flat: bool = false) -> ShaderMaterial:
+	return PropBuilders._grass_lush_material(self, flat)
+
+func _grass_gold_material(flat: bool = false) -> ShaderMaterial:
+	return PropBuilders._grass_gold_material(self, flat)
+
+func _reed_material(flat: bool = false) -> ShaderMaterial:
+	return PropBuilders._reed_material(self, flat)
+
+func _seed_head_material() -> ShaderMaterial:
+	return PropBuilders._seed_head_material(self)
+
+func _blossom_material() -> ShaderMaterial:
+	return PropBuilders._blossom_material(self)
+
+func _red_accent_material() -> ShaderMaterial:
+	return PropBuilders._red_accent_material(self)
+
+func _grass_instances(node: Node3D, key: int, child_name: String, items: Array,
+		mesh: Mesh, mat: Material, mode: String) -> MultiMeshInstance3D:
+	return PropBuilders._grass_instances(self, node, key, child_name, items, mesh, mat, mode)
+
+func _shared_grass_lush_mesh() -> Mesh:
+	return PropBuilders._shared_grass_lush_mesh(self)
+
+func _shared_grass_gold_mesh() -> Mesh:
+	return PropBuilders._shared_grass_gold_mesh(self)
+
+func _shared_reed_mesh() -> Mesh:
+	return PropBuilders._shared_reed_mesh(self)
+
+func _shared_seed_head_mesh() -> Mesh:
+	return PropBuilders._shared_seed_head_mesh(self)
+
+func _shared_blossom_mesh() -> Mesh:
+	return PropBuilders._shared_blossom_mesh(self)
+
+func _shared_red_accent_mesh() -> Mesh:
+	return PropBuilders._shared_red_accent_mesh(self)
 
 func _shared_tuft_mesh() -> Mesh:
 	return PropBuilders._shared_tuft_mesh(self)
