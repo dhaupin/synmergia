@@ -545,6 +545,59 @@ func _handle_client_chat(peer_id: int, data: Dictionary) -> void:
 			channel = 0
 	ChatService.send_message(sender_id, channel, str(data.get("message", "")), str(data.get("target_id", "")))
 
+## THE BAN DOOR. Every admission decision asks this function, so the ban
+## ledger is consulted in ONE place. It returns "" for an admitted id and the
+## reason to refuse otherwise, which means a caller cannot forget to check a
+## boolean and cannot invent its own wording.
+##
+## A missing ledger REFUSES: a server that cannot read its ban book cannot
+## judge a ban, and admitting on doubt is the whole defect this round closes.
+func ban_refusal_for(id: String) -> String:
+	if id == "":
+		return "no character id"
+	if _firewall == null:
+		return "the ban ledger is unavailable"
+	if not _firewall.is_banned(id):
+		return ""
+	var info: Dictionary = _firewall.get_ban_info(id)
+	var why := str(info.get("reason", "")).strip_edges()
+	return why if why != "" else "banned"
+
+## Drop ONE peer with a named reason (the shared half of a kick and a ban).
+func _drop_peer(peer_id: int, reason: String) -> void:
+	_log("info", "Dropping peer %d: %s" % [peer_id, reason])
+	if multiplayer.multiplayer_peer == null:
+		return
+	rpc_id(peer_id, "_receive_maintenance_disconnect", reason)
+	var t := Timer.new()
+	t.timeout.connect(func():
+		if multiplayer.multiplayer_peer:
+			multiplayer.multiplayer_peer.disconnect_peer(peer_id, true))
+	t.one_shot = true
+	t.wait_time = 0.2
+	add_child(t)
+	t.start()
+
+## Drop every LIVE session that shares a ban with `id` -- the whole account,
+## not just the character that earned it. Every peer of this process is in
+## `connected_peers` (one table per shard), so this is the shard-wide half of
+## a ban; a shard that boots later meets the same row at the door.
+## Returns how many sessions were dropped.
+func enforce_ban(id: String) -> int:
+	if _firewall == null:
+		return 0
+	var key: String = _firewall.ban_key(id)
+	var dropped := 0
+	for peer_id in connected_peers.keys():
+		var ch := get_character_for_peer(int(peer_id))
+		if ch == "":
+			continue
+		if _firewall.ban_key(ch) != key:
+			continue
+		_drop_peer(int(peer_id), "You are banned: " + ban_refusal_for(ch))
+		dropped += 1
+	return dropped
+
 ## Handles character selection from client.
 ## Kicks any existing session for the character (Edge Case B),
 ## builds seed receipt, and sends it to the client.
@@ -556,8 +609,10 @@ func _handle_character_select(peer_id: int, data: Dictionary) -> void:
 
 	_log("info", "Character select: peer %d selected character %s" % [peer_id, character_id])
 
-	if _firewall and _firewall.is_banned(character_id):
-		_log("warn", "Character select: refusing banned character %s from peer %d" % [character_id, peer_id])
+	var ban_why := ban_refusal_for(character_id)
+	if ban_why != "":
+		_log("warn", "Character select: refusing %s from peer %d (%s)" % [character_id, peer_id, ban_why])
+		rpc_id(peer_id, "_receive_seed_receipt_failed", "You are banned: " + ban_why)
 		if multiplayer.multiplayer_peer:
 			multiplayer.multiplayer_peer.disconnect_peer(peer_id, true)
 		return
@@ -1594,13 +1649,18 @@ func block_player(player_id: String, reason: String, duration_seconds: int) -> v
 		_firewall.block_ip(ip, reason, duration_seconds)
 		_log("info", "Blocked %s for %d seconds: %s" % [player_id, duration_seconds, reason])
 
-## Issue a permanent ban (admin function)
+## Issue a permanent ban (admin function). The ban binds the ACCOUNT and drops
+## every live session of it, so a player cannot keep playing until they happen
+## to reconnect (the reconnect is refused by the same row at the door).
 func ban_player(player_id: String, reason: String, banned_by: String = "system") -> void:
-	if _firewall:
-		var ip = _player_ip_from_id(player_id)
-		_firewall.bind_player_ip(player_id, ip)
-		_firewall.issue_ban(player_id, reason, banned_by, -1)
-		_log("info", "Permanently banned %s: %s" % [player_id, reason])
+	if _firewall == null:
+		_log("error", "ban_player: no ban ledger; refusing to pretend %s was banned" % player_id)
+		return
+	var ip = _player_ip_from_id(player_id)
+	_firewall.bind_player_ip(player_id, ip)
+	_firewall.issue_ban(player_id, reason, banned_by, -1)
+	var dropped := enforce_ban(player_id)
+	_log("info", "Permanently banned %s: %s (%d live session(s) dropped)" % [player_id, reason, dropped])
 
 ## Flag an IP for suspicious activity
 func flag_ip(ip: String, flag_type: String, count: int = 1) -> void:

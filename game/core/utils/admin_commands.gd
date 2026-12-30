@@ -4,6 +4,10 @@ extends Node
 const NotifKind = preload("res://core/notifications/notification_kind.gd").NotifKind
 ## Named collision bits (round 10): data/physics_layers/ LayerProfile.
 const Layers = preload("res://core/schemas/layer_profile.gd")
+## T162-SYN-8KHHK: a ban is a privileged action, so it wears the layered
+## gate (GM-class character + role rung + not-banned caller + not-own-account)
+## rather than the level check alone that `execute_command` performs.
+const BanAuthority = preload("res://core/admin/ban_authority.gd")
 
 ## ============================================================================
 ## ADMIN COMMANDS REGISTRY
@@ -233,7 +237,12 @@ func _cmd_ban(args: Array) -> Dictionary:
 		return {"success": false, "message": "Usage: /ban <player_id> <reason>"}
 	var player_id = args[0]
 	var reason = " ".join(args.slice(1, args.size()))
-	NetworkManager.ban_player(player_id, reason, "admin")
+	var why := BanAuthority.refusal(_caller, BanAuthority.ACTION_PERMANENT_BAN, player_id)
+	if why != "":
+		SecurityService.log_permission_denied(_caller, "admin_command:ban", GameConfig.Security.ADMIN_LEVEL)
+		_audit_log(_caller, "ban", player_id, {"result": "refused", "why": why})
+		return {"success": false, "message": "Refused: " + why}
+	NetworkManager.ban_player(player_id, reason, _caller)
 	# Admin audit toast: distinct from the player's SECURITY_BLOCKED so
 	# the audit log shows "admin X did this" not just "player got banned".
 	# Dedupe on (admin, action, target) inside a 5s window so a /ban
@@ -254,6 +263,11 @@ func _cmd_ban(args: Array) -> Dictionary:
 func _cmd_unban(args: Array) -> Dictionary:
 	if args.size() < 1:
 		return {"success": false, "message": "Usage: /unban <player_id>"}
+	var why := BanAuthority.refusal(_caller, BanAuthority.ACTION_UNBAN, args[0])
+	if why != "":
+		SecurityService.log_permission_denied(_caller, "admin_command:unban", GameConfig.Security.ADMIN_LEVEL)
+		_audit_log(_caller, "unban", args[0], {"result": "refused", "why": why})
+		return {"success": false, "message": "Refused: " + why}
 	var firewall = NetworkManager.get_firewall()
 	if firewall:
 		firewall.lift_ban(args[0])
