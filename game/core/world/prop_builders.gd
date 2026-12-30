@@ -1068,14 +1068,19 @@ static func _seed_tone_color(sp: int, tone: float, dry: float) -> Color:
 
 
 
-## Wildflower paint: white daisies, butter-yellow, and a pink-to-purple heath
-## mix on the one blossom mesh (the mesh's petals are white, its eye yellow).
+## Wildflower paint: white daisies, butter-yellow, the pink-to-purple heath
+## mix and the two T144 drift kinds (small pink, purple) on the one blossom
+## mesh (the mesh's petals are white, its eye yellow, its stems green).
 static func _bloom_tone_color(kind: int, pick: float) -> Color:
 	match kind:
 		GrassCarpet.BLOOM_BUTTER:
 			return Color(1.0, 0.84, 0.26).lerp(Color(1.0, 0.92, 0.42), clampf((pick - 0.60) / 0.20, 0.0, 1.0))
 		GrassCarpet.BLOOM_HEATH:
 			return Color(0.96, 0.60, 0.74).lerp(Color(0.64, 0.36, 0.84), clampf((pick - 0.80) / 0.20, 0.0, 1.0))
+		GrassCarpet.BLOOM_PINK:
+			return Color(1.0, 0.60, 0.74).lerp(Color(1.0, 0.76, 0.86), clampf((pick - 0.15) / 0.30, 0.0, 1.0))
+		GrassCarpet.BLOOM_PURPLE:
+			return Color(0.66, 0.40, 0.92).lerp(Color(0.50, 0.32, 0.86), clampf((pick - 0.75) / 0.20, 0.0, 1.0))
 	return Color(1.0, 0.985, 0.95)
 
 
@@ -1560,7 +1565,14 @@ static func _grass_instances(layer, node: Node3D, key: int, child_name: String, 
 			"_grass_bloom":
 				sc = float(b.get("bloom_scale", 1.0))
 				use_yaw = float(b.get("head_yaw", yaw))
-				col = _bloom_tone_color(int(b.get("bloom", GrassCarpet.BLOOM_DAISY)), float(b.get("hue", 0.5)))
+				var bkind: int = int(b.get("bloom", GrassCarpet.BLOOM_DAISY))
+				# T144: daisies carry the big white heads, the pink/purple
+				# drift kinds and buttercups read smaller (small pink).
+				if bkind == GrassCarpet.BLOOM_PINK or bkind == GrassCarpet.BLOOM_PURPLE or bkind == GrassCarpet.BLOOM_HEATH:
+					sc *= 0.80
+				elif bkind == GrassCarpet.BLOOM_BUTTER:
+					sc *= 0.88
+				col = _bloom_tone_color(bkind, float(b.get("hue", 0.5)))
 			"_grass_red":
 				sc = float(b.get("red_scale", 1.0))
 				use_yaw = float(b.get("head_yaw", yaw))
@@ -1661,8 +1673,8 @@ static func _shared_grass_mesh(layer) -> Mesh:
 
 
 
-## T143 dry-species clump: the same crossed-plane clump law as the lush
-## carpet (13 blades x 2 planes = 26 tris, 78 verts, every normal the ground's
+## T144 dry-species clump: the same crossed-plane clump law as the lush
+## carpet (17 blades x 2 planes = 34 tris, 102 verts, every normal the ground's
 ## (0, 1, 0), one colour per vertex), but taller and painted in the dry palette:
 ## straw-dark root -> wheat / tan tip. The per-instance `_gold_tone_color`
 ## multiplier shifts a clump from olive hollows to golden rises.
@@ -1678,14 +1690,14 @@ static func _shared_grass_gold_mesh(layer) -> Mesh:
 	var root_col := Color(0.24, 0.19, 0.09)
 	var tip_a := Color(0.64, 0.50, 0.24)
 	var tip_b := Color(0.88, 0.72, 0.40)
-	var blades: int = 13
+	var blades: int = 17
 	for b in range(blades):
 		var ang: float = TAU * (float(b) + rng.randf_range(-0.24, 0.24)) / float(blades)
 		var radial := Vector3(cos(ang), 0.0, sin(ang))
 		var side := Vector3(-sin(ang), 0.0, cos(ang))
 		var tall: bool = (b % 2) == 0
-		var ring: float = rng.randf_range(0.02, 0.34) if tall else rng.randf_range(0.0, 0.16)
-		var h: float = rng.randf_range(0.56, 1.02) if tall else rng.randf_range(0.26, 0.50)
+		var ring: float = rng.randf_range(0.02, 0.36) if tall else rng.randf_range(0.0, 0.18)
+		var h: float = rng.randf_range(0.58, 1.14) if tall else rng.randf_range(0.28, 0.54)
 		var lean: float = rng.randf_range(0.10, 0.38) if tall else rng.randf_range(0.04, 0.16)
 		var wide: float = rng.randf_range(0.030, 0.054) if tall else rng.randf_range(0.020, 0.036)
 		var tone: float = rng.randf()
@@ -1709,8 +1721,8 @@ static func _shared_grass_gold_mesh(layer) -> Mesh:
 
 
 
-## T143 tall lush clump: the pinned 7-blade "Grass" clump carries the round-12
-## contract, and this taller, finer 13-blade clump (26 tris, 78 verts) rides
+## T144 tall lush clump: the pinned 7-blade "Grass" clump carries the round-12
+## contract, and this taller, finer 17-blade clump (34 tris, 102 verts) rides
 ## the same lush sites on grass_blade.gdshader so a green meadow reads as
 ## tall grass, not short turf. Same dry-tone paint as the pinned clump.
 static func _shared_grass_lush_mesh(layer) -> Mesh:
@@ -1725,14 +1737,14 @@ static func _shared_grass_lush_mesh(layer) -> Mesh:
 	var root_col := Color(0.10, 0.20, 0.07)
 	var tip_a := Color(0.30, 0.48, 0.16)
 	var tip_b := Color(0.50, 0.62, 0.26)
-	var blades: int = 13
+	var blades: int = 17
 	for b in range(blades):
 		var ang: float = TAU * (float(b) + rng.randf_range(-0.24, 0.24)) / float(blades)
 		var radial := Vector3(cos(ang), 0.0, sin(ang))
 		var side := Vector3(-sin(ang), 0.0, cos(ang))
 		var tall: bool = (b % 2) == 0
-		var ring: float = rng.randf_range(0.02, 0.34) if tall else rng.randf_range(0.0, 0.16)
-		var h: float = rng.randf_range(0.52, 0.98) if tall else rng.randf_range(0.24, 0.48)
+		var ring: float = rng.randf_range(0.02, 0.36) if tall else rng.randf_range(0.0, 0.18)
+		var h: float = rng.randf_range(0.54, 1.10) if tall else rng.randf_range(0.26, 0.52)
 		var lean: float = rng.randf_range(0.10, 0.36) if tall else rng.randf_range(0.04, 0.16)
 		var wide: float = rng.randf_range(0.030, 0.052) if tall else rng.randf_range(0.020, 0.036)
 		var tone: float = rng.randf()
@@ -1756,8 +1768,9 @@ static func _shared_grass_lush_mesh(layer) -> Mesh:
 
 
 
-## T143 shoreline reed clump: 5 broad tall blades (10 tris), deep green root
-## to green-straw tips; the plumes ride the seed-head layer.
+## T144 shoreline reed stand: 9 broad tall blades (18 tris), deep green root
+## to green-straw tips, fanned wider so a wading stand reads as a thicket at
+## 20 m; the plumes ride the seed-head layer.
 static func _shared_reed_mesh(layer) -> Mesh:
 	var key: String = "reed_mesh"
 	if layer._mesh_registry.has(key):
@@ -1770,15 +1783,15 @@ static func _shared_reed_mesh(layer) -> Mesh:
 	var root_col := Color(0.10, 0.17, 0.07)
 	var tip_a := Color(0.34, 0.48, 0.20)
 	var tip_b := Color(0.58, 0.60, 0.30)
-	var blades: int = 5
+	var blades: int = 9
 	for b in range(blades):
 		var ang: float = TAU * (float(b) + rng.randf_range(-0.20, 0.20)) / float(blades)
 		var radial := Vector3(cos(ang), 0.0, sin(ang))
 		var side := Vector3(-sin(ang), 0.0, cos(ang))
-		var ring: float = rng.randf_range(0.0, 0.14)
-		var h: float = rng.randf_range(0.74, 1.24)
-		var lean: float = rng.randf_range(0.12, 0.38)
-		var wide: float = rng.randf_range(0.048, 0.084)
+		var ring: float = rng.randf_range(0.0, 0.20)
+		var h: float = rng.randf_range(0.84, 1.36)
+		var lean: float = rng.randf_range(0.14, 0.42)
+		var wide: float = rng.randf_range(0.050, 0.090)
 		var tone: float = rng.randf()
 		var root: Vector3 = radial * ring
 		var tip: Vector3 = root + radial * lean + Vector3(0.0, h, 0.0)
@@ -1799,10 +1812,13 @@ static func _shared_reed_mesh(layer) -> Mesh:
 
 
 
-## T143 seed head: one thin stem (two crossed planes) and a feathery panicle
-## of 8 tapered sprigs + 2 crown awns (12 tris, 36 verts). Painted in wheat /
-## cream tones; the per-instance `_seed_tone_color` sets wheat, pale green or
-## reed-plume cream.
+## T144 seed head: a clump of three stalks (0.72-0.90 m) in a 0.20 m root
+## disc, each a tapered crossed stem topped by a feathery panicle: two
+## crossed lanceolate rachis cards (to 0.97 m) and 8 drooping spikelet blades
+## fanned around the top third. 42 tris, 126 verts, every normal the ground's
+## (0, 1, 0). Painted in wheat / cream tones; the per-instance
+## `_seed_tone_color` sets wheat, pale green or reed-plume cream. Reads as a
+## plume at 20 m.
 static func _shared_seed_head_mesh(layer) -> Mesh:
 	var key: String = "seed_head_mesh"
 	if layer._mesh_registry.has(key):
@@ -1812,67 +1828,87 @@ static func _shared_seed_head_mesh(layer) -> Mesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 0x5EEDCA
 	var nrm := Vector3.UP
-	var stem_h: float = 0.60
-	var stem_root := Color(0.32, 0.26, 0.13)
-	var stem_top := Color(0.68, 0.60, 0.34)
-	for plane in range(2):
-		var w: Vector3 = Vector3(0.012, 0.0, 0.0) if plane == 0 else Vector3(0.0, 0.0, 0.012)
-		st.set_normal(nrm)
-		st.set_color(stem_root)
-		st.add_vertex(-w)
-		st.set_normal(nrm)
-		st.set_color(stem_root)
-		st.add_vertex(w)
-		st.set_normal(nrm)
-		st.set_color(stem_top)
-		st.add_vertex(Vector3(0.0, stem_h, 0.0) + w * 0.7)
-	var base_col := Color(0.80, 0.72, 0.46)
-	var tip_col := Color(0.98, 0.90, 0.64)
-	var sprigs: int = 8
-	for s in range(sprigs):
-		var ang: float = TAU * (float(s) + rng.randf_range(-0.30, 0.30)) / float(sprigs)
-		var radial := Vector3(cos(ang), 0.0, sin(ang))
-		var side := Vector3(-sin(ang), 0.0, cos(ang))
-		var y0: float = rng.randf_range(0.44, 0.60)
-		var reach: float = rng.randf_range(0.07, 0.13)
-		var lift: float = rng.randf_range(0.16, 0.27)
-		var base: Vector3 = Vector3(0.0, y0, 0.0)
-		var tip: Vector3 = base + radial * reach + Vector3(0.0, lift, 0.0)
-		var half: Vector3 = side * rng.randf_range(0.010, 0.018)
-		st.set_normal(nrm)
-		st.set_color(base_col)
-		st.add_vertex(base - half)
-		st.set_normal(nrm)
-		st.set_color(base_col)
-		st.add_vertex(base + half)
-		st.set_normal(nrm)
-		st.set_color(tip_col.lerp(base_col, rng.randf_range(0.0, 0.3)))
-		st.add_vertex(tip)
-	for a in range(2):
-		var ang2: float = TAU * (0.25 + 0.5 * float(a)) + rng.randf_range(-0.3, 0.3)
-		var radial2 := Vector3(cos(ang2), 0.0, sin(ang2))
-		var side2 := Vector3(-sin(ang2), 0.0, cos(ang2))
-		var base2: Vector3 = Vector3(0.0, stem_h, 0.0)
-		var tip2: Vector3 = base2 + radial2 * 0.035 + Vector3(0.0, 0.24, 0.0)
-		var half2: Vector3 = side2 * 0.010
-		st.set_normal(nrm)
-		st.set_color(tip_col)
-		st.add_vertex(base2 - half2)
-		st.set_normal(nrm)
-		st.set_color(tip_col)
-		st.add_vertex(base2 + half2)
-		st.set_normal(nrm)
-		st.set_color(tip_col * 1.06)
-		st.add_vertex(tip2)
+	var stem_root := Color(0.30, 0.24, 0.11)
+	var stem_top := Color(0.66, 0.58, 0.32)
+	var plume_base := Color(0.80, 0.72, 0.44)
+	var plume_tip := Color(0.99, 0.93, 0.70)
+	for s in range(3):
+		var ra: float = TAU * float(s) / 3.0 + rng.randf_range(-0.4, 0.4)
+		var root: Vector3 = Vector3(cos(ra), 0.0, sin(ra)) * rng.randf_range(0.0, 0.11)
+		var la: float = ra + rng.randf_range(-0.6, 0.6)
+		var lean_dir := Vector3(cos(la), 0.0, sin(la))
+		var lean: float = rng.randf_range(0.06, 0.18)
+		var h: float = rng.randf_range(0.72, 0.90)
+		var top: Vector3 = root + lean_dir * lean + Vector3(0.0, h, 0.0)
+		for plane in range(2):
+			var wv: Vector3 = Vector3(0.013, 0.0, 0.0) if plane == 0 else Vector3(0.0, 0.0, 0.013)
+			st.set_normal(nrm)
+			st.set_color(stem_root)
+			st.add_vertex(root - wv)
+			st.set_normal(nrm)
+			st.set_color(stem_root)
+			st.add_vertex(root + wv)
+			st.set_normal(nrm)
+			st.set_color(stem_top)
+			st.add_vertex(top + wv * 0.6)
+		# Feathery rachis: two crossed cards fanned along the stalk top.
+		var y0: float = h * 0.56
+		var axis_a: Vector3 = (top - root).normalized()
+		var tip_top: Vector3 = top + axis_a * 0.07
+		var mid_a: Vector3 = (root + lean_dir * (lean * 0.78) + Vector3(0.0, (y0 + h + 0.07) * 0.5, 0.0))
+		for plane in range(2):
+			var perp: Vector3 = lean_dir.cross(Vector3.UP) if plane == 0 else lean_dir
+			var wm: Vector3 = perp * 0.026
+			st.set_normal(nrm)
+			st.set_color(plume_base)
+			st.add_vertex(root + lean_dir * (lean * 0.56) + Vector3(0.0, y0, 0.0) - perp * 0.006)
+			st.set_normal(nrm)
+			st.set_color(plume_base)
+			st.add_vertex(mid_a - wm)
+			st.set_normal(nrm)
+			st.set_color(plume_tip)
+			st.add_vertex(mid_a + wm)
+			st.set_normal(nrm)
+			st.set_color(plume_base)
+			st.add_vertex(root + lean_dir * (lean * 0.56) + Vector3(0.0, y0, 0.0) - perp * 0.006)
+			st.set_normal(nrm)
+			st.set_color(plume_tip)
+			st.add_vertex(mid_a + wm)
+			st.set_normal(nrm)
+			st.set_color(plume_tip)
+			st.add_vertex(tip_top + perp * 0.008)
+		# Drooping spikelets fanned around the top third of the stalk.
+		for sp in range(8):
+			var sa: float = TAU * (float(sp) + rng.randf_range(-0.3, 0.3)) / 8.0
+			var radial := Vector3(cos(sa), 0.0, sin(sa))
+			var side := Vector3(-sin(sa), 0.0, cos(sa))
+			var f: float = float(sp) / 7.0
+			var base_y: float = y0 + (h + 0.05 - y0) * (0.15 + 0.80 * f)
+			var base: Vector3 = root + lean_dir * (lean * (0.56 + 0.40 * f)) + Vector3(0.0, base_y, 0.0)
+			var reach: float = rng.randf_range(0.09, 0.15) * (1.0 - 0.35 * f)
+			var lift: float = rng.randf_range(-0.09, 0.03) - 0.05 * f
+			var tip: Vector3 = base + radial * reach + Vector3(0.0, lift, 0.0)
+			var half: Vector3 = side * rng.randf_range(0.012, 0.020) + radial * 0.038
+			st.set_normal(nrm)
+			st.set_color(plume_base)
+			st.add_vertex(base - side * 0.006)
+			st.set_normal(nrm)
+			st.set_color(plume_base)
+			st.add_vertex(base + half)
+			st.set_normal(nrm)
+			st.set_color(plume_tip.lerp(plume_base, rng.randf_range(0.0, 0.3)))
+			st.add_vertex(tip)
 	layer._mesh_registry[key] = st.commit()
 	return layer._mesh_registry[key]
 
 
 
-## T143 wildflower head: a thin stem (0.58 m) and a daisy-like head of 6
-## white petals around a yellow eye, tilted 22 degrees so the face reads from
-## eye level (12 tris, 36 verts). Painted white so the per-instance
-## `_bloom_tone_color` turns it white (daisy), butter yellow or pink/purple.
+## T144 wildflower head: a clump of three flowers on stems 0.38-0.70 m tall
+## within a 0.14 m root disc. Each head is a daisy-like face (8 diamond
+## petals around a domed yellow eye, radius 0.11-0.14 m, tilted 18-30 degrees
+## toward the eye so it reads at 20 m) with a pair of green sepals. 72 tris,
+## 216 verts. Petals are painted near white so `_bloom_tone_color` turns the
+## head white (daisy), butter yellow, pink or purple; stems stay green.
 static func _shared_blossom_mesh(layer) -> Mesh:
 	var key: String = "blossom_mesh"
 	if layer._mesh_registry.has(key):
@@ -1882,70 +1918,102 @@ static func _shared_blossom_mesh(layer) -> Mesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 0xD4157
 	var nrm := Vector3.UP
-	var stem_top_y: float = 0.58
-	var stem_root := Color(0.14, 0.26, 0.09)
-	var stem_top := Color(0.30, 0.44, 0.17)
-	for plane in range(2):
-		var w: Vector3 = Vector3(0.010, 0.0, 0.0) if plane == 0 else Vector3(0.0, 0.0, 0.010)
-		st.set_normal(nrm)
-		st.set_color(stem_root)
-		st.add_vertex(-w)
-		st.set_normal(nrm)
-		st.set_color(stem_root)
-		st.add_vertex(w)
-		st.set_normal(nrm)
-		st.set_color(stem_top)
-		st.add_vertex(Vector3(0.0, stem_top_y, 0.0) + w * 0.5)
-	var c := Vector3(0.0, 0.60, 0.0)
-	var pu := Vector3(1.0, 0.0, 0.0)
-	var tilt: float = deg_to_rad(22.0)
-	var pv := Vector3(0.0, sin(tilt), cos(tilt))
-	var an: Vector3 = pu.cross(pv).normalized()
-	var petal_base := Color(0.97, 0.96, 0.90)
-	var petal_tip := Color(1.0, 0.99, 0.94)
-	var petals: int = 6
-	for p in range(petals):
-		var ang: float = TAU * (float(p) + rng.randf_range(-0.15, 0.15)) / float(petals)
-		var d: Vector3 = pu * cos(ang) + pv * sin(ang)
-		var perp: Vector3 = -pu * sin(ang) + pv * cos(ang)
-		var b0: Vector3 = c + d * 0.010 - perp * 0.011
-		var b1: Vector3 = c + d * 0.010 + perp * 0.011
-		var tp: Vector3 = c + d * rng.randf_range(0.052, 0.064)
-		st.set_normal(nrm)
-		st.set_color(petal_base)
-		st.add_vertex(b0)
-		st.set_normal(nrm)
-		st.set_color(petal_base)
-		st.add_vertex(b1)
-		st.set_normal(nrm)
-		st.set_color(petal_tip)
-		st.add_vertex(tp)
-	var ec: Vector3 = c + an * 0.006
-	var eye_c := Color(0.98, 0.82, 0.20)
-	var eye_r := Color(0.90, 0.70, 0.14)
-	var ring: int = 4
-	for p in range(ring):
-		var a0: float = TAU * float(p) / float(ring)
-		var a1: float = TAU * float(p + 1) / float(ring)
-		var r0: Vector3 = ec + (pu * cos(a0) + pv * sin(a0)) * 0.019
-		var r1: Vector3 = ec + (pu * cos(a1) + pv * sin(a1)) * 0.019
-		st.set_normal(nrm)
-		st.set_color(eye_c)
-		st.add_vertex(ec)
-		st.set_normal(nrm)
-		st.set_color(eye_r)
-		st.add_vertex(r0)
-		st.set_normal(nrm)
-		st.set_color(eye_r)
-		st.add_vertex(r1)
+	var stem_root := Color(0.10, 0.24, 0.07)
+	var stem_top := Color(0.26, 0.42, 0.14)
+	var petal_base := Color(0.96, 0.95, 0.90)
+	var petal_tip := Color(1.0, 0.99, 0.95)
+	var eye_c := Color(0.98, 0.80, 0.20)
+	var eye_r := Color(0.72, 0.46, 0.08)
+	for f in range(3):
+		var fa: float = TAU * float(f) / 3.0 + rng.randf_range(-0.5, 0.5)
+		var root: Vector3 = Vector3(cos(fa), 0.0, sin(fa)) * (0.0 if f == 0 else rng.randf_range(0.06, 0.14))
+		var stem_h: float = rng.randf_range(0.40, 0.60) if f > 0 else rng.randf_range(0.52, 0.62)
+		var lean_dir := Vector3(cos(fa + 1.3), 0.0, sin(fa + 1.3))
+		var top: Vector3 = root + lean_dir * rng.randf_range(0.02, 0.08) + Vector3(0.0, stem_h, 0.0)
+		for plane in range(2):
+			var wv: Vector3 = Vector3(0.010, 0.0, 0.0) if plane == 0 else Vector3(0.0, 0.0, 0.010)
+			st.set_normal(nrm)
+			st.set_color(stem_root)
+			st.add_vertex(root - wv)
+			st.set_normal(nrm)
+			st.set_color(stem_root)
+			st.add_vertex(root + wv)
+			st.set_normal(nrm)
+			st.set_color(stem_top)
+			st.add_vertex(top + wv * 0.6)
+		# Calyx: two small green sepals under the head.
+		for sv in range(2):
+			var sdir := Vector3(cos(fa + float(sv) * PI), 0.0, sin(fa + float(sv) * PI))
+			var sperp := Vector3(-sdir.z, 0.0, sdir.x)
+			st.set_normal(nrm)
+			st.set_color(stem_top)
+			st.add_vertex(top - sperp * 0.018)
+			st.set_normal(nrm)
+			st.set_color(stem_top)
+			st.add_vertex(top + sperp * 0.018)
+			st.set_normal(nrm)
+			st.set_color(stem_top * 1.12)
+			st.add_vertex(top + sdir * 0.055 + Vector3(0.0, 0.020, 0.0))
+		var c: Vector3 = top + Vector3(0.0, 0.030, 0.0)
+		var tilt: float = deg_to_rad(rng.randf_range(16.0, 30.0))
+		var yaw: float = rng.randf_range(0.0, TAU)
+		var pu: Vector3 = (Vector3(1.0, 0.0, 0.0) * cos(yaw) + Vector3(0.0, 0.0, 1.0) * sin(yaw)).normalized()
+		var pv: Vector3 = (Vector3(0.0, sin(tilt), 0.0) + pu.cross(Vector3.UP) * cos(tilt)).normalized()
+		var an: Vector3 = pu.cross(pv).normalized()
+		var head_r: float = rng.randf_range(0.110, 0.140)
+		var petals: int = 8
+		for p in range(petals):
+			var ang: float = TAU * (float(p) + rng.randf_range(-0.12, 0.12)) / float(petals)
+			var d: Vector3 = pu * cos(ang) + pv * sin(ang)
+			var perp: Vector3 = -pu * sin(ang) + pv * cos(ang)
+			var inner: Vector3 = c + d * 0.012
+			var mid: Vector3 = c + d * (head_r * 0.58)
+			var tp: Vector3 = c + d * head_r
+			var hw: Vector3 = perp * (head_r * 0.17)
+			st.set_normal(nrm)
+			st.set_color(petal_base)
+			st.add_vertex(inner)
+			st.set_normal(nrm)
+			st.set_color(petal_tip)
+			st.add_vertex(mid + hw)
+			st.set_normal(nrm)
+			st.set_color(petal_tip)
+			st.add_vertex(tp)
+			st.set_normal(nrm)
+			st.set_color(petal_base)
+			st.add_vertex(inner)
+			st.set_normal(nrm)
+			st.set_color(petal_tip)
+			st.add_vertex(tp)
+			st.set_normal(nrm)
+			st.set_color(petal_tip)
+			st.add_vertex(mid - hw)
+		var ec: Vector3 = c + an * 0.010
+		var eye_rad: float = head_r * 0.37
+		var ring: int = 4
+		for p in range(ring):
+			var a0: float = TAU * float(p) / float(ring)
+			var a1: float = TAU * float(p + 1) / float(ring)
+			var r0: Vector3 = ec + (pu * cos(a0) + pv * sin(a0)) * eye_rad
+			var r1: Vector3 = ec + (pu * cos(a1) + pv * sin(a1)) * eye_rad
+			st.set_normal(nrm)
+			st.set_color(eye_c)
+			st.add_vertex(ec)
+			st.set_normal(nrm)
+			st.set_color(eye_r)
+			st.add_vertex(r0)
+			st.set_normal(nrm)
+			st.set_color(eye_r)
+			st.add_vertex(r1)
 	layer._mesh_registry[key] = st.commit()
 	return layer._mesh_registry[key]
 
 
 
-## T143 red accent plant: a crimson rosette of 7 pointed leaves and 3 short
-## stems with small red heads (19 tris, 57 verts). Sparse by law (a few per
-## chunk), so the carpet carries scattered red accents like the references.
+## T144 red accent plant: a crimson rosette of 8 diamond leaves (to 0.30 m
+## reach) and 4 stems with 4-spike crimson heads up to 0.62 m (40 tris, 120
+## verts). Sparse by law (a few per chunk), so the carpet carries scattered
+## red accents like the references while the plants read at 20 m.
 static func _shared_red_accent_mesh(layer) -> Mesh:
 	var key: String = "red_accent_mesh"
 	if layer._mesh_registry.has(key):
@@ -1955,60 +2023,72 @@ static func _shared_red_accent_mesh(layer) -> Mesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 0x2EDACC
 	var nrm := Vector3.UP
-	var leaf_base := Color(0.40, 0.07, 0.05)
-	var leaf_tip := Color(0.86, 0.16, 0.10)
-	for l in range(7):
-		var ang: float = TAU * (float(l) + rng.randf_range(-0.22, 0.22)) / 7.0
+	var leaf_base := Color(0.34, 0.05, 0.04)
+	var leaf_tip := Color(0.88, 0.15, 0.09)
+	for l in range(8):
+		var ang: float = TAU * (float(l) + rng.randf_range(-0.20, 0.20)) / 8.0
 		var radial := Vector3(cos(ang), 0.0, sin(ang))
 		var side := Vector3(-sin(ang), 0.0, cos(ang))
 		var r0: float = rng.randf_range(0.02, 0.05)
-		var r1: float = rng.randf_range(0.14, 0.24)
-		var y1: float = rng.randf_range(0.10, 0.24)
-		var w: float = rng.randf_range(0.018, 0.030)
-		var b0: Vector3 = radial * r0 - side * w + Vector3(0.0, 0.02, 0.0)
-		var b1: Vector3 = radial * r0 + side * w + Vector3(0.0, 0.02, 0.0)
+		var r1: float = rng.randf_range(0.19, 0.30)
+		var mid_r: float = r0 + (r1 - r0) * 0.55
+		var y1: float = rng.randf_range(0.12, 0.28)
+		var w: float = rng.randf_range(0.030, 0.048)
+		var b0: Vector3 = radial * r0 + Vector3(0.0, 0.02, 0.0)
+		var m0: Vector3 = radial * mid_r - side * w + Vector3(0.0, y1 * 0.55, 0.0)
+		var m1: Vector3 = radial * mid_r + side * w + Vector3(0.0, y1 * 0.55, 0.0)
 		var tp: Vector3 = radial * r1 + Vector3(0.0, y1, 0.0)
 		st.set_normal(nrm)
 		st.set_color(leaf_base)
 		st.add_vertex(b0)
 		st.set_normal(nrm)
 		st.set_color(leaf_base)
-		st.add_vertex(b1)
+		st.add_vertex(m1)
 		st.set_normal(nrm)
 		st.set_color(leaf_tip)
 		st.add_vertex(tp)
+		st.set_normal(nrm)
+		st.set_color(leaf_base)
+		st.add_vertex(b0)
+		st.set_normal(nrm)
+		st.set_color(leaf_tip)
+		st.add_vertex(tp)
+		st.set_normal(nrm)
+		st.set_color(leaf_base)
+		st.add_vertex(m0)
 	var stem_col := Color(0.24, 0.20, 0.10)
 	var head_col := Color(0.94, 0.16, 0.10)
-	for s in range(3):
-		var ang: float = TAU * (float(s) + rng.randf_range(0.1, 0.5)) / 3.0
+	for s in range(4):
+		var ang: float = TAU * (float(s) + rng.randf_range(0.1, 0.5)) / 4.0
 		var radial := Vector3(cos(ang), 0.0, sin(ang))
 		var side := Vector3(-sin(ang), 0.0, cos(ang))
-		var top_y: float = rng.randf_range(0.30, 0.42)
-		var foot: Vector3 = radial * 0.04
-		var neck: Vector3 = radial * rng.randf_range(0.06, 0.11) + Vector3(0.0, top_y, 0.0)
-		var sw: Vector3 = side * 0.008
-		st.set_normal(nrm)
-		st.set_color(stem_col)
-		st.add_vertex(foot - sw)
-		st.set_normal(nrm)
-		st.set_color(stem_col)
-		st.add_vertex(foot + sw)
-		st.set_normal(nrm)
-		st.set_color(head_col)
-		st.add_vertex(neck)
-		for hp in range(3):
-			var ha: float = ang + TAU * float(hp) / 3.0
-			var hd := Vector3(cos(ha), 0.25, sin(ha)).normalized()
+		var top_y: float = rng.randf_range(0.46, 0.58)
+		var foot: Vector3 = radial * 0.05
+		var neck: Vector3 = radial * rng.randf_range(0.08, 0.15) + Vector3(0.0, top_y, 0.0)
+		for plane in range(2):
+			var sw: Vector3 = side * 0.010 if plane == 0 else radial * 0.008
+			st.set_normal(nrm)
+			st.set_color(stem_col)
+			st.add_vertex(foot - sw)
+			st.set_normal(nrm)
+			st.set_color(stem_col)
+			st.add_vertex(foot + sw)
+			st.set_normal(nrm)
+			st.set_color(head_col)
+			st.add_vertex(neck)
+		for hp in range(4):
+			var ha: float = ang + TAU * float(hp) / 4.0
+			var hd := Vector3(cos(ha), 0.30, sin(ha)).normalized()
 			var hperp := Vector3(-sin(ha), 0.0, cos(ha))
 			st.set_normal(nrm)
-			st.set_color(head_col * 0.85)
-			st.add_vertex(neck - hperp * 0.010)
+			st.set_color(head_col * 0.82)
+			st.add_vertex(neck - hperp * 0.014)
 			st.set_normal(nrm)
-			st.set_color(head_col * 0.85)
-			st.add_vertex(neck + hperp * 0.010)
+			st.set_color(head_col * 0.82)
+			st.add_vertex(neck + hperp * 0.014)
 			st.set_normal(nrm)
-			st.set_color(head_col * 1.08)
-			st.add_vertex(neck + hd * 0.045)
+			st.set_color(head_col * 1.10)
+			st.add_vertex(neck + hd * 0.060)
 	layer._mesh_registry[key] = st.commit()
 	return layer._mesh_registry[key]
 

@@ -38,6 +38,9 @@ extends RefCounted
 const FacePatches = preload("res://core/frame/math/icosahedral_faces.gd")
 const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
 const PropLayer = preload("res://core/world/prop_layer.gd")
+## T144: the grass law's tier profile (stop radius) drives the distant meadow
+## blend's camera-distance band, so far ground agrees with the near carpet.
+const GrassCarpet = preload("res://core/world/grass_carpet.gd")
 const TerrainProvider = preload("res://scenes/worlds/terrain_provider.gd")
 const SectorCache = preload("res://core/frame/kv/sector_cache.gd")
 const WaterKit = preload("res://core/world/water_kit.gd")
@@ -1275,6 +1278,7 @@ func _skin_material() -> ShaderMaterial:
 	_bind_worn_trails()
 	_bind_atmosphere()
 	_bind_shore()
+	_bind_meadow_far()
 	_push_ground_frame(_center_dir if _center_dir != Vector3.ZERO else _spawn_dir())
 	return _skin_mat
 
@@ -1415,6 +1419,27 @@ func _bind_shore() -> void:
 				puddle = 0.40
 		_skin_mat.set_shader_parameter("u_puddle", puddle)
 		_skin_mat.set_shader_parameter("u_puddle_tint", Vector3(0.30, 0.40, 0.48))
+
+
+## DISTANT MEADOW BLEND (T144): the terrain splat shader turns grass-splat
+## ground past the grass stop radius into meadow canopy colour (lush green /
+## olive / straw gold by the same wetness-tint dryness law the grass carpet
+## uses), so the carpet does not end on a bare scanned-tile boundary and the
+## far field costs no instances. The band rides the tier's own stop radius
+## (GrassCarpet.tier_profile): blended from 0.85x to 1.6x the radius. The
+## shader measures camera distance in view space, so the band follows the
+## camera every frame with no per-frame rebind.
+const MEADOW_FAR_STRENGTH: float = 0.86
+const MEADOW_FAR_START_K: float = 0.85
+const MEADOW_FAR_END_K: float = 1.60
+
+func _bind_meadow_far() -> void:
+	if _skin_mat == null or not _shader_has_uniform("u_meadow_far"):
+		return
+	var r: float = float(GrassCarpet.tier_profile()["radius_m"])
+	_skin_mat.set_shader_parameter("u_meadow_far", MEADOW_FAR_STRENGTH)
+	_skin_mat.set_shader_parameter("u_meadow_far_start", r * MEADOW_FAR_START_K)
+	_skin_mat.set_shader_parameter("u_meadow_far_end", r * MEADOW_FAR_END_K)
 
 
 ## Bind the terrain shader's ground tangent frame to the clipmap's current

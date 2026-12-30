@@ -47,7 +47,11 @@ const _DRIFT_READY_CAP: int = 64
 const _DRIFT_STAGE_CAP: int = 4
 const FAMILY_DEEP: int = PropLayout.FAMILY_DEEP
 const BUILD_BUDGET_MS: int = 3
-const GRASS_PER_CHUNK_CAP: int = 32000
+## T144: raised from 32,000 to 64,000 sites per chunk so the HIGH tier's
+## 62,000-site chunk budget and MEDIUM's 60,000-site budget fit under it (the
+## T143 ceiling would have clamped both back to 32,000). The per-frame derive
+## slice (GRASS_BUDGET_MS 3.0 ms) is unchanged.
+const GRASS_PER_CHUNK_CAP: int = 64000
 const TREE_SHAPE := PropLayout.TREE_SHAPE
 const NEAR_RADIUS_M: float = 220.0
 const GRASS_NEAR_M: float = 260.0
@@ -686,6 +690,7 @@ static func _grass_enqueue(layer, key: int, node: Node3D) -> void:
 		"lat_dirs": PackedVector3Array(),
 		"lat_buf": PackedFloat32Array(),
 		"lat_near": PackedByteArray(),
+		"lat_mixed": PackedByteArray(),
 		"site": {},
 	}
 
@@ -708,7 +713,10 @@ static func _grass_lattice_step(layer, key: int, job: Dictionary, t0: int, budge
 	while i < total and float(Time.get_ticks_msec() - t0) < budget_ms:
 		var u: float = float(i % n) / float(n - 1)
 		var v: float = float(int(floor(float(i) / float(n)))) / float(n - 1)
-		var dir: Vector3 = PropChunk.cell_point(key, u, v, layer.chunk_depth)
+		# T144: the grass-scoped projection folds a face-diagonal cut cell
+		# back across the face edge (no hypotenuse collapse), so the lattice
+		# and every candidate sample the cell's real triangle uniformly.
+		var dir: Vector3 = GrassCarpet.grass_point(key, u, v, layer.chunk_depth)
 		raw.append({"dir": dir, "g": layer.provider.grass_ground(dir, 0.0)})
 		i += 1
 	job["lat_i"] = i
@@ -743,7 +751,12 @@ static func _grass_lattice_step(layer, key: int, job: Dictionary, t0: int, budge
 	job["lat_raw"] = []
 	job["lat_dirs"] = dirs
 	job["lat_buf"] = buf
-	job["lat_near"] = GrassCarpet.lattice_near_water(buf)
+	var near_flags: PackedByteArray = GrassCarpet.lattice_near_water(buf)
+	job["lat_near"] = near_flags
+	# T144: nodes whose cell has disagreeing corners (splat gate, density
+	# weight or species) also take exact ground reads per candidate, so exact
+	# reads are no longer limited to the waterline.
+	job["lat_mixed"] = GrassCarpet.lattice_mixed_flags(buf, near_flags)
 	# The chunk's own grass share: how much of the lattice the splat gate and
 	# its density weight accept (zero places nothing, whatever the biome at
 	# the chunk centre says), and the falloff-weighted acceptance S -- the
@@ -843,33 +856,63 @@ static func _grass_advance(layer, budget_ms: float) -> void:
 					d_m = dir.angle_to(viewer) * layer.radius_m
 					if d_m > radius:
 						continue
-				if _scatter_refused(layer, dir, "grass") != "":
-					continue
-				var site: Dictionary = job["site"]
-				if GrassCarpet.lattice_cell_near_water(job["lat_near"], u, v):
-					# Near water: the exact ground read (water, real height,
-					# real waterline) so no blade stands under the sheet and
-					# the reed line sits on the real shore.
-					var hx: float = layer.provider.ground_height(dir)
-					if _in_standing_water(layer, dir, hx):
-						continue
-					site = layer.provider.grass_ground(dir)
-				else:
-					GrassCarpet.lattice_sample(job["lat_buf"], u, v, site)
-				if not GrassCarpet.splat_ok(site):
-					continue
-				if float(site["height"]) < sea - 0.6:
-					continue
 				var fw: float = 1.0 if viewer == Vector3.ZERO else GrassCarpet.falloff(d_m, radius)
 				var yaw_v: float = rng.randf_range(0.0, TAU)
-				var scale_v: float = rng.randf_range(0.70, 1.35)
-				if fw * GrassCarpet.density_w(site) < GrassCarpet.lot_roll(dir, yaw_v):
+				var lot: float = GrassCarpet.lot_roll(dir, yaw_v)
+				# T144: no accepted site carries a density weight above 1.0, so
+				# the steepest part of the falloff lottery rejects here -- before
+				# any exact ground read, authored-ground refusal or height read.
+				# Rejection sampling keeps the exact field density and the split
+				# derive byte-identical (same RNG draw order per survivor).
+				if fw < lot:
 					continue
+				var site: Dictionary = job["site"]
+				var is_wade: bool = false
+				var dweight: float = 1.0
+				# T144: near-water and mixed cells take the exact ground read
+				# (real gate, density, species, waterline) instead of the
+				# interpolated lattice; pure interior cells read the lattice.
+				if GrassCarpet.lattice_cell_flag(job["lat_near"], u, v):
+					site = layer.provider.grass_ground(dir)
+					if float(site["water_gap"]) < -WATER_MARGIN:
+						# T144 wading reeds: shallow standing water (0.10-1.0 m)
+						# on a cell that touches grass-splat shore is open to the
+						# reed fringe; deeper water and open-water cells refuse.
+						if GrassCarpet.wade_ok(site) and GrassCarpet.lattice_shore_grass(job["lat_buf"], u, v) >= GrassCarpet.SPLAT_MIN_GRASS:
+							is_wade = true
+							dweight = GrassCarpet.wade_weight(site)
+						else:
+							continue
+					elif not GrassCarpet.splat_ok(site):
+						continue
+					else:
+						dweight = GrassCarpet.density_w(site)
+				elif GrassCarpet.lattice_cell_flag(job["lat_mixed"], u, v):
+					site = layer.provider.grass_ground(dir)
+					if not GrassCarpet.splat_ok(site):
+						continue
+					dweight = GrassCarpet.density_w(site)
+				else:
+					GrassCarpet.lattice_sample(job["lat_buf"], u, v, site)
+					if not GrassCarpet.splat_ok(site):
+						continue
+					dweight = GrassCarpet.density_w(site)
+				if float(site["height"]) < sea - 0.6:
+					continue
+				if fw * dweight < lot:
+					continue
+				if _scatter_refused(layer, dir, "grass") != "":
+					continue
+				var scale_v: float = rng.randf_range(0.70, 1.35)
 				var h: float = layer.provider.ground_height(dir)
 				var c: Dictionary = GrassCarpet.classify(dir, site, yaw_v, detail)
 				var sp: int = int(c["species"])
 				var sp_here: float = 1.0 if viewer == Vector3.ZERO else clampf(1.0 - d_m / maxf(radius, 1.0), 0.0, 1.0)
 				var tall: float = 1.10 if sp == GrassCarpet.SPECIES_REED else 1.0
+				if is_wade:
+					# Wading reeds rise taller out of the deeper water so the
+					# stand clears the sheet instead of drowning in it.
+					tall += 0.45 * GrassCarpet.wade_depth(site)
 				blades.append({
 					"dir": dir, "h": h, "scale": scale_v * (0.86 + 0.22 * sp_here) * tall, "yaw": yaw_v,
 					"tone": c["tone"], "dry": c["dry"], "species": sp, "seed": c["seed"],

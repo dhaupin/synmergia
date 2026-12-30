@@ -221,6 +221,16 @@ uniform vec3 u_foam_color = vec3(0.80, 0.86, 0.88);
 // 0 disables (the clipmap binds the tier value only in worlds with a sea).
 uniform float u_puddle : hint_range(0.0, 1.0) = 0.0;
 uniform vec3 u_puddle_tint = vec3(0.30, 0.40, 0.48);
+// DISTANT MEADOW BLEND (T144): past the grass stop radius the splat ground
+// reads as meadow canopy colour instead of bare scanned tile. The same
+// weights the grass law uses drive it (grass channel w.r, splat wetness and
+// tint, the dry/lush patch field): lush green, olive and straw gold tones
+// that match the grass tips' own paint. u_meadow_far is the blend strength
+// (0 disables); start/end are camera distances in metres, bound by the
+// clipmap from the tier's grass stop radius (0.85x and 1.6x). No instances.
+uniform float u_meadow_far : hint_range(0.0, 1.0) = 0.0;
+uniform float u_meadow_far_start : hint_range(1.0, 400.0) = 110.0;
+uniform float u_meadow_far_end : hint_range(2.0, 800.0) = 210.0;
 
 varying vec3 v_world_pos;
 varying vec3 v_view_pos;
@@ -591,6 +601,39 @@ void fragment() {
 	// instead of one pale cutout band.
 	float hill_form = clamp((1.0 - dot(face_lit, wup)) * 4.5, 0.0, 1.0);
 	albedo.rgb *= mix(1.0, 1.0 - 0.42 * hill_form, far_mix);
+	// DISTANT MEADOW BLEND (T144): past the grass stop radius the ground
+	// reads as meadow colour from the splat, not bare scanned tile. It uses
+	// the SAME weights the grass law uses: the grass channel w.r, the splat
+	// wetness v_tint.a and tint v_tint.rgb into the GrassCarpet dryness law
+	// (moisture recovered from wet = 0.08 + 0.50 * moisture, plus the
+	// dry/lush patch field), so lush -> olive -> gold here agrees with the
+	// species of the near blades. Snow, trails and non-grass ground are left
+	// alone. Zero instances, zero extra texture fetches.
+	if (u_meadow_far > 0.001) {
+		float cam_m = length(vpos);
+		float far_w = smoothstep(u_meadow_far_start, u_meadow_far_end, cam_m);
+		float meadow_w = w.r * far_w * (1.0 - snow_cover_w) * (1.0 - trail_cover) * u_meadow_far;
+		if (meadow_w > 0.001) {
+			float m_wet = clamp(v_tint.a, 0.0, 1.0);
+			float m_moist = clamp((m_wet - 0.08) / 0.50, 0.0, 1.0);
+			float m_warm = (v_tint.r - 0.78 * v_tint.g) / 0.30;
+			float m_arid = (0.66 - m_moist) / 0.22;
+			float m_dry = clamp(max(m_warm, m_arid), 0.0, 1.0);
+			if (m_moist >= 0.68) {
+				m_dry *= 0.35;
+			}
+			m_dry *= 1.0 - clamp((m_wet - 0.55) / 0.20, 0.0, 1.0);
+			m_dry = clamp(m_dry + (patch - 0.5) * 0.30, 0.0, 1.0);
+			vec3 m_lush = vec3(0.24, 0.38, 0.15);
+			vec3 m_olive = vec3(0.50, 0.50, 0.24);
+			vec3 m_gold = vec3(0.72, 0.56, 0.28);
+			vec3 m_col = mix(m_lush, m_olive, smoothstep(0.24, 0.58, m_dry));
+			m_col = mix(m_col, m_gold, smoothstep(0.58, 0.86, m_dry));
+			float m_var = _macro_tone(field_p / (u_tile_meters * 2.1) + vec2(6.3, 4.1));
+			m_col *= 0.84 + 0.32 * m_var;
+			albedo.rgb = mix(albedo.rgb, m_col, meadow_w);
+		}
+	}
 	// THE GROUND GAIN: the day-light lift the sky law's tuning rides.
 	albedo.rgb *= u_ground_gain;
 	// THE WETNESS: rain-soaked banks and tidal rock darken and tighten.

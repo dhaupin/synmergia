@@ -126,10 +126,13 @@ func _test_tiers() -> void:
 		bool(low["flat"]) and not bool(med["flat"]) and not bool(high["flat"])
 		and float(low["detail"]) < float(med["detail"]) and float(med["detail"]) < float(high["detail"]))
 	var area: float = PropChunk.chunk_area_km2(RADIUS, 6)
-	var n_low: int = GrassCarpet.blade_target(250000.0, area, "low")
-	var n_med: int = GrassCarpet.blade_target(250000.0, area, "medium")
-	var n_high: int = GrassCarpet.blade_target(250000.0, area, "high")
-	var n_low_fixed: int = GrassCarpet.blade_target(250000.0, area, "low")
+	# T144 raised the MEDIUM/HIGH site budgets past 250k, so the ordering probe
+	# reads a dense field (900k) where the tier sites budget itself still
+	# separates the three tiers instead of the cap alone.
+	var n_low: int = GrassCarpet.blade_target(900000.0, area, "low")
+	var n_med: int = GrassCarpet.blade_target(900000.0, area, "medium")
+	var n_high: int = GrassCarpet.blade_target(900000.0, area, "high")
+	var n_low_fixed: int = GrassCarpet.blade_target(900000.0, area, "low")
 	_check("L4 per-chunk budgets are distinct and ordered (low %d, medium %d, high %d)" % [n_low, n_med, n_high],
 		n_low > 0 and n_low < n_med and n_med < n_high)
 	_check("L4 each tier honours its own cap and zero density grows nothing",
@@ -585,9 +588,11 @@ func _test_streaming() -> void:
 	for i in range(0, reed_dirs.size(), maxi(1, reed_dirs.size() / 24)):
 		var rg: Dictionary = prov2.grass_ground(reed_dirs[i])
 		line_total += 1
-		if GrassCarpet.shore_k(rg) >= GrassCarpet.REED_SHORE_MIN and GrassCarpet.splat_ok(rg):
+		# T144: a reed stands either on the land reed band where the splat
+		# says grass, or wading in the shallow standing-water band beside it.
+		if (GrassCarpet.shore_k(rg) >= GrassCarpet.REED_SHORE_MIN and GrassCarpet.splat_ok(rg)) or GrassCarpet.wade_ok(rg):
 			on_line += 1
-	_check("T9 sampled reed clumps stand on the real waterline with splat grass (%d of %d)" % [on_line, line_total],
+	_check("T9 sampled reed clumps stand on the real waterline or wade the shallow rim beside it (%d of %d)" % [on_line, line_total],
 		line_total > 0 and on_line == line_total)
 	var plume_ok: bool = lake_nodes.has("GrassSeeds")
 	_check("T10 the lake chunk carries reed plumes on the seed-head layer", plume_ok)

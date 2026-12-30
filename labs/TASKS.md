@@ -16839,6 +16839,61 @@ data record touched; no new config leaf.
 
 Report: [`labs/reports/T143-SYN-G7RSC_GRASS_CARPET.md`](./reports/T143-SYN-G7RSC_GRASS_CARPET.md).
 
+## 2026-12-30e -- T144-SYN-M3ADW -- world look round 3: meadow depth
+
+Task key: `T144-SYN-M3ADW`. Branch cut from `cairn` at `efaf29ed` (PR #451,
+round 2), merged with `origin/cairn` `bb81aac4` (PR #452, PR #453) before the
+final gates and export. No sky, atmosphere, fog, tonemap, splat texture,
+`CREDITS.md` or data record touched; no new binary texture; no new config leaf.
+
+1. **DEPTH LAW.** `grass_carpet.gd` tiers: MEDIUM 740k sites/km2 / cap 60,000
+   (field 518k with the 0.7 grass mult, was 164k), HIGH 760k / 62,000 (was
+   280k / 31k), LOW unchanged; `GRASS_PER_CHUNK_CAP` 32,000 -> 64,000, 3.0 ms
+   budget kept; lattice 9x9 -> 13x13. `GrassCarpet.grass_point` folds
+   over-diagonal points on face-diagonal cut cells inside the real triangle
+   (`PropChunk.cell_point` untouched). `lattice_mixed_flags` + exact reads on
+   mixed / near-water cells, cheap lattice on pure cells; lottery reject
+   before any ground read.
+2. **PLANTS.** 17-blade lush / gold clumps (34 tris), 9-blade reeds, seed
+   plume clumps (3 stalks, crossed rachis + 8 spikelets, 0.92 m), blossom
+   clumps (3 stems, 8-petal heads, 0.32 m spread), red accent plants (rosette
+   + 4 crimson spikes); `BLOOM_PINK` / `BLOOM_PURPLE`, `drift_roll` ~40 m
+   field, drifts 16.9% vs 2.1% bloom rate. Zero textures, WebGL2 safe.
+3. **FAR BLEND.** `terrain_splat.gdshader`: `u_meadow_far` + start / end
+   (3 samplers unchanged) mixes albedo to lush -> olive -> gold from grass
+   weight, wetness, tint warmth and patch; clipmap binds 0.86 over 0.85-1.60
+   x tier radius (LOW 59.5-112, MEDIUM 110.5-208, HIGH 178.5-336 m).
+4. **WADING REEDS.** `wade_depth / wade_ok / wade_weight`: reeds stand in
+   0.10-1.00 m standing water, refused sand pond bed allowed when
+   `lattice_shore_grass >= 0.38`; soft land edge `0.45 + 0.55 x shore_k`;
+   water sheet and 0.35 m clearance unchanged. Lake chunk 2,581 reeds (2,101
+   wading, 797 in the sheet band) beside 1,804 lush.
+5. **FRAMES + RECEIPT.** Viewed `compare-noon`, `compare-close`,
+   `after-closeups`, `tiers` (HIGH + LOW) and the in-browser WebGL2 frame
+   (`web.jpg`, cloud Chromium, noon via JS clock shift, MEDIUM by the 1280x719
+   canvas law, carpet only partly derived at 1 fps). Perf vs `efaf29e`
+   (lavapipe, shared VM load 3-6): spawn 1,612 -> 2,175 ms, 1,006 -> 1,013
+   draw calls, 2.64M -> 6.66M primitives, 142.94 -> 145.06 MB video mem,
+   14,480 -> 44,987 instances; hill 1,708 -> 2,435 ms, 654 -> 658 calls,
+   2.67M -> 6.20M, 145.52 -> 148.12 MB, 14,689 -> 47,127 instances. MEDIUM
+   spawn band 21,422 base clumps (was 6,856; control 37,791). HIGH 136-139k
+   instances / 17.9-18.3M primitives; LOW 1.2-1.4k instances / 1.43-1.66M.
+6. **GATES.** import 0 errors; smoke 25/0 (131 s; 25/0 again after the merge,
+   186 s); touched 8/0 (`test_meadow_depth_t144` new 48/0,
+   `test_grass_carpet_t143` 61/0, `test_terrain_splat_skin` 135 green,
+   `test_prop_module_split`, `test_foliage_look`, `test_grass_carpet_settles`,
+   `test_grass_night`, `test_quality_tier`); `--lint-sets` OK (832 names, 885
+   runnable, 53 pinned after the merge; 831 / 884 before);
+   `check_docs_links.py` OK (385 files); `task_ids.py check` OK (110 rows, max
+   T145); `npm run check:data` OK (58 categories, 104 leaves); `sync:data`
+   timestamp-only change reverted; `test:codex-graph` 14/0; `verify:codex`
+   18/0; tsc exit 0; tresridge lint 1,449 records / 3,608 edges, 0/0, graph
+   0/0/0 (1 not inferable); web shell runtime + check OK; web export OK
+   (re-exported after the merge), pack 36,387,576 bytes (pre-merge 36,378,668;
+   round 2 36,368,652), `web/game.pck.hash`
+   `f0e2b136779160674acf528dc66c52945ac2892744a7064735921752d940faf1`
+   (pre-merge `7c45dba1...`).
+
 ## 2026-12-30f -- T145-SYN-4BFK9 -- scale round 4 item 4: real-network path, two-runner attempt, churn mesh rungs
 
 Task key: T145-SYN-4BFK9. Branch `freebuff/scale-round4-item4-real-network`
