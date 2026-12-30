@@ -57,7 +57,7 @@ changes (listed below); four were data-only cuts.
 | Leaf | Dead reader finding | Action |
 |---|---|---|
 | `items/item_tallow_candle.tres` | No light system or runtime consumer; only listed as an `ITEM_EXEMPT` test exemption. | **Cut record.** Code change: removed the stale exemption from `game/tests/test_data_graph_walker.gd` and `game/tests/test_data_naming_lint.gd`. |
-| `models/blocks/block_ref_cube.tres` + `block_ref_cube.glb` | No runtime record places it; only `scripts/blender_smoke_test.sh` produced/copied the calibration cube into `game/data/models`. | **Cut `.tres` and unregistered `.glb`.** Code change: `scripts/blender_smoke_test.sh` now stages its cube at `game/blender_smoke_cube.glb` and removes it after import, keeping `data/models` registrable. |
+| `models/blocks/block_ref_cube.tres` + `block_ref_cube.glb` | No runtime record places it; only `scripts/blender_smoke_test.sh` produced/copied the calibration cube into `game/data/models`. | **Cut `.tres` and unregistered `.glb`.** Code change: `scripts/blender_smoke_test.sh` now stages its cube at `game/blender_smoke_cube.glb` and removes it after import, keeping `data/models` registrable; `test_model_lod.gd` registry pin updated 104 -> 103 and `game/data/models/README.md` row removed. |
 | `targets/target_dwelling.tres` | `TargetingManager.TYPE_DEFAULT[8] = "dwelling"`, but `EntityType.DESTRUCTIBLE = 8` is never assigned at runtime and no runtime caller requests the schema. | **Cut record.** Code change: removed `8: "dwelling"` from `TYPE_DEFAULT` in `game/core/targeting/targeting_manager.gd`; updated target-schema comments and removed the dead fixture from `test_action_menu_verbs.gd`. |
 | `security/gates/gate_qos_trade.tres` | `GateService` loads every gate, but no runtime `QoSService.rate_limit(..., "trade")` call exists. | **Cut record.** No runtime code change; added cut assertions to `test_dead_content_wiring.gd`. |
 | `security/gates/gate_qos_item_action.tres` | No runtime `QoSService.rate_limit(..., "item_action")` call exists. | **Cut record.** No runtime code change; added cut assertions. |
@@ -112,7 +112,7 @@ active test fixture, not an unread runtime record.
 
 - Godot import: exit 0, 0 script/parse errors (only the benign host fontconfig
   notice).
-- smoke set: 25/25 passed.
+- smoke set: 25/25 passed; `test_model_lod` pass (registry pin 103).
 - `--lint-sets`: OK (825 names declared, 878 runnable tests, 53 pinned).
 - `python3 scripts/check_docs_links.py`: OK (367 files).
 - `python3 scripts/task_ids.py check`: OK (106 rows, max T141 after this row).

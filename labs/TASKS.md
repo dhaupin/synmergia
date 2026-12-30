@@ -16407,7 +16407,8 @@ Task key: `T141-SYN-M8BQZ`. Branch cut from latest `cairn` at `32e0fd8a`
    `gate_qos_trade.tres`, `gate_qos_item_action.tres`, and the `arena`/`raid`
    instance-type TTL leaves. Code/fixture changes: removed stale test
    exemptions; redirected `scripts/blender_smoke_test.sh` to stage the
-   calibration cube at `game/blender_smoke_cube.glb` and clean it up; removed
+   calibration cube at `game/blender_smoke_cube.glb` and clean it up; updated
+   `test_model_lod` registry pin 104 -> 103 and the models README; removed
    `8: "dwelling"` from `TargetingManager.TYPE_DEFAULT`; updated target-schema
    comments/fixtures, TTL fallback tests, and the dead-content receipt. Corrected
    non-dead reader metadata for `physics_layers_main` (`LayerProfile.get_profile`),

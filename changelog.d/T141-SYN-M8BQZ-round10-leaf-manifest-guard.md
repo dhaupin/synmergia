@@ -4,4 +4,4 @@
 
 ### Changed
 
-- **Dead-reader cuts (T141-SYN-M8BQZ).** Round 10 cut seven unread runtime-config records: `item_tallow_candle`, `block_ref_cube` (and its smoke calibration `.glb`, with `scripts/blender_smoke_test.sh` now staging outside `data/models`), `target_dwelling`, `gate_qos_trade`, `gate_qos_item_action`, and the `arena`/`raid` instance TTL leaves. Graph: 58 families, 1436 records, 3597 Codex edges, 104 orphans/leaves, 0 non-leaf orphans, 0 dangling, baselines `[]`; leaf manifest guard OK.
+- **Dead-reader cuts (T141-SYN-M8BQZ).** Round 10 cut seven unread runtime-config records: `item_tallow_candle`, `block_ref_cube` (and its smoke calibration `.glb`, with `scripts/blender_smoke_test.sh` now staging outside `data/models`, `test_model_lod` registry pin 104 -> 103), `target_dwelling`, `gate_qos_trade`, `gate_qos_item_action`, and the `arena`/`raid` instance TTL leaves. Graph: 58 families, 1436 records, 3597 Codex edges, 104 orphans/leaves, 0 non-leaf orphans, 0 dangling, baselines `[]`; leaf manifest guard OK.
