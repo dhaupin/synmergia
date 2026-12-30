@@ -420,6 +420,25 @@ the staged project). The rebase left them in the PR gate, un-gated, which would
 have run them on every PR -- the opposite of the nightly split. Nothing was
 dropped and nothing stays in the PR gate.
 
+### Measured with the gate in place (831 tests, 8 groups, worst case)
+
+| job | wall |
+| --- | --- |
+| plan | 17 s |
+| mesh soak (6x100 + wide) | 7 s (step-gated, still posted) |
+| godot (g7) | 3m56s |
+| godot (g8) | 4m14s |
+| godot (g6) | 4m28s |
+| godot (g2) | 4m45s |
+| godot (g1) | 4m56s |
+| godot (g3) | 5m24s |
+| godot (g4) | 6m27s |
+| godot (g5) | 7m39s |
+| **Godot Tests** (the gate) | **4 s** |
+| **run, created to completed** | **8m31s**, 18 checks, all pass |
+
+The gate is 4 s of a runner and it is the only name a rule needs.
+
 ### Housekeeping this round
 
 - The task key moved `T160-SYN-DNRZP` -> `T162-SYN-8FVFD`: the security lane

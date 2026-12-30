@@ -232,8 +232,6 @@ func _run() -> void:
 		"session kept=%s, zone='%s', moved since hit %.3f m" % [
 			str(kept_at_90), str(zm.get_entity_zone_id(hero)),
 			hero.global_position.distance_to(pos_before)])
-	if sweep_timer != null:
-		sweep_timer.paused = false
 
 	# 89 s after the hit: still inside the window.
 	ins._age_dungeon_session(room, 0.0, AFK_WINDOW_S - 1.0)
