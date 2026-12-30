@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "taiga_stela_trapper_talk"
+npc_id = "npc_taiga_stela_trapper"
+display_name = "Torv, the Stela Trapper"
+nodes = [
+    {
+        "speaker": "Stela Trapper",
+        "text": "Cold cuts clean and the pines hide more than they show. Speak your business before the light goes.",
+        "choices": [
+            {"text": "What is the Frostpine Stela?", "next_node": 1},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Stela Trapper",
+        "text": "The Frostpine Stela is a tall carved stone standing alone on the cold blue-green taiga shoulder of the Home Ring, where the pines grow thin against the snow. It was raised when the snowline was lower, and it still marks the old boundary between the taiga and the tundra. Trappers and woodcutters work the lower stands, and whoever passes in the first snow keeps its footing ringed with pebbles clear.",
+        "place_id": "zone_biome_taiga_stela",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    }
+]

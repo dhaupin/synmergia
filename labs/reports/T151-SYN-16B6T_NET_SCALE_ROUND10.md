@@ -1,7 +1,7 @@
 # T151-SYN-16B6T -- Net scale round 10: production shard memory cut, 50 ms shard tick budget, 30-minute soak
 
 Task key: T151-SYN-16B6T. Branch: `freebuff/t151-syn-16b6t-scale-round10`
-(off `cairn` at `5291af43`, merged forward with `cairn` at `733d6bc9`). PR: #466.
+(off `cairn` at `5291af43`, merged forward with `cairn` at `733d6bc9` and then `b9927770`). PR: #466.
 
 ## Result in one paragraph
 

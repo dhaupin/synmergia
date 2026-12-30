@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_cairn_watcher_hint_back"
+hint_return = "arrived"
+dialogue_id = "gull_cairn_watcher_talk"
+node_index = 0
+speaker = "Cairn Watcher"
+priority = 3
+text = "You went to {hinted_place} -- {hinted_detail}. The cairns on this plateau do not move, but a person who has walked that far comes back with different eyes. Tell me what you saw out there."

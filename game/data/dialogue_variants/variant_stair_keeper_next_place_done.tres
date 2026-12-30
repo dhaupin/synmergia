@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_stair_keeper_next_place_done"
+next_unwalked = "none"
+dialogue_id = "highlands_stair_keeper_talk"
+node_index = 2
+speaker = "High Tarn Stair Keeper"
+priority = -1
+text = "You have walked every place the record keeps, higher and lower than my stair. The record says: {next_unwalked}. Rest by the embers; the wind can wait for once."

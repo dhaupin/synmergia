@@ -200,6 +200,18 @@ const PINS := {
 	"variant_tidewright_next_place": "Where should you walk? I know the yard and the moor bank and the fence that keeps them apart, and that is about the reach of me. The record says: {next_unwalked}. Go and see what stands there, and come back with your boots dry.",
 	"variant_tidewright_next_place_done": "You have walked every place the record keeps -- more ground than my fence ever held. The record says: {next_unwalked}. Rest your boots while the timber dries.",
 	"variant_tidewright_hint_back": "You asked where to walk and came back from {hinted_place} -- {hinted_detail}. Good. I have fitted a fence to less sure feet than yours. Sit by the tar bucket and tell me what the road is like.",
+	"variant_moor_keeper_next_place": "Where should you walk? I know the gulls and the moor pin and the black sand, and the rest is beyond my rock. The record says: {next_unwalked}. Go put your boots on it and come back and tell me what the wind left there.",
+	"variant_moor_keeper_next_place_done": "You have walked every place the record keeps, and the gulls have seen more of it than I have. The record says: {next_unwalked}. Sit by the moor pin and let the wind rest you.",
+	"variant_moor_keeper_hint_back": "You asked where to walk, and you went to {hinted_place} -- {hinted_detail}. The gulls kept their ledges while you were gone. That is a fair trade for a walk.",
+	"variant_cairn_watcher_next_place": "The plateau is quiet, but the world past it is not. I keep the cairns, not the map, so read the record: {next_unwalked}. Climb down and walk it, then come back and tell me what you saw.",
+	"variant_cairn_watcher_next_place_done": "Every place the record keeps has known your steps. The record says: {next_unwalked}. Stay on the plateau a while and watch the strait with me.",
+	"variant_cairn_watcher_hint_back": "You went to {hinted_place} -- {hinted_detail}. The cairns on this plateau do not move, but a person who has walked that far comes back with different eyes. Tell me what you saw out there.",
+	"variant_gateward_next_place": "The gate is watched, not the whole road. I know the cairns and the holds, and the record keeps the rest: {next_unwalked}. Walk it, and the gate will hear your boots on the way back.",
+	"variant_gateward_next_place_done": "You have walked every place the record keeps, and the road has fewer corners for you now. The record says: {next_unwalked}. Stand a while by the gate and let the wind pass.",
+	"variant_gateward_hint_back": "You asked where to walk, and you went to {hinted_place} -- {hinted_detail}. The gate does not open for everyone, but it notes who comes back. You came back.",
+	"variant_stair_keeper_next_place": "The stair climbs higher than my lantern reaches, and the record keeps the places beyond it. Read what it says: {next_unwalked}. Go and walk it, then warm your hands by the embers.",
+	"variant_stair_keeper_next_place_done": "You have walked every place the record keeps, higher and lower than my stair. The record says: {next_unwalked}. Rest by the embers; the wind can wait for once.",
+	"variant_stair_keeper_hint_back": "You went out to {hinted_place} -- {hinted_detail}. The embers had burned low by the time you came back. Sit down and tell me what the road showed you.",
 }
 
 const VOICE_FORBIDDEN := ["tech", "magic", "god", "ai ", " sentience", "pvp"]
