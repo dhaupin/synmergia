@@ -19,6 +19,7 @@ extends SceneTree
 
 const QuestData = preload("res://core/schemas/quest_data.gd")
 const DialogueData = preload("res://core/schemas/dialogue_data.gd")
+const LevelCurve = preload("res://core/progression/level_curve.gd")
 
 const PLAYER_ID := "r22_world_quests_probe"
 const CHAINS := [
@@ -53,6 +54,62 @@ const CHAINS := [
 			{"id": "quest_gloam_boar_cull", "type": "KILL", "target": "thistle_boar", "count": 2, "gold": 40, "xp": 120, "item": "", "faction": ""},
 			{"id": "quest_gloam_iron_seam", "type": "COLLECT", "target": "res_iron_ore", "count": 3, "gold": 50, "xp": 120, "item": "", "faction": ""},
 			{"id": "quest_gloam_warn_lane", "type": "TALK", "target": "npc_meadowhaven_fieldward", "count": 1, "gold": 60, "xp": 140, "item": "potion_health_small", "faction": ""},
+		],
+	},
+	# --- Round 24: five more three-step chains in zones that had none ---
+	{
+		"key": "dark_highlands",
+		"zone": "zone_dark_highlands",
+		"giver": "npc_highlands_gateward",
+		"tree": "highlands_gateward_talk",
+		"quests": [
+			{"id": "quest_highlands_cairn_count", "type": "KILL", "target": "wolf", "count": 3, "gold": 60, "xp": 140, "item": "", "faction": ""},
+			{"id": "quest_highlands_ember_iron", "type": "COLLECT", "target": "res_iron_ore", "count": 3, "gold": 70, "xp": 170, "item": "", "faction": ""},
+			{"id": "quest_highlands_gate_oath", "type": "TALK", "target": "npc_highlands_stair_keeper", "count": 1, "gold": 95, "xp": 230, "item": "potion_health_small", "faction": "faction_human"},
+		],
+	},
+	{
+		"key": "root_camp",
+		"zone": "zone_deep_root_camp",
+		"giver": "npc_deep_warden",
+		"tree": "deep_warden_greeting",
+		"quests": [
+			{"id": "quest_root_moss_light", "type": "COLLECT", "target": "res_gloam_spore", "count": 2, "gold": 65, "xp": 150, "item": "", "faction": ""},
+			{"id": "quest_root_crab_count", "type": "KILL", "target": "rust_root_crab", "count": 2, "gold": 75, "xp": 175, "item": "", "faction": ""},
+			{"id": "quest_root_thornhide_lip", "type": "KILL", "target": "depths_thornhide", "count": 1, "gold": 110, "xp": 260, "item": "potion_health_small", "faction": "faction_human"},
+		],
+	},
+	{
+		"key": "verdant_shrine",
+		"zone": "zone_biome_jungle_shrine",
+		"giver": "npc_jungle_shrine_keeper",
+		"tree": "jungle_shrine_keeper_talk",
+		"quests": [
+			{"id": "quest_shrine_outer_briars", "type": "KILL", "target": "blight_lizard", "count": 3, "gold": 60, "xp": 150, "item": "", "faction": ""},
+			{"id": "quest_shrine_old_stone_moss", "type": "COLLECT", "target": "res_mooncap", "count": 2, "gold": 70, "xp": 170, "item": "", "faction": ""},
+			{"id": "quest_shrine_pilgrim_word", "type": "TALK", "target": "npc_meadowhaven_fieldward", "count": 1, "gold": 100, "xp": 250, "item": "potion_health_small", "faction": "faction_human"},
+		],
+	},
+	{
+		"key": "golden_veldt",
+		"zone": "zone_biome_savanna_totem",
+		"giver": "npc_savanna_veldt_herder",
+		"tree": "savanna_veldt_herder_talk",
+		"quests": [
+			{"id": "quest_veldt_herd_guards", "type": "KILL", "target": "mirage_hound", "count": 3, "gold": 65, "xp": 150, "item": "", "faction": ""},
+			{"id": "quest_veldt_cord_and_sinew", "type": "COLLECT", "target": "res_kelp_fiber", "count": 2, "gold": 75, "xp": 175, "item": "", "faction": ""},
+			{"id": "quest_veldt_totem_watch", "type": "KILL", "target": "tusker_sow", "count": 1, "gold": 105, "xp": 255, "item": "potion_health_small", "faction": "faction_human"},
+		],
+	},
+	{
+		"key": "frostpine_stela",
+		"zone": "zone_biome_taiga_stela",
+		"giver": "npc_taiga_stela_trapper",
+		"tree": "taiga_stela_trapper_talk",
+		"quests": [
+			{"id": "quest_stela_owl_count", "type": "KILL", "target": "shrike_owl", "count": 3, "gold": 70, "xp": 160, "item": "", "faction": ""},
+			{"id": "quest_stela_trap_timber", "type": "COLLECT", "target": "res_timber", "count": 2, "gold": 80, "xp": 185, "item": "", "faction": ""},
+			{"id": "quest_stela_snowline_word", "type": "TALK", "target": "npc_gloamwood_woodcutter", "count": 1, "gold": 115, "xp": 270, "item": "potion_health_small", "faction": "faction_human"},
 		],
 	},
 ]
@@ -359,7 +416,7 @@ func _run() -> void:
 						bad.append("%s: COLLECT item %s missing" % [qid, target])
 					else:
 						var dropped := false
-						for loot_id in ["loot_meadow_litter", "loot_gloam_litter", "loot_wolf", "loot_boar_tusks"]:
+						for loot_id in ["loot_meadow_litter", "loot_gloam_litter", "loot_wolf", "loot_boar_tusks", "loot_bloom_corruption", "loot_coast_bounty", "loot_sunken_salvage"]:
 							var loot_path := "res://data/loot_tables/%s.tres" % str(loot_id)
 							if not ResourceLoader.exists(loot_path):
 								continue
@@ -415,7 +472,7 @@ func _run() -> void:
 				if str(qdata.faction_reward) != reward_faction or int(qdata.faction_amount) <= 0 or ds.get_faction(reward_faction) == null:
 					bad.append("%s: faction reward %s does not resolve" % [qid, reward_faction])
 	_check(bad.is_empty(), "all %d quest records have placed givers, resolving steps, offer/turn-in dialogue and real rewards" % total_quests, str(bad))
-	_check(total_quests == 9, "three chains of three quests are authored (got %d)" % total_quests)
+	_check(total_quests == 24, "eight chains of three quests are authored (got %d)" % total_quests)
 
 	# --- B. LIVE FLOW PER CHAIN: accept via dialogue, real event, reload, pay once
 	for chain in CHAINS:
@@ -477,6 +534,8 @@ func _run() -> void:
 
 			var gold_before: int = int(pm.gold)
 			var xp_before: int = int(pm.experience)
+			var level_before: int = int(pm.level)
+			var xp_cost_before: int = int(pm.experience_to_next_level)
 			var potions_before := _potion_count()
 			var resp_before: int = fsvc.get_reputation(PLAYER_ID, str(spec["faction"])) if str(spec["faction"]) != "" else 0
 			var reward_count_before := _reward_log.count(qid)
@@ -485,8 +544,18 @@ func _run() -> void:
 			_check(turned_in and int(st.get("state", -1)) == QuestData.QuestState.REWARDED, "%s: %s turned in through the giver's COMPLETE_QUEST choice" % [key, qid])
 			_check(int(pm.gold) - gold_before == int(spec["gold"]) and int(_body.gold) >= int(spec["gold"]),
 				"%s: %s pays gold once (+%d, got +%d)" % [key, qid, int(spec["gold"]), int(pm.gold) - gold_before])
-			_check(int(pm.experience) - xp_before == int(spec["xp"]),
-				"%s: %s pays xp once (+%d, got +%d)" % [key, qid, int(spec["xp"]), int(pm.experience) - xp_before])
+			# The reward pays exactly spec["xp"]. A level-up subtracts the level
+			# cost from the experience field (PlayerManager.level_up_function),
+			# so the expected field is the award folded through the real curve.
+			var xp_expect: int = xp_before + int(spec["xp"])
+			var level_expect: int = level_before
+			var cost_cur: int = xp_cost_before
+			while xp_expect >= cost_cur and level_expect < LevelCurve.max_level():
+				xp_expect -= cost_cur
+				level_expect += 1
+				cost_cur = int(LevelCurve.level_cost(level_expect))
+			_check(int(pm.level) == level_expect and int(pm.experience) == xp_expect,
+				"%s: %s pays xp once (+%d, level %d -> %d, exp %d -> %d)" % [key, qid, int(spec["xp"]), level_before, int(pm.level), xp_before, int(pm.experience)])
 			var reward_item := str(spec["item"])
 			if reward_item != "":
 				_check(_potion_count() - potions_before == 1, "%s: %s pays %s into the real bag (+1)" % [key, qid, reward_item])

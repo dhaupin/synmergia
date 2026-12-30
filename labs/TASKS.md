@@ -18,6 +18,73 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-30 -- Experiences round 4, phase 1: a durable home for mail and housing (T159-SYN-N168D)
+
+Task key: `T159-SYN-N168D`
+Branch: `freebuff/t159-syn-experiences-round4`
+
+1. **THE DIAGNOSIS WAS RIGHT, AND IT WAS A STORE-NAME BUG.** 69 files build a
+   `DictStore`; 68 of them build it with NO NAME, so every one of those rows
+   lands in the `"default"` store -- which `BackendFactory` registers with the
+   PLAIN memory backend even when every other store name is durable. A row
+   written there dies with the client process. The "restart receipts" for mail
+   (`test_mail_service`) and housing (`test_housing_ownership`) passed because
+   they built a second SERVICE INSTANCE in the SAME process: same RAM, same
+   store, no restart. `STORE_MANIFEST` named 69 stores and only 7 had a
+   consumer; `DURABLE_STORES` named 12 and 4 of those had none.
+2. **MAIL AND HOUSING NOW OWN NAMED DURABLE STORES.** `MailService.STORE_NAME
+   = "mail"`, `HousingService.STORE_NAME = "housing"`, both added to
+   `DURABLE_STORES` + `STORE_MANIFEST`. Every write goes through ONE `_commit()`
+   that batches the service's whole row set in a single `save_batch` (mailboxes
+   + receipts; owned + visitors + receipts), and every load goes through ONE
+   `_load_all()` (`get_many`), so a crash cannot land half a deed. The per-door
+   `_save_owned()` / `_save_visitors()` / `_save_receipts()` helpers are gone;
+   the five deed doors (list, unlist, sale, demolish, relocate) now write AFTER
+   their receipt so the receipt and the deed land together.
+3. **THE RECEIPT IS A REAL SECOND PROCESS.** `game/tests/durable_restart.gd`
+   spawns the engine again (`--headless --quiet --script <test> --
+   --durable-child <scenario> --answer-file <path>`) with `SYN_DURABLE=1` and a
+   per-run `SYN_SNAPSHOT_ROOT`; the test's `_init()` runs ONE scenario in the
+   child and writes its answer to a file. Mail: process A sends a parcel+25
+   gold, process B reads it back with its cash and receipt (measured: two
+   distinct pids, neither the parent's). Housing: process A stamps a deed and a
+   receipt in one commit, process B reads the owner, the price and the receipt
+   kind. Both tests ALSO run the negative control -- the same two processes on
+   the unnamed `"default"` store -- and it loses the row, which is what makes
+   the receipt non-vacuous.
+4. **A SECOND READER WAS FOUND BY THE RENAME.** `DialogService._local_deed_plot`
+   read `housing:owned` through the UNNAMED store, so the Concord Herald's deep
+   answers went blind to a held deed the moment housing named its store (on the
+   memory backend the two names only alias by accident). It now reads
+   `DictStore.new(HousingSvc.STORE_NAME)`. `test_world_lore_receipt` and
+   `test_dialogue_weather_variants` were red until it did -- the rename was the
+   test.
+5. **TESTS THAT SEEDED HOUSING ROWS NOW SEED THE NAMED STORE.** Six suites
+   (`test_housing_plot`, `test_housing_persistence`, `test_housing_gaps`,
+   `test_housing_door_furnishings`, `test_dialogue_weather_variants`,
+   `test_world_lore_receipt`) wrote `housing:*` through `DictStore.new()`; they
+   now go through `game/tests/store_probe.gd` (`StoreProbe.of(<service path>)`),
+   which asks the SERVICE for its store name instead of spelling it again.
+6. **THE GATE: `test_durable_stores`** (in `[smoke]` and `[economy]`). A. every
+   durable name is a manifest key and no name is listed twice. B. every durable
+   name has a consumer; the four legacy names that have none
+   (`inventories, equipment, vaults, sessions`) are PINNED, so the list can only
+   shrink. C. mail/housing declare their names and are durable. D. no file
+   writes a named service's key prefix through the unnamed store. E. the
+   phantom manifest count (62 keys no code names) is a ratchet. Fails-first
+   proven twice: reverting the DialogService reader reds leg D; deleting
+   `"mail"` from `DURABLE_STORES` reds leg C.
+7. **RECEIPTS.** `test_mail_service` 30/30, `test_housing_ownership` 30/30,
+   `test_housing_plot` 63/63, `test_housing_persistence` 17/17,
+   `test_housing_gaps` 30/30, `test_housing_door_furnishings` 41/41,
+   `test_world_lore_receipt` 20/20, `test_dialogue_weather_variants` 53/53,
+   `test_durable_stores` 8/8, `--lint-sets` OK (839 names, 55 pinned).
+8. **STILL OPEN (phase 2).** 47 services still build an unnamed `DictStore`
+   (`inventories`, `vaults`, `equipment` are the ones a player would miss
+   first); the 62 phantom manifest keys are counted but not retired, because
+   pruning a name is only safe once nothing asks for it dynamically. Both are
+   now visible to the gate instead of invisible.
+
 ## 2026-12-24b -- Art lane: 374 record icons in 4x4 sheets, 11 furnishing props, 18 NPC bodies (T083-SYN-VT5E9)
 
 Task key: `T083-SYN-VT5E9`
@@ -18383,8 +18450,10 @@ off `cairn` at `b7c3e9e0`. No version bump or publish.
 8. **PENDING REAL-INTERNET RECEIPT.** Unchanged: real-internet test remains
    PENDING / NOT MEASURED / NOT CLAIMED in
    `labs/reports/T145-SYN-4BFK9_REAL_INTERNET_PENDING_RECEIPT.md`; needs a
-   second machine with public IPv4. 50 x 100 = 5,000 real clients NOT run and
-   NOT claimed. Hard stalls were not rerun after the final code change.
+   second machine with public IPv4. This T157 round did not run 50 x 100 = 5,000 real
+   clients; merged T151 round 11 (2026-12-30t) covers its 4-core packed
+   25 x 100 / 50 x 100 rungs. Hard stalls were not rerun by T157 after the
+   final code change.
 9. **CHECKS.** `sh scripts/mesh_tick_budget_test.sh` 9/9 (digest
    `d625ad83a6ad1088d9ceb36f5c527885f511e63a8b29aba0cd473bc07c88e11f`);
    `test_mesh_coordinator_tick.gd` 43/0; `python3
@@ -18395,3 +18464,338 @@ off `cairn` at `b7c3e9e0`. No version bump or publish.
    diff/ASCII checks and CI on the PR.
 
 Report: [`labs/reports/T157-SYN-ZPJ83_NET_SCALE_ROUND11.md`](./reports/T157-SYN-ZPJ83_NET_SCALE_ROUND11.md).
+## 2026-12-30p -- T157-SYN-757ME -- data lane round 11: leaf reader reachability guard and quest audit
+
+Task key: `T157-SYN-757ME`. Branch cut from `cairn` head `b7c3e9e0` (PR #469,
+world lane round 22; includes terrain round 20 #465 and world round 21 #468).
+
+1. **BOOT-REACHABILITY GUARD.** Added `scripts/leaf_reachability.mjs`: static
+   boot graph from 114 autoloads in `game/project.godot` + main scene
+   `res://ui/menus/main_menu.tscn`, traversing literal `res://` script/scene
+   references, `class_name` references, autoload references and scene
+   `ext_resource` paths. `scripts/check_leaf_manifest.mjs` (in `check:data`)
+   now requires each manifest reader file in that reachable set and its symbol
+   to have a boot-reachable callsite (identifier outside its definition, or an
+   explicit literal `call`/`call_deferred`/`callv`). 104/104 leaves pass.
+   Six break proofs (reader file gone, symbol gone, reader file unreachable,
+   symbol no callsite, new undeclared leaf, leaf gains edge) all fail exit 1;
+   restored tree exit 0.
+2. **CAUGHT LEAVES FIXED.** `DataService._load_category` now has explicit
+   `"containers": load_containers()` and `"quality": load_quality()` match
+   branches (previously reached only through `call("load_" + cat)`), covering
+   `container_configs` and the three quality leaves. `worlds/world_bench.tres`
+   re-declared on `game/core/frame/srv/world_registry.gd#load_worlds` (called
+   by `WorldService._bind_registry_seed` at boot). Other 99 kept.
+3. **QUEST AUDIT (WORLD ROUND 22).** All 9 quests: objectives resolve through
+   `objectives.record_id` edges (0 dangling), givers/turn-in/chain/NPC include
+   edges resolve, rewards agree with scalar fallbacks and item/faction targets
+   resolve, all 9 `completion_reaction` lines read by QuestService and QuestUI,
+   all icon files exist. Fixed one graph gap: added optional
+   `quests.faction_reward -> factions` edge for the two Alliance-reputation
+   quests (+2 Codex links). Named follow-ups: quest `icon_path`/`map_marker`
+   have no runtime reader (test/Codex-only); dialogue `action_data.quest_id`
+   is not a graph edge; `world_bench` DEV_ONLY fixture still lives in runtime
+   data.
+4. **GRAPH AND PINS.** Relations: 58 families, 132 edges + 3 path edges (135
+   total), 0 baselines, 104 leaves. Codex graph: 1516 records, 4410 edges
+   (+2), 104 orphans/leaves, 0 check-first, 0 non-leaf orphans, 0 dangling;
+   family hash `a2c34c0171dd72186e8845f77be30e61f170a0eff2cf34863852a1f10abf11bb`.
+   Pins updated in `test_data_graph_receipt.gd` (EDGE_COUNT 135, edge hash),
+   `test_data_graph_walker.gd` (135), `scripts/test_codex_graph.mjs` (totals,
+   hashes, faction links, world_bench reader), `src/data/godot_data.json`,
+   `labs/data-authoring-baseline.md`.
+5. **GATES.** import 0 errors; smoke 25/0; focused receipts pass
+   (`test_data_graph_receipt`, `test_data_graph_walker`, `test_world_quests`,
+   `test_data_naming_lint`, `test_gate_service`, `test_model_lod`,
+   `test_bench_boot_law`, `test_village_frames`, quest chain/reload/UI tests);
+   `--lint-sets` OK; docs links OK; task IDs OK; `sync:data` + `check:data` OK
+   (58 categories, manifest 104/104 with reachability); `test:codex-graph`
+   16/0; `verify:codex` 18/0; `check:docs-graph` OK; tresridge lint 58
+   families, 1516 records, 4393 edges, 0/0; graph `--against` 0/0/0 + 1 not
+   inferable; `tsc --noEmit` clean; web export `DONE`. No frames viewed (no UI
+   or look change).
+
+Report: [`labs/reports/T157-SYN-757ME_DATA_LEAF_REACHABILITY.md`](./reports/T157-SYN-757ME_DATA_LEAF_REACHABILITY.md).
+
+## 2026-12-30q -- T158-SYN-ETZ54 -- world lane round 23: quest finding (icons, markers, giver badge, faction standing)
+
+Task key: `T158-SYN-ETZ54`. Branch `freebuff/t158-syn-round23` off `cairn` at
+`259637d1d7a75fd5e112704b63da7eb8c18627b3` (data round 11).
+
+1. **QUEST FINDING READERS.** `QuestUI.quest_icon_texture()` loads
+   `QuestData.icon_path` with a real waypoint icon default and shared
+   placeholder fallback; journal ACTIVE/COMPLETE row buttons draw the icon and
+   the detail adds a direct `QuestIcon` TextureRect. `QuestMapPins.marker_for`
+   reads `map_marker` (kill/collect/explore/talk, derived from objective type
+   when blank), `marker_color` feeds both minimap and WorldMap quest pins, and
+   `quest_place_text` names the target zone in plain language (spawn/loot->
+   enemy->spawn zone, NPC/zone target, giver-zone fallback; prefers giver zone
+   when a target spawns in several). QuestUI detail shows `Where: <zone>`.
+   Collection/craft pin law stays at the quest door (existing P6).
+2. **GIVER BADGE.** New `game/core/world/quest_giver_marker.gd` keeps a gold
+   billboard `Label3D` named `QuestGiverMarker` ("!") over the NPC nameplate
+   while `QuestService.get_available_quests` names that NPC as giver; hidden
+   otherwise and reused per node. `NPCEntity` binds quest signals + 0.5 s poll.
+3. **TWO NEW CHAINS (Gull Island, Sundered Sea).** Six quest records added:
+   `quest_gull_cliff_count` (KILL coast_pecker x3, 45g/120xp),
+   `quest_gull_kelp_catch` (COLLECT res_kelp_fiber x3, 55g/140xp),
+   `quest_gull_nest_break` (KILL gull_nestmaw x1, 80g/220xp, potion,
+   faction_human +25), `quest_sea_wreck_word` (TALK npc_salvor_wreck,
+   55g/160xp), `quest_sea_diver_count` (KILL tidecursed_diver x2, 70g/180xp),
+   `quest_sea_pearl_tally` (COLLECT res_abyss_pearl x2, 100g/260xp, potion,
+   faction_human +30). Own-voice offer/reminder/turn-in nodes appended to
+   `gull_cairn_watcher_talk` and `sundered_wreck_diver_talk` (existing nodes
+   0-2 preserved, new root work choice) with GIVE_QUEST/COMPLETE_QUEST
+   `action_data.quest_id`; NPC quest includes; chain links and required_quests
+   symmetric; one reaction line per step. Final faction reward is visible in
+   the existing `FactionUI` (live row 0 -> 25 reputation in the frame). No new
+   panel or leaf.
+4. **CODEX GRAPH.** Added `dialogues.nodes.choices.action_data.quest_id ->
+   quests` (nested, optional) in a generated `deepEdges` list beside
+   `pathEdges`, because tresridge v1.2.0 lint refuses fields deeper than one
+   dict level; `src/lib/codex.ts`, `data_graph_walker.gd`,
+   `sync_godot_data.ts`, `data_graph_docs.mjs` and `verify_codex` read it.
+   Both walkers now walk arbitrary-depth paths through arrays/dicts. Relations:
+   58 families, 132 edges + 3 path edges + 1 deep edge (136 total), 0
+   baselines, 104 leaves unchanged. Codex graph: 1522 records, 4643 edges,
+   104 orphans/leaves, 0 dangling; family hash
+   `ce04d119ee5eb6fa38e9ac20fa80f87c4fc37f9433ef648417d79f3081336662`.
+   Receipt EDGE_COUNT 136, edge hash
+   `019793e8179ec7d219e5ddf93feae1d39497ef63a55ef502642afe20a58a00a1`;
+   `test_codex_graph.mjs` 17/0 gains round-23 edge/quest checks.
+5. **RECEIPT AND FRAMES.** New `test_world_quest_finding.gd` proves all 58
+   quests' icons load as Texture2D, bad/empty paths fall back, every quest
+   marker/place resolves, giver badge on/off through the Gull chain and final
+   turn-in, active map pin appears only while held and clears after turn-in,
+   and FactionUI shows Human Alliance 0 -> 25. New
+   `probe_quest_finding_frames.gd` (31/0) saves seven 1280x720 frames in
+   gitignored `game/captures/agent/round23_frames/`; all seven were viewed:
+   journal active icons, journal complete icons, giver marker on, giver marker
+   off, map active marker (WorldMap Flat view), faction before, faction after.
+6. **GATES.** import 0; smoke 25/0; focused 8/0 (receipt/walker/quests/finding
+   re-run 4/0 after deepEdges); `check:data` OK (104/104 leaves reachable);
+   `sync:data` OK; `test:codex-graph` 17/0; `verify:codex` 19/0; tresridge
+   lint 58 families, 1522 records, 4591 edges, 0/0; graph `--against` 0/0/0 +
+   1 not inferable; `tsc --noEmit` clean; docs links OK (419 files);
+   `check:docs-graph` OK; task IDs OK; `--lint-sets` OK (838 declared / 893
+   runnable / 55 pinned); web export pack DONE.
+
+Report: [`labs/reports/T158-SYN-ETZ54_WORLD_QUEST_FINDING.md`](./reports/T158-SYN-ETZ54_WORLD_QUEST_FINDING.md).
+
+## 2026-12-30r -- T159-SYN-T12QY -- world lane round 24: hub notice boards, readable lore and five more chains
+
+Task key: `T159-SYN-T12QY`. Branch `freebuff/t159-syn-round24` off `cairn`
+at `6f1e60d6` (PR #471, round 23 merged).
+
+1. **NOTICE BOARDS (11 hubs).** New `NoticeBoardData` schema and 11
+   `game/data/notice_boards/*.tres` records; `NoticeBoardLaw` lists every
+   available quest in a zone (and every held COMPLETE quest whose turn-in
+   NPC is there) by giver name, one short line and reward line.
+   `NoticeBoardUI` refreshes live from QuestService signals; accepting stays
+   with the giver dialogue. New `ReadableProp` joins `readables`; E opens
+   the board via `MenuManager.open_notice_board`. `GlobeWorld` mounts the
+   surface records through its new `hub_readables` content family;
+   `GlobeUnderworld` mounts the Root Camp pair on the camp shelf;
+   `GlobePlayer` adds the prompt scan and E leg. Nexus Central has no work
+   and shows the empty state.
+2. **LORE SOURCES (11, one per hub).** New `LoreSourceData` schema and 11
+   `game/data/lore_sources/*.tres` (notice/book/plaque/log/note; 5-6
+   sentences each; real NPC, place, faction and quest ties). New autoload
+   `LoreService` persists per-player read state via DictStore (`lore:read`)
+   and loads both new families at boot (`_load_records`). New `LoreUI` read
+   view and Lore shelf (`[READ]`/`[UNREAD]`, rows reopen sources); MainMenuBar
+   `Lore` row plus `MenuManager.open_lore_source`/`open_lore_shelf`; no new
+   hotkey.
+3. **FIVE NEW CHAINS (15 quests, 73 total, 10 chains).** Dark Highlands
+   (Bran): `quest_highlands_cairn_count` (KILL wolf x3), `quest_highlands_ember_iron`
+   (COLLECT res_iron_ore x3), `quest_highlands_gate_oath` (TALK
+   npc_highlands_stair_keeper; potion + faction_human +25). Root Camp (Deep
+   Warden): `quest_root_moss_light` (res_gloam_spore x2), `quest_root_crab_count`
+   (rust_root_crab x2), `quest_root_thornhide_lip` (depths_thornhide; potion +
+   faction_human +25). Verdant Shrine (Oren): `quest_shrine_outer_briars`
+   (blight_lizard x3), `quest_shrine_old_stone_moss` (res_mooncap x2),
+   `quest_shrine_pilgrim_word` (TALK npc_meadowhaven_fieldward; potion +
+   faction_human +25). Golden Veldt (Sefa): `quest_veldt_herd_guards`
+   (mirage_hound x3), `quest_veldt_cord_and_sinew` (res_kelp_fiber x2),
+   `quest_veldt_totem_watch` (tusker_sow; potion + faction_human +25).
+   Frostpine Stela (Torv): `quest_stela_owl_count` (shrike_owl x3),
+   `quest_stela_trap_timber` (res_timber x2), `quest_stela_snowline_word`
+   (TALK npc_gloamwood_woodcutter; potion + faction_human +25). Own-voice
+   offer/reminder/turn-in nodes appended to the five giver trees; each
+   giver's dialogue names its hub lore source; lore prose aligned with the
+   new objectives.
+4. **CODEX GRAPH.** Declared `notice_boards.zone_id -> zones` and
+   `lore_sources.{zone_id,quest_id,npc_id,faction_id}`. Relations: 60
+   families, 137 edges + 3 path + 1 deep (141), 0 baselines, 104 leaves
+   unchanged (new records have outgoing edges, so no leaf manifest entry is
+   needed). Codex graph: 1559 records, 5213 edges, 104 orphans/leaves, 0
+   dangling; family hash `d4084775c7da514f8147e62b4efeff1b5b62b66c61850ee54c15690bdddf56d0`.
+   Receipt FAMILY_COUNT 60, EDGE_COUNT 141, hashes `efae8e4e...` /
+   `d2ea2845...`; walker 60/141; `test_codex_graph.mjs` totals 60/1559/5213/104
+   plus wolf panel pin; baseline doc sections 2 and 4 regenerated.
+5. **RECEIPTS AND FRAMES.** New `test_world_boards_and_lore.gd` covers
+   boards, completeness, live updates, empty Nexus, lore prose/references/ties,
+   read persistence across a fresh LoreService, shelf read/unread and prop
+   soft-fail. `test_world_quests.gd` extended to 8 chains / 24 quests with
+   level-up-aware XP assertion and real loot tables for the new collect
+   items. `test_world_quest_finding.gd` stands at the Sea giver before the
+   nearest-first pin cap check. New `probe_boards_lore_frames.gd` (31/0)
+   saved 15 frames in gitignored `game/captures/agent/round24_frames/`; all
+   15 were opened in the image reader (11 boards incl. empty Nexus, lore
+   panel, lore shelf, Highlands offer and turn-in).
+6. **GATES.** import 0; smoke 25/0; focused 6/0; `check:data` OK (104/104
+   leaves); `sync:data` OK; `test:codex-graph` 17/0; `verify:codex` 19/0;
+   tresridge lint 60 families / 1559 records / 5131 edges / 0/0; graph
+   `--against` 5 added / 0 removed / 0 changed / 1 not inferable;
+   `tsc --noEmit` clean; docs graph OK; docs links OK; task IDs OK;
+   `--lint-sets` OK; web export DONE.
+
+Report: [`labs/reports/T159-SYN-T12QY_WORLD_BOARDS_AND_LORE.md`](./reports/T159-SYN-T12QY_WORLD_BOARDS_AND_LORE.md).
+## 2026-12-30s -- T159-SYN-RAMPF -- art & models round 1: mount models
+
+Task key: `T159-SYN-RAMPF`. Branch `cairn` off `6f1e60d6`.
+
+Eleven `MountData` records summoned an invisible mount: `model_path` had no
+reader and no `models/mounts` family existed.
+
+- **Modelled** all eleven mounts with sculta (`game/data/art/src/<id>/<id>.sculta`),
+  imported to `game/data/models/mounts/` via `scripts/model_import.sh`, seat
+  socket `attachment_points.seat_driver` = 1.35 m, base pivot, `-Z` forward.
+- **Declared** the `models/mounts` virtual family + `mounts.model_path` path
+  edge in `scripts/gen-relations.mjs` (3 -> 4 path edges); registry
+  103 -> 114 records; repinned `test_data_graph_receipt`,
+  `test_data_graph_walker`, `test_model_lod`.
+- **Read the path**: `game/entities/mount_visual.gd` (record -> model -> mesh
+  at the ground point) worn by `globe_player.gd`; `saddle_lift()` is the
+  record's seat, and the snap lifts the body by `SKIN + saddle_lift()`.
+- **Gates**: `test_mount_visual` (36 legs, `data` set) and
+  `probe_mount_models` (13 legs, `world` set: the real globe, Haven, real
+  RideService; pad under soles measured 0.000 m).
+- **Pixel receipt**: `probe_mount_frames` (81 legs, pinned untriaged -- needs a
+  GL stack) renders every mount under the real body, 1280x720 Vulkan llvmpipe
+  under Xvfb, 3.86-6.60% A/B ink each; frames in
+  `labs/reports/T159-SYN-RAMPF-frame_mount_*.png`. The pixels caught what the
+  numbers could not: the host must sit `SKIN + seat` up, and the body model's
+  feet are `SKIN` below its origin. They also show the rider STANDING on the
+  pad -- a sit pose is the next step.
+- Docs: `labs/prd-models.md` 2.5 + mounts registry table, `labs/art-tooling.md`
+  seventh wave, report `labs/reports/T159-SYN-RAMPF_MOUNT_MODELS.md`, review
+  sheets `labs/reports/T159-SYN-RAMPF-mount_<name>.png`.
+- **Post-merge sweep** (rebased onto round 24): `--set data --set world`
+  270 passed, 0 failed; graph pins recomputed on the merged tree.
+- Next: a sit pose for the rider; the six `glider_*` records still author no
+  model.
+
+- Next: in-engine pixel receipt for a mounted rider; the six `glider_*`
+  records still author no model.
+
+
+## 2026-12-30t -- T151-SYN-16B6T -- scale round 11: coordinator over-tick closed on 4 cores, 50 x 100 = 5,000 clients
+
+Task key (same key as round 8): T151-SYN-16B6T. Branch
+`freebuff/t151-syn-16b6t-scale-round11` off `cairn` at `6f1e60d`. PR #474.
+
+1. **30-MINUTE 10 x 100 SOAK ON 4 CORES: THE STRICT COORDINATOR 0-OVER GATE
+   PASSES.** Unchanged round-10 command
+   (`SHARDS=10 SHARDS_PER_PROCESS=1 CLIENTS_PER_SHARD=100 SECONDS=1800
+   EVENTS_PER_SEC=100 CHURN=1`), rerun on 4 vCPU / 15 GiB (AMD EPYC 9B14):
+   1,799,925 routed / **0 dropped** / 0 publish failures; 317,978 guest joins
+   / **0 failures** (0.000%), 317,986 leaves, shard joins/leaves 317,985 each,
+   roster peak 1,000, shards_seen 10, final registered 0, all 1,799,925
+   foreign source, 0 engine noise; guest join p50 58 / p99 151 / max 437 ms,
+   close p99 25 ms / 0 timeouts. **Coordinator 36,088 ticks p50 2.411 / p99
+   4.821 / max 14.176 ms, 0/36,088 all ticks over** (route 35,978 ticks p50
+   2.413 / p99 4.821 / max 14.176, **0/35,978 over**); round 10 on 2 cores was
+   36,113 ticks p50 2.967 / p99 11.127 / max 63.104 ms, **1/36,113 over**.
+   Shards 360,538 ticks p50_max 6.442 / p99_max 9.794 / max 38.416 ms,
+   **0/360,538 wall over 50 ms** (round 10: 442/360,474, max 163.802); 0
+   budget-deferred ticks, pending routed max 15, pending routed/emit end 0/0,
+   bus deferred bytes max 0; slice deferred 61,780 ticks / 99 peers max /
+   1,277,559 peer deferrals / 27,669,390 processed. RSS drift coordinator +1.0
+   / shards +9.1 / guests +21.8 / **total +31.9 MB (+2.30%)**, all four drift
+   checks PASS; final 1,422,184 KB (1.36 GB) / **1.422 MB/client**; broker
+   1,335,456 published / 1,335,591 delivered / CPU 113,144 ms / RSS 13,728 KB.
+   Harness and summary both **PASS**. Evidence it was 2-core scheduling, not a
+   coordinator stall: same code, twice the cores, worst tick 4.5x lower
+   (63.104 -> 14.176 ms) and the single over becomes zero; a 59 ms inter-tick
+   host pause (`gap_max_us=59360`) landed between ticks, not inside one; the
+   round-10 over-tick's phases were tiny batches (26 lines / 19,734 bytes).
+   The gate (`p99 <= 50 ms AND over == 0` on route and all ticks) is unchanged.
+2. **50 x 100 = 5,000 CLIENTS CROSS-SHARD, PACKED, EVERY GATE PASSES.** 50
+   logical shards x 100 = **5,000 real ENet clients at 5,000 events/s**, packed
+   5 shards per Godot process (10 shard processes), each logical shard keeping
+   the 50 ms `shard_tick_budget.gd` including routed sends. 50 x 100 packed
+   60 s: 265,540 routed / **0 dropped** / 0 publish failures; 37,812 joins /
+   **0 failures**; 37,882 shard joins/leaves; roster peak 5,000; shards_seen
+   50; all foreign source; coordinator 1,297 all ticks p50 12.828 / p99 23.108
+   / max 36.742, **0 over**, route 1,202 ticks p50 13.148 / p99 23.402 / max
+   36.742, **0 over**; shards 56,133 ticks p50_max 8.617 / p99_max 23.115 /
+   max 55.057, 1/56,133 wall over; budget-deferred 1, pending routed max 20,
+   pending end 0/0; 0 engine noise; **1,628,320 KB (1.55 GB) / 0.326
+   MB/client**; drift coordinator +0.0 / shards +0.0 / guests +1.2 / **total
+   +1.2 MB (+0.07%)**, all drift checks PASS; `SOAK SUMMARY: PASS`. 50 x 100
+   packed 15 s also PASS (coordinator route p99 27.105 / max 34.714 / 0/299;
+   shard p99 23.647, 4/15,737; 1,622,728 KB / 0.324 MB/client). 25 x 100
+   packed (2,500 clients, 5 proc) PASS: coordinator route p99 16.030 / max
+   25.794 / 0/299; shard p99 14.458 / 0/8,781; 916,072 KB / 0.366 MB/client.
+3. **THE EXACT 4-CORE LIMIT, HONESTLY.** 50 x 100 **unpacked** (50 shard
+   processes + guest) **FAILS** on 4 cores: coordinator route-tick p99
+   136.617 / max 155.429 ms, **30/327 over** (all ticks p99 29.513, 30/7,083
+   over); shard p99 71.506 / max 107.286 ms, 872/20,097 wall over; 3 shards
+   (1,13,15) left 5 pending emit each; 969 budget-deferred; 6,119,824 KB
+   (5.84 GB) / 1.224 MB/client. Cause is CPU oversubscription, not a
+   coordinator defect: the same work packed has coordinator phase publish
+   11,767 us vs unpacked 71,999 us (ingest 42,436 / poll 22,774 / route 26,945
+   us); and the coordinator early-exit did not fire (7 shards lingered), so the
+   unpacked rung runs its full 355 s hold (~6 min). Packing to 10 processes
+   leaves the coordinator CPU and it holds p99 23.4 ms. Unpacked 50-process
+   fidelity needs more than 4 cores; no mesh `.gd` code changed.
+4. **CI MESH-SOAK JOB + DOCS.** `scripts/mesh_soak_ci.sh` gains a ninth block,
+   `RUN_SCALE50` (default 1), running `scale_25x100` (25 x 100 = 2,500,
+   `SECONDS=${SCALE_SECONDS:-15}`, packed `PACK_SCALE_SPP=5`) then
+   `scale_50x100` (50 x 100 = 5,000, packed 5) through the existing
+   `run_rung`, so the harness gates 0 dropped, 0 join failures, shard p99 <
+   50 ms, 0 pending at exit and the coordinator 0-over gate, and the summary
+   gates RSS drift -- the same gates as every rung. `RUN_SCALE50=0` skips
+   them. The full CI soak (probe + all ten rungs) **PASSED in 5 min 34 s** on
+   this box: `scale_25x100` coordinator route p99 23.773 / max 32.840 / 0/298,
+   shard p99 15.286 / 0/8,728, 915,968 KB / 0.366 MB/client; `scale_50x100`
+   **5,000 clients**, coordinator route p99 29.442 / max 49.679 / **0/298**,
+   shard p99 25.927 / max 48.990 / 0/15,810, 63,835 routed / 0 dropped,
+   1,623,980 KB / 0.324 MB/client; both `SOAK SUMMARY: PASS`, ending
+   `[ci-soak] all requested mesh rungs PASS`. The CI 50 x 100 coordinator max
+   49.679 ms is 0.3 ms under the line on a warm box running ten rungs back to
+   back (the dedicated 60 s run had max 36.742 ms); stated, not hidden.
+   `scripts/mesh_scale_harness.sh` header documents the packed 4-core fit and
+   the unpacked limit. Docs: report
+   `labs/reports/T151-SYN-16B6T_NET_SCALE_ROUND11.md`, PRD
+   `labs/prd-shard-mesh.md` section 26 with the round 11 capacity table,
+   changelog `changelog.d/T151-SYN-16B6T-net-scale-round11.md`.
+5. **GATES.** `sh scripts/mesh_tick_budget_test.sh` 9/9 PASS (unchanged, max
+   tick work 49,500 / 49,600 us, pending 0/0, digest
+   `d625ad83a6ad1088d9ceb36f5c527885f511e63a8b29aba0cd473bc07c88e11f`); focused
+   mesh tests (`test_mesh_coordinator_tick`, `test_mesh_player_routing`,
+   `test_mesh_command`, `test_shard_bus`, `test_agent_coordinator`) 5/5 PASS;
+   full `scripts/mesh_soak_ci.sh` PASS (probe + ten rungs, 5 min 34 s); smoke
+   set PASS; `sh -n` on both scripts OK; `python3 -m py_compile
+   scripts/mesh_soak_summary.py` OK; docs links OK (421 files); `--lint-sets`
+   OK (838 declared / 893 runnable / 55 pinned); task IDs OK. The PR's first
+   full-sweep run reddened group g1 on `test_room_afk_damage`: under group
+   load the Clockwork Saint was freed before the D check built its diagnostic,
+   so the unguarded `int(boss.level)` threw "previously freed" (the test
+   passes 7/7 locally). A minimal `is_instance_valid` guard on the boss/ai
+   reads in that message fixes it -- reproduced under 4 CPU burners (before:
+   threw at `test_room_afk_damage.gd:200`; after: 7/7, 0 freed). Outside the
+   scale lane's file scope but required to make the PR's gate green.
+6. **HONEST LIMITS.** 50 x 100 = 5,000 clients is run and passes **packed**
+   (10 shard processes); unpacked 50 processes (5.84 GB) does not fit 4 cores
+   and its numbers are the honest limit, not a pass. Wall ticks above 50 ms
+   from host pauses are reported, not hidden (packed 50 x 100 60 s had 1
+   shard tick, max 55.057 ms). No coordinator code change was needed for item
+   1 (the 2-core over-tick was scheduling; the 4-core soak passes) and none
+   for item 2 (the unpacked failure is CPU oversubscription, identical work
+   packed is fast). Real-internet item 4 remains PENDING / NOT MEASURED / NOT
+   CLAIMED in `labs/reports/T145-SYN-4BFK9_REAL_INTERNET_PENDING_RECEIPT.md`.
+   No version bump or publish.
+
+Report: [`labs/reports/T151-SYN-16B6T_NET_SCALE_ROUND11.md`](./reports/T151-SYN-16B6T_NET_SCALE_ROUND11.md).

@@ -332,6 +332,7 @@ const CONTENT_MANIFEST: Array = [
 	"sundered_barque",
 	"garden_binder",
 	"town_npcs",
+	"hub_readables",
 	"wildlife",
 	"zone_spawns",
 	"transit_gates",
@@ -372,6 +373,7 @@ func _boot_waves() -> void:
 	builder.add_family("sundered_barque", _build_sundered_barque)
 	builder.add_family("garden_binder", _install_garden_binder)
 	builder.add_family("town_npcs", _build_town_npcs)
+	builder.add_family("hub_readables", _build_hub_readables)
 	builder.add_family("wildlife", _build_globe_enemies)
 	builder.add_family("zone_spawns", _load_zone_spawn_tables)
 	builder.add_family("transit_gates", _build_globe_gates)
@@ -1965,6 +1967,61 @@ func _build_capitol_monolith() -> void:
 
 
 var starter_village: Node3D = null
+
+
+## ROUND 24: the hub notice boards and lore sources. One ReadableProp per
+## declared record standing near its zone's seat / bind point. Underworld
+## records (zone world_id != main) are placed by globe_underworld; here they
+## are skipped so no readable lands on the surface sphere.
+func _build_hub_readables() -> void:
+	var VP: GDScript = load("res://entities/readable_prop.gd")
+	var ds = get_node_or_null("/root/DataService")
+	if VP == null or ds == null:
+		_log_backend("warn", "GlobeWorld: hub readables idle (DataService or readable_prop missing)")
+		return
+	var made := 0
+	if ds.has_method("get_all_notice_boards"):
+		for board in ds.get_all_notice_boards():
+			if board == null:
+				continue
+			if _spawn_readable_prop(VP, ds, "notice_board", str(board.id), str(board.zone_id), \
+					str(board.display_name), str(board.mount_kind), board.world_offset):
+				made += 1
+	if ds.has_method("get_all_lore_sources"):
+		for src in ds.get_all_lore_sources():
+			if src == null:
+				continue
+			if _spawn_readable_prop(VP, ds, "lore", str(src.id), str(src.zone_id), \
+					str(src.display_name), str(src.kind), src.world_offset):
+				made += 1
+	_log_backend("info", "GlobeWorld: hub readables placed (%d)" % made)
+
+
+func _spawn_readable_prop(VP: GDScript, ds, kind: String, record_id: String,
+		zone_id: String, shown_name: String, prop_kind: String, offset: Vector3) -> bool:
+	if ds == null or not ds.has_method("get_zone"):
+		return false
+	var zone = ds.get_zone(zone_id)
+	if zone == null:
+		return false
+	if "world_id" in zone and str(zone.world_id) != "" and str(zone.world_id) != "main":
+		return false
+	var anchor: Vector3
+	if "zone_seat_dir" in zone and (zone.zone_seat_dir as Vector3).length_squared() > 0.25:
+		anchor = (zone.zone_seat_dir as Vector3).normalized() * planet_radius
+	else:
+		anchor = TerrainGenRef.SPAWN_CENTER.normalized() * planet_radius
+	var planar: Vector3 = (zone.bind_point as Vector3) + offset
+	var pos: Vector3 = ZoneSpawnerRef.planar_to_surface(planar, anchor, planet_radius, TILE_LIFT)
+	var node: Node3D = VP.new()
+	node.name = "Readable_" + record_id
+	node.call("setup", kind, record_id, zone_id, shown_name, prop_kind)
+	world_root.add_child(node)
+	node.position = pos
+	var dir: Vector3 = pos.normalized()
+	if dir.length_squared() > 0.0001:
+		_align_radial(node, dir)
+	return true
 ## The village's plaza fill and the law that owns its energy (round 41).
 var _village_fill: OmniLight3D = null
 var _village_law: GDScript = null

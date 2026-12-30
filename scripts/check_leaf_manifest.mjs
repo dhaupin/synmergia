@@ -5,6 +5,9 @@
 //   - a new orphan/leaf has no manifest entry;
 //   - a manifest entry's record file is gone;
 //   - a manifest entry's reader file or symbol no longer exists;
+//   - a manifest entry's reader file is not reachable from runtime boot
+//     (autoloads, main scene, and scripts/scenes they reach);
+//   - a manifest entry's reader symbol has no callsite in boot-reachable code;
 //   - a manifest entry's record picked up a graph edge (is no longer a leaf);
 //   - the manifest, relations.json and the graph orphan list disagree.
 //
@@ -15,6 +18,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { graphReportForData } from '../src/lib/codex.ts';
 import { buildGodotDataPayload } from './sync_godot_data.ts';
+import { buildBootReachability, checkReaderReachability, hasSymbolDefinition } from './leaf_reachability.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const MANIFEST_PATH = join(ROOT, 'game', 'data', 'leaf_manifest.json');
@@ -23,15 +27,8 @@ const DECLARATION_PATH = join(ROOT, 'game', 'data', 'relations.json');
 const failures = [];
 const fail = (message) => failures.push(message);
 const normalize = (p) => String(p || '').replace(/\\/g, '/');
-const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-function hasSymbol(source, symbol) {
-  const s = escapeRegex(symbol);
-  return new RegExp(
-    `^\\s*(?:(?:static\\s+)?func\\s+${s}\\s*\\(|(?:const|static\\s+var|var)\\s+${s}\\b|signal\\s+${s}\\b)`,
-    'm',
-  ).test(source);
-}
+const boot = buildBootReachability(ROOT);
 
 let manifest;
 try {
@@ -107,8 +104,13 @@ for (const leaf of leaves) {
       fail(`${path}: reader file no longer exists: ${readerPath}`);
     } else if (typeof leaf.reader.symbol === 'string' && leaf.reader.symbol) {
       const source = readFileSync(readerFull, 'utf-8');
-      if (!hasSymbol(source, leaf.reader.symbol)) {
+      if (!hasSymbolDefinition(source, leaf.reader.symbol)) {
         fail(`${path}: reader symbol no longer exists: ${readerPath}#${leaf.reader.symbol}`);
+      } else {
+        const reach = checkReaderReachability(boot, leaf.reader);
+        if (!reach.ok) {
+          fail(`${path}: ${reach.reason}`);
+        }
       }
     }
   }
@@ -146,5 +148,5 @@ if (failures.length > 0) {
 }
 
 console.log(
-  `[leaf-manifest] ok: ${leaves.length} manifest leaves, ${declLeaves.length} declared leaves, ${report.orphans.length} graph orphans; every reader file and symbol resolves, every record exists and stays edge-free`,
+  `[leaf-manifest] ok: ${leaves.length} manifest leaves, ${declLeaves.length} declared leaves, ${report.orphans.length} graph orphans; every reader file and symbol resolves and is reachable from runtime boot (${boot.autoloads.length} autoloads + main scene ${boot.mainScene}), every record exists and stays edge-free`,
 );

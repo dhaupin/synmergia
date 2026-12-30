@@ -336,13 +336,14 @@ export interface GraphDeclaration {
   families?: GraphFamily[];
   edges?: GraphEdge[];
   pathEdges?: GraphEdge[];
+  deepEdges?: GraphEdge[];
   baselines?: GraphBaseline[];
   leaves?: GraphLeaf[];
   virtualFamilies?: Record<string, string>;
 }
 
 function allEdges(decl: GraphDeclaration): GraphEdge[] {
-  return [...(decl.edges || []), ...(decl.pathEdges || [])];
+  return [...(decl.edges || []), ...(decl.pathEdges || []), ...(decl.deepEdges || [])];
 }
 
 export interface RelatedLink {
@@ -422,23 +423,34 @@ function collectLiteralStrings(v: unknown, out: string[]): void {
   }
 }
 
-function extractChild(
+// Walk `parts[index..]` through `parent`. Arrays at any level fan out; a dict
+// that lacks the next key falls back to searching its values (the legacy
+// nested-leaf shape), so two-part paths behave exactly as before. The final
+// part collects the value with `collect`.
+function extractPath(
   parent: unknown,
-  leaf: string,
+  parts: string[],
+  index: number,
   out: string[],
-  collect: (v: unknown, out: string[]) => void = collectStrings,
+  collect: (v: unknown, out: string[]) => void,
 ): void {
+  if (index >= parts.length) return;
+  const part = parts[index];
   if (Array.isArray(parent)) {
-    for (const x of parent) extractChild(x, leaf, out, collect);
+    for (const x of parent) extractPath(x, parts, index, out, collect);
     return;
   }
   if (!parent || typeof parent !== 'object') return;
   const obj = parent as Raw;
-  if (Object.prototype.hasOwnProperty.call(obj, leaf)) {
-    collect(obj[leaf], out);
+  if (Object.prototype.hasOwnProperty.call(obj, part)) {
+    if (index === parts.length - 1) {
+      collect(obj[part], out);
+      return;
+    }
+    extractPath(obj[part], parts, index + 1, out, collect);
     return;
   }
-  for (const x of Object.values(obj)) extractChild(x, leaf, out, collect);
+  for (const x of Object.values(obj)) extractPath(x, parts, index, out, collect);
 }
 
 function edgeValuesWith(
@@ -448,23 +460,21 @@ function edgeValuesWith(
 ): string[] {
   const parts = field.replace(/\[\]/g, '').split('.');
   const out: string[] = [];
+  if (!Object.prototype.hasOwnProperty.call(record, parts[0])) return out;
+  const raw = record[parts[0]];
+  const value = coerceStructure(raw) ?? raw;
   if (parts.length === 1) {
-    if (!Object.prototype.hasOwnProperty.call(record, parts[0])) return out;
-    const raw = record[parts[0]];
-    collect(coerceStructure(raw) ?? raw, out);
+    collect(value, out);
     return out;
   }
-  if (parts.length === 2) {
-    if (!Object.prototype.hasOwnProperty.call(record, parts[0])) return out;
-    const raw = record[parts[0]];
-    extractChild(coerceStructure(raw) ?? raw, parts[1], out, collect);
-  }
+  extractPath(value, parts, 1, out, collect);
   return out;
 }
 
 // Extract an edge's id values from one authored record. Mirrors the Godot
 // walker (game/tests/support/data_graph_walker.gd): one-part paths collect
-// every non-empty string in the value, two-part paths walk the parent's leaf.
+// every non-empty string in the value, longer paths walk the nested path
+// through lists and dictionaries.
 function edgeValues(record: Raw, field: string): string[] {
   return edgeValuesWith(record, field, collectStrings);
 }

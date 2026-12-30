@@ -1,0 +1,56 @@
+# mount_trench_wyrm.sculta -- "Trench Wyrm": the deep-current serpent.
+#
+# Built for the Synmergia model registry (labs/prd-models.md):
+#   res://data/models/mounts/mount_trench_wyrm.glb   runtime asset (Y-up)
+#   res://data/models/mounts/mount_trench_wyrm.tres  ModelData record
+#
+# A three-segment serpent of the trench: stone-banded hide rings, purple
+# crystal spines along the crown of the tail segment, a teal conduit seam on
+# each flank, a moss saddle pad and a tall leather saddle tree over the
+# middle segment. It carries the deepest crush rating of the catalog.
+#
+# THE SEAT FRAME (catalog law): the saddle pad top is z = 1.35 m, the rider's
+# hip line once the body rides SADDLE_LIFT above the walk surface. Sculta is
+# Z-up; the GLB export maps (x, y, z) -> Godot (x, z, -y), so the HEAD at
+# sculta +Y faces Godot -Z = the body's forward with no yaw at mount time.
+# Pivot: base centre (z = 0, all three segments flat).
+#
+# Eval:
+#   sculta eval --scene --critique --json -o mount_trench_wyrm.glb \
+#     --render mount_trench_wyrm.png --size 512 mount_trench_wyrm.sculta
+
+# --- three segments (0 -> 0.60), butted along y ------------------------
+seg_head = box(0.44, 0.60, 0.60) | bevel(vertical, 0.08) | mat("wyrm_hide", color=(0.20, 0.30, 0.28), roughness=0.88) | align(z, min, 0.0) | move(0.0, 0.60, 0.0)
+seg_mid = box(0.46, 0.60, 0.60) | bevel(vertical, 0.08) | mat("wyrm_hide", color=(0.22, 0.33, 0.30), roughness=0.88) | align(z, min, 0.0) | move(0.0, 0.0, 0.0)
+seg_tail = box(0.40, 0.60, 0.60) | bevel(vertical, 0.08) | mat("wyrm_hide", color=(0.20, 0.30, 0.28), roughness=0.88) | align(z, min, 0.0) | move(0.0, -0.60, 0.0)
+
+# --- head (butts the head segment at y = 0.90), eyes, jaw seam ---------
+head = box(0.40, 0.30, 0.36) | bevel(vertical, 0.06) | mat("wyrm_hide", color=(0.22, 0.33, 0.30), roughness=0.88) | align(z, min, 0.10) | move(0.0, 1.05, 0.0)
+jaw = box(0.30, 0.03, 0.06) | mat("wyrm_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 0.16) | move(0.0, 1.215, 0.0)
+eye_r = box(0.02, 0.06, 0.05) | mat("wyrm_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 0.30) | move(0.21, 1.05, 0.0)
+eye_l = box(0.02, 0.06, 0.05) | mat("wyrm_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 0.30) | move(-0.21, 1.05, 0.0)
+
+# --- moss pad on the middle segment, saddle tree, saddle, pad ----------
+pad = box(0.34, 0.56, 0.06) | bevel(top_rim, 0.02) | mat("wyrm_moss", color=(0.22, 0.34, 0.16), roughness=0.95) | align(z, min, 0.60)
+tree = cone(0.25, 0.20, 0.54, segs=12) | mat("wyrm_leather", color=(0.26, 0.19, 0.13), roughness=0.9) | align(z, min, 0.66)
+saddle = box(0.46, 0.52, 0.12) | bevel(top_rim, 0.03) | mat("wyrm_leather", color=(0.24, 0.17, 0.12), roughness=0.9) | align(z, min, 1.20)
+seat = box(0.40, 0.46, 0.03) | mat("wyrm_leather", color=(0.20, 0.14, 0.10), roughness=0.88) | align(z, min, 1.32)
+
+# --- crystal spines on the head and tail segments ---------------------
+spine_a = cone(0.05, 0.008, 0.18, segs=6) | mat("wyrm_crystal", color=(0.40, 0.20, 0.70), emissive=(0.55, 0.30, 0.90), roughness=0.2) | align(z, min, 0.60) | move(0.0, 0.52, 0.0)
+spine_b = cone(0.05, 0.008, 0.18, segs=6) | mat("wyrm_crystal", color=(0.40, 0.20, 0.70), emissive=(0.55, 0.30, 0.90), roughness=0.2) | align(z, min, 0.60) | move(0.0, 0.78, 0.0)
+spine_c = cone(0.05, 0.008, 0.18, segs=6) | mat("wyrm_crystal", color=(0.40, 0.20, 0.70), emissive=(0.55, 0.30, 0.90), roughness=0.2) | align(z, min, 0.60) | move(0.0, -0.52, 0.0)
+spine_d = cone(0.05, 0.008, 0.18, segs=6) | mat("wyrm_crystal", color=(0.40, 0.20, 0.70), emissive=(0.55, 0.30, 0.90), roughness=0.2) | align(z, min, 0.60) | move(0.0, -0.78, 0.0)
+
+# --- side fins on the head segment (inner edge x = +-0.22) ------------
+fin_r = extrude2d([(0.22, 0.70), (0.54, 0.62), (0.52, 0.44), (0.22, 0.40)], 0.20, 0.26, plane="xy") | mat("wyrm_fin", color=(0.18, 0.28, 0.26), roughness=0.9)
+fin_l = extrude2d([(-0.22, 0.70), (-0.54, 0.62), (-0.52, 0.44), (-0.22, 0.40)], 0.20, 0.26, plane="xy") | mat("wyrm_fin", color=(0.18, 0.28, 0.26), roughness=0.9)
+
+# --- tail fin (vertical, butts the tail segment rear at y = -0.90) ----
+fin_tail = extrude2d([(-0.90, 0.10), (-0.90, 0.46), (-1.14, 0.40), (-1.10, 0.14)], -0.02, 0.02, plane="yz") | mat("wyrm_fin", color=(0.18, 0.28, 0.26), roughness=0.9)
+
+# --- teal conduit seams down the middle segment flanks ----------------
+seam_r = box(0.02, 0.44, 0.05) | mat("wyrm_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 0.24) | move(0.24, 0.0, 0.0)
+seam_l = box(0.02, 0.44, 0.05) | mat("wyrm_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 0.24) | move(-0.24, 0.0, 0.0)
+
+pivot("base")

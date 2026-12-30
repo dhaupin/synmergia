@@ -1,7 +1,7 @@
 # T157-SYN-ZPJ83 -- Net scale round 11: strict 0-over ticks, 16 x 100 30-minute soak, flat memory, production profile drift guard
 
 Task key: T157-SYN-ZPJ83. Branch: `freebuff/T157-SYN-ZPJ83-scale-round11`
-(off `cairn` at `b7c3e9e0`). PR: #477.
+(off `cairn` at `b7c3e9e0`, merged forward with `cairn` at `932919ac`). PR: #477.
 
 ## Result in one paragraph
 
@@ -287,7 +287,7 @@ evidence. Short rung logs: `/tmp/r11_mon_test11/`,
   profile is staged from `game/` with stubs; packed production-profile shards
   and full production coordinator/guest were not run. 16 x 100 packed uses
   the slim shard project.
-- **Scale:** 50 x 100 = 5,000 real clients was NOT run and is NOT claimed.
+- **Scale:** this T157 round did not run 50 x 100 = 5,000 real clients. The merged T151 round 11 report and CI add packed 25 x 100 / 50 x 100 rungs; this T157 report does NOT claim 50 x 100 evidence.
   Hard-stall rungs were not rerun in round 11 after the final code change;
   round 10 hard-stall evidence remains in
   `labs/reports/T151-SYN-16B6T_NET_SCALE_ROUND10.md`.

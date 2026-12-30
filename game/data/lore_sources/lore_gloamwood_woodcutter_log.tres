@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="LoreSourceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/lore_source_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "lore_gloamwood_woodcutter_log"
+display_name = "Edda's Cutting Log"
+kind = "log"
+zone_id = "zone_forest_meadow"
+quest_id = "quest_gloam_boar_cull"
+npc_id = "npc_gloamwood_woodcutter"
+faction_id = ""
+body = "Edda, the Woodcutter, keeps this log on a nail beside the cutting ground. Thistle boars have been rooting through the Gloamwood ferns and breaking the young ash, so she marks every boar that comes within sight of the path. The iron seam under the moss is sound, though it takes three good pieces of ore to be worth a trip to the Haven forge. She has also asked the Fieldward in Meadowhaven to keep an eye on the treeline. Anyone who walks the lane after dusk should bring a lit torch and a short blade."
+world_offset = Vector3(24, 0, 18)

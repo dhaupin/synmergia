@@ -98,7 +98,7 @@ test('banker and wolf panels pin both directions', () => {
   const banker = relatedForEntry('npcs:npc_banker_village');
   assert.equal(sha256(banker), 'c395cfbd43dd948590763ab22a68954cedae36b8aee3fbbc6a3c0b8ab49b2afe');
   const wolf = relatedForEntry('enemies:wolf');
-  assert.equal(sha256(wolf), '7faae47d47c7f4d0730cd71e16e8c7e2a4f0b11ed33dbcdebae9c9aea2362a49');
+  assert.equal(sha256(wolf), '77282f986e4b777e66e62020211fca3e82eeb2d412b338653de130c32895f274');
   assert.deepEqual(
     wolf.outgoing.flatMap((g) => g.links.map((l) => l.entryId)),
     [
@@ -111,7 +111,7 @@ test('banker and wolf panels pin both directions', () => {
   );
   assert.deepEqual(
     wolf.incoming.flatMap((g) => g.links.map((l) => l.entryId)),
-    ['quests:quest_haven_rib_watch', 'spawn_tables:spawn_starter_plains', 'world_content:main'],
+    ['quests:quest_haven_rib_watch', 'quests:quest_highlands_cairn_count', 'spawn_tables:spawn_starter_plains', 'world_content:main'],
   );
 });
 
@@ -144,6 +144,53 @@ test('round 22 world quest chains link giver npcs and objective target records',
       npcBack?.links.some((l) => l.fields.includes('includes.quest_ids')),
       `${questId} is offered by its NPC include`,
     );
+  }
+  // T157: the two quests that pay Alliance reputation name the faction through
+  // the declared faction_reward edge, not an unchecked string.
+  for (const questId of ['quests:quest_haven_rib_watch', 'quests:quest_meadow_moonpetal']) {
+    const faction = relatedForEntry(questId).outgoing.find((g) => g.family === 'factions');
+    assert.ok(faction, `${questId} links its faction reward`);
+    assert.equal(faction.links[0].entryId, 'factions:faction_human');
+    assert.deepEqual(faction.links[0].fields, ['faction_reward']);
+  }
+});
+
+test('round 23 dialogue actions link their quests through action_data.quest_id', () => {
+  const actionDialogueQuests = [
+    ['dialogues:gull_cairn_watcher_talk', 'quests:quest_gull_cliff_count'],
+    ['dialogues:gull_cairn_watcher_talk', 'quests:quest_gull_nest_break'],
+    ['dialogues:sundered_wreck_diver_talk', 'quests:quest_sea_wreck_word'],
+    ['dialogues:sundered_wreck_diver_talk', 'quests:quest_sea_pearl_tally'],
+    ['dialogues:haven_hull_keeper_talk', 'quests:quest_haven_rib_watch'],
+  ];
+  for (const [dialogueId, questId] of actionDialogueQuests) {
+    const group = relatedForEntry(dialogueId).outgoing.find((g) => g.family === 'quests');
+    const link = group?.links.find((l) => l.entryId === questId);
+    assert.ok(link, `${dialogueId} action links ${questId}`);
+    assert.ok(link.fields.includes('nodes.choices.action_data.quest_id'), `${dialogueId} -> ${questId} uses the action edge`);
+  }
+  for (const questId of [
+    'quests:quest_gull_cliff_count',
+    'quests:quest_gull_kelp_catch',
+    'quests:quest_gull_nest_break',
+    'quests:quest_sea_wreck_word',
+    'quests:quest_sea_diver_count',
+    'quests:quest_sea_pearl_tally',
+  ]) {
+    const related = relatedForEntry(questId);
+    const giver = related.outgoing.flatMap((g) => g.links).find((l) => l.fields.includes('giver_npc_id'));
+    assert.ok(giver, `${questId} has a giver NPC link`);
+    const dialogue = related.incoming.find((g) => g.family === 'dialogues');
+    assert.ok(
+      dialogue?.links.some((l) => l.fields.includes('nodes.choices.action_data.quest_id')),
+      `${questId} is referenced by its dialogue action`,
+    );
+  }
+  for (const questId of ['quests:quest_gull_nest_break', 'quests:quest_sea_pearl_tally']) {
+    const faction = relatedForEntry(questId).outgoing.find((g) => g.family === 'factions');
+    assert.ok(faction, `${questId} links its faction reward`);
+    assert.equal(faction.links[0].entryId, 'factions:faction_human');
+    assert.deepEqual(faction.links[0].fields, ['faction_reward']);
   }
 });
 
@@ -223,9 +270,9 @@ test('graph report totals and family counts match the generated declaration', ()
   const report = graphReport();
   const decl = loadDeclaration(DECLARATION);
   assert.deepEqual(report.totals, {
-    families: 58,
-    records: 1516,
-    edges: 4408,
+    families: 60,
+    records: 1559,
+    edges: 5213,
     orphans: 104,
     checkFirst: 0,
     leaves: 104,
@@ -247,7 +294,7 @@ test('graph report totals and family counts match the generated declaration', ()
   // Full family record/edge table, so any count drift fails.
   assert.equal(
     sha256(report.families.map((f) => [f.key, f.records, f.edges])),
-    '036165e02c200b60ab6400a3d4921e64b938aa78331c958afdfc78c026991498',
+    'd4084775c7da514f8147e62b4efeff1b5b62b66c61850ee54c15690bdddf56d0',
   );
 });
 
@@ -264,7 +311,7 @@ test('graph report orphan list is pinned and isolated in both directions', () =>
   assert.deepEqual(report.orphans.filter((o) => o.checkFirst).map((o) => o.entryId), []);
   assert.equal(
     sha256(report.orphans.filter((o) => o.leaf !== null).map((o) => [o.entryId, o.leaf])),
-    'aaa7c662a170ceef8d786642447c27fba67fcdc918a24b35fa0ebba24ee0980b',
+    '49cafe4373a23481f7301abee9203eca813856df5bd3bd4ef4587b6d553fded6',
   );
   const entries = new Set(buildCodex().flatMap((c) => c.entries.map((e) => e.id)));
   const index = relatedIndex();
@@ -346,6 +393,14 @@ test('graph report orphan list is pinned and isolated in both directions', () =>
     assert.ok(leaf.reader && leaf.reader.file && leaf.reader.symbol, `${leaf.path} names its reader`);
     assert.ok(Number.isInteger(leaf.round) && leaf.round >= 5, `${leaf.path} names its round`);
   }
+  // Round 11: the DEV_ONLY bench leaf names its real runtime scanner reader,
+  // not the test-only GlobeBoot helper that merely uses it in probes.
+  const benchLeaf = manifest.leaves.find((l) => l.path === 'game/data/worlds/world_bench.tres');
+  assert.deepEqual(benchLeaf?.reader, {
+    file: 'game/core/frame/srv/world_registry.gd',
+    symbol: 'load_worlds',
+  });
+  assert.match(benchLeaf?.reason || '', /WorldRegistry\.load_worlds/);
   // Every declared leaf is an orphan, so no leaf is silently ignored.
   assert.equal(decl.leaves.length, 104);
   for (const leaf of decl.leaves) {
@@ -381,6 +436,15 @@ test('new declared edges close monster skills, model paths, houses, achievements
   ]);
   assert.equal(decl.pathEdges.length, 3);
   assert.ok(decl.pathEdges.every((e) => e.kind === 'virtual' && e.pattern === 'res://data/models/props/<model>.glb'));
+  assert.deepEqual(decl.deepEdges, [
+    {
+      family: 'dialogues',
+      field: 'nodes.choices.action_data.quest_id',
+      target: 'quests',
+      kind: 'nested',
+      required: false,
+    },
+  ]);
   for (const id of ['skills:monster_bite', 'skills:monster_void_bolt', 'models:furn_anvil_iron', 'models:house_claim', 'models:interior_hall', 'houses:house_claim']) {
     assert.ok(!report.orphans.some((o) => o.entryId === id), `${id} is linked, not an orphan`);
   }
@@ -450,7 +514,7 @@ test('baseline sections 2 and 4 agree with the graph and the check fails on drif
   assert.equal(docGraphDiff(doc, decl), null, 'current doc matches game/data/relations.json');
   assert.match(doc, /\| `achievements` \| `required_achievements` \| refs \| `achievements` \| yes \|/);
   assert.match(doc, /\| `world_content` \| `structures\.target_world` \| nested \| `worlds` \| yes \|/);
-  assert.match(doc, /### 2\.1 Declared families \(58\)/);
+  assert.match(doc, /### 2\.1 Declared families \(60\)/);
   assert.match(doc, /\| `weather_events` \| `weather_` \| `WeatherEventData` \|/);
   assert.match(doc, /\| `dialogue_variants` \| `weather_event` \| ref \| `weather_events` \| no \|/);
   assert.match(doc, /\| `recipes` \| `inputs\.item_id` \| nested \|/);

@@ -2,7 +2,7 @@
 ##
 ## Step 1 of labs/prd-tres.md is the declaration. This test freezes the
 ## cleaned artifacts so they cannot drift back:
-##   - game/data/relations.json: 58 families, 131 edges + 3 path edges, exact canonical set
+##   - game/data/relations.json: 60 families, 137 edges + 4 path edges + 1 deep edge, exact canonical set
 ##     (sha256 of the sorted rows) and the dialogue_variants row with no
 ##     bogus id prefix.
 ##   - game/core/data/relation_families.gd is the same table the loader reads.
@@ -18,11 +18,11 @@ extends SceneTree
 
 const Families = preload("res://core/data/relation_families.gd")
 const DECL_PATH := "res://data/relations.json"
-const FAMILY_COUNT := 58
-const EDGE_COUNT := 134
+const FAMILY_COUNT := 60
+const EDGE_COUNT := 142
 const LEAF_COUNT := 104
-const FAMILY_HASH := "1677976a68b0578827bc1b771047c4f8b88ebf807026e202006d5a244cf34eb4"
-const EDGE_HASH := "ef24b750f15ac4869fe4769f683b8ad49326ea0330bb4147df84e5bbdf9cf236"
+const FAMILY_HASH := "efae8e4e6ed59fede6cd7450491db08de99cc17f2e77b6164c64277ea97aa78f"
+const EDGE_HASH := "28803c9091711f21646e59457cfe7d3d2eebd4453793a5bc4e110a2a13675c82"
 
 const KEPT_RESIDUE := {
 	"enemies.secondary_loot_table_id": ["ref", "loot_tables"],
@@ -119,6 +119,7 @@ func _run() -> void:
 	var edges: Array = []
 	edges.append_array(decl.get("edges", []))
 	edges.append_array(decl.get("pathEdges", []))
+	edges.append_array(decl.get("deepEdges", []))
 	var baselines: Array = decl.get("baselines", [])
 	var leaves: Array = decl.get("leaves", [])
 	_check("relations.json has %d families" % FAMILY_COUNT, families.size() == FAMILY_COUNT)
@@ -186,6 +187,8 @@ func _run() -> void:
 		edge_map.get("dialogues.nodes.place_id", []) == ["nested", "zones+biomes", false])
 	_check("quest steps carry an optional record_id -> item/enemy/place/recipe families nested edge (T156)",
 		edge_map.get("quests.objectives.record_id", []) == ["nested", "weapons+armors+accessories+resources+items+consumables+gliders+enemies+zones+biomes+npc+recipes", false])
+	_check("quest records carry an optional faction_reward -> factions ref (T157)",
+		edge_map.get("quests.faction_reward", []) == ["ref", "factions", false])
 
 	_check("currency split: loot_tables.currency_id -> currencies ref",
 		edge_map.get("loot_tables.currency_id", []) == ["ref", "currencies", true])

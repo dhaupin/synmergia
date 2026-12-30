@@ -116,7 +116,7 @@ const T123_NEW_ROW_IDS := [
 const T123_HERALD_DEED_ROWS := 9
 ## Deeper trees: nodes added after the choices lead into more to ask.
 const HERBALIST_NODES := 15
-const DEEP_WARDEN_NODES := 14
+const DEEP_WARDEN_NODES := 21
 const ELDER_NODES := 11
 const MAG_NODES := 12
 const BRACK_NODES := 11

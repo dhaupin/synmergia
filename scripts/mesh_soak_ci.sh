@@ -28,10 +28,20 @@
 #      SECONDS=${PROD_SECONDS:-12}, running the real production game
 #      transport autoloads through the staged mesh shard boot profile
 #      (scripts/mesh_prod_shard_project.sh) and summarizing RSS drift.
+#   9. cross-shard routing at the full 5,000-client target (round 11):
+#      25 x 100 = 2,500 and 50 x 100 = 5,000 clients @ 5,000 events/s,
+#      CHURN=1, SECONDS=${SCALE_SECONDS:-15}, packed ${PACK_SCALE_SPP:-5}
+#      logical shards per process (5 and 10 shard processes). Each logical
+#      shard keeps the 50 ms tick budget including routed sends, and the same
+#      gates apply (0 dropped, 0 join failures, shard p99 < 50 ms, 0 pending
+#      at exit, coordinator 0-over, RSS drift). Packed, not 50 unpacked
+#      processes: 50 Godot processes + a guest oversubscribe a 4-core runner,
+#      which starves the coordinator (round 11 report, measured).
 # Set RUN_WIDE=0 to skip the wide rungs, RUN_STALL=0 to skip the stall rungs,
-# RUN_10X100=0 to skip the 1,000-client rung, or RUN_PROD=0 to skip the
-# production shard rung. Logs live in a fresh mktemp dir and are removed on
-# success; on failure the path is printed for inspection.
+# RUN_10X100=0 to skip the 1,000-client rung, RUN_PROD=0 to skip the
+# production shard rung, or RUN_SCALE50=0 to skip the 5,000-client rungs.
+# Logs live in a fresh mktemp dir and are removed on success; on failure the
+# path is printed for inspection.
 set -eu
 
 ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -44,10 +54,16 @@ STALL_SECONDS=${STALL_SECONDS:-12}
 WIDE_SECONDS=${WIDE_SECONDS:-12}
 PACK_WIDE_SPP=${PACK_WIDE_SPP:-5}
 PROD_SECONDS=${PROD_SECONDS:-12}
+## Round 11 (T151-SYN-16B6T): the full 5,000-client cross-shard rung. Packed
+## (PACK_SCALE_SPP logical shards per process) so 50 shards fit on a 4-core
+## runner; unpacked 50 processes starves the coordinator (see the report).
+SCALE_SECONDS=${SCALE_SECONDS:-15}
+PACK_SCALE_SPP=${PACK_SCALE_SPP:-5}
 RUN_WIDE=${RUN_WIDE:-1}
 RUN_STALL=${RUN_STALL:-1}
 RUN_10X100=${RUN_10X100:-1}
 RUN_PROD=${RUN_PROD:-1}
+RUN_SCALE50=${RUN_SCALE50:-1}
 MAX_RSS_DRIFT_MB=${MAX_RSS_DRIFT_MB:-64}
 MAX_COORDINATOR_DRIFT_MB=${MAX_COORDINATOR_DRIFT_MB:-32}
 MAX_SHARD_DRIFT_MB=${MAX_SHARD_DRIFT_MB:-64}
@@ -204,4 +220,15 @@ fi
 if [ "$RUN_PROD" = "1" ]; then
 	run_prod_rung "prod_6x100"
 fi
+# Round 11 (T151-SYN-16B6T): cross-shard routing at the full 5,000-client
+# target. 25 x 100 is the intermediate step, 50 x 100 = 5,000 clients is the
+# full target. Packed so 50 logical shards fit a 4-core runner; each logical
+# shard keeps the 50 ms tick budget including routed sends and the summary
+# gates the same fields (0 dropped, 0 join failures, shard p99 < 50 ms,
+# 0 pending at exit, coordinator 0-over, RSS drift).
+if [ "$RUN_SCALE50" = "1" ]; then
+	run_rung "scale_25x100" 25 100 100 "$SCALE_SECONDS" 1 "$PACK_SCALE_SPP"
+	run_rung "scale_50x100" 50 100 100 "$SCALE_SECONDS" 1 "$PACK_SCALE_SPP"
+fi
+
 echo "[ci-soak] all requested mesh rungs PASS"

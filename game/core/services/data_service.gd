@@ -87,6 +87,8 @@ var _layer_profiles: Dictionary = {}
 ## id -> CalibrationTier (data/calibration/, the alignment substrate).
 var _calibration: Dictionary = {}
 var _signs: Dictionary = {}
+var _lore_sources: Dictionary = {}
+var _notice_boards: Dictionary = {}
 var _acts: Dictionary = {}
 var _roads: Dictionary = {}
 var _mysteries: Dictionary = {}
@@ -182,6 +184,10 @@ func _load_category(cat: String) -> void:
 		"skills":
 			load_skills()
 			_cat_loaded["recipes"] = true
+		"containers":
+			load_containers()
+		"quality":
+			load_quality()
 		_:
 			call("load_" + cat)
 
@@ -1232,6 +1238,39 @@ func get_sign(id: String) -> SignProfile:
 func get_signs() -> Dictionary:
 	_ensure(["signs"])
 	return _signs
+
+
+## Load notice boards from data/notice_boards/ (round 24 world lane).
+func load_notice_boards() -> void:
+	_notice_boards = _scan_category("notice_boards")
+	GameLog.info("DataService: Loaded %d notice boards" % _notice_boards.size())
+
+func get_notice_board(id: String) -> Resource:
+	_ensure(["notice_boards"])
+	if _notice_boards.has(id):
+		return _notice_boards.get(id)
+	GameLog.warn("DataService: Notice board not found: " + id)
+	return null
+
+func get_all_notice_boards() -> Array:
+	_ensure(["notice_boards"])
+	return _notice_boards.values()
+
+## Load readable lore sources from data/lore_sources/ (round 24 world lane).
+func load_lore_sources() -> void:
+	_lore_sources = _scan_category("lore_sources")
+	GameLog.info("DataService: Loaded %d lore sources" % _lore_sources.size())
+
+func get_lore_source(id: String) -> Resource:
+	_ensure(["lore_sources"])
+	if _lore_sources.has(id):
+		return _lore_sources.get(id)
+	GameLog.warn("DataService: Lore source not found: " + id)
+	return null
+
+func get_all_lore_sources() -> Array:
+	_ensure(["lore_sources"])
+	return _lore_sources.values()
 
 func get_act(id: String) -> ActProfile:
 	_ensure(["acts"])

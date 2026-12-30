@@ -37,6 +37,9 @@ var _guild_panel: Control
 var _party_panel: Control
 var _friends_panel: Control
 var _quest_panel: Control
+## Round 24: the readable notice board and the lore panel/shelf.
+var _notice_board_panel: Control
+var _lore_panel: Control
 var _settings_panel: Control
 var _bank_panel: Control
 var _blacksmith_panel: Control
@@ -238,6 +241,8 @@ const LAZY_PANELS: Dictionary = {
 	"party": ["res://ui/social/party_ui.gd", "PartyUI", 500],
 	"friends": ["res://ui/social/friends_list.gd", "FriendsUI", 500],
 	"quests": ["res://ui/components/quest_ui.gd", "QuestUI", 500],
+	"notice_board": ["res://ui/components/notice_board_ui.gd", "NoticeBoardUI", 500],
+	"lore": ["res://ui/components/lore_ui.gd", "LoreUI", 500],
 	"bank": ["res://ui/components/bank_ui.gd", "BankUI", 500],
 	"mounts": ["res://ui/components/mount_ui.gd", "MountUI", 500],
 	"blacksmith": ["res://ui/components/blacksmith_ui.gd", "BlacksmithUI", 500],
@@ -358,6 +363,8 @@ func _store_panel(menu_name: String, panel: Control) -> void:
 		"party": _party_panel = panel
 		"friends": _friends_panel = panel
 		"quests": _quest_panel = panel
+		"notice_board": _notice_board_panel = panel
+		"lore": _lore_panel = panel
 		"bank": _bank_panel = panel
 		"mounts": _mount_panel = panel
 		"blacksmith": _blacksmith_panel = panel
@@ -622,6 +629,75 @@ func _refuse_menu(menu_name: String) -> void:
 	var NotifKind = load("res://core/notifications/notification_kind.gd").NotifKind
 	ns.notify(NotifKind.CUSTOM, "No panel named '%s'." % label,
 		"MenuManager", "menu_unavail_%s" % label, {}, _local_player_id())
+
+## Open the notice board panel for one zone (round 24). The board entity calls
+## this on E; the panel refreshes from QuestService signals while open.
+func open_notice_board(zone_id: String, player_id: String = "") -> void:
+	var panel := _get_panel("notice_board")
+	if panel == null:
+		_refuse_menu("notice_board")
+		return
+	if not _open_panels.has("notice_board"):
+		_open_panels.append("notice_board")
+		_note_panel_opened("notice_board")
+	_is_menu_open = true
+	var im_open = get_node_or_null("/root/InputManager")
+	if im_open != null and im_open.has_method("set_touch_hud_panels_open"):
+		im_open.set_touch_hud_panels_open(true)
+	var pid := player_id if player_id != "" else _local_player_id()
+	if "open_board" in panel:
+		panel.open_board(zone_id, pid)
+	else:
+		panel.open(pid)
+	panel.visible = true
+	_restack_panels()
+	menu_toggled.emit("notice_board", true)
+	_update_back_button()
+
+## Open one lore source (round 24). Opening marks it read through LoreService.
+func open_lore_source(source_id: String, player_id: String = "", zone_id: String = "") -> void:
+	var panel := _get_panel("lore")
+	if panel == null:
+		_refuse_menu("lore")
+		return
+	if not _open_panels.has("lore"):
+		_open_panels.append("lore")
+		_note_panel_opened("lore")
+	_is_menu_open = true
+	var im_open = get_node_or_null("/root/InputManager")
+	if im_open != null and im_open.has_method("set_touch_hud_panels_open"):
+		im_open.set_touch_hud_panels_open(true)
+	var pid := player_id if player_id != "" else _local_player_id()
+	if "open_source" in panel:
+		panel.open_source(source_id, pid, zone_id)
+	else:
+		panel.open(pid)
+	panel.visible = true
+	_restack_panels()
+	menu_toggled.emit("lore", true)
+	_update_back_button()
+
+## Open the Lore shelf (read and unread list). The Main Menu "Lore" row and
+## the panel's own button both land here.
+func open_lore_shelf(player_id: String = "") -> void:
+	var panel := _get_panel("lore")
+	if panel == null:
+		_refuse_menu("lore")
+		return
+	var pid := player_id if player_id != "" else _local_player_id()
+	if "show_shelf" in panel:
+		panel.show_shelf()
+	if not _open_panels.has("lore"):
+		_open_panels.append("lore")
+		_note_panel_opened("lore")
+	_is_menu_open = true
+	if "open" in panel:
+		panel.open(pid)
+	panel.visible = true
+	_restack_panels()
+	menu_toggled.emit("lore", true)
+	_update_back_button()
+
 
 func _toggle_menu_internal(menu_name: String) -> void:
 	var panel := _get_panel(menu_name)
@@ -1274,6 +1350,8 @@ func _get_panel(menu_name: String) -> Control:
 		"friends": return _friends_panel
 		"chat": return _chat_panel
 		"quests": return _quest_panel
+		"notice_board": return _notice_board_panel
+		"lore": return _lore_panel
 		"bank": return _bank_panel
 		"mounts": return _mount_panel
 		"blacksmith": return _blacksmith_panel

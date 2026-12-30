@@ -14,6 +14,7 @@ nodes = [
         "choices": [
             {"text": "What is Gull Island?", "next_node": 1},
             {"text": "Where should I walk next?", "next_node": 2},
+            {"text": "Have you work for a traveller?", "next_node": 3},
             {"text": "Farewell.", "next_node": -1}
         ]
     },
@@ -29,6 +30,65 @@ nodes = [
     {
         "speaker": "Cairn Watcher",
         "text": "The cairns do not move, but the record keeps every place that has not seen you. Read it, and I will watch the strait.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Cairn Watcher",
+        "text": "The cliff gulls have learned to steal from the survey cairns themselves. Three coast peckers on the face would be three fewer thieves before I can climb to the highest cairn.",
+        "choices": [
+            {"text": "I will cull the peckers.", "next_node": 4, "action_type": 1, "action_data": {"quest_id": "quest_gull_cliff_count"}},
+            {"text": "The peckers are down.", "next_node": 5, "action_type": 2, "action_data": {"quest_id": "quest_gull_cliff_count"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Cairn Watcher",
+        "text": "They nest on the cliff face above the black sand. Watch your pack strings; they go for anything shiny.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Cairn Watcher",
+        "text": "Three fewer thieves. The old cairns are clear enough to climb now, but the rope is frayed through. I need three bundles of kelp fiber from the gulls' own leavings on the plateau edge.",
+        "choices": [
+            {"text": "I will gather the kelp.", "next_node": 6, "action_type": 1, "action_data": {"quest_id": "quest_gull_kelp_catch"}},
+            {"text": "I have the kelp.", "next_node": 7, "action_type": 2, "action_data": {"quest_id": "quest_gull_kelp_catch"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Cairn Watcher",
+        "text": "The coast peckers and the nestmaw both trail it in their leavings. Look along the plateau edge.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Cairn Watcher",
+        "text": "That kelp will hold a rope for a season. The highest cairn is still claimed by one nestmaw that has taken every shiny thing the gulls drop. Bring it down and the plateau is ours to walk again.",
+        "choices": [
+            {"text": "I will bring down the nestmaw.", "next_node": 8, "action_type": 1, "action_data": {"quest_id": "quest_gull_nest_break"}},
+            {"text": "The nestmaw is dealt with.", "next_node": 9, "action_type": 2, "action_data": {"quest_id": "quest_gull_nest_break"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Cairn Watcher",
+        "text": "It perches where the old lava wall meets the plateau. Go up with the rope and come back with your pack.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Cairn Watcher",
+        "text": "The cairns are quiet again, and the strait reads clear from the top. Take this, and tell the Concord their old survey is kept.",
         "choices": [
             {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}

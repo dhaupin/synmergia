@@ -24,6 +24,8 @@ extends SceneTree
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
 const InvComp = preload("res://core/components/inventory_component.gd")
 const SVC_PATH := "res://core/services/housing_service.gd"
+const DurableRestart = preload("res://tests/durable_restart.gd")
+const StoreProbe = preload("res://tests/store_probe.gd")
 const PLOT_ID := "plot_hearthstone_meadow"
 const OTHER_PLOT := "plot_saltwind_shelf"
 const MULTI_A := "plot_multi_alpha"
@@ -58,6 +60,12 @@ class EntityStub extends Node:
 
 
 func _init() -> void:
+	# A child of DurableRestart runs ONE scenario and quits; the suite only runs
+	# in the parent, so a two-process receipt cannot recurse.
+	var scenario := DurableRestart.child_scenario()
+	if not scenario.is_empty():
+		call_deferred("_run_child", scenario)
+		return
 	call_deferred("_run")
 
 
@@ -109,15 +117,71 @@ func _nodes_in_group(group: String) -> Array:
 
 
 func _deed_snapshot() -> Dictionary:
-	return (DictStore.new().get_kv("housing:owned", {}) as Dictionary).duplicate(true)
+	return (StoreProbe.of(SVC_PATH).get_kv("housing:owned", {}) as Dictionary).duplicate(true)
 
 
 func _receipts_snapshot() -> Array:
-	return (DictStore.new().get_kv("housing:receipts", []) as Array).duplicate(true)
+	return (StoreProbe.of(SVC_PATH).get_kv("housing:receipts", []) as Array).duplicate(true)
 
 
 func _same(a: Variant, b: Variant) -> bool:
 	return str(a) == str(b)
+
+
+## One scenario, run in a child process by DurableRestart: `write` stamps a
+## deed and a receipt and commits them in ONE batched write, `read` looks for
+## both in a LATER process, and the `-default` pair is the negative control
+## (the same two processes on the unnamed store, which must lose the row).
+func _run_child(scenario: Array) -> void:
+	OS.set_environment("SYN_DURABLE", "1")
+	var root_node := get_root()
+	var bf = root_node.get_node_or_null("BackendFactory")
+	if bf == null:
+		DurableRestart.child_answer({"error": "no BackendFactory autoload"})
+		quit(1)
+		return
+	bf.boot_defaults()
+	var mode := str(scenario[0])
+	var nonce := str(scenario[1]) if scenario.size() > 1 else ""
+	var owner_id := "deed_restart_owner_" + nonce
+	if mode == "write-default" or mode == "read-default":
+		var plain := DictStore.new()
+		if mode == "write-default":
+			plain.set_kv("housing:probe", owner_id)
+			DurableRestart.child_answer({"mode": mode, "nonce": nonce, "snapshots": _snapshots_on("default")})
+			quit(0)
+			return
+		var seen: Variant = plain.get_kv("housing:probe", null)
+		DurableRestart.child_answer({"mode": mode, "nonce": nonce, "found": seen != null,
+			"snapshots": _snapshots_on("default")})
+		quit(0)
+		return
+	var Svc = load(SVC_PATH)
+	var svc = Svc.new()
+	svc.name = "HousingChildSvc"
+	root_node.add_child(svc)
+	if mode == "write":
+		svc._write_deed(PLOT_ID, owner_id, 500, "zone_village_center", 0)
+		svc._write_receipt("probe", true, "", "Deed written by one process.", PLOT_ID, PLOT_ID, owner_id)
+		svc._commit()
+		DurableRestart.child_answer({"mode": mode, "nonce": nonce, "owner_id": owner_id,
+			"deeds": svc.owned_count() if svc.has_method("owned_count") else -1,
+			"snapshots": _snapshots_on()})
+		quit(0)
+		return
+	var deed: Dictionary = svc.owned_record(PLOT_ID)
+	var receipts: Array = svc.receipts_for(owner_id)
+	var newest: Dictionary = receipts[receipts.size() - 1] if not receipts.is_empty() else {}
+	DurableRestart.child_answer({"mode": mode, "nonce": nonce, "found": not deed.is_empty(),
+		"owner_id": str(deed.get("owner_id", "")), "price": int(deed.get("price", 0)),
+		"receipt_kind": str(newest.get("kind", "")), "receipts": receipts.size(),
+		"snapshots": _snapshots_on()})
+	quit(0 if not deed.is_empty() else 1)
+
+
+## Did THIS child ride the snapshotting store (not plain memory)?
+func _snapshots_on(store_name: String = "housing") -> Dictionary:
+	return DurableRestart.snapshots_on(store_name, get_root())
 
 
 func _run() -> void:
@@ -133,9 +197,9 @@ func _run() -> void:
 		_fail("housing_service.gd did not load")
 		_finish()
 		return
-	DictStore.new().set_kv("housing:owned", {})
-	DictStore.new().set_kv("housing:visitors", {})
-	DictStore.new().set_kv("housing:receipts", [])
+	StoreProbe.of(SVC_PATH).set_kv("housing:owned", {})
+	StoreProbe.of(SVC_PATH).set_kv("housing:visitors", {})
+	StoreProbe.of(SVC_PATH).set_kv("housing:receipts", [])
 	var stub := EntityStub.new()
 	var svc = Svc.new()
 	svc.name = "HousingOwnershipSvc"
@@ -384,7 +448,7 @@ func _run() -> void:
 	multi_owner.global_position = Vector3(200, 0, 0)
 	restart._write_deed(MULTI_A, multi_owner_id, 0, "zone_village_center", 0, MULTI_DEED)
 	restart._write_deed(MULTI_B, multi_owner_id, 0, "zone_village_center", 0, MULTI_DEED)
-	restart._save_owned()
+	restart._commit()
 	restart.register_plot(MULTI_A, "zone_village_center", Vector3(200, 0, 0), 12.0, 500)
 	restart.register_plot(MULTI_B, "zone_village_center", Vector3(260, 0, 0), 12.0, 500)
 	var multi_built: Dictionary = restart.build_house(multi_owner, MULTI_A, "house_claim")
@@ -416,6 +480,39 @@ func _run() -> void:
 		"answer=%s ownedA=%s ownedB=%s" % [str(whole_demo), str(restart.owned_record(MULTI_A)),
 			str(restart.owned_record(MULTI_B))])
 
+	# --- G. a REAL second process: the only proof of durability ---------------
+	# The RESTART legs above build a second SERVICE in this process, which only
+	# proves the load path. A client close kills the process, so the receipt
+	# spawns the engine twice: process 1 stamps a deed and a receipt, process 2
+	# looks for them.
+	var nonce := "%d_%d" % [int(Time.get_unix_time_from_system()), OS.get_process_id()]
+	var snap_root := "user://durable_receipts/housing_%s" % nonce
+	var w := DurableRestart.run("res://tests/test_housing_ownership.gd", ["write", nonce], snap_root)
+	var r := DurableRestart.run("res://tests/test_housing_ownership.gd", ["read", nonce], snap_root)
+	var w_res: Dictionary = w.get("result", {})
+	var r_res: Dictionary = r.get("result", {})
+	_check(str(w_res.get("owner_id", "")) != "" and bool(w_res.get("snapshots", {}).get("enabled", false)),
+		"process %d stamped the deed for %s into the named durable store" % [int(w.get("pid", -1)), str(w_res.get("owner_id", ""))],
+		"write=%s" % str(w.get("lines", [])))
+	_check(bool(r_res.get("found", false)) and str(r_res.get("owner_id", "")) == str(w_res.get("owner_id", "")) \
+			and int(r_res.get("price", 0)) == 500 and str(r_res.get("receipt_kind", "")) == "probe",
+		"process %d read the deed, its price and its receipt back -- a real restart" % int(r.get("pid", -1)),
+		"read=%s" % str(r.get("lines", [])))
+	_check(int(w.get("pid", -1)) > 0 and int(r.get("pid", -1)) > 0 \
+			and int(w.get("pid", -1)) != int(r.get("pid", -1)) \
+			and int(r.get("pid", -1)) != OS.get_process_id(),
+		"the writer and the reader are different processes from this one",
+		"writer=%s reader=%s this=%s" % [str(w.get("pid")), str(r.get("pid")), str(OS.get_process_id())])
+	# Negative control: the SAME two processes on the unnamed store must lose it.
+	var cw := DurableRestart.run("res://tests/test_housing_ownership.gd", ["write-default", nonce], snap_root)
+	var cr := DurableRestart.run("res://tests/test_housing_ownership.gd", ["read-default", nonce], snap_root)
+	_check(not bool(cr.get("result", {}).get("found", true)),
+		"negative control: the unnamed \"default\" store lost the row across the same two processes",
+		"control=%s" % str(cr.get("lines", [])))
+	_check(not bool(cw.get("result", {}).get("snapshots", {}).get("enabled", true)),
+		"negative control: the \"default\" store really is the non-snapshotting one",
+		"control=%s" % str(cw.get("result", {}).get("snapshots")))
+
 	# --- clean up -------------------------------------------------------------
 	restart.clear_test_state()
 	await process_frame
@@ -429,7 +526,7 @@ func _run() -> void:
 			if n.get_parent() != null:
 				n.get_parent().remove_child(n)
 			n.free()
-	DictStore.new().set_kv("housing:owned", {})
-	DictStore.new().set_kv("housing:visitors", {})
-	DictStore.new().set_kv("housing:receipts", [])
+	StoreProbe.of(SVC_PATH).set_kv("housing:owned", {})
+	StoreProbe.of(SVC_PATH).set_kv("housing:visitors", {})
+	StoreProbe.of(SVC_PATH).set_kv("housing:receipts", [])
 	_finish()

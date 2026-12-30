@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_sea_diver_count"
+display_name = "Divers Past the Squeeze Line"
+description = "Tidecursed divers are raking the wreck ribs where Corwin needs to work. Put down two of them at slack water so the shoal can be dived."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_sundered_wreck_diver"
+turn_in_npc_id = "npc_sundered_wreck_diver"
+next_quest_id = "quest_sea_pearl_tally"
+previous_quest_id = "quest_sea_wreck_word"
+min_level = 1
+max_level = 10
+required_quests = ["quest_sea_wreck_word"]
+objectives = [{"id": "cull_divers", "type": 0, "target": "tidecursed_diver", "record_id": "tidecursed_diver", "count": 2, "description": "Cull 2 tidecursed divers in the channel"}]
+rewards = [{"type": "gold", "id": "", "quantity": 70}, {"type": "experience", "id": "", "quantity": 180}]
+gold_reward = 70
+xp_reward = 180
+completion_reaction = "That gives me a clear window on the ribs. The kelp net still snags pearls, though."
+icon_path = "res://icons/quests/tide_salvage.png"
+map_marker = "kill"

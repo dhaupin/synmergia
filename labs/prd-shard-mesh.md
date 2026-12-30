@@ -1520,10 +1520,76 @@ vCPU pause bursts; short tuned 60 s runs pass. The coordinator over ticks are
 also host pauses (single phase 50-120 ms with tiny work), not publish stall
 backlog; the fixed publish path holds in short runs. Production client boot
 is unchanged; packed production-profile shards and full production
-coordinator/guest were not run. 50 x 100 = 5,000 clients was NOT run and is NOT
-claimed. Hard stalls were not rerun in round 11 after the final code change.
+coordinator/guest were not run. This T157 round did not run 50 x 100 = 5,000 clients; the merged T151
+round 11 section 27 covers its 4-core packed 25 x 100 / 50 x 100 rungs.
+Hard stalls were not rerun by T157 after the final code change.
 Real-internet item 4 remains PENDING / NOT MEASURED / NOT CLAIMED in
 [`labs/reports/T145-SYN-4BFK9_REAL_INTERNET_PENDING_RECEIPT.md`](./reports/T145-SYN-4BFK9_REAL_INTERNET_PENDING_RECEIPT.md).
 No version bump or publish.
 
 Report: [`labs/reports/T157-SYN-ZPJ83_NET_SCALE_ROUND11.md`](./reports/T157-SYN-ZPJ83_NET_SCALE_ROUND11.md).
+## 27. Coordinator over-tick closed on 4 cores, 50 x 100 = 5,000 clients cross-shard (scale round 11, T151-SYN-16B6T)
+
+**The round-10 coordinator over-tick was host scheduling on 2 cores, and it
+is closed by evidence on 4 cores.** The unchanged 30-minute 10 x 100 churn
+soak, rerun on 4 vCPU / 15 GiB (AMD EPYC 9B14), passes the strict 0-over
+coordinator gate: **coordinator 36,088 ticks p50 2.411 / p99 4.821 / max
+14.176 ms, 0/36,088 over** (round 10 on 2 cores: 36,113 ticks p50 2.967 /
+p99 11.127 / max 63.104 ms, **1/36,113 over**); route 35,978 ticks p50 2.413
+/ p99 4.821 / max 14.176 / **0 over**. Shards 360,538 ticks p50_max 6.442 /
+p99_max 9.794 / max 38.416 ms, **0/360,538 wall ticks over 50 ms** (round 10:
+442/360,474, max 163.802). 1,799,925 routed / **0 dropped** / 0 publish
+failures; 317,978 guest joins / **0 failures** (0.000%); roster peak 1,000;
+all foreign source; 0 engine noise; guest join p50 58 / p99 151 / max 437 ms;
+0 budget-deferred ticks, pending routed max 15, pending at exit 0/0; RSS
+drift coordinator +1.0 / shards +9.1 / guests +21.8 / **total +31.9 MB
+(+2.30%)** (all four drift checks PASS); final 1,422,184 KB (1.36 GB) /
+1.422 MB per client. The same code on twice the cores cuts the worst tick
+4.5x (63.104 -> 14.176 ms) and a 59 ms inter-tick host pause
+(`gap_max_us=59360`) landed between ticks, not inside one, so the single
+2-core over-tick was scheduler preemption, not a coordinator-loop stall. The
+gate (`p99 <= 50 ms AND over == 0` on both route ticks and all ticks) is
+unchanged.
+
+**Cross-shard routing at the full 5,000-client target, packed.** 50 logical
+shards x 100 = **5,000 real ENet clients at 5,000 events/s**, packed 5 shards
+per Godot process (10 shard processes), each logical shard keeping the 50 ms
+`shard_tick_budget.gd` including routed sends. 50 x 100 packed 60 s:
+**coordinator p99 23.108 / max 36.742 ms, 0/1,297 over; shard p99 23.115 ms,
+1/56,133 wall over; 0 dropped; 0 join failures; roster peak 5,000; all
+foreign source; 0 engine noise; 1.55 GB total / 0.326 MB per client; drift
++1.2 MB (+0.07%)**. A 25 x 100 packed rung (2,500 clients, 0.87 GB, 0.366
+MB/client) is the intermediate step. `scripts/mesh_soak_ci.sh` gains the
+`RUN_SCALE50` block (default on) that runs both through the existing
+`run_rung` so the same gates apply; `RUN_SCALE50=0` skips them.
+
+**The exact 4-core limit, honestly.** 50 x 100 **unpacked** (50 shard
+processes + guest) does NOT fit 4 cores: the coordinator is CPU-starved
+(route-tick p99 136.617 ms, **30/327 over**, max 155.429 ms; phase publish
+71,999 us vs 11,767 us packed) and the shards miss p99 (71.506 ms,
+872/20,097 wall over), 3 shards left emit pending, 5.84 GB / 1.224 MB per
+client. The same work packed publishes in 11.8 ms, so this is CPU
+oversubscription, not a coordinator defect; unpacked 50-process fidelity
+needs more than 4 cores. No mesh `.gd` code changed; the deterministic tick
+budget probe still passes 9/9; no gate was weakened, skipped or re-tuned.
+
+**Round 11 capacity table (4 cores / 15 GiB).**
+
+| Rung | Clients | Shards/proc | Procs | Coord route p99 / over | Shard p99 / wall over | Drops | Join fail | RSS | MB/client | Verdict |
+|---|---:|---:|---:|---|---|---:|---:|---:|---:|---|
+| 10 x 100 soak (1800 s) | 1,000 | 1 | 10 | 4.821 ms / 0/35,978 | 9.794 ms / 0/360,538 | 0 | 0 | 1.39 GB | 1.422 | PASS |
+| 25 x 100 (15 s, packed) | 2,500 | 5 | 5 | 16.030 ms / 0/299 | 14.458 ms / 0/8,781 | 0 | 0 | 0.87 GB | 0.366 | PASS |
+| 50 x 100 (60 s, packed) | 5,000 | 5 | 10 | 23.402 ms / 0/1,202 | 23.115 ms / 1/56,133 | 0 | 0 | 1.55 GB | 0.326 | **PASS** |
+| 50 x 100 (15 s, packed) | 5,000 | 5 | 10 | 27.105 ms / 0/299 | 23.647 ms / 4/15,737 | 0 | 0 | 1.55 GB | 0.324 | PASS |
+| 50 x 100 (15 s, unpacked) | 5,000 | 1 | 50 | 136.617 ms / 30/327 | 71.506 ms / 872/20,097 | 0 | 0 | 5.84 GB | 1.224 | **FAIL** |
+
+**CI and limits.** The CI mesh-soak job keeps `timeout-minutes: 20`; the two
+new packed rungs add about 2 minutes. 50 x 100 = 5,000 clients is now run and
+passes packed (10 shard processes); unpacked 50 processes does not fit 4
+cores and its numbers are the honest limit. Wall ticks above 50 ms from host
+pauses are reported, not hidden. Real-internet item 4 remains PENDING / NOT
+MEASURED / NOT CLAIMED in
+[`labs/reports/T145-SYN-4BFK9_REAL_INTERNET_PENDING_RECEIPT.md`](./reports/T145-SYN-4BFK9_REAL_INTERNET_PENDING_RECEIPT.md).
+No version bump or publish.
+
+Report: [`labs/reports/T151-SYN-16B6T_NET_SCALE_ROUND11.md`](./reports/T151-SYN-16B6T_NET_SCALE_ROUND11.md).

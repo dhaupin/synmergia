@@ -15,7 +15,8 @@ nodes = [
             {"text": "What is the Golden Veldt Totem?", "next_node": 1},
             {"text": "What is the Emberreach Arch?", "next_node": 3},
             {"text": "Where should I walk next?", "next_node": 2},
-            {"text": "Farewell.", "next_node": -1}
+            {"text": "Farewell.", "next_node": -1},
+            {"text": "Have you work at the totem?", "next_node": 4}
         ]
     },
     {
@@ -39,6 +40,65 @@ nodes = [
         "speaker": "Veldt Herder",
         "text": "The Emberreach Arch is a worn span of sandstone in the broken red badlands beyond the Home Ring, where hoodoo spines crowd around it and its shadow reaches clear across the trail. The wind wore the way through the stone long before any road was marked, and every survey since has kept the arch as the boundary of the far country. Stand under it and look through, and the far side shows a shimmer of white that is the Sun Pans salt when the heat allows. Scavengers and travellers pass under the arch on their way to the pans, though no clan claims the red country and no one builds there.",
         "place_id": "zone_biome_badlands_arch",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Veldt Herder",
+        "text": "Mirage hounds have been hunting my herd at the grass edge. The Carving at the Golden Veldt Totem says the rings count every year the grass held. Three hounds gone would let the animals graze without watching the tall grass for shadows.",
+        "choices": [
+            {"text": "I will drive off the hounds.", "next_node": 5, "action_type": 1, "action_data": {"quest_id": "quest_veldt_herd_guards"}},
+            {"text": "The hounds are gone.", "next_node": 6, "action_type": 2, "action_data": {"quest_id": "quest_veldt_herd_guards"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Veldt Herder",
+        "text": "They run the dry edge where the grass turns gold and the heat makes the horizon double.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Veldt Herder",
+        "text": "The herd settles again. The grass edge is quiet enough to graze by evening. The totem pennants have frayed to threads. Two good coils of kelp fiber, traded up from the Sundered Sea, would hang fresh ones for the dry season.",
+        "choices": [
+            {"text": "I will gather the kelp fiber.", "next_node": 7, "action_type": 1, "action_data": {"quest_id": "quest_veldt_cord_and_sinew"}},
+            {"text": "I have the cord.", "next_node": 8, "action_type": 2, "action_data": {"quest_id": "quest_veldt_cord_and_sinew"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Veldt Herder",
+        "text": "The fiber comes up the coast road in coils, traded through the Sundered Sea. The herders keep it bundled on the shaded side of the totem. Mind the herd.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Veldt Herder",
+        "text": "The new pennants catch the wind. The totem looks watched over again. A tusker sow has been feeding at the totem foot and tearing up my drying racks. Put her down before the herd scatters to the wind.",
+        "choices": [
+            {"text": "I will put down the sow.", "next_node": 9, "action_type": 1, "action_data": {"quest_id": "quest_veldt_totem_watch"}},
+            {"text": "The sow is down.", "next_node": 10, "action_type": 2, "action_data": {"quest_id": "quest_veldt_totem_watch"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Veldt Herder",
+        "text": "She comes in at dusk, when the grass cools. Stand downwind of the totem and wait for her head to drop.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Veldt Herder",
+        "text": "The herd is safe and the racks stand whole. Sefa will say the Human Alliance kept its word at the Golden Veldt.",
         "choices": [
             {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}

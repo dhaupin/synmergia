@@ -55,6 +55,7 @@ export interface GodotGraph {
   families: GodotGraphFamily[];
   edges: GodotGraphEdge[];
   pathEdges: GodotGraphEdge[];
+  deepEdges: GodotGraphEdge[];
   baselines: GodotGraphBaseline[];
   leaves: GodotGraphLeaf[];
   virtualFamilies: Record<string, string>;
@@ -429,7 +430,7 @@ export function buildGodotDataPayload(): GodotDataPayload {
     lastSyncedAt: new Date().toISOString(),
     counts: {},
     vocab: { enums: {}, byClass: {}, fieldEnums: {} },
-    graph: { families: [], edges: [], pathEdges: [], baselines: [], leaves: [], virtualFamilies: {} },
+    graph: { families: [], edges: [], pathEdges: [], deepEdges: [], baselines: [], leaves: [], virtualFamilies: {} },
   };
 
   // The generated category table is game/data/relations.json. Each family row
@@ -454,12 +455,13 @@ export function buildGodotDataPayload(): GodotDataPayload {
   const edges: GodotGraphEdge[] = Array.isArray(declaration.edges) ? declaration.edges : [];
   const baselines: GodotGraphBaseline[] = Array.isArray(declaration.baselines) ? declaration.baselines : [];
   const pathEdges: GodotGraphEdge[] = Array.isArray(declaration.pathEdges) ? declaration.pathEdges : [];
+  const deepEdges: GodotGraphEdge[] = Array.isArray(declaration.deepEdges) ? declaration.deepEdges : [];
   const leaves: GodotGraphLeaf[] = Array.isArray(declaration.leaves) ? declaration.leaves : [];
   const virtualFamilies: Record<string, string> =
     declaration.virtualFamilies && typeof declaration.virtualFamilies === 'object'
       ? declaration.virtualFamilies
       : {};
-  payload.graph = { families, edges, pathEdges, baselines, leaves, virtualFamilies };
+  payload.graph = { families, edges, pathEdges, deepEdges, baselines, leaves, virtualFamilies };
   const categories = families
     .map((f) => ({ dir: String(f.key || ''), key: String(f.codexCategory || f.key || '') }))
     .filter((c) => c.dir && c.key && !['vocab', 'counts', 'lastSyncedAt', 'graph'].includes(c.key))
