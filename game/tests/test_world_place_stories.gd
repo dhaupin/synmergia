@@ -1,4 +1,4 @@
-# test_world_place_stories.gd - THE PLACE STORIES RECEIPT (T151 + T152 + T153):
+# test_world_place_stories.gd - THE PLACE STORIES RECEIPT (T151 + T152 + T153 + T154):
 #
 #   A. LORE BEATS: fourteen beats cover the seven standable places, each place
 #      with two voices on different trees and nodes, 2 to 4 lines, about a
@@ -40,12 +40,22 @@
 #   D. UNTOUCHED: the round 16 alternates (variant_*_next_place_b) and the six
 #      T138 hint rows keep their priority, visit ordinal, placeholders and
 #      node wiring.
-#   E. RESIDENT REACHABILITY: each new Gull Island / Dark Highlands resident
-#      resolves as a real NPC record in that zone's npcs list, is placed by
-#      the real SpawnService offering sweep at the zone seat frame, stands on
-#      the sphere inside the zone disc within a short walk of the waypoint
-#      landing, and a real player body walked to the body opens its dialogue
-#      through on_interact and hears the place story.
+#      Round 20 (T154) adds four single-voice place stories: Shrine Keeper ->
+#      The Verdant Shrine, Veldt Herder -> The Golden Veldt Totem, Stela
+#      Trapper -> The Frostpine Stela, and High Tarn Stair Keeper -> The Pale
+#      Cairn. The four round 19 residents also gain the walk-next hint: a
+#      Where should I walk next choice, own-voice some/none rows on node 2,
+#      and a hint_return arrived callback on node 0 at priority 3 that names
+#      {hinted_place} and its true {hinted_detail}, firing once per choice.
+#   E. PLACED NPC SEATS AND RESIDENT REACHABILITY: every main-world offering
+#      NPC record resolves to a zone with a seat frame, is placed by the real
+#      SpawnService offering sweep on bind_point + spawn_offset around the
+#      zone seat direction (the waypoint landing law), stands inside its own
+#      zone disc within a 40 m walk of the landing, is booked in its authored
+#      zone, and a real player body walked from the landing reaches it. Each
+#      resident story speaker resolves as a real NPC record in that zone's
+#      npcs list, opens its dialogue through on_interact, and tells its exact
+#      place story.
 #
 # Receipt-lore: script-mode law -- real DataService, real DialogService, real
 # ZoneManager visit ledger, real player body.
@@ -101,9 +111,23 @@ const BEATS := [
 	{"tree": "village_banker_intro", "speaker": "Village Banker", "node": 8, "from": 0,
 		"choice": "What lies under the old coast road?", "place_id": "zone_dungeon_sunken_vault",
 		"place_title": "The Sunken Vault", "words": ["ledger", "drowned clerks", "never collected"]},
+	{"tree": "jungle_shrine_keeper_talk", "speaker": "Shrine Keeper", "node": 1, "from": 0,
+		"choice": "What is the Verdant Shrine?", "place_id": "zone_biome_jungle_shrine",
+		"place_title": "The Verdant Shrine", "words": ["raised", "never been abandoned", "cut stones"]},
+	{"tree": "savanna_veldt_herder_talk", "speaker": "Veldt Herder", "node": 1, "from": 0,
+		"choice": "What is the Golden Veldt Totem?", "place_id": "zone_biome_savanna_totem",
+		"place_title": "The Golden Veldt Totem", "words": ["carved", "rate book", "rings"]},
+	{"tree": "taiga_stela_trapper_talk", "speaker": "Stela Trapper", "node": 1, "from": 0,
+		"choice": "What is the Frostpine Stela?", "place_id": "zone_biome_taiga_stela",
+		"place_title": "The Frostpine Stela", "words": ["snowline was lower", "old boundary", "pebbles"]},
+	{"tree": "highlands_stair_keeper_talk", "speaker": "High Tarn Stair Keeper", "node": 3, "from": 0,
+		"choice": "What is the Pale Cairn?", "place_id": "zone_biome_tundra_cairn",
+		"place_title": "The Pale Cairn", "words": ["stacked stone cairn", "adds one stone", "Akkan"]},
 ]
 const STANDABLE_PLACES := ["zone_dungeon_forest_depths", "zone_arena_coliseum", "zone_royale_valley",
 	"zone_dungeon_sunken_vault", "zone_deep_root_camp", "zone_gull_island", "zone_dark_highlands"]
+const SINGLE_VOICE_PLACES := ["zone_biome_jungle_shrine", "zone_biome_savanna_totem",
+	"zone_biome_taiga_stela", "zone_biome_tundra_cairn"]
 const RESIDENT_SPEAKERS := [
 	{"npc": "npc_gull_moor_keeper", "tree": "gull_moor_keeper_talk", "zone": "zone_gull_island",
 		"speaker": "Moor Keeper", "beat_node": 1, "place_id": "zone_gull_island"},
@@ -113,6 +137,14 @@ const RESIDENT_SPEAKERS := [
 		"speaker": "Highlands Gateward", "beat_node": 1, "place_id": "zone_dark_highlands"},
 	{"npc": "npc_highlands_stair_keeper", "tree": "highlands_stair_keeper_talk", "zone": "zone_dark_highlands",
 		"speaker": "High Tarn Stair Keeper", "beat_node": 1, "place_id": "zone_dark_highlands"},
+	{"npc": "npc_highlands_stair_keeper", "tree": "highlands_stair_keeper_talk", "zone": "zone_dark_highlands",
+		"speaker": "High Tarn Stair Keeper", "beat_node": 3, "place_id": "zone_biome_tundra_cairn"},
+	{"npc": "npc_jungle_shrine_keeper", "tree": "jungle_shrine_keeper_talk", "zone": "zone_biome_jungle_shrine",
+		"speaker": "Shrine Keeper", "beat_node": 1, "place_id": "zone_biome_jungle_shrine"},
+	{"npc": "npc_savanna_veldt_herder", "tree": "savanna_veldt_herder_talk", "zone": "zone_biome_savanna_totem",
+		"speaker": "Veldt Herder", "beat_node": 1, "place_id": "zone_biome_savanna_totem"},
+	{"npc": "npc_taiga_stela_trapper", "tree": "taiga_stela_trapper_talk", "zone": "zone_biome_taiga_stela",
+		"speaker": "Stela Trapper", "beat_node": 1, "place_id": "zone_biome_taiga_stela"},
 ]
 const HINT_SPEAKERS := [
 	{"tree": "deep_warden_greeting", "speaker": "Deep Warden", "node": 11,
@@ -129,6 +161,18 @@ const HINT_SPEAKERS := [
 		"back": "variant_salvor_hint_back", "detail": true},
 	{"tree": "tidewright_fenwick_intro", "speaker": "Haven Tidewright", "node": 5,
 		"back": "variant_tidewright_hint_back", "detail": true},
+	{"tree": "gull_moor_keeper_talk", "speaker": "Moor Keeper", "node": 2,
+		"back": "variant_moor_keeper_hint_back", "detail": true,
+		"some": "variant_moor_keeper_next_place", "none": "variant_moor_keeper_next_place_done"},
+	{"tree": "gull_cairn_watcher_talk", "speaker": "Cairn Watcher", "node": 2,
+		"back": "variant_cairn_watcher_hint_back", "detail": true,
+		"some": "variant_cairn_watcher_next_place", "none": "variant_cairn_watcher_next_place_done"},
+	{"tree": "highlands_gateward_talk", "speaker": "Highlands Gateward", "node": 2,
+		"back": "variant_gateward_hint_back", "detail": true,
+		"some": "variant_gateward_next_place", "none": "variant_gateward_next_place_done"},
+	{"tree": "highlands_stair_keeper_talk", "speaker": "High Tarn Stair Keeper", "node": 2,
+		"back": "variant_stair_keeper_hint_back", "detail": true,
+		"some": "variant_stair_keeper_next_place", "none": "variant_stair_keeper_next_place_done"},
 ]
 const ROUND16_ALTERNATES := [
 	{"rid": "variant_warden_next_place_b", "tree": "deep_warden_greeting", "speaker": "Deep Warden", "node": 11},
@@ -288,10 +332,14 @@ func _run() -> void:
 			bad_beats.append("%s has %d beats (want 2)" % [str(pid), entries.size()])
 		elif str(entries[0]) == str(entries[1]) or str(entries[0]).split("@")[0] == str(entries[1]).split("@")[0]:
 			bad_beats.append("%s needs two different trees/nodes" % str(pid))
-	if place_trees.size() != STANDABLE_PLACES.size():
-		bad_beats.append("story places %s != standable places %s" % [str(place_trees.keys()), str(STANDABLE_PLACES)])
+	for pid in SINGLE_VOICE_PLACES:
+		var entries: Array = place_trees.get(str(pid), [])
+		if entries.size() != 1:
+			bad_beats.append("%s has %d beats (want 1)" % [str(pid), entries.size()])
+	if place_trees.size() != STANDABLE_PLACES.size() + SINGLE_VOICE_PLACES.size():
+		bad_beats.append("story places %s != expected eight plus four" % str(place_trees.keys()))
 	_check(bad_beats.is_empty(),
-		"fourteen speakers each speak a 2-4 line beat about a real, resolved place record; every standable place has two voices in different trees and nodes",
+		"eighteen speakers each speak a 2-4 line beat about a real, resolved place record; every two-voice place has two voices in different trees and every single-voice place has one",
 		str(bad_beats))
 
 	# --- B. THE GRAPH EDGE --------------------------------------------------
@@ -314,7 +362,7 @@ func _run() -> void:
 			if pid != "" and ds.get_zone(pid) != null:
 				resolved_edges.append("%s->%s" % [str(spec.tree), pid])
 	_check(edge_ok and baselines_ok and resolved_edges.size() == BEATS.size(),
-		"relations.json declares dialogues.nodes.place_id -> zones/biomes and all fourteen beats resolve",
+		"relations.json declares dialogues.nodes.place_id -> zones/biomes and all eighteen beats resolve",
 		str(resolved_edges))
 
 	# --- Setup the local player body and ledger -----------------------------
@@ -342,44 +390,54 @@ func _run() -> void:
 		rows_by_id[str(row.id)] = row
 	var detail_clause: String = str(ds.get_place_detail(FIRST_PLACE_ID))
 
-	# --- E. RESIDENT REACHABILITY -------------------------------------------
+	# --- E. PLACED NPC SEATS AND RESIDENT REACHABILITY ----------------------
 	var ss = root.get_node_or_null("SpawnService")
 	_check(ss != null, "SpawnService present")
 	var reach_bad: Array = []
+	var placed_npcs: Array = []
+	for npc in ds.get_all_npcs():
+		if npc == null or npc.includes.is_empty():
+			continue
+		var nzone = ds.get_zone(str(npc.zone_id))
+		if nzone == null:
+			continue
+		var nworld := str(nzone.get("world_id"))
+		if not nworld.is_empty() and nworld != "main":
+			continue
+		placed_npcs.append(npc)
+	_check(placed_npcs.size() == 26,
+		"twenty-six offering NPC records belong to main-world zones", "%d records" % placed_npcs.size())
+	var resident_specs := {}
+	for spec in RESIDENT_SPEAKERS:
+		var rid := str(spec.npc)
+		if not resident_specs.has(rid):
+			resident_specs[rid] = []
+		(resident_specs[rid] as Array).append(spec)
 	if ss != null:
 		if ss.has_method("spawn_all_offering_npcs"):
 			ss.spawn_all_offering_npcs()
 		await process_frame
 		await process_frame
 		var radius: float = ZoneSpawnerRef.world_radius()
-		for spec in RESIDENT_SPEAKERS:
-			var npc_id := str(spec.npc)
-			var tree_id := str(spec.tree)
-			var zone_id := str(spec.zone)
-			var npc = ds.get_npc(npc_id)
+		for npc in placed_npcs:
+			var npc_id := str(npc.id)
+			var zone_id := str(npc.zone_id)
 			var zone = ds.get_zone(zone_id)
-			if npc == null or zone == null:
-				reach_bad.append("%s missing npc/zone record" % npc_id)
+			if zone == null:
+				reach_bad.append("%s missing zone %s" % [npc_id, zone_id])
 				continue
-			if str(npc.zone_id) != zone_id or str(npc.get("zone_anchor")) != "zone":
-				reach_bad.append("%s wrong zone/anchor" % npc_id)
-			if not (zone.npcs as Array).has(npc_id):
-				reach_bad.append("%s missing from %s npcs" % [npc_id, zone_id])
-			var has_talk := false
-			for inc in npc.includes:
-				if str(inc.get("type", "")) == "dialogue" and str(inc.get("dialogue_id", "")) == tree_id:
-					has_talk = true
-			if not has_talk:
-				reach_bad.append("%s missing dialogue include %s" % [npc_id, tree_id])
+			if zone.zone_seat_dir.length_squared() <= 0.25:
+				reach_bad.append("%s zone %s has no seat frame" % [npc_id, zone_id])
+				continue
 			var anchor: Vector3 = zone.zone_seat_dir.normalized() * radius
 			var seat: Vector3 = ZoneSpawnerRef.planar_to_surface(zone.bind_point + npc.spawn_offset, anchor, radius)
 			var landing: Vector3 = ZoneSpawnerRef.planar_to_surface(zone.bind_point, anchor, radius)
 			if not zone.contains_surface(seat, radius):
-				reach_bad.append("%s seat outside its zone disc" % npc_id)
+				reach_bad.append("%s seat outside %s disc" % [npc_id, zone_id])
 			var walk_m: float = landing.distance_to(seat)
 			if walk_m > 40.0:
 				reach_bad.append("%s landing walk %.1f m" % [npc_id, walk_m])
-			var ent = ss.live_npc(npc_id) if ss.has_method("live_npc") else null
+			var ent = ss.live_npc(npc_id) if ss != null and ss.has_method("live_npc") else null
 			if ent == null or not is_instance_valid(ent):
 				reach_bad.append("%s has no live body after sweep" % npc_id)
 				continue
@@ -388,7 +446,7 @@ func _run() -> void:
 				reach_bad.append("%s body %.2f m from seat" % [npc_id, ent_pos.distance_to(seat)])
 			if str(zm.get_entity_zone_id(ent)) != zone_id:
 				reach_bad.append("%s booked as %s" % [npc_id, str(zm.get_entity_zone_id(ent))])
-			# Walk the real player body from the waypoint landing to the speaker.
+			# Walk the real player body from the waypoint landing to the body.
 			body.global_position = landing
 			var steps := 0
 			while body.global_position.distance_to(ent_pos) > 1.5 and steps < 400:
@@ -400,33 +458,44 @@ func _run() -> void:
 			if gap_m > 1.5 or gap_m > INTERACT_REACH:
 				reach_bad.append("%s unreachable, gap %.2f m" % [npc_id, gap_m])
 				continue
-			# Press the real interaction door and hear the place story.
-			dlg.reset_talk_memory()
-			if ent.has_method("on_interact"):
-				ent.on_interact(body)
-			var cur: Dictionary = dlg.get_current_node()
-			var tree_res = dlg.get_dialogue(tree_id)
-			if str(cur.get("speaker", "")) != str(spec.speaker) or tree_res == null:
-				reach_bad.append("%s interaction did not open %s" % [npc_id, tree_id])
+			for spec in resident_specs.get(npc_id, []):
+				var tree_id := str(spec.tree)
+				var zone_spec = ds.get_zone(str(spec.zone))
+				if str(npc.zone_id) != str(spec.zone) or zone_spec == null or not (zone_spec.npcs as Array).has(npc_id):
+					reach_bad.append("%s missing from %s npcs" % [npc_id, str(spec.zone)])
+				var has_talk := false
+				for inc in npc.includes:
+					if str(inc.get("type", "")) == "dialogue" and str(inc.get("dialogue_id", "")) == tree_id:
+						has_talk = true
+				if not has_talk:
+					reach_bad.append("%s missing dialogue include %s" % [npc_id, tree_id])
+				# Press the real interaction door and hear the place story.
+				dlg.reset_talk_memory()
+				if ent.has_method("on_interact"):
+					ent.on_interact(body)
+				var cur: Dictionary = dlg.get_current_node()
+				var tree_res = dlg.get_dialogue(tree_id)
+				if str(cur.get("speaker", "")) != str(spec.speaker) or tree_res == null:
+					reach_bad.append("%s interaction did not open %s" % [npc_id, tree_id])
+					dlg.end_dialogue()
+					continue
+				var beat_node := int(spec.beat_node)
+				var want_text := str(tree_res.get_node(beat_node).get("text", ""))
+				var pick := -1
+				for ci in range(tree_res.get_choices(0).size()):
+					if int((tree_res.get_choices(0)[ci] as Dictionary).get("next_node", -1)) == beat_node:
+						pick = ci
+				if pick < 0:
+					reach_bad.append("%s no beat choice from node 0 for %s" % [npc_id, tree_id])
+				else:
+					dlg.select_choice(pick)
+					var heard: Dictionary = dlg.get_current_node()
+					if str(heard.get("speaker", "")) != str(spec.speaker) or str(heard.get("text", "")) != want_text \
+							or str(tree_res.get_node(beat_node).get("place_id", "")) != str(spec.place_id):
+						reach_bad.append("%s heard wrong beat %s" % [npc_id, tree_id])
 				dlg.end_dialogue()
-				continue
-			var beat_node := int(spec.beat_node)
-			var want_text := str(tree_res.get_node(beat_node).get("text", ""))
-			var pick := -1
-			for ci in range(tree_res.get_choices(0).size()):
-				if int((tree_res.get_choices(0)[ci] as Dictionary).get("next_node", -1)) == beat_node:
-					pick = ci
-			if pick < 0:
-				reach_bad.append("%s no beat choice from node 0" % npc_id)
-			else:
-				dlg.select_choice(pick)
-				var heard: Dictionary = dlg.get_current_node()
-				if str(heard.get("speaker", "")) != str(spec.speaker) or str(heard.get("text", "")) != want_text \
-						or str(tree_res.get_node(beat_node).get("place_id", "")) != str(spec.place_id):
-					reach_bad.append("%s heard wrong beat" % npc_id)
-			dlg.end_dialogue()
 	_check(ss != null and reach_bad.is_empty(),
-		"each new resident stands in its zone and a real player walked up and heard the place story",
+		"every placed offering NPC stands inside its zone disc and a real player walked from the landing to it; every resident speaker opens its tree and tells its exact place beat",
 		str(reach_bad))
 
 	# --- C. THE CALLBACK, ONCE, WITH DETAIL ---------------------------------
@@ -485,10 +554,66 @@ func _run() -> void:
 			call_bad.append("%s callback fired twice" % tree)
 		dlg.end_dialogue()
 	_check(call_bad.is_empty(),
-		"each of the seven hint callbacks fires once per choice and names a true detail of the arrived place",
+		"each of the eleven hint callbacks fires once per choice and names a true detail of the arrived place",
 		str(call_bad))
 	_check(detail_clause.to_lower().find("wide, quiet meadow") >= 0 and detail_clause.length() < 80,
 		"the callback detail clause is a short true part of the arrived place's lore row", detail_clause)
+
+	# The four round 19 residents speak their own some and none hint rows, and
+	# the line matches DataService.next_unwalked_hint() for empty and all-walked.
+	var hint_bad: Array = []
+	for spec in HINT_SPEAKERS:
+		if not spec.has("some"):
+			continue
+		var tree := str(spec.tree)
+		var tree_res = dlg.get_dialogue(tree)
+		if tree_res == null:
+			hint_bad.append("%s missing tree" % tree)
+			continue
+		var some_row = rows_by_id.get(str(spec.some))
+		var none_row = rows_by_id.get(str(spec.none))
+		if some_row == null or none_row == null:
+			hint_bad.append("%s missing some/none row" % tree)
+			continue
+		if str(some_row.get("speaker")) != str(spec.speaker) or str(none_row.get("speaker")) != str(spec.speaker) \
+				or str(some_row.get("dialogue_id")) != tree or str(none_row.get("dialogue_id")) != tree \
+				or int(some_row.get("node_index")) != int(spec.node) or int(none_row.get("node_index")) != int(spec.node) \
+				or int(some_row.get("priority")) != -1 or int(none_row.get("priority")) != -1 \
+				or str(some_row.get("next_unwalked")) != "some" or str(none_row.get("next_unwalked")) != "none":
+			hint_bad.append("%s some/none wiring" % tree)
+		var hint_ci := _choice_index_for(tree_res, 0, HINT_CHOICE)
+		if hint_ci < 0:
+			hint_bad.append("%s no hint choice" % tree)
+			continue
+		zm.clear_session_visits(PLAYER_ID)
+		dlg.reset_talk_memory()
+		_start(dlg, tree)
+		dlg.select_choice(hint_ci)
+		var some_line := str(dlg.get_current_node().get("text", ""))
+		var want_some := str(ds.next_unwalked_hint(zm.visited_place_ids(PLAYER_ID)))
+		if some_line != str(some_row.resolved_text("", want_some)) or some_line.find(want_some) < 0 \
+				or some_line.find("Next unwalked: Meadowhaven") < 0:
+			hint_bad.append("%s some line '%s'" % [tree, some_line.substr(0, 48)])
+		dlg.end_dialogue()
+		zm.clear_session_visits(PLAYER_ID)
+		for row in ds.get_all_lore():
+			var pid := str(row.get("zone_id", ""))
+			if pid == "":
+				pid = str(row.get("band_id", ""))
+			if pid != "":
+				zm.note_place_visit(pid, PLAYER_ID)
+		dlg.reset_talk_memory()
+		_start(dlg, tree)
+		dlg.select_choice(hint_ci)
+		var none_line := str(dlg.get_current_node().get("text", ""))
+		var want_none := str(ds.next_unwalked_hint(zm.visited_place_ids(PLAYER_ID)))
+		if want_none != "Every place here is walked." \
+				or none_line != str(none_row.resolved_text("", want_none)) or none_line.find(want_none) < 0:
+			hint_bad.append("%s none line '%s'" % [tree, none_line.substr(0, 48)])
+		dlg.end_dialogue()
+	_check(hint_bad.is_empty(),
+		"each of the four round 19 residents speaks a some and a none hint line that equals DataService.next_unwalked_hint()",
+		str(hint_bad))
 
 	# --- D. ROUND 16 ALTERNATES AND T138 SIX ROWS UNTOUCHED -----------------
 	var old_bad: Array = []

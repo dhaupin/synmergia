@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "savanna_veldt_herder_talk"
+npc_id = "npc_savanna_veldt_herder"
+display_name = "Sefa, the Veldt Herder"
+nodes = [
+    {
+        "speaker": "Veldt Herder",
+        "text": "The grass is tall this season, and the totem watches it all. Say what you came to ask.",
+        "choices": [
+            {"text": "What is the Golden Veldt Totem?", "next_node": 1},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Veldt Herder",
+        "text": "The Golden Veldt Totem is one carved pole holding the middle ground of the open golden savanna between the jungle and the desert. It was carved before the Concord drew its first rate book, and herders say its rings mark every year the grass has not failed. I bring my animals to the high grass in the dry months, and I tend the base as I pass.",
+        "place_id": "zone_biome_savanna_totem",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    }
+]

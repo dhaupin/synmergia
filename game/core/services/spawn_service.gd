@@ -1691,17 +1691,16 @@ func spawn_all_offering_npcs() -> void:
 		if not zone_world.is_empty() and zone_world != "main":
 			continue
 		# The authored point is PLANAR (metres from the zone's origin); the
-		# body stands on a globe. One door does the conversion -- the zone
-		# spawner's own bearing/reach law -- and a zone with no landmark
-		# anchor keeps the planar frame with the reason in the log, never a
-		# silent 123 m walk for the player.
+		# body stands on a globe. Every main-world zone with a seat frame
+		# anchors its placed NPCs on that frame -- bind_point + spawn_offset
+		# around zone_seat_dir, the same law a gateway lands with. That keeps
+		# every placed offering NPC inside its own zone disc and a short walk
+		# from the waypoint landing. The atlas landmark is only a fallback for
+		# a zone with no seat frame; with neither, the planar frame keeps the
+		# body with the reason in the log, never a silent 123 m walk.
 		var planar_pos: Vector3 = zone_data.bind_point + npc_data.spawn_offset
 		var spawn_pos: Vector3 = planar_pos
-		var anchor_mode := str(npc_data.get("zone_anchor")) if "zone_anchor" in npc_data else ""
-		if anchor_mode == "zone" and zone_data.zone_seat_dir.length_squared() > 0.25:
-			# The zone's own seat frame: the same anchor and bind point a
-			# gateway lands on, so the body stands inside the disc that
-			# claims it and within a short walk of the arrival point.
+		if zone_data.zone_seat_dir.length_squared() > 0.25:
 			var seat_radius: float = ZoneSpawner.world_radius()
 			var seat_pos: Vector3 = zone_data.zone_seat_dir.normalized() * seat_radius
 			spawn_pos = ZoneSpawner.planar_to_surface(planar_pos, seat_pos, seat_radius)
@@ -1714,7 +1713,7 @@ func spawn_all_offering_npcs() -> void:
 				var anchor_pos: Vector3 = (zone_anchor as Vector3).normalized() * world_radius
 				spawn_pos = ZoneSpawner.planar_to_surface(planar_pos, anchor_pos, world_radius)
 			else:
-				GameLog.info("SpawnService: NPC '%s' in '%s' has no landmark anchor -- placed in the planar frame" % [
+				GameLog.info("SpawnService: NPC '%s' in '%s' has no seat or landmark anchor -- placed in the planar frame" % [
 					npc_data.id, zone_id])
 		var entity := spawn_npc_entity(zone_id, spawn_pos, npc_data)
 		if entity != null:

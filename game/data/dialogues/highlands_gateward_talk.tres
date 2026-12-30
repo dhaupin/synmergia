@@ -13,6 +13,7 @@ nodes = [
         "text": "You walk the cairn road like someone who means to reach the gate. Say what you want first.",
         "choices": [
             {"text": "Tell me about the Dark Highlands.", "next_node": 1},
+            {"text": "Where should I walk next?", "next_node": 2},
             {"text": "Farewell.", "next_node": -1}
         ]
     },
@@ -20,6 +21,14 @@ nodes = [
         "speaker": "Highlands Gateward",
         "text": "The Dark Highlands are a cold, wind-scoured upland of black rock and cairn-marked roads, cut by ember-lit clan holds and the long stair of the High Tarn. The Akkan clans hold these cliffs and guard the old Convergence gates with a suspicion that does not soften for strangers. The road climbs between stacked cairns dusted with ash, and past the last hold a forgotten gate waits in the rock with its door half ajar.",
         "place_id": "zone_dark_highlands",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Highlands Gateward",
+        "text": "The gate is watched, not the whole road. The record keeps the walked ground, so read it before you choose a path.",
         "choices": [
             {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}
