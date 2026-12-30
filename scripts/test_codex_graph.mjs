@@ -152,16 +152,16 @@ test('graph report totals and family counts match the generated declaration', ()
   const report = graphReport();
   const decl = loadDeclaration(DECLARATION);
   assert.deepEqual(report.totals, {
-    families: 59,
-    records: 1455,
-    edges: 3592,
-    orphans: 130,
+    families: 58,
+    records: 1443,
+    edges: 3597,
+    orphans: 111,
     checkFirst: 0,
-    leaves: 41,
-    dangling: 11,
-    baselined: 11,
+    leaves: 111,
+    dangling: 0,
+    baselined: 0,
     unbaselined: 0,
-    baselines: 5,
+    baselines: 0,
   });
   assert.equal(report.families.length, decl.families.length);
   assert.deepEqual(
@@ -176,16 +176,16 @@ test('graph report totals and family counts match the generated declaration', ()
   // Full family record/edge table, so any count drift fails.
   assert.equal(
     sha256(report.families.map((f) => [f.key, f.records, f.edges])),
-    '96fccf7412e186e3ef4c7e7b7d6aacc8b3095e386c3f9e44355dccc236786ff0',
+    'fd4e07fc277345d4e3ce37b987d3a0e309aa7afe9517e8d5d0c13c4abda8e911',
   );
 });
 
 test('graph report orphan list is pinned and isolated in both directions', () => {
   const report = graphReport();
-  assert.equal(report.orphans.length, 130);
+  assert.equal(report.orphans.length, 111);
   assert.equal(report.orphans.filter((o) => o.checkFirst).length, 0);
-  assert.equal(report.orphans.filter((o) => o.leaf !== null).length, 41);
-  assert.equal(sha256(report.orphans.map((o) => o.entryId)), 'b422bc6b7484966e61644111fc68725094857f1a9f543ef8653e55b0ab51dcd2');
+  assert.equal(report.orphans.filter((o) => o.leaf !== null).length, 111);
+  assert.equal(sha256(report.orphans.map((o) => o.entryId)), 'aeefe3f92d310b7341dce44b66e6d3e8b7fbcb6f7fb85c4940d10f08ae83822b');
   assert.equal(
     sha256(report.orphans.filter((o) => o.checkFirst).map((o) => o.entryId)),
     '4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945',
@@ -193,7 +193,7 @@ test('graph report orphan list is pinned and isolated in both directions', () =>
   assert.deepEqual(report.orphans.filter((o) => o.checkFirst).map((o) => o.entryId), []);
   assert.equal(
     sha256(report.orphans.filter((o) => o.leaf !== null).map((o) => [o.entryId, o.leaf])),
-    'a30cc8fc3020befbee82e16160b3d3d95cc694ce5bceb7445240371ce7b6719f',
+    'e31d70714eed23254dbd8fc4341aa7760034f31157be10b8c06df6639bcf0f70',
   );
   const entries = new Set(buildCodex().flatMap((c) => c.entries.map((e) => e.id)));
   const index = relatedIndex();
@@ -222,9 +222,28 @@ test('graph report orphan list is pinned and isolated in both directions', () =>
   const vet = report.orphans.find((o) => o.entryId === 'titles:veteran');
   assert.ok(vet, 'the code-granted veteran title is an explained leaf');
   assert.match(vet.leaf || '', /^code-owned: PlayerManager\.level_up/);
+  const combatBalance = report.orphans.find((o) => o.entryId === 'balance:combat_balance');
+  assert.ok(combatBalance, 'combat_balance is a declared leaf');
+  assert.match(combatBalance.leaf || '', /CombatMath/);
+  const qosChat = report.orphans.find((o) => o.entryId === 'security:gate_qos_chat');
+  assert.ok(qosChat, 'gate_qos_chat is a declared leaf');
+  assert.match(qosChat.leaf || '', /QoS\._rate_limit_impl/);
+  // Round 9: the last six runtime-config roots leaves name their readers.
+  for (const [id, reader] of [
+    ['roots:parameters/disabled_content_packs', 'ContentPacks.disabled_set'],
+    ['roots:parameters/level_cap_override', 'ShardTuning.apply'],
+    ['roots:parameters/xp_ratio_override', 'ShardTuning.apply'],
+    ['roots:instance_types/dungeon', 'OpenSeedRegistry._load_instance_types'],
+    ['roots:instance_types/arena', 'OpenSeedRegistry._load_instance_types'],
+    ['roots:instance_types/raid', 'OpenSeedRegistry._load_instance_types'],
+  ]) {
+    const row = report.orphans.find((o) => o.entryId === id);
+    assert.ok(row && row.leaf, `${id} is a declared leaf`);
+    assert.match(row.leaf, new RegExp(reader.replace('.', '\\.')));
+  }
   // Every declared leaf is an orphan, so no leaf is silently ignored.
   const decl = loadDeclaration(DECLARATION);
-  assert.equal(decl.leaves.length, 41);
+  assert.equal(decl.leaves.length, 111);
   for (const leaf of decl.leaves) {
     const rel = (o) => String(o.source || '').replace(/^game\/data\//, '');
     assert.ok(report.orphans.some((o) => o.leaf === leaf.reason && rel(o) === leaf.record), `${leaf.record} is an orphan leaf`);
@@ -302,34 +321,24 @@ test('negative control: dropping an edge changes the orphan count and fails the 
   assert.ok(rLoreBands.orphans.some((o) => o.entryId === 'world_content:moon' && !o.checkFirst));
 });
 
-test('graph report dangling list carries every baseline', () => {
+test('graph report carries no dangling values and no baselines', () => {
   const report = graphReport();
-  assert.equal(report.dangling.length, 11);
+  assert.equal(report.dangling.length, 0);
+  assert.equal(report.baselines.length, 0);
   assert.equal(report.totals.unbaselined, 0);
-  assert.ok(report.dangling.every((d) => d.baseline !== null), 'every dangling value has a baseline');
+  assert.equal(report.totals.baselined, 0);
   assert.equal(
     sha256(report.dangling.map((d) => [d.sourceRel, d.field, d.value, d.baseline?.expires || null])),
-    'e6a401fa09aa0981a8e923f4347ed289f44fb63fc3fb50ccfcdf80b530eabf14',
+    '4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945',
   );
   assert.equal(
     sha256(report.baselines.map((b) => [b.record, b.field, b.expires])),
-    'ce161ad7ef59be1917a36d450189e9bcafd84eb3c58582e82c53d9f6af17271b',
+    '4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945',
   );
-  const matched = new Map();
-  for (const d of report.dangling) {
-    const key = `${d.baseline.record}|${d.baseline.field}`;
-    matched.set(key, (matched.get(key) || 0) + 1);
-  }
-  assert.deepEqual(Object.fromEntries(matched), {
-    'balance/sigil_sink_catalog.tres|sinks.sink_id': 2,
-    'loot_tables/loot_skill_books.tres|entries.item_id': 6,
-    'titles/title_deepseabaron.tres|unlock_source': 1,
-    'titles/title_guild_founder.tres|unlock_source': 1,
-    'titles/title_pillarsworn.tres|unlock_source': 1,
-  });
-  // Negative control: an unbaselined dangling value stays visible as a break.
-  assert.ok(report.dangling.every((d) => d.targets.length > 0));
+  const decl = loadDeclaration(DECLARATION);
+  assert.deepEqual(decl.baselines, []);
 });
+
 
 test('baseline sections 2 and 4 agree with the graph and the check fails on drift', () => {
   const doc = readFileSync(BASELINE_DOC, 'utf-8');
@@ -337,7 +346,7 @@ test('baseline sections 2 and 4 agree with the graph and the check fails on drif
   assert.equal(docGraphDiff(doc, decl), null, 'current doc matches game/data/relations.json');
   assert.match(doc, /\| `achievements` \| `required_achievements` \| refs \| `achievements` \| yes \|/);
   assert.match(doc, /\| `world_content` \| `structures\.target_world` \| nested \| `worlds` \| yes \|/);
-  assert.match(doc, /### 2\.1 Declared families \(59\)/);
+  assert.match(doc, /### 2\.1 Declared families \(58\)/);
   assert.match(doc, /\| `weather_events` \| `weather_` \| `WeatherEventData` \|/);
   assert.match(doc, /\| `dialogue_variants` \| `weather_event` \| ref \| `weather_events` \| no \|/);
   assert.match(doc, /\| `recipes` \| `inputs\.item_id` \| nested \|/);

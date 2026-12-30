@@ -16251,6 +16251,57 @@ no new zones, no copied lore prose, no new data model field.
 
 Report: [`labs/reports/T136-SYN-K3QW8_WORLD_IN_WORLD_NEXT_PLACE_HINT.md`](./reports/T136-SYN-K3QW8_WORLD_IN_WORLD_NEXT_PLACE_HINT.md).
 
+## 2026-12-29w -- T137-SYN-P9ZRD -- round 8 dangling baselines closed and runtime-config tranche classified
+
+Task key: `T137-SYN-P9ZRD` (shipped after merging latest `cairn` at `7f58566d`, world round 14 T138).
+
+1. **DANGLING BASELINES CLOSED (11 -> 0).** All five baseline entries removed:
+   - `balance/sigil_sink_catalog.tres | sinks.sink_id` (2 respawn rows): rows
+     now grant the real item `item_soulbind_ticket` through `sink_id`, keep
+     distinct shop keys `offer_id` (`respawn_soulbind_ticket`,
+     `respawn_soulbind_eight`), and the `balance.sinks.sink_id` union includes
+     `items`. `SigilSinkCatalogData.offer_id_of/get_sink` and
+     `SigilSinkService` use the target item record; premium shop submits the
+     offer key. `item_soulbind_ticket` is now graph-linked; its old leaf is gone.
+   - `loot_tables/loot_skill_books.tres | entries.item_id` (6 rows): authored
+     six real `SkillBook` item records (`data/items/item_skill_book_*.tres`),
+     exported `book_skill_id`/`book_upgrade_level` on `SkillBook`, and pointed
+     the loot table at them. New inferred edge `items.book_skill_id -> skills`.
+   - `titles/title_deepseabaron.tres`, `title_pillarsworn.tres`,
+     `title_guild_founder.tres | unlock_source` (3 labels): cut the
+     documentation-only route/sentinel labels; grants are the sigil sink
+     purchase rows and `GuildService.create_guild` respectively.
+   - `baselines` in `relations.json` is now `[]`; removed the obsolete
+     `containers.instance_id` literal rule.
+2. **NEXT ORPHAN TRANCHE AUDITED (67 records).** Cut 2 stale container
+   prototypes (`container_inventory.tres`, `container_types.tres`, old
+   `container_schema.gd`; live config is `container_configs.tres`). Declared 65
+   leaf-by-design records with code evidence: 27 `balance/*` configs (loaded by
+   `DataService` or read by their owning service), 15 `security/gates/*`
+   (`GateService` installs by scope/action; PermissionManager, QoS,
+   InventoryComponent, SecurityService, AppFirewall consumers), 1
+   `physics_layers/physics_layers_main.tres`, plus the already-classified 22
+   leaves in `containers/container_configs`, `oceans/*` (5), `quality/*` (3),
+   `roads/*` (2), `signs/*` (3), `targets/*` (8). No gameplay invented.
+3. **GRAPH + RECEIPTS.** Regenerated with tresridge 1.2.0: 1453 records, 3570
+   walked Codex edges, 127 orphans, 0 check-first, 105 leaves, 0 dangling /
+   0 baselined / 0 baselines (from 1449 / 3565 / 130 / 41 leaves / 11 dangling
+   / 5 baselines). `test_dead_content_wiring.gd` now 51/0, proving the respawn
+   item grant, both title purchases and all six authored skill books through
+   `GroundLootService.create_drop`, plus absence of both cut containers. Pins
+   updated in `test_codex_graph.mjs`, `verify_codex.mjs`,
+   `test_data_graph_walker.gd`, `test_data_graph_receipt.gd`,
+   `test_sigil_sinks.gd`, `test_sigil_sink_catalog.gd` and the web mirror.
+4. **GATES.** import 0 errors; smoke 25/0; focused batch 18/18; `--lint-sets` OK
+   (823 declared, 876 runnable, 53 pinned); `check_docs_links.py` OK;
+   `task_ids.py check` OK (max T137); `sync:data` + `check:data` OK;
+   `test:codex-graph` 14/0; `verify:codex` 18/0; tresridge lint 59 families,
+   1453 records, 3553 edges, 0 violations/0 warnings; graph `--against`
+   1 added (`items.book_skill_id`), 0 removed, 0 changed, 1 not inferable;
+   `npx tsc --noEmit` clean.
+
+Report: [`labs/reports/T137-SYN-P9ZRD_ROUND8_DANGLING_BASELINES_CONFIG_LEAVES.md`](./reports/T137-SYN-P9ZRD_ROUND8_DANGLING_BASELINES_CONFIG_LEAVES.md).
+
 ## 2026-12-29x -- T138-SYN-V4HX2 -- world lane round 14: the three speakers say the next-unwalked hint
 
 Task key: `T138-SYN-V4HX2`. Branch cut from `cairn` at `f8b966f9` (world round
@@ -16289,3 +16340,43 @@ no new zones, no copied lore prose, no bulk dialogue.
    `npx tsc --noEmit` clean; `git diff --check` clean.
 
 Report: [`labs/reports/T138-SYN-V4HX2_WORLD_SPOKEN_NEXT_PLACE_HINT.md`](./reports/T138-SYN-V4HX2_WORLD_SPOKEN_NEXT_PLACE_HINT.md).
+
+## 2026-12-29y -- T140-SYN-KX3ND -- data lane round 9: finish the orphan tranche
+
+Task key: `T140-SYN-KX3ND`. Branch cut from latest `cairn` at `f164fc35`
+(carries World round 14 `07ffbb13` and doc fix `7f58566d`).
+
+1. **AUDIT THE LAST 22 NON-LEAF ORPHANS.** The five `calibration` tiers were
+   read only by `probe_calibration.gd` / `test_star_cells.gd` (the tier loader
+   `DataService.get_calibration_tier` has no runtime caller) so all five are
+   **cut**. Four shard-parameter samples (`boss_defeated`,
+   `respawn_rate_modifier`, `season_active`, `world_event_active`) had no
+   runtime reader (tests only) and are **cut**. The seed/state sample `.tres`
+   records are test-only and **cut**; the unwired `scope_hierarchy.tres` and
+   its four `environment.tres` files have no runtime caller (`ScopeEngine` is
+   test-only) and are **cut**. Three parameters
+   (`disabled_content_packs`, `level_cap_override`, `xp_ratio_override`) and
+   three instance-type TTL definitions (`arena`, `dungeon`, `raid`) are
+   **declared runtime-config leaves** with named readers. Total: 22 audited =
+   16 cut + 6 leaves + 0 wired, 0 new edges. `baselines` stays `[]`.
+2. **RECEIPTS + CUTS.** `test_dead_content_wiring.gd` now 71/0, proving all 16
+   cut records absent/unloaded/unreferenced and each new leaf's real reader.
+   `probe_calibration.gd` 7/0 proves the cut and keeps the clock/horizon laws;
+   `test_star_cells`, `test_critical_params` (synthetic non-critical defs),
+   `test_seed_schema`/`test_state_schema`, frame schema tests and
+   `probe_hierarchy_roundtrip` (temp path) updated. Round 8 SkillBook/sink
+   checks and inferred edges stay pinned.
+3. **GRAPH + PINS.** 59 -> 58 families (calibration directory removed), 1459
+   -> 1443 records, 3597 walked Codex edges, 127 -> 111 orphans, 105 -> 111
+   leaves, check-first 0, non-leaf orphans 22 -> 0, dangling 0, baselines 0.
+   Pins updated in `test_codex_graph.mjs`, `verify_codex.mjs`,
+   `test_data_graph_receipt.gd`, `test_data_graph_walker.gd` and the web mirror.
+4. **GATES.** import 0 script errors; smoke 25/0; `--lint-sets` OK (825
+   declared, 878 runnable, 53 pinned); `check_docs_links.py` OK (365 files);
+   `task_ids.py check` OK (max T140 after this row); `sync:data` + `check:data`
+   OK (58 categories); `test:codex-graph` 14/0; `verify:codex` 18/0; tresridge
+   lint 58 families, 1443 records, 3580 edges, 0 violations/0 warnings; graph
+   `--against` 0 added, 0 removed, 0 changed, 1 not inferable; `tsc --noEmit`
+   clean.
+
+Report: [`labs/reports/T140-SYN-KX3ND_ROUND9_FINISH_ORPHAN_TRANCHE.md`](./reports/T140-SYN-KX3ND_ROUND9_FINISH_ORPHAN_TRANCHE.md).

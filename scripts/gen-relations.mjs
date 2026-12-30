@@ -66,11 +66,11 @@ const CURATED = {
   // Host-owned, not references:
   'npc_offerings.service_id': { literal: true, note: 'a service class name (PremiumShopService), not a record id' },
   'worlds.terrain_backend_id': { literal: true, note: 'a terrain backend key (sundered), not a content record' },
-  'containers.instance_id': { literal: true, note: 'always empty; a reserved slot' },
   'territories.active_war_id': { literal: true, note: 'empty until a war is declared' },
   'territories.boss_ids': { literal: true, note: 'empty; bosses are named on the horde, not the territory' },
   'balance.rolls.roll_id': { literal: true, note: 'a pull label (tide/depths), not a record id' },
   'balance.skus.sku_id': { literal: true, note: 'a store SKU (sigil_100), not a content record' },
+  'balance.sinks.offer_id': { literal: true, note: 'a shop offer key (respawn_soulbind_ticket), not a content record; sink_id is the grant target' },
   'achievements.target_type': { literal: true, note: 'not a reference: enum/display text, judged by hand' },
   'dialogues.nodes.choices': { literal: true, note: 'not a reference: enum/display text, judged by hand' },
   'hordes.instance_scope': { literal: true, note: 'not a reference: enum/display text, judged by hand' },
@@ -100,9 +100,8 @@ const CURATED = {
   'species.home_faction': { target: 'factions', kind: 'ref' },
   'species.home_zone': { target: 'zones', kind: 'ref' },
   'territories.claimants.id': { target: 'factions', kind: 'nested' },
-  // Route labels, not record ids: the host contract validates unlock_source for
-  // methods 0/1 only, and nothing reads the field at runtime. The 23 titles whose
-  // source IS an id resolve through the `achievements`/`mysteries` union.
+  // Achievement/quest source ids. Purchase and level titles leave the field
+  // empty; their real grants are the sigil sink rows and TitleService level hook.
   'titles.unlock_source': { target: ['achievements', 'mysteries'], kind: 'ref' },
   'vehicles.route_gateways': { target: 'gateways', kind: 'nested' },
   'weapons.required_class': { target: 'classes', kind: 'ref' },
@@ -121,10 +120,10 @@ const CURATED = {
   'world_content.lore.band_id': { target: 'biomes', kind: 'nested' },
   // A gate structure names the world it leads to (`moon`, `underworld`).
   'world_content.structures.target_world': { target: 'worlds', kind: 'nested' },
-  // A sigil sink names a mount or a title. The two respawn_soulbind_* rows are
-  // service-owned products (SigilSinkService grants them by code), named in the
-  // baseline below rather than hidden by a permissive `literal`.
-  'balance.sinks.sink_id': { target: ['mounts', 'titles'], kind: 'nested' },
+  // A sigil sink names the record it grants: a mount, a title or the
+  // Soulbinder's Ticket item. Respawn rows share the item id and keep distinct
+  // offer_id product keys for the single ticket and the x8 slice.
+  'balance.sinks.sink_id': { target: ['mounts', 'titles', 'items'], kind: 'nested' },
 };
 
 // Edges the rule guessed at one family, but which are really a union.
@@ -215,10 +214,6 @@ const LEAVES = [
   {
     record: 'consumables/tea_kelp_broth.tres',
     reason: 'sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists',
-  },
-  {
-    record: 'items/item_soulbind_ticket.tres',
-    reason: 'code-only by design: respawn_service and sigil_sink_service spend it',
   },
   {
     record: 'items/item_tallow_candle.tres',
@@ -358,6 +353,295 @@ const LEAVES = [
     record: 'titles/title_veteran.tres',
     reason: 'code-owned: PlayerManager.level_up -> TitleService._grant_level_titles grants LEVEL-method titles at unlock_level 50 (core/services/title_service.gd); no data record points at it',
   },
+  {
+    record: 'containers/container_configs.tres',
+    reason: 'code-owned: DataService.load_containers installs ContainerConfigData.current(); SlotService and InventoryComponent read it by ContainerType, no data record names it',
+  },
+  {
+    record: 'oceans/lava_underglow_lake.tres',
+    reason: 'code-owned: OceanService scans data/oceans and resolves volumes by id; no data record names it',
+  },
+  {
+    record: 'oceans/ocean_deep_root_pool.tres',
+    reason: 'code-owned: OceanService scans data/oceans and resolves volumes by id; no data record names it',
+  },
+  {
+    record: 'oceans/ocean_haven_shelf.tres',
+    reason: 'code-owned: OceanService scans data/oceans and resolves volumes by id; no data record names it',
+  },
+  {
+    record: 'oceans/ocean_lunar_crater.tres',
+    reason: 'code-owned: OceanService scans data/oceans and resolves volumes by id; no data record names it',
+  },
+  {
+    record: 'oceans/ocean_sundered_sea.tres',
+    reason: 'code-owned: OceanService scans data/oceans and resolves volumes by id; no data record names it',
+  },
+  {
+    record: 'quality/q_high.tres',
+    reason: 'code-owned: DataService installs the selected QualityProfile by catalog key (q_high); no data record names it',
+  },
+  {
+    record: 'quality/q_low.tres',
+    reason: 'code-owned: DataService installs the selected QualityProfile by catalog key (q_low); no data record names it',
+  },
+  {
+    record: 'quality/q_medium.tres',
+    reason: 'code-owned: DataService installs the selected QualityProfile by catalog key (q_medium); no data record names it',
+  },
+  {
+    record: 'roads/road_cobblestone.tres',
+    reason: 'code-owned: DataService loads data/roads and RoadSurface.record_for_kind resolves by world_kind; no data record names it',
+  },
+  {
+    record: 'roads/road_trail_dirt.tres',
+    reason: 'code-owned: DataService loads data/roads and RoadSurface.record_for_kind resolves by world_kind; no data record names it',
+  },
+  {
+    record: 'signs/sign_the_awakening.tres',
+    reason: 'code-owned: SignService loads DataService.get_signs() from data/signs and selects by calendar window; no data record names it',
+  },
+  {
+    record: 'signs/sign_the_sunken_choir.tres',
+    reason: 'code-owned: SignService loads DataService.get_signs() from data/signs and selects by calendar window; no data record names it',
+  },
+  {
+    record: 'signs/sign_the_wandering_grove.tres',
+    reason: 'code-owned: SignService loads DataService.get_signs() from data/signs and selects by calendar window; no data record names it',
+  },
+  {
+    record: 'targets/target_ankh.tres',
+    reason: 'code-owned: TargetingManager._load_schemas scans data/targets and selects schema by entity type/schema id; no data record names it',
+  },
+  {
+    record: 'targets/target_bout_stone.tres',
+    reason: 'code-owned: TargetingManager._load_schemas scans data/targets and selects schema by entity type/schema id; no data record names it',
+  },
+  {
+    record: 'targets/target_dwelling.tres',
+    reason: 'code-owned: TargetingManager._load_schemas scans data/targets and selects schema by entity type/schema id; no data record names it',
+  },
+  {
+    record: 'targets/target_enemy.tres',
+    reason: 'code-owned: TargetingManager._load_schemas scans data/targets and selects schema by entity type/schema id; no data record names it',
+  },
+  {
+    record: 'targets/target_gateway.tres',
+    reason: 'code-owned: TargetingManager._load_schemas scans data/targets and selects schema by entity type/schema id; no data record names it',
+  },
+  {
+    record: 'targets/target_loot.tres',
+    reason: 'code-owned: TargetingManager._load_schemas scans data/targets and selects schema by entity type/schema id; no data record names it',
+  },
+  {
+    record: 'targets/target_npc.tres',
+    reason: 'code-owned: TargetingManager._load_schemas scans data/targets and selects schema by entity type/schema id; no data record names it',
+  },
+  {
+    record: 'targets/target_player.tres',
+    reason: 'code-owned: TargetingManager._load_schemas scans data/targets and selects schema by entity type/schema id; no data record names it',
+  },
+  // Round 8: runtime configuration records that a service boots or selects by
+  // its own code path. They are leaves by design, not dead content.
+  {
+    record: 'balance/a11y_exposure.tres',
+    reason: 'code-owned: DataService.get_a11y_exposure reads it; A11yService consumes the authored reach',
+  },
+  {
+    record: 'balance/academy_balance.tres',
+    reason: 'code-owned: DataService.load_balance installs it and SkillAcademyService reads get_academy_balance',
+  },
+  {
+    record: 'balance/account_settings_defaults.tres',
+    reason: 'code-owned: DataService installs AccountSettingsData; PlayerConfig and TargetingManager read its defaults',
+  },
+  {
+    record: 'balance/agent_slots.tres',
+    reason: 'code-owned: DataService.get_agent_slot_balance reads it; AgentRoster consumes the slot ladder',
+  },
+  {
+    record: 'balance/audio_mix.tres',
+    reason: 'code-owned: DataService installs AudioMixData; AudioService reads its crossfade and mix law',
+  },
+  {
+    record: 'balance/ui_theme.tres',
+    reason: 'code-owned: DataService.get_ui_theme reads it; UITheme and UI styles consume the token set',
+  },
+  {
+    record: 'balance/blessing_balance.tres',
+    reason: 'code-owned: DataService.get_blessing_balance reads it; SignService consumes the blessing multipliers',
+  },
+  {
+    record: 'balance/bout_ratings.tres',
+    reason: 'code-owned: DataService.get_bout_ratings reads it; BoutHostService consumes the ranked ladder',
+  },
+  {
+    record: 'balance/bout_rewards.tres',
+    reason: 'code-owned: DataService.get_bout_rewards reads it; BoutHostService consumes the payout table',
+  },
+  {
+    record: 'balance/capitol_quarters.tres',
+    reason: 'code-owned: DataService installs CapitolQuarterData; CapitolMonolith and get_capitol_quarters read it',
+  },
+  {
+    record: 'balance/combat_balance.tres',
+    reason: 'code-owned: DataService.get_combat_balance reads it; CombatMath and TickService consume the tuning',
+  },
+  {
+    record: 'balance/cooldown_balance.tres',
+    reason: 'code-owned: DataService and CooldownService read the cooldown ladder via CooldownBalanceData',
+  },
+  {
+    record: 'balance/equipment_capacity.tres',
+    reason: 'code-owned: DataService.get_equipment_capacity reads it; InventoryComponent consumes the capacity table',
+  },
+  {
+    record: 'balance/equipment_rules.tres',
+    reason: 'code-owned: DataService.get_equipment_rules reads it; InventoryComponent consumes the equip rules',
+  },
+  {
+    record: 'balance/forge_balance.tres',
+    reason: 'code-owned: BlacksmithService loads data/balance/forge_balance.tres directly for the forge gamble',
+  },
+  {
+    record: 'balance/graphics_presets.tres',
+    reason: 'code-owned: GraphicsPresetsData.current reads it; GraphicsService and SettingsPanel consume the quality ladders',
+  },
+  {
+    record: 'balance/intent_bounds.tres',
+    reason: 'code-owned: DataService._install_intent_bounds installs it into NetAuthority; NetAuthority reads the bands',
+  },
+  {
+    record: 'balance/kill_reward_balance.tres',
+    reason: 'code-owned: DataService installs KillRewardBalanceData; KillRewards reads the kill reward curve',
+  },
+  {
+    record: 'balance/market_balance.tres',
+    reason: 'code-owned: DataService.get_market_balance reads it; MarketService consumes the listing clock',
+  },
+  {
+    record: 'balance/payment_skus.tres',
+    reason: 'code-owned: DataService.get_payment_sku_catalog reads it; PaymentProvider and PremiumShopService consume the SKU board',
+  },
+  {
+    record: 'balance/player_lock_config.tres',
+    reason: 'code-owned: DataService.get_player_lock_config reads it; PlayerLockService consumes the lock policy',
+  },
+  {
+    record: 'balance/repair_balance.tres',
+    reason: 'code-owned: DataService installs RepairBalanceData; BlacksmithService reads the pricing table',
+  },
+  {
+    record: 'balance/scope_bands.tres',
+    reason: 'code-owned: DataService.get_scope_bands reads it; ScopeBand and combat skills consume the reach ladder',
+  },
+  {
+    record: 'balance/storm_balance.tres',
+    reason: 'code-owned: DataService installs StormBalanceData; get_storm_balance and InstanceContract read the storm ladder',
+  },
+  {
+    record: 'balance/vault_balance.tres',
+    reason: 'code-owned: DataService and VaultService read VaultBalanceData.current for the vault table',
+  },
+  {
+    record: 'balance/vendor_balance.tres',
+    reason: 'code-owned: DataService and VendorService read VendorBalanceData.current for the price ladder',
+  },
+  {
+    record: 'balance/water_features.tres',
+    reason: 'code-owned: DataService installs WaterFeatureData.current; WaterKit consumes the river look law',
+  },
+  {
+    record: 'security/gates/gate_admin_command.tres',
+    reason: 'code-owned: GateService loads every GateRuleData by scope/action; PermissionManager asks admin/command',
+  },
+  {
+    record: 'security/gates/gate_global_default.tres',
+    reason: 'code-owned: GateService.reload_from_data loads it as the */* fallback rule',
+  },
+  {
+    record: 'security/gates/gate_qos_chat.tres',
+    reason: 'code-owned: GateService loads it by scope/action; QoS._rate_limit_impl asks qos/chat',
+  },
+  {
+    record: 'security/gates/gate_qos_combat.tres',
+    reason: 'code-owned: GateService loads it by scope/action; QoS._rate_limit_impl asks qos/combat',
+  },
+  {
+    record: 'security/gates/gate_qos_default.tres',
+    reason: 'code-owned: GateService.get_rule loads it as the qos/* fallback rule',
+  },
+  {
+    record: 'security/gates/gate_qos_gold_transfer.tres',
+    reason: 'code-owned: GateService loads it by scope/action; QoS._rate_limit_impl asks qos/gold_transfer',
+  },
+  {
+    record: 'security/gates/gate_qos_guild.tres',
+    reason: 'code-owned: GateService loads it by scope/action; QoS._rate_limit_impl asks qos/guild',
+  },
+  {
+    record: 'security/gates/gate_qos_inventory_trade.tres',
+    reason: 'code-owned: GateService loads it by scope/action; QoS._rate_limit_impl asks qos/inventory_trade',
+  },
+  {
+    record: 'security/gates/gate_qos_inventory_transfer.tres',
+    reason: 'code-owned: GateService loads it by scope/action; QoS._rate_limit_impl asks qos/inventory_transfer',
+  },
+  {
+    record: 'security/gates/gate_qos_item_action.tres',
+    reason: 'code-owned: GateService loads it by scope/action; QoS._rate_limit_impl asks qos/item_action',
+  },
+  {
+    record: 'security/gates/gate_qos_party.tres',
+    reason: 'code-owned: GateService loads it by scope/action; QoS._rate_limit_impl asks qos/party',
+  },
+  {
+    record: 'security/gates/gate_qos_trade.tres',
+    reason: 'code-owned: GateService loads it by scope/action; QoS._rate_limit_impl asks qos/trade',
+  },
+  {
+    record: 'security/gates/gate_security_equipment_transition.tres',
+    reason: 'code-owned: GateService loads it by scope/action; InventoryComponent asks security/equipment_transition',
+  },
+  {
+    record: 'security/gates/gate_security_failed_attempt.tres',
+    reason: 'code-owned: GateService loads it by scope/action; AppFirewall asks security/failed_attempt',
+  },
+  {
+    record: 'security/gates/gate_security_item_creation.tres',
+    reason: 'code-owned: GateService loads it by scope/action; SecurityService asks security/item_creation',
+  },
+  {
+    record: 'physics_layers/physics_layers_main.tres',
+    reason: 'code-owned: LayerProfile.resolve_main reads physics_layers_main via DataService and the admin layer census lists it',
+  },
+  // Round 9: the last runtime-config roots. ShardParameters/Live readers and
+  // the OpenSeedRegistry TTL scanner consume them; the test-only tiers, sample
+  // schemas and unwired scope hierarchy were cut.
+  {
+    record: 'roots/world/parameters/disabled_content_packs.tres',
+    reason: 'runtime-config leaf: ShardParameters.load_definitions loads it and ContentPacks.disabled_set reads it through get_param',
+  },
+  {
+    record: 'roots/world/parameters/level_cap_override.tres',
+    reason: 'runtime-config leaf: ShardParameters.load_definitions loads it and ShardManager/ShardTuning.apply reads it into LevelCurve',
+  },
+  {
+    record: 'roots/world/parameters/xp_ratio_override.tres',
+    reason: 'runtime-config leaf: ShardParameters.load_definitions loads it and ShardManager/ShardTuning.apply reads it into LevelCurve',
+  },
+  {
+    record: 'roots/world/instance_types/arena.tres',
+    reason: 'runtime-config leaf: OpenSeedRegistry._load_instance_types scans it into the TTL cache; get_ttl_for_type reads arena TTL',
+  },
+  {
+    record: 'roots/world/instance_types/dungeon.tres',
+    reason: 'runtime-config leaf: OpenSeedRegistry._load_instance_types scans it into the TTL cache; LoginService.register uses default dungeon TTL',
+  },
+  {
+    record: 'roots/world/instance_types/raid.tres',
+    reason: 'runtime-config leaf: OpenSeedRegistry._load_instance_types scans it into the TTL cache; get_ttl_for_type reads raid TTL',
+  },
 ];
 
 // Path-valued references: the value is a resource path whose basename stem is
@@ -397,43 +681,7 @@ const VIRTUAL_FAMILIES = { model: 'models' };
 
 // The acknowledged breaks. A baseline names the code, the record, a non-empty
 // reason, and an expiry - there is no `--ignore` (SPEC section 9).
-const BASELINES = [
-  {
-    code: 'dangling-ref',
-    record: 'loot_tables/loot_skill_books.tres',
-    field: 'entries.item_id',
-    reason: 'virtual book ids (book_<skill>_<tier>) expand at runtime; a file resolver cannot see them (SPEC section 5)',
-    expires: '2027-01-31',
-  },
-  {
-    code: 'dangling-ref',
-    record: 'titles/title_deepseabaron.tres',
-    field: 'unlock_source',
-    reason: 'RULED: unlock_method 6 (PURCHASE) is granted outside the data, so unlock_source carries a ROUTE LABEL ("sigil_sink"), not a record id. The host contract in game/tests/test_data_naming_lint.gd validates sources for methods 0 and 1 only, so method 6 is deliberately unchecked. The purchase route exists in code: game/core/services/sigil_sink_service.gd lists sink_id "title_deepseabaron" (SinkKind.TITLE, 500 sigils) and grants it via _title_data_id(). unlock_source itself is documentation-only - game/core/schemas/title_data.gd declares the field and no runtime code reads it. Baselines record the divergence from tresridge\'s stricter "every unlock_source is an id" reading; the edge still resolves the other 23 titles.',
-    expires: '2027-06-30',
-  },
-  {
-    code: 'dangling-ref',
-    record: 'titles/title_pillarsworn.tres',
-    field: 'unlock_source',
-    reason: 'RULED: unlock_method 6 (PURCHASE); same route-label case as title_deepseabaron. game/core/services/sigil_sink_service.gd lists sink_id "title_pillarsworn" (SinkKind.TITLE, 200 sigils), so the grant path exists in code rather than as a data record. unlock_source is documentation-only (declared in game/core/schemas/title_data.gd, never read at runtime), and the host contract checks sources for methods 0/1 only.',
-    expires: '2027-06-30',
-  },
-  {
-    code: 'dangling-ref',
-    record: 'balance/sigil_sink_catalog.tres',
-    field: 'sinks.sink_id',
-    reason: 'RULED: the two respawn_soulbind_* sink rows are SERVICE-OWNED products, not records. SigilSinkService grants them by code (a respawn-soulbind grant) and no data/mounts or data/titles record carries that id. The other seven sink_ids (five mounts, two titles) are real records and DO resolve through the union edge. The baseline suppresses this field for this nine-row catalog, which is the cost of one field carrying two id spaces; edit the catalog and add a test leg in test_sigil_sinks.gd rather than trusting the suppression.',
-    expires: '2027-06-30',
-  },
-  {
-    code: 'dangling-ref',
-    record: 'titles/title_guild_founder.tres',
-    field: 'unlock_source',
-    reason: 'RULED: unlock_method 1 (QUEST) with source "found_guild", a SENTINEL for a guild-foundation event rather than a quest record; no quest carries that id. game/tests/test_data_naming_lint.gd accepts a "found_" prefix for method 1 explicitly (tsource.begins_with("found_")), so the token is sanctioned by the host contract, not a typo. unlock_source is documentation-only, never read at runtime.',
-    expires: '2027-06-30',
-  },
-];
+const BASELINES = [];
 
 const raw = execFileSync(process.execPath, [CLI, 'graph', DATA, '--json'], { encoding: 'utf8' });
 const { declaration } = JSON.parse(raw);

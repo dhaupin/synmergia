@@ -8,7 +8,7 @@
 ## (labs/prd-tres.md, ruling 3).
 extends RefCounted
 
-const FAMILY_COUNT: int = 59
+const FAMILY_COUNT: int = 58
 
 const FAMILIES: Array = [
 	{"key": "accessories", "schema": "Item", "id_prefix": "", "category": "items"},
@@ -17,10 +17,9 @@ const FAMILIES: Array = [
 	{"key": "armors", "schema": "Item", "id_prefix": "", "category": "items"},
 	{"key": "balance", "schema": "", "id_prefix": "", "category": "balance"},
 	{"key": "biomes", "schema": "BiomeBand", "id_prefix": "", "category": ""},
-	{"key": "calibration", "schema": "CalibrationTier", "id_prefix": "", "category": "calibration"},
 	{"key": "classes", "schema": "", "id_prefix": "class_", "category": "classes"},
 	{"key": "consumables", "schema": "Item", "id_prefix": "", "category": "items"},
-	{"key": "containers", "schema": "", "id_prefix": "", "category": "containers"},
+	{"key": "containers", "schema": "ContainerConfigData", "id_prefix": "", "category": "containers"},
 	{"key": "content_packs", "schema": "ContentPackData", "id_prefix": "", "category": ""},
 	{"key": "currencies", "schema": "CurrencyData", "id_prefix": "", "category": "currencies"},
 	{"key": "dialogue_variants", "schema": "DialogueVariantData", "id_prefix": "", "category": "dialogue_variants"},
@@ -36,7 +35,7 @@ const FAMILIES: Array = [
 	{"key": "hitbox_profiles", "schema": "HitboxProfile", "id_prefix": "", "category": "hitbox_profiles"},
 	{"key": "hordes", "schema": "HordeData", "id_prefix": "horde_", "category": "hordes"},
 	{"key": "houses", "schema": "HouseData", "id_prefix": "", "category": "houses"},
-	{"key": "items", "schema": "Item", "id_prefix": "", "category": "items"},
+	{"key": "items", "schema": "", "id_prefix": "", "category": "items"},
 	{"key": "landmarks", "schema": "LandmarkData", "id_prefix": "", "category": "landmarks"},
 	{"key": "loot_tables", "schema": "LootTable", "id_prefix": "", "category": ""},
 	{"key": "models", "schema": "ModelData", "id_prefix": "", "category": "models"},
@@ -73,14 +72,13 @@ const FAMILIES: Array = [
 ]
 
 ## Every DataService category, derived from the non-empty family categories.
-const CATEGORIES: Array = ["achievements","acts","balance","calibration","classes","containers","currencies","dialogue_variants","enemies","events","factions","furnishings","gates","gateways","hitbox_profiles","hordes","houses","items","landmarks","layer_profiles","models","mounts","movement_profiles","mysteries","npcs","quality","quests","recipes","roads","security_gates","signs","skills","spawn_tables","species","status_effects","territories","titles","vehicles","weather_events","world_content","zones"]
+const CATEGORIES: Array = ["achievements","acts","balance","classes","containers","currencies","dialogue_variants","enemies","events","factions","furnishings","gates","gateways","hitbox_profiles","hordes","houses","items","landmarks","layer_profiles","models","mounts","movement_profiles","mysteries","npcs","quality","quests","recipes","roads","security_gates","signs","skills","spawn_tables","species","status_effects","territories","titles","vehicles","weather_events","world_content","zones"]
 
 ## category -> the declared families it scans.
 const CATEGORY_FAMILIES: Dictionary = {
 	"achievements": ["achievements"],
 	"acts": ["acts"],
 	"balance": ["balance"],
-	"calibration": ["calibration"],
 	"classes": ["classes"],
 	"containers": ["containers"],
 	"currencies": ["currencies"],

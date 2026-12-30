@@ -111,7 +111,7 @@ Rules for the skeleton:
 The id in the file is the file's basename without `.tres`. Filename == id,
 always, for every prefixed family.
 
-### 2.1 Declared families (59)
+### 2.1 Declared families (58)
 
 | Family dir (`game/data/`) | id prefix | Schema |
 |---|---|---|
@@ -121,10 +121,9 @@ always, for every prefixed family.
 | `armors` | (none) | `Item` |
 | `balance` | (none) | (see section 3) |
 | `biomes` | (none) | `BiomeBand` |
-| `calibration` | (none) | `CalibrationTier` |
 | `classes` | `class_` | (see section 3) |
 | `consumables` | (none) | `Item` |
-| `containers` | (none) | (see section 3) |
+| `containers` | (none) | `ContainerConfigData` |
 | `content_packs` | (none) | `ContentPackData` |
 | `currencies` | (none) | `CurrencyData` |
 | `dialogue_variants` | (none) | `DialogueVariantData` |
@@ -140,7 +139,7 @@ always, for every prefixed family.
 | `hitbox_profiles` | (none) | `HitboxProfile` |
 | `hordes` | `horde_` | `HordeData` |
 | `houses` | (none) | `HouseData` |
-| `items` | (none) | `Item` |
+| `items` | (none) | (see section 3) |
 | `landmarks` | (none) | `LandmarkData` |
 | `loot_tables` | (none) | `LootTable` |
 | `models` | (none) | `ModelData` |
@@ -381,7 +380,7 @@ Every column below comes from the declaration the runtime, the loader, the
 data-graph walker and the web Codex read. A reference edge must resolve in the
 tree; a `literal` field is explicitly not a reference.
 
-### 4.1 Declared references (120)
+### 4.1 Declared references (121)
 
 | Family | Field | Kind | Target | Required |
 |---|---|---|---|---|
@@ -398,7 +397,7 @@ tree; a `literal` field is explicitly not a reference.
 | `balance` | `rows.loot_table_id` | nested | `loot_tables` | yes |
 | `balance` | `rows.seat_npc_id` | nested | `npc` | yes |
 | `balance` | `rows.zone_id` | nested | `zones` | yes |
-| `balance` | `sinks.sink_id` | nested | `mounts`, `titles` | yes |
+| `balance` | `sinks.sink_id` | nested | `mounts`, `titles`, `items` | yes |
 | `biomes` | `world_id` | ref | `worlds` | yes |
 | `classes` | `skill_tree_unlocks` | nested | `skills` | yes |
 | `classes` | `starting_skills` | nested | `skills` | yes |
@@ -438,6 +437,7 @@ tree; a `literal` field is explicitly not a reference.
 | `hordes` | `waves.boss_template_id` | nested | `enemies`, `world_bosses` | yes |
 | `houses` | `interior_model_path` | virtual | `models` | yes |
 | `houses` | `model_path` | virtual | `models` | yes |
+| `items` | `book_skill_id` | ref | `skills` | yes |
 | `items` | `gear_model_id` | ref | `models` | yes |
 | `items` | `quest_id` | ref | `quests` | yes |
 | `landmarks` | `gateway_id` | ref | `gateways` | yes |
@@ -512,8 +512,8 @@ tree; a `literal` field is explicitly not a reference.
 |---|---|
 | `achievements` | `target_type` |
 | `balance` | `rolls.roll_id` |
+| `balance` | `sinks.offer_id` |
 | `balance` | `skus.sku_id` |
-| `containers` | `instance_id` |
 | `dialogues` | `nodes.choices` |
 | `hordes` | `instance_scope` |
 | `npc_offerings` | `service_id` |
@@ -522,15 +522,10 @@ tree; a `literal` field is explicitly not a reference.
 | `territories` | `boss_ids` |
 | `worlds` | `terrain_backend_id` |
 
-### 4.3 Acknowledged breaks (5)
+### 4.3 Acknowledged breaks (0)
 
 | Code | Record | Field | Expires | Reason |
 |---|---|---|---|---|
-| dangling-ref | `balance/sigil_sink_catalog.tres` | `sinks.sink_id` | 2027-06-30 | RULED: the two respawn_soulbind_* sink rows are SERVICE-OWNED products, not records. SigilSinkService grants them by code (a respawn-soulbind grant) and no data/mounts or data/titles record carries that id. The other seven sink_ids (five mounts, two titles) are real records and DO resolve through the union edge. The baseline suppresses this field for this nine-row catalog, which is the cost of one field carrying two id spaces; edit the catalog and add a test leg in test_sigil_sinks.gd rather than trusting the suppression. |
-| dangling-ref | `loot_tables/loot_skill_books.tres` | `entries.item_id` | 2027-01-31 | virtual book ids (book_<skill>_<tier>) expand at runtime; a file resolver cannot see them (SPEC section 5) |
-| dangling-ref | `titles/title_deepseabaron.tres` | `unlock_source` | 2027-06-30 | RULED: unlock_method 6 (PURCHASE) is granted outside the data, so unlock_source carries a ROUTE LABEL ("sigil_sink"), not a record id. The host contract in game/tests/test_data_naming_lint.gd validates sources for methods 0 and 1 only, so method 6 is deliberately unchecked. The purchase route exists in code: game/core/services/sigil_sink_service.gd lists sink_id "title_deepseabaron" (SinkKind.TITLE, 500 sigils) and grants it via _title_data_id(). unlock_source itself is documentation-only - game/core/schemas/title_data.gd declares the field and no runtime code reads it. Baselines record the divergence from tresridge's stricter "every unlock_source is an id" reading; the edge still resolves the other 23 titles. |
-| dangling-ref | `titles/title_guild_founder.tres` | `unlock_source` | 2027-06-30 | RULED: unlock_method 1 (QUEST) with source "found_guild", a SENTINEL for a guild-foundation event rather than a quest record; no quest carries that id. game/tests/test_data_naming_lint.gd accepts a "found_" prefix for method 1 explicitly (tsource.begins_with("found_")), so the token is sanctioned by the host contract, not a typo. unlock_source is documentation-only, never read at runtime. |
-| dangling-ref | `titles/title_pillarsworn.tres` | `unlock_source` | 2027-06-30 | RULED: unlock_method 6 (PURCHASE); same route-label case as title_deepseabaron. game/core/services/sigil_sink_service.gd lists sink_id "title_pillarsworn" (SinkKind.TITLE, 200 sigils), so the grant path exists in code rather than as a data record. unlock_source is documentation-only (declared in game/core/schemas/title_data.gd, never read at runtime), and the host contract checks sources for methods 0/1 only. |
 
 ## 5. The gate
 

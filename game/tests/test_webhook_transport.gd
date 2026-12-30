@@ -99,11 +99,13 @@ func _run() -> void:
 	var purchase_id := str(shop.get_open_order(test_buyer).get("purchase_id", ""))
 	var body := JSON.stringify({"purchase_id": purchase_id, "event": "checkout.completed", "ts": Time.get_unix_time_from_system()})
 	var raw: PackedByteArray = body.to_utf8_buffer()
+	var ts_text := str(int(Time.get_unix_time_from_system()) - 1)
+	var signed_bytes: PackedByteArray = (ts_text + ".").to_utf8_buffer() + raw
 	var envelope := {
 		"delivery_id": "whk_truth_1",
 		"channel": "payment",
 		"body_b64": Marshalls.raw_to_base64(raw),
-		"headers": {"x-synmergia-signature": "t=%d,v1=%s" % [int(Time.get_unix_time_from_system()) - 1, _hmac_hex(TEST_SECRET, raw)]},
+		"headers": {"x-synmergia-signature": "t=%s,v1=%s" % [ts_text, _hmac_hex(TEST_SECRET, signed_bytes)]},
 	}
 	var verdict: Dictionary = t.deliver_once(envelope)
 	if str(verdict.get("verdict")) != "processed":
@@ -199,11 +201,13 @@ func _run() -> void:
 	var purchase3 := str(shop.get_open_order(buyer3).get("purchase_id", ""))
 	var body3 := JSON.stringify({"purchase_id": purchase3, "event": "checkout.completed", "ts": Time.get_unix_time_from_system()})
 	var raw3: PackedByteArray = body3.to_utf8_buffer()
+	var ts3_text := str(int(Time.get_unix_time_from_system()))
+	var signed3: PackedByteArray = (ts3_text + ".").to_utf8_buffer() + raw3
 	var verdict3: Dictionary = t.deliver_once({
 		"delivery_id": "whk_truth_2",
 		"channel": "payment",
 		"body_b64": Marshalls.raw_to_base64(raw3),
-		"headers": {"X-SYNMERGIA-Signature": "t=%d,v1=%s" % [int(Time.get_unix_time_from_system()), _hmac_hex(TEST_SECRET, raw3)]},
+		"headers": {"X-SYNMERGIA-Signature": "t=%s,v1=%s" % [ts3_text, _hmac_hex(TEST_SECRET, signed3)]},
 	})
 	if str(verdict3.get("verdict")) != "processed":
 		_fail("the mixed-case signature header did not survive the transport: " + str(verdict3))

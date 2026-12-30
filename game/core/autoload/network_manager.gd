@@ -444,6 +444,16 @@ func send_to_server(message: Dictionary) -> bool:
 		return false
 	return _queue_send(message)
 
+## The peer that sent an any_peer RPC. Payload peer ids are data, never
+## identity. get_remote_sender_id() is 0 on a local call_local invocation
+## (the host calling its own handler), so that one case falls back to the
+## payload id.
+func _rpc_sender_peer_id(payload_peer_id: int = 1) -> int:
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	if sender_id > 0:
+		return sender_id
+	return payload_peer_id
+
 ## Server-side RPC to receive client messages.
 @rpc("any_peer", "call_local")
 func _receive_client_message(message: Dictionary) -> void:
@@ -453,24 +463,25 @@ func _receive_client_message(message: Dictionary) -> void:
 	# Forward to appropriate service based on message type
 	if message.has("type"):
 		var msg_type: String = message["type"]
+		var sender_peer: int = _rpc_sender_peer_id(int(message.get("peer_id", 1)))
 		match msg_type:
 			"input":
 				# Input is simulated client-side; a server-side client-input
 				# handler only exists if the manager grows one (issue #35: this
 				# used to call a method that never existed and threw).
 				if InputManager and InputManager.has_method("handle_client_input"):
-					InputManager.handle_client_input(message.get("peer_id", 1), message.get("data", {}))
+					InputManager.handle_client_input(sender_peer, message.get("data", {}))
 				else:
 					_warn_unrouted("input")
 			"action":
 				if InteractionLayer and InteractionLayer.has_method("handle_client_action"):
-					InteractionLayer.handle_client_action(message.get("peer_id", 1), message.get("data", {}))
+					InteractionLayer.handle_client_action(sender_peer, message.get("data", {}))
 				else:
 					_warn_unrouted("action")
 			"chat":
-				_handle_client_chat(message.get("peer_id", 1), message.get("data", {}))
+				_handle_client_chat(sender_peer, message.get("data", {}))
 			"character_select":
-				_handle_character_select(message.get("peer_id", 1), message.get("data", {}))
+				_handle_character_select(sender_peer, message.get("data", {}))
 			_:
 				_warn_unrouted(msg_type)
 
@@ -518,6 +529,12 @@ func _handle_character_select(peer_id: int, data: Dictionary) -> void:
 		return
 
 	_log("info", "Character select: peer %d selected character %s" % [peer_id, character_id])
+
+	if _firewall and _firewall.is_banned(character_id):
+		_log("warn", "Character select: refusing banned character %s from peer %d" % [character_id, peer_id])
+		if multiplayer.multiplayer_peer:
+			multiplayer.multiplayer_peer.disconnect_peer(peer_id, true)
+		return
 
 	if LoginService:
 		var receipt: Resource = LoginService.on_character_selected(character_id, peer_id)
@@ -592,11 +609,10 @@ func start_server(port: int = DEFAULT_PORT) -> bool:
 	return true
 
 func _on_server_peer_connected(id: int) -> void:
-	# Get IP from peer (if available)
-	var ip := "unknown"
-	if multiplayer.multiplayer_peer and multiplayer.multiplayer_peer.get_peer(id):
-		# ENet doesn't expose IP directly in Godot 4, use peer ID as identifier
-		ip = "peer_%d" % id
+	# Resolve the peer's remote address when the transport exposes it. The old
+	# path used "peer_N" as the IP, so bans and per-IP limits never matched a
+	# reconnecting client.
+	var ip := _peer_remote_address(id)
 
 	# Check firewall
 	var fw_check := _firewall.can_connect(ip)
@@ -902,6 +918,7 @@ func block_player(player_id: String, reason: String, duration_seconds: int) -> v
 func ban_player(player_id: String, reason: String, banned_by: String = "system") -> void:
 	if _firewall:
 		var ip = _player_ip_from_id(player_id)
+		_firewall.bind_player_ip(player_id, ip)
 		_firewall.issue_ban(player_id, reason, banned_by, -1)
 		_log("info", "Permanently banned %s: %s" % [player_id, reason])
 
@@ -937,8 +954,24 @@ func kick_player_by_character_id(character_id: String, reason: String = "New ses
 		return true
 	return false
 
+func _peer_remote_address(id: int) -> String:
+	var mp = multiplayer.multiplayer_peer
+	if mp and mp.has_method("get_peer"):
+		var packet_peer = mp.get_peer(id)
+		if packet_peer and packet_peer.has_method("get_remote_address"):
+			var addr: String = str(packet_peer.get_remote_address())
+			if addr != "":
+				return addr
+	return "peer_%d" % id
+
 func _player_ip_from_id(player_id: String) -> String:
-	# Look up IP from connected peers
+	# A player_id is a character id in the admin and anticheat ban paths.
+	# Resolve the live peer for that character, then fall back to a peer-keyed
+	# lookup for legacy callers that pass "peer_N".
+	for peer_id in connected_peers:
+		var peer_data: Dictionary = connected_peers[peer_id]
+		if peer_data.get("player_id", "") == player_id:
+			return peer_data.get("ip", "unknown")
 	for peer_id in connected_peers:
 		if "peer_%d" % peer_id == player_id:
 			return connected_peers[peer_id].get("ip", "unknown")
@@ -1058,14 +1091,16 @@ func _request_full_state_sync() -> void:
 func _receive_full_sync_request(requesting_peer_id: int) -> void:
 	if not is_server:
 		return
-	if not connected_peers.has(requesting_peer_id):
+	# Use the RPC sender, not the argument a caller can set.
+	var sender_peer: int = _rpc_sender_peer_id(requesting_peer_id)
+	if not connected_peers.has(sender_peer):
 		return
 
-	_log("info", "Server received full sync request from peer %d" % requesting_peer_id)
+	_log("info", "Server received full sync request from peer %d" % sender_peer)
 
 	# Delegate to TickService to send full scope snapshot
 	if TickService:
-		TickService.send_full_scope_sync(requesting_peer_id)
+		TickService.send_full_scope_sync(sender_peer)
 
 ## Get the client's local state tree (for reading predicted state)
 func get_client_state_tree() -> StateTreeScript:
@@ -1213,6 +1248,8 @@ func _find_peer_for_character(character_id: String) -> int:
 func associate_peer_with_character(peer_id: int, character_id: String) -> void:
 	if connected_peers.has(peer_id):
 		connected_peers[peer_id]["player_id"] = character_id
+		if _firewall:
+			_firewall.bind_player_ip(character_id, connected_peers[peer_id].get("ip", "unknown"))
 		_persist_peer_mapping(peer_id, character_id)
 
 ## Loads stored client seeds for a character (for state verification).

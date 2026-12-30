@@ -121,6 +121,14 @@ func _test_join_pacing() -> void:
 		_assert(false, "NetworkManager.start_server(%d) for the pacing probe" % port)
 		return
 	var burst: int = 12
+	# T109-SYN-9QK4M: the server now reads the peer's real remote address, so
+	# all burst probe sockets share 127.0.0.1 and hit the firewall's per-IP
+	# cap (3). Lift the cap for the pacing probe only and restore it after;
+	# this leg measures join pacing, not the per-IP connection limit.
+	var fw = root.get_node_or_null("AppFirewall")
+	var prior_cap: int = int(fw._max_connections_per_ip) if fw != null else -1
+	if fw != null:
+		fw.configure(-1, -1, burst + 1)
 	var peers: Array = []
 	for i in range(burst):
 		var p := ENetMultiplayerPeer.new()
@@ -154,6 +162,8 @@ func _test_join_pacing() -> void:
 		if nm.connected_peers.is_empty():
 			break
 	nm.stop_server()
+	if fw != null and prior_cap > 0:
+		fw.configure(-1, -1, prior_cap)
 
 
 func _test_shard_config_refusal() -> void:
