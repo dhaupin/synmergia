@@ -18567,6 +18567,19 @@ C (anticheat / ban source of truth) left for the next round.
    key, so a modified client can forge for itself -- #404 item 4 stays OPEN
    until the receipt is asymmetric (or stops being a trust token).
 
+**CI CAUGHT TWO, and both are recorded.** (a) `test_net_lobby`: an OPEN
+session (no password -- what the lobby panel hosts) refused every guest,
+because `HMACContext.start` refuses an empty key so the answer was empty and
+read as "wrong secret". An open session has nothing to prove: the host skips
+the answer check when `_secret` is empty (the challenge still costs the round
+trip), `_hmac_hex` answers empty instead of asking the engine for a digest it
+will not produce, and `test_net_handshake_secret` leg 6 pins both directions
+(fails-first: the guard removed reddens leg 6 AND `test_net_lobby`).
+(b) `test_black_market_gamble` pinned the OLD duplicate-refusal law and lived
+only in `[data]`, so a payment change did not select it; the leg now asserts
+`complete` + `already_processed` for a repeat and `refused` for a conflict,
+and the test is ALSO filed in `[economy]`.
+
 **ISSUES.** #404: items 1-3 stay OPEN (1-2 are C2; 3 needs the admin-source
 decision); item 4 ADVANCED (the public fallback is dead, the trust model is
 still symmetric). #403: untouched -- it is npm adoption in srv/*-bridge and

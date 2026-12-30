@@ -152,6 +152,41 @@ BOTH halves: restoring the server fallback fails leg 1 ("invented a signing key
 Documented for operators: `DEPLOY.md` section 6 and `.env.example` now carry
 `SYN_SERVER_HMAC_KEY` and say that unset means no receipts.
 
+## Two regressions CI caught that my local sets could not
+
+Both are recorded because the miss is the interesting part, not the fix.
+
+**`test_net_lobby` -- an open session refused every guest.** The
+challenge-response demanded `HMAC(secret, nonce)`, and `HMACContext.start`
+REFUSES an empty key (`ERR_INVALID_PARAMETER`, digest length 0). A lobby with
+no password -- `host(port)` with the default secret, which is what the lobby
+panel does -- therefore sent an empty answer and the host refused it as
+"wrong secret": the seat leg went red, three assertions, guest never appears.
+An open session has no secret, so it has nothing to prove; the host now skips
+the answer check when `_secret` is empty (the challenge still costs the round
+trip and the nonce is still consumed) and `_hmac_hex` answers empty instead of
+asking the engine for a digest it will not produce. `test_net_handshake_secret`
+gained leg 6 for exactly this (open session admits; the same empty answer is
+still "wrong secret" when a secret IS set) and the fails-first proof is the
+guard removed: leg 6 AND `test_net_lobby` both go red.
+
+Why the local run missed it: `test_net_lobby` is filed in `[ui]` (line 790),
+not `[net]`, so `--set smoke net economy` never ran it -- and my handshake
+change is `game/core/net/**`, which `test_select.sh` maps to `net`. The PR's
+plan job selected `all` here because the diff also touches `scripts/testsets.conf`
+(an unclassified path selects `all` on purpose, and that is the only reason CI
+saw it). It is now ALSO filed in `[net]`: it drives the real handshake over a
+socket, so a handshake change must select it.
+
+**`test_black_market_gamble` -- a test that pinned the OLD duplicate law.** Its
+leg 5 asserted a duplicate delivery is `refused`; that is precisely the law this
+round changed. It lived ONLY in `[data]`, so a payment change did not select it
+and only CI's `all` saw it. The leg now asserts the new law in both directions
+(a repeat of the settled outcome is `complete` + `already_processed`, a
+CONFLICTING terminal event is still `refused`), leg 8 (the reboot book) the
+same, and the test is now ALSO filed in `[economy]` -- it is a payment surface,
+and a payment change must select it.
+
 ## Issues
 
 **#404 (bind account and session to the multiplayer peer) -- partially

@@ -1171,6 +1171,12 @@ func _apply_health_delta(target, delta: float) -> void:
 ## HMAC-SHA256 of `text` under the session secret, lowercase hex. The
 ## handshake answer is this digest, so the secret itself never travels.
 func _hmac_hex(secret: String, text: String) -> String:
+	# HMACContext REFUSES an empty key (ERR_INVALID_PARAMETER, and an engine
+	# ERROR line), so an open session's answer is empty by construction rather
+	# than by an error nobody reads. The host skips the check for the same
+	# session kind (see _handle_host_message).
+	if secret.is_empty():
+		return ""
 	var hmac := HMACContext.new()
 	hmac.start(HashingContext.HASH_SHA256, secret.to_utf8_buffer())
 	hmac.update(text.to_utf8_buffer())
@@ -1384,11 +1390,18 @@ func _handle_host_message(from: int, kind: String, message: Dictionary) -> void:
 	if nonce.is_empty():
 		_refuse(from, "expected a challenge from this session first")
 		return
-	var answer := str(message.get("response", "")).to_lower()
-	var expected_answer := _hmac_hex(_secret, nonce)
-	if answer.is_empty() or expected_answer != answer:
-		_refuse(from, "wrong secret")
-		return
+	# AN OPEN SESSION has no secret, so it has nothing to prove: a lobby with
+	# no password is a LAN session, and HMAC under an empty key is an engine
+	# error rather than an answer. The challenge still costs the round trip and
+	# the nonce is still consumed; the moment a secret is set, the answer is
+	# required. (A secret-less session that DEMANDED an answer refused every
+	# guest -- test_net_lobby's seat leg caught it.)
+	if not _secret.is_empty():
+		var answer := str(message.get("response", "")).to_lower()
+		var expected_answer := _hmac_hex(_secret, nonce)
+		if answer.is_empty() or expected_answer != answer:
+			_refuse(from, "wrong secret")
+			return
 	# THE ROOM CAP. A guest past MAX_CLIENTS is refused by name; it never
 	# enters the roster and the host logs the refusal.
 	if _peers.size() >= MAX_CLIENTS:

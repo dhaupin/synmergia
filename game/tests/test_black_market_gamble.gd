@@ -13,7 +13,9 @@ extends SceneTree
 ##   5. THE WEBHOOK ARMOR on a FRESH pending order: unsigned, tampered,
 ##      stale and foreign envelopes all die; the signed truth completes
 ##      the order; the grant is exactly the catalog's sigils ONCE; a
-##      duplicate delivery is refused; a closed order polls none.
+##      duplicate delivery of the SAME outcome is confirmed idempotently
+##      (already_processed) while a CONFLICTING one is refused; a closed
+##      order polls none.
 ##   6. REBOOT LAW: a fresh service instance hydrates an open order
 ##      from the KV door and closing it erases it.
 ##   7. THE PAID ORDER SURVIVES ITSELF: a buyer cancel on a PAID order
@@ -22,8 +24,8 @@ extends SceneTree
 ##      failure (wallet unmounted past the webhook truth) leaves the
 ##      paid order OPEN for retry instead of burying it.
 ##   8. WEBHOOK REBOOT IDEMPOTENCE: a fresh provider instance hydrates
-##      its order records from the KV door and still refuses a
-##      duplicate delivery for a completed order.
+##      its order records from the KV door and still answers a duplicate
+##      delivery for a completed order as the settled outcome.
 ## Run:
 ##   godot --headless --path . --script res://tests/test_black_market_gamble.gd
 
@@ -200,9 +202,17 @@ func _run() -> void:
 	if balance3 != balance2 + 280:
 		_fail("an inflated grant sneaked through (before %d, after %d)" % [balance2, balance3])
 		return
-	# Duplicate delivery refused; the closed order polls none.
-	if str(_webhook_call(webhook, purchase2, "checkout.completed", TEST_SECRET, 5).get("status")) != "refused":
-		_fail("a duplicate delivery was not refused (idempotence broke)")
+	# Duplicate delivery: the SAME settled outcome is CONFIRMED idempotently
+	# (a processor retry must stop retrying, and the balance above already
+	# proves it granted nothing), while a CONFLICTING outcome is still refused
+	# so a cancel arriving after a payment cannot bury the money.
+	var dup: Dictionary = _webhook_call(webhook, purchase2, "checkout.completed", TEST_SECRET, 5)
+	if str(dup.get("status")) != "complete" or not bool(dup.get("already_processed", false)):
+		_fail("a duplicate delivery did not answer the settled outcome: " + str(dup))
+		return
+	var conflict: Dictionary = _webhook_call(webhook, purchase2, "checkout.cancelled", TEST_SECRET, 5)
+	if str(conflict.get("status")) != "refused":
+		_fail("a conflicting terminal event on a paid order was not refused: " + str(conflict))
 		return
 	if str(shop.poll_purchase("gambler_probe").get("status", "")) not in ["none", "cancelled"]:
 		_fail("a closed order still polls a live leg")
@@ -264,15 +274,16 @@ func _run() -> void:
 	print("[OK] a grant failure kept the paid order open and the retry paid exactly 100")
 
 	# 8. WEBHOOK REBOOT IDEMPOTENCE. A fresh provider hydrates the
-	# KV-persisted order records and still refuses a duplicate delivery
-	# for a completed order -- state lives past the process.
+	# KV-persisted order records and still answers a duplicate delivery for a
+	# completed order as the SETTLED outcome -- state lives past the process,
+	# and a processor retrying across a restart is told the truth.
 	var rebooted_webhook2 = load(WebhookPath).new()
 	var dupe_after_reboot: Dictionary = _webhook_call(rebooted_webhook2, purchase2, "checkout.completed", TEST_SECRET, 4)
-	if str(dupe_after_reboot.get("status", "")) != "refused":
-		_fail("a rebooted processor re-bound a completed order: " + str(dupe_after_reboot))
+	if str(dupe_after_reboot.get("status", "")) != "complete" or not bool(dupe_after_reboot.get("already_processed", false)):
+		_fail("a rebooted processor did not answer the settled outcome: " + str(dupe_after_reboot))
 		return
 	OS.set_environment("PAYMENT_WEBHOOK_SECRET", "")
-	print("[OK] the webhook armor held: unsigned/tampered/stale/foreign die, the signed truth grants 280 exactly once, dupes refused; the rebooted processor holds its book")
+	print("[OK] the webhook armor held: unsigned/tampered/stale/foreign die, the signed truth grants 280 exactly once, a duplicate is confirmed idempotently and a conflict refused; the rebooted processor holds its book")
 
 	# 6. REBOOT LAW. A fresh service instance hydrates the KV orders and
 	# re-registers its adapters (plugins live at boot, not in the KV) --

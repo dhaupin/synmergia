@@ -130,6 +130,46 @@ func _run() -> void:
 		return
 	_ok("the hello builder carries the digest, never the secret (dictionary and bytes)")
 
+	# 6. AN OPEN SESSION STILL ADMITS ITS GUEST. A lobby with no password is a
+	# LAN session: there is no secret to prove, and HMAC under an empty key is
+	# an engine error rather than an answer. The challenge still costs the
+	# round trip and the nonce is still consumed, but a secret-less host that
+	# DEMANDED an answer refused every guest (test_net_lobby's seat leg found
+	# it). The same empty answer is still refused by a session WITH a secret,
+	# which is the negative control below.
+	var open_host = NetSessionScript.new()
+	var open_started: Dictionary = open_host.host(0, "")
+	if not bool(open_started.get("ok", false)):
+		_fail("the open probe host did not start: " + str(open_started.get("reason")))
+		return
+	open_host._on_enet_peer_connected(51)
+	var open_nonce := str(open_host._challenges.get(51, ""))
+	if open_nonce.is_empty():
+		_fail("the open host did not greet its peer with a nonce")
+		return
+	open_host._handle_host_message(51, "hello", {
+		"version": open_host.protocol_version,
+		"response": "",
+		"agent": "",
+	})
+	if not open_host._peers.has(51):
+		_fail("an OPEN session refused its guest: " + str(open_host.last_error))
+		return
+	_ok("an open session (no secret) admits a guest after the challenge")
+	# 6b. The negative control: the same empty answer against a session that
+	# DOES carry a secret is still refused.
+	_host._on_enet_peer_connected(52)
+	_host._handle_host_message(52, "hello", {
+		"version": _host.protocol_version,
+		"response": "",
+		"agent": "",
+	})
+	if _host._peers.has(52) or str(_host.last_error) != "net refused: wrong secret":
+		_fail("an empty answer was accepted by a session with a secret: " + str(_host.last_error))
+		return
+	_ok("the same empty answer is refused 'wrong secret' when a secret IS set")
+	open_host.close("probe done")
+
 	_host.close("probe done")
 	print("NET-HANDSHAKE-SECRET-ALL-OK")
 	quit(0)
