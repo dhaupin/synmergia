@@ -18494,6 +18494,13 @@ reader and no `models/mounts` family existed.
 - **Gates**: `test_mount_visual` (36 legs, `data` set) and
   `probe_mount_models` (13 legs, `world` set: the real globe, Haven, real
   RideService; pad under soles measured 0.000 m).
+- **Pixel receipt**: `probe_mount_frames` (81 legs, pinned untriaged -- needs a
+  GL stack) renders every mount under the real body, 1280x720 Vulkan llvmpipe
+  under Xvfb, 3.86-6.60% A/B ink each; frames in
+  `labs/reports/T159-SYN-RAMPF-frame_mount_*.png`. The pixels caught what the
+  numbers could not: the host must sit `SKIN + seat` up, and the body model's
+  feet are `SKIN` below its origin. They also show the rider STANDING on the
+  pad -- a sit pose is the next step.
 - Docs: `labs/prd-models.md` 2.5 + mounts registry table, `labs/art-tooling.md`
   seventh wave, report `labs/reports/T159-SYN-RAMPF_MOUNT_MODELS.md`, review
   sheets `labs/reports/T159-SYN-RAMPF-mount_<name>.png`.

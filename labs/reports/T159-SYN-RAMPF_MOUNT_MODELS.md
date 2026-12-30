@@ -124,13 +124,47 @@ right; the baseline is the walk surface the body's own ride lift carries.
 - `npm run check:data`: green (58 categories, models 114, mounts 11).
 - `sh scripts/godot_test_runner.sh --lint-sets`: green (840 declared names).
 
+## The pixel receipt: `probe_mount_frames`
+
+`game/tests/probe_mount_frames.gd` (pinned in `[untriaged]`: it needs a GL
+stack) puts each mount's model through `MountVisual` under the real human male
+body on a daylight stage, seats the body by the game's OWN law
+(`_seat_species_model`: the model's lowest point lands `SKIN` below the body
+origin; the origin rides `seat` above the ground), and shoots an A/B pair --
+the mount hidden for the baseline, shown for the frame. 1280x720, Vulkan
+llvmpipe under Xvfb:
+
+```
+sh: SYN_MOUNT_FRAMES_DIR=/tmp/mount_frames xvfb-run -a godot --path game \
+      --rendering-driver vulkan --resolution 1280x720 \
+      --script res://tests/probe_mount_frames.gd
+MOUNT FRAMES: 81 passed, 0 failed
+```
+
+Every mount draws real ink (3.86% - 6.60% of sampled pixels change between the
+hidden and shown frames) and the lineup draws 5.36% across eleven models.
+Frames: `labs/reports/T159-SYN-RAMPF-frame_mount_<name>.png` and
+`..._frame_mount_lineup.png`.
+
+Two staging mistakes were caught by the pixels that the numbers could not see,
+and both are now the probe's law:
+
+- The host must sit `SKIN + seat` above the ground (the body origin's height),
+  not at the ground, or the model hangs under the floor.
+- The body model's feet are NOT at its root: `_seat_species_model` puts the
+  lowest drawn point `SKIN` below the origin. A probe that assumes feet-at-root
+  floats the rider ~1.2 m above the pad while every numeric leg still reads
+  0.000 m (the numeric legs define soles as `origin - SKIN`, which is right,
+  and the model is what the picture checks).
+
+The frames also show the honest limit of the current law: the rider STANDS on
+the pad. There is no sit pose on the humanoid body, so `SKIN + seat` puts the
+soles on the saddle rather than a seated pelvis. A `sit` pose (or a seat law
+that swaps to it) is the next art/animation step, not a mount-model defect.
+
 ## Not done (next rounds)
 
-- **Pixels in-engine.** The review sheets are sculta's own four-view renders,
-  not the game's viewport. The in-engine receipt is the native lane
-  (`sh scripts/play_native.sh` + the agent door's `/see`) or a frame probe like
-  `probe_gear_frames`; the headless lane has no pixels and this report does not
-  claim any.
+- **A seated rider.** See above: the model is right, the pose is a standing one.
 - **Glider models.** The six `glider_*` records are mounts too (MountKind
   GLIDER) and still author no `model_path`; they ride the same door when
   someone models them.

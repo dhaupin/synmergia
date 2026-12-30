@@ -13,7 +13,9 @@ registry 103 -> 114 records), and the path is READ: `MountVisual`
 number, `attachment_points.seat_driver` (1.35 m), is both the rider's seat and
 the body's saddle lift, so the saddle pad lands exactly under the rider's soles
 (measured 0.000 m at the hero's seat in Haven). Gates: `test_mount_visual`
-(36 legs, filed in the `data` set) and `probe_mount_models` (13 legs on the
-real globe through the real RideService, filed in `world`). Report:
+(36 legs, filed in the `data` set), `probe_mount_models` (13 legs on the real
+globe through the real RideService, filed in `world`) and the rendered receipt
+`probe_mount_frames` (81 legs, A/B ink on every model, 1280x720 under Xvfb,
+pinned as untriaged because it needs a GL stack). Report:
 `labs/reports/T159-SYN-RAMPF_MOUNT_MODELS.md`; review sheets
 `labs/reports/T159-SYN-RAMPF-mount_<name>.png`.
