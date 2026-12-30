@@ -2,7 +2,9 @@
 
 Task key: `T143-SYN-G7RSC`. Branch `feat/T143-SYN-G7RSC` cut from `cairn` at
 `8424c4d1` (PR #445, round 1), merged with `cairn` `96e6762f` (PR #449, net
-scale round 4, with PR #446) before the final gates and the web export. The
+scale round 4, with PR #446) and `1d344753` (PR #450, scale round 4 item 2)
+before the final gates and the web export; the tests and gates below ran on
+that final tree. The
 sky, atmosphere, fog, tonemap, the seven terrain splat textures and
 `terrain_splat.gdshader` slot order are untouched. No new textures, no
 `CREDITS.md` change, no new config leaf. The clipmap and `detail_garnish.gd`
@@ -169,10 +171,10 @@ Reading:
 
 ## 6. Tests and gates
 
-Run on the merged tree (branch + `cairn` `96e6762f`), Godot 4.7.2.
+Run on the final merged tree (branch + `cairn` `96e6762f` + `1d344753`), Godot 4.7.2.
 
 - import (`--headless --import`): exit 0, 0 errors.
-- smoke set: 25 passed, 0 failed (146 s).
+- smoke set: 25 passed, 0 failed (147 s).
 - `test_grass_carpet_t143` (new, 61 checks): 61 passed, 0 failed. Locks the
   tier profiles, splat gate, species, falloff, sparse-layer rolls, shader
   tokens (zero samplers, TIME, one wind, flat variant), meshes, builders, and
@@ -187,8 +189,8 @@ Run on the merged tree (branch + `cairn` `96e6762f`), Godot 4.7.2.
   `test_terrain_splat_skin` 135 checks all green.
 - `--lint-sets`: OK (829 names declared, 882 runnable tests on disk, 53
   pinned).
-- `scripts/check_docs_links.py`: OK (376 files).
-- `scripts/task_ids.py check`: OK (107 rows, max T143).
+- `scripts/check_docs_links.py`: OK (379 files).
+- `scripts/task_ids.py check`: OK (108 rows, max T143).
 - `npm run check:data`: OK (web mirror current, 58 categories; leaf manifest
   ok, 104 manifest leaves, 104 declared, 104 graph orphans). `npm run
   sync:data` ran and only rewrote `lastSyncedAt`; that file change was
@@ -200,9 +202,12 @@ Run on the merged tree (branch + `cairn` `96e6762f`), Godot 4.7.2.
   0 removed, 0 changed, 1 not inferable (achievements.required_achievements,
   pre-existing).
 - web export (`Web Default`, pack to `web/game.pck`, hash in
-  `web/game.pck.hash`): exit 0, 0 errors; new pack 36,365,452 bytes (+63,212
-  bytes, +0.17% over T139), new hash
-  `e404cf4547b192c44dad6825f6bfab6c5ed30477370ecc959be4b9ab86d1a463` (was `7ad106d6d0d81b1a9916d86cfdbf33c765346c80e2da149051def7b20428a96a`).
+  `web/game.pck.hash`): exit 0, 0 errors; new pack 36,368,652 bytes (+66,412
+  bytes, +0.18% over T139), new hash
+  `3fe150f31e58f3d7c957f95a40573aecc2816f68598ae8a79e22fda5df545ac6` (was
+  `7ad106d6d0d81b1a9916d86cfdbf33c765346c80e2da149051def7b20428a96a`). An
+  export on the `96e6762f`-merged tree before PR #450 landed was 36,365,452
+  bytes / `e404cf45...`; PR #450 changes `network_manager.gd` only.
 
 The frame probe was a temporary `--script` SceneTree driver on the real globe
 (not shipped): it boots with `globe_boot.boot(self, 20000.0)`, drives the

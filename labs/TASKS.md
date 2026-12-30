@@ -16692,8 +16692,8 @@ Report: [`labs/reports/T143-SYN-JJCNW_NET_SCALE_ROUND4_ITEM2_JOIN_QUEUE_SOAK.md`
 ## 2026-12-30d -- T143-SYN-G7RSC -- world look round 2: the grass carpet
 
 Task key: `T143-SYN-G7RSC`. Branch cut from `cairn` at `8424c4d1` (PR #445),
-merged with latest `cairn` (`96e6762f`, PR #449) before the final gates and
-web export. No sky, atmosphere, fog, tonemap, splat texture, `CREDITS.md` or
+merged with latest `cairn` (`96e6762f`, PR #449) and then `1d344753` (PR #450)
+before the final gates and web export. No sky, atmosphere, fog, tonemap, splat texture, `CREDITS.md` or
 data record touched; no new config leaf.
 
 1. **THE LAW.** New pure `game/core/world/grass_carpet.gd`: tier profiles
@@ -16740,6 +16740,7 @@ data record touched; no new config leaf.
    (timestamp-only change reverted); `npm run test:codex-graph` 14/0;
    `npm run verify:codex` 18/0; tresridge lint 1,449 records / 3,608 edges,
    0 violations, graph 0/0/0; `tsc --noEmit` exit 0; web export OK, pack
-   36,365,452 bytes, `web/game.pck.hash` `e404cf45...` (was `7ad106d6...`).
+   36,368,652 bytes (+66,412 over T139), `web/game.pck.hash` `3fe150f3...`
+   (was `7ad106d6...`).
 
 Report: [`labs/reports/T143-SYN-G7RSC_GRASS_CARPET.md`](./reports/T143-SYN-G7RSC_GRASS_CARPET.md).
