@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_stela_snowline_word"
+display_name = "Word down from the Snowline"
+description = "Torv has the trap line mended and the pebble ring counted, but the lower stands must hear it too. Carry his word down the taiga road to Edda, the Woodcutter."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_taiga_stela_trapper"
+turn_in_npc_id = "npc_taiga_stela_trapper"
+next_quest_id = ""
+previous_quest_id = "quest_stela_trap_timber"
+min_level = 1
+max_level = 10
+required_quests = ["quest_stela_trap_timber"]
+objectives = [{"id": "tell_woodcutter", "type": 5, "target": "npc_gloamwood_woodcutter", "record_id": "npc_gloamwood_woodcutter", "count": 1, "description": "Carry Torv word to Edda, the Woodcutter"}]
+rewards = [{"type": "gold", "id": "", "quantity": 115}, {"type": "experience", "id": "", "quantity": 270}, {"type": "item", "id": "potion_health_small", "quantity": 1, "chance": 1.0}]
+gold_reward = 115
+xp_reward = 270
+faction_reward = "faction_human"
+faction_amount = 25
+completion_reaction = "The snowline is clean again and the pebble ring stands. Torv will tell the Alliance a stranger kept the Frostpine Stela whole."
+icon_path = "res://icons/quests/wolf_hunt.png"
+map_marker = "kill"

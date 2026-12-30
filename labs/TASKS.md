@@ -18405,7 +18405,77 @@ Task key: `T158-SYN-ETZ54`. Branch `freebuff/t158-syn-round23` off `cairn` at
 
 Report: [`labs/reports/T158-SYN-ETZ54_WORLD_QUEST_FINDING.md`](./reports/T158-SYN-ETZ54_WORLD_QUEST_FINDING.md).
 
-## 2026-12-30r -- T154-SYN-7YV9P -- world look round 6: cliff read at distance, water edge, grass stall fix
+## 2026-12-30r -- T159-SYN-T12QY -- world lane round 24: hub notice boards, readable lore and five more chains
+
+Task key: `T159-SYN-T12QY`. Branch `freebuff/t159-syn-round24` off `cairn`
+at `6f1e60d6` (PR #471, round 23 merged).
+
+1. **NOTICE BOARDS (11 hubs).** New `NoticeBoardData` schema and 11
+   `game/data/notice_boards/*.tres` records; `NoticeBoardLaw` lists every
+   available quest in a zone (and every held COMPLETE quest whose turn-in
+   NPC is there) by giver name, one short line and reward line.
+   `NoticeBoardUI` refreshes live from QuestService signals; accepting stays
+   with the giver dialogue. New `ReadableProp` joins `readables`; E opens
+   the board via `MenuManager.open_notice_board`. `GlobeWorld` mounts the
+   surface records through its new `hub_readables` content family;
+   `GlobeUnderworld` mounts the Root Camp pair on the camp shelf;
+   `GlobePlayer` adds the prompt scan and E leg. Nexus Central has no work
+   and shows the empty state.
+2. **LORE SOURCES (11, one per hub).** New `LoreSourceData` schema and 11
+   `game/data/lore_sources/*.tres` (notice/book/plaque/log/note; 5-6
+   sentences each; real NPC, place, faction and quest ties). New autoload
+   `LoreService` persists per-player read state via DictStore (`lore:read`)
+   and loads both new families at boot (`_load_records`). New `LoreUI` read
+   view and Lore shelf (`[READ]`/`[UNREAD]`, rows reopen sources); MainMenuBar
+   `Lore` row plus `MenuManager.open_lore_source`/`open_lore_shelf`; no new
+   hotkey.
+3. **FIVE NEW CHAINS (15 quests, 73 total, 10 chains).** Dark Highlands
+   (Bran): `quest_highlands_cairn_count` (KILL wolf x3), `quest_highlands_ember_iron`
+   (COLLECT res_iron_ore x3), `quest_highlands_gate_oath` (TALK
+   npc_highlands_stair_keeper; potion + faction_human +25). Root Camp (Deep
+   Warden): `quest_root_moss_light` (res_gloam_spore x2), `quest_root_crab_count`
+   (rust_root_crab x2), `quest_root_thornhide_lip` (depths_thornhide; potion +
+   faction_human +25). Verdant Shrine (Oren): `quest_shrine_outer_briars`
+   (blight_lizard x3), `quest_shrine_old_stone_moss` (res_mooncap x2),
+   `quest_shrine_pilgrim_word` (TALK npc_meadowhaven_fieldward; potion +
+   faction_human +25). Golden Veldt (Sefa): `quest_veldt_herd_guards`
+   (mirage_hound x3), `quest_veldt_cord_and_sinew` (res_kelp_fiber x2),
+   `quest_veldt_totem_watch` (tusker_sow; potion + faction_human +25).
+   Frostpine Stela (Torv): `quest_stela_owl_count` (shrike_owl x3),
+   `quest_stela_trap_timber` (res_timber x2), `quest_stela_snowline_word`
+   (TALK npc_gloamwood_woodcutter; potion + faction_human +25). Own-voice
+   offer/reminder/turn-in nodes appended to the five giver trees; each
+   giver's dialogue names its hub lore source; lore prose aligned with the
+   new objectives.
+4. **CODEX GRAPH.** Declared `notice_boards.zone_id -> zones` and
+   `lore_sources.{zone_id,quest_id,npc_id,faction_id}`. Relations: 60
+   families, 137 edges + 3 path + 1 deep (141), 0 baselines, 104 leaves
+   unchanged (new records have outgoing edges, so no leaf manifest entry is
+   needed). Codex graph: 1559 records, 5213 edges, 104 orphans/leaves, 0
+   dangling; family hash `d4084775c7da514f8147e62b4efeff1b5b62b66c61850ee54c15690bdddf56d0`.
+   Receipt FAMILY_COUNT 60, EDGE_COUNT 141, hashes `efae8e4e...` /
+   `d2ea2845...`; walker 60/141; `test_codex_graph.mjs` totals 60/1559/5213/104
+   plus wolf panel pin; baseline doc sections 2 and 4 regenerated.
+5. **RECEIPTS AND FRAMES.** New `test_world_boards_and_lore.gd` covers
+   boards, completeness, live updates, empty Nexus, lore prose/references/ties,
+   read persistence across a fresh LoreService, shelf read/unread and prop
+   soft-fail. `test_world_quests.gd` extended to 8 chains / 24 quests with
+   level-up-aware XP assertion and real loot tables for the new collect
+   items. `test_world_quest_finding.gd` stands at the Sea giver before the
+   nearest-first pin cap check. New `probe_boards_lore_frames.gd` (31/0)
+   saved 15 frames in gitignored `game/captures/agent/round24_frames/`; all
+   15 were opened in the image reader (11 boards incl. empty Nexus, lore
+   panel, lore shelf, Highlands offer and turn-in).
+6. **GATES.** import 0; smoke 25/0; focused 6/0; `check:data` OK (104/104
+   leaves); `sync:data` OK; `test:codex-graph` 17/0; `verify:codex` 19/0;
+   tresridge lint 60 families / 1559 records / 5131 edges / 0/0; graph
+   `--against` 5 added / 0 removed / 0 changed / 1 not inferable;
+   `tsc --noEmit` clean; docs graph OK; docs links OK; task IDs OK;
+   `--lint-sets` OK; web export DONE.
+
+Report: [`labs/reports/T159-SYN-T12QY_WORLD_BOARDS_AND_LORE.md`](./reports/T159-SYN-T12QY_WORLD_BOARDS_AND_LORE.md).
+
+## 2026-12-30s -- T154-SYN-7YV9P -- world look round 6: cliff read at distance, water edge, grass stall fix
 
 Task key: `T154-SYN-7YV9P`. Branch `feat/T154-SYN-7YV9P` cut from `cairn`
 `531eb121` (round-20 / T149, PR #465). No sky, atmosphere, fog, tonemap or
@@ -18509,7 +18579,18 @@ paths; no new draw call, pass or texture.
    families / 1522 records / 4591 edges 0/0; graph `--against` 0/0/0 + 1
    not inferable; `tsc --noEmit` exit 0; docs links OK (423 files); task
    keys ok (114 rows, max T158); `--lint-sets` OK (838 names, 893 runnable,
-   55 pinned); web shell gates OK.
+   55 pinned); web shell gates OK. `cairn` moved again to `9fd066d2` (T159,
+   PR #472); merged again, only `labs/TASKS.md` conflicted (T159 kept as
+   `2026-12-30r`, this section is `2026-12-30s`), web pack re-exported on
+   the final merged tree: `web/game.pck` **36,743,844 bytes**, sha256
+   `9e0e588872a8a0a9e7349c93045a689d0b0827818f6cab2e55652c0c0c13ea75`.
+   Final merged-tree gates: import 0 errors; smoke 25/0;
+   `test_terrain_splat_skin` 135 ALL GREEN; `check:data` OK (60 categories,
+   leaf manifest 104/104, reader reachability OK); `test:codex-graph` 17/0;
+   `verify:codex` 19/0; tresridge lint 60 families / 1559 records / 5131
+   edges 0/0; graph `--against` 0/0/0 + 1 not inferable; `tsc --noEmit`
+   exit 0; docs links OK (425 files); task keys ok (114 rows, max T159);
+   `--lint-sets` OK.
 
 Report: [`labs/reports/T154-SYN-7YV9P_TERRAIN_LOOK.md`](./reports/T154-SYN-7YV9P_TERRAIN_LOOK.md).
 Changelog: `changelog.d/T154-SYN-7YV9P-terrain-look-round6.md`.

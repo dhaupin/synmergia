@@ -18,5 +18,5 @@ spawn_offset = Vector3(3, 0, 2)
 zone_id = "zone_deep_root_camp"
 includes = [
   {"type": "dialogue", "dialogue_id": "deep_warden_greeting"},
-  {"type": "quest", "quest_ids": ["quest_listen_to_the_deep", "quest_cross_the_cistern"]}
+  {"type": "quest", "quest_ids": ["quest_listen_to_the_deep", "quest_cross_the_cistern", "quest_root_moss_light", "quest_root_crab_count", "quest_root_thornhide_lip"]}
 ]

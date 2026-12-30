@@ -7,10 +7,11 @@ stone base and foam line at the actual water edge with close frames, the
 under-derived grass after a receipt, and frames retaken on the final tree
 with the river corridor fade in effect.
 
-`cairn` moved on while this branch was in flight (T156, T157, T158); the
-branch was merged with `cairn` `6f1e60d6` before the PR merged, and the web
-pack was re-exported on the merged tree (section 6). The T154 changes
-themselves are unchanged by that merge.
+`cairn` moved on twice while this branch was in flight: T156, T157, T158
+(`6f1e60d6`) and T159 (`9fd066d2`). The branch was merged with both, and
+the web pack was re-exported on the final merged tree (section 6). The T154
+changes themselves are unchanged by those merges. Only `labs/TASKS.md`
+conflicted each time (both sides appended); all sections are kept.
 
 No sky, atmosphere, fog, tonemap or data record was touched; no new binary
 texture; `terrain_splat.gdshader` keeps 3 sampler uniforms, `rock_detail`
@@ -274,8 +275,18 @@ All run on the final working tree (Godot 4.7.2 headless, 2026-12-30):
   merge with T156-T158 data) it was re-exported: **36,635,508 bytes**
   (35 MiB), sha256
   `73d0c3aa253d53b1b36bddce512c5afa456b838df09384a57c8fe25784a70882`,
-  written to `web/game.pck.hash` (tracked file). Round 20 was 36,488,176
-  bytes (`0212ac99...a5c4`): +147,332 bytes (+0.40 %).
+  written to `web/game.pck.hash` (tracked file). After the second merge
+  (T159, `9fd066d2`) it was re-exported again: **36,743,844 bytes**, sha256
+  `9e0e588872a8a0a9e7349c93045a689d0b0827818f6cab2e55652c0c0c13ea75`
+  (`web/game.pck.hash`). Round 20 was 36,488,176 bytes (`0212ac99...a5c4`):
+  +255,668 bytes (+0.70 %).
+- Final merged tree (with T159, `9fd066d2`): import 0 errors, smoke 25/0,
+  `test_terrain_splat_skin` 135 ALL GREEN, `check:data` OK (60 categories,
+  leaf manifest 104/104, reader reachability OK), `test:codex-graph` 17/0,
+  `verify:codex` 19/0, tresridge lint 60 families / 1559 records / 5131
+  edges 0/0, graph `--against` 0/0/0 + 1 not inferable, `tsc --noEmit` exit
+  0, docs links OK (425 files), task keys ok (114 rows, max T159),
+  `--lint-sets` OK.
 
 ## 7. Where it still falls short
 

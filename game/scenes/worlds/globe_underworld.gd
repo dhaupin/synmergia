@@ -1125,6 +1125,7 @@ func _build_camp() -> void:
 	# zone (rosters), so the declaration must exist first.
 	_build_camp_zone()
 	_build_camp_keeper()
+	_build_camp_readables()
 
 
 ## The camp keeper (S15.3): spawned DIRECTLY on the globe surface
@@ -1164,6 +1165,38 @@ func _build_camp_keeper() -> void:
 			ZoneManager.entity_enter_zone(entity, zone)
 	_npc_spawns.append(entity)
 	GameLog.info("GlobeUnderworld: the Deep Warden keeps the camp (%s)" % npc_data.id)
+
+
+## ROUND 24: the Root Camp notice board and hearth lore note, beside the
+## keeper on the camp shelf. Reading the same records the surface boards use.
+func _build_camp_readables() -> void:
+	var VP: GDScript = load("res://entities/readable_prop.gd")
+	var ds = get_node_or_null("/root/DataService") if is_inside_tree() else null
+	if VP == null or ds == null:
+		return
+	var land_dir: Vector3 = CAMP_HEAD_POS.normalized()
+	var land_h: float = float(_provider.walk_height(land_dir)) if _provider != null else 0.0
+	var ground: Vector3 = CAMP_HEAD_POS + Vector3(0, TILE_LIFT + land_h + PLAYER_SKIN, 0)
+	var specs: Array = []
+	if ds.has_method("get_all_notice_boards"):
+		for board in ds.get_all_notice_boards():
+			if board != null and str(board.zone_id) == ZONE_ID:
+				specs.append(["notice_board", str(board.id), str(board.display_name), str(board.mount_kind), board.world_offset])
+	if ds.has_method("get_all_lore_sources"):
+		for src in ds.get_all_lore_sources():
+			if src != null and str(src.zone_id) == ZONE_ID:
+				specs.append(["lore", str(src.id), str(src.display_name), str(src.kind), src.world_offset])
+	var made := 0
+	for spec in specs:
+		var off: Vector3 = spec[4]
+		var node: Node3D = VP.new()
+		node.name = "Readable_" + str(spec[1])
+		node.call("setup", str(spec[0]), str(spec[1]), ZONE_ID, str(spec[2]), str(spec[3]))
+		world_root.add_child(node)
+		node.global_position = world_root.global_position + ground + Vector3(off.x, 0.0, off.z)
+		made += 1
+	if made > 0:
+		GameLog.info("GlobeUnderworld: camp readables placed (%d)" % made)
 
 
 ## S15.3 zone: data-declared (zone_deep_root_camp.tres), loaded into
