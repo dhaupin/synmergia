@@ -1098,3 +1098,105 @@ item 4 remains PENDING in
 [`labs/reports/T145-SYN-4BFK9_REAL_INTERNET_PENDING_RECEIPT.md`](./reports/T145-SYN-4BFK9_REAL_INTERNET_PENDING_RECEIPT.md).
 
 Report: [`labs/reports/T148-SYN-12RGA_NET_SCALE_ROUND7.md`](./reports/T148-SYN-12RGA_NET_SCALE_ROUND7.md).
+
+## 23. Stall recovery, slim shard memory, 1,000 clients (scale round 8, T151-SYN-16B6T)
+
+**Stalled host: 250 ms coordinator + shard freeze.** `mesh_scale_harness.sh`
+accepts `STALL_MS`, `STALL_AT_S` (after the guest starts), `STALL_SHARD_INDEX`
+and `STALL_GAP_US`. A Python child sends `SIGSTOP` to the explicit coordinator
+PID and one shard PID together for 250 ms, then `SIGCONT` in a `finally`
+block; cleanup resumes stopped targets before terminating them. Coordinator
+and shard take `--stall_gap_us`, log `COORDINATOR STALL` / `SHARD STALL` with
+the real tick gap, and report `stall_seen`, `stall_gap_max_us` and post-stall
+and first-20-tick recovery p50/p99/max/over fields alongside the all-tick
+stats. Stall-mode gates: stall observed in both processes, 0 guest join
+failures, 0 dropped routes and lossless routing, recovery window p99/max
+<= 50 ms with 0 over for coordinator and every shard, full post-stall p99
+<= 50 ms with full-tail max/over reported; the freeze tick itself is not
+failed in the all-tick gate, and both clean runs had 0 all-tick over ticks.
+`scripts/mesh_stall_test.sh` wraps the default rung and `mesh_soak_ci.sh`
+runs it in CI. **No mesh service defect reproduced**: 0 dropped, 0 join
+failures, 0 recovery bursts; `coordinator_service.gd` and `tcp_shard_bus.gd`
+are unchanged. Local 6 x 100 12 s CHURN=1: coordinator gap 253.4 ms and
+shard_2 gap 289.8 ms, 7,165 routed / 0 dropped, 1,594 joins / 0 failures,
+coordinator recovery 20 ticks max 8.066 ms over 0, full tail 166 ticks p99
+5.502 / max 8.066 over 0, shard_2 recovery max 10.106 ms over 0, tail p99
+9.772 / max 10.988 over 0, RSS 1.19 GB. CI: coordinator gap 305.0 ms, shard
+gap 297.7 ms, 7,160 routed / 0 dropped, 1,600 joins / 0 failures, recovery
+max 12.420 ms / 7.053 ms over 0, RSS 0.92 GB.
+
+**Wide-mesh memory: cause and fix.** Round 7 CI 20 x 30 was 5,431,896 KB
+(5.43 GB, 9.05 MB/client): shards 5,057,788 KB (~253 MB per full-project
+process), coordinator 252,712 KB, guest 121,396 KB. Fixed per-process cost
+(108 autoloads, 902 resources; ~286.6 MB local full shard vs 134.8 MB minimal
+headless guest) dominated and was divided by only 30 seats per shard.
+Summed RSS also counts shared engine pages once per process. The new minimal
+`srv/scale_shard` project runs the real `NetworkManager`,
+`CoordinatorService`, `TcpShardBus`, `ShardBusRegistry`, `MeshRole`,
+`GameConfig` and `GameLog` through symlinked `core/` and `adapters/`, with
+six inert autoload stubs (`AppFirewall`, `InputManager`,
+`InteractionLayer`, `ChatService`, `LoginService`, `TickService`) named only
+by non-scale NetworkManager paths. It lives under `srv/` (not `game/`) so
+the full game's parse/autoload linters do not scan the symlinked trees and
+report duplicate `class_name` declarations. The harness defaults
+`SHARD_PROJECT` and `COORD_PROJECT` to `$ROOT_DIR/srv/scale_shard` with
+absolute script paths; the full project is opt-in via env. Local shard RSS
+falls ~286.6 -> 147.0 MB and coordinator ~285.5 -> 146.8 MB; CI 20 x 30
+shard average 114.0 MB and coordinator 113.5 MB. CI 20 x 30 falls
+**5,431,896 KB / 9.05 MB/client -> 2,514,808 KB / 4.19 MB/client (-53.7%)**,
+within 12% of the round 7 3.74 flat figure; CI 10 x 60 2.90 GB / 4.84 ->
+1.37 GB / 2.29 MB; CI 6 x 100 60 s 1.89 GB / 3.15 -> 0.92 GB / 1.54 MB;
+local 5 x 100 1.87 GB / 3.74 -> 1.04 GB / 2.07 MB; local 6 x 100 60 s
+2.16 GB / 3.61 -> 1.19 GB / 1.98 MB; local 10 x 60 3.31 GB / 5.51 ->
+1.77 GB / 2.96 MB; local 20 x 30 now fits at 3.24 GB / 5.41 MB. Because
+the slim project is used for every rung, the slim flat rungs also fell;
+20 x 30 remains ~2.7x per client against slim 5 x 100/6 x 100 because each
+of 20 processes pays the ~114 MB CI / ~147 MB local headless Godot floor.
+Multi-shard process packing was not done; that is the remaining gap.
+
+**10 x 100 = 1,000 clients at 1,000 events/s (CHURN=1, PASS).** Local 12 s:
+12,015 routed / 0 dropped, 2,570 joins / 0 failures, route p99 11.767 ms
+(max 13.681, 0/241), all p99 11.611 ms (0/345), shard p99 18.449 ms (max
+29.784, 0/2,884), 1.79 GB / 1.79 MB/client. Local 60 s: 59,990 routed /
+0 dropped, 10,938 joins / 0 failures, route p99 8.253 ms (max 14.611,
+0/1,198), all p99 8.180 ms (0/1,292), shard p99 15.560 ms (max 42.365,
+0/12,480), 1.79 GB / 1.79 MB/client. CI 12 s: 11,960 routed / 0 dropped,
+2,641 joins / 0 failures, route p99 16.757 ms (max 18.914, 0/240), all p99
+7.028 ms (0/327), shard p99 8.028 ms (max 14.332, 0/2,913), 1.39 GB /
+1.39 MB/client. All are real cross-shard traffic (foreign=all), 0 engine
+noise.
+
+**CI and updated capacity table.** `mesh_soak_ci.sh` runs 60 s 6 x 100, 12 s
+stall 6 x 100 (250 ms freeze), 12 s 10 x 60, 12 s 20 x 30 and 12 s 10 x 100.
+On `b90c2212` (run 52745933175) the job PASSED in 2 min 55 s (all five
+rungs; first-SHA validation/g4 failures from the nested project path were
+fixed by the move to `srv/`). Rows are final round 8 code with minimal
+`srv/scale_shard`; full event rate = 1 cross-shard event/seat/s, CHURN=1.
+
+| Rung (host, duration) | Clients | Events/s | Route p99 (max) | Shard p99 (max) | Shard over 50 ms | Refusals | RSS | Per client |
+|---|---|---|---|---|---|---|---|---|
+| 5 x 100 (local, 12 s) | 500 | 500 | 5.478 ms (10.441) | 11.267 ms (19.882) | 0/1,450 | 0/1,332 | 1.04 GB | 2.07 MB |
+| 6 x 100 (local, 60 s) | 600 | 600 | 5.320 ms (8.697) | 11.509 ms (22.737) | 0/7,489 | 0/6,624 | 1.19 GB | 1.98 MB |
+| 6 x 100 stall 250 ms (local, 12 s) | 600 | 600 | 7.145 ms (8.066) | 11.573 ms (14.197) | 0/1,709 | 0/1,594 | 1.19 GB | 1.98 MB |
+| 10 x 60 (local, 12 s) | 600 | 600 | 9.399 ms (17.502) | 15.903 ms (23.918) | 0/2,880 | 0/1,582 | 1.77 GB | 2.96 MB |
+| 20 x 30 (local, 12 s) | 600 | 600 | 11.736 ms (24.706) | 21.334 ms (36.191) | 0/5,794 | 0/1,576 | 3.24 GB | 5.41 MB |
+| 10 x 100 (local, 12 s) | 1,000 | 1,000 | 11.767 ms (13.681) | 18.449 ms (29.784) | 0/2,884 | 0/2,570 | 1.79 GB | 1.79 MB |
+| 10 x 100 (local, 60 s) | 1,000 | 1,000 | 8.253 ms (14.611) | 15.560 ms (42.365) | 0/12,480 | 0/10,938 | 1.79 GB | 1.79 MB |
+| 6 x 100 (CI, 60 s) | 600 | 600 | 3.337 ms (9.032) | 7.648 ms (8.585) | 0/7,488 | 0/6,629 | 0.92 GB | 1.54 MB |
+| 6 x 100 stall 250 ms (CI, 12 s) | 600 | 600 | 9.007 ms (12.420) | 7.573 ms (7.842) | 0/1,727 | 0/1,600 | 0.92 GB | 1.54 MB |
+| 10 x 60 (CI, 12 s) | 600 | 600 | 5.822 ms (13.445) | 8.803 ms (11.548) | 0/2,919 | 0/1,609 | 1.37 GB | 2.29 MB |
+| 20 x 30 (CI, 12 s) | 600 | 600 | 6.011 ms (18.844) | 4.301 ms (18.132) | 0/5,802 | 0/1,611 | 2.51 GB | 4.19 MB |
+| 10 x 100 (CI, 12 s) | 1,000 | 1,000 | 16.757 ms (18.914) | 8.028 ms (14.332) | 0/2,913 | 0/2,641 | 1.39 GB | 1.39 MB |
+
+**Honest limits.** 50 x 100 = 5,000 clients was NOT run and is NOT claimed;
+7 x 100+ was not run. The 30-minute soak was not rerun (round 7's 30-minute
+run still FAILED strict 0-over on 3/36,574 ticks; no round-8 30-minute
+claim). Stall coverage is one 250 ms freeze of coordinator + shard_2 on
+6 x 100 12 s; not tested at 20 x 30/10 x 100, repeated or longer stalls,
+multiple shards or real hypervisor pauses. The minimal project is a harness
+runtime entry, not the production launcher; six autoloads are inert stubs
+and the symlinked paths are Linux-style. 10 x 100 60 s ran only locally.
+No version bump or publish. The real-internet item 4 remains PENDING in
+[`labs/reports/T145-SYN-4BFK9_REAL_INTERNET_PENDING_RECEIPT.md`](./reports/T145-SYN-4BFK9_REAL_INTERNET_PENDING_RECEIPT.md).
+
+Report: [`labs/reports/T151-SYN-16B6T_NET_SCALE_ROUND8.md`](./reports/T151-SYN-16B6T_NET_SCALE_ROUND8.md).

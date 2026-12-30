@@ -122,6 +122,20 @@ var _tick_slices_deferred: int = 0
 var _tick_peers_deferred_max: int = 0
 var _tick_peers_deferred_total: int = 0
 var _tick_processed_total: int = 0
+## T151-SYN-16B6T: external-freeze probe. 0 disables; when >0, the first tick
+## start gap >= this threshold marks a stall, and every tick that starts from
+## there on is recorded separately as a post-stall tick for the recovery gate.
+var _stall_gap_us: int = 0
+var _stall_seen: bool = false
+var _stall_gap_max_us: int = 0
+var _post_stall_tick_us: Array = []
+var _post_stall_over_budget: int = 0
+## First RECOVERY_TICKS ticks after the stall: the window where backlog
+## drain / catch-up burst would land. Gated strictly; the larger post-stall
+## set above also reports normal host preemption after recovery.
+const RECOVERY_TICKS: int = 20
+var _recovery_tick_us: Array = []
+var _recovery_over_budget: int = 0
 var _mem_every_ms: int = 5000
 var _settle_ms: int = 1500
 var _stop_file: String = ""
@@ -190,6 +204,7 @@ func _run() -> void:
 		_tick_slice_us = 1000
 	_tick_phase_us = clampi(int(args.get("tick_phase_us", "0")), 0, TICK_USEC - 1)
 	_loop_delay_ms = clampi(int(args.get("loop_delay_ms", "1")), 0, 20)
+	_stall_gap_us = max(0, int(args.get("stall_gap_us", "0")))
 	_churn = str(args.get("churn", "0")) == "1"
 	_aoi_radius_text = str(args.get("aoi_radius", "25")).strip_edges()
 	if _aoi_radius_text == "":
@@ -287,6 +302,13 @@ func _run() -> void:
 				var gap_us: int = now_us - _prev_tick_us
 				if gap_us > _tick_gap_max_us:
 					_tick_gap_max_us = gap_us
+				if _stall_gap_us > 0 and gap_us >= _stall_gap_us:
+					if gap_us > _stall_gap_max_us:
+						_stall_gap_max_us = gap_us
+					if not _stall_seen:
+						_stall_seen = true
+						print("SHARD STALL pid=%d shard_id=%s tick=%d gap_us=%d threshold_us=%d" % [
+							OS.get_process_id(), _shard_id, _tick_us.size() + 1, gap_us, _stall_gap_us])
 			_prev_tick_us = now_us
 			next_tick_us += TICK_USEC
 			if next_tick_us < now_us - TICK_USEC:
@@ -321,6 +343,8 @@ func _run() -> void:
 	var wall_ms: int = Time.get_ticks_msec() - started_ms
 	_snapshot_proc()
 	_tick_us.sort()
+	_post_stall_tick_us.sort()
+	_recovery_tick_us.sort()
 	var ticks: int = _tick_us.size()
 	var p50: int = _pct(_tick_us, 0.50)
 	var p99: int = _pct(_tick_us, 0.99)
@@ -329,7 +353,15 @@ func _run() -> void:
 	for us in _tick_us:
 		if int(us) > TICK_BUDGET_US:
 			over += 1
-	print("SHARD RESULT pid=%d shard_id=%s port=%d cap=%d base_cap=%d expected=%d peak_peers=%d joins=%d leaves=%d ticks=%d tick_us=%d tick_p50_us=%d tick_p99_us=%d tick_max_us=%d tick_over_budget=%d routed_received=%d routed_foreign=%d routed_same_source=%d routed_batches_max=%d routed_by_player_rx=%d routed_by_shard_rx=%d route_emitted=%d route_by_player_tx=%d route_by_shard_tx=%d route_publish_fail=%d roster_adds=%d roster_removes=%d bus_id=%s target_shard=%s events_per_sec=%d churn=%d rss_kb=%d wall_ms=%d tick_slice_budget_us=%d tick_slices_deferred=%d tick_peers_deferred_max=%d tick_peers_deferred_total=%d tick_processed_total=%d" % [
+	var post_ticks: int = _post_stall_tick_us.size()
+	var post_p50: int = _pct(_post_stall_tick_us, 0.50)
+	var post_p99: int = _pct(_post_stall_tick_us, 0.99)
+	var post_worst: int = int(_post_stall_tick_us[post_ticks - 1]) if post_ticks > 0 else 0
+	var rec_ticks: int = _recovery_tick_us.size()
+	var rec_p50: int = _pct(_recovery_tick_us, 0.50)
+	var rec_p99: int = _pct(_recovery_tick_us, 0.99)
+	var rec_worst: int = int(_recovery_tick_us[rec_ticks - 1]) if rec_ticks > 0 else 0
+	print("SHARD RESULT pid=%d shard_id=%s port=%d cap=%d base_cap=%d expected=%d peak_peers=%d joins=%d leaves=%d ticks=%d tick_us=%d tick_p50_us=%d tick_p99_us=%d tick_max_us=%d tick_over_budget=%d routed_received=%d routed_foreign=%d routed_same_source=%d routed_batches_max=%d routed_by_player_rx=%d routed_by_shard_rx=%d route_emitted=%d route_by_player_tx=%d route_by_shard_tx=%d route_publish_fail=%d roster_adds=%d roster_removes=%d bus_id=%s target_shard=%s events_per_sec=%d churn=%d rss_kb=%d wall_ms=%d tick_slice_budget_us=%d tick_slices_deferred=%d tick_peers_deferred_max=%d tick_peers_deferred_total=%d tick_processed_total=%d stall_seen=%d stall_gap_max_us=%d stall_threshold_us=%d post_stall_ticks=%d post_stall_tick_p50_us=%d post_stall_tick_p99_us=%d post_stall_tick_max_us=%d post_stall_tick_over_budget=%d recovery_ticks=%d recovery_tick_p50_us=%d recovery_tick_p99_us=%d recovery_tick_max_us=%d recovery_tick_over_budget=%d" % [
 		OS.get_process_id(), _shard_id, _port, _cap, cap_base, _expected, _peak_peers,
 		_joins, _leaves, ticks, ticks, p50, p99, worst, over,
 		_routed_received, _routed_foreign, _routed_same_source, _routed_batches_max,
@@ -338,7 +370,10 @@ func _run() -> void:
 		_roster_adds, _roster_removes, bus_id, _target_shard,
 		_events_per_sec, int(_churn), _rss_kb, wall_ms, _tick_slice_us,
 		_tick_slices_deferred, _tick_peers_deferred_max,
-		_tick_peers_deferred_total, _tick_processed_total])
+		_tick_peers_deferred_total, _tick_processed_total,
+		int(_stall_seen), _stall_gap_max_us, _stall_gap_us, post_ticks,
+		post_p50, post_p99, post_worst, _post_stall_over_budget,
+		rec_ticks, rec_p50, rec_p99, rec_worst, _recovery_over_budget])
 	_nm.stop_server()
 	if _coord.has_method("announce_unregister_to_mesh"):
 		_coord.announce_unregister_to_mesh(_shard_id)
@@ -518,6 +553,14 @@ func _run_tick() -> void:
 			_tick, cost, t_bundle_end - t0, t_broadcast_end - t_bundle_end,
 			t_poll_end - t_broadcast_end, t_end - t_poll_end, live_n, visited, deferred])
 	_tick_us.append(cost)
+	if _stall_seen:
+		_post_stall_tick_us.append(cost)
+		if cost > TICK_BUDGET_US:
+			_post_stall_over_budget += 1
+		if _recovery_tick_us.size() < RECOVERY_TICKS:
+			_recovery_tick_us.append(cost)
+			if cost > TICK_BUDGET_US:
+				_recovery_over_budget += 1
 
 
 ## Build one route request into `out`; returns true for a player-targeted
