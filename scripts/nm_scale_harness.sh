@@ -16,23 +16,37 @@
 #
 # With OVERCAP=1 (default when CLIENTS==cap) one extra peer is booted with the
 # guests but waits on a ready file; the runner touches it when the host reports
-# HOST FULL. NetworkManager must refuse it BY NAME ("server full (N players)")
-# in its log and disconnect it, and the guest must see the refusal.
+# HOST FULL. Round 4 item 2 (T143-SYN-JJCNW): NetworkManager now puts a peer
+# past the cap in a bounded join queue. At a stationary full session (CHURN=0)
+# the over-cap guest stays connected with no state until the queue timeout,
+# then the server sends its named refusal ("server full (N players)") and
+# disconnects after 0.2 s; the runner checks the wait time and the refusal.
+# Under churn (CHURN=1) a freed seat promotes the waiting guest; the runner
+# checks host queue_promoted >= 1 and overcap_admitted_attempts >= 1, and the
+# peak live peers check proves it never raised live above the cap.
 #
 # The host also prints a memory curve: one `HOST MEM t=.. rss_kb=.. hwm_kb=..
 # live=.. joins=.. leaves=.. ticks=..` line every MEM_EVERY_MS (default 5000),
-# plus a SETTLE_MS window after the hold (for a long soak: keep the host up
-# with no peers left and show whether RSS comes back).
+# plus a SETTLE_MS window after the last peer leaves (for a long soak: keep
+# the host up with no peers left and show whether RSS comes back).
+#
+# Soak (T143-SYN-JJCNW): when SECONDS >= RSS_MIN_SOAK_S (default 600) the
+# summary asserts the RSS curve is bounded: growth since t=60 s <=
+# RSS_MAX_GROWTH_MB (default 8, allows the one-time +3-4 MiB allocator step),
+# the largest single step <= the same bound, the tail window (last 10 minutes
+# after the step) spans <= RSS_TAIL_SPAN_MB (default 2), and the tail has no
+# upward drift (last half minus first half <= 1.5 MiB).
 #
 # Usage:
 #   sh scripts/nm_scale_harness.sh                       # cap (100) clients, 20 s
 #   CLIENTS=32 SECONDS=20 sh scripts/nm_scale_harness.sh
 #   CHURN=0 sh scripts/nm_scale_harness.sh
 #   PEERS_PER_PROC=20 sh scripts/nm_scale_harness.sh
-#   PEERS_PER_PROC=16 MEM_EVERY_MS=5000 SETTLE_MS=20000 \
-#     CLIENTS=64 SECONDS=660 sh scripts/nm_scale_harness.sh   # 11 min soak
 #   AOI_RADIUS=25 sh scripts/nm_scale_harness.sh            # per-peer AOI + delta
 #   AOI_RADIUS=25 DELTA=0 sh scripts/nm_scale_harness.sh    # AOI rows, no delta
+#   CHURN=0 SECONDS=15 AOI_RADIUS=25 sh scripts/nm_scale_harness.sh  # queue timeout check
+#   AOI_RADIUS=25 SECONDS=1800 PEERS_PER_PROC=25 MEM_EVERY_MS=5000 SETTLE_MS=20000 \
+#     sh scripts/nm_scale_harness.sh                        # 30 min scoped soak
 #   KEEP_LOGS=1 sh scripts/nm_scale_harness.sh
 set -eu
 
@@ -57,6 +71,13 @@ OVERCAP=${OVERCAP:-}
 ## peer to rows near it (metres); DELTA=1 sends only changed rows per peer.
 AOI_RADIUS=${AOI_RADIUS:-0}
 DELTA=${DELTA:-1}
+## Soak RSS assertion thresholds (T143-SYN-JJCNW): active when SECONDS >=
+## RSS_MIN_SOAK_S. RSS_MAX_GROWTH_MB bounds the total growth since t=60 s and
+## the largest single 5 s step; RSS_TAIL_SPAN_MB bounds the span of the tail
+## window (last 10 minutes after the step).
+RSS_MAX_GROWTH_MB=${RSS_MAX_GROWTH_MB:-8}
+RSS_TAIL_SPAN_MB=${RSS_TAIL_SPAN_MB:-2}
+RSS_MIN_SOAK_S=${RSS_MIN_SOAK_S:-600}
 
 CAP=$(python3 - "$ROOT_DIR/game/core/autoload/network_manager.gd" <<'PY'
 import re, sys
@@ -148,7 +169,7 @@ if [ -z "${PORT:-}" ]; then
 	PORT=$(free_port) || refuse "no free UDP port in 18320-18460"
 fi
 HOLD=$((SECONDS_RUN + 90))
-echo "[nmscale] port=$PORT cap=$CAP clients=$CLIENTS seconds=$SECONDS_RUN churn=$CHURN overcap=$OVERCAP peers_per_proc=$PEERS_PER_PROC aoi_radius=$AOI_RADIUS delta=$DELTA"
+echo "[nmscale] port=$PORT cap=$CAP clients=$CLIENTS seconds=$SECONDS_RUN churn=$CHURN overcap=$OVERCAP peers_per_proc=$PEERS_PER_PROC aoi_radius=$AOI_RADIUS delta=$DELTA rss_max_growth_mb=$RSS_MAX_GROWTH_MB rss_tail_span_mb=$RSS_TAIL_SPAN_MB rss_min_soak_s=$RSS_MIN_SOAK_S"
 
 "$GODOT_BIN" --headless --path "$GAME_DIR" --script res://tests/support/nm_scale_host.gd \
 	-- --port="$PORT" --clients="$CLIENTS" --hold="$HOLD" \
@@ -205,14 +226,19 @@ if [ "$HOST_CODE" -ne 0 ]; then
 	refuse "the host exited $HOST_CODE"
 fi
 
-python3 - "$HOST_LOG" "$LOG_DIR/nm_scale_client.$STAMP" "$CAP" "$CLIENTS" "$SECONDS_RUN" "$OVERCAP" <<'PY'
+python3 - "$HOST_LOG" "$LOG_DIR/nm_scale_client.$STAMP" "$CAP" "$CLIENTS" "$SECONDS_RUN" "$OVERCAP" "$CHURN" "$RSS_MAX_GROWTH_MB" "$RSS_TAIL_SPAN_MB" "$RSS_MIN_SOAK_S" <<'PY'
 import glob
 import re
 import sys
 
-host_log, client_prefix, cap, clients, seconds = (
-    sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), float(sys.argv[5]))
+host_log, client_prefix, clients, seconds = (
+    sys.argv[1], sys.argv[2], int(sys.argv[4]), float(sys.argv[5]))
+cap = int(sys.argv[3])
 overcap = sys.argv[6] == "1"
+churn_on = sys.argv[7] == "1"
+rss_max_growth_mb = float(sys.argv[8])
+rss_tail_span_mb = float(sys.argv[9])
+rss_min_soak_s = float(sys.argv[10])
 FAIL = []
 
 
@@ -302,19 +328,45 @@ if host.get("mode") in ("aoi", "aoi_delta"):
           "(peak %s vs full %s)" % (
               host.get("bytes_per_tick_peak"), host.get("full_broadcast_bytes_per_tick")))
 
+queue_timeout_ms = num(host, "join_queue_timeout_ms", 2000)
 if overcap:
     check(len(overcap_rows) == 1, "the over-cap peer reported a result",
           "(got %d)" % len(overcap_rows))
+    full_line = "server full (%d players)" % cap
     if overcap_rows:
         row = overcap_rows[0]
-        check(row.get("overcap_refused") == "1",
-              "the over-cap peer was refused by the server at the cap, never kept",
-              "(connected=%s refused=%s admitted_in_churn_gap=%s attempts=%s)" % (
+        check(row.get("overcap_connected") == "1",
+              "the over-cap peer connected at the socket and met the join queue",
+              "(connected=%s refused=%s admitted_attempts=%s wait_ms_max=%s)" % (
                   row.get("overcap_connected"), row.get("overcap_refused"),
-                  row.get("overcap_admitted_attempts"), row.get("joins")))
-    full_line = "server full (%d players)" % cap
-    check(full_line in host_text,
-          "the host log names the refusal it sent", "(%r)" % full_line)
+                  row.get("overcap_admitted_attempts"), row.get("overcap_wait_ms_max")))
+        wait_ms = num(row, "overcap_wait_ms_max", 0)
+        if not churn_on:
+            check(row.get("overcap_refused") == "1"
+                  and int(num(row, "overcap_admitted_attempts", 0)) == 0,
+                  "a queued guest at the stationary cap was refused on timeout, never admitted",
+                  "(refused=%s admitted_attempts=%s wait_ms_max=%s)" % (
+                      row.get("overcap_refused"), row.get("overcap_admitted_attempts"),
+                      row.get("overcap_wait_ms_max")))
+            check(int(num(host, "queue_refused_timeout", 0)) >= 1,
+                  "the host recorded a join-queue timeout refusal",
+                  "(queue_refused_timeout=%s)" % host.get("queue_refused_timeout"))
+            check(wait_ms >= queue_timeout_ms - 500 and wait_ms <= queue_timeout_ms + 3000,
+                  "the refusal came after the bounded queue wait (about %d ms)" % int(queue_timeout_ms),
+                  "(overcap_wait_ms_max=%s)" % row.get("overcap_wait_ms_max"))
+        else:
+            check(int(num(row, "overcap_admitted_attempts", 0)) >= 1,
+                  "a queued over-cap peer got a freed churn seat (admitted only under the cap)",
+                  "(admitted_attempts=%s wait_ms_max=%s)" % (
+                      row.get("overcap_admitted_attempts"), row.get("overcap_wait_ms_max")))
+            check(int(num(host, "queue_promoted", 0)) >= 1,
+                  "the host promoted a waiting peer from the join queue into a freed seat",
+                  "(queue_promoted=%s queue_queued=%s)" % (
+                      host.get("queue_promoted"), host.get("queue_queued")))
+    if (not churn_on or int(num(host, "queue_refused_timeout", 0)) >= 1
+            or int(num(host, "queue_refused_full", 0)) >= 1):
+        check(full_line in host_text,
+              "the host log names the refusal it sent", "(%r)" % full_line)
 
 # ---- the numbers, for the receipt ----------------------------------------
 tick_p50 = num(host, "tick_p50_us") / 1000.0
@@ -343,6 +395,15 @@ print("[nmscale] scope: mode=%s aoi_radius=%s delta=%s bytes_per_tick_peak=%s by
     host.get("mode"), host.get("aoi_radius"), host.get("delta"),
     host.get("bytes_per_tick_peak"), host.get("bytes_per_tick_avg"),
     host.get("full_broadcast_bytes_per_tick")))
+print("[nmscale] join queue: queued=%s promoted=%s refused_timeout=%s refused_full=%s peak=%s max=%s timeout_ms=%s" % (
+    host.get("queue_queued"), host.get("queue_promoted"),
+    host.get("queue_refused_timeout"), host.get("queue_refused_full"),
+    host.get("queue_peak"), host.get("queue_max"), host.get("join_queue_timeout_ms")))
+if overcap_rows:
+    _oc = overcap_rows[0]
+    print("[nmscale] overcap: connected=%s refused=%s admitted_attempts=%s wait_ms_max=%s" % (
+        _oc.get("overcap_connected"), _oc.get("overcap_refused"),
+        _oc.get("overcap_admitted_attempts"), _oc.get("overcap_wait_ms_max")))
 guest_cpu_total = sum(int(num(r, "cpu_ms", 0)) for r in client_rows)
 print("[nmscale] guest cpu: total_ms=%d per_proc_ms=%s" % (
     guest_cpu_total, ",".join(str(r.get("cpu_ms")) for r in client_rows)))
@@ -352,11 +413,66 @@ print("[nmscale] host join/tick gaps: first_join_ms=%s last_join_ms=%s tick_gap_
     host.get("first_join_ms"), host.get("last_join_ms"), num(host, "tick_gap_max_us") / 1000.0))
 mem_lines = [l for l in host_text.splitlines() if l.startswith("HOST MEM ")]
 print("[nmscale] host mem curve: samples=%d" % len(mem_lines))
+mem_series = []
 for line in mem_lines:
     row = kv(line)
+    mem_series.append((num(row, "t", 0.0), num(row, "rss_kb", 0.0)))
     print("[nmscale] host mem t=%ss rss_mb=%.1f hwm_mb=%.1f live=%s joins=%s leaves=%s ticks=%s" % (
         row.get("t"), num(row, "rss_kb") / 1024.0, num(row, "hwm_kb") / 1024.0,
         row.get("live"), row.get("joins"), row.get("leaves"), row.get("ticks")))
+if seconds >= rss_min_soak_s:
+    samples = [(t, rss) for (t, rss) in mem_series if rss > 0]
+    check(len(samples) >= 30,
+          "the soak memory curve has at least 30 samples",
+          "(%d samples over %.0f s)" % (len(samples), seconds))
+    if samples:
+        base_t, base_rss = samples[0]
+        for t, rss in samples:
+            if t >= 60000.0:
+                base_t, base_rss = t, rss
+                break
+        max_rss = max(rss for _, rss in samples)
+        last_rss = samples[-1][1]
+        growth_mb = (max_rss - base_rss) / 1024.0
+        step_mb = 0.0
+        step_t = 0.0
+        for idx in range(1, len(samples)):
+            delta_mb = (samples[idx][1] - samples[idx - 1][1]) / 1024.0
+            if delta_mb > step_mb:
+                step_mb = delta_mb
+                step_t = samples[idx][0] / 1000.0
+        tail_start_s = max(step_t + 60.0, seconds - 600.0)
+        if tail_start_s > seconds - 120.0:
+            tail_start_s = max(0.0, seconds - 600.0)
+        tail = [(t, rss) for (t, rss) in samples if t / 1000.0 >= tail_start_s]
+        if len(tail) < 4:
+            tail = samples[-min(10, len(samples)):]
+            tail_start_s = tail[0][0] / 1000.0
+        tail_rs = [rss for _, rss in tail]
+        tail_span_mb = (max(tail_rs) - min(tail_rs)) / 1024.0
+        half = max(1, len(tail_rs) // 2)
+        tail_first_mb = (sum(tail_rs[:half]) / float(half)) / 1024.0
+        tail_last_mb = (sum(tail_rs[half:]) / float(max(1, len(tail_rs) - half))) / 1024.0
+        drift_mb = tail_last_mb - tail_first_mb
+        print("[nmscale] rss: samples=%d base_mb=%.2f (t=%.0fs) max_mb=%.2f last_mb=%.2f growth_mb=%.2f step_mb=%.2f step_t=%.0fs tail_from=%.0fs tail_span_mb=%.2f tail_first_mb=%.2f tail_last_mb=%.2f drift_mb=%.2f" % (
+            len(samples), base_rss / 1024.0, base_t / 1000.0, max_rss / 1024.0,
+            last_rss / 1024.0, growth_mb, step_mb, step_t, tail_start_s,
+            tail_span_mb, tail_first_mb, tail_last_mb, drift_mb))
+        check(growth_mb <= rss_max_growth_mb,
+              "RSS stays bounded: growth %.2f MiB <= %.1f MiB since t=%.0f s" % (
+                  growth_mb, rss_max_growth_mb, base_t / 1000.0),
+              "(max %.2f MiB, base %.2f MiB, last %.2f MiB)" % (
+                  max_rss / 1024.0, base_rss / 1024.0, last_rss / 1024.0))
+        check(step_mb <= rss_max_growth_mb,
+              "RSS has no single step over %.1f MiB (largest %.2f MiB at t=%.0f s)" % (
+                  rss_max_growth_mb, step_mb, step_t))
+        check(tail_span_mb <= rss_tail_span_mb,
+              "RSS is flat after the one-time step: tail span %.2f MiB <= %.1f MiB" % (
+                  tail_span_mb, rss_tail_span_mb),
+              "(tail from t=%.0f s, %d samples)" % (tail_start_s, len(tail)))
+        check(drift_mb <= 1.5,
+              "no upward RSS drift in the tail: last half minus first half %.2f MiB <= 1.5 MiB" % drift_mb,
+              "(first %.2f MiB, last %.2f MiB)" % (tail_first_mb, tail_last_mb))
 print("[nmscale] guest churn: joins=%d leaves=%d connect_failures=%d join_p50_ms=%d join_p99_ms=%d join_max_ms=%d enet_connect_p50_ms=%d enet_connect_p99_ms=%d enet_connect_max_ms=%d" % (
     joins, leaves, failures, join_p50, join_p99, join_max, conn_p50, conn_p99, conn_max))
 for row in client_rows:
