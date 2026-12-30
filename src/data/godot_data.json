@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-30T15:52:19.715Z",
+  "lastSyncedAt": "2026-12-30T19:08:13.051Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -37,7 +37,7 @@
     "oceans": 5,
     "physics_layers": 1,
     "quality": 3,
-    "quests": 43,
+    "quests": 58,
     "recipes": 40,
     "resources": 29,
     "roads": 2,
@@ -1874,6 +1874,13 @@
       },
       {
         "family": "quests",
+        "field": "faction_reward",
+        "target": "factions",
+        "kind": "ref",
+        "required": false
+      },
+      {
+        "family": "quests",
         "field": "giver_npc_id",
         "target": "npc",
         "kind": "ref",
@@ -1892,6 +1899,26 @@
         "target": "items",
         "kind": "nested",
         "required": true
+      },
+      {
+        "family": "quests",
+        "field": "objectives.record_id",
+        "target": [
+          "weapons",
+          "armors",
+          "accessories",
+          "resources",
+          "items",
+          "consumables",
+          "gliders",
+          "enemies",
+          "zones",
+          "biomes",
+          "npc",
+          "recipes"
+        ],
+        "kind": "nested",
+        "required": false
       },
       {
         "family": "quests",
@@ -2273,6 +2300,15 @@
         "kind": "virtual",
         "pattern": "res://data/models/props/<model>.glb",
         "required": true
+      }
+    ],
+    "deepEdges": [
+      {
+        "family": "dialogues",
+        "field": "nodes.choices.action_data.quest_id",
+        "target": "quests",
+        "kind": "nested",
+        "required": false
       }
     ],
     "baselines": [],
@@ -2691,7 +2727,7 @@
       },
       {
         "record": "worlds/world_bench.tres",
-        "reason": "code-owned: DEV_ONLY 100 m test bench booted by GlobeBoot in tests/probes ('bench'); content_world points at main and no data record targets it"
+        "reason": "DEV_ONLY 100 m test bench: WorldService._bind_registry_seed calls WorldRegistry.load_worlds, which scans data/worlds at boot; GlobeWorld._world_data reads it when a test boots world id 'bench' (content_world points at main and no data record targets it)"
       }
     ],
     "virtualFamilies": {
@@ -15053,6 +15089,10 @@
               "next_node": 2
             },
             {
+              "text": "Any work at the cutting path?",
+              "next_node": 3
+            },
+            {
               "text": "Farewell.",
               "next_node": -1
             }
@@ -15076,6 +15116,140 @@
         {
           "speaker": "Gloamwood Woodcutter",
           "text": "Where should you walk? I know the cutting paths and the treeline, and the rest lies beyond my axe. Read the record before the mist thickens.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Gloamwood Woodcutter",
+          "text": "Thistle boars are rooting my cutting paths and pushing the treeline right up to the stacks. Put down two boars and I can get back to work.",
+          "choices": [
+            {
+              "text": "I will cull the boars.",
+              "next_node": 4,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_gloam_boar_cull"
+              }
+            },
+            {
+              "text": "The boars are down.",
+              "next_node": 5,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_gloam_boar_cull"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Gloamwood Woodcutter",
+          "text": "They fight harder with mooncap roots in their bellies. Mind the tusks.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Gloamwood Woodcutter",
+          "text": "That clears the path a little. But the roots are dragging iron up out of the old burrows, and I want to know where the seam runs. Bring me three pieces of iron ore from the gloam litter.",
+          "choices": [
+            {
+              "text": "I will gather the iron.",
+              "next_node": 6,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_gloam_iron_seam"
+              }
+            },
+            {
+              "text": "I have the iron.",
+              "next_node": 7,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_gloam_iron_seam"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Gloamwood Woodcutter",
+          "text": "The boars and the whisp-moths both turn it up. Check what the gloam leaves behind.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Gloamwood Woodcutter",
+          "text": "That is seam iron. Maren should hear the treeline is moving before the mist reaches her lane. Carry the word to the Fieldward in Meadowhaven.",
+          "choices": [
+            {
+              "text": "I will carry the word.",
+              "next_node": 8,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_gloam_warn_lane"
+              }
+            },
+            {
+              "text": "Maren has the word.",
+              "next_node": 9,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_gloam_warn_lane"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Gloamwood Woodcutter",
+          "text": "She walks the lane from the fence to the ridge. Tell her plain.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Gloamwood Woodcutter",
+          "text": "Maren has the word now. Keep to the lane when the mist comes down, and thank you for the tusks.",
           "choices": [
             {
               "text": "Back.",
@@ -15112,6 +15286,10 @@
               "next_node": 2
             },
             {
+              "text": "Have you work for a traveller?",
+              "next_node": 3
+            },
+            {
               "text": "Farewell.",
               "next_node": -1
             }
@@ -15135,6 +15313,140 @@
         {
           "speaker": "Cairn Watcher",
           "text": "The cairns do not move, but the record keeps every place that has not seen you. Read it, and I will watch the strait.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Cairn Watcher",
+          "text": "The cliff gulls have learned to steal from the survey cairns themselves. Three coast peckers on the face would be three fewer thieves before I can climb to the highest cairn.",
+          "choices": [
+            {
+              "text": "I will cull the peckers.",
+              "next_node": 4,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_gull_cliff_count"
+              }
+            },
+            {
+              "text": "The peckers are down.",
+              "next_node": 5,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_gull_cliff_count"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Cairn Watcher",
+          "text": "They nest on the cliff face above the black sand. Watch your pack strings; they go for anything shiny.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Cairn Watcher",
+          "text": "Three fewer thieves. The old cairns are clear enough to climb now, but the rope is frayed through. I need three bundles of kelp fiber from the gulls' own leavings on the plateau edge.",
+          "choices": [
+            {
+              "text": "I will gather the kelp.",
+              "next_node": 6,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_gull_kelp_catch"
+              }
+            },
+            {
+              "text": "I have the kelp.",
+              "next_node": 7,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_gull_kelp_catch"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Cairn Watcher",
+          "text": "The coast peckers and the nestmaw both trail it in their leavings. Look along the plateau edge.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Cairn Watcher",
+          "text": "That kelp will hold a rope for a season. The highest cairn is still claimed by one nestmaw that has taken every shiny thing the gulls drop. Bring it down and the plateau is ours to walk again.",
+          "choices": [
+            {
+              "text": "I will bring down the nestmaw.",
+              "next_node": 8,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_gull_nest_break"
+              }
+            },
+            {
+              "text": "The nestmaw is dealt with.",
+              "next_node": 9,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_gull_nest_break"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Cairn Watcher",
+          "text": "It perches where the old lava wall meets the plateau. Go up with the rope and come back with your pack.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Cairn Watcher",
+          "text": "The cairns are quiet again, and the strait reads clear from the top. Take this, and tell the Concord their old survey is kept.",
           "choices": [
             {
               "text": "Back.",
@@ -15234,6 +15546,10 @@
               "next_node": 2
             },
             {
+              "text": "Have you work for a traveller?",
+              "next_node": 4
+            },
+            {
               "text": "Farewell.",
               "next_node": -1
             }
@@ -15272,6 +15588,140 @@
           "speaker": "Haven Hull Keeper",
           "text": "The Haven Sandpit is the training pit beside the Coliseum, widened into a bout ground with rock cover set for two parties to fight around. The pit began as a practice yard for the Coliseum and was widened when the marshals saw how many fighters wanted a fair field without a full duel's stake. The marshals run the pit and keep its shield, and fighters from every species come to test a new party there before they step onto the Coliseum sand.",
           "place_id": "zone_arena_sandpit",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Haven Hull Keeper",
+          "text": "The rib line is sound, but the seam under the weather windows is not. Ask the Village Smithy what the seam needs; he knows iron better than I do.",
+          "choices": [
+            {
+              "text": "I will ask the Village Smithy.",
+              "next_node": 5,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_haven_rib_line"
+              }
+            },
+            {
+              "text": "I have spoken with the Smithy.",
+              "next_node": 6,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_haven_rib_line"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Haven Hull Keeper",
+          "text": "He will be at the forge up the lane. Take a straight answer over a polite one.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Haven Hull Keeper",
+          "text": "Good. The seam still needs four sound lengths of timber before the next rain. Meadowhaven litter sheds it when the hoppers and sows pass through.",
+          "choices": [
+            {
+              "text": "I will gather the timber.",
+              "next_node": 7,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_haven_rib_timber"
+              }
+            },
+            {
+              "text": "I have the timber.",
+              "next_node": 8,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_haven_rib_timber"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Haven Hull Keeper",
+          "text": "Four whole lengths. Leave the splintered scraps for the fire.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Haven Hull Keeper",
+          "text": "That timber will hold the rain out. One more thing: wolves have been working the lower rib where the metal meets the grass. Cull three and the seam can be closed.",
+          "choices": [
+            {
+              "text": "I will cull the wolves.",
+              "next_node": 9,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_haven_rib_watch"
+              }
+            },
+            {
+              "text": "The wolves are dealt with.",
+              "next_node": 10,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_haven_rib_watch"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Haven Hull Keeper",
+          "text": "They come up from the meadow at dusk. Mind the pack and come back to the rib line when it is done.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Haven Hull Keeper",
+          "text": "Then the lower rib is safe and Haven owes you a warm window. Take this and the Alliance's thanks.",
           "choices": [
             {
               "text": "Back.",
@@ -15709,6 +16159,10 @@
               "next_node": 2
             },
             {
+              "text": "Any work for the watch?",
+              "next_node": 3
+            },
+            {
               "text": "Farewell.",
               "next_node": -1
             }
@@ -15732,6 +16186,140 @@
         {
           "speaker": "Meadowhaven Fieldward",
           "text": "Where should you walk? I know this meadow from fence to ridge, and the record keeps the rest. Read it before you pick a road.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Meadowhaven Fieldward",
+          "text": "The mist is creeping down from the Gloamwood treeline and I need eyes on how far it has come. Walk the Gloamwood Meadow treeline and then come back and tell me what you saw.",
+          "choices": [
+            {
+              "text": "I will walk the treeline.",
+              "next_node": 4,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_meadow_walk_edge"
+              }
+            },
+            {
+              "text": "I have walked the treeline.",
+              "next_node": 5,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_meadow_walk_edge"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Meadowhaven Fieldward",
+          "text": "Take the lane south from the fence until the grass gives way to the first trees. Look at the mist line, not the sky.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Meadowhaven Fieldward",
+          "text": "So you saw it: the mist is at the treeline, and the hoppers are down in the lane already. Four of them will strip the grass before the watch can mend the fence. Cull four.",
+          "choices": [
+            {
+              "text": "I will thin the hoppers.",
+              "next_node": 6,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_meadow_thin_hoppers"
+              }
+            },
+            {
+              "text": "The hoppers are thinned.",
+              "next_node": 7,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_meadow_thin_hoppers"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Meadowhaven Fieldward",
+          "text": "They scatter when pressed. Keep after them and mind the long legs.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Meadowhaven Fieldward",
+          "text": "The lane will hold for a day. The watch still needs two fresh Moonpetal Flowers for its poultices, and they open after dusk in the grass.",
+          "choices": [
+            {
+              "text": "I will bring the petals.",
+              "next_node": 8,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_meadow_moonpetal"
+              }
+            },
+            {
+              "text": "I have the petals.",
+              "next_node": 9,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_meadow_moonpetal"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Meadowhaven Fieldward",
+          "text": "Fresh petals only. Day-old ones are just salad, as the alchemist says.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Meadowhaven Fieldward",
+          "text": "Fresh petals and a quiet lane. The watch will walk easier tonight, and the Alliance will remember the hand.",
           "choices": [
             {
               "text": "Back.",
@@ -16580,6 +17168,10 @@
               "next_node": 2
             },
             {
+              "text": "Have you work for a traveller?",
+              "next_node": 3
+            },
+            {
               "text": "Farewell.",
               "next_node": -1
             }
@@ -16603,6 +17195,140 @@
         {
           "speaker": "Wreck Diver",
           "text": "Where should you walk? I know the channel and the shoal and the headland path, and the rest of the road is dry work. Read the record.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Wreck Diver",
+          "text": "The tide is right and the wreck ribs are bare, but Mag needs to know the shoal is open before she books another dive. Carry the word to her at the moor.",
+          "choices": [
+            {
+              "text": "I will tell Mag.",
+              "next_node": 4,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_sea_wreck_word"
+              }
+            },
+            {
+              "text": "Mag has the word.",
+              "next_node": 5,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_sea_wreck_word"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Wreck Diver",
+          "text": "She keeps the salvage stock by the moor post. She will want it plain.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Wreck Diver",
+          "text": "Mag has the word. Then the dive is on, and the tidecursed divers are already in the channel. Two of them have been raking the ribs where I need to work.",
+          "choices": [
+            {
+              "text": "I will cull the divers.",
+              "next_node": 6,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_sea_diver_count"
+              }
+            },
+            {
+              "text": "The divers are dealt with.",
+              "next_node": 7,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_sea_diver_count"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Wreck Diver",
+          "text": "They come up from the shoal at slack water. Do not let them drag you past the squeeze line.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Wreck Diver",
+          "text": "That gives me a clear window on the ribs. The kelp net they trailed still snags abyss pearls. Two whole pearls from the wreck shoal will settle my debt with the barque and yours with the Alliance.",
+          "choices": [
+            {
+              "text": "I will bring two pearls.",
+              "next_node": 8,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_sea_pearl_tally"
+              }
+            },
+            {
+              "text": "I have the pearls.",
+              "next_node": 9,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_sea_pearl_tally"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Wreck Diver",
+          "text": "The tidecursed divers and the drowned custodians both bring the pearls up. Check what the channel leaves.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Wreck Diver",
+          "text": "Two clean pearls, and the shoal is quieter with them. Take this, and know the Alliance counts you a friend of the channel.",
           "choices": [
             {
               "text": "Back.",
@@ -28265,6 +28991,14 @@
         {
           "type": "dialogue",
           "dialogue_id": "gloamwood_woodcutter_talk"
+        },
+        {
+          "type": "quest",
+          "quest_ids": [
+            "quest_gloam_boar_cull",
+            "quest_gloam_iron_seam",
+            "quest_gloam_warn_lane"
+          ]
         }
       ],
       "_sourceFile": "game/data/npc/npc_gloamwood_woodcutter.tres",
@@ -28297,6 +29031,14 @@
         {
           "type": "dialogue",
           "dialogue_id": "gull_cairn_watcher_talk"
+        },
+        {
+          "type": "quest",
+          "quest_ids": [
+            "quest_gull_cliff_count",
+            "quest_gull_kelp_catch",
+            "quest_gull_nest_break"
+          ]
         }
       ],
       "_sourceFile": "game/data/npc/npc_gull_cairn_watcher.tres",
@@ -28361,6 +29103,14 @@
         {
           "type": "dialogue",
           "dialogue_id": "haven_hull_keeper_talk"
+        },
+        {
+          "type": "quest",
+          "quest_ids": [
+            "quest_haven_rib_line",
+            "quest_haven_rib_timber",
+            "quest_haven_rib_watch"
+          ]
         }
       ],
       "_sourceFile": "game/data/npc/npc_haven_hull_keeper.tres",
@@ -28622,6 +29372,14 @@
         {
           "type": "dialogue",
           "dialogue_id": "meadowhaven_fieldward_talk"
+        },
+        {
+          "type": "quest",
+          "quest_ids": [
+            "quest_meadow_walk_edge",
+            "quest_meadow_thin_hoppers",
+            "quest_meadow_moonpetal"
+          ]
         }
       ],
       "_sourceFile": "game/data/npc/npc_meadowhaven_fieldward.tres",
@@ -28910,6 +29668,14 @@
         {
           "type": "dialogue",
           "dialogue_id": "sundered_wreck_diver_talk"
+        },
+        {
+          "type": "quest",
+          "quest_ids": [
+            "quest_sea_wreck_word",
+            "quest_sea_diver_count",
+            "quest_sea_pearl_tally"
+          ]
         }
       ],
       "_sourceFile": "game/data/npc/npc_sundered_wreck_diver.tres",
@@ -30004,6 +30770,51 @@
       "_sourceFile": "game/data/quests/quest_forest_edge_watch.tres",
       "_scriptClass": "QuestData"
     },
+    "quest_gloam_boar_cull": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_gloam_boar_cull",
+      "display_name": "Tusks at the Treeline",
+      "description": "Thistle boars have been rooting the cutting paths and pushing the treeline into Edda's clearing. Put down two of them before they break the next stack of timber.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_gloamwood_woodcutter",
+      "turn_in_npc_id": "npc_gloamwood_woodcutter",
+      "next_quest_id": "quest_gloam_iron_seam",
+      "previous_quest_id": "",
+      "min_level": 1,
+      "max_level": 10,
+      "objectives": [
+        {
+          "id": "cull_boars",
+          "type": 0,
+          "target": "thistle_boar",
+          "record_id": "thistle_boar",
+          "count": 2,
+          "description": "Cull 2 thistle boars"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 40
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 120
+        }
+      ],
+      "gold_reward": 40,
+      "xp_reward": 120,
+      "completion_reaction": "Two fewer snouts in the thistle. The roots are still carrying iron up with them.",
+      "icon_path": "res://icons/quests/wolf_hunt.png",
+      "map_marker": "kill",
+      "_sourceFile": "game/data/quests/quest_gloam_boar_cull.tres",
+      "_scriptClass": "QuestData"
+    },
     "quest_gloam_harvest": {
       "script": {
         "_extResource": "1"
@@ -30048,6 +30859,108 @@
       "icon_path": "res://icons/quests/gloamwood_ledger.png",
       "map_marker": "collect",
       "_sourceFile": "game/data/quests/quest_gloam_harvest.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_gloam_iron_seam": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_gloam_iron_seam",
+      "display_name": "What the Roots Bite",
+      "description": "The boars and whisp-moths drag iron ore up out of the old field burrows in the gloam litter. Edda wants three pieces to show the smithy where the seam runs.",
+      "quest_type": 1,
+      "difficulty": 1,
+      "giver_npc_id": "npc_gloamwood_woodcutter",
+      "turn_in_npc_id": "npc_gloamwood_woodcutter",
+      "next_quest_id": "quest_gloam_warn_lane",
+      "previous_quest_id": "quest_gloam_boar_cull",
+      "min_level": 1,
+      "max_level": 10,
+      "required_quests": [
+        "quest_gloam_boar_cull"
+      ],
+      "objectives": [
+        {
+          "id": "gather_iron",
+          "type": 1,
+          "target": "res_iron_ore",
+          "record_id": "res_iron_ore",
+          "count": 3,
+          "description": "Gather 3 Iron Ore in the gloam"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 50
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 120
+        }
+      ],
+      "gold_reward": 50,
+      "xp_reward": 120,
+      "completion_reaction": "That is seam iron, sure enough. Maren should hear the treeline is moving.",
+      "icon_path": "res://icons/quests/herb.png",
+      "map_marker": "collect",
+      "_sourceFile": "game/data/quests/quest_gloam_iron_seam.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_gloam_warn_lane": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_gloam_warn_lane",
+      "display_name": "Word to the Fieldward",
+      "description": "Edda will not leave the cutting path before dusk. Carry word to Maren, the Fieldward, in Meadowhaven that the treeline is moving again.",
+      "quest_type": 1,
+      "difficulty": 1,
+      "giver_npc_id": "npc_gloamwood_woodcutter",
+      "turn_in_npc_id": "npc_gloamwood_woodcutter",
+      "next_quest_id": "",
+      "previous_quest_id": "quest_gloam_iron_seam",
+      "min_level": 1,
+      "max_level": 10,
+      "required_quests": [
+        "quest_gloam_iron_seam"
+      ],
+      "objectives": [
+        {
+          "id": "warn_fieldward",
+          "type": 5,
+          "target": "npc_meadowhaven_fieldward",
+          "record_id": "npc_meadowhaven_fieldward",
+          "count": 1,
+          "description": "Tell Maren the treeline is moving"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 60
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 140
+        },
+        {
+          "type": "item",
+          "id": "potion_health_small",
+          "quantity": 1,
+          "chance": 1
+        }
+      ],
+      "gold_reward": 60,
+      "xp_reward": 140,
+      "completion_reaction": "Maren has the word now. Keep to the lane when the mist comes down.",
+      "icon_path": "res://icons/quests/waypoint.png",
+      "map_marker": "talk",
+      "_sourceFile": "game/data/quests/quest_gloam_warn_lane.tres",
       "_scriptClass": "QuestData"
     },
     "quest_gloamwood_ledger": {
@@ -30103,6 +31016,99 @@
       "_sourceFile": "game/data/quests/quest_gloamwood_ledger.tres",
       "_scriptClass": "QuestData"
     },
+    "quest_gull_cliff_count": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_gull_cliff_count",
+      "display_name": "Gulls on the Cliff Face",
+      "description": "The cliff gulls of Gull Island have learned to steal from the survey cairns themselves. Nessa wants three coast peckers culled before she can climb to the highest cairn.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_gull_cairn_watcher",
+      "turn_in_npc_id": "npc_gull_cairn_watcher",
+      "next_quest_id": "quest_gull_kelp_catch",
+      "previous_quest_id": "",
+      "min_level": 1,
+      "max_level": 10,
+      "objectives": [
+        {
+          "id": "cull_peckers",
+          "type": 0,
+          "target": "coast_pecker",
+          "record_id": "coast_pecker",
+          "count": 3,
+          "description": "Cull 3 coast peckers on the plateau"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 45
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 120
+        }
+      ],
+      "gold_reward": 45,
+      "xp_reward": 120,
+      "completion_reaction": "Three fewer thieves on the cliff face. The cairns are clear enough to climb now.",
+      "icon_path": "res://icons/quests/tide_salvage.png",
+      "map_marker": "kill",
+      "_sourceFile": "game/data/quests/quest_gull_cliff_count.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_gull_kelp_catch": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_gull_kelp_catch",
+      "display_name": "Kelp for the Cairn Rope",
+      "description": "The survey rope on the highest cairn is frayed through. Nessa asks for three bundles of kelp fiber from the gulls' own leavings on the plateau edge.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_gull_cairn_watcher",
+      "turn_in_npc_id": "npc_gull_cairn_watcher",
+      "next_quest_id": "quest_gull_nest_break",
+      "previous_quest_id": "quest_gull_cliff_count",
+      "min_level": 1,
+      "max_level": 10,
+      "required_quests": [
+        "quest_gull_cliff_count"
+      ],
+      "objectives": [
+        {
+          "id": "gather_kelp",
+          "type": 1,
+          "target": "res_kelp_fiber",
+          "record_id": "res_kelp_fiber",
+          "count": 3,
+          "description": "Gather 3 kelp fibers from the gull leavings"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 55
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 140
+        }
+      ],
+      "gold_reward": 55,
+      "xp_reward": 140,
+      "completion_reaction": "That kelp will hold a rope for a season. The highest cairn is still claimed by one nestmaw.",
+      "icon_path": "res://icons/quests/herb.png",
+      "map_marker": "collect",
+      "_sourceFile": "game/data/quests/quest_gull_kelp_catch.tres",
+      "_scriptClass": "QuestData"
+    },
     "quest_gull_landing": {
       "script": {
         "_extResource": "1"
@@ -30142,6 +31148,211 @@
       "icon_path": "res://icons/quests/tide_salvage.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_gull_landing.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_gull_nest_break": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_gull_nest_break",
+      "display_name": "The Nest Above the Cairns",
+      "description": "The nestmaw of Gull Island has taken every shiny thing the gulls drop and claims the highest cairn. Bring it down so the survey cairns can be walked again.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_gull_cairn_watcher",
+      "turn_in_npc_id": "npc_gull_cairn_watcher",
+      "next_quest_id": "",
+      "previous_quest_id": "quest_gull_kelp_catch",
+      "min_level": 1,
+      "max_level": 10,
+      "required_quests": [
+        "quest_gull_kelp_catch"
+      ],
+      "objectives": [
+        {
+          "id": "break_nestmaw",
+          "type": 0,
+          "target": "gull_nestmaw",
+          "record_id": "gull_nestmaw",
+          "count": 1,
+          "description": "Defeat the Nestmaw of Gull Island"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 80
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 220
+        },
+        {
+          "type": "item",
+          "id": "potion_health_small",
+          "quantity": 1,
+          "chance": 1
+        }
+      ],
+      "gold_reward": 80,
+      "xp_reward": 220,
+      "faction_reward": "faction_human",
+      "faction_amount": 25,
+      "completion_reaction": "The cairns are quiet again, and the strait reads clear from the top.",
+      "icon_path": "res://icons/quests/wolf_hunt.png",
+      "map_marker": "kill",
+      "_sourceFile": "game/data/quests/quest_gull_nest_break.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_haven_rib_line": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_haven_rib_line",
+      "display_name": "A Word at the Forge",
+      "description": "Tamsin keeps the rib line of Haven and wants a straight answer from the smithy before she trusts a new hand with the hull. Ask the Village Smithy what the rib seam needs.",
+      "quest_type": 1,
+      "difficulty": 0,
+      "giver_npc_id": "npc_haven_hull_keeper",
+      "turn_in_npc_id": "npc_haven_hull_keeper",
+      "next_quest_id": "quest_haven_rib_timber",
+      "previous_quest_id": "",
+      "min_level": 1,
+      "max_level": 10,
+      "objectives": [
+        {
+          "id": "ask_smithy",
+          "type": 5,
+          "target": "npc_blacksmith_village",
+          "record_id": "npc_blacksmith_village",
+          "count": 1,
+          "description": "Ask the Village Smithy about the rib seam"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 25
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 40
+        }
+      ],
+      "gold_reward": 25,
+      "xp_reward": 40,
+      "completion_reaction": "The smithy's answer is plain enough. Now the rib seam needs timber.",
+      "icon_path": "res://icons/quests/intro_core_npcs.png",
+      "map_marker": "talk",
+      "_sourceFile": "game/data/quests/quest_haven_rib_line.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_haven_rib_timber": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_haven_rib_timber",
+      "display_name": "Timber for the Rib Seam",
+      "description": "The hull seam needs four sound lengths of timber before the next rain. Field hoppers and sows in Meadowhaven shed it from the meadow litter, and any timber that comes back whole will do.",
+      "quest_type": 1,
+      "difficulty": 0,
+      "giver_npc_id": "npc_haven_hull_keeper",
+      "turn_in_npc_id": "npc_haven_hull_keeper",
+      "next_quest_id": "quest_haven_rib_watch",
+      "previous_quest_id": "quest_haven_rib_line",
+      "min_level": 1,
+      "max_level": 10,
+      "required_quests": [
+        "quest_haven_rib_line"
+      ],
+      "objectives": [
+        {
+          "id": "gather_timber",
+          "type": 1,
+          "target": "res_timber",
+          "record_id": "res_timber",
+          "count": 4,
+          "description": "Gather 4 Timber from the meadow"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 35
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 65
+        }
+      ],
+      "gold_reward": 35,
+      "xp_reward": 65,
+      "completion_reaction": "That timber will hold. One more thing is chewing at the lower rib.",
+      "icon_path": "res://icons/quests/herb.png",
+      "map_marker": "collect",
+      "_sourceFile": "game/data/quests/quest_haven_rib_timber.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_haven_rib_watch": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_haven_rib_watch",
+      "display_name": "Teeth at the Lower Rib",
+      "description": "Wolves have been working at the lower rib of Haven where the old metal meets the meadow. Cull three of them and the seam can be closed in peace.",
+      "quest_type": 1,
+      "difficulty": 1,
+      "giver_npc_id": "npc_haven_hull_keeper",
+      "turn_in_npc_id": "npc_haven_hull_keeper",
+      "next_quest_id": "",
+      "previous_quest_id": "quest_haven_rib_timber",
+      "min_level": 1,
+      "max_level": 10,
+      "required_quests": [
+        "quest_haven_rib_timber"
+      ],
+      "objectives": [
+        {
+          "id": "cull_wolves",
+          "type": 0,
+          "target": "wolf",
+          "record_id": "wolf",
+          "count": 3,
+          "description": "Cull 3 wolves at the meadow edge"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 50
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 100
+        },
+        {
+          "type": "item",
+          "id": "potion_health_small",
+          "quantity": 1,
+          "chance": 1
+        }
+      ],
+      "gold_reward": 50,
+      "xp_reward": 100,
+      "faction_reward": "faction_human",
+      "faction_amount": 25,
+      "completion_reaction": "That will keep the teeth off the rib line. Haven owes you a warm window.",
+      "icon_path": "res://icons/quests/wolf_hunt.png",
+      "map_marker": "kill",
+      "_sourceFile": "game/data/quests/quest_haven_rib_watch.tres",
       "_scriptClass": "QuestData"
     },
     "quest_herb_gathering": {
@@ -30291,7 +31502,7 @@
       "description": "You awaken in an unfamiliar land. Speak with the Village Elder to learn about your new home.",
       "quest_type": 0,
       "difficulty": 0,
-      "giver_npc_id": "",
+      "giver_npc_id": "npc_village_elder",
       "turn_in_npc_id": "npc_village_elder",
       "min_level": 1,
       "max_level": 5,
@@ -30404,6 +31615,62 @@
       "_sourceFile": "game/data/quests/quest_market_ledger.tres",
       "_scriptClass": "QuestData"
     },
+    "quest_meadow_moonpetal": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_meadow_moonpetal",
+      "display_name": "Petals for the Watch",
+      "description": "Maren's watch walks the fence with tired ankles and asks for two fresh Moonpetal Flowers. They open after dusk in the meadow grass.",
+      "quest_type": 1,
+      "difficulty": 1,
+      "giver_npc_id": "npc_meadowhaven_fieldward",
+      "turn_in_npc_id": "npc_meadowhaven_fieldward",
+      "next_quest_id": "",
+      "previous_quest_id": "quest_meadow_thin_hoppers",
+      "min_level": 1,
+      "max_level": 10,
+      "required_quests": [
+        "quest_meadow_thin_hoppers"
+      ],
+      "objectives": [
+        {
+          "id": "gather_moonpetal",
+          "type": 1,
+          "target": "res_moonpetal",
+          "record_id": "res_moonpetal",
+          "count": 2,
+          "description": "Gather 2 Moonpetal Flowers"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 50
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 100
+        },
+        {
+          "type": "item",
+          "id": "potion_health_small",
+          "quantity": 1,
+          "chance": 1
+        }
+      ],
+      "gold_reward": 50,
+      "xp_reward": 100,
+      "faction_reward": "faction_human",
+      "faction_amount": 25,
+      "completion_reaction": "Fresh petals, by the look of them. The watch will walk easier tonight.",
+      "icon_path": "res://icons/quests/herb.png",
+      "map_marker": "collect",
+      "_sourceFile": "game/data/quests/quest_meadow_moonpetal.tres",
+      "_scriptClass": "QuestData"
+    },
     "quest_meadow_moth_swarm": {
       "script": {
         "_extResource": "1"
@@ -30447,6 +31714,99 @@
       "icon_path": "res://icons/quests/wolf_hunt.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_meadow_moth_swarm.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_meadow_thin_hoppers": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_meadow_thin_hoppers",
+      "display_name": "Hoppers in the Lane",
+      "description": "Field hoppers are down from the ridge and stripping the lane grass before the watch can mend the fence. Thin four of them from the meadow.",
+      "quest_type": 1,
+      "difficulty": 1,
+      "giver_npc_id": "npc_meadowhaven_fieldward",
+      "turn_in_npc_id": "npc_meadowhaven_fieldward",
+      "next_quest_id": "quest_meadow_moonpetal",
+      "previous_quest_id": "quest_meadow_walk_edge",
+      "min_level": 1,
+      "max_level": 10,
+      "required_quests": [
+        "quest_meadow_walk_edge"
+      ],
+      "objectives": [
+        {
+          "id": "cull_hoppers",
+          "type": 0,
+          "target": "field_hopper",
+          "record_id": "field_hopper",
+          "count": 4,
+          "description": "Cull 4 field hoppers"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 35
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 65
+        }
+      ],
+      "gold_reward": 35,
+      "xp_reward": 65,
+      "completion_reaction": "The lane will hold for a day. The watch still needs a poultice for its walk.",
+      "icon_path": "res://icons/quests/wolf_hunt.png",
+      "map_marker": "kill",
+      "_sourceFile": "game/data/quests/quest_meadow_thin_hoppers.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_meadow_walk_edge": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_meadow_walk_edge",
+      "display_name": "Walk the Treeline",
+      "description": "Maren walks the fieldward from the fence to the ridge and wants to know how far the Gloamwood mist has crept into the meadow. Walk the Gloamwood Meadow treeline and see for yourself.",
+      "quest_type": 1,
+      "difficulty": 0,
+      "giver_npc_id": "npc_meadowhaven_fieldward",
+      "turn_in_npc_id": "npc_meadowhaven_fieldward",
+      "next_quest_id": "quest_meadow_thin_hoppers",
+      "previous_quest_id": "",
+      "min_level": 1,
+      "max_level": 10,
+      "objectives": [
+        {
+          "id": "walk_treeline",
+          "type": 4,
+          "target": "zone_forest_meadow",
+          "record_id": "zone_forest_meadow",
+          "count": 1,
+          "description": "Walk the Gloamwood Meadow treeline"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 25
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 40
+        }
+      ],
+      "gold_reward": 25,
+      "xp_reward": 40,
+      "completion_reaction": "So the mist is at the treeline. The hoppers will be down in the lane by now.",
+      "icon_path": "res://icons/quests/waypoint.png",
+      "map_marker": "explore",
+      "_sourceFile": "game/data/quests/quest_meadow_walk_edge.tres",
       "_scriptClass": "QuestData"
     },
     "quest_mooncap_beds": {
@@ -30792,6 +32152,155 @@
       "icon_path": "res://icons/quests/wreck.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_salvage_run.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_sea_diver_count": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_sea_diver_count",
+      "display_name": "Divers Past the Squeeze Line",
+      "description": "Tidecursed divers are raking the wreck ribs where Corwin needs to work. Put down two of them at slack water so the shoal can be dived.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_sundered_wreck_diver",
+      "turn_in_npc_id": "npc_sundered_wreck_diver",
+      "next_quest_id": "quest_sea_pearl_tally",
+      "previous_quest_id": "quest_sea_wreck_word",
+      "min_level": 1,
+      "max_level": 10,
+      "required_quests": [
+        "quest_sea_wreck_word"
+      ],
+      "objectives": [
+        {
+          "id": "cull_divers",
+          "type": 0,
+          "target": "tidecursed_diver",
+          "record_id": "tidecursed_diver",
+          "count": 2,
+          "description": "Cull 2 tidecursed divers in the channel"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 70
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 180
+        }
+      ],
+      "gold_reward": 70,
+      "xp_reward": 180,
+      "completion_reaction": "That gives me a clear window on the ribs. The kelp net still snags pearls, though.",
+      "icon_path": "res://icons/quests/tide_salvage.png",
+      "map_marker": "kill",
+      "_sourceFile": "game/data/quests/quest_sea_diver_count.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_sea_pearl_tally": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_sea_pearl_tally",
+      "display_name": "Pearls from the Wreck Ribs",
+      "description": "The tidecursed divers and the drowned custodians drag abyss pearls up from the wreck shoal. Bring Corwin two whole pearls to settle his debt with the barque.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_sundered_wreck_diver",
+      "turn_in_npc_id": "npc_sundered_wreck_diver",
+      "next_quest_id": "",
+      "previous_quest_id": "quest_sea_diver_count",
+      "min_level": 1,
+      "max_level": 10,
+      "required_quests": [
+        "quest_sea_diver_count"
+      ],
+      "objectives": [
+        {
+          "id": "gather_pearls",
+          "type": 1,
+          "target": "res_abyss_pearl",
+          "record_id": "res_abyss_pearl",
+          "count": 2,
+          "description": "Gather 2 abyss pearls from the wreck shoal"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 100
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 260
+        },
+        {
+          "type": "item",
+          "id": "potion_health_small",
+          "quantity": 1,
+          "chance": 1
+        }
+      ],
+      "gold_reward": 100,
+      "xp_reward": 260,
+      "faction_reward": "faction_human",
+      "faction_amount": 30,
+      "completion_reaction": "Two clean pearls, and the shoal is quieter with them. The Alliance counts you a friend of the channel.",
+      "icon_path": "res://icons/quests/deep_toll.png",
+      "map_marker": "collect",
+      "_sourceFile": "game/data/quests/quest_sea_pearl_tally.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_sea_wreck_word": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_sea_wreck_word",
+      "display_name": "Word for the Salvor",
+      "description": "The tide is low enough to see the wreck ribs, but Mag the Salvor will not book another dive until she knows the shoal is open. Corwin asks you to carry the word to her at the moor.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_sundered_wreck_diver",
+      "turn_in_npc_id": "npc_sundered_wreck_diver",
+      "next_quest_id": "quest_sea_diver_count",
+      "previous_quest_id": "",
+      "min_level": 1,
+      "max_level": 10,
+      "objectives": [
+        {
+          "id": "tell_salvor",
+          "type": 5,
+          "target": "npc_salvor_wreck",
+          "record_id": "npc_salvor_wreck",
+          "count": 1,
+          "description": "Carry the word to Mag the Salvor"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 55
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 160
+        }
+      ],
+      "gold_reward": 55,
+      "xp_reward": 160,
+      "completion_reaction": "Mag has the word now. She will want the dive tallied before the tide turns.",
+      "icon_path": "res://icons/quests/wreck.png",
+      "map_marker": "talk",
+      "_sourceFile": "game/data/quests/quest_sea_wreck_word.tres",
       "_scriptClass": "QuestData"
     },
     "quest_sentinel_wake": {

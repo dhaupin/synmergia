@@ -18225,7 +18225,187 @@ manifest).
 
 Report: [`labs/reports/T155-SYN-YSXH0_WORLD_PLACE_STORIES.md`](./reports/T155-SYN-YSXH0_WORLD_PLACE_STORIES.md).
 
-## 2026-12-30p -- T154-SYN-7YV9P -- world look round 6: cliff read at distance, water edge, grass stall fix
+## 2026-12-30o -- T156-SYN-XYYFP -- world lane round 22: first real quest chains in Haven, Meadowhaven and Gloamwood Meadow
+
+Task key: `T156-SYN-XYYFP`. Branch cut from the `cairn` merge commit of PR
+#468 (`477e3ec68415a093b5f5fbef44b70a3e815214`). Existing quest machinery
+(`QuestService`, `QuestData`, `QuestUI`, DataService loaders, dialogue
+`GIVE_QUEST` / `COMPLETE_QUEST` actions, `DictStore` persistence) was reused;
+no quest service or journal UI was rebuilt.
+
+1. **THREE CHAINS, NINE QUESTS.** Haven: `npc_haven_hull_keeper` (Tamsin)
+   offers `quest_haven_rib_line` (TALK `npc_blacksmith_village`),
+   `quest_haven_rib_timber` (COLLECT `res_timber` x4), `quest_haven_rib_watch`
+   (KILL `wolf` x3; 50g, 100xp, `potion_health_small`, `faction_human` +25).
+   Meadowhaven: `npc_meadowhaven_fieldward` (Maren) offers
+   `quest_meadow_walk_edge` (EXPLORE `zone_forest_meadow`),
+   `quest_meadow_thin_hoppers` (KILL `field_hopper` x4),
+   `quest_meadow_moonpetal` (COLLECT `res_moonpetal` x2; 50g, 100xp,
+   `potion_health_small`, `faction_human` +25). Gloamwood Meadow:
+   `npc_gloamwood_woodcutter` (Edda) offers `quest_gloam_boar_cull` (KILL
+   `thistle_boar` x2), `quest_gloam_iron_seam` (COLLECT `res_iron_ore` x3),
+   `quest_gloam_warn_lane` (TALK `npc_meadowhaven_fieldward`; 60g, 140xp,
+   `potion_health_small`). Every objective authors `target` and `record_id`
+   with the real catalog id; every quest has an offer node, a reminder node,
+   accept/turn-in choices and a `completion_reaction` line. Existing dialogue
+   nodes keep their indexes and texts.
+2. **SMALL MACHINERY ADDITIONS.** `QuestService` matches objectives by
+   `target` or `record_id` and passes enemy/item record ids from the
+   KILL/COLLECT bridges. `QuestData.completion_reaction` appears in the
+   completion toast, notification data and a `QuestReaction` journal label.
+   `InventoryComponent.add_item` now emits `EventHub.item_picked_up` once per
+   successful add including stack top-ups, so real COLLECT quests advance on
+   every unit. `quest_main_awakening.tres` now names its real giver
+   `npc_village_elder`. `test_data_naming_lint.gd` accepts ids for KILL and
+   COLLECT and validates `record_id`. `scripts/gen-relations.mjs` adds the
+   nested edge `quests.objectives.record_id` -> items/resources/enemies/zones/
+   biomes/npc/recipes.
+3. **CODEX GRAPH.** Relations: 58 families, 131 edges + 3 path edges, 0
+   baselines, 104 leaves unchanged. Codex graph: 1516 records, 4408 edges,
+   104 orphans/leaves, 0 dangling; family hash
+   `036165e02c200b60ab6400a3d4921e64b938aa78331c958afdfc78c026991498`.
+   `scripts/test_codex_graph.mjs` pins updated and gains a round-22 test for
+   quest -> giver, quest step -> target and NPC include back-links (16/0).
+   Data-graph pins updated to 58 families / 131 edges + 3 path (134 total),
+   edge hash `ef24b750f15ac4869fe4769f683b8ad49326ea0330bb4147df84e5bbdf9cf236`;
+   `test_data_graph_receipt` and `test_data_graph_walker` both pass 2/0.
+4. **RECEIPT AND FRAMES.** New `game/tests/test_world_quests.gd` passes 125/0
+   through real services (accept via dialogue, real TALK/EXPLORE/KILL/COLLECT
+   events, reloads before and after completion, reaction notification, exact
+   one-time rewards and second turn-in refusal). New
+   `probe_quest_log_frames.gd` mounts the real `QuestUI` journal at 1280x720
+   and saves/viewed `round22_quest_log_active.png` (ACTIVE tab, 2/4 Timber)
+   and `round22_quest_log_completed.png` (COMPLETE tab, finished Haven chain,
+   reaction line); both frames were opened and viewed.
+5. **GATES.** import 0; smoke 25/0; focused 16/0 + 5/0 extras;
+   `check:data` OK (mirror current, leaf manifest 104/104); `sync:data` OK;
+   `test:codex-graph` 16/0; `verify:codex` 18/0; tresridge lint 58 families,
+   1516 records, 4391 edges, 0/0; graph `--against` 0/0/0 + 1 not inferable;
+   `tsc --noEmit` clean; docs links 413; `check:docs-graph` OK; task IDs OK;
+   `--lint-sets` OK (836 names / 890 runnable / 54 pinned); web export pack
+   `DONE`.
+
+Report: [`labs/reports/T156-SYN-XYYFP_WORLD_QUESTS.md`](./reports/T156-SYN-XYYFP_WORLD_QUESTS.md).
+
+## 2026-12-30p -- T157-SYN-757ME -- data lane round 11: leaf reader reachability guard and quest audit
+
+Task key: `T157-SYN-757ME`. Branch cut from `cairn` head `b7c3e9e0` (PR #469,
+world lane round 22; includes terrain round 20 #465 and world round 21 #468).
+
+1. **BOOT-REACHABILITY GUARD.** Added `scripts/leaf_reachability.mjs`: static
+   boot graph from 114 autoloads in `game/project.godot` + main scene
+   `res://ui/menus/main_menu.tscn`, traversing literal `res://` script/scene
+   references, `class_name` references, autoload references and scene
+   `ext_resource` paths. `scripts/check_leaf_manifest.mjs` (in `check:data`)
+   now requires each manifest reader file in that reachable set and its symbol
+   to have a boot-reachable callsite (identifier outside its definition, or an
+   explicit literal `call`/`call_deferred`/`callv`). 104/104 leaves pass.
+   Six break proofs (reader file gone, symbol gone, reader file unreachable,
+   symbol no callsite, new undeclared leaf, leaf gains edge) all fail exit 1;
+   restored tree exit 0.
+2. **CAUGHT LEAVES FIXED.** `DataService._load_category` now has explicit
+   `"containers": load_containers()` and `"quality": load_quality()` match
+   branches (previously reached only through `call("load_" + cat)`), covering
+   `container_configs` and the three quality leaves. `worlds/world_bench.tres`
+   re-declared on `game/core/frame/srv/world_registry.gd#load_worlds` (called
+   by `WorldService._bind_registry_seed` at boot). Other 99 kept.
+3. **QUEST AUDIT (WORLD ROUND 22).** All 9 quests: objectives resolve through
+   `objectives.record_id` edges (0 dangling), givers/turn-in/chain/NPC include
+   edges resolve, rewards agree with scalar fallbacks and item/faction targets
+   resolve, all 9 `completion_reaction` lines read by QuestService and QuestUI,
+   all icon files exist. Fixed one graph gap: added optional
+   `quests.faction_reward -> factions` edge for the two Alliance-reputation
+   quests (+2 Codex links). Named follow-ups: quest `icon_path`/`map_marker`
+   have no runtime reader (test/Codex-only); dialogue `action_data.quest_id`
+   is not a graph edge; `world_bench` DEV_ONLY fixture still lives in runtime
+   data.
+4. **GRAPH AND PINS.** Relations: 58 families, 132 edges + 3 path edges (135
+   total), 0 baselines, 104 leaves. Codex graph: 1516 records, 4410 edges
+   (+2), 104 orphans/leaves, 0 check-first, 0 non-leaf orphans, 0 dangling;
+   family hash `a2c34c0171dd72186e8845f77be30e61f170a0eff2cf34863852a1f10abf11bb`.
+   Pins updated in `test_data_graph_receipt.gd` (EDGE_COUNT 135, edge hash),
+   `test_data_graph_walker.gd` (135), `scripts/test_codex_graph.mjs` (totals,
+   hashes, faction links, world_bench reader), `src/data/godot_data.json`,
+   `labs/data-authoring-baseline.md`.
+5. **GATES.** import 0 errors; smoke 25/0; focused receipts pass
+   (`test_data_graph_receipt`, `test_data_graph_walker`, `test_world_quests`,
+   `test_data_naming_lint`, `test_gate_service`, `test_model_lod`,
+   `test_bench_boot_law`, `test_village_frames`, quest chain/reload/UI tests);
+   `--lint-sets` OK; docs links OK; task IDs OK; `sync:data` + `check:data` OK
+   (58 categories, manifest 104/104 with reachability); `test:codex-graph`
+   16/0; `verify:codex` 18/0; `check:docs-graph` OK; tresridge lint 58
+   families, 1516 records, 4393 edges, 0/0; graph `--against` 0/0/0 + 1 not
+   inferable; `tsc --noEmit` clean; web export `DONE`. No frames viewed (no UI
+   or look change).
+
+Report: [`labs/reports/T157-SYN-757ME_DATA_LEAF_REACHABILITY.md`](./reports/T157-SYN-757ME_DATA_LEAF_REACHABILITY.md).
+
+## 2026-12-30q -- T158-SYN-ETZ54 -- world lane round 23: quest finding (icons, markers, giver badge, faction standing)
+
+Task key: `T158-SYN-ETZ54`. Branch `freebuff/t158-syn-round23` off `cairn` at
+`259637d1d7a75fd5e112704b63da7eb8c18627b3` (data round 11).
+
+1. **QUEST FINDING READERS.** `QuestUI.quest_icon_texture()` loads
+   `QuestData.icon_path` with a real waypoint icon default and shared
+   placeholder fallback; journal ACTIVE/COMPLETE row buttons draw the icon and
+   the detail adds a direct `QuestIcon` TextureRect. `QuestMapPins.marker_for`
+   reads `map_marker` (kill/collect/explore/talk, derived from objective type
+   when blank), `marker_color` feeds both minimap and WorldMap quest pins, and
+   `quest_place_text` names the target zone in plain language (spawn/loot->
+   enemy->spawn zone, NPC/zone target, giver-zone fallback; prefers giver zone
+   when a target spawns in several). QuestUI detail shows `Where: <zone>`.
+   Collection/craft pin law stays at the quest door (existing P6).
+2. **GIVER BADGE.** New `game/core/world/quest_giver_marker.gd` keeps a gold
+   billboard `Label3D` named `QuestGiverMarker` ("!") over the NPC nameplate
+   while `QuestService.get_available_quests` names that NPC as giver; hidden
+   otherwise and reused per node. `NPCEntity` binds quest signals + 0.5 s poll.
+3. **TWO NEW CHAINS (Gull Island, Sundered Sea).** Six quest records added:
+   `quest_gull_cliff_count` (KILL coast_pecker x3, 45g/120xp),
+   `quest_gull_kelp_catch` (COLLECT res_kelp_fiber x3, 55g/140xp),
+   `quest_gull_nest_break` (KILL gull_nestmaw x1, 80g/220xp, potion,
+   faction_human +25), `quest_sea_wreck_word` (TALK npc_salvor_wreck,
+   55g/160xp), `quest_sea_diver_count` (KILL tidecursed_diver x2, 70g/180xp),
+   `quest_sea_pearl_tally` (COLLECT res_abyss_pearl x2, 100g/260xp, potion,
+   faction_human +30). Own-voice offer/reminder/turn-in nodes appended to
+   `gull_cairn_watcher_talk` and `sundered_wreck_diver_talk` (existing nodes
+   0-2 preserved, new root work choice) with GIVE_QUEST/COMPLETE_QUEST
+   `action_data.quest_id`; NPC quest includes; chain links and required_quests
+   symmetric; one reaction line per step. Final faction reward is visible in
+   the existing `FactionUI` (live row 0 -> 25 reputation in the frame). No new
+   panel or leaf.
+4. **CODEX GRAPH.** Added `dialogues.nodes.choices.action_data.quest_id ->
+   quests` (nested, optional) in a generated `deepEdges` list beside
+   `pathEdges`, because tresridge v1.2.0 lint refuses fields deeper than one
+   dict level; `src/lib/codex.ts`, `data_graph_walker.gd`,
+   `sync_godot_data.ts`, `data_graph_docs.mjs` and `verify_codex` read it.
+   Both walkers now walk arbitrary-depth paths through arrays/dicts. Relations:
+   58 families, 132 edges + 3 path edges + 1 deep edge (136 total), 0
+   baselines, 104 leaves unchanged. Codex graph: 1522 records, 4643 edges,
+   104 orphans/leaves, 0 dangling; family hash
+   `ce04d119ee5eb6fa38e9ac20fa80f87c4fc37f9433ef648417d79f3081336662`.
+   Receipt EDGE_COUNT 136, edge hash
+   `019793e8179ec7d219e5ddf93feae1d39497ef63a55ef502642afe20a58a00a1`;
+   `test_codex_graph.mjs` 17/0 gains round-23 edge/quest checks.
+5. **RECEIPT AND FRAMES.** New `test_world_quest_finding.gd` proves all 58
+   quests' icons load as Texture2D, bad/empty paths fall back, every quest
+   marker/place resolves, giver badge on/off through the Gull chain and final
+   turn-in, active map pin appears only while held and clears after turn-in,
+   and FactionUI shows Human Alliance 0 -> 25. New
+   `probe_quest_finding_frames.gd` (31/0) saves seven 1280x720 frames in
+   gitignored `game/captures/agent/round23_frames/`; all seven were viewed:
+   journal active icons, journal complete icons, giver marker on, giver marker
+   off, map active marker (WorldMap Flat view), faction before, faction after.
+6. **GATES.** import 0; smoke 25/0; focused 8/0 (receipt/walker/quests/finding
+   re-run 4/0 after deepEdges); `check:data` OK (104/104 leaves reachable);
+   `sync:data` OK; `test:codex-graph` 17/0; `verify:codex` 19/0; tresridge
+   lint 58 families, 1522 records, 4591 edges, 0/0; graph `--against` 0/0/0 +
+   1 not inferable; `tsc --noEmit` clean; docs links OK (419 files);
+   `check:docs-graph` OK; task IDs OK; `--lint-sets` OK (838 declared / 893
+   runnable / 55 pinned); web export pack DONE.
+
+Report: [`labs/reports/T158-SYN-ETZ54_WORLD_QUEST_FINDING.md`](./reports/T158-SYN-ETZ54_WORLD_QUEST_FINDING.md).
+
+## 2026-12-30r -- T154-SYN-7YV9P -- world look round 6: cliff read at distance, water edge, grass stall fix
 
 Task key: `T154-SYN-7YV9P`. Branch `feat/T154-SYN-7YV9P` cut from `cairn`
 `531eb121` (round-20 / T149, PR #465). No sky, atmosphere, fog, tonemap or
@@ -18312,6 +18492,24 @@ paths; no new draw call, pass or texture.
    `5a7bbe73a671fe5e88d36c10dac72d8a553bf79ee8031c315ae1e6426b72b772`,
    `web/game.pck.hash` updated. No new leaf manifest entry; no data record
    changed. world/data/economy test sets not run locally (PR checks).
+
+7. **MERGE.** `cairn` moved on to `6f1e60d6` (T156, T157, T158) while the
+   branch was in flight; merged `cairn` `6f1e60d6` into
+   `feat/T154-SYN-7YV9P` (only `labs/TASKS.md` conflicted: both sides
+   appended; kept all four sections, this one is `2026-12-30r`), and
+   re-exported the web pack on the merged tree: `web/game.pck`
+   **36,635,508 bytes**, sha256
+   `73d0c3aa253d53b1b36bddce512c5afa456b838df09384a57c8fe25784a70882`
+   (T154-only tree was 36,570,040 bytes,
+   `5a7bbe73a671fe5e88d36c10dac72d8a553bf79ee8031c315ae1e6426b72b772`).
+   Merged-tree gates: import 0 errors; smoke 25/0; `test_terrain_splat_skin`
+   135 ALL GREEN; `test_terrain_shape_t149` 34/0; `check:data` OK (mirror
+   current, leaf manifest 104/104, reader reachability OK);
+   `test:codex-graph` 17/0; `verify:codex` 19/0; tresridge lint 58
+   families / 1522 records / 4591 edges 0/0; graph `--against` 0/0/0 + 1
+   not inferable; `tsc --noEmit` exit 0; docs links OK (423 files); task
+   keys ok (114 rows, max T158); `--lint-sets` OK (838 names, 893 runnable,
+   55 pinned); web shell gates OK.
 
 Report: [`labs/reports/T154-SYN-7YV9P_TERRAIN_LOOK.md`](./reports/T154-SYN-7YV9P_TERRAIN_LOOK.md).
 Changelog: `changelog.d/T154-SYN-7YV9P-terrain-look-round6.md`.

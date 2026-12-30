@@ -4,6 +4,30 @@ class_name QuestUI
 
 const UIPanel = preload("res://ui/components/ui_panel.gd")
 const QuestData = preload("res://core/schemas/quest_data.gd")
+const QuestMapPins = preload("res://core/world/quest_map_pins.gd")
+const IconResolver = preload("res://core/utils/icon_resolver.gd")
+
+## The safe icon every quest row and detail falls back to when its authored
+## icon_path is missing, empty or unloadable. A real quest icon, not a grey
+## tile: a broken path must still read as a quest, never break the panel.
+const DEFAULT_QUEST_ICON: String = "res://icons/quests/waypoint.png"
+
+
+## Resolve a quest icon_path with a safe default. Never null: try_icon first,
+## then the default quest icon, then IconResolver's shared placeholder.
+static func quest_icon_texture(path: String) -> Texture2D:
+	var tex := IconResolver.try_icon(path)
+	if tex != null:
+		return tex
+	tex = IconResolver.try_icon(DEFAULT_QUEST_ICON)
+	if tex != null:
+		return tex
+	return IconResolver.get_icon_for_path("")
+
+
+func _quest_icon(quest_id: String) -> Texture2D:
+	var data: QuestData = _load_quest_data(quest_id)
+	return quest_icon_texture(str(data.icon_path) if data != null else "")
 
 ## Authored floors in canvas units. The DRAWN size of either is
 ## `max(authored, UIStyles.tap_floor())`: a canvas number alone is 25-29 px on
@@ -27,9 +51,12 @@ func _questservice() -> Node:
 
 ## Catalog lookup for a quest the player has not accepted yet (the AVAILABLE
 ## tab). DataService is resolved at runtime so --script receipts stay safe.
-func _load_quest_data(quest_id: String):
+func _data_service() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
-	var ds = tree.root.get_node_or_null(NodePath("DataService")) if tree and tree.root else null
+	return tree.root.get_node_or_null(NodePath("DataService")) if tree and tree.root else null
+
+func _load_quest_data(quest_id: String):
+	var ds = _data_service()
 	return ds.get_quest(quest_id) if ds and ds.has_method("get_quest") else null
 
 ## An item's own name, for the reward row. The id is the fallback, never a
@@ -788,6 +815,9 @@ func _create_quest_button(quest_id: String) -> Button:
 	# Get quest name
 	var quest_name := _get_quest_name(quest_id)
 	btn.text = "  " + quest_name
+	btn.icon = _quest_icon(quest_id)
+	btn.expand_icon = false
+	btn.add_theme_constant_override("icon_max_width", 24)
 
 	btn.pressed.connect(_on_quest_selected.bind(quest_id))
 
@@ -858,6 +888,18 @@ func _show_quest_detail(quest_id: String) -> void:
 			return
 		state = QuestData.QuestState.AVAILABLE
 
+	# Quest detail header icon: the same icon the journal row shows, read from
+	# QuestData.icon_path with the safe default. Direct child named QuestIcon.
+	var header_icon := TextureRect.new()
+	header_icon.name = "QuestIcon"
+	header_icon.texture = quest_icon_texture(str(data.icon_path) if data != null else "")
+	header_icon.custom_minimum_size = Vector2(32, 32)
+	header_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	header_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	header_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UIStyles.apply_accessibility(header_icon, "Quest icon", str(data.display_name) if data else quest_id, Control.FOCUS_NONE)
+	_quest_detail.add_child(header_icon)
+
 	# Quest title. Wrapped: an authored name is data, and a long one used to
 	# push its minimum width past the panel's rect and draw outside the column.
 	var title := Label.new()
@@ -889,6 +931,32 @@ func _show_quest_detail(quest_id: String) -> void:
 	desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	desc.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	_quest_detail.add_child(desc)
+
+	# Where the work is done, in plain language, from the same place law the
+	# map pins use (spawn zone / zone target / giver zone fallback).
+	var place_text := QuestMapPins.quest_place_text(data, _data_service())
+	if place_text != "":
+		var where := Label.new()
+		where.name = "QuestPlace"
+		where.text = "Where: %s" % place_text
+		where.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		where.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		where.add_theme_color_override("font_color", UIStyles.COLORS.info)
+		UIStyles.apply_accessibility(where, "Quest place", where.text, Control.FOCUS_NONE)
+		_quest_detail.add_child(where)
+
+	# Reaction line: the giver's own words when the last step completed,
+	# shown beside the finished objectives so the journal keeps the moment.
+	var reaction: String = str(data.completion_reaction) if data and "completion_reaction" in data else ""
+	if reaction.strip_edges() != "" and (state == QuestData.QuestState.COMPLETE or state == QuestData.QuestState.REWARDED):
+		var reaction_label := Label.new()
+		reaction_label.name = "QuestReaction"
+		reaction_label.text = reaction
+		reaction_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		reaction_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		reaction_label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+		UIStyles.apply_accessibility(reaction_label, "Quest reaction", reaction, Control.FOCUS_NONE)
+		_quest_detail.add_child(reaction_label)
 
 	# Objectives header
 	var obj_header := Label.new()

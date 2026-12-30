@@ -7,6 +7,11 @@ stone base and foam line at the actual water edge with close frames, the
 under-derived grass after a receipt, and frames retaken on the final tree
 with the river corridor fade in effect.
 
+`cairn` moved on while this branch was in flight (T156, T157, T158); the
+branch was merged with `cairn` `6f1e60d6` before the PR merged, and the web
+pack was re-exported on the merged tree (section 6). The T154 changes
+themselves are unchanged by that merge.
+
 No sky, atmosphere, fog, tonemap or data record was touched; no new binary
 texture; `terrain_splat.gdshader` keeps 3 sampler uniforms, `rock_detail`
 and `still_water` keep 0; `GRASS_BUDGET_MS` stays 3.0; the spawn apron
@@ -234,7 +239,15 @@ All run on the final working tree (Godot 4.7.2 headless, 2026-12-30):
   selects smoke, world, data, economy; the three wider sets were not run
   locally and are left to the PR checks.
 - `--lint-sets`: OK (836 names declared, 889 runnable tests on disk, 53
-  pinned `[untriaged]`).
+  pinned `[untriaged]` on the T154-only tree; 838 names, 893 runnable, 55
+  pinned on the merged tree).
+- Merged tree (`cairn` `6f1e60d6`, T156-T158): import 0 errors, smoke 25/0,
+  `test_terrain_splat_skin` 135 ALL GREEN, `test_terrain_shape_t149` 34/0,
+  `check:data` OK (mirror current, leaf manifest 104/104, reader
+  reachability OK), `test:codex-graph` 17/0, `verify:codex` 19/0, tresridge
+  lint 58 families / 1522 records / 4591 edges 0/0, graph `--against`
+  0/0/0 + 1 not inferable, `tsc --noEmit` exit 0, docs links OK (423 files),
+  task keys ok (114 rows, max T158).
 - WebGL2 safety: `terrain_splat.gdshader` 3 sampler uniforms, unchanged;
   `rock_detail.gdshader` 0; `still_water.gdshader` 0. No GLSL ES 3.0
   feature outside the existing shader style was added.
@@ -255,10 +268,14 @@ All run on the final working tree (Godot 4.7.2 headless, 2026-12-30):
   (12 tracked shell files, 2 R2-served files absent). `git diff --check`:
   clean; the changed docs, changelog fragment and shaders are ASCII-only.
 - Web export (`sh scripts/pack_web.sh`, which runs `--headless
-  --export-pack Web`): exit 0; `web/game.pck` **36,570,040 bytes** (35 MiB),
-  sha256 `5a7bbe73a671fe5e88d36c10dac72d8a553bf79ee8031c315ae1e6426b72b772`,
+  --export-pack Web`): exit 0. On the T154-only tree `web/game.pck` was
+  36,570,040 bytes, sha256
+  `5a7bbe73a671fe5e88d36c10dac72d8a553bf79ee8031c315ae1e6426b72b772`; on the merged tree (after the cairn
+  merge with T156-T158 data) it was re-exported: **36,635,508 bytes**
+  (35 MiB), sha256
+  `73d0c3aa253d53b1b36bddce512c5afa456b838df09384a57c8fe25784a70882`,
   written to `web/game.pck.hash` (tracked file). Round 20 was 36,488,176
-  bytes (`0212ac99...a5c4`): +81,864 bytes (+0.22 %).
+  bytes (`0212ac99...a5c4`): +147,332 bytes (+0.40 %).
 
 ## 7. Where it still falls short
 

@@ -81,6 +81,12 @@ const CURATED = {
   'dialogues.nodes.choices': { literal: true, note: 'not a reference: enum/display text, judged by hand' },
   'hordes.instance_scope': { literal: true, note: 'not a reference: enum/display text, judged by hand' },
   'quests.objectives.target': { literal: true, note: 'not a reference: enum/display text, judged by hand' },
+  // T156: canonical record/place reference for a quest step (enemy, item,
+  // zone, biome, NPC or recipe id); optional for legacy authored steps.
+  'quests.objectives.record_id': { target: [...ITEM_FAMILIES, 'enemies', 'zones', 'biomes', 'npc', 'recipes'], kind: 'nested', required: false },
+  // T157: the scalar reputation reward names a faction record; legacy quests
+  // leave it empty, so the edge stays optional.
+  'quests.faction_reward': { target: 'factions', kind: 'ref', required: false },
 
   // Residue the rule could not name a target for. Each is a real reference the
   // human resolves; a `literal` row above is the opposite decision.
@@ -409,8 +415,8 @@ const LEAVES = [
   },
   {
     record: "worlds/world_bench.tres",
-    reason: "code-owned: DEV_ONLY 100 m test bench booted by GlobeBoot in tests/probes ('bench'); content_world points at main and no data record targets it",
-    reader: { file: "game/tests/support/globe_boot.gd", symbol: "boot" },
+    reason: "DEV_ONLY 100 m test bench: WorldService._bind_registry_seed calls WorldRegistry.load_worlds, which scans data/worlds at boot; GlobeWorld._world_data reads it when a test boots world id 'bench' (content_world points at main and no data record targets it)",
+    reader: { file: "game/core/frame/srv/world_registry.gd", symbol: "load_worlds" },
     round: 6,
   },
   {
@@ -858,6 +864,22 @@ const PATH_EDGES = [
 // A path edge pattern's <stem> maps to a declared family.
 const VIRTUAL_FAMILIES = { model: 'models' };
 
+// Deep nested-path references: tresridge v1.2.0 lint only accepts a top-level
+// field or ONE dict level, so a path through two list-of-dict layers lives in
+// its own declaration list (same pattern as PATH_EDGES). The graph walker and
+// the web Codex read all three lists; the runtime and docs checks read the
+// generated declaration. T158: a dialogue choice action can offer or turn in
+// a quest through action_data.quest_id; every authored quest_id resolves.
+const DEEP_EDGES = [
+  {
+    family: 'dialogues',
+    field: 'nodes.choices.action_data.quest_id',
+    target: 'quests',
+    kind: 'nested',
+    required: false,
+  },
+];
+
 // The acknowledged breaks. A baseline names the code, the record, a non-empty
 // reason, and an expiry - there is no `--ignore` (SPEC section 9).
 const BASELINES = [];
@@ -935,6 +957,7 @@ declaration.leaves = LEAVES.slice()
   .map(({ record, reason }) => ({ record, reason }));
 declaration.virtualFamilies = VIRTUAL_FAMILIES;
 declaration.pathEdges = PATH_EDGES.slice().sort((a, b) => `${a.family}.${a.field}`.localeCompare(`${b.family}.${b.field}`));
+declaration.deepEdges = DEEP_EDGES.slice().sort((a, b) => `${a.family}.${a.field}`.localeCompare(`${b.family}.${b.field}`));
 declaration.edges.sort((a, b) => `${a.family}.${a.field}`.localeCompare(`${b.family}.${b.field}`));
 
 const json = JSON.stringify(declaration, null, 2) + '\n';
@@ -1001,7 +1024,7 @@ if (process.argv.includes('--write')) {
     console.error(`gen-relations: could not update ${BASELINE_DOC}: ${err.message}`);
     process.exitCode = 1;
   }
-  console.error(`wrote ${OUT}, ${LEAF_MANIFEST}, ${GD_OUT} and the sections 2 and 4 tables of the baseline doc: ${declaration.families.length} families, ${declaration.edges.length} edges + ${declaration.pathEdges.length} path edges, ${declaration.leaves.length} declared leaves`);
+  console.error(`wrote ${OUT}, ${LEAF_MANIFEST}, ${GD_OUT} and the sections 2 and 4 tables of the baseline doc: ${declaration.families.length} families, ${declaration.edges.length} edges + ${declaration.pathEdges.length} path edges + ${declaration.deepEdges.length} deep edges, ${declaration.leaves.length} declared leaves`);
 } else {
   process.stdout.write(json);
 }

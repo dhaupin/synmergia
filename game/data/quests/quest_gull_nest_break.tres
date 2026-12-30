@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_gull_nest_break"
+display_name = "The Nest Above the Cairns"
+description = "The nestmaw of Gull Island has taken every shiny thing the gulls drop and claims the highest cairn. Bring it down so the survey cairns can be walked again."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_gull_cairn_watcher"
+turn_in_npc_id = "npc_gull_cairn_watcher"
+next_quest_id = ""
+previous_quest_id = "quest_gull_kelp_catch"
+min_level = 1
+max_level = 10
+required_quests = ["quest_gull_kelp_catch"]
+objectives = [{"id": "break_nestmaw", "type": 0, "target": "gull_nestmaw", "record_id": "gull_nestmaw", "count": 1, "description": "Defeat the Nestmaw of Gull Island"}]
+rewards = [{"type": "gold", "id": "", "quantity": 80}, {"type": "experience", "id": "", "quantity": 220}, {"type": "item", "id": "potion_health_small", "quantity": 1, "chance": 1.0}]
+gold_reward = 80
+xp_reward = 220
+faction_reward = "faction_human"
+faction_amount = 25
+completion_reaction = "The cairns are quiet again, and the strait reads clear from the top."
+icon_path = "res://icons/quests/wolf_hunt.png"
+map_marker = "kill"

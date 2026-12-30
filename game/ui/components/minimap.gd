@@ -2325,7 +2325,8 @@ func set_quest_pins(pins: Array) -> void:
 		if key == "" or not (pos is Vector3):
 			continue
 		keep[key] = true
-		add_marker(key, pos, MARKER_QUEST, str(pin.get("label", "")))
+		add_marker(key, pos, MARKER_QUEST, str(pin.get("label", "")),
+			QuestMapPins.marker_color(str(pin.get("marker", ""))))
 	for marker_id in _entity_markers.keys():
 		var mid := str(marker_id)
 		if mid.begins_with(QuestMapPins.PIN_PREFIX) and not keep.has(mid):

@@ -20,5 +20,6 @@ sell_multiplier = 1.0
 spawn_offset = Vector3(-5, 0, 3)
 zone_id = "zone_forest_meadow"
 includes = [
-  {"type": "dialogue", "dialogue_id": "gloamwood_woodcutter_talk"}
+  {"type": "dialogue", "dialogue_id": "gloamwood_woodcutter_talk"},
+  {"type": "quest", "quest_ids": ["quest_gloam_boar_cull", "quest_gloam_iron_seam", "quest_gloam_warn_lane"]}
 ]

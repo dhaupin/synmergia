@@ -2,7 +2,7 @@
 ##
 ## Step 1 of labs/prd-tres.md is the declaration. This test freezes the
 ## cleaned artifacts so they cannot drift back:
-##   - game/data/relations.json: 58 families, 130 edges + 3 path edges, exact canonical set
+##   - game/data/relations.json: 58 families, 132 edges + 3 path edges + 1 deep edge, exact canonical set
 ##     (sha256 of the sorted rows) and the dialogue_variants row with no
 ##     bogus id prefix.
 ##   - game/core/data/relation_families.gd is the same table the loader reads.
@@ -19,10 +19,10 @@ extends SceneTree
 const Families = preload("res://core/data/relation_families.gd")
 const DECL_PATH := "res://data/relations.json"
 const FAMILY_COUNT := 58
-const EDGE_COUNT := 133
+const EDGE_COUNT := 136
 const LEAF_COUNT := 104
 const FAMILY_HASH := "1677976a68b0578827bc1b771047c4f8b88ebf807026e202006d5a244cf34eb4"
-const EDGE_HASH := "d56017846f8f75b4bf5a8c78b4737ddcf86de13737cef8562e4e1e586daa5f59"
+const EDGE_HASH := "019793e8179ec7d219e5ddf93feae1d39497ef63a55ef502642afe20a58a00a1"
 
 const KEPT_RESIDUE := {
 	"enemies.secondary_loot_table_id": ["ref", "loot_tables"],
@@ -119,6 +119,7 @@ func _run() -> void:
 	var edges: Array = []
 	edges.append_array(decl.get("edges", []))
 	edges.append_array(decl.get("pathEdges", []))
+	edges.append_array(decl.get("deepEdges", []))
 	var baselines: Array = decl.get("baselines", [])
 	var leaves: Array = decl.get("leaves", [])
 	_check("relations.json has %d families" % FAMILY_COUNT, families.size() == FAMILY_COUNT)
@@ -184,6 +185,10 @@ func _run() -> void:
 		edge_map.get("dialogue_variants.last_band", []) == ["ref", "biomes", false])
 	_check("dialogue nodes carry an optional place_id -> zones/biomes nested edge (T151)",
 		edge_map.get("dialogues.nodes.place_id", []) == ["nested", "zones+biomes", false])
+	_check("quest steps carry an optional record_id -> item/enemy/place/recipe families nested edge (T156)",
+		edge_map.get("quests.objectives.record_id", []) == ["nested", "weapons+armors+accessories+resources+items+consumables+gliders+enemies+zones+biomes+npc+recipes", false])
+	_check("quest records carry an optional faction_reward -> factions ref (T157)",
+		edge_map.get("quests.faction_reward", []) == ["ref", "factions", false])
 
 	_check("currency split: loot_tables.currency_id -> currencies ref",
 		edge_map.get("loot_tables.currency_id", []) == ["ref", "currencies", true])

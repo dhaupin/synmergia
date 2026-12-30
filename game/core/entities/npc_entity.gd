@@ -10,6 +10,12 @@ const ModelData = preload("res://core/schemas/model_data.gd")
 const BodyFinish = preload("res://core/world/body_finish.gd")
 const SkinMerge = preload("res://core/world/skin_merge.gd")
 const NPCOffering = preload("res://core/schemas/npc_offering.gd")
+const QuestGiverMarker = preload("res://core/world/quest_giver_marker.gd")
+## Quest-giver badge poll: signals refresh immediately; this slow poll catches
+## the local player changing after the NPC spawned.
+const QUEST_MARKER_POLL: float = 0.5
+var _quest_marker_poll: float = 0.0
+var _quest_marker_bound: bool = false
 # MenuManager and ShopUI are UI scripts (T097): preloading them here dragged
 # the whole HUD/menu tree (menu_manager -> hud_layer -> chat_ui, shop_ui,
 # ui_panel, ...) into the autoload compile at boot through SpawnService ->
@@ -53,6 +59,44 @@ func _ready() -> void:
 	_apply_hitbox_profile()
 	_mount_model()
 	_play_model_idle()
+	_bind_quest_marker_signals()
+	_refresh_quest_marker()
+
+
+func _process(delta: float) -> void:
+	if not _quest_marker_bound:
+		_bind_quest_marker_signals()
+	_quest_marker_poll += delta
+	if _quest_marker_poll >= QUEST_MARKER_POLL:
+		_quest_marker_poll = 0.0
+		_refresh_quest_marker()
+
+
+func _bind_quest_marker_signals() -> void:
+	if _quest_marker_bound:
+		return
+	var qs := get_node_or_null("/root/QuestService")
+	if qs == null:
+		return
+	_quest_marker_bound = true
+	for sig in ["quest_accepted", "quest_completed", "quest_rewarded", "quest_reset", "quest_failed", "quest_unlocked"]:
+		if qs.has_signal(sig) and not qs.is_connected(sig, _on_quest_marker_changed):
+			qs.connect(sig, _on_quest_marker_changed)
+
+
+func _on_quest_marker_changed(_a: Variant = null, _b: Variant = null, _c: Variant = null, _d: Variant = null) -> void:
+	_refresh_quest_marker()
+
+
+func _refresh_quest_marker() -> void:
+	if npc_data == null:
+		return
+	QuestGiverMarker.refresh(self)
+
+
+## The gold "!" above this NPC's head while they offer an available quest.
+func quest_giver_marker() -> Label3D:
+	return get_node_or_null(QuestGiverMarker.MARKER_NAME) as Label3D
 
 
 ## THE STAND LAW (the sideways capitol, measured in the real world): a body's
