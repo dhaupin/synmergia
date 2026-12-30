@@ -1,17 +1,26 @@
 #!/bin/sh
-# mesh_soak_ci.sh -- CI short soak + wide mesh rungs (T148-SYN-12RGA).
+# mesh_soak_ci.sh -- CI short soak + wide mesh rungs (T148-SYN-12RGA,
+# extended in T151-SYN-16B6T).
 #
 # Runs scripts/mesh_scale_harness.sh sequentially (the runner has a fixed CPU
 # and memory budget, so the rungs do not overlap) and summarizes each run's
 # logs with scripts/mesh_soak_summary.py:
 #   1. 6 shards x 100 clients = 600 clients @ 600 events/s, CHURN=1,
 #      SECONDS=${SOAK_SECONDS:-60} (short version of the 30 min soak);
-#   2. 10 shards x 60 clients = 600 clients @ 600 events/s, CHURN=1,
+#   2. stalled host: 6 x 100, CHURN=1, STALL_MS=250 freeze of the coordinator
+#      and shard_2, SECONDS=${STALL_SECONDS:-12}. Gated by the harness's
+#      stall checks (0 drops, 0 guest failures, stall seen, no recovery
+#      burst); the soak summary parser is not run on this rung because a
+#      freeze inside a tick legitimately makes that one tick exceed 50 ms.
+#   3. 10 shards x 60 clients = 600 clients @ 600 events/s, CHURN=1,
 #      SECONDS=${WIDE_SECONDS:-12};
-#   3. 20 shards x 30 clients = 600 clients @ 600 events/s, CHURN=1,
-#      SECONDS=${WIDE_SECONDS:-12}.
-# Set RUN_WIDE=0 to skip the wide rungs. Logs live in a fresh mktemp dir and
-# are removed on success; on failure the path is printed for inspection.
+#   4. 20 shards x 30 clients = 600 clients @ 600 events/s, CHURN=1,
+#      SECONDS=${WIDE_SECONDS:-12};
+#   5. 10 shards x 100 clients = 1,000 clients @ 1,000 events/s, CHURN=1,
+#      SECONDS=${WIDE_SECONDS:-12} (scale round 8).
+# Set RUN_WIDE=0 to skip the wide rungs, RUN_STALL=0 to skip the stall rung,
+# or RUN_10X100=0 to skip the 1,000-client rung. Logs live in a fresh mktemp
+# dir and are removed on success; on failure the path is printed for inspection.
 set -eu
 
 ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -20,8 +29,11 @@ if ! command -v godot >/dev/null 2>&1 && [ -x "$HOME/.local/bin/godot" ]; then
 	export PATH
 fi
 SOAK_SECONDS=${SOAK_SECONDS:-60}
+STALL_SECONDS=${STALL_SECONDS:-12}
 WIDE_SECONDS=${WIDE_SECONDS:-12}
 RUN_WIDE=${RUN_WIDE:-1}
+RUN_STALL=${RUN_STALL:-1}
+RUN_10X100=${RUN_10X100:-1}
 MAX_RSS_DRIFT_MB=${MAX_RSS_DRIFT_MB:-64}
 MAX_COORDINATOR_DRIFT_MB=${MAX_COORDINATOR_DRIFT_MB:-32}
 MAX_SHARD_DRIFT_MB=${MAX_SHARD_DRIFT_MB:-64}
@@ -71,8 +83,26 @@ run_rung() {
 }
 
 run_rung "soak_6x100" 6 100 100 "$SOAK_SECONDS" 1
+if [ "$RUN_STALL" = "1" ]; then
+	_rundir="$LOGROOT/stall_6x100"
+	mkdir -p "$_rundir"
+	echo "[ci-soak] === stall_6x100: shards=6 clients_per_shard=100 events_per_shard_per_sec=100 seconds=$STALL_SECONDS churn=1 stall_ms=250 stall_at_s=5 shard_index=2 ==="
+	_hlog="$_rundir/harness.log"
+	if ! TMPDIR="$_rundir" KEEP_LOGS=1 SHARDS=6 CLIENTS_PER_SHARD=100 \
+		EVENTS_PER_SEC=100 SECONDS="$STALL_SECONDS" CHURN=1 \
+		STALL_MS=250 STALL_AT_S=5 STALL_SHARD_INDEX=2 \
+		sh "$ROOT_DIR/scripts/mesh_scale_harness.sh" >"$_hlog" 2>&1; then
+		cat "$_hlog" || true
+		echo "[ci-soak] stall harness failed (logs in $_rundir)"
+		exit 1
+	fi
+	cat "$_hlog"
+fi
 if [ "$RUN_WIDE" = "1" ]; then
 	run_rung "wide_10x60" 10 60 60 "$WIDE_SECONDS" 1
 	run_rung "wide_20x30" 20 30 30 "$WIDE_SECONDS" 1
+fi
+if [ "$RUN_10X100" = "1" ]; then
+	run_rung "wide_10x100" 10 100 100 "$WIDE_SECONDS" 1
 fi
 echo "[ci-soak] all requested mesh rungs PASS"

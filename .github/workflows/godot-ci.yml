@@ -211,11 +211,13 @@ jobs:
           done
 
   mesh-soak:
-    # T148-SYN-12RGA: short version of the 6x100 @ 600 events/s churn soak
-    # plus the wide-mesh rungs (10x60 and 20x30, 600 clients each). Runs in
-    # parallel with the Godot test groups and does not wait for plan: its
-    # workload is fixed, not selected from the diff. The 60 s soak rung and
-    # the two 12 s wide rungs fit well inside the 20 min job budget.
+    # T148-SYN-12RGA + T151-SYN-16B6T: short version of the 6x100 @ 600
+    # events/s churn soak, the 250 ms coordinator+shard freeze recovery rung,
+    # the wide-mesh rungs (10x60 and 20x30, 600 clients each), and the
+    # 10x100 = 1,000 clients @ 1,000 events/s rung. Runs in parallel with the
+    # Godot test groups and does not wait for plan: its workload is fixed,
+    # not selected from the diff. All rungs use the minimal scale shard
+    # project and fit inside the 20 min job budget.
     runs-on: ubuntu-latest
     timeout-minutes: 20
     name: mesh soak (6x100 + wide)
