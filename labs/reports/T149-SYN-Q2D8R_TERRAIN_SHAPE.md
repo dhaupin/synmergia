@@ -300,8 +300,21 @@ the web pack, the gates and the tests below were re-run.
 - `scripts/test_select.sh --explain --files <changed files>`: smoke, world,
   data, economy (and `all` for `scripts/testsets.conf`). The runner on those
   four sets on the final tree was still running when the local work stopped
-  (86+ tests passed, 0 failed, shared-VM contention); the PR CI run is the
+  (124 tests passed, 0 failed, shared-VM contention); the PR CI run is the
   full check.
+- **After merging `origin/cairn` `733d6bc9`** (world lane round 19 T153,
+  scale rounds 8 and 9 T151): one conflict in `labs/TASKS.md` (both
+  sections kept), `scripts/testsets.conf` auto-merged; import exit 0 (0
+  ERROR), `--lint-sets` OK, `task_ids.py check` OK (114 rows, max T153),
+  `check_docs_links.py` OK (409 files), `test_terrain_shape_t149` 34/0.
+  Web pack re-exported after the merge: **36,487,248 bytes** (+69,584 over
+  T146's 36,417,664), `web/game.pck.hash` =
+  `a3ba868ccee7ddabf38bfbe3ec8069a88290b91577e640fdee1d3e286b5ecf33`
+  (pre-merge 36,449,576 bytes,
+  `976454f1a4cc39fb28933639debdba46335019ea82ec50f43c5ec91a6cd16c5f`).
+  `check:data`, codex graph, `verify:codex`, `tsc` and tresridge ran before
+  the merge; the merged commits touch no data record, TS file or
+  `game/data/shaders` file.
 
 ## 7. Where it still falls short
 

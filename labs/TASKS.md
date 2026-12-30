@@ -17493,6 +17493,15 @@ uniforms and the three other shaders have 0; `GRASS_BUDGET_MS` stays 3.0.
    four sets was still running when the local work stopped (86+ passed, 0
    failed); PR CI is the full check. The frames and section 5 receipts were
    taken before the fade fix (spawn/hill/lake sit in the zero-delta gate).
+   Merged `origin/cairn` `733d6bc9` (world lane round 19 T153, scale rounds
+   8-9 T151): one conflict in `labs/TASKS.md` (both kept), `testsets.conf`
+   auto-merged; import 0 errors, `--lint-sets` OK, task ids OK (114 rows,
+   max T153), docs links OK (409 files), `test_terrain_shape_t149` 34/0.
+   Pack re-exported after the merge: 36,487,248 bytes (+69,584),
+   `web/game.pck.hash`
+   `a3ba868ccee7ddabf38bfbe3ec8069a88290b91577e640fdee1d3e286b5ecf33`
+   (pre-merge 36,449,576 bytes,
+   `976454f1a4cc39fb28933639debdba46335019ea82ec50f43c5ec91a6cd16c5f`).
 7. **STILL SHORT.** The cliff/valley frames read as a smooth shaded
    grey-blue hillside, not layered cracked rock: the near splat patch (60 m)
    covers the wall only in `cliffclose`, which is backlit and shaded, and the
