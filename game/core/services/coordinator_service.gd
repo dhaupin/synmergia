@@ -108,6 +108,12 @@ var _coord_tick_last_us: int = 0
 var _coord_tick_max_us: int = 0
 var _coord_tick_over_budget: int = 0
 var _coord_route_batch_max: int = 0
+## Phase maxima inside coordinator_tick (ingest / poll / route / publish) so
+## a slow tick can be attributed without re-running under a profiler.
+var _coord_phase_ingest_max_us: int = 0
+var _coord_phase_poll_max_us: int = 0
+var _coord_phase_route_max_us: int = 0
+var _coord_phase_publish_max_us: int = 0
 
 ## Runtime autoload lookup (script-mode-safe; bare identifiers fail to
 ## compile in --script mode where autoloads are not registered).
@@ -739,17 +745,41 @@ func shard_topic(shard_id: String) -> String:
 func coordinator_tick() -> Dictionary:
 	var t0: int = Time.get_ticks_usec()
 	_ingest_mesh_mail()
+	var t_ingest: int = Time.get_ticks_usec()
+	var t_poll: int = t_ingest
+	var t_route: int = t_ingest
+	var t_publish: int = t_ingest
 	var routed: int = 0
 	var dropped: int = 0
 	var by_player: int = 0
 	var by_shard: int = 0
 	var roster: int = 0
 	var batch_size: int = 0
+	var ingest_io_us: int = 0
+	var ingest_parse_us: int = 0
+	var ingest_lines: int = 0
+	var ingest_bytes: int = 0
+	var read_io_us: int = 0
+	var read_parse_us: int = 0
+	var read_lines: int = 0
+	var read_bytes: int = 0
 	var active = bus()
+	if active != null and active.has_method("get_poll_debug"):
+		var dbg_in: Dictionary = active.get_poll_debug()
+		ingest_io_us = int(dbg_in.get("io_us", 0))
+		ingest_parse_us = int(dbg_in.get("parse_us", 0))
+		ingest_lines = int(dbg_in.get("lines", 0))
+		ingest_bytes = int(dbg_in.get("bytes", 0))
 	if active != null:
 		# A shard may publish one envelope or an Array of envelopes per tick;
 		# flatten both so the coordinator routes event by event either way.
 		var raw_batch: Array = active.poll(ROUTE_TOPIC)
+		if active.has_method("get_poll_debug"):
+			var dbg_rd: Dictionary = active.get_poll_debug()
+			read_io_us = int(dbg_rd.get("io_us", 0))
+			read_parse_us = int(dbg_rd.get("parse_us", 0))
+			read_lines = int(dbg_rd.get("lines", 0))
+			read_bytes = int(dbg_rd.get("bytes", 0))
 		var batch: Array = []
 		for item in raw_batch:
 			if item is Array:
@@ -759,11 +789,11 @@ func coordinator_tick() -> Dictionary:
 		batch_size = batch.size()
 		if batch_size > _coord_route_batch_max:
 			_coord_route_batch_max = batch_size
+		t_poll = Time.get_ticks_usec()
 		# Outbound envelopes are grouped per target shard and published as one
 		# Array per target per tick: same per-event routing, 2 socket writes a
 		# tick instead of one per event (keeps the 20 Hz budget at 5000/s).
 		var groups: Dictionary = {}
-		var group_meta: Dictionary = {}
 		for raw in batch:
 			if not (raw is Dictionary):
 				dropped += 1
@@ -828,24 +858,44 @@ func coordinator_tick() -> Dictionary:
 				"hlc_timestamp": int(msg.get("hlc_timestamp", 0)),
 				"routed_by": resolved_by,
 			}
-			if not groups.has(target_shard):
-				groups[target_shard] = []
-				group_meta[target_shard] = {"player": 0, "shard": 0}
-			groups[target_shard].append(routed_ev)
+			# One compact [events, by_player, by_shard] bucket per target shard:
+			# fewer per-event Dictionary lookups than a parallel meta Dictionary.
+			var entry: Variant = groups.get(target_shard)
+			if entry == null:
+				entry = [[], 0, 0]
+				groups[target_shard] = entry
+			var bucket: Array = entry
+			var group_events: Array = bucket[0]
+			group_events.append(routed_ev)
 			if resolved_by == "player":
-				group_meta[target_shard]["player"] = int(group_meta[target_shard]["player"]) + 1
+				bucket[1] = int(bucket[1]) + 1
 			else:
-				group_meta[target_shard]["shard"] = int(group_meta[target_shard]["shard"]) + 1
+				bucket[2] = int(bucket[2]) + 1
+		t_route = Time.get_ticks_usec()
 		for target_shard in groups:
-			var group: Array = groups[target_shard]
+			var bucket_out: Array = groups[target_shard]
+			var group: Array = bucket_out[0]
 			var delivered: int = active.publish(shard_topic(target_shard), group)
 			if delivered > 0:
 				routed += group.size()
-				by_player += int(group_meta[target_shard]["player"])
-				by_shard += int(group_meta[target_shard]["shard"])
+				by_player += int(bucket_out[1])
+				by_shard += int(bucket_out[2])
 			else:
 				dropped += group.size()
+		t_publish = Time.get_ticks_usec()
 	var tick_us: int = Time.get_ticks_usec() - t0
+	var ingest_us: int = t_ingest - t0
+	var poll_us: int = t_poll - t_ingest
+	var route_us: int = t_route - t_poll
+	var publish_us: int = t_publish - t_route
+	if ingest_us > _coord_phase_ingest_max_us:
+		_coord_phase_ingest_max_us = ingest_us
+	if poll_us > _coord_phase_poll_max_us:
+		_coord_phase_poll_max_us = poll_us
+	if route_us > _coord_phase_route_max_us:
+		_coord_phase_route_max_us = route_us
+	if publish_us > _coord_phase_publish_max_us:
+		_coord_phase_publish_max_us = publish_us
 	_coord_tick_count += 1
 	_coord_tick_last_us = tick_us
 	if tick_us > _coord_tick_max_us:
@@ -864,6 +914,18 @@ func coordinator_tick() -> Dictionary:
 		"by_shard": by_shard,
 		"roster": roster,
 		"batch": batch_size,
+		"ingest_us": ingest_us,
+		"ingest_io_us": ingest_io_us,
+		"ingest_parse_us": ingest_parse_us,
+		"ingest_lines": ingest_lines,
+		"ingest_bytes": ingest_bytes,
+		"poll_us": poll_us,
+		"read_io_us": read_io_us,
+		"read_parse_us": read_parse_us,
+		"read_lines": read_lines,
+		"read_bytes": read_bytes,
+		"route_us": route_us,
+		"publish_us": publish_us,
 		"tick_us": tick_us,
 		"over_budget": tick_us > COORDINATOR_TICK_BUDGET_US,
 	}
@@ -881,6 +943,10 @@ func get_coordinator_stats() -> Dictionary:
 		"tick_max_us": _coord_tick_max_us,
 		"over_budget": _coord_tick_over_budget,
 		"batch_max": _coord_route_batch_max,
+		"phase_ingest_max_us": _coord_phase_ingest_max_us,
+		"phase_poll_max_us": _coord_phase_poll_max_us,
+		"phase_route_max_us": _coord_phase_route_max_us,
+		"phase_publish_max_us": _coord_phase_publish_max_us,
 		"budget_ms": COORDINATOR_TICK_BUDGET_MS,
 		"budget_us": COORDINATOR_TICK_BUDGET_US,
 		"registered_shards": _shards.size(),

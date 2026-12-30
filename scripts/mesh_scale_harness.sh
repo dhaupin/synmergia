@@ -1,12 +1,14 @@
 #!/bin/sh
 # mesh_scale_harness.sh -- the shard fan-out / coordinator routing harness for
-# scale round 4 item 3 (T144-SYN-EMGD9).
+# scale rounds 4-6 (T144-SYN-EMGD9, T147-SYN-FJ4ZX).
 #
 # Full target topology: 50 shard processes x 100 seats = 5000 real clients,
 # with one coordinator process routing cross-shard traffic. This runner has
 # only 2 cores and about 4 GiB RAM, so the harness takes SHARDS and
 # CLIENTS_PER_SHARD and can be run at smaller rungs honestly:
 #   SHARDS=2 CLIENTS_PER_SHARD=100 sh scripts/mesh_scale_harness.sh
+#   SHARDS=2 CLIENTS_PER_SHARD=250 EVENTS_PER_SEC=250 sh scripts/mesh_scale_harness.sh
+#   SHARDS=1 CLIENTS_PER_SHARD=300 EVENTS_PER_SEC=300 sh scripts/mesh_scale_harness.sh
 #   SHARDS=50 CLIENTS_PER_SHARD=100 sh scripts/mesh_scale_harness.sh   # full target (big host)
 #
 # Real pieces (no mock shards):
@@ -15,39 +17,68 @@
 #     to the TCP bus (SHARD_BUS_BACKEND=tcp) and ticking coordinator_tick()
 #     at 20 Hz;
 #   - SHARDS Godot shard processes, each running the real NetworkManager ENet
-#     server (MAX_PLAYERS = 100 seats) and the real scoped AOI/delta 20 Hz
-#     broadcast for its real ENet clients, with SHARD_ID=shard_N;
+#     server and the real scoped AOI/delta 20 Hz broadcast for its real ENet
+#     clients, with SHARD_ID=shard_N. The harness passes --seat_cap=CLIENTS_PER_SHARD
+#     so the shard process overrides NetworkManager.MAX_PLAYERS for that test
+#     process only (production default stays GameConfig 100; harness bound 512);
 #   - one guest process per shard holding CLIENTS_PER_SHARD real ENet peers
 #     (nm_scale_client.gd, --churn=$CHURN; with CHURN=1 the guests really
-#     leave and rejoin for the whole run and each shard emits cross-shard
-#     route requests while it has live peers).
+#     leave and rejoin for the whole run and each shard emits route requests
+#     while it has live peers).
+#
+# SHARDS=1 is a SELF-ROUTED rung, not cross-shard traffic: the single shard
+# targets itself, the coordinator still resolves and routes every request
+# (real roster and explicit target shard), and the harness labels the run
+# self_routed=1 and checks routed_same_source instead of routed_foreign.
+# SHARDS>=2 keeps the strict cross-shard foreign-source check unchanged.
 #
 # Non-loopback addresses (T145-SYN-4BFK9): MESH_BROKER_HOST is the dial
 # address given to the coordinator and shards (default 127.0.0.1),
 # MESH_BROKER_BIND is the broker listen address (default MESH_BROKER_HOST),
 # GUEST_HOST (optional) is passed to nm_scale_client.gd as --host=<addr> so
 # real ENet guests can connect to a shard on a non-loopback address.
+# GUEST_PROJECT (default $GAME_DIR) and GUEST_SCRIPT (default the absolute
+# path $GAME_DIR/tests/support/nm_scale_client.gd) select the Godot project
+# and script for the guest processes. A minimal guest project with no game
+# autoloads can be passed as GUEST_PROJECT with the absolute GUEST_SCRIPT path
+# (the script must be a filesystem path, not res://, when the guest project
+# is not $GAME_DIR).
+#
+# Scheduling isolation (T146-SYN-EZ9TX): the coordinator process runs at the
+# default priority while the broker, shard processes and guest processes are
+# launched with `nice -n $OTHER_NICE` (default 10). On a 2-core runner the 10
+# shard/guest processes otherwise preempt the control-plane coordinator tick
+# for 50-66 ms; the budget, tick rate, event rate and workload are unchanged.
 #
 # Cross-shard routing is real and cross-process: a shard publishes a route
 # request to the broker topic coordinator:route -> the coordinator tick
 # drains it, resolves the destination (roster target_player or explicit
 # target_shard) and publishes to coordinator:shard:<target> -> the target
 # shard process receives it on its own TCP connection and counts it (foreign
-# source check). EVENTS_PER_SEC is cross-shard events per second PER SHARD
-# (default 100 = one cross-shard event per seat per second once a shard is
-# full; at 50 shards that is the 5000 events/s target rate).
+# source check). EVENTS_PER_SEC is events per second PER SHARD (default 100 =
+# one event per seat per second once a shard is full; at 50 shards that is the
+# 5000 events/s target rate).
 #
 # The runner asserts:
-#   - every shard configured cap 100 and seated its CLIENTS_PER_SHARD real
-#     clients (sum peak peers == total clients, client join failures 0);
+#   - every shard advertises the requested CLIENTS_PER_SHARD seat cap and
+#     seated its CLIENTS_PER_SHARD real clients (sum peak peers == total
+#     clients, client join failures 0);
 #   - the coordinator registry saw all SHARDS shards and roster_peak reached
 #     the total client count;
-#   - routing is lossless and cross-shard: coordinator routed_total + dropped
-#     == emitted, dropped == 0, sum shard routed_received == routed_total,
-#     every received event came from another shard, both roster-resolved and
-#     explicit-target routes exercised;
+#   - routing is lossless: coordinator routed_total + dropped == emitted,
+#     dropped == 0, sum shard routed_received == routed_total, both
+#     roster-resolved and explicit-target routes exercised; for SHARDS>=2
+#     every received event came from another shard process, for SHARDS=1
+#     every received event returned from the same shard (self-routed);
 #   - the coordinator tick budget holds: tick p50 <= budget, tick p99 <=
-#     budget and 0 ticks over 50 ms (COORDINATOR_TICK_BUDGET_US).
+#     budget and 0 ticks over 50 ms (COORDINATOR_TICK_BUDGET_US);
+#   - the engine log stays clean: 0 `Invalid target peer` lines (a refused or
+#     removed peer left in SceneMultiplayer) and 0 `Unable to send packet`
+#     lines (a state RPC sent to a peer already in ENet disconnect handshake)
+#     across the coordinator, broker, shard and guest logs. The refused-peer
+#     lifecycle (SceneMultiplayer.disconnect_peer) and the skip-disconnecting
+#     guard in broadcast_world_state_scoped keep both at 0; the harness counts
+#     them and fails if they return.
 # The summary prints measured real clients beside the 5000 full target; it
 # never reports a topology that was not actually spawned.
 set -eu
@@ -57,14 +88,25 @@ GAME_DIR="$ROOT_DIR/game"
 GODOT_BIN=${GODOT_BIN:-godot}
 SHARDS=${SHARDS:-2}
 CLIENTS_PER_SHARD=${CLIENTS_PER_SHARD:-100}
+HARNESS_MAX_SEATS=${HARNESS_MAX_SEATS:-512}
 SECONDS_RUN=${SECONDS:-20}
 EVENTS_PER_SEC=${EVENTS_PER_SEC:-100}
 AOI_RADIUS=${AOI_RADIUS:-25}
 DELTA=${DELTA:-1}
 CHURN=${CHURN:-0}
+## Nice level for the broker, shards and guests (coordinator stays at 0).
+OTHER_NICE=${OTHER_NICE:-10}
 MESH_BROKER_HOST=${MESH_BROKER_HOST:-127.0.0.1}
 MESH_BROKER_BIND=${MESH_BROKER_BIND:-$MESH_BROKER_HOST}
 GUEST_HOST=${GUEST_HOST:-}
+## Scale round 6 (T147-SYN-FJ4ZX): guests run in the minimal
+## game/tests/support/scale_guest project (no game autoloads) and ONE guest
+## process holds the peers for every shard (--targets=PORT:COUNT,...). Set
+## GUEST_PROJECT=$GAME_DIR COMBINED_GUEST=0 to get the old one-full-project-
+## guest-per-shard behavior.
+GUEST_PROJECT=${GUEST_PROJECT:-$GAME_DIR/tests/support/scale_guest}
+GUEST_SCRIPT=${GUEST_SCRIPT:-$GAME_DIR/tests/support/nm_scale_client.gd}
+COMBINED_GUEST=${COMBINED_GUEST:-1}
 MEM_EVERY_MS=${MEM_EVERY_MS:-5000}
 KEEP_LOGS=${KEEP_LOGS:-0}
 STAMP=$$
@@ -118,15 +160,30 @@ case "$SHARDS" in ''|*[!0-9]*) refuse "SHARDS must be a positive integer (got '$
 case "$CLIENTS_PER_SHARD" in ''|*[!0-9]*) refuse "CLIENTS_PER_SHARD must be a positive integer (got '$CLIENTS_PER_SHARD')" ;; esac
 case "$EVENTS_PER_SEC" in ''|*[!0-9]*) refuse "EVENTS_PER_SEC must be a positive integer (got '$EVENTS_PER_SEC')" ;; esac
 case "$SECONDS_RUN" in ''|*[!0-9]*) refuse "SECONDS must be a positive integer (got '$SECONDS_RUN')" ;; esac
+case "$HARNESS_MAX_SEATS" in ''|*[!0-9]*) refuse "HARNESS_MAX_SEATS must be a positive integer (got '$HARNESS_MAX_SEATS')" ;; esac
+if [ "$HARNESS_MAX_SEATS" -lt 1 ] || [ "$HARNESS_MAX_SEATS" -gt 512 ]; then
+	refuse "HARNESS_MAX_SEATS=$HARNESS_MAX_SEATS is outside 1..512"
+fi
+case "$OTHER_NICE" in ''|*[!0-9]*) refuse "OTHER_NICE must be an integer 0..19 (got '$OTHER_NICE')" ;; esac
+if [ "$OTHER_NICE" -gt 19 ]; then
+	refuse "OTHER_NICE=$OTHER_NICE is outside 0..19 (nice range)"
+fi
 case "$CHURN" in 0|1) ;; *) refuse "CHURN must be 0 or 1 (got '$CHURN')" ;; esac
+case "$COMBINED_GUEST" in 0|1) ;; *) refuse "COMBINED_GUEST must be 0 or 1 (got '$COMBINED_GUEST')" ;; esac
 if [ -z "$MESH_BROKER_HOST" ] || [ -z "$MESH_BROKER_BIND" ]; then
 	refuse "MESH_BROKER_HOST and MESH_BROKER_BIND must be non-empty"
 fi
-if [ "$SHARDS" -lt 2 ]; then
-	refuse "SHARDS=$SHARDS: cross-shard routing needs at least 2 shard processes"
+if [ "$SHARDS" -lt 1 ]; then
+	refuse "SHARDS=$SHARDS must be >= 1"
 fi
-if [ "$CLIENTS_PER_SHARD" -lt 1 ] || [ "$CLIENTS_PER_SHARD" -gt "$CAP" ]; then
-	refuse "CLIENTS_PER_SHARD=$CLIENTS_PER_SHARD is outside 1..$CAP (NetworkManager.MAX_PLAYERS)"
+if [ "$CLIENTS_PER_SHARD" -lt 1 ] || [ "$CLIENTS_PER_SHARD" -gt "$HARNESS_MAX_SEATS" ]; then
+	refuse "CLIENTS_PER_SHARD=$CLIENTS_PER_SHARD is outside 1..$HARNESS_MAX_SEATS (harness seat cap; NetworkManager base default $CAP)"
+fi
+if [ ! -d "$GUEST_PROJECT" ]; then
+	refuse "GUEST_PROJECT=$GUEST_PROJECT is not a directory"
+fi
+if [ ! -f "$GUEST_SCRIPT" ]; then
+	refuse "GUEST_SCRIPT=$GUEST_SCRIPT is not a file (use an absolute path when GUEST_PROJECT is not game/)"
 fi
 if [ "$EVENTS_PER_SEC" -lt 1 ]; then
 	refuse "EVENTS_PER_SEC must be >= 1 (got $EVENTS_PER_SEC)"
@@ -186,10 +243,14 @@ GUEST_HOST_ARG=""
 if [ -n "$GUEST_HOST" ]; then
 	GUEST_HOST_ARG="--host=$GUEST_HOST"
 fi
-echo "[meshscale] config: shards=$SHARDS clients_per_shard=$CLIENTS_PER_SHARD total_real_clients=$TOTAL_CLIENTS full_target_clients=5000 events_per_sec_per_shard=$EVENTS_PER_SEC total_events_per_sec=$((SHARDS * EVENTS_PER_SEC)) seconds=$SECONDS_RUN churn=$CHURN aoi_radius=$AOI_RADIUS delta=$DELTA cap=$CAP broker_host=$MESH_BROKER_HOST broker_bind=$MESH_BROKER_BIND broker_port=$BROKER_PORT guest_host=${GUEST_HOST:-127.0.0.1}"
+SELF_ROUTED=0
+if [ "$SHARDS" -eq 1 ]; then
+	SELF_ROUTED=1
+fi
+echo "[meshscale] config: shards=$SHARDS clients_per_shard=$CLIENTS_PER_SHARD total_real_clients=$TOTAL_CLIENTS full_target_clients=5000 events_per_sec_per_shard=$EVENTS_PER_SEC total_events_per_sec=$((SHARDS * EVENTS_PER_SEC)) seconds=$SECONDS_RUN churn=$CHURN aoi_radius=$AOI_RADIUS delta=$DELTA base_cap=$CAP seat_cap=$CLIENTS_PER_SHARD broker_host=$MESH_BROKER_HOST broker_bind=$MESH_BROKER_BIND broker_port=$BROKER_PORT guest_host=${GUEST_HOST:-127.0.0.1} guest_project=$GUEST_PROJECT guest_script=$GUEST_SCRIPT combined_guest=$COMBINED_GUEST self_routed=$SELF_ROUTED other_nice=$OTHER_NICE"
 
 MESH_BROKER_HOST="$MESH_BROKER_HOST" MESH_BROKER_BIND="$MESH_BROKER_BIND" MESH_BROKER_PORT="$BROKER_PORT" \
-	python3 "$ROOT_DIR/srv/mesh-broker/main.py" >"$BROKER_LOG" 2>&1 &
+	nice -n "$OTHER_NICE" python3 "$ROOT_DIR/srv/mesh-broker/main.py" >"$BROKER_LOG" 2>&1 &
 BROKER_PID=$!
 wait_line "$BROKER_LOG" "$BROKER_PID" '^MESH BROKER READY' 100 || refuse "the mesh broker never became ready"
 
@@ -207,8 +268,9 @@ while [ "$i" -le "$SHARDS" ]; do
 	SLOG="$LOG_DIR/mesh_shard.$STAMP.$i.log"
 	SHARD_ID="shard_$i" SHARD_NAME="shard_$i" SHARD_BUS_BACKEND=tcp \
 		MESH_BROKER_HOST="$MESH_BROKER_HOST" MESH_BROKER_PORT="$BROKER_PORT" \
-		"$GODOT_BIN" --headless --path "$GAME_DIR" --script res://tests/support/mesh_shard.gd \
+		nice -n "$OTHER_NICE" "$GODOT_BIN" --headless --path "$GAME_DIR" --script res://tests/support/mesh_shard.gd \
 		-- --shard_id="shard_$i" --port="$PORT_I" --clients="$CLIENTS_PER_SHARD" \
+		--seat_cap="$CLIENTS_PER_SHARD" \
 		--hold="$((SECONDS_RUN + 45))" --events_per_sec="$EVENTS_PER_SEC" \
 		--target_shard="shard_$NEXT" --aoi_radius="$AOI_RADIUS" --delta="$DELTA" \
 		--churn="$CHURN" --mem_every_ms="$MEM_EVERY_MS" --settle_ms=1500 \
@@ -231,17 +293,35 @@ done
 # Let broker-side mesh registration and target-topic subscriptions settle.
 sleep 1
 
-i=1
-while [ "$i" -le "$SHARDS" ]; do
-	PORT_I=$(echo "$PORTS" | cut -d' ' -f$((i + 1)))
-	CLOG="$LOG_DIR/mesh_client.$STAMP.$i.log"
-	"$GODOT_BIN" --headless --path "$GAME_DIR" --script res://tests/support/nm_scale_client.gd \
-		-- --port="$PORT_I" --index="$i" --peers="$CLIENTS_PER_SHARD" \
-		--seconds="$SECONDS_RUN" --churn="$CHURN" --stagger_ms=0 $GUEST_HOST_ARG \
+if [ "$COMBINED_GUEST" = "1" ]; then
+	TARGETS=""
+	i=1
+	while [ "$i" -le "$SHARDS" ]; do
+		PORT_I=$(echo "$PORTS" | cut -d' ' -f$((i + 1)))
+		if [ -n "$TARGETS" ]; then
+			TARGETS="$TARGETS,"
+		fi
+		TARGETS="${TARGETS}${PORT_I}:${CLIENTS_PER_SHARD}"
+		i=$((i + 1))
+	done
+	CLOG="$LOG_DIR/mesh_client.$STAMP.1.log"
+	nice -n "$OTHER_NICE" "$GODOT_BIN" --headless --path "$GUEST_PROJECT" --script "$GUEST_SCRIPT" \
+		-- --targets="$TARGETS" --index=0 --seconds="$SECONDS_RUN" --churn="$CHURN" --stagger_ms=0 $GUEST_HOST_ARG \
 		>"$CLOG" 2>&1 &
 	CLIENT_PIDS="$CLIENT_PIDS $!"
-	i=$((i + 1))
-done
+else
+	i=1
+	while [ "$i" -le "$SHARDS" ]; do
+		PORT_I=$(echo "$PORTS" | cut -d' ' -f$((i + 1)))
+		CLOG="$LOG_DIR/mesh_client.$STAMP.$i.log"
+		nice -n "$OTHER_NICE" "$GODOT_BIN" --headless --path "$GUEST_PROJECT" --script "$GUEST_SCRIPT" \
+			-- --port="$PORT_I" --index="$i" --peers="$CLIENTS_PER_SHARD" \
+			--seconds="$SECONDS_RUN" --churn="$CHURN" --stagger_ms=0 $GUEST_HOST_ARG \
+			>"$CLOG" 2>&1 &
+		CLIENT_PIDS="$CLIENT_PIDS $!"
+		i=$((i + 1))
+	done
+fi
 
 for pid in $CLIENT_PIDS; do
 	code=0
@@ -292,19 +372,22 @@ if [ "$COORD_CODE" -ne 0 ]; then
 	refuse "the coordinator exited $COORD_CODE"
 fi
 
-python3 - "$COORD_LOG" "$BROKER_LOG" "$LOG_DIR" "$STAMP" "$SHARDS" "$CLIENTS_PER_SHARD" "$CAP" "$SECONDS_RUN" "$EVENTS_PER_SEC" "$CHURN" "$AOI_RADIUS" "$DELTA" "$BROKER_PORT" "$MESH_BROKER_HOST" "$MESH_BROKER_BIND" "${GUEST_HOST:-127.0.0.1}" <<'PY'
+python3 - "$COORD_LOG" "$BROKER_LOG" "$LOG_DIR" "$STAMP" "$SHARDS" "$CLIENTS_PER_SHARD" "$CAP" "$SECONDS_RUN" "$EVENTS_PER_SEC" "$CHURN" "$AOI_RADIUS" "$DELTA" "$BROKER_PORT" "$MESH_BROKER_HOST" "$MESH_BROKER_BIND" "${GUEST_HOST:-127.0.0.1}" "$OTHER_NICE" "$GUEST_PROJECT" "$GUEST_SCRIPT" "$COMBINED_GUEST" <<'PY'
 import os
 import re
 import sys
 
-(coord_log, broker_log, log_dir, stamp, shards, cps, cap, seconds,
+(coord_log, broker_log, log_dir, stamp, shards, cps, base_cap, seconds,
  events_per_sec, churn, aoi_radius, delta, broker_port, broker_host,
- broker_bind, guest_host) = sys.argv[1:]
+ broker_bind, guest_host, other_nice, guest_project, guest_script,
+ combined_guest_text) = sys.argv[1:]
+combined_guest = combined_guest_text == "1"
 shards = int(shards)
 cps = int(cps)
-cap = int(cap)
+base_cap = int(base_cap)
 seconds = float(seconds)
 events_per_sec = int(events_per_sec)
+self_routed = (shards == 1)
 total_clients = shards * cps
 total_events_target = int(shards * events_per_sec * seconds)
 FAIL = []
@@ -370,7 +453,8 @@ for i in range(1, shards + 1):
     shard_rows.append(kv(line))
 
 client_rows = []
-for i in range(1, shards + 1):
+guest_processes = 1 if combined_guest else shards
+for i in range(1, guest_processes + 1):
     path = os.path.join(log_dir, "mesh_client.%s.%d.log" % (stamp, i))
     text = read(path)
     line = first_line(text, "CLIENT RESULT ")
@@ -378,6 +462,24 @@ for i in range(1, shards + 1):
         fail_refused("client log %s holds no CLIENT RESULT line" % path,
                      [path, coord_log])
     client_rows.append(kv(line))
+
+# --- engine log noise ------------------------------------------------------
+# Count the two misleading engine signatures wherever they appear (raw line
+# counts; the Godot error line itself plus any backtrace is left in the log).
+noise_needles = {
+    "invalid_target_peer": "Invalid target peer",
+    "unable_to_send_packet": "Unable to send packet",
+}
+noise_counts = {key: 0 for key in noise_needles}
+noise_texts = [coord_text, broker_text]
+for i in range(1, shards + 1):
+    noise_texts.append(read(os.path.join(log_dir, "mesh_shard.%s.%d.log" % (stamp, i))))
+for i in range(1, guest_processes + 1):
+    noise_texts.append(read(os.path.join(log_dir, "mesh_client.%s.%d.log" % (stamp, i))))
+for text in noise_texts:
+    for key, needle in noise_needles.items():
+        noise_counts[key] += text.count(needle)
+noise_total = sum(noise_counts.values())
 
 # --- results, bus, cap -----------------------------------------------------
 check(True, "one coordinator result, %d shard results and %d guest results parsed" % (
@@ -387,9 +489,17 @@ check(coord.get("bus") == "tcp" and all(r.get("bus_id") == "tcp" for r in shard_
       "(coord=%s shards=%s)" % (coord.get("bus"), ",".join(str(r.get("bus_id")) for r in shard_rows)))
 check("MESH BROKER READY" in broker_text,
       "the Python TCP mesh broker started and logged MESH BROKER READY")
-check(cap == 100 and all(int(num(r, "cap", 0)) == 100 for r in shard_rows),
-      "every shard process advertises the 100-seat NetworkManager transport cap",
-      "(source cap %d, per-shard %s)" % (cap, ",".join(str(r.get("cap")) for r in shard_rows)))
+check(noise_total == 0,
+      "engine log stayed clean: no Invalid target peer or Unable to send packet lines",
+      "(invalid_target_peer=%d unable_to_send_packet=%d total=%d)" % (
+          noise_counts["invalid_target_peer"],
+          noise_counts["unable_to_send_packet"], noise_total))
+check(all(int(num(r, "cap", 0)) == cps for r in shard_rows)
+      and all(int(num(r, "base_cap", 0)) == base_cap for r in shard_rows),
+      "every shard process advertises the requested %d-seat cap (base NetworkManager default %d)" % (cps, base_cap),
+      "(per-shard cap=%s base_cap=%s)" % (
+          ",".join(str(r.get("cap")) for r in shard_rows),
+          ",".join(str(r.get("base_cap")) for r in shard_rows)))
 
 # --- seats and guests ------------------------------------------------------
 peaks = [int(num(r, "peak_peers", 0)) for r in shard_rows]
@@ -406,14 +516,28 @@ check(all(p == cps for p in peaks) and peak_sum == total_clients,
       "each shard seated %d real ENet clients (sum peak peers == %d)" % (cps, total_clients),
       "(per-shard peaks %s)" % ",".join(str(p) for p in peaks))
 if churn_on:
-    check(guest_joins > total_clients and all(int(num(r, "joins", 0)) > cps for r in client_rows),
+    per_guest_min = total_clients if combined_guest else cps
+    check(guest_joins > total_clients
+          and all(int(num(r, "joins", 0)) > per_guest_min for r in client_rows),
           "guest churn was real: every guest process left and rejoined peers",
-          "(client joins %d > %d, client leaves %d, shard joins %d, shard leaves %d)" % (
-              guest_joins, total_clients, guest_leaves, joins_sum, leaves_sum))
+          "(guest_processes=%d combined=%s client joins %d > %d, client leaves %d, shard joins %d, shard leaves %d)" % (
+              len(client_rows), combined_guest, guest_joins, total_clients,
+              guest_leaves, joins_sum, leaves_sum))
 else:
-    check(guest_joins == total_clients and all(int(num(r, "joins", 0)) == cps for r in client_rows),
-          "every guest process joined all of its %d peers" % cps,
-          "(client joins %d, shard joins %d)" % (guest_joins, joins_sum))
+    per_guest_exact = total_clients if combined_guest else cps
+    check(guest_joins == total_clients
+          and all(int(num(r, "joins", 0)) == per_guest_exact for r in client_rows),
+          "every guest process joined all of its %d peers" % per_guest_exact,
+          "(guest_processes=%d combined=%s client joins %d, shard joins %d)" % (
+              len(client_rows), combined_guest, guest_joins, joins_sum))
+if combined_guest:
+    check(all(int(num(r, "target_ports", 0)) == shards for r in client_rows),
+          "the combined guest process held peers for all %d shard ports" % shards,
+          "(target_ports=%s)" % ",".join(str(r.get("target_ports")) for r in client_rows))
+else:
+    check(all(int(num(r, "target_ports", 0)) == 1 for r in client_rows),
+          "each guest process held peers for one shard port",
+          "(target_ports=%s)" % ",".join(str(r.get("target_ports")) for r in client_rows))
 if churn_on:
     # Under churn a peer can reconnect while all 100 seats are occupied (an
     # old close still in flight); NetworkManager's bounded join queue may
@@ -461,8 +585,8 @@ foreign = sum(int(num(r, "routed_foreign", 0)) for r in shard_rows)
 pub_fail = sum(int(num(r, "route_publish_fail", 0)) for r in shard_rows)
 
 check(emitted > 0 and pub_fail == 0,
-      "shards emitted cross-shard route requests into coordinator:route",
-      "(emitted=%d publish_fail=%d)" % (emitted, pub_fail))
+      "shards emitted route requests into coordinator:route",
+      "(emitted=%d publish_fail=%d self_routed=%s)" % (emitted, pub_fail, self_routed))
 check(routed + dropped == emitted,
       "every emitted route request was either routed or counted dropped",
       "(emitted=%d routed=%d dropped=%d)" % (emitted, routed, dropped))
@@ -471,10 +595,19 @@ check(dropped == 0, "the coordinator dropped no route requests",
 check(received == routed,
       "every routed event reached its target shard process",
       "(coordinator routed=%d sum shard received=%d)" % (routed, received))
-check(foreign == received and all(int(num(r, "routed_received", 0)) > 0 for r in shard_rows),
-      "every received event came from another shard process (real cross-shard traffic)",
-      "(foreign=%d received=%d per-shard=%s)" % (
-          foreign, received, ",".join(str(r.get("routed_received")) for r in shard_rows)))
+same_source = sum(int(num(r, "routed_same_source", 0)) for r in shard_rows)
+if self_routed:
+    check(foreign == 0 and same_source == received
+          and all(int(num(r, "routed_received", 0)) > 0 for r in shard_rows),
+          "every routed event returned to the same shard process (self-routed rung, NOT cross-shard traffic)",
+          "(same_source=%d foreign=%d received=%d per-shard=%s)" % (
+              same_source, foreign, received,
+              ",".join(str(r.get("routed_received")) for r in shard_rows)))
+else:
+    check(foreign == received and all(int(num(r, "routed_received", 0)) > 0 for r in shard_rows),
+          "every received event came from another shard process (real cross-shard traffic)",
+          "(foreign=%d received=%d per-shard=%s)" % (
+              foreign, received, ",".join(str(r.get("routed_received")) for r in shard_rows)))
 check(by_player > 0 and by_shard > 0,
       "the coordinator resolved routes both by player roster and by explicit target shard",
       "(by_player=%d by_shard=%d roster_messages=%d)" % (by_player, by_shard, roster_msgs))
@@ -501,8 +634,9 @@ route_p99 = num(coord, "route_tick_p99_us", -1)
 route_max = num(coord, "route_tick_max_us", -1)
 route_over = int(num(coord, "route_tick_over_budget", 0))
 check(route_ticks > 0,
-      "the coordinator tick processed cross-shard route traffic at the target load",
-      "(route_ticks=%d routed=%d dropped=%d)" % (route_ticks, routed, dropped))
+      "the coordinator tick processed route traffic at the target load",
+      "(route_ticks=%d routed=%d dropped=%d self_routed=%s)" % (
+          route_ticks, routed, dropped, self_routed))
 check(0 <= route_p50 <= budget_us and 0 <= route_p99 <= budget_us and route_over == 0,
       "the coordinator tick budget holds at target load: route-tick p50 and p99 are under 50 ms with 0 ticks over",
       "(route_tick_p50=%.3f ms route_tick_p99=%.3f ms max=%.3f ms over=%d/%d)" % (
@@ -525,29 +659,38 @@ guest_join_max = max([num(r, "join_max_ms", -1) for r in client_rows] or [-1])
 coord_rss = int(num(coord, "rss_kb", -1))
 shard_rss = sum(int(num(r, "rss_kb", 0)) for r in shard_rows)
 guest_rss = sum(int(num(r, "rss_kb", 0)) for r in client_rows)
-print("[meshscale] target: shards=%d clients_per_shard=%d total_real_clients=%d full_target_clients=5000 events_per_sec_per_shard=%d total_events_per_sec=%d events_target_for_run=%d churn=%s aoi_radius=%s delta=%s broker_host=%s broker_bind=%s broker_port=%s guest_host=%s" % (
+print("[meshscale] target: shards=%d clients_per_shard=%d total_real_clients=%d full_target_clients=5000 events_per_sec_per_shard=%d total_events_per_sec=%d events_target_for_run=%d churn=%s aoi_radius=%s delta=%s base_cap=%d seat_cap=%d broker_host=%s broker_bind=%s broker_port=%s guest_host=%s guest_project=%s guest_script=%s combined_guest=%s self_routed=%s other_nice=%s" % (
     shards, cps, total_clients, events_per_sec, shards * events_per_sec,
     total_events_target, "on" if churn_on else "off", aoi_radius,
-    delta, broker_host, broker_bind, broker_port, guest_host))
+    delta, base_cap, cps, broker_host, broker_bind, broker_port, guest_host,
+    guest_project, guest_script, combined_guest, self_routed, other_nice))
 print("[meshscale] churn: enabled=%s guest_joins=%d guest_leaves=%d guest_failures=%d shard_joins=%d shard_leaves=%d roster_adds=%d roster_removes=%d roster_peak=%d" % (
     churn_on, guest_joins, guest_leaves, guest_failures, joins_sum,
     leaves_sum, shard_roster_adds, shard_roster_removes, roster_peak))
-print("[meshscale] seats/routing: peak_peers_sum=%d client_joins=%d client_failures=%d shards_seen=%d roster_peak=%d emitted=%d coordinator_routed=%d dropped=%d by_player=%d by_shard=%d roster_messages=%d batch_max=%s received=%d foreign=%d" % (
+print("[meshscale] seats/routing: peak_peers_sum=%d client_joins=%d client_failures=%d shards_seen=%d roster_peak=%d emitted=%d coordinator_routed=%d dropped=%d by_player=%d by_shard=%d roster_messages=%d batch_max=%s received=%d foreign=%d same_source=%d self_routed=%d" % (
     peak_sum, guest_joins, guest_failures, shards_seen, roster_peak,
     emitted, routed, dropped, by_player, by_shard, roster_msgs,
-    coord.get("batch_max"), received, foreign))
+    coord.get("batch_max"), received, foreign, same_source, self_routed))
 print("[meshscale] coordinator tick_us: p50=%s p99=%s max=%s over_budget=%d/%d budget_us=%d gap_max_us=%s" % (
     coord.get("tick_p50_us"), coord.get("tick_p99_us"), coord.get("tick_max_us"),
     over, ticks, budget_us, coord.get("tick_gap_max_us")))
 print("[meshscale] coordinator route-tick_us: p50=%s p99=%s max=%s over_budget=%d/%d budget_us=%d" % (
     coord.get("route_tick_p50_us"), coord.get("route_tick_p99_us"),
     coord.get("route_tick_max_us"), route_over, route_ticks, budget_us))
+print("[meshscale] coordinator phase_max_us: ingest=%s poll=%s route=%s publish=%s" % (
+    coord.get("phase_ingest_max_us"), coord.get("phase_poll_max_us"),
+    coord.get("phase_route_max_us"), coord.get("phase_publish_max_us")))
 print("[meshscale] shards tick_us: p50_max=%.1f p99_max=%.1f max=%.1f over_budget_total=%d/%d" % (
     shard_tick_p50, shard_tick_p99, shard_tick_max, shard_over, shard_ticks))
 print("[meshscale] guests: joins=%d leaves=%d failures=%d join_p50_ms_max=%s join_p99_ms_max=%s join_max_ms=%s" % (
     guest_joins, guest_leaves, guest_failures, guest_join_p50, guest_join_p99, guest_join_max))
-print("[meshscale] memory: coordinator_rss_kb=%d shards_rss_kb_sum=%d guests_rss_kb_sum=%d" % (
-    coord_rss, shard_rss, guest_rss))
+total_rss = coord_rss + shard_rss + guest_rss
+per_client_kb = total_rss / float(total_clients) if total_clients > 0 else -1.0
+print("[meshscale] memory: coordinator_rss_kb=%d shards_rss_kb_sum=%d guests_rss_kb_sum=%d total_rss_kb=%d per_client_kb=%.1f" % (
+    coord_rss, shard_rss, guest_rss, total_rss, per_client_kb))
+print("[meshscale] engine_noise: invalid_target_peer=%d unable_to_send_packet=%d total=%d" % (
+    noise_counts["invalid_target_peer"], noise_counts["unable_to_send_packet"],
+    noise_total))
 
 if FAIL:
     print("MESH SCALE HARNESS: FAIL (%d checks failed)" % len(FAIL))

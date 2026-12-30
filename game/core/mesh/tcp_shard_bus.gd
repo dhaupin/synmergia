@@ -20,6 +20,28 @@ var _peer: StreamPeerTCP = null
 var _healthy: bool = false
 var _rx_buf: PackedByteArray = PackedByteArray()
 var _inbox: Dictionary = {}  # topic -> Array of messages
+## Debug timings of the last _read_available() call (T146-SYN-EZ9TX): split
+## socket I/O from line parsing so a slow coordinator tick can be attributed.
+var _poll_io_last_us: int = 0
+var _poll_parse_last_us: int = 0
+var _poll_lines_last: int = 0
+var _poll_bytes_last: int = 0
+var _poll_io_max_us: int = 0
+var _poll_parse_max_us: int = 0
+var _poll_lines_max: int = 0
+var _poll_bytes_max: int = 0
+
+func get_poll_debug() -> Dictionary:
+	return {
+		"io_us": _poll_io_last_us,
+		"parse_us": _poll_parse_last_us,
+		"lines": _poll_lines_last,
+		"bytes": _poll_bytes_last,
+		"io_max_us": _poll_io_max_us,
+		"parse_max_us": _poll_parse_max_us,
+		"lines_max": _poll_lines_max,
+		"bytes_max": _poll_bytes_max,
+	}
 
 func get_id() -> String:
 	return "tcp"
@@ -120,11 +142,13 @@ func _send_line(obj: Dictionary) -> bool:
 func _read_available() -> void:
 	if _peer == null:
 		return
+	var t0: int = Time.get_ticks_usec()
 	_peer.poll()
 	if _peer.get_status() != StreamPeerTCP.STATUS_CONNECTED:
 		_healthy = false
 		return
 	var avail: int = _peer.get_available_bytes()
+	var bytes_read: int = 0
 	while avail > 0:
 		var chunk: Array = _peer.get_partial_data(avail)
 		if int(chunk[0]) != OK:
@@ -133,14 +157,22 @@ func _read_available() -> void:
 		if bytes.is_empty():
 			break
 		_rx_buf.append_array(bytes)
+		bytes_read += bytes.size()
 		if _rx_buf.size() > RX_BUFFER_MAX_BYTES:
 			_rx_buf = PackedByteArray()
 			return
 		avail = _peer.get_available_bytes()
+	var t1: int = Time.get_ticks_usec()
+	var lines: int = 0
+	# Scan with an offset and slice the consumed prefix ONCE at the end.
+	# The old loop did _rx_buf.slice(nl + 1) per line: O(n^2) copies on a
+	# churn-wave burst of hundreds of broker lines in one poll.
+	var start: int = 0
 	var nl: int = _rx_buf.find(10)
 	while nl >= 0:
-		var line_bytes: PackedByteArray = _rx_buf.slice(0, nl)
-		_rx_buf = _rx_buf.slice(nl + 1)
+		var line_bytes: PackedByteArray = _rx_buf.slice(start, nl)
+		start = nl + 1
+		lines += 1
 		var line: String = line_bytes.get_string_from_utf8().strip_edges()
 		if not line.is_empty():
 			var parsed: Variant = JSON.parse_string(line)
@@ -149,4 +181,19 @@ func _read_available() -> void:
 				if not _inbox.has(t):
 					_inbox[t] = []
 				_inbox[t].append(parsed.get("message"))
-		nl = _rx_buf.find(10)
+		nl = _rx_buf.find(10, start)
+	if start > 0:
+		_rx_buf = _rx_buf.slice(start)
+	var t2: int = Time.get_ticks_usec()
+	_poll_io_last_us = t1 - t0
+	_poll_parse_last_us = t2 - t1
+	_poll_lines_last = lines
+	_poll_bytes_last = bytes_read
+	if _poll_io_last_us > _poll_io_max_us:
+		_poll_io_max_us = _poll_io_last_us
+	if _poll_parse_last_us > _poll_parse_max_us:
+		_poll_parse_max_us = _poll_parse_last_us
+	if lines > _poll_lines_max:
+		_poll_lines_max = lines
+	if bytes_read > _poll_bytes_max:
+		_poll_bytes_max = bytes_read

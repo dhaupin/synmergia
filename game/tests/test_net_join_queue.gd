@@ -12,14 +12,21 @@
 ##     admitted (no peer_connected, not in connected_peers, position 1);
 ##   - a 4th peer with the queue full is refused at once with the exact reason
 ##     and timed_out=false, and its socket is disconnected after the 0.2 s
-##     refusal timer;
+##     refusal timer; the refused peer leaves SceneMultiplayer's peer set (no
+##     ghost target for later polls);
 ##   - closing one admitted peer promotes the queued 3rd peer into the freed
 ##     seat through the same admission door (peer_connected once,
 ##     peer_queue_promoted once, queue empty, live count back at the cap);
 ##   - a queued peer whose deadline passes gets the named refusal with
 ##     timed_out=true after about join_queue_timeout_ms, is never admitted,
-##     never emits peer_connected/peer_disconnected, and its socket closes;
+##     never emits peer_connected/peer_disconnected, its socket closes, and it
+##     leaves SceneMultiplayer's peer set (no ghost target for later polls);
 ##   - a queued peer that closes its own socket leaves the queue quietly;
+##   - scale round 5 (T146-SYN-EZ9TX): a harness-style GRACEFUL close
+##     (peer_disconnect() + keep polling until DISCONNECTED) frees the seat
+##     and promotes a queued waiter well inside the queue timeout, with no
+##     refusal; closing and immediately reconnecting hands the seat to the
+##     new peer the same way;
 ##   - stop_server clears the queue.
 ##
 ## Run: sh ./scripts/godot_test_runner.sh test_net_join_queue -j 1
@@ -143,6 +150,8 @@ func _run_legs() -> void:
 		await process_frame
 	_assert(not _ev["disconnected"].has(int(r4[0])),
 		"the never-admitted refused peer does NOT emit peer_disconnected")
+	_assert(not _nm.multiplayer.get_peers().has(int(r4[0])),
+		"the queue-full refused peer left SceneMultiplayer's peer set (no ghost target)")
 
 	# ---- leg 3: seat reservation promotes the oldest waiter ------------------
 	_clear_events()
@@ -157,8 +166,10 @@ func _run_legs() -> void:
 	_assert(_ev["connected"].filter(func(pid): return int(pid) == third_id).size() == 1,
 		"peer_connected fired once for the promoted peer")
 	var left3: Array = admitted.filter(func(pid): return not _nm.connected_peers.has(int(pid)))
+	var closed_p1_id: int = int(left3[0]) if not left3.is_empty() else -1
+	var p2_id: int = int(admitted[0]) if int(admitted[1]) == closed_p1_id else int(admitted[1])
 	_assert(_ev["disconnected"].size() == 1
-			and _ev["disconnected"].has(int(left3[0])) and int(left3[0]) != third_id,
+			and _ev["disconnected"].has(closed_p1_id) and closed_p1_id != third_id,
 		"peer_disconnected fired for the closed admitted peer only (%s)" % str(_ev["disconnected"]))
 	_assert(_nm.connected_peers.size() == CAP, "live count is back at the cap (%d)" % _nm.connected_peers.size())
 	_assert(p3.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED,
@@ -195,6 +206,8 @@ func _run_legs() -> void:
 		await process_frame
 	_assert(not _ev["disconnected"].has(fifth_id),
 		"after its disconnect the timed-out peer still never emits peer_disconnected")
+	_assert(not _nm.multiplayer.get_peers().has(fifth_id),
+		"the timed-out refused peer left SceneMultiplayer's peer set (no ghost target)")
 	_nm.join_queue_timeout_ms = FLOW_TIMEOUT_MS
 
 	# ---- leg 5: a waiter that closes its own socket leaves quietly ----------
@@ -211,6 +224,57 @@ func _run_legs() -> void:
 	_assert(not _ev["connected"].has(sixth_id) and not _ev["disconnected"].has(sixth_id),
 		"a waiter that leaves before admission emits neither peer_connected nor peer_disconnected")
 	_assert(_ev["refused"].is_empty(), "a waiter that leaves before the deadline is not refused")
+
+	# ---- leg 5b: graceful close (harness churn path) promotes the waiter ----
+	_clear_events()
+	var p8: ENetMultiplayerPeer = _connect()
+	var queued8: bool = await _until(func(): return _nm.get_join_queue_size() == 1, 3000)
+	_assert(queued8, "an 8th peer is queued before the graceful-close handoff")
+	var eighth_id: int = int(_nm._join_queue[0]) if queued8 else -1
+	var handoff0: int = Time.get_ticks_msec()
+	_graceful_close_peer(p3)
+	var handoff_ok: bool = await _until(
+		func(): return _nm.get_join_queue_size() == 0 and _nm.connected_peers.size() == CAP \
+			and _nm.connected_peers.has(eighth_id) and not _nm.connected_peers.has(third_id), 1500)
+	var handoff_ms: int = Time.get_ticks_msec() - handoff0
+	_assert(handoff_ok, "a graceful close frees the seat and promotes the queued waiter (handoff %d ms)" % handoff_ms)
+	_assert(handoff_ms < 1000,
+		"the graceful-close handoff finished well before the %d ms queue timeout (took %d ms)" % [FLOW_TIMEOUT_MS, handoff_ms])
+	_assert(_ev["refused"].is_empty(),
+		"the graceful-close handoff refused nobody (%d refusals)" % _ev["refused"].size())
+	_assert(_ev["promoted"].has(eighth_id), "peer_queue_promoted fired for the waiter admitted by the graceful close")
+	_assert(_ev["disconnected"].has(third_id), "peer_disconnected fired for the gracefully closed peer")
+	var p3_gone: bool = await _until(
+		func(): return p3.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED, 1000)
+	_assert(p3_gone, "the gracefully closed socket reached DISCONNECTED (status %d)" % p3.get_connection_status())
+
+	# ---- leg 5c: close and immediately reconnect hands the seat over --------
+	_clear_events()
+	var reconnect0: int = Time.get_ticks_msec()
+	_graceful_close_peer(p2)
+	var p9: ENetMultiplayerPeer = _connect()
+	var handover_ok: bool = await _until(
+		func(): return _nm.get_join_queue_size() == 0 and _nm.connected_peers.size() == CAP \
+			and not _nm.connected_peers.has(p2_id) and p9 != null \
+			and p9.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED, 1500)
+	var reconnect_ms: int = Time.get_ticks_msec() - reconnect0
+	var after_ids: Array = _nm.connected_peers.keys()
+	after_ids.sort()
+	var new_id: int = -1
+	for raw_id in after_ids:
+		if int(raw_id) != eighth_id:
+			new_id = int(raw_id)
+	_assert(handover_ok and new_id >= 0,
+		"closing a peer and reconnecting right away hands the seat to the new peer (%d ms)" % reconnect_ms)
+	_assert(reconnect_ms < 1000,
+		"the close+reconnect handoff finished well before the %d ms queue timeout (took %d ms)" % [FLOW_TIMEOUT_MS, reconnect_ms])
+	_assert(_ev["refused"].is_empty(),
+		"the close+reconnect handoff refused nobody (%d refusals)" % _ev["refused"].size())
+	_assert(new_id >= 0 and _ev["connected"].has(new_id),
+		"peer_connected fired for the new peer that took the freed seat")
+	var p2_gone: bool = await _until(
+		func(): return p2.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED, 1000)
+	_assert(p2_gone, "the old peer's socket reached DISCONNECTED after the handoff (status %d)" % p2.get_connection_status())
 
 	# ---- leg 6: stop_server clears the waiting queue -------------------------
 	_clear_events()
@@ -241,6 +305,19 @@ func _close_peer(p: ENetMultiplayerPeer) -> void:
 	var index: int = _peers.find(p)
 	if index >= 0:
 		_peers[index] = null
+
+
+## Harness-style graceful close (nm_scale_client.gd): request an ENet
+## disconnect and keep the peer in _peers so _until keeps polling it until
+## the server acknowledges DISCONNECT (status becomes DISCONNECTED).
+func _graceful_close_peer(p: ENetMultiplayerPeer) -> void:
+	if p == null:
+		return
+	if p.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED and p.get_peer(1) != null:
+		var ep: ENetPacketPeer = p.get_peer(1)
+		ep.peer_disconnect()
+	else:
+		_close_peer(p)
 
 
 func _until(cond: Callable, max_ms: int) -> bool:

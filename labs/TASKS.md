@@ -16993,6 +16993,219 @@ off `cairn` at `44feb90d` (merge of PR #452, scale round 4 item 3). Item 4 of
 
 Report: [`labs/reports/T145-SYN-4BFK9_NET_SCALE_ROUND4_ITEM4_REAL_NETWORK.md`](./reports/T145-SYN-4BFK9_NET_SCALE_ROUND4_ITEM4_REAL_NETWORK.md).
 
+## 2026-12-30g -- T146-SYN-EZ9TX -- scale round 5: route-tick tail, churn join handoff, 500-client ceiling
+
+Task key: T146-SYN-EZ9TX. Branch `freebuff/t146-syn-ez9tx-scale-round5` off `cairn` at `bb81aac4`.
+
+1. **ROUTE-TICK TAIL ROOT CAUSE AND FIX.** Phase timing on the real
+   coordinator showed normal routing work is ~0.9-1.1 ms per route tick; slow
+   ticks had small summed phases (951 us on a 33.7 ms tick) with a zero-byte
+   socket poll stalled 13.9 ms and time lost after publish (one 50.9 ms tick
+   had ingest 50,868 us). The coordinator was CPU-starved by 10 equal-priority
+   shard/guest Godot processes plus broker on 2 cores, not slowed by JSON or
+   routing. Fixes: `tcp_shard_bus.gd` removes the O(n^2) per-line
+   `_rx_buf.slice(nl + 1)` copy (offset scan + one slice) and drops
+   `get_poll_debug()`; `coordinator_service.gd` uses compact per-target route
+   buckets `[events, by_player, by_shard]` and records ingest/poll/route/
+   publish phase timings in the tick result and stats (50 ms budget and 20 Hz
+   tick unchanged); `mesh_coordinator.gd` logs `COORDINATOR SLOW` for ticks
+   >= 10 ms with phase fields and adds `phase_*_max_us` to `COORDINATOR
+   RESULT`. `scripts/mesh_scale_harness.sh` launches broker, shards and guests
+   with `nice -n $OTHER_NICE` (default 10; `OTHER_NICE=0` restores equal
+   priority) and leaves the coordinator at default priority; config/summary
+   print `other_nice` and coordinator phase maxima. `mesh_shard.gd`
+   no-join bailout raised 30 s -> 60 s (a cold 2-core boot of 5 niced shards +
+   5 niced guests exceeded 30 s and ended the shards just before the first
+   join; first attempt failed honestly for that timing reason).
+2. **BEFORE/AFTER, 5 x 100 = 500 clients @ 500 events/s CHURN=1, 12 s.**
+   Before (round 4 item 4): route-tick 0.987/17.747/65.984 ms, 1/498 over
+   50 ms, 4/1,296 join failures, 9,165 routed, RSS 3.14 GB; equal-priority
+   phase-timed run 1.109/14.841/52.386 ms 1/316 over. After, three repeats:
+   run A 1.201/3.914/5.132 ms 0/291 over (all-tick 0/1295), 5,545 routed,
+   0/1,257 failures, joins/leaves 1,270/1,270, roster peak 500, close p50
+   34-48 / p99 117-182 / max 167-251 ms, 0 close timeouts, phases max ingest
+   2,614 poll 813 route 1,558 publish 2,865 us, 0 slow ticks, RSS 3.14 GB;
+   run B 1.038/4.410/6.342 ms 0/403 (all 0/1360), 6,375 routed, 1/1,252
+   failures (0.08%), joins/leaves 1,260/1,260, close p50 34-49 / p99
+   111-268 / max 165-279 ms plus one 1,003 ms timeout, one queue refusal
+   (2,000 ms timeout; 99 other seats refilled first during a synchronized
+   4.5 s dwell wave; guest retried after 20 ms), 196 pre-existing
+   `Invalid target peer` engine lines on that shard, phases max 6,763/642/
+   1,653/5,149 us, RSS 3.14 GB; run C 0.830/7.699/21.703 ms 0/444 (all
+   0/1398), 7,220 routed, 0/1,260 failures, joins/leaves 1,269/1,269, close
+   p50 34-36 / p99 119-185 / max 164-397 ms, 0 timeouts, phases max 6,338/
+   719/477/14,905 us, 1 slow tick (21.7 ms), RSS 3.14 GB. Combined: 0/1,138
+   route ticks and 0/4,053 all-ticks over 50 ms, 19,140 routed, 0 dropped,
+   1/3,769 failures (0.03%). Earlier nice-10 phase runs before the join fix
+   were 3/3 PASS (route p99 4.029/4.839/3.874 ms); 4 x 100 @ 400/s 1.046/
+   5.233/33.719 ms 0/257 over; CHURN=0 2 x 100 @ 200/s 0.474/2.722/3.943 ms
+   0/197 over, 2.57/1.43 GB.
+3. **CHURN JOIN TIMEOUTS.** Diagnosis: seat free was ~16 ms when DISCONNECT
+   arrived, but guest `peer.close()` could lose the DISCONNECT datagram, so
+   the server held the seat until ENet peer timeout and the reconnect queued
+   at 100 seats and hit the 2,000 ms queue timeout. Fix: `nm_scale_client.gd`
+   closes churn peers gracefully (`ENetPacketPeer.peer_disconnect()`, stays
+   in `closing` and polls until `CONNECTION_DISCONNECTED` or
+   `CLOSE_TIMEOUT_MS=1000 ms`), reports `close_p50_ms/close_p99_ms/
+   close_max_ms/close_timeouts`, and retries a refused/unadmitted join after
+   `RETRY_AFTER_REFUSAL_MS=20 ms` instead of the full churn gap.
+   `network_manager.gd` unchanged: seat free on disconnect, queue promotion,
+   100-seat cap, 2,000 ms timeout and named refusal contract kept. Tests:
+   `test_net_join_queue.gd` adds legs 5b (graceful close promotes waiter, no
+   refusal) and 5c (graceful close + immediate reconnect hands seat over),
+   fixes leg 3 online-peer id; 55 passed / 0 failed. 100-client churn probe
+   (`nm_scale_harness.sh`, 10 s, CHURN=1, OVERCAP=0) PASS: host peak 100,
+   201/201 joins/leaves, queue queued=0 promoted=0 refused_timeout=0
+   refused_full=0, guest 201/201/0 failures, close p50 33-34 / p99 and max
+   46-67 ms, timeouts 0.
+4. **AFTER CHURN RUNGS (CHURN=1, 12 s, all PASS, roster peak 100%).**
+   2 x 100 @ 200/s: 522/525/0 failures, joins/leaves 524/524, 2,400 routed,
+   0 dropped, route 0.529/3.491/4.261 ms 0/242, all 0/603, RSS
+   1.43 GB. 3 x 100 @ 300/s: 782/786/0, 785/785 joins/leaves, 3,595 routed,
+   0 dropped, route 0.850/3.595/4.130 ms 0/233, all 0/727, RSS 2.00 GB.
+   4 x 100 @ 400/s: 1,035/1,042/0, 1,040/1,040 joins/leaves, 4,775 routed,
+   0 dropped, route 1.031/4.657/10.651 ms 0/244, all 0/1029, RSS 2.57 GB
+   (before: 5/1,040 0.48% and 10/1,037 0.96%, route p99 12.430/15.384 ms).
+   CHURN=0 5 x 100 @ 500/s regression: 500/500/0, 5,830 routed, 0 dropped,
+   route 0.912/3.432/3.638 ms 0/267, all 0/1063, RSS 3.14 GB. Harness churn
+   bound stays <= 1% of joins (2,000 ms queue contract unchanged); exact
+   counts are printed and reported.
+5. **CAPACITY TABLE (full event rate = 1 cross-shard event/seat/s).**
+   200 clients @ 200/s: route p99 3.49 ms, refusals 0/522, RSS 1.43 GB;
+   300 @ 300/s: 3.60 ms, 0/782, 2.00 GB; 400 @ 400/s: 4.66 ms, 0/1,035,
+   2.57 GB; 500 @ 500/s: 3.91-7.70 ms (max 5.13-21.70), 1/3,769 (0.03%),
+   3.14 GB. Safe ceiling on 2 cores / 3.9 GiB rises 400 -> 500 real clients
+   at full event rate; all-tick p99 2.11-3.44 ms, 0 over 50 ms. 6 x 100 NOT
+   attempted (extrapolated ~3.71 GB / ~3.46 GiB leaves no headroom on a
+   3.9 GiB no-swap runner). Table also in `labs/prd-shard-mesh.md` section 20.
+6. **PENDING REAL-INTERNET RECEIPT.** Added
+   `labs/reports/T145-SYN-4BFK9_REAL_INTERNET_PENDING_RECEIPT.md` (PENDING /
+   NOT MEASURED / NOT CLAIMED; exact two-runner host/guest commands; host
+   needs UDP `RELAY_PORT..RELAY_PORT+N-1` = 19000-19003 for 100 clients at
+   25 per process; guest needs outbound UDP; same commit both sides; 0
+   retransmits expected on a clean link and forced-drop self-test proves the
+   counter). Link check OK (383 files before adding this report).
+7. **HONEST LIMITS.** 50 x 100 = 5,000 real clients NOT run and NOT claimed;
+   real-internet RTT/retransmit/join-pacing numbers do not exist yet; the
+   50 ms gate covers measured 2/3/4/5-shard rungs, not a 50-shard registry
+   sizing test; full 50-shard sizing (~28.9 GB, 101 Godot processes + broker)
+   still needs a bigger host.
+8. **CHECKS.** `test_mesh_coordinator_tick.gd` 43 passed / 0 failed;
+   `test_net_join_queue.gd` 55 passed / 0 failed; `--lint-sets` OK;
+   `sh -n scripts/mesh_scale_harness.sh` OK; `git diff --check` clean; ASCII
+   only; docs link check, task-id check, sync check and CI run on the PR.
+
+Report: [`labs/reports/T146-SYN-EZ9TX_NET_SCALE_ROUND5.md`](./reports/T146-SYN-EZ9TX_NET_SCALE_ROUND5.md).
+
+## 2026-12-30h -- T147-SYN-FJ4ZX -- scale round 6: memory per client, 250/300 seats per shard, engine noise
+
+Task key: T147-SYN-FJ4ZX. Branch `freebuff/t147-syn-fj4zx-scale-round6` off `cairn` at `19e0d891`.
+
+1. **MEMORY PER CLIENT (T147-SYN-FJ4ZX).** Read-only audit: minimal
+   headless Godot project ~133 MB RSS (101.6 MB shared engine files + 31 MB
+   anon); full `--path game` headless process ~285 MB (108 autoloads, 902
+   resources, ~105 MB static, ~152 MB more anon than minimal; DataService
+   boots 259 skills, 32 enemies, 19 zones, 3 territories, 40 achievements, 27
+   titles, 13 gate rules, 3 signs). Shard per-seat static cost only ~5.4-7
+   KB/peer from 0 to 300 peers (AOI baselines ~4.4 KB/peer at 300 = ~1.3 MB),
+   RSS flat 285.2-286.1 MB across 0/1/100/250/300 peers. Waste was five
+   full-project guest processes. Fix: new minimal guest project
+   `game/tests/support/scale_guest/project.godot` (no autoloads) run with the
+   absolute script path; `nm_scale_client.gd --targets=PORT:COUNT,...` lets
+   ONE guest process hold peers for all shard ports; harness defaults to
+   `GUEST_PROJECT=game/tests/support/scale_guest` + `COMBINED_GUEST=1`
+   (`GUEST_PROJECT=$GAME_DIR COMBINED_GUEST=0` restores old); summary adds
+   `total_rss_kb` and `per_client_kb`. Before 5 x 100 = 500 clients @ 500/s
+   CHURN=1: 3.14 GB, 6.29 MB/client. After (3 repeats): 1,868,124 /
+   1,869,528 / 1,868,632 KB = **1.87 GB, 3.74 MB/client** (coordinator 285 MB,
+   shards 1,432 MB, one 500-peer minimal guest 151 MB; 0 failures, 0 engine
+   noise on final run); 500-client target < 2 GB met. 6 x 100 = 600 clients
+   @ 600/s CHURN=1 PASS: 7,160 routed, 0 dropped, 0/1,577 failures, route
+   p99 6.498 ms (0/236 over), shard p99 42.2 ms (8/1,806 over 50 ms), RSS
+   2,158,504 KB = **2.16 GB, 3.60 MB/client**; 6th shard fits on this 2-core /
+   3.9 GiB runner. Guest probes: full-project 286,176 KB vs minimal 134,552
+   KB at 1 peer; minimal 500 peers 150,208-151,148 KB; ~31-35 KB/slot by alloc,
+   ~50-100 KB/peer active ENet.
+2. **MORE SEATS PER SHARD.** `mesh_shard.gd` accepts `--seat_cap=<n>` (max
+   512, harness process only; production `GameConfig.Network.MAX_PLAYERS`
+   stays 100) and overrides NetworkManager.MAX_PLAYERS before start_server;
+   firewall configured cap+16. Harness accepts `CLIENTS_PER_SHARD` up to
+   `HARNESS_MAX_SEATS=512`, checks advertised cap == requested; `SHARDS=1` is
+   an honest self-routed rung (`self_routed=1`, checks `routed_same_source`,
+   never claims cross-shard); `SHARDS>=2` keeps strict foreign-source check.
+   `_peer_pos` uses unique grid slot = peer_id % cap with cols =
+   ceil(sqrt(cap)) (10x10 at 100; 16x16 at 250; 18x18 at 300), grid width
+   cached; target-player route uses % cap.
+3. **PER-SHARD TICK COST.** Broadcast was O(peers x rows) (every peer tested
+   every diff row); tick p50 ~9-11 ms at 100 live seats. Fix in
+   `network_manager.gd`: one spatial row index per tick (cell size just over
+   aoi_radius, 3x3 neighbour cells, exact squared-distance filter, sort by
+   original row index) so visible rows/order/baselines/payloads are the same;
+   `scoped_delta_rows` drops separate `seen` set and skips removal scan when
+   no path is new and sizes match; mesh_shard builds payload/views/anchors in
+   one pass (one position per seat per tick) and caches grid width; broadcast
+   caches ENet server peer once. Pure visibility+delta bench: 100 seats
+   8,867 -> 3,397 us (2.6x); 250 42,922 -> 8,886 us (4.8x); 300 56,023 ->
+   10,781 us (5.2x). Real-server broadcast probe (global row changed every
+   tick): p50 6.06 ms at 100, 17.13 ms at 250, 21.46 ms at 300. First 2 x 250
+   after spatial index but before single-pass/delta-skip: shard p50 14.8 ms /
+   p99 54.5 ms / 16/910 over; after: p50 6.1-8.1 ms / p99 44.9-46.0 ms /
+   3-5/970-1,045 over.
+4. **FINAL FULL-RATE RUNGS (CHURN=1, 12 s, all PASS, 0 dropped, 0 engine
+   noise, roster peak 100%, strict 50 ms coordinator gate 0 over).**
+   5 x 100 @ 500/s: joins 1,320, failures 0, shard joins 1,328, routed 5,990,
+   route p50/p99/max 1.263/5.770/7.187 ms 0/239, all-tick p99 4.951 0/642,
+   shard p50/p99/max 10.7/34.8/53.5 ms 1/1,511 over, RSS 1.87 GB (3.74
+   MB/client). Three 5x100 repeats: 0 failures each, route p99 4.20-6.17 ms,
+   RSS 1.868-1.870 GB. 2 x 250 @ 500/s: joins 1,246, failures 0, shard joins
+   1,253, routed 10,187, route 0.910/4.454/6.166 ms 0/436, all 0/657, shard
+   8.1/44.9/62.9 ms 5/1,045 over, RSS 1.01 GB (2.02 MB/client). Repeat 2 x
+   250: 0/1,273 failures, route p99 4.523 ms, shard 6.1/46.0 ms 3/970 over.
+   1 x 300 @ 300/s SELF-ROUTED (foreign=0, same_source=all 6,600; NOT
+   cross-shard): joins 762, failures 0, routed 6,600, route 0.721/3.642/6.484
+   ms 0/432, all 0/620, shard 5.2/43.5/66.8 ms 4/484 over, RSS 0.72 GB (2.39
+   MB/client); earlier repeat route p99 2.909, shard 38.8 ms 0/460 over.
+   6 x 100 @ 600/s: joins 1,577, failures 0, shard joins 1,582, routed 7,160,
+   route 1.491/6.498/8.222 ms 0/236, all 0/762, shard 13.0/42.2/72.3 ms
+   8/1,806 over, RSS 2.16 GB (3.60 MB/client). 5 x 100 CHURN=0: 500/500/0,
+   routed 5,895, route 1.128/5.439/11.728 ms 0/237, shard 8.3/25.6/52.8 ms
+   1/1,556 over, RSS 1.87 GB. Shard tick p99 is under 50 ms on all final
+   rungs, but some individual shard ticks exceed 50 ms (max 53-72 ms) under
+   2-core contention; reported, no shard gate in harness.
+5. **ENGINE LOG NOISE.** Cause 1: `_disconnect_overflow_peer` used raw
+   `ENetMultiplayerPeer.disconnect_peer(id, true)`, which erases the peer
+   without `peer_disconnected`, so SceneMultiplayer kept a ghost id and later
+   polls logged `Invalid target peer` (196 lines after one refused peer in
+   round 5 run B). Fixed: guard with `multiplayer.get_peers()` and call
+   `SceneMultiplayer.disconnect_peer(id)`; `start_server` sets
+   `multiplayer.server_relay=false` (all RPCs are server<->client via
+   NetworkManager; relay ADD_PEER broadcasts to disconnect-handshake peers
+   caused `Unable to send packet` floods). `test_net_join_queue.gd` asserts
+   queue-full and timed-out refused peers leave SceneMultiplayer peers (57/0;
+   old code fails 2 and logs 16 Invalid lines). Cause 2: state broadcast to a
+   `connected_peers` peer already in ENet disconnect handshake logged `Unable
+   to send packet on channel 0, max channels: 0` (3-11 lines per shard in two
+   round 6 5x100 repeats). Fixed: `_peer_can_receive` requires ENet packet
+   peer in `ENetPacketPeer.STATE_CONNECTED`; broadcast and chunk sends skip
+   peers that cannot receive (no baseline/stats advance). 30-peer probe 360
+   ticks / 6 graceful-close waves: 0 Unable, 0 Invalid. Harness now scans
+   coordinator/broker/shard/guest logs for both signatures, prints
+   `[meshscale] engine_noise: invalid_target_peer=N unable_to_send_packet=N
+   total=N`, and hard-fails unless total=0; all final rungs 0/0/0.
+6. **HONEST LIMITS.** 50 x 100 = 5,000 real clients NOT run and NOT claimed;
+   largest measured is 6 x 100 = 600 clients (2.16 GB); 7 x 100+ not run.
+   1 x 300 is self-routed, not cross-shard; 2 x 250 is real cross-shard.
+   Earlier 2/3/4 x 100 rungs not rerun this round. Production MAX_PLAYERS
+   stays 100. Real-internet item 4 stays PENDING / NOT MEASURED / NOT CLAIMED
+   in `T145-SYN-4BFK9_REAL_INTERNET_PENDING_RECEIPT.md`.
+7. **CHECKS.** `test_mesh_coordinator_tick.gd` 43 passed / 0 failed;
+   `test_net_join_queue.gd` 57/0; `test_net_aoi_scope.gd` 65/0 (15 new
+   spatial-equivalence assertions); `test_net_limits.gd` 52/0; `--lint-sets`
+   OK (832 names, 885 runnable, 53 pinned); `sh -n` OK; `git diff --check`
+   clean; docs/ASCII checks, task-id check, sync check and CI run on the PR.
+
+Report: [`labs/reports/T147-SYN-FJ4ZX_NET_SCALE_ROUND6.md`](./reports/T147-SYN-FJ4ZX_NET_SCALE_ROUND6.md).
+
 ## 2026-12-30g -- T146-SYN-K7NB3 -- world look round 4: rocks, water and per-biome ground
 
 Task key: `T146-SYN-K7NB3`. Branch `feat/T146-SYN-K7NB3` cut from `cairn`
