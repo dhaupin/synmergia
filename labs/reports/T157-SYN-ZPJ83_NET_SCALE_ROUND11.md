@@ -1,7 +1,7 @@
 # T157-SYN-ZPJ83 -- Net scale round 11: strict 0-over ticks, 16 x 100 30-minute soak, flat memory, production profile drift guard
 
 Task key: T157-SYN-ZPJ83. Branch: `freebuff/T157-SYN-ZPJ83-scale-round11`
-(off `cairn` at `b7c3e9e0`). PR: TBD.
+(off `cairn` at `b7c3e9e0`). PR: #477.
 
 ## Result in one paragraph
 
