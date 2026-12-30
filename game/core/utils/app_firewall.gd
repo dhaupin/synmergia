@@ -20,7 +20,7 @@ const KV_TEMP_BAN_PREFIX: String = "firewall_temp_ban:"
 ## passed (the same defect player_titles, guilds, mail and housing each had).
 ## A ban keys off the ACCOUNT: one row covers every character of it, so a
 ## second character cannot walk past a ban its sibling earned.
-const BAN_STORE: String = "bans"
+const BAN_STORE_NAME: String = "bans"
 
 ## Generic gate lookup. AppFirewall is also instantiated in script-mode
 ## receipts where autoloads are absent, so a missing GateService fails open.
@@ -643,7 +643,7 @@ func get_ip_players(ip: String) -> Array:
 ## store NAME is stated once (a second `DictStore.new()` defaulted to
 ## "default" would silently be a second, non-durable book).
 func _ban_store() -> DictStore:
-	return DictStore.new(BAN_STORE)
+	return DictStore.new(BAN_STORE_NAME)
 
 ## The account a ban id belongs to, or "" when it cannot be resolved (script
 ## mode, an unknown id, or a ban issued before the account existed). An
