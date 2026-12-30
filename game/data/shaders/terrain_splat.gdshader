@@ -231,6 +231,10 @@ uniform vec3 u_puddle_tint = vec3(0.30, 0.40, 0.48);
 uniform float u_meadow_far : hint_range(0.0, 1.0) = 0.0;
 uniform float u_meadow_far_start : hint_range(1.0, 400.0) = 110.0;
 uniform float u_meadow_far_end : hint_range(2.0, 800.0) = 210.0;
+// PER-BIOME GROUND MIX (T146): 0 disables the near-field biome palette lean
+// (dry savanna gold/olive, lush near water, cold grey-green high ground, warm
+// gravel on the sand/litter strip). Bound by the clipmap at 1.0.
+uniform float u_ground_mix : hint_range(0.0, 1.0) = 1.0;
 
 varying vec3 v_world_pos;
 varying vec3 v_view_pos;
@@ -601,37 +605,83 @@ void fragment() {
 	// instead of one pale cutout band.
 	float hill_form = clamp((1.0 - dot(face_lit, wup)) * 4.5, 0.0, 1.0);
 	albedo.rgb *= mix(1.0, 1.0 - 0.42 * hill_form, far_mix);
-	// DISTANT MEADOW BLEND (T144): past the grass stop radius the ground
-	// reads as meadow colour from the splat, not bare scanned tile. It uses
-	// the SAME weights the grass law uses: the grass channel w.r, the splat
-	// wetness v_tint.a and tint v_tint.rgb into the GrassCarpet dryness law
-	// (moisture recovered from wet = 0.08 + 0.50 * moisture, plus the
-	// dry/lush patch field), so lush -> olive -> gold here agrees with the
-	// species of the near blades. Snow, trails and non-grass ground are left
-	// alone. Zero instances, zero extra texture fetches.
+	// PER-BIOME GROUND MIX (T146): the splat ground reads as its biome at
+	// every distance -- dry savanna gold and olive, lush green near water,
+	// colder grey-green on high ground, warm gravel on the sand / litter
+	// strip (the lake shore). Driven by the SAME inputs the grass law reads
+	// (grass share, wetness v_tint.a, tint warmth v_tint.rgb, the dry/lush
+	// patch field, sea altitude) plus the layer weights themselves, so the
+	// paint and the blades can never disagree about which biome a place is.
+	float bm_wet = clamp(v_tint.a, 0.0, 1.0);
+	float bm_moist = clamp((bm_wet - 0.08) / 0.50, 0.0, 1.0);
+	float bm_warm = (v_tint.r - 0.78 * v_tint.g) / 0.30;
+	float bm_dry = clamp(max(bm_warm, (0.66 - bm_moist) / 0.22), 0.0, 1.0);
+	if (bm_moist >= 0.68) {
+		bm_dry *= 0.35;
+	}
+	bm_dry = clamp(bm_dry * (1.0 - clamp((bm_wet - 0.55) / 0.20, 0.0, 1.0)) + (patch - 0.5) * 0.30, 0.0, 1.0);
+	float bm_high = 0.0;
+	if (u_sea_radius > 0.0) {
+		bm_high = smoothstep(60.0, 190.0, length(ppos) - u_sea_radius);
+	}
+	float bm_land = clamp(1.0 - snow_cover_w, 0.0, 1.0) * (1.0 - trail_cover);
+	float bm_g_dom = smoothstep(0.25, 0.75, w.r);
+	float bm_gr_dom = clamp(w.a + w2.x, 0.0, 1.0);
+	float bm_st_dom = clamp(w.b + w2.y, 0.0, 1.0);
+	if (u_ground_mix > 0.001) {
+		float gm = u_ground_mix * bm_land;
+		// Dry savanna: warm gold-olive lean on grass-dominant dry ground.
+		vec3 col_dry = albedo.rgb * vec3(1.12, 1.02, 0.74) + vec3(0.055, 0.042, 0.004) * bm_g_dom;
+		albedo.rgb = mix(albedo.rgb, col_dry, bm_dry * bm_g_dom * 0.62 * gm);
+		// Lush near water: deeper, cooler green.
+		vec3 col_lush = albedo.rgb * vec3(0.84, 1.07, 0.82);
+		albedo.rgb = mix(albedo.rgb, col_lush, smoothstep(0.50, 0.95, bm_moist) * smoothstep(0.15, 0.65, w.r) * 0.62 * gm);
+		// High ground: colder grey-green lean, rock and scree included.
+		vec3 col_high = mix(vec3(dot(albedo.rgb, vec3(0.299, 0.587, 0.114))), albedo.rgb, 0.70) * vec3(0.84, 0.96, 0.97);
+		albedo.rgb = mix(albedo.rgb, col_high, bm_high * (0.35 + 0.40 * bm_st_dom) * 0.78 * gm);
+		// Warm gravel on the sand / litter strip (the lake shore).
+		vec3 col_gravel = mix(vec3(dot(albedo.rgb, vec3(0.299, 0.587, 0.114))), albedo.rgb, 0.80) * vec3(1.15, 1.03, 0.82) + vec3(0.038, 0.026, 0.008);
+		albedo.rgb = mix(albedo.rgb, col_gravel, smoothstep(0.28, 0.70, bm_gr_dom) * (0.50 + 0.40 * bm_dry) * 0.80 * gm);
+	}
+	// DISTANT GROUND BLEND (T146, was T144's grass-only meadow blend): past
+	// the grass stop radius ALL the splat layers converge on the same biome
+	// palette the near ground reads (grass -> lush / olive / gold, sand +
+	// litter -> warm gravel, rock + scree -> cold grey-green stone, dirt ->
+	// warm earth), so non-grass layers get the far read too and no band edge
+	// opens on the gravel by the lake. Strength, start and end still come
+	// from the tier's grass stop radius; the hand-over breaks along the slow
+	// field so the change is organic, not a clean ring. Zero instances, zero
+	// extra texture fetches.
 	if (u_meadow_far > 0.001) {
 		float cam_m = length(vpos);
-		float far_w = smoothstep(u_meadow_far_start, u_meadow_far_end, cam_m);
-		float meadow_w = w.r * far_w * (1.0 - snow_cover_w) * (1.0 - trail_cover) * u_meadow_far;
-		if (meadow_w > 0.001) {
-			float m_wet = clamp(v_tint.a, 0.0, 1.0);
-			float m_moist = clamp((m_wet - 0.08) / 0.50, 0.0, 1.0);
-			float m_warm = (v_tint.r - 0.78 * v_tint.g) / 0.30;
-			float m_arid = (0.66 - m_moist) / 0.22;
-			float m_dry = clamp(max(m_warm, m_arid), 0.0, 1.0);
-			if (m_moist >= 0.68) {
-				m_dry *= 0.35;
-			}
-			m_dry *= 1.0 - clamp((m_wet - 0.55) / 0.20, 0.0, 1.0);
-			m_dry = clamp(m_dry + (patch - 0.5) * 0.30, 0.0, 1.0);
+		float far_break = (_macro_tone(field_p / (u_tile_meters * 3.3) + vec2(13.7, 4.9)) - 0.5) * (u_meadow_far_end - u_meadow_far_start) * 0.42;
+		float far_w = smoothstep(u_meadow_far_start, u_meadow_far_end, cam_m + far_break);
+		float far_k = far_w * (1.0 - snow_cover_w) * (1.0 - trail_cover) * u_meadow_far;
+		if (far_k > 0.001) {
+			float m_var = _macro_tone(field_p / (u_tile_meters * 2.1) + vec2(6.3, 4.1));
 			vec3 m_lush = vec3(0.24, 0.38, 0.15);
 			vec3 m_olive = vec3(0.50, 0.50, 0.24);
 			vec3 m_gold = vec3(0.72, 0.56, 0.28);
-			vec3 m_col = mix(m_lush, m_olive, smoothstep(0.24, 0.58, m_dry));
-			m_col = mix(m_col, m_gold, smoothstep(0.58, 0.86, m_dry));
-			float m_var = _macro_tone(field_p / (u_tile_meters * 2.1) + vec2(6.3, 4.1));
-			m_col *= 0.84 + 0.32 * m_var;
-			albedo.rgb = mix(albedo.rgb, m_col, meadow_w);
+			vec3 m_grass = mix(m_lush, m_olive, smoothstep(0.24, 0.58, bm_dry));
+			m_grass = mix(m_grass, m_gold, smoothstep(0.58, 0.86, bm_dry));
+			// High ground leans the meadow palette cold grey-green.
+			m_grass = mix(m_grass, m_grass * vec3(0.70, 0.92, 0.93) + vec3(0.06, 0.09, 0.08), bm_high * 0.62);
+			m_grass *= 0.84 + 0.32 * m_var;
+			// Warm gravel strip (sand + litter): sunlit ochre, muted when wet.
+			vec3 m_gravel = mix(vec3(0.60, 0.51, 0.37), vec3(0.74, 0.64, 0.46), m_var) * mix(1.0, 0.84, bm_moist);
+			// Stone (rock + scree): cold grey-green with a lichen lift.
+			vec3 m_stone = mix(vec3(0.43, 0.46, 0.43), vec3(0.52, 0.55, 0.50), m_var) * mix(1.0, 0.86, bm_high);
+			// Earth (dirt): warm packed soil.
+			vec3 m_earth = mix(vec3(0.36, 0.30, 0.20), vec3(0.42, 0.35, 0.24), m_var);
+			float w_grass = w.r;
+			float w_gravel = w.a + w2.x;
+			float w_stone = w.b + w2.y;
+			float w_earth = w.g;
+			float w_sum = max(w_grass + w_gravel + w_stone + w_earth, 0.001);
+			vec3 m_far = (m_grass * w_grass + m_gravel * w_gravel + m_stone * w_stone + m_earth * w_earth) / w_sum;
+			// Keep some of the tile's own breakup so far ground is not flat paint.
+			m_far = mix(m_far, albedo.rgb * 1.16 + m_far * 0.28, 0.22);
+			albedo.rgb = mix(albedo.rgb, m_far, far_k);
 		}
 	}
 	// THE GROUND GAIN: the day-light lift the sky law's tuning rides.

@@ -126,13 +126,14 @@ func _test_tiers() -> void:
 		bool(low["flat"]) and not bool(med["flat"]) and not bool(high["flat"])
 		and float(low["detail"]) < float(med["detail"]) and float(med["detail"]) < float(high["detail"]))
 	var area: float = PropChunk.chunk_area_km2(RADIUS, 6)
-	# T144 raised the MEDIUM/HIGH site budgets past 250k, so the ordering probe
-	# reads a dense field (900k) where the tier sites budget itself still
-	# separates the three tiers instead of the cap alone.
-	var n_low: int = GrassCarpet.blade_target(900000.0, area, "low")
-	var n_med: int = GrassCarpet.blade_target(900000.0, area, "medium")
-	var n_high: int = GrassCarpet.blade_target(900000.0, area, "high")
-	var n_low_fixed: int = GrassCarpet.blade_target(900000.0, area, "low")
+	# T144 raised the MEDIUM/HIGH site budgets past 250k; T146 raised them again
+	# to 1.1M / 1.15M sites/km2, so the ordering probe reads a field between the
+	# two (1.12M) where the tier sites budget itself still separates MEDIUM from
+	# HIGH instead of both clamping to the same number (or the cap alone).
+	var n_low: int = GrassCarpet.blade_target(1120000.0, area, "low")
+	var n_med: int = GrassCarpet.blade_target(1120000.0, area, "medium")
+	var n_high: int = GrassCarpet.blade_target(1120000.0, area, "high")
+	var n_low_fixed: int = GrassCarpet.blade_target(1120000.0, area, "low")
 	_check("L4 per-chunk budgets are distinct and ordered (low %d, medium %d, high %d)" % [n_low, n_med, n_high],
 		n_low > 0 and n_low < n_med and n_med < n_high)
 	_check("L4 each tier honours its own cap and zero density grows nothing",

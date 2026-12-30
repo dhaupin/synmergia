@@ -1271,20 +1271,24 @@ const OCEAN_LAND_LINE: float = 0.18
 ## multiplies by slope (talus gathers under cliffs), elevation (the
 ## highlands are stonier than the lowlands) and a patch noise (fields and
 ## scree runs, not an even dusting). See rock_field_specs.
+## T146 raised the table ~8-9x: the round-18 field (7 rocks/km2 on grassland,
+## 0.42-1.38 m radius) read as an empty plain, not the boulder-strewn meadow
+## of the references. Every row keeps its ordering (highlands still out-rock
+## the plain; test_rock_field pins it).
 const ROCK_FIELD_DENSITY_KM2 := {
-	BiomeId.ALPINE: 55.0,
-	BiomeId.BADLANDS: 48.0,
-	BiomeId.TUNDRA: 40.0,
-	BiomeId.ALPINE_MEADOW: 26.0,
-	BiomeId.TAIGA: 18.0,
-	BiomeId.STEPPE: 16.0,
-	BiomeId.DESERT: 12.0,
-	BiomeId.SAVANNA: 9.0,
-	BiomeId.FOREST: 12.0,
-	BiomeId.SHORE: 9.0,
-	BiomeId.GRASSLAND: 7.0,
-	BiomeId.JUNGLE: 6.0,
-	BiomeId.SWAMP: 3.0,
+	BiomeId.ALPINE: 190.0,
+	BiomeId.BADLANDS: 165.0,
+	BiomeId.TUNDRA: 140.0,
+	BiomeId.ALPINE_MEADOW: 100.0,
+	BiomeId.TAIGA: 85.0,
+	BiomeId.STEPPE: 75.0,
+	BiomeId.FOREST: 70.0,
+	BiomeId.SAVANNA: 70.0,
+	BiomeId.SHORE: 55.0,
+	BiomeId.GRASSLAND: 60.0,
+	BiomeId.DESERT: 40.0,
+	BiomeId.JUNGLE: 35.0,
+	BiomeId.SWAMP: 25.0,
 }
 ## The field's addressing depth. It MUST match the prop layer's chunk
 ## depth, because that is what makes one chunk's rocks derivable by both
@@ -1295,9 +1299,42 @@ const ROCK_FIELD_DEPTH: int = 6
 ## scales with radius^2, so the count must be computed at a known radius).
 const ROCK_FIELD_RADIUS: float = 20000.0
 ## Field rocks are smaller than landmarks: they read as individual stones
-## (0.4..1.3 m radius), not as the landmark boulders.
+## (0.42..1.38 m radius at scale 1.0), not as the landmark boulders.
 const ROCK_FIELD_SCALE_MIN: float = 0.35
 const ROCK_FIELD_SCALE_MAX: float = 1.15
+## T146 MEADOW BOULDERS: the field stone size is multiplied by the biome's
+## own factor (a lush meadow or savanna holds big rounded boulders, a swamp
+## or shore smaller ones) and lifted by the slope (talus under cliffs), so
+## rock size reads the biome and the lie of the land.
+const ROCK_FIELD_BIOME_SCALE := {
+	BiomeId.ALPINE: 1.60,
+	BiomeId.BADLANDS: 1.60,
+	BiomeId.TUNDRA: 1.55,
+	BiomeId.SAVANNA: 1.45,
+	BiomeId.GRASSLAND: 1.35,
+	BiomeId.ALPINE_MEADOW: 1.35,
+	BiomeId.FOREST: 1.30,
+	BiomeId.TAIGA: 1.25,
+	BiomeId.JUNGLE: 1.25,
+	BiomeId.DESERT: 1.25,
+	BiomeId.STEPPE: 1.20,
+	BiomeId.SHORE: 1.20,
+	BiomeId.SWAMP: 1.15,
+}
+const ROCK_FIELD_SLOPE_SCALE: float = 0.35
+## Largest scale the law can emit (base max x biome max x slope max): the walk
+## law's neighbour reach is sized from this.
+const ROCK_FIELD_SCALE_CEIL: float = 3.0
+## Cluster law: a share of the field rolls (rising with the patch field) is a
+## cluster of 3-6 stones within ROCK_CLUSTER_RADIUS_M of an anchor instead of
+## a single stone.
+const ROCK_CLUSTER_MIN: int = 3
+const ROCK_CLUSTER_MAX: int = 6
+const ROCK_CLUSTER_RADIUS_M: float = 3.4
+## Shallow-water law: a field stone may stand in standing water up to this
+## depth (river and lake stones with a wet dark base); deeper water refuses
+## it. The walk law reads the same list, so a wading stone is still ridden over.
+const ROCK_WATER_MAX_M: float = 0.85
 
 ## THE BOREAL LINE: the split between FOREST and TAIGA on the cold-wet
 ## ladder. It MUST sit above ALPINE_T or the band is dead: the freeze ladder
@@ -2962,8 +2999,18 @@ static func rock_field_specs(world_seed: PackedByteArray, chunk_key: int) -> Arr
 	var count: int = int(floor(expect))
 	if rng.randf() < expect - float(count):
 		count += 1
+	# T146: sizes read the biome and the slope; clusters open in rocky runs.
+	var bid: int = climate_biome_id(center, world_seed)
+	var bs: float = float(ROCK_FIELD_BIOME_SCALE.get(bid, 1.0))
+	var sf: float = 1.0 + ROCK_FIELD_SLOPE_SCALE * clampf(slope / 0.9, 0.0, 1.0)
+	var up: Vector3 = center
+	var hint := Vector3(0, 1, 0)
+	if absf(up.dot(hint)) > 0.999:
+		hint = Vector3(0, 0, -1)
+	var east: Vector3 = (hint - up * hint.dot(up)).normalized()
+	var north: Vector3 = up.cross(east)
+	var cluster_p: float = 0.22 + 0.50 * smoothstep(0.45, 0.78, patch)
 	for i in range(count):
-		var spec := RockSpec.new()
 		# Reflect into the cell's TRIANGLE instead of clamping onto its
 		# diagonal: clamping can land the point in the next cell over, and then
 		# the walk law (which finds a chunk by direction) would not see a rock
@@ -2974,19 +3021,35 @@ static func rock_field_specs(world_seed: PackedByteArray, chunk_key: int) -> Arr
 		if cu + cv > 1.0:
 			cu = 1.0 - cu
 			cv = 1.0 - cv
-		spec.dir = PropChunk.cell_point(chunk_key, cu, cv, ROCK_FIELD_DEPTH)
-		spec.scale = rng.randf_range(ROCK_FIELD_SCALE_MIN, ROCK_FIELD_SCALE_MAX)
-		spec.yaw = rng.randf_range(0.0, TAU)
-		# THE WATER TEST runs HERE, not in the renderer: the walk law must
-		# see exactly the rocks the prop layer builds, or a shoreline stone
-		# that was filtered out still lifts the walker's feet.
-		var sh: float = terrain_height(spec.dir, world_seed)
-		if sh < sea - 0.6:
-			continue
-		var ws: float = hydro_water_surface(spec.dir, world_seed)
-		if ws > -1.0e8 and ws > sh + 0.05:
-			continue
-		out.append(spec)
+		var cdir: Vector3 = PropChunk.cell_point(chunk_key, cu, cv, ROCK_FIELD_DEPTH)
+		var as_cluster: bool = rng.randf() < cluster_p
+		var members: int = rng.randi_range(ROCK_CLUSTER_MIN, ROCK_CLUSTER_MAX) if as_cluster else 1
+		for m in range(members):
+			var spec := RockSpec.new()
+			if members == 1:
+				spec.dir = cdir
+				spec.scale = rng.randf_range(ROCK_FIELD_SCALE_MIN, ROCK_FIELD_SCALE_MAX) * bs * sf
+			else:
+				var ang: float = rng.randf_range(0.0, TAU)
+				var rad: float = rng.randf_range(0.7, ROCK_CLUSTER_RADIUS_M) if m > 0 else 0.0
+				spec.dir = (cdir * ROCK_FIELD_RADIUS + east * (cos(ang) * rad) + north * (sin(ang) * rad)).normalized()
+				# The first stone is the cluster anchor; the satellites run
+				# smaller, so a cluster reads as one big boulder and its rubble.
+				var ck: float = 1.0 if m == 0 else rng.randf_range(0.55, 1.05)
+				spec.scale = maxf(rng.randf_range(ROCK_FIELD_SCALE_MIN, ROCK_FIELD_SCALE_MAX) * ck, ROCK_FIELD_SCALE_MIN) * bs * sf
+			spec.yaw = rng.randf_range(0.0, TAU)
+			# THE WATER TEST runs HERE, not in the renderer: the walk law must
+			# see exactly the rocks the prop layer builds, or a shoreline stone
+			# that was filtered out still lifts the walker's feet.
+			var sh: float = terrain_height(spec.dir, world_seed)
+			if sh < sea - 0.6:
+				continue
+			var ws: float = hydro_water_surface(spec.dir, world_seed)
+			# T146: shallow standing water keeps its river and lake stones (the
+			# wet dark base sits at the local waterline); deeper water refuses.
+			if ws > -1.0e8 and ws > sh + ROCK_WATER_MAX_M:
+				continue
+			out.append(spec)
 	_rock_field_cache[ckey] = out
 	return out
 
@@ -3026,7 +3089,7 @@ static func rock_top_height(dir: Vector3, world_seed: PackedByteArray, face: int
 	var n: int = PropChunk.cells_per_edge(ROCK_FIELD_DEPTH)
 	if c.x == 0 or c.y == 0 or c.x + c.y >= n - 1:
 		# A face-border cell has neighbours on the other face: ask the grid.
-		var reach: float = (ROCK_RADIUS * ROCK_FIELD_SCALE_MAX * 0.9) / maxf(base_radius, 1.0)
+		var reach: float = (ROCK_RADIUS * ROCK_FIELD_SCALE_CEIL * 0.9) / maxf(base_radius, 1.0)
 		for nk in PropChunk.chunks_in_radius(d, reach, ROCK_FIELD_DEPTH):
 			if nk != key:
 				best = maxf(best, _rock_caps_in(rock_field_specs(world_seed, nk), d, base_radius))
