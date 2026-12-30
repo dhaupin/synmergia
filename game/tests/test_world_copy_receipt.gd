@@ -65,13 +65,19 @@ const VOICE_FORBIDDEN := ["tech", "magic", "god", "ai ", " sentience"]
 ## T138 adds 6 next_unwalked rows on the Deep Warden, Village Elder and
 ## Concord Herald, on each speaker's new Where should I walk next node
 ## (non-opening nodes; one some row and one none row each).
-const VARIANT_TOTAL := 121
+## T142 adds 13 rows: Old Brack and Haven Jeweler each gain the Where should
+## I walk next node with a some row, a second-walk alternate (visit_ordinal 1)
+## and a none row (6 non-opening rows), and five speakers (Deep Warden,
+## Village Elder, Concord Herald, Old Brack, Haven Jeweler) gain a
+## hint_return "arrived" callback on their opening node -- Old Brack and the
+## Jeweler also get a second-walk alternate (7 opening rows).
+const VARIANT_TOTAL := 134
 const VARIANT_SPEAKERS := 20
 const VARIANT_NEW_SPEAKERS := 15
-const VARIANT_OPENING_ROWS := 50
-const VARIANT_NON_OPENING_ROWS := 71
-const VARIANT_BAND_COUNTS := {"clear": 1, "cloudy": 19, "rain": 8, "storm": 35, "aurora": 23, "": 35}
-const VARIANT_EVENT_COUNTS := {"storm_pack": 31, "fog_mystery": 19, "aurora_window": 9, "kp_gate": 14, "bloom_stir": 12, "": 36}
+const VARIANT_OPENING_ROWS := 57
+const VARIANT_NON_OPENING_ROWS := 77
+const VARIANT_BAND_COUNTS := {"clear": 1, "cloudy": 19, "rain": 8, "storm": 35, "aurora": 23, "": 48}
+const VARIANT_EVENT_COUNTS := {"storm_pack": 31, "fog_mystery": 19, "aurora_window": 9, "kp_gate": 14, "bloom_stir": 12, "": 49}
 ## T119 kp_gate depth on the two most-visited speakers (row counts per speaker).
 const KP_GATE_ELDER := 6
 const KP_GATE_DEEP_WARDEN := 6
@@ -98,7 +104,8 @@ const HERBALIST_NODES := 13
 const DEEP_WARDEN_NODES := 12
 const ELDER_NODES := 10
 const MAG_NODES := 9
-const BRACK_NODES := 9
+const BRACK_NODES := 10
+const JEWELER_NODES := 6
 const VILLAGE_BANKER_NODES := 8
 const CONCORD_BANKER_NODES := 8
 const VILLAGE_SMITHY_NODES := 10
@@ -239,7 +246,8 @@ func _run() -> void:
 		var lore_zone := str(row.get("lore_zone"))
 		var last_band := str(row.get("last_band"))
 		var next_unwalked := str(row.get("next_unwalked"))
-		if spk == "" or str(row.text).strip_edges() == "" or (band == "" and deed_plot == "" and lore_zone == "" and last_band == "" and next_unwalked == ""):
+		var hint_return := str(row.get("hint_return"))
+		if spk == "" or str(row.text).strip_edges() == "" or (band == "" and deed_plot == "" and lore_zone == "" and last_band == "" and next_unwalked == "" and hint_return == ""):
 			bad_rows.append(str(row.id))
 		if event_id == "" and band != "" and band != "clear" and deed_plot == "":
 			bad_rows.append("%s missing named event" % str(row.id))
@@ -283,6 +291,7 @@ func _run() -> void:
 	var elder = dlg_svc.get_dialogue("village_elder_greeting") if dlg_svc != null else null
 	var mag = dlg_svc.get_dialogue("sundered_salvor_talk") if dlg_svc != null else null
 	var brack = dlg_svc.get_dialogue("sundered_ferry_talk") if dlg_svc != null else null
+	var jeweler = dlg_svc.get_dialogue("jeweler_haven_intro") if dlg_svc != null else null
 	var vbank = dlg_svc.get_dialogue("village_banker_intro") if dlg_svc != null else null
 	var cbank = dlg_svc.get_dialogue("concord_banker_intro") if dlg_svc != null else null
 	var vsmith = dlg_svc.get_dialogue("blacksmith_village_intro") if dlg_svc != null else null
@@ -294,6 +303,7 @@ func _run() -> void:
 	_check("Village Elder tree has %d nodes" % ELDER_NODES, elder != null and elder.nodes.size() == ELDER_NODES)
 	_check("Mag tree has %d nodes" % MAG_NODES, mag != null and mag.nodes.size() == MAG_NODES)
 	_check("Old Brack tree has %d nodes" % BRACK_NODES, brack != null and brack.nodes.size() == BRACK_NODES)
+	_check("Haven Jeweler tree has %d nodes" % JEWELER_NODES, jeweler != null and jeweler.nodes.size() == JEWELER_NODES)
 	_check("Village Banker tree has %d nodes" % VILLAGE_BANKER_NODES, vbank != null and vbank.nodes.size() == VILLAGE_BANKER_NODES)
 	_check("Concord Banker tree has %d nodes" % CONCORD_BANKER_NODES, cbank != null and cbank.nodes.size() == CONCORD_BANKER_NODES)
 	_check("Village Smithy tree has %d nodes" % VILLAGE_SMITHY_NODES, vsmith != null and vsmith.nodes.size() == VILLAGE_SMITHY_NODES)

@@ -16432,6 +16432,63 @@ Task key: `T141-SYN-M8BQZ`. Branch cut from latest `cairn` at `32e0fd8a`
 
 Report: [`labs/reports/T141-SYN-M8BQZ_ROUND10_LEAF_MANIFEST_GUARD.md`](./reports/T141-SYN-M8BQZ_ROUND10_LEAF_MANIFEST_GUARD.md).
 
+## 2026-12-30a -- T142-SYN-W7NDQ -- world lane round 15: the next-walk choice gets a receipt and a second voice
+
+Task key: `T142-SYN-W7NDQ`. Branch cut from `cairn` at `3b91b9a5`
+(round 14 merge `07ffbb13`, doc fix `7f58566d`, Data lane round 10 `3b91b9a5`).
+No terrain, shaders, sky or atmosphere files touched. No new leaves (the 13
+new dialogue-variant rows are edge-carrying records; leaf manifest 104/104).
+
+1. **TWO MORE SPEAKERS SAY THE HINT.** Read "depth-2 and depth-3 tree" as
+   dialogue trees whose longest choice walk ends two or three choices down.
+   Old Brack the Ferryman (`sundered_ferry_talk`, depth-2 tree, 9 -> 10
+   nodes, new node 9) and the Haven Jeweler (`jeweler_haven_intro`, depth-3
+   tree, 5 -> 6 nodes, new node 5) gain the opening `Where should I walk
+   next?` choice and own-voice `next_unwalked` rows (`some`, `none`) over
+   the shared helper and `{next_unwalked}` placeholder at priority -1. The
+   T138 six rows stay untouched. Why them: Old Brack works the crossing and
+   reads the tide for travellers; the Jeweler already sizes up where the
+   money is and gives the depth-3 tier a sharp, dry voice.
+2. **THE CHOICE GETS A RECEIPT.** `DialogueVariantData` adds
+   `hint_return = "arrived"` and `{hinted_place}`; `DialogService` keeps
+   in-memory `_hint_choices` per tree, records the place from a spoken
+   `next_unwalked = "some"` row, turns the state `arrived` once that place
+   is in the visited ledger, and consumes the pending hint on callback show
+   so it fires once per choice (getter reads do not consume; reset clears).
+   Five speakers (Deep Warden, Village Elder, Concord Herald, Old Brack,
+   Haven Jeweler) carry an own-voice callback on node 0 at priority 3.
+3. **SECOND WALK DOES NOT REPEAT.** `visit_ordinal = 1` alternates on Old
+   Brack and the Jeweler: hint `some` alternate
+   (`variant_ferryman_next_place_b`, `variant_jeweler_next_place_b`) and
+   callback alternate (`variant_ferryman_hint_back_b`,
+   `variant_jeweler_hint_back_b`). 13 new rows: 121 -> 134 variants, 20
+   speakers unchanged, opening/non-opening 50/71 -> 57/77.
+4. **RECEIPTS.** New `game/tests/test_world_next_place_return.gd` (pinned
+   `[world]` + `[ui]`) proves row shape/wiring, the greeting -> hint ->
+   greeting-before-walk -> one callback naming the hinted place -> greeting
+   sequence for all five speakers, the consumed pending hint and reset,
+   alternate hint + alternate callback on a second walk for the two new
+   speakers, and weather winning only when no callback is pending. Updated
+   `test_world_next_place_speech` (12 rows, 5 speakers),
+   `test_world_copy_receipt`, `test_dialogue_weather_variants`,
+   `scripts/test_codex_graph.mjs` (1449 records, 3625 edges, new family
+   hash) and the web mirror (134 dialogue variants).
+5. **GATES.** import 0 errors; smoke 25/0; focused batch 8/8
+   (`test_world_next_place_return`, `test_world_next_place_speech`,
+   `test_world_copy_receipt`, `test_dialogue_weather_variants`,
+   `test_dialog_flow_live`, `test_world_next_place_hint`,
+   `test_data_graph_receipt`, `test_data_graph_walker`); `--lint-sets` OK
+   (827 declared, 880 runnable, 53 pinned after merging `cairn` at
+   `8424c4d1`); `check_docs_links.py` OK (373 files); `task_ids.py check` OK
+   (106 rows, max T142); `sync:data` +
+   `check:data` OK (58 categories, 134 dialogue variants, leaf manifest
+   104/104); `test:codex-graph` 14/0; `verify:codex` 18/0; tresridge lint 58
+   families, 1449 records, 3608 edges, 0 violations/0 warnings; graph
+   `--against` 0 added, 0 removed, 0 changed, 1 not inferable; `tsc --noEmit`
+   clean. No rendered frames viewed; receipts are through the real
+   `DialogService` and visit ledger.
+
+Report: [`labs/reports/T142-SYN-W7NDQ_WORLD_NEXT_WALK_CALLBACK.md`](./reports/T142-SYN-W7NDQ_WORLD_NEXT_WALK_CALLBACK.md).
 ## 2026-12-30a -- T139-SYN-QW7RM -- world look round 1: atmosphere sky, AgX look and scanned CC0 ground
 
 Task key: `T139-SYN-QW7RM`. Branch cut from `cairn` at `7f58566d`, merged with

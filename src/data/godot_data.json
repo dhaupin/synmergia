@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-30T00:36:16.040Z",
+  "lastSyncedAt": "2026-12-30T02:13:41.338Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -12,7 +12,7 @@
     "containers": 1,
     "content_packs": 2,
     "currencies": 5,
-    "dialogue_variants": 121,
+    "dialogue_variants": 134,
     "dialogues": 20,
     "enemies": 32,
     "events": 1,
@@ -12076,6 +12076,20 @@
       "_sourceFile": "game/data/dialogue_variants/variant_elder_fog_n2.tres",
       "_scriptClass": "DialogueVariantData"
     },
+    "variant_elder_hint_back": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_elder_hint_back",
+      "hint_return": "arrived",
+      "dialogue_id": "village_elder_greeting",
+      "node_index": 0,
+      "speaker": "Village Elder",
+      "priority": 3,
+      "text": "You went out to {hinted_place}, young one? The fence looks different after a walk like that. Come in and tell me what you saw.",
+      "_sourceFile": "game/data/dialogue_variants/variant_elder_hint_back.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
     "variant_elder_kp_gate": {
       "script": {
         "_extResource": "1"
@@ -12334,6 +12348,78 @@
       "priority": 0,
       "text": "The shoal took the barque once -- HER, the first one. In fog I know the channel by the sound of it, and I still say do not follow her in the dark.",
       "_sourceFile": "game/data/dialogue_variants/variant_ferryman_fog_n1.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_ferryman_hint_back": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_ferryman_hint_back",
+      "hint_return": "arrived",
+      "dialogue_id": "sundered_ferry_talk",
+      "node_index": 0,
+      "speaker": "Old Brack",
+      "priority": 3,
+      "text": "Back at the moor pin already? You walked to {hinted_place}, then. Good. The tide keeps its word for those who keep theirs.",
+      "_sourceFile": "game/data/dialogue_variants/variant_ferryman_hint_back.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_ferryman_hint_back_b": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_ferryman_hint_back_b",
+      "hint_return": "arrived",
+      "dialogue_id": "sundered_ferry_talk",
+      "node_index": 0,
+      "speaker": "Old Brack",
+      "priority": 3,
+      "visit_ordinal": 1,
+      "text": "You took the road I named -- {hinted_place}. Dry ground under your boots and a story for the crossing. I will take that trade.",
+      "_sourceFile": "game/data/dialogue_variants/variant_ferryman_hint_back_b.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_ferryman_next_place": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_ferryman_next_place",
+      "next_unwalked": "some",
+      "dialogue_id": "sundered_ferry_talk",
+      "node_index": 9,
+      "speaker": "Old Brack",
+      "priority": -1,
+      "text": "Where should you walk? I know the ford, the moor pin and the seaward buoy -- those are water's roads, not yours. The record says: {next_unwalked}. Walk it on foot and tell me what the tide missed.",
+      "_sourceFile": "game/data/dialogue_variants/variant_ferryman_next_place.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_ferryman_next_place_b": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_ferryman_next_place_b",
+      "next_unwalked": "some",
+      "dialogue_id": "sundered_ferry_talk",
+      "node_index": 9,
+      "speaker": "Old Brack",
+      "priority": -1,
+      "visit_ordinal": 1,
+      "text": "You ask a ferryman for dry roads? Fair enough -- I hear where travellers are headed before they say it. The record says: {next_unwalked}. Go on, then.",
+      "_sourceFile": "game/data/dialogue_variants/variant_ferryman_next_place_b.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_ferryman_next_place_done": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_ferryman_next_place_done",
+      "next_unwalked": "none",
+      "dialogue_id": "sundered_ferry_talk",
+      "node_index": 9,
+      "speaker": "Old Brack",
+      "priority": -1,
+      "text": "You have walked every place the record keeps -- more than the barque can say. The record says: {next_unwalked}. Rest your boots at the moor pin.",
+      "_sourceFile": "game/data/dialogue_variants/variant_ferryman_next_place_done.tres",
       "_scriptClass": "DialogueVariantData"
     },
     "variant_ferryman_storm": {
@@ -12745,6 +12831,20 @@
       "_sourceFile": "game/data/dialogue_variants/variant_herald_deed_saltwind_n2.tres",
       "_scriptClass": "DialogueVariantData"
     },
+    "variant_herald_hint_back": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_herald_hint_back",
+      "hint_return": "arrived",
+      "dialogue_id": "concord_herald_intro",
+      "node_index": 0,
+      "speaker": "Concord Herald",
+      "priority": 3,
+      "text": "You asked the pillar where to walk, and {hinted_place} is on your page now. The Concord writes a walked place the same as any other, but I remember who asked first.",
+      "_sourceFile": "game/data/dialogue_variants/variant_herald_hint_back.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
     "variant_herald_kp_gate_n3": {
       "script": {
         "_extResource": "1"
@@ -12935,6 +13035,78 @@
       "priority": 0,
       "text": "The money, dear, was never in the gold -- it is in the sea. Fog over the trench brings abyss pearl up, and a Frostpine Stela setting pays for the Haven Shore roofs.",
       "_sourceFile": "game/data/dialogue_variants/variant_jeweler_fog_n2.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_jeweler_hint_back": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_jeweler_hint_back",
+      "hint_return": "arrived",
+      "dialogue_id": "jeweler_haven_intro",
+      "node_index": 0,
+      "speaker": "Haven Jeweler",
+      "priority": 3,
+      "text": "You went to {hinted_place}? Good. A road walked is worth more than a road talked about, and I do not say that to everyone who leans on this bench.",
+      "_sourceFile": "game/data/dialogue_variants/variant_jeweler_hint_back.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_jeweler_hint_back_b": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_jeweler_hint_back_b",
+      "hint_return": "arrived",
+      "dialogue_id": "jeweler_haven_intro",
+      "node_index": 0,
+      "speaker": "Haven Jeweler",
+      "priority": 3,
+      "visit_ordinal": 1,
+      "text": "Back from {hinted_place}, dear? Then you have seen something worth the walking. Do not drip on the pearl.",
+      "_sourceFile": "game/data/dialogue_variants/variant_jeweler_hint_back_b.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_jeweler_next_place": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_jeweler_next_place",
+      "next_unwalked": "some",
+      "dialogue_id": "jeweler_haven_intro",
+      "node_index": 5,
+      "speaker": "Haven Jeweler",
+      "priority": -1,
+      "text": "Where should you walk, dear? I know where the sea pays and where the bench pays, and neither one is a road. The record says: {next_unwalked}. Go and see what it is worth.",
+      "_sourceFile": "game/data/dialogue_variants/variant_jeweler_next_place.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_jeweler_next_place_b": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_jeweler_next_place_b",
+      "next_unwalked": "some",
+      "dialogue_id": "jeweler_haven_intro",
+      "node_index": 5,
+      "speaker": "Haven Jeweler",
+      "priority": -1,
+      "visit_ordinal": 1,
+      "text": "You are asking a jeweler where to walk? Walk where the ground has not seen you yet, dear. The record says: {next_unwalked}. Lift your heels and come back with something to show.",
+      "_sourceFile": "game/data/dialogue_variants/variant_jeweler_next_place_b.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_jeweler_next_place_done": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_jeweler_next_place_done",
+      "next_unwalked": "none",
+      "dialogue_id": "jeweler_haven_intro",
+      "node_index": 5,
+      "speaker": "Haven Jeweler",
+      "priority": -1,
+      "text": "Every place the record keeps has seen your heels, dear. The record says: {next_unwalked}. That is a rarer thing than a clean pearl.",
+      "_sourceFile": "game/data/dialogue_variants/variant_jeweler_next_place_done.tres",
       "_scriptClass": "DialogueVariantData"
     },
     "variant_master_trainer_aurora_n2": {
@@ -13358,6 +13530,20 @@
       "priority": 1,
       "text": "You came back from the stalagmite runs. The record says {lore_detail}. Mind the lanes; the tall ones I mark myself, and you passed them clean.",
       "_sourceFile": "game/data/dialogue_variants/variant_warden_band_stalagmite.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_warden_hint_back": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_warden_hint_back",
+      "hint_return": "arrived",
+      "dialogue_id": "deep_warden_greeting",
+      "node_index": 0,
+      "speaker": "Deep Warden",
+      "priority": 3,
+      "text": "You asked where to walk, and you went to {hinted_place}. I keep the count of walked ground, and the count has moved since you stood here. That is how it should be.",
+      "_sourceFile": "game/data/dialogue_variants/variant_warden_hint_back.tres",
       "_scriptClass": "DialogueVariantData"
     },
     "variant_warden_lore_camp": {
@@ -14280,6 +14466,10 @@
             {
               "text": "You look like you know where the money is.",
               "next_node": 2
+            },
+            {
+              "text": "Where should I walk next?",
+              "next_node": 5
             }
           ]
         },
@@ -14337,6 +14527,16 @@
           "speaker": "Haven Jeweler",
           "text": "Look all you like. Everything that rides out of this shop has survived the sea or the Concord, and some of it survived both -- the kelp that made that ward rippled through a whole storm without a snap.",
           "choices": []
+        },
+        {
+          "speaker": "Haven Jeweler",
+          "text": "Where should you walk, dear? I know where the sea pays and where the bench pays, and neither one is a road. The record keeps the roads. Go and see which one has not seen you yet.",
+          "choices": [
+            {
+              "text": "Another time, good luck.",
+              "next_node": -1
+            }
+          ]
         }
       ],
       "_sourceFile": "game/data/dialogues/jeweler_haven_intro.tres",
@@ -14783,6 +14983,10 @@
               "next_node": 3
             },
             {
+              "text": "Where should I walk next?",
+              "next_node": 9
+            },
+            {
               "text": "Farewell.",
               "next_node": -1
             }
@@ -14901,6 +15105,20 @@
         {
           "speaker": "Old Brack",
           "text": "Mag's crew meets the crates on the headland and splits the coin clean. I only carry them across. If she marks a crate for you, she pays; I make sure the water lets you reach it.",
+          "choices": [
+            {
+              "text": "Back to the moor.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Old Brack",
+          "text": "Where should you walk? I know the moor pin, the seaward buoy and the ford -- those are water's roads, not yours. The record keeps the land roads. Go and see which one is still unwalked.",
           "choices": [
             {
               "text": "Back to the moor.",

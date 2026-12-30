@@ -45,6 +45,14 @@ class_name DialogueVariantData
 ## the same wording as the arrival card, Chronicle and Codex. Empty = no
 ## condition.
 @export var next_unwalked: String = ""
+## The callback state for the next-unwalked hint (T142): "arrived" applies
+## on a speaker's opening node after this tree gave the local player a
+## next-unwalked hint (a `next_unwalked = "some"` row was shown) and the
+## hinted place is now in the visited ledger. `text` may carry
+## `{hinted_place}`, filled with the hinted place's title. The pending hint
+## is consumed when the row is shown, so it fires once per choice. Empty =
+## no callback condition.
+@export var hint_return: String = ""
 ## The dialogue tree the line belongs to. Empty = any tree.
 @export var dialogue_id: String = ""
 ## The node index the line replaces. -1 = any node in the tree.
@@ -69,10 +77,10 @@ class_name DialogueVariantData
 ## ledger (a band id when the last walked place was a band). A row needs at
 ## least one condition: a weather band, a named weather event, a deed plot, a
 ## lore zone, or a last band. Every condition the row sets must match.
-func applies_to(band: String, events: Array, tree_id: String, index: int, speaker_name: String, owned_deed_plot: String = "", current_place: String = "", last_band_walked: String = "", next_unwalked_state: String = "") -> bool:
+func applies_to(band: String, events: Array, tree_id: String, index: int, speaker_name: String, owned_deed_plot: String = "", current_place: String = "", last_band_walked: String = "", next_unwalked_state: String = "", hint_return_state: String = "") -> bool:
 	if text == "":
 		return false
-	if weather_band == "" and weather_event == "" and deed_plot == "" and lore_zone == "" and last_band == "" and next_unwalked == "":
+	if weather_band == "" and weather_event == "" and deed_plot == "" and lore_zone == "" and last_band == "" and next_unwalked == "" and hint_return == "":
 		return false
 	if weather_band != "" and weather_band.to_lower() != band.to_lower():
 		return false
@@ -85,6 +93,8 @@ func applies_to(band: String, events: Array, tree_id: String, index: int, speake
 	if last_band != "" and last_band != last_band_walked:
 		return false
 	if next_unwalked != "" and next_unwalked != next_unwalked_state:
+		return false
+	if hint_return != "" and hint_return != hint_return_state:
 		return false
 	if dialogue_id != "" and dialogue_id != tree_id:
 		return false
@@ -103,13 +113,16 @@ func lore_source_id() -> String:
 	return lore_zone
 
 
-## The spoken text with `{lore_detail}` filled from the place's own lore row
-## and `{next_unwalked}` filled with the shared next-unwalked hint. A row
-## without the placeholders returns its text unchanged.
-func resolved_text(lore_detail: String = "", next_unwalked_hint: String = "") -> String:
+## The spoken text with `{lore_detail}` filled from the place's own lore row,
+## `{next_unwalked}` filled with the shared next-unwalked hint, and
+## `{hinted_place}` filled with the title of the place this speaker hinted.
+## A row without the placeholders returns its text unchanged.
+func resolved_text(lore_detail: String = "", next_unwalked_hint: String = "", hinted_place_title: String = "") -> String:
 	var out := text
 	if out.find("{lore_detail}") >= 0:
 		out = out.replace("{lore_detail}", lore_detail)
 	if out.find("{next_unwalked}") >= 0:
 		out = out.replace("{next_unwalked}", next_unwalked_hint)
+	if out.find("{hinted_place}") >= 0:
+		out = out.replace("{hinted_place}", hinted_place_title)
 	return out

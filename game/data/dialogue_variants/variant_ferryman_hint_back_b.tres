@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_ferryman_hint_back_b"
+hint_return = "arrived"
+dialogue_id = "sundered_ferry_talk"
+node_index = 0
+speaker = "Old Brack"
+priority = 3
+visit_ordinal = 1
+text = "You took the road I named -- {hinted_place}. Dry ground under your boots and a story for the crossing. I will take that trade."

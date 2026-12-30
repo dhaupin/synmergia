@@ -13,7 +13,8 @@ nodes = [
         "text": "Do wash your hands first, dear. Half this bench is cut pearl and the other half is patience, and I have less patience than cut pearl.",
         "choices": [
             {"text": "What do you sell from this bench?", "next_node": 1},
-            {"text": "You look like you know where the money is.", "next_node": 2}
+            {"text": "You look like you know where the money is.", "next_node": 2},
+            {"text": "Where should I walk next?", "next_node": 5}
         ]
     },
     {
@@ -44,5 +45,12 @@ nodes = [
         "speaker": "Haven Jeweler",
         "text": "Look all you like. Everything that rides out of this shop has survived the sea or the Concord, and some of it survived both -- the kelp that made that ward rippled through a whole storm without a snap.",
         "choices": []
+    },
+    {
+        "speaker": "Haven Jeweler",
+        "text": "Where should you walk, dear? I know where the sea pays and where the bench pays, and neither one is a road. The record keeps the roads. Go and see which one has not seen you yet.",
+        "choices": [
+            {"text": "Another time, good luck.", "next_node": -1}
+        ]
     }
 ]
