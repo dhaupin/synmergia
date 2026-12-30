@@ -18597,7 +18597,14 @@ Task key (same key as round 8): T151-SYN-16B6T. Branch
    full `scripts/mesh_soak_ci.sh` PASS (probe + ten rungs, 5 min 34 s); smoke
    set PASS; `sh -n` on both scripts OK; `python3 -m py_compile
    scripts/mesh_soak_summary.py` OK; docs links OK (421 files); `--lint-sets`
-   OK (838 declared / 893 runnable / 55 pinned); task IDs OK.
+   OK (838 declared / 893 runnable / 55 pinned); task IDs OK. The PR's first
+   full-sweep run reddened group g1 on `test_room_afk_damage`: under group
+   load the Clockwork Saint was freed before the D check built its diagnostic,
+   so the unguarded `int(boss.level)` threw "previously freed" (the test
+   passes 7/7 locally). A minimal `is_instance_valid` guard on the boss/ai
+   reads in that message fixes it -- reproduced under 4 CPU burners (before:
+   threw at `test_room_afk_damage.gd:200`; after: 7/7, 0 freed). Outside the
+   scale lane's file scope but required to make the PR's gate green.
 6. **HONEST LIMITS.** 50 x 100 = 5,000 clients is run and passes **packed**
    (10 shard processes); unpacked 50 processes (5.84 GB) does not fit 4 cores
    and its numbers are the honest limit, not a pass. Wall ticks above 50 ms

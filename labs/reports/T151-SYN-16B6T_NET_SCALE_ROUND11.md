@@ -36,6 +36,20 @@ skipped or re-tuned. The deterministic tick budget probe still passes 9/9.
 The real-internet test remains PENDING / NOT CLAIMED
 ([`T145-SYN-4BFK9_REAL_INTERNET_PENDING_RECEIPT.md`](./T145-SYN-4BFK9_REAL_INTERNET_PENDING_RECEIPT.md)).
 
+One CI-unblocking fix rode with this PR, outside the mesh file scope. The
+PR's first full-sweep run reddened group g1 on `test_room_afk_damage`: under
+the group's CPU load the Clockwork Saint was freed before the D check built
+its diagnostic message, so the unguarded `int(boss.level)` (and `ai.state`)
+in that string threw `Invalid access to property or key 'level' on a base
+object of type 'previously freed'` -- while the test passes 7/7 locally in
+20 s. The guard reads both through `is_instance_valid` and reports `freed`;
+the assertion is unchanged and still runs on the captured hit/hp values.
+Reproduced under 4 CPU burners (before: threw at
+`test_room_afk_damage.gd:200`; after: 7/7, 0 freed accesses). Cloudflare
+Pages fails on this head, but it fails identically on `cairn`'s own mount
+commits `0992e745` / `a242780` (a base-branch T159 issue, not this PR); the
+Godot gates are what this PR must pass.
+
 ## 1. The 30-minute 10 x 100 soak, unchanged, on 4 cores
 
 Exact round-10 reproduce command, only the box differs (logs in
