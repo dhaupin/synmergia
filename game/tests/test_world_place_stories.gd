@@ -47,6 +47,13 @@
 #      Where should I walk next choice, own-voice some/none rows on node 2,
 #      and a hint_return arrived callback on node 0 at priority 3 that names
 #      {hinted_place} and its true {hinted_detail}, firing once per choice.
+#      Round 21 (T155) finishes the last eight lore places: four new local
+#      residents (Haven Hull Keeper, Meadowhaven Fieldward, Gloamwood
+#      Woodcutter, Wreck Diver), Veldt Herder -> The Emberreach Arch, Old
+#      Brack -> The Sun Pans, Concord Herald -> Nexus Central, and Haven Hull
+#      Keeper -> Haven Sandpit. The five new resident hint speakers get the
+#      same some/none rows and arrived callback. All 19 lore places with a
+#      zone story row now have one or two own-voice beats (26 beats).
 #   E. PLACED NPC SEATS AND RESIDENT REACHABILITY: every main-world offering
 #      NPC record resolves to a zone with a seat frame, is placed by the real
 #      SpawnService offering sweep on bind_point + spawn_offset around the
@@ -123,11 +130,37 @@ const BEATS := [
 	{"tree": "highlands_stair_keeper_talk", "speaker": "High Tarn Stair Keeper", "node": 3, "from": 0,
 		"choice": "What is the Pale Cairn?", "place_id": "zone_biome_tundra_cairn",
 		"place_title": "The Pale Cairn", "words": ["stacked stone cairn", "adds one stone", "Akkan"]},
+	{"tree": "meadowhaven_fieldward_talk", "speaker": "Meadowhaven Fieldward", "node": 1, "from": 0,
+		"choice": "What is Meadowhaven?", "place_id": "zone_starter_plains",
+		"place_title": "Meadowhaven", "words": ["village fence", "old roads", "wolf tracks"]},
+	{"tree": "haven_hull_keeper_talk", "speaker": "Haven Hull Keeper", "node": 1, "from": 0,
+		"choice": "What is Haven?", "place_id": "zone_village_center",
+		"place_title": "Haven", "words": ["fallen limb", "doors", "amber windows"]},
+	{"tree": "gloamwood_woodcutter_talk", "speaker": "Gloamwood Woodcutter", "node": 1, "from": 0,
+		"choice": "What is Gloamwood Meadow?", "place_id": "zone_forest_meadow",
+		"place_title": "Gloamwood Meadow", "words": ["misty meadow", "cleared by hand", "grey wolves"]},
+	{"tree": "sundered_wreck_diver_talk", "speaker": "Wreck Diver", "node": 1, "from": 0,
+		"choice": "What is Sundered Sea?", "place_id": "zone_sundered_sea",
+		"place_title": "Sundered Sea", "words": ["strait", "wreck shoal", "ferry bell"]},
+	{"tree": "concord_herald_intro", "speaker": "Concord Herald", "node": 6, "from": 0,
+		"choice": "What is Nexus Central?", "place_id": "zone_nexus_central",
+		"place_title": "Nexus Central", "words": ["Convergence", "Long Sleep", "conduit"]},
+	{"tree": "sundered_ferry_talk", "speaker": "Old Brack", "node": 10, "from": 0,
+		"choice": "What are the Sun Pans?", "place_id": "zone_sun_pans",
+		"place_title": "The Sun Pans", "words": ["salt-pan", "far country", "salt-cutters"]},
+	{"tree": "savanna_veldt_herder_talk", "speaker": "Veldt Herder", "node": 3, "from": 0,
+		"choice": "What is the Emberreach Arch?", "place_id": "zone_biome_badlands_arch",
+		"place_title": "The Emberreach Arch", "words": ["sandstone", "boundary", "Sun Pans"]},
+	{"tree": "haven_hull_keeper_talk", "speaker": "Haven Hull Keeper", "node": 3, "from": 0,
+		"choice": "What is the Haven Sandpit?", "place_id": "zone_arena_sandpit",
+		"place_title": "Haven Sandpit", "words": ["practice yard", "widened", "marshals"]},
 ]
 const STANDABLE_PLACES := ["zone_dungeon_forest_depths", "zone_arena_coliseum", "zone_royale_valley",
 	"zone_dungeon_sunken_vault", "zone_deep_root_camp", "zone_gull_island", "zone_dark_highlands"]
 const SINGLE_VOICE_PLACES := ["zone_biome_jungle_shrine", "zone_biome_savanna_totem",
-	"zone_biome_taiga_stela", "zone_biome_tundra_cairn"]
+	"zone_biome_taiga_stela", "zone_biome_tundra_cairn", "zone_starter_plains",
+	"zone_village_center", "zone_forest_meadow", "zone_sundered_sea", "zone_nexus_central",
+	"zone_sun_pans", "zone_biome_badlands_arch", "zone_arena_sandpit"]
 const RESIDENT_SPEAKERS := [
 	{"npc": "npc_gull_moor_keeper", "tree": "gull_moor_keeper_talk", "zone": "zone_gull_island",
 		"speaker": "Moor Keeper", "beat_node": 1, "place_id": "zone_gull_island"},
@@ -145,6 +178,22 @@ const RESIDENT_SPEAKERS := [
 		"speaker": "Veldt Herder", "beat_node": 1, "place_id": "zone_biome_savanna_totem"},
 	{"npc": "npc_taiga_stela_trapper", "tree": "taiga_stela_trapper_talk", "zone": "zone_biome_taiga_stela",
 		"speaker": "Stela Trapper", "beat_node": 1, "place_id": "zone_biome_taiga_stela"},
+	{"npc": "npc_haven_hull_keeper", "tree": "haven_hull_keeper_talk", "zone": "zone_village_center",
+		"speaker": "Haven Hull Keeper", "beat_node": 1, "place_id": "zone_village_center"},
+	{"npc": "npc_meadowhaven_fieldward", "tree": "meadowhaven_fieldward_talk", "zone": "zone_starter_plains",
+		"speaker": "Meadowhaven Fieldward", "beat_node": 1, "place_id": "zone_starter_plains"},
+	{"npc": "npc_gloamwood_woodcutter", "tree": "gloamwood_woodcutter_talk", "zone": "zone_forest_meadow",
+		"speaker": "Gloamwood Woodcutter", "beat_node": 1, "place_id": "zone_forest_meadow"},
+	{"npc": "npc_sundered_wreck_diver", "tree": "sundered_wreck_diver_talk", "zone": "zone_sundered_sea",
+		"speaker": "Wreck Diver", "beat_node": 1, "place_id": "zone_sundered_sea"},
+	{"npc": "npc_concord_herald", "tree": "concord_herald_intro", "zone": "zone_nexus_central",
+		"speaker": "Concord Herald", "beat_node": 6, "place_id": "zone_nexus_central"},
+	{"npc": "npc_ferryman_sundered", "tree": "sundered_ferry_talk", "zone": "zone_sundered_sea",
+		"speaker": "Old Brack", "beat_node": 10, "place_id": "zone_sun_pans"},
+	{"npc": "npc_savanna_veldt_herder", "tree": "savanna_veldt_herder_talk", "zone": "zone_biome_savanna_totem",
+		"speaker": "Veldt Herder", "beat_node": 3, "place_id": "zone_biome_badlands_arch"},
+	{"npc": "npc_haven_hull_keeper", "tree": "haven_hull_keeper_talk", "zone": "zone_village_center",
+		"speaker": "Haven Hull Keeper", "beat_node": 3, "place_id": "zone_arena_sandpit"},
 ]
 const HINT_SPEAKERS := [
 	{"tree": "deep_warden_greeting", "speaker": "Deep Warden", "node": 11,
@@ -173,6 +222,21 @@ const HINT_SPEAKERS := [
 	{"tree": "highlands_stair_keeper_talk", "speaker": "High Tarn Stair Keeper", "node": 2,
 		"back": "variant_stair_keeper_hint_back", "detail": true,
 		"some": "variant_stair_keeper_next_place", "none": "variant_stair_keeper_next_place_done"},
+	{"tree": "haven_hull_keeper_talk", "speaker": "Haven Hull Keeper", "node": 2,
+		"back": "variant_haven_hull_keeper_hint_back", "detail": true,
+		"some": "variant_haven_hull_keeper_next_place", "none": "variant_haven_hull_keeper_next_place_done"},
+	{"tree": "meadowhaven_fieldward_talk", "speaker": "Meadowhaven Fieldward", "node": 2,
+		"back": "variant_meadowhaven_fieldward_hint_back", "detail": true,
+		"some": "variant_meadowhaven_fieldward_next_place", "none": "variant_meadowhaven_fieldward_next_place_done"},
+	{"tree": "gloamwood_woodcutter_talk", "speaker": "Gloamwood Woodcutter", "node": 2,
+		"back": "variant_gloamwood_woodcutter_hint_back", "detail": true,
+		"some": "variant_gloamwood_woodcutter_next_place", "none": "variant_gloamwood_woodcutter_next_place_done"},
+	{"tree": "sundered_wreck_diver_talk", "speaker": "Wreck Diver", "node": 2,
+		"back": "variant_wreck_diver_hint_back", "detail": true,
+		"some": "variant_wreck_diver_next_place", "none": "variant_wreck_diver_next_place_done"},
+	{"tree": "savanna_veldt_herder_talk", "speaker": "Veldt Herder", "node": 2,
+		"back": "variant_veldt_herder_hint_back", "detail": true,
+		"some": "variant_veldt_herder_next_place", "none": "variant_veldt_herder_next_place_done"},
 ]
 const ROUND16_ALTERNATES := [
 	{"rid": "variant_warden_next_place_b", "tree": "deep_warden_greeting", "speaker": "Deep Warden", "node": 11},
@@ -337,9 +401,9 @@ func _run() -> void:
 		if entries.size() != 1:
 			bad_beats.append("%s has %d beats (want 1)" % [str(pid), entries.size()])
 	if place_trees.size() != STANDABLE_PLACES.size() + SINGLE_VOICE_PLACES.size():
-		bad_beats.append("story places %s != expected eight plus four" % str(place_trees.keys()))
+		bad_beats.append("story places %s != expected seven plus twelve" % str(place_trees.keys()))
 	_check(bad_beats.is_empty(),
-		"eighteen speakers each speak a 2-4 line beat about a real, resolved place record; every two-voice place has two voices in different trees and every single-voice place has one",
+		"twenty-six speakers each speak a 2-4 line beat about a real, resolved place record; every two-voice place has two voices in different trees and every single-voice place has one",
 		str(bad_beats))
 
 	# --- B. THE GRAPH EDGE --------------------------------------------------
@@ -362,7 +426,7 @@ func _run() -> void:
 			if pid != "" and ds.get_zone(pid) != null:
 				resolved_edges.append("%s->%s" % [str(spec.tree), pid])
 	_check(edge_ok and baselines_ok and resolved_edges.size() == BEATS.size(),
-		"relations.json declares dialogues.nodes.place_id -> zones/biomes and all eighteen beats resolve",
+		"relations.json declares dialogues.nodes.place_id -> zones/biomes and all twenty-six beats resolve",
 		str(resolved_edges))
 
 	# --- Setup the local player body and ledger -----------------------------
@@ -405,8 +469,8 @@ func _run() -> void:
 		if not nworld.is_empty() and nworld != "main":
 			continue
 		placed_npcs.append(npc)
-	_check(placed_npcs.size() == 26,
-		"twenty-six offering NPC records belong to main-world zones", "%d records" % placed_npcs.size())
+	_check(placed_npcs.size() == 30,
+		"thirty offering NPC records belong to main-world zones", "%d records" % placed_npcs.size())
 	var resident_specs := {}
 	for spec in RESIDENT_SPEAKERS:
 		var rid := str(spec.npc)
@@ -470,6 +534,7 @@ func _run() -> void:
 				if not has_talk:
 					reach_bad.append("%s missing dialogue include %s" % [npc_id, tree_id])
 				# Press the real interaction door and hear the place story.
+				_reset_limit()
 				dlg.reset_talk_memory()
 				if ent.has_method("on_interact"):
 					ent.on_interact(body)
@@ -554,7 +619,7 @@ func _run() -> void:
 			call_bad.append("%s callback fired twice" % tree)
 		dlg.end_dialogue()
 	_check(call_bad.is_empty(),
-		"each of the eleven hint callbacks fires once per choice and names a true detail of the arrived place",
+		"each of the sixteen hint callbacks fires once per choice and names a true detail of the arrived place",
 		str(call_bad))
 	_check(detail_clause.to_lower().find("wide, quiet meadow") >= 0 and detail_clause.length() < 80,
 		"the callback detail clause is a short true part of the arrived place's lore row", detail_clause)
@@ -612,7 +677,7 @@ func _run() -> void:
 			hint_bad.append("%s none line '%s'" % [tree, none_line.substr(0, 48)])
 		dlg.end_dialogue()
 	_check(hint_bad.is_empty(),
-		"each of the four round 19 residents speaks a some and a none hint line that equals DataService.next_unwalked_hint()",
+		"each resident with own hint rows speaks a some and a none line that equals DataService.next_unwalked_hint()",
 		str(hint_bad))
 
 	# --- D. ROUND 16 ALTERNATES AND T138 SIX ROWS UNTOUCHED -----------------

@@ -13,6 +13,8 @@ nodes = [
         "text": "The grass is tall this season, and the totem watches it all. Say what you came to ask.",
         "choices": [
             {"text": "What is the Golden Veldt Totem?", "next_node": 1},
+            {"text": "What is the Emberreach Arch?", "next_node": 3},
+            {"text": "Where should I walk next?", "next_node": 2},
             {"text": "Farewell.", "next_node": -1}
         ]
     },
@@ -20,6 +22,23 @@ nodes = [
         "speaker": "Veldt Herder",
         "text": "The Golden Veldt Totem is one carved pole holding the middle ground of the open golden savanna between the jungle and the desert. It was carved before the Concord drew its first rate book, and herders say its rings mark every year the grass has not failed. I bring my animals to the high grass in the dry months, and I tend the base as I pass.",
         "place_id": "zone_biome_savanna_totem",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Veldt Herder",
+        "text": "Where should you walk? I know the grass and the totem and the road the herders take, and the record keeps the rest. Read it before you choose a path.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Veldt Herder",
+        "text": "The Emberreach Arch is a worn span of sandstone in the broken red badlands beyond the Home Ring, where hoodoo spines crowd around it and its shadow reaches clear across the trail. The wind wore the way through the stone long before any road was marked, and every survey since has kept the arch as the boundary of the far country. Stand under it and look through, and the far side shows a shimmer of white that is the Sun Pans salt when the heat allows. Scavengers and travellers pass under the arch on their way to the pans, though no clan claims the red country and no one builds there.",
+        "place_id": "zone_biome_badlands_arch",
         "choices": [
             {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}

@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-30T15:00:01.665Z",
+  "lastSyncedAt": "2026-12-30T15:52:19.715Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -12,8 +12,8 @@
     "containers": 1,
     "content_packs": 2,
     "currencies": 5,
-    "dialogue_variants": 155,
-    "dialogues": 27,
+    "dialogue_variants": 170,
+    "dialogues": 31,
     "enemies": 32,
     "events": 1,
     "factions": 4,
@@ -33,7 +33,7 @@
     "movement_profiles": 12,
     "mysteries": 5,
     "npc_offerings": 22,
-    "npcs": 27,
+    "npcs": 31,
     "oceans": 5,
     "physics_layers": 1,
     "quality": 3,
@@ -12607,6 +12607,90 @@
       "_sourceFile": "game/data/dialogue_variants/variant_gateward_next_place_done.tres",
       "_scriptClass": "DialogueVariantData"
     },
+    "variant_gloamwood_woodcutter_hint_back": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_gloamwood_woodcutter_hint_back",
+      "hint_return": "arrived",
+      "dialogue_id": "gloamwood_woodcutter_talk",
+      "node_index": 0,
+      "speaker": "Gloamwood Woodcutter",
+      "priority": 3,
+      "text": "You went out to {hinted_place} -- {hinted_detail}. The mist had lifted a little when you came back. Sit on the woodpile and tell me what the path was like.",
+      "_sourceFile": "game/data/dialogue_variants/variant_gloamwood_woodcutter_hint_back.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_gloamwood_woodcutter_next_place": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_gloamwood_woodcutter_next_place",
+      "next_unwalked": "some",
+      "dialogue_id": "gloamwood_woodcutter_talk",
+      "node_index": 2,
+      "speaker": "Gloamwood Woodcutter",
+      "priority": -1,
+      "text": "Where should you walk? I know the cutting paths and the treeline, and the mist hides the rest from me. The record says: {next_unwalked}. Walk it before dusk, then come back and tell me what you saw.",
+      "_sourceFile": "game/data/dialogue_variants/variant_gloamwood_woodcutter_next_place.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_gloamwood_woodcutter_next_place_done": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_gloamwood_woodcutter_next_place_done",
+      "next_unwalked": "none",
+      "dialogue_id": "gloamwood_woodcutter_talk",
+      "node_index": 2,
+      "speaker": "Gloamwood Woodcutter",
+      "priority": -1,
+      "text": "You have walked every place the record keeps, and the forest has no path left to hide from you. The record says: {next_unwalked}. Rest your legs while the mist thins.",
+      "_sourceFile": "game/data/dialogue_variants/variant_gloamwood_woodcutter_next_place_done.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_haven_hull_keeper_hint_back": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_haven_hull_keeper_hint_back",
+      "hint_return": "arrived",
+      "dialogue_id": "haven_hull_keeper_talk",
+      "node_index": 0,
+      "speaker": "Haven Hull Keeper",
+      "priority": 3,
+      "text": "You asked where to walk, and you went to {hinted_place} -- {hinted_detail}. The lamps in the amber windows were still lit when you came back. Sit on the step and tell me what the road showed you.",
+      "_sourceFile": "game/data/dialogue_variants/variant_haven_hull_keeper_hint_back.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_haven_hull_keeper_next_place": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_haven_hull_keeper_next_place",
+      "next_unwalked": "some",
+      "dialogue_id": "haven_hull_keeper_talk",
+      "node_index": 2,
+      "speaker": "Haven Hull Keeper",
+      "priority": -1,
+      "text": "Where should you walk? I know the rib line and the amber windows, and the lane out toward the old Concord road, but the record keeps the rest. Read it: {next_unwalked}. Go and see what stands beyond the fence, then come back and tell me whether the shutters held.",
+      "_sourceFile": "game/data/dialogue_variants/variant_haven_hull_keeper_next_place.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_haven_hull_keeper_next_place_done": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_haven_hull_keeper_next_place_done",
+      "next_unwalked": "none",
+      "dialogue_id": "haven_hull_keeper_talk",
+      "node_index": 2,
+      "speaker": "Haven Hull Keeper",
+      "priority": -1,
+      "text": "You have walked every place the record keeps, and more ground than the hull ever sheltered. The record says: {next_unwalked}. Rest here by the rib line while the lamps burn low.",
+      "_sourceFile": "game/data/dialogue_variants/variant_haven_hull_keeper_next_place_done.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
     "variant_herald_aurora": {
       "script": {
         "_extResource": "1"
@@ -13263,6 +13347,48 @@
       "_sourceFile": "game/data/dialogue_variants/variant_master_trainer_fog.tres",
       "_scriptClass": "DialogueVariantData"
     },
+    "variant_meadowhaven_fieldward_hint_back": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_meadowhaven_fieldward_hint_back",
+      "hint_return": "arrived",
+      "dialogue_id": "meadowhaven_fieldward_talk",
+      "node_index": 0,
+      "speaker": "Meadowhaven Fieldward",
+      "priority": 3,
+      "text": "You asked where to walk, and you went to {hinted_place} -- {hinted_detail}. The wolf tracks were still fresh when you came back. Tell me what the road showed you.",
+      "_sourceFile": "game/data/dialogue_variants/variant_meadowhaven_fieldward_hint_back.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_meadowhaven_fieldward_next_place": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_meadowhaven_fieldward_next_place",
+      "next_unwalked": "some",
+      "dialogue_id": "meadowhaven_fieldward_talk",
+      "node_index": 2,
+      "speaker": "Meadowhaven Fieldward",
+      "priority": -1,
+      "text": "Where should you walk? I know the fence, the lane and the wolf tracks through the grass, and the record keeps the rest of the ground. It says: {next_unwalked}. Walk it, then come back and tell me what the wind left there.",
+      "_sourceFile": "game/data/dialogue_variants/variant_meadowhaven_fieldward_next_place.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_meadowhaven_fieldward_next_place_done": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_meadowhaven_fieldward_next_place_done",
+      "next_unwalked": "none",
+      "dialogue_id": "meadowhaven_fieldward_talk",
+      "node_index": 2,
+      "speaker": "Meadowhaven Fieldward",
+      "priority": -1,
+      "text": "Every place the record keeps has felt your boots, and the meadow has fewer tracks left to show you. The record says: {next_unwalked}. Stay out of the grass a while and let the ridge wind pass.",
+      "_sourceFile": "game/data/dialogue_variants/variant_meadowhaven_fieldward_next_place_done.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
     "variant_merchant_clear": {
       "script": {
         "_extResource": "1"
@@ -13702,6 +13828,48 @@
       "_sourceFile": "game/data/dialogue_variants/variant_tidewright_storm_n3.tres",
       "_scriptClass": "DialogueVariantData"
     },
+    "variant_veldt_herder_hint_back": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_veldt_herder_hint_back",
+      "hint_return": "arrived",
+      "dialogue_id": "savanna_veldt_herder_talk",
+      "node_index": 0,
+      "speaker": "Veldt Herder",
+      "priority": 3,
+      "text": "You asked where to walk, and you went to {hinted_place} -- {hinted_detail}. The herd had moved to the high grass by the time you came back. Sit and tell me what the road showed you.",
+      "_sourceFile": "game/data/dialogue_variants/variant_veldt_herder_hint_back.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_veldt_herder_next_place": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_veldt_herder_next_place",
+      "next_unwalked": "some",
+      "dialogue_id": "savanna_veldt_herder_talk",
+      "node_index": 2,
+      "speaker": "Veldt Herder",
+      "priority": -1,
+      "text": "Where should you walk? I know the veldt and the totem and the road the herders take, but the record keeps the rest of the ground. It says: {next_unwalked}. Walk it, then come back and tell me what grew there.",
+      "_sourceFile": "game/data/dialogue_variants/variant_veldt_herder_next_place.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_veldt_herder_next_place_done": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_veldt_herder_next_place_done",
+      "next_unwalked": "none",
+      "dialogue_id": "savanna_veldt_herder_talk",
+      "node_index": 2,
+      "speaker": "Veldt Herder",
+      "priority": -1,
+      "text": "You have walked every place the record keeps, and the grass has seen more of you than it has of my herd. The record says: {next_unwalked}. Rest by the totem while the animals graze.",
+      "_sourceFile": "game/data/dialogue_variants/variant_veldt_herder_next_place_done.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
     "variant_village_banker_fog_n2": {
       "script": {
         "_extResource": "1"
@@ -13953,6 +14121,48 @@
       "priority": 0,
       "text": "Then square up. A skill is a promise about how you fight, and a storm is when the promise is tested. I will not make it for you.",
       "_sourceFile": "game/data/dialogue_variants/variant_warden_trainer_storm_n2.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_wreck_diver_hint_back": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_wreck_diver_hint_back",
+      "hint_return": "arrived",
+      "dialogue_id": "sundered_wreck_diver_talk",
+      "node_index": 0,
+      "speaker": "Wreck Diver",
+      "priority": 3,
+      "text": "You asked where to walk, and you went to {hinted_place} -- {hinted_detail}. The ferry bell was still carrying when you came back. Tell me what the dry road showed you.",
+      "_sourceFile": "game/data/dialogue_variants/variant_wreck_diver_hint_back.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_wreck_diver_next_place": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_wreck_diver_next_place",
+      "next_unwalked": "some",
+      "dialogue_id": "sundered_wreck_diver_talk",
+      "node_index": 2,
+      "speaker": "Wreck Diver",
+      "priority": -1,
+      "text": "Where should you walk? I know the channel, the shoal and the headland path, and the rest is dry ground I leave to you. The record says: {next_unwalked}. Walk it and come back with the salt still on your boots.",
+      "_sourceFile": "game/data/dialogue_variants/variant_wreck_diver_next_place.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_wreck_diver_next_place_done": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_wreck_diver_next_place_done",
+      "next_unwalked": "none",
+      "dialogue_id": "sundered_wreck_diver_talk",
+      "node_index": 2,
+      "speaker": "Wreck Diver",
+      "priority": -1,
+      "text": "You have walked every place the record keeps, and the channel has fewer secrets than your boots have miles. The record says: {next_unwalked}. Sit on the moor post and watch the tide turn.",
+      "_sourceFile": "game/data/dialogue_variants/variant_wreck_diver_next_place_done.tres",
       "_scriptClass": "DialogueVariantData"
     }
   },
@@ -14437,6 +14647,10 @@
               "next_node": 5
             },
             {
+              "text": "What is Nexus Central?",
+              "next_node": 6
+            },
+            {
               "text": "Where should I walk next?",
               "next_node": 4
             },
@@ -14488,6 +14702,17 @@
           "speaker": "Concord Herald",
           "text": "The Sundered Valley. A rift-scarred valley kept sealed since the last war, its floor cut by old wounds in the land and its far edges lost in fog. No one lives there -- the marshals walk the bounds between seasons and keep the tally of those who may enter, and the Concord writes both down.",
           "place_id": "zone_royale_valley",
+          "choices": [
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Concord Herald",
+          "text": "Nexus Central is the dormant machine capital, where the old machine's ribs arch over the roofscape and conduit lines still hum beneath ancient plazas. This was the Convergence's own city before the Silence, and the people who woke here during the Long Sleep chose to stay and build a workshop that outlived its owner. Synthetic salvagers trade beside human crafters now, and the Skill Academy, armory, vault, fixer stall and this Herald's pillar all crowd the plaza.",
+          "place_id": "zone_nexus_central",
           "choices": [
             {
               "text": "Farewell.",
@@ -14807,6 +15032,65 @@
       "_sourceFile": "game/data/dialogues/deep_warden_greeting.tres",
       "_scriptClass": "DialogueData"
     },
+    "gloamwood_woodcutter_talk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gloamwood_woodcutter_talk",
+      "npc_id": "npc_gloamwood_woodcutter",
+      "display_name": "Edda, the Woodcutter",
+      "nodes": [
+        {
+          "speaker": "Gloamwood Woodcutter",
+          "text": "Mind the axe and stay on the path. The mist is thick at the treeline today, and I am not done counting the grey wolves. Say what you came to ask.",
+          "choices": [
+            {
+              "text": "What is Gloamwood Meadow?",
+              "next_node": 1
+            },
+            {
+              "text": "Where should I walk next?",
+              "next_node": 2
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Gloamwood Woodcutter",
+          "text": "Gloamwood Meadow is the misty meadow pressed against the edge of Gloamwood Forest, soft underfoot and quiet except for the wind turning in the high branches. The meadow was cleared by hand generations ago, and the forest has been trying to take it back ever since; when the Bloom stirs in warm rain, the treeline moves faster than any axe. I cut timber out here by day and leave before dusk, when the grey wolves start hunting in packs along the treeline and pale eyes watch from the shade.",
+          "place_id": "zone_forest_meadow",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Gloamwood Woodcutter",
+          "text": "Where should you walk? I know the cutting paths and the treeline, and the rest lies beyond my axe. Read the record before the mist thickens.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/dialogues/gloamwood_woodcutter_talk.tres",
+      "_scriptClass": "DialogueData"
+    },
     "gull_cairn_watcher_talk": {
       "script": {
         "_extResource": "1"
@@ -14923,6 +15207,84 @@
         }
       ],
       "_sourceFile": "game/data/dialogues/gull_moor_keeper_talk.tres",
+      "_scriptClass": "DialogueData"
+    },
+    "haven_hull_keeper_talk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "haven_hull_keeper_talk",
+      "npc_id": "npc_haven_hull_keeper",
+      "display_name": "Tamsin, the Hull Keeper",
+      "nodes": [
+        {
+          "speaker": "Haven Hull Keeper",
+          "text": "Mind the step at the rib line. Half this village lives inside a fallen machine limb, and I keep the shutters and amber windows tight against the weather. Ask what you came to ask.",
+          "choices": [
+            {
+              "text": "What is Haven?",
+              "next_node": 1
+            },
+            {
+              "text": "What is the Haven Sandpit?",
+              "next_node": 3
+            },
+            {
+              "text": "Where should I walk next?",
+              "next_node": 2
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Haven Hull Keeper",
+          "text": "Haven is a village built inside the colossal fallen limb of an old machine, its metal ribs overgrown with moss and fitted with wooden shutters and amber windows. The limb fell in the age before the Silence, and the first settlers cut their doors into it rather than clear it away, so every house here is part home and part shelter. I tend the rib line and the windows, and from the square you can see two Aether-Conduits glowing teal and laundry strung between the ribs.",
+          "place_id": "zone_village_center",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Haven Hull Keeper",
+          "text": "Where should you walk? I know the rib line and the windows and the lane out to the old road, and that is about the reach of me. The record keeps the rest.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Haven Hull Keeper",
+          "text": "The Haven Sandpit is the training pit beside the Coliseum, widened into a bout ground with rock cover set for two parties to fight around. The pit began as a practice yard for the Coliseum and was widened when the marshals saw how many fighters wanted a fair field without a full duel's stake. The marshals run the pit and keep its shield, and fighters from every species come to test a new party there before they step onto the Coliseum sand.",
+          "place_id": "zone_arena_sandpit",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/dialogues/haven_hull_keeper_talk.tres",
       "_scriptClass": "DialogueData"
     },
     "highlands_gateward_talk": {
@@ -15326,6 +15688,65 @@
       "_sourceFile": "game/data/dialogues/master_trainer_intro.tres",
       "_scriptClass": "DialogueData"
     },
+    "meadowhaven_fieldward_talk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "meadowhaven_fieldward_talk",
+      "npc_id": "npc_meadowhaven_fieldward",
+      "display_name": "Maren, the Fieldward",
+      "nodes": [
+        {
+          "speaker": "Meadowhaven Fieldward",
+          "text": "Keep to the lane and mind the grass, traveller. I walk the fieldward from the fence to the ridge wind, and I know every track that crosses it. Say what you want to ask.",
+          "choices": [
+            {
+              "text": "What is Meadowhaven?",
+              "next_node": 1
+            },
+            {
+              "text": "Where should I walk next?",
+              "next_node": 2
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Meadowhaven Fieldward",
+          "text": "Meadowhaven is the wide, quiet meadow on Haven's doorstep, where the grass runs from the village fence to the first slopes of the Home Ring and every road out has to cross it. Before the village raised its fence this was open ground the old roads crossed without a gate, and the meadow still keeps the ruts of carts that came before the Concord set its markers. I walk the lane with the town watch, and the ridge wind bends the grass all one way with wolf tracks and boar rootings written through it like a ledger.",
+          "place_id": "zone_starter_plains",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Meadowhaven Fieldward",
+          "text": "Where should you walk? I know this meadow from fence to ridge, and the record keeps the rest. Read it before you pick a road.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/dialogues/meadowhaven_fieldward_talk.tres",
+      "_scriptClass": "DialogueData"
+    },
     "merchant_greeting": {
       "script": {
         "_extResource": "1"
@@ -15374,6 +15795,14 @@
               "next_node": 1
             },
             {
+              "text": "What is the Emberreach Arch?",
+              "next_node": 3
+            },
+            {
+              "text": "Where should I walk next?",
+              "next_node": 2
+            },
+            {
               "text": "Farewell.",
               "next_node": -1
             }
@@ -15383,6 +15812,35 @@
           "speaker": "Veldt Herder",
           "text": "The Golden Veldt Totem is one carved pole holding the middle ground of the open golden savanna between the jungle and the desert. It was carved before the Concord drew its first rate book, and herders say its rings mark every year the grass has not failed. I bring my animals to the high grass in the dry months, and I tend the base as I pass.",
           "place_id": "zone_biome_savanna_totem",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Veldt Herder",
+          "text": "Where should you walk? I know the grass and the totem and the road the herders take, and the record keeps the rest. Read it before you choose a path.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Veldt Herder",
+          "text": "The Emberreach Arch is a worn span of sandstone in the broken red badlands beyond the Home Ring, where hoodoo spines crowd around it and its shadow reaches clear across the trail. The wind wore the way through the stone long before any road was marked, and every survey since has kept the arch as the boundary of the far country. Stand under it and look through, and the far side shows a shimmer of white that is the Sun Pans salt when the heat allows. Scavengers and travellers pass under the arch on their way to the pans, though no clan claims the red country and no one builds there.",
+          "place_id": "zone_biome_badlands_arch",
           "choices": [
             {
               "text": "Back.",
@@ -15718,6 +16176,10 @@
               "next_node": 3
             },
             {
+              "text": "What are the Sun Pans?",
+              "next_node": 10
+            },
+            {
               "text": "Where should I walk next?",
               "next_node": 9
             },
@@ -15854,6 +16316,21 @@
         {
           "speaker": "Old Brack",
           "text": "Where should you walk? I know the moor pin, the seaward buoy and the ford -- those are water's roads, not yours. The record keeps the land roads. Go and see which one is still unwalked.",
+          "choices": [
+            {
+              "text": "Back to the moor.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Old Brack",
+          "text": "The Sun Pans are a desert atoll far across the sea, a dry salt-pan core cupped inside a ring of broken red badlands and volcanic walls, with grass only on the outer bank. The homeland never grew that climate, and the Concord's charts mark the pans as the far country, reached by boat and then by stubbornness. I only know the boat leg, but salt-cutters and chart-makers camp at the pan's edge, and the Concord's far-country surveys pass through with camels and sealed ink.",
+          "place_id": "zone_sun_pans",
           "choices": [
             {
               "text": "Back to the moor.",
@@ -16080,6 +16557,65 @@
         }
       ],
       "_sourceFile": "game/data/dialogues/sundered_salvor_talk.tres",
+      "_scriptClass": "DialogueData"
+    },
+    "sundered_wreck_diver_talk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "sundered_wreck_diver_talk",
+      "npc_id": "npc_sundered_wreck_diver",
+      "display_name": "Corwin, the Wreck Diver",
+      "nodes": [
+        {
+          "speaker": "Wreck Diver",
+          "text": "Mind the wet gear. The tide is low enough to see the wreck ribs from here, and I have not yet made my dive. Say what you came to ask.",
+          "choices": [
+            {
+              "text": "What is Sundered Sea?",
+              "next_node": 1
+            },
+            {
+              "text": "Where should I walk next?",
+              "next_node": 2
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Wreck Diver",
+          "text": "Sundered Sea is the strait the sundered world remembers, held between two headlands that pinch the ferry moat into one channel with a wreck shoal across its middle. When the world split, four lengths of wall went into the sea and the channel kept the shape of the break; the shoal has been taking hulls ever since. I dive the wreck ribs that break the surface where the shoal crosses the channel, and from the water the far headland floats in haze while a ferry bell carries across.",
+          "place_id": "zone_sundered_sea",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Wreck Diver",
+          "text": "Where should you walk? I know the channel and the shoal and the headland path, and the rest of the road is dry work. Read the record.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/dialogues/sundered_wreck_diver_talk.tres",
       "_scriptClass": "DialogueData"
     },
     "taiga_stela_trapper_talk": {
@@ -27702,6 +28238,38 @@
       "_sourceFile": "game/data/npc/npc_ferryman_sundered.tres",
       "_scriptClass": "NPCData"
     },
+    "npc_gloamwood_woodcutter": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_gloamwood_woodcutter",
+      "model_id": "npc_tidewright_fenwick",
+      "icon_path": "res://icons/npcs/tidewright_fenwick.png",
+      "display_name": "Edda, the Woodcutter",
+      "description": "She cuts timber from the meadow edge by day and leaves the treeline to the grey wolves before dusk.",
+      "level": 1,
+      "faction": "friendly",
+      "scene_path": "res://scenes/npcs/merchant_general.tscn",
+      "greeting": "Mind the axe and stay on the path. The mist is thick at the treeline today, and I am not done counting the grey wolves. Say what you came to ask.",
+      "farewell": "Leave before dusk, and keep clear of the shade.",
+      "location_type": 1,
+      "buy_multiplier": 0.5,
+      "sell_multiplier": 1,
+      "spawn_offset": {
+        "x": -5,
+        "y": 0,
+        "z": 3
+      },
+      "zone_id": "zone_forest_meadow",
+      "includes": [
+        {
+          "type": "dialogue",
+          "dialogue_id": "gloamwood_woodcutter_talk"
+        }
+      ],
+      "_sourceFile": "game/data/npc/npc_gloamwood_woodcutter.tres",
+      "_scriptClass": "NPCData"
+    },
     "npc_gull_cairn_watcher": {
       "script": {
         "_extResource": "1"
@@ -27764,6 +28332,38 @@
         }
       ],
       "_sourceFile": "game/data/npc/npc_gull_moor_keeper.tres",
+      "_scriptClass": "NPCData"
+    },
+    "npc_haven_hull_keeper": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_haven_hull_keeper",
+      "model_id": "npc_jeweler_haven",
+      "icon_path": "res://icons/npcs/jeweler_haven.png",
+      "display_name": "Tamsin, the Hull Keeper",
+      "description": "She keeps the fallen limb's shutters and amber windows in repair and walks the rib line of Haven.",
+      "level": 1,
+      "faction": "friendly",
+      "scene_path": "res://scenes/npcs/merchant_general.tscn",
+      "greeting": "Mind the step at the rib line. Half this village lives inside a fallen machine limb, and I keep the shutters and amber windows tight against the weather. Ask what you came to ask.",
+      "farewell": "Mind the wet stone on your way down from the ribs.",
+      "location_type": 1,
+      "buy_multiplier": 0.5,
+      "sell_multiplier": 1,
+      "spawn_offset": {
+        "x": 7,
+        "y": 0,
+        "z": 3
+      },
+      "zone_id": "zone_village_center",
+      "includes": [
+        {
+          "type": "dialogue",
+          "dialogue_id": "haven_hull_keeper_talk"
+        }
+      ],
+      "_sourceFile": "game/data/npc/npc_haven_hull_keeper.tres",
       "_scriptClass": "NPCData"
     },
     "npc_herbalist_capital": {
@@ -27993,6 +28593,38 @@
         }
       ],
       "_sourceFile": "game/data/npc/npc_jungle_shrine_keeper.tres",
+      "_scriptClass": "NPCData"
+    },
+    "npc_meadowhaven_fieldward": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_meadowhaven_fieldward",
+      "model_id": "npc_merchant_general",
+      "icon_path": "res://icons/npcs/merchant_general.png",
+      "display_name": "Maren, the Fieldward",
+      "description": "She walks the meadow lane with the town watch from the village fence to the first slopes of the Home Ring.",
+      "level": 1,
+      "faction": "friendly",
+      "scene_path": "res://scenes/npcs/merchant_general.tscn",
+      "greeting": "Keep to the lane and mind the grass, traveller. I walk the fieldward from the fence to the ridge wind, and I know every track that crosses it. Say what you want to ask.",
+      "farewell": "Watch for wolf tracks past the ridge marker.",
+      "location_type": 1,
+      "buy_multiplier": 0.5,
+      "sell_multiplier": 1,
+      "spawn_offset": {
+        "x": 4,
+        "y": 0,
+        "z": -2
+      },
+      "zone_id": "zone_starter_plains",
+      "includes": [
+        {
+          "type": "dialogue",
+          "dialogue_id": "meadowhaven_fieldward_talk"
+        }
+      ],
+      "_sourceFile": "game/data/npc/npc_meadowhaven_fieldward.tres",
       "_scriptClass": "NPCData"
     },
     "npc_merchant_capital": {
@@ -28249,6 +28881,38 @@
         }
       ],
       "_sourceFile": "game/data/npc/npc_skill_academy_village.tres",
+      "_scriptClass": "NPCData"
+    },
+    "npc_sundered_wreck_diver": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_sundered_wreck_diver",
+      "model_id": "npc_salvor_wreck",
+      "icon_path": "res://icons/npcs/salvor_wreck.png",
+      "display_name": "Corwin, the Wreck Diver",
+      "description": "He dives the wreck ribs where the shoal crosses the channel and works the ferry moor when the tide turns.",
+      "level": 1,
+      "faction": "friendly",
+      "scene_path": "res://scenes/npcs/merchant_general.tscn",
+      "greeting": "Mind the wet gear. The tide is low enough to see the wreck ribs from here, and I have not yet made my dive. Say what you came to ask.",
+      "farewell": "Hold to the moor post until the tide turns.",
+      "location_type": 1,
+      "buy_multiplier": 0.5,
+      "sell_multiplier": 1,
+      "spawn_offset": {
+        "x": 5,
+        "y": 0,
+        "z": 3
+      },
+      "zone_id": "zone_sundered_sea",
+      "includes": [
+        {
+          "type": "dialogue",
+          "dialogue_id": "sundered_wreck_diver_talk"
+        }
+      ],
+      "_sourceFile": "game/data/npc/npc_sundered_wreck_diver.tres",
       "_scriptClass": "NPCData"
     },
     "npc_taiga_stela_trapper": {
@@ -50975,7 +51639,9 @@
         "y": 0,
         "z": 53.33333
       },
-      "npcs": [],
+      "npcs": [
+        "npc_gloamwood_woodcutter"
+      ],
       "loot_multiplier": 1,
       "xp_multiplier": 1.2,
       "is_instanced": false,
@@ -51265,7 +51931,9 @@
         "y": 0,
         "z": 40
       },
-      "npcs": [],
+      "npcs": [
+        "npc_meadowhaven_fieldward"
+      ],
       "loot_multiplier": 1,
       "xp_multiplier": 1,
       "is_instanced": false,
@@ -51399,6 +52067,11 @@
         "y": 0,
         "z": 11.459156
       },
+      "npcs": [
+        "npc_sundered_wreck_diver",
+        "npc_ferryman_sundered",
+        "npc_salvor_wreck"
+      ],
       "world_id": "main",
       "_sourceFile": "game/data/zones/zone_sundered_sea.tres",
       "_scriptClass": "ZoneData"
@@ -51466,7 +52139,8 @@
         "npc_merchant_general",
         "npc_herbalist_village",
         "npc_jeweler_haven",
-        "npc_tidewright_fenwick"
+        "npc_tidewright_fenwick",
+        "npc_haven_hull_keeper"
       ],
       "loot_multiplier": 1,
       "xp_multiplier": 1,

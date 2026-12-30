@@ -49,6 +49,16 @@ const SPEAKERS := [
 		"some": "variant_gateward_next_place", "none": "variant_gateward_next_place_done"},
 	{"tree": "highlands_stair_keeper_talk", "speaker": "High Tarn Stair Keeper", "node": 2,
 		"some": "variant_stair_keeper_next_place", "none": "variant_stair_keeper_next_place_done"},
+	{"tree": "haven_hull_keeper_talk", "speaker": "Haven Hull Keeper", "node": 2,
+		"some": "variant_haven_hull_keeper_next_place", "none": "variant_haven_hull_keeper_next_place_done"},
+	{"tree": "meadowhaven_fieldward_talk", "speaker": "Meadowhaven Fieldward", "node": 2,
+		"some": "variant_meadowhaven_fieldward_next_place", "none": "variant_meadowhaven_fieldward_next_place_done"},
+	{"tree": "gloamwood_woodcutter_talk", "speaker": "Gloamwood Woodcutter", "node": 2,
+		"some": "variant_gloamwood_woodcutter_next_place", "none": "variant_gloamwood_woodcutter_next_place_done"},
+	{"tree": "sundered_wreck_diver_talk", "speaker": "Wreck Diver", "node": 2,
+		"some": "variant_wreck_diver_next_place", "none": "variant_wreck_diver_next_place_done"},
+	{"tree": "savanna_veldt_herder_talk", "speaker": "Veldt Herder", "node": 2,
+		"some": "variant_veldt_herder_next_place", "none": "variant_veldt_herder_next_place_done"},
 ]
 const NEXT_ROWS := [
 	"variant_warden_next_place", "variant_warden_next_place_b", "variant_warden_next_place_done",
@@ -62,6 +72,11 @@ const NEXT_ROWS := [
 	"variant_cairn_watcher_next_place", "variant_cairn_watcher_next_place_done",
 	"variant_gateward_next_place", "variant_gateward_next_place_done",
 	"variant_stair_keeper_next_place", "variant_stair_keeper_next_place_done",
+	"variant_haven_hull_keeper_next_place", "variant_haven_hull_keeper_next_place_done",
+	"variant_meadowhaven_fieldward_next_place", "variant_meadowhaven_fieldward_next_place_done",
+	"variant_gloamwood_woodcutter_next_place", "variant_gloamwood_woodcutter_next_place_done",
+	"variant_wreck_diver_next_place", "variant_wreck_diver_next_place_done",
+	"variant_veldt_herder_next_place", "variant_veldt_herder_next_place_done",
 ]
 
 var _pass: int = 0
