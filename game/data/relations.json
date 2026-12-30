@@ -1901,6 +1901,14 @@
       "kind": "virtual",
       "pattern": "res://data/models/props/<model>.glb",
       "required": true
+    },
+    {
+      "family": "mounts",
+      "field": "model_path",
+      "target": "models",
+      "kind": "virtual",
+      "pattern": "res://data/models/mounts/<model>.glb",
+      "required": true
     }
   ],
   "deepEdges": [

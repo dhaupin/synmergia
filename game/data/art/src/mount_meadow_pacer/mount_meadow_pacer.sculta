@@ -1,0 +1,65 @@
+# mount_meadow_pacer.sculta -- "Meadow Pacer": the stocky grazer.
+#
+# Built for the Synmergia model registry (labs/prd-models.md):
+#   res://data/models/mounts/mount_meadow_pacer.glb   runtime asset (Y-up)
+#   res://data/models/mounts/mount_meadow_pacer.tres  ModelData record
+#
+# A low, wide boar-ox of the starter meadows: short stone-hoofed legs, a fat
+# hide barrel with moss along the spine, bone tusks, a teal conduit ring on
+# the snout and one purple crystal saddle-side (the corruption marker).
+#
+# THE SEAT FRAME (catalog law): the saddle pad top is z = 1.35 m, the rider's
+# hip line once the body rides SADDLE_LIFT above the walk surface. Sculta is
+# Z-up; the GLB export maps (x, y, z) -> Godot (x, z, -y), so the HEAD at
+# sculta +Y faces Godot -Z = the body's forward with no yaw at mount time.
+# Pivot: base centre (z = 0, every hoof flat).
+#
+# Eval:
+#   sculta eval --scene --critique --json -o mount_meadow_pacer.glb \
+#     --render mount_meadow_pacer.png --size 512 mount_meadow_pacer.sculta
+
+# --- short legs: hoof, shin, tech band, haunch ---------------------------
+hoof_fr = box(0.19, 0.21, 0.11) | bevel(top_rim, 0.02) | mat("pacer_stone", color=(0.36, 0.38, 0.38), roughness=0.92) | align(z, min, 0.0) | move(0.26, 0.36, 0.0)
+shin_fr = cyl(0.088, 0.20, segs=10) | mat("pacer_hide", color=(0.28, 0.24, 0.18), roughness=0.88) | align(z, min, 0.11) | move(0.26, 0.36, 0.0)
+band_fr = cyl(0.100, 0.05, segs=10) | mat("pacer_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 0.31) | move(0.26, 0.36, 0.0)
+thigh_fr = cone(0.130, 0.110, 0.14, segs=10) | mat("pacer_hide", color=(0.28, 0.24, 0.18), roughness=0.88) | align(z, min, 0.36) | move(0.26, 0.36, 0.0)
+hoof_fl = box(0.19, 0.21, 0.11) | bevel(top_rim, 0.02) | mat("pacer_stone", color=(0.36, 0.38, 0.38), roughness=0.92) | align(z, min, 0.0) | move(-0.26, 0.36, 0.0)
+shin_fl = cyl(0.088, 0.20, segs=10) | mat("pacer_hide", color=(0.28, 0.24, 0.18), roughness=0.88) | align(z, min, 0.11) | move(-0.26, 0.36, 0.0)
+band_fl = cyl(0.100, 0.05, segs=10) | mat("pacer_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 0.31) | move(-0.26, 0.36, 0.0)
+thigh_fl = cone(0.130, 0.110, 0.14, segs=10) | mat("pacer_hide", color=(0.28, 0.24, 0.18), roughness=0.88) | align(z, min, 0.36) | move(-0.26, 0.36, 0.0)
+hoof_rr = box(0.20, 0.22, 0.12) | bevel(top_rim, 0.02) | mat("pacer_stone", color=(0.36, 0.38, 0.38), roughness=0.92) | align(z, min, 0.0) | move(0.26, -0.36, 0.0)
+shin_rr = cyl(0.095, 0.19, segs=10) | mat("pacer_hide", color=(0.28, 0.24, 0.18), roughness=0.88) | align(z, min, 0.12) | move(0.26, -0.36, 0.0)
+band_rr = cyl(0.107, 0.05, segs=10) | mat("pacer_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 0.31) | move(0.26, -0.36, 0.0)
+thigh_rr = cone(0.145, 0.120, 0.14, segs=10) | mat("pacer_hide", color=(0.28, 0.24, 0.18), roughness=0.88) | align(z, min, 0.36) | move(0.26, -0.36, 0.0)
+hoof_rl = box(0.20, 0.22, 0.12) | bevel(top_rim, 0.02) | mat("pacer_stone", color=(0.36, 0.38, 0.38), roughness=0.92) | align(z, min, 0.0) | move(-0.26, -0.36, 0.0)
+shin_rl = cyl(0.095, 0.19, segs=10) | mat("pacer_hide", color=(0.28, 0.24, 0.18), roughness=0.88) | align(z, min, 0.12) | move(-0.26, -0.36, 0.0)
+band_rl = cyl(0.107, 0.05, segs=10) | mat("pacer_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 0.31) | move(-0.26, -0.36, 0.0)
+thigh_rl = cone(0.145, 0.120, 0.14, segs=10) | mat("pacer_hide", color=(0.28, 0.24, 0.18), roughness=0.88) | align(z, min, 0.36) | move(-0.26, -0.36, 0.0)
+
+# --- fat barrel (0.50 -> 1.06), shoulders and haunch ---------------------
+torso = box(0.68, 1.02, 0.56) | bevel(vertical, 0.10) | mat("pacer_hide", color=(0.34, 0.29, 0.21), roughness=0.88) | align(z, min, 0.50)
+shoulder = box(0.58, 0.20, 0.44) | bevel(vertical, 0.06) | mat("pacer_hide", color=(0.28, 0.24, 0.18), roughness=0.88) | align(z, min, 0.56) | move(0.0, 0.61, 0.0)
+haunch = box(0.60, 0.18, 0.46) | bevel(vertical, 0.06) | mat("pacer_hide", color=(0.28, 0.24, 0.18), roughness=0.88) | align(z, min, 0.54) | move(0.0, -0.60, 0.0)
+
+# --- mossy spine (1.06 -> 1.18), saddle (1.18 -> 1.32), pad (-> 1.35) ----
+spine = box(0.40, 0.80, 0.12) | bevel(top_rim, 0.03) | mat("pacer_moss", color=(0.22, 0.34, 0.16), roughness=0.95) | align(z, min, 1.06)
+saddle = box(0.50, 0.60, 0.14) | bevel(top_rim, 0.03) | mat("pacer_leather", color=(0.24, 0.17, 0.12), roughness=0.9) | align(z, min, 1.18)
+seat = box(0.44, 0.54, 0.03) | mat("pacer_leather", color=(0.20, 0.14, 0.10), roughness=0.88) | align(z, min, 1.32)
+
+# --- head low and forward, bone tusks, teal snout ring -------------------
+neck = box(0.34, 0.22, 0.34) | bevel(vertical, 0.06) | mat("pacer_hide", color=(0.28, 0.24, 0.18), roughness=0.88) | align(z, min, 0.62) | move(0.0, 0.82, 0.0)
+head = box(0.32, 0.30, 0.30) | bevel(vertical, 0.07) | mat("pacer_hide", color=(0.34, 0.29, 0.21), roughness=0.88) | align(z, min, 0.60) | move(0.0, 1.08, 0.0)
+snout = box(0.22, 0.16, 0.20) | bevel(vertical, 0.05) | mat("pacer_hide", color=(0.28, 0.24, 0.18), roughness=0.88) | align(z, min, 0.64) | move(0.0, 1.31, 0.0)
+ring = box(0.24, 0.05, 0.22) | mat("pacer_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 0.63) | move(0.0, 1.415, 0.0)
+tusk_r = box(0.02, 0.14, 0.06) | bevel(top_rim, 0.01) | mat("pacer_bone", color=(0.72, 0.70, 0.62), roughness=0.7) | align(z, min, 0.66) | move(0.12, 1.30, 0.0)
+tusk_l = box(0.02, 0.14, 0.06) | bevel(top_rim, 0.01) | mat("pacer_bone", color=(0.72, 0.70, 0.62), roughness=0.7) | align(z, min, 0.66) | move(-0.12, 1.30, 0.0)
+ear_r = cone(0.055, 0.010, 0.13, segs=6) | mat("pacer_hide", color=(0.28, 0.24, 0.18), roughness=0.88) | align(z, min, 0.90) | move(0.11, 0.98, 0.0)
+ear_l = cone(0.055, 0.010, 0.13, segs=6) | mat("pacer_hide", color=(0.28, 0.24, 0.18), roughness=0.88) | align(z, min, 0.90) | move(-0.11, 0.98, 0.0)
+eye_r = box(0.02, 0.06, 0.05) | mat("pacer_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 0.76) | move(0.17, 1.08, 0.0)
+eye_l = box(0.02, 0.06, 0.05) | mat("pacer_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 0.76) | move(-0.17, 1.08, 0.0)
+tail = cone(0.05, 0.02, 0.28, segs=6) | rot(105.0, 0.0, 0.0) | mat("pacer_hide", color=(0.26, 0.22, 0.17), roughness=0.9) | align(y, min, -1.04) | align(z, center, 0.86)
+
+# --- one purple crystal at the shoulder ---------------------------------
+shard = cyl(0.05, 0.14, segs=6) | mat("pacer_crystal", color=(0.40, 0.20, 0.70), emissive=(0.55, 0.30, 0.90), roughness=0.2) | align(z, min, 1.18) | move(0.14, 0.36, 0.0)
+
+pivot("base")

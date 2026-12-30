@@ -1,0 +1,76 @@
+# mount_plains_runner.sculta -- "Plains Runner": the starter courser.
+#
+# Built for the Synmergia model registry (labs/prd-models.md):
+#   res://data/models/mounts/mount_plains_runner.glb   runtime asset (Y-up)
+#   res://data/models/mounts/mount_plains_runner.tres  ModelData record
+#
+# A stone-hoofed, moss-backed courser in the world's stylised cyber-organic
+# language: hide and saddle leather, moss over the withers, stone hooves, a
+# teal tech band on each shin, a teal seam down each flank and one purple
+# crystal at the shoulder (the corruption marker).
+#
+# THE SEAT FRAME: every mount authors its saddle pad top at z = 1.35 m, the
+# rider's hip line once the body rides SADDLE_LIFT (0.4 m) above the walk
+# surface. MountVisual seats the mount's base on the surface, so the seat
+# lands under the hips by construction (test_mount_visual pins the band).
+#
+# Sculta is Z-up and the GLB export maps sculta (x, y, z) -> Godot (x, z, -y),
+# so the HEAD sits at sculta +Y = Godot -Z = the body's forward, with no yaw
+# applied at mount time. Pivot: base centre (z = 0, all four hooves flat).
+#
+# Both sides are authored out explicitly: `mirror(x)` unions the reflected
+# copy into the SAME part, which the scene lint reports as a floating shell.
+#
+# Eval:
+#   sculta eval --scene --critique --json -o mount_plains_runner.glb \
+#     --render mount_plains_runner.png --size 512 mount_plains_runner.sculta
+
+# --- legs: hoof, shin, tech band, thigh; four z-slabs, flush at each seam --
+hoof_fr = box(0.17, 0.19, 0.12) | bevel(top_rim, 0.02) | mat("runner_stone", color=(0.36, 0.38, 0.38), roughness=0.92) | align(z, min, 0.0) | move(0.24, 0.42, 0.0)
+shin_fr = cyl(0.072, 0.30, segs=10) | mat("runner_hide", color=(0.30, 0.22, 0.16), roughness=0.85) | align(z, min, 0.12) | move(0.24, 0.42, 0.0)
+band_fr = cyl(0.084, 0.06, segs=10) | mat("runner_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 0.42) | move(0.24, 0.42, 0.0)
+thigh_fr = cone(0.105, 0.085, 0.16, segs=10) | mat("runner_hide", color=(0.30, 0.22, 0.16), roughness=0.85) | align(z, min, 0.48) | move(0.24, 0.42, 0.0)
+hoof_fl = box(0.17, 0.19, 0.12) | bevel(top_rim, 0.02) | mat("runner_stone", color=(0.36, 0.38, 0.38), roughness=0.92) | align(z, min, 0.0) | move(-0.24, 0.42, 0.0)
+shin_fl = cyl(0.072, 0.30, segs=10) | mat("runner_hide", color=(0.30, 0.22, 0.16), roughness=0.85) | align(z, min, 0.12) | move(-0.24, 0.42, 0.0)
+band_fl = cyl(0.084, 0.06, segs=10) | mat("runner_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 0.42) | move(-0.24, 0.42, 0.0)
+thigh_fl = cone(0.105, 0.085, 0.16, segs=10) | mat("runner_hide", color=(0.30, 0.22, 0.16), roughness=0.85) | align(z, min, 0.48) | move(-0.24, 0.42, 0.0)
+hoof_rr = box(0.18, 0.20, 0.13) | bevel(top_rim, 0.02) | mat("runner_stone", color=(0.36, 0.38, 0.38), roughness=0.92) | align(z, min, 0.0) | move(0.24, -0.42, 0.0)
+shin_rr = cyl(0.080, 0.29, segs=10) | mat("runner_hide", color=(0.30, 0.22, 0.16), roughness=0.85) | align(z, min, 0.13) | move(0.24, -0.42, 0.0)
+band_rr = cyl(0.092, 0.06, segs=10) | mat("runner_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 0.42) | move(0.24, -0.42, 0.0)
+thigh_rr = cone(0.125, 0.100, 0.16, segs=10) | mat("runner_hide", color=(0.30, 0.22, 0.16), roughness=0.85) | align(z, min, 0.48) | move(0.24, -0.42, 0.0)
+hoof_rl = box(0.18, 0.20, 0.13) | bevel(top_rim, 0.02) | mat("runner_stone", color=(0.36, 0.38, 0.38), roughness=0.92) | align(z, min, 0.0) | move(-0.24, -0.42, 0.0)
+shin_rl = cyl(0.080, 0.29, segs=10) | mat("runner_hide", color=(0.30, 0.22, 0.16), roughness=0.85) | align(z, min, 0.13) | move(-0.24, -0.42, 0.0)
+band_rl = cyl(0.092, 0.06, segs=10) | mat("runner_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 0.42) | move(-0.24, -0.42, 0.0)
+thigh_rl = cone(0.125, 0.100, 0.16, segs=10) | mat("runner_hide", color=(0.30, 0.22, 0.16), roughness=0.85) | align(z, min, 0.48) | move(-0.24, -0.42, 0.0)
+
+# --- barrel, chest and rump (leg tops butt the barrel floor at z = 0.64) ---
+torso = box(0.60, 1.20, 0.52) | bevel(vertical, 0.07) | mat("runner_hide", color=(0.36, 0.27, 0.20), roughness=0.85) | align(z, min, 0.64)
+chest = box(0.52, 0.20, 0.44) | bevel(vertical, 0.05) | mat("runner_hide", color=(0.30, 0.22, 0.16), roughness=0.85) | align(z, min, 0.68) | move(0.0, 0.70, 0.0)
+rump = box(0.54, 0.18, 0.46) | bevel(vertical, 0.05) | mat("runner_hide", color=(0.30, 0.22, 0.16), roughness=0.85) | align(z, min, 0.66) | move(0.0, -0.69, 0.0)
+
+# --- mossy back ridge (1.16 -> 1.25) and the saddle pad (1.25 -> 1.35) ----
+ridge = box(0.44, 0.86, 0.09) | bevel(top_rim, 0.02) | mat("runner_moss", color=(0.22, 0.34, 0.16), roughness=0.95) | align(z, min, 1.16)
+saddle = box(0.46, 0.56, 0.07) | bevel(top_rim, 0.02) | mat("runner_leather", color=(0.24, 0.17, 0.12), roughness=0.9) | align(z, min, 1.25)
+seat = box(0.40, 0.50, 0.03) | mat("runner_leather", color=(0.20, 0.14, 0.10), roughness=0.88) | align(z, min, 1.32)
+strap_r = box(0.03, 0.09, 0.30) | mat("runner_leather", color=(0.24, 0.17, 0.12), roughness=0.9) | align(z, min, 0.95) | move(0.315, 0.0, 0.0)
+strap_l = box(0.03, 0.09, 0.30) | mat("runner_leather", color=(0.24, 0.17, 0.12), roughness=0.9) | align(z, min, 0.95) | move(-0.315, 0.0, 0.0)
+
+# --- neck, mane, head, muzzle, ears, eyes ---------------------------------
+neck = box(0.28, 0.28, 0.37) | bevel(vertical, 0.05) | mat("runner_hide", color=(0.30, 0.22, 0.16), roughness=0.85) | align(z, min, 0.95) | move(0.0, 0.94, 0.0)
+mane = box(0.07, 0.26, 0.12) | bevel(top_rim, 0.02) | mat("runner_moss", color=(0.22, 0.34, 0.16), roughness=0.95) | align(z, min, 1.32) | move(0.0, 0.94, 0.0)
+head = box(0.24, 0.34, 0.26) | bevel(vertical, 0.05) | mat("runner_hide", color=(0.36, 0.27, 0.20), roughness=0.85) | align(z, min, 1.06) | move(0.0, 1.25, 0.0)
+muzzle = box(0.18, 0.18, 0.16) | bevel(vertical, 0.04) | mat("runner_hide", color=(0.30, 0.22, 0.16), roughness=0.85) | align(z, min, 1.08) | move(0.0, 1.51, 0.0)
+ear_r = cone(0.05, 0.008, 0.14, segs=6) | mat("runner_hide", color=(0.30, 0.22, 0.16), roughness=0.85) | align(z, min, 1.32) | move(0.08, 1.16, 0.0)
+ear_l = cone(0.05, 0.008, 0.14, segs=6) | mat("runner_hide", color=(0.30, 0.22, 0.16), roughness=0.85) | align(z, min, 1.32) | move(-0.08, 1.16, 0.0)
+eye_r = box(0.02, 0.07, 0.05) | mat("runner_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 1.22) | move(0.13, 1.30, 0.0)
+eye_l = box(0.02, 0.07, 0.05) | mat("runner_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 1.22) | move(-0.13, 1.30, 0.0)
+tail = cone(0.06, 0.02, 0.40, segs=8) | rot(90.0, 0.0, 0.0) | mat("runner_hide", color=(0.26, 0.19, 0.14), roughness=0.9) | align(y, min, -1.18) | align(z, center, 1.00)
+
+# --- teal flank seams, flush against the barrel sides ---------------------
+seam_r = box(0.02, 0.70, 0.05) | mat("runner_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 0.78) | move(0.31, 0.05, 0.0)
+seam_l = box(0.02, 0.70, 0.05) | mat("runner_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 0.78) | move(-0.31, 0.05, 0.0)
+
+# --- one purple crystal at the shoulder (the corruption marker) -----------
+shard = cyl(0.05, 0.16, segs=6) | mat("runner_crystal", color=(0.40, 0.20, 0.70), emissive=(0.55, 0.30, 0.90), roughness=0.2) | align(z, min, 1.25) | move(0.17, 0.34, 0.0)
+
+pivot("base")

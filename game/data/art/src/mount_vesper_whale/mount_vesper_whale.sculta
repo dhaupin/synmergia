@@ -1,0 +1,50 @@
+# mount_vesper_whale.sculta -- "Vesper": the void leviathan.
+#
+# Built for the Synmergia model registry (labs/prd-models.md):
+#   res://data/models/mounts/mount_vesper_whale.glb   runtime asset (Y-up)
+#   res://data/models/mounts/mount_vesper_whale.tres  ModelData record
+#
+# The space mount: a leviathan of the void line. Hide body with a moss
+# harness pad, leather saddle tree, stone-banded flanks with teal conduit
+# seams, side fins, a horizontal fluke and purple crystal barnacles.
+#
+# THE SEAT FRAME (catalog law): the saddle pad top is z = 1.35 m, the rider's
+# hip line once the body rides SADDLE_LIFT above the walk surface. Sculta is
+# Z-up; the GLB export maps (x, y, z) -> Godot (x, z, -y), so the HEAD at
+# sculta +Y faces Godot -Z = the body's forward with no yaw at mount time.
+# Pivot: base centre (z = 0, belly flat).
+#
+# Eval:
+#   sculta eval --scene --critique --json -o mount_vesper_whale.glb \
+#     --render mount_vesper_whale.png --size 512 mount_vesper_whale.sculta
+
+# --- body (0 -> 0.72) and jaw (butts the body front at y = 0.70) --------
+body = box(0.62, 1.40, 0.72) | bevel(vertical, 0.12) | mat("vesper_hide", color=(0.22, 0.26, 0.34), roughness=0.88) | align(z, min, 0.0)
+jaw = box(0.50, 0.20, 0.30) | bevel(vertical, 0.05) | mat("vesper_hide", color=(0.18, 0.22, 0.30), roughness=0.88) | align(z, min, 0.10) | move(0.0, 0.80, 0.0)
+throat = box(0.34, 0.03, 0.06) | mat("vesper_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 0.16) | move(0.0, 0.915, 0.0)
+eye_r = box(0.02, 0.07, 0.06) | mat("vesper_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 0.30) | move(0.26, 0.80, 0.0)
+eye_l = box(0.02, 0.07, 0.06) | mat("vesper_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 0.30) | move(-0.26, 0.80, 0.0)
+
+# --- harness pad (0.72 -> 0.78), saddle tree (0.78 -> 1.20), saddle ------
+pad = box(0.50, 0.60, 0.06) | bevel(top_rim, 0.02) | mat("vesper_moss", color=(0.22, 0.34, 0.16), roughness=0.95) | align(z, min, 0.72)
+tree = cone(0.26, 0.20, 0.42, segs=12) | mat("vesper_leather", color=(0.26, 0.19, 0.13), roughness=0.9) | align(z, min, 0.78)
+saddle = box(0.46, 0.52, 0.12) | bevel(top_rim, 0.03) | mat("vesper_leather", color=(0.24, 0.17, 0.12), roughness=0.9) | align(z, min, 1.20)
+seat = box(0.40, 0.46, 0.03) | mat("vesper_leather", color=(0.20, 0.14, 0.10), roughness=0.88) | align(z, min, 1.32)
+
+# --- side fins (inner edge on the flank, x = +-0.31) -------------------
+fin_r = extrude2d([(0.31, 0.34), (0.92, 0.10), (0.88, -0.30), (0.31, -0.44)], 0.26, 0.32, plane="xy") | mat("vesper_hide", color=(0.20, 0.24, 0.32), roughness=0.9)
+fin_l = extrude2d([(-0.31, 0.34), (-0.92, 0.10), (-0.88, -0.30), (-0.31, -0.44)], 0.26, 0.32, plane="xy") | mat("vesper_hide", color=(0.20, 0.24, 0.32), roughness=0.9)
+
+# --- horizontal fluke (butts the body rear at y = -0.70) ---------------
+fluke = extrude2d([(-0.36, -0.70), (0.36, -0.70), (0.22, -1.14), (-0.22, -1.14)], 0.30, 0.36, plane="xy") | mat("vesper_hide", color=(0.20, 0.24, 0.32), roughness=0.9)
+
+# --- teal conduit seams down the flanks (x = +-0.31) -------------------
+seam_r = box(0.02, 0.80, 0.05) | mat("vesper_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 0.50) | move(0.32, -0.05, 0.0)
+seam_l = box(0.02, 0.80, 0.05) | mat("vesper_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 0.50) | move(-0.32, -0.05, 0.0)
+
+# --- crystal barnacles on the back (outside the harness pad) -----------
+barn_r = cyl(0.05, 0.12, segs=6) | mat("vesper_crystal", color=(0.40, 0.20, 0.70), emissive=(0.55, 0.30, 0.90), roughness=0.2) | align(z, min, 0.72) | move(0.16, 0.42, 0.0)
+barn_l = cyl(0.05, 0.12, segs=6) | mat("vesper_crystal", color=(0.40, 0.20, 0.70), emissive=(0.55, 0.30, 0.90), roughness=0.2) | align(z, min, 0.72) | move(-0.16, 0.42, 0.0)
+barn_b = cyl(0.04, 0.10, segs=6) | mat("vesper_crystal", color=(0.40, 0.20, 0.70), emissive=(0.55, 0.30, 0.90), roughness=0.2) | align(z, min, 0.72) | move(0.0, -0.48, 0.0)
+
+pivot("base")
