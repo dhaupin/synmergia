@@ -18449,6 +18449,27 @@ C (anticheat / ban source of truth) left for the next round.
    now states the truth and `play_accepted` has the test it never had. Wiring
    the gate needs an admin identity source -- a product decision.
 
+5. **The seed receipt was signed with a PUBLIC key.** `Security.SERVER_HMAC_KEY`
+   is empty by default, so `_get_server_hmac_key` fell back to
+   `SHA256("synmergia_dev_hmac_key")` -- a constant that also shipped in the
+   client, whose `_get_client_server_key` used the same fallback. Anyone
+   could mint a receipt for any four seeds and the client would verify it.
+   Now: no derived fallback (authored const, else the `SYN_SERVER_HMAC_KEY`
+   env secret -- the `PAYMENT_WEBHOOK_SECRET` idiom -- else EMPTY);
+   `build_seed_receipt` refuses FIRST and BY NAME
+   (`seed_receipt_refusal`), the peer hears the cause instead of a bare
+   "failed"; the client invents no key either; malformed hex is empty.
+   Fails-first proven on BOTH halves (server fallback -> leg 1, client
+   fallback -> leg 3). Documented in DEPLOY.md sec. 6 + .env.example.
+   NOTE: symmetric HMAC means the verifying client still holds the signing
+   key, so a modified client can forge for itself -- #404 item 4 stays OPEN
+   until the receipt is asymmetric (or stops being a trust token).
+
+**ISSUES.** #404: items 1-3 stay OPEN (1-2 are C2; 3 needs the admin-source
+decision); item 4 ADVANCED (the public fallback is dead, the trust model is
+still symmetric). #403: untouched -- it is npm adoption in srv/*-bridge and
+functions/, and this round is engine GDScript, which #403 puts out of scope.
+
 **HELD (checked, no change needed).** Every dangerous chat command
 (`/spawn`, `/boss`, `/horde`, `/weather-event`, `/shardparam`,
 `/contentpack`, `/mesh`, `/chunk`, `/war`, `/tp`) routes through
@@ -18458,18 +18479,26 @@ from the packet. `AppFirewall` bans are KV-persisted and consulted at
 character select. The redis-bridge cache honours TTL on every backend
 (`set(ex=...)`, the in-memory expiry map).
 
-**GATES.** `--lint-sets` OK (842 declared / 897 runnable / 55 pinned); smoke +
-net + economy 126/0 (wall 361 s); the four handshake peers re-run 4/0 after
-the Crypto nonce swap.
+**GATES.** `godot --headless --import` clean; `--lint-sets` OK (843 declared /
+898 runnable / 55 pinned); FULL smoke + net + economy sets; the new suites by
+name plus `test_seed_receipt`, `test_net_roster`, `test_net_two_clients`,
+`test_net_handshake_claims`, `test_front_door`, `test_e2e_flow`; docs links;
+task IDs. No `.tres` relations changed, so the graph checks do not apply.
+
+Report: [`labs/reports/T160-SYN-0P5QA_SECURITY_ROUND1.md`](./reports/T160-SYN-0P5QA_SECURITY_ROUND1.md).
 
 **NEXT ROUND (option C + the identity decisions):**
-- `play_accepted` wiring needs an admin allowlist or a signed admin
-  credential; nothing can feed it today.
+- **DECISION FOR dhaupin:** where does admin status come from? An allowlist in
+  config, a signed admin credential, or an operator-held key -- nothing feeds
+  `play_accepted` today, so wiring it would either brick GM classes or invent
+  a source.
 - `on_character_selected` kicks any peer that names a character id, with no
   account-to-peer binding (issue #404 item 2): the login handshake is the
   blocker, and `validate_session` is now the door it can use.
-- `_get_server_hmac_key` falls back to a hardcoded dev key that every client
-  knows, so any client can forge a SeedReceipt (issue #404 item 3).
+- The seed receipt is symmetric: the verifying client holds the signing key,
+  so a modified client can forge a receipt for itself (#404 item 4). Needs a
+  server private key + client public key, or the receipt stops being a trust
+  token. The public fallback is already dead.
 - `AntiCheatService` bans are a second ban source that no join door consults
   (issue #405); `AppFirewall` is the one that is enforced.
 - `bun audit`: 1 high (`source-map-js < 1.2.2`, GHSA-68fv-2mgg-jv7q via
