@@ -19295,6 +19295,14 @@ not orphaned; off `cairn` at `932919ac`, rebased onto `50a03576` in round 2.
    door itself) passes the SAME harness. Two runs, two load-sensitive tests,
    both proven, both fixed, neither assertion weakened.
 
+10. **THE WORST CASE IS GREEN AND MEASURED.** This PR (touching `scripts/**`,
+    which the selector's law sends to `all`) ran **831 tests in 8 groups: 16
+    checks, all pass, 8m12s end to end** -- plan 15 s, mesh soak 5 s (step-gated,
+    still posted), groups 3m41s-5m36s. The 2m36s between the slowest group and
+    the run is GitHub queueing the eight jobs, not work. Before: the same 831
+    tests in 4 groups of 208, a per-group median of 519-592 s. My projection of
+    ~6 min was optimistic and the report says so.
+
 Local receipts: smoke 26/26 (122 s), `--lint-sets` OK, docs links OK (427
 files), every workflow file parses, `--count --set all` = 831.
 

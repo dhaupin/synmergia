@@ -117,7 +117,33 @@ plus ~1 min of setup.
 
 The worst case is unchanged in shape and still bounded: a PR that touches
 `game/core/services/**` (engine-wide by the selector's law) selects `all`, 831
-tests, now in **8 groups of ~104** -- ~6 min of work plus setup instead of ~10.
+tests, now in **8 groups of ~104**.
+
+**Measured on this PR -- the worst case, green:**
+
+| job | wall |
+| --- | --- |
+| plan | 15 s |
+| mesh soak (6x100 + wide) | **5 s** (step-gated: the diff does not owe it) |
+| godot (g4) | 3m41s |
+| godot (g1) | 4m01s |
+| godot (g8) | 4m12s |
+| godot (g7) | 4m26s |
+| godot (g3) | 4m37s |
+| godot (g2) | 4m56s |
+| godot (g6) | 5m14s |
+| godot (g5) | 5m36s |
+| **run, created to completed** | **8m12s** (831 tests, 16 checks) |
+
+The gap between the slowest group (5m36s) and the run (8m12s) is GitHub
+queueing the eight jobs, not work: the last group started 2m16s after the
+first. The old shape ran the same 831 tests in 4 groups of 208 -- a per-group
+median of 519-592 s on its own, i.e. ~10 min of group work before queueing --
+and it could not go under that without a wider matrix.
+
+Honest note on the estimate above: I projected ~6 min for the worst case and
+the measurement is 8m12s. The projection assumed the groups all start together;
+they do not. A typical PR (341 tests, 4 groups) is unaffected by that gap.
 
 ### 3.1 Parity: more groups, same tests, same verdicts
 
