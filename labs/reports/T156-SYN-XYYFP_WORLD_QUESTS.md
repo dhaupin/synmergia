@@ -164,6 +164,13 @@ real enemy id or display name, COLLECT targets accept a real item id or
 display name, and `record_id` must resolve to the objective's expected
 family. Smoke set 25/0 includes it.
 
+The existing data-graph pins were updated for the new declared edge, not
+loosened: `test_data_graph_receipt.gd` now pins 58 families, 131 edges + 3
+path edges (134 total), edge hash
+`ef24b750f15ac4869fe4769f683b8ad49326ea0330bb4147df84e5bbdf9cf236`, and a
+check that `quests.objectives.record_id` resolves to the twelve target
+families; `test_data_graph_walker.gd` pins the same 134 edges. Both pass 2/0.
+
 Codex graph and relations:
 
 - `game/data/relations.json` / `game/core/data/relation_families.gd`: 58
@@ -194,7 +201,8 @@ Codex graph and relations:
   `test_world_place_stories`, `test_world_copy_receipt`,
   `test_inventory_readout`), plus 5/0 focused extras (`test_daily_quest`,
   `test_inventory_stack_weight`, `test_quest_bridge_coverage`,
-  `test_quest_items`, `test_notif_migration_quest`).
+  `test_quest_items`, `test_notif_migration_quest`, `test_data_graph_walker`,
+  `test_data_graph_receipt`).
 - `npm run check:data`: mirror current, leaf manifest 104/104.
 - `npm run sync:data`: OK (quests 52).
 - `npm run test:codex-graph`: 16 passed / 0 failed.

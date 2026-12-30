@@ -18114,6 +18114,9 @@ no quest service or journal UI was rebuilt.
    `036165e02c200b60ab6400a3d4921e64b938aa78331c958afdfc78c026991498`.
    `scripts/test_codex_graph.mjs` pins updated and gains a round-22 test for
    quest -> giver, quest step -> target and NPC include back-links (16/0).
+   Data-graph pins updated to 58 families / 131 edges + 3 path (134 total),
+   edge hash `ef24b750f15ac4869fe4769f683b8ad49326ea0330bb4147df84e5bbdf9cf236`;
+   `test_data_graph_receipt` and `test_data_graph_walker` both pass 2/0.
 4. **RECEIPT AND FRAMES.** New `game/tests/test_world_quests.gd` passes 125/0
    through real services (accept via dialogue, real TALK/EXPLORE/KILL/COLLECT
    events, reloads before and after completion, reaction notification, exact
