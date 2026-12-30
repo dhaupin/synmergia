@@ -132,8 +132,8 @@ func _run() -> void:
 	_check(text.begins_with(FIRST_TEXT),
 		"the first line is the authored greeting (measured '%s')" % text.substr(0, 40))
 	var texts: Array = _button_texts(ui)
-	_check(texts.size() == 6, "six replies are offered (measured %s)" % str(texts))
-	_check(texts == ["What is this place?", "Do you have work for me?", "What does the Gloamwood hide?", "What does the Concord expect of Haven?", "Where should I walk next?", "Farewell."],
+	_check(texts.size() == 7, "seven replies are offered (measured %s)" % str(texts))
+	_check(texts == ["What is this place?", "Do you have work for me?", "What does the Gloamwood hide?", "What does the Concord expect of Haven?", "What is the ring of stone at Haven's edge?", "Where should I walk next?", "Farewell."],
 		"the replies are the authored words (measured %s)" % str(texts))
 	var a11y_ok := true
 	for child in ui._choice_buttons.get_children():
@@ -161,7 +161,7 @@ func _run() -> void:
 	_check(text.begins_with(THIRD_TEXT), "reply 2 reaches the authored answer (measured '%s')" % text.substr(0, 40))
 
 	await _start()
-	ui._choice_buttons.get_child(5).pressed.emit()
+	ui._choice_buttons.get_child(6).pressed.emit()
 	await _frames(2)
 	_check(not ui.visible and not ui.is_open(),
 		"'Farewell.' closes the conversation (measured visible=%s)" % str(ui.visible))
@@ -232,7 +232,7 @@ func _run() -> void:
 
 	# --- 6) A re-open starts at the first node -----------------------------
 	await _start()
-	_check(_button_texts(ui).size() == 6 and ui._text_rich_label.get_parsed_text().begins_with(FIRST_TEXT),
+	_check(_button_texts(ui).size() == 7 and ui._text_rich_label.get_parsed_text().begins_with(FIRST_TEXT),
 		"a re-open starts at the first node, not where the last talk ended")
 	# --- 9) The panel fits the window (measured WHILE open: a hidden container
 	# does not sort, so a closed panel's size is the previous state).

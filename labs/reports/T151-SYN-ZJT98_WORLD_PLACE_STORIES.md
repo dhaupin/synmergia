@@ -127,19 +127,23 @@ expectation with the detail argument, placeholder validation),
 (resolved callback text with the detail argument; Mag tree count 12),
 `test_world_copy_receipt.gd` (Deep Warden 13, Village Elder 11, Mag 12,
 Concord Herald 6 nodes), `test_data_graph_receipt.gd` (133 edges, new edge
-hash, new edge check), `scripts/test_codex_graph.mjs` (1458 records, 3698
-edges, new family hash, new four-place-links test), and the synced web mirror
-`src/data/godot_data.json` (143 dialogue variants, 4 `place_id` values).
+hash, new edge check), `test_data_graph_walker.gd` (133 declared edges),
+`test_dialog_flow_live.gd` (seven Village Elder replies including the new
+place beat choice, farewell at child 6), `scripts/test_codex_graph.mjs` (1458
+records, 3698 edges, new family hash, new four-place-links test), and the
+synced web mirror `src/data/godot_data.json` (143 dialogue variants, 4
+`place_id` values).
 
 ## 5. Gates
 
 - import: 0 errors
 - smoke: 25 passed, 0 failed
-- focused batch: 8 passed, 0 failed (`test_world_place_stories`,
+- focused batch: 10 passed, 0 failed (`test_world_place_stories`,
   `test_dialogue_weather_variants`, `test_world_copy_receipt`,
   `test_world_next_place_return`, `test_world_next_place_more_speakers`,
   `test_world_next_place_speech`, `test_data_graph_receipt`,
-  `test_data_family_parity`)
+  `test_data_family_parity`, plus the two CI follow-ups
+  `test_dialog_flow_live` and `test_data_graph_walker`)
 - `--lint-sets`: OK, 835 declared / 888 runnable / 53 pinned
 - docs links: OK (394 files)
 - task IDs: OK (112 rows, max T151)

@@ -17378,8 +17378,9 @@ terrain, props, shaders or UI touched. No new leaves (104/104 manifest).
    edge declaration and resolutions exist, all seven callbacks fire once per
    choice with the five detail clauses, and the round 16 alternates plus T138
    six rows are untouched. Updated callback text pins, resolved_text calls,
-   node counts, graph receipt edge hash and codex graph totals.
-5. **GATES.** import 0 errors; smoke 25/0; focused batch 8/8; `--lint-sets`
+   node counts, graph receipt edge hash, graph walker count, live dialog
+   reply list (seven replies, farewell at child 6) and codex graph totals.
+5. **GATES.** import 0 errors; smoke 25/0; focused batch 10/10; `--lint-sets`
    OK (835 declared, 888 runnable, 53 pinned); docs links 394 files; task IDs
    112 rows max T151; `sync:data` + `check:data` OK (leaf manifest 104/104);
    `test:codex-graph` 15/0; `verify:codex` 18/0; tresridge lint 58 families,

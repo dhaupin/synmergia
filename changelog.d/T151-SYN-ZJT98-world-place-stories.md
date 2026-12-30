@@ -39,5 +39,6 @@
 - **Tests and pins** updated: `test_dialogue_weather_variants.gd`,
   `test_world_next_place_return.gd`, `test_world_next_place_more_speakers.gd`,
   `test_world_copy_receipt.gd`, `test_data_graph_receipt.gd`,
-  `scripts/test_codex_graph.mjs`, and the synced web mirror
-  `src/data/godot_data.json` (143 dialogue variants).
+  `test_data_graph_walker.gd`, `test_dialog_flow_live.gd` (seven replies on the
+  Village Elder opening), `scripts/test_codex_graph.mjs`, and the synced web
+  mirror `src/data/godot_data.json` (143 dialogue variants).
