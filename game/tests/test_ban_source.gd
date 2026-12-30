@@ -65,6 +65,7 @@ func _run() -> void:
 	_leg_door_before_join()
 	_leg_identity_door()
 	_leg_mid_session_and_two_shards()
+	_leg_sweep_catches_a_ban_from_elsewhere()
 	_leg_reconnect_after_ban()
 	_leg_unban_restores()
 	_leg_unreadable_row_refuses()
@@ -75,7 +76,7 @@ func _run() -> void:
 
 func _finish() -> void:
 	if _failures.is_empty():
-		print("PASS test_ban_source (%d legs)" % 11)
+		print("PASS test_ban_source (%d legs)" % 12)
 		quit(0)
 	else:
 		print("FAIL test_ban_source: %d leg(s) red" % _failures.size())
@@ -191,6 +192,26 @@ func _leg_mid_session_and_two_shards() -> void:
 	_ok("leg 5b: NetworkManager.ban_player records the ban AND drops the live session")
 
 
+## LEG 5c -- a ban written by ANOTHER process is caught by the sweep.
+## enforce_ban reaches this process's peer table; a ban issued on a different
+## shard (or by a CLI) never calls it, so every shard re-reads the ledger on a
+## timer and drops what it finds.
+func _leg_sweep_catches_a_ban_from_elsewhere() -> void:
+	_fw.lift_ban(ACCOUNT)
+	_net.connected_peers.clear()
+	_net.connected_peers[5] = {"player_id": CHAR_1, "ip": "10.0.0.5"}
+	# The row lands in the ledger directly, as another process would write it.
+	DictStore.new("bans").set_value(_fw.KV_PERM_BAN_PREFIX + ACCOUNT, {
+		"reason": "issued on another shard", "banned_by": "admin", "timestamp": 1.0
+	})
+	_fw._load_bans()
+	var dropped: int = _net.sweep_bans()
+	if dropped != 1:
+		_fail("leg 5c: the sweep dropped %d session(s) for a ban written elsewhere (want 1)" % dropped)
+		return
+	# The account STAYS banned here: leg 6 is the reconnect that meets this row.
+	_ok("leg 5c: the sweep drops a live session whose ban was written by another process")
+
 ## LEG 6 -- a reconnect after a ban is refused by the SAME row.
 func _leg_reconnect_after_ban() -> void:
 	# The peer from leg 5b was dropped; its reconnect asks the door again.
@@ -273,6 +294,10 @@ func _leg_banned_gm_cannot_unban_self() -> void:
 		BanAuthority.ACTION_UNBAN, 100, true, true, true, -1)
 	if why == "":
 		_fail("leg 10: a banned GM on the target account could unban themselves")
+	elif not why.contains("banned character may not"):
+		# The refusal must be the BAN leg, not merely the own-account leg:
+		# a banned GM is refused on ANY target, and this leg pins that.
+		_fail("leg 10: refused, but not for being banned (got '%s')" % why)
 	else:
 		_ok("leg 10: a banned GM cannot unban their own account (%s)" % why)
 	_fw.lift_ban(CHAR_1)

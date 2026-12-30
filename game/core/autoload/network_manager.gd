@@ -204,6 +204,7 @@ func _init_firewall() -> void:
 				GameConfig.Security.FIREWALL_MAX_CONNECTIONS_PER_IP
 			)
 		_firewall = fw
+		_start_ban_sweep()
 		_log("info", "NetworkManager: AppFirewall initialized via deferred call")
 	else:
 		_log("warn", "NetworkManager: AppFirewall not available (autoload order)")
@@ -597,6 +598,41 @@ func enforce_ban(id: String) -> int:
 		_drop_peer(int(peer_id), "You are banned: " + ban_refusal_for(ch))
 		dropped += 1
 	return dropped
+
+## How often every shard re-reads the ledger for its LIVE sessions. A ban
+## issued by ANOTHER process cannot reach this peer table directly, so this
+## timer is the cross-process half of enforcement: within this many seconds a
+## session banned elsewhere is dropped here too.
+const BAN_SWEEP_SECONDS: float = 5.0
+
+var _ban_sweep_timer: Timer
+
+## Re-read the ledger for EVERY live session and drop the banned ones. Cheap:
+## one in-memory lookup per connected peer. Returns how many were dropped.
+func sweep_bans() -> int:
+	if _firewall == null:
+		return 0
+	var dropped := 0
+	for peer_id in connected_peers.keys():
+		var ch := get_character_for_peer(int(peer_id))
+		if ch == "":
+			continue
+		var why := ban_refusal_for(ch)
+		if why == "":
+			continue
+		_drop_peer(int(peer_id), "You are banned: " + why)
+		dropped += 1
+	return dropped
+
+func _start_ban_sweep() -> void:
+	if _ban_sweep_timer != null:
+		return
+	_ban_sweep_timer = Timer.new()
+	_ban_sweep_timer.wait_time = BAN_SWEEP_SECONDS
+	_ban_sweep_timer.one_shot = false
+	_ban_sweep_timer.timeout.connect(func() -> void: sweep_bans())
+	add_child(_ban_sweep_timer)
+	_ban_sweep_timer.start()
 
 ## Handles character selection from client.
 ## Kicks any existing session for the character (Edge Case B),
