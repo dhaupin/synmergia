@@ -13,12 +13,17 @@
 #      burst); the soak summary parser is not run on this rung because a
 #      freeze inside a tick legitimately makes that one tick exceed 50 ms.
 #   3. 10 shards x 60 clients = 600 clients @ 600 events/s, CHURN=1,
-#      SECONDS=${WIDE_SECONDS:-12};
+#      SECONDS=${WIDE_SECONDS:-12}, SHARDS_PER_PROCESS=${PACK_WIDE_SPP:-5}
+#      (round 9: 2 shard processes);
 #   4. 20 shards x 30 clients = 600 clients @ 600 events/s, CHURN=1,
-#      SECONDS=${WIDE_SECONDS:-12};
+#      SECONDS=${WIDE_SECONDS:-12}, SHARDS_PER_PROCESS=${PACK_WIDE_SPP:-5}
+#      (round 9: 4 shard processes);
 #   5. 10 shards x 100 clients = 1,000 clients @ 1,000 events/s, CHURN=1,
-#      SECONDS=${WIDE_SECONDS:-12} (scale round 8).
-# Set RUN_WIDE=0 to skip the wide rungs, RUN_STALL=0 to skip the stall rung,
+#      SECONDS=${WIDE_SECONDS:-12} (scale round 8);
+#   6. hard stalls (round 9): 3 x 500 ms freezes of coordinator + two shards
+#      at 10 x 100 (18 s, unpacked) and 20 x 30 (18 s, packed wide layout
+#      with STALL_SHARD_INDEXES=2,7 freezing two shard processes).
+# Set RUN_WIDE=0 to skip the wide rungs, RUN_STALL=0 to skip the stall rungs,
 # or RUN_10X100=0 to skip the 1,000-client rung. Logs live in a fresh mktemp
 # dir and are removed on success; on failure the path is printed for inspection.
 set -eu
@@ -31,6 +36,7 @@ fi
 SOAK_SECONDS=${SOAK_SECONDS:-60}
 STALL_SECONDS=${STALL_SECONDS:-12}
 WIDE_SECONDS=${WIDE_SECONDS:-12}
+PACK_WIDE_SPP=${PACK_WIDE_SPP:-5}
 RUN_WIDE=${RUN_WIDE:-1}
 RUN_STALL=${RUN_STALL:-1}
 RUN_10X100=${RUN_10X100:-1}
@@ -49,12 +55,13 @@ run_rung() {
 	_eps=$4
 	_seconds=$5
 	_churn=$6
+	_spp=${7:-1}
 	_rundir="$LOGROOT/$_name"
 	mkdir -p "$_rundir"
-	echo "[ci-soak] === $_name: shards=$_shards clients_per_shard=$_cps events_per_shard_per_sec=$_eps seconds=$_seconds churn=$_churn ==="
+	echo "[ci-soak] === $_name: shards=$_shards shards_per_process=$_spp clients_per_shard=$_cps events_per_shard_per_sec=$_eps seconds=$_seconds churn=$_churn ==="
 	_hlog="$_rundir/harness.log"
-	if ! TMPDIR="$_rundir" KEEP_LOGS=1 SHARDS="$_shards" CLIENTS_PER_SHARD="$_cps" \
-		EVENTS_PER_SEC="$_eps" SECONDS="$_seconds" CHURN="$_churn" \
+	if ! TMPDIR="$_rundir" KEEP_LOGS=1 SHARDS="$_shards" SHARDS_PER_PROCESS="$_spp" \
+		CLIENTS_PER_SHARD="$_cps" EVENTS_PER_SEC="$_eps" SECONDS="$_seconds" CHURN="$_churn" \
 		sh "$ROOT_DIR/scripts/mesh_scale_harness.sh" >"$_hlog" 2>&1; then
 		cat "$_hlog" || true
 		echo "[ci-soak] harness failed for $_name (logs in $_rundir)"
@@ -98,9 +105,38 @@ if [ "$RUN_STALL" = "1" ]; then
 	fi
 	cat "$_hlog"
 fi
+run_hard_stall() {
+	_name=$1
+	_shards=$2
+	_cps=$3
+	_eps=$4
+	_spp=$5
+	_indexes=$6
+	_rundir="$LOGROOT/$_name"
+	mkdir -p "$_rundir"
+	echo "[ci-soak] === $_name: shards=$_shards shards_per_process=$_spp clients_per_shard=$_cps events_per_shard_per_sec=$_eps seconds=18 churn=1 stall_ms=500 stall_at_s=5 stall_interval_s=4 stall_repeat=3 shard_indexes=$_indexes ==="
+	_hlog="$_rundir/harness.log"
+	if ! TMPDIR="$_rundir" KEEP_LOGS=1 SHARDS="$_shards" SHARDS_PER_PROCESS="$_spp" \
+		CLIENTS_PER_SHARD="$_cps" EVENTS_PER_SEC="$_eps" SECONDS=18 CHURN=1 \
+		STALL_MS=500 STALL_AT_S=5 STALL_INTERVAL_S=4 STALL_REPEAT=3 \
+		STALL_SHARD_INDEXES="$_indexes" STALL_GAP_US=350000 \
+		sh "$ROOT_DIR/scripts/mesh_scale_harness.sh" >"$_hlog" 2>&1; then
+		cat "$_hlog" || true
+		echo "[ci-soak] hard stall harness failed (logs in $_rundir)"
+		exit 1
+	fi
+	cat "$_hlog"
+}
+
 if [ "$RUN_WIDE" = "1" ]; then
-	run_rung "wide_10x60" 10 60 60 "$WIDE_SECONDS" 1
-	run_rung "wide_20x30" 20 30 30 "$WIDE_SECONDS" 1
+	run_rung "wide_10x60" 10 60 60 "$WIDE_SECONDS" 1 "$PACK_WIDE_SPP"
+	run_rung "wide_20x30" 20 30 30 "$WIDE_SECONDS" 1 "$PACK_WIDE_SPP"
+fi
+if [ "$RUN_STALL" = "1" ]; then
+	run_hard_stall "hard_stall_10x100" 10 100 100 1 "2,3"
+	if [ "$RUN_WIDE" = "1" ]; then
+		run_hard_stall "hard_stall_20x30" 20 30 30 "$PACK_WIDE_SPP" "2,7"
+	fi
 fi
 if [ "$RUN_10X100" = "1" ]; then
 	run_rung "wide_10x100" 10 100 100 "$WIDE_SECONDS" 1
