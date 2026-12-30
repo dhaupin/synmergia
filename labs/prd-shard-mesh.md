@@ -1245,7 +1245,7 @@ ms (0/1,286), shard p99 35.066 ms (max 121.258, 22/7,497 over), RSS
 1,187,452 KB (1.19 GB) / 1.98 MB/client (shard processes avg 147,465 KB).
 Verdict: production is not worse in transport/routing behaviour (0 drops,
 0 failures; route p99 +0.312 ms = +3.1%; shard p99/max/over lower in this
-sample). The gap is fixed memory: +139.8 MB per shard process / +0.84 GB
+sample). The gap is fixed memory: +139.3 MB per shard process / +0.84 GB
 total for 6 shards from 114 autoloads, full resources and real `TickService`;
 full-project startup/teardown wall 87.6 s vs 64.3 s. No mesh transport
 defect was hidden by the slim project; full production coordinator was not

@@ -17650,7 +17650,7 @@ Task key (same key as round 8): T151-SYN-16B6T. Branch
    / max 121.258 (22/7,497 over), RSS 1,187,452 KB (1.19 GB) / 1.98 MB/client
    (shards avg 147,465 KB). Verdict: no hidden transport defect; production
    route p99 +0.312 ms (+3.1%), shard p99/max/over lower in this sample;
-   cost is +139.8 MB/shard (+0.84 GB total) from 114 autoloads / real
+   cost is +139.3 MB/shard (+0.84 GB total) from 114 autoloads / real
    `TickService` / full resources vs 10 autoloads with six inert stubs;
    full-project wall 87.6 s vs 64.3 s. Full production coordinator not tested.
 3. **HARD STALLS: 3 x 500 ms FREEZES OF COORDINATOR + TWO SHARDS.** New
@@ -17763,7 +17763,7 @@ Task key (same key as round 8): T151-SYN-16B6T. Branch
    passed). CI mesh-soak job PASS on `086abf50` (run 52758918708, job
    163294364625, 3 min 24 s, 7 rungs, artifact `ci_086abf50/mesh-soak.log`,
    log ends `[ci-soak] all requested mesh rungs PASS`); final PR head checks
-   are the merge gate. `check_docs_links.py` OK (401 files); `task_ids.py
+   are the merge gate. `check_docs_links.py` OK (403 files); `task_ids.py
    check --legacy` OK (114 rows, max T151; legacy warnings only); `git diff
    --check` clean; changed files ASCII and no tabs.
 

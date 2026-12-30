@@ -148,7 +148,7 @@ autoloads vs 10 in slim; its real `TickService` starts its own timer, runs
 | Shard ticks over 50 ms | **3 / 7,528** (0.04%) | 22 / 7,497 (0.29%) | fewer over in production |
 | Guest join p50 / p99 / max | 119 / 384 / 484 ms | 110 / 344 / 444 ms | +40 ms p99, 0 failures both |
 | Coordinator RSS | 147,068 KB | 146,944 KB | +124 KB |
-| Shard processes RSS (6) | 1,720,636 KB (avg 286,773 KB, max 287,284 KB) | 884,792 KB (avg 147,465 KB, max 147,508 KB) | **+835,844 KB (+139.8 MB/shard)** |
+| Shard processes RSS (6) | 1,720,636 KB (avg 286,773 KB, max 287,284 KB) | 884,792 KB (avg 147,465 KB, max 147,508 KB) | **+835,844 KB (+139.3 MB/shard)** |
 | Guest RSS | 155,776 KB | 155,716 KB | +60 KB |
 | Total RSS / per client | **2,023,480 KB (2.02 GB) / 3.37 MB** | 1,187,452 KB (1.19 GB) / 1.98 MB | **+836,028 KB (+70.4%) / +1.39 MB** |
 | Coordinator wall | 87.6 s | 64.3 s | +23.3 s full-project boot/teardown overhead |
@@ -163,7 +163,7 @@ noise 0 in both.
 **Verdict.** The production project is **not worse** in transport or routing
 behaviour: both have 0 drops, 0 join failures, all traffic foreign-source,
 and production's route p99 is +0.312 ms (3.1%) while its shard p99/max/over
-are lower in this sample. The real gap is fixed memory: +139.8 MB per shard
+are lower in this sample. The real gap is fixed memory: +139.3 MB per shard
 process / +0.84 GB total for 6 shards from 114 autoloads, full resources and
 real `TickService` work. This is the documented cost of using the real
 project as a shard; the slim project is not hiding a mesh transport defect.
@@ -384,7 +384,7 @@ receipt; the final PR head CI results are the merge gate.
 - **Production comparison is one local 60 s sample per project** with the
   coordinator and guest pinned to the minimal projects and the shard project
   changed only for the shard; full production coordinator and production
-  guest were not tested. Production costs +139.8 MB per shard (~2.02 GB
+  guest were not tested. Production costs +139.3 MB per shard (~2.02 GB
   total for 6 x 100) and several seconds of boot/teardown; the slim project
   remains a harness runtime entry with six inert autoload stubs and
   Linux-style symlinks, not a production server launcher.
