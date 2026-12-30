@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="LoreSourceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/lore_source_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "lore_root_camp_hearth_note"
+display_name = "A Note by the Camp Hearth"
+kind = "note"
+zone_id = "zone_deep_root_camp"
+quest_id = "quest_listen_to_the_deep"
+npc_id = "npc_deep_warden"
+faction_id = ""
+body = "The Deep Warden leaves this note beside the hearth for travellers who wake in The Root Camp. The glow tide is the Deep Root breathing, not a fire that needs feeding. When the Bloom stirs, the roots ask the stone a question, and the Warden still counts the answers. Anyone who wants to understand the Deep Root should stand at the shelf edge and listen once before they speak. Two glow spores from the Deep Root moss will feed the hearth when the tide runs low, and the Ascent remains sealed, so the hearth is home until someone earns a way back."
+world_offset = Vector3(-2.0, 0, -2.0)

@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_root_crab_count"
+display_name = "Claws at the Camp Shelf"
+description = "Rust root crabs have been scraping at the camp shelf at The Root Camp and taking the glow shards. The Deep Warden wants two of them driven back into the dark."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_deep_warden"
+turn_in_npc_id = "npc_deep_warden"
+next_quest_id = "quest_root_thornhide_lip"
+previous_quest_id = "quest_root_moss_light"
+min_level = 1
+max_level = 10
+required_quests = ["quest_root_moss_light"]
+objectives = [{"id": "cull_crabs", "type": 0, "target": "rust_root_crab", "record_id": "rust_root_crab", "count": 2, "description": "Drive off 2 rust root crabs at the camp shelf"}]
+rewards = [{"type": "gold", "id": "", "quantity": 75}, {"type": "experience", "id": "", "quantity": 175}]
+gold_reward = 75
+xp_reward = 175
+completion_reaction = "The shelf holds quiet again. The shards will stand another night."
+icon_path = "res://icons/quests/tide_salvage.png"
+map_marker = "kill"

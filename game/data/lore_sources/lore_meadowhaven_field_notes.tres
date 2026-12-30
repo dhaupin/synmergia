@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="LoreSourceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/lore_source_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "lore_meadowhaven_field_notes"
+display_name = "Maren's Field Notes"
+kind = "book"
+zone_id = "zone_starter_plains"
+quest_id = "quest_meadow_moonpetal"
+npc_id = "npc_meadowhaven_fieldward"
+faction_id = ""
+body = "Maren, the Fieldward, writes this on the back of a seed list so she will not forget it. The moonpetal beds at the edge of Meadowhaven open only after the fog lifts, and the Herbalist in Haven will pay well for two clean blooms. Field hoppers are thinning the young stalks again, and every one of them counts. Walk the edge toward Gloamwood Meadow if you want to see where the mist comes from. The meadow is safe ground, but the treeline is not, and the Fieldward would rather explain that here than at the respawn shrine."
+world_offset = Vector3(24, 0, 18)

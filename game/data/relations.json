@@ -191,6 +191,13 @@
       "codexCategory": "loot_tables"
     },
     {
+      "key": "lore_sources",
+      "schema": "LoreSourceData",
+      "idPrefix": "",
+      "category": "lore_sources",
+      "codexCategory": "lore_sources"
+    },
+    {
       "key": "models",
       "schema": "ModelData",
       "idPrefix": "",
@@ -217,6 +224,13 @@
       "idPrefix": "",
       "category": "mysteries",
       "codexCategory": "mysteries"
+    },
+    {
+      "key": "notice_boards",
+      "schema": "NoticeBoardData",
+      "idPrefix": "",
+      "category": "notice_boards",
+      "codexCategory": "notice_boards"
     },
     {
       "key": "npc",
@@ -885,6 +899,34 @@
       "required": true
     },
     {
+      "family": "lore_sources",
+      "field": "faction_id",
+      "target": "factions",
+      "kind": "ref",
+      "required": false
+    },
+    {
+      "family": "lore_sources",
+      "field": "npc_id",
+      "target": "npc",
+      "kind": "ref",
+      "required": false
+    },
+    {
+      "family": "lore_sources",
+      "field": "quest_id",
+      "target": "quests",
+      "kind": "ref",
+      "required": false
+    },
+    {
+      "family": "lore_sources",
+      "field": "zone_id",
+      "target": "zones",
+      "kind": "ref",
+      "required": true
+    },
+    {
       "family": "mounts",
       "field": "currency_id",
       "target": "currencies",
@@ -930,6 +972,13 @@
       "family": "mysteries",
       "field": "reward_title_id",
       "target": "titles",
+      "kind": "ref",
+      "required": true
+    },
+    {
+      "family": "notice_boards",
+      "field": "zone_id",
+      "target": "zones",
       "kind": "ref",
       "required": true
     },
@@ -1851,6 +1900,14 @@
       "target": "models",
       "kind": "virtual",
       "pattern": "res://data/models/props/<model>.glb",
+      "required": true
+    },
+    {
+      "family": "mounts",
+      "field": "model_path",
+      "target": "models",
+      "kind": "virtual",
+      "pattern": "res://data/models/mounts/<model>.glb",
       "required": true
     }
   ],

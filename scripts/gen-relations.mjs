@@ -87,6 +87,13 @@ const CURATED = {
   // T157: the scalar reputation reward names a faction record; legacy quests
   // leave it empty, so the edge stays optional.
   'quests.faction_reward': { target: 'factions', kind: 'ref', required: false },
+  // T159 (round 24): hub notice boards name their zone; lore sources name
+  // their hub, and optionally the quest / NPC / faction their prose ties to.
+  'notice_boards.zone_id': { target: 'zones', kind: 'ref' },
+  'lore_sources.zone_id': { target: 'zones', kind: 'ref' },
+  'lore_sources.quest_id': { target: 'quests', kind: 'ref', required: false },
+  'lore_sources.npc_id': { target: 'npc', kind: 'ref', required: false },
+  'lore_sources.faction_id': { target: 'factions', kind: 'ref', required: false },
 
   // Residue the rule could not name a target for. Each is a real reference the
   // human resolves; a `literal` row above is the opposite decision.
@@ -857,6 +864,18 @@ const PATH_EDGES = [
     target: 'models',
     kind: 'virtual',
     pattern: 'res://data/models/props/<model>.glb',
+    required: true,
+  },
+  {
+    // A mount's ridden body (art/models round 1). Required: the field existed
+    // with ZERO readers and every record left it empty, so no mount rendered a
+    // model at all. The pattern keeps the mount family's own model directory,
+    // because a mount is not a prop.
+    family: 'mounts',
+    field: 'model_path',
+    target: 'models',
+    kind: 'virtual',
+    pattern: 'res://data/models/mounts/<model>.glb',
     required: true,
   },
 ];

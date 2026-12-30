@@ -1,0 +1,58 @@
+# mount_storm_lancer.sculta -- "Storm Lancer": the sky raptor.
+#
+# Built for the Synmergia model registry (labs/prd-models.md):
+#   res://data/models/mounts/mount_storm_lancer.glb   runtime asset (Y-up)
+#   res://data/models/mounts/mount_storm_lancer.tres  ModelData record
+#
+# A two-legged raptor of the storm line: stone talons, a hide breast with a
+# teal storm seam, a swept wing pair with teal tip vanes, moss along the back
+# and one purple crystal crest. It carries a lancer's saddle.
+#
+# THE SEAT FRAME (catalog law): the saddle pad top is z = 1.35 m, the rider's
+# hip line once the body rides SADDLE_LIFT above the walk surface. Sculta is
+# Z-up; the GLB export maps (x, y, z) -> Godot (x, z, -y), so the HEAD at
+# sculta +Y faces Godot -Z = the body's forward with no yaw at mount time.
+# Pivot: base centre (z = 0, talons flat).
+#
+# Eval:
+#   sculta eval --scene --critique --json -o mount_storm_lancer.glb \
+#     --render mount_storm_lancer.png --size 512 mount_storm_lancer.sculta
+
+# --- two talon legs (hoof, shin, tech band, thigh) -----------------------
+talon_r = box(0.20, 0.24, 0.10) | bevel(top_rim, 0.02) | mat("lancer_stone", color=(0.36, 0.38, 0.38), roughness=0.92) | align(z, min, 0.0) | move(0.16, 0.0, 0.0)
+shin_r = cyl(0.070, 0.45, segs=10) | mat("lancer_hide", color=(0.32, 0.30, 0.28), roughness=0.85) | align(z, min, 0.10) | move(0.16, 0.0, 0.0)
+band_r = cyl(0.082, 0.05, segs=10) | mat("lancer_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 0.55) | move(0.16, 0.0, 0.0)
+thigh_r = cone(0.115, 0.095, 0.20, segs=10) | mat("lancer_hide", color=(0.32, 0.30, 0.28), roughness=0.85) | align(z, min, 0.60) | move(0.16, 0.0, 0.0)
+talon_l = box(0.20, 0.24, 0.10) | bevel(top_rim, 0.02) | mat("lancer_stone", color=(0.36, 0.38, 0.38), roughness=0.92) | align(z, min, 0.0) | move(-0.16, 0.0, 0.0)
+shin_l = cyl(0.070, 0.45, segs=10) | mat("lancer_hide", color=(0.32, 0.30, 0.28), roughness=0.85) | align(z, min, 0.10) | move(-0.16, 0.0, 0.0)
+band_l = cyl(0.082, 0.05, segs=10) | mat("lancer_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 0.55) | move(-0.16, 0.0, 0.0)
+thigh_l = cone(0.115, 0.095, 0.20, segs=10) | mat("lancer_hide", color=(0.32, 0.30, 0.28), roughness=0.85) | align(z, min, 0.60) | move(-0.16, 0.0, 0.0)
+
+# --- body (0.80 -> 1.14), breast, mossy back, saddle --------------------
+body = box(0.50, 0.90, 0.34) | bevel(vertical, 0.08) | mat("lancer_hide", color=(0.36, 0.33, 0.30), roughness=0.86) | align(z, min, 0.80)
+breast = box(0.42, 0.18, 0.28) | bevel(vertical, 0.05) | mat("lancer_hide", color=(0.30, 0.27, 0.25), roughness=0.86) | align(z, min, 0.84) | move(0.0, 0.54, 0.0)
+back = box(0.36, 0.60, 0.06) | bevel(top_rim, 0.02) | mat("lancer_moss", color=(0.22, 0.34, 0.16), roughness=0.95) | align(z, min, 1.14)
+saddle = box(0.44, 0.52, 0.12) | bevel(top_rim, 0.03) | mat("lancer_leather", color=(0.24, 0.17, 0.12), roughness=0.9) | align(z, min, 1.20)
+seat = box(0.38, 0.46, 0.03) | mat("lancer_leather", color=(0.20, 0.14, 0.10), roughness=0.88) | align(z, min, 1.32)
+
+# --- neck, head, beak, crest crystal ------------------------------------
+neck = box(0.22, 0.22, 0.34) | bevel(vertical, 0.04) | mat("lancer_hide", color=(0.30, 0.27, 0.25), roughness=0.86) | align(z, min, 1.00) | move(0.0, 0.74, 0.0)
+head = box(0.22, 0.30, 0.20) | bevel(vertical, 0.04) | mat("lancer_hide", color=(0.36, 0.33, 0.30), roughness=0.86) | align(z, min, 1.10) | move(0.0, 1.00, 0.0)
+beak = cone(0.06, 0.008, 0.20, segs=6) | rot(-90.0, 0.0, 0.0) | mat("lancer_bone", color=(0.72, 0.70, 0.62), roughness=0.6) | align(y, min, 1.15) | align(z, center, 1.20)
+crest = cyl(0.04, 0.18, segs=6) | mat("lancer_crystal", color=(0.40, 0.20, 0.70), emissive=(0.55, 0.30, 0.90), roughness=0.2) | align(z, min, 1.30) | move(0.0, 1.00, 0.0)
+eye_r = box(0.02, 0.06, 0.05) | mat("lancer_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 1.16) | move(0.12, 1.02, 0.0)
+eye_l = box(0.02, 0.06, 0.05) | mat("lancer_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 1.16) | move(-0.12, 1.02, 0.0)
+
+# --- swept wings (thin sheets in the xy plane, inner edge on the body) --
+wing_r = extrude2d([(0.25, 0.40), (0.72, 0.1554), (0.72, -0.28), (0.25, -0.40)], 1.00, 1.05, plane="xy") | mat("lancer_wing", color=(0.30, 0.28, 0.26), roughness=0.9)
+wing_l = extrude2d([(-0.25, 0.40), (-0.72, 0.1554), (-0.72, -0.28), (-0.25, -0.40)], 1.00, 1.05, plane="xy") | mat("lancer_wing", color=(0.30, 0.28, 0.26), roughness=0.9)
+tip_r = extrude2d([(0.72, 0.1554), (0.98, 0.02), (1.02, -0.22), (0.72, -0.28)], 1.00, 1.05, plane="xy") | mat("lancer_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35)
+tip_l = extrude2d([(-0.72, 0.1554), (-0.98, 0.02), (-1.02, -0.22), (-0.72, -0.28)], 1.00, 1.05, plane="xy") | mat("lancer_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35)
+
+# --- tail fan (butts the body rear face at y = -0.45) -------------------
+tail = extrude2d([(-0.22, -0.45), (0.22, -0.45), (0.16, -0.95), (-0.16, -0.95)], 0.96, 1.00, plane="xy") | mat("lancer_wing", color=(0.30, 0.28, 0.26), roughness=0.9)
+
+# --- storm seam on the breast (flush against the breast front, y = 0.63) -
+seam = box(0.30, 0.02, 0.06) | mat("lancer_tech", color=(0.10, 0.60, 0.58), emissive=(0.10, 0.85, 0.80), roughness=0.35) | align(z, min, 0.90) | move(0.0, 0.64, 0.0)
+
+pivot("base")

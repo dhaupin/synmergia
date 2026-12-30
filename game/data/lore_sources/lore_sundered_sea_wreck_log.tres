@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="LoreSourceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/lore_source_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "lore_sundered_sea_wreck_log"
+display_name = "Log of the Broken Keel"
+kind = "log"
+zone_id = "zone_sundered_sea"
+quest_id = "quest_sea_wreck_word"
+npc_id = "npc_sundered_wreck_diver"
+faction_id = ""
+body = "Salvage log from the Broken Keel, kept at the Sundered Sea moor. Mag the Salvor will not book a dive until Corwin, the Wreck Diver, says the shoal is open. The ribs of the old wreck show at low tide, and each one still hides a pearl worth the swim. The diver has also counted the tidecursed swimmers that circle the wreck, and wants two of them driven off before anyone goes down. When the tide turns, the word travels from the diver to the salvor faster than any boat."
+world_offset = Vector3(7, 0, -13)

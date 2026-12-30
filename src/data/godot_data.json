@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-30T19:08:13.051Z",
+  "lastSyncedAt": "2026-12-30T21:32:13.498Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -28,16 +28,18 @@
     "items": 34,
     "landmarks": 14,
     "loot_tables": 23,
-    "models": 103,
+    "lore_sources": 11,
+    "models": 114,
     "mounts": 11,
     "movement_profiles": 12,
     "mysteries": 5,
+    "notice_boards": 11,
     "npc_offerings": 22,
     "npcs": 31,
     "oceans": 5,
     "physics_layers": 1,
     "quality": 3,
-    "quests": 58,
+    "quests": 73,
     "recipes": 40,
     "resources": 29,
     "roads": 2,
@@ -1061,6 +1063,13 @@
         "codexCategory": "loot_tables"
       },
       {
+        "key": "lore_sources",
+        "schema": "LoreSourceData",
+        "idPrefix": "",
+        "category": "lore_sources",
+        "codexCategory": "lore_sources"
+      },
+      {
         "key": "models",
         "schema": "ModelData",
         "idPrefix": "",
@@ -1087,6 +1096,13 @@
         "idPrefix": "",
         "category": "mysteries",
         "codexCategory": "mysteries"
+      },
+      {
+        "key": "notice_boards",
+        "schema": "NoticeBoardData",
+        "idPrefix": "",
+        "category": "notice_boards",
+        "codexCategory": "notice_boards"
       },
       {
         "key": "npc",
@@ -1755,6 +1771,34 @@
         "required": true
       },
       {
+        "family": "lore_sources",
+        "field": "faction_id",
+        "target": "factions",
+        "kind": "ref",
+        "required": false
+      },
+      {
+        "family": "lore_sources",
+        "field": "npc_id",
+        "target": "npc",
+        "kind": "ref",
+        "required": false
+      },
+      {
+        "family": "lore_sources",
+        "field": "quest_id",
+        "target": "quests",
+        "kind": "ref",
+        "required": false
+      },
+      {
+        "family": "lore_sources",
+        "field": "zone_id",
+        "target": "zones",
+        "kind": "ref",
+        "required": true
+      },
+      {
         "family": "mounts",
         "field": "currency_id",
         "target": "currencies",
@@ -1800,6 +1844,13 @@
         "family": "mysteries",
         "field": "reward_title_id",
         "target": "titles",
+        "kind": "ref",
+        "required": true
+      },
+      {
+        "family": "notice_boards",
+        "field": "zone_id",
+        "target": "zones",
         "kind": "ref",
         "required": true
       },
@@ -2299,6 +2350,14 @@
         "target": "models",
         "kind": "virtual",
         "pattern": "res://data/models/props/<model>.glb",
+        "required": true
+      },
+      {
+        "family": "mounts",
+        "field": "model_path",
+        "target": "models",
+        "kind": "virtual",
+        "pattern": "res://data/models/mounts/<model>.glb",
         "required": true
       }
     ],
@@ -14865,6 +14924,10 @@
             {
               "text": "Farewell.",
               "next_node": -1
+            },
+            {
+              "text": "Have you another chain of work for me?",
+              "next_node": 14
             }
           ]
         },
@@ -15056,6 +15119,140 @@
           "choices": [
             {
               "text": "Back to the camp.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Deep Warden",
+          "text": "The hearth here is cold. Two glow spores from the moss would feed it, and a warm camp is easier to count than a dark one. A Note by the Camp Hearth says why the glow matters.",
+          "choices": [
+            {
+              "text": "I will gather the glow spores.",
+              "next_node": 15,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_root_moss_light"
+              }
+            },
+            {
+              "text": "I have the spores.",
+              "next_node": 16,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_root_moss_light"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Deep Warden",
+          "text": "The moss grows where the strata light falls softest, past the shelf edge on the cistern side.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Deep Warden",
+          "text": "The hearth takes the glow. The camp reads warmer already, and the roots have noticed. Rust root crabs are scraping the shelf and carrying off my glow shards. Two of them would be two fewer claws in the camp.",
+          "choices": [
+            {
+              "text": "I will drive off the crabs.",
+              "next_node": 17,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_root_crab_count"
+              }
+            },
+            {
+              "text": "The crabs are driven off.",
+              "next_node": 18,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_root_crab_count"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Deep Warden",
+          "text": "They come up from the cistern lip when the tide dims. Keep your torch low and your feet sure.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Deep Warden",
+          "text": "The shelf holds quiet again. The shards will stand another night. A depths thornhide has come up to the cistern lip. It shakes the shelf when it presses, and the hearth cannot stand another night of it.",
+          "choices": [
+            {
+              "text": "I will deal with the thornhide.",
+              "next_node": 19,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_root_thornhide_lip"
+              }
+            },
+            {
+              "text": "The thornhide is down.",
+              "next_node": 20,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_root_thornhide_lip"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Deep Warden",
+          "text": "It waits where the cistern water meets the dark root wall. Strike when it turns toward the glow.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Deep Warden",
+          "text": "The Deep Root is quiet again, and the hearth is safe. The Alliance will hear that someone kept the camp shelf whole.",
+          "choices": [
+            {
+              "text": "Back.",
               "next_node": 0
             },
             {
@@ -15760,6 +15957,10 @@
             {
               "text": "Farewell.",
               "next_node": -1
+            },
+            {
+              "text": "Have you work along the cairn road?",
+              "next_node": 3
             }
           ]
         },
@@ -15781,6 +15982,140 @@
         {
           "speaker": "Highlands Gateward",
           "text": "The gate is watched, not the whole road. The record keeps the walked ground, so read it before you choose a path.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Highlands Gateward",
+          "text": "Wolves are pulling down the ash cairns to get at the offerings beneath the stones. Three of them on the road would be three fewer shadows on the gate.",
+          "choices": [
+            {
+              "text": "I will drive the wolves off the cairn road.",
+              "next_node": 4,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_highlands_cairn_count"
+              }
+            },
+            {
+              "text": "The road is clear.",
+              "next_node": 5,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_highlands_cairn_count"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Highlands Gateward",
+          "text": "The Gateward's Cairn Plaque by the gate says why the cairns must stand. They den below the stacked cairns, where the ash is thickest. Watch the bend above the old hold.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Highlands Gateward",
+          "text": "The road is quiet again. The cairns stand where the clans left them. The old gate bars have rusted thin. Three pieces of iron ore from the ember seams would brace them before the next clan count.",
+          "choices": [
+            {
+              "text": "I will gather the iron ore.",
+              "next_node": 6,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_highlands_ember_iron"
+              }
+            },
+            {
+              "text": "I have the iron.",
+              "next_node": 7,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_highlands_ember_iron"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Highlands Gateward",
+          "text": "Look for the red seams on the black rock, above the road and below the snow line.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Highlands Gateward",
+          "text": "That iron will hold a gate bar for a year. The road count is nearly whole again. The High Tarn must hear that the road is clear again. Carry the word to Ysolde, the Stair Keeper, and tell her the gate count stands.",
+          "choices": [
+            {
+              "text": "I will carry your word to Ysolde.",
+              "next_node": 8,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_highlands_gate_oath"
+              }
+            },
+            {
+              "text": "Ysolde has the word.",
+              "next_node": 9,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_highlands_gate_oath"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Highlands Gateward",
+          "text": "Ysolde keeps the long stair and the hearths along it. She is a short climb past the last hold.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Highlands Gateward",
+          "text": "Ysolde has the word now. The stair hearths will burn easier tonight, and the Alliance will remember who carried it.",
           "choices": [
             {
               "text": "Back.",
@@ -15988,6 +16323,10 @@
             {
               "text": "Farewell.",
               "next_node": -1
+            },
+            {
+              "text": "Have you work in the outer court?",
+              "next_node": 2
             }
           ]
         },
@@ -15995,6 +16334,140 @@
           "speaker": "Shrine Keeper",
           "text": "The Verdant Shrine is a vine-wrapped shrine in the warm rainforest belt, half-swallowed by the green where the canopy closes overhead. The shrine was raised when the belt was young and has never been abandoned; each generation adds its own cut stones and lets the older ones weather. My family keeps the outer court cut back for pilgrims and herb gatherers without disturbing the growth.",
           "place_id": "zone_biome_jungle_shrine",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Shrine Keeper",
+          "text": "Blight lizards are nesting between the cut stones of the outer court. Three of them must go before pilgrims can walk the steps.",
+          "choices": [
+            {
+              "text": "I will clear the lizards.",
+              "next_node": 3,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_shrine_outer_briars"
+              }
+            },
+            {
+              "text": "The court is clear.",
+              "next_node": 4,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_shrine_outer_briars"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Shrine Keeper",
+          "text": "The Note Left at the Verdant Shrine already names this work under the offering stone. They bask on the warm stones just past the threshold where the canopy opens.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Shrine Keeper",
+          "text": "The outer court breathes again. The old stones are clear enough to sweep. A pilgrim burned her hands on the cook fire. Two mooncap from the shade behind the old wall would make a poultice that does what the shrine asks of us.",
+          "choices": [
+            {
+              "text": "I will gather the mooncap.",
+              "next_node": 5,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_shrine_old_stone_moss"
+              }
+            },
+            {
+              "text": "I have the mooncap.",
+              "next_node": 6,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_shrine_old_stone_moss"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Shrine Keeper",
+          "text": "They grow where the wall keeps the sun off, close to the older stones. Take only the caps you need.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Shrine Keeper",
+          "text": "The poultice will do. The pilgrim can hold a cup again by morning. The court is clear, but Meadowhaven should hear that the old shrine still stands. Carry my word to Maren, the Fieldward, and tell her the green has not forgotten its shape.",
+          "choices": [
+            {
+              "text": "I will carry your word to Maren.",
+              "next_node": 7,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_shrine_pilgrim_word"
+              }
+            },
+            {
+              "text": "Maren has the word.",
+              "next_node": 8,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_shrine_pilgrim_word"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Shrine Keeper",
+          "text": "Maren keeps the Fieldward post at Meadowhaven, past the forest edge where the road opens into the plains.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Shrine Keeper",
+          "text": "Maren has the word now. The Human Alliance will hear the Verdant Shrine was kept, and the old stones stand a season longer.",
           "choices": [
             {
               "text": "Back.",
@@ -16393,6 +16866,10 @@
             {
               "text": "Farewell.",
               "next_node": -1
+            },
+            {
+              "text": "Have you work at the totem?",
+              "next_node": 4
             }
           ]
         },
@@ -16429,6 +16906,140 @@
           "speaker": "Veldt Herder",
           "text": "The Emberreach Arch is a worn span of sandstone in the broken red badlands beyond the Home Ring, where hoodoo spines crowd around it and its shadow reaches clear across the trail. The wind wore the way through the stone long before any road was marked, and every survey since has kept the arch as the boundary of the far country. Stand under it and look through, and the far side shows a shimmer of white that is the Sun Pans salt when the heat allows. Scavengers and travellers pass under the arch on their way to the pans, though no clan claims the red country and no one builds there.",
           "place_id": "zone_biome_badlands_arch",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Veldt Herder",
+          "text": "Mirage hounds have been hunting my herd at the grass edge. The Carving at the Golden Veldt Totem says the rings count every year the grass held. Three hounds gone would let the animals graze without watching the tall grass for shadows.",
+          "choices": [
+            {
+              "text": "I will drive off the hounds.",
+              "next_node": 5,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_veldt_herd_guards"
+              }
+            },
+            {
+              "text": "The hounds are gone.",
+              "next_node": 6,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_veldt_herd_guards"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Veldt Herder",
+          "text": "They run the dry edge where the grass turns gold and the heat makes the horizon double.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Veldt Herder",
+          "text": "The herd settles again. The grass edge is quiet enough to graze by evening. The totem pennants have frayed to threads. Two good coils of kelp fiber, traded up from the Sundered Sea, would hang fresh ones for the dry season.",
+          "choices": [
+            {
+              "text": "I will gather the kelp fiber.",
+              "next_node": 7,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_veldt_cord_and_sinew"
+              }
+            },
+            {
+              "text": "I have the cord.",
+              "next_node": 8,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_veldt_cord_and_sinew"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Veldt Herder",
+          "text": "The fiber comes up the coast road in coils, traded through the Sundered Sea. The herders keep it bundled on the shaded side of the totem. Mind the herd.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Veldt Herder",
+          "text": "The new pennants catch the wind. The totem looks watched over again. A tusker sow has been feeding at the totem foot and tearing up my drying racks. Put her down before the herd scatters to the wind.",
+          "choices": [
+            {
+              "text": "I will put down the sow.",
+              "next_node": 9,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_veldt_totem_watch"
+              }
+            },
+            {
+              "text": "The sow is down.",
+              "next_node": 10,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_veldt_totem_watch"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Veldt Herder",
+          "text": "She comes in at dusk, when the grass cools. Stand downwind of the totem and wait for her head to drop.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Veldt Herder",
+          "text": "The herd is safe and the racks stand whole. Sefa will say the Human Alliance kept its word at the Golden Veldt.",
           "choices": [
             {
               "text": "Back.",
@@ -17363,6 +17974,10 @@
             {
               "text": "Farewell.",
               "next_node": -1
+            },
+            {
+              "text": "Have you work on the trap line?",
+              "next_node": 2
             }
           ]
         },
@@ -17370,6 +17985,140 @@
           "speaker": "Stela Trapper",
           "text": "The Frostpine Stela is a tall carved stone standing alone on the cold blue-green taiga shoulder of the Home Ring, where the pines grow thin against the snow. It was raised when the snowline was lower, and it still marks the old boundary between the taiga and the tundra. Trappers and woodcutters work the lower stands, and whoever passes in the first snow keeps its footing ringed with pebbles clear.",
           "place_id": "zone_biome_taiga_stela",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Stela Trapper",
+          "text": "Shrike owls are taking my coneys and my trap bait. Three fewer in the lower stands and the trap line will hold through the first snow.",
+          "choices": [
+            {
+              "text": "I will cull the shrike owls.",
+              "next_node": 3,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_stela_owl_count"
+              }
+            },
+            {
+              "text": "The owls are down.",
+              "next_node": 4,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_stela_owl_count"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Stela Trapper",
+          "text": "Torv's Winter Book by the stela records the owls. They roost in the thin pines where the boughs still show needles. Look up before you step.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Stela Trapper",
+          "text": "The trap line is quiet again. The lower stands will keep their catch. The cold has split my trap stakes until the old frames give. Two lengths of fresh timber would re-set the line before the snow.",
+          "choices": [
+            {
+              "text": "I will gather the timber.",
+              "next_node": 5,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_stela_trap_timber"
+              }
+            },
+            {
+              "text": "I have the timber.",
+              "next_node": 6,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_stela_trap_timber"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Stela Trapper",
+          "text": "The timber is stacked beside the stela, where the wind keeps it dry and the pines grow thin enough to work.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Stela Trapper",
+          "text": "The new line runs smooth. The traps will take a catch before the light goes. The lower stands must hear that the line holds before the snow closes the pass. Carry my word down the taiga road to Edda, the Woodcutter, and tell her the pebble ring still stands.",
+          "choices": [
+            {
+              "text": "I will carry your word to Edda.",
+              "next_node": 7,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_stela_snowline_word"
+              }
+            },
+            {
+              "text": "Edda has the word.",
+              "next_node": 8,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_stela_snowline_word"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Stela Trapper",
+          "text": "Edda keeps the woodcutter camp at Gloamwood Meadow, past the pines where the road drops toward the forest.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Stela Trapper",
+          "text": "Edda has the word now, and the Alliance will hear the snowline stands. Torv will say a stranger kept the Frostpine Stela whole.",
           "choices": [
             {
               "text": "Back.",
@@ -25281,6 +26030,228 @@
       "_scriptClass": "LootTable"
     }
   },
+  "lore_sources": {
+    "lore_dark_highlands_gate_plaque": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "lore_dark_highlands_gate_plaque",
+      "display_name": "Gateward's Cairn Plaque",
+      "kind": "plaque",
+      "zone_id": "zone_dark_highlands",
+      "quest_id": "quest_highlands_cairn_count",
+      "npc_id": "npc_highlands_gateward",
+      "faction_id": "",
+      "body": "Bran, the Gateward, keeps the count of who passes the old Convergence gate on the cairn road. The Akkan clans let him hold the tally, but they expect the ash cairns to stand straight on every bend. Wolves have been pulling the cairns down to get at the offerings left beneath the stones. Ysolde, the Stair Keeper, sends word down from the High Tarn whenever the road changes. Drive off the wolves and the gate count opens again.",
+      "world_offset": {
+        "x": 7,
+        "y": 0,
+        "z": -13
+      },
+      "_sourceFile": "game/data/lore_sources/lore_dark_highlands_gate_plaque.tres",
+      "_scriptClass": "LoreSourceData"
+    },
+    "lore_gloamwood_woodcutter_log": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "lore_gloamwood_woodcutter_log",
+      "display_name": "Edda's Cutting Log",
+      "kind": "log",
+      "zone_id": "zone_forest_meadow",
+      "quest_id": "quest_gloam_boar_cull",
+      "npc_id": "npc_gloamwood_woodcutter",
+      "faction_id": "",
+      "body": "Edda, the Woodcutter, keeps this log on a nail beside the cutting ground. Thistle boars have been rooting through the Gloamwood ferns and breaking the young ash, so she marks every boar that comes within sight of the path. The iron seam under the moss is sound, though it takes three good pieces of ore to be worth a trip to the Haven forge. She has also asked the Fieldward in Meadowhaven to keep an eye on the treeline. Anyone who walks the lane after dusk should bring a lit torch and a short blade.",
+      "world_offset": {
+        "x": 24,
+        "y": 0,
+        "z": 18
+      },
+      "_sourceFile": "game/data/lore_sources/lore_gloamwood_woodcutter_log.tres",
+      "_scriptClass": "LoreSourceData"
+    },
+    "lore_gull_island_cairn_plaque": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "lore_gull_island_cairn_plaque",
+      "display_name": "The Highest Cairn Plaque",
+      "kind": "plaque",
+      "zone_id": "zone_gull_island",
+      "quest_id": "quest_gull_nest_break",
+      "npc_id": "npc_gull_cairn_watcher",
+      "faction_id": "",
+      "body": "The Skyward Concord set this plaque when the strait was first surveyed, and the survey cairns on Gull Island still answer to it. Nessa, the Cairn Watcher, climbs to the highest stack each season to read the shoals for the Concord. The gulls have learned to steal the bright markers from the stones, and a nestmaw now claims the top cairn. Clear the nestmaw and the old survey stays true. The island belongs to no clan, but the Concord remembers who kept its marks.",
+      "world_offset": {
+        "x": 7,
+        "y": 0,
+        "z": -13
+      },
+      "_sourceFile": "game/data/lore_sources/lore_gull_island_cairn_plaque.tres",
+      "_scriptClass": "LoreSourceData"
+    },
+    "lore_haven_hull_notice": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "lore_haven_hull_notice",
+      "display_name": "Notice from the Hull Keeper",
+      "kind": "notice",
+      "zone_id": "zone_village_center",
+      "quest_id": "quest_haven_rib_line",
+      "npc_id": "npc_haven_hull_keeper",
+      "faction_id": "faction_human",
+      "body": "Tamsin, the Hull Keeper, asks every traveller in Haven to give the old hull a wide berth while the rib timber dries. The great limb over the square is not dead metal: it shifts when the wind turns, and a loose plate can take a finger. The Human Alliance pays coin for good rib timber, and the Smithy forge has room for every beam brought in. If a wolf pack drifts down from the treeline, report it to the Keeper before you walk the edge. Haven keeps its warmth because someone mends the seam every morning.",
+      "world_offset": {
+        "x": 4,
+        "y": 0,
+        "z": 10
+      },
+      "_sourceFile": "game/data/lore_sources/lore_haven_hull_notice.tres",
+      "_scriptClass": "LoreSourceData"
+    },
+    "lore_jungle_shrine_note": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "lore_jungle_shrine_note",
+      "display_name": "Note Left at the Verdant Shrine",
+      "kind": "note",
+      "zone_id": "zone_biome_jungle_shrine",
+      "quest_id": "quest_shrine_outer_briars",
+      "npc_id": "npc_jungle_shrine_keeper",
+      "faction_id": "",
+      "body": "Oren, the Shrine Keeper, left this note under the offering stone for anyone who comes early. Blight lizards have pushed into the outer court and are nesting in the cut stones, so three of them must go before pilgrims can walk the steps. Mooncap grows in the shade behind the old wall, and two caps steeped in water make a poultice that will do for a keeper bruised hands. Do not touch the oldest stones; they were here before the shrine had a roof. The warm green remembers a kind hand and does not forget a careless one.",
+      "world_offset": {
+        "x": 7,
+        "y": 0,
+        "z": -13
+      },
+      "_sourceFile": "game/data/lore_sources/lore_jungle_shrine_note.tres",
+      "_scriptClass": "LoreSourceData"
+    },
+    "lore_meadowhaven_field_notes": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "lore_meadowhaven_field_notes",
+      "display_name": "Maren's Field Notes",
+      "kind": "book",
+      "zone_id": "zone_starter_plains",
+      "quest_id": "quest_meadow_moonpetal",
+      "npc_id": "npc_meadowhaven_fieldward",
+      "faction_id": "",
+      "body": "Maren, the Fieldward, writes this on the back of a seed list so she will not forget it. The moonpetal beds at the edge of Meadowhaven open only after the fog lifts, and the Herbalist in Haven will pay well for two clean blooms. Field hoppers are thinning the young stalks again, and every one of them counts. Walk the edge toward Gloamwood Meadow if you want to see where the mist comes from. The meadow is safe ground, but the treeline is not, and the Fieldward would rather explain that here than at the respawn shrine.",
+      "world_offset": {
+        "x": 24,
+        "y": 0,
+        "z": 18
+      },
+      "_sourceFile": "game/data/lore_sources/lore_meadowhaven_field_notes.tres",
+      "_scriptClass": "LoreSourceData"
+    },
+    "lore_nexus_central_pillar": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "lore_nexus_central_pillar",
+      "display_name": "Concord Pillar Inscription",
+      "kind": "plaque",
+      "zone_id": "zone_nexus_central",
+      "quest_id": "",
+      "npc_id": "npc_concord_herald",
+      "faction_id": "faction_human",
+      "body": "The Concord Herald keeps this pillar in Nexus Central so every deed can be sealed where the old Convergence once built. The inscription reads: a ledger of stone outlasts a promise spoken over ale. Human Alliance crafters and Synthetic salvagers both trade on this plaza today, and the Herald writes each bargain down the same way. The old machine ribs arch over the roofscape, and the conduit lines still hum beneath the paving. Stand at the pillar and ask the Herald what was recorded before you.",
+      "world_offset": {
+        "x": 7,
+        "y": 0,
+        "z": -13
+      },
+      "_sourceFile": "game/data/lore_sources/lore_nexus_central_pillar.tres",
+      "_scriptClass": "LoreSourceData"
+    },
+    "lore_root_camp_hearth_note": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "lore_root_camp_hearth_note",
+      "display_name": "A Note by the Camp Hearth",
+      "kind": "note",
+      "zone_id": "zone_deep_root_camp",
+      "quest_id": "quest_listen_to_the_deep",
+      "npc_id": "npc_deep_warden",
+      "faction_id": "",
+      "body": "The Deep Warden leaves this note beside the hearth for travellers who wake in The Root Camp. The glow tide is the Deep Root breathing, not a fire that needs feeding. When the Bloom stirs, the roots ask the stone a question, and the Warden still counts the answers. Anyone who wants to understand the Deep Root should stand at the shelf edge and listen once before they speak. Two glow spores from the Deep Root moss will feed the hearth when the tide runs low, and the Ascent remains sealed, so the hearth is home until someone earns a way back.",
+      "world_offset": {
+        "x": -2,
+        "y": 0,
+        "z": -2
+      },
+      "_sourceFile": "game/data/lore_sources/lore_root_camp_hearth_note.tres",
+      "_scriptClass": "LoreSourceData"
+    },
+    "lore_savanna_totem_carving": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "lore_savanna_totem_carving",
+      "display_name": "Carving at the Golden Veldt Totem",
+      "kind": "plaque",
+      "zone_id": "zone_biome_savanna_totem",
+      "quest_id": "quest_veldt_herd_guards",
+      "npc_id": "npc_savanna_veldt_herder",
+      "faction_id": "",
+      "body": "The rings cut into the Golden Veldt Totem count every year the grass has not failed. Sefa, the Veldt Herder, reads them as she brings her animals to the high grass in the dry months. Mirage hounds have been hunting the herd at the grass edge, and she has asked for three of them to be driven off. Kelp fiber traded up from the Sundered Sea makes good pennants for the totem arms. The totem stood here before the Concord ever drew its first rate book, and it answers to no flag.",
+      "world_offset": {
+        "x": 7,
+        "y": 0,
+        "z": -13
+      },
+      "_sourceFile": "game/data/lore_sources/lore_savanna_totem_carving.tres",
+      "_scriptClass": "LoreSourceData"
+    },
+    "lore_sundered_sea_wreck_log": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "lore_sundered_sea_wreck_log",
+      "display_name": "Log of the Broken Keel",
+      "kind": "log",
+      "zone_id": "zone_sundered_sea",
+      "quest_id": "quest_sea_wreck_word",
+      "npc_id": "npc_sundered_wreck_diver",
+      "faction_id": "",
+      "body": "Salvage log from the Broken Keel, kept at the Sundered Sea moor. Mag the Salvor will not book a dive until Corwin, the Wreck Diver, says the shoal is open. The ribs of the old wreck show at low tide, and each one still hides a pearl worth the swim. The diver has also counted the tidecursed swimmers that circle the wreck, and wants two of them driven off before anyone goes down. When the tide turns, the word travels from the diver to the salvor faster than any boat.",
+      "world_offset": {
+        "x": 7,
+        "y": 0,
+        "z": -13
+      },
+      "_sourceFile": "game/data/lore_sources/lore_sundered_sea_wreck_log.tres",
+      "_scriptClass": "LoreSourceData"
+    },
+    "lore_taiga_stela_book": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "lore_taiga_stela_book",
+      "display_name": "Torv's Winter Book",
+      "kind": "book",
+      "zone_id": "zone_biome_taiga_stela",
+      "quest_id": "quest_stela_owl_count",
+      "npc_id": "npc_taiga_stela_trapper",
+      "faction_id": "",
+      "body": "Torv, the Stela Trapper, keeps this book wrapped in oilcloth at the foot of the Frostpine Stela. Shrike owls have been taking coneys and trap bait from the lower stands, so he marks three of them for culling before the snowline drops. A stack of dry trap timber is worth two warm meals on this shoulder of the Home Ring. The Stela was raised when the snowline was lower, and Torv still clears the pebbles from its footing after the first snow. Respect the stone and the pines will keep you hidden; ignore it and the cold will teach you the same lesson faster.",
+      "world_offset": {
+        "x": 7,
+        "y": 0,
+        "z": -13
+      },
+      "_sourceFile": "game/data/lore_sources/lore_taiga_stela_book.tres",
+      "_scriptClass": "LoreSourceData"
+    }
+  },
   "models": {
     "enemy_bandit": {
       "script": {
@@ -26376,6 +27347,281 @@
       "_sourceFile": "game/data/models/markers/marker_moon_gate.tres",
       "_scriptClass": "ModelData"
     },
+    "mount_gm_skywarden": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "mount_gm_skywarden",
+      "display_name": "Skywarden",
+      "description": "The warden's own sky beast: four legs, a brass harness over a moss back, teal flank seams, a purple crystal crown and a wide wing pair. Base at the hooves, saddle pad at 1.35 m.",
+      "kind": 0,
+      "asset_path": "res://data/models/mounts/mount_gm_skywarden.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/mount_gm_skywarden/mount_gm_skywarden.sculta",
+      "attachment_points": {
+        "seat_driver": {
+          "v3": [
+            0,
+            1.35,
+            0
+          ]
+        }
+      },
+      "generator": "sculta 0.6.0 (npx sculta-3d eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/mounts/mount_gm_skywarden.tres",
+      "_scriptClass": "ModelData"
+    },
+    "mount_gullwing": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "mount_gullwing",
+      "display_name": "Gullwing",
+      "description": "A pale cliff gull: two taloned legs, light hide body, a tall leather saddle tree, wide wings with teal tip vanes and a purple breast gem. Base at the talons, saddle pad at 1.35 m.",
+      "kind": 0,
+      "asset_path": "res://data/models/mounts/mount_gullwing.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/mount_gullwing/mount_gullwing.sculta",
+      "attachment_points": {
+        "seat_driver": {
+          "v3": [
+            0,
+            1.35,
+            0
+          ]
+        }
+      },
+      "generator": "sculta 0.6.0 (npx sculta-3d eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/mounts/mount_gullwing.tres",
+      "_scriptClass": "ModelData"
+    },
+    "mount_meadow_pacer": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "mount_meadow_pacer",
+      "display_name": "Meadow Pacer",
+      "description": "A low, wide boar-ox: short stone legs, fat hide barrel, mossy spine, bone jaw plates and a teal snout ring. Base at the feet, saddle pad at 1.35 m.",
+      "kind": 0,
+      "asset_path": "res://data/models/mounts/mount_meadow_pacer.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/mount_meadow_pacer/mount_meadow_pacer.sculta",
+      "attachment_points": {
+        "seat_driver": {
+          "v3": [
+            0,
+            1.35,
+            0
+          ]
+        }
+      },
+      "generator": "sculta 0.6.0 (npx sculta-3d eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/mounts/mount_meadow_pacer.tres",
+      "_scriptClass": "ModelData"
+    },
+    "mount_moonwing_moth": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "mount_moonwing_moth",
+      "display_name": "Moonwing",
+      "description": "A vast moon moth: four stubby legs, furred thorax and abdomen, two pairs of purple crystal wings with teal leading seams and crystal-tipped antennae. Base at the feet, saddle pad at 1.35 m.",
+      "kind": 0,
+      "asset_path": "res://data/models/mounts/mount_moonwing_moth.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/mount_moonwing_moth/mount_moonwing_moth.sculta",
+      "attachment_points": {
+        "seat_driver": {
+          "v3": [
+            0,
+            1.35,
+            0
+          ]
+        }
+      },
+      "generator": "sculta 0.6.0 (npx sculta-3d eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/mounts/mount_moonwing_moth.tres",
+      "_scriptClass": "ModelData"
+    },
+    "mount_pearl_ray": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "mount_pearl_ray",
+      "display_name": "Pearl Ray",
+      "description": "A broad shelf ray: flat hide body, wide wing sheets, a pearl-white howdah column with teal conduit rings, a long tail whip and a purple prow crystal. Belly flat, saddle pad at 1.35 m.",
+      "kind": 0,
+      "asset_path": "res://data/models/mounts/mount_pearl_ray.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/mount_pearl_ray/mount_pearl_ray.sculta",
+      "attachment_points": {
+        "seat_driver": {
+          "v3": [
+            0,
+            1.35,
+            0
+          ]
+        }
+      },
+      "generator": "sculta 0.6.0 (npx sculta-3d eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/mounts/mount_pearl_ray.tres",
+      "_scriptClass": "ModelData"
+    },
+    "mount_plains_runner": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "mount_plains_runner",
+      "display_name": "Plains Runner",
+      "description": "A stone-hoofed courser: hide barrel, moss back, leather saddle, teal shin bands and one purple shoulder crystal. Base at the hooves, saddle pad at 1.35 m.",
+      "kind": 0,
+      "asset_path": "res://data/models/mounts/mount_plains_runner.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/mount_plains_runner/mount_plains_runner.sculta",
+      "attachment_points": {
+        "seat_driver": {
+          "v3": [
+            0,
+            1.35,
+            0
+          ]
+        }
+      },
+      "generator": "sculta 0.6.0 (npx sculta-3d eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/mounts/mount_plains_runner.tres",
+      "_scriptClass": "ModelData"
+    },
+    "mount_reef_glider": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "mount_reef_glider",
+      "display_name": "Reef Glider",
+      "description": "A sewn-wing skiff: hide hull, a leather membrane on stone ribs, a banded leather saddle tree, moss along the spine and a purple prow crystal. Hull flat, saddle pad at 1.35 m.",
+      "kind": 0,
+      "asset_path": "res://data/models/mounts/mount_reef_glider.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/mount_reef_glider/mount_reef_glider.sculta",
+      "attachment_points": {
+        "seat_driver": {
+          "v3": [
+            0,
+            1.35,
+            0
+          ]
+        }
+      },
+      "generator": "sculta 0.6.0 (npx sculta-3d eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/mounts/mount_reef_glider.tres",
+      "_scriptClass": "ModelData"
+    },
+    "mount_skyreef_soarer": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "mount_skyreef_soarer",
+      "display_name": "Skyreef Soarer",
+      "description": "A high-reef manta: flat hide body under stone reef plates and moss, wide wing sheets, a stone howdah column banded with teal conduit, a purple prow crystal. Belly at the surface, saddle pad at 1.35 m.",
+      "kind": 0,
+      "asset_path": "res://data/models/mounts/mount_skyreef_soarer.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/mount_skyreef_soarer/mount_skyreef_soarer.sculta",
+      "attachment_points": {
+        "seat_driver": {
+          "v3": [
+            0,
+            1.35,
+            0
+          ]
+        }
+      },
+      "generator": "sculta 0.6.0 (npx sculta-3d eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/mounts/mount_skyreef_soarer.tres",
+      "_scriptClass": "ModelData"
+    },
+    "mount_storm_lancer": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "mount_storm_lancer",
+      "display_name": "Storm Lancer",
+      "description": "A two-legged sky raptor: stone talons, swept wings with teal tip vanes, a bone beak, a purple crest crystal and a lancer's saddle. Base at the talons, saddle pad at 1.35 m.",
+      "kind": 0,
+      "asset_path": "res://data/models/mounts/mount_storm_lancer.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/mount_storm_lancer/mount_storm_lancer.sculta",
+      "attachment_points": {
+        "seat_driver": {
+          "v3": [
+            0,
+            1.35,
+            0
+          ]
+        }
+      },
+      "generator": "sculta 0.6.0 (npx sculta-3d eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/mounts/mount_storm_lancer.tres",
+      "_scriptClass": "ModelData"
+    },
+    "mount_trench_wyrm": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "mount_trench_wyrm",
+      "display_name": "Trench Wyrm",
+      "description": "A three-segment deep serpent: stone-banded hide rings, purple crystal spines along the crown, side fins, a vertical tail fin and teal flank seams. Segments flat, saddle pad at 1.35 m.",
+      "kind": 0,
+      "asset_path": "res://data/models/mounts/mount_trench_wyrm.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/mount_trench_wyrm/mount_trench_wyrm.sculta",
+      "attachment_points": {
+        "seat_driver": {
+          "v3": [
+            0,
+            1.35,
+            0
+          ]
+        }
+      },
+      "generator": "sculta 0.6.0 (npx sculta-3d eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/mounts/mount_trench_wyrm.tres",
+      "_scriptClass": "ModelData"
+    },
+    "mount_vesper_whale": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "mount_vesper_whale",
+      "display_name": "Vesper",
+      "description": "A void leviathan: hide body, side fins, a horizontal fluke, teal conduit flank seams, purple crystal barnacles and a leather saddle tree. Belly flat, saddle pad at 1.35 m.",
+      "kind": 0,
+      "asset_path": "res://data/models/mounts/mount_vesper_whale.glb",
+      "scale": 1,
+      "source_path": "game/data/art/src/mount_vesper_whale/mount_vesper_whale.sculta",
+      "attachment_points": {
+        "seat_driver": {
+          "v3": [
+            0,
+            1.35,
+            0
+          ]
+        }
+      },
+      "generator": "sculta 0.6.0 (npx sculta-3d eval --scene --critique)",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/mounts/mount_vesper_whale.tres",
+      "_scriptClass": "ModelData"
+    },
     "npc_academy_trainer": {
       "script": {
         "_extResource": "1"
@@ -27178,7 +28424,7 @@
       "display_name": "Skywarden",
       "description": "The stewards' wind given a body. It does not belong to the wilds and was never wild -- it answered the first warden's whistle before there was a word for whistle, and it has answered every warden since. No vendor sells it, no drop carries it, and no quest ends with it: it simply arrives, the way the law arrives.",
       "icon_path": "res://icons/mounts/gm_skywarden.png",
-      "model_path": "",
+      "model_path": "res://data/models/mounts/mount_gm_skywarden.glb",
       "kind": 1,
       "speed_multiplier": 1,
       "stamina": 500,
@@ -27212,7 +28458,7 @@
       "display_name": "Gullwing",
       "description": "A coastal sky-swimmer, half bird and half old-world alloy. Flies the Nexus Central harbor circuit when the wind is honest.",
       "icon_path": "res://icons/mounts/gullwing.png",
-      "model_path": "",
+      "model_path": "res://data/models/mounts/mount_gullwing.glb",
       "kind": 1,
       "speed_multiplier": 1.9,
       "stamina": 120,
@@ -27240,7 +28486,7 @@
       "display_name": "Meadow Pacer",
       "description": "The starter stable's gentlest pacer. Every rider's first horse -- slow, sure, and always glad to see you.",
       "icon_path": "res://icons/mounts/meadow_pacer.png",
-      "model_path": "",
+      "model_path": "res://data/models/mounts/mount_meadow_pacer.glb",
       "kind": 0,
       "speed_multiplier": 1.15,
       "stamina": 110,
@@ -27268,7 +28514,7 @@
       "display_name": "Moonwing",
       "description": "A vast pale moth out of the Watched Stone's crater gardens, dusted with regolith glow. It falls like a sigh and turns like a thought. Whoever it follows was trusted by something that does not explain itself.",
       "icon_path": "res://icons/mounts/moonwing_moth.png",
-      "model_path": "",
+      "model_path": "res://data/models/mounts/mount_moonwing_moth.glb",
       "kind": 1,
       "speed_multiplier": 1,
       "stamina": 170,
@@ -27302,7 +28548,7 @@
       "display_name": "Pearl Ray",
       "description": "A wide manta that flies underwater the way gulls fly in air -- steady, unhurried, faster than it has any right to be. Its wingbeat steadies the diver: six meters of squeeze, gone.",
       "icon_path": "res://icons/mounts/pearl_ray.png",
-      "model_path": "",
+      "model_path": "res://data/models/mounts/mount_pearl_ray.glb",
       "kind": 2,
       "speed_multiplier": 1,
       "stamina": 160,
@@ -27336,7 +28582,7 @@
       "display_name": "Plains Runner",
       "description": "A shaggy courser bred on the starter plains. Sure-footed, honest, and faster than it looks.",
       "icon_path": "res://icons/mounts/plains_runner.png",
-      "model_path": "",
+      "model_path": "res://data/models/mounts/mount_plains_runner.glb",
       "kind": 0,
       "speed_multiplier": 1.35,
       "stamina": 130,
@@ -27364,7 +28610,7 @@
       "display_name": "Reef Glider",
       "description": "A grabby reef octopus that moves in jet bursts, siphon first. It holds its line in any current -- the sea argues with it and loses. The kelp-forest divers' first friend.",
       "icon_path": "res://icons/mounts/reef_glider.png",
-      "model_path": "",
+      "model_path": "res://data/models/mounts/mount_reef_glider.glb",
       "kind": 2,
       "speed_multiplier": 1,
       "stamina": 90,
@@ -27398,7 +28644,7 @@
       "display_name": "Skyreef Soarer",
       "description": "A manta of the high air, wings wide as a dockyard door, cruising the thermal ring where the reef gardens shimmer far below. It bonds to one rider in its whole long life, and only across a crossing made together.",
       "icon_path": "res://icons/mounts/skyreef_soarer.png",
-      "model_path": "",
+      "model_path": "res://data/models/mounts/mount_skyreef_soarer.glb",
       "kind": 1,
       "speed_multiplier": 1,
       "stamina": 150,
@@ -27432,7 +28678,7 @@
       "display_name": "Storm Lancer",
       "description": "A raptor the color of falling weather. It was born in the ROYALE storm's skirt and never really left -- riders say the lightning follows it out of jealousy. The fastest creature anyone has tamed, and the one that has tamed the fewest riders.",
       "icon_path": "res://icons/mounts/storm_lancer.png",
-      "model_path": "",
+      "model_path": "res://data/models/mounts/mount_storm_lancer.glb",
       "kind": 1,
       "speed_multiplier": 1,
       "stamina": 160,
@@ -27466,7 +28712,7 @@
       "display_name": "Trench Wyrm",
       "description": "The leviathan of the Sundered trench, and the only body the deep stone has ever made room for. Thirty meters of rated depth: where every other creature is squeezed to paste, the wyrm swims on, patient and unbothered.",
       "icon_path": "res://icons/mounts/trench_wyrm.png",
-      "model_path": "",
+      "model_path": "res://data/models/mounts/mount_trench_wyrm.glb",
       "kind": 2,
       "speed_multiplier": 1,
       "stamina": 220,
@@ -27500,7 +28746,7 @@
       "display_name": "Vesper",
       "description": "A shadow the size of a harbor that swims the dark between the world's curve and the Watched Stone. The crater gardens sent the moth down; the leviathans stayed. When one answers a whistle it keeps the low road home in its bones -- it does not fall, it remembers the way down. Nobody has ever seen two at once, and nobody who has ridden one will say where it goes when the whistle fades.",
       "icon_path": "res://icons/mounts/vesper_whale.png",
-      "model_path": "",
+      "model_path": "res://data/models/mounts/mount_vesper_whale.glb",
       "kind": 3,
       "speed_multiplier": 1,
       "stamina": 300,
@@ -27963,6 +29209,195 @@
       "reward_xp": 60,
       "_sourceFile": "game/data/mysteries/mystery_the_watcher_tally.tres",
       "_scriptClass": "MysteryData"
+    }
+  },
+  "notice_boards": {
+    "notice_board_dark_highlands": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "notice_board_dark_highlands",
+      "display_name": "Dark Highlands Notice Board",
+      "zone_id": "zone_dark_highlands",
+      "intro": "Work posted for Dark Highlands. Ask the giver named below; the board keeps only the list.",
+      "mount_kind": "board",
+      "world_offset": {
+        "x": 12,
+        "y": 0,
+        "z": -10
+      },
+      "_sourceFile": "game/data/notice_boards/notice_board_dark_highlands.tres",
+      "_scriptClass": "NoticeBoardData"
+    },
+    "notice_board_gloamwood": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "notice_board_gloamwood",
+      "display_name": "Gloamwood Meadow Notice Board",
+      "zone_id": "zone_forest_meadow",
+      "intro": "Work posted for Gloamwood Meadow. Ask the giver named below; the board keeps only the list.",
+      "mount_kind": "board",
+      "world_offset": {
+        "x": 18,
+        "y": 0,
+        "z": 22
+      },
+      "_sourceFile": "game/data/notice_boards/notice_board_gloamwood.tres",
+      "_scriptClass": "NoticeBoardData"
+    },
+    "notice_board_gull_island": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "notice_board_gull_island",
+      "display_name": "Gull Island Notice Board",
+      "zone_id": "zone_gull_island",
+      "intro": "Work posted for Gull Island. Ask the giver named below; the board keeps only the list.",
+      "mount_kind": "board",
+      "world_offset": {
+        "x": 12,
+        "y": 0,
+        "z": -10
+      },
+      "_sourceFile": "game/data/notice_boards/notice_board_gull_island.tres",
+      "_scriptClass": "NoticeBoardData"
+    },
+    "notice_board_haven": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "notice_board_haven",
+      "display_name": "Haven Notice Board",
+      "zone_id": "zone_village_center",
+      "intro": "Work posted for Haven. Ask the giver named below; the board keeps only the list.",
+      "mount_kind": "board",
+      "world_offset": {
+        "x": -4,
+        "y": 0,
+        "z": 10
+      },
+      "_sourceFile": "game/data/notice_boards/notice_board_haven.tres",
+      "_scriptClass": "NoticeBoardData"
+    },
+    "notice_board_jungle_shrine": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "notice_board_jungle_shrine",
+      "display_name": "Verdant Shrine Notice Board",
+      "zone_id": "zone_biome_jungle_shrine",
+      "intro": "Work posted for Verdant Shrine. Ask the giver named below; the board keeps only the list.",
+      "mount_kind": "board",
+      "world_offset": {
+        "x": 12,
+        "y": 0,
+        "z": -10
+      },
+      "_sourceFile": "game/data/notice_boards/notice_board_jungle_shrine.tres",
+      "_scriptClass": "NoticeBoardData"
+    },
+    "notice_board_meadowhaven": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "notice_board_meadowhaven",
+      "display_name": "Meadowhaven Notice Board",
+      "zone_id": "zone_starter_plains",
+      "intro": "Work posted for Meadowhaven. Ask the giver named below; the board keeps only the list.",
+      "mount_kind": "board",
+      "world_offset": {
+        "x": 18,
+        "y": 0,
+        "z": 22
+      },
+      "_sourceFile": "game/data/notice_boards/notice_board_meadowhaven.tres",
+      "_scriptClass": "NoticeBoardData"
+    },
+    "notice_board_nexus_central": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "notice_board_nexus_central",
+      "display_name": "Nexus Central Notice Board",
+      "zone_id": "zone_nexus_central",
+      "intro": "Work posted for Nexus Central. Ask the giver named below; the board keeps only the list.",
+      "mount_kind": "board",
+      "world_offset": {
+        "x": 12,
+        "y": 0,
+        "z": -10
+      },
+      "_sourceFile": "game/data/notice_boards/notice_board_nexus_central.tres",
+      "_scriptClass": "NoticeBoardData"
+    },
+    "notice_board_root_camp": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "notice_board_root_camp",
+      "display_name": "Root Camp Notice Board",
+      "zone_id": "zone_deep_root_camp",
+      "intro": "Work posted for The Root Camp. Ask the giver named below; the board keeps only the list.",
+      "mount_kind": "board",
+      "world_offset": {
+        "x": 2,
+        "y": 0,
+        "z": -2
+      },
+      "_sourceFile": "game/data/notice_boards/notice_board_root_camp.tres",
+      "_scriptClass": "NoticeBoardData"
+    },
+    "notice_board_savanna_totem": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "notice_board_savanna_totem",
+      "display_name": "Golden Veldt Notice Board",
+      "zone_id": "zone_biome_savanna_totem",
+      "intro": "Work posted for Golden Veldt. Ask the giver named below; the board keeps only the list.",
+      "mount_kind": "board",
+      "world_offset": {
+        "x": 12,
+        "y": 0,
+        "z": -10
+      },
+      "_sourceFile": "game/data/notice_boards/notice_board_savanna_totem.tres",
+      "_scriptClass": "NoticeBoardData"
+    },
+    "notice_board_sundered_sea": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "notice_board_sundered_sea",
+      "display_name": "Sundered Sea Notice Board",
+      "zone_id": "zone_sundered_sea",
+      "intro": "Work posted for Sundered Sea. Ask the giver named below; the board keeps only the list.",
+      "mount_kind": "board",
+      "world_offset": {
+        "x": 12,
+        "y": 0,
+        "z": -10
+      },
+      "_sourceFile": "game/data/notice_boards/notice_board_sundered_sea.tres",
+      "_scriptClass": "NoticeBoardData"
+    },
+    "notice_board_taiga_stela": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "notice_board_taiga_stela",
+      "display_name": "Frostpine Stela Notice Board",
+      "zone_id": "zone_biome_taiga_stela",
+      "intro": "Work posted for Frostpine Stela. Ask the giver named below; the board keeps only the list.",
+      "mount_kind": "board",
+      "world_offset": {
+        "x": 12,
+        "y": 0,
+        "z": -10
+      },
+      "_sourceFile": "game/data/notice_boards/notice_board_taiga_stela.tres",
+      "_scriptClass": "NoticeBoardData"
     }
   },
   "npc_offerings": {
@@ -28867,7 +30302,10 @@
           "type": "quest",
           "quest_ids": [
             "quest_listen_to_the_deep",
-            "quest_cross_the_cistern"
+            "quest_cross_the_cistern",
+            "quest_root_moss_light",
+            "quest_root_crab_count",
+            "quest_root_thornhide_lip"
           ]
         }
       ],
@@ -29231,6 +30669,14 @@
         {
           "type": "dialogue",
           "dialogue_id": "highlands_gateward_talk"
+        },
+        {
+          "type": "quest",
+          "quest_ids": [
+            "quest_highlands_cairn_count",
+            "quest_highlands_ember_iron",
+            "quest_highlands_gate_oath"
+          ]
         }
       ],
       "_sourceFile": "game/data/npc/npc_highlands_gateward.tres",
@@ -29340,6 +30786,14 @@
         {
           "type": "dialogue",
           "dialogue_id": "jungle_shrine_keeper_talk"
+        },
+        {
+          "type": "quest",
+          "quest_ids": [
+            "quest_shrine_outer_briars",
+            "quest_shrine_old_stone_moss",
+            "quest_shrine_pilgrim_word"
+          ]
         }
       ],
       "_sourceFile": "game/data/npc/npc_jungle_shrine_keeper.tres",
@@ -29560,6 +31014,14 @@
         {
           "type": "dialogue",
           "dialogue_id": "savanna_veldt_herder_talk"
+        },
+        {
+          "type": "quest",
+          "quest_ids": [
+            "quest_veldt_herd_guards",
+            "quest_veldt_cord_and_sinew",
+            "quest_veldt_totem_watch"
+          ]
         }
       ],
       "_sourceFile": "game/data/npc/npc_savanna_veldt_herder.tres",
@@ -29708,6 +31170,14 @@
         {
           "type": "dialogue",
           "dialogue_id": "taiga_stela_trapper_talk"
+        },
+        {
+          "type": "quest",
+          "quest_ids": [
+            "quest_stela_owl_count",
+            "quest_stela_trap_timber",
+            "quest_stela_snowline_word"
+          ]
         }
       ],
       "_sourceFile": "game/data/npc/npc_taiga_stela_trapper.tres",
@@ -31398,6 +32868,155 @@
       "_sourceFile": "game/data/quests/quest_herb_gathering.tres",
       "_scriptClass": "QuestData"
     },
+    "quest_highlands_cairn_count": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_highlands_cairn_count",
+      "display_name": "Wolves at the Ash Cairns",
+      "description": "Wolves have been pulling down the ash cairns on the Dark Highlands road to get at the offerings left beneath the stones. Bran, the Gateward, asks you to drive off three of them.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_highlands_gateward",
+      "turn_in_npc_id": "npc_highlands_gateward",
+      "next_quest_id": "quest_highlands_ember_iron",
+      "previous_quest_id": "",
+      "min_level": 1,
+      "max_level": 10,
+      "objectives": [
+        {
+          "id": "drive_wolves",
+          "type": 0,
+          "target": "wolf",
+          "record_id": "wolf",
+          "count": 3,
+          "description": "Drive off 3 wolves at the ash cairns"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 60
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 140
+        }
+      ],
+      "gold_reward": 60,
+      "xp_reward": 140,
+      "completion_reaction": "The road is quiet again. The cairns stand where the clans left them.",
+      "icon_path": "res://icons/quests/tide_salvage.png",
+      "map_marker": "kill",
+      "_sourceFile": "game/data/quests/quest_highlands_cairn_count.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_highlands_ember_iron": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_highlands_ember_iron",
+      "display_name": "Iron for the Gate Bars",
+      "description": "The old Convergence gate bars on the Dark Highlands road have rusted thin. Bran needs three pieces of iron ore from the ember seams to brace them before the next clan count.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_highlands_gateward",
+      "turn_in_npc_id": "npc_highlands_gateward",
+      "next_quest_id": "quest_highlands_gate_oath",
+      "previous_quest_id": "quest_highlands_cairn_count",
+      "min_level": 1,
+      "max_level": 10,
+      "required_quests": [
+        "quest_highlands_cairn_count"
+      ],
+      "objectives": [
+        {
+          "id": "gather_iron",
+          "type": 1,
+          "target": "res_iron_ore",
+          "record_id": "res_iron_ore",
+          "count": 3,
+          "description": "Gather 3 iron ore from the ember seams"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 70
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 170
+        }
+      ],
+      "gold_reward": 70,
+      "xp_reward": 170,
+      "completion_reaction": "That iron will hold a gate bar for a year. The road count is nearly whole again.",
+      "icon_path": "res://icons/quests/herb.png",
+      "map_marker": "collect",
+      "_sourceFile": "game/data/quests/quest_highlands_ember_iron.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_highlands_gate_oath": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_highlands_gate_oath",
+      "display_name": "Word up the Long Stair",
+      "description": "Bran has the raid count and the iron for the gate bars, but the High Tarn must hear it too. Carry the Gateward word to Ysolde, the Stair Keeper.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_highlands_gateward",
+      "turn_in_npc_id": "npc_highlands_gateward",
+      "next_quest_id": "",
+      "previous_quest_id": "quest_highlands_ember_iron",
+      "min_level": 1,
+      "max_level": 10,
+      "required_quests": [
+        "quest_highlands_ember_iron"
+      ],
+      "objectives": [
+        {
+          "id": "tell_stair_keeper",
+          "type": 5,
+          "target": "npc_highlands_stair_keeper",
+          "record_id": "npc_highlands_stair_keeper",
+          "count": 1,
+          "description": "Carry the Gateward word to Ysolde, the Stair Keeper"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 95
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 230
+        },
+        {
+          "type": "item",
+          "id": "potion_health_small",
+          "quantity": 1,
+          "chance": 1
+        }
+      ],
+      "gold_reward": 95,
+      "xp_reward": 230,
+      "faction_reward": "faction_human",
+      "faction_amount": 25,
+      "completion_reaction": "Ysolde has the word now. The stair hearths will burn easier tonight, and the Alliance will remember who carried it.",
+      "icon_path": "res://icons/quests/wolf_hunt.png",
+      "map_marker": "talk",
+      "_sourceFile": "game/data/quests/quest_highlands_gate_oath.tres",
+      "_scriptClass": "QuestData"
+    },
     "quest_intro_core_npcs": {
       "script": {
         "_extResource": "1"
@@ -32007,6 +33626,155 @@
       "_sourceFile": "game/data/quests/quest_pearl_dive.tres",
       "_scriptClass": "QuestData"
     },
+    "quest_root_crab_count": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_root_crab_count",
+      "display_name": "Claws at the Camp Shelf",
+      "description": "Rust root crabs have been scraping at the camp shelf at The Root Camp and taking the glow shards. The Deep Warden wants two of them driven back into the dark.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_deep_warden",
+      "turn_in_npc_id": "npc_deep_warden",
+      "next_quest_id": "quest_root_thornhide_lip",
+      "previous_quest_id": "quest_root_moss_light",
+      "min_level": 1,
+      "max_level": 10,
+      "required_quests": [
+        "quest_root_moss_light"
+      ],
+      "objectives": [
+        {
+          "id": "cull_crabs",
+          "type": 0,
+          "target": "rust_root_crab",
+          "record_id": "rust_root_crab",
+          "count": 2,
+          "description": "Drive off 2 rust root crabs at the camp shelf"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 75
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 175
+        }
+      ],
+      "gold_reward": 75,
+      "xp_reward": 175,
+      "completion_reaction": "The shelf holds quiet again. The shards will stand another night.",
+      "icon_path": "res://icons/quests/tide_salvage.png",
+      "map_marker": "kill",
+      "_sourceFile": "game/data/quests/quest_root_crab_count.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_root_moss_light": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_root_moss_light",
+      "display_name": "Glow for the Hearth",
+      "description": "The Deep Warden keeps a cold hearth at The Root Camp and asks for two glow spores from the Deep Root moss to feed it. The camp shelf is dark without them.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_deep_warden",
+      "turn_in_npc_id": "npc_deep_warden",
+      "next_quest_id": "quest_root_crab_count",
+      "previous_quest_id": "",
+      "min_level": 1,
+      "max_level": 10,
+      "objectives": [
+        {
+          "id": "gather_spores",
+          "type": 1,
+          "target": "res_gloam_spore",
+          "record_id": "res_gloam_spore",
+          "count": 2,
+          "description": "Gather 2 glow spores from the Deep Root moss"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 65
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 150
+        }
+      ],
+      "gold_reward": 65,
+      "xp_reward": 150,
+      "completion_reaction": "The hearth takes the glow. The camp reads warmer already, and the roots have noticed.",
+      "icon_path": "res://icons/quests/herb.png",
+      "map_marker": "collect",
+      "_sourceFile": "game/data/quests/quest_root_moss_light.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_root_thornhide_lip": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_root_thornhide_lip",
+      "display_name": "The Thornhide at the Cistern Lip",
+      "description": "A depths thornhide has been pressing against the cistern lip at The Root Camp, close enough to shake the camp shelf. The Deep Warden asks you to deal with it so the hearth can stay lit.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_deep_warden",
+      "turn_in_npc_id": "npc_deep_warden",
+      "next_quest_id": "",
+      "previous_quest_id": "quest_root_crab_count",
+      "min_level": 1,
+      "max_level": 10,
+      "required_quests": [
+        "quest_root_crab_count"
+      ],
+      "objectives": [
+        {
+          "id": "fell_thornhide",
+          "type": 0,
+          "target": "depths_thornhide",
+          "record_id": "depths_thornhide",
+          "count": 1,
+          "description": "Deal with the depths thornhide at the cistern lip"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 110
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 260
+        },
+        {
+          "type": "item",
+          "id": "potion_health_small",
+          "quantity": 1,
+          "chance": 1
+        }
+      ],
+      "gold_reward": 110,
+      "xp_reward": 260,
+      "faction_reward": "faction_human",
+      "faction_amount": 25,
+      "completion_reaction": "The Deep Root is quiet again, and the hearth is safe. The Alliance will hear that someone kept the camp shelf whole.",
+      "icon_path": "res://icons/quests/wolf_hunt.png",
+      "map_marker": "kill",
+      "_sourceFile": "game/data/quests/quest_root_thornhide_lip.tres",
+      "_scriptClass": "QuestData"
+    },
     "quest_rooted_beds": {
       "script": {
         "_extResource": "1"
@@ -32401,6 +34169,304 @@
       "_sourceFile": "game/data/quests/quest_shoal_freight.tres",
       "_scriptClass": "QuestData"
     },
+    "quest_shrine_old_stone_moss": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_shrine_old_stone_moss",
+      "display_name": "Moss for the Old Stones",
+      "description": "Oren needs two mooncap mushrooms from the shade behind the old shrine wall to make a poultice for a pilgrim hands. The Verdant Shrine keeps its own cures.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_jungle_shrine_keeper",
+      "turn_in_npc_id": "npc_jungle_shrine_keeper",
+      "next_quest_id": "quest_shrine_pilgrim_word",
+      "previous_quest_id": "quest_shrine_outer_briars",
+      "min_level": 1,
+      "max_level": 10,
+      "required_quests": [
+        "quest_shrine_outer_briars"
+      ],
+      "objectives": [
+        {
+          "id": "gather_mooncap",
+          "type": 1,
+          "target": "res_mooncap",
+          "record_id": "res_mooncap",
+          "count": 2,
+          "description": "Gather 2 mooncap from the shade behind the old wall"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 70
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 170
+        }
+      ],
+      "gold_reward": 70,
+      "xp_reward": 170,
+      "completion_reaction": "The poultice will do. The pilgrim can hold a cup again by morning.",
+      "icon_path": "res://icons/quests/herb.png",
+      "map_marker": "collect",
+      "_sourceFile": "game/data/quests/quest_shrine_old_stone_moss.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_shrine_outer_briars": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_shrine_outer_briars",
+      "display_name": "Briars in the Outer Court",
+      "description": "Blight lizards have pushed into the outer court of the Verdant Shrine and are nesting between the cut stones. Oren, the Shrine Keeper, asks for three of them to be cleared out.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_jungle_shrine_keeper",
+      "turn_in_npc_id": "npc_jungle_shrine_keeper",
+      "next_quest_id": "quest_shrine_old_stone_moss",
+      "previous_quest_id": "",
+      "min_level": 1,
+      "max_level": 10,
+      "objectives": [
+        {
+          "id": "cull_lizards",
+          "type": 0,
+          "target": "blight_lizard",
+          "record_id": "blight_lizard",
+          "count": 3,
+          "description": "Clear 3 blight lizards from the outer court"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 60
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 150
+        }
+      ],
+      "gold_reward": 60,
+      "xp_reward": 150,
+      "completion_reaction": "The outer court breathes again. The old stones are clear enough to sweep.",
+      "icon_path": "res://icons/quests/tide_salvage.png",
+      "map_marker": "kill",
+      "_sourceFile": "game/data/quests/quest_shrine_outer_briars.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_shrine_pilgrim_word": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_shrine_pilgrim_word",
+      "display_name": "Word for Meadowhaven",
+      "description": "Oren has the poultice made and the court clear, but Meadowhaven should hear the old shrine still stands. Carry his word to Maren, the Fieldward.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_jungle_shrine_keeper",
+      "turn_in_npc_id": "npc_jungle_shrine_keeper",
+      "next_quest_id": "",
+      "previous_quest_id": "quest_shrine_old_stone_moss",
+      "min_level": 1,
+      "max_level": 10,
+      "required_quests": [
+        "quest_shrine_old_stone_moss"
+      ],
+      "objectives": [
+        {
+          "id": "tell_fieldward",
+          "type": 5,
+          "target": "npc_meadowhaven_fieldward",
+          "record_id": "npc_meadowhaven_fieldward",
+          "count": 1,
+          "description": "Carry Oren word to Maren, the Fieldward"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 100
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 250
+        },
+        {
+          "type": "item",
+          "id": "potion_health_small",
+          "quantity": 1,
+          "chance": 1
+        }
+      ],
+      "gold_reward": 100,
+      "xp_reward": 250,
+      "faction_reward": "faction_human",
+      "faction_amount": 25,
+      "completion_reaction": "The rot lifts from the court. Oren bows his head, and the Human Alliance will hear the shrine was kept.",
+      "icon_path": "res://icons/quests/wolf_hunt.png",
+      "map_marker": "kill",
+      "_sourceFile": "game/data/quests/quest_shrine_pilgrim_word.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_stela_owl_count": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_stela_owl_count",
+      "display_name": "Shrikes Over the Lower Stands",
+      "description": "Shrike owls are taking coneys and trap bait from Torv lower stands below the Frostpine Stela. He asks for three of them to be culled before the snowline drops.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_taiga_stela_trapper",
+      "turn_in_npc_id": "npc_taiga_stela_trapper",
+      "next_quest_id": "quest_stela_trap_timber",
+      "previous_quest_id": "",
+      "min_level": 1,
+      "max_level": 10,
+      "objectives": [
+        {
+          "id": "cull_owls",
+          "type": 0,
+          "target": "shrike_owl",
+          "record_id": "shrike_owl",
+          "count": 3,
+          "description": "Cull 3 shrike owls in the lower stands"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 70
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 160
+        }
+      ],
+      "gold_reward": 70,
+      "xp_reward": 160,
+      "completion_reaction": "The trap line is quiet again. The lower stands will keep their catch.",
+      "icon_path": "res://icons/quests/tide_salvage.png",
+      "map_marker": "kill",
+      "_sourceFile": "game/data/quests/quest_stela_owl_count.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_stela_snowline_word": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_stela_snowline_word",
+      "display_name": "Word down from the Snowline",
+      "description": "Torv has the trap line mended and the pebble ring counted, but the lower stands must hear it too. Carry his word down the taiga road to Edda, the Woodcutter.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_taiga_stela_trapper",
+      "turn_in_npc_id": "npc_taiga_stela_trapper",
+      "next_quest_id": "",
+      "previous_quest_id": "quest_stela_trap_timber",
+      "min_level": 1,
+      "max_level": 10,
+      "required_quests": [
+        "quest_stela_trap_timber"
+      ],
+      "objectives": [
+        {
+          "id": "tell_woodcutter",
+          "type": 5,
+          "target": "npc_gloamwood_woodcutter",
+          "record_id": "npc_gloamwood_woodcutter",
+          "count": 1,
+          "description": "Carry Torv word to Edda, the Woodcutter"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 115
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 270
+        },
+        {
+          "type": "item",
+          "id": "potion_health_small",
+          "quantity": 1,
+          "chance": 1
+        }
+      ],
+      "gold_reward": 115,
+      "xp_reward": 270,
+      "faction_reward": "faction_human",
+      "faction_amount": 25,
+      "completion_reaction": "The snowline is clean again and the pebble ring stands. Torv will tell the Alliance a stranger kept the Frostpine Stela whole.",
+      "icon_path": "res://icons/quests/wolf_hunt.png",
+      "map_marker": "kill",
+      "_sourceFile": "game/data/quests/quest_stela_snowline_word.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_stela_trap_timber": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_stela_trap_timber",
+      "display_name": "Timber for the Trap Line",
+      "description": "The cold has split Torv trap stakes until the old frames give. He needs two lengths of timber to re-set the line before the snow.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_taiga_stela_trapper",
+      "turn_in_npc_id": "npc_taiga_stela_trapper",
+      "next_quest_id": "quest_stela_snowline_word",
+      "previous_quest_id": "quest_stela_owl_count",
+      "min_level": 1,
+      "max_level": 10,
+      "required_quests": [
+        "quest_stela_owl_count"
+      ],
+      "objectives": [
+        {
+          "id": "gather_timber",
+          "type": 1,
+          "target": "res_timber",
+          "record_id": "res_timber",
+          "count": 2,
+          "description": "Gather 2 timber for the trap frames"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 80
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 185
+        }
+      ],
+      "gold_reward": 80,
+      "xp_reward": 185,
+      "completion_reaction": "The new line runs smooth. The traps will take a catch before the light goes.",
+      "icon_path": "res://icons/quests/herb.png",
+      "map_marker": "collect",
+      "_sourceFile": "game/data/quests/quest_stela_trap_timber.tres",
+      "_scriptClass": "QuestData"
+    },
     "quest_study_the_bloom": {
       "script": {
         "_extResource": "1"
@@ -32717,6 +34783,155 @@
       "is_repeatable": true,
       "reset_hours": 24,
       "_sourceFile": "game/data/quests/quest_tideline_kelp.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_veldt_cord_and_sinew": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_veldt_cord_and_sinew",
+      "display_name": "Cord for the Totem Pennants",
+      "description": "The pennants on the Golden Veldt Totem have frayed to threads. Sefa needs two coils of kelp fiber, traded up from the Sundered Sea, to hang fresh ones for the dry season.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_savanna_veldt_herder",
+      "turn_in_npc_id": "npc_savanna_veldt_herder",
+      "next_quest_id": "quest_veldt_totem_watch",
+      "previous_quest_id": "quest_veldt_herd_guards",
+      "min_level": 1,
+      "max_level": 10,
+      "required_quests": [
+        "quest_veldt_herd_guards"
+      ],
+      "objectives": [
+        {
+          "id": "gather_cord",
+          "type": 1,
+          "target": "res_kelp_fiber",
+          "record_id": "res_kelp_fiber",
+          "count": 2,
+          "description": "Gather 2 kelp fiber for the totem pennants"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 75
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 175
+        }
+      ],
+      "gold_reward": 75,
+      "xp_reward": 175,
+      "completion_reaction": "The new pennants catch the wind. The totem looks watched over again.",
+      "icon_path": "res://icons/quests/herb.png",
+      "map_marker": "collect",
+      "_sourceFile": "game/data/quests/quest_veldt_cord_and_sinew.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_veldt_herd_guards": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_veldt_herd_guards",
+      "display_name": "Hounds at the Grass Edge",
+      "description": "Mirage hounds have been hunting Sefa herd at the grass edge of the Golden Veldt Totem. She asks for three of them to be driven off so the animals can graze in peace.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_savanna_veldt_herder",
+      "turn_in_npc_id": "npc_savanna_veldt_herder",
+      "next_quest_id": "quest_veldt_cord_and_sinew",
+      "previous_quest_id": "",
+      "min_level": 1,
+      "max_level": 10,
+      "objectives": [
+        {
+          "id": "cull_hounds",
+          "type": 0,
+          "target": "mirage_hound",
+          "record_id": "mirage_hound",
+          "count": 3,
+          "description": "Drive off 3 mirage hounds at the grass edge"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 65
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 150
+        }
+      ],
+      "gold_reward": 65,
+      "xp_reward": 150,
+      "completion_reaction": "The herd settles again. The grass edge is quiet enough to graze by evening.",
+      "icon_path": "res://icons/quests/tide_salvage.png",
+      "map_marker": "kill",
+      "_sourceFile": "game/data/quests/quest_veldt_herd_guards.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_veldt_totem_watch": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_veldt_totem_watch",
+      "display_name": "The Sow at the Totem Foot",
+      "description": "A tusker sow has been feeding at the foot of the Golden Veldt Totem and uprooting the drying racks. Sefa asks you to put her down before the herd scatters.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_savanna_veldt_herder",
+      "turn_in_npc_id": "npc_savanna_veldt_herder",
+      "next_quest_id": "",
+      "previous_quest_id": "quest_veldt_cord_and_sinew",
+      "min_level": 1,
+      "max_level": 10,
+      "required_quests": [
+        "quest_veldt_cord_and_sinew"
+      ],
+      "objectives": [
+        {
+          "id": "fell_sow",
+          "type": 0,
+          "target": "tusker_sow",
+          "record_id": "tusker_sow",
+          "count": 1,
+          "description": "Put down the tusker sow at the totem foot"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 105
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 255
+        },
+        {
+          "type": "item",
+          "id": "potion_health_small",
+          "quantity": 1,
+          "chance": 1
+        }
+      ],
+      "gold_reward": 105,
+      "xp_reward": 255,
+      "faction_reward": "faction_human",
+      "faction_amount": 25,
+      "completion_reaction": "The herd is safe and the racks stand whole. Sefa will say the Human Alliance kept its word at the Golden Veldt.",
+      "icon_path": "res://icons/quests/wolf_hunt.png",
+      "map_marker": "kill",
+      "_sourceFile": "game/data/quests/quest_veldt_totem_watch.tres",
       "_scriptClass": "QuestData"
     },
     "quest_watch_the_sky": {

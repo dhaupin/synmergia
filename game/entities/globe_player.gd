@@ -563,9 +563,13 @@ var _glide_session_distance: float = 0.0
 var ride_service = null                 # RideService (runtime; null in tests)
 var mounted_mount_id: String = ""       # the mount's data id ("" = unmounted)
 var _mount_profile = null               # the resolved MovementProfile
+var mount_visual = null                 # MountVisual: the mount's authored model (null until a summon)
 var _humanoid_gravity: float = -1.0     # pre-mount gravity, restored on dismount
 var _humanoid_sprint_cost: float = -1.0 # pre-mount drain rate, restored on dismount
-const SADDLE_LIFT: float = 0.4          # m above the surface law (hooves, not boots)
+## The fallback seat (metres above the surface law) for a mount that authors no
+## model. The LIVE lift is saddle_lift(): a modelled mount rides at the seat its
+## ModelData record authors, so the saddle pad lands under the rider's soles.
+const SADDLE_LIFT: float = 0.4
 # R46 camera-follow setup: the mount camera pulls back so the beast
 # fits the frame. The seat is applied only when the pivot still
 # carries the walk rig's code-built camera position (a world scene
@@ -626,6 +630,7 @@ func _on_mount_summoned(player_id: String, mount_id: String) -> void:
 	# walk/sprint speed. Mechanical profiles author 0 (no stamina).
 	if "sprint_stamina_cost" in profile:
 		_sprint_stamina_per_s = float(profile.sprint_stamina_cost)
+	_wear_mount(mount)
 	var gl := _glog()
 	if gl:
 		gl.info("GlobeWorldPlayer: %s takes the saddle of the %s" % [entity_id, str(mount.display_name)])
@@ -639,6 +644,7 @@ func _on_mount_dismounted(player_id: String, mount_id: String) -> void:
 		return
 	_mount_profile = null
 	mounted_mount_id = ""
+	_clear_mount()
 	if _humanoid_gravity >= 0.0:
 		gravity_force = _humanoid_gravity
 		_humanoid_gravity = -1.0
@@ -653,6 +659,36 @@ func _on_mount_dismounted(player_id: String, mount_id: String) -> void:
 ## the speed scale, and the dismount tap).
 func is_mounted() -> bool:
 	return not mounted_mount_id.is_empty() and _mount_profile != null
+
+
+## The rider's lift above the surface law while mounted: the seat the mount's
+## ModelData record authors, or the catalog fallback when it authors none.
+## MountVisual rides at the body's ground point, so this ONE number puts the
+## mount's saddle pad under the rider's soles.
+func saddle_lift() -> float:
+	if not is_mounted():
+		return 0.0
+	if mount_visual == null:
+		return SADDLE_LIFT
+	return mount_visual.seat_height()
+
+
+## Put the summoned mount's authored model under this body: the model's base on
+## the ground point, its seat pad under the soles. A mount that authors no model
+## keeps the fallback lift and draws nothing.
+func _wear_mount(mount) -> void:
+	if mount_visual == null:
+		mount_visual = MountVisual.new()
+		mount_visual.name = "MountVisual"
+		add_child(mount_visual)
+	mount_visual.wear(mount)
+	mount_visual.position = Vector3(0.0, -(SKIN + saddle_lift()), 0.0)
+
+
+## Back to the whistle: the beast goes with the laws.
+func _clear_mount() -> void:
+	if mount_visual != null:
+		mount_visual.clear()
 
 
 ## True while the player is typing into a text control (chat input,
@@ -1647,7 +1683,7 @@ func _physics_process(delta: float) -> void:
 		if snap_height_provider.is_valid():
 			lift = snap_height_provider.call(global_position)
 		if is_mounted():
-			lift += SADDLE_LIFT
+			lift += saddle_lift()
 		var target_r: float = planet_radius + ground_offset + SKIN + lift
 		_ride_lift = lift
 		var err: float = planet_distance() - target_r
@@ -1674,7 +1710,7 @@ func _physics_process(delta: float) -> void:
 		if _perch_height() >= PERCH_MIN_LIFT:
 			snap_enabled = false
 	elif vertical.dot(up) <= 0.0 and planet_distance() <= planet_radius + ground_offset + SKIN + lift_expected() + 0.05 \
-			and not (is_mounted() and planet_distance() <= planet_radius + ground_offset + SKIN + lift_expected() + SADDLE_LIFT + 0.05):
+			and not (is_mounted() and planet_distance() <= planet_radius + ground_offset + SKIN + lift_expected() + saddle_lift() + 0.05):
 		snap_enabled = true
 
 	# Keep the camera pivot aligned with local up, then apply the
@@ -2818,7 +2854,7 @@ func _handle_ankh_action(kind: String, target_id: String) -> void:
 ## none). Same order as _try_interact's prop legs; each entity owns its own
 ## words ("[E] Read the waystone", "[E] Watch the sky", ...).
 func nearest_interact_prompt() -> String:
-	for group in ["ancient_doors", "concord_stones", "waystones", "defend_sites", "escort_posts", "house_doors"]:
+	for group in ["ancient_doors", "concord_stones", "waystones", "readables", "defend_sites", "escort_posts", "house_doors"]:
 		var n: Node3D = _nearest_in_group(group)
 		if n != null and n.has_method("get_interaction_prompt"):
 			var text: String = str(n.call("get_interaction_prompt")).strip_edges()
@@ -2854,6 +2890,8 @@ func _try_interact() -> void:
 	if _activate_nearby_concord_stone():
 		return
 	if _activate_nearby_waystone():
+		return
+	if _activate_nearby_readable():
 		return
 	# THE ERRAND DOORS (round 108): a defend stone wakes, an escort post starts
 	# the walk (both on E), and a pending DELIVER parcel is handed to the NPC
@@ -3147,6 +3185,23 @@ func _activate_nearby_waystone() -> bool:
 			"waystone:%s:%d" % [str(best.name), Time.get_ticks_msec()],
 			{"waystone": str(best.name), "ok": bool(result.get("ok", false))}
 		)
+	return true
+
+
+## ROUND 24: nearest "readables" member in reach (notice board or lore
+## source). The prop owns its panel door through MenuManager; a refusal is
+## toasted with its named reason.
+func _activate_nearby_readable() -> bool:
+	var best: Node3D = _nearest_in_group("readables")
+	if best == null or not best.has_method("try_interact"):
+		return false
+	var result: Dictionary = best.try_interact(self)
+	if not bool(result.get("ok", false)):
+		var notify := _notify_svc()
+		if notify != null and str(result.get("message", "")) != "":
+			notify.notify(NotifKind.PLAYER_WARNED, str(result.get("message", "")), "Readable",
+				"readable:%s:%d" % [str(best.name), Time.get_ticks_msec()],
+				{"readable": str(best.name), "reason": str(result.get("reason", ""))}, entity_id)
 	return true
 
 

@@ -111,7 +111,7 @@ Rules for the skeleton:
 The id in the file is the file's basename without `.tres`. Filename == id,
 always, for every prefixed family.
 
-### 2.1 Declared families (58)
+### 2.1 Declared families (60)
 
 | Family dir (`game/data/`) | id prefix | Schema |
 |---|---|---|
@@ -142,10 +142,12 @@ always, for every prefixed family.
 | `items` | (none) | (see section 3) |
 | `landmarks` | (none) | `LandmarkData` |
 | `loot_tables` | (none) | `LootTable` |
+| `lore_sources` | (none) | `LoreSourceData` |
 | `models` | (none) | `ModelData` |
 | `mounts` | (none) | `MountData` |
 | `movement_profiles` | (none) | `MovementProfile` |
 | `mysteries` | (none) | `MysteryData` |
+| `notice_boards` | (none) | `NoticeBoardData` |
 | `npc` | (none) | `NPCData` |
 | `npc_offerings` | (none) | `NPCOffering` |
 | `oceans` | (none) | `OceanVolume` |
@@ -380,7 +382,7 @@ Every column below comes from the declaration the runtime, the loader, the
 data-graph walker and the web Codex read. A reference edge must resolve in the
 tree; a `literal` field is explicitly not a reference.
 
-### 4.1 Declared references (125)
+### 4.1 Declared references (131)
 
 | Family | Field | Kind | Target | Required |
 |---|---|---|---|---|
@@ -447,13 +449,19 @@ tree; a `literal` field is explicitly not a reference.
 | `landmarks` | `zone_id` | ref | `zones` | yes |
 | `loot_tables` | `currency_id` | ref | `currencies` | yes |
 | `loot_tables` | `entries.item_id` | nested | `weapons`, `armors`, `accessories`, `resources`, `items`, `consumables`, `gliders` | yes |
+| `lore_sources` | `faction_id` | ref | `factions` | no |
+| `lore_sources` | `npc_id` | ref | `npc` | no |
+| `lore_sources` | `quest_id` | ref | `quests` | no |
+| `lore_sources` | `zone_id` | ref | `zones` | yes |
 | `mounts` | `currency_id` | ref | `currencies` | yes |
 | `mounts` | `faction_id` | ref | `factions` | yes |
 | `mounts` | `hitbox_profile_id` | ref | `hitbox_profiles` | yes |
+| `mounts` | `model_path` | virtual | `models` | yes |
 | `mounts` | `movement_profile_id` | ref | `movement_profiles` | yes |
 | `mounts` | `source_ref` | ref | `loot_tables` | yes |
 | `mysteries` | `gate_act_id` | ref | `acts` | yes |
 | `mysteries` | `reward_title_id` | ref | `titles` | yes |
+| `notice_boards` | `zone_id` | ref | `zones` | yes |
 | `npc_offerings` | `catalog_items.currency_id` | nested | `currencies` | yes |
 | `npc_offerings` | `catalog_items.item_id` | nested | `weapons`, `armors`, `accessories`, `resources`, `items`, `consumables`, `gliders` | yes |
 | `npc_offerings` | `quest_ids` | refs | `quests` | yes |

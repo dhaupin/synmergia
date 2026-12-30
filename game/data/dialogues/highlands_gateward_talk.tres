@@ -14,7 +14,8 @@ nodes = [
         "choices": [
             {"text": "Tell me about the Dark Highlands.", "next_node": 1},
             {"text": "Where should I walk next?", "next_node": 2},
-            {"text": "Farewell.", "next_node": -1}
+            {"text": "Farewell.", "next_node": -1},
+            {"text": "Have you work along the cairn road?", "next_node": 3}
         ]
     },
     {
@@ -29,6 +30,65 @@ nodes = [
     {
         "speaker": "Highlands Gateward",
         "text": "The gate is watched, not the whole road. The record keeps the walked ground, so read it before you choose a path.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Highlands Gateward",
+        "text": "Wolves are pulling down the ash cairns to get at the offerings beneath the stones. Three of them on the road would be three fewer shadows on the gate.",
+        "choices": [
+            {"text": "I will drive the wolves off the cairn road.", "next_node": 4, "action_type": 1, "action_data": {"quest_id": "quest_highlands_cairn_count"}},
+            {"text": "The road is clear.", "next_node": 5, "action_type": 2, "action_data": {"quest_id": "quest_highlands_cairn_count"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Highlands Gateward",
+        "text": "The Gateward's Cairn Plaque by the gate says why the cairns must stand. They den below the stacked cairns, where the ash is thickest. Watch the bend above the old hold.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Highlands Gateward",
+        "text": "The road is quiet again. The cairns stand where the clans left them. The old gate bars have rusted thin. Three pieces of iron ore from the ember seams would brace them before the next clan count.",
+        "choices": [
+            {"text": "I will gather the iron ore.", "next_node": 6, "action_type": 1, "action_data": {"quest_id": "quest_highlands_ember_iron"}},
+            {"text": "I have the iron.", "next_node": 7, "action_type": 2, "action_data": {"quest_id": "quest_highlands_ember_iron"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Highlands Gateward",
+        "text": "Look for the red seams on the black rock, above the road and below the snow line.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Highlands Gateward",
+        "text": "That iron will hold a gate bar for a year. The road count is nearly whole again. The High Tarn must hear that the road is clear again. Carry the word to Ysolde, the Stair Keeper, and tell her the gate count stands.",
+        "choices": [
+            {"text": "I will carry your word to Ysolde.", "next_node": 8, "action_type": 1, "action_data": {"quest_id": "quest_highlands_gate_oath"}},
+            {"text": "Ysolde has the word.", "next_node": 9, "action_type": 2, "action_data": {"quest_id": "quest_highlands_gate_oath"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Highlands Gateward",
+        "text": "Ysolde keeps the long stair and the hearths along it. She is a short climb past the last hold.",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Highlands Gateward",
+        "text": "Ysolde has the word now. The stair hearths will burn easier tonight, and the Alliance will remember who carried it.",
         "choices": [
             {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}

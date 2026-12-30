@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="LoreSourceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/lore_source_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "lore_gull_island_cairn_plaque"
+display_name = "The Highest Cairn Plaque"
+kind = "plaque"
+zone_id = "zone_gull_island"
+quest_id = "quest_gull_nest_break"
+npc_id = "npc_gull_cairn_watcher"
+faction_id = ""
+body = "The Skyward Concord set this plaque when the strait was first surveyed, and the survey cairns on Gull Island still answer to it. Nessa, the Cairn Watcher, climbs to the highest stack each season to read the shoals for the Concord. The gulls have learned to steal the bright markers from the stones, and a nestmaw now claims the top cairn. Clear the nestmaw and the old survey stays true. The island belongs to no clan, but the Concord remembers who kept its marks."
+world_offset = Vector3(7, 0, -13)
