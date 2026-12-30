@@ -216,7 +216,7 @@ func _run() -> void:
 	var mag_res = dlg.get_dialogue("sundered_salvor_talk")
 	var lore_ok := false
 	var lore_text := ""
-	if mag_res != null and mag_res.nodes.size() == 11:
+	if mag_res != null and mag_res.nodes.size() == 12:
 		var node2_choices: Array = mag_res.get_choices(2)
 		for ci in range(node2_choices.size()):
 			if str((node2_choices[ci] as Dictionary).get("text", "")) == LORE_CHOICE \
@@ -336,7 +336,7 @@ func _run() -> void:
 			call_bad.append("%s greeting before walk" % tree)
 		dlg.end_dialogue()
 		zm.note_place_visit(FIRST_PLACE_ID, PLAYER_ID)
-		var want_back := str(rows_by_id[str(spec.back)].resolved_text("", "", FIRST_PLACE_TITLE))
+		var want_back := str(rows_by_id[str(spec.back)].resolved_text("", "", FIRST_PLACE_TITLE, ds.get_place_detail(FIRST_PLACE_ID)))
 		_start(dlg, tree)
 		var back_line := str(dlg.get_current_node().get("text", ""))
 		if back_line != want_back or back_line.find(FIRST_PLACE_TITLE) < 0 or back_line.find("{") >= 0 or back_line == base_text:

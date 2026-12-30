@@ -33,6 +33,7 @@ enum DialogActionType {
 #   speaker: String,
 #   text: String,
 #   choices: Array of choice dicts,
+#   place_id: String (optional, a ZoneData or BiomeBand id the node speaks about; T151),
 #   action_type: DialogActionType (optional),
 #   action_data: Dictionary (optional, e.g. {quest_id: "q001"})
 # }

@@ -1,0 +1,378 @@
+# test_world_place_stories.gd - THE PLACE STORIES RECEIPT (T151):
+#
+#   A. LORE BEATS: four speakers in four zones each have a new talk node
+#      reached from their existing tree, in their own voice, 2 to 4 lines,
+#      about a place that exists as real data:
+#        Deep Warden (deep_warden_greeting node 12) -> Gloamwood Depths
+#        Village Elder (village_elder_greeting node 10) -> Haven Coliseum
+#        Concord Herald (concord_herald_intro node 5) -> The Sundered Valley
+#        Mag the Salvor (sundered_salvor_talk node 11) -> The Sunken Vault
+#      Each node carries `place_id` naming its ZoneData record. The node
+#      resolves from node 0 at runtime, the ZoneData record exists, its
+#      world_content lore row exists and names the same place, and the
+#      DataService.get_place_detail() clause is a true trimmed part of that
+#      row's overview. Existing hint nodes and choices stay in place.
+#   B. THE GRAPH EDGE: relations.json declares the optional nested edge
+#      `dialogues.nodes.place_id -> zones/biomes` (following the
+#      dialogue_variants.lore_zone pattern), has 0 baselines, and each of the
+#      four beats holds a place_id that resolves to a real zone (the codex
+#      graph test pins the four built links).
+#   C. THE CALLBACK, ONCE, WITH DETAIL: the seven hint_return "arrived"
+#      callbacks all fire once per choice and then greet again. The five
+#      single-row callbacks (Deep Warden, Village Elder, Concord Herald, Mag,
+#      Haven Tidewright) carry {hinted_detail} filled from the arrived place's
+#      own lore row, so the callback names a true detail of that place. Old
+#      Brack and the Haven Jeweler keep their round 16 rows without the
+#      detail clause.
+#   D. UNTOUCHED: the round 16 alternates (variant_*_next_place_b) and the six
+#      T138 hint rows keep their priority, visit ordinal, placeholders and
+#      node wiring.
+#
+# Receipt-lore: script-mode law -- real DataService, real DialogService, real
+# ZoneManager visit ledger, real player body.
+extends SceneTree
+
+const PLAYER_ID := "place_stories_probe"
+const FIRST_PLACE_ID := "zone_starter_plains"
+const FIRST_PLACE_TITLE := "Meadowhaven"
+const HINT_CHOICE := "Where should I walk next?"
+const VOICE_FORBIDDEN := ["tech", "magic", "god", "ai ", " sentience", "pvp"]
+const BEATS := [
+	{"tree": "deep_warden_greeting", "speaker": "Deep Warden", "node": 12, "from": 0,
+		"choice": "What grows under the Gloamwood?", "place_id": "zone_dungeon_forest_depths",
+		"place_title": "Gloamwood Depths", "words": ["roots", "cavern"]},
+	{"tree": "village_elder_greeting", "speaker": "Village Elder", "node": 10, "from": 0,
+		"choice": "What is the ring of stone at Haven's edge?", "place_id": "zone_arena_coliseum",
+		"place_title": "Haven Coliseum", "words": ["marshals", "bouts"]},
+	{"tree": "concord_herald_intro", "speaker": "Concord Herald", "node": 5, "from": 0,
+		"choice": "What does the Concord keep of the Sundered Valley?", "place_id": "zone_royale_valley",
+		"place_title": "The Sundered Valley", "words": ["sealed", "marshals"]},
+	{"tree": "sundered_salvor_talk", "speaker": "Mag", "node": 11, "from": 0,
+		"choice": "What lies under the old coast road?", "place_id": "zone_dungeon_sunken_vault",
+		"place_title": "The Sunken Vault", "words": ["flooded", "ledger"]},
+]
+const HINT_SPEAKERS := [
+	{"tree": "deep_warden_greeting", "speaker": "Deep Warden", "node": 11,
+		"back": "variant_warden_hint_back", "detail": true},
+	{"tree": "village_elder_greeting", "speaker": "Village Elder", "node": 9,
+		"back": "variant_elder_hint_back", "detail": true},
+	{"tree": "concord_herald_intro", "speaker": "Concord Herald", "node": 4,
+		"back": "variant_herald_hint_back", "detail": true},
+	{"tree": "sundered_ferry_talk", "speaker": "Old Brack", "node": 9,
+		"back": "variant_ferryman_hint_back", "detail": false},
+	{"tree": "jeweler_haven_intro", "speaker": "Haven Jeweler", "node": 5,
+		"back": "variant_jeweler_hint_back", "detail": false},
+	{"tree": "sundered_salvor_talk", "speaker": "Mag", "node": 9,
+		"back": "variant_salvor_hint_back", "detail": true},
+	{"tree": "tidewright_fenwick_intro", "speaker": "Haven Tidewright", "node": 5,
+		"back": "variant_tidewright_hint_back", "detail": true},
+]
+const ROUND16_ALTERNATES := [
+	{"rid": "variant_warden_next_place_b", "tree": "deep_warden_greeting", "speaker": "Deep Warden", "node": 11},
+	{"rid": "variant_elder_next_place_b", "tree": "village_elder_greeting", "speaker": "Village Elder", "node": 9},
+	{"rid": "variant_herald_next_place_b", "tree": "concord_herald_intro", "speaker": "Concord Herald", "node": 4},
+]
+const T138_HINT_ROWS := [
+	{"rid": "variant_warden_next_place", "node": 11, "state": "some"},
+	{"rid": "variant_warden_next_place_done", "node": 11, "state": "none"},
+	{"rid": "variant_elder_next_place", "node": 9, "state": "some"},
+	{"rid": "variant_elder_next_place_done", "node": 9, "state": "none"},
+	{"rid": "variant_herald_next_place", "node": 4, "state": "some"},
+	{"rid": "variant_herald_next_place_done", "node": 4, "state": "none"},
+]
+
+var _pass: int = 0
+var _fail: int = 0
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
+func _check(cond: bool, label: String, detail: String = "") -> void:
+	if cond:
+		_pass += 1
+		print("  PASS " + label + ("" if detail == "" else " (" + detail + ")"))
+	else:
+		_fail += 1
+		print("  FAIL " + label + ("" if detail == "" else " (" + detail + ")"))
+
+
+func _ascii(s: String) -> bool:
+	for i in s.length():
+		if s.unicode_at(i) > 127:
+			return false
+	return true
+
+
+func _voice_hits(desc: String) -> Array:
+	var low := " " + desc.to_lower() + " "
+	var hits: Array = []
+	for tok in VOICE_FORBIDDEN:
+		if low.find(tok) >= 0:
+			hits.append(tok.strip_edges())
+	return hits
+
+
+func _sentence_count(s: String) -> int:
+	var count := 0
+	for i in s.length():
+		if s.unicode_at(i) == 46:
+			count += 1
+	return count
+
+
+func _reset_limit() -> void:
+	var qos = root.get_node_or_null("QoSService")
+	if qos != null and "_rate_limit_buckets" in qos:
+		qos._rate_limit_buckets.erase(PLAYER_ID)
+	var gate = root.get_node_or_null("GateService")
+	if gate != null and gate.has_method("reset"):
+		gate.reset(PLAYER_ID, "qos", "dialogue")
+
+
+func _start(dlg, tree_id: String) -> bool:
+	_reset_limit()
+	var tree_res = dlg.get_dialogue(tree_id)
+	if tree_res == null:
+		return false
+	return dlg.start_dialogue(str(tree_res.npc_id), tree_id)
+
+
+func _choice_index_for(tree_res, node_index: int, label: String) -> int:
+	var choices: Array = tree_res.get_choices(node_index)
+	for ci in range(choices.size()):
+		if str((choices[ci] as Dictionary).get("text", "")) == label:
+			return ci
+	return -1
+
+
+func _run() -> void:
+	await process_frame
+	await process_frame
+	var ds = root.get_node_or_null("DataService")
+	var dlg = root.get_node_or_null("DialogService")
+	var zm = root.get_node_or_null("ZoneManager")
+	var pm = root.get_node_or_null("PlayerManager")
+	_check(ds != null and dlg != null and zm != null and pm != null,
+		"DataService, DialogService, ZoneManager and PlayerManager present")
+	if ds == null or dlg == null or zm == null or pm == null:
+		_finish()
+		return
+
+	# --- A. LORE BEATS RESOLVE THEIR PLACE RECORDS --------------------------
+	var bad_beats: Array = []
+	var seen_places := {}
+	for spec in BEATS:
+		var tree := str(spec.tree)
+		var tree_res = dlg.get_dialogue(tree)
+		var beat_node := int(spec.node)
+		if tree_res == null or beat_node >= tree_res.nodes.size():
+			bad_beats.append("%s missing node %d" % [tree, beat_node])
+			continue
+		var node: Dictionary = tree_res.get_node(beat_node)
+		var text := str(node.get("text", ""))
+		if str(node.get("speaker", "")) != str(spec.speaker):
+			bad_beats.append("%s speaker" % tree)
+		if str(node.get("place_id", "")) != str(spec.place_id):
+			bad_beats.append("%s place_id" % tree)
+		if (node.get("choices", []) as Array).is_empty():
+			bad_beats.append("%s no choices" % tree)
+		if not _ascii(text) or not _voice_hits(text).is_empty() or text.find("!") >= 0 or text.find("{") >= 0:
+			bad_beats.append("%s text/voice" % tree)
+		var sentences := _sentence_count(text)
+		if sentences < 2 or sentences > 4 or not text.ends_with("."):
+			bad_beats.append("%s sentence count %d" % [tree, sentences])
+		if text.find(str(spec.place_title)) < 0:
+			bad_beats.append("%s does not name the place" % tree)
+		for word in spec.words:
+			if text.to_lower().find(str(word)) < 0:
+				bad_beats.append("%s missing '%s'" % [tree, str(word)])
+		var zone = ds.get_zone(str(spec.place_id))
+		if zone == null or str(zone.display_name) != str(spec.place_title):
+			bad_beats.append("%s zone record" % tree)
+		var lore: Dictionary = ds.get_lore_for_place(str(spec.place_id))
+		var overview := str(lore.get("overview", ""))
+		var detail: String = str(ds.get_place_detail(str(spec.place_id)))
+		if overview == "" or detail == "":
+			bad_beats.append("%s lore/detail empty" % tree)
+		elif overview.to_lower().find(detail.to_lower()) < 0 or detail.length() >= overview.length():
+			bad_beats.append("%s detail not a trimmed true part of overview" % tree)
+		if seen_places.has(str(spec.place_id)) or str(spec.place_id) == str(spec.tree):
+			bad_beats.append("%s duplicate place" % tree)
+		seen_places[str(spec.place_id)] = true
+		# The beat is reached from the speaker's existing tree at runtime.
+		var from_ci := _choice_index_for(tree_res, int(spec.from), str(spec.choice))
+		if from_ci < 0:
+			bad_beats.append("%s no choice on node %d" % [tree, int(spec.from)])
+		else:
+			zm.clear_session_visits(PLAYER_ID)
+			dlg.reset_talk_memory()
+			if not _start(dlg, tree):
+				bad_beats.append("%s start failed" % tree)
+			else:
+				dlg.select_choice(from_ci)
+				var cur: Dictionary = dlg.get_current_node()
+				if str(cur.get("speaker", "")) != str(spec.speaker) or str(cur.get("text", "")) != text:
+					bad_beats.append("%s runtime beat mismatch" % tree)
+				dlg.end_dialogue()
+		print("  BEAT %s: %s" % [str(spec.speaker), text])
+	_check(bad_beats.is_empty(),
+		"four speakers in four zones each speak a 2-4 line beat about a real, resolved place record", str(bad_beats))
+
+	# --- B. THE GRAPH EDGE --------------------------------------------------
+	var edge_ok := false
+	var baselines_ok := false
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/relations.json"))
+	if parsed is Dictionary:
+		var decl: Dictionary = parsed
+		baselines_ok = (decl.get("baselines", []) as Array).is_empty()
+		for e in decl.get("edges", []):
+			if str(e.get("family", "")) == "dialogues" and str(e.get("field", "")) == "nodes.place_id":
+				var target: Variant = e.get("target", "")
+				edge_ok = str(e.get("kind", "")) == "nested" and not bool(e.get("required", true)) \
+					and target is Array and (target as Array).has("zones") and (target as Array).has("biomes")
+	var resolved_edges: Array = []
+	for spec in BEATS:
+		var tree_res = dlg.get_dialogue(str(spec.tree))
+		if tree_res != null and int(spec.node) < tree_res.nodes.size():
+			var pid := str((tree_res.get_node(int(spec.node)) as Dictionary).get("place_id", ""))
+			if pid != "" and ds.get_zone(pid) != null:
+				resolved_edges.append("%s->%s" % [str(spec.tree), pid])
+	_check(edge_ok and baselines_ok and resolved_edges.size() == BEATS.size(),
+		"relations.json declares dialogues.nodes.place_id -> zones/biomes and all four beats resolve",
+		str(resolved_edges))
+
+	# --- Setup the local player body and ledger -----------------------------
+	if zm.get_zone(FIRST_PLACE_ID) == null:
+		zm.register_zone(ds.get_zone(FIRST_PLACE_ID))
+	var PlayerScript = load("res://entities/player/player_base.gd")
+	var body = PlayerScript.new()
+	body.entity_id = PLAYER_ID
+	body.display_name = "Place Stories Probe"
+	body.level = 60
+	body.name = "PlaceStoriesProbeBody"
+	root.add_child(body)
+	await process_frame
+	pm.set_local_player(body)
+	dlg.set_weather_band_override("")
+	dlg.set_weather_event_override("")
+	dlg.set_local_place_override("")
+	dlg.set_last_band_override("")
+
+	var rows_by_id := {}
+	for row in ds.get_all_dialogue_variants():
+		rows_by_id[str(row.id)] = row
+	var detail_clause: String = str(ds.get_place_detail(FIRST_PLACE_ID))
+
+	# --- C. THE CALLBACK, ONCE, WITH DETAIL ---------------------------------
+	var call_bad: Array = []
+	for spec in HINT_SPEAKERS:
+		var tree := str(spec.tree)
+		var tree_res = dlg.get_dialogue(tree)
+		var back_row = rows_by_id.get(str(spec.back))
+		if tree_res == null or back_row == null:
+			call_bad.append("%s missing tree/row" % tree)
+			continue
+		var base_text := str(tree_res.get_node(0).get("text", ""))
+		var hint_ci := _choice_index_for(tree_res, 0, HINT_CHOICE)
+		if hint_ci < 0:
+			call_bad.append("%s no hint choice" % tree)
+			continue
+		if hint_ci >= 0 and int(spec.node) < tree_res.nodes.size():
+			if str(tree_res.get_node(int(spec.node)).get("speaker", "")) != str(spec.speaker):
+				call_bad.append("%s hint node moved" % tree)
+		var row_text := str(back_row.get("text"))
+		var wants_detail := bool(spec.detail)
+		if row_text.find("{hinted_place}") < 0:
+			call_bad.append("%s no hinted_place" % tree)
+		if wants_detail and row_text.find("{hinted_detail}") < 0:
+			call_bad.append("%s no hinted_detail" % tree)
+		if not wants_detail and row_text.find("{hinted_detail}") >= 0:
+			call_bad.append("%s unexpected hinted_detail" % tree)
+		zm.clear_session_visits(PLAYER_ID)
+		dlg.reset_talk_memory()
+		if not _start(dlg, tree) or str(dlg.get_current_node().get("text", "")) != base_text:
+			call_bad.append("%s greeting before hint" % tree)
+			dlg.end_dialogue()
+			continue
+		dlg.end_dialogue()
+		_start(dlg, tree)
+		dlg.select_choice(hint_ci)
+		dlg.end_dialogue()
+		if not _start(dlg, tree) or str(dlg.get_current_node().get("text", "")) != base_text:
+			call_bad.append("%s greeting before walk" % tree)
+		dlg.end_dialogue()
+		zm.note_place_visit(FIRST_PLACE_ID, PLAYER_ID)
+		var want_back := str(back_row.resolved_text("", "", FIRST_PLACE_TITLE, detail_clause))
+		_start(dlg, tree)
+		var back_line := str(dlg.get_current_node().get("text", ""))
+		if back_line != want_back or back_line.find(FIRST_PLACE_TITLE) < 0 or back_line.find("{") >= 0 \
+				or back_line == base_text:
+			call_bad.append("%s callback='%s'" % [tree, back_line.substr(0, 40)])
+		if wants_detail:
+			if detail_clause == "" or back_line.find(detail_clause) < 0 or back_line.find(" -- " + detail_clause) < 0:
+				call_bad.append("%s callback lacks the place detail" % tree)
+		dlg.end_dialogue()
+		if not dlg.pending_hint_choice(tree).is_empty():
+			call_bad.append("%s pending not consumed" % tree)
+		_start(dlg, tree)
+		if str(dlg.get_current_node().get("text", "")) != base_text:
+			call_bad.append("%s callback fired twice" % tree)
+		dlg.end_dialogue()
+	_check(call_bad.is_empty(),
+		"each of the seven hint callbacks fires once per choice; five name a true detail of the arrived place",
+		str(call_bad))
+	_check(detail_clause.to_lower().find("wide, quiet meadow") >= 0 and detail_clause.length() < 80,
+		"the callback detail clause is a short true part of the arrived place's lore row", detail_clause)
+
+	# --- D. ROUND 16 ALTERNATES AND T138 SIX ROWS UNTOUCHED -----------------
+	var old_bad: Array = []
+	for spec in ROUND16_ALTERNATES:
+		var row = rows_by_id.get(str(spec.rid))
+		if row == null:
+			old_bad.append("%s missing" % str(spec.rid))
+			continue
+		if int(row.get("visit_ordinal")) != 1 or int(row.get("priority")) != -1 \
+				or str(row.get("next_unwalked")) != "some" \
+				or int(row.get("node_index")) != int(spec.node) \
+				or str(row.get("speaker")) != str(spec.speaker) \
+				or str(row.get("dialogue_id")) != str(spec.tree):
+			old_bad.append("%s changed" % str(spec.rid))
+	for spec in T138_HINT_ROWS:
+		var row = rows_by_id.get(str(spec.rid))
+		if row == null:
+			old_bad.append("%s missing" % str(spec.rid))
+			continue
+		if int(row.get("visit_ordinal")) != 0 or int(row.get("priority")) != -1 \
+				or str(row.get("next_unwalked")) != str(spec.state) \
+				or int(row.get("node_index")) != int(spec.node) \
+				or str(row.get("text")).find("{next_unwalked}") < 0:
+			old_bad.append("%s changed" % str(spec.rid))
+	for spec in HINT_SPEAKERS:
+		var tree_res = dlg.get_dialogue(str(spec.tree))
+		if tree_res == null or _choice_index_for(tree_res, 0, HINT_CHOICE) < 0:
+			old_bad.append("%s hint choice gone" % str(spec.tree))
+		elif int(spec.node) >= tree_res.nodes.size() \
+				or str(tree_res.get_node(int(spec.node)).get("speaker", "")) != str(spec.speaker):
+			old_bad.append("%s hint node gone" % str(spec.tree))
+	_check(old_bad.is_empty(),
+		"the round 16 alternates and the six T138 hint rows stay untouched; every hint choice and node stays in place",
+		str(old_bad))
+
+	# --- CLEANUP ------------------------------------------------------------
+	pm.set_local_player(null)
+	zm.entity_exit_zone(body)
+	zm.clear_session_visits(PLAYER_ID)
+	dlg.reset_talk_memory()
+	dlg.set_local_place_override("")
+	dlg.set_last_band_override("")
+	body.queue_free()
+	await process_frame
+	await process_frame
+	_finish()
+
+
+func _finish() -> void:
+	print("--- WORLD PLACE STORIES RECEIPT: %d passed, %d failed ---" % [_pass, _fail])
+	quit(0 if _fail == 0 else 1)

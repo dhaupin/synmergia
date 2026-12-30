@@ -15,6 +15,7 @@ nodes = [
             {"text": "The barque's hold is full?", "next_node": 1},
             {"text": "What do you sell?", "next_node": 2},
             {"text": "Any work going?", "next_node": 3},
+            {"text": "What lies under the old coast road?", "next_node": 11},
             {"text": "Where should I walk next?", "next_node": 9},
             {"text": "Farewell.", "next_node": -1}
         ]
@@ -98,6 +99,15 @@ nodes = [
     {
         "speaker": "Mag",
         "text": "A lantern on a post with a strip of purple crystal lashed to the rail. The tide brings the crystal up out of the shoal, and I tie the best pieces where the waders can see them. It marks the ford when the fog is down, and it tells anyone who thinks the water is kind to think again.",
+        "choices": [
+            {"text": "Back to work.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Mag",
+        "text": "The Sunken Vault. A flooded strongroom under the old coast road, its ledger still nailed to a drowned door. The water came in through a seam nobody signed off on, and the things left to guard the deposit kept their orders. I have not been down to check the fee -- and I do NOT lie about the fee.",
+        "place_id": "zone_dungeon_sunken_vault",
         "choices": [
             {"text": "Back to work.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}

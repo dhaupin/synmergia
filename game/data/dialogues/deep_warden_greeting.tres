@@ -16,6 +16,7 @@ nodes = [
             {"text": "Why is the rock glowing?", "next_node": 2},
             {"text": "Do you have work for me?", "next_node": 3},
             {"text": "What do the strata say when the Bloom stirs?", "next_node": 7},
+            {"text": "What grows under the Gloamwood?", "next_node": 12},
             {"text": "Where should I walk next?", "next_node": 11},
             {"text": "Farewell.", "next_node": -1}
         ]
@@ -106,6 +107,15 @@ nodes = [
     {
         "speaker": "Deep Warden",
         "text": "The record keeps the count of walked ground. I only keep the count.",
+        "choices": [
+            {"text": "Back to the camp.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Deep Warden",
+        "text": "The Gloamwood Depths. Ancient roots come down from the green world above and twist through the cavern walls, and the air stays cold and wet. Looters and cultists have made a lair among them, drawn by what the forest swallowed and never gave back. The roots ask the stone whether there is room, and the stone answers honestly -- I count them on my rounds.",
+        "place_id": "zone_dungeon_forest_depths",
         "choices": [
             {"text": "Back to the camp.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}

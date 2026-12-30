@@ -1530,6 +1530,23 @@ func get_lore_detail(place_id: String) -> String:
 		return ""
 	return text.substr(0, 1).to_lower() + text.substr(1)
 
+## A short spoken clause naming one true detail of a place for a callback line
+## (T151): the place's own lore overview, trimmed so a speaker can name it
+## beside the place title without quoting the whole row. Empty when the place
+## has no lore row.
+func get_place_detail(place_id: String) -> String:
+	var detail := get_lore_detail(place_id)
+	if detail == "":
+		return ""
+	var best := -1
+	for sep in [", where ", " where ", ", cut ", ", its ", ", fed ", ", widened ", ", kept ", ", held ", ", loud ", " that ", " and ", ", "]:
+		var cut := detail.find(sep)
+		if cut >= 18 and (best < 0 or cut < best):
+			best = cut
+	if best > 0:
+		detail = detail.substr(0, best)
+	return detail.strip_edges().trim_suffix(",").trim_suffix(".").strip_edges()
+
 ## Every authored lore row in authored record order, as normalized copies.
 func get_all_lore() -> Array:
 	_ensure(["world_content"])
