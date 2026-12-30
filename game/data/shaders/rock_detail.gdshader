@@ -38,9 +38,9 @@ uniform vec3 u_tint : source_color = vec3(1.0, 1.0, 1.0);
 // Grain frequency in noise cells per metre (0.9 => ~1.1 m primary features).
 uniform float u_grain_scale : hint_range(0.05, 4.0) = 0.9;
 // Albedo break-up strength (0 = flat tint, 1 = full grain contrast).
-uniform float u_grain_strength : hint_range(0.0, 1.0) = 0.62;
+uniform float u_grain_strength : hint_range(0.0, 1.0) = 0.74;
 // Procedural bump strength (0 disables the normal perturbation).
-uniform float u_bump_strength : hint_range(0.0, 2.0) = 0.55;
+uniform float u_bump_strength : hint_range(0.0, 2.0) = 0.70;
 // Moss paint on radial-up faces (0 disables moss entirely).
 uniform float u_moss_amount : hint_range(0.0, 1.0) = 0.85;
 uniform vec3 u_moss_tint : source_color = vec3(0.235, 0.33, 0.12);
@@ -54,16 +54,16 @@ uniform float u_sea_radius = 0.0;
 // Height of the wet / damp band above the sea surface, in metres.
 uniform float u_wet_band_m : hint_range(0.05, 8.0) = 1.1;
 // Height of the wet dark band above a LOCAL waterline (metres, T146).
-uniform float u_local_wet_band : hint_range(0.02, 2.0) = 0.26;
+uniform float u_local_wet_band : hint_range(0.02, 2.0) = 0.36;
 // How much the wet band darkens the stone (0..1) and its wet roughness.
-uniform float u_wet_darken : hint_range(0.0, 1.0) = 0.45;
+uniform float u_wet_darken : hint_range(0.0, 1.0) = 0.54;
 uniform float u_wet_roughness : hint_range(0.05, 1.0) = 0.34;
 // Dry stone roughness and rim sheen.
 uniform float u_roughness : hint_range(0.3, 1.0) = 0.94;
 uniform float u_specular : hint_range(0.0, 1.0) = 0.32;
 // LICHEN SPECKLE (T146): pale crusts on upper faces, procedural.
-uniform float u_lichen_amount : hint_range(0.0, 1.0) = 0.70;
-uniform vec3 u_lichen_tint : source_color = vec3(0.62, 0.66, 0.52);
+uniform float u_lichen_amount : hint_range(0.0, 1.0) = 0.80;
+uniform vec3 u_lichen_tint : source_color = vec3(0.68, 0.72, 0.55);
 
 varying float v_origin_rad;
 varying float v_water_above;
@@ -111,7 +111,10 @@ void fragment() {
 	// Grain: fine break-up + a broader mottle, both planet-space.
 	float g1 = rock_fbm(p);
 	float g2 = rock_fbm(p * 0.31 + vec3(11.3, 4.7, 8.1));
-	float grain = mix(1.0, 0.52 + 0.96 * g1, u_grain_strength);
+	// T149: a fourth fine octave (~9 cm cells at the default grain scale)
+	// gives a close rock a crisp speckle instead of a soft cloud.
+	float fine = rock_noise(p * 9.5 + vec3(5.1, 2.3, 8.7));
+	float grain = mix(1.0, 0.40 + 0.80 * g1 + 0.30 * fine, u_grain_strength);
 	float mottle = mix(1.0, 0.80 + 0.40 * g2, u_grain_strength * 0.85);
 	vec3 albedo = tint * grain * mottle;
 
@@ -160,7 +163,9 @@ void fragment() {
 	// and dry/warm tints keep less.
 	float lich_f = smoothstep(u_moss_top - 0.32, u_moss_top + 0.08, n_up);
 	float lich_n = rock_fbm(p * 2.35 + vec3(17.0, 3.0, 9.0));
-	float lich_spots = smoothstep(0.535, 0.665, lich_n + 0.10 * (rock_noise(p * 7.0 + vec3(2.0, 5.0, 1.0)) - 0.5));
+	// T149: crisper lichen spots (a tighter threshold on a fine break-up),
+	// so the crusts read as spots at arm's length, not only as a soft wash.
+	float lich_spots = smoothstep(0.525, 0.635, lich_n + 0.16 * (rock_noise(p * 6.3 + vec3(2.0, 5.0, 1.0)) - 0.5));
 	float lich = clamp(lich_spots * lich_f * u_lichen_amount * (1.0 - 0.72 * wet) * (1.0 - 0.35 * warm), 0.0, 1.0);
 	vec3 lich_col = u_lichen_tint * (0.74 + 0.46 * g1) * mix(0.82, 1.14, smoothstep(0.52, 0.80, rock_fbm(p * 5.1 + vec3(2.2, 8.8, 4.4))));
 	albedo = mix(albedo, lich_col, lich);

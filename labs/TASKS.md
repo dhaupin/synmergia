@@ -17282,3 +17282,120 @@ shaders with zero sampler uniforms; no new config leaf.
    procedural stones with soft lichen blotches.
 
 Report: [`labs/reports/T146-SYN-K7NB3_ROCKS_WATER_GROUND.md`](./reports/T146-SYN-K7NB3_ROCKS_WATER_GROUND.md).
+
+## 2026-12-30h -- T149-SYN-Q2D8R -- world look round 5: terrain shape, cliff strata, waterfall ribbon
+
+Task key: `T149-SYN-Q2D8R`. Branch `feat/T149-SYN-Q2D8R` cut from `cairn`
+`cf217c8e` (round-19 / T146). No sky, atmosphere, fog, tonemap or data record
+touched; no new binary texture; `terrain_splat.gdshader` keeps 3 sampler
+uniforms and the three other shaders have 0; `GRASS_BUDGET_MS` stays 3.0.
+
+1. **SHAPE LAW.** `terrain_gen.gd` adds an additive height delta
+   `shape_delta(dir, seed, h, sea)` (weights `shape_weights`), gated OFF
+   inside `SHAPE_GATE_IN_M` 1500 m of spawn and full at `SHAPE_GATE_OUT_M`
+   2300 m (spawn 28.0, lake 26.516, hill 86.255 m unchanged; dry 206.7 /
+   222.8, rim 28.3). Gullies/washes `SHAPE_GULLY_DEPTH` 1.7 m + rills
+   `SHAPE_RILL_DEPTH` 0.55 m (warped ridged noise, 260 m and 560 m, follows
+   the downhill fall line; gully floor at (-1225.8, 4540.0, -5097.2) h 222.8,
+   axis (-0.22, 0.97, 0.06), bank +7.5 m at 14 m); ridge erosion
+   `SHAPE_RIDGE_AMP` 2.6 m (crests lifted, faces cut); outcrop benches
+   `SHAPE_BENCH_STEP` 1.5 m and cliff bands `SHAPE_CLIFF_STEP` 7.0 m inside
+   outcrop patches above 8 m. Applied in `_terrain_height_base_nowrap` after
+   `_natural_raw` (the Julia oracle field stays exact); fades to zero on a
+   river centreline and within `SHAPE_RIVER_FADE_M` 24 m of it, full past
+   `SHAPE_RIVER_CLEAR_M` 220 m (`_river_shape_fade`, paths only, sector
+   cached); `river_springs` traces with `_shape_bypass` on the pre-shape land
+   field and never touches the shared height / water-table caches. First cut
+   applied the delta inside `_natural_raw` and broke `probe_terrain_climate`
+   (rivers stepped uphill 4.88 m) and `test_julia_terrain`; a `river_channel`
+   call inside the delta recursed (stack overflow) and was replaced by the
+   path-only fade. Final: worst river up-step 0.23 m, Julia parity PASS.
+2. **SPLAT + ROCK + WATER.** Outcrop patches expose bare rock (0.93 steep /
+   0.75 top against 0.52 on plain steep ground; grass shares given back to
+   rock); `u_beach_strip` / `u_beach_strip_m` 1.4 m sand band above the sea
+   line on low slope (probe 0.71 sand against 0.00 above the band / steep);
+   `major_river_spec` + `river_stone_valley` (`STONE_VALLEY_REACH_K` 6.0)
+   stone + scree on the largest-drop river valley; `terrain_splat.gdshader`
+   bedded strata + dark seams + `u_cliff_cracks` 0.55 thin cracks on steep
+   rock; `rock_detail.gdshader` fourth fine grain octave + crisper lichen
+   spots; `still_water.gdshader` deep falloff by sheet depth + light shafts
+   (`u_light_shafts` 0.62).
+3. **WATERFALL RIBBON.** New `waterfall.gdshader` (66 lines, 0 samplers);
+   `TerrainGen.cliff_fall_site` (16 m coarse grid over +-160 m, top 6
+   refined at 2.5 m, 14 x 2.4 m fall-line walk, slope >= 0.9, drop >= 4.5 m,
+   memoised, empty at spawn / hill / the dry outcrop; 340-500 ms first call,
+   0-1 ms after) + `waterfall_ribbon_arrays`; `globe_clipmap.gd` keeps a
+   `WaterfallRibbon` node under the clipmap root (`_maybe_update_waterfall`,
+   `waterfall_info()`, `WATERFALL_KEEP_M` 900). At the valley wall (player
+   at CLIFF_SPOT (-3016.0, -7058.0, 7880.0)): 28 tris, drop 54.33 m, top
+   312.1 m -> bottom 257.8 m at offset top (-3001.3, -7093.1, 7793.0) /
+   bottom (-3013.5, -7088.4, 7823.9). The valley wall carries a ladder of
+   steep faces about 25 m apart, so `cliff_fall_site` picks the steepest
+   within 160 m of the player; the camera in the capture follows the live
+   ribbon site.
+4. **FRAMES.** Rendered on llvmpipe software Vulkan (lavapipe, log "Vulkan
+   1.4.318 - Forward+ - Using Device #0: Unknown - llvmpipe (LLVM 20.1.2,
+   256 bits)") under Xvfb at 1280x720, MEDIUM; no GPU, no fps claim. Before =
+   worktree at `cf217c8e`, same capture script and shot list; after = this
+   tree. Viewed all: `-spawn-`, `-hill-`, `-dry-`, `-lake-` (anchors; rig
+   camera heading differs between runs), `-rock-` (same camera, boulder grain
+   and lichen spots stronger after), `-gully-` and `-outcrop-` (before: flat
+   golden savanna, camera inside the tall grass; after: cut gully floor with
+   a rill wall, pale boulder, player; outcrop wall), `-cliffwide-` (before:
+   smooth grass slope, no ribbon; after: pale ribbon draped over the ridge
+   notch), `-cliffclose-after-` (ribbon on the notch, shaded blue-grey smooth
+   wall; before twin at that spot rendered inside the terrain), `-valley-`
+   (hazy; valley floor below the mist layer; pale ribbon strips after),
+   `-foam-` (pond fringe reeds, boulder at the water edge, blue sheet, dock
+   and ship beyond; NO crisp white foam line), `-kelpdeep-` and
+   `-kelpdeep_under-` (after: teal-green deep water with kelp blades and a
+   light shaft / underwater view of the teal surface; before: dark flat teal
+   with white blobs and the hero in frame). `-compare-shape.jpg`: gully,
+   outcrop, cliffwide (top before, bottom after).
+5. **RECEIPT (Lavapipe, 1280x720, shared VM, no GPU; before cf217c8e ->
+   after).** spawn wall 3229.92 -> 2591.05 ms, calls 1117 -> 1116, prim
+   9,810,220 -> 9,810,198, video mem 146.42 -> 146.42 MB, grass 65,743 =
+   65,743; hill 2679.63 -> 2724.92 ms, 708 -> 708 calls, 10,345,424 ->
+   10,343,133 prim, 149.61 MB, grass 69,728 -> 69,726; lake 1711.69 ->
+   1816.63 ms, 801 -> 810 calls, 2,371,870 -> 2,361,364 prim, 145.35 ->
+   146.57 MB, grass 14,869 -> 14,690; dry 2508.14 -> 1643.43 ms, 339 -> 367
+   calls, 6,846,167 -> 4,492,767 prim, 146.61 -> 145.47 MB, grass 19,296 (3
+   chunks) -> 7,590 (2 chunks: the settle hit its 60-frame cap with one job
+   left, 1,398 drains, 264 s) - NOT like-for-like. After-only: cliffwide
+   1267.77 ms, 119 calls, 1,927,237 prim, 142.03 MB; cliffclose 857.25 ms,
+   157 calls, 3,360,365 prim; valley 1042.74 ms, 188 calls, 3,149,907 prim;
+   gully 370 calls, 3,167,484 prim, grass 993.
+6. **GATES (final tree).** import exit 0 (0 ERROR); `--lint-sets` OK (834
+   names, 887 runnable, 53 pinned); `test_terrain_shape_t149` 34/0;
+   `probe_terrain_climate` 32/32 ALL PASS; `test_julia_terrain` PASS;
+   `test_terrain_determinism` 23/0; `test_terrain_splat_skin` pass;
+   `probe_biome_skin` 37/37; `check_docs_links.py` OK (392 files);
+   `task_ids.py check` OK (112 rows, max T149); `npm run check:data` OK (58
+   categories, 104 leaves); `test:codex-graph` 14/0; `verify:codex` 18/0;
+   `npx tsc --noEmit` exit 0; tresridge lint 0 violations / 0 warnings, graph
+   0/0/0 (1 not inferable); web shell runtime + gate OK; `git diff --check`
+   clean. Before the fade fix: `test_meadow_rocks_t146`,
+   `test_meadow_depth_t144`, `test_grass_carpet_t143`,
+   `test_terrain_splat_skin`, `test_terrain_determinism`, `test_rock_field`
+   passed. Web pack re-exported after the fix: 36,449,576 bytes (+31,912),
+   sha256
+   `976454f1a4cc39fb28933639debdba46335019ea82ec50f43c5ec91a6cd16c5f`.
+   `test_select.sh --files`: smoke world data economy; the runner on those
+   four sets was still running when the local work stopped (86+ passed, 0
+   failed); PR CI is the full check. The frames and section 5 receipts were
+   taken before the fade fix (spawn/hill/lake sit in the zero-delta gate).
+7. **STILL SHORT.** The cliff/valley frames read as a smooth shaded
+   grey-blue hillside, not layered cracked rock: the near splat patch (60 m)
+   covers the wall only in `cliffclose`, which is backlit and shaded, and the
+   strata/cracks/benches do not read at 55-130 m; the valley floor is veiled
+   by the ground mist (height fog pools below world Y ~2.5 m; the camera 80+
+   m below the player in the first attempts was white-out, and the first
+   cliff frames were discarded); no frame shows a crisp foam line or a wet
+   stone base up close (the only stone in standing water sits under a 0.02 m
+   sheet; the pond edge frame shows reeds, the sheet and a boulder at the
+   edge); the beach strip, stone river valley and outcrop benches are pinned
+   by the test lens and probes but are not visible in any captured frame (no
+   beach frame survived: the coast biome is sand everywhere already); the dry
+   after frame shows the eroded slope with only 2 of 3 grass chunks derived.
+
+Report: [`labs/reports/T149-SYN-Q2D8R_TERRAIN_SHAPE.md`](./reports/T149-SYN-Q2D8R_TERRAIN_SHAPE.md).

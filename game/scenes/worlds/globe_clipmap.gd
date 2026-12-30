@@ -142,6 +142,13 @@ var _cold_stale: Array = []       # [{task, ctx, book}]: superseded, await reap
 ## _memo_height and _memo_color.
 
 const _skin_shader = preload("res://data/shaders/terrain_splat.gdshader")
+## T149: the waterfall ribbon material (unshaded foam streaks, zero samplers).
+const WATERFALL_SHADER = preload("res://data/shaders/waterfall.gdshader")
+const WATERFALL_KEEP_M: float = 900.0
+var _waterfall_node: MeshInstance3D = null
+var _waterfall_dir: Vector3 = Vector3.ZERO
+var _waterfall_mat: ShaderMaterial = null
+var _waterfall_site: Dictionary = {}
 const QualityTierRef = preload("res://core/world/quality_tier.gd")
 var _skin_mat: ShaderMaterial = null
 ## THE DETAIL PATCH (the LOD seam): authored regions named by the provider's
@@ -463,6 +470,10 @@ func update(player_pos: Vector3) -> Dictionary:
 			_cold_supersede()
 			_queue_all()
 
+	# T149: the waterfall ribbon follows the centre (a new fall face is
+	# searched only when the centre moved past WATERFALL_KEEP_M).
+	if recenter and terrain_on:
+		_maybe_update_waterfall()
 	# Rebuild the deck whenever the lattice re-centres: its reach cull
 	# follows the drawn ground, so a moving player keeps planks on real
 	# terrain (the deck is cheap -- one quad per road node).
@@ -951,6 +962,53 @@ func _install_step(st: Dictionary, deadline_us: int = 0) -> bool:
 	st["done"] = true
 	_apply_mesh(str(st["kind"]), int(st["level"]), sm.get("shaped", st["arrays"]), st.get("water", []), st.get("sheet", []))
 	return true
+
+
+## T149: find the steepest fall face around the centre (TerrainGen's pure
+## cliff_fall_site law) and rebuild the ribbon mesh when the centre moved far
+## enough. A centre with no fall face drops the ribbon (no stale node).
+func _maybe_update_waterfall() -> void:
+	if _center_dir == Vector3.ZERO or provider == null:
+		return
+	if _waterfall_dir != Vector3.ZERO and _waterfall_dir.angle_to(_center_dir) * radius < WATERFALL_KEEP_M:
+		return
+	_waterfall_dir = _center_dir
+	var site: Dictionary = TerrainGen.cliff_fall_site(_center_dir, world_seed)
+	if site.is_empty():
+		if _waterfall_node != null and is_instance_valid(_waterfall_node):
+			_waterfall_node.queue_free()
+		_waterfall_node = null
+		_waterfall_site = {}
+		return
+	var arr: Array = TerrainGen.waterfall_ribbon_arrays(site, radius)
+	if arr.is_empty():
+		return
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = arr[0]
+	arrays[Mesh.ARRAY_TEX_UV] = arr[1]
+	arrays[Mesh.ARRAY_NORMAL] = arr[2]
+	arrays[Mesh.ARRAY_INDEX] = arr[3]
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	if _waterfall_mat == null:
+		_waterfall_mat = ShaderMaterial.new()
+		_waterfall_mat.shader = WATERFALL_SHADER
+	if _waterfall_node == null or not is_instance_valid(_waterfall_node):
+		_waterfall_node = MeshInstance3D.new()
+		_waterfall_node.name = "WaterfallRibbon"
+		_waterfall_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_root.add_child(_waterfall_node)
+	_waterfall_node.mesh = mesh
+	_waterfall_node.material_override = _waterfall_mat
+	_waterfall_site = site
+
+
+## T149: read the current waterfall ribbon state (probes / tests).
+func waterfall_info() -> Dictionary:
+	return {"site": _waterfall_site, "has_node": _waterfall_node != null and is_instance_valid(_waterfall_node),
+		"tris": int(_waterfall_site.get("points", []).size() - 1) * 2 if not _waterfall_site.is_empty() else 0,
+		"dir": _waterfall_dir}
 
 
 func _install_mesh(kind: String, level: int, arrays: Array, water_arrays: Array = []) -> void:

@@ -891,6 +891,10 @@ static func terrain_backend_installed() -> bool:
 
 static func _terrain_height_base(dir: Vector3, world_seed: PackedByteArray) -> float:
 	dir = dir.normalized()
+	if _shape_bypass > 0:
+		# T149: river tracing reads the pre-shape land field and never touches
+		# the shared sector cache (no pre-shape answer can leak into it).
+		return clampf(_terrain_height_base_nowrap(dir, world_seed), -TERRAIN_MAX, TERRAIN_MAX)
 	var cached = _height_cache.get_value(dir, world_seed)
 	if cached != null:
 		return float(cached)
@@ -927,10 +931,384 @@ static func _terrain_height_base_nowrap(dir: Vector3, world_seed: PackedByteArra
 		# the ramp blends from the flat nominal floor.
 		return _sculpt_and_spawn(d, bh, sea, sea - OCEAN_DEPTH_MIN)
 	var raw_h: float = _natural_raw(d, world_seed)
+	# T149: the terrain-shape detail rides the analytic raw field before the
+	# shared sculpt + spawn tail (the Julia oracle pins _natural_raw itself).
+	if _shape_bypass == 0 and raw_h > sea + 0.45:
+		raw_h = minf(raw_h + shape_delta(d, world_seed, raw_h, sea), TERRAIN_MAX)
 	# The island skirt's floor: JUST ABOVE the strait line (the ramp
 	# rises from the coastal shelf, and the W2 cap sweep reads dry
 	# around the moat - the minf moat carve still cuts the channel).
 	return _sculpt_and_spawn(d, raw_h, sea, sea + 0.4)
+
+
+## -- T149 TERRAIN SHAPE (look round 5) ----------------------------------
+## The raw heightfield carried rolling hills and mountains but read as one
+## smooth noise sheet up close: no channels for water, no worn ridges, no
+## rock ledges. This layer adds the landform detail as a PURE height delta
+## (direction + seed only, sector-cached like the height cache), gated off
+## the spawn shore (plaza / apron / cove / island stay exact) and off the
+## sea floor:
+##   * GULLIES AND WASHES: a warped ridged-noise drainage network (zero
+##     crossings of a value-noise field) with a flat floor and sloping
+##     banks, plus finer rills that feed the main cuts; shallow in the
+##     flats, deeper down the slopes, so water has somewhere to run;
+##   * RIDGE EROSION: on ground above 16 m the ridge crests lift and one
+##     face erodes (a biased signed field), breaking the uniform ridgeline
+##     and steepening the worn side;
+##   * ROCK OUTCROPS: in seeded outcrop patches above 8 m the slope is
+##     terraced into benches and cliff bands (a 7 m band on a slope), so
+##     bare rock breaks the surface on steep ground and ridge tops.
+const SHAPE_GULLY_DEPTH: float = 1.7
+const SHAPE_RILL_DEPTH: float = 0.55
+const SHAPE_RIDGE_AMP: float = 2.6
+const SHAPE_BENCH_STEP: float = 1.5
+const SHAPE_CLIFF_STEP: float = 7.0
+const SHAPE_GATE_IN_M: float = 1500.0
+const SHAPE_GATE_OUT_M: float = 2300.0
+const SHAPE_OUT_IN: float = 0.54
+const SHAPE_OUT_FULL: float = 0.78
+## River-corridor fade on the shape delta: zero on the river centreline and
+## within SHAPE_RIVER_FADE_M of it, full past SHAPE_RIVER_CLEAR_M.
+const SHAPE_RIVER_FADE_M: float = 24.0
+const SHAPE_RIVER_CLEAR_M: float = 220.0
+## Depth of the river-tracing bypass (river_springs runs with the shape delta
+## off so the river network is traced on the pre-shape land field).
+static var _shape_bypass: int = 0
+static var _river_fade_cache = SECTOR_CACHE.new()
+
+
+## 0 on a river corridor, 1 away from it (the shape delta's river fade).
+## Reads the river paths only -- no height call, so shape_delta stays free of
+## recursion (river_channel reads _terrain_height_base, which reads this).
+static func _river_shape_fade(d: Vector3, world_seed: PackedByteArray) -> float:
+	if _river_spec_cache.get_value(world_seed.hex_encode()) == null:
+		return 1.0  # hydrology not built yet (river tracing itself): no fade
+	d = d.normalized()
+	var cached = _river_fade_cache.get_value(d, world_seed)
+	if cached != null:
+		return float(cached)
+	var near: float = 1.0e9
+	for spec in river_specs_cached(world_seed):
+		if _river_spec_far(d, spec):
+			continue
+		var path: PackedVector3Array = spec.path
+		var n: int = path.size()
+		for i in range(n):
+			near = minf(near, d.angle_to(path[i]))
+			if i + 1 < n:
+				var p0: Vector3 = path[i]
+				var p1: Vector3 = path[i + 1]
+				var seg: float = p0.angle_to(p1)
+				var axis: Vector3 = p0.cross(p1)
+				if seg > 1e-9 and axis.length() > 1e-9:
+					var an: Vector3 = axis.normalized()
+					for si in range(1, 4):
+						near = minf(near, d.angle_to(p0.rotated(an, seg * float(si) / 4.0).normalized()))
+		if near * ROCK_FIELD_RADIUS <= SHAPE_RIVER_FADE_M:
+			break
+	var out: float = smoothstep(SHAPE_RIVER_FADE_M, SHAPE_RIVER_CLEAR_M, near * ROCK_FIELD_RADIUS)
+	_river_fade_cache.set_value(d, world_seed, out)
+	return out
+static var _shape_cache = SECTOR_CACHE.new()
+static var _shape_salt_bench: int = 0
+static var _shape_salt_bench_seed: PackedByteArray = PackedByteArray()
+static var _shape_salt_cliff: int = 0
+static var _shape_salt_cliff_seed: PackedByteArray = PackedByteArray()
+
+
+## The pure shape fields at one direction (PURE of dir + seed, cached):
+##   x = gully / wash cut mask (0..1: flat floor at 1, banks rising out)
+##   y = signed ridge-erosion weight (+ crest lift, - eroded face)
+##   z = rock outcrop patch mask (0..1)
+static func shape_weights(d: Vector3, world_seed: PackedByteArray) -> Vector3:
+	d = d.normalized()
+	var cached = _shape_cache.get_value(d, world_seed)
+	if cached is Vector3:
+		return cached
+	var s: int = _seed_salt(world_seed, "terrain_shape")
+	var ref: Vector3 = Vector3.UP if absf(d.y) < 0.9 else Vector3.RIGHT
+	var e: Vector3 = ref.cross(d).normalized()
+	var n: Vector3 = d.cross(e).normalized()
+	# Domain warp bends the drainage lines and the ridge crests.
+	var w1: float = _vnoise(d, s + 1, 120.0) - 0.5
+	var w2: float = _vnoise(d, s + 2, 120.0) - 0.5
+	var dw: Vector3 = (d + e * (w1 * 0.0026) + n * (w2 * 0.0026)).normalized()
+	# Gullies: the zero crossings of a ridged value-noise field (1 - |2n-1|)
+	# form a connected drainage network, with a second finer rill network
+	# feeding it.
+	var gn: float = _vnoise(dw, s + 3, 260.0)
+	var gr: float = 1.0 - absf(2.0 * gn - 1.0)
+	var main: float = smoothstep(0.50, 0.93, gr)
+	var rn: float = _vnoise(d, s + 4, 560.0)
+	var rr: float = 1.0 - absf(2.0 * rn - 1.0)
+	var rill: float = smoothstep(0.55, 0.93, rr) * smoothstep(0.25, 0.70, gr)
+	var gully: float = clampf(main + 0.45 * rill * (1.0 - main), 0.0, 1.0)
+	# Ridge erosion: a crest field plus a bias field that picks the worn side.
+	var rn2: float = _vnoise(dw, s + 5, 42.0)
+	var crest: float = pow(clampf(1.0 - absf(2.0 * rn2 - 1.0), 0.0, 1.0), 1.8)
+	var bias: float = _vnoise(d, s + 6, 17.0)
+	var ridge: float = (crest - 0.42) * (0.45 + 0.9 * bias)
+	# Rock outcrop patches (~150-300 m).
+	var on: float = _vnoise(d, s + 7, 62.0)
+	var outcrop: float = smoothstep(SHAPE_OUT_IN, SHAPE_OUT_FULL, on)
+	var out := Vector3(gully, ridge, outcrop)
+	_shape_cache.set_value(d, world_seed, out)
+	return out
+
+
+## The signed shape height delta in metres at one direction, given the raw
+## land height `h` (before the delta) and the sea line. Pure; zero on the
+## spawn shore, on the sea floor, on the island and in the cove.
+static func shape_delta(d: Vector3, world_seed: PackedByteArray, h: float, sea: float) -> float:
+	var ang_m: float = d.angle_to(SPAWN_CENTER) * ROCK_FIELD_RADIUS
+	if ang_m <= SHAPE_GATE_IN_M:
+		return 0.0
+	var above: float = h - sea
+	if above < 0.45:
+		return 0.0
+	var gate: float = smoothstep(SHAPE_GATE_IN_M, SHAPE_GATE_OUT_M, ang_m) * (1.0 - clampf(_island_shape(d), 0.0, 1.0)) * (1.0 - clampf(_cove_window(d), 0.0, 1.0))
+	if gate <= 0.0:
+		return 0.0
+	# Rivers own their corridors: fade the shape detail out toward any river
+	# channel so the carved bed and the perched water table keep the pre-shape
+	# profile (probe_terrain_climate: a river must never step uphill).
+	gate *= _river_shape_fade(d, world_seed)
+	if gate <= 0.0:
+		return 0.0
+	var w: Vector3 = shape_weights(d, world_seed)
+	var rel: float = smoothstep(4.0, 48.0, above)
+	var high: float = smoothstep(16.0, 60.0, above)
+	# 1. Gullies and washes: shallow in the flats, deeper down the slopes.
+	var cut: float = -SHAPE_GULLY_DEPTH * w.x * (0.26 + 0.74 * rel)
+	# 2. Ridge erosion: crest lift and eroded face cut on high ground.
+	var ridge: float = SHAPE_RIDGE_AMP * high * w.y
+	# 3. Rock outcrop benches and cliff bands (a riser is ~8x the local slope,
+	# so a 20-30 % hillside gets a 60-70 degree wall of SHAPE_CLIFF_STEP).
+	var bench: float = 0.0
+	if w.z > 0.001 and above > 8.0:
+		if _shape_salt_bench_seed != world_seed:
+			_shape_salt_bench = _seed_salt(world_seed, "terrain_bench")
+			_shape_salt_bench_seed = world_seed
+			_shape_salt_cliff = _seed_salt(world_seed, "terrain_cliff")
+			_shape_salt_cliff_seed = world_seed
+		var bh: float = h + SHAPE_BENCH_STEP * 0.5 * (_vnoise(d, _shape_salt_bench, 190.0) - 0.5)
+		var bt: float = bh / SHAPE_BENCH_STEP
+		var bf: float = bt - floorf(bt)
+		var bq: float = (floorf(bt) + smoothstep(0.30, 0.70, bf)) * SHAPE_BENCH_STEP - bh
+		var ch: float = h + SHAPE_CLIFF_STEP * 0.5 * (_vnoise(d, _shape_salt_cliff, 120.0) - 0.5)
+		var ct: float = ch / SHAPE_CLIFF_STEP
+		var cf: float = ct - floorf(ct)
+		var cq: float = (floorf(ct) + smoothstep(0.76, 0.94, cf)) * SHAPE_CLIFF_STEP - ch
+		bench = lerpf(bq, cq, w.z) * w.z * smoothstep(8.0, 26.0, above)
+	return gate * (cut + ridge + bench)
+
+
+## T149 THE STONE VALLEY: the seeded river valley (the spec with the largest
+## single drop) that carries a slope of stones on its banks, plus the site of
+## its biggest fall. Returns {} when the seed has no river.
+const CLIFF_FALL_MIN_DROP: float = 4.5
+const CLIFF_FALL_MIN_SLOPE: float = 0.9
+const CLIFF_FALL_STEP_M: float = 2.4
+const CLIFF_FALL_STEPS: int = 14
+const CLIFF_FALL_WIDTH_M: float = 1.9
+const STONE_VALLEY_REACH_K: float = 6.0
+const BEACH_STRIP_M: float = 1.4
+static var _valley_cache = SECTOR_CACHE.new()
+static var _valley_pick: Dictionary = {}
+
+static func major_river_spec(world_seed: PackedByteArray) -> Dictionary:
+	var key: String = str(world_seed)
+	if _valley_pick.has(key):
+		return _valley_pick[key]
+	var best: Dictionary = {}
+	var best_drop: float = 0.0
+	for spec in river_specs_cached(world_seed):
+		if spec.path.size() < 2:
+			continue
+		for si in range(spec.path.size() - 1):
+			var dr: float = float(spec.drops[si])
+			if dr > best_drop:
+				best_drop = dr
+				best = {"spec": spec, "seg": si, "drop": dr}
+	if _valley_pick.size() > 8:
+		_valley_pick.clear()
+	_valley_pick[key] = best
+	return best
+
+
+## The stone-valley bank mask at one direction (0..1), sector-cached.
+static func river_stone_valley(d: Vector3, world_seed: PackedByteArray) -> float:
+	d = d.normalized()
+	var cached = _valley_cache.get_value(d, world_seed)
+	if cached != null:
+		return float(cached)
+	var out: float = 0.0
+	var pick: Dictionary = major_river_spec(world_seed)
+	if not pick.is_empty():
+		var path: PackedVector3Array = pick["spec"].path
+		var r_m: float = Hydro.RIVER_RADIUS_ANG * ROCK_FIELD_RADIUS
+		var reach_m: float = r_m * STONE_VALLEY_REACH_K
+		var near: float = 1e9
+		for p in path:
+			near = minf(near, d.angle_to(p))
+		if near * ROCK_FIELD_RADIUS < reach_m:
+			out = 1.0 - smoothstep(r_m * 1.1, reach_m, near * ROCK_FIELD_RADIUS)
+	_valley_cache.set_value(d, world_seed, out)
+	return out
+
+
+## Steepest-descent gradient (3D, uphill) at d, finite difference in metres.
+static func _downhill_grad(d: Vector3, world_seed: PackedByteArray, step_m: float = 1.5) -> Vector3:
+	var ref: Vector3 = Vector3.UP if absf(d.y) < 0.9 else Vector3.RIGHT
+	var e: Vector3 = ref.cross(d).normalized()
+	var n: Vector3 = d.cross(e).normalized()
+	var h0: float = terrain_height_carved(d, world_seed)
+	var he: float = terrain_height_carved((d + e * (step_m / ROCK_FIELD_RADIUS)).normalized(), world_seed)
+	var hn: float = terrain_height_carved((d + n * (step_m / ROCK_FIELD_RADIUS)).normalized(), world_seed)
+	return e * ((he - h0) / step_m) + n * ((hn - h0) / step_m)
+
+
+## T149 THE WATERFALL SITE: the steepest fall face around a centre direction
+## (a cliff band or a steep ridge face), or {} when no face drops
+## CLIFF_FALL_MIN_DROP. The search runs EXACT (the SectorCache bypass, the
+## same sampling the near detail patch uses) on a 16 m coarse grid, refines
+## the best points at 2.5 m and walks the fall line down from the crest. The
+## result is memoized per quantized centre direction + radius.
+static var _fall_cache: Dictionary = {}
+
+static func cliff_fall_site(center_dir: Vector3, world_seed: PackedByteArray, radius_m: float = 160.0) -> Dictionary:
+	var c: Vector3 = center_dir.normalized()
+	var key: String = str(_seed_tag(world_seed)) + "/" + SECTOR_CACHE.sector_key(c, world_seed) + "/" + str(int(radius_m))
+	if _fall_cache.has(key):
+		return _fall_cache[key]
+	SECTOR_CACHE.push_bypass()
+	var site: Dictionary = _cliff_fall_site_exact(c, world_seed, radius_m)
+	SECTOR_CACHE.pop_bypass()
+	if _fall_cache.size() > 48:
+		_fall_cache.clear()
+	_fall_cache[key] = site
+	return site
+
+
+static func _cliff_fall_site_exact(c: Vector3, world_seed: PackedByteArray, radius_m: float) -> Dictionary:
+	var sea: float = sea_level(world_seed)
+	var ref: Vector3 = Vector3.UP if absf(c.y) < 0.9 else Vector3.RIGHT
+	var e0: Vector3 = ref.cross(c).normalized()
+	var n0: Vector3 = c.cross(e0).normalized()
+	# Stage 1: a coarse grid over the search disc (16 m cells).
+	var step: float = 16.0
+	var n_cells: int = maxi(1, int(radius_m / step))
+	var cands: Array = []
+	for ix in range(-n_cells, n_cells + 1):
+		for iz in range(-n_cells, n_cells + 1):
+			var off: Vector3 = e0 * (float(ix) * step) + n0 * (float(iz) * step)
+			if off.length() > radius_m:
+				continue
+			var d0: Vector3 = (c + off / ROCK_FIELD_RADIUS).normalized()
+			var h0: float = terrain_height_carved(d0, world_seed)
+			if h0 < sea + 6.0:
+				continue
+			var sl: float = _downhill_grad(d0, world_seed).length()
+			if sl >= 0.35:
+				cands.append({"d": d0, "sl": sl, "h": h0})
+	cands.sort_custom(func(a, b): return a.sl > b.sl)
+	# Stage 2: refine the best coarse points at 2.5 m and walk the fall line.
+	var best: Dictionary = {}
+	var best_score: float = 0.0
+	var fine_step: float = 2.5
+	for ci in range(mini(cands.size(), 6)):
+		var cd: Vector3 = cands[ci].d
+		var top_d: Vector3 = Vector3.ZERO
+		var top_sl: float = 0.0
+		var top_h: float = 0.0
+		for ix in range(-3, 4):
+			for iz in range(-3, 4):
+				var dd: Vector3 = (cd + (e0 * float(ix) + n0 * float(iz)) * (fine_step / ROCK_FIELD_RADIUS)).normalized()
+				var hh: float = terrain_height_carved(dd, world_seed)
+				if hh < sea + 6.0:
+					continue
+				var s2: float = _downhill_grad(dd, world_seed).length()
+				if s2 > top_sl:
+					top_sl = s2
+					top_d = dd
+					top_h = hh
+		if top_sl < CLIFF_FALL_MIN_SLOPE:
+			continue
+		var score: float = top_sl * minf(top_h - sea, 120.0)
+		if score <= best_score:
+			continue
+		var pts: Array = [{"dir": top_d, "h": top_h}]
+		var cur: Vector3 = top_d
+		var ch: float = top_h
+		for _s in range(CLIFF_FALL_STEPS):
+			var gg: Vector3 = _downhill_grad(cur, world_seed)
+			var gl: float = gg.length()
+			if gl < 0.10:
+				break
+			cur = (cur - (gg / gl) * (CLIFF_FALL_STEP_M / ROCK_FIELD_RADIUS)).normalized()
+			var nh: float = terrain_height_carved(cur, world_seed)
+			if nh > ch + 0.08:
+				break
+			ch = nh
+			pts.append({"dir": cur, "h": ch})
+		while pts.size() > 4:
+			var a1: float = float(pts[pts.size() - 3]["h"])
+			var a2: float = float(pts[pts.size() - 2]["h"])
+			var a3: float = float(pts[pts.size() - 1]["h"])
+			if a2 - a3 < 0.20 and a1 - a2 < 0.20:
+				pts.pop_back()
+			else:
+				break
+		var drop2: float = float(pts[0]["h"]) - float(pts[pts.size() - 1]["h"])
+		if drop2 < CLIFF_FALL_MIN_DROP or pts.size() < 4:
+			continue
+		best_score = score
+		var top: Vector3 = pts[0]["dir"]
+		var bot: Vector3 = pts[pts.size() - 1]["dir"]
+		var fall: Vector3 = bot - top
+		fall = fall - top * fall.dot(top)
+		fall = fall.normalized() if fall.length() > 1e-7 else e0
+		var side: Vector3 = top.cross(fall).normalized()
+		best = {"top": top, "bottom": bot, "top_h": float(pts[0]["h"]), "bottom_h": float(pts[pts.size() - 1]["h"]),
+			"drop": drop2, "side": side, "points": pts, "score": score}
+	return best
+
+
+## The ribbon arrays for one fall site in planet-relative coordinates
+## (verts, uvs, normals, indices) -- a quad strip down the fall line.
+static func waterfall_ribbon_arrays(site: Dictionary, radius: float = ROCK_FIELD_RADIUS) -> Array:
+	var pts: Array = site.get("points", [])
+	var side: Vector3 = site.get("side", Vector3.ZERO)
+	if pts.size() < 2 or side == Vector3.ZERO:
+		return []
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var norms := PackedVector3Array()
+	var idx := PackedInt32Array()
+	var n: int = pts.size()
+	for i in range(n):
+		var dd: Vector3 = pts[i]["dir"]
+		var hh: float = float(pts[i]["h"])
+		var t: float = float(i) / float(n - 1)
+		var w: float = CLIFF_FALL_WIDTH_M * (1.0 + 0.35 * t)
+		var a: float = w / radius
+		var dl: Vector3 = dd.rotated(side, a).normalized()
+		var dr: Vector3 = dd.rotated(side, -a).normalized()
+		verts.append(dl * (radius + hh + 0.30))
+		verts.append(dr * (radius + hh + 0.30))
+		uvs.append(Vector2(0.0, t))
+		uvs.append(Vector2(1.0, t))
+		norms.append(dd)
+		norms.append(dd)
+	for i in range(n - 1):
+		var a0: int = i * 2
+		idx.append(a0)
+		idx.append(a0 + 1)
+		idx.append(a0 + 2)
+		idx.append(a0 + 1)
+		idx.append(a0 + 3)
+		idx.append(a0 + 2)
+	return [verts, uvs, norms, idx]
 
 
 ## The NATURAL analytic raw field (shelf -> land -> hills -> mountains
@@ -2168,6 +2546,44 @@ static func splat_skin_from(gs: GroundSample, world_seed: PackedByteArray, lift:
 		w_dirt *= keep_alt
 		w_sand *= keep_alt
 		w_rock = w_rock + (1.0 - w_rock) * f_alt_rock * 0.85
+	# T149 ROCK OUTCROPS: the shape law's outcrop patches break bare rock
+	# through the soil on steep ground and ridge tops (the splat's rock layer
+	# is the same stone family the rock field uses, and the tint leans to the
+	# dry-stone colour below, so a field stone and an outcrop are one geology).
+	var f_out: float = 0.0
+	if alt_h > 1.0 and d.angle_to(SPAWN_CENTER) > SPAWN_APRON_OUTER_ANG:
+		var shp: Vector3 = shape_weights(d, world_seed)
+		if shp.z > 0.001:
+			f_out = clampf(shp.z * maxf(smoothstep(0.26, 0.58, steep), smoothstep(22.0, 70.0, alt_h) * 0.85), 0.0, 1.0)
+			var keep_o: float = 1.0 - f_out * 0.88
+			w_grass *= keep_o
+			w_dirt *= keep_o
+			w_sand *= keep_o
+			w_rock = w_rock + (1.0 - w_rock) * f_out * 0.88
+	# T149 SANDY BEACH STRIP: a pale sand strip at the sea water edge
+	# (0 .. BEACH_STRIP_M above the sea line, low slope only, noise broken).
+	var beach: float = 0.0
+	var above_sea: float = lift - sea
+	if above_sea > -0.35 and above_sea < BEACH_STRIP_M and d.angle_to(SPAWN_CENTER) > SPAWN_APRON_OUTER_ANG:
+		beach = (1.0 - smoothstep(BEACH_STRIP_M * 0.55, BEACH_STRIP_M, above_sea)) \
+			* (1.0 - smoothstep(0.14, 0.38, steep)) \
+			* (0.72 + 0.28 * _vnoise(d, _seed_salt(world_seed, "beach_strip"), 140.0))
+		beach = clampf(beach, 0.0, 1.0)
+		var keep_b: float = 1.0 - beach * 0.80
+		w_grass *= keep_b
+		w_dirt *= keep_b
+		w_rock *= keep_b
+		w_sand = w_sand + (1.0 - w_sand) * beach * 0.80
+	# T149 STONE SLOPE IN ONE RIVER VALLEY: the seeded valley's banks read as
+	# broken stone (rock + scree) on the slopes above the channel.
+	var sv: float = river_stone_valley(d, world_seed)
+	if sv > 0.001:
+		var st_valley: float = sv * smoothstep(0.10, 0.42, steep)
+		var keep_v: float = 1.0 - st_valley * 0.55
+		w_grass *= keep_v
+		w_dirt *= keep_v
+		w_sand *= keep_v
+		w_rock = w_rock + (1.0 - w_rock) * st_valley * 0.55
 	var aux: Vector2 = Vector2(0.0, 1.0)
 	# THE SNOWLINE (same law: temperature, spawn apron dry-green).
 	aux.x = snow_cover(d, gs.temperature) * 0.85
@@ -2192,9 +2608,21 @@ static func splat_skin_from(gs: GroundSample, world_seed: PackedByteArray, lift:
 	# THE EXTRA LAYERS (litter, scree): shares of the same weight budget,
 	# taken out of the four base layers at the end so the six sum to one.
 	var extra: Vector2 = _extra_layer_shares(gs.biome_weights, steep, f_alt_rock)
+	if sv > 0.001:
+		extra.y = clampf(maxf(extra.y, sv * 0.50 * smoothstep(0.08, 0.34, steep)), 0.0, LAYER_EXTRA_MAX)
+		extra.x = clampf(extra.x, 0.0, maxf(0.0, LAYER_EXTRA_MAX - extra.y))
+	if f_out > 0.001:
+		# T149: the outcrop patch is bare rock, not scree: the extra shares
+		# give way so an outcrop reads as stone, not as loose debris.
+		var rel_o: float = 1.0 - f_out * 0.75
+		extra.x *= rel_o
+		extra.y *= rel_o
 	var keep: float = 1.0 - extra.x - extra.y
 	# THE BIOME TINT + WETNESS: read once from the sample fields (pure).
-	var tint: Color = biome_tint_from(gs, lift, maxf(f_rock, f_alt_rock * 0.85), extra.y, aux.x)
+	var tint: Color = biome_tint_from(gs, lift, maxf(maxf(f_rock, f_alt_rock * 0.85), maxf(f_out, sv * 0.6)), extra.y, aux.x)
+	if beach > 0.0:
+		# The beach strip leans pale sand; the biome edge blend softens the lip.
+		tint = Color(lerpf(tint.r, 1.11, beach * 0.70), lerpf(tint.g, 1.04, beach * 0.70), lerpf(tint.b, 0.86, beach * 0.70), tint.a)
 	# THE ROAD LAW TINT: the cartway reads packed earth (dirt skin).
 	var road_state: Vector3 = gs.road_state
 	if road_state.x > 0.0 and d.angle_to(SPAWN_CENTER) >= SPAWN_APRON_OUTER_ANG:
@@ -2327,9 +2755,10 @@ static func water_table(d: Vector3, world_seed: PackedByteArray) -> float:
 static var _water_table_cache = SECTOR_CACHE.new()
 static func water_table_raw(d: Vector3, world_seed: PackedByteArray) -> float:
 	d = d.normalized()
-	var cached = _water_table_cache.get_value(d, world_seed)
-	if cached != null:
-		return float(cached)
+	if _shape_bypass == 0:
+		var cached0 = _water_table_cache.get_value(d, world_seed)
+		if cached0 != null:
+			return float(cached0)
 	var salt: int = _seed_salt(world_seed, "hydro_table")
 	var sea: float = sea_level(world_seed)
 	var base: float = _vnoise(d, salt, 2.0)
@@ -2340,7 +2769,8 @@ static func water_table_raw(d: Vector3, world_seed: PackedByteArray) -> float:
 	var perch: float = smoothstep(SWAMP_T - 0.2, SWAMP_T + 0.1, moist) \
 		* Hydro.TABLE_PERCH * maxf(_terrain_height_base(d, world_seed) - sea, 0.0)
 	var out: float = sea - 4.0 + raw * 14.0 + lift * moist + perch
-	_water_table_cache.set_value(d, world_seed, out)
+	if _shape_bypass == 0:
+		_water_table_cache.set_value(d, world_seed, out)
 	return out
 
 
@@ -2779,6 +3209,10 @@ class RiverSpec:
 ## IMPORTANT: springs/pathing read the BASE heightfield only (the
 ## carve law reads THEM -- no cycle back).
 static func river_springs(world_seed: PackedByteArray) -> Array:
+	# T149: the river network is traced on the PRE-SHAPE land field (the shape
+	# delta fades out along the river corridors), so the specs, their drops and
+	# the carved beds stay identical to the pre-shape hydrology.
+	_shape_bypass += 1
 	var salt: int = _seed_salt(world_seed, "hydro_springs")
 	var out: Array = []
 	for i in range(24):
@@ -2838,6 +3272,7 @@ static func river_springs(world_seed: PackedByteArray) -> Array:
 		spec.seam_bound_ang = half_spread + 2.0 * max_seg + 1e-3
 		spec.bound_ang = max_rad + 0.02 * max_rad + 1e-4
 		out.append(spec)
+	_shape_bypass -= 1
 	return out
 
 
