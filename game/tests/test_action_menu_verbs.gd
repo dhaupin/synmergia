@@ -26,7 +26,7 @@ const TooltipLib = preload("res://ui/targeting/target_tooltip.gd")
 const MenuLib = preload("res://ui/components/action_menu.gd")
 const Entity = preload("res://core/entities/entity.gd")
 
-const RECORDS := ["player", "enemy", "npc", "ankh", "gateway", "loot", "dwelling", "bout_stone"]
+const RECORDS := ["player", "enemy", "npc", "ankh", "gateway", "loot", "bout_stone"]
 
 var _pass := 0
 var _fail := 0
@@ -71,7 +71,6 @@ func _run() -> void:
 	_expect_exact("ankh", ["use", "ankh_set", "ankh_info"], "an ankh is use plus its two world verbs")
 	_expect_exact("loot", ["loot", "pass"], "a drop is loot plus pass")
 	_expect_exact("enemy", ["attack", "spell"], "an enemy is attack plus spell (no schema verbs yet)")
-	_expect_exact("dwelling", ["use"], "an object is use")
 
 	print("--- the vocabulary covers the registry ---")
 	var registry: Dictionary = _tm.get("_actions")

@@ -10,6 +10,7 @@ set -e
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 OUT_GLB="/tmp/synmergia_smoke_cube.glb"
+SMOKE_GLB="${ROOT_DIR}/game/blender_smoke_cube.glb"
 
 if ! command -v blender >/dev/null 2>&1; then
 	echo "[smoke] blender not installed. Install with:"
@@ -31,8 +32,7 @@ fi
 echo "[smoke]     exported $(du -h "${OUT_GLB}" | cut -f1)"
 
 echo "[smoke] 2/3 copying into godot project..."
-mkdir -p "${ROOT_DIR}/game/data/models/blocks"
-cp "${OUT_GLB}" "${ROOT_DIR}/game/data/models/blocks/block_ref_cube.glb"
+cp "${OUT_GLB}" "${SMOKE_GLB}"
 
 echo "[smoke] 3/3 loading via headless godot..."
 cd "${ROOT_DIR}/game"
@@ -45,7 +45,8 @@ if grep -qE "SCRIPT ERROR|Parse Error|Failed to load" /tmp/godot_import.log; the
 	exit 1
 fi
 
-if [ -f "res://data/models/blocks/block_ref_cube.glb" ] || [ -f "${ROOT_DIR}/game/data/models/blocks/block_ref_cube.glb" ]; then
+if [ -f "${SMOKE_GLB}" ]; then
+	rm -f "${SMOKE_GLB}" "${SMOKE_GLB}.import"
 	echo "[smoke] PASS: blender -> glb -> godot pipeline healthy"
 else
 	echo "[smoke] FAIL: glb not present after import"

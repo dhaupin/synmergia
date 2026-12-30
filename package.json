@@ -7,7 +7,8 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 3000",
     "sync:data": "tsx scripts/sync_godot_data.ts",
-    "check:data": "tsx scripts/sync_godot_data.ts --check",
+    "check:leaf-manifest": "node --import tsx scripts/check_leaf_manifest.mjs",
+    "check:data": "tsx scripts/sync_godot_data.ts --check && node --import tsx scripts/check_leaf_manifest.mjs",
     "smoke:3d": "sh ./scripts/blender_smoke_test.sh",
     "build": "npm run sync:data && npm run verify:codex && tsc && node scripts/prestruct-build.mjs",
     "build:web": "npm run sync:data && npm run verify:codex && tsc && vite build",

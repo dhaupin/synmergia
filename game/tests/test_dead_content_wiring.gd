@@ -78,6 +78,7 @@ func _run() -> void:
 	_check_sink_namespace()
 	_check_round8_wiring(ds)
 	_check_round9_cuts_and_leaves(ds)
+	_check_round10_cuts(ds)
 	_check_cut_rows(ds)
 
 
@@ -353,7 +354,7 @@ func _check_round9_cuts_and_leaves(ds) -> void:
 	if sp != null:
 		for cut_param in ["boss_defeated", "respawn_rate_modifier", "season_active", "world_event_active"]:
 			_check(sp.get_definition(cut_param) == null, "parameter %s is not loaded" % cut_param)
-		# The six remaining roots records are pure runtime-config leaves with
+		# The four remaining roots records are pure runtime-config leaves with
 		# named readers; assert their real reader sees them.
 		for live_param in ["disabled_content_packs", "level_cap_override", "xp_ratio_override"]:
 			var d = sp.get_definition(live_param)
@@ -362,12 +363,46 @@ func _check_round9_cuts_and_leaves(ds) -> void:
 		_check(cp != null and cp.DISABLED_PARAM == "disabled_content_packs", "ContentPacks reads the disabled_content_packs leaf")
 	if osr != null:
 		_check(osr.get_ttl_for_type("dungeon") == 300000, "OpenSeedRegistry reads dungeon TTL 300000 from its leaf")
-		_check(osr.get_ttl_for_type("arena") == 180000, "OpenSeedRegistry reads arena TTL 180000 from its leaf")
-		_check(osr.get_ttl_for_type("raid") == 300000, "OpenSeedRegistry reads raid TTL 300000 from its leaf")
 	# No runtime data record names a cut calibration or parameter id.
 	var refs: Array = []
 	_scan_data("res://data", ["calibration_local", "calibration_world", "calibration_system", "calibration_galaxy", "calibration_universe", "boss_defeated", "respawn_rate_modifier", "season_active", "world_event_active"], refs)
 	_check(refs.is_empty(), "no data record references a cut round 9 id (%s)" % str(refs))
+
+
+func _check_round10_cuts(ds) -> void:
+	# Round 10 dead-reader cuts: a light source with no light system, a
+	# calibration block record no runtime places, a target schema entity type
+	# 8 never reaches, two QoS gates no action string calls, and two instance
+	# TTL leaves no runtime register() selects.
+	var cut_paths := [
+		"items/item_tallow_candle.tres", "models/blocks/block_ref_cube.tres",
+		"targets/target_dwelling.tres",
+		"security/gates/gate_qos_trade.tres", "security/gates/gate_qos_item_action.tres",
+		"roots/world/instance_types/arena.tres", "roots/world/instance_types/raid.tres",
+	]
+	var still_there: Array = []
+	for rel in cut_paths:
+		if ResourceLoader.exists("res://data/" + str(rel)):
+			still_there.append(rel)
+	_check(still_there.is_empty(), "all 7 round 10 cut records are absent (%s)" % str(still_there))
+	_check(ds.get_item("item_tallow_candle") == null, "item_tallow_candle is not loaded")
+	_check(ds.get_model("block_ref_cube") == null, "block_ref_cube record is not loaded")
+	var tm = root.get_node_or_null("TargetingManager")
+	_check(tm != null, "TargetingManager present")
+	if tm != null:
+		_check(tm.get_schema("dwelling") == null, "target_dwelling schema is gone")
+	var gate = root.get_node_or_null("GateService")
+	_check(gate != null, "GateService present")
+	if gate != null:
+		var rules: Dictionary = gate.get_all_rules()
+		_check(not rules.has("qos|trade"), "gate_qos_trade is not loaded")
+		_check(not rules.has("qos|item_action"), "gate_qos_item_action is not loaded")
+		_check(rules.size() == 13, "13 live security gate rules load (%d)" % rules.size())
+	var osr = root.get_node_or_null("OpenSeedRegistry")
+	_check(osr != null, "OpenSeedRegistry present")
+	if osr != null:
+		_check(osr.get_ttl_for_type("arena") == 300000, "arena TTL falls back to the 300000 default after its leaf cut")
+		_check(osr.get_ttl_for_type("raid") == 300000, "raid TTL falls back to the 300000 default after its leaf cut")
 
 
 func _check_cut_rows(ds) -> void:
