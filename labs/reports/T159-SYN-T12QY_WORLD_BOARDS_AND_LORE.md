@@ -288,6 +288,15 @@ Gate results (run before the PR):
   895 runnable tests on disk, 56 pinned untriaged; new
   `probe_boards_lore_frames` pinned as a pixel receipt).
 - Web export pack (`--export-pack "Web Default"`): DONE (pack removed after).
+- CI shard guards followed up: the 15 new quests use `max_level = 10` (the
+  level-curve content gate), the board row gap uses `UIStyles.space("xs")`,
+  the two new `get_zone` call sites are judged in `scripts/zone_call_sites.txt`,
+  the new panels are surveyed in `test_panel_a11y.gd`, and
+  `test_world_copy_receipt.gd` pins the Deep Warden tree at 21 nodes. The
+  focused guard rerun (`test_level_curve`, `test_ui_theme`,
+  `test_zone_call_sites`, `test_world_copy_receipt`, `test_panel_a11y`,
+  `test_room_afk_damage`) passed 6/0, and `test_room_afk_damage` passed six
+  consecutive standalone reruns.
 
 ## 8. Honest limits and what a human should check
 
