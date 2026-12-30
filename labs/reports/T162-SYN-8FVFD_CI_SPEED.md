@@ -317,3 +317,35 @@ after, which is why this was invisible locally.
 This is the honest-gate problem in miniature: a gate that fails at random
 teaches lanes to re-run until green. The fix removes environmental noise from a
 window; it does not weaken the assertion (it is the same `== 1`).
+
+## Appendix 2: the second run found a second real race, with a proven mechanism
+
+The re-run (after the whiff fix) went red on a *different* group and a
+*different* test -- `test_room_afk_damage`, `godot (g4)`, `103 passed, 1
+failed`:
+
+```
+FAIL: D the real Clockwork Saint lands one non-lethal blow and does not move
+the hero -- hit after 600 frames, dealt 0 (HP 190 -> 190 of 190), quiet HP 190,
+moved 121.000 m, boss level freed, boss state none
+```
+
+`boss level freed` is the tell: the boss was **destroyed**, so no blow could
+land. Leg D deliberately ages the dungeon session PAST the 90 s window before
+the blow that is supposed to reset it, and `InstanceService`'s sweep is a **5 s
+wall Timer**. On a loaded runner the boss's 600 physics frames take far longer
+than 5 s of wall, so the sweep fires inside the armed window, closes the room,
+frees the boss, and the remaining ~590 frames are spent swinging at nothing;
+`moved 121.000 m` is the sweep's return-home, not a push.
+
+**Proven, not inferred.** Shortening that Timer to 0.05 s reproduces the CI line
+byte for byte on the unchanged test. With the fix (pause the Timer for the armed
+window, resume after leg E asks the sweep directly) the SAME harness passes.
+Locally the blow lands in under a second, which is why 3/3 isolated runs were
+green -- the race needs the wall clock to be slow relative to the boss's
+approach.
+
+Two runs, two different load-sensitive tests, both proven and both fixed
+without weakening an assertion. That is the shape of the "merge with weaker
+evidence" problem this lane exists to fix: an `all`-selection gate on a 2-core
+runner was red at random, so re-running until green was the rational response.

@@ -19284,6 +19284,17 @@ not orphaned; off `cairn` at `932919ac`, rebased onto `50a03576` in round 2.
    and the assertion is still `== 1`. Not this PR's code, but a gate that fails
    at random is not an honest gate, so it is fixed here.
 
+9. **THE SECOND RUN FOUND A SECOND REAL RACE, PROVEN.** `godot (g4)` failed
+   `test_room_afk_damage` leg D with `dealt 0 ... moved 121.000 m, boss level
+   freed`: leg D ages the dungeon session PAST the 90 s window before the blow
+   that resets it, and the sweep is a 5 s WALL Timer, so on a loaded runner it
+   fires inside the armed window, closes the room, frees the boss, and the leg
+   waits 600 frames on an empty room (the 121 m is the return home). Shortening
+   that Timer to 0.05 s reproduces the CI line byte for byte on the unchanged
+   test; pausing it for the armed window (resumed after leg E calls the sweep
+   door itself) passes the SAME harness. Two runs, two load-sensitive tests,
+   both proven, both fixed, neither assertion weakened.
+
 Local receipts: smoke 26/26 (122 s), `--lint-sets` OK, docs links OK (427
 files), every workflow file parses, `--count --set all` = 831.
 
