@@ -1,12 +1,20 @@
-# test_world_place_stories.gd - THE PLACE STORIES RECEIPT (T151):
+# test_world_place_stories.gd - THE PLACE STORIES RECEIPT (T151 + T152):
 #
-#   A. LORE BEATS: four speakers in four zones each have a new talk node
-#      reached from their existing tree, in their own voice, 2 to 4 lines,
-#      about a place that exists as real data:
+#   A. LORE BEATS: ten speakers have a talk node reached from their existing
+#      tree, in their own voice, 2 to 4 lines, about a place that exists as
+#      real data. Round 17 (T151) added four:
 #        Deep Warden (deep_warden_greeting node 12) -> Gloamwood Depths
 #        Village Elder (village_elder_greeting node 10) -> Haven Coliseum
 #        Concord Herald (concord_herald_intro node 5) -> The Sundered Valley
 #        Mag the Salvor (sundered_salvor_talk node 11) -> The Sunken Vault
+#      Round 18 (T152) adds two voices for each of the three places that were
+#      still unnamed, on different trees and nodes:
+#        Deep Warden (deep_warden_greeting node 13) + Herbalist
+#          (village_herbalist_intro node 13) -> Root Camp
+#        Old Brack (sundered_ferry_talk node 10) + Haven Tidewright
+#          (tidewright_fenwick_intro node 6) -> Gull Island
+#        Concord Herald (concord_herald_intro node 6) + Strand Keeper
+#          (strand_keeper_greeting node 8) -> Dark Highlands
 #      Each node carries `place_id` naming its ZoneData record. The node
 #      resolves from node 0 at runtime, the ZoneData record exists, its
 #      world_content lore row exists and names the same place, and the
@@ -15,15 +23,13 @@
 #   B. THE GRAPH EDGE: relations.json declares the optional nested edge
 #      `dialogues.nodes.place_id -> zones/biomes` (following the
 #      dialogue_variants.lore_zone pattern), has 0 baselines, and each of the
-#      four beats holds a place_id that resolves to a real zone (the codex
-#      graph test pins the four built links).
-#   C. THE CALLBACK, ONCE, WITH DETAIL: the seven hint_return "arrived"
-#      callbacks all fire once per choice and then greet again. The five
-#      single-row callbacks (Deep Warden, Village Elder, Concord Herald, Mag,
-#      Haven Tidewright) carry {hinted_detail} filled from the arrived place's
-#      own lore row, so the callback names a true detail of that place. Old
-#      Brack and the Haven Jeweler keep their round 16 rows without the
-#      detail clause.
+#      ten beats holds a place_id that resolves to a real zone (the codex
+#      graph test pins the built links).
+#   C. THE CALLBACK, ONCE, WITH DETAIL: all seven hint_return "arrived"
+#      callbacks (Deep Warden, Village Elder, Concord Herald, Old Brack,
+#      Haven Jeweler, Mag, Haven Tidewright) fire once per choice and then
+#      greet again. Each carries {hinted_detail} filled from the arrived
+#      place's own lore row, so every walk-next speaker names a true detail.
 #   D. UNTOUCHED: the round 16 alternates (variant_*_next_place_b) and the six
 #      T138 hint rows keep their priority, visit ordinal, placeholders and
 #      node wiring.
@@ -50,7 +56,26 @@ const BEATS := [
 	{"tree": "sundered_salvor_talk", "speaker": "Mag", "node": 11, "from": 0,
 		"choice": "What lies under the old coast road?", "place_id": "zone_dungeon_sunken_vault",
 		"place_title": "The Sunken Vault", "words": ["flooded", "ledger"]},
+	{"tree": "deep_warden_greeting", "speaker": "Deep Warden", "node": 13, "from": 0,
+		"choice": "What is the Root Camp?", "place_id": "zone_deep_root_camp",
+		"place_title": "The Root Camp", "words": ["strata-lit", "hearth", "tides"]},
+	{"tree": "village_herbalist_intro", "speaker": "Herbalist", "node": 13, "from": 0,
+		"choice": "What do you know of the Root Camp?", "place_id": "zone_deep_root_camp",
+		"place_title": "The Root Camp", "words": ["strata-lit", "hearth", "Warden"]},
+	{"tree": "sundered_ferry_talk", "speaker": "Old Brack", "node": 10, "from": 0,
+		"choice": "What is Gull Island?", "place_id": "zone_gull_island",
+		"place_title": "Gull Island", "words": ["volcanic", "basalt", "moor pin"]},
+	{"tree": "tidewright_fenwick_intro", "speaker": "Haven Tidewright", "node": 6, "from": 0,
+		"choice": "What do you know of Gull Island?", "place_id": "zone_gull_island",
+		"place_title": "Gull Island", "words": ["volcanic", "basalt", "moor pin"]},
+	{"tree": "concord_herald_intro", "speaker": "Concord Herald", "node": 6, "from": 0,
+		"choice": "What does the Concord keep of the Dark Highlands?", "place_id": "zone_dark_highlands",
+		"place_title": "Dark Highlands", "words": ["cairn-marked", "Akkan", "Convergence"]},
+	{"tree": "strand_keeper_greeting", "speaker": "Strand Keeper", "node": 8, "from": 0,
+		"choice": "What does the ledger say of the Dark Highlands?", "place_id": "zone_dark_highlands",
+		"place_title": "Dark Highlands", "words": ["cairn-marked", "Akkan", "Convergence"]},
 ]
+const PAIR_PLACES := ["zone_deep_root_camp", "zone_gull_island", "zone_dark_highlands"]
 const HINT_SPEAKERS := [
 	{"tree": "deep_warden_greeting", "speaker": "Deep Warden", "node": 11,
 		"back": "variant_warden_hint_back", "detail": true},
@@ -59,9 +84,9 @@ const HINT_SPEAKERS := [
 	{"tree": "concord_herald_intro", "speaker": "Concord Herald", "node": 4,
 		"back": "variant_herald_hint_back", "detail": true},
 	{"tree": "sundered_ferry_talk", "speaker": "Old Brack", "node": 9,
-		"back": "variant_ferryman_hint_back", "detail": false},
+		"back": "variant_ferryman_hint_back", "detail": true},
 	{"tree": "jeweler_haven_intro", "speaker": "Haven Jeweler", "node": 5,
-		"back": "variant_jeweler_hint_back", "detail": false},
+		"back": "variant_jeweler_hint_back", "detail": true},
 	{"tree": "sundered_salvor_talk", "speaker": "Mag", "node": 9,
 		"back": "variant_salvor_hint_back", "detail": true},
 	{"tree": "tidewright_fenwick_intro", "speaker": "Haven Tidewright", "node": 5,
@@ -162,7 +187,7 @@ func _run() -> void:
 
 	# --- A. LORE BEATS RESOLVE THEIR PLACE RECORDS --------------------------
 	var bad_beats: Array = []
-	var seen_places := {}
+	var place_trees := {}
 	for spec in BEATS:
 		var tree := str(spec.tree)
 		var tree_res = dlg.get_dialogue(tree)
@@ -186,7 +211,7 @@ func _run() -> void:
 		if text.find(str(spec.place_title)) < 0:
 			bad_beats.append("%s does not name the place" % tree)
 		for word in spec.words:
-			if text.to_lower().find(str(word)) < 0:
+			if text.to_lower().find(str(word).to_lower()) < 0:
 				bad_beats.append("%s missing '%s'" % [tree, str(word)])
 		var zone = ds.get_zone(str(spec.place_id))
 		if zone == null or str(zone.display_name) != str(spec.place_title):
@@ -198,9 +223,11 @@ func _run() -> void:
 			bad_beats.append("%s lore/detail empty" % tree)
 		elif overview.to_lower().find(detail.to_lower()) < 0 or detail.length() >= overview.length():
 			bad_beats.append("%s detail not a trimmed true part of overview" % tree)
-		if seen_places.has(str(spec.place_id)) or str(spec.place_id) == str(spec.tree):
-			bad_beats.append("%s duplicate place" % tree)
-		seen_places[str(spec.place_id)] = true
+		if str(spec.place_id) == str(spec.tree):
+			bad_beats.append("%s place_id is a tree" % tree)
+		if not place_trees.has(str(spec.place_id)):
+			place_trees[str(spec.place_id)] = []
+		(place_trees[str(spec.place_id)] as Array).append("%s@%d" % [tree, beat_node])
 		# The beat is reached from the speaker's existing tree at runtime.
 		var from_ci := _choice_index_for(tree_res, int(spec.from), str(spec.choice))
 		if from_ci < 0:
@@ -217,8 +244,15 @@ func _run() -> void:
 					bad_beats.append("%s runtime beat mismatch" % tree)
 				dlg.end_dialogue()
 		print("  BEAT %s: %s" % [str(spec.speaker), text])
+	for pid in PAIR_PLACES:
+		var entries: Array = place_trees.get(str(pid), [])
+		if entries.size() != 2:
+			bad_beats.append("%s has %d beats (want 2)" % [str(pid), entries.size()])
+		elif str(entries[0]) == str(entries[1]) or str(entries[0]).split("@")[0] == str(entries[1]).split("@")[0]:
+			bad_beats.append("%s needs two different trees/nodes" % str(pid))
 	_check(bad_beats.is_empty(),
-		"four speakers in four zones each speak a 2-4 line beat about a real, resolved place record", str(bad_beats))
+		"ten speakers each speak a 2-4 line beat about a real, resolved place record; each new place has two voices in different trees and nodes",
+		str(bad_beats))
 
 	# --- B. THE GRAPH EDGE --------------------------------------------------
 	var edge_ok := false
@@ -240,7 +274,7 @@ func _run() -> void:
 			if pid != "" and ds.get_zone(pid) != null:
 				resolved_edges.append("%s->%s" % [str(spec.tree), pid])
 	_check(edge_ok and baselines_ok and resolved_edges.size() == BEATS.size(),
-		"relations.json declares dialogues.nodes.place_id -> zones/biomes and all four beats resolve",
+		"relations.json declares dialogues.nodes.place_id -> zones/biomes and all ten beats resolve",
 		str(resolved_edges))
 
 	# --- Setup the local player body and ledger -----------------------------
@@ -321,7 +355,7 @@ func _run() -> void:
 			call_bad.append("%s callback fired twice" % tree)
 		dlg.end_dialogue()
 	_check(call_bad.is_empty(),
-		"each of the seven hint callbacks fires once per choice; five name a true detail of the arrived place",
+		"each of the seven hint callbacks fires once per choice and names a true detail of the arrived place",
 		str(call_bad))
 	_check(detail_clause.to_lower().find("wide, quiet meadow") >= 0 and detail_clause.length() < 80,
 		"the callback detail clause is a short true part of the arrived place's lore row", detail_clause)

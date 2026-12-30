@@ -11,4 +11,4 @@ node_index = 0
 speaker = "Old Brack"
 priority = 3
 visit_ordinal = 1
-text = "You took the road I named -- {hinted_place}. Dry ground under your boots and a story for the crossing. I will take that trade."
+text = "You took the road I named -- {hinted_place} -- {hinted_detail}. Dry ground under your boots and a story for the crossing. I will take that trade."
