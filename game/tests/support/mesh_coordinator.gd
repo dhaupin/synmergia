@@ -1,0 +1,221 @@
+## mesh_coordinator.gd -- the coordinator process of the scale round 4 item 3
+## mesh harness (T144-SYN-EMGD9).
+##
+## Runs the REAL CoordinatorService autoload bound to the TCP mesh broker
+## (SHARD_BUS_BACKEND=tcp, START_MODE=coordinator) and calls its
+## coordinator_tick() at 20 Hz (--tick_ms=50). Each tick ingests mesh
+## registrations, drains the shards' route requests from coordinator:route,
+## resolves the destination shard (roster or explicit target) and publishes
+## the routed envelope to coordinator:shard:<target>. The coordinator does NOT
+## serve ENet seats: it only routes cross-shard traffic.
+##
+## Args:
+##   --shards=2 --hold=35 --tick_ms=50 --mem_every_ms=5000
+##
+## Prints:
+##   COORDINATOR READY pid, bus, budget_ms, tick_ms, shards_expected,
+##                     route_topic
+##   COORDINATOR MEM t, rss_kb, shards, roster, routed, dropped
+##   COORDINATOR RESULT pid, bus, ticks, tick_us, tick_p50_us, tick_p99_us,
+##                     tick_max_us, tick_over_budget, budget_ms,
+##                     tick_gap_max_us, routed_total, dropped_total,
+##                     by_player_total, by_shard_total, roster_messages,
+##                     batch_max, shards_seen, roster_peak, registered_shards,
+##                     roster_players, shard_ids, rss_kb, rss_peak_kb, wall_ms
+extends SceneTree
+
+const TICK_BUDGET_US: int = 50000
+
+var _coord
+var _shards_expected: int = 2
+var _hold_sec: int = 35
+var _tick_ms: int = 50
+var _mem_every_ms: int = 5000
+var _tick_us: Array = []
+## Ticks that actually processed cross-shard route traffic (routed or dropped).
+## The target-load p50/p99 are reported over THESE ticks; tick_p50/tick_p99
+## stay the all-tick figures (boot, idle and drain ticks included).
+var _route_tick_us: Array = []
+var _route_over_budget: int = 0
+var _prev_tick_us: int = 0
+var _tick_gap_max_us: int = 0
+var _over_budget: int = 0
+var _shards_seen: int = 0
+var _roster_peak: int = 0
+## Early exit: once every expected shard has registered and then all of them
+## have announced unregister (registered_shards == 0), stay a short grace
+## window and exit. This does not depend on process boot time, so a slow
+## runner never cuts the coordinator off before its shards finish.
+var _all_gone_since_ms: int = -1
+var _mem_samples: int = 0
+var _next_mem_ms: int = 0
+var _rss_kb: int = -1
+var _rss_peak_kb: int = -1
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	var args: Dictionary = _args()
+	_shards_expected = int(args.get("shards", "2"))
+	_hold_sec = int(args.get("hold", "35"))
+	_tick_ms = int(args.get("tick_ms", "50"))
+	if _tick_ms < 1:
+		_tick_ms = 50
+	_mem_every_ms = int(args.get("mem_every_ms", "5000"))
+	await process_frame
+	await process_frame
+	_coord = root.get_node_or_null("CoordinatorService")
+	if _coord == null:
+		print("COORDINATOR REFUSED: no CoordinatorService autoload")
+		quit(1)
+		return
+	if not _coord.has_method("coordinator_tick") or not _coord.has_method("get_coordinator_stats"):
+		print("COORDINATOR REFUSED: CoordinatorService has no coordinator_tick/get_coordinator_stats")
+		quit(1)
+		return
+	var bus = _coord.bus()
+	var bus_id: String = str(bus.get_id()) if bus != null else "none"
+	if bus == null or bus_id != "tcp":
+		print("COORDINATOR REFUSED: CoordinatorService bus is '%s', expected 'tcp'" % bus_id)
+		quit(1)
+		return
+	var stats0: Dictionary = _coord.get_coordinator_stats()
+	var budget_ms: float = float(stats0.get("budget_ms", 50.0))
+	var started_ms: int = Time.get_ticks_msec()
+	_next_mem_ms = started_ms
+	_snapshot_proc()
+	print("COORDINATOR READY pid=%d bus=%s budget_ms=%.1f tick_ms=%d shards_expected=%d route_topic=%s" % [
+		OS.get_process_id(), bus_id, budget_ms, _tick_ms, _shards_expected,
+		"coordinator:route"])
+
+	var deadline_ms: int = started_ms + int(_hold_sec) * 1000
+	var tick_usec: int = _tick_ms * 1000
+	var next_tick_us: int = Time.get_ticks_usec() + tick_usec
+	while Time.get_ticks_msec() < deadline_ms:
+		await process_frame
+		var now_us: int = Time.get_ticks_usec()
+		var now_ms: int = Time.get_ticks_msec()
+		if now_us >= next_tick_us:
+			if _prev_tick_us > 0:
+				var gap_us: int = now_us - _prev_tick_us
+				if gap_us > _tick_gap_max_us:
+					_tick_gap_max_us = gap_us
+			_prev_tick_us = now_us
+			next_tick_us += tick_usec
+			if next_tick_us < now_us - tick_usec:
+				next_tick_us = now_us + tick_usec
+			var t0: int = Time.get_ticks_usec()
+			var res: Dictionary = _coord.coordinator_tick()
+			var cost: int = Time.get_ticks_usec() - t0
+			_tick_us.append(cost)
+			var route_events: int = int(res.get("routed", 0)) + int(res.get("dropped", 0))
+			if route_events > 0:
+				_route_tick_us.append(cost)
+				if cost > TICK_BUDGET_US:
+					_route_over_budget += 1
+			if cost > TICK_BUDGET_US:
+				_over_budget += 1
+			var st: Dictionary = _coord.get_coordinator_stats()
+			var reg: int = int(st.get("registered_shards", 0))
+			if reg > _shards_seen:
+				_shards_seen = reg
+			var rp: int = int(st.get("roster_players", 0))
+			if rp > _roster_peak:
+				_roster_peak = rp
+			if _shards_expected > 0 and _shards_seen >= _shards_expected and reg == 0:
+				if _all_gone_since_ms < 0:
+					_all_gone_since_ms = now_ms
+				elif now_ms - _all_gone_since_ms >= 300:
+					break
+			else:
+				_all_gone_since_ms = -1
+		if now_ms >= _next_mem_ms:
+			_next_mem_ms = now_ms + _mem_every_ms
+			_sample_mem(now_ms - started_ms)
+		OS.delay_msec(1)
+
+	var wall_ms: int = Time.get_ticks_msec() - started_ms
+	_snapshot_proc()
+	var st_end: Dictionary = _coord.get_coordinator_stats()
+	_tick_us.sort()
+	_route_tick_us.sort()
+	var ticks: int = _tick_us.size()
+	var p50: int = _pct(_tick_us, 0.50)
+	var p99: int = _pct(_tick_us, 0.99)
+	var worst: int = int(_tick_us[ticks - 1]) if ticks > 0 else 0
+	var route_ticks: int = _route_tick_us.size()
+	var route_p50: int = _pct(_route_tick_us, 0.50)
+	var route_p99: int = _pct(_route_tick_us, 0.99)
+	var route_worst: int = int(_route_tick_us[route_ticks - 1]) if route_ticks > 0 else 0
+	var budget_final: float = float(st_end.get("budget_ms", budget_ms))
+	var ids_raw: Variant = st_end.get("shard_ids", [])
+	var ids_parts: Array = []
+	if ids_raw is Array:
+		for sid in ids_raw:
+			ids_parts.append(str(sid))
+	var shard_ids: String = ",".join(ids_parts)
+	if shard_ids == "":
+		shard_ids = "none"
+	print("COORDINATOR RESULT pid=%d bus=%s ticks=%d tick_us=%d tick_p50_us=%d tick_p99_us=%d tick_max_us=%d tick_over_budget=%d route_ticks=%d route_tick_p50_us=%d route_tick_p99_us=%d route_tick_max_us=%d route_tick_over_budget=%d budget_ms=%.1f tick_gap_max_us=%d routed_total=%d dropped_total=%d by_player_total=%d by_shard_total=%d roster_messages=%d batch_max=%d shards_seen=%d roster_peak=%d registered_shards=%d roster_players=%d shard_ids=%s rss_kb=%d rss_peak_kb=%d wall_ms=%d" % [
+		OS.get_process_id(), bus_id, ticks, ticks, p50, p99, worst,
+		_over_budget, route_ticks, route_p50, route_p99, route_worst,
+		_route_over_budget, budget_final, _tick_gap_max_us,
+		int(st_end.get("routed_total", 0)), int(st_end.get("dropped_total", 0)),
+		int(st_end.get("by_player_total", 0)), int(st_end.get("by_shard_total", 0)),
+		int(st_end.get("roster_messages", 0)), int(st_end.get("batch_max", 0)),
+		_shards_seen, _roster_peak, int(st_end.get("registered_shards", 0)),
+		int(st_end.get("roster_players", 0)), shard_ids, _rss_kb,
+		_rss_peak_kb, wall_ms])
+	quit(0)
+
+
+func _sample_mem(rel_ms: int) -> void:
+	_snapshot_proc()
+	_mem_samples += 1
+	var st: Dictionary = _coord.get_coordinator_stats()
+	print("COORDINATOR MEM t=%d rss_kb=%d shards=%d roster=%d routed=%d dropped=%d" % [
+		rel_ms, _rss_kb, int(st.get("registered_shards", 0)),
+		int(st.get("roster_players", 0)), int(st.get("routed_total", 0)),
+		int(st.get("dropped_total", 0))])
+
+
+func _pct(values: Array, fraction: float) -> int:
+	if values.is_empty():
+		return -1
+	var index: int = int(round(float(values.size() - 1) * fraction))
+	index = clampi(index, 0, values.size() - 1)
+	return int(values[index])
+
+
+func _snapshot_proc() -> void:
+	var f := FileAccess.open("/proc/self/status", FileAccess.READ)
+	if f == null:
+		return
+	while not f.eof_reached():
+		var line: String = f.get_line()
+		if line.begins_with("VmRSS:"):
+			_rss_kb = _first_int(line)
+		elif line.begins_with("VmHWM:"):
+			_rss_peak_kb = _first_int(line)
+
+
+func _first_int(line: String) -> int:
+	for token in line.split(" ", false):
+		if token.is_valid_int():
+			return int(token)
+	return -1
+
+
+func _args() -> Dictionary:
+	var out: Dictionary = {}
+	for raw in OS.get_cmdline_user_args():
+		var token: String = str(raw)
+		if not token.begins_with("--") or not token.contains("="):
+			continue
+		var body: String = token.substr(2)
+		var eq: int = body.find("=")
+		out[body.substr(0, eq)] = body.substr(eq + 1)
+	return out

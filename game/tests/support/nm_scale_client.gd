@@ -1,7 +1,13 @@
 ## nm_scale_client.gd -- ONE guest process holding K real ENet clients of the
 ## NetworkManager scale harness. Each peer is its own ENetMultiplayerPeer
-## socket on 127.0.0.1; several peers share this process so a 100-slot server
-## can be loaded from a handful of OS processes on a small host.
+## socket to --host (default 127.0.0.1; set a non-loopback address for a real
+## network link); several peers share this process so a 100-slot server can be
+## loaded from a handful of OS processes on a small host.
+##
+## Scale round 4 item 4 (T145-SYN-4BFK9): every connected peer's ENet link is
+## sampled for its own round-trip time (ENetPacketPeer.PEER_ROUND_TRIP_TIME
+## after ping(), in ms) and packet loss statistic, so the real-network harness
+## can report RTT beside join pacing over a non-loopback link.
 ##
 ## Each peer connects, drains every packet the server sends (counting bytes and
 ## packets), and -- with CHURN=1 -- repeatedly drops and rejoins while the
@@ -22,9 +28,10 @@
 ##
 ## Run it through `sh scripts/nm_scale_harness.sh`. Alone:
 ##   godot --headless --path game --script res://tests/support/nm_scale_client.gd \
-##     -- --port=18320 --index=0 --peers=8 --seconds=12 --churn=1
+##     -- --port=18320 --host=127.0.0.1 --index=0 --peers=8 --seconds=12 --churn=1
 ##
-## Prints one `CLIENT RESULT ...` line.
+## Prints one `CLIENT RESULT ...` line (including host=, rtt_p50_ms=,
+## rtt_p99_ms=, rtt_max_ms=, rtt_samples=, enet_loss_pct_max=).
 extends SceneTree
 
 const JOIN_TIMEOUT_MS: int = 10000
@@ -36,6 +43,7 @@ const POLL_DELAY_MS: int = 1
 const STATE_PKT_MIN: int = 128
 
 var _port: int = 18320
+var _host: String = "127.0.0.1"
 var _peers_count: int = 8
 var _seconds: float = 12.0
 var _churn: bool = true
@@ -70,6 +78,11 @@ var _overcap_admitted_attempts: int = 0
 ## (state heard) or refused (server disconnect with no state): the join queue
 ## wait, about join_queue_timeout_ms (+0.2 s disconnect grace) on a timeout.
 var _overcap_wait_ms_max: int = 0
+## ENet RTT samples (ms) and worst packet-loss statistic across all peers.
+var _rtt_samples: Array = []
+var _rtt_max_samples: int = 40000
+var _rtt_next_ms: int = 0
+var _enet_loss_pct_max: float = 0.0
 
 
 func _initialize() -> void:
@@ -79,6 +92,9 @@ func _initialize() -> void:
 func _run() -> void:
 	var args: Dictionary = _args()
 	_port = int(args.get("port", "18320"))
+	_host = str(args.get("host", "127.0.0.1")).strip_edges()
+	if _host == "":
+		_host = "127.0.0.1"
 	_index_text = str(args.get("index", "0"))
 	var index_num: int = int(_index_text) if _index_text.is_valid_int() else 0
 	_peers_count = int(args.get("peers", "8"))
@@ -143,6 +159,9 @@ func _run() -> void:
 					slot["admitted"] = false
 					slot["connected_at_ms"] = now
 					_connect_latencies.append(now - int(slot.get("connect_start_ms", now)))
+					var first_ref: ENetPacketPeer = peer.get_peer(1)
+					if first_ref != null:
+						first_ref.ping()
 					if _overcap:
 						_overcap_connected = true
 						slot["state_since_ms"] = now
@@ -205,6 +224,26 @@ func _run() -> void:
 			elif state == "gap":
 				if now - int(slot.get("state_since_ms", now)) >= int(slot.get("gap_ms", 250)):
 					_open_slot(slot, now)
+		# ENet link RTT and loss samples for every connected peer (5 Hz).
+		if now >= _rtt_next_ms:
+			_rtt_next_ms = now + 200
+			for i in range(_slots.size()):
+				var rslot: Dictionary = _slots[i]
+				var rpeer: ENetMultiplayerPeer = rslot.get("peer")
+				if rpeer == null or str(rslot.get("state", "")) != "connected":
+					continue
+				if rpeer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
+					continue
+				var ep: ENetPacketPeer = rpeer.get_peer(1)
+				if ep == null:
+					continue
+				ep.ping()
+				var rtt: float = float(ep.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME))
+				if rtt > 0.0 and _rtt_samples.size() < _rtt_max_samples:
+					_rtt_samples.append(rtt)
+				var loss: float = float(ep.get_statistic(ENetPacketPeer.PEER_PACKET_LOSS))
+				if loss > _enet_loss_pct_max:
+					_enet_loss_pct_max = loss
 		OS.delay_msec(POLL_DELAY_MS)
 
 	# End of the run: close everything still connected.
@@ -217,6 +256,12 @@ func _run() -> void:
 			slot["state"] = "closed"
 	_join_latencies.sort()
 	_connect_latencies.sort()
+	_rtt_samples.sort()
+	var r_p50: float = _pct_float(_rtt_samples, 0.50)
+	var r_p99: float = _pct_float(_rtt_samples, 0.99)
+	var r_worst: float = float(_rtt_samples[_rtt_samples.size() - 1]) \
+		if not _rtt_samples.is_empty() else -1.0
+	var r_count: int = _rtt_samples.size()
 	var p50: int = _pct(_join_latencies, 0.50)
 	var p99: int = _pct(_join_latencies, 0.99)
 	var worst: int = int(_join_latencies[_join_latencies.size() - 1]) \
@@ -230,9 +275,10 @@ func _run() -> void:
 	var cpu_ms: int = -1
 	if cpu_start_ms >= 0 and cpu_end_ms >= 0:
 		cpu_ms = max(0, cpu_end_ms - cpu_start_ms)
-	var line := "CLIENT RESULT index=%s pid=%d peers=%d joins=%d leaves=%d failures=%d join_p50_ms=%d join_p99_ms=%d join_max_ms=%d connect_p50_ms=%d connect_p99_ms=%d connect_max_ms=%d packets=%d bytes=%d overcap=%d overcap_connected=%d overcap_refused=%d overcap_admitted_attempts=%d overcap_wait_ms_max=%d rss_kb=%d cpu_ms=%d" % [
-		_index_text, OS.get_process_id(), _peers_count, _joins, _leaves, _failures,
-		p50, p99, worst, c_p50, c_p99, c_worst, _packets, _bytes, int(_overcap), int(_overcap_connected),
+	var line := "CLIENT RESULT index=%s host=%s pid=%d peers=%d joins=%d leaves=%d failures=%d join_p50_ms=%d join_p99_ms=%d join_max_ms=%d connect_p50_ms=%d connect_p99_ms=%d connect_max_ms=%d rtt_p50_ms=%.3f rtt_p99_ms=%.3f rtt_max_ms=%.3f rtt_samples=%d enet_loss_pct_max=%.2f packets=%d bytes=%d overcap=%d overcap_connected=%d overcap_refused=%d overcap_admitted_attempts=%d overcap_wait_ms_max=%d rss_kb=%d cpu_ms=%d" % [
+		_index_text, _host, OS.get_process_id(), _peers_count, _joins, _leaves, _failures,
+		p50, p99, worst, c_p50, c_p99, c_worst, r_p50, r_p99, r_worst, r_count,
+		_enet_loss_pct_max, _packets, _bytes, int(_overcap), int(_overcap_connected),
 		int(_overcap_refused), _overcap_admitted_attempts, _overcap_wait_ms_max, rss, cpu_ms]
 	print(line)
 	quit(0)
@@ -240,7 +286,7 @@ func _run() -> void:
 
 func _open_slot(slot: Dictionary, now: int) -> void:
 	var peer := ENetMultiplayerPeer.new()
-	var err: int = peer.create_client("127.0.0.1", _port)
+	var err: int = peer.create_client(_host, _port)
 	if err != OK:
 		_failures += 1
 		slot["state"] = "gap"
@@ -272,6 +318,14 @@ func _pct(values: Array, fraction: float) -> int:
 	var index: int = int(round(float(values.size() - 1) * fraction))
 	index = clampi(index, 0, values.size() - 1)
 	return int(values[index])
+
+
+func _pct_float(values: Array, fraction: float) -> float:
+	if values.is_empty():
+		return -1.0
+	var index: int = int(round(float(values.size() - 1) * fraction))
+	index = clampi(index, 0, values.size() - 1)
+	return float(values[index])
 
 
 ## Guest CPU ms over the run window: /proc/self/stat utime + stime (fields 14

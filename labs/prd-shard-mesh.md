@@ -772,3 +772,103 @@ drift. Open from round 3/4: item 3 the 50 shards x 100 mesh receipt, item 4
 real network.
 
 Receipt: [`labs/reports/T143-SYN-JJCNW_NET_SCALE_ROUND4_ITEM2_JOIN_QUEUE_SOAK.md`](./reports/T143-SYN-JJCNW_NET_SCALE_ROUND4_ITEM2_JOIN_QUEUE_SOAK.md).
+
+## 18. TCP mesh broker, coordinator tick, and the bounded 50x100 receipt (scale round 4 item 3, T144-SYN-EMGD9)
+
+Scale round 4 item 3 builds the real multi-process mesh receipt path. A Python
+3 stdlib-only TCP broker (`srv/mesh-broker/main.py`, env `MESH_BROKER_HOST` /
+`MESH_BROKER_PORT`, ops `hello`/`sub`/`unsub`/`pub`/`stats`, fan-out to every
+other subscriber connection of a topic, no echo, `MESH BROKER READY` on boot)
+carries cross-process mailboxes; the `tcp` ShardBus
+(`game/core/mesh/tcp_shard_bus.gd`, selected by `SHARD_BUS_BACKEND=tcp`) is a
+non-blocking StreamPeerTCP client with per-topic inboxes. `CoordinatorService`
+now supports the tcp bus in `_bind_bus()`, subscribes `ROUTE_TOPIC =
+"coordinator:route"` only in the coordinator role, and runs a budgeted
+`coordinator_tick()` (50 ms / 20 Hz, `COORDINATOR_TICK_BUDGET_MS = 50.0`): it
+ingests mesh registrations, drains route requests (single or Array batch),
+applies `roster_add`/`roster_remove` to the roster, resolves each event by
+`target_player` from the roster first (`routed_by="player"`) else by explicit
+`target_shard` if registered (`routed_by="shard"`) else drops it, and
+publishes one Array of `shard_routed` envelopes per target shard per tick on
+`coordinator:shard:<target>`. `get_coordinator_stats()` reports ticks,
+routed/dropped, by-player/by-shard, roster messages, batch max, tick max and
+over-budget, budget, registered shards and roster size. The new receipt
+`game/tests/test_mesh_coordinator_tick.gd` (43/0, `[net]`) proves the bus and
+coordinator routing over the real broker. The mesh harness
+(`scripts/mesh_scale_harness.sh`, `game/tests/support/mesh_shard.gd`,
+`mesh_coordinator.gd`) spawns real shard processes (real NetworkManager
+100-seat ENet server + scoped AOI/delta 20 Hz tick + real ENet clients, roster
+add/remove, only their own target topic), one real coordinator and the broker,
+and gates seat fill, registry/roster, `emitted == routed + dropped`, `dropped
+== 0`, `received == routed`, `foreign == received`, both route resolutions and
+the 50 ms coordinator budget on route ticks and all ticks.
+
+Measured on 2 cores / 3.9 GiB (CHURN=0, AOI_RADIUS=25, DELTA=1, 100 seats
+filled per shard, 12 s each, all `MESH SCALE HARNESS: PASS`, 0 drops, 0 guest
+failures): 2 x 100 = 200 real clients @ 200 events/s (coordinator route-tick
+p50 0.490 / p99 1.255 ms, 0/236 over; 2,360 routed); 3 x 100 = 300 clients @
+300/s (p50 0.753 / p99 4.689 ms, 0/243; 3,525 routed); 4 x 100 = 400 clients @
+400/s, the largest real-client rung (p50 0.932 / p99 3.853 ms, 0/236; 4,680
+routed; RSS 2.57 GB across 10 processes); and 2 x 100 = 200 real clients @
+5000 events/s, the 50 x 100 x 1 event/s target event rate (route-tick p50
+7.876 / p99 25.291 / max 41.382 ms, 0/248 over 50 ms; 58,875 routed, 0
+dropped, 58,875 received from another shard, by_player 27,713 / by_shard
+31,162; RSS 1.43 GB). Batching route requests per shard tick and routed
+envelopes per target per coordinator tick took the 5000 events/s max tick from
+67.173 ms (1/553 over) to 41.382 ms (0/248 over); per-event resolution is
+unchanged.
+
+Honest runner limit: 50 shard processes x 100 = 5000 real clients was NOT run
+and is NOT claimed. Each Godot headless process has ~282-287 MB baseline RSS;
+one full 100-seat shard (server + one guest process holding 100 peers) costs
+~572 MB, so 50 shards plus coordinator would need ~28.9 GB RAM and 101 Godot
+processes plus the broker on 2 cores. Largest measured real-client rung is 400
+across 4 shard processes; the 5000 events/s target-rate rung used 200 real
+clients. The 50-shard registry sizing effect, churn, real network (item 4) and
+RedisShardBus remain open.
+
+Report: [`labs/reports/T144-SYN-EMGD9_NET_SCALE_ROUND4_ITEM3_MESH_RECEIPT.md`](./reports/T144-SYN-EMGD9_NET_SCALE_ROUND4_ITEM3_MESH_RECEIPT.md).
+
+## 19. Real-network path, two-runner attempt, churn rungs (scale round 4 item 4, T145-SYN-4BFK9)
+
+Scale round 4 item 4 asks for guests on a second host measured over a real
+link. The path is built: `nm_scale_client.gd --host=<addr>` (default
+`127.0.0.1`) samples ENet RTT (17/31/33 ms p50/p99/max over 392 samples in the
+local non-loopback self-test) and `CLIENT RESULT` carries RTT and loss fields;
+`srv/mesh-broker/main.py` separates `MESH_BROKER_BIND` (listen) from
+`MESH_BROKER_HOST` (dial); `scripts/net_real_harness.sh` has `both` (local
+non-loopback self-test), `host` and `guest` modes; `scripts/enet_udp_relay.py`
+forwards UDP unchanged and counts ENet wire retransmits (duplicate reliable
+command sequence numbers). The relay's forced-drop self-test produced
+`enet_retransmits=1` for one dropped reliable datagram (0 unparsed packets);
+the clean 8-client local non-loopback run had 0 retransmits, join p50 53 ms,
+231 reliable host->guest commands, 0 dropped/unparsed.
+
+The two-runner public-internet run could NOT be done: this task has one cloud
+runner only (eth0 `10.90.253.90/32` behind NAT, egress public IP
+`147.135.105.86`; binding the public address fails Errno 99, connecting to it
+is refused Errno 111). A host+guest split attempt with the public address gave
+0 joins, 72 guest retries and 0 relay packets. **No real-internet RTT,
+retransmit or join-pacing number was measured or claimed.** The exact host and
+guest commands (plus required UDP ports `RELAY_PORT..RELAY_PORT+N-1` inbound on
+the host runner, outbound UDP on the guest runner, and a public IPv4 or UDP
+forward) are in the report and script header. What is needed: a second runner
+plus public reachability.
+
+Churn mesh rungs (CHURN=1, 100 seats/shard, 12 s, 50 ms coordinator gate
+strict): 2x100 @ 200 events/s PASS (route-tick p99 3.649 ms, 0/251, 0
+failures); 3x100 @ 300/s PASS (p99 6.035 ms, 0/304, 0 failures); 4x100 @ 400/s
+PASS twice (route-tick p99 12.430/15.384 ms, max 25.319/20.561 ms, 0 over;
+0 dropped; 5-10 join refusals in ~1,040 joins, 0.48-0.96%); **5x100 = 500 real
+clients @ 125 events/s PASS** (route-tick p99 5.921 ms, max 14.873 ms, 0/359
+over; all-tick p99 3.296 ms, 0/1323; 1,722 routed, 0 dropped, 3/1,308
+refusals; RSS 3.14 GB / 3.00 GiB), but 5x100 @ 500 events/s FAILS the budget
+gate (1/498 route ticks over 50 ms, max 65.984 ms) and 5x100 @ 250/s fails the
+1% retry bound and drops 5 routes. Largest real-client churn rung that fits and
+holds the gate: 500 across 5 shards at 125 events/s; at the full 1 event/seat/s
+rate: 400 across 4 shards at 400 events/s. A 6th shard would exceed the 3.9 GiB
+runner (~3.72 GB RSS + OS). 50x100 = 5,000 real clients and RedisShardBus
+remain NOT run and NOT claimed; the item 3 CHURN=0 5,000 events/s receipt
+stands unchanged.
+
+Report: [`labs/reports/T145-SYN-4BFK9_NET_SCALE_ROUND4_ITEM4_REAL_NETWORK.md`](./reports/T145-SYN-4BFK9_NET_SCALE_ROUND4_ITEM4_REAL_NETWORK.md).

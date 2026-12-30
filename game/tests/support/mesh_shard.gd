@@ -1,0 +1,522 @@
+## mesh_shard.gd -- ONE real shard process of the scale round 4 item 3 mesh
+## harness (T144-SYN-EMGD9).
+##
+## Runs the REAL NetworkManager ENet server (MAX_PLAYERS = 100 seats) for its
+## real ENet clients, sends the per-tick scoped AOI/delta state through
+## broadcast_world_state_scoped, and routes cross-shard traffic through the
+## REAL coordinator process over the TCP mesh broker:
+##   shard -> broker topic coordinator:route -> coordinator tick ->
+##   broker topic coordinator:shard:<target> -> target shard process.
+## The shard is NOT the coordinator: it publishes route requests and roster
+## updates, and polls only its own target topic. Every routed event it
+## receives is counted (and a foreign-source check proves it came from
+## another shard process).
+##
+## Env (set by scripts/mesh_scale_harness.sh):
+##   SHARD_ID=shard_N SHARD_NAME=shard_N SHARD_BUS_BACKEND=tcp
+##   MESH_BROKER_HOST=127.0.0.1 MESH_BROKER_PORT=<port>
+## START_MODE is deliberately unset so NetworkManager does not auto-start:
+## this script starts the ENet server itself on --port.
+##
+## Args:
+##   --shard_id=shard_1 --port=18401 --clients=100 --hold=40
+##   --events_per_sec=100 --target_shard=shard_2
+##   --aoi_radius=25 --delta=1 --mem_every_ms=5000 --settle_ms=1500
+##   --stop_file=<path> (optional: keep running until this file exists, so
+##   the harness can drain every routed event before any shard unregisters;
+##   without it the shard exits on the old settle rule)
+##   --churn=0|1 (T145-SYN-4BFK9: with churn=1 route emission runs while the
+##   shard has live peers, so cross-shard traffic continues through the churn
+##   dips; with churn=0 it stays gated on a full shard)
+##
+## Prints:
+##   SHARD READY pid, shard_id, port, cap, expected, bus, target_shard,
+##               events_per_sec, churn
+##   SHARD MEM t, rss_kb, live, joins, leaves, ticks, routed_received
+##   SHARD RESULT pid, shard_id, port, cap, expected, peak_peers, joins,
+##                leaves, ticks, tick_us, tick_p50_us, tick_p99_us,
+##                tick_max_us, tick_over_budget, routed_received,
+##                routed_foreign, routed_batches_max, routed_by_player_rx,
+##                routed_by_shard_rx, route_emitted, route_by_player_tx,
+##                route_by_shard_tx, route_publish_fail, roster_adds,
+##                roster_removes, bus_id, target_shard, events_per_sec,
+##                churn, rss_kb, wall_ms
+extends SceneTree
+
+const TICK_USEC: int = 50000
+const TICK_BUDGET_US: int = 50000
+const QUIET_EXIT_MS: int = 3000
+const JOIN_WAIT_MS: int = 30000
+const GRID_COLS: int = 10
+const GRID_SPACING_M: float = 12.0
+const GRID_ORIGIN: Vector3 = Vector3(10.0, 0.0, 40.0)
+const ROUTE_TOPIC: String = "coordinator:route"
+const SHARD_TOPIC_PREFIX: String = "coordinator:shard:"
+const MSG_SHARD_ROUTE: String = "shard_route"
+const MSG_SHARD_ROUTED: String = "shard_routed"
+
+var _nm
+var _coord
+var _shard_id: String = "shard_1"
+var _target_shard: String = "shard_2"
+var _shard_topic: String = ""
+var _port: int = 18401
+var _expected: int = 8
+var _hold_sec: int = 40
+var _cap: int = 0
+var _root_hash: PackedByteArray = PackedByteArray()
+var _tick: int = 0
+var _joins: int = 0
+var _leaves: int = 0
+var _peak_peers: int = 0
+var _last_join_ms: int = 0
+var _ready_ms: int = 0
+var _first_join_ms: int = -1
+var _last_join_rel_ms: int = -1
+var _prev_tick_us: int = 0
+var _tick_gap_max_us: int = 0
+var _tick_us: Array = []
+var _mem_every_ms: int = 5000
+var _settle_ms: int = 1500
+var _stop_file: String = ""
+var _idle_printed: bool = false
+var _mem_samples: int = 0
+var _next_mem_ms: int = 0
+var _aoi_radius: float = 25.0
+var _aoi_radius_text: String = "25"
+var _delta: bool = true
+var _rss_kb: int = -1
+var _rss_peak_kb: int = -1
+# Cross-shard routing (T144-SYN-EMGD9).
+var _events_per_sec: int = 0
+var _emit_credit: float = 0.0
+var _route_seq: int = 0
+var _route_emitted: int = 0
+var _route_by_player_tx: int = 0
+var _route_by_shard_tx: int = 0
+var _route_publish_fail: int = 0
+var _routed_received: int = 0
+var _routed_foreign: int = 0
+var _routed_batches_max: int = 0
+var _routed_by_player_rx: int = 0
+var _routed_by_shard_rx: int = 0
+# Real roster: each admitted peer gets a free seat slot 0..cap-1 and a
+# stable player id p_<shard>_<slot>; add/remove is published to the
+# coordinator on the route topic so it can resolve target_player routing.
+# Slots are freed on leave and never assigned twice to live peers, so player
+# ids stay unique under churn wraps (~100 joins) while a target shard is full.
+var _next_slot: int = 0
+var _peer_player: Dictionary = {}
+var _peer_slot: Dictionary = {}
+var _live_slots: Dictionary = {}
+var _roster_adds: int = 0
+var _roster_removes: int = 0
+# T145-SYN-4BFK9: churn mode. With churn=0 route emission waits for a full
+# shard (item 3 behavior); with churn=1 it runs whenever live peers exist.
+var _churn: bool = false
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	var args: Dictionary = _args()
+	_shard_id = str(args.get("shard_id", OS.get_environment("SHARD_ID")))
+	if _shard_id.strip_edges() == "":
+		print("SHARD REFUSED: no --shard_id and no SHARD_ID env")
+		quit(1)
+		return
+	_shard_topic = SHARD_TOPIC_PREFIX + _shard_id
+	_target_shard = str(args.get("target_shard", ""))
+	_port = int(args.get("port", "18401"))
+	_expected = int(args.get("clients", "8"))
+	_hold_sec = int(args.get("hold", "40"))
+	_mem_every_ms = int(args.get("mem_every_ms", "5000"))
+	_settle_ms = int(args.get("settle_ms", "1500"))
+	_stop_file = str(args.get("stop_file", ""))
+	_events_per_sec = int(args.get("events_per_sec", "0"))
+	_churn = str(args.get("churn", "0")) == "1"
+	_aoi_radius_text = str(args.get("aoi_radius", "25")).strip_edges()
+	if _aoi_radius_text == "":
+		_aoi_radius_text = "25"
+	_aoi_radius = float(_aoi_radius_text)
+	_delta = str(args.get("delta", "1")) == "1"
+	await process_frame
+	await process_frame
+	_nm = root.get_node_or_null("NetworkManager")
+	_coord = root.get_node_or_null("CoordinatorService")
+	if _nm == null or _coord == null:
+		print("SHARD REFUSED: NetworkManager/CoordinatorService autoload missing")
+		quit(1)
+		return
+	var bus = _coord.bus()
+	var bus_id: String = str(bus.get_id()) if bus != null else "none"
+	if bus == null or bus_id != "tcp":
+		print("SHARD REFUSED: CoordinatorService bus is '%s', expected 'tcp'" % bus_id)
+		quit(1)
+		return
+	if _target_shard.strip_edges() == "":
+		print("SHARD REFUSED: --target_shard is required for cross-shard routing")
+		quit(1)
+		return
+	if not _nm.has_method("broadcast_world_state_scoped"):
+		print("SHARD REFUSED: NetworkManager has no broadcast_world_state_scoped")
+		quit(1)
+		return
+	_cap = int(_nm.MAX_PLAYERS)
+	# Register locally, announce on the mesh topic, and subscribe to THIS
+	# shard's target topic. The TCP bus binds deferred in CoordinatorService,
+	# so ShardManager's boot announce ran on the unwired memory bus before this
+	# process was connected; announce again now that the bus is live so the
+	# coordinator's cross-process registry sees this shard process.
+	var shard_info: Dictionary = {
+		"name": _shard_id, "is_primary": false, "world_name": "Synmergia",
+		"max_players": _cap,
+	}
+	if _coord.has_method("register_shard"):
+		_coord.register_shard(_shard_id, shard_info)
+	if _coord.has_method("announce_self_to_mesh"):
+		_coord.announce_self_to_mesh(_shard_id, shard_info)
+	bus.subscribe(_shard_topic)
+	# Loopback load test: 100 guests share 127.0.0.1, so lift the per-IP cap
+	# (default 3) for this harness process only (same note as nm_scale_host).
+	var fw = root.get_node_or_null("AppFirewall")
+	if fw != null and fw.has_method("configure"):
+		fw.configure(-1, -1, _cap + 16)
+	if not _nm.start_server(_port):
+		print("SHARD REFUSED: NetworkManager.start_server(%d) returned false" % _port)
+		quit(1)
+		return
+	_root_hash.resize(32)
+	_root_hash.fill(7)
+	_nm.peer_connected.connect(_on_peer_joined)
+	_nm.peer_disconnected.connect(_on_peer_left)
+	var started_ms: int = Time.get_ticks_msec()
+	_ready_ms = started_ms
+	_snapshot_proc()
+	print("SHARD READY pid=%d shard_id=%s port=%d cap=%d expected=%d bus=%s target_shard=%s events_per_sec=%d churn=%d" % [
+		OS.get_process_id(), _shard_id, _port, _cap, _expected, bus_id,
+		_target_shard, _events_per_sec, int(_churn)])
+
+	var deadline_ms: int = started_ms + int(_hold_sec) * 1000
+	_next_mem_ms = started_ms
+	var next_tick_us: int = Time.get_ticks_usec() + TICK_USEC
+	var empty_since_ms: int = -1
+	while Time.get_ticks_msec() < deadline_ms:
+		await process_frame
+		var now_us: int = Time.get_ticks_usec()
+		var now_ms: int = Time.get_ticks_msec()
+		if now_ms >= _next_mem_ms:
+			_next_mem_ms = now_ms + _mem_every_ms
+			_sample_mem(now_ms - started_ms)
+		if now_us >= next_tick_us:
+			if _prev_tick_us > 0:
+				var gap_us: int = now_us - _prev_tick_us
+				if gap_us > _tick_gap_max_us:
+					_tick_gap_max_us = gap_us
+			_prev_tick_us = now_us
+			next_tick_us += TICK_USEC
+			if next_tick_us < now_us - TICK_USEC:
+				next_tick_us = now_us + TICK_USEC
+			_run_tick()
+		var live: int = _live_peers()
+		if live > _peak_peers:
+			_peak_peers = live
+		if _joins >= _expected and live == 0 and _joins > 0 and not _idle_printed:
+			_idle_printed = true
+			print("SHARD IDLE pid=%d shard_id=%s live=0 joins=%d leaves=%d ticks=%d" % [
+				OS.get_process_id(), _shard_id, _joins, _leaves, _tick_us.size()])
+		if _stop_file != "":
+			# Harness-controlled barrier: stay alive (polls still drain routed
+			# traffic) until every guest is done and the drain window passed,
+			# so no shard unregisters while another is still in the run.
+			if FileAccess.file_exists(_stop_file):
+				break
+		elif _joins >= _expected and live == 0 and _joins > 0:
+			if empty_since_ms < 0:
+				empty_since_ms = now_ms
+			if now_ms - empty_since_ms >= _settle_ms:
+				break
+		else:
+			empty_since_ms = -1
+		if _joins == 0 and Time.get_ticks_msec() - started_ms >= JOIN_WAIT_MS:
+			break
+		OS.delay_msec(1)
+
+	_sample_mem(Time.get_ticks_msec() - started_ms)
+	var wall_ms: int = Time.get_ticks_msec() - started_ms
+	_snapshot_proc()
+	_tick_us.sort()
+	var ticks: int = _tick_us.size()
+	var p50: int = _pct(_tick_us, 0.50)
+	var p99: int = _pct(_tick_us, 0.99)
+	var worst: int = int(_tick_us[ticks - 1]) if ticks > 0 else 0
+	var over: int = 0
+	for us in _tick_us:
+		if int(us) > TICK_BUDGET_US:
+			over += 1
+	print("SHARD RESULT pid=%d shard_id=%s port=%d cap=%d expected=%d peak_peers=%d joins=%d leaves=%d ticks=%d tick_us=%d tick_p50_us=%d tick_p99_us=%d tick_max_us=%d tick_over_budget=%d routed_received=%d routed_foreign=%d routed_batches_max=%d routed_by_player_rx=%d routed_by_shard_rx=%d route_emitted=%d route_by_player_tx=%d route_by_shard_tx=%d route_publish_fail=%d roster_adds=%d roster_removes=%d bus_id=%s target_shard=%s events_per_sec=%d churn=%d rss_kb=%d wall_ms=%d" % [
+		OS.get_process_id(), _shard_id, _port, _cap, _expected, _peak_peers,
+		_joins, _leaves, ticks, ticks, p50, p99, worst, over,
+		_routed_received, _routed_foreign, _routed_batches_max,
+		_routed_by_player_rx, _routed_by_shard_rx, _route_emitted,
+		_route_by_player_tx, _route_by_shard_tx, _route_publish_fail,
+		_roster_adds, _roster_removes, bus_id, _target_shard,
+		_events_per_sec, int(_churn), _rss_kb, wall_ms])
+	_nm.stop_server()
+	if _coord.has_method("announce_unregister_to_mesh"):
+		_coord.announce_unregister_to_mesh(_shard_id)
+	OS.delay_msec(20)
+	quit(0)
+
+
+func _live_peers() -> int:
+	return _nm.connected_peers.size() if _nm != null else 0
+
+
+func _sample_mem(rel_ms: int) -> void:
+	_snapshot_proc()
+	_mem_samples += 1
+	print("SHARD MEM t=%d rss_kb=%d live=%d joins=%d leaves=%d ticks=%d routed_received=%d" % [
+		rel_ms, _rss_kb, _live_peers(), _joins, _leaves, _tick_us.size(),
+		_routed_received])
+
+
+func _on_peer_joined(peer_id: int) -> void:
+	_joins += 1
+	_last_join_ms = Time.get_ticks_msec()
+	var rel: int = _last_join_ms - _ready_ms
+	if _first_join_ms < 0:
+		_first_join_ms = rel
+	_last_join_rel_ms = rel
+	# Seat reservation is the real NetworkManager door; the mesh roster maps
+	# each admitted peer to a stable player id for cross-shard targeting.
+	# Pick a slot not held by a live peer so churn rejoin never collides.
+	var cap_eff: int = max(1, _cap)
+	var slot: int = -1
+	for k in range(cap_eff):
+		var cand: int = (_next_slot + k) % cap_eff
+		if not _live_slots.has(cand):
+			slot = cand
+			_next_slot = (cand + 1) % cap_eff
+			break
+	if slot < 0:
+		# More joins than cap (should not happen: NetworkManager queues past
+		# cap); stay deterministic rather than dropping the roster entry.
+		slot = _next_slot % cap_eff
+		_next_slot = (slot + 1) % cap_eff
+	_live_slots[slot] = true
+	var player_id: String = "p_%s_%d" % [_shard_id, slot]
+	_peer_player[peer_id] = player_id
+	_peer_slot[peer_id] = slot
+	_roster_adds += 1
+	_publish_roster("roster_add", player_id, _live_peers())
+
+
+func _on_peer_left(peer_id: int) -> void:
+	_leaves += 1
+	var player_id: String = str(_peer_player.get(peer_id, ""))
+	if player_id != "":
+		_peer_player.erase(peer_id)
+		var freed_slot: int = int(_peer_slot.get(peer_id, -1))
+		_peer_slot.erase(peer_id)
+		if freed_slot >= 0:
+			_live_slots.erase(freed_slot)
+		_roster_removes += 1
+		_publish_roster("roster_remove", player_id, _live_peers())
+
+
+func _publish_roster(kind: String, player_id: String, count: int) -> void:
+	var bus = _coord.bus() if _coord != null else null
+	if bus == null:
+		return
+	var envelope: Dictionary = {
+		"event_type": MSG_SHARD_ROUTE,
+		"source_shard": _shard_id,
+		"source_entity_id": player_id,
+		"hlc_timestamp": Time.get_ticks_usec(),
+		"payload": {"kind": kind, "player_id": player_id, "count": count},
+	}
+	bus.publish(ROUTE_TOPIC, envelope)
+
+
+## One shard tick at 20 Hz: scoped world-state broadcast (only when live
+## peers exist), drain the shard's routed target topic, then emit the tick's
+## share of cross-shard route requests (only while the shard load is live).
+func _run_tick() -> void:
+	var t0: int = Time.get_ticks_usec()
+	_tick += 1
+	var ids: Array = _nm.connected_peers.keys()
+	if not ids.is_empty():
+		ids.sort()
+		var payload: Dictionary = _build_payload(ids)
+		_nm.broadcast_world_state_scoped(
+			payload, _build_views(ids), _build_anchors(ids), _aoi_radius, _delta)
+	# Drain cross-shard routed traffic for THIS shard only. The coordinator
+	# publishes one Array of routed envelopes per target per tick; flatten it.
+	var bus = _coord.bus()
+	if bus != null:
+		var raw_batch: Array = bus.poll(_shard_topic)
+		var batch: Array = []
+		for item in raw_batch:
+			if item is Array:
+				batch.append_array(item)
+			else:
+				batch.append(item)
+		var batch_size: int = batch.size()
+		if batch_size > _routed_batches_max:
+			_routed_batches_max = batch_size
+		for raw in batch:
+			if not (raw is Dictionary):
+				continue
+			var msg: Dictionary = raw
+			if str(msg.get("event_type", "")) != MSG_SHARD_ROUTED:
+				continue
+			_routed_received += 1
+			if str(msg.get("source_shard", "")) != _shard_id:
+				_routed_foreign += 1
+			var by: String = str(msg.get("routed_by", ""))
+			if by == "player":
+				_routed_by_player_rx += 1
+			elif by == "shard":
+				_routed_by_shard_rx += 1
+	# Emit cross-shard route requests only while the shard load is live. With
+	# churn=0 that means full (all expected real clients seated), so the
+	# target-rate run is not mixed with the join-ramp ticks; with churn=1 it
+	# means as long as at least one real client is seated, so traffic continues
+	# through the churn dips. One Array publish per tick carries this tick's
+	# share.
+	var emitting: bool = (ids.size() > 0) if _churn else (ids.size() >= _expected)
+	if emitting and _events_per_sec > 0 and bus != null:
+		_emit_credit += float(_events_per_sec) / 20.0
+		if _emit_credit > 5000.0:
+			_emit_credit = 5000.0
+		var out: Array = []
+		var tx_player: int = 0
+		var tx_shard: int = 0
+		while _emit_credit >= 1.0:
+			_emit_credit -= 1.0
+			if _append_route(out):
+				tx_player += 1
+			else:
+				tx_shard += 1
+		if not out.is_empty():
+			var ok: int = int(bus.publish(ROUTE_TOPIC, out))
+			if ok > 0:
+				_route_emitted += out.size()
+				_route_by_player_tx += tx_player
+				_route_by_shard_tx += tx_shard
+			else:
+				_route_publish_fail += out.size()
+	var cost: int = Time.get_ticks_usec() - t0
+	_tick_us.append(cost)
+
+
+## Build one route request into `out`; returns true for a player-targeted
+## route (even seq) and false for an explicit target-shard route (odd seq).
+func _append_route(out: Array) -> bool:
+	var seq: int = _route_seq
+	_route_seq += 1
+	var payload: Dictionary = {
+		"kind": "mesh_event",
+		"seq": seq,
+		"target_shard": _target_shard,
+		"data": {"seq": seq, "k": "mesh"},
+	}
+	var is_player_route: bool = (seq % 2) == 0
+	if is_player_route:
+		# Player-targeted: the coordinator resolves target_player through its
+		# roster when known; target_shard stays as the fallback while the
+		# target shard is still filling its seats.
+		payload["target_player"] = "p_%s_%d" % [_target_shard, int(seq / 2) % 100]
+	out.append({
+		"event_type": MSG_SHARD_ROUTE,
+		"source_shard": _shard_id,
+		"source_entity_id": "",
+		"hlc_timestamp": Time.get_ticks_usec(),
+		"payload": payload,
+	})
+	return is_player_route
+
+
+## Deterministic 10x10 grid seat for a peer: slot = peer_id % 100, 12 m apart.
+## About 10% of rows step 0.25 m every 10 ticks (same grid as nm_scale_host).
+func _peer_pos(peer_id: int, tick: int) -> Vector3:
+	var slot: int = absi(peer_id) % 100
+	var col: int = slot % GRID_COLS
+	var row_i: int = int(slot / GRID_COLS)
+	var pos := Vector3(GRID_ORIGIN.x + float(col) * GRID_SPACING_M, 0.0,
+		GRID_ORIGIN.z + float(row_i) * GRID_SPACING_M)
+	var phase: int = int((tick + slot) / 10)
+	if (phase + slot) % 2 == 0:
+		pos.x += 0.25
+	return pos
+
+
+func _build_payload(ids: Array) -> Dictionary:
+	var rows: Array = []
+	var t: int = _tick
+	rows.append({"op": "set", "path": "world/host",
+		"state": {"p": [GRID_ORIGIN.x, 0.0, GRID_ORIGIN.z], "y": 0.0, "hp": 100}})
+	for raw in ids:
+		var pid: int = int(raw)
+		var pos: Vector3 = _peer_pos(pid, t)
+		rows.append({"op": "set", "path": "agent/peer_%d" % pid,
+			"state": {"p": [pos.x, 0.0, pos.z], "y": 0.0, "hp": 100}})
+	return {"tick": t, "root_hash": _root_hash, "diff": rows, "lod_level": 0}
+
+
+func _build_views(ids: Array) -> Dictionary:
+	var views: Dictionary = {}
+	for raw in ids:
+		var pid: int = int(raw)
+		views[pid] = _peer_pos(pid, _tick)
+	return views
+
+
+func _build_anchors(ids: Array) -> Dictionary:
+	var anchors: Dictionary = {}
+	for raw in ids:
+		var pid: int = int(raw)
+		anchors["agent/peer_%d" % pid] = _peer_pos(pid, _tick)
+	return anchors
+
+
+func _pct(values: Array, fraction: float) -> int:
+	if values.is_empty():
+		return -1
+	var index: int = int(round(float(values.size() - 1) * fraction))
+	index = clampi(index, 0, values.size() - 1)
+	return int(values[index])
+
+
+func _snapshot_proc() -> void:
+	var f := FileAccess.open("/proc/self/status", FileAccess.READ)
+	if f == null:
+		return
+	while not f.eof_reached():
+		var line: String = f.get_line()
+		if line.begins_with("VmRSS:"):
+			_rss_kb = _first_int(line)
+		elif line.begins_with("VmHWM:"):
+			_rss_peak_kb = _first_int(line)
+
+
+func _first_int(line: String) -> int:
+	for token in line.split(" ", false):
+		if token.is_valid_int():
+			return int(token)
+	return -1
+
+
+func _args() -> Dictionary:
+	var out: Dictionary = {}
+	for raw in OS.get_cmdline_user_args():
+		var token: String = str(raw)
+		if not token.begins_with("--") or not token.contains("="):
+			continue
+		var body: String = token.substr(2)
+		var eq: int = body.find("=")
+		out[body.substr(0, eq)] = body.substr(eq + 1)
+	return out

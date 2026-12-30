@@ -46,6 +46,16 @@ const BUS_TOPIC := "coordinator:events"
 const MESH_TOPIC := "coordinator:mesh"
 const MSG_REGISTER := "mesh_register"
 const MSG_UNREGISTER := "mesh_unregister"
+## Targeted cross-shard routing (mesh receipt, T144-SYN-EMGD9): shards publish
+## route requests to ROUTE_TOPIC (only the coordinator subscribes); each tick
+## the coordinator resolves the destination and publishes a routed envelope to
+## the destination shard's own topic SHARD_TOPIC_PREFIX + shard_id.
+const ROUTE_TOPIC := "coordinator:route"
+const SHARD_TOPIC_PREFIX := "coordinator:shard:"
+const COORDINATOR_TICK_BUDGET_MS: float = 50.0
+const COORDINATOR_TICK_BUDGET_US: int = 50000
+const MSG_SHARD_ROUTE := "shard_route"
+const MSG_SHARD_ROUTED := "shard_routed"
 const _RATE_LIMIT_WINDOW_SEC: float = 1.0
 const _RATE_LIMIT_MAX_QUERIES: int = 10
 ## One shard process holds one ENet transport, so the default and ceiling
@@ -79,10 +89,25 @@ var _initialized: bool = false
 var _hlc_counter: int = 0
 
 ## The cross-shard transport seam (Phase 1 of prd-shard-mesh.md). The
-## registry seeds a MemoryShardBus; the mesh swaps in a RedisShardBus.
+## registry seeds a MemoryShardBus; the mesh swaps in a RedisShardBus or a
+## TcpShardBus (mesh-broker sidecar).
 var _bus_registry = null
 var _bus = null
 var _bus_self_id: String = ""
+
+## Coordinator tick counters (T144-SYN-EMGD9). coordinator_tick() drains
+## ROUTE_TOPIC, resolves each destination, routes it to the target shard's
+## topic, and records the tick cost against the 50 ms budget.
+var _coord_tick_count: int = 0
+var _coord_routed_total: int = 0
+var _coord_dropped_total: int = 0
+var _coord_by_player_total: int = 0
+var _coord_by_shard_total: int = 0
+var _coord_roster_messages: int = 0
+var _coord_tick_last_us: int = 0
+var _coord_tick_max_us: int = 0
+var _coord_tick_over_budget: int = 0
+var _coord_route_batch_max: int = 0
 
 ## Runtime autoload lookup (script-mode-safe; bare identifiers fail to
 ## compile in --script mode where autoloads are not registered).
@@ -124,6 +149,15 @@ func _bind_bus() -> void:
 				_bus = rbus
 			else:
 				GameLog.warn("CoordinatorService: redis bus unavailable; using memory bus")
+	elif want == "tcp":
+		var tcp_script: GDScript = load("res://core/mesh/tcp_shard_bus.gd")
+		if tcp_script != null and tcp_script.can_instantiate():
+			var tbus = tcp_script.new()
+			if tbus.open({}) == 0:
+				bus_registry().register(tbus, true)
+				_bus = tbus
+			else:
+				GameLog.warn("CoordinatorService: tcp bus unavailable; using memory bus")
 	var active = bus()
 	if active == null:
 		return
@@ -135,6 +169,9 @@ func _bind_bus() -> void:
 	active.set_self_id(_bus_self_id)
 	active.subscribe(BUS_TOPIC)
 	active.subscribe(MESH_TOPIC)
+	# Only the coordinator consumes ROUTE_TOPIC; shards publish to it.
+	if MeshRole.is_coordinator():
+		active.subscribe(ROUTE_TOPIC)
 	GameLog.info("CoordinatorService: Cross-shard bus = %s (self=%s, role=%s)" % [active.get_id(), _bus_self_id, MeshRole.resolve()])
 
 ## Get the current HLC timestamp (physical + logical)
@@ -685,4 +722,168 @@ func to_dict() -> Dictionary:
 		"cross_shard_pointers": _cross_shard_pointers.duplicate(),
 		"hlc_counter": _hlc_counter,
 		"event_queue_size": _event_queue.size()
+	}
+
+## === Targeted cross-shard routing tick (T144-SYN-EMGD9) ===
+
+## The bus topic a shard process subscribes to for events routed TO it.
+func shard_topic(shard_id: String) -> String:
+	return SHARD_TOPIC_PREFIX + shard_id
+
+## One coordinator tick: ingest mesh registration mail, drain ROUTE_TOPIC,
+## resolve each request's destination (player roster first, explicit target
+## shard second), publish a routed envelope to the destination shard's topic,
+## and record the tick cost against COORDINATOR_TICK_BUDGET_MS. Roster ops
+## (kind roster_add / roster_remove) ride the same pipe and update the roster
+## without publishing. Returns the per-tick counters and tick_us.
+func coordinator_tick() -> Dictionary:
+	var t0: int = Time.get_ticks_usec()
+	_ingest_mesh_mail()
+	var routed: int = 0
+	var dropped: int = 0
+	var by_player: int = 0
+	var by_shard: int = 0
+	var roster: int = 0
+	var batch_size: int = 0
+	var active = bus()
+	if active != null:
+		# A shard may publish one envelope or an Array of envelopes per tick;
+		# flatten both so the coordinator routes event by event either way.
+		var raw_batch: Array = active.poll(ROUTE_TOPIC)
+		var batch: Array = []
+		for item in raw_batch:
+			if item is Array:
+				batch.append_array(item)
+			else:
+				batch.append(item)
+		batch_size = batch.size()
+		if batch_size > _coord_route_batch_max:
+			_coord_route_batch_max = batch_size
+		# Outbound envelopes are grouped per target shard and published as one
+		# Array per target per tick: same per-event routing, 2 socket writes a
+		# tick instead of one per event (keeps the 20 Hz budget at 5000/s).
+		var groups: Dictionary = {}
+		var group_meta: Dictionary = {}
+		for raw in batch:
+			if not (raw is Dictionary):
+				dropped += 1
+				continue
+			var msg: Dictionary = raw
+			var ev_type: String = str(msg.get("event_type", MSG_SHARD_ROUTE))
+			var source_shard: String = str(msg.get("source_shard", ""))
+			var payload_raw: Variant = msg.get("payload", {})
+			if ev_type != MSG_SHARD_ROUTE or not (payload_raw is Dictionary) or source_shard.is_empty():
+				dropped += 1
+				continue
+			var payload: Dictionary = payload_raw
+			var kind: String = str(payload.get("kind", "event"))
+			if kind == "roster_add":
+				var pid_add: String = str(payload.get("player_id", ""))
+				if pid_add.is_empty():
+					dropped += 1
+					continue
+				_player_shard_map[pid_add] = source_shard
+				_player_presence[pid_add] = {
+					"shard_id": source_shard,
+					"last_seen": Time.get_unix_time_from_system()
+				}
+				if _shards.has(source_shard) and payload.has("count"):
+					_shards[source_shard].player_count = max(0, int(payload.get("count", 0)))
+				roster += 1
+				continue
+			if kind == "roster_remove":
+				var pid_del: String = str(payload.get("player_id", ""))
+				if pid_del.is_empty():
+					dropped += 1
+					continue
+				_player_shard_map.erase(pid_del)
+				_player_presence.erase(pid_del)
+				if _shards.has(source_shard):
+					if payload.has("count"):
+						_shards[source_shard].player_count = max(0, int(payload.get("count", 0)))
+					else:
+						_shards[source_shard].player_count = max(0, int(_shards[source_shard].player_count) - 1)
+				roster += 1
+				continue
+			var target_player: String = str(payload.get("target_player", ""))
+			var target_shard: String = str(payload.get("target_shard", ""))
+			var resolved_by: String = ""
+			if not target_player.is_empty() and _player_shard_map.has(target_player):
+				target_shard = str(_player_shard_map[target_player])
+				resolved_by = "player"
+			elif not target_shard.is_empty() and _shards.has(target_shard):
+				resolved_by = "shard"
+			else:
+				dropped += 1
+				continue
+			if resolved_by == "player" and not _shards.has(target_shard):
+				dropped += 1
+				continue
+			var routed_ev: Dictionary = {
+				"event_type": MSG_SHARD_ROUTED,
+				"source_shard": source_shard,
+				"target_shard": target_shard,
+				"source_entity_id": str(msg.get("source_entity_id", "")),
+				"payload": payload,
+				"hlc_timestamp": int(msg.get("hlc_timestamp", 0)),
+				"routed_by": resolved_by,
+			}
+			if not groups.has(target_shard):
+				groups[target_shard] = []
+				group_meta[target_shard] = {"player": 0, "shard": 0}
+			groups[target_shard].append(routed_ev)
+			if resolved_by == "player":
+				group_meta[target_shard]["player"] = int(group_meta[target_shard]["player"]) + 1
+			else:
+				group_meta[target_shard]["shard"] = int(group_meta[target_shard]["shard"]) + 1
+		for target_shard in groups:
+			var group: Array = groups[target_shard]
+			var delivered: int = active.publish(shard_topic(target_shard), group)
+			if delivered > 0:
+				routed += group.size()
+				by_player += int(group_meta[target_shard]["player"])
+				by_shard += int(group_meta[target_shard]["shard"])
+			else:
+				dropped += group.size()
+	var tick_us: int = Time.get_ticks_usec() - t0
+	_coord_tick_count += 1
+	_coord_tick_last_us = tick_us
+	if tick_us > _coord_tick_max_us:
+		_coord_tick_max_us = tick_us
+	if tick_us > COORDINATOR_TICK_BUDGET_US:
+		_coord_tick_over_budget += 1
+	_coord_routed_total += routed
+	_coord_dropped_total += dropped
+	_coord_by_player_total += by_player
+	_coord_by_shard_total += by_shard
+	_coord_roster_messages += roster
+	return {
+		"routed": routed,
+		"dropped": dropped,
+		"by_player": by_player,
+		"by_shard": by_shard,
+		"roster": roster,
+		"batch": batch_size,
+		"tick_us": tick_us,
+		"over_budget": tick_us > COORDINATOR_TICK_BUDGET_US,
+	}
+
+## Coordinator tick counters for a harness or the /mesh report.
+func get_coordinator_stats() -> Dictionary:
+	return {
+		"tick_count": _coord_tick_count,
+		"routed_total": _coord_routed_total,
+		"dropped_total": _coord_dropped_total,
+		"by_player_total": _coord_by_player_total,
+		"by_shard_total": _coord_by_shard_total,
+		"roster_messages": _coord_roster_messages,
+		"tick_last_us": _coord_tick_last_us,
+		"tick_max_us": _coord_tick_max_us,
+		"over_budget": _coord_tick_over_budget,
+		"batch_max": _coord_route_batch_max,
+		"budget_ms": COORDINATOR_TICK_BUDGET_MS,
+		"budget_us": COORDINATOR_TICK_BUDGET_US,
+		"registered_shards": _shards.size(),
+		"roster_players": _player_shard_map.size(),
+		"shard_ids": _shards.keys(),
 	}

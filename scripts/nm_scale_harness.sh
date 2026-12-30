@@ -61,6 +61,9 @@ HOST_LOG="$LOG_DIR/nm_scale_host.$STAMP.log"
 PEERS_PER_PROC=${PEERS_PER_PROC:-25}
 ## Ms between a guest process's first connection attempts (default 0 = burst).
 STAGGER_MS=${STAGGER_MS:-0}
+## Address the guests dial (default 127.0.0.1; set a non-loopback IP for a real
+## network link; scale round 4 item 4, T145-SYN-4BFK9).
+HOST_ADDR=${HOST_ADDR:-127.0.0.1}
 ## Host memory curve: one HOST MEM line every MEM_EVERY_MS (default 5000), and
 ## after the clients finish, a SETTLE_MS window (default 0) keeps the host up
 ## while it samples memory with no peers left (did RSS come back?).
@@ -169,7 +172,7 @@ if [ -z "${PORT:-}" ]; then
 	PORT=$(free_port) || refuse "no free UDP port in 18320-18460"
 fi
 HOLD=$((SECONDS_RUN + 90))
-echo "[nmscale] port=$PORT cap=$CAP clients=$CLIENTS seconds=$SECONDS_RUN churn=$CHURN overcap=$OVERCAP peers_per_proc=$PEERS_PER_PROC aoi_radius=$AOI_RADIUS delta=$DELTA rss_max_growth_mb=$RSS_MAX_GROWTH_MB rss_tail_span_mb=$RSS_TAIL_SPAN_MB rss_min_soak_s=$RSS_MIN_SOAK_S"
+echo "[nmscale] port=$PORT host_addr=$HOST_ADDR cap=$CAP clients=$CLIENTS seconds=$SECONDS_RUN churn=$CHURN overcap=$OVERCAP peers_per_proc=$PEERS_PER_PROC aoi_radius=$AOI_RADIUS delta=$DELTA rss_max_growth_mb=$RSS_MAX_GROWTH_MB rss_tail_span_mb=$RSS_TAIL_SPAN_MB rss_min_soak_s=$RSS_MIN_SOAK_S"
 
 "$GODOT_BIN" --headless --path "$GAME_DIR" --script res://tests/support/nm_scale_host.gd \
 	-- --port="$PORT" --clients="$CLIENTS" --hold="$HOLD" \
@@ -187,7 +190,7 @@ while [ "$REMAINING" -gt 0 ]; do
 	if [ "$THIS" -gt "$REMAINING" ]; then THIS=$REMAINING; fi
 	LOG="$LOG_DIR/nm_scale_client.$STAMP.$INDEX.log"
 	"$GODOT_BIN" --headless --path "$GAME_DIR" --script res://tests/support/nm_scale_client.gd \
-		-- --port="$PORT" --index="$INDEX" --peers="$THIS" --seconds="$SECONDS_RUN" --churn="$CHURN" --stagger_ms="$STAGGER_MS" \
+		-- --port="$PORT" --host="$HOST_ADDR" --index="$INDEX" --peers="$THIS" --seconds="$SECONDS_RUN" --churn="$CHURN" --stagger_ms="$STAGGER_MS" \
 		>"$LOG" 2>&1 &
 	CLIENT_PIDS="$CLIENT_PIDS $!"
 	REMAINING=$((REMAINING - THIS))
@@ -203,7 +206,7 @@ if [ "$OVERCAP" = "1" ]; then
 	rm -f "$OVERCAP_READY"
 	LOG="$LOG_DIR/nm_scale_client.$STAMP.overcap.log"
 	"$GODOT_BIN" --headless --path "$GAME_DIR" --script res://tests/support/nm_scale_client.gd \
-		-- --port="$PORT" --index="overcap" --peers=1 --seconds=6 --churn=0 --overcap=1 --wait_file="$OVERCAP_READY" \
+		-- --port="$PORT" --host="$HOST_ADDR" --index="overcap" --peers=1 --seconds=6 --churn=0 --overcap=1 --wait_file="$OVERCAP_READY" \
 		>"$LOG" 2>&1 &
 	CLIENT_PIDS="$CLIENT_PIDS $!"
 	wait_line "$HOST_LOG" "$HOST_PID" '^HOST FULL ' 400 || refuse "the host never reached its cap (no HOST FULL line)"
@@ -226,7 +229,7 @@ if [ "$HOST_CODE" -ne 0 ]; then
 	refuse "the host exited $HOST_CODE"
 fi
 
-python3 - "$HOST_LOG" "$LOG_DIR/nm_scale_client.$STAMP" "$CAP" "$CLIENTS" "$SECONDS_RUN" "$OVERCAP" "$CHURN" "$RSS_MAX_GROWTH_MB" "$RSS_TAIL_SPAN_MB" "$RSS_MIN_SOAK_S" <<'PY'
+python3 - "$HOST_LOG" "$LOG_DIR/nm_scale_client.$STAMP" "$CAP" "$CLIENTS" "$SECONDS_RUN" "$OVERCAP" "$CHURN" "$RSS_MAX_GROWTH_MB" "$RSS_TAIL_SPAN_MB" "$RSS_MIN_SOAK_S" "$HOST_ADDR" <<'PY'
 import glob
 import re
 import sys
@@ -239,6 +242,7 @@ churn_on = sys.argv[7] == "1"
 rss_max_growth_mb = float(sys.argv[8])
 rss_tail_span_mb = float(sys.argv[9])
 rss_min_soak_s = float(sys.argv[10])
+host_addr = sys.argv[11]
 FAIL = []
 
 
@@ -318,6 +322,15 @@ check(all(r.get("join_p50_ms") not in (None, "-1") for r in joins_done),
 check(all(r.get("cpu_ms") not in (None, "-1") for r in client_rows),
       "every guest process reported guest CPU (cpu_ms)",
       "(%s)" % ",".join(str(r.get("cpu_ms")) for r in client_rows))
+rtt_samples_total = sum(int(num(r, "rtt_samples", 0)) for r in client_rows)
+rtt_p50 = max([num(r, "rtt_p50_ms", -1) for r in client_rows] or [-1])
+rtt_p99 = max([num(r, "rtt_p99_ms", -1) for r in client_rows] or [-1])
+rtt_max = max([num(r, "rtt_max_ms", -1) for r in client_rows] or [-1])
+loss_max = max([num(r, "enet_loss_pct_max", 0) for r in client_rows] or [0])
+check(rtt_samples_total > 0 and rtt_p50 >= 0,
+      "guests measured ENet RTT samples over the link",
+      "(rtt_samples=%d p50=%.3f p99=%.3f max=%.3f ms)" % (
+          rtt_samples_total, rtt_p50, rtt_p99, rtt_max))
 check(num(host, "bytes_per_tick_peak", 0) > 0 and num(host, "bytes_sent", 0) > 0,
       "the host queued a positive number of bytes",
       "(bytes_per_tick_peak=%s bytes_sent=%s)" % (
@@ -473,6 +486,8 @@ if seconds >= rss_min_soak_s:
         check(drift_mb <= 1.5,
               "no upward RSS drift in the tail: last half minus first half %.2f MiB <= 1.5 MiB" % drift_mb,
               "(first %.2f MiB, last %.2f MiB)" % (tail_first_mb, tail_last_mb))
+print("[nmscale] guest link: host_addr=%s rtt_p50_ms=%.3f rtt_p99_ms=%.3f rtt_max_ms=%.3f rtt_samples=%d enet_loss_pct_max=%.2f" % (
+    host_addr, rtt_p50, rtt_p99, rtt_max, rtt_samples_total, loss_max))
 print("[nmscale] guest churn: joins=%d leaves=%d connect_failures=%d join_p50_ms=%d join_p99_ms=%d join_max_ms=%d enet_connect_p50_ms=%d enet_connect_p99_ms=%d enet_connect_max_ms=%d" % (
     joins, leaves, failures, join_p50, join_p99, join_max, conn_p50, conn_p99, conn_max))
 for row in client_rows:

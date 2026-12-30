@@ -16689,6 +16689,100 @@ off `cairn` at `96e6762f` (scale round 4 item 2 from
 
 Report: [`labs/reports/T143-SYN-JJCNW_NET_SCALE_ROUND4_ITEM2_JOIN_QUEUE_SOAK.md`](./reports/T143-SYN-JJCNW_NET_SCALE_ROUND4_ITEM2_JOIN_QUEUE_SOAK.md).
 
+## 2026-12-30e -- T144-SYN-EMGD9 -- scale round 4 item 3: mesh receipt (TCP broker, coordinator tick, bounded 50x100 harness)
+
+Task key: T144-SYN-EMGD9. Branch `freebuff/t144-syn-emgd9-scale-round4-item3-mesh-receipt`
+off `cairn` at `1d344753` (scale round 4 item 3 from
+`T129-SYN-FYY5V_NET_SCALE_ROUND3.md` "What scale round 4 should be").
+
+1. **TCP MESH BROKER + `tcp` SHARD BUS.** `srv/mesh-broker/main.py` (new,
+   Python 3 stdlib only) is a line-delimited JSON TCP broker
+   (`hello`/`sub`/`unsub`/`pub`/`stats`; env `MESH_BROKER_HOST` default
+   127.0.0.1, `MESH_BROKER_PORT` default 8095; fans each publish to every
+   OTHER subscriber connection of the topic, no echo; prints `MESH BROKER
+   READY`). `game/core/mesh/tcp_shard_bus.gd` (new `ShardBus`, id `tcp`,
+   selected by `SHARD_BUS_BACKEND=tcp`) is a non-blocking `StreamPeerTCP`
+   client with per-topic inboxes, 512-message drain cap, honest open
+   failure/unhealthy state and `publish()` returning 1 when written (no
+   per-publish ack).
+2. **COORDINATOR ROUTING TICK.** `CoordinatorService` gains `ROUTE_TOPIC =
+   "coordinator:route"`, `SHARD_TOPIC_PREFIX = "coordinator:shard:"`,
+   `MSG_SHARD_ROUTE`, `MSG_SHARD_ROUTED`, `COORDINATOR_TICK_BUDGET_MS = 50.0`,
+   `COORDINATOR_TICK_BUDGET_US = 50000`, `shard_topic(shard_id)`,
+   `coordinator_tick()` and `get_coordinator_stats()`. `_bind_bus()` accepts
+   `SHARD_BUS_BACKEND=tcp` and subscribes `ROUTE_TOPIC` only in the
+   coordinator role. Each tick ingests mesh registrations, drains
+   `ROUTE_TOPIC` (single envelope or Array batch flattened), applies
+   `roster_add`/`roster_remove` to the roster, resolves events by
+   `target_player` from the roster first (`routed_by = "player"`) else by
+   explicit `target_shard` if registered (`routed_by = "shard"`) else drops,
+   and publishes one Array of routed envelopes per target shard per tick on
+   `coordinator:shard:<target>`. Batching (one Array per shard tick, one per
+   target per coordinator tick) cut the 5000 events/s coordinator max tick
+   from 67.173 ms (1/553 over) to 41.382 ms (0/248 over); per-event
+   resolution and counts are unchanged.
+3. **TEST.** `game/tests/test_mesh_coordinator_tick.gd` (new, `[net]`): 43
+   passed / 0 failed. Spawns the real broker and proves TCP bus open/failure,
+   round-trip no-echo and topic isolation, `roster_add` through the tick
+   pipe, explicit-target and roster-resolved routing, unknown-target drop,
+   Array-batch input routed event by event, non-target shard gets nothing,
+   stats and the 50 ms budget.
+4. **HARNESS.** `game/tests/support/mesh_shard.gd` (real shard process: real
+   NetworkManager ENet server at the 100-seat cap, real scoped AOI/delta
+   20 Hz tick, real ENet clients, `p_<shard>_<slot>` roster add/remove,
+   drains only its own `coordinator:shard:<id>`, emits cross-shard route
+   requests at `--events_per_sec` while full),
+   `game/tests/support/mesh_coordinator.gd` (real coordinator at 20 Hz,
+   all-tick and route-tick p50/p99/max/over-budget, `shards_seen`,
+   `roster_peak`) and `scripts/mesh_scale_harness.sh` (env `SHARDS`,
+   `CLIENTS_PER_SHARD`, `SECONDS`, `EVENTS_PER_SEC` per shard, `AOI_RADIUS`,
+   `DELTA`, `CHURN`; starts broker, coordinator, shards and one guest per
+   shard; gates fills, registry/roster, `emitted == routed + dropped`,
+   `dropped == 0`, `received == routed`, `foreign == received`, both route
+   resolutions and the 50 ms budget on route ticks and all ticks; prints
+   `MESH SCALE HARNESS: PASS|FAIL`). Full command: `SHARDS=50
+   CLIENTS_PER_SHARD=100 SECONDS=30 EVENTS_PER_SEC=100 sh
+   scripts/mesh_scale_harness.sh`.
+5. **MEASURED RUNGS (CHURN=0, AOI_RADIUS=25, DELTA=1, 100 seats filled per
+   shard, 2 cores / 3.9 GiB, 12 s each, all PASS, 0 drops, 0 guest
+   failures, every routed event received by its target shard and foreign).**
+   2 x 100 = 200 real clients @ 200 events/s: 2,360 routed (by_player 1,180 /
+   by_shard 1,180), route-tick p50 0.490 / p99 1.255 ms, 0/236 over, all-tick
+   p99 1.303 ms, 0/605; shard tick p99 max 19.864 ms; join p99 275 ms; RSS
+   1.43 GB. 3 x 100 = 300 clients @ 300/s: 3,525 routed, route-tick p50
+   0.753 / p99 4.689 ms, 0/243, all-tick p99 3.049 ms, 0/770; RSS 2.0 GB.
+   4 x 100 = 400 clients @ 400/s (largest real-client rung): 4,680 routed
+   (by_player 2,336 / by_shard 2,344), route-tick p50 0.932 / p99 3.853 ms,
+   0/236, all-tick p99 3.188 ms, 0/939; shard tick over 1/2411; join p99
+   379 ms; RSS 2.57 GB across 10 processes. Target event rate 2 x 100 = 200
+   real clients @ 5000 events/s (50 x 100 x 1 event/s): 58,875 routed, 0
+   dropped, 58,875 received (by_player 27,713 / by_shard 31,162), route-tick
+   p50 7.876 / p99 25.291 / max 41.382 ms, 0/248 over 50 ms (all-tick p99
+   23.952 ms, 0/641); RSS 1.43 GB.
+6. **RUNNER LIMIT, HONEST.** 50 shard processes x 100 = 5000 real clients was
+   NOT run and is NOT claimed. Every Godot headless process has ~282-287 MB
+   baseline RSS (idle probe 282,272 KB; coordinator 285,512-285,540 KB); one
+   full 100-seat shard (server + one guest process holding 100 peers) costs
+   ~572 MB, so 50 shards + coordinator would need ~28.9 GB RAM and 101 Godot
+   processes plus the broker on 2 cores. Largest real-client rung measured:
+   4 x 100 = 400 real clients (a 5th adds ~572 MB and exceeds the ~3.5 GiB
+   available). The 5000 events/s target-rate rung used 200 real clients; the
+   50-shard registry-size effect, churn, real network and RedisShardBus were
+   not measured.
+7. **FOCUSED CHECKS.** `test_mesh_coordinator_tick` 43/0; runner batch of 10
+   named net/mesh tests 10 passed / 0 failed (50 s: mesh_coordinator_tick,
+   shard_bus, shard_mesh_topology, shard_mesh_identity, mesh_player_routing,
+   net_join_queue, net_limits, net_aoi_scope, mesh_command, shard_tuning);
+   `--lint-sets` OK (830 names declared, 883 runnable, 53 pinned);
+   `python3 -m py_compile srv/mesh-broker/main.py` OK; `sh -n` OK; `git diff
+   --check` clean; no non-ASCII in changed `.gd` files.
+   `check_docs_links.py` OK (377 files); `task_ids.py check --legacy` OK (109
+   rows, max T144); `sync_godot_data.ts --check` current (58 categories); CI
+   runs on the PR.
+8. **OPEN.** Round 4 item 4 real network (second host, RTT, retransmits)
+   stays open; full 50 x 100 = 5000 real-client run needs a bigger host.
+
+Report: [`labs/reports/T144-SYN-EMGD9_NET_SCALE_ROUND4_ITEM3_MESH_RECEIPT.md`](./reports/T144-SYN-EMGD9_NET_SCALE_ROUND4_ITEM3_MESH_RECEIPT.md).
 ## 2026-12-30d -- T143-SYN-G7RSC -- world look round 2: the grass carpet
 
 Task key: `T143-SYN-G7RSC`. Branch cut from `cairn` at `8424c4d1` (PR #445),
@@ -16795,4 +16889,101 @@ data record touched; no new binary texture; no new config leaf.
    inferable); web shell runtime + check OK; web export OK, pack 36,378,668
    bytes (+10,016), `web/game.pck.hash` `7c45dba1df70fa7fc72729b460ba2a8436f9b73f3d52cb42ebac208eb0d2e863`.
 
-Report: [`labs/reports/T144-SYN-M3ADW_MEADOW_DEPTH.md`](./reports/T144-SYN-M3ADW_MEADOW_DEPTH.md).
+## 2026-12-30f -- T145-SYN-4BFK9 -- scale round 4 item 4: real-network path, two-runner attempt, churn mesh rungs
+
+Task key: T145-SYN-4BFK9. Branch `freebuff/scale-round4-item4-real-network`
+off `cairn` at `44feb90d` (merge of PR #452, scale round 4 item 3). Item 4 of
+`T129-SYN-FYY5V_NET_SCALE_ROUND3.md` "What scale round 4 should be".
+
+1. **REAL-NETWORK PATH BUILT.** `nm_scale_client.gd` takes `--host=<addr>`
+   (default 127.0.0.1) and samples ENet RTT (`ENetPacketPeer.PEER_ROUND_TRIP_TIME`
+   after `ping()`, 5 Hz, plus `PEER_PACKET_LOSS` max); `CLIENT RESULT` adds
+   `host`, `rtt_p50_ms`, `rtt_p99_ms`, `rtt_max_ms`, `rtt_samples`,
+   `enet_loss_pct_max`. `scripts/nm_scale_harness.sh` adds `HOST_ADDR` and
+   reports guest RTT. `srv/mesh-broker/main.py` separates `MESH_BROKER_BIND`
+   (listen, default `MESH_BROKER_HOST`) from `MESH_BROKER_HOST` (dial);
+   `mesh_scale_harness.sh` passes both and optional `GUEST_HOST` (`--host`).
+   Non-loopback mesh sanity (2 x 10 seats, CHURN=1,
+   `MESH_BROKER_HOST=MESH_BROKER_BIND=GUEST_HOST=10.90.253.90`): PASS, 158
+   routed, 0 dropped, route p99 3.063 ms, 0/113 over.
+2. **WIRE ENet RETRANSMIT COUNTER + REAL-LINK HARNESS.** New
+   `scripts/enet_udp_relay.py` (Python 3 stdlib) relays UDP unchanged in front
+   of the ENet host and parses ENet commands to count reliable commands and
+   real retransmits (duplicate `(direction, endpoint, channel, reliableSequence)`
+   over a 32,768-command window); prints `RELAY READY` / `RELAY RESULT`.
+   New `scripts/net_real_harness.sh` (POSIX sh) has `both` (non-loopback local
+   self-test, refuses 127.*), `host` and `guest` (two-runner split) modes and
+   reports RTT, wire retransmits and join/connect pacing; header has the exact
+   two-runner commands and UDP ports. Local non-loopback self-test
+   (`10.90.253.90`, 8 clients, 10 s, `net_real_both_8e.log`): PASS, RTT
+   p50/p99/max 17.000/31.000/33.000 ms (392 samples), loss 0.00%, join
+   p50/p99/max 53/53/53 ms, connect 6 ms, relay 604 guest->host / 662
+   host->guest packets, 231 reliable host->guest commands, 0 retransmits, 0
+   unparsed; host tick p99 11.18 ms, 0/200 over. Forced-drop self-test
+   (`net_real_both_drop_2.log`, 2 clients): `dropped_for_test=1`,
+   `enet_retransmits=1` (host->guest), 39 reliable host->guest, 0 unparsed;
+   proves the counter detects a real ENet retransmit. Existing
+   `nm_scale_harness.sh` 8-client regression: PASS, RTT 17/19/19 ms (312
+   samples), 0 failures.
+3. **TWO-RUNNER PUBLIC-INTERNET RUN: ATTEMPTED, NOT POSSIBLE HERE; NOT
+   FAKED.** Only one cloud runner exists for this task; subagents share it.
+   eth0 is `10.90.253.90/32` behind NAT, egress public IP `147.135.105.86`.
+   Binding the public IP fails (Errno 99); TCP to it is refused (Errno 111).
+   Host+guest split attempt with `HOST_ADDR=147.135.105.86` (4 clients, 2
+   guest procs, 6 s, log `net_real_public_attempt.log`): 0 joins, 72 guest
+   failures/retries, 0 relay packets/bytes both directions, 0 reliable, 0
+   retransmits; both sides exit 1. **No real-internet RTT / retransmit /
+   join-pacing numbers were measured or claimed.** Exact commands (host:
+   `CLIENTS=100 PEERS_PER_PROC=25 RELAY_PORT=19000 SECONDS=30
+   HOST_ADDR=HOST_PUBLIC_IP sh scripts/net_real_harness.sh host`; guest:
+   `HOST_ADDR=HOST_PUBLIC_IP RELAY_PORT=19000 CLIENTS=100 PEERS_PER_PROC=25
+   SECONDS=30 CHURN=0 STAGGER_MS=0 sh scripts/net_real_harness.sh guest`) and
+   what is needed (second runner with outbound UDP; host runner with a public
+   IPv4 or UDP forward for `RELAY_PORT..RELAY_PORT+N-1`) are in the report.
+4. **CHURN MESH HARNESS.** `mesh_shard.gd` gains `--churn=0|1` (emits while
+   live peers exist when churning; full-shard gate kept for churn=0), free-slot
+   player ids (unique under churn wraps), `--stop_file`/`SHARD IDLE` barrier.
+   `mesh_scale_harness.sh` waits for every shard idle + 1 s drain before
+   shutdown, passes `--churn`/`--stop_file`, reports churn counters. Churn=0
+   checks stay strict; churn=1 requires real leaves/rejoins on every guest and
+   shard, roster adds/removes matching joins/leaves, roster_peak 90%-100% of
+   seats (all passing rungs hit 100%), and guest retry failures at most 1% of
+   joins (counted and printed). The 50 ms coordinator gate is unchanged:
+   route-tick and all-tick p50/p99 <= 50 ms with 0 ticks over 50 ms.
+5. **CHURN RUNGS (CHURN=1, 100 seats/shard, 12 s, all PASS/FAIL as stated).**
+   2 x 100 @ 200 events/s PASS: 522 joins/529 leaves/0 failures, 2,395 routed
+   (1,070/1,325), 0 dropped, route-tick 0.604/3.649/5.146 ms 0/251, all p99
+   3.392 ms 0/597, 1.43 GB. 3 x 100 @ 300/s PASS: 787/793/0, 3,980 routed
+   (1,587/2,393), 0 dropped, route 0.756/6.035/13.110 ms 0/304, all p99
+   3.699 ms 0/866, 2.00 GB. 4 x 100 @ 400/s PASS twice: run A 1,040/1,056/5
+   failures (0.48%), 6,240 routed, 0 dropped, route 1.031/12.430/25.319 ms
+   0/375; run B 1,037/1,059/10 failures (0.96%), 6,900 routed, 0 dropped,
+   route 1.120/15.384/20.561 ms 0/400; all p99 7.713/9.550 ms 0/1067 and
+   0/1353; RSS 2.57 GB.
+   **5 x 100 @ 125 events/s (25/shard) PASS: 1,308/1,319/3 failures (0.23%),
+   1,722 routed (630/1,092), 0 dropped, route-tick 0.550/5.921/14.873 ms
+   0/359, all p99 3.296 ms 0/1323, shard p99 max 40.876/max 53.127 ms over
+   4/4103, RSS 3.14 GB (3.00 GiB).** 5 x 100 @ 250/s FAIL: 21/1,246 failures
+   (1.69% > 1%) and 5 dropped, budget held (route p99 12.595 ms, 0/592).
+   5 x 100 @ 500/s FAIL budget gate: route-tick p50/p99/max 0.987/17.747/
+   65.984 ms, 1/498 over 50 ms (all-tick 1/1733 over), 9,165 routed, 0
+   dropped, 1,296/1,310/4 failures. Largest real-client churn rung that fits
+   and holds the gate: 5 x 100 = 500 real clients @ 125 events/s (0.25/seat/s);
+   largest holding the gate at 1 event/seat/s: 4 x 100 = 400 clients @ 400/s.
+   6 x 100 would need ~3.72 GB RSS plus OS > 3.9 GiB (not run). CHURN=0
+   regression 2 x 100 @ 200/s 10 s PASS: 200/200/0, 1,960 routed (980/980),
+   0 dropped, route p99 5.360 ms 0/190, RSS 1.43 GB. Logs in untracked
+   `artifacts/lookover/`.
+6. **RUNNER LIMIT, HONEST.** 50 x 100 = 5,000 real clients (~28.9 GB, 101
+   Godot processes + broker) was NOT run and is NOT claimed. The item 3
+   CHURN=0 2 x 100 @ 5,000 events/s target-rate receipt stands unchanged and
+   was not rerun. No real-internet number exists yet; real-network path only
+   validated on this runner's non-loopback eth0 (not a WAN link).
+7. **CHECKS.** `test_mesh_coordinator_tick.gd` 43 passed / 0 failed;
+   `--lint-sets` OK; `sh -n` on all three harnesses OK; `python3 -m py_compile`
+   on relay and broker OK; `git diff --check` clean; no non-ASCII in changed
+   `.gd`/`.py`/`.sh`; broker non-loopback pub/sub smoke on 10.90.253.90 OK
+   (published=1 delivered=2, no echo). `check_docs_links.py`, `task_ids.py
+   check --legacy`, `sync_godot_data.ts --check` and CI run on the PR.
+
+Report: [`labs/reports/T145-SYN-4BFK9_NET_SCALE_ROUND4_ITEM4_REAL_NETWORK.md`](./reports/T145-SYN-4BFK9_NET_SCALE_ROUND4_ITEM4_REAL_NETWORK.md).
