@@ -22,10 +22,16 @@
 ##   --shard_id=shard_1 --port=18401 --clients=100 --hold=40
 ##   --events_per_sec=100 --target_shard=shard_2
 ##   --aoi_radius=25 --delta=1 --mem_every_ms=5000 --settle_ms=1500
+##   --stop_file=<path> (optional: keep running until this file exists, so
+##   the harness can drain every routed event before any shard unregisters;
+##   without it the shard exits on the old settle rule)
+##   --churn=0|1 (T145-SYN-4BFK9: with churn=1 route emission runs while the
+##   shard has live peers, so cross-shard traffic continues through the churn
+##   dips; with churn=0 it stays gated on a full shard)
 ##
 ## Prints:
 ##   SHARD READY pid, shard_id, port, cap, expected, bus, target_shard,
-##               events_per_sec
+##               events_per_sec, churn
 ##   SHARD MEM t, rss_kb, live, joins, leaves, ticks, routed_received
 ##   SHARD RESULT pid, shard_id, port, cap, expected, peak_peers, joins,
 ##                leaves, ticks, tick_us, tick_p50_us, tick_p99_us,
@@ -34,7 +40,7 @@
 ##                routed_by_shard_rx, route_emitted, route_by_player_tx,
 ##                route_by_shard_tx, route_publish_fail, roster_adds,
 ##                roster_removes, bus_id, target_shard, events_per_sec,
-##                rss_kb, wall_ms
+##                churn, rss_kb, wall_ms
 extends SceneTree
 
 const TICK_USEC: int = 50000
@@ -72,6 +78,8 @@ var _tick_gap_max_us: int = 0
 var _tick_us: Array = []
 var _mem_every_ms: int = 5000
 var _settle_ms: int = 1500
+var _stop_file: String = ""
+var _idle_printed: bool = false
 var _mem_samples: int = 0
 var _next_mem_ms: int = 0
 var _aoi_radius: float = 25.0
@@ -92,13 +100,20 @@ var _routed_foreign: int = 0
 var _routed_batches_max: int = 0
 var _routed_by_player_rx: int = 0
 var _routed_by_shard_rx: int = 0
-# Real roster: each admitted peer gets the next seat slot 0..cap-1 and a
+# Real roster: each admitted peer gets a free seat slot 0..cap-1 and a
 # stable player id p_<shard>_<slot>; add/remove is published to the
 # coordinator on the route topic so it can resolve target_player routing.
+# Slots are freed on leave and never assigned twice to live peers, so player
+# ids stay unique under churn wraps (~100 joins) while a target shard is full.
 var _next_slot: int = 0
 var _peer_player: Dictionary = {}
+var _peer_slot: Dictionary = {}
+var _live_slots: Dictionary = {}
 var _roster_adds: int = 0
 var _roster_removes: int = 0
+# T145-SYN-4BFK9: churn mode. With churn=0 route emission waits for a full
+# shard (item 3 behavior); with churn=1 it runs whenever live peers exist.
+var _churn: bool = false
 
 
 func _initialize() -> void:
@@ -119,7 +134,9 @@ func _run() -> void:
 	_hold_sec = int(args.get("hold", "40"))
 	_mem_every_ms = int(args.get("mem_every_ms", "5000"))
 	_settle_ms = int(args.get("settle_ms", "1500"))
+	_stop_file = str(args.get("stop_file", ""))
 	_events_per_sec = int(args.get("events_per_sec", "0"))
+	_churn = str(args.get("churn", "0")) == "1"
 	_aoi_radius_text = str(args.get("aoi_radius", "25")).strip_edges()
 	if _aoi_radius_text == "":
 		_aoi_radius_text = "25"
@@ -178,9 +195,9 @@ func _run() -> void:
 	var started_ms: int = Time.get_ticks_msec()
 	_ready_ms = started_ms
 	_snapshot_proc()
-	print("SHARD READY pid=%d shard_id=%s port=%d cap=%d expected=%d bus=%s target_shard=%s events_per_sec=%d" % [
+	print("SHARD READY pid=%d shard_id=%s port=%d cap=%d expected=%d bus=%s target_shard=%s events_per_sec=%d churn=%d" % [
 		OS.get_process_id(), _shard_id, _port, _cap, _expected, bus_id,
-		_target_shard, _events_per_sec])
+		_target_shard, _events_per_sec, int(_churn)])
 
 	var deadline_ms: int = started_ms + int(_hold_sec) * 1000
 	_next_mem_ms = started_ms
@@ -206,7 +223,17 @@ func _run() -> void:
 		var live: int = _live_peers()
 		if live > _peak_peers:
 			_peak_peers = live
-		if _joins >= _expected and live == 0 and _joins > 0:
+		if _joins >= _expected and live == 0 and _joins > 0 and not _idle_printed:
+			_idle_printed = true
+			print("SHARD IDLE pid=%d shard_id=%s live=0 joins=%d leaves=%d ticks=%d" % [
+				OS.get_process_id(), _shard_id, _joins, _leaves, _tick_us.size()])
+		if _stop_file != "":
+			# Harness-controlled barrier: stay alive (polls still drain routed
+			# traffic) until every guest is done and the drain window passed,
+			# so no shard unregisters while another is still in the run.
+			if FileAccess.file_exists(_stop_file):
+				break
+		elif _joins >= _expected and live == 0 and _joins > 0:
 			if empty_since_ms < 0:
 				empty_since_ms = now_ms
 			if now_ms - empty_since_ms >= _settle_ms:
@@ -229,14 +256,14 @@ func _run() -> void:
 	for us in _tick_us:
 		if int(us) > TICK_BUDGET_US:
 			over += 1
-	print("SHARD RESULT pid=%d shard_id=%s port=%d cap=%d expected=%d peak_peers=%d joins=%d leaves=%d ticks=%d tick_us=%d tick_p50_us=%d tick_p99_us=%d tick_max_us=%d tick_over_budget=%d routed_received=%d routed_foreign=%d routed_batches_max=%d routed_by_player_rx=%d routed_by_shard_rx=%d route_emitted=%d route_by_player_tx=%d route_by_shard_tx=%d route_publish_fail=%d roster_adds=%d roster_removes=%d bus_id=%s target_shard=%s events_per_sec=%d rss_kb=%d wall_ms=%d" % [
+	print("SHARD RESULT pid=%d shard_id=%s port=%d cap=%d expected=%d peak_peers=%d joins=%d leaves=%d ticks=%d tick_us=%d tick_p50_us=%d tick_p99_us=%d tick_max_us=%d tick_over_budget=%d routed_received=%d routed_foreign=%d routed_batches_max=%d routed_by_player_rx=%d routed_by_shard_rx=%d route_emitted=%d route_by_player_tx=%d route_by_shard_tx=%d route_publish_fail=%d roster_adds=%d roster_removes=%d bus_id=%s target_shard=%s events_per_sec=%d churn=%d rss_kb=%d wall_ms=%d" % [
 		OS.get_process_id(), _shard_id, _port, _cap, _expected, _peak_peers,
 		_joins, _leaves, ticks, ticks, p50, p99, worst, over,
 		_routed_received, _routed_foreign, _routed_batches_max,
 		_routed_by_player_rx, _routed_by_shard_rx, _route_emitted,
 		_route_by_player_tx, _route_by_shard_tx, _route_publish_fail,
 		_roster_adds, _roster_removes, bus_id, _target_shard,
-		_events_per_sec, _rss_kb, wall_ms])
+		_events_per_sec, int(_churn), _rss_kb, wall_ms])
 	_nm.stop_server()
 	if _coord.has_method("announce_unregister_to_mesh"):
 		_coord.announce_unregister_to_mesh(_shard_id)
@@ -265,10 +292,24 @@ func _on_peer_joined(peer_id: int) -> void:
 	_last_join_rel_ms = rel
 	# Seat reservation is the real NetworkManager door; the mesh roster maps
 	# each admitted peer to a stable player id for cross-shard targeting.
-	var slot: int = _next_slot % max(1, _cap)
-	_next_slot += 1
+	# Pick a slot not held by a live peer so churn rejoin never collides.
+	var cap_eff: int = max(1, _cap)
+	var slot: int = -1
+	for k in range(cap_eff):
+		var cand: int = (_next_slot + k) % cap_eff
+		if not _live_slots.has(cand):
+			slot = cand
+			_next_slot = (cand + 1) % cap_eff
+			break
+	if slot < 0:
+		# More joins than cap (should not happen: NetworkManager queues past
+		# cap); stay deterministic rather than dropping the roster entry.
+		slot = _next_slot % cap_eff
+		_next_slot = (slot + 1) % cap_eff
+	_live_slots[slot] = true
 	var player_id: String = "p_%s_%d" % [_shard_id, slot]
 	_peer_player[peer_id] = player_id
+	_peer_slot[peer_id] = slot
 	_roster_adds += 1
 	_publish_roster("roster_add", player_id, _live_peers())
 
@@ -278,6 +319,10 @@ func _on_peer_left(peer_id: int) -> void:
 	var player_id: String = str(_peer_player.get(peer_id, ""))
 	if player_id != "":
 		_peer_player.erase(peer_id)
+		var freed_slot: int = int(_peer_slot.get(peer_id, -1))
+		_peer_slot.erase(peer_id)
+		if freed_slot >= 0:
+			_live_slots.erase(freed_slot)
 		_roster_removes += 1
 		_publish_roster("roster_remove", player_id, _live_peers())
 
@@ -336,10 +381,14 @@ func _run_tick() -> void:
 				_routed_by_player_rx += 1
 			elif by == "shard":
 				_routed_by_shard_rx += 1
-	# Emit cross-shard route requests only while the shard load is full (all
-	# expected real clients seated), so the target-rate run is not mixed with
-	# the join-ramp ticks; one Array publish per tick carries this tick's share.
-	if ids.size() >= _expected and _events_per_sec > 0 and bus != null:
+	# Emit cross-shard route requests only while the shard load is live. With
+	# churn=0 that means full (all expected real clients seated), so the
+	# target-rate run is not mixed with the join-ramp ticks; with churn=1 it
+	# means as long as at least one real client is seated, so traffic continues
+	# through the churn dips. One Array publish per tick carries this tick's
+	# share.
+	var emitting: bool = (ids.size() > 0) if _churn else (ids.size() >= _expected)
+	if emitting and _events_per_sec > 0 and bus != null:
 		_emit_credit += float(_events_per_sec) / 20.0
 		if _emit_credit > 5000.0:
 			_emit_credit = 5000.0

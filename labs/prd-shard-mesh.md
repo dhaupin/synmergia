@@ -828,3 +828,47 @@ clients. The 50-shard registry sizing effect, churn, real network (item 4) and
 RedisShardBus remain open.
 
 Report: [`labs/reports/T144-SYN-EMGD9_NET_SCALE_ROUND4_ITEM3_MESH_RECEIPT.md`](./reports/T144-SYN-EMGD9_NET_SCALE_ROUND4_ITEM3_MESH_RECEIPT.md).
+
+## 19. Real-network path, two-runner attempt, churn rungs (scale round 4 item 4, T145-SYN-4BFK9)
+
+Scale round 4 item 4 asks for guests on a second host measured over a real
+link. The path is built: `nm_scale_client.gd --host=<addr>` (default
+`127.0.0.1`) samples ENet RTT (17/31/33 ms p50/p99/max over 392 samples in the
+local non-loopback self-test) and `CLIENT RESULT` carries RTT and loss fields;
+`srv/mesh-broker/main.py` separates `MESH_BROKER_BIND` (listen) from
+`MESH_BROKER_HOST` (dial); `scripts/net_real_harness.sh` has `both` (local
+non-loopback self-test), `host` and `guest` modes; `scripts/enet_udp_relay.py`
+forwards UDP unchanged and counts ENet wire retransmits (duplicate reliable
+command sequence numbers). The relay's forced-drop self-test produced
+`enet_retransmits=1` for one dropped reliable datagram (0 unparsed packets);
+the clean 8-client local non-loopback run had 0 retransmits, join p50 53 ms,
+231 reliable host->guest commands, 0 dropped/unparsed.
+
+The two-runner public-internet run could NOT be done: this task has one cloud
+runner only (eth0 `10.90.253.90/32` behind NAT, egress public IP
+`147.135.105.86`; binding the public address fails Errno 99, connecting to it
+is refused Errno 111). A host+guest split attempt with the public address gave
+0 joins, 72 guest retries and 0 relay packets. **No real-internet RTT,
+retransmit or join-pacing number was measured or claimed.** The exact host and
+guest commands (plus required UDP ports `RELAY_PORT..RELAY_PORT+N-1` inbound on
+the host runner, outbound UDP on the guest runner, and a public IPv4 or UDP
+forward) are in the report and script header. What is needed: a second runner
+plus public reachability.
+
+Churn mesh rungs (CHURN=1, 100 seats/shard, 12 s, 50 ms coordinator gate
+strict): 2x100 @ 200 events/s PASS (route-tick p99 3.649 ms, 0/251, 0
+failures); 3x100 @ 300/s PASS (p99 6.035 ms, 0/304, 0 failures); 4x100 @ 400/s
+PASS twice (route-tick p99 12.430/15.384 ms, max 25.319/20.561 ms, 0 over;
+0 dropped; 5-10 join refusals in ~1,040 joins, 0.48-0.96%); **5x100 = 500 real
+clients @ 125 events/s PASS** (route-tick p99 5.921 ms, max 14.873 ms, 0/359
+over; all-tick p99 3.296 ms, 0/1323; 1,722 routed, 0 dropped, 3/1,308
+refusals; RSS 3.14 GB / 3.00 GiB), but 5x100 @ 500 events/s FAILS the budget
+gate (1/498 route ticks over 50 ms, max 65.984 ms) and 5x100 @ 250/s fails the
+1% retry bound and drops 5 routes. Largest real-client churn rung that fits and
+holds the gate: 500 across 5 shards at 125 events/s; at the full 1 event/seat/s
+rate: 400 across 4 shards at 400 events/s. A 6th shard would exceed the 3.9 GiB
+runner (~3.72 GB RSS + OS). 50x100 = 5,000 real clients and RedisShardBus
+remain NOT run and NOT claimed; the item 3 CHURN=0 5,000 events/s receipt
+stands unchanged.
+
+Report: [`labs/reports/T145-SYN-4BFK9_NET_SCALE_ROUND4_ITEM4_REAL_NETWORK.md`](./reports/T145-SYN-4BFK9_NET_SCALE_ROUND4_ITEM4_REAL_NETWORK.md).

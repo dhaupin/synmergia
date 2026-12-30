@@ -15,7 +15,8 @@ topic (no echo to the publishing connection, even if ids collide) as a line
 the topic), so a targeted per-shard topic reaches exactly that shard.
 
 Env:
-  MESH_BROKER_HOST  default 127.0.0.1
+  MESH_BROKER_HOST  default 127.0.0.1 (address clients dial)
+  MESH_BROKER_BIND  default MESH_BROKER_HOST (local listen address; 0.0.0.0 for all)
   MESH_BROKER_PORT  default 8095
 
 Stdlib only. Prints one `MESH BROKER READY pid=<pid> host=<host> port=<port>`
@@ -176,10 +177,16 @@ class MeshServer(socketserver.ThreadingTCPServer):
 
 
 def main() -> int:
+    # MESH_BROKER_HOST is the address clients dial (README default 127.0.0.1).
+    # MESH_BROKER_BIND is the local listen address; when unset it falls back to
+    # MESH_BROKER_HOST so existing single-host runs are unchanged. Set
+    # MESH_BROKER_BIND=0.0.0.0 (or a public/private interface address) for a
+    # non-loopback listener while clients keep dialing MESH_BROKER_HOST.
     host = os.environ.get("MESH_BROKER_HOST", "127.0.0.1").strip() or "127.0.0.1"
+    bind = os.environ.get("MESH_BROKER_BIND", "").strip() or host
     port = int(os.environ.get("MESH_BROKER_PORT", "8095").strip() or "8095")
     broker = Broker()
-    server = MeshServer((host, port), MeshHandler)
+    server = MeshServer((bind, port), MeshHandler)
     server.broker = broker
 
     def _shutdown(_signum, _frame):
@@ -188,7 +195,8 @@ def main() -> int:
     signal.signal(signal.SIGTERM, _shutdown)
     signal.signal(signal.SIGINT, _shutdown)
 
-    print("MESH BROKER READY pid=%d host=%s port=%d" % (os.getpid(), host, port))
+    print("MESH BROKER READY pid=%d host=%s bind=%s port=%d" % (
+        os.getpid(), host, bind, port))
     sys.stdout.flush()
     try:
         server.serve_forever(poll_interval=0.2)
