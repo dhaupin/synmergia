@@ -277,9 +277,14 @@ MESH_BROKER_HOST="$MESH_BROKER_HOST" MESH_BROKER_BIND="$MESH_BROKER_BIND" MESH_B
 BROKER_PID=$!
 wait_line "$BROKER_LOG" "$BROKER_PID" '^MESH BROKER READY' 100 || refuse "the mesh broker never became ready"
 
+# Wide meshes boot many full-project shard processes at once; on a 4-core CI
+# runner 20 shards take over 40 s to print SHARD READY. Scale both the ready
+# wait and the coordinator hold with shard count so wide boot is not a timeout.
+READY_WAIT_TRIES=$((400 + SHARDS * 30))
+COORD_HOLD=$((SECONDS_RUN + 90 + SHARDS * 5))
 START_MODE=coordinator SHARD_BUS_BACKEND=tcp MESH_BROKER_HOST="$MESH_BROKER_HOST" MESH_BROKER_PORT="$BROKER_PORT" \
 	"$GODOT_BIN" --headless --path "$GAME_DIR" --script res://tests/support/mesh_coordinator.gd \
-	-- --shards="$SHARDS" --hold="$((SECONDS_RUN + 90))" --tick_ms=50 --mem_every_ms="$MEM_EVERY_MS" \
+	-- --shards="$SHARDS" --hold="$COORD_HOLD" --tick_ms=50 --mem_every_ms="$MEM_EVERY_MS" \
 	>"$COORD_LOG" 2>&1 &
 COORD_PID=$!
 wait_line "$COORD_LOG" "$COORD_PID" '^COORDINATOR READY ' 400 || refuse "the coordinator never printed COORDINATOR READY"
@@ -308,7 +313,7 @@ done
 i=1
 for pid in $SHARD_PIDS; do
 	SLOG="$LOG_DIR/mesh_shard.$STAMP.$i.log"
-	wait_line "$SLOG" "$pid" '^SHARD READY ' 400 || {
+	wait_line "$SLOG" "$pid" '^SHARD READY ' "$READY_WAIT_TRIES" || {
 		echo "--- shard_$i log ---"
 		tail -n 15 "$SLOG" 2>/dev/null || true
 		refuse "shard_$i never printed SHARD READY"
@@ -697,6 +702,10 @@ shard_tick_p99 = max([num(r, "tick_p99_us", -1) for r in shard_rows] or [-1])
 shard_tick_max = max([num(r, "tick_max_us", -1) for r in shard_rows] or [-1])
 shard_over = sum(int(num(r, "tick_over_budget", 0)) for r in shard_rows)
 shard_ticks = sum(int(num(r, "ticks", 0)) for r in shard_rows)
+check(shard_tick_p99 >= 0 and shard_tick_p99 <= budget_us,
+      "every shard tick p99 is under 50 ms (peer work is sliced; individual over-50 ticks are reported, not hidden)",
+      "(shard_tick_p99_max=%.1f us shard_tick_max=%.1f us over=%d/%d)" % (
+          shard_tick_p99, shard_tick_max, shard_over, shard_ticks))
 guest_join_p50 = max([num(r, "join_p50_ms", -1) for r in client_rows] or [-1])
 guest_join_p99 = max([num(r, "join_p99_ms", -1) for r in client_rows] or [-1])
 guest_join_max = max([num(r, "join_max_ms", -1) for r in client_rows] or [-1])
