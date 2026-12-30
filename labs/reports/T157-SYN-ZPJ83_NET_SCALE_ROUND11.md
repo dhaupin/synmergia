@@ -48,8 +48,8 @@ PASS). **Production shard profile:** policy and drift check now live in
 `scripts/check_mesh_prod_profile.py`; it derives the override from the real
 `game/project.godot` on every stage, adds the real `NotificationService` hook
 required by real `AppFirewall`, scans the kept real script closure and boots
-the staged profile headlessly: `PASS autoloads=114 real=5 hooks=6 noop=103
-stubbed=109 keep_tick=0`. CI now runs the broker regression test and the
+the staged profile headlessly: `PASS autoloads=115 real=5 hooks=6 noop=104
+stubbed=110 keep_tick=0`. CI now runs the broker regression test and the
 production profile check before the mesh rungs. The real-internet test stays
 PENDING and unclaimed (needs a second machine with public IPv4). No version
 bump or publish.
@@ -121,12 +121,14 @@ bump or publish.
   `AppFirewall`, `NetworkManager`), maps six client hooks
   (`ChatService`, `InputManager`, `InteractionLayer`, `LoginService`,
   `NotificationService`, `TickService`) to minimal stubs, and replaces the
-  other 103 with `stub_noop.gd`. Real `AppFirewall` now gets the missing
+  other 104 with `stub_noop.gd`. Real `AppFirewall` now gets the missing
   `stub_notification_service.gd` (`notify`, `send_event`). The check verifies
   same autoload names/order/values, stub files, no unclassified autoload or
   missing hook method in the preloaded real-script closure, and boots a
   staged project headlessly with an autoload/API probe. Last run:
-  `PROD PROFILE PROBE checked=114 failed=0 real=5 hooks=6 noop=103`, exit 0.
+  `PROD PROFILE PROBE checked=115 failed=0 real=5 hooks=6 noop=104`, exit 0
+  (after merging `cairn` at `932919ac`, whose new autoload is covered by the
+  derived policy).
 - **Harness, summary and CI gates (T157-SYN-ZPJ83).**
   `mesh_scale_harness.sh` adds CPU placement (`COORD_CPU`, `SHARD_CPU`,
   `GUEST_CPU`, `BROKER_CPU`, validated taskset CPU lists), independent
@@ -138,6 +140,14 @@ bump or publish.
   RSS groups under 2.00% drift after 30 s, and no post-5-minute growth beyond
   max(1.0 MB, 1.00% of the t>=300 s first sample). CI adds the broker
   regression test and production profile check before the mesh soak job.
+- **Harness CPU placement validation fix (T157-SYN-ZPJ83).** The new CPU
+  placement validator wrongly refused an empty value, so a default harness
+  run with no pinning (the CI case) stopped before its first rung. Empty or
+  unset values now mean "no pinning"; malformed lists (`abc`, `0,,1`,
+  leading/trailing commas) still refuse. A local empty-CPU smoke run starts
+  and routes on the real TCP broker with 0 dropped and 0 over ticks; its only
+  failed check was the tiny-run guest churn count (4 clients in 4 s could not
+  finish a second join cycle).
 
 ## 2. Strict 0-over gate: what moved and what remains
 
@@ -251,7 +261,8 @@ uses 0.331 MB per client vs 1.783 MB per client round 10 unpacked 10 x 100
   43 passed / 0 failed (real TCP broker carry, tiny-budget deferral, flush,
   failed-bus health).
 - `python3 scripts/check_mesh_prod_profile.py`: no warnings -> PASS
-  autoloads=114 real=5 hooks=6 noop=103 stubbed=109 keep_tick=0.
+  autoloads=115 real=5 hooks=6 noop=104 stubbed=110 keep_tick=0
+  (after the `cairn` merge).
 - `python3 scripts/mesh_bug_broker_test.py`: PASS (fan-out, oversized line,
   slow subscriber bounded, stats, clean shutdown).
 - `sh -n scripts/mesh_scale_harness.sh`, `python3 -m py_compile` on the new

@@ -18374,7 +18374,10 @@ off `cairn` at `b7c3e9e0`. No version bump or publish.
    shard 12/557,464 over (max 267.951 ms); strict gates therefore still FAIL
    honestly on this host. `mesh_tick_budget_test.sh` 9/9 digest
    `d625ad83a6ad1088d9ceb36f5c527885f511e63a8b29aba0cd473bc07c88e11f`;
-   `test_mesh_coordinator_tick.gd` 43/0.
+   `test_mesh_coordinator_tick.gd` 43/0. A harness validation bug that refused
+   empty `COORD_CPU`/`SHARD_CPU`/`GUEST_CPU`/`BROKER_CPU` (the CI default,
+   no pinning) is fixed: empty/unset disables pinning and malformed CPU lists
+   still refuse; local empty-CPU smoke run routes with 0 drops / 0 over.
 2. **30-MINUTE 16 x 100 SOAK (CHURN=1, SECONDS=1800).** Final code packed 16 x 100
    (1,600 clients / 1,600 events/s, slice 250, BROKER_NICE=0, OTHER_NICE=0,
    COORD_CPU=0 SHARD_CPU=1 GUEST_CPU=0 BROKER_CPU=0, packed 16/proc, one

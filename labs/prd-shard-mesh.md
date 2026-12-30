@@ -1493,8 +1493,9 @@ next newline instead of parsing the tail as a command.
 staging derives the override from real `game/project.godot` every run; real
 `AppFirewall` gets new `stub_notification_service.gd` (`notify`/`send_event`);
 kept real-script closure autoload/method drift and headless boot are checked:
-`PASS autoloads=114 real=5 hooks=6 noop=103 stubbed=109 keep_tick=0`.
-**Harness/summary/CI:** validated CPU placement env, independent
+`PASS autoloads=115 real=5 hooks=6 noop=104 stubbed=110 keep_tick=0`.
+**Harness/summary/CI:** validated CPU placement env (empty/unset = no
+pinning), independent
 `BROKER_NICE`, strict 0-wall-over coordinator and shard gates, long-soak
 memory law (<2.00% drift after 30 s; no growth after 5 min beyond max(1.0 MB,
 1.00%)). CI runs the broker test and production profile check before the mesh

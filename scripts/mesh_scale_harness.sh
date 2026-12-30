@@ -271,7 +271,7 @@ fi
 for _cpu_var in COORD_CPU SHARD_CPU GUEST_CPU BROKER_CPU; do
 	_cpu_val=$(eval "printf '%s' \"\${$_cpu_var}\"")
 	case "$_cpu_val" in
-		''|*[!0-9,-]*) refuse "$_cpu_var must be empty or a taskset CPU list like 0 or 0,1 (got '$_cpu_val')" ;;
+		,*|*,|*,,*|*[!0-9,-]*) refuse "$_cpu_var must be empty or a taskset CPU list like 0 or 0,1 (got '$_cpu_val')" ;;
 	esac
 	if [ -n "$_cpu_val" ] && ! command -v taskset >/dev/null 2>&1; then
 		refuse "$_cpu_var is set but taskset is not installed"
