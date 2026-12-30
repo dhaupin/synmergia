@@ -14,6 +14,7 @@ nodes = [
         "choices": [
             {"text": "What is this place?", "next_node": 1},
             {"text": "What does the Concord keep here?", "next_node": 2},
+            {"text": "What does the ledger say of the Dark Highlands?", "next_node": 8},
             {"text": "Farewell.", "next_node": -1}
         ]
     },
@@ -72,6 +73,15 @@ nodes = [
         "text": "A page stays. Deeds and degrees are never buried -- they are copied into the stone ledger at the pillar, and the old page goes into the vault below.",
         "choices": [
             {"text": "Back.", "next_node": 6},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Strand Keeper",
+        "text": "The Dark Highlands. A cold, wind-scoured upland of black rock and cairn-marked roads, cut by ember-lit clan holds and the long stair of the High Tarn. The highlands were the Horde's shield before the Silence, and the Akkan clans still keep the old Convergence gates their ancestors swore to watch. Take the cairn road past the last hold and the gate waits in the rock with its door half ajar.",
+        "place_id": "zone_dark_highlands",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}
         ]
     }

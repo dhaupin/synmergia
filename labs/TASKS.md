@@ -17768,3 +17768,41 @@ Task key (same key as round 8): T151-SYN-16B6T. Branch
    --check` clean; changed files ASCII and no tabs.
 
 Report: [`labs/reports/T151-SYN-16B6T_NET_SCALE_ROUND9.md`](./reports/T151-SYN-16B6T_NET_SCALE_ROUND9.md).
+
+## 2026-12-30k -- T152-SYN-DN9CY -- world lane round 18: two voices for Root Camp, Gull Island and Dark Highlands, and detail on every hint callback
+
+Task key: `T152-SYN-DN9CY`. Branch cut from the latest `cairn` at
+`0d4761e2ff641559ebfa063428a3fd75a1a1a75a` (round 17 merge PR #460). No
+terrain, props, shaders, speech panel or UI touched. No new leaves (104/104
+manifest).
+
+1. **SIX PLACE BEATS ON THREE UNNAMED PLACES.** Two speakers per place, each
+   on a new appended node reached from a new choice on node 0 of an existing
+   tree, carrying `place_id` and stating only facts held by the real ZoneData
+   and world_content lore records: Root Camp (`zone_deep_root_camp`) by Deep
+   Warden (node 13) and Herbalist (node 13); Gull Island (`zone_gull_island`)
+   by Old Brack (node 10) and Haven Tidewright (node 6); Dark Highlands
+   (`zone_dark_highlands`) by Concord Herald (node 6) and Strand Keeper
+   (node 8). Existing round 17 beats and rows were not rewritten.
+2. **WIRED LINK REUSED.** `dialogues.nodes.place_id -> zones/biomes` in
+   `scripts/gen-relations.mjs` unchanged in shape; relations regenerated
+   (58 families, 130 edges + 3 path, 0 baselines, 104 leaves); all ten place
+   beats resolve in the codex graph with 0 dangling.
+3. **ALL SEVEN HINT CALLBACKS NAME A DETAIL.** Old Brack's and the Haven
+   Jeweler's first-walk and second-walk callback rows join the
+   `{hinted_detail}` pattern through `DataService.get_place_detail()`; the
+   other five callback rows stay unchanged.
+4. **RECEIPT.** `game/tests/test_world_place_stories.gd` (`[world]`) extended
+   to prove all ten beats resolve their zone/lore records, each new place has
+   two voices on different trees and nodes, all seven callbacks fire once per
+   choice with a true detail clause, and the round 16 alternates plus T138
+   six rows stay untouched.
+5. **GATES.** import 0 errors; smoke 25/0; focused batch 14/14; `--lint-sets`
+   OK (835 declared, 888 runnable, 53 pinned); docs links OK; task IDs OK;
+   `sync:data` + `check:data` OK (web mirror current, leaf manifest 104/104);
+   `test:codex-graph` 15/0; `verify:codex` 18/0; tresridge lint 58 families,
+   1458 records, 3738 edges, 0/0; graph `--against` 0/0/0, 1 not inferable;
+   `tsc --noEmit` clean; web export pack `DONE`. No frames, UI interaction or
+   audio verified (none changed).
+
+Report: [`labs/reports/T152-SYN-DN9CY_WORLD_PLACE_STORIES.md`](./reports/T152-SYN-DN9CY_WORLD_PLACE_STORIES.md).

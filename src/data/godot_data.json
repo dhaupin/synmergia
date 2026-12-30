@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-30T11:45:03.538Z",
+  "lastSyncedAt": "2026-12-30T12:54:18.930Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -12385,7 +12385,7 @@
       "node_index": 0,
       "speaker": "Old Brack",
       "priority": 3,
-      "text": "Back at the moor pin already? You walked to {hinted_place}, then. Good. The tide keeps its word for those who keep theirs.",
+      "text": "Back at the moor pin already? You walked to {hinted_place}, then -- {hinted_detail}. Good. The tide keeps its word for those who keep theirs.",
       "_sourceFile": "game/data/dialogue_variants/variant_ferryman_hint_back.tres",
       "_scriptClass": "DialogueVariantData"
     },
@@ -12400,7 +12400,7 @@
       "speaker": "Old Brack",
       "priority": 3,
       "visit_ordinal": 1,
-      "text": "You took the road I named -- {hinted_place}. Dry ground under your boots and a story for the crossing. I will take that trade.",
+      "text": "You took the road I named -- {hinted_place} -- {hinted_detail}. Dry ground under your boots and a story for the crossing. I will take that trade.",
       "_sourceFile": "game/data/dialogue_variants/variant_ferryman_hint_back_b.tres",
       "_scriptClass": "DialogueVariantData"
     },
@@ -13087,7 +13087,7 @@
       "node_index": 0,
       "speaker": "Haven Jeweler",
       "priority": 3,
-      "text": "You went to {hinted_place}? Good. A road walked is worth more than a road talked about, and I do not say that to everyone who leans on this bench.",
+      "text": "You went to {hinted_place} -- {hinted_detail}? Good. A road walked is worth more than a road talked about, and I do not say that to everyone who leans on this bench.",
       "_sourceFile": "game/data/dialogue_variants/variant_jeweler_hint_back.tres",
       "_scriptClass": "DialogueVariantData"
     },
@@ -13102,7 +13102,7 @@
       "speaker": "Haven Jeweler",
       "priority": 3,
       "visit_ordinal": 1,
-      "text": "Back from {hinted_place}, dear? Then you have seen something worth the walking. Do not drip on the pearl.",
+      "text": "Back from {hinted_place} -- {hinted_detail}, dear? Then you have seen something worth the walking. Do not drip on the pearl.",
       "_sourceFile": "game/data/dialogue_variants/variant_jeweler_hint_back_b.tres",
       "_scriptClass": "DialogueVariantData"
     },
@@ -14269,6 +14269,10 @@
               "next_node": 5
             },
             {
+              "text": "What does the Concord keep of the Dark Highlands?",
+              "next_node": 6
+            },
+            {
               "text": "Where should I walk next?",
               "next_node": 4
             },
@@ -14320,6 +14324,17 @@
           "speaker": "Concord Herald",
           "text": "The Sundered Valley. A rift-scarred valley kept sealed since the last war, its floor cut by old wounds in the land and its far edges lost in fog. No one lives there -- the marshals walk the bounds between seasons and keep the tally of those who may enter, and the Concord writes both down.",
           "place_id": "zone_royale_valley",
+          "choices": [
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Concord Herald",
+          "text": "Dark Highlands. A cold, wind-scoured upland of black rock and cairn-marked roads, cut by ember-lit clan holds and the long stair of the High Tarn. The road climbs between stacked cairns dusted with ash, while firelight leaks from doorways cut straight into the black stone. The Akkan clans hold those cliffs and guard the old Convergence gates with a suspicion that does not soften for strangers; the Concord keeps the page, not the peace.",
+          "place_id": "zone_dark_highlands",
           "choices": [
             {
               "text": "Farewell.",
@@ -14424,6 +14439,10 @@
             {
               "text": "What grows under the Gloamwood?",
               "next_node": 12
+            },
+            {
+              "text": "What is the Root Camp?",
+              "next_node": 13
             },
             {
               "text": "Where should I walk next?",
@@ -14605,6 +14624,21 @@
           "speaker": "Deep Warden",
           "text": "The Gloamwood Depths. Ancient roots come down from the green world above and twist through the cavern walls, and the air stays cold and wet. Looters and cultists have made a lair among them, drawn by what the forest swallowed and never gave back. The roots ask the stone whether there is room, and the stone answers honestly -- I count them on my rounds.",
           "place_id": "zone_dungeon_forest_depths",
+          "choices": [
+            {
+              "text": "Back to the camp.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Deep Warden",
+          "text": "The Root Camp. A strata-lit shelf deep in the underworld, and the one warm circle the sun never finds. The camp was cut on the first shelf the old keepers could warm, and I have kept that hearth alive through every passing down here since. Travelers rest on the shelf between crossings; I count the tides along the wall, and the wall does the rest.",
+          "place_id": "zone_deep_root_camp",
           "choices": [
             {
               "text": "Back to the camp.",
@@ -14963,6 +14997,10 @@
               "next_node": 2
             },
             {
+              "text": "What does the ledger say of the Dark Highlands?",
+              "next_node": 8
+            },
+            {
               "text": "Farewell.",
               "next_node": -1
             }
@@ -15073,6 +15111,21 @@
               "next_node": -1
             }
           ]
+        },
+        {
+          "speaker": "Strand Keeper",
+          "text": "The Dark Highlands. A cold, wind-scoured upland of black rock and cairn-marked roads, cut by ember-lit clan holds and the long stair of the High Tarn. The highlands were the Horde's shield before the Silence, and the Akkan clans still keep the old Convergence gates their ancestors swore to watch. Take the cairn road past the last hold and the gate waits in the rock with its door half ajar.",
+          "place_id": "zone_dark_highlands",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
         }
       ],
       "_sourceFile": "game/data/dialogues/strand_keeper_greeting.tres",
@@ -15154,6 +15207,10 @@
             {
               "text": "Any work going?",
               "next_node": 3
+            },
+            {
+              "text": "What is Gull Island?",
+              "next_node": 10
             },
             {
               "text": "Where should I walk next?",
@@ -15292,6 +15349,21 @@
         {
           "speaker": "Old Brack",
           "text": "Where should you walk? I know the moor pin, the seaward buoy and the ford -- those are water's roads, not yours. The record keeps the land roads. Go and see which one is still unwalked.",
+          "choices": [
+            {
+              "text": "Back to the moor.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Old Brack",
+          "text": "Gull Island. A volcanic plateau offshore of the spawn shore, ringed by black basalt and loud with gulls that treat every ledge as their own. Nobody farms it -- the gulls hold the rock, and the Concord's charting parties left only a few markers and a moor pin. The barque brings you in on black sand under a wall of old lava, and the old survey cairns on the plateau are the only sign anyone meant to stay.",
+          "place_id": "zone_gull_island",
           "choices": [
             {
               "text": "Back to the moor.",
@@ -15541,6 +15613,10 @@
               "next_node": 2
             },
             {
+              "text": "What do you know of Gull Island?",
+              "next_node": 6
+            },
+            {
               "text": "Where should I walk next?",
               "next_node": 5
             }
@@ -15608,6 +15684,21 @@
         {
           "speaker": "Haven Tidewright",
           "text": "Where should you walk? I know the yard and the moor bank and the fence between them, and that is about the reach of me. The record keeps the rest.",
+          "choices": [
+            {
+              "text": "Back to the yard.",
+              "next_node": 0
+            },
+            {
+              "text": "Keep the fence standing, Fen.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Haven Tidewright",
+          "text": "Gull Island? A volcanic plateau offshore of the spawn shore, ringed by black basalt and loud with gulls that treat every ledge as their own. No one farms it -- the Concord's charting parties left only a few markers and a moor pin, and a moor pin is the one thing on that rock a plankwright would call work. The landing is black sand under a wall of old lava that still looks warm.",
+          "place_id": "zone_gull_island",
           "choices": [
             {
               "text": "Back to the yard.",
@@ -16041,6 +16132,10 @@
               "next_node": 9
             },
             {
+              "text": "What do you know of the Root Camp?",
+              "next_node": 13
+            },
+            {
               "text": "Farewell.",
               "next_node": -1
             }
@@ -16215,6 +16310,21 @@
         {
           "speaker": "Herbalist",
           "text": "The Concord Herald will tell you the Bloom is written down. The Deep Warden will tell you it is older than the roots we stand on. I only know it listens when the rain comes warm.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Herbalist",
+          "text": "The Root Camp? A strata-lit shelf deep in the underworld, where the Warden keeps a hearth for travellers the sun never finds. The old keepers cut the camp on the first shelf they could warm, and the hearth has stayed lit through every passing since. I have never taken that road myself -- the roots I know end at the Gloamwood fence -- but I know the Warden's name, and I would trust a fire he keeps.",
+          "place_id": "zone_deep_root_camp",
           "choices": [
             {
               "text": "Back.",

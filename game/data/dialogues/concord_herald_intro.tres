@@ -15,6 +15,7 @@ nodes = [
             {"text": "What is this pillar, exactly?", "next_node": 1},
             {"text": "What does the Concord keep?", "next_node": 2},
             {"text": "What does the Concord keep of the Sundered Valley?", "next_node": 5},
+            {"text": "What does the Concord keep of the Dark Highlands?", "next_node": 6},
             {"text": "Where should I walk next?", "next_node": 4},
             {"text": "Just looking. Farewell.", "next_node": -1}
         ]
@@ -49,6 +50,14 @@ nodes = [
         "speaker": "Concord Herald",
         "text": "The Sundered Valley. A rift-scarred valley kept sealed since the last war, its floor cut by old wounds in the land and its far edges lost in fog. No one lives there -- the marshals walk the bounds between seasons and keep the tally of those who may enter, and the Concord writes both down.",
         "place_id": "zone_royale_valley",
+        "choices": [
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Concord Herald",
+        "text": "Dark Highlands. A cold, wind-scoured upland of black rock and cairn-marked roads, cut by ember-lit clan holds and the long stair of the High Tarn. The road climbs between stacked cairns dusted with ash, while firelight leaks from doorways cut straight into the black stone. The Akkan clans hold those cliffs and guard the old Convergence gates with a suspicion that does not soften for strangers; the Concord keeps the page, not the peace.",
+        "place_id": "zone_dark_highlands",
         "choices": [
             {"text": "Farewell.", "next_node": -1}
         ]
