@@ -21,6 +21,9 @@
 
 extends SceneTree
 
+const StoreProbe = preload("res://tests/store_probe.gd")
+const HOUSING_SVC := "res://core/services/housing_service.gd"
+
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
 const InvComp = preload("res://core/components/inventory_component.gd")
 const SVC_PATH := "res://core/services/housing_service.gd"
@@ -114,8 +117,8 @@ func _run() -> void:
 		_fail("housing_service.gd did not load")
 		_finish()
 		return
-	DictStore.new().set_kv("housing:owned", {})
-	DictStore.new().set_kv("housing:visitors", {})
+	StoreProbe.of(HOUSING_SVC).set_kv("housing:owned", {})
+	StoreProbe.of(HOUSING_SVC).set_kv("housing:visitors", {})
 	var svc = Svc.new()
 	svc.name = "HousingDoorSvc"
 	root_node.add_child(svc)
@@ -396,7 +399,7 @@ func _run() -> void:
 		"/plotinfo said: %s" % notify_stub.last)
 
 	# --- B2. the deed carries the layout; a restarted service restores it -----
-	var raw_deed: Dictionary = DictStore.new().get_kv("housing:owned")
+	var raw_deed: Dictionary = StoreProbe.of(HOUSING_SVC).get_kv("housing:owned")
 	var saved_deed: Dictionary = (raw_deed as Dictionary).get(PLOT_ID, {}) if raw_deed is Dictionary else {}
 	var saved_layout: Array = saved_deed.get("furnishings", [])
 	_check(str(saved_deed.get("house_tier", "")) == "house_cottage" and saved_layout.size() == 2
@@ -484,6 +487,6 @@ func _run() -> void:
 			if n.get_parent() != null:
 				n.get_parent().remove_child(n)
 			n.free()
-	DictStore.new().set_kv("housing:owned", {})
-	DictStore.new().set_kv("housing:visitors", {})
+	StoreProbe.of(HOUSING_SVC).set_kv("housing:owned", {})
+	StoreProbe.of(HOUSING_SVC).set_kv("housing:visitors", {})
 	_finish()

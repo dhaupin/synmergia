@@ -18,6 +18,73 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-30 -- Experiences round 4, phase 1: a durable home for mail and housing (T159-SYN-N168D)
+
+Task key: `T159-SYN-N168D`
+Branch: `freebuff/t159-syn-experiences-round4`
+
+1. **THE DIAGNOSIS WAS RIGHT, AND IT WAS A STORE-NAME BUG.** 69 files build a
+   `DictStore`; 68 of them build it with NO NAME, so every one of those rows
+   lands in the `"default"` store -- which `BackendFactory` registers with the
+   PLAIN memory backend even when every other store name is durable. A row
+   written there dies with the client process. The "restart receipts" for mail
+   (`test_mail_service`) and housing (`test_housing_ownership`) passed because
+   they built a second SERVICE INSTANCE in the SAME process: same RAM, same
+   store, no restart. `STORE_MANIFEST` named 69 stores and only 7 had a
+   consumer; `DURABLE_STORES` named 12 and 4 of those had none.
+2. **MAIL AND HOUSING NOW OWN NAMED DURABLE STORES.** `MailService.STORE_NAME
+   = "mail"`, `HousingService.STORE_NAME = "housing"`, both added to
+   `DURABLE_STORES` + `STORE_MANIFEST`. Every write goes through ONE `_commit()`
+   that batches the service's whole row set in a single `save_batch` (mailboxes
+   + receipts; owned + visitors + receipts), and every load goes through ONE
+   `_load_all()` (`get_many`), so a crash cannot land half a deed. The per-door
+   `_save_owned()` / `_save_visitors()` / `_save_receipts()` helpers are gone;
+   the five deed doors (list, unlist, sale, demolish, relocate) now write AFTER
+   their receipt so the receipt and the deed land together.
+3. **THE RECEIPT IS A REAL SECOND PROCESS.** `game/tests/durable_restart.gd`
+   spawns the engine again (`--headless --quiet --script <test> --
+   --durable-child <scenario> --answer-file <path>`) with `SYN_DURABLE=1` and a
+   per-run `SYN_SNAPSHOT_ROOT`; the test's `_init()` runs ONE scenario in the
+   child and writes its answer to a file. Mail: process A sends a parcel+25
+   gold, process B reads it back with its cash and receipt (measured: two
+   distinct pids, neither the parent's). Housing: process A stamps a deed and a
+   receipt in one commit, process B reads the owner, the price and the receipt
+   kind. Both tests ALSO run the negative control -- the same two processes on
+   the unnamed `"default"` store -- and it loses the row, which is what makes
+   the receipt non-vacuous.
+4. **A SECOND READER WAS FOUND BY THE RENAME.** `DialogService._local_deed_plot`
+   read `housing:owned` through the UNNAMED store, so the Concord Herald's deep
+   answers went blind to a held deed the moment housing named its store (on the
+   memory backend the two names only alias by accident). It now reads
+   `DictStore.new(HousingSvc.STORE_NAME)`. `test_world_lore_receipt` and
+   `test_dialogue_weather_variants` were red until it did -- the rename was the
+   test.
+5. **TESTS THAT SEEDED HOUSING ROWS NOW SEED THE NAMED STORE.** Six suites
+   (`test_housing_plot`, `test_housing_persistence`, `test_housing_gaps`,
+   `test_housing_door_furnishings`, `test_dialogue_weather_variants`,
+   `test_world_lore_receipt`) wrote `housing:*` through `DictStore.new()`; they
+   now go through `game/tests/store_probe.gd` (`StoreProbe.of(<service path>)`),
+   which asks the SERVICE for its store name instead of spelling it again.
+6. **THE GATE: `test_durable_stores`** (in `[smoke]` and `[economy]`). A. every
+   durable name is a manifest key and no name is listed twice. B. every durable
+   name has a consumer; the four legacy names that have none
+   (`inventories, equipment, vaults, sessions`) are PINNED, so the list can only
+   shrink. C. mail/housing declare their names and are durable. D. no file
+   writes a named service's key prefix through the unnamed store. E. the
+   phantom manifest count (62 keys no code names) is a ratchet. Fails-first
+   proven twice: reverting the DialogService reader reds leg D; deleting
+   `"mail"` from `DURABLE_STORES` reds leg C.
+7. **RECEIPTS.** `test_mail_service` 30/30, `test_housing_ownership` 30/30,
+   `test_housing_plot` 63/63, `test_housing_persistence` 17/17,
+   `test_housing_gaps` 30/30, `test_housing_door_furnishings` 41/41,
+   `test_world_lore_receipt` 20/20, `test_dialogue_weather_variants` 53/53,
+   `test_durable_stores` 8/8, `--lint-sets` OK (839 names, 55 pinned).
+8. **STILL OPEN (phase 2).** 47 services still build an unnamed `DictStore`
+   (`inventories`, `vaults`, `equipment` are the ones a player would miss
+   first); the 62 phantom manifest keys are counted but not retired, because
+   pruning a name is only safe once nothing asks for it dynamically. Both are
+   now visible to the gate instead of invisible.
+
 ## 2026-12-24b -- Art lane: 374 record icons in 4x4 sheets, 11 furnishing props, 18 NPC bodies (T083-SYN-VT5E9)
 
 Task key: `T083-SYN-VT5E9`
@@ -18504,10 +18571,127 @@ reader and no `models/mounts` family existed.
 - Docs: `labs/prd-models.md` 2.5 + mounts registry table, `labs/art-tooling.md`
   seventh wave, report `labs/reports/T159-SYN-RAMPF_MOUNT_MODELS.md`, review
   sheets `labs/reports/T159-SYN-RAMPF-mount_<name>.png`.
+- **Post-merge sweep** (rebased onto round 24): `--set data --set world`
+  270 passed, 0 failed; graph pins recomputed on the merged tree.
+- Next: a sit pose for the rider; the six `glider_*` records still author no
+  model.
+
 - Next: in-engine pixel receipt for a mounted rider; the six `glider_*`
   records still author no model.
 
-## 2026-12-30t -- T160-SYN-0P5QA -- security round 1: the money and identity triangle
+
+## 2026-12-30t -- T151-SYN-16B6T -- scale round 11: coordinator over-tick closed on 4 cores, 50 x 100 = 5,000 clients
+
+Task key (same key as round 8): T151-SYN-16B6T. Branch
+`freebuff/t151-syn-16b6t-scale-round11` off `cairn` at `6f1e60d`. PR #474.
+
+1. **30-MINUTE 10 x 100 SOAK ON 4 CORES: THE STRICT COORDINATOR 0-OVER GATE
+   PASSES.** Unchanged round-10 command
+   (`SHARDS=10 SHARDS_PER_PROCESS=1 CLIENTS_PER_SHARD=100 SECONDS=1800
+   EVENTS_PER_SEC=100 CHURN=1`), rerun on 4 vCPU / 15 GiB (AMD EPYC 9B14):
+   1,799,925 routed / **0 dropped** / 0 publish failures; 317,978 guest joins
+   / **0 failures** (0.000%), 317,986 leaves, shard joins/leaves 317,985 each,
+   roster peak 1,000, shards_seen 10, final registered 0, all 1,799,925
+   foreign source, 0 engine noise; guest join p50 58 / p99 151 / max 437 ms,
+   close p99 25 ms / 0 timeouts. **Coordinator 36,088 ticks p50 2.411 / p99
+   4.821 / max 14.176 ms, 0/36,088 all ticks over** (route 35,978 ticks p50
+   2.413 / p99 4.821 / max 14.176, **0/35,978 over**); round 10 on 2 cores was
+   36,113 ticks p50 2.967 / p99 11.127 / max 63.104 ms, **1/36,113 over**.
+   Shards 360,538 ticks p50_max 6.442 / p99_max 9.794 / max 38.416 ms,
+   **0/360,538 wall over 50 ms** (round 10: 442/360,474, max 163.802); 0
+   budget-deferred ticks, pending routed max 15, pending routed/emit end 0/0,
+   bus deferred bytes max 0; slice deferred 61,780 ticks / 99 peers max /
+   1,277,559 peer deferrals / 27,669,390 processed. RSS drift coordinator +1.0
+   / shards +9.1 / guests +21.8 / **total +31.9 MB (+2.30%)**, all four drift
+   checks PASS; final 1,422,184 KB (1.36 GB) / **1.422 MB/client**; broker
+   1,335,456 published / 1,335,591 delivered / CPU 113,144 ms / RSS 13,728 KB.
+   Harness and summary both **PASS**. Evidence it was 2-core scheduling, not a
+   coordinator stall: same code, twice the cores, worst tick 4.5x lower
+   (63.104 -> 14.176 ms) and the single over becomes zero; a 59 ms inter-tick
+   host pause (`gap_max_us=59360`) landed between ticks, not inside one; the
+   round-10 over-tick's phases were tiny batches (26 lines / 19,734 bytes).
+   The gate (`p99 <= 50 ms AND over == 0` on route and all ticks) is unchanged.
+2. **50 x 100 = 5,000 CLIENTS CROSS-SHARD, PACKED, EVERY GATE PASSES.** 50
+   logical shards x 100 = **5,000 real ENet clients at 5,000 events/s**, packed
+   5 shards per Godot process (10 shard processes), each logical shard keeping
+   the 50 ms `shard_tick_budget.gd` including routed sends. 50 x 100 packed
+   60 s: 265,540 routed / **0 dropped** / 0 publish failures; 37,812 joins /
+   **0 failures**; 37,882 shard joins/leaves; roster peak 5,000; shards_seen
+   50; all foreign source; coordinator 1,297 all ticks p50 12.828 / p99 23.108
+   / max 36.742, **0 over**, route 1,202 ticks p50 13.148 / p99 23.402 / max
+   36.742, **0 over**; shards 56,133 ticks p50_max 8.617 / p99_max 23.115 /
+   max 55.057, 1/56,133 wall over; budget-deferred 1, pending routed max 20,
+   pending end 0/0; 0 engine noise; **1,628,320 KB (1.55 GB) / 0.326
+   MB/client**; drift coordinator +0.0 / shards +0.0 / guests +1.2 / **total
+   +1.2 MB (+0.07%)**, all drift checks PASS; `SOAK SUMMARY: PASS`. 50 x 100
+   packed 15 s also PASS (coordinator route p99 27.105 / max 34.714 / 0/299;
+   shard p99 23.647, 4/15,737; 1,622,728 KB / 0.324 MB/client). 25 x 100
+   packed (2,500 clients, 5 proc) PASS: coordinator route p99 16.030 / max
+   25.794 / 0/299; shard p99 14.458 / 0/8,781; 916,072 KB / 0.366 MB/client.
+3. **THE EXACT 4-CORE LIMIT, HONESTLY.** 50 x 100 **unpacked** (50 shard
+   processes + guest) **FAILS** on 4 cores: coordinator route-tick p99
+   136.617 / max 155.429 ms, **30/327 over** (all ticks p99 29.513, 30/7,083
+   over); shard p99 71.506 / max 107.286 ms, 872/20,097 wall over; 3 shards
+   (1,13,15) left 5 pending emit each; 969 budget-deferred; 6,119,824 KB
+   (5.84 GB) / 1.224 MB/client. Cause is CPU oversubscription, not a
+   coordinator defect: the same work packed has coordinator phase publish
+   11,767 us vs unpacked 71,999 us (ingest 42,436 / poll 22,774 / route 26,945
+   us); and the coordinator early-exit did not fire (7 shards lingered), so the
+   unpacked rung runs its full 355 s hold (~6 min). Packing to 10 processes
+   leaves the coordinator CPU and it holds p99 23.4 ms. Unpacked 50-process
+   fidelity needs more than 4 cores; no mesh `.gd` code changed.
+4. **CI MESH-SOAK JOB + DOCS.** `scripts/mesh_soak_ci.sh` gains a ninth block,
+   `RUN_SCALE50` (default 1), running `scale_25x100` (25 x 100 = 2,500,
+   `SECONDS=${SCALE_SECONDS:-15}`, packed `PACK_SCALE_SPP=5`) then
+   `scale_50x100` (50 x 100 = 5,000, packed 5) through the existing
+   `run_rung`, so the harness gates 0 dropped, 0 join failures, shard p99 <
+   50 ms, 0 pending at exit and the coordinator 0-over gate, and the summary
+   gates RSS drift -- the same gates as every rung. `RUN_SCALE50=0` skips
+   them. The full CI soak (probe + all ten rungs) **PASSED in 5 min 34 s** on
+   this box: `scale_25x100` coordinator route p99 23.773 / max 32.840 / 0/298,
+   shard p99 15.286 / 0/8,728, 915,968 KB / 0.366 MB/client; `scale_50x100`
+   **5,000 clients**, coordinator route p99 29.442 / max 49.679 / **0/298**,
+   shard p99 25.927 / max 48.990 / 0/15,810, 63,835 routed / 0 dropped,
+   1,623,980 KB / 0.324 MB/client; both `SOAK SUMMARY: PASS`, ending
+   `[ci-soak] all requested mesh rungs PASS`. The CI 50 x 100 coordinator max
+   49.679 ms is 0.3 ms under the line on a warm box running ten rungs back to
+   back (the dedicated 60 s run had max 36.742 ms); stated, not hidden.
+   `scripts/mesh_scale_harness.sh` header documents the packed 4-core fit and
+   the unpacked limit. Docs: report
+   `labs/reports/T151-SYN-16B6T_NET_SCALE_ROUND11.md`, PRD
+   `labs/prd-shard-mesh.md` section 26 with the round 11 capacity table,
+   changelog `changelog.d/T151-SYN-16B6T-net-scale-round11.md`.
+5. **GATES.** `sh scripts/mesh_tick_budget_test.sh` 9/9 PASS (unchanged, max
+   tick work 49,500 / 49,600 us, pending 0/0, digest
+   `d625ad83a6ad1088d9ceb36f5c527885f511e63a8b29aba0cd473bc07c88e11f`); focused
+   mesh tests (`test_mesh_coordinator_tick`, `test_mesh_player_routing`,
+   `test_mesh_command`, `test_shard_bus`, `test_agent_coordinator`) 5/5 PASS;
+   full `scripts/mesh_soak_ci.sh` PASS (probe + ten rungs, 5 min 34 s); smoke
+   set PASS; `sh -n` on both scripts OK; `python3 -m py_compile
+   scripts/mesh_soak_summary.py` OK; docs links OK (421 files); `--lint-sets`
+   OK (838 declared / 893 runnable / 55 pinned); task IDs OK. The PR's first
+   full-sweep run reddened group g1 on `test_room_afk_damage`: under group
+   load the Clockwork Saint was freed before the D check built its diagnostic,
+   so the unguarded `int(boss.level)` threw "previously freed" (the test
+   passes 7/7 locally). A minimal `is_instance_valid` guard on the boss/ai
+   reads in that message fixes it -- reproduced under 4 CPU burners (before:
+   threw at `test_room_afk_damage.gd:200`; after: 7/7, 0 freed). Outside the
+   scale lane's file scope but required to make the PR's gate green.
+6. **HONEST LIMITS.** 50 x 100 = 5,000 clients is run and passes **packed**
+   (10 shard processes); unpacked 50 processes (5.84 GB) does not fit 4 cores
+   and its numbers are the honest limit, not a pass. Wall ticks above 50 ms
+   from host pauses are reported, not hidden (packed 50 x 100 60 s had 1
+   shard tick, max 55.057 ms). No coordinator code change was needed for item
+   1 (the 2-core over-tick was scheduling; the 4-core soak passes) and none
+   for item 2 (the unpacked failure is CPU oversubscription, identical work
+   packed is fast). Real-internet item 4 remains PENDING / NOT MEASURED / NOT
+   CLAIMED in `labs/reports/T145-SYN-4BFK9_REAL_INTERNET_PENDING_RECEIPT.md`.
+   No version bump or publish.
+
+Report: [`labs/reports/T151-SYN-16B6T_NET_SCALE_ROUND11.md`](./reports/T151-SYN-16B6T_NET_SCALE_ROUND11.md).
+
+
+## 2026-12-30u -- T160-SYN-0P5QA -- security round 1: the money and identity triangle
 
 Task key: T160-SYN-0P5QA. Branch `security/T160-SYN-0P5QA-payment-identity`
 off `6f1e60d6`. Scope was the user's option D (money + identity), with option

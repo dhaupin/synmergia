@@ -197,12 +197,14 @@ func _run() -> void:
 		await physics_frame
 	var hp_quiet: int = int(hero.health_component.current_health)
 	var moved: float = hero.global_position.distance_to(pos_before)
+	var boss_level_txt: String = str(int(boss.level)) if is_instance_valid(boss) else "freed"
+	var boss_state_txt: String = str(int(ai.state)) if is_instance_valid(ai) and "state" in ai else "none"
 	_check("D the real Clockwork Saint lands one non-lethal blow and does not move the hero",
 		hit and dealt > 0 and hp_after > 0 and not hero.health_component.is_dead() \
 			and hp_quiet >= hp_after and moved <= MOVE_TOL_M,
-		"hit after %d frames, dealt %d (HP %d -> %d of %d), quiet HP %d, moved %.3f m, boss level %d, boss state %s" % [
+		"hit after %d frames, dealt %d (HP %d -> %d of %d), quiet HP %d, moved %.3f m, boss level %s, boss state %s" % [
 			hit_frames, dealt, hp_before, hp_after, hero_hp, hp_quiet, moved,
-			int(boss.level), str(int(ai.state)) if ai != null and "state" in ai else "none"])
+			boss_level_txt, boss_state_txt])
 	if not hit or dealt <= 0 or hp_after <= 0:
 		await _teardown(globe, hero, room, zm, es, boot)
 		_finish()

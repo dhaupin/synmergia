@@ -19,6 +19,9 @@
 # name the variant or dialogue id.
 extends SceneTree
 
+const StoreProbe = preload("res://tests/store_probe.gd")
+const HOUSING_SVC := "res://core/services/housing_service.gd"
+
 const WeatherScript = preload("res://core/frame/srv/weather.gd")
 const SphericalScript = preload("res://core/frame/math/spherical.gd")
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
@@ -446,9 +449,9 @@ func _run() -> void:
 		var idx: int = int(row.get("node_index"))
 		var tree_res = dlg.get_dialogue(tree)
 		if deed_plot != "":
-			DictStore.new().set_kv("housing:owned", {deed_plot: {"plot_id": deed_plot, "owner_id": "dialogue_deed_probe"}})
+			StoreProbe.of(HOUSING_SVC).set_kv("housing:owned", {deed_plot: {"plot_id": deed_plot, "owner_id": "dialogue_deed_probe"}})
 		else:
-			DictStore.new().set_kv("housing:owned", {})
+			StoreProbe.of(HOUSING_SVC).set_kv("housing:owned", {})
 		if seam_pm != null and seam_pm.has_method("set_local_player"):
 			seam_pm.set_local_player(seam_deed_body if deed_plot != "" or next_unwalked != "" or hint_return != "" else null)
 		var seam_zm = root.get_node_or_null("ZoneManager")
@@ -521,7 +524,7 @@ func _run() -> void:
 		if (seen.get("choices", []) as Array).size() != (base_node.get("choices", []) as Array).size():
 			swap_bad.append("%s choices changed" % vid)
 		dlg.end_dialogue()
-	DictStore.new().set_kv("housing:owned", {})
+	StoreProbe.of(HOUSING_SVC).set_kv("housing:owned", {})
 	if seam_pm != null and seam_pm.has_method("set_local_player"):
 		seam_pm.set_local_player(null)
 	dlg.set_local_place_override("")
@@ -727,7 +730,7 @@ func _run() -> void:
 	var house_svc = Svc.new()
 	house_svc.name = "HeraldDeedHousingSvc"
 	root.add_child(house_svc)
-	DictStore.new().set_kv("housing:owned", {})
+	StoreProbe.of(HOUSING_SVC).set_kv("housing:owned", {})
 	house_svc.clear_test_state()
 	house_svc._ensure_catalog()
 	if deed_pm != null and deed_pm.has_method("set_local_player"):
@@ -765,7 +768,7 @@ func _run() -> void:
 	_check(herald_deep_2 == str(PINS["variant_herald_deed_hearthstone_n2"]) and herald_deep_2 != herald_deep_base_2,
 		"the Herald's second deep answer changes on the Hearthstone Meadow deed")
 	# Lost deed: remove it from the durable deed book the housing work uses.
-	DictStore.new().set_kv("housing:owned", {})
+	StoreProbe.of(HOUSING_SVC).set_kv("housing:owned", {})
 	dlg.reset_talk_memory()
 	dlg.start_dialogue("npc_concord_herald", "concord_herald_intro")
 	var herald_lost := str(dlg.get_current_node().get("text", ""))
@@ -804,7 +807,7 @@ func _run() -> void:
 	_check(herald_deep_salt_1 == str(PINS["variant_herald_deed_saltwind_n1"])
 		and herald_deep_salt_1 != herald_deep_1,
 		"the Herald's deep answer follows the deed when it moves to Saltwind Shelf")
-	DictStore.new().set_kv("housing:owned", {})
+	StoreProbe.of(HOUSING_SVC).set_kv("housing:owned", {})
 	if deed_pm != null and deed_pm.has_method("set_local_player"):
 		deed_pm.set_local_player(null)
 	house_svc.queue_free()
