@@ -308,6 +308,30 @@ def main() -> int:
             slice_budget, deferred, deferred_peers_max, deferred_peers_total,
             processed_total)
     print(shard_line)
+    has_tick_budget = any("tick_budget_us" in r for r in shard_rows)
+    if has_tick_budget:
+        tick_budget_values = [int(num(r, "tick_budget_us", -1)) for r in shard_rows]
+        tick_budget_max = max(tick_budget_values or [-1])
+        budget_deferred_ticks = sum(int(num(r, "tick_budget_deferred_ticks", 0)) for r in shard_rows)
+        pending_routed_max = max([int(num(r, "tick_pending_routed_max", 0)) for r in shard_rows] or [0])
+        pending_routed_end = sum(int(num(r, "tick_pending_routed_end", 0)) for r in shard_rows)
+        pending_emit_end = sum(int(num(r, "tick_pending_emit_end", 0)) for r in shard_rows)
+        bus_rx_deferred_max = max([int(num(r, "tick_bus_rx_deferred_max", 0)) for r in shard_rows] or [0])
+        print("[soak] shard tick budget: budget_us=%d deferred_ticks=%d pending_routed_max=%d "
+              "pending_routed_end=%d pending_emit_end=%d bus_rx_deferred_bytes_max=%d" % (
+                  tick_budget_max, budget_deferred_ticks, pending_routed_max,
+                  pending_routed_end, pending_emit_end, bus_rx_deferred_max))
+        check(tick_budget_values and all(v == 50000 for v in tick_budget_values),
+              "every shard enforced the 50 ms per-tick work budget",
+              "(values=%s)" % ",".join(str(v) for v in tick_budget_values))
+        check(pending_routed_end == 0 and pending_emit_end == 0,
+              "every shard drained carried routed and emit work with 0 pending at exit",
+              "(pending_routed_end=%d pending_emit_end=%d)" % (
+                  pending_routed_end, pending_emit_end))
+    check(shard_p99 >= 0 and shard_p99 <= budget_us and shard_over == 0,
+          "every shard tick p99 is under 50 ms with 0 ticks over",
+          "(shard_tick_p99_max=%.1f us shard_tick_max=%.1f us over=%d/%d)" % (
+              shard_p99, shard_max, shard_over, shard_ticks))
 
     # --- broker stats ---
     broker_line = first_line(broker_text, "MESH BROKER STATS ")
