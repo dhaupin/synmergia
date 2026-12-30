@@ -8,18 +8,27 @@
 //     and there is no triplanar seam);
 //   - NORMAL is perturbed by the gradient of that grain (cheap procedural
 //     bump, no normal map, no textures bound);
-//   - WET BASE LINE: stones within u_wet_band_m above the sea surface darken
-//     and turn glossy (u_sea_radius, u_planet_center, u_planet_radius;
+//   - WET BASE LINE (sea): stones within u_wet_band_m above the sea surface
+//     darken and turn glossy (u_sea_radius, u_planet_center, u_planet_radius;
 //     disabled when u_sea_radius <= 0 or u_planet_radius <= 0);
+//   - WET BASE LINE (local water, T146): a stone standing in a lake, pond or
+//     stream gets the same wet dark base at ITS OWN waterline. The rock batch
+//     carries the water surface above the instance origin in INSTANCE_CUSTOM.x
+//     (metres) and INSTANCE_CUSTOM.y = 1 when the stone touches local water
+//     (0 otherwise: dry stones and the single-builder boulders);
 //   - MOSS ON TOP FACES: faces whose world normal points along the local
 //     radial up (dot > u_moss_top) take a desaturated moss paint in noise
 //     patches; dry rust / sandstone tints (red-heavy albedo) stay mostly bare;
+//   - LICHEN SPECKLE (T146): pale crusty lichen spots on upper faces, a
+//     procedural field (no texture, no second instance layer); dry stones
+//     keep more, wet stones and dry/warm tints less;
 //   - crevices (down-facing / horizontal faces away from the radial up) darken
 //     a little so one lumpy sphere reads as carved stone.
 //
 // WebGL2 / Compatibility safe: no textures, no screen or depth reads, no loops
-// beyond the unrolled noise octaves, no custom instance data. No clock
-// uniform is read; the shader is a pure function of the vertex (static stone).
+// beyond the unrolled noise octaves, no custom instance data beyond the
+// MultiMesh custom channel. No clock uniform is read; the shader is a pure
+// function of the vertex (static stone).
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
 
@@ -44,13 +53,21 @@ uniform float u_planet_radius = 0.0;
 uniform float u_sea_radius = 0.0;
 // Height of the wet / damp band above the sea surface, in metres.
 uniform float u_wet_band_m : hint_range(0.05, 8.0) = 1.1;
+// Height of the wet dark band above a LOCAL waterline (metres, T146).
+uniform float u_local_wet_band : hint_range(0.02, 2.0) = 0.26;
 // How much the wet band darkens the stone (0..1) and its wet roughness.
 uniform float u_wet_darken : hint_range(0.0, 1.0) = 0.45;
 uniform float u_wet_roughness : hint_range(0.05, 1.0) = 0.34;
 // Dry stone roughness and rim sheen.
 uniform float u_roughness : hint_range(0.3, 1.0) = 0.94;
 uniform float u_specular : hint_range(0.0, 1.0) = 0.32;
+// LICHEN SPECKLE (T146): pale crusts on upper faces, procedural.
+uniform float u_lichen_amount : hint_range(0.0, 1.0) = 0.70;
+uniform vec3 u_lichen_tint : source_color = vec3(0.62, 0.66, 0.52);
 
+varying float v_origin_rad;
+varying float v_water_above;
+varying float v_local_water;
 
 float rock_hash(vec3 p) {
 	p = fract(p * 0.1031);
@@ -75,6 +92,13 @@ float rock_fbm(vec3 p) {
 			+ 0.15 * rock_noise(p * 4.30 + vec3(7.7, 2.9, 1.3));
 }
 
+void vertex() {
+	// T146: the instance origin radial (planet centre relative) and the local
+	// water custom channel, for the wet base at a lake / stream waterline.
+	v_origin_rad = length(MODEL_MATRIX[3].xyz - u_planet_center);
+	v_water_above = INSTANCE_CUSTOM.x;
+	v_local_water = INSTANCE_CUSTOM.y;
+}
 
 void fragment() {
 	vec3 tint = COLOR.rgb * u_tint;
@@ -106,13 +130,6 @@ void fragment() {
 	float crevice = smoothstep(0.25, -0.65, n_up);
 	albedo *= mix(1.0, 0.72, crevice);
 
-	// Moss on radial-up faces, patchy, thinner on dry rust / sandstone tints.
-	float warm = clamp((tint.r - tint.b) * 4.2, 0.0, 1.0);
-	float moisture = 1.0 - 0.86 * warm;
-	float top_f = smoothstep(u_moss_top - 0.14, u_moss_top + 0.24, n_up);
-	float moss_patch = smoothstep(0.40, 0.60, rock_fbm(p * 1.55 + vec3(4.2, 9.1, 2.6)));
-	float moss = clamp(top_f * moss_patch * moisture * u_moss_amount, 0.0, 1.0);
-
 	// Wet base line above the sea surface.
 	float wet = 0.0;
 	if (u_sea_radius > 0.0 && u_planet_radius > 0.0) {
@@ -121,13 +138,39 @@ void fragment() {
 		// Below the waterline a stone stays wet (fades out in the kelp depth).
 		wet = max(wet, 1.0 - smoothstep(-2.5, 0.0, above));
 	}
+	// T146: wet dark base at the LOCAL waterline (lake, pond, stream): the
+	// rock batch passes the water surface above the instance origin (metres)
+	// and a flag in the MultiMesh custom channel.
+	if (v_local_water > 0.5 && u_planet_radius > 0.0) {
+		float above_w = (length(rel) - v_origin_rad) - v_water_above;
+		float wl = 1.0 - smoothstep(-0.04, max(u_local_wet_band, 0.02), above_w);
+		wet = max(wet, wl);
+	}
+
+	// Moss on radial-up faces, patchy, thinner on dry rust / sandstone tints.
+	float warm = clamp((tint.r - tint.b) * 4.2, 0.0, 1.0);
+	float moisture = 1.0 - 0.86 * warm;
+	float top_f = smoothstep(u_moss_top - 0.14, u_moss_top + 0.24, n_up);
+	float moss_patch = smoothstep(0.40, 0.60, rock_fbm(p * 1.55 + vec3(4.2, 9.1, 2.6)));
+	float moss = clamp(top_f * moss_patch * moisture * u_moss_amount, 0.0, 1.0);
 	moss *= (1.0 - 0.85 * wet);
+
+	// LICHEN SPECKLE (T146): pale crusty spots on upper faces, procedural
+	// (no texture, no second instance layer). Dry stones keep more; wet stones
+	// and dry/warm tints keep less.
+	float lich_f = smoothstep(u_moss_top - 0.32, u_moss_top + 0.08, n_up);
+	float lich_n = rock_fbm(p * 2.35 + vec3(17.0, 3.0, 9.0));
+	float lich_spots = smoothstep(0.535, 0.665, lich_n + 0.10 * (rock_noise(p * 7.0 + vec3(2.0, 5.0, 1.0)) - 0.5));
+	float lich = clamp(lich_spots * lich_f * u_lichen_amount * (1.0 - 0.72 * wet) * (1.0 - 0.35 * warm), 0.0, 1.0);
+	vec3 lich_col = u_lichen_tint * (0.74 + 0.46 * g1) * mix(0.82, 1.14, smoothstep(0.52, 0.80, rock_fbm(p * 5.1 + vec3(2.2, 8.8, 4.4))));
+	albedo = mix(albedo, lich_col, lich);
 
 	vec3 moss_col = u_moss_tint * (0.72 + 0.56 * g1) * mix(0.62, 1.0, g2);
 	albedo = mix(albedo, moss_col, moss);
 	albedo *= mix(1.0, 1.0 - u_wet_darken, wet);
 
 	float rough = mix(u_roughness, u_wet_roughness, wet);
+	rough = mix(rough, 0.88, lich * 0.55);
 	rough = mix(rough, 0.86, moss * 0.6);
 
 	ALBEDO = albedo;

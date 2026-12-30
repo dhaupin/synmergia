@@ -17315,3 +17315,79 @@ Task key: T148-SYN-12RGA. Branch `freebuff/t148-syn-12rga-scale-round7` off `cai
    CI 11 checks on final PR commit.
 
 Report: [`labs/reports/T148-SYN-12RGA_NET_SCALE_ROUND7.md`](./reports/T148-SYN-12RGA_NET_SCALE_ROUND7.md).
+## 2026-12-30g -- T146-SYN-K7NB3 -- world look round 4: rocks, water and per-biome ground
+
+Task key: `T146-SYN-K7NB3`. Branch `feat/T146-SYN-K7NB3` cut from `cairn`
+`8cdbdaaf` (round 3 / T144). No sky, atmosphere, fog, tonemap, splat texture,
+`CREDITS.md` or data record touched; no new binary texture; three new text
+shaders with zero sampler uniforms; no new config leaf.
+
+1. **ROCKS.** `terrain_gen.gd` density table alpine 190 / badlands 165 /
+   grassland 60 / swamp 25 per km2, size factor 1.15-1.60; clusters of 3-6
+   within 3.4 m plus single stones; `ROCK_EMBED` 0.3 m (half-buried);
+   shallow-water stones capped at 0.85 m with the waterline written into the
+   MultiMesh custom data; per-biome colour (dry gold-grey, alpine grey, near
+   water darker and mossier, lum 0.548 -> 0.379). New
+   `rock_detail.gdshader` (0 samplers): local waterline wet base, procedural
+   grain and lichen speckle; no new texture (rock_face_03 / rocks_ground_02
+   slots kept). Sweep: 2,838 stones in 113 chunks, 86 clustered chunks.
+2. **WATER.** New `water_clarity.gd` + `still_water.gdshader` +
+   `reed_ripple.gdshader`: sheet above 0.10 m, alpha 0.14 -> 0.90 over
+   0.90-3.20 m, teal/deep colour falloff, foam line full at the waterline
+   and gone by 0.16 m, ripple sparkle, underwater branch, kelp band
+   1.0-2.8 m. `globe_clipmap.gd` now draws the standing-water sheet on the
+   near detail patch as well (surface after the sea sheet, still_water
+   material; 2,484 verts / 828 tris around the lake anchor) because the base
+   rings are cut away under the near patch. Lake chunk 3,932 reeds, 3,929
+   ripple rings (3,162 wading, 1,946 in the 0.10-0.35 m fringe now drawn
+   water); deep rim chunk 668 kelp clumps at 1.05-2.79 m.
+3. **GROUND.** `terrain_splat.gdshader` gains `u_ground_mix` (3 samplers
+   kept): dry savanna gold/olive, lush green near water, cold grey-green high
+   ground, warm gravel on the sand/litter strip; the far blend now covers
+   grass, gravel, stone + scree and earth and breaks its hand-over along the
+   field (no straight band edge on the gravel).
+4. **ROUND-18 GAPS.** Tiers raised: MEDIUM 1.1M sites/km2 (field 770k), cap
+   82,000; HIGH 1.15M, cap 88,000; per-chunk cap 90,000; 3.0 ms budget kept.
+   MEDIUM spawn 31,386 base clumps = 83 % of the 37,791 control (was 57 %),
+   65,806 instances; hill 33,280 base / 69,683 instances. HIGH captured from
+   a real HIGH-booted 1920x1080 world (`tier=high`, `reason=1920x1080`):
+   spawn 194,510 instances / 27.0M primitives / 8137 ms; rock 162,777
+   instances / 23.0M primitives.
+5. **FRAMES + RECEIPT.** Viewed `T146-SYN-K7NB3-compare-noon.jpg` (before
+   row 8cdbdaaf, after row T146: spawn, hill, dry, lake), `-lowsun.jpg`,
+   `-rock-closeup.jpg`, `-waterline.jpg`, `-inwater.jpg`,
+   `-kelp-underwater.jpg`, `-kelp-from-above.jpg`, `-wide.jpg`, `-high.jpg`,
+   `-web.jpg`. Perf vs `8cdbdaaf` (Lavapipe, 1280x720, shared VM, no GPU):
+   spawn 2034 -> 2660 ms, 1111 -> 1019 calls, 7.07M -> 9.16M primitives,
+   130.83 -> 146.45 MB video mem; hill 2057 -> 2366 ms, 7.52M -> 8.38M,
+   133.80 -> 149.55 MB; dry 1693 -> 2067 ms, 5.53M -> 5.78M, 130.77 ->
+   145.70 MB; lake 1350 -> 1858 ms, 1.97M -> 2.53M, 130.34 -> 148.14 MB.
+6. **GATES.** import exit 0 (0 ERROR); runner 4/4 pre-merge
+   (`test_meadow_rocks_t146` new 28/0, `test_meadow_depth_t144`,
+   `test_grass_carpet_t143`, `test_detail_install_budget`, 53 s);
+   `--lint-sets` OK (833 names, 886 runnable, 53 pinned);
+   `check_docs_links.py` OK; `task_ids.py check` OK; `npm run check:data` OK
+   (58 categories, 104 leaves); `test:codex-graph` 14/0; `verify:codex`
+   18/0; tsc exit 0; tresridge lint 0/0, graph 0/0/0 (1 not inferable); web
+   shell runtime + check OK. Merged `cairn` `27cab60f` (scale rounds 5 and 6;
+   net code + mesh tests + TASKS.md conflict resolved): import 0 errors,
+   `--lint-sets` OK, docs links OK (392 files), task ids OK (112 rows, max
+   T147), 4-test run 3/4 (`test_detail_install_budget` 22/1 on its D4
+   wall-clock check: 252.76 ms against 250 ms under parallel load; 23/0
+   direct and 23/0 at -j 1). Web export re-exported after the merge:
+   36,417,664 bytes (+30,088 over round 18; pre-merge 36,412,512),
+   `web/game.pck.hash`
+   `a83f41a621996c22c7a644c1361309c8967768f4ebe260d59b38e82879d828f9` (pre-merge
+   `43bf28aac0f7d95f58302539c04e6464034d21183269e83ef9a997c0bef46cf7`).
+   CI on head be305a4d failed only `test_ui_theme` on the veil scanner
+   (zero MultiMesh custom data written `Color(0.0, 0.0, 0.0, 0.0)`); now
+   `Color(0, 0, 0, 0)`, `test_ui_theme` 227/0 and T146 28/0 locally, pack
+   re-exported (hash `a83f41a621996c22c7a644c1361309c8967768f4ebe260d59b38e82879d828f9`).
+   Still short: the in-browser WebGL2 frame (Gull Island hillside 710.9 m
+   from spawn, noon) shows the placeholder hero and NO derived carpet at
+   1 fps on SwiftShader; the foam line and wet-base stones are not visible in
+   the captured frames; the kelp bed is a shallow rim lake with a teal sheet,
+   not deep blue-green falloff with light shafts; rocks are smooth
+   procedural stones with soft lichen blotches.
+
+Report: [`labs/reports/T146-SYN-K7NB3_ROCKS_WATER_GROUND.md`](./reports/T146-SYN-K7NB3_ROCKS_WATER_GROUND.md).

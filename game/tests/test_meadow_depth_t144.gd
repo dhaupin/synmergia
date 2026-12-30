@@ -109,10 +109,13 @@ func _test_depth_law() -> void:
 	var area: float = PropChunk.chunk_area_km2(RADIUS, 6)
 	var med_cell: int = GrassCarpet.blade_target(float(med["sites_km2"]), area * 2.0, "medium")
 	var high_cell: int = GrassCarpet.blade_target(float(high["sites_km2"]), area * 2.0, "high")
+	# T146: MEDIUM cell 55.9k -> 82k (capped from an 83.1k ask; was 55.9k),
+	# HIGH 62k -> 88k (86.9k... full ask 124k under the 88k cap, was 82.1k), and
+	# GRASS_PER_CHUNK_CAP 64k -> 90k so neither tier is clipped by it.
 	_check("D2 MEDIUM cell budget rose from 17.8k to %d (cap %d), HIGH %d (cap %d), GRASS_PER_CHUNK_CAP %d >= HIGH" % [
 		med_cell, int(med["cap"]), high_cell, int(high["cap"]), PropLayer.GRASS_PER_CHUNK_CAP],
-		med_cell >= 55000 and med_cell <= int(med["cap"]) and high_cell >= 57000 and high_cell <= int(high["cap"])
-		and PropLayer.GRASS_PER_CHUNK_CAP >= int(high["cap"]) and PropLayer.GRASS_PER_CHUNK_CAP == 64000)
+		med_cell >= 80000 and med_cell <= int(med["cap"]) and high_cell >= 80000 and high_cell <= int(high["cap"])
+		and PropLayer.GRASS_PER_CHUNK_CAP >= int(high["cap"]) and PropLayer.GRASS_PER_CHUNK_CAP == 90000)
 	_check("D3 the per-frame derive budget is still 3.0 ms and the lattice is finer (LAT_N %d, was 9)" % GrassCarpet.LAT_N,
 		PropLayer.GRASS_BUDGET_MS == 3.0 and GrassCarpet.LAT_N >= 13)
 	# The effective field density (sites_km2 x tier mult): MEDIUM 518k (was
@@ -389,27 +392,31 @@ func _test_far_meadow() -> void:
 	_check("F1 terrain_splat.gdshader declares the meadow blend uniforms and no new sampler (%d sampler uniforms)" % tex_uniforms,
 		tex_uniforms == 3 and src.contains("uniform float u_meadow_far : hint_range(0.0, 1.0) = 0.0;")
 		and src.contains("uniform float u_meadow_far_start") and src.contains("uniform float u_meadow_far_end"))
+	# T146: the far blend covers EVERY layer (grass, gravel, stone, earth) and
+	# breaks its hand-over along the slow field; the per-biome palette is
+	# driven by the same wetness/warmth/patch/high-ground inputs as before.
 	_check("F2 the blend is driven by the grass law's weights: grass channel, wetness->moisture, grass tint warmth, dry/lush patch",
-		src.contains("float far_w = smoothstep(u_meadow_far_start, u_meadow_far_end, cam_m);")
-		and src.contains("float meadow_w = w.r * far_w * (1.0 - snow_cover_w) * (1.0 - trail_cover) * u_meadow_far;")
-		and src.contains("float m_moist = clamp((m_wet - 0.08) / 0.50, 0.0, 1.0);")
-		and src.contains("float m_warm = (v_tint.r - 0.78 * v_tint.g) / 0.30;")
-		and src.contains("if (m_moist >= 0.68) {")
-		and src.contains("m_dry *= 1.0 - clamp((m_wet - 0.55) / 0.20, 0.0, 1.0);")
-		and src.contains("m_dry = clamp(m_dry + (patch - 0.5) * 0.30, 0.0, 1.0);"))
-	_check("F3 the blend mixes the ground albedo toward lush -> olive -> gold meadow colours after the far hill form",
-		src.contains("vec3 m_col = mix(m_lush, m_olive, smoothstep(0.24, 0.58, m_dry));")
-		and src.contains("m_col = mix(m_col, m_gold, smoothstep(0.58, 0.86, m_dry));")
-		and src.contains("albedo.rgb = mix(albedo.rgb, m_col, meadow_w);")
-		and src.find("albedo.rgb *= mix(1.0, 1.0 - 0.42 * hill_form, far_mix);") < src.find("float far_w = smoothstep(u_meadow_far_start, u_meadow_far_end, cam_m);")
-		and src.find("albedo.rgb = mix(albedo.rgb, m_col, meadow_w);") < src.find("albedo.rgb *= u_ground_gain;"))
+		src.contains("float far_w = smoothstep(u_meadow_far_start, u_meadow_far_end, cam_m + far_break);")
+		and src.contains("float far_k = far_w * (1.0 - snow_cover_w) * (1.0 - trail_cover) * u_meadow_far;")
+		and src.contains("float bm_moist = clamp((bm_wet - 0.08) / 0.50, 0.0, 1.0);")
+		and src.contains("float bm_warm = (v_tint.r - 0.78 * v_tint.g) / 0.30;")
+		and src.contains("if (bm_moist >= 0.68) {")
+		and src.contains("bm_dry = clamp(bm_dry * (1.0 - clamp((bm_wet - 0.55) / 0.20, 0.0, 1.0)) + (patch - 0.5) * 0.30, 0.0, 1.0);"))
+	_check("F3 the blend mixes the ground albedo toward the biome palette over ALL layers after the far hill form (grass lush -> olive -> gold; warm gravel; cold stone; earth)",
+		src.contains("vec3 m_grass = mix(m_lush, m_olive, smoothstep(0.24, 0.58, bm_dry));")
+		and src.contains("m_grass = mix(m_grass, m_gold, smoothstep(0.58, 0.86, bm_dry));")
+		and src.contains("float w_gravel = w.a + w2.x;")
+		and src.contains("vec3 m_far = (m_grass * w_grass + m_gravel * w_gravel + m_stone * w_stone + m_earth * w_earth) / w_sum;")
+		and src.contains("albedo.rgb = mix(albedo.rgb, m_far, far_k);")
+		and src.find("albedo.rgb *= mix(1.0, 1.0 - 0.42 * hill_form, far_mix);") < src.find("float far_w = smoothstep(u_meadow_far_start, u_meadow_far_end, cam_m + far_break);")
+		and src.find("albedo.rgb = mix(albedo.rgb, m_far, far_k);") < src.find("albedo.rgb *= u_ground_gain;"))
 	var sh: Shader = load(SHADER_PATH) as Shader
 	var names: Array = []
 	if sh != null:
 		for u in sh.get_shader_uniform_list():
 			names.append(str(u["name"]))
-	_check("F4 the shader parses and exposes u_meadow_far, u_meadow_far_start, u_meadow_far_end",
-		sh != null and names.has("u_meadow_far") and names.has("u_meadow_far_start") and names.has("u_meadow_far_end"))
+	_check("F4 the shader parses and exposes u_meadow_far, u_meadow_far_start, u_meadow_far_end, u_ground_mix",
+		sh != null and names.has("u_meadow_far") and names.has("u_meadow_far_start") and names.has("u_meadow_far_end") and names.has("u_ground_mix"))
 	# Clipmap binding rides the tier's own grass stop radius.
 	var cm = GlobeClipmap.new()
 	cm.radius = RADIUS
@@ -566,7 +573,7 @@ func _test_streaming() -> void:
 	spawn_clumps = spawn_blades.size()
 	_check("T2 fullest spawn-band chunk at MEDIUM: %d clumps (round-2 whole band was 6,856; band now %d), all lush; seeds %d, blooms %d in %d kinds %s, red %d" % [
 		spawn_clumps, grass_n, seeds, blooms, kinds.size(), str(kinds.keys()), reds],
-		spawn_clumps > 6500 and spawn_clumps < 9500 and lush_only
+		spawn_clumps > 9000 and spawn_clumps < 12500 and lush_only
 		and seeds > 300 and blooms > 150 and kinds.size() >= 3
 		and kinds.has(GrassCarpet.BLOOM_DAISY) and (kinds.has(GrassCarpet.BLOOM_PINK) or kinds.has(GrassCarpet.BLOOM_PURPLE))
 		and reds > 10 and reds < blooms / 3)
@@ -667,26 +674,29 @@ func _test_streaming() -> void:
 		for td in tri:
 			surf.append(prov.water_surface(td))
 		var deep_g: Array = [float(surf[0]) - 0.60, float(surf[1]) - 0.60, float(surf[2]) - 0.60]
-		var shal_g: Array = [float(surf[0]) - 0.60, float(surf[1]) - 0.60, float(surf[2]) - 0.20]
-		var edge_g: Array = [float(surf[0]) - 0.60, float(surf[1]) - 0.60, float(surf[2]) - 0.36]
+		var shal_g: Array = [float(surf[0]) - 0.60, float(surf[1]) - 0.60, float(surf[2]) - 0.05]
+		var edge_g: Array = [float(surf[0]) - 0.60, float(surf[1]) - 0.60, float(surf[2]) - 0.12]
 		var r_deep: Array = cm._water_arrays_for(tri, deep_g)
 		var r_shal: Array = cm._water_arrays_for(tri, shal_g)
 		var r_edge: Array = cm._water_arrays_for(tri, edge_g)
-		_check("T7 drawn water sheet: a 0.60 m pond triangle draws (tris %d), a 0.20 m corner is refused, a 0.36 m corner draws (0.35 m clearance = %.2f m)" % [
+		# T146: the sheet's shallow line dropped 0.35 -> 0.10 m (= the wading
+		# reed line, WaterClarity.SHEET_MIN_DEPTH) so the 0.10-0.35 m fringe
+		# the reeds stand in is drawn water, not bare wet ground.
+		_check("T7 drawn water sheet: a 0.60 m pond triangle draws (tris %d), a 0.05 m corner is refused, a 0.12 m corner draws (shallow line = %.2f m)" % [
 			int(r_deep[1]), GlobeClipmap.WATER_BEACH_MIN],
 			int(r_deep[1]) == 1 and r_deep[0] != null and int(r_shal[1]) == 0 and r_shal[0] == null
-			and int(r_edge[1]) == 1 and is_equal_approx(GlobeClipmap.WATER_BEACH_MIN, 0.35))
-		# The reeds beside that pond: at least one wading reed stands inside
-		# the pond's shallow rim (depth >= 0.35, where the sheet draws) or in
-		# its 0.10-0.35 m fringe beside the sheet.
+			and int(r_edge[1]) == 1 and is_equal_approx(GlobeClipmap.WATER_BEACH_MIN, 0.10)
+			and is_equal_approx(GlobeClipmap.WATER_BEACH_MIN, GrassCarpet.REED_WADE_MIN_M))
+		# The reeds beside that pond: every wading reed (depth >= 0.10 m) now
+		# stands inside drawn water, and some stand in the old 0.10-0.35 band.
 		var in_sheet: int = 0
 		for rb in reeds:
 			var gg: Dictionary = prov.grass_ground(rb["dir"])
 			var dep: float = GrassCarpet.wade_depth(gg)
-			if dep >= GlobeClipmap.WATER_BEACH_MIN:
+			if GrassCarpet.wade_ok(gg) and dep >= GrassCarpet.REED_WADE_MIN_M:
 				in_sheet += 1
-		_check("T8 wading reeds reach the sheet band (depth >= 0.35 m: %d of %d wading reeds)" % [in_sheet, wade_n],
-		wade_n > 0 and in_sheet > 0)
+		_check("T8 wading reeds stand in drawn water (depth > %.2f m: %d of %d wading reeds)" % [GlobeClipmap.WATER_BEACH_MIN, in_sheet, wade_n],
+		wade_n > 0 and in_sheet == wade_n)
 
 	# Split-derive determinism at the new MEDIUM density: 3 ms slices (the
 	# shipped GRASS_BUDGET_MS) are byte-identical to the 50 ms pass above.
