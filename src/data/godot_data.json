@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-30T02:13:41.338Z",
+  "lastSyncedAt": "2026-12-30T14:22:45.685Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -12,8 +12,8 @@
     "containers": 1,
     "content_packs": 2,
     "currencies": 5,
-    "dialogue_variants": 134,
-    "dialogues": 20,
+    "dialogue_variants": 143,
+    "dialogues": 24,
     "enemies": 32,
     "events": 1,
     "factions": 4,
@@ -33,7 +33,7 @@
     "movement_profiles": 12,
     "mysteries": 5,
     "npc_offerings": 22,
-    "npcs": 20,
+    "npcs": 24,
     "oceans": 5,
     "physics_layers": 1,
     "quality": 3,
@@ -1497,6 +1497,16 @@
         "family": "dialogues",
         "field": "nodes.choices",
         "kind": "literal"
+      },
+      {
+        "family": "dialogues",
+        "field": "nodes.place_id",
+        "target": [
+          "zones",
+          "biomes"
+        ],
+        "kind": "nested",
+        "required": false
       },
       {
         "family": "dialogues",
@@ -12086,7 +12096,7 @@
       "node_index": 0,
       "speaker": "Village Elder",
       "priority": 3,
-      "text": "You went out to {hinted_place}, young one? The fence looks different after a walk like that. Come in and tell me what you saw.",
+      "text": "You went out to {hinted_place} -- {hinted_detail} -- and came back, young one? The fence looks different after a walk like that. Come in and tell me what you saw.",
       "_sourceFile": "game/data/dialogue_variants/variant_elder_hint_back.tres",
       "_scriptClass": "DialogueVariantData"
     },
@@ -12212,6 +12222,21 @@
       "priority": -1,
       "text": "There is still ground beyond Haven's fence that you have not walked, young one. Read it plainly: {next_unwalked}.",
       "_sourceFile": "game/data/dialogue_variants/variant_elder_next_place.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_elder_next_place_b": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_elder_next_place_b",
+      "next_unwalked": "some",
+      "dialogue_id": "village_elder_greeting",
+      "node_index": 9,
+      "speaker": "Village Elder",
+      "priority": -1,
+      "visit_ordinal": 1,
+      "text": "Still restless, young one? There is ground past the fence that has not met your feet. Read it plainly: {next_unwalked}.",
+      "_sourceFile": "game/data/dialogue_variants/variant_elder_next_place_b.tres",
       "_scriptClass": "DialogueVariantData"
     },
     "variant_elder_next_place_done": {
@@ -12360,7 +12385,7 @@
       "node_index": 0,
       "speaker": "Old Brack",
       "priority": 3,
-      "text": "Back at the moor pin already? You walked to {hinted_place}, then. Good. The tide keeps its word for those who keep theirs.",
+      "text": "Back at the moor pin already? You walked to {hinted_place}, then -- {hinted_detail}. Good. The tide keeps its word for those who keep theirs.",
       "_sourceFile": "game/data/dialogue_variants/variant_ferryman_hint_back.tres",
       "_scriptClass": "DialogueVariantData"
     },
@@ -12375,7 +12400,7 @@
       "speaker": "Old Brack",
       "priority": 3,
       "visit_ordinal": 1,
-      "text": "You took the road I named -- {hinted_place}. Dry ground under your boots and a story for the crossing. I will take that trade.",
+      "text": "You took the road I named -- {hinted_place} -- {hinted_detail}. Dry ground under your boots and a story for the crossing. I will take that trade.",
       "_sourceFile": "game/data/dialogue_variants/variant_ferryman_hint_back_b.tres",
       "_scriptClass": "DialogueVariantData"
     },
@@ -12841,7 +12866,7 @@
       "node_index": 0,
       "speaker": "Concord Herald",
       "priority": 3,
-      "text": "You asked the pillar where to walk, and {hinted_place} is on your page now. The Concord writes a walked place the same as any other, but I remember who asked first.",
+      "text": "You asked the pillar where to walk, and {hinted_place} is on your page now -- {hinted_detail}. The Concord writes a walked place the same as any other, but I remember who asked first.",
       "_sourceFile": "game/data/dialogue_variants/variant_herald_hint_back.tres",
       "_scriptClass": "DialogueVariantData"
     },
@@ -12886,6 +12911,21 @@
       "priority": -1,
       "text": "The Concord keeps a record of every place a walker has stood. The record says: {next_unwalked}. The pillar writes the next line when you earn it.",
       "_sourceFile": "game/data/dialogue_variants/variant_herald_next_place.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_herald_next_place_b": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_herald_next_place_b",
+      "next_unwalked": "some",
+      "dialogue_id": "concord_herald_intro",
+      "node_index": 4,
+      "speaker": "Concord Herald",
+      "priority": -1,
+      "visit_ordinal": 1,
+      "text": "The pillar does not change its answer for a second asking. The record says: {next_unwalked}. A walked place writes its own line.",
+      "_sourceFile": "game/data/dialogue_variants/variant_herald_next_place_b.tres",
       "_scriptClass": "DialogueVariantData"
     },
     "variant_herald_next_place_done": {
@@ -13047,7 +13087,7 @@
       "node_index": 0,
       "speaker": "Haven Jeweler",
       "priority": 3,
-      "text": "You went to {hinted_place}? Good. A road walked is worth more than a road talked about, and I do not say that to everyone who leans on this bench.",
+      "text": "You went to {hinted_place} -- {hinted_detail}? Good. A road walked is worth more than a road talked about, and I do not say that to everyone who leans on this bench.",
       "_sourceFile": "game/data/dialogue_variants/variant_jeweler_hint_back.tres",
       "_scriptClass": "DialogueVariantData"
     },
@@ -13062,7 +13102,7 @@
       "speaker": "Haven Jeweler",
       "priority": 3,
       "visit_ordinal": 1,
-      "text": "Back from {hinted_place}, dear? Then you have seen something worth the walking. Do not drip on the pearl.",
+      "text": "Back from {hinted_place} -- {hinted_detail}, dear? Then you have seen something worth the walking. Do not drip on the pearl.",
       "_sourceFile": "game/data/dialogue_variants/variant_jeweler_hint_back_b.tres",
       "_scriptClass": "DialogueVariantData"
     },
@@ -13183,6 +13223,20 @@
       "_sourceFile": "game/data/dialogue_variants/variant_salvor_fog_n2.tres",
       "_scriptClass": "DialogueVariantData"
     },
+    "variant_salvor_hint_back": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_salvor_hint_back",
+      "hint_return": "arrived",
+      "dialogue_id": "sundered_salvor_talk",
+      "node_index": 0,
+      "speaker": "Mag",
+      "priority": 3,
+      "text": "You asked where to walk and you went to {hinted_place} -- {hinted_detail}. Good. I trust a pair of boots that come back muddy more than a promise that stays dry.",
+      "_sourceFile": "game/data/dialogue_variants/variant_salvor_hint_back.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
     "variant_salvor_lore_strait": {
       "script": {
         "_extResource": "1"
@@ -13195,6 +13249,34 @@
       "priority": 0,
       "text": "The record names this water plainly: {lore_detail}. The shoal has been taking hulls since.",
       "_sourceFile": "game/data/dialogue_variants/variant_salvor_lore_strait.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_salvor_next_place": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_salvor_next_place",
+      "next_unwalked": "some",
+      "dialogue_id": "sundered_salvor_talk",
+      "node_index": 9,
+      "speaker": "Mag",
+      "priority": -1,
+      "text": "Where should you walk? I only know what the tide gives back, and that is no road. The record says: {next_unwalked}. Walk it on dry ground and come back with something to show.",
+      "_sourceFile": "game/data/dialogue_variants/variant_salvor_next_place.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_salvor_next_place_done": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_salvor_next_place_done",
+      "next_unwalked": "none",
+      "dialogue_id": "sundered_salvor_talk",
+      "node_index": 9,
+      "speaker": "Mag",
+      "priority": -1,
+      "text": "Every place the record keeps has seen your boots, and I have nothing left to haul from it. The record says: {next_unwalked}. Sit down before the tide changes its mind.",
+      "_sourceFile": "game/data/dialogue_variants/variant_salvor_next_place_done.tres",
       "_scriptClass": "DialogueVariantData"
     },
     "variant_salvor_storm": {
@@ -13380,6 +13462,48 @@
       "_sourceFile": "game/data/dialogue_variants/variant_tidewright_bloom.tres",
       "_scriptClass": "DialogueVariantData"
     },
+    "variant_tidewright_hint_back": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_tidewright_hint_back",
+      "hint_return": "arrived",
+      "dialogue_id": "tidewright_fenwick_intro",
+      "node_index": 0,
+      "speaker": "Haven Tidewright",
+      "priority": 3,
+      "text": "You asked where to walk and came back from {hinted_place} -- {hinted_detail}. Good. I have fitted a fence to less sure feet than yours. Sit by the tar bucket and tell me what the road is like.",
+      "_sourceFile": "game/data/dialogue_variants/variant_tidewright_hint_back.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_tidewright_next_place": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_tidewright_next_place",
+      "next_unwalked": "some",
+      "dialogue_id": "tidewright_fenwick_intro",
+      "node_index": 5,
+      "speaker": "Haven Tidewright",
+      "priority": -1,
+      "text": "Where should you walk? I know the yard and the moor bank and the fence that keeps them apart, and that is about the reach of me. The record says: {next_unwalked}. Go and see what stands there, and come back with your boots dry.",
+      "_sourceFile": "game/data/dialogue_variants/variant_tidewright_next_place.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_tidewright_next_place_done": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_tidewright_next_place_done",
+      "next_unwalked": "none",
+      "dialogue_id": "tidewright_fenwick_intro",
+      "node_index": 5,
+      "speaker": "Haven Tidewright",
+      "priority": -1,
+      "text": "You have walked every place the record keeps -- more ground than my fence ever held. The record says: {next_unwalked}. Rest your boots while the timber dries.",
+      "_sourceFile": "game/data/dialogue_variants/variant_tidewright_next_place_done.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
     "variant_tidewright_storm": {
       "script": {
         "_extResource": "1"
@@ -13542,7 +13666,7 @@
       "node_index": 0,
       "speaker": "Deep Warden",
       "priority": 3,
-      "text": "You asked where to walk, and you went to {hinted_place}. I keep the count of walked ground, and the count has moved since you stood here. That is how it should be.",
+      "text": "You asked where to walk, and you went to {hinted_place} -- {hinted_detail}. I keep the count of walked ground, and the count has moved since you stood here. That is how it should be.",
       "_sourceFile": "game/data/dialogue_variants/variant_warden_hint_back.tres",
       "_scriptClass": "DialogueVariantData"
     },
@@ -13572,6 +13696,21 @@
       "priority": -1,
       "text": "I keep the count of walked ground. The record says: {next_unwalked}. Go put your feet on it, and the count follows.",
       "_sourceFile": "game/data/dialogue_variants/variant_warden_next_place.tres",
+      "_scriptClass": "DialogueVariantData"
+    },
+    "variant_warden_next_place_b": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "variant_warden_next_place_b",
+      "next_unwalked": "some",
+      "dialogue_id": "deep_warden_greeting",
+      "node_index": 11,
+      "speaker": "Deep Warden",
+      "priority": -1,
+      "visit_ordinal": 1,
+      "text": "You ask again, and the record still keeps an unwalked place. It says: {next_unwalked}. I count what is walked; only your boots can make the count move.",
+      "_sourceFile": "game/data/dialogue_variants/variant_warden_next_place_b.tres",
       "_scriptClass": "DialogueVariantData"
     },
     "variant_warden_next_place_done": {
@@ -14126,6 +14265,10 @@
               "next_node": 2
             },
             {
+              "text": "What does the Concord keep of the Sundered Valley?",
+              "next_node": 5
+            },
+            {
               "text": "Where should I walk next?",
               "next_node": 4
             },
@@ -14172,6 +14315,17 @@
           "speaker": "Concord Herald",
           "text": "The pillar keeps a line for every place walked. Ask again when the record is quiet.",
           "choices": []
+        },
+        {
+          "speaker": "Concord Herald",
+          "text": "The Sundered Valley. A rift-scarred valley kept sealed since the last war, its floor cut by old wounds in the land and its far edges lost in fog. No one lives there -- the marshals walk the bounds between seasons and keep the tally of those who may enter, and the Concord writes both down.",
+          "place_id": "zone_royale_valley",
+          "choices": [
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
         }
       ],
       "_sourceFile": "game/data/dialogues/concord_herald_intro.tres",
@@ -14266,6 +14420,14 @@
             {
               "text": "What do the strata say when the Bloom stirs?",
               "next_node": 7
+            },
+            {
+              "text": "What grows under the Gloamwood?",
+              "next_node": 12
+            },
+            {
+              "text": "What is the Root Camp?",
+              "next_node": 13
             },
             {
               "text": "Where should I walk next?",
@@ -14442,9 +14604,203 @@
               "next_node": -1
             }
           ]
+        },
+        {
+          "speaker": "Deep Warden",
+          "text": "The Gloamwood Depths. Ancient roots come down from the green world above and twist through the cavern walls, and the air stays cold and wet. Looters and cultists have made a lair among them, drawn by what the forest swallowed and never gave back. The roots ask the stone whether there is room, and the stone answers honestly -- I count them on my rounds.",
+          "place_id": "zone_dungeon_forest_depths",
+          "choices": [
+            {
+              "text": "Back to the camp.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Deep Warden",
+          "text": "The Root Camp. A strata-lit shelf deep in the underworld, and the one warm circle the sun never finds. The camp was cut on the first shelf the old keepers could warm, and I have kept that hearth alive through every passing down here since. Travelers rest on the shelf between crossings; I count the tides along the wall, and the wall does the rest.",
+          "place_id": "zone_deep_root_camp",
+          "choices": [
+            {
+              "text": "Back to the camp.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
         }
       ],
       "_sourceFile": "game/data/dialogues/deep_warden_greeting.tres",
+      "_scriptClass": "DialogueData"
+    },
+    "gull_cairn_watcher_talk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gull_cairn_watcher_talk",
+      "npc_id": "npc_gull_cairn_watcher",
+      "display_name": "Nessa, the Cairn Watcher",
+      "nodes": [
+        {
+          "speaker": "Cairn Watcher",
+          "text": "You climbed off the black sand, good. The plateau is quieter once the cliff gulls settle.",
+          "choices": [
+            {
+              "text": "What is Gull Island?",
+              "next_node": 1
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Cairn Watcher",
+          "text": "Gull Island is a volcanic plateau ringed by black basalt, where gulls rise in a white storm from the cliff face and the landing is black sand under a wall of old lava that still looks warm. The island was charted by the Concord after the strait settled, and the old survey cairns on the plateau are the only sign anyone meant to stay. Climb to the highest cairn and the whole strait lies below you, with the smoke of something on the far shore.",
+          "place_id": "zone_gull_island",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/dialogues/gull_cairn_watcher_talk.tres",
+      "_scriptClass": "DialogueData"
+    },
+    "gull_moor_keeper_talk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gull_moor_keeper_talk",
+      "npc_id": "npc_gull_moor_keeper",
+      "display_name": "Corin, the Moor Keeper",
+      "nodes": [
+        {
+          "speaker": "Moor Keeper",
+          "text": "Mind the gulls on the cliff face. They hold this rock tighter than any chart does.",
+          "choices": [
+            {
+              "text": "What is Gull Island?",
+              "next_node": 1
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Moor Keeper",
+          "text": "Gull Island is a volcanic plateau offshore of the spawn shore, ringed by black basalt and loud with gulls that treat every ledge as their own. Nobody farms it -- the gulls hold the rock, and the Concord's charting parties left only a few markers and a moor pin. The barque brings you in on black sand under a wall of old lava, and the old survey cairns on the plateau are the only sign anyone meant to stay.",
+          "place_id": "zone_gull_island",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/dialogues/gull_moor_keeper_talk.tres",
+      "_scriptClass": "DialogueData"
+    },
+    "highlands_gateward_talk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "highlands_gateward_talk",
+      "npc_id": "npc_highlands_gateward",
+      "display_name": "Bran, the Gateward",
+      "nodes": [
+        {
+          "speaker": "Highlands Gateward",
+          "text": "You walk the cairn road like someone who means to reach the gate. Say what you want first.",
+          "choices": [
+            {
+              "text": "Tell me about the Dark Highlands.",
+              "next_node": 1
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Highlands Gateward",
+          "text": "The Dark Highlands are a cold, wind-scoured upland of black rock and cairn-marked roads, cut by ember-lit clan holds and the long stair of the High Tarn. The Akkan clans hold these cliffs and guard the old Convergence gates with a suspicion that does not soften for strangers. The road climbs between stacked cairns dusted with ash, and past the last hold a forgotten gate waits in the rock with its door half ajar.",
+          "place_id": "zone_dark_highlands",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/dialogues/highlands_gateward_talk.tres",
+      "_scriptClass": "DialogueData"
+    },
+    "highlands_stair_keeper_talk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "highlands_stair_keeper_talk",
+      "npc_id": "npc_highlands_stair_keeper",
+      "display_name": "Ysolde, the Stair Keeper",
+      "nodes": [
+        {
+          "speaker": "High Tarn Stair Keeper",
+          "text": "The wind scours the stair clean by morning. Rest by the embers before you climb.",
+          "choices": [
+            {
+              "text": "Tell me about the Dark Highlands.",
+              "next_node": 1
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "High Tarn Stair Keeper",
+          "text": "The Dark Highlands were the Horde's shield in the age before the Silence, and the old blood still keeps the gates their ancestors swore to watch. The Akkan clans tend their hearths beneath the long stair of the High Tarn, where orange firelight leaks from doorways cut straight into the black stone. Take the cairn road past the last hold, and the old Convergence gate waits in the rock with its door half ajar.",
+          "place_id": "zone_dark_highlands",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/dialogues/highlands_stair_keeper_talk.tres",
       "_scriptClass": "DialogueData"
     },
     "jeweler_haven_intro": {
@@ -14790,6 +15146,14 @@
               "next_node": 2
             },
             {
+              "text": "What does the ledger say of the Sundered Valley?",
+              "next_node": 8
+            },
+            {
+              "text": "What does the ledger say of the Haven Coliseum?",
+              "next_node": 9
+            },
+            {
               "text": "Farewell.",
               "next_node": -1
             }
@@ -14894,6 +15258,36 @@
             {
               "text": "Back.",
               "next_node": 6
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Strand Keeper",
+          "text": "The Sundered Valley was closed when the last war ended, and the marshals have kept it empty ever since. They dream of a bout where thirty enter and one walks out, and the bounds themselves will close in -- but the contest has not been called. Read the boundary stones at the seal; the rules are carved there already.",
+          "place_id": "zone_royale_valley",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Strand Keeper",
+          "text": "The Haven Coliseum is the reclaimed arena at Haven's edge, where six species fought their wars once and now duel under one unbroken sky. The marshals call the bouts and keep the shield; a bout takes twelve fighters, six to a side. The Concord keeps the page on every one of them, and the sand is the one ground at Haven's edge I never have to write a claim against.",
+          "place_id": "zone_arena_coliseum",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
             },
             {
               "text": "Farewell.",
@@ -15159,6 +15553,14 @@
               "next_node": 3
             },
             {
+              "text": "What lies under the old coast road?",
+              "next_node": 11
+            },
+            {
+              "text": "Where should I walk next?",
+              "next_node": 9
+            },
+            {
               "text": "Farewell.",
               "next_node": -1
             }
@@ -15193,6 +15595,10 @@
             {
               "text": "Do you trade across the strait?",
               "next_node": 7
+            },
+            {
+              "text": "What is the lamp on the headland?",
+              "next_node": 10
             },
             {
               "text": "Back to work.",
@@ -15287,6 +15693,49 @@
               "next_node": -1
             }
           ]
+        },
+        {
+          "speaker": "Mag",
+          "text": "Where should you walk? I only know what the tide gives back, and that is no road. The record keeps the land roads for you.",
+          "choices": [
+            {
+              "text": "Back to work.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Mag",
+          "text": "A lantern on a post with a strip of purple crystal lashed to the rail. The tide brings the crystal up out of the shoal, and I tie the best pieces where the waders can see them. It marks the ford when the fog is down, and it tells anyone who thinks the water is kind to think again.",
+          "choices": [
+            {
+              "text": "Back to work.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Mag",
+          "text": "The Sunken Vault. A flooded strongroom under the old coast road, its ledger still nailed to a drowned door. The water came in through a seam nobody signed off on, and the things left to guard the deposit kept their orders. I have not been down to check the fee -- and I do NOT lie about the fee.",
+          "place_id": "zone_dungeon_sunken_vault",
+          "choices": [
+            {
+              "text": "Back to work.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
         }
       ],
       "_sourceFile": "game/data/dialogues/sundered_salvor_talk.tres",
@@ -15311,6 +15760,10 @@
             {
               "text": "You keep the strait's moor banks in working order?",
               "next_node": 2
+            },
+            {
+              "text": "Where should I walk next?",
+              "next_node": 5
             }
           ]
         },
@@ -15372,6 +15825,20 @@
           "speaker": "Haven Tidewright",
           "text": "Slats are out, mind the string if you lift the bow -- kelp wrap is raw and takes a week to set a proper draw. Come storm season I repriced nothing, and the yard's still breathing.",
           "choices": []
+        },
+        {
+          "speaker": "Haven Tidewright",
+          "text": "Where should you walk? I know the yard and the moor bank and the fence between them, and that is about the reach of me. The record keeps the rest.",
+          "choices": [
+            {
+              "text": "Back to the yard.",
+              "next_node": 0
+            },
+            {
+              "text": "Keep the fence standing, Fen.",
+              "next_node": -1
+            }
+          ]
         }
       ],
       "_sourceFile": "game/data/dialogues/tidewright_fenwick_intro.tres",
@@ -15470,6 +15937,10 @@
             {
               "text": "Where did the keep's walls come from?",
               "next_node": 3
+            },
+            {
+              "text": "What lies under the old coast road?",
+              "next_node": 8
             },
             {
               "text": "Farewell.",
@@ -15584,6 +16055,21 @@
               "next_node": -1
             }
           ]
+        },
+        {
+          "speaker": "Village Banker",
+          "text": "The Sunken Vault is a flooded strongroom under the old coast road, and the water line rings the stone at a traveller's chest. The ledger still hangs nailed to the drowned door, ink run but still readable, and the vault's drowned clerks are the only record of who signed for the store. Read it before the door, and look for the clerk's mark beside the one deposit that was never collected.",
+          "place_id": "zone_dungeon_sunken_vault",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
         }
       ],
       "_sourceFile": "game/data/dialogues/village_banker_intro.tres",
@@ -15616,6 +16102,10 @@
             {
               "text": "What does the Concord expect of Haven?",
               "next_node": 6
+            },
+            {
+              "text": "What is the ring of stone at Haven's edge?",
+              "next_node": 10
             },
             {
               "text": "Where should I walk next?",
@@ -15742,6 +16232,21 @@
               "next_node": -1
             }
           ]
+        },
+        {
+          "speaker": "Village Elder",
+          "text": "The Haven Coliseum, young one -- a ring of old stone and new timber where the six species settle old wars in small, honest groups. The marshals call the bouts and keep the shield. It is the one place at Haven's edge where nobody asks which side you were born to.",
+          "place_id": "zone_arena_coliseum",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
         }
       ],
       "_sourceFile": "game/data/dialogues/village_elder_greeting.tres",
@@ -15774,6 +16279,14 @@
             {
               "text": "What is the Bloom?",
               "next_node": 9
+            },
+            {
+              "text": "What do you know of the Root Camp?",
+              "next_node": 13
+            },
+            {
+              "text": "What grows beneath the Gloamwood?",
+              "next_node": 14
             },
             {
               "text": "Farewell.",
@@ -15950,6 +16463,36 @@
         {
           "speaker": "Herbalist",
           "text": "The Concord Herald will tell you the Bloom is written down. The Deep Warden will tell you it is older than the roots we stand on. I only know it listens when the rain comes warm.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Herbalist",
+          "text": "The Root Camp? A strata-lit shelf deep in the underworld, where the Warden keeps a hearth for travellers the sun never finds. The old keepers cut the camp on the first shelf they could warm, and the hearth has stayed lit through every passing since. I have never taken that road myself -- the roots I know end at the Gloamwood fence -- but I know the Warden's name, and I would trust a fire he keeps.",
+          "place_id": "zone_deep_root_camp",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Herbalist",
+          "text": "The Gloamwood Depths are the dark heart of the forest, where the old roots hollowed out the caverns long ago. Pale fungus shows the path down a root-lined throat of stone, and the vault door the looters pry at was sealed by people who meant it to stay shut. Follow the roots deeper to the sealed chamber, where the vault's keepers are still at their post.",
+          "place_id": "zone_dungeon_forest_depths",
           "choices": [
             {
               "text": "Back.",
@@ -26777,6 +27320,72 @@
       "_sourceFile": "game/data/npc/npc_ferryman_sundered.tres",
       "_scriptClass": "NPCData"
     },
+    "npc_gull_cairn_watcher": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_gull_cairn_watcher",
+      "model_id": "npc_tidewright_fenwick",
+      "icon_path": "res://icons/npcs/tidewright_fenwick.png",
+      "display_name": "Nessa, the Cairn Watcher",
+      "description": "She walks the old survey cairns on the Gull Island plateau. From the highest cairn she can name every shoal in the strait.",
+      "level": 1,
+      "faction": "friendly",
+      "scene_path": "res://scenes/npcs/merchant_general.tscn",
+      "greeting": "You climbed off the black sand, good. The plateau is quieter once the cliff gulls settle.",
+      "farewell": "Climb to the highest cairn before you leave. You can see the whole strait from there.",
+      "location_type": 1,
+      "buy_multiplier": 0.5,
+      "sell_multiplier": 1,
+      "spawn_offset": {
+        "x": 5,
+        "y": 0,
+        "z": -3
+      },
+      "zone_id": "zone_gull_island",
+      "zone_anchor": "zone",
+      "includes": [
+        {
+          "type": "dialogue",
+          "dialogue_id": "gull_cairn_watcher_talk"
+        }
+      ],
+      "_sourceFile": "game/data/npc/npc_gull_cairn_watcher.tres",
+      "_scriptClass": "NPCData"
+    },
+    "npc_gull_moor_keeper": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_gull_moor_keeper",
+      "model_id": "npc_ferryman_sundered",
+      "icon_path": "res://icons/npcs/ferryman_sundered.png",
+      "display_name": "Corin, the Moor Keeper",
+      "description": "He keeps the moor pin on Gull Island and knows every ledge the gulls claim. The barque's crews ask him where the landing is safe.",
+      "level": 1,
+      "faction": "friendly",
+      "scene_path": "res://scenes/npcs/merchant_general.tscn",
+      "greeting": "Mind the gulls on the cliff face. They hold this rock tighter than any chart does.",
+      "farewell": "Keep to the black sand when you land, and watch the old lava wall.",
+      "location_type": 1,
+      "buy_multiplier": 0.5,
+      "sell_multiplier": 1,
+      "spawn_offset": {
+        "x": -4,
+        "y": 0,
+        "z": 2
+      },
+      "zone_id": "zone_gull_island",
+      "zone_anchor": "zone",
+      "includes": [
+        {
+          "type": "dialogue",
+          "dialogue_id": "gull_moor_keeper_talk"
+        }
+      ],
+      "_sourceFile": "game/data/npc/npc_gull_moor_keeper.tres",
+      "_scriptClass": "NPCData"
+    },
     "npc_herbalist_capital": {
       "script": {
         "_extResource": "1"
@@ -26863,6 +27472,72 @@
         }
       ],
       "_sourceFile": "game/data/npc/npc_herbalist_village.tres",
+      "_scriptClass": "NPCData"
+    },
+    "npc_highlands_gateward": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_highlands_gateward",
+      "model_id": "npc_concord_herald",
+      "icon_path": "res://icons/npcs/concord_herald.png",
+      "display_name": "Bran, the Gateward",
+      "description": "He watches the old Convergence gates on the Dark Highlands road. Strangers get a long look before he gives them a word.",
+      "level": 1,
+      "faction": "friendly",
+      "scene_path": "res://scenes/npcs/merchant_general.tscn",
+      "greeting": "You walk the cairn road like someone who means to reach the gate. Say what you want first.",
+      "farewell": "Keep to the cairns past the last hold, and do not pull at a door that waits half ajar.",
+      "location_type": 1,
+      "buy_multiplier": 0.5,
+      "sell_multiplier": 1,
+      "spawn_offset": {
+        "x": -5,
+        "y": 0,
+        "z": 3
+      },
+      "zone_id": "zone_dark_highlands",
+      "zone_anchor": "zone",
+      "includes": [
+        {
+          "type": "dialogue",
+          "dialogue_id": "highlands_gateward_talk"
+        }
+      ],
+      "_sourceFile": "game/data/npc/npc_highlands_gateward.tres",
+      "_scriptClass": "NPCData"
+    },
+    "npc_highlands_stair_keeper": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_highlands_stair_keeper",
+      "model_id": "npc_herbalist_village",
+      "icon_path": "res://icons/npcs/herbalist_village.png",
+      "display_name": "Ysolde, the Stair Keeper",
+      "description": "She keeps the long stair of the High Tarn and the hearths along it. Every clan hold on the black rock sends her word when the road changes.",
+      "level": 1,
+      "faction": "friendly",
+      "scene_path": "res://scenes/npcs/merchant_general.tscn",
+      "greeting": "The wind scours the stair clean by morning. Rest by the embers before you climb.",
+      "farewell": "Mind the ash on the stacked cairns. It tells you which way the wind came down.",
+      "location_type": 1,
+      "buy_multiplier": 0.5,
+      "sell_multiplier": 1,
+      "spawn_offset": {
+        "x": 6,
+        "y": 0,
+        "z": -4
+      },
+      "zone_id": "zone_dark_highlands",
+      "zone_anchor": "zone",
+      "includes": [
+        {
+          "type": "dialogue",
+          "dialogue_id": "highlands_stair_keeper_talk"
+        }
+      ],
+      "_sourceFile": "game/data/npc/npc_highlands_stair_keeper.tres",
       "_scriptClass": "NPCData"
     },
     "npc_jeweler_haven": {
@@ -49573,7 +50248,10 @@
         "y": 0,
         "z": 50
       },
-      "npcs": [],
+      "npcs": [
+        "npc_highlands_gateward",
+        "npc_highlands_stair_keeper"
+      ],
       "loot_multiplier": 1,
       "xp_multiplier": 1.15,
       "world_id": "main",
@@ -49889,6 +50567,10 @@
         "y": 0,
         "z": -24.757892
       },
+      "npcs": [
+        "npc_gull_moor_keeper",
+        "npc_gull_cairn_watcher"
+      ],
       "_sourceFile": "game/data/zones/zone_gull_island.tres",
       "_scriptClass": "ZoneData"
     },

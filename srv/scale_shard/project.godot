@@ -1,0 +1,37 @@
+; Minimal Godot project for scale-test mesh shard and coordinator processes
+; (T151-SYN-16B6T).
+;
+; Runs the REAL NetworkManager (ENet server + scoped broadcast),
+; CoordinatorService (real coordinator tick + TCP bus), TcpShardBus,
+; GameConfig and GameLog without booting the full game's 108 autoloads and
+; 902 resources. The shared scripts are resolved through the symlinked core/
+; and adapters/ directories; the entry scripts are passed as absolute
+; filesystem paths like the minimal scale guest project. The six stub
+; autoloads (AppFirewall plus five client/gameplay services) exist only
+; because NetworkManager.gd names those identifiers; the firewall stub keeps
+; configure/can_connect/register_connection, and none of the stub behavior is
+; on the scale shard/coordinator transport path.
+;   godot --headless --path srv/scale_shard \
+;     --script <absolute path>/game/tests/support/mesh_shard.gd -- <args>
+config_version=5
+
+[application]
+config/name="SynmergiaScaleShard"
+config/description="Minimal project for real mesh shard and coordinator scale processes"
+run/low_processor_mode=true
+
+[autoload]
+GameLog="*res://core/autoload/logger.gd"
+CoordinatorService="*res://core/services/coordinator_service.gd"
+GameConfig="*res://core/autoload/game_config.gd"
+AppFirewall="*res://stub_app_firewall.gd"
+NetworkManager="*res://core/autoload/network_manager.gd"
+InputManager="*res://stub_input_manager.gd"
+InteractionLayer="*res://stub_interaction_layer.gd"
+ChatService="*res://stub_chat_service.gd"
+LoginService="*res://stub_login_service.gd"
+TickService="*res://stub_tick_service.gd"
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"

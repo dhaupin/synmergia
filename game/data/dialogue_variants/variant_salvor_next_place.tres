@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_salvor_next_place"
+next_unwalked = "some"
+dialogue_id = "sundered_salvor_talk"
+node_index = 9
+speaker = "Mag"
+priority = -1
+text = "Where should you walk? I only know what the tide gives back, and that is no road. The record says: {next_unwalked}. Walk it on dry ground and come back with something to show."

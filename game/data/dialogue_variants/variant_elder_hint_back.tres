@@ -10,4 +10,4 @@ dialogue_id = "village_elder_greeting"
 node_index = 0
 speaker = "Village Elder"
 priority = 3
-text = "You went out to {hinted_place}, young one? The fence looks different after a walk like that. Come in and tell me what you saw."
+text = "You went out to {hinted_place} -- {hinted_detail} -- and came back, young one? The fence looks different after a walk like that. Come in and tell me what you saw."

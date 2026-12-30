@@ -115,6 +115,9 @@ var _close_timeouts: int = 0
 ## port; single-target runs have one entry built from --port/--peers.
 var _targets: Array = []
 var _target_ports: int = 1
+## Round 7 (T148-SYN-12RGA): periodic memory/state samples for soak drift.
+var _mem_every_ms: int = 5000
+var _next_mem_ms: int = 0
 
 
 func _initialize() -> void:
@@ -143,6 +146,7 @@ func _run() -> void:
 	_churn = str(args.get("churn", "1")) == "1"
 	_overcap = str(args.get("overcap", "0")) == "1"
 	_stagger_ms = int(args.get("stagger_ms", "0"))
+	_mem_every_ms = max(100, int(args.get("mem_every_ms", "5000")))
 	_wait_file = str(args.get("wait_file", ""))
 	if _wait_file != "":
 		var wait_until: int = Time.get_ticks_msec() + 20000
@@ -151,7 +155,8 @@ func _run() -> void:
 			OS.delay_msec(2)
 	var cpu_start_ms: int = _proc_cpu_ms()
 	var run_ms: int = int(_seconds * 1000.0)
-	var end_ms: int = Time.get_ticks_msec() + run_ms
+	var run_start_ms: int = Time.get_ticks_msec()
+	var end_ms: int = run_start_ms + run_ms
 	var slot_i: int = 0
 	for target in _targets:
 		var target_port: int = int(target.get("port", _port))
@@ -180,6 +185,8 @@ func _run() -> void:
 			# state_since back so the first attempt lands at open_ms + i*stagger.
 			var gap: int = int(_slots[i].get("gap_ms", 250))
 			_slots[i]["state_since_ms"] = open_ms - gap + i * _stagger_ms
+	_next_mem_ms = Time.get_ticks_msec() + _mem_every_ms
+	_sample_mem(run_start_ms)
 
 	var connected_once: int = 0
 	while Time.get_ticks_msec() < end_ms:
@@ -304,8 +311,12 @@ func _run() -> void:
 				var loss: float = float(ep.get_statistic(ENetPacketPeer.PEER_PACKET_LOSS))
 				if loss > _enet_loss_pct_max:
 					_enet_loss_pct_max = loss
+		if Time.get_ticks_msec() >= _next_mem_ms:
+			_sample_mem(run_start_ms)
+			_next_mem_ms = Time.get_ticks_msec() + _mem_every_ms
 		OS.delay_msec(POLL_DELAY_MS)
 
+	_sample_mem(run_start_ms)
 	# End of the run: close everything still connected.
 	for i in range(_slots.size()):
 		var slot: Dictionary = _slots[i]
@@ -427,6 +438,17 @@ func _finish_close_slot(slot: Dictionary, now: int, timed_out: bool) -> void:
 	_close_slot(slot)
 	slot["state"] = "gap"
 	slot["state_since_ms"] = now
+
+
+## One soak sample: guest RSS and churn counters at t ms since run start.
+func _sample_mem(run_start_ms: int) -> void:
+	var connected: int = 0
+	for slot in _slots:
+		if str(slot.get("state", "")) == "connected" and bool(slot.get("admitted", false)):
+			connected += 1
+	var rel_ms: int = Time.get_ticks_msec() - run_start_ms
+	print("CLIENT MEM t=%d rss_kb=%d joins=%d leaves=%d failures=%d connected=%d" % [
+		rel_ms, _proc_rss_kb(), _joins, _leaves, _failures, connected])
 
 
 func _pct(values: Array, fraction: float) -> int:

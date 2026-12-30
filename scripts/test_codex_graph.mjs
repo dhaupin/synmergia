@@ -148,13 +148,40 @@ test('every panel link resolves to a real Codex entry and groups are non-empty',
   assert.ok(links > 3000, `expected the full graph, got ${links} links`);
 });
 
+test('place story beats: dialogue trees link to their real place records', () => {
+  const beats = [
+    ['dialogues:deep_warden_greeting', 'zones:zone_dungeon_forest_depths', 'Gloamwood Depths'],
+    ['dialogues:village_herbalist_intro', 'zones:zone_dungeon_forest_depths', 'Gloamwood Depths'],
+    ['dialogues:village_elder_greeting', 'zones:zone_arena_coliseum', 'Haven Coliseum'],
+    ['dialogues:strand_keeper_greeting', 'zones:zone_arena_coliseum', 'Haven Coliseum'],
+    ['dialogues:concord_herald_intro', 'zones:zone_royale_valley', 'The Sundered Valley'],
+    ['dialogues:strand_keeper_greeting', 'zones:zone_royale_valley', 'The Sundered Valley'],
+    ['dialogues:sundered_salvor_talk', 'zones:zone_dungeon_sunken_vault', 'The Sunken Vault'],
+    ['dialogues:village_banker_intro', 'zones:zone_dungeon_sunken_vault', 'The Sunken Vault'],
+    ['dialogues:deep_warden_greeting', 'zones:zone_deep_root_camp', 'The Root Camp'],
+    ['dialogues:village_herbalist_intro', 'zones:zone_deep_root_camp', 'The Root Camp'],
+    ['dialogues:gull_moor_keeper_talk', 'zones:zone_gull_island', 'Gull Island'],
+    ['dialogues:gull_cairn_watcher_talk', 'zones:zone_gull_island', 'Gull Island'],
+    ['dialogues:highlands_gateward_talk', 'zones:zone_dark_highlands', 'Dark Highlands'],
+    ['dialogues:highlands_stair_keeper_talk', 'zones:zone_dark_highlands', 'Dark Highlands'],
+  ];
+  for (const [dialogueId, placeId, placeName] of beats) {
+    const related = relatedForEntry(dialogueId);
+    const zoneGroup = related.outgoing.find((g) => g.family === 'zones');
+    const link = zoneGroup?.links.find((l) => l.entryId === placeId);
+    assert.ok(link, `${dialogueId} links to ${placeId}`);
+    assert.deepEqual(link.fields, ['nodes.place_id']);
+    assert.equal(link.name, placeName);
+  }
+});
+
 test('graph report totals and family counts match the generated declaration', () => {
   const report = graphReport();
   const decl = loadDeclaration(DECLARATION);
   assert.deepEqual(report.totals, {
     families: 58,
-    records: 1449,
-    edges: 3625,
+    records: 1466,
+    edges: 3830,
     orphans: 104,
     checkFirst: 0,
     leaves: 104,
@@ -176,7 +203,7 @@ test('graph report totals and family counts match the generated declaration', ()
   // Full family record/edge table, so any count drift fails.
   assert.equal(
     sha256(report.families.map((f) => [f.key, f.records, f.edges])),
-    '3e287cca66dc11552649ed3b5271a1e82c7fffc12ec95865d7bb9bacfda6e8d8',
+    '5b711e0d5dc55a583a4032f2fe9eac4d638eb18b96e0a81b1c878214663a1f7d',
   );
 });
 

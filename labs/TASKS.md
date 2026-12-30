@@ -17206,6 +17206,115 @@ Task key: T147-SYN-FJ4ZX. Branch `freebuff/t147-syn-fj4zx-scale-round6` off `cai
 
 Report: [`labs/reports/T147-SYN-FJ4ZX_NET_SCALE_ROUND6.md`](./reports/T147-SYN-FJ4ZX_NET_SCALE_ROUND6.md).
 
+## 2026-12-30i -- T148-SYN-12RGA -- scale round 7: tick slicing, 30-minute soak, wide mesh
+
+Task key: T148-SYN-12RGA. Branch `freebuff/t148-syn-12rga-scale-round7` off `cairn` at `27cab60f`.
+
+1. **SHARD TICK SPIKES: CAUSE AND FIX.** Round 6 had 1-8 shard ticks over
+   50 ms per 484-1,806 ticks (max 53.5-72.3 ms) on 2 cores. Cause:
+   per-peer scoped broadcast ran in one tick; all 20 Hz shard ticks shared
+   one phase; load guest ran at nice 10 (same as shards); each full-project
+   shard has 108 autoloads and polled every 1 ms. Fix: `NetworkManager.broadcast_world_state_scoped`
+   takes a time budget and persistent slice cursor (resumes at next live
+   peer, wraps, updates baselines only for visited/skipped peers, returns
+   processed/deferred/slice_done/cursor; `budget_us=0` keeps full pass);
+   `mesh_shard.gd` keeps cursor, defaults `--tick_slice_us=6000`, supports
+   `--tick_phase_us`/`--loop_delay_ms`, logs `SHARD SLOW` phase timings at
+   >=25 ms, adds slice telemetry, skips missed cadence instead of bursting;
+   harness defaults `TICK_SLICE_US=6000`, `SHARD_LOOP_DELAY_MS=4`,
+   `GUEST_NICE=19` (shards nice 10), staggers ticks by
+   `(i-1)*50000/SHARDS`, gates shard tick p99 under 50 ms (over-50 reported).
+   `test_net_aoi_scope.gd` 85/0 (20 new slicing assertions). After local
+   12 s rungs: 1 x 300 p99 16.6 / max 24.6 ms 0/486 over (was 43.5 / 66.8,
+   4/484); 2 x 250 12.9 / 21.2 ms 0/974 (was 44.9 / 62.9, 5/1,045);
+   5 x 100 23.7 / 42.9 ms 0/1,566 (was 34.8 / 53.5, 1/1,511); 10 x 60
+   14.4 / 25.9 ms 0/3,001. 6 x 100 60 s local: p99 15.9 / max 29.6 ms,
+   0/7,589 over (round 6 max 72.3, 8/1,806); CI 60 s: p99 6.4 / max 7.6 ms,
+   0/7,540 over. Tuning evidence: 12000 us slice alone 1 x 300 p99 19.4 /
+   max 30.0 0/474 and 6 x 100 p99 27.8 / max 40.7 0/1842; guest nice 19
+   alone max 47.8; stagger + 12000 12 s p99 22.1 but 60 s still 6 over max
+   80.9; budget 6000 + stagger + nice 60 s p99 21.5 / max 49.0 0/7,697;
+   final + loop delay 4 ms p99 15.9 / max 29.6 0/7,589.
+2. **30-MINUTE SOAK (600 clients, 6 x 100, 600 events/s, CHURN=1, local
+   2-core / 3.9 GiB, wall 1,828.9 s).** New `scripts/mesh_soak_summary.py`
+   (RSS drift, refusals, dropped, tick/noise gates) and `CLIENT MEM`
+   sampling. Result: guest joins 187,916 / leaves 187,936 / failures **0**
+   (0.000% refusals); shard joins 187,936; roster peak 600; routed
+   1,079,305 / dropped **0** (by_player 500,648, by_shard 578,657); route
+   tick p50 1.717 / p99 6.722 / max 80.734 ms **3/34,781 over**; all tick
+   p99 6.629 ms **3/36,574 over**; shard p50_max 7.677 / p99_max 20.045 /
+   max 194.122 ms **143/216,301 over** (0.066%, 11 >= 100 ms); 145,263
+   ticks deferred, peers_deferred_max 98, 5,821,052 peer deferrals, 6,542,404
+   visits; broker published 781,296 / delivered 781,341 / cpu 89,580 ms /
+   RSS 16,484 KB; guest join p50 117 / p99 441 / max 1,364 ms, close p99
+   79 ms, 0 close timeouts, 4,935,177 packets, 3,946,389,366 bytes, RTT p99
+   168 ms, ENet loss 0.00%, CPU 654,730 ms; engine noise 0/0/0. RSS drift:
+   coordinator 285,612 -> 291,448 KB (+5.8 MB, +2.04%); shards 1,716,440 ->
+   1,734,768 KB (+18.3 MB, +1.07%); guest 155,660 -> 170,896 KB (+15.2 MB,
+   +9.79%, load-probe join/connect/close latency arrays ~563k samples); total
+   2,157,712 -> 2,197,088 KB (**+39.4 MB, +1.82%**); all four under drift
+   thresholds (32/64/32/64 MB). **HONEST RESULT: harness FAIL (2 strict
+   coordinator 0-over checks) and soak parser FAIL on the same 2 checks.**
+   Outliers are host scheduling pauses: 115/143 over shard ticks visited
+   <=10 peers; slow lines spread over phases (top: broadcast 64, bundle 48,
+   poll 20, emit 11); coordinator slow ticks 80.7/69.4/62.1 ms spread over
+   phases; coordinator gap_max 174.9 ms; hypervisor steal observed (0.07 s
+   stolen per 5 s idle probe, 2,355 s cumulative over 8.3 h uptime). No
+   30-minute 0-over claim; long ticks are sliced/deferred and resume next
+   tick without catch-up burst. 60 s local and CI soaks are the 0-over
+   evidence.
+3. **SHORT SOAK IN CI.** New `mesh soak (6x100 + wide)` job runs 60 s 6 x 100
+   + 12 s 10 x 60 + 12 s 20 x 30 via `scripts/mesh_soak_ci.sh`, tees output
+   to `mesh-soak.log`, uploads `mesh-soak-receipt` artifact with `if: always()`.
+   First CI attempt failed on 20 x 30 boot (shard_1 no READY in 40 s); fixed
+   by scaling ready wait (400 + SHARDS*30 tries) and coordinator hold
+   (SECONDS_RUN + 90 + SHARDS*5 s). Final commit `ded09393` job PASSED in
+   3 min 19 s (10:51:12-10:54:31 UTC, run 52734527246). CI 60 s 6 x 100:
+   6,630 joins / 0 failures, 35,980 routed / 0 dropped, route p99 1.837 ms
+   (max 6.834, 0/1,201), all p99 1.820 ms 0/1,471, shard p99 6.4 / max
+   7.6 ms 0/7,540, 9 deferred ticks, 668,368 visits, total RSS 1,891,000 KB
+   (1.89 GB, 3.15 MB/client), 0 drift, broker cpu 1,843 ms, noise 0.
+4. **WIDE MESH (CI `ubuntu-latest`, 600 clients, 600 events/s, CHURN=1,
+   12 s; both PASS, 0 over, 0 dropped, 0 failures, 0 noise).** CI 10 x 60:
+   route p50/p99/max 1.054/2.880/6.236 ms (0/241), all p99 1.819 / max
+   6.236 (0/616), shard p99 3.602 / max 8.000 (0/3,061), joins 1,603 / 0,
+   routed 7,185 / 0, deferred 0, RSS 2,900,292 KB (2.90 GB, 4.84 MB/client),
+   coord RSS 252,612 KB, broker pub 7,923 / del 8,058 / cpu 459 ms / RSS
+   13,844 KB. CI 20 x 30: route 1.092/3.311/9.131 ms (0/240), all p99 1.614
+   / max 16.205 (0/974), shard p99 2.097 / max 6.440 (0/6,075), joins 1,611 /
+   0, routed 7,172 / 0, deferred 0, RSS 5,431,896 KB (5.43 GB, 9.05 MB/
+   client), coord RSS 252,712 KB, broker pub 12,741 / del 13,312 / cpu
+   625 ms / RSS 13,800 KB. Local final 10 x 60: route 1.760/6.524/10.172 ms
+   (0/239), all p99 4.491 / max 13.010 (0/1,181), shard p99 14.398 / max
+   25.888 (0/3,001), joins 1,565 / 0, routed 7,161 / 0, deferred 978, RSS
+   3,306,104 KB (3.31 GB, 5.51 MB/client), coord 285,532 KB, broker 7,377 /
+   7,512 / 642 ms / 16,100 KB. Coordinator cost flat 10 -> 20 shards: route
+   p50 +0.038 ms, p99 +0.431 ms, all p99 -0.205 ms, RSS +100 KB, batch max
+   516 -> 518. Broker RSS flat (-44 KB), CPU 459 -> 625 ms (+36%, sublinear;
+   per-shard 45.9 -> 31.3 ms lower) because per-shard route batches double
+   (20 -> 40 batches/tick at same total events); pub +61%, del +65%.
+   `Broker.remove` fixed to clean only leaving handler's topics (O(topics of
+   handler)) not all topics; broker stats add `cpu_ms`/`rss_kb` and print on
+   graceful shutdown. 20 x 30 ran CI only (5.43 GB does not fit local 3.9 GiB).
+5. **DOCS.** Report `labs/reports/T148-SYN-12RGA_NET_SCALE_ROUND7.md`; PRD
+   `labs/prd-shard-mesh.md` section 22 with updated capacity table;
+   changelog `changelog.d/T148-SYN-12RGA-net-scale-round7.md`.
+6. **HONEST LIMITS.** 30-minute run did NOT pass strict 0-over coordinator
+   gate (3/36,574; max 80.7 ms) and had 143/216,301 shard ticks over 50 ms
+   (max 194.1 ms) from host pauses; 30-minute 0-over NOT claimed. 20 x 30
+   CI-only; 50 x 100 = 5,000 clients NOT run and NOT claimed; 7 x 100+ not
+   run. 1 x 300 self-routed, not cross-shard; 2 x 250, 5 x 100, 6 x 100,
+   10 x 60, 20 x 30 real cross-shard. Production MAX_PLAYERS stays 100.
+   Real-internet item 4 stays PENDING / NOT MEASURED / NOT CLAIMED in
+   `labs/reports/T145-SYN-4BFK9_REAL_INTERNET_PENDING_RECEIPT.md`. No
+   version bump or publish.
+7. **CHECKS.** `test_net_aoi_scope.gd` 85/0; `test_mesh_coordinator_tick.gd`
+   43/0; `test_net_join_queue.gd` 57/0; `test_net_limits.gd` 52/0;
+   `--lint-sets` OK; `sh -n` OK; py_compile OK; YAML OK; `git diff --check`
+   clean; smoke 2 x 2 PASS with new shard p99 gate; local final rungs PASS;
+   CI 11 checks on final PR commit.
+
+Report: [`labs/reports/T148-SYN-12RGA_NET_SCALE_ROUND7.md`](./reports/T148-SYN-12RGA_NET_SCALE_ROUND7.md).
 ## 2026-12-30g -- T146-SYN-K7NB3 -- world look round 4: rocks, water and per-biome ground
 
 Task key: `T146-SYN-K7NB3`. Branch `feat/T146-SYN-K7NB3` cut from `cairn`
@@ -17399,3 +17508,465 @@ uniforms and the three other shaders have 0; `GRASS_BUDGET_MS` stays 3.0.
    after frame shows the eroded slope with only 2 of 3 grass chunks derived.
 
 Report: [`labs/reports/T149-SYN-Q2D8R_TERRAIN_SHAPE.md`](./reports/T149-SYN-Q2D8R_TERRAIN_SHAPE.md).
+## 2026-12-30i -- T150-SYN-W7N4K -- world lane round 16: two more speakers say next, a callback, alternates, and a headland lamp
+
+Task key: `T150-SYN-W7N4K`. Branch cut from the latest `cairn` at `cf217c8e`
+(world look round 4 merge PR #458; terrain rounds 18-19 and scale round 6 at
+`27cab60f` are in its history). No terrain, shaders, sky or atmosphere files
+touched. No new leaves (the 9 new dialogue-variant rows are edge-carrying
+records; leaf manifest 104/104).
+
+1. **TWO MORE SPEAKERS SAY THE HINT.** Mag the Salvor
+   (`sundered_salvor_talk`, 9 -> 11 nodes, new hint node 9) and Haven
+   Tidewright (`tidewright_fenwick_intro`, 5 -> 6 nodes, new hint node 5)
+   gain the opening `Where should I walk next?` choice and own-voice
+   `next_unwalked` rows (`some`, `none`) over
+   `DataService.next_unwalked_hint()` and `{next_unwalked}` at priority -1,
+   with the clean all-walked line. Why them: Mag works the wreck shoal and
+   only knows what the tide gives back; the Tidewright's whole trade is the
+   yard, the moor bank and the fence between them, so each has a plain answer
+   for "where should I walk".
+2. **A CALLBACK ON BOTH.** Both new speakers carry a
+   `hint_return = "arrived"` callback on node 0 at priority 3 with
+   `{hinted_place}` in their own voice (Mag trusts muddy boots over a dry
+   promise; the Tidewright has fitted fence to less sure feet). It fires once
+   per choice through the existing round 15 `_hint_choices` receipt: greeting
+   before the hint, greeting while unwalked, callback once the hinted place is
+   walked, greeting again after.
+3. **ALTERNATES FOR THE ROUND 14 THREE.** Deep Warden (node 11), Village
+   Elder (node 9) and Concord Herald (node 4) each gain a second-talk
+   `next_unwalked = "some"` row at `visit_ordinal = 1`
+   (`variant_warden_next_place_b`, `variant_elder_next_place_b`,
+   `variant_herald_next_place_b`), naming the same next place in a different
+   line. The T138 six rows stay untouched (priority -1, ordinal 0). 9 new
+   rows: 134 -> 143 variants, 20 speakers unchanged, opening/non-opening
+   57/77 -> 59/84.
+4. **ONE LORE BEAT: THE HEADLAND LAMP.** Mag's tree adds node 10 from node 2
+   (`What is the lamp on the headland?`): a lantern on a post with a strip of
+   purple crystal lashed to the rail, marking the ford when fog is down. Why:
+   it brings the concept art's warm lantern light and purple crystal growths
+   into a lived-in answer to how waders find the ford, in Mag's salvage voice,
+   without touching terrain or props.
+5. **RECEIPTS.** New `game/tests/test_world_next_place_more_speakers.gd`
+   (pinned `[world]` + `[ui]`) proves row wiring, empty/partial/all-walked
+   ledgers for Mag and Tidewright through the real `DialogService`, the three
+   second-talk alternates, the once-only callback, and the lore beat node.
+   Updated `test_world_next_place_speech` (19 rows, 7 speakers),
+   `test_world_next_place_return` (9 callbacks, 7 speakers),
+   `test_world_copy_receipt` (143 rows, 59/84, Mag 11 nodes, Tidewright 6
+   nodes), `test_dialogue_weather_variants` (9 text pins),
+   `scripts/test_codex_graph.mjs` (1458 records, 3661 edges, new family hash)
+   and the web mirror (143 dialogue variants).
+6. **GATES.** import 0 errors; smoke 25/0; focused batch 8/8
+   (`test_world_next_place_more_speakers`, `test_world_next_place_return`,
+   `test_world_next_place_speech`, `test_world_copy_receipt`,
+   `test_dialogue_weather_variants`, `test_world_lore_speakers`,
+   `test_dialog_flow_live`, `test_world_next_place_hint`); `--lint-sets` OK
+   (834 declared, 887 runnable, 53 pinned); `check_docs_links.py` OK (392
+   files); `task_ids.py check` OK (112 rows, max T150); `sync:data` +
+   `check:data` OK (58 categories, 143 dialogue variants, leaf manifest
+   104/104); `test:codex-graph` 14/0; `verify:codex` 18/0; tresridge lint 58
+   families, 1458 records, 3644 edges, 0 violations/0 warnings; graph
+   `--against` 0 added, 0 removed, 0 changed, 1 not inferable; `tsc --noEmit`
+   clean. No rendered frames viewed; receipts are through the real
+   `DialogService` and visit ledger.
+
+Report: [`labs/reports/T150-SYN-W7N4K_WORLD_NEXT_WALK_MORE_SPEAKERS.md`](./reports/T150-SYN-W7N4K_WORLD_NEXT_WALK_MORE_SPEAKERS.md).
+
+## 2026-12-30k -- T151-SYN-16B6T -- scale round 8: stall freeze recovery, slim mesh shard, 10x100
+
+Task key: T151-SYN-16B6T. Branch `freebuff/t151-syn-16b6t-scale-round8` off
+`cairn` at `1d57b1e0`. PR #461.
+
+1. **STALLED HOST: 250 ms COORDINATOR + SHARD FREEZE.** New harness env
+   `STALL_MS`/`STALL_AT_S`/`STALL_SHARD_INDEX`/`STALL_GAP_US`; a Python
+   freezer sends `SIGSTOP` to the explicit coordinator PID and one shard PID
+   together for 250 ms at 5 s after the guest starts, then `SIGCONT` in a
+   `finally` block; cleanup resumes stopped targets before kill. Coordinator
+   and shard take `--stall_gap_us`, log `COORDINATOR STALL`/`SHARD STALL`
+   with the real tick gap, and report `stall_seen`, `stall_gap_max_us` and
+   post-stall/recovery (first 20 ticks) p50/p99/max/over fields in addition
+   to all-tick stats. Stall-mode gates: stall observed in both processes,
+   **0 guest join failures**, 0 dropped and lossless routing, coordinator and
+   every shard recovery window **max/p99 <= 50 ms with 0 over**, full
+   post-stall p99 <= 50 ms with full-tail max/over reported; the freeze tick
+   itself is not failed in the all-tick gate, and both clean runs had 0
+   all-tick over. New `scripts/mesh_stall_test.sh`; rung added to
+   `mesh_soak_ci.sh`. **No mesh service defect reproduced; no change to
+   `coordinator_service.gd` or `tcp_shard_bus.gd`.** Local 6 x 100 12 s
+   CHURN=1: coordinator gap 253.386 ms, shard_2 gap 289.795 ms, 7,165 routed
+   / **0 dropped**, 1,594 joins / **0 failures**, coordinator recovery 20
+   ticks p99/max 8.066 ms over 0, tail 166 ticks p99 5.502 / max 8.066 over
+   0; shard_2 recovery 20 ticks 10.106 / 10.106 over 0, tail 158 ticks p99
+   9.772 / max 10.988 over 0; all shard p99 11.573 / max 14.197 (0/1,709);
+   RSS 1,187,608 KB. CI (b90c2212): coordinator gap 305.001 ms, shard gap
+   297.692 ms, 7,160 routed / 0 dropped, 1,600 joins / 0 failures,
+   coordinator recovery max 12.420 ms over 0, tail p99 3.803 / max 12.420
+   over 0; shard recovery max 7.053 ms over 0, tail p99 7.449 / max 7.626
+   over 0; RSS 921,396 KB. One tuning probe with a parallel memory probe had
+   a 64.2 ms tick 42 ticks after the stall; strict burst gate covers the
+   first 20 ticks where backlog drain lands, tail max/over reported honestly.
+2. **WIDE-MESH MEMORY: CAUSE AND FIX.** Round 7 CI 20 x 30 = 5,431,896 KB
+   (5.43 GB, 9.05 MB/client): shards 5,057,788 KB (~253 MB each), coordinator
+   252,712 KB, guest 121,396 KB. Cause: each full `--path game` shard boots
+   108 autoloads / loads the full resource set (~286.6 MB local, ~253 MB CI),
+   so fixed per-process cost is divided by only 30 seats in 20 x 30 vs 100 in
+   5 x 100; summed RSS also counts shared engine pages per process. New
+   minimal `srv/scale_shard` project runs real `NetworkManager`,
+   `CoordinatorService`, `TcpShardBus`, `ShardBusRegistry`, `MeshRole`,
+   `GameConfig`, `GameLog` via symlinked `core/`/`adapters/` and six inert
+   autoload stubs (`AppFirewall`, `InputManager`, `InteractionLayer`,
+   `ChatService`, `LoginService`, `TickService`); no `.godot` cache needed.
+   Harness defaults `SHARD_PROJECT=COORD_PROJECT=$ROOT_DIR/srv/scale_shard`
+   with absolute script paths; full project is opt-in. Project moved to
+   `srv/` (not `game/tests/support/`) because inside `game/` the symlinked
+   trees triggered duplicate `class_name` failures in full-game parse and
+   autoload lint (`Validate & Export Web PCK`, `godot (g4)` on first CI).
+   Local shard 147.0 MB vs 286.6 MB, coordinator 146.8 vs 285.5 MB; CI 20 x
+   30 shard avg 114.0 MB, coordinator 113.5 MB. CI 20 x 30 **5,431,896 KB /
+   9.05 MB/client -> 2,514,808 KB / 4.19 MB/client (-53.7%)**, near the old
+   3.74 flat figure (within 12%); CI 10 x 60 2.90 GB / 4.84 -> 1.37 GB / 2.29
+   MB (-52.6%); CI 6 x 100 60 s 1.89 GB / 3.15 -> 0.92 GB / 1.54 MB (-51.2%);
+   local 5 x 100 1.87 GB / 3.74 -> 1.04 GB / 2.07 MB; local 6 x 100 60 s
+   2.16 GB / 3.61 -> 1.19 GB / 1.98 MB; local 10 x 60 3.31 GB / 5.51 ->
+   1.77 GB / 2.96 MB; local 20 x 30 now fits at 3.24 GB / 5.41 MB (was not
+   run). Residual: slim flat rungs also fell, so 20 x 30 is still ~2.7x per
+   client vs slim 5 x 100/6 x 100 because 20 processes each pay the ~114 MB
+   CI / ~147 MB local headless Godot floor; multi-shard process packing NOT
+   done.
+3. **10 x 100 = 1,000 CLIENTS AT 1,000 EVENTS/S (CHURN=1, all PASS, 0
+   dropped, 0 failures, 0 over, real cross-shard foreign=all).** Local 12 s:
+   12,015 routed, 2,570 joins, route p99 11.767 / max 13.681 (0/241), all
+   p99 11.611 / max 13.681 (0/345), shard p99 18.449 / max 29.784
+   (0/2,884), RSS 1,790,856 KB (1.79 GB, 1.79 MB/client). Local 60 s: 59,990
+   routed, 10,938 joins, route p99 8.253 / max 14.611 (0/1,198), all p99
+   8.180 / max 14.611 (0/1,292), shard p99 15.560 / max 42.365 (0/12,480),
+   RSS 1,791,824 KB (1.79 GB, 1.79 MB/client), 6,697 deferred ticks, 251,517
+   peer deferrals, broker CPU 3,222 ms. CI 12 s: 11,960 routed, 2,641 joins,
+   route p99 16.757 / max 18.914 (0/240), all p99 7.028 / max 18.914
+   (0/327), shard p99 8.028 / max 14.332 (0/2,913), RSS 1,394,336 KB (1.39 GB,
+   1.39 MB/client). Largest measured rung is 1,000 real clients; fits local.
+4. **CI.** `scripts/mesh_soak_ci.sh` now runs 60 s 6 x 100, 12 s stall
+   6 x 100 (250 ms freeze at 5 s), 12 s 10 x 60, 12 s 20 x 30, 12 s 10 x 100.
+   On `b90c2212` (run 52745933175, job 163250542509) job `mesh soak
+   (6x100 + wide)` PASSED in 2 min 55 s; all five harness rungs PASS and all
+   summarized rungs `SOAK SUMMARY: PASS`. First-SHA failures in `Validate &
+   Export Web PCK` and `godot (g4)` were the nested-minimal-project duplicate
+   class collision; fixed by moving to `srv/scale_shard`. Local
+   `test_lint_autoload.gd` 9/0, `test_parse_check.gd` 1,480 compiled / 1
+   baselined / 0 broken, 2 x 2 smoke PASS on moved project. Final PR head CI
+   is the merge gate.
+5. **DOCS.** Report `labs/reports/T151-SYN-16B6T_NET_SCALE_ROUND8.md`; PRD
+   `labs/prd-shard-mesh.md` section 23 with updated capacity table and
+   before/after memory table; changelog
+   `changelog.d/T151-SYN-16B6T-net-scale-round8.md`.
+6. **HONEST LIMITS.** 50 x 100 = 5,000 clients NOT run/claimed; 7 x 100+
+   not run. 30-minute soak NOT rerun (round 7 30-min still last, FAILED
+   strict 0-over on 3/36,574 coordinator ticks; no round-8 30-min claim).
+   Stall coverage is one 250 ms freeze of coordinator + shard_2 on 6 x 100,
+   12 s; not tested at 20 x 30/10 x 100, repeated/longer/multi-shard stalls,
+   or real hypervisor pauses. Slim project is harness runtime, not production
+   launcher; six autoloads stubbed; symlinks Linux-style. 20 x 30 near old
+   3.74 flat (4.19 CI) but not flat vs slim 5 x 100 (2.07 local) / 6 x 100
+   (1.54 CI); headless floor per process remains. 10 x 100 60 s local only;
+   CI 12 s. Real-internet item 4 stays PENDING / NOT MEASURED / NOT CLAIMED
+   in `labs/reports/T145-SYN-4BFK9_REAL_INTERNET_PENDING_RECEIPT.md`. No
+   version bump or publish.
+7. **CHECKS.** `test_lint_autoload.gd` 9/0; `test_parse_check.gd` 1,480
+   compiled / 1 baselined / 0 broken; 2 x 2 mesh smoke PASS; local stall
+   rung PASS; local 5 x 100, 6 x 100 60 s, 10 x 60, 20 x 30, 10 x 100 12 s
+   and 10 x 100 60 s PASS; local `mesh_soak_ci.sh` PASS; CI mesh soak PASS
+   on `b90c2212`; `sh -n` OK; `git diff --check` clean; ASCII on changed
+   files.
+
+Report: [`labs/reports/T151-SYN-16B6T_NET_SCALE_ROUND8.md`](./reports/T151-SYN-16B6T_NET_SCALE_ROUND8.md).
+
+## 2026-12-30j -- T151-SYN-ZJT98 -- world lane round 17: four place lore beats wired to real place records and hinted detail callbacks
+
+Task key: `T151-SYN-ZJT98`. Branch cut from the latest `cairn` at
+`108081435e558ad9b3b6f7e7785afd45779c586f` (round 16 merge PR #459). No
+terrain, props, shaders or UI touched. No new leaves (104/104 manifest).
+
+1. **FOUR LANDMARK STORIES.** One own-voice 2-4 line beat appended to four
+   walk-next speakers in four zones, each reached from a new choice on node 0
+   and each carrying an optional `place_id` node key naming a real ZoneData
+   record no speaker named yet: Deep Warden (node 12) -> Gloamwood Depths
+   (`zone_dungeon_forest_depths`); Village Elder (node 10) -> Haven Coliseum
+   (`zone_arena_coliseum`); Concord Herald (node 5) -> The Sundered Valley
+   (`zone_royale_valley`); Mag (node 11) -> The Sunken Vault
+   (`zone_dungeon_sunken_vault`).
+2. **WIRED LINK.** New optional nested edge `dialogues.nodes.place_id ->
+   zones/biomes` in `scripts/gen-relations.mjs`, following the
+   `dialogue_variants.lore_zone` pattern; relations regenerated (58 families,
+   130 edges + 3 path, 0 baselines, 104 leaves); all four links resolve in
+   the codex graph.
+3. **HINT CALLBACKS WITH PLACE DETAIL.** `DataService.get_place_detail()`
+   trims a short true clause from the arrived place's lore overview;
+   `resolved_text()` gains a fourth argument and `{hinted_detail}`;
+   `DialogService` fills it on `hint_return = "arrived"`. Deep Warden,
+   Village Elder, Concord Herald, Mag and Haven Tidewright name that detail;
+   Old Brack and the Haven Jeweler keep their round 16 rows.
+4. **RECEIPT.** New `game/tests/test_world_place_stories.gd` (pinned
+   `[world]`) proves the four beats resolve their zone and lore records, the
+   edge declaration and resolutions exist, all seven callbacks fire once per
+   choice with the five detail clauses, and the round 16 alternates plus T138
+   six rows are untouched. Updated callback text pins, resolved_text calls,
+   node counts, graph receipt edge hash, graph walker count, live dialog
+   reply list (seven replies, farewell at child 6) and codex graph totals.
+5. **GATES.** import 0 errors; smoke 25/0; focused batch 10/10; `--lint-sets`
+   OK (835 declared, 888 runnable, 53 pinned); docs links 394 files; task IDs
+   112 rows max T151; `sync:data` + `check:data` OK (leaf manifest 104/104);
+   `test:codex-graph` 15/0; `verify:codex` 18/0; tresridge lint 58 families,
+   1458 records, 3681 edges, 0/0; graph `--against` 0/0/0, 1 not inferable;
+   `tsc --noEmit` clean; web export pack `DONE savepack`. No frames viewed
+   (no speech panel change).
+
+Report: [`labs/reports/T151-SYN-ZJT98_WORLD_PLACE_STORIES.md`](./reports/T151-SYN-ZJT98_WORLD_PLACE_STORIES.md).
+
+## 2026-12-30l -- T151-SYN-16B6T -- scale round 9: packed shards, hard stalls, production shard, 30-minute soak
+
+Task key (same key as round 8): T151-SYN-16B6T. Branch
+`freebuff/t151-syn-16b6t-scale-round9` off `cairn` at `538d2ad9`. PR #463.
+(The canonical `Task key: T151-SYN-16B6T` row is the round 8 section below.)
+
+1. **PACKED SHARDS: SEVERAL LOGICAL SHARDS PER GODOT PROCESS.** New
+   `game/tests/support/mesh_packed_shard.gd` hosts multiple real
+   `NetworkManager` instances in one process, each with its own
+   `SceneMultiplayer` API (`set_multiplayer(api, holder.get_path())`), ENet
+   UDP port, real `TcpShardBus` connection, roster, route emission, tick
+   slicing and result line; one `SHARD MEM` RSS stream per process, one
+   `SHARD RESULT` per logical shard with `proc_group`/`proc_shards`/
+   `proc_rss_kb`. `scripts/mesh_scale_harness.sh` adds `SHARDS_PER_PROCESS`
+   (default 1 preserves old layout) and `SHARD_PACK_SCRIPT`, launches
+   `ceil(shards / SHARDS_PER_PROCESS)` processes, waits for `SHARD POOL
+   READY/IDLE`, parses all `SHARD RESULT` lines per log by `shard_id`,
+   dedupes shard RSS by `proc_group`, maps stall target shard indexes to
+   explicit packed PIDs and keeps per-process logs; `mesh_soak_summary.py`
+   parses all result lines per log. Local 10 x 60 packed (2 procs, 5 each):
+   7,188 routed / **0 dropped**, 1,602 joins / **0 failures**, route p99
+   5.487 / max 8.046 (0/241), shard p99 9.353 / max 13.577 (0/2,855), RSS
+   **597,436 KB (0.60 GB) / 0.996 MB/client** vs round 8 1.77 GB / 2.96 MB
+   (-66.3%). Local 20 x 30 packed (4 procs, 5 each): 7,186 routed / **0
+   dropped**, 1,612 joins / **0 failures**, route p99 5.243 / max 9.078
+   (0/241), shard p99 6.587 / max 12.124 (0/5,771), RSS **895,944 KB (0.90
+   GB) / 1.49 MB/client** vs round 8 3.24 GB / 5.41 MB (-72.4%). CI 10 x 60
+   471,872 KB (0.47 GB) / 0.787 MB (-65.7%); CI 20 x 30 696,920 KB (0.70 GB)
+   / 1.16 MB (-72.3%; -87.2% vs round 7). Both below flat rungs (local 6 x
+   100 slim 1.98 MB; CI 6 x 100 1.54 MB, CI 10 x 100 1.39 MB); 0 engine
+   noise, all foreign-source.
+2. **SLIM VS PRODUCTION GAME PROJECT AS SHARD (6 x 100, 60 s, CHURN=1).**
+   Both runs pinned coordinator/guest to minimal projects and varied only
+   `SHARD_PROJECT` (`$PWD/game` vs `$PWD/srv/scale_shard`),
+   `SHARDS_PER_PROCESS=1`. Production: 36,000 routed / **0 dropped**, 6,552
+   joins / **0 failures**, route p99 **10.480** / max 31.982 (0/1,168), all
+   p99 8.054 (0/1,752), shard p99 24.985 / max 58.923 (**3/7,528 over**),
+   RSS **2,023,480 KB (2.02 GB) / 3.37 MB/client** (shards avg 286,773 KB).
+   Slim: 35,985 routed / 0 dropped, 6,566 joins / 0 failures, route p99
+   10.168 / max 30.490 (0/1,155), all p99 10.032 (0/1,286), shard p99 35.066
+   / max 121.258 (22/7,497 over), RSS 1,187,452 KB (1.19 GB) / 1.98 MB/client
+   (shards avg 147,465 KB). Verdict: no hidden transport defect; production
+   route p99 +0.312 ms (+3.1%), shard p99/max/over lower in this sample;
+   cost is +139.3 MB/shard (+0.84 GB total) from 114 autoloads / real
+   `TickService` / full resources vs 10 autoloads with six inert stubs;
+   full-project wall 87.6 s vs 64.3 s. Full production coordinator not tested.
+3. **HARD STALLS: 3 x 500 ms FREEZES OF COORDINATOR + TWO SHARDS.** New
+   `scripts/mesh_hard_stall_test.sh` and harness env `STALL_SHARD_INDEXES`,
+   `STALL_REPEAT`, `STALL_INTERVAL_S`, `STALL_AT_S`, `STALL_MS`,
+   `STALL_GAP_US`; coordinator/shard/packed scripts take `--stall_expected=K`
+   and emit per-stall 20-tick recovery windows (`recovery_windows_started/`
+   `complete`, `recovery_min_ticks`, `recovery_p99_max_us`,
+   `recovery_max_us`, `recovery_over_total`, legacy fields, process fields).
+   Gates: coordinator + targets see 3 stalls / 3 complete windows / >=20
+   ticks / 0 over; every shard that saw a stall has 0 over in all windows;
+   0 join failures, 0 drops, lossless routing. Local 10 x 100 (unpacked,
+   shards 2,3): coordinator gap 549.403 ms, worst window 25.075 ms over 0,
+   post 265 ticks p99 14.908 / max 25.075 over 0, all ticks 0/427; shard_2
+   gap 549.436 ms, worst window 14.412 ms over 0, all-tick 1/385 (freeze
+   tick 515.154 ms), shard_3 worst window 14.214 ms over 0, 0/380; 17,685
+   routed / 0 dropped, 3,615 joins / 0 failures, all shard ticks 1/4,055
+   over, RSS 1.79 GB. Local packed 20 x 30 (4 procs, freeze indexes 2,7 = 2
+   procs / 10 logical shards): coordinator gap 544.828 ms, worst window
+   18.415 ms over 0, post 263 ticks p99 13.764 / max 502.190 over 1 (freeze
+   landed inside route tick; route phase max 500.515 ms), all ticks 1/402;
+   both frozen procs' 10 logical shards saw 3 stalls each (30 complete
+   windows, 0 over, worst window 14.777 ms), shard_2 11.093 / shard_7 12.289
+   ms worst window over 0; all shard ticks 5/7,858 over (max 512.869 ms
+   freeze tick; 2 frozen-shard + 3 non-frozen-shard ticks); 10,324 routed /
+   0 dropped, 2,198 joins / 0 failures, RSS 0.90 GB / 1.49 MB/client. **No
+   mesh service defect reproduced**; `coordinator_service.gd` and
+   `tcp_shard_bus.gd` unchanged.
+4. **30-MINUTE 10 x 100 CHURN SOAK: FAILED STRICT 0-OVER COORDINATOR GATE.**
+   Unpacked 10 x 100 (1,000 clients / 1,000 events/s, CHURN=1, `SECONDS=1800`,
+   local 2 cores / 3.9 GiB), summary wall 1,808.1 s (30 min 8 s): 1,787,035
+   emitted / routed / **0 dropped** / 0 publish_fail; by_player 818,672 /
+   by_shard 968,363 / roster_messages 607,290 / batch_max 486; all 1,787,035
+   foreign-source; guest joins 303,614 / leaves 303,647 / **0 failures**
+   (0.000%); shard joins/leaves 303,645/303,645; roster adds/removes
+   303,645/303,645; roster peak 1,000; shards_seen 10; final registered 0;
+   guest join p50 190 / p99 1,303 / max 5,005 ms, close p99 682 ms /
+   274 close timeouts; engine noise 0. Coordinator 36,112 ticks: p50 3.112 /
+   p99 16.250 / **max 136.244 ms**, **23/36,112 all ticks over 50 ms**; route
+   35,242 ticks: p50 3.157 / p99 16.473 / max 136.244, **23/35,242 over**;
+   tick gap max 312.344 ms; phase max ingest 104.721 / poll 20.550 / route
+   96.370 / publish 112.920 ms. Shards 358,021 ticks: p50_max 8.541 /
+   p99_max 41.942 / **max 561.980 ms**; p99 under 50 ms gate but
+   **2,420/358,021 ticks over 50 ms** (per shard 207-255 over, max
+   327.970-561.980 ms); slice deferred 278,540 ticks / 99 peers max /
+   11,838,043 peer deferrals / 7,236,350 processed. RSS drift (summary
+   t>=30 s): coordinator 146,828 -> 148,808 KB **+2.0 MB (+1.35%)**, shards
+   1,474,936 -> 1,483,728 KB **+8.8 MB (+0.60%)** (max process 148,456), guests
+   170,120 -> 191,456 KB **+21.3 MB (+12.54%)**, total 1,791,884 -> 1,823,956 KB
+   **+32.1 MB (+1.79%)**; all four drift checks PASS (32/64/32/64 MB); final
+   sample 1,823,996 KB (1.82 GB) / 1.82 MB/client; broker 1,270,299 published /
+   1,270,432 delivered / CPU 134,883 ms / RSS 17,084 KB. **Harness:
+   `MESH SCALE HARNESS: FAIL (2 checks failed)`; summary: `SOAK SUMMARY: FAIL
+   (2 checks failed)`**, both on coordinator route-tick 0-over and all-tick
+   0-over. Top over ticks: 6633 136.244 ms ingest_parse 104.624 ms / batch 58
+   / routed 45; 10084 129.827 ms publish 112.920 ms / batch 66 / routed 65;
+   10677 108.305 ms route 96.370 ms / batch 39 / routed 35 - one phase stalled
+   on a small batch, consistent with host scheduling pauses under 12 Godot
+   processes on 2 cores, not load-proportional work. Round 7 6 x 100 30-min
+   also failed (3/36,574 coordinator over, max 80.73 ms; 143/216,301 shard
+   over, max 194.1 ms); this 1.67x-client run had more over ticks and larger
+   maxima. No 30-minute 0-over claim.
+5. **CI AND UPDATED CAPACITY TABLE.** `mesh_soak_ci.sh` now runs seven rungs:
+   60 s 6 x 100; 12 s 250 ms stall 6 x 100; 12 s packed 10 x 60 (5/proc);
+   12 s packed 20 x 30 (5/proc); 18 s hard stall 10 x 100; 18 s hard stall
+   packed 20 x 30; 12 s 10 x 100. On `086abf50` (run 52758918708, job
+   163294364625) mesh-soak PASSED in **3 min 24 s** (13:22:50-13:26:14 UTC),
+   all seven harness rungs PASS, summarized rungs PASS, log ends
+   `[ci-soak] all requested mesh rungs PASS`. CI rows: 6 x 100 60 s 922,308 KB
+   / 1.54 MB, route p99 1.421 / all 1.403 (0 over), shard p99 4.387 (0/7,473);
+   250 ms stall 6 x 100 0 over; packed 10 x 60 471,872 KB / 0.787 MB, route
+   p99 2.838, shard p99 2.845 (0/2,838); packed 20 x 30 696,920 KB / 1.16 MB,
+   route p99 2.000, shard p99 1.482 (0/5,703); 10 x 100 1,394,524 KB / 1.39
+   MB, route p99 5.880 (0/241), shard p99 5.750 (0/2,882); hard stall 10 x 100
+   1,395,132 KB / 1.40 MB, 0 all-tick over (0/402), worst window 19.310 ms
+   over 0, 17,660 routed / 0 dropped, 3,682 joins / 0 failures; hard stall
+   packed 20 x 30 696,812 KB / 1.16 MB, 0 all-tick over (0/394), worst window
+   8.932 ms over 0, 10,336 routed / 0 dropped, 2,216 joins / 0 failures.
+6. **DOCS.** Report `labs/reports/T151-SYN-16B6T_NET_SCALE_ROUND9.md`; PRD
+   `labs/prd-shard-mesh.md` section 24 with updated capacity table and
+   packed/production/hard-stall/soak numbers; changelog
+   `changelog.d/T151-SYN-16B6T-net-scale-round9.md`.
+7. **HONEST LIMITS.** 50 x 100 = 5,000 clients NOT run/claimed. Packed
+   shards share a process, not state/transport; freezing indexes 2,7 in
+   packed 20 x 30 stops 10 logical shards; RSS summed by deduped process,
+   not PSS. Packed rows use minimal project; packed production shards NOT run.
+   Production comparison one local 60 s sample with slim coordinator/guest;
+   full production coordinator/guest NOT tested. Hard stalls are 3 x 500 ms
+   local + CI, not real hypervisor pauses or >2 shard-process freezes.
+   The 30-minute 10 x 100 soak FAILED strict 0-over coordinator gate
+   (23/36,112 all ticks, 23/35,242 route ticks over, max 136.244 ms; shard
+   p99 41.942 ms passed but 2,420/358,021 shard ticks over, max 561.980 ms)
+   while 0 drops/refusals/noise and +32.1 MB drift (within limits) passed;
+   round 7's 6 x 100 30-min also failed. Slim project is harness runtime with six inert
+   autoload stubs and Linux-style symlinks, not production launcher.
+   Real-internet item 4 stays PENDING / NOT MEASURED / NOT CLAIMED in
+   `labs/reports/T145-SYN-4BFK9_REAL_INTERNET_PENDING_RECEIPT.md`. No version
+   bump or publish.
+8. **CHECKS.** `sh -n` on `scripts/mesh_scale_harness.sh`,
+   `scripts/mesh_soak_ci.sh`, `scripts/mesh_hard_stall_test.sh`,
+   `scripts/mesh_stall_test.sh` and `python3 -m py_compile
+   scripts/mesh_soak_summary.py` OK. Local: 4 x 2 packed (2/process) 6 s smoke
+   PASS (8 peers, 44 routed / 0 dropped, RSS 147 MB/process, log parsing and
+   RSS dedupe verified); packed 10 x 60 12 s PASS and SOAK SUMMARY PASS;
+   packed 20 x 30 12 s PASS and SOAK SUMMARY PASS; production and slim
+   6 x 100 60 s PASS and SOAK SUMMARY PASS; hard stall 10 x 100 18 s PASS
+   and packed 20 x 30 18 s PASS; 30-minute 10 x 100 churn harness **FAIL (2
+   checks failed)** and `mesh_soak_summary.py` **FAIL (2 checks failed)** on
+   coordinator 0-over gates (routing, refusal, noise, 4 RSS drift checks
+   passed). CI mesh-soak job PASS on `086abf50` (run 52758918708, job
+   163294364625, 3 min 24 s, 7 rungs, artifact `ci_086abf50/mesh-soak.log`,
+   log ends `[ci-soak] all requested mesh rungs PASS`); final PR head checks
+   are the merge gate. `check_docs_links.py` OK (after merging `cairn`);
+   `task_ids.py check --legacy` OK (114 rows, max T152; legacy warnings
+   only); `git diff --check` clean; changed files ASCII and no tabs.
+
+Report: [`labs/reports/T151-SYN-16B6T_NET_SCALE_ROUND9.md`](./reports/T151-SYN-16B6T_NET_SCALE_ROUND9.md).
+
+## 2026-12-30k -- T152-SYN-DN9CY -- world lane round 18: two voices for Root Camp, Gull Island and Dark Highlands, and detail on every hint callback
+
+Task key: `T152-SYN-DN9CY`. Branch cut from the latest `cairn` at
+`0d4761e2ff641559ebfa063428a3fd75a1a1a75a` (round 17 merge PR #460). No
+terrain, props, shaders, speech panel or UI touched. No new leaves (104/104
+manifest).
+
+1. **SIX PLACE BEATS ON THREE UNNAMED PLACES.** Two speakers per place, each
+   on a new appended node reached from a new choice on node 0 of an existing
+   tree, carrying `place_id` and stating only facts held by the real ZoneData
+   and world_content lore records: Root Camp (`zone_deep_root_camp`) by Deep
+   Warden (node 13) and Herbalist (node 13); Gull Island (`zone_gull_island`)
+   by Old Brack (node 10) and Haven Tidewright (node 6); Dark Highlands
+   (`zone_dark_highlands`) by Concord Herald (node 6) and Strand Keeper
+   (node 8). Existing round 17 beats and rows were not rewritten.
+2. **WIRED LINK REUSED.** `dialogues.nodes.place_id -> zones/biomes` in
+   `scripts/gen-relations.mjs` unchanged in shape; relations regenerated
+   (58 families, 130 edges + 3 path, 0 baselines, 104 leaves); all ten place
+   beats resolve in the codex graph with 0 dangling.
+3. **ALL SEVEN HINT CALLBACKS NAME A DETAIL.** Old Brack's and the Haven
+   Jeweler's first-walk and second-walk callback rows join the
+   `{hinted_detail}` pattern through `DataService.get_place_detail()`; the
+   other five callback rows stay unchanged.
+4. **RECEIPT.** `game/tests/test_world_place_stories.gd` (`[world]`) extended
+   to prove all ten beats resolve their zone/lore records, each new place has
+   two voices on different trees and nodes, all seven callbacks fire once per
+   choice with a true detail clause, and the round 16 alternates plus T138
+   six rows stay untouched.
+5. **GATES.** import 0 errors; smoke 25/0; focused batch 14/14; `--lint-sets`
+   OK (835 declared, 888 runnable, 53 pinned); docs links OK; task IDs OK;
+   `sync:data` + `check:data` OK (web mirror current, leaf manifest 104/104);
+   `test:codex-graph` 15/0; `verify:codex` 18/0; tresridge lint 58 families,
+   1458 records, 3738 edges, 0/0; graph `--against` 0/0/0, 1 not inferable;
+   `tsc --noEmit` clean; web export pack `DONE`. No frames, UI interaction or
+   audio verified (none changed).
+
+Report: [`labs/reports/T152-SYN-DN9CY_WORLD_PLACE_STORIES.md`](./reports/T152-SYN-DN9CY_WORLD_PLACE_STORIES.md).
+
+## 2026-12-30l -- T153-SYN-GW0H4 -- world lane round 19: resident speakers for Gull Island and Dark Highlands, second story for every single-story place
+
+Task key: `T153-SYN-GW0H4`. Branch cut from the latest `cairn` at
+`e49be7d90e21838111a35d812882b151be096544` (round 18 merge PR #462). No
+terrain, props, shaders, speech panel or UI touched. No new leaves (104/104
+manifest).
+
+1. **RESIDENT SPEAKERS.** Four new NPC records and four new dialogue trees
+   place two real residents each in `zone_gull_island`
+   (`npc_gull_moor_keeper`, `npc_gull_cairn_watcher`) and
+   `zone_dark_highlands` (`npc_highlands_gateward`,
+   `npc_highlands_stair_keeper`); both zone `npcs` lists name them. The
+   existing `SpawnService.spawn_all_offering_npcs()` sweep places them, with
+   a new optional `NPCData.zone_anchor = "zone"` that anchors at the zone's
+   own seat frame and `bind_point + spawn_offset` so they stand inside the
+   zone disc where waypoints land. Existing NPCs keep the old anchor. The
+   round 18 Gull Island and Dark Highlands beats moved from Old Brack,
+   Tidewright, Herald and Strand Keeper onto these resident trees.
+2. **SECOND STORIES.** Four new appended beat nodes with `place_id` give the
+   four single-story places a second voice and a different real fact:
+   Herbalist (`village_herbalist_intro` node 14) -> Gloamwood Depths;
+   Strand Keeper (`strand_keeper_greeting` node 9) -> Haven Coliseum;
+   Strand Keeper (`strand_keeper_greeting` node 8) -> The Sundered Valley;
+   Village Banker (`village_banker_intro` node 8) -> The Sunken Vault. All
+   seven standable places now have exactly two beats on different trees and
+   nodes (14 beats total).
+3. **REACHABILITY RECEIPT.** `game/tests/test_world_place_stories.gd`
+   (`[world]`) now loads all zones, runs the real offering sweep, proves each
+   new resident seat is inside its zone and a short walk from the waypoint
+   landing, walks a real player body to the speaker, presses
+   `NPCEntity.on_interact`, and hears the exact place-story text through
+   `DialogService`.
+4. **RELATIONS, GRAPH, MIRROR.** Relations regenerate unchanged in shape (58
+   families, 130 edges + 3 path, 0 baselines, 104 leaves); codex graph now
+   1466 records / 3830 edges, hash
+   `5b711e0d5dc55a583a4032f2fe9eac4d638eb18b96e0a81b1c878214663a1f7d`;
+   place-link pins cover 14 links; `src/data/godot_data.json` resynced (24
+   NPCs, 24 dialogue trees).
+5. **GATES.** import 0 errors; smoke 25/0; focused batch 21/21; `--lint-sets`
+   OK (835 declared, 888 runnable, 53 pinned); docs links OK (403 files); task
+   IDs OK (405 docs files); `sync:data` + `check:data` OK (mirror current, leaf
+   manifest 104/104); `test:codex-graph` 15/0; `verify:codex` 18/0; tresridge lint 58
+   families, 1466 records, 3813 edges, 0/0; graph `--against` 0/0/0, 1 not
+   inferable; `tsc --noEmit` clean; web export pack `DONE`. No rendered frames
+   viewed (headless shell); no UI interaction or audio run (none changed).
+
+Report: [`labs/reports/T153-SYN-GW0H4_WORLD_PLACE_STORIES.md`](./reports/T153-SYN-GW0H4_WORLD_PLACE_STORIES.md).

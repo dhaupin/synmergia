@@ -318,12 +318,15 @@ func _weather_variant_text(node: Dictionary, base_text: String, remember := true
 	# callback line's `{hinted_place}`.
 	var hint_state := ""
 	var hinted_title := ""
+	var hinted_detail := ""
 	var pending_hint: Dictionary = _hint_choices.get(tree_id, {})
 	if not pending_hint.is_empty():
 		var hinted_id := str(pending_hint.get("place_id", ""))
 		if hinted_id != "" and next_visited.has(hinted_id):
 			hint_state = "arrived"
 			hinted_title = str(pending_hint.get("title", hinted_id))
+			if ds.has_method("get_place_detail"):
+				hinted_detail = str(ds.get_place_detail(hinted_id))
 	var candidates: Array = []
 	for row in ds.get_all_dialogue_variants():
 		if row == null or not row.has_method("applies_to"):
@@ -371,7 +374,7 @@ func _weather_variant_text(node: Dictionary, base_text: String, remember := true
 	if lore_source != "" and ds.has_method("get_lore_detail"):
 		lore_detail = str(ds.get_lore_detail(lore_source))
 	if chosen.has_method("resolved_text"):
-		return str(chosen.resolved_text(lore_detail, next_hint, hinted_title))
+		return str(chosen.resolved_text(lore_detail, next_hint, hinted_title, hinted_detail))
 	return str(chosen.get("text"))
 
 func _variant_rank(row) -> Array:

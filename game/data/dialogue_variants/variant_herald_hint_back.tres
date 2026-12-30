@@ -10,4 +10,4 @@ dialogue_id = "concord_herald_intro"
 node_index = 0
 speaker = "Concord Herald"
 priority = 3
-text = "You asked the pillar where to walk, and {hinted_place} is on your page now. The Concord writes a walked place the same as any other, but I remember who asked first."
+text = "You asked the pillar where to walk, and {hinted_place} is on your page now -- {hinted_detail}. The Concord writes a walked place the same as any other, but I remember who asked first."

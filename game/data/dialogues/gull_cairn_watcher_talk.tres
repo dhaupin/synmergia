@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "gull_cairn_watcher_talk"
+npc_id = "npc_gull_cairn_watcher"
+display_name = "Nessa, the Cairn Watcher"
+nodes = [
+    {
+        "speaker": "Cairn Watcher",
+        "text": "You climbed off the black sand, good. The plateau is quieter once the cliff gulls settle.",
+        "choices": [
+            {"text": "What is Gull Island?", "next_node": 1},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Cairn Watcher",
+        "text": "Gull Island is a volcanic plateau ringed by black basalt, where gulls rise in a white storm from the cliff face and the landing is black sand under a wall of old lava that still looks warm. The island was charted by the Concord after the strait settled, and the old survey cairns on the plateau are the only sign anyone meant to stay. Climb to the highest cairn and the whole strait lies below you, with the smoke of something on the far shore.",
+        "place_id": "zone_gull_island",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    }
+]

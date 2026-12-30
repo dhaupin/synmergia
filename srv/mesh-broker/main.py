@@ -26,10 +26,24 @@ from __future__ import annotations
 
 import json
 import os
+import resource
 import signal
 import socketserver
 import sys
 import threading
+import time
+
+
+def process_rss_kb() -> int:
+    """Current resident set size in KiB, falling back to peak RSS."""
+    try:
+        with open("/proc/self/status", "r", encoding="utf-8") as handle:
+            for line in handle:
+                if line.startswith("VmRSS:"):
+                    return int(line.split()[1])
+    except (OSError, ValueError, IndexError):
+        pass
+    return int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
 
 
 class Broker:
@@ -41,25 +55,33 @@ class Broker:
         self.topics = {}  # topic -> set of handler
         self.published = 0
         self.delivered = 0
+        self.started_cpu = time.process_time()
 
     def add(self, handler) -> None:
         with self.lock:
             self.clients.add(handler)
 
     def remove(self, handler) -> None:
+        # Only the topics this handler subscribed to: O(subscriptions of the
+        # leaving client), not O(all topics in the mesh).
         with self.lock:
             self.clients.discard(handler)
-            for topic in list(self.topics.keys()):
+            for topic in list(getattr(handler, "topics", ())):
                 subscribers = self.topics.get(topic)
                 if subscribers is None:
                     continue
                 subscribers.discard(handler)
                 if not subscribers:
                     del self.topics[topic]
+            if hasattr(handler, "topics"):
+                handler.topics.clear()
 
     def subscribe(self, handler, topic: str) -> None:
         with self.lock:
             self.topics.setdefault(topic, set()).add(handler)
+            if not hasattr(handler, "topics"):
+                handler.topics = set()
+            handler.topics.add(topic)
 
     def unsubscribe(self, handler, topic: str) -> None:
         with self.lock:
@@ -67,6 +89,8 @@ class Broker:
             if subscribers is None:
                 return
             subscribers.discard(handler)
+            if hasattr(handler, "topics"):
+                handler.topics.discard(topic)
             if not subscribers:
                 del self.topics[topic]
 
@@ -100,6 +124,8 @@ class Broker:
                 "subscriptions": subscriptions,
                 "topics": len(self.topics),
                 "clients": len(self.clients),
+                "cpu_ms": int((time.process_time() - self.started_cpu) * 1000.0),
+                "rss_kb": process_rss_kb(),
             }
 
 
@@ -109,6 +135,7 @@ class MeshHandler(socketserver.StreamRequestHandler):
     def setup(self) -> None:
         super().setup()
         self.self_id = ""
+        self.topics = set()
         self.send_lock = threading.Lock()
         self.broker = self.server.broker
         self.broker.add(self)
@@ -203,9 +230,10 @@ def main() -> int:
     finally:
         stats = broker.stats()
         print("MESH BROKER STATS published=%d delivered=%d subscriptions=%d "
-              "topics=%d clients=%d" % (
+              "topics=%d clients=%d cpu_ms=%d rss_kb=%d" % (
                   stats["published"], stats["delivered"],
-                  stats["subscriptions"], stats["topics"], stats["clients"]))
+                  stats["subscriptions"], stats["topics"], stats["clients"],
+                  stats["cpu_ms"], stats["rss_kb"]))
         sys.stdout.flush()
         server.server_close()
     return 0

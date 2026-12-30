@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_warden_next_place_b"
+next_unwalked = "some"
+dialogue_id = "deep_warden_greeting"
+node_index = 11
+speaker = "Deep Warden"
+priority = -1
+visit_ordinal = 1
+text = "You ask again, and the record still keeps an unwalked place. It says: {next_unwalked}. I count what is walked; only your boots can make the count move."

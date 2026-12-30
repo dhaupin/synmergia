@@ -19,12 +19,19 @@
 ##     a changed near row reaches only the near peers, is_full_sync bypasses
 ##     delta, and a peer disconnect prunes its baseline.
 ##
+##   - time-budgeted slicing (T148-SYN-12RGA): a tiny budget visits one peer
+##     per call, saves the cursor, covers all peers across calls with no lost
+##     rows, skips unchanged peers on the next sliced pass, survives a peer
+##     disconnect between slices, and a full call still reports every live
+##     peer processed with no deferral.
+##
 ## What it does NOT hold: real gameplay state-tree diffs -- the harness rows
 ## are the flat {"op","path","state"} snapshot shape the scale harness sends.
 ## Run: sh ./scripts/godot_test_runner.sh test_net_aoi_scope -j 1
 extends SceneTree
 
 const PORT: int = 18147
+const SLICE_PORT: int = 18148
 const RADIUS: float = 25.0
 
 var _pass: int = 0
@@ -49,6 +56,7 @@ func _run() -> void:
 	_test_spatial_index()
 	_test_delta()
 	await _test_wire()
+	await _test_sliced_wire()
 	_finish()
 
 
@@ -471,7 +479,175 @@ func _test_wire() -> void:
 			and int(payload["diff"][1]["state"]["hp"]) == 100,
 		"scoped broadcast never mutates the caller's payload or rows")
 
-	_cleanup_wire(peers, prior_cap)
+	await _cleanup_wire(peers, prior_cap)
+
+
+## ---- time-budgeted slicing (T148-SYN-12RGA) -------------------------------
+
+func _nonzero_count(values: Array) -> int:
+	var n: int = 0
+	for v in values:
+		if int(v) > 0:
+			n += 1
+	return n
+
+
+func _first_nonzero_index(values: Array) -> int:
+	for i in range(values.size()):
+		if int(values[i]) > 0:
+			return i
+	return -1
+
+
+func _test_sliced_wire() -> void:
+	if not _nm.start_server(SLICE_PORT):
+		_assert(false, "NetworkManager.start_server(%d) for the sliced broadcast receipt" % SLICE_PORT)
+		return
+	var fw2 = root.get_node_or_null("AppFirewall")
+	var prior_cap2: int = int(fw2._max_connections_per_ip) if fw2 != null else -1
+	if fw2 != null:
+		fw2.configure(-1, -1, 30)
+	var peers: Array = []
+	for i in range(3):
+		var p := ENetMultiplayerPeer.new()
+		if p.create_client("127.0.0.1", SLICE_PORT) == OK:
+			peers.append(p)
+	var frames: int = 0
+	while frames < 900 and _nm.connected_peers.size() < 3:
+		await process_frame
+		for p in peers:
+			(p as ENetMultiplayerPeer).poll()
+		frames += 1
+	_assert(peers.size() == 3 and _nm.connected_peers.size() == 3,
+		"sliced probe: 3 clients admitted (%d connected / %d sockets)" % [_nm.connected_peers.size(), peers.size()])
+	if _nm.connected_peers.size() != 3 or peers.size() != 3:
+		await _cleanup_wire(peers, prior_cap2)
+		return
+	var ids: Array = _nm.connected_peers.keys()
+	ids.sort()
+	var near_id: int = int(ids[0])
+	var far_id: int = int(ids[1])
+	var near2_id: int = int(ids[2])
+	var rows: Array = [
+		{"op": "set", "path": "world/host", "state": {"p": [0.0, 0.0, 40.0], "hp": 100}},
+		_row("agent/near_a", 0.0),
+		_row("agent/near_b", 5.0),
+		_row("agent/near_c", 10.0),
+		_row("agent/near_d", 15.0),
+		_row("agent/mid", 40.0),
+		_row("agent/far", 100.0),
+	]
+	var anchors: Dictionary = {
+		"agent/near_a": Vector3(0.0, 0.0, 0.0),
+		"agent/near_b": Vector3(5.0, 0.0, 0.0),
+		"agent/near_c": Vector3(10.0, 0.0, 0.0),
+		"agent/near_d": Vector3(15.0, 0.0, 0.0),
+		"agent/mid": Vector3(40.0, 0.0, 0.0),
+		"agent/far": Vector3(100.0, 0.0, 0.0),
+	}
+	var views: Dictionary = {
+		near_id: Vector3(0.0, 0.0, 0.0),
+		far_id: Vector3(100.0, 0.0, 0.0),
+		near2_id: Vector3(0.0, 0.0, 0.0),
+	}
+	var payload: Dictionary = {"tick": 1, "root_hash": PackedByteArray(), "diff": rows, "lod_level": 0}
+	var state: Dictionary = {"cursor": 0, "done": true}
+	var received: Array = [0, 0, 0]
+	# 1us budget: one visited peer per call, 3 calls cover all 3 peers.
+	var s1: Dictionary = _nm.broadcast_world_state_scoped(payload, views, anchors, RADIUS, true, 1, state)
+	var r1: Array = await _drain(peers)
+	var near_sock: int = _first_nonzero_index(r1)
+	for i in range(3):
+		received[i] = int(received[i]) + int(r1[i])
+	_assert(int(s1.get("processed", -1)) == 1 and int(s1.get("deferred", -1)) == 2
+			and s1.get("slice_done", true) == false and int(s1.get("cursor", 0)) == far_id,
+		"slice 1 visits 1 peer, defers 2, cursor advances to peer %d (processed=%s deferred=%s done=%s cursor=%s)" % [
+			far_id, str(s1.get("processed")), str(s1.get("deferred")), str(s1.get("slice_done")), str(s1.get("cursor"))])
+	_assert(_nm._aoi_baselines.size() == 1 and _nm._aoi_baselines.has(near_id),
+		"slice 1 updates only the visited peer's baseline (%d)" % _nm._aoi_baselines.size())
+	_assert(_nonzero_count(r1) == 1, "slice 1 sends rows to exactly one socket (%s)" % str(r1))
+	var s2: Dictionary = _nm.broadcast_world_state_scoped(payload, views, anchors, RADIUS, true, 1, state)
+	var r2: Array = await _drain(peers)
+	var far_sock: int = _first_nonzero_index(r2)
+	for i in range(3):
+		received[i] = int(received[i]) + int(r2[i])
+	_assert(int(s2.get("processed", -1)) == 1 and int(s2.get("deferred", -1)) == 1
+			and s2.get("slice_done", true) == false and int(s2.get("cursor", 0)) == near2_id,
+		"slice 2 visits 1 peer, defers 1, cursor advances to peer %d" % near2_id)
+	_assert(_nm._aoi_baselines.size() == 2 and _nm._aoi_baselines.has(far_id),
+		"slice 2 adds the second peer's baseline (%d)" % _nm._aoi_baselines.size())
+	_assert(_nonzero_count(r2) == 1, "slice 2 sends rows to exactly one socket (%s)" % str(r2))
+	var s3: Dictionary = _nm.broadcast_world_state_scoped(payload, views, anchors, RADIUS, true, 1, state)
+	var r3: Array = await _drain(peers)
+	var near2_sock: int = _first_nonzero_index(r3)
+	for i in range(3):
+		received[i] = int(received[i]) + int(r3[i])
+	_assert(int(s3.get("processed", -1)) == 1 and int(s3.get("deferred", -1)) == 0
+			and s3.get("slice_done", true) == true and int(s3.get("cursor", 0)) == 0,
+		"slice 3 finishes the pass: processed=1 deferred=0 done=true cursor=0")
+	_assert(_nm._aoi_baselines.size() == 3 and _nm._aoi_baselines.has(near2_id),
+		"slice 3 adds the last baseline, all 3 peers covered (%d)" % _nm._aoi_baselines.size())
+	_assert(_nonzero_count(r3) == 1 and _nonzero_count(received) == 3
+			and near_sock >= 0 and far_sock >= 0 and near2_sock >= 0
+			and near_sock != far_sock and far_sock != near2_sock and near_sock != near2_sock,
+		"every one of the 3 peers got its rows across the slices on distinct sockets (%s, sockets %d/%d/%d)" % [
+			str(received), near_sock, far_sock, near2_sock])
+
+	# Unchanged second sliced pass (3 calls): every peer is visited and skipped.
+	var unchanged_ok: bool = true
+	for k in range(3):
+		var sk: Dictionary = _nm.broadcast_world_state_scoped(payload, views, anchors, RADIUS, true, 1, state)
+		var rk: Array = await _drain(peers, 4)
+		unchanged_ok = unchanged_ok and int(sk.get("processed", 0)) == 1 \
+			and int(sk.get("skipped", 0)) == 1 and int(sk.get("peers", -1)) == 0 \
+			and int(sk.get("bytes", -1)) == 0 and _sum(rk) == 0
+	_assert(unchanged_ok and bool(state.get("done", false)) and int(state.get("cursor", -1)) == 0,
+		"unchanged sliced pass visits all 3 peers, skips all, sends 0 bytes, state done (cursor=%s)" % str(state.get("cursor")))
+
+	# Disconnect between slices: cursor pointed at far_id; after far leaves, the
+	# next call resumes at near2_id (first live >= cursor) and does not wedge.
+	var changed: Dictionary = payload.duplicate(true)
+	changed["tick"] = 2
+	changed["diff"][1]["state"]["hp"] = 41
+	_nm._aoi_baselines.clear()
+	state = {"cursor": 0, "done": true}
+	var d1: Dictionary = _nm.broadcast_world_state_scoped(changed, views, anchors, RADIUS, true, 1, state)
+	_assert(int(d1.get("processed", -1)) == 1 and int(d1.get("cursor", -1)) == far_id,
+		"disconnect case: first slice leaves cursor on peer %d" % far_id)
+	(peers[far_sock] as ENetMultiplayerPeer).close()
+	var wait_frames: int = 0
+	while wait_frames < 300 and _nm.connected_peers.size() > 2:
+		await process_frame
+		for i in range(peers.size()):
+			if i != far_sock:
+				(peers[i] as ENetMultiplayerPeer).poll()
+		wait_frames += 1
+	_assert(_nm.connected_peers.size() == 2 and not _nm.connected_peers.has(far_id),
+		"disconnect case: far peer %d left (%d remaining)" % [far_id, _nm.connected_peers.size()])
+	peers.remove_at(far_sock)
+	var d2: Dictionary = _nm.broadcast_world_state_scoped(changed, views, anchors, RADIUS, true, 1, state)
+	_assert(int(d2.get("processed", -1)) == 1 and int(d2.get("deferred", -1)) == 0
+			and bool(d2.get("slice_done", false)) and int(d2.get("cursor", -1)) == 0,
+		"cursor past a departed peer resumes at the next live peer and finishes (processed=%s done=%s cursor=%s)" % [
+			str(d2.get("processed")), str(d2.get("slice_done")), str(d2.get("cursor"))])
+	var d3: Dictionary = _nm.broadcast_world_state_scoped(changed, views, anchors, RADIUS, true, 1, state)
+	_assert(int(d3.get("processed", -1)) == 1 and int(d3.get("deferred", -1)) == 1 \
+			and int(d3.get("cursor", -1)) == near2_id and not bool(d3.get("slice_done", true)),
+		"next slice wraps to the first remaining peer and defers the last (cursor=%s deferred=%s)" % [
+			str(d3.get("cursor")), str(d3.get("deferred"))])
+	var d4: Dictionary = _nm.broadcast_world_state_scoped(changed, views, anchors, RADIUS, true, 1, state)
+	_assert(int(d4.get("processed", -1)) == 1 and int(d4.get("deferred", -1)) == 0 \
+			and bool(d4.get("slice_done", false)) and int(d4.get("cursor", -1)) == 0,
+		"final slice visits the last remaining peer and finishes the pass")
+	var d_rest: Array = await _drain(peers)
+	_assert(_sum(d_rest) > 0, "remaining sockets received state after the disconnect slice (%s)" % str(d_rest))
+
+	# Full (non-sliced) call reports all live peers processed, 0 deferred.
+	var full: Dictionary = _nm.broadcast_world_state_scoped(changed, views, anchors, RADIUS, true)
+	_assert(int(full.get("processed", -1)) == 2 and int(full.get("deferred", -1)) == 0
+			and bool(full.get("slice_done", false)) and int(full.get("cursor", -1)) == 0,
+		"full call reports processed=2 deferred=0 done=true cursor=0")
+	await _cleanup_wire(peers, prior_cap2)
 
 
 func _cleanup_wire(peers: Array, prior_cap: int) -> void:

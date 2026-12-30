@@ -10,4 +10,4 @@ dialogue_id = "jeweler_haven_intro"
 node_index = 0
 speaker = "Haven Jeweler"
 priority = 3
-text = "You went to {hinted_place}? Good. A road walked is worth more than a road talked about, and I do not say that to everyone who leans on this bench."
+text = "You went to {hinted_place} -- {hinted_detail}? Good. A road walked is worth more than a road talked about, and I do not say that to everyone who leans on this bench."
