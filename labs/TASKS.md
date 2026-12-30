@@ -18504,8 +18504,10 @@ reader and no `models/mounts` family existed.
 - Docs: `labs/prd-models.md` 2.5 + mounts registry table, `labs/art-tooling.md`
   seventh wave, report `labs/reports/T159-SYN-RAMPF_MOUNT_MODELS.md`, review
   sheets `labs/reports/T159-SYN-RAMPF-mount_<name>.png`.
-- Next: in-engine pixel receipt for a mounted rider; the six `glider_*`
-  records still author no model.
+- **Post-merge sweep** (rebased onto round 24): `--set data --set world`
+  270 passed, 0 failed; graph pins recomputed on the merged tree.
+- Next: a sit pose for the rider; the six `glider_*` records still author no
+  model.
 
 ## 2026-12-30t -- T154-SYN-7YV9P -- world look round 6: cliff read at distance, water edge, grass stall fix
 

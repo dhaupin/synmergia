@@ -122,7 +122,11 @@ right; the baseline is the walk surface the body's own ride lift carries.
   stable / purchase / journey door legs), `test_mount_panel` 52 legs green,
   `test_data_naming_lint` 68 legs green, `probe_mount_models` 13 green.
 - `npm run check:data`: green (58 categories, models 114, mounts 11).
-- `sh scripts/godot_test_runner.sh --lint-sets`: green (840 declared names).
+- `sh scripts/godot_test_runner.sh --lint-sets`: green (841 declared names).
+- After rebasing onto round 24 (T159-SYN-T12QY): `--set data --set world`
+  **270 passed, 0 failed** (882 s), and the graph pins were recomputed on the
+  merged tree (60 families, 137 edges + 4 path edges + 1 deep edge, 104
+  leaves).
 
 ## The pixel receipt: `probe_mount_frames`
 
