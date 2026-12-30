@@ -9,10 +9,15 @@ with the river corridor fade in effect.
 
 `cairn` moved on three times while this branch was in flight: T156, T157,
 T158 (`6f1e60d6`); T159 (`9fd066d2`); and T159-SYN-RAMPF mount models
-(`0992e745` + `a242780b`). The branch was merged with each, and the web
-pack was re-exported on the final merged tree (section 6). The T154
-changes themselves are unchanged by those merges. Only `labs/TASKS.md`
-conflicted each time (both sides appended); all sections are kept.
+(`0992e745` + `a242780b`); after that, while the PR checks ran, came
+`fac97f82` (T159-SYN-RAMPF note), `59efe807` (PR #475, T159-SYN-N168D
+experiences round 4) and `932919ac` (PR #474, T151-SYN-16B6T scale round
+11). The branch was merged with each, and the web pack was re-exported on
+the final merged tree (section 6). The T154 changes themselves are
+unchanged by those merges. Only `labs/TASKS.md` conflicted (`59efe807`
+merged cleanly); all sections are kept, T151 keeps `2026-12-30t` and the
+T154 section is `2026-12-30u`. The last three tips changed no
+`game/data`, `src/data` or `web/` file, so the pack below stays valid.
 
 No sky, atmosphere, fog, tonemap or data record was touched; no new binary
 texture; `terrain_splat.gdshader` keeps 3 sampler uniforms, `rock_detail`
