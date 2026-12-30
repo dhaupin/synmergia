@@ -1,10 +1,10 @@
 ## mesh_shard.gd -- ONE real shard process of the scale round 4 item 3 mesh
 ## harness (T144-SYN-EMGD9).
 ##
-## Runs the REAL NetworkManager ENet server (MAX_PLAYERS = 100 seats) for its
-## real ENet clients, sends the per-tick scoped AOI/delta state through
-## broadcast_world_state_scoped, and routes cross-shard traffic through the
-## REAL coordinator process over the TCP mesh broker:
+## Runs the REAL NetworkManager ENet server for its real ENet clients, sends
+## the per-tick scoped AOI/delta state through broadcast_world_state_scoped,
+## and routes traffic through the REAL coordinator process over the TCP mesh
+## broker (cross-shard, or self-routed when the target shard is this shard):
 ##   shard -> broker topic coordinator:route -> coordinator tick ->
 ##   broker topic coordinator:shard:<target> -> target shard process.
 ## The shard is NOT the coordinator: it publishes route requests and roster
@@ -19,9 +19,16 @@
 ## this script starts the ENet server itself on --port.
 ##
 ## Args:
-##   --shard_id=shard_1 --port=18401 --clients=100 --hold=40
+##   --shard_id=shard_1 --port=18401 --clients=100 --seat_cap=100 --hold=40
 ##   --events_per_sec=100 --target_shard=shard_2
 ##   --aoi_radius=25 --delta=1 --mem_every_ms=5000 --settle_ms=1500
+##   --seat_cap=<n> (T147-SYN-FJ4ZX: transport seat cap for this harness shard
+##   process only, default max(NetworkManager.MAX_PLAYERS, --clients), max
+##   512; sets NetworkManager.MAX_PLAYERS before start_server so one shard
+##   process can hold 250 or 300 real ENet seats without changing the
+##   production GameConfig default of 100). --target_shard may equal
+##   --shard_id for a 1-shard self-routed rung; received routes are then
+##   counted as routed_same_source, not routed_foreign.
 ##   --stop_file=<path> (optional: keep running until this file exists, so
 ##   the harness can drain every routed event before any shard unregisters;
 ##   without it the shard exits on the old settle rule)
@@ -36,7 +43,7 @@
 ##   SHARD RESULT pid, shard_id, port, cap, expected, peak_peers, joins,
 ##                leaves, ticks, tick_us, tick_p50_us, tick_p99_us,
 ##                tick_max_us, tick_over_budget, routed_received,
-##                routed_foreign, routed_batches_max, routed_by_player_rx,
+##                routed_foreign, routed_same_source, routed_batches_max, routed_by_player_rx,
 ##                routed_by_shard_rx, route_emitted, route_by_player_tx,
 ##                route_by_shard_tx, route_publish_fail, roster_adds,
 ##                roster_removes, bus_id, target_shard, events_per_sec,
@@ -50,8 +57,10 @@ const QUIET_EXIT_MS: int = 3000
 ## to boot on a 2-core runner (five niced 100-seat guests can take ~30 s on a
 ## cold cache); the run hold still bounds the shard process.
 const JOIN_WAIT_MS: int = 60000
-const GRID_COLS: int = 10
 const GRID_SPACING_M: float = 12.0
+## Harness seat-cap guard: a test shard process may override
+## NetworkManager.MAX_PLAYERS up to this bound only (default stays 100).
+const HARNESS_MAX_SEATS: int = 512
 const GRID_ORIGIN: Vector3 = Vector3(10.0, 0.0, 40.0)
 const ROUTE_TOPIC: String = "coordinator:route"
 const SHARD_TOPIC_PREFIX: String = "coordinator:shard:"
@@ -67,6 +76,8 @@ var _port: int = 18401
 var _expected: int = 8
 var _hold_sec: int = 40
 var _cap: int = 0
+## Cached grid width ceil(sqrt(cap)); computed once when _cap is known.
+var _grid_cols: int = 10
 var _root_hash: PackedByteArray = PackedByteArray()
 var _tick: int = 0
 var _joins: int = 0
@@ -100,6 +111,7 @@ var _route_by_shard_tx: int = 0
 var _route_publish_fail: int = 0
 var _routed_received: int = 0
 var _routed_foreign: int = 0
+var _routed_same_source: int = 0
 var _routed_batches_max: int = 0
 var _routed_by_player_rx: int = 0
 var _routed_by_shard_rx: int = 0
@@ -167,7 +179,25 @@ func _run() -> void:
 		print("SHARD REFUSED: NetworkManager has no broadcast_world_state_scoped")
 		quit(1)
 		return
-	_cap = int(_nm.MAX_PLAYERS)
+	# Per-harness-process seat cap (T147-SYN-FJ4ZX). The production default
+	# MAX_PLAYERS stays GameConfig.Network.MAX_PLAYERS (100); only this test
+	# shard process overrides its transport ceiling before start_server so a
+	# single shard can hold 250 or 300 real ENet seats.
+	var cap_base: int = int(_nm.MAX_PLAYERS)
+	if args.has("seat_cap"):
+		_cap = int(str(args.get("seat_cap", "0")))
+	else:
+		_cap = max(cap_base, _expected)
+	if _cap < 1 or _cap > HARNESS_MAX_SEATS:
+		print("SHARD REFUSED: seat_cap=%d is outside 1..%d" % [_cap, HARNESS_MAX_SEATS])
+		quit(1)
+		return
+	if _expected < 1 or _expected > _cap:
+		print("SHARD REFUSED: --clients=%d is outside 1..seat_cap=%d" % [_expected, _cap])
+		quit(1)
+		return
+	_nm.MAX_PLAYERS = _cap
+	_grid_cols = max(1, int(ceil(sqrt(float(_cap)))))
 	# Register locally, announce on the mesh topic, and subscribe to THIS
 	# shard's target topic. The TCP bus binds deferred in CoordinatorService,
 	# so ShardManager's boot announce ran on the unwired memory bus before this
@@ -259,10 +289,10 @@ func _run() -> void:
 	for us in _tick_us:
 		if int(us) > TICK_BUDGET_US:
 			over += 1
-	print("SHARD RESULT pid=%d shard_id=%s port=%d cap=%d expected=%d peak_peers=%d joins=%d leaves=%d ticks=%d tick_us=%d tick_p50_us=%d tick_p99_us=%d tick_max_us=%d tick_over_budget=%d routed_received=%d routed_foreign=%d routed_batches_max=%d routed_by_player_rx=%d routed_by_shard_rx=%d route_emitted=%d route_by_player_tx=%d route_by_shard_tx=%d route_publish_fail=%d roster_adds=%d roster_removes=%d bus_id=%s target_shard=%s events_per_sec=%d churn=%d rss_kb=%d wall_ms=%d" % [
-		OS.get_process_id(), _shard_id, _port, _cap, _expected, _peak_peers,
+	print("SHARD RESULT pid=%d shard_id=%s port=%d cap=%d base_cap=%d expected=%d peak_peers=%d joins=%d leaves=%d ticks=%d tick_us=%d tick_p50_us=%d tick_p99_us=%d tick_max_us=%d tick_over_budget=%d routed_received=%d routed_foreign=%d routed_same_source=%d routed_batches_max=%d routed_by_player_rx=%d routed_by_shard_rx=%d route_emitted=%d route_by_player_tx=%d route_by_shard_tx=%d route_publish_fail=%d roster_adds=%d roster_removes=%d bus_id=%s target_shard=%s events_per_sec=%d churn=%d rss_kb=%d wall_ms=%d" % [
+		OS.get_process_id(), _shard_id, _port, _cap, cap_base, _expected, _peak_peers,
 		_joins, _leaves, ticks, ticks, p50, p99, worst, over,
-		_routed_received, _routed_foreign, _routed_batches_max,
+		_routed_received, _routed_foreign, _routed_same_source, _routed_batches_max,
 		_routed_by_player_rx, _routed_by_shard_rx, _route_emitted,
 		_route_by_player_tx, _route_by_shard_tx, _route_publish_fail,
 		_roster_adds, _roster_removes, bus_id, _target_shard,
@@ -353,9 +383,11 @@ func _run_tick() -> void:
 	var ids: Array = _nm.connected_peers.keys()
 	if not ids.is_empty():
 		ids.sort()
-		var payload: Dictionary = _build_payload(ids)
+		# Build payload rows, peer views and row anchors in ONE pass so each
+		# seat position is computed once per tick instead of three times.
+		var state: Dictionary = _build_state_bundle(ids)
 		_nm.broadcast_world_state_scoped(
-			payload, _build_views(ids), _build_anchors(ids), _aoi_radius, _delta)
+			state["payload"], state["views"], state["anchors"], _aoi_radius, _delta)
 	# Drain cross-shard routed traffic for THIS shard only. The coordinator
 	# publishes one Array of routed envelopes per target per tick; flatten it.
 	var bus = _coord.bus()
@@ -379,6 +411,8 @@ func _run_tick() -> void:
 			_routed_received += 1
 			if str(msg.get("source_shard", "")) != _shard_id:
 				_routed_foreign += 1
+			else:
+				_routed_same_source += 1
 			var by: String = str(msg.get("routed_by", ""))
 			if by == "player":
 				_routed_by_player_rx += 1
@@ -432,7 +466,7 @@ func _append_route(out: Array) -> bool:
 		# Player-targeted: the coordinator resolves target_player through its
 		# roster when known; target_shard stays as the fallback while the
 		# target shard is still filling its seats.
-		payload["target_player"] = "p_%s_%d" % [_target_shard, int(seq / 2) % 100]
+		payload["target_player"] = "p_%s_%d" % [_target_shard, int(seq / 2) % max(1, _cap)]
 	out.append({
 		"event_type": MSG_SHARD_ROUTE,
 		"source_shard": _shard_id,
@@ -443,12 +477,16 @@ func _append_route(out: Array) -> bool:
 	return is_player_route
 
 
-## Deterministic 10x10 grid seat for a peer: slot = peer_id % 100, 12 m apart.
+## Deterministic grid seat for a peer: slot = peer_id % cap, 12 m apart.
+## The grid is square-ish: cols = ceil(sqrt(cap)) (10x10 for 100 seats, so
+## 100-seat positions match the old grid; 16x16 for 250, 18x18 for 300) so
+## seats above 100 get unique positions instead of repeating the first 100.
 ## About 10% of rows step 0.25 m every 10 ticks (same grid as nm_scale_host).
 func _peer_pos(peer_id: int, tick: int) -> Vector3:
-	var slot: int = absi(peer_id) % 100
-	var col: int = slot % GRID_COLS
-	var row_i: int = int(slot / GRID_COLS)
+	var cap: int = max(1, _cap)
+	var slot: int = absi(peer_id) % cap
+	var col: int = slot % _grid_cols
+	var row_i: int = int(slot / _grid_cols)
 	var pos := Vector3(GRID_ORIGIN.x + float(col) * GRID_SPACING_M, 0.0,
 		GRID_ORIGIN.z + float(row_i) * GRID_SPACING_M)
 	var phase: int = int((tick + slot) / 10)
@@ -457,8 +495,10 @@ func _peer_pos(peer_id: int, tick: int) -> Vector3:
 	return pos
 
 
-func _build_payload(ids: Array) -> Dictionary:
+func _build_state_bundle(ids: Array) -> Dictionary:
 	var rows: Array = []
+	var views: Dictionary = {}
+	var anchors: Dictionary = {}
 	var t: int = _tick
 	rows.append({"op": "set", "path": "world/host",
 		"state": {"p": [GRID_ORIGIN.x, 0.0, GRID_ORIGIN.z], "y": 0.0, "hp": 100}})
@@ -467,23 +507,12 @@ func _build_payload(ids: Array) -> Dictionary:
 		var pos: Vector3 = _peer_pos(pid, t)
 		rows.append({"op": "set", "path": "agent/peer_%d" % pid,
 			"state": {"p": [pos.x, 0.0, pos.z], "y": 0.0, "hp": 100}})
-	return {"tick": t, "root_hash": _root_hash, "diff": rows, "lod_level": 0}
-
-
-func _build_views(ids: Array) -> Dictionary:
-	var views: Dictionary = {}
-	for raw in ids:
-		var pid: int = int(raw)
-		views[pid] = _peer_pos(pid, _tick)
-	return views
-
-
-func _build_anchors(ids: Array) -> Dictionary:
-	var anchors: Dictionary = {}
-	for raw in ids:
-		var pid: int = int(raw)
-		anchors["agent/peer_%d" % pid] = _peer_pos(pid, _tick)
-	return anchors
+		views[pid] = pos
+		anchors["agent/peer_%d" % pid] = pos
+	return {
+		"payload": {"tick": t, "root_hash": _root_hash, "diff": rows, "lod_level": 0},
+		"views": views, "anchors": anchors,
+	}
 
 
 func _pct(values: Array, fraction: float) -> int:

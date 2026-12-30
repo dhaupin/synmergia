@@ -570,11 +570,28 @@ func _handle_character_select(peer_id: int, data: Dictionary) -> void:
 			_log("error", "Character select: failed to build seed receipt for %s" % character_id)
 			rpc_id(peer_id, "_receive_seed_receipt_failed", "Failed to build seed receipt")
 
+## True when a peer is still admitted AND its transport can accept an RPC
+## right now. A peer closing gracefully stays in connected_peers until its
+## peer_disconnected signal arrives, but its ENet packet peer is already in the
+## disconnect handshake (PEER_STATE_DISCONNECTING / 0 channels); sending to it
+## logs "Unable to send packet on channel 0, max channels: 0". Callers skip
+## that peer for the tick and leave its state alone until disconnect cleanup.
+func _peer_can_receive(peer_id: int) -> bool:
+	if not connected_peers.has(peer_id):
+		return false
+	var mp: MultiplayerPeer = multiplayer.multiplayer_peer
+	if mp is ENetMultiplayerPeer:
+		var packet_peer: ENetPacketPeer = (mp as ENetMultiplayerPeer).get_peer(peer_id)
+		if packet_peer == null:
+			return false
+		return packet_peer.get_state() == ENetPacketPeer.STATE_CONNECTED
+	return true
+
 ## SERVER: Send already-built chunks to one connected peer.
-func _send_chunks_to_peer(peer_id: int, chunks: Array) -> void:
+func _send_chunks_to_peer(peer_id: int, chunks: Array, receive_checked: bool = false) -> void:
 	if not is_server:
 		return
-	if not connected_peers.has(peer_id):
+	if not receive_checked and not _peer_can_receive(peer_id):
 		return
 	for chunk in chunks:
 		rpc_id(peer_id, "_receive_chunked_world_state", chunk)
@@ -583,7 +600,7 @@ func _send_chunks_to_peer(peer_id: int, chunks: Array) -> void:
 func _send_chunked_to_peer(peer_id: int, diff_payload: Dictionary, chunk_type: int) -> void:
 	if not is_server:
 		return
-	if not connected_peers.has(peer_id):
+	if not _peer_can_receive(peer_id):
 		return
 
 	_send_chunks_to_peer(peer_id, _chunk_payload(diff_payload, chunk_type))
@@ -617,6 +634,14 @@ func start_server(port: int = DEFAULT_PORT) -> bool:
 		_log("error", "Failed to start %s server on port %d" % [edge_transport, port])
 		return false
 
+	# Synmergia sends every RPC through NetworkManager.rpc_id(peer) (all
+	# server<->client; there is no peer-to-peer relay). SceneMultiplayer's
+	# server_relay defaults on and broadcasts ADD_PEER system packets to every
+	# tracked peer on each join; under churn it writes to ENet peers already in
+	# the disconnect handshake and floods "Unable to send packet on channel 0,
+	# max channels: 0" engine errors. Direct server/client RPCs do not use the
+	# relay, so keep it off for the server.
+	multiplayer.server_relay = false
 	multiplayer.multiplayer_peer = peer
 	connection_state = ConnectionState.SERVER
 	is_server = true
@@ -759,11 +784,26 @@ func _on_server_peer_connected(id: int) -> void:
 	_admit_peer(id, ip)
 
 ## Finish a named overflow refusal: the peer was never in connected_peers.
+## Use SceneMultiplayer.disconnect_peer(), not the raw ENet disconnect_peer(id,
+## true): the force path erases the raw peer without emitting peer_disconnected,
+## so SceneMultiplayer keeps the id in connected_peers and every later poll
+## sends to the dead target ("Invalid target peer" engine errors). The
+## SceneMultiplayer door drops the id from its peer set first, then queues a
+## graceful ENet DISCONNECT that the next poll completes with the normal
+## peer_disconnected signal. Skip when the peer already left on its own so the
+## raw transport never gets a disconnect for an unknown id.
 func _disconnect_overflow_peer(id: int) -> void:
 	if not is_server or multiplayer.multiplayer_peer == null:
 		return
-	if not connected_peers.has(id):
-		multiplayer.multiplayer_peer.disconnect_peer(id, true)
+	if connected_peers.has(id):
+		return
+	# SceneMultiplayer.get_peers() lists the ids it still tracks; when a peer
+	# closed on its own, the ENet poll already removed it from that set (and
+	# from the raw peer map) before this 0.2 s timer can fire. Skipping those
+	# avoids a raw disconnect_peer() call for an unknown id.
+	if not multiplayer.get_peers().has(id):
+		return
+	multiplayer.disconnect_peer(id)
 
 func _on_server_peer_disconnected(id: int) -> void:
 	# A waiter that closed before admission leaves the queue quietly: it was
@@ -890,8 +930,8 @@ func scoped_visible_rows(diff_payload: Dictionary, peer_view: Variant, row_ancho
 static func scoped_delta_rows(prev_baseline: Dictionary, visible_rows: Array, row_json_cache: Dictionary = {}) -> Dictionary:
 	var out: Array = []
 	var baseline: Dictionary = {}
-	var seen: Dictionary = {}
 	var cache: Dictionary = row_json_cache
+	var had_new_path: bool = false
 	for row in visible_rows:
 		if not (row is Dictionary):
 			out.append(row)
@@ -900,24 +940,30 @@ static func scoped_delta_rows(prev_baseline: Dictionary, visible_rows: Array, ro
 		if path == "":
 			out.append(row)
 			continue
-		seen[path] = true
 		var row_json: String = ""
 		if cache.has(path):
 			row_json = str(cache[path])
 		else:
 			row_json = JSON.stringify(row)
 			cache[path] = row_json
-		if not prev_baseline.has(path) or str(prev_baseline[path]) != row_json:
+		if not prev_baseline.has(path):
+			out.append(row)
+			had_new_path = true
+		elif str(prev_baseline[path]) != row_json:
 			out.append(row)
 		baseline[path] = row_json
-	var removed: Array = []
-	for raw_path in prev_baseline.keys():
-		var path: String = str(raw_path)
-		if not seen.has(path):
-			removed.append(path)
-	removed.sort()
-	for path in removed:
-		out.append({"op": "del", "path": path})
+	# baseline holds every visible path row, so it is also the seen set. If no
+	# path is new and the sizes match, the visible path set is identical to
+	# prev_baseline: no del rows can exist and the scan is skipped.
+	if had_new_path or prev_baseline.size() != baseline.size():
+		var removed: Array = []
+		for raw_path in prev_baseline.keys():
+			var path: String = str(raw_path)
+			if not baseline.has(path):
+				removed.append(path)
+		removed.sort()
+		for path in removed:
+			out.append({"op": "del", "path": path})
 	return {"diff": out, "baseline": baseline}
 
 ## JSON text for one scoped row; path rows are cached for the tick so a row
@@ -932,6 +978,96 @@ static func _scoped_row_json(row: Variant, cache: Dictionary) -> String:
 			cache[path] = text
 			return text
 	return JSON.stringify(row)
+
+## Build the once-per-tick spatial index used by the scoped broadcast: resolve
+## each row's anchor (if any) into flat coordinates and bucket anchored rows
+## into square cells of side ~aoi_radius. A row without a path/anchor is global
+## and kept in `globals`. cell_size is slightly larger than aoi_radius so a row
+## within aoi_radius of any view is always in the view's cell or one of its 8
+## neighbours.
+## Returns {rows, anchored, ax, ay, az, cells, globals, cell_size}.
+func _build_scoped_row_index(diff_rows: Array, row_anchors: Dictionary, aoi_radius: float) -> Dictionary:
+	var row_count: int = diff_rows.size()
+	var anchored: PackedByteArray = PackedByteArray()
+	anchored.resize(row_count)
+	var ax: PackedFloat64Array = PackedFloat64Array()
+	var ay: PackedFloat64Array = PackedFloat64Array()
+	var az: PackedFloat64Array = PackedFloat64Array()
+	ax.resize(row_count)
+	ay.resize(row_count)
+	az.resize(row_count)
+	var globals: PackedInt32Array = PackedInt32Array()
+	var cells: Dictionary = {}
+	var cell_size: float = maxf(aoi_radius, 0.000001) * 1.000001
+	for i in range(row_count):
+		var row: Variant = diff_rows[i]
+		if row is Dictionary:
+			var row_path: String = str(row.get("path", ""))
+			if row_path != "" and row_anchors.has(row_path):
+				var anchor_raw: Variant = _aoi_vec3(row_anchors[row_path])
+				if anchor_raw != null:
+					var av: Vector3 = anchor_raw
+					anchored[i] = 1
+					ax[i] = av.x
+					ay[i] = av.y
+					az[i] = av.z
+					if aoi_radius > 0.0:
+						var key := Vector2i(int(floor(av.x / cell_size)), int(floor(av.z / cell_size)))
+						if cells.has(key):
+							var arr: PackedInt32Array = cells[key]
+							arr.append(i)
+							cells[key] = arr
+						else:
+							cells[key] = PackedInt32Array([i])
+						continue
+		# Pathless, unanchored or null-anchor rows are global.
+		globals.append(i)
+	return {
+		"rows": diff_rows, "anchored": anchored, "ax": ax, "ay": ay, "az": az,
+		"cells": cells, "globals": globals, "cell_size": cell_size,
+	}
+
+## Visible rows for one peer from a prebuilt spatial index, in payload order.
+## A null view or aoi_radius <= 0 returns every row. Anchored rows are checked
+## only from the view's 3x3 neighbour cells and then filtered by exact squared
+## distance, so the result equals the brute-force scoped_visible_rows.
+func _scoped_visible_indexed(index: Dictionary, peer_view: Variant, aoi_radius: float) -> Array:
+	var diff_rows: Array = index["rows"]
+	var view_raw: Variant = _aoi_vec3(peer_view)
+	if view_raw == null or aoi_radius <= 0.0:
+		return diff_rows.duplicate()
+	var anchored: PackedByteArray = index["anchored"]
+	var ax: PackedFloat64Array = index["ax"]
+	var ay: PackedFloat64Array = index["ay"]
+	var az: PackedFloat64Array = index["az"]
+	var cells: Dictionary = index["cells"]
+	var globals: PackedInt32Array = index["globals"]
+	var cell_size: float = float(index["cell_size"])
+	var vv: Vector3 = view_raw
+	var pcx: int = int(floor(vv.x / cell_size))
+	var pcz: int = int(floor(vv.z / cell_size))
+	var candidates: PackedInt32Array = PackedInt32Array()
+	candidates.append_array(globals)
+	for ox in range(-1, 2):
+		for oz in range(-1, 2):
+			var cell := Vector2i(pcx + ox, pcz + oz)
+			if cells.has(cell):
+				var arr: PackedInt32Array = cells[cell]
+				candidates.append_array(arr)
+	candidates.sort()
+	var visible: Array = []
+	var radius_sq: float = aoi_radius * aoi_radius
+	for raw_idx in candidates:
+		var i: int = int(raw_idx)
+		if anchored[i] == 0:
+			visible.append(diff_rows[i])
+			continue
+		var dx: float = ax[i] - vv.x
+		var dy: float = ay[i] - vv.y
+		var dz: float = az[i] - vv.z
+		if dx * dx + dy * dy + dz * dz <= radius_sq:
+			visible.append(diff_rows[i])
+	return visible
 
 ## Per-peer AOI/diff scoped broadcast of one world snapshot.
 ##
@@ -970,32 +1106,12 @@ func broadcast_world_state_scoped(diff_payload: Dictionary, peer_views: Dictiona
 	var full_sync: bool = bool(diff_payload.get("is_full_sync", false))
 	var live: Array = connected_peers.keys()
 	live.sort()
-	# Resolve row anchors ONCE per tick into flat float arrays: the per-peer
-	# visibility test is then a plain squared-distance compare (the old path
-	# called _aoi_vec3 and distance_to for every row x peer = 10k calls/tick).
+	# Build the spatial row index ONCE per tick, then let each peer test only
+	# rows in its 3x3 neighbour cells (plus global rows). This keeps the
+	# per-tick cost near-linear in seats instead of peers x all rows (~90k
+	# distance checks at 300 seats).
 	var diff_rows: Array = diff_payload.get("diff", [])
-	var row_count: int = diff_rows.size()
-	var row_anchored: PackedByteArray = PackedByteArray()
-	row_anchored.resize(row_count)
-	var row_ax: PackedFloat64Array = PackedFloat64Array()
-	var row_ay: PackedFloat64Array = PackedFloat64Array()
-	var row_az: PackedFloat64Array = PackedFloat64Array()
-	row_ax.resize(row_count)
-	row_ay.resize(row_count)
-	row_az.resize(row_count)
-	for i in range(row_count):
-		var row: Variant = diff_rows[i]
-		if row is Dictionary:
-			var row_path: String = str(row.get("path", ""))
-			if row_path != "" and row_anchors.has(row_path):
-				var anchor_raw: Variant = _aoi_vec3(row_anchors[row_path])
-				if anchor_raw != null:
-					var av: Vector3 = anchor_raw
-					row_anchored[i] = 1
-					row_ax[i] = av.x
-					row_ay[i] = av.y
-					row_az[i] = av.z
-	var radius_sq: float = aoi_radius * aoi_radius
+	var row_index: Dictionary = _build_scoped_row_index(diff_rows, row_anchors, aoi_radius)
 	# Encode each row ONCE per tick and splice the per-peer diff into one
 	# template serialization: JSON.stringify of the whole dictionary per peer
 	# (plus one stringify per row per peer) was the tick-cost bill.
@@ -1012,31 +1128,31 @@ func broadcast_world_state_scoped(diff_payload: Dictionary, peer_views: Dictiona
 	if splice_ok:
 		prefix = template_str.substr(0, marker_at + marker.length() - 1)
 		suffix = template_str.substr(marker_at + marker.length() - 1)
+	# Cache the ENet server peer once; per-peer the receive check is one raw
+	# peer lookup + state compare instead of repeated property lookups.
+	var enet_server: ENetMultiplayerPeer = null
+	var mp_peer: MultiplayerPeer = multiplayer.multiplayer_peer
+	if mp_peer is ENetMultiplayerPeer:
+		enet_server = mp_peer as ENetMultiplayerPeer
 	for raw in live:
 		if not connected_peers.has(raw):
 			continue
 		var peer_id: int = int(raw)
+		# Skip a peer whose ENet connection is already in the disconnect
+		# handshake: it cannot take packets, and sending would log engine
+		# noise. Its baseline stays untouched until peer_disconnected cleanup.
+		if enet_server != null:
+			var epeer: ENetPacketPeer = enet_server.get_peer(peer_id)
+			if epeer == null or epeer.get_state() != ENetPacketPeer.STATE_CONNECTED:
+				continue
+		elif not _peer_can_receive(peer_id):
+			continue
 		var view: Variant = null
 		if peer_views.has(peer_id):
 			view = peer_views[peer_id]
 		elif peer_views.has(raw):
 			view = peer_views[raw]
-		var visible: Array = []
-		var view_raw: Variant = _aoi_vec3(view)
-		if view_raw == null or aoi_radius <= 0.0:
-			visible = diff_rows.duplicate()
-		else:
-			var vv: Vector3 = view_raw
-			if row_count == diff_rows.size():
-				for i in range(row_count):
-					if row_anchored[i] == 0:
-						visible.append(diff_rows[i])
-					else:
-						var dx: float = row_ax[i] - vv.x
-						var dy: float = row_ay[i] - vv.y
-						var dz: float = row_az[i] - vv.z
-						if dx * dx + dy * dy + dz * dz <= radius_sq:
-							visible.append(diff_rows[i])
+		var visible: Array = _scoped_visible_indexed(row_index, view, aoi_radius)
 		var outgoing: Array = visible
 		if delta and not full_sync:
 			var prev: Dictionary = _aoi_baselines.get(peer_id, {})
@@ -1066,7 +1182,8 @@ func broadcast_world_state_scoped(diff_payload: Dictionary, peer_views: Dictiona
 			peer_payload["diff"] = outgoing
 			serialized = _serialize_payload(peer_payload)
 		var chunks: Array = _chunk_serialized(serialized, chunk_type)
-		_send_chunks_to_peer(peer_id, chunks)
+		# The ENet receive-state check ran at the top of this loop.
+		_send_chunks_to_peer(peer_id, chunks, true)
 		var size: int = serialized.size()
 		stats["peers"] = int(stats["peers"]) + 1
 		stats["bytes"] = int(stats["bytes"]) + size

@@ -46,6 +46,7 @@ func _run() -> void:
 		_finish()
 		return
 	_test_visibility()
+	_test_spatial_index()
 	_test_delta()
 	await _test_wire()
 	_finish()
@@ -144,6 +145,39 @@ func _test_visibility() -> void:
 			and str((mixed_seen[1] as Dictionary).get("path", "")) == "agent/unanchored"
 			and str((mixed_seen[2] as Dictionary).get("path", "")) == "agent/me",
 		"pathless and unanchored rows are global and original order is kept")
+
+
+## ---- spatial index equivalence (T147-SYN-FJ4ZX) ----------------------------
+
+func _test_spatial_index() -> void:
+	# 300-seat grid (18x18, 12 m apart) with global/pathless/unanchored rows
+	# mixed in: the spatial index must return the exact same rows in the same
+	# order as the brute-force scoped_visible_rows at every view and radius.
+	var rows: Array = []
+	var anchors: Dictionary = {}
+	rows.append({"op": "set", "path": "world/host", "state": {"p": [0.0, 0.0, 0.0], "hp": 100}})
+	for i in range(300):
+		var col: int = i % 18
+		var row_i: int = int(i / 18)
+		var x: float = float(col) * 12.0
+		var z: float = float(row_i) * 12.0
+		var path: String = "agent/p%d" % i
+		rows.append({"op": "set", "path": path, "state": {"p": [x, 0.0, z], "hp": 100}})
+		anchors[path] = Vector3(x, 0.0, z)
+		if i == 150:
+			rows.append({"op": "set", "state": {"anonymous": true}})
+			rows.append({"op": "set", "path": "agent/no_anchor", "state": {"hp": 1}})
+	var payload: Dictionary = {"tick": 1, "root_hash": PackedByteArray(), "diff": rows, "lod_level": 0}
+	var views: Array = [Vector3(0.0, 0.0, 0.0), Vector3(150.0, 0.0, 150.0),
+		Vector3(96.0, 0.0, 108.0), Vector3(-20.0, 0.0, 300.0), null]
+	for radius in [RADIUS, 10.0, 1.0]:
+		var index: Dictionary = _nm._build_scoped_row_index(rows, anchors, radius)
+		for view in views:
+			var fast: Array = _nm._scoped_visible_indexed(index, view, radius)
+			var slow: Array = _nm.scoped_visible_rows(payload, view, anchors, radius)
+			_assert(_paths(fast) == _paths(slow),
+				"spatial visibility equals brute force at radius %s view %s (%d rows)" % [
+					str(radius), str(view), fast.size()])
 
 
 ## ---- pure delta ------------------------------------------------------------

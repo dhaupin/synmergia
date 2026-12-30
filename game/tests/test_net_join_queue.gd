@@ -12,13 +12,15 @@
 ##     admitted (no peer_connected, not in connected_peers, position 1);
 ##   - a 4th peer with the queue full is refused at once with the exact reason
 ##     and timed_out=false, and its socket is disconnected after the 0.2 s
-##     refusal timer;
+##     refusal timer; the refused peer leaves SceneMultiplayer's peer set (no
+##     ghost target for later polls);
 ##   - closing one admitted peer promotes the queued 3rd peer into the freed
 ##     seat through the same admission door (peer_connected once,
 ##     peer_queue_promoted once, queue empty, live count back at the cap);
 ##   - a queued peer whose deadline passes gets the named refusal with
 ##     timed_out=true after about join_queue_timeout_ms, is never admitted,
-##     never emits peer_connected/peer_disconnected, and its socket closes;
+##     never emits peer_connected/peer_disconnected, its socket closes, and it
+##     leaves SceneMultiplayer's peer set (no ghost target for later polls);
 ##   - a queued peer that closes its own socket leaves the queue quietly;
 ##   - scale round 5 (T146-SYN-EZ9TX): a harness-style GRACEFUL close
 ##     (peer_disconnect() + keep polling until DISCONNECTED) frees the seat
@@ -148,6 +150,8 @@ func _run_legs() -> void:
 		await process_frame
 	_assert(not _ev["disconnected"].has(int(r4[0])),
 		"the never-admitted refused peer does NOT emit peer_disconnected")
+	_assert(not _nm.multiplayer.get_peers().has(int(r4[0])),
+		"the queue-full refused peer left SceneMultiplayer's peer set (no ghost target)")
 
 	# ---- leg 3: seat reservation promotes the oldest waiter ------------------
 	_clear_events()
@@ -202,6 +206,8 @@ func _run_legs() -> void:
 		await process_frame
 	_assert(not _ev["disconnected"].has(fifth_id),
 		"after its disconnect the timed-out peer still never emits peer_disconnected")
+	_assert(not _nm.multiplayer.get_peers().has(fifth_id),
+		"the timed-out refused peer left SceneMultiplayer's peer set (no ghost target)")
 	_nm.join_queue_timeout_ms = FLOW_TIMEOUT_MS
 
 	# ---- leg 5: a waiter that closes its own socket leaves quietly ----------
