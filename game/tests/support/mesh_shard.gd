@@ -46,7 +46,10 @@ extends SceneTree
 const TICK_USEC: int = 50000
 const TICK_BUDGET_US: int = 50000
 const QUIET_EXIT_MS: int = 3000
-const JOIN_WAIT_MS: int = 30000
+## No-join bailout. Must leave room for every shard and guest Godot process
+## to boot on a 2-core runner (five niced 100-seat guests can take ~30 s on a
+## cold cache); the run hold still bounds the shard process.
+const JOIN_WAIT_MS: int = 60000
 const GRID_COLS: int = 10
 const GRID_SPACING_M: float = 12.0
 const GRID_ORIGIN: Vector3 = Vector3(10.0, 0.0, 40.0)

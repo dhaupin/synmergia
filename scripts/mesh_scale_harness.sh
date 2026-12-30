@@ -28,6 +28,12 @@
 # GUEST_HOST (optional) is passed to nm_scale_client.gd as --host=<addr> so
 # real ENet guests can connect to a shard on a non-loopback address.
 #
+# Scheduling isolation (T146-SYN-EZ9TX): the coordinator process runs at the
+# default priority while the broker, shard processes and guest processes are
+# launched with `nice -n $OTHER_NICE` (default 10). On a 2-core runner the 10
+# shard/guest processes otherwise preempt the control-plane coordinator tick
+# for 50-66 ms; the budget, tick rate, event rate and workload are unchanged.
+#
 # Cross-shard routing is real and cross-process: a shard publishes a route
 # request to the broker topic coordinator:route -> the coordinator tick
 # drains it, resolves the destination (roster target_player or explicit
@@ -62,6 +68,8 @@ EVENTS_PER_SEC=${EVENTS_PER_SEC:-100}
 AOI_RADIUS=${AOI_RADIUS:-25}
 DELTA=${DELTA:-1}
 CHURN=${CHURN:-0}
+## Nice level for the broker, shards and guests (coordinator stays at 0).
+OTHER_NICE=${OTHER_NICE:-10}
 MESH_BROKER_HOST=${MESH_BROKER_HOST:-127.0.0.1}
 MESH_BROKER_BIND=${MESH_BROKER_BIND:-$MESH_BROKER_HOST}
 GUEST_HOST=${GUEST_HOST:-}
@@ -118,6 +126,10 @@ case "$SHARDS" in ''|*[!0-9]*) refuse "SHARDS must be a positive integer (got '$
 case "$CLIENTS_PER_SHARD" in ''|*[!0-9]*) refuse "CLIENTS_PER_SHARD must be a positive integer (got '$CLIENTS_PER_SHARD')" ;; esac
 case "$EVENTS_PER_SEC" in ''|*[!0-9]*) refuse "EVENTS_PER_SEC must be a positive integer (got '$EVENTS_PER_SEC')" ;; esac
 case "$SECONDS_RUN" in ''|*[!0-9]*) refuse "SECONDS must be a positive integer (got '$SECONDS_RUN')" ;; esac
+case "$OTHER_NICE" in ''|*[!0-9]*) refuse "OTHER_NICE must be an integer 0..19 (got '$OTHER_NICE')" ;; esac
+if [ "$OTHER_NICE" -gt 19 ]; then
+	refuse "OTHER_NICE=$OTHER_NICE is outside 0..19 (nice range)"
+fi
 case "$CHURN" in 0|1) ;; *) refuse "CHURN must be 0 or 1 (got '$CHURN')" ;; esac
 if [ -z "$MESH_BROKER_HOST" ] || [ -z "$MESH_BROKER_BIND" ]; then
 	refuse "MESH_BROKER_HOST and MESH_BROKER_BIND must be non-empty"
@@ -186,10 +198,10 @@ GUEST_HOST_ARG=""
 if [ -n "$GUEST_HOST" ]; then
 	GUEST_HOST_ARG="--host=$GUEST_HOST"
 fi
-echo "[meshscale] config: shards=$SHARDS clients_per_shard=$CLIENTS_PER_SHARD total_real_clients=$TOTAL_CLIENTS full_target_clients=5000 events_per_sec_per_shard=$EVENTS_PER_SEC total_events_per_sec=$((SHARDS * EVENTS_PER_SEC)) seconds=$SECONDS_RUN churn=$CHURN aoi_radius=$AOI_RADIUS delta=$DELTA cap=$CAP broker_host=$MESH_BROKER_HOST broker_bind=$MESH_BROKER_BIND broker_port=$BROKER_PORT guest_host=${GUEST_HOST:-127.0.0.1}"
+echo "[meshscale] config: shards=$SHARDS clients_per_shard=$CLIENTS_PER_SHARD total_real_clients=$TOTAL_CLIENTS full_target_clients=5000 events_per_sec_per_shard=$EVENTS_PER_SEC total_events_per_sec=$((SHARDS * EVENTS_PER_SEC)) seconds=$SECONDS_RUN churn=$CHURN aoi_radius=$AOI_RADIUS delta=$DELTA cap=$CAP broker_host=$MESH_BROKER_HOST broker_bind=$MESH_BROKER_BIND broker_port=$BROKER_PORT guest_host=${GUEST_HOST:-127.0.0.1} other_nice=$OTHER_NICE"
 
 MESH_BROKER_HOST="$MESH_BROKER_HOST" MESH_BROKER_BIND="$MESH_BROKER_BIND" MESH_BROKER_PORT="$BROKER_PORT" \
-	python3 "$ROOT_DIR/srv/mesh-broker/main.py" >"$BROKER_LOG" 2>&1 &
+	nice -n "$OTHER_NICE" python3 "$ROOT_DIR/srv/mesh-broker/main.py" >"$BROKER_LOG" 2>&1 &
 BROKER_PID=$!
 wait_line "$BROKER_LOG" "$BROKER_PID" '^MESH BROKER READY' 100 || refuse "the mesh broker never became ready"
 
@@ -207,7 +219,7 @@ while [ "$i" -le "$SHARDS" ]; do
 	SLOG="$LOG_DIR/mesh_shard.$STAMP.$i.log"
 	SHARD_ID="shard_$i" SHARD_NAME="shard_$i" SHARD_BUS_BACKEND=tcp \
 		MESH_BROKER_HOST="$MESH_BROKER_HOST" MESH_BROKER_PORT="$BROKER_PORT" \
-		"$GODOT_BIN" --headless --path "$GAME_DIR" --script res://tests/support/mesh_shard.gd \
+		nice -n "$OTHER_NICE" "$GODOT_BIN" --headless --path "$GAME_DIR" --script res://tests/support/mesh_shard.gd \
 		-- --shard_id="shard_$i" --port="$PORT_I" --clients="$CLIENTS_PER_SHARD" \
 		--hold="$((SECONDS_RUN + 45))" --events_per_sec="$EVENTS_PER_SEC" \
 		--target_shard="shard_$NEXT" --aoi_radius="$AOI_RADIUS" --delta="$DELTA" \
@@ -235,7 +247,7 @@ i=1
 while [ "$i" -le "$SHARDS" ]; do
 	PORT_I=$(echo "$PORTS" | cut -d' ' -f$((i + 1)))
 	CLOG="$LOG_DIR/mesh_client.$STAMP.$i.log"
-	"$GODOT_BIN" --headless --path "$GAME_DIR" --script res://tests/support/nm_scale_client.gd \
+	nice -n "$OTHER_NICE" "$GODOT_BIN" --headless --path "$GAME_DIR" --script res://tests/support/nm_scale_client.gd \
 		-- --port="$PORT_I" --index="$i" --peers="$CLIENTS_PER_SHARD" \
 		--seconds="$SECONDS_RUN" --churn="$CHURN" --stagger_ms=0 $GUEST_HOST_ARG \
 		>"$CLOG" 2>&1 &
@@ -292,14 +304,14 @@ if [ "$COORD_CODE" -ne 0 ]; then
 	refuse "the coordinator exited $COORD_CODE"
 fi
 
-python3 - "$COORD_LOG" "$BROKER_LOG" "$LOG_DIR" "$STAMP" "$SHARDS" "$CLIENTS_PER_SHARD" "$CAP" "$SECONDS_RUN" "$EVENTS_PER_SEC" "$CHURN" "$AOI_RADIUS" "$DELTA" "$BROKER_PORT" "$MESH_BROKER_HOST" "$MESH_BROKER_BIND" "${GUEST_HOST:-127.0.0.1}" <<'PY'
+python3 - "$COORD_LOG" "$BROKER_LOG" "$LOG_DIR" "$STAMP" "$SHARDS" "$CLIENTS_PER_SHARD" "$CAP" "$SECONDS_RUN" "$EVENTS_PER_SEC" "$CHURN" "$AOI_RADIUS" "$DELTA" "$BROKER_PORT" "$MESH_BROKER_HOST" "$MESH_BROKER_BIND" "${GUEST_HOST:-127.0.0.1}" "$OTHER_NICE" <<'PY'
 import os
 import re
 import sys
 
 (coord_log, broker_log, log_dir, stamp, shards, cps, cap, seconds,
  events_per_sec, churn, aoi_radius, delta, broker_port, broker_host,
- broker_bind, guest_host) = sys.argv[1:]
+ broker_bind, guest_host, other_nice) = sys.argv[1:]
 shards = int(shards)
 cps = int(cps)
 cap = int(cap)
@@ -525,10 +537,10 @@ guest_join_max = max([num(r, "join_max_ms", -1) for r in client_rows] or [-1])
 coord_rss = int(num(coord, "rss_kb", -1))
 shard_rss = sum(int(num(r, "rss_kb", 0)) for r in shard_rows)
 guest_rss = sum(int(num(r, "rss_kb", 0)) for r in client_rows)
-print("[meshscale] target: shards=%d clients_per_shard=%d total_real_clients=%d full_target_clients=5000 events_per_sec_per_shard=%d total_events_per_sec=%d events_target_for_run=%d churn=%s aoi_radius=%s delta=%s broker_host=%s broker_bind=%s broker_port=%s guest_host=%s" % (
+print("[meshscale] target: shards=%d clients_per_shard=%d total_real_clients=%d full_target_clients=5000 events_per_sec_per_shard=%d total_events_per_sec=%d events_target_for_run=%d churn=%s aoi_radius=%s delta=%s broker_host=%s broker_bind=%s broker_port=%s guest_host=%s other_nice=%s" % (
     shards, cps, total_clients, events_per_sec, shards * events_per_sec,
     total_events_target, "on" if churn_on else "off", aoi_radius,
-    delta, broker_host, broker_bind, broker_port, guest_host))
+    delta, broker_host, broker_bind, broker_port, guest_host, other_nice))
 print("[meshscale] churn: enabled=%s guest_joins=%d guest_leaves=%d guest_failures=%d shard_joins=%d shard_leaves=%d roster_adds=%d roster_removes=%d roster_peak=%d" % (
     churn_on, guest_joins, guest_leaves, guest_failures, joins_sum,
     leaves_sum, shard_roster_adds, shard_roster_removes, roster_peak))
@@ -542,6 +554,9 @@ print("[meshscale] coordinator tick_us: p50=%s p99=%s max=%s over_budget=%d/%d b
 print("[meshscale] coordinator route-tick_us: p50=%s p99=%s max=%s over_budget=%d/%d budget_us=%d" % (
     coord.get("route_tick_p50_us"), coord.get("route_tick_p99_us"),
     coord.get("route_tick_max_us"), route_over, route_ticks, budget_us))
+print("[meshscale] coordinator phase_max_us: ingest=%s poll=%s route=%s publish=%s" % (
+    coord.get("phase_ingest_max_us"), coord.get("phase_poll_max_us"),
+    coord.get("phase_route_max_us"), coord.get("phase_publish_max_us")))
 print("[meshscale] shards tick_us: p50_max=%.1f p99_max=%.1f max=%.1f over_budget_total=%d/%d" % (
     shard_tick_p50, shard_tick_p99, shard_tick_max, shard_over, shard_ticks))
 print("[meshscale] guests: joins=%d leaves=%d failures=%d join_p50_ms_max=%s join_p99_ms_max=%s join_max_ms=%s" % (
