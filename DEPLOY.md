@@ -443,6 +443,7 @@ To inspect a volume: `docker volume inspect synmergia_postgres-data`
 | `MULTI_ISO_URL` | `http://127.0.0.1:8090` | Engine -> Julia orchestrator URL | No |
 | `REDIS_ENABLED` | `true` | Enable Redis | No |
 | `JWT_SECRET` | `change_me_in_production` | JWT signing secret | **Yes** |
+| `SYN_SERVER_HMAC_KEY` | *(unset)* | Hex secret that signs and verifies a `SeedReceipt` (a character's four seeds). **Unset means no receipts**: character select refuses by name rather than signing with a key every client knows. There is no derived fallback -- set this on every server that admits multiplayer characters, and set the SAME value in the client build it hands out. | For multiplayer |
 | `DOMAIN` | `localhost` | Domain for SSL certs | For production |
 | `CERT_EMAIL` | `admin@localhost` | Email for Let's Encrypt | For production |
 

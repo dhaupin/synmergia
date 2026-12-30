@@ -18835,3 +18835,118 @@ paths; no new draw call, pass or texture.
 
 Report: [`labs/reports/T154-SYN-7YV9P_TERRAIN_LOOK.md`](./reports/T154-SYN-7YV9P_TERRAIN_LOOK.md).
 Changelog: `changelog.d/T154-SYN-7YV9P-terrain-look-round6.md`.
+
+
+## 2026-12-30v -- T160-SYN-0P5QA -- security round 1: the money and identity triangle
+
+Task key: T160-SYN-0P5QA. Branch `security/T160-SYN-0P5QA-payment-identity`
+off `6f1e60d6`. Scope was the user's option D (money + identity), with option
+C (anticheat / ban source of truth) left for the next round.
+
+**FINDINGS, each confirmed before it was fixed.**
+
+1. **The payment webhook refused a duplicate instead of confirming it.**
+   `webhook_payment_provider.handle_webhook` answered
+   `refused: "That delivery names no open order on this processor."` for ANY
+   delivery whose order was no longer `pending`. The transport's own once-law
+   (same `delivery_id` -> ledger) hid this: a processor RETRY arrives with a
+   NEW delivery id and the same `purchase_id`, so it was refused and retried
+   until the processor gave up. Reproduced in `test_webhook_armor` leg 3
+   (red before the fix). The same leg also pins that a CONFLICTING terminal
+   event (a cancel arriving after payment) is still refused -- swallowing it
+   would bury the money. The compare lost its `or` short-circuit (it stopped
+   comparing after the first mismatch) and its `[i % max(1, size)]` index,
+   which read past an empty digest.
+2. **`invalidate_all_tokens()` invalidated ONE token.** It deleted only the
+   token this process held. Measured: two logins leave two rows; after
+   invalidate-all the older row was still there (`t1 alive=true`). Tokens now
+   carry the epoch they were minted in; invalidate-all bumps the epoch, which
+   retires every earlier token across every process sharing the cache (the
+   cache interface has no key scan, so an index would still miss another
+   shard's token). `validate_session(token)` is the door the token never had
+   -- nothing in the tree read `session:*` before this round -- and it refuses
+   unknown, empty, expired, logged-out and retired rows.
+3. **The session shared secret travelled in cleartext.** `MSG_HELLO` carried
+   `"secret": _secret` over plain UDP. Protocol 4 is a challenge-response: the
+   host greets each peer with a Crypto-random single-use nonce, the guest
+   answers `HMAC(secret, nonce)`, the host consumes the nonce. A hello
+   carrying the plaintext secret -- the correct secret, old protocol -- is
+   refused both unchallenged and challenged, and a replayed answer finds its
+   nonce consumed (`test_net_handshake_secret`).
+4. **A documented admin guard that never ran.** `PermissionManager` granted
+   ADMIN to a GM-class character and claimed it was "guarded at login
+   (`CharacterData.play_accepted`)"; that law has ZERO callers, and no
+   independent "this account is an admin" source exists anywhere (the ward
+   gate reads the class too), so holding a GM class IS the grant. The comment
+   now states the truth and `play_accepted` has the test it never had. Wiring
+   the gate needs an admin identity source -- a product decision.
+
+5. **The seed receipt was signed with a PUBLIC key.** `Security.SERVER_HMAC_KEY`
+   is empty by default, so `_get_server_hmac_key` fell back to
+   `SHA256("synmergia_dev_hmac_key")` -- a constant that also shipped in the
+   client, whose `_get_client_server_key` used the same fallback. Anyone
+   could mint a receipt for any four seeds and the client would verify it.
+   Now: no derived fallback (authored const, else the `SYN_SERVER_HMAC_KEY`
+   env secret -- the `PAYMENT_WEBHOOK_SECRET` idiom -- else EMPTY);
+   `build_seed_receipt` refuses FIRST and BY NAME
+   (`seed_receipt_refusal`), the peer hears the cause instead of a bare
+   "failed"; the client invents no key either; malformed hex is empty.
+   Fails-first proven on BOTH halves (server fallback -> leg 1, client
+   fallback -> leg 3). Documented in DEPLOY.md sec. 6 + .env.example.
+   NOTE: symmetric HMAC means the verifying client still holds the signing
+   key, so a modified client can forge for itself -- #404 item 4 stays OPEN
+   until the receipt is asymmetric (or stops being a trust token).
+
+**CI CAUGHT TWO, and both are recorded.** (a) `test_net_lobby`: an OPEN
+session (no password -- what the lobby panel hosts) refused every guest,
+because `HMACContext.start` refuses an empty key so the answer was empty and
+read as "wrong secret". An open session has nothing to prove: the host skips
+the answer check when `_secret` is empty (the challenge still costs the round
+trip), `_hmac_hex` answers empty instead of asking the engine for a digest it
+will not produce, and `test_net_handshake_secret` leg 6 pins both directions
+(fails-first: the guard removed reddens leg 6 AND `test_net_lobby`).
+(b) `test_black_market_gamble` pinned the OLD duplicate-refusal law and lived
+only in `[data]`, so a payment change did not select it; the leg now asserts
+`complete` + `already_processed` for a repeat and `refused` for a conflict,
+and the test is ALSO filed in `[economy]`.
+
+**ISSUES.** #404: items 1-3 stay OPEN (1-2 are C2; 3 needs the admin-source
+decision); item 4 ADVANCED (the public fallback is dead, the trust model is
+still symmetric). #403: untouched -- it is npm adoption in srv/*-bridge and
+functions/, and this round is engine GDScript, which #403 puts out of scope.
+
+**HELD (checked, no change needed).** Every dangerous chat command
+(`/spawn`, `/boss`, `/horde`, `/weather-event`, `/shardparam`,
+`/contentpack`, `/mesh`, `/chunk`, `/war`, `/tp`) routes through
+`ChatService._require_admin` -> `PermissionManager.is_admin`; the caller's
+level is derived server-side (`PlayerManager._permission_level_for`), never
+from the packet. `AppFirewall` bans are KV-persisted and consulted at
+character select. The redis-bridge cache honours TTL on every backend
+(`set(ex=...)`, the in-memory expiry map).
+
+**GATES.** `godot --headless --import` clean; `--lint-sets` OK (843 declared /
+898 runnable / 55 pinned); FULL smoke + net + economy sets; the new suites by
+name plus `test_seed_receipt`, `test_net_roster`, `test_net_two_clients`,
+`test_net_handshake_claims`, `test_front_door`, `test_e2e_flow`; docs links;
+task IDs. No `.tres` relations changed, so the graph checks do not apply.
+
+Report: [`labs/reports/T160-SYN-0P5QA_SECURITY_ROUND1.md`](./reports/T160-SYN-0P5QA_SECURITY_ROUND1.md).
+
+**NEXT ROUND (option C + the identity decisions):**
+- **DECISION FOR dhaupin:** where does admin status come from? An allowlist in
+  config, a signed admin credential, or an operator-held key -- nothing feeds
+  `play_accepted` today, so wiring it would either brick GM classes or invent
+  a source.
+- `on_character_selected` kicks any peer that names a character id, with no
+  account-to-peer binding (issue #404 item 2): the login handshake is the
+  blocker, and `validate_session` is now the door it can use.
+- The seed receipt is symmetric: the verifying client holds the signing key,
+  so a modified client can forge a receipt for itself (#404 item 4). Needs a
+  server private key + client public key, or the receipt stops being a trust
+  token. The public fallback is already dead.
+- `AntiCheatService` bans are a second ban source that no join door consults
+  (issue #405); `AppFirewall` is the one that is enforced.
+- `bun audit`: 1 high (`source-map-js < 1.2.2`, GHSA-68fv-2mgg-jv7q via
+  `@tailwindcss/vite` and `vite > postcss`) -- build-time only, bump pending.
+- `gitleaks`: 166 findings, all the `Task key:` convention; an allowlist
+  entry is warranted so a real secret is visible in the noise.
