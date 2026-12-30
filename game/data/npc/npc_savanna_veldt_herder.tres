@@ -20,5 +20,6 @@ sell_multiplier = 1.0
 spawn_offset = Vector3(5, 0, -3)
 zone_id = "zone_biome_savanna_totem"
 includes = [
-  {"type": "dialogue", "dialogue_id": "savanna_veldt_herder_talk"}
+  {"type": "dialogue", "dialogue_id": "savanna_veldt_herder_talk"},
+  {"type": "quest", "quest_ids": ["quest_veldt_herd_guards", "quest_veldt_cord_and_sinew", "quest_veldt_totem_watch"]}
 ]

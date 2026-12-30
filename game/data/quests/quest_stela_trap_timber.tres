@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_stela_trap_timber"
+display_name = "Timber for the Trap Line"
+description = "The cold has split Torv trap stakes until the old frames give. He needs two lengths of timber to re-set the line before the snow."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_taiga_stela_trapper"
+turn_in_npc_id = "npc_taiga_stela_trapper"
+next_quest_id = "quest_stela_snowline_word"
+previous_quest_id = "quest_stela_owl_count"
+min_level = 1
+max_level = 20
+required_quests = ["quest_stela_owl_count"]
+objectives = [{"id": "gather_timber", "type": 1, "target": "res_timber", "record_id": "res_timber", "count": 2, "description": "Gather 2 timber for the trap frames"}]
+rewards = [{"type": "gold", "id": "", "quantity": 80}, {"type": "experience", "id": "", "quantity": 185}]
+gold_reward = 80
+xp_reward = 185
+completion_reaction = "The new line runs smooth. The traps will take a catch before the light goes."
+icon_path = "res://icons/quests/herb.png"
+map_marker = "collect"

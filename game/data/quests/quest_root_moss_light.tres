@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_root_moss_light"
+display_name = "Glow for the Hearth"
+description = "The Deep Warden keeps a cold hearth at The Root Camp and asks for two glow spores from the Deep Root moss to feed it. The camp shelf is dark without them."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_deep_warden"
+turn_in_npc_id = "npc_deep_warden"
+next_quest_id = "quest_root_crab_count"
+previous_quest_id = ""
+min_level = 1
+max_level = 20
+objectives = [{"id": "gather_spores", "type": 1, "target": "res_gloam_spore", "record_id": "res_gloam_spore", "count": 2, "description": "Gather 2 glow spores from the Deep Root moss"}]
+rewards = [{"type": "gold", "id": "", "quantity": 65}, {"type": "experience", "id": "", "quantity": 150}]
+gold_reward = 65
+xp_reward = 150
+completion_reaction = "The hearth takes the glow. The camp reads warmer already, and the roots have noticed."
+icon_path = "res://icons/quests/herb.png"
+map_marker = "collect"

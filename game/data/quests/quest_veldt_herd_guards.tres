@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_veldt_herd_guards"
+display_name = "Hounds at the Grass Edge"
+description = "Mirage hounds have been hunting Sefa herd at the grass edge of the Golden Veldt Totem. She asks for three of them to be driven off so the animals can graze in peace."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_savanna_veldt_herder"
+turn_in_npc_id = "npc_savanna_veldt_herder"
+next_quest_id = "quest_veldt_cord_and_sinew"
+previous_quest_id = ""
+min_level = 1
+max_level = 20
+objectives = [{"id": "cull_hounds", "type": 0, "target": "mirage_hound", "record_id": "mirage_hound", "count": 3, "description": "Drive off 3 mirage hounds at the grass edge"}]
+rewards = [{"type": "gold", "id": "", "quantity": 65}, {"type": "experience", "id": "", "quantity": 150}]
+gold_reward = 65
+xp_reward = 150
+completion_reaction = "The herd settles again. The grass edge is quiet enough to graze by evening."
+icon_path = "res://icons/quests/tide_salvage.png"
+map_marker = "kill"

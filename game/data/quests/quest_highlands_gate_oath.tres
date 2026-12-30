@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_highlands_gate_oath"
+display_name = "Word up the Long Stair"
+description = "Bran has the raid count and the iron for the gate bars, but the High Tarn must hear it too. Carry the Gateward word to Ysolde, the Stair Keeper."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_highlands_gateward"
+turn_in_npc_id = "npc_highlands_gateward"
+next_quest_id = ""
+previous_quest_id = "quest_highlands_ember_iron"
+min_level = 1
+max_level = 20
+required_quests = ["quest_highlands_ember_iron"]
+objectives = [{"id": "tell_stair_keeper", "type": 5, "target": "npc_highlands_stair_keeper", "record_id": "npc_highlands_stair_keeper", "count": 1, "description": "Carry the Gateward word to Ysolde, the Stair Keeper"}]
+rewards = [{"type": "gold", "id": "", "quantity": 95}, {"type": "experience", "id": "", "quantity": 230}, {"type": "item", "id": "potion_health_small", "quantity": 1, "chance": 1.0}]
+gold_reward = 95
+xp_reward = 230
+faction_reward = "faction_human"
+faction_amount = 25
+completion_reaction = "Ysolde has the word now. The stair hearths will burn easier tonight, and the Alliance will remember who carried it."
+icon_path = "res://icons/quests/wolf_hunt.png"
+map_marker = "talk"

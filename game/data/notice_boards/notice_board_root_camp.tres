@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="NoticeBoardData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/notice_board_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "notice_board_root_camp"
+display_name = "Root Camp Notice Board"
+zone_id = "zone_deep_root_camp"
+intro = "Work posted for The Root Camp. Ask the giver named below; the board keeps only the list."
+mount_kind = "board"
+world_offset = Vector3(2.0, 0, -2.0)

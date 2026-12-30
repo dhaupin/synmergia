@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_shrine_pilgrim_word"
+display_name = "Word for Meadowhaven"
+description = "Oren has the poultice made and the court clear, but Meadowhaven should hear the old shrine still stands. Carry his word to Maren, the Fieldward."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_jungle_shrine_keeper"
+turn_in_npc_id = "npc_jungle_shrine_keeper"
+next_quest_id = ""
+previous_quest_id = "quest_shrine_old_stone_moss"
+min_level = 1
+max_level = 20
+required_quests = ["quest_shrine_old_stone_moss"]
+objectives = [{"id": "tell_fieldward", "type": 5, "target": "npc_meadowhaven_fieldward", "record_id": "npc_meadowhaven_fieldward", "count": 1, "description": "Carry Oren word to Maren, the Fieldward"}]
+rewards = [{"type": "gold", "id": "", "quantity": 100}, {"type": "experience", "id": "", "quantity": 250}, {"type": "item", "id": "potion_health_small", "quantity": 1, "chance": 1.0}]
+gold_reward = 100
+xp_reward = 250
+faction_reward = "faction_human"
+faction_amount = 25
+completion_reaction = "The rot lifts from the court. Oren bows his head, and the Human Alliance will hear the shrine was kept."
+icon_path = "res://icons/quests/wolf_hunt.png"
+map_marker = "kill"

@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_shrine_old_stone_moss"
+display_name = "Moss for the Old Stones"
+description = "Oren needs two mooncap mushrooms from the shade behind the old shrine wall to make a poultice for a pilgrim hands. The Verdant Shrine keeps its own cures."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_jungle_shrine_keeper"
+turn_in_npc_id = "npc_jungle_shrine_keeper"
+next_quest_id = "quest_shrine_pilgrim_word"
+previous_quest_id = "quest_shrine_outer_briars"
+min_level = 1
+max_level = 20
+required_quests = ["quest_shrine_outer_briars"]
+objectives = [{"id": "gather_mooncap", "type": 1, "target": "res_mooncap", "record_id": "res_mooncap", "count": 2, "description": "Gather 2 mooncap from the shade behind the old wall"}]
+rewards = [{"type": "gold", "id": "", "quantity": 70}, {"type": "experience", "id": "", "quantity": 170}]
+gold_reward = 70
+xp_reward = 170
+completion_reaction = "The poultice will do. The pilgrim can hold a cup again by morning."
+icon_path = "res://icons/quests/herb.png"
+map_marker = "collect"

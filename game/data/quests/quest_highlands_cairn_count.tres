@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_highlands_cairn_count"
+display_name = "Wolves at the Ash Cairns"
+description = "Wolves have been pulling down the ash cairns on the Dark Highlands road to get at the offerings left beneath the stones. Bran, the Gateward, asks you to drive off three of them."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_highlands_gateward"
+turn_in_npc_id = "npc_highlands_gateward"
+next_quest_id = "quest_highlands_ember_iron"
+previous_quest_id = ""
+min_level = 1
+max_level = 20
+objectives = [{"id": "drive_wolves", "type": 0, "target": "wolf", "record_id": "wolf", "count": 3, "description": "Drive off 3 wolves at the ash cairns"}]
+rewards = [{"type": "gold", "id": "", "quantity": 60}, {"type": "experience", "id": "", "quantity": 140}]
+gold_reward = 60
+xp_reward = 140
+completion_reaction = "The road is quiet again. The cairns stand where the clans left them."
+icon_path = "res://icons/quests/tide_salvage.png"
+map_marker = "kill"

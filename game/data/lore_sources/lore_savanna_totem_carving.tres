@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="LoreSourceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/lore_source_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "lore_savanna_totem_carving"
+display_name = "Carving at the Golden Veldt Totem"
+kind = "plaque"
+zone_id = "zone_biome_savanna_totem"
+quest_id = "quest_veldt_herd_guards"
+npc_id = "npc_savanna_veldt_herder"
+faction_id = ""
+body = "The rings cut into the Golden Veldt Totem count every year the grass has not failed. Sefa, the Veldt Herder, reads them as she brings her animals to the high grass in the dry months. Mirage hounds have been hunting the herd at the grass edge, and she has asked for three of them to be driven off. Kelp fiber traded up from the Sundered Sea makes good pennants for the totem arms. The totem stood here before the Concord ever drew its first rate book, and it answers to no flag."
+world_offset = Vector3(7, 0, -13)

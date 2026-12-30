@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_highlands_ember_iron"
+display_name = "Iron for the Gate Bars"
+description = "The old Convergence gate bars on the Dark Highlands road have rusted thin. Bran needs three pieces of iron ore from the ember seams to brace them before the next clan count."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_highlands_gateward"
+turn_in_npc_id = "npc_highlands_gateward"
+next_quest_id = "quest_highlands_gate_oath"
+previous_quest_id = "quest_highlands_cairn_count"
+min_level = 1
+max_level = 20
+required_quests = ["quest_highlands_cairn_count"]
+objectives = [{"id": "gather_iron", "type": 1, "target": "res_iron_ore", "record_id": "res_iron_ore", "count": 3, "description": "Gather 3 iron ore from the ember seams"}]
+rewards = [{"type": "gold", "id": "", "quantity": 70}, {"type": "experience", "id": "", "quantity": 170}]
+gold_reward = 70
+xp_reward = 170
+completion_reaction = "That iron will hold a gate bar for a year. The road count is nearly whole again."
+icon_path = "res://icons/quests/herb.png"
+map_marker = "collect"
