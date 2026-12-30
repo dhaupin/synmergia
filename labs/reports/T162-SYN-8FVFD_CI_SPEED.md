@@ -284,17 +284,28 @@ task-key gate, and the PCK export. No test was weakened, skipped or shrunk.
 1. **Nothing is required today.** `GET /branches/{cairn,staging,main}` reports
    `required_status_checks: []`, `enforcement_level: off` on all three. So no
    check name can break -- and nothing mechanically blocks a red merge either.
-   If you want the gate to bind, the recommended required set on `cairn` is
-   `plan`, `godot (g1)` ... `godot (gN)`, `mesh soak (6x100 + wide)`,
-   `Validate & Export Web PCK`, `check` (Task Keys) and `links` (Docs). Those
-   names are unchanged by this PR.
-2. **Scheduled workflows register from the default branch.** `main` is the
+   If you want the gate to bind, read the next paragraph first: **the
+   per-group names cannot be required.**
+2. **A required check must have a STABLE name that always reports.** Two facts
+   make `godot (g1..gN)` unsafe as a required set:
+   - The names are SIZED BY THE DIFF: a 341-test PR posts `g1..g4`, an 831-test
+     PR posts `g1..g8`. A required `godot (g5)` would never appear on the first
+     and would block that merge forever.
+   - The workflow is PATH-FILTERED: a commit that touches no `game/**` or
+     `scripts/**` path posts no `Godot Tests` check at all, and GitHub holds a
+     required-but-unreported check at "Expected", which also blocks. This PR
+     demonstrated it -- its last commit is docs-only and the head has no
+     `Godot Tests` run, while the code was verified green at `5e7ed9a2`.
+   The safe shape is a single always-on aggregator job (or a ruleset that
+   requires the WORKFLOW rather than a job name), which is a follow-up, not this
+   PR. Until then the gate binds by convention.
+3. **Scheduled workflows register from the default branch.** `main` is the
    default branch, so `ci-nightly.yml` and `pr-gate-rescue.yml` will not run on
    their crons until they are promoted. `workflow_dispatch` works immediately
    from `cairn`. If you want the rescue lane live before the next promotion,
    the choice is either to promote these two files or to point the schedules at
    `cairn` (a repository setting, not a file).
-3. **Workflow permission.** `pr-gate-rescue.yml` asks for `checks: write`. If the
+4. **Workflow permission.** `pr-gate-rescue.yml` asks for `checks: write`. If the
    repository's Actions settings pin the default token to read-only *and* the
    organisation forbids the per-workflow override, the check-run POST will 403.
    The workflow's `permissions:` block is the request; the repo setting is the
