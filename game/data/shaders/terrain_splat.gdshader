@@ -604,6 +604,46 @@ void fragment() {
 		float crack = 1.0 - smoothstep(0.0, 0.030, abs(crack_n - 0.50));
 		albedo.rgb *= 1.0 - crack * u_cliff_cracks * 0.52 * smoothstep(0.42, 0.78, slope) * smoothstep(0.25, 0.70, w.b);
 	}
+	// T154 CLIFF READ AT DISTANCE: the vertex splat was painted with a fixed
+	// gentle steep, so a real wall can carry under a third rock weight while
+	// its smooth normal (slope) knows it is a 50-70 degree face. Let the real
+	// slope claim the wall for rock, then stack beds, seams, joints and ledge
+	// shading at a strength that survives 55-130 m: thicker bedding planes on
+	// the wall's own height (tilted and warped so they are not level contours),
+	// dark undercut seams, meandering vertical joints, warm granite against
+	// cool shadow beds, and a normal tilt on every ledge lip so the sun
+	// separates shelf from undercut instead of one flat shading.
+	float t154_rock = smoothstep(0.10, 0.34, slope) * (1.0 - snow_cover_w);
+	float t154_str = t154_rock * smoothstep(0.12, 0.32, slope);
+	float t154_wob = 0.5;
+	float t154_bx = 0.0;
+	float t154_bz = 0.0;
+	float t154_ledge_n = 0.0;
+	if (t154_str > 0.001) {
+		albedo.rgb = mix(albedo.rgb, rock.rgb * vec3(1.16, 1.07, 0.93), t154_rock * 0.86);
+		float t154_s = mix(wall_a.x, wall_b.x, wall_mix);
+		float t154_alt = dot(ppos, wup);
+		t154_wob = _macro_tone(vec2(t154_s * 0.040 + 3.7, t154_alt * 0.028 + 8.1));
+		t154_bx = t154_alt * 0.38 + t154_s * 0.055 + t154_wob * 2.3;
+		t154_bz = t154_s * 0.016 + 4.9;
+		float t154_bed = _macro_tone(vec2(t154_bx, t154_bz) + vec2(2.3, 6.1));
+		float t154_led = smoothstep(0.28, 0.74, t154_bed);
+		albedo.rgb *= mix(vec3(1.0), mix(vec3(0.58, 0.63, 0.74), vec3(1.32, 1.21, 1.02), t154_led), t154_str * 0.88);
+		float t154_seam = smoothstep(0.04, 0.16, t154_led) * (1.0 - smoothstep(0.16, 0.46, t154_led));
+		albedo.rgb *= 1.0 - t154_seam * t154_str * 0.60;
+		float t154_j1 = _macro_tone(vec2(t154_s * 0.150 + t154_wob * 0.55, t154_alt * 0.022) + vec2(9.1, 2.3));
+		float t154_c1 = 1.0 - smoothstep(0.0, 0.105, abs(t154_j1 - 0.50));
+		float t154_g1 = 1.0 - smoothstep(0.0, 0.26, abs(t154_j1 - 0.50));
+		float t154_j2 = _macro_tone(vec2(t154_s * 0.47 + t154_wob * 0.30, t154_alt * 0.045) + vec2(1.7, 7.3));
+		float t154_c2 = 1.0 - smoothstep(0.0, 0.065, abs(t154_j2 - 0.50));
+		float t154_cfade = 1.0 - smoothstep(140.0, 340.0, length(vpos));
+		albedo.rgb *= 1.0 - (t154_c1 * 0.62 + t154_g1 * 0.26 + t154_c2 * 0.44 * t154_cfade)
+			* t154_str * u_cliff_cracks;
+		float t154_lu = smoothstep(0.28, 0.74, _macro_tone(vec2(t154_bx + 0.40, t154_bz) + vec2(2.3, 6.1)));
+		float t154_ld = smoothstep(0.28, 0.74, _macro_tone(vec2(t154_bx - 0.40, t154_bz) + vec2(2.3, 6.1)));
+		t154_ledge_n = clamp((t154_lu - t154_ld) * t154_str * 2.2, -0.9, 0.9);
+		albedo.rgb = mix(vec3(dot(albedo.rgb, vec3(0.299, 0.587, 0.114))), albedo.rgb, 1.0 - t154_rock * 0.22);
+	}
 	// THE SKIN SATURATION: lift the low-contrast tiles so grass, dirt and
 	// rock separate by hue instead of reading as one pale wash.
 	float luma = dot(albedo.rgb, vec3(0.299, 0.587, 0.114));
@@ -658,6 +698,12 @@ void fragment() {
 		// High ground: colder grey-green lean, rock and scree included.
 		vec3 col_high = mix(vec3(dot(albedo.rgb, vec3(0.299, 0.587, 0.114))), albedo.rgb, 0.70) * vec3(0.84, 0.96, 0.97);
 		albedo.rgb = mix(albedo.rgb, col_high, bm_high * (0.35 + 0.40 * bm_st_dom) * 0.78 * gm);
+		// T154: steep rock keeps its warm granite temperature at altitude; the
+		// cold high-ground lean above is for meadows and scree aprons, not walls.
+		if (t154_rock > 0.001 && bm_high > 0.001) {
+			float t154_l = dot(albedo.rgb, vec3(0.299, 0.587, 0.114));
+			albedo.rgb = mix(albedo.rgb, vec3(t154_l) * vec3(1.10, 1.02, 0.92), t154_rock * bm_high * 0.60);
+		}
 		// Warm gravel on the sand / litter strip (the lake shore).
 		vec3 col_gravel = mix(vec3(dot(albedo.rgb, vec3(0.299, 0.587, 0.114))), albedo.rgb, 0.80) * vec3(1.15, 1.03, 0.82) + vec3(0.038, 0.026, 0.008);
 		albedo.rgb = mix(albedo.rgb, col_gravel, smoothstep(0.28, 0.70, bm_gr_dom) * (0.50 + 0.40 * bm_dry) * 0.80 * gm);
@@ -758,7 +804,16 @@ void fragment() {
 				+ _macro_tone(ground * 1.7 + vec2(3.1, 7.7)) * 0.4;
 			float foam_w = clamp(foam_band * smoothstep(0.34, 0.62, foam_n) * u_shore_mix * shore_dry, 0.0, 0.85);
 			albedo.rgb = mix(albedo.rgb, u_foam_color, foam_w);
-			shore_wet = wet_band;
+			// T154 CRISP SURF LINE: a solid froth lip hugging the true sea edge
+			// (above 0..0.3 m, any slope) with a torn lace edge, so beach, rock
+			// shore and boulder bases all carry a white line where the water
+			// actually meets the land instead of a faint flat-shore wash.
+			float surf_lip = (1.0 - smoothstep(0.0, 0.20 + 0.10 * lap, above)) * smoothstep(-0.07, 0.015, above);
+			float lace_n = _macro_tone(vec2(ground.x * 1.1 + TIME * 0.5, ground.y * 1.1 - TIME * 0.22)) * 0.55
+				+ _macro_tone(vec2(ground.x * 3.3 - TIME * 0.4, ground.y * 3.3 + TIME * 0.3)) * 0.45;
+			float surf_w = clamp(surf_lip * (0.62 + 0.55 * smoothstep(0.25, 0.70, lace_n)) * u_shore_mix * shore_dry, 0.0, 0.92);
+			albedo.rgb = mix(albedo.rgb, vec3(0.93, 0.96, 0.97), surf_w);
+			shore_wet = max(wet_band, surf_w);
 		}
 	}
 	if (u_puddle > 0.001 && snow_cover_w < 0.99) {
@@ -801,6 +856,11 @@ void fragment() {
 	// albedo hill form only (a lifted light normal cuts facets to ambient at
 	// low sun).
 	vec3 wn = normalize(mix(wup, face_w, u_facet_normal));
+	// T154: tilt the shading normal on cliff ledge lips (up on a shelf top,
+	// down under its undercut) so the strata read through light, not tint.
+	if (t154_ledge_n > 0.001 || t154_ledge_n < -0.001) {
+		wn = normalize(wn - wup * t154_ledge_n * 0.60);
+	}
 	float lnfade = 1.0 - smoothstep(u_detail_fade_m * 0.4, u_detail_fade_m, length(vpos));
 	if (u_layer_normals > 0.001 && lnfade > 0.001) {
 		vec2 luv = ground / u_tile_meters;

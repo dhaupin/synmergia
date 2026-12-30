@@ -18,6 +18,73 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-30 -- Experiences round 4, phase 1: a durable home for mail and housing (T159-SYN-N168D)
+
+Task key: `T159-SYN-N168D`
+Branch: `freebuff/t159-syn-experiences-round4`
+
+1. **THE DIAGNOSIS WAS RIGHT, AND IT WAS A STORE-NAME BUG.** 69 files build a
+   `DictStore`; 68 of them build it with NO NAME, so every one of those rows
+   lands in the `"default"` store -- which `BackendFactory` registers with the
+   PLAIN memory backend even when every other store name is durable. A row
+   written there dies with the client process. The "restart receipts" for mail
+   (`test_mail_service`) and housing (`test_housing_ownership`) passed because
+   they built a second SERVICE INSTANCE in the SAME process: same RAM, same
+   store, no restart. `STORE_MANIFEST` named 69 stores and only 7 had a
+   consumer; `DURABLE_STORES` named 12 and 4 of those had none.
+2. **MAIL AND HOUSING NOW OWN NAMED DURABLE STORES.** `MailService.STORE_NAME
+   = "mail"`, `HousingService.STORE_NAME = "housing"`, both added to
+   `DURABLE_STORES` + `STORE_MANIFEST`. Every write goes through ONE `_commit()`
+   that batches the service's whole row set in a single `save_batch` (mailboxes
+   + receipts; owned + visitors + receipts), and every load goes through ONE
+   `_load_all()` (`get_many`), so a crash cannot land half a deed. The per-door
+   `_save_owned()` / `_save_visitors()` / `_save_receipts()` helpers are gone;
+   the five deed doors (list, unlist, sale, demolish, relocate) now write AFTER
+   their receipt so the receipt and the deed land together.
+3. **THE RECEIPT IS A REAL SECOND PROCESS.** `game/tests/durable_restart.gd`
+   spawns the engine again (`--headless --quiet --script <test> --
+   --durable-child <scenario> --answer-file <path>`) with `SYN_DURABLE=1` and a
+   per-run `SYN_SNAPSHOT_ROOT`; the test's `_init()` runs ONE scenario in the
+   child and writes its answer to a file. Mail: process A sends a parcel+25
+   gold, process B reads it back with its cash and receipt (measured: two
+   distinct pids, neither the parent's). Housing: process A stamps a deed and a
+   receipt in one commit, process B reads the owner, the price and the receipt
+   kind. Both tests ALSO run the negative control -- the same two processes on
+   the unnamed `"default"` store -- and it loses the row, which is what makes
+   the receipt non-vacuous.
+4. **A SECOND READER WAS FOUND BY THE RENAME.** `DialogService._local_deed_plot`
+   read `housing:owned` through the UNNAMED store, so the Concord Herald's deep
+   answers went blind to a held deed the moment housing named its store (on the
+   memory backend the two names only alias by accident). It now reads
+   `DictStore.new(HousingSvc.STORE_NAME)`. `test_world_lore_receipt` and
+   `test_dialogue_weather_variants` were red until it did -- the rename was the
+   test.
+5. **TESTS THAT SEEDED HOUSING ROWS NOW SEED THE NAMED STORE.** Six suites
+   (`test_housing_plot`, `test_housing_persistence`, `test_housing_gaps`,
+   `test_housing_door_furnishings`, `test_dialogue_weather_variants`,
+   `test_world_lore_receipt`) wrote `housing:*` through `DictStore.new()`; they
+   now go through `game/tests/store_probe.gd` (`StoreProbe.of(<service path>)`),
+   which asks the SERVICE for its store name instead of spelling it again.
+6. **THE GATE: `test_durable_stores`** (in `[smoke]` and `[economy]`). A. every
+   durable name is a manifest key and no name is listed twice. B. every durable
+   name has a consumer; the four legacy names that have none
+   (`inventories, equipment, vaults, sessions`) are PINNED, so the list can only
+   shrink. C. mail/housing declare their names and are durable. D. no file
+   writes a named service's key prefix through the unnamed store. E. the
+   phantom manifest count (62 keys no code names) is a ratchet. Fails-first
+   proven twice: reverting the DialogService reader reds leg D; deleting
+   `"mail"` from `DURABLE_STORES` reds leg C.
+7. **RECEIPTS.** `test_mail_service` 30/30, `test_housing_ownership` 30/30,
+   `test_housing_plot` 63/63, `test_housing_persistence` 17/17,
+   `test_housing_gaps` 30/30, `test_housing_door_furnishings` 41/41,
+   `test_world_lore_receipt` 20/20, `test_dialogue_weather_variants` 53/53,
+   `test_durable_stores` 8/8, `--lint-sets` OK (839 names, 55 pinned).
+8. **STILL OPEN (phase 2).** 47 services still build an unnamed `DictStore`
+   (`inventories`, `vaults`, `equipment` are the ones a player would miss
+   first); the 62 phantom manifest keys are counted but not retired, because
+   pruning a name is only safe once nothing asks for it dynamically. Both are
+   now visible to the gate instead of invisible.
+
 ## 2026-12-24b -- Art lane: 374 record icons in 4x4 sheets, 11 furnishing props, 18 NPC bodies (T083-SYN-VT5E9)
 
 Task key: `T083-SYN-VT5E9`
@@ -18508,3 +18575,263 @@ reader and no `models/mounts` family existed.
   270 passed, 0 failed; graph pins recomputed on the merged tree.
 - Next: a sit pose for the rider; the six `glider_*` records still author no
   model.
+
+## 2026-12-30t -- T151-SYN-16B6T -- scale round 11: coordinator over-tick closed on 4 cores, 50 x 100 = 5,000 clients
+
+Task key (same key as round 8): T151-SYN-16B6T. Branch
+`freebuff/t151-syn-16b6t-scale-round11` off `cairn` at `6f1e60d`. PR #474.
+
+1. **30-MINUTE 10 x 100 SOAK ON 4 CORES: THE STRICT COORDINATOR 0-OVER GATE
+   PASSES.** Unchanged round-10 command
+   (`SHARDS=10 SHARDS_PER_PROCESS=1 CLIENTS_PER_SHARD=100 SECONDS=1800
+   EVENTS_PER_SEC=100 CHURN=1`), rerun on 4 vCPU / 15 GiB (AMD EPYC 9B14):
+   1,799,925 routed / **0 dropped** / 0 publish failures; 317,978 guest joins
+   / **0 failures** (0.000%), 317,986 leaves, shard joins/leaves 317,985 each,
+   roster peak 1,000, shards_seen 10, final registered 0, all 1,799,925
+   foreign source, 0 engine noise; guest join p50 58 / p99 151 / max 437 ms,
+   close p99 25 ms / 0 timeouts. **Coordinator 36,088 ticks p50 2.411 / p99
+   4.821 / max 14.176 ms, 0/36,088 all ticks over** (route 35,978 ticks p50
+   2.413 / p99 4.821 / max 14.176, **0/35,978 over**); round 10 on 2 cores was
+   36,113 ticks p50 2.967 / p99 11.127 / max 63.104 ms, **1/36,113 over**.
+   Shards 360,538 ticks p50_max 6.442 / p99_max 9.794 / max 38.416 ms,
+   **0/360,538 wall over 50 ms** (round 10: 442/360,474, max 163.802); 0
+   budget-deferred ticks, pending routed max 15, pending routed/emit end 0/0,
+   bus deferred bytes max 0; slice deferred 61,780 ticks / 99 peers max /
+   1,277,559 peer deferrals / 27,669,390 processed. RSS drift coordinator +1.0
+   / shards +9.1 / guests +21.8 / **total +31.9 MB (+2.30%)**, all four drift
+   checks PASS; final 1,422,184 KB (1.36 GB) / **1.422 MB/client**; broker
+   1,335,456 published / 1,335,591 delivered / CPU 113,144 ms / RSS 13,728 KB.
+   Harness and summary both **PASS**. Evidence it was 2-core scheduling, not a
+   coordinator stall: same code, twice the cores, worst tick 4.5x lower
+   (63.104 -> 14.176 ms) and the single over becomes zero; a 59 ms inter-tick
+   host pause (`gap_max_us=59360`) landed between ticks, not inside one; the
+   round-10 over-tick's phases were tiny batches (26 lines / 19,734 bytes).
+   The gate (`p99 <= 50 ms AND over == 0` on route and all ticks) is unchanged.
+2. **50 x 100 = 5,000 CLIENTS CROSS-SHARD, PACKED, EVERY GATE PASSES.** 50
+   logical shards x 100 = **5,000 real ENet clients at 5,000 events/s**, packed
+   5 shards per Godot process (10 shard processes), each logical shard keeping
+   the 50 ms `shard_tick_budget.gd` including routed sends. 50 x 100 packed
+   60 s: 265,540 routed / **0 dropped** / 0 publish failures; 37,812 joins /
+   **0 failures**; 37,882 shard joins/leaves; roster peak 5,000; shards_seen
+   50; all foreign source; coordinator 1,297 all ticks p50 12.828 / p99 23.108
+   / max 36.742, **0 over**, route 1,202 ticks p50 13.148 / p99 23.402 / max
+   36.742, **0 over**; shards 56,133 ticks p50_max 8.617 / p99_max 23.115 /
+   max 55.057, 1/56,133 wall over; budget-deferred 1, pending routed max 20,
+   pending end 0/0; 0 engine noise; **1,628,320 KB (1.55 GB) / 0.326
+   MB/client**; drift coordinator +0.0 / shards +0.0 / guests +1.2 / **total
+   +1.2 MB (+0.07%)**, all drift checks PASS; `SOAK SUMMARY: PASS`. 50 x 100
+   packed 15 s also PASS (coordinator route p99 27.105 / max 34.714 / 0/299;
+   shard p99 23.647, 4/15,737; 1,622,728 KB / 0.324 MB/client). 25 x 100
+   packed (2,500 clients, 5 proc) PASS: coordinator route p99 16.030 / max
+   25.794 / 0/299; shard p99 14.458 / 0/8,781; 916,072 KB / 0.366 MB/client.
+3. **THE EXACT 4-CORE LIMIT, HONESTLY.** 50 x 100 **unpacked** (50 shard
+   processes + guest) **FAILS** on 4 cores: coordinator route-tick p99
+   136.617 / max 155.429 ms, **30/327 over** (all ticks p99 29.513, 30/7,083
+   over); shard p99 71.506 / max 107.286 ms, 872/20,097 wall over; 3 shards
+   (1,13,15) left 5 pending emit each; 969 budget-deferred; 6,119,824 KB
+   (5.84 GB) / 1.224 MB/client. Cause is CPU oversubscription, not a
+   coordinator defect: the same work packed has coordinator phase publish
+   11,767 us vs unpacked 71,999 us (ingest 42,436 / poll 22,774 / route 26,945
+   us); and the coordinator early-exit did not fire (7 shards lingered), so the
+   unpacked rung runs its full 355 s hold (~6 min). Packing to 10 processes
+   leaves the coordinator CPU and it holds p99 23.4 ms. Unpacked 50-process
+   fidelity needs more than 4 cores; no mesh `.gd` code changed.
+4. **CI MESH-SOAK JOB + DOCS.** `scripts/mesh_soak_ci.sh` gains a ninth block,
+   `RUN_SCALE50` (default 1), running `scale_25x100` (25 x 100 = 2,500,
+   `SECONDS=${SCALE_SECONDS:-15}`, packed `PACK_SCALE_SPP=5`) then
+   `scale_50x100` (50 x 100 = 5,000, packed 5) through the existing
+   `run_rung`, so the harness gates 0 dropped, 0 join failures, shard p99 <
+   50 ms, 0 pending at exit and the coordinator 0-over gate, and the summary
+   gates RSS drift -- the same gates as every rung. `RUN_SCALE50=0` skips
+   them. The full CI soak (probe + all ten rungs) **PASSED in 5 min 34 s** on
+   this box: `scale_25x100` coordinator route p99 23.773 / max 32.840 / 0/298,
+   shard p99 15.286 / 0/8,728, 915,968 KB / 0.366 MB/client; `scale_50x100`
+   **5,000 clients**, coordinator route p99 29.442 / max 49.679 / **0/298**,
+   shard p99 25.927 / max 48.990 / 0/15,810, 63,835 routed / 0 dropped,
+   1,623,980 KB / 0.324 MB/client; both `SOAK SUMMARY: PASS`, ending
+   `[ci-soak] all requested mesh rungs PASS`. The CI 50 x 100 coordinator max
+   49.679 ms is 0.3 ms under the line on a warm box running ten rungs back to
+   back (the dedicated 60 s run had max 36.742 ms); stated, not hidden.
+   `scripts/mesh_scale_harness.sh` header documents the packed 4-core fit and
+   the unpacked limit. Docs: report
+   `labs/reports/T151-SYN-16B6T_NET_SCALE_ROUND11.md`, PRD
+   `labs/prd-shard-mesh.md` section 26 with the round 11 capacity table,
+   changelog `changelog.d/T151-SYN-16B6T-net-scale-round11.md`.
+5. **GATES.** `sh scripts/mesh_tick_budget_test.sh` 9/9 PASS (unchanged, max
+   tick work 49,500 / 49,600 us, pending 0/0, digest
+   `d625ad83a6ad1088d9ceb36f5c527885f511e63a8b29aba0cd473bc07c88e11f`); focused
+   mesh tests (`test_mesh_coordinator_tick`, `test_mesh_player_routing`,
+   `test_mesh_command`, `test_shard_bus`, `test_agent_coordinator`) 5/5 PASS;
+   full `scripts/mesh_soak_ci.sh` PASS (probe + ten rungs, 5 min 34 s); smoke
+   set PASS; `sh -n` on both scripts OK; `python3 -m py_compile
+   scripts/mesh_soak_summary.py` OK; docs links OK (421 files); `--lint-sets`
+   OK (838 declared / 893 runnable / 55 pinned); task IDs OK. The PR's first
+   full-sweep run reddened group g1 on `test_room_afk_damage`: under group
+   load the Clockwork Saint was freed before the D check built its diagnostic,
+   so the unguarded `int(boss.level)` threw "previously freed" (the test
+   passes 7/7 locally). A minimal `is_instance_valid` guard on the boss/ai
+   reads in that message fixes it -- reproduced under 4 CPU burners (before:
+   threw at `test_room_afk_damage.gd:200`; after: 7/7, 0 freed). Outside the
+   scale lane's file scope but required to make the PR's gate green.
+6. **HONEST LIMITS.** 50 x 100 = 5,000 clients is run and passes **packed**
+   (10 shard processes); unpacked 50 processes (5.84 GB) does not fit 4 cores
+   and its numbers are the honest limit, not a pass. Wall ticks above 50 ms
+   from host pauses are reported, not hidden (packed 50 x 100 60 s had 1
+   shard tick, max 55.057 ms). No coordinator code change was needed for item
+   1 (the 2-core over-tick was scheduling; the 4-core soak passes) and none
+   for item 2 (the unpacked failure is CPU oversubscription, identical work
+   packed is fast). Real-internet item 4 remains PENDING / NOT MEASURED / NOT
+   CLAIMED in `labs/reports/T145-SYN-4BFK9_REAL_INTERNET_PENDING_RECEIPT.md`.
+   No version bump or publish.
+
+Report: [`labs/reports/T151-SYN-16B6T_NET_SCALE_ROUND11.md`](./reports/T151-SYN-16B6T_NET_SCALE_ROUND11.md).
+
+## 2026-12-30u -- T154-SYN-7YV9P -- world look round 6: cliff read at distance, water edge, grass stall fix
+
+Task key: `T154-SYN-7YV9P`. Branch `feat/T154-SYN-7YV9P` cut from `cairn`
+`531eb121` (round-20 / T149, PR #465). No sky, atmosphere, fog, tonemap or
+data record touched; no new binary texture; `terrain_splat.gdshader` keeps 3
+sampler uniforms, `rock_detail` and `still_water` keep 0; `GRASS_BUDGET_MS`
+stays 3.0; the spawn apron anchors keep their heights. All changed shaders
+are procedural, additive terms on the existing albedo / normal / roughness
+paths; no new draw call, pass or texture.
+
+1. **CLIFF READ AT 55-130 m.** `terrain_splat.gdshader` adds a T154
+   steep-rock block keyed on the real surface slope, not the painted rock
+   weight: `t154_rock = smoothstep(0.10, 0.34, slope) * (1 - snow)`,
+   `t154_str = t154_rock * smoothstep(0.12, 0.32, slope)`. Steep faces mix
+   0.86 toward warm granite (`rock.rgb * (1.16, 1.07, 0.93)`), carry tilted,
+   warped bedding planes on the wall's own height axis (`alt * 0.38`
+   cycles/m, beds +-32 %, dark undercut seam at 0.60), meandering vertical
+   joints at two scales (coarse 0.62 / groove 0.26, fine 0.44 fading over
+   140-340 m; all x `u_cliff_cracks`), and a ledge-lip normal tilt
+   `clamp((lu - ld) * t154_str * 2.2, -0.9, 0.9)` applied as
+   `wn - wup * n * 0.60` so the sun separates shelf from undercut. The cold
+   high-ground lean is pulled 0.60 back toward warm granite on steep rock.
+   Frames: before = smooth mossy hillside; after = layered strata bands,
+   seams and joints across the face at 55, 90 and 130 m (all viewed).
+2. **WATER EDGE.** `still_water.gdshader`: solid froth lip on the land
+   contact (depth under `lip_w` 0.13-0.22 m, lapping) plus a broken lace
+   band behind it (`lace_w` 1.55-2.30 x `u_foam_depth_m`), merged into
+   `foam`. `terrain_splat.gdshader`: sea-edge surf lip and torn lace on the
+   terrain (`surf_lip`, `lace_n`, `surf_w`) and the shore wet band widened
+   to `max(wet_band, surf_w)`. `rock_detail.gdshader`: wet band
+   `u_local_wet_band` 0.46 m, `u_wet_darken` 0.62, `u_wet_roughness` 0.28,
+   extra 22 % darkening under the ring, broken foam collar at the sea
+   surface (`abs(above)` 0.015-0.065 m) and at a local water surface
+   (`abs(above_w - 0.005)` 0.015-0.060 m), torn by a two-scale noise mask.
+   Close frame: boulder at the spawn lake edge, camera 5.6 m out and 1.15 m
+   above the sheet: before no line at the base, after a torn white foam
+   ring, dark wet stone above it and the still-water lip at the shore.
+   Kelp frame: rim-lake clump cluster (639 blades, 2 chunks, 0.95 m above
+   the sheet, 3.4 m from a clump): front blades dark teal, rear clumps
+   fading into the murk. Both pairs viewed.
+3. **GRASS COVERAGE AFTER RECEIPT.** Root cause of round 20's 7,590 of
+   19,296 at `dry` (reproduced on `531eb121`: settle 261,812 ms,
+   `jobs_left` 1, 2 chunks, 7,593): chunk 16791564 (cdist 100 m, target
+   6,399) reached the uniform rejection sampler with `accept_sum` 0.00005
+   -> `attempts_cap` about 63,990,000 draws, starving the band, and the
+   settle broke while `_grass_jobs` was momentarily empty. Fix in
+   `prop_stream.gd`: when `attempts_est = target / accept_sum` exceeds
+   `12 x base_target` the chunk switches to a 12 x 12 lattice CDF sampler
+   (`_grass_lattice_step`), node weight `falloff x grass density` with a
+   proposal floor 0.35 on near-water and mixed nodes, `dweight < lot * cw`
+   so planted density is still falloff x splat density; every chunk under
+   the threshold keeps the T144 law byte-identical. After: `spawn` 65,743
+   (4 chunks) exact match, `hill` 70,222 (+0.7 %), `kelpfall` 639 clumps
+   (2 chunks) match, `dry` 7,505-7,507 (1 chunk) with settle 26-32 s and
+   `jobs_left` 0 (stall gone), `lake` 19,009-19,411 against control
+   14,869/14,690 (+29-32 %), `waterline` 19,260-19,309 (1 chunk). `dry`
+   still does not match the control: two in-band edge chunks (16790540 cd
+   294.2 m, 16791563 cd 316.3 m) have no grass-weighted lattice node inside
+   the 130 m radius and derive zero blades under the T149 target law, so
+   the landed disc only touches grass in one chunk. Declared shortfall.
+4. **FRAMES (final tree, HUD hidden, viewed flags in the report).**
+   `T154-SYN-7YV9P-cliff55/90/130-before/after.jpg`, `-fallwall-after.jpg`
+   (valley-head fall wall with ribbon), `-valley-before/after.jpg` (T149
+   fall-crest camera, fog-washed, no river visible: shipped but weak),
+   `-waterline-before/after.jpg`, `-kelpfall-before/after.jpg`,
+   `-spawn/hill/lake/dry-before/after.jpg`. All viewed except
+   `-hill-before.jpg`.
+5. **PERF RECEIPT vs `531eb121`** (llvmpipe, 1280x720, 4-core shared VM,
+   wall noise +-40 %): cliff prims within +-1.2 % (55: 2,717,175 ->
+   2,709,635; 90: +1.2 %; 130: -0.6 %), spawn +0.7 %, hill +0.5 %,
+   kelpfall flat, lake +13 %, waterline +11 %; draws equal or lower
+   everywhere; wall time mixed inside noise; `video_mem_mb` 129-135 before
+   against 143-150 after (+10-13 MB, static, source not isolated).
+6. **GATES.** import 0 errors; smoke 25/0; focused: `test_terrain_splat_skin`
+   135 ALL GREEN, `test_meadow_rocks_t146` 28/0, `test_grass_carpet_t143`
+   61/0, `test_grass_carpet_settles` ALL PASS, `test_meadow_depth_t144`
+   48/0, `test_terrain_shape_t149` 34/0; `--lint-sets` OK (836 names, 889
+   runnable, 53 pinned); `check:data` OK (mirror current, leaf manifest
+   104/104); `sync:data` no data change; `test:codex-graph` 15/0;
+   `verify:codex` 18/0; tresridge lint 58 families / 1507 records / 4096
+   edges, 0/0; graph `--against` 0/0/0 + 1 not inferable; `tsc --noEmit`
+   exit 0; docs links OK (415 files); `task_ids.py check` OK (114 rows, max
+   T155); web shell gates OK; `git diff --check` clean; web export pack
+   `web/game.pck` 36,570,040 bytes, sha256
+   `5a7bbe73a671fe5e88d36c10dac72d8a553bf79ee8031c315ae1e6426b72b772`,
+   `web/game.pck.hash` updated. No new leaf manifest entry; no data record
+   changed. world/data/economy test sets not run locally (PR checks).
+
+7. **MERGE.** `cairn` moved on to `6f1e60d6` (T156, T157, T158) while the
+   branch was in flight; merged `cairn` `6f1e60d6` into
+   `feat/T154-SYN-7YV9P` (only `labs/TASKS.md` conflicted: both sides
+   appended; kept all four sections, this one is `2026-12-30r`), and
+   re-exported the web pack on the merged tree: `web/game.pck`
+   **36,635,508 bytes**, sha256
+   `73d0c3aa253d53b1b36bddce512c5afa456b838df09384a57c8fe25784a70882`
+   (T154-only tree was 36,570,040 bytes,
+   `5a7bbe73a671fe5e88d36c10dac72d8a553bf79ee8031c315ae1e6426b72b772`).
+   Merged-tree gates: import 0 errors; smoke 25/0; `test_terrain_splat_skin`
+   135 ALL GREEN; `test_terrain_shape_t149` 34/0; `check:data` OK (mirror
+   current, leaf manifest 104/104, reader reachability OK);
+   `test:codex-graph` 17/0; `verify:codex` 19/0; tresridge lint 58
+   families / 1522 records / 4591 edges 0/0; graph `--against` 0/0/0 + 1
+   not inferable; `tsc --noEmit` exit 0; docs links OK (423 files); task
+   keys ok (114 rows, max T158); `--lint-sets` OK (838 names, 893 runnable,
+   55 pinned); web shell gates OK. `cairn` moved again to `9fd066d2` (T159,
+   PR #472); merged again, only `labs/TASKS.md` conflicted (T159 kept as
+   `2026-12-30r`, this section is `2026-12-30s`), web pack re-exported on
+   the final merged tree: `web/game.pck` **36,743,844 bytes**, sha256
+   `9e0e588872a8a0a9e7349c93045a689d0b0827818f6cab2e55652c0c0c13ea75`.
+   Final merged-tree gates: import 0 errors; smoke 25/0;
+   `test_terrain_splat_skin` 135 ALL GREEN; `check:data` OK (60 categories,
+   leaf manifest 104/104, reader reachability OK); `test:codex-graph` 17/0;
+   `verify:codex` 19/0; tresridge lint 60 families / 1559 records / 5131
+   edges 0/0; graph `--against` 0/0/0 + 1 not inferable; `tsc --noEmit`
+   exit 0; docs links OK (425 files); task keys ok (114 rows, max T159);
+   `--lint-sets` OK. `cairn` moved again to `a242780b` (T159-SYN-RAMPF
+   mount models, `0992e745` + `a242780b`); merged again, only
+   `labs/TASKS.md` conflicted (T159-SYN-RAMPF kept as `2026-12-30s`, this
+   section is `2026-12-30u`; it was `2026-12-30t` before the T151 merge), web pack re-exported on the final merged
+   tree: `web/game.pck` **37,051,168 bytes**, sha256
+   `14203fa52de68f00a566742ebfec08d885b5215902b5a6f51e6c1b60245df971`.
+   Final merged-tree gates: import 0 errors; smoke 25/0;
+   `test_terrain_splat_skin` 135 ALL GREEN; `check:data` OK (60 categories,
+   leaf manifest 104/104, reader reachability OK); `tsc --noEmit` exit 0;
+   docs links OK (427 files); task keys ok (114 rows, max T159);
+   `--lint-sets` OK; `git diff --check` clean. Three local gates were red
+   on `a242780b` itself from `0992e745` (T159-SYN-RAMPF) and inherited
+   here, not from T154: `test:codex-graph` (pins 1559/5213 against
+   1570/5224; pathEdges 3 against 4), `verify:codex` (path edges 3 against
+   4) and tresridge graph `--against` (0 added, 1 removed, 0 changed, 1
+   not inferable: `gates.key_mounts -> "mounts"` unresolved because the
+   new `game/data/models/mounts/` records share the `mounts` family
+   directory name). Repinned the two npm receipts on this branch in a
+   follow-up commit (`scripts/verify_codex.mjs` path edges 3 -> 4;
+   `scripts/test_codex_graph.mjs` 1570 records / 5224 edges, pathEdges 4,
+   family edge-table hash `d4f1a538...1292a`): `verify:codex` 19/0,
+   `test:codex-graph` 17/0, so `npm run build` (Cloudflare Pages) runs
+   again. `tresridge graph --against` stays 1 removed and is left to the
+   T159-SYN-RAMPF lane. The T154-only tree and the `9fd066d2` tree passed
+   all three gates. `cairn` then moved to `fac97f82` (T159-SYN-RAMPF
+   note), `59efe807` (PR #475, T159-SYN-N168D, clean merge) and `932919ac`
+   (PR #474, T151-SYN-16B6T; only `labs/TASKS.md` conflicted: T151 keeps
+   `2026-12-30t`, this section is `2026-12-30u`). None of the three
+   changed a `game/data`, `src/data` or `web/` file, so the pack stays
+   37,051,168 bytes, sha256
+   `14203fa52de68f00a566742ebfec08d885b5215902b5a6f51e6c1b60245df971`.
+
+Report: [`labs/reports/T154-SYN-7YV9P_TERRAIN_LOOK.md`](./reports/T154-SYN-7YV9P_TERRAIN_LOOK.md).
+Changelog: `changelog.d/T154-SYN-7YV9P-terrain-look-round6.md`.

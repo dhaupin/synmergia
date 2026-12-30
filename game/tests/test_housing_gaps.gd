@@ -16,6 +16,9 @@
 
 extends SceneTree
 
+const StoreProbe = preload("res://tests/store_probe.gd")
+const HOUSING_SVC := "res://core/services/housing_service.gd"
+
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
 const SVC_PATH := "res://core/services/housing_service.gd"
 const PLOT_ID := "plot_hearthstone_meadow"
@@ -82,8 +85,8 @@ func _run() -> void:
 		_finish()
 		return
 	# A clean store for the two housing keys this receipt writes.
-	DictStore.new().set_kv("housing:owned", {})
-	DictStore.new().set_kv("housing:visitors", {})
+	StoreProbe.of(HOUSING_SVC).set_kv("housing:owned", {})
+	StoreProbe.of(HOUSING_SVC).set_kv("housing:visitors", {})
 	var svc = Svc.new()
 	svc.name = "HousingGapsSvc"
 	root_node.add_child(svc)
@@ -277,6 +280,6 @@ func _run() -> void:
 			if n.get_parent() != null:
 				n.get_parent().remove_child(n)
 			n.free()
-	DictStore.new().set_kv("housing:owned", {})
-	DictStore.new().set_kv("housing:visitors", {})
+	StoreProbe.of(HOUSING_SVC).set_kv("housing:owned", {})
+	StoreProbe.of(HOUSING_SVC).set_kv("housing:visitors", {})
 	_finish()

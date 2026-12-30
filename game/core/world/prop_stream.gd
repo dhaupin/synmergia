@@ -770,6 +770,15 @@ static func _grass_lattice_step(layer, key: int, job: Dictionary, t0: int, budge
 	var grass_sum: float = 0.0
 	var accept_sum: float = 0.0
 	var inside: int = 0
+	var near_w: PackedByteArray = job["lat_near"]
+	var mixed_w: PackedByteArray = job["lat_mixed"]
+	# T154: the node proposal weight = falloff x grass density (the very
+	# quantity the uniform sampler used to accept by rejection), with a floor
+	# on near-water nodes that fail the land gate so the wading-reed / kelp
+	# exact read still gets proposed. Cell weights (n-1)^2 below turn this
+	# into a cumulative table the candidate loop draws from directly.
+	var node_w := PackedFloat32Array()
+	node_w.resize(total)
 	for k in range(total):
 		# T146: all LAT_FIELDS (not just the 7 splat weights), so the kelp law
 		# below can read sea_gap / water_gap from the node.
@@ -781,10 +790,12 @@ static func _grass_lattice_step(layer, key: int, job: Dictionary, t0: int, budge
 			fw = GrassCarpet.falloff(dm, radius) if dm <= radius else 0.0
 		if fw > 0.0:
 			inside += 1
+		var ak: float = 0.0
 		if GrassCarpet.splat_ok(probe):
 			var dw: float = GrassCarpet.density_w(probe)
 			grass_sum += dw
 			accept_sum += fw * dw
+			ak = dw
 		elif GrassCarpet.kelp_ok(probe):
 			# T146 kelp / submerged weed bed: open-water nodes in the 1.0-2.8 m
 			# band count toward the chunk budget too (at half weight, so a
@@ -793,8 +804,31 @@ static func _grass_lattice_step(layer, key: int, job: Dictionary, t0: int, budge
 			var kw: float = GrassCarpet.kelp_weight(probe) * 0.5
 			grass_sum += kw
 			accept_sum += fw * kw
+			ak = kw
+		elif near_w[k] != 0 or mixed_w[k] != 0:
+			# Near-water nodes (wading reed / kelp exact read) and mixed cells
+			# (corner-disagreeing cells take an exact read that can pass where
+			# the node itself is refused) keep a proposal floor.
+			ak = 0.35
+		node_w[k] = fw * ak
 	grass_sum /= float(total)
 	accept_sum /= float(total)
+	var m: int = n - 1
+	var cellw := PackedFloat32Array()
+	cellw.resize(m * m)
+	var cdf := PackedFloat32Array()
+	cdf.resize(m * m)
+	var wsum: float = 0.0
+	for cy in range(m):
+		for cx in range(m):
+			var w: float = (node_w[cy * n + cx] + node_w[cy * n + cx + 1]
+				+ node_w[(cy + 1) * n + cx] + node_w[(cy + 1) * n + cx + 1]) * 0.25
+			cellw[cy * m + cx] = w
+			wsum += w
+			cdf[cy * m + cx] = wsum
+	job["lat_cellw"] = cellw
+	job["lat_cdf"] = cdf
+	job["lat_wsum"] = wsum
 	# Only the chunk's own slice of the disc is planted: the target is the
 	# field density (base_target / full cell) over the grass the splat paints
 	# there. The candidate budget is target / acceptance, so the slice reaches
@@ -807,6 +841,19 @@ static func _grass_lattice_step(layer, key: int, job: Dictionary, t0: int, budge
 	var target: int = int(round(float(base_target) * grass_sum * disc_share))
 	if viewer != Vector3.ZERO and inside == 0:
 		target = 0
+	# T154: no proposable node means nothing this chunk can grow under the
+	# disc's falloff -- an edge chunk whose corner is all refused rock used
+	# to keep a full target and spin its candidate budget millions of draws
+	# deep for blades it could never place.
+	# T154: only a chunk whose uniform-sampler budget would run millions of
+	# draws deep (a thin disc slice with a tiny acceptance) switches to the
+	# importance sampler; every other chunk keeps the T144 rejection law, so
+	# its derived carpet stays byte-identical to the control.
+	var attempts_est: float = float(target) / maxf(accept_sum, 0.0001)
+	var imp: bool = attempts_est > 12.0 * float(base_target)
+	if imp and wsum <= 0.0:
+		target = 0
+	job["lat_imp"] = imp
 	job["target"] = clampi(target, 0, base_target)
 	job["attempts_cap"] = int(round(float(job["target"]) / maxf(accept_sum, 0.0001)))
 	return true
@@ -854,27 +901,64 @@ static func _grass_advance(layer, budget_ms: float) -> void:
 		var radius: float = float(job["radius"])
 		var detail: float = float(job["detail"])
 		var flat_tier: bool = bool(job["flat"])
+		var lat_dirs: PackedVector3Array = job["lat_dirs"] if gated else PackedVector3Array()
+		var lat_cdf: PackedFloat32Array = job["lat_cdf"] if gated else PackedFloat32Array()
+		var lat_cellw: PackedFloat32Array = job["lat_cellw"] if gated else PackedFloat32Array()
+		var lat_wsum: float = float(job["lat_wsum"]) if gated else 0.0
+		var lat_m: int = GrassCarpet.LAT_N - 1
+		var lat_imp: bool = gated and bool(job.get("lat_imp", false))
 		while blades.size() < target and int(job["attempts"]) < max_attempts \
 				and float(Time.get_ticks_msec() - t0) < budget_ms:
 			job["attempts"] = int(job["attempts"]) + 1
 			if gated:
-				var u: float = rng.randf()
-				var v: float = rng.randf()
-				var dir: Vector3 = GrassCarpet.lattice_dir(job["lat_dirs"], u, v)
+				# T154: a thin-slice chunk draws its candidate cell from the
+				# lattice CDF (falloff x grass density), so it places its whole
+				# target in a few frames instead of burning tens of millions of
+				# uniform draws on a corner the disc barely reaches; the density
+				# lottery divides the cell weight back out, so blade density is
+				# still falloff x splat density. Every other chunk keeps the T144
+				# uniform draw and rejection law unchanged.
+				var u: float = 0.0
+				var v: float = 0.0
+				var cw: float = 0.0
+				var dir: Vector3
 				var d_m: float = 0.0
-				if viewer != Vector3.ZERO:
-					d_m = dir.angle_to(viewer) * layer.radius_m
-					if d_m > radius:
+				if lat_imp:
+					var pick: float = rng.randf() * lat_wsum
+					var lo: int = 0
+					var hi: int = lat_cdf.size() - 1
+					while lo < hi:
+						var mid: int = (lo + hi) >> 1
+						if lat_cdf[mid] < pick:
+							lo = mid + 1
+						else:
+							hi = mid
+					cw = lat_cellw[lo]
+					u = (float(lo % lat_m) + rng.randf()) / float(lat_m)
+					v = (float(lo / lat_m) + rng.randf()) / float(lat_m)
+					dir = GrassCarpet.lattice_dir(lat_dirs, u, v)
+					if cw <= 0.000001:
 						continue
-				var fw: float = 1.0 if viewer == Vector3.ZERO else GrassCarpet.falloff(d_m, radius)
+					if viewer != Vector3.ZERO:
+						d_m = dir.angle_to(viewer) * layer.radius_m
+						if d_m > radius:
+							continue
+				else:
+					u = rng.randf()
+					v = rng.randf()
+					dir = GrassCarpet.lattice_dir(lat_dirs, u, v)
+					if viewer != Vector3.ZERO:
+						d_m = dir.angle_to(viewer) * layer.radius_m
+						if d_m > radius:
+							continue
+					# T144: no accepted site carries a density weight above 1.0,
+					# so the steepest part of the falloff lottery rejects here --
+					# before any exact ground read, authored-ground refusal or
+					# height read. cw = fw feeds the shared density gate below.
+					cw = 1.0 if viewer == Vector3.ZERO else GrassCarpet.falloff(d_m, radius)
 				var yaw_v: float = rng.randf_range(0.0, TAU)
 				var lot: float = GrassCarpet.lot_roll(dir, yaw_v)
-				# T144: no accepted site carries a density weight above 1.0, so
-				# the steepest part of the falloff lottery rejects here -- before
-				# any exact ground read, authored-ground refusal or height read.
-				# Rejection sampling keeps the exact field density and the split
-				# derive byte-identical (same RNG draw order per survivor).
-				if fw < lot:
+				if not lat_imp and cw < lot:
 					continue
 				var site: Dictionary = job["site"]
 				var is_wade: bool = false
@@ -917,7 +1001,10 @@ static func _grass_advance(layer, budget_ms: float) -> void:
 					dweight = GrassCarpet.density_w(site)
 				if float(site["height"]) < sea - 0.6:
 					continue
-				if fw * dweight < lot:
+				# Density lottery, normalised by the cell's proposal weight: a
+				# pure grass cell (dweight == cw) places every candidate, a
+				# refused corner or a thinner exact read thins it from there.
+				if dweight < lot * cw:
 					continue
 				if _scatter_refused(layer, dir, "grass") != "":
 					continue
