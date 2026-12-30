@@ -976,6 +976,10 @@ const SHAPE_OUT_FULL: float = 0.78
 ## within SHAPE_RIVER_FADE_M of it, full past SHAPE_RIVER_CLEAR_M.
 const SHAPE_RIVER_FADE_M: float = 24.0
 const SHAPE_RIVER_CLEAR_M: float = 220.0
+## The cartway corridor belt (ROAD_ANG * 20 km) and the distance past it where
+## the shape detail is back at full strength.
+const SHAPE_ROAD_FADE_M: float = 200.0
+const SHAPE_ROAD_CLEAR_M: float = 420.0
 ## Depth of the river-tracing bypass (river_springs runs with the shape delta
 ## off so the river network is traced on the pre-shape land field).
 static var _shape_bypass: int = 0
@@ -1014,6 +1018,43 @@ static func _river_shape_fade(d: Vector3, world_seed: PackedByteArray) -> float:
 	var out: float = smoothstep(SHAPE_RIVER_FADE_M, SHAPE_RIVER_CLEAR_M, near * ROCK_FIELD_RADIUS)
 	_river_fade_cache.set_value(d, world_seed, out)
 	return out
+
+
+## 0 on a road corridor (within ROAD_ANG, ~200 m), 1 away from it (the shape
+## delta's road fade). Reads the road paths only -- no height call, so
+## shape_delta stays free of recursion. While the road table is being built
+## the delta is skipped outright (`_shape_bypass` in road_specs_cached), so
+## the cartway keeps its pre-shape graded benches and decks bit-identical.
+static func _road_shape_fade(d: Vector3, world_seed: PackedByteArray) -> float:
+	if _road_spec_cache.get_value(world_seed.hex_encode()) == null:
+		return 1.0  # roads not built yet (the build itself bypasses the delta)
+	d = d.normalized()
+	var cached = _road_fade_cache.get_value(d, world_seed)
+	if cached != null:
+		return float(cached)
+	var near: float = 1.0e9
+	for spec in road_specs_cached(world_seed):
+		if not _road_spec_near(d, spec):
+			continue
+		var path: PackedVector3Array = spec.path
+		var n: int = path.size()
+		for i in range(n):
+			near = minf(near, d.angle_to(path[i]))
+			if i + 1 < n:
+				var p0: Vector3 = path[i]
+				var p1: Vector3 = path[i + 1]
+				var seg: float = p0.angle_to(p1)
+				var axis: Vector3 = p0.cross(p1)
+				if seg > 1e-9 and axis.length() > 1e-9:
+					var an: Vector3 = axis.normalized()
+					for si in range(1, 4):
+						near = minf(near, d.angle_to(p0.rotated(an, seg * float(si) / 4.0).normalized()))
+		if near * ROCK_FIELD_RADIUS <= SHAPE_ROAD_FADE_M:
+			break
+	var out: float = smoothstep(SHAPE_ROAD_FADE_M, SHAPE_ROAD_CLEAR_M, near * ROCK_FIELD_RADIUS)
+	_road_fade_cache.set_value(d, world_seed, out)
+	return out
+static var _road_fade_cache = SECTOR_CACHE.new()
 static var _shape_cache = SECTOR_CACHE.new()
 static var _shape_salt_bench: int = 0
 static var _shape_salt_bench_seed: PackedByteArray = PackedByteArray()
@@ -1078,6 +1119,12 @@ static func shape_delta(d: Vector3, world_seed: PackedByteArray, h: float, sea: 
 	# channel so the carved bed and the perched water table keep the pre-shape
 	# profile (probe_terrain_climate: a river must never step uphill).
 	gate *= _river_shape_fade(d, world_seed)
+	if gate <= 0.0:
+		return 0.0
+	# The cartway benches are authored ground: the same fade keeps the road
+	# corridor on its graded pre-shape profile (the road build bypasses the
+	# delta, so the deck, the bed and the walk surface are unchanged).
+	gate *= _road_shape_fade(d, world_seed)
 	if gate <= 0.0:
 		return 0.0
 	var w: Vector3 = shape_weights(d, world_seed)
@@ -4112,7 +4159,13 @@ static func road_specs_cached(world_seed: PackedByteArray) -> Array:
 	var cached = _road_spec_cache.get_value(key)
 	if cached != null:
 		return cached
+	# T149: the cartway is built on the pre-shape land field (its corridor
+	# fades the shape detail out: _road_shape_fade), so the authored road
+	# path, beds, decks and the walk surface stay bit-identical to the
+	# pre-shape law. The bypass never reads or writes the shared caches.
+	_shape_bypass += 1
 	var specs: Array = _road_build(world_seed)
+	_shape_bypass -= 1
 	_road_spec_cache.set_value(key, specs)
 	return specs
 

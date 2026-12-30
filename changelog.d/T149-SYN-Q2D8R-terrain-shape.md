@@ -51,12 +51,12 @@
   `KELP_MAX_DEPTH`) and adds light shafts (`u_light_shafts` 0.62,
   `u_shaft_color`) drifting across the deep band.
 - **Web pack.** `web/game.pck` re-exported after merging `cairn` `733d6bc9`
-  (world lane round 19 T153, scale rounds 8 and 9 T151) and after the
-  backend-branch fix: 36,487,152 bytes (+69,488 over T146's 36,417,664),
-  sha256
-  `5522d4a87708efaf0a751abee24addb231f355886b9eab73b736174fa9867c36`
-  (before the backend fix 36,487,248 bytes,
-  `a3ba868ccee7ddabf38bfbe3ec8069a88290b91577e640fdee1d3e286b5ecf33`;
+  (world lane round 19 T153, scale rounds 8 and 9 T151), the backend-branch
+  fix and the road-corridor fade: 36,488,176 bytes (+70,512 over T146's
+  36,417,664), sha256
+  `0212ac99018666f969523c392fb422b90cbe58872934ba09f085bfa04597a5c4`
+  (before the road fade 36,487,152 bytes,
+  `5522d4a87708efaf0a751abee24addb231f355886b9eab73b736174fa9867c36`;
   pre-merge 36,449,576 bytes,
   `976454f1a4cc39fb28933639debdba46335019ea82ec50f43c5ec91a6cd16c5f`).
 - **Shape detail under a backend.** The delta rides the backend branch of
@@ -64,6 +64,13 @@
   serves the natural field composes to the law-native height:
   `probe_sundered_backend` 17/0 (spawn dome 41, polar caps 50, home 3
   samples, worst delta 0.000000 m; before the fix 0.156 m / 4.615 m).
+- **Roads keep their benches.** `shape_delta` also fades to zero across the
+  cartway corridor (`_road_shape_fade`: zero within `SHAPE_ROAD_FADE_M`
+  200 m, full past `SHAPE_ROAD_CLEAR_M` 420 m) and `road_specs_cached`
+  builds the road table with `_shape_bypass`, so the road path, beds, decks
+  and walk surface stay identical to the pre-shape law (`test_road_surface`
+  11/11). `probe_terrain_backend` now counts the shape detail as a legal
+  tail over any installed field (11/0).
 - **Rivers keep their corridors.** `shape_delta` fades to zero on a river
   centreline and within `SHAPE_RIVER_FADE_M` 24 m, full past
   `SHAPE_RIVER_CLEAR_M` 220 m (`_river_shape_fade`, sector-cached, reads the

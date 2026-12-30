@@ -93,6 +93,13 @@ func _run() -> void:
 		# old hand-listed center exception missed it.)
 		var back_c: float = minf(db.field(dir_v, seed_bytes), Gen.TERRAIN_MAX)
 		var sea: float = Gen.sea_level(seed_bytes)
+		# THE SHAPE TAIL (T149): the shape detail rides ANY installed field
+		# (the sundered compose law: a backend that serves the natural field
+		# composes to the law-native height), so clear ground reads backend
+		# raw + shape_delta, ceiling-clamped.
+		if back_c > sea + 0.45:
+			back_c = minf(back_c + Gen.shape_delta(dir_v, seed_bytes, back_c, sea),
+				Gen.TERRAIN_MAX)
 		var sculpted: float = Gen._sculpt_and_spawn(dir_v, back_c, sea,
 			sea - Gen.OCEAN_DEPTH_MIN)
 		if absf(sculpted - back_c) > 0.001:
@@ -104,11 +111,10 @@ func _run() -> void:
 		if absf(Gen.terrain_height_carved(dir_v, seed_bytes, "_noroad")
 				- Gen.terrain_height_carved(dir_v, seed_bytes, "")) > 0.001:
 			continue
-		var back: float = db.field(dir_v, seed_bytes)
 		var got: float = Gen.terrain_height(dir_v, seed_bytes)
-		if absf(got - maxf(0.0, minf(back, Gen.TERRAIN_MAX))) > 0.001:
+		if absf(got - maxf(0.0, back_c)) > 0.001:
 			fan_ok = false
-			print("    fan-mismatch at ", dir_v, " got ", got, " want ", back)
+			print("    fan-mismatch at ", dir_v, " got ", got, " want ", back_c)
 	_check("installed: backend drives terrain_height (global fan)", fan_ok)
 	_check("installed: TERRAIN_MAX ceiling respected",
 		Gen.terrain_height(raw_east_check, seed_bytes) <= Gen.TERRAIN_MAX + 1e-6)
@@ -175,9 +181,13 @@ func _run() -> void:
 	var back_again: float = Gen.terrain_height(d0, seed_bytes)
 	Gen.install_terrain_backend(_dome_backend())
 	var again_again: float = Gen.terrain_height(d0, seed_bytes)
-	var expect_again: float = Gen._sculpt_and_spawn(d0.normalized(),
-		db.field(d0.normalized(), seed_bytes), Gen.sea_level(seed_bytes),
-		Gen.sea_level(seed_bytes) - Gen.OCEAN_DEPTH_MIN)
+	var sea0: float = Gen.sea_level(seed_bytes)
+	var dome_h: float = minf(db.field(d0.normalized(), seed_bytes), Gen.TERRAIN_MAX)
+	if dome_h > sea0 + 0.45:
+		dome_h = minf(dome_h + Gen.shape_delta(d0.normalized(), seed_bytes, dome_h, sea0),
+			Gen.TERRAIN_MAX)
+	var expect_again: float = Gen._sculpt_and_spawn(d0.normalized(), dome_h, sea0,
+		sea0 - Gen.OCEAN_DEPTH_MIN)
 	_check("reinstall: backend answer stable across installs",
 		absf(back_again - again_again) < 1e-6
 			and absf(again_again - expect_again) < 0.001)

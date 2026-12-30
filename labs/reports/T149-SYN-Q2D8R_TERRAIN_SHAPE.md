@@ -30,7 +30,12 @@ river paths only, sector-cached), and `river_springs` traces with
 never reads or writes the shared height / water-table caches. The same delta rides the backend branch of `_terrain_height_base_nowrap`
 (same gate and fade), so a backend that serves the natural field composes
 to the law-native height (`probe_sundered_backend`: spawn dome 41 samples,
-polar caps 50, home 3, worst delta 0.000000 m). That keeps the
+polar caps 50, home 3, worst delta 0.000000 m). It also fades out across
+the cartway corridor (`_road_shape_fade`: zero within `SHAPE_ROAD_FADE_M`
+200 m of a road centreline, full past `SHAPE_ROAD_CLEAR_M` 420 m; road
+paths only, sector-cached) and `road_specs_cached` builds the road table
+with `_shape_bypass`, so the road path, beds, decks and walk surface stay
+bit-identical to the pre-shape law (`test_road_surface` 11/11). That keeps the
 carved beds and the perched water table identical to the pre-shape hydrology:
 `probe_terrain_climate` reports 12 rivers with a worst up-step of 0.23 m
 (4.88 m before the fade).
@@ -212,9 +217,11 @@ used; no GPU number is claimed. `wall` is the probe's frame wall time in ms.
 Before and after ran the same script back to back on the same VM. The after
 receipts were taken on the tree before the river-corridor fade fix; the
 later code edits are the fade (one sector-cached river-mask lookup per
-uncached height sample), the river-tracing bypass, and the shape delta on
-the backend branch only (no backend is installed in the frames or the
-receipts, so that branch does not run there). spawn, hill and lake
+uncached height sample), the river-tracing bypass, the shape delta on the
+backend branch only (no backend is installed in the frames or the receipts,
+so that branch does not run there), and the road-corridor fade with the
+road-build bypass (the road fade only acts on the far field the gate opens,
+in which the frames' spawn-gated anchors do not sit). spawn, hill and lake
 sit inside the spawn gate where the delta is zero, so their geometry is the
 same before and after; the after re-capture on the fix was started and had to
 be stopped (shared-VM contention), so its numbers are not reported.
@@ -251,11 +258,12 @@ be stopped (shared-VM contention), so its numbers are not reported.
 
 All run on the final working tree (Godot 4.7.2 headless, 2026-12-30) unless
 noted. The frames and the perf receipts in section 5 were taken on the tree
-before the river-corridor fade fix (section 1). A later edit applies the same
-delta on the backend branch (section 1; no backend runs in the frames or the
-receipts). After the fade fix the import, the web pack, the gates and the
-tests below were re-run; after the backend-branch edit the pack, the docs
-checks, `probe_sundered_backend` and `test_terrain_shape_t149` were re-run.
+before the river-corridor fade fix (section 1). Later edits apply the same
+delta on the backend branch and add the road-corridor fade with the
+road-build bypass (section 1; no backend is installed in the frames or the
+receipts, and the road fade only acts on the far field the gate opens, in
+which the frames' spawn-gated anchors do not sit). Tests below were re-run
+against the final tree where named.
 
 - import (`$GODOT --headless --path game --import`): exit 0, 0 ERROR lines.
 - `--lint-sets`: OK (834 names declared, 887 runnable tests on disk, 53
@@ -314,19 +322,44 @@ checks, `probe_sundered_backend` and `test_terrain_shape_t149` were re-run.
   applying the delta on the backend branch too (same gate and fade);
   `probe_sundered_backend` re-run **17/0** (worst delta 0.000000 m on the
   spawn dome, polar caps and home samples) and `test_terrain_shape_t149`
-  34/0 again. The other checked tests were not re-run locally; the PR CI run
-  is the full check.
+  34/0 again.
+- **PR head `96b0348d` CI round.** g3, mesh soak, Cloudflare Pages, plan,
+  links, the data checks and the web pack export passed. Three groups failed:
+  - g4 `probe_terrain_backend`: with the delta on the backend branch its
+    clean-ground fan and reinstall expectations (`terrain_height == backend
+    field`) no longer matched. The shape detail is a new legal tail over any
+    installed field (like the sculpt and hydrology tails the probe already
+    allows), so the probe now adds `shape_delta` to its expected value (and
+    to `expect_again`); no assertion was removed. Re-run **11/0**.
+  - g2 `test_road_surface`: the body seated on the highway node 11.2 km from
+    spawn (delta there -0.59 m) missed the corner snap after the shoulder
+    walk on the neutral run and slid away (1.15x 3.86 m/s against 1.00x
+    10.20 m/s; local debug: not on floor, road weight 0.00). Fixed by the
+    road-corridor fade and the road-build bypass (above), which restore the
+    pre-shape road exactly. Re-run **11/11**.
+  - g1 `test_dungeon_portal`: a live-combat timing test (wave 1 must reach
+    fighting within 30 s wall clock, `_wait_fighting(..., 30000)`); no
+    terrain, road or shader reference. It passed in the local sets run and
+    on `cairn` `733d6bc9`; re-run locally **26/0**. Treated as flaky under
+    the shared CI runner.
+- After these fixes: `probe_sundered_backend` 17/0, `probe_terrain_backend`
+  11/0, `test_terrain_shape_t149` 34/0, `test_road_surface` 11/11,
+  `test_dungeon_portal` 26/0, `probe_terrain_climate` 32 ALL PASS,
+  `test_terrain_determinism` 23/0, `test_julia_terrain` PASS,
+  `test_road_deck_conform` 4/0, `probe_roads_flow` 14 ALL PASS,
+  `probe_road_table` rc 0 (0 fail), `probe_road_bridges` rc 0 (0 fail),
+  `test_river_water_features` rc 0 (0 fail).
 - **After merging `origin/cairn` `733d6bc9`** (world lane round 19 T153,
   scale rounds 8 and 9 T151): one conflict in `labs/TASKS.md` (both
   sections kept), `scripts/testsets.conf` auto-merged; import exit 0 (0
   ERROR), `--lint-sets` OK, `task_ids.py check` OK (114 rows, max T153),
   `check_docs_links.py` OK (409 files), `test_terrain_shape_t149` 34/0.
-  Web pack re-exported after the merge and the backend-branch fix:
-  **36,487,152 bytes** (+69,488 over T146's 36,417,664),
+  Web pack re-exported after the merge, the backend-branch fix and the
+  road-corridor fade: **36,488,176 bytes** (+70,512 over T146's 36,417,664),
   `web/game.pck.hash` =
-  `5522d4a87708efaf0a751abee24addb231f355886b9eab73b736174fa9867c36`
-  (before the backend fix 36,487,248 bytes,
-  `a3ba868ccee7ddabf38bfbe3ec8069a88290b91577e640fdee1d3e286b5ecf33`;
+  `0212ac99018666f969523c392fb422b90cbe58872934ba09f085bfa04597a5c4`
+  (before the road fade 36,487,152 bytes,
+  `5522d4a87708efaf0a751abee24addb231f355886b9eab73b736174fa9867c36`;
   pre-merge 36,449,576 bytes,
   `976454f1a4cc39fb28933639debdba46335019ea82ec50f43c5ec91a6cd16c5f`).
   `check:data`, codex graph, `verify:codex`, `tsc` and tresridge ran before
