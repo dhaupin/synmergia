@@ -1,0 +1,243 @@
+## Gate: the named-store law (T159-SYN-N168D).
+##
+##   A. THE DURABLE LIST IS DECLARED. Every DURABLE_STORES entry is also a
+##      STORE_MANIFEST key, and no name is listed twice.
+##   B. A DURABLE STORE HAS A CONSUMER. A name declared durable that no service
+##      reads is a phantom: it snapshots a file nothing writes. The four legacy
+##      names with no consumer are PINNED, so the list cannot grow silently and
+##      wiring one means deleting its pin.
+##   C. THE ROUND'S TWO SERVICES. MailService and HousingService name "mail" and
+##      "housing", both are durable, and both are in the manifest.
+##   D. A NAMED STORE IS READ BY ITS NAME. No file may write a named service's
+##      key prefix (`mail:`, `housing:`) through the UNNAMED store -- that is the
+##      reader that made the Herald's deep answers blind to a held deed, because
+##      "default" and "housing" are different books once the store is named.
+##   E. THE PHANTOM MANIFEST RATCHET. Manifest entries no code names are counted;
+##      the count may fall (wire one, delete its line) but may not grow.
+##
+## Run: godot --headless --path . --script res://tests/test_durable_stores.gd
+
+extends SceneTree
+
+const FACTORY := "res://adapters/backend_factory.gd"
+
+## Durable names with no consumer in game/ today. Four legacy entries declared
+## for a web reload the services never asked for; the ratchet only shrinks.
+const UNCONSUMED_DURABLE_PIN := ["inventories", "equipment", "vaults", "sessions"]
+## Manifest keys no code names today (a comment map, per the factory's own note).
+const PHANTOM_MANIFEST_MAX := 62
+## The services this round gave a durable home.
+const NAMED_SERVICES := {
+	"mail": "res://core/services/mail_service.gd",
+	"housing": "res://core/services/housing_service.gd",
+}
+
+var _passed: int = 0
+var _failed: int = 0
+
+
+func _init() -> void:
+	var ok := true
+	ok = _legs() and ok
+	print("--- DURABLE STORES: %d passed, %d failed ---" % [_passed, _failed])
+	quit(0 if ok and _failed == 0 else 1)
+
+
+func _ok(msg: String) -> void:
+	_passed += 1
+	print("  [OK] ", msg)
+
+
+func _fail(msg: String) -> void:
+	_failed += 1
+	print("  [FAIL] ", msg)
+
+
+func _check(cond: bool, ok_msg: String, fail_msg: String) -> void:
+	if cond:
+		_ok(ok_msg)
+	else:
+		_fail(fail_msg)
+
+
+func _legs() -> bool:
+	var factory := _read(FACTORY)
+	if factory == "":
+		_fail("could not read %s" % FACTORY)
+		return false
+	var durable := _list(factory, "const DURABLE_STORES := [", "]")
+	var manifest := _list(factory, "const STORE_MANIFEST := {", "}", true)
+	_check(durable.size() > 0 and manifest.size() > 0,
+		"parsed %d durable names and %d manifest keys from the factory" % [durable.size(), manifest.size()],
+		"parse failed: durable=%s manifest=%s" % [str(durable), str(manifest)])
+
+	# --- A. declared ---------------------------------------------------------
+	var dupes: Array = []
+	var seen: Dictionary = {}
+	for name in durable:
+		if seen.has(name):
+			dupes.append(name)
+		seen[name] = true
+	_check(dupes.is_empty(), "no durable name is listed twice", "duplicates=%s" % str(dupes))
+	var undeclared: Array = []
+	for name in durable:
+		if not manifest.has(name):
+			undeclared.append(name)
+	_check(undeclared.is_empty(),
+		"every durable store is also a STORE_MANIFEST key",
+		"durable but not in the manifest: %s" % str(undeclared))
+
+	# --- B. consumed ---------------------------------------------------------
+	var consumers := _consumers()
+	var unconsumed: Array = []
+	for name in durable:
+		if not consumers.has(name):
+			unconsumed.append(name)
+	unconsumed.sort()
+	var pinned := UNCONSUMED_DURABLE_PIN.duplicate()
+	pinned.sort()
+	_check(unconsumed == pinned,
+		"the only durable stores without a consumer are the four pinned legacy names",
+		"unconsumed=%s pinned=%s" % [str(unconsumed), str(pinned)])
+
+	# --- C. the round's two services -----------------------------------------
+	for name in NAMED_SERVICES:
+		var path: String = NAMED_SERVICES[name]
+		var text := _read(path)
+		var declared := _store_name(text)
+		_check(declared == name and durable.has(name),
+			"%s declares STORE_NAME \"%s\" and that store is durable" % [path.get_file(), name],
+			"declared='%s' durable=%s" % [declared, str(durable.has(name))])
+
+	# --- D. a named store is read by its name --------------------------------
+	var offenders: Array = []
+	for path in _gd_files("res://"):
+		if path.begins_with("res://tests/"):
+			continue
+		var lines := _read(path).split("\n")
+		for i in range(lines.size()):
+			var line := lines[i]
+			if not line.contains("DictStore.new()"):
+				continue
+			for name in NAMED_SERVICES:
+				if line.contains("\"%s:" % name):
+					offenders.append("%s:%d %s" % [path.get_file(), i + 1, line.strip_edges()])
+	_check(offenders.is_empty(),
+		"no file writes a named service's keys through the unnamed \"default\" store",
+		"offenders=%s" % str(offenders))
+
+	# --- E. the phantom ratchet ----------------------------------------------
+	var phantoms: Array = []
+	for key in manifest:
+		if not consumers.has(key):
+			phantoms.append(key)
+	phantoms.sort()
+	print("  [info] %d manifest key(s) with no consumer today" % phantoms.size())
+	_check(phantoms.size() <= PHANTOM_MANIFEST_MAX,
+		"the phantom manifest count did not grow (%d <= %d)" % [phantoms.size(), PHANTOM_MANIFEST_MAX],
+		"phantom manifest grew to %d (max %d): %s" % [phantoms.size(), PHANTOM_MANIFEST_MAX, str(phantoms)])
+	return true
+
+
+## Store names some file under game/ actually asks for.
+func _consumers() -> Dictionary:
+	var out: Dictionary = {}
+	for path in _gd_files("res://"):
+		if path.begins_with("res://tests/") or path == FACTORY:
+			continue
+		var text := _read(path)
+		for line in text.split("\n"):
+			var code := line.split("#")[0]
+			for name in _quoted_after(code, "DictStore.new("):
+				out[name] = true
+			for name in _quoted_after(code, "get_persistence("):
+				out[name] = true
+			var store_name := _store_name(code)
+			if store_name != "":
+				out[store_name] = true
+	return out
+
+
+## The quoted name on a `STORE_NAME ... = "<name>"` line, or "".
+func _store_name(text: String) -> String:
+	for line in text.split("\n"):
+		var code := line.split("#")[0]
+		var at := code.find("STORE_NAME")
+		if at < 0:
+			continue
+		var eq := code.find("=", at)
+		if eq < 0:
+			continue
+		var names := _quoted_after(code.substr(eq), "")
+		if not names.is_empty():
+			return names[0]
+	return ""
+
+
+## Every double-quoted string in `text` that follows `marker` (skips comments).
+func _quoted_after(text: String, marker: String) -> Array:
+	var out: Array = []
+	var i := 0
+	if marker != "":
+		var at := text.find(marker)
+		if at < 0:
+			return out
+		i = at + marker.length()
+	while i < text.length():
+		if text[i] == "\"":
+			var end := text.find("\"", i + 1)
+			if end < 0:
+				break
+			out.append(text.substr(i + 1, end - i - 1))
+			i = end + 1
+			continue
+		i += 1
+	return out
+
+
+## The quoted names inside the block that starts at `open` and ends at `close`,
+## comments stripped (the durable list's comments quote store names). A `{`
+## block is `"key": "value"` per line, so `first_only` keeps the key.
+func _list(text: String, open: String, close: String, first_only: bool = false) -> Array:
+	var at := text.find(open)
+	if at < 0:
+		return []
+	var out: Array = []
+	for line in text.substr(at + open.length()).split("\n"):
+		var code := line.split("#")[0]
+		if code.strip_edges() == close:
+			break
+		var names := _quoted_after(code, "")
+		if first_only:
+			if not names.is_empty():
+				out.append(names[0])
+		else:
+			out.append_array(names)
+	return out
+
+
+func _gd_files(dir_path: String) -> Array:
+	var out: Array = []
+	var dir := DirAccess.open(dir_path)
+	if dir == null:
+		return out
+	dir.list_dir_begin()
+	var name := dir.get_next()
+	while name != "":
+		if name.begins_with("."):
+			name = dir.get_next()
+			continue
+		var full := dir_path.path_join(name)
+		if dir.current_is_dir():
+			out.append_array(_gd_files(full))
+		elif name.ends_with(".gd"):
+			out.append(full)
+		name = dir.get_next()
+	dir.list_dir_end()
+	return out
+
+
+func _read(path: String) -> String:
+	if not FileAccess.file_exists(path):
+		return ""
+	return FileAccess.get_file_as_string(path)

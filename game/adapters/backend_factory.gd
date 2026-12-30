@@ -61,6 +61,13 @@ const DURABLE_STORES := [
 	# applications, audit) live in the named "guilds" store so a browser or
 	# player-session restart snapshots them; "default" was plain memory there.
 	"guilds",
+	# T159-SYN-N168D: player mail and housing deeds are player-owned rows. Both
+	# wrote through the unnamed "default" store -- plain memory on the memory
+	# backend -- so a mailbox and a deed died with the client process while
+	# their in-process "restart" receipts passed. Measured across two
+	# processes: "default" reads back null, a named durable store reads back.
+	"mail",
+	"housing",
 ]
 
 # Store name -> which service consumes it. Just a comment map for now;
@@ -95,6 +102,8 @@ const STORE_MANIFEST := {
 	"player_achievements": "AchievementService",
 	"titles": "TitleService",
 	"player_titles": "TitleService",
+	"mail": "MailService",
+	"housing": "HousingService",
 	"bans": "SecurityService",
 	"mutes": "SecurityService",
 	"security_log": "SecurityService",
@@ -176,6 +185,7 @@ func boot_defaults() -> void:
 	if storage_backend == "":
 		storage_backend = "memory"
 
+	var snapshot_root := OS.get_environment("SYN_SNAPSHOT_ROOT")
 	var cache_backend := OS.get_environment("CACHE_BACKEND")
 	if cache_backend == "":
 		cache_backend = "memory"
@@ -208,7 +218,13 @@ func boot_defaults() -> void:
 		# Postgres deployment has a real DB and does not need it).
 		if storage_backend == "memory" and DURABLE_STORES.has(store_name):
 			var durable: PersistenceStore = DurableStore.new()
-			if durable.open({"store_name": store_name}) == 0:
+			var durable_cfg: Dictionary = {"store_name": store_name}
+			# T159-SYN-N168D: a test receipt that restarts the process needs its
+			# own snapshot directory, or one run's ledger leaks into the next
+			# (the same reason snapshots are off for a --script run).
+			if snapshot_root != "":
+				durable_cfg["snapshot_root"] = snapshot_root
+			if durable.open(durable_cfg) == 0:
 				reg.register_persistence(store_name, durable)
 				continue
 		reg.register_persistence(store_name, persistence_store)

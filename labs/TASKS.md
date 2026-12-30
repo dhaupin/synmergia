@@ -18,6 +18,73 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-30 -- Experiences round 4, phase 1: a durable home for mail and housing (T159-SYN-N168D)
+
+Task key: `T159-SYN-N168D`
+Branch: `freebuff/t159-syn-experiences-round4`
+
+1. **THE DIAGNOSIS WAS RIGHT, AND IT WAS A STORE-NAME BUG.** 69 files build a
+   `DictStore`; 68 of them build it with NO NAME, so every one of those rows
+   lands in the `"default"` store -- which `BackendFactory` registers with the
+   PLAIN memory backend even when every other store name is durable. A row
+   written there dies with the client process. The "restart receipts" for mail
+   (`test_mail_service`) and housing (`test_housing_ownership`) passed because
+   they built a second SERVICE INSTANCE in the SAME process: same RAM, same
+   store, no restart. `STORE_MANIFEST` named 69 stores and only 7 had a
+   consumer; `DURABLE_STORES` named 12 and 4 of those had none.
+2. **MAIL AND HOUSING NOW OWN NAMED DURABLE STORES.** `MailService.STORE_NAME
+   = "mail"`, `HousingService.STORE_NAME = "housing"`, both added to
+   `DURABLE_STORES` + `STORE_MANIFEST`. Every write goes through ONE `_commit()`
+   that batches the service's whole row set in a single `save_batch` (mailboxes
+   + receipts; owned + visitors + receipts), and every load goes through ONE
+   `_load_all()` (`get_many`), so a crash cannot land half a deed. The per-door
+   `_save_owned()` / `_save_visitors()` / `_save_receipts()` helpers are gone;
+   the five deed doors (list, unlist, sale, demolish, relocate) now write AFTER
+   their receipt so the receipt and the deed land together.
+3. **THE RECEIPT IS A REAL SECOND PROCESS.** `game/tests/durable_restart.gd`
+   spawns the engine again (`--headless --quiet --script <test> --
+   --durable-child <scenario> --answer-file <path>`) with `SYN_DURABLE=1` and a
+   per-run `SYN_SNAPSHOT_ROOT`; the test's `_init()` runs ONE scenario in the
+   child and writes its answer to a file. Mail: process A sends a parcel+25
+   gold, process B reads it back with its cash and receipt (measured: two
+   distinct pids, neither the parent's). Housing: process A stamps a deed and a
+   receipt in one commit, process B reads the owner, the price and the receipt
+   kind. Both tests ALSO run the negative control -- the same two processes on
+   the unnamed `"default"` store -- and it loses the row, which is what makes
+   the receipt non-vacuous.
+4. **A SECOND READER WAS FOUND BY THE RENAME.** `DialogService._local_deed_plot`
+   read `housing:owned` through the UNNAMED store, so the Concord Herald's deep
+   answers went blind to a held deed the moment housing named its store (on the
+   memory backend the two names only alias by accident). It now reads
+   `DictStore.new(HousingSvc.STORE_NAME)`. `test_world_lore_receipt` and
+   `test_dialogue_weather_variants` were red until it did -- the rename was the
+   test.
+5. **TESTS THAT SEEDED HOUSING ROWS NOW SEED THE NAMED STORE.** Six suites
+   (`test_housing_plot`, `test_housing_persistence`, `test_housing_gaps`,
+   `test_housing_door_furnishings`, `test_dialogue_weather_variants`,
+   `test_world_lore_receipt`) wrote `housing:*` through `DictStore.new()`; they
+   now go through `game/tests/store_probe.gd` (`StoreProbe.of(<service path>)`),
+   which asks the SERVICE for its store name instead of spelling it again.
+6. **THE GATE: `test_durable_stores`** (in `[smoke]` and `[economy]`). A. every
+   durable name is a manifest key and no name is listed twice. B. every durable
+   name has a consumer; the four legacy names that have none
+   (`inventories, equipment, vaults, sessions`) are PINNED, so the list can only
+   shrink. C. mail/housing declare their names and are durable. D. no file
+   writes a named service's key prefix through the unnamed store. E. the
+   phantom manifest count (62 keys no code names) is a ratchet. Fails-first
+   proven twice: reverting the DialogService reader reds leg D; deleting
+   `"mail"` from `DURABLE_STORES` reds leg C.
+7. **RECEIPTS.** `test_mail_service` 30/30, `test_housing_ownership` 30/30,
+   `test_housing_plot` 63/63, `test_housing_persistence` 17/17,
+   `test_housing_gaps` 30/30, `test_housing_door_furnishings` 41/41,
+   `test_world_lore_receipt` 20/20, `test_dialogue_weather_variants` 53/53,
+   `test_durable_stores` 8/8, `--lint-sets` OK (839 names, 55 pinned).
+8. **STILL OPEN (phase 2).** 47 services still build an unnamed `DictStore`
+   (`inventories`, `vaults`, `equipment` are the ones a player would miss
+   first); the 62 phantom manifest keys are counted but not retired, because
+   pruning a name is only safe once nothing asks for it dynamically. Both are
+   now visible to the gate instead of invisible.
+
 ## 2026-12-24b -- Art lane: 374 record icons in 4x4 sheets, 11 furnishing props, 18 NPC bodies (T083-SYN-VT5E9)
 
 Task key: `T083-SYN-VT5E9`
