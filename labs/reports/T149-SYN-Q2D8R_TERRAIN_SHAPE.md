@@ -27,7 +27,10 @@ gated by distance from spawn: zero inside `SHAPE_GATE_IN_M` 1500 m, full at
 `SHAPE_RIVER_FADE_M` 24 m, full past `SHAPE_RIVER_CLEAR_M` 220 m; reads the
 river paths only, sector-cached), and `river_springs` traces with
 `_shape_bypass` so the river network runs on the pre-shape land field and
-never reads or writes the shared height / water-table caches. That keeps the
+never reads or writes the shared height / water-table caches. The same delta rides the backend branch of `_terrain_height_base_nowrap`
+(same gate and fade), so a backend that serves the natural field composes
+to the law-native height (`probe_sundered_backend`: spawn dome 41 samples,
+polar caps 50, home 3, worst delta 0.000000 m). That keeps the
 carved beds and the perched water table identical to the pre-shape hydrology:
 `probe_terrain_climate` reports 12 rivers with a worst up-step of 0.23 m
 (4.88 m before the fade).
@@ -207,9 +210,11 @@ Lavapipe software Vulkan (llvmpipe), 1280x720 window (the receipt's `res`
 field reads the 1920x1080 window size), MEDIUM tier, shared VM. No GPU was
 used; no GPU number is claimed. `wall` is the probe's frame wall time in ms.
 Before and after ran the same script back to back on the same VM. The after
-receipts were taken on the tree before the river-corridor fade fix; the only
+receipts were taken on the tree before the river-corridor fade fix; the
 later code edits are the fade (one sector-cached river-mask lookup per
-uncached height sample) and the river-tracing bypass. spawn, hill and lake
+uncached height sample), the river-tracing bypass, and the shape delta on
+the backend branch only (no backend is installed in the frames or the
+receipts, so that branch does not run there). spawn, hill and lake
 sit inside the spawn gate where the delta is zero, so their geometry is the
 same before and after; the after re-capture on the fix was started and had to
 be stopped (shared-VM contention), so its numbers are not reported.
@@ -246,8 +251,11 @@ be stopped (shared-VM contention), so its numbers are not reported.
 
 All run on the final working tree (Godot 4.7.2 headless, 2026-12-30) unless
 noted. The frames and the perf receipts in section 5 were taken on the tree
-before the river-corridor fade fix (section 1); after that fix the import,
-the web pack, the gates and the tests below were re-run.
+before the river-corridor fade fix (section 1). A later edit applies the same
+delta on the backend branch (section 1; no backend runs in the frames or the
+receipts). After the fade fix the import, the web pack, the gates and the
+tests below were re-run; after the backend-branch edit the pack, the docs
+checks, `probe_sundered_backend` and `test_terrain_shape_t149` were re-run.
 
 - import (`$GODOT --headless --path game --import`): exit 0, 0 ERROR lines.
 - `--lint-sets`: OK (834 names declared, 887 runnable tests on disk, 53
@@ -298,19 +306,28 @@ the web pack, the gates and the tests below were re-run.
   bytes** (+31,912 over T146's 36,417,664), sha256
   `976454f1a4cc39fb28933639debdba46335019ea82ec50f43c5ec91a6cd16c5f`.
 - `scripts/test_select.sh --explain --files <changed files>`: smoke, world,
-  data, economy (and `all` for `scripts/testsets.conf`). The runner on those
-  four sets on the final tree was still running when the local work stopped
-  (124 tests passed, 0 failed, shared-VM contention); the PR CI run is the
-  full check.
+  data, economy (and `all` for `scripts/testsets.conf`). The local runner on
+  those four sets finished on the pre-merge tree with **332 passed, 1 failed**:
+  `probe_sundered_backend` (spawn dome worst delta 0.156 m, polar caps
+  4.615 m, home unchanged). Cause: the shape delta was applied on the analytic
+  path only, so the backend branch returned the un-shaped height. Fixed by
+  applying the delta on the backend branch too (same gate and fade);
+  `probe_sundered_backend` re-run **17/0** (worst delta 0.000000 m on the
+  spawn dome, polar caps and home samples) and `test_terrain_shape_t149`
+  34/0 again. The other checked tests were not re-run locally; the PR CI run
+  is the full check.
 - **After merging `origin/cairn` `733d6bc9`** (world lane round 19 T153,
   scale rounds 8 and 9 T151): one conflict in `labs/TASKS.md` (both
   sections kept), `scripts/testsets.conf` auto-merged; import exit 0 (0
   ERROR), `--lint-sets` OK, `task_ids.py check` OK (114 rows, max T153),
   `check_docs_links.py` OK (409 files), `test_terrain_shape_t149` 34/0.
-  Web pack re-exported after the merge: **36,487,248 bytes** (+69,584 over
-  T146's 36,417,664), `web/game.pck.hash` =
-  `a3ba868ccee7ddabf38bfbe3ec8069a88290b91577e640fdee1d3e286b5ecf33`
-  (pre-merge 36,449,576 bytes,
+  Web pack re-exported after the merge and the backend-branch fix:
+  **36,487,152 bytes** (+69,488 over T146's 36,417,664),
+  `web/game.pck.hash` =
+  `5522d4a87708efaf0a751abee24addb231f355886b9eab73b736174fa9867c36`
+  (before the backend fix 36,487,248 bytes,
+  `a3ba868ccee7ddabf38bfbe3ec8069a88290b91577e640fdee1d3e286b5ecf33`;
+  pre-merge 36,449,576 bytes,
   `976454f1a4cc39fb28933639debdba46335019ea82ec50f43c5ec91a6cd16c5f`).
   `check:data`, codex graph, `verify:codex`, `tsc` and tresridge ran before
   the merge; the merged commits touch no data record, TS file or

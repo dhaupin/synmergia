@@ -17419,6 +17419,10 @@ uniforms and the three other shaders have 0; `GRASS_BUDGET_MS` stays 3.0.
    (rivers stepped uphill 4.88 m) and `test_julia_terrain`; a `river_channel`
    call inside the delta recursed (stack overflow) and was replaced by the
    path-only fade. Final: worst river up-step 0.23 m, Julia parity PASS.
+   The delta also rides the backend branch of `_terrain_height_base_nowrap`
+   (same gate and fade), so `probe_sundered_backend` compose samples stay
+   law-native: spawn dome 41, polar caps 50, home 3, worst delta 0.000000 m
+   (before the fix 0.156 m / 4.615 m).
 2. **SPLAT + ROCK + WATER.** Outcrop patches expose bare rock (0.93 steep /
    0.75 top against 0.52 on plain steep ground; grass shares given back to
    rock); `u_beach_strip` / `u_beach_strip_m` 1.4 m sand band above the sea
@@ -17489,18 +17493,24 @@ uniforms and the three other shaders have 0; `GRASS_BUDGET_MS` stays 3.0.
    passed. Web pack re-exported after the fix: 36,449,576 bytes (+31,912),
    sha256
    `976454f1a4cc39fb28933639debdba46335019ea82ec50f43c5ec91a6cd16c5f`.
-   `test_select.sh --files`: smoke world data economy; the runner on those
-   four sets was still running when the local work stopped (86+ passed, 0
-   failed); PR CI is the full check. The frames and section 5 receipts were
+   `test_select.sh --files`: smoke world data economy; the local runner on
+   those four sets finished on the pre-merge tree with 332 passed, 1 failed
+   (`probe_sundered_backend`: spawn dome worst delta 0.156 m, polar caps
+   4.615 m - the delta was missing on the backend branch; fixed, re-run
+   17/0 with worst delta 0.000000 m, and `test_terrain_shape_t149` 34/0
+   again). The other checked tests were not re-run locally; PR CI is the
+   full check. The frames and section 5 receipts were
    taken before the fade fix (spawn/hill/lake sit in the zero-delta gate).
    Merged `origin/cairn` `733d6bc9` (world lane round 19 T153, scale rounds
    8-9 T151): one conflict in `labs/TASKS.md` (both kept), `testsets.conf`
    auto-merged; import 0 errors, `--lint-sets` OK, task ids OK (114 rows,
    max T153), docs links OK (409 files), `test_terrain_shape_t149` 34/0.
-   Pack re-exported after the merge: 36,487,248 bytes (+69,584),
-   `web/game.pck.hash`
-   `a3ba868ccee7ddabf38bfbe3ec8069a88290b91577e640fdee1d3e286b5ecf33`
-   (pre-merge 36,449,576 bytes,
+   Pack re-exported after the merge and the backend-branch fix: 36,487,152
+   bytes (+69,488 over T146's 36,417,664), `web/game.pck.hash`
+   `5522d4a87708efaf0a751abee24addb231f355886b9eab73b736174fa9867c36`
+   (before the backend fix 36,487,248 bytes,
+   `a3ba868ccee7ddabf38bfbe3ec8069a88290b91577e640fdee1d3e286b5ecf33`;
+   pre-merge 36,449,576 bytes,
    `976454f1a4cc39fb28933639debdba46335019ea82ec50f43c5ec91a6cd16c5f`).
 7. **STILL SHORT.** The cliff/valley frames read as a smooth shaded
    grey-blue hillside, not layered cracked rock: the near splat patch (60 m)

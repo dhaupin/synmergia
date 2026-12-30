@@ -926,6 +926,11 @@ static func _terrain_height_base_nowrap(dir: Vector3, world_seed: PackedByteArra
 		if not is_finite(bk):
 			bk = 0.0  # rogue backend: the law stays total (plaza-flat fall-through)
 		var bh: float = minf(bk, TERRAIN_MAX)
+		# T149: the shape detail rides the backend field too, so a backend that
+		# serves the natural field composes to the law-native height (the
+		# sundered compose law: spawn dome, poles and home unchanged).
+		if _shape_bypass == 0 and bh > sea + 0.45:
+			bh = minf(bh + shape_delta(d, world_seed, bh, sea), TERRAIN_MAX)
 		# The island's lower ramp reads a shelf-floor number; under a
 		# backend the analytic seafloor noise is not ours to read, so
 		# the ramp blends from the flat nominal floor.

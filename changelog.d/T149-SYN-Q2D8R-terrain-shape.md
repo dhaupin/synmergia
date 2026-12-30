@@ -51,11 +51,19 @@
   `KELP_MAX_DEPTH`) and adds light shafts (`u_light_shafts` 0.62,
   `u_shaft_color`) drifting across the deep band.
 - **Web pack.** `web/game.pck` re-exported after merging `cairn` `733d6bc9`
-  (world lane round 19 T153, scale rounds 8 and 9 T151): 36,487,248 bytes
-  (+69,584 over T146's 36,417,664), sha256
-  `a3ba868ccee7ddabf38bfbe3ec8069a88290b91577e640fdee1d3e286b5ecf33`
-  (pre-merge 36,449,576 bytes,
+  (world lane round 19 T153, scale rounds 8 and 9 T151) and after the
+  backend-branch fix: 36,487,152 bytes (+69,488 over T146's 36,417,664),
+  sha256
+  `5522d4a87708efaf0a751abee24addb231f355886b9eab73b736174fa9867c36`
+  (before the backend fix 36,487,248 bytes,
+  `a3ba868ccee7ddabf38bfbe3ec8069a88290b91577e640fdee1d3e286b5ecf33`;
+  pre-merge 36,449,576 bytes,
   `976454f1a4cc39fb28933639debdba46335019ea82ec50f43c5ec91a6cd16c5f`).
+- **Shape detail under a backend.** The delta rides the backend branch of
+  `_terrain_height_base_nowrap` too (same gate and fade), so a backend that
+  serves the natural field composes to the law-native height:
+  `probe_sundered_backend` 17/0 (spawn dome 41, polar caps 50, home 3
+  samples, worst delta 0.000000 m; before the fix 0.156 m / 4.615 m).
 - **Rivers keep their corridors.** `shape_delta` fades to zero on a river
   centreline and within `SHAPE_RIVER_FADE_M` 24 m, full past
   `SHAPE_RIVER_CLEAR_M` 220 m (`_river_shape_fade`, sector-cached, reads the
