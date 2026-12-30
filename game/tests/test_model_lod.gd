@@ -108,8 +108,10 @@ func _run() -> void:
 	# HouseData.interior_model_path names them). 104 -> 103 with the round-10
 	# dead-reader cut of the unused block_ref_cube calibration block
 	# (T141-SYN-M8BQZ; the Blender smoke test now stages its cube outside
-	# data/models).
-	_assert(records.size() == 103, "registry holds the 103 shipped records (got %d)" % records.size())
+	# data/models). 103 -> 114 with the eleven mount models (mount_* in
+	# mounts/, art/models round 1: sculta-authored, MountData.model_path
+	# names each one through the mounts path edge).
+	_assert(records.size() == 114, "registry holds the 114 shipped records (got %d)" % records.size())
 	var bad := 0
 	for m in records:
 		var errs: PackedStringArray = m.validate()

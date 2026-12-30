@@ -1,11 +1,16 @@
 ## MailService - durable player mail, parcels, cash on delivery and expiry
-## (T130-SYN-FTCCZ).
+## (T130-SYN-FTCCZ; named durable store T159-SYN-N168D).
 ##
 ## Built on the receipt pattern from housing (T127-SYN-1RD7A): every mailbox,
-## every mail record and every receipt lives under ONE DictStore key, so a
-## send, a claim or an expiry is written on one side of a crash. Refusals write
-## a durable receipt (readable by both parties) and never change a mailbox,
+## every mail record and every receipt lives in ONE DictStore, so a send, a
+## claim or an expiry is written on one side of a crash. Refusals write a
+## durable receipt (readable by both parties) and never change a mailbox,
 ## a purse or a bag.
+##
+## The store is the NAMED "mail" store, not the unnamed "default" one: the
+## default store is plain memory on the memory backend, so a mailbox written
+## there died with the client process. The whole book travels in ONE
+## `save_batch` per event (mailboxes + receipts), which is one snapshot write.
 ##
 ## A mailbox is named by the player id (the mailbox read is `list_mailbox(id)`),
 ## holds a letter, an attached item parcel, an optional cash amount and an
@@ -25,6 +30,8 @@ const MAILBOXES_KEY: String = "mail:mailboxes"
 ## One key for the receipt book (newest last), kept apart so a refusal never
 ## touches a mailbox record.
 const RECEIPTS_KEY: String = "mail:receipts"
+## The named store the two keys live in (registered durable in BackendFactory).
+const STORE_NAME: String = "mail"
 const MAX_RECEIPTS: int = 200
 ## The most unclaimed mail one mailbox can hold. A returned parcel always comes
 ## back, so a return may stand one over the cap rather than drop a thing.
@@ -73,8 +80,7 @@ var _test_now: int = -1
 var _test_overrides: Dictionary = {}
 
 func _ready() -> void:
-	_load_mailboxes()
-	_load_receipts()
+	_load_all()
 	process_expiry()
 	GameLog.info("MailService ready (%d mailbox(es), %d receipt(s))" % [_mailboxes.size(), _receipts.size()])
 
@@ -134,11 +140,13 @@ func refusal_words(code: String) -> String:
 ## STORAGE
 ## ------------------------------------------------------------------
 
-func _save_mailboxes() -> void:
-	DictStore.new().set_kv(MAILBOXES_KEY, _mailboxes)
+func _store() -> DictStore:
+	return DictStore.new(STORE_NAME)
 
-func _save_receipts() -> void:
-	DictStore.new().set_kv(RECEIPTS_KEY, _receipts)
+## ONE write per event: the mailbox book and the receipt book travel in one
+## batched write, so a send, a claim or an expiry lands whole or not at all.
+func _commit() -> void:
+	_store().save_batch({MAILBOXES_KEY: _mailboxes, RECEIPTS_KEY: _receipts})
 
 func _normalize_parcel(raw) -> Array:
 	var out: Array = []
@@ -180,10 +188,15 @@ func _normalize_mail(raw: Dictionary) -> Dictionary:
 	mail["expiry_receipt_id"] = int(raw.get("expiry_receipt_id", 0))
 	return mail
 
-func _load_mailboxes() -> void:
+## ONE batched read: the key list and one get_many, mirroring _commit.
+func _load_all() -> void:
+	var bag: Dictionary = _store().get_many([MAILBOXES_KEY, RECEIPTS_KEY])
+	_load_mailboxes(bag.get(MAILBOXES_KEY, null))
+	_load_receipts(bag.get(RECEIPTS_KEY, null))
+
+func _load_mailboxes(raw: Variant) -> void:
 	_mailboxes.clear()
 	_next_mail_id = 1
-	var raw: Variant = DictStore.new().get_kv(MAILBOXES_KEY, null)
 	if raw is Dictionary and (raw as Dictionary).has("mailboxes"):
 		raw = (raw as Dictionary)["mailboxes"]
 	if not (raw is Dictionary):
@@ -201,10 +214,9 @@ func _load_mailboxes() -> void:
 					_next_mail_id = maxi(_next_mail_id, int(mail["id"]) + 1)
 		_mailboxes[str(holder)] = list
 
-func _load_receipts() -> void:
+func _load_receipts(raw: Variant) -> void:
 	_receipts.clear()
 	_next_receipt_id = 1
-	var raw: Variant = DictStore.new().get_kv(RECEIPTS_KEY, null)
 	if raw is Dictionary:
 		raw = (raw as Dictionary).get("receipts", [])
 	if not (raw is Array):
@@ -366,7 +378,6 @@ func _write_receipt(kind: String, ok: bool, reason: String, sentence: String,
 	_receipts.append(receipt)
 	while _receipts.size() > MAX_RECEIPTS:
 		_receipts.pop_front()
-	_save_receipts()
 	return receipt
 
 func _refusal(code: String, kind: String, actor_id: String, counterparty_id: String = "",
@@ -374,6 +385,7 @@ func _refusal(code: String, kind: String, actor_id: String, counterparty_id: Str
 	var sentence := str(MAIL_WORDS.get(code, "The mail action was refused."))
 	var receipt := _write_receipt(kind, false, code, sentence, mail_id, actor_id,
 		counterparty_id, sender_id, recipient_id, extra)
+	_commit()
 	return {"ok": false, "reason": code, "sentence": sentence, "mail_id": mail_id,
 		"receipt": receipt, "receipt_id": int(receipt["id"])}
 
@@ -582,7 +594,7 @@ func process_expiry() -> Array:
 		returned_ids.append(mail_id)
 		mail_returned.emit(sender_id, mail_id)
 	if changed:
-		_save_mailboxes()
+		_commit()
 	return returned_ids
 
 
@@ -695,7 +707,6 @@ func send_mail(player, recipient_id: String, subject: String, letter: String,
 	}
 	_next_mail_id += 1
 	_mailbox(to_id).append(mail)
-	_save_mailboxes()
 	var sentence := "%s sent mail #%d to %s." % [_display_name(sender_id, player), int(mail["id"]), to_id]
 	var receipt := _write_receipt("send", true, "", sentence, int(mail["id"]),
 		sender_id, to_id, sender_id, to_id, {
@@ -707,7 +718,7 @@ func send_mail(player, recipient_id: String, subject: String, letter: String,
 			"cod_price": cod_price,
 		})
 	mail["sent_receipt_id"] = int(receipt["id"])
-	_save_mailboxes()
+	_commit()
 	mail_sent.emit(sender_id, to_id, int(mail["id"]))
 	return {"ok": true, "reason": "", "sentence": sentence, "mail_id": int(mail["id"]),
 		"mail": mail.duplicate(true), "receipt": receipt, "receipt_id": int(receipt["id"])}
@@ -831,7 +842,6 @@ func claim_mail(player, mail_id: int) -> Dictionary:
 	# Keep the parcel/cash fields on the claimed record for the read-back.
 	mail["status"] = "claimed"
 	mail["claimed_at"] = _now()
-	_save_mailboxes()
 	var sentence := "%s claimed mail #%d from %s%s." % [
 		_display_name(holder_id, player), mail_id, sender_id,
 		(" and paid %d gold" % gold_moved) if gold_moved > 0 else ""]
@@ -839,7 +849,7 @@ func claim_mail(player, mail_id: int) -> Dictionary:
 		holder_id, counterparty, sender_id, recipient_id,
 		_merge(extra_base, {"gold_moved": gold_moved}))
 	mail["claim_receipt_id"] = int(receipt["id"])
-	_save_mailboxes()
+	_commit()
 	mail_claimed.emit(holder_id, mail_id, gold_moved)
 	return {"ok": true, "reason": "", "sentence": sentence, "mail_id": mail_id,
 		"mail": mail.duplicate(true), "gold_moved": gold_moved,

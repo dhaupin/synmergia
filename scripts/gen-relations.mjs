@@ -868,6 +868,18 @@ const PATH_EDGES = [
     pattern: 'res://data/models/props/<model>.glb',
     required: true,
   },
+  {
+    // A mount's ridden body (art/models round 1). Required: the field existed
+    // with ZERO readers and every record left it empty, so no mount rendered a
+    // model at all. The pattern keeps the mount family's own model directory,
+    // because a mount is not a prop.
+    family: 'mounts',
+    field: 'model_path',
+    target: 'models',
+    kind: 'virtual',
+    pattern: 'res://data/models/mounts/<model>.glb',
+    required: true,
+  },
 ];
 
 // A path edge pattern's <stem> maps to a declared family.

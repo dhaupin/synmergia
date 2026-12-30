@@ -62,10 +62,12 @@
 - **Graph/data:** added `npc_offerings.faction_id -> factions` and
   `reputation_sources.{faction_id,npc_id,item_id,lore_source_id}`; removed the
   `faction_neutral` leaf entry since it now has incoming offering edges. No new
-  leaf manifest entry is needed (sources have outgoing edges). Relations: 61
-  families, 142 edges + 3 path + 1 deep (146), 0 baselines, 103 leaves.
-  Codex graph: 1585 records, 5749 edges, 103 orphans/leaves, 0 dangling;
-  family hash `fe49b11e616f3a47f9dcd536ac0112bac9d515fddcea788b69897982fab30ca6`.
+  leaf manifest entry is needed (sources have outgoing edges). After merging
+  current `cairn` (mount-models lane, `9c71367f`): Relations 61 families, 142
+  edges + 4 path + 1 deep (147), 0 baselines, 103 leaves. Codex graph: 1596
+  records, 5760 edges, 103 orphans/leaves, 0 dangling; family hash
+  `3c80ae5769a3b65d1ffde2ebe6aecfb64dd4c0bee9c5e29a047fc317ca1316fa`; edge
+  hash `e46d7deb0565e47df6a3ebca0388336c18a4cd5b2fe816b6eb4e8ef09d1d5670`.
 - **Receipts and frames:** new `test_world_factions.gd` (64/0) and updated
   `test_faction_panel.gd` (47/0); `test_quest_availability.gd` (16/0) now picks
   an ungated level-1 quest since faction-gated quests exist. New `probe_faction_frames.gd` (20/0) saves 7

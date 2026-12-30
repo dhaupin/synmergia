@@ -246,21 +246,26 @@ catalog and refusal do not depend on gold).
   it (the graph says it is no longer a leaf). No new leaf is declared: the
   eight reputation sources have outgoing edges, so they are linked records, not
   orphans/leaves. `leaf_manifest.json` now has 103 leaves (104 - 1).
-- `relations.json`: **61 families, 142 edges + 3 path edges + 1 deep edge =
-  146**, 0 baselines, 103 declared leaves. `relation_families.gd` regenerated.
-- `test_data_graph_receipt.gd`: FAMILY_COUNT 61, EDGE_COUNT 146, LEAF_COUNT
+- `relations.json`: **61 families, 142 edges + 4 path edges + 1 deep edge =
+  147**, 0 baselines, 103 declared leaves. `relation_families.gd` regenerated.
+  (The branch merged current `cairn` at `9c71367f` before the final pins: the
+  mount-models lane added 11 records and the `mounts.model_path` path edge, so
+  the merged graph is 61 families / 1596 records / 5760 Codex edges.)
+- `test_data_graph_receipt.gd`: FAMILY_COUNT 61, EDGE_COUNT 147, LEAF_COUNT
   103; family hash
   `78e578e6c7c51c165c8c548cd8ea2522ffb09edc6addc71292b6e8219f0f939c`; edge
-  hash `e6838cd4f78d05c61b7c1811113918406b2084206cb41bf62e3fd34ac0925750`.
-- `test_data_graph_walker.gd`: 61 families / 146 edges.
-- Codex graph: **61 families, 1585 records, 5749 edges, 103 orphans / 103
+  hash `e46d7deb0565e47df6a3ebca0388336c18a4cd5b2fe816b6eb4e8ef09d1d5670`.
+- `test_data_graph_walker.gd`: 61 families / 147 edges (4 path edges + 1 deep).
+- Codex graph: **61 families, 1596 records, 5760 edges, 103 orphans / 103
   leaves, 0 check-first, 0 dangling, 0 baselines**; family hash
-  `fe49b11e616f3a47f9dcd536ac0112bac9d515fddcea788b69897982fab30ca6`; orphan
+  `3c80ae5769a3b65d1ffde2ebe6aecfb64dd4c0bee9c5e29a047fc317ca1316fa`; orphan
   hash `c1fc326b9df37282fbac90e795dd32e5afb3a59717f2e6095f019dbb5c1bd88e`;
   leaf hash `00d87655f52dff00d855f34c102e06eb57a3e77329f097dbfd24cb02e06956d6`.
-  Updated `scripts/test_codex_graph.mjs` totals/leaf counts/hashes and the
-  banker and wolf relationship pins (new TALK/KILL objective edges), and
-  `scripts/verify_codex.mjs` embedded-leaf count 103.
+  Updated `scripts/test_codex_graph.mjs` totals/leaf counts/hashes, the
+  banker and wolf relationship pins (new TALK/KILL objective edges), and the
+  path-edge assertion (4: three props patterns from before plus the mounts
+  virtual path from `cairn`); `scripts/verify_codex.mjs` embedded-leaf count
+  103.
 - `npm run sync:data` updated `src/data/godot_data.json` (new
   `reputation_sources` category of 8, 4 quartermaster NPCs/offerings/dialogues,
   6 quests, changed factions/lore/zones/dialogues; quests 73 -> 79).
@@ -269,7 +274,7 @@ catalog and refusal do not depend on gold).
 ## 9. Gates
 
 - godot import: PASS (`--headless --import`, exit 0).
-- smoke set: PASS 25/0.
+- smoke set: PASS 26/0.
 - focused tests: PASS 25/25 names (24 passed in one run; the one failure,
   `test_quest_availability`, was fixed as described in section 7 and then
   passed 16/0).
@@ -279,17 +284,19 @@ catalog and refusal do not depend on gold).
 - `npm run test:codex-graph`: PASS 17/0.
 - `npm run verify:codex`: PASS 19/0.
 - tresridge lint `game/data --decl game/data/relations.json`: **61 families,
-  1585 records, 5655 edges, 0 violations, 0 warnings**.
-- tresridge graph `--against` round-24 base: **5 added, 0 removed, 0 changed,
-  1 not inferable** (the known `achievements.required_achievements` rule).
+  1596 records, 5655 edges, 0 violations, 0 warnings**.
+- tresridge graph `--against` round-24 base: **5 added, 1 removed, 0 changed,
+  1 not inferable** (the known `achievements.required_achievements` rule; the
+  removed edge is `gates.key_mounts -> mounts`, replaced by the mounts lane
+  from `cairn`).
 - `tsc --noEmit`: PASS.
-- docs links (`scripts/check_docs_links.py`): PASS (423 files); docs graph
+- docs links (`scripts/check_docs_links.py`): PASS (431 files); docs graph
   (`npm run check:docs-graph`): PASS (61 families, 142 edges + 3 path + 1
   deep, 0 baselines).
 - `python3 scripts/task_ids.py check`: PASS (114 rows, max T160).
-- runner `--lint-sets`: PASS (840 names declared, 897 runnable tests on disk,
-  57 pinned untriaged).
-- web export: PASS (`Web Default` pack written, 36,781,184 bytes; deleted after
+- runner `--lint-sets`: PASS (843 names declared, 901 runnable tests on disk,
+  58 pinned untriaged).
+- web export: PASS (`Web Default` pack written, 37,096,220 bytes; deleted after
   the check).
 
 ## 10. What a human should check in a running client

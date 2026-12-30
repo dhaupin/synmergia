@@ -16,6 +16,9 @@
 # through DialogService, the deed sealed through the real HousingService door.
 extends SceneTree
 
+const StoreProbe = preload("res://tests/store_probe.gd")
+const HOUSING_SVC := "res://core/services/housing_service.gd"
+
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
 
 ## A local body for the deed receipt: the housing door and DialogService both
@@ -246,7 +249,7 @@ func _run() -> void:
 	var house_svc = Svc.new()
 	house_svc.name = "LoreHeraldDeedHousingSvc"
 	root.add_child(house_svc)
-	DictStore.new().set_kv("housing:owned", {})
+	StoreProbe.of(HOUSING_SVC).set_kv("housing:owned", {})
 	house_svc.clear_test_state()
 	house_svc._ensure_catalog()
 	if pm != null and pm.has_method("set_local_player"):
@@ -282,7 +285,7 @@ func _run() -> void:
 	_check(deep_n2 == HERALD_DEEP_N2 and deep_n2 != base_n2,
 		"the Herald's second deep answer changes on a held deed")
 	# Deed lost: both answers return to the authored lines.
-	DictStore.new().set_kv("housing:owned", {})
+	StoreProbe.of(HOUSING_SVC).set_kv("housing:owned", {})
 	dlg.reset_talk_memory()
 	dlg.start_dialogue("npc_concord_herald", "concord_herald_intro")
 	dlg.select_choice(0)
@@ -295,7 +298,7 @@ func _run() -> void:
 	dlg.end_dialogue()
 	_check(lost_n1 == base_n1 and lost_n2 == base_n2,
 		"the Herald's deep answers fall back when the deed is gone")
-	DictStore.new().set_kv("housing:owned", {})
+	StoreProbe.of(HOUSING_SVC).set_kv("housing:owned", {})
 	if pm != null and pm.has_method("set_local_player"):
 		pm.set_local_player(null)
 	house_svc.queue_free()

@@ -383,7 +383,7 @@ Every column below comes from the declaration the runtime, the loader, the
 data-graph walker and the web Codex read. A reference edge must resolve in the
 tree; a `literal` field is explicitly not a reference.
 
-### 4.1 Declared references (135)
+### 4.1 Declared references (136)
 
 | Family | Field | Kind | Target | Required |
 |---|---|---|---|---|
@@ -457,6 +457,7 @@ tree; a `literal` field is explicitly not a reference.
 | `mounts` | `currency_id` | ref | `currencies` | yes |
 | `mounts` | `faction_id` | ref | `factions` | yes |
 | `mounts` | `hitbox_profile_id` | ref | `hitbox_profiles` | yes |
+| `mounts` | `model_path` | virtual | `models` | yes |
 | `mounts` | `movement_profile_id` | ref | `movement_profiles` | yes |
 | `mounts` | `source_ref` | ref | `loot_tables` | yes |
 | `mysteries` | `gate_act_id` | ref | `acts` | yes |

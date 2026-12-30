@@ -5,8 +5,12 @@ extends Node
 const QoSService = preload("res://core/autoload/qos_service.gd")
 
 ## The durable deed book the housing service writes (`housing:owned`).
-## Dialogue reads the same store instead of keeping a copy or new state.
+## Dialogue reads the same store instead of keeping a copy or new state -- and
+## it asks the SERVICE where that store lives, because a reader that spells the
+## unnamed "default" store reads a different book the moment housing names one
+## (T159-SYN-N168D: the Herald's deep answers stopped seeing a held deed).
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
+const HousingSvc = preload("res://core/services/housing_service.gd")
 
 ## Tree-safe GameLog lookup (script-mode-safe; the bare identifier
 ## fails compile when autoloads are absent -- script mode has no autoloads).
@@ -250,7 +254,7 @@ func _local_deed_plot() -> String:
 	var pid := get_local_player_id()
 	if pid == "":
 		return ""
-	var raw: Variant = DictStore.new().get_kv("housing:owned")
+	var raw: Variant = DictStore.new(str(HousingSvc.STORE_NAME)).get_kv("housing:owned")
 	if not (raw is Dictionary):
 		return ""
 	var plots: Array = (raw as Dictionary).keys()

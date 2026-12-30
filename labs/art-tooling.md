@@ -249,6 +249,18 @@ No API key for any third-party image service is set in the workspace env.
   `labs/reports/T106-SYN-M9F66-icons-equipment_{a,b,c,d}.png` and
   `labs/reports/T106-SYN-M9F66-icons-fix.png`.
 
+- **Seventh wave (2026-12-30, T159-SYN-RAMPF):** the eleven mount models, the
+  first `mounts` family. Built with the same sculta recipe (`box`/`cone`/
+  `bevel`), imported with `scripts/model_import.sh <glb> <id> mounts`. Every
+  mount pivots at its base with `+Y` up and `-Z` forward (the head) and carries
+  a saddle pad whose top is `attachment_points.seat_driver` = 1.35 m, so one
+  seat number serves a quadruped, a winged moth and a whale howdah. Lessons:
+  `bevel` needs a unit-box source, so a saddle pad is a scaled box on the back
+  rather than a bevelled slab; a wide short `cone` reads as a tower, not a
+  limb, so legs are `box` segments with a `cone` hoof; hand-tuning two or three
+  cones tapers a tail more cheaply than a sweep. Four-view contact sheets per
+  model: `labs/reports/T159-SYN-RAMPF-mount_<name>.png`.
+
 ## 3. Blender (context)
 
 Blender 4.5.18 LTS is installed at

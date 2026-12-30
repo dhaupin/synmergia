@@ -271,8 +271,8 @@ test('graph report totals and family counts match the generated declaration', ()
   const decl = loadDeclaration(DECLARATION);
   assert.deepEqual(report.totals, {
     families: 61,
-    records: 1585,
-    edges: 5749,
+    records: 1596,
+    edges: 5760,
     orphans: 103,
     checkFirst: 0,
     leaves: 103,
@@ -294,7 +294,7 @@ test('graph report totals and family counts match the generated declaration', ()
   // Full family record/edge table, so any count drift fails.
   assert.equal(
     sha256(report.families.map((f) => [f.key, f.records, f.edges])),
-    'fe49b11e616f3a47f9dcd536ac0112bac9d515fddcea788b69897982fab30ca6',
+    '3c80ae5769a3b65d1ffde2ebe6aecfb64dd4c0bee9c5e29a047fc317ca1316fa',
   );
 });
 
@@ -434,8 +434,9 @@ test('new declared edges close monster skills, model paths, houses, achievements
   assert.deepEqual(relatedForEntry('achievements:ob_first_skill').incoming.map((g) => [g.family, g.links.map((l) => l.entryId)]), [
     ['achievements', ['achievements:ob_first_kill']],
   ]);
-  assert.equal(decl.pathEdges.length, 3);
-  assert.ok(decl.pathEdges.every((e) => e.kind === 'virtual' && e.pattern === 'res://data/models/props/<model>.glb'));
+  assert.equal(decl.pathEdges.length, 4);
+  assert.ok(decl.pathEdges.filter((e) => e.family !== 'mounts').every((e) => e.kind === 'virtual' && e.pattern === 'res://data/models/props/<model>.glb'));
+  assert.ok(decl.pathEdges.some((e) => e.family === 'mounts' && e.field === 'model_path' && e.target === 'models' && e.kind === 'virtual' && e.pattern === 'res://data/models/mounts/<model>.glb'));
   assert.deepEqual(decl.deepEdges, [
     {
       family: 'dialogues',
