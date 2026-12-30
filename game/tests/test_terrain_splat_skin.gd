@@ -328,15 +328,16 @@ func _init() -> void:
 			and src.contains("set_shader_parameter(\"u_trail_count\"") and src.contains("set_shader_parameter(\"u_trail_a\"")
 			and src.contains("set_shader_parameter(\"u_trail_b\"") and src.contains("set_shader_parameter(\"u_trail_half\"")
 			and src.contains("set_shader_parameter(\"u_trail_origin\"") and src.contains("set_shader_parameter(\"u_trail_reach_m\""))
-	# TILE STATISTICS: every regenerated skin keeps its shipped brightness mean
-	# and carries its own large-scale drift (4x4 block contrast of the red
-	# channel) so a 6 m tile repeat stops reading as identical patches; snow
-	# stays calm (low contrast) after the whiteout lesson.
+	# TILE STATISTICS: T139 replaced the procedural tiles with seven scanned CC0
+	# PBR sets (resampled to 512 px, heights normalized), so the bands below are
+	# the measured brightness mean and 4x4 block drift of the SHIPPED scans.
+	# They pin the delivered sets (a re-export that washes out, darkens or
+	# over-contrasts a tile fails here). Snow stays calm and near-neutral.
 	var tile_bands: Dictionary = {
-		"grass": ["g", 123.0, 8.0, 5.0], "dirt": ["r", 112.0, 8.0, 3.0],
-		"rock": ["r", 121.0, 10.0, 2.0], "sand": ["r", 174.0, 8.0, 3.2],
-		"litter": ["r", 84.0, 8.0, 2.2], "scree": ["r", 138.0, 8.0, 1.8],
-		"snow": ["g", 207.0, 8.0, 1.5],
+		"grass": ["g", 127.0, 8.0, 1.0], "dirt": ["r", 113.5, 8.0, 2.5],
+		"rock": ["r", 130.5, 10.0, 3.0], "sand": ["r", 165.0, 8.0, 2.5],
+		"litter": ["r", 144.0, 8.0, 6.0], "scree": ["r", 110.0, 8.0, 5.0],
+		"snow": ["g", 165.5, 8.0, 1.5],
 	}
 	for t in skin_slots:
 		var st: Dictionary = _tile_stats(tex_dir + str(t) + ".png")
@@ -349,9 +350,9 @@ func _init() -> void:
 			not st.is_empty() and float(st.get("block_sd", 0.0)) >= float(band[3]))
 	var snow_st: Dictionary = _tile_stats(tex_dir + "snow.png")
 	var snow_mean: Vector3 = snow_st.get("mean", Vector3.ZERO)
-	_check("snow tile stays calm and cool (block sd %.2f <= 4.5, blue > green > red; mean %.1f/%.1f/%.1f)" % [float(snow_st.get("block_sd", 0.0)), snow_mean.x, snow_mean.y, snow_mean.z],
+	_check("snow tile stays calm and near-neutral white (block sd %.2f <= 4.5, blue >= red, bright; mean %.1f/%.1f/%.1f)" % [float(snow_st.get("block_sd", 0.0)), snow_mean.x, snow_mean.y, snow_mean.z],
 		not snow_st.is_empty() and float(snow_st.get("block_sd", 99.0)) <= 4.5
-			and snow_mean.z > snow_mean.y and snow_mean.y > snow_mean.x)
+			and snow_mean.z >= snow_mean.x and snow_mean.x > 150.0)
 	_check("clipmap: writes litter/scree weights in UV and the biome tint in CUSTOM0",
 		src.contains("set_uv(Vector2(") and src.contains("set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)")
 		and src.contains("set_custom(0, "))

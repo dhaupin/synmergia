@@ -1,9 +1,22 @@
-// THE SKY DOME (SkyLaw's rendered half): gradient + horizon haze + sun
-// halo/disc/dusk wash + two drifting cloud layers (cumulus banks with a lit
-// side and a silver lining, plus high cirrus wisps) + a colour-rich star field
-// with a faint galactic dust band. Every colour and weight is driven by the
-// uniforms `SkyLaw.apply(env, phase)` writes; the shader only paints them and
-// reads TIME for drift and twinkle, never a clock of its own.
+// THE SKY DOME (SkyLaw's rendered half).
+//
+// T139: the dome is now a single-scattering ATMOSPHERE first: a five-step view
+// ray through an exponential atmosphere with Rayleigh + Mie extinction and a
+// Henyey-Greenstein forward lobe, lit by the sun direction the ONE sky clock
+// hands in (`u_sun_dir`, SkyLaw.sun_direction). That is what makes noon blue
+// overhead and pale at the horizon, and low sun burn gold toward it.
+//
+// On top of the scattering the dome keeps the art-directed ramp (the painted
+// gradient is the night sky and the haze floor, and `u_scatter` cross-fades the
+// two: 1 through day and golden hour, 0 at deep night, set by
+// SkyLaw.scatter_weight), the sun halo/disc/dusk wash, the MOON glow driven by
+// the live moon (`u_moon_dir`, `u_moon_glow`, `u_moon_color` -- see
+// SkyLaw.apply_moon), a colour-rich star field with a galactic dust band, and
+// two drifting cloud layers (cumulus banks with a lit belly and silver lining,
+// plus high cirrus wisps). Every colour and weight is driven by the uniforms
+// `SkyLaw.apply(env, phase)` writes; the shader only paints them and reads TIME
+// for drift and twinkle, never a clock of its own. No texture sampler: the web
+// client (WebGL2) pays no extra texture unit.
 //
 // Every colour uniform is vec4 + source_color so GDScript hands it a Color.
 shader_type sky;
@@ -26,6 +39,14 @@ uniform float u_cloud_speed = 0.006;
 uniform float u_dusk = 0.0;
 uniform float u_haze = 0.30;
 uniform float u_star_richness = 1.0;
+// T139 atmosphere: the sun direction (unit, sky space; zero falls back to the
+// scene's LIGHT0_DIRECTION), the scattering weight (1 at day/golden hour, 0 at
+// deep night) and the moon's sky glow.
+uniform vec3 u_sun_dir = vec3(0.0);
+uniform float u_scatter = 1.0;
+uniform vec3 u_moon_dir = vec3(0.0);
+uniform float u_moon_glow = 0.0;
+uniform vec4 u_moon_color : source_color = vec4(0.62, 0.72, 0.95, 1.0);
 
 float _hash21(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -60,6 +81,59 @@ float _fbm(vec2 p) {
 	return v / norm;
 }
 
+// SINGLE-SCATTERING ATMOSPHERE (Rayleigh + Mie).
+// The planet radius is 800 scale heights (8 km each ~ 6371 km), the atmosphere
+// top 4.2 (~34 km) and the viewer 0.18 (~1.4 km) above the ground. Five view
+// samples integrate in-scatter toward the sun; each sample marches three
+// geometric steps toward the sun for its own transmittance. The view ray's
+// elevation is floored at 0.06 so the last degree of horizon keeps the pale
+// in-scatter colour instead of collapsing into the sun's red path; the haze
+// band below paints that last degree. SUN_E scales the sun's radiance into the
+// scene's linear range.
+vec3 _atmo_radiance(vec3 d, vec3 s) {
+	const float R = 800.0;
+	const float AT = 4.2;
+	const float CAM = 0.18;
+	const float SUN_E = 2.2;
+	vec3 ray = normalize(vec3(d.x, max(d.y, 0.06), d.z));
+	float rt = R + AT;
+	vec3 ro = vec3(0.0, R + CAM, 0.0);
+	float b = dot(ro, ray);
+	float c = dot(ro, ro) - rt * rt;
+	float tmax = -b + sqrt(max(b * b - c, 0.0));
+	float ds = tmax / 5.0;
+	vec3 beta_r = vec3(0.058, 0.135, 0.30);
+	vec3 beta_m = vec3(0.040, 0.039, 0.038);
+	float sy = max(s.y, 0.02);
+	float od = 0.0;
+	vec3 sum_r = vec3(0.0);
+	vec3 sum_m = vec3(0.0);
+	for (int i = 0; i < 5; i++) {
+		float t = (float(i) + 0.5) * ds;
+		vec3 p = ro + ray * t;
+		float hgt = max(p.y - R, 0.0);
+		float dens = exp(-hgt);
+		od += dens * ds;
+		float odl = 0.0;
+		float ls = 0.55;
+		float pl = p.y;
+		for (int j = 0; j < 3; j++) {
+			pl += sy * ls;
+			odl += exp(-max(pl - R, 0.0)) * ls;
+			ls *= 2.1;
+		}
+		vec3 sun_t = exp(-(beta_r + beta_m) * odl * 1.20);
+		vec3 view_t = exp(-(beta_r + beta_m) * od);
+		sum_r += sun_t * view_t * dens * ds;
+		sum_m += sun_t * view_t * dens * ds;
+	}
+	float mu = clamp(dot(ray, s), -1.0, 1.0);
+	float pr = 0.75 * (1.0 + mu * mu);
+	float g = 0.76;
+	float pm = (1.0 - g * g) / (4.0 * 3.14159265 * pow(max(1.0 + g * g - 2.0 * g * mu, 0.001), 1.5));
+	return SUN_E * (beta_r * pr * sum_r + beta_m * pm * sum_m);
+}
+
 void sky() {
 	vec3 d = normalize(EYEDIR);
 	float h = d.y;
@@ -77,15 +151,26 @@ void sky() {
 	col = mix(col, gcol, below);
 
 	// Sun: a tight disc inside a layered halo and a broad forward-scatter glow,
-	// daylight only. LIGHT0_DIRECTION is the scene's sun (SkySun owns the one
-	// DirectionalLight3D). A dusk wash warms the low sky on the sun's side even
-	// when the disc itself has dipped below the line.
-	vec3 sraw = LIGHT0_DIRECTION;
+	// daylight only. u_sun_dir is the clock's sun (SkyLaw.sun_direction); a bare
+	// material without it falls back to the scene's LIGHT0_DIRECTION. A dusk
+	// wash warms the low sky on the sun's side even when the disc has dipped.
+	vec3 sraw = length(u_sun_dir) > 0.001 ? u_sun_dir : LIGHT0_DIRECTION;
 	float sl = length(sraw);
 	vec3 sn = sl > 0.001 ? sraw / max(sl, 0.001) : vec3(0.0, 1.0, 0.0);
-	float sun_dot = 0.0;
+	float sun_dot = clamp(dot(d, sn), 0.0, 1.0);
+
+	// T139 ATMOSPHERE: physical scattering replaces the painted gradient
+	// through day and golden hour; u_scatter goes to 0 at deep night so the
+	// painted star sky and the moon carry the dark hours.
+	float sw = clamp(u_scatter, 0.0, 1.0) * (1.0 - below);
+	if (sw > 0.001) {
+		vec3 atmo = _atmo_radiance(d, sn);
+		// Soft shoulder so the low-sun forward lobe stays golden, not clipped.
+		atmo = atmo / (1.0 + atmo * 0.22);
+		col = mix(col, atmo, sw);
+	}
+
 	if (sl > 0.001) {
-		sun_dot = clamp(dot(d, sn), 0.0, 1.0);
 		float halo = pow(sun_dot, 420.0) * 0.85 + pow(sun_dot, 48.0) * 0.22 + pow(sun_dot, 9.0) * 0.085;
 		float disc = smoothstep(0.9986, 0.9996, sun_dot);
 		float lift = smoothstep(-0.10, 0.12, h);
@@ -96,9 +181,23 @@ void sky() {
 			low * (0.10 + 0.24 * u_dusk) * (0.25 + 0.75 * u_day));
 	}
 
+	// Moon: the live moon (SkyLaw.apply_moon) paints a silver-blue halo and a
+	// broad moonlit lift on its half of the night sky; u_moon_glow is 0 when no
+	// moon is up, so a moonless night is the stars alone.
+	if (u_moon_glow > 0.001 && length(u_moon_dir) > 0.001) {
+		vec3 mn = normalize(u_moon_dir);
+		float md = clamp(dot(d, mn), 0.0, 1.0);
+		float mhalo = pow(md, 900.0) * 1.25 + pow(md, 90.0) * 0.32 + pow(md, 10.0) * 0.09;
+		float mvis = u_moon_glow * smoothstep(-0.03, 0.16, h);
+		col += u_moon_color.rgb * mhalo * mvis * (0.35 + 0.65 * u_night);
+		col += u_moon_color.rgb * 0.045 * mvis * (0.55 + 0.45 * u_night);
+	}
+
 	// Stars: deep night only, sparse pinpoints with colour temperature, varied
 	// size and a faint dust band of unresolved stars above the horizon haze.
-	if (u_night > 0.02 && h > -0.01) {
+	// They fade with the scattering weight so a golden sunset has no stars.
+	float star_w = u_night * (1.0 - clamp(u_scatter, 0.0, 1.0));
+	if (star_w > 0.02 && h > -0.01) {
 		vec3 sp = d * 190.0;
 		vec3 cell = floor(sp);
 		float rnd = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
@@ -107,10 +206,10 @@ void sky() {
 		float star = smoothstep(0.30, 0.0, length(fp)) * step(0.9860 - 0.006 * u_star_richness, rnd);
 		float twinkle = 0.65 + 0.35 * sin(TIME * (1.2 + rnd2 * 1.6) + rnd * 60.0);
 		vec3 tint = mix(vec3(0.78, 0.87, 1.0), vec3(1.0, 0.88, 0.72), smoothstep(0.72, 1.0, rnd2));
-		col += tint * star * u_night * smoothstep(-0.01, 0.22, h) * twinkle * (0.55 + 0.5 * rnd2) * 0.95;
+		col += tint * star * star_w * smoothstep(-0.01, 0.22, h) * twinkle * (0.55 + 0.5 * rnd2) * 0.95;
 		float band = exp(-abs(dot(d, normalize(vec3(0.42, 0.28, 0.86)))) * 7.0);
 		float dust = _fbm(d.xz * 3.4 + vec2(d.y * 2.1, d.y * 1.3));
-		col += vec3(0.32, 0.40, 0.58) * band * dust * u_night * smoothstep(0.02, 0.35, h) * 0.10;
+		col += vec3(0.32, 0.40, 0.58) * band * dust * star_w * smoothstep(0.02, 0.35, h) * 0.10;
 	}
 
 	// Clouds: two camera-stable layers projected onto flat sky planes, drifting

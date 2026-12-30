@@ -60,6 +60,26 @@ license unless noted otherwise:
 - **Story art** (`game/data/art/src/generated/`, 31 WebP + `manifest.json`) holds 28 generated zone / world-boss / interior stills (made in-repo with AI image generation from the canon descriptions, style references cut from the concept sheets) and 3 interior crops from sheets 45-47. `scripts/gen_story_art.py` cuts the zone splashes, boss intro splashes and service interiors in `game/ui/textures/{zones,bosses,interiors}/`.
 - **Model screenshots** (`game/data/art/screenshots/`) are rendered from the in-repo Blender models; gameplay screenshots land in `game/captures/screenshots/`.
 
+### Scanned ground textures (CC0)
+
+The seven terrain skin slots in `game/data/textures/terrain/` are built from
+free **CC0** (public domain dedication) photogrammetry / PBR sets. No
+attribution is required by the licence; the sources are credited here anyway.
+Each set was resampled to 512 x 512 (Lanczos) and repacked for the splat
+shader (`<slot>.png` = sRGB albedo with the contrast-normalized heightmap in
+the alpha channel; `<slot>_n.png` = OpenGL +Y tangent-space normal, RGB).
+The 256 px `detail_n.png` micro-normal stays procedural.
+
+| Slot | Source set | Source | Licence |
+| --- | --- | --- | --- |
+| grass | Grass 007 | [ambientCG Grass007](https://ambientcg.com/a/Grass007) | CC0 1.0 |
+| dirt | Brown Mud Dry | [Poly Haven brown_mud_dry](https://polyhaven.com/a/brown_mud_dry) | CC0 1.0 |
+| rock | Rock Face 03 | [Poly Haven rock_face_03](https://polyhaven.com/a/rock_face_03) | CC0 1.0 |
+| sand | Sand 01 | [Poly Haven sand_01](https://polyhaven.com/a/sand_01) | CC0 1.0 |
+| litter | Forest Leaves 02 | [Poly Haven forest_leaves_02](https://polyhaven.com/a/forest_leaves_02) | CC0 1.0 |
+| scree | Rocks Ground 02 | [Poly Haven rocks_ground_02](https://polyhaven.com/a/rocks_ground_02) | CC0 1.0 |
+| snow | Snow 02 | [Poly Haven snow_02](https://polyhaven.com/a/snow_02) | CC0 1.0 |
+
 The **Synmergia name and logo** are covered by [TRADEMARK.md](./TRADEMARK.md)
 — the MIT license covers the code and assets, not the brand.
 

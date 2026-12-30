@@ -78,6 +78,17 @@ func _process(_delta: float) -> void:
 			float(moon.orbit_period_days), float(moon.orbit_phase_rad)])
 
 
+## The moon's direction in the sky (unit vector, ground -> moon). Exposed for
+## the sky law's moon glow (SkyLaw.apply_moon).
+func moon_direction() -> Vector3:
+	return _moon_dir
+
+
+## The synodic lit fraction in [0, 1] (0 = new moon, 1 = full).
+func lit_fraction() -> float:
+	return _phase_frac
+
+
 ## The moon's direction in the sky (unit vector). The orbital angle
 ## (the same _orbit_angle the gate math uses) sweeps the plane;
 ## inclination tips it about X; a slight Y squash keeps the disc in
@@ -278,15 +289,12 @@ void fragment() {
 "
 
 
-## Feed the shader the sun's CURRENT arc direction (sky_sun.gd's own
-## convention: dawn east at day phase 0, tilted 28 deg south).
+## Feed the shader the sun's CURRENT arc direction (SkyLaw.sun_direction: dawn
+## east at day phase 0, tilted 28 deg south of overhead at noon).
 func _update_terminator(epoch: float) -> void:
 	if _terminator_mat == null:
 		return
-	var sun_angle: float = TAU * fposmod(epoch, 1.0)
-	var dir := Vector3(cos(sun_angle), sin(sun_angle), 0.0)
-	var tilt := Basis(Vector3(0, 0, 1), deg_to_rad(-28.0))
-	_terminator_mat.set_shader_parameter("sun_dir", (tilt * dir).normalized())
+	_terminator_mat.set_shader_parameter("sun_dir", SkyLaw.sun_direction(fposmod(epoch, 1.0)))
 
 
 ## The moonlight: a dim, cool DirectionalLight that rides the moon's
