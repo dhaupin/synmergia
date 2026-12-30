@@ -12,8 +12,13 @@
 ## received, RSS and guest CPU ms (round 4: cpu_ms from /proc/self/stat over
 ## the run window, so the bytes/tick win can be read beside guest cost).
 ##
-## With --overcap=1 it is the one peer past the cap: it must connect at the
-## socket and be disconnected by the server's named refusal, never admitted.
+## With --overcap=1 it is the one peer past the cap: it meets the bounded join
+## queue. At a stationary full session it stays connected with no state until
+## the queue timeout refusal (the server sends the named RPC and disconnects
+## after 0.2 s); under churn it is promoted into a freed seat (proved only by
+## a world-state packet) and retries. Admission is never inferred from connect
+## time, and tiny SceneMultiplayer control frames (6-byte peer info, 53-byte
+## peer auth) do not count as state.
 ##
 ## Run it through `sh scripts/nm_scale_harness.sh`. Alone:
 ##   godot --headless --path game --script res://tests/support/nm_scale_client.gd \
@@ -24,6 +29,11 @@ extends SceneTree
 
 const JOIN_TIMEOUT_MS: int = 10000
 const POLL_DELAY_MS: int = 1
+## A world-state chunk packet is at least this big (the smallest scoped delta
+## payload + RPC framing is > 300 bytes; a refusal RPC for "server full (N
+## players)" is < 100 bytes). SceneMultiplayer control frames (6-byte peer
+## info, ~53-byte peer auth) are far below it and are not state.
+const STATE_PKT_MIN: int = 128
 
 var _port: int = 18320
 var _peers_count: int = 8
@@ -53,9 +63,13 @@ var _join_latencies: Array = []
 var _connect_latencies: Array = []
 var _overcap_connected: bool = false
 var _overcap_refused: bool = false
-## How many over-cap attempts the server admitted into a momentary churn gap
+## How many over-cap attempts the server admitted into a freed churn seat
 ## (each was dropped again at once so the peer could retry at the cap).
 var _overcap_admitted_attempts: int = 0
+## Longest time an over-cap attempt spent connected before it was admitted
+## (state heard) or refused (server disconnect with no state): the join queue
+## wait, about join_queue_timeout_ms (+0.2 s disconnect grace) on a timeout.
+var _overcap_wait_ms_max: int = 0
 
 
 func _initialize() -> void:
@@ -89,6 +103,7 @@ func _run() -> void:
 			"admitted": false,
 			"state_since_ms": Time.get_ticks_msec(),
 			"connect_start_ms": 0,
+			"connected_at_ms": 0,
 			"dwell_ms": 4500 + (global_i * 137) % 1500,
 			"gap_ms": 100 if _overcap else 250 + (global_i * 53) % 250,
 		})
@@ -104,7 +119,6 @@ func _run() -> void:
 			_slots[i]["state_since_ms"] = open_ms - gap + i * _stagger_ms
 
 	var connected_once: int = 0
-	var overcap_start_ms: int = 0
 	while Time.get_ticks_msec() < end_ms:
 		await process_frame
 		var now: int = Time.get_ticks_msec()
@@ -118,25 +132,23 @@ func _run() -> void:
 					var pkt: PackedByteArray = peer.get_packet()
 					_packets += 1
 					_bytes += pkt.size()
-					heard = true
+					# Tiny SceneMultiplayer control frames are not world state.
+					if pkt.size() >= STATE_PKT_MIN:
+						heard = true
 			var state: String = str(slot.get("state", "gap"))
 			if state == "connect" and peer != null:
 				var status: int = peer.get_connection_status()
 				if status == MultiplayerPeer.CONNECTION_CONNECTED:
 					slot["state"] = "connected"
 					slot["admitted"] = false
+					slot["connected_at_ms"] = now
 					_connect_latencies.append(now - int(slot.get("connect_start_ms", now)))
 					if _overcap:
 						_overcap_connected = true
-						overcap_start_ms = now
 						slot["state_since_ms"] = now
 				elif status == MultiplayerPeer.CONNECTION_DISCONNECTED \
 						or now - int(slot.get("connect_start_ms", now)) >= JOIN_TIMEOUT_MS:
-					if _overcap:
-						# The server closed the over-cap peer before it was ever
-						# admitted: that is the refusal (it never hears state).
-						_overcap_refused = true
-					else:
+					if not _overcap:
 						_failures += 1
 					_close_slot(slot)
 					slot["state"] = "gap"
@@ -144,9 +156,15 @@ func _run() -> void:
 			elif state == "connected" and peer != null:
 				var status2: int = peer.get_connection_status()
 				if status2 != MultiplayerPeer.CONNECTION_CONNECTED:
-					# The server dropped us (an over-cap refusal does this).
-					if _overcap and _overcap_connected:
-						_overcap_refused = true
+					if _overcap:
+						# Queued peer refused on the queue timeout (or a full queue):
+						# the server sent its named refusal RPC and disconnected
+						# before any state arrived. Admission is proved only below.
+						if not bool(slot.get("admitted", false)):
+							_overcap_refused = true
+							var refused_wait: int = now - int(slot.get("connected_at_ms", now))
+							if refused_wait > _overcap_wait_ms_max:
+								_overcap_wait_ms_max = refused_wait
 					elif not bool(slot.get("admitted", false)):
 						# Connected at the socket but dropped before we heard state:
 						# never admitted.
@@ -154,12 +172,23 @@ func _run() -> void:
 					_leave_slot(slot, now)
 					continue
 				if _overcap:
-					# A named-refusal RPC also arrives as a packet; the server then
-					# disconnects at 0.2 s. Only staying connected past 300 ms
-					# proves the server admitted us into a momentary churn gap.
-					if now - int(slot.get("state_since_ms", now)) >= 300:
+					# The over-cap guest meets the bounded join queue. A state-sized
+					# packet proves it was promoted into a freed seat; with no state
+					# it is queued and waits for that seat or the timeout refusal.
+					if bool(slot.get("admitted", false)):
+						continue
+					if heard:
 						_overcap_admitted_attempts += 1
+						var admit_wait: int = now - int(slot.get("connected_at_ms", now))
+						if admit_wait > _overcap_wait_ms_max:
+							_overcap_wait_ms_max = admit_wait
+						slot["admitted"] = true
 						_leave_slot(slot, now)
+						continue
+					if now - int(slot.get("connected_at_ms", now)) >= JOIN_TIMEOUT_MS:
+						_close_slot(slot)
+						slot["state"] = "gap"
+						slot["state_since_ms"] = now
 					continue
 				if not bool(slot.get("admitted", false)) and heard:
 					# First state packet: the server admitted this peer.
@@ -201,10 +230,10 @@ func _run() -> void:
 	var cpu_ms: int = -1
 	if cpu_start_ms >= 0 and cpu_end_ms >= 0:
 		cpu_ms = max(0, cpu_end_ms - cpu_start_ms)
-	var line := "CLIENT RESULT index=%s pid=%d peers=%d joins=%d leaves=%d failures=%d join_p50_ms=%d join_p99_ms=%d join_max_ms=%d connect_p50_ms=%d connect_p99_ms=%d connect_max_ms=%d packets=%d bytes=%d overcap=%d overcap_connected=%d overcap_refused=%d overcap_admitted_attempts=%d rss_kb=%d cpu_ms=%d" % [
+	var line := "CLIENT RESULT index=%s pid=%d peers=%d joins=%d leaves=%d failures=%d join_p50_ms=%d join_p99_ms=%d join_max_ms=%d connect_p50_ms=%d connect_p99_ms=%d connect_max_ms=%d packets=%d bytes=%d overcap=%d overcap_connected=%d overcap_refused=%d overcap_admitted_attempts=%d overcap_wait_ms_max=%d rss_kb=%d cpu_ms=%d" % [
 		_index_text, OS.get_process_id(), _peers_count, _joins, _leaves, _failures,
 		p50, p99, worst, c_p50, c_p99, c_worst, _packets, _bytes, int(_overcap), int(_overcap_connected),
-		int(_overcap_refused), _overcap_admitted_attempts, rss, cpu_ms]
+		int(_overcap_refused), _overcap_admitted_attempts, _overcap_wait_ms_max, rss, cpu_ms]
 	print(line)
 	quit(0)
 

@@ -736,3 +736,39 @@ snapshot rows, not T3 diff entries. Open: join queue + long soak, shard mesh
 receipt, real network.
 
 Receipt: [`labs/reports/T142-SYN-2MWMJ_NET_SCALE_ROUND4.md`](./reports/T142-SYN-2MWMJ_NET_SCALE_ROUND4.md).
+
+## 17. Join queue at the hard cap and the 30-minute scoped soak (scale round 4 item 2, T143-SYN-JJCNW)
+
+Round 4 item 2 replaces the instant hard-cap refusal with a bounded join
+queue / seat reservation. In `NetworkManager`, a guest that connects while
+`connected_peers.size() >= MAX_PLAYERS` waits in a FIFO queue (`max_join_queue`,
+default 8; `join_queue_timeout_ms`, default 2000); it is not in
+`connected_peers` and gets no state, firewall or TickService registration.
+When a seat frees, `_on_server_peer_disconnected` promotes the oldest waiter
+through the shared `_admit_peer` door (`peer_queue_promoted`). On timeout the
+waiter leaves and gets the named refusal `server full (N players)`
+(`peer_queue_refused(id, reason, true)`, maintenance RPC, disconnect after
+0.2 s); a guest that arrives with the queue full gets the same refusal at
+once. A waiter that closes before admission leaves quietly; refused peers
+never emit `peer_disconnected`. New signals `peer_queued`,
+`peer_queue_promoted`, `peer_queue_refused`; helpers `get_join_queue_size()`,
+`get_join_queue_position(peer_id)`; `get_connection_info()` adds `join_queue`.
+`test_net_join_queue` (new, `[net]`) is 43/0. Harness: host queue counters,
+exact `SETTLE_MS` after the last peer leaves, over-cap guest that proves
+admission only by world state and reports `overcap_wait_ms_max`, runner lines
+`[nmscale] join queue:` / `[nmscale] overcap:` / `[nmscale] rss:` and soak RSS
+checks. 100-client 10 s smokes: stationary full refused by name after ~2 s
+with 0 admissions; churn promoted the over-cap guest into freed seats with
+peak 100. 30-minute 100-client scoped soak (AOI_RADIUS=25, delta, churn on,
+1,800 s, wall 1,848 s): > **PASS**. Host peak 100, joins/leaves 31,870/31,870,
+35,910 ticks, tick p50 8.54 / p99 34.76 ms, 105/35,910 over
+50 ms; bytes/tick peak 55,989, avg 17,880 vs full broadcast 864,200; 642 MB
+sent; join p99 151 ms, 0 failures; queue queued=3 promoted=2 refused_timeout=1;
+over-cap refused once and admitted 16 times into freed churn seats, never
+above the cap. RSS: base 279.90 MiB at t=60 s, max/last 282.40 MiB, growth
++2.50 MiB; largest single step +0.75 MiB at t=601 s; tail (t >= 1200 s) span
+0.29 MiB, drift +0.15 MiB: the ~600 s step is one-time and RSS does not
+drift. Open from round 3/4: item 3 the 50 shards x 100 mesh receipt, item 4
+real network.
+
+Receipt: [`labs/reports/T143-SYN-JJCNW_NET_SCALE_ROUND4_ITEM2_JOIN_QUEUE_SOAK.md`](./reports/T143-SYN-JJCNW_NET_SCALE_ROUND4_ITEM2_JOIN_QUEUE_SOAK.md).
