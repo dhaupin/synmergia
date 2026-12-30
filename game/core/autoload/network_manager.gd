@@ -567,8 +567,13 @@ func _handle_character_select(peer_id: int, data: Dictionary) -> void:
 		if receipt:
 			_send_seed_receipt(peer_id, character_id, receipt)
 		else:
-			_log("error", "Character select: failed to build seed receipt for %s" % character_id)
-			rpc_id(peer_id, "_receive_seed_receipt_failed", "Failed to build seed receipt")
+			# The refusal carries its CAUSE (LoginService names it), so a peer is
+			# told the server has no signing key instead of a bare "failed".
+			var why := "the server refused to build a seed receipt"
+			if LoginService.seed_receipt_refusal != "":
+				why = str(LoginService.seed_receipt_refusal)
+			_log("error", "Character select: failed to build seed receipt for %s: %s" % [character_id, why])
+			rpc_id(peer_id, "_receive_seed_receipt_failed", "Failed to build seed receipt: " + why)
 
 ## True when a peer is still admitted AND its transport can accept an RPC
 ## right now. A peer closing gracefully stays in connected_peers until its
@@ -1731,18 +1736,21 @@ func _receive_seed_receipt_failed(reason: String) -> void:
 
 ## Gets the server HMAC key embedded in the client.
 ## In production, this would be a binary key shipped with the client.
+## The key this client verifies a receipt against, or EMPTY when none is
+## configured. Same two doors as the server (`Security.SERVER_HMAC_KEY`,
+## then the `SYN_SERVER_HMAC_KEY` env secret), and the same rule: NO
+## derived fallback. A client that invented a key would verify a receipt
+## anyone could have forged with the same public constant.
 func _get_client_server_key() -> PackedByteArray:
-	# Try to load from GameConfig
+	var key_str := ""
 	if GameConfig and GameConfig.has_method("get_server_hmac_key"):
-		var key_str: String = GameConfig.get_server_hmac_key()
-		if key_str != "":
-			return key_str.hex_decode()
-
-	# Fallback: derive from known constant (dev only, must match server)
-	var ctx := HashingContext.new()
-	ctx.start(HashingContext.HASH_SHA256)
-	ctx.update("synmergia_dev_hmac_key".to_utf8_buffer())
-	return ctx.finish()
+		key_str = str(GameConfig.get_server_hmac_key())
+	if key_str == "":
+		key_str = OS.get_environment("SYN_SERVER_HMAC_KEY")
+	var trimmed := key_str.strip_edges()
+	if trimmed == "" or trimmed.length() % 2 != 0 or not trimmed.is_valid_hex_number():
+		return PackedByteArray()
+	return trimmed.hex_decode()
 
 ## Stores the verified seeds in client-side config for later use.
 func _store_client_seeds(character_id: String, receipt: Resource) -> void:
