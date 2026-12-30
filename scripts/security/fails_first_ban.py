@@ -15,7 +15,7 @@ BA = 'game/core/admin/ban_authority.gd'
 GUARDS = [
     ("G1 the ledger is the NAMED durable store",
      FW,
-     '\treturn DictStore.new(BAN_STORE)',
+     '\treturn DictStore.new(BAN_STORE_NAME)',
      '\treturn DictStore.new()',
      'leg 1'),
 
