@@ -12,5 +12,6 @@ asset_path = "res://data/models/mounts/mount_pearl_ray.glb"
 scale = 1.0
 source_path = "game/data/art/src/mount_pearl_ray/mount_pearl_ray.sculta"
 attachment_points = {"seat_driver": Vector3(0, 1.35, 0)}
+seat_width_m = 0.46
 generator = "sculta 0.6.0 (npx sculta-3d eval --scene --critique)"
 license = "MIT"

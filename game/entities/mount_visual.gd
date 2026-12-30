@@ -20,6 +20,12 @@ class_name MountVisual
 ## The seat used when a mount authors no model, or a record authors no seat.
 const DEFAULT_SEAT_M: float = 0.4
 
+## The saddle width used when a mount authors no model, or a record authors
+## no width: the width the shipped `ride_sit` pose was authored for (its own
+## knee span, measured by test_ride_seat), so an unmodelled mount reads exactly
+## as it did before widths existed.
+const DEFAULT_SEAT_WIDTH_M: float = 0.44
+
 ## The attachment point a mount authors its rider socket at (labs/prd-models.md
 ## sec 6: a model pivots riders at seat_driver).
 const SEAT_POINT: String = "seat_driver"
@@ -73,6 +79,16 @@ static func seat_height_of(record) -> float:
 	return DEFAULT_SEAT_M
 
 
+## The saddle width a record authors, in metres across the barrel. A record
+## with no width (0.0) answers DEFAULT_SEAT_WIDTH_M -- never 0, which would
+## pinch the rider's knees together.
+static func seat_width_of(record) -> float:
+	if record == null or not ("seat_width_m" in record):
+		return DEFAULT_SEAT_WIDTH_M
+	var w := float(record.get("seat_width_m"))
+	return w if w > 0.0 else DEFAULT_SEAT_WIDTH_M
+
+
 ## The SceneTree's DataService, resolved by name so a --script test (no
 ## autoloads) and a live boot take the same path.
 static func data_service():
@@ -91,6 +107,11 @@ func is_wearing() -> bool:
 ## resolves, DEFAULT_SEAT_M otherwise.
 func seat_height() -> float:
 	return seat_height_of(model)
+
+
+## The saddle width this mount's rider must straddle.
+func seat_width() -> float:
+	return seat_width_of(model)
 
 
 ## Put the mount's model on this node. Returns true when a mesh was drawn;

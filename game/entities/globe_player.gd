@@ -564,6 +564,7 @@ var ride_service = null                 # RideService (runtime; null in tests)
 var mounted_mount_id: String = ""       # the mount's data id ("" = unmounted)
 var _mount_profile = null               # the resolved MovementProfile
 var mount_visual = null                 # MountVisual: the mount's authored model (null until a summon)
+var _seat_splay = null                  # SeatSplay: the saddle-width law on the rider's skeleton
 var _humanoid_gravity: float = -1.0     # pre-mount gravity, restored on dismount
 var _humanoid_sprint_cost: float = -1.0 # pre-mount drain rate, restored on dismount
 ## The fallback seat (metres above the surface law) for a mount that authors no
@@ -689,6 +690,7 @@ func _wear_mount(mount) -> void:
 	_ensure_seat_pose()
 	if body_model != null:
 		_seat_species_model(body_model)
+	_apply_seat_width()
 
 
 ## Back to the whistle: the beast goes with the laws -- and the rider stands,
@@ -697,6 +699,7 @@ func _wear_mount(mount) -> void:
 func _clear_mount() -> void:
 	if mount_visual != null:
 		mount_visual.clear()
+	_apply_seat_width()
 	if rig_animator != null and rig_animator.is_holding():
 		rig_animator.release_hold(0.0)
 	if body_model != null:
@@ -720,6 +723,26 @@ func _ensure_seat_pose() -> void:
 	if clip.is_empty() or rig_animator == null or rig_animator.is_holding():
 		return
 	rig_animator.hold(clip)
+
+
+## Put the mount's saddle WIDTH on the rider's skeleton: the seat pose bakes one
+## stance, so the mount's own measured barrel width drives the splay through
+## `SeatSplay` (a modifier, so it composes with the held clip instead of
+## replacing it). An unmounted body -- or one whose mount authors no model --
+## stands the stance back down (width 0 = the baked pose, exactly).
+func _apply_seat_width() -> void:
+	if not is_mounted() or mount_visual == null or body_model == null:
+		if _seat_splay != null and is_instance_valid(_seat_splay):
+			_seat_splay.set_width(0.0)
+		return
+	if _seat_splay == null or not is_instance_valid(_seat_splay):
+		var skel: Skeleton3D = PlayerBodyModel.find_skeleton(body_model)
+		if skel == null:
+			return
+		_seat_splay = SeatSplay.new()
+		_seat_splay.name = "SeatSplay"
+		skel.add_child(_seat_splay)
+	_seat_splay.set_width(mount_visual.seat_width(), RigStruct.get_instance().seat_base_width())
 
 
 ## True while the player is typing into a text control (chat input,
