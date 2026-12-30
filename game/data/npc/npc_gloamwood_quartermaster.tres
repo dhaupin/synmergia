@@ -17,7 +17,7 @@ farewell = "Safe roads, freewalker."
 location_type = 0
 buy_multiplier = 0.5
 sell_multiplier = 1.0
-spawn_offset = Vector3(34, 0, 22)
+spawn_offset = Vector3(10, 0, -4)
 zone_id = "zone_forest_meadow"
 includes = [
   {"type": "dialogue", "dialogue_id": "neutral_quartermaster_talk"},

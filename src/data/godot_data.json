@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-30T22:45:58.622Z",
+  "lastSyncedAt": "2026-12-30T23:11:22.997Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -30709,7 +30709,7 @@
       ],
       "price_multiplier": 1,
       "unlimited_stock": true,
-      "stock_qty": 0,
+      "stock_qty": 99,
       "restock_trigger": "close",
       "restock_amount": -1,
       "_sourceFile": "game/data/npc_offerings/vendor_quartermaster_akkan.tres",
@@ -30762,7 +30762,7 @@
       ],
       "price_multiplier": 1,
       "unlimited_stock": true,
-      "stock_qty": 0,
+      "stock_qty": 99,
       "restock_trigger": "close",
       "restock_amount": -1,
       "_sourceFile": "game/data/npc_offerings/vendor_quartermaster_human.tres",
@@ -30809,7 +30809,7 @@
       ],
       "price_multiplier": 1,
       "unlimited_stock": true,
-      "stock_qty": 0,
+      "stock_qty": 99,
       "restock_trigger": "close",
       "restock_amount": -1,
       "_sourceFile": "game/data/npc_offerings/vendor_quartermaster_neutral.tres",
@@ -30856,7 +30856,7 @@
       ],
       "price_multiplier": 1,
       "unlimited_stock": true,
-      "stock_qty": 0,
+      "stock_qty": 99,
       "restock_trigger": "close",
       "restock_amount": -1,
       "_sourceFile": "game/data/npc_offerings/vendor_quartermaster_synthetic.tres",
@@ -31388,9 +31388,9 @@
       "buy_multiplier": 0.5,
       "sell_multiplier": 1,
       "spawn_offset": {
-        "x": 34,
+        "x": 10,
         "y": 0,
-        "z": 22
+        "z": -4
       },
       "zone_id": "zone_forest_meadow",
       "includes": [

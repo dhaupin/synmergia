@@ -18616,6 +18616,15 @@ Task key: `T160-SYN-D313V`. Branch `freebuff/t160-syn-d313v` off `cairn` at
    `3c80ae5769a3b65d1ffde2ebe6aecfb64dd4c0bee9c5e29a047fc317ca1316fa`; edge
    hash `e46d7deb0565e47df6a3ebca0388336c18a4cd5b2fe816b6eb4e8ef09d1d5670`.
 
+8. **CI-FOUND FOLLOW-UPS.** `test_npc_anim_roots` expects 35 NPC records
+   (24/0); quartermaster offerings set `stock_qty = 99` so `test_item_catalog`
+   passes its unlimited-stock law (13/0); `test_world_place_stories` expects 34
+   placed offering NPCs (10/0) and the Gloamwood quartermaster `spawn_offset`
+   moved to `Vector3(10, 0, -4)` so its landing walk is inside 40 m. (The CI
+   `mesh soak` job also failed; it is a fixed-workload network scale job that
+   failed on cairn and other branches at the same time and does not touch this
+   data.)
+
 Report: [`labs/reports/T160-SYN-D313V_WORLD_FACTIONS.md`](./reports/T160-SYN-D313V_WORLD_FACTIONS.md).
 ## 2026-12-30s -- T159-SYN-RAMPF -- art & models round 1: mount models
 

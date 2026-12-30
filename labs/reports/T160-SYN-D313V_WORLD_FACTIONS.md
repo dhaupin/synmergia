@@ -227,6 +227,13 @@ catalog and refusal do not depend on gold).
   `quest_akkan_ash_oath_count`; the picker now excludes `required_faction`
   quests (the gated-chain law is asserted in `test_world_factions.gd`), and
   the rest of the availability/QuestUI contract is unchanged.
+- World/asset pins updated for the new quartermaster records:
+  `test_npc_anim_roots.gd` (24/0) now expects 35 NPC records;
+  `test_item_catalog.gd` (13/0) passes after the four quartermaster offerings
+  set `stock_qty = 99` (unlimited stock law); `test_world_place_stories.gd`
+  (10/0) expects 34 placed offering NPC records and the Gloamwood quartermaster
+  `spawn_offset` moved to `Vector3(10, 0, -4)` so it stands inside the zone
+  disc within the 40 m landing walk.
 - Other affected tests verified on the existing behavior: `test_world_quests`,
   `test_world_boards_and_lore`, `test_vendor_shop`, `test_vendor_levels`,
   `test_vendor_purchase`, `test_vendor_balance`, `test_quest_accept_law`,
