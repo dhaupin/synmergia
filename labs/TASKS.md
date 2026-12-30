@@ -17644,3 +17644,51 @@ manifest).
    audio verified (none changed).
 
 Report: [`labs/reports/T152-SYN-DN9CY_WORLD_PLACE_STORIES.md`](./reports/T152-SYN-DN9CY_WORLD_PLACE_STORIES.md).
+
+## 2026-12-30l -- T153-SYN-GW0H4 -- world lane round 19: resident speakers for Gull Island and Dark Highlands, second story for every single-story place
+
+Task key: `T153-SYN-GW0H4`. Branch cut from the latest `cairn` at
+`e49be7d90e21838111a35d812882b151be096544` (round 18 merge PR #462). No
+terrain, props, shaders, speech panel or UI touched. No new leaves (104/104
+manifest).
+
+1. **RESIDENT SPEAKERS.** Four new NPC records and four new dialogue trees
+   place two real residents each in `zone_gull_island`
+   (`npc_gull_moor_keeper`, `npc_gull_cairn_watcher`) and
+   `zone_dark_highlands` (`npc_highlands_gateward`,
+   `npc_highlands_stair_keeper`); both zone `npcs` lists name them. The
+   existing `SpawnService.spawn_all_offering_npcs()` sweep places them, with
+   a new optional `NPCData.zone_anchor = "zone"` that anchors at the zone's
+   own seat frame and `bind_point + spawn_offset` so they stand inside the
+   zone disc where waypoints land. Existing NPCs keep the old anchor. The
+   round 18 Gull Island and Dark Highlands beats moved from Old Brack,
+   Tidewright, Herald and Strand Keeper onto these resident trees.
+2. **SECOND STORIES.** Four new appended beat nodes with `place_id` give the
+   four single-story places a second voice and a different real fact:
+   Herbalist (`village_herbalist_intro` node 14) -> Gloamwood Depths;
+   Village Smithy (`blacksmith_village_intro` node 10) -> Haven Coliseum;
+   Strand Keeper (`strand_keeper_greeting` node 8) -> The Sundered Valley;
+   Village Banker (`village_banker_intro` node 8) -> The Sunken Vault. All
+   seven standable places now have exactly two beats on different trees and
+   nodes (14 beats total).
+3. **REACHABILITY RECEIPT.** `game/tests/test_world_place_stories.gd`
+   (`[world]`) now loads all zones, runs the real offering sweep, proves each
+   new resident seat is inside its zone and a short walk from the waypoint
+   landing, walks a real player body to the speaker, presses
+   `NPCEntity.on_interact`, and hears the exact place-story text through
+   `DialogService`.
+4. **RELATIONS, GRAPH, MIRROR.** Relations regenerate unchanged in shape (58
+   families, 130 edges + 3 path, 0 baselines, 104 leaves); codex graph now
+   1466 records / 3830 edges, hash
+   `5b711e0d5dc55a583a4032f2fe9eac4d638eb18b96e0a81b1c878214663a1f7d`;
+   place-link pins cover 14 links; `src/data/godot_data.json` resynced (24
+   NPCs, 24 dialogue trees).
+5. **GATES.** import 0 errors; smoke 25/0; focused batch 21/21; `--lint-sets`
+   OK (835 declared, 888 runnable, 53 pinned); docs links OK (403 files); task
+   IDs OK; `sync:data` + `check:data` OK (mirror current, leaf manifest
+   104/104); `test:codex-graph` 15/0; `verify:codex` 18/0; tresridge lint 58
+   families, 1466 records, 3813 edges, 0/0; graph `--against` 0/0/0, 1 not
+   inferable; `tsc --noEmit` clean; web export pack `DONE`. No rendered frames
+   viewed (headless shell); no UI interaction or audio run (none changed).
+
+Report: [`labs/reports/T153-SYN-GW0H4_WORLD_PLACE_STORIES.md`](./reports/T153-SYN-GW0H4_WORLD_PLACE_STORIES.md).

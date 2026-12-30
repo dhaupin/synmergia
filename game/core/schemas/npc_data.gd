@@ -73,6 +73,11 @@ enum LocationType {
 ## a zone from the id (the old prefix heuristic produced phantom
 ## zones like zone_village/zone_capital that were never authored).
 @export var zone_id: String = ""
+## Where inside the zone the sweep anchors the body: "zone" stands it at
+## the zone's own seat frame (bind_point + spawn_offset around
+## zone_seat_dir, the same law a waypoint lands with); empty keeps the
+## atlas landmark anchor the older placed NPCs use.
+@export var zone_anchor: String = ""
 
 ## Includes -- what this NPC provides when the player interacts.
 ## Two supported shapes (see normalize_includes()):

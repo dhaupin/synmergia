@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "highlands_stair_keeper_talk"
+npc_id = "npc_highlands_stair_keeper"
+display_name = "Ysolde, the Stair Keeper"
+nodes = [
+    {
+        "speaker": "High Tarn Stair Keeper",
+        "text": "The wind scours the stair clean by morning. Rest by the embers before you climb.",
+        "choices": [
+            {"text": "Tell me about the Dark Highlands.", "next_node": 1},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "High Tarn Stair Keeper",
+        "text": "The Dark Highlands were the Horde's shield in the age before the Silence, and the old blood still keeps the gates their ancestors swore to watch. The Akkan clans tend their hearths beneath the long stair of the High Tarn, where orange firelight leaks from doorways cut straight into the black stone. Take the cairn road past the last hold, and the old Convergence gate waits in the rock with its door half ajar.",
+        "place_id": "zone_dark_highlands",
+        "choices": [
+            {"text": "Back.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    }
+]

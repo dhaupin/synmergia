@@ -15,7 +15,6 @@ nodes = [
             {"text": "Tell me about the wreck shoal.", "next_node": 1},
             {"text": "What happened to the crossing?", "next_node": 2},
             {"text": "Any work going?", "next_node": 3},
-            {"text": "What is Gull Island?", "next_node": 10},
             {"text": "Where should I walk next?", "next_node": 9},
             {"text": "Farewell.", "next_node": -1}
         ]
@@ -90,15 +89,6 @@ nodes = [
     {
         "speaker": "Old Brack",
         "text": "Where should you walk? I know the moor pin, the seaward buoy and the ford -- those are water's roads, not yours. The record keeps the land roads. Go and see which one is still unwalked.",
-        "choices": [
-            {"text": "Back to the moor.", "next_node": 0},
-            {"text": "Farewell.", "next_node": -1}
-        ]
-    },
-    {
-        "speaker": "Old Brack",
-        "text": "Gull Island. A volcanic plateau offshore of the spawn shore, ringed by black basalt and loud with gulls that treat every ledge as their own. Nobody farms it -- the gulls hold the rock, and the Concord's charting parties left only a few markers and a moor pin. The barque brings you in on black sand under a wall of old lava, and the old survey cairns on the plateau are the only sign anyone meant to stay.",
-        "place_id": "zone_gull_island",
         "choices": [
             {"text": "Back to the moor.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}

@@ -1697,16 +1697,25 @@ func spawn_all_offering_npcs() -> void:
 		# silent 123 m walk for the player.
 		var planar_pos: Vector3 = zone_data.bind_point + npc_data.spawn_offset
 		var spawn_pos: Vector3 = planar_pos
-		var zone_anchor: Variant = ZonePins.zone_globe_position(zone_id)
-		if zone_anchor is Vector3:
-			# The landmark answers a DIRECTION; the radius is the world's own,
-			# the same setting the globe boot consumes.
-			var world_radius: float = ZoneSpawner.world_radius()
-			var anchor_pos: Vector3 = (zone_anchor as Vector3).normalized() * world_radius
-			spawn_pos = ZoneSpawner.planar_to_surface(planar_pos, anchor_pos, world_radius)
+		var anchor_mode := str(npc_data.get("zone_anchor")) if "zone_anchor" in npc_data else ""
+		if anchor_mode == "zone" and zone_data.zone_seat_dir.length_squared() > 0.25:
+			# The zone's own seat frame: the same anchor and bind point a
+			# gateway lands on, so the body stands inside the disc that
+			# claims it and within a short walk of the arrival point.
+			var seat_radius: float = ZoneSpawner.world_radius()
+			var seat_pos: Vector3 = zone_data.zone_seat_dir.normalized() * seat_radius
+			spawn_pos = ZoneSpawner.planar_to_surface(planar_pos, seat_pos, seat_radius)
 		else:
-			GameLog.info("SpawnService: NPC '%s' in '%s' has no landmark anchor -- placed in the planar frame" % [
-				npc_data.id, zone_id])
+			var zone_anchor: Variant = ZonePins.zone_globe_position(zone_id)
+			if zone_anchor is Vector3:
+				# The landmark answers a DIRECTION; the radius is the world's own,
+				# the same setting the globe boot consumes.
+				var world_radius: float = ZoneSpawner.world_radius()
+				var anchor_pos: Vector3 = (zone_anchor as Vector3).normalized() * world_radius
+				spawn_pos = ZoneSpawner.planar_to_surface(planar_pos, anchor_pos, world_radius)
+			else:
+				GameLog.info("SpawnService: NPC '%s' in '%s' has no landmark anchor -- placed in the planar frame" % [
+					npc_data.id, zone_id])
 		var entity := spawn_npc_entity(zone_id, spawn_pos, npc_data)
 		if entity != null:
 			claim_npc(npc_data.id, entity)

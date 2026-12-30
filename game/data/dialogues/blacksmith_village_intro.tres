@@ -13,7 +13,8 @@ nodes = [
         "text": "You're the first new face I've seen all cycle. Come close - let's have a proper word before the forge gets crowded.",
         "choices": [
             {"text": "I didn't come for talk. I came for work.", "next_node": 1},
-            {"text": "You look like the sort of person who knows what's going on around here.", "next_node": 2}
+            {"text": "You look like the sort of person who knows what's going on around here.", "next_node": 2},
+            {"text": "What is the ring of stone at Haven's edge?", "next_node": 10}
         ]
     },
     {
@@ -84,6 +85,15 @@ nodes = [
         "text": "Plows, hinges, knives, and a blade for those who can pay. The village needs the first three more than the last. I keep the forge hot either way.",
         "choices": [
             {"text": "Back to the forge.", "next_node": 3},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Village Smithy",
+        "text": "The Haven Coliseum is the reclaimed arena at Haven's edge. Six species fought their wars here once, and now it hosts duels under one unbroken sky, twelve fighters to a bout in full six-a-side parties. The marshals call the bouts and keep the shield, and the sand is the one thing at Haven's edge I do not get asked to mend.",
+        "place_id": "zone_arena_coliseum",
+        "choices": [
+            {"text": "Back to the forge.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}
         ]
     }
