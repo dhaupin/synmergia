@@ -103,10 +103,16 @@ No API key for any third-party image service is set in the workspace env.
   npx -y sculta-3d eval --scene --critique --json \
     -o waystone.glb --render waystone.png --size 512 waystone.sculta
   ```
-  The package is cached under `~/.npm/_npx/25a423798c737677/`. A native
-  static binary is also offered (`install.sh` puts `sculta` and
-  `sculta-mcp` in `~/.local/bin`); `cargo` is not installed in this
-  sandbox.
+  The package is cached under `~/.npm/_npx/25a423798c737677/`.
+- **Both lanes are installed (2026-12-30).** The native static release
+  (v0.6.0, `sculta-linux-x86_64-musl.tar.gz`, sha256 verified) puts
+  `sculta` and `sculta-mcp` in `~/.local/bin` -- `sculta --version` answers
+  `sculta 0.6.0`, `sculta spec` prints the language reference, and a
+  `sculta eval --scene --critique --json` of
+  `game/data/art/src/waystone/waystone.sculta` answers `ok: true`, 7 parts,
+  `lint.clean: true`. `npx -y sculta-3d` (the WASM package, also v0.6.0)
+  works beside it, so the recipe below runs unchanged. `cargo` is still not
+  installed: nothing here needs it.
 - **Command cheat sheet:**
   - `sculta spec` -- ~485-token language reference
   - `sculta eval --strict --critique --out out.glb script.sculta` --
