@@ -159,7 +159,7 @@ func _make_row(entry: Dictionary) -> PanelContainer:
 	row.set_meta("kind", str(entry.get("kind", "")))
 	var col := VBoxContainer.new()
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.add_theme_constant_override("separation", 2)
+	col.add_theme_constant_override("separation", UIStyles.space("xs"))
 	row.add_child(col)
 	var head := HBoxContainer.new()
 	head.size_flags_horizontal = Control.SIZE_EXPAND_FILL

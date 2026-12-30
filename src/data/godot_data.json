@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-30T20:09:58.946Z",
+  "lastSyncedAt": "2026-12-30T20:36:35.936Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -32599,7 +32599,7 @@
       "next_quest_id": "quest_highlands_ember_iron",
       "previous_quest_id": "",
       "min_level": 1,
-      "max_level": 20,
+      "max_level": 10,
       "objectives": [
         {
           "id": "drive_wolves",
@@ -32644,7 +32644,7 @@
       "next_quest_id": "quest_highlands_gate_oath",
       "previous_quest_id": "quest_highlands_cairn_count",
       "min_level": 1,
-      "max_level": 20,
+      "max_level": 10,
       "required_quests": [
         "quest_highlands_cairn_count"
       ],
@@ -32692,7 +32692,7 @@
       "next_quest_id": "",
       "previous_quest_id": "quest_highlands_ember_iron",
       "min_level": 1,
-      "max_level": 20,
+      "max_level": 10,
       "required_quests": [
         "quest_highlands_ember_iron"
       ],
@@ -33357,7 +33357,7 @@
       "next_quest_id": "quest_root_thornhide_lip",
       "previous_quest_id": "quest_root_moss_light",
       "min_level": 1,
-      "max_level": 20,
+      "max_level": 10,
       "required_quests": [
         "quest_root_moss_light"
       ],
@@ -33405,7 +33405,7 @@
       "next_quest_id": "quest_root_crab_count",
       "previous_quest_id": "",
       "min_level": 1,
-      "max_level": 20,
+      "max_level": 10,
       "objectives": [
         {
           "id": "gather_spores",
@@ -33450,7 +33450,7 @@
       "next_quest_id": "",
       "previous_quest_id": "quest_root_crab_count",
       "min_level": 1,
-      "max_level": 20,
+      "max_level": 10,
       "required_quests": [
         "quest_root_crab_count"
       ],
@@ -33900,7 +33900,7 @@
       "next_quest_id": "quest_shrine_pilgrim_word",
       "previous_quest_id": "quest_shrine_outer_briars",
       "min_level": 1,
-      "max_level": 20,
+      "max_level": 10,
       "required_quests": [
         "quest_shrine_outer_briars"
       ],
@@ -33948,7 +33948,7 @@
       "next_quest_id": "quest_shrine_old_stone_moss",
       "previous_quest_id": "",
       "min_level": 1,
-      "max_level": 20,
+      "max_level": 10,
       "objectives": [
         {
           "id": "cull_lizards",
@@ -33993,7 +33993,7 @@
       "next_quest_id": "",
       "previous_quest_id": "quest_shrine_old_stone_moss",
       "min_level": 1,
-      "max_level": 20,
+      "max_level": 10,
       "required_quests": [
         "quest_shrine_old_stone_moss"
       ],
@@ -34049,7 +34049,7 @@
       "next_quest_id": "quest_stela_trap_timber",
       "previous_quest_id": "",
       "min_level": 1,
-      "max_level": 20,
+      "max_level": 10,
       "objectives": [
         {
           "id": "cull_owls",
@@ -34094,7 +34094,7 @@
       "next_quest_id": "",
       "previous_quest_id": "quest_stela_trap_timber",
       "min_level": 1,
-      "max_level": 20,
+      "max_level": 10,
       "required_quests": [
         "quest_stela_trap_timber"
       ],
@@ -34150,7 +34150,7 @@
       "next_quest_id": "quest_stela_snowline_word",
       "previous_quest_id": "quest_stela_owl_count",
       "min_level": 1,
-      "max_level": 20,
+      "max_level": 10,
       "required_quests": [
         "quest_stela_owl_count"
       ],
@@ -34516,7 +34516,7 @@
       "next_quest_id": "quest_veldt_totem_watch",
       "previous_quest_id": "quest_veldt_herd_guards",
       "min_level": 1,
-      "max_level": 20,
+      "max_level": 10,
       "required_quests": [
         "quest_veldt_herd_guards"
       ],
@@ -34564,7 +34564,7 @@
       "next_quest_id": "quest_veldt_cord_and_sinew",
       "previous_quest_id": "",
       "min_level": 1,
-      "max_level": 20,
+      "max_level": 10,
       "objectives": [
         {
           "id": "cull_hounds",
@@ -34609,7 +34609,7 @@
       "next_quest_id": "",
       "previous_quest_id": "quest_veldt_cord_and_sinew",
       "min_level": 1,
-      "max_level": 20,
+      "max_level": 10,
       "required_quests": [
         "quest_veldt_cord_and_sinew"
       ],

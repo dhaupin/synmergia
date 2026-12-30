@@ -282,7 +282,7 @@ Gate results (run before the PR):
   0 changed, 1 not inferable.
 - `npx tsc --noEmit`: clean.
 - `npm run check:docs-graph`: OK (60 families, 137 edges + 3 path + 1 deep).
-- `python3 scripts/check_docs_links.py`: Markdown links OK (421 files).
+- `python3 scripts/check_docs_links.py`: Markdown links OK (423 files).
 - `python3 scripts/task_ids.py check`: task keys ok (114 rows, max T159).
 - `sh scripts/godot_test_runner.sh --lint-sets`: OK (839 names declared,
   895 runnable tests on disk, 56 pinned untriaged; new
