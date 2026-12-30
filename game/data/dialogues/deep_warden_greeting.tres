@@ -17,6 +17,7 @@ nodes = [
             {"text": "Do you have work for me?", "next_node": 3},
             {"text": "What do the strata say when the Bloom stirs?", "next_node": 7},
             {"text": "What grows under the Gloamwood?", "next_node": 12},
+            {"text": "What is the Root Camp?", "next_node": 13},
             {"text": "Where should I walk next?", "next_node": 11},
             {"text": "Farewell.", "next_node": -1}
         ]
@@ -116,6 +117,15 @@ nodes = [
         "speaker": "Deep Warden",
         "text": "The Gloamwood Depths. Ancient roots come down from the green world above and twist through the cavern walls, and the air stays cold and wet. Looters and cultists have made a lair among them, drawn by what the forest swallowed and never gave back. The roots ask the stone whether there is room, and the stone answers honestly -- I count them on my rounds.",
         "place_id": "zone_dungeon_forest_depths",
+        "choices": [
+            {"text": "Back to the camp.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Deep Warden",
+        "text": "The Root Camp. A strata-lit shelf deep in the underworld, and the one warm circle the sun never finds. The camp was cut on the first shelf the old keepers could warm, and I have kept that hearth alive through every passing down here since. Travelers rest on the shelf between crossings; I count the tides along the wall, and the wall does the rest.",
+        "place_id": "zone_deep_root_camp",
         "choices": [
             {"text": "Back to the camp.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}

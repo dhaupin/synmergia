@@ -386,7 +386,7 @@ func _run() -> void:
 	zm.note_place_visit(FIRST_PLACE_ID, PLAYER_ID)
 	_start(dlg, "sundered_ferry_talk")
 	var callback_line := str(dlg.get_current_node().get("text", ""))
-	var want_callback := str(rows_by_id["variant_ferryman_hint_back"].resolved_text("", "", FIRST_PLACE_TITLE))
+	var want_callback := str(rows_by_id["variant_ferryman_hint_back"].resolved_text("", "", FIRST_PLACE_TITLE, ds.get_place_detail(FIRST_PLACE_ID)))
 	_check(callback_line == want_callback and callback_line != cloudy_line,
 		"an arrived callback speaks ahead of the weather line, then the weather line returns",
 		callback_line.substr(0, 40))
