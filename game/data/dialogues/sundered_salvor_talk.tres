@@ -15,6 +15,7 @@ nodes = [
             {"text": "The barque's hold is full?", "next_node": 1},
             {"text": "What do you sell?", "next_node": 2},
             {"text": "Any work going?", "next_node": 3},
+            {"text": "Where should I walk next?", "next_node": 9},
             {"text": "Farewell.", "next_node": -1}
         ]
     },
@@ -33,6 +34,7 @@ nodes = [
         "choices": [
             {"text": "Who buys your salvage?", "next_node": 5},
             {"text": "Do you trade across the strait?", "next_node": 7},
+            {"text": "What is the lamp on the headland?", "next_node": 10},
             {"text": "Back to work.", "next_node": 0}
         ]
     },
@@ -80,6 +82,22 @@ nodes = [
     {
         "speaker": "Mag",
         "text": "At low water the ford is a path; at high water it is a mouth. Take the headland before the turn and the sea keeps nothing that is yours. Wait past the turn and you are part of the freight.",
+        "choices": [
+            {"text": "Back to work.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Mag",
+        "text": "Where should you walk? I only know what the tide gives back, and that is no road. The record keeps the land roads for you.",
+        "choices": [
+            {"text": "Back to work.", "next_node": 0},
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Mag",
+        "text": "A lantern on a post with a strip of purple crystal lashed to the rail. The tide brings the crystal up out of the shoal, and I tie the best pieces where the waders can see them. It marks the ford when the fog is down, and it tells anyone who thinks the water is kind to think again.",
         "choices": [
             {"text": "Back to work.", "next_node": 0},
             {"text": "Farewell.", "next_node": -1}

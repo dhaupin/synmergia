@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DialogueVariantData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_variant_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "variant_herald_next_place_b"
+next_unwalked = "some"
+dialogue_id = "concord_herald_intro"
+node_index = 4
+speaker = "Concord Herald"
+priority = -1
+visit_ordinal = 1
+text = "The pillar does not change its answer for a second asking. The record says: {next_unwalked}. A walked place writes its own line."
