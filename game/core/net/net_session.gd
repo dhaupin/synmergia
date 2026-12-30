@@ -74,7 +74,11 @@ class_name NetSession
 ## 2: MSG_INTENT_OK carries `mana` and `cooldown` (round 39 readback).
 ## 3: MSG_MOVE / MSG_MOVE_REFUSED (a claimed step), and a state row carries
 ##    the `cap` the host judges that step with.
-const PROTOCOL_VERSION: int = 3
+## 4: the handshake is a CHALLENGE-RESPONSE. The host greets each peer with
+##    a fresh single-use nonce and the guest answers it with
+##    HMAC(secret, nonce); the shared secret itself never crosses the wire.
+##    (Version 3 sent the secret in the hello in cleartext.)
+const PROTOCOL_VERSION: int = 4
 ## Transform publishes per host second. A client interpolates between them.
 const TICK_HZ: float = 20.0
 ## Roster resends per host second of the same clock. Slow on purpose: a seat
@@ -100,6 +104,11 @@ const MAX_AGENT_ID_CHARS: int = 64
 const REFUSAL_PREFIX: String = "net refused: "
 
 const MSG_HELLO: String = "hello"
+## The host's nonce, sent the moment a peer connects. A guest answers it in
+## its hello with HMAC(secret, nonce), so the shared secret itself never
+## crosses the wire (a sniffed hello is useless on the next connection: the
+## nonce is fresh per peer and single-use).
+const MSG_CHALLENGE: String = "challenge"
 const MSG_WELCOME: String = "welcome"
 const MSG_REFUSED: String = "refused"
 const MSG_STATE: String = "state"
@@ -243,6 +252,9 @@ var _peer: ENetMultiplayerPeer = null
 ## the signal is the one honest source of truth for a leave.
 var _gone_peers: Array = []
 var _secret: String = ""
+## Host side: peer_id -> the single-use nonce its handshake was greeted
+## with. Consumed by the hello that answers it.
+var _challenges: Dictionary = {}
 var _tick: int = 0
 ## The host's own last accepted intent tick. The host is a row of its own
 ## roster, so its own casts are judged too -- and they must NOT enter `_peers`
@@ -297,7 +309,9 @@ func host(port: int = DEFAULT_PORT, secret: String = "") -> Dictionary:
 	_peer = peer
 	_gone_peers.clear()
 	peer.peer_disconnected.connect(_on_enet_peer_disconnected)
+	peer.peer_connected.connect(_on_enet_peer_connected)
 	_secret = secret
+	_challenges.clear()
 	role = Role.HOSTING
 	_tick = 0
 	_self_tick = 0
@@ -363,12 +377,9 @@ func poll(delta: float = 0.0) -> void:
 		return
 	_peer.poll()
 	_drain()
-	if role == Role.JOINED and not _joined_ok and not _awaiting_welcome:
-		if _peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
-			_awaiting_welcome = true
-			_handshake_started_ms = Time.get_ticks_msec()
-			_send_to(1, {"type": MSG_HELLO, "version": protocol_version, "secret": _secret,
-				"agent": agent_id})
+	# The hello leaves ONLY after the host's challenge arrives: the answer it
+	# carries is bound to the host's fresh nonce, so a guest never has to put
+	# the shared secret on the wire.
 	if role == Role.HOSTING:
 		_reap_peers()
 		_accum += delta
@@ -1157,6 +1168,22 @@ func _apply_health_delta(target, delta: float) -> void:
 
 # --- the wire ------------------------------------------------------------
 
+## HMAC-SHA256 of `text` under the session secret, lowercase hex. The
+## handshake answer is this digest, so the secret itself never travels.
+func _hmac_hex(secret: String, text: String) -> String:
+	var hmac := HMACContext.new()
+	hmac.start(HashingContext.HASH_SHA256, secret.to_utf8_buffer())
+	hmac.update(text.to_utf8_buffer())
+	return hmac.finish().hex_encode()
+
+
+## `byte_count` cryptographically random bytes as lowercase hex. The nonce
+## must not be predictable: a repeated nonce would let one captured answer
+## be replayed on a later connection that was handed the same one.
+func _random_hex(byte_count: int) -> String:
+	return Crypto.new().generate_random_bytes(byte_count).hex_encode()
+
+
 func _send_to(peer_id: int, message: Dictionary) -> void:
 	if _peer == null:
 		return
@@ -1174,6 +1201,14 @@ func _refusal_log(level: String, message: String) -> void:
 	var gl = (ml as SceneTree).root.get_node_or_null("GameLog")
 	if gl != null:
 		gl.call(level, message)
+
+
+## Host: greet a newly connected peer with a fresh nonce. The peer answers
+## it in its hello; the nonce is single-use and never reused across peers.
+func _on_enet_peer_connected(peer_id: int) -> void:
+	var nonce := _random_hex(16)
+	_challenges[peer_id] = nonce
+	_send_to(peer_id, {"type": MSG_CHALLENGE, "nonce": nonce})
 
 
 func _on_enet_peer_disconnected(peer_id: int) -> void:
@@ -1340,8 +1375,18 @@ func _handle_host_message(from: int, kind: String, message: Dictionary) -> void:
 	if version != protocol_version:
 		_refuse(from, "protocol version %d (this session speaks %d)" % [version, protocol_version])
 		return
-	var secret: String = str(message.get("secret", ""))
-	if secret != _secret:
+	# THE CHALLENGE ANSWER. The hello carries HMAC(secret, nonce), never the
+	# secret; a missing nonce means the peer skipped the challenge, and a
+	# mismatched digest is a wrong secret. The nonce is consumed here, so the
+	# same answer cannot be replayed on this connection.
+	var nonce := str(_challenges.get(from, ""))
+	_challenges.erase(from)
+	if nonce.is_empty():
+		_refuse(from, "expected a challenge from this session first")
+		return
+	var answer := str(message.get("response", "")).to_lower()
+	var expected_answer := _hmac_hex(_secret, nonce)
+	if answer.is_empty() or expected_answer != answer:
 		_refuse(from, "wrong secret")
 		return
 	# THE ROOM CAP. A guest past MAX_CLIENTS is refused by name; it never
@@ -1401,7 +1446,25 @@ func _refuse(peer_id: int, why: String) -> void:
 	_send_roster()
 
 
+## The guest's hello for one challenge nonce. It carries the ANSWER, never
+## the secret itself: the whole point of the challenge is that a sniffed
+## hello is useless on the next connection.
+func _hello_message(nonce: String) -> Dictionary:
+	return {"type": MSG_HELLO, "version": protocol_version,
+		"response": _hmac_hex(_secret, nonce), "agent": agent_id}
+
+
 func _handle_client_message(kind: String, message: Dictionary) -> void:
+	if kind == MSG_CHALLENGE:
+		if _awaiting_welcome:
+			return
+		var nonce := str(message.get("nonce", ""))
+		if nonce.is_empty():
+			return
+		_awaiting_welcome = true
+		_handshake_started_ms = Time.get_ticks_msec()
+		_send_to(1, _hello_message(nonce))
+		return
 	if kind == MSG_REFUSED:
 		last_error = str(message.get("reason", REFUSAL_PREFIX + "refused without a reason"))
 		role = Role.OFFLINE

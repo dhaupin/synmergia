@@ -27,6 +27,12 @@ const SeedChainScript = preload("res://core/frame/kv/seed_chain.gd")
 const SESSION_TTL_SEC := 86400  # 24 hours
 const _session_cache_name := "session_cache"
 const _session_key_prefix := "session:"
+## The session EPOCH. Every token row carries the epoch it was minted in,
+## and invalidate-all simply bumps this counter: every older token fails
+## the epoch check at once, across every process sharing the cache. (The
+## cache interface has no key scan, so a per-account index would still
+## miss a token minted by another shard; the epoch cannot miss one.)
+const _session_epoch_key := "session_epoch"
 
 ## Helper functions to safely resolve autoloads (avoids parse-time "Identifier not declared")
 func _adapter_registry() -> Variant:
@@ -121,7 +127,8 @@ func login(account_id: String, password: String) -> bool:
 	var ar = _adapter_registry()
 	var session_cache: CacheStore = ar.get_cache(_session_cache_name) if ar else null
 	if session_cache:
-		session_cache.store(_session_key_prefix + _current_session_token, account_id, SESSION_TTL_SEC)
+		session_cache.store(_session_key_prefix + _current_session_token,
+			{"account": account_id, "epoch": _session_epoch(session_cache)}, SESSION_TTL_SEC)
 
 	if AccountService:
 		AccountService.update_last_login(account_id)
@@ -209,16 +216,19 @@ func logout() -> void:
 	GameLog.info("LoginService: %s logged out" % prev)
 	logged_out.emit()
 
-## Invalidates all session tokens (called on manifest restore)
-## Clears current session and forces all clients to re-authenticate
+## Invalidates ALL session tokens (called on manifest restore). Bumping the
+## epoch retires every token minted before now -- including one minted by
+## another process, and one this process forgot when it crashed. Deleting
+## only the current token (the old body) left every other live session
+## working through a "restore invalidated every session" event.
 func invalidate_all_tokens() -> void:
 	GameLog.info("LoginService: Invalidating all session tokens")
 
-	# Clear current session from cache
-	if _current_session_token != "":
-		var ar = _adapter_registry()
-		var session_cache: CacheStore = ar.get_cache(_session_cache_name) if ar else null
-		if session_cache:
+	var ar = _adapter_registry()
+	var session_cache: CacheStore = ar.get_cache(_session_cache_name) if ar else null
+	if session_cache:
+		session_cache.store(_session_epoch_key, _session_epoch(session_cache) + 1, 0)
+		if _current_session_token != "":
 			session_cache.delete(_session_key_prefix + _current_session_token)
 
 	# Clear current session
@@ -237,6 +247,38 @@ func is_logged_in() -> bool:
 
 func get_current_account_id() -> String:
 	return _current_account_id
+
+## The door a peer binding will ask: which account does this token belong
+## to? "" means unknown, expired, logged out, or minted before the last
+## invalidate-all. A stored row is {"account", "epoch"} (a bare account
+## string is a pre-epoch row, i.e. epoch 0).
+func validate_session(token: String) -> String:
+	if token.strip_edges() == "":
+		return ""
+	var ar = _adapter_registry()
+	var session_cache: CacheStore = ar.get_cache(_session_cache_name) if ar else null
+	if session_cache == null:
+		return ""
+	var row = session_cache.fetch(_session_key_prefix + token)
+	if row == null:
+		return ""
+	var epoch := 0
+	var account := ""
+	if row is Dictionary:
+		epoch = int((row as Dictionary).get("epoch", 0))
+		account = str((row as Dictionary).get("account", ""))
+	else:
+		account = str(row)
+	if epoch != _session_epoch(session_cache):
+		return ""
+	return account
+
+
+## The cache's current session epoch (0 before the first invalidate-all).
+func _session_epoch(session_cache: CacheStore) -> int:
+	var row = session_cache.fetch(_session_epoch_key)
+	return int(row) if row != null else 0
+
 
 func get_current_session_token() -> String:
 	return _current_session_token
