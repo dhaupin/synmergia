@@ -80,6 +80,9 @@
 ## error still exits 0, so the run itself must be graded).
 extends SceneTree
 
+const StoreProbe = preload("res://tests/store_probe.gd")
+const HOUSING_SVC := "res://core/services/housing_service.gd"
+
 const SERVICE_PATH := "res://core/services/housing_service.gd"
 const PANEL_PATH := "res://ui/components/housing_ui.gd"
 const CATALOG_PATH := "res://data/balance/housing_catalog.tres"
@@ -203,7 +206,7 @@ func _run() -> void:
 	await process_frame
 	# A shared store keeps a deed from an earlier run; start clean, then hand
 	# the catalog back (clear_test_state wipes the seams too).
-	DictStore.new().set_kv("housing:owned", {})
+	StoreProbe.of(HOUSING_SVC).set_kv("housing:owned", {})
 	_svc.clear_test_state()
 	var stub := CatalogStub.new()
 	stub.record = record
@@ -249,7 +252,7 @@ func _run() -> void:
 	var stub2 := CatalogStub.new()
 	stub2.record = record
 	second.set_service_override("DataService", stub2)
-	second._load_owned()
+	second._load_all()
 	var restarted: Dictionary = second.get_plots()
 	_check(str(restarted.get(first_id, {}).get("owner_id", "")) == "housing_alice",
 		"restart -- a second instance reads the deed from the store",
@@ -718,5 +721,5 @@ func _run() -> void:
 	_svc._plots.erase("probe_planar_frame")
 
 	# Leave the shared store clean for the next run.
-	DictStore.new().set_kv("housing:owned", {})
+	StoreProbe.of(HOUSING_SVC).set_kv("housing:owned", {})
 	_finish()
