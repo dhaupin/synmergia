@@ -276,17 +276,17 @@ const META_CATEGORIES = new Set(['lastSyncedAt', 'counts', 'vocab', 'graph']);
 // may mutate it.
 let codexCache: CodexCategory[] | null = null;
 
-export function buildCodex(): CodexCategory[] {
-  if (codexCache) return codexCache;
+export function buildCodex(data: Record<string, any> = DATA): CodexCategory[] {
+  if (data === DATA && codexCache) return codexCache;
   const categories: CodexCategory[] = [];
-  for (const [key, value] of Object.entries(DATA)) {
+  for (const [key, value] of Object.entries(data)) {
     if (META_CATEGORIES.has(key)) continue;
     if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
     const cat = buildCategory(key, value as Record<string, any>);
     if (cat.entries.length > 0) categories.push(cat);
   }
   categories.sort((a, b) => a.label.localeCompare(b.label));
-  codexCache = categories;
+  if (data === DATA) codexCache = categories;
   return categories;
 }
 
@@ -469,13 +469,13 @@ function edgeValues(record: Raw, field: string): string[] {
   return edgeValuesWith(record, field, collectStrings);
 }
 
-function buildFamilyIndexes(decl: GraphDeclaration): Map<string, FamilyIndex> {
+function buildFamilyIndexes(decl: GraphDeclaration, data: Record<string, any> = DATA): Map<string, FamilyIndex> {
   const out = new Map<string, FamilyIndex>();
   for (const fam of decl.families || []) {
     const family = String(fam?.key || '');
     if (!family) continue;
     const categoryKey = String(fam.codexCategory || fam.key || family);
-    const rawCat = DATA[categoryKey];
+    const rawCat = data[categoryKey];
     const byId = new Map<string, IndexedRecord>();
     if (isRecordMap(rawCat)) {
       const bySource = new Map<string, IndexedRecord>();
@@ -628,10 +628,10 @@ function resolveEdgeHits(
   return hits;
 }
 
-function buildRelatedIndex(declOverride?: GraphDeclaration): Record<string, CodexRelated> {
+function buildRelatedIndex(declOverride?: GraphDeclaration, data: Record<string, any> = DATA): Record<string, CodexRelated> {
   const decl: GraphDeclaration =
-    declOverride ?? (isRecordMap(DATA.graph) ? (DATA.graph as GraphDeclaration) : {});
-  const indexes = buildFamilyIndexes(decl);
+    declOverride ?? (isRecordMap(data.graph) ? (data.graph as GraphDeclaration) : {});
+  const indexes = buildFamilyIndexes(decl, data);
   const virtualFamilies = decl.virtualFamilies || {};
   const outgoing: LinkBucket = new Map();
   const incoming: LinkBucket = new Map();
@@ -782,10 +782,10 @@ function leafFor(decl: GraphDeclaration, source: string): string | null {
   return null;
 }
 
-function buildGraphReport(declOverride?: GraphDeclaration): GraphReport {
+function buildGraphReport(declOverride?: GraphDeclaration, data: Record<string, any> = DATA): GraphReport {
   const decl: GraphDeclaration =
-    declOverride ?? (isRecordMap(DATA.graph) ? (DATA.graph as GraphDeclaration) : {});
-  const indexes = buildFamilyIndexes(decl);
+    declOverride ?? (isRecordMap(data.graph) ? (data.graph as GraphDeclaration) : {});
+  const indexes = buildFamilyIndexes(decl, data);
   const virtualFamilies = decl.virtualFamilies || {};
   const families: GraphFamilyReport[] = [];
   const dangling: GraphDangling[] = [];
@@ -856,7 +856,7 @@ function buildGraphReport(declOverride?: GraphDeclaration): GraphReport {
     `${a.sourceRel}.${a.field}.${a.value}`.localeCompare(`${b.sourceRel}.${b.field}.${b.value}`),
   );
 
-  const related = buildRelatedIndex(decl);
+  const related = buildRelatedIndex(decl, data);
   const linked = new Set<string>();
   for (const [entryId, rel] of Object.entries(related)) {
     linked.add(entryId);
@@ -867,7 +867,7 @@ function buildGraphReport(declOverride?: GraphDeclaration): GraphReport {
   const categoryToFamily = new Map<string, string>();
   for (const index of indexes.values()) categoryToFamily.set(index.categoryKey, index.family);
   const orphans: GraphOrphan[] = [];
-  for (const cat of buildCodex()) {
+  for (const cat of buildCodex(data)) {
     const family = categoryToFamily.get(cat.key) || cat.key;
     const targeted = targetFamilies.has(family);
     for (const entry of cat.entries) {
@@ -925,6 +925,11 @@ export function graphReport(): GraphReport {
 /** Report for an explicit declaration, used by receipt negative controls. */
 export function graphReportFor(decl: GraphDeclaration): GraphReport {
   return buildGraphReport(decl);
+}
+
+/** Report built from a fresh tree payload (the manifest guard reads the tree, not the stale mirror). */
+export function graphReportForData(decl: GraphDeclaration, data: Record<string, any>): GraphReport {
+  return buildGraphReport(decl, data);
 }
 
 // ---- place lore and the walk ledger (T131) ----------------------------

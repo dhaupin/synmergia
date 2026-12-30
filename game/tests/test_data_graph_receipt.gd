@@ -20,7 +20,7 @@ const Families = preload("res://core/data/relation_families.gd")
 const DECL_PATH := "res://data/relations.json"
 const FAMILY_COUNT := 58
 const EDGE_COUNT := 132
-const LEAF_COUNT := 111
+const LEAF_COUNT := 104
 const FAMILY_HASH := "1677976a68b0578827bc1b771047c4f8b88ebf807026e202006d5a244cf34eb4"
 const EDGE_HASH := "24af6fd9931d7fac92378064641cd8d06310b5be74bc4aadf7cd7d6bbfe705ae"
 

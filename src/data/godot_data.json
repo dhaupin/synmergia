@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-29T23:50:58.693Z",
+  "lastSyncedAt": "2026-12-30T00:36:16.040Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -25,10 +25,10 @@
     "hitbox_profiles": 9,
     "hordes": 7,
     "houses": 3,
-    "items": 35,
+    "items": 34,
     "landmarks": 14,
     "loot_tables": 23,
-    "models": 104,
+    "models": 103,
     "mounts": 11,
     "movement_profiles": 12,
     "mysteries": 5,
@@ -41,14 +41,14 @@
     "recipes": 40,
     "resources": 29,
     "roads": 2,
-    "roots": 6,
-    "security": 15,
+    "roots": 4,
+    "security": 13,
     "signs": 3,
     "skills": 259,
     "spawn_tables": 8,
     "species": 3,
     "status_effects": 94,
-    "targets": 8,
+    "targets": 7,
     "territories": 3,
     "thermals": 12,
     "titles": 27,
@@ -2457,7 +2457,7 @@
       },
       {
         "record": "factions/faction_neutral.tres",
-        "reason": "referenced only as a map key in other factions' relations (factions.relations {'faction_neutral': 1}); the edge walker reads edge values, not dictionary keys, and no code selects it"
+        "reason": "referenced as a map key in other factions' relations and shown by FactionUI._refresh_factions via FactionManager.get_all_factions; no data record points at it"
       },
       {
         "record": "hitbox_profiles/hitbox_npc.tres",
@@ -2466,14 +2466,6 @@
       {
         "record": "hitbox_profiles/hitbox_player.tres",
         "reason": "code-owned default: playable species resolve 'hitbox_player' through DataService.resolve_player_hitbox_profile (core/services/data_service.gd:1270); no data record names it"
-      },
-      {
-        "record": "items/item_tallow_candle.tres",
-        "reason": "a light source with no light system to spend it: a door here would invent one"
-      },
-      {
-        "record": "models/blocks/block_ref_cube.tres",
-        "reason": "calibration asset from scripts/blender_smoke_test.sh; no runtime record places it"
       },
       {
         "record": "models/markers/marker_ancient_door.tres",
@@ -2537,7 +2529,7 @@
       },
       {
         "record": "physics_layers/physics_layers_main.tres",
-        "reason": "code-owned: LayerProfile.resolve_main reads physics_layers_main via DataService and the admin layer census lists it"
+        "reason": "code-owned: LayerProfile.get_profile reads physics_layers_main via DataService; layer_bit/group_mask and the admin layer census consume it"
       },
       {
         "record": "quality/q_high.tres",
@@ -2560,16 +2552,8 @@
         "reason": "code-owned: DataService loads data/roads and RoadSurface.record_for_kind resolves by world_kind; no data record names it"
       },
       {
-        "record": "roots/world/instance_types/arena.tres",
-        "reason": "runtime-config leaf: OpenSeedRegistry._load_instance_types scans it into the TTL cache; get_ttl_for_type reads arena TTL"
-      },
-      {
         "record": "roots/world/instance_types/dungeon.tres",
-        "reason": "runtime-config leaf: OpenSeedRegistry._load_instance_types scans it into the TTL cache; LoginService.register uses default dungeon TTL"
-      },
-      {
-        "record": "roots/world/instance_types/raid.tres",
-        "reason": "runtime-config leaf: OpenSeedRegistry._load_instance_types scans it into the TTL cache; get_ttl_for_type reads raid TTL"
+        "reason": "runtime-config leaf: OpenSeedRegistry._load_instance_types loads it into the TTL cache; OpenSeedRegistry.register defaults instance type to dungeon for LoginService"
       },
       {
         "record": "roots/world/parameters/disabled_content_packs.tres",
@@ -2620,16 +2604,8 @@
         "reason": "code-owned: GateService loads it by scope/action; QoS._rate_limit_impl asks qos/inventory_transfer"
       },
       {
-        "record": "security/gates/gate_qos_item_action.tres",
-        "reason": "code-owned: GateService loads it by scope/action; QoS._rate_limit_impl asks qos/item_action"
-      },
-      {
         "record": "security/gates/gate_qos_party.tres",
         "reason": "code-owned: GateService loads it by scope/action; QoS._rate_limit_impl asks qos/party"
-      },
-      {
-        "record": "security/gates/gate_qos_trade.tres",
-        "reason": "code-owned: GateService loads it by scope/action; QoS._rate_limit_impl asks qos/trade"
       },
       {
         "record": "security/gates/gate_security_equipment_transition.tres",
@@ -2676,10 +2652,6 @@
         "reason": "code-owned: TargetingManager._load_schemas scans data/targets and selects schema by entity type/schema id; no data record names it"
       },
       {
-        "record": "targets/target_dwelling.tres",
-        "reason": "code-owned: TargetingManager._load_schemas scans data/targets and selects schema by entity type/schema id; no data record names it"
-      },
-      {
         "record": "targets/target_enemy.tres",
         "reason": "code-owned: TargetingManager._load_schemas scans data/targets and selects schema by entity type/schema id; no data record names it"
       },
@@ -2689,7 +2661,7 @@
       },
       {
         "record": "targets/target_loot.tres",
-        "reason": "code-owned: TargetingManager._load_schemas scans data/targets and selects schema by entity type/schema id; no data record names it"
+        "reason": "code-owned: A11y loot targets use schema_id 'loot' and ActionMenu._published_action_ids reads the schema (entity_type 64, 5 m, loot action); no data record names it"
       },
       {
         "record": "targets/target_npc.tres",
@@ -20271,24 +20243,6 @@
       "_sourceFile": "game/data/items/item_strait_charm.tres",
       "_scriptClass": "Item"
     },
-    "item_tallow_candle": {
-      "script": {
-        "_extResource": "1"
-      },
-      "id": "item_tallow_candle",
-      "display_name": "Tallow Candle",
-      "description": "A tallow candle, dipped twice. Short, smoky, and enough to finish a page by.",
-      "icon_path": "res://icons/items/soul_gem.png",
-      "item_category": 7,
-      "rarity": 0,
-      "equip_slot": 0,
-      "stack_size": 10,
-      "sell_price": 3,
-      "buy_price": 8,
-      "required_level": 0,
-      "_sourceFile": "game/data/items/item_tallow_candle.tres",
-      "_scriptClass": "Item"
-    },
     "item_tide_token": {
       "script": {
         "_extResource": "1"
@@ -22923,20 +22877,6 @@
     }
   },
   "models": {
-    "block_ref_cube": {
-      "script": {
-        "_extResource": "1"
-      },
-      "id": "block_ref_cube",
-      "display_name": "Calibration Cube",
-      "kind": 2,
-      "asset_path": "res://data/models/blocks/block_ref_cube.glb",
-      "scale": 1,
-      "generator": "scripts/blender_smoke_test.sh",
-      "license": "MIT",
-      "_sourceFile": "game/data/models/blocks/block_ref_cube.tres",
-      "_scriptClass": "ModelData"
-    },
     "enemy_bandit": {
       "script": {
         "_extResource": "1"
@@ -31257,18 +31197,6 @@
     }
   },
   "roots": {
-    "instance_types/arena": {
-      "script": {
-        "_extResource": "1_itd"
-      },
-      "name": "arena",
-      "default_ttl_ms": 180000,
-      "category": "arena",
-      "description": "Arena instance. Reconnect window: 3 minutes (PRD open-seed-ttl US-004: fast-paced match, shorter TTL).",
-      "id": "instance_types/arena",
-      "_sourceFile": "game/data/roots/world/instance_types/arena.tres",
-      "_scriptClass": "InstanceTypeDefinition"
-    },
     "instance_types/dungeon": {
       "script": {
         "_extResource": "1_itd"
@@ -31279,18 +31207,6 @@
       "description": "Dungeon instance. Reconnect window: 5 minutes (PRD open-seed-ttl US-004 default).",
       "id": "instance_types/dungeon",
       "_sourceFile": "game/data/roots/world/instance_types/dungeon.tres",
-      "_scriptClass": "InstanceTypeDefinition"
-    },
-    "instance_types/raid": {
-      "script": {
-        "_extResource": "1_itd"
-      },
-      "name": "raid",
-      "default_ttl_ms": 300000,
-      "category": "raid",
-      "description": "Raid instance. Reconnect window: 5 minutes (PRD open-seed-ttl US-004 default).",
-      "id": "instance_types/raid",
-      "_sourceFile": "game/data/roots/world/instance_types/raid.tres",
       "_scriptClass": "InstanceTypeDefinition"
     },
     "parameters/disabled_content_packs": {
@@ -31560,32 +31476,6 @@
       "_sourceFile": "game/data/security/gates/gate_qos_inventory_transfer.tres",
       "_scriptClass": "GateRuleData"
     },
-    "gate_qos_item_action": {
-      "script": {
-        "_extResource": "1"
-      },
-      "id": "gate_qos_item_action",
-      "display_name": "Item action gate",
-      "description": "Use, consume and equip actions share a second envelope so a macro cannot rotate item verbs to avoid a single bucket.",
-      "scope": "qos",
-      "action": "item_action",
-      "window_ms": 1000,
-      "max_events": 20,
-      "min_interval_ms": 0,
-      "cost": 1,
-      "block": true,
-      "suspicious": true,
-      "escalate": true,
-      "audit": false,
-      "qos_priority": "interactive",
-      "role_limits": {
-        "50": 30,
-        "100": 40,
-        "200": 60
-      },
-      "_sourceFile": "game/data/security/gates/gate_qos_item_action.tres",
-      "_scriptClass": "GateRuleData"
-    },
     "gate_qos_party": {
       "script": {
         "_extResource": "1"
@@ -31610,32 +31500,6 @@
         "200": 16
       },
       "_sourceFile": "game/data/security/gates/gate_qos_party.tres",
-      "_scriptClass": "GateRuleData"
-    },
-    "gate_qos_trade": {
-      "script": {
-        "_extResource": "1"
-      },
-      "id": "gate_qos_trade",
-      "display_name": "Trade request gate",
-      "description": "Trade request spam is a social-engineering and dupe-scout vector. The local trade bucket remains the first shape; this is the second.",
-      "scope": "qos",
-      "action": "trade",
-      "window_ms": 1000,
-      "max_events": 8,
-      "min_interval_ms": 0,
-      "cost": 1,
-      "block": true,
-      "suspicious": true,
-      "escalate": true,
-      "audit": true,
-      "qos_priority": "interactive",
-      "role_limits": {
-        "50": 12,
-        "100": 16,
-        "200": 24
-      },
-      "_sourceFile": "game/data/security/gates/gate_qos_trade.tres",
       "_scriptClass": "GateRuleData"
     },
     "gate_security_equipment_transition": {
@@ -42395,43 +42259,6 @@
       "max_level_difference": 0,
       "required_faction": "",
       "_sourceFile": "game/data/targets/target_bout_stone.tres",
-      "_scriptClass": "TargetSchema"
-    },
-    "dwelling": {
-      "script": {
-        "_extResource": "1"
-      },
-      "id": "dwelling",
-      "display_name": "Object",
-      "description": "An interactable object",
-      "entity_type": 8,
-      "interaction_mode": 1,
-      "selection_mode": 0,
-      "max_selection": 1,
-      "selection_range": 4,
-      "can_target_self": false,
-      "can_target_while_dead": true,
-      "requires_line_of_sight": true,
-      "highlight_color": {
-        "r": 0.7,
-        "g": 0.5,
-        "b": 0.3,
-        "a": 1
-      },
-      "highlight_size": 0.8,
-      "highlight_speed": 0.5,
-      "available_actions": [
-        "use"
-      ],
-      "default_action": "use",
-      "tooltip_scene": "",
-      "show_health": false,
-      "show_level": false,
-      "show_status": false,
-      "min_targeter_level": 1,
-      "max_level_difference": 0,
-      "required_faction": "",
-      "_sourceFile": "game/data/targets/target_dwelling.tres",
       "_scriptClass": "TargetSchema"
     },
     "enemy": {

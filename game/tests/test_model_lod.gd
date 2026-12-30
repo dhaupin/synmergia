@@ -105,8 +105,11 @@ func _run() -> void:
 	# gate: probe_gear_library). 101 -> 104 with the three authored interior
 	# shell props (interior_claim, interior_cottage, interior_hall in props/,
 	# built with sculta from game/data/art/src/interior_*/interior_*.sculta;
-	# HouseData.interior_model_path names them).
-	_assert(records.size() == 104, "registry holds the 104 shipped records (got %d)" % records.size())
+	# HouseData.interior_model_path names them). 104 -> 103 with the round-10
+	# dead-reader cut of the unused block_ref_cube calibration block
+	# (T141-SYN-M8BQZ; the Blender smoke test now stages its cube outside
+	# data/models).
+	_assert(records.size() == 103, "registry holds the 103 shipped records (got %d)" % records.size())
 	var bad := 0
 	for m in records:
 		var errs: PackedStringArray = m.validate()

@@ -17,7 +17,6 @@ const Walker = preload("res://tests/support/data_graph_walker.gd")
 
 ## Named exemptions, never silence (the item gate owns these three).
 const ITEM_EXEMPT := {
-	"item_tallow_candle": "a light source with no light system to spend it: a door here would invent one",
 	"item_event_xp_token": "an event reward token, and no event grants XP tokens yet: the event system owns the door",
 }
 

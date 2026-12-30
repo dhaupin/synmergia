@@ -1,0 +1,941 @@
+{
+  "schemaVersion": 1,
+  "leaves": [
+    {
+      "path": "game/data/achievements/achievement_elite_hunter_10.tres",
+      "reader": {
+        "file": "game/core/services/achievement_listeners.gd",
+        "symbol": "_on_kill_rewarded"
+      },
+      "reason": "code-owned: AchievementListeners._on_kill_rewarded tracks target_type 'elite' (achievement_listeners.gd:131); no data record points at it",
+      "round": 6
+    },
+    {
+      "path": "game/data/achievements/achievement_first_boss.tres",
+      "reader": {
+        "file": "game/core/services/achievement_listeners.gd",
+        "symbol": "_on_kill_rewarded"
+      },
+      "reason": "code-owned: AchievementListeners._on_kill_rewarded tracks target_type 'boss' (achievement_listeners.gd:129); no data record points at it",
+      "round": 6
+    },
+    {
+      "path": "game/data/achievements/achievement_first_chat.tres",
+      "reader": {
+        "file": "game/core/services/achievement_listeners.gd",
+        "symbol": "_on_chat_message"
+      },
+      "reason": "code-owned: AchievementListeners._on_chat_message tracks target_type 'chat' (achievement_listeners.gd:214); no data record points at it",
+      "round": 6
+    },
+    {
+      "path": "game/data/achievements/achievement_first_pvp_kill.tres",
+      "reader": {
+        "file": "game/core/services/achievement_listeners.gd",
+        "symbol": "_on_entity_killed"
+      },
+      "reason": "code-owned: AchievementListeners._on_entity_killed tracks target_type 'player_kill' (achievement_listeners.gd:145); no data record points at it",
+      "round": 6
+    },
+    {
+      "path": "game/data/achievements/achievement_guild_member.tres",
+      "reader": {
+        "file": "game/core/services/achievement_listeners.gd",
+        "symbol": "_on_guild_joined"
+      },
+      "reason": "code-owned: AchievementListeners._on_guild_joined unlocks target_type 'guild' (achievement_listeners.gd:189); no data record points at it",
+      "round": 6
+    },
+    {
+      "path": "game/data/achievements/achievement_high_alts_100.tres",
+      "reader": {
+        "file": "game/core/services/thermal_service.gd",
+        "symbol": "push_glide_achievements"
+      },
+      "reason": "code-owned: thermal_service.gd tracks target_type 'glide_altitude' (line 216); no data record points at it",
+      "round": 6
+    },
+    {
+      "path": "game/data/achievements/achievement_royale_streak_5.tres",
+      "reader": {
+        "file": "game/core/services/bout_host_service.gd",
+        "symbol": "_pay_royale"
+      },
+      "reason": "code-owned: BoutHostService tracks target_type 'royale_kill' (bout_host_service.gd:387); no data record points at it",
+      "round": 6
+    },
+    {
+      "path": "game/data/achievements/achievement_royale_survivor_10.tres",
+      "reader": {
+        "file": "game/core/services/bout_host_service.gd",
+        "symbol": "_pay_royale"
+      },
+      "reason": "code-owned: BoutHostService tracks target_type 'royale_survival' (bout_host_service.gd:385); no data record points at it",
+      "round": 6
+    },
+    {
+      "path": "game/data/achievements/achievement_sky_trail_500.tres",
+      "reader": {
+        "file": "game/core/services/thermal_service.gd",
+        "symbol": "push_glide_achievements"
+      },
+      "reason": "code-owned: thermal_service.gd tracks target_type 'glide_distance' (line 214); no data record points at it",
+      "round": 6
+    },
+    {
+      "path": "game/data/achievements/achievement_trial_by_fire.tres",
+      "reader": {
+        "file": "game/core/services/bout_host_service.gd",
+        "symbol": "_credit_trial_win"
+      },
+      "reason": "code-owned: BoutHostService tracks target_type 'bout_win' (bout_host_service.gd:717); no data record points at it",
+      "round": 6
+    },
+    {
+      "path": "game/data/balance/a11y_exposure.tres",
+      "reader": {
+        "file": "game/core/services/a11y_service.gd",
+        "symbol": "world_radius"
+      },
+      "reason": "code-owned: DataService.get_a11y_exposure reads it; A11yService consumes the authored reach",
+      "round": 8
+    },
+    {
+      "path": "game/data/balance/academy_balance.tres",
+      "reader": {
+        "file": "game/core/services/skill_academy_service.gd",
+        "symbol": "_balance_data"
+      },
+      "reason": "code-owned: DataService.load_balance installs it and SkillAcademyService reads get_academy_balance",
+      "round": 8
+    },
+    {
+      "path": "game/data/balance/account_settings_defaults.tres",
+      "reader": {
+        "file": "game/core/services/player_config.gd",
+        "symbol": "_account_defaults"
+      },
+      "reason": "code-owned: DataService installs AccountSettingsData; PlayerConfig and TargetingManager read its defaults",
+      "round": 8
+    },
+    {
+      "path": "game/data/balance/agent_slots.tres",
+      "reader": {
+        "file": "game/core/services/agent_roster.gd",
+        "symbol": "_balance_data"
+      },
+      "reason": "code-owned: DataService.get_agent_slot_balance reads it; AgentRoster consumes the slot ladder",
+      "round": 8
+    },
+    {
+      "path": "game/data/balance/audio_mix.tres",
+      "reader": {
+        "file": "game/core/autoload/audio_service.gd",
+        "symbol": "_apply_audio_mix"
+      },
+      "reason": "code-owned: DataService installs AudioMixData; AudioService reads its crossfade and mix law",
+      "round": 8
+    },
+    {
+      "path": "game/data/balance/blessing_balance.tres",
+      "reader": {
+        "file": "game/core/services/sign_service.gd",
+        "symbol": "get_blessing_balance"
+      },
+      "reason": "code-owned: DataService.get_blessing_balance reads it; SignService consumes the blessing multipliers",
+      "round": 8
+    },
+    {
+      "path": "game/data/balance/bout_ratings.tres",
+      "reader": {
+        "file": "game/core/services/bout_host_service.gd",
+        "symbol": "_rating_data"
+      },
+      "reason": "code-owned: DataService.get_bout_ratings reads it; BoutHostService consumes the ranked ladder",
+      "round": 8
+    },
+    {
+      "path": "game/data/balance/bout_rewards.tres",
+      "reader": {
+        "file": "game/core/services/bout_host_service.gd",
+        "symbol": "_rewards_data"
+      },
+      "reason": "code-owned: DataService.get_bout_rewards reads it; BoutHostService consumes the payout table",
+      "round": 8
+    },
+    {
+      "path": "game/data/balance/capitol_quarters.tres",
+      "reader": {
+        "file": "game/entities/capitol_monolith.gd",
+        "symbol": "quarter_rows"
+      },
+      "reason": "code-owned: DataService installs CapitolQuarterData; CapitolMonolith and get_capitol_quarters read it",
+      "round": 8
+    },
+    {
+      "path": "game/data/balance/combat_balance.tres",
+      "reader": {
+        "file": "game/core/services/combat_math.gd",
+        "symbol": "_balance"
+      },
+      "reason": "code-owned: DataService.get_combat_balance reads it; CombatMath and TickService consume the tuning",
+      "round": 8
+    },
+    {
+      "path": "game/data/balance/cooldown_balance.tres",
+      "reader": {
+        "file": "game/core/services/cooldown_service.gd",
+        "symbol": "get_cooldown_duration"
+      },
+      "reason": "code-owned: DataService and CooldownService read the cooldown ladder via CooldownBalanceData",
+      "round": 8
+    },
+    {
+      "path": "game/data/balance/equipment_capacity.tres",
+      "reader": {
+        "file": "game/core/components/inventory_component.gd",
+        "symbol": "get_equipment_capacity"
+      },
+      "reason": "code-owned: DataService.get_equipment_capacity reads it; InventoryComponent consumes the capacity table",
+      "round": 8
+    },
+    {
+      "path": "game/data/balance/equipment_rules.tres",
+      "reader": {
+        "file": "game/core/components/inventory_component.gd",
+        "symbol": "get_equipment_rules"
+      },
+      "reason": "code-owned: DataService.get_equipment_rules reads it; InventoryComponent consumes the equip rules",
+      "round": 8
+    },
+    {
+      "path": "game/data/balance/forge_balance.tres",
+      "reader": {
+        "file": "game/core/services/blacksmith_service.gd",
+        "symbol": "_balance"
+      },
+      "reason": "code-owned: BlacksmithService loads data/balance/forge_balance.tres directly for the forge gamble",
+      "round": 8
+    },
+    {
+      "path": "game/data/balance/graphics_presets.tres",
+      "reader": {
+        "file": "game/core/services/graphics_service.gd",
+        "symbol": "presets_record"
+      },
+      "reason": "code-owned: GraphicsPresetsData.current reads it; GraphicsService and SettingsPanel consume the quality ladders",
+      "round": 8
+    },
+    {
+      "path": "game/data/balance/intent_bounds.tres",
+      "reader": {
+        "file": "game/core/services/data_service.gd",
+        "symbol": "_install_intent_bounds"
+      },
+      "reason": "code-owned: DataService._install_intent_bounds installs it into NetAuthority; NetAuthority reads the bands",
+      "round": 8
+    },
+    {
+      "path": "game/data/balance/kill_reward_balance.tres",
+      "reader": {
+        "file": "game/core/services/kill_rewards.gd",
+        "symbol": "_balance"
+      },
+      "reason": "code-owned: DataService installs KillRewardBalanceData; KillRewards reads the kill reward curve",
+      "round": 8
+    },
+    {
+      "path": "game/data/balance/market_balance.tres",
+      "reader": {
+        "file": "game/core/services/market_service.gd",
+        "symbol": "_market_balance"
+      },
+      "reason": "code-owned: DataService.get_market_balance reads it; MarketService consumes the listing clock",
+      "round": 8
+    },
+    {
+      "path": "game/data/balance/payment_skus.tres",
+      "reader": {
+        "file": "game/core/economy/payment_provider.gd",
+        "symbol": "_sku_catalog"
+      },
+      "reason": "code-owned: DataService.get_payment_sku_catalog reads it; PaymentProvider and PremiumShopService consume the SKU board",
+      "round": 8
+    },
+    {
+      "path": "game/data/balance/player_lock_config.tres",
+      "reader": {
+        "file": "game/core/services/player_lock_service.gd",
+        "symbol": "_policy"
+      },
+      "reason": "code-owned: DataService.get_player_lock_config reads it; PlayerLockService consumes the lock policy",
+      "round": 8
+    },
+    {
+      "path": "game/data/balance/repair_balance.tres",
+      "reader": {
+        "file": "game/core/services/blacksmith_service.gd",
+        "symbol": "_pricing"
+      },
+      "reason": "code-owned: DataService installs RepairBalanceData; BlacksmithService reads the pricing table",
+      "round": 8
+    },
+    {
+      "path": "game/data/balance/scope_bands.tres",
+      "reader": {
+        "file": "game/core/combat/scope_band.gd",
+        "symbol": "install"
+      },
+      "reason": "code-owned: DataService.get_scope_bands reads it; ScopeBand and combat skills consume the reach ladder",
+      "round": 8
+    },
+    {
+      "path": "game/data/balance/storm_balance.tres",
+      "reader": {
+        "file": "game/core/schemas/instance_contract.gd",
+        "symbol": "storm_phases"
+      },
+      "reason": "code-owned: DataService installs StormBalanceData; get_storm_balance and InstanceContract read the storm ladder",
+      "round": 8
+    },
+    {
+      "path": "game/data/balance/ui_theme.tres",
+      "reader": {
+        "file": "game/core/ui/ui_theme.gd",
+        "symbol": "resolve_data"
+      },
+      "reason": "code-owned: DataService.get_ui_theme reads it; UITheme and UI styles consume the token set",
+      "round": 8
+    },
+    {
+      "path": "game/data/balance/vault_balance.tres",
+      "reader": {
+        "file": "game/core/services/vault_service.gd",
+        "symbol": "_balance"
+      },
+      "reason": "code-owned: DataService and VaultService read VaultBalanceData.current for the vault table",
+      "round": 8
+    },
+    {
+      "path": "game/data/balance/vendor_balance.tres",
+      "reader": {
+        "file": "game/core/services/vendor_service.gd",
+        "symbol": "_get_location_multiplier"
+      },
+      "reason": "code-owned: DataService and VendorService read VendorBalanceData.current for the price ladder",
+      "round": 8
+    },
+    {
+      "path": "game/data/balance/water_features.tres",
+      "reader": {
+        "file": "game/scenes/worlds/globe_world.gd",
+        "symbol": "_build_rivers"
+      },
+      "reason": "code-owned: DataService installs WaterFeatureData.current; WaterKit consumes the river look law",
+      "round": 8
+    },
+    {
+      "path": "game/data/classes/class_gm_akkan.tres",
+      "reader": {
+        "file": "game/core/schemas/character_data.gd",
+        "symbol": "is_gm_class"
+      },
+      "reason": "code-owned: admin class chosen by the login contract (character_class gm_akkan) and gated by CharacterData.is_gm_class (role 0, core/schemas/character_data.gd:126); no data record lists it",
+      "round": 6
+    },
+    {
+      "path": "game/data/classes/class_gm_human.tres",
+      "reader": {
+        "file": "game/core/schemas/character_data.gd",
+        "symbol": "is_gm_class"
+      },
+      "reason": "code-owned: admin class chosen by the login contract (character_class gm_human) and gated by CharacterData.is_gm_class (role 0, core/schemas/character_data.gd:126); no data record lists it",
+      "round": 6
+    },
+    {
+      "path": "game/data/classes/class_gm_synthetic.tres",
+      "reader": {
+        "file": "game/core/schemas/character_data.gd",
+        "symbol": "is_gm_class"
+      },
+      "reason": "code-owned: admin class chosen by the login contract (character_class gm_synthetic) and gated by CharacterData.is_gm_class (role 0, core/schemas/character_data.gd:126); no data record lists it",
+      "round": 6
+    },
+    {
+      "path": "game/data/consumables/elixir_gloamward.tres",
+      "reader": {
+        "file": "game/core/services/vendor_service.gd",
+        "symbol": "_get_items_by_categories"
+      },
+      "reason": "sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists",
+      "round": 5
+    },
+    {
+      "path": "game/data/consumables/elixir_silver_tongue.tres",
+      "reader": {
+        "file": "game/core/services/vendor_service.gd",
+        "symbol": "_get_items_by_categories"
+      },
+      "reason": "sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists",
+      "round": 5
+    },
+    {
+      "path": "game/data/consumables/elixir_swiftstep.tres",
+      "reader": {
+        "file": "game/core/services/vendor_service.gd",
+        "symbol": "_get_items_by_categories"
+      },
+      "reason": "sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists",
+      "round": 5
+    },
+    {
+      "path": "game/data/consumables/potion_health_large.tres",
+      "reader": {
+        "file": "game/core/services/vendor_service.gd",
+        "symbol": "_get_items_by_categories"
+      },
+      "reason": "sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists",
+      "round": 5
+    },
+    {
+      "path": "game/data/consumables/potion_mana_large.tres",
+      "reader": {
+        "file": "game/core/services/vendor_service.gd",
+        "symbol": "_get_items_by_categories"
+      },
+      "reason": "sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists",
+      "round": 5
+    },
+    {
+      "path": "game/data/consumables/tea_kelp_broth.tres",
+      "reader": {
+        "file": "game/core/services/vendor_service.gd",
+        "symbol": "_get_items_by_categories"
+      },
+      "reason": "sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists",
+      "round": 5
+    },
+    {
+      "path": "game/data/containers/container_configs.tres",
+      "reader": {
+        "file": "game/core/services/data_service.gd",
+        "symbol": "load_containers"
+      },
+      "reason": "code-owned: DataService.load_containers installs ContainerConfigData.current(); SlotService and InventoryComponent read it by ContainerType, no data record names it",
+      "round": 8
+    },
+    {
+      "path": "game/data/factions/faction_neutral.tres",
+      "reader": {
+        "file": "game/ui/social/faction_ui.gd",
+        "symbol": "_refresh_factions"
+      },
+      "reason": "referenced as a map key in other factions' relations and shown by FactionUI._refresh_factions via FactionManager.get_all_factions; no data record points at it",
+      "round": 6
+    },
+    {
+      "path": "game/data/hitbox_profiles/hitbox_npc.tres",
+      "reader": {
+        "file": "game/core/entities/npc_entity.gd",
+        "symbol": "_apply_hitbox_profile"
+      },
+      "reason": "code-owned default: NPC bodies resolve profile_id 'hitbox_npc' in core/entities/npc_entity.gd:100; no data record names it",
+      "round": 6
+    },
+    {
+      "path": "game/data/hitbox_profiles/hitbox_player.tres",
+      "reader": {
+        "file": "game/core/services/data_service.gd",
+        "symbol": "resolve_player_hitbox_profile"
+      },
+      "reason": "code-owned default: playable species resolve 'hitbox_player' through DataService.resolve_player_hitbox_profile (core/services/data_service.gd:1270); no data record names it",
+      "round": 6
+    },
+    {
+      "path": "game/data/models/markers/marker_ancient_door.tres",
+      "reader": {
+        "file": "game/entities/ancient_door.gd",
+        "symbol": "_build_visuals"
+      },
+      "reason": "code-only: entities/ancient_door.gd mounts it through its exported model_id; no data record names it",
+      "round": 5
+    },
+    {
+      "path": "game/data/models/markers/marker_concord_stone.tres",
+      "reader": {
+        "file": "game/entities/concord_stone.gd",
+        "symbol": "_build_visuals"
+      },
+      "reason": "code-only: entities/concord_stone.gd mounts it through its exported model_id; no data record names it",
+      "round": 5
+    },
+    {
+      "path": "game/data/models/markers/marker_moon_gate.tres",
+      "reader": {
+        "file": "game/entities/moon_gate.gd",
+        "symbol": "_build_visuals"
+      },
+      "reason": "code-only: entities/moon_gate.gd mounts it through its exported model_id; no data record names it",
+      "round": 5
+    },
+    {
+      "path": "game/data/models/players/player_akkan_female.tres",
+      "reader": {
+        "file": "game/core/entities/player_body_model.gd",
+        "symbol": "record_for_body"
+      },
+      "reason": "code-only: BodyProfile.model_id_for selects the female presentation; no data record names it",
+      "round": 5
+    },
+    {
+      "path": "game/data/models/players/player_human_female.tres",
+      "reader": {
+        "file": "game/core/entities/player_body_model.gd",
+        "symbol": "record_for_body"
+      },
+      "reason": "code-only: BodyProfile.model_id_for selects the female presentation; no data record names it",
+      "round": 5
+    },
+    {
+      "path": "game/data/models/players/player_synthetic_female.tres",
+      "reader": {
+        "file": "game/core/entities/player_body_model.gd",
+        "symbol": "record_for_body"
+      },
+      "reason": "code-only: BodyProfile.model_id_for selects the female presentation; no data record names it",
+      "round": 5
+    },
+    {
+      "path": "game/data/models/props/waystone.tres",
+      "reader": {
+        "file": "game/entities/waystone.gd",
+        "symbol": "_build_visuals"
+      },
+      "reason": "code-only: entities/waystone.gd mounts it through its exported model_id; no data record names it",
+      "round": 5
+    },
+    {
+      "path": "game/data/movement_profiles/movement_aquatic.tres",
+      "reader": {
+        "file": "game/core/services/data_service.gd",
+        "symbol": "get_mount_movement_profile"
+      },
+      "reason": "code-owned: DataService.get_mount_movement_profile derives MountKind.AQUATIC to movement_aquatic (core/services/data_service.gd:1323); no data record names it",
+      "round": 6
+    },
+    {
+      "path": "game/data/movement_profiles/movement_mechanical.tres",
+      "reader": {
+        "file": "game/core/services/data_service.gd",
+        "symbol": "get_mount_movement_profile"
+      },
+      "reason": "code-owned default: DataService.get_mount_movement_profile falls back to movement_mechanical (core/services/data_service.gd:1328); no data record names it",
+      "round": 6
+    },
+    {
+      "path": "game/data/movement_profiles/movement_standard.tres",
+      "reader": {
+        "file": "game/entities/enemy.gd",
+        "symbol": "_movement_profile"
+      },
+      "reason": "code-owned default: enemy.gd:715, globe_player.gd:740, anticheat_service.gd:316 and ride_service.gd resolve movement_standard when no profile id is set; no data record names it",
+      "round": 6
+    },
+    {
+      "path": "game/data/oceans/lava_underglow_lake.tres",
+      "reader": {
+        "file": "game/core/services/ocean_service.gd",
+        "symbol": "ensure_loaded"
+      },
+      "reason": "code-owned: OceanService scans data/oceans and resolves volumes by id; no data record names it",
+      "round": 8
+    },
+    {
+      "path": "game/data/oceans/ocean_deep_root_pool.tres",
+      "reader": {
+        "file": "game/core/services/ocean_service.gd",
+        "symbol": "ensure_loaded"
+      },
+      "reason": "code-owned: OceanService scans data/oceans and resolves volumes by id; no data record names it",
+      "round": 8
+    },
+    {
+      "path": "game/data/oceans/ocean_haven_shelf.tres",
+      "reader": {
+        "file": "game/core/services/ocean_service.gd",
+        "symbol": "ensure_loaded"
+      },
+      "reason": "code-owned: OceanService scans data/oceans and resolves volumes by id; no data record names it",
+      "round": 8
+    },
+    {
+      "path": "game/data/oceans/ocean_lunar_crater.tres",
+      "reader": {
+        "file": "game/core/services/ocean_service.gd",
+        "symbol": "ensure_loaded"
+      },
+      "reason": "code-owned: OceanService scans data/oceans and resolves volumes by id; no data record names it",
+      "round": 8
+    },
+    {
+      "path": "game/data/oceans/ocean_sundered_sea.tres",
+      "reader": {
+        "file": "game/core/services/ocean_service.gd",
+        "symbol": "ensure_loaded"
+      },
+      "reason": "code-owned: OceanService scans data/oceans and resolves volumes by id; no data record names it",
+      "round": 8
+    },
+    {
+      "path": "game/data/physics_layers/physics_layers_main.tres",
+      "reader": {
+        "file": "game/core/schemas/layer_profile.gd",
+        "symbol": "get_profile"
+      },
+      "reason": "code-owned: LayerProfile.get_profile reads physics_layers_main via DataService; layer_bit/group_mask and the admin layer census consume it",
+      "round": 8
+    },
+    {
+      "path": "game/data/quality/q_high.tres",
+      "reader": {
+        "file": "game/core/services/data_service.gd",
+        "symbol": "load_quality"
+      },
+      "reason": "code-owned: DataService installs the selected QualityProfile by catalog key (q_high); no data record names it",
+      "round": 8
+    },
+    {
+      "path": "game/data/quality/q_low.tres",
+      "reader": {
+        "file": "game/core/services/data_service.gd",
+        "symbol": "load_quality"
+      },
+      "reason": "code-owned: DataService installs the selected QualityProfile by catalog key (q_low); no data record names it",
+      "round": 8
+    },
+    {
+      "path": "game/data/quality/q_medium.tres",
+      "reader": {
+        "file": "game/core/services/data_service.gd",
+        "symbol": "load_quality"
+      },
+      "reason": "code-owned: DataService installs the selected QualityProfile by catalog key (q_medium); no data record names it",
+      "round": 8
+    },
+    {
+      "path": "game/data/roads/road_cobblestone.tres",
+      "reader": {
+        "file": "game/core/world/road_surface.gd",
+        "symbol": "record_for_kind"
+      },
+      "reason": "code-owned: DataService loads data/roads and RoadSurface.record_for_kind resolves by world_kind; no data record names it",
+      "round": 8
+    },
+    {
+      "path": "game/data/roads/road_trail_dirt.tres",
+      "reader": {
+        "file": "game/core/world/road_surface.gd",
+        "symbol": "record_for_kind"
+      },
+      "reason": "code-owned: DataService loads data/roads and RoadSurface.record_for_kind resolves by world_kind; no data record names it",
+      "round": 8
+    },
+    {
+      "path": "game/data/roots/world/instance_types/dungeon.tres",
+      "reader": {
+        "file": "game/core/services/open_seed_registry.gd",
+        "symbol": "register"
+      },
+      "reason": "runtime-config leaf: OpenSeedRegistry._load_instance_types loads it into the TTL cache; OpenSeedRegistry.register defaults instance type to dungeon for LoginService",
+      "round": 9
+    },
+    {
+      "path": "game/data/roots/world/parameters/disabled_content_packs.tres",
+      "reader": {
+        "file": "game/core/mesh/content_packs.gd",
+        "symbol": "disabled_set"
+      },
+      "reason": "runtime-config leaf: ShardParameters.load_definitions loads it and ContentPacks.disabled_set reads it through get_param",
+      "round": 9
+    },
+    {
+      "path": "game/data/roots/world/parameters/level_cap_override.tres",
+      "reader": {
+        "file": "game/core/progression/shard_tuning.gd",
+        "symbol": "apply"
+      },
+      "reason": "runtime-config leaf: ShardParameters.load_definitions loads it and ShardManager/ShardTuning.apply reads it into LevelCurve",
+      "round": 9
+    },
+    {
+      "path": "game/data/roots/world/parameters/xp_ratio_override.tres",
+      "reader": {
+        "file": "game/core/progression/shard_tuning.gd",
+        "symbol": "apply"
+      },
+      "reason": "runtime-config leaf: ShardParameters.load_definitions loads it and ShardManager/ShardTuning.apply reads it into LevelCurve",
+      "round": 9
+    },
+    {
+      "path": "game/data/security/gates/gate_admin_command.tres",
+      "reader": {
+        "file": "game/core/admin/permission_manager.gd",
+        "symbol": "_check_generic_gate"
+      },
+      "reason": "code-owned: GateService loads every GateRuleData by scope/action; PermissionManager asks admin/command",
+      "round": 8
+    },
+    {
+      "path": "game/data/security/gates/gate_global_default.tres",
+      "reader": {
+        "file": "game/core/services/gate_service.gd",
+        "symbol": "get_rule"
+      },
+      "reason": "code-owned: GateService.reload_from_data loads it as the */* fallback rule",
+      "round": 8
+    },
+    {
+      "path": "game/data/security/gates/gate_qos_chat.tres",
+      "reader": {
+        "file": "game/core/services/chat_service.gd",
+        "symbol": "send_message"
+      },
+      "reason": "code-owned: GateService loads it by scope/action; QoS._rate_limit_impl asks qos/chat",
+      "round": 8
+    },
+    {
+      "path": "game/data/security/gates/gate_qos_combat.tres",
+      "reader": {
+        "file": "game/core/components/combat_component.gd",
+        "symbol": "execute_skill"
+      },
+      "reason": "code-owned: GateService loads it by scope/action; QoS._rate_limit_impl asks qos/combat",
+      "round": 8
+    },
+    {
+      "path": "game/data/security/gates/gate_qos_default.tres",
+      "reader": {
+        "file": "game/core/autoload/qos_service.gd",
+        "symbol": "_rate_limit_impl"
+      },
+      "reason": "code-owned: GateService.get_rule loads it as the qos/* fallback rule",
+      "round": 8
+    },
+    {
+      "path": "game/data/security/gates/gate_qos_gold_transfer.tres",
+      "reader": {
+        "file": "game/core/services/inventory_service.gd",
+        "symbol": "transfer_gold"
+      },
+      "reason": "code-owned: GateService loads it by scope/action; QoS._rate_limit_impl asks qos/gold_transfer",
+      "round": 8
+    },
+    {
+      "path": "game/data/security/gates/gate_qos_guild.tres",
+      "reader": {
+        "file": "game/core/services/guild_service.gd",
+        "symbol": "create_guild"
+      },
+      "reason": "code-owned: GateService loads it by scope/action; QoS._rate_limit_impl asks qos/guild",
+      "round": 8
+    },
+    {
+      "path": "game/data/security/gates/gate_qos_inventory_trade.tres",
+      "reader": {
+        "file": "game/core/services/inventory_service.gd",
+        "symbol": "execute_trade"
+      },
+      "reason": "code-owned: GateService loads it by scope/action; QoS._rate_limit_impl asks qos/inventory_trade",
+      "round": 8
+    },
+    {
+      "path": "game/data/security/gates/gate_qos_inventory_transfer.tres",
+      "reader": {
+        "file": "game/core/services/inventory_service.gd",
+        "symbol": "transfer_item"
+      },
+      "reason": "code-owned: GateService loads it by scope/action; QoS._rate_limit_impl asks qos/inventory_transfer",
+      "round": 8
+    },
+    {
+      "path": "game/data/security/gates/gate_qos_party.tres",
+      "reader": {
+        "file": "game/core/services/party_service.gd",
+        "symbol": "create_party"
+      },
+      "reason": "code-owned: GateService loads it by scope/action; QoS._rate_limit_impl asks qos/party",
+      "round": 8
+    },
+    {
+      "path": "game/data/security/gates/gate_security_equipment_transition.tres",
+      "reader": {
+        "file": "game/core/components/inventory_component.gd",
+        "symbol": "_gate_equipment_transition"
+      },
+      "reason": "code-owned: GateService loads it by scope/action; InventoryComponent asks security/equipment_transition",
+      "round": 8
+    },
+    {
+      "path": "game/data/security/gates/gate_security_failed_attempt.tres",
+      "reader": {
+        "file": "game/core/utils/app_firewall.gd",
+        "symbol": "record_failed_attempt"
+      },
+      "reason": "code-owned: GateService loads it by scope/action; AppFirewall asks security/failed_attempt",
+      "round": 8
+    },
+    {
+      "path": "game/data/security/gates/gate_security_item_creation.tres",
+      "reader": {
+        "file": "game/core/services/security_service.gd",
+        "symbol": "check_item_duplication"
+      },
+      "reason": "code-owned: GateService loads it by scope/action; SecurityService asks security/item_creation",
+      "round": 8
+    },
+    {
+      "path": "game/data/signs/sign_the_awakening.tres",
+      "reader": {
+        "file": "game/core/services/sign_service.gd",
+        "symbol": "sign_for_window"
+      },
+      "reason": "code-owned: SignService loads DataService.get_signs() from data/signs and selects by calendar window; no data record names it",
+      "round": 8
+    },
+    {
+      "path": "game/data/signs/sign_the_sunken_choir.tres",
+      "reader": {
+        "file": "game/core/services/sign_service.gd",
+        "symbol": "sign_for_window"
+      },
+      "reason": "code-owned: SignService loads DataService.get_signs() from data/signs and selects by calendar window; no data record names it",
+      "round": 8
+    },
+    {
+      "path": "game/data/signs/sign_the_wandering_grove.tres",
+      "reader": {
+        "file": "game/core/services/sign_service.gd",
+        "symbol": "sign_for_window"
+      },
+      "reason": "code-owned: SignService loads DataService.get_signs() from data/signs and selects by calendar window; no data record names it",
+      "round": 8
+    },
+    {
+      "path": "game/data/skills/general/general_purge.tres",
+      "reader": {
+        "file": "game/core/services/data_service.gd",
+        "symbol": "get_general_skills"
+      },
+      "reason": "class-agnostic shared verb: DataService.get_general_skills grants it to every class by code; no class record lists it",
+      "round": 5
+    },
+    {
+      "path": "game/data/skills/general/general_recover.tres",
+      "reader": {
+        "file": "game/core/services/data_service.gd",
+        "symbol": "get_general_skills"
+      },
+      "reason": "class-agnostic shared verb: DataService.get_general_skills grants it to every class by code; no class record lists it",
+      "round": 5
+    },
+    {
+      "path": "game/data/skills/general/general_shield.tres",
+      "reader": {
+        "file": "game/core/services/data_service.gd",
+        "symbol": "get_general_skills"
+      },
+      "reason": "class-agnostic shared verb: DataService.get_general_skills grants it to every class by code; no class record lists it",
+      "round": 5
+    },
+    {
+      "path": "game/data/targets/target_ankh.tres",
+      "reader": {
+        "file": "game/core/schemas/ankh.gd",
+        "symbol": "_register_targetable"
+      },
+      "reason": "code-owned: TargetingManager._load_schemas scans data/targets and selects schema by entity type/schema id; no data record names it",
+      "round": 8
+    },
+    {
+      "path": "game/data/targets/target_bout_stone.tres",
+      "reader": {
+        "file": "game/scenes/worlds/arena_gateway.gd",
+        "symbol": "_register_targetable"
+      },
+      "reason": "code-owned: TargetingManager._load_schemas scans data/targets and selects schema by entity type/schema id; no data record names it",
+      "round": 8
+    },
+    {
+      "path": "game/data/targets/target_enemy.tres",
+      "reader": {
+        "file": "game/core/services/spawn_service.gd",
+        "symbol": "spawn_enemy"
+      },
+      "reason": "code-owned: TargetingManager._load_schemas scans data/targets and selects schema by entity type/schema id; no data record names it",
+      "round": 8
+    },
+    {
+      "path": "game/data/targets/target_gateway.tres",
+      "reader": {
+        "file": "game/scenes/worlds/globe_world.gd",
+        "symbol": "_build_globe_portal"
+      },
+      "reason": "code-owned: TargetingManager._load_schemas scans data/targets and selects schema by entity type/schema id; no data record names it",
+      "round": 8
+    },
+    {
+      "path": "game/data/targets/target_loot.tres",
+      "reader": {
+        "file": "game/ui/components/action_menu.gd",
+        "symbol": "_published_action_ids"
+      },
+      "reason": "code-owned: A11y loot targets use schema_id 'loot' and ActionMenu._published_action_ids reads the schema (entity_type 64, 5 m, loot action); no data record names it",
+      "round": 8
+    },
+    {
+      "path": "game/data/targets/target_npc.tres",
+      "reader": {
+        "file": "game/core/services/spawn_service.gd",
+        "symbol": "spawn_npc_entity"
+      },
+      "reason": "code-owned: TargetingManager._load_schemas scans data/targets and selects schema by entity type/schema id; no data record names it",
+      "round": 8
+    },
+    {
+      "path": "game/data/targets/target_player.tres",
+      "reader": {
+        "file": "game/scenes/worlds/globe_world.gd",
+        "symbol": "_register_player"
+      },
+      "reason": "code-owned: TargetingManager._load_schemas scans data/targets and selects schema by entity type/schema id; no data record names it",
+      "round": 8
+    },
+    {
+      "path": "game/data/titles/title_guild_founder.tres",
+      "reader": {
+        "file": "game/core/services/guild_service.gd",
+        "symbol": "create_guild"
+      },
+      "reason": "code-owned: GuildService.create_guild grants it to the leader through TitleService._do_unlock ('guild_founder', core/services/guild_service.gd); no data record points at it",
+      "round": 6
+    },
+    {
+      "path": "game/data/titles/title_veteran.tres",
+      "reader": {
+        "file": "game/core/services/title_service.gd",
+        "symbol": "_grant_level_titles"
+      },
+      "reason": "code-owned: PlayerManager.level_up -> TitleService._grant_level_titles grants LEVEL-method titles at unlock_level 50 (core/services/title_service.gd); no data record points at it",
+      "round": 6
+    },
+    {
+      "path": "game/data/worlds/world_bench.tres",
+      "reader": {
+        "file": "game/tests/support/globe_boot.gd",
+        "symbol": "boot"
+      },
+      "reason": "code-owned: DEV_ONLY 100 m test bench booted by GlobeBoot in tests/probes ('bench'); content_world points at main and no data record targets it",
+      "round": 6
+    }
+  ]
+}

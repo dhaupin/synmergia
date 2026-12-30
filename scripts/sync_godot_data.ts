@@ -422,9 +422,8 @@ export interface SyncOptions {
   check?: boolean;
 }
 
-export function syncGodotData(options: SyncOptions = {}): GodotDataPayload {
+export function buildGodotDataPayload(): GodotDataPayload {
   const dataDir = path.resolve(process.cwd(), 'game/data');
-  const targetJsonPath = path.resolve(process.cwd(), 'src/data/godot_data.json');
 
   const payload: GodotDataPayload = {
     lastSyncedAt: new Date().toISOString(),
@@ -515,6 +514,12 @@ export function syncGodotData(options: SyncOptions = {}): GodotDataPayload {
 
   // The canonical enum vocabulary, read from the schemas the .tres name.
   payload.vocab = buildVocab();
+  return payload;
+}
+
+export function syncGodotData(options: SyncOptions = {}): GodotDataPayload {
+  const targetJsonPath = path.resolve(process.cwd(), 'src/data/godot_data.json');
+  const payload = buildGodotDataPayload();
 
   // --check: prove the checked-in mirror is current without rewriting it. This
   // is the guard, not the build step -- the build runs the real sync first, so
