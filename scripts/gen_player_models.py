@@ -436,19 +436,6 @@ def animate(arm):
     model_export_lib.key_quat(arm, "spine", [(1, (0, 0, 0)), (8, (-0.12, 0, 0)), (20, (0, 0, 0)), (36, (0, 0, 0))])
     model_export_lib.key_quat(arm, "head", [(1, (0, 0, 0)), (8, (-0.25, 0, 0)), (20, (-0.1, 0, 0)), (36, (0, 0, 0))])
 
-    # --- ride_sit: 60f HOLD. The mounted pose: astride a saddle, thighs forward
-    #     and splayed clear of the barrel, shins hanging with the feet behind the
-    #     girth, the torso a touch forward and the hands carried down-forward to
-    #     the saddle's grip. It is a HOLD, not a one-shot: the seat law holds it
-    #     for as long as the body is mounted (clips.json `mount_seat` names the
-    #     anchor the pad meets), and the last key equals the first so the sway
-    #     loops without a pop. This is NOT emote_sit: that one folds onto the
-    #     heels (thigh +1.35 swings the legs UNDER the body), which astride a
-    #     beast would put both legs through the saddle.
-    #     SIGNS (measured, probe_clip_look): +x swings a limb BACKWARD, so a
-    #     forward thigh is NEGATIVE x; a knee that hangs the shin down after a
-    #     forward thigh is POSITIVE x; +z on the left thigh (and -z on the
-    #     right) splays it outward.
     # --- ride_sit: 60f HOLD. The mounted pose: astride a saddle, thighs swung
     #     forward and splayed clear of the barrel, shins hanging with the feet
     #     beside the girth, the torso a touch forward and the hands carried
