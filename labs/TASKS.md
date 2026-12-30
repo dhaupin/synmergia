@@ -16473,7 +16473,7 @@ grass, no world content, no dialogue, no data records touched.
 5. **GATES.** import 0 errors; smoke 25/0; `test_world_look_t139` 64/0 (new),
    `probe_world_atmosphere` all pass, `test_sky_look_aaa` 41/0,
    `test_graphics_service` 66/0, `test_night_visibility` 63/0,
-   `test_dead_content_wiring` 71/0, `test_terrain_texture_import` 24/0,
+   `test_dead_content_wiring` 81/0, `test_terrain_texture_import` 24/0,
    `test_terrain_splat_skin` exit 0; `--lint-sets` OK; `check_docs_links.py`
    OK; `task_ids.py check` OK; `npm run check:data` OK; web export OK with
    `web/game.pck.hash` updated.

@@ -1,9 +1,10 @@
 # T139-SYN-QW7RM -- world look round 1: real atmosphere sky, AgX look and scanned CC0 ground
 
 Task key: `T139-SYN-QW7RM`. Branch `feat/T139-SYN-QW7RM` cut from `cairn` at
-`7f58566d`, merged with latest `cairn` (`32e0fd8a`, PR #443) before the final
-frames and gates. No grass this round. No world content, dialogue or data
-records touched. Seven terrain slots got new image files only; the splat law,
+`7f58566d`, merged with `cairn` `32e0fd8a` (PR #443) for the final frames,
+then merged `3b91b9a5` (PR #444) before the push; the tests and gates below
+ran on that final tree. No grass this round. No world content, dialogue or
+data records touched. Seven terrain slots got new image files only; the splat law,
 tile names, `.import` files, biome tints and `detail_n.png` are untouched.
 
 ## 1. Atmosphere, light, tonemap and post
@@ -91,8 +92,9 @@ folder with `detail_n.png` (119 KB, unchanged) and `.import` files is 9.02 MB
 (was 5.86 MB). The native pack grows by that amount. The web export presets
 exclude `data/textures/terrain/*` (tiles stream at runtime), so the tiles do
 not enter the web pack: a control export of `Web Default` on the before tree
-(`32e0fd8a`) is 36,234,164 bytes and on this branch 36,278,480 bytes, +44 KB
-(+0.12%, scripts only). `video_mem_mb` in the probe was identical
+(`32e0fd8a`) is 36,234,164 bytes and on the final tree 36,302,240 bytes,
++68 KB (+0.19%; that delta covers this branch's scripts plus PR #444, and no
+tile bytes). `video_mem_mb` in the probe was identical
 before and after (142.31 / 144.88 MB): the `.import` BC3/RGTC policy decides
 VRAM, not the PNG bytes.
 
@@ -174,10 +176,13 @@ Reading:
 
 ## 5. Tests and gates
 
-Run on the merged tree (branch + `cairn` `32e0fd8a`), Godot 4.7.2:
+Run on the final tree (branch + `cairn` `32e0fd8a` + `cairn` `3b91b9a5`),
+Godot 4.7.2. The frames in section 3 were captured on the `32e0fd8a`-merged
+tree, before PR #444 landed; that PR cuts data records and touches no shader,
+sky, terrain or texture code.
 
 - import (`--headless --import`): exit 0, 0 errors.
-- smoke set: 25 passed, 0 failed.
+- smoke set: 25 passed, 0 failed (108 s).
 - `test_world_look_t139` (new, 64 checks): all pass. Locks the built
   environment (AgX, grade, fog, SSAO, SSIL, clouds, cut stub absent), the tier
   cuts, the shader tokens and no-sampler rule, the sun arc and colour/energy
@@ -185,17 +190,18 @@ Run on the merged tree (branch + `cairn` `32e0fd8a`), Godot 4.7.2:
   SSIL law and the `CREDITS.md` source names.
 - `probe_world_atmosphere`: all checks pass. `test_sky_look_aaa` 41/0.
   `test_graphics_service` 66/0. `test_night_visibility` 63/0.
-  `test_dead_content_wiring` 71/0. `test_terrain_texture_import` 24/0.
+  `test_dead_content_wiring` 81/0. `test_terrain_texture_import` 24/0.
   `test_terrain_splat_skin`: exit 0.
 - `--lint-sets`: OK (826 names declared, 879 runnable tests on disk, 53
   pinned).
 - `scripts/check_docs_links.py`: OK (367 files).
-- `scripts/task_ids.py check`: OK (106 rows, max T140).
-- `npm run check:data`: OK (web mirror current, 58 categories). The repo has
-  no lockfile, so dependencies came from `npm install --no-package-lock`.
+- `scripts/task_ids.py check`: OK (106 rows, max T141).
+- `npm run check:data`: OK (web mirror current, 58 categories; leaf manifest
+  ok, 104 leaves). The repo has no lockfile, so dependencies came from
+  `npm install --no-package-lock`.
 - web export (`Web Default`, pack to `web/game.pck`, hash in
-  `web/game.pck.hash`): exit 0, 0 errors; new pack 36,278,480 bytes, new hash
-  `9b45220d40aa02d76b564f9aa8cb352dc557aa0f0b5141981e04fc182a21e7cf`
+  `web/game.pck.hash`): exit 0, 0 errors; new pack 36,302,240 bytes, new hash
+  `7ad106d6d0d81b1a9916d86cfdbf33c765346c80e2da149051def7b20428a96a`
   (was `a48283e5...`).
 
 Not done or not checked: no HIGH-tier frame (SSAO/SSIL by law tests only); no
