@@ -1,0 +1,78 @@
+#!/bin/sh
+# mesh_soak_ci.sh -- CI short soak + wide mesh rungs (T148-SYN-12RGA).
+#
+# Runs scripts/mesh_scale_harness.sh sequentially (the runner has a fixed CPU
+# and memory budget, so the rungs do not overlap) and summarizes each run's
+# logs with scripts/mesh_soak_summary.py:
+#   1. 6 shards x 100 clients = 600 clients @ 600 events/s, CHURN=1,
+#      SECONDS=${SOAK_SECONDS:-60} (short version of the 30 min soak);
+#   2. 10 shards x 60 clients = 600 clients @ 600 events/s, CHURN=1,
+#      SECONDS=${WIDE_SECONDS:-12};
+#   3. 20 shards x 30 clients = 600 clients @ 600 events/s, CHURN=1,
+#      SECONDS=${WIDE_SECONDS:-12}.
+# Set RUN_WIDE=0 to skip the wide rungs. Logs live in a fresh mktemp dir and
+# are removed on success; on failure the path is printed for inspection.
+set -eu
+
+ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+if ! command -v godot >/dev/null 2>&1 && [ -x "$HOME/.local/bin/godot" ]; then
+	PATH="$HOME/.local/bin:$PATH"
+	export PATH
+fi
+SOAK_SECONDS=${SOAK_SECONDS:-60}
+WIDE_SECONDS=${WIDE_SECONDS:-12}
+RUN_WIDE=${RUN_WIDE:-1}
+MAX_RSS_DRIFT_MB=${MAX_RSS_DRIFT_MB:-64}
+MAX_COORDINATOR_DRIFT_MB=${MAX_COORDINATOR_DRIFT_MB:-32}
+MAX_SHARD_DRIFT_MB=${MAX_SHARD_DRIFT_MB:-64}
+MAX_GUEST_DRIFT_MB=${MAX_GUEST_DRIFT_MB:-32}
+LOGROOT=$(mktemp -d "${TMPDIR:-/tmp}/mesh-soak-ci.XXXXXX")
+rc=0
+trap 'rc=$?; if [ "$rc" -ne 0 ]; then echo "[ci-soak] FAILED: logs kept at $LOGROOT"; else rm -rf "$LOGROOT"; fi' EXIT
+
+run_rung() {
+	_name=$1
+	_shards=$2
+	_cps=$3
+	_eps=$4
+	_seconds=$5
+	_churn=$6
+	_rundir="$LOGROOT/$_name"
+	mkdir -p "$_rundir"
+	echo "[ci-soak] === $_name: shards=$_shards clients_per_shard=$_cps events_per_shard_per_sec=$_eps seconds=$_seconds churn=$_churn ==="
+	_hlog="$_rundir/harness.log"
+	if ! TMPDIR="$_rundir" KEEP_LOGS=1 SHARDS="$_shards" CLIENTS_PER_SHARD="$_cps" \
+		EVENTS_PER_SEC="$_eps" SECONDS="$_seconds" CHURN="$_churn" \
+		sh "$ROOT_DIR/scripts/mesh_scale_harness.sh" >"$_hlog" 2>&1; then
+		cat "$_hlog" || true
+		echo "[ci-soak] harness failed for $_name (logs in $_rundir)"
+		exit 1
+	fi
+	cat "$_hlog"
+	_slog="$_rundir/summary.log"
+	_summary_rc=0
+	python3 "$ROOT_DIR/scripts/mesh_soak_summary.py" --dir "$_rundir" \
+		--max-rss-drift-mb "$MAX_RSS_DRIFT_MB" \
+		--max-coordinator-drift-mb "$MAX_COORDINATOR_DRIFT_MB" \
+		--max-shard-drift-mb "$MAX_SHARD_DRIFT_MB" \
+		--max-guest-drift-mb "$MAX_GUEST_DRIFT_MB" \
+		>"$_slog" 2>&1 || _summary_rc=$?
+	cat "$_slog" || true
+	if [ "$_summary_rc" -ne 0 ]; then
+		echo "[ci-soak] summary failed for $_name (exit $_summary_rc; logs in $_rundir)"
+		for _f in "$_rundir"/mesh_coordinator.*.log "$_rundir"/mesh_client.*.log; do
+			if [ -f "$_f" ]; then
+				echo "--- tail $(basename "$_f") ---"
+				tail -n 15 "$_f" || true
+			fi
+		done
+		exit 1
+	fi
+}
+
+run_rung "soak_6x100" 6 100 100 "$SOAK_SECONDS" 1
+if [ "$RUN_WIDE" = "1" ]; then
+	run_rung "wide_10x60" 10 60 60 "$WIDE_SECONDS" 1
+	run_rung "wide_20x30" 20 30 30 "$WIDE_SECONDS" 1
+fi
+echo "[ci-soak] all requested mesh rungs PASS"

@@ -96,6 +96,9 @@ DELTA=${DELTA:-1}
 CHURN=${CHURN:-0}
 ## Nice level for the broker, shards and guests (coordinator stays at 0).
 OTHER_NICE=${OTHER_NICE:-10}
+## Per-tick wall budget for scoped broadcast peer slicing (T148-SYN-12RGA).
+## 0 disables slicing; 1..999 clamps to 1000 us in mesh_shard.gd.
+TICK_SLICE_US=${TICK_SLICE_US:-12000}
 MESH_BROKER_HOST=${MESH_BROKER_HOST:-127.0.0.1}
 MESH_BROKER_BIND=${MESH_BROKER_BIND:-$MESH_BROKER_HOST}
 GUEST_HOST=${GUEST_HOST:-}
@@ -247,7 +250,7 @@ SELF_ROUTED=0
 if [ "$SHARDS" -eq 1 ]; then
 	SELF_ROUTED=1
 fi
-echo "[meshscale] config: shards=$SHARDS clients_per_shard=$CLIENTS_PER_SHARD total_real_clients=$TOTAL_CLIENTS full_target_clients=5000 events_per_sec_per_shard=$EVENTS_PER_SEC total_events_per_sec=$((SHARDS * EVENTS_PER_SEC)) seconds=$SECONDS_RUN churn=$CHURN aoi_radius=$AOI_RADIUS delta=$DELTA base_cap=$CAP seat_cap=$CLIENTS_PER_SHARD broker_host=$MESH_BROKER_HOST broker_bind=$MESH_BROKER_BIND broker_port=$BROKER_PORT guest_host=${GUEST_HOST:-127.0.0.1} guest_project=$GUEST_PROJECT guest_script=$GUEST_SCRIPT combined_guest=$COMBINED_GUEST self_routed=$SELF_ROUTED other_nice=$OTHER_NICE"
+echo "[meshscale] config: shards=$SHARDS clients_per_shard=$CLIENTS_PER_SHARD total_real_clients=$TOTAL_CLIENTS full_target_clients=5000 events_per_sec_per_shard=$EVENTS_PER_SEC total_events_per_sec=$((SHARDS * EVENTS_PER_SEC)) seconds=$SECONDS_RUN churn=$CHURN aoi_radius=$AOI_RADIUS delta=$DELTA base_cap=$CAP seat_cap=$CLIENTS_PER_SHARD broker_host=$MESH_BROKER_HOST broker_bind=$MESH_BROKER_BIND broker_port=$BROKER_PORT guest_host=${GUEST_HOST:-127.0.0.1} guest_project=$GUEST_PROJECT guest_script=$GUEST_SCRIPT combined_guest=$COMBINED_GUEST self_routed=$SELF_ROUTED other_nice=$OTHER_NICE tick_slice_us=$TICK_SLICE_US"
 
 MESH_BROKER_HOST="$MESH_BROKER_HOST" MESH_BROKER_BIND="$MESH_BROKER_BIND" MESH_BROKER_PORT="$BROKER_PORT" \
 	nice -n "$OTHER_NICE" python3 "$ROOT_DIR/srv/mesh-broker/main.py" >"$BROKER_LOG" 2>&1 &
@@ -270,7 +273,7 @@ while [ "$i" -le "$SHARDS" ]; do
 		MESH_BROKER_HOST="$MESH_BROKER_HOST" MESH_BROKER_PORT="$BROKER_PORT" \
 		nice -n "$OTHER_NICE" "$GODOT_BIN" --headless --path "$GAME_DIR" --script res://tests/support/mesh_shard.gd \
 		-- --shard_id="shard_$i" --port="$PORT_I" --clients="$CLIENTS_PER_SHARD" \
-		--seat_cap="$CLIENTS_PER_SHARD" \
+		--seat_cap="$CLIENTS_PER_SHARD" --tick_slice_us="$TICK_SLICE_US" \
 		--hold="$((SECONDS_RUN + 45))" --events_per_sec="$EVENTS_PER_SEC" \
 		--target_shard="shard_$NEXT" --aoi_radius="$AOI_RADIUS" --delta="$DELTA" \
 		--churn="$CHURN" --mem_every_ms="$MEM_EVERY_MS" --settle_ms=1500 \
@@ -306,7 +309,7 @@ if [ "$COMBINED_GUEST" = "1" ]; then
 	done
 	CLOG="$LOG_DIR/mesh_client.$STAMP.1.log"
 	nice -n "$OTHER_NICE" "$GODOT_BIN" --headless --path "$GUEST_PROJECT" --script "$GUEST_SCRIPT" \
-		-- --targets="$TARGETS" --index=0 --seconds="$SECONDS_RUN" --churn="$CHURN" --stagger_ms=0 $GUEST_HOST_ARG \
+		-- --targets="$TARGETS" --index=0 --seconds="$SECONDS_RUN" --churn="$CHURN" --stagger_ms=0 --mem_every_ms="$MEM_EVERY_MS" $GUEST_HOST_ARG \
 		>"$CLOG" 2>&1 &
 	CLIENT_PIDS="$CLIENT_PIDS $!"
 else
@@ -316,7 +319,7 @@ else
 		CLOG="$LOG_DIR/mesh_client.$STAMP.$i.log"
 		nice -n "$OTHER_NICE" "$GODOT_BIN" --headless --path "$GUEST_PROJECT" --script "$GUEST_SCRIPT" \
 			-- --port="$PORT_I" --index="$i" --peers="$CLIENTS_PER_SHARD" \
-			--seconds="$SECONDS_RUN" --churn="$CHURN" --stagger_ms=0 $GUEST_HOST_ARG \
+			--seconds="$SECONDS_RUN" --churn="$CHURN" --stagger_ms=0 --mem_every_ms="$MEM_EVERY_MS" $GUEST_HOST_ARG \
 			>"$CLOG" 2>&1 &
 		CLIENT_PIDS="$CLIENT_PIDS $!"
 		i=$((i + 1))
@@ -371,8 +374,16 @@ COORD_PID=""
 if [ "$COORD_CODE" -ne 0 ]; then
 	refuse "the coordinator exited $COORD_CODE"
 fi
+# Stop the broker gracefully so it prints its final MESH BROKER STATS line
+# (published/delivered/subscriptions/topics/clients/cpu_ms/rss_kb) for the
+# summary. Cleanup only kills PIDs that are still alive.
+if [ -n "$BROKER_PID" ] && kill -0 "$BROKER_PID" 2>/dev/null; then
+	kill -TERM "$BROKER_PID" 2>/dev/null || true
+	wait "$BROKER_PID" || true
+fi
+BROKER_PID=""
 
-python3 - "$COORD_LOG" "$BROKER_LOG" "$LOG_DIR" "$STAMP" "$SHARDS" "$CLIENTS_PER_SHARD" "$CAP" "$SECONDS_RUN" "$EVENTS_PER_SEC" "$CHURN" "$AOI_RADIUS" "$DELTA" "$BROKER_PORT" "$MESH_BROKER_HOST" "$MESH_BROKER_BIND" "${GUEST_HOST:-127.0.0.1}" "$OTHER_NICE" "$GUEST_PROJECT" "$GUEST_SCRIPT" "$COMBINED_GUEST" <<'PY'
+python3 - "$COORD_LOG" "$BROKER_LOG" "$LOG_DIR" "$STAMP" "$SHARDS" "$CLIENTS_PER_SHARD" "$CAP" "$SECONDS_RUN" "$EVENTS_PER_SEC" "$CHURN" "$AOI_RADIUS" "$DELTA" "$BROKER_PORT" "$MESH_BROKER_HOST" "$MESH_BROKER_BIND" "${GUEST_HOST:-127.0.0.1}" "$OTHER_NICE" "$GUEST_PROJECT" "$GUEST_SCRIPT" "$COMBINED_GUEST" "$TICK_SLICE_US" <<'PY'
 import os
 import re
 import sys
@@ -380,7 +391,7 @@ import sys
 (coord_log, broker_log, log_dir, stamp, shards, cps, base_cap, seconds,
  events_per_sec, churn, aoi_radius, delta, broker_port, broker_host,
  broker_bind, guest_host, other_nice, guest_project, guest_script,
- combined_guest_text) = sys.argv[1:]
+ combined_guest_text, tick_slice_us) = sys.argv[1:]
 combined_guest = combined_guest_text == "1"
 shards = int(shards)
 cps = int(cps)
@@ -489,6 +500,17 @@ check(coord.get("bus") == "tcp" and all(r.get("bus_id") == "tcp" for r in shard_
       "(coord=%s shards=%s)" % (coord.get("bus"), ",".join(str(r.get("bus_id")) for r in shard_rows)))
 check("MESH BROKER READY" in broker_text,
       "the Python TCP mesh broker started and logged MESH BROKER READY")
+broker_line = first_line(broker_text, "MESH BROKER STATS ")
+broker_row = kv(broker_line) if broker_line is not None else {}
+broker_stats_ok = (broker_line is not None
+                   and int(num(broker_row, "delivered", 0)) > 0
+                   and int(num(broker_row, "clients", -1)) >= 0)
+check(broker_stats_ok,
+      "the broker printed MESH BROKER STATS on shutdown (fan-out counters + cost)",
+      "(published=%s delivered=%s subscriptions=%s topics=%s clients=%s cpu_ms=%s rss_kb=%s)" % (
+          broker_row.get("published"), broker_row.get("delivered"),
+          broker_row.get("subscriptions"), broker_row.get("topics"),
+          broker_row.get("clients"), broker_row.get("cpu_ms"), broker_row.get("rss_kb")))
 check(noise_total == 0,
       "engine log stayed clean: no Invalid target peer or Unable to send packet lines",
       "(invalid_target_peer=%d unable_to_send_packet=%d total=%d)" % (
@@ -659,11 +681,12 @@ guest_join_max = max([num(r, "join_max_ms", -1) for r in client_rows] or [-1])
 coord_rss = int(num(coord, "rss_kb", -1))
 shard_rss = sum(int(num(r, "rss_kb", 0)) for r in shard_rows)
 guest_rss = sum(int(num(r, "rss_kb", 0)) for r in client_rows)
-print("[meshscale] target: shards=%d clients_per_shard=%d total_real_clients=%d full_target_clients=5000 events_per_sec_per_shard=%d total_events_per_sec=%d events_target_for_run=%d churn=%s aoi_radius=%s delta=%s base_cap=%d seat_cap=%d broker_host=%s broker_bind=%s broker_port=%s guest_host=%s guest_project=%s guest_script=%s combined_guest=%s self_routed=%s other_nice=%s" % (
+print("[meshscale] target: shards=%d clients_per_shard=%d total_real_clients=%d full_target_clients=5000 events_per_sec_per_shard=%d total_events_per_sec=%d events_target_for_run=%d churn=%s aoi_radius=%s delta=%s base_cap=%d seat_cap=%d broker_host=%s broker_bind=%s broker_port=%s guest_host=%s guest_project=%s guest_script=%s combined_guest=%s self_routed=%s other_nice=%s tick_slice_us=%s" % (
     shards, cps, total_clients, events_per_sec, shards * events_per_sec,
     total_events_target, "on" if churn_on else "off", aoi_radius,
     delta, base_cap, cps, broker_host, broker_bind, broker_port, guest_host,
-    guest_project, guest_script, combined_guest, self_routed, other_nice))
+    guest_project, guest_script, combined_guest, self_routed, other_nice,
+    tick_slice_us))
 print("[meshscale] churn: enabled=%s guest_joins=%d guest_leaves=%d guest_failures=%d shard_joins=%d shard_leaves=%d roster_adds=%d roster_removes=%d roster_peak=%d" % (
     churn_on, guest_joins, guest_leaves, guest_failures, joins_sum,
     leaves_sum, shard_roster_adds, shard_roster_removes, roster_peak))
@@ -680,14 +703,28 @@ print("[meshscale] coordinator route-tick_us: p50=%s p99=%s max=%s over_budget=%
 print("[meshscale] coordinator phase_max_us: ingest=%s poll=%s route=%s publish=%s" % (
     coord.get("phase_ingest_max_us"), coord.get("phase_poll_max_us"),
     coord.get("phase_route_max_us"), coord.get("phase_publish_max_us")))
+shard_deferred = sum(int(num(r, "tick_slices_deferred", 0)) for r in shard_rows)
+shard_deferred_peers_max = max([num(r, "tick_peers_deferred_max", -1) for r in shard_rows] or [-1])
+shard_deferred_peers_total = sum(int(num(r, "tick_peers_deferred_total", 0)) for r in shard_rows)
+shard_processed_total = sum(int(num(r, "tick_processed_total", 0)) for r in shard_rows)
+shard_slice_budget = max([num(r, "tick_slice_budget_us", -1) for r in shard_rows] or [-1])
 print("[meshscale] shards tick_us: p50_max=%.1f p99_max=%.1f max=%.1f over_budget_total=%d/%d" % (
     shard_tick_p50, shard_tick_p99, shard_tick_max, shard_over, shard_ticks))
+print("[meshscale] shards slice: budget_us=%.0f ticks_deferred=%d peers_deferred_max=%d peers_deferred_total=%d processed_total=%d" % (
+    shard_slice_budget, shard_deferred, shard_deferred_peers_max,
+    shard_deferred_peers_total, shard_processed_total))
 print("[meshscale] guests: joins=%d leaves=%d failures=%d join_p50_ms_max=%s join_p99_ms_max=%s join_max_ms=%s" % (
     guest_joins, guest_leaves, guest_failures, guest_join_p50, guest_join_p99, guest_join_max))
 total_rss = coord_rss + shard_rss + guest_rss
 per_client_kb = total_rss / float(total_clients) if total_clients > 0 else -1.0
-print("[meshscale] memory: coordinator_rss_kb=%d shards_rss_kb_sum=%d guests_rss_kb_sum=%d total_rss_kb=%d per_client_kb=%.1f" % (
-    coord_rss, shard_rss, guest_rss, total_rss, per_client_kb))
+print("[meshscale] memory: coordinator_rss_kb=%d shards_rss_kb_sum=%d guests_rss_kb_sum=%d total_rss_kb=%d per_client_kb=%.1f broker_rss_kb=%s" % (
+    coord_rss, shard_rss, guest_rss, total_rss, per_client_kb,
+    broker_row.get("rss_kb")))
+print("[meshscale] broker: published=%s delivered=%s subscriptions=%s topics=%s clients=%s cpu_ms=%s rss_kb=%s" % (
+    broker_row.get("published"), broker_row.get("delivered"),
+    broker_row.get("subscriptions"), broker_row.get("topics"),
+    broker_row.get("clients"), broker_row.get("cpu_ms"),
+    broker_row.get("rss_kb")))
 print("[meshscale] engine_noise: invalid_target_peer=%d unable_to_send_packet=%d total=%d" % (
     noise_counts["invalid_target_peer"], noise_counts["unable_to_send_packet"],
     noise_total))
