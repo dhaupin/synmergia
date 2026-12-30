@@ -125,7 +125,7 @@ const BUILD_BUDGET_MS: int = 3
 ## The grass carpet's per-chunk ceiling: even a very dense biome caps its
 ## blades per chunk so the derive stays bounded (the near view still reads
 ## as a carpet; the far view never pays for it).
-const GRASS_PER_CHUNK_CAP: int = 16000
+const GRASS_PER_CHUNK_CAP: int = PropStream.GRASS_PER_CHUNK_CAP
 
 ## Near/far split: chunks within this many meters of the viewer build real
 ## nodes (colliders, harvest); beyond, batched MultiMesh; beyond
