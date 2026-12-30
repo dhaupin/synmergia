@@ -17896,3 +17896,126 @@ manifest).
    audio run (none changed).
 
 Report: [`labs/reports/T154-SYN-1Q9H5_WORLD_PLACE_STORIES.md`](./reports/T154-SYN-1Q9H5_WORLD_PLACE_STORIES.md).
+
+## 2026-12-30m -- T151-SYN-16B6T -- scale round 10: production shard memory cut, 50 ms shard tick budget, 30-minute soak
+
+Task key (same key as round 8): T151-SYN-16B6T. Branch
+`freebuff/t151-syn-16b6t-scale-round10` off `cairn` at `5291af43` (merged
+forward with `cairn` at `733d6bc9`, then `b9927770`). PR #466. (The canonical
+`Task key: T151-SYN-16B6T` row is the round 8 section above.)
+
+1. **PRODUCTION SHARD MEMORY GAP CUT.** Found full production `game/` boot
+   loaded 114 autoloads / 902 resources at 286,904 KB RSS local; mesh path
+   only needs real `GameLog`, `CoordinatorService`, `GameConfig`,
+   `AppFirewall`, `NetworkManager`. New `scripts/mesh_prod_shard_project.sh`
+   stages the real `game/` tree (symlinks + copied `project.godot`) with
+   `override.cfg` keeping those five real and stubbing the five
+   NetworkManager hooks plus all other autoloads via new
+   `srv/scale_shard/stub_noop.gd`. Staged boot: **150,220 KB RSS / 29.3 MB
+   static / 35 resources** vs full 286,904 KB / 100.5 MB / 902 and slim
+   146,900 KB / 27.5 MB / 28. `DataService`, `ChatService`, `TickService`
+   preload/boot graphs (about 43-46 MB shared) and other client services are
+   now optional in shard mode; production `project.godot` and client boot
+   unchanged. Local production 6 x 100 60 s: **1,207,860 KB (1.15 GB) /
+   1.966 MB/client** vs slim 1,188,752 KB / 1.935 MB (shard avg 150,837 vs
+   147,692 KB, **+3.1 MB/shard**; round 9 +139.3 MB/shard, 3.37 MB/client,
+   -41.7% / -0.78 GB vs full-boot row), 36,005 routed / **0 dropped**,
+   6,588 joins / **0 failures**, route p99 7.051 / max 24.834 ms (0/1,183),
+   shard p99 13.759 / max 37.689 ms (0/7,512), drift +0.2 MB. Production
+   10 x 100 60 s: **1,825,992 KB (1.74 GB) / 1.783 MB/client** vs slim
+   1,794,672 KB / 1.753 MB (+3.1 MB/shard), 60,015 routed / **0 dropped**,
+   10,735 joins / **0 failures**, route p99 9.642 / max 21.802 (0/1,199),
+   shard p99 22.404 / max 96.605 (6/12,529 wall over ticks from host pauses),
+   drift +0.6 MB. All four summaries PASS.
+2. **HARD 50 MS SHARD TICK WORK BUDGET WITH CARRY.** New
+   `game/core/mesh/shard_tick_budget.gd` (50,000 us default, 1 ms reserve,
+   FIFO carry queues, deferred-tick counter) shared by
+   `mesh_shard.gd`, `mesh_packed_shard.gd` and the probe. Both shard scripts
+   take `--tick_budget_us` (1000..50000, default 50000), cap broadcast slices
+   by remaining budget and keep `slice_state` cursor, queue routed messages,
+   carry emit credit, and report `tick_budget_us`,
+   `tick_budget_deferred_ticks`, `tick_pending_routed_max`,
+   `tick_pending_routed_end`, `tick_pending_emit_end`,
+   `tick_bus_rx_deferred_max`. `TcpShardBus.poll(topic, budget_us=0)` bounds
+   receive/line parsing at line boundaries and keeps unparsed bytes for the
+   next poll (default 0 preserves coordinator behavior).
+   `scripts/mesh_scale_harness.sh` passes `TICK_BUDGET_US` (default 50000),
+   gates budget + 0 pending at exit, and prints deferred/pending/bus fields;
+   `mesh_soak_summary.py` prints/gates the same telemetry and keeps the
+   shard p99 gate while reporting wall over ticks; `mesh_soak_ci.sh` runs the
+   probe before the eight live rungs.
+3. **WORLD STATE SAME WITH AND WITHOUT A STALL.** New
+   `game/tests/support/mesh_tick_budget_probe.gd` +
+   `scripts/mesh_tick_budget_test.sh` drive a deterministic world (100
+   entities, 600 ordered updates, 150 ordered emitted routes, final broadcast
+   to 100 peers) through the same carry helper, baseline vs 500 ms injected
+   stall: **9 passed / 0 failed**, 12 ticks / 11 deferred each, max tick work
+   49,500 / 49,600 us, pending routed/emit 0/0, identical entities, peer
+   views, ordered route sequence and digest
+   `d625ad83a6ad1088d9ceb36f5c527885f511e63a8b29aba0cd473bc07c88e11f`
+   (`FINAL STATE SAME`).
+4. **HARD STALLS WITH BUDGET.** Local 10 x 100 3 x 500 ms (shards 2,3):
+   17,655 routed / **0 dropped**, 3,522 joins / **0 failures**, coordinator
+   gap 551,663 us / 3 stalls, 3/3 windows worst max 43.678 ms / **0 over**,
+   post p99 18.208 / max 43.678 / 0 over, **0/4,054 shard ticks over**,
+   0 budget-deferred / 0 pending, RSS 1,793,584 KB / 1.752 MB. Packed 20 x 30
+   (4 procs, freeze indexes 2,7 = 10 logical shards): 10,332 routed / **0
+   dropped**, 2,204 joins / **0 failures**, coordinator gap 547,558 us / 3
+   stalls, worst window 19.754 ms / **0 over**, 10 stalled logical shards
+   worst window 19.285 ms / **0 over**, 1/7,931 shard ticks over (freeze tick
+   shard_5 max 508.944 ms), 1 budget-deferred / 0 pending, RSS 897,400 KB /
+   1.461 MB.
+5. **30-MINUTE 10 x 100 CHURN SOAK WITH TICK BUDGET.** Unpacked 10 x 100 (1,000 clients / 1,000
+   events/s, CHURN=1, SECONDS=1800), wall 1,808 s (30 min 8 s): 1,799,710
+   emitted/routed / **0 dropped** / 0 publish failures; 308,658 guest joins /
+   **0 failures** (0.000%), 308,682 leaves; shard joins/leaves 308,682 each;
+   roster peak 1,000; shards_seen 10; final registered 0; all 1,799,710
+   foreign-source; 0 engine noise; guest join p50 165 / p99 624 / max 1,852
+   ms, close p99 174 ms / 0 timeouts. **Strict coordinator 0-over gate
+   FAILED:** coordinator 36,113 ticks p50 2.967 / p99 11.127 / **max 63.104
+   ms**, **1/36,113 all ticks over** (route 35,670 ticks: p50 2.983 / p99
+   11.170 / max 63.104, **1/35,670 over**); top tick 26094 small batches
+   with pause-like phase stalls (ingest 11.675, poll 19.334, publish 7.911
+   ms); round 9 was 23/36,112, max 136.244 ms. Shards 360,474 ticks p50_max
+   8.514 / p99_max **25.027** / max 163.802 ms, 442/360,474 wall ticks over
+   50 ms (round 9 2,420/358,021, max 561.980), p99 gate passed; 397
+   budget-deferred ticks, pending routed max 35, pending routed/emit end
+   0/0, bus deferred bytes max 4,195; slice deferred 267,094 ticks / 99
+   peers max / 11,168,729 peer deferrals / 8,552,392 processed. RSS drift
+   (t>=30 s): coordinator +2.1 MB, shards +8.8 MB, guests +21.2 MB, **total
+   +32.1 MB (+1.79%)**; all four drift checks PASS; final 1,825,432 KB
+   (1.74 GB) / **1.783 MB/client**; broker 1,295,754 published / 1,295,889
+   delivered / CPU 127,376 ms / RSS 17,508 KB. Harness and summary both
+   **FAIL (2 checks failed)** on coordinator route/all 0-over; budget,
+   pending, shard p99, routing, refusal, drift and noise checks pass. No
+   30-minute 0-over claim.
+6. **CI AND DOCS.** On code commit `3e3d5b54` (run 52775835199, job
+   163351995932) mesh-soak job **PASSED in 3 min 48 s**: probe 9/9, all eight
+   rungs pass (60 s 6 x 100, 12 s 250 ms stall 6 x 100, packed 10 x 60,
+   packed 20 x 30, hard stall 10 x 100, hard stall packed 20 x 30, 12 s
+   10 x 100, staged production 6 x 100 12 s with RSS summary). Docs updated:
+   report `labs/reports/T151-SYN-16B6T_NET_SCALE_ROUND10.md`, PRD
+   `labs/prd-shard-mesh.md` section 25 with final capacity table, changelog
+   `changelog.d/T151-SYN-16B6T-net-scale-round10.md`.
+   Final PR head checks are the merge gate; all checks passed before merge.
+7. **HONEST LIMITS.** Production profile is a staged shard boot override, not
+   a lazy client loader; production client boot stays 287 MB. Packed and slim
+   rows use minimal project; packed production shards were not run;
+   production rows use slim coordinator/guest. Wall ticks above 50 ms from
+   host scheduling pauses remain possible (budget bounds work, not a
+   hypervisor/SIGSTOP pause); over ticks reported honestly. 50 x 100 = 5,000
+   clients NOT run/claimed. Hard stalls are local + CI 3 x 500 ms, not real
+   hypervisor pauses. Real-internet item 4 remains PENDING / NOT MEASURED /
+   NOT CLAIMED in `labs/reports/T145-SYN-4BFK9_REAL_INTERNET_PENDING_RECEIPT.md`.
+   No version bump or publish.
+8. **CHECKS.** `sh scripts/mesh_tick_budget_test.sh` 9/9 PASS; staged boot
+   + 2 x 10 smoke PASS; local factory runs (prod 6 x 100 v2, prod 10 x 100
+   v2, slim 6/10 x 100, packed 10 x 60 / 20 x 30, slim 10 x 100 12 s, hard
+   stall 10 x 100 / packed 20 x 30) harness PASS; all summarized rungs
+   `SOAK SUMMARY: PASS`; hard stalls PASS; 30-minute soak result:
+   harness FAIL (2 checks failed), summary FAIL (2 checks failed) on coordinator route/all 0-over; budget, pending, shard p99, routing, refusal, drift and noise pass; final 1.783 MB/client; `sh -n` harness/soak_ci/prod profile/probe
+   wrapper OK; `python3 -m py_compile scripts/mesh_soak_summary.py` OK;
+   ASCII on changed files; `git diff --check` clean; docs links and task IDs
+   checks pass.
+
+Report: [`labs/reports/T151-SYN-16B6T_NET_SCALE_ROUND10.md`](./reports/T151-SYN-16B6T_NET_SCALE_ROUND10.md).

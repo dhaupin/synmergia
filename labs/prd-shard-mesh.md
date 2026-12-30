@@ -1371,3 +1371,86 @@ remains PENDING / NOT MEASURED / NOT CLAIMED in
 No version bump or publish.
 
 Report: [`labs/reports/T151-SYN-16B6T_NET_SCALE_ROUND9.md`](./reports/T151-SYN-16B6T_NET_SCALE_ROUND9.md).
+
+
+## 25. Production shard memory cut, 50 ms shard tick budget, 30-minute soak (scale round 10, T151-SYN-16B6T)
+
+**Production memory gap closed.** Full production `game/` booted 114
+autoloads and 902 resources at 286,904 KB RSS local; the mesh shard path
+only needs the five transport autoloads (`GameLog`, `CoordinatorService`,
+`GameConfig`, `AppFirewall`, `NetworkManager`). New
+`scripts/mesh_prod_shard_project.sh` stages the real `game/` tree with an
+`override.cfg` that keeps those five autoloads real and replaces the other
+109 with inert stubs (five NetworkManager hook stubs plus
+`srv/scale_shard/stub_noop.gd`). Staged boot is **150,220 KB RSS / 29.3 MB
+static / 35 resources** vs full 286,904 KB / 100.5 MB / 902 resources and
+slim 146,900 KB / 27.5 MB / 28 resources. Local staged production 6 x 100
+60 s is **1,207,860 KB (1.15 GB) / 1.966 MB per client** vs slim 1,188,752 KB
+/ 1.935 MB (shard average 150,837 vs 147,692 KB, **+3.1 MB/shard**; round 9
+was +139.3 MB/shard and 3.37 MB/client). Production 10 x 100 60 s is
+**1,825,992 KB (1.74 GB) / 1.783 MB per client** vs slim 1,794,672 KB /
+1.753 MB (+3.1 MB/shard), 0 drops and 0 join refusals. The production
+`project.godot` and client boot are unchanged; unused autoloads are optional
+in shard mode, not lazily loaded inside the full client. Packed and slim
+rows use the minimal shard project; packed production shards were not run.
+
+**Hard 50 ms shard tick work budget with carry.** Both flat and packed
+shards use shared `game/core/mesh/shard_tick_budget.gd` (default 50,000 us,
+1 ms epilogue reserve, FIFO carry queues, deferred-tick counter).
+`TcpShardBus.poll(topic, budget_us)` bounds receive/line parsing while
+keeping unparsed bytes in `_rx_buf` at line boundaries. Broadcast slices,
+queued routed messages and route emission credit stop at the 50 ms deadline
+and carry to the next tick without loss or reordering; new SHARD RESULT
+fields report budget, deferred ticks, pending max/end and deferred bus
+bytes. Deterministic probe `scripts/mesh_tick_budget_test.sh` (shared helper,
+100 entities, 600 ordered updates, 150 emitted routes, 500 ms injected
+stall vs no stall): **9/9 pass**, max tick work 49.5 / 49.6 ms, 0 pending,
+same entities, peer views, ordered route sequence and digest
+`d625ad83a6ad1088d9ceb36f5c527885f511e63a8b29aba0cd473bc07c88e11f`. Local
+hard-stall 10 x 100 (3 x 500 ms) passes with 0/4,054 shard ticks over,
+0 drops, 0 join refusals and 0 recovery-window over ticks; packed 20 x 30
+has one freeze-tick over (508.944 ms) with 0 recovery-window over. Wall ticks
+above 50 ms from host scheduling pauses are reported, not hidden; the
+budget bounds work, not a SIGSTOP or hypervisor pause inside a tick.
+**30-minute 10 x 100 soak with the tick budget FAILED the strict 0-over
+coordinator gate.** Wall 1,808 s: 1,799,710 routed / 0 dropped, 308,658
+joins / 0 failures (0.000%), 0 engine noise, all traffic foreign-source;
+coordinator 36,113 ticks p50 2.967 / p99 11.127 / max 63.104 ms with
+**1/36,113 all ticks over 50 ms** (route 1/35,670 over, max 63.104 ms);
+shard p99 25.027 ms passed but 442/360,474 wall ticks were over 50 ms (max
+163.802 ms; round 9 2,420/358,021, max 561.980 ms), 397 budget-deferred
+ticks, 35 max pending routed, 0 pending at exit, 4,195 max deferred bus
+bytes; RSS drift +32.1 MB (+1.79%) within thresholds, final 1,825,432 KB /
+1.783 MB per client. Harness and summary both FAIL with 2 coordinator
+0-over checks; budget, pending, shard p99, routing, refusals, drift and
+noise checks pass.
+
+**Final capacity table (all local round 10 measured rungs).** Event rate is
+configured aggregate events/s. Route tick p99 is coordinator route-tick p99;
+shard tick p99 is the worst per-shard p99. RSS is coordinator + deduped shard
+process RSS + guests; MB per client is total RSS / clients.
+
+| Rung | Clients | Event rate | Route tick p99 | Shard tick p99 | Drops | Join refusals | RSS | MB per client |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Production shard 6 x 100 (60 s) | 600 | 600/s | 7.051 ms | 13.759 ms | 0 | 0 / 6,588 | 1,207,860 KB (1.15 GB) | **1.966 MB** |
+| Slim shard 6 x 100 (60 s) | 600 | 600/s | 12.123 ms | 31.215 ms | 0 | 0 / 6,528 | 1,188,752 KB (1.13 GB) | 1.935 MB |
+| Production shard 10 x 100 (60 s) | 1,000 | 1,000/s | 9.642 ms | 22.404 ms | 0 | 0 / 10,735 | 1,825,992 KB (1.74 GB) | **1.783 MB** |
+| Slim shard 10 x 100 (60 s) | 1,000 | 1,000/s | 11.777 ms | 31.349 ms | 0 | 0 / 10,645 | 1,794,672 KB (1.71 GB) | 1.753 MB |
+| Packed 10 x 60, 5/proc (12 s) | 600 | 600/s | 6.666 ms | 10.657 ms | 0 | 0 / 1,593 | 606,016 KB (0.58 GB) | **0.986 MB** |
+| Packed 20 x 30, 5/proc (12 s) | 600 | 600/s | 8.734 ms | 11.232 ms | 0 | 0 / 1,576 | 897,288 KB (0.86 GB) | **1.460 MB** |
+| Slim shard 10 x 100 (12 s) | 1,000 | 1,000/s | 14.854 ms | 23.530 ms | 0 | 0 / 2,436 | 1,793,204 KB (1.71 GB) | 1.751 MB |
+| Hard stall 10 x 100, 3 x 500 ms (18 s) | 1,000 | 1,000/s | 18.208 ms | 23.597 ms | 0 | 0 / 3,522 | 1,793,584 KB (1.71 GB) | 1.752 MB |
+| Packed 20 x 30 hard stall, 3 x 500 ms (18 s) | 600 | 600/s | 9.981 ms | 13.647 ms | 0 | 0 / 2,204 | 897,400 KB (0.86 GB) | 1.461 MB |
+| 10 x 100 churn soak (30 min) | 1,000 | 1,000/s | 11.170 ms | 25.027 ms | 0 | 0 / 308,658 | 1,825,432 KB (1.74 GB) | **1.783 MB** |
+
+**CI and limits.** On code commit `3e3d5b54` (run 52775835199, job
+163351995932) the mesh-soak job passed in 3 min 48 s with the probe and all
+eight rungs, including the new staged production 6 x 100 rung.
+Final PR head checks are the merge gate. 50 x 100 = 5,000 clients was NOT run and is NOT claimed. Hard
+stalls are 3 x 500 ms local + CI, not real hypervisor pauses or more than two
+frozen shard processes. Real-internet item 4 remains PENDING / NOT MEASURED
+/ NOT CLAIMED in
+[`labs/reports/T145-SYN-4BFK9_REAL_INTERNET_PENDING_RECEIPT.md`](./reports/T145-SYN-4BFK9_REAL_INTERNET_PENDING_RECEIPT.md).
+No version bump or publish.
+
+Report: [`labs/reports/T151-SYN-16B6T_NET_SCALE_ROUND10.md`](./reports/T151-SYN-16B6T_NET_SCALE_ROUND10.md).
