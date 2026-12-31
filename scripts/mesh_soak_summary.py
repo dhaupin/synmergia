@@ -393,6 +393,22 @@ def main() -> int:
               "every shard drained carried routed and emit work with 0 pending at exit",
               "(pending_routed_end=%d pending_emit_end=%d)" % (
                   pending_routed_end, pending_emit_end))
+    # --- measured client cap (SCALE: the cap is derived from a measured
+    # per-client tick cost, not asserted). Skipped on a stall run, where a
+    # freeze legitimately inflates one tick and the p99 check above owns it.
+    has_cap = any("cap_honest" in r for r in shard_rows)
+    if has_cap and int(num(coord, "stall_seen", 0)) == 0:
+        cap_derived = [int(num(r, "cap_derived", -1)) for r in shard_rows]
+        per_client = [num(r, "tick_us_per_client_max", -1.0) for r in shard_rows]
+        expected = [int(num(r, "expected", 0)) for r in shard_rows]
+        honest = all(int(num(r, "cap_honest", 0)) == 1 for r in shard_rows)
+        print("[soak] measured client cap: cap_derived=%s tick_us_per_client_max=%s expected=%s" % (
+            ",".join(str(v) for v in cap_derived),
+            ",".join("%.1f" % v for v in per_client),
+            ",".join(str(v) for v in expected)))
+        check(honest,
+              "every shard's client count fits its own measured per-client tick cap",
+              "(cap_derived=%s expected=%s)" % (cap_derived, expected))
     if int(num(coord, "stall_seen", 0)) > 0:
         check(shard_p99 >= 0 and shard_p99 <= budget_us,
               "stall run: every shard tick p99 is under 50 ms (freeze ticks reported)",
