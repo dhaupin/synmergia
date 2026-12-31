@@ -1852,6 +1852,24 @@ full wasm export, `[all-heavy]`) lives in `ci-nightly.yml` on a schedule and
 `workflow_dispatch`; a PR runs the soak or the export only when its diff
 touches what they cover.
 
+**A client cap is measured over ONE FULL PASS, and a sliced tick is not a
+sample.** `mesh_shard.gd` derives the soak's client cap from a measured
+per-client cost. #488 took that cost as the MAX of the full-load tick samples,
+and the 6x100 rung at `db20d6bc` measured `tick_us_per_client_max`
+75/604/129/448/582/276 us/peer: `cap_derived` 512/82/387/111/85/181 against
+`expected=100`, so four healthy shards were called too small while every tick
+p99 stayed at 4100 us with 0/7480 over the 50 ms budget. Patching it to the
+p99 of those samples still failed (600 us/peer) -- because the broadcast
+SLICES under a wall budget, and one slice's fixed overhead divided by the few
+peers it visited projects as a per-peer cost the whole set never pays. The
+sample is now one COMPLETE pass (bundle + broadcast summed over the ticks that
+carried it, over the clients it served), and the cap is the p99 of those
+applied to the budget; `full_passes` says how many were measured. This is the
+question the tick-p99 law cannot answer under slicing: deferring keeps any
+tick short, so a shard whose pass costs 55 ms for 100 clients derives 90 and
+fails there and nowhere else. `test_shard_client_capacity` legs F/G pin the
+wiring and both directions. T0G08Q-SYN-6515B.
+
 **A test nobody registers is a test nobody runs.** `--lint-sets` is the
 coverage gate (plan-only, no Godot, seconds): every runnable test on disk --
 a SceneTree script, directly or through the playthrough entry seam -- must be

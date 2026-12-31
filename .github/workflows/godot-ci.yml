@@ -138,7 +138,7 @@ jobs:
           mesh="false"
           if [ -n "${base}" ]; then
             if git diff --name-only "${base}...HEAD" 2>/dev/null \
-              | grep -qE '^(game/core/frame/|game/core/net/|game/core/services/coordinator|game/core/services/agent_coordinator|game/adapters/|srv/|scripts/mesh_|game/tests/support/scale_guest/)'; then
+              | grep -qE '^(game/core/frame/|game/core/net/|game/core/services/coordinator|game/core/services/agent_coordinator|game/adapters/|srv/|scripts/mesh_|game/tests/support/mesh_|game/tests/support/nm_scale|game/tests/support/scale_guest/)'; then
               mesh="true"
             fi
           else
