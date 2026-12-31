@@ -16,91 +16,98 @@ extends SceneTree
 ##     godot --path game/ --rendering-driver vulkan --resolution 1280x720 \
 ##     --script res://tests/probe_glider_glide.gd
 ##
-## Frames land in labs/reports/T0G0BK-SYN-F3VQH-glide_<glider>.png.
+## Frames land in labs/reports/<tag>-glide_<glider>.png, where <tag> is
+## SYN_PROBE_TAG or RECEIPT_TAG -- one probe, one receipt per round.
 
 const OUT_DIR := "/workspace/project/synmergia/labs/reports"
+## The task key the frames are filed under: a round that changes the FRAMING
+## files its own set, so a reader can tell which law a frame proves.
+const RECEIPT_TAG := "T0G0BK-SYN-F3VQH"
 const OPEN_WORLD_M := 20000.0
 const LIFT_M := 60.0
 const SETTLE_FRAMES := 90
 ## Frames to wait for the body's own deploy gate after the drop.
 const DEPLOY_WAIT_FRAMES := 240
 const GLIDERS := [
-        "glider_drift_kite", "glider_gullwing_shade", "glider_reclaimer_ribs",
-        "glider_sewn_swallow", "glider_storm_spine", "glider_weaver_kite",
+	"glider_drift_kite", "glider_gullwing_shade", "glider_reclaimer_ribs",
+	"glider_sewn_swallow", "glider_storm_spine", "glider_weaver_kite",
 ]
 
 var _fail: int = 0
 
 
 func _initialize() -> void:
-        _run()
+	_run()
 
 
 func _run() -> void:
-        await process_frame
-        var boot = load("res://tests/support/globe_boot.gd")
-        var globe: Node = await boot.boot(self, OPEN_WORLD_M)
-        var hero: Node3D = boot.player(globe)
-        if hero == null:
-                push_error("PROBE FAIL: the globe booted no hero")
-                quit(1)
-                return
-        for _i in range(SETTLE_FRAMES):
-                await physics_frame
+	await process_frame
+	var boot = load("res://tests/support/globe_boot.gd")
+	var globe: Node = await boot.boot(self, OPEN_WORLD_M)
+	var hero: Node3D = boot.player(globe)
+	if hero == null:
+		push_error("PROBE FAIL: the globe booted no hero")
+		quit(1)
+		return
+	for _i in range(SETTLE_FRAMES):
+		await physics_frame
 
-        for id in GLIDERS:
-                await _shot(hero, str(id))
+	for id in GLIDERS:
+		await _shot(hero, str(id))
 
-        await boot.teardown(globe, self)
-        print("PROBE glider glide: %d gliders, %d failures" % [GLIDERS.size(), _fail])
-        quit(0 if _fail == 0 else 1)
+	await boot.teardown(globe, self)
+	print("PROBE glider glide: %d gliders, %d failures" % [GLIDERS.size(), _fail])
+	quit(0 if _fail == 0 else 1)
 
 
 ## Lift the body along its own up, then let the glide law do the deploying.
 func _shot(hero: Node3D, glider_id: String) -> void:
-        if "glider_id" in hero:
-                hero.set("glider_id", glider_id)
-        var up: Vector3 = hero.up_direction if "up_direction" in hero else Vector3.UP
-        if up.length_squared() < 0.5:
-                up = Vector3.UP
-        hero.set("look_pitch", -0.25)
-        hero.global_position += up.normalized() * LIFT_M
-        # The globe body GLUES to the walk surface: a teleport alone leaves it
-        # snapped to the ground with is_on_floor() true, so the glide machine
-        # never hears `on_airborne`. Drop the snap and give the body a real
-        # downward velocity, which is what walking off a ledge does.
-        if "snap_enabled" in hero:
-                hero.set("snap_enabled", false)
-        if "velocity" in hero:
-                hero.set("velocity", -up.normalized() * 3.0)
-        var gliding := false
-        for _i in range(DEPLOY_WAIT_FRAMES):
-                await physics_frame
-                var g = hero.get("glider")
-                if g != null and g.state == g.State.GLIDING:
-                        gliding = true
-                        break
-        if not gliding:
-                push_error("PROBE FAIL: %s never deployed (glider state never reached GLIDING)" % glider_id)
-                _fail += 1
-        var visual = hero.get("glider_visual")
-        if visual == null:
-                push_error("PROBE FAIL: %s is not worn (no GliderVisual on the body)" % glider_id)
-                _fail += 1
-                return
-        for _i in range(4):
-                await process_frame
-        var cam: Camera3D = root.get_viewport().get_camera_3d()
-        if cam == null:
-                push_error("PROBE FAIL: the viewport has no camera")
-                _fail += 1
-                return
-        var img := root.get_viewport().get_texture().get_image()
-        var path := "%s/T0G0BK-SYN-F3VQH-glide_%s.png" % [OUT_DIR, glider_id]
-        var err := img.save_png(path)
-        if err != OK:
-                push_error("PROBE FAIL: could not write %s (err %d)" % [path, err])
-                _fail += 1
-                return
-        print("PROBE wrote %s (%dx%d) gliding=%s cam=%s" % [
-                path, img.get_width(), img.get_height(), str(gliding), cam.name])
+	if "glider_id" in hero:
+		hero.set("glider_id", glider_id)
+	var up: Vector3 = hero.up_direction if "up_direction" in hero else Vector3.UP
+	if up.length_squared() < 0.5:
+		up = Vector3.UP
+	hero.set("look_pitch", -0.25)
+	hero.global_position += up.normalized() * LIFT_M
+	# The globe body GLUES to the walk surface: a teleport alone leaves it
+	# snapped to the ground with is_on_floor() true, so the glide machine
+	# never hears `on_airborne`. Drop the snap and give the body a real
+	# downward velocity, which is what walking off a ledge does.
+	if "snap_enabled" in hero:
+		hero.set("snap_enabled", false)
+	if "velocity" in hero:
+		hero.set("velocity", -up.normalized() * 3.0)
+	var gliding := false
+	for _i in range(DEPLOY_WAIT_FRAMES):
+		await physics_frame
+		var g = hero.get("glider")
+		if g != null and g.state == g.State.GLIDING:
+			gliding = true
+			break
+	if not gliding:
+		push_error("PROBE FAIL: %s never deployed (glider state never reached GLIDING)" % glider_id)
+		_fail += 1
+	var visual = hero.get("glider_visual")
+	if visual == null:
+		push_error("PROBE FAIL: %s is not worn (no GliderVisual on the body)" % glider_id)
+		_fail += 1
+		return
+	for _i in range(4):
+		await process_frame
+	var cam: Camera3D = root.get_viewport().get_camera_3d()
+	if cam == null:
+		push_error("PROBE FAIL: the viewport has no camera")
+		_fail += 1
+		return
+	var img := root.get_viewport().get_texture().get_image()
+	var tag: String = OS.get_environment("SYN_PROBE_TAG")
+	if tag.is_empty():
+		tag = RECEIPT_TAG
+	var path := "%s/%s-glide_%s.png" % [OUT_DIR, tag, glider_id]
+	var err := img.save_png(path)
+	if err != OK:
+		push_error("PROBE FAIL: could not write %s (err %d)" % [path, err])
+		_fail += 1
+		return
+	print("PROBE wrote %s (%dx%d) gliding=%s cam=%s" % [
+		path, img.get_width(), img.get_height(), str(gliding), cam.name])
