@@ -58,7 +58,16 @@ const ITEM_DIRS := ["items", "weapons", "armors", "accessories", "consumables", 
 ## Code-owned title grants that no data record points at (the leaf manifest
 ## names the reader of each): guild_founder = GuildService.create_guild,
 ## veteran = TitleService._grant_level_titles at unlock_level 50.
-const CODE_GRANTED_TITLES := ["guild_founder", "veteran"]
+## Round 16: the twelve faction rank titles are granted by
+## FactionManager._grant_rank_titles on the standing path; their record still
+## names the real faction and rank the gate checks below.
+const CODE_GRANTED_TITLES := [
+	"guild_founder", "veteran",
+	"alliance_trusted", "alliance_honoured", "alliance_allied",
+	"horde_cairn_sworn", "horde_gate_warden", "horde_hearth_bound",
+	"nexus_acknowledged", "nexus_linked", "nexus_kin",
+	"road_wayfarer", "road_road_kept", "road_freewalker",
+]
 
 var _pass: int = 0
 var _fail: int = 0
@@ -837,8 +846,13 @@ func _title_context(ds) -> Dictionary:
 		refs.append(tid6)
 	for tid7 in dialogue_refs:
 		refs.append(tid7)
+	var faction_ranks: Dictionary = {}
+	for f in ds.get_all_factions():
+		if f != null and f.has_method("sorted_ranks"):
+			faction_ranks[str(f.id)] = maxi(0, (f.sorted_ranks() as Array).size() - 1)
 	return {"achievements": ach_map, "mysteries": mystery_map, "quests": quest_map,
-		"sinks": sink_map, "dialogues": dialogue_map, "references": refs}
+		"sinks": sink_map, "dialogues": dialogue_map, "references": refs,
+		"faction_ranks": faction_ranks}
 
 
 func _title_problems(titles: Array, ctx: Dictionary) -> Array:
@@ -878,6 +892,11 @@ func _title_problems(titles: Array, ctx: Dictionary) -> Array:
 				door = ctx["sinks"].has(tid2)
 			TitleDataScript.UnlockMethod.LEVEL:
 				door = int(title.unlock_level) > 0 and code_ok.has(tid2)
+			TitleDataScript.UnlockMethod.FACTION_RANK:
+				var uf := str(title.unlock_faction)
+				var ur := int(title.unlock_rank)
+				var ranks: Dictionary = ctx.get("faction_ranks", {})
+				door = code_ok.has(tid2) and ranks.has(uf) and ur >= 1 and ur <= int(ranks[uf])
 			_:
 				door = code_ok.has(tid2)
 		if not door:
@@ -1058,6 +1077,19 @@ func _run() -> void:
 	ctl_titles.append(fake_title)
 	var tctl := _title_problems(ctl_titles, bad_ctx)
 	_check(not tctl.is_empty(), "NEGATIVE title: a prefixed id and a dangling reference are refused", str(tctl))
+	var fake_rank = TitleDataScript.new()
+	fake_rank.id = "title_control_rank_unreachable"
+	fake_rank.unlock_method = TitleDataScript.UnlockMethod.FACTION_RANK
+	fake_rank.unlock_faction = "faction_nowhere"
+	fake_rank.unlock_rank = 1
+	var rank_titles: Array = titles.duplicate()
+	rank_titles.append(fake_rank)
+	var trctl := _title_problems(rank_titles, tctx)
+	_check(not trctl.is_empty(), "NEGATIVE title: a FACTION_RANK title with a missing faction is refused", str(trctl))
+	fake_rank.unlock_faction = "faction_human"
+	fake_rank.unlock_rank = 0
+	var trctl0 := _title_problems(rank_titles, tctx)
+	_check(not trctl0.is_empty(), "NEGATIVE title: a FACTION_RANK title with rank 0 is refused", str(trctl0))
 
 	_completed = true
 	_check(_check_count >= 20, "the gate ran enough checks", str(_check_count))

@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="TitleData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/title_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "nexus_kin"
+display_name = "Kin of the Collective"
+description = "The Synthetic Collective names you Kin: every waking machine is a relative."
+prefix_form = "Kin of the Collective"
+suffix_form = "kin of the Collective"
+category = 1
+rarity = 2
+unlock_method = 9
+unlock_faction = "faction_synthetic"
+unlock_rank = 3
+is_account_title = false
+icon_path = ""
+sort_order = 138

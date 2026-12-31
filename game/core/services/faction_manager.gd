@@ -4,6 +4,7 @@ extends Node
 
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
 const Faction = preload("res://core/schemas/faction.gd")
+const TitleDataScript = preload("res://core/schemas/title_data.gd")
 # All factions (faction_id -> Faction)
 var _factions: Dictionary = {}
 
@@ -408,6 +409,12 @@ func modify_reputation(player_id: String, faction_id: String, delta: int) -> voi
 			player_id
 		)
 
+	# Round 16: rank transitions grant the faction's authored rank titles.
+	var old_rank_idx: int = rank_index(faction_id, old_rep)
+	var new_rank_idx: int = rank_index(faction_id, new_rep)
+	if new_rank_idx > old_rank_idx:
+		_grant_rank_titles(player_id, faction_id, new_rank_idx)
+
 	# Round 26: only an actual gain (not a loss, not a capped non-gain) costs
 	# the rival, by the faction's stated fraction, down to its floor.
 	_apply_rival_loss(player_id, faction_id, new_rep - old_rep)
@@ -424,6 +431,12 @@ func set_reputation(player_id: String, faction_id: String, value: int) -> void:
 
 	reputation_changed.emit(player_id, faction_id, old_rep, new_val)
 
+	# Round 16: a rank gain at any door (set_reputation included) grants titles.
+	var old_rank_idx: int = rank_index(faction_id, old_rep)
+	var new_rank_idx: int = rank_index(faction_id, new_val)
+	if new_rank_idx > old_rank_idx:
+		_grant_rank_titles(player_id, faction_id, new_rank_idx)
+
 ## The faction record behind a rank lookup: the registered resource first,
 ## then DataService (a headless probe may not have registered one).
 func _rank_faction(faction_id: String):
@@ -433,6 +446,34 @@ func _rank_faction(faction_id: String):
 	if ds != null and ds.has_method("get_faction"):
 		return ds.get_faction(faction_id)
 	return null
+
+## Grant every FACTION_RANK title whose authored rank the player has reached.
+## The title record carries its faction and rank; TitleService owns persistence
+## and emits title_unlocked. A loss never calls this, and _do_unlock ignores a
+## repeat, so a rival penalty cannot mint a rival title.
+func _grant_rank_titles(player_id: String, faction_id: String, rank_idx: int) -> void:
+	if player_id == "" or faction_id == "" or rank_idx <= 0:
+		return
+	var ml: MainLoop = Engine.get_main_loop()
+	if ml == null or not (ml is SceneTree):
+		return
+	var title_svc = (ml as SceneTree).root.get_node_or_null("TitleService")
+	if title_svc == null or not title_svc.has_method("_do_unlock"):
+		return
+	var ds := _data_svc()
+	if ds == null or not ds.has_method("get_all_titles"):
+		return
+	for title in ds.get_all_titles():
+		if title == null:
+			continue
+		if int(title.get("unlock_method")) != TitleDataScript.UnlockMethod.FACTION_RANK:
+			continue
+		if str(title.get("unlock_faction")) != faction_id:
+			continue
+		if rank_idx >= int(title.get("unlock_rank")):
+			var tid := str(title.id)
+			if not title_svc._has_title(player_id, tid):
+				title_svc.call("_do_unlock", player_id, tid)
 
 ## Rank rung index for a faction at a reputation (0 at a missing faction).
 func rank_index(faction_id: String, reputation: int) -> int:

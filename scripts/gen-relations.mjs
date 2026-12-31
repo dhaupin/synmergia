@@ -146,6 +146,9 @@ const CURATED = {
   // empty; their real grants are the sigil sink rows and TitleService level hook.
   // T0G06T: a QUEST-method title names the quest whose title_reward grants it.
   'titles.unlock_source': { target: ['achievements', 'mysteries', 'quests'], kind: 'ref' },
+  // Round 16: a faction rank title names the faction whose rank grants it;
+  // every other title leaves the field empty.
+  'titles.unlock_faction': { target: 'factions', kind: 'ref', required: false },
   'vehicles.route_gateways': { target: 'gateways', kind: 'nested' },
   'weapons.required_class': { target: 'classes', kind: 'ref' },
   'weather_events.stir_horde_config': { target: 'hordes', kind: 'ref' },

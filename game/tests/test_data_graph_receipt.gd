@@ -19,12 +19,12 @@ extends SceneTree
 const Families = preload("res://core/data/relation_families.gd")
 const DECL_PATH := "res://data/relations.json"
 const FAMILY_COUNT := 62
-const EDGE_COUNT := 154
+const EDGE_COUNT := 155
 const LEAF_COUNT := 108
 const FAMILY_HASH := "6c1c43c0880e716c07e69111171c216a4d34ef9bc8e0bb3d3a208218fa1abff7"
 ## Round 14 added mail_posts delivery/parcel/quest edges and events.affected_zones;
 ## tea_kelp_broth is now linked by the Causeway Reliquary loot table (108 leaves).
-const EDGE_HASH := "c17266bbc43878354a6a317346a611c0ddd6581b8b1b4a1f30ac52e20af51342"
+const EDGE_HASH := "84cb0bace3021e23e39c8234fd6a1a8fa821171970e8be94964c9def8940383c"
 
 const KEPT_RESIDUE := {
 	"enemies.secondary_loot_table_id": ["ref", "loot_tables"],
