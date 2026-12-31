@@ -16,6 +16,8 @@
 ##      anchor bone that does not exist answers NAN.
 ##   S5 the WIDTH contract: every mount record that HAS a model authors a saddle
 ##      width measured off that model's mesh, and the reader never answers 0.
+##      A GLIDER is skipped by name: a wing has no saddle to straddle, so it
+##      authors no width and the law must not grade it (`MountData.is_glider`).
 ##   S6 the width LAW, on a real body: `SeatSplay` puts each knee half the
 ##      authored width off the midline, the feet ride wider than the knees, and
 ##      a wider mount opens the stance while a narrower one closes it.
@@ -155,6 +157,8 @@ func _width_contract() -> void:
 	var missing: Array = []
 	for key in mounts.keys():
 		var mount = mounts[key]
+		if mount.is_glider():
+			continue
 		var rec = MountVisual.model_for(mount, _ds)
 		if rec == null:
 			continue
@@ -173,6 +177,8 @@ func _width_contract() -> void:
 			str(MountVisual.seat_width_of(bare)))
 	var widths := {}
 	for key in mounts.keys():
+		if mounts[key].is_glider():
+			continue
 		var rec2 = MountVisual.model_for(mounts[key], _ds)
 		if rec2 == null:
 			continue

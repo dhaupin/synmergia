@@ -110,8 +110,10 @@ func _run() -> void:
 	# (T141-SYN-M8BQZ; the Blender smoke test now stages its cube outside
 	# data/models). 103 -> 114 with the eleven mount models (mount_* in
 	# mounts/, art/models round 1: sculta-authored, MountData.model_path
-	# names each one through the mounts path edge).
-	_assert(records.size() == 114, "registry holds the 114 shipped records (got %d)" % records.size())
+	# names each one through the mounts path edge). 114 -> 120 with the six
+	# glider models (glider_* in gliders/, art/models round 2: sculta-authored,
+	# MountData.model_path names each one through the same edge).
+	_assert(records.size() == 120, "registry holds the 120 shipped records (got %d)" % records.size())
 	var bad := 0
 	for m in records:
 		var errs: PackedStringArray = m.validate()
