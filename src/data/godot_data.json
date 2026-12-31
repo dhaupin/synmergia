@@ -1,19 +1,19 @@
 {
-  "lastSyncedAt": "2026-12-31T08:46:20.108Z",
+  "lastSyncedAt": "2026-12-31T08:59:28.271Z",
   "counts": {
-    "accessories": 51,
+    "accessories": 54,
     "achievements": 40,
     "acts": 3,
     "armors": 79,
     "balance": 35,
     "biomes": 8,
     "classes": 39,
-    "consumables": 13,
+    "consumables": 14,
     "containers": 1,
     "content_packs": 2,
     "currencies": 5,
     "dialogue_variants": 170,
-    "dialogues": 36,
+    "dialogues": 37,
     "enemies": 32,
     "events": 1,
     "factions": 4,
@@ -36,14 +36,14 @@
     "mysteries": 5,
     "notice_boards": 12,
     "npc_offerings": 26,
-    "npcs": 36,
+    "npcs": 37,
     "oceans": 5,
     "physics_layers": 1,
     "quality": 3,
-    "quests": 85,
-    "recipes": 40,
+    "quests": 88,
+    "recipes": 44,
     "reputation_sources": 8,
-    "resources": 29,
+    "resources": 33,
     "roads": 2,
     "roots": 4,
     "security": 13,
@@ -3260,6 +3260,31 @@
       "_sourceFile": "game/data/accessories/acc_bracelet_titanhide.tres",
       "_scriptClass": "Item"
     },
+    "acc_bracelet_under_amber": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "acc_bracelet_under_amber",
+      "display_name": "Under-Amber Bracer",
+      "description": "A bracer of copper and gloam-set under-amber, warm to the touch even in the dark. The glow inside wakes when the wearer works.",
+      "icon_path": "res://icons/items/acc_bracelet_copper.png",
+      "item_category": 2,
+      "rarity": 2,
+      "equip_slot": 9,
+      "accessory_type": 3,
+      "stack_size": 1,
+      "bind_on_equip": true,
+      "sell_price": 140,
+      "buy_price": 460,
+      "item_level": 14,
+      "required_level": 12,
+      "stats": {
+        "vitality": 4,
+        "wisdom": 3
+      },
+      "_sourceFile": "game/data/accessories/acc_bracelet_under_amber.tres",
+      "_scriptClass": "Item"
+    },
     "acc_bracelet_zenithforged": {
       "script": {
         "_extResource": "1"
@@ -3646,6 +3671,31 @@
       "_sourceFile": "game/data/accessories/acc_necklace_highward.tres",
       "_scriptClass": "Item"
     },
+    "acc_necklace_moonsilver_dust": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "acc_necklace_moonsilver_dust",
+      "display_name": "Moonsilver Dust Strand",
+      "description": "Moonsilver dust bound in sinew thread and closed with a silver clasp. It catches lamplight like the regolith catches the sun.",
+      "icon_path": "res://icons/items/acc_necklace_sinew.png",
+      "item_category": 2,
+      "rarity": 2,
+      "equip_slot": 11,
+      "accessory_type": 2,
+      "stack_size": 1,
+      "bind_on_equip": true,
+      "sell_price": 130,
+      "buy_price": 430,
+      "item_level": 13,
+      "required_level": 11,
+      "stats": {
+        "intelligence": 4,
+        "wisdom": 3
+      },
+      "_sourceFile": "game/data/accessories/acc_necklace_moonsilver_dust.tres",
+      "_scriptClass": "Item"
+    },
     "acc_necklace_paleshard_ward": {
       "script": {
         "_extResource": "1"
@@ -3977,6 +4027,31 @@
         "vitality": 6
       },
       "_sourceFile": "game/data/accessories/acc_ring_sunforged.tres",
+      "_scriptClass": "Item"
+    },
+    "acc_ring_sunstone_ember": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "acc_ring_sunstone_ember",
+      "display_name": "Sunstone Ember Ring",
+      "description": "A far-country sunstone set in a band of Haven gold. The stone keeps the afternoon warmth and gives it back to a tired hand.",
+      "icon_path": "res://icons/items/acc_ring_golden_signet.png",
+      "item_category": 2,
+      "rarity": 2,
+      "equip_slot": 9,
+      "accessory_type": 1,
+      "stack_size": 1,
+      "bind_on_equip": true,
+      "sell_price": 115,
+      "buy_price": 380,
+      "item_level": 12,
+      "required_level": 10,
+      "stats": {
+        "strength": 4,
+        "vitality": 2
+      },
+      "_sourceFile": "game/data/accessories/acc_ring_sunstone_ember.tres",
       "_scriptClass": "Item"
     },
     "acc_ring_tidecaller": {
@@ -11657,6 +11732,36 @@
       ],
       "_sourceFile": "game/data/consumables/tea_mooncap_steep.tres",
       "_scriptClass": "Item"
+    },
+    "tea_pans_clear": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "tea_pans_clear",
+      "display_name": "Pan-Clear Brew",
+      "description": "Pan salt, moonpetal and a bruised mooncap steeped in a travel flask. Vitality +8 for forty-five seconds; the head clears like sky after heat.",
+      "icon_path": "res://icons/items/tea_mooncap.png",
+      "item_category": 3,
+      "rarity": 1,
+      "equip_slot": 0,
+      "stack_size": 10,
+      "sell_price": 26,
+      "buy_price": 105,
+      "item_level": 8,
+      "required_level": 8,
+      "use_skill_id": "",
+      "cooldown": 8,
+      "duration": 0,
+      "buff_effects": [
+        {
+          "type": "stat_buff",
+          "stat": "vitality",
+          "value": 8,
+          "duration": 45
+        }
+      ],
+      "_sourceFile": "game/data/consumables/tea_pans_clear.tres",
+      "_scriptClass": "Item"
     }
   },
   "containers": {
@@ -16934,7 +17039,7 @@
         },
         {
           "speaker": "Haven Jeweler",
-          "text": "Rings and wards, all honest work. The tidecaller band was braided four rows deep around a smith's iron -- kelp fiber holds a setting better than people expect. The deeper pieces I only stock when the trench sends raw pearl my way, and the deep pieces are what you WISH you could afford.",
+          "text": "Rings and wards, all honest work. The tidecaller band was braided four rows deep around a smith's iron -- kelp fiber holds a setting better than people expect. Lately I cut a sunstone ember ring from far-country stock, string a moonsilver dust strand from the moon's own regolith, and set an under-amber bracer that came up out of the deep mycelium. The deeper pieces I only stock when the trench sends raw pearl my way, and the deep pieces are what you WISH you could afford.",
           "choices": [
             {
               "text": "And you'd buy my pearls.",
@@ -18148,6 +18253,232 @@
         }
       ],
       "_sourceFile": "game/data/dialogues/strand_merchant_intro.tres",
+      "_scriptClass": "DialogueData"
+    },
+    "sun_pans_saltwright_talk": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "sun_pans_saltwright_talk",
+      "npc_id": "npc_sun_pans_saltwright",
+      "display_name": "Halim the Saltwright",
+      "nodes": [
+        {
+          "speaker": "Halim the Saltwright",
+          "text": "You walked the salt line and came out the far side. I am Halim, saltwright of the pans. There is work here if your boots hold.",
+          "choices": [
+            {
+              "text": "What needs doing at the pan edge?",
+              "next_node": 1
+            },
+            {
+              "text": "I have walked the crust.",
+              "next_node": 3
+            },
+            {
+              "text": "The salt road is clear.",
+              "next_node": 6
+            },
+            {
+              "text": "I have word for the jeweler.",
+              "next_node": 9
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Halim the Saltwright",
+          "text": "The white crust breaks under a heavy step, and the mirage hounds hunt along the cracks. Thin five of them, gather four measures of pan salt, and bring it all back to the camp.",
+          "choices": [
+            {
+              "text": "I will walk the crust run.",
+              "next_node": 2,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_pans_crust_run"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Halim the Saltwright",
+          "text": "Mind the soft ground and keep the wind at your back. The salt will tell you where the hounds have been.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Halim the Saltwright",
+          "text": "You broke the crust and the hounds are fewer. A clean measure of pan salt, too. Let me see it and we will talk about the road.",
+          "choices": [
+            {
+              "text": "Here is the pan salt.",
+              "next_node": 4,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_pans_crust_run"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Halim the Saltwright",
+          "text": "The salt road runs between the pan edge and the outer badlands, and the salt wretches have taken to hauling sunstone off the flats. Break their line and carry back two sunstones.",
+          "choices": [
+            {
+              "text": "I will clear the salt road.",
+              "next_node": 5,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_pans_salt_road"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Halim the Saltwright",
+          "text": "The wretches stack what they haul in lines. Break the lines and the sunstone will be loose for the taking.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Halim the Saltwright",
+          "text": "The salt road is clear and the sunstone is cut loose. Two pieces is enough to send word to Haven.",
+          "choices": [
+            {
+              "text": "Here are the sunstones.",
+              "next_node": 7,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_pans_salt_road"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Halim the Saltwright",
+          "text": "I trust the first cut of far-country sunstone to a walker who knows the road. Carry word of the find to the Haven Jeweler and see what the bench makes of it.",
+          "choices": [
+            {
+              "text": "I will take word to the Haven Jeweler.",
+              "next_node": 8,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_pans_haven_setting"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Halim the Saltwright",
+          "text": "The Haven Jeweler keeps a bench of pearls and settings in the village center. Tell her Halim sent the sunstone and she will know the rest.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Halim the Saltwright",
+          "text": "You carried the word across the sea. Let us hear what the bench said of our sunstone.",
+          "choices": [
+            {
+              "text": "The Jeweler has the word.",
+              "next_node": 10,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_pans_haven_setting"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Halim the Saltwright",
+          "text": "Then the far country has a setting at last. Take this ring with my thanks, and walk easy on the salt.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/dialogues/sun_pans_saltwright_talk.tres",
       "_scriptClass": "DialogueData"
     },
     "sundered_ferry_talk": {
@@ -31528,6 +31859,18 @@
         {
           "item_id": "res_shoal_pearl",
           "qty": 5
+        },
+        {
+          "item_id": "res_pans_salt",
+          "qty": 20
+        },
+        {
+          "item_id": "res_moon_dust",
+          "qty": 12
+        },
+        {
+          "item_id": "res_under_amber",
+          "qty": 8
         }
       ],
       "price_multiplier": 1.25,
@@ -31636,6 +31979,22 @@
         {
           "item_id": "acc_tablet_void",
           "qty": 1
+        },
+        {
+          "item_id": "acc_ring_sunstone_ember",
+          "qty": 2
+        },
+        {
+          "item_id": "acc_necklace_moonsilver_dust",
+          "qty": 2
+        },
+        {
+          "item_id": "acc_bracelet_under_amber",
+          "qty": 2
+        },
+        {
+          "item_id": "res_pans_sunstone",
+          "qty": 6
         }
       ],
       "price_multiplier": 1,
@@ -33211,6 +33570,47 @@
         }
       ],
       "_sourceFile": "game/data/npc/npc_skill_academy_village.tres",
+      "_scriptClass": "NPCData"
+    },
+    "npc_sun_pans_saltwright": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_sun_pans_saltwright",
+      "model_id": "npc_merchant_capital",
+      "icon_path": "res://icons/npcs/merchant_capital.png",
+      "display_name": "Halim the Saltwright",
+      "description": "A far-country salt-cutter who camps at the edge of the Sun Pans, breaking crust, sorting sunstone, and keeping a line of work for anyone willing to walk the hot flats.",
+      "level": 1,
+      "faction": "friendly",
+      "scene_path": "res://scenes/npcs/merchant_general.tscn",
+      "greeting": "Mind the crust, walker. The white ground looks solid until it is not, and the hounds know which is which.",
+      "farewell": "Walk the hard salt and keep the sun behind your shoulder.",
+      "location_type": 0,
+      "buy_multiplier": 0.5,
+      "sell_multiplier": 1,
+      "base_repair_cost_multiplier": 1,
+      "spawn_offset": {
+        "x": 4,
+        "y": 0,
+        "z": -3
+      },
+      "zone_id": "zone_sun_pans",
+      "includes": [
+        {
+          "type": "dialogue",
+          "dialogue_id": "sun_pans_saltwright_talk"
+        },
+        {
+          "type": "quest",
+          "quest_ids": [
+            "quest_pans_crust_run",
+            "quest_pans_salt_road",
+            "quest_pans_haven_setting"
+          ]
+        }
+      ],
+      "_sourceFile": "game/data/npc/npc_sun_pans_saltwright.tres",
       "_scriptClass": "NPCData"
     },
     "npc_sundered_wreck_diver": {
@@ -36348,6 +36748,181 @@
       "_sourceFile": "game/data/quests/quest_pan_glass.tres",
       "_scriptClass": "QuestData"
     },
+    "quest_pans_crust_run": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_pans_crust_run",
+      "display_name": "The Crust Run",
+      "description": "Halim the saltwright camps at the edge of the Sun Pans, where the white crust breaks under a step and the mirage hounds hunt along the cracks. Thin the hounds, gather a measure of pan salt, and bring it back to the camp.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_sun_pans_saltwright",
+      "turn_in_npc_id": "npc_sun_pans_saltwright",
+      "next_quest_id": "quest_pans_salt_road",
+      "previous_quest_id": "quest_salt_line",
+      "min_level": 10,
+      "max_level": 100,
+      "required_quests": [
+        "quest_salt_line"
+      ],
+      "objectives": [
+        {
+          "id": "thin_the_hounds",
+          "type": 0,
+          "target": "Mirage Hound",
+          "count": 5
+        },
+        {
+          "id": "gather_pan_salt",
+          "type": 1,
+          "target": "Pan Salt",
+          "record_id": "res_pans_salt",
+          "count": 4
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 280
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 640
+        },
+        {
+          "type": "item",
+          "id": "tea_pans_clear",
+          "quantity": 1,
+          "chance": 1
+        }
+      ],
+      "gold_reward": 280,
+      "xp_reward": 640,
+      "completion_reaction": "The crust run is finished and the pan salt is in Halim's measure.",
+      "icon_path": "res://icons/quests/tide_salvage.png",
+      "map_marker": "collect",
+      "_sourceFile": "game/data/quests/quest_pans_crust_run.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_pans_haven_setting": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_pans_haven_setting",
+      "display_name": "A Haven Setting",
+      "description": "Halim trusts the first cut of far-country sunstone to a walker who knows the road. Carry word of the find to the Haven Jeweler and see what the bench makes of it.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_sun_pans_saltwright",
+      "turn_in_npc_id": "npc_sun_pans_saltwright",
+      "next_quest_id": "",
+      "previous_quest_id": "quest_pans_salt_road",
+      "min_level": 10,
+      "max_level": 100,
+      "required_quests": [
+        "quest_pans_salt_road"
+      ],
+      "objectives": [
+        {
+          "id": "speak_to_jeweler",
+          "type": 5,
+          "target": "npc_jeweler_haven",
+          "record_id": "npc_jeweler_haven",
+          "count": 1
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 360
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 780
+        },
+        {
+          "type": "item",
+          "id": "acc_ring_sunstone_ember",
+          "quantity": 1,
+          "chance": 1
+        }
+      ],
+      "gold_reward": 360,
+      "xp_reward": 780,
+      "faction_reward": "faction_neutral",
+      "faction_amount": 20,
+      "completion_reaction": "The far-country sunstone has a Haven setting at last.",
+      "icon_path": "res://icons/quests/tide_salvage.png",
+      "map_marker": "talk",
+      "_sourceFile": "game/data/quests/quest_pans_haven_setting.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_pans_salt_road": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_pans_salt_road",
+      "display_name": "The Salt Road",
+      "description": "The salt road runs between the pan edge and the outer badlands, and the salt wretches have taken to hauling sunstone off the flats. Break their line, carry back two sunstones, and Halim will send word to Haven.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_sun_pans_saltwright",
+      "turn_in_npc_id": "npc_sun_pans_saltwright",
+      "next_quest_id": "quest_pans_haven_setting",
+      "previous_quest_id": "quest_pans_crust_run",
+      "min_level": 10,
+      "max_level": 100,
+      "required_quests": [
+        "quest_pans_crust_run"
+      ],
+      "objectives": [
+        {
+          "id": "clear_the_road",
+          "type": 0,
+          "target": "Salt Wretch",
+          "count": 6
+        },
+        {
+          "id": "collect_sunstone",
+          "type": 1,
+          "target": "Sunstone",
+          "record_id": "res_pans_sunstone",
+          "count": 2
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 340
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 720
+        },
+        {
+          "type": "item",
+          "id": "res_pans_sunstone",
+          "quantity": 1,
+          "chance": 1
+        }
+      ],
+      "gold_reward": 340,
+      "xp_reward": 720,
+      "faction_reward": "faction_neutral",
+      "faction_amount": 12,
+      "completion_reaction": "The salt road is clear and the sunstone is cut loose.",
+      "icon_path": "res://icons/quests/tide_salvage.png",
+      "map_marker": "kill",
+      "_sourceFile": "game/data/quests/quest_pans_salt_road.tres",
+      "_scriptClass": "QuestData"
+    },
     "quest_pearl_dive": {
       "script": {
         "_extResource": "1"
@@ -36650,7 +37225,7 @@
       ],
       "gold_reward": 260,
       "xp_reward": 620,
-      "next_quest_id": "",
+      "next_quest_id": "quest_pans_crust_run",
       "previous_quest_id": "quest_pan_glass",
       "icon_path": "res://icons/quests/tide_salvage.png",
       "map_marker": "collect",
@@ -38372,6 +38947,44 @@
       "_sourceFile": "game/data/recipes/recipe_longbow.tres",
       "_scriptClass": "RecipeData"
     },
+    "recipe_moonsilver_dust_strand": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "recipe_moonsilver_dust_strand",
+      "display_name": "String a Moonsilver Dust Strand",
+      "description": "Regolith dust folded into sinew thread around a silver ingot. The braid holds the dust where lamplight can find it.",
+      "station": 2,
+      "inputs": [
+        {
+          "item_id": "res_moon_dust",
+          "qty": 2
+        },
+        {
+          "item_id": "res_silver_ingot",
+          "qty": 1
+        },
+        {
+          "item_id": "res_sinew_thread",
+          "qty": 1
+        }
+      ],
+      "output": {
+        "item_id": "acc_necklace_moonsilver_dust",
+        "qty": 1
+      },
+      "byproducts": [
+        {
+          "item_id": "res_slag",
+          "qty": 1
+        }
+      ],
+      "craft_time_sec": 0,
+      "required_level": 11,
+      "failure_rate": 0.15,
+      "_sourceFile": "game/data/recipes/recipe_moonsilver_dust_strand.tres",
+      "_scriptClass": "RecipeData"
+    },
     "recipe_mythril_gauntlets": {
       "script": {
         "_extResource": "1"
@@ -39024,6 +39637,44 @@
       "_sourceFile": "game/data/recipes/recipe_starmetal_skysplitter.tres",
       "_scriptClass": "RecipeData"
     },
+    "recipe_sunstone_ember_ring": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "recipe_sunstone_ember_ring",
+      "display_name": "Set Sunstone Ember Ring",
+      "description": "A far-country sunstone seated in a golden band with a pinch of pan salt to keep the flux clean. The setting holds the heat.",
+      "station": 1,
+      "inputs": [
+        {
+          "item_id": "res_pans_sunstone",
+          "qty": 1
+        },
+        {
+          "item_id": "res_pans_salt",
+          "qty": 2
+        },
+        {
+          "item_id": "res_golden_ingot",
+          "qty": 1
+        }
+      ],
+      "output": {
+        "item_id": "acc_ring_sunstone_ember",
+        "qty": 1
+      },
+      "byproducts": [
+        {
+          "item_id": "res_slag",
+          "qty": 1
+        }
+      ],
+      "craft_time_sec": 0,
+      "required_level": 10,
+      "failure_rate": 0.15,
+      "_sourceFile": "game/data/recipes/recipe_sunstone_ember_ring.tres",
+      "_scriptClass": "RecipeData"
+    },
     "recipe_tea_mooncap_steep": {
       "script": {
         "_extResource": "1"
@@ -39058,6 +39709,39 @@
       "_sourceFile": "game/data/recipes/recipe_tea_mooncap_steep.tres",
       "_scriptClass": "RecipeData"
     },
+    "recipe_tea_pans_clear": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "recipe_tea_pans_clear",
+      "display_name": "Brew Pan-Clear Tea",
+      "description": "Pan salt, moonpetal and a mooncap steeped slow over the cauldron. The broth clears the head and steadies the step.",
+      "station": 3,
+      "inputs": [
+        {
+          "item_id": "res_pans_salt",
+          "qty": 1
+        },
+        {
+          "item_id": "res_moonpetal",
+          "qty": 1
+        },
+        {
+          "item_id": "res_mooncap",
+          "qty": 1
+        }
+      ],
+      "output": {
+        "item_id": "tea_pans_clear",
+        "qty": 1
+      },
+      "byproducts": [],
+      "craft_time_sec": 0,
+      "required_level": 8,
+      "failure_rate": 0.05,
+      "_sourceFile": "game/data/recipes/recipe_tea_pans_clear.tres",
+      "_scriptClass": "RecipeData"
+    },
     "recipe_tidecaller_ring": {
       "script": {
         "_extResource": "1"
@@ -39090,6 +39774,44 @@
       "required_level": 6,
       "failure_rate": 0.1,
       "_sourceFile": "game/data/recipes/recipe_tidecaller_ring.tres",
+      "_scriptClass": "RecipeData"
+    },
+    "recipe_under_amber_bracer": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "recipe_under_amber_bracer",
+      "display_name": "Bind an Under-Amber Bracer",
+      "description": "Under-amber set in a copper shell and dusted with gloam spores. The amber keeps its glow and the copper keeps its shape.",
+      "station": 2,
+      "inputs": [
+        {
+          "item_id": "res_under_amber",
+          "qty": 2
+        },
+        {
+          "item_id": "res_copper_ingot",
+          "qty": 2
+        },
+        {
+          "item_id": "res_gloam_spore",
+          "qty": 2
+        }
+      ],
+      "output": {
+        "item_id": "acc_bracelet_under_amber",
+        "qty": 1
+      },
+      "byproducts": [
+        {
+          "item_id": "res_slag",
+          "qty": 1
+        }
+      ],
+      "craft_time_sec": 0,
+      "required_level": 12,
+      "failure_rate": 0.15,
+      "_sourceFile": "game/data/recipes/recipe_under_amber_bracer.tres",
       "_scriptClass": "RecipeData"
     },
     "recipe_walnut_staff": {
@@ -39514,6 +40236,24 @@
       "_sourceFile": "game/data/resources/res_kelp_fiber.tres",
       "_scriptClass": "Item"
     },
+    "res_moon_dust": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "res_moon_dust",
+      "display_name": "Moonsilver Dust",
+      "description": "Fine silver-grey grit gathered from the moon's regolith bands. It clings to cloth, catches lamplight, and braids well into a strand at the jeweler's bench.",
+      "icon_path": "res://icons/resources/ore_silver.png",
+      "item_category": 4,
+      "rarity": 2,
+      "equip_slot": 0,
+      "stack_size": 100,
+      "sell_price": 24,
+      "buy_price": 60,
+      "required_level": 0,
+      "_sourceFile": "game/data/resources/res_moon_dust.tres",
+      "_scriptClass": "Item"
+    },
     "res_mooncap": {
       "script": {
         "_extResource": "1"
@@ -39657,6 +40397,42 @@
       "buy_price": 320,
       "required_level": 0,
       "_sourceFile": "game/data/resources/res_ore_starmetal.tres",
+      "_scriptClass": "Item"
+    },
+    "res_pans_salt": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "res_pans_salt",
+      "display_name": "Pan Salt",
+      "description": "A clean measure of salt scraped from the Sun Pans crust. It keeps a stew honest, a setting bright, and a traveller thirsty.",
+      "icon_path": "res://icons/resources/stone.png",
+      "item_category": 4,
+      "rarity": 0,
+      "equip_slot": 0,
+      "stack_size": 100,
+      "sell_price": 3,
+      "buy_price": 8,
+      "required_level": 0,
+      "_sourceFile": "game/data/resources/res_pans_salt.tres",
+      "_scriptClass": "Item"
+    },
+    "res_pans_sunstone": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "res_pans_sunstone",
+      "display_name": "Sunstone",
+      "description": "A warm golden nodule cut from the Sun Pans flats. The far-country salt-cutters swear it holds the afternoon long after the pan goes cool.",
+      "icon_path": "res://icons/resources/ore_golden.png",
+      "item_category": 4,
+      "rarity": 2,
+      "equip_slot": 0,
+      "stack_size": 100,
+      "sell_price": 22,
+      "buy_price": 55,
+      "required_level": 0,
+      "_sourceFile": "game/data/resources/res_pans_sunstone.tres",
       "_scriptClass": "Item"
     },
     "res_salvage_plate": {
@@ -39837,6 +40613,24 @@
       "buy_price": 8,
       "required_level": 0,
       "_sourceFile": "game/data/resources/res_timber.tres",
+      "_scriptClass": "Item"
+    },
+    "res_under_amber": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "res_under_amber",
+      "display_name": "Under-Amber",
+      "description": "A deep golden lump drawn from the underworld mycelium field. The spores that grew around it left a slow warm glow inside, and the jeweler's bench prizes it for bracers.",
+      "icon_path": "res://icons/resources/golden_ingot.png",
+      "item_category": 4,
+      "rarity": 2,
+      "equip_slot": 0,
+      "stack_size": 50,
+      "sell_price": 26,
+      "buy_price": 65,
+      "required_level": 0,
+      "_sourceFile": "game/data/resources/res_under_amber.tres",
       "_scriptClass": "Item"
     }
   },

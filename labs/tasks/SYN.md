@@ -10,7 +10,7 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T0G06T-SYN-7JY32 | DATA: dead content and honest reachability -- every quest, item, recipe and gate reaches a door that reads its own fields | done | data-buffy | 2026-12-31 | #496 |
 | T0G06T-SYN-B0SCT | SECURITY: gate the baseline sweep and close the untrusted-input boundary | done | - | 2026-12-31 | #501 |
 | T0G06T-SYN-BGNAZ | TERRAIN: finish the rewild correction, then kelp caustics, refraction and a weed texture | todo | - | 2026-12-31 | - |
-| T0G06T-SYN-MMS5J | TERRAIN: attribute the -18.6% hill capture and refresh the stale dry-grass control | todo | - | 2026-12-31 | - |
+| T0G06T-SYN-MMS5J | TERRAIN: attribute the -18.6% hill capture and refresh the stale dry-grass control | done | SYN-openhands | 2026-12-31 | #505 |
 | T0G06T-SYN-MXTAX | SCALE: tick budget, client cap, soak and cross-shard handoff -- measured, not asserted | done | SYN-openhands | 2026-12-31 | #488 |
 | T0G06V-SYN-0XPWG | ART: an art round on the shipped models, with frames as the receipt | in progress | art-openhands | 2026-12-31 | #494 |
 | T0G06V-SYN-26635 | TASKS: adopt the slot store -- migrate the board, gate it in CI | done | openhands | 2026-12-31 | #487 |
@@ -18,3 +18,4 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 | T0G06V-SYN-VPQ1A | ENGINEERING: keep the gates honest -- the full 831-test run, the playthrough driver, the terrain probes and the heal on write | done | engineering-openhands | 2026-12-31 | #490 |
 | T0G08Q-SYN-6515B | SCALE: the 6x100 soak asserts a fixed 100 while the derived cap varies under load | done | SYN-openhands | 2026-12-31 | #488 #497 |
 | T0G09F-SYN-P6RNN | WORLD: swamp biome site -- The Drowned Causeway (landmark, lore and hub chain) | done | world-freebuff | 2026-12-31 | #504 |
+| T0G09G-SYN-4ZZY9 | DATA: content depth -- quests, items and recipes the hubs and biomes do not have yet | done | data-buffy | 2026-12-31 | #503 |

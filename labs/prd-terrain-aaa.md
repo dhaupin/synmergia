@@ -569,8 +569,8 @@ One branch, five parallel lanes, integrated on one tree (`feat/aaa-world-round15
   `test_dress_merge`, `test_world_map`, `test_map_landmark_wiring`,
   `test_landmark_catalog`, `test_globe_concord_loop`, `test_first_hour`.
 - **graph**: declaration 62 families, 150 edges, 109 leaves (six merged glider
-  model rows declared leaves); Codex graph 1,631 records / 6,034 edges / 109
-  orphans / 109 leaves; tresridge lint 62 families / 1,631 records / 5,917 edges,
+  model rows declared leaves); Codex graph 1,648 records / 6,215 edges / 109
+  orphans / 109 leaves; tresridge lint 62 families / 1,648 records / 6,092 edges,
   0 violations.
 - **not verified here**: live client walkthrough and pixel captures; models and
   art were checked headless and as a static splash image.

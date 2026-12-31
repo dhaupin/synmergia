@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="Item" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/item.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "acc_bracelet_under_amber"
+display_name = "Under-Amber Bracer"
+description = "A bracer of copper and gloam-set under-amber, warm to the touch even in the dark. The glow inside wakes when the wearer works."
+icon_path = "res://icons/items/acc_bracelet_copper.png"
+item_category = 2
+rarity = 2
+equip_slot = 9
+accessory_type = 3
+stack_size = 1
+bind_on_equip = true
+sell_price = 140
+buy_price = 460
+item_level = 14
+required_level = 12
+stats = {
+"vitality": 4,
+"wisdom": 3
+}

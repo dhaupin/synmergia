@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_pans_haven_setting"
+display_name = "A Haven Setting"
+description = "Halim trusts the first cut of far-country sunstone to a walker who knows the road. Carry word of the find to the Haven Jeweler and see what the bench makes of it."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_sun_pans_saltwright"
+turn_in_npc_id = "npc_sun_pans_saltwright"
+next_quest_id = ""
+previous_quest_id = "quest_pans_salt_road"
+min_level = 10
+max_level = 100
+required_quests = ["quest_pans_salt_road"]
+objectives = [{"id": "speak_to_jeweler", "type": 5, "target": "npc_jeweler_haven", "record_id": "npc_jeweler_haven", "count": 1}]
+rewards = [{"type": "gold", "id": "", "quantity": 360}, {"type": "experience", "id": "", "quantity": 780}, {"type": "item", "id": "acc_ring_sunstone_ember", "quantity": 1, "chance": 1.0}]
+gold_reward = 360
+xp_reward = 780
+faction_reward = "faction_neutral"
+faction_amount = 20
+completion_reaction = "The far-country sunstone has a Haven setting at last."
+icon_path = "res://icons/quests/tide_salvage.png"
+map_marker = "talk"

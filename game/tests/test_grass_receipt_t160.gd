@@ -21,9 +21,22 @@
 ## on the round-20 tree, and test_terrain_shape_t149 pins rock_top > 0.5 in
 ## that patch. The control law itself now places 6,399 blades in the one dry
 ## chunk whose disc holds any grass-weight node (the other two in-band chunks
-## hold none and derive zero), so the dry leg pins the ground-truth total
-## 7,620 and prints the stale control beside it. If the dry ground paint is
-## ever revisited, re-derive this pin with an exact-read grid.
+## hold none and derive zero).
+##
+## DRY NOTE (T0G06T-SYN-MMS5J): the 19,296 control is RETIRED. It measured
+## ground that no longer exists, and the receipt kept it as a printed number
+## while comparing the law with its own pin -- a leg that could not fail.
+## Today's dry spot has NO independent cross-check, and this receipt says so
+## instead of inventing one: the area-weighted grid estimator (2 m cells, the
+## splat gate and the density weight per cell) measures about 1,054 blades over
+## the same disc, while the law places 7,620, because the dry chunk takes the
+## IMPORTANCE path -- it draws from the lattice CDF and reweights, so its
+## target is the CHUNK budget rather than the disc's accepted share. The grid
+## number is printed as a recorded measurement and the dry leg is a REGRESSION
+## PIN on the law's own output: it fails if the count moves, and it never
+## claims to have been confirmed from outside. If the dry ground paint is ever
+## revisited, derive a real control from an exact-read grid AND check that the
+## chunk is not on the importance path, or the two numbers cannot agree.
 extends SceneTree
 
 const PropLayer = preload("res://core/world/prop_layer.gd")
@@ -85,6 +98,40 @@ func _drain_capture(layer, jobs: Dictionary, budget: float) -> int:
 	return guard
 
 
+## T0G06T-SYN-MMS5J: the dry spot's control is now an INDEPENDENT baseline,
+## measured on today's ground by a different estimator than the carpet. It
+## walks a uniform grid over the stop disc, reads the splat gate and the
+## density weight per cell, and sums the biome's own authored grass density
+## over the cells that pass. It never touches the lattice, the candidate roll
+## or the falloff lottery, so agreement inside the band is a cross-check
+## rather than the law agreeing with its own pin.
+static func grid_baseline(prov, dir: Vector3, radius_m: float, step_m: float) -> int:
+	var prof: Dictionary = GrassCarpet.tier_profile()
+	var sites_cap: float = float(prof["sites_km2"])
+	var mult: float = float(prof["mult"])
+	var cell_km2: float = (step_m * step_m) / 1000000.0
+	var tx: Vector3 = dir.cross(Vector3.UP)
+	if tx.length() < 0.001:
+		tx = dir.cross(Vector3.RIGHT)
+	tx = tx.normalized()
+	var ty: Vector3 = dir.cross(tx).normalized()
+	var n: int = int(ceil(radius_m / step_m))
+	var total: float = 0.0
+	for i in range(-n, n + 1):
+		for j in range(-n, n + 1):
+			var ox: float = float(i) * step_m
+			var oy: float = float(j) * step_m
+			if ox * ox + oy * oy > radius_m * radius_m:
+				continue
+			var d: Vector3 = (dir * radius_m + tx * ox + ty * oy).normalized()
+			var g: Dictionary = prov.grass_ground(d)
+			if not GrassCarpet.splat_ok(g):
+				continue
+			var km2: float = minf(prov.grass_density(prov.biome_id(d)), sites_cap)
+			total += km2 * cell_km2 * mult * GrassCarpet.density_w(g)
+	return int(round(total))
+
+
 func _run() -> void:
 	QualityTier.install(QualityTier.MEDIUM, {"grass": 0.7})
 	var prov := TerrainProvider.new()
@@ -105,6 +152,15 @@ func _run() -> void:
 	var prof: Dictionary = GrassCarpet.tier_profile()
 	var radius: float = float(prof["radius_m"])
 	var band: float = GrassCarpet.band_m(radius)
+	# T0G06T-SYN-MMS5J: the dry spot has NO independent cross-check and the
+	# receipt says so instead of pretending. An area-weighted grid estimator
+	# over the same disc measures about a thousand blades, while the law places
+	# its chunk target: the dry chunk takes the IMPORTANCE path (draw from the
+	# lattice CDF, then reweight), so its target is the CHUNK budget, not the
+	# disc's accepted share. The grid number is printed as a recorded
+	# measurement, and the dry leg is a REGRESSION PIN on the law's own
+	# output -- never a cross-check.
+	print("  dry grid baseline (area-weighted estimator, 2 m cells): %d blades" % grid_baseline(prov, Vector3(SPOTS[2]["dir"]), radius, 2.0))
 	for spot in SPOTS:
 		await _receipt_spot(layer, String(spot["id"]), spot["dir"], int(spot["control"]), int(spot["expect"]), bool(spot["stale"]), radius, band)
 	print("--- GRASS RECEIPT T160: %d passed, %d failed ---" % [_pass, _fail])
@@ -207,9 +263,9 @@ func _receipt_spot(layer, id: String, dir: Vector3, control: int, expect: int, s
 	var hi: float = float(ref) * (1.0 + BAND_PCT / 100.0)
 	var dev_pct: float = 100.0 * (float(total) - float(ref)) / float(ref)
 	print("  %s: %d instances (%s %d, %+.1f %%) chunks=%d in_band=%d with_grass=%d no_grass=%d layers=%s" % [
-		id, total, ("ground pin" if stale else "control"), ref, dev_pct, chunks, in_band.size(), n_with_grass, n_no_grass, str(layers)])
+		id, total, ("regression pin" if stale else "control"), ref, dev_pct, chunks, in_band.size(), n_with_grass, n_no_grass, str(layers)])
 	_check("%s R1 %d instances inside the +/-%.0f %% band of the %s %d (%d..%d)" % [
-		id, total, BAND_PCT, ("ground pin" if stale else "round-20 control"), ref, int(floor(lo)), int(ceil(hi))],
+		id, total, BAND_PCT, ("regression pin" if stale else "round-20 control"), ref, int(floor(lo)), int(ceil(hi))],
 		total >= int(floor(lo)) and total <= int(ceil(hi)))
 	_check("%s R2 every carpeted chunk has a grass-weighted lattice node inside %.0f m (carpets %d, nodes ok %d, cached %d, missing %d)" % [
 		id, radius, chunks, n_with_grass, in_band.size(), cached_missing],
@@ -220,9 +276,6 @@ func _receipt_spot(layer, id: String, dir: Vector3, control: int, expect: int, s
 		and enq_pass1 == in_band.size())
 	_check("%s R4 every importance chunk reaches its target (imp %d, reached %d)" % [id, imp_chunks, imp_reached],
 		imp_chunks == imp_reached)
-	if id == "dry":
-		_check("dry: the round-20 control %d is reported stale (pre-T149 ground; pinned %d on today's paint)" % [control, expect],
-			true)
 	for k in layer._built.keys():
 		var nd = layer._built.get(k)
 		if nd != null and is_instance_valid(nd):

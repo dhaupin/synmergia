@@ -64,12 +64,12 @@ the SpawnService offering sweep and `on_interact`, and the chain through
   hub is in the chain-names-lore-source map.
 - `test_world_place_stories.gd`: new beat (node 1, 2-4 lines, place detail),
   SINGLE_VOICE_PLACES adds the zone, RESIDENT_SPEAKERS adds Nell, offering
-  NPC pin 34 -> 35; beats 26 -> 27.
+  NPC pin 34 -> 35 (36 after the merged data-depth change); beats 26 -> 27.
 - `test_world_quests.gd`: `drowned_causeway` chain added; 27 -> 30 quests.
 - `test_world_copy_receipt.gd`: landmark description pin for the new landmark.
 - `test_story_splash.gd`: zone key count 19 -> 20.
-- `scripts/test_codex_graph.mjs`: totals 1,631 / 6,034 / 109 orphans / 109
-  leaves, new family-table hash `22acdb86...`, orphan/leaf hashes, place rows
+- `scripts/test_codex_graph.mjs`: totals 1,648 / 6,215 / 109 orphans / 109
+  leaves, new family-table hash `b9fc3f29...`, orphan/leaf hashes, place rows
   28, new place beat link.
 - Docs: `labs/prd-terrain-aaa.md`, `labs/prd-codex.md`,
   `labs/prd-data-graph.md`, `labs/prd-tres.md`, plus changelog fragment
@@ -80,22 +80,24 @@ the SpawnService offering sweep and `on_interact`, and the chain through
 Declaration: 62 families, 145 edges + 4 path + 1 deep = 150, 0 baselines,
 109 declared leaves (103 + the six glider ModelData rows that arrived from the
 merged glider-art change, declared leaves with reader
-`GliderVisual.model_for`). Codex graph after regen: 62 families, **1,631
-records** (was 1,615; +10 swamp records and +6 merged glider rows), **6,034
-Codex edges** (merged base 5,902, was 5,894 before the lane merge), 109
-orphans, 109 leaves, 0 dangling. Family table hash
-`22acdb869b90694443e8d381999beef161a094b783333dd105ba27fae7600a8f`
-(was `cfe68171...` at merged base). `sync_godot_data.ts`: mirror current (zones
-20, landmarks 15, notice boards 12, lore sources 12, mail posts 12, npcs 36,
-quests 85, dialogues 36, world_content 5, models 120). Leaf manifest: 109
-manifest / 109 declared / 109 graph orphans, all readers boot-reachable.
-Tresridge lint: 62 families, 1,631 records, 5,917 edges, 0 violations, 0 warnings.
+`GliderVisual.model_for`). Codex graph after regen: 62 families, **1,648
+records** (1,615 at round start; +10 swamp rows, +6 merged glider rows and +17
+merged data-depth rows), **6,215 Codex edges** (5,894 at round start, 5,902 at
+the first merged base), 109 orphans, 109 leaves, 0 dangling. Family table hash
+`b9fc3f2975773973fa2433f77dbb5546e820433139c5f7e495c592cf26ca6ec7`
+(merged data-depth base was `b9bcbdbb...`). `sync_godot_data.ts`: mirror
+current (zones 20, landmarks 15, notice boards 12, lore sources 12, mail posts
+12, npcs 37, quests 88, dialogues 37, world_content 5, models 120). Leaf
+manifest: 109 manifest / 109 declared / 109 graph orphans, all readers
+boot-reachable. Tresridge lint: 62 families, 1,648 records, 6,092 edges, 0
+violations, 0 warnings.
 
 ## Gates run
 
 - Godot import: pass.
 - Focused Godot tests (all pass): `test_content_reachability`,
-  `test_npc_anim_roots` (NPC registry pin 35 -> 36), `probe_biome_landmark`,
+  `test_npc_anim_roots` (NPC registry pin 35 -> 37 after merged rows),
+  `test_glider_visual`, `probe_biome_landmark`,
   `test_biome_sites`,
   `test_world_lore_receipt`, `test_world_lore_reader`,
   `test_world_boards_and_lore`, `test_world_quests`,
@@ -112,7 +114,7 @@ Tresridge lint: 62 families, 1,631 records, 5,917 edges, 0 violations, 0 warning
   `check_docs_links.py` OK; `task_ids.py check` ok.
 - `scripts/godot_test_runner.sh --lint-sets`: OK (852 names, 911 runnable, 59
   pinned untriaged).
-- Tresridge lint: 62 families / 1,631 records / 5,917 edges, 0 violations,
+- Tresridge lint: 62 families / 1,648 records / 6,092 edges, 0 violations,
   0 warnings.
 - `sh scripts/tasks_gate.sh`: PASS.
 
@@ -120,11 +122,12 @@ Note: `test_story_splash` reports the pre-existing `ZONE_LINES` script error
 after its count and art checks (it did before this change too); the runner
 reports PASS and the new splash texture resolves.
 
-Merged `origin/cairn` (through `113a9de1`) into the branch before merge:
+Merged `origin/cairn` (through `c2bf351b`) into the branch before merge:
 resolved task-store, mirror and `scripts/test_codex_graph.mjs` conflicts, re-ran
-graph regen (merged graph 62 families / 1,631 records / 6,034 edges / 109
-leaves; lint 62 families / 1,631 records / 5,917 edges, 0 violations; the new
-`test_content_reachability` gate passes with the added records).
+graph regen (merged graph 62 families / 1,648 records / 6,215 edges / 109
+leaves; lint 62 families / 1,648 records / 6,092 edges, 0 violations; the new
+`test_content_reachability` gate passes with the added records, and the merged
+`test_npc_anim_roots` pin is 37 NPCs).
 
 ## What was not checked
 

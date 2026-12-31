@@ -32,10 +32,10 @@
   `test_story_splash` (20 zones), `scripts/test_codex_graph.mjs` (totals,
   family hash, 28 places, new beat).
 - **graph:** declaration 62 families, 145 edges + 4 path + 1 deep = 150 and 109
-  leaves; Codex graph 62 families / 1,631 records / 6,034 edges / 109 orphans /
+  leaves; Codex graph 62 families / 1,648 records / 6,215 edges / 109 orphans /
   109 leaves / 0 dangling / 0 baselines; leaf manifest 109/109/109 (six
   glider ModelData rows from the merged glider-art change declared leaves);
-  tresridge lint 62 families / 1,631 records / 5,917 edges, 0 violations,
+  tresridge lint 62 families / 1,648 records / 6,092 edges, 0 violations,
   0 warnings.
 - **not verified:** live client walkthrough / rendered frames (headless gates
   and static art check only).

@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="RecipeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/recipe_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "recipe_under_amber_bracer"
+display_name = "Bind an Under-Amber Bracer"
+description = "Under-amber set in a copper shell and dusted with gloam spores. The amber keeps its glow and the copper keeps its shape."
+station = 2
+inputs = [{"item_id": "res_under_amber", "qty": 2}, {"item_id": "res_copper_ingot", "qty": 2}, {"item_id": "res_gloam_spore", "qty": 2}]
+output = {"item_id": "acc_bracelet_under_amber", "qty": 1}
+byproducts = [{"item_id": "res_slag", "qty": 1}]
+craft_time_sec = 0.0
+required_level = 12
+failure_rate = 0.15
