@@ -584,6 +584,12 @@ const SADDLE_LIFT: float = 0.4
 # that places its own camera keeps it).
 const CAMERA_SEAT: Vector3 = Vector3(0, 2.2, 4.5)
 const MOUNT_CAMERA_SEAT: Vector3 = Vector3(0, 3.4, 7.0)
+## The glide seat. A worn wing spans 6.2-7.0 m and rides at the crown (2.32 m
+## over the feet), so at the walk seat the camera sits INSIDE the wing plane:
+## measured frames showed the wing across the whole frame with the horizon
+## behind it. Higher than the wing (so the camera looks down over it) and
+## further back (so a 7 m span fits with margin) is the whole change.
+const GLIDE_CAMERA_SEAT: Vector3 = Vector3(0, 3.9, 9.5)
 ## Fixed framing pitch (degrees; negative looks down). The pivot orbits at
 ## eye level, so without a downward tilt a 1.7 m body sits below the
 ## camera forward and the action bar covers it.
@@ -667,6 +673,22 @@ func _on_mount_dismounted(player_id: String, mount_id: String) -> void:
 ## the speed scale, and the dismount tap).
 func is_mounted() -> bool:
 	return not mounted_mount_id.is_empty() and _mount_profile != null
+
+
+## True while the wing is open under this body (drives the worn visual and
+## the glide seat). Reads the machine, not a private flag: one owner.
+func is_gliding() -> bool:
+	return glider != null and glider.state == glider.State.GLIDING
+
+
+## The camera seat for the state the body is in. One place decides it, so a
+## state that ends can never leave its framing behind.
+func camera_seat_for_state() -> Vector3:
+	if is_mounted():
+		return MOUNT_CAMERA_SEAT
+	if is_gliding():
+		return GLIDE_CAMERA_SEAT
+	return CAMERA_SEAT
 
 
 ## The rider's lift above the surface law while mounted: the seat the mount's
@@ -1666,6 +1688,10 @@ func _physics_process(delta: float) -> void:
 			velocity = horizontal + vertical
 			move_and_slide()
 			_validate_movement()
+			# The glide branch returns before the tick's own seat pass, so the
+			# pivot kept the frame it had when the wing opened: the look orbit
+			# froze mid-air and the glide seat never applied.
+			_place_camera_pivot(up, north, east)
 			return
 		# The wing closed (landed, stowed, or vacuum): flush the glide
 		# session to ThermalService's achievements so a completed run
@@ -1809,13 +1835,9 @@ func _physics_process(delta: float) -> void:
 			and not (is_mounted() and planet_distance() <= planet_radius + ground_offset + SKIN + lift_expected() + saddle_lift() + 0.05):
 		snap_enabled = true
 
-	# Keep the camera pivot aligned with local up, then apply the
-	# look orbit (yaw around local up, pitch around local east). With no
-	# look input yet this reproduces the original fixed frame exactly.
-	# The mounted camera pulls back so the beast fits the frame (R46
-	# camera-follow setup; models stay future seams). Exact seat, only
-	# when the pivot still carries the walk rig's code-built camera --
-	# a world scene that placed its own camera keeps it. No lerp: the
+	# Keep the camera pivot aligned with local up, then apply the look orbit
+	# (yaw around local up, pitch around local east). The SEAT follows the state
+	# (walk / mounted / gliding) inside the one function; no lerp, because the
 	# pivot is teleported to the body every frame anyway.
 	_place_camera_pivot(up, north, east)
 
@@ -1830,13 +1852,18 @@ func _place_camera_pivot(up: Vector3, north: Vector3, east: Vector3) -> void:
 	var pivot: Node3D = get_node_or_null("CameraPivot")
 	if pivot == null:
 		return
-	# The mounted camera pulls back so the beast fits the frame (R46). Exact
-	# seat, only when the pivot still carries the walk rig's code-built camera --
-	# a world scene that placed its own camera keeps it.
-	if is_mounted():
-		var seat: Camera3D = pivot.get_node_or_null("Camera3D")
-		if seat != null and seat.position == CAMERA_SEAT:
-			seat.position = MOUNT_CAMERA_SEAT
+	# The seat follows the STATE: a beast or a wing under the body is wider
+	# than a walker, so the rig pulls back. Rewritten every frame from the state
+	# -- the mount branch used to move the seat one way and never put it back, so
+	# a rider who dismounted kept the beast's framing for good. Only a camera the
+	# rig itself built is re-seated (stamped on the first frame it sits on the
+	# walk seat); a world scene that placed its own camera keeps it.
+	var seat: Camera3D = pivot.get_node_or_null("Camera3D")
+	if seat != null:
+		if not seat.has_meta("rig_seat") and seat.position == CAMERA_SEAT:
+			seat.set_meta("rig_seat", true)
+		if seat.has_meta("rig_seat"):
+			seat.position = camera_seat_for_state()
 	var seat_basis: Basis = Basis(east, up, -north)
 	var heading_basis: Basis = seat_basis.rotated(up, look_yaw)
 	var xform: Transform3D = pivot.global_transform

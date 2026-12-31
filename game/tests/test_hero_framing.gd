@@ -121,7 +121,101 @@ func _initialize() -> void:
 	var drop := (flat_head.y - head.y) / view.y
 	_check(drop >= CONTROL_DROP_FRACTION,
 			"pitch 0 drops the head by %.0f%% of the viewport (%.3f)" % [CONTROL_DROP_FRACTION * 100.0, drop])
+	_leg_camera_state(body)
 	_finish()
+
+
+## The seat is a property of the STATE, and the walk seat is what a walking
+## hero gets. A wing 6.2-7.0 m wide at the walk seat filled the whole frame
+## (the T0G0BK glide receipt), so a glide pulls the rig up and back -- and only
+## while gliding. The mount branch used to move the seat one way and never put
+## it back, so this leg walks the mount round trip too.
+func _leg_camera_state(body: Node) -> void:
+	var pivot: Node3D = body.get_node_or_null("CameraPivot")
+	var seat: Camera3D = pivot.get_node_or_null("Camera3D") if pivot != null else null
+	_check(seat != null, "the hero carries the rig's own camera")
+	if seat == null:
+		return
+	var up: Vector3 = body.global_transform.basis.y.normalized()
+	var north: Vector3 = -body.global_transform.basis.z
+	var east: Vector3 = body.global_transform.basis.x
+	body._place_camera_pivot(up, north, east)
+	_check(seat.position == body.CAMERA_SEAT,
+			"a walking hero keeps the walk seat (%.2f, %.2f, %.2f)"
+			% [seat.position.x, seat.position.y, seat.position.z])
+
+	var glide: Vector3 = body.GLIDE_CAMERA_SEAT
+	_check(glide.y > body.CAMERA_SEAT.y and glide.z > body.CAMERA_SEAT.z,
+			"the glide seat is higher and further back (%.2f m up, %.2f m back)"
+			% [glide.y, glide.z])
+
+	body.glider = load("res://core/frame/srv/glider_state.gd").new()
+	body.glider.state = body.glider.State.GLIDING
+	_check(body.is_gliding(), "the machine reports the wing open")
+	body._place_camera_pivot(up, north, east)
+	_check(seat.position == glide,
+			"an open wing gets the glide seat (%.2f, %.2f, %.2f)"
+			% [seat.position.x, seat.position.y, seat.position.z])
+
+	# The seat has to look DOWN over the wing, not through it: the worn
+	# visual's own top, in the body's frame, is the bar to clear.
+	var wing_top := _worn_wing_top(body)
+	_check(wing_top > 0.0, "the worn wing has a measurable top (%.2f m)" % wing_top)
+	_check(glide.y > wing_top + 0.3,
+			"the glide seat clears the wing it frames (%.2f m vs %.2f m)"
+			% [glide.y, wing_top])
+
+	body.glider.state = body.glider.State.GROUNDED
+	body._place_camera_pivot(up, north, east)
+	_check(seat.position == body.CAMERA_SEAT,
+			"stowing the wing puts the walk seat back (%.2f, %.2f, %.2f)"
+			% [seat.position.x, seat.position.y, seat.position.z])
+
+	# The mount round trip: the seat must come BACK, which the one-way branch
+	# never did.
+	body.mounted_mount_id = "mount_plains_runner"
+	body._mount_profile = {"id": "mount_plains_runner"}
+	body._place_camera_pivot(up, north, east)
+	_check(seat.position == body.MOUNT_CAMERA_SEAT, "a mount pulls the rig back")
+	body.mounted_mount_id = ""
+	body._mount_profile = null
+	body._place_camera_pivot(up, north, east)
+	_check(seat.position == body.CAMERA_SEAT,
+			"dismounting puts the walk seat back (%.2f, %.2f, %.2f)"
+			% [seat.position.x, seat.position.y, seat.position.z])
+
+
+## The worn wing's highest point in the BODY's frame: the glide seat has to sit
+## above it or the wing crosses the camera's eye line.
+func _worn_wing_top(body: Node) -> float:
+	var ds = root.get_node_or_null("DataService")
+	var record = ds.get_mount("glider_drift_kite") if ds != null else null
+	if record == null:
+		return 0.0
+	var worn := GliderVisual.new()
+	if not worn.wear(record, ds):
+		worn.free()
+		return 0.0
+	body.add_child(worn)
+	worn.seat_on_body(body)
+	var top := 0.0
+	var stack: Array = [worn]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		for c in n.get_children():
+			stack.append(c)
+		if n is MeshInstance3D:
+			var mi := n as MeshInstance3D
+			var xf := Transform3D.IDENTITY
+			var cur: Node = mi
+			while cur != null and cur != worn:
+				if cur is Node3D:
+					xf = (cur as Node3D).transform * xf
+				cur = cur.get_parent()
+			top = maxf(top, (xf * mi.get_aabb()).end.y)
+	var height: float = worn.position.y + top
+	worn.free()
+	return height
 
 
 func _hero(species_id: String, body_type: String, gm) -> Node:
