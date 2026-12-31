@@ -45,7 +45,7 @@ test('many-edge record: Village Elder panel contents are pinned', () => {
     [
       ['dialogues', 1],
       ['models', 1],
-      ['quests', 13],
+      ['quests', 14],
       ['zones', 1],
     ],
   );
@@ -61,9 +61,9 @@ test('many-edge record: Village Elder panel contents are pinned', () => {
   const total =
     related.outgoing.reduce((n, g) => n + g.links.length, 0) +
     related.incoming.reduce((n, g) => n + g.links.length, 0);
-  assert.equal(total, 32);
+  assert.equal(total, 33);
   // Full contents, so any link, field, name or ordering drift fails.
-  assert.equal(sha256(related), '4e065d326358d1a780b7384f0973b90d6c498791d3109d5991d6773693d914d4');
+  assert.equal(sha256(related), '8a133e2789fa9a2c71e19dbefdec7fc520b74f55cf4885a2cc139953fd504c52');
 
   const byId = (groups, entryId) => groups.flatMap((g) => g.links).find((l) => l.entryId === entryId);
   assert.deepEqual(byId(related.outgoing, 'quests:quest_wolves_hunt'), {
@@ -270,9 +270,9 @@ test('graph report totals and family counts match the generated declaration', ()
   const report = graphReport();
   const decl = loadDeclaration(DECLARATION);
   assert.deepEqual(report.totals, {
-    families: 61,
-    records: 1600,
-    edges: 5772,
+    families: 62,
+    records: 1615,
+    edges: 5902,
     orphans: 103,
     checkFirst: 0,
     leaves: 103,
@@ -294,7 +294,7 @@ test('graph report totals and family counts match the generated declaration', ()
   // Full family record/edge table, so any count drift fails.
   assert.equal(
     sha256(report.families.map((f) => [f.key, f.records, f.edges])),
-    'b3fff881450360a5348553ab56b5ca3402ab82d43a627925c5a4d23efc448476',
+    'cfe68171ba348b008aa8c48909c5cda881cd30ad1767e3c27f6efa68e100e73b',
   );
 });
 
@@ -515,7 +515,7 @@ test('baseline sections 2 and 4 agree with the graph and the check fails on drif
   assert.equal(docGraphDiff(doc, decl), null, 'current doc matches game/data/relations.json');
   assert.match(doc, /\| `achievements` \| `required_achievements` \| refs \| `achievements` \| yes \|/);
   assert.match(doc, /\| `world_content` \| `structures\.target_world` \| nested \| `worlds` \| yes \|/);
-  assert.match(doc, /### 2\.1 Declared families \(61\)/);
+  assert.match(doc, /### 2\.1 Declared families \(62\)/);
   assert.match(doc, /\| `weather_events` \| `weather_` \| `WeatherEventData` \|/);
   assert.match(doc, /\| `dialogue_variants` \| `weather_event` \| ref \| `weather_events` \| no \|/);
   assert.match(doc, /\| `recipes` \| `inputs\.item_id` \| nested \|/);

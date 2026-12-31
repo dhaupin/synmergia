@@ -101,6 +101,10 @@ const CURATED = {
   // T159 (round 24): hub notice boards name their zone; lore sources name
   // their hub, and optionally the quest / NPC / faction their prose ties to.
   'notice_boards.zone_id': { target: 'zones', kind: 'ref' },
+  // T0G06T (round 27): a hub letter post names the zone it stands in.
+  'mail_posts.zone_id': { target: 'zones', kind: 'ref' },
+  // T0G06T: a quest may grant a title by id (optional; most quests leave it empty).
+  'quests.title_reward': { target: 'titles', kind: 'ref', required: false },
   'lore_sources.zone_id': { target: 'zones', kind: 'ref' },
   'lore_sources.quest_id': { target: 'quests', kind: 'ref', required: false },
   'lore_sources.npc_id': { target: 'npc', kind: 'ref', required: false },
@@ -132,7 +136,8 @@ const CURATED = {
   'territories.claimants.id': { target: 'factions', kind: 'nested' },
   // Achievement/quest source ids. Purchase and level titles leave the field
   // empty; their real grants are the sigil sink rows and TitleService level hook.
-  'titles.unlock_source': { target: ['achievements', 'mysteries'], kind: 'ref' },
+  // T0G06T: a QUEST-method title names the quest whose title_reward grants it.
+  'titles.unlock_source': { target: ['achievements', 'mysteries', 'quests'], kind: 'ref' },
   'vehicles.route_gateways': { target: 'gateways', kind: 'nested' },
   'weapons.required_class': { target: 'classes', kind: 'ref' },
   'weather_events.stir_horde_config': { target: 'hordes', kind: 'ref' },

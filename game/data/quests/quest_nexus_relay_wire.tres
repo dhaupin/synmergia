@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_nexus_relay_wire"
+display_name = "Wire for the Relay"
+description = "Unit Seven says the relay's splice corroded and the gantry post holds a spare coil only in scraps. Bring the Concord Herald two lengths of conduit wire from the salvage yard so the relay can speak again."
+quest_type = 1
+difficulty = 1
+giver_npc_id = "npc_concord_herald"
+turn_in_npc_id = "npc_concord_herald"
+next_quest_id = "quest_nexus_gantry_lease"
+previous_quest_id = "quest_nexus_relay_tally"
+min_level = 1
+max_level = 10
+required_quests = ["quest_nexus_relay_tally"]
+objectives = [{"id": "gather_wire", "type": 1, "target": "res_conduit_wire", "record_id": "res_conduit_wire", "count": 2, "description": "Gather two lengths of conduit wire for the relay splice"}]
+rewards = [{"type": "gold", "id": "", "quantity": 60}, {"type": "experience", "id": "", "quantity": 130}]
+gold_reward = 60
+xp_reward = 130
+faction_reward = "faction_synthetic"
+faction_amount = 15
+completion_reaction = "The wire is true and the splice will hold. The relay can speak again, and the Collective will remember who brought the copper."
+icon_path = "res://icons/quests/tide_salvage.png"
+map_marker = "collect"

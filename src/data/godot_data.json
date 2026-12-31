@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-31T01:08:14.049Z",
+  "lastSyncedAt": "2026-12-31T06:59:37.430Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -29,6 +29,7 @@
     "landmarks": 14,
     "loot_tables": 23,
     "lore_sources": 11,
+    "mail_posts": 11,
     "models": 114,
     "mounts": 11,
     "movement_profiles": 12,
@@ -39,7 +40,7 @@
     "oceans": 5,
     "physics_layers": 1,
     "quality": 3,
-    "quests": 79,
+    "quests": 82,
     "recipes": 40,
     "reputation_sources": 8,
     "resources": 29,
@@ -54,7 +55,7 @@
     "targets": 7,
     "territories": 3,
     "thermals": 12,
-    "titles": 27,
+    "titles": 28,
     "vehicles": 4,
     "weapons": 108,
     "weather_events": 5,
@@ -1072,6 +1073,13 @@
         "codexCategory": "lore_sources"
       },
       {
+        "key": "mail_posts",
+        "schema": "MailPostData",
+        "idPrefix": "",
+        "category": "mail_posts",
+        "codexCategory": "mail_posts"
+      },
+      {
         "key": "models",
         "schema": "ModelData",
         "idPrefix": "",
@@ -1814,6 +1822,13 @@
         "required": true
       },
       {
+        "family": "mail_posts",
+        "field": "zone_id",
+        "target": "zones",
+        "kind": "ref",
+        "required": true
+      },
+      {
         "family": "mounts",
         "field": "currency_id",
         "target": "currencies",
@@ -2019,6 +2034,13 @@
         ],
         "kind": "nested",
         "required": true
+      },
+      {
+        "family": "quests",
+        "field": "title_reward",
+        "target": "titles",
+        "kind": "ref",
+        "required": false
       },
       {
         "family": "quests",
@@ -2228,7 +2250,8 @@
         "field": "unlock_source",
         "target": [
           "achievements",
-          "mysteries"
+          "mysteries",
+          "quests"
         ],
         "kind": "ref",
         "required": true
@@ -8216,7 +8239,7 @@
         "_extResource": "1"
       },
       "id": "housing_catalog",
-      "plots": "Array[Dictionary]([{\n\"bearing_deg\": 40.0,\n\"description\": \"A flat meadow on the road out of the village, close to water and the market.\",\n\"display_name\": \"Hearthstone Meadow\",\n\"id\": \"plot_hearthstone_meadow\",\n\"price\": 2500,\n\"reach_rad\": 0.0009,\n\"upkeep_gold\": 25,\n\"zone_id\": \"zone_starter_plains\"\n}, {\n\"bearing_deg\": 214.0,\n\"description\": \"A wind-scoured shelf above the pans, far from neighbours.\",\n\"display_name\": \"Saltwind Shelf\",\n\"id\": \"plot_saltwind_shelf\",\n\"price\": 4000,\n\"reach_rad\": 0.0013,\n\"upkeep_gold\": 40,\n\"zone_id\": \"zone_sun_pans\"\n}, {\n\"bearing_deg\": 305.0,\n\"description\": \"A dark pine terrace on the highlands road, under a long sky.\",\n\"display_name\": \"Pinewatch Terrace\",\n\"id\": \"plot_pinewatch_terrace\",\n\"price\": 6000,\n\"reach_rad\": 0.0016,\n\"upkeep_gold\": 60,\n\"zone_id\": \"zone_dark_highlands\"\n}])",
+      "plots": "Array[Dictionary]([{\n\"bearing_deg\": 40.0,\n\"description\": \"A flat meadow on the road out of the village, close to water and the market.\",\n\"display_name\": \"Hearthstone Meadow\",\n\"id\": \"plot_hearthstone_meadow\",\n\"price\": 2500,\n\"reach_rad\": 0.0009,\n\"upkeep_gold\": 25,\n\"zone_id\": \"zone_starter_plains\"\n}, {\n\"bearing_deg\": 214.0,\n\"description\": \"A wind-scoured shelf above the pans, far from neighbours.\",\n\"display_name\": \"Saltwind Shelf\",\n\"id\": \"plot_saltwind_shelf\",\n\"price\": 4000,\n\"reach_rad\": 0.0013,\n\"upkeep_gold\": 40,\n\"zone_id\": \"zone_sun_pans\"\n}, {\n\"bearing_deg\": 305.0,\n\"description\": \"A dark pine terrace on the highlands road, under a long sky.\",\n\"display_name\": \"Pinewatch Terrace\",\n\"id\": \"plot_pinewatch_terrace\",\n\"price\": 6000,\n\"reach_rad\": 0.0016,\n\"upkeep_gold\": 60,\n\"zone_id\": \"zone_dark_highlands\"\n}, {\n\"bearing_deg\": 122.0,\n\"description\": \"A narrow shelf beside the lower gantry, where the relay conduit hums under the paving and the old machine ribs keep the wind off.\",\n\"display_name\": \"Nexus Gantry Shelf\",\n\"id\": \"plot_nexus_gantry\",\n\"price\": 4500,\n\"reach_rad\": 0.0011,\n\"upkeep_gold\": 45,\n\"zone_id\": \"zone_nexus_central\"\n}])",
       "_sourceFile": "game/data/balance/housing_catalog.tres",
       "_scriptClass": "HousingCatalogData"
     },
@@ -14903,6 +14926,10 @@
               "next_node": 6
             },
             {
+              "text": "Have you work for the pillar?",
+              "next_node": 7
+            },
+            {
               "text": "Where should I walk next?",
               "next_node": 4
             },
@@ -14966,6 +14993,140 @@
           "text": "Nexus Central is the dormant machine capital, where the old machine's ribs arch over the roofscape and conduit lines still hum beneath ancient plazas. This was the Convergence's own city before the Silence, and the people who woke here during the Long Sleep chose to stay and build a workshop that outlived its owner. Synthetic salvagers trade beside human crafters now, and the Skill Academy, armory, vault, fixer stall and this Herald's pillar all crowd the plaza.",
           "place_id": "zone_nexus_central",
           "choices": [
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Concord Herald",
+          "text": "The nexus letter relay has gone quiet since the last salvage tide, and the pillar's ledger has no entry for it. Carry my tally to Unit Seven, the Nexus Quartermaster, and ask what the relay holds.",
+          "choices": [
+            {
+              "text": "I will carry the tally to Unit Seven.",
+              "next_node": 8,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_nexus_relay_tally"
+              }
+            },
+            {
+              "text": "The tally is delivered.",
+              "next_node": 9,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_nexus_relay_tally"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Concord Herald",
+          "text": "Unit Seven keeps the relay keys. Ask what the splice needs and bring the answer back to me.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Concord Herald",
+          "text": "Unit Seven says the relay splice has corroded and no letter has moved in three days. The gantry post holds a spare coil only in scraps, so bring me two lengths of conduit wire from the salvage yard and I will see the relay speak again.",
+          "choices": [
+            {
+              "text": "I will bring two lengths of conduit wire.",
+              "next_node": 10,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_nexus_relay_wire"
+              }
+            },
+            {
+              "text": "Here is the conduit wire.",
+              "next_node": 11,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_nexus_relay_wire"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Concord Herald",
+          "text": "Two lengths of conduit wire, pulled whole from the salvage yard. The splice will hold.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Concord Herald",
+          "text": "The wire is true and the relay can speak again. The gantry lease beside the pillar still wants a seal: ask the Concord Banker to write it, and carry the sealed word back to me.",
+          "choices": [
+            {
+              "text": "I will ask the Concord Banker to seal the lease.",
+              "next_node": 12,
+              "action_type": 1,
+              "action_data": {
+                "quest_id": "quest_nexus_gantry_lease"
+              }
+            },
+            {
+              "text": "The lease is sealed.",
+              "next_node": 13,
+              "action_type": 2,
+              "action_data": {
+                "quest_id": "quest_nexus_gantry_lease"
+              }
+            },
+            {
+              "text": "Back.",
+              "next_node": 0
+            }
+          ]
+        },
+        {
+          "speaker": "Concord Herald",
+          "text": "The Concord Banker holds the seal. Ask for the gantry lease by name and the pillar will keep the copy.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
+            {
+              "text": "Farewell.",
+              "next_node": -1
+            }
+          ]
+        },
+        {
+          "speaker": "Concord Herald",
+          "text": "The lease is sealed and the relay stands. Wear the Relay-Kin name, and let the Collective know you carried the word.",
+          "choices": [
+            {
+              "text": "Back.",
+              "next_node": 0
+            },
             {
               "text": "Farewell.",
               "next_node": -1
@@ -27186,6 +27347,173 @@
       "_scriptClass": "LoreSourceData"
     }
   },
+  "mail_posts": {
+    "mail_post_dark_highlands": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "mail_post_dark_highlands",
+      "display_name": "Dark Highlands Letter Post",
+      "zone_id": "zone_dark_highlands",
+      "world_offset": {
+        "x": 16,
+        "y": 0,
+        "z": -14
+      },
+      "_sourceFile": "game/data/mail_posts/mail_post_dark_highlands.tres",
+      "_scriptClass": "MailPostData"
+    },
+    "mail_post_frostpine_stela": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "mail_post_frostpine_stela",
+      "display_name": "Frostpine Stela Letter Post",
+      "zone_id": "zone_biome_taiga_stela",
+      "world_offset": {
+        "x": 16,
+        "y": 0,
+        "z": -14
+      },
+      "_sourceFile": "game/data/mail_posts/mail_post_frostpine_stela.tres",
+      "_scriptClass": "MailPostData"
+    },
+    "mail_post_gloamwood": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "mail_post_gloamwood",
+      "display_name": "Gloamwood Letter Post",
+      "zone_id": "zone_forest_meadow",
+      "world_offset": {
+        "x": 20,
+        "y": 0,
+        "z": 16
+      },
+      "_sourceFile": "game/data/mail_posts/mail_post_gloamwood.tres",
+      "_scriptClass": "MailPostData"
+    },
+    "mail_post_golden_veldt": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "mail_post_golden_veldt",
+      "display_name": "Golden Veldt Letter Post",
+      "zone_id": "zone_biome_savanna_totem",
+      "world_offset": {
+        "x": 16,
+        "y": 0,
+        "z": -14
+      },
+      "_sourceFile": "game/data/mail_posts/mail_post_golden_veldt.tres",
+      "_scriptClass": "MailPostData"
+    },
+    "mail_post_gull_island": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "mail_post_gull_island",
+      "display_name": "Gull Island Letter Post",
+      "zone_id": "zone_gull_island",
+      "world_offset": {
+        "x": 16,
+        "y": 0,
+        "z": -14
+      },
+      "_sourceFile": "game/data/mail_posts/mail_post_gull_island.tres",
+      "_scriptClass": "MailPostData"
+    },
+    "mail_post_haven": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "mail_post_haven",
+      "display_name": "Haven Letter Post",
+      "zone_id": "zone_village_center",
+      "world_offset": {
+        "x": 8,
+        "y": 0,
+        "z": 6
+      },
+      "_sourceFile": "game/data/mail_posts/mail_post_haven.tres",
+      "_scriptClass": "MailPostData"
+    },
+    "mail_post_meadowhaven": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "mail_post_meadowhaven",
+      "display_name": "Meadowhaven Letter Post",
+      "zone_id": "zone_starter_plains",
+      "world_offset": {
+        "x": 14,
+        "y": 0,
+        "z": 18
+      },
+      "_sourceFile": "game/data/mail_posts/mail_post_meadowhaven.tres",
+      "_scriptClass": "MailPostData"
+    },
+    "mail_post_nexus_central": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "mail_post_nexus_central",
+      "display_name": "Nexus Letter Relay",
+      "zone_id": "zone_nexus_central",
+      "world_offset": {
+        "x": 16,
+        "y": 0,
+        "z": -14
+      },
+      "_sourceFile": "game/data/mail_posts/mail_post_nexus_central.tres",
+      "_scriptClass": "MailPostData"
+    },
+    "mail_post_root_camp": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "mail_post_root_camp",
+      "display_name": "Root Camp Letter Post",
+      "zone_id": "zone_deep_root_camp",
+      "world_offset": {
+        "x": 5,
+        "y": 0,
+        "z": -4
+      },
+      "_sourceFile": "game/data/mail_posts/mail_post_root_camp.tres",
+      "_scriptClass": "MailPostData"
+    },
+    "mail_post_sundered_sea": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "mail_post_sundered_sea",
+      "display_name": "Sundered Sea Letter Post",
+      "zone_id": "zone_sundered_sea",
+      "world_offset": {
+        "x": 16,
+        "y": 0,
+        "z": -14
+      },
+      "_sourceFile": "game/data/mail_posts/mail_post_sundered_sea.tres",
+      "_scriptClass": "MailPostData"
+    },
+    "mail_post_verdant_shrine": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "mail_post_verdant_shrine",
+      "display_name": "Verdant Shrine Letter Post",
+      "zone_id": "zone_biome_jungle_shrine",
+      "world_offset": {
+        "x": 16,
+        "y": 0,
+        "z": -14
+      },
+      "_sourceFile": "game/data/mail_posts/mail_post_verdant_shrine.tres",
+      "_scriptClass": "MailPostData"
+    }
+  },
   "models": {
     "enemy_bandit": {
       "script": {
@@ -30853,6 +31181,34 @@
         {
           "item_id": "res_abyss_pearl",
           "qty": 8
+        },
+        {
+          "item_id": "acc_tablet_clay",
+          "qty": 5
+        },
+        {
+          "item_id": "acc_tablet_ember",
+          "qty": 2
+        },
+        {
+          "item_id": "acc_tablet_rime",
+          "qty": 2
+        },
+        {
+          "item_id": "acc_tablet_tide",
+          "qty": 2
+        },
+        {
+          "item_id": "acc_tablet_storm",
+          "qty": 1
+        },
+        {
+          "item_id": "acc_tablet_mycel",
+          "qty": 1
+        },
+        {
+          "item_id": "acc_tablet_void",
+          "qty": 1
         }
       ],
       "price_multiplier": 1,
@@ -31433,6 +31789,14 @@
         {
           "type": "dialogue",
           "dialogue_id": "concord_herald_intro"
+        },
+        {
+          "type": "quest",
+          "quest_ids": [
+            "quest_nexus_relay_tally",
+            "quest_nexus_relay_wire",
+            "quest_nexus_gantry_lease"
+          ]
         },
         {
           "type": "offering",
@@ -32586,6 +32950,7 @@
             "quest_meadow_moth_swarm",
             "quest_forest_edge_watch",
             "quest_herb_gathering",
+            "quest_main_awakening",
             "quest_main_teachings",
             "quest_arena_trial",
             "quest_boar_tusks",
@@ -35157,6 +35522,167 @@
       "icon_path": "res://icons/quests/pearl_dive.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_nestmaw_shell.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_nexus_gantry_lease": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_nexus_gantry_lease",
+      "display_name": "The Gantry Lease",
+      "description": "The relay is mended and the Concord Herald will seal the gantry lease beside the pillar. Speak with the Concord Banker and carry the sealed word back to the Herald.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_concord_herald",
+      "turn_in_npc_id": "npc_concord_herald",
+      "next_quest_id": "",
+      "previous_quest_id": "quest_nexus_relay_wire",
+      "min_level": 1,
+      "max_level": 10,
+      "required_quests": [
+        "quest_nexus_relay_wire"
+      ],
+      "objectives": [
+        {
+          "id": "seal_the_lease",
+          "type": 5,
+          "target": "npc_banker_capital",
+          "record_id": "npc_banker_capital",
+          "count": 1,
+          "description": "Ask the Concord Banker to seal the gantry lease"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 80
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 170
+        },
+        {
+          "type": "item",
+          "id": "potion_mana_small",
+          "quantity": 1,
+          "chance": 1
+        }
+      ],
+      "gold_reward": 80,
+      "xp_reward": 170,
+      "faction_reward": "faction_synthetic",
+      "faction_amount": 15,
+      "title_reward": "relay_kin",
+      "completion_reaction": "The lease is sealed and the relay stands. Wear the Relay-Kin name, and let the Collective know you carried the word.",
+      "icon_path": "res://icons/quests/gloamwood_ledger.png",
+      "map_marker": "talk",
+      "_sourceFile": "game/data/quests/quest_nexus_gantry_lease.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_nexus_relay_tally": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_nexus_relay_tally",
+      "display_name": "The Relay Ledger",
+      "description": "The nexus letter relay has gone quiet since the last salvage tide, and the Concord Herald's pillar has no entry for it. Carry the Herald's tally to Unit Seven, the Nexus Quartermaster, and ask what the relay holds.",
+      "quest_type": 1,
+      "difficulty": 1,
+      "giver_npc_id": "npc_concord_herald",
+      "turn_in_npc_id": "npc_concord_herald",
+      "next_quest_id": "quest_nexus_relay_wire",
+      "previous_quest_id": "",
+      "min_level": 1,
+      "max_level": 10,
+      "required_quests": [],
+      "objectives": [
+        {
+          "id": "ask_unit_seven",
+          "type": 5,
+          "target": "npc_nexus_quartermaster",
+          "record_id": "npc_nexus_quartermaster",
+          "count": 1,
+          "description": "Ask Unit Seven what the Nexus letter relay holds"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 45
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 100
+        },
+        {
+          "type": "item",
+          "id": "potion_mana_small",
+          "quantity": 1,
+          "chance": 1
+        }
+      ],
+      "gold_reward": 45,
+      "xp_reward": 100,
+      "faction_reward": "faction_synthetic",
+      "faction_amount": 10,
+      "completion_reaction": "Unit Seven says the relay splice has corroded and no letter has moved in three days. The Herald will want that written down.",
+      "icon_path": "res://icons/quests/intro_core_npcs.png",
+      "map_marker": "talk",
+      "_sourceFile": "game/data/quests/quest_nexus_relay_tally.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_nexus_relay_wire": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_nexus_relay_wire",
+      "display_name": "Wire for the Relay",
+      "description": "Unit Seven says the relay's splice corroded and the gantry post holds a spare coil only in scraps. Bring the Concord Herald two lengths of conduit wire from the salvage yard so the relay can speak again.",
+      "quest_type": 1,
+      "difficulty": 1,
+      "giver_npc_id": "npc_concord_herald",
+      "turn_in_npc_id": "npc_concord_herald",
+      "next_quest_id": "quest_nexus_gantry_lease",
+      "previous_quest_id": "quest_nexus_relay_tally",
+      "min_level": 1,
+      "max_level": 10,
+      "required_quests": [
+        "quest_nexus_relay_tally"
+      ],
+      "objectives": [
+        {
+          "id": "gather_wire",
+          "type": 1,
+          "target": "res_conduit_wire",
+          "record_id": "res_conduit_wire",
+          "count": 2,
+          "description": "Gather two lengths of conduit wire for the relay splice"
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 60
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 130
+        }
+      ],
+      "gold_reward": 60,
+      "xp_reward": 130,
+      "faction_reward": "faction_synthetic",
+      "faction_amount": 15,
+      "completion_reaction": "The wire is true and the splice will hold. The relay can speak again, and the Collective will remember who brought the copper.",
+      "icon_path": "res://icons/quests/tide_salvage.png",
+      "map_marker": "collect",
+      "_sourceFile": "game/data/quests/quest_nexus_relay_wire.tres",
       "_scriptClass": "QuestData"
     },
     "quest_pan_glass": {
@@ -50629,6 +51155,25 @@
       "icon_path": "res://icons/titles/pillarsworn.png",
       "sort_order": 110,
       "_sourceFile": "game/data/titles/title_pillarsworn.tres",
+      "_scriptClass": "TitleData"
+    },
+    "relay_kin": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "relay_kin",
+      "display_name": "Relay-Kin",
+      "description": "Carried the Nexus letter relay errand and sealed the gantry lease",
+      "prefix_form": "The Relay-Kin",
+      "suffix_form": "the relay-kin",
+      "category": 5,
+      "rarity": 1,
+      "unlock_method": 1,
+      "unlock_source": "quest_nexus_gantry_lease",
+      "is_account_title": false,
+      "icon_path": "res://icons/titles/relay_kin.png",
+      "sort_order": 70,
+      "_sourceFile": "game/data/titles/title_relay_kin.tres",
       "_scriptClass": "TitleData"
     },
     "roadkeeper": {

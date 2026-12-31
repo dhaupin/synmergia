@@ -7,7 +7,10 @@
 ##     short line and a real reward; every offer available in the zone is
 ##     listed (completeness), and the board updates live when a quest is
 ##     accepted, becomes COMPLETE and is turned in;
-##   * a hub with no available work (Nexus Central) shows an empty board;
+##   * a zone with no available work shows an empty board, while Nexus Central
+##     now lists its own chain;
+##   * every hub zone has one mail post record, and the post prop opens the
+##     Mail pane through the real MenuManager door;
 ##   * every lore source has real prose (3-8 sentences, 80+ chars, no
 ##     placeholder), names a real person/place/faction record, and at least
 ##     two sources tie to an existing quest or faction;
@@ -371,20 +374,25 @@ func _run() -> void:
 	_lore_ui = null
 	await process_frame
 
-	# --- D. BOARD LIVE UPDATES + EMPTY HUB ------------------------------------
-	# Nexus Central has no available work for a fresh player: empty board.
+	# --- D. BOARD LIVE UPDATES + EMPTY ZONE ------------------------------------
+	# Nexus Central now has its own chain (round 27): a fresh player sees its offer.
 	var nexus_zone: String = "zone_nexus_central"
 	var nexus_entries: Array = NoticeBoardLaw.entries_for(nexus_zone, PLAYER_ID)
-	_check(nexus_entries.is_empty(), "Nexus Central board is empty for a fresh player (got %d entries)" % nexus_entries.size())
+	_check(not nexus_entries.is_empty() and not _entry_for(nexus_entries, "quest_nexus_relay_tally").is_empty(),
+		"Nexus Central board now lists its chain for a fresh player (%d entries)" % nexus_entries.size())
+	# A zone with no giver and no quest (the Sun Pans) shows the empty-board state.
+	var empty_zone: String = "zone_sun_pans"
+	var empty_entries: Array = NoticeBoardLaw.entries_for(empty_zone, PLAYER_ID)
+	_check(empty_entries.is_empty(), "the Sun Pans board is empty for a fresh player (got %d entries)" % empty_entries.size())
 	_board_ui = NoticeBoardUI.new()
 	_board_ui.name = "R24BoardUITest"
 	root.add_child(_board_ui)
 	await process_frame
-	_board_ui.open_board(nexus_zone, PLAYER_ID)
+	_board_ui.open_board(empty_zone, PLAYER_ID)
 	await process_frame
 	await process_frame
 	_check(_row_count(_board_ui) == 0 and _board_ui._empty_label.visible and str(_board_ui._empty_label.text) != "",
-		"opening the Nexus Central board shows the empty-board state with no rows")
+		"opening a zone with no work shows the empty-board state with no rows")
 	_board_ui.close()
 	_board_ui.open_board("zone_village_center", PLAYER_ID)
 	await process_frame
@@ -433,6 +441,67 @@ func _run() -> void:
 	root.remove_child(_board_ui)
 	_board_ui.queue_free()
 	_board_ui = null
+	await process_frame
+
+	# --- F. MAIL POSTS: one hub post record each, and the prop opens Mail ------ 
+	var posts: Array = ds.get_all_mail_posts()
+	_check(posts.size() == 11, "eleven hub mail posts are declared (got %d)" % posts.size())
+	var post_bad: Array = []
+	var post_zones := {}
+	for post in posts:
+		if post == null:
+			post_bad.append("null mail post record")
+			continue
+		var post_id := str(post.id)
+		if not post_id.begins_with("mail_post_"):
+			post_bad.append("%s: id does not use the mail_post_ prefix" % post_id)
+		if str(post.display_name).strip_edges() == "":
+			post_bad.append("%s: empty display_name" % post_id)
+		var post_zone := str(post.zone_id)
+		if not board_zones.has(post_zone):
+			post_bad.append("%s: zone %s has no hub board" % [post_id, post_zone])
+		if post_zones.has(post_zone):
+			post_bad.append("%s: duplicate post in zone %s" % [post_id, post_zone])
+		post_zones[post_zone] = post_id
+		var pzone = ds.get_zone(post_zone)
+		if pzone == null or (pzone.npcs as Array).is_empty():
+			post_bad.append("%s: zone %s is missing or has no NPCs" % [post_id, post_zone])
+	_check(post_bad.is_empty() and post_zones.size() == board_zones.size(),
+		"all 11 hub zones have exactly one valid mail post record", str(post_bad))
+	await process_frame
+	var mail_prop = ReadableProp.new()
+	mail_prop.name = "R27MailPostProp"
+	mail_prop.setup("mail_post", "mail_post_nexus_central", "zone_nexus_central", "Nexus Letter Relay", "mail_post")
+	root.add_child(mail_prop)
+	await process_frame
+	_check(mail_prop.is_in_group("readables") and mail_prop.get_interaction_prompt().begins_with("[E]")
+			and mail_prop.get_interaction_prompt().find("Nexus Letter Relay") >= 0,
+		"mail post joins the readables group and its prompt names the post")
+	var mail_no_ui: Dictionary = mail_prop.try_interact(null)
+	_check(not bool(mail_no_ui.get("ok", true)) and str(mail_no_ui.get("message", "")) != "",
+		"mail post interaction fails soft when the UI door is absent")
+	# A real HudLayer/MenuManager stub proves the prop calls the mail door with the player id.
+	var hud_stub := Node.new()
+	hud_stub.name = "HudLayer"
+	var mm_stub := Node.new()
+	mm_stub.name = "MenuManager"
+	var mm_script := GDScript.new()
+	mm_script.source_code = "extends Node\nvar opened_for: Array = []\nfunc open_mail(pid: String = '') -> void:\n\topened_for.append(pid)\n"
+	mm_script.reload()
+	mm_stub.set_script(mm_script)
+	hud_stub.add_child(mm_stub)
+	root.add_child(hud_stub)
+	await process_frame
+	var mail_player := {"entity_id": "r24_boards_lore_probe"}
+	var mail_ok: Dictionary = mail_prop.try_interact(mail_player)
+	_check(bool(mail_ok.get("ok", false)) and str(mail_ok.get("reason", "")) == "mail_opened" \
+			and str(mm_stub.get("opened_for")) == str(["r24_boards_lore_probe"]),
+		"checking the mail post opens the Mail pane for the player through MenuManager.open_mail",
+		"result=%s opened=%s" % [str(mail_ok), str(mm_stub.get("opened_for"))])
+	root.remove_child(hud_stub)
+	hud_stub.queue_free()
+	root.remove_child(mail_prop)
+	mail_prop.queue_free()
 	await process_frame
 
 	# --- E. READABLE PROPS: real world object opens the right panel ------------

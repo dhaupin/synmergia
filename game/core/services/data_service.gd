@@ -89,6 +89,7 @@ var _calibration: Dictionary = {}
 var _signs: Dictionary = {}
 var _lore_sources: Dictionary = {}
 var _notice_boards: Dictionary = {}
+var _mail_posts: Dictionary = {}
 var _reputation_sources: Dictionary = {}
 var _acts: Dictionary = {}
 var _roads: Dictionary = {}
@@ -1256,6 +1257,21 @@ func get_notice_board(id: String) -> Resource:
 func get_all_notice_boards() -> Array:
 	_ensure(["notice_boards"])
 	return _notice_boards.values()
+
+## Load hub letter posts from data/mail_posts/ (round 27 world lane).
+func load_mail_posts() -> void:
+	_mail_posts = _scan_category("mail_posts")
+	GameLog.info("DataService: Loaded %d mail posts" % _mail_posts.size())
+
+func get_mail_post(id: String) -> Resource:
+	_ensure(["mail_posts"])
+	if _mail_posts.has(id):
+		return _mail_posts.get(id)
+	return null
+
+func get_all_mail_posts() -> Array:
+	_ensure(["mail_posts"])
+	return _mail_posts.values()
 
 ## Load readable lore sources from data/lore_sources/ (round 24 world lane).
 func load_lore_sources() -> void:
