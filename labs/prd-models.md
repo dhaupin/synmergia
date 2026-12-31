@@ -261,6 +261,31 @@ a saddle pad on the back. Review sheets:
 | `mount_pearl_ray` | AQUATIC | broad flat ray, wing-fins, whip tail |
 | `mount_reef_glider` | AQUATIC | low reef skimmer, swept fins |
 
+### The gliders family (art/models round 2)
+
+Six `MountData` records of kind `GLIDER` (`game/data/gliders/`) now name a
+model in the `models/gliders` family. A glider is a WEARABLE, not a saddle: the
+model pivots at its GRIP BAR (`attachment_points.grip`, 0.02 m above the base),
+and `GliderVisual` lifts it to the body's shoulder line
+(`GRIP_ABOVE_FEET_M` = 1.70 m) so the skin rides over the head. There is no
+seat, no `seat_width_m`, and the saddle probe skips the family by name.
+Review sheets: `labs/reports/T0G06V-SYN-0XPWG-glider_<name>.png` (four views each).
+
+| Glider id | Form |
+|---|---|
+| `glider_drift_kite` | ridged linen wing on a willow frame, teal leading seams (starter) |
+| `glider_gullwing_shade` | slate panels bent up at the tips over an iron frame |
+| `glider_reclaimer_ribs` | salvaged alloy ribs over patched parchment |
+| `glider_sewn_swallow` | indigo flax, three rows of cream stitching, forked tail |
+| `glider_storm_spine` | steel sail over four ventral struts arced with teal lightning |
+| `glider_weaver_kite` | reed spars, ochre web, three woven weft strips per side |
+
+A glider is not yet equippable (no slot, no acquisition door), so every body
+wears the starter wing while it glides -- the state machine already lets every
+body glide. `GlobePlayer.glider_id` is the field an equip system will override;
+`test_glider_visual` fails if that default stops resolving to a real record
+with a real GLB.
+
 ## 8. FOSS provenance
 
 Because Synmergia is open source, a model record answers: where did this come
