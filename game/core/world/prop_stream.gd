@@ -248,6 +248,12 @@ static func update(layer, viewer_pos: Vector3) -> void:
 static func _advance_build(layer, viewer_dir: Vector3) -> void:
 	var t0: int = Time.get_ticks_msec()
 	var guard: int = 0
+	# #516: a chunk install is ATOMIC (12-25 ms), so the slice above cannot split
+	# it. The old shape checked the slice BEFORE each install and fell through to
+	# the next loop, so one overrunning install let another start: measured 1-3
+	# installs per tick against a 4 ms slice (probe_clipmap G5c). A tick now pays
+	# at most ONE install; the rest of the work waits for the next tick.
+	var installed: bool = false
 	# Merging finished worker records is cheap and must happen before the
 	# build budget is measured, so a tick that collects a result still gets
 	# the whole slice to insert its node.
@@ -264,10 +270,10 @@ static func _advance_build(layer, viewer_dir: Vector3) -> void:
 			continue
 		_unload_chunk(layer, pk)
 		_build_chunk(layer, pk, viewer_dir)
-		if Time.get_ticks_msec() - t0 >= BUILD_BUDGET_MS:
-			break
+		installed = true
+		break
 
-	while not layer._build_queue.is_empty() and guard < 64:
+	while not installed and not layer._build_queue.is_empty() and guard < 64:
 		guard += 1
 		var k: int = layer._build_queue[0]
 		if layer._built.has(k):
@@ -287,8 +293,8 @@ static func _advance_build(layer, viewer_dir: Vector3) -> void:
 			break
 		layer._build_queue.pop_front()
 		_build_chunk(layer, k, viewer_dir)
-		if Time.get_ticks_usec() >= deadline_us:
-			break
+		installed = true
+		break
 	# Feed the pool LAST: the main-thread snapshots a job needs (face bucket,
 	# rock blockers, rock-field specs) can be expensive on a cold cell, so
 	# they never eat the build slice above and are capped per tick.
