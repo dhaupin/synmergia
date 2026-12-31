@@ -399,16 +399,25 @@ def main() -> int:
     has_cap = any("cap_honest" in r for r in shard_rows)
     if has_cap and int(num(coord, "stall_seen", 0)) == 0:
         cap_derived = [int(num(r, "cap_derived", -1)) for r in shard_rows]
-        per_client = [num(r, "tick_us_per_client_max", -1.0) for r in shard_rows]
+        per_client_p99 = [int(num(r, "tick_us_per_client_p99", -1)) for r in shard_rows]
+        per_client_worst = [int(num(r, "tick_us_per_client_max", -1)) for r in shard_rows]
         expected = [int(num(r, "expected", 0)) for r in shard_rows]
         honest = all(int(num(r, "cap_honest", 0)) == 1 for r in shard_rows)
-        print("[soak] measured client cap: cap_derived=%s tick_us_per_client_max=%s expected=%s" % (
-            ",".join(str(v) for v in cap_derived),
-            ",".join("%.1f" % v for v in per_client),
-            ",".join(str(v) for v in expected)))
+        print("[soak] measured client cap (p99 of full-load ticks, worst tick beside it): "
+              "cap_derived=%s per_client_p99=%s per_client_max=%s expected=%s" % (
+                  ",".join(str(v) for v in cap_derived),
+                  ",".join(str(v) for v in per_client_p99),
+                  ",".join(str(v) for v in per_client_worst),
+                  ",".join(str(v) for v in expected)))
+        short = ["%s carries %d at a %d-client cap (p99 %d us/peer, worst tick %d us/peer)"
+                 % (r.get("shard_id", "?"), exp, cap, p99, worst)
+                 for r, cap, p99, worst, exp in zip(shard_rows, cap_derived, per_client_p99,
+                                                    per_client_worst, expected)
+                 if cap < exp]
         check(honest,
-              "every shard's client count fits its own measured per-client tick cap",
-              "(cap_derived=%s expected=%s)" % (cap_derived, expected))
+              "every shard's client count fits the cap derived from its own measured per-client cost",
+              "(%s)" % ("; ".join(short) if short else "cap_derived=%s expected=%s" % (
+                  cap_derived, expected)))
     if int(num(coord, "stall_seen", 0)) > 0:
         check(shard_p99 >= 0 and shard_p99 <= budget_us,
               "stall run: every shard tick p99 is under 50 ms (freeze ticks reported)",

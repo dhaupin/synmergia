@@ -1852,6 +1852,20 @@ full wasm export, `[all-heavy]`) lives in `ci-nightly.yml` on a schedule and
 `workflow_dispatch`; a PR runs the soak or the export only when its diff
 touches what they cover.
 
+**A capacity law reads a percentile of the samples, not the worst one.**
+`mesh_shard.gd` derives its client cap from a per-client tick cost, and that
+cost used to be the running MAX of the full-load samples. On a shared CI
+runner one scheduler hiccup inside one tick divides out to a per-client cost
+the shard never paid again: the 6x100 rung at `db20d6bc` measured
+`tick_us_per_client_max=75,604,129,448,582,276` us/peer and derived caps of
+512,82,387,111,85,181 against `expected=100` -- so four of six healthy shards
+were called too small while every tick p99 stayed at 4100 us with 0/7480 over
+the 50 ms budget. The cap now reads the p99 of those samples (a fixed-memory
+`TickLatencyHist`, the same shape the tick latencies already use) and reports
+the worst sample beside it; `test_shard_client_capacity` leg G pins both
+directions -- the CI shape passes, and a shard paying 700 us/peer on most
+ticks still derives a cap under 100 and fails. T0G08Q-SYN-6515B.
+
 **A test nobody registers is a test nobody runs.** `--lint-sets` is the
 coverage gate (plan-only, no Godot, seconds): every runnable test on disk --
 a SceneTree script, directly or through the playthrough entry seam -- must be
