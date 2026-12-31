@@ -6,6 +6,8 @@ refs. What shipped belongs in `log/<date>.md`, not in a row.
 
 | id | title | status | owner | updated | links |
 | --- | --- | --- | --- | --- | --- |
+| T163-SYN-24F3Q | PERF: raise the H2 mesh ceiling for the content that landed since T107, naming the movers | done | SYN-openhands | 2026-12-31 | - |
+| T164-SYN-Q9KZD | TERRAIN: the teleport tick's fall search rides the pool, so a re-centre no longer stalls the frame | done | SYN-openhands | 2026-12-31 | #512 |
 | T0G06T-SYN-2MQPM | WORLD: housing, mail, quests and title IDs -- every system already has a row, a service and a test | done | world-freebuff | 2026-12-31 | #492 |
 | T0G06T-SYN-7JY32 | DATA: dead content and honest reachability -- every quest, item, recipe and gate reaches a door that reads its own fields | done | data-buffy | 2026-12-31 | #496 |
 | T0G06T-SYN-B0SCT | SECURITY: gate the baseline sweep and close the untrusted-input boundary | done | - | 2026-12-31 | #501 |
