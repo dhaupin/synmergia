@@ -567,8 +567,13 @@ func _handle_character_select(peer_id: int, data: Dictionary) -> void:
 		if receipt:
 			_send_seed_receipt(peer_id, character_id, receipt)
 		else:
-			_log("error", "Character select: failed to build seed receipt for %s" % character_id)
-			rpc_id(peer_id, "_receive_seed_receipt_failed", "Failed to build seed receipt")
+			# The refusal carries its CAUSE (LoginService names it), so a peer is
+			# told the server has no signing key instead of a bare "failed".
+			var why := "the server refused to build a seed receipt"
+			if LoginService.seed_receipt_refusal != "":
+				why = str(LoginService.seed_receipt_refusal)
+			_log("error", "Character select: failed to build seed receipt for %s: %s" % [character_id, why])
+			rpc_id(peer_id, "_receive_seed_receipt_failed", "Failed to build seed receipt: " + why)
 
 ## True when a peer is still admitted AND its transport can accept an RPC
 ## right now. A peer closing gracefully stays in connected_peers until its
@@ -927,44 +932,76 @@ func scoped_visible_rows(diff_payload: Dictionary, peer_view: Variant, row_ancho
 ## Inputs are never mutated. row_json_cache (optional, filled by the caller)
 ## holds {path: row JSON} so a row shared by many peers is stringified once
 ## per tick instead of once per peer.
-static func scoped_delta_rows(prev_baseline: Dictionary, visible_rows: Array, row_json_cache: Dictionary = {}) -> Dictionary:
+## Shared delta law over row indices. `rows` holds the payload row objects,
+## `indices` the visible row indices in payload order, `paths[i]` the cached
+## path ("" for pathless rows) and `jsons[i]` the cached JSON of row i.
+## Unchanged peers return prev_baseline itself and allocate no Dictionary;
+## inputs are never mutated and a changed peer rebuilds its baseline from the
+## visible set.
+static func _delta_rows_by_indices(prev_baseline: Dictionary, rows: Array, indices: PackedInt32Array, paths: PackedStringArray, jsons: PackedStringArray) -> Dictionary:
 	var out: Array = []
-	var baseline: Dictionary = {}
-	var cache: Dictionary = row_json_cache
-	var had_new_path: bool = false
-	for row in visible_rows:
-		if not (row is Dictionary):
+	var prev_size: int = prev_baseline.size()
+	var seen_paths: int = 0
+	var changed: bool = false
+	for raw_idx in indices:
+		var i: int = int(raw_idx)
+		var row: Variant = rows[i]
+		var path: String = paths[i] if i < paths.size() else ""
+		if not (row is Dictionary) or path == "":
 			out.append(row)
 			continue
-		var path: String = str(row.get("path", ""))
-		if path == "":
-			out.append(row)
-			continue
-		var row_json: String = ""
-		if cache.has(path):
-			row_json = str(cache[path])
-		else:
-			row_json = JSON.stringify(row)
-			cache[path] = row_json
+		seen_paths += 1
+		var row_json: String = jsons[i] if i < jsons.size() else JSON.stringify(row)
 		if not prev_baseline.has(path):
 			out.append(row)
-			had_new_path = true
+			changed = true
 		elif str(prev_baseline[path]) != row_json:
 			out.append(row)
-		baseline[path] = row_json
-	# baseline holds every visible path row, so it is also the seen set. If no
-	# path is new and the sizes match, the visible path set is identical to
-	# prev_baseline: no del rows can exist and the scan is skipped.
-	if had_new_path or prev_baseline.size() != baseline.size():
-		var removed: Array = []
-		for raw_path in prev_baseline.keys():
-			var path: String = str(raw_path)
-			if not baseline.has(path):
-				removed.append(path)
-		removed.sort()
-		for path in removed:
-			out.append({"op": "del", "path": path})
+			changed = true
+	# No path row changed or entered the view and the visible path count is
+	# unchanged: baseline equals prev_baseline, so no del rows can exist.
+	if not changed and prev_size == seen_paths:
+		return {"diff": out, "baseline": prev_baseline}
+	var baseline: Dictionary = {}
+	for raw_idx in indices:
+		var i: int = int(raw_idx)
+		var path: String = paths[i] if i < paths.size() else ""
+		if path != "":
+			baseline[path] = jsons[i] if i < jsons.size() else JSON.stringify(rows[i])
+	var removed: Array = []
+	for raw_path in prev_baseline.keys():
+		var path: String = str(raw_path)
+		if not baseline.has(path):
+			removed.append(path)
+	removed.sort()
+	for path in removed:
+		out.append({"op": "del", "path": path})
 	return {"diff": out, "baseline": baseline}
+
+
+static func scoped_delta_rows(prev_baseline: Dictionary, visible_rows: Array, row_json_cache: Dictionary = {}) -> Dictionary:
+	var n: int = visible_rows.size()
+	var indices: PackedInt32Array = PackedInt32Array()
+	indices.resize(n)
+	var paths: PackedStringArray = PackedStringArray()
+	paths.resize(n)
+	var jsons: PackedStringArray = PackedStringArray()
+	jsons.resize(n)
+	var cache: Dictionary = row_json_cache
+	for i in range(n):
+		indices[i] = i
+		var row: Variant = visible_rows[i]
+		if row is Dictionary:
+			var path: String = str(row.get("path", ""))
+			paths[i] = path
+			if path != "":
+				if cache.has(path):
+					jsons[i] = str(cache[path])
+				else:
+					var text: String = JSON.stringify(row)
+					jsons[i] = text
+					cache[path] = text
+	return _delta_rows_by_indices(prev_baseline, visible_rows, indices, paths, jsons)
 
 ## JSON text for one scoped row; path rows are cached for the tick so a row
 ## shared by several peers is encoded once.
@@ -990,6 +1027,8 @@ func _build_scoped_row_index(diff_rows: Array, row_anchors: Dictionary, aoi_radi
 	var row_count: int = diff_rows.size()
 	var anchored: PackedByteArray = PackedByteArray()
 	anchored.resize(row_count)
+	var paths: PackedStringArray = PackedStringArray()
+	paths.resize(row_count)
 	var ax: PackedFloat64Array = PackedFloat64Array()
 	var ay: PackedFloat64Array = PackedFloat64Array()
 	var az: PackedFloat64Array = PackedFloat64Array()
@@ -1003,6 +1042,7 @@ func _build_scoped_row_index(diff_rows: Array, row_anchors: Dictionary, aoi_radi
 		var row: Variant = diff_rows[i]
 		if row is Dictionary:
 			var row_path: String = str(row.get("path", ""))
+			paths[i] = row_path
 			if row_path != "" and row_anchors.has(row_path):
 				var anchor_raw: Variant = _aoi_vec3(row_anchors[row_path])
 				if anchor_raw != null:
@@ -1022,20 +1062,25 @@ func _build_scoped_row_index(diff_rows: Array, row_anchors: Dictionary, aoi_radi
 						continue
 		# Pathless, unanchored or null-anchor rows are global.
 		globals.append(i)
+	var all_indices: PackedInt32Array = PackedInt32Array()
+	all_indices.resize(row_count)
+	for i in range(row_count):
+		all_indices[i] = i
 	return {
-		"rows": diff_rows, "anchored": anchored, "ax": ax, "ay": ay, "az": az,
-		"cells": cells, "globals": globals, "cell_size": cell_size,
+		"rows": diff_rows, "anchored": anchored, "paths": paths,
+		"ax": ax, "ay": ay, "az": az,
+		"cells": cells, "globals": globals, "all": all_indices,
+		"cell_size": cell_size,
 	}
 
-## Visible rows for one peer from a prebuilt spatial index, in payload order.
-## A null view or aoi_radius <= 0 returns every row. Anchored rows are checked
-## only from the view's 3x3 neighbour cells and then filtered by exact squared
-## distance, so the result equals the brute-force scoped_visible_rows.
-func _scoped_visible_indexed(index: Dictionary, peer_view: Variant, aoi_radius: float) -> Array:
-	var diff_rows: Array = index["rows"]
+## Visible row indices for one peer from a prebuilt spatial index, in payload
+## order. A null view or aoi_radius <= 0 returns every row. Anchored rows are
+## checked only from the view's 3x3 neighbour cells and then filtered by exact
+## squared distance, so the result equals the brute-force scoped_visible_rows.
+func _scoped_visible_indices(index: Dictionary, peer_view: Variant, aoi_radius: float) -> PackedInt32Array:
 	var view_raw: Variant = _aoi_vec3(peer_view)
 	if view_raw == null or aoi_radius <= 0.0:
-		return diff_rows.duplicate()
+		return index["all"]
 	var anchored: PackedByteArray = index["anchored"]
 	var ax: PackedFloat64Array = index["ax"]
 	var ay: PackedFloat64Array = index["ay"]
@@ -1055,18 +1100,29 @@ func _scoped_visible_indexed(index: Dictionary, peer_view: Variant, aoi_radius: 
 				var arr: PackedInt32Array = cells[cell]
 				candidates.append_array(arr)
 	candidates.sort()
-	var visible: Array = []
+	var visible: PackedInt32Array = PackedInt32Array()
 	var radius_sq: float = aoi_radius * aoi_radius
 	for raw_idx in candidates:
 		var i: int = int(raw_idx)
 		if anchored[i] == 0:
-			visible.append(diff_rows[i])
+			visible.append(i)
 			continue
 		var dx: float = ax[i] - vv.x
 		var dy: float = ay[i] - vv.y
 		var dz: float = az[i] - vv.z
 		if dx * dx + dy * dy + dz * dz <= radius_sq:
-			visible.append(diff_rows[i])
+			visible.append(i)
+	return visible
+
+## Visible rows for one peer from a prebuilt spatial index, in payload order.
+## Kept for the AOI scope test and external callers; the broadcast loop uses
+## _scoped_visible_indices directly to skip the per-peer row Array allocation.
+func _scoped_visible_indexed(index: Dictionary, peer_view: Variant, aoi_radius: float) -> Array:
+	var diff_rows: Array = index["rows"]
+	var ids: PackedInt32Array = _scoped_visible_indices(index, peer_view, aoi_radius)
+	var visible: Array = []
+	for raw_idx in ids:
+		visible.append(diff_rows[int(raw_idx)])
 	return visible
 
 ## Per-peer AOI/diff scoped broadcast of one world snapshot.
@@ -1119,9 +1175,10 @@ func broadcast_world_state_scoped(diff_payload: Dictionary, peer_views: Dictiona
 	live.sort()
 	var slice_enabled: bool = budget_us > 0
 	var start_idx: int = 0
+	var prior_done: bool = true
 	if slice_enabled:
 		var start_cursor: int = int(slice_state.get("cursor", 0))
-		var prior_done: bool = bool(slice_state.get("done", true))
+		prior_done = bool(slice_state.get("done", true))
 		if not prior_done and start_cursor > 0:
 			start_idx = -1
 			for k in range(live.size()):
@@ -1143,23 +1200,84 @@ func broadcast_world_state_scoped(diff_payload: Dictionary, peer_views: Dictiona
 	# per-tick cost near-linear in seats instead of peers x all rows (~90k
 	# distance checks at 300 seats).
 	var diff_rows: Array = diff_payload.get("diff", [])
-	var row_index: Dictionary = _build_scoped_row_index(diff_rows, row_anchors, aoi_radius)
-	# Encode each row ONCE per tick and splice the per-peer diff into one
-	# template serialization: JSON.stringify of the whole dictionary per peer
-	# (plus one stringify per row per peer) was the tick-cost bill.
-	var row_json_cache: Dictionary = {}
-	var del_json_cache: Dictionary = {}
-	var template: Dictionary = diff_payload.duplicate()
-	template["diff"] = []
-	var template_str: String = JSON.stringify(template)
+	# A sliced pass keeps one payload snapshot over several ticks. Reuse the
+	# spatial index, template string and row JSON caches while the same
+	# payload/anchors objects are passed for the rest of that pass; a new pass
+	# (prior_done) or a changed payload rebuilds them.
+	var prep_cache: Dictionary = {}
+	if slice_enabled and not slice_state.is_empty() and not prior_done:
+		var stored_prep: Variant = slice_state.get("_prep", null)
+		if stored_prep is Dictionary:
+			var sc: Dictionary = stored_prep
+			if is_same(sc.get("payload"), diff_payload) and is_same(sc.get("anchors"), row_anchors):
+				prep_cache = sc
+	var row_index: Dictionary
+	var row_json_cache: Dictionary
+	var del_json_cache: Dictionary
+	var template_str: String = ""
 	var marker: String = "\"diff\":[]"
-	var marker_at: int = template_str.find(marker)
-	var splice_ok: bool = marker_at >= 0
+	var marker_at: int = -1
+	var splice_ok: bool = false
 	var prefix: String = ""
 	var suffix: String = ""
-	if splice_ok:
-		prefix = template_str.substr(0, marker_at + marker.length() - 1)
-		suffix = template_str.substr(marker_at + marker.length() - 1)
+	if not prep_cache.is_empty():
+		row_index = prep_cache["row_index"]
+		row_json_cache = prep_cache["row_json_cache"]
+		del_json_cache = prep_cache["del_json_cache"]
+		template_str = str(prep_cache["template_str"])
+		marker_at = int(prep_cache["marker_at"])
+		splice_ok = bool(prep_cache["splice_ok"])
+		prefix = str(prep_cache["prefix"])
+		suffix = str(prep_cache["suffix"])
+	else:
+		row_index = _build_scoped_row_index(diff_rows, row_anchors, aoi_radius)
+		# Encode each row ONCE per pass and splice the per-peer diff into one
+		# template serialization: JSON.stringify of the whole dictionary per peer
+		# (plus one stringify per row per peer) was the tick-cost bill.
+		row_json_cache = {}
+		del_json_cache = {}
+		var template: Dictionary = diff_payload.duplicate()
+		template["diff"] = []
+		template_str = JSON.stringify(template)
+		marker_at = template_str.find(marker)
+		splice_ok = marker_at >= 0
+		if splice_ok:
+			prefix = template_str.substr(0, marker_at + marker.length() - 1)
+			suffix = template_str.substr(marker_at + marker.length() - 1)
+		if slice_enabled and not slice_state.is_empty():
+			prep_cache = {
+				"payload": diff_payload, "anchors": row_anchors,
+				"row_index": row_index, "row_json_cache": row_json_cache,
+				"del_json_cache": del_json_cache, "template_str": template_str,
+				"marker_at": marker_at, "splice_ok": splice_ok,
+				"prefix": prefix, "suffix": suffix,
+			}
+			slice_state["_prep"] = prep_cache
+	# Encode each path row once per broadcast pass and keep its path in a flat
+	# array: the per-peer delta scan then compares baseline strings directly
+	# instead of re-reading row dictionaries and hashing a JSON cache.
+	var diff_paths: PackedStringArray = row_index["paths"]
+	var row_jsons: PackedStringArray
+	if not prep_cache.is_empty() and prep_cache.has("row_jsons"):
+		row_jsons = prep_cache["row_jsons"]
+	else:
+		row_jsons = PackedStringArray()
+		row_jsons.resize(diff_rows.size())
+		for i in range(diff_rows.size()):
+			var row_v: Variant = diff_rows[i]
+			if row_v is Dictionary:
+				var p: String = diff_paths[i]
+				if p != "" and row_json_cache.has(p):
+					row_jsons[i] = str(row_json_cache[p])
+				else:
+					var jt: String = JSON.stringify(row_v)
+					row_jsons[i] = jt
+					if p != "":
+						row_json_cache[p] = jt
+			else:
+				row_jsons[i] = ""
+		if not prep_cache.is_empty():
+			prep_cache["row_jsons"] = row_jsons
 	# Cache the ENet server peer once; per-peer the receive check is one raw
 	# peer lookup + state compare instead of repeated property lookups.
 	var enet_server: ENetMultiplayerPeer = null
@@ -1195,17 +1313,19 @@ func broadcast_world_state_scoped(diff_payload: Dictionary, peer_views: Dictiona
 			view = peer_views[peer_id]
 		elif peer_views.has(raw):
 			view = peer_views[raw]
-		var visible: Array = _scoped_visible_indexed(row_index, view, aoi_radius)
-		var outgoing: Array = visible
+		var visible_ids: PackedInt32Array = _scoped_visible_indices(row_index, view, aoi_radius)
+		var outgoing: Array = []
 		if delta and not full_sync:
 			var prev: Dictionary = _aoi_baselines.get(peer_id, {})
-			var step: Dictionary = scoped_delta_rows(prev, visible, row_json_cache)
+			var step: Dictionary = _delta_rows_by_indices(prev, diff_rows, visible_ids, diff_paths, row_jsons)
 			outgoing = step["diff"]
 			_aoi_baselines[peer_id] = step["baseline"]
 			if outgoing.is_empty():
 				stats["skipped"] = int(stats["skipped"]) + 1
 				continue
 		else:
+			for raw_vi in visible_ids:
+				outgoing.append(diff_rows[int(raw_vi)])
 			_aoi_baselines.erase(peer_id)
 		var chunk_type: int = CHUNK_TYPE_DIFF if not outgoing.is_empty() else CHUNK_TYPE_FULL_STATE
 		var serialized: PackedByteArray
@@ -1224,13 +1344,24 @@ func broadcast_world_state_scoped(diff_payload: Dictionary, peer_views: Dictiona
 			var peer_payload: Dictionary = diff_payload.duplicate()
 			peer_payload["diff"] = outgoing
 			serialized = _serialize_payload(peer_payload)
-		var chunks: Array = _chunk_serialized(serialized, chunk_type)
-		# The ENet receive-state check ran at the top of this loop.
-		_send_chunks_to_peer(peer_id, chunks, true)
+		var chunks_sent: int = 1
+		if serialized.size() <= MAX_CHUNK_PAYLOAD:
+			# Single-packet fast path: send the one chunk dict directly instead
+			# of allocating a chunks Array and looping _send_chunks_to_peer.
+			rpc_id(peer_id, "_receive_chunked_world_state", {
+				"type": chunk_type, "message_id": 0, "chunk_id": 0,
+				"total_chunks": 1, "is_final": true,
+				"payload_bytes": serialized,
+			})
+		else:
+			var chunks: Array = _chunk_serialized(serialized, chunk_type)
+			chunks_sent = chunks.size()
+			# The ENet receive-state check ran at the top of this loop.
+			_send_chunks_to_peer(peer_id, chunks, true)
 		var size: int = serialized.size()
 		stats["peers"] = int(stats["peers"]) + 1
 		stats["bytes"] = int(stats["bytes"]) + size
-		stats["chunks"] = int(stats["chunks"]) + chunks.size()
+		stats["chunks"] = int(stats["chunks"]) + chunks_sent
 		stats["rows"] = int(stats["rows"]) + outgoing.size()
 		if size > int(stats["peer_bytes_max"]):
 			stats["peer_bytes_max"] = size
@@ -1241,6 +1372,8 @@ func broadcast_world_state_scoped(diff_payload: Dictionary, peer_views: Dictiona
 	if slice_enabled and not slice_state.is_empty():
 		slice_state["cursor"] = next_cursor
 		slice_state["done"] = slice_done
+		if slice_done:
+			slice_state.erase("_prep")
 	return stats
 
 ## CLIENT FUNCTIONS
@@ -1731,18 +1864,21 @@ func _receive_seed_receipt_failed(reason: String) -> void:
 
 ## Gets the server HMAC key embedded in the client.
 ## In production, this would be a binary key shipped with the client.
+## The key this client verifies a receipt against, or EMPTY when none is
+## configured. Same two doors as the server (`Security.SERVER_HMAC_KEY`,
+## then the `SYN_SERVER_HMAC_KEY` env secret), and the same rule: NO
+## derived fallback. A client that invented a key would verify a receipt
+## anyone could have forged with the same public constant.
 func _get_client_server_key() -> PackedByteArray:
-	# Try to load from GameConfig
+	var key_str := ""
 	if GameConfig and GameConfig.has_method("get_server_hmac_key"):
-		var key_str: String = GameConfig.get_server_hmac_key()
-		if key_str != "":
-			return key_str.hex_decode()
-
-	# Fallback: derive from known constant (dev only, must match server)
-	var ctx := HashingContext.new()
-	ctx.start(HashingContext.HASH_SHA256)
-	ctx.update("synmergia_dev_hmac_key".to_utf8_buffer())
-	return ctx.finish()
+		key_str = str(GameConfig.get_server_hmac_key())
+	if key_str == "":
+		key_str = OS.get_environment("SYN_SERVER_HMAC_KEY")
+	var trimmed := key_str.strip_edges()
+	if trimmed == "" or trimmed.length() % 2 != 0 or not trimmed.is_valid_hex_number():
+		return PackedByteArray()
+	return trimmed.hex_decode()
 
 ## Stores the verified seeds in client-side config for later use.
 func _store_client_seeds(character_id: String, receipt: Resource) -> void:

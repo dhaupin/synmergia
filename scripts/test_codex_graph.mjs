@@ -96,9 +96,9 @@ test('leaf record: sign_the_awakening has no links and renders the plain empty s
 
 test('banker and wolf panels pin both directions', () => {
   const banker = relatedForEntry('npcs:npc_banker_village');
-  assert.equal(sha256(banker), 'c395cfbd43dd948590763ab22a68954cedae36b8aee3fbbc6a3c0b8ab49b2afe');
+  assert.equal(sha256(banker), '51d519c31a56bab2db6fe70f9a0888f75cf27bcc314b028a58a032a1bd3f5d76');
   const wolf = relatedForEntry('enemies:wolf');
-  assert.equal(sha256(wolf), '77282f986e4b777e66e62020211fca3e82eeb2d412b338653de130c32895f274');
+  assert.equal(sha256(wolf), 'c96eba249599d2b05be7dfce993a32a020709b3f75a9798cfe70fce25c4eca2c');
   assert.deepEqual(
     wolf.outgoing.flatMap((g) => g.links.map((l) => l.entryId)),
     [
@@ -111,7 +111,7 @@ test('banker and wolf panels pin both directions', () => {
   );
   assert.deepEqual(
     wolf.incoming.flatMap((g) => g.links.map((l) => l.entryId)),
-    ['quests:quest_haven_rib_watch', 'quests:quest_highlands_cairn_count', 'spawn_tables:spawn_starter_plains', 'world_content:main'],
+    ['quests:quest_haven_rib_watch', 'quests:quest_highlands_cairn_count', 'quests:quest_akkan_ash_oath_count', 'spawn_tables:spawn_starter_plains', 'world_content:main'],
   );
 });
 
@@ -270,12 +270,12 @@ test('graph report totals and family counts match the generated declaration', ()
   const report = graphReport();
   const decl = loadDeclaration(DECLARATION);
   assert.deepEqual(report.totals, {
-    families: 60,
-    records: 1570,
-    edges: 5224,
-    orphans: 104,
+    families: 61,
+    records: 1600,
+    edges: 5772,
+    orphans: 103,
     checkFirst: 0,
-    leaves: 104,
+    leaves: 103,
     dangling: 0,
     baselined: 0,
     unbaselined: 0,
@@ -294,16 +294,16 @@ test('graph report totals and family counts match the generated declaration', ()
   // Full family record/edge table, so any count drift fails.
   assert.equal(
     sha256(report.families.map((f) => [f.key, f.records, f.edges])),
-    'd4f1a5380f7a9e26fa9a7089e21b04ef7d2349dd2678f9e51b88309d5351292a',
+    'b3fff881450360a5348553ab56b5ca3402ab82d43a627925c5a4d23efc448476',
   );
 });
 
 test('graph report orphan list is pinned and isolated in both directions', () => {
   const report = graphReport();
-  assert.equal(report.orphans.length, 104);
+  assert.equal(report.orphans.length, 103);
   assert.equal(report.orphans.filter((o) => o.checkFirst).length, 0);
-  assert.equal(report.orphans.filter((o) => o.leaf !== null).length, 104);
-  assert.equal(sha256(report.orphans.map((o) => o.entryId)), 'fa9fd981f3ee92c09aaa461881b19e1561fab203a1608805d64597fb8162b597');
+  assert.equal(report.orphans.filter((o) => o.leaf !== null).length, 103);
+  assert.equal(sha256(report.orphans.map((o) => o.entryId)), 'c1fc326b9df37282fbac90e795dd32e5afb3a59717f2e6095f019dbb5c1bd88e');
   assert.equal(
     sha256(report.orphans.filter((o) => o.checkFirst).map((o) => o.entryId)),
     '4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945',
@@ -311,7 +311,7 @@ test('graph report orphan list is pinned and isolated in both directions', () =>
   assert.deepEqual(report.orphans.filter((o) => o.checkFirst).map((o) => o.entryId), []);
   assert.equal(
     sha256(report.orphans.filter((o) => o.leaf !== null).map((o) => [o.entryId, o.leaf])),
-    '49cafe4373a23481f7301abee9203eca813856df5bd3bd4ef4587b6d553fded6',
+    '00d87655f52dff00d855f34c102e06eb57a3e77329f097dbfd24cb02e06956d6',
   );
   const entries = new Set(buildCodex().flatMap((c) => c.entries.map((e) => e.id)));
   const index = relatedIndex();
@@ -383,8 +383,8 @@ test('graph report orphan list is pinned and isolated in both directions', () =>
     assert.ok(!decl.leaves.some((l) => l.record === record), `${record} is not declared`);
   }
   const manifest = JSON.parse(readFileSync(new URL('../game/data/leaf_manifest.json', import.meta.url), 'utf-8'));
-  assert.equal(manifest.leaves.length, 104, 'leaf manifest carries all 104 leaves');
-  assert.equal(decl.leaves.length, 104);
+  assert.equal(manifest.leaves.length, 103, 'leaf manifest carries all 103 leaves');
+  assert.equal(decl.leaves.length, 103);
   for (const record of cutRecords) {
     assert.ok(!manifest.leaves.some((l) => l.path === `game/data/${record}`), `${record} is absent from the manifest`);
   }
@@ -402,7 +402,7 @@ test('graph report orphan list is pinned and isolated in both directions', () =>
   });
   assert.match(benchLeaf?.reason || '', /WorldRegistry\.load_worlds/);
   // Every declared leaf is an orphan, so no leaf is silently ignored.
-  assert.equal(decl.leaves.length, 104);
+  assert.equal(decl.leaves.length, 103);
   for (const leaf of decl.leaves) {
     const rel = (o) => String(o.source || '').replace(/^game\/data\//, '');
     assert.ok(report.orphans.some((o) => o.leaf === leaf.reason && rel(o) === leaf.record), `${leaf.record} is an orphan leaf`);
@@ -435,7 +435,8 @@ test('new declared edges close monster skills, model paths, houses, achievements
     ['achievements', ['achievements:ob_first_kill']],
   ]);
   assert.equal(decl.pathEdges.length, 4);
-  assert.ok(decl.pathEdges.every((e) => e.kind === 'virtual' && /^res:\/\/data\/models\/(props|mounts)\/<model>\.glb$/.test(e.pattern)));
+  assert.ok(decl.pathEdges.filter((e) => e.family !== 'mounts').every((e) => e.kind === 'virtual' && e.pattern === 'res://data/models/props/<model>.glb'));
+  assert.ok(decl.pathEdges.some((e) => e.family === 'mounts' && e.field === 'model_path' && e.target === 'models' && e.kind === 'virtual' && e.pattern === 'res://data/models/mounts/<model>.glb'));
   assert.deepEqual(decl.deepEdges, [
     {
       family: 'dialogues',
@@ -514,7 +515,7 @@ test('baseline sections 2 and 4 agree with the graph and the check fails on drif
   assert.equal(docGraphDiff(doc, decl), null, 'current doc matches game/data/relations.json');
   assert.match(doc, /\| `achievements` \| `required_achievements` \| refs \| `achievements` \| yes \|/);
   assert.match(doc, /\| `world_content` \| `structures\.target_world` \| nested \| `worlds` \| yes \|/);
-  assert.match(doc, /### 2\.1 Declared families \(60\)/);
+  assert.match(doc, /### 2\.1 Declared families \(61\)/);
   assert.match(doc, /\| `weather_events` \| `weather_` \| `WeatherEventData` \|/);
   assert.match(doc, /\| `dialogue_variants` \| `weather_event` \| ref \| `weather_events` \| no \|/);
   assert.match(doc, /\| `recipes` \| `inputs\.item_id` \| nested \|/);

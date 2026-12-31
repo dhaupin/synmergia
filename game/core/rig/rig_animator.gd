@@ -43,6 +43,12 @@ var _one_shot_until: float = 0.0
 ## What to return to when the one-shot ends: the state and its phase fraction.
 var _resume_state: String = ""
 var _resume_phase: float = 0.0
+## The canon HOLD clip this body is posed in ("" when none): a mount seat, a
+## dance, a sit. A hold outranks locomotion -- a mounted rider does not walk --
+## and a one-shot still cuts it, because being hit beats being seated.
+var hold_state: String = ""
+## How long a hold takes to blend in and out, from the clip record.
+var _hold_blend: float = 0.0
 
 
 func _init(body_node: Node = null, player: AnimationPlayer = null, data: ModelData = null) -> void:
@@ -78,6 +84,8 @@ func apply_speed(speed: float) -> String:
 		return ""
 	if is_playing_one_shot():
 		return current_clip
+	if not hold_state.is_empty():
+		return current_clip
 	var state := speed_state(speed)
 	if state.is_empty():
 		return current_clip
@@ -97,6 +105,53 @@ func apply_speed(speed: float) -> String:
 	locomotion_state = state
 	current_clip = clip
 	return clip
+
+
+## Hold a canon `hold` clip (a mounted seat, a dance, a sit). Answers
+## {"ok", "clip", "reason"}; the pose stays until release_hold(), and
+## locomotion will not replace it while it is held. A one-shot still cuts
+## it and tick() hands the body back to the HOLD, not to a walk.
+func hold(clip_id: String) -> Dictionary:
+	var rig := RigStruct.get_instance()
+	if not rig.is_hold(clip_id):
+		return _refuse("clip '%s' is not a hold, so it cannot be held" % clip_id)
+	var clip := _clip_name(clip_id)
+	if clip.is_empty():
+		return _refuse(last_refusal)
+	var seat := rig.mount_seat(clip_id)
+	_hold_blend = float(seat.get("blend_s", 0.0))
+	if not _play(clip, clip_id, _hold_blend).is_empty():
+		hold_state = clip_id
+		locomotion_state = ""
+		current_clip = clip
+		return {"ok": true, "clip": clip, "reason": ""}
+	return _refuse(last_refusal)
+
+
+## Stand the body back up: clear the pose and hand it to locomotion for
+## `speed` (0 m/s = the standing band). Answers the clip now playing.
+func release_hold(speed: float = 0.0) -> String:
+	if hold_state.is_empty():
+		return apply_speed(speed)
+	hold_state = ""
+	var blend := _hold_blend
+	_hold_blend = 0.0
+	var state := speed_state(speed)
+	if state.is_empty():
+		return current_clip
+	var clip := _clip_name(state)
+	if clip.is_empty():
+		return current_clip
+	if _play(clip, state, blend).is_empty():
+		return current_clip
+	locomotion_state = state
+	current_clip = clip
+	return clip
+
+
+## Is this body posed in a hold right now (a seat, a dance, a sit)?
+func is_holding() -> bool:
+	return not hold_state.is_empty()
 
 
 ## Play a one-shot by its canon id (`hurt`, `cast`, `attack`, an emote clip).
@@ -155,6 +210,12 @@ func tick() -> String:
 	_one_shot_until = 0.0
 	_resume_state = ""
 	_resume_phase = 0.0
+	if not hold_state.is_empty():
+		var held := _clip_name(hold_state)
+		if not held.is_empty() and not _play(held, hold_state, _hold_blend).is_empty():
+			locomotion_state = ""
+			current_clip = held
+		return current_clip
 	if back.is_empty():
 		return current_clip
 	var clip := _clip_name(back)
@@ -186,13 +247,16 @@ func _clip_name(state: String) -> String:
 	return wanted
 
 
-func _play(clip: String, state: String) -> String:
+func _play(clip: String, state: String, blend: float = 0.0) -> String:
 	if anim == null or not is_instance_valid(anim):
 		_refuse("no AnimationPlayer is bound, so state '%s' cannot play" % state)
 		return ""
 	if anim.current_animation == clip and anim.is_playing():
 		return clip
-	anim.play(clip)
+	if blend > 0.0:
+		anim.play(clip, blend)
+	else:
+		anim.play(clip)
 	return clip
 
 

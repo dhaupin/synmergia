@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "fps": 30,
   "notes": "The canonical clip catalog AND the selection contract. A model either ships a clip under the same name or it is missing that behaviour -- a model can add clips of its own, but the eleven below are the contract every body must honour, and a name is never aliased (no 'walk_f' for a female body: the body type is proportions, not a different clip set). `kind` is the ONE loop/one-shot field and it has three rungs: a 'loop' clip is a locomotion state and carries the horizontal-speed band it covers (metres per second, `speed_max` null on the last band); a 'hold' clip is a looping POSE that is not a state -- it carries `ends_on_move`, because a dance or a sit ends when the body walks out of it, and that is a property of the clip, not a special case in the emote service; a 'one_shot' clip carries `priority` (higher wins) and `interrupts` (may cut a lower-priority one-shot that is still playing). The animator reads THESE numbers -- a threshold written in code is a second copy of this document.",
   "clips": [
@@ -229,6 +229,39 @@
         "head"
       ],
       "why": "both arms drive up on a beat, chest opens, one shout -- a celebration that reads across a room"
+    },
+    {
+      "id": "ride_sit",
+      "kind": "hold",
+      "priority": 5,
+      "ends_on_move": false,
+      "frames": [
+        1,
+        61
+      ],
+      "bones": [
+        "hips",
+        "thigh_l",
+        "thigh_r",
+        "shin_l",
+        "shin_r",
+        "foot_l",
+        "foot_r",
+        "spine",
+        "chest",
+        "head",
+        "upper_arm_l",
+        "upper_arm_r",
+        "lower_arm_l",
+        "lower_arm_r"
+      ],
+      "mount_seat": {
+        "anchor_bone": "hips",
+        "clearance_m": 0.11,
+        "blend_s": 0.22,
+        "base_width_m": 0.44
+      },
+      "why": "the mounted pose: astride, thighs forward and splayed, hands carried down-forward to the grip; held for as long as the body is mounted, so ends_on_move is false -- the MOUNT moves, the rider does not walk out of it"
     }
   ]
 }

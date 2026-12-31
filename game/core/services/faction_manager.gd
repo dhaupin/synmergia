@@ -10,6 +10,15 @@ var _factions: Dictionary = {}
 # Player reputation per faction (player_id -> {faction_id: reputation})
 var _player_reputations: Dictionary = {}
 
+# Authored reputation sources (source_id -> ReputationSourceData), read from
+# DataService on first use.
+var _reputation_sources: Dictionary = {}
+var _sources_loaded: bool = false
+
+# Per-player source receipts (player_id -> source_id -> {last_unix, count}).
+# Persisted through DictStore under "faction:source:<player_id>" (round 25).
+var _source_states: Dictionary = {}
+
 # Active wars (faction1_id -> faction2_id -> war_data)
 var _active_wars: Dictionary = {}
 
@@ -61,6 +70,14 @@ func _emit_faction(
 func _ready() -> void:
 	GameLog.info("FactionManager: Ready")
 	_load_factions()
+
+func _data_svc() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("DataService")) if tree and tree.root else null
+
+func _inv_svc() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("InventoryService")) if tree and tree.root else null
 
 ## Load all factions from data
 func load_factions() -> void:
@@ -265,6 +282,97 @@ func get_reputation(player_id: String, faction_id: String) -> int:
 		return 0
 	return _player_reputations[player_id].get(faction_id, 0)
 
+## == Rival standing (round 26) ===========================================
+
+## The rival faction this faction's gains cost, or "" when it has none.
+func rival_faction_id(faction_id: String) -> String:
+	var f = _rank_faction(faction_id)
+	if f == null or f.get("rival_faction_id") == null:
+		return ""
+	return str(f.get("rival_faction_id"))
+
+## The stated fraction of a gain the rival loses (0.5 = half).
+func rival_loss_fraction(faction_id: String) -> float:
+	var f = _rank_faction(faction_id)
+	if f == null or f.get("rival_loss_fraction") == null:
+		return 0.0
+	return float(f.get("rival_loss_fraction"))
+
+## The reputation floor rivalry can never push a rival past (0 = Neutral).
+func rival_floor(faction_id: String) -> int:
+	var f = _rank_faction(faction_id)
+	if f == null or f.get("rival_floor") == null:
+		return 0
+	return int(f.get("rival_floor"))
+
+## How much standing a rival loses when this faction gains `gain` standing.
+## The ONE rule the pane, the dialogue copy, the receipt and the service apply:
+## floor(gain * fraction), rounded down; 0 for a loss or a non-gain.
+func rival_loss(faction_id: String, gain: int) -> int:
+	if gain <= 0 or rival_faction_id(faction_id) == "":
+		return 0
+	var fraction := rival_loss_fraction(faction_id)
+	if fraction <= 0.0:
+		return 0
+	return int(floor(float(gain) * fraction))
+
+## Plain-word rival line for the Factions pane (and mirrored by the
+## quartermaster and gated-giver copy). It names the rival, the stated
+## fraction, the floor, and the exact numbers for every gain in this round:
+## the 15-point hand-in, the 40-point coin deed, and the 10/20-point task steps.
+func rival_line(faction_id: String, player_id: String = "") -> String:
+	var rival_id := rival_faction_id(faction_id)
+	if rival_id == "" or rival_loss(faction_id, 40) <= 0:
+		return ""
+	var rival_name := rival_id
+	var rival = _rank_faction(rival_id)
+	if rival != null and rival.get("display_name") != null and str(rival.get("display_name")) != "":
+		rival_name = str(rival.get("display_name"))
+	var floor_val := rival_floor(faction_id)
+	var frac := rival_loss_fraction(faction_id)
+	var frac_word := "half" if absf(frac - 0.5) < 0.0001 else "%d%%" % int(round(frac * 100.0))
+	var out := "Rival: %s. Gains here lower %s by %s, rounded down, never below %d: a 15-point hand-in lowers it by %d, a 40-point deed by %d (a 10-point task step by %d, a 20-point step by %d)." % [
+		rival_name, rival_name, frac_word, floor_val,
+		rival_loss(faction_id, 15), rival_loss(faction_id, 40),
+		rival_loss(faction_id, 10), rival_loss(faction_id, 20),
+	]
+	if player_id != "":
+		out += " %s standing now: %d." % [rival_name, get_reputation(player_id, rival_id)]
+	return out
+
+## Apply the rival loss after an actual positive gain. The rival is lowered
+## once, directly (never through modify_reputation, so it cannot cascade), and
+## stops at the authored floor.
+func _apply_rival_loss(player_id: String, faction_id: String, actual_gain: int) -> void:
+	var rival_id := rival_faction_id(faction_id)
+	var loss := rival_loss(faction_id, actual_gain)
+	if rival_id == "" or loss <= 0:
+		return
+	var floor_val := rival_floor(faction_id)
+	var old_rival := get_reputation(player_id, rival_id)
+	if old_rival <= floor_val:
+		return
+	var new_rival := clampi(maxi(floor_val, old_rival - loss), -10000, 10000)
+	if new_rival == old_rival:
+		return
+	if not _player_reputations.has(player_id):
+		_player_reputations[player_id] = {}
+	_player_reputations[player_id][rival_id] = new_rival
+	_persist_reputation(player_id)
+	reputation_changed.emit(player_id, rival_id, old_rival, new_rival)
+	GameLog.debug("FactionManager: %s reputation with rival %s: %d -> %d (from %s +%d)" % [
+		player_id, rival_id, old_rival, new_rival, faction_id, actual_gain])
+	var old_rank: String = get_reputation_rank(old_rival, rival_id)
+	var new_rank: String = get_reputation_rank(new_rival, rival_id)
+	if old_rank != new_rank:
+		_emit_faction(
+			NotifKind.FACTION_REP_CHANGED,
+			"Reputation with %s: %s -> %s" % [rival_id, old_rank, new_rank],
+			"rep_rank:%s:%s" % [player_id, new_rank],
+			{"faction_id": rival_id, "old_rank": old_rank, "new_rank": new_rank, "old_rep": old_rival, "new_rep": new_rival, "delta": new_rival - old_rival, "rival_of": faction_id},
+			player_id
+		)
+
 ## Modify player reputation with a faction
 func modify_reputation(player_id: String, faction_id: String, delta: int) -> void:
 	if not _player_reputations.has(player_id):
@@ -273,17 +381,16 @@ func modify_reputation(player_id: String, faction_id: String, delta: int) -> voi
 	var old_rep = _player_reputations[player_id].get(faction_id, 0)
 	var new_rep = clampi(old_rep + delta, -10000, 10000)
 	_player_reputations[player_id][faction_id] = new_rep
+	_persist_reputation(player_id)
 
 	reputation_changed.emit(player_id, faction_id, old_rep, new_rep)
 	GameLog.debug("FactionManager: %s reputation with %s: %d -> %d" % [player_id, faction_id, old_rep, new_rep])
 
 	# Frame-level toast on rank transitions only. A quest chain can tick
 	# +5 rep a hundred times; only the moments where the player crosses
-	# into a new rank (Neutral -> Friendly, Friendly -> Honored, etc.) are
-	# interesting. Dedupe on the rank so a quick double-cross doesn't
-	# double-toast.
-	var old_rank: String = get_reputation_rank(old_rep)
-	var new_rank: String = get_reputation_rank(new_rep)
+	# into a new rank are interesting. Dedupe on the rank.
+	var old_rank: String = get_reputation_rank(old_rep, faction_id)
+	var new_rank: String = get_reputation_rank(new_rep, faction_id)
 	if old_rank != new_rank:
 		_emit_faction(
 			NotifKind.FACTION_REP_CHANGED,
@@ -293,34 +400,205 @@ func modify_reputation(player_id: String, faction_id: String, delta: int) -> voi
 			player_id
 		)
 
+	# Round 26: only an actual gain (not a loss, not a capped non-gain) costs
+	# the rival, by the faction's stated fraction, down to its floor.
+	_apply_rival_loss(player_id, faction_id, new_rep - old_rep)
+
 ## Set player reputation with a faction
 func set_reputation(player_id: String, faction_id: String, value: int) -> void:
 	if not _player_reputations.has(player_id):
 		_player_reputations[player_id] = {}
 
 	var old_rep = _player_reputations[player_id].get(faction_id, 0)
-	_player_reputations[player_id][faction_id] = clampi(value, -10000, 10000)
+	var new_val = clampi(value, -10000, 10000)
+	_player_reputations[player_id][faction_id] = new_val
+	_persist_reputation(player_id)
 
-	reputation_changed.emit(player_id, faction_id, old_rep, value)
+	reputation_changed.emit(player_id, faction_id, old_rep, new_val)
 
-## Get reputation rank name
-func get_reputation_rank(reputation: int) -> String:
-	if reputation >= 9000:
-		return "Exalted"
-	elif reputation >= 6000:
-		return "Revered"
-	elif reputation >= 3000:
-		return "Honored"
-	elif reputation >= 1000:
-		return "Friendly"
-	elif reputation >= 0:
+## The faction record behind a rank lookup: the registered resource first,
+## then DataService (a headless probe may not have registered one).
+func _rank_faction(faction_id: String):
+	if faction_id != "" and _factions.has(faction_id):
+		return _factions[faction_id]
+	var ds := _data_svc()
+	if ds != null and ds.has_method("get_faction"):
+		return ds.get_faction(faction_id)
+	return null
+
+## Rank rung index for a faction at a reputation (0 at a missing faction).
+func rank_index(faction_id: String, reputation: int) -> int:
+	var f = _rank_faction(faction_id)
+	if f != null and f.has_method("rank_index_for"):
+		return int(f.rank_index_for(reputation))
+	return 0 if reputation >= 0 else 0
+
+## Rank name for a faction at a reputation, from that faction's authored
+## thresholds (round 25). With no faction_id this falls back to the Human
+## Alliance ladder so old single-argument callers never crash.
+func get_reputation_rank(reputation: int, faction_id: String = "") -> String:
+	var f = _rank_faction(faction_id if faction_id != "" else "faction_human")
+	if f != null and f.has_method("rank_for"):
+		return str(f.rank_for(reputation))
+	if reputation >= 0:
 		return "Neutral"
-	elif reputation >= -999:
-		return "Unfriendly"
-	elif reputation >= -3000:
-		return "Hostile"
+	return "Unfriendly"
+
+## Full rank progress for the Factions pane: current, next, remaining.
+func get_rank_progress(faction_id: String, reputation: int) -> Dictionary:
+	var f = _rank_faction(faction_id)
+	if f != null and f.has_method("rank_progress"):
+		return f.rank_progress(reputation)
+	return {"index": 0, "name": "Neutral", "threshold": 0, "next_name": "", "next_threshold": 0, "remaining": 0, "is_top": true}
+
+## True when the faction stands at its top rank (the discount rank).
+func is_top_rank(faction_id: String, reputation: int) -> bool:
+	var f = _rank_faction(faction_id)
+	if f != null and f.has_method("is_top_rank"):
+		return bool(f.is_top_rank(reputation))
+	return false
+
+## == Reputation sources (round 25) ==========================================
+
+func _ensure_sources() -> void:
+	if _sources_loaded:
+		return
+	_sources_loaded = true
+	_reputation_sources = {}
+	var ds := _data_svc()
+	if ds == null or not ds.has_method("get_all_reputation_sources"):
+		return
+	for src in ds.get_all_reputation_sources():
+		if src != null and str(src.get("id")) != "":
+			_reputation_sources[str(src.get("id"))] = src
+
+## Re-read the authored source catalog (tests after a data reload).
+func reload_reputation_sources() -> void:
+	_sources_loaded = false
+	_ensure_sources()
+
+func get_reputation_source(source_id: String):
+	_ensure_sources()
+	return _reputation_sources.get(source_id)
+
+func get_all_reputation_sources() -> Array:
+	_ensure_sources()
+	return _reputation_sources.values()
+
+func get_reputation_sources_for_npc(npc_id: String) -> Array:
+	_ensure_sources()
+	var out: Array = []
+	for src in _reputation_sources.values():
+		if str(src.get("npc_id")) == npc_id:
+			out.append(src)
+	return out
+
+func _now_unix(now_unix: int = 0) -> int:
+	return now_unix if now_unix > 0 else int(Time.get_unix_time_from_system())
+
+func _source_entry(player_id: String, source_id: String) -> Dictionary:
+	return (_source_states.get(player_id, {}) as Dictionary).get(source_id, {})
+
+## Why this player cannot hand in this source right now, or "" when allowed.
+## ONE law shared by the dialogue choice, the action and the receipt test.
+func source_refusal(player_id: String, source_id: String, now_unix: int = 0) -> String:
+	var src = get_reputation_source(source_id)
+	if src == null:
+		return "That offering is not on the quartermaster's list."
+	if src.has_method("is_valid") and not src.is_valid():
+		return "This offering is not configured correctly."
+	var state := _source_entry(player_id, source_id)
+	var used: int = int(state.get("count", 0))
+	var now := _now_unix(now_unix)
+	if bool(src.get("once")) and used > 0:
+		return "You have already claimed this one-time deed."
+	if not bool(src.get("once")) and used > 0:
+		var due: int = int(state.get("last_unix", 0)) + int(round(float(src.get("cooldown_hours")) * 3600.0))
+		if now < due:
+			var wait_h: int = int(ceil(float(due - now) / 3600.0))
+			return "The quartermaster will take another offering in %d h." % maxi(1, wait_h)
+	var inv = _inv_svc().get_inventory(player_id) if _inv_svc() != null and _inv_svc().has_method("get_inventory") else null
+	var have: int = int(inv.count_item(str(src.get("item_id")))) if inv != null and inv.has_method("count_item") else 0
+	var need: int = int(src.get("item_qty"))
+	if have < need:
+		var item_name := str(src.get("item_id"))
+		var ds := _data_svc()
+		if ds != null and ds.has_method("get_item"):
+			var it = ds.get_item(item_name)
+			if it != null and str(it.get("display_name")) != "":
+				item_name = str(it.get("display_name"))
+		return "You need %d %s (you carry %d)." % [need, item_name, have]
+	return ""
+
+## True when the source can be turned in right now.
+func can_turn_in_source(player_id: String, source_id: String, now_unix: int = 0) -> bool:
+	return source_refusal(player_id, source_id, now_unix) == ""
+
+## What the source ledger knows about this player and source, for UI/tests.
+func source_status(player_id: String, source_id: String, now_unix: int = 0) -> Dictionary:
+	var src = get_reputation_source(source_id)
+	if src == null:
+		return {}
+	var state := _source_entry(player_id, source_id)
+	var refusal := source_refusal(player_id, source_id, now_unix)
+	return {
+		"source_id": source_id,
+		"faction_id": str(src.get("faction_id")),
+		"once": bool(src.get("once")),
+		"cooldown_hours": float(src.get("cooldown_hours")),
+		"used": int(state.get("count", 0)),
+		"last_unix": int(state.get("last_unix", 0)),
+		"can_turn_in": refusal == "",
+		"refusal": refusal,
+	}
+
+## Take the authored item, add reputation and keep the receipt. Returns
+## {success, message, reputation, faction_id, source_id}.
+func turn_in_reputation_source(player_id: String, source_id: String, now_unix: int = 0) -> Dictionary:
+	var src = get_reputation_source(source_id)
+	if src == null:
+		return {"success": false, "message": "That offering is not on the quartermaster's list.", "reputation": 0}
+	var why := source_refusal(player_id, source_id, now_unix)
+	if why != "":
+		return {"success": false, "message": why, "reputation": 0}
+	var inv = _inv_svc().get_inventory(player_id) if _inv_svc() != null and _inv_svc().has_method("get_inventory") else null
+	var need: int = int(src.get("item_qty"))
+	if inv == null or not inv.has_method("remove_item_by_id") or not inv.remove_item_by_id(str(src.get("item_id")), need):
+		return {"success": false, "message": "The offering could not be handed over.", "reputation": 0}
+	var fid := str(src.get("faction_id"))
+	var rep: int = int(src.get("reputation"))
+	if not _source_states.has(player_id):
+		_source_states[player_id] = {}
+	var prev: Dictionary = _source_states[player_id].get(source_id, {})
+	_source_states[player_id][source_id] = {
+		"last_unix": _now_unix(now_unix),
+		"count": int(prev.get("count", 0)) + 1,
+	}
+	_persist_source_states(player_id)
+	var rival_id := rival_faction_id(fid)
+	var rival_before: int = get_reputation(player_id, rival_id) if rival_id != "" else 0
+	modify_reputation(player_id, fid, rep)
+	var result := {
+		"success": true,
+		"message": "Offering accepted: %s +%d" % [fid, rep],
+		"reputation": rep,
+		"faction_id": fid,
+		"source_id": source_id,
+	}
+	if rival_id != "":
+		var rival_after: int = get_reputation(player_id, rival_id)
+		result["rival_faction_id"] = rival_id
+		result["rival_before"] = rival_before
+		result["rival_after"] = rival_after
+		result["rival_loss"] = maxi(0, rival_before - rival_after)
+	return result
+
+func _persist_source_states(player_id: String) -> void:
+	var store := DictStore.new()
+	if _source_states.has(player_id):
+		store.set_kv(_kv_prefix + "source:" + player_id, _source_states[player_id])
 	else:
-		return "Hated"
+		store.erase(_kv_prefix + "source:" + player_id)
 
 ## Guild alliances
 
@@ -416,6 +694,7 @@ func _load_factions() -> void:
 	var store := DictStore.new()
 	_factions = {}
 	_player_reputations = {}
+	_source_states = {}
 	_guild_alliances = {}
 	var factions: Dictionary = store.load_prefix(_kv_prefix + "faction:")
 	for key in factions:
@@ -423,6 +702,9 @@ func _load_factions() -> void:
 	var reps: Dictionary = store.load_prefix(_kv_prefix + "rep:")
 	for key in reps:
 		_player_reputations[key.substr(_kv_prefix.length() + 4)] = reps[key]
+	var sources: Dictionary = store.load_prefix(_kv_prefix + "source:")
+	for key in sources:
+		_source_states[key.substr(_kv_prefix.length() + 7)] = sources[key]
 	var alliances: Dictionary = store.load_prefix(_kv_prefix + "alliance:")
 	for key in alliances:
 		_guild_alliances[key.substr(_kv_prefix.length() + 8)] = alliances[key]

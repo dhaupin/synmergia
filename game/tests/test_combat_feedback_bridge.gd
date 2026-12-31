@@ -360,6 +360,13 @@ func _run() -> void:
 		"rows=%d %s" % [_row_count(), str(_rows())])
 
 	# -- 5. whiffs: same split ------------------------------------------------
+	# Leg 4 hurt the hero, and a body below full health regenerates one point
+	# per tick -- a `heal you 1` row each. Those rows are not this leg's, but
+	# they land in the same window: a window that spans several ticks counts
+	# them (CI godot (g5) failed with rows=10, nine of them heals). Full health
+	# writes no heal row, so the hero is topped up first.
+	_hero.heal(100000)
+	await process_frame
 	_log.rows.clear()
 	var miss := {"hit_result": CombatMath.HitResult.MISS}
 	_hub.hit_resolved.emit(_npc_a, _npc_b, miss, null, 0)

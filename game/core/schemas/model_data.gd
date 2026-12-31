@@ -25,6 +25,14 @@ enum Kind {
 @export var license: String = ""
 @export var attachment_points: Dictionary = {}
 
+## The saddle width of a MOUNT model, in metres: the lateral span of the barrel
+## where a rider's knees straddle it, measured off the mesh at the seat line
+## (game/tests/probe_mount_seat_width.gd prints the table). `SeatSplay` reads it
+## to widen or narrow the rider's stance; 0.0 means "not authored", which leaves
+## the shipped `ride_sit` pose exactly as baked. A mount WITH a model must
+## author it -- test_ride_seat fails the record that does not.
+@export var seat_width_m: float = 0.0
+
 ## The LOD chain (#196). Level 0 IS asset_path; these are levels 1..N in
 ## ascending cost order, and lod_distances[i] is the camera distance (metres)
 ## at which level i+1 takes over. Both arrays are empty for a model that
@@ -84,6 +92,10 @@ func validate() -> PackedStringArray:
 		errs.append("license is empty (provenance is mandatory, prd-models sec 8)")
 	if scale <= 0.0:
 		errs.append("scale must be > 0 (got %f)" % scale)
+	if seat_width_m < 0.0:
+		errs.append("seat_width_m must be >= 0 (got %f)" % seat_width_m)
+	elif seat_width_m > 0.0 and (seat_width_m < 0.20 or seat_width_m > 1.20):
+		errs.append("seat_width_m %f is outside a saddle (0.20 .. 1.20 m)" % seat_width_m)
 	if asset_path.strip_edges().is_empty():
 		errs.append("asset_path is empty")
 	else:

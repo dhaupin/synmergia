@@ -70,7 +70,18 @@ const CURATED = {
   // BiomeBand id held on the node dict; empty/absent = no place beat.
   'dialogues.nodes.place_id': { target: ['zones', 'biomes'], kind: 'nested', required: false },
   // Host-owned, not references:
+  // T161 (round 26): the rival pair is deliberately symmetric (Human<->Akkan,
+  // Synthetic<->Neutral), so it is a standing lookup, not a DAG graph edge.
+  'factions.rival_faction_id': { literal: true, required: false, note: 'a mutual rival pair id (symmetric ring, not a DAG edge)' },
   'npc_offerings.service_id': { literal: true, note: 'a service class name (PremiumShopService), not a record id' },
+  // T160 (round 25): a quartermaster offering names the faction whose rank
+  // gates its wares (optional; ordinary vendors leave it empty).
+  'npc_offerings.faction_id': { target: 'factions', kind: 'ref', required: false },
+  // T160: a reputation source names its faction, NPC, item and optional lore tie.
+  'reputation_sources.faction_id': { target: 'factions', kind: 'ref' },
+  'reputation_sources.npc_id': { target: 'npc', kind: 'ref' },
+  'reputation_sources.item_id': { target: ITEM_FAMILIES, kind: 'nested' },
+  'reputation_sources.lore_source_id': { target: 'lore_sources', kind: 'ref', required: false },
   'worlds.terrain_backend_id': { literal: true, note: 'a terrain backend key (sundered), not a content record' },
   'territories.active_war_id': { literal: true, note: 'empty until a war is declared' },
   'territories.boss_ids': { literal: true, note: 'empty; bosses are named on the horde, not the territory' },
@@ -106,7 +117,7 @@ const CURATED = {
   'classes.starting_skills': { target: 'skills', kind: 'nested' },
   'events.rewards.id': { target: 'items', kind: 'nested' },
   'furnishings.dismantle_returns.id': { target: 'resources', kind: 'nested' },
-  'gates.key_mounts': { target: 'mounts', kind: 'nested' },
+  'gates.key_mount_ids': { target: 'mounts', kind: 'refs' },
   'mounts.source_ref': { target: 'loot_tables', kind: 'ref' },
   'npc.includes.ref_id': { target: 'npc_offerings', kind: 'nested' },
   // A quest reward names any item id (`item_gear_cloak_canon`,
@@ -412,12 +423,6 @@ const LEAVES = [
     record: "movement_profiles/movement_standard.tres",
     reason: "code-owned default: enemy.gd:715, globe_player.gd:740, anticheat_service.gd:316 and ride_service.gd resolve movement_standard when no profile id is set; no data record names it",
     reader: { file: "game/entities/enemy.gd", symbol: "_movement_profile" },
-    round: 6,
-  },
-  {
-    record: "factions/faction_neutral.tres",
-    reason: "referenced as a map key in other factions' relations and shown by FactionUI._refresh_factions via FactionManager.get_all_factions; no data record points at it",
-    reader: { file: "game/ui/social/faction_ui.gd", symbol: "_refresh_factions" },
     round: 6,
   },
   {
@@ -932,6 +937,7 @@ for (const [key, rule] of Object.entries(CURATED)) {
     if (existing) {
       existing.kind = 'literal';
       delete existing.target;
+      if (rule.required !== undefined) existing.required = rule.required;
     } else {
       declaration.edges.push({ family, field, kind: 'literal' });
     }

@@ -269,7 +269,28 @@ Focused tests on this tree (Godot 4.7.2 headless, 2026-12-31):
 - Import (`--headless --path game --import`): rc 0, 0 ERROR lines.
 - `scripts/godot_test_runner.sh --lint-sets`: OK (843 names declared, 900
   runnable tests on disk, 57 pinned `[untriaged]`).
-- Smoke set: see the gate receipt in `labs/TASKS.md` (25 passed, 0 failed).
+- Merged tree (`cairn` `06f5e42d`, 2026-12-31): import rc 0 / 0 ERROR;
+  `--lint-sets` OK (851 names, 910 runnable, 59 pinned); smoke set **26
+  passed, 0 failed** (145 s, private `/tmp`; a shared `/tmp` owned by
+  another lane fails the runner's log writes with Permission denied, which
+  is not a test failure); `check:data` OK (mirror current, 61 categories,
+  leaf manifest 103/103, reader reachability OK); `sync:data` only
+  `lastSyncedAt`, reverted; `test:codex-graph` 17/0; `verify:codex` 19/0;
+  tresridge lint 61 families / 1600 records / 5667 edges, 0/0; tresridge
+  `graph --against` 0 added, 0 removed, 2 changed, 1 not inferable
+  (`factions.rival_faction_id` and `reputation_sources.item_id` changed
+  against `relations.json`, plus the pre-existing
+  `achievements.required_achievements`; inherited from `cairn` `06f5e42d`,
+  this tree's `game/data` equals cairn's; the earlier
+  `gates.key_mounts -> "mounts"` removed edge is gone with T160-SYN-DBX68);
+  `tsc --noEmit` exit 0; docs links OK (446 files); task keys ok (116 rows,
+  max T162); `git diff --check` clean. Web pack re-exported from the merged
+  tree: **37,174,964 bytes**, sha256
+  `8d1144f4a2d186cf90e4c9ece5b6764167e705eb4bddd238f715ae3a1e7be021`
+  (`web/game.pck.hash`; pre-merge tree 37,054,416 bytes,
+  `0c050f85...b8f8`). Merge: `cairn` `06f5e42d` into
+  `feat/T160-SYN-GSW58`; only `labs/TASKS.md` conflicted, incoming sections
+  keep their suffixes and this section is `2026-12-30y`.
 
 ## 6. Where it still falls short
 
@@ -298,3 +319,10 @@ Focused tests on this tree (Godot 4.7.2 headless, 2026-12-31):
    not attribute it further.
 7. **Reference gap (RE-WILD) unchanged.** `rewild_refs/` is absent; the
    look pass is against the written T146/T154 notes only.
+8. **tresridge `graph --against` is not clean on the merged tree** (0
+   added, 0 removed, 2 changed, 1 not inferable). The two changed edges are
+   T160-SYN-D313V's `factions.rival_faction_id` and
+   `reputation_sources.item_id` against `relations.json`, inherited from
+   `cairn` `06f5e42d`; this round touches no data record, so it is left to
+   that lane. Before the merge the only drift was the
+   `gates.key_mounts -> "mounts"` removed edge, which T160-SYN-DBX68 fixed.

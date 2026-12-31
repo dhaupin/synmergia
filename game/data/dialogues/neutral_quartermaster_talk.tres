@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="DialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/dialogue_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "neutral_quartermaster_talk"
+npc_id = "npc_gloamwood_quartermaster"
+display_name = "Wynn, the Free Quartermaster"
+nodes = [
+    {"speaker": "Free Quartermaster", "text": "The unclaimed paths exist as a road for those who carry no banner, so no hall can claim the whole world. No hall owns this meadow. I keep a pack for those who walk the open road and carry their own weight.", "reaction_faction": "faction_neutral", "friendly_rank": 2, "friendly_text": "You have walked the open road long enough to be Road-Kept. The pack is open to you gladly, and the free totem gate answers your step.", "cold_rank": 0, "cold_text": "A stranger with no road-name yet. You may buy a plain potion, but the rank wares stay tied, and the free totem gate stays shut until you walk Road-Kept among us.", "choices": [{"text": "Show me what you keep for standing.", "next_node": 1}, {"text": "I have goods for the faction.", "next_node": 2}, {"text": "Farewell.", "next_node": -1}]},
+    {"speaker": "Free Quartermaster", "text": "The open road pack. A Small Health Potion is open to any traveller. A Chartered Skiff Ticket asks Wayfarer and is claimed once. The Ring of First Light asks Road-Kept. The Concord Harness and the Wanderer Cloak ask Freewalker. At Freewalker rank every ware here carries the 3 percent quartermaster discount.", "choices": [{"text": "Open the stores.", "next_node": -1, "action_type": 6, "action_data": {"shop_id": "vendor_quartermaster_neutral"}}, {"text": "Back.", "next_node": 0}, {"text": "Farewell.", "next_node": -1}]},
+    {"speaker": "Free Quartermaster", "text": "Bring one ancient coin once a day for the road fund and I will record fifteen standing. A single ancient coin returned as a lost-item deed earns forty standing once and is then closed. Gains here lower the Synthetic Collective by half, rounded down, never below 0: a 15-point hand-in lowers it 7, a 40-point deed lowers it 20.", "choices": [{"text": "Hand in gathered goods (once per day).", "next_node": 3, "action_type": 18, "action_data": {"source_id": "rep_meadow_coin_offering"}, "requires_rep_source": "rep_meadow_coin_offering"}, {"text": "Return the ancient coin (one-time deed).", "next_node": 3, "action_type": 18, "action_data": {"source_id": "rep_neutral_ancient_coin_deed"}, "requires_rep_source": "rep_neutral_ancient_coin_deed"}, {"text": "Back.", "next_node": 0}, {"text": "Farewell.", "next_node": -1}]},
+    {"speaker": "Free Quartermaster", "text": "The hand-in is recorded. The ledger keeps the count and your standing shows it.", "choices": [{"text": "Back.", "next_node": 0}, {"text": "Farewell.", "next_node": -1}]}
+]

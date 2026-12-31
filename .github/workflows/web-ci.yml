@@ -71,6 +71,10 @@ jobs:
     steps:
       - name: Checkout Code
         uses: actions/checkout@v7
+        with:
+          # The wasm export is path-gated on the diff, and a shallow clone
+          # cannot compute it.
+          fetch-depth: 0
 
       # The shell is served from the CHECKOUT: a .gitignore rule over a file
       # index.html loads is a dead /game/ page. web/game.js was ignored, so
@@ -85,6 +89,49 @@ jobs:
       # the list still names the old set, and fails when the two disagree.
       - name: Web shell runtime law (page, config, hash, gitignore)
         run: node scripts/test_web_shell_runtime.mjs
+
+      - name: Is the full wasm export owed by this diff?
+        # The full wasm export is the heavy half of this job: ~800 MB of
+        # templates and a whole-tree pack, for an engine binary that only moves
+        # when the engine pin or an export setting moves. The cheap half above
+        # (shell gates, import, lint, parse, PCK) still runs on every PR, and
+        # ci-nightly.yml exports the wasm unconditionally every night.
+        id: owed
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          FORCE_EXPORT: ${{ inputs.force_export }}
+        run: |
+          set -eu
+          owed="false"
+          if [ "${EVENT}" = "workflow_dispatch" ]; then
+            owed="true"
+          else
+            if [ "${EVENT}" = "pull_request" ]; then
+              base="${PR_BASE_SHA}"
+            else
+              base="${PUSH_BEFORE}"
+            fi
+            case "${base}" in
+              ""|0000000000000000000000000000000000000000) base="" ;;
+            esac
+            if [ -z "${base}" ]; then
+              owed="true"
+            elif ! changed="$(git diff --name-only "${base}...HEAD" 2>/dev/null)"; then
+              # An unreadable diff owes the export: skipping it silently is the
+              # one answer that could ship an unbuilt client.
+              owed="true"
+            elif printf '%s\n' "${changed}" \
+              | grep -qE '^(game/export_presets\.cfg|game/project\.godot|web/|scripts/export_web_wasm\.sh|scripts/install_web_templates\.sh|\.github/workflows/web-ci\.yml)'; then
+              owed="true"
+            fi
+          fi
+          # The dispatch input stays a real switch: an operator who wants the
+          # export on a diff that does not owe it sets it.
+          if [ "${FORCE_EXPORT}" = "true" ]; then owed="true"; fi
+          echo "[ci] full wasm export owed: ${owed}"
+          echo "wasm=${owed}" >> "$GITHUB_OUTPUT"
 
       - name: Cache Godot Headless Binary
         id: cache-godot
@@ -356,55 +403,23 @@ jobs:
       # subdir that must be flattened into the exact engine version dir.
       - name: Cache Web Export Templates
         id: cache-templates
-        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+        if: steps.owed.outputs.wasm == 'true'
         uses: actions/cache@v6
         with:
           path: /home/runner/.local/share/godot/export_templates/${{ env.TEMPLATES_DIR }}
           key: godot-web-templates-${{ env.GODOT_VERSION }}
 
       - name: Download Export Templates (if not cached)
-        if: (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && steps.cache-templates.outputs.cache-hit != 'true'
-        run: |
-          DEST="/home/runner/.local/share/godot/export_templates/${TEMPLATES_DIR}"
-          mkdir -p "$DEST"
-          echo "Downloading Godot export templates (~800MB, cached after first run)..."
-          curl -fsSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz" -o /tmp/templates.tpz
-          unzip -q /tmp/templates.tpz -d /tmp/templates/
-          # tpz contains a templates/ dir; flatten into the version dir.
-          if [ -d /tmp/templates/templates ]; then
-            mv /tmp/templates/templates/* "$DEST/"
-          else
-            mv /tmp/templates/* "$DEST/"
-          fi
-          rm -f /tmp/templates.tpz
-          ls "$DEST" | head -4
+        # One owner for the download + flatten: scripts/install_web_templates.sh
+        # is the same call ci-nightly.yml makes, so the two lanes cannot drift.
+        if: steps.owed.outputs.wasm == 'true' && steps.cache-templates.outputs.cache-hit != 'true'
+        run: sh scripts/install_web_templates.sh
 
       - name: Export Web Game (full wasm bundle)
-        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event.inputs.force_export == 'true'
-        run: |
-          echo "Exporting full Web build (wasm bundle)..."
-          # Godot 4 removed --export; the release export is --export-release.
-          # The STOCK shell exports OUTSIDE web/ (builds/web-shell/):
-          # web/index.html is the hand-maintained shell (input bridge,
-          # hash bootstrap) that the app actually serves -- a stock-shell
-          # export into web/ would silently clobber it.
-          # builds/ is gitignored and absent on a fresh checkout; without
-          # this the export aborts with 'Target folder does not exist'.
-          mkdir -p builds/web-shell
-          godot --headless --path game/ --export-release "Web" "../builds/web-shell/game.html"
-          # The artifact below lists web/game.{js,wasm,png}; the stock shell
-          # writes them to builds/web-shell/, so without this copy the upload
-          # carried only the pack and the probe booted an engine-less shell
-          # (FAIL(no-wire), MARKS empty) whenever a leftover wasm was absent.
-          # The tracked shell (web/game.js) is what Pages serves; presence is
-          # gated above, freshness is a human commit. Name the drift here
-          # instead of letting a stale loader ship with a new engine.
-          if [ -f web/game.js ] && ! cmp -s builds/web-shell/game.js web/game.js; then
-            echo "::warning::web/game.js changed with this export -- commit the refreshed shell (it is tracked; Pages serves the checkout)"
-          fi
-          cp builds/web-shell/game.js builds/web-shell/game.wasm builds/web-shell/game.png web/
-          cp builds/web-shell/*.worklet.js web/ 2>/dev/null || true
-          ls -lh web/ builds/web-shell/
+        # Path-gated: see "Is the full wasm export owed". The export itself is
+        # scripts/export_web_wasm.sh -- the same call ci-nightly.yml makes.
+        if: steps.owed.outputs.wasm == 'true'
+        run: sh scripts/export_web_wasm.sh
 
       # Storage-quota law: artifact upload is PR/dispatch ONLY. Push
       # runs are redundant here — the pck is committed back to the repo

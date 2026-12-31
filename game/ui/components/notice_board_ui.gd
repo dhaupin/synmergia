@@ -157,6 +157,10 @@ func _make_row(entry: Dictionary) -> PanelContainer:
 	row.set_meta("quest_id", str(entry.get("quest_id", "")))
 	row.set_meta("giver_id", str(entry.get("giver_id", "")))
 	row.set_meta("kind", str(entry.get("kind", "")))
+	var gated: bool = bool(entry.get("gated", false))
+	row.set_meta("gated", gated)
+	if gated:
+		row.modulate = UIStyles.COLORS.dim
 	var col := VBoxContainer.new()
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.add_theme_constant_override("separation", UIStyles.space("xs"))
@@ -169,11 +173,14 @@ func _make_row(entry: Dictionary) -> PanelContainer:
 	title.text = str(entry.get("title", ""))
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
-	title.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+	title.add_theme_color_override("font_color", UIStyles.COLORS.text_disabled if gated else UIStyles.COLORS.accent_gold)
 	head.add_child(title)
 	var badge := Label.new()
 	badge.name = "BoardBadge"
-	badge.text = "Turn in" if str(entry.get("kind", "")) == "turn_in" else "Available"
+	if gated:
+		badge.text = "Locked"
+	else:
+		badge.text = "Turn in" if str(entry.get("kind", "")) == "turn_in" else "Available"
 	badge.theme_type_variation = "MutedLabel"
 	head.add_child(badge)
 	var giver := Label.new()
@@ -196,4 +203,12 @@ func _make_row(entry: Dictionary) -> PanelContainer:
 	reward.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	reward.add_theme_color_override("font_color", UIStyles.COLORS.accent_green)
 	col.add_child(reward)
+	if gated:
+		var reason := Label.new()
+		reason.name = "BoardReason"
+		reason.text = str(entry.get("reason", ""))
+		reason.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		reason.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		reason.theme_type_variation = "MutedLabel"
+		col.add_child(reason)
 	return row

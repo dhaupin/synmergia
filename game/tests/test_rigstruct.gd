@@ -5,7 +5,7 @@ extends SceneTree
 ##
 ## Legs:
 ##   1. the spec is internally consistent: one root, every parent, fit bone,
-##      clip bone and emote clip resolves; 20 canonical bones; 8 canon clips
+##      clip bone and emote clip resolves; 20 canonical bones; 12 canon clips
 ##   2. the kind law and the selection contract: idle/walk/run are loops with
 ##      speed bands that tile 0..infinity, one-shots carry a priority ladder,
 ##      and the bands are READ (mutating the record moves the selection)
@@ -74,9 +74,15 @@ func _initialize() -> void:
 
 	# --- 2. the clip catalog and its loop law --------------------------
 	var want_clips := ["idle", "walk", "run", "attack", "cast", "hurt", "emote_wave",
-		"emote_bow", "emote_dance", "emote_sit", "emote_cheer"]
+		"emote_bow", "emote_dance", "emote_sit", "emote_cheer", "ride_sit"]
 	var have_clips := Array(rig.clip_ids())
-	_check(have_clips == want_clips, "the eleven canon clips are the catalog (got %s)" % str(have_clips))
+	_check(have_clips == want_clips, "the twelve canon clips are the catalog (got %s)" % str(have_clips))
+	# ride_sit is the mounted HOLD: moving must not end it, because the MOUNT
+	# moves and the rider does not walk out of the saddle (emote_sit, the
+	# resting fold, DOES end on a move).
+	_check(str(rig.clip("ride_sit").get("kind", "")) == "hold"
+			and not bool(rig.clip("ride_sit").get("ends_on_move", true)),
+			"ride_sit is a HOLD that a move does not end")
 	_check(str(rig.clip("idle").get("kind", "")) == "loop"
 		and str(rig.clip("walk").get("kind", "")) == "loop"
 		and str(rig.clip("run").get("kind", "")) == "loop",

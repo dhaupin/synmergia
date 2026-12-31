@@ -818,6 +818,10 @@ func _get_available_quest_ids(player_id: String) -> Array:
 			# Chain gate (same rule as check_quest_availability).
 			if not _first_unmet_prereq(player_data, quest).is_empty():
 				continue
+			# Faction rank gate (round 25): a gated offer is not in the
+			# acceptable roster; the notice board still lists it greyed.
+			if faction_gate_refusal(player_id, quest) != "":
+				continue
 			available.append(qid)
 	return available
 
@@ -869,6 +873,10 @@ func get_available_quests(player_id: String) -> Array:
 			# gate then refuses.
 			if not _first_unmet_prereq(player_data, quest).is_empty():
 				continue
+			# Faction rank gate (round 25): the roster lists acceptable work
+			# only; the notice board reads the gated entry separately.
+			if faction_gate_refusal(player_id, quest) != "":
+				continue
 			var qname: String = str(quest.display_name)
 			if qname.is_empty():
 				qname = qid
@@ -915,6 +923,15 @@ func check_quest_availability(player_id: String, quest_id: String) -> Dictionary
 		result.reason = "Level too low (need %d)" % quest.min_level
 		return result
 
+	# Faction rank gate (round 25). The reason names the rank and the current
+	# standing so the notice board can grey the row with the same words the
+	# accept door refuses with.
+	var faction_why: String = faction_gate_refusal(player_id, quest)
+	if faction_why != "":
+		result.reason = faction_why
+		result["faction_gated"] = true
+		return result
+
 	# Check the authored quest chain. previous_quest_id and required_quests
 	# are declared on QuestData and authored in data/quests/*.tres, but
 	# nothing enforced them -- a player could accept a sequel before its
@@ -926,6 +943,34 @@ func check_quest_availability(player_id: String, quest_id: String) -> Dictionary
 
 	result.available = true
 	return result
+
+## Why this player's faction standing does not open this quest, or "" when
+## it does. `required_faction_rank` is the 0-based rank rung index in that
+## faction's authored rank list (1 = the second rung). Missing faction or a
+## missing FactionManager refuses closed: a gate never passes by accident.
+func faction_gate_refusal(player_id: String, quest: QuestData) -> String:
+	if quest == null:
+		return ""
+	var fid: String = str(quest.required_faction)
+	var need: int = int(quest.required_faction_rank)
+	if fid == "" or need <= 0:
+		return ""
+	var ds = _resolve_autoload("DataService")
+	var fres = ds.get_faction(fid) if ds != null and ds.has_method("get_faction") else null
+	if fres == null:
+		return "Requires an unknown faction rank"
+	var rs: Array = fres.sorted_ranks() if fres.has_method("sorted_ranks") else []
+	if need >= rs.size():
+		return "Requires %s rank %d (rank list has %d rungs)" % [str(fres.display_name), need, rs.size()]
+	var fsvc = _faction_service()
+	if fsvc == null:
+		return "Faction standing is unavailable right now"
+	var rep: int = int(fsvc.get_reputation(player_id, fid))
+	var cur_name: String = str(fres.rank_for(rep)) if fres.has_method("rank_for") else "Neutral"
+	var cur_idx: int = int(fres.rank_index_for(rep)) if fres.has_method("rank_index_for") else 0
+	if cur_idx >= need:
+		return ""
+	return "Requires %s rank %s (you are %s)" % [str(fres.display_name), str(rs[need].get("name", "")), cur_name]
 
 ## First authored prerequisite the player has not turned in, or "" when
 ## every prerequisite is met. Both the accept gate and the roster read it
@@ -1505,6 +1550,10 @@ func _resolve_item(item_id: String):
 
 func _inventory_service() -> Node:
 	return _resolve_autoload("InventoryService")
+
+## Tree-safe FactionManager lookup (round 25 faction-gated quests).
+func _faction_service() -> Node:
+	return _resolve_autoload("FactionManager")
 
 func _pmgr() -> Node:
 	return _resolve_autoload("PlayerManager")

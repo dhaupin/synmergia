@@ -68,7 +68,8 @@ static func reward_line(q, ds) -> String:
 
 ## Every entry a board in `zone_id` shows for `player_id`.
 ## Each entry: {quest_id, title, line, reward, giver_id, giver_name,
-## turn_in_id, kind ("offer" | "turn_in")}.
+## turn_in_id, kind ("offer" | "turn_in"), gated, reason}. A gated entry is
+## a faction-rank-locked offer shown greyed with its reason (round 25).
 static func entries_for(zone_id: String, player_id: String) -> Array:
 	var out: Array = []
 	if zone_id == "":
@@ -95,14 +96,25 @@ static func entries_for(zone_id: String, player_id: String) -> Array:
 		if turn_id == "":
 			turn_id = str(quest.giver_npc_id)
 		var turn_giver = ds.get_npc(turn_id) if turn_id != "" else null
-		var offer_here: bool = avail_ids.has(qid) and giver != null and str(giver.zone_id) == zone_id
+		var giver_here: bool = giver != null and str(giver.zone_id) == zone_id
+		var offer_here: bool = avail_ids.has(qid) and giver_here
 		var turn_here := false
+		# A gated offer (round 25): the giver stands here, the roster
+		# refuses the quest for THIS player, and the reason is the faction
+		# rank gate. The row stays on the board greyed, never as available.
+		var gated_here := false
+		var gate_reason := ""
+		if not offer_here and giver_here and not player_state.has(qid) and qs.has_method("check_quest_availability"):
+			var chk: Dictionary = qs.check_quest_availability(player_id, qid)
+			if bool(chk.get("faction_gated", false)):
+				gated_here = true
+				gate_reason = str(chk.get("reason", ""))
 		if player_state.has(qid):
 			var st: Dictionary = player_state[qid]
 			var state_val: int = int(st.get("state", -1))
 			turn_here = state_val == QuestData.QuestState.COMPLETE \
 				and turn_giver != null and str(turn_giver.zone_id) == zone_id
-		if not offer_here and not turn_here:
+		if not offer_here and not turn_here and not gated_here:
 			continue
 		var shown_giver = turn_giver if turn_here else giver
 		var gname := str(shown_giver.display_name) if shown_giver != null else str(quest.giver_npc_id)
@@ -115,8 +127,14 @@ static func entries_for(zone_id: String, player_id: String) -> Array:
 			"giver_name": gname,
 			"turn_in_id": turn_id,
 			"kind": "turn_in" if turn_here else "offer",
+			"gated": gated_here,
+			"reason": gate_reason,
 		})
 	out.sort_custom(func(a, b):
+		var ga0 := 1 if bool(a.get("gated", false)) else 0
+		var gb0 := 1 if bool(b.get("gated", false)) else 0
+		if ga0 != gb0:
+			return ga0 < gb0
 		var ka := 0 if str(a.get("kind", "")) == "turn_in" else 1
 		var kb := 0 if str(b.get("kind", "")) == "turn_in" else 1
 		if ka != kb:

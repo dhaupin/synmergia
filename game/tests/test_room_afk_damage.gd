@@ -176,6 +176,16 @@ func _run() -> void:
 	# -- D/E/F one real blow, then 90 s of idling without any movement input
 	# Age the session to 90.5 s idle BEFORE the blow: at this point a sweep
 	# would return the hero. The blow is the only thing that resets the clock.
+	# Pause the service's own 1 s sweep timer for the blow window: on a loaded
+	# CI runner wall time outruns the fixed physics frames, so the timer fired
+	# and returned the hero (121 m home, boss freed) before the boss landed its
+	# first blow. The manual sweeps in E and F still exercise the same clock.
+	var sweep_timer: Timer = null
+	for ch in ins.get_children():
+		if ch is Timer and (ch as Timer).timeout.is_connected(Callable(ins, "_sweep_dungeon_sessions")):
+			sweep_timer = ch
+	if sweep_timer != null:
+		sweep_timer.stop()
 	ins._age_dungeon_session(room, 0.0, PAST_WINDOW_S)
 	var hp_before: int = int(hero.health_component.current_health)
 	var pos_before: Vector3 = hero.global_position
@@ -190,6 +200,8 @@ func _run() -> void:
 	var ai = boss.get("_ai") if boss != null else null
 	if ai != null and ai is Node:
 		(ai as Node).set_physics_process(false)
+	if sweep_timer != null:
+		sweep_timer.start()
 	var hp_after: int = int(hero.health_component.current_health)
 	var dealt: int = hp_before - hp_after
 	# Let any already-spent blow settle, but no second blow may land.

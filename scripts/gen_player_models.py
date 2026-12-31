@@ -77,7 +77,7 @@ CANON = {b[0]: b for b in BONES}
 # The clips every body carries. Order matters: fix_clip_ranges lays the first
 # two in their pinned NLA slots and appends the rest after them.
 CLIPS = ("idle", "walk", "run", "attack", "cast", "hurt", "emote_wave", "emote_bow",
-         "emote_dance", "emote_sit", "emote_cheer")
+         "emote_dance", "emote_sit", "emote_cheer", "ride_sit")
 
 # (part name, size (x, y, z), centre, palette key, bone, girth region)
 # Girth regions: shoulder / chest / waist / hip. A part with no region
@@ -435,6 +435,38 @@ def animate(arm):
     model_export_lib.key_quat(arm, "chest", [(1, (0, 0, 0)), (8, (-0.2, 0, 0)), (20, (-0.05, 0, 0)), (36, (0, 0, 0))])
     model_export_lib.key_quat(arm, "spine", [(1, (0, 0, 0)), (8, (-0.12, 0, 0)), (20, (0, 0, 0)), (36, (0, 0, 0))])
     model_export_lib.key_quat(arm, "head", [(1, (0, 0, 0)), (8, (-0.25, 0, 0)), (20, (-0.1, 0, 0)), (36, (0, 0, 0))])
+
+    # --- ride_sit: 60f HOLD. The mounted pose: astride a saddle, thighs swung
+    #     forward and splayed clear of the barrel, shins hanging with the feet
+    #     beside the girth, the torso a touch forward and the hands carried
+    #     down-forward to the grip. It is a HOLD, not a one-shot: the seat law
+    #     holds it while the body is mounted (clips.json `mount_seat` names the
+    #     anchor the pad meets), and the last key equals the first so the sway
+    #     loops without a pop. NOT emote_sit: that one folds onto the heels
+    #     (thigh +1.35 swings the legs UNDER the body), which astride a beast
+    #     would put both legs through the saddle.
+    #     Every number is a DELTA from the standing pose the model ships (the
+    #     bind pose is not identity, so a bone written to a raw euler flies to
+    #     rest -- that trap cost this round three renders). SIGNS, measured on
+    #     the built body: thigh -x swings the leg FORWARD; shin +x hangs the
+    #     shin DOWN after it; thigh -z on the left (and +z on the right) splays
+    #     the knee OUT.
+    model_export_lib.make_action(arm, "ride_sit")
+    model_export_lib.key_quat(arm, "hips", [(1, (-0.06, 0, 0)), (31, (-0.04, 0.03, 0)), (61, (-0.06, 0, 0))])
+    model_export_lib.key_quat(arm, "thigh_l", [(1, (-0.55, 0, -0.25)), (31, (-0.53, 0, -0.27)), (61, (-0.55, 0, -0.25))])
+    model_export_lib.key_quat(arm, "thigh_r", [(1, (-0.55, 0, 0.25)), (31, (-0.53, 0, 0.27)), (61, (-0.55, 0, 0.25))])
+    model_export_lib.key_quat(arm, "shin_l", [(1, (0.60, 0, 0)), (31, (0.62, 0, 0)), (61, (0.60, 0, 0))])
+    model_export_lib.key_quat(arm, "shin_r", [(1, (0.60, 0, 0)), (31, (0.62, 0, 0)), (61, (0.60, 0, 0))])
+    model_export_lib.key_quat(arm, "foot_l", [(1, (-0.10, 0, 0)), (61, (-0.10, 0, 0))])
+    model_export_lib.key_quat(arm, "foot_r", [(1, (-0.10, 0, 0)), (61, (-0.10, 0, 0))])
+    model_export_lib.key_quat(arm, "spine", [(1, (-0.03, 0, 0)), (31, (-0.05, -0.02, 0)), (61, (-0.03, 0, 0))])
+    model_export_lib.key_quat(arm, "chest", [(1, (-0.05, 0, 0)), (31, (-0.07, 0.02, 0)), (61, (-0.05, 0, 0))])
+    model_export_lib.key_quat(arm, "head", [(1, (0.06, 0, 0)), (31, (0.04, 0.03, 0)), (61, (0.06, 0, 0))])
+    model_export_lib.key_quat(arm, "upper_arm_l", [(1, (-0.10, 0, 0.10)), (31, (-0.12, 0, 0.12)), (61, (-0.10, 0, 0.10))])
+    model_export_lib.key_quat(arm, "upper_arm_r", [(1, (-0.10, 0, -0.10)), (31, (-0.12, 0, -0.12)), (61, (-0.10, 0, -0.10))])
+    model_export_lib.key_quat(arm, "lower_arm_l", [(1, (-0.30, 0, 0.06)), (31, (-0.33, 0, 0.08)), (61, (-0.30, 0, 0.06))])
+    model_export_lib.key_quat(arm, "lower_arm_r", [(1, (-0.30, 0, -0.06)), (31, (-0.33, 0, -0.08)), (61, (-0.30, 0, -0.06))])
+
 
     # LEAVE POSE MODE: export_model's first op is object-mode select_all,
     # and in background mode a POSE context makes its poll fail outright.
