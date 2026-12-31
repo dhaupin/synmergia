@@ -267,6 +267,36 @@ No API key for any third-party image service is set in the workspace env.
   cones tapers a tail more cheaply than a sweep. Four-view contact sheets per
   model: `labs/reports/T159-SYN-RAMPF-mount_<name>.png`.
 
+- **Eighth wave (2026-12-31, the glider family):** the six sewn gliders
+  (`glider_drift_kite`, `glider_gullwing_shade`, `glider_reclaimer_ribs`,
+  `glider_sewn_swallow`, `glider_storm_spine`, `glider_weaver_kite`) under
+  `data/models/gliders/`, imported with the same one door
+  (`scripts/model_import.sh <glb> <id> gliders`). A glider is a WEARABLE, not
+  a saddle: the model pivots at its GRIP BAR (`attachment_points.grip`, 0.02 m
+  above the base), the body lifts the model to the shoulder line
+  (`GliderVisual.GRIP_ABOVE_FEET_M` = 1.70 m) so the skin rides over the head,
+  and `MountData.model_path` names the record exactly as a mount's does (the
+  registry already folds `data/gliders` into the `mounts` category, so
+  `get_mount` serves both). Lessons: a wing is TWO angled panels per side, not
+  one flat slab -- a single box per wing reads as a plank from every angle;
+  `union` of two panels that share an edge leaves a FLUSH finding, so author
+  them as separate parts meeting the keel; and the four-view contact sheet is
+  the only way to see that a tail is floating (it hides behind the wings in
+  the front view). Sheets:
+  `labs/reports/T0G06V-SYN-0XPWG-glider_<name>.png`.
+  Worn frames came from a STAGED receipt, not a world boot:
+  `game/tests/probe_glider_worn.gd` builds a ground plane, a stand-in body and
+  the real `GliderVisual`, then photographs it under Xvfb + lavapipe
+  (`xvfb-run -a -s "-screen 0 1280x720x24" godot --path game/
+  --rendering-driver vulkan --resolution 1280x720 --script
+  res://tests/probe_glider_worn.gd`; a headless viewport has no texture to
+  read, so it is pinned `untriaged`). Frames:
+  `labs/reports/T0G06V-SYN-0XPWG-worn_<glider>_<view>.png`. Lesson the frames
+  taught: the grip height is a DESIGN number, and both of my first guesses
+  read wrong -- 1.55 m buried the bar in the head, 1.90 m left it hanging in
+  the air above the crown, and 1.70 m (the crown of a 1.70 m body) is the one
+  that reads as held. Photograph a wearable before believing its socket.
+
 ## 3. Blender (context)
 
 Blender 4.5.18 LTS is installed at

@@ -50,6 +50,8 @@ func _init() -> void:
 	for key in all.keys():
 		var mount = all[key]
 		var id := str(mount.get("id"))
+		if mount.has_method("is_glider") and mount.is_glider():
+			continue
 		var rec = MountVisual.model_for(mount, _ds)
 		if rec == null:
 			rows.append([id, "no model", 0.0, 0.0, 0.0, 0.0])
@@ -69,10 +71,15 @@ func _init() -> void:
 	for key in all.keys():
 		var mount = all[key]
 		var id := str(mount.get("id"))
+		# A sewn wing has no saddle to straddle: the glider family now authors
+		# its model and a `grip` point, not a seat, so a probe that measures a
+		# saddle is the wrong door for it.
+		if mount.has_method("is_glider") and mount.is_glider():
+			continue
 		var rec = MountVisual.model_for(mount, _ds)
 		if rec == null:
-			# A record that authors NO model (the gliders today) has no mesh to
-			# measure; one that names a model must resolve it.
+			# A record that authors NO model has no mesh to measure; one that
+			# names a model must resolve it.
 			if str(mount.get("model_path")).is_empty():
 				continue
 			_fail("%s: the named model resolves" % id)
