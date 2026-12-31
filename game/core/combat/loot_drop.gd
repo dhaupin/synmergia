@@ -45,6 +45,21 @@ static func _is_boss_body(body) -> bool:
 
 ## Node-level id wins; then the template, so a scene-placed body whose spawn
 ## path set only `enemy_data` still rolls its authored table.
+## The zone a body stands in for zone-scoped events: an explicit property wins,
+## then ZoneManager's tracked roster ("" when the body is untracked).
+static func _zone_id_for(body) -> String:
+	if body == null:
+		return ""
+	if "zone_id" in body:
+		var direct := str(body.zone_id).strip_edges()
+		if direct != "":
+			return direct
+	var zm = _svc("ZoneManager")
+	if zm != null and zm.has_method("get_entity_zone_id") and "entity_id" in body:
+		return str(zm.get_entity_zone_id(body))
+	return ""
+
+
 static func table_id_for(body) -> String:
 	if body == null:
 		return ""
@@ -79,10 +94,12 @@ static func roll_and_drop(body, credit_id: String = "") -> Dictionary:
 		return out
 
 	# Global event drop bonus (data/events drop_rate_multiplier): 1.0 with none.
+	# Zone-scoped events receive the body's zone; an untracked body is "".
+	var body_zone_id := _zone_id_for(body)
 	var drop_mult := 1.0
 	var events = _svc("EventService")
 	if events != null and events.has_method("drop_multiplier"):
-		drop_mult = float(events.drop_multiplier(int(body.level) if "level" in body else 0))
+		drop_mult = float(events.drop_multiplier(int(body.level) if "level" in body else 0, body_zone_id))
 	# THE reward stream (LootService owns the chain): a loot roll that seeds
 	# itself (`roll_drop(null)`) is why the same slice paid two different
 	# purses. One stream per drop, shared by the primary and the secondary
@@ -149,13 +166,7 @@ static func roll_and_drop(body, credit_id: String = "") -> Dictionary:
 	# members present in this room from the party's turn marker, and the
 	# currency stays with the killer. A solo kill, a party of one present, or
 	# FREE_FOR_ALL plans nothing and lands exactly the bag it always did.
-	var zone_id := ""
-	var zm = _svc("ZoneManager")
-	# A body the registry does not track (a scripted stub, a scene body killed
-	# before it entered) has no zone id -- asking for one would index a map with
-	# a missing key. No zone context is a fact the plan states, not a crash.
-	if zm != null and zm.has_method("get_entity_zone_id") and "entity_id" in body:
-		zone_id = str(zm.get_entity_zone_id(body))
+	var zone_id := body_zone_id
 	var plan: Dictionary = {}
 	if rules != null and rules.has_method("party_share_plan"):
 		plan = rules.party_share_plan(credit_id, rolled_items, zone_id)

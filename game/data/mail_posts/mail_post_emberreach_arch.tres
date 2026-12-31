@@ -8,3 +8,16 @@ id = "mail_post_emberreach_arch"
 display_name = "Emberreach Arch Letter Post"
 zone_id = "zone_biome_badlands_arch"
 world_offset = Vector3(16, 0, -14)
+delivery_id = "post_emberreach_reward"
+sender_name = "Emberreach Archward"
+subject = "The Arch's Share"
+letter = "You walked the hot road to the Arch, and the watch pays its debts. Drink deep before you cross the red stone again."
+parcel = [{
+"item_id": "tea_pans_clear",
+"quantity": 1
+}, {
+"item_id": "res_iron_grit",
+"quantity": 2
+}]
+cash = 30
+requires_quest = ""

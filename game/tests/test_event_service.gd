@@ -31,6 +31,7 @@ func _run() -> void:
 	_test_recurring_law()
 	_test_real_event_window()
 	_test_monthly_weekend_law()
+	_test_biome_events()
 	_test_kill_rewards_multiplier()
 	_test_loot_drop_multiplier()
 
@@ -138,6 +139,55 @@ func _test_monthly_weekend_law() -> void:
 	var weekly := _stub_event("2026-08-29T00:00:00", "2026-08-31T00:00:00", true, "weekly")
 	_assert(EventService._is_open(weekly, EventService._unix("2026-09-05T12:00:00")),
 		"an event with no day-of-month anchor still uses the period rule")
+
+
+## One small ambient event per biome hub zone: always open, scoped to its own
+## zone, and never leaking into an unscoped query or another zone.
+func _test_biome_events() -> void:
+	var ds := root.get_node_or_null("DataService")
+	if ds == null:
+		return
+	var expected := {
+		"event_emberreach_emberdrift": ["zone_biome_badlands_arch", "drop_rate_multiplier"],
+		"event_verdant_shrine_bloom": ["zone_biome_jungle_shrine", "xp_multiplier"],
+		"event_golden_veldt_harvest": ["zone_biome_savanna_totem", "gold_multiplier"],
+		"event_drowned_causeway_mist": ["zone_biome_swamp_causeway", "drop_rate_multiplier"],
+		"event_frostpine_stela_quiet": ["zone_biome_taiga_stela", "xp_multiplier"],
+		"event_pale_cairn_thaw": ["zone_biome_tundra_cairn", "gold_multiplier"],
+	}
+	var by_id: Dictionary = {}
+	for ev in ds.get_all_events():
+		if ev != null:
+			by_id[str(ev.id)] = ev
+	var bad: Array = []
+	var stamp := "2026-08-19T12:00:00"
+	for eid in expected:
+		var row: Array = expected[eid]
+		var ev = by_id.get(eid)
+		if ev == null:
+			bad.append("%s missing" % eid)
+			continue
+		if not (ev.affected_zones as Array).has(str(row[0])) or (ev.affected_zones as Array).size() != 1:
+			bad.append("%s zones %s" % [eid, str(ev.affected_zones)])
+		if not EventService._is_open(ev, EventService._unix(stamp)):
+			bad.append("%s not open" % eid)
+		var field := str(row[1])
+		if float(ev.get(field)) <= 1.0:
+			bad.append("%s %s not boosted" % [eid, field])
+		if absf(EventService.xp_multiplier(1, "", stamp) - 1.0) > 0.001 \
+				or absf(EventService.gold_multiplier(1, "", stamp) - 1.0) > 0.001 \
+				or absf(EventService.drop_multiplier(1, "", stamp) - 1.0) > 0.001:
+			bad.append("unscoped query leaks a biome event")
+		for mult in [EventService.xp_multiplier(1, str(row[0]), stamp),
+				EventService.gold_multiplier(1, str(row[0]), stamp),
+				EventService.drop_multiplier(1, str(row[0]), stamp)]:
+			if float(mult) < 1.0 or float(mult) > 1.2:
+				bad.append("%s own-zone multiplier %.2f out of range" % [eid, float(mult)])
+		if absf(EventService.xp_multiplier(1, "zone_village_center", stamp) - 1.0) > 0.001 \
+				or absf(EventService.gold_multiplier(1, "zone_village_center", stamp) - 1.0) > 0.001 \
+				or absf(EventService.drop_multiplier(1, "zone_village_center", stamp) - 1.0) > 0.001:
+			bad.append("%s leaks outside its zone" % eid)
+	_assert(bad.is_empty(), "six biome-scoped ambient events are open, live in their zone and never leak (%s)" % str(bad))
 
 
 ## KillRewards applies the event XP/gold multiplier. We open the shipped

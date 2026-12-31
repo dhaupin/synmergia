@@ -734,6 +734,13 @@
     },
     {
       "family": "events",
+      "field": "affected_zones",
+      "target": "zones",
+      "kind": "refs",
+      "required": false
+    },
+    {
+      "family": "events",
       "field": "rewards.id",
       "target": "items",
       "kind": "nested",
@@ -945,6 +952,34 @@
       "target": "zones",
       "kind": "ref",
       "required": true
+    },
+    {
+      "family": "mail_posts",
+      "field": "delivery_id",
+      "kind": "literal",
+      "required": false
+    },
+    {
+      "family": "mail_posts",
+      "field": "parcel.item_id",
+      "target": [
+        "weapons",
+        "armors",
+        "accessories",
+        "resources",
+        "items",
+        "consumables",
+        "gliders"
+      ],
+      "kind": "nested",
+      "required": false
+    },
+    {
+      "family": "mail_posts",
+      "field": "requires_quest",
+      "target": "quests",
+      "kind": "ref",
+      "required": false
     },
     {
       "family": "mail_posts",
@@ -1713,10 +1748,6 @@
     },
     {
       "record": "consumables/potion_mana_large.tres",
-      "reason": "sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists"
-    },
-    {
-      "record": "consumables/tea_kelp_broth.tres",
       "reason": "sold by the Potions & Supplies vendor through category stock (sell_categories [3]); no per-item id field exists"
     },
     {

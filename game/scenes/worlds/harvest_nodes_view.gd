@@ -32,6 +32,7 @@ const ROOT_NAME := "HarvestNodes"
 static var _COPPER: StandardMaterial3D = _make_mat(Color(0.58, 0.40, 0.24))
 static var _STEEL: StandardMaterial3D = _make_mat(Color(0.47, 0.50, 0.53))
 static var _STONE: StandardMaterial3D = _make_mat(Color(0.52, 0.50, 0.47))
+static var _CACHE: StandardMaterial3D = _make_mat(Color(0.55, 0.36, 0.18))
 
 var _hs = null
 var _lift := 0.0
@@ -132,8 +133,9 @@ func _seat_all() -> void:
 		var seat: Vector3 = dir * (pos.length() + _lift)
 		var mi := MeshInstance3D.new()
 		mi.name = node_id
-		mi.mesh = _mesh_for(str(rec.get("item_id", "")))
-		mi.material_override = _material_for(str(rec.get("item_id", "")))
+		var kind := str(rec.get("kind", "node"))
+		mi.mesh = _mesh_for(str(rec.get("item_id", "")), kind)
+		mi.material_override = _material_for(str(rec.get("item_id", "")), kind)
 		mi.transform = Transform3D(_tangent_basis(dir), seat)
 		# A depleted node is DRAWN but hidden: the child stays findable by
 		# name and seat, so the respawn can reveal the same object.
@@ -157,8 +159,11 @@ static func _tangent_basis(up: Vector3) -> Basis:
 	return Basis(east, up, east.cross(up))
 
 
-static func _mesh_for(item_id: String) -> Mesh:
+static func _mesh_for(item_id: String, kind: String = "node") -> Mesh:
 	var box := BoxMesh.new()
+	if kind == "cache":
+		box.size = Vector3(1.4, 0.9, 1.0)
+		return box
 	# Half the block sits under the drawn surface: a seam reads as a seam, and
 	# the mesh's own centre is exactly the seat the probe measures.
 	if item_id.begins_with("res_salvage"):
@@ -168,7 +173,9 @@ static func _mesh_for(item_id: String) -> Mesh:
 	return box
 
 
-static func _material_for(item_id: String) -> StandardMaterial3D:
+static func _material_for(item_id: String, kind: String = "node") -> StandardMaterial3D:
+	if kind == "cache":
+		return _CACHE
 	if item_id == "res_copper_ore":
 		return _COPPER
 	if item_id.begins_with("res_salvage"):

@@ -112,6 +112,32 @@ func _run() -> void:
 			and str(ember_row.get("loot_table_id", "")) == "loot_pan_dust")
 	_check("the catalog authors no absolute world position, only planar metres",
 		copper_row.get("offset_m") is Vector3 and salvage_row.get("offset_m") is Vector3)
+	var cache_rows: Array = []
+	var cache_zones := {}
+	var cache_gated := 0
+	var cache_bad: Array = []
+	for row in rows:
+		if not (row is Dictionary):
+			continue
+		var r: Dictionary = row
+		if str(r.get("kind", "node")) != "cache":
+			continue
+		cache_rows.append(r)
+		var cid := str(r.get("id", "?"))
+		var cz := str(r.get("zone_id", ""))
+		if str(r.get("display_name", "")).strip_edges() == "":
+			cache_bad.append("%s: no display_name" % cid)
+		if cz == "" or cache_zones.has(cz):
+			cache_bad.append("%s: bad or duplicate zone %s" % [cid, cz])
+		cache_zones[cz] = cid
+		if str(r.get("requires_hazard", "")) != "" or str(r.get("requires_faction", "")) != "":
+			cache_gated += 1
+	_check("the catalog authors a handful of caches across regions (%d)" % cache_rows.size(),
+		cache_rows.size() >= 6)
+	_check("every cache has a display name, its own zone and real contents (%s)" % str(cache_bad),
+		cache_bad.is_empty())
+	_check("some caches are sealed by a hazard ward or faction (%d gated)" % cache_gated,
+		cache_gated >= 3)
 
 	# ---- B. The orphans are named by installed nodes ------------------------
 	var report: Dictionary = {}
@@ -127,9 +153,21 @@ func _run() -> void:
 	_check("all three authored sites are live nodes",
 		ids.has("node_copper_seam") and ids.has("node_salvage_yard")
 			and ids.has("node_emberreach_iron_seam"))
+	var cache_installed := 0
+	for raw_cache in cache_rows:
+		if ids.has(str((raw_cache as Dictionary).get("id", ""))):
+			cache_installed += 1
+	_check("all %d authored caches are live nodes too" % cache_rows.size(),
+		cache_installed == cache_rows.size())
+	var highlands_cache: Dictionary = _record(hs, "cache_highlands_ash_oath")
+	_check("a cache keeps its kind, name and faction seal (%s)" % str(highlands_cache),
+		str(highlands_cache.get("kind", "")) == "cache"
+			and str(highlands_cache.get("display_name", "")) == "Ash Oath Stores"
+			and str(highlands_cache.get("requires_faction", "")) == "faction_akkan"
+			and int(highlands_cache.get("min_faction_rank", 0)) == 1)
 	var again: Dictionary = hs.install_catalog(rows) if hs.has_method("install_catalog") else {}
 	_check("installing twice installs nothing twice (%s)" % str(again),
-		int(again.get("installed", -1)) == 0 and int(again.get("already", 0)) == 3)
+		int(again.get("installed", -1)) == 0 and int(again.get("already", 0)) == rows.size())
 
 	var seam: Dictionary = _record(hs, "node_copper_seam")
 	var yard: Dictionary = _record(hs, "node_salvage_yard")
@@ -164,10 +202,24 @@ func _run() -> void:
 	bad_table["loot_table_id"] = "loot_not_a_real_table"
 	var no_id := base.duplicate(true)
 	no_id["id"] = ""
+	var bad_kind := base.duplicate(true)
+	bad_kind["id"] = "node_ghost_kind"
+	bad_kind["kind"] = "chest_of_holding"
+	var bad_hazard := base.duplicate(true)
+	bad_hazard["id"] = "node_ghost_hazard"
+	bad_hazard["kind"] = "cache"
+	bad_hazard["requires_hazard"] = "not_a_hazard"
+	var bad_faction := base.duplicate(true)
+	bad_faction["id"] = "node_ghost_faction"
+	bad_faction["kind"] = "cache"
+	bad_faction["requires_faction"] = "faction_missing"
 	var refuse_zone: Dictionary = hs.install_catalog([bad_zone]) if hs.has_method("install_catalog") else {}
 	var refuse_item: Dictionary = hs.install_catalog([bad_item]) if hs.has_method("install_catalog") else {}
 	var refuse_table: Dictionary = hs.install_catalog([bad_table]) if hs.has_method("install_catalog") else {}
 	var refuse_id: Dictionary = hs.install_catalog([no_id]) if hs.has_method("install_catalog") else {}
+	var refuse_kind: Dictionary = hs.install_catalog([bad_kind]) if hs.has_method("install_catalog") else {}
+	var refuse_hazard: Dictionary = hs.install_catalog([bad_hazard]) if hs.has_method("install_catalog") else {}
+	var refuse_faction: Dictionary = hs.install_catalog([bad_faction]) if hs.has_method("install_catalog") else {}
 	_check("an unknown zone is refused by name (%s)" % str(refuse_zone.get("refused", [])),
 		int(refuse_zone.get("installed", -1)) == 0 and _refused_with(refuse_zone, "unknown-zone"))
 	_check("an unknown item is refused by name (%s)" % str(refuse_item.get("refused", [])),
@@ -176,12 +228,18 @@ func _run() -> void:
 		int(refuse_table.get("installed", -1)) == 0 and _refused_with(refuse_table, "unknown-loot-table"))
 	_check("a row with no id is refused by name (%s)" % str(refuse_id.get("refused", [])),
 		int(refuse_id.get("installed", -1)) == 0 and _refused_with(refuse_id, "no-id"))
+	_check("a cache with an unknown kind is refused by name (%s)" % str(refuse_kind.get("refused", [])),
+		int(refuse_kind.get("installed", -1)) == 0 and _refused_with(refuse_kind, "unknown-kind"))
+	_check("a cache with an unknown hazard is refused by name (%s)" % str(refuse_hazard.get("refused", [])),
+		int(refuse_hazard.get("installed", -1)) == 0 and _refused_with(refuse_hazard, "unknown-hazard"))
+	_check("a cache with an unknown faction is refused by name (%s)" % str(refuse_faction.get("refused", [])),
+		int(refuse_faction.get("installed", -1)) == 0 and _refused_with(refuse_faction, "unknown-faction"))
 	var after: Array = hs.node_ids() if hs.has_method("node_ids") else []
 	_check("a refused row registers nothing (ghost absent)", not after.has("node_ghost"))
 
 	# ---- D. The gather ------------------------------------------------------
 	var body_script := GDScript.new()
-	body_script.source_code = "extends Node3D\nvar entity_id: String = \"hn_gatherer\"\n"
+	body_script.source_code = "extends Node3D\nvar entity_id: String = \"hn_gatherer\"\nvar wards: Dictionary = {}\nfunc get_world_ward(h: String) -> float:\n\treturn float(wards.get(h, 0.0))\n"
 	body_script.reload()
 	var body: Node3D = body_script.new()
 	root.add_child(body)
@@ -218,6 +276,30 @@ func _run() -> void:
 			int(copper_row.get("quantity", 1)) * 2)
 	_check("the node still names its table after a gather",
 		_loot_for(hs, "node_copper_seam") == "loot_copper_seam")
+
+	# ---- D2. Cache seals: hazard ward and faction standing ------------------
+	var unwarded: Dictionary = hs.harvest("hn_gatherer", "cache_emberreach_warden")
+	_check("a heat-sealed cache refuses an unwarded body by name (%s)" % str(unwarded),
+		not bool(unwarded.get("ok", true)) and str(unwarded.get("reason", "")) == "hazard_ward_required"
+			and str(unwarded.get("hazard", "")) == "heat")
+	body.wards["heat"] = 0.5
+	var warded: Dictionary = hs.harvest("hn_gatherer", "cache_emberreach_warden")
+	_check("wearing a heat ward opens the cache and pays its contents (%s)" % str(warded),
+		bool(warded.get("ok", false)) and str(warded.get("kind", "")) == "cache"
+			and str(warded.get("display_name", "")) == "Emberreach Ward-Cache"
+			and _count_id(bag, "res_iron_grit") >= 1)
+	var fm = root.get_node_or_null("FactionManager")
+	if fm != null and fm.has_method("set_reputation"):
+		fm.set_reputation("hn_gatherer", "faction_akkan", 0)
+		var low_rank: Dictionary = hs.harvest("hn_gatherer", "cache_highlands_ash_oath")
+		_check("a faction-sealed cache refuses a neutral body by name (%s)" % str(low_rank),
+			not bool(low_rank.get("ok", true)) and str(low_rank.get("reason", "")) == "faction_rank_required"
+				and str(low_rank.get("faction_id", "")) == "faction_akkan")
+		fm.set_reputation("hn_gatherer", "faction_akkan", 100)
+		var trusted: Dictionary = hs.harvest("hn_gatherer", "cache_highlands_ash_oath")
+		_check("earning the faction's first rank opens the cache (%s)" % str(trusted),
+			bool(trusted.get("ok", false)) and _count_id(bag, "res_slag") >= 1)
+		fm.set_reputation("hn_gatherer", "faction_akkan", 0)
 
 	# ---- F. The nodes are drawn --------------------------------------------
 	var View = load("res://scenes/worlds/harvest_nodes_view.gd")

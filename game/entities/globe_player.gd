@@ -3073,14 +3073,18 @@ func _try_harvest_nearby() -> bool:
 	if bool(res.get("ok", false)):
 		var item_id: String = str(res.get("item_id", ""))
 		var qty: int = int(res.get("quantity", 1))
+		var kind: String = str(res.get("kind", "node"))
+		var msg := ("Opened %s: %s x%d." % [str(res.get("display_name", node_id)), _item_name(item_id), qty]) \
+			if kind == "cache" else ("Gathered %s x%d." % [_item_name(item_id), qty])
 		if notify != null and notify.has_method("notify"):
-			notify.notify(NotifKind.ITEM_ADDED, "Gathered %s x%d." % [_item_name(item_id), qty],
+			notify.notify(NotifKind.ITEM_ADDED, msg,
 				"Harvest", "harvest:%s:%d" % [node_id, Time.get_ticks_msec()],
-				{"node_id": node_id, "item_id": item_id}, pid)
+				{"node_id": node_id, "item_id": item_id, "kind": kind}, pid)
 		return true
 	var reason: String = str(res.get("reason", ""))
 	if notify != null and notify.has_method("notify") \
-			and reason in ["too_shallow", "too_deep", "not_in_water", "depleted"]:
+			and reason in ["too_shallow", "too_deep", "not_in_water", "depleted",
+				"hazard_ward_required", "faction_rank_required"]:
 		notify.notify(NotifKind.PLAYER_WARNED, _harvest_refusal_text(reason), "Harvest",
 			"harvest_refuse:%s:%s" % [node_id, reason], {"reason": reason}, pid)
 	return true
@@ -3112,6 +3116,10 @@ func _harvest_refusal_text(reason: String) -> String:
 			return "Too deep for this bed -- rise to gather it."
 		"depleted":
 			return "That plant is already taken; it will grow back."
+		"hazard_ward_required":
+			return "That cache is sealed against this region's hazard -- carry a tablet ward against it."
+		"faction_rank_required":
+			return "That cache answers only to a trusted friend of its faction."
 	return "Nothing can be gathered here."
 
 
